@@ -12,8 +12,8 @@
 // SDL_GetPrefPath maps to Android's private internal-storage directory.
 namespace dbz3::android {
 inline void CaptureLaunchIntent() {
-    JNIEnv* env = SDL_GetAndroidJNIEnv();
-    jobject activity = SDL_GetAndroidActivity();
+    auto* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+    auto activity = static_cast<jobject>(SDL_GetAndroidActivity());
     if (!env || !activity) return;
 
     jclass activity_class = env->GetObjectClass(activity);
