@@ -723,6 +723,11 @@ void LoadUserSettings() {
     g_config_load_state = ConfigLoadState::kMissing;
     REXLOG_INFO("dbz3: no user settings file at {}, using defaults", path.string());
     ApplyFirstRunLanguage();
+    if (const char* android_iso = std::getenv("REX_DBZ3_ISO_PATH");
+        android_iso && *android_iso) {
+      REXCVAR_SET(dbz3_iso_path, android_iso);
+      REXLOG_INFO("dbz3: ISO path received from Android launcher");
+    }
     return;
   }
   // Self-heal a file an older build left with an unescaped Windows path: it
@@ -771,6 +776,13 @@ void LoadUserSettings() {
     g_config_load_state = ConfigLoadState::kOk;
   }
   rex::cvar::LoadConfig(path);
+  // Android's SAF import is copied into app-private storage by MainActivity.
+  // The launch intent overrides any stale ISO path saved in the user config.
+  if (const char* android_iso = std::getenv("REX_DBZ3_ISO_PATH");
+      android_iso && *android_iso) {
+    REXCVAR_SET(dbz3_iso_path, android_iso);
+    REXLOG_INFO("dbz3: using ISO imported by Android launcher");
+  }
   REXLOG_INFO("dbz3: user settings loaded from {}", path.string());
   // Quality presets were added after earlier releases: an existing toml that
   // does not mention dbz3_quality_preset belongs to a user who already set up
