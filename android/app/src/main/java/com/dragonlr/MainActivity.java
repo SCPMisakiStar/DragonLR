@@ -2,9 +2,16 @@ package com.dragonlr;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.ProgressDialog;
 import android.content.Intent;
 import android.net.Uri;
+import android.database.Cursor;
+import android.provider.OpenableColumns;
 import android.widget.Toast;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 import android.content.pm.ActivityInfo;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -217,7 +224,7 @@ public final class MainActivity extends Activity {
     private void showHome() {
         beginPage("Launcher principal", "Centro de juego",
                 "Tu espacio para iniciar y organizar DragonLR.");
-        addInfo("SISTEMA LISTO", "Interfaz del launcher activa. La conexión con el motor se incorporará en una etapa posterior.");
+        addInfo("DRAGON BALL Z: BUDOKAI 3 HD", "Importa tu ISO de Xbox 360 y pulsa Jugar para abrir el runtime nativo SDL3.");
         addSection("Menú principal");
         addCard("▶", "Jugar", "Selecciona el juego al que quieres entrar", this::showGames);
         addCard("⚙", "Ajustes", "Gráficos, rendimiento, pantalla y controles", this::showSettings);
@@ -230,18 +237,11 @@ public final class MainActivity extends Activity {
     private void showGames() {
         beginPage("Biblioteca", "Budokai compatibles",
                 "Juegos y versiones reconocidos por el proyecto, con su estado de compatibilidad.");
-        addSection("Port actual");
+        addSection("Único juego compatible con este motor");
         addCard("HD", "Budokai 3 HD Collection (Xbox 360)",
-                "Objetivo principal del port · versión USA",
+                "Motor Xenos / ReXGlue · runtime Android SDL3",
                 () -> showGameDetails("Dragon Ball Z: Budokai 3 HD Collection"));
-        addInfo("COMPATIBILIDAD ACTUAL", "El port Android de DragonLR está basado en la recompilación Xenos de Budokai 3 HD. La ejecución todavía no está integrada en el launcher.");
-        addSection("Versiones alternativas");
-        addCard("PS2", "Budokai 3 (PlayStation 2)",
-                "No compatible con el motor actual · requiere una ruta de ejecución distinta",
-                () -> showNotice("Budokai 3 · PS2", "La versión PS2 no puede cargarse con el motor Xenos de este port. Se muestra en la biblioteca como alternativa futura; no está habilitada para iniciar."));
-        addCard("◇", "Otros Budokai",
-                "Budokai 1, Budokai 2 y Infinite World no son juegos ejecutables en este port actual",
-                () -> showNotice("Otros Budokai", "El proyecto HD tiene herramientas para importar ciertos recursos de otros títulos, pero eso no significa que sus juegos completos sean compatibles con este port Android."));
+        addInfo("BIBLIOTECA", "Este port está destinado a Budokai 3 HD Collection para Xbox 360. No se muestran versiones PS2 ni otros juegos porque requieren motores distintos.");
         addBack();
     }
 
@@ -250,8 +250,7 @@ public final class MainActivity extends Activity {
         beginPage("Biblioteca / Juego", "Budokai 3 HD Collection",
                 "Versión Xbox 360 · juego principal de DragonLR.");
         addInfo("JUEGO SELECCIONADO", "Dragon Ball Z: Budokai 3 HD Collection (Xbox 360)");
-        addCard("▶", "Iniciar juego", "El motor Android aún no está conectado al launcher", () ->
-                showNotice("Iniciar juego", "El acceso está preparado visualmente. La ejecución nativa y el enlace con SDL3 todavía no están conectados."));
+        addCard("▶", "Jugar", "Abrir el runtime nativo de Budokai 3 HD", this::launchGame);
         addCard("▣", "Archivos del juego", "Preparar los datos de la versión compatible", this::showFiles);
         addCard("⚙", "Configuración", "Opciones específicas de Budokai 3 HD", () ->
                 showSettingCategory("Budokai 3 HD Collection", new String[]{"Región", "Idioma del juego", "Relación de aspecto"}));
@@ -288,10 +287,9 @@ public final class MainActivity extends Activity {
         addInfo("LB / RB", "Acciones auxiliares o cambio de habilidades.");
         addInfo("LT / RT", "Acciones secundarias configurables.");
         addInfo("START / BACK", "Pausa / menú y volver.");
-        addSection("Perfil de entrada");
-        addCard("◈", "Asignación de botones", "Cambiar las acciones asignadas al mando", this::showControlMapping);
-        addCard("▣", "Controles táctiles", "Distribución y tamaño de botones en pantalla", () -> showSettingCategory("Controles táctiles", new String[]{"Distribución táctil", "Tamaño de botones", "Opacidad de botones", "Vibración"}));
-        addInfo("ESTADO", "Esquema de referencia. La lectura del mando Bluetooth/USB y el envío de entradas al juego requieren completar la integración SDL3; todavía no se afirma compatibilidad funcional en el motor.");
+        addSection("Entrada del juego");
+        addInfo("MANDOS XBOX 360", "El runtime nativo usa SDL3 como backend de entrada. Los mandos Xbox 360 compatibles por USB OTG o Bluetooth se reciben mediante el mapeo estándar de SDL3; el juego conserva su esquema de botones original.");
+        addInfo("CONTROLES TÁCTILES", "La capa de botones táctiles superpuestos todavía no está implementada en el runtime Android. No se presenta como una función activa.");
         addCard("‹", "Volver a ajustes", "Regresar a las categorías", this::showSettings);
     }
 
@@ -325,7 +323,7 @@ public final class MainActivity extends Activity {
             addCard("◈", option, "Actual: " + value + " · Toca para cambiar", () ->
                     chooseOption(option, settingChoices(option), key));
         }
-        addInfo("APLICACIÓN", "Los valores se guardan inmediatamente. Los ajustes que requieren el motor se aplicarán cuando se conecte el runtime Android.");
+        addInfo("APLICACIÓN", "Estas preferencias visuales locales todavía no se sincronizan con todos los cvars del motor nativo.");
         addCard("‹", "Volver a ajustes", "Regresar a las categorías", this::showSettings);
     }
 
@@ -384,6 +382,91 @@ public final class MainActivity extends Activity {
         startActivityForResult(intent, PICK_ISO);
     }
 
+    private String displayName(Uri uri) {
+        try (Cursor cursor = getContentResolver().query(uri, null, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (index >= 0) return cursor.getString(index);
+            }
+        } catch (Exception ignored) { }
+        return "budokai3_hd.iso";
+    }
+
+    private void importIso(Uri source) {
+        final ProgressDialog progress = new ProgressDialog(this);
+        progress.setTitle("Importando ISO");
+        progress.setMessage("Copiando a la carpeta privada de DragonLR…");
+        progress.setIndeterminate(true);
+        progress.setCancelable(false);
+        progress.show();
+
+        new Thread(() -> {
+            File directory = new File(getFilesDir(), "DragonLR/DragonLR");
+            File temporary = new File(directory, "budokai3_hd.iso.importing");
+            File destination = new File(directory, "budokai3_hd.iso");
+            File backup = null;
+            String error = null;
+            try {
+                if (!directory.exists() && !directory.mkdirs()) {
+                    throw new java.io.IOException("No se pudo crear el almacenamiento privado.");
+                }
+                if (temporary.exists() && !temporary.delete()) {
+                    throw new java.io.IOException("No se pudo limpiar una importación anterior.");
+                }
+                try (InputStream input = getContentResolver().openInputStream(source);
+                     FileOutputStream output = new FileOutputStream(temporary)) {
+                    if (input == null) throw new java.io.IOException("Android no pudo abrir el archivo seleccionado.");
+                    byte[] buffer = new byte[1024 * 1024];
+                    int count;
+                    while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+                    output.getFD().sync();
+                }
+                if (temporary.length() == 0) throw new java.io.IOException("El archivo seleccionado está vacío.");
+
+                if (destination.exists()) {
+                    backup = new File(directory, "budokai3_hd.iso.backup." + System.currentTimeMillis());
+                    if (!destination.renameTo(backup)) {
+                        throw new java.io.IOException("No se pudo crear la copia de seguridad de la ISO anterior.");
+                    }
+                }
+                if (!temporary.renameTo(destination)) {
+                    if (backup != null) backup.renameTo(destination);
+                    throw new java.io.IOException("No se pudo finalizar la copia de la ISO.");
+                }
+            } catch (Exception exception) {
+                error = exception.getMessage() == null ? "Error al copiar la ISO." : exception.getMessage();
+                if (temporary.exists()) temporary.delete();
+            }
+
+            final String failure = error;
+            runOnUiThread(() -> {
+                progress.dismiss();
+                if (failure != null) {
+                    Toast.makeText(this, failure, Toast.LENGTH_LONG).show();
+                } else {
+                    prefs.edit()
+                            .putString("iso_uri", source.toString())
+                            .putString("iso_path", destination.getAbsolutePath())
+                            .apply();
+                    Toast.makeText(this, "ISO copiada al almacenamiento privado de DragonLR.", Toast.LENGTH_LONG).show();
+                }
+                showFiles();
+            });
+        }, "DragonLR-ISO-Import").start();
+    }
+
+    private void launchGame() {
+        String isoPath = prefs.getString("iso_path", "");
+        File iso = isoPath.isEmpty() ? null : new File(isoPath);
+        if (iso == null || !iso.isFile() || iso.length() == 0) {
+            showNotice("Falta la ISO", "Primero selecciona e importa tu ISO de Budokai 3 HD desde Archivos del juego. DragonLR necesita una copia local para que el motor Xenos pueda montarla.");
+            return;
+        }
+        Intent intent = new Intent(this, GameActivity.class);
+        intent.putExtra("dragonlr.iso_path", iso.getAbsolutePath());
+        startActivity(intent);
+    }
+
     private void pickGameFolder() {
         startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK_GAME_FOLDER);
     }
@@ -396,12 +479,15 @@ public final class MainActivity extends Activity {
         int flags = data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION;
         try { getContentResolver().takePersistableUriPermission(uri, flags); } catch (SecurityException ignored) { }
         if (requestCode == PICK_ISO) {
-            prefs.edit().putString("iso_uri", uri.toString()).apply();
-            Toast.makeText(this, "ISO guardada. El motor aún debe montar archivos mediante SAF.", Toast.LENGTH_LONG).show();
-            showFiles();
+            String name = displayName(uri).toLowerCase(java.util.Locale.ROOT);
+            if (!name.endsWith(".iso")) {
+                Toast.makeText(this, "Selecciona una imagen .iso de Xbox 360.", Toast.LENGTH_LONG).show();
+                return;
+            }
+            importIso(uri);
         } else if (requestCode == PICK_GAME_FOLDER) {
             prefs.edit().putString("folder_uri", uri.toString()).apply();
-            Toast.makeText(this, "Carpeta guardada; falta enlazarla al motor.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Carpeta registrada. La importación de carpetas aún no está conectada.", Toast.LENGTH_LONG).show();
             showFiles();
         }
     }
@@ -409,8 +495,9 @@ public final class MainActivity extends Activity {
     private void showFiles() {
         beginPage("Administración", "Archivos del juego",
                 "Accesos para preparar los datos necesarios.");
-        addCard("▧", "Seleccionar archivo ISO", selectedFileSummary("iso_uri", "No hay ISO seleccionada"), this::pickIso);
-        addCard("▤", "Carpeta de datos", selectedFileSummary("folder_uri", "No hay carpeta seleccionada"), this::pickGameFolder);
+        addCard("▧", "Importar ISO de Xbox 360", selectedFileSummary("iso_path", "No hay ISO importada"), this::pickIso);
+        addInfo("COPIA PRIVADA", "DragonLR copia la ISO a files/DragonLR/DragonLR dentro del almacenamiento privado. Si importas otra, conserva la anterior como respaldo.");
+        addCard("▤", "Carpeta de datos extraída", selectedFileSummary("folder_uri", "Importación de carpetas pendiente"), this::pickGameFolder);
         addCard("◎", "Región del juego", "Actual: " + prefs.getString("region", "USA"), () -> chooseOption("Región", new String[]{"USA", "Europa"}, "region"));
         addBack();
     }
@@ -444,7 +531,7 @@ public final class MainActivity extends Activity {
                 "Detalles del launcher DragonLR.");
         addInfo("DRAGONLR ANDROID", "Launcher Android en desarrollo. Interfaz inicial y navegación local.");
         addInfo("COMPATIBILIDAD", "Android 10 o superior · ABI arm64-v8a.");
-        addInfo("ESTADO", "La interfaz está separada del motor. SDL3, SAF, controles táctiles y ajustes nativos siguen pendientes.");
+        addInfo("ESTADO", "La importación ISO usa SAF y almacenamiento privado. El runtime nativo se inicia en una Activity SDL3 separada; la validación final depende de compilar y probar el APK en un dispositivo compatible.");
         addBack();
     }
 
