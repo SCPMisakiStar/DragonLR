@@ -1578,6 +1578,7 @@ REX_EXTERN(__imp__XeCryptRotSumSha);
 
 #if defined(__ANDROID__)
 #include <SDL3/SDL_joystick.h>
+#include <SDL3/SDL_gamepad.h>
 #include <SDL3/SDL_init.h>
 #include <SDL3/SDL_error.h>
 #include <mutex>
