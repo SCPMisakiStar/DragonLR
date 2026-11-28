@@ -26,8 +26,8 @@ import android.widget.TextView;
 /**
  * DragonLR Android launcher.
  *
- * This first UI pass implements the launcher navigation and screen hierarchy.
- * Game runtime, SDL3, SAF and native settings are intentionally not invoked here.
+ * Android launcher. ISO files selected through SAF are copied into SDL3's
+ * private preference directory, then GameActivity starts the native runtime.
  */
 public final class MainActivity extends Activity {
     private static final int BG = Color.rgb(8, 11, 19);
