@@ -275,13 +275,54 @@ public final class MainActivity extends Activity {
     }
 
     private void showControls() {
-        beginPage("Entrada / Gamepad", "Controles", "Entrada física para el runtime nativo.");
-        addSection("Mando Xbox 360");
+        beginPage("Entrada / Gamepad", "Controles", "Configura el mando físico y la distribución táctil del juego.");
+        addSection("Controles táctiles");
+        addCard("◉", "Mostrar controles táctiles", prefs.getBoolean("touch_enabled", true) ? "Activados durante el juego" : "Desactivados", () -> {
+            boolean enabled = !prefs.getBoolean("touch_enabled", true);
+            prefs.edit().putBoolean("touch_enabled", enabled).apply();
+            showControls();
+        });
+        addCard("＋", "Tamaño de botones", "Actual: " + prefs.getInt("touch_size", 100) + "% · Cambiar tamaño", () ->
+                chooseTouchValue("Tamaño de botones", "touch_size", 70, 140, 100));
+        addCard("◐", "Opacidad", "Actual: " + prefs.getInt("touch_opacity", 58) + "% · Cambiar transparencia", () ->
+                chooseTouchValue("Opacidad de controles", "touch_opacity", 20, 100, 58));
+        addCard("↺", "Restablecer distribución", "Volver al tamaño y transparencia iniciales", () -> {
+            prefs.edit().putInt("touch_size", 100).putInt("touch_opacity", 58)
+                    .putBoolean("touch_enabled", true).apply();
+            showControls();
+        });
+        addInfo("MULTITOUCH", "La capa táctil admite varios dedos a la vez: puedes mantener la dirección y pulsar botones de acción simultáneamente.");
+        addSection("Mando físico");
         addInfo("CONEXIÓN", "Usa un mando Xbox 360 con cable USB mediante adaptador OTG, o su receptor inalámbrico USB si Android reconoce ese receptor. El mando Xbox 360 no utiliza Bluetooth.");
-        addInfo("LECTURA DEL MANDO", "El motor Android está configurado con SDL3 como backend de entrada. SDL3 detecta los gamepads compatibles y traduce sus botones al esquema estándar que recibe el juego.");
-        addInfo("ESQUEMA DEL JUEGO", "A, B, X, Y, LB, RB, LT, RT, cruceta, sticks, START y BACK se reciben desde SDL3. Las acciones concretas corresponden al mapeo original de Budokai 3 HD; esta pantalla no inventa ni sustituye esas asignaciones.");
-        addInfo("CONTROLES TÁCTILES", "Los botones táctiles superpuestos todavía no están implementados en el runtime Android.");
+        addInfo("ENTRADA", "El mando físico y los controles táctiles están pensados para funcionar simultáneamente mediante SDL3.");
+        addCard("⌖", "Asignación del mando", "Consultar y editar el esquema disponible", this::showControlMapping);
         addCard("‹", "Volver a ajustes", "Regresar a las categorías", this::showSettings);
+    }
+
+    private void chooseTouchValue(String title, String key, int min, int max, int fallback) {
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(12), dp(20), dp(4));
+        android.widget.SeekBar seek = new android.widget.SeekBar(this);
+        seek.setMax(max - min);
+        seek.setProgress(Math.max(0, Math.min(max - min, prefs.getInt(key, fallback) - min)));
+        TextView value = label(String.valueOf(seek.getProgress() + min) + "%", 15, TEXT, true);
+        value.setGravity(Gravity.CENTER);
+        box.addView(value);
+        box.addView(seek);
+        seek.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(android.widget.SeekBar bar, int progress, boolean fromUser) {
+                value.setText((progress + min) + "%");
+            }
+            public void onStartTrackingTouch(android.widget.SeekBar bar) {}
+            public void onStopTrackingTouch(android.widget.SeekBar bar) {}
+        });
+        new AlertDialog.Builder(this).setTitle(title).setView(box)
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Guardar", (dialog, which) -> {
+                    prefs.edit().putInt(key, seek.getProgress() + min).apply();
+                    showControls();
+                }).show();
     }
 
     private void showControlMapping() {
