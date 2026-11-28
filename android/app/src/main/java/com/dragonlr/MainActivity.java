@@ -96,7 +96,7 @@ public final class MainActivity extends Activity {
         brand.setLetterSpacing(0.12f);
         top.addView(brand, new LinearLayout.LayoutParams(0, dp(42), 1));
 
-        TextView status = label("ANDROID  •  UI PREVIEW", 9, ACCENT, true);
+        TextView status = label("ANDROID  •  SDL3 LAUNCHER", 9, ACCENT, true);
         status.setGravity(Gravity.CENTER);
         status.setPadding(dp(9), dp(7), dp(9), dp(7));
         status.setBackground(shape(PANEL_ALT, Color.rgb(36, 72, 86), 20));
@@ -494,10 +494,9 @@ public final class MainActivity extends Activity {
 
     private void showFiles() {
         beginPage("Administración", "Archivos del juego",
-                "Accesos para preparar los datos necesarios.");
+                "Importa la imagen de disco que utilizará el motor Xenos.");
         addCard("▧", "Importar ISO de Xbox 360", selectedFileSummary("iso_path", "No hay ISO importada"), this::pickIso);
         addInfo("COPIA PRIVADA", "DragonLR copia la ISO a files/DragonLR/DragonLR dentro del almacenamiento privado. Si importas otra, conserva la anterior como respaldo.");
-        addCard("▤", "Carpeta de datos extraída", selectedFileSummary("folder_uri", "Importación de carpetas pendiente"), this::pickGameFolder);
         addCard("◎", "Región del juego", "Actual: " + prefs.getString("region", "USA"), () -> chooseOption("Región", new String[]{"USA", "Europa"}, "region"));
         addBack();
     }
