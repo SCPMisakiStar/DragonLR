@@ -29,7 +29,7 @@ public final class MainActivity extends Activity {
 
     private LinearLayout root;
     private LinearLayout content;
-    private String selectedGame = "Budokai Tenkaichi 3";
+    private String selectedGame = "Dragon Ball Z: Budokai 3 HD Collection";
     private String currentPage = "home";
 
     @Override
@@ -221,28 +221,26 @@ public final class MainActivity extends Activity {
     }
 
     private void showGames() {
-        beginPage("Biblioteca", "Seleccionar juego",
-                "Elige una edición para ver sus opciones.");
-        addCard("03", "Budokai Tenkaichi 3", "Juego seleccionado: " +
-                (selectedGame.equals("Budokai Tenkaichi 3") ? "actual" : "seleccionar"),
-                () -> showGameDetails("Budokai Tenkaichi 3"));
-        addCard("02", "Budokai Tenkaichi 2", "Juego seleccionado: " +
-                (selectedGame.equals("Budokai Tenkaichi 2") ? "actual" : "seleccionar"),
-                () -> showGameDetails("Budokai Tenkaichi 2"));
-        addInfo("BIBLIOTECA", "La selección es visual por ahora. La detección de archivos y el inicio del motor aún no están conectados.");
+        beginPage("Biblioteca", "Biblioteca de juegos",
+                "Edición disponible en este proyecto.");
+        addCard("HD", "Dragon Ball Z: Budokai 3 HD Collection",
+                "Colección principal de DragonLR",
+                () -> showGameDetails("Dragon Ball Z: Budokai 3 HD Collection"));
+        addInfo("BIBLIOTECA", "DragonLR está preparado para trabajar con Budokai 3 HD Collection. No se muestran Budokai Tenkaichi 2 ni 3 como juegos independientes.");
         addBack();
     }
 
     private void showGameDetails(String game) {
         selectedGame = game;
-        beginPage("Biblioteca / Juego", game, "Panel de opciones del juego seleccionado.");
-        addInfo("JUEGO SELECCIONADO", game);
-        addCard("▶", "Iniciar juego", "El arranque se habilitará al integrar SDL3 y el motor", () ->
-                showNotice("Inicio del juego", "La interfaz ya tiene su acceso. La ejecución del motor todavía no está conectada."));
-        addCard("▣", "Archivos del juego", "Seleccionar ISO y carpeta de datos", this::showFiles);
-        addCard("⚙", "Configuración del juego", "Opciones específicas de esta edición", () ->
-                showSettingCategory("Juego", new String[]{"Región", "Idioma del juego", "Relación de aspecto"}));
-        addCard("‹", "Volver a juegos", "Regresar a la biblioteca", this::showGames);
+        beginPage("Biblioteca / Colección", "Budokai 3 HD Collection",
+                "Panel principal de la colección seleccionada.");
+        addInfo("JUEGO SELECCIONADO", "Dragon Ball Z: Budokai 3 HD Collection");
+        addCard("▶", "Iniciar colección", "El arranque se habilitará al integrar SDL3 y el motor", () ->
+                showNotice("Iniciar colección", "El acceso visual está preparado. La ejecución del motor todavía no está conectada."));
+        addCard("▣", "Archivos de la colección", "Seleccionar ISO y carpeta de datos", this::showFiles);
+        addCard("⚙", "Configuración de la colección", "Opciones específicas de Budokai 3 HD Collection", () ->
+                showSettingCategory("Budokai 3 HD Collection", new String[]{"Región", "Idioma del juego", "Relación de aspecto"}));
+        addCard("‹", "Volver a biblioteca", "Regresar a la biblioteca", this::showGames);
     }
 
     private void showSettings() {
