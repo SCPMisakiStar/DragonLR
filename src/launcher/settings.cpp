@@ -728,6 +728,9 @@ void LoadUserSettings() {
       REXCVAR_SET(dbz3_iso_path, android_iso);
       REXLOG_INFO("dbz3: ISO path received from Android launcher");
     }
+#if REX_PLATFORM_ANDROID
+    rex::cvar::SetFlagByName("dbz3_skip_launcher", "true");
+#endif
     return;
   }
   // Self-heal a file an older build left with an unescaped Windows path: it
@@ -783,6 +786,9 @@ void LoadUserSettings() {
     REXCVAR_SET(dbz3_iso_path, android_iso);
     REXLOG_INFO("dbz3: using ISO imported by Android launcher");
   }
+#if REX_PLATFORM_ANDROID
+  rex::cvar::SetFlagByName("dbz3_skip_launcher", "true");
+#endif
   REXLOG_INFO("dbz3: user settings loaded from {}", path.string());
   // Quality presets were added after earlier releases: an existing toml that
   // does not mention dbz3_quality_preset belongs to a user who already set up
