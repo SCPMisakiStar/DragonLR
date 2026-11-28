@@ -2,7 +2,6 @@ package com.dragonlr;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.app.ProgressDialog;
 import android.content.Intent;
 import android.net.Uri;
 import android.database.Cursor;
@@ -17,9 +16,12 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -44,6 +46,14 @@ public final class MainActivity extends Activity {
     private String currentPage = "home";
     private android.content.SharedPreferences prefs;
     private static final int PICK_ISO = 4101, PICK_GAME_FOLDER = 4102;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private volatile boolean isoImportRunning = false;
+    private volatile int isoImportPercent = 0;
+    private volatile long isoImportTotal = -1;
+    private volatile String isoImportStatus = "";
+    private ProgressBar isoProgressBar;
+    private TextView isoProgressText;
+    private TextView isoProgressStatus;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -109,6 +119,8 @@ public final class MainActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(1));
         lineParams.topMargin = dp(7);
         root.addView(line, lineParams);
+
+        if (isoImportRunning) addImportProgressBanner();
 
         TextView small = label(eyebrow.toUpperCase(), 10, ACCENT, true);
         small.setLetterSpacing(0.16f);
@@ -423,13 +435,88 @@ public final class MainActivity extends Activity {
         return "budokai3_hd.iso";
     }
 
+    private void addImportProgressBanner() {
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(12), dp(9), dp(12), dp(9));
+        panel.setBackground(shape(PANEL_ALT, Color.rgb(0, 105, 120), 12));
+
+        LinearLayout heading = new LinearLayout(this);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = label("IMPORTACIÓN DE ISO", 10, ACCENT, true);
+        heading.addView(title, new LinearLayout.LayoutParams(0, dp(22), 1));
+        isoProgressText = label(isoImportTotal > 0 ? isoImportPercent + "%" : "Procesando…", 11, TEXT, true);
+        heading.addView(isoProgressText);
+        panel.addView(heading);
+
+        isoProgressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        isoProgressBar.setMax(100);
+        isoProgressBar.setProgress(isoImportPercent);
+        isoProgressBar.setIndeterminate(isoImportTotal <= 0);
+        LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(6));
+        barParams.topMargin = dp(5);
+        panel.addView(isoProgressBar, barParams);
+
+        isoProgressStatus = label(isoImportStatus.isEmpty()
+                ? "Copiando en segundo plano. Puedes seguir usando el menú."
+                : isoImportStatus, 10, MUTED, false);
+        LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        statusParams.topMargin = dp(4);
+        panel.addView(isoProgressStatus, statusParams);
+
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        params.topMargin = dp(10);
+        root.addView(panel, params);
+    }
+
+    private long getIsoSize(Uri source) {
+        try (Cursor cursor = getContentResolver().query(
+                source, new String[]{OpenableColumns.SIZE}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int index = cursor.getColumnIndex(OpenableColumns.SIZE);
+                if (index >= 0 && !cursor.isNull(index)) return cursor.getLong(index);
+            }
+        } catch (Exception ignored) { }
+        return -1;
+    }
+
+    private String formatBytes(long bytes) {
+        if (bytes >= 1024L * 1024L * 1024L) {
+            return String.format(java.util.Locale.ROOT, "%.2f GB", bytes / (1024.0 * 1024.0 * 1024.0));
+        }
+        return String.format(java.util.Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0));
+    }
+
+    private void updateIsoProgress(long copied, long total) {
+        if (total > 0) isoImportPercent = (int) Math.min(100L, copied * 100L / total);
+        isoImportStatus = total > 0
+                ? "Copiando " + formatBytes(copied) + " de " + formatBytes(total)
+                : "Copiados " + formatBytes(copied);
+        mainHandler.post(() -> {
+            if (isoProgressBar != null) {
+                isoProgressBar.setIndeterminate(total <= 0);
+                if (total > 0) isoProgressBar.setProgress(isoImportPercent);
+            }
+            if (isoProgressText != null) {
+                isoProgressText.setText(total > 0 ? isoImportPercent + "%" : "Procesando…");
+            }
+            if (isoProgressStatus != null) isoProgressStatus.setText(isoImportStatus);
+        });
+    }
+
     private void importIso(Uri source) {
-        final ProgressDialog progress = new ProgressDialog(this);
-        progress.setTitle("Importando ISO");
-        progress.setMessage("Copiando a la carpeta privada de DragonLR…");
-        progress.setIndeterminate(true);
-        progress.setCancelable(false);
-        progress.show();
+        if (isoImportRunning) {
+            Toast.makeText(this, "Ya hay una importación de ISO en curso.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        isoImportRunning = true;
+        isoImportPercent = 0;
+        isoImportTotal = getIsoSize(source);
+        isoImportStatus = "Preparando copia en segundo plano…";
+        showFiles();
 
         new Thread(() -> {
             File directory = new File(getFilesDir(), "DragonLR/DragonLR");
@@ -437,6 +524,8 @@ public final class MainActivity extends Activity {
             File destination = new File(directory, "budokai3_hd.iso");
             File backup = null;
             String error = null;
+            long total = isoImportTotal;
+            long copied = 0;
             try {
                 if (!directory.exists() && !directory.mkdirs()) {
                     throw new java.io.IOException("No se pudo crear el almacenamiento privado.");
@@ -449,10 +538,19 @@ public final class MainActivity extends Activity {
                     if (input == null) throw new java.io.IOException("Android no pudo abrir el archivo seleccionado.");
                     byte[] buffer = new byte[1024 * 1024];
                     int count;
-                    while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+                    while ((count = input.read(buffer)) != -1) {
+                        output.write(buffer, 0, count);
+                        copied += count;
+                        if (total <= 0 || copied == total || copied % (4L * 1024L * 1024L) < buffer.length) {
+                            updateIsoProgress(copied, total);
+                        }
+                    }
                     output.getFD().sync();
                 }
                 if (temporary.length() == 0) throw new java.io.IOException("El archivo seleccionado está vacío.");
+                if (total > 0 && copied != total) {
+                    throw new java.io.IOException("La copia terminó antes de completar el tamaño esperado.");
+                }
 
                 if (destination.exists()) {
                     backup = new File(directory, "budokai3_hd.iso.backup." + System.currentTimeMillis());
@@ -470,18 +568,26 @@ public final class MainActivity extends Activity {
             }
 
             final String failure = error;
-            runOnUiThread(() -> {
-                progress.dismiss();
+            mainHandler.post(() -> {
+                isoImportRunning = false;
                 if (failure != null) {
+                    isoImportStatus = "La importación no se completó.";
                     Toast.makeText(this, failure, Toast.LENGTH_LONG).show();
                 } else {
+                    isoImportPercent = 100;
+                    isoImportStatus = "ISO importada correctamente.";
+                    if (isoProgressBar != null) {
+                        isoProgressBar.setIndeterminate(false);
+                        isoProgressBar.setProgress(100);
+                    }
+                    if (isoProgressText != null) isoProgressText.setText("100%");
                     prefs.edit()
                             .putString("iso_uri", source.toString())
                             .putString("iso_path", destination.getAbsolutePath())
                             .apply();
                     Toast.makeText(this, "ISO copiada al almacenamiento privado de DragonLR.", Toast.LENGTH_LONG).show();
                 }
-                showFiles();
+                if (isoProgressStatus != null) isoProgressStatus.setText(isoImportStatus);
             });
         }, "DragonLR-ISO-Import").start();
     }
