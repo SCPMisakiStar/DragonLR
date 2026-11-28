@@ -295,7 +295,6 @@ public final class MainActivity extends Activity {
         addSection("Mando físico");
         addInfo("CONEXIÓN", "Usa un mando Xbox 360 con cable USB mediante adaptador OTG, o su receptor inalámbrico USB si Android reconoce ese receptor. El mando Xbox 360 no utiliza Bluetooth.");
         addInfo("ENTRADA", "El mando físico y los controles táctiles están pensados para funcionar simultáneamente mediante SDL3.");
-        addCard("⌖", "Asignación del mando", "Consultar y editar el esquema disponible", this::showControlMapping);
         addCard("‹", "Volver a ajustes", "Regresar a las categorías", this::showSettings);
     }
 
