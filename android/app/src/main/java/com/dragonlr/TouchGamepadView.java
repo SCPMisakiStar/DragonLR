@@ -119,7 +119,10 @@ final class TouchGamepadView extends View {
     private void changeControl(int id, boolean down) {
         if (id == NONE) return;
         if (id >= 16) {
-            GameActivity.nativeSetTrigger(id-16, down ? 1f : 0f);
+            int before=pressedCounts[id];
+            pressedCounts[id]=Math.max(0, before+(down?1:-1));
+            if ((before==0 && pressedCounts[id]>0) || (before>0 && pressedCounts[id]==0))
+                GameActivity.nativeSetTrigger(id-16, pressedCounts[id]>0 ? 1f : 0f);
             return;
         }
         int before=pressedCounts[id];
@@ -145,14 +148,8 @@ final class TouchGamepadView extends View {
     }
 
     void releaseAll() {
-        for (int i=0;i<pointerControls.size();i++) {
-            int id=pointerControls.valueAt(i);
-            if (id>=16) GameActivity.nativeSetTrigger(id-16,0f);
-            else {
-                pressedCounts[id]=0;
-                GameActivity.nativeSetButton(id,false);
-            }
-        }
+        for (int i=0;i<pointerControls.size();i++)
+            changeControl(pointerControls.valueAt(i), false);
         pointerControls.clear();
         java.util.Arrays.fill(pressedCounts,0);
         invalidate();
