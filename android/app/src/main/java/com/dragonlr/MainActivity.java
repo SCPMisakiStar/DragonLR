@@ -271,9 +271,50 @@ public final class MainActivity extends Activity {
                 showSettingCategory("Idioma", new String[]{"Idioma del launcher", "Idioma del juego"}));
         addCard("♫", "Audio", "Opciones de sonido", () ->
                 showSettingCategory("Audio", new String[]{"Volumen general", "Música", "Efectos de sonido"}));
-        addCard("⌖", "Controles", "Controles táctiles y entrada", () ->
-                showSettingCategory("Controles", new String[]{"Distribución táctil", "Tamaño de botones", "Vibración", "Sensibilidad"}));
+        addCard("⌖", "Controles", "Mando Xbox 360 y distribución táctil", this::showControls);
         addCard("‹", "Volver al menú", "Regresar a la pantalla principal", this::showHome);
+    }
+
+    private void showControls() {
+        beginPage("Entrada / Gamepad", "Controles", "Perfil de botones para mando Xbox 360 y controles táctiles.");
+        addSection("Mando Xbox 360 · distribución sugerida");
+        addInfo("VISTA DEL MANDO", "Y       LB       RB\nX       VIEW   MENU   B\n        A\nLT             RT");
+        addInfo("STICK IZQUIERDO", "Mover al personaje · caminar y desplazarse.");
+        addInfo("CRUCETA (D-PAD)", "Navegación por menús y selección de opciones.");
+        addInfo("A · VERDE", "Patada / acción secundaria.");
+        addInfo("B · ROJO", "Guardia / defensa.");
+        addInfo("X · AZUL", "Golpe / ataque principal.");
+        addInfo("Y · AMARILLO", "Ki / ataque energético.");
+        addInfo("LB / RB", "Acciones auxiliares o cambio de habilidades.");
+        addInfo("LT / RT", "Acciones secundarias configurables.");
+        addInfo("START / BACK", "Pausa / menú y volver.");
+        addSection("Perfil de entrada");
+        addCard("◈", "Asignación de botones", "Cambiar las acciones asignadas al mando", this::showControlMapping);
+        addCard("▣", "Controles táctiles", "Distribución y tamaño de botones en pantalla", () -> showSettingCategory("Controles táctiles", new String[]{"Distribución táctil", "Tamaño de botones", "Opacidad de botones", "Vibración"}));
+        addInfo("ESTADO", "Esquema de referencia. La lectura del mando Bluetooth/USB y el envío de entradas al juego requieren completar la integración SDL3; todavía no se afirma compatibilidad funcional en el motor.");
+        addCard("‹", "Volver a ajustes", "Regresar a las categorías", this::showSettings);
+    }
+
+    private void showControlMapping() {
+        beginPage("Entrada / Asignación", "Mapa Xbox 360", "Toca una acción para elegir su botón asignado.");
+        String[][] mappings = {
+            {"Movimiento", "Stick izquierdo"}, {"Golpe", "X"}, {"Patada", "A"},
+            {"Ki", "Y"}, {"Guardia", "B"}, {"Acción auxiliar 1", "LB"},
+            {"Acción auxiliar 2", "RB"}, {"Acción auxiliar 3", "LT"},
+            {"Acción auxiliar 4", "RT"}, {"Pausa", "START"}, {"Menú anterior", "BACK"}
+        };
+        String[] buttons = {"A", "B", "X", "Y", "LB", "RB", "LT", "RT", "START", "BACK", "D-PAD ↑", "D-PAD ↓", "D-PAD ←", "D-PAD →"};
+        for (String[] mapping : mappings) {
+            String key = "xbox_map_" + mapping[0].toLowerCase().replace(" ", "_");
+            String current = prefs.getString(key, mapping[1]);
+            addCard("⌖", mapping[0], "Asignado: " + current, () -> chooseOption(mapping[0], buttons, key));
+        }
+        addCard("↺", "Restablecer esquema", "Recuperar la asignación sugerida", () -> {
+            android.content.SharedPreferences.Editor editor = prefs.edit();
+            for (String[] mapping : mappings) editor.remove("xbox_map_" + mapping[0].toLowerCase().replace(" ", "_"));
+            editor.apply(); showControlMapping();
+        });
+        addCard("‹", "Volver a controles", "Regresar al perfil de mando", this::showControls);
     }
 
     private void showSettingCategory(String category, String[] options) {
