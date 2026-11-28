@@ -2,8 +2,11 @@
 <resources>
     <style name="DragonLRTheme" parent="@android:style/Theme.Material.NoActionBar.Fullscreen">
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">#D32F2F</item>
+        <item name="android:colorAccent">#00CDDC</item>
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowNoTitle">true</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowBackground">#080B13</item>
+        <item name="android:navigationBarColor">#080B13</item>
     </style>
 </resources>
