@@ -16,10 +16,18 @@ The Gradle project lives in `android/`. It expects the Android SDK package
 to have been installed into `rexglue-android/` and the SDL3 Android Java
 sources to be present under the checked-out SDK.
 
-This is an in-progress port. A successful SDK build is not yet proof that the
-game library or APK builds or starts. Storage Access Framework integration,
-touch controls, Android lifecycle validation, and device Vulkan capability
-testing remain separate tasks.
+This is an in-progress port. The Android launcher now imports an Xbox 360 ISO
+through SAF into SDL3's private preference directory, keeps a backup when an
+existing imported image is replaced, and starts the native SDL3 activity with
+the private ISO path. The Android platform hook applies that path to
+`dbz3_iso_path`; the existing native boot resolver then extracts/caches the
+Budokai 3 executable and mounts the ISO.
+
+The native input backend is SDL3, so supported USB OTG/Bluetooth gamepads use
+SDL3's controller mapping. Touch overlays are not implemented yet. A successful
+SDK build is not proof that the APK, game boot, controller mappings, Android
+lifecycle, or device Vulkan capabilities have been validated; those still need
+a full build and on-device test.
 
 ## Building
 
