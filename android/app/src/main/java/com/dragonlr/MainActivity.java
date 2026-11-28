@@ -1,23 +1,339 @@
 package com.dragonlr;
 
 import android.app.Activity;
+import android.content.pm.ActivityInfo;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.view.Gravity;
 import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
 
 /**
- * Minimal Android entry point.
+ * DragonLR Android launcher.
  *
- * The launcher intentionally starts as an empty screen. SDL and the game
- * runtime will be connected in later development stages.
+ * This first UI pass implements the launcher navigation and screen hierarchy.
+ * Game runtime, SDL3, SAF and native settings are intentionally not invoked here.
  */
 public final class MainActivity extends Activity {
+    private static final int BG = Color.rgb(8, 11, 19);
+    private static final int PANEL = Color.rgb(17, 23, 36);
+    private static final int PANEL_ALT = Color.rgb(22, 31, 47);
+    private static final int TEXT = Color.rgb(238, 243, 250);
+    private static final int MUTED = Color.rgb(145, 160, 181);
+    private static final int ACCENT = Color.rgb(0, 205, 220);
+    private static final int ACCENT_2 = Color.rgb(255, 151, 62);
+
+    private LinearLayout root;
+    private LinearLayout content;
+    private String selectedGame = "Budokai Tenkaichi 3";
+    private String currentPage = "home";
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        getWindow().setStatusBarColor(BG);
+        getWindow().setNavigationBarColor(BG);
+        getWindow().getDecorView().setSystemUiVisibility(0);
+        showHome();
+    }
 
-        View emptyScreen = new View(this);
-        emptyScreen.setBackgroundColor(Color.BLACK);
-        setContentView(emptyScreen);
+    private int dp(float value) {
+        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    private GradientDrawable shape(int color, int strokeColor, int radius) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(color);
+        drawable.setCornerRadius(dp(radius));
+        if (strokeColor != Color.TRANSPARENT) {
+            drawable.setStroke(dp(1), strokeColor);
+        }
+        return drawable;
+    }
+
+    private TextView label(String value, int size, int color, boolean bold) {
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        view.setGravity(Gravity.CENTER_VERTICAL);
+        view.setFontFeatureSettings("kern");
+        if (bold) view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        return view;
+    }
+
+    private void beginPage(String eyebrow, String title, String subtitle) {
+        currentPage = title;
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(BG);
+        root.setPadding(dp(20), dp(12), dp(20), dp(12));
+
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+
+        TextView brand = label("DRAGONLR", 17, TEXT, true);
+        brand.setLetterSpacing(0.12f);
+        top.addView(brand, new LinearLayout.LayoutParams(0, dp(42), 1));
+
+        TextView status = label("ANDROID  •  UI PREVIEW", 9, ACCENT, true);
+        status.setGravity(Gravity.CENTER);
+        status.setPadding(dp(9), dp(7), dp(9), dp(7));
+        status.setBackground(shape(PANEL_ALT, Color.rgb(36, 72, 86), 20));
+        top.addView(status);
+        root.addView(top);
+
+        View line = new View(this);
+        line.setBackgroundColor(Color.rgb(35, 48, 66));
+        LinearLayout.LayoutParams lineParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(1));
+        lineParams.topMargin = dp(7);
+        root.addView(line, lineParams);
+
+        TextView small = label(eyebrow.toUpperCase(), 10, ACCENT, true);
+        small.setLetterSpacing(0.16f);
+        LinearLayout.LayoutParams smallParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(25));
+        smallParams.topMargin = dp(17);
+        root.addView(small, smallParams);
+
+        TextView heading = label(title, 27, TEXT, true);
+        LinearLayout.LayoutParams headingParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        root.addView(heading, headingParams);
+
+        TextView detail = label(subtitle, 12, MUTED, false);
+        detail.setLineSpacing(dp(2), 1f);
+        LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        detailParams.topMargin = dp(5);
+        detailParams.bottomMargin = dp(15);
+        root.addView(detail, detailParams);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(false);
+        scroll.setClipToPadding(false);
+        content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setClipToPadding(false);
+        scroll.addView(content, new ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
+        root.addView(scroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
+
+        TextView footer = label("DRAGONLR  /  PROYECTO EN DESARROLLO", 9, MUTED, true);
+        footer.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams footerParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(32));
+        footerParams.topMargin = dp(7);
+        root.addView(footer, footerParams);
+        setContentView(root);
+    }
+
+    private void addSection(String title) {
+        TextView view = label(title.toUpperCase(), 10, MUTED, true);
+        view.setLetterSpacing(0.13f);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(30));
+        params.topMargin = dp(9);
+        content.addView(view, params);
+    }
+
+    private void addCard(String icon, String title, String description, Runnable action) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(dp(14), dp(12), dp(12), dp(12));
+        card.setBackground(shape(PANEL, Color.rgb(36, 49, 68), 14));
+        card.setClickable(true);
+        card.setFocusable(true);
+        card.setOnClickListener(v -> action.run());
+
+        TextView glyph = label(icon, 21, ACCENT, true);
+        glyph.setGravity(Gravity.CENTER);
+        glyph.setBackground(shape(PANEL_ALT, Color.rgb(35, 70, 84), 11));
+        card.addView(glyph, new LinearLayout.LayoutParams(dp(43), dp(43)));
+
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.setPadding(dp(12), 0, dp(5), 0);
+        TextView name = label(title, 15, TEXT, true);
+        TextView desc = label(description, 11, MUTED, false);
+        desc.setMaxLines(2);
+        texts.addView(name);
+        LinearLayout.LayoutParams descParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        descParams.topMargin = dp(3);
+        texts.addView(desc, descParams);
+        card.addView(texts, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+
+        TextView arrow = label("›", 25, ACCENT_2, false);
+        arrow.setGravity(Gravity.CENTER);
+        card.addView(arrow, new LinearLayout.LayoutParams(dp(22), dp(40)));
+
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        params.bottomMargin = dp(9);
+        content.addView(card, params);
+    }
+
+    private void addInfo(String title, String message) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(14), dp(13), dp(14), dp(13));
+        box.setBackground(shape(PANEL_ALT, Color.rgb(39, 62, 78), 13));
+        box.addView(label(title, 13, ACCENT_2, true));
+        TextView body = label(message, 11, MUTED, false);
+        body.setLineSpacing(dp(3), 1f);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        p.topMargin = dp(5);
+        box.addView(body, p);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        params.topMargin = dp(8);
+        params.bottomMargin = dp(8);
+        content.addView(box, params);
+    }
+
+    private void addBack() {
+        addCard("‹", "Volver al menú", "Regresar a la pantalla anterior", this::showHome);
+    }
+
+    private void showHome() {
+        beginPage("Launcher principal", "Centro de juego",
+                "Tu espacio para iniciar y organizar DragonLR.");
+        addInfo("SISTEMA LISTO", "Interfaz del launcher activa. La conexión con el motor se incorporará en una etapa posterior.");
+        addSection("Menú principal");
+        addCard("▶", "Jugar", "Selecciona el juego al que quieres entrar", this::showGames);
+        addCard("⚙", "Ajustes", "Gráficos, rendimiento, pantalla y controles", this::showSettings);
+        addCard("◇", "Mods", "Contenido adicional y perfiles", this::showMods);
+        addCard("▦", "Archivos del juego", "ISO, carpeta de datos y región", this::showFiles);
+        addCard("✦", "Herramientas", "Utilidades y opciones avanzadas", this::showTools);
+        addCard("ⓘ", "Información", "Estado del proyecto y versión", this::showInfo);
+    }
+
+    private void showGames() {
+        beginPage("Biblioteca", "Seleccionar juego",
+                "Elige una edición para ver sus opciones.");
+        addCard("03", "Budokai Tenkaichi 3", "Juego seleccionado: " +
+                (selectedGame.equals("Budokai Tenkaichi 3") ? "actual" : "seleccionar"),
+                () -> showGameDetails("Budokai Tenkaichi 3"));
+        addCard("02", "Budokai Tenkaichi 2", "Juego seleccionado: " +
+                (selectedGame.equals("Budokai Tenkaichi 2") ? "actual" : "seleccionar"),
+                () -> showGameDetails("Budokai Tenkaichi 2"));
+        addInfo("BIBLIOTECA", "La selección es visual por ahora. La detección de archivos y el inicio del motor aún no están conectados.");
+        addBack();
+    }
+
+    private void showGameDetails(String game) {
+        selectedGame = game;
+        beginPage("Biblioteca / Juego", game, "Panel de opciones del juego seleccionado.");
+        addInfo("JUEGO SELECCIONADO", game);
+        addCard("▶", "Iniciar juego", "El arranque se habilitará al integrar SDL3 y el motor", () ->
+                showNotice("Inicio del juego", "La interfaz ya tiene su acceso. La ejecución del motor todavía no está conectada."));
+        addCard("▣", "Archivos del juego", "Seleccionar ISO y carpeta de datos", this::showFiles);
+        addCard("⚙", "Configuración del juego", "Opciones específicas de esta edición", () ->
+                showSettingCategory("Juego", new String[]{"Región", "Idioma del juego", "Relación de aspecto"}));
+        addCard("‹", "Volver a juegos", "Regresar a la biblioteca", this::showGames);
+    }
+
+    private void showSettings() {
+        beginPage("Personalización", "Ajustes",
+                "Organiza las opciones del launcher y del juego.");
+        addCard("▤", "Gráficos", "Resolución, texturas y calidad visual", () ->
+                showSettingCategory("Gráficos", new String[]{"Escala de resolución", "Calidad gráfica", "Texturas HD", "Filtrado anisotrópico", "Antialiasing", "Efectos de imagen"}));
+        addCard("◴", "Rendimiento", "Límite de FPS y sincronización", () ->
+                showSettingCategory("Rendimiento", new String[]{"Límite de FPS", "V-Sync", "Modo de bajo rendimiento", "Resolución reducida"}));
+        addCard("▣", "Pantalla", "Orientación, proporción y presentación", () ->
+                showSettingCategory("Pantalla", new String[]{"Relación de aspecto", "Modo de pantalla", "Escala de interfaz"}));
+        addCard("文", "Idioma", "Idioma de la interfaz y del juego", () ->
+                showSettingCategory("Idioma", new String[]{"Idioma del launcher", "Idioma del juego"}));
+        addCard("♫", "Audio", "Opciones de sonido", () ->
+                showSettingCategory("Audio", new String[]{"Volumen general", "Música", "Efectos de sonido"}));
+        addCard("⌖", "Controles", "Controles táctiles y entrada", () ->
+                showSettingCategory("Controles", new String[]{"Distribución táctil", "Tamaño de botones", "Vibración", "Sensibilidad"}));
+        addCard("‹", "Volver al menú", "Regresar a la pantalla principal", this::showHome);
+    }
+
+    private void showSettingCategory(String category, String[] options) {
+        beginPage("Ajustes / " + category, category, "Opciones preparadas para su futura conexión.");
+        for (String option : options) {
+            addCard("◈", option, "Pendiente de conectar con la configuración nativa", () ->
+                    showNotice(option, "Esta opción ya tiene su lugar en el menú. Su valor y aplicación al motor se implementarán en la siguiente etapa."));
+        }
+        addInfo("NOTA", "Estos controles todavía no modifican los ajustes internos del motor.");
+        addCard("‹", "Volver a ajustes", "Regresar a las categorías", this::showSettings);
+    }
+
+    private void showFiles() {
+        beginPage("Administración", "Archivos del juego",
+                "Accesos para preparar los datos necesarios.");
+        addCard("▧", "Seleccionar archivo ISO", "Acceso de selección pendiente de integrar", () ->
+                showNotice("Seleccionar ISO", "El selector Android de archivos (SAF) todavía no está conectado."));
+        addCard("▤", "Carpeta de datos", "Elegir la ubicación de los archivos del juego", () ->
+                showNotice("Carpeta de datos", "La selección de carpetas y los permisos persistentes se integrarán mediante SAF."));
+        addCard("◎", "Región del juego", "Configuración de región", () ->
+                showSettingCategory("Región", new String[]{"USA", "Europa", "Japón"}));
+        addBack();
+    }
+
+    private void showMods() {
+        beginPage("Contenido adicional", "Mods",
+                "Organiza las modificaciones disponibles.");
+        addCard("◇", "Administrar mods", "Lista e instalación de modificaciones", () ->
+                showNotice("Administrar mods", "La interfaz de administración está prevista; el pipeline nativo aún debe conectarse."));
+        addCard("▤", "Perfiles", "Cambiar entre configuraciones de mods", () ->
+                showNotice("Perfiles", "Los perfiles se conectarán al sistema de mods existente."));
+        addCard("＋", "Importar mod", "Añadir contenido desde el almacenamiento", () ->
+                showNotice("Importar mod", "La importación requiere integrar el selector SAF y validar los paquetes."));
+        addBack();
+    }
+
+    private void showTools() {
+        beginPage("Sistema", "Herramientas",
+                "Utilidades de mantenimiento y diagnóstico.");
+        addCard("⌁", "Diagnóstico", "Información técnica y estado del sistema", () ->
+                showNotice("Diagnóstico", "El panel de diagnóstico se conectará con los datos reales del motor."));
+        addCard("↻", "Comprobar actualizaciones", "Buscar nuevas versiones", () ->
+                showNotice("Actualizaciones", "La comprobación de actualizaciones todavía no está conectada."));
+        addCard("▣", "Registros", "Información de ejecución y errores", () ->
+                showNotice("Registros", "La lectura de registros se añadirá en una etapa posterior."));
+        addBack();
+    }
+
+    private void showInfo() {
+        beginPage("Acerca de", "Información",
+                "Detalles del launcher DragonLR.");
+        addInfo("DRAGONLR ANDROID", "Launcher Android en desarrollo. Interfaz inicial y navegación local.");
+        addInfo("COMPATIBILIDAD", "Android 10 o superior · ABI arm64-v8a.");
+        addInfo("ESTADO", "La interfaz está separada del motor. SDL3, SAF, controles táctiles y ajustes nativos siguen pendientes.");
+        addBack();
+    }
+
+    private void showNotice(String title, String message) {
+        beginPage("Información", title, "Esta opción está incluida en la estructura del launcher.");
+        addInfo("ESTADO DE INTEGRACIÓN", message);
+        addCard("‹", "Volver al menú principal", "Regresar al inicio", this::showHome);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if ("Centro de juego".equals(currentPage)) {
+            super.onBackPressed();
+        } else if ("Seleccionar juego".equals(currentPage)) {
+            showHome();
+        } else if ("Ajustes".equals(currentPage)) {
+            showHome();
+        } else {
+            showHome();
+        }
     }
 }
