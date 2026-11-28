@@ -1588,14 +1588,45 @@ SDL_Joystick* g_dragonlr_touch_joystick = nullptr;
 
 SDL_Joystick* DragonLRTouchJoystick() {
     if (g_dragonlr_touch_joystick) return g_dragonlr_touch_joystick;
-    if (!SDL_WasInit(SDL_INIT_GAMEPAD)) SDL_InitSubSystem(SDL_INIT_GAMEPAD);
-    const SDL_JoystickID id = SDL_JoystickAttachVirtual(
-        SDL_JOYSTICK_TYPE_GAMEPAD, 6, 16, 0);
-    if (id < 0) {
-        REXLOG_ERROR("DragonLR touch gamepad: SDL_JoystickAttachVirtual failed: {}",
+
+    if ((SDL_WasInit(SDL_INIT_GAMEPAD) & SDL_INIT_GAMEPAD) == 0 &&
+        !SDL_InitSubSystem(SDL_INIT_GAMEPAD)) {
+        REXLOG_ERROR("DragonLR touch gamepad: SDL_InitSubSystem failed: {}", SDL_GetError());
+        return nullptr;
+    }
+
+    // Keep the Android overlay's existing Xbox-style button indices:
+    // A/B/X/Y, Back, Start, LB/RB and D-pad. Triggers remain axes 4 and 5.
+    SDL_VirtualJoystickDesc desc{};
+    SDL_INIT_INTERFACE(&desc);
+    desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+    desc.naxes = 6;
+    desc.nbuttons = 16;
+    desc.button_mask =
+        (1u << SDL_GAMEPAD_BUTTON_SOUTH) |
+        (1u << SDL_GAMEPAD_BUTTON_EAST) |
+        (1u << SDL_GAMEPAD_BUTTON_WEST) |
+        (1u << SDL_GAMEPAD_BUTTON_NORTH) |
+        (1u << SDL_GAMEPAD_BUTTON_BACK) |
+        (1u << SDL_GAMEPAD_BUTTON_START) |
+        (1u << SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) |
+        (1u << SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) |
+        (1u << SDL_GAMEPAD_BUTTON_DPAD_UP) |
+        (1u << SDL_GAMEPAD_BUTTON_DPAD_DOWN) |
+        (1u << SDL_GAMEPAD_BUTTON_DPAD_LEFT) |
+        (1u << SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+    desc.axis_mask =
+        (1u << SDL_GAMEPAD_AXIS_LEFT_TRIGGER) |
+        (1u << SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
+    desc.name = "DragonLR Touch Controls";
+
+    const SDL_JoystickID id = SDL_AttachVirtualJoystick(&desc);
+    if (id == 0) {
+        REXLOG_ERROR("DragonLR touch gamepad: SDL_AttachVirtualJoystick failed: {}",
                      SDL_GetError());
         return nullptr;
     }
+
     g_dragonlr_touch_joystick = SDL_OpenJoystick(id);
     if (!g_dragonlr_touch_joystick)
         REXLOG_ERROR("DragonLR touch gamepad: SDL_OpenJoystick failed: {}", SDL_GetError());
@@ -1608,7 +1639,7 @@ Java_com_dragonlr_GameActivity_nativeSetButton(JNIEnv*, jclass, jint button, jbo
     if (button < 0 || button >= 16) return;
     std::lock_guard<std::mutex> lock(g_dragonlr_touch_mutex);
     SDL_Joystick* joystick = DragonLRTouchJoystick();
-    if (joystick) SDL_JoystickSetVirtualButton(joystick, button, pressed == JNI_TRUE);
+    if (joystick) SDL_SetJoystickVirtualButton(joystick, button, pressed == JNI_TRUE);
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -1618,6 +1649,6 @@ Java_com_dragonlr_GameActivity_nativeSetTrigger(JNIEnv*, jclass, jint trigger, j
     SDL_Joystick* joystick = DragonLRTouchJoystick();
     if (!joystick) return;
     const Sint16 axis_value = value > 0.0f ? Sint16(32767) : Sint16(-32768);
-    SDL_JoystickSetVirtualAxis(joystick, 4 + trigger, axis_value);
+    SDL_SetJoystickVirtualAxis(joystick, 4 + trigger, axis_value);
 }
 #endif
