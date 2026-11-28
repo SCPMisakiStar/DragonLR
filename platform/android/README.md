@@ -23,11 +23,12 @@ the private ISO path. The Android platform hook applies that path to
 `dbz3_iso_path`; the existing native boot resolver then extracts/caches the
 Budokai 3 executable and mounts the ISO.
 
-The native input backend is SDL3, so supported wired USB OTG gamepads and compatible USB wireless receivers use
-SDL3's controller mapping. Touch overlays are not implemented yet. A successful
-SDK build is not proof that the APK, game boot, controller mappings, Android
-lifecycle, or device Vulkan capabilities have been validated; those still need
-a full build and on-device test.
+The native input backend is SDL3. Supported wired USB OTG gamepads and compatible USB wireless receivers use
+SDL3's controller mapping. The game activity includes a transparent multi-touch overlay with a virtual SDL3
+gamepad (D-pad, A/B/X/Y, shoulders, triggers, Start and Back). The launcher controls section stores overlay
+visibility, size and opacity preferences. Button repositioning and per-button remapping are not yet exposed.
+A successful SDK build is not proof that the APK, game boot, controller mappings, Android lifecycle, or device
+Vulkan capabilities have been validated; those still need a full build and on-device test.
 
 ## Building
 
