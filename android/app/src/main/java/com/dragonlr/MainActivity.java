@@ -275,21 +275,12 @@ public final class MainActivity extends Activity {
     }
 
     private void showControls() {
-        beginPage("Entrada / Gamepad", "Controles", "Perfil de botones para mando Xbox 360 y controles táctiles.");
-        addSection("Mando Xbox 360 · distribución sugerida");
-        addInfo("VISTA DEL MANDO", "Y       LB       RB\nX       VIEW   MENU   B\n        A\nLT             RT");
-        addInfo("STICK IZQUIERDO", "Mover al personaje · caminar y desplazarse.");
-        addInfo("CRUCETA (D-PAD)", "Navegación por menús y selección de opciones.");
-        addInfo("A · VERDE", "Patada / acción secundaria.");
-        addInfo("B · ROJO", "Guardia / defensa.");
-        addInfo("X · AZUL", "Golpe / ataque principal.");
-        addInfo("Y · AMARILLO", "Ki / ataque energético.");
-        addInfo("LB / RB", "Acciones auxiliares o cambio de habilidades.");
-        addInfo("LT / RT", "Acciones secundarias configurables.");
-        addInfo("START / BACK", "Pausa / menú y volver.");
-        addSection("Entrada del juego");
-        addInfo("MANDOS XBOX 360", "El runtime nativo usa SDL3 como backend de entrada. Los mandos Xbox 360 compatibles por USB OTG o Bluetooth se reciben mediante el mapeo estándar de SDL3; el juego conserva su esquema de botones original.");
-        addInfo("CONTROLES TÁCTILES", "La capa de botones táctiles superpuestos todavía no está implementada en el runtime Android. No se presenta como una función activa.");
+        beginPage("Entrada / Gamepad", "Controles", "Entrada física para el runtime nativo.");
+        addSection("Mando Xbox 360");
+        addInfo("CONEXIÓN", "Usa un mando Xbox 360 con cable USB mediante adaptador OTG, o su receptor inalámbrico USB si Android reconoce ese receptor. El mando Xbox 360 no utiliza Bluetooth.");
+        addInfo("LECTURA DEL MANDO", "El motor Android está configurado con SDL3 como backend de entrada. SDL3 detecta los gamepads compatibles y traduce sus botones al esquema estándar que recibe el juego.");
+        addInfo("ESQUEMA DEL JUEGO", "A, B, X, Y, LB, RB, LT, RT, cruceta, sticks, START y BACK se reciben desde SDL3. Las acciones concretas corresponden al mapeo original de Budokai 3 HD; esta pantalla no inventa ni sustituye esas asignaciones.");
+        addInfo("CONTROLES TÁCTILES", "Los botones táctiles superpuestos todavía no están implementados en el runtime Android.");
         addCard("‹", "Volver a ajustes", "Regresar a las categorías", this::showSettings);
     }
 
