@@ -1,6 +1,10 @@
 package com.dragonlr;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.net.Uri;
+import android.widget.Toast;
 import android.content.pm.ActivityInfo;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -31,6 +35,8 @@ public final class MainActivity extends Activity {
     private LinearLayout content;
     private String selectedGame = "Dragon Ball Z: Budokai 3 HD Collection";
     private String currentPage = "home";
+    private android.content.SharedPreferences prefs;
+    private static final int PICK_ISO = 4101, PICK_GAME_FOLDER = 4102;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -39,6 +45,7 @@ public final class MainActivity extends Activity {
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
         getWindow().getDecorView().setSystemUiVisibility(0);
+        prefs = getSharedPreferences("dragonlr_launcher", MODE_PRIVATE);
         showHome();
     }
 
@@ -270,24 +277,100 @@ public final class MainActivity extends Activity {
     }
 
     private void showSettingCategory(String category, String[] options) {
-        beginPage("Ajustes / " + category, category, "Opciones preparadas para su futura conexión.");
+        beginPage("Ajustes / " + category, category, "Preferencias locales guardadas en este dispositivo.");
         for (String option : options) {
-            addCard("◈", option, "Pendiente de conectar con la configuración nativa", () ->
-                    showNotice(option, "Esta opción ya tiene su lugar en el menú. Su valor y aplicación al motor se implementarán en la siguiente etapa."));
+            String key = settingKey(category, option);
+            String value = prefs.getString(key, defaultOption(option));
+            addCard("◈", option, "Actual: " + value + " · Toca para cambiar", () ->
+                    chooseOption(option, settingChoices(option), key));
         }
-        addInfo("NOTA", "Estos controles todavía no modifican los ajustes internos del motor.");
+        addInfo("APLICACIÓN", "Los valores se guardan inmediatamente. Los ajustes que requieren el motor se aplicarán cuando se conecte el runtime Android.");
         addCard("‹", "Volver a ajustes", "Regresar a las categorías", this::showSettings);
+    }
+
+    private String settingKey(String category, String option) {
+        return ("setting_" + category + "_" + option).toLowerCase().replace(" ", "_");
+    }
+
+    private String defaultOption(String option) {
+        if (option.toLowerCase().contains("fps")) return "60";
+        if (option.toLowerCase().contains("v-sync")) return "Activado";
+        if (option.toLowerCase().contains("volumen")) return "100%";
+        return "Predeterminado";
+    }
+
+    private String[] settingChoices(String option) {
+        String lower = option.toLowerCase();
+        if (lower.contains("idioma")) return new String[]{"Español", "English", "日本語", "Deutsch", "Français", "Italiano"};
+        if (lower.contains("fps")) return new String[]{"30", "45", "60", "90", "120", "Sin límite"};
+        if (lower.contains("escala") || lower.contains("resolución")) return new String[]{"1x", "2x", "3x", "4x", "5x", "6x"};
+        if (lower.contains("calidad") || lower.contains("texturas")) return new String[]{"Baja", "Media", "Alta", "Ultra"};
+        if (lower.contains("aspecto")) return new String[]{"Automático", "16:9", "4:3"};
+        if (lower.contains("volumen") || lower.contains("música") || lower.contains("sonido")) return new String[]{"0%", "25%", "50%", "75%", "100%"};
+        if (lower.contains("v-sync") || lower.contains("vibración")) return new String[]{"Activado", "Desactivado"};
+        if (lower.contains("antialiasing")) return new String[]{"Desactivado", "FXAA", "MSAA 2x"};
+        if (lower.contains("filtrado")) return new String[]{"Desactivado", "2x", "4x", "8x", "16x"};
+        if (lower.contains("pantalla")) return new String[]{"Automático", "Completa", "Ventana"};
+        if (lower.contains("tamaño") || lower.contains("sensibilidad")) return new String[]{"Pequeño", "Normal", "Grande"};
+        return new String[]{"Predeterminado", "Activado", "Desactivado"};
+    }
+
+    private void chooseOption(String title, String[] choices, String key) {
+        String current = prefs.getString(key, choices[0]);
+        int selected = Math.max(0, java.util.Arrays.asList(choices).indexOf(current));
+        new AlertDialog.Builder(this).setTitle(title).setSingleChoiceItems(choices, selected, (dialog, which) -> {
+            prefs.edit().putString(key, choices[which]).apply();
+            dialog.dismiss();
+            Toast.makeText(this, "Guardado: " + choices[which], Toast.LENGTH_SHORT).show();
+            if ("region".equals(key)) showFiles();
+            else showSettingCategory(currentPage, choices);
+        }).setNegativeButton("Cancelar", null).show();
+    }
+
+    private String selectedFileSummary(String key, String emptyText) {
+        String saved = prefs.getString(key, "");
+        if (saved.isEmpty()) return emptyText;
+        Uri uri = Uri.parse(saved);
+        String segment = uri.getLastPathSegment();
+        return segment == null || segment.isEmpty() ? "Ubicación seleccionada y guardada" : segment;
+    }
+
+    private void pickIso() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.setType("*/*");
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/octet-stream", "application/x-iso9660-image"});
+        startActivityForResult(intent, PICK_ISO);
+    }
+
+    private void pickGameFolder() {
+        startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK_GAME_FOLDER);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        Uri uri = data.getData();
+        int flags = data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION;
+        try { getContentResolver().takePersistableUriPermission(uri, flags); } catch (SecurityException ignored) { }
+        if (requestCode == PICK_ISO) {
+            prefs.edit().putString("iso_uri", uri.toString()).apply();
+            Toast.makeText(this, "ISO guardada. El motor aún debe montar archivos mediante SAF.", Toast.LENGTH_LONG).show();
+            showFiles();
+        } else if (requestCode == PICK_GAME_FOLDER) {
+            prefs.edit().putString("folder_uri", uri.toString()).apply();
+            Toast.makeText(this, "Carpeta guardada; falta enlazarla al motor.", Toast.LENGTH_LONG).show();
+            showFiles();
+        }
     }
 
     private void showFiles() {
         beginPage("Administración", "Archivos del juego",
                 "Accesos para preparar los datos necesarios.");
-        addCard("▧", "Seleccionar archivo ISO", "Acceso de selección pendiente de integrar", () ->
-                showNotice("Seleccionar ISO", "El selector Android de archivos (SAF) todavía no está conectado."));
-        addCard("▤", "Carpeta de datos", "Elegir la ubicación de los archivos del juego", () ->
-                showNotice("Carpeta de datos", "La selección de carpetas y los permisos persistentes se integrarán mediante SAF."));
-        addCard("◎", "Región del juego", "Configuración de región", () ->
-                showSettingCategory("Región", new String[]{"USA", "Europa", "Japón"}));
+        addCard("▧", "Seleccionar archivo ISO", selectedFileSummary("iso_uri", "No hay ISO seleccionada"), this::pickIso);
+        addCard("▤", "Carpeta de datos", selectedFileSummary("folder_uri", "No hay carpeta seleccionada"), this::pickGameFolder);
+        addCard("◎", "Región del juego", "Actual: " + prefs.getString("region", "USA"), () -> chooseOption("Región", new String[]{"USA", "Europa"}, "region"));
         addBack();
     }
 
