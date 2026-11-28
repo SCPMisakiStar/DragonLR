@@ -221,26 +221,34 @@ public final class MainActivity extends Activity {
     }
 
     private void showGames() {
-        beginPage("Biblioteca", "Biblioteca de juegos",
-                "Edición disponible en este proyecto.");
-        addCard("HD", "Dragon Ball Z: Budokai 3 HD Collection",
-                "Colección principal de DragonLR",
+        beginPage("Biblioteca", "Budokai compatibles",
+                "Juegos y versiones reconocidos por el proyecto, con su estado de compatibilidad.");
+        addSection("Port actual");
+        addCard("HD", "Budokai 3 HD Collection (Xbox 360)",
+                "Objetivo principal del port · versión USA",
                 () -> showGameDetails("Dragon Ball Z: Budokai 3 HD Collection"));
-        addInfo("BIBLIOTECA", "DragonLR está preparado para trabajar con Budokai 3 HD Collection.");
+        addInfo("COMPATIBILIDAD ACTUAL", "El port Android de DragonLR está basado en la recompilación Xenos de Budokai 3 HD. La ejecución todavía no está integrada en el launcher.");
+        addSection("Versiones alternativas");
+        addCard("PS2", "Budokai 3 (PlayStation 2)",
+                "No compatible con el motor actual · requiere una ruta de ejecución distinta",
+                () -> showNotice("Budokai 3 · PS2", "La versión PS2 no puede cargarse con el motor Xenos de este port. Se muestra en la biblioteca como alternativa futura; no está habilitada para iniciar."));
+        addCard("◇", "Otros Budokai",
+                "Budokai 1, Budokai 2 y Infinite World no son juegos ejecutables en este port actual",
+                () -> showNotice("Otros Budokai", "El proyecto HD tiene herramientas para importar ciertos recursos de otros títulos, pero eso no significa que sus juegos completos sean compatibles con este port Android."));
         addBack();
     }
 
     private void showGameDetails(String game) {
         selectedGame = game;
-        beginPage("Biblioteca / Colección", "Budokai 3 HD Collection",
-                "Panel principal de la colección seleccionada.");
-        addInfo("JUEGO SELECCIONADO", "Dragon Ball Z: Budokai 3 HD Collection");
-        addCard("▶", "Iniciar colección", "El arranque se habilitará al integrar SDL3 y el motor", () ->
-                showNotice("Iniciar colección", "El acceso visual está preparado. La ejecución del motor todavía no está conectada."));
-        addCard("▣", "Archivos de la colección", "Seleccionar ISO y carpeta de datos", this::showFiles);
-        addCard("⚙", "Configuración de la colección", "Opciones específicas de Budokai 3 HD Collection", () ->
+        beginPage("Biblioteca / Juego", "Budokai 3 HD Collection",
+                "Versión Xbox 360 · juego principal de DragonLR.");
+        addInfo("JUEGO SELECCIONADO", "Dragon Ball Z: Budokai 3 HD Collection (Xbox 360)");
+        addCard("▶", "Iniciar juego", "El motor Android aún no está conectado al launcher", () ->
+                showNotice("Iniciar juego", "El acceso está preparado visualmente. La ejecución nativa y el enlace con SDL3 todavía no están conectados."));
+        addCard("▣", "Archivos del juego", "Preparar los datos de la versión compatible", this::showFiles);
+        addCard("⚙", "Configuración", "Opciones específicas de Budokai 3 HD", () ->
                 showSettingCategory("Budokai 3 HD Collection", new String[]{"Región", "Idioma del juego", "Relación de aspecto"}));
-        addCard("‹", "Volver a biblioteca", "Regresar a la biblioteca", this::showGames);
+        addCard("‹", "Volver a biblioteca", "Regresar a la lista de versiones", this::showGames);
     }
 
     private void showSettings() {
