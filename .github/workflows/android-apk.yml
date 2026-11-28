@@ -110,6 +110,16 @@ jobs:
           grep -n 'surface_android.cpp' rexglue-sdk-0.10/src/ui/CMakeLists.txt
           grep -n 'REXGLUE_DRAGONLR_ANDROID_SURFACE' rexglue-sdk-0.10/src/ui/window_sdl.cpp
 
+      # Cache only the public ReXGlue SDK build. Never cache Gradle/C++ outputs
+      # produced from the private DragonLR game sources in this public repository.
+      - name: Restore public ReXGlue Android build cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            out/build/android-sdk-arm64
+            rexglue-android
+          key: android-sdk-arm64-ndk27-cmake3.31-rexglue-v0.10.0-${{ hashFiles('.github/workflows/android-apk.yml', 'patches/rexglue-sdk/**', 'tools/patch_rexglue_android.py') }}
+
       - name: Configure ReXGlue for Android ARM64
         shell: bash
         run: |
@@ -156,6 +166,15 @@ jobs:
             unzip -p "$APK" "lib/arm64-v8a/$LIB" > "$RUNNER_TEMP/$LIB"
             file "$RUNNER_TEMP/$LIB" | grep -q 'ARM aarch64'
           done
+
+      - name: Report APK size
+        shell: bash
+        run: |
+          APK="$(find android/app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          echo "APK size:"
+          du -h "$APK"
+          echo "Packaged ARM64 native libraries (bytes):"
+          unzip -l "$APK" | awk '$4 ~ /^lib\/arm64-v8a\/.*\.so$/ { printf "%-36s %12s\\n", $4, $1 }'
 
       - name: Save the build log to the private repository
         if: ${{ !cancelled() && steps.apk.outcome != 'skipped' }}
