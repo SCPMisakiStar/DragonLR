@@ -226,7 +226,7 @@ public final class MainActivity extends Activity {
         addCard("HD", "Dragon Ball Z: Budokai 3 HD Collection",
                 "Colección principal de DragonLR",
                 () -> showGameDetails("Dragon Ball Z: Budokai 3 HD Collection"));
-        addInfo("BIBLIOTECA", "DragonLR está preparado para trabajar con Budokai 3 HD Collection. No se muestran Budokai Tenkaichi 2 ni 3 como juegos independientes.");
+        addInfo("BIBLIOTECA", "DragonLR está preparado para trabajar con Budokai 3 HD Collection.");
         addBack();
     }
 
