@@ -484,6 +484,9 @@ public final class MainActivity extends Activity {
     }
 
     private String formatBytes(long bytes) {
+        if (bytes < 1024L * 1024L) {
+            return String.format(java.util.Locale.ROOT, "%.0f KB", bytes / 1024.0);
+        }
         if (bytes >= 1024L * 1024L * 1024L) {
             return String.format(java.util.Locale.ROOT, "%.2f GB", bytes / (1024.0 * 1024.0 * 1024.0));
         }
