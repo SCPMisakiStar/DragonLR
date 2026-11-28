@@ -1574,3 +1574,48 @@ REX_EXTERN(__imp__XeCryptBnQwBeSigVerify);
 REX_EXTERN(__imp__XeKeysGetKey);
 REX_EXTERN(__imp__XeCryptRotSumSha);
 
+
+
+#if defined(__ANDROID__)
+#include <SDL3/SDL_joystick.h>
+#include <mutex>
+
+namespace {
+std::mutex g_dragonlr_touch_mutex;
+SDL_Joystick* g_dragonlr_touch_joystick = nullptr;
+
+SDL_Joystick* DragonLRTouchJoystick() {
+    if (g_dragonlr_touch_joystick) return g_dragonlr_touch_joystick;
+    if (!SDL_WasInit(SDL_INIT_GAMEPAD)) SDL_InitSubSystem(SDL_INIT_GAMEPAD);
+    const SDL_JoystickID id = SDL_JoystickAttachVirtual(
+        SDL_JOYSTICK_TYPE_GAMEPAD, 6, 16, 0);
+    if (id < 0) {
+        REXLOG_ERROR("DragonLR touch gamepad: SDL_JoystickAttachVirtual failed: {}",
+                     SDL_GetError());
+        return nullptr;
+    }
+    g_dragonlr_touch_joystick = SDL_OpenJoystick(id);
+    if (!g_dragonlr_touch_joystick)
+        REXLOG_ERROR("DragonLR touch gamepad: SDL_OpenJoystick failed: {}", SDL_GetError());
+    return g_dragonlr_touch_joystick;
+}
+}  // namespace
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_dragonlr_GameActivity_nativeSetButton(JNIEnv*, jclass, jint button, jboolean pressed) {
+    if (button < 0 || button >= 16) return;
+    std::lock_guard<std::mutex> lock(g_dragonlr_touch_mutex);
+    SDL_Joystick* joystick = DragonLRTouchJoystick();
+    if (joystick) SDL_JoystickSetVirtualButton(joystick, button, pressed == JNI_TRUE);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_dragonlr_GameActivity_nativeSetTrigger(JNIEnv*, jclass, jint trigger, jfloat value) {
+    if (trigger < 0 || trigger > 1) return;
+    std::lock_guard<std::mutex> lock(g_dragonlr_touch_mutex);
+    SDL_Joystick* joystick = DragonLRTouchJoystick();
+    if (!joystick) return;
+    const Sint16 axis_value = value > 0.0f ? Sint16(32767) : Sint16(-32768);
+    SDL_JoystickSetVirtualAxis(joystick, 4 + trigger, axis_value);
+}
+#endif
