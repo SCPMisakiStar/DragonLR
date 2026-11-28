@@ -73,6 +73,10 @@ inline void CaptureLaunchIntent() {
         dbz3::android::CaptureLaunchIntent();                                \
     } while (0)
 
-#define DBZ3_PLATFORM_PRE_SETUP(config) ((void)(config))
+#define DBZ3_PLATFORM_PRE_SETUP(config)                                      \
+    do {                                                                       \
+        (void)(config);                                                        \
+        rex::cvar::SetFlagByName("dbz3_skip_launcher", "true");               \
+    } while (0)
 #define DBZ3_PLATFORM_APP_MEMBERS
 #define DBZ3_PLATFORM_SHUTDOWN() ((void)0)
