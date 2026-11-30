@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "port_menu_markers.h"
 
 extern void Dma_AddData(void *src, int size);
 
@@ -20,6 +21,15 @@ void Port_GsMarker(int effect) {
     };
 
     Dma_AddData(pkt, sizeof(pkt));
+}
+
+/* DragonLR's private marker range; never reuse the older port's 0x22-0x27 IDs. */
+void Port_MenuModernHideOriginal(int hidden) {
+    Port_GsMarker(hidden ? PORT_MENU_MARKER_HIDE_ORIGINAL_BEGIN : PORT_MENU_MARKER_HIDE_ORIGINAL_END);
+}
+
+void Port_MenuModernWhole2D(int enabled) {
+    Port_GsMarker(enabled ? PORT_MENU_MARKER_WHOLE_2D_BEGIN : PORT_MENU_MARKER_WHOLE_2D_END);
 }
 
 /* Widescreen menus (the menu layout "Widescreen", port/src/gs/gs_draw.c). A screen converted for it marks its draw,
