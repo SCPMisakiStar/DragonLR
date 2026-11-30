@@ -12,4 +12,8 @@
 #define PORT_MENU_MARKER_WHOLE_2D_BEGIN      0x37
 #define PORT_MENU_MARKER_WHOLE_2D_END        0x38
 
+/* Bracket original menu drawing and modern-selector 2D that must span the wide viewport. */
+void Port_MenuModernHideOriginal(int hidden);
+void Port_MenuModernWhole2D(int enabled);
+
 #endif
