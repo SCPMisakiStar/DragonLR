@@ -1800,6 +1800,8 @@ public class LauncherActivity extends Activity {
                     new String[] {"Desactivado · 30 imágenes", "60 imágenes", "120 imágenes", "240 imágenes"});
             addSettingNote(content, "Son opciones del apartado Video del menú interno. El renderizador y el movimiento fluido pueden requerir reiniciar el juego; el movimiento fluido puede aumentar la carga y la latencia.");
         } else if (category == 6) {
+            addEngineToggle(content, "Menús modernos", "modern_menus", 0);
+            addSettingNote(content, "Activa o desactiva los selectores modernos de personajes y escenarios. El cambio se aplica al iniciar el juego.");
             addEngineChoice(content, "Estilo del HUD", "hud_layout", 0,
                     new int[] {0, 1, 2},
                     new String[] {"En los bordes", "Barras de vida extendidas", "Centrado · estilo 4:3"});

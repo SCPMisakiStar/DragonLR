@@ -176,7 +176,6 @@ typedef struct Option {
 #define OPT_ITEM_SCR2 8        /* screen page: two-way setting (save + 0x1698) */
 #define OPT_ITEM_ADJUST 9      /* screen page: screen position */
 #define OPT_ITEM_SCR_RESET 10  /* screen page: reset */
-#define OPT_ITEM_MODERN_MENUS 23 /* screen page: shared port-wide modern menu switch */
 #define OPT_ST_ADJUST_RESET 11
 #define OPT_ITEM_STEREO 12     /* sound page: stereo / mono */
 #define OPT_ITEM_VOLUME 13     /* sound page: music / effect volume */

@@ -1,9 +1,6 @@
 #include "common.h"
 #include "menu/menu_x.h"
 #include "menu/menu_y.h"
-#ifdef PORT
-#include "port_settings.h"
-#endif
 #include "sys/pad.h"
 #include "sys/save.h"
 #ifdef PORT
@@ -353,13 +350,8 @@ s32 Option_Input(void) {
             } else {
                 OPT_PLATE(OPT_CLIP_ROW_SCREEN, "fl_off_start");
             }
-            if (gOption->cursor == OPT_ITEM_SCR_RESET) {
-                gOption->cursor = OPT_ITEM_MODERN_MENUS;
-            } else if (gOption->cursor == OPT_ITEM_MODERN_MENUS) {
-                gOption->cursor = OPT_ITEM_ADJUST;
-            } else if (gOption->cursor > OPT_ITEM_TYPE) {
-                gOption->cursor--;
-            } else {
+            gOption->cursor--;
+            if (gOption->cursor < OPT_ITEM_TYPE) {
                 gOption->cursor = OPT_ITEM_SCR_RESET;
             }
             if (gOption->cursor == OPT_ITEM_SCR_RESET) {
@@ -367,7 +359,7 @@ s32 Option_Input(void) {
             } else {
                 OPT_PLATE(OPT_CLIP_ROW_SCREEN, "fl_on_start");
             }
-            gOption->voiceLine = gOption->cursor == OPT_ITEM_MODERN_MENUS ? -1 : gOption->cursor;
+            gOption->voiceLine = gOption->cursor;
             Snd_PlaySe(1, 0);
             OPT_VOICE(gOption->voiceLine);
         } else if (gPad[0].gameRepeat & PADG_DOWN) {
@@ -376,14 +368,9 @@ s32 Option_Input(void) {
             } else {
                 OPT_PLATE(OPT_CLIP_ROW_SCREEN, "fl_off_start");
             }
-            if (gOption->cursor == OPT_ITEM_SCR_RESET) {
+            gOption->cursor++;
+            if (gOption->cursor > OPT_ITEM_SCR_RESET) {
                 gOption->cursor = OPT_ITEM_TYPE;
-            } else if (gOption->cursor == OPT_ITEM_ADJUST) {
-                gOption->cursor = OPT_ITEM_MODERN_MENUS;
-            } else if (gOption->cursor == OPT_ITEM_MODERN_MENUS) {
-                gOption->cursor = OPT_ITEM_SCR_RESET;
-            } else {
-                gOption->cursor++;
             }
             if (gOption->cursor == OPT_ITEM_SCR_RESET) {
                 OPT_PLATE(OPT_CLIP_BOTTOM, "fl_on_start");
@@ -424,19 +411,6 @@ s32 Option_Input(void) {
                 MsgWin_Close();
                 gOption->state = gOption->cursor;
                 Flash_GotoLabel(&gOption->flash[0], "fl_layout_in", 1);
-                Snd_PlaySe(1, 1);
-            } else if (cur == OPT_ITEM_MODERN_MENUS) {
-#ifdef PORT
-                gOption->value = Port_ModernMenusEnabled();
-#else
-                gOption->value = 0;
-#endif
-                gOption->valueOld = gOption->value;
-                gOption->picker = 4;
-                OPT_PLATE(OPT_CLIP_ROW_SCREEN, "fl_ok");
-                Flash_GotoLabel(&gOption->flash[0], "fl_value_in", 1);
-                gOption->state = OPT_ITEM_MODERN_MENUS;
-                gOption->voiceLine = -1; /* this port-added row has no original voice line */
                 Snd_PlaySe(1, 1);
             } else if (cur == OPT_ITEM_SCR_RESET) {
                 OPT_PLATE(OPT_CLIP_BOTTOM, "fl_ok");
@@ -1151,7 +1125,6 @@ s32 Option_Input(void) {
     case OPT_ITEM_SCR2:
     case OPT_ITEM_STEREO:
     case OPT_ITEM_VOICE:
-    case OPT_ITEM_MODERN_MENUS:
         if ((gPad[0].gamePressed & PADG_LEFT) || (gPad[0].gamePressed & PADG_RIGHT)) {
             OPT_PLATE(OPT_CLIP_PICK, "fl_off_start");
             gOption->value ^= 1;
@@ -1186,14 +1159,6 @@ s32 Option_Input(void) {
                     McFlow_Start(1); /* load */
                     gOption->mcBusy = 1;
                 }
-            } else if (gOption->state == OPT_ITEM_MODERN_MENUS) {
-#ifdef PORT
-                Port_ModernMenusSetEnabled(gOption->value);
-#endif
-                gOption->state = OPT_ITEM_SCREEN;
-                gOption->cursor = OPT_ITEM_MODERN_MENUS;
-                Flash_GotoLabel(&gOption->flash[0], "fl_value_out", 1);
-                OPT_PLATE(OPT_CLIP_ROW_SCREEN, "fl_on_start");
             } else if (gOption->state == OPT_ITEM_VOICE) {
                 gOption->dirty = 1;
                 gOption->state = OPT_ITEM_SOUND;
@@ -1226,13 +1191,6 @@ s32 Option_Input(void) {
                 gOption->cursor = OPT_ITEM_SAVE;
                 OPT_PLATE(OPT_CLIP_ROW, "fl_on_start");
                 OPT_VOICE(gOption->cursor);
-            } else if (gOption->state == OPT_ITEM_MODERN_MENUS) {
-#ifdef PORT
-                gOption->value = Port_ModernMenusEnabled();
-#endif
-                gOption->state = OPT_ITEM_SCREEN;
-                gOption->cursor = OPT_ITEM_MODERN_MENUS;
-                OPT_PLATE(OPT_CLIP_ROW_SCREEN, "fl_on_start");
             } else if (gOption->state == OPT_ITEM_VOICE) {
                 gOption->state = OPT_ITEM_SOUND;
                 gOption->cursor = OPT_ITEM_VOICE;
@@ -1390,8 +1348,7 @@ void Option_Draw(void) {
     FlashAnim_Talk(flash, &mouth, &gOption->talk, 0);
 
     /* the icon of the page the cursor is in */
-    if (gOption->state == YOPT_SCREEN || gOption->state == OPT_ITEM_MODERN_MENUS ||
-        (gOption->state >= YOPT_TYPE && gOption->state <= YOPT_ADJUST_RESET)) {
+    if (gOption->state == YOPT_SCREEN || (gOption->state >= YOPT_TYPE && gOption->state <= YOPT_ADJUST_RESET)) {
         IconWin_SetIcon(1);
     } else if (gOption->state == YOPT_SOUND ||
                (gOption->state >= YOPT_STEREO && gOption->state <= YOPT_SND_RESET && gOption->state != YOPT_BGM)) {
@@ -1494,7 +1451,7 @@ void Option_Draw(void) {
             Option_SetBottomText(flash, &ref, name, uv);
             break;
         case 1:
-            for (i = 0; i < 4; i++) {
+            for (i = 0; i < 3; i++) {
                 uv.x0 = 0;
                 uv.y0 = i * 0x20 + 0x80;
                 uv.x1 = 0x200;
@@ -1502,6 +1459,9 @@ void Option_Draw(void) {
                 sprintf(name, "mc_menu_plate_%d", i + 1);
                 Option_SetMenuText(flash, &ref, name, uv);
             }
+            sprintf(name, "mc_menu_plate_%d", 4);
+            Flash_FindLabel(flash, NULL, name, &ref);
+            Flash_ClipSetFlags(flash, &ref, 2, 0);
             for (i = 0; i < 4; i++) {
                 uv.x0 = 0;
                 uv.x1 = 0x200;
@@ -2026,8 +1986,7 @@ void Option_PlateGoto(s32 unused, s32 clip, char *label) {
             sprintf(name, "mc_menu_plate_%d", gOption->cursor);
             break;
         case OPT_CLIP_ROW_SCREEN:
-            sprintf(name, "mc_menu_plate_%d",
-                    gOption->cursor == OPT_ITEM_MODERN_MENUS ? 4 : gOption->cursor - 6);
+            sprintf(name, "mc_menu_plate_%d", gOption->cursor - 6);
             break;
         case OPT_CLIP_ROW_SOUND:
             sprintf(name, "mc_menu_plate_%d", gOption->cursor - 11);
