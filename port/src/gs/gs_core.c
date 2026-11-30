@@ -27,6 +27,7 @@
 #include <time.h>
 #include "gs_internal.h"
 #include "../port_addr.h"
+#include "port_menu_markers.h"
 
 #define SURF_W 1024
 #define SURF_H 1024
@@ -47,6 +48,7 @@ unsigned gGsFrame;
 #define Vertex GsVertex
 #define sFrame gGsFrame
 static int sGpu; /* 1: the GPU back end draws (BT3_GS=gpu), 0: the software rasteriser below */
+static int sModernMenuMute; /* suppress original menu primitives while keeping GS uploads and state */
 
 static Target sTargets[16];
 static int sTargetCount;
@@ -685,8 +687,8 @@ static void vertex(uint32_t x, uint32_t y, uint32_t z, int kick) {
         if (kick && gs.vcount >= (type == 6 || type == 1 || type == 2 ? 2 : type == 0 ? 1 : 3)) { count++; }
         if (stop > 0 && (int)sFrame == sDrawFrom && count > (unsigned)stop) { kick = 0; }
     }
-    if ((int)sFrame < sDrawFrom) {
-        kick = 0; /* BT3_GS_FROM: uploads and state are processed, nothing is drawn yet */
+    if ((int)sFrame < sDrawFrom || sModernMenuMute) {
+        kick = 0; /* uploads and state are still processed while the original menu art is hidden */
     }
     if (sDumpFrame == (int)sFrame && kick && gs.vcount >= (type == 6 || type == 1 || type == 2 ? 2 : type == 0 ? 1 : 3)) {
         const Vertex *p0 = &gs.vtx[0], *p1 = &gs.vtx[gs.vcount - 1];
@@ -908,7 +910,13 @@ static void reg_write(uint32_t addr, uint64_t d) {
     case 0x51: gs.trxpos = d; break;
     case 0x52: gs.trxreg = d; break;
     case 0x53: gs.trxdir = d; transfer_begin(); break;
-    case 0x7F: if (sGpu) { GsGpu_Native((int)d); } break; /* not a GS register: the port's marker (gs_marker.c) */
+    case 0x7F:
+        if (d == PORT_MENU_MARKER_HIDE_ORIGINAL_BEGIN || d == PORT_MENU_MARKER_HIDE_ORIGINAL_END) {
+            sModernMenuMute = d == PORT_MENU_MARKER_HIDE_ORIGINAL_BEGIN;
+        } else if (sGpu) {
+            GsGpu_Native((int)d);
+        }
+        break; /* not a GS register: the port's marker (gs_marker.c) */
     default: break;
     }
 }
