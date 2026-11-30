@@ -367,7 +367,7 @@ s32 Option_Input(void) {
             } else {
                 OPT_PLATE(OPT_CLIP_ROW_SCREEN, "fl_on_start");
             }
-            gOption->voiceLine = gOption->cursor;
+            gOption->voiceLine = gOption->cursor == OPT_ITEM_MODERN_MENUS ? -1 : gOption->cursor;
             Snd_PlaySe(1, 0);
             OPT_VOICE(gOption->voiceLine);
         } else if (gPad[0].gameRepeat & PADG_DOWN) {
@@ -436,6 +436,7 @@ s32 Option_Input(void) {
                 OPT_PLATE(OPT_CLIP_ROW_SCREEN, "fl_ok");
                 Flash_GotoLabel(&gOption->flash[0], "fl_value_in", 1);
                 gOption->state = OPT_ITEM_MODERN_MENUS;
+                gOption->voiceLine = -1; /* this port-added row has no original voice line */
                 Snd_PlaySe(1, 1);
             } else if (cur == OPT_ITEM_SCR_RESET) {
                 OPT_PLATE(OPT_CLIP_BOTTOM, "fl_ok");
@@ -1389,7 +1390,8 @@ void Option_Draw(void) {
     FlashAnim_Talk(flash, &mouth, &gOption->talk, 0);
 
     /* the icon of the page the cursor is in */
-    if (gOption->state == YOPT_SCREEN || (gOption->state >= YOPT_TYPE && gOption->state <= YOPT_ADJUST_RESET)) {
+    if (gOption->state == YOPT_SCREEN || gOption->state == OPT_ITEM_MODERN_MENUS ||
+        (gOption->state >= YOPT_TYPE && gOption->state <= YOPT_ADJUST_RESET)) {
         IconWin_SetIcon(1);
     } else if (gOption->state == YOPT_SOUND ||
                (gOption->state >= YOPT_STEREO && gOption->state <= YOPT_SND_RESET && gOption->state != YOPT_BGM)) {
