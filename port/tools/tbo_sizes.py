@@ -16,6 +16,18 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 ART = ROOT / "port/tbo/ui"
 LIST = ROOT / "include/menu/tbo_art.h"
+
+# The modern stage selector keeps its source PNGs in port/tbo/ui/stages.
+# The edge uses the same background image with a radial alpha fade in gs_draw.c.
+STAGE_ART_FILES = {
+    "stage_menu_bg": "stages/fondo_menu.png",
+    "stage_menu_edge": "stages/fondo_menu.png",
+    "stage_corner_left": "stages/esqsup_izq.png",
+    "stage_corner_right": "stages/esqsup_der.png",
+    "stage_corner_right_egg_k": "stages/esqsup_der_eggK.png",
+    "stage_corner_right_egg_s": "stages/esqsup_dereggS.png",
+    "stage_frame": "stages/marco_mapa.png",
+}
 OUT = ROOT / "include/menu/tbo_sizes.h"
 
 
@@ -35,7 +47,8 @@ def main():
             old[name] = (int(w), int(h), int(c))
     lines = []
     for name in names:
-        path = ART / f"{name}.png"
+        relative = STAGE_ART_FILES.get(name, f"{name}.png")
+        path = ART / relative
         corner = old.get(name, (0, 0, 0))[2]
         if path.exists():
             w, h = png_size(path)
