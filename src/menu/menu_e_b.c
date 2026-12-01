@@ -4,6 +4,10 @@
 #include "sys/pad.h"
 #include "sys/save.h"
 #ifdef PORT
+#include "menu/port_charsel.h"
+#include "port_stagesel.h"
+#endif
+#ifdef PORT
 #include "battle/col_c.h" /* FontStyle / FONT_ALIGN_* / FONT_SHADOW_*, for the names of added songs */
 #include "plat_songs.h"   /* the songs added from outside the disc (the music select) */
 /* The port's song-name overlay (port/src/gs/ui.cpp / gs_draw.c), as the duel's select uses it (menu_c_e.c). */
@@ -906,6 +910,130 @@ void TeamSel_Term(void) {
         gTeamSel = NULL;
     }
 }
+
+#ifdef PORT
+#define TEAMSEL_PORT_STAGE() ((gTeamSel->flags & (TEAMSEL_STAGE | TEAMSEL_LEAVING)) != 0)
+
+static void TeamSel_PortFill(CsView *v, s32 side) {
+    TeamSelSide *s = gTeamSel->side[side];
+    TsMember *m = &s->member[s->cur >= 0 && s->cur < TS_MEMBER_MAX ? s->cur : 0];
+    s32 i;
+
+    memset(v, 0, sizeof(*v));
+    v->chipPack = gTeamSel->chipPack;
+    v->nameText = gTeamSel->nameText;
+    v->formText = gTeamSel->formText;
+    v->cells = (CsCell *)gTeamSel->cells[side];
+    v->custom = (CsCell *)gTeamSel->custom[side];
+    v->face = gTeamSel->faceRes[side];
+    v->cellCount = gTeamSel->cellCount[side];
+    v->customCount = gTeamSel->customCount[side];
+    v->side = side;
+    v->players = gTeamSel->players;
+    v->col = m->col;
+    v->row = m->row;
+    v->customCol = m->customCol;
+    v->customRow = m->customRow;
+    v->chara = s->chara;
+    v->color = m->color;
+    v->plate = m->plate;
+    v->colorCount = gTeamSel->colorCount[side];
+    v->plateCount = gTeamSel->plateCount[side];
+    v->showCustom = s->state == TEAMSEL_ST_CUSTOM;
+    v->tabWant = s->state == TEAMSEL_ST_PLATE || s->state == TEAMSEL_ST_PANEL ||
+                 s->state == TEAMSEL_ST_PANEL_HELP || s->state == TEAMSEL_ST_COLOR;
+    v->plateActive = s->state == TEAMSEL_ST_PLATE;
+    v->colorActive = s->state == TEAMSEL_ST_COLOR;
+    v->formActive = s->state == TEAMSEL_ST_FORM;
+    v->faceReady = (s->flags & TEAMSEL_SIDE_FACE_READY) != 0;
+    v->faceAlpha = gTeamSel->faceAlpha[side];
+    v->isTeam = 1;
+    for (i = 0; i < CS_TEAM_MAX; i++) {
+        v->teamChara[i] = i < s->memberCount ? s->member[i].chara : -1;
+    }
+    v->cur = s->cur;
+    v->teamActive = s->state == TEAMSEL_ST_TEAM;
+    v->cost = s->cost;
+    v->dpMax = gTeamSel->battleType == 2 ? gTeamSel->dpMax : 0;
+    v->done = s->state == TEAMSEL_ST_DONE;
+}
+
+static void TeamSel_PortFrame(void) {
+    CsView v[2];
+
+    if (TEAMSEL_PORT_STAGE() || gTeamSel->players == TEAMSEL_PLAYERS_TWO) {
+        TeamSel_PortFill(&v[0], 0);
+        TeamSel_PortFill(&v[1], 1);
+        PortCharSel_Frame(v, 1, TEAMSEL_PORT_STAGE());
+    } else {
+        TeamSel_PortFill(&v[0], gTeamSel->base & 1);
+        PortCharSel_Frame(v, 0, TEAMSEL_PORT_STAGE());
+    }
+}
+
+static void TeamSel_PortStageView(PortStageSelView *v) {
+    v->ids = gTeamSel->stageIds;
+    v->count = gTeamSel->stageCount;
+    v->rows = sPortStageRows;
+    v->stagePack = gTeamSel->stagePack;
+    v->col = gTeamSel->stage->col;
+    v->row = gTeamSel->stage->row;
+    v->musicCol = TS_STAGE_COLS;
+    v->bg[0] = gTeamSel->bg[0];
+    v->bg[1] = gTeamSel->bg[1];
+    v->bgAlpha[0] = gTeamSel->bgAlpha[0];
+    v->bgAlpha[1] = gTeamSel->bgAlpha[1];
+}
+
+static void TeamSel_PortStageChanged(void) {
+    gTeamSel->stage->stage =
+        gTeamSel->stageIds[gTeamSel->stage->row * TS_STAGE_COLS + gTeamSel->stage->col];
+    TeamSel_RequestStage();
+}
+
+static void TeamSel_PortStageNav(void) {
+    s32 moveResult;
+
+    if (gPad[0].gameRepeat & 3) {
+        s32 dx = (gPad[0].gameRepeat & 1) ? -1 : 1;
+        if (gTeamSel->stage->col != TS_STAGE_COLS) {
+            TeamSel_ClipGoto(0, 0, TEAMSEL_CLIP_STAGE_CHIP, "fl_off_start");
+            moveResult = PortStageSel_Move(gTeamSel->stageIds, gTeamSel->stageCount,
+                                           &gTeamSel->stage->col, &gTeamSel->stage->row,
+                                           TS_STAGE_COLS, dx, 0, TeamSel_SetStageChips);
+            TeamSel_ClipGoto(0, 0, TEAMSEL_CLIP_STAGE_CHIP, "fl_on_start");
+            if (moveResult == 1) {
+                TeamSel_PortStageChanged();
+            }
+        }
+        Snd_PlaySe(2, 0);
+    } else if (gPad[0].gameRepeat & 8) {
+        Flash_GotoLabel(&gTeamSel->flash[0], "fl_reel_down", 1);
+        gTeamSel->stage->mask = 1;
+        TeamSel_ClipGoto(0, 0, TEAMSEL_CLIP_STAGE_CHIP, "fl_off_start");
+        moveResult = PortStageSel_Move(gTeamSel->stageIds, gTeamSel->stageCount,
+                                       &gTeamSel->stage->col, &gTeamSel->stage->row,
+                                       TS_STAGE_COLS, 0, -1, TeamSel_SetStageChips);
+        TeamSel_ClipGoto(0, 0, TEAMSEL_CLIP_STAGE_CHIP, "fl_on_start");
+        if (moveResult == 1 || moveResult == 3) {
+            TeamSel_PortStageChanged();
+        }
+        Snd_PlaySe(2, 2);
+    } else if (gPad[0].gameRepeat & 4) {
+        Flash_GotoLabel(&gTeamSel->flash[0], "fl_reel_up", 1);
+        gTeamSel->stage->mask = 1;
+        TeamSel_ClipGoto(0, 0, TEAMSEL_CLIP_STAGE_CHIP, "fl_off_start");
+        moveResult = PortStageSel_Move(gTeamSel->stageIds, gTeamSel->stageCount,
+                                       &gTeamSel->stage->col, &gTeamSel->stage->row,
+                                       TS_STAGE_COLS, 0, 1, TeamSel_SetStageChips);
+        TeamSel_ClipGoto(0, 0, TEAMSEL_CLIP_STAGE_CHIP, "fl_on_start");
+        if (moveResult == 1 || moveResult == 3) {
+            TeamSel_PortStageChanged();
+        }
+        Snd_PlaySe(2, 1);
+    }
+}
+#endif
 
 /* Draws the two stage pictures (cross fade), sets up every clip of the seven movies and draws them and the windows. */
 void TeamSel_Draw(void) {
