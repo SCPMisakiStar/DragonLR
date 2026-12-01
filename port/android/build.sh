@@ -19,6 +19,13 @@ SDL_PATCH=$ROOT/port/android/patches/sdl-$SDL_VERSION-bt3-vulkan.patch
 SDL_GPU_MARKER=$SDL_OUT/.bt3-vulkan-gpu-$(sha256sum "$SDL_PATCH" | cut -c1-16)
 mkdir -p port/build/android "$LIBS" "$APP/src/main/assets"
 
+# Package the port's UI artwork as SDL assets; loader.cpp copies it beside the game at startup.
+rm -rf "$APP/src/main/assets/tbo/ui"
+if [ -d "$ROOT/port/tbo/ui" ]; then
+    mkdir -p "$APP/src/main/assets/tbo"
+    cp -R "$ROOT/port/tbo/ui" "$APP/src/main/assets/tbo/"
+fi
+
 echo "== SDL $SDL_VERSION"
 if [ ! -f "$SDL_OUT/lib/libSDL3.so" ] || [ ! -f "$SDL_GPU_MARKER" ]; then
     # Reconfigure SDL when upgrading from an APK whose SDL build had no SDL_GPU/Vulkan backend, or another patch.
