@@ -246,10 +246,9 @@ static void DragonLRRosterPreview_PlaceObject(DragonLRRosterPreviewPlayer *playe
         return;
     }
 
-    DragonLRRosterPreview_Project(0.0f, sRosterPreview.split ? reference->targetY : info->targetY,
-                                  0.0f, &at0, &unused);
-    DragonLRRosterPreview_Project(1.0f, sRosterPreview.split ? reference->targetY : info->targetY,
-                                  0.0f, &at1, &unused);
+    /* The camera frames character 0 in split mode, but each model projects against its own target height. */
+    DragonLRRosterPreview_Project(0.0f, info->targetY, 0.0f, &at0, &unused);
+    DragonLRRosterPreview_Project(1.0f, info->targetY, 0.0f, &at1, &unused);
     worldX = at1 != at0 ? (player->screenX - at0) / (at1 - at0) : 0.0f;
     scale = player->scale;
     if (sRosterPreview.split && info->dist > 0.0f && reference != NULL) {
