@@ -948,6 +948,7 @@ static void TeamSel_PortFill(CsView *v, s32 side) {
     v->faceReady = (s->flags & TEAMSEL_SIDE_FACE_READY) != 0;
     v->faceAlpha = gTeamSel->faceAlpha[side];
     v->isTeam = 1;
+    v->vsCpu = gTeamSel->players == TEAMSEL_PLAYERS_VS_CPU;
     for (i = 0; i < CS_TEAM_MAX; i++) {
         v->teamChara[i] = i < s->memberCount ? s->member[i].chara : -1;
     }
