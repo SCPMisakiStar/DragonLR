@@ -12,6 +12,8 @@
  * show a compact set of rows or a larger shared view without changing its data.
  */
 #define DRAGONLR_ROSTER_GRID_COLUMNS 7
+#define DRAGONLR_ROSTER_GRID_COMPACT_ROWS 6
+#define DRAGONLR_ROSTER_GRID_SHARED_ROWS 14
 
 static s32 DragonLRRosterGrid_RowCount(s32 cellCount, s32 columns) {
     if (cellCount <= 0 || columns <= 0) {
