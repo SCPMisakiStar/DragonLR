@@ -1358,6 +1358,24 @@ void BtlRes_LoadSingle(s32 fromHeap, BtlResSlot *slot, s32 model) {
     }
 }
 
+/* The modern roster's model read must survive the menu's File_CancelRequests calls. */
+void BtlRes_LoadSingleProtected(s32 fromHeap, BtlResSlot *slot, s32 model) {
+    if (model > 0) {
+        if (fromHeap != 0) {
+            BtlRes_FreeFile(&slot->file[0]);
+            memset(slot, 0, sizeof(slot->file));
+        } else {
+            slot->file[1].buf = NULL;
+            slot->file[2].buf = NULL;
+        }
+        BtlRes_SetIds(slot, model, -1, -1);
+        if (slot->file[0].id >= 0) {
+            slot->file[0].buf = File_RequestProtected(slot->file[0].id,
+                                                      fromHeap != 0 ? NULL : slot->file[0].buf);
+        }
+    }
+}
+
 /* Frees the files of a caller-owned slot record. */
 void BtlRes_FreeSingle(BtlResSlot *slot) {
     BtlRes_FreeFile(&slot->file[0]);
