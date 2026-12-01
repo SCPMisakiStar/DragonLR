@@ -25,6 +25,14 @@ static const u16 sTboSize[TBO_ART_COUNT][3] = {
     {256, 256, 0}, /* btn_circle */
     {289, 120, 0}, /* btn_start */
     {2420, 2728, 0}, /* radar */
+    /* Stage-selector artwork is drawn into fixed rectangles; these dimensions are not queried. */
+    {1, 1, 0}, /* stage_menu_bg */
+    {1, 1, 0}, /* stage_menu_edge */
+    {1, 1, 0}, /* stage_corner_left */
+    {1, 1, 0}, /* stage_corner_right */
+    {1, 1, 0}, /* stage_corner_right_egg_k */
+    {1, 1, 0}, /* stage_corner_right_egg_s */
+    {1, 1, 0}, /* stage_frame */
 };
 
 #endif
