@@ -322,9 +322,9 @@ void DragonLRModernRoster_PreviewTerm(void) {
     }
     DragonLRRosterPreview_DiscardPending();
     DragonLRRosterPreview_ClearCurrent();
-    Ot_Term();
-    OrbitCam_Term();
     BtlObj_Term();
+    OrbitCam_Term();
+    Ot_Term();
     memset(&sRosterPreview, 0, sizeof(sRosterPreview));
     sRosterPreview.current = -1;
     sRosterPreview.pending = -1;
