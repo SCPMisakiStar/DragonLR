@@ -2411,19 +2411,22 @@ s32 CharSel_Run(s32 section) {
         Pad_Update();
         Snd_Update();
         ColorFade_Update();
+#ifdef PORT
         if (!(gProgress->flags & MPROG_FREEZE)) {
-#ifdef PORT
             PortCharSel_LegacyLeftStickMute(1);
+        }
 #endif
+        if (!(gProgress->flags & MPROG_FREEZE)) {
             CharSel_Update();
-#ifdef PORT
-            PortCharSel_LegacyLeftStickMute(0);
-#endif
         }
 #ifdef PORT
         CharSel_PortFrame();
 #endif
         CharSel_Draw();
+#ifdef PORT
+        /* The legacy selector can consume the left stick while drawing its fighter preview too. */
+        PortCharSel_LegacyLeftStickMute(0);
+#endif
         Font_FlushAll();
         ColorFade_Draw();
         Gfx_EndFrame(1);
