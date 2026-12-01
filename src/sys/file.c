@@ -302,28 +302,32 @@ s32 File_GetPendingCount(void) {
 void File_CancelRequests(void) {
     FileReqQueue *queue = &gFileReq;
     FileReq *req;
+    FileReq *next;
 
-    if (File_IsBusy()) {
-        if (queue->adxf != NULL) {
-            ADXF_Stop(queue->adxf);
-            ADXF_Close(queue->adxf);
-        }
-        for (req = (FileReq *)List_GetHead(&queue->pending); req != NULL; req = (FileReq *)List_GetNext(&req->node)) {
+    if (File_IsBusy() && queue->adxf != NULL) {
+        ADXF_Stop(queue->adxf);
+        ADXF_Close(queue->adxf);
+    }
+    for (req = (FileReq *)List_GetHead(&queue->pending); req != NULL; req = next) {
+        next = (FileReq *)List_GetNext(&req->node);
+        if (!(req->flags & FILE_REQ_PRESERVE)) {
             if (req->flags & FILE_REQ_OWNS_BUF) {
                 Heap_Free(req->buf);
             }
             req->flags = 0;
+            List_Remove(&queue->pending, &req->node);
+            List_PushBack(&queue->free, &req->node);
         }
     }
+    /* A preserved read may have been interrupted above; the next update restarts it from its first sector. */
     queue->state = FILE_QUEUE_IDLE;
     queue->adxf = NULL;
-    List_AppendList(&queue->free, &queue->pending);
 }
 
 /* Queues an asynchronous read of file `id`; allocates the buffer when buf is NULL. Returns the buffer. */
-void *File_Request(s32 id, void *buf) {
+static void *File_RequestInternal(s32 id, void *buf, s32 requestFlags) {
     FileReqQueue *queue = &gFileReq;
-    s32 flags = 0;
+    s32 flags = requestFlags;
     ADXF adxf;
     s32 sectors;
     void *dst;
@@ -337,7 +341,7 @@ void *File_Request(s32 id, void *buf) {
     dst = buf;
     if (buf == NULL) {
         dst = Heap_Alloc(sectors * FILE_SECTOR_SIZE, 0x40, 0, HEAP_ANY);
-        flags = FILE_REQ_OWNS_BUF;
+        flags |= FILE_REQ_OWNS_BUF;
     }
     ADXF_Close(adxf);
 
@@ -347,8 +351,15 @@ void *File_Request(s32 id, void *buf) {
     req->sectors = sectors;
     req->buf = dst;
     List_PushBack(&queue->pending, &req->node);
-    buf = dst;
-    return buf;
+    return dst;
+}
+
+void *File_Request(s32 id, void *buf) {
+    return File_RequestInternal(id, buf, 0);
+}
+
+void *File_RequestProtected(s32 id, void *buf) {
+    return File_RequestInternal(id, buf, FILE_REQ_PRESERVE);
 }
 
 /* Advances the request queue by one step; returns 1 when every request has been read. */
