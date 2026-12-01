@@ -1121,7 +1121,7 @@ void PortCharSel_Draw(void) {
         if (sPreviewReady) {
             for (i = 0; i < sides; i++) {
                 DragonLRModernRoster_PreviewSetCharacter(i, sShownChara[i], sShownCostume[i], 0);
-                DragonLRModernRoster_PreviewSetPlacement(i, middle[i], sYawOf[i], 1.0f, 0.0f);
+                DragonLRModernRoster_PreviewSetPlacement(i, middle[i], sYawOf[i], sSplit ? 1.10f : 1.0f, 0.0f);
             }
             DragonLRModernRoster_PreviewSetMode(sSplit);
             DragonLRModernRoster_PreviewUpdate();
