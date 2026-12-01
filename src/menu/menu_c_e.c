@@ -183,6 +183,27 @@ static void CharSel_PortFrame(void) {
         PortCharSel_Frame(v, 0, 0);
     }
 }
+
+/* The modern roster lays the transformation choices out in two horizontal rows. */
+static s32 CharSel_PortFormRow(s32 side) {
+    CharSelSide *s = gCharSel->side[side];
+    s32 form;
+
+    if (!PortCharSel_Enabled() || Port_NetSession() || (s->flags & CHARSEL_SIDE_CUSTOM)) {
+        return 0;
+    }
+    form = PortCharSel_FormOtherRow(gCharSel->cells[side][s->col + s->row * 7].formCount,
+                                    s->form, gCharSel->players == 1, 0);
+    if (form < 0 || form == s->form) {
+        return 0;
+    }
+    CharSel_ClipGoto(side + 1, side, CHARSEL_CLIP_FORM_CHIP, "fl_off_start");
+    s->form = form;
+    CharSel_ClipGoto(side + 1, side, CHARSEL_CLIP_FORM_CHIP, "fl_on_start");
+    s->chara = s->chip[form];
+    CharSel_RequestFace(side);
+    return 1;
+}
 #define CHARSEL_STAGESEL_ACTIVE() PortStageSel_Enabled()
 #else
 #define CHARSEL_STAGESEL_ACTIVE() 0
@@ -1951,6 +1972,10 @@ void CharSel_Input(s32 *running) {
                 CS_SIDE->chara = CS_SIDE->chip[CS_SIDE->form];
                 CharSel_RequestFace(CS_N);
                 Snd_PlaySe(2, 0);
+#ifdef PORT
+            } else if ((gPad[i].gameRepeat & 0xC) && CharSel_PortFormRow(CS_N)) {
+                Snd_PlaySe(2, 0);
+#endif
             } else if (gPad[i].gamePressed & 0x200) {
                 Flash_GotoLabel(CS_PLATE, "fl_custom_in", 1);
                 CharSel_ClipGoto(CS_N + 1, CS_N, CHARSEL_CLIP_FORM_CHIP, "fl_ok");
