@@ -368,8 +368,8 @@ static void DragonLRRosterPreview_FitObject(DragonLRRosterPreviewPlayer *player,
         return;
     }
 
-    targetHeight = sRosterPreview.split ? 580.0f : 620.0f;
-    maxWidth = sRosterPreview.split ? 118.0f : 190.0f;
+    targetHeight = sRosterPreview.split ? 870.0f : 930.0f;
+    maxWidth = sRosterPreview.split ? 177.0f : 285.0f;
     factor = targetHeight / (maxY - minY);
     if (factor * (maxX - minX) > maxWidth) {
         factor = maxWidth / (maxX - minX);
