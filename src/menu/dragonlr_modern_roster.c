@@ -243,7 +243,8 @@ static void DragonLRRosterPreview_StartLoad(DragonLRRosterPreviewPlayer *player)
     s32 index;
     s32 file;
 
-    if (!player->wantedValid || player->pendingState != 0) {
+    if (sRosterPreview.sharedAnimState == 1 ||
+        !player->wantedValid || player->pendingState != 0) {
         return;
     }
     if (player->current >= 0 &&
