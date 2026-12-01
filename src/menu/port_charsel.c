@@ -81,6 +81,7 @@ static PORT_HOST s32 sInScene;
 static PORT_HOST CsView sV;
 static PORT_HOST f32 sYawOf[2];
 static PORT_HOST f32 sLegacyLeft[PAD_COUNT][2];
+static PORT_HOST f32 sLegacyRawLeft[PAD_COUNT][2];
 static PORT_HOST s32 sLegacyLeftMuted;
 
 static s32 Cs_HumanSides(void) {
@@ -979,22 +980,28 @@ s32 PortCharSel_Shown(s32 stagePhase) {
     return sOn && !stagePhase;
 }
 
-/* The original selector reads gameLeft for its shared preview rotation. Keep navigation's already-derived
-   gameRepeat intact, but hide that analog axis while the legacy menu update runs. */
+/* The legacy selector can read either stick representation for preview rotation. Preserve navigation's
+   already-derived button word, but hide both left-stick vectors only while its update runs. */
 void PortCharSel_LegacyLeftStickMute(s32 mute) {
     s32 i;
 
     if (mute) {
         if (!sOn || sLegacyLeftMuted) return;
         for (i = 0; i < PAD_COUNT; i++) {
+            sLegacyRawLeft[i][0] = gPad[i].left[0];
+            sLegacyRawLeft[i][1] = gPad[i].left[1];
             sLegacyLeft[i][0] = gPad[i].gameLeft[0];
             sLegacyLeft[i][1] = gPad[i].gameLeft[1];
+            gPad[i].left[0] = 0.0f;
+            gPad[i].left[1] = 0.0f;
             gPad[i].gameLeft[0] = 0.0f;
             gPad[i].gameLeft[1] = 0.0f;
         }
         sLegacyLeftMuted = 1;
     } else if (sLegacyLeftMuted) {
         for (i = 0; i < PAD_COUNT; i++) {
+            gPad[i].left[0] = sLegacyRawLeft[i][0];
+            gPad[i].left[1] = sLegacyRawLeft[i][1];
             gPad[i].gameLeft[0] = sLegacyLeft[i][0];
             gPad[i].gameLeft[1] = sLegacyLeft[i][1];
         }
@@ -1137,12 +1144,7 @@ void PortCharSel_Draw(void) {
             s32 pad = (sSplit || Port_NetSession()) ? sViews[i].side : 0;
             f32 turn = gPad[pad].right[0];
 
-            /* Only the right stick rotates the preview. Suppress rotation whenever the left
-               stick is active, including devices whose input mapping duplicates an axis. */
-            if (gPad[pad].left[0] > 0.1f || gPad[pad].left[0] < -0.1f ||
-                gPad[pad].left[1] > 0.1f || gPad[pad].left[1] < -0.1f) {
-                turn = 0.0f;
-            }
+            /* The preview yaw is driven only by the right stick's horizontal axis. */
             if (turn > 0.1f || turn < -0.1f) {
                 sYawOf[i] += turn * 0.06f;
                 /* (the game's rotation holds only from -pi to pi: past that its matrix is no rotation at all, and the
