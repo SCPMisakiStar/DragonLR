@@ -5,6 +5,7 @@
 #include "menu/menu_g.h"
 #include "sys/pad.h"
 #include "menu/dragonlr_modern_roster.h"
+#include "menu/dragonlr_roster_grid.h"
 #include "port_menu_markers.h"
 
 #ifdef PORT
@@ -41,7 +42,7 @@ extern int Port_PageAspectMilli(void);
 extern s32 ChrTbl_GetCost(s32 chara);
 extern f32 sinf(f32), cosf(f32);
 extern s32 ChrTbl_WrapCostume(s32 chara, s32 *costume);
-#define MCHR_COLS 7
+#define MCHR_COLS DRAGONLR_ROSTER_GRID_COLUMNS
 #define MCHR_RANDOM 0xA1
 #define MCHR_LOCKED 0xA2
 #define MCHR_CUSTOM 0xA3
@@ -513,7 +514,7 @@ static void Cs_Grid(void) {
     s32 custom = sV.showCustom;
     CsCell *cells = custom ? sV.custom : sV.cells;
     s32 count = custom ? sV.customCount : sV.cellCount;
-    s32 rows = (count + MCHR_COLS - 1) / MCHR_COLS;
+    s32 rows = DragonLRRosterGrid_RowCount(count, MCHR_COLS);
     s32 col = custom ? sV.customCol : sV.col;
     s32 row = custom ? sV.customRow : sV.row;
     f32 cellW = Cs_UnitsAcross(CS_CELL_H) * 48.0f / 41.0f;
@@ -523,23 +524,12 @@ static void Cs_Grid(void) {
     s32 r;
     s32 c;
 
-    if (row < sTopRowOf[sNow]) {
-        sTopRowOf[sNow] = row;
-    }
-    if (row >= sTopRowOf[sNow] + CS_VIS_ROWS) {
-        sTopRowOf[sNow] = row - CS_VIS_ROWS + 1;
-    }
-    if (sTopRowOf[sNow] > rows - CS_VIS_ROWS) {
-        sTopRowOf[sNow] = rows - CS_VIS_ROWS;
-    }
-    if (sTopRowOf[sNow] < 0) {
-        sTopRowOf[sNow] = 0;
-    }
+    DragonLRRosterGrid_KeepVisible(&sTopRowOf[sNow], row, rows, CS_VIS_ROWS);
             Cs_Glass(CS_GRID_X - gapW * 2.0f, CS_GRID_Y - CS_GAP - 2.0f, panelR + gapW * 3.0f, CS_GRID_Y + (CS_CELL_H + CS_GAP) * CS_VIS_ROWS + CS_GAP + 1.0f, 7.0f,
              CS_GLASS_TOP, CS_GLASS_LOW, CS_GLASS_LINE);
         for (r = 0; r < CS_VIS_ROWS; r++) {
         for (c = 0; c < MCHR_COLS; c++) {
-            s32 at = c + (r + sTopRowOf[sNow]) * MCHR_COLS;
+            s32 at = DragonLRRosterGrid_CellIndex(r + sTopRowOf[sNow], c, MCHR_COLS);
             f32 x0 = CS_GRID_X + gapW + c * (cellW + gapW);
             f32 y0 = CS_GRID_Y + r * (CS_CELL_H + CS_GAP);
 
@@ -550,7 +540,7 @@ static void Cs_Grid(void) {
         }
     }
         /* the cursor over the chips, and how far down the list is */
-    if (row >= sTopRowOf[sNow] && row < sTopRowOf[sNow] + CS_VIS_ROWS) {
+    if (DragonLRRosterGrid_RowVisible(row, sTopRowOf[sNow], CS_VIS_ROWS)) {
         f32 x0 = CS_GRID_X + gapW + col * (cellW + gapW);
         f32 y0 = CS_GRID_Y + (row - sTopRowOf[sNow]) * (CS_CELL_H + CS_GAP);
         s32 glow = 0x50 + ((sTick & 31) < 16 ? (sTick & 31) : 31 - (sTick & 31)) * 3;
