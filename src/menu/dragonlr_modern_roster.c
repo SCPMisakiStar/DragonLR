@@ -478,22 +478,15 @@ void DragonLRModernRoster_PreviewDraw(void) {
 
 void DragonLRModernRoster_PreviewTerm(void) {
     s32 i;
-    s32 pendingRead = 0;
 
     if (!sRosterPreview.initialized) {
         return;
     }
 
-    for (i = 0; i < DRAGONLR_PREVIEW_PLAYERS; i++) {
-        if (sRosterPreview.player[i].pendingState == 1) {
-            pendingRead = 1;
-        }
-    }
-    /* Finish queued reads before freeing caller-owned model buffers; protected requests are still on the shared queue. */
-    if (pendingRead) {
-        while (!File_UpdateRequests()) {
-        }
-    }
+    /* Do not spin on the shared queue during screen teardown. Remove this preview's
+     * protected reads first, then release their caller-owned buffers below.
+     */
+    File_CancelProtectedRequests();
 
     for (i = 0; i < DRAGONLR_PREVIEW_PLAYERS; i++) {
         DragonLRRosterPreviewPlayer *player = &sRosterPreview.player[i];
