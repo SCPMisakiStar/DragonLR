@@ -181,6 +181,8 @@ static void DragonLRRosterPreview_FinishLoad(DragonLRRosterPreviewPlayer *player
     }
 
     BtlObjAnim_PlayModel((BobjObj *)obj, 7, 2);
+    /* Match ChrView: this model is a preview, not a fighter whose camera checks near-body collision. */
+    obj->state.flags &= ~BTL_OBJ_FLAG_CHECK_NEAR;
     BtlObj_SetPartVisible((BObj *)obj, 0, 0);
     player->pendingState = 2;
     player->settleFrames = 3;
