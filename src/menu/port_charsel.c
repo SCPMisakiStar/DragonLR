@@ -421,63 +421,18 @@ static void Cs_Rays(s32 n, f32 (*rc)[2], f32 (*rs)[2], f32 cx, f32 cy, f32 tc, f
 }
 
 static void Cs_Backdrop(f32 cx, s32 reds) {
-    f32 cy = 215.0f;
-    u32 blueTop = Ps_Rgba(0x06, 0x28, 0x86, 0x80);
-    u32 blueLow = Ps_Rgba(0x12, 0x68, 0xD0, 0x80);
-    u32 redTop = Ps_Rgba(0x7A, 0x08, 0x10, 0x80);
-    u32 redLow = Ps_Rgba(0xD4, 0x1C, 0x1C, 0x80);
-
     (void)reds;
-    /* Neutral charcoal backdrop: player identity belongs to the cursors, not red/blue screen halves. */
+
+    /* Neutral charcoal backdrop; player colors are reserved for the selection cursors. */
     Cs_Rect(0.0f, 0.0f, 512.0f, 448.0f,
-            Ps_Rgba(0x18, 0x1B, 0x23, 0x80), Ps_Rgba(0x05, 0x07, 0x0B, 0x80));
-    Cs_Ellipse(cx, cy, 168.0f, 190.0f,
+            Ps_Rgba(0x18, 0x1B, 0x23, 0x80),
+            Ps_Rgba(0x05, 0x07, 0x0B, 0x80));
+    Cs_Ellipse(cx, 215.0f, 168.0f, 190.0f,
                Cs_A(Ps_Rgba(0xA8, 0xB4, 0xCC, 0x12)),
                Cs_A(Ps_Rgba(0xA8, 0xB4, 0xCC, 0x00)));
-    return;
-
-    if (reds == 2) {
-        /* Legacy backdrop retained below but no longer used. */
-        static const f32 at[5] = {0.0f, 190.0f, 256.0f, 322.0f, 512.0f};
-        static const f32 high[3] = {0.0f, 215.0f, 448.0f};
-#define CS_RGB(r, g, b) ((u32)(r) | ((u32)(g) << 8) | ((u32)(b) << 16) | 0x80000000u)
-        static const u32 tone[3][5] = {
-            {CS_RGB(0x22, 0x62, 0xD2), CS_RGB(0x2A, 0x6C, 0xCE), CS_RGB(0x6E, 0x64, 0xA6), CS_RGB(0xB0, 0x42, 0x5E), CS_RGB(0xC4, 0x26, 0x36)},
-            {CS_RGB(0x4A, 0x9C, 0xEC), CS_RGB(0x4A, 0x92, 0xE8), CS_RGB(0x7E, 0x78, 0xBC), CS_RGB(0xC0, 0x40, 0x60), CS_RGB(0xD6, 0x36, 0x40)},
-            {CS_RGB(0x18, 0x58, 0xCC), CS_RGB(0x2A, 0x62, 0xC4), CS_RGB(0x6A, 0x5C, 0x98), CS_RGB(0xB0, 0x44, 0x66), CS_RGB(0xC4, 0x22, 0x32)},
-        };
-#undef CS_RGB
-        s32 row;
-        s32 col;
-
-        for (row = 0; row < 2; row++) {
-            for (col = 0; col < 4; col++) {
-                Ps_ScreenQuad(at[col], high[row], at[col + 1], high[row], at[col], high[row + 1], at[col + 1], high[row + 1],
-                              Cs_A(tone[row][col]), Cs_A(tone[row][col + 1]), Cs_A(tone[row + 1][col]), Cs_A(tone[row + 1][col + 1]));
-            }
-        }
-        Cs_Ellipse(cx, cy, 150.0f, 170.0f, Cs_A(Ps_Rgba(0xFF, 0xFF, 0xFF, 0x16)), Cs_A(Ps_Rgba(0xFF, 0xFF, 0xFF, 0x00)));
-    } else {
-        Cs_Rect(0.0f, 0.0f, 512.0f, 448.0f, reds == 1 ? redTop : blueTop, reds == 1 ? redLow : blueLow);
-    }
-    /* rays behind the fighter, turning slowly */
-    {
-        f32 turn = (f32)sTick * 0.0025f;
-        f32 tc = cosf(turn);
-        f32 ts = sinf(turn);
-        f32 r = 620.0f;
-        u32 mid = Ps_Rgba(0xFF, 0xFF, 0xFF, reds == 2 ? 0x10 : 0x12);
-        u32 end = Ps_Rgba(0xFF, 0xFF, 0xFF, 0x00);
-
-        /* (each table by its own call: a pointer chosen by `cond ? a : b` breaks the 32-bit pointer step of the build) */
-        if (reds == 2) {
-            Cs_Rays(CS_RAYS2, sRay2C, sRay2S, cx, cy, tc, ts, r, mid, end);
-        } else {
-            Cs_Rays(CS_RAYS, sRayC, sRayS, cx, cy, tc, ts, r, mid, end);
-        }
-    }
-    /* (the shade at the foot: lighter on the two players' blend, which stays bright down to the edge) */
-    Cs_Rect(0.0f, 340.0f, 512.0f, 448.0f, Ps_Rgba(0x04, 0x08, 0x20, 0x00), Ps_Rgba(0x04, 0x08, 0x20, reds == 2 ? 0x20 : 0x50));
+    Cs_Rect(0.0f, 340.0f, 512.0f, 448.0f,
+            Ps_Rgba(0x04, 0x08, 0x20, 0x00),
+            Ps_Rgba(0x04, 0x08, 0x20, 0x38));
 }
 
 /* A filled ellipse, the colour going from its middle to its edge. */
