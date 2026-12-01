@@ -35,6 +35,7 @@
 #endif
 
 extern int Port_ModernMenusEnabled(void);
+extern int Port_Setting(const char *name, int def);
 extern int Port_NetSession(void);
 extern int Port_PageAspectMilli(void);
 extern s32 ChrTbl_GetCost(s32 chara);
