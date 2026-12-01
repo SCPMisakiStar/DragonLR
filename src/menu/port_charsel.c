@@ -1043,8 +1043,9 @@ static f32 Cs_GridWidth(void) {
 /* The roster's measures: beside the fighter on a wide window; on a narrower one, or in a half, smaller with the details
    under it, and as small as it takes to leave a fighter its room (a chip is 48 across for 41 down). */
 static void Cs_Place(s32 side) {
-    if (sSplit && !sViews[0].showCustom && !sViews[1].showCustom) {
-        /* One central roster with fourteen visible rows; both fighters stay outside it. */
+    if ((sSplit && !sViews[0].showCustom && !sViews[1].showCustom) ||
+        (!sSplit && sV.isTeam && sV.vsCpu && !sV.showCustom)) {
+        /* One central roster with fourteen visible rows; fighters stay outside it. */
         CS_CELL_H = 25.5f;
         CS_GAP = 1.5f;
         CS_GRID_Y = 24.0f;
@@ -1137,22 +1138,23 @@ void PortCharSel_Draw(void) {
     if (!sSplit && !sNarrow) {
         Cs_Title(CS_GRID_X, 18.0f, (char *)Cs_Words(W_CHOOSE), 0.95f, 0.0f, 0);
     }
-    if (sSplit && !sViews[0].showCustom && !sViews[1].showCustom) {
-        /* One shared grid; only the two cursors and their information panels are player-specific. */
+    if ((sSplit && !sViews[0].showCustom && !sViews[1].showCustom) ||
+        (!sSplit && sViews[0].isTeam && sViews[0].vsCpu && !sViews[0].showCustom)) {
+        /* One shared grid; in VS CPU it has one human cursor, in two-player mode it has two. */
         sNow = 0;
         sV = sViews[0];
         sRed = 0;
         Cs_Place(0);
         Cs_GridSharedTiles();
-        for (i = 0; i < 2; i++) {
+        for (i = 0; i < (sSplit ? 2 : 1); i++) {
             sNow = i;
             sV = sViews[i];
             sRed = 0;
             Cs_GridSharedCursor(i);
-            if (i == 0) {
-                Cs_Details(8.0f, 178.0f, 300.0f, 0.0f);
-            } else {
+            if (sSplit && i == 1) {
                 Cs_Details(334.0f, 504.0f, 300.0f, 0.0f);
+            } else {
+                Cs_Details(8.0f, sSplit ? 178.0f : 132.0f, 300.0f, 0.0f);
             }
         }
     } else {
