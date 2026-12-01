@@ -39,6 +39,8 @@ typedef struct DragonLRRosterPreviewSlot {
     s32 poseReady;
     f32 fitMultiplier;
     f32 fitYOffset;
+    f32 fitWidth;
+    f32 fitHeight;
     s32 fitReady;
     BobjAnim *animCopy;
 } DragonLRRosterPreviewSlot;
@@ -367,6 +369,9 @@ static void DragonLRRosterPreview_FitObject(DragonLRRosterPreviewPlayer *player,
     if (maxX - minX < 1.0f || maxY - minY < 1.0f) {
         return;
     }
+
+    slot->fitWidth = maxX - minX;
+    slot->fitHeight = maxY - minY;
 
     targetHeight = sRosterPreview.split ? 870.0f : 930.0f;
     maxWidth = sRosterPreview.split ? 177.0f : 285.0f;
@@ -719,6 +724,28 @@ void DragonLRModernRoster_PreviewUpdate(void) {
         return 0;
     }
     return sRosterPreview.player[side].current >= 0;
+}
+
+s32 DragonLRModernRoster_PreviewGetFit(s32 side, s32 *chara, f32 *width, f32 *height, f32 *factor) {
+    DragonLRRosterPreviewPlayer *player;
+    DragonLRRosterPreviewSlot *slot;
+
+    if (!sRosterPreview.initialized || side < 0 || side >= DRAGONLR_PREVIEW_PLAYERS) {
+        return 0;
+    }
+    player = &sRosterPreview.player[side];
+    if (player->current < 0) {
+        return 0;
+    }
+    slot = &player->slot[player->current];
+    if (!slot->fitReady) {
+        return 0;
+    }
+    if (chara != NULL) *chara = slot->chara;
+    if (width != NULL) *width = slot->fitWidth;
+    if (height != NULL) *height = slot->fitHeight;
+    if (factor != NULL) *factor = slot->fitMultiplier;
+    return 1;
 }
 
 void DragonLRModernRoster_PreviewDraw(void) {

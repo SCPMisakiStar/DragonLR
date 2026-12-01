@@ -11,6 +11,8 @@ void DragonLRModernRoster_PreviewSetPlacement(s32 side, f32 screenX, f32 yaw, f3
 void DragonLRModernRoster_PreviewUpdate(void);
 void DragonLRModernRoster_PreviewDraw(void);
 s32 DragonLRModernRoster_PreviewVisible(s32 side);
+/* Diagnostic measurements of the selected model's projected bounds before the fit multiplier. */
+s32 DragonLRModernRoster_PreviewGetFit(s32 side, s32 *chara, f32 *width, f32 *height, f32 *factor);
 void DragonLRModernRoster_PreviewTerm(void);
 
 #endif

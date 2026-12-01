@@ -1168,6 +1168,17 @@ void PortCharSel_Draw(void) {
             DragonLRModernRoster_PreviewSetMode(sSplit);
             DragonLRModernRoster_PreviewUpdate();
             DragonLRModernRoster_PreviewDraw();
+            /* Temporary diagnostics: actual projected model bounds before the current fit scale. */
+            for (i = 0; i < sides; i++) {
+                s32 chara;
+                f32 width, height, factor;
+                char line[80];
+                if (DragonLRModernRoster_PreviewGetFit(i, &chara, &width, &height, &factor)) {
+                    snprintf(line, sizeof(line), "ID %d  %.0f x %.0f  x%.2f", (int)chara, width, height, factor);
+                    Cs_Text(sSplit ? (i == 0 ? 246.0f : 500.0f) : 505.0f, 22.0f, line, 0.45f, 0.0f, 2,
+                            Ps_Rgba(0xFF, 0xF0, 0xB0, 0x80), Ps_Rgba(0xFF, 0xD0, 0x70, 0x80));
+                }
+            }
         }
     }
     /* (nothing of the viewer's 3D yet, a fighter with no model of its own, a marker: the portrait stands in) */
