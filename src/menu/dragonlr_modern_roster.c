@@ -160,7 +160,7 @@ static s32 DragonLRRosterPreview_InstallSharedAnimation(DragonLRRosterPreviewSlo
     if (source == NULL || source->mdl.modelAnims[DRAGONLR_PREVIEW_SHARED_ANIM] == NULL ||
         source->mdl.nodes == NULL || source->mdl.param == NULL ||
         target->mdl.nodes == NULL || target->mdl.param == NULL ||
-        source->mdl.param->height <= 0.0f) {
+        source->mdl.param->height <= 0.0f || target->mdl.param->height <= 0.0f) {
         return 0;
     }
 
