@@ -446,6 +446,13 @@ void DragonLRModernRoster_PreviewUpdate(void) {
     }
 }
 
+ s32 DragonLRModernRoster_PreviewVisible(s32 side) {
+    if (!sRosterPreview.initialized || side < 0 || side >= DRAGONLR_PREVIEW_PLAYERS) {
+        return 0;
+    }
+    return sRosterPreview.player[side].current >= 0;
+}
+
 void DragonLRModernRoster_PreviewDraw(void) {
     s32 i;
     s32 visible = 0;
