@@ -57,7 +57,7 @@ typedef struct CsSprite {
 extern void Sprite_DrawList(void *res, s32 x, s32 y, CsSprite *list);
 
 
-#define CS_VIS_ROWS 6
+#define CS_VIS_ROWS DRAGONLR_ROSTER_GRID_COMPACT_ROWS
 #define CS_WAIT 10 /* frames the cursor rests on a fighter before its model is read */
 
 /* Host variables: what one machine shows (its own side, its timers) is not part of the game's state. */
