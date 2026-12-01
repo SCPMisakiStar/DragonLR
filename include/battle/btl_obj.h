@@ -392,6 +392,7 @@ void BtlObj_UpdateView(BtlObj *obj);
 void BtlObj_BuildDrawList(BtlObjDrawList *list, s32 view);
 void BtlObj_UpdateAll(void);
 void BtlObj_UpdateVisibility(s32 view);
+void BtlObj_UpdatePreviewVisibility(void);
 void BtlObj_FinishVisibility(s32 split);
 void BtlObj_FillAlphaRow(u8 *table, BtlObj *obj);
 void BtlObj_InitDraw(void);
