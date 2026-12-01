@@ -962,7 +962,8 @@ static void TeamSel_PortFill(CsView *v, s32 side) {
 static void TeamSel_PortFrame(void) {
     CsView v[2];
 
-    if (TEAMSEL_PORT_STAGE() || gTeamSel->players == TEAMSEL_PLAYERS_TWO) {
+    if (TEAMSEL_PORT_STAGE() || gTeamSel->players == TEAMSEL_PLAYERS_TWO ||
+        gTeamSel->players == TEAMSEL_PLAYERS_VS_CPU) {
         TeamSel_PortFill(&v[0], 0);
         TeamSel_PortFill(&v[1], 1);
         PortCharSel_Frame(v, 1, TEAMSEL_PORT_STAGE());
