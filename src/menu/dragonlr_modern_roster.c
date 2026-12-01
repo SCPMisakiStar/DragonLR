@@ -184,7 +184,7 @@ static void DragonLRRosterPreview_FinishLoad(DragonLRRosterPreviewPlayer *player
     player->settleFrames = 3;
 }
 
-static void DragonLRRosterPreview_ActivatePending(DragonLRRosterPreviewPlayer *player) {
+static void DragonLRRosterPreview_ActivatePending(DragonLRRosterPreviewPlayer *player, s32 side) {
     DragonLRRosterPreviewSlot *slot;
     BtlObj *obj;
 
@@ -204,6 +204,9 @@ static void DragonLRRosterPreview_ActivatePending(DragonLRRosterPreviewPlayer *p
     player->pending = -1;
     player->pendingState = 0;
     player->settleFrames = 0;
+    if (!sRosterPreview.split && side == 0) {
+        DragonLRRosterPreview_SetupCamera(0, slot->chara);
+    }
 }
 
 static void DragonLRRosterPreview_Project(f32 x, f32 y, f32 z, f32 *sx, f32 *sy) {
@@ -415,7 +418,7 @@ void DragonLRModernRoster_PreviewUpdate(void) {
             }
             if (player->settleFrames == 0) {
                 if (DragonLRRosterPreview_Same(player, &player->slot[player->pending])) {
-                    DragonLRRosterPreview_ActivatePending(player);
+                    DragonLRRosterPreview_ActivatePending(player, i);
                 } else {
                     DragonLRRosterPreview_DiscardPending(player);
                 }
