@@ -417,6 +417,7 @@ BtlResSlot *BtlRes_GetSlot(s32 number);
 void BtlRes_Reload(s32 number, s32 model, s32 anim0, s32 anim1);
 void BtlRes_CommitReload2(void);
 void BtlRes_LoadSingle(s32 fromHeap, BtlResSlot *slot, s32 model);
+void BtlRes_LoadSingleProtected(s32 fromHeap, BtlResSlot *slot, s32 model);
 void BtlRes_FreeSingle(BtlResSlot *slot);
 
 #endif
