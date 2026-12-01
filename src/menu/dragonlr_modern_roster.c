@@ -54,6 +54,7 @@ typedef struct DragonLRRosterPreview {
     DragonLRRosterPreviewPlayer player[DRAGONLR_PREVIEW_PLAYERS];
     s32 split;
     s32 cameraReady;
+    s32 cameraChara;
     s32 initialized;
 } DragonLRRosterPreview;
 
@@ -147,6 +148,7 @@ static void DragonLRRosterPreview_SetupCamera(s32 split, s32 chara) {
         OrbitCam_SetDistRange(info->dist, info->dist);
     }
     OrbitCam_SetPitchLimit(0.78539816f);
+    sRosterPreview.cameraChara = split ? -1 : chara;
     sRosterPreview.cameraReady = 1;
 }
 
@@ -310,6 +312,7 @@ s32 DragonLRModernRoster_PreviewInit(void) {
     }
 
     memset(&sRosterPreview, 0, sizeof(sRosterPreview));
+    sRosterPreview.cameraChara = -1;
     for (i = 0; i < DRAGONLR_PREVIEW_PLAYERS; i++) {
         sRosterPreview.player[i].current = -1;
         sRosterPreview.player[i].pending = -1;
@@ -368,7 +371,9 @@ void DragonLRModernRoster_PreviewSetCharacter(s32 side, s32 chara, s32 costume, 
     player->wantedChara = chara;
     player->wantedCostume = costume;
     player->wantedDamaged = damaged != 0;
-    if (!sRosterPreview.cameraReady && (side == 0 || sRosterPreview.split)) {
+    if ((side == 0 || sRosterPreview.split) &&
+        (!sRosterPreview.cameraReady || (!sRosterPreview.split && sRosterPreview.cameraChara != chara))) {
+        /* In single-player preview the camera follows the selected character's own framing data. */
         DragonLRRosterPreview_SetupCamera(sRosterPreview.split, chara);
     }
 }
