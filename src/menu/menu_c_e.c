@@ -101,6 +101,7 @@ extern void ItemHelp_Term(void);
 extern void ItemHelp_Draw(s32 arg);
 
 #ifdef PORT
+extern int Port_NetSession(void);
 extern void CharSel_SetStageChips(void);
 #define CHARSEL_PORT_STAGE() ((gCharSel->flags & (CHARSEL_STAGE_PHASE | CHARSEL_LEAVING)) != 0)
 
