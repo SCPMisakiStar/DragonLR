@@ -144,6 +144,8 @@ static s32 DragonLRRosterPreview_GetAnimSize(BobjAnim *anim, u32 available, u32 
 static s32 DragonLRRosterPreview_InstallSharedAnimation(DragonLRRosterPreviewSlot *slot,
                                                          BtlObj *target) {
     BtlObj *source;
+    BobjObj *sourceAnimObj;
+    BobjObj *targetAnimObj;
     BtlResFile *sourceFile;
     BobjAnim *sourceAnim;
     BobjAnim *copy;
@@ -157,14 +159,19 @@ static s32 DragonLRRosterPreview_InstallSharedAnimation(DragonLRRosterPreviewSlo
         return 0;
     }
     source = BtlObj_Get(sRosterPreview.sharedAnimObjectId);
-    if (source == NULL || source->mdl.modelAnims[DRAGONLR_PREVIEW_SHARED_ANIM] == NULL ||
-        source->mdl.nodes == NULL || source->mdl.param == NULL ||
-        target->mdl.nodes == NULL || target->mdl.param == NULL ||
-        source->mdl.param->height <= 0.0f || target->mdl.param->height <= 0.0f) {
+    if (source == NULL || target == NULL) {
+        return 0;
+    }
+    sourceAnimObj = (BobjObj *)source;
+    targetAnimObj = (BobjObj *)target;
+    if (sourceAnimObj->mdl.modelAnims[DRAGONLR_PREVIEW_SHARED_ANIM] == NULL ||
+        sourceAnimObj->mdl.nodes == NULL || sourceAnimObj->mdl.param == NULL ||
+        targetAnimObj->mdl.nodes == NULL || targetAnimObj->mdl.param == NULL ||
+        sourceAnimObj->mdl.param->height <= 0.0f || targetAnimObj->mdl.param->height <= 0.0f) {
         return 0;
     }
 
-    sourceAnim = source->mdl.modelAnims[DRAGONLR_PREVIEW_SHARED_ANIM];
+    sourceAnim = sourceAnimObj->mdl.modelAnims[DRAGONLR_PREVIEW_SHARED_ANIM];
     sourceFile = &sRosterPreview.sharedAnimResource.file[0];
     if (sourceFile->buf == NULL || sourceFile->size <= 0) {
         return 0;
@@ -607,7 +614,8 @@ void DragonLRModernRoster_PreviewUpdate(void) {
         }
         if (sourceId >= 0) {
             source = BtlObj_Get(sourceId);
-            if (source != NULL && source->mdl.modelAnims[DRAGONLR_PREVIEW_SHARED_ANIM] != NULL) {
+            if (source != NULL &&
+                ((BobjObj *)source)->mdl.modelAnims[DRAGONLR_PREVIEW_SHARED_ANIM] != NULL) {
                 sRosterPreview.sharedAnimObjectId = sourceId;
                 sRosterPreview.sharedAnimState = 2;
             } else {
