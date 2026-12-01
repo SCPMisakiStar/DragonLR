@@ -230,6 +230,34 @@ bool copy_asset(const char *name, const std::string &to) {
     return ok;
 }
 
+/* Keep the selector artwork beside the program: gs_draw.c loads tbo/ui/stages from this directory. */
+bool copy_stage_ui_assets(const std::string &root) {
+    static const char *const names[] = {
+        "fondo_menu.png",
+        "marco_mapa.png",
+        "esqsup_izq.png",
+        "esqsup_der.png",
+        "esqsup_der_eggK.png",
+        "esqsup_dereggS.png",
+        "marco provisional.png",
+    };
+    const std::string dir = root + "tbo/ui/stages/";
+    size_t i;
+    bool ok = true;
+
+    mkdir((root + "tbo").c_str(), 0755);
+    mkdir((root + "tbo/ui").c_str(), 0755);
+    mkdir(dir.c_str(), 0755);
+    for (i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        const std::string asset = "tbo/ui/stages/" + std::string(names[i]);
+        if (!copy_asset(asset.c_str(), dir + names[i])) {
+            fprintf(stderr, "bt3: cannot copy optional stage artwork %s\\n", names[i]);
+            ok = false;
+        }
+    }
+    return ok;
+}
+
 // ---------------------------------------------------------------------------------------------- on-screen buttons
 std::mutex sPadLock;
 SDL_Joystick *sPad = NULL;
@@ -327,6 +355,9 @@ int main(int, char **) {
     fprintf(stderr, "bt3: Android, data in %s\n", root.c_str());
     if (!copy_asset("bt3.dat", root + "bt3.dat") || !copy_asset("bt3.mem", root + "bt3.mem")) {
         return fail("Faltan archivos dentro de la app (bt3.dat / bt3.mem).");
+    }
+    if (!copy_stage_ui_assets(root)) {
+        fprintf(stderr, "bt3: modern stage artwork is incomplete; the stage selector may show blank decorations\\n");
     }
     const std::string selectedIso = activity_extra("dragonlr.iso.path");
     const std::string installName = activity_extra("dragonlr.iso.install");
