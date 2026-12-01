@@ -115,7 +115,7 @@ static void DragonLRRosterPreview_StartLoad(DragonLRRosterPreviewPlayer *player)
     slot->damaged = player->wantedDamaged;
     file = ChrView_GetModelFile(slot->chara, slot->costume, slot->damaged);
 
-    /* File_Request owns the heap buffer; the shared request queue is never cancelled here. */
+    /* This request is protected: the menu may cancel its portrait/stage reads without freeing this model buffer. */
     BtlRes_LoadSingleProtected(1, &slot->resource, file);
     player->pending = index;
     player->pendingState = 1;
@@ -400,7 +400,7 @@ void DragonLRModernRoster_PreviewUpdate(void) {
         }
     }
 
-    /* Advance the shared file queue once, not once per player. Other menu requests are left intact. */
+    /* Advance the shared file queue once here; File_CancelRequests preserves both protected model reads. */
     if (any) {
         requestsDone = File_UpdateRequests();
     }
@@ -489,7 +489,7 @@ void DragonLRModernRoster_PreviewTerm(void) {
             pendingRead = 1;
         }
     }
-    /* Finish queued reads before freeing their caller-owned buffers; never cancel the shared queue. */
+    /* Finish queued reads before freeing caller-owned model buffers; protected requests are still on the shared queue. */
     if (pendingRead) {
         while (!File_UpdateRequests()) {
         }
