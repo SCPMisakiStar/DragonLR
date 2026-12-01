@@ -390,11 +390,12 @@ void DragonLRModernRoster_PreviewUpdate(void) {
 
         if (!player->wantedValid) {
             DragonLRRosterPreview_ClearCurrent(player);
-            if (player->pendingState == 2) {
+            if (player->pending >= 0) {
                 DragonLRRosterPreview_DiscardPending(player);
             }
-        } else if (player->pending >= 0 && player->pendingState == 2 &&
+        } else if (player->pending >= 0 && player->pendingState != 0 &&
                    !DragonLRRosterPreview_Same(player, &player->slot[player->pending])) {
+            /* Cancel stale reads as well as stale, already-created models. */
             DragonLRRosterPreview_DiscardPending(player);
         }
         if (player->pendingState == 1) {
