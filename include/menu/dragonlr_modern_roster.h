@@ -10,6 +10,7 @@ void DragonLRModernRoster_PreviewSetCharacter(s32 side, s32 chara, s32 costume, 
 void DragonLRModernRoster_PreviewSetPlacement(s32 side, f32 screenX, f32 yaw, f32 scale, f32 yOffset);
 void DragonLRModernRoster_PreviewUpdate(void);
 void DragonLRModernRoster_PreviewDraw(void);
+s32 DragonLRModernRoster_PreviewVisible(s32 side);
 void DragonLRModernRoster_PreviewTerm(void);
 
 #endif
