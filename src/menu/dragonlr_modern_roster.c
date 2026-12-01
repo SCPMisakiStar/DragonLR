@@ -32,6 +32,7 @@ typedef struct DragonLRRosterPreviewSlot {
     s32 chara;
     s32 costume;
     s32 damaged;
+    s32 poseReady;
 } DragonLRRosterPreviewSlot;
 
 typedef struct DragonLRRosterPreviewPlayer {
@@ -275,6 +276,8 @@ static void DragonLRRosterPreview_UpdateObject(DragonLRRosterPreviewPlayer *play
     DragonLRRosterPreviewSlot *slot;
     BtlObj *obj;
     BobjObj *animObj;
+    BObj *chainObj;
+    Vec4 zeroMove = { 0.0f, 0.0f, 0.0f, 0.0f };
 
     if (index < 0 || index >= DRAGONLR_PREVIEW_SLOTS) {
         return;
@@ -288,15 +291,27 @@ static void DragonLRRosterPreview_UpdateObject(DragonLRRosterPreviewPlayer *play
         return;
     }
     animObj = (BobjObj *)obj;
+    chainObj = (BObj *)obj;
+    DragonLRRosterPreview_PlaceObject(player, slot);
 
-    /* Animation 7 is embedded in the model and loops without separate battle-animation files. */
+    /* Follow the original battle update order so chain velocity comes from the animated bone pose. */
     if (obj->noAnim == 0) {
+        if (!slot->poseReady) {
+            BtlObjPose_CalcMatrices(animObj);
+            Vec4_Copy(&chainObj->push, &zeroMove);
+            chainObj->sway = 0.0f;
+            chainObj->pushed = 0;
+            slot->poseReady = 1;
+        }
+        BtlObj_SaveNodePositions(chainObj, 0);
+        BtlObj_SetMoveVec(chainObj, &zeroMove);
         BtlObjAnim_Step(animObj);
         BtlObjAnim_SamplePose(animObj);
         BtlObjAnim_UpdateEvents(animObj);
         BtlObjPose_CalcMatrices(animObj);
+        BtlObj_UpdateChains(chainObj);
+        BtlObjPose_CalcMatrices(animObj);
     }
-    DragonLRRosterPreview_PlaceObject(player, slot);
     BtlObj_UpdateBounds(obj, &obj->state);
     BtlObj_UpdateFace((BObj *)obj);
     BtlObj_UpdateAlpha(obj);
@@ -454,7 +469,10 @@ void DragonLRModernRoster_PreviewUpdate(void) {
     }
 
     if (any && sRosterPreview.cameraReady) {
+        Vec4 previewWind = { 0.35f, 0.0f, 0.94f, 0.35f };
+
         OrbitCam_Update(1);
+        BtlObj_SetChainWindOverride(&previewWind);
         for (i = 0; i < DRAGONLR_PREVIEW_PLAYERS; i++) {
             DragonLRRosterPreviewPlayer *player = &sRosterPreview.player[i];
             DragonLRRosterPreview_UpdateObject(player, player->current);
@@ -462,6 +480,7 @@ void DragonLRModernRoster_PreviewUpdate(void) {
                 DragonLRRosterPreview_UpdateObject(player, player->pending);
             }
         }
+        BtlObj_SetChainWindOverride(NULL);
         BtlObj_UpdatePreviewVisibility();
     }
 }
