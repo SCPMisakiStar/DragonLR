@@ -1079,11 +1079,12 @@ void TeamSel_Draw(void) {
             }
         }
 #ifdef PORT
-        Port_MenuPage(3); /* widescreen menus: the versus character select's page (port/src/gs_marker.c), as the one-on-one
-                             one: its backdrop and the stage pictures filling the width, each player's side at its edge */
-        Port_MenuFill(1);
-        Sprite_DrawPicture(gTeamSel->bg[i], 0, 0, gTeamSel->bgAlpha[i]);
-        Port_MenuFill(0);
+        Port_MenuPage(3);
+        if (!((gTeamSel->flags & TEAMSEL_STAGE) && PortStageSel_Enabled())) {
+            Port_MenuFill(1);
+            Sprite_DrawPicture(gTeamSel->bg[i], 0, 0, gTeamSel->bgAlpha[i]);
+            Port_MenuFill(0);
+        }
 #else
         Sprite_DrawPicture(gTeamSel->bg[i], 0, 0, gTeamSel->bgAlpha[i]);
 #endif
