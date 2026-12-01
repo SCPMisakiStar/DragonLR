@@ -1641,22 +1641,28 @@ void CharSel_Input(s32 *running) {
         case CHARSEL_ST_STAGE:
             if (gPad[0].gameRepeat & 1) {
                 if (gCharSel->stage->col != CHARSEL_STAGE_BGM_COL) {
+                    s32 moveResult;
                     CharSel_ClipGoto(0, 0, CHARSEL_CLIP_STAGE_CHIP, "fl_off_start");
-                    CharSel_StageMove(-1, 0);
+                    moveResult = CharSel_StageMove(-1, 0);
                     CharSel_ClipGoto(0, 0, CHARSEL_CLIP_STAGE_CHIP, "fl_on_start");
-                    gCharSel->stage->stage =
-                        gCharSel->stageIds[gCharSel->stage->col + gCharSel->stage->row * 6];
-                    CharSel_RequestStage();
+                    if (moveResult == 1) {
+                        gCharSel->stage->stage =
+                            gCharSel->stageIds[gCharSel->stage->col + gCharSel->stage->row * 6];
+                        CharSel_RequestStage();
+                    }
                 }
                 Snd_PlaySe(2, 0);
             } else if (gPad[0].gameRepeat & 2) {
                 if (gCharSel->stage->col != CHARSEL_STAGE_BGM_COL) {
+                    s32 moveResult;
                     CharSel_ClipGoto(0, 0, CHARSEL_CLIP_STAGE_CHIP, "fl_off_start");
-                    CharSel_StageMove(1, 0);
+                    moveResult = CharSel_StageMove(1, 0);
                     CharSel_ClipGoto(0, 0, CHARSEL_CLIP_STAGE_CHIP, "fl_on_start");
-                    gCharSel->stage->stage =
-                        gCharSel->stageIds[gCharSel->stage->col + gCharSel->stage->row * 6];
-                    CharSel_RequestStage();
+                    if (moveResult == 1) {
+                        gCharSel->stage->stage =
+                            gCharSel->stageIds[gCharSel->stage->col + gCharSel->stage->row * 6];
+                        CharSel_RequestStage();
+                    }
                 }
                 Snd_PlaySe(2, 0);
             } else if ((gPad[0].gameRepeat & 8) &&
