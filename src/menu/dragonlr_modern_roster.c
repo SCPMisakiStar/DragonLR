@@ -116,7 +116,7 @@ static void DragonLRRosterPreview_StartLoad(DragonLRRosterPreviewPlayer *player)
     file = ChrView_GetModelFile(slot->chara, slot->costume, slot->damaged);
 
     /* File_Request owns the heap buffer; the shared request queue is never cancelled here. */
-    BtlRes_LoadSingle(1, &slot->resource, file);
+    BtlRes_LoadSingleProtected(1, &slot->resource, file);
     player->pending = index;
     player->pendingState = 1;
 }
