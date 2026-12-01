@@ -37,6 +37,9 @@ typedef struct DragonLRRosterPreviewSlot {
     s32 costume;
     s32 damaged;
     s32 poseReady;
+    f32 fitMultiplier;
+    f32 fitYOffset;
+    s32 fitReady;
     BobjAnim *animCopy;
 } DragonLRRosterPreviewSlot;
 
@@ -313,6 +316,100 @@ static void DragonLRRosterPreview_Project(f32 x, f32 y, f32 z, f32 *sx, f32 *sy)
     *sy = (x * m->m[0][1] + y * m->m[1][1] + z * m->m[2][1] + m->m[3][1]) / w - 1824.0f;
 }
 
+/* Fit the preview to a close-up portrait using its real animated bounds. The original
+   per-character camera remains untouched; only this preview object's scale and vertical
+   placement are adjusted. The result is cached until the layout or model changes. */
+static void DragonLRRosterPreview_FitObject(DragonLRRosterPreviewPlayer *player,
+                                             DragonLRRosterPreviewSlot *slot,
+                                             BtlObj *obj) {
+    BtlObjBox *box = &obj->state.box;
+    BobjObj *animObj = (BobjObj *)obj;
+    f32 minX = 1000000.0f;
+    f32 maxX = -1000000.0f;
+    f32 minY = 1000000.0f;
+    f32 maxY = -1000000.0f;
+    f32 minZ = 1000000.0f;
+    f32 maxZ = -1000000.0f;
+    f32 factor;
+    f32 targetHeight;
+    f32 maxWidth;
+    f32 topX = 0.0f;
+    f32 topY = 0.0f;
+    f32 topZ = 0.0f;
+    f32 topScreenY = 1000000.0f;
+    f32 screenX;
+    f32 screenY;
+    f32 nextY;
+    f32 slope;
+    s32 i;
+
+    if (slot->fitReady || player->yOffset != 0.0f || player->scale > 1.10f) {
+        return;
+    }
+
+    /* Bounds are empty until the model's first complete pose has been sampled. */
+    if (box->max[0] <= box->min[0] ||
+        box->max[1] <= box->min[1] ||
+        box->max[2] <= box->min[2]) {
+        return;
+    }
+
+    for (i = 0; i < 8; i++) {
+        f32 x = (i & 1) ? box->max[0] : box->min[0];
+        f32 y = (i & 2) ? box->max[1] : box->min[1];
+        f32 z = (i & 4) ? box->max[2] : box->min[2];
+
+        DragonLRRosterPreview_Project(x, y, z, &screenX, &screenY);
+        if (screenX < minX) minX = screenX;
+        if (screenX > maxX) maxX = screenX;
+        if (screenY < minY) minY = screenY;
+        if (screenY > maxY) maxY = screenY;
+    }
+
+    if (maxX - minX < 1.0f || maxY - minY < 1.0f) {
+        return;
+    }
+
+    targetHeight = sRosterPreview.split ? 580.0f : 620.0f;
+    maxWidth = sRosterPreview.split ? 118.0f : 190.0f;
+    factor = targetHeight / (maxY - minY);
+    if (factor * (maxX - minX) > maxWidth) {
+        factor = maxWidth / (maxX - minX);
+    }
+    if (factor < 1.0f) {
+        factor = 1.0f;
+    }
+
+    /* Find where the enlarged model's head will project, scaling around its root. */
+    for (i = 0; i < 8; i++) {
+        f32 x = animObj->xf.pos.x +
+                (((i & 1) ? box->max[0] : box->min[0]) - animObj->xf.pos.x) * factor;
+        f32 y = animObj->xf.pos.y +
+                (((i & 2) ? box->max[1] : box->min[1]) - animObj->xf.pos.y) * factor;
+        f32 z = animObj->xf.pos.z +
+                (((i & 4) ? box->max[2] : box->min[2]) - animObj->xf.pos.z) * factor;
+
+        DragonLRRosterPreview_Project(x, y, z, &screenX, &screenY);
+        if (screenY < topScreenY) {
+            topScreenY = screenY;
+            topX = x;
+            topY = y;
+            topZ = z;
+        }
+    }
+
+    DragonLRRosterPreview_Project(topX, topY, topZ, &screenX, &screenY);
+    topScreenY = screenY;
+    DragonLRRosterPreview_Project(topX, topY + 1.0f, topZ, &screenX, &nextY);
+    slope = nextY - topScreenY;
+
+    slot->fitMultiplier = factor;
+    slot->fitYOffset = (slope < -0.0001f || slope > 0.0001f)
+                           ? (28.0f - topScreenY) / slope
+                           : 0.0f;
+    slot->fitReady = 1;
+}
+
 static void DragonLRRosterPreview_PlaceObject(DragonLRRosterPreviewPlayer *player,
                                                DragonLRRosterPreviewSlot *slot) {
     BtlObj *obj;
@@ -344,12 +441,15 @@ static void DragonLRRosterPreview_PlaceObject(DragonLRRosterPreviewPlayer *playe
     DragonLRRosterPreview_Project(1.0f, info->targetY, 0.0f, &at1, &unused);
     worldX = at1 != at0 ? (player->screenX - at0) / (at1 - at0) : 0.0f;
     scale = player->scale;
+    if (slot->fitReady) {
+        scale *= slot->fitMultiplier;
+    }
     if (sRosterPreview.split && info->dist > 0.0f && reference != NULL) {
         scale *= reference->dist / info->dist;
     }
 
     animObj->xf.pos.x = worldX;
-    animObj->xf.pos.y = player->yOffset;
+    animObj->xf.pos.y = player->yOffset + (slot->fitReady ? slot->fitYOffset : 0.0f);
     animObj->xf.pos.z = 0.0f;
     animObj->xf.pos.w = 1.0f;
     animObj->xf.rot.y = player->yaw;
@@ -398,6 +498,9 @@ static void DragonLRRosterPreview_UpdateObject(DragonLRRosterPreviewPlayer *play
         BtlObjPose_CalcMatrices(animObj);
     }
     BtlObj_UpdateBounds(obj, &obj->state);
+    if (index == player->current) {
+        DragonLRRosterPreview_FitObject(player, slot, obj);
+    }
     BtlObj_UpdateFace((BObj *)obj);
     BtlObj_UpdateAlpha(obj);
 }
@@ -459,6 +562,10 @@ void DragonLRModernRoster_PreviewSetMode(s32 split) {
     }
     sRosterPreview.split = next;
     sRosterPreview.cameraReady = 0;
+    for (s32 i = 0; i < DRAGONLR_PREVIEW_PLAYERS; i++) {
+        sRosterPreview.player[i].slot[0].fitReady = 0;
+        sRosterPreview.player[i].slot[1].fitReady = 0;
+    }
 }
 
 void DragonLRModernRoster_PreviewSetCharacter(s32 side, s32 chara, s32 costume, s32 damaged) {
@@ -493,6 +600,10 @@ void DragonLRModernRoster_PreviewSetPlacement(s32 side, f32 screenX, f32 yaw, f3
         return;
     }
     player = &sRosterPreview.player[side];
+    if (player->scale != scale || player->yOffset != yOffset) {
+        player->slot[0].fitReady = 0;
+        player->slot[1].fitReady = 0;
+    }
     player->screenX = screenX;
     player->yaw = yaw;
     player->scale = scale;
