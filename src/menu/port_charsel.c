@@ -1134,8 +1134,15 @@ void PortCharSel_Draw(void) {
     Cs_Backdrop(sSplit ? 256.0f : middle[0], sSplit ? 2 : sViews[0].side == 1 ? 1 : 0);
     if (s3D) {
         for (i = 0; i < sides; i++) {
-            f32 turn = gPad[(sSplit || Port_NetSession()) ? sViews[i].side : 0].gameRight[0];
+            s32 pad = (sSplit || Port_NetSession()) ? sViews[i].side : 0;
+            f32 turn = gPad[pad].right[0];
 
+            /* Only the right stick rotates the preview. Suppress rotation whenever the left
+               stick is active, including devices whose input mapping duplicates an axis. */
+            if (gPad[pad].left[0] > 0.1f || gPad[pad].left[0] < -0.1f ||
+                gPad[pad].left[1] > 0.1f || gPad[pad].left[1] < -0.1f) {
+                turn = 0.0f;
+            }
             if (turn > 0.1f || turn < -0.1f) {
                 sYawOf[i] += turn * 0.06f;
                 /* (the game's rotation holds only from -pi to pi: past that its matrix is no rotation at all, and the
