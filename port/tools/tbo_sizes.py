@@ -52,7 +52,7 @@ def main():
         corner = old.get(name, (0, 0, 0))[2]
         if path.exists():
             w, h = png_size(path)
-        elif name in old:
+        elif name in old and name not in STAGE_ART_FILES:
             w, h = old[name][:2]
         else:
             raise SystemExit(f"{path}: missing, and not in {OUT.name} before")
