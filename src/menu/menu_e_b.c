@@ -1047,6 +1047,12 @@ void TeamSel_Draw(void) {
     s32 chara;
     s32 cost;
 
+#ifdef PORT
+    PortStageSel_SetAspectActive((gTeamSel->flags & TEAMSEL_STAGE) && PortStageSel_Enabled());
+    if (PortCharSel_Shown(TEAMSEL_PORT_STAGE())) {
+        PortCharSel_MuteOn();
+    }
+#endif
     for (i = 0; i < 2; i++) {
         if (gTeamSel->flags & TEAMSEL_STAGE_READY) {
             switch (i) {
@@ -1475,13 +1481,14 @@ void TeamSel_Draw(void) {
         }
     }
 #ifdef PORT
-    Port_MenuPage(3); /* (also when no backdrop was drawn above) */
-    for (i = 0; i < TEAMSEL_FLASH_NUM; i++) {
-        Port_MenuMovie(i == 3 || i == 4 ? i | 0x100 : i); /* (its movies as the one-on-one select's: 1, 3 and 5 the first
-                                                             player's, 2, 4, 6 the other's; 3 and 4 the rosters) */
-        Flash_Draw(&gTeamSel->flash[i]);
+    if (!((gTeamSel->flags & TEAMSEL_STAGE) && PortStageSel_Enabled())) {
+        Port_MenuPage(3);
+        for (i = 0; i < TEAMSEL_FLASH_NUM; i++) {
+            Port_MenuMovie(i == 3 || i == 4 ? i | 0x100 : i);
+            Flash_Draw(&gTeamSel->flash[i]);
+        }
+        Port_MenuMovie(0);
     }
-    Port_MenuMovie(0);
 #else
     for (i = 0; i < TEAMSEL_FLASH_NUM; i++) {
         Flash_Draw(&gTeamSel->flash[i]);
@@ -1489,6 +1496,28 @@ void TeamSel_Draw(void) {
 #endif
     Font_FlushAll();
     IconWin_Draw();
+#ifdef PORT
+    if ((gTeamSel->flags & TEAMSEL_STAGE) && PortStageSel_Enabled()) {
+        PortStageSelView stageView;
+        TeamSel_PortStageView(&stageView);
+        PortStageSel_Draw(&stageView);
+        Port_MenuPage(0);
+        return;
+    }
+    if (PortCharSel_Shown(TEAMSEL_PORT_STAGE())) {
+        PortCharSel_Draw();
+        PortCharSel_MuteOn();
+        ItemPanel_Draw(0);
+        ItemPanel_Draw(1);
+        Font_FlushAll();
+        PortCharSel_DrawItems();
+        ItemHelp_Draw(gTeamSel->help);
+        Font_FlushAll();
+        PortCharSel_DrawEnd();
+        Port_MenuPage(0);
+        return;
+    }
+#endif
     ItemPanel_Draw(0);
     ItemPanel_Draw(1);
     ItemHelp_Draw(gTeamSel->help);
@@ -1609,6 +1638,11 @@ f32 TeamSel_Input(s32 *result) {
     if (gTeamSel->flags & TEAMSEL_STAGE) {
         switch (gTeamSel->stage->state) {
         case TEAMSEL_STAGE_GRID:
+#ifdef PORT
+            if (PortStageSel_Enabled() && (gPad[0].gameRepeat & 0x0F)) {
+                TeamSel_PortStageNav();
+            } else
+#endif
             if (gPad[0].gameRepeat & 1) {
                 TeamSel_ClipGoto(0, 0, TEAMSEL_CLIP_STAGE_CHIP, "fl_off_start");
                 StgGrid_MoveLeft(gTeamSel->stageIds, &gTeamSel->stage->col, gTeamSel->stage->row);
@@ -2363,6 +2397,10 @@ s32 TeamSel_Run(s32 section) {
     s32 cpuLevel;
 
     TeamSel_Init(section);
+#ifdef PORT
+    PortCharSel_Begin(1);
+    PortStageSel_Begin();
+#endif
     ColorFade_StartIn(0, 0, 0, 0x14);
     while (1) {
         Gfx_BeginFrame();
@@ -2374,6 +2412,9 @@ s32 TeamSel_Run(s32 section) {
         if (!(gProgress->flags & MPROG_FREEZE)) {
             TeamSel_Update();
         }
+#ifdef PORT
+        TeamSel_PortFrame();
+#endif
         TeamSel_Draw();
         Font_FlushAll();
         ColorFade_Draw();
@@ -2407,6 +2448,10 @@ s32 TeamSel_Run(s32 section) {
         TeamSel_Input(&result);
     }
 
+#ifdef PORT
+    PortCharSel_End();
+    PortStageSel_End();
+#endif
     if (result != 0) {
         s32 handicap[2] = { 1, 1 };
 
