@@ -1,9 +1,10 @@
 /*
- * DragonLR modern roster: isolated character-model preview.
+ * DragonLR modern roster: two character previews in one shared scene.
  *
- * Reuses the game's model resource/object pipeline and orbit camera, but deliberately
- * does not initialise or update a stage, stage ambience, stage effects, or BtlScene.
- * BtlObj_UpdateAll is not used: its secondary-motion chain pass reads stage wind.
+ * Each player owns an independent current/pending model pair. Both models are drawn
+ * together through one orbit camera, matching the original two-player character
+ * reference screen. No stage, ambience, stage effects, or secondary chain simulation
+ * is initialised or updated here.
  */
 #include "common.h"
 #include "menu/dragonlr_modern_roster.h"
@@ -21,6 +22,9 @@
 extern void *memset(void *dst, s32 c, u32 n);
 extern void BtlObjDraw_Draw(void);
 
+#define DRAGONLR_PREVIEW_PLAYERS 2
+#define DRAGONLR_PREVIEW_SLOTS 2
+
 typedef struct DragonLRRosterPreviewSlot {
     BtlResSlot resource;
     s32 objectId;
@@ -29,8 +33,8 @@ typedef struct DragonLRRosterPreviewSlot {
     s32 damaged;
 } DragonLRRosterPreviewSlot;
 
-typedef struct DragonLRRosterPreview {
-    DragonLRRosterPreviewSlot slot[2];
+typedef struct DragonLRRosterPreviewPlayer {
+    DragonLRRosterPreviewSlot slot[DRAGONLR_PREVIEW_SLOTS];
     s32 current;
     s32 pending;
     s32 pendingState; /* 0 idle, 1 file read, 2 object settling */
@@ -39,25 +43,31 @@ typedef struct DragonLRRosterPreview {
     s32 wantedChara;
     s32 wantedCostume;
     s32 wantedDamaged;
+    f32 screenX;
+    f32 yaw;
+    f32 scale;
+    f32 yOffset;
+    s32 placementValid;
+} DragonLRRosterPreviewPlayer;
+
+typedef struct DragonLRRosterPreview {
+    DragonLRRosterPreviewPlayer player[DRAGONLR_PREVIEW_PLAYERS];
+    s32 split;
+    s32 cameraReady;
     s32 initialized;
 } DragonLRRosterPreview;
 
 static DragonLRRosterPreview sRosterPreview;
 
-static s32 DragonLRRosterPreview_Same(const DragonLRRosterPreviewSlot *slot) {
-    return sRosterPreview.wantedValid &&
-           slot->chara == sRosterPreview.wantedChara &&
-           slot->costume == sRosterPreview.wantedCostume &&
-           slot->damaged == sRosterPreview.wantedDamaged;
+static s32 DragonLRRosterPreview_Same(const DragonLRRosterPreviewPlayer *player,
+                                      const DragonLRRosterPreviewSlot *slot) {
+    return player->wantedValid &&
+           slot->chara == player->wantedChara &&
+           slot->costume == player->wantedCostume &&
+           slot->damaged == player->wantedDamaged;
 }
 
-static void DragonLRRosterPreview_FreeSlot(s32 index) {
-    DragonLRRosterPreviewSlot *slot;
-
-    if (index < 0 || index >= 2) {
-        return;
-    }
-    slot = &sRosterPreview.slot[index];
+static void DragonLRRosterPreview_FreeSlot(DragonLRRosterPreviewSlot *slot) {
     if (slot->objectId >= 0) {
         BtlObj_Destroy(slot->objectId);
         slot->objectId = -1;
@@ -67,129 +77,200 @@ static void DragonLRRosterPreview_FreeSlot(s32 index) {
     slot->objectId = -1;
 }
 
-static void DragonLRRosterPreview_DiscardPending(void) {
-    if (sRosterPreview.pending >= 0) {
-        DragonLRRosterPreview_FreeSlot(sRosterPreview.pending);
+static void DragonLRRosterPreview_DiscardPending(DragonLRRosterPreviewPlayer *player) {
+    if (player->pending >= 0) {
+        DragonLRRosterPreview_FreeSlot(&player->slot[player->pending]);
     }
-    sRosterPreview.pending = -1;
-    sRosterPreview.pendingState = 0;
-    sRosterPreview.settleFrames = 0;
+    player->pending = -1;
+    player->pendingState = 0;
+    player->settleFrames = 0;
 }
 
-static void DragonLRRosterPreview_ClearCurrent(void) {
-    if (sRosterPreview.current >= 0) {
-        DragonLRRosterPreview_FreeSlot(sRosterPreview.current);
+static void DragonLRRosterPreview_ClearCurrent(DragonLRRosterPreviewPlayer *player) {
+    if (player->current >= 0) {
+        DragonLRRosterPreview_FreeSlot(&player->slot[player->current]);
     }
-    sRosterPreview.current = -1;
+    player->current = -1;
 }
 
-static void DragonLRRosterPreview_StartLoad(void) {
+static void DragonLRRosterPreview_StartLoad(DragonLRRosterPreviewPlayer *player) {
     DragonLRRosterPreviewSlot *slot;
     s32 index;
     s32 file;
 
-    if (!sRosterPreview.wantedValid || sRosterPreview.pendingState != 0) {
+    if (!player->wantedValid || player->pendingState != 0) {
         return;
     }
-    if (sRosterPreview.current >= 0 &&
-        DragonLRRosterPreview_Same(&sRosterPreview.slot[sRosterPreview.current])) {
+    if (player->current >= 0 &&
+        DragonLRRosterPreview_Same(player, &player->slot[player->current])) {
         return;
     }
 
-    index = sRosterPreview.current == 0 ? 1 : 0;
-    slot = &sRosterPreview.slot[index];
+    index = player->current == 0 ? 1 : 0;
+    slot = &player->slot[index];
     memset(slot, 0, sizeof(*slot));
     slot->objectId = -1;
-    slot->chara = sRosterPreview.wantedChara;
-    slot->costume = sRosterPreview.wantedCostume;
-    slot->damaged = sRosterPreview.wantedDamaged;
+    slot->chara = player->wantedChara;
+    slot->costume = player->wantedCostume;
+    slot->damaged = player->wantedDamaged;
     file = ChrView_GetModelFile(slot->chara, slot->costume, slot->damaged);
 
-    /* fromHeap=1 lets File_Request own a correctly sized buffer for the selected file. */
+    /* File_Request owns the heap buffer; the shared request queue is never cancelled here. */
     BtlRes_LoadSingle(1, &slot->resource, file);
-    sRosterPreview.pending = index;
-    sRosterPreview.pendingState = 1;
+    player->pending = index;
+    player->pendingState = 1;
 }
 
-static void DragonLRRosterPreview_SetupCamera(s32 chara) {
-    ChrViewInfo *info = ChrView_GetCharaInfo((u32)chara);
+static void DragonLRRosterPreview_SetupCamera(s32 split, s32 chara) {
+    ChrViewInfo *info;
 
-    OrbitCam_Reset();
+    if (split) {
+        info = ChrView_GetCharaInfo(0);
+    } else {
+        info = ChrView_GetCharaInfo((u32)chara);
+    }
     if (info == NULL) {
         return;
     }
+
+    OrbitCam_Reset();
     OrbitCam_SetFloorClamp(1);
     OrbitCam_SetTarget(0.0f, info->targetY, 0.0f);
     OrbitCam_SetAngles(0.0f, 3.14159265f, 0.0f);
-    OrbitCam_SetDist(info->dist);
-    OrbitCam_SetDistRange(info->dist, info->dist);
+    if (split) {
+        OrbitCam_SetDist(info->dist / 0.8f);
+        OrbitCam_SetDistRange(info->dist / 0.8f, info->dist / 0.8f);
+    } else {
+        OrbitCam_SetDist(info->dist);
+        OrbitCam_SetDistRange(info->dist, info->dist);
+    }
     OrbitCam_SetPitchLimit(0.78539816f);
+    sRosterPreview.cameraReady = 1;
 }
 
-static void DragonLRRosterPreview_FinishLoad(void) {
+static void DragonLRRosterPreview_FinishLoad(DragonLRRosterPreviewPlayer *player) {
     DragonLRRosterPreviewSlot *slot;
     BtlObj *obj;
     s32 id;
 
-    slot = &sRosterPreview.slot[sRosterPreview.pending];
-    if (!sRosterPreview.wantedValid || !DragonLRRosterPreview_Same(slot)) {
-        DragonLRRosterPreview_DiscardPending();
+    if (player->pending < 0) {
+        return;
+    }
+    slot = &player->slot[player->pending];
+    if (!DragonLRRosterPreview_Same(player, slot)) {
+        DragonLRRosterPreview_DiscardPending(player);
         return;
     }
     if (slot->resource.file[0].buf == NULL || slot->resource.file[0].size <= 0) {
-        DragonLRRosterPreview_DiscardPending();
+        DragonLRRosterPreview_DiscardPending(player);
         return;
     }
 
     id = BtlObj_Create(3, &slot->resource, 1);
     if (id < 0) {
-        DragonLRRosterPreview_DiscardPending();
+        DragonLRRosterPreview_DiscardPending(player);
         return;
     }
     slot->objectId = id;
     obj = BtlObj_Get(id);
     if (obj == NULL) {
-        DragonLRRosterPreview_DiscardPending();
+        DragonLRRosterPreview_DiscardPending(player);
         return;
     }
+
     BtlObjAnim_PlayModel((BobjObj *)obj, 7, 2);
     BtlObj_SetPartVisible((BObj *)obj, 0, 0);
-    sRosterPreview.pendingState = 2;
-    sRosterPreview.settleFrames = 3;
+    player->pendingState = 2;
+    player->settleFrames = 3;
 }
 
-static void DragonLRRosterPreview_ActivatePending(void) {
+static void DragonLRRosterPreview_ActivatePending(DragonLRRosterPreviewPlayer *player) {
     DragonLRRosterPreviewSlot *slot;
     BtlObj *obj;
 
-    if (sRosterPreview.pending < 0) {
+    if (player->pending < 0) {
         return;
     }
-    slot = &sRosterPreview.slot[sRosterPreview.pending];
+    slot = &player->slot[player->pending];
     obj = BtlObj_Get(slot->objectId);
     if (obj == NULL) {
-        DragonLRRosterPreview_DiscardPending();
+        DragonLRRosterPreview_DiscardPending(player);
         return;
     }
 
     BtlObj_SetPartVisible((BObj *)obj, 0, 1);
-    DragonLRRosterPreview_ClearCurrent();
-    sRosterPreview.current = sRosterPreview.pending;
-    sRosterPreview.pending = -1;
-    sRosterPreview.pendingState = 0;
-    sRosterPreview.settleFrames = 0;
-    DragonLRRosterPreview_SetupCamera(slot->chara);
+    DragonLRRosterPreview_ClearCurrent(player);
+    player->current = player->pending;
+    player->pending = -1;
+    player->pendingState = 0;
+    player->settleFrames = 0;
 }
 
-static void DragonLRRosterPreview_UpdateObject(s32 index) {
+static void DragonLRRosterPreview_Project(f32 x, f32 y, f32 z, f32 *sx, f32 *sy) {
+    Mtx44 *m = &gOrbitCam->view.world2screen;
+    f32 w = x * m->m[0][3] + y * m->m[1][3] + z * m->m[2][3] + m->m[3][3];
+
+    if (w == 0.0f) {
+        w = 1.0f;
+    }
+    *sx = (x * m->m[0][0] + y * m->m[1][0] + z * m->m[2][0] + m->m[3][0]) / w - 1792.0f;
+    *sy = (x * m->m[0][1] + y * m->m[1][1] + z * m->m[2][1] + m->m[3][1]) / w - 1824.0f;
+}
+
+static void DragonLRRosterPreview_PlaceObject(DragonLRRosterPreviewPlayer *player,
+                                               DragonLRRosterPreviewSlot *slot) {
+    BtlObj *obj;
+    BobjObj *animObj;
+    ChrViewInfo *info;
+    ChrViewInfo *reference;
+    f32 at0;
+    f32 at1;
+    f32 unused;
+    f32 scale;
+    f32 worldX;
+
+    if (slot == NULL || slot->objectId < 0 || !player->placementValid) {
+        return;
+    }
+    obj = BtlObj_Get(slot->objectId);
+    if (obj == NULL) {
+        return;
+    }
+    animObj = (BobjObj *)obj;
+    info = ChrView_GetCharaInfo((u32)slot->chara);
+    reference = ChrView_GetCharaInfo(0);
+    if (info == NULL) {
+        return;
+    }
+
+    DragonLRRosterPreview_Project(0.0f, sRosterPreview.split ? reference->targetY : info->targetY,
+                                  0.0f, &at0, &unused);
+    DragonLRRosterPreview_Project(1.0f, sRosterPreview.split ? reference->targetY : info->targetY,
+                                  0.0f, &at1, &unused);
+    worldX = at1 != at0 ? (player->screenX - at0) / (at1 - at0) : 0.0f;
+    scale = player->scale;
+    if (sRosterPreview.split && info->dist > 0.0f && reference != NULL) {
+        scale *= reference->dist / info->dist;
+    }
+
+    animObj->xf.pos.x = worldX;
+    animObj->xf.pos.y = player->yOffset;
+    animObj->xf.pos.z = 0.0f;
+    animObj->xf.pos.w = 1.0f;
+    animObj->xf.rot.y = player->yaw;
+    animObj->xf.scale = scale;
+    BtlObjXf_Update(animObj);
+}
+
+static void DragonLRRosterPreview_UpdateObject(DragonLRRosterPreviewPlayer *player, s32 index) {
     DragonLRRosterPreviewSlot *slot;
     BtlObj *obj;
     BobjObj *animObj;
 
-    if (index < 0 || index >= 2) {
+    if (index < 0 || index >= DRAGONLR_PREVIEW_SLOTS) {
         return;
     }
-    slot = &sRosterPreview.slot[index];
+    slot = &player->slot[index];
     if (slot->objectId < 0) {
         return;
     }
@@ -199,34 +280,41 @@ static void DragonLRRosterPreview_UpdateObject(s32 index) {
     }
     animObj = (BobjObj *)obj;
 
-    /* The model's embedded animation 7 loops without loading separate battle animation files. */
+    /* Animation 7 is embedded in the model and loops without separate battle-animation files. */
     if (obj->noAnim == 0) {
         BtlObjAnim_Step(animObj);
         BtlObjAnim_SamplePose(animObj);
         BtlObjAnim_UpdateEvents(animObj);
         BtlObjPose_CalcMatrices(animObj);
     }
-
+    DragonLRRosterPreview_PlaceObject(player, slot);
     BtlObj_UpdateBounds(obj, &obj->state);
     BtlObj_UpdateFace((BObj *)obj);
     BtlObj_UpdateAlpha(obj);
 }
 
 s32 DragonLRModernRoster_PreviewInit(void) {
+    s32 i;
+
     if (sRosterPreview.initialized) {
         return 1;
     }
-    /* The selector must not take ownership of a battle or another menu's object system. */
     if (BtlObj_IsInit() || gOrbitCam != NULL) {
         return 0;
     }
 
     memset(&sRosterPreview, 0, sizeof(sRosterPreview));
-    sRosterPreview.current = -1;
-    sRosterPreview.pending = -1;
-    sRosterPreview.slot[0].objectId = -1;
-    sRosterPreview.slot[1].objectId = -1;
-    sRosterPreview.wantedChara = -1;
+    for (i = 0; i < DRAGONLR_PREVIEW_PLAYERS; i++) {
+        sRosterPreview.player[i].current = -1;
+        sRosterPreview.player[i].pending = -1;
+        sRosterPreview.player[i].slot[0].objectId = -1;
+        sRosterPreview.player[i].slot[1].objectId = -1;
+        sRosterPreview.player[i].wantedChara = -1;
+        sRosterPreview.player[i].screenX = i == 0 ? 80.0f : 432.0f;
+        sRosterPreview.player[i].yaw = i == 0 ? -1.5707963f : 1.5707963f;
+        sRosterPreview.player[i].scale = 1.0f;
+        sRosterPreview.player[i].placementValid = 1;
+    }
 
     Battle_GetWork()->flags &= ~BATTLE_FLAG_PAUSE;
     BtlObj_Init(0);
@@ -237,65 +325,118 @@ s32 DragonLRModernRoster_PreviewInit(void) {
     return 1;
 }
 
-void DragonLRModernRoster_PreviewSetCharacter(s32 chara, s32 costume, s32 damaged) {
-    if (!sRosterPreview.initialized) {
+void DragonLRModernRoster_PreviewSetMode(s32 split) {
+    s32 next = split != 0;
+
+    if (!sRosterPreview.initialized || sRosterPreview.split == next) {
         return;
     }
+    sRosterPreview.split = next;
+    sRosterPreview.cameraReady = 0;
+}
+
+void DragonLRModernRoster_PreviewSetCharacter(s32 side, s32 chara, s32 costume, s32 damaged) {
+    DragonLRRosterPreviewPlayer *player;
+
+    if (!sRosterPreview.initialized || side < 0 || side >= DRAGONLR_PREVIEW_PLAYERS) {
+        return;
+    }
+    player = &sRosterPreview.player[side];
     if (chara < 0 || chara >= CHRVIEW_CHARA_COUNT ||
         ChrView_GetCharaInfo((u32)chara) == NULL) {
-        sRosterPreview.wantedValid = 0;
-        sRosterPreview.wantedChara = -1;
+        player->wantedValid = 0;
+        player->wantedChara = -1;
         return;
     }
-    sRosterPreview.wantedValid = 1;
-    sRosterPreview.wantedChara = chara;
-    sRosterPreview.wantedCostume = costume;
-    sRosterPreview.wantedDamaged = damaged != 0;
+
+    player->wantedValid = 1;
+    player->wantedChara = chara;
+    player->wantedCostume = costume;
+    player->wantedDamaged = damaged != 0;
+    if (!sRosterPreview.cameraReady && (side == 0 || sRosterPreview.split)) {
+        DragonLRRosterPreview_SetupCamera(sRosterPreview.split, chara);
+    }
+}
+
+void DragonLRModernRoster_PreviewSetPlacement(s32 side, f32 screenX, f32 yaw, f32 scale, f32 yOffset) {
+    DragonLRRosterPreviewPlayer *player;
+
+    if (!sRosterPreview.initialized || side < 0 || side >= DRAGONLR_PREVIEW_PLAYERS) {
+        return;
+    }
+    player = &sRosterPreview.player[side];
+    player->screenX = screenX;
+    player->yaw = yaw;
+    player->scale = scale;
+    player->yOffset = yOffset;
+    player->placementValid = 1;
 }
 
 void DragonLRModernRoster_PreviewUpdate(void) {
+    s32 i;
+    s32 requestsDone = 0;
+    s32 any = 0;
+
     if (!sRosterPreview.initialized) {
         return;
     }
 
-    if (!sRosterPreview.wantedValid) {
-        DragonLRRosterPreview_ClearCurrent();
-        if (sRosterPreview.pendingState == 2) {
-            DragonLRRosterPreview_DiscardPending();
+    for (i = 0; i < DRAGONLR_PREVIEW_PLAYERS; i++) {
+        DragonLRRosterPreviewPlayer *player = &sRosterPreview.player[i];
+
+        if (!player->wantedValid) {
+            DragonLRRosterPreview_ClearCurrent(player);
+            if (player->pendingState == 2) {
+                DragonLRRosterPreview_DiscardPending(player);
+            }
+        } else if (player->pending >= 0 && player->pendingState == 2 &&
+                   !DragonLRRosterPreview_Same(player, &player->slot[player->pending])) {
+            DragonLRRosterPreview_DiscardPending(player);
         }
-    } else if (sRosterPreview.pending >= 0 &&
-               sRosterPreview.pendingState == 2 &&
-               !DragonLRRosterPreview_Same(&sRosterPreview.slot[sRosterPreview.pending])) {
-        DragonLRRosterPreview_DiscardPending();
+        if (player->pendingState == 1) {
+            any = 1;
+        }
     }
 
-    if (sRosterPreview.pendingState == 1 && File_UpdateRequests()) {
-        DragonLRRosterPreview_FinishLoad();
+    /* Advance the shared file queue once, not once per player. Other menu requests are left intact. */
+    if (any) {
+        requestsDone = File_UpdateRequests();
     }
 
-    if (sRosterPreview.pendingState == 2) {
-        if (sRosterPreview.settleFrames > 0) {
-            sRosterPreview.settleFrames--;
+    for (i = 0; i < DRAGONLR_PREVIEW_PLAYERS; i++) {
+        DragonLRRosterPreviewPlayer *player = &sRosterPreview.player[i];
+
+        if (player->pendingState == 1 && requestsDone) {
+            DragonLRRosterPreview_FinishLoad(player);
         }
-        if (sRosterPreview.settleFrames == 0) {
-            if (sRosterPreview.wantedValid &&
-                DragonLRRosterPreview_Same(&sRosterPreview.slot[sRosterPreview.pending])) {
-                DragonLRRosterPreview_ActivatePending();
-            } else {
-                DragonLRRosterPreview_DiscardPending();
+        if (player->pendingState == 2) {
+            if (player->settleFrames > 0) {
+                player->settleFrames--;
+            }
+            if (player->settleFrames == 0) {
+                if (DragonLRRosterPreview_Same(player, &player->slot[player->pending])) {
+                    DragonLRRosterPreview_ActivatePending(player);
+                } else {
+                    DragonLRRosterPreview_DiscardPending(player);
+                }
             }
         }
+        if (player->wantedValid && player->pendingState == 0) {
+            DragonLRRosterPreview_StartLoad(player);
+        }
+        if (player->current >= 0 || player->pendingState == 2) {
+            any = 1;
+        }
     }
 
-    if (sRosterPreview.wantedValid && sRosterPreview.pendingState == 0) {
-        DragonLRRosterPreview_StartLoad();
-    }
-
-    if (sRosterPreview.current >= 0 || sRosterPreview.pendingState == 2) {
+    if (any && sRosterPreview.cameraReady) {
         OrbitCam_Update(1);
-        DragonLRRosterPreview_UpdateObject(sRosterPreview.current);
-        if (sRosterPreview.pendingState == 2) {
-            DragonLRRosterPreview_UpdateObject(sRosterPreview.pending);
+        for (i = 0; i < DRAGONLR_PREVIEW_PLAYERS; i++) {
+            DragonLRRosterPreviewPlayer *player = &sRosterPreview.player[i];
+            DragonLRRosterPreview_UpdateObject(player, player->current);
+            if (player->pendingState == 2) {
+                DragonLRRosterPreview_UpdateObject(player, player->pending);
+            }
         }
         BtlObj_UpdateVisibility(0);
         BtlObj_FinishVisibility(0);
@@ -303,9 +444,21 @@ void DragonLRModernRoster_PreviewUpdate(void) {
 }
 
 void DragonLRModernRoster_PreviewDraw(void) {
-    if (!sRosterPreview.initialized || sRosterPreview.current < 0) {
+    s32 i;
+    s32 visible = 0;
+
+    if (!sRosterPreview.initialized) {
         return;
     }
+    for (i = 0; i < DRAGONLR_PREVIEW_PLAYERS; i++) {
+        if (sRosterPreview.player[i].current >= 0) {
+            visible = 1;
+        }
+    }
+    if (!visible) {
+        return;
+    }
+
     Gfx_MarkPass(2);
     BtlObjDraw_Draw();
     Gfx_MarkPass(4);
@@ -315,21 +468,33 @@ void DragonLRModernRoster_PreviewDraw(void) {
 }
 
 void DragonLRModernRoster_PreviewTerm(void) {
+    s32 i;
+    s32 pendingRead = 0;
+
     if (!sRosterPreview.initialized) {
         return;
     }
 
-    /* Do not cancel the shared File_Request queue: let an in-flight preview read finish first. */
-    if (sRosterPreview.pendingState == 1) {
-        while (!File_UpdateRequests()) {
+    for (i = 0; i < DRAGONLR_PREVIEW_PLAYERS; i++) {
+        if (sRosterPreview.player[i].pendingState == 1) {
+            pendingRead = 1;
         }
     }
-    DragonLRRosterPreview_DiscardPending();
-    DragonLRRosterPreview_ClearCurrent();
+    /* Finish queued reads before freeing their caller-owned buffers; never cancel the shared queue. */
+    while (pendingRead) {
+        pendingRead = 0;
+        if (File_UpdateRequests()) {
+            break;
+        }
+    }
+
+    for (i = 0; i < DRAGONLR_PREVIEW_PLAYERS; i++) {
+        DragonLRRosterPreviewPlayer *player = &sRosterPreview.player[i];
+        DragonLRRosterPreview_DiscardPending(player);
+        DragonLRRosterPreview_ClearCurrent(player);
+    }
     BtlObj_Term();
     OrbitCam_Term();
     Ot_Term();
     memset(&sRosterPreview, 0, sizeof(sRosterPreview));
-    sRosterPreview.current = -1;
-    sRosterPreview.pending = -1;
 }
