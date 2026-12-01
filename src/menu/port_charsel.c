@@ -363,10 +363,8 @@ static void Cs_Chip(s32 id, f32 x0, f32 y0, f32 x1, f32 y1, s32 grey) {
 
 /* reds: 0 all blue, 1 all red, 2 the rival's half red */
 /* Once: the sines the round things take, kept apart from the game's state. */
-enum { CS_SIDES = 32, CS_RAYS = 12, CS_RAYS2 = 20, CS_MARKS = 12 };
+enum { CS_SIDES = 32 };
 static PORT_HOST f32 sRoundC[CS_SIDES + 1], sRoundS[CS_SIDES + 1];
-static PORT_HOST f32 sRayC[CS_RAYS][2], sRayS[CS_RAYS][2], sMarkC[CS_MARKS][2], sMarkS[CS_MARKS][2];
-static PORT_HOST f32 sRay2C[CS_RAYS2][2], sRay2S[CS_RAYS2][2]; /* the two players' blend: more, thinner rays */
 static PORT_HOST s32 sRoundReady;
 
 static void Cs_RoundInit(void) {
@@ -382,43 +380,9 @@ static void Cs_RoundInit(void) {
         sRoundC[i] = cosf(a);
         sRoundS[i] = sinf(a);
     }
-    for (i = 0; i < CS_RAYS; i++) {
-        f32 a = (f32)i * (6.2831853f / CS_RAYS);
-
-        sRayC[i][0] = cosf(a);
-        sRayS[i][0] = sinf(a);
-        sRayC[i][1] = cosf(a + 0.16f);
-        sRayS[i][1] = sinf(a + 0.16f);
-    }
-    for (i = 0; i < CS_RAYS2; i++) {
-        f32 a = (f32)i * (6.2831853f / CS_RAYS2);
-
-        sRay2C[i][0] = cosf(a);
-        sRay2S[i][0] = sinf(a);
-        sRay2C[i][1] = cosf(a + 0.11f);
-        sRay2S[i][1] = sinf(a + 0.11f);
-    }
-    for (i = 0; i < CS_MARKS; i++) {
-        f32 a = (f32)i * (6.2831853f / CS_MARKS);
-
-        sMarkC[i][0] = cosf(a);
-        sMarkS[i][0] = sinf(a);
-        sMarkC[i][1] = cosf(a + 0.10f);
-        sMarkS[i][1] = sinf(a + 0.10f);
-    }
 }
 
 static void Cs_Ellipse(f32 cx, f32 cy, f32 rx, f32 ry, u32 mid, u32 edge);
-
-/* Rays from (cx, cy), turned by the angle whose cosine and sine are tc, ts, fading out at r. */
-static void Cs_Rays(s32 n, f32 (*rc)[2], f32 (*rs)[2], f32 cx, f32 cy, f32 tc, f32 ts, f32 r, u32 mid, u32 end) {
-    s32 i;
-
-    for (i = 0; i < n; i++) {
-        Ps_ScreenQuad(cx, cy, cx, cy, cx + (rc[i][0] * tc - rs[i][0] * ts) * r, cy + (rs[i][0] * tc + rc[i][0] * ts) * r,
-                      cx + (rc[i][1] * tc - rs[i][1] * ts) * r, cy + (rs[i][1] * tc + rc[i][1] * ts) * r, mid, mid, end, end);
-    }
-}
 
 static void Cs_Backdrop(f32 cx, s32 reds) {
     (void)reds;
@@ -441,16 +405,6 @@ static void Cs_Ellipse(f32 cx, f32 cy, f32 rx, f32 ry, u32 mid, u32 edge) {
 
     for (i = 0; i < CS_SIDES; i++) {
         Ps_ScreenQuad(cx, cy, cx, cy, cx + sRoundC[i] * rx, cy + sRoundS[i] * ry, cx + sRoundC[i + 1] * rx, cy + sRoundS[i + 1] * ry, mid, mid, edge, edge);
-    }
-}
-
-/* The band between two ellipses around one middle. */
-static void Cs_Ring(f32 cx, f32 cy, f32 rx0, f32 ry0, f32 rx1, f32 ry1, u32 c) {
-    s32 i;
-
-    for (i = 0; i < CS_SIDES; i++) {
-        Ps_ScreenQuad(cx + sRoundC[i] * rx0, cy + sRoundS[i] * ry0, cx + sRoundC[i + 1] * rx0, cy + sRoundS[i + 1] * ry0,
-                      cx + sRoundC[i] * rx1, cy + sRoundS[i] * ry1, cx + sRoundC[i + 1] * rx1, cy + sRoundS[i + 1] * ry1, c, c, c, c);
     }
 }
 
@@ -1089,6 +1043,7 @@ static f32 Cs_GridWidth(void) {
 /* The roster's measures: beside the fighter on a wide window; on a narrower one, or in a half, smaller with the details
    under it, and as small as it takes to leave a fighter its room (a chip is 48 across for 41 down). */
 static void Cs_Place(s32 side) {
+    (void)side;
     if (sSplit) {
         /* One central roster with fourteen visible rows; both fighters stay outside it. */
         CS_CELL_H = 25.5f;
