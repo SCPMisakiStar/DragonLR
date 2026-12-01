@@ -27,7 +27,7 @@ extern void BtlObjDraw_Draw(void);
 
 #define DRAGONLR_PREVIEW_PLAYERS 2
 #define DRAGONLR_PREVIEW_SLOTS 2
-#define DRAGONLR_PREVIEW_ANIM_SOURCE_CHARA 0x22
+#define DRAGONLR_PREVIEW_ANIM_SOURCE_CHARA 0x5B
 #define DRAGONLR_PREVIEW_SHARED_ANIM 7
 
 typedef struct DragonLRRosterPreviewSlot {
