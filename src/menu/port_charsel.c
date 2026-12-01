@@ -1174,10 +1174,17 @@ void PortCharSel_Draw(void) {
                 f32 width, height, factor;
                 char line[80];
                 f32 ox, oy, rx, ry, bx, by;
+                f32 left, top, right, bottom;
+                f32 diagX = sSplit ? (i == 0 ? 246.0f : 500.0f) : 505.0f;
                 if (DragonLRModernRoster_PreviewGetFit(i, &chara, &width, &height, &factor)) {
-                    snprintf(line, sizeof(line), "ID %d  W%d H%d  F%d%%", (int)chara, (int)(width + 0.5f), (int)(height + 0.5f), (int)(factor * 100.0f + 0.5f));
-                    Cs_Text(sSplit ? (i == 0 ? 246.0f : 500.0f) : 505.0f, 22.0f, line, 0.45f, 0.0f, 2,
+                    snprintf(line, sizeof(line), "ID%d W%d H%d F%d%%", (int)chara, (int)(width + 0.5f), (int)(height + 0.5f), (int)(factor * 100.0f + 0.5f));
+                    Cs_Text(diagX, 22.0f, line, 0.45f, 0.0f, 2,
                             Ps_Rgba(0xFF, 0xF0, 0xB0, 0x80), Ps_Rgba(0xFF, 0xD0, 0x70, 0x80));
+                }
+                if (DragonLRModernRoster_PreviewGetScreenBounds(i, &left, &top, &right, &bottom)) {
+                    snprintf(line, sizeof(line), "L%d T%d R%d B%d", (int)(left + 0.5f), (int)(top + 0.5f), (int)(right + 0.5f), (int)(bottom + 0.5f));
+                    Cs_Text(diagX, 34.0f, line, 0.42f, 0.0f, 2,
+                            Ps_Rgba(0xA0, 0xE8, 0xFF, 0x80), Ps_Rgba(0x70, 0xC8, 0xFF, 0x80));
                 }
                 if (DragonLRModernRoster_PreviewGetOrigins(i, &ox, &oy, &rx, &ry, &bx, &by)) {
                     u32 originColor = Ps_Rgba(0xFF, 0x40, 0x40, 0x80);
