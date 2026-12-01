@@ -315,7 +315,7 @@ s32 DragonLRModernStages_Move(s32 *ids, s32 count, s32 *colPtr, s32 *rowPtr, s32
         row = index / 4;
         col = index % 4;
 
-        for (step = 1; step <= 4; step++) {
+        for (step = 1; step <= 3; step++) {
             s32 nextCol;
 
             nextCol = (col + (dx < 0 ? 4 - step : step)) % 4;
