@@ -569,6 +569,28 @@ static GsTex tbo_text_texture(uint32_t id) {
     return tex;
 }
 
+/* Artwork for the modern stage selector lives in its own subdirectory. Keep the
+   internal TBO art IDs independent from the original PNG filenames. */
+static const char *tbo_stage_art_filename(uint32_t id) {
+    switch (id) {
+    case TBO_STAGE_MENU_BG:
+    case TBO_STAGE_MENU_EDGE:
+        return "fondo_menu.png";
+    case TBO_STAGE_CORNER_LEFT:
+        return "esqsup_izq.png";
+    case TBO_STAGE_CORNER_RIGHT:
+        return "esqsup_der.png";
+    case TBO_STAGE_CORNER_RIGHT_EGG_K:
+        return "esqsup_der_eggK.png";
+    case TBO_STAGE_CORNER_RIGHT_EGG_S:
+        return "esqsup_dereggS.png";
+    case TBO_STAGE_FRAME:
+        return "marco_mapa.png";
+    default:
+        return NULL;
+    }
+}
+
 static GsTex tbo_texture(uint32_t id) {
     char path[1024] = {0};
     SDL_Surface *png = NULL, *rgba = NULL;
@@ -603,16 +625,32 @@ static GsTex tbo_texture(uint32_t id) {
             snprintf(path, sizeof(path), "EU disc PZS3EU0.AFS selector texture %u", (unsigned)id);
         }
     } else {
+        const char *stageFilename = tbo_stage_art_filename(id);
+
         base = SDL_GetBasePath();
-        snprintf(path, sizeof(path), "%stbo/ui/%s.png", base != NULL ? base : "", kTboNames[id]);
-        png = SDL_LoadPNG(path);
-        if (png == NULL) {
-            snprintf(path, sizeof(path), "tbo/ui/%s.png", kTboNames[id]);
+        if (stageFilename != NULL) {
+            /* Installed app, working directory, then source checkout. */
+            snprintf(path, sizeof(path), "%stbo/ui/stages/%s", base != NULL ? base : "", stageFilename);
             png = SDL_LoadPNG(path);
-        }
-        if (png == NULL) { /* a source checkout: the pictures where they are kept (port/tbo/ui) */
-            snprintf(path, sizeof(path), "port/tbo/ui/%s.png", kTboNames[id]);
+            if (png == NULL) {
+                snprintf(path, sizeof(path), "tbo/ui/stages/%s", stageFilename);
+                png = SDL_LoadPNG(path);
+            }
+            if (png == NULL) {
+                snprintf(path, sizeof(path), "port/tbo/ui/stages/%s", stageFilename);
+                png = SDL_LoadPNG(path);
+            }
+        } else {
+            snprintf(path, sizeof(path), "%stbo/ui/%s.png", base != NULL ? base : "", kTboNames[id]);
             png = SDL_LoadPNG(path);
+            if (png == NULL) {
+                snprintf(path, sizeof(path), "tbo/ui/%s.png", kTboNames[id]);
+                png = SDL_LoadPNG(path);
+            }
+            if (png == NULL) { /* a source checkout: the pictures where they are kept (port/tbo/ui) */
+                snprintf(path, sizeof(path), "port/tbo/ui/%s.png", kTboNames[id]);
+                png = SDL_LoadPNG(path);
+            }
         }
     }
     rgba = png != NULL ? SDL_ConvertSurface(png, SDL_PIXELFORMAT_RGBA32) : NULL;
@@ -635,6 +673,20 @@ static GsTex tbo_texture(uint32_t id) {
             const uint8_t *c = row + x * 4;
             uint32_t imageAlpha = c[3];
             uint32_t a;
+            /* The stage edge reuses the background artwork with a radial fade around the preview. */
+            if (id == TBO_STAGE_MENU_EDGE) {
+                float nx = ((float)x / (float)(w - 1)) * 2.0f - 1.0f;
+                float ny = ((float)y / (float)(h - 1)) * 2.0f - 1.0f;
+                float dx = nx / 0.72f;
+                float dy = ny / 0.88f;
+                float radius = sqrtf(dx * dx + dy * dy);
+                float fade = (radius - 0.70f) / (1.22f - 0.70f);
+
+                if (fade < 0.0f) fade = 0.0f;
+                if (fade > 1.0f) fade = 1.0f;
+                fade = fade * fade * (3.0f - 2.0f * fade);
+                imageAlpha = (uint32_t)((float)imageAlpha * fade + 0.5f);
+            }
             /* The original arrow textures use 127 for their solid pixels. Preserve the antialiased edge while
                bringing the chevron itself up to full opacity over the green selection bar. */
             if (languageArt && id != TBO_LANG_BG) {
