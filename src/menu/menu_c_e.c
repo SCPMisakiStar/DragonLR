@@ -2412,7 +2412,13 @@ s32 CharSel_Run(s32 section) {
         Snd_Update();
         ColorFade_Update();
         if (!(gProgress->flags & MPROG_FREEZE)) {
+#ifdef PORT
+            PortCharSel_LegacyLeftStickMute(1);
+#endif
             CharSel_Update();
+#ifdef PORT
+            PortCharSel_LegacyLeftStickMute(0);
+#endif
         }
 #ifdef PORT
         CharSel_PortFrame();
