@@ -501,11 +501,7 @@ void DragonLRModernRoster_PreviewTerm(void) {
         return;
     }
 
-    /* Do not spin on the shared queue during screen teardown. Remove this preview's
-     * protected reads first, then release their caller-owned buffers below.
-     */
-    File_CancelProtectedRequests();
-
+    /* FreeSlot cancels each preview-owned protected read before releasing its buffer. */
     for (i = 0; i < DRAGONLR_PREVIEW_PLAYERS; i++) {
         DragonLRRosterPreviewPlayer *player = &sRosterPreview.player[i];
         DragonLRRosterPreview_DiscardPending(player);
