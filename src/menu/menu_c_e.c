@@ -170,12 +170,13 @@ static void CharSel_PortFill(CsView *v, s32 side) {
     v->faceReady = (s->flags & CHARSEL_SIDE_FACE_READY) != 0;
     v->faceAlpha = gCharSel->faceAlpha[side];
     v->done = s->state == CHARSEL_ST_DONE;
+    v->vsCpu = gCharSel->players == 0;
 }
 
 static void CharSel_PortFrame(void) {
     CsView v[2];
 
-    if (CHARSEL_PORT_STAGE() || gCharSel->players == 1) {
+    if (CHARSEL_PORT_STAGE() || gCharSel->players == 1 || gCharSel->players == 0) {
         CharSel_PortFill(&v[0], 0);
         CharSel_PortFill(&v[1], 1);
         PortCharSel_Frame(v, 1, CHARSEL_PORT_STAGE());
