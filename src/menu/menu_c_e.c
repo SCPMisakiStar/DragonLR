@@ -1127,11 +1127,13 @@ void CharSel_Draw(void) {
         }
 #ifdef PORT
         if (i == 0) {
-            Port_MenuPage(3); /* widescreen menus: this screen's page (port/src/gs_marker.c), the stage pictures filling the width */
+            Port_MenuPage(3);
         }
-        Port_MenuFill(1);
-        Sprite_DrawPicture(gCharSel->bg[i], 0, 0, gCharSel->bgAlpha[i]);
-        Port_MenuFill(0);
+        if (!((gCharSel->flags & CHARSEL_STAGE_PHASE) && PortStageSel_Enabled())) {
+            Port_MenuFill(1);
+            Sprite_DrawPicture(gCharSel->bg[i], 0, 0, gCharSel->bgAlpha[i]);
+            Port_MenuFill(0);
+        }
 #else
         Sprite_DrawPicture(gCharSel->bg[i], 0, 0, gCharSel->bgAlpha[i]);
 #endif
