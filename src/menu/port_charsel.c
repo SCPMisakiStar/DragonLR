@@ -84,8 +84,9 @@ static PORT_HOST f32 sLegacyLeft[PAD_COUNT][2];
 static PORT_HOST f32 sLegacyRawLeft[PAD_COUNT][2];
 static PORT_HOST s32 sLegacyLeftMuted;
 
-static s32 Cs_HumanSides(void) {
-    return sSplit && !sVsCpu ? 2 : 1;
+static s32 Cs_CursorSides(void) {
+    /* VS CPU has a second selection cursor too; only its input is controlled by the game. */
+    return sSplit ? 2 : 1;
 }
 static PORT_HOST f32 sTabOf[2];  /* the personalization tab: 0 out of the screen, 1 in */
 static PORT_HOST f32 sItemOf[2]; /* the item panel */
@@ -1026,7 +1027,7 @@ sSplit = nextSplit;
         sViews[1] = view[1];
     }
     /* The shared roster viewport follows whichever player moved most recently. */
-    for (i = 0; i < Cs_HumanSides(); i++) {
+    for (i = 0; i < Cs_CursorSides(); i++) {
         s32 row = sViews[i].showCustom ? sViews[i].customRow : sViews[i].row;
         s32 col = sViews[i].showCustom ? sViews[i].customCol : sViews[i].col;
 
@@ -1181,13 +1182,13 @@ void PortCharSel_Draw(void) {
     }
     if ((sSplit && !sViews[0].showCustom && !sViews[1].showCustom) ||
         (!sSplit && sViews[0].isTeam && sViews[0].vsCpu && !sViews[0].showCustom)) {
-        /* One shared grid; in VS CPU it has one human cursor, in two-player mode it has two. */
+        /* One shared grid; draw both selection cursors, including the CPU's. */
         sNow = 0;
         sV = sViews[0];
         sRed = 0;
         Cs_Place(0);
         Cs_GridSharedTiles();
-        for (i = 0; i < Cs_HumanSides(); i++) {
+        for (i = 0; i < Cs_CursorSides(); i++) {
             sNow = i;
             sV = sViews[i];
             sRed = 0;
