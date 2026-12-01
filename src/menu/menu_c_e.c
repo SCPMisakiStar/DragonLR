@@ -4,6 +4,10 @@
 #include "sys/pad.h"
 #include "sys/save.h"
 #ifdef PORT
+#include "menu/port_charsel.h"
+#include "port_stagesel.h"
+#endif
+#ifdef PORT
 #include "battle/col_c.h" /* FontStyle / FONT_ALIGN_* / FONT_SHADOW_*, for the names of added stages */
 #include "plat_stages.h"  /* the manifest of added stages: their ids, names and file aliases */
 #include "plat_songs.h"   /* the manifest of added songs (the music select) */
@@ -95,6 +99,90 @@ extern void ItemPanel_Update(s32 side);
 extern void ItemHelp_Init(void *data);
 extern void ItemHelp_Term(void);
 extern void ItemHelp_Draw(s32 arg);
+
+#ifdef PORT
+#define CHARSEL_PORT_STAGE() ((gCharSel->flags & (CHARSEL_STAGE_PHASE | CHARSEL_LEAVING)) != 0)
+
+static s32 CharSel_StageMove(s32 dx, s32 dy) {
+    if (PortStageSel_Enabled()) {
+        return PortStageSel_Move(gCharSel->stageIds, gCharSel->stageCount, &gCharSel->stage->col,
+                                 &gCharSel->stage->row, CHARSEL_STAGE_BGM_COL, dx, dy, CharSel_SetStageChips);
+    }
+    if (dx < 0) {
+        StgGrid_MoveLeft(gCharSel->stageIds, &gCharSel->stage->col, gCharSel->stage->row);
+    } else if (dx > 0) {
+        StgGrid_MoveRight(gCharSel->stageIds, &gCharSel->stage->col, gCharSel->stage->row);
+    } else if (dy < 0) {
+        StgGrid_MoveUp(gCharSel->stageIds, &gCharSel->stage->col, &gCharSel->stage->row, gCharSel->stageRows);
+        CharSel_SetStageChips();
+    } else if (dy > 0) {
+        StgGrid_MoveDown(gCharSel->stageIds, &gCharSel->stage->col, &gCharSel->stage->row, gCharSel->stageRows);
+        CharSel_SetStageChips();
+    }
+    return 1;
+}
+
+static void CharSel_PortStageView(PortStageSelView *v) {
+    v->ids = gCharSel->stageIds;
+    v->count = gCharSel->stageCount;
+    v->rows = gCharSel->stageRows;
+    v->stagePack = gCharSel->stagePack;
+    v->col = gCharSel->stage->col;
+    v->row = gCharSel->stage->row;
+    v->musicCol = CHARSEL_STAGE_BGM_COL;
+    v->bg[0] = gCharSel->bg[0];
+    v->bg[1] = gCharSel->bg[1];
+    v->bgAlpha[0] = gCharSel->bgAlpha[0];
+    v->bgAlpha[1] = gCharSel->bgAlpha[1];
+}
+
+static void CharSel_PortFill(CsView *v, s32 side) {
+    CharSelSide *s = gCharSel->side[side];
+
+    memset(v, 0, sizeof(*v));
+    v->chipPack = gCharSel->chipPack;
+    v->nameText = gCharSel->nameText;
+    v->formText = gCharSel->formText;
+    v->cells = (CsCell *)gCharSel->cells[side];
+    v->custom = (CsCell *)gCharSel->custom[side];
+    v->face = gCharSel->faceRes[side];
+    v->cellCount = gCharSel->cellCount[side];
+    v->customCount = gCharSel->customCount[side];
+    v->side = side;
+    v->players = gCharSel->players;
+    v->col = s->col;
+    v->row = s->row;
+    v->customCol = s->customCol;
+    v->customRow = s->customRow;
+    v->chara = s->chara;
+    v->color = s->colorPlate;
+    v->plate = s->customPlate;
+    v->colorCount = gCharSel->colorCount[side];
+    v->plateCount = gCharSel->customRows[side];
+    v->showCustom = (s->flags & CHARSEL_SIDE_CUSTOM) != 0;
+    v->tabWant = s->state == CHARSEL_ST_ITEMSET || s->state == CHARSEL_ST_ITEMS ||
+                 s->state == CHARSEL_ST_ITEMINFO || s->state == CHARSEL_ST_COLOR;
+    v->plateActive = s->state == CHARSEL_ST_ITEMSET;
+    v->colorActive = s->state == CHARSEL_ST_COLOR;
+    v->formActive = s->state == CHARSEL_ST_FORM;
+    v->faceReady = (s->flags & CHARSEL_SIDE_FACE_READY) != 0;
+    v->faceAlpha = gCharSel->faceAlpha[side];
+    v->done = s->state == CHARSEL_ST_DONE;
+}
+
+static void CharSel_PortFrame(void) {
+    CsView v[2];
+
+    if (CHARSEL_PORT_STAGE() || gCharSel->players == 1) {
+        CharSel_PortFill(&v[0], 0);
+        CharSel_PortFill(&v[1], 1);
+        PortCharSel_Frame(v, 1, CHARSEL_PORT_STAGE());
+    } else {
+        CharSel_PortFill(&v[0], gCharSel->turn & 1);
+        PortCharSel_Frame(v, 0, 0);
+    }
+}
+#endif
 
 /* The six chips of the stage reel show the cursor's row of the stage grid. */
 void CharSel_SetStageChips(void) {
