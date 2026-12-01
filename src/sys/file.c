@@ -298,7 +298,7 @@ s32 File_GetPendingCount(void) {
     return List_GetCount(&gFileReq.pending);
 }
 
-/* Aborts the batch in progress: stops the read, frees the buffers the queue allocated, drops every pending request. */
+/* Cancels ordinary queued reads. Protected requests (used by the modern roster's model preview) are retained; an active protected read is restarted on the next update. */
 void File_CancelRequests(void) {
     FileReqQueue *queue = &gFileReq;
     FileReq *req;
