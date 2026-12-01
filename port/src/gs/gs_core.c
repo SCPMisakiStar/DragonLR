@@ -49,7 +49,6 @@ unsigned gGsFrame;
 #define sFrame gGsFrame
 static int sGpu; /* 1: the GPU back end draws (BT3_GS=gpu), 0: the software rasteriser below */
 static int sModernMenuMute; /* suppress original menu primitives while keeping GS uploads and state */
-static unsigned sMuteFrameBegin, sMuteFrameEnd, sMuteFramePrims, sMuteFrameDropped, sMuteFramePassed;
 
 static Target sTargets[16];
 static int sTargetCount;
@@ -688,19 +687,8 @@ static void vertex(uint32_t x, uint32_t y, uint32_t z, int kick) {
         if (kick && gs.vcount >= (type == 6 || type == 1 || type == 2 ? 2 : type == 0 ? 1 : 3)) { count++; }
         if (stop > 0 && (int)sFrame == sDrawFrom && count > (unsigned)stop) { kick = 0; }
     }
-    {
-        int complete = kick && gs.vcount >= (type == 6 || type == 1 || type == 2 ? 2 : type == 0 ? 1 : 3);
-        if (complete) {
-            sMuteFramePrims++;
-        }
-        if ((int)sFrame < sDrawFrom || sModernMenuMute) {
-            if (complete && sModernMenuMute) {
-                sMuteFrameDropped++;
-            }
-            kick = 0; /* uploads and state are still processed while the original menu art is hidden */
-        } else if (complete && kick) {
-            sMuteFramePassed++;
-        }
+    if ((int)sFrame < sDrawFrom || sModernMenuMute) {
+        kick = 0; /* uploads and state are still processed while the original menu art is hidden */
     }
     if (sDumpFrame == (int)sFrame && kick && gs.vcount >= (type == 6 || type == 1 || type == 2 ? 2 : type == 0 ? 1 : 3)) {
         const Vertex *p0 = &gs.vtx[0], *p1 = &gs.vtx[gs.vcount - 1];
@@ -924,17 +912,7 @@ static void reg_write(uint32_t addr, uint64_t d) {
     case 0x53: gs.trxdir = d; transfer_begin(); break;
     case 0x7F:
         if (d == PORT_MENU_MARKER_HIDE_ORIGINAL_BEGIN || d == PORT_MENU_MARKER_HIDE_ORIGINAL_END) {
-            int wasMuted = sModernMenuMute;
             sModernMenuMute = d == PORT_MENU_MARKER_HIDE_ORIGINAL_BEGIN;
-            if (sModernMenuMute) {
-                sMuteFrameBegin++;
-            } else {
-                sMuteFrameEnd++;
-            }
-            if (getenv("BT3_GS_MUTE_TRACE") != NULL) {
-                fprintf(stderr, "gs: frame %u: hide-original %s (previously %s)\n", sFrame,
-                        sModernMenuMute ? "BEGIN" : "END", wasMuted ? "muted" : "visible");
-            }
         } else if (sGpu) {
             GsGpu_Native((int)d);
         }
@@ -1713,16 +1691,6 @@ static void run_chain(uint32_t tadr, int tte) {
 }
 
 static void chain_end(void) {
-    if (getenv("BT3_GS_MUTE_TRACE") != NULL) {
-        fprintf(stderr, "gs: frame %u: mute=%d markers(begin/end)=%u/%u GS primitives(candidate/muted/passed)=%u/%u/%u\n",
-                sFrame, sModernMenuMute, sMuteFrameBegin, sMuteFrameEnd,
-                sMuteFramePrims, sMuteFrameDropped, sMuteFramePassed);
-        if (sModernMenuMute) {
-            fprintf(stderr, "gs: WARNING: original-menu drawing suppression is still ACTIVE at frame end %u\n", sFrame);
-        }
-    }
-    sMuteFrameBegin = sMuteFrameEnd = 0;
-    sMuteFramePrims = sMuteFrameDropped = sMuteFramePassed = 0;
     if (getenv("BT3_GS_VERBOSE") != NULL && (sFrame < 4 || sFrame % 60 == 0)) {
         fprintf(stderr, "gs: frame %u: %u DMA tags, %u VIF codes, %u DIRECT qwords, %u GIF tags, %u register writes, %u vertices, "
                         "%u image qwords, %d targets\n", sFrame, sStat[0], sStat[1], sStat[2], sStat[3], sStat[4], sStat[5],
