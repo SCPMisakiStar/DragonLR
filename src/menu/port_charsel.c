@@ -635,7 +635,6 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
         f32 end = nameEnd + 6.0f + 21.0f * small;
         s32 at = sV.col + sV.row * MCHR_COLS;
 
-        Cs_Glass(x0 - pad, y - 3.0f, x1 + pad, nameEnd + 1.0f, 6.0f, CS_GLASS_TOP, CS_GLASS_LOW, CS_GLASS_LINE);
         if (sV.isTeam) {
             end += 23.0f + 34.0f + 6.0f + (sV.dpMax > 0 ? 18.0f : 0.0f) + 22.0f;
         }
@@ -655,7 +654,6 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
                 end += (open - end) * t * t * (3.0f - 2.0f * t);
             }
         }
-        Cs_Glass(x0 - pad, nameEnd + 5.0f, x1 + pad, end, 6.0f, CS_GLASS_TOP, CS_GLASS_LOW, sV.formActive ? CS_GLASS_GOLD : CS_GLASS_LINE);
     }
     who = sV.players == 2 ? W_CPU : sV.side == 0 ? W_P1 : sV.players == 0 ? W_CPU : W_P2;
     Cs_Text(tx, y, (char *)Cs_Words(who), 0.6f, x1 - x0, al, Ps_Rgba(0xD8, 0xEE, 0xFF, 0x80), Ps_Rgba(0x98, 0xCC, 0xFF, 0x80));
