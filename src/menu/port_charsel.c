@@ -34,7 +34,6 @@
 #define PORT_HOST __attribute__((section(".porthst")))
 #endif
 
-extern int Port_Setting(const char *name, int def);
 extern int Port_ModernMenusEnabled(void);
 extern int Port_NetSession(void);
 extern int Port_PageAspectMilli(void);
@@ -934,11 +933,9 @@ static void Cs_Items(s32 side) {
 /* Right after the screen's Init. allow: this game and this moment take the new screen at all (not a fight's practice
    roster, which runs inside a fight on every peer). */
 void PortCharSel_Begin(s32 allow) {
-    const char *env = getenv("BT3_SELECT_CLASSIC");
     s32 i;
 
-    sOn = allow && Port_ModernMenusEnabled() &&
-          !(env != NULL ? atoi(env) : Port_Setting("select_classic", 0));
+    sOn = allow && Port_ModernMenusEnabled();
     s3D = sOn;
     sPreviewReady = 0;
     sTick = 0;
