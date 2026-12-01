@@ -138,7 +138,7 @@ bool install(const std::string &root, const std::string &requestedIso, const std
                 // the installer writes line breaks as the two characters \n
                 lines.push_back("");
                 for (size_t a = 0; a <= error.size();) {
-                    size_t b = error.find("\\n", a);
+                    size_t b = error.find("\n", a);
                     lines.push_back(error.substr(a, b == std::string::npos ? b : b - a));
                     if (b == std::string::npos) {
                         break;
@@ -251,7 +251,7 @@ bool copy_stage_ui_assets(const std::string &root) {
     for (i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
         const std::string asset = "tbo/ui/stages/" + std::string(names[i]);
         if (!copy_asset(asset.c_str(), dir + names[i])) {
-            fprintf(stderr, "bt3: cannot copy optional stage artwork %s\\n", names[i]);
+            fprintf(stderr, "bt3: cannot copy optional stage artwork %s\n", names[i]);
             ok = false;
         }
     }
@@ -357,7 +357,7 @@ int main(int, char **) {
         return fail("Faltan archivos dentro de la app (bt3.dat / bt3.mem).");
     }
     if (!copy_stage_ui_assets(root)) {
-        fprintf(stderr, "bt3: modern stage artwork is incomplete; the stage selector may show blank decorations\\n");
+        fprintf(stderr, "bt3: modern stage artwork is incomplete; the stage selector may show blank decorations\n");
     }
     const std::string selectedIso = activity_extra("dragonlr.iso.path");
     const std::string installName = activity_extra("dragonlr.iso.install");
