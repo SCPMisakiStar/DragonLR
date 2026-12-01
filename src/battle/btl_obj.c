@@ -950,6 +950,34 @@ void BtlObj_UpdateVisibility(s32 view) {
     BtlObj_BuildDrawList(BtlObjVis_GetListExt(idx), idx);
 }
 
+/* Builds a preview draw list without consulting stage lighting or stage state.
+ * The modern character viewer has no stage, so BtlObj_UpdateVisibility is unsafe here:
+ * its BtlObj_CalcViewColor path unconditionally reads BtlStage_GetAmbient().
+ */
+void BtlObj_UpdatePreviewVisibility(void) {
+    BtlObjVis *vis = BtlObjVis_Get();
+    BtlObjNode *node;
+
+    vis->views[0] = gBtlCamView;
+    for (node = (BtlObjNode *)List_GetHead(BtlObj_GetUsedList()); node != NULL;
+         node = (BtlObjNode *)List_GetNext(&node->link)) {
+        BtlObj *obj = &node->obj;
+        if (obj->unk04 != 0 && obj->active != 0) {
+            BtlObjState *state = &obj->state;
+            BtlObjView *view = &state->views[0];
+
+            state->viewFlags = 0;
+            state->view = view;
+            memset(view, 0, sizeof(BtlObjView));
+            view->flags = state->flags;
+            Vec4_Set(&view->color, 128.0f, 128.0f, 128.0f, 128.0f);
+        }
+    }
+
+    BtlObj_BuildDrawList(BtlObjVis_GetList(0), 0);
+    BtlObj_FinishVisibility(0);
+}
+
 /* Combines the view records into per-object and global flags, then sends the alpha table. */
 void BtlObj_FinishVisibility(s32 split) {
     BtlObjVis *vis = BtlObjVis_Get();
