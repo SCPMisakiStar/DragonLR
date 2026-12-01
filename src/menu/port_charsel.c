@@ -37,6 +37,7 @@
 
 extern int Port_Setting(const char *name, int def);
 extern int Port_ModernMenusEnabled(void);
+extern int Port_NetSession(void);
 extern int Port_PageAspectMilli(void);
 extern s32 ChrTbl_GetCost(s32 chara);
 extern f32 sinf(f32), cosf(f32);
@@ -1102,7 +1103,7 @@ void PortCharSel_Draw(void) {
     Cs_Backdrop(sSplit ? 256.0f : middle[0], sSplit ? 2 : sViews[0].side == 1 ? 1 : 0);
     if (s3D) {
         for (i = 0; i < sides; i++) {
-            f32 turn = gPad[sSplit ? sViews[i].side : 0].gameRight[0];
+            f32 turn = gPad[(sSplit || Port_NetSession()) ? sViews[i].side : 0].gameRight[0];
 
             if (turn > 0.1f || turn < -0.1f) {
                 sYawOf[i] += turn * 0.06f;
