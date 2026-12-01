@@ -182,6 +182,23 @@ static void CharSel_PortFrame(void) {
         PortCharSel_Frame(v, 0, 0);
     }
 }
+#define CHARSEL_STAGESEL_ACTIVE() PortStageSel_Enabled()
+#else
+#define CHARSEL_STAGESEL_ACTIVE() 0
+static s32 CharSel_StageMove(s32 dx, s32 dy) {
+    if (dx < 0) {
+        StgGrid_MoveLeft(gCharSel->stageIds, &gCharSel->stage->col, gCharSel->stage->row);
+    } else if (dx > 0) {
+        StgGrid_MoveRight(gCharSel->stageIds, &gCharSel->stage->col, gCharSel->stage->row);
+    } else if (dy < 0) {
+        StgGrid_MoveUp(gCharSel->stageIds, &gCharSel->stage->col, &gCharSel->stage->row, gCharSel->stageRows);
+        CharSel_SetStageChips();
+    } else if (dy > 0) {
+        StgGrid_MoveDown(gCharSel->stageIds, &gCharSel->stage->col, &gCharSel->stage->row, gCharSel->stageRows);
+        CharSel_SetStageChips();
+    }
+    return 1;
+}
 #endif
 
 /* The six chips of the stage reel show the cursor's row of the stage grid. */
@@ -1591,7 +1608,7 @@ void CharSel_Input(s32 *running) {
                 }
                 Snd_PlaySe(2, 0);
             } else if ((gPad[0].gameRepeat & 8) &&
-                       (PortStageSel_Enabled() || gCharSel->stage->col != CHARSEL_STAGE_BGM_COL)) {
+                       (CHARSEL_STAGESEL_ACTIVE() || gCharSel->stage->col != CHARSEL_STAGE_BGM_COL)) {
                 s32 moveResult;
                 Flash_GotoLabel(&gCharSel->flash[0], "fl_reel_down", 1);
                 gCharSel->stage->mask = 1;
@@ -1605,7 +1622,7 @@ void CharSel_Input(s32 *running) {
                 }
                 Snd_PlaySe(2, 2);
             } else if ((gPad[0].gameRepeat & 4) &&
-                       (PortStageSel_Enabled() || gCharSel->stage->col != CHARSEL_STAGE_BGM_COL)) {
+                       (CHARSEL_STAGESEL_ACTIVE() || gCharSel->stage->col != CHARSEL_STAGE_BGM_COL)) {
                 s32 moveResult;
                 Flash_GotoLabel(&gCharSel->flash[0], "fl_reel_up", 1);
                 gCharSel->stage->mask = 1;
