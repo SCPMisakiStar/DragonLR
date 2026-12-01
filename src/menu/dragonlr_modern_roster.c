@@ -47,6 +47,10 @@ typedef struct DragonLRRosterPreviewSlot {
     f32 rootScreenY;
     f32 bottomScreenX;
     f32 bottomScreenY;
+    f32 boundsMinX;
+    f32 boundsMinY;
+    f32 boundsMaxX;
+    f32 boundsMaxY;
     s32 diagnosticReady;
     s32 fitReady;
     BobjAnim *animCopy;
@@ -379,6 +383,10 @@ static void DragonLRRosterPreview_FitObject(DragonLRRosterPreviewPlayer *player,
 
     slot->fitWidth = maxX - minX;
     slot->fitHeight = maxY - minY;
+    slot->boundsMinX = minX;
+    slot->boundsMinY = minY;
+    slot->boundsMaxX = maxX;
+    slot->boundsMaxY = maxY;
 
     targetHeight = sRosterPreview.split ? 870.0f : 930.0f;
     maxWidth = sRosterPreview.split ? 177.0f : 285.0f;
@@ -796,6 +804,30 @@ s32 DragonLRModernRoster_PreviewGetOrigins(s32 side,
     if (rootY != NULL) *rootY = slot->rootScreenY;
     if (bottomX != NULL) *bottomX = slot->bottomScreenX;
     if (bottomY != NULL) *bottomY = slot->bottomScreenY;
+    return 1;
+}
+
+s32 DragonLRModernRoster_PreviewGetScreenBounds(s32 side,
+                                                   f32 *left, f32 *top,
+                                                   f32 *right, f32 *bottom) {
+    DragonLRRosterPreviewPlayer *player;
+    DragonLRRosterPreviewSlot *slot;
+
+    if (!sRosterPreview.initialized || side < 0 || side >= DRAGONLR_PREVIEW_PLAYERS) {
+        return 0;
+    }
+    player = &sRosterPreview.player[side];
+    if (player->current < 0) {
+        return 0;
+    }
+    slot = &player->slot[player->current];
+    if (!slot->fitReady) {
+        return 0;
+    }
+    if (left != NULL) *left = slot->boundsMinX;
+    if (top != NULL) *top = slot->boundsMinY;
+    if (right != NULL) *right = slot->boundsMaxX;
+    if (bottom != NULL) *bottom = slot->boundsMaxY;
     return 1;
 }
 
