@@ -2413,7 +2413,13 @@ s32 TeamSel_Run(s32 section) {
         Snd_Update();
         ColorFade_Update();
         if (!(gProgress->flags & MPROG_FREEZE)) {
+#ifdef PORT
+            PortCharSel_LegacyLeftStickMute(1);
+#endif
             TeamSel_Update();
+#ifdef PORT
+            PortCharSel_LegacyLeftStickMute(0);
+#endif
         }
 #ifdef PORT
         TeamSel_PortFrame();
