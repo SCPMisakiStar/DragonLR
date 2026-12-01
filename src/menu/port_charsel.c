@@ -1173,10 +1173,19 @@ void PortCharSel_Draw(void) {
                 s32 chara;
                 f32 width, height, factor;
                 char line[80];
+                f32 ox, oy, rx, ry, bx, by;
                 if (DragonLRModernRoster_PreviewGetFit(i, &chara, &width, &height, &factor)) {
                     snprintf(line, sizeof(line), "ID %d  W%d H%d  F%d%%", (int)chara, (int)(width + 0.5f), (int)(height + 0.5f), (int)(factor * 100.0f + 0.5f));
                     Cs_Text(sSplit ? (i == 0 ? 246.0f : 500.0f) : 505.0f, 22.0f, line, 0.45f, 0.0f, 2,
                             Ps_Rgba(0xFF, 0xF0, 0xB0, 0x80), Ps_Rgba(0xFF, 0xD0, 0x70, 0x80));
+                }
+                if (DragonLRModernRoster_PreviewGetOrigins(i, &ox, &oy, &rx, &ry, &bx, &by)) {
+                    u32 originColor = Ps_Rgba(0xFF, 0x40, 0x40, 0x80);
+                    u32 rootColor = Ps_Rgba(0x40, 0xE8, 0xFF, 0x80);
+                    u32 bottomColor = Ps_Rgba(0xFF, 0xE0, 0x40, 0x80);
+                    Cs_Rect(ox - 3.0f, oy - 3.0f, ox + 3.0f, oy + 3.0f, originColor, originColor);
+                    Cs_Rect(rx - 3.0f, ry - 3.0f, rx + 3.0f, ry + 3.0f, rootColor, rootColor);
+                    Cs_Rect(bx - 3.0f, by - 3.0f, bx + 3.0f, by + 3.0f, bottomColor, bottomColor);
                 }
             }
         }
