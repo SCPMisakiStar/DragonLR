@@ -102,6 +102,8 @@ void File_InitRequests(void);
 s32 File_IsBusy(void);
 s32 File_GetPendingCount(void);
 void File_CancelRequests(void);
+/* Removes protected reads without freeing their caller-owned buffers. */
+void File_CancelProtectedRequests(void);
 void *File_Request(s32 id, void *buf);
 /* Like File_Request, but File_CancelRequests leaves this request queued (restarting an interrupted read). */
 void *File_RequestProtected(s32 id, void *buf);
