@@ -324,6 +324,37 @@ void File_CancelRequests(void) {
     queue->adxf = NULL;
 }
 
+/* Cancels only protected reads. The caller owns their buffers and must free them after this returns.
+ * If the active head is protected, stop it before removing its request; ordinary active reads are left alone.
+ */
+void File_CancelProtectedRequests(void) {
+    FileReqQueue *queue = &gFileReq;
+    FileReq *head = (FileReq *)List_GetHead(&queue->pending);
+    FileReq *req;
+    FileReq *next;
+    s32 headProtected = head != NULL && (head->flags & FILE_REQ_PRESERVE);
+
+    if (headProtected && queue->adxf != NULL) {
+        ADXF_Stop(queue->adxf);
+        ADXF_Close(queue->adxf);
+        queue->adxf = NULL;
+        queue->state = FILE_QUEUE_IDLE;
+    } else if (headProtected && queue->adxf == NULL &&
+               (queue->state == FILE_QUEUE_OPEN || queue->state == FILE_QUEUE_NEXT)) {
+        queue->state = FILE_QUEUE_IDLE;
+    }
+
+    for (req = (FileReq *)List_GetHead(&queue->pending); req != NULL; req = next) {
+        next = (FileReq *)List_GetNext(&req->node);
+        if (req->flags & FILE_REQ_PRESERVE) {
+            /* Do not free the buffer here: its owner releases it after cancellation. */
+            req->flags = 0;
+            List_Remove(&queue->pending, &req->node);
+            List_PushBack(&queue->free, &req->node);
+        }
+    }
+}
+
 /* Queues an asynchronous read of file `id`; allocates the buffer when buf is NULL. Returns the buffer. */
 static void *File_RequestInternal(s32 id, void *buf, s32 requestFlags) {
     FileReqQueue *queue = &gFileReq;
