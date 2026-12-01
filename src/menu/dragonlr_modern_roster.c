@@ -440,8 +440,7 @@ void DragonLRModernRoster_PreviewUpdate(void) {
                 DragonLRRosterPreview_UpdateObject(player, player->pending);
             }
         }
-        BtlObj_UpdateVisibility(0);
-        BtlObj_FinishVisibility(0);
+        BtlObj_UpdatePreviewVisibility();
     }
 }
 
