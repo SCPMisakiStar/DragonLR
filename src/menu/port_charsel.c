@@ -11,17 +11,16 @@
 /*
  * The character select drawn as a roster on the left, the fighter in the middle and its details on the right.
  *
- * Both selects (one on one, menu_c_e.c; teams, menu_e_b.c) describe themselves in a CsView each frame. Only the drawing is new. Their Input, Update and Draw still run as they always did, so the cursors,
- * the forms, the costumes, the item sets and what goes to the battle are the game's own. What CharSel_Draw puts in
- * the frame is left out by two markers in the display list (Port_GsMarker 0x22, 0x23: textures are still uploaded,
- * nothing is drawn). The stage and music choice is the game's screen as it is.
+ * Both original selects (one-on-one and team) provide their own current selection state. This file replaces only
+ * presentation; the game's input, update, resource and battle-setup logic remains in menu_c_e.c / menu_e_b.c.
+ * The original menu primitives are hidden/restored by DragonLR's 0x35/0x36 markers; modern 2D uses 0x37/0x38.
  *
- * The fighter is the character reference's viewer, in a world of its own (src/battle/view_a_d.c): in every mode, online
- * too, it leaves the game's state as it found it. While none is up the portrait the game loads anyway stands in.
+ * The preview is DragonLRModernRoster: two independently loaded model slots, animation 7 looping on each, with
+ * one shared orbit camera framing both players and independent model yaw. It deliberately does not initialise a
+ * stage, ambience, stage effects, or secondary hair/clothing simulation. The game's portrait is the fallback while
+ * a model is not ready or when the selected cell has no fighter model.
  *
- * The chips are the disc's 48 x 41: the renderer enlarges them when it decodes them (Scale2x twice, markers 0x26, 0x27).
- *
- * BT3_SELECT_CLASSIC=1 or the setting select_classic = 1: the game's own screen.
+ * BT3_SELECT_CLASSIC=1 or select_classic = 1: the game's own screen.
  *
  * (No characters outside ASCII in this file: the ptr32 step breaks on them. Use \x escapes.)
  */
