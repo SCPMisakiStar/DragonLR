@@ -148,6 +148,10 @@ static void DragonLRRosterPreview_FinishLoad(void) {
     }
     slot->objectId = id;
     obj = BtlObj_Get(id);
+    if (obj == NULL) {
+        DragonLRRosterPreview_DiscardPending();
+        return;
+    }
     BtlObjAnim_PlayModel((BobjObj *)obj, 7, 2);
     BtlObj_SetPartVisible((BObj *)obj, 0, 0);
     sRosterPreview.pendingState = 2;
