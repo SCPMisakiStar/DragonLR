@@ -328,8 +328,6 @@ static void DragonLRRosterPreview_FitObject(DragonLRRosterPreviewPlayer *player,
     f32 maxX = -1000000.0f;
     f32 minY = 1000000.0f;
     f32 maxY = -1000000.0f;
-    f32 minZ = 1000000.0f;
-    f32 maxZ = -1000000.0f;
     f32 factor;
     f32 targetHeight;
     f32 maxWidth;
@@ -547,6 +545,7 @@ s32 DragonLRModernRoster_PreviewInit(void) {
 
 void DragonLRModernRoster_PreviewSetMode(s32 split) {
     s32 next = split != 0;
+    s32 i;
 
     if (!sRosterPreview.initialized || sRosterPreview.split == next) {
         return;
@@ -562,7 +561,7 @@ void DragonLRModernRoster_PreviewSetMode(s32 split) {
     }
     sRosterPreview.split = next;
     sRosterPreview.cameraReady = 0;
-    for (s32 i = 0; i < DRAGONLR_PREVIEW_PLAYERS; i++) {
+    for (i = 0; i < DRAGONLR_PREVIEW_PLAYERS; i++) {
         sRosterPreview.player[i].slot[0].fitReady = 0;
         sRosterPreview.player[i].slot[1].fitReady = 0;
     }
