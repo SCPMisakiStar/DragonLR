@@ -1638,7 +1638,8 @@ void CharSel_Input(s32 *running) {
                 }
                 Snd_PlaySe(2, 0);
             } else if ((gPad[0].gameRepeat & 8) &&
-                       (CHARSEL_STAGESEL_ACTIVE() || gCharSel->stage->col != CHARSEL_STAGE_BGM_COL)) {
+                       (CHARSEL_STAGESEL_ACTIVE() || (gCharSel->stage->col != CHARSEL_STAGE_BGM_COL &&
+                                                       gCharSel->stageRows >= 2))) {
                 s32 moveResult;
                 Flash_GotoLabel(&gCharSel->flash[0], "fl_reel_down", 1);
                 gCharSel->stage->mask = 1;
@@ -1652,7 +1653,8 @@ void CharSel_Input(s32 *running) {
                 }
                 Snd_PlaySe(2, 2);
             } else if ((gPad[0].gameRepeat & 4) &&
-                       (CHARSEL_STAGESEL_ACTIVE() || gCharSel->stage->col != CHARSEL_STAGE_BGM_COL)) {
+                       (CHARSEL_STAGESEL_ACTIVE() || (gCharSel->stage->col != CHARSEL_STAGE_BGM_COL &&
+                                                       gCharSel->stageRows >= 2))) {
                 s32 moveResult;
                 Flash_GotoLabel(&gCharSel->flash[0], "fl_reel_up", 1);
                 gCharSel->stage->mask = 1;
