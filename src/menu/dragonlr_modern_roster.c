@@ -7,6 +7,7 @@
  * its own secondary chain simulation with a small preview-only wind input.
  */
 #include "common.h"
+#include <stdint.h>
 #include "menu/dragonlr_modern_roster.h"
 #include "port_settings.h"
 #include "battle/battle.h"
@@ -69,77 +70,6 @@ typedef struct DragonLRRosterPreview {
 
 static DragonLRRosterPreview sRosterPreview;
 
-/* The model's own motions are uncompressed. Measure referenced tracks and hit shapes
-   before copying, and reject any offset that escapes the source model file. */
-static s32 DragonLRRosterPreview_GetAnimSize(BobjAnim *anim, u32 available, u32 *outSize) {
-    u32 end;
-    u32 eventEnd;
-    u32 offset;
-    u32 trackSize;
-    u32 shapeOffset;
-    u64 attr;
-    BobjTrack *track;
-    BobjAnimEvent *event;
-    s32 foundTrack = 0;
-    s32 i;
-
-    if (anim == NULL || available < 0x94) {
-        return 0;
-    }
-    eventEnd = 0x94 + (u32)anim->eventCount * sizeof(BobjAnimEvent);
-    if (eventEnd > available) {
-        return 0;
-    }
-    end = eventEnd;
-
-    for (i = 0; i < BOBJ_NODE_MAX; i++) {
-        offset = (u32)anim->track[i] * 4;
-        if (offset == 0) {
-            continue;
-        }
-        if (offset < eventEnd || offset > available - 4) {
-            return 0;
-        }
-        track = (BobjTrack *)((u8 *)anim + offset);
-        if (track->count == 0) {
-            return 0;
-        }
-        if (BOBJ_TRACK_ROT_ONLY(track)) {
-            trackSize = 4 + (u32)track->count * 10;
-        } else {
-            trackSize = 4 + (u32)track->count * sizeof(BobjKey);
-        }
-        if (trackSize > available - offset) {
-            return 0;
-        }
-        if (end < offset + trackSize) {
-            end = offset + trackSize;
-        }
-        foundTrack = 1;
-    }
-
-    if (!foundTrack) {
-        return 0;
-    }
-    event = anim->event;
-    for (i = 0; i < anim->eventCount; i++) {
-        attr = (u64)event[i].attrLo + ((u64)event[i].attrHi << 32);
-        if (attr & BOBJ_EV_HIT_BEGIN) {
-            shapeOffset = (u32)event[i].shape * 4;
-            if (shapeOffset < eventEnd ||
-                shapeOffset > available - sizeof(BobjAnimShape)) {
-                return 0;
-            }
-            if (end < shapeOffset + sizeof(BobjAnimShape)) {
-                end = shapeOffset + sizeof(BobjAnimShape);
-            }
-        }
-    }
-
-    *outSize = end;
-    return 1;
-}
-
 /* Each preview object gets its own copy: Retarget edits translation keys in place. */
 static s32 DragonLRRosterPreview_InstallSharedAnimation(DragonLRRosterPreviewSlot *slot,
                                                          BtlObj *target) {
@@ -149,8 +79,8 @@ static s32 DragonLRRosterPreview_InstallSharedAnimation(DragonLRRosterPreviewSlo
     BtlResFile *sourceFile;
     BobjAnim *sourceAnim;
     BobjAnim *copy;
-    u32 sourceBase;
-    u32 sourceAddress;
+    uintptr_t sourceBase;
+    uintptr_t sourceAddress;
     u32 available;
     u32 copySize;
 
@@ -176,16 +106,20 @@ static s32 DragonLRRosterPreview_InstallSharedAnimation(DragonLRRosterPreviewSlo
     if (sourceFile->buf == NULL || sourceFile->size <= 0) {
         return 0;
     }
-    sourceBase = (u32)sourceFile->buf;
-    sourceAddress = (u32)sourceAnim;
+    sourceBase = (uintptr_t)sourceFile->buf;
+    sourceAddress = (uintptr_t)sourceAnim;
     if (sourceAddress < sourceBase ||
-        sourceAddress - sourceBase >= (u32)sourceFile->size) {
+        sourceAddress - sourceBase >= (uintptr_t)sourceFile->size) {
         return 0;
     }
-    available = (u32)sourceFile->size - (sourceAddress - sourceBase);
-    if (!DragonLRRosterPreview_GetAnimSize(sourceAnim, available, &copySize)) {
+    available = (u32)((uintptr_t)sourceFile->size - (sourceAddress - sourceBase));
+    /* Model motions are stored in place, with tracks and event shapes addressed relative to
+       the animation header. Copy the complete remaining model-file tail so every referenced
+       record remains valid, rather than guessing a compact size from only some track types. */
+    if (available < 0x94 || sourceAnim->length == 0) {
         return 0;
     }
+    copySize = available;
 
     copy = (BobjAnim *)Heap_Alloc((s32)copySize, 0x20, 0, HEAP_ANY);
     if (copy == NULL) {
