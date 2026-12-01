@@ -68,6 +68,8 @@ static s32 DragonLRRosterPreview_Same(const DragonLRRosterPreviewPlayer *player,
 }
 
 static void DragonLRRosterPreview_FreeSlot(DragonLRRosterPreviewSlot *slot) {
+    /* A pending asynchronous read must be detached before BtlRes_FreeSingle releases its buffer. */
+    File_CancelProtectedRequest(slot->resource.file[0].buf);
     if (slot->objectId >= 0) {
         BtlObj_Destroy(slot->objectId);
         slot->objectId = -1;
