@@ -47,6 +47,9 @@ fi
 rm -rf "$APP/sdl-java"
 cp -r "$SDL_SRC/android-project/app/src/main/java" "$APP/sdl-java"
 
+echo "== UI artwork sizes"
+python3 port/tools/tbo_sizes.py
+
 echo "== the game (libbt3.so)"
 export BT3_CC=android64 BT3_SKELETON=1 BT3_TARGET=aarch64-linux-android29 BT3_SYSROOT=$TC/sysroot BT3_SDL3=$SDL_OUT
 export BT3_LINKER=$TC/bin/aarch64-linux-android29-clang++ BT3_LLVM=${BT3_LLVM:-/usr/lib/llvm-20/bin}
