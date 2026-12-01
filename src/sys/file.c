@@ -324,6 +324,35 @@ void File_CancelRequests(void) {
     queue->adxf = NULL;
 }
 
+/* Cancels one protected read by destination buffer before its owner frees that memory. */
+void File_CancelProtectedRequest(void *buf) {
+    FileReqQueue *queue = &gFileReq;
+    FileReq *req;
+    FileReq *next;
+
+    if (buf == NULL) {
+        return;
+    }
+    for (req = (FileReq *)List_GetHead(&queue->pending); req != NULL; req = next) {
+        next = (FileReq *)List_GetNext(&req->node);
+        if ((req->flags & FILE_REQ_PRESERVE) && req->buf == buf) {
+            if (req == (FileReq *)List_GetHead(&queue->pending)) {
+                if (queue->adxf != NULL) {
+                    ADXF_Stop(queue->adxf);
+                    ADXF_Close(queue->adxf);
+                    queue->adxf = NULL;
+                }
+                /* The queue state belongs to the head request; restart the next request cleanly. */
+                queue->state = FILE_QUEUE_IDLE;
+            }
+            req->flags = 0;
+            List_Remove(&queue->pending, &req->node);
+            List_PushBack(&queue->free, &req->node);
+            return;
+        }
+    }
+}
+
 /* Cancels only protected reads. The caller owns their buffers and must free them after this returns.
  * If the active head is protected, stop it before removing its request; ordinary active reads are left alone.
  */
