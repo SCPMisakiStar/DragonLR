@@ -5,4 +5,7 @@
 int Port_ModernMenusEnabled(void);
 void Port_ModernMenusSetEnabled(int enabled);
 
+/* Keeps the modern roster's 3D preview projection widescreen while menu mode is active. */
+void Port_ModernPreviewWideSet(int enabled);
+
 #endif
