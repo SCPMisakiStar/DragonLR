@@ -337,6 +337,15 @@ void DragonLRModernRoster_PreviewSetMode(s32 split) {
     if (!sRosterPreview.initialized || sRosterPreview.split == next) {
         return;
     }
+    if (sRosterPreview.split && !next) {
+        DragonLRRosterPreviewPlayer *player = &sRosterPreview.player[1];
+
+        /* A single-view menu must not keep drawing the second player's old model. */
+        player->wantedValid = 0;
+        player->wantedChara = -1;
+        DragonLRRosterPreview_ClearCurrent(player);
+        DragonLRRosterPreview_DiscardPending(player);
+    }
     sRosterPreview.split = next;
     sRosterPreview.cameraReady = 0;
 }
