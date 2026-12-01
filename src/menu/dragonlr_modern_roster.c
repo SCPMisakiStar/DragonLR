@@ -41,6 +41,13 @@ typedef struct DragonLRRosterPreviewSlot {
     f32 fitYOffset;
     f32 fitWidth;
     f32 fitHeight;
+    f32 originScreenX;
+    f32 originScreenY;
+    f32 rootScreenX;
+    f32 rootScreenY;
+    f32 bottomScreenX;
+    f32 bottomScreenY;
+    s32 diagnosticReady;
     s32 fitReady;
     BobjAnim *animCopy;
 } DragonLRRosterPreviewSlot;
@@ -501,6 +508,23 @@ static void DragonLRRosterPreview_UpdateObject(DragonLRRosterPreviewPlayer *play
         BtlObjPose_CalcMatrices(animObj);
     }
     BtlObj_UpdateBounds(obj, &obj->state);
+    if (index == player->current &&
+        obj->state.box.max[0] > obj->state.box.min[0] &&
+        obj->state.box.max[1] > obj->state.box.min[1] &&
+        obj->state.box.max[2] > obj->state.box.min[2]) {
+        f32 centerX = (obj->state.box.min[0] + obj->state.box.max[0]) * 0.5f;
+        f32 centerZ = (obj->state.box.min[2] + obj->state.box.max[2]) * 0.5f;
+
+        DragonLRRosterPreview_Project(animObj->xf.pos.x, animObj->xf.pos.y,
+                                      animObj->xf.pos.z,
+                                      &slot->originScreenX, &slot->originScreenY);
+        DragonLRRosterPreview_Project(animObj->xf.rootPos.x, animObj->xf.rootPos.y,
+                                      animObj->xf.rootPos.z,
+                                      &slot->rootScreenX, &slot->rootScreenY);
+        DragonLRRosterPreview_Project(centerX, obj->state.box.min[1], centerZ,
+                                      &slot->bottomScreenX, &slot->bottomScreenY);
+        slot->diagnosticReady = 1;
+    }
     if (index == player->current) {
         DragonLRRosterPreview_FitObject(player, slot, obj);
     }
@@ -745,6 +769,33 @@ s32 DragonLRModernRoster_PreviewGetFit(s32 side, s32 *chara, f32 *width, f32 *he
     if (width != NULL) *width = slot->fitWidth;
     if (height != NULL) *height = slot->fitHeight;
     if (factor != NULL) *factor = slot->fitMultiplier;
+    return 1;
+}
+
+s32 DragonLRModernRoster_PreviewGetOrigins(s32 side,
+                                           f32 *originX, f32 *originY,
+                                           f32 *rootX, f32 *rootY,
+                                           f32 *bottomX, f32 *bottomY) {
+    DragonLRRosterPreviewPlayer *player;
+    DragonLRRosterPreviewSlot *slot;
+
+    if (!sRosterPreview.initialized || side < 0 || side >= DRAGONLR_PREVIEW_PLAYERS) {
+        return 0;
+    }
+    player = &sRosterPreview.player[side];
+    if (player->current < 0) {
+        return 0;
+    }
+    slot = &player->slot[player->current];
+    if (!slot->diagnosticReady) {
+        return 0;
+    }
+    if (originX != NULL) *originX = slot->originScreenX;
+    if (originY != NULL) *originY = slot->originScreenY;
+    if (rootX != NULL) *rootX = slot->rootScreenX;
+    if (rootY != NULL) *rootY = slot->rootScreenY;
+    if (bottomX != NULL) *bottomX = slot->bottomScreenX;
+    if (bottomY != NULL) *bottomY = slot->bottomScreenY;
     return 1;
 }
 
