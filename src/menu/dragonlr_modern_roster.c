@@ -3,8 +3,8 @@
  *
  * Each player owns an independent current/pending model pair. Both models are drawn
  * together through one orbit camera, matching the original two-player character
- * reference screen. No stage, ambience, stage effects, or secondary chain simulation
- * is initialised or updated here.
+ * reference screen. No stage, ambience, or stage effects are loaded; each model runs
+ * its own secondary chain simulation with a small preview-only wind input.
  */
 #include "common.h"
 #include "menu/dragonlr_modern_roster.h"
@@ -298,7 +298,7 @@ static void DragonLRRosterPreview_UpdateObject(DragonLRRosterPreviewPlayer *play
     if (obj->noAnim == 0) {
         if (!slot->poseReady) {
             BtlObjPose_CalcMatrices(animObj);
-            Vec4_Copy(&chainObj->push, &zeroMove);
+            chainObj->push = zeroMove;
             chainObj->sway = 0.0f;
             chainObj->pushed = 0;
             slot->poseReady = 1;
