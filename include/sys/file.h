@@ -53,7 +53,7 @@ typedef struct AdxFcacheParam {
     /* 0x0C */ s32 bufSize;
 } AdxFcacheParam;
 
-#define FILE_REQ_OWNS_BUF 0x01 /* buffer was allocated by File_Request; File_CancelRequests frees it */
+#define FILE_REQ_OWNS_BUF 0x01 /* buffer was allocated by File_Request; cancellation frees ordinary requests */
 #define FILE_REQ_PRESERVE 0x02 /* keep this request when another subsystem cancels its own batch */
 #define FILE_REQ_DONE 0x10     /* read finished (cleared on every entry when a new batch starts) */
 
@@ -103,6 +103,7 @@ s32 File_IsBusy(void);
 s32 File_GetPendingCount(void);
 void File_CancelRequests(void);
 void *File_Request(s32 id, void *buf);
+/* Like File_Request, but File_CancelRequests leaves this request queued (restarting an interrupted read). */
 void *File_RequestProtected(s32 id, void *buf);
 s32 File_UpdateRequests(void);
 FileReqQueue *File_GetRequestQueue(void);
