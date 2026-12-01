@@ -1186,6 +1186,9 @@ void PortCharSel_Draw(void) {
                     Cs_Rect(ox - 3.0f, oy - 3.0f, ox + 3.0f, oy + 3.0f, originColor, originColor);
                     Cs_Rect(rx - 3.0f, ry - 3.0f, rx + 3.0f, ry + 3.0f, rootColor, rootColor);
                     Cs_Rect(bx - 3.0f, by - 3.0f, bx + 3.0f, by + 3.0f, bottomColor, bottomColor);
+                    Cs_Text(ox + 4.0f, oy - 5.0f, "O", 0.42f, 0.0f, 0, originColor, originColor);
+                    Cs_Text(rx + 4.0f, ry - 5.0f, "R", 0.42f, 0.0f, 0, rootColor, rootColor);
+                    Cs_Text(bx + 4.0f, by - 5.0f, "B", 0.42f, 0.0f, 0, bottomColor, bottomColor);
                 }
             }
         }
