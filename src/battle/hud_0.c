@@ -568,10 +568,16 @@ void PauseMenu_Draw(void) {
         }
     }
 #endif
-    /* A pause callback can clear the menu's visibility latch while updating its selection. The battle
-       pause flag is authoritative: while it is set, the menu must be drawn over the frozen fight. */
+    /* The battle flag is authoritative while the pause screen is open. Rebind the root menu here as well
+       as its visibility latch: the draw path must not depend on a stale or NULL BtlMenuWork.top left by an
+       earlier menu callback/frame. BtlMenu_Draw still follows the root's open sub-menu normally. */
     if (Battle_GetWork()->flags & BATTLE_FLAG_PAUSE_MENU) {
-        BtlMenu_SetActive();
+        BtlMenu *menu = PauseMenu_GetMenu(gPauseMenuWhich);
+
+        if (menu != NULL && BtlMenu_GetWork() != NULL) {
+            BtlMenu_SetTop(menu);
+            BtlMenu_SetActive();
+        }
     }
     BtlMenu_DrawAll();
 }
