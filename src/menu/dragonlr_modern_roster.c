@@ -415,6 +415,8 @@ void DragonLRModernRoster_PreviewUpdate(void) {
     s32 requestsDone = 0;
     s32 any = 0;
 
+    /* Defensive cleanup: never let a stale preview override leak into another update. */
+    BtlObj_SetChainWindOverride(NULL);
     if (!sRosterPreview.initialized) {
         return;
     }
@@ -519,6 +521,8 @@ void DragonLRModernRoster_PreviewDraw(void) {
 void DragonLRModernRoster_PreviewTerm(void) {
     s32 i;
 
+    /* Ensure the battle-stage wind is restored even if preview teardown is called unexpectedly. */
+    BtlObj_SetChainWindOverride(NULL);
     if (!sRosterPreview.initialized) {
         return;
     }
