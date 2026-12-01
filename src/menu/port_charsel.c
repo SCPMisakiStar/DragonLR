@@ -66,7 +66,8 @@ static PORT_HOST s32 sOn;       /* the new screen is in use */
 static PORT_HOST s32 s3D;       /* modern 3D preview is available */
 static PORT_HOST s32 sPreviewReady;
 static PORT_HOST s32 sTick;
-static PORT_HOST s32 sSplit;    /* two people choosing: the screen in two halves */
+static PORT_HOST s32 sSplit;    /* two preview sides: the screen in two halves */
+static PORT_HOST s32 sVsCpu;    /* the second side is a CPU, not a second human cursor */
 static PORT_HOST s32 sNow;      /* the half being drawn */
 static PORT_HOST s32 sTopRowOf[2];
 static PORT_HOST s32 sLastMovedPlayer;
@@ -79,6 +80,10 @@ static PORT_HOST f32 CS_CELL_H = 47.0f, CS_GAP = 3.0f, CS_GRID_X = 10.0f, CS_GRI
 static PORT_HOST s32 sInScene;
 static PORT_HOST CsView sV;
 static PORT_HOST f32 sYawOf[2];
+
+static s32 Cs_HumanSides(void) {
+    return sSplit && !sVsCpu ? 2 : 1;
+}
 static PORT_HOST f32 sTabOf[2];  /* the personalization tab: 0 out of the screen, 1 in */
 static PORT_HOST f32 sItemOf[2]; /* the item panel */
 static PORT_HOST s32 sRed;           /* what is drawn now is the rival's: the blue goes red */
@@ -923,6 +928,7 @@ void PortCharSel_Begin(s32 allow) {
     sPreviewReady = 0;
     sTick = 0;
     sSplit = 0;
+    sVsCpu = 0;
     sInScene = 0;
     for (i = 0; i < 2; i++) {
         sTopRowOf[i] = 0;
@@ -950,6 +956,7 @@ void PortCharSel_End(void) {
     s3D = 0;
     sOn = 0;
     sSplit = 0;
+    sVsCpu = 0;
 }
 
 /* A session was left with the screen up: the game's state goes back to before it (Port_SessionReturn), past the End
@@ -963,6 +970,7 @@ void PortCharSel_Abandon(void) {
     s3D = 0;
     sOn = 0;
     sSplit = 0;
+    sVsCpu = 0;
     sInScene = 0;
 }
 
@@ -982,12 +990,13 @@ s32 nextSplit = split != 0;
 s32 i;
 
 sSplit = nextSplit;
+    sVsCpu = view[0].vsCpu;
     sViews[0] = view[0];
     if (sSplit) {
         sViews[1] = view[1];
     }
     /* The shared roster viewport follows whichever player moved most recently. */
-    for (i = 0; i < (sSplit ? 2 : 1); i++) {
+    for (i = 0; i < Cs_HumanSides(); i++) {
         s32 row = sViews[i].showCustom ? sViews[i].customRow : sViews[i].row;
         s32 col = sViews[i].showCustom ? sViews[i].customCol : sViews[i].col;
 
@@ -1146,7 +1155,7 @@ void PortCharSel_Draw(void) {
         sRed = 0;
         Cs_Place(0);
         Cs_GridSharedTiles();
-        for (i = 0; i < (sSplit ? 2 : 1); i++) {
+        for (i = 0; i < Cs_HumanSides(); i++) {
             sNow = i;
             sV = sViews[i];
             sRed = 0;
