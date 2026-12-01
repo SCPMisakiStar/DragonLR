@@ -932,7 +932,7 @@ static void reg_write(uint32_t addr, uint64_t d) {
                 sMuteFrameEnd++;
             }
             if (getenv("BT3_GS_MUTE_TRACE") != NULL) {
-                fprintf(stderr, "gs: frame %u: hide-original %s (previously %s)\\n", sFrame,
+                fprintf(stderr, "gs: frame %u: hide-original %s (previously %s)\n", sFrame,
                         sModernMenuMute ? "BEGIN" : "END", wasMuted ? "muted" : "visible");
             }
         } else if (sGpu) {
@@ -1714,11 +1714,11 @@ static void run_chain(uint32_t tadr, int tte) {
 
 static void chain_end(void) {
     if (getenv("BT3_GS_MUTE_TRACE") != NULL) {
-        fprintf(stderr, "gs: frame %u: mute=%d markers(begin/end)=%u/%u GS primitives(candidate/muted/passed)=%u/%u/%u\\n",
+        fprintf(stderr, "gs: frame %u: mute=%d markers(begin/end)=%u/%u GS primitives(candidate/muted/passed)=%u/%u/%u\n",
                 sFrame, sModernMenuMute, sMuteFrameBegin, sMuteFrameEnd,
                 sMuteFramePrims, sMuteFrameDropped, sMuteFramePassed);
         if (sModernMenuMute) {
-            fprintf(stderr, "gs: WARNING: original-menu drawing suppression is still ACTIVE at frame end %u\\n", sFrame);
+            fprintf(stderr, "gs: WARNING: original-menu drawing suppression is still ACTIVE at frame end %u\n", sFrame);
         }
     }
     sMuteFrameBegin = sMuteFrameEnd = 0;
