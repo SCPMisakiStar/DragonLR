@@ -101,6 +101,7 @@ extern void ItemHelp_Term(void);
 extern void ItemHelp_Draw(s32 arg);
 
 #ifdef PORT
+extern void CharSel_SetStageChips(void);
 #define CHARSEL_PORT_STAGE() ((gCharSel->flags & (CHARSEL_STAGE_PHASE | CHARSEL_LEAVING)) != 0)
 
 static s32 CharSel_StageMove(s32 dx, s32 dy) {
@@ -1093,6 +1094,10 @@ void CharSel_Draw(void) {
     MFlash *f;
 
 #ifdef PORT
+    PortStageSel_SetAspectActive((gCharSel->flags & CHARSEL_STAGE_PHASE) && PortStageSel_Enabled());
+    if (PortCharSel_Shown(CHARSEL_PORT_STAGE())) {
+        PortCharSel_MuteOn();
+    }
     gUiNameIdx = -1; /* set again below only for a stage added from outside the disc */
     gUiSongIdx = -1; /* and only for a song added from outside the disc (set in the music-name block) */
 #endif
@@ -1469,12 +1474,13 @@ void CharSel_Draw(void) {
     }
 
 #ifdef PORT
-    for (i = 0; i < CHARSEL_FLASH_NUM; i++) {
-        Port_MenuMovie(i == 1 || i == 2 ? i | 0x100 : i); /* widescreen menus: which of the screen's movies, the two
-                                                             rosters marked (port/src/gs_marker.c) */
-        Flash_Draw(&gCharSel->flash[i]);
+    if (!((gCharSel->flags & CHARSEL_STAGE_PHASE) && PortStageSel_Enabled())) {
+        for (i = 0; i < CHARSEL_FLASH_NUM; i++) {
+            Port_MenuMovie(i == 1 || i == 2 ? i | 0x100 : i);
+            Flash_Draw(&gCharSel->flash[i]);
+        }
+        Port_MenuMovie(0);
     }
-    Port_MenuMovie(0);
 #else
     for (i = 0; i < CHARSEL_FLASH_NUM; i++) {
         Flash_Draw(&gCharSel->flash[i]);
@@ -1485,6 +1491,28 @@ void CharSel_Draw(void) {
     #endif
     Font_FlushAll();
     IconWin_Draw();
+#ifdef PORT
+    if ((gCharSel->flags & CHARSEL_STAGE_PHASE) && PortStageSel_Enabled()) {
+        PortStageSelView stageView;
+        CharSel_PortStageView(&stageView);
+        PortStageSel_Draw(&stageView);
+        Port_MenuPage(0);
+        return;
+    }
+    if (PortCharSel_Shown(CHARSEL_PORT_STAGE())) {
+        PortCharSel_Draw();
+        PortCharSel_MuteOn();
+        ItemPanel_Draw(0);
+        ItemPanel_Draw(1);
+        Font_FlushAll();
+        PortCharSel_DrawItems();
+        ItemHelp_Draw(gCharSel->itemInfo);
+        Font_FlushAll();
+        PortCharSel_DrawEnd();
+        Port_MenuPage(0);
+        return;
+    }
+#endif
     ItemPanel_Draw(0);
     ItemPanel_Draw(1);
     ItemHelp_Draw(gCharSel->itemInfo);
@@ -2334,6 +2362,10 @@ s32 CharSel_Run(s32 section) {
     s32 i;
 
     CharSel_Init(section);
+#ifdef PORT
+    PortCharSel_Begin(1);
+    PortStageSel_Begin();
+#endif
     ColorFade_StartIn(0, 0, 0, 0x14);
     while (1) {
         Gfx_BeginFrame();
@@ -2345,6 +2377,9 @@ s32 CharSel_Run(s32 section) {
         if (!(gProgress->flags & MPROG_FREEZE)) {
             CharSel_Update();
         }
+#ifdef PORT
+        CharSel_PortFrame();
+#endif
         CharSel_Draw();
         Font_FlushAll();
         ColorFade_Draw();
@@ -2376,6 +2411,10 @@ s32 CharSel_Run(s32 section) {
             CharSel_Input(&result);
         }
     }
+#ifdef PORT
+    PortCharSel_End();
+    PortStageSel_End();
+#endif
     if (result != 0) {
         s32 flag[2] = { 1, 1 };
         s32 mode;
