@@ -58,6 +58,7 @@ extern void Sprite_DrawList(void *res, s32 x, s32 y, CsSprite *list);
 
 
 #define CS_VIS_ROWS DRAGONLR_ROSTER_GRID_COMPACT_ROWS
+#define CS_SHARED_VIS_ROWS DRAGONLR_ROSTER_GRID_SHARED_ROWS
 #define CS_WAIT 10 /* frames the cursor rests on a fighter before its model is read */
 
 /* Host variables: what one machine shows (its own side, its timers) is not part of the game's state. */
@@ -68,6 +69,8 @@ static PORT_HOST s32 sTick;
 static PORT_HOST s32 sSplit;    /* two people choosing: the screen in two halves */
 static PORT_HOST s32 sNow;      /* the half being drawn */
 static PORT_HOST s32 sTopRowOf[2];
+static PORT_HOST s32 sLastMovedPlayer;
+static PORT_HOST s32 sLastCursorRow[2], sLastCursorCol[2];
 static PORT_HOST s32 sWantChara[2], sWantCostume[2], sShownChara[2], sShownCostume[2];
 static PORT_HOST s32 sRest[2];
 static PORT_HOST CsView sViews[2];
@@ -291,9 +294,9 @@ static void Cs_Glass(f32 x0, f32 y0, f32 x1, f32 y1, f32 r, u32 top, u32 bottom,
     }
 }
 
-#define CS_GLASS_TOP (sRed ? Ps_Rgba(0xA8, 0x14, 0x1C, 0x5C) : Ps_Rgba(0x12, 0x40, 0xA8, 0x5C))
-#define CS_GLASS_LOW (sRed ? Ps_Rgba(0x58, 0x06, 0x0C, 0x6C) : Ps_Rgba(0x04, 0x16, 0x58, 0x6C))
-#define CS_GLASS_LINE (sRed ? Ps_Rgba(0xFF, 0x60, 0x50, 0x80) : Ps_Rgba(0x5C, 0xCC, 0xFF, 0x80))
+#define CS_GLASS_TOP Ps_Rgba(0x58, 0x60, 0x70, 0x58)
+#define CS_GLASS_LOW Ps_Rgba(0x18, 0x1C, 0x26, 0x70)
+#define CS_GLASS_LINE Ps_Rgba(0xC0, 0xC8, 0xD8, 0x78)
 #define CS_GLASS_GOLD Ps_Rgba(0xFF, 0xD0, 0x50, 0x80)
 
 /* Text placed in window units: Ps_TextEx works in the page's. */
@@ -424,9 +427,17 @@ static void Cs_Backdrop(f32 cx, s32 reds) {
     u32 redTop = Ps_Rgba(0x7A, 0x08, 0x10, 0x80);
     u32 redLow = Ps_Rgba(0xD4, 0x1C, 0x1C, 0x80);
 
+    (void)reds;
+    /* Neutral charcoal backdrop: player identity belongs to the cursors, not red/blue screen halves. */
+    Cs_Rect(0.0f, 0.0f, 512.0f, 448.0f,
+            Ps_Rgba(0x18, 0x1B, 0x23, 0x80), Ps_Rgba(0x05, 0x07, 0x0B, 0x80));
+    Cs_Ellipse(cx, cy, 168.0f, 190.0f,
+               Cs_A(Ps_Rgba(0xA8, 0xB4, 0xCC, 0x12)),
+               Cs_A(Ps_Rgba(0xA8, 0xB4, 0xCC, 0x00)));
+    return;
+
     if (reds == 2) {
-        /* two players: one blend, blue on the left going through violet in the middle to red on the right, no line
-           between them, lighter at mid height (the colours of the user's picture) */
+        /* Legacy backdrop retained below but no longer used. */
         static const f32 at[5] = {0.0f, 190.0f, 256.0f, 322.0f, 512.0f};
         static const f32 high[3] = {0.0f, 215.0f, 448.0f};
 #define CS_RGB(r, g, b) ((u32)(r) | ((u32)(g) << 8) | ((u32)(b) << 16) | 0x80000000u)
@@ -510,7 +521,7 @@ static void Cs_Portrait(f32 middle, f32 height) {
     Cs_Tex(res, middle - across * 0.5f, 34.0f, middle + across * 0.5f, 34.0f + height, 0, 0, w, h, 0x80, (s32)(sV.faceAlpha * 128.0f));
 }
 
-static void Cs_Grid(void) {
+static void Cs_GridLegacy(void) {
     s32 custom = sV.showCustom;
     CsCell *cells = custom ? sV.custom : sV.cells;
     s32 count = custom ? sV.customCount : sV.cellCount;
@@ -566,6 +577,77 @@ static void Cs_Grid(void) {
                 Ps_Rgba(0xFF, 0xFF, 0xFF, 0x70), Ps_Rgba(0xFF, 0xFF, 0xFF, 0x70));
     }
 }
+
+/* Draw the shared roster once for both players. */
+static void Cs_GridSharedTiles(void) {
+    CsCell *cells = sViews[0].showCustom ? sViews[0].custom : sViews[0].cells;
+    s32 count = sViews[0].showCustom ? sViews[0].customCount : sViews[0].cellCount;
+    s32 rows = DragonLRRosterGrid_RowCount(count, MCHR_COLS);
+    s32 followRow = sViews[sLastMovedPlayer].showCustom
+        ? sViews[sLastMovedPlayer].customRow : sViews[sLastMovedPlayer].row;
+    f32 cellW = Cs_UnitsAcross(CS_CELL_H) * 48.0f / 41.0f;
+    f32 gapW = Cs_UnitsAcross(CS_GAP);
+    f32 panelR = CS_GRID_X + (cellW + gapW) * MCHR_COLS + gapW;
+    f32 tall = (CS_CELL_H + CS_GAP) * CS_SHARED_VIS_ROWS;
+    s32 r;
+    s32 c;
+
+    DragonLRRosterGrid_KeepVisible(&sTopRowOf[0], followRow, rows, CS_SHARED_VIS_ROWS);
+    Cs_Glass(CS_GRID_X - gapW * 2.0f, CS_GRID_Y - CS_GAP - 2.0f,
+             panelR + gapW * 3.0f, CS_GRID_Y + tall + CS_GAP + 1.0f,
+             7.0f, CS_GLASS_TOP, CS_GLASS_LOW, CS_GLASS_LINE);
+
+    for (r = 0; r < CS_SHARED_VIS_ROWS; r++) {
+        for (c = 0; c < MCHR_COLS; c++) {
+            s32 at = DragonLRRosterGrid_CellIndex(r + sTopRowOf[0], c, MCHR_COLS);
+            f32 x0 = CS_GRID_X + gapW + c * (cellW + gapW);
+            f32 y0 = CS_GRID_Y + r * (CS_CELL_H + CS_GAP);
+
+            if (at >= count || cells[at].id == MCHR_EMPTY) {
+                continue;
+            }
+            Cs_Chip(cells[at].id, x0, y0, x0 + cellW, y0 + CS_CELL_H, 0x80);
+        }
+    }
+
+    if (rows > CS_SHARED_VIS_ROWS) {
+        f32 x = panelR + gapW;
+        f32 w = Cs_UnitsAcross(3.0f);
+
+        Cs_Rect(x, CS_GRID_Y, x + w, CS_GRID_Y + tall,
+                Ps_Rgba(0, 0, 0, 0x30), Ps_Rgba(0, 0, 0, 0x30));
+        Cs_Rect(x, CS_GRID_Y + tall * (f32)sTopRowOf[0] / (f32)rows,
+                x + w, CS_GRID_Y + tall * (f32)(sTopRowOf[0] + CS_SHARED_VIS_ROWS) / (f32)rows,
+                Ps_Rgba(0xFF, 0xFF, 0xFF, 0x70), Ps_Rgba(0xFF, 0xFF, 0xFF, 0x70));
+    }
+}
+
+/* Each player keeps an independent cursor over the shared roster. */
+static void Cs_GridSharedCursor(s32 side) {
+    CsView *view = &sViews[side];
+    s32 col = view->showCustom ? view->customCol : view->col;
+    s32 row = view->showCustom ? view->customRow : view->row;
+    f32 cellW = Cs_UnitsAcross(CS_CELL_H) * 48.0f / 41.0f;
+    f32 gapW = Cs_UnitsAcross(CS_GAP);
+
+    if (row >= sTopRowOf[0] && row < sTopRowOf[0] + CS_SHARED_VIS_ROWS) {
+        f32 x0 = CS_GRID_X + gapW + col * (cellW + gapW);
+        f32 y0 = CS_GRID_Y + (row - sTopRowOf[0]) * (CS_CELL_H + CS_GAP);
+        s32 glow = 0x50 + ((sTick & 31) < 16 ? (sTick & 31) : 31 - (sTick & 31)) * 3;
+        u32 cursor = side == 0
+            ? Ps_Rgba(0x70, 0xD8, 0xFF, 0x90)
+            : Ps_Rgba(0xFF, 0xC8, 0x70, 0x90);
+        u32 fill = side == 0
+            ? Ps_Rgba(0x70, 0xD8, 0xFF, glow / 4)
+            : Ps_Rgba(0xFF, 0xC8, 0x70, glow / 4);
+
+        Cs_Rect(x0, y0, x0 + cellW, y0 + CS_CELL_H,
+                fill, Ps_Rgba(0xFF, 0xFF, 0xFF, 0));
+        Cs_Frame(x0 - 1.0f, y0 - 1.0f, x0 + cellW + 1.0f,
+                 y0 + CS_CELL_H + 1.0f, 2.0f, cursor);
+    }
+}
+
 
 static f32 Cs_Heading(f32 x0, f32 x1, f32 y, s32 word) {
     Cs_Plate(x0, y, x1, y + 19.0f, sRed ? Ps_Rgba(0x70, 0x10, 0x14, 0x78) : Ps_Rgba(0x0C, 0x2C, 0x70, 0x78),
@@ -928,12 +1010,15 @@ void PortCharSel_Begin(s32 allow) {
 
     sOn = allow && Port_ModernMenusEnabled();
     s3D = sOn;
+    sLastMovedPlayer = 0;
     sPreviewReady = 0;
     sTick = 0;
     sSplit = 0;
     sInScene = 0;
     for (i = 0; i < 2; i++) {
         sTopRowOf[i] = 0;
+        sLastCursorRow[i] = -1;
+        sLastCursorCol[i] = -1;
         sWantChara[i] = sWantCostume[i] = sShownChara[i] = sShownCostume[i] = -1;
         sRest[i] = 0;
         sYawOf[i] = 0.0f;
@@ -992,6 +1077,18 @@ sSplit = nextSplit;
     if (sSplit) {
         sViews[1] = view[1];
     }
+    /* The shared roster viewport follows whichever player moved most recently. */
+    for (i = 0; i < (sSplit ? 2 : 1); i++) {
+        s32 row = sViews[i].showCustom ? sViews[i].customRow : sViews[i].row;
+        s32 col = sViews[i].showCustom ? sViews[i].customCol : sViews[i].col;
+
+        if (sLastCursorRow[i] >= 0 &&
+            (row != sLastCursorRow[i] || col != sLastCursorCol[i])) {
+            sLastMovedPlayer = i;
+        }
+        sLastCursorRow[i] = row;
+        sLastCursorCol[i] = col;
+    }
     sV = sViews[0];
     sNow = 0;
     sTick++;
@@ -1037,19 +1134,25 @@ static f32 Cs_GridWidth(void) {
 /* The roster's measures: beside the fighter on a wide window; on a narrower one, or in a half, smaller with the details
    under it, and as small as it takes to leave a fighter its room (a chip is 48 across for 41 down). */
 static void Cs_Place(s32 side) {
-    if (sSplit || sNarrow) {
-        f32 room = sSplit ? 150.0f : 235.0f; /* across, in the window's units */
+    if (sSplit) {
+        /* One central roster with fourteen visible rows; both fighters stay outside it. */
+        CS_CELL_H = 25.5f;
+        CS_GAP = 1.5f;
+        CS_GRID_Y = 24.0f;
+        CS_GRID_X = (512.0f - Cs_GridWidth()) * 0.5f;
+    } else if (sNarrow) {
+        f32 room = 235.0f;
         f32 tall = ((room / sAcrossPerDown - 2.0f) / (f32)MCHR_COLS - 2.0f) * 41.0f / 48.0f;
 
         CS_CELL_H = tall < 31.0f ? tall : 31.0f;
-        if (!sSplit && !sV.isTeam && tall > 36.0f) {
-            CS_CELL_H = 36.0f; /* (alone and with no team to show, there is room under it for more) */
-        } else if (!sSplit && !sV.isTeam && tall > 31.0f) {
+        if (!sV.isTeam && tall > 36.0f) {
+            CS_CELL_H = 36.0f;
+        } else if (!sV.isTeam && tall > 31.0f) {
             CS_CELL_H = tall;
         }
         CS_GAP = 2.0f;
         CS_GRID_Y = 34.0f;
-        CS_GRID_X = sSplit && side != 0 ? 506.0f - Cs_GridWidth() : 6.0f;
+        CS_GRID_X = 6.0f;
     } else {
         CS_CELL_H = 47.0f;
         CS_GAP = 3.0f;
@@ -1075,9 +1178,8 @@ void PortCharSel_Draw(void) {
     /* each fighter in the middle of the room next to its roster */
     if (sSplit) {
         Cs_Place(0);
-        middle[0] = (CS_GRID_X + Cs_GridWidth() + 256.0f) * 0.5f;
-        Cs_Place(1);
-        middle[1] = (256.0f + CS_GRID_X) * 0.5f;
+        middle[0] = 72.0f;
+        middle[1] = 440.0f;
     } else if (sNarrow) {
         Cs_Place(0);
         middle[0] = (CS_GRID_X + Cs_GridWidth() + 512.0f) * 0.5f;
@@ -1126,18 +1228,38 @@ void PortCharSel_Draw(void) {
     if (!sSplit && !sNarrow) {
         Cs_Title(CS_GRID_X, 18.0f, (char *)Cs_Words(W_CHOOSE), 0.95f, 0.0f, 0);
     }
-    for (i = 0; i < sides; i++) {
-        sNow = i;
-        sV = sViews[i];
-        sRed = sV.side == 1;
-        Cs_Place(i);
-        Cs_Grid();
-        if (sSplit || sNarrow) {
-            f32 w = Cs_GridWidth();
-
-            Cs_Details(CS_GRID_X, CS_GRID_X + w, CS_GRID_Y + (CS_CELL_H + CS_GAP) * CS_VIS_ROWS + 4.0f, CS_GRID_Y);
-        } else {
-            Cs_Details(502.0f - Cs_UnitsAcross(205.0f), 502.0f, 20.0f, 0.0f);
+    if (sSplit && !sViews[0].showCustom && !sViews[1].showCustom) {
+        /* One shared grid; only the two cursors and their information panels are player-specific. */
+        sNow = 0;
+        sV = sViews[0];
+        sRed = 0;
+        Cs_Place(0);
+        Cs_GridSharedTiles();
+        for (i = 0; i < 2; i++) {
+            sNow = i;
+            sV = sViews[i];
+            sRed = 0;
+            Cs_GridSharedCursor(i);
+            if (i == 0) {
+                Cs_Details(8.0f, 178.0f, 300.0f, 0.0f);
+            } else {
+                Cs_Details(334.0f, 504.0f, 300.0f, 0.0f);
+            }
+        }
+    } else {
+        for (i = 0; i < sides; i++) {
+            sNow = i;
+            sV = sViews[i];
+            sRed = 0;
+            Cs_Place(i);
+            Cs_GridLegacy();
+            if (sSplit || sNarrow) {
+                f32 w = Cs_GridWidth();
+                Cs_Details(CS_GRID_X, CS_GRID_X + w,
+                           CS_GRID_Y + (CS_CELL_H + CS_GAP) * CS_VIS_ROWS + 4.0f, CS_GRID_Y);
+            } else {
+                Cs_Details(502.0f - Cs_UnitsAcross(205.0f), 502.0f, 20.0f, 0.0f);
+            }
         }
     }
     sRed = 0;
