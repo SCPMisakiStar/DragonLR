@@ -8,6 +8,7 @@
  */
 #include "common.h"
 #include "menu/dragonlr_modern_roster.h"
+#include "port_settings.h"
 #include "battle/battle.h"
 #include "battle/btl_obj.h"
 #include "battle/bobj_a.h"
@@ -326,6 +327,8 @@ s32 DragonLRModernRoster_PreviewInit(void) {
     }
 
     Battle_GetWork()->flags &= ~BATTLE_FLAG_PAUSE;
+    /* This preview is rendered inside menu mode, whose normal 2D layout suppresses widescreen projection. */
+    Port_ModernPreviewWideSet(1);
     BtlObj_Init(0);
     BtlObj_SetUnk44FC4(1.0f);
     OrbitCam_Init();
@@ -509,6 +512,7 @@ void DragonLRModernRoster_PreviewTerm(void) {
     }
     BtlObj_Term();
     OrbitCam_Term();
+    Port_ModernPreviewWideSet(0);
     Ot_Term();
     memset(&sRosterPreview, 0, sizeof(sRosterPreview));
 }
