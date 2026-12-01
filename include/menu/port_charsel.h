@@ -31,6 +31,7 @@ typedef struct CsView {
     s32 faceReady;
     f32 faceAlpha;
     s32 isTeam;
+    s32 vsCpu;                     /* one human selecting against the CPU */
     s32 teamChara[CS_TEAM_MAX];  /* -1: none */
     s32 cur, teamActive, cost, dpMax;
     s32 done;                    /* this side has finished choosing */
