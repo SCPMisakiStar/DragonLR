@@ -26,7 +26,14 @@
     X(TBO_BTN_LEFTRIGHT, "btn_leftright") \
     X(TBO_BTN_CIRCLE, "btn_circle") \
     X(TBO_BTN_START, "btn_start") \
-    X(TBO_RADAR, "radar")                   /* the Dragon Radar of the search: its frames, 11 a row (src/menu/port_tbo.c Tb_Radar) */
+    X(TBO_RADAR, "radar")                   /* the Dragon Radar of the search: its frames, 11 a row (src/menu/port_tbo.c Tb_Radar) */ \
+    X(TBO_STAGE_MENU_BG, "stage_menu_bg")   /* modern stage selector background */ \
+    X(TBO_STAGE_MENU_EDGE, "stage_menu_edge") /* radial edge overlay */ \
+    X(TBO_STAGE_CORNER_LEFT, "stage_corner_left") /* upper-left decoration */ \
+    X(TBO_STAGE_CORNER_RIGHT, "stage_corner_right") /* upper-right decoration */ \
+    X(TBO_STAGE_CORNER_RIGHT_EGG_K, "stage_corner_right_egg_k") /* Easter egg artwork */ \
+    X(TBO_STAGE_CORNER_RIGHT_EGG_S, "stage_corner_right_egg_s") \
+    X(TBO_STAGE_FRAME, "stage_frame")
 
 #define TBO_ART_ENUM(id, name) id,
 enum { TBO_ART_LIST(TBO_ART_ENUM) TBO_ART_COUNT };
