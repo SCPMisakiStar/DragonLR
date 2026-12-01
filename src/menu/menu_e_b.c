@@ -5,7 +5,7 @@
 #include "sys/save.h"
 #ifdef PORT
 #include "menu/port_charsel.h"
-#include "port_stagesel.h"
+#include "dragonlr_modern_stages.h"
 #endif
 #ifdef PORT
 #include "battle/col_c.h" /* FontStyle / FONT_ALIGN_* / FONT_SHADOW_*, for the names of added songs */
@@ -971,7 +971,7 @@ static void TeamSel_PortFrame(void) {
     }
 }
 
-static void TeamSel_PortStageView(PortStageSelView *v) {
+static void TeamSel_PortStageView(DragonLRModernStagesView *v) {
     v->ids = gTeamSel->stageIds;
     v->count = gTeamSel->stageCount;
     v->rows = sPortStageRows;
@@ -998,7 +998,7 @@ static void TeamSel_PortStageNav(void) {
         s32 dx = (gPad[0].gameRepeat & 1) ? -1 : 1;
         if (gTeamSel->stage->col != TS_STAGE_COLS) {
             TeamSel_ClipGoto(0, 0, TEAMSEL_CLIP_STAGE_CHIP, "fl_off_start");
-            moveResult = PortStageSel_Move(gTeamSel->stageIds, gTeamSel->stageCount,
+            moveResult = DragonLRModernStages_Move(gTeamSel->stageIds, gTeamSel->stageCount,
                                            &gTeamSel->stage->col, &gTeamSel->stage->row,
                                            TS_STAGE_COLS, dx, 0, TeamSel_SetStageChips);
             TeamSel_ClipGoto(0, 0, TEAMSEL_CLIP_STAGE_CHIP, "fl_on_start");
@@ -1011,7 +1011,7 @@ static void TeamSel_PortStageNav(void) {
         Flash_GotoLabel(&gTeamSel->flash[0], "fl_reel_down", 1);
         gTeamSel->stage->mask = 1;
         TeamSel_ClipGoto(0, 0, TEAMSEL_CLIP_STAGE_CHIP, "fl_off_start");
-        moveResult = PortStageSel_Move(gTeamSel->stageIds, gTeamSel->stageCount,
+        moveResult = DragonLRModernStages_Move(gTeamSel->stageIds, gTeamSel->stageCount,
                                        &gTeamSel->stage->col, &gTeamSel->stage->row,
                                        TS_STAGE_COLS, 0, -1, TeamSel_SetStageChips);
         TeamSel_ClipGoto(0, 0, TEAMSEL_CLIP_STAGE_CHIP, "fl_on_start");
@@ -1023,7 +1023,7 @@ static void TeamSel_PortStageNav(void) {
         Flash_GotoLabel(&gTeamSel->flash[0], "fl_reel_up", 1);
         gTeamSel->stage->mask = 1;
         TeamSel_ClipGoto(0, 0, TEAMSEL_CLIP_STAGE_CHIP, "fl_off_start");
-        moveResult = PortStageSel_Move(gTeamSel->stageIds, gTeamSel->stageCount,
+        moveResult = DragonLRModernStages_Move(gTeamSel->stageIds, gTeamSel->stageCount,
                                        &gTeamSel->stage->col, &gTeamSel->stage->row,
                                        TS_STAGE_COLS, 0, 1, TeamSel_SetStageChips);
         TeamSel_ClipGoto(0, 0, TEAMSEL_CLIP_STAGE_CHIP, "fl_on_start");
@@ -1048,7 +1048,7 @@ void TeamSel_Draw(void) {
     s32 cost;
 
 #ifdef PORT
-    PortStageSel_SetAspectActive((gTeamSel->flags & TEAMSEL_STAGE) && PortStageSel_Enabled());
+    DragonLRModernStages_SetAspectActive((gTeamSel->flags & TEAMSEL_STAGE) && DragonLRModernStages_Enabled());
     if (PortCharSel_Shown(TEAMSEL_PORT_STAGE())) {
         PortCharSel_MuteOn();
     }
@@ -1080,7 +1080,7 @@ void TeamSel_Draw(void) {
         }
 #ifdef PORT
         Port_MenuPage(3);
-        if (!((gTeamSel->flags & TEAMSEL_STAGE) && PortStageSel_Enabled())) {
+        if (!((gTeamSel->flags & TEAMSEL_STAGE) && DragonLRModernStages_Enabled())) {
             Port_MenuFill(1);
             Sprite_DrawPicture(gTeamSel->bg[i], 0, 0, gTeamSel->bgAlpha[i]);
             Port_MenuFill(0);
@@ -1482,7 +1482,7 @@ void TeamSel_Draw(void) {
         }
     }
 #ifdef PORT
-    if (!((gTeamSel->flags & TEAMSEL_STAGE) && PortStageSel_Enabled())) {
+    if (!((gTeamSel->flags & TEAMSEL_STAGE) && DragonLRModernStages_Enabled())) {
         Port_MenuPage(3);
         for (i = 0; i < TEAMSEL_FLASH_NUM; i++) {
             Port_MenuMovie(i == 3 || i == 4 ? i | 0x100 : i);
@@ -1498,10 +1498,10 @@ void TeamSel_Draw(void) {
     Font_FlushAll();
     IconWin_Draw();
 #ifdef PORT
-    if ((gTeamSel->flags & TEAMSEL_STAGE) && PortStageSel_Enabled()) {
-        PortStageSelView stageView;
+    if ((gTeamSel->flags & TEAMSEL_STAGE) && DragonLRModernStages_Enabled()) {
+        DragonLRModernStagesView stageView;
         TeamSel_PortStageView(&stageView);
-        PortStageSel_Draw(&stageView);
+        DragonLRModernStages_Draw(&stageView);
         Port_MenuPage(0);
         return;
     }
@@ -1640,7 +1640,7 @@ f32 TeamSel_Input(s32 *result) {
         switch (gTeamSel->stage->state) {
         case TEAMSEL_STAGE_GRID:
 #ifdef PORT
-            if (PortStageSel_Enabled() && (gPad[0].gameRepeat & 0x0F)) {
+            if (DragonLRModernStages_Enabled() && (gPad[0].gameRepeat & 0x0F)) {
                 TeamSel_PortStageNav();
             } else
 #endif
@@ -2400,7 +2400,7 @@ s32 TeamSel_Run(s32 section) {
     TeamSel_Init(section);
 #ifdef PORT
     PortCharSel_Begin(1);
-    PortStageSel_Begin();
+    DragonLRModernStages_Begin();
 #endif
     ColorFade_StartIn(0, 0, 0, 0x14);
     while (1) {
@@ -2451,7 +2451,7 @@ s32 TeamSel_Run(s32 section) {
 
 #ifdef PORT
     PortCharSel_End();
-    PortStageSel_End();
+    DragonLRModernStages_End();
 #endif
     if (result != 0) {
         s32 handicap[2] = { 1, 1 };

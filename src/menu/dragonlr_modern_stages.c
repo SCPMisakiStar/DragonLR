@@ -1,5 +1,5 @@
 
-#include "port_stagesel.h"
+#include "dragonlr_modern_stages.h"
 #include "port_menu_markers.h"
 #include "menu/menu_d.h"
 #include "menu/port_charsel.h"
@@ -185,7 +185,7 @@ static void StageSel_Frame(f32 x0, f32 y0, f32 x1, f32 y1, u32 color) {
     );
 }
 /* Read the selected menu when the stage selector begins. */
-void PortStageSel_Begin(void) {
+void DragonLRModernStages_Begin(void) {
     u32 roll;
 
     sEnabled = PortCharSel_Enabled();
@@ -206,12 +206,12 @@ void PortStageSel_Begin(void) {
 }
 
 /* End the alternative menu session. */
-void PortStageSel_End(void) {
+void DragonLRModernStages_End(void) {
     sAspectActive = 0;
 }
 
 /* Is the alternative menu selected? */
-s32 PortStageSel_Enabled(void) {
+s32 DragonLRModernStages_Enabled(void) {
     return sEnabled;
 }
 
@@ -227,7 +227,7 @@ s32 PortStageSel_Enabled(void) {
    2 = entered the music entry
    3 = returned from the music entry
 */
-s32 PortStageSel_Move(s32 *ids, s32 count, s32 *colPtr, s32 *rowPtr, s32 musicCol, s32 dx, s32 dy,
+s32 DragonLRModernStages_Move(s32 *ids, s32 count, s32 *colPtr, s32 *rowPtr, s32 musicCol, s32 dx, s32 dy,
                       void (*refreshChips)(void)) {
     s32 index;
     s32 candidate;
@@ -358,16 +358,16 @@ s32 PortStageSel_Move(s32 *ids, s32 count, s32 *colPtr, s32 *rowPtr, s32 musicCo
 }
 
 /* Tell the port when this menu needs its own aspect ratio. */
-void PortStageSel_SetAspectActive(s32 active) {
+void DragonLRModernStages_SetAspectActive(s32 active) {
     sAspectActive = sEnabled && (active != 0);
 }
 
-s32 PortStageSel_AspectActive(void) {
+s32 DragonLRModernStages_AspectActive(void) {
     return sAspectActive;
 }
 
 /* Responsive stage selection layout. */
-void PortStageSel_Draw(const PortStageSelView *view) {
+void DragonLRModernStages_Draw(const DragonLRModernStagesView *view) {
     s32 row;
     s32 col;
     s32 selected;

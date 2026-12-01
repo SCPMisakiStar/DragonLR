@@ -5,7 +5,7 @@
 #include "sys/save.h"
 #ifdef PORT
 #include "menu/port_charsel.h"
-#include "port_stagesel.h"
+#include "dragonlr_modern_stages.h"
 #endif
 #ifdef PORT
 #include "battle/col_c.h" /* FontStyle / FONT_ALIGN_* / FONT_SHADOW_*, for the names of added stages */
@@ -106,8 +106,8 @@ extern void CharSel_SetStageChips(void);
 #define CHARSEL_PORT_STAGE() ((gCharSel->flags & (CHARSEL_STAGE_PHASE | CHARSEL_LEAVING)) != 0)
 
 static s32 CharSel_StageMove(s32 dx, s32 dy) {
-    if (PortStageSel_Enabled()) {
-        return PortStageSel_Move(gCharSel->stageIds, gCharSel->stageCount, &gCharSel->stage->col,
+    if (DragonLRModernStages_Enabled()) {
+        return DragonLRModernStages_Move(gCharSel->stageIds, gCharSel->stageCount, &gCharSel->stage->col,
                                  &gCharSel->stage->row, CHARSEL_STAGE_BGM_COL, dx, dy, CharSel_SetStageChips);
     }
     if (dx < 0) {
@@ -124,7 +124,7 @@ static s32 CharSel_StageMove(s32 dx, s32 dy) {
     return 1;
 }
 
-static void CharSel_PortStageView(PortStageSelView *v) {
+static void CharSel_PortStageView(DragonLRModernStagesView *v) {
     v->ids = gCharSel->stageIds;
     v->count = gCharSel->stageCount;
     v->rows = gCharSel->stageRows;
@@ -205,7 +205,7 @@ static s32 CharSel_PortFormRow(s32 side) {
     CharSel_RequestFace(side);
     return 1;
 }
-#define CHARSEL_STAGESEL_ACTIVE() PortStageSel_Enabled()
+#define CHARSEL_STAGESEL_ACTIVE() DragonLRModernStages_Enabled()
 #else
 #define CHARSEL_STAGESEL_ACTIVE() 0
 static s32 CharSel_StageMove(s32 dx, s32 dy) {
@@ -1116,7 +1116,7 @@ void CharSel_Draw(void) {
     MFlash *f;
 
 #ifdef PORT
-    PortStageSel_SetAspectActive((gCharSel->flags & CHARSEL_STAGE_PHASE) && PortStageSel_Enabled());
+    DragonLRModernStages_SetAspectActive((gCharSel->flags & CHARSEL_STAGE_PHASE) && DragonLRModernStages_Enabled());
     if (PortCharSel_Shown(CHARSEL_PORT_STAGE())) {
         PortCharSel_MuteOn();
     }
@@ -1151,7 +1151,7 @@ void CharSel_Draw(void) {
         if (i == 0) {
             Port_MenuPage(3);
         }
-        if (!((gCharSel->flags & CHARSEL_STAGE_PHASE) && PortStageSel_Enabled())) {
+        if (!((gCharSel->flags & CHARSEL_STAGE_PHASE) && DragonLRModernStages_Enabled())) {
             Port_MenuFill(1);
             Sprite_DrawPicture(gCharSel->bg[i], 0, 0, gCharSel->bgAlpha[i]);
             Port_MenuFill(0);
@@ -1498,7 +1498,7 @@ void CharSel_Draw(void) {
     }
 
 #ifdef PORT
-    if (!((gCharSel->flags & CHARSEL_STAGE_PHASE) && PortStageSel_Enabled())) {
+    if (!((gCharSel->flags & CHARSEL_STAGE_PHASE) && DragonLRModernStages_Enabled())) {
         for (i = 0; i < CHARSEL_FLASH_NUM; i++) {
             Port_MenuMovie(i == 1 || i == 2 ? i | 0x100 : i);
             Flash_Draw(&gCharSel->flash[i]);
@@ -1516,10 +1516,10 @@ void CharSel_Draw(void) {
     Font_FlushAll();
     IconWin_Draw();
 #ifdef PORT
-    if ((gCharSel->flags & CHARSEL_STAGE_PHASE) && PortStageSel_Enabled()) {
-        PortStageSelView stageView;
+    if ((gCharSel->flags & CHARSEL_STAGE_PHASE) && DragonLRModernStages_Enabled()) {
+        DragonLRModernStagesView stageView;
         CharSel_PortStageView(&stageView);
-        PortStageSel_Draw(&stageView);
+        DragonLRModernStages_Draw(&stageView);
         Port_MenuPage(0);
         return;
     }
@@ -2394,7 +2394,7 @@ s32 CharSel_Run(s32 section) {
     CharSel_Init(section);
 #ifdef PORT
     PortCharSel_Begin(1);
-    PortStageSel_Begin();
+    DragonLRModernStages_Begin();
 #endif
     ColorFade_StartIn(0, 0, 0, 0x14);
     while (1) {
@@ -2443,7 +2443,7 @@ s32 CharSel_Run(s32 section) {
     }
 #ifdef PORT
     PortCharSel_End();
-    PortStageSel_End();
+    DragonLRModernStages_End();
 #endif
     if (result != 0) {
         s32 flag[2] = { 1, 1 };
