@@ -239,7 +239,7 @@ static void DragonLRRosterPreview_PlaceObject(DragonLRRosterPreviewPlayer *playe
     animObj = (BobjObj *)obj;
     info = ChrView_GetCharaInfo((u32)slot->chara);
     reference = ChrView_GetCharaInfo(0);
-    if (info == NULL) {
+    if (info == NULL || (sRosterPreview.split && reference == NULL)) {
         return;
     }
 
@@ -481,10 +481,8 @@ void DragonLRModernRoster_PreviewTerm(void) {
         }
     }
     /* Finish queued reads before freeing their caller-owned buffers; never cancel the shared queue. */
-    while (pendingRead) {
-        pendingRead = 0;
-        if (File_UpdateRequests()) {
-            break;
+    if (pendingRead) {
+        while (!File_UpdateRequests()) {
         }
     }
 
