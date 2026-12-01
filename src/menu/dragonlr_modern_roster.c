@@ -195,13 +195,13 @@ static s32 DragonLRRosterPreview_InstallSharedAnimation(DragonLRRosterPreviewSlo
     BtlObjAnim_Retarget(copy, (BobjObj *)target, (BobjObj *)source, 0, 0);
 
     slot->animCopy = copy;
-    target->anim.layer[0].data = copy;
-    target->anim.layer[0].length = copy->length;
-    target->anim.layer[0].id = DRAGONLR_PREVIEW_SHARED_ANIM;
-    target->anim.frame = 0.0f;
-    target->anim.prevFrame = 0.0f;
-    target->anim.mode = BOBJ_PLAY_LOOP;
-    memset(target->anim.layer[0].cursor, 0, sizeof(target->anim.layer[0].cursor));
+    targetAnimObj->anim.layer[0].data = copy;
+    targetAnimObj->anim.layer[0].length = copy->length;
+    targetAnimObj->anim.layer[0].id = DRAGONLR_PREVIEW_SHARED_ANIM;
+    targetAnimObj->anim.frame = 0.0f;
+    targetAnimObj->anim.prevFrame = 0.0f;
+    targetAnimObj->anim.mode = BOBJ_PLAY_LOOP;
+    memset(targetAnimObj->anim.layer[0].cursor, 0, sizeof(targetAnimObj->anim.layer[0].cursor));
     return 1;
 }
 
