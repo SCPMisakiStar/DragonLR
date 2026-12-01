@@ -80,6 +80,8 @@ static PORT_HOST f32 CS_CELL_H = 47.0f, CS_GAP = 3.0f, CS_GRID_X = 10.0f, CS_GRI
 static PORT_HOST s32 sInScene;
 static PORT_HOST CsView sV;
 static PORT_HOST f32 sYawOf[2];
+static PORT_HOST f32 sLegacyLeft[PAD_COUNT][2];
+static PORT_HOST s32 sLegacyLeftMuted;
 
 static s32 Cs_HumanSides(void) {
     return sSplit && !sVsCpu ? 2 : 1;
@@ -977,6 +979,29 @@ void PortCharSel_Abandon(void) {
 /* Non-zero: the screen's Draw shows this one instead of its own (asked with the screen in its stage choice or leaving). */
 s32 PortCharSel_Shown(s32 stagePhase) {
     return sOn && !stagePhase;
+}
+
+/* The original selector reads gameLeft for its shared preview rotation. Keep navigation's already-derived
+   gameRepeat intact, but hide that analog axis while the legacy menu update runs. */
+void PortCharSel_LegacyLeftStickMute(s32 mute) {
+    s32 i;
+
+    if (mute) {
+        if (!sOn || sLegacyLeftMuted) return;
+        for (i = 0; i < PAD_COUNT; i++) {
+            sLegacyLeft[i][0] = gPad[i].gameLeft[0];
+            sLegacyLeft[i][1] = gPad[i].gameLeft[1];
+            gPad[i].gameLeft[0] = 0.0f;
+            gPad[i].gameLeft[1] = 0.0f;
+        }
+        sLegacyLeftMuted = 1;
+    } else if (sLegacyLeftMuted) {
+        for (i = 0; i < PAD_COUNT; i++) {
+            gPad[i].gameLeft[0] = sLegacyLeft[i][0];
+            gPad[i].gameLeft[1] = sLegacyLeft[i][1];
+        }
+        sLegacyLeftMuted = 0;
+    }
 }
 
 void PortCharSel_MuteOn(void) {
