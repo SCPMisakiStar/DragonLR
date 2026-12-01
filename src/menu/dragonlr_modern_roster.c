@@ -21,10 +21,13 @@
 #include "sys/heap.h"
 
 extern void *memset(void *dst, s32 c, u32 n);
+extern void *memcpy(void *dst, const void *src, u32 n);
 extern void BtlObjDraw_Draw(void);
 
 #define DRAGONLR_PREVIEW_PLAYERS 2
 #define DRAGONLR_PREVIEW_SLOTS 2
+#define DRAGONLR_PREVIEW_ANIM_SOURCE_CHARA 0x22
+#define DRAGONLR_PREVIEW_SHARED_ANIM 7
 
 typedef struct DragonLRRosterPreviewSlot {
     BtlResSlot resource;
@@ -33,6 +36,7 @@ typedef struct DragonLRRosterPreviewSlot {
     s32 costume;
     s32 damaged;
     s32 poseReady;
+    BobjAnim *animCopy;
 } DragonLRRosterPreviewSlot;
 
 typedef struct DragonLRRosterPreviewPlayer {
@@ -57,10 +61,142 @@ typedef struct DragonLRRosterPreview {
     s32 split;
     s32 cameraReady;
     s32 cameraChara;
+    BtlResSlot sharedAnimResource;
+    s32 sharedAnimObjectId;
+    s32 sharedAnimState; /* 0 idle, 1 file read, 2 ready, -1 unavailable */
     s32 initialized;
 } DragonLRRosterPreview;
 
 static DragonLRRosterPreview sRosterPreview;
+
+/* The model's own motions are uncompressed. Measure referenced tracks and hit shapes
+   before copying, and reject any offset that escapes the source model file. */
+static s32 DragonLRRosterPreview_GetAnimSize(BobjAnim *anim, u32 available, u32 *outSize) {
+    u32 end;
+    u32 eventEnd;
+    u32 offset;
+    u32 trackSize;
+    u32 shapeOffset;
+    u64 attr;
+    BobjTrack *track;
+    BobjAnimEvent *event;
+    s32 foundTrack = 0;
+    s32 i;
+
+    if (anim == NULL || available < 0x94) {
+        return 0;
+    }
+    eventEnd = 0x94 + (u32)anim->eventCount * sizeof(BobjAnimEvent);
+    if (eventEnd > available) {
+        return 0;
+    }
+    end = eventEnd;
+
+    for (i = 0; i < BOBJ_NODE_MAX; i++) {
+        offset = (u32)anim->track[i] * 4;
+        if (offset == 0) {
+            continue;
+        }
+        if (offset < eventEnd || offset > available - 4) {
+            return 0;
+        }
+        track = (BobjTrack *)((u8 *)anim + offset);
+        if (track->count == 0) {
+            return 0;
+        }
+        if (BOBJ_TRACK_ROT_ONLY(track)) {
+            trackSize = 4 + (u32)track->count * 10;
+        } else {
+            trackSize = 4 + (u32)track->count * sizeof(BobjKey);
+        }
+        if (trackSize > available - offset) {
+            return 0;
+        }
+        if (end < offset + trackSize) {
+            end = offset + trackSize;
+        }
+        foundTrack = 1;
+    }
+
+    if (!foundTrack) {
+        return 0;
+    }
+    event = anim->event;
+    for (i = 0; i < anim->eventCount; i++) {
+        attr = (u64)event[i].attrLo + ((u64)event[i].attrHi << 32);
+        if (attr & BOBJ_EV_HIT_BEGIN) {
+            shapeOffset = (u32)event[i].shape * 4;
+            if (shapeOffset < eventEnd ||
+                shapeOffset > available - sizeof(BobjAnimShape)) {
+                return 0;
+            }
+            if (end < shapeOffset + sizeof(BobjAnimShape)) {
+                end = shapeOffset + sizeof(BobjAnimShape);
+            }
+        }
+    }
+
+    *outSize = end;
+    return 1;
+}
+
+/* Each preview object gets its own copy: Retarget edits translation keys in place. */
+static s32 DragonLRRosterPreview_InstallSharedAnimation(DragonLRRosterPreviewSlot *slot,
+                                                         BtlObj *target) {
+    BtlObj *source;
+    BtlResFile *sourceFile;
+    BobjAnim *sourceAnim;
+    BobjAnim *copy;
+    u32 sourceBase;
+    u32 sourceAddress;
+    u32 available;
+    u32 copySize;
+
+    if (sRosterPreview.sharedAnimState != 2 ||
+        sRosterPreview.sharedAnimObjectId < 0) {
+        return 0;
+    }
+    source = BtlObj_Get(sRosterPreview.sharedAnimObjectId);
+    if (source == NULL || source->mdl.modelAnims[DRAGONLR_PREVIEW_SHARED_ANIM] == NULL ||
+        source->mdl.nodes == NULL || source->mdl.param == NULL ||
+        target->mdl.nodes == NULL || target->mdl.param == NULL ||
+        source->mdl.param->height <= 0.0f) {
+        return 0;
+    }
+
+    sourceAnim = source->mdl.modelAnims[DRAGONLR_PREVIEW_SHARED_ANIM];
+    sourceFile = &sRosterPreview.sharedAnimResource.file[0];
+    if (sourceFile->buf == NULL || sourceFile->size <= 0) {
+        return 0;
+    }
+    sourceBase = (u32)sourceFile->buf;
+    sourceAddress = (u32)sourceAnim;
+    if (sourceAddress < sourceBase ||
+        sourceAddress - sourceBase >= (u32)sourceFile->size) {
+        return 0;
+    }
+    available = (u32)sourceFile->size - (sourceAddress - sourceBase);
+    if (!DragonLRRosterPreview_GetAnimSize(sourceAnim, available, &copySize)) {
+        return 0;
+    }
+
+    copy = (BobjAnim *)Heap_Alloc((s32)copySize, 0x20, 0, HEAP_ANY);
+    if (copy == NULL) {
+        return 0;
+    }
+    memcpy(copy, sourceAnim, copySize);
+    BtlObjAnim_Retarget(copy, (BobjObj *)target, (BobjObj *)source, 0, 0);
+
+    slot->animCopy = copy;
+    target->anim.layer[0].data = copy;
+    target->anim.layer[0].length = copy->length;
+    target->anim.layer[0].id = DRAGONLR_PREVIEW_SHARED_ANIM;
+    target->anim.frame = 0.0f;
+    target->anim.prevFrame = 0.0f;
+    target->anim.mode = BOBJ_PLAY_LOOP;
+    memset(target->anim.layer[0].cursor, 0, sizeof(target->anim.layer[0].cursor));
+    return 1;
+}
 
 static s32 DragonLRRosterPreview_Same(const DragonLRRosterPreviewPlayer *player,
                                       const DragonLRRosterPreviewSlot *slot) {
@@ -76,6 +212,10 @@ static void DragonLRRosterPreview_FreeSlot(DragonLRRosterPreviewSlot *slot) {
     if (slot->objectId >= 0) {
         BtlObj_Destroy(slot->objectId);
         slot->objectId = -1;
+    }
+    if (slot->animCopy != NULL) {
+        Heap_Free(slot->animCopy);
+        slot->animCopy = NULL;
     }
     BtlRes_FreeSingle(&slot->resource);
     memset(slot, 0, sizeof(*slot));
@@ -184,7 +324,10 @@ static void DragonLRRosterPreview_FinishLoad(DragonLRRosterPreviewPlayer *player
         return;
     }
 
-    BtlObjAnim_PlayModel((BobjObj *)obj, 7, 2);
+    if (!DragonLRRosterPreview_InstallSharedAnimation(slot, obj)) {
+        /* Safe fallback if the source motion cannot be validated for this model. */
+        BtlObjAnim_PlayModel((BobjObj *)obj, DRAGONLR_PREVIEW_SHARED_ANIM, BOBJ_PLAY_LOOP);
+    }
     /* Match ChrView: this model is a preview, not a fighter whose camera checks near-body collision. */
     obj->state.flags &= ~BTL_OBJ_FLAG_CHECK_NEAR;
     BtlObj_SetPartVisible((BObj *)obj, 0, 0);
@@ -346,6 +489,11 @@ s32 DragonLRModernRoster_PreviewInit(void) {
     Port_ModernPreviewWideSet(1);
     BtlObj_Init(0);
     BtlObj_SetUnk44FC4(1.0f);
+    sRosterPreview.sharedAnimObjectId = -1;
+    BtlRes_LoadSingleProtected(1, &sRosterPreview.sharedAnimResource,
+                               ChrView_GetModelFile(DRAGONLR_PREVIEW_ANIM_SOURCE_CHARA, 0, 0));
+    sRosterPreview.sharedAnimState =
+        sRosterPreview.sharedAnimResource.file[0].buf != NULL ? 1 : -1;
     OrbitCam_Init();
     Ot_Init();
     sRosterPreview.initialized = 1;
@@ -439,9 +587,35 @@ void DragonLRModernRoster_PreviewUpdate(void) {
         }
     }
 
-    /* Advance the shared file queue once here; File_CancelRequests preserves both protected model reads. */
+    if (sRosterPreview.sharedAnimState == 1) {
+        any = 1;
+    }
+
+    /* Advance the shared file queue once here; File_CancelRequests preserves protected model reads. */
     if (any) {
         requestsDone = File_UpdateRequests();
+    }
+
+    if (sRosterPreview.sharedAnimState == 1 && requestsDone) {
+        BtlObj *source;
+        s32 sourceId = -1;
+
+        if (sRosterPreview.sharedAnimResource.file[0].buf != NULL &&
+            sRosterPreview.sharedAnimResource.file[0].size > 0) {
+            sourceId = BtlObj_Create(3, &sRosterPreview.sharedAnimResource, 0);
+        }
+        if (sourceId >= 0) {
+            source = BtlObj_Get(sourceId);
+            if (source != NULL && source->mdl.modelAnims[DRAGONLR_PREVIEW_SHARED_ANIM] != NULL) {
+                sRosterPreview.sharedAnimObjectId = sourceId;
+                sRosterPreview.sharedAnimState = 2;
+            } else {
+                BtlObj_Destroy(sourceId);
+                sRosterPreview.sharedAnimState = -1;
+            }
+        } else {
+            sRosterPreview.sharedAnimState = -1;
+        }
     }
 
     for (i = 0; i < DRAGONLR_PREVIEW_PLAYERS; i++) {
@@ -533,6 +707,12 @@ void DragonLRModernRoster_PreviewTerm(void) {
         DragonLRRosterPreview_DiscardPending(player);
         DragonLRRosterPreview_ClearCurrent(player);
     }
+    if (sRosterPreview.sharedAnimObjectId >= 0) {
+        BtlObj_Destroy(sRosterPreview.sharedAnimObjectId);
+        sRosterPreview.sharedAnimObjectId = -1;
+    }
+    File_CancelProtectedRequest(sRosterPreview.sharedAnimResource.file[0].buf);
+    BtlRes_FreeSingle(&sRosterPreview.sharedAnimResource);
     BtlObj_Term();
     OrbitCam_Term();
     Port_ModernPreviewWideSet(0);
