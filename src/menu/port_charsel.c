@@ -3,6 +3,8 @@
 #include "menu/port_charsel.h"
 #include "menu/port_screen.h"
 #include "menu/menu_g.h"
+#include "menu/menu_d.h"
+#include "menu/tbo_art.h"
 #include "sys/pad.h"
 #include "menu/dragonlr_modern_roster.h"
 #include "menu/dragonlr_roster_grid.h"
@@ -73,6 +75,7 @@ static PORT_HOST s32 sTopRowOf[2];
 static PORT_HOST s32 sLastMovedPlayer;
 static PORT_HOST s32 sLastCursorRow[2], sLastCursorCol[2];
 static PORT_HOST s32 sWantChara[2], sWantCostume[2], sShownChara[2], sShownCostume[2];
+static PORT_HOST s32 sWantDamaged[2], sShownDamaged[2];
 static PORT_HOST s32 sRest[2];
 static PORT_HOST CsView sViews[2];
 /* the roster's place: set for each half */
@@ -801,20 +804,39 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
         sShift = (1.0f - e) * (x1 - x0 + 14.0f) * (stack && sNow == 0 ? -1.0f : 1.0f);
         sAlpha = e;
         Cs_Glass(x0 - Cs_UnitsAcross(4.0f), y - 4.0f, x1 + Cs_UnitsAcross(4.0f), y + 188.0f, 6.0f, CS_GLASS_TOP, CS_GLASS_LOW, CS_GLASS_GOLD);
-        y = Cs_Heading(x0, x1, y, W_CUSTOM);
-        for (i = 0; i < sV.plateCount && i < 4; i++) {
-            Cs_Choice(x0, x1, y, 25.0f, (char *)Cs_Words(W_NORMAL + i), i == sV.plate, sV.plateActive, 0.56f);
-            y += 27.0f;
-        }
-        y += 3.0f;
-        y = Cs_Heading(x0, x1, y, W_COSTUME);
-        for (i = 0; i < sV.colorCount && i < 4; i++) {
-            f32 w = (x1 - x0) / (f32)sV.colorCount;
-            char digit[2];
+        if (sV.state == CHARSEL_ST_COLOR) {
+            y = Cs_Heading(x0, x1, y, W_COSTUME);
+            for (i = 0; i < sV.colorCount && i < 4; i++) {
+                f32 w = (x1 - x0) / (f32)(sV.colorCount > 0 ? sV.colorCount : 1);
+                f32 cx = x0 + w * ((f32)i + 0.5f);
+                char digit[2];
 
-            digit[0] = (char)('1' + i);
-            digit[1] = 0;
-            Cs_Choice(x0 + w * i, x0 + w * (i + 1) - Cs_UnitsAcross(3.0f), y, 28.0f, digit, i == sV.color, sV.colorActive, 0.72f);
+                Ps_Sprite(TBO_ROSTER_COLOR, cx - 15.0f, y, cx + 15.0f, y + 30.0f,
+                          0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, i == sV.color ? 0x80 : 0x58);
+                digit[0] = (char)('1' + i);
+                digit[1] = 0;
+                Cs_Text(cx, y + 7.0f, digit, 0.68f, 24.0f, 1,
+                        Ps_Rgba(255, 255, 255, 0x80), Ps_Rgba(0xC8, 0xDC, 0xFF, 0x80));
+            }
+            if (sV.damaged) {
+                Ps_Sprite(TBO_ROSTER_DAMAGED, x1 - 78.0f, y + 34.0f, x1, y + 73.0f,
+                          0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, 0x80);
+            }
+        } else {
+            y = Cs_Heading(x0, x1, y, W_CUSTOM);
+            for (i = 0; i < sV.plateCount && i < 3; i++) {
+                f32 rowY = y + (f32)i * 34.0f;
+
+                Ps_Sprite(TBO_ROSTER_CUSTOM_IDLE, x0, rowY, x1, rowY + 29.0f,
+                          0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, 0x80);
+                if (i == sV.plate) {
+                    Ps_Sprite(TBO_ROSTER_CUSTOM_ACTIVE, x0, rowY, x1, rowY + 29.0f,
+                              0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, 0x80);
+                }
+                Cs_Text((x0 + x1) * 0.5f, rowY + 7.0f, (char *)Cs_Words(W_C1 + i), 0.56f,
+                        x1 - x0 - 12.0f, 1, Ps_Rgba(255, 255, 255, 0x80),
+                        Ps_Rgba(0xC8, 0xDC, 0xFF, 0x80));
+            }
         }
         sShift = 0.0f;
         sAlpha = 1.0f;
@@ -938,6 +960,7 @@ void PortCharSel_Begin(s32 allow) {
         sLastCursorRow[i] = -1;
         sLastCursorCol[i] = -1;
         sWantChara[i] = sWantCostume[i] = sShownChara[i] = sShownCostume[i] = -1;
+        sWantDamaged[i] = sShownDamaged[i] = 0;
         sRest[i] = 0;
         sYawOf[i] = 0.0f;
         sNodeInspectIndex[i] = -1;
@@ -1060,7 +1083,12 @@ sSplit = nextSplit;
             sWantChara[i] = sViews[i].chara;
             sWantCostume[i] = sViews[i].color;
             sRest[i] = 0;
-        } else if (sRest[i] < CS_WAIT) {
+        }
+        if (sViews[i].damaged != sWantDamaged[i]) {
+            sWantDamaged[i] = sViews[i].damaged;
+            sShownDamaged[i] = sViews[i].damaged;
+        }
+        if (sRest[i] < CS_WAIT) {
             sRest[i]++;
         }
         if (sRest[i] >= CS_WAIT) {
@@ -1074,7 +1102,7 @@ sSplit = nextSplit;
             }
         }
         if (s3D) {
-            DragonLRModernRoster_PreviewSetCharacter(i, sShownChara[i], sShownCostume[i], 0);
+            DragonLRModernRoster_PreviewSetCharacter(i, sShownChara[i], sShownCostume[i], sShownDamaged[i]);
         }
     }
 }

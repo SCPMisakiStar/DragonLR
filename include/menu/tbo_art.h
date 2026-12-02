@@ -33,7 +33,15 @@
     X(TBO_STAGE_CORNER_RIGHT, "stage_corner_right") /* upper-right decoration */ \
     X(TBO_STAGE_CORNER_RIGHT_EGG_K, "stage_corner_right_egg_k") /* Easter egg artwork */ \
     X(TBO_STAGE_CORNER_RIGHT_EGG_S, "stage_corner_right_egg_s") \
-    X(TBO_STAGE_FRAME, "stage_frame")
+    X(TBO_STAGE_FRAME, "stage_frame") \
+    X(TBO_ROSTER_COLOR, "roster/color_") \
+    X(TBO_ROSTER_DATA, "roster/datos") \
+    X(TBO_ROSTER_DAMAGED, "roster/dañado") \
+    X(TBO_ROSTER_DESCRIPTION, "roster/descripción") \
+    X(TBO_ROSTER_ARROW, "roster/flecha") \
+    X(TBO_ROSTER_CUSTOM_ARROW, "roster/flecha_per") \
+    X(TBO_ROSTER_CUSTOM_ACTIVE, "roster/per_ac") \
+    X(TBO_ROSTER_CUSTOM_IDLE, "roster/per_in")
 
 #define TBO_ART_ENUM(id, name) id,
 enum { TBO_ART_LIST(TBO_ART_ENUM) TBO_ART_COUNT };

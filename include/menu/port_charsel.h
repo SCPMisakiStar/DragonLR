@@ -25,6 +25,7 @@ typedef struct CsView {
     s32 col, row, customCol, customRow;
     s32 chara, color, plate;
     s32 colorCount, plateCount;
+    s32 state, damaged;
     s32 showCustom;              /* the list of saved characters instead of the grid */
     s32 tabWant;                 /* the step is one of the personalization tab's */
     s32 plateActive, colorActive, formActive;
