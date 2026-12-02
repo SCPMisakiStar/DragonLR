@@ -812,39 +812,30 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
             s32 pelvis = -1;
             char digit[2];
 
-            /* Anchor the single costume badge to the model's pelvis (Android 16 uses node 7).
-               Node 3 is the established pelvis fallback for the giant skeleton layout. */
+            /* Node 7 is the fixed placement marker for both costume indicators. */
             for (i = 0; i < nodeCount; i++) {
                 if (nodeIds[i] == 7) {
                     pelvis = i;
                     break;
                 }
             }
-            if (pelvis < 0) {
-                for (i = 0; i < nodeCount; i++) {
-                    if (nodeIds[i] == 3) {
-                        pelvis = i;
-                        break;
-                    }
-                }
-            }
             if (pelvis >= 0) {
                 f32 cx = nodeX[pelvis] + sShift;
                 f32 cy = nodeY[pelvis] + 14.0f;
 
-                /* One larger costume plate; its number is the currently selected costume. */
-                Ps_Sprite(TBO_ROSTER_COLOR, cx - 24.0f, cy - 24.0f,
-                          cx + 24.0f, cy + 24.0f,
+                /* Single 58x58 costume indicator; the number follows the active costume. */
+                Ps_Sprite(TBO_ROSTER_COLOR, cx - 29.0f, cy - 29.0f,
+                          cx + 29.0f, cy + 29.0f,
                           0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, 0x80);
                 digit[0] = (char)('1' + sV.color);
                 digit[1] = 0;
                 Cs_Text(cx, cy - 9.0f, digit, 0.95f, 40.0f, 1,
                         Ps_Rgba(255, 255, 255, 0x80), Ps_Rgba(0xC8, 0xDC, 0xFF, 0x80));
 
-                /* Keep the damaged label separate, immediately below the costume plate. */
+                /* Damaged uses the same fixed anchor and the same 58x58 dimensions. */
                 if (sV.damaged) {
-                    Ps_Sprite(TBO_ROSTER_DAMAGED, cx - 34.0f, cy + 25.0f,
-                              cx + 34.0f, cy + 47.0f,
+                    Ps_Sprite(TBO_ROSTER_DAMAGED, cx - 29.0f, cy + 31.0f,
+                              cx + 29.0f, cy + 89.0f,
                               0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, 0x80);
                 }
             }
