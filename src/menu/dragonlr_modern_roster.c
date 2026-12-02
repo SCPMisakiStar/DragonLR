@@ -342,8 +342,6 @@ static void DragonLRRosterPreview_FitObject(DragonLRRosterPreviewPlayer *player,
     f32 minY = 1000000.0f;
     f32 maxY = -1000000.0f;
     f32 factor;
-    f32 targetHeight;
-    f32 maxWidth;
     f32 topX = 0.0f;
     f32 topY = 0.0f;
     f32 topZ = 0.0f;
@@ -388,14 +386,14 @@ static void DragonLRRosterPreview_FitObject(DragonLRRosterPreviewPlayer *player,
     slot->boundsMaxX = maxX;
     slot->boundsMaxY = maxY;
 
-    targetHeight = sRosterPreview.split ? 870.0f : 930.0f;
-    maxWidth = sRosterPreview.split ? 177.0f : 285.0f;
-    factor = targetHeight / (maxY - minY);
-    if (factor * (maxX - minX) > maxWidth) {
-        factor = maxWidth / (maxX - minX);
-    }
-    /* Do not shrink large characters below their original preview scale. */
-    if (factor < 1.0f) {
+    /* Use modest, height-based boosts instead of fitting every model to a
+       fixed panel width. Small characters get a lighter increase than medium
+       characters; large characters keep their original preview scale. */
+    if (maxY - minY <= 250.0f) {
+        factor = 1.20f;
+    } else if (maxY - minY <= 380.0f) {
+        factor = 1.35f;
+    } else {
         factor = 1.0f;
     }
 
