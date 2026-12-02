@@ -631,7 +631,7 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
     char form[128];
     char line[64];
     s32 who;
-    s32 want = sV.tabWant;
+    s32 want = sV.state == CHARSEL_ST_ITEMSET || sV.state == CHARSEL_ST_COLOR;
 
     /* the panel of who it is; then the one of what follows, as far down as it goes (the same sums as below) */
     {
@@ -789,21 +789,22 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
         }
     }
 
-    /* The tab of what the step asks for: it comes in from the screen's edge when the fighter is chosen and goes back
-       with the triangle. The item sets are chosen with up and down, as a list; the costume with left and right. */
+    /* Costume and personalization panels are separate steps. The Potara data window replaces
+       the three personalization choices immediately when X opens it. */
     sTabOf[sNow] += ((want ? 1.0f : 0.0f) - sTabOf[sNow]) * 0.2f;
-    if (sTabOf[sNow] > 0.01f) {
+    if (sV.state == CHARSEL_ST_COLOR && sTabOf[sNow] > 0.01f) {
         f32 t = sTabOf[sNow];
         f32 e = t * t * (3.0f - 2.0f * t);
         s32 i;
 
         if (tabY > 0.0f) {
-            y = tabY; /* (in a half: over the roster) */
+            y = tabY;
         }
         sShift = (1.0f - e) * (x1 - x0 + 14.0f) * (stack && sNow == 0 ? -1.0f : 1.0f);
         sAlpha = e;
         Cs_Glass(x0 - Cs_UnitsAcross(4.0f), y - 4.0f, x1 + Cs_UnitsAcross(4.0f), y + 188.0f, 6.0f, CS_GLASS_TOP, CS_GLASS_LOW, CS_GLASS_GOLD);
-        if (sV.state == CHARSEL_ST_COLOR) {
+
+        {
             s32 nodeIds[71];
             f32 nodeX[71], nodeY[71];
             s32 nodeCount = DragonLRModernRoster_PreviewGetNodePositions(
@@ -811,7 +812,7 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
             s32 pelvis = -1;
             char digit[2];
 
-            /* Node 7 is the fixed placement marker for both costume indicators. */
+            /* Node 7 remains the fixed anchor for both costume indicators. */
             for (i = 0; i < nodeCount; i++) {
                 if (nodeIds[i] == 7) {
                     pelvis = i;
@@ -822,49 +823,51 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
                 f32 cx = nodeX[pelvis] + sShift;
                 f32 cy = nodeY[pelvis] + 14.0f;
 
-                /* Single 58x58 costume indicator; the number follows the active costume. */
                 Ps_Sprite(TBO_ROSTER_COLOR, cx - 29.0f, cy - 29.0f,
                           cx + 29.0f, cy + 29.0f,
-                          0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, 0x80);
+                          0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, (s32)(0x80 * e));
                 digit[0] = (char)('1' + sV.color);
                 digit[1] = 0;
                 Cs_Text(cx, cy - 9.0f, digit, 0.95f, 40.0f, 1,
                         Ps_Rgba(255, 255, 255, 0x80), Ps_Rgba(0xC8, 0xDC, 0xFF, 0x80));
 
-                /* Damaged uses the same fixed anchor and the same 58x58 dimensions. */
                 if (sV.damaged) {
                     Ps_Sprite(TBO_ROSTER_DAMAGED, cx - 29.0f, cy + 31.0f,
                               cx + 29.0f, cy + 89.0f,
-                              0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, 0x80);
+                              0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, (s32)(0x80 * e));
                 }
             }
-        } else {
-            y = Cs_Heading(x0, x1, y, W_CUSTOM);
-            for (i = 0; i < sV.plateCount && i < 3; i++) {
-                f32 rowY = y + (f32)i * 34.0f;
+        }
+        sShift = 0.0f;
+        sAlpha = 1.0f;
+    } else if (sV.state == CHARSEL_ST_ITEMSET && sTabOf[sNow] > 0.01f) {
+        f32 t = sTabOf[sNow];
+        f32 e = t * t * (3.0f - 2.0f * t);
+        f32 panelX = sSplit ? (sNow == 0 ? 8.0f : 266.0f) : 8.0f;
+        f32 panelW = sSplit ? 238.0f : 256.0f;
+        f32 panelY = 18.0f;
+        f32 rowH = 64.0f;
+        f32 gap = 8.0f;
+        s32 i;
 
-                Ps_Sprite(TBO_ROSTER_CUSTOM_IDLE, x0 + sShift, rowY, x1 + sShift, rowY + 29.0f,
-                          0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, 0x80);
-                if (i == sV.plate) {
-                    Ps_Sprite(TBO_ROSTER_CUSTOM_ACTIVE, x0 + sShift, rowY, x1 + sShift, rowY + 29.0f,
-                              0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, 0x80);
-                    Ps_Sprite(TBO_ROSTER_CUSTOM_ARROW, x1 - 23.0f + sShift, rowY + 4.0f,
-                              x1 - 5.0f + sShift, rowY + 22.0f,
-                              0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, 0x80);
-                    /* Four small arrows form a directional diamond around the active personalization row. */
-                    Ps_SpriteRotated(TBO_ROSTER_ARROW, (x0 + x1) * 0.5f + sShift, rowY - 7.0f,
-                                     8.0f, 8.0f, 0.0f, PS_PLAIN, 0x80);
-                    Ps_SpriteRotated(TBO_ROSTER_ARROW, x1 + 8.0f + sShift, rowY + 7.0f,
-                                     8.0f, 8.0f, 1.5707963f, PS_PLAIN, 0x80);
-                    Ps_SpriteRotated(TBO_ROSTER_ARROW, (x0 + x1) * 0.5f + sShift, rowY + 23.0f,
-                                     8.0f, 8.0f, 3.1415926f, PS_PLAIN, 0x80);
-                    Ps_SpriteRotated(TBO_ROSTER_ARROW, x0 - 8.0f + sShift, rowY + 7.0f,
-                                     8.0f, 8.0f, -1.5707963f, PS_PLAIN, 0x80);
-                }
-                Cs_Text((x0 + x1) * 0.5f, rowY + 7.0f, (char *)Cs_Words(W_C1 + i), 0.56f,
-                        x1 - x0 - 12.0f, 1, Ps_Rgba(255, 255, 255, 0x80),
-                        Ps_Rgba(0xC8, 0xDC, 0xFF, 0x80));
-            }
+        /* Player 1's choices sit at the upper-left; player 2's at the upper-right. */
+        sShift = (1.0f - e) * (panelW + 14.0f) * (sNow == 0 ? -1.0f : 1.0f);
+        sAlpha = e;
+        Cs_Glass(panelX - 4.0f, panelY - 5.0f,
+                 panelX + panelW + 4.0f, panelY + rowH * 3.0f + gap * 2.0f + 5.0f,
+                 8.0f, CS_GLASS_TOP, CS_GLASS_LOW, CS_GLASS_GOLD);
+
+        for (i = 0; i < sV.plateCount && i < 3; i++) {
+            f32 rowY = panelY + (rowH + gap) * (f32)i;
+            s32 selected = i == sV.plate;
+
+            Ps_Sprite(selected ? TBO_ROSTER_CUSTOM_ACTIVE : TBO_ROSTER_CUSTOM_IDLE,
+                      panelX, rowY, panelX + panelW, rowY + rowH,
+                      0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, (s32)(0x80 * e));
+            Cs_Text(panelX + panelW * 0.5f, rowY + 22.0f,
+                    (char *)Cs_Words(W_C1 + i), 0.78f, panelW - 24.0f, 1,
+                    Ps_Rgba(255, 255, 255, 0x80),
+                    selected ? Ps_Rgba(0xFF, 0xE8, 0xA0, 0x80) : Ps_Rgba(0xC8, 0xDC, 0xFF, 0x80));
         }
         sShift = 0.0f;
         sAlpha = 1.0f;
@@ -904,15 +907,15 @@ static void Cs_Foot(f32 at) {
 static void Cs_Items(s32 side) {
     ItemPanel *p = gItemPanel[side];
     s32 want = (p->flags & ITEMPANEL_SHOWN) && !(p->flags & ITEMPANEL_CLOSING);
-    f32 panelW = sSplit ? 236.0f : 360.0f;
-    f32 panelH = panelW / 1.805f;
+    f32 panelW = sSplit ? 248.0f : 456.0f;
+    f32 panelH = sSplit ? 156.0f : panelW / 1.805f;
     f32 cx = sSplit ? (side ? 384.0f : 128.0f) : 256.0f;
     f32 x0 = cx - panelW * 0.5f;
     f32 x1 = cx + panelW * 0.5f;
-    f32 y0 = sSplit ? 145.0f : 112.0f;
+    f32 y0 = sSplit ? 142.0f : 94.0f;
     f32 rowTop;
     f32 rowStep;
-    f32 textScale = sSplit ? 0.34f : 0.52f;
+    f32 textScale = sSplit ? 0.40f : 0.68f;
     f32 e;
     s32 i;
     char line[96];
