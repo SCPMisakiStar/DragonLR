@@ -1245,6 +1245,34 @@ void PortCharSel_Draw(void) {
                     Cs_Rect(rx - 3.0f, ry - 3.0f, rx + 3.0f, ry + 3.0f, rootColor, rootColor);
                     Cs_Rect(bx - 1.5f, by - 1.5f, bx + 1.5f, by + 1.5f, bottomColor, bottomColor);
                 }
+
+                {
+                    s32 nodeIds[71];
+                    f32 nodeX[71], nodeY[71];
+                    s32 nodeCount = DragonLRModernRoster_PreviewGetNodeMarkers(
+                        i, nodeIds, nodeX, nodeY, 71);
+                    s32 n;
+
+                    for (n = 0; n < nodeCount; n++) {
+                        s32 bit;
+                        u32 markerColor = Ps_Rgba(
+                            (u8)(64 + ((nodeIds[n] * 73) % 192)),
+                            (u8)(64 + ((nodeIds[n] * 109) % 192)),
+                            (u8)(64 + ((nodeIds[n] * 151) % 192)), 0xE0);
+
+                        /* The centre square marks the joint; seven tiny squares encode its node ID. */
+                        Cs_Rect(nodeX[n] - 1.5f, nodeY[n] - 1.5f,
+                                nodeX[n] + 1.5f, nodeY[n] + 1.5f,
+                                markerColor, markerColor);
+                        for (bit = 6; bit >= 0; bit--) {
+                            f32 bitX = nodeX[n] + 2.5f + (6 - bit) * 1.8f;
+                            u32 bitColor = (nodeIds[n] & (1 << bit))
+                                ? markerColor : Ps_Rgba(0x18, 0x24, 0x38, 0xA0);
+                            Cs_Rect(bitX, nodeY[n] - 0.7f, bitX + 1.4f, nodeY[n] + 0.7f,
+                                    bitColor, bitColor);
+                        }
+                    }
+                }
             }
         }
     }
