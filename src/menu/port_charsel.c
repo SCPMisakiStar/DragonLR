@@ -83,6 +83,7 @@ static PORT_HOST f32 sYawOf[2];
 static PORT_HOST f32 sLegacyLeft[PAD_COUNT][2];
 static PORT_HOST f32 sLegacyRawLeft[PAD_COUNT][2];
 static PORT_HOST s32 sLegacyLeftMuted;
+static PORT_HOST s32 sNodeInspectIndex[2]; /* -1 = all nodes; otherwise the one node shown */
 
 static s32 Cs_CursorSides(void) {
     /* VS CPU has a second selection cursor too; only its input is controlled by the game. */
@@ -939,6 +940,7 @@ void PortCharSel_Begin(s32 allow) {
         sWantChara[i] = sWantCostume[i] = sShownChara[i] = sShownCostume[i] = -1;
         sRest[i] = 0;
         sYawOf[i] = 0.0f;
+        sNodeInspectIndex[i] = -1;
         sTabOf[i] = 0.0f;
         sItemOf[i] = 0.0f;
         sFormOf[i] = 0.0f;
@@ -1260,18 +1262,32 @@ void PortCharSel_Draw(void) {
                             (u8)(64 + ((nodeIds[n] * 109) % 192)),
                             (u8)(64 + ((nodeIds[n] * 151) % 192)), 0xE0);
 
+                        s32 markerPad = (sSplit || Port_NetSession()) ? sViews[i].side : 0;
+                        /* L1 steps through the node IDs; after the last one, all markers return. */
+                        if (gPad[markerPad].pressed & PAD_L1) {
+                            if (sNodeInspectIndex[i] < 0) {
+                                sNodeInspectIndex[i] = 0;
+                            } else {
+                                sNodeInspectIndex[i]++;
+                            }
+                            if (sNodeInspectIndex[i] >= nodeCount) {
+                                sNodeInspectIndex[i] = -1;
+                            }
+                        }
                         /* The centre square marks the joint; seven larger squares encode its node ID.
                            Alternating the bit row above/below the joint helps nearby markers stay distinct. */
-                        f32 bitY = nodeY[n] + ((n & 1) ? 4.0f : -4.0f);
-                        Cs_Rect(nodeX[n] - 2.0f, nodeY[n] - 2.0f,
-                                nodeX[n] + 2.0f, nodeY[n] + 2.0f,
-                                markerColor, markerColor);
-                        for (bit = 6; bit >= 0; bit--) {
-                            f32 bitX = nodeX[n] + 2.5f + (6 - bit) * 2.6f;
-                            u32 bitColor = (nodeIds[n] & (1 << bit))
-                                ? markerColor : Ps_Rgba(0x18, 0x24, 0x38, 0xA0);
-                            Cs_Rect(bitX, bitY - 1.0f, bitX + 2.0f, bitY + 1.0f,
-                                    bitColor, bitColor);
+                        if (sNodeInspectIndex[i] < 0 || sNodeInspectIndex[i] == n) {
+                            f32 bitY = nodeY[n] + ((n & 1) ? 5.5f : -5.5f);
+                            Cs_Rect(nodeX[n] - 3.0f, nodeY[n] - 3.0f,
+                                    nodeX[n] + 3.0f, nodeY[n] + 3.0f,
+                                    markerColor, markerColor);
+                            for (bit = 6; bit >= 0; bit--) {
+                                f32 bitX = nodeX[n] + 3.5f + (6 - bit) * 3.8f;
+                                u32 bitColor = (nodeIds[n] & (1 << bit))
+                                    ? markerColor : Ps_Rgba(0x18, 0x24, 0x38, 0xA0);
+                                Cs_Rect(bitX, bitY - 1.5f, bitX + 3.0f, bitY + 1.5f,
+                                        bitColor, bitColor);
+                            }
                         }
                     }
                 }
