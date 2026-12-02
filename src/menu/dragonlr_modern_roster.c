@@ -440,31 +440,6 @@ static void DragonLRRosterPreview_FitObject(DragonLRRosterPreviewPlayer *player,
                                : 0.0f;
     }
 
-    /* Store the bounds after applying the same scale and vertical offset used
-       by PlaceObject, so the diagnostic frame matches the visible preview. */
-    minX = 1000000.0f;
-    maxX = -1000000.0f;
-    minY = 1000000.0f;
-    maxY = -1000000.0f;
-    for (i = 0; i < 8; i++) {
-        f32 x = animObj->xf.pos.x +
-                (((i & 1) ? box->max[0] : box->min[0]) - animObj->xf.pos.x) * factor;
-        f32 y = animObj->xf.pos.y +
-                (((i & 2) ? box->max[1] : box->min[1]) - animObj->xf.pos.y) * factor +
-                slot->fitYOffset;
-        f32 z = animObj->xf.pos.z +
-                (((i & 4) ? box->max[2] : box->min[2]) - animObj->xf.pos.z) * factor;
-
-        DragonLRRosterPreview_Project(x, y, z, &screenX, &screenY);
-        if (screenX < minX) minX = screenX;
-        if (screenX > maxX) maxX = screenX;
-        if (screenY < minY) minY = screenY;
-        if (screenY > maxY) maxY = screenY;
-    }
-    slot->boundsMinX = minX;
-    slot->boundsMinY = minY;
-    slot->boundsMaxX = maxX;
-    slot->boundsMaxY = maxY;
     slot->fitReady = 1;
 }
 
