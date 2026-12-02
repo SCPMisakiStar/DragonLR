@@ -832,6 +832,54 @@ s32 DragonLRModernRoster_PreviewGetOrigins(s32 side,
     return 1;
 }
 
+s32 DragonLRModernRoster_PreviewGetNodeMarkers(s32 side, s32 *nodeIds,
+                                                        f32 *screenX, f32 *screenY,
+                                                        s32 capacity) {
+    DragonLRRosterPreviewPlayer *player;
+    DragonLRRosterPreviewSlot *slot;
+    BtlObj *obj;
+    BobjObj *animObj;
+    BobjBone *bone;
+    s32 count = 0;
+
+    if (!sRosterPreview.initialized || side < 0 || side >= DRAGONLR_PREVIEW_PLAYERS ||
+        nodeIds == NULL || screenX == NULL || screenY == NULL || capacity <= 0) {
+        return 0;
+    }
+    player = &sRosterPreview.player[side];
+    if (player->current < 0) {
+        return 0;
+    }
+    slot = &player->slot[player->current];
+    obj = BtlObj_Get(slot->objectId);
+    if (obj == NULL) {
+        return 0;
+    }
+    animObj = (BobjObj *)obj;
+    bone = animObj->mdl.nodes;
+    if (bone == NULL) {
+        return 0;
+    }
+
+    /* BobjBone records are linked by byte offsets; stop at the model's last record. */
+    while (count < capacity) {
+        BobjPart *part = BtlObj_GetNode(animObj, bone->id);
+        if (part != NULL) {
+            nodeIds[count] = bone->id;
+            DragonLRRosterPreview_Project(part->mtx.m[3][0],
+                                          part->mtx.m[3][1],
+                                          part->mtx.m[3][2],
+                                          &screenX[count], &screenY[count]);
+            count++;
+        }
+        if (bone->last != 0 || bone->next <= 0) {
+            break;
+        }
+        bone = (BobjBone *)((u8 *)bone + bone->next);
+    }
+    return count;
+}
+
 s32 DragonLRModernRoster_PreviewGetScreenBounds(s32 side,
                                                    f32 *left, f32 *top,
                                                    f32 *right, f32 *bottom) {
