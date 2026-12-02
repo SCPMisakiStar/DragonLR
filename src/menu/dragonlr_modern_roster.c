@@ -350,6 +350,12 @@ static void DragonLRRosterPreview_FitObject(DragonLRRosterPreviewPlayer *player,
     f32 screenY;
     f32 nextY;
     f32 slope;
+    f32 pelvisX;
+    f32 pelvisY;
+    f32 pelvisZ;
+    f32 pelvisScreenY;
+    s32 pelvisNodeId;
+    BobjPart *pelvisPart;
     s32 i;
 
     if (slot->fitReady || player->yOffset != 0.0f || player->scale > 1.10f) {
@@ -415,15 +421,43 @@ static void DragonLRRosterPreview_FitObject(DragonLRRosterPreviewPlayer *player,
         }
     }
 
-    DragonLRRosterPreview_Project(topX, topY, topZ, &screenX, &screenY);
-    topScreenY = screenY;
-    DragonLRRosterPreview_Project(topX, topY + 1.0f, topZ, &screenX, &nextY);
-    slope = nextY - topScreenY;
-
     slot->fitMultiplier = factor;
-    slot->fitYOffset = (slope < -0.0001f || slope > 0.0001f)
-                           ? (28.0f - topScreenY) / slope
-                           : 0.0f;
+
+    /*
+     * First-pass pelvis map from the three visually checked models:
+     * low (Chaoz) and medium (Android 16) use node 7; giant (Hildegarn) uses node 3.
+     * The IDs remain a per-model hypothesis, so a missing node falls back to head framing.
+     */
+    pelvisNodeId = maxY - minY <= 380.0f ? 7 : 3;
+    pelvisPart = BtlObj_GetNode(animObj, pelvisNodeId);
+    if (pelvisPart != NULL) {
+        pelvisX = animObj->xf.pos.x +
+                  (pelvisPart->mtx.m[3][0] - animObj->xf.pos.x) * factor;
+        pelvisY = animObj->xf.pos.y +
+                  (pelvisPart->mtx.m[3][1] - animObj->xf.pos.y) * factor;
+        pelvisZ = animObj->xf.pos.z +
+                  (pelvisPart->mtx.m[3][2] - animObj->xf.pos.z) * factor;
+        DragonLRRosterPreview_Project(pelvisX, pelvisY, pelvisZ,
+                                      &screenX, &pelvisScreenY);
+        DragonLRRosterPreview_Project(pelvisX, pelvisY + 1.0f, pelvisZ,
+                                      &screenX, &nextY);
+        slope = nextY - pelvisScreenY;
+        if (slope < -0.0001f || slope > 0.0001f) {
+            /* Keep the pelvis in the lower part of the preview, at 320/448 screen units. */
+            slot->fitYOffset = (320.0f - pelvisScreenY) / slope;
+        } else {
+            slot->fitYOffset = 0.0f;
+        }
+    } else {
+        /* Unknown skeleton layout: preserve the previous safe head-framing behavior. */
+        DragonLRRosterPreview_Project(topX, topY, topZ, &screenX, &screenY);
+        topScreenY = screenY;
+        DragonLRRosterPreview_Project(topX, topY + 1.0f, topZ, &screenX, &nextY);
+        slope = nextY - topScreenY;
+        slot->fitYOffset = (slope < -0.0001f || slope > 0.0001f)
+                               ? (28.0f - topScreenY) / slope
+                               : 0.0f;
+    }
 
     /* Store the bounds after applying the same scale and vertical offset used
        by PlaceObject, so the diagnostic frame matches the visible preview. */
