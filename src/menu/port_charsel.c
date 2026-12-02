@@ -1162,8 +1162,8 @@ void PortCharSel_Draw(void) {
     /* each fighter in the middle of the room next to its roster */
     if (sSplit) {
         Cs_Place(0);
-        middle[0] = 72.0f;
-        middle[1] = 440.0f;
+        middle[0] = 92.0f;
+        middle[1] = 420.0f;
     } else if (sNarrow) {
         Cs_Place(0);
         middle[0] = (CS_GRID_X + Cs_GridWidth() + 512.0f) * 0.5f;
