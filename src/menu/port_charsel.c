@@ -1400,7 +1400,7 @@ void PortCharSel_DrawStage(void) {
         s32 i;
         DragonLRModernRoster_PreviewSetMode(1);
         for (i = 0; i < 2; i++) {
-            DragonLRModernRoster_PreviewSetCharacter(i, sShownChara[i], sShownCostume[i], 0);
+            DragonLRModernRoster_PreviewSetCharacter(i, sShownChara[i], sShownCostume[i], sShownDamaged[i]);
             DragonLRModernRoster_PreviewSetPlacement(i, screenX[i], stageYaw[i], 1.25f, 1.20f);
         }
         DragonLRModernRoster_PreviewUpdate();
