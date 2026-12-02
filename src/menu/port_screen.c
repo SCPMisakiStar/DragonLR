@@ -239,6 +239,63 @@ void Ps_SpriteScreen(s32 id, f32 x0, f32 y0, f32 x1, f32 y1, f32 u0, f32 v0, f32
     Dma_EndDirect(p);
 }
 
+/* A textured quad rotated around its centre, in page units. The four vertices form a triangle strip. */
+void Ps_SpriteRotated(s32 id, f32 cx, f32 cy, f32 width, f32 height, f32 angle, u32 tint, s32 alpha) {
+    u64 *p;
+    f32 sx = Ps_X(cx);
+    f32 sy = Ps_Y(cy);
+    f32 hw = (Ps_X(cx + width * 0.5f) - Ps_X(cx - width * 0.5f)) * 0.5f;
+    f32 hh = (Ps_Y(cy + height * 0.5f) - Ps_Y(cy - height * 0.5f)) * 0.5f;
+    f32 co = cosf(angle);
+    f32 si = sinf(angle);
+    f32 dx[4] = {-hw, hw, -hw, hw};
+    f32 dy[4] = {-hh, -hh, hh, hh};
+    f32 u[4] = {0.0f, 1.0f, 0.0f, 1.0f};
+    f32 v[4] = {0.0f, 0.0f, 1.0f, 1.0f};
+    s32 i;
+
+    if (alpha <= 0 || width <= 0.0f || height <= 0.0f) return;
+    if (alpha > 0x80) alpha = 0x80;
+
+    p = Dma_BeginDirect();
+    p[0] = 1 | (1ULL << 15) | (1ULL << 58) | (12ULL << 60);
+    p[1] = 0x53535353535306E1ULL;
+    p += 2;
+    p[0] = 0x44;
+    p[1] = 0x42;
+    p += 2;
+    p[0] = 0x60;
+    p[1] = 0x14;
+    p += 2;
+    p[0] = 0x30000;
+    p[1] = 0x47;
+    p += 2;
+    p[0] = 5;
+    p[1] = 0x08;
+    p += 2;
+    p[0] = 1 | (1ULL << 15) | (1ULL << 58) | (8ULL << 60);
+    p[1] = 0x535306E1;
+    p += 2;
+    p[0] = (u64)(tint & 0xFFFFFF) | ((u64)alpha << 24);
+    p[1] = 0;
+    p += 2;
+    p[0] = 1ULL | (1ULL << 14) | ((u64)TBO_PSM << 20) | (10ULL << 26) | (10ULL << 30) |
+           (1ULL << 34) | ((u64)(id & 0x3FFF) << 37);
+    p[1] = 0x156;
+    p += 2;
+    p[0] = 0x154;
+    p[1] = 0x00;
+    p += 2;
+    for (i = 0; i < 4; i++) {
+        f32 x = sx + dx[i] * co - dy[i] * si;
+        f32 y = sy + dx[i] * si + dy[i] * co;
+        p[0] = (u64)Ps_Uv(u[i]) | ((u64)Ps_Uv(v[i]) << 16);
+        p[1] = (u64)((s32)(x * 16.0f) + 0x7000) | ((u64)((s32)(y * 16.0f) + 0x7200) << 16);
+        p += 2;
+    }
+    Dma_EndDirect(p);
+}
+
 /* The same over a box of the page. */
 void Ps_Sprite(s32 id, f32 x0, f32 y0, f32 x1, f32 y1, f32 u0, f32 v0, f32 u1, f32 v1, u32 tint, s32 alpha) {
     Ps_SpriteScreen(id, Ps_X(x0), Ps_Y(y0), Ps_X(x1), Ps_Y(y1), u0, v0, u1, v1, tint, alpha);
