@@ -1,6 +1,6 @@
 #version 450
 // GS primitive, vertex stage: frame-buffer pixels to clip space. x, y arrive in GS pixels (0..1024 covers the
-// whole render target), z already scaled to 0..1.
+// whole render target), z normally scaled to 0..1.
 layout(location = 0) in vec3 inPos;
 layout(location = 1) in vec4 inColor;
 layout(location = 2) in vec3 inStq;
