@@ -879,9 +879,15 @@ static void Cs_Foot(f32 at) {
 static void Cs_Items(s32 side) {
     ItemPanel *p = gItemPanel[side];
     s32 want = (p->flags & ITEMPANEL_SHOWN) && !(p->flags & ITEMPANEL_CLOSING);
-    f32 x1 = sSplit && side == 0 ? 250.0f : 502.0f;
-    f32 x0 = x1 - Cs_UnitsAcross(sSplit ? 235.0f : 300.0f);
-    f32 y = 48.0f;
+    f32 panelW = sSplit ? 236.0f : 360.0f;
+    f32 panelH = panelW / 1.805f;
+    f32 cx = sSplit ? (side ? 384.0f : 128.0f) : 256.0f;
+    f32 x0 = cx - panelW * 0.5f;
+    f32 x1 = cx + panelW * 0.5f;
+    f32 y0 = sSplit ? 145.0f : 112.0f;
+    f32 rowTop;
+    f32 rowStep;
+    f32 textScale = sSplit ? 0.34f : 0.52f;
     f32 e;
     s32 i;
     char line[96];
@@ -892,53 +898,61 @@ static void Cs_Items(s32 side) {
     }
     e = sItemOf[side] * sItemOf[side] * (3.0f - 2.0f * sItemOf[side]);
     sAlpha = e;
-    if (sSplit) {
-        Cs_Rect(side ? 256.0f : 0.0f, 0.0f, side ? 512.0f : 256.0f, 448.0f, Ps_Rgba(0x02, 0x08, 0x20, 0x48), Ps_Rgba(0x02, 0x08, 0x20, 0x58));
-    } else {
-        Cs_Rect(0.0f, 0.0f, 512.0f, 448.0f, Ps_Rgba(0x02, 0x08, 0x20, 0x48), Ps_Rgba(0x02, 0x08, 0x20, 0x58));
-    }
-    sShift = (1.0f - e) * (x1 - x0 + 14.0f) * (sSplit && side == 0 ? -1.0f : 1.0f);
-    Cs_Glass(x0 - Cs_UnitsAcross(6.0f), y - 8.0f, x1 + Cs_UnitsAcross(6.0f), y + 352.0f, 8.0f, Ps_Rgba(0x12, 0x40, 0xA8, 0x78), Ps_Rgba(0x04, 0x16, 0x58, 0x7C), CS_GLASS_LINE);
-    Cs_Title(x0, y - 8.0f, (char *)Cs_Words(W_NORMAL + (p->set >= 0 && p->set <= 3 ? p->set : 0)), 0.8f, (x1 - x0) * 0.5f, 0);
-    /* how many of the slots the items take */
+    sShift = (1.0f - e) * (panelW + 14.0f) * (sSplit && side == 0 ? -1.0f : 1.0f);
+
+    /* The new art owns the panel and all seven Potara rows. The eighth slot is the character type, not Back. */
+    Ps_Sprite(TBO_ROSTER_DATA, x0 + sShift, y0, x1 + sShift, y0 + panelH,
+              0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, (s32)(0x80 * e));
+
+    Cs_Text(cx + sShift, y0 + panelH * 0.105f,
+            (char *)Cs_Words(W_NORMAL + (p->set >= 0 && p->set <= 3 ? p->set : 0)),
+            sSplit ? 0.48f : 0.68f, panelW * 0.72f, 1,
+            Ps_Rgba(0xFF, 0xEC, 0xA8, 0x80), Ps_Rgba(0xFF, 0xC0, 0x50, 0x80));
     snprintf(line, sizeof(line), "%d / %d", (int)p->used, (int)p->limit);
-    Cs_Text(x1, y - 6.0f, line, 0.7f, 0.0f, 2, Ps_Rgba(0xFF, 0xEC, 0xA8, 0x80), Ps_Rgba(0xFF, 0xC0, 0x50, 0x80));
-    y += 24.0f;
-    for (i = 0; i < ITEMPANEL_ROWS; i++) {
+    Cs_Text(x1 - 10.0f + sShift, y0 + panelH * 0.105f, line, sSplit ? 0.38f : 0.56f,
+            0.0f, 2, Ps_Rgba(0xFF, 0xEC, 0xA8, 0x80), Ps_Rgba(0xFF, 0xC0, 0x50, 0x80));
+
+    rowTop = y0 + panelH * 0.245f;
+    rowStep = panelH * 0.094f;
+    for (i = 0; i < 7; i++) {
         s32 id = p->item.id[i];
         s32 lit = p->cursor == i;
-        s32 usable = i < p->count || i == ITEMPANEL_BACK;
+        s32 usable = i < p->count;
+        f32 rowY = rowTop + (f32)i * rowStep;
 
         line[0] = 0;
-        if (i == ITEMPANEL_BACK) {
-            Ps_Copy(line, Cs_Words(W_BACK), sizeof(line));
-        } else if (id != 0) {
+        if (id != 0) {
             Cs_Line(line, sizeof(line), (u32 *)p->text[2], id - 1);
         } else if (usable) {
             Ps_Copy(line, Cs_Words(W_EMPTY), sizeof(line));
         }
-        if (!usable) {
-            f32 keep = sAlpha;
-
-            sAlpha = keep * 0.4f;
-            Cs_Choice(x0, x1, y, 34.0f, line, 0, 0, 0.56f);
-            sAlpha = keep;
-        } else {
-            Cs_Choice(x0, x1, y, 34.0f, line, lit, lit, 0.56f);
+        if (lit && usable) {
+            Cs_Frame(x0 + 8.0f + sShift, rowY - rowStep * 0.35f,
+                     x1 - 8.0f + sShift, rowY + rowStep * 0.55f, 1.5f,
+                     Ps_Rgba(0xFF, 0xD8, 0x50, (s32)(0x70 * e)));
         }
-        /* its cost in slots, as pips */
-        if (i != ITEMPANEL_BACK && id != 0) {
+        Cs_Text(x0 + 22.0f + sShift, rowY, line, textScale,
+                panelW - 48.0f, 0, Ps_Rgba(255, 255, 255, (s32)(0x80 * e)),
+                Ps_Rgba(0xC8, 0xDC, 0xFF, (s32)(0x80 * e)));
+        if (id != 0 && usable) {
             s32 cost = p->items[id - 1].slots;
             s32 n;
-
             for (n = 0; n < cost && n < 7; n++) {
-                f32 px = x1 - Cs_UnitsAcross(22.0f) - n * Cs_UnitsAcross(9.0f);
-
-                Cs_Rect(px, y + 13.0f, px + Cs_UnitsAcross(6.0f), y + 21.0f, Ps_Rgba(0xFF, 0xE4, 0x90, 0x80), Ps_Rgba(0xE0, 0x90, 0x20, 0x80));
+                f32 px = x1 - 22.0f - n * (sSplit ? 5.0f : 8.0f);
+                f32 pip = sSplit ? 3.0f : 5.0f;
+                Cs_Rect(px + sShift, rowY - pip * 0.5f, px + pip + sShift, rowY + pip * 0.5f,
+                        Ps_Rgba(0xFF, 0xE4, 0x90, (s32)(0x80 * e)),
+                        Ps_Rgba(0xE0, 0x90, 0x20, (s32)(0x80 * e)));
             }
         }
-        y += 36.0f;
     }
+
+    /* The separate lower plate in datos.png is reserved for the fighter's type. */
+    Cs_Text(cx + sShift, y0 + panelH * 0.925f, "TIPO DE PERSONAJE",
+            sSplit ? 0.34f : 0.46f, panelW * 0.72f, 1,
+            Ps_Rgba(0xFF, 0xEC, 0xA8, (s32)(0x80 * e)),
+            Ps_Rgba(0xC8, 0xDC, 0xFF, (s32)(0x80 * e)));
+
     sShift = 0.0f;
     sAlpha = 1.0f;
 }
@@ -1423,6 +1437,14 @@ void PortCharSel_DrawItems(void) {
         Cs_Items(sViews[i].side);
     }
     sRed = 0;
+    /* ItemHelp_Draw follows this hook in menu_c_e.c, so the artwork is behind its original text. */
+    for (i = 0; i < (sSplit ? 2 : 1); i++) {
+        if (sViews[i].state == CHARSEL_ST_ITEMINFO) {
+            Ps_Sprite(TBO_ROSTER_DESCRIPTION, 8.0f, 86.0f, 504.0f, 354.0f,
+                      0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, 0x80);
+            break;
+        }
+    }
     Font_FlushAll();
 }
 
