@@ -1253,8 +1253,20 @@ void PortCharSel_Draw(void) {
                     f32 nodeX[71], nodeY[71];
                     s32 nodeCount = DragonLRModernRoster_PreviewGetNodeMarkers(
                         i, nodeIds, nodeX, nodeY, 71);
+                    s32 markerPad = (sSplit || Port_NetSession()) ? sViews[i].side : 0;
                     s32 n;
 
+                    /* L1 steps once per frame through the node IDs; after the last one, all return. */
+                    if (gPad[markerPad].pressed & PAD_L1) {
+                        if (sNodeInspectIndex[i] < 0) {
+                            sNodeInspectIndex[i] = 0;
+                        } else {
+                            sNodeInspectIndex[i]++;
+                        }
+                        if (sNodeInspectIndex[i] >= nodeCount) {
+                            sNodeInspectIndex[i] = -1;
+                        }
+                    }
                     for (n = 0; n < nodeCount; n++) {
                         s32 bit;
                         u32 markerColor = Ps_Rgba(
@@ -1262,18 +1274,6 @@ void PortCharSel_Draw(void) {
                             (u8)(64 + ((nodeIds[n] * 109) % 192)),
                             (u8)(64 + ((nodeIds[n] * 151) % 192)), 0xE0);
 
-                        s32 markerPad = (sSplit || Port_NetSession()) ? sViews[i].side : 0;
-                        /* L1 steps through the node IDs; after the last one, all markers return. */
-                        if (gPad[markerPad].pressed & PAD_L1) {
-                            if (sNodeInspectIndex[i] < 0) {
-                                sNodeInspectIndex[i] = 0;
-                            } else {
-                                sNodeInspectIndex[i]++;
-                            }
-                            if (sNodeInspectIndex[i] >= nodeCount) {
-                                sNodeInspectIndex[i] = -1;
-                            }
-                        }
                         /* The centre square marks the joint; seven larger squares encode its node ID.
                            Alternating the bit row above/below the joint helps nearby markers stay distinct. */
                         if (sNodeInspectIndex[i] < 0 || sNodeInspectIndex[i] == n) {
