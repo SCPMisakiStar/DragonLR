@@ -618,7 +618,7 @@ s32 DragonLRModernRoster_PreviewInit(void) {
         sRosterPreview.player[i].slot[1].objectId = -1;
         sRosterPreview.player[i].wantedChara = -1;
         sRosterPreview.player[i].screenX = i == 0 ? 80.0f : 432.0f;
-        sRosterPreview.player[i].yaw = i == 0 ? -1.5707963f : 1.5707963f;
+        sRosterPreview.player[i].yaw = 0.0f;
         sRosterPreview.player[i].scale = 1.0f;
         sRosterPreview.player[i].placementValid = 1;
     }
