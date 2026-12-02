@@ -805,22 +805,48 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
         sAlpha = e;
         Cs_Glass(x0 - Cs_UnitsAcross(4.0f), y - 4.0f, x1 + Cs_UnitsAcross(4.0f), y + 188.0f, 6.0f, CS_GLASS_TOP, CS_GLASS_LOW, CS_GLASS_GOLD);
         if (sV.state == CHARSEL_ST_COLOR) {
-            y = Cs_Heading(x0, x1, y, W_COSTUME);
-            for (i = 0; i < sV.colorCount && i < 4; i++) {
-                f32 w = (x1 - x0) / (f32)(sV.colorCount > 0 ? sV.colorCount : 1);
-                f32 cx = x0 + w * ((f32)i + 0.5f);
-                char digit[2];
+            s32 nodeIds[71];
+            f32 nodeX[71], nodeY[71];
+            s32 nodeCount = DragonLRModernRoster_PreviewGetNodeMarkers(
+                sNow, nodeIds, nodeX, nodeY, 71);
+            s32 pelvis = -1;
+            char digit[2];
 
-                if (sV.damaged && i == sV.color) {
-                    Ps_Sprite(TBO_ROSTER_DAMAGED, cx - 15.0f + sShift, y, cx + 15.0f + sShift, y + 30.0f,
+            /* Anchor the single costume badge to the model's pelvis (Android 16 uses node 7).
+               Node 3 is the established pelvis fallback for the giant skeleton layout. */
+            for (i = 0; i < nodeCount; i++) {
+                if (nodeIds[i] == 7) {
+                    pelvis = i;
+                    break;
+                }
+            }
+            if (pelvis < 0) {
+                for (i = 0; i < nodeCount; i++) {
+                    if (nodeIds[i] == 3) {
+                        pelvis = i;
+                        break;
+                    }
+                }
+            }
+            if (pelvis >= 0) {
+                f32 cx = nodeX[pelvis] + sShift;
+                f32 cy = nodeY[pelvis] + 14.0f;
+
+                /* One larger costume plate; its number is the currently selected costume. */
+                Ps_Sprite(TBO_ROSTER_COLOR, cx - 24.0f, cy - 24.0f,
+                          cx + 24.0f, cy + 24.0f,
+                          0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, 0x80);
+                digit[0] = (char)('1' + sV.color);
+                digit[1] = 0;
+                Cs_Text(cx, cy - 9.0f, digit, 0.95f, 40.0f, 1,
+                        Ps_Rgba(255, 255, 255, 0x80), Ps_Rgba(0xC8, 0xDC, 0xFF, 0x80));
+
+                /* Keep the damaged label separate, immediately below the costume plate. */
+                if (sV.damaged) {
+                    Ps_Sprite(TBO_ROSTER_DAMAGED, cx - 34.0f, cy + 25.0f,
+                              cx + 34.0f, cy + 47.0f,
                               0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, 0x80);
                 }
-                Ps_Sprite(TBO_ROSTER_COLOR, cx - 15.0f + sShift, y, cx + 15.0f + sShift, y + 30.0f,
-                          0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, i == sV.color ? 0x80 : 0x58);
-                digit[0] = (char)('1' + i);
-                digit[1] = 0;
-                Cs_Text(cx, y + 7.0f, digit, 0.68f, 24.0f, 1,
-                        Ps_Rgba(255, 255, 255, 0x80), Ps_Rgba(0xC8, 0xDC, 0xFF, 0x80));
             }
         } else {
             y = Cs_Heading(x0, x1, y, W_CUSTOM);
