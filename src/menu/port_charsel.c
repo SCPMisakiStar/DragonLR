@@ -835,6 +835,15 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
                     Ps_Sprite(TBO_ROSTER_CUSTOM_ARROW, x1 - 23.0f + sShift, rowY + 4.0f,
                               x1 - 5.0f + sShift, rowY + 22.0f,
                               0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, 0x80);
+                    /* Four small arrows form a directional diamond around the active personalization row. */
+                    Ps_SpriteRotated(TBO_ROSTER_ARROW, (x0 + x1) * 0.5f + sShift, rowY - 7.0f,
+                                     10.0f, 10.0f, 0.0f, PS_PLAIN, 0x80);
+                    Ps_SpriteRotated(TBO_ROSTER_ARROW, (x0 + x1) * 0.5f + 7.0f + sShift, rowY + 7.0f,
+                                     10.0f, 10.0f, 1.5707963f, PS_PLAIN, 0x80);
+                    Ps_SpriteRotated(TBO_ROSTER_ARROW, (x0 + x1) * 0.5f + sShift, rowY + 21.0f,
+                                     10.0f, 10.0f, 3.1415926f, PS_PLAIN, 0x80);
+                    Ps_SpriteRotated(TBO_ROSTER_ARROW, (x0 + x1) * 0.5f - 7.0f + sShift, rowY + 7.0f,
+                                     10.0f, 10.0f, -1.5707963f, PS_PLAIN, 0x80);
                 }
                 Cs_Text((x0 + x1) * 0.5f, rowY + 7.0f, (char *)Cs_Words(W_C1 + i), 0.56f,
                         x1 - x0 - 12.0f, 1, Ps_Rgba(255, 255, 255, 0x80),
