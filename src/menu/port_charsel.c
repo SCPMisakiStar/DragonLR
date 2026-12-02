@@ -1111,6 +1111,37 @@ static void Cs_Place(s32 side) {
     }
 }
 
+/* Draw a number as ten binary squares: bright = 1, dark = 0. The row's
+   colour identifies the measurement; no font or text renderer is involved. */
+static u32 Cs_DiagnosticEncode(f32 value, f32 bias) {
+    value += bias;
+    if (value < 0.0f) value = 0.0f;
+    if (value > 1023.0f) value = 1023.0f;
+    return (u32)(value + 0.5f);
+}
+
+static void Cs_DiagnosticBits(f32 right, f32 top, const u32 *values,
+                              const u32 *colors) {
+    const f32 cell = 4.5f;
+    const f32 step = 5.5f;
+    const f32 rowStep = 6.2f;
+    const u32 empty = Ps_Rgba(0x18, 0x24, 0x38, 0xA0);
+    s32 row;
+
+    for (row = 0; row < 8; row++) {
+        f32 y = top + row * rowStep;
+        f32 x = right - 66.0f;
+        s32 bit;
+
+        Cs_Rect(x, y, x + cell, y + cell, colors[row], colors[row]);
+        for (bit = 9; bit >= 0; bit--) {
+            f32 bx = x + 7.0f + (9 - bit) * step;
+            u32 color = (values[row] & (1u << bit)) ? colors[row] : empty;
+            Cs_Rect(bx, y, bx + cell, y + cell, color, color);
+        }
+    }
+}
+
 /* In the screen's Draw's place. */
 void PortCharSel_Draw(void) {
     f32 middle[2];
@@ -1168,34 +1199,51 @@ void PortCharSel_Draw(void) {
             DragonLRModernRoster_PreviewSetMode(sSplit);
             DragonLRModernRoster_PreviewUpdate();
             DragonLRModernRoster_PreviewDraw();
-            /* Temporary diagnostics: actual projected model bounds before the current fit scale. */
+            /* Shape-only diagnostics: projected bounds, reference points and binary measurements. */
             for (i = 0; i < sides; i++) {
                 s32 chara;
                 f32 width, height, factor;
-                char line[80];
                 f32 ox, oy, rx, ry, bx, by;
                 f32 left, top, right, bottom;
                 f32 diagX = sSplit ? (i == 0 ? 246.0f : 500.0f) : 505.0f;
-                if (DragonLRModernRoster_PreviewGetFit(i, &chara, &width, &height, &factor)) {
-                    snprintf(line, sizeof(line), "ID%d W%d H%d F%d%%", (int)chara, (int)(width + 0.5f), (int)(height + 0.5f), (int)(factor * 100.0f + 0.5f));
-                    Cs_Text(diagX, 22.0f, line, 0.45f, 0.0f, 2,
-                            Ps_Rgba(0xFF, 0xF0, 0xB0, 0x80), Ps_Rgba(0xFF, 0xD0, 0x70, 0x80));
-                }
-                if (DragonLRModernRoster_PreviewGetScreenBounds(i, &left, &top, &right, &bottom)) {
-                    snprintf(line, sizeof(line), "L%d T%d R%d B%d", (int)(left + 0.5f), (int)(top + 0.5f), (int)(right + 0.5f), (int)(bottom + 0.5f));
-                    Cs_Text(diagX, 34.0f, line, 0.42f, 0.0f, 2,
-                            Ps_Rgba(0xA0, 0xE8, 0xFF, 0x80), Ps_Rgba(0x70, 0xC8, 0xFF, 0x80));
+                if (DragonLRModernRoster_PreviewGetFit(i, &chara, &width, &height, &factor) &&
+                    DragonLRModernRoster_PreviewGetScreenBounds(i, &left, &top, &right, &bottom)) {
+                    u32 values[8];
+                    u32 colors[8];
+                    u32 boundsColor = Ps_Rgba(0xD0, 0xB0, 0xFF, 0xA0);
+
+                    values[0] = Cs_DiagnosticEncode((f32)chara, 0.0f);
+                    values[1] = Cs_DiagnosticEncode(width, 0.0f);
+                    values[2] = Cs_DiagnosticEncode(height, 0.0f);
+                    values[3] = Cs_DiagnosticEncode(factor * 100.0f, 0.0f);
+                    values[4] = Cs_DiagnosticEncode(left, 512.0f);
+                    values[5] = Cs_DiagnosticEncode(top, 512.0f);
+                    values[6] = Cs_DiagnosticEncode(right, 512.0f);
+                    values[7] = Cs_DiagnosticEncode(bottom, 512.0f);
+                    colors[0] = Ps_Rgba(0xF0, 0xF0, 0xF0, 0xA0); /* ID */
+                    colors[1] = Ps_Rgba(0xFF, 0xA0, 0x40, 0xA0); /* width */
+                    colors[2] = Ps_Rgba(0x80, 0xF0, 0x80, 0xA0); /* height */
+                    colors[3] = Ps_Rgba(0xFF, 0x70, 0xB0, 0xA0); /* fit percent */
+                    colors[4] = Ps_Rgba(0x40, 0xE8, 0xFF, 0xA0); /* left */
+                    colors[5] = Ps_Rgba(0x70, 0xA0, 0xFF, 0xA0); /* top */
+                    colors[6] = Ps_Rgba(0xC0, 0x80, 0xFF, 0xA0); /* right */
+                    colors[7] = Ps_Rgba(0xFF, 0xE0, 0x40, 0xA0); /* bottom */
+
+                    Cs_Frame(left, top, right, bottom, 2.0f, boundsColor);
+                    Cs_DiagnosticBits(diagX, 8.0f, values, colors);
                 }
                 if (DragonLRModernRoster_PreviewGetOrigins(i, &ox, &oy, &rx, &ry, &bx, &by)) {
-                    u32 originColor = Ps_Rgba(0xFF, 0x40, 0x40, 0x80);
-                    u32 rootColor = Ps_Rgba(0x40, 0xE8, 0xFF, 0x80);
-                    u32 bottomColor = Ps_Rgba(0xFF, 0xE0, 0x40, 0x80);
-                    Cs_Rect(ox - 3.0f, oy - 3.0f, ox + 3.0f, oy + 3.0f, originColor, originColor);
+                    u32 originColor = Ps_Rgba(0xFF, 0x40, 0x40, 0xA0);
+                    u32 rootColor = Ps_Rgba(0x40, 0xE8, 0xFF, 0xA0);
+                    u32 bottomColor = Ps_Rgba(0xFF, 0xE0, 0x40, 0xA0);
+
+                    /* Red is a hollow square so it remains visible if O and R overlap. */
+                    Cs_Rect(ox - 5.0f, oy - 5.0f, ox + 5.0f, oy - 3.5f, originColor, originColor);
+                    Cs_Rect(ox - 5.0f, oy + 3.5f, ox + 5.0f, oy + 5.0f, originColor, originColor);
+                    Cs_Rect(ox - 5.0f, oy - 3.5f, ox - 3.5f, oy + 3.5f, originColor, originColor);
+                    Cs_Rect(ox + 3.5f, oy - 3.5f, ox + 5.0f, oy + 3.5f, originColor, originColor);
                     Cs_Rect(rx - 3.0f, ry - 3.0f, rx + 3.0f, ry + 3.0f, rootColor, rootColor);
-                    Cs_Rect(bx - 3.0f, by - 3.0f, bx + 3.0f, by + 3.0f, bottomColor, bottomColor);
-                    Cs_Text(ox + 4.0f, oy - 5.0f, "O", 0.42f, 0.0f, 0, originColor, originColor);
-                    Cs_Text(rx + 4.0f, ry - 5.0f, "R", 0.42f, 0.0f, 0, rootColor, rootColor);
-                    Cs_Text(bx + 4.0f, by - 5.0f, "B", 0.42f, 0.0f, 0, bottomColor, bottomColor);
+                    Cs_Rect(bx - 1.5f, by - 1.5f, bx + 1.5f, by + 1.5f, bottomColor, bottomColor);
                 }
             }
         }
