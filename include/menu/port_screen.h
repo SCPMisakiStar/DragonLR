@@ -45,6 +45,7 @@ f32 Ps_Y(f32 y);
 u32 Ps_Uv(f32 t);
 void Ps_SpriteScreen(s32 id, f32 x0, f32 y0, f32 x1, f32 y1, f32 u0, f32 v0, f32 u1, f32 v1, u32 tint, s32 alpha);
 void Ps_Sprite(s32 id, f32 x0, f32 y0, f32 x1, f32 y1, f32 u0, f32 v0, f32 u1, f32 v1, u32 tint, s32 alpha);
+void Ps_SpriteRotated(s32 id, f32 cx, f32 cy, f32 width, f32 height, f32 angle, u32 tint, s32 alpha);
 f32 Ps_PicW(s32 id);
 f32 Ps_PicH(s32 id);
 void Ps_Stand(s32 id, f32 cx, f32 feet, f32 height, s32 alpha);
