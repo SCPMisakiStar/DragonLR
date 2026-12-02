@@ -1056,6 +1056,7 @@ sSplit = nextSplit;
     }
     for (i = 0; i < (sSplit ? 2 : 1); i++) {
         if (sViews[i].chara != sWantChara[i] || sViews[i].color != sWantCostume[i]) {
+            sNodeInspectIndex[i] = -1;
             sWantChara[i] = sViews[i].chara;
             sWantCostume[i] = sViews[i].color;
             sRest[i] = 0;
