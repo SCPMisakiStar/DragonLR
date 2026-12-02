@@ -111,9 +111,9 @@ static const char *Cs_Words(s32 id) {
         { "Costume", "Traje", "Traje" },
         { "Customization", "Personaliza\xC3\xA7\xC3\xA3o", "Personalizaci\xC3\xB3n" },
         { "Normal", "Normal", "Normal" },
-        { "Custom 1", "Personal 1", "Personal 1" },
-        { "Custom 2", "Personal 2", "Personal 2" },
-        { "Custom 3", "Personal 3", "Personal 3" },
+        { "Customization 1", "Personalização 1", "Personalización 1" },
+        { "Customization 2", "Personalização 2", "Personalización 2" },
+        { "Customization 3", "Personalização 3", "Personalización 3" },
         { "Battle cost", "Custo em batalha", "Coste en batalla" },
         { "Confirm", "Confirmar", "Confirmar" },
         { "Back", "Voltar", "Volver" },
@@ -811,7 +811,7 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
                 f32 cx = x0 + w * ((f32)i + 0.5f);
                 char digit[2];
 
-                Ps_Sprite(TBO_ROSTER_COLOR, cx - 15.0f, y, cx + 15.0f, y + 30.0f,
+                Ps_Sprite(TBO_ROSTER_COLOR, cx - 15.0f + sShift, y, cx + 15.0f + sShift, y + 30.0f,
                           0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, i == sV.color ? 0x80 : 0x58);
                 digit[0] = (char)('1' + i);
                 digit[1] = 0;
@@ -819,7 +819,7 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
                         Ps_Rgba(255, 255, 255, 0x80), Ps_Rgba(0xC8, 0xDC, 0xFF, 0x80));
             }
             if (sV.damaged) {
-                Ps_Sprite(TBO_ROSTER_DAMAGED, x1 - 78.0f, y + 34.0f, x1, y + 73.0f,
+                Ps_Sprite(TBO_ROSTER_DAMAGED, x1 - 78.0f + sShift, y + 34.0f, x1 + sShift, y + 73.0f,
                           0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, 0x80);
             }
         } else {
@@ -827,10 +827,10 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
             for (i = 0; i < sV.plateCount && i < 3; i++) {
                 f32 rowY = y + (f32)i * 34.0f;
 
-                Ps_Sprite(TBO_ROSTER_CUSTOM_IDLE, x0, rowY, x1, rowY + 29.0f,
+                Ps_Sprite(TBO_ROSTER_CUSTOM_IDLE, x0 + sShift, rowY, x1 + sShift, rowY + 29.0f,
                           0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, 0x80);
                 if (i == sV.plate) {
-                    Ps_Sprite(TBO_ROSTER_CUSTOM_ACTIVE, x0, rowY, x1, rowY + 29.0f,
+                    Ps_Sprite(TBO_ROSTER_CUSTOM_ACTIVE, x0 + sShift, rowY, x1 + sShift, rowY + 29.0f,
                               0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, 0x80);
                 }
                 Cs_Text((x0 + x1) * 0.5f, rowY + 7.0f, (char *)Cs_Words(W_C1 + i), 0.56f,
@@ -1224,7 +1224,7 @@ void PortCharSel_Draw(void) {
         }
         if (sPreviewReady) {
             for (i = 0; i < sides; i++) {
-                DragonLRModernRoster_PreviewSetCharacter(i, sShownChara[i], sShownCostume[i], 0);
+                DragonLRModernRoster_PreviewSetCharacter(i, sShownChara[i], sShownCostume[i], sShownDamaged[i]);
                 DragonLRModernRoster_PreviewSetPlacement(i, middle[i], sYawOf[i], sSplit ? 1.10f : 1.0f, 0.0f);
             }
             DragonLRModernRoster_PreviewSetMode(sSplit);

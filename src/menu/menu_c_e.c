@@ -3,6 +3,9 @@
 #include "sys/common.h"
 #include "sys/pad.h"
 #include "sys/save.h"
+#ifndef PORT
+#define PortCharSel_Enabled() 0
+#endif
 #ifdef PORT
 #include "menu/port_charsel.h"
 #include "dragonlr_modern_stages.h"
@@ -1997,7 +2000,8 @@ void CharSel_Input(s32 *running) {
                 CharSel_ClipGoto(CS_N + 1, CS_N, CHARSEL_CLIP_FORM_CHIP, "fl_ok");
                 if (CS_SIDE->flags & CHARSEL_SIDE_CUSTOM) {
                     gCharSel->customRows[CS_N] = PortCharSel_Enabled() ? 1 : 2;
-                    if (!(CS_SIDE->customPlate < gCharSel->customRows[CS_N])) {
+                    if (PortCharSel_Enabled() ? (CS_SIDE->customPlate > 1) :
+                        !(CS_SIDE->customPlate < gCharSel->customRows[CS_N])) {
                         CS_SIDE->customPlate = 0;
                     }
                 } else {
@@ -2238,7 +2242,19 @@ void CharSel_Input(s32 *running) {
                     if (CS_SIDE->damaged) {
                         CS_SIDE->damaged = 0;
                     } else {
-                        CS_SIDE->state = CHARSEL_ST_GRID;
+                        Flash_GotoLabel(CS_PLATE, "fl_custom_cansel", 1);
+                        CharSel_ClipGoto(CS_N + 3, CS_N, CHARSEL_CLIP_COLOR_PLATE, "fl_off_start");
+                        CharSel_ClipGoto(CS_N + 3, CS_N, CHARSEL_CLIP_CUSTOM_PLATE, "fl_off_start");
+                        if (CS_SIDE->flags & CHARSEL_SIDE_FORMS) {
+                            CharSel_ClipGoto(CS_N + 1, CS_N, CHARSEL_CLIP_FORM_CHIP, "fl_on_start");
+                            CS_SIDE->state = CHARSEL_ST_FORM;
+                        } else if (CS_SIDE->flags & CHARSEL_SIDE_CUSTOM) {
+                            CharSel_ClipGoto(CS_N + 1, CS_N, CHARSEL_CLIP_CUSTOM_CHIP, "fl_on_start");
+                            CS_SIDE->state = CHARSEL_ST_CUSTOM;
+                        } else {
+                            CharSel_ClipGoto(CS_N + 1, CS_N, CHARSEL_CLIP_CHIP, "fl_on_start");
+                            CS_SIDE->state = CHARSEL_ST_GRID;
+                        }
                     }
                 } else {
                     Flash_GotoLabel(CS_PLATE, "fl_color_cansel", 1);
@@ -2370,8 +2386,9 @@ void CharSel_Input(s32 *running) {
                 } else {
                     Flash_GotoLabel(CS_PLATE, "fl_custom_in", 1);
                     CharSel_ClipGoto(CS_N + 1, CS_N, CHARSEL_CLIP_CUSTOM_CHIP, "fl_ok");
-                    gCharSel->customRows[CS_N] = 2;
-                    if (!(CS_SIDE->customPlate < gCharSel->customRows[CS_N])) {
+                    gCharSel->customRows[CS_N] = PortCharSel_Enabled() ? 1 : 2;
+                    if (PortCharSel_Enabled() ? (CS_SIDE->customPlate > 1) :
+                        !(CS_SIDE->customPlate < gCharSel->customRows[CS_N])) {
                         CS_SIDE->customPlate = 0;
                     }
                     CS_SIDE->customCursor = CS_SIDE->customPlate > 0 ? CS_SIDE->customPlate - 1 : 0;
