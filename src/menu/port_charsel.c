@@ -936,9 +936,9 @@ static void Cs_Items(s32 side) {
             Ps_Copy(line, Cs_Words(W_EMPTY), sizeof(line));
         }
         if (lit && usable) {
-            Cs_Frame(x0 + 8.0f + sShift, rowY - rowStep * 0.35f,
-                     x1 - 8.0f + sShift, rowY + rowStep * 0.55f, 1.5f,
-                     Ps_Rgba(0xFF, 0xD8, 0x50, (s32)(0x70 * e)));
+            Ps_Sprite(TBO_ROSTER_CUSTOM_ACTIVE, x0 + 5.0f + sShift, rowY - 7.0f,
+                      x0 + 21.0f + sShift, rowY + 7.0f,
+                      0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, (s32)(0x80 * e));
         }
         Cs_Text(x0 + 22.0f + sShift, rowY, line, textScale,
                 panelW - 48.0f, 0, Ps_Rgba(255, 255, 255, (s32)(0x80 * e)),
@@ -1451,6 +1451,11 @@ void PortCharSel_DrawItems(void) {
         if (sViews[i].state == CHARSEL_ST_ITEMINFO) {
             Ps_Sprite(TBO_ROSTER_DESCRIPTION, 8.0f, 86.0f, 504.0f, 354.0f,
                       0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, 0x80);
+            /* Keep the same selection marker beside the Potara title in the description window. */
+            if (sViews[i].itemInfo >= 0) {
+                Ps_Sprite(TBO_ROSTER_CUSTOM_ACTIVE, 16.0f, 94.0f, 58.0f, 136.0f,
+                          0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, 0x80);
+            }
             break;
         }
     }
