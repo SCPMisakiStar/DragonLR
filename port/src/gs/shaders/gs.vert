@@ -7,7 +7,8 @@ layout(location = 2) in vec3 inStq;
 layout(location = 0) out vec4 vColor;
 layout(location = 1) out vec3 vStq;
 void main() {
-    gl_Position = vec4(inPos.x / 512.0 - 1.0, 1.0 - inPos.y / 512.0, inPos.z, 1.0); // SDL GPU: +Y is up in clip space
+    // Keep 2D menu/text depths inside Vulkan's clip range, including values that exceed the depth buffer range.
+    gl_Position = vec4(inPos.x / 512.0 - 1.0, 1.0 - inPos.y / 512.0, clamp(inPos.z, 0.0, 1.0), 1.0); // SDL GPU: +Y is up in clip space
     vColor = inColor;
     vStq = inStq;
 }
