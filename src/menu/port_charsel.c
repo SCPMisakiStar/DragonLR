@@ -1260,15 +1260,17 @@ void PortCharSel_Draw(void) {
                             (u8)(64 + ((nodeIds[n] * 109) % 192)),
                             (u8)(64 + ((nodeIds[n] * 151) % 192)), 0xE0);
 
-                        /* The centre square marks the joint; seven tiny squares encode its node ID. */
-                        Cs_Rect(nodeX[n] - 1.5f, nodeY[n] - 1.5f,
-                                nodeX[n] + 1.5f, nodeY[n] + 1.5f,
+                        /* The centre square marks the joint; seven larger squares encode its node ID.
+                           Alternating the bit row above/below the joint helps nearby markers stay distinct. */
+                        f32 bitY = nodeY[n] + ((n & 1) ? 4.0f : -4.0f);
+                        Cs_Rect(nodeX[n] - 2.0f, nodeY[n] - 2.0f,
+                                nodeX[n] + 2.0f, nodeY[n] + 2.0f,
                                 markerColor, markerColor);
                         for (bit = 6; bit >= 0; bit--) {
-                            f32 bitX = nodeX[n] + 2.5f + (6 - bit) * 1.8f;
+                            f32 bitX = nodeX[n] + 2.5f + (6 - bit) * 2.6f;
                             u32 bitColor = (nodeIds[n] & (1 << bit))
                                 ? markerColor : Ps_Rgba(0x18, 0x24, 0x38, 0xA0);
-                            Cs_Rect(bitX, nodeY[n] - 0.7f, bitX + 1.4f, nodeY[n] + 0.7f,
+                            Cs_Rect(bitX, bitY - 1.0f, bitX + 2.0f, bitY + 1.0f,
                                     bitColor, bitColor);
                         }
                     }
