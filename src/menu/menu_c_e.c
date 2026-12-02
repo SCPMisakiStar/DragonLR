@@ -167,6 +167,7 @@ static void CharSel_PortFill(CsView *v, s32 side) {
     v->plateCount = gCharSel->customRows[side];
     v->state = s->state;
     v->damaged = s->damaged;
+    v->itemInfo = gCharSel->itemInfo;
     v->showCustom = (s->flags & CHARSEL_SIDE_CUSTOM) != 0;
     v->tabWant = s->state == CHARSEL_ST_ITEMSET || s->state == CHARSEL_ST_ITEMS ||
                  s->state == CHARSEL_ST_ITEMINFO || s->state == CHARSEL_ST_COLOR;
