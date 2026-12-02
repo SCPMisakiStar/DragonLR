@@ -754,6 +754,20 @@ void DragonLRModernRoster_PreviewUpdate(void) {
     }
 }
 
+
+void DragonLRModernRoster_PreviewDraw(void) {
+    if (!sRosterPreview.initialized || !sRosterPreview.cameraReady) {
+        return;
+    }
+
+    /* Match the battle fighter pass: collect model draws, then flush the order table. */
+    Gfx_MarkPass(2);
+    BtlObjDraw_Draw();
+    Gfx_MarkPass(4);
+    Gfx_AddDefaultEnv();
+    Ot_Draw();
+}
+
  s32 DragonLRModernRoster_PreviewVisible(s32 side) {
     if (!sRosterPreview.initialized || side < 0 || side >= DRAGONLR_PREVIEW_PLAYERS) {
         return 0;
