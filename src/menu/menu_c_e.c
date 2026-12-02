@@ -2158,7 +2158,7 @@ void CharSel_Input(s32 *running) {
                 } else {
                     Snd_PlaySe(1, 7);
                 }
-            } else if (PortCharSel_Enabled() && (gPad[i].gameRepeat & 4)) {
+            } else if (PortCharSel_Enabled() && (gPad[i].gamePressed & 4)) {
                 CS_SIDE->damaged = !CS_SIDE->damaged;
                 Snd_PlaySe(1, 0);
             } else if (gPad[i].gameRepeat & 1) {
