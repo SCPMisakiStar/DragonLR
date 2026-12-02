@@ -811,16 +811,16 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
                 f32 cx = x0 + w * ((f32)i + 0.5f);
                 char digit[2];
 
+                if (sV.damaged && i == sV.color) {
+                    Ps_Sprite(TBO_ROSTER_DAMAGED, cx - 15.0f + sShift, y, cx + 15.0f + sShift, y + 30.0f,
+                              0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, 0x80);
+                }
                 Ps_Sprite(TBO_ROSTER_COLOR, cx - 15.0f + sShift, y, cx + 15.0f + sShift, y + 30.0f,
                           0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, i == sV.color ? 0x80 : 0x58);
                 digit[0] = (char)('1' + i);
                 digit[1] = 0;
                 Cs_Text(cx, y + 7.0f, digit, 0.68f, 24.0f, 1,
                         Ps_Rgba(255, 255, 255, 0x80), Ps_Rgba(0xC8, 0xDC, 0xFF, 0x80));
-            }
-            if (sV.damaged) {
-                Ps_Sprite(TBO_ROSTER_DAMAGED, x1 - 78.0f + sShift, y + 34.0f, x1 + sShift, y + 73.0f,
-                          0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, 0x80);
             }
         } else {
             y = Cs_Heading(x0, x1, y, W_CUSTOM);
@@ -831,6 +831,9 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
                           0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, 0x80);
                 if (i == sV.plate) {
                     Ps_Sprite(TBO_ROSTER_CUSTOM_ACTIVE, x0 + sShift, rowY, x1 + sShift, rowY + 29.0f,
+                              0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, 0x80);
+                    Ps_Sprite(TBO_ROSTER_CUSTOM_ARROW, x1 - 23.0f + sShift, rowY + 4.0f,
+                              x1 - 5.0f + sShift, rowY + 22.0f,
                               0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, 0x80);
                 }
                 Cs_Text((x0 + x1) * 0.5f, rowY + 7.0f, (char *)Cs_Words(W_C1 + i), 0.56f,
