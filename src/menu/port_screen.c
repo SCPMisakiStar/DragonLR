@@ -258,8 +258,8 @@ void Ps_SpriteRotated(s32 id, f32 cx, f32 cy, f32 width, f32 height, f32 angle, 
     if (alpha > 0x80) alpha = 0x80;
 
     p = Dma_BeginDirect();
-    p[0] = 1 | (1ULL << 15) | (1ULL << 58) | (12ULL << 60);
-    p[1] = 0x53535353535306E1ULL;
+    p[0] = 4 | (1ULL << 15) | (1ULL << 60);
+    p[1] = 0xE;
     p += 2;
     p[0] = 0x44;
     p[1] = 0x42;
@@ -273,18 +273,15 @@ void Ps_SpriteRotated(s32 id, f32 cx, f32 cy, f32 width, f32 height, f32 angle, 
     p[0] = 5;
     p[1] = 0x08;
     p += 2;
-    p[0] = 1 | (1ULL << 15) | (1ULL << 58) | (8ULL << 60);
-    p[1] = 0x535306E1;
+    p[0] = 1 | (1ULL << 15) | (1ULL << 58) | (12ULL << 60);
+    p[1] = 0x53535353535306E1ULL;
     p += 2;
     p[0] = (u64)(tint & 0xFFFFFF) | ((u64)alpha << 24);
     p[1] = 0;
     p += 2;
     p[0] = 1ULL | (1ULL << 14) | ((u64)TBO_PSM << 20) | (10ULL << 26) | (10ULL << 30) |
            (1ULL << 34) | ((u64)(id & 0x3FFF) << 37);
-    p[1] = 0x156;
-    p += 2;
-    p[0] = 0x154;
-    p[1] = 0x00;
+    p[1] = 0x154; /* PRIM: textured, blended triangle strip */
     p += 2;
     for (i = 0; i < 4; i++) {
         f32 x = sx + dx[i] * co - dy[i] * si;
