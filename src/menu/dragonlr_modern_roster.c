@@ -394,8 +394,10 @@ static void DragonLRRosterPreview_FitObject(DragonLRRosterPreviewPlayer *player,
     if (factor * (maxX - minX) > maxWidth) {
         factor = maxWidth / (maxX - minX);
     }
-    /* Keep the preview inside its width/height budget. Large models must be
-       allowed to scale below 1.0 instead of overflowing the preview panel. */
+    /* Do not shrink large characters below their original preview scale. */
+    if (factor < 1.0f) {
+        factor = 1.0f;
+    }
 
     /* Find where the fitted model's head will project, scaling around its root. */
     for (i = 0; i < 8; i++) {
