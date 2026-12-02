@@ -86,7 +86,6 @@ static PORT_HOST f32 sYawOf[2];
 static PORT_HOST f32 sLegacyLeft[PAD_COUNT][2];
 static PORT_HOST f32 sLegacyRawLeft[PAD_COUNT][2];
 static PORT_HOST s32 sLegacyLeftMuted;
-static PORT_HOST s32 sNodeInspectIndex[2]; /* -1 = all nodes; otherwise the one node shown */
 
 static s32 Cs_CursorSides(void) {
     /* VS CPU has a second selection cursor too; only its input is controlled by the game. */
@@ -807,7 +806,7 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
         if (sV.state == CHARSEL_ST_COLOR) {
             s32 nodeIds[71];
             f32 nodeX[71], nodeY[71];
-            s32 nodeCount = DragonLRModernRoster_PreviewGetNodeMarkers(
+            s32 nodeCount = DragonLRModernRoster_PreviewGetNodePositions(
                 sNow, nodeIds, nodeX, nodeY, 71);
             s32 pelvis = -1;
             char digit[2];
@@ -1006,7 +1005,6 @@ void PortCharSel_Begin(s32 allow) {
         sWantDamaged[i] = sShownDamaged[i] = 0;
         sRest[i] = 0;
         sYawOf[i] = 0.0f;
-        sNodeInspectIndex[i] = -1;
         sTabOf[i] = 0.0f;
         sItemOf[i] = 0.0f;
         sFormOf[i] = 0.0f;
@@ -1122,7 +1120,6 @@ sSplit = nextSplit;
     }
     for (i = 0; i < (sSplit ? 2 : 1); i++) {
         if (sViews[i].chara != sWantChara[i] || sViews[i].color != sWantCostume[i]) {
-            sNodeInspectIndex[i] = -1;
             sWantChara[i] = sViews[i].chara;
             sWantCostume[i] = sViews[i].color;
             sRest[i] = 0;
@@ -1185,37 +1182,6 @@ static void Cs_Place(s32 side) {
     }
 }
 
-/* Draw a number as ten binary squares: bright = 1, dark = 0. The row's
-   colour identifies the measurement; no font or text renderer is involved. */
-static u32 Cs_DiagnosticEncode(f32 value, f32 bias) {
-    value += bias;
-    if (value < 0.0f) value = 0.0f;
-    if (value > 1023.0f) value = 1023.0f;
-    return (u32)(value + 0.5f);
-}
-
-static void Cs_DiagnosticBits(f32 right, f32 top, const u32 *values,
-                              const u32 *colors) {
-    const f32 cell = 4.5f;
-    const f32 step = 5.5f;
-    const f32 rowStep = 6.2f;
-    const u32 empty = Ps_Rgba(0x18, 0x24, 0x38, 0xA0);
-    s32 row;
-
-    for (row = 0; row < 8; row++) {
-        f32 y = top + row * rowStep;
-        f32 x = right - 66.0f;
-        s32 bit;
-
-        Cs_Rect(x, y, x + cell, y + cell, colors[row], colors[row]);
-        for (bit = 9; bit >= 0; bit--) {
-            f32 bx = x + 7.0f + (9 - bit) * step;
-            u32 color = (values[row] & (1u << bit)) ? colors[row] : empty;
-            Cs_Rect(bx, y, bx + cell, y + cell, color, color);
-        }
-    }
-}
-
 /* In the screen's Draw's place. */
 void PortCharSel_Draw(void) {
     f32 middle[2];
@@ -1273,97 +1239,6 @@ void PortCharSel_Draw(void) {
             DragonLRModernRoster_PreviewSetMode(sSplit);
             DragonLRModernRoster_PreviewUpdate();
             DragonLRModernRoster_PreviewDraw();
-            /* Shape-only diagnostics: projected bounds, reference points and binary measurements. */
-            for (i = 0; i < sides; i++) {
-                s32 chara;
-                f32 width, height, factor;
-                f32 ox, oy, rx, ry, bx, by;
-                f32 left, top, right, bottom;
-                f32 diagX = sSplit ? (i == 0 ? 246.0f : 500.0f) : 505.0f;
-                if (DragonLRModernRoster_PreviewGetFit(i, &chara, &width, &height, &factor) &&
-                    DragonLRModernRoster_PreviewGetScreenBounds(i, &left, &top, &right, &bottom)) {
-                    u32 values[8];
-                    u32 colors[8];
-                    u32 boundsColor = Ps_Rgba(0xD0, 0xB0, 0xFF, 0xA0);
-
-                    values[0] = Cs_DiagnosticEncode((f32)chara, 0.0f);
-                    values[1] = Cs_DiagnosticEncode(width, 0.0f);
-                    values[2] = Cs_DiagnosticEncode(height, 0.0f);
-                    values[3] = Cs_DiagnosticEncode(factor * 100.0f, 0.0f);
-                    values[4] = Cs_DiagnosticEncode(left, 512.0f);
-                    values[5] = Cs_DiagnosticEncode(top, 512.0f);
-                    values[6] = Cs_DiagnosticEncode(right, 512.0f);
-                    values[7] = Cs_DiagnosticEncode(bottom, 512.0f);
-                    colors[0] = Ps_Rgba(0xF0, 0xF0, 0xF0, 0xA0); /* ID */
-                    colors[1] = Ps_Rgba(0xFF, 0xA0, 0x40, 0xA0); /* width */
-                    colors[2] = Ps_Rgba(0x80, 0xF0, 0x80, 0xA0); /* height */
-                    colors[3] = Ps_Rgba(0xFF, 0x70, 0xB0, 0xA0); /* fit percent */
-                    colors[4] = Ps_Rgba(0x40, 0xE8, 0xFF, 0xA0); /* left */
-                    colors[5] = Ps_Rgba(0x70, 0xA0, 0xFF, 0xA0); /* top */
-                    colors[6] = Ps_Rgba(0xC0, 0x80, 0xFF, 0xA0); /* right */
-                    colors[7] = Ps_Rgba(0xFF, 0xE0, 0x40, 0xA0); /* bottom */
-
-                    Cs_Frame(left, top, right, bottom, 2.0f, boundsColor);
-                    Cs_DiagnosticBits(diagX, 8.0f, values, colors);
-                }
-                if (DragonLRModernRoster_PreviewGetOrigins(i, &ox, &oy, &rx, &ry, &bx, &by)) {
-                    u32 originColor = Ps_Rgba(0xFF, 0x40, 0x40, 0xA0);
-                    u32 rootColor = Ps_Rgba(0x40, 0xE8, 0xFF, 0xA0);
-                    u32 bottomColor = Ps_Rgba(0xFF, 0xE0, 0x40, 0xA0);
-
-                    /* Red is a hollow square so it remains visible if O and R overlap. */
-                    Cs_Rect(ox - 5.0f, oy - 5.0f, ox + 5.0f, oy - 3.5f, originColor, originColor);
-                    Cs_Rect(ox - 5.0f, oy + 3.5f, ox + 5.0f, oy + 5.0f, originColor, originColor);
-                    Cs_Rect(ox - 5.0f, oy - 3.5f, ox - 3.5f, oy + 3.5f, originColor, originColor);
-                    Cs_Rect(ox + 3.5f, oy - 3.5f, ox + 5.0f, oy + 3.5f, originColor, originColor);
-                    Cs_Rect(rx - 3.0f, ry - 3.0f, rx + 3.0f, ry + 3.0f, rootColor, rootColor);
-                    Cs_Rect(bx - 1.5f, by - 1.5f, bx + 1.5f, by + 1.5f, bottomColor, bottomColor);
-                }
-
-                {
-                    s32 nodeIds[71];
-                    f32 nodeX[71], nodeY[71];
-                    s32 nodeCount = DragonLRModernRoster_PreviewGetNodeMarkers(
-                        i, nodeIds, nodeX, nodeY, 71);
-                    s32 markerPad = (sSplit || Port_NetSession()) ? sViews[i].side : 0;
-                    s32 n;
-
-                    /* L1 steps once per frame through the node IDs; after the last one, all return. */
-                    if (gPad[markerPad].pressed & PAD_L1) {
-                        if (sNodeInspectIndex[i] < 0) {
-                            sNodeInspectIndex[i] = 0;
-                        } else {
-                            sNodeInspectIndex[i]++;
-                        }
-                        if (sNodeInspectIndex[i] >= nodeCount) {
-                            sNodeInspectIndex[i] = -1;
-                        }
-                    }
-                    for (n = 0; n < nodeCount; n++) {
-                        s32 bit;
-                        u32 markerColor = Ps_Rgba(
-                            (u8)(64 + ((nodeIds[n] * 73) % 192)),
-                            (u8)(64 + ((nodeIds[n] * 109) % 192)),
-                            (u8)(64 + ((nodeIds[n] * 151) % 192)), 0xE0);
-
-                        /* The centre square marks the joint; seven larger squares encode its node ID.
-                           Alternating the bit row above/below the joint helps nearby markers stay distinct. */
-                        if (sNodeInspectIndex[i] < 0 || sNodeInspectIndex[i] == n) {
-                            f32 bitY = nodeY[n] + ((n & 1) ? 5.5f : -5.5f);
-                            Cs_Rect(nodeX[n] - 3.0f, nodeY[n] - 3.0f,
-                                    nodeX[n] + 3.0f, nodeY[n] + 3.0f,
-                                    markerColor, markerColor);
-                            for (bit = 6; bit >= 0; bit--) {
-                                f32 bitX = nodeX[n] + 3.5f + (6 - bit) * 3.8f;
-                                u32 bitColor = (nodeIds[n] & (1 << bit))
-                                    ? markerColor : Ps_Rgba(0x18, 0x24, 0x38, 0xA0);
-                                Cs_Rect(bitX, bitY - 1.5f, bitX + 3.0f, bitY + 1.5f,
-                                        bitColor, bitColor);
-                            }
-                        }
-                    }
-                }
-            }
         }
     }
     /* (nothing of the viewer's 3D yet, a fighter with no model of its own, a marker: the portrait stands in) */

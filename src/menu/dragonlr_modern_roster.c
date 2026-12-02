@@ -39,19 +39,6 @@ typedef struct DragonLRRosterPreviewSlot {
     s32 poseReady;
     f32 fitMultiplier;
     f32 fitYOffset;
-    f32 fitWidth;
-    f32 fitHeight;
-    f32 originScreenX;
-    f32 originScreenY;
-    f32 rootScreenX;
-    f32 rootScreenY;
-    f32 bottomScreenX;
-    f32 bottomScreenY;
-    f32 boundsMinX;
-    f32 boundsMinY;
-    f32 boundsMaxX;
-    f32 boundsMaxY;
-    s32 diagnosticReady;
     s32 fitReady;
     BobjAnim *animCopy;
 } DragonLRRosterPreviewSlot;
@@ -385,12 +372,6 @@ static void DragonLRRosterPreview_FitObject(DragonLRRosterPreviewPlayer *player,
         return;
     }
 
-    slot->fitWidth = maxX - minX;
-    slot->fitHeight = maxY - minY;
-    slot->boundsMinX = minX;
-    slot->boundsMinY = minY;
-    slot->boundsMaxX = maxX;
-    slot->boundsMaxY = maxY;
 
     /* Use modest, height-based boosts instead of fitting every model to a
        fixed panel width. Small characters get a lighter increase than medium
@@ -579,18 +560,6 @@ static void DragonLRRosterPreview_UpdateObject(DragonLRRosterPreviewPlayer *play
         obj->state.box.max[0] > obj->state.box.min[0] &&
         obj->state.box.max[1] > obj->state.box.min[1] &&
         obj->state.box.max[2] > obj->state.box.min[2]) {
-        f32 centerX = (obj->state.box.min[0] + obj->state.box.max[0]) * 0.5f;
-        f32 centerZ = (obj->state.box.min[2] + obj->state.box.max[2]) * 0.5f;
-
-        DragonLRRosterPreview_Project(animObj->xf.pos.x, animObj->xf.pos.y,
-                                      animObj->xf.pos.z,
-                                      &slot->originScreenX, &slot->originScreenY);
-        DragonLRRosterPreview_Project(animObj->xf.rootPos.x, animObj->xf.rootPos.y,
-                                      animObj->xf.rootPos.z,
-                                      &slot->rootScreenX, &slot->rootScreenY);
-        DragonLRRosterPreview_Project(centerX, obj->state.box.min[1], centerZ,
-                                      &slot->bottomScreenX, &slot->bottomScreenY);
-        slot->diagnosticReady = 1;
     }
     if (index == player->current) {
         DragonLRRosterPreview_FitObject(player, slot, obj);
@@ -817,56 +786,7 @@ void DragonLRModernRoster_PreviewUpdate(void) {
     return sRosterPreview.player[side].current >= 0;
 }
 
-s32 DragonLRModernRoster_PreviewGetFit(s32 side, s32 *chara, f32 *width, f32 *height, f32 *factor) {
-    DragonLRRosterPreviewPlayer *player;
-    DragonLRRosterPreviewSlot *slot;
-
-    if (!sRosterPreview.initialized || side < 0 || side >= DRAGONLR_PREVIEW_PLAYERS) {
-        return 0;
-    }
-    player = &sRosterPreview.player[side];
-    if (player->current < 0) {
-        return 0;
-    }
-    slot = &player->slot[player->current];
-    if (!slot->fitReady) {
-        return 0;
-    }
-    if (chara != NULL) *chara = slot->chara;
-    if (width != NULL) *width = slot->fitWidth;
-    if (height != NULL) *height = slot->fitHeight;
-    if (factor != NULL) *factor = slot->fitMultiplier;
-    return 1;
-}
-
-s32 DragonLRModernRoster_PreviewGetOrigins(s32 side,
-                                           f32 *originX, f32 *originY,
-                                           f32 *rootX, f32 *rootY,
-                                           f32 *bottomX, f32 *bottomY) {
-    DragonLRRosterPreviewPlayer *player;
-    DragonLRRosterPreviewSlot *slot;
-
-    if (!sRosterPreview.initialized || side < 0 || side >= DRAGONLR_PREVIEW_PLAYERS) {
-        return 0;
-    }
-    player = &sRosterPreview.player[side];
-    if (player->current < 0) {
-        return 0;
-    }
-    slot = &player->slot[player->current];
-    if (!slot->diagnosticReady) {
-        return 0;
-    }
-    if (originX != NULL) *originX = slot->originScreenX;
-    if (originY != NULL) *originY = slot->originScreenY;
-    if (rootX != NULL) *rootX = slot->rootScreenX;
-    if (rootY != NULL) *rootY = slot->rootScreenY;
-    if (bottomX != NULL) *bottomX = slot->bottomScreenX;
-    if (bottomY != NULL) *bottomY = slot->bottomScreenY;
-    return 1;
-}
-
-s32 DragonLRModernRoster_PreviewGetNodeMarkers(s32 side, s32 *nodeIds,
+s32 DragonLRModernRoster_PreviewGetNodePositions(s32 side, s32 *nodeIds,
                                                         f32 *screenX, f32 *screenY,
                                                         s32 capacity) {
     DragonLRRosterPreviewPlayer *player;
@@ -912,54 +832,6 @@ s32 DragonLRModernRoster_PreviewGetNodeMarkers(s32 side, s32 *nodeIds,
         bone = (BobjBone *)((u8 *)bone + bone->next);
     }
     return count;
-}
-
-s32 DragonLRModernRoster_PreviewGetScreenBounds(s32 side,
-                                                   f32 *left, f32 *top,
-                                                   f32 *right, f32 *bottom) {
-    DragonLRRosterPreviewPlayer *player;
-    DragonLRRosterPreviewSlot *slot;
-
-    if (!sRosterPreview.initialized || side < 0 || side >= DRAGONLR_PREVIEW_PLAYERS) {
-        return 0;
-    }
-    player = &sRosterPreview.player[side];
-    if (player->current < 0) {
-        return 0;
-    }
-    slot = &player->slot[player->current];
-    if (!slot->fitReady) {
-        return 0;
-    }
-    if (left != NULL) *left = slot->boundsMinX;
-    if (top != NULL) *top = slot->boundsMinY;
-    if (right != NULL) *right = slot->boundsMaxX;
-    if (bottom != NULL) *bottom = slot->boundsMaxY;
-    return 1;
-}
-
-void DragonLRModernRoster_PreviewDraw(void) {
-    s32 i;
-    s32 visible = 0;
-
-    if (!sRosterPreview.initialized) {
-        return;
-    }
-    for (i = 0; i < DRAGONLR_PREVIEW_PLAYERS; i++) {
-        if (sRosterPreview.player[i].current >= 0) {
-            visible = 1;
-        }
-    }
-    if (!visible) {
-        return;
-    }
-
-    Gfx_MarkPass(2);
-    BtlObjDraw_Draw();
-    Gfx_MarkPass(4);
-    Gfx_AddDefaultEnv();
-    Ot_Draw();
-    Gfx_MarkPass(0);
 }
 
 void DragonLRModernRoster_PreviewTerm(void) {
