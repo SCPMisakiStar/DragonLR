@@ -1254,23 +1254,13 @@ void PortCharSel_Draw(void) {
                     s32 n;
 
                     for (n = 0; n < nodeCount; n++) {
-                        s32 bit;
-                        u32 markerColor = Ps_Rgba(
-                            (u8)(64 + ((nodeIds[n] * 73) % 192)),
-                            (u8)(64 + ((nodeIds[n] * 109) % 192)),
-                            (u8)(64 + ((nodeIds[n] * 151) % 192)), 0xE0);
+                        char nodeLabel[12];
 
-                        /* The centre square marks the joint; seven tiny squares encode its node ID. */
-                        Cs_Rect(nodeX[n] - 1.5f, nodeY[n] - 1.5f,
-                                nodeX[n] + 1.5f, nodeY[n] + 1.5f,
-                                markerColor, markerColor);
-                        for (bit = 6; bit >= 0; bit--) {
-                            f32 bitX = nodeX[n] + 2.5f + (6 - bit) * 1.8f;
-                            u32 bitColor = (nodeIds[n] & (1 << bit))
-                                ? markerColor : Ps_Rgba(0x18, 0x24, 0x38, 0xA0);
-                            Cs_Rect(bitX, nodeY[n] - 0.7f, bitX + 1.4f, nodeY[n] + 0.7f,
-                                    bitColor, bitColor);
-                        }
+                        /* Draw the actual numeric node ID at the joint; no square/bit markers. */
+                        snprintf(nodeLabel, sizeof(nodeLabel), "%d", (int)nodeIds[n]);
+                        Cs_Text(nodeX[n], nodeY[n] - 5.0f, nodeLabel, 0.48f, 0.0f, 1,
+                                Ps_Rgba(0xFF, 0xFF, 0xFF, 0xF0),
+                                Ps_Rgba(0xFF, 0xFF, 0xFF, 0xE0));
                     }
                 }
             }
