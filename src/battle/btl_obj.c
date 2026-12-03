@@ -956,6 +956,31 @@ void BtlObj_UpdateVisibility(s32 view) {
 }
 
 /* Combines the view records into per-object and global flags, then sends the alpha table. */
+/* Builds a preview draw list without consulting stage lighting or stage state. */
+void BtlObj_UpdatePreviewVisibility(void) {
+    BtlObjVis *vis = BtlObjVis_Get();
+    BtlObjNode *node;
+
+    vis->views[0] = gBtlCamView;
+    for (node = (BtlObjNode *)List_GetHead(BtlObj_GetUsedList()); node != NULL;
+         node = (BtlObjNode *)List_GetNext(&node->link)) {
+        BtlObj *obj = &node->obj;
+        if (obj->unk04 != 0 && obj->active != 0) {
+            BtlObjState *state = &obj->state;
+            BtlObjView *view = &state->views[0];
+
+            state->viewFlags = 0;
+            state->view = view;
+            memset(view, 0, sizeof(BtlObjView));
+            view->flags = state->flags;
+            Vec4_Set(&view->color, 128.0f, 128.0f, 128.0f, 128.0f);
+        }
+    }
+
+    BtlObj_BuildDrawList(BtlObjVis_GetList(0), 0);
+    BtlObj_FinishVisibility(0);
+}
+
 void BtlObj_FinishVisibility(s32 split) {
     BtlObjVis *vis = BtlObjVis_Get();
     BtlObjNode *node;
@@ -1484,6 +1509,24 @@ void BtlRes_LoadSingle(s32 fromHeap, BtlResSlot *slot, s32 model) {
         }
         BtlRes_SetIds(slot, model, -1, -1);
         BtlRes_LoadFile(&slot->file[0], fromHeap);
+    }
+}
+
+/* Loads a caller-owned model slot using a read protected from menu batch cancellation. */
+void BtlRes_LoadSingleProtected(s32 fromHeap, BtlResSlot *slot, s32 model) {
+    if (model > 0) {
+        if (fromHeap != 0) {
+            BtlRes_FreeFile(&slot->file[0]);
+            memset(slot, 0, sizeof(slot->file));
+        } else {
+            slot->file[1].buf = NULL;
+            slot->file[2].buf = NULL;
+        }
+        BtlRes_SetIds(slot, model, -1, -1);
+        if (slot->file[0].id >= 0) {
+            slot->file[0].buf = File_RequestProtected(slot->file[0].id,
+                                                      fromHeap != 0 ? NULL : slot->file[0].buf);
+        }
     }
 }
 
