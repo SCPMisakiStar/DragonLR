@@ -747,7 +747,7 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
         Cs_Line(form, sizeof(form), (u32 *)sV.formText, chara);
     }
     {
-        f32 nameX = (x0 + x1) * 0.5f;
+        f32 nameX = stack ? (sSplit ? (sNow == 0 ? 128.0f : 384.0f) : 256.0f) : (x0 + x1) * 0.5f;
         f32 nameY = stack ? 8.0f : y;
         f32 nameWidth = stack ? (sSplit ? 220.0f : 300.0f) : (x1 - x0);
 
