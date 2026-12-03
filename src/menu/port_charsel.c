@@ -1392,17 +1392,17 @@ void PortCharSel_DrawItems(void) {
         Cs_Items(sViews[i].side);
     }
     sRed = 0;
-    /* ItemHelp_Draw follows this hook in menu_c_e.c, so the artwork is behind its original text. */
+    /* ItemHelp_Draw follows this hook and supplies the Potara title and description text.
+       Draw one square description panel in the outer column for each side currently viewing it. */
     for (i = 0; i < (sSplit ? 2 : 1); i++) {
         if (sViews[i].state == CHARSEL_ST_ITEMINFO) {
-            Ps_Sprite(TBO_ROSTER_DESCRIPTION, 8.0f, 86.0f, 504.0f, 354.0f,
+            f32 x0 = sSplit ? (i == 0 ? 0.0f : 342.0f) : 0.0f;
+            f32 x1 = sSplit ? (i == 0 ? 170.0f : 512.0f) : 512.0f;
+            f32 y0 = 0.0f;
+            f32 y1 = sSplit ? 170.0f : 512.0f;
+
+            Ps_Sprite(TBO_ROSTER_DESCRIPTION, x0, y0, x1, y1,
                       0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, 0x80);
-            /* Keep the same selection marker beside the Potara title in the description window. */
-            if (sViews[i].itemInfo >= 0) {
-                Ps_Sprite(TBO_ROSTER_CUSTOM_ACTIVE, 16.0f, 94.0f, 58.0f, 136.0f,
-                          0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, 0x80);
-            }
-            break;
         }
     }
     Font_FlushAll();
