@@ -870,15 +870,34 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
             f32 cx = sNow == 0 ? 30.0f : 482.0f;
             f32 cy = 341.0f;
 
-            Ps_Sprite(TBO_ROSTER_COLOR, cx - 29.0f, cy - 29.0f,
-                      cx + 29.0f, cy + 29.0f,
-                      0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, (s32)(0x80 * e));
+            /* Keep the four directional marks on the diamond's four points. The arrow artwork's
+               aspect ratio is preserved; all four move with the panel during its entrance animation. */
+            {
+                f32 arrowH = 11.0f;
+                f32 arrowW = arrowH * Ps_PicW(TBO_ROSTER_ARROW) / Ps_PicH(TBO_ROSTER_ARROW) * 0.857f;
+                f32 arrowR = 34.0f;
+                f32 ax = cx + sShift;
+                f32 ay = cy;
+                s32 alpha = (s32)(0x80 * e);
+
+                Ps_Sprite(TBO_ROSTER_COLOR, cx - 29.0f, cy - 29.0f,
+                          cx + 29.0f, cy + 29.0f,
+                          0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, alpha);
+                Ps_SpriteRotated(TBO_ROSTER_ARROW, ax, ay - arrowR, arrowW, arrowH,
+                                 0.0f, PS_PLAIN, alpha);
+                Ps_SpriteRotated(TBO_ROSTER_ARROW, ax + arrowR, ay, arrowW, arrowH,
+                                 1.5707963f, PS_PLAIN, alpha);
+                Ps_SpriteRotated(TBO_ROSTER_ARROW, ax, ay + arrowR, arrowW, arrowH,
+                                 3.1415927f, PS_PLAIN, alpha);
+                Ps_SpriteRotated(TBO_ROSTER_ARROW, ax - arrowR, ay, arrowW, arrowH,
+                                 4.7123890f, PS_PLAIN, alpha);
+            }
             digit[0] = (char)('1' + sV.color);
             digit[1] = 0;
             Cs_Text(cx, cy - 9.0f, digit, 0.95f, 40.0f, 1,
                     Ps_Rgba(255, 255, 255, 0x80), Ps_Rgba(0xC8, 0xDC, 0xFF, 0x80));
 
-            /* The damaged-costume option stays visible; its highlighted art marks the current selection. */
+            /* The damaged-costume option remains directly below the diamond; active artwork follows the input state. */
             {
                 f32 x0 = sNow == 0 ? 0.0f : 382.0f;
                 f32 x1 = sNow == 0 ? 130.0f : 512.0f;
