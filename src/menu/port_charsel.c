@@ -774,7 +774,8 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
         f32 w = Cs_UnitsAcross(tall) * 48.0f / 41.0f;
         s32 i;
 
-        y = Cs_Heading(x0, x1, y, W_TEAM);
+        /* The team heading is omitted; keep its vertical allocation for the existing layout. */
+        y += 23.0f;
                 for (i = 0; i < CS_TEAM_MAX; i++) {
             f32 a = x0 + i * (w + Cs_UnitsAcross(3.0f));
 
@@ -845,7 +846,7 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
             rows = (n + perRow - 1) / perRow;
             if (t > 0.0f) {
                 sAlpha = t * t * (3.0f - 2.0f * t);
-                Cs_Heading(x0, x1, y, W_FORMS);
+                /* No FORMS heading: keep the thumbnails at their existing vertical position. */
                                 for (i = 0; i < n; i++) {
                     /* one after the other */
                     f32 p = (t * (f32)(n + 2) - (f32)i) * 0.5f;
