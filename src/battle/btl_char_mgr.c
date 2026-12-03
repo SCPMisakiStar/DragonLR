@@ -2,6 +2,7 @@
 #include "battle/battle.h"
 #include "battle/battle_setup.h"
 #include "battle/btl_char_mgr.h"
+#include "battle/btl_input.h"
 #include "battle/btl_scene.h"
 #include "battle/btl_seq.h"
 #include "sys/common.h"
@@ -105,6 +106,9 @@ extern int Port_Setting(const char *name, int def);
  */
 
 extern void *memset(void *dst, s32 c, u32 n);
+
+/* 1 when the fighter stage limits are disabled for the current battle. */
+s32 gBtlStageBoundsDisabled;
 
 extern s32 BtlChar_GetCount(void);
 extern BtlMgrChr *BtlChar_Get(s32 idx);
@@ -1333,6 +1337,7 @@ void BtlChar_FreeAll(void) {
 /* Zeroes the manager's state and every fighter, then sets each fighter up from the battle setup. */
 void BtlChar_ResetAll(void) {
     s32 i;
+    gBtlStageBoundsDisabled = 0;
     BtlMgrChr *chr;
     s32 pad;
 
@@ -1452,6 +1457,14 @@ void BtlChars_UpdateMain(void) {
     }
     if (Battle_GetWork()->flags & BATTLE_FLAG_LOADING) {
         return;
+    }
+    for (i = 0; i < BtlChar_GetCount(); i++) {
+        BtlMgrChr *chr = BtlChar_Get(i);
+
+        if (!chr->injectOn && BtlInput_IsPressed(chr, BTLB_L3R3)) {
+            gBtlStageBoundsDisabled ^= 1;
+            break;
+        }
     }
     for (i = 0; i < BtlChar_GetCount(); i++) {
         BtlChar_UpdateMotion(BtlChar_Get(i));

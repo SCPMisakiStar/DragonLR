@@ -17,6 +17,7 @@
 #define BTL_IMPULSE_DECEL (BTL_KMH(2000.0f) * (1.0f / 30.0f))
 
 extern f32 atan2f(f32 y, f32 x);
+extern s32 gBtlStageBoundsDisabled;
 extern f32 sqrtf(f32 x);
 
 extern void Vec4_Set(Vec4 *dst, f32 x, f32 y, f32 z, f32 w);
@@ -1170,6 +1171,14 @@ s32 BtlMove_IsBlockedByOpponent(BtlMoveChr *chr) {
    0x15 top, 0x16 bottom, 0x17 the y = -10 limit of stages 4 / 27. */
 void BtlMove_ClampToStage(BtlMoveChr *chr) {
     BtlMovePose *pose = BtlChar_GetPos(chr);
+
+    if (gBtlStageBoundsDisabled) {
+        BtlChar_ClearFlag(chr, 0x14);
+        BtlChar_ClearFlag(chr, 0x15);
+        BtlChar_ClearFlag(chr, 0x16);
+        BtlChar_ClearFlag(chr, 0x17);
+        return;
+    }
     f32 r = BtlUtil_LengthXZ(&pose->pos);
     f32 rad = BtlChar_GetObj(chr)->unkFA0->radius;
     f32 lim = BtlStage_GetInnerRadius() - rad;
