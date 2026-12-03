@@ -37,6 +37,7 @@
     X(TBO_ROSTER_COLOR, "roster/color_") \
     X(TBO_ROSTER_DATA, "roster/datos") \
     X(TBO_ROSTER_DAMAGED, "roster/dañado") \
+    X(TBO_ROSTER_DAMAGED_ACTIVE, "roster/dañado_ac") \
     X(TBO_ROSTER_DESCRIPTION, "roster/descripción") \
     X(TBO_ROSTER_ARROW, "roster/flecha") \
     X(TBO_ROSTER_CUSTOM_ARROW, "roster/flecha_per") \
