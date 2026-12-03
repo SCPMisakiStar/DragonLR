@@ -883,14 +883,14 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
                 Ps_Sprite(TBO_ROSTER_COLOR, cx - 29.0f, cy - 29.0f,
                           cx + 29.0f, cy + 29.0f,
                           0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, alpha);
-                Ps_SpriteRotated(TBO_ROSTER_ARROW, ax, ay - arrowR, arrowW, arrowH,
-                                 0.0f, PS_PLAIN, alpha);
-                Ps_SpriteRotated(TBO_ROSTER_ARROW, ax + arrowR, ay, arrowW, arrowH,
-                                 1.5707963f, PS_PLAIN, alpha);
-                Ps_SpriteRotated(TBO_ROSTER_ARROW, ax, ay + arrowR, arrowW, arrowH,
-                                 3.1415927f, PS_PLAIN, alpha);
                 Ps_SpriteRotated(TBO_ROSTER_ARROW, ax - arrowR, ay, arrowW, arrowH,
-                                 4.7123890f, PS_PLAIN, alpha);
+                                 0.0f, PS_PLAIN, alpha);
+                Ps_SpriteRotated(TBO_ROSTER_ARROW, ax, ay - arrowR, arrowW, arrowH,
+                                 -1.5707963f, PS_PLAIN, alpha);
+                Ps_SpriteRotated(TBO_ROSTER_ARROW, ax + arrowR, ay, arrowW, arrowH,
+                                 3.1415927f, PS_PLAIN, alpha);
+                Ps_SpriteRotated(TBO_ROSTER_ARROW, ax, ay + arrowR, arrowW, arrowH,
+                                 1.5707963f, PS_PLAIN, alpha);
             }
             digit[0] = (char)('1' + sV.color);
             digit[1] = 0;
