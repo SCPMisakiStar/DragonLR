@@ -1337,9 +1337,10 @@ void BtlChar_FreeAll(void) {
 /* Zeroes the manager's state and every fighter, then sets each fighter up from the battle setup. */
 void BtlChar_ResetAll(void) {
     s32 i;
-    gBtlStageBoundsDisabled = 0;
     BtlMgrChr *chr;
     s32 pad;
+
+    gBtlStageBoundsDisabled = 0;
 
 #ifdef PORT
     Bt3ZCounter2_Reset();

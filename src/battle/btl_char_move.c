@@ -1171,6 +1171,9 @@ s32 BtlMove_IsBlockedByOpponent(BtlMoveChr *chr) {
    0x15 top, 0x16 bottom, 0x17 the y = -10 limit of stages 4 / 27. */
 void BtlMove_ClampToStage(BtlMoveChr *chr) {
     BtlMovePose *pose = BtlChar_GetPos(chr);
+    f32 r;
+    f32 rad;
+    f32 lim;
 
     if (gBtlStageBoundsDisabled) {
         BtlChar_ClearFlag(chr, 0x14);
@@ -1179,9 +1182,9 @@ void BtlMove_ClampToStage(BtlMoveChr *chr) {
         BtlChar_ClearFlag(chr, 0x17);
         return;
     }
-    f32 r = BtlUtil_LengthXZ(&pose->pos);
-    f32 rad = BtlChar_GetObj(chr)->unkFA0->radius;
-    f32 lim = BtlStage_GetInnerRadius() - rad;
+    r = BtlUtil_LengthXZ(&pose->pos);
+    rad = BtlChar_GetObj(chr)->unkFA0->radius;
+    lim = BtlStage_GetInnerRadius() - rad;
 
     if (lim < r) {
         f32 k = lim / r;
