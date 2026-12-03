@@ -626,7 +626,7 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
     char form[128];
     char line[64];
     s32 who;
-    s32 want = sV.state == CHARSEL_ST_ITEMSET || sV.state == CHARSEL_ST_COLOR;
+    s32 want = sV.tabWant || sV.done;
 
     /* the panel of who it is; then the one of what follows, as far down as it goes (the same sums as below) */
     {
@@ -787,7 +787,7 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
     /* Costume and personalization panels are separate steps. The Potara data window replaces
        the three personalization choices immediately when X opens it. */
     sTabOf[sNow] += ((want ? 1.0f : 0.0f) - sTabOf[sNow]) * 0.2f;
-    if (sV.state == CHARSEL_ST_COLOR && sTabOf[sNow] > 0.01f) {
+    if (sV.colorActive && sTabOf[sNow] > 0.01f) {
         f32 t = sTabOf[sNow];
         f32 e = t * t * (3.0f - 2.0f * t);
         s32 i;
@@ -823,7 +823,7 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
         }
         sShift = 0.0f;
         sAlpha = 1.0f;
-    } else if (sV.state == CHARSEL_ST_ITEMSET && sTabOf[sNow] > 0.01f) {
+    } else if (sV.plateActive && sTabOf[sNow] > 0.01f) {
         f32 t = sTabOf[sNow];
         f32 e = t * t * (3.0f - 2.0f * t);
         f32 panelX = sSplit ? (sNow == 0 ? 8.0f : 266.0f) : 8.0f;
