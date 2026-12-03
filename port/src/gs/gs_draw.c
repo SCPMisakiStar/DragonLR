@@ -1082,11 +1082,32 @@ static void environment_ground_ripples_append(void) {
         EnvRippleView *state = &sEnvRippleViews[i];
         const Vu0Uniform *camera = &gsVuUni[views[i].uniform];
         Vu0Uniform u;
-        float inv[16], cx, cy, cz, dt;
-        int p, active = 0;
+        float inv[16], clip[4], world[4], cx, cy, cz, dt;
+        int p, k, active = 0;
+        int sx = (int)floorf(views[i].scissor[0] / SCALE);
+        int sy = (int)floorf(views[i].scissor[1] / SCALE);
+        int sw = (int)ceilf(views[i].scissor[2] / SCALE);
+        int sh = (int)ceilf(views[i].scissor[3] / SCALE);
+        float depthMax = fabsf(camera->misc[2]);
         float spawnRate = env.ripple_rate * 0.01f;
-        if (!env_matrix_inverse(camera->screen, inv) || fabsf(inv[11]) < 1.0e-6f) continue;
-        cx=inv[8]/inv[11]; cy=inv[9]/inv[11]; cz=inv[10]/inv[11];
+        if (sw <= 0 || sh <= 0 || depthMax < 1.0f ||
+            !env_matrix_inverse(camera->screen, inv)) continue;
+        /* Unproject the centre of this viewport into the actual scene. The old
+           inv[8..11] shortcut used only the depth-axis column, omitted viewport
+           offsets and translation, and could select a completely unrelated stage
+           zone for the collision query. */
+        clip[0] = (float)sx + (float)sw * 0.5f + camera->misc[0];
+        clip[1] = (float)sy + (float)sh * 0.5f + camera->misc[1];
+        clip[2] = depthMax * 0.5f;
+        clip[3] = 1.0f;
+        for (k = 0; k < 4; k++) {
+            world[k] = inv[k] * clip[0] + inv[4 + k] * clip[1] +
+                       inv[8 + k] * clip[2] + inv[12 + k] * clip[3];
+        }
+        if (!isfinite(world[3]) || fabsf(world[3]) < 1.0e-6f) continue;
+        cx = world[0] / world[3];
+        cy = world[1] / world[3];
+        cz = world[2] / world[3];
         if (!isfinite(cx) || !isfinite(cy) || !isfinite(cz)) continue;
         if (state->queryNs == 0 || now < state->queryNs || now-state->queryNs >= 500000000ull ||
             (cx-state->camera[0])*(cx-state->camera[0]) +
