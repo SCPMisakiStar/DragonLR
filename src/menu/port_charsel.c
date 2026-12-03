@@ -467,6 +467,8 @@ static void Cs_GridLegacy(void) {
                 continue;
             }
             Cs_Chip(cells[at].id, x0, y0, x0 + cellW, y0 + CS_CELL_H, 0x80);
+            Cs_Frame(x0, y0, x0 + cellW, y0 + CS_CELL_H, 1.25f,
+                      Ps_Rgba(0xB8, 0x96, 0x52, 0x78));
         }
     }
         /* the cursor over the chips, and how far down the list is */
@@ -523,6 +525,8 @@ static void Cs_GridSharedTiles(void) {
                 continue;
             }
             Cs_Chip(cells[at].id, x0, y0, x0 + cellW, y0 + CS_CELL_H, 0x80);
+            Cs_Frame(x0, y0, x0 + cellW, y0 + CS_CELL_H, 1.25f,
+                      Ps_Rgba(0xB8, 0x96, 0x52, 0x78));
         }
     }
 
