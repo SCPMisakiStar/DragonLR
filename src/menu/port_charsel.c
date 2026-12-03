@@ -746,21 +746,26 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
         Cs_Line(name, sizeof(name), (u32 *)sV.nameText, chara);
         Cs_Line(form, sizeof(form), (u32 *)sV.formText, chara);
     }
-    if (stack) {
-        f32 nameX = sSplit ? (sNow == 0 ? 128.0f : 384.0f) : 256.0f;
-        Cs_Title(nameX, 8.0f, name, 1.2f, sSplit ? 220.0f : 300.0f, 1);
-    } else {
-        Cs_Title(tx, y, name, 1.2f * small, x1 - x0, al);
+    {
+        f32 nameX = (x0 + x1) * 0.5f;
+        f32 nameY = stack ? 8.0f : y;
+        f32 nameWidth = stack ? (sSplit ? 220.0f : 300.0f) : (x1 - x0);
+
+        /* Keep the character, form and individual DP cost in one centered, readable text group. */
+        Cs_Title(nameX, nameY, name, 1.2f, nameWidth, 1);
+        if (form[0] != 0) {
+            Cs_Text(nameX, nameY + 17.0f, form, 0.72f, nameWidth, 1,
+                    Ps_Rgba(0xFF, 0xEC, 0xA8, 0x80), Ps_Rgba(0xFF, 0xC0, 0x50, 0x80));
+        }
+        if (chara >= 0 && chara < MCHR_RANDOM) {
+            snprintf(line, sizeof(line), "%s: %d DP", Cs_Words(W_COST), (int)ChrTbl_GetCost(chara));
+            Cs_Text(nameX, nameY + 30.0f, line, 0.68f, nameWidth, 1,
+                    Ps_Rgba(255, 255, 255, 0x80), Ps_Rgba(0xD8, 0xE8, 0xFF, 0x80));
+        }
     }
+    /* Preserve the existing vertical space reserved for the team and forms sections below. */
     y += 35.0f * small;
-    if (form[0] != 0) {
-        Cs_Text(tx, y, form, 0.62f, x1 - x0, al, Ps_Rgba(0xFF, 0xEC, 0xA8, 0x80), Ps_Rgba(0xFF, 0xC0, 0x50, 0x80));
-    }
     y += 20.0f * small + 6.0f;
-    if (chara >= 0 && chara < MCHR_RANDOM) {
-        snprintf(line, sizeof(line), "%s: %d DP", Cs_Words(W_COST), (int)ChrTbl_GetCost(chara));
-        Cs_Text(tx, y, line, 0.56f, x1 - x0, al, Ps_Rgba(255, 255, 255, 0x80), Ps_Rgba(0xD8, 0xE8, 0xFF, 0x80));
-    }
     y += 21.0f * small;
 
     /* a team's fighters, the one being chosen lit */
