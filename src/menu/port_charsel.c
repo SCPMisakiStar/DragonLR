@@ -9,9 +9,9 @@
 #include "menu/dragonlr_modern_roster.h"
 #include "menu/dragonlr_roster_grid.h"
 #include "port_menu_markers.h"
-#include "battle/col_c.h"
 
 #ifdef PORT
+#include "battle/col_c.h"
 /*
  * The character select drawn as a roster on the left, the fighter in the middle and its details on the right.
  *
