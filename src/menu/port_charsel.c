@@ -832,8 +832,8 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
                         Ps_Rgba(255, 255, 255, 0x80), Ps_Rgba(0xC8, 0xDC, 0xFF, 0x80));
 
                 if (sV.damaged) {
-                    Ps_Sprite(TBO_ROSTER_DAMAGED, cx - 29.0f, cy + 31.0f,
-                              cx + 29.0f, cy + 89.0f,
+                    Ps_Sprite(TBO_ROSTER_DAMAGED, cx - 87.0f, cy + 31.0f,
+                              cx + 87.0f, cy + 205.0f,
                               0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, (s32)(0x80 * e));
                 }
             }

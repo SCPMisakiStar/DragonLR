@@ -2427,6 +2427,7 @@ void CharSel_Input(s32 *running) {
                 gCharSel->faceMask = 1;
             } else if (gPad[i].gamePressed & 0x400) {
 #ifdef PORT
+                CS_SIDE->damaged = 0;
                 PortCharacterRuntime_Clear(CS_N);
                 gCharSel->tex[CS_N == 0 ? 23 : 22] = NULL;
                 CS_SIDE->flags &= ~CHARSEL_SIDE_FACE_READY;
