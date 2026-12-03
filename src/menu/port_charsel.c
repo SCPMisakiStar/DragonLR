@@ -126,13 +126,14 @@ static const char *Cs_Words(s32 id) {
         { "Team", "Time", "Equipo" },
         { "Ready!", "Pronto!", "\xC2\xA1Listo!" },
         { "End", "Fim", "Fin" },
+        { "Character type", "Tipo de personagem", "Tipo de personaje" },
     };
     s32 lang = Port_Setting("dr_lang", 0);
 
     return kWords[id][lang >= 0 && lang < LANGS ? lang : 0];
 }
 enum { W_P1, W_P2, W_CPU, W_CHOOSE, W_FORMS, W_COSTUME, W_CUSTOM, W_NORMAL, W_C1, W_C2, W_C3, W_COST, W_OK, W_BACK,
-       W_RANDOM, W_LOCKED, W_SAVED, W_ROTATE, W_ITEMS, W_EMPTY, W_TEAM, W_READY, W_END };
+       W_RANDOM, W_LOCKED, W_SAVED, W_ROTATE, W_ITEMS, W_EMPTY, W_TEAM, W_READY, W_END, W_TYPE };
 
 /* The side a screen is about online (this machine's); otherwise the one its caller worked out. */
 s32 PortCharSel_NetSide(s32 fallback) {
@@ -1062,7 +1063,7 @@ static void Cs_Items(s32 side) {
     }
 
     /* The separate lower plate in datos.png is reserved for the fighter's type. */
-    Cs_Text(cx + sShift, y0 + panelH * 0.925f, "TIPO DE PERSONAJE",
+    Cs_Text(cx + sShift, y0 + panelH * 0.925f, (char *)Cs_Words(W_TYPE),
             sSplit ? 0.26f : 0.46f, panelW * 0.72f, 1,
             Ps_Rgba(0xFF, 0xEC, 0xA8, (s32)(0x80 * e)),
             Ps_Rgba(0xC8, 0xDC, 0xFF, (s32)(0x80 * e)));
