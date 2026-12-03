@@ -878,12 +878,12 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
             Cs_Text(cx, cy - 9.0f, digit, 0.95f, 40.0f, 1,
                     Ps_Rgba(255, 255, 255, 0x80), Ps_Rgba(0xC8, 0xDC, 0xFF, 0x80));
 
-            if (sV.damaged) {
-                /* The 793x150 banner keeps its aspect ratio and grows inward from either screen edge. */
+            /* The damaged-costume option stays visible; its highlighted art marks the current selection. */
+            {
                 f32 x0 = sNow == 0 ? 0.0f : 382.0f;
                 f32 x1 = sNow == 0 ? 130.0f : 512.0f;
-                Ps_Sprite(TBO_ROSTER_DAMAGED, x0, cy + 38.0f,
-                          x1, cy + 62.6f,
+                Ps_Sprite(sV.damaged ? TBO_ROSTER_DAMAGED_ACTIVE : TBO_ROSTER_DAMAGED,
+                          x0, cy + 38.0f, x1, cy + 62.6f,
                           0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, (s32)(0x80 * e));
             }
         }
