@@ -2,7 +2,6 @@
 #include "battle/battle.h"
 #include "battle/battle_setup.h"
 #include "battle/btl_char_mgr.h"
-#include "battle/btl_input.h"
 #include "battle/btl_scene.h"
 #include "battle/btl_seq.h"
 #include "sys/common.h"
@@ -1462,7 +1461,7 @@ void BtlChars_UpdateMain(void) {
     for (i = 0; i < BtlChar_GetCount(); i++) {
         BtlMgrChr *chr = BtlChar_Get(i);
 
-        if (!chr->injectOn && BtlInput_IsPressed(chr, BTLB_L3R3)) {
+        if (!chr->injectOn && BtlInput_IsPressed(chr, 0x00008000)) {
             gBtlStageBoundsDisabled ^= 1;
             break;
         }
