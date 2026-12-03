@@ -1959,6 +1959,8 @@ public class LauncherActivity extends Activity {
             addEngineChoice(content, "Barras laterales", "side_bars", 0,
                     new int[] {0, 1, 2},
                     new String[] {"Negras", "Borde", "Paneles de personajes"});
+            addEngineToggle(content, "Menús modernos", "modern_menus", 0);
+            addSettingNote(content, "Prepara la elección entre los selectores originales y los selectores modernos de personajes y escenarios. El ajuste queda guardado; el selector moderno se conectará cuando se integre el nuevo roster.");
             addSettingNote(content, "Las opciones avanzadas de fuentes y tipografías permanecen en el apartado UI del menú interno porque dependen del catálogo de fuentes nativo.");
         } else {
             String current = readEngineSettings().get("menu_lang");
