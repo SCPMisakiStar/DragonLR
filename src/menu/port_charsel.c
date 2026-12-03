@@ -700,6 +700,7 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
     f32 tx = stack && sNow == 0 ? x0 : x1; /* the words at the outer side of a half */
     s32 al = stack && sNow == 0 ? 0 : 2;
     f32 small = stack ? 0.8f : 1.0f;
+    f32 formAnchorY = stack ? 8.0f : y;
     char name[128];
     char form[128];
     char line[64];
@@ -748,7 +749,7 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
     }
     {
         f32 nameX = stack ? (sSplit ? (sNow == 0 ? 128.0f : 384.0f) : 256.0f) : (x0 + x1) * 0.5f;
-        f32 nameY = stack ? 8.0f : y;
+        f32 nameY = formAnchorY;
         f32 nameWidth = stack ? (sSplit ? 220.0f : 300.0f) : (x1 - x0);
 
         /* Keep the character, form and individual DP cost in one centered, readable text group. */
@@ -837,16 +838,21 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
             s32 i;
             f32 tall;
             f32 w;
-            f32 top = y + 23.0f;
+            f32 fitTop = y + 23.0f;
+            f32 top;
+            s32 moveUnderCost = !sNarrow || (sSplit && !sViews[0].showCustom && !sViews[1].showCustom);
 
-            /* (over a whole screen the tab comes under the list and has to end on the screen too) */
+            /* Size the thumbnails from their original available area, then place them below
+               the individual DP line in the free side columns. The shared split roster leaves
+               those columns clear; narrow single-player layouts keep the lower position. */
             perRow = PortCharSel_FormRowSize(n, sSplit, sV.isTeam);
-            tall = Cs_FormFit(n, perRow, x1 - x0, (stack ? 444.0f : 253.0f) - top, Cs_UnitsAcross(1.0f) * 48.0f / 41.0f, gapW, 3.0f);
+            tall = Cs_FormFit(n, perRow, x1 - x0, (stack ? 444.0f : 253.0f) - fitTop, Cs_UnitsAcross(1.0f) * 48.0f / 41.0f, gapW, 3.0f);
             w = Cs_UnitsAcross(tall) * 48.0f / 41.0f;
+            top = moveUnderCost ? formAnchorY + 34.0f : fitTop;
             rows = (n + perRow - 1) / perRow;
             if (t > 0.0f) {
                 sAlpha = t * t * (3.0f - 2.0f * t);
-                /* No FORMS heading: keep the thumbnails at their existing vertical position. */
+                /* No FORMS heading or enclosing forms panel; keep only the selected-chip outline. */
                                 for (i = 0; i < n; i++) {
                     /* one after the other */
                     f32 p = (t * (f32)(n + 2) - (f32)i) * 0.5f;
