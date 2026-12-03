@@ -801,9 +801,8 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
         {
             char digit[2];
 
-            /* Fixed screen-space anchors based on Android 16's pelvis position in the reference image.
-               Player 1 is on the left; player 2 uses the mirrored position on the right. */
-            f32 cx = sNow == 0 ? 128.0f : 384.0f;
+            /* Keep the indicators outside the shared roster: almost 100 screen units away from its edge. */
+            f32 cx = sNow == 0 ? 30.0f : 482.0f;
             f32 cy = 341.0f;
 
             Ps_Sprite(TBO_ROSTER_COLOR, cx - 29.0f, cy - 29.0f,
@@ -815,8 +814,10 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
                     Ps_Rgba(255, 255, 255, 0x80), Ps_Rgba(0xC8, 0xDC, 0xFF, 0x80));
 
             if (sV.damaged) {
-                Ps_Sprite(TBO_ROSTER_DAMAGED, cx - 87.0f, cy + 31.0f,
-                          cx + 87.0f, cy + 205.0f,
+                /* The source image is high-resolution (174x174); draw it at 64x64 below the color marker.
+                   This keeps the complete icon inside the 448-unit menu viewport. */
+                Ps_Sprite(TBO_ROSTER_DAMAGED, cx - 32.0f, cy + 38.0f,
+                          cx + 32.0f, cy + 102.0f,
                           0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, (s32)(0x80 * e));
             }
         }
