@@ -871,7 +871,7 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
             f32 cy = 341.0f;
 
             /* Keep the four directional marks on the diamond's four points. The arrow artwork's
-               aspect ratio is preserved; all four move with the panel during its entrance animation. */
+               aspect ratio is preserved and all four fade in with the diamond. */
             {
                 f32 arrowH = 11.0f;
                 f32 arrowW = arrowH * Ps_PicW(TBO_ROSTER_ARROW) / Ps_PicH(TBO_ROSTER_ARROW) * 0.857f;
