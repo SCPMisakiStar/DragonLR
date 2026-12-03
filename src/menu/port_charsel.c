@@ -330,11 +330,10 @@ static void Cs_FontAscii(char *out, s32 cap, const char *in) {
             out[n++] = (char)p[0];
             in++;
         } else if (p[0] == 0xC3 && p[1] != 0) {
-            static const char kLatin[] = "AAAAAAACEEEEIIIIDNOOOOOxOUUUUYsaaaaaaaceeeeiiiidnooooo/ouuuuyy";
             unsigned c = p[1];
             char mapped = '?';
             if (c >= 0x80 && c <= 0xBF) {
-                /* Latin-1 letters in the order used by UTF-8 C3 xx. */
+                /* Latin-1 code points U+00C0..U+00FF in UTF-8 C3 xx. */
                 static const char kMap[64] = {
                     'A','A','A','A','A','A','A','C','E','E','E','E','I','I','I','I',
                     'D','N','O','O','O','O','O','x','O','U','U','U','U','Y','P','s',
@@ -343,7 +342,6 @@ static void Cs_FontAscii(char *out, s32 cap, const char *in) {
                 };
                 mapped = kMap[c - 0x80];
             }
-            (void)kLatin;
             out[n++] = mapped;
             in += 2;
         } else if (p[0] == 0xC2 && p[1] != 0) {
