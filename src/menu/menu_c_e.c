@@ -2053,6 +2053,20 @@ void CharSel_Input(s32 *running) {
                     }
                     Snd_PlaySe(1, 0);
                 } else if (gPad[i].gamePressed & 0x200) {
+                    /* X confirms the highlighted personalization; the data panel has its own direction key. */
+                    if (gCharSel->customRows[CS_N] <= 0 || CS_CELL.id == MCHR_RANDOM) {
+                        Snd_PlaySe(1, 7);
+                        continue;
+                    }
+                    CS_SIDE->customPlate = CS_SIDE->customCursor + 1;
+                    Flash_GotoLabel(CS_PLATE, "fl_color_in", 1);
+                    CharSel_ClipGoto(CS_N + 3, CS_N, CHARSEL_CLIP_CUSTOM_PLATE, "fl_ok");
+                    CharSel_ClipGoto(CS_N + 3, CS_N, CHARSEL_CLIP_COLOR_PLATE, "fl_on_start");
+                    CS_SIDE->state = CHARSEL_ST_COLOR;
+                    Snd_PlaySe(1, 1);
+                } else if ((CS_N == 0 && (gPad[i].gamePressed & 2)) ||
+                           (CS_N == 1 && (gPad[i].gamePressed & 1))) {
+                    /* Open the data panel with the horizontal direction facing the roster. */
                     if (gCharSel->customRows[CS_N] <= 0 || CS_CELL.id == MCHR_RANDOM) {
                         Snd_PlaySe(1, 7);
                         continue;
