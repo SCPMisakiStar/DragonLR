@@ -150,3 +150,14 @@ void Port_SettingsWrite(void) {
     sDirty = 0;
     pthread_mutex_unlock(&sLock);
 }
+
+
+/* Shared switch for port-provided modern menu implementations. Disabled by default. */
+int Port_ModernMenusEnabled(void) {
+    return Port_Setting("modern_menus", 0) != 0;
+}
+
+void Port_ModernMenusSetEnabled(int enabled) {
+    Port_SettingSave("modern_menus", enabled != 0);
+    Port_SettingsWrite();
+}
