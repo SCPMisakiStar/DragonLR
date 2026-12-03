@@ -961,17 +961,17 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
 static void Cs_Items(s32 side) {
     ItemPanel *p = gItemPanel[side];
     s32 want = (p->flags & ITEMPANEL_SHOWN) && !(p->flags & ITEMPANEL_CLOSING);
-    /* datos.png has a 992:800 aspect ratio. In split mode it belongs in the outer
-       164-unit side columns, leaving the central character grid completely clear. */
-    f32 panelW = sSplit ? 164.0f : 400.0f;
-    f32 panelH = sSplit ? 132.0f : 322.6f;
-    f32 cx = sSplit ? (side ? 426.0f : 86.0f) : 256.0f;
+    /* Keep the data card entirely in the outer 120-unit columns in split mode.
+       Its height follows the 992:800 artwork ratio instead of stretching. */
+    f32 panelW = sSplit ? 120.0f : 400.0f;
+    f32 panelH = sSplit ? (120.0f * 800.0f / 992.0f) : 322.6f;
+    f32 cx = sSplit ? (side ? 452.0f : 60.0f) : 256.0f;
     f32 x0 = cx - panelW * 0.5f;
     f32 x1 = cx + panelW * 0.5f;
-    f32 y0 = sSplit ? 4.0f : 62.0f;
+    f32 y0 = sSplit ? 14.0f : 62.0f;
     f32 rowTop;
     f32 rowStep;
-    f32 textScale = sSplit ? 0.40f : 0.68f;
+    f32 textScale = sSplit ? 0.29f : 0.68f;
     f32 e;
     s32 i;
     char line[96];
@@ -990,10 +990,10 @@ static void Cs_Items(s32 side) {
 
     Cs_Text(cx + sShift, y0 + panelH * 0.105f,
             (char *)Cs_Words(W_NORMAL + (p->set >= 0 && p->set <= 3 ? p->set : 0)),
-            sSplit ? 0.48f : 0.68f, panelW * 0.72f, 1,
+            sSplit ? 0.35f : 0.68f, panelW * 0.72f, 1,
             Ps_Rgba(0xFF, 0xEC, 0xA8, 0x80), Ps_Rgba(0xFF, 0xC0, 0x50, 0x80));
     snprintf(line, sizeof(line), "%d / %d", (int)p->used, (int)p->limit);
-    Cs_Text(x1 - 10.0f + sShift, y0 + panelH * 0.105f, line, sSplit ? 0.38f : 0.56f,
+    Cs_Text(x1 - 7.0f + sShift, y0 + panelH * 0.105f, line, sSplit ? 0.28f : 0.56f,
             0.0f, 2, Ps_Rgba(0xFF, 0xEC, 0xA8, 0x80), Ps_Rgba(0xFF, 0xC0, 0x50, 0x80));
 
     rowTop = y0 + panelH * 0.245f;
@@ -1011,19 +1011,20 @@ static void Cs_Items(s32 side) {
             Ps_Copy(line, Cs_Words(W_EMPTY), sizeof(line));
         }
         if (lit && usable) {
-            Ps_Sprite(TBO_ROSTER_CUSTOM_ACTIVE, x0 + 5.0f + sShift, rowY - 7.0f,
-                      x0 + 21.0f + sShift, rowY + 7.0f,
-                      0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, (s32)(0x80 * e));
+            f32 markH = 7.0f;
+            f32 markW = markH * Ps_PicW(TBO_ROSTER_CUSTOM_ARROW) / Ps_PicH(TBO_ROSTER_CUSTOM_ARROW);
+            Ps_SpriteRotated(TBO_ROSTER_CUSTOM_ARROW, x0 + 8.0f + markW * 0.5f + sShift,
+                             rowY, markW, markH, 0.0f, PS_PLAIN, (s32)(0x80 * e));
         }
-        Cs_Text(x0 + 22.0f + sShift, rowY, line, textScale,
-                panelW - 48.0f, 0, Ps_Rgba(255, 255, 255, (s32)(0x80 * e)),
+        Cs_Text(x0 + 18.0f + sShift, rowY, line, textScale,
+                panelW - 40.0f, 0, Ps_Rgba(255, 255, 255, (s32)(0x80 * e)),
                 Ps_Rgba(0xC8, 0xDC, 0xFF, (s32)(0x80 * e)));
         if (id != 0 && usable) {
             s32 cost = p->items[id - 1].slots;
             s32 n;
             for (n = 0; n < cost && n < 7; n++) {
-                f32 px = x1 - 22.0f - n * (sSplit ? 5.0f : 8.0f);
-                f32 pip = sSplit ? 3.0f : 5.0f;
+                f32 px = x1 - 15.0f - n * (sSplit ? 4.0f : 8.0f);
+                f32 pip = sSplit ? 2.2f : 5.0f;
                 Cs_Rect(px + sShift, rowY - pip * 0.5f, px + pip + sShift, rowY + pip * 0.5f,
                         Ps_Rgba(0xFF, 0xE4, 0x90, (s32)(0x80 * e)),
                         Ps_Rgba(0xE0, 0x90, 0x20, (s32)(0x80 * e)));
@@ -1033,7 +1034,7 @@ static void Cs_Items(s32 side) {
 
     /* The separate lower plate in datos.png is reserved for the fighter's type. */
     Cs_Text(cx + sShift, y0 + panelH * 0.925f, "TIPO DE PERSONAJE",
-            sSplit ? 0.34f : 0.46f, panelW * 0.72f, 1,
+            sSplit ? 0.26f : 0.46f, panelW * 0.72f, 1,
             Ps_Rgba(0xFF, 0xEC, 0xA8, (s32)(0x80 * e)),
             Ps_Rgba(0xC8, 0xDC, 0xFF, (s32)(0x80 * e)));
 
@@ -1394,13 +1395,13 @@ void PortCharSel_DrawItems(void) {
     }
     sRed = 0;
     /* ItemHelp_Draw follows this hook and supplies the Potara title and description text.
-       Draw one square description panel in the outer column for each side currently viewing it. */
+       Keep its artwork in a compact outer-side square, away from the shared roster. */
     for (i = 0; i < (sSplit ? 2 : 1); i++) {
         if (sViews[i].state == CHARSEL_ST_ITEMINFO) {
-            f32 x0 = sSplit ? (i == 0 ? 0.0f : 342.0f) : 0.0f;
-            f32 x1 = sSplit ? (i == 0 ? 170.0f : 512.0f) : 512.0f;
-            f32 y0 = 0.0f;
-            f32 y1 = sSplit ? 170.0f : 512.0f;
+            f32 x0 = sSplit ? (i == 0 ? 0.0f : 392.0f) : 0.0f;
+            f32 x1 = sSplit ? (i == 0 ? 120.0f : 512.0f) : 512.0f;
+            f32 y0 = sSplit ? 150.0f : 0.0f;
+            f32 y1 = sSplit ? 270.0f : 512.0f;
 
             Ps_Sprite(TBO_ROSTER_DESCRIPTION, x0, y0, x1, y1,
                       0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, 0x80);
