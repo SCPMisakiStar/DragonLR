@@ -733,9 +733,8 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
             }
         }
     }
-    who = sV.players == 2 ? W_CPU : sV.side == 0 ? W_P1 : sV.players == 0 ? W_CPU : W_P2;
-    Cs_Text(tx, y, (char *)Cs_Words(who), 0.6f, x1 - x0, al, Ps_Rgba(0xD8, 0xEE, 0xFF, 0x80), Ps_Rgba(0x98, 0xCC, 0xFF, 0x80));
-    y += 17.0f * small;
+    /* The player/CPU label is intentionally omitted. The character name is shown
+       above the roster, centered in that player's screen half. */
     name[0] = form[0] = 0;
     if (chara == MCHR_RANDOM) {
         Ps_Copy(name, Cs_Words(W_RANDOM), sizeof(name));
@@ -747,7 +746,12 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
         Cs_Line(name, sizeof(name), (u32 *)sV.nameText, chara);
         Cs_Line(form, sizeof(form), (u32 *)sV.formText, chara);
     }
-    Cs_Title(tx, y, name, 1.2f * small, x1 - x0, al);
+    if (stack) {
+        f32 nameX = sSplit ? (sNow == 0 ? 128.0f : 384.0f) : 256.0f;
+        Cs_Title(nameX, 8.0f, name, 1.2f, sSplit ? 220.0f : 300.0f, 1);
+    } else {
+        Cs_Title(tx, y, name, 1.2f * small, x1 - x0, al);
+    }
     y += 35.0f * small;
     if (form[0] != 0) {
         Cs_Text(tx, y, form, 0.62f, x1 - x0, al, Ps_Rgba(0xFF, 0xEC, 0xA8, 0x80), Ps_Rgba(0xFF, 0xC0, 0x50, 0x80));
