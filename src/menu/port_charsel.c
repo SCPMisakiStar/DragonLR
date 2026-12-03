@@ -9,6 +9,7 @@
 #include "menu/dragonlr_modern_roster.h"
 #include "menu/dragonlr_roster_grid.h"
 #include "port_menu_markers.h"
+#include "battle/col_c.h"
 
 #ifdef PORT
 /*
@@ -311,29 +312,91 @@ static void Cs_Glass(f32 x0, f32 y0, f32 x1, f32 y1, f32 r, u32 top, u32 bottom,
 #define CS_GLASS_LINE Ps_Rgba(0xC0, 0xC8, 0xD8, 0x78)
 #define CS_GLASS_GOLD Ps_Rgba(0xFF, 0xD0, 0x50, 0x80)
 
-/* Text placed in window units: Ps_TextEx works in the page's. */
+/* Text placed in window units, drawn with BT3's own font queue. */
 static f32 Cs_PageX(f32 x) {
     return (x - Ps_X(0.0f)) * 512.0f / (Ps_X(512.0f) - Ps_X(0.0f));
 }
 static f32 Cs_PageY(f32 y) {
     return (y - Ps_Y(0.0f)) * 448.0f / (Ps_Y(448.0f) - Ps_Y(0.0f));
 }
-static void Cs_Text(f32 x, f32 y, char *s, f32 scale, f32 width, s32 align, u32 top, u32 bottom) {
-    f32 pageW = Cs_PageX(width) - Cs_PageX(0.0f);
 
-    Ps_Align(align);
-    Ps_TextExOuter(Cs_PageX(x + sShift), Cs_PageY(y), s, scale, pageW, Cs_A(top), Cs_A(bottom), Cs_A(Ps_Rgba(0x06, 0x12, 0x38, 0x80)),
-                   Cs_A(Ps_Rgba(0x06, 0x12, 0x38, 0x48)), 2.0f);
-    Ps_Align(0);
+/* Font_PrintAsciiAt uses the game's original glyph sheet. Its input is ASCII, so fold common UTF-8
+   Latin accents to their base letters rather than passing multibyte sequences as separate glyphs. */
+static void Cs_FontAscii(char *out, s32 cap, const char *in) {
+    s32 n = 0;
+    while (*in != 0 && n < cap - 1) {
+        const unsigned char *p = (const unsigned char *)in;
+        if (p[0] < 0x80) {
+            out[n++] = (char)p[0];
+            in++;
+        } else if (p[0] == 0xC3 && p[1] != 0) {
+            static const char kLatin[] = "AAAAAAACEEEEIIIIDNOOOOOxOUUUUYsaaaaaaaceeeeiiiidnooooo/ouuuuyy";
+            unsigned c = p[1];
+            char mapped = '?';
+            if (c >= 0x80 && c <= 0xBF) {
+                /* Latin-1 letters in the order used by UTF-8 C3 xx. */
+                static const char kMap[64] = {
+                    'A','A','A','A','A','A','A','C','E','E','E','E','I','I','I','I',
+                    'D','N','O','O','O','O','O','x','O','U','U','U','U','Y','P','s',
+                    'a','a','a','a','a','a','a','c','e','e','e','e','i','i','i','i',
+                    'd','n','o','o','o','o','o','/','o','u','u','u','u','y','p','y'
+                };
+                mapped = kMap[c - 0x80];
+            }
+            (void)kLatin;
+            out[n++] = mapped;
+            in += 2;
+        } else if (p[0] == 0xC2 && p[1] != 0) {
+            out[n++] = p[1] == 0xA1 ? '!' : p[1] == 0xBF ? '?' : '?';
+            in += 2;
+        } else {
+            out[n++] = '?';
+            in++;
+            while (((unsigned char)*in & 0xC0) == 0x80) in++;
+        }
+    }
+    out[n] = 0;
 }
 
-/* The game's heading lettering: gold into red, with its bevel. For what the eye goes to first. */
-static void Cs_Title(f32 x, f32 y, char *s, f32 scale, f32 width, s32 align) {
-    f32 pageW = Cs_PageX(width) - Cs_PageX(0.0f);
+static void Cs_FontText(f32 x, f32 y, char *s, f32 scale, f32 width, s32 align, u32 color) {
+    extern void Font_PrintAsciiAt(s32 x, s32 y, char *str);
+    extern FontStyle gFontStyle;
+    FontStyle saved = gFontStyle;
+    char ascii[256];
+    f32 px = Cs_PageX(x + sShift);
+    f32 py = Cs_PageY(y);
 
-    Ps_Align(align);
-    Ps_Heading(Cs_PageX(x + sShift), Cs_PageY(y), s, scale, pageW, (s32)(128.0f * sAlpha));
-    Ps_Align(0);
+    Cs_FontAscii(ascii, sizeof(ascii), s);
+    if (ascii[0] == 0) return;
+
+    gFontStyle.scaleX = 1.0f;
+    gFontStyle.scaleY = 1.0f;
+    gFontStyle.scale = scale;
+    gFontStyle.align = (u32)align;
+    gFontStyle.color = Cs_A(color);
+    gFontStyle.shadowMode = FONT_SHADOW_DROP;
+    gFontStyle.shadowColor = Cs_A(Ps_Rgba(0x06, 0x12, 0x38, 0x80));
+    gFontStyle.shadowDx = 1;
+    gFontStyle.shadowDy = 1;
+    if (width > 0.0f) {
+        f32 half = width * 0.5f;
+        f32 left = align == 1 ? x - half : align == 2 ? x - width : x;
+        f32 right = align == 1 ? x + half : align == 2 ? x : x + width;
+        gFontStyle.clipX0 = (u16)Cs_PageX(left + sShift);
+        gFontStyle.clipX1 = (u16)Cs_PageX(right + sShift);
+    }
+    Font_PrintAsciiAt((s32)px, (s32)py, ascii);
+    gFontStyle = saved;
+}
+
+static void Cs_Text(f32 x, f32 y, char *s, f32 scale, f32 width, s32 align, u32 top, u32 bottom) {
+    (void)bottom; /* BT3's original font is a single-colour glyph sheet, not a generated gradient. */
+    Cs_FontText(x, y, s, scale, width, align, top);
+}
+
+/* Keep the title hierarchy, using the original game's font and a warm tint instead of generated TTF artwork. */
+static void Cs_Title(f32 x, f32 y, char *s, f32 scale, f32 width, s32 align) {
+    Cs_FontText(x, y, s, scale, width, align, Ps_Rgba(0xFF, 0xE8, 0xA0, 0x80));
 }
 
 /* A texture of the game's, or a part of it: u, v in texels; the sprite in window units. */
