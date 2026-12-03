@@ -1521,6 +1521,9 @@ void CharSel_Draw(void) {
 #endif
     #ifdef PORT
     CharSel_PortDrawModOverlay();
+    if (PortCharSel_Shown(CHARSEL_PORT_STAGE())) {
+        PortCharSel_OriginalTextVisible();
+    }
     #endif
     Font_FlushAll();
     IconWin_Draw();
