@@ -873,9 +873,9 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
             /* Keep the four directional marks on the diamond's four points. The arrow artwork's
                aspect ratio is preserved and all four fade in with the diamond. */
             {
-                f32 arrowH = 11.0f;
+                f32 arrowH = 33.0f;
                 f32 arrowW = arrowH * Ps_PicW(TBO_ROSTER_ARROW) / Ps_PicH(TBO_ROSTER_ARROW) * 0.857f;
-                f32 arrowR = 25.0f;
+                f32 arrowR = 48.0f;
                 f32 ax = cx;
                 f32 ay = cy;
                 s32 alpha = (s32)(0x80 * e);
@@ -884,11 +884,11 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
                           cx + 29.0f, cy + 29.0f,
                           0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, alpha);
                 Ps_SpriteRotated(TBO_ROSTER_ARROW, ax - arrowR, ay, arrowW, arrowH,
-                                 0.0f, PS_PLAIN, alpha);
+                                 3.1415927f, PS_PLAIN, alpha);
                 Ps_SpriteRotated(TBO_ROSTER_ARROW, ax, ay - arrowR, arrowW, arrowH,
                                  -1.5707963f, PS_PLAIN, alpha);
                 Ps_SpriteRotated(TBO_ROSTER_ARROW, ax + arrowR, ay, arrowW, arrowH,
-                                 3.1415927f, PS_PLAIN, alpha);
+                                 0.0f, PS_PLAIN, alpha);
                 Ps_SpriteRotated(TBO_ROSTER_ARROW, ax, ay + arrowR, arrowW, arrowH,
                                  1.5707963f, PS_PLAIN, alpha);
             }
@@ -899,8 +899,9 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
 
             /* The damaged-costume option remains directly below the diamond; active artwork follows the input state. */
             {
-                f32 x0 = sNow == 0 ? 0.0f : 382.0f;
-                f32 x1 = sNow == 0 ? 130.0f : 512.0f;
+                f32 damagedW = 130.0f;
+                f32 x0 = cx - damagedW * 0.5f;
+                f32 x1 = cx + damagedW * 0.5f;
                 Ps_Sprite(sV.damaged ? TBO_ROSTER_DAMAGED_ACTIVE : TBO_ROSTER_DAMAGED,
                           x0, cy + 38.0f, x1, cy + 62.6f,
                           0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, (s32)(0x80 * e));
@@ -914,12 +915,12 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
         f32 e = t * t * (3.0f - 2.0f * t);
         /* The three narrow choices stay at the outer top corners, leaving the roster and costume
            selector visible in the middle. Each player's list belongs to that player's half. */
-        f32 panelX = sNow == 0 ? 2.0f : 358.0f;
-        f32 panelW = 152.0f;
+        f32 panelX = sNow == 0 ? 4.0f : 346.0f;
+        f32 panelW = 162.0f;
         f32 panelY = 14.5f;
-        f32 rowH = 14.0f;
-        f32 rowStep = 19.0f;
-        f32 arrowH = 12.0f;
+        f32 rowH = 16.0f;
+        f32 rowStep = 21.5f;
+        f32 arrowH = 14.0f;
         f32 arrowW = arrowH * Ps_PicW(TBO_ROSTER_CUSTOM_ARROW) / Ps_PicH(TBO_ROSTER_CUSTOM_ARROW);
         s32 i;
 
