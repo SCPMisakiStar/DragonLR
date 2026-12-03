@@ -805,37 +805,25 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
         Cs_Glass(x0 - Cs_UnitsAcross(4.0f), y - 4.0f, x1 + Cs_UnitsAcross(4.0f), y + 188.0f, 6.0f, CS_GLASS_TOP, CS_GLASS_LOW, CS_GLASS_GOLD);
 
         {
-            s32 nodeIds[71];
-            f32 nodeX[71], nodeY[71];
-            s32 nodeCount = DragonLRModernRoster_PreviewGetNodePositions(
-                sNow, nodeIds, nodeX, nodeY, 71);
-            s32 pelvis = -1;
             char digit[2];
 
-            /* Node 7 remains the fixed anchor for both costume indicators. */
-            for (i = 0; i < nodeCount; i++) {
-                if (nodeIds[i] == 7) {
-                    pelvis = i;
-                    break;
-                }
-            }
-            if (pelvis >= 0) {
-                f32 cx = nodeX[pelvis] + sShift;
-                f32 cy = nodeY[pelvis] + 14.0f;
+            /* Fixed screen-space anchors based on Android 16's pelvis position in the reference image.
+               Player 1 is on the left; player 2 uses the mirrored position on the right. */
+            f32 cx = sNow == 0 ? 128.0f : 384.0f;
+            f32 cy = 341.0f;
 
-                Ps_Sprite(TBO_ROSTER_COLOR, cx - 29.0f, cy - 29.0f,
-                          cx + 29.0f, cy + 29.0f,
+            Ps_Sprite(TBO_ROSTER_COLOR, cx - 29.0f, cy - 29.0f,
+                      cx + 29.0f, cy + 29.0f,
+                      0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, (s32)(0x80 * e));
+            digit[0] = (char)('1' + sV.color);
+            digit[1] = 0;
+            Cs_Text(cx, cy - 9.0f, digit, 0.95f, 40.0f, 1,
+                    Ps_Rgba(255, 255, 255, 0x80), Ps_Rgba(0xC8, 0xDC, 0xFF, 0x80));
+
+            if (sV.damaged) {
+                Ps_Sprite(TBO_ROSTER_DAMAGED, cx - 87.0f, cy + 31.0f,
+                          cx + 87.0f, cy + 205.0f,
                           0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, (s32)(0x80 * e));
-                digit[0] = (char)('1' + sV.color);
-                digit[1] = 0;
-                Cs_Text(cx, cy - 9.0f, digit, 0.95f, 40.0f, 1,
-                        Ps_Rgba(255, 255, 255, 0x80), Ps_Rgba(0xC8, 0xDC, 0xFF, 0x80));
-
-                if (sV.damaged) {
-                    Ps_Sprite(TBO_ROSTER_DAMAGED, cx - 87.0f, cy + 31.0f,
-                              cx + 87.0f, cy + 205.0f,
-                              0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, (s32)(0x80 * e));
-                }
             }
         }
         sShift = 0.0f;
