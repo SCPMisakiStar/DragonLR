@@ -358,14 +358,27 @@ static void Cs_FontAscii(char *out, s32 cap, const char *in) {
 
 static void Cs_FontText(f32 x, f32 y, char *s, f32 scale, f32 width, s32 align, u32 color) {
     extern void Font_PrintAsciiAt(s32 x, s32 y, char *str);
+    extern s32 Font_GetWidthAscii(char *str);
     extern FontStyle gFontStyle;
     FontStyle saved = gFontStyle;
     char ascii[256];
     f32 px = Cs_PageX(x + sShift);
     f32 py = Cs_PageY(y);
+    f32 textWidth;
 
     Cs_FontAscii(ascii, sizeof(ascii), s);
     if (ascii[0] == 0) return;
+
+    /* Character names and form labels can be wider than the two-player side columns.
+       Measure at the font's native scale, then shrink only as much as needed to keep
+       the complete line inside its assigned column instead of clipping its right edge. */
+    gFontStyle.scaleX = 1.0f;
+    gFontStyle.scaleY = 1.0f;
+    gFontStyle.scale = 1.0f;
+    textWidth = (f32)Font_GetWidthAscii(ascii);
+    if (width > 8.0f && textWidth * scale > width - 8.0f) {
+        scale *= (width - 8.0f) / (textWidth * scale);
+    }
 
     gFontStyle.scaleX = 1.0f;
     gFontStyle.scaleY = 1.0f;
