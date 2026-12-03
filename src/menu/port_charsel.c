@@ -858,33 +858,6 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
     }
 }
 
-/* The buttons and their words, all on the middle line of their box. */
-static void Cs_Foot(f32 at) {
-    f32 mid = 426.0f;
-    f32 y = Cs_PageY(mid);
-    f32 x = Cs_PageX(at);
-    f32 step = Ps_X(82.0f) - Ps_X(0.0f);
-    u32 top = Ps_Rgba(255, 255, 255, 0x80);
-    u32 bottom = Ps_Rgba(0xD8, 0xE8, 0xFF, 0x80);
-    f32 textY = mid - PS_CELL_UNITS * 0.6f * 0.5f;
-    f32 word = at + Cs_UnitsAcross(26.0f);
-    f32 right = word + step * 2.1f + Ps_TextWidth((char *)Cs_Words(W_ROTATE), 0.52f) * (Ps_X(1.0f) - Ps_X(0.0f));
-    s32 rotate = s3D && !sSplit && right + Cs_UnitsAcross(12.0f) < 508.0f;
-
-    if (rotate) {
-        f32 smallY = mid - PS_CELL_UNITS * 0.52f * 0.5f;
-
-        Cs_Glass(at - Cs_UnitsAcross(10.0f), 409.0f, right + Cs_UnitsAcross(12.0f), 443.0f, 12.0f, CS_GLASS_TOP, CS_GLASS_LOW, CS_GLASS_GOLD);
-        Cs_Text(word + step * 2.1f, smallY, (char *)Cs_Words(W_ROTATE), 0.52f, 0.0f, 0, top, bottom);
-    } else {
-        right = word + step + Ps_TextWidth((char *)Cs_Words(W_BACK), 0.6f) * (Ps_X(1.0f) - Ps_X(0.0f));
-        Cs_Glass(at - Cs_UnitsAcross(10.0f), 409.0f, right + Cs_UnitsAcross(12.0f), 443.0f, 12.0f, CS_GLASS_TOP, CS_GLASS_LOW, CS_GLASS_GOLD);
-    }
-    Ps_Button(0, x + 8.0f, y, 22.0f);
-    Cs_Text(word, textY, (char *)Cs_Words(W_OK), 0.6f, 0.0f, 0, top, bottom);
-    Ps_Button(2, x + 90.0f, y, 22.0f);
-    Cs_Text(word + step, textY, (char *)Cs_Words(W_BACK), 0.6f, 0.0f, 0, top, bottom);
-}
 
 /* The items of a set, in the screen's own look (the panel's movie still runs behind, not shown: its input is the
    game's). */
@@ -1276,13 +1249,8 @@ void PortCharSel_Draw(void) {
     sRed = 0;
     sNow = 0;
     sV = sViews[0];
-    if (sSplit) {
-        Cs_Foot(256.0f - (Ps_X(82.0f) - Ps_X(0.0f)) - 6.0f);
-    } else if (sNarrow) {
+    if (sNarrow) {
         Cs_Place(0);
-        Cs_Foot(CS_GRID_X + Cs_GridWidth() + Cs_UnitsAcross(16.0f));
-    } else {
-        Cs_Foot(14.0f);
     }
     Font_FlushAll();
 }
