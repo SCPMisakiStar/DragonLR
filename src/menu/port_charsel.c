@@ -802,7 +802,6 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
         }
         sShift = (1.0f - e) * (x1 - x0 + 14.0f) * (stack && sNow == 0 ? -1.0f : 1.0f);
         sAlpha = e;
-        Cs_Glass(x0 - Cs_UnitsAcross(4.0f), y - 4.0f, x1 + Cs_UnitsAcross(4.0f), y + 188.0f, 6.0f, CS_GLASS_TOP, CS_GLASS_LOW, CS_GLASS_GOLD);
 
         {
             char digit[2];
@@ -841,9 +840,6 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
         /* Player 1's choices sit at the upper-left; player 2's at the upper-right. */
         sShift = (1.0f - e) * (panelW + 14.0f) * (sNow == 0 ? -1.0f : 1.0f);
         sAlpha = e;
-        Cs_Glass(panelX - 4.0f, panelY - 5.0f,
-                 panelX + panelW + 4.0f, panelY + rowH * 3.0f + gap * 2.0f + 5.0f,
-                 8.0f, CS_GLASS_TOP, CS_GLASS_LOW, CS_GLASS_GOLD);
 
         for (i = 0; i < sV.plateCount && i < 3; i++) {
             f32 rowY = panelY + (rowH + gap) * (f32)i;
