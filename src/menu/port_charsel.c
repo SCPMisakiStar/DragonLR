@@ -556,10 +556,10 @@ static void Cs_GridSharedCursor(s32 side) {
         s32 glow = 0x50 + ((sTick & 31) < 16 ? (sTick & 31) : 31 - (sTick & 31)) * 3;
         u32 cursor = side == 0
             ? Ps_Rgba(0x70, 0xD8, 0xFF, 0x90)
-            : Ps_Rgba(0xFF, 0xC8, 0x70, 0x90);
+            : Ps_Rgba(0xF0, 0x38, 0x38, 0x90);
         u32 fill = side == 0
             ? Ps_Rgba(0x70, 0xD8, 0xFF, glow / 4)
-            : Ps_Rgba(0xFF, 0xC8, 0x70, glow / 4);
+            : Ps_Rgba(0xF0, 0x38, 0x38, glow / 4);
 
         Cs_Rect(x0, y0, x0 + cellW, y0 + CS_CELL_H,
                 fill, Ps_Rgba(0xFF, 0xFF, 0xFF, 0));
