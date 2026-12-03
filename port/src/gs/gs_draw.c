@@ -2405,6 +2405,8 @@ void GsGpu_PagesMoved(uint32_t delta) {
 /* The game's HUD pieces being drawn (markers 0x72 .. 0x77, src/battle/hud_a.c): bit 0 the gauges with the faces,
    1 the timer, 2 the combo counter. The ones a script mod stands in for (hud.hide_game, gs/mods.c Mods_HudHidden) are
    left out of the picture; the game builds and runs its HUD as ever. */
+/* BT3_TEX_2D / BT3_TEX_GRID, read once (they were looked up on every 2D draw). */
+static int sEnvTexInit, sEnvTex2dOff, sEnvTexGrid;
 static int sHudScope;
 extern int Mods_HudHidden(void);
 
@@ -2446,7 +2448,7 @@ void GsGpu_Draw(int type, int ctx, const GsVertex *v) {
            the piece's rectangle of its sheet (gs.frag has the rule for it, another than the replacement's). Off,
            a GS pixel of 2D art is one block of output pixels, as on the console. */
         if ((sSmooth2d && d.tex != gsWhite) ||
-            (sLast != NULL && sLast->tex == d.tex && sLast->replaced && !(getenv("BT3_TEX_2D") != NULL && atoi(getenv("BT3_TEX_2D")) == 0))) {
+            (sLast != NULL && sLast->tex == d.tex && sLast->replaced && !(sEnvTexInit || (sEnvTexInit = 1, sEnvTex2dOff = getenv("BT3_TEX_2D") != NULL && atoi(getenv("BT3_TEX_2D")) == 0, sEnvTexGrid = getenv("BT3_TEX_GRID") != NULL && atoi(getenv("BT3_TEX_GRID")) != 0, 1), sEnvTex2dOff))) {
             packed2d = 1; /* its rectangle is worked out below, from the vertices */
         } else {
             d.misc[3] = (float)SCALE;
@@ -2504,7 +2506,7 @@ void GsGpu_Draw(int type, int ctx, const GsVertex *v) {
         /* A replacement follows its piece smoothly whatever "2D filtering" says: sharp means the game's own art as
            blocks of a GS pixel, which a replacement of several texels per GS pixel is not; held to the GS's grid
            its letters stepped one after the other while a piece glided (BT3_TEX_GRID=1: the grid rule, to compare). */
-        d.orig[3] = getenv("BT3_TEX_GRID") != NULL && atoi(getenv("BT3_TEX_GRID")) != 0 ? 0.0f : 1.0f;
+        d.orig[3] = (sEnvTexInit || (sEnvTexInit = 1, sEnvTex2dOff = getenv("BT3_TEX_2D") != NULL && atoi(getenv("BT3_TEX_2D")) == 0, sEnvTexGrid = getenv("BT3_TEX_GRID") != NULL && atoi(getenv("BT3_TEX_GRID")) != 0, 1), sEnvTexGrid) ? 0.0f : 1.0f;
     }
     if (type == 3 && sWallTex0 != 0 && t0 == sWallTex0) { /* the wall at the edge of the map (Port_WallMesh) */
         d.wall = 1;
