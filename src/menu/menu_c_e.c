@@ -172,7 +172,8 @@ static void CharSel_PortFill(CsView *v, s32 side) {
     v->tabWant = s->state == CHARSEL_ST_ITEMSET || s->state == CHARSEL_ST_ITEMS ||
                  s->state == CHARSEL_ST_ITEMINFO || s->state == CHARSEL_ST_COLOR;
     v->plateActive = s->state == CHARSEL_ST_ITEMSET;
-    v->colorActive = s->state == CHARSEL_ST_COLOR;
+    /* Keep the costume selector visible while the personalization choices are open. */
+    v->colorActive = s->state == CHARSEL_ST_COLOR || s->state == CHARSEL_ST_ITEMSET;
     v->formActive = s->state == CHARSEL_ST_FORM;
     v->faceReady = (s->flags & CHARSEL_SIDE_FACE_READY) != 0;
     v->faceAlpha = gCharSel->faceAlpha[side];
