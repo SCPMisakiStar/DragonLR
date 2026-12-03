@@ -140,47 +140,13 @@ s32 PortCharSel_NetSide(s32 fallback) {
     return fallback;
 }
 
-/* Line n of one of the game's text files as UTF-8; its tags left out. */
+/* Classic BT3 text resources are no longer decoded by the modern selector. */
 static void Cs_Line(char *out, s32 cap, u32 *file, s32 n) {
-    u32 ofs;
-    u16 *str;
-    s32 len = 0;
-    s32 tag = 0;
-
-    out[0] = 0;
-    if (file == NULL || n < 0 || (u32)n + 1 >= file[1] >> 2) {
-        return;
+    (void)file;
+    (void)n;
+    if (out != NULL && cap > 0) {
+        out[0] = 0;
     }
-    ofs = file[n + 1] >> 2 << 2;
-    if (ofs == 0 || ofs >= 0x200000) {
-        return;
-    }
-    str = (u16 *)((u8 *)file + ofs);
-    if (str[0] != 0xFEFF) {
-        return;
-    }
-    for (str++; *str != 0 && len < cap - 4; str++) {
-        u32 c = *str;
-
-        if (c == '<') {
-            tag = 1;
-        } else if (c == '>') {
-            tag = 0;
-        } else if (tag) {
-        } else if (c == '\n' || c == '\r') {
-            out[len++] = ' ';
-        } else if (c < 0x80) {
-            out[len++] = (char)c;
-        } else if (c < 0x800) {
-            out[len++] = (char)(0xC0 | (c >> 6));
-            out[len++] = (char)(0x80 | (c & 0x3F));
-        } else {
-            out[len++] = (char)(0xE0 | (c >> 12));
-            out[len++] = (char)(0x80 | ((c >> 6) & 0x3F));
-            out[len++] = (char)(0x80 | (c & 0x3F));
-        }
-    }
-    out[len] = 0;
 }
 
 /* ---- shapes, in the window's 512 x 448 (the whole window, whatever its shape) ---- */
@@ -313,102 +279,14 @@ static void Cs_Glass(f32 x0, f32 y0, f32 x1, f32 y1, f32 r, u32 top, u32 bottom,
 #define CS_GLASS_LINE Ps_Rgba(0xC0, 0xC8, 0xD8, 0x78)
 #define CS_GLASS_GOLD Ps_Rgba(0xFF, 0xD0, 0x50, 0x80)
 
-/* Text placed in window units, drawn with BT3's own font queue. */
-static f32 Cs_PageX(f32 x) {
-    return (x - Ps_X(0.0f)) * 512.0f / (Ps_X(512.0f) - Ps_X(0.0f));
-}
-static f32 Cs_PageY(f32 y) {
-    return (y - Ps_Y(0.0f)) * 448.0f / (Ps_Y(448.0f) - Ps_Y(0.0f));
-}
-
-/* Font_PrintAsciiAt uses the game's original glyph sheet. Its input is ASCII, so fold common UTF-8
-   Latin accents to their base letters rather than passing multibyte sequences as separate glyphs. */
-static void Cs_FontAscii(char *out, s32 cap, const char *in) {
-    s32 n = 0;
-    while (*in != 0 && n < cap - 1) {
-        const unsigned char *p = (const unsigned char *)in;
-        if (p[0] < 0x80) {
-            out[n++] = (char)p[0];
-            in++;
-        } else if (p[0] == 0xC3 && p[1] != 0) {
-            unsigned c = p[1];
-            char mapped = '?';
-            if (c >= 0x80 && c <= 0xBF) {
-                /* Latin-1 code points U+00C0..U+00FF in UTF-8 C3 xx. */
-                static const char kMap[64] = {
-                    'A','A','A','A','A','A','A','C','E','E','E','E','I','I','I','I',
-                    'D','N','O','O','O','O','O','x','O','U','U','U','U','Y','P','s',
-                    'a','a','a','a','a','a','a','c','e','e','e','e','i','i','i','i',
-                    'd','n','o','o','o','o','o','/','o','u','u','u','u','y','p','y'
-                };
-                mapped = kMap[c - 0x80];
-            }
-            out[n++] = mapped;
-            in += 2;
-        } else if (p[0] == 0xC2 && p[1] != 0) {
-            out[n++] = p[1] == 0xA1 ? '!' : p[1] == 0xBF ? '?' : '?';
-            in += 2;
-        } else {
-            out[n++] = '?';
-            in++;
-            while (((unsigned char)*in & 0xC0) == 0x80) in++;
-        }
-    }
-    out[n] = 0;
-}
-
-static void Cs_FontText(f32 x, f32 y, char *s, f32 scale, f32 width, s32 align, u32 color) {
-    extern void Font_PrintAsciiAt(s32 x, s32 y, char *str);
-    extern s32 Font_GetWidthAscii(char *str);
-    extern FontStyle gFontStyle;
-    FontStyle saved = gFontStyle;
-    char ascii[256];
-    f32 px = Cs_PageX(x + sShift);
-    f32 py = Cs_PageY(y);
-    f32 textWidth;
-
-    Cs_FontAscii(ascii, sizeof(ascii), s);
-    if (ascii[0] == 0) return;
-
-    /* Character names and form labels can be wider than the two-player side columns.
-       Measure at the font's native scale, then shrink only as much as needed to keep
-       the complete line inside its assigned column instead of clipping its right edge. */
-    gFontStyle.scaleX = 1.0f;
-    gFontStyle.scaleY = 1.0f;
-    gFontStyle.scale = 1.0f;
-    textWidth = (f32)Font_GetWidthAscii(ascii);
-    if (width > 8.0f && textWidth * scale > width - 8.0f) {
-        scale *= (width - 8.0f) / (textWidth * scale);
-    }
-
-    gFontStyle.scaleX = 1.0f;
-    gFontStyle.scaleY = 1.0f;
-    gFontStyle.scale = scale;
-    gFontStyle.align = (u32)align;
-    gFontStyle.color = Cs_A(color);
-    gFontStyle.shadowMode = FONT_SHADOW_DROP;
-    gFontStyle.shadowColor = Cs_A(Ps_Rgba(0x06, 0x12, 0x38, 0x80));
-    gFontStyle.shadowDx = 1;
-    gFontStyle.shadowDy = 1;
-    if (width > 0.0f) {
-        f32 half = width * 0.5f;
-        f32 left = align == 1 ? x - half : align == 2 ? x - width : x;
-        f32 right = align == 1 ? x + half : align == 2 ? x : x + width;
-        gFontStyle.clipX0 = (u16)Cs_PageX(left + sShift);
-        gFontStyle.clipX1 = (u16)Cs_PageX(right + sShift);
-    }
-    Font_PrintAsciiAt((s32)px, (s32)py, ascii);
-    gFontStyle = saved;
-}
-
+/* Text rendering is intentionally dormant while the classic BT3 text clips are restored.
+   Keep these call signatures so the modern menu's layout and non-text drawing remain untouched. */
 static void Cs_Text(f32 x, f32 y, char *s, f32 scale, f32 width, s32 align, u32 top, u32 bottom) {
-    (void)bottom; /* BT3's original font is a single-colour glyph sheet, not a generated gradient. */
-    Cs_FontText(x, y, s, scale, width, align, top);
+    (void)x; (void)y; (void)s; (void)scale; (void)width; (void)align; (void)top; (void)bottom;
 }
 
-/* Keep the title hierarchy, using the original game's font and a warm tint instead of generated TTF artwork. */
 static void Cs_Title(f32 x, f32 y, char *s, f32 scale, f32 width, s32 align) {
-    Cs_FontText(x, y, s, scale, width, align, Ps_Rgba(0xFF, 0xE8, 0xA0, 0x80));
+    (void)x; (void)y; (void)s; (void)scale; (void)width; (void)align;
 }
 
 /* A texture of the game's, or a part of it: u, v in texels; the sprite in window units. */
@@ -1170,6 +1048,10 @@ void PortCharSel_MuteOn(void) {
     Port_MenuModernHideOriginal(1);
 }
 
+void PortCharSel_OriginalTextVisible(void) {
+    Port_MenuModernHideOriginal(0);
+}
+
 /* Once a frame, before the screen is drawn: what it shows now, which models are wanted, and the 3D view on or off. */
 void PortCharSel_Frame(const CsView *view, s32 split, s32 stagePhase) {
     s32 scene = s3D && (stagePhase || PortCharSel_Shown(stagePhase));
@@ -1279,7 +1161,6 @@ void PortCharSel_Draw(void) {
     s32 sides;
     s32 i;
 
-    Port_MenuModernHideOriginal(0);
     Port_MenuModernWhole2D(1);
     Cs_MeasureWindow();
     Cs_RoundInit();
