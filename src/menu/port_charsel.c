@@ -754,12 +754,12 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
         /* Keep the character, form and individual DP cost in one centered, readable text group. */
         Cs_Title(nameX, nameY, name, 1.2f, nameWidth, 1);
         if (form[0] != 0) {
-            Cs_Text(nameX, nameY + 17.0f, form, 0.72f, nameWidth, 1,
+            Cs_Text(nameX, nameY + 11.0f, form, 0.72f, nameWidth, 1,
                     Ps_Rgba(0xFF, 0xEC, 0xA8, 0x80), Ps_Rgba(0xFF, 0xC0, 0x50, 0x80));
         }
         if (chara >= 0 && chara < MCHR_RANDOM) {
             snprintf(line, sizeof(line), "%s: %d DP", Cs_Words(W_COST), (int)ChrTbl_GetCost(chara));
-            Cs_Text(nameX, nameY + 30.0f, line, 0.68f, nameWidth, 1,
+            Cs_Text(nameX, nameY + 20.0f, line, 0.68f, nameWidth, 1,
                     Ps_Rgba(255, 255, 255, 0x80), Ps_Rgba(0xD8, 0xE8, 0xFF, 0x80));
         }
     }
