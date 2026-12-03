@@ -908,31 +908,46 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
         }
         sShift = 0.0f;
         sAlpha = 1.0f;
-    } else if (sV.plateActive && sTabOf[sNow] > 0.01f) {
+    }
+    if (sV.plateActive && sTabOf[sNow] > 0.01f) {
         f32 t = sTabOf[sNow];
         f32 e = t * t * (3.0f - 2.0f * t);
-        f32 panelX = sSplit ? (sNow == 0 ? 8.0f : 266.0f) : 8.0f;
-        f32 panelW = sSplit ? 238.0f : 256.0f;
-        f32 panelY = 18.0f;
-        f32 rowH = 64.0f;
-        f32 gap = 8.0f;
+        /* The three narrow choices stay at the outer top corners, leaving the roster and costume
+           selector visible in the middle. Each player's list belongs to that player's half. */
+        f32 panelX = sNow == 0 ? 2.0f : 358.0f;
+        f32 panelW = 152.0f;
+        f32 panelY = 14.5f;
+        f32 rowH = 14.0f;
+        f32 rowStep = 19.0f;
+        f32 arrowH = 12.0f;
+        f32 arrowW = arrowH * Ps_PicW(TBO_ROSTER_CUSTOM_ARROW) / Ps_PicH(TBO_ROSTER_CUSTOM_ARROW);
         s32 i;
 
-        /* Player 1's choices sit at the upper-left; player 2's at the upper-right. */
+        /* Slide in from the outside edge without shifting the costume selector underneath. */
         sShift = (1.0f - e) * (panelW + 14.0f) * (sNow == 0 ? -1.0f : 1.0f);
         sAlpha = e;
 
         for (i = 0; i < sV.plateCount && i < 3; i++) {
-            f32 rowY = panelY + (rowH + gap) * (f32)i;
+            f32 rowY = panelY + rowStep * (f32)i;
+            f32 centerY = rowY + rowH * 0.5f;
             s32 selected = i == sV.plate;
 
             Ps_Sprite(selected ? TBO_ROSTER_CUSTOM_ACTIVE : TBO_ROSTER_CUSTOM_IDLE,
                       panelX, rowY, panelX + panelW, rowY + rowH,
                       0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, (s32)(0x80 * e));
-            Cs_Text(panelX + panelW * 0.5f, rowY + 22.0f,
-                    (char *)Cs_Words(W_C1 + i), 0.78f, panelW - 24.0f, 1,
+            Cs_Text(panelX + panelW * 0.5f, centerY - 3.0f,
+                    (char *)Cs_Words(W_C1 + i), 0.34f, panelW - 12.0f, 1,
                     Ps_Rgba(255, 255, 255, 0x80),
                     selected ? Ps_Rgba(0xFF, 0xE8, 0xA0, 0x80) : Ps_Rgba(0xC8, 0xDC, 0xFF, 0x80));
+
+            if (selected) {
+                /* The pointer faces the roster: rightwards on the left, leftwards on the right. */
+                f32 arrowX = sNow == 0 ? panelX + panelW + 2.0f + arrowW * 0.5f
+                                       : panelX - 2.0f - arrowW * 0.5f;
+                Ps_SpriteRotated(TBO_ROSTER_CUSTOM_ARROW, arrowX, centerY,
+                                 arrowW, arrowH, sNow == 0 ? 3.1415927f : 0.0f,
+                                 PS_PLAIN, (s32)(0x80 * e));
+            }
         }
         sShift = 0.0f;
         sAlpha = 1.0f;
