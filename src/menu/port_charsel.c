@@ -457,9 +457,7 @@ static void Cs_GridLegacy(void) {
     s32 c;
 
     DragonLRRosterGrid_KeepVisible(&sTopRowOf[sNow], row, rows, CS_VIS_ROWS);
-            Cs_Glass(CS_GRID_X - gapW * 2.0f, CS_GRID_Y - CS_GAP - 2.0f, panelR + gapW * 3.0f, CS_GRID_Y + (CS_CELL_H + CS_GAP) * CS_VIS_ROWS + CS_GAP + 1.0f, 7.0f,
-             CS_GLASS_TOP, CS_GLASS_LOW, CS_GLASS_LINE);
-        for (r = 0; r < CS_VIS_ROWS; r++) {
+    for (r = 0; r < CS_VIS_ROWS; r++) {
         for (c = 0; c < MCHR_COLS; c++) {
             s32 at = DragonLRRosterGrid_CellIndex(r + sTopRowOf[sNow], c, MCHR_COLS);
             f32 x0 = CS_GRID_X + gapW + c * (cellW + gapW);
@@ -514,9 +512,6 @@ static void Cs_GridSharedTiles(void) {
     s32 c;
 
     DragonLRRosterGrid_KeepVisible(&sTopRowOf[0], followRow, rows, CS_SHARED_VIS_ROWS);
-    Cs_Glass(CS_GRID_X - gapW * 2.0f, CS_GRID_Y - CS_GAP - 2.0f,
-             panelR + gapW * 3.0f, CS_GRID_Y + tall + CS_GAP + 1.0f,
-             7.0f, CS_GLASS_TOP, CS_GLASS_LOW, CS_GLASS_LINE);
 
     for (r = 0; r < CS_SHARED_VIS_ROWS; r++) {
         for (c = 0; c < MCHR_COLS; c++) {
@@ -1116,10 +1111,11 @@ static f32 Cs_GridWidth(void) {
 static void Cs_Place(s32 side) {
     if ((sSplit && !sViews[0].showCustom && !sViews[1].showCustom) ||
         (!sSplit && sV.isTeam && sV.vsCpu && !sV.showCustom)) {
-        /* One central roster with fourteen visible rows; fighters stay outside it. */
-        CS_CELL_H = 25.5f;
+        /* One central roster with fourteen rows filling the full 448-unit height.
+           Portrait width follows its 48:41 image ratio, so enlarging the rows never distorts them. */
         CS_GAP = 1.5f;
-        CS_GRID_Y = 24.0f;
+        CS_CELL_H = 448.0f / (f32)CS_SHARED_VIS_ROWS - CS_GAP;
+        CS_GRID_Y = 0.0f;
         CS_GRID_X = (512.0f - Cs_GridWidth()) * 0.5f;
     } else if (sSplit || sNarrow) {
         f32 room = sSplit ? 150.0f : 235.0f;
