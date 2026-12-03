@@ -45,6 +45,8 @@ void PortCharSel_End(void);
 void PortCharSel_Abandon(void);
 s32 PortCharSel_Shown(s32 stagePhase);
 void PortCharSel_MuteOn(void);
+/* Ends the original-menu mute after its Flash clips have queued the classic name/form text. */
+void PortCharSel_OriginalTextVisible(void);
 /* Temporarily suppresses the original left-stick preview rotation during the legacy menu update. */
 void PortCharSel_LegacyLeftStickMute(s32 mute);
 /* view[0] alone, or with split the two sides, view[side]: two people choosing, both seen as they choose */
