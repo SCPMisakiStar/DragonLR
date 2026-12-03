@@ -884,11 +884,12 @@ static s32 StgRain_Cb(StgColNode *node, StgRainCollectCtx *ctx) {
     StgColVec v[3];
     f32 *out;
     if(poly==NULL||(poly->flags&(STGCOL_POLY_NO_SOLID|STGCOL_POLY_40|STGCOL_POLY_20)))return 0;
-    if(poly->nrm.y>-0.9995f||poly->nrm.x< -0.01f||poly->nrm.x>0.01f||
-       poly->nrm.z< -0.01f||poly->nrm.z>0.01f||ctx->count>=ctx->max)return 0;
+    /* Accept gently sloped facets as well as perfectly level ground. A tessellated
+       curved surface is represented by small planar triangles; limiting the normal
+       to about 20 degrees from horizontal keeps ripples on ground-like surfaces
+       while rejecting walls and steep sides. Do not require equal vertex heights. */
+    if(poly->nrm.y>-0.94f||ctx->count>=ctx->max)return 0;
     ColMesh_GetPolyVerts(gStgColMesh,poly,&v[0],&v[1],&v[2]);
-    if(v[0].y-v[1].y>0.01f||v[1].y-v[0].y>0.01f||
-       v[0].y-v[2].y>0.01f||v[2].y-v[0].y>0.01f)return 0;
     out=&ctx->out[ctx->count*9];
     out[0]=v[0].x;out[1]=v[0].y;out[2]=v[0].z;
     out[3]=v[1].x;out[4]=v[1].y;out[5]=v[1].z;
