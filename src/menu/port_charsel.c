@@ -879,10 +879,11 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
                     Ps_Rgba(255, 255, 255, 0x80), Ps_Rgba(0xC8, 0xDC, 0xFF, 0x80));
 
             if (sV.damaged) {
-                /* The source image is high-resolution (174x174); draw it at 64x64 below the color marker.
-                   This keeps the complete icon inside the 448-unit menu viewport. */
-                Ps_Sprite(TBO_ROSTER_DAMAGED, cx - 32.0f, cy + 38.0f,
-                          cx + 32.0f, cy + 102.0f,
+                /* The 793x150 banner keeps its aspect ratio and grows inward from either screen edge. */
+                f32 x0 = sNow == 0 ? 0.0f : 382.0f;
+                f32 x1 = sNow == 0 ? 130.0f : 512.0f;
+                Ps_Sprite(TBO_ROSTER_DAMAGED, x0, cy + 38.0f,
+                          x1, cy + 62.6f,
                           0.0f, 0.0f, 1.0f, 1.0f, PS_PLAIN, (s32)(0x80 * e));
             }
         }
