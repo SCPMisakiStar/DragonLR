@@ -960,12 +960,14 @@ static void Cs_Details(f32 x0, f32 x1, f32 y, f32 tabY) {
 static void Cs_Items(s32 side) {
     ItemPanel *p = gItemPanel[side];
     s32 want = (p->flags & ITEMPANEL_SHOWN) && !(p->flags & ITEMPANEL_CLOSING);
-    f32 panelW = sSplit ? 248.0f : 456.0f;
-    f32 panelH = sSplit ? 156.0f : panelW / 1.805f;
-    f32 cx = sSplit ? (side ? 384.0f : 128.0f) : 256.0f;
+    /* datos.png has a 992:800 aspect ratio. In split mode it belongs in the outer
+       164-unit side columns, leaving the central character grid completely clear. */
+    f32 panelW = sSplit ? 164.0f : 400.0f;
+    f32 panelH = sSplit ? 132.0f : 322.6f;
+    f32 cx = sSplit ? (side ? 426.0f : 86.0f) : 256.0f;
     f32 x0 = cx - panelW * 0.5f;
     f32 x1 = cx + panelW * 0.5f;
-    f32 y0 = sSplit ? 142.0f : 94.0f;
+    f32 y0 = sSplit ? 4.0f : 62.0f;
     f32 rowTop;
     f32 rowStep;
     f32 textScale = sSplit ? 0.40f : 0.68f;
