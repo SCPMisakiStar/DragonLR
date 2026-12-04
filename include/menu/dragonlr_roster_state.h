@@ -2,6 +2,7 @@
 #define MENU_DRAGONLR_ROSTER_STATE_H
 
 #include "menu/menu_d.h"
+#include "menu/dragonlr_roster_grid.h"
 
 /* Input directions accepted by DragonLRRosterState_Move. */
 #define DRAGONLR_ROSTER_MOVE_LEFT  0
@@ -39,5 +40,8 @@ void DragonLRRosterState_SetConfirmed(DragonLRRosterState *state, s32 player, s3
 s32 DragonLRRosterState_IsConfirmed(const DragonLRRosterState *state, s32 player);
 s32 DragonLRRosterState_GetTopRow(const DragonLRRosterState *state);
 s32 DragonLRRosterState_IsCellVisible(const DragonLRRosterState *state, s32 cellIndex);
+s32 DragonLRRosterState_GetCellRect(const DragonLRRosterState *state, s32 cellIndex,
+                                    f32 originX, f32 originY, f32 cellWidth, f32 cellHeight,
+                                    f32 gapX, f32 gapY, DragonLRRosterGridRect *rect);
 
 #endif
