@@ -65,6 +65,7 @@ What every function is given about the game, read at the last blank:
 | --- | --- |
 | `game.frame` | blanks since start |
 | `game.battle` | `true` while a fight's fighters are there |
+| `game.stage` | current stage id (`0x00`–`0x23`) while in a battle; `0x0F` is Ruined Earth |
 | `game.hud_shown` | the fight is on with its gauges shown (not during cut-scenes or menus) |
 | `game.online` | an online session |
 | `game.me` | online: the side this copy plays (1 or 2); not set offline |

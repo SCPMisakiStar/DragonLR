@@ -1168,7 +1168,7 @@ static int game_index(lua_State *L) {
 static void push_game(lua_State *L, const FpState *fp, const ModsGame *g) {
     int side, k;
 
-    lua_createtable(L, 0, 8);
+    lua_createtable(L, 0, 9);
     set_int(L, "frame", gPortVBlanks);
     {   /* seconds since start, on the host's clock: for animations (game.frame counts the game's blanks) */
         struct timespec ts;
@@ -1176,6 +1176,7 @@ static void push_game(lua_State *L, const FpState *fp, const ModsGame *g) {
         set_num(L, "time", (double)ts.tv_sec + ts.tv_nsec / 1e9);
     }
     set_bool(L, "battle", fp->battle && g->battle);
+    if (fp->battle && g->battle) set_int(L, "stage", g->stage);
     set_bool(L, "battle_panels", fp->battle);
     set_bool(L, "battle_fighters", g->battle);
     set_bool(L, "hud_shown", fp->gauges);

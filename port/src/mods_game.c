@@ -37,6 +37,7 @@ extern void GAME_PTR BtlChar_FindBySide(int side);
 extern int BtlChar_TestFlag(void GAME_PTR chr, unsigned n);
 extern int ChrCam_IsCutActive(void GAME_PTR chr);
 extern int Battle_IsSplitScreen(void);
+extern int Battle_GetStage(void);
 
 #define CHR_POSE 0x10        /* include/battle/btl_act_a.h: the pose block; pos at +0x00 */
 #define POSE_YAW 0x94        /* ... heading yaw */
@@ -82,6 +83,7 @@ void PortMods_GameTick(void) {
             }
         }
         sGame.battle = sGame.f[0].found && sGame.f[1].found;
+        sGame.stage = sGame.battle ? Battle_GetStage() : -1;
         sGame.split = sGame.battle && Battle_IsSplitScreen();
     }
     Mods_Tick();
