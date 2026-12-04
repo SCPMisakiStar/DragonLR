@@ -14,7 +14,12 @@
 #define gProgress gLoadingProgress
 #include "sys/loading.h"
 #undef gProgress
+/* menu_a.h declares Sprite_DrawPicture with a generic resource pointer;
+   sys/sprite.h has the more precise SpriteRes pointer. This renderer only
+   needs Sprite_DrawList, so give the unused declaration a private name. */
+#define Sprite_DrawPicture Sprite_DrawPicture_SysSprite
 #include "sys/sprite.h"
+#undef Sprite_DrawPicture
 #include "battle/col_c.h"
 #include <stdio.h>
 
