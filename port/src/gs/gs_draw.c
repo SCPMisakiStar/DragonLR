@@ -2899,7 +2899,7 @@ void GsGpu_DrawVu4(int ctx, const float *vertices, uint32_t count, const float *
     Vu0Uniform u;
     GsDraw d, *last;
     float us, vs;
-    uint32_t i, k;
+    uint32_t i, base, out;
 
     if (count < 3 || gsVuVertCount + count > MAX_VU_VERTS || gsVuIdxCount + (count - 2) * 3 > MAX_VU_IDX || gsDrawCount == MAX_DRAWS ||
         gsVuUniCount == MAX_VU_UNIFORMS) {
@@ -2983,19 +2983,29 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     environment_uniform(&u);
     d.vu = 1;
     d.first = gsVuIdxCount;
-    for (i = 0; i + 2 < count; i++) { /* strip -> triangles */
-        if (layer == 4) { /* debris: a flagged vertex does not complete a triangle */
+    base = gsVuVertCount;
+    out = d.first;
+    if (layer == 4) { /* debris: a flagged vertex does not complete a triangle */
+        for (i = 0; i + 2 < count; i++) {
             uint32_t flag;
             memcpy(&flag, &vertices[(i + 2) * 12 + 3], 4);
             if (flag & 0xFFFF) {
                 continue;
             }
+            gsVuIdx[out++] = base + i;
+            gsVuIdx[out++] = base + i + 1;
+            gsVuIdx[out++] = base + i + 2;
         }
-        for (k = 0; k < 3; k++) {
-            gsVuIdx[gsVuIdxCount++] = gsVuVertCount + i + k;
+    } else {
+        /* The common character path has no per-triangle debris flag to inspect. */
+        for (i = 0; i + 2 < count; i++) {
+            gsVuIdx[out++] = base + i;
+            gsVuIdx[out++] = base + i + 1;
+            gsVuIdx[out++] = base + i + 2;
         }
     }
-    d.count = gsVuIdxCount - d.first;
+    gsVuIdxCount = out;
+    d.count = out - d.first;
     memcpy(&gsVuVerts[gsVuVertCount * 12], vertices, count * 48);
     gsVuVertCount += count;
     gsTargets[d.target].draws++;
