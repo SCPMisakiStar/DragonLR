@@ -395,6 +395,7 @@ s32 EftWeather_GetCount2(void);
 void EftWeather_SetFlags2(s32 flags);
 s32 EftWeather_GetFlags2(void);
 void EftWeather_SetEnabled(s32 on);
+void EftWeather_SetCachedRainEnabled(s32 on);
 
 void EftStage_Recreate(void);
 void EftStage_ResetAll(void);

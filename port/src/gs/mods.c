@@ -1645,25 +1645,31 @@ static void push_last_game(int i) {
     }
 }
 
-/* Ruined Earth (stage 0x0F) owns the original 3D rain task. The mod may
-   switch that task on/off, but when it does not claim control we restore the
-   stage's native default. Other stages are left completely untouched. */
+/* Ruined Earth owns the original 3D rain task. Other stages may use only the cached
+   Ruined Earth rain instance; stage-native snow/ash remains under the game's control. */
 static void native_weather_tick(const ModsGame *game) {
     PortEnvironmentState state;
 
-    if (game == NULL || !game->battle || game->stage != 0x0F) {
+    if (game == NULL || !game->battle) {
         return;
     }
     if (Port_NetSession() || Port_NetActive()) {
-        EftWeather_SetEnabled(1);
+        if (game->stage == 0x0F) {
+            EftWeather_SetEnabled(1);
+        } else {
+            EftWeather_SetCachedRainEnabled(0);
+        }
         return;
     }
     if (!PortEnvironment_Read(&state)) {
         return;
     }
-    EftWeather_SetEnabled(state.native_rain_control ? state.native_rain_enabled : 1);
+    if (game->stage == 0x0F) {
+        EftWeather_SetEnabled(state.native_rain_control ? state.native_rain_enabled : 1);
+    } else {
+        EftWeather_SetCachedRainEnabled(state.native_rain_control && state.native_rain_enabled);
+    }
 }
-
 static void mods_tick_body(void);
 
 /* Mods_Tick with its cost measured: average and worst, in ms, every 300 blanks that ran a script. */
