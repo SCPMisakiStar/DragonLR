@@ -365,6 +365,50 @@ static u16 *DragonLRRosterDraw_GetTextLine(void *resource, s32 line) {
 }
 
 /* Keep the old selector's title/subtitle positions on the 512x448 menu frame. */
+static s32 DragonLRRosterDraw_CustomizationSide(void) {
+    s32 side;
+
+    if (gCharSel == NULL) {
+        return -1;
+    }
+    for (side = 0; side < CHARSEL_SIDES; side++) {
+        if (gCharSel->side[side]->state == CHARSEL_ST_CUSTOM) {
+            return side;
+        }
+    }
+    return -1;
+}
+
+static void DragonLRRosterDraw_DrawCustomizationPanel(const DragonLRRosterDrawLayout *layout,
+                                                       s32 side, s32 *spriteCount) {
+    f32 scale = layout->pageScale;
+    f32 left = layout->pageX + 126.0f * scale;
+    f32 right = layout->pageX + 386.0f * scale;
+    f32 top = 126.0f;
+    f32 bottom = 322.0f;
+    f32 rowTop = 177.0f;
+    s32 selected = gCharSel->side[side]->customPlate;
+    s32 i;
+
+    DragonLRRosterDraw_AddRect(spriteCount, layout->pageX, 0.0f,
+        layout->pageX + DRAGONLR_ROSTER_DRAW_WIDTH * scale,
+        DRAGONLR_ROSTER_DRAW_HEIGHT, 8, 10, 16, 0xA8);
+    DragonLRRosterDraw_AddRect(spriteCount, left, top, right, bottom,
+        16, 20, 30, 0xF0);
+    DragonLRRosterDraw_AddFrame(spriteCount, left, top, right, bottom,
+        2.0f, 184, 150, 82);
+
+    for (i = 0; i < 4; i++) {
+        f32 y = rowTop + (f32)i * 31.0f;
+        if (i == selected) {
+            DragonLRRosterDraw_AddRect(spriteCount, left + 12.0f * scale, y,
+                right - 12.0f * scale, y + 25.0f, 82, 112, 150, 0xD8);
+            DragonLRRosterDraw_AddFrame(spriteCount, left + 12.0f * scale, y,
+                right - 12.0f * scale, y + 25.0f, 1.0f, 112, 190, 240);
+        }
+    }
+}
+
 static void DragonLRRosterDraw_DrawCharacterDetails(const DragonLRRosterState *state,
                                                     const DragonLRRosterDrawLayout *layout) {
     s32 side;
@@ -453,6 +497,13 @@ void DragonLRRosterDraw_Draw(const DragonLRRosterState *state) {
     DragonLRRosterDraw_DrawCursor(state, &layout, 1, &spriteCount,
                                   cursor1 >= 0 && cursor0 == cursor1);
 
+    {
+        s32 customizationSide = DragonLRRosterDraw_CustomizationSide();
+        if (customizationSide >= 0) {
+            DragonLRRosterDraw_DrawCustomizationPanel(&layout, customizationSide, &spriteCount);
+        }
+    }
+
     if (spriteCount > 0) {
         sRosterDrawSprites[spriteCount].flags = LOAD_SPR_END;
         sRosterDrawSprites[spriteCount].a = 0;
@@ -474,7 +525,31 @@ void DragonLRRosterDraw_Draw(const DragonLRRosterState *state) {
     gFontStyle.clipX1 = (u16)(layout.pageX +
         DRAGONLR_ROSTER_DRAW_WIDTH * layout.pageScale);
     gFontStyle.clipY1 = (u16)DRAGONLR_ROSTER_DRAW_HEIGHT;
-    DragonLRRosterDraw_DrawLabels(state, &layout);
-    DragonLRRosterDraw_DrawCharacterDetails(state, &layout);
+    {
+        s32 customizationSide = DragonLRRosterDraw_CustomizationSide();
+        if (customizationSide >= 0) {
+            static char *option[4] = { "NORMAL", "PERSONALIZACION 1", "PERSONALIZACION 2", "PERSONALIZACION 3" };
+            s32 i;
+            gFontStyle.scaleX = 0.86f * layout.pageScale;
+            gFontStyle.scaleY = 0.86f;
+            gFontStyle.align = FONT_ALIGN_CENTER;
+            gFontStyle.color = 0xFFFFFFFF;
+            Font_PrintAsciiAt(256, 145, "PERSONALIZACION");
+            gFontStyle.scaleX = 0.72f * layout.pageScale;
+            gFontStyle.scaleY = 0.72f;
+            for (i = 0; i < 4; i++) {
+                gFontStyle.color = i == gCharSel->side[customizationSide]->customPlate
+                    ? 0xFFFFFFFF : 0xFFB8C0CC;
+                Font_PrintAsciiAt(256, 185 + i * 31, option[i]);
+            }
+            gFontStyle.scaleX = 0.52f * layout.pageScale;
+            gFontStyle.scaleY = 0.52f;
+            gFontStyle.color = 0xFFFFD080;
+            Font_PrintAsciiAt(256, 302, "X: ELEGIR   TRIANGULO: VOLVER");
+        } else {
+            DragonLRRosterDraw_DrawLabels(state, &layout);
+            DragonLRRosterDraw_DrawCharacterDetails(state, &layout);
+        }
+    }
     gFontStyle = savedFontStyle;
 }
