@@ -7,6 +7,7 @@
 #include "port_settings.h"
 #include "menu/dragonlr_modern_roster.h"
 #include "menu/dragonlr_roster_state.h"
+#include "menu/dragonlr_roster_view.h"
 #include "menu/dragonlr_roster_draw.h"
 #endif
 #ifdef PORT
@@ -2701,6 +2702,7 @@ static s32 CharSel_ModernRosterBuildCells(const MChrCell *source, s32 sourceCoun
 
 static s32 CharSel_ModernRosterRun(void) {
     DragonLRRosterState state;
+    DragonLRRosterView view;
     const MChrCell *rosterCells;
     s32 rosterCellCount;
     s32 result = -1;
@@ -2747,7 +2749,8 @@ static s32 CharSel_ModernRosterRun(void) {
         /* Advance protected model reads and each character's own animation. */
         DragonLRModernRoster_PreviewUpdate();
         DragonLRModernRoster_PreviewDraw();
-        DragonLRRosterDraw_Draw(&state);
+        DragonLRRosterView_FromCharSel(&view, gCharSel);
+        DragonLRRosterDraw_Draw(&state, &view);
         Font_FlushAll();
         ColorFade_Draw();
         Gfx_EndFrame(1);
