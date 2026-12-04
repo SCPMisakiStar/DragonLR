@@ -1332,6 +1332,7 @@ static void vk_frame_end(void) {
     uint32_t uploadBytes = 0;
     int uploadItems = 0;
     int lastPipe = -1, lastUni = -1, lastSampler = -1, haveFu = 0, haveScissor = 0, haveDateSampler = 0, haveIndexBuffer = 0, pipe, split; /* what the pass has set (the replay loop) */
+    uint32_t frameVuDraws = 0, frameVuIndices = 0;
     SDL_GPUTexture *lastTex = NULL;
     struct { int32_t mode[4]; float misc[4]; float rect[4]; float orig[4]; float extra[4]; } lastFu;
     int lastScissor[4];
@@ -1346,6 +1347,38 @@ static void vk_frame_end(void) {
     uint64_t apiNs[8] = {0}, submitNs = 0;
     int doneAtReturn = -1; /* the graphics chip had finished the frame when its submit returned (-1: not asked this frame) */
     unsigned apiCount[8] = {0}, apiSamples[8] = {0};
+    /* Classify this submitted picture from the actual VU draw records, not from
+       the FX pass classifier (which intentionally groups several render targets). */
+    for (i = 0; i < gsDrawCount; i++) {
+        if (gsDraws[i].vu) {
+            frameVuDraws++;
+            frameVuIndices += gsDraws[i].count;
+        }
+    }
+    /* Measure the interval between pictures handed to the Vulkan backend. This is
+       output pacing, not a claim about GPU execution time. Keep 2D and 3D samples apart. */
+    {
+        static uint64_t previousFrameNs;
+        static uint64_t intervalSum[2], intervalMin[2], intervalMax[2];
+        static unsigned intervalCount[2];
+        uint64_t now = gpu_now();
+        if (previousFrameNs != 0 && now > previousFrameNs) {
+            unsigned scene = frameVuDraws != 0 ? 1u : 0u;
+            uint64_t interval = now - previousFrameNs;
+            if (intervalCount[scene] == 0 || interval < intervalMin[scene]) intervalMin[scene] = interval;
+            if (intervalCount[scene] == 0 || interval > intervalMax[scene]) intervalMax[scene] = interval;
+            intervalSum[scene] += interval;
+            if (++intervalCount[scene] == 60) {
+                double averageMs = (double)intervalSum[scene] / 60.0e6;
+                fprintf(stderr, "frame-pacing: %s @ frame %u: 60 displayed frames, avg %.2f ms (%.1f FPS), min %.2f, max %.2f ms\n",
+                        scene ? "3D" : "2D/other", gGsFrame, averageMs, averageMs > 0.0 ? 1000.0 / averageMs : 0.0,
+                        (double)intervalMin[scene] / 1.0e6, (double)intervalMax[scene] / 1.0e6);
+                intervalSum[scene] = intervalMin[scene] = intervalMax[scene] = 0;
+                intervalCount[scene] = 0;
+            }
+        }
+        previousFrameNs = now;
+    }
     if (apiLog < 0) {
 #if defined(BT3_ANDROID)
         apiLog = getenv("BT3_GPU_API_LOG") == NULL || atoi(getenv("BT3_GPU_API_LOG")) != 0;
@@ -1413,8 +1446,9 @@ static void vk_frame_end(void) {
         }
     }
     if (GS_VERBOSE_ENABLED && gGsFrame % 30 == 0) {
-        fprintf(stderr, "gpu: frame %u: %u draws, %u vertices, %d targets, %d textures, %d pipelines, %u primitives of PS2-only passes dropped, %u native effects\n",
-                gGsFrame, gsDrawCount, gsVertCount + gsVuVertCount, gsTargetCount, gsTexCount, sPipeCount, gsSkipped, gsNative);
+        fprintf(stderr, "gpu: frame %u: %u draws, %u vertices, %d targets, %d textures, %d pipelines, %u primitives of PS2-only passes dropped, %u native effects; VU1 geometry %u draws/%u indices (%u vertices, %u uniform blocks)\n",
+                gGsFrame, gsDrawCount, gsVertCount + gsVuVertCount, gsTargetCount, gsTexCount, sPipeCount, gsSkipped, gsNative,
+                frameVuDraws, frameVuIndices, gsVuVertCount, gsVuUniCount);
     }
     if (getenv("BT3_GPU_CUT") != NULL && (int)gGsFrame == atoi(getenv("BT3_GPU_CUT")) && strchr(getenv("BT3_GPU_CUT"), ':') != NULL) {
         /* BT3_GPU_CUT=<frame>:<n>: only the first n draws of that frame (finding the draw that spoils a picture) */
