@@ -115,8 +115,7 @@ static void DragonLRRosterDraw_DrawCells(const DragonLRRosterState *state,
             s32 id;
             f32 x;
             f32 y;
-            s32 textY;
-
+        
             if (index < 0 || index >= state->cellCount) {
                 continue;
             }
@@ -152,9 +151,38 @@ static void DragonLRRosterDraw_DrawCells(const DragonLRRosterState *state,
                     65, 119, 151, 0xD0);
             }
 
-            textY = (s32)(y + (layout->cellHeight - 10.0f) * 0.5f);
+        }
+    }
+}
+
+static void DragonLRRosterDraw_DrawLabels(const DragonLRRosterState *state,
+                                           const DragonLRRosterDrawLayout *layout) {
+    s32 visibleRow;
+    s32 column;
+
+    for (visibleRow = 0; visibleRow < (s32)layout->visibleRows; visibleRow++) {
+        s32 row = state->topRow + visibleRow;
+
+        for (column = 0; column < DRAGONLR_ROSTER_GRID_COLUMNS; column++) {
+            s32 index = DragonLRRosterGrid_CellIndex(row, column,
+                                                      DRAGONLR_ROSTER_GRID_COLUMNS);
+            s32 id;
+            f32 x;
+            f32 y;
+
+            if (index < 0 || index >= state->cellCount) {
+                continue;
+            }
+            id = state->cells[index].id;
+            if (id == MCHR_EMPTY || id == MCHR_RANDOM) {
+                continue;
+            }
+            x = layout->gridX + layout->gap +
+                (f32)column * (layout->cellWidth + layout->gap);
+            y = (f32)visibleRow * (layout->cellHeight + layout->gap);
             DragonLRRosterDraw_CellLabel(id,
-                (s32)(x + layout->cellWidth * 0.5f), textY);
+                (s32)(x + layout->cellWidth * 0.5f),
+                (s32)(y + (layout->cellHeight - 10.0f) * 0.5f));
         }
     }
 }
@@ -273,6 +301,6 @@ void DragonLRRosterDraw_Draw(const DragonLRRosterState *state) {
     gFontStyle.clipY0 = 0;
     gFontStyle.clipX1 = (u16)DRAGONLR_ROSTER_DRAW_WIDTH;
     gFontStyle.clipY1 = (u16)DRAGONLR_ROSTER_DRAW_HEIGHT;
-    DragonLRRosterDraw_DrawCells(state, &layout, &spriteCount);
+    DragonLRRosterDraw_DrawLabels(state, &layout);
     gFontStyle = savedFontStyle;
 }
