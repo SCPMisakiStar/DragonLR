@@ -912,6 +912,8 @@ static int l_environment(lua_State *L) {
     lua_getfield(L, table, "native_rain_enabled");
     if (!lua_isnil(L, -1)) { luaL_checktype(L, -1, LUA_TBOOLEAN); state.native_rain_enabled = lua_toboolean(L, -1); }
     lua_pop(L, 1);
+    state.native_rain_intensity = environment_number(L, table, "native_rain_intensity",
+        state.native_rain_enabled ? 1.0f : 0.0f);
     lua_getfield(L, table, "fog");
     if (!lua_isnil(L, -1)) {
         int fog = lua_absindex(L, -1);
@@ -1654,20 +1656,16 @@ static void native_weather_tick(const ModsGame *game) {
         return;
     }
     if (Port_NetSession() || Port_NetActive()) {
-        if (game->stage == 0x0F) {
-            EftWeather_SetEnabled(1);
-        } else {
-            EftWeather_SetCachedRainEnabled(0);
-        }
+        EftWeather_SetRainIntensity(game->stage == 0x0F ? 1.0f : 0.0f);
         return;
     }
     if (!PortEnvironment_Read(&state)) {
         return;
     }
     if (game->stage == 0x0F) {
-        EftWeather_SetEnabled(state.native_rain_control ? state.native_rain_enabled : 1);
+        EftWeather_SetRainIntensity(state.native_rain_control ? state.native_rain_intensity : 1.0f);
     } else {
-        EftWeather_SetCachedRainEnabled(state.native_rain_control && state.native_rain_enabled);
+        EftWeather_SetRainIntensity(state.native_rain_control ? state.native_rain_intensity : 0.0f);
     }
 }
 static void mods_tick_body(void);
