@@ -2749,8 +2749,8 @@ static s32 CharSel_ModernRosterRun(void) {
         /* Advance protected model reads and each character's own animation. */
         DragonLRModernRoster_PreviewUpdate();
         DragonLRModernRoster_PreviewDraw();
-        DragonLRRosterView_FromCharSel(&view, gCharSel);
-        DragonLRRosterDraw_Draw(&state, &view);
+        DragonLRRosterView_FromCharSel(&view, gCharSel, &state);
+        DragonLRRosterDraw_Draw(&view);
         Font_FlushAll();
         ColorFade_Draw();
         Gfx_EndFrame(1);
