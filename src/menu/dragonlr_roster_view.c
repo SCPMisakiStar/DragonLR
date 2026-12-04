@@ -44,6 +44,11 @@ void DragonLRRosterView_FromCharSel(DragonLRRosterView *view, const CharSel *sel
 
     view->mode = DRAGONLR_ROSTER_MODE_1V1;
     view->players = selector->players;
+    view->activeSide = selector->players == 1 ? -1 : selector->turn;
+    view->phase = (selector->flags & CHARSEL_STAGE_PHASE)
+        ? (selector->stage != NULL && selector->stage->state == CHARSEL_ST_BGM
+            ? DRAGONLR_ROSTER_PHASE_MUSIC : DRAGONLR_ROSTER_PHASE_STAGE)
+        : DRAGONLR_ROSTER_PHASE_CHARACTERS;
     view->chipPack = selector->chipPack;
     view->nameText = selector->nameText;
     view->formText = selector->formText;
@@ -102,7 +107,11 @@ void DragonLRRosterView_FromTeamSel(DragonLRRosterView *view, const TeamSel *sel
     view->chipPack = selector->chipPack;
     view->nameText = selector->nameText;
     view->formText = selector->formText;
-    view->activeSide = selector->base;
+    view->activeSide = selector->players == TEAMSEL_PLAYERS_TWO ? -1 : selector->base;
+    view->phase = (selector->flags & TEAMSEL_STAGE)
+        ? (selector->stage != NULL && selector->stage->state == TEAMSEL_STAGE_BGM
+            ? DRAGONLR_ROSTER_PHASE_MUSIC : DRAGONLR_ROSTER_PHASE_STAGE)
+        : DRAGONLR_ROSTER_PHASE_CHARACTERS;
 
     for (side = 0; side < 2; side++) {
         const TeamSelSide *source = selector->side[side];
