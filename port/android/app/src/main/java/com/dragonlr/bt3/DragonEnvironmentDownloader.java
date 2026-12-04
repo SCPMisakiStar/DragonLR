@@ -92,7 +92,7 @@ final class DragonEnvironmentDownloader {
                 for (int i = 0; i < refs.length(); i++) {
                     String value = refs.getJSONObject(i).optString(field, "");
                     if (value.startsWith(prefix)) {
-                        String ref = value.substring(prefix.length());
+                        String ref = "name".equals(field) ? value : value.substring(prefix.length());
                         if (!ref.isEmpty() && !versions.contains(ref)) versions.add(ref);
                     }
                 }
