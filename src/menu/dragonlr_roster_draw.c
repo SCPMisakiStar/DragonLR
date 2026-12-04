@@ -122,6 +122,11 @@ static void DragonLRRosterDraw_DrawThumbnail(s32 id, f32 x, f32 y,
     u64 tex0;
     s32 texWidth;
     s32 texHeight;
+    f32 drawWidth;
+    f32 drawHeight;
+    f32 drawScale;
+    f32 drawX;
+    f32 drawY;
 
     if (gCharSel == NULL || gCharSel->chipPack == NULL ||
         id < 0 || id >= MCHR_RANDOM) {
@@ -141,12 +146,26 @@ static void DragonLRRosterDraw_DrawThumbnail(s32 id, f32 x, f32 y,
         return;
     }
 
+    /* Keep the original chip texture proportions. The cell is a viewport,
+       not a command to stretch every character portrait to one fixed ratio. */
+    drawScale = (width - 4.0f) / (f32)texWidth;
+    if ((height - 4.0f) / (f32)texHeight < drawScale) {
+        drawScale = (height - 4.0f) / (f32)texHeight;
+    }
+    if (drawScale <= 0.0f) {
+        return;
+    }
+    drawWidth = (f32)texWidth * drawScale;
+    drawHeight = (f32)texHeight * drawScale;
+    drawX = x + (width - drawWidth) * 0.5f;
+    drawY = y + (height - drawHeight) * 0.5f;
+
     memset(sprites, 0, sizeof(sprites));
     sprite->flags = LOAD_SPR_DRAW;
-    sprite->x0 = (s32)(x + 2.0f);
-    sprite->y0 = (s32)(y + 2.0f);
-    sprite->x1 = (s32)(x + width - 2.0f);
-    sprite->y1 = (s32)(y + height - 2.0f);
+    sprite->x0 = (s32)drawX;
+    sprite->y0 = (s32)drawY;
+    sprite->x1 = (s32)(drawX + drawWidth);
+    sprite->y1 = (s32)(drawY + drawHeight);
     sprite->u0 = 0;
     sprite->v0 = 0;
     sprite->u1 = texWidth;
