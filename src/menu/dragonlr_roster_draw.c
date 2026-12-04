@@ -252,7 +252,7 @@ static void DragonLRRosterDraw_DrawThumbnails(const DragonLRRosterView *view,
     s32 column;
 
     for (visibleRow = 0; visibleRow < (s32)layout->visibleRows; visibleRow++) {
-        s32 row = state->topRow + visibleRow;
+        s32 row = view->topRow + visibleRow;
 
         for (column = 0; column < DRAGONLR_ROSTER_GRID_COLUMNS; column++) {
             s32 index = DragonLRRosterGrid_CellIndex(row, column,
@@ -261,10 +261,10 @@ static void DragonLRRosterDraw_DrawThumbnails(const DragonLRRosterView *view,
             f32 x;
             f32 y;
 
-            if (index < 0 || index >= state->cellCount) {
+            if (index < 0 || index >= view->side[0].cellCount) {
                 continue;
             }
-            id = state->cells[index].id;
+            id = view->side[0].cells[index].id;
             if (id < 0 || id >= MCHR_RANDOM) {
                 continue;
             }
@@ -284,7 +284,7 @@ static void DragonLRRosterDraw_DrawLabels(const DragonLRRosterView *view,
     s32 column;
 
     for (visibleRow = 0; visibleRow < (s32)layout->visibleRows; visibleRow++) {
-        s32 row = state->topRow + visibleRow;
+        s32 row = view->topRow + visibleRow;
 
         for (column = 0; column < DRAGONLR_ROSTER_GRID_COLUMNS; column++) {
             s32 index = DragonLRRosterGrid_CellIndex(row, column,
@@ -293,10 +293,10 @@ static void DragonLRRosterDraw_DrawLabels(const DragonLRRosterView *view,
             f32 x;
             f32 y;
 
-            if (index < 0 || index >= state->cellCount) {
+            if (index < 0 || index >= view->side[0].cellCount) {
                 continue;
             }
-            id = state->cells[index].id;
+            id = view->side[0].cells[index].id;
             if (id == MCHR_EMPTY || id == MCHR_RANDOM) {
                 continue;
             }
@@ -436,8 +436,8 @@ static void DragonLRRosterDraw_DrawCharacterDetails(const DragonLRRosterView *vi
 
         /* Read the live roster cursor, not CharSelSide->chara, which is only
            updated when the player confirms the character. */
-        cursorIndex = DragonLRRosterState_GetCursor(state, side);
-        if (cursorIndex < 0 || cursorIndex >= state->cellCount) {
+        cursorIndex = view->side[side].cursorIndex;
+        if (cursorIndex < 0 || cursorIndex >= view->side[0].cellCount) {
             continue;
         }
         if (view->side[side].state == CHARSEL_ST_FORM ||
@@ -446,7 +446,7 @@ static void DragonLRRosterDraw_DrawCharacterDetails(const DragonLRRosterView *vi
             view->side[side].state == CHARSEL_ST_CUSTOM) {
             chara = view->side[side].character;
         } else {
-            chara = state->cells[cursorIndex].id;
+            chara = view->side[side].cells[cursorIndex].id;
         }
         if (chara < 0 || chara >= MCHR_RANDOM) {
             continue;
