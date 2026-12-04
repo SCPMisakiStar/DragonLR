@@ -2887,7 +2887,6 @@ void GsGpu_DrawVu6(int ctx, const float *vertices, uint32_t count, const float *
     u.target[0] = lowres_now(d.target) ? (float)SCALE : 1.0f; /* (a work buffer at the PS2's resolution: target_lowres) */
     last = gsDrawCount ? &gsDraws[gsDrawCount - 1] : NULL;
     if (last != NULL && same_state(last, &d) && memcmp(&gsVuUni[last->uniform], &u, sizeof(u)) == 0) {
-        gDrawVuStateSame++;
         last->count += d.count;
         return;
     }
@@ -2906,8 +2905,6 @@ void GsGpu_DrawVu4(int ctx, const float *vertices, uint32_t count, const float *
     GsDraw d, *last;
     float us, vs;
     uint32_t i, base, out;
-    uint64_t stateStart;
-    int stateReady;
 
     if (count < 3 || gsVuVertCount + count > MAX_VU_VERTS || gsVuIdxCount + (count - 2) * 3 > MAX_VU_IDX || gsDrawCount == MAX_DRAWS ||
         gsVuUniCount == MAX_VU_UNIFORMS) {
@@ -2961,6 +2958,8 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     GsDraw d, *last;
     float us, vs;
     uint32_t i, base, out;
+    uint64_t stateStart;
+    int stateReady;
 
     if (count < 3 || gsVuVertCount + count > MAX_VU_VERTS || gsVuIdxCount + (count - 2) * 3 > MAX_VU_IDX || gsDrawCount == MAX_DRAWS ||
         gsVuUniCount == MAX_VU_UNIFORMS) {
@@ -3030,6 +3029,7 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     u.target[0] = lowres_now(d.target) ? (float)SCALE : 1.0f; /* (a work buffer at the PS2's resolution: target_lowres) */
     last = gsDrawCount ? &gsDraws[gsDrawCount - 1] : NULL;
     if (last != NULL && same_state(last, &d) && memcmp(&gsVuUni[last->uniform], &u, sizeof(u)) == 0) {
+        gDrawVuStateSame++;
         last->count += d.count;
         return;
     }
