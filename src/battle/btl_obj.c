@@ -1278,6 +1278,60 @@ void BtlRes_Term(void) {
     }
 }
 
+/* The heap is the PS2's (about 27 MB). File_Request allocates its buffer from it and, when the heap is full,
+   queues the read into NULL, which crashes inside the sector copy. The original game never kept reserve
+   fighters in the heap, so a team battle's reserves could use up what later loads need. Before queuing files
+   this tries the allocations (and a margin that stays free) and gives everything back. */
+#define BTL_RES_HEAP_MARGIN 0x600000 /* 6 MiB left free after reserve staging */
+
+static s32 BtlRes_HeapFits(s32 id0, s32 id1, s32 id2, s32 margin) {
+    s32 ids[3];
+    void *blk[4];
+    s32 i, n = 0, ok = 1, size;
+
+    ids[0] = id0;
+    ids[1] = id1;
+    ids[2] = id2;
+    for (i = 0; i < 3; i++) {
+        if (ids[i] < 0) {
+            continue;
+        }
+        size = (File_GetSize(ids[i]) + 0x7FF) & ~0x7FF;
+        blk[n] = Heap_Alloc(size, 0x40, 0, HEAP_ANY);
+        if (blk[n] == NULL) {
+            ok = 0;
+            break;
+        }
+        n++;
+    }
+    if (ok && margin > 0) {
+        blk[n] = Heap_Alloc(margin, 0x40, 0, HEAP_ANY);
+        if (blk[n] == NULL) {
+            ok = 0;
+        } else {
+            n++;
+        }
+    }
+    while (n > 0) {
+        Heap_Free(blk[--n]);
+    }
+    return ok;
+}
+
+/* Frees one completed reserve entry; returns 1 if there was one. */
+static s32 BtlRes_EvictPreload(void) {
+    BtlResSlot *slot = BtlRes_GetWork()->slots;
+    s32 i;
+
+    for (i = 0; i < BTL_RES_SLOT_MAX; i++, slot++) {
+        if (slot->flags & BTL_RES_SLOT_PRELOAD_READY) {
+            BtlRes_Free(slot->number);
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* Takes a slot and queues its files; returns the slot number or -1. */
 s32 BtlRes_Request(s32 fixed, s32 model, s32 anim0, s32 anim1) {
     BtlResSlot *slot;
@@ -1292,6 +1346,9 @@ s32 BtlRes_Request(s32 fixed, s32 model, s32 anim0, s32 anim1) {
         BtlRes_LoadFile(&slot->file[1], 0);
         BtlRes_LoadFile(&slot->file[2], 0);
     } else {
+        /* An ordinary load has priority over staged reserves: give those back until it fits. */
+        while (!BtlRes_HeapFits(model, anim0, anim1, 0) && BtlRes_EvictPreload()) {
+        }
         slot = BtlRes_AllocSlot();
         if (slot == NULL) {
             return -1;
@@ -1433,6 +1490,9 @@ s32 BtlRes_PreloadChara(s32 model, s32 anim0, s32 anim1) {
         return -1;
     }
 
+    if (!BtlRes_HeapFits(model, anim0, anim1, BTL_RES_HEAP_MARGIN)) {
+        return -1;
+    }
     number = BtlRes_Request(0, model, anim0, anim1);
     if (number < 0) {
         return -1;
