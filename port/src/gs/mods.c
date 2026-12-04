@@ -1654,6 +1654,10 @@ static void native_weather_tick(const ModsGame *game) {
     if (game == NULL || !game->battle || game->stage != 0x0F) {
         return;
     }
+    if (Port_NetSession() || Port_NetActive()) {
+        EftWeather_SetEnabled(1);
+        return;
+    }
     if (!PortEnvironment_Read(&state)) {
         return;
     }
