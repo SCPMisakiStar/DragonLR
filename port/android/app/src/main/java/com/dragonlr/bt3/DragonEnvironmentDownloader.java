@@ -17,10 +17,10 @@ import java.security.MessageDigest;
 
 /** Downloads and atomically installs the optional Dragon Environment Lua module. */
 final class DragonEnvironmentDownloader {
-    private static final String MANIFEST_URL =
-            "https://raw.githubusercontent.com/SCPMisakiStar/DragonLR-Content/main/mods/DragonEnvironment/manifest.json";
-    private static final String FILE_BASE_URL =
-            "https://raw.githubusercontent.com/SCPMisakiStar/DragonLR-Content/main/mods/DragonEnvironment/";
+    private static final String RAW_BASE_URL =
+            "https://raw.githubusercontent.com/SCPMisakiStar/DragonLR-Content/";
+    private static final String TAGS_URL =
+            "https://api.github.com/repos/SCPMisakiStar/DragonLR-Content/git/matching-refs/tags/";
     private static final int CONNECT_TIMEOUT_MS = 15000;
     private static final int READ_TIMEOUT_MS = 30000;
     private static final long MAX_FILE_BYTES = 32L * 1024L * 1024L;
@@ -54,7 +54,53 @@ final class DragonEnvironmentDownloader {
         }
     }
 
+    static List<String> availableVersions() throws Exception {
+        List<String> versions = new ArrayList<>();
+        HttpURLConnection connection = open(TAGS_URL);
+        try (InputStream input = connection.getInputStream();
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                if (output.size() + count > 256 * 1024) {
+                    throw new Exception("La lista de versiones es demasiado grande.");
+                }
+                output.write(buffer, 0, count);
+            }
+            JSONArray refs = new JSONArray(new String(output.toByteArray(), StandardCharsets.UTF_8));
+            for (int i = 0; i < refs.length(); i++) {
+                String ref = refs.getJSONObject(i).optString("ref", "");
+                String prefix = "refs/tags/";
+                if (ref.startsWith(prefix)) versions.add(ref.substring(prefix.length()));
+            }
+        } finally {
+            connection.disconnect();
+        }
+        if (versions.isEmpty()) versions.add("main");
+        java.util.Collections.sort(versions, java.util.Collections.reverseOrder());
+        return versions;
+    }
+
+    static String versionLabel(String ref) throws Exception {
+        String manifestUrl = RAW_BASE_URL + encodePathSegment(ref)
+                + "/mods/DragonEnvironment/manifest.json";
+        JSONObject manifest = new JSONObject(readText(manifestUrl, 256 * 1024));
+        String version = manifest.optString("version", ref);
+        return "main".equals(ref) ? "v" + version + " (actual)" : ref + "  ·  v" + version;
+    }
+
+    static boolean uninstall(Context context) {
+        File target = targetDirectory(context);
+        if (target == null || !target.exists()) return true;
+        deleteRecursively(target);
+        return !target.exists();
+    }
+
     static void downloadAndInstall(Context context, Listener listener) {
+        downloadAndInstall(context, "main", listener);
+    }
+
+    static void downloadAndInstall(Context context, String ref, Listener listener) {
         File target = targetDirectory(context);
         if (target == null) {
             listener.onError("Android no pudo acceder al almacenamiento de la aplicación.");
@@ -71,7 +117,11 @@ final class DragonEnvironmentDownloader {
             deleteRecursively(staging);
             if (!staging.mkdirs()) throw new Exception("No se pudo crear la carpeta temporal.");
 
-            JSONObject manifest = new JSONObject(readText(MANIFEST_URL, 256 * 1024));
+            String manifestUrl = RAW_BASE_URL + encodePathSegment(ref)
+                    + "/mods/DragonEnvironment/manifest.json";
+            String fileBaseUrl = RAW_BASE_URL + encodePathSegment(ref)
+                    + "/mods/DragonEnvironment/";
+            JSONObject manifest = new JSONObject(readText(manifestUrl, 256 * 1024));
             String version = manifest.getString("version");
             JSONArray files = manifest.getJSONArray("files");
             if (files.length() < 1 || files.length() > 64) {
@@ -104,7 +154,7 @@ final class DragonEnvironmentDownloader {
                     throw new Exception("No se pudo crear la carpeta de " + relative);
                 }
 
-                HttpURLConnection connection = open(FILE_BASE_URL + relative);
+                HttpURLConnection connection = open(fileBaseUrl + encodeRelativePath(relative));
                 try (InputStream input = connection.getInputStream();
                      FileOutputStream stream = new FileOutputStream(output)) {
                     MessageDigest digest = MessageDigest.getInstance("SHA-1");
@@ -168,6 +218,20 @@ final class DragonEnvironmentDownloader {
         File root = context.getExternalFilesDir(null);
         return root == null ? null : new File(new File(new File(root, "gamedata"), "mods"),
                 "Extra/DragonEnvironment");
+    }
+
+    private static String encodePathSegment(String value) throws Exception {
+        return java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20");
+    }
+
+    private static String encodeRelativePath(String value) throws Exception {
+        String[] parts = value.split("/");
+        StringBuilder encoded = new StringBuilder();
+        for (String part : parts) {
+            if (encoded.length() > 0) encoded.append('/');
+            encoded.append(encodePathSegment(part));
+        }
+        return encoded.toString();
     }
 
     private static HttpURLConnection open(String address) throws Exception {
