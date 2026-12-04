@@ -18,9 +18,9 @@ import java.security.MessageDigest;
 /** Downloads and atomically installs the optional Dragon Environment Lua module. */
 final class DragonEnvironmentDownloader {
     private static final String MANIFEST_URL =
-            "https://raw.githubusercontent.com/SCPMisakiStar/DragonLR/Optimization/port/android/mods/DragonEnvironment/manifest.json";
+            "https://raw.githubusercontent.com/SCPMisakiStar/DragonLR-Content/main/mods/DragonEnvironment/manifest.json";
     private static final String FILE_BASE_URL =
-            "https://raw.githubusercontent.com/SCPMisakiStar/DragonLR/Optimization/port/android/app/src/main/assets/Extra/DragonEnvironment/";
+            "https://raw.githubusercontent.com/SCPMisakiStar/DragonLR-Content/main/mods/DragonEnvironment/";
     private static final int CONNECT_TIMEOUT_MS = 15000;
     private static final int READ_TIMEOUT_MS = 30000;
     private static final long MAX_FILE_BYTES = 32L * 1024L * 1024L;
