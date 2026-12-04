@@ -2367,15 +2367,60 @@ static s32 CharSel_ModernRosterInput(DragonLRRosterState *state) {
     return -1;
 }
 
+/* Build the modern roster's compact list without changing CharSel's original data.
+   CUSTOM takes RANDOM's visible slot; its former trailing slot is removed. The original
+   array remains untouched so the legacy RANDOM and CUSTOM state machines keep their data. */
+static MChrCell sModernRosterCells[MCHR_CELL_MAX];
+
+static s32 CharSel_ModernRosterBuildCells(const MChrCell *source, s32 sourceCount,
+                                          const MChrCell **outCells, s32 *outCount) {
+    s32 randomIndex = -1;
+    s32 customIndex = -1;
+    s32 i;
+
+    if (source == NULL || outCells == NULL || outCount == NULL ||
+        sourceCount <= 0 || sourceCount > MCHR_CELL_MAX) {
+        return 0;
+    }
+
+    for (i = 0; i < sourceCount; i++) {
+        if (source[i].id == MCHR_RANDOM) {
+            randomIndex = i;
+        } else if (source[i].id == MCHR_CUSTOM) {
+            customIndex = i;
+        }
+    }
+
+    /* CUSTOM is the final cell in the current 15th row. Requiring that layout
+       prevents this compacting step from shifting ordinary fighter indices. */
+    if (randomIndex < 0 || customIndex != sourceCount - 1 ||
+        customIndex <= randomIndex || sourceCount - 1 > MCHR_CELL_MAX) {
+        return 0;
+    }
+
+    memcpy(sModernRosterCells, source, (u32)(sourceCount * sizeof(MChrCell)));
+    sModernRosterCells[randomIndex] = sModernRosterCells[customIndex];
+    *outCells = sModernRosterCells;
+    *outCount = sourceCount - 1;
+    return 1;
+}
+
 static s32 CharSel_ModernRosterRun(void) {
     DragonLRRosterState state;
+    const MChrCell *rosterCells;
+    s32 rosterCellCount;
     s32 result = -1;
 
     if (!DragonLRModernRoster_PreviewInit()) {
         return -1;
     }
 
-    DragonLRRosterState_Init(&state, gCharSel->cells[0], gCharSel->cellCount[0],
+    if (!CharSel_ModernRosterBuildCells(gCharSel->cells[0], gCharSel->cellCount[0],
+                                        &rosterCells, &rosterCellCount)) {
+        DragonLRModernRoster_PreviewTerm();
+        return -1;
+    }
+    DragonLRRosterState_Init(&state, rosterCells, rosterCellCount,
                              DRAGONLR_ROSTER_GRID_SHARED_ROWS);
     if (!state.initialized || state.cellCount <= 0) {
         DragonLRModernRoster_PreviewTerm();
