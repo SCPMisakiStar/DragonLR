@@ -84,6 +84,7 @@ public class LauncherActivity extends Activity {
     private int activePanel = 0;
     private FrameLayout activeSidePanel;
     private boolean isoExtracting;
+    private boolean dragonEnvironmentDownloadRunning;
     private LinearLayout extractionProgressView;
     private ProgressBar extractionProgressBar;
     private TextView extractionProgressLabel;
@@ -287,57 +288,47 @@ public class LauncherActivity extends Activity {
         File root = getExternalFilesDir(null);
         return root == null ? null : new File(new File(root, "gamedata"), "mods");
     }
-    private boolean copyBundledAssetTree(String assetPath, File destination) throws Exception {
-        String[] children = getAssets().list(assetPath);
-        if (children != null && children.length > 0) {
-            if (!destination.isDirectory() && !destination.mkdirs()) return false;
-            for (String child : children) {
-                if (!copyBundledAssetTree(assetPath + "/" + child, new File(destination, child))) return false;
+    private void startDragonEnvironmentDownload(TextView status, ProgressBar progress) {
+        if (dragonEnvironmentDownloadRunning) return;
+        dragonEnvironmentDownloadRunning = true;
+        progress.setProgress(0);
+        progress.setVisibility(View.VISIBLE);
+        status.setText("Conectando con el servidor...");
+        new Thread(() -> DragonEnvironmentDownloader.downloadAndInstall(this,
+                new DragonEnvironmentDownloader.Listener() {
+            @Override
+            public void onProgress(String fileName, long downloaded, long total) {
+                runOnUiThread(() -> {
+                    int percent = total <= 0 ? 0 : (int) Math.min(100L, downloaded * 100L / total);
+                    progress.setProgress(percent);
+                    status.setText(fileName + " — " + percent + "%");
+                });
             }
-            return true;
-        }
-        File parent = destination.getParentFile();
-        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) return false;
-        try (InputStream input = getAssets().open(assetPath);
-             FileOutputStream output = new FileOutputStream(destination, false)) {
-            byte[] buffer = new byte[8192];
-            int count;
-            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-            output.flush();
-        }
-        return destination.isFile() && destination.length() > 0;
-    }
 
-    private boolean installBundledExtraModule(boolean force) {
-        File mods = sharedModsDirectory();
-        if (mods == null) return false;
-        File targetDir = new File(new File(mods, "Extra"), "DragonEnvironment");
-        File target = new File(targetDir, "mod.lua");
-        File disabledTarget = new File(targetDir, "mod.lua.disabled");
-        File outputTarget = disabledTarget.isFile() && !target.isFile() ? disabledTarget : target;
-        if (!targetDir.isDirectory() && !targetDir.mkdirs()) {
-            Toast.makeText(this, "No se pudo crear la carpeta Extra.", Toast.LENGTH_LONG).show();
-            return false;
-        }
-        try {
-            if (!outputTarget.isFile() || force) {
-                if (!copyBundledAssetTree("Extra/DragonEnvironment/mod.lua", outputTarget)) return false;
+            @Override
+            public void onComplete(String version) {
+                runOnUiThread(() -> {
+                    dragonEnvironmentDownloadRunning = false;
+                    Toast.makeText(LauncherActivity.this,
+                            "Dragon Environment " + version + " instalado y verificado.",
+                            Toast.LENGTH_LONG).show();
+                    if (menuScreen == 5 && activePanel == 8) showModsPanel(8);
+                });
             }
-            File effectsDir = new File(targetDir, "Effects");
-            if (!copyBundledAssetTree("Extra/DragonEnvironment/Effects", effectsDir)) {
-                Toast.makeText(this, "No se pudieron instalar los sonidos de Dragon Environment.", Toast.LENGTH_LONG).show();
-                return false;
-            }
-            return (target.isFile() || disabledTarget.isFile())
-                    && new File(effectsDir, "mixkit-forest-rain-loop-1225.wav").isFile()
-                    && new File(effectsDir, "Tunder-Rain.mp3").isFile();
-        } catch (Exception error) {
-            Toast.makeText(this, "No se pudo instalar Dragon Environment: " + error.getMessage(),
-                    Toast.LENGTH_LONG).show();
-            return false;
-        }
-    }
 
+            @Override
+            public void onError(String message) {
+                runOnUiThread(() -> {
+                    dragonEnvironmentDownloadRunning = false;
+                    status.setText("No se pudo completar la descarga.");
+                    progress.setVisibility(View.GONE);
+                    Toast.makeText(LauncherActivity.this,
+                            "Error al descargar Dragon Environment: " + message,
+                            Toast.LENGTH_LONG).show();
+                });
+            }
+        }), "DragonLR-Environment-Download").start();
+    }
 
     private File songsDirectory() {
         File root = getExternalFilesDir(null);
@@ -384,42 +375,52 @@ public class LauncherActivity extends Activity {
                 new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)));
 
         if (section == 8) {
-            boolean installed = installBundledExtraModule(false);
-            File extraDir = new File(new File(new File(sharedModsDirectory(), "Extra"), "DragonEnvironment"), "mod.lua");
-            File disabledExtra = new File(extraDir.getParentFile(), "mod.lua.disabled");
-            boolean extraEnabled = extraDir.isFile();
+            File extraDir = new File(new File(sharedModsDirectory(), "Extra"), "DragonEnvironment");
+            File activeLua = new File(extraDir, "mod.lua");
+            File disabledLua = new File(extraDir, "mod.lua.disabled");
+            boolean installed = activeLua.isFile() || disabledLua.isFile();
+            boolean extraEnabled = activeLua.isFile();
             addSettingNote(content, "Dragon Environment v0.3.2");
-            addSettingNote(content, "Ciclo de día y noche, clima dinámico, niebla de profundidad, iluminación solar direccional, partículas 3D con prueba de profundidad y destellos de tormenta.");
-            addSettingNote(content, "Ubicación: gamedata/mods/Extra/DragonEnvironment");
+            addSettingNote(content, "Ciclo de día y noche, clima dinámico, niebla de profundidad, iluminación solar direccional, partículas 3D y tormentas.");
+            addSettingNote(content, "Contenido opcional descargado desde Internet. No ocupa espacio dentro del APK.");
             if (installed) {
-                addSettingNote(content, extraEnabled ? "Estado: ACTIVADO" : "Estado: DESACTIVADO");
+                addSettingNote(content, "Estado: " + (extraEnabled ? "INSTALADO Y ACTIVADO" : "INSTALADO Y DESACTIVADO"));
+                addSettingNote(content, "Versión: " + DragonEnvironmentDownloader.installedVersion(this));
                 addImportAction(content, extraEnabled ? "DESACTIVAR MÓDULO" : "ACTIVAR MÓDULO", () -> {
-                    File source = extraEnabled ? extraDir : disabledExtra;
-                    File destination = extraEnabled ? disabledExtra : extraDir;
+                    File source = extraEnabled ? activeLua : disabledLua;
+                    File destination = extraEnabled ? disabledLua : activeLua;
                     if (source.isFile() && source.renameTo(destination)) {
                         Toast.makeText(this, extraEnabled
-                                ? "Dragon Environment desactivado. No se cargará al iniciar el juego."
-                                : "Dragon Environment activado. Se cargará al iniciar el juego.",
+                                ? "Dragon Environment desactivado."
+                                : "Dragon Environment activado para el próximo inicio.",
                                 Toast.LENGTH_SHORT).show();
                         showModsPanel(8);
                     } else {
                         Toast.makeText(this, "No se pudo cambiar el estado del módulo.", Toast.LENGTH_LONG).show();
                     }
                 });
-                addImportAction(content, "ACTUALIZAR MÓDULO", () -> {
-                    if (installBundledExtraModule(true)) {
-                        Toast.makeText(this, "Dragon Environment actualizado.", Toast.LENGTH_SHORT).show();
-                        showModsPanel(8);
-                    }
-                });
             } else {
-                addImportAction(content, "INSTALAR / ACTIVAR MÓDULO", () -> {
-                    if (installBundledExtraModule(true)) {
-                        Toast.makeText(this, "Dragon Environment instalado y activado.", Toast.LENGTH_SHORT).show();
-                        showModsPanel(8);
-                    }
-                });
+                addSettingNote(content, "Estado: NO INSTALADO");
             }
+
+            TextView downloadStatus = createPanelText(
+                    installed ? "Comprueba si hay una versión nueva." : "Descarga aproximada: 12 MB.",
+                    10, NORMAL_COLOR);
+            downloadStatus.setPadding(dp(2), dp(5), dp(2), dp(8));
+            content.addView(downloadStatus, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+            ProgressBar downloadProgress = new ProgressBar(this, null,
+                    android.R.attr.progressBarStyleHorizontal);
+            downloadProgress.setMax(100);
+            downloadProgress.setProgress(0);
+            downloadProgress.setVisibility(View.GONE);
+            LinearLayout.LayoutParams progressParams = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(8));
+            progressParams.bottomMargin = dp(10);
+            content.addView(downloadProgress, progressParams);
+            addImportAction(content, installed ? "BUSCAR ACTUALIZACIÓN / REPARAR" : "DESCARGAR DRAGON ENVIRONMENT",
+                    () -> startDragonEnvironmentDownload(downloadStatus, downloadProgress));
+            addSettingNote(content, "Los archivos se verifican individualmente antes de sustituir la instalación actual. Si falla la descarga, se conserva la versión anterior.");
         } else {
             addModImportActions(content, section);
         }
