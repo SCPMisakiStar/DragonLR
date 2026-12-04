@@ -604,6 +604,12 @@ static void blend_from_key(uint32_t bkey, SDL_GPUColorTargetBlendState *b) {
    24 the flat-shadow stencil test, 25 gswb.frag, 26 the alpha byte left alone (aux_plan). */
 static int sNoDepthClamp; /* 1: the device was made without depth clamping (Android fallback only) */
 
+static SDL_GPUGraphicsPipeline *sPipeStandIn; /* the first pipeline that was made: used where another was refused */
+
+static SDL_GPUGraphicsPipeline *pipe_ptr(int i) {
+    return sPipes[i].p != NULL ? sPipes[i].p : sPipeStandIn;
+}
+
 static int pipeline_create(uint32_t key, int remember) {
     int ztst = (int)((key >> 10) & 3), zwrite = (int)((key >> 12) & 1), topo = (int)((key >> 13) & 3), vu = (int)((key >> 20) & 3);
     int fx = (int)((key >> 22) & 1); /* a full-screen table pass (dclut.frag): no vertices, no depth attachment */
@@ -691,8 +697,18 @@ static int pipeline_create(uint32_t key, int remember) {
         gDrawPipeNs += gpu_now() - t0;
     }
     if (sPipes[sPipeCount].p == NULL) {
-        fprintf(stderr, "bt3: pipeline %08x: %s\n", key, SDL_GetError());
-        return 0;
+        /* The driver refused it. The key keeps its entry (so it is not tried again every draw) and draws with it
+           use pipe_ptr()'s stand-in; before, the result was entry 0, which was NULL when it was the first to fail,
+           and binding it closed the game inside the driver (Adreno 710, found from a user's log). */
+        fprintf(stderr, "bt3: pipeline %08x: %s (vertex %s, fragment %s)\n", key, SDL_GetError(),
+                ci.vertex_shader == sVs ? "gs.vert" : ci.vertex_shader == sVu0Vs ? "vu0" : ci.vertex_shader == sVu4Vs ? "vu4" :
+                ci.vertex_shader == sVu6Vs ? "vu6" : "fx",
+                ci.fragment_shader == sFs ? "gs.frag" : ci.fragment_shader == sFsNz ? "gs.frag no-depth" :
+                ci.fragment_shader == sFsWb ? "gswb.frag" : "dclut");
+        return sPipeCount++;
+    }
+    if (sPipeStandIn == NULL) {
+        sPipeStandIn = sPipes[sPipeCount].p;
     }
     if (remember) { /* first seen in this run: queued for one batched append at frame end */
         if (sPipeKeysPendingCount < (int)(sizeof(sPipeKeysPending) / sizeof(sPipeKeysPending[0]))) {
@@ -1703,7 +1719,7 @@ static void vk_frame_end(void) {
             cts[1] = cts[0];
             cts[1].texture = sTgAux[d->target];
             BT3_API_CALL(7, pass = SDL_BeginGPURenderPass(cmd, cts, 2, NULL));
-            BT3_API_CALL(0, SDL_BindGPUGraphicsPipeline(pass, sPipes[d->pipeline].p));
+            BT3_API_CALL(0, SDL_BindGPUGraphicsPipeline(pass, pipe_ptr(d->pipeline)));
             bc.r = bc.g = bc.b = bc.a = d->blendc;
             BT3_API_CALL(5, SDL_SetGPUBlendConstants(pass, bc));
             fs[0].texture = sTgDep[d->target];
@@ -1980,7 +1996,7 @@ static void vk_frame_end(void) {
             }
         }
         if (pipe != lastPipe) {
-            BT3_API_CALL(0, SDL_BindGPUGraphicsPipeline(pass, sPipes[pipe].p));
+            BT3_API_CALL(0, SDL_BindGPUGraphicsPipeline(pass, pipe_ptr(pipe)));
             stat[2]++;
             lastPipe = pipe;
         }
@@ -2060,7 +2076,7 @@ static void vk_frame_end(void) {
             stat[7]++;
             BT3_API_CALL(4, SDL_DrawGPUPrimitives(pass, d->count, 1, d->first, 0));
             lastPipe = pipe_no_aux(pipe);
-            BT3_API_CALL(0, SDL_BindGPUGraphicsPipeline(pass, sPipes[lastPipe].p));
+            BT3_API_CALL(0, SDL_BindGPUGraphicsPipeline(pass, pipe_ptr(lastPipe)));
             for (b = 0; b < 4; b++) {
                 if (out[b].w > 0 && out[b].h > 0) {
                     BT3_API_CALL(5, SDL_SetGPUScissor(pass, &out[b]));
