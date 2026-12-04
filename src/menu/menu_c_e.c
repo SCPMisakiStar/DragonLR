@@ -2376,8 +2376,6 @@ static s32 CharSel_ModernRosterColorInput(DragonLRRosterState *state, s32 sideNo
     }
     if (count <= 0) {
         side->colorPlate = 0;
-        CharSel_ModernRosterFinishColor(state, sideNo);
-        return 1;
     }
 
     /* Up opens Personalización as a separate layer over the selected costume. */
@@ -2389,13 +2387,13 @@ static s32 CharSel_ModernRosterColorInput(DragonLRRosterState *state, s32 sideNo
     } else if (pressed & PADG_DOWN) {
         sModernRosterDamaged[sideNo] = !sModernRosterDamaged[sideNo];
         Snd_PlaySe(1, 0);
-    } else if (repeat & PADG_LEFT) {
+    } else if (count > 0 && (repeat & PADG_LEFT)) {
         side->colorPlate--;
         if (side->colorPlate < 0) {
             side->colorPlate = count - 1;
         }
         Snd_PlaySe(1, 0);
-    } else if (repeat & PADG_RIGHT) {
+    } else if (count > 0 && (repeat & PADG_RIGHT)) {
         side->colorPlate++;
         if (side->colorPlate >= count) {
             side->colorPlate = 0;
