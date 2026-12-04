@@ -2222,10 +2222,10 @@ extern s32 CpuLevel_FromSetting(u32 setting);
 
 #ifdef PORT
 /*
- * Temporary modern roster preview loop.
- * It uses the real character list built by CharSel_Init, but owns its two cursors
- * and draws only the new roster + 3D preview. Confirmation / battle hand-off is
- * intentionally left for the next roster integration step.
+ * Modern roster front-end. It owns presentation and cursor navigation, then
+ * writes the chosen fighters into CharSel's original side structures. The
+ * original CharSel_Input state machine remains responsible for map/music choice
+ * and the final battle hand-off.
  */
 static void CharSel_ModernRosterSyncPreview(const DragonLRRosterState *state) {
     s32 side;
@@ -2239,42 +2239,137 @@ static void CharSel_ModernRosterSyncPreview(const DragonLRRosterState *state) {
         if (chara >= 0 && chara < MCHR_RANDOM) {
             DragonLRModernRoster_PreviewSetCharacter(side, chara, 0, 0);
         } else {
-            /* Special cells such as CUSTOM have no ordinary fighter model. */
+            /* Special cells do not have an ordinary fighter preview. */
             DragonLRModernRoster_PreviewSetCharacter(side, -1, 0, 0);
         }
     }
 }
 
-static s32 CharSel_ModernRosterInput(DragonLRRosterState *state) {
-    s32 side;
+/* Copy one modern-roster choice into the data consumed by the original menu. */
+static s32 CharSel_ModernRosterCommitChoice(DragonLRRosterState *state, s32 sideNo) {
+    s32 index;
+    const MChrCell *cell;
+    CharSelSide *side;
 
-    /* Each controller owns its matching cursor; neither player waits for the other. */
-    for (side = 0; side < CHARSEL_SIDES; side++) {
-        u32 input = gPad[side].gameRepeat;
-        s32 moved = 0;
-
-        if (input & PADG_LEFT) {
-            moved = DragonLRRosterState_Move(state, side, DRAGONLR_ROSTER_MOVE_LEFT);
-        } else if (input & PADG_RIGHT) {
-            moved = DragonLRRosterState_Move(state, side, DRAGONLR_ROSTER_MOVE_RIGHT);
-        } else if (input & PADG_UP) {
-            moved = DragonLRRosterState_Move(state, side, DRAGONLR_ROSTER_MOVE_UP);
-        } else if (input & PADG_DOWN) {
-            moved = DragonLRRosterState_Move(state, side, DRAGONLR_ROSTER_MOVE_DOWN);
-        }
-        if (moved) {
-            Snd_PlaySe(2, 0);
-        }
+    index = DragonLRRosterState_GetCursor(state, sideNo);
+    if (index < 0 || index >= state->cellCount) {
+        return 0;
+    }
+    cell = &state->cells[index];
+    if (cell->id >= MCHR_RANDOM || cell->id == MCHR_CUSTOM) {
+        /* Random/custom need their own dedicated sub-flow; don't confirm them as fighters. */
+        Snd_PlaySe(1, 7);
+        return 0;
     }
 
-    /* Triangle on either pad returns to the previous menu while this preview-only
-       roster is being brought online. */
-    return !((gPad[0].gamePressed | gPad[1].gamePressed) & PADG_TRIANGLE);
+    side = gCharSel->side[sideNo];
+    side->col = index % MCHR_COLS;
+    side->row = index / MCHR_COLS;
+    side->form = 0;
+    side->customPlate = 0;
+    side->colorPlate = 0;
+    side->flags &= ~(CHARSEL_SIDE_FORMS | CHARSEL_SIDE_CUSTOM | CHARSEL_SIDE_ITEMS);
+
+    CharSel_SetRowChips(sideNo);
+    if (cell->formCount > 0) {
+        /* Use the first form as the initial choice; the original form selector
+           remains available if the player backs out from the map screen. */
+        side->flags |= CHARSEL_SIDE_FORMS;
+        CharSel_SetCellFormChips(sideNo);
+        side->chara = side->chip[0];
+    } else {
+        side->chara = side->chip[side->col];
+    }
+
+    side->colorPlate = 0;
+    gCharSel->colorCount[sideNo] = ChrTbl_WrapCostume(side->chara, &side->colorPlate);
+    side->picked = side->chara;
+    memset(&side->items, 0, sizeof(side->items));
+    side->state = CHARSEL_ST_DONE;
+    CharSel_RequestFace(sideNo);
+    DragonLRRosterState_SetConfirmed(state, sideNo, 1);
+    Snd_PlaySe(1, 1);
+    return 1;
+}
+
+/* Returns -1 while selecting, 0 on cancel, and 1 when both sides are confirmed. */
+static s32 CharSel_ModernRosterInput(DragonLRRosterState *state) {
+    s32 side;
+    s32 pad;
+
+    if (gCharSel->players == 1) {
+        /* Versus: each pad owns its side, matching the original selector. */
+        for (side = 0; side < CHARSEL_SIDES; side++) {
+            u32 pressed = gPad[side].gamePressed;
+            u32 repeat = gPad[side].gameRepeat;
+            s32 moved = 0;
+
+            if (DragonLRRosterState_IsConfirmed(state, side)) {
+                if (pressed & 0x400) {
+                    DragonLRRosterState_SetConfirmed(state, side, 0);
+                    gCharSel->side[side]->state = CHARSEL_ST_GRID;
+                    Snd_PlaySe(1, 2);
+                }
+                continue;
+            }
+
+            if (repeat & PADG_LEFT) {
+                moved = DragonLRRosterState_Move(state, side, DRAGONLR_ROSTER_MOVE_LEFT);
+            } else if (repeat & PADG_RIGHT) {
+                moved = DragonLRRosterState_Move(state, side, DRAGONLR_ROSTER_MOVE_RIGHT);
+            } else if (repeat & PADG_UP) {
+                moved = DragonLRRosterState_Move(state, side, DRAGONLR_ROSTER_MOVE_UP);
+            } else if (repeat & PADG_DOWN) {
+                moved = DragonLRRosterState_Move(state, side, DRAGONLR_ROSTER_MOVE_DOWN);
+            }
+            if (moved) {
+                Snd_PlaySe(2, 0);
+            } else if (pressed & 0x200) {
+                (void)CharSel_ModernRosterCommitChoice(state, side);
+            } else if (pressed & 0x400) {
+                return 0;
+            }
+        }
+        return DragonLRRosterState_IsConfirmed(state, 0) &&
+               DragonLRRosterState_IsConfirmed(state, 1) ? 1 : -1;
+    }
+
+    /* One-pad modes: pad 0 chooses side 0, then side 1, as in CharSel_Input. */
+    side = gCharSel->turn != 0 ? 1 : 0;
+    pad = 0;
+    if (gPad[pad].gameRepeat & PADG_LEFT) {
+        if (DragonLRRosterState_Move(state, side, DRAGONLR_ROSTER_MOVE_LEFT)) Snd_PlaySe(2, 0);
+    } else if (gPad[pad].gameRepeat & PADG_RIGHT) {
+        if (DragonLRRosterState_Move(state, side, DRAGONLR_ROSTER_MOVE_RIGHT)) Snd_PlaySe(2, 0);
+    } else if (gPad[pad].gameRepeat & PADG_UP) {
+        if (DragonLRRosterState_Move(state, side, DRAGONLR_ROSTER_MOVE_UP)) Snd_PlaySe(2, 0);
+    } else if (gPad[pad].gameRepeat & PADG_DOWN) {
+        if (DragonLRRosterState_Move(state, side, DRAGONLR_ROSTER_MOVE_DOWN)) Snd_PlaySe(2, 0);
+    } else if (gPad[pad].gamePressed & 0x200) {
+        if (CharSel_ModernRosterCommitChoice(state, side)) {
+            if (side == 0) {
+                gCharSel->turn = 1;
+            } else {
+                return 1;
+            }
+        }
+    } else if (gPad[pad].gamePressed & 0x400) {
+        if (gCharSel->turn != 0) {
+            /* Back from side 1 to side 0, preserving the original turn order. */
+            gCharSel->turn = 0;
+            DragonLRRosterState_SetConfirmed(state, 0, 0);
+            gCharSel->side[0]->state = CHARSEL_ST_GRID;
+            Snd_PlaySe(1, 2);
+        } else {
+            return 0;
+        }
+    }
+    return -1;
 }
 
 static s32 CharSel_ModernRosterRun(void) {
     DragonLRRosterState state;
-    s32 running = 1;
+    s32 result = -1;
 
     if (!DragonLRModernRoster_PreviewInit()) {
         return -1;
@@ -2287,6 +2382,7 @@ static s32 CharSel_ModernRosterRun(void) {
         return -1;
     }
 
+    gCharSel->turn = 0;
     /* The shared camera frames both fighters; their placements flank the central grid. */
     DragonLRModernRoster_PreviewSetMode(1);
     DragonLRModernRoster_PreviewSetPlacement(0, 80.0f, 0.0f, 1.0f, 0.0f);
@@ -2294,14 +2390,14 @@ static s32 CharSel_ModernRosterRun(void) {
     CharSel_ModernRosterSyncPreview(&state);
     ColorFade_StartIn(0, 0, 0, 0x14);
 
-    while (running) {
+    while (result < 0) {
         Gfx_BeginFrame();
         Pad_Update();
         Snd_Update();
         ColorFade_Update();
 
         if (!(gProgress->flags & MPROG_FREEZE)) {
-            running = CharSel_ModernRosterInput(&state);
+            result = CharSel_ModernRosterInput(&state);
             CharSel_ModernRosterSyncPreview(&state);
         }
 
@@ -2317,7 +2413,7 @@ static s32 CharSel_ModernRosterRun(void) {
     }
 
     DragonLRModernRoster_PreviewTerm();
-    return 0;
+    return result;
 }
 #endif
 
@@ -2336,12 +2432,17 @@ s32 CharSel_Run(s32 section) {
 #ifdef PORT
     if (Port_ModernMenusEnabled()) {
         result = CharSel_ModernRosterRun();
-        if (result >= 0) {
+        if (result == 0) {
             CharSel_Term();
             Dma_ResetBuffers();
-            return result;
+            return 0;
         }
-        /* If the preview cannot initialize safely, retain the original selector. */
+        if (result < 0) {
+            /* If the preview cannot initialize safely, retain the original selector. */
+        } else {
+            /* Both choices are now in CharSelSide; resume the original map/music flow. */
+            result = 1;
+        }
     }
 #endif
     ColorFade_StartIn(0, 0, 0, 0x14);
