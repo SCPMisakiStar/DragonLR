@@ -3,6 +3,7 @@
 #include "menu/menu_d.h"
 #include "menu/menu_e.h"
 #include "menu/menu_f.h"
+#include "menu/dragonlr_roster_state.h"
 
 #include <string.h>
 
@@ -29,7 +30,8 @@ static void DragonLRRosterView_Clear(DragonLRRosterView *view)
     }
 }
 
-void DragonLRRosterView_FromCharSel(DragonLRRosterView *view, const CharSel *selector)
+void DragonLRRosterView_FromCharSel(DragonLRRosterView *view, const CharSel *selector,
+                                    const DragonLRRosterState *gridState)
 {
     s32 side;
 
@@ -43,6 +45,7 @@ void DragonLRRosterView_FromCharSel(DragonLRRosterView *view, const CharSel *sel
     }
 
     view->mode = DRAGONLR_ROSTER_MODE_1V1;
+    view->gridColumns = DRAGONLR_ROSTER_GRID_COLUMNS;
     view->players = selector->players;
     view->activeSide = selector->players == 1 ? -1 : selector->turn;
     view->phase = (selector->flags & CHARSEL_STAGE_PHASE)
@@ -52,6 +55,21 @@ void DragonLRRosterView_FromCharSel(DragonLRRosterView *view, const CharSel *sel
     view->chipPack = selector->chipPack;
     view->nameText = selector->nameText;
     view->formText = selector->formText;
+    if (gridState != NULL && gridState->initialized) {
+        view->visibleRows = gridState->visibleRows;
+        view->topRow = gridState->topRow;
+        view->lastMovedSide = gridState->lastMovedPlayer;
+        view->side[0].cells = (const DragonLRRosterCellView *)gridState->cells;
+        view->side[1].cells = (const DragonLRRosterCellView *)gridState->cells;
+        view->side[0].cellCount = gridState->cellCount;
+        view->side[1].cellCount = gridState->cellCount;
+        view->side[0].rowCount = gridState->rowCount;
+        view->side[1].rowCount = gridState->rowCount;
+        view->side[0].cursorIndex = DragonLRRosterState_GetCursor(gridState, 0);
+        view->side[1].cursorIndex = DragonLRRosterState_GetCursor(gridState, 1);
+        view->side[0].cursorConfirmed = DragonLRRosterState_IsConfirmed(gridState, 0);
+        view->side[1].cursorConfirmed = DragonLRRosterState_IsConfirmed(gridState, 1);
+    }
 
     for (side = 0; side < 2; side++) {
         const CharSelSide *source = selector->side[side];
@@ -62,17 +80,25 @@ void DragonLRRosterView_FromCharSel(DragonLRRosterView *view, const CharSel *sel
         }
 
         target->state = source->state;
-        target->cursorIndex = source->row * MCHR_COLS + source->col;
+        if (gridState == NULL || !gridState->initialized) {
+            target->cursorIndex = source->row * MCHR_COLS + source->col;
+        }
         target->activeMember = side;
+        target->cursorConfirmed = source->state == CHARSEL_ST_DONE;
         target->memberCount = source->state == CHARSEL_ST_DONE ? 1 : 0;
         target->character = source->chara;
         target->form = source->form;
         target->costume = source->colorPlate;
         target->itemSet = source->customPlate;
         target->teamCost = 0;
-        target->cells = (const DragonLRRosterCellView *)selector->cells[side];
-        target->cellCount = selector->cellCount[side];
-        target->rowCount = selector->rows[side];
+        if (gridState == NULL || !gridState->initialized) {
+            target->cells = (const DragonLRRosterCellView *)selector->cells[side];
+            target->cellCount = selector->cellCount[side];
+            target->rowCount = selector->rows[side];
+        if (selector->rows[side] > view->visibleRows) {
+            view->visibleRows = selector->rows[side];
+        }
+        }
         target->colorCount = selector->colorCount[side];
         target->items = source->items.id;
 
@@ -99,6 +125,7 @@ void DragonLRRosterView_FromTeamSel(DragonLRRosterView *view, const TeamSel *sel
         return;
     }
 
+    view->gridColumns = DRAGONLR_ROSTER_GRID_COLUMNS;
     view->mode = selector->battleType == 2
         ? DRAGONLR_ROSTER_MODE_DP
         : DRAGONLR_ROSTER_MODE_TEAM;
@@ -108,6 +135,7 @@ void DragonLRRosterView_FromTeamSel(DragonLRRosterView *view, const TeamSel *sel
     view->nameText = selector->nameText;
     view->formText = selector->formText;
     view->activeSide = selector->players == TEAMSEL_PLAYERS_TWO ? -1 : selector->base;
+    view->lastMovedSide = view->activeSide;
     view->phase = (selector->flags & TEAMSEL_STAGE)
         ? (selector->stage != NULL && selector->stage->state == TEAMSEL_STAGE_BGM
             ? DRAGONLR_ROSTER_PHASE_MUSIC : DRAGONLR_ROSTER_PHASE_STAGE)
@@ -123,6 +151,7 @@ void DragonLRRosterView_FromTeamSel(DragonLRRosterView *view, const TeamSel *sel
         }
 
         target->state = source->state;
+        target->cursorConfirmed = source->cur < source->memberCount;
         target->activeMember = source->cur;
         target->finishTeamSlot = source->cur == TS_CUR_MENU;
         target->memberCount = source->memberCount;
