@@ -624,8 +624,14 @@ int Port_IsWide(void) {
 /* In the menus it is 1: their pages are composed for 4:3 (backdrops, scrolling scenery, 2D and 3D placed against
    each other), so they are shown as they are, stretched to the picture's width (the user's choice). */
 extern int gPortMenuMode; /* headless.c */
+static int sModernPreviewWide;
+void Port_ModernPreviewWideSet(int enabled) {
+    sModernPreviewWide = enabled != 0;
+}
 float Port_WideFactor(void) {
-    return Port_IsWide() && !gPortMenuMode ? (float)Port_AspectMilli() * 3.0f / 4000.0f : 1.0f;
+    return Port_IsWide() && (!gPortMenuMode || sModernPreviewWide)
+               ? (float)Port_AspectMilli() * 3.0f / 4000.0f
+               : 1.0f;
 }
 /* "Menus in 4:3" (F1, UI; setting menus_43): the menus' pages are shown at the shape they were composed for, in the
    middle with black at the sides, instead of stretched to the picture's width. A fight is not changed.
