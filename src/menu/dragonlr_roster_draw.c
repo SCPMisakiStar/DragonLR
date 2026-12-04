@@ -254,9 +254,8 @@ static void DragonLRRosterDraw_DrawThumbnails(const DragonLRRosterView *view,
     for (visibleRow = 0; visibleRow < (s32)layout->visibleRows; visibleRow++) {
         s32 row = view->topRow + visibleRow;
 
-        for (column = 0; column < DRAGONLR_ROSTER_GRID_COLUMNS; column++) {
-            s32 index = DragonLRRosterGrid_CellIndex(row, column,
-                                                      DRAGONLR_ROSTER_GRID_COLUMNS);
+        for (column = 0; column < view->gridColumns; column++) {
+            s32 index = DragonLRRosterGrid_CellIndex(row, column, view->gridColumns);
             s32 id;
             f32 x;
             f32 y;
@@ -286,9 +285,8 @@ static void DragonLRRosterDraw_DrawLabels(const DragonLRRosterView *view,
     for (visibleRow = 0; visibleRow < (s32)layout->visibleRows; visibleRow++) {
         s32 row = view->topRow + visibleRow;
 
-        for (column = 0; column < DRAGONLR_ROSTER_GRID_COLUMNS; column++) {
-            s32 index = DragonLRRosterGrid_CellIndex(row, column,
-                                                      DRAGONLR_ROSTER_GRID_COLUMNS);
+        for (column = 0; column < view->gridColumns; column++) {
+            s32 index = DragonLRRosterGrid_CellIndex(row, column, view->gridColumns);
             s32 id;
             f32 x;
             f32 y;
