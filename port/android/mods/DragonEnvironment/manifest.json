@@ -1,0 +1,36 @@
+{
+  "id": "dragon-environment",
+  "version": "0.3.2",
+  "files": [
+    {
+      "path": "mod.lua",
+      "size": 23804,
+      "sha1": "4206c404c23e407b832bfc38061f630d4f692cad"
+    },
+    {
+      "path": "Effects/mixkit-big-thunder-rumble-1297.wav",
+      "size": 4011282,
+      "sha1": "761f217584d9ba8739ae17708050ea80faebba5f"
+    },
+    {
+      "path": "Effects/mixkit-distant-thunder-storm-explosion-1292.wav",
+      "size": 1642246,
+      "sha1": "21538b0407262a2d5a30be47e2b938ed294b2d8a"
+    },
+    {
+      "path": "Effects/mixkit-forest-rain-loop-1225.wav",
+      "size": 4374714,
+      "sha1": "e56db02c609880cbf74d6beb9eb440e08e45c570"
+    },
+    {
+      "path": "Effects/mixkit-mid-strength-single-thunder-1298.wav",
+      "size": 1852246,
+      "sha1": "b337cbb5f57e58ebed83e792ed69fe8cf4e57dc8"
+    },
+    {
+      "path": "Effects/rain_ripples_loop_sheet_2048.png",
+      "size": 607316,
+      "sha1": "1e5cdc4e7bcef25baba7f4435a356eb380147f71"
+    }
+  ]
+}
