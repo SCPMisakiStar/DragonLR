@@ -15,6 +15,7 @@
 
 extern void Font_PrintAsciiAt(s32 x, s32 y, char *str);
 extern FontStyle gFontStyle;
+extern CharSel *gCharSel;
 
 #define DRAGONLR_ROSTER_DRAW_WIDTH 512.0f
 #define DRAGONLR_ROSTER_DRAW_HEIGHT 448.0f
@@ -251,6 +252,121 @@ static void DragonLRRosterDraw_DrawScrollbar(const DragonLRRosterState *state,
         trackX + trackWidth, thumbY + thumbHeight, 205, 218, 230, 0xF0);
 }
 
+
+/* Read one UTF-16 line from the character-name resources. The modern roster only
+   prints the Latin glyphs supported by Font_PrintAsciiAt; other code points are
+   replaced with '?' rather than being passed as malformed byte sequences. */
+static void DragonLRRosterDraw_ReadTextLine(char *out, s32 capacity, void *resource, s32 line) {
+    u32 *file = (u32 *)resource;
+    u32 offset;
+    u16 *text;
+    s32 length = 0;
+    s32 inTag = 0;
+
+    if (out == NULL || capacity <= 0) {
+        return;
+    }
+    out[0] = 0;
+    if (file == NULL || line < 0 || (u32)(line + 1) >= (file[1] >> 2)) {
+        return;
+    }
+
+    offset = (file[line + 1] >> 2) << 2;
+    if (offset == 0 || offset >= 0x200000) {
+        return;
+    }
+
+    text = (u16 *)((u8 *)file + offset);
+    if (text[0] != 0xFEFF) {
+        return;
+    }
+
+    for (text++; *text != 0 && length < capacity - 1; text++) {
+        u32 ch = *text;
+
+        if (ch == '<') {
+            inTag = 1;
+            continue;
+        }
+        if (ch == '>') {
+            inTag = 0;
+            continue;
+        }
+        if (inTag) {
+            continue;
+        }
+        if (ch >= 0xD800 && ch <= 0xDBFF) {
+            if (text[1] >= 0xDC00 && text[1] <= 0xDFFF) {
+                text++;
+            }
+            out[length++] = '?';
+        } else if (ch >= 0xDC00 && ch <= 0xDFFF) {
+            out[length++] = '?';
+        } else if (ch >= 0x20 && ch <= 0x7E) {
+            out[length++] = (char)ch;
+        } else if (ch >= 0x80) {
+            out[length++] = '?';
+        }
+    }
+    out[length] = 0;
+}
+
+/* The old selector's split layout placed each player's name at the outer
+   lower corners. Keep only those title/subtitle coordinates: x=8/504,
+   title y=317, subtitle y=352 on the 512x448 menu frame. */
+static void DragonLRRosterDraw_DrawCharacterDetails(const DragonLRRosterState *state) {
+    s32 side;
+
+    if (gCharSel == NULL || gCharSel->nameText == NULL || gCharSel->formText == NULL) {
+        return;
+    }
+
+    for (side = 0; side < CHARSEL_SIDES; side++) {
+        s32 index = DragonLRRosterState_GetCursor(state, side);
+        s32 chara;
+        s32 x;
+        char name[128];
+        char subtitle[128];
+
+        if (index < 0 || index >= state->cellCount) {
+            continue;
+        }
+        chara = state->cells[index].id;
+        if (chara < 0 || chara >= MCHR_RANDOM) {
+            continue;
+        }
+
+        DragonLRRosterDraw_ReadTextLine(name, sizeof(name), gCharSel->nameText, chara);
+        DragonLRRosterDraw_ReadTextLine(subtitle, sizeof(subtitle), gCharSel->formText, chara);
+        if (name[0] == 0) {
+            continue;
+        }
+
+        x = side == 0 ? 8 : 504;
+        gFontStyle.scaleX = 0.78f;
+        gFontStyle.scaleY = 0.78f;
+        gFontStyle.scale = 1.0f;
+        gFontStyle.color = 0xFFFFFFFF;
+        gFontStyle.align = side == 0 ? FONT_ALIGN_LEFT : FONT_ALIGN_RIGHT;
+        gFontStyle.shadowMode = FONT_SHADOW_DROP;
+        gFontStyle.shadowColor = 0xC0000000;
+        gFontStyle.shadowDx = 1;
+        gFontStyle.shadowDy = 1;
+        gFontStyle.clipX0 = 0;
+        gFontStyle.clipY0 = 0;
+        gFontStyle.clipX1 = (u16)DRAGONLR_ROSTER_DRAW_WIDTH;
+        gFontStyle.clipY1 = (u16)DRAGONLR_ROSTER_DRAW_HEIGHT;
+        Font_PrintAsciiAt(x, 317, name);
+
+        if (subtitle[0] != 0) {
+            gFontStyle.scaleX = 0.58f;
+            gFontStyle.scaleY = 0.58f;
+            gFontStyle.color = 0xFFFFD080;
+            Font_PrintAsciiAt(x, 352, subtitle);
+        }
+    }
+}
+
 void DragonLRRosterDraw_Draw(const DragonLRRosterState *state) {
     DragonLRRosterDrawLayout layout;
     FontStyle savedFontStyle;
@@ -302,5 +418,6 @@ void DragonLRRosterDraw_Draw(const DragonLRRosterState *state) {
     gFontStyle.clipX1 = (u16)DRAGONLR_ROSTER_DRAW_WIDTH;
     gFontStyle.clipY1 = (u16)DRAGONLR_ROSTER_DRAW_HEIGHT;
     DragonLRRosterDraw_DrawLabels(state, &layout);
+    DragonLRRosterDraw_DrawCharacterDetails(state);
     gFontStyle = savedFontStyle;
 }
