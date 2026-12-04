@@ -2436,6 +2436,7 @@ static s32 CharSel_ModernRosterBuildCells(const MChrCell *source, s32 sourceCoun
                                           const MChrCell **outCells, s32 *outCount) {
     s32 randomIndex = -1;
     s32 customIndex = -1;
+    s32 compactCount;
     s32 i;
 
     if (source == NULL || outCells == NULL || outCount == NULL ||
@@ -2445,23 +2446,42 @@ static s32 CharSel_ModernRosterBuildCells(const MChrCell *source, s32 sourceCoun
 
     for (i = 0; i < sourceCount; i++) {
         if (source[i].id == MCHR_RANDOM) {
+            if (randomIndex >= 0) {
+                return 0;
+            }
             randomIndex = i;
         } else if (source[i].id == MCHR_CUSTOM) {
+            if (customIndex >= 0) {
+                return 0;
+            }
             customIndex = i;
         }
     }
 
-    /* CUSTOM is the final cell in the current 15th row. Requiring that layout
-       prevents this compacting step from shifting ordinary fighter indices. */
-    if (randomIndex < 0 || customIndex != sourceCount - 1 ||
-        customIndex <= randomIndex || sourceCount - 1 > MCHR_CELL_MAX) {
+    /*
+     * ChrGrid_Build pads its output to a multiple of seven. CUSTOM is expected
+     * at the end of the real roster, but that padding can leave MCHR_EMPTY
+     * cells after it. Trim only that trailing padding; never shift fighter
+     * entries, because their indices are used when choices are committed.
+     */
+    if (randomIndex < 0 || customIndex <= randomIndex) {
+        return 0;
+    }
+    for (i = customIndex + 1; i < sourceCount; i++) {
+        if (source[i].id != MCHR_EMPTY) {
+            return 0;
+        }
+    }
+
+    compactCount = customIndex;
+    if (compactCount <= randomIndex || compactCount > MCHR_CELL_MAX) {
         return 0;
     }
 
-    memcpy(sModernRosterCells, source, (u32)(sourceCount * sizeof(MChrCell)));
-    sModernRosterCells[randomIndex] = sModernRosterCells[customIndex];
+    memcpy(sModernRosterCells, source, (u32)(compactCount * sizeof(MChrCell)));
+    sModernRosterCells[randomIndex] = source[customIndex];
     *outCells = sModernRosterCells;
-    *outCount = sourceCount - 1;
+    *outCount = compactCount;
     return 1;
 }
 
