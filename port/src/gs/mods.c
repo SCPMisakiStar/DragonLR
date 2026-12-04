@@ -1061,33 +1061,11 @@ static void set_vec(lua_State *L, const char *k, const float *v) {
     lua_setfield(L, -2, k);
 }
 
-static void push_game(lua_State *L, const FpState *fp, const ModsGame *g) {
+/* The fighters table, with everything a side has (the heavy part of the game table: about a hundred fields a side).
+   Built only when a script reads game.fighters (see game_index), from the copy of that blank's state. */
+static void push_fighters(lua_State *L, const FpState *fp, const ModsGame *g) {
     int side, k;
 
-    lua_createtable(L, 0, 8);
-    set_int(L, "frame", gPortVBlanks);
-    {   /* seconds since start, on the host's clock: for animations (game.frame counts the game's blanks) */
-        struct timespec ts;
-        clock_gettime(CLOCK_MONOTONIC, &ts);
-        set_num(L, "time", (double)ts.tv_sec + ts.tv_nsec / 1e9);
-    }
-    set_bool(L, "battle", fp->battle && g->battle);
-    set_bool(L, "battle_panels", fp->battle);
-    set_bool(L, "battle_fighters", g->battle);
-    set_bool(L, "hud_shown", fp->gauges);
-    set_bool(L, "online", Port_NetSession() || Port_NetActive());
-    if (Port_NetSession() || Port_NetActive()) { /* the side this copy plays (1 the host, 2 the one who joined) */
-        extern int Port_NetMe(void);
-        set_int(L, "me", Port_NetMe() + 1);
-    }
-    set_bool(L, "split", g->split);
-    set_bool(L, "swapped", Port_HudSwap());
-    if (fp->battle && fp->timerSet) {
-        lua_createtable(L, 0, 2);
-        set_int(L, "value", fp->timer);
-        set_bool(L, "clock", fp->timerClock);
-        lua_setfield(L, -2, "timer");
-    }
     lua_createtable(L, 2, 0);
     for (side = 0; side < 2 && fp->battle && g->battle; side++) {
         const FpSide *s = &fp->side[side];
@@ -1167,7 +1145,64 @@ static void push_game(lua_State *L, const FpState *fp, const ModsGame *g) {
         lua_setfield(L, -2, "members");
         lua_rawseti(L, -2, side + 1);
     }
-    lua_setfield(L, -2, "fighters");
+}
+
+typedef struct GameSnap { FpState fp; ModsGame g; } GameSnap;
+static GameSnap sSnap[MODS_MAX];
+
+/* game.fighters on first use: built, kept in the table (the next reads do not come here). */
+static int game_index(lua_State *L) {
+    Mod *m;
+    const char *k = lua_type(L, 2) == LUA_TSTRING ? lua_tostring(L, 2) : NULL;
+
+    if (k == NULL || strcmp(k, "fighters") != 0) {
+        return 0;
+    }
+    lua_getallocf(L, (void **)&m);
+    push_fighters(L, &sSnap[m - sMod].fp, &sSnap[m - sMod].g);
+    lua_pushvalue(L, -1);
+    lua_setfield(L, 1, "fighters"); /* (the table has no metatable write guard: a plain set) */
+    return 1;
+}
+
+static void push_game(lua_State *L, const FpState *fp, const ModsGame *g) {
+    int side, k;
+
+    lua_createtable(L, 0, 8);
+    set_int(L, "frame", gPortVBlanks);
+    {   /* seconds since start, on the host's clock: for animations (game.frame counts the game's blanks) */
+        struct timespec ts;
+        clock_gettime(CLOCK_MONOTONIC, &ts);
+        set_num(L, "time", (double)ts.tv_sec + ts.tv_nsec / 1e9);
+    }
+    set_bool(L, "battle", fp->battle && g->battle);
+    set_bool(L, "battle_panels", fp->battle);
+    set_bool(L, "battle_fighters", g->battle);
+    set_bool(L, "hud_shown", fp->gauges);
+    set_bool(L, "online", Port_NetSession() || Port_NetActive());
+    if (Port_NetSession() || Port_NetActive()) { /* the side this copy plays (1 the host, 2 the one who joined) */
+        extern int Port_NetMe(void);
+        set_int(L, "me", Port_NetMe() + 1);
+    }
+    set_bool(L, "split", g->split);
+    set_bool(L, "swapped", Port_HudSwap());
+    if (fp->battle && fp->timerSet) {
+        lua_createtable(L, 0, 2);
+        set_int(L, "value", fp->timer);
+        set_bool(L, "clock", fp->timerClock);
+        lua_setfield(L, -2, "timer");
+    }
+    {   /* fighters: built when read (game_index); the state of this blank is kept for it */
+        Mod *m;
+        lua_getallocf(L, (void **)&m);
+        sSnap[m - sMod].fp = *fp;
+        sSnap[m - sMod].g = *g;
+        if (luaL_newmetatable(L, "bt3.game")) {
+            lua_pushcfunction(L, game_index);
+            lua_setfield(L, -2, "__index");
+        }
+        lua_setmetatable(L, -2);
+    }
 }
 
 /* ------------------------------------------------------------------------------------------------ loading */
@@ -1602,7 +1637,32 @@ static void push_last_game(int i) {
     }
 }
 
+static void mods_tick_body(void);
+
+/* Mods_Tick with its cost measured: average and worst, in ms, every 300 blanks that ran a script. */
 void Mods_Tick(void) {
+    static double sum, worst;
+    static int n;
+    struct timespec a, b;
+    double ms;
+
+    clock_gettime(CLOCK_MONOTONIC, &a);
+    mods_tick_body();
+    if (sCount == 0) {
+        return;
+    }
+    clock_gettime(CLOCK_MONOTONIC, &b);
+    ms = (double)(b.tv_sec - a.tv_sec) * 1e3 + (double)(b.tv_nsec - a.tv_nsec) / 1e6;
+    sum += ms;
+    worst = ms > worst ? ms : worst;
+    if (++n >= 300) {
+        say(-1, "script time per blank: avg %.3f ms, worst %.2f ms (%d mods)", sum / n, worst, sCount);
+        sum = worst = 0;
+        n = 0;
+    }
+}
+
+static void mods_tick_body(void) {
     FpState fp;
     ModsGame g;
     int i;
