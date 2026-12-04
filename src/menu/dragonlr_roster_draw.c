@@ -88,7 +88,7 @@ static void DragonLRRosterDraw_AddFrame(s32 *count, f32 x0, f32 y0, f32 x1, f32 
                                red, green, blue, 0xFF);
 }
 
-static void DragonLRRosterDraw_MakeLayout(const DragonLRRosterState *state,
+static void DragonLRRosterDraw_MakeLayout(const DragonLRRosterView *view,
                                           DragonLRRosterDrawLayout *layout) {
     f32 rows;
     f32 aspect;
@@ -97,8 +97,8 @@ static void DragonLRRosterDraw_MakeLayout(const DragonLRRosterState *state,
     f32 baseGridWidth;
     f32 baseGridX;
 
-    rows = state->visibleRows > 0
-        ? (f32)state->visibleRows
+    rows = view->visibleRows > 0
+        ? (f32)view->visibleRows
         : (f32)DRAGONLR_ROSTER_GRID_SHARED_ROWS;
 
     /* Compose the roster on a centered 4:3 page, like the port's own menu screens.
@@ -209,14 +209,14 @@ static void DragonLRRosterDraw_DrawThumbnail(const DragonLRRosterView *view,
     Sprite_DrawList(res, 0, 0, sprites);
 }
 
-static void DragonLRRosterDraw_DrawCells(const DragonLRRosterState *state,
+static void DragonLRRosterDraw_DrawCells(const DragonLRRosterView *view,
                                           const DragonLRRosterDrawLayout *layout,
                                           s32 *spriteCount) {
     s32 visibleRow;
     s32 column;
 
     for (visibleRow = 0; visibleRow < (s32)layout->visibleRows; visibleRow++) {
-        s32 row = state->topRow + visibleRow;
+        s32 row = view->topRow + visibleRow;
 
         for (column = 0; column < DRAGONLR_ROSTER_GRID_COLUMNS; column++) {
             s32 index = DragonLRRosterGrid_CellIndex(row, column,
@@ -225,10 +225,10 @@ static void DragonLRRosterDraw_DrawCells(const DragonLRRosterState *state,
             f32 x;
             f32 y;
         
-            if (index < 0 || index >= state->cellCount) {
+            if (index < 0 || index >= view->side[0].cellCount) {
                 continue;
             }
-            id = state->cells[index].id;
+            id = view->side[0].cells[index].id;
             if (id == MCHR_EMPTY) {
                 continue;
             }
@@ -247,7 +247,6 @@ static void DragonLRRosterDraw_DrawCells(const DragonLRRosterState *state,
 }
 
 static void DragonLRRosterDraw_DrawThumbnails(const DragonLRRosterView *view,
-                                               const DragonLRRosterState *state,
                                                const DragonLRRosterDrawLayout *layout) {
     s32 visibleRow;
     s32 column;
@@ -279,7 +278,7 @@ static void DragonLRRosterDraw_DrawThumbnails(const DragonLRRosterView *view,
     }
 }
 
-static void DragonLRRosterDraw_DrawLabels(const DragonLRRosterState *state,
+static void DragonLRRosterDraw_DrawLabels(const DragonLRRosterView *view,
                                            const DragonLRRosterDrawLayout *layout) {
     s32 visibleRow;
     s32 column;
@@ -311,7 +310,7 @@ static void DragonLRRosterDraw_DrawLabels(const DragonLRRosterState *state,
     }
 }
 
-static void DragonLRRosterDraw_DrawCursor(const DragonLRRosterState *state,
+static void DragonLRRosterDraw_DrawCursor(const DragonLRRosterView *view,
                                            const DragonLRRosterDrawLayout *layout,
                                            s32 side, s32 *spriteCount,
                                            s32 sameCell) {
@@ -319,13 +318,20 @@ static void DragonLRRosterDraw_DrawCursor(const DragonLRRosterState *state,
     s32 index;
     f32 inset;
 
-    index = DragonLRRosterState_GetCursor(state, side);
-    if (index < 0 ||
-        !DragonLRRosterState_GetCellRect(state, index,
-            layout->gridX + layout->gap, layout->gridY,
-            layout->cellWidth, layout->cellHeight,
-            layout->gap, layout->gap, &rect)) {
+    index = view->side[side].cursorIndex;
+    if (index < 0 || index >= view->side[0].cellCount) {
         return;
+    }
+    {
+        s32 row = index / view->gridColumns - view->topRow;
+        s32 column = index % view->gridColumns;
+        if (row < 0 || row >= view->visibleRows) {
+            return;
+        }
+        rect.x = layout->gridX + layout->gap + (f32)column * (layout->cellWidth + layout->gap);
+        rect.y = layout->gridY + (f32)row * (layout->cellHeight + layout->gap);
+        rect.width = layout->cellWidth;
+        rect.height = layout->cellHeight;
     }
 
     /* Match the classic selector: a translucent player-color fill plus a bright outer frame. */
@@ -413,7 +419,7 @@ static void DragonLRRosterDraw_DrawCustomizationPanel(const DragonLRRosterView *
 }
 
 static void DragonLRRosterDraw_DrawCharacterDetails(const DragonLRRosterView *view,
-                                                    const DragonLRRosterState *state,
+                                                    const DragonLRRosterView *view,
                                                     const DragonLRRosterDrawLayout *layout) {
     s32 side;
 
@@ -478,30 +484,29 @@ static void DragonLRRosterDraw_DrawCharacterDetails(const DragonLRRosterView *vi
     }
 }
 
-void DragonLRRosterDraw_Draw(const DragonLRRosterState *state,
-                             const DragonLRRosterView *view) {
+void DragonLRRosterDraw_Draw(const DragonLRRosterView *view) {
     DragonLRRosterDrawLayout layout;
     FontStyle savedFontStyle;
     s32 spriteCount = 0;
     s32 cursor0;
     s32 cursor1;
 
-    if (state == NULL || !state->initialized || state->cells == NULL ||
-        state->cellCount <= 0 || state->visibleRows <= 0) {
+    if (view == NULL || view->side[0].cells == NULL ||
+        view->side[0].cellCount <= 0 || view->visibleRows <= 0 || view->gridColumns <= 0) {
         return;
     }
 
-    DragonLRRosterDraw_MakeLayout(state, &layout);
+    DragonLRRosterDraw_MakeLayout(view, &layout);
 
     /* Draw portraits first; transparent cells and their gold frames overlay them. */
-    DragonLRRosterDraw_DrawThumbnails(view, state, &layout);
-    DragonLRRosterDraw_DrawCells(state, &layout, &spriteCount);
+    DragonLRRosterDraw_DrawThumbnails(view, &layout);
+    DragonLRRosterDraw_DrawCells(view, &layout, &spriteCount);
 
-    cursor0 = DragonLRRosterState_GetCursor(state, 0);
-    cursor1 = DragonLRRosterState_GetCursor(state, 1);
-    DragonLRRosterDraw_DrawCursor(state, &layout, 0, &spriteCount,
+    cursor0 = view->side[0].cursorIndex;
+    cursor1 = view->side[1].cursorIndex;
+    DragonLRRosterDraw_DrawCursor(view, &layout, 0, &spriteCount,
                                   cursor0 >= 0 && cursor0 == cursor1);
-    DragonLRRosterDraw_DrawCursor(state, &layout, 1, &spriteCount,
+    DragonLRRosterDraw_DrawCursor(view, &layout, 1, &spriteCount,
                                   cursor1 >= 0 && cursor0 == cursor1);
 
     {
@@ -554,8 +559,8 @@ void DragonLRRosterDraw_Draw(const DragonLRRosterState *state,
             gFontStyle.color = 0xFFFFD080;
             Font_PrintAsciiAt(256, 302, "X: ELEGIR   TRIANGULO: VOLVER");
         } else {
-            DragonLRRosterDraw_DrawLabels(state, &layout);
-            DragonLRRosterDraw_DrawCharacterDetails(view, state, &layout);
+            DragonLRRosterDraw_DrawLabels(view, &layout);
+            DragonLRRosterDraw_DrawCharacterDetails(view, &layout);
         }
     }
     gFontStyle = savedFontStyle;
