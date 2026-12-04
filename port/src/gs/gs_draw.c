@@ -2899,7 +2899,7 @@ void GsGpu_DrawVu4(int ctx, const float *vertices, uint32_t count, const float *
     Vu0Uniform u;
     GsDraw d, *last;
     float us, vs;
-    uint32_t i, base, out;
+    uint32_t i, k;
 
     if (count < 3 || gsVuVertCount + count > MAX_VU_VERTS || gsVuIdxCount + (count - 2) * 3 > MAX_VU_IDX || gsDrawCount == MAX_DRAWS ||
         gsVuUniCount == MAX_VU_UNIFORMS) {
@@ -2948,7 +2948,7 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     Vu0Uniform u;
     GsDraw d, *last;
     float us, vs;
-    uint32_t i, k;
+    uint32_t i, base, out;
 
     if (count < 3 || gsVuVertCount + count > MAX_VU_VERTS || gsVuIdxCount + (count - 2) * 3 > MAX_VU_IDX || gsDrawCount == MAX_DRAWS ||
         gsVuUniCount == MAX_VU_UNIFORMS) {
