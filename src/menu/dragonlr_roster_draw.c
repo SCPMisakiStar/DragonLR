@@ -211,10 +211,40 @@ static void DragonLRRosterDraw_DrawCells(const DragonLRRosterState *state,
                 DragonLRRosterDraw_AddRect(spriteCount, x, y,
                     x + layout->cellWidth, y + 1.5f,
                     65, 119, 151, 0xD0);
-                DragonLRRosterDraw_DrawThumbnail(id, x, y,
-                    layout->cellWidth, layout->cellHeight);
             }
 
+        }
+    }
+}
+
+static void DragonLRRosterDraw_DrawThumbnails(const DragonLRRosterState *state,
+                                               const DragonLRRosterDrawLayout *layout) {
+    s32 visibleRow;
+    s32 column;
+
+    for (visibleRow = 0; visibleRow < (s32)layout->visibleRows; visibleRow++) {
+        s32 row = state->topRow + visibleRow;
+
+        for (column = 0; column < DRAGONLR_ROSTER_GRID_COLUMNS; column++) {
+            s32 index = DragonLRRosterGrid_CellIndex(row, column,
+                                                      DRAGONLR_ROSTER_GRID_COLUMNS);
+            s32 id;
+            f32 x;
+            f32 y;
+
+            if (index < 0 || index >= state->cellCount) {
+                continue;
+            }
+            id = state->cells[index].id;
+            if (id < 0 || id >= MCHR_RANDOM) {
+                continue;
+            }
+
+            x = layout->gridX + layout->gap +
+                (f32)column * (layout->cellWidth + layout->gap);
+            y = (f32)visibleRow * (layout->cellHeight + layout->gap);
+            DragonLRRosterDraw_DrawThumbnail(id, x, y,
+                layout->cellWidth, layout->cellHeight);
         }
     }
 }
@@ -392,6 +422,8 @@ void DragonLRRosterDraw_Draw(const DragonLRRosterState *state) {
         sRosterDrawSprites[spriteCount].a = 0;
         Sprite_DrawList(NULL, 0, 0, sRosterDrawSprites);
     }
+
+    DragonLRRosterDraw_DrawThumbnails(state, &layout);
 
     savedFontStyle = gFontStyle;
     gFontStyle.scaleX = 0.58f;
