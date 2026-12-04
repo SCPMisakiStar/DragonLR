@@ -1370,7 +1370,7 @@ static void vk_frame_end(void) {
             intervalSum[scene] += interval;
             if (++intervalCount[scene] == 60) {
                 double averageMs = (double)intervalSum[scene] / 60.0e6;
-                fprintf(stderr, "frame-pacing: %s @ frame %u: 60 displayed frames, avg %.2f ms (%.1f FPS), min %.2f, max %.2f ms\n",
+                fprintf(stderr, "frame-pacing: %s @ frame %u: 60 backend intervals, avg %.2f ms (%.1f FPS), min %.2f, max %.2f ms\n",
                         scene ? "3D" : "2D/other", gGsFrame, averageMs, averageMs > 0.0 ? 1000.0 / averageMs : 0.0,
                         (double)intervalMin[scene] / 1.0e6, (double)intervalMax[scene] / 1.0e6);
                 intervalSum[scene] = intervalMin[scene] = intervalMax[scene] = 0;
