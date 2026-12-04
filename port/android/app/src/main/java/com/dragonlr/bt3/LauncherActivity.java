@@ -1546,6 +1546,8 @@ public class LauncherActivity extends Activity {
                     addPanelAction(content, (selected ? "✓  " : "") + name
                             + (selected ? "  · SELECCIONADA" : ""), true,
                             () -> selectLibraryEntry(folder));
+                    addPanelAction(content, "ELIMINAR ISO", false,
+                            () -> confirmDeleteLibraryEntry(name, folder));
                 }
             }
 
@@ -2603,6 +2605,77 @@ public class LauncherActivity extends Activity {
         if (changed) {
             libraryPrefs().edit().putString(PREF_LIBRARY_JSON, entries.toString()).apply();
         }
+    }
+
+    private void confirmDeleteLibraryEntry(String name, String folder) {
+        if (isoExtracting) return;
+        if (folder == null || !folder.matches("iso [0-9]+")) {
+            Toast.makeText(this, "No se pudo validar la instalación seleccionada.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Eliminar ISO de la biblioteca")
+                .setMessage("Se eliminará \"" + name + "\" de la biblioteca y también sus archivos de juego instalados. Esta acción no se puede deshacer.")
+                .setNegativeButton("CANCELAR", null)
+                .setPositiveButton("ELIMINAR", (dialog, which) -> {
+                    if (isoExtracting) return;
+                    try {
+                        File internalRoot = new File(getFilesDir(), "gamedata");
+                        File externalBase = getExternalFilesDir(null);
+                        File externalRoot = externalBase == null ? null : new File(externalBase, "gamedata");
+                        File internalInstall = new File(internalRoot, folder);
+                        File externalInstall = externalRoot == null ? null : new File(externalRoot, folder);
+                        if (!deleteLibraryInstallDirectory(internalRoot, internalInstall)
+                                || (externalInstall != null
+                                && !deleteLibraryInstallDirectory(externalRoot, externalInstall))) {
+                            Toast.makeText(this, "No se pudo eliminar completamente la instalación.", Toast.LENGTH_LONG).show();
+                            return;
+                        }
+
+                        JSONArray entries = readLibrary();
+                        JSONArray remaining = new JSONArray();
+                        for (int i = 0; i < entries.length(); i++) {
+                            JSONObject entry = entries.optJSONObject(i);
+                            if (entry == null || !folder.equals(entry.optString("folder", ""))) {
+                                if (entry != null) remaining.put(entry);
+                            }
+                        }
+                        SharedPreferences.Editor editor = libraryPrefs().edit()
+                                .putString(PREF_LIBRARY_JSON, remaining.toString());
+                        if (folder.equals(libraryPrefs().getString(PREF_SELECTED_FOLDER, ""))) {
+                            editor.remove(PREF_SELECTED_FOLDER);
+                        }
+                        editor.apply();
+                        Toast.makeText(this, "ISO eliminada de la biblioteca.", Toast.LENGTH_SHORT).show();
+                        refreshLibraryPanel();
+                    } catch (Exception error) {
+                        DiagnosticsManager.record("Error al eliminar una instalación de la biblioteca: "
+                                + error.getMessage());
+                        Toast.makeText(this, "No se pudo eliminar la ISO.", Toast.LENGTH_LONG).show();
+                    }
+                }).show();
+    }
+
+    private boolean deleteLibraryInstallDirectory(File root, File target) throws java.io.IOException {
+        if (root == null || target == null || !target.exists()) return true;
+        File canonicalRoot = root.getCanonicalFile();
+        File canonicalTarget = target.getCanonicalFile();
+        if (!canonicalRoot.equals(canonicalTarget.getParentFile())) {
+            throw new java.io.IOException("La ruta de instalación no pertenece a gamedata.");
+        }
+        return deleteRecursivelyChecked(canonicalTarget);
+    }
+
+    private boolean deleteRecursivelyChecked(File file) {
+        if (file == null || !file.exists()) return true;
+        if (file.isDirectory()) {
+            File[] children = file.listFiles();
+            if (children == null) return false;
+            for (File child : children) {
+                if (!deleteRecursivelyChecked(child)) return false;
+            }
+        }
+        return file.delete();
     }
 
     private void selectLibraryEntry(String folder) {
