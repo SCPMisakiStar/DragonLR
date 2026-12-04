@@ -195,3 +195,13 @@ s32 DragonLRRosterState_IsConfirmed(const DragonLRRosterState *state, s32 player
     }
     return state->player[player].confirmed;
 }
+
+s32 DragonLRRosterState_IsCellVisible(const DragonLRRosterState *state, s32 cellIndex) {
+    s32 row;
+
+    if (state == NULL || !state->initialized || cellIndex < 0 || cellIndex >= state->cellCount) {
+        return 0;
+    }
+    row = cellIndex / DRAGONLR_ROSTER_GRID_COLUMNS;
+    return DragonLRRosterGrid_RowVisible(row, state->topRow, state->visibleRows);
+}
