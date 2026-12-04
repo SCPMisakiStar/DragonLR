@@ -246,7 +246,7 @@ static void DragonLRRosterDraw_DrawCells(const DragonLRRosterState *state,
     }
 }
 
-static void DragonLRRosterDraw_DrawThumbnails(const DragonLRosterView *view,
+static void DragonLRRosterDraw_DrawThumbnails(const DragonLRRosterView *view,
                                                const DragonLRRosterState *state,
                                                const DragonLRRosterDrawLayout *layout) {
     s32 visibleRow;
@@ -381,7 +381,7 @@ static s32 DragonLRRosterDraw_CustomizationSide(const DragonLRRosterView *view) 
     return -1;
 }
 
-static void DragonLRRosterDraw_DrawCustomizationPanel(const DragonLRosterView *view,
+static void DragonLRRosterDraw_DrawCustomizationPanel(const DragonLRRosterView *view,
                                                        const DragonLRRosterDrawLayout *layout,
                                                        s32 side, s32 *spriteCount) {
     f32 scale = layout->pageScale;
@@ -412,7 +412,7 @@ static void DragonLRRosterDraw_DrawCustomizationPanel(const DragonLRosterView *v
     }
 }
 
-static void DragonLRRosterDraw_DrawCharacterDetails(const DragonLRosterView *view,
+static void DragonLRRosterDraw_DrawCharacterDetails(const DragonLRRosterView *view,
                                                     const DragonLRRosterState *state,
                                                     const DragonLRRosterDrawLayout *layout) {
     s32 side;
