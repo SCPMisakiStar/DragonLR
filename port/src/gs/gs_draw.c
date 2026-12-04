@@ -2899,7 +2899,7 @@ void GsGpu_DrawVu4(int ctx, const float *vertices, uint32_t count, const float *
     Vu0Uniform u;
     GsDraw d, *last;
     float us, vs;
-    uint32_t i, k;
+    uint32_t i, base, out;
 
     if (count < 3 || gsVuVertCount + count > MAX_VU_VERTS || gsVuIdxCount + (count - 2) * 3 > MAX_VU_IDX || gsDrawCount == MAX_DRAWS ||
         gsVuUniCount == MAX_VU_UNIFORMS) {
@@ -2918,12 +2918,16 @@ void GsGpu_DrawVu4(int ctx, const float *vertices, uint32_t count, const float *
     if (depth_frac()) { u.misc[2] = -u.misc[2]; }
     d.vu = 2;
     d.first = gsVuIdxCount;
-    for (i = 0; i + 2 < count; i++) { /* strip -> triangles */
-        for (k = 0; k < 3; k++) {
-            gsVuIdx[gsVuIdxCount++] = gsVuVertCount + i + k;
-        }
+    base = gsVuVertCount;
+    out = d.first;
+    /* Expand the strip without an inner loop or a global counter increment per index. */
+    for (i = 0; i + 2 < count; i++) {
+        gsVuIdx[out++] = base + i;
+        gsVuIdx[out++] = base + i + 1;
+        gsVuIdx[out++] = base + i + 2;
     }
-    d.count = gsVuIdxCount - d.first;
+    gsVuIdxCount = out;
+    d.count = out - d.first;
     memcpy(&gsVuVerts[gsVuVertCount * 12], vertices, count * 48);
     gsVuVertCount += count;
     gsTargets[d.target].draws++;
