@@ -30,7 +30,6 @@ extern CharSel *gCharSel;
 
 #define DRAGONLR_ROSTER_DRAW_WIDTH 512.0f
 #define DRAGONLR_ROSTER_DRAW_HEIGHT 448.0f
-#define DRAGONLR_ROSTER_GRID_HEIGHT 384.0f
 #define DRAGONLR_ROSTER_DRAW_GAP 1.5f
 #define DRAGONLR_ROSTER_DRAW_MAX_SPRITES 216
 
@@ -95,8 +94,8 @@ static void DragonLRRosterDraw_MakeLayout(const DragonLRRosterState *state,
         : (f32)DRAGONLR_ROSTER_GRID_SHARED_ROWS;
     layout->gap = DRAGONLR_ROSTER_DRAW_GAP;
     layout->visibleRows = rows;
-    layout->gridHeight = DRAGONLR_ROSTER_GRID_HEIGHT;
-    layout->gridY = (DRAGONLR_ROSTER_DRAW_HEIGHT - layout->gridHeight) * 0.5f;
+    layout->gridHeight = DRAGONLR_ROSTER_DRAW_HEIGHT;
+    layout->gridY = 0.0f;
     layout->cellHeight = layout->gridHeight / rows - layout->gap;
     layout->cellWidth = layout->cellHeight * (48.0f / 41.0f);
     layout->gridWidth = (layout->cellWidth + layout->gap) *
