@@ -8,6 +8,7 @@
 #include "common.h"
 #include "menu/dragonlr_roster_draw.h"
 #include "menu/dragonlr_roster_grid.h"
+#include "menu/dragonlr_roster_view.h"
 /* sys/loading.h has its own Progress view of gProgress; menu_d.h reaches
    menu_a.h and declares the same address as MenuProgress. Rename only the
    loading header declaration to keep the two local type views from colliding. */
@@ -26,7 +27,6 @@
 extern void Font_PrintAsciiAt(s32 x, s32 y, char *str);
 extern void Font_PrintAt(s32 x, s32 y, u16 *str);
 extern FontStyle gFontStyle;
-extern CharSel *gCharSel;
 extern int Port_PageAspectMilli(void);
 
 #define DRAGONLR_ROSTER_DRAW_WIDTH 512.0f
@@ -144,7 +144,8 @@ static void DragonLRRosterDraw_CellLabel(s32 id, s32 x, s32 y) {
 
 /* Character chips are already loaded and relocated by CharSel_Init. Each
    character id selects one small sprite resource in the original chip pack. */
-static void DragonLRRosterDraw_DrawThumbnail(s32 id, f32 x, f32 y,
+static void DragonLRRosterDraw_DrawThumbnail(const DragonLRRosterView *view,
+                                              s32 id, f32 x, f32 y,
                                               f32 width, f32 height) {
     SpriteRes *res;
     LoadSprite sprites[2];
@@ -157,12 +158,12 @@ static void DragonLRRosterDraw_DrawThumbnail(s32 id, f32 x, f32 y,
     f32 drawX;
     f32 drawY;
 
-    if (gCharSel == NULL || gCharSel->chipPack == NULL ||
+    if (view == NULL || view->chipPack == NULL ||
         id < 0 || id >= MCHR_RANDOM) {
         return;
     }
 
-    res = (SpriteRes *)MPACK_AT(gCharSel->chipPack, id + 1);
+    res = (SpriteRes *)MPACK_AT((u32 *)view->chipPack, id + 1);
     if (res == NULL || res->tex == NULL) {
         return;
     }
@@ -245,7 +246,8 @@ static void DragonLRRosterDraw_DrawCells(const DragonLRRosterState *state,
     }
 }
 
-static void DragonLRRosterDraw_DrawThumbnails(const DragonLRRosterState *state,
+static void DragonLRRosterDraw_DrawThumbnails(const DragonLRosterView *view,
+                                               const DragonLRRosterState *state,
                                                const DragonLRRosterDrawLayout *layout) {
     s32 visibleRow;
     s32 column;
@@ -271,7 +273,7 @@ static void DragonLRRosterDraw_DrawThumbnails(const DragonLRRosterState *state,
             x = layout->gridX + layout->gap +
                 (f32)column * (layout->cellWidth + layout->gap);
             y = layout->gridY + (f32)visibleRow * (layout->cellHeight + layout->gap);
-            DragonLRRosterDraw_DrawThumbnail(id, x, y,
+            DragonLRRosterDraw_DrawThumbnail(view, id, x, y,
                 layout->cellWidth, layout->cellHeight);
         }
     }
@@ -365,21 +367,22 @@ static u16 *DragonLRRosterDraw_GetTextLine(void *resource, s32 line) {
 }
 
 /* Keep the old selector's title/subtitle positions on the 512x448 menu frame. */
-static s32 DragonLRRosterDraw_CustomizationSide(void) {
+static s32 DragonLRRosterDraw_CustomizationSide(const DragonLRRosterView *view) {
     s32 side;
 
-    if (gCharSel == NULL) {
+    if (view == NULL) {
         return -1;
     }
     for (side = 0; side < CHARSEL_SIDES; side++) {
-        if (gCharSel->side[side]->state == CHARSEL_ST_CUSTOM) {
+        if (view->side[side].state == CHARSEL_ST_CUSTOM) {
             return side;
         }
     }
     return -1;
 }
 
-static void DragonLRRosterDraw_DrawCustomizationPanel(const DragonLRRosterDrawLayout *layout,
+static void DragonLRRosterDraw_DrawCustomizationPanel(const DragonLRosterView *view,
+                                                       const DragonLRRosterDrawLayout *layout,
                                                        s32 side, s32 *spriteCount) {
     f32 scale = layout->pageScale;
     f32 left = layout->pageX + 126.0f * scale;
@@ -387,7 +390,7 @@ static void DragonLRRosterDraw_DrawCustomizationPanel(const DragonLRRosterDrawLa
     f32 top = 126.0f;
     f32 bottom = 322.0f;
     f32 rowTop = 177.0f;
-    s32 selected = gCharSel->side[side]->customPlate;
+    s32 selected = view->side[side].itemSet;
     s32 i;
 
     DragonLRRosterDraw_AddRect(spriteCount, layout->pageX, 0.0f,
@@ -409,11 +412,12 @@ static void DragonLRRosterDraw_DrawCustomizationPanel(const DragonLRRosterDrawLa
     }
 }
 
-static void DragonLRRosterDraw_DrawCharacterDetails(const DragonLRRosterState *state,
+static void DragonLRRosterDraw_DrawCharacterDetails(const DragonLRosterView *view,
+                                                    const DragonLRRosterState *state,
                                                     const DragonLRRosterDrawLayout *layout) {
     s32 side;
 
-    if (gCharSel == NULL || gCharSel->nameText == NULL || gCharSel->formText == NULL) {
+    if (view == NULL || view->nameText == NULL || view->formText == NULL) {
         return;
     }
 
@@ -430,9 +434,11 @@ static void DragonLRRosterDraw_DrawCharacterDetails(const DragonLRRosterState *s
         if (cursorIndex < 0 || cursorIndex >= state->cellCount) {
             continue;
         }
-        if (gCharSel->side[side]->state == CHARSEL_ST_FORM ||
-            gCharSel->side[side]->state == CHARSEL_ST_DONE) {
-            chara = gCharSel->side[side]->chara;
+        if (view->side[side].state == CHARSEL_ST_FORM ||
+            view->side[side].state == CHARSEL_ST_DONE ||
+            view->side[side].state == CHARSEL_ST_COLOR ||
+            view->side[side].state == CHARSEL_ST_CUSTOM) {
+            chara = view->side[side].character;
         } else {
             chara = state->cells[cursorIndex].id;
         }
@@ -440,8 +446,8 @@ static void DragonLRRosterDraw_DrawCharacterDetails(const DragonLRRosterState *s
             continue;
         }
 
-        name = DragonLRRosterDraw_GetTextLine(gCharSel->nameText, chara);
-        subtitle = DragonLRRosterDraw_GetTextLine(gCharSel->formText, chara);
+        name = DragonLRRosterDraw_GetTextLine((void *)view->nameText, chara);
+        subtitle = DragonLRRosterDraw_GetTextLine((void *)view->formText, chara);
         x = (s32)(layout->pageX +
             (side == 0 ? 8.0f : 504.0f) * layout->pageScale);
 
@@ -472,7 +478,8 @@ static void DragonLRRosterDraw_DrawCharacterDetails(const DragonLRRosterState *s
     }
 }
 
-void DragonLRRosterDraw_Draw(const DragonLRRosterState *state) {
+void DragonLRRosterDraw_Draw(const DragonLRRosterState *state,
+                             const DragonLRRosterView *view) {
     DragonLRRosterDrawLayout layout;
     FontStyle savedFontStyle;
     s32 spriteCount = 0;
@@ -487,7 +494,7 @@ void DragonLRRosterDraw_Draw(const DragonLRRosterState *state) {
     DragonLRRosterDraw_MakeLayout(state, &layout);
 
     /* Draw portraits first; transparent cells and their gold frames overlay them. */
-    DragonLRRosterDraw_DrawThumbnails(state, &layout);
+    DragonLRRosterDraw_DrawThumbnails(view, state, &layout);
     DragonLRRosterDraw_DrawCells(state, &layout, &spriteCount);
 
     cursor0 = DragonLRRosterState_GetCursor(state, 0);
@@ -498,9 +505,9 @@ void DragonLRRosterDraw_Draw(const DragonLRRosterState *state) {
                                   cursor1 >= 0 && cursor0 == cursor1);
 
     {
-        s32 customizationSide = DragonLRRosterDraw_CustomizationSide();
+        s32 customizationSide = DragonLRRosterDraw_CustomizationSide(view);
         if (customizationSide >= 0) {
-            DragonLRRosterDraw_DrawCustomizationPanel(&layout, customizationSide, &spriteCount);
+            DragonLRRosterDraw_DrawCustomizationPanel(view, &layout, customizationSide, &spriteCount);
         }
     }
 
@@ -526,7 +533,7 @@ void DragonLRRosterDraw_Draw(const DragonLRRosterState *state) {
         DRAGONLR_ROSTER_DRAW_WIDTH * layout.pageScale);
     gFontStyle.clipY1 = (u16)DRAGONLR_ROSTER_DRAW_HEIGHT;
     {
-        s32 customizationSide = DragonLRRosterDraw_CustomizationSide();
+        s32 customizationSide = DragonLRRosterDraw_CustomizationSide(view);
         if (customizationSide >= 0) {
             static char *option[4] = { "NORMAL", "PERSONALIZACION 1", "PERSONALIZACION 2", "PERSONALIZACION 3" };
             s32 i;
@@ -538,7 +545,7 @@ void DragonLRRosterDraw_Draw(const DragonLRRosterState *state) {
             gFontStyle.scaleX = 0.72f * layout.pageScale;
             gFontStyle.scaleY = 0.72f;
             for (i = 0; i < 4; i++) {
-                gFontStyle.color = i == gCharSel->side[customizationSide]->customPlate
+                gFontStyle.color = i == view->side[customizationSide].itemSet
                     ? 0xFFFFFFFF : 0xFFB8C0CC;
                 Font_PrintAsciiAt(256, 185 + i * 31, option[i]);
             }
@@ -548,7 +555,7 @@ void DragonLRRosterDraw_Draw(const DragonLRRosterState *state) {
             Font_PrintAsciiAt(256, 302, "X: ELEGIR   TRIANGULO: VOLVER");
         } else {
             DragonLRRosterDraw_DrawLabels(state, &layout);
-            DragonLRRosterDraw_DrawCharacterDetails(state, &layout);
+            DragonLRRosterDraw_DrawCharacterDetails(view, state, &layout);
         }
     }
     gFontStyle = savedFontStyle;
