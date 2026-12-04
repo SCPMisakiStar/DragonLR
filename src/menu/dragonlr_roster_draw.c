@@ -231,39 +231,6 @@ static void DragonLRRosterDraw_DrawCursor(const DragonLRRosterState *state,
     }
 }
 
-static void DragonLRRosterDraw_DrawScrollbar(const DragonLRRosterState *state,
-                                               const DragonLRRosterDrawLayout *layout,
-                                               s32 *spriteCount) {
-    f32 trackX;
-    f32 trackWidth;
-    f32 trackHeight;
-    f32 thumbHeight;
-    f32 thumbY;
-    s32 maxTop;
-
-    if (state->rowCount <= (s32)layout->visibleRows) {
-        return;
-    }
-
-    trackX = layout->gridX + layout->gridWidth + layout->gap;
-    trackWidth = 3.5f;
-    trackHeight = DRAGONLR_ROSTER_DRAW_HEIGHT;
-    thumbHeight = trackHeight * layout->visibleRows / (f32)state->rowCount;
-    if (thumbHeight < 14.0f) {
-        thumbHeight = 14.0f;
-    }
-    maxTop = state->rowCount - (s32)layout->visibleRows;
-    thumbY = maxTop > 0
-        ? (trackHeight - thumbHeight) * (f32)state->topRow / (f32)maxTop
-        : 0.0f;
-
-    DragonLRRosterDraw_AddRect(spriteCount, trackX, 0.0f,
-        trackX + trackWidth, trackHeight, 18, 27, 39, 0xD0);
-    DragonLRRosterDraw_AddRect(spriteCount, trackX, thumbY,
-        trackX + trackWidth, thumbY + thumbHeight, 205, 218, 230, 0xF0);
-}
-
-
 /* The character text resources use the same offset table as TextBox:
    line n begins at text + (((u32 *)text)[n + 1] & ~3).
    Keep the original UTF-16 string intact so Font_PrintAt can process glyphs and tags. */
@@ -360,7 +327,6 @@ void DragonLRRosterDraw_Draw(const DragonLRRosterState *state) {
         5, 12, 23, 0xA0);
 
     DragonLRRosterDraw_DrawCells(state, &layout, &spriteCount);
-    DragonLRRosterDraw_DrawScrollbar(state, &layout, &spriteCount);
 
     cursor0 = DragonLRRosterState_GetCursor(state, 0);
     cursor1 = DragonLRRosterState_GetCursor(state, 1);
