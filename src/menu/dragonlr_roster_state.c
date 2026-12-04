@@ -79,8 +79,16 @@ static s32 DragonLRRosterState_FindHorizontal(const DragonLRRosterState *state,
     s32 i;
 
     for (i = 1; i < DRAGONLR_ROSTER_GRID_COLUMNS; i++) {
-        s32 next = (column + step * i) % DRAGONLR_ROSTER_GRID_COLUMNS;
-        s32 index = DragonLRRosterGrid_CellIndex(row, next, DRAGONLR_ROSTER_GRID_COLUMNS);
+        s32 next = column + step * i;
+        s32 index;
+
+        while (next < 0) {
+            next += DRAGONLR_ROSTER_GRID_COLUMNS;
+        }
+        while (next >= DRAGONLR_ROSTER_GRID_COLUMNS) {
+            next -= DRAGONLR_ROSTER_GRID_COLUMNS;
+        }
+        index = DragonLRRosterGrid_CellIndex(row, next, DRAGONLR_ROSTER_GRID_COLUMNS);
 
         if (DragonLRRosterState_CellSelectable(state, index)) {
             return index;
@@ -94,10 +102,18 @@ static s32 DragonLRRosterState_FindVertical(const DragonLRRosterState *state,
     s32 r;
 
     for (r = 1; r <= state->rowCount; r++) {
-        s32 nextRow = (row + step * r) % state->rowCount;
-        s32 index = DragonLRRosterGrid_CellIndex(nextRow, column,
-                                                  DRAGONLR_ROSTER_GRID_COLUMNS);
+        s32 nextRow = row + step * r;
+        s32 index;
         s32 found;
+
+        while (nextRow < 0) {
+            nextRow += state->rowCount;
+        }
+        while (nextRow >= state->rowCount) {
+            nextRow -= state->rowCount;
+        }
+        index = DragonLRRosterGrid_CellIndex(nextRow, column,
+                                              DRAGONLR_ROSTER_GRID_COLUMNS);
 
         if (DragonLRRosterState_CellSelectable(state, index)) {
             return index;
