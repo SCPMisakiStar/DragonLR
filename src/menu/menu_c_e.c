@@ -4,6 +4,12 @@
 #include "sys/pad.h"
 #include "sys/save.h"
 #ifdef PORT
+#include "port_settings.h"
+#include "menu/dragonlr_modern_roster.h"
+#include "menu/dragonlr_roster_state.h"
+#include "menu/dragonlr_roster_draw.h"
+#endif
+#ifdef PORT
 #include "battle/col_c.h" /* FontStyle / FONT_ALIGN_* / FONT_SHADOW_*, for the names of added stages */
 #include "plat_stages.h"  /* the manifest of added stages: their ids, names and file aliases */
 #include "plat_songs.h"   /* the manifest of added songs (the music select) */
@@ -2213,6 +2219,108 @@ extern s32 CpuLevel_FromSetting(u32 setting);
 #endif
 
 /* Runs the screen. Returns 0 when it was cancelled, otherwise non-zero with the battle set up. */
+
+#ifdef PORT
+/*
+ * Temporary modern roster preview loop.
+ * It uses the real character list built by CharSel_Init, but owns its two cursors
+ * and draws only the new roster + 3D preview. Confirmation / battle hand-off is
+ * intentionally left for the next roster integration step.
+ */
+static void CharSel_ModernRosterSyncPreview(const DragonLRRosterState *state) {
+    s32 side;
+
+    for (side = 0; side < CHARSEL_SIDES; side++) {
+        s32 index = DragonLRRosterState_GetCursor(state, side);
+        s32 chara = index >= 0 && index < state->cellCount
+            ? state->cells[index].id
+            : -1;
+
+        if (chara >= 0 && chara < MCHR_RANDOM) {
+            DragonLRModernRoster_PreviewSetCharacter(side, chara, 0, 0);
+        } else {
+            /* Special cells such as CUSTOM have no ordinary fighter model. */
+            DragonLRModernRoster_PreviewSetCharacter(side, -1, 0, 0);
+        }
+    }
+}
+
+static s32 CharSel_ModernRosterInput(DragonLRRosterState *state) {
+    s32 side;
+
+    /* Each controller owns its matching cursor; neither player waits for the other. */
+    for (side = 0; side < CHARSEL_SIDES; side++) {
+        u32 input = gPad[side].gameRepeat;
+        s32 moved = 0;
+
+        if (input & PADG_LEFT) {
+            moved = DragonLRRosterState_Move(state, side, DRAGONLR_ROSTER_MOVE_LEFT);
+        } else if (input & PADG_RIGHT) {
+            moved = DragonLRRosterState_Move(state, side, DRAGONLR_ROSTER_MOVE_RIGHT);
+        } else if (input & PADG_UP) {
+            moved = DragonLRRosterState_Move(state, side, DRAGONLR_ROSTER_MOVE_UP);
+        } else if (input & PADG_DOWN) {
+            moved = DragonLRRosterState_Move(state, side, DRAGONLR_ROSTER_MOVE_DOWN);
+        }
+        if (moved) {
+            Snd_PlaySe(2, 0);
+        }
+    }
+
+    /* Triangle on either pad returns to the previous menu while this preview-only
+       roster is being brought online. */
+    return !((gPad[0].gamePressed | gPad[1].gamePressed) & PADG_TRIANGLE);
+}
+
+static s32 CharSel_ModernRosterRun(void) {
+    DragonLRRosterState state;
+    s32 running = 1;
+
+    if (!DragonLRModernRoster_PreviewInit()) {
+        return -1;
+    }
+
+    DragonLRRosterState_Init(&state, gCharSel->cells[0], gCharSel->cellCount[0],
+                             DRAGONLR_ROSTER_GRID_SHARED_ROWS);
+    if (!state.initialized || state.cellCount <= 0) {
+        DragonLRModernRoster_PreviewTerm();
+        return -1;
+    }
+
+    /* The shared camera frames both fighters; their placements flank the central grid. */
+    DragonLRModernRoster_PreviewSetMode(1);
+    DragonLRModernRoster_PreviewSetPlacement(0, 80.0f, 0.0f, 1.0f, 0.0f);
+    DragonLRModernRoster_PreviewSetPlacement(1, 432.0f, 0.0f, 1.0f, 0.0f);
+    CharSel_ModernRosterSyncPreview(&state);
+    ColorFade_StartIn(0, 0, 0, 0x14);
+
+    while (running) {
+        Gfx_BeginFrame();
+        Pad_Update();
+        Snd_Update();
+        ColorFade_Update();
+
+        if (!(gProgress->flags & MPROG_FREEZE)) {
+            running = CharSel_ModernRosterInput(&state);
+            CharSel_ModernRosterSyncPreview(&state);
+        }
+
+        /* Advance protected model reads and each character's own animation. */
+        DragonLRModernRoster_PreviewUpdate();
+        DragonLRModernRoster_PreviewDraw();
+        DragonLRRosterDraw_Draw(&state);
+        Font_FlushAll();
+        ColorFade_Draw();
+        Gfx_EndFrame(1);
+        Dma_Flush();
+        File_Stub264D90();
+    }
+
+    DragonLRModernRoster_PreviewTerm();
+    return 0;
+}
+#endif
+
 s32 CharSel_Run(s32 section) {
     s32 result = 1;
     s32 screenMode;
@@ -2225,6 +2333,17 @@ s32 CharSel_Run(s32 section) {
     s32 i;
 
     CharSel_Init(section);
+#ifdef PORT
+    if (Port_ModernMenusEnabled()) {
+        result = CharSel_ModernRosterRun();
+        if (result >= 0) {
+            CharSel_Term();
+            Dma_ResetBuffers();
+            return result;
+        }
+        /* If the preview cannot initialize safely, retain the original selector. */
+    }
+#endif
     ColorFade_StartIn(0, 0, 0, 0x14);
     while (1) {
         Gfx_BeginFrame();
