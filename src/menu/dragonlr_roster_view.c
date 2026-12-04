@@ -85,7 +85,6 @@ void DragonLRRosterView_FromCharSel(DragonLRRosterView *view, const CharSel *sel
             target->cursorIndex = source->row * MCHR_COLS + source->col;
         }
         target->activeMember = side;
-        target->cursorConfirmed = source->state == CHARSEL_ST_DONE;
         target->memberCount = source->state == CHARSEL_ST_DONE ? 1 : 0;
         target->character = source->chara;
         target->form = source->form;
@@ -96,9 +95,10 @@ void DragonLRRosterView_FromCharSel(DragonLRRosterView *view, const CharSel *sel
             target->cells = (const DragonLRRosterCellView *)selector->cells[side];
             target->cellCount = selector->cellCount[side];
             target->rowCount = selector->rows[side];
-        if (selector->rows[side] > view->visibleRows) {
-            view->visibleRows = selector->rows[side];
-        }
+            target->cursorConfirmed = source->state == CHARSEL_ST_DONE;
+            if (selector->rows[side] > view->visibleRows) {
+                view->visibleRows = selector->rows[side];
+            }
         }
         target->colorCount = selector->colorCount[side];
         target->items = source->items.id;
