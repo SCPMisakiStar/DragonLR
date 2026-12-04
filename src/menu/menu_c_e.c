@@ -41,6 +41,7 @@ extern volatile int gUiSongIdx, gUiSongReady, gUiSongLit;
 #endif
 /* Shared storage: the battle hand-off is compiled in both PORT and original builds. */
 static s32 sModernRosterDamaged[CHARSEL_SIDES];
+static s32 sModernRosterCustomPrevious[CHARSEL_SIDES];
 #ifdef PORT
 extern void Port_MenuPage(int screen); /* port/src/gs_marker.c: widescreen menus */
 extern void Port_MenuFill(int on);
@@ -2240,6 +2241,7 @@ static void CharSel_ModernRosterSyncPreview(const DragonLRRosterState *state) {
            of snapping back to the base character under the shared roster cursor. */
         if (gCharSel->side[side]->state == CHARSEL_ST_FORM ||
             gCharSel->side[side]->state == CHARSEL_ST_COLOR ||
+            gCharSel->side[side]->state == CHARSEL_ST_CUSTOM ||
             gCharSel->side[side]->state == CHARSEL_ST_DONE) {
             chara = gCharSel->side[side]->chara;
         } else {
@@ -2250,6 +2252,7 @@ static void CharSel_ModernRosterSyncPreview(const DragonLRRosterState *state) {
 
         if (chara >= 0 && chara < MCHR_RANDOM) {
             s32 selectingCostume = gCharSel->side[side]->state == CHARSEL_ST_COLOR ||
+                                   gCharSel->side[side]->state == CHARSEL_ST_CUSTOM ||
                                    gCharSel->side[side]->state == CHARSEL_ST_DONE;
             s32 costume = selectingCostume ? gCharSel->side[side]->colorPlate : 0;
             s32 damaged = selectingCostume ? sModernRosterDamaged[side] : 0;
@@ -2317,6 +2320,51 @@ static void CharSel_ModernRosterFinishColor(DragonLRRosterState *state, s32 side
     Snd_PlaySe(1, 1);
 }
 
+/* Apply Normal or one of the three saved item sets. These are battle-stat modifiers;
+   they never change the selected model, costume, or damaged-outfit state. */
+static void CharSel_ModernRosterApplyCustomization(s32 sideNo) {
+    CharSelSide *side = gCharSel->side[sideNo];
+    s32 slot = side->col + side->row * MCHR_COLS;
+
+    if (side->customPlate <= 0 || side->customPlate > 3 || slot < 0 || slot >= 97) {
+        side->customPlate = 0;
+        memset(&side->items, 0, sizeof(side->items));
+        return;
+    }
+    side->items = CSSAVE->custom[slot].set[side->customPlate - 1];
+}
+
+/* The menu is independent from the roster/costume selector. Cancel restores the
+   previously applied preset; confirm applies the selected saved set and returns. */
+static void CharSel_ModernRosterCustomizationInput(s32 sideNo, u32 pressed, u32 repeat) {
+    CharSelSide *side = gCharSel->side[sideNo];
+
+    if (side->state != CHARSEL_ST_CUSTOM) {
+        return;
+    }
+    if ((repeat & (PADG_LEFT | PADG_UP)) != 0) {
+        side->customPlate--;
+        if (side->customPlate < 0) {
+            side->customPlate = 3;
+        }
+        Snd_PlaySe(1, 0);
+    } else if ((repeat & (PADG_RIGHT | PADG_DOWN)) != 0) {
+        side->customPlate++;
+        if (side->customPlate > 3) {
+            side->customPlate = 0;
+        }
+        Snd_PlaySe(1, 0);
+    } else if (pressed & PADG_CROSS) {
+        CharSel_ModernRosterApplyCustomization(sideNo);
+        side->state = CHARSEL_ST_COLOR;
+        Snd_PlaySe(1, 1);
+    } else if (pressed & PADG_TRIANGLE) {
+        side->customPlate = sModernRosterCustomPrevious[sideNo];
+        side->state = CHARSEL_ST_COLOR;
+        Snd_PlaySe(1, 2);
+    }
+}
+
 /* Handle costume cycling and confirmation. Returns non-zero when confirmed. */
 static s32 CharSel_ModernRosterColorInput(DragonLRRosterState *state, s32 sideNo,
                                           u32 pressed, u32 repeat) {
@@ -2332,8 +2380,13 @@ static s32 CharSel_ModernRosterColorInput(DragonLRRosterState *state, s32 sideNo
         return 1;
     }
 
+    /* Up opens Personalización as a separate layer over the selected costume. */
+    if (pressed & PADG_UP) {
+        sModernRosterCustomPrevious[sideNo] = side->customPlate;
+        side->state = CHARSEL_ST_CUSTOM;
+        Snd_PlaySe(1, 1);
     /* Down toggles the damaged model without changing the selected costume. */
-    if (pressed & PADG_DOWN) {
+    } else if (pressed & PADG_DOWN) {
         sModernRosterDamaged[sideNo] = !sModernRosterDamaged[sideNo];
         Snd_PlaySe(1, 0);
     } else if (repeat & PADG_LEFT) {
@@ -2360,6 +2413,8 @@ static s32 CharSel_ModernRosterColorInput(DragonLRRosterState *state, s32 sideNo
             side->chara = state->cells[DragonLRRosterState_GetCursor(state, sideNo)].id;
         }
         side->colorPlate = 0;
+        side->customPlate = 0;
+        memset(&side->items, 0, sizeof(side->items));
         sModernRosterDamaged[sideNo] = 0;
         Snd_PlaySe(1, 2);
     }
@@ -2480,10 +2535,21 @@ static s32 CharSel_ModernRosterInput(DragonLRRosterState *state) {
     if (gCharSel->players == 1) {
         /* Versus: each pad owns its side, matching the original selector. */
         for (side = 0; side < CHARSEL_SIDES; side++) {
+            if (gCharSel->side[side]->state == CHARSEL_ST_CUSTOM) {
+                CharSel_ModernRosterCustomizationInput(side, gPad[side].gamePressed,
+                                                       gPad[side].gameRepeat);
+                return -1;
+            }
+        }
+        for (side = 0; side < CHARSEL_SIDES; side++) {
             u32 pressed = gPad[side].gamePressed;
             u32 repeat = gPad[side].gameRepeat;
             s32 moved = 0;
 
+            if (gCharSel->side[side]->state == CHARSEL_ST_CUSTOM) {
+                CharSel_ModernRosterCustomizationInput(side, pressed, repeat);
+                continue;
+            }
             if (gCharSel->side[side]->state == CHARSEL_ST_FORM) {
                 (void)CharSel_ModernRosterFormInput(state, side, pressed, repeat);
                 continue;
@@ -2528,6 +2594,11 @@ static s32 CharSel_ModernRosterInput(DragonLRRosterState *state) {
     /* One-pad modes: pad 0 chooses side 0, then side 1, as in CharSel_Input. */
     side = gCharSel->turn != 0 ? 1 : 0;
     pad = 0;
+    if (gCharSel->side[side]->state == CHARSEL_ST_CUSTOM) {
+        CharSel_ModernRosterCustomizationInput(side, gPad[pad].gamePressed,
+                                               gPad[pad].gameRepeat);
+        return -1;
+    }
     if (gCharSel->side[side]->state == CHARSEL_ST_FORM) {
         (void)CharSel_ModernRosterFormInput(state, side,
             gPad[pad].gamePressed, gPad[pad].gameRepeat);
@@ -2655,6 +2726,8 @@ static s32 CharSel_ModernRosterRun(void) {
     gCharSel->turn = 0;
     sModernRosterDamaged[0] = 0;
     sModernRosterDamaged[1] = 0;
+    sModernRosterCustomPrevious[0] = 0;
+    sModernRosterCustomPrevious[1] = 0;
     /* The shared camera frames both fighters; their placements flank the central grid. */
     DragonLRModernRoster_PreviewSetMode(1);
     DragonLRModernRoster_PreviewSetPlacement(0, 80.0f, 0.0f, 1.0f, 0.0f);
@@ -2703,6 +2776,8 @@ s32 CharSel_Run(s32 section) {
     /* Never carry a previous modern-roster damage choice into another selector session. */
     sModernRosterDamaged[0] = 0;
     sModernRosterDamaged[1] = 0;
+    sModernRosterCustomPrevious[0] = 0;
+    sModernRosterCustomPrevious[1] = 0;
     CharSel_Init(section);
 #ifdef PORT
     if (Port_ModernMenusEnabled()) {
