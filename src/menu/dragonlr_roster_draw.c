@@ -127,11 +127,8 @@ static void DragonLRRosterDraw_DrawThumbnail(s32 id, f32 x, f32 y,
     u64 tex0;
     s32 texWidth;
     s32 texHeight;
-    const s32 chipWidth = 48;
-    const s32 chipHeight = 41;
     f32 drawWidth;
     f32 drawHeight;
-    f32 drawScale;
     f32 drawX;
     f32 drawY;
 
