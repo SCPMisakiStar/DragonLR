@@ -2232,9 +2232,18 @@ static void CharSel_ModernRosterSyncPreview(const DragonLRRosterState *state) {
 
     for (side = 0; side < CHARSEL_SIDES; side++) {
         s32 index = DragonLRRosterState_GetCursor(state, side);
-        s32 chara = index >= 0 && index < state->cellCount
-            ? state->cells[index].id
-            : -1;
+        s32 chara;
+
+        /* Once a player enters the form reel, keep previewing that form instead
+           of snapping back to the base character under the shared roster cursor. */
+        if (gCharSel->side[side]->state == CHARSEL_ST_FORM ||
+            gCharSel->side[side]->state == CHARSEL_ST_DONE) {
+            chara = gCharSel->side[side]->chara;
+        } else {
+            chara = index >= 0 && index < state->cellCount
+                ? state->cells[index].id
+                : -1;
+        }
 
         if (chara >= 0 && chara < MCHR_RANDOM) {
             DragonLRModernRoster_PreviewSetCharacter(side, chara, 0, 0);
@@ -2302,7 +2311,60 @@ static s32 CharSel_ModernRosterCommitChoice(DragonLRRosterState *state, s32 side
         Snd_PlaySe(1, 7);
         return 0;
     }
+
+    /* A character with forms must enter the form reel first. Never silently
+       confirm form zero when the player has transformations available. */
+    if (cell->formCount > 0) {
+        CharSelSide *side = gCharSel->side[sideNo];
+
+        side->col = index % MCHR_COLS;
+        side->row = index / MCHR_COLS;
+        side->form = 0;
+        side->flags &= ~(CHARSEL_SIDE_CUSTOM | CHARSEL_SIDE_ITEMS);
+        side->flags |= CHARSEL_SIDE_FORMS;
+        CharSel_SetCellFormChips(sideNo);
+        side->chara = side->chip[0];
+        side->state = CHARSEL_ST_FORM;
+        CharSel_RequestFace(sideNo);
+        Snd_PlaySe(2, 0x29);
+        return 0;
+    }
+
     return CharSel_ModernRosterCommitCell(state, sideNo, index, 0);
+}
+
+/* Handle the original left/right form cycling and confirm/cancel controls. */
+static s32 CharSel_ModernRosterFormInput(DragonLRRosterState *state, s32 sideNo,
+                                         u32 pressed, u32 repeat) {
+    CharSelSide *side = gCharSel->side[sideNo];
+    s32 index = DragonLRRosterState_GetCursor(state, sideNo);
+    const MChrCell *cell;
+
+    if (side->state != CHARSEL_ST_FORM || index < 0 || index >= state->cellCount) {
+        return 0;
+    }
+    cell = &state->cells[index];
+
+    if (repeat & PADG_LEFT) {
+        ChrGrid_PrevForm(side->chip, &side->form);
+        side->chara = side->chip[side->form];
+        CharSel_RequestFace(sideNo);
+        Snd_PlaySe(2, 0);
+    } else if (repeat & PADG_RIGHT) {
+        ChrGrid_NextForm(side->chip, &side->form);
+        side->chara = side->chip[side->form];
+        CharSel_RequestFace(sideNo);
+        Snd_PlaySe(2, 0);
+    } else if (pressed & PADG_CROSS) {
+        return CharSel_ModernRosterCommitCell(state, sideNo, index, side->form);
+    } else if (pressed & PADG_TRIANGLE) {
+        side->state = CHARSEL_ST_GRID;
+        side->flags &= ~CHARSEL_SIDE_FORMS;
+        side->chara = cell->id;
+        CharSel_RequestFace(sideNo);
+        Snd_PlaySe(1, 2);
+    }
+    return 0;
 }
 
 /* Square performs the original RANDOM roll and confirms it immediately. */
@@ -2354,6 +2416,13 @@ static s32 CharSel_ModernRosterInput(DragonLRRosterState *state) {
             u32 repeat = gPad[side].gameRepeat;
             s32 moved = 0;
 
+            if (gCharSel->side[side]->state == CHARSEL_ST_FORM) {
+                if (CharSel_ModernRosterFormInput(state, side, pressed, repeat)) {
+                    /* The fighter is now fully committed; the other player can continue. */
+                }
+                continue;
+            }
+
             if (DragonLRRosterState_IsConfirmed(state, side)) {
                 if (pressed & 0x400) {
                     DragonLRRosterState_SetConfirmed(state, side, 0);
@@ -2389,6 +2458,17 @@ static s32 CharSel_ModernRosterInput(DragonLRRosterState *state) {
     /* One-pad modes: pad 0 chooses side 0, then side 1, as in CharSel_Input. */
     side = gCharSel->turn != 0 ? 1 : 0;
     pad = 0;
+    if (gCharSel->side[side]->state == CHARSEL_ST_FORM) {
+        if (CharSel_ModernRosterFormInput(state, side,
+                gPad[pad].gamePressed, gPad[pad].gameRepeat)) {
+            if (side == 0) {
+                gCharSel->turn = 1;
+            } else {
+                return 1;
+            }
+        }
+        return -1;
+    }
     if (gPad[pad].gameRepeat & PADG_LEFT) {
         if (DragonLRRosterState_Move(state, side, DRAGONLR_ROSTER_MOVE_LEFT)) Snd_PlaySe(2, 0);
     } else if (gPad[pad].gameRepeat & PADG_RIGHT) {
