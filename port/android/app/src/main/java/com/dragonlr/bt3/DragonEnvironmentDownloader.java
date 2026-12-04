@@ -14,6 +14,8 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.List;
+import java.util.ArrayList;
 
 /** Downloads and atomically installs the optional Dragon Environment Lua module. */
 final class DragonEnvironmentDownloader {
