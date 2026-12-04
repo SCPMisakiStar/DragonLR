@@ -39,6 +39,8 @@ static SDL_Window *sWindow; /* the shared window (GsDraw_WindowCreate) */
 static SDL_GPUDevice *sDev;
 static SDL_GPUTextureFormat sDepthFormat = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
 static int sShadowStencil;
+static SDL_GPUShader *sFsAny; /* gs.frag with depth_any: used for every pipeline once the driver has refused gs.frag */
+static int sUseFsAny;
 static SDL_GPUShader *sVs, *sFs, *sFsNz, *sFsWb; /* (Nz: gs.frag without its depth output, key bit 23; Wb: and with the glow chain's sampling, bit 25) */
 static SDL_GPUBuffer *sVbuf;
 /* One mapped upload buffer for the three geometry streams; offsets keep their regions independent. */
@@ -644,7 +646,7 @@ static int pipeline_create(uint32_t key, int remember) {
         at[2].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4; at[2].offset = 32;
     }
     ci.vertex_shader = vu == 3 ? sVu6Vs : vu == 2 ? sVu4Vs : vu ? sVu0Vs : sVs;
-    ci.fragment_shader = (key >> 25) & 1 ? sFsWb : (key >> 23) & 1 ? sFsNz : sFs;
+    ci.fragment_shader = (key >> 25) & 1 ? sFsWb : (key >> 23) & 1 ? sFsNz : sUseFsAny && sFsAny ? sFsAny : sFs;
     ci.vertex_input_state.vertex_buffer_descriptions = &vb;
     ci.vertex_input_state.num_vertex_buffers = 1;
     ci.vertex_input_state.vertex_attributes = at;
@@ -691,6 +693,28 @@ static int pipeline_create(uint32_t key, int remember) {
     sPipes[sPipeCount].key = key;
     t0 = gpu_now();
     sPipes[sPipeCount].p = SDL_CreateGPUGraphicsPipeline(sDev, &ci);
+    if (sPipes[sPipeCount].p == NULL && ci.fragment_shader == sFs && sFsAny != NULL) {
+        /* Some drivers (Adreno 710, VK_ERROR_UNKNOWN) will not build gs.frag's depth_less output: the same shader with
+           depth_any writes the same depth. Kept for every pipeline from here on if it works. */
+        fprintf(stderr, "bt3: pipeline %08x refused (%s); trying gs.frag with depth_any\n", key, SDL_GetError());
+        ci.fragment_shader = sFsAny;
+        sPipes[sPipeCount].p = SDL_CreateGPUGraphicsPipeline(sDev, &ci);
+        if (sPipes[sPipeCount].p != NULL) {
+            sUseFsAny = 1;
+            fprintf(stderr, "bt3: gs.frag with depth_any works on this driver: used from now on\n");
+        } else if (sFsNz != NULL) {
+            /* Last resort, so that something is drawn: without the depth output (a rare white dot on shiny
+               characters was the cost of that, 0.1.31..0.1.34, against a game that does not start). */
+            ci.fragment_shader = sFsNz;
+            sPipes[sPipeCount].p = SDL_CreateGPUGraphicsPipeline(sDev, &ci);
+            if (sPipes[sPipeCount].p != NULL) {
+                fprintf(stderr, "bt3: this driver refuses gs.frag's depth output: its draws use the variant without it\n");
+            }
+            ci.fragment_shader = sFs;
+        } else {
+            ci.fragment_shader = sFs;
+        }
+    }
     gGpuPipeNs += gpu_now() - t0;
     {
         extern uint64_t gDrawPipeNs;
@@ -868,6 +892,7 @@ static int vk_init(void) {
     sFs = shader(SHADER_CODE(kGsFrag), SDL_GPU_SHADERSTAGE_FRAGMENT, 2, 1);
     sFsNz = shader(SHADER_CODE(kGsnzFrag), SDL_GPU_SHADERSTAGE_FRAGMENT, 2, 1);
     sFsWb = shader(SHADER_CODE(kGswbFrag), SDL_GPU_SHADERSTAGE_FRAGMENT, 2, 1);
+    sFsAny = shader(SHADER_CODE(kGsanyFrag), SDL_GPU_SHADERSTAGE_FRAGMENT, 2, 1);
     if (sVs == NULL || sFs == NULL || sFsNz == NULL || sFsWb == NULL) {
         fprintf(stderr, "bt3: shaders: %s\n", SDL_GetError());
         return 0;

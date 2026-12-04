@@ -220,7 +220,13 @@ def main():
     wb_text = (ROOT / "port/src/gs/shaders/gs.frag").read_text().replace("\n", "\n#define NO_FRAG_DEPTH\n#define GS_BLOCK\n", 1)
     if not wb.exists() or wb.read_text() != wb_text:
         wb.write_text(wb_text)
-    shader_sources = sorted((ROOT / "port/src/gs/shaders").glob("*.*")) + [nz, wb]
+    # gsany.frag: gs.frag with depth_any instead of depth_less on its depth output (DEPTH_ANY). The same result (the
+    # value written is never above z); only the promise to the driver differs. For a driver that refuses depth_less.
+    an = gen / "gsany.frag"
+    an_text = (ROOT / "port/src/gs/shaders/gs.frag").read_text().replace("\n", "\n#define DEPTH_ANY\n", 1)
+    if not an.exists() or an.read_text() != an_text:
+        an.write_text(an_text)
+    shader_sources = sorted((ROOT / "port/src/gs/shaders").glob("*.*")) + [nz, wb, an]
     for src in shader_sources:  # gs.vert -> kGsVertSpv, outline.frag -> kOutlineFragSpv
         stage = src.suffix[1:]
         name = "k" + src.stem.capitalize() + stage.capitalize() + "Spv"
