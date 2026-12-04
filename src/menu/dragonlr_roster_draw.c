@@ -386,7 +386,12 @@ static void DragonLRRosterDraw_DrawCharacterDetails(const DragonLRRosterState *s
         if (cursorIndex < 0 || cursorIndex >= state->cellCount) {
             continue;
         }
-        chara = state->cells[cursorIndex].id;
+        if (gCharSel->side[side]->state == CHARSEL_ST_FORM ||
+            gCharSel->side[side]->state == CHARSEL_ST_DONE) {
+            chara = gCharSel->side[side]->chara;
+        } else {
+            chara = state->cells[cursorIndex].id;
+        }
         if (chara < 0 || chara >= MCHR_RANDOM) {
             continue;
         }
