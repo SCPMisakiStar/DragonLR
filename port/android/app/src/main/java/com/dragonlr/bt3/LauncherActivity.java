@@ -1384,6 +1384,7 @@ public class LauncherActivity extends Activity {
         FrameLayout root = createMenuRoot(true);
         addMenuOption(currentMenuColumn, "Jugar", true);
         addMenuOption(currentMenuColumn, "Biblioteca", true);
+        addMenuOption(currentMenuColumn, "Misc", true);
         currentMenuRoot = root;
         menuScreen = 2;
         activePanel = 0;
@@ -1453,7 +1454,7 @@ public class LauncherActivity extends Activity {
     }
 
     private void showSidePanel(int panel) {
-        if (transitioning || (menuScreen != 2 && menuScreen != 3) || panel < 1 || panel > 5) return;
+        if (transitioning || (menuScreen != 2 && menuScreen != 3) || panel < 1 || panel > 6) return;
         if (activePanel == panel && activeSidePanel != null) return;
         if (activeSidePanel != null) {
             activeSidePanel.animate().cancel();
@@ -1485,7 +1486,7 @@ public class LauncherActivity extends Activity {
         panelRoot.addView(panelScroll, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
-        String panelTitle = panel == 1 ? "JUGAR" : panel == 2 ? "BIBLIOTECA" : panel == 3 ? "INFO" : panel == 4 ? "DEBUG" : "HISTORIAL";
+        String panelTitle = panel == 1 ? "JUGAR" : panel == 2 ? "BIBLIOTECA" : panel == 3 ? "INFO" : panel == 4 ? "DEBUG" : panel == 5 ? "HISTORIAL" : "MISC";
         TextView title = createPanelText(panelTitle, 23, HIGHLIGHT_COLOR);
         content.addView(title, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(42)));
@@ -1499,7 +1500,9 @@ public class LauncherActivity extends Activity {
                         ? "Información técnica del dispositivo."
                         : panel == 4
                         ? "Diagnóstico y métricas disponibles."
-                        : "Registros de sesiones y errores guardados.",
+                        : panel == 5
+                        ? "Registros de sesiones y errores guardados."
+                        : "Ajustes de inicio compartidos con el motor y el menú del juego.",
                 12, Color.rgb(210, 210, 210));
         subtitle.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
         subtitle.setLetterSpacing(0.01f);
@@ -1595,6 +1598,11 @@ public class LauncherActivity extends Activity {
                     addPanelAction(content, label, true, () -> showLogActions(log));
                 }
             }
+        } else if (panel == 6) {
+            addSettingNote(content, "Estos ajustes se guardan en bt3_settings.txt y se comparten con Misc dentro del juego. Se aplican al iniciar una partida.");
+            addMiscEngineToggle(content, "Skip Logo", "skip_logos");
+            addMiscEngineToggle(content, "Skip Video", "skip_intro");
+            addMiscEngineToggle(content, "Skip Copyright", "skip_copyright");
         }
 
         currentMenuRoot.addView(panelRoot);
@@ -1772,6 +1780,15 @@ public class LauncherActivity extends Activity {
             @Override public void onStopTrackingTouch(SeekBar bar) {
                 if (selected != initial) saveInternalResolution(selected);
             }
+        });
+    }
+
+    private void addMiscEngineToggle(LinearLayout content, String label, String key) {
+        int initial = engineSetting(key, 0);
+        addPanelAction(content, label + " · " + (initial != 0 ? "ACTIVADO" : "DESACTIVADO"), true, () -> {
+            int next = engineSetting(key, 0) == 0 ? 1 : 0;
+            saveEngineSetting(key, next);
+            refreshSidePanel(6);
         });
     }
 
@@ -2423,6 +2440,9 @@ public class LauncherActivity extends Activity {
         } else if (menuScreen == 2
                 && "Biblioteca".contentEquals(option.getText())) {
             showSidePanel(2);
+        } else if (menuScreen == 2
+                && "Misc".contentEquals(option.getText())) {
+            showSidePanel(6);
         } else if (menuScreen == 1
                 && "Mods".contentEquals(option.getText())) {
             transitionToModsMenu();
