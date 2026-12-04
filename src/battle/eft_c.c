@@ -138,6 +138,8 @@ static EftTexTbl sEftWeatherCacheTextures;
 static StgWeatherRec sEftWeatherCacheRecord;
 static int sEftWeatherCacheReady;
 static int sEftWeatherUsesCachedRain;
+static s32 sEftWeatherBaseCount;
+static f32 sEftWeatherRainIntensity = 1.0f;
 
 static inline u8 EftTask_IsDead(EftTask *task) {
     return task->flags & 1;
@@ -422,6 +424,8 @@ void EftWeather_Init(EftTask *task) {
             EftTexSet_Load32(&gEftWeather->tex, BtlScene_GetPackEntry(pack, 0xB));
         }
         sEftWeatherUsesCachedRain = cachedRain;
+        sEftWeatherBaseCount = record->count;
+        sEftWeatherRainIntensity = cachedRain ? 0.0f : 1.0f;
         gEftWeather->list = BtlTask_CreateChildList(task, 1, EFT_WEATHER_PTCL_MAX * sizeof(EftWeatherPtcl));
         gEftWeather->enabled = cachedRain ? 0 : 1;
         BtlTaskList_AddTail(gEftWeather->list, &gEftWeatherPtclClass, NULL);
@@ -435,6 +439,8 @@ void EftWeather_Term(void) {
         gEftWeather = NULL;
     }
     sEftWeatherUsesCachedRain = 0;
+    sEftWeatherBaseCount = 0;
+    sEftWeatherRainIntensity = 1.0f;
 }
 
 /* Task update: wind of this frame = base wind plus a sine on x and z; the angle advances 0..3 degrees (rand). */
@@ -680,7 +686,7 @@ void EftWeatherPtcl_Reset(EftTask *task) {
         p->tex = rand() % gEftWeather->tex.count;
         p++;
     }
-    gEftWeather->enabled = sEftWeatherUsesCachedRain ? 0 : 1;
+    gEftWeather->enabled = sEftWeatherRainIntensity > 0.0f;
 }
 
 /* Draws count particles as sprites of size * 16. */
@@ -866,7 +872,28 @@ void EftWeather_SetEnabled(s32 on) {
 void EftWeather_SetCachedRainEnabled(s32 on) {
     if (gEftWeather != NULL && sEftWeatherUsesCachedRain) {
         gEftWeather->enabled = on != 0;
+        sEftWeatherRainIntensity = on ? 1.0f : 0.0f;
+        gEftWeather->count = on ? sEftWeatherBaseCount : 0;
     }
+}
+
+/* Scales the original Ruined Earth rain, or its cached copy on stages without native weather.
+   Stage-owned snow and ash are never modified. */
+void EftWeather_SetRainIntensity(f32 intensity) {
+    s32 count;
+
+    if (gEftWeather == NULL ||
+        (Battle_GetStage() != 0x0F && !sEftWeatherUsesCachedRain)) {
+        return;
+    }
+    if (!(intensity >= 0.0f)) intensity = 0.0f;
+    if (intensity > 1.0f) intensity = 1.0f;
+
+    sEftWeatherRainIntensity = intensity;
+    count = (s32)((f32)sEftWeatherBaseCount * intensity + 0.5f);
+    if (intensity > 0.0f && count == 0 && sEftWeatherBaseCount > 0) count = 1;
+    gEftWeather->count = count;
+    gEftWeather->enabled = intensity > 0.0f && count > 0;
 }
 
 /* Destroys and recreates layer 0 of the effect scene (all stage effects). */
