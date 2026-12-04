@@ -2546,13 +2546,9 @@ static s32 CharSel_ModernRosterInput(DragonLRRosterState *state) {
     } else if (gPad[pad].gamePressed & PADG_SQUARE) {
         (void)CharSel_ModernRosterRandomChoice(state, side);
     } else if (gPad[pad].gamePressed & PADG_CROSS) {
-        if (CharSel_ModernRosterCommitChoice(state, side)) {
-            if (side == 0) {
-                gCharSel->turn = 1;
-            } else {
-                return 1;
-            }
-        }
+        /* CommitChoice now opens the costume step; the turn advances only
+           after that step is confirmed in CharSel_ModernRosterColorInput. */
+        (void)CharSel_ModernRosterCommitChoice(state, side);
     } else if (gPad[pad].gamePressed & PADG_TRIANGLE) {
         if (gCharSel->turn != 0) {
             /* Back from side 1 to side 0, preserving the original turn order. */
