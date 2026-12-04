@@ -2245,20 +2245,18 @@ static void CharSel_ModernRosterSyncPreview(const DragonLRRosterState *state) {
     }
 }
 
-/* Copy one modern-roster choice into the data consumed by the original menu. */
-static s32 CharSel_ModernRosterCommitChoice(DragonLRRosterState *state, s32 sideNo) {
-    s32 index;
+/* Commit a fighter at an explicit roster index and form. */
+static s32 CharSel_ModernRosterCommitCell(DragonLRRosterState *state, s32 sideNo,
+                                          s32 index, s32 formIndex) {
     const MChrCell *cell;
     CharSelSide *side;
 
-    index = DragonLRRosterState_GetCursor(state, sideNo);
     if (index < 0 || index >= state->cellCount) {
         return 0;
     }
     cell = &state->cells[index];
-    if (cell->id >= MCHR_RANDOM || cell->id == MCHR_CUSTOM) {
-        /* Random/custom need their own dedicated sub-flow; don't confirm them as fighters. */
-        Snd_PlaySe(1, 7);
+    if (cell->id >= MCHR_RANDOM || cell->id == MCHR_CUSTOM ||
+        (cell->formCount > 0 && (formIndex < 0 || formIndex >= cell->formCount))) {
         return 0;
     }
 
@@ -2272,11 +2270,10 @@ static s32 CharSel_ModernRosterCommitChoice(DragonLRRosterState *state, s32 side
 
     CharSel_SetRowChips(sideNo);
     if (cell->formCount > 0) {
-        /* Use the first form as the initial choice; the original form selector
-           remains available if the player backs out from the map screen. */
         side->flags |= CHARSEL_SIDE_FORMS;
         CharSel_SetCellFormChips(sideNo);
-        side->chara = side->chip[0];
+        side->form = formIndex;
+        side->chara = side->chip[formIndex];
     } else {
         side->chara = side->chip[side->col];
     }
@@ -2289,6 +2286,59 @@ static s32 CharSel_ModernRosterCommitChoice(DragonLRRosterState *state, s32 side
     CharSel_RequestFace(sideNo);
     DragonLRRosterState_SetConfirmed(state, sideNo, 1);
     Snd_PlaySe(1, 1);
+    return 1;
+}
+
+/* Confirm the fighter currently under this player's cursor. */
+static s32 CharSel_ModernRosterCommitChoice(DragonLRRosterState *state, s32 sideNo) {
+    s32 index = DragonLRRosterState_GetCursor(state, sideNo);
+    const MChrCell *cell;
+
+    if (index < 0 || index >= state->cellCount) {
+        return 0;
+    }
+    cell = &state->cells[index];
+    if (cell->id >= MCHR_RANDOM || cell->id == MCHR_CUSTOM) {
+        Snd_PlaySe(1, 7);
+        return 0;
+    }
+    return CharSel_ModernRosterCommitCell(state, sideNo, index, 0);
+}
+
+/* Square performs the original RANDOM roll and confirms it immediately. */
+static s32 CharSel_ModernRosterRandomChoice(DragonLRRosterState *state, s32 sideNo) {
+    s32 candidates[MCHR_CELL_MAX];
+    s32 candidateCount = 0;
+    s32 sourceCount = gCharSel->masterCount[sideNo];
+    s32 i;
+    s32 chosen;
+    s32 formIndex = 0;
+    const MChrCell *source = gCharSel->cells[sideNo];
+
+    for (i = 0; i < sourceCount && i < MCHR_CELL_MAX; i++) {
+        /* The compact modern list preserves fighter indices before RANDOM. */
+        if (source[i].id < MCHR_RANDOM && i < state->cellCount &&
+            state->cells[i].id == source[i].id) {
+            candidates[candidateCount++] = i;
+        }
+    }
+    if (candidateCount <= 0) {
+        Snd_PlaySe(1, 7);
+        return 0;
+    }
+
+    chosen = candidates[Rand_Range(candidateCount)];
+    if (source[chosen].formCount > 0) {
+        formIndex = Rand_Range(source[chosen].formCount);
+    }
+
+    /* Move the cursor first: if Triangle is pressed afterward, it remains on
+       the randomly selected fighter instead of returning to the old position. */
+    if (!DragonLRRosterState_SetCursor(state, sideNo, chosen) ||
+        !CharSel_ModernRosterCommitCell(state, sideNo, chosen, formIndex)) {
+        Snd_PlaySe(1, 7);
+        return 0;
+    }
     return 1;
 }
 
@@ -2324,9 +2374,11 @@ static s32 CharSel_ModernRosterInput(DragonLRRosterState *state) {
             }
             if (moved) {
                 Snd_PlaySe(2, 0);
-            } else if (pressed & 0x200) {
+            } else if (pressed & PADG_SQUARE) {
+                (void)CharSel_ModernRosterRandomChoice(state, side);
+            } else if (pressed & PADG_CROSS) {
                 (void)CharSel_ModernRosterCommitChoice(state, side);
-            } else if (pressed & 0x400) {
+            } else if (pressed & PADG_TRIANGLE) {
                 return 0;
             }
         }
@@ -2345,7 +2397,15 @@ static s32 CharSel_ModernRosterInput(DragonLRRosterState *state) {
         if (DragonLRRosterState_Move(state, side, DRAGONLR_ROSTER_MOVE_UP)) Snd_PlaySe(2, 0);
     } else if (gPad[pad].gameRepeat & PADG_DOWN) {
         if (DragonLRRosterState_Move(state, side, DRAGONLR_ROSTER_MOVE_DOWN)) Snd_PlaySe(2, 0);
-    } else if (gPad[pad].gamePressed & 0x200) {
+    } else if (gPad[pad].gamePressed & PADG_SQUARE) {
+        if (CharSel_ModernRosterRandomChoice(state, side)) {
+            if (side == 0) {
+                gCharSel->turn = 1;
+            } else {
+                return 1;
+            }
+        }
+    } else if (gPad[pad].gamePressed & PADG_CROSS) {
         if (CharSel_ModernRosterCommitChoice(state, side)) {
             if (side == 0) {
                 gCharSel->turn = 1;
@@ -2353,7 +2413,7 @@ static s32 CharSel_ModernRosterInput(DragonLRRosterState *state) {
                 return 1;
             }
         }
-    } else if (gPad[pad].gamePressed & 0x400) {
+    } else if (gPad[pad].gamePressed & PADG_TRIANGLE) {
         if (gCharSel->turn != 0) {
             /* Back from side 1 to side 0, preserving the original turn order. */
             gCharSel->turn = 0;
