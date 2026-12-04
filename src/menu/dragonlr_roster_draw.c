@@ -167,7 +167,7 @@ static void DragonLRRosterDraw_DrawThumbnail(s32 id, f32 x, f32 y,
     sprite->y0 = (s32)drawY;
     sprite->x1 = (s32)(drawX + drawWidth);
     sprite->y1 = (s32)(drawY + drawHeight);
-    /* Match the original selector's crop and color/alpha modulation. */
+    /* Use a centered 41x41 square crop; preserve the established color/alpha modulation. */
     sprite->u0 = 11;
     sprite->v0 = 11;
     sprite->u1 = 52;
