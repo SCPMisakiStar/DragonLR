@@ -38,5 +38,6 @@ s32 DragonLRRosterState_GetCursor(const DragonLRRosterState *state, s32 player);
 void DragonLRRosterState_SetConfirmed(DragonLRRosterState *state, s32 player, s32 confirmed);
 s32 DragonLRRosterState_IsConfirmed(const DragonLRRosterState *state, s32 player);
 s32 DragonLRRosterState_GetTopRow(const DragonLRRosterState *state);
+s32 DragonLRRosterState_IsCellVisible(const DragonLRRosterState *state, s32 cellIndex);
 
 #endif
