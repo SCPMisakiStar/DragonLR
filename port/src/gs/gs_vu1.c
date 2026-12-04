@@ -54,7 +54,7 @@ void GsVu1_StateKeep(int restore) {
 }
 
 static unsigned sUnknown[2][128];
-static unsigned sStatRuns, sStatInstr, sStatKicks;
+static unsigned sStatCalls, sStatRuns, sStatInstr, sStatKicks;
 static unsigned sProgSize;
 static unsigned sHle; /* program calls served by shader versions this frame */
 static struct { unsigned size, runs, instr, kicks; } sProg[16]; /* per loaded program, this frame */
@@ -693,6 +693,7 @@ void GsVu1_Call(int addr) {
            by the rest of the list, which is still walked. */
         return;
     }
+    sStatCalls++;
     if (sProgSize == 127 && vu_env_dump() != NULL && (int)gGsFrame == atoi(vu_env_dump())) {
         static int shown;
         if (shown < 3 && addr < 0) {
@@ -796,15 +797,25 @@ void GsVu1_Call(int addr) {
 
 void GsVu1_FrameEnd(void) {
     int k, i;
+    int detailed = getenv("BT3_GS_VERBOSE") != NULL;
+    int report = detailed;
+#if defined(BT3_ANDROID)
+    report = 1;
+#endif
 
-    if (getenv("BT3_GS_VERBOSE") != NULL && (gGsFrame < 4 || gGsFrame % 60 == 0)) {
-        fprintf(stderr, "vu1: frame %u: %u interpreted runs, %u instructions, %u kicks; %u calls served by shaders\n", gGsFrame, sStatRuns, sStatInstr, sStatKicks, sHle);
-        for (k = 0; k < 16 && sProg[k].size != 0; k++) {
-            fprintf(stderr, "vu1:   program of %u instructions: %u runs, %u instructions (%u%%), %u kicks\n", sProg[k].size, sProg[k].runs,
-                    sProg[k].instr, sStatInstr ? sProg[k].instr * 100 / sStatInstr : 0, sProg[k].kicks);
+    /* Android always records a compact VU1 summary every 60 frames. The detailed
+       per-program breakdown remains opt-in to avoid flooding the session log. */
+    if (report && (gGsFrame < 4 || gGsFrame % 60 == 0)) {
+        fprintf(stderr, "vu1: frame %u: %u calls, %u interpreted runs, %u instructions, %u kicks; %u calls served by shaders\n",
+                gGsFrame, sStatCalls, sStatRuns, sStatInstr, sStatKicks, sHle);
+        if (detailed) {
+            for (k = 0; k < 16 && sProg[k].size != 0; k++) {
+                fprintf(stderr, "vu1:   program of %u instructions: %u runs, %u instructions (%u%%), %u kicks\n", sProg[k].size, sProg[k].runs,
+                        sProg[k].instr, sStatInstr ? sProg[k].instr * 100 / sStatInstr : 0, sProg[k].kicks);
+            }
         }
     }
-    sStatRuns = sStatInstr = sStatKicks = 0;
+    sStatCalls = sStatRuns = sStatInstr = sStatKicks = 0;
     sHle = 0;
     memset(sProg, 0, sizeof(sProg));
     for (k = 0; k < 2; k++) {
