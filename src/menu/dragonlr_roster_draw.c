@@ -117,7 +117,8 @@ static void DragonLRRosterDraw_CellLabel(s32 id, s32 x, s32 y) {
 static void DragonLRRosterDraw_DrawThumbnail(s32 id, f32 x, f32 y,
                                               f32 width, f32 height) {
     SpriteRes *res;
-    LoadSprite sprite;
+    LoadSprite sprites[2];
+    LoadSprite *sprite = &sprites[0];
     u64 tex0;
     s32 texWidth;
     s32 texHeight;
@@ -140,24 +141,25 @@ static void DragonLRRosterDraw_DrawThumbnail(s32 id, f32 x, f32 y,
         return;
     }
 
-    memset(&sprite, 0, sizeof(sprite));
-    sprite.flags = LOAD_SPR_DRAW;
-    sprite.x0 = (s32)(x + 2.0f);
-    sprite.y0 = (s32)(y + 2.0f);
-    sprite.x1 = (s32)(x + width - 2.0f);
-    sprite.y1 = (s32)(y + height - 2.0f);
-    sprite.u0 = 0;
-    sprite.v0 = 0;
-    sprite.u1 = texWidth;
-    sprite.v1 = texHeight;
-    sprite.tex = 0;
-    sprite.r = 255;
-    sprite.g = 255;
-    sprite.b = 255;
-    sprite.a = 255;
+    memset(sprites, 0, sizeof(sprites));
+    sprite->flags = LOAD_SPR_DRAW;
+    sprite->x0 = (s32)(x + 2.0f);
+    sprite->y0 = (s32)(y + 2.0f);
+    sprite->x1 = (s32)(x + width - 2.0f);
+    sprite->y1 = (s32)(y + height - 2.0f);
+    sprite->u0 = 0;
+    sprite->v0 = 0;
+    sprite->u1 = texWidth;
+    sprite->v1 = texHeight;
+    sprite->tex = 0;
+    sprite->r = 255;
+    sprite->g = 255;
+    sprite->b = 255;
+    sprite->a = 255;
+    sprites[1].flags = LOAD_SPR_END;
 
     /* A one-entry list is enough: each fighter has its own source texture. */
-    Sprite_DrawList(res, 0, 0, &sprite);
+    Sprite_DrawList(res, 0, 0, sprites);
 }
 
 static void DragonLRRosterDraw_DrawCells(const DragonLRRosterState *state,
