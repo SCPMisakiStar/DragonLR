@@ -30,6 +30,7 @@ extern CharSel *gCharSel;
 
 #define DRAGONLR_ROSTER_DRAW_WIDTH 512.0f
 #define DRAGONLR_ROSTER_DRAW_HEIGHT 448.0f
+#define DRAGONLR_ROSTER_GRID_HEIGHT 384.0f
 #define DRAGONLR_ROSTER_DRAW_GAP 1.5f
 #define DRAGONLR_ROSTER_DRAW_MAX_SPRITES 216
 
@@ -41,7 +42,9 @@ typedef struct DragonLRRosterDrawLayout {
     f32 cellHeight;
     f32 gap;
     f32 gridX;
+    f32 gridY;
     f32 gridWidth;
+    f32 gridHeight;
     f32 visibleRows;
 } DragonLRRosterDrawLayout;
 
@@ -92,7 +95,9 @@ static void DragonLRRosterDraw_MakeLayout(const DragonLRRosterState *state,
         : (f32)DRAGONLR_ROSTER_GRID_SHARED_ROWS;
     layout->gap = DRAGONLR_ROSTER_DRAW_GAP;
     layout->visibleRows = rows;
-    layout->cellHeight = DRAGONLR_ROSTER_DRAW_HEIGHT / rows - layout->gap;
+    layout->gridHeight = DRAGONLR_ROSTER_GRID_HEIGHT;
+    layout->gridY = (DRAGONLR_ROSTER_DRAW_HEIGHT - layout->gridHeight) * 0.5f;
+    layout->cellHeight = layout->gridHeight / rows - layout->gap;
     layout->cellWidth = layout->cellHeight * (48.0f / 41.0f);
     layout->gridWidth = (layout->cellWidth + layout->gap) *
                         (f32)DRAGONLR_ROSTER_GRID_COLUMNS + layout->gap;
@@ -207,7 +212,7 @@ static void DragonLRRosterDraw_DrawCells(const DragonLRRosterState *state,
 
             x = layout->gridX + layout->gap +
                 (f32)column * (layout->cellWidth + layout->gap);
-            y = (f32)visibleRow * (layout->cellHeight + layout->gap);
+            y = layout->gridY + (f32)visibleRow * (layout->cellHeight + layout->gap);
 
             if (id == MCHR_CUSTOM) {
                 DragonLRRosterDraw_AddRect(spriteCount, x, y,
@@ -261,7 +266,7 @@ static void DragonLRRosterDraw_DrawThumbnails(const DragonLRRosterState *state,
 
             x = layout->gridX + layout->gap +
                 (f32)column * (layout->cellWidth + layout->gap);
-            y = (f32)visibleRow * (layout->cellHeight + layout->gap);
+            y = layout->gridY + (f32)visibleRow * (layout->cellHeight + layout->gap);
             DragonLRRosterDraw_DrawThumbnail(id, x, y,
                 layout->cellWidth, layout->cellHeight);
         }
@@ -292,7 +297,7 @@ static void DragonLRRosterDraw_DrawLabels(const DragonLRRosterState *state,
             }
             x = layout->gridX + layout->gap +
                 (f32)column * (layout->cellWidth + layout->gap);
-            y = (f32)visibleRow * (layout->cellHeight + layout->gap);
+            y = layout->gridY + (f32)visibleRow * (layout->cellHeight + layout->gap);
             DragonLRRosterDraw_CellLabel(id,
                 (s32)(x + layout->cellWidth * 0.5f),
                 (s32)(y + (layout->cellHeight - 10.0f) * 0.5f));
@@ -311,7 +316,7 @@ static void DragonLRRosterDraw_DrawCursor(const DragonLRRosterState *state,
     index = DragonLRRosterState_GetCursor(state, side);
     if (index < 0 ||
         !DragonLRRosterState_GetCellRect(state, index,
-            layout->gridX + layout->gap, 0.0f,
+            layout->gridX + layout->gap, layout->gridY,
             layout->cellWidth, layout->cellHeight,
             layout->gap, layout->gap, &rect)) {
         return;
@@ -423,8 +428,8 @@ void DragonLRRosterDraw_Draw(const DragonLRRosterState *state) {
 
     /* A subdued backing plate separates the new grid from the scene behind it. */
     DragonLRRosterDraw_AddRect(&spriteCount,
-        layout.gridX, 0.0f,
-        layout.gridX + layout.gridWidth, DRAGONLR_ROSTER_DRAW_HEIGHT,
+        layout.gridX, layout.gridY,
+        layout.gridX + layout.gridWidth, layout.gridY + layout.gridHeight,
         5, 12, 23, 0xA0);
 
     DragonLRRosterDraw_DrawCells(state, &layout, &spriteCount);
