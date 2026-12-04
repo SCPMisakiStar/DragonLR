@@ -423,7 +423,7 @@ BT3 changes to SDL 3.4.12's Vulkan GPU backend (applied by port/android/build.sh
      default:
 -        return "Unhandled VkResult!";
 +        { // BT3: say which result it was (the table has only a few of them)
-+            static SDL_THREAD_LOCAL char unhandled[40];
++            static char unhandled[40];
 +            SDL_snprintf(unhandled, sizeof(unhandled), "Unhandled VkResult %d", (int)code);
 +            return unhandled;
 +        }
