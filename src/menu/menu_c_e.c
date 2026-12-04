@@ -2304,17 +2304,17 @@ static s32 CharSel_ModernRosterCommitCell(DragonLRRosterState *state, s32 sideNo
 }
 
 /* Apply the selected costume and finish this side's character choice. */
-static void CharSel_ModernRosterFinishColor(DragonLRosterState *state, s32 sideNo) {
+static void CharSel_ModernRosterFinishColor(DragonLRRosterState *state, s32 sideNo) {
     CharSelSide *side = gCharSel->side[sideNo];
 
     side->picked = side->chara;
     side->state = CHARSEL_ST_DONE;
-    DragonLRosterState_SetConfirmed(state, sideNo, 1);
+    DragonLRRosterState_SetConfirmed(state, sideNo, 1);
     Snd_PlaySe(1, 1);
 }
 
 /* Handle costume cycling and confirmation. Returns non-zero when confirmed. */
-static s32 CharSel_ModernRosterColorInput(DragonLRosterState *state, s32 sideNo,
+static s32 CharSel_ModernRosterColorInput(DragonLRRosterState *state, s32 sideNo,
                                           u32 pressed, u32 repeat) {
     CharSelSide *side = gCharSel->side[sideNo];
     s32 count = gCharSel->colorCount[sideNo];
