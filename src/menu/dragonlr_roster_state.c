@@ -181,3 +181,17 @@ s32 DragonLRRosterState_GetTopRow(const DragonLRRosterState *state) {
     }
     return state->topRow;
 }
+
+void DragonLRRosterState_SetConfirmed(DragonLRRosterState *state, s32 player, s32 confirmed) {
+    if (state == NULL || !state->initialized || player < 0 || player >= CHARSEL_SIDES) {
+        return;
+    }
+    state->player[player].confirmed = confirmed != 0;
+}
+
+s32 DragonLRRosterState_IsConfirmed(const DragonLRRosterState *state, s32 player) {
+    if (state == NULL || !state->initialized || player < 0 || player >= CHARSEL_SIDES) {
+        return 0;
+    }
+    return state->player[player].confirmed;
+}
