@@ -76,7 +76,7 @@ static s32 DragonLRRosterGrid_VisibleCellIndex(s32 visibleRow, s32 column,
         cellCount <= 0 || columns <= 0 || column < 0 || column >= columns) {
         return -1;
     }
-    index = DragonLRosterGrid_CellIndex(topRow + visibleRow, column, columns);
+    index = DragonLRRosterGrid_CellIndex(topRow + visibleRow, column, columns);
     return index >= 0 && index < cellCount ? index : -1;
 }
 
@@ -84,7 +84,7 @@ static s32 DragonLRRosterGrid_VisibleCellIndex(s32 visibleRow, s32 column,
  * Calculate a cell's rectangle in the viewport's coordinate space.
  * Returns 0 when the cell is outside the current viewport or arguments are invalid.
  */
-static s32 DragonLRosterGrid_GetCellRect(s32 cellIndex, s32 cellCount,
+static s32 DragonLRRosterGrid_GetCellRect(s32 cellIndex, s32 cellCount,
                                           s32 topRow, s32 visibleRows, s32 columns,
                                           f32 originX, f32 originY,
                                           f32 cellWidth, f32 cellHeight,
