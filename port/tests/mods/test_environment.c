@@ -15,6 +15,8 @@ int main(void) {
 
     memset(&state, 0, sizeof(state));
     state.enabled = 1;
+    state.native_rain_control = -1;
+    state.native_rain_enabled = 2;
     state.time_hours = 25.0f;
     state.ambient[0] = 3.0f;
     state.ambient[1] = -1.0f;
@@ -39,6 +41,8 @@ int main(void) {
     assert(PortEnvironment_Set(&state));
     assert(PortEnvironment_Read(&readback));
     assert(readback.enabled == 1);
+    assert(readback.native_rain_control == 1);
+    assert(readback.native_rain_enabled == 1);
     assert(readback.time_hours == 0.0f);
     assert(readback.ambient[0] == 2.0f);
     assert(readback.ambient[1] == 0.0f);

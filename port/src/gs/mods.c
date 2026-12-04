@@ -36,6 +36,7 @@
 #include "../../third_party/lua/lualib.h"
 #include "environment.h"
 #include "fight_panels.h"
+#include "battle/eft_c.h"
 #include "mods.h"
 
 extern unsigned gPortVBlanks;                     /* plat_stub.c */
@@ -905,6 +906,12 @@ static int l_environment(lua_State *L) {
     lua_getfield(L, table, "enabled");
     if (!lua_isnil(L, -1)) { luaL_checktype(L, -1, LUA_TBOOLEAN); state.enabled = lua_toboolean(L, -1); }
     lua_pop(L, 1);
+    lua_getfield(L, table, "native_rain_control");
+    if (!lua_isnil(L, -1)) { luaL_checktype(L, -1, LUA_TBOOLEAN); state.native_rain_control = lua_toboolean(L, -1); }
+    lua_pop(L, 1);
+    lua_getfield(L, table, "native_rain_enabled");
+    if (!lua_isnil(L, -1)) { luaL_checktype(L, -1, LUA_TBOOLEAN); state.native_rain_enabled = lua_toboolean(L, -1); }
+    lua_pop(L, 1);
     lua_getfield(L, table, "fog");
     if (!lua_isnil(L, -1)) {
         int fog = lua_absindex(L, -1);
@@ -1638,6 +1645,21 @@ static void push_last_game(int i) {
     }
 }
 
+/* Ruined Earth (stage 0x0F) owns the original 3D rain task. The mod may
+   switch that task on/off, but when it does not claim control we restore the
+   stage's native default. Other stages are left completely untouched. */
+static void native_weather_tick(const ModsGame *game) {
+    PortEnvironmentState state;
+
+    if (game == NULL || !game->battle || game->stage != 0x0F) {
+        return;
+    }
+    if (!PortEnvironment_Read(&state)) {
+        return;
+    }
+    EftWeather_SetEnabled(state.native_rain_control ? state.native_rain_enabled : 1);
+}
+
 static void mods_tick_body(void);
 
 /* Mods_Tick with its cost measured: average and worst, in ms, every 300 blanks that ran a script. */
@@ -1678,6 +1700,9 @@ static void mods_tick_body(void) {
         settings_save();
     }
     if (sCount == 0) {
+        if (PortMods_Read(&g)) {
+            native_weather_tick(&g);
+        }
         if (sHud.count != 0 || sHide != 0 || memcmp(&sLook, &kLookNone, sizeof(sLook)) != 0) { /* (the last mod gone: its shapes and look too) */
             hud_begin();
             hud_publish();
@@ -1687,7 +1712,10 @@ static void mods_tick_body(void) {
     if (!PortPanels_Read(&fp)) {
         memset(&fp, 0, sizeof(fp));
     }
-    PortMods_Read(&g);
+    if (!PortMods_Read(&g)) {
+        memset(&g, 0, sizeof(g));
+        g.stage = -1;
+    }
     hud_begin();
     for (i = 0; i < sCount; i++) {
         lua_State *L = sMod[i].L;
@@ -1712,6 +1740,7 @@ static void mods_tick_body(void) {
         lua_settop(L, 0);
     }
     hud_publish();
+    native_weather_tick(&g);
 }
 
 int Mods_WantCamera(void) {
