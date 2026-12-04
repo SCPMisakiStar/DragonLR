@@ -31,7 +31,7 @@ extern CharSel *gCharSel;
 #define DRAGONLR_ROSTER_DRAW_WIDTH 512.0f
 #define DRAGONLR_ROSTER_DRAW_HEIGHT 448.0f
 #define DRAGONLR_ROSTER_DRAW_GAP 1.5f
-#define DRAGONLR_ROSTER_DRAW_MAX_SPRITES 216
+#define DRAGONLR_ROSTER_DRAW_MAX_SPRITES 512
 
 /* One shared scratch list: the menu renderer is called once per frame. */
 static LoadSprite sRosterDrawSprites[DRAGONLR_ROSTER_DRAW_MAX_SPRITES];
@@ -203,7 +203,7 @@ static void DragonLRRosterDraw_DrawCells(const DragonLRRosterState *state,
                 continue;
             }
             id = state->cells[index].id;
-            if (id == MCHR_EMPTY || id == MCHR_RANDOM) {
+            if (id == MCHR_EMPTY) {
                 continue;
             }
 
@@ -301,18 +301,22 @@ static void DragonLRRosterDraw_DrawCursor(const DragonLRRosterState *state,
         return;
     }
 
-    /* If both players point at one cell, show two nested, distinguishable frames. */
+    /* Match the classic selector: a translucent player-color fill plus a bright outer frame. */
     inset = sameCell ? (side == 0 ? 0.5f : 2.5f) : 1.0f;
     if (side == 0) {
+        DragonLRRosterDraw_AddRect(spriteCount, rect.x, rect.y,
+            rect.x + rect.width, rect.y + rect.height, 0x70, 0xD8, 0xFF, 0x24);
         DragonLRRosterDraw_AddFrame(spriteCount,
             rect.x - inset, rect.y - inset,
             rect.x + rect.width + inset, rect.y + rect.height + inset,
-            1.5f, 75, 215, 255);
+            2.0f, 0x70, 0xD8, 0xFF);
     } else {
+        DragonLRRosterDraw_AddRect(spriteCount, rect.x, rect.y,
+            rect.x + rect.width, rect.y + rect.height, 0xF0, 0x38, 0x38, 0x24);
         DragonLRRosterDraw_AddFrame(spriteCount,
             rect.x - inset, rect.y - inset,
             rect.x + rect.width + inset, rect.y + rect.height + inset,
-            1.5f, 255, 83, 101);
+            2.0f, 0xF0, 0x38, 0x38);
     }
 }
 
