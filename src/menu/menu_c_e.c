@@ -29,8 +29,6 @@ static s32 sPortModCount;
 static s32 sPortModIndex[CHARSEL_SIDES];
 static s32 sPortModTab[CHARSEL_SIDES]; /* 0 = installed mods, 1 = native saved characters */
 static s32 sPortModBattleBlocked;
-/* Damage state belongs to the modern roster session, not CharSelSide's fixed save layout. */
-static s32 sModernRosterDamaged[CHARSEL_SIDES];
 static MTexRes *sPortModPortrait[CHARSEL_SIDES];
 static u32 sPortModPortraitId[CHARSEL_SIDES];
 static s32 sPortModPortraitValid[CHARSEL_SIDES];
@@ -41,6 +39,8 @@ extern volatile int gUiNameIdx, gUiNameReady;
 extern volatile int gUiSongX, gUiSongY, gUiSongW, gUiSongH;
 extern volatile int gUiSongIdx, gUiSongReady, gUiSongLit;
 #endif
+/* Shared storage: the battle hand-off is compiled in both PORT and original builds. */
+static s32 sModernRosterDamaged[CHARSEL_SIDES];
 #ifdef PORT
 extern void Port_MenuPage(int screen); /* port/src/gs_marker.c: widescreen menus */
 extern void Port_MenuFill(int on);
