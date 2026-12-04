@@ -152,8 +152,6 @@ static void DragonLRRosterDraw_DrawThumbnail(s32 id, f32 x, f32 y,
         return;
     }
 
-    /* Keep the original chip texture proportions. The cell is a viewport,
-       not a command to stretch every character portrait to one fixed ratio. */
     /* The portrait occupies only the original 48x41 chip area inside
        its 64x64 texture; size the visible crop, not the padded texture. */
     if (texWidth < 56 || texHeight < 52) {
