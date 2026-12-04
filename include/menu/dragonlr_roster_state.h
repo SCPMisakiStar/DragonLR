@@ -35,6 +35,8 @@ void DragonLRRosterState_Init(DragonLRRosterState *state, const MChrCell *cells,
 s32 DragonLRRosterState_SetCursor(DragonLRRosterState *state, s32 player, s32 cellIndex);
 s32 DragonLRRosterState_Move(DragonLRRosterState *state, s32 player, s32 direction);
 s32 DragonLRRosterState_GetCursor(const DragonLRRosterState *state, s32 player);
+void DragonLRRosterState_SetConfirmed(DragonLRRosterState *state, s32 player, s32 confirmed);
+s32 DragonLRRosterState_IsConfirmed(const DragonLRRosterState *state, s32 player);
 s32 DragonLRRosterState_GetTopRow(const DragonLRRosterState *state);
 
 #endif
