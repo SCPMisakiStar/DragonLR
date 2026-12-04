@@ -9,7 +9,7 @@ static s32 DragonLRRosterState_CellSelectable(const DragonLRRosterState *state, 
         return 0;
     }
     id = state->cells[index].id;
-    return id < MCHR_LOCKED || id == MCHR_CUSTOM;
+    return id < MCHR_RANDOM || id == MCHR_CUSTOM;
 }
 
 static s32 DragonLRRosterState_FirstSelectable(const DragonLRRosterState *state) {
