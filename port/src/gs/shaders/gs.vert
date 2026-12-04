@@ -12,6 +12,7 @@ layout(location = 4) out vec3 vWorldPos;
 layout(location = 5) out vec3 vWorldNormal;
 layout(location = 6) out vec3 vSunDirection;
 layout(location = 7) out vec4 vSunColor;
+layout(location = 8) flat out int vShadowPass; // (gs.frag reads it: a stage input nothing writes fails to link on some drivers)
 void main() {
     // z is clamped to the depth range here, as depth clamping would do: the 2D pieces of the menus and the text carry
     // depth values past the buffer's largest (the pause menu's 0x0ffffff0 against a 24-bit buffer is 16 times it), and
@@ -25,4 +26,5 @@ void main() {
     vWorldNormal = vec3(0.0);
     vSunDirection = vec3(0.0);
     vSunColor = vec4(0.0);
+    vShadowPass = 0;
 }
