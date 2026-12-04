@@ -37,6 +37,7 @@ typedef struct DragonLRRosterMemberView {
 typedef struct DragonLRRosterSideView {
     s32 state;
     s32 cursorIndex;
+    s32 cursorConfirmed;
     s32 activeMember;
     s32 memberCount;
     s32 finishTeamSlot;
