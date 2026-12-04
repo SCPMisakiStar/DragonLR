@@ -381,8 +381,8 @@ public class LauncherActivity extends Activity {
         } else if (section == 9) {
             addImportAction(content, "‹ VOLVER A EXTRAS", () -> showModsPanel(8));
             addSettingNote(content, "Dragon Environment");
-            addSettingNote(content, "Ciclo de día y noche, clima dinámico, niebla de profundidad, iluminación solar direccional, partículas 3D y tormentas.");
-            addSettingNote(content, "Las versiones se obtienen del repositorio DragonLR-Content. Si todavía no hay etiquetas publicadas, se ofrece la versión actual de desarrollo.");
+
+
             File extraDir = new File(new File(sharedModsDirectory(), "Extra"), "DragonEnvironment");
             File activeLua = new File(extraDir, "mod.lua");
             File disabledLua = new File(extraDir, "mod.lua.disabled");
@@ -468,7 +468,7 @@ public class LauncherActivity extends Activity {
         }
 
         if (section == 8 || section == 9) {
-            if (section == 9) addSettingNote(content, "El módulo se carga mediante el sistema de Mods Lua al iniciar el juego. Sus efectos se limitan a combates locales y se desactivan en sesiones en línea.");
+
         } else if (section == 1) {
             addSettingNote(content, "Formato aceptado: archivos .lua. El motor carga los scripts Lua y aplica su estado al iniciar el juego. F1 > Mods conserva sus ajustes internos.");
             addSettingNote(content, "Ruta: gamedata/mods");
