@@ -2699,6 +2699,9 @@ s32 CharSel_Run(s32 section) {
     s32 cpuLevel;
     s32 i;
 
+    /* Never carry a previous modern-roster damage choice into another selector session. */
+    sModernRosterDamaged[0] = 0;
+    sModernRosterDamaged[1] = 0;
     CharSel_Init(section);
 #ifdef PORT
     if (Port_ModernMenusEnabled()) {
