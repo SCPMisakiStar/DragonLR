@@ -29,6 +29,8 @@ static s32 sPortModCount;
 static s32 sPortModIndex[CHARSEL_SIDES];
 static s32 sPortModTab[CHARSEL_SIDES]; /* 0 = installed mods, 1 = native saved characters */
 static s32 sPortModBattleBlocked;
+/* Damage state belongs to the modern roster session, not CharSelSide's fixed save layout. */
+static s32 sModernRosterDamaged[CHARSEL_SIDES];
 static MTexRes *sPortModPortrait[CHARSEL_SIDES];
 static u32 sPortModPortraitId[CHARSEL_SIDES];
 static s32 sPortModPortraitValid[CHARSEL_SIDES];
@@ -2250,7 +2252,7 @@ static void CharSel_ModernRosterSyncPreview(const DragonLRRosterState *state) {
             s32 costume = gCharSel->side[side]->state == CHARSEL_ST_COLOR ||
                           gCharSel->side[side]->state == CHARSEL_ST_DONE
                 ? gCharSel->side[side]->colorPlate : 0;
-            DragonLRModernRoster_PreviewSetCharacter(side, chara, costume, 0);
+            DragonLRModernRoster_PreviewSetCharacter(side, chara, costume, sModernRosterDamaged[side]);
         } else {
             /* Special cells do not have an ordinary fighter preview. */
             DragonLRModernRoster_PreviewSetCharacter(side, -1, 0, 0);
@@ -2292,6 +2294,7 @@ static s32 CharSel_ModernRosterCommitCell(DragonLRRosterState *state, s32 sideNo
     }
 
     side->colorPlate = 0;
+    sModernRosterDamaged[sideNo] = 0;
     gCharSel->colorCount[sideNo] = ChrTbl_WrapCostume(side->chara, &side->colorPlate);
     side->picked = side->chara;
     memset(&side->items, 0, sizeof(side->items));
@@ -2328,7 +2331,11 @@ static s32 CharSel_ModernRosterColorInput(DragonLRRosterState *state, s32 sideNo
         return 1;
     }
 
-    if (repeat & PADG_LEFT) {
+    /* Down toggles the damaged model without changing the selected costume. */
+    if (pressed & PADG_DOWN) {
+        sModernRosterDamaged[sideNo] = !sModernRosterDamaged[sideNo];
+        Snd_PlaySe(1, 0);
+    } else if (repeat & PADG_LEFT) {
         side->colorPlate--;
         if (side->colorPlate < 0) {
             side->colorPlate = count - 1;
@@ -2352,6 +2359,7 @@ static s32 CharSel_ModernRosterColorInput(DragonLRRosterState *state, s32 sideNo
             side->chara = state->cells[DragonLRRosterState_GetCursor(state, sideNo)].id;
         }
         side->colorPlate = 0;
+        sModernRosterDamaged[sideNo] = 0;
         Snd_PlaySe(1, 2);
     }
     return 0;
@@ -2644,6 +2652,8 @@ static s32 CharSel_ModernRosterRun(void) {
     }
 
     gCharSel->turn = 0;
+    sModernRosterDamaged[0] = 0;
+    sModernRosterDamaged[1] = 0;
     /* The shared camera frames both fighters; their placements flank the central grid. */
     DragonLRModernRoster_PreviewSetMode(1);
     DragonLRModernRoster_PreviewSetPlacement(0, 80.0f, 0.0f, 1.0f, 0.0f);
@@ -2833,7 +2843,8 @@ s32 CharSel_Run(s32 section) {
             break;
         }
         for (i = 0; i < 2; i++) {
-            BattleSetup_SetMember(i, 0, gCharSel->side[i]->picked, gCharSel->side[i]->colorPlate, 0, cpuLevel, 100.0f,
+            BattleSetup_SetMember(i, 0, gCharSel->side[i]->picked, gCharSel->side[i]->colorPlate,
+                                  sModernRosterDamaged[i], cpuLevel, 100.0f,
                                   gCharSel->side[i]->items.id);
         }
         BattleSetup_Finish();
