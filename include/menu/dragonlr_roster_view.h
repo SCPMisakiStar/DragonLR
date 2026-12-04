@@ -59,6 +59,10 @@ typedef struct DragonLRRosterView {
     s32 phase;
     s32 players;
     s32 activeSide;
+    s32 gridColumns;
+    s32 visibleRows;
+    s32 topRow;
+    s32 lastMovedSide;
     s32 dpMax;
     const void *chipPack;
     const void *nameText;
