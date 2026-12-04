@@ -23,8 +23,6 @@ final class DragonEnvironmentDownloader {
             "https://raw.githubusercontent.com/SCPMisakiStar/DragonLR-Content/";
     private static final String TAGS_URL =
             "https://api.github.com/repos/SCPMisakiStar/DragonLR-Content/git/matching-refs/tags/";
-    private static final String RELEASES_URL =
-            "https://api.github.com/repos/SCPMisakiStar/DragonLR-Content/branches?per_page=100";
     private static final int CONNECT_TIMEOUT_MS = 15000;
     private static final int READ_TIMEOUT_MS = 30000;
     private static final long MAX_FILE_BYTES = 32L * 1024L * 1024L;
@@ -60,48 +58,29 @@ final class DragonEnvironmentDownloader {
 
     static List<String> availableVersions() throws Exception {
         List<String> versions = new ArrayList<>();
-        appendRefs(TAGS_URL, "ref", "refs/tags/", versions);
-        appendRefs(RELEASES_URL, "name", "release-", versions);
-
-        // Keep the moving development build available alongside immutable releases.
-        if (!versions.contains("main")) versions.add("main");
-        java.util.Collections.sort(versions, (left, right) -> {
-            if ("main".equals(left)) return -1;
-            if ("main".equals(right)) return 1;
-            return right.compareTo(left);
-        });
-        return versions;
-    }
-
-    private static void appendRefs(String address, String field, String prefix,
-                                   List<String> versions) {
-        HttpURLConnection connection = null;
-        try {
-            connection = open(address);
-            try (InputStream input = connection.getInputStream();
-                 ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-                byte[] buffer = new byte[8192];
-                int count;
-                while ((count = input.read(buffer)) != -1) {
-                    if (output.size() + count > 256 * 1024) {
-                        throw new Exception("La lista de versiones es demasiado grande.");
-                    }
-                    output.write(buffer, 0, count);
+        HttpURLConnection connection = open(TAGS_URL);
+        try (InputStream input = connection.getInputStream();
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                if (output.size() + count > 256 * 1024) {
+                    throw new Exception("La lista de versiones es demasiado grande.");
                 }
-                JSONArray refs = new JSONArray(new String(output.toByteArray(), StandardCharsets.UTF_8));
-                for (int i = 0; i < refs.length(); i++) {
-                    String value = refs.getJSONObject(i).optString(field, "");
-                    if (value.startsWith(prefix)) {
-                        String ref = "name".equals(field) ? value : value.substring(prefix.length());
-                        if (!ref.isEmpty() && !versions.contains(ref)) versions.add(ref);
-                    }
-                }
+                output.write(buffer, 0, count);
             }
-        } catch (Exception ignored) {
-            // A failed release-source lookup must not hide versions from the other source.
+            JSONArray refs = new JSONArray(new String(output.toByteArray(), StandardCharsets.UTF_8));
+            for (int i = 0; i < refs.length(); i++) {
+                String ref = refs.getJSONObject(i).optString("ref", "");
+                String prefix = "refs/tags/";
+                if (ref.startsWith(prefix)) versions.add(ref.substring(prefix.length()));
+            }
         } finally {
-            if (connection != null) connection.disconnect();
+            connection.disconnect();
         }
+        if (versions.isEmpty()) versions.add("main");
+        java.util.Collections.sort(versions, java.util.Collections.reverseOrder());
+        return versions;
     }
 
     static String versionLabel(String ref) throws Exception {
@@ -109,9 +88,7 @@ final class DragonEnvironmentDownloader {
                 + "/mods/DragonEnvironment/manifest.json";
         JSONObject manifest = new JSONObject(readText(manifestUrl, 256 * 1024));
         String version = manifest.optString("version", ref);
-        if ("main".equals(ref)) return "v" + version + " (actual)";
-        if (ref.startsWith("release-")) return "v" + version + " (conservada)";
-        return ref + "  ·  v" + version;
+        return "main".equals(ref) ? "v" + version + " (actual)" : ref + "  ·  v" + version;
     }
 
     static boolean uninstall(Context context) {
