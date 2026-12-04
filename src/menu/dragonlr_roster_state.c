@@ -1,6 +1,5 @@
 #include "common.h"
 #include "menu/dragonlr_roster_state.h"
-#include "menu/dragonlr_roster_grid.h"
 
 static s32 DragonLRRosterState_CellSelectable(const DragonLRRosterState *state, s32 index) {
     s32 id;
@@ -198,10 +197,28 @@ s32 DragonLRRosterState_IsConfirmed(const DragonLRRosterState *state, s32 player
 
 s32 DragonLRRosterState_IsCellVisible(const DragonLRRosterState *state, s32 cellIndex) {
     s32 row;
+    s32 visibleRow;
+    s32 column;
 
     if (state == NULL || !state->initialized || cellIndex < 0 || cellIndex >= state->cellCount) {
         return 0;
     }
     row = cellIndex / DRAGONLR_ROSTER_GRID_COLUMNS;
-    return DragonLRRosterGrid_RowVisible(row, state->topRow, state->visibleRows);
+    visibleRow = row - state->topRow;
+    column = cellIndex % DRAGONLR_ROSTER_GRID_COLUMNS;
+    return DragonLRRosterGrid_VisibleCellIndex(visibleRow, column, state->topRow,
+                                                state->cellCount, state->visibleRows,
+                                                DRAGONLR_ROSTER_GRID_COLUMNS) == cellIndex;
+}
+
+s32 DragonLRRosterState_GetCellRect(const DragonLRRosterState *state, s32 cellIndex,
+                                    f32 originX, f32 originY, f32 cellWidth, f32 cellHeight,
+                                    f32 gapX, f32 gapY, DragonLRRosterGridRect *rect) {
+    if (state == NULL || !state->initialized) {
+        return 0;
+    }
+    return DragonLRRosterGrid_GetCellRect(cellIndex, state->cellCount, state->topRow,
+                                           state->visibleRows, DRAGONLR_ROSTER_GRID_COLUMNS,
+                                           originX, originY, cellWidth, cellHeight,
+                                           gapX, gapY, rect);
 }
