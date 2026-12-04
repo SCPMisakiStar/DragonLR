@@ -292,15 +292,19 @@ static void DragonLRRosterDraw_DrawCharacterDetails(const DragonLRRosterState *s
     }
 
     for (side = 0; side < CHARSEL_SIDES; side++) {
+        s32 cursorIndex;
         s32 chara;
         s32 x;
         u16 *name;
         u16 *subtitle;
 
-        if (gCharSel->side[side] == NULL) {
+        /* Read the live roster cursor, not CharSelSide->chara, which is only
+           updated when the player confirms the character. */
+        cursorIndex = DragonLRRosterState_GetCursor(state, side);
+        if (cursorIndex < 0 || cursorIndex >= state->cellCount) {
             continue;
         }
-        chara = gCharSel->side[side]->chara;
+        chara = state->cells[cursorIndex].id;
         if (chara < 0 || chara >= MCHR_RANDOM) {
             continue;
         }
