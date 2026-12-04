@@ -120,7 +120,7 @@ static void DragonLRRosterDraw_MakeLayout(const DragonLRRosterView *view,
     /* Keep the cell square on the final display, not merely in the stretched menu coordinates. */
     baseCellWidth = layout->cellHeight;
     baseGridWidth = (baseCellWidth + baseGap) *
-                    (f32)DRAGONLR_ROSTER_GRID_COLUMNS + baseGap;
+                    (f32)view->gridColumns + baseGap;
     baseGridX = (DRAGONLR_ROSTER_DRAW_WIDTH - baseGridWidth) * 0.5f;
 
     layout->gap = baseGap * layout->pageScale;
@@ -218,9 +218,9 @@ static void DragonLRRosterDraw_DrawCells(const DragonLRRosterView *view,
     for (visibleRow = 0; visibleRow < (s32)layout->visibleRows; visibleRow++) {
         s32 row = view->topRow + visibleRow;
 
-        for (column = 0; column < DRAGONLR_ROSTER_GRID_COLUMNS; column++) {
+        for (column = 0; column < view->gridColumns; column++) {
             s32 index = DragonLRRosterGrid_CellIndex(row, column,
-                                                      DRAGONLR_ROSTER_GRID_COLUMNS);
+                                                      view->gridColumns);
             s32 id;
             f32 x;
             f32 y;
