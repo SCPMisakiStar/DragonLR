@@ -1,0 +1,152 @@
+#include "common.h"
+#include "menu/dragonlr_roster_view.h"
+#include "menu/menu_d.h"
+#include "menu/menu_e.h"
+#include "menu/menu_f.h"
+
+#include <string.h>
+
+static void DragonLRRosterView_Clear(DragonLRRosterView *view)
+{
+    s32 side;
+    s32 member;
+
+    memset(view, 0, sizeof(*view));
+    view->activeSide = -1;
+    view->dpMax = 0;
+
+    for (side = 0; side < 2; side++) {
+        view->side[side].cursorIndex = -1;
+        view->side[side].activeMember = -1;
+        view->side[side].character = -1;
+        view->side[side].candidateCost = -1;
+        view->side[side].canSelectCandidate = -1;
+
+        for (member = 0; member < DRAGONLR_ROSTER_MEMBER_MAX; member++) {
+            view->side[side].members[member].character = -1;
+            view->side[side].members[member].cost = -1;
+        }
+    }
+}
+
+void DragonLRRosterView_FromCharSel(DragonLRRosterView *view, const CharSel *selector)
+{
+    s32 side;
+
+    if (view == NULL) {
+        return;
+    }
+
+    DragonLRRosterView_Clear(view);
+    if (selector == NULL) {
+        return;
+    }
+
+    view->mode = DRAGONLR_ROSTER_MODE_1V1;
+    view->players = selector->players;
+    view->chipPack = selector->chipPack;
+    view->nameText = selector->nameText;
+    view->formText = selector->formText;
+
+    for (side = 0; side < 2; side++) {
+        const CharSelSide *source = selector->side[side];
+        DragonLRRosterSideView *target = &view->side[side];
+
+        if (source == NULL) {
+            continue;
+        }
+
+        target->state = source->state;
+        target->cursorIndex = source->row * MCHR_COLS + source->col;
+        target->activeMember = side;
+        target->memberCount = source->state == CHARSEL_ST_DONE ? 1 : 0;
+        target->character = source->chara;
+        target->form = source->form;
+        target->costume = source->colorPlate;
+        target->itemSet = source->customPlate;
+        target->teamCost = 0;
+        target->cells = (const DragonLRRosterCellView *)selector->cells[side];
+        target->cellCount = selector->cellCount[side];
+        target->rowCount = selector->rows[side];
+        target->colorCount = selector->colorCount[side];
+        target->items = source->items.id;
+
+        target->members[0].character = source->picked;
+        target->members[0].form = source->form;
+        target->members[0].costume = source->colorPlate;
+        target->members[0].itemSet = source->customPlate;
+        target->members[0].confirmed = source->state == CHARSEL_ST_DONE;
+        target->members[0].items = source->items.id;
+    }
+}
+
+void DragonLRRosterView_FromTeamSel(DragonLRRosterView *view, const TeamSel *selector)
+{
+    s32 side;
+    s32 member;
+
+    if (view == NULL) {
+        return;
+    }
+
+    DragonLRRosterView_Clear(view);
+    if (selector == NULL) {
+        return;
+    }
+
+    view->mode = selector->battleType == 2
+        ? DRAGONLR_ROSTER_MODE_DP
+        : DRAGONLR_ROSTER_MODE_TEAM;
+    view->players = selector->players;
+    view->dpMax = selector->dpMax;
+    view->chipPack = selector->chipPack;
+    view->nameText = selector->nameText;
+    view->formText = selector->formText;
+    view->activeSide = selector->base;
+
+    for (side = 0; side < 2; side++) {
+        const TeamSelSide *source = selector->side[side];
+        DragonLRRosterSideView *target = &view->side[side];
+        const TsMember *active = NULL;
+
+        if (source == NULL) {
+            continue;
+        }
+
+        target->state = source->state;
+        target->activeMember = source->cur;
+        target->finishTeamSlot = source->cur == TS_CUR_MENU;
+        target->memberCount = source->memberCount;
+        target->character = source->chara;
+        target->teamCost = source->cost;
+        target->cells = (const DragonLRRosterCellView *)selector->cells[side];
+        target->cellCount = selector->cellCount[side];
+        target->rowCount = selector->rows[side];
+        target->colorCount = selector->colorCount[side];
+
+        if (source->cur >= 0 && source->cur < TS_MEMBER_MAX) {
+            active = &source->member[source->cur];
+            target->cursorIndex = active->row * TS_COLS + active->col;
+            target->form = active->form;
+            target->costume = active->color;
+            target->itemSet = active->plate;
+            target->items = active->items.id;
+        }
+
+        if (view->mode == DRAGONLR_ROSTER_MODE_DP && source->chara >= 0) {
+            target->canSelectCandidate = TeamSel_FitsDp(side, source->chara);
+        }
+
+        for (member = 0; member < TS_MEMBER_MAX; member++) {
+            const TsMember *from = &source->member[member];
+            DragonLRRosterMemberView *to = &target->members[member];
+
+            to->character = from->chara;
+            to->form = from->form;
+            to->costume = from->color;
+            to->itemSet = from->plate;
+            to->items = from->items.id;
+            to->confirmed = member < source->memberCount;
+        }
+    }
+}
