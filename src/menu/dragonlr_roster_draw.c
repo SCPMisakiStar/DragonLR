@@ -27,6 +27,7 @@ extern void Font_PrintAsciiAt(s32 x, s32 y, char *str);
 extern void Font_PrintAt(s32 x, s32 y, u16 *str);
 extern FontStyle gFontStyle;
 extern CharSel *gCharSel;
+extern int Port_PageAspectMilli(void);
 
 #define DRAGONLR_ROSTER_DRAW_WIDTH 512.0f
 #define DRAGONLR_ROSTER_DRAW_HEIGHT 448.0f
@@ -45,6 +46,8 @@ typedef struct DragonLRRosterDrawLayout {
     f32 gridWidth;
     f32 gridHeight;
     f32 visibleRows;
+    f32 pageX;
+    f32 pageScale;
 } DragonLRRosterDrawLayout;
 
 static void DragonLRRosterDraw_AddRect(s32 *count, f32 x0, f32 y0, f32 x1, f32 y1,
@@ -88,20 +91,42 @@ static void DragonLRRosterDraw_AddFrame(s32 *count, f32 x0, f32 y0, f32 x1, f32 
 static void DragonLRRosterDraw_MakeLayout(const DragonLRRosterState *state,
                                           DragonLRRosterDrawLayout *layout) {
     f32 rows;
+    f32 aspect;
+    f32 baseGap;
+    f32 baseCellWidth;
+    f32 baseGridWidth;
+    f32 baseGridX;
 
     rows = state->visibleRows > 0
         ? (f32)state->visibleRows
         : (f32)DRAGONLR_ROSTER_GRID_SHARED_ROWS;
-    layout->gap = DRAGONLR_ROSTER_DRAW_GAP;
+
+    /* Compose the roster on a centered 4:3 page, like the port's own menu screens.
+       The renderer may widen menu coordinates for 16:9; pre-compensate X only so
+       the roster keeps its physical proportions at every supported aspect ratio. */
+    aspect = (f32)Port_PageAspectMilli() / 1000.0f;
+    layout->pageScale = aspect > 0.0f ? (4.0f / 3.0f) / aspect : 1.0f;
+    if (layout->pageScale > 1.0f) {
+        layout->pageScale = 1.0f;
+    }
+    layout->pageX = (DRAGONLR_ROSTER_DRAW_WIDTH *
+                     (1.0f - layout->pageScale)) * 0.5f;
+
+    baseGap = DRAGONLR_ROSTER_DRAW_GAP;
     layout->visibleRows = rows;
     layout->gridHeight = DRAGONLR_ROSTER_DRAW_HEIGHT;
     layout->gridY = 0.0f;
-    layout->cellHeight = layout->gridHeight / rows - layout->gap;
-    /* Match the classic shared roster: 48x41 chip ratio with the same 1.5-unit gap. */
-    layout->cellWidth = layout->cellHeight;
-    layout->gridWidth = (layout->cellWidth + layout->gap) *
-                        (f32)DRAGONLR_ROSTER_GRID_COLUMNS + layout->gap;
-    layout->gridX = (DRAGONLR_ROSTER_DRAW_WIDTH - layout->gridWidth) * 0.5f;
+    layout->cellHeight = layout->gridHeight / rows - baseGap;
+    /* Keep the cell square on the final display, not merely in the stretched menu coordinates. */
+    baseCellWidth = layout->cellHeight;
+    baseGridWidth = (baseCellWidth + baseGap) *
+                    (f32)DRAGONLR_ROSTER_GRID_COLUMNS + baseGap;
+    baseGridX = (DRAGONLR_ROSTER_DRAW_WIDTH - baseGridWidth) * 0.5f;
+
+    layout->gap = baseGap * layout->pageScale;
+    layout->cellWidth = baseCellWidth * layout->pageScale;
+    layout->gridWidth = baseGridWidth * layout->pageScale;
+    layout->gridX = layout->pageX + baseGridX * layout->pageScale;
 }
 
 static void DragonLRRosterDraw_CellLabel(s32 id, s32 x, s32 y) {
@@ -340,7 +365,8 @@ static u16 *DragonLRRosterDraw_GetTextLine(void *resource, s32 line) {
 }
 
 /* Keep the old selector's title/subtitle positions on the 512x448 menu frame. */
-static void DragonLRRosterDraw_DrawCharacterDetails(const DragonLRRosterState *state) {
+static void DragonLRRosterDraw_DrawCharacterDetails(const DragonLRRosterState *state,
+                                                    const DragonLRRosterDrawLayout *layout) {
     s32 side;
 
     if (gCharSel == NULL || gCharSel->nameText == NULL || gCharSel->formText == NULL) {
@@ -367,9 +393,10 @@ static void DragonLRRosterDraw_DrawCharacterDetails(const DragonLRRosterState *s
 
         name = DragonLRRosterDraw_GetTextLine(gCharSel->nameText, chara);
         subtitle = DragonLRRosterDraw_GetTextLine(gCharSel->formText, chara);
-        x = side == 0 ? 8 : 504;
+        x = (s32)(layout->pageX +
+            (side == 0 ? 8.0f : 504.0f) * layout->pageScale);
 
-        gFontStyle.scaleX = 0.78f;
+        gFontStyle.scaleX = 0.78f * layout->pageScale;
         gFontStyle.scaleY = 0.78f;
         gFontStyle.scale = 1.0f;
         gFontStyle.color = 0xFFFFFFFF;
@@ -378,16 +405,17 @@ static void DragonLRRosterDraw_DrawCharacterDetails(const DragonLRRosterState *s
         gFontStyle.shadowColor = 0xC0000000;
         gFontStyle.shadowDx = 1;
         gFontStyle.shadowDy = 1;
-        gFontStyle.clipX0 = 0;
+        gFontStyle.clipX0 = (u16)layout->pageX;
         gFontStyle.clipY0 = 0;
-        gFontStyle.clipX1 = (u16)DRAGONLR_ROSTER_DRAW_WIDTH;
+        gFontStyle.clipX1 = (u16)(layout->pageX +
+            DRAGONLR_ROSTER_DRAW_WIDTH * layout->pageScale);
         gFontStyle.clipY1 = (u16)DRAGONLR_ROSTER_DRAW_HEIGHT;
         if (name != NULL) {
             Font_PrintAt(x, 317, name);
         }
 
         if (subtitle != NULL) {
-            gFontStyle.scaleX = 0.58f;
+            gFontStyle.scaleX = 0.58f * layout->pageScale;
             gFontStyle.scaleY = 0.58f;
             gFontStyle.color = 0xFFFFD080;
             Font_PrintAt(x, 352, subtitle);
@@ -427,7 +455,7 @@ void DragonLRRosterDraw_Draw(const DragonLRRosterState *state) {
     }
 
     savedFontStyle = gFontStyle;
-    gFontStyle.scaleX = 0.58f;
+    gFontStyle.scaleX = 0.58f * layout.pageScale;
     gFontStyle.scaleY = 0.58f;
     gFontStyle.scale = 1.0f;
     gFontStyle.color = 0xFFFFFFFF;
@@ -436,11 +464,12 @@ void DragonLRRosterDraw_Draw(const DragonLRRosterState *state) {
     gFontStyle.shadowColor = 0xC0000000;
     gFontStyle.shadowDx = 1;
     gFontStyle.shadowDy = 1;
-    gFontStyle.clipX0 = 0;
+    gFontStyle.clipX0 = (u16)layout.pageX;
     gFontStyle.clipY0 = 0;
-    gFontStyle.clipX1 = (u16)DRAGONLR_ROSTER_DRAW_WIDTH;
+    gFontStyle.clipX1 = (u16)(layout.pageX +
+        DRAGONLR_ROSTER_DRAW_WIDTH * layout.pageScale);
     gFontStyle.clipY1 = (u16)DRAGONLR_ROSTER_DRAW_HEIGHT;
     DragonLRRosterDraw_DrawLabels(state, &layout);
-    DragonLRRosterDraw_DrawCharacterDetails(state);
+    DragonLRRosterDraw_DrawCharacterDetails(state, &layout);
     gFontStyle = savedFontStyle;
 }
