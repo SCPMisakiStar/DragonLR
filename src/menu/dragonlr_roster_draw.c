@@ -107,9 +107,57 @@ static void DragonLRRosterDraw_CellLabel(s32 id, s32 x, s32 y) {
     } else if (id == MCHR_LOCKED) {
         snprintf(label, sizeof(label), "LOCK");
     } else {
-        snprintf(label, sizeof(label), "%03d", (int)id);
+        return;
     }
     Font_PrintAsciiAt(x, y, label);
+}
+
+/* Character chips are already loaded and relocated by CharSel_Init. Each
+   character id selects one small sprite resource in the original chip pack. */
+static void DragonLRRosterDraw_DrawThumbnail(s32 id, f32 x, f32 y,
+                                              f32 width, f32 height) {
+    SpriteRes *res;
+    LoadSprite sprite;
+    u64 tex0;
+    s32 texWidth;
+    s32 texHeight;
+
+    if (gCharSel == NULL || gCharSel->chipPack == NULL ||
+        id < 0 || id >= MCHR_RANDOM) {
+        return;
+    }
+
+    res = (SpriteRes *)MPACK_AT(gCharSel->chipPack, id + 1);
+    if (res == NULL || res->tex == NULL) {
+        return;
+    }
+
+    /* Read the source texture's dimensions from GS TEX0 (TW / TH). */
+    tex0 = res->tex[0].tex0;
+    texWidth = 1 << ((tex0 >> 26) & 0x0F);
+    texHeight = 1 << ((tex0 >> 30) & 0x0F);
+    if (texWidth <= 0 || texHeight <= 0) {
+        return;
+    }
+
+    memset(&sprite, 0, sizeof(sprite));
+    sprite.flags = LOAD_SPR_DRAW;
+    sprite.x0 = (s32)(x + 2.0f);
+    sprite.y0 = (s32)(y + 2.0f);
+    sprite.x1 = (s32)(x + width - 2.0f);
+    sprite.y1 = (s32)(y + height - 2.0f);
+    sprite.u0 = 0;
+    sprite.v0 = 0;
+    sprite.u1 = texWidth;
+    sprite.v1 = texHeight;
+    sprite.tex = 0;
+    sprite.r = 255;
+    sprite.g = 255;
+    sprite.b = 255;
+    sprite.a = 255;
+
+    /* A one-entry list is enough: each fighter has its own source texture. */
+    Sprite_DrawList(res, 0, 0, &sprite);
 }
 
 static void DragonLRRosterDraw_DrawCells(const DragonLRRosterState *state,
@@ -161,6 +209,8 @@ static void DragonLRRosterDraw_DrawCells(const DragonLRRosterState *state,
                 DragonLRRosterDraw_AddRect(spriteCount, x, y,
                     x + layout->cellWidth, y + 1.5f,
                     65, 119, 151, 0xD0);
+                DragonLRRosterDraw_DrawThumbnail(id, x, y,
+                    layout->cellWidth, layout->cellHeight);
             }
 
         }
