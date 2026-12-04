@@ -336,7 +336,7 @@ public class LauncherActivity extends Activity {
     }
 
     private void showModsPanel(int section) {
-        if (menuScreen != 5 || currentMenuRoot == null || section < 1 || section > 8) return;
+        if (menuScreen != 5 || currentMenuRoot == null || section < 1 || section > 9) return;
         if (activeSidePanel != null) currentMenuRoot.removeView(activeSidePanel);
         activePanel = section;
         FrameLayout panelRoot = new FrameLayout(this);
@@ -375,7 +375,7 @@ public class LauncherActivity extends Activity {
         content.addView(createPanelText(heading, 23, HIGHLIGHT_COLOR),
                 new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)));
 
-        if (section == 8 || section == 9) {
+        if (section == 8) {
             addSettingNote(content, "Módulos adicionales para ampliar la experiencia de DragonLR.");
             addImportAction(content, "DRAGON ENVIRONMENT   ›", () -> showModsPanel(9));
         } else if (section == 9) {
@@ -452,8 +452,8 @@ public class LauncherActivity extends Activity {
                         for (int i = 0; i < versions.size(); i++) {
                             final String ref = versions.get(i);
                             String label = labels.get(i);
-                            boolean current = installed && (installedVersion.equals(label)
-                                    || installedVersion.equals(label.replace(" (actual)", "")));
+                            boolean current = installed && !installedVersion.isEmpty()
+                                    && label.contains(installedVersion.replaceFirst("^v", ""));
                             addImportAction(content, (current ? "INSTALADA · " : "INSTALAR · ") + label,
                                     () -> startDragonEnvironmentDownload(versionStatus, downloadProgress, ref));
                         }
