@@ -97,7 +97,8 @@ static void DragonLRRosterDraw_MakeLayout(const DragonLRRosterState *state,
     layout->gridHeight = DRAGONLR_ROSTER_DRAW_HEIGHT;
     layout->gridY = 0.0f;
     layout->cellHeight = layout->gridHeight / rows - layout->gap;
-    layout->cellWidth = layout->cellHeight * (48.0f / 41.0f);
+    /* Restore the original square roster cells. */
+    layout->cellWidth = layout->cellHeight;
     layout->gridWidth = (layout->cellWidth + layout->gap) *
                         (f32)DRAGONLR_ROSTER_GRID_COLUMNS + layout->gap;
     layout->gridX = (DRAGONLR_ROSTER_DRAW_WIDTH - layout->gridWidth) * 0.5f;
@@ -164,7 +165,8 @@ static void DragonLRRosterDraw_DrawThumbnail(s32 id, f32 x, f32 y,
     if (drawScale <= 0.0f) {
         return;
     }
-    drawWidth = (f32)chipWidth * drawScale;
+    /* Keep each portrait inside a square thumbnail, matching the old selector. */
+    drawWidth = (f32)chipHeight * drawScale;
     drawHeight = (f32)chipHeight * drawScale;
     drawX = x + (width - drawWidth) * 0.5f;
     drawY = y + (height - drawHeight) * 0.5f;
@@ -176,9 +178,9 @@ static void DragonLRRosterDraw_DrawThumbnail(s32 id, f32 x, f32 y,
     sprite->x1 = (s32)(drawX + drawWidth);
     sprite->y1 = (s32)(drawY + drawHeight);
     /* Match the original selector's crop and color/alpha modulation. */
-    sprite->u0 = 8;
+    sprite->u0 = 11;
     sprite->v0 = 11;
-    sprite->u1 = 56;
+    sprite->u1 = 52;
     sprite->v1 = 52;
     sprite->tex = 0;
     sprite->r = 0x80;
