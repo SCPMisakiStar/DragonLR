@@ -98,7 +98,7 @@ static void DragonLRRosterDraw_MakeLayout(const DragonLRRosterState *state,
     layout->gridY = 0.0f;
     layout->cellHeight = layout->gridHeight / rows - layout->gap;
     /* Match the classic shared roster: 48x41 chip ratio with the same 1.5-unit gap. */
-    layout->cellWidth = layout->cellHeight * (48.0f / 41.0f);
+    layout->cellWidth = layout->cellHeight;
     layout->gridWidth = (layout->cellWidth + layout->gap) *
                         (f32)DRAGONLR_ROSTER_GRID_COLUMNS + layout->gap;
     layout->gridX = (DRAGONLR_ROSTER_DRAW_WIDTH - layout->gridWidth) * 0.5f;
@@ -168,9 +168,9 @@ static void DragonLRRosterDraw_DrawThumbnail(s32 id, f32 x, f32 y,
     sprite->x1 = (s32)(drawX + drawWidth);
     sprite->y1 = (s32)(drawY + drawHeight);
     /* Match the original selector's crop and color/alpha modulation. */
-    sprite->u0 = 8;
+    sprite->u0 = 11;
     sprite->v0 = 11;
-    sprite->u1 = 56;
+    sprite->u1 = 52;
     sprite->v1 = 52;
     sprite->tex = 0;
     sprite->r = 0x80;
@@ -211,28 +211,10 @@ static void DragonLRRosterDraw_DrawCells(const DragonLRRosterState *state,
                 (f32)column * (layout->cellWidth + layout->gap);
             y = layout->gridY + (f32)visibleRow * (layout->cellHeight + layout->gap);
 
-            if (id == MCHR_CUSTOM) {
-                DragonLRRosterDraw_AddRect(spriteCount, x, y,
-                    x + layout->cellWidth, y + layout->cellHeight,
-                    54, 39, 19, 0xE8);
-                DragonLRRosterDraw_AddRect(spriteCount, x, y,
-                    x + layout->cellWidth, y + 1.5f,
-                    255, 190, 70, 0xFF);
-            } else if (id == MCHR_LOCKED) {
-                DragonLRRosterDraw_AddRect(spriteCount, x, y,
-                    x + layout->cellWidth, y + layout->cellHeight,
-                    42, 48, 58, 0xE0);
-                DragonLRRosterDraw_AddRect(spriteCount, x, y,
-                    x + layout->cellWidth, y + 1.5f,
-                    112, 124, 138, 0xFF);
-            } else {
-                DragonLRRosterDraw_AddRect(spriteCount, x, y,
-                    x + layout->cellWidth, y + layout->cellHeight,
-                    17, 34, 53, 0xE8);
-                DragonLRRosterDraw_AddRect(spriteCount, x, y,
-                    x + layout->cellWidth, y + 1.5f,
-                    65, 119, 151, 0xD0);
-            }
+            /* Transparent cell: retain only the classic thin gold outline. */
+            DragonLRRosterDraw_AddFrame(spriteCount, x, y,
+                x + layout->cellWidth, y + layout->cellHeight,
+                1.25f, 184, 150, 82);
 
         }
     }
@@ -423,12 +405,8 @@ void DragonLRRosterDraw_Draw(const DragonLRRosterState *state) {
 
     DragonLRRosterDraw_MakeLayout(state, &layout);
 
-    /* A subdued backing plate separates the new grid from the scene behind it. */
-    DragonLRRosterDraw_AddRect(&spriteCount,
-        layout.gridX, layout.gridY,
-        layout.gridX + layout.gridWidth, layout.gridY + layout.gridHeight,
-        5, 12, 23, 0xA0);
-
+    /* Draw portraits first; transparent cells and their gold frames overlay them. */
+    DragonLRRosterDraw_DrawThumbnails(state, &layout);
     DragonLRRosterDraw_DrawCells(state, &layout, &spriteCount);
 
     cursor0 = DragonLRRosterState_GetCursor(state, 0);
@@ -443,8 +421,6 @@ void DragonLRRosterDraw_Draw(const DragonLRRosterState *state) {
         sRosterDrawSprites[spriteCount].a = 0;
         Sprite_DrawList(NULL, 0, 0, sRosterDrawSprites);
     }
-
-    DragonLRRosterDraw_DrawThumbnails(state, &layout);
 
     savedFontStyle = gFontStyle;
     gFontStyle.scaleX = 0.58f;
