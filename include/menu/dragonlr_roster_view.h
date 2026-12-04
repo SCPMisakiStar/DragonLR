@@ -2,6 +2,7 @@
 #define MENU_DRAGONLR_ROSTER_VIEW_H
 
 #include "types.h"
+#include "menu/dragonlr_roster_state.h"
 
 /* Neutral presentation data shared by the modern roster renderer.
  * These structures describe what an original selector is currently doing;
@@ -73,7 +74,8 @@ typedef struct DragonLRRosterView {
 /* Adapters only copy current selector state into a read-only presentation view. */
 struct CharSel;
 struct TeamSel;
-void DragonLRRosterView_FromCharSel(DragonLRRosterView *view, const struct CharSel *selector);
+void DragonLRRosterView_FromCharSel(DragonLRRosterView *view, const struct CharSel *selector,
+                                    const DragonLRRosterState *gridState);
 void DragonLRRosterView_FromTeamSel(DragonLRRosterView *view, const struct TeamSel *selector);
 
 #endif
