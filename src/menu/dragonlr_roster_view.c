@@ -14,6 +14,7 @@ static void DragonLRRosterView_Clear(DragonLRRosterView *view)
 
     memset(view, 0, sizeof(*view));
     view->activeSide = -1;
+    view->lastMovedSide = -1;
     view->dpMax = 0;
 
     for (side = 0; side < 2; side++) {
