@@ -648,6 +648,9 @@ uint64_t gGpuTexNs, gGpuPipeNs, gGpuEndNs; /* time spent decoding textures, crea
 /* The same for the picture being drawn only, where it is drawn (the render thread's, or the game's): BT3_DRAW_LOG
    (gs_gpu.c, draw_log). From the start of its list (GsGpu_ListStart). */
 uint64_t gDrawStartNs, gDrawTexNs, gDrawPipeNs, gDrawUpBytes, gDrawImgNs, gDrawLookNs, gDrawVuNs, gDrawXferNs;
+/* VU0 state preparation telemetry (BT3_DRAW_LOG). */
+uint64_t gDrawVuStateNs;
+unsigned gDrawVuStateCalls, gDrawVuStateSame;
 unsigned gDrawNewTex, gDrawImgMade, gDrawImgFreed, gDrawImgPooled; /* (the last three counted in gs_gpu.c: graphics-chip images, uploads) */
 int gDrawLogged; /* the picture's line is written (Smooth motion's other pictures of the list are not) */
 
@@ -720,6 +723,8 @@ void GsGpu_ListStart(void) {
     sMenuFree = 0;
     gDrawStartNs = SDL_GetTicksNS(); /* (gs_gpu.c's clock, where it is compared) */
     gDrawTexNs = gDrawPipeNs = gDrawUpBytes = gDrawImgNs = gDrawLookNs = gDrawVuNs = gDrawXferNs = 0;
+    gDrawVuStateNs = 0;
+    gDrawVuStateCalls = gDrawVuStateSame = 0;
     gDrawNewTex = gDrawImgMade = gDrawImgFreed = gDrawImgPooled = 0;
     gDrawLogged = 0;
 }
@@ -2882,6 +2887,7 @@ void GsGpu_DrawVu6(int ctx, const float *vertices, uint32_t count, const float *
     u.target[0] = lowres_now(d.target) ? (float)SCALE : 1.0f; /* (a work buffer at the PS2's resolution: target_lowres) */
     last = gsDrawCount ? &gsDraws[gsDrawCount - 1] : NULL;
     if (last != NULL && same_state(last, &d) && memcmp(&gsVuUni[last->uniform], &u, sizeof(u)) == 0) {
+        gDrawVuStateSame++;
         last->count += d.count;
         return;
     }
@@ -2900,6 +2906,8 @@ void GsGpu_DrawVu4(int ctx, const float *vertices, uint32_t count, const float *
     GsDraw d, *last;
     float us, vs;
     uint32_t i, base, out;
+    uint64_t stateStart;
+    int stateReady;
 
     if (count < 3 || gsVuVertCount + count > MAX_VU_VERTS || gsVuIdxCount + (count - 2) * 3 > MAX_VU_IDX || gsDrawCount == MAX_DRAWS ||
         gsVuUniCount == MAX_VU_UNIFORMS) {
@@ -2959,7 +2967,11 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
         return;
     }
     sToonWanted = layer == 1; /* (the shading ramp: toon_sharpen) */
-    if (!draw_state(ctx, 0, 0, 1, &d, &us, &vs)) {
+    stateStart = SDL_GetTicksNS();
+    gDrawVuStateCalls++;
+    stateReady = draw_state(ctx, 0, 0, 1, &d, &us, &vs);
+    gDrawVuStateNs += SDL_GetTicksNS() - stateStart;
+    if (!stateReady) {
         sToonWanted = 0;
         return;
     }
