@@ -7,7 +7,6 @@
  * its own secondary chain simulation with a small preview-only wind input.
  */
 #include "common.h"
-#include <stdint.h>
 #include "menu/dragonlr_modern_roster.h"
 #include "port_settings.h"
 #include "battle/battle.h"
@@ -19,17 +18,14 @@
 #include "sys/file.h"
 #include "sys/gfx.h"
 #include "sys/gfx_ot.h"
-#include "sys/heap.h"
 
 extern void *memset(void *dst, s32 c, u32 n);
-extern void *memcpy(void *dst, const void *src, u32 n);
 extern void BtlObjDraw_Draw(void);
 
 #define DRAGONLR_PREVIEW_PLAYERS 2
 #define DRAGONLR_PREVIEW_SLOTS 2
-/* Provisional source model ID; this branch does not contain the character-name table. */
-#define DRAGONLR_PREVIEW_ANIM_SOURCE_CHARA 0x5B
-#define DRAGONLR_PREVIEW_SHARED_ANIM 7
+/* Each character plays motion 7 from its own model file. */
+#define DRAGONLR_PREVIEW_CHARACTER_ANIM 7
 
 typedef struct DragonLRRosterPreviewSlot {
     BtlResSlot resource;
@@ -38,7 +34,6 @@ typedef struct DragonLRRosterPreviewSlot {
     s32 costume;
     s32 damaged;
     s32 poseReady;
-    BobjAnim *animCopy;
 } DragonLRRosterPreviewSlot;
 
 typedef struct DragonLRRosterPreviewPlayer {
@@ -63,82 +58,10 @@ typedef struct DragonLRRosterPreview {
     s32 split;
     s32 cameraReady;
     s32 cameraChara;
-    BtlResSlot sharedAnimResource;
-    s32 sharedAnimObjectId;
-    s32 sharedAnimState; /* 0 idle, 1 file read, 2 ready, -1 unavailable */
     s32 initialized;
 } DragonLRRosterPreview;
 
 static DragonLRRosterPreview sRosterPreview;
-
-/* Each preview object gets its own copy: Retarget edits translation keys in place. */
-static s32 DragonLRRosterPreview_InstallSharedAnimation(DragonLRRosterPreviewSlot *slot,
-                                                         BtlObj *target) {
-    BtlObj *source;
-    BobjObj *sourceAnimObj;
-    BobjObj *targetAnimObj;
-    BtlResFile *sourceFile;
-    BobjAnim *sourceAnim;
-    BobjAnim *copy;
-    uintptr_t sourceBase;
-    uintptr_t sourceAddress;
-    u32 available;
-    u32 copySize;
-
-    if (sRosterPreview.sharedAnimState != 2 ||
-        sRosterPreview.sharedAnimObjectId < 0) {
-        return 0;
-    }
-    source = BtlObj_Get(sRosterPreview.sharedAnimObjectId);
-    if (source == NULL || target == NULL) {
-        return 0;
-    }
-    sourceAnimObj = (BobjObj *)source;
-    targetAnimObj = (BobjObj *)target;
-    if (sourceAnimObj->mdl.modelAnims[DRAGONLR_PREVIEW_SHARED_ANIM] == NULL ||
-        sourceAnimObj->mdl.nodes == NULL || sourceAnimObj->mdl.param == NULL ||
-        targetAnimObj->mdl.nodes == NULL || targetAnimObj->mdl.param == NULL ||
-        sourceAnimObj->mdl.param->height <= 0.0f || targetAnimObj->mdl.param->height <= 0.0f) {
-        return 0;
-    }
-
-    sourceAnim = sourceAnimObj->mdl.modelAnims[DRAGONLR_PREVIEW_SHARED_ANIM];
-    sourceFile = &sRosterPreview.sharedAnimResource.file[0];
-    if (sourceFile->buf == NULL || sourceFile->size <= 0) {
-        return 0;
-    }
-    sourceBase = (uintptr_t)sourceFile->buf;
-    sourceAddress = (uintptr_t)sourceAnim;
-    if (sourceAddress < sourceBase ||
-        sourceAddress - sourceBase >= (uintptr_t)sourceFile->size) {
-        return 0;
-    }
-    available = (u32)((uintptr_t)sourceFile->size - (sourceAddress - sourceBase));
-    /* Model motions are stored in place, with tracks and event shapes addressed relative to
-       the animation header. Copy the complete remaining model-file tail so every referenced
-       record remains valid, rather than guessing a compact size from only some track types. */
-    if (available < 0x94 || sourceAnim->length == 0) {
-        return 0;
-    }
-    copySize = available;
-
-    copy = (BobjAnim *)Heap_Alloc((s32)copySize, 0x20, 0, HEAP_ANY);
-    if (copy == NULL) {
-        return 0;
-    }
-    memcpy(copy, sourceAnim, copySize);
-    BtlObjAnim_Retarget(copy, (BobjObj *)target, (BobjObj *)source, 0, 0);
-
-    slot->animCopy = copy;
-    targetAnimObj->anim.layer[0].data = copy;
-    targetAnimObj->anim.layer[0].length = copy->length;
-    targetAnimObj->anim.layer[0].id = DRAGONLR_PREVIEW_SHARED_ANIM;
-    targetAnimObj->anim.frame = 0.0f;
-    targetAnimObj->anim.prevFrame = 0.0f;
-    targetAnimObj->anim.mode = BOBJ_PLAY_LOOP;
-    memset(targetAnimObj->anim.layer[0].cursor, 0, sizeof(targetAnimObj->anim.layer[0].cursor));
-    return 1;
-}
 
 static s32 DragonLRRosterPreview_Same(const DragonLRRosterPreviewPlayer *player,
                                       const DragonLRRosterPreviewSlot *slot) {
@@ -154,10 +77,6 @@ static void DragonLRRosterPreview_FreeSlot(DragonLRRosterPreviewSlot *slot) {
     if (slot->objectId >= 0) {
         BtlObj_Destroy(slot->objectId);
         slot->objectId = -1;
-    }
-    if (slot->animCopy != NULL) {
-        Heap_Free(slot->animCopy);
-        slot->animCopy = NULL;
     }
     BtlRes_FreeSingle(&slot->resource);
     memset(slot, 0, sizeof(*slot));
@@ -185,8 +104,7 @@ static void DragonLRRosterPreview_StartLoad(DragonLRRosterPreviewPlayer *player)
     s32 index;
     s32 file;
 
-    if (sRosterPreview.sharedAnimState == 1 ||
-        !player->wantedValid || player->pendingState != 0) {
+    if (!player->wantedValid || player->pendingState != 0) {
         return;
     }
     if (player->current >= 0 &&
@@ -267,10 +185,8 @@ static void DragonLRRosterPreview_FinishLoad(DragonLRRosterPreviewPlayer *player
         return;
     }
 
-    if (!DragonLRRosterPreview_InstallSharedAnimation(slot, obj)) {
-        /* Safe fallback if the source motion cannot be validated for this model. */
-        BtlObjAnim_PlayModel((BobjObj *)obj, DRAGONLR_PREVIEW_SHARED_ANIM, BOBJ_PLAY_LOOP);
-    }
+    /* Play this character model's own motion 7; no external model or retargeting. */
+    BtlObjAnim_PlayModel((BobjObj *)obj, DRAGONLR_PREVIEW_CHARACTER_ANIM, BOBJ_PLAY_LOOP);
     /* Match ChrView: this model is a preview, not a fighter whose camera checks near-body collision. */
     obj->state.flags &= ~BTL_OBJ_FLAG_CHECK_NEAR;
     BtlObj_SetPartVisible((BObj *)obj, 0, 0);
@@ -432,11 +348,6 @@ s32 DragonLRModernRoster_PreviewInit(void) {
     Port_ModernPreviewWideSet(1);
     BtlObj_Init(0);
     BtlObj_SetUnk44FC4(1.0f);
-    sRosterPreview.sharedAnimObjectId = -1;
-    BtlRes_LoadSingleProtected(1, &sRosterPreview.sharedAnimResource,
-                               ChrView_GetModelFile(DRAGONLR_PREVIEW_ANIM_SOURCE_CHARA, 0, 0));
-    sRosterPreview.sharedAnimState =
-        sRosterPreview.sharedAnimResource.file[0].buf != NULL ? 1 : -1;
     OrbitCam_Init();
     Ot_Init();
     sRosterPreview.initialized = 1;
@@ -529,36 +440,9 @@ void DragonLRModernRoster_PreviewUpdate(void) {
         }
     }
 
-    if (sRosterPreview.sharedAnimState == 1) {
-        any = 1;
-    }
-
     /* Advance the shared file queue once here; File_CancelRequests preserves protected model reads. */
     if (any) {
         requestsDone = File_UpdateRequests();
-    }
-
-    if (sRosterPreview.sharedAnimState == 1 && requestsDone) {
-        BtlObj *source;
-        s32 sourceId = -1;
-
-        if (sRosterPreview.sharedAnimResource.file[0].buf != NULL &&
-            sRosterPreview.sharedAnimResource.file[0].size > 0) {
-            sourceId = BtlObj_Create(3, &sRosterPreview.sharedAnimResource, 0);
-        }
-        if (sourceId >= 0) {
-            source = BtlObj_Get(sourceId);
-            if (source != NULL &&
-                ((BobjObj *)source)->mdl.modelAnims[DRAGONLR_PREVIEW_SHARED_ANIM] != NULL) {
-                sRosterPreview.sharedAnimObjectId = sourceId;
-                sRosterPreview.sharedAnimState = 2;
-            } else {
-                BtlObj_Destroy(sourceId);
-                sRosterPreview.sharedAnimState = -1;
-            }
-        } else {
-            sRosterPreview.sharedAnimState = -1;
-        }
     }
 
     for (i = 0; i < DRAGONLR_PREVIEW_PLAYERS; i++) {
@@ -688,12 +572,6 @@ void DragonLRModernRoster_PreviewTerm(void) {
         DragonLRRosterPreview_DiscardPending(player);
         DragonLRRosterPreview_ClearCurrent(player);
     }
-    if (sRosterPreview.sharedAnimObjectId >= 0) {
-        BtlObj_Destroy(sRosterPreview.sharedAnimObjectId);
-        sRosterPreview.sharedAnimObjectId = -1;
-    }
-    File_CancelProtectedRequest(sRosterPreview.sharedAnimResource.file[0].buf);
-    BtlRes_FreeSingle(&sRosterPreview.sharedAnimResource);
     BtlObj_Term();
     OrbitCam_Term();
     Port_ModernPreviewWideSet(0);
