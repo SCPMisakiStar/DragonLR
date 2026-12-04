@@ -2249,10 +2249,11 @@ static void CharSel_ModernRosterSyncPreview(const DragonLRRosterState *state) {
         }
 
         if (chara >= 0 && chara < MCHR_RANDOM) {
-            s32 costume = gCharSel->side[side]->state == CHARSEL_ST_COLOR ||
-                          gCharSel->side[side]->state == CHARSEL_ST_DONE
-                ? gCharSel->side[side]->colorPlate : 0;
-            DragonLRModernRoster_PreviewSetCharacter(side, chara, costume, sModernRosterDamaged[side]);
+            s32 selectingCostume = gCharSel->side[side]->state == CHARSEL_ST_COLOR ||
+                                   gCharSel->side[side]->state == CHARSEL_ST_DONE;
+            s32 costume = selectingCostume ? gCharSel->side[side]->colorPlate : 0;
+            s32 damaged = selectingCostume ? sModernRosterDamaged[side] : 0;
+            DragonLRModernRoster_PreviewSetCharacter(side, chara, costume, damaged);
         } else {
             /* Special cells do not have an ordinary fighter preview. */
             DragonLRModernRoster_PreviewSetCharacter(side, -1, 0, 0);
