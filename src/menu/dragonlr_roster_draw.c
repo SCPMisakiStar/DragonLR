@@ -8,7 +8,12 @@
 #include "common.h"
 #include "menu/dragonlr_roster_draw.h"
 #include "menu/dragonlr_roster_grid.h"
+/* sys/loading.h has its own Progress view of gProgress; menu_d.h reaches
+   menu_a.h and declares the same address as MenuProgress. Rename only the
+   loading header declaration to keep the two local type views from colliding. */
+#define gProgress gLoadingProgress
 #include "sys/loading.h"
+#undef gProgress
 #include "sys/sprite.h"
 #include "battle/col_c.h"
 #include <stdio.h>
