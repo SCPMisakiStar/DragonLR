@@ -3,7 +3,10 @@
 
 #include "menu/dragonlr_roster_state.h"
 
-/* Draw the independent modern shared roster over the current 512x448 menu frame. */
-void DragonLRRosterDraw_Draw(const DragonLRRosterState *state);
+#include "menu/dragonlr_roster_view.h"
+
+/* Draw the shared roster from selector-neutral presentation data. */
+void DragonLRRosterDraw_Draw(const DragonLRRosterState *state,
+                             const DragonLRRosterView *view);
 
 #endif
