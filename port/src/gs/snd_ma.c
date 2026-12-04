@@ -95,7 +95,7 @@ void PortMa_SetMono(int mono) {
  * requested frames and feed them into this stream; SDL performs the final
  * conversion and mixes it with all the game's other streams on one device.
  */
-static void feed(void *userdata, SDL_AudioStream *stream, int additional_amount, int total_amount) {
+static void SDLCALL feed(void *userdata, SDL_AudioStream *stream, int additional_amount, int total_amount) {
     PortMaSound *s = (PortMaSound *)userdata;
     int frame_bytes, remaining;
 
@@ -213,10 +213,10 @@ void PortMa_Stop(void *handle) {
     PortMaSound *s = (PortMaSound *)handle;
     if (s == NULL) return;
 
-    SDL_LockAudioStream(s->stream);
+    /* Setting the callback already takes the stream lock and waits for an
+       in-flight callback to finish; do not take the lock first (that deadlocks). */
     SDL_SetAudioStreamGetCallback(s->stream, NULL, NULL);
     SDL_UnbindAudioStream(s->stream);
-    SDL_UnlockAudioStream(s->stream);
     SDL_DestroyAudioStream(s->stream);
     ma_decoder_uninit(&s->decoder);
     free(s);
