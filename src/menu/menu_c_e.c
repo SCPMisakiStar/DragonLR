@@ -2237,6 +2237,7 @@ static void CharSel_ModernRosterSyncPreview(const DragonLRRosterState *state) {
         /* Once a player enters the form reel, keep previewing that form instead
            of snapping back to the base character under the shared roster cursor. */
         if (gCharSel->side[side]->state == CHARSEL_ST_FORM ||
+            gCharSel->side[side]->state == CHARSEL_ST_COLOR ||
             gCharSel->side[side]->state == CHARSEL_ST_DONE) {
             chara = gCharSel->side[side]->chara;
         } else {
@@ -2246,7 +2247,10 @@ static void CharSel_ModernRosterSyncPreview(const DragonLRRosterState *state) {
         }
 
         if (chara >= 0 && chara < MCHR_RANDOM) {
-            DragonLRModernRoster_PreviewSetCharacter(side, chara, 0, 0);
+            s32 costume = gCharSel->side[side]->state == CHARSEL_ST_COLOR ||
+                          gCharSel->side[side]->state == CHARSEL_ST_DONE
+                ? gCharSel->side[side]->colorPlate : 0;
+            DragonLRModernRoster_PreviewSetCharacter(side, chara, costume, 0);
         } else {
             /* Special cells do not have an ordinary fighter preview. */
             DragonLRModernRoster_PreviewSetCharacter(side, -1, 0, 0);
@@ -2291,11 +2295,66 @@ static s32 CharSel_ModernRosterCommitCell(DragonLRRosterState *state, s32 sideNo
     gCharSel->colorCount[sideNo] = ChrTbl_WrapCostume(side->chara, &side->colorPlate);
     side->picked = side->chara;
     memset(&side->items, 0, sizeof(side->items));
-    side->state = CHARSEL_ST_DONE;
+    /* The modern roster skips the legacy item-set screen, but still opens the
+       original costume-selection step before confirming this fighter. */
+    side->state = CHARSEL_ST_COLOR;
     CharSel_RequestFace(sideNo);
-    DragonLRRosterState_SetConfirmed(state, sideNo, 1);
     Snd_PlaySe(1, 1);
     return 1;
+}
+
+/* Apply the selected costume and finish this side's character choice. */
+static void CharSel_ModernRosterFinishColor(DragonLRosterState *state, s32 sideNo) {
+    CharSelSide *side = gCharSel->side[sideNo];
+
+    side->picked = side->chara;
+    side->state = CHARSEL_ST_DONE;
+    DragonLRosterState_SetConfirmed(state, sideNo, 1);
+    Snd_PlaySe(1, 1);
+}
+
+/* Handle costume cycling and confirmation. Returns non-zero when confirmed. */
+static s32 CharSel_ModernRosterColorInput(DragonLRosterState *state, s32 sideNo,
+                                          u32 pressed, u32 repeat) {
+    CharSelSide *side = gCharSel->side[sideNo];
+    s32 count = gCharSel->colorCount[sideNo];
+
+    if (side->state != CHARSEL_ST_COLOR) {
+        return 0;
+    }
+    if (count <= 0) {
+        side->colorPlate = 0;
+        CharSel_ModernRosterFinishColor(state, sideNo);
+        return 1;
+    }
+
+    if (repeat & PADG_LEFT) {
+        side->colorPlate--;
+        if (side->colorPlate < 0) {
+            side->colorPlate = count - 1;
+        }
+        Snd_PlaySe(1, 0);
+    } else if (repeat & PADG_RIGHT) {
+        side->colorPlate++;
+        if (side->colorPlate >= count) {
+            side->colorPlate = 0;
+        }
+        Snd_PlaySe(1, 0);
+    } else if (pressed & PADG_CROSS) {
+        CharSel_ModernRosterFinishColor(state, sideNo);
+        return 1;
+    } else if (pressed & PADG_TRIANGLE) {
+        DragonLRRosterState_SetConfirmed(state, sideNo, 0);
+        if (side->flags & CHARSEL_SIDE_FORMS) {
+            side->state = CHARSEL_ST_FORM;
+        } else {
+            side->state = CHARSEL_ST_GRID;
+            side->chara = state->cells[DragonLRRosterState_GetCursor(state, sideNo)].id;
+        }
+        side->colorPlate = 0;
+        Snd_PlaySe(1, 2);
+    }
+    return 0;
 }
 
 /* Confirm the fighter currently under this player's cursor. */
@@ -2417,9 +2476,11 @@ static s32 CharSel_ModernRosterInput(DragonLRRosterState *state) {
             s32 moved = 0;
 
             if (gCharSel->side[side]->state == CHARSEL_ST_FORM) {
-                if (CharSel_ModernRosterFormInput(state, side, pressed, repeat)) {
-                    /* The fighter is now fully committed; the other player can continue. */
-                }
+                (void)CharSel_ModernRosterFormInput(state, side, pressed, repeat);
+                continue;
+            }
+            if (gCharSel->side[side]->state == CHARSEL_ST_COLOR) {
+                (void)CharSel_ModernRosterColorInput(state, side, pressed, repeat);
                 continue;
             }
 
@@ -2459,7 +2520,12 @@ static s32 CharSel_ModernRosterInput(DragonLRRosterState *state) {
     side = gCharSel->turn != 0 ? 1 : 0;
     pad = 0;
     if (gCharSel->side[side]->state == CHARSEL_ST_FORM) {
-        if (CharSel_ModernRosterFormInput(state, side,
+        (void)CharSel_ModernRosterFormInput(state, side,
+            gPad[pad].gamePressed, gPad[pad].gameRepeat);
+        return -1;
+    }
+    if (gCharSel->side[side]->state == CHARSEL_ST_COLOR) {
+        if (CharSel_ModernRosterColorInput(state, side,
                 gPad[pad].gamePressed, gPad[pad].gameRepeat)) {
             if (side == 0) {
                 gCharSel->turn = 1;
@@ -2478,13 +2544,7 @@ static s32 CharSel_ModernRosterInput(DragonLRRosterState *state) {
     } else if (gPad[pad].gameRepeat & PADG_DOWN) {
         if (DragonLRRosterState_Move(state, side, DRAGONLR_ROSTER_MOVE_DOWN)) Snd_PlaySe(2, 0);
     } else if (gPad[pad].gamePressed & PADG_SQUARE) {
-        if (CharSel_ModernRosterRandomChoice(state, side)) {
-            if (side == 0) {
-                gCharSel->turn = 1;
-            } else {
-                return 1;
-            }
-        }
+        (void)CharSel_ModernRosterRandomChoice(state, side);
     } else if (gPad[pad].gamePressed & PADG_CROSS) {
         if (CharSel_ModernRosterCommitChoice(state, side)) {
             if (side == 0) {
