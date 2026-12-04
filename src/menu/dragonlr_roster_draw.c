@@ -126,6 +126,8 @@ static void DragonLRRosterDraw_DrawThumbnail(s32 id, f32 x, f32 y,
     u64 tex0;
     s32 texWidth;
     s32 texHeight;
+    const s32 chipWidth = 48;
+    const s32 chipHeight = 41;
     f32 drawWidth;
     f32 drawHeight;
     f32 drawScale;
@@ -152,15 +154,20 @@ static void DragonLRRosterDraw_DrawThumbnail(s32 id, f32 x, f32 y,
 
     /* Keep the original chip texture proportions. The cell is a viewport,
        not a command to stretch every character portrait to one fixed ratio. */
-    drawScale = (width - 4.0f) / (f32)texWidth;
-    if ((height - 4.0f) / (f32)texHeight < drawScale) {
-        drawScale = (height - 4.0f) / (f32)texHeight;
+    /* The portrait occupies only the original 48x41 chip area inside
+       its 64x64 texture; size the visible crop, not the padded texture. */
+    if (texWidth < 56 || texHeight < 52) {
+        return;
+    }
+    drawScale = (width - 4.0f) / (f32)chipWidth;
+    if ((height - 4.0f) / (f32)chipHeight < drawScale) {
+        drawScale = (height - 4.0f) / (f32)chipHeight;
     }
     if (drawScale <= 0.0f) {
         return;
     }
-    drawWidth = (f32)texWidth * drawScale;
-    drawHeight = (f32)texHeight * drawScale;
+    drawWidth = (f32)chipWidth * drawScale;
+    drawHeight = (f32)chipHeight * drawScale;
     drawX = x + (width - drawWidth) * 0.5f;
     drawY = y + (height - drawHeight) * 0.5f;
 
@@ -170,15 +177,16 @@ static void DragonLRRosterDraw_DrawThumbnail(s32 id, f32 x, f32 y,
     sprite->y0 = (s32)drawY;
     sprite->x1 = (s32)(drawX + drawWidth);
     sprite->y1 = (s32)(drawY + drawHeight);
-    sprite->u0 = 0;
-    sprite->v0 = 0;
-    sprite->u1 = texWidth;
-    sprite->v1 = texHeight;
+    /* Match the original selector's crop and color/alpha modulation. */
+    sprite->u0 = 8;
+    sprite->v0 = 11;
+    sprite->u1 = 56;
+    sprite->v1 = 52;
     sprite->tex = 0;
-    sprite->r = 255;
-    sprite->g = 255;
-    sprite->b = 255;
-    sprite->a = 255;
+    sprite->r = 0x80;
+    sprite->g = 0x80;
+    sprite->b = 0x80;
+    sprite->a = 0x80;
     sprites[1].flags = LOAD_SPR_END;
 
     /* A one-entry list is enough: each fighter has its own source texture. */
