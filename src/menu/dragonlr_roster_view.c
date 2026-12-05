@@ -11,6 +11,7 @@ static void DragonLRRosterView_Clear(DragonLRRosterView *view)
 {
     s32 side;
     s32 member;
+    s32 formIndex;
 
     *view = (DragonLRRosterView){0};
     view->activeSide = -1;
@@ -199,6 +200,38 @@ void DragonLRRosterView_FromTeamSel(DragonLRRosterView *view, const TeamSel *sel
             target->costume = active->color;
             target->itemSet = active->plate;
             target->items = active->items.id;
+
+            /* While the original selector is on the form reel, expose the
+               available forms as neutral presentation data. Custom fighters
+               use the separate custom-character grid. */
+            if (source->state == TEAMSEL_ST_FORM) {
+                const TsCell *formCell = NULL;
+                s32 formCellIndex;
+
+                if (source->flags & TEAMSEL_SIDE_CUSTOM) {
+                    formCellIndex = active->customCol +
+                                    active->customRow * TS_COLS;
+                    if (formCellIndex >= 0 && formCellIndex < TS_CUSTOM_MAX) {
+                        formCell = &selector->custom[side][formCellIndex];
+                    }
+                } else {
+                    formCellIndex = active->col + active->row * TS_COLS;
+                    if (formCellIndex >= 0 &&
+                        formCellIndex < selector->cellCount[side]) {
+                        formCell = &selector->cells[side][formCellIndex];
+                    }
+                }
+
+                if (formCell != NULL) {
+                    target->formCount = formCell->formCount;
+                    if (target->formCount > 7) {
+                        target->formCount = 7;
+                    }
+                    for (formIndex = 0; formIndex < target->formCount; formIndex++) {
+                        target->forms[formIndex] = formCell->form[formIndex];
+                    }
+                }
+            }
         }
 
         if (view->mode == DRAGONLR_ROSTER_MODE_DP && source->chara >= 0) {
