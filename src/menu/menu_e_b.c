@@ -15,6 +15,7 @@ extern volatile int gUiSongX, gUiSongY, gUiSongW, gUiSongH;
 extern volatile int gUiSongIdx, gUiSongReady, gUiSongLit;
 static s32 sPortSongNameHidden;
 #include "plat_stages.h" /* the stages added from outside the disc: their ids and names */
+#include "menu/dragonlr_roster_state.h" /* shared roster movement directions */
 /* The port's stage-name overlay, as the duel's select uses it. */
 extern volatile int gUiNameX, gUiNameY, gUiNameW, gUiNameH;
 extern volatile int gUiNameIdx, gUiNameReady;
