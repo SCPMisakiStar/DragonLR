@@ -978,6 +978,52 @@ static void DragonLRRosterDraw_DrawTeam(const DragonLRRosterView *view) {
         sRosterDrawSprites[spriteCount].a = 0;
         Sprite_DrawList(NULL, 0, 0, sRosterDrawSprites);
     }
+
+    /* DP cost badges are drawn after the thumbnail/frame sprites so they
+       remain legible on top of each character portrait. */
+    if (view->mode == DRAGONLR_ROSTER_MODE_DP) {
+        for (side = 0; side < 2; side++) {
+            const DragonLRRosterSideView *sv = &view->side[side];
+            f32 panelX = side == 0 ? 4.0f : 260.0f;
+            f32 gridX = panelX + 13.0f;
+            f32 gridY = 122.0f;
+            f32 cell = 29.0f;
+            f32 gap = 2.0f;
+            s32 row;
+            s32 col;
+
+            if (sv->state != TEAMSEL_ST_GRID || sv->cells == NULL) {
+                continue;
+            }
+            gFontStyle.scaleX = 0.38f;
+            gFontStyle.scaleY = 0.38f;
+            gFontStyle.align = FONT_ALIGN_CENTER;
+            gFontStyle.color = 0xFFFFFFD0;
+            gFontStyle.shadowMode = FONT_SHADOW_DROP;
+            gFontStyle.shadowColor = 0xC0000000;
+            gFontStyle.shadowDx = 1;
+            gFontStyle.shadowDy = 1;
+            for (row = 0; row < sv->visibleRows; row++) {
+                s32 sourceRow = sv->topRow + row;
+                for (col = 0; col < sv->gridColumns; col++) {
+                    s32 index = DragonLRRosterGrid_CellIndex(sourceRow, col,
+                                                              sv->gridColumns);
+                    f32 x = gridX + (f32)col * (cell + gap);
+                    f32 y = gridY + (f32)row * (cell + gap);
+                    char costLabel[4];
+
+                    if (index < 0 || index >= sv->cellCount || index >= 165 ||
+                        sv->cellCosts[index] < 0) {
+                        continue;
+                    }
+                    snprintf(costLabel, sizeof(costLabel), "%d",
+                             sv->cellCosts[index]);
+                    Font_PrintAsciiAt((s32)(x + cell * 0.5f),
+                                      (s32)(y + cell - 7.0f), costLabel);
+                }
+            }
+        }
+    }
     gFontStyle = savedFontStyle;
 }
 
