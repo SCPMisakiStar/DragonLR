@@ -30,6 +30,7 @@ typedef struct DragonLRRosterMemberView {
     s32 itemSet;
     s32 cost;       /* -1 when the source selector does not expose a per-member cost */
     s32 confirmed;
+    s32 gridIndex;
     const u16 *items;
 } DragonLRRosterMemberView;
 
@@ -37,6 +38,9 @@ typedef struct DragonLRRosterSideView {
     s32 state;
     s32 cursorIndex;
     s32 cursorConfirmed;
+    s32 gridColumns;
+    s32 visibleRows;
+    s32 topRow;
     s32 activeMember;
     s32 memberCount;
     s32 finishTeamSlot;
