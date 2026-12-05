@@ -205,63 +205,78 @@ static void TeamSel_DebugSample(void)
 void TeamSel_DebugDraw(void)
 {
     FontStyle saved = gFontStyle;
-    char line[96];
-    s32 i, first, y = 8;
+    char line[112];
+    s32 i, y = 6;
     s32 used = Dma_GetUsedSize();
     s32 freeBytes = Dma_GetFreeSize();
-    const DragonLRRosterState *grid = DragonLRosterTeam_GetState();
+    const DragonLRRosterState *grid = DragonLRRosterTeam_GetState();
+
     gFontStyle.align = FONT_ALIGN_LEFT;
     gFontStyle.color = 0xFFFFFFFF;
-    gFontStyle.scaleX = 0.65f;
-    gFontStyle.scaleY = 0.65f;
+    gFontStyle.scaleX = 0.55f;
+    gFontStyle.scaleY = 0.55f;
     gFontStyle.scale = 1.0f;
     gFontStyle.shadowMode = FONT_SHADOW_DROP;
     gFontStyle.shadowColor = 0xE0000000;
     gFontStyle.shadowDx = 1;
     gFontStyle.shadowDy = 1;
 
-    sprintf(line, "TEAMSEL DIAGNOSTICS  frame:%d", sTsDbgFrame);
-    Font_PrintAsciiAt(8, y, line); y += 16;
-    sprintf(line, "DMA end:%dKB peak:%dKB min-free:%dKB / %dKB",
+    /* Compact layout: seven status rows + eight newest events. */
+    sprintf(line, "TEAMSEL DIAG  F:%d", sTsDbgFrame);
+    Font_PrintAsciiAt(6, y, line); y += 11;
+
+    sprintf(line, "DMA end:%dK peak:%dK min-free:%dK/%dK",
             sTsDbgDmaFrameEnd / 1024, sTsDbgDmaPeak / 1024,
             sTsDbgDmaMinFree / 1024, Dma_GetBufSize() / 1024);
-    Font_PrintAsciiAt(8, y, line); y += 16;
-    sprintf(line, "DMA phases bg+pre:%dKB movies:%dKB modern+panels:%dKB",
+    Font_PrintAsciiAt(6, y, line); y += 11;
+
+    sprintf(line, "DMA bg:%dK movies:+%dK modern:+%dK",
             sTsDbgDmaBeforeFlash / 1024,
             (sTsDbgDmaAfterFlash - sTsDbgDmaBeforeFlash) / 1024,
             (sTsDbgDmaAfterModern - sTsDbgDmaAfterFlash) / 1024);
-    Font_PrintAsciiAt(8, y, line); y += 16;
-    sprintf(line, "Current list:%dKB free:%dKB", used / 1024, freeBytes / 1024);
-    Font_PrintAsciiAt(8, y, line); y += 16;
+    Font_PrintAsciiAt(6, y, line); y += 11;
+
+    sprintf(line, "LIST:%dK FREE:%dK",
+            used / 1024, freeBytes / 1024);
+    Font_PrintAsciiAt(6, y, line); y += 11;
+
     if (gTeamSel != NULL) {
-        sprintf(line, "FACE:%s STAGE:%s flags:%08X timer:%d",
+        sprintf(line, "LOAD F:%s S:%s flags:%08X",
                 TeamSel_DebugLoadName(gTeamSel->faceState),
                 TeamSel_DebugLoadName(gTeamSel->stageState),
-                (unsigned int)gTeamSel->flags, gTeamSel->timer);
-        Font_PrintAsciiAt(8, y, line); y += 16;
-        sprintf(line, "P1:%s ch:%d P2:%s ch:%d stage:%d",
-                TeamSel_DebugSideName(gTeamSel->side[0]->state), gTeamSel->side[0]->chara,
-                TeamSel_DebugSideName(gTeamSel->side[1]->state), gTeamSel->side[1]->chara,
-                gTeamSel->stage->state);
-        Font_PrintAsciiAt(8, y, line); y += 16;
+                (unsigned int)gTeamSel->flags);
     } else {
-        Font_PrintAsciiAt(8, y, "TeamSel released; showing retained measurements"); y += 16;
+        sprintf(line, "LOAD selector released");
     }
+    Font_PrintAsciiAt(6, y, line); y += 11;
+
+    if (gTeamSel != NULL) {
+        sprintf(line, "SIDE P1:%s P2:%s stage:%d t:%d",
+                TeamSel_DebugSideName(gTeamSel->side[0]->state),
+                TeamSel_DebugSideName(gTeamSel->side[1]->state),
+                gTeamSel->stage->state, gTeamSel->timer);
+    } else {
+        sprintf(line, "SIDE unavailable after selector exit");
+    }
+    Font_PrintAsciiAt(6, y, line); y += 11;
+
     if (grid != NULL && grid->initialized) {
-        sprintf(line, "GRID cursors:%d/%d confirmed:%d/%d top:%d last:%d",
+        sprintf(line, "GRID cur:%d/%d ok:%d/%d row:%d lastP:%d",
                 grid->player[0].cursorIndex, grid->player[1].cursorIndex,
                 grid->player[0].confirmed, grid->player[1].confirmed,
                 grid->topRow, grid->lastMovedPlayer + 1);
     } else {
-        sprintf(line, "GRID state unavailable / not initialized");
+        sprintf(line, "GRID unavailable / not initialized");
     }
-    Font_PrintAsciiAt(8, y, line); y += 18;
-    Font_PrintAsciiAt(8, y, "EVENTS (old -> new):"); y += 16;
-    first = (sTsDbgNext - sTsDbgCount + TSDBG_LINES) % TSDBG_LINES;
-    for (i = 0; i < sTsDbgCount; i++) {
-        Font_PrintAsciiAt(8, y, sTsDbgLog[(first + i) % TSDBG_LINES]);
-        y += 14;
+    Font_PrintAsciiAt(6, y, line); y += 11;
+
+    Font_PrintAsciiAt(6, y, "LAST EVENTS (newest first):"); y += 11;
+    for (i = 0; i < 8 && i < sTsDbgCount; i++) {
+        s32 index = (sTsDbgNext - 1 - i + TSDBG_LINES) % TSDBG_LINES;
+        Font_PrintAsciiAt(6, y, sTsDbgLog[index]);
+        y += 11;
     }
+
     gFontStyle = saved;
 }
 #endif
