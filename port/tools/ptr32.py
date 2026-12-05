@@ -75,7 +75,7 @@ def parse(data, args, stage="parse"):
         d = errs[0]
         off = d.location.offset
         lo, hi = max(0, off - 100), min(len(data), off + 140)
-        context = re.sub(rb"\\s+", b" ", data[lo:hi]).decode("latin-1", "replace")
+        context = re.sub(rb"\s+", b" ", data[lo:hi]).decode("latin-1", "replace")
         raise RuntimeError(f"{stage}: {d.spelling} (line {d.location.line}, column {d.location.column}; near: {context})")
     return tu
 
