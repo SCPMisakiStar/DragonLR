@@ -1350,6 +1350,10 @@ static void render_areas(int w[MAX_TARGETS], int h[MAX_TARGETS]) {
 
 /* The chip probe (the frame log's frame, one in 30): its fence is kept and asked again at the start and the end of the
    next frame, with the times, to tell how long the chip really worked on it: the line "chip-probe" in the log. */
+/* Estimated memory traffic of the main passes (bytes a tile-based chip moves at their start and end: colour 4, aux 1,
+   depth 4 per pixel of the pass's area), a count and a sum over 30 frames; printed in the "gpu-passes" line. Not a
+   measurement of time: it says how much the passes ask of the memory, per kind. */
+static unsigned long long sPassN[3], sPassPixels[3]; /* 0: clear, 1: load, 2: load limited to a render area */
 static SDL_GPUFence *sProbeFence;
 static uint64_t sProbeReturnT;
 static void probe_ask(const char *where) {
@@ -2110,6 +2114,12 @@ static void vk_frame_end(void) {
                     snprintf(area, sizeof(area), "%dx%d", (areaW[d->target] + 63) & ~63, (areaH[d->target] + 63) & ~63);
                     SDL_SetHint("BT3_VULKAN_RENDER_AREA", area);
                 }
+                {
+                    int kind = ct.load_op != SDL_GPU_LOADOP_LOAD ? 0 : limit ? 2 : 1;
+                    unsigned long long full = (unsigned long long)(GS_W * SCALE) * (unsigned long long)(GS_H * SCALE);
+                    sPassN[kind]++;
+                    sPassPixels[kind] += limit ? (unsigned long long)((areaW[d->target] + 63) & ~63) * (unsigned long long)((areaH[d->target] + 63) & ~63) : full;
+                }
                 BT3_API_CALL(7, pass = SDL_BeginGPURenderPass(cmd, cts, 2, &dt));
                 if (limit) { SDL_ResetHint("BT3_VULKAN_RENDER_AREA"); }
                 stat[9]++;
@@ -2399,7 +2409,7 @@ static void vk_frame_end(void) {
         extern void Port_LagMark(int what);
         Port_LagMark('S');
         lag_fence(f);
-    } else if (apiLog && gGsFrame % 30 == 0) {
+    } else if ((apiLog || GS_VERBOSE_ENABLED) && gGsFrame % 30 == 0) {
         /* One frame in 30 (the frame log's): the submit with a fence, asked at once whether the graphics chip is already
            done with the frame. Yes: the submit (the present in it, "present" of the bt3-vk line) waited for the chip, and
            the frame's time is the thread's work plus the chip's. No: it waited for something else (the display). Asked
@@ -2525,6 +2535,16 @@ static void vk_frame_end(void) {
                         (unsigned long long)gPipeBackendHits / 30, (unsigned long long)gPipeBackendMisses / 30,
                         (unsigned long long)gPipeLinearChecks / 30);
             }
+            if (GS_VERBOSE_ENABLED) {
+                /* what the main passes ask of the memory, per frame: loads and stores of colour + aux + depth (9 bytes a pixel) */
+                fprintf(stderr, "gpu-passes: avg/30f: clear %llu passes (%.1f MP), load %llu (%.1f MP), load in a render area %llu (%.1f MP); about %.0f MB stored and %.0f MB loaded a frame\n",
+                        sPassN[0] / 30, (double)sPassPixels[0] / 30e6, sPassN[1] / 30, (double)sPassPixels[1] / 30e6,
+                        sPassN[2] / 30, (double)sPassPixels[2] / 30e6,
+                        (double)(sPassPixels[0] + sPassPixels[1] + sPassPixels[2]) * 9.0 / 30e6,
+                        (double)(sPassPixels[1] + sPassPixels[2]) * 9.0 / 30e6);
+            }
+            memset(sPassN, 0, sizeof(sPassN));
+            memset(sPassPixels, 0, sizeof(sPassPixels));
             gPipeCacheHits = gPipeCacheMisses = 0;
             gPipeBackendHits = gPipeBackendMisses = gPipeLinearChecks = 0;
             memset(statSum, 0, sizeof(statSum));
