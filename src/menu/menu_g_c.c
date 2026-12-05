@@ -509,7 +509,6 @@ void DuelMenu_Draw(void) {
     MsgWin_Draw(0, 0, DM->voiceLine);
 #ifdef PORT
     Port_MenuPage(0);
-    TeamSel_DebugDraw(); /* keep the selector history visible after returning */
     Font_FlushAll();
 #endif
 }
@@ -1022,6 +1021,11 @@ s32 DuelMenu_Run(s32 section) {
 #endif
         DuelMenu_UpdateReset();
         ColorFade_Draw();
+#ifdef PORT
+        /* Keep the selector diagnostics above the fade overlay during the return transition. */
+        TeamSel_DebugDraw();
+        Font_FlushAll();
+#endif
         Gfx_EndFrame(1);
         Dma_Flush();
 #ifdef PORT
