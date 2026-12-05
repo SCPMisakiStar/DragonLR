@@ -951,13 +951,44 @@ static void DragonLRRosterDraw_DrawTeam(const DragonLRRosterView *view) {
         gFontStyle.scaleY = 0.58f;
         gFontStyle.color = 0xFFFFFFFF;
         if (view->mode == DRAGONLR_ROSTER_MODE_DP) {
-            char costText[32];
-            snprintf(costText, sizeof(costText), "DP %d / %d",
-                     sv->teamCost, view->dpMax);
-            Font_PrintAsciiAt((s32)(panelX + 124.0f), 354, costText);
+            char spentText[16];
+            char limitText[16];
+            s32 statusColor = sv->teamCost > view->dpMax
+                ? 0xFFFF8080 : 0xFFFFFFFF;
+
+            /* Keep spent points and the DP cap in a dedicated, high-visibility
+               status strip above the character grid, rather than burying them
+               below the team-member portraits. */
+            DragonLRRosterDraw_AddRect(&spriteCount, panelX + 12.0f, 70.0f,
+                                       panelRight - 12.0f, 111.0f,
+                                       12, 19, 32, 0xF0);
+            DragonLRRosterDraw_AddFrame(&spriteCount, panelX + 12.0f, 70.0f,
+                                        panelRight - 12.0f, 111.0f, 1.2f,
+                                        side == 0 ? 80 : 184,
+                                        side == 0 ? 170 : 150,
+                                        side == 0 ? 240 : 82);
+
+            snprintf(spentText, sizeof(spentText), "%d", sv->teamCost);
+            snprintf(limitText, sizeof(limitText), "%d", view->dpMax);
+            gFontStyle.scaleX = 0.38f;
+            gFontStyle.scaleY = 0.38f;
+            gFontStyle.align = FONT_ALIGN_CENTER;
+            gFontStyle.color = 0xFFFFD080;
+            Font_PrintAsciiAt((s32)(panelX + 70.0f), 83, "DP GASTADOS");
+            Font_PrintAsciiAt((s32)(panelX + 178.0f), 83, "LIMITE DP");
+
+            gFontStyle.scaleX = 0.72f;
+            gFontStyle.scaleY = 0.72f;
+            gFontStyle.color = statusColor;
+            Font_PrintAsciiAt((s32)(panelX + 70.0f), 104, spentText);
+            gFontStyle.color = 0xFFFFFFFF;
+            Font_PrintAsciiAt((s32)(panelX + 178.0f), 104, limitText);
+
             if (sv->canSelectCandidate == 0) {
+                gFontStyle.scaleX = 0.34f;
+                gFontStyle.scaleY = 0.34f;
                 gFontStyle.color = 0xFFFF8080;
-                Font_PrintAsciiAt((s32)(panelX + 124.0f), 380,
+                Font_PrintAsciiAt((s32)(panelX + 124.0f), 116,
                                   "COSTO EXCEDIDO");
             }
         } else {
