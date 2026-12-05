@@ -26,6 +26,8 @@ typedef struct DragonLRRosterCellView {
 typedef struct DragonLRRosterMemberView {
     s32 character;
     s32 form;
+    s32 formCount;
+    s32 forms[7];
     s32 costume;
     s32 itemSet;
     s32 cost;       /* -1 when the source selector does not expose a per-member cost */
