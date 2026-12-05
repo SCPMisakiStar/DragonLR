@@ -1425,11 +1425,9 @@ static void vk_frame_end(void) {
         previousFrameNs = now;
     }
     if (apiLog < 0) {
-#if defined(BT3_ANDROID)
-        apiLog = getenv("BT3_GPU_API_LOG") == NULL || atoi(getenv("BT3_GPU_API_LOG")) != 0;
-#else
+        /* Per-call API timing is diagnostic: leave it off in normal Android play to avoid
+           a counter/branch on every Vulkan binding and draw; BT3_GPU_API_LOG=1 enables it. */
         apiLog = getenv("BT3_GPU_API_LOG") != NULL && atoi(getenv("BT3_GPU_API_LOG")) != 0;
-#endif
     }
 #define BT3_API_CALL(slot, ...) do { \
         if (apiLog) { \
