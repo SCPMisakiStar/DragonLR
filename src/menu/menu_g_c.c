@@ -5,6 +5,8 @@
 #ifdef PORT
 extern void Port_MenuPage(int screen); /* port/src/gs_marker.c: widescreen menus */
 extern void TeamSel_DebugDraw(void); /* temporary Battle PD diagnostics */
+extern int Port_DmaVif1Pending(void);
+extern u32 Port_DmaVif1TransferCount(void);
 extern void Port_MenuFill(int on);
 extern int Port_MenuPart(int part);
 extern void Port_MenuDuelSettings(int on);
@@ -995,6 +997,8 @@ s32 DuelMenu_Run(s32 section) {
     s32 result = 1;
 #ifdef PORT
     s32 debugFirstFrame = 1;
+    s32 debugFirstFramePending = 0;
+    u32 debugFirstFrameTransferCount = 0;
     TeamSel_DebugEvent("DuelMenu_Run: entered");
 #endif
 
@@ -1030,8 +1034,21 @@ s32 DuelMenu_Run(s32 section) {
         Dma_Flush();
 #ifdef PORT
         if (debugFirstFrame) {
-            TeamSel_DebugEvent("DuelMenu_Run: first frame flushed");
+            char msg[128];
+            debugFirstFrameTransferCount = Port_DmaVif1TransferCount();
+            debugFirstFramePending = Port_DmaVif1Pending();
+            sprintf(msg, "DUEL first flush: pending=%d transfers=%u",
+                    debugFirstFramePending, (unsigned)debugFirstFrameTransferCount);
+            TeamSel_DebugEvent(msg);
             debugFirstFrame = 0;
+        } else if (debugFirstFramePending) {
+            char msg[128];
+            u32 now = Port_DmaVif1TransferCount();
+            sprintf(msg, "DUEL first-list completion check: delta=%u pending=%d total=%u",
+                    (unsigned)(now - debugFirstFrameTransferCount),
+                    Port_DmaVif1Pending(), (unsigned)now);
+            TeamSel_DebugEvent(msg);
+            debugFirstFramePending = 0;
         }
 #endif
         File_Stub264D90();
