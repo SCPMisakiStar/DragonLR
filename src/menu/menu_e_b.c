@@ -1361,15 +1361,36 @@ void TeamSel_Draw(void) {
         Flash_Draw(&gTeamSel->flash[i]);
     }
 #endif
-    if (!(gTeamSel->flags & TEAMSEL_STAGE)) {
-        DragonLRRosterView rosterView;
-        DragonLRRosterView_FromTeamSel(&rosterView, gTeamSel);
-        DragonLRRosterDraw_Draw(&rosterView);
-    }
     Font_FlushAll();
     IconWin_Draw();
-    ItemPanel_Draw(0);
-    ItemPanel_Draw(1);
+    if (!(gTeamSel->flags & TEAMSEL_STAGE)) {
+        s32 modernPanelOpen =
+            gTeamSel->side[0]->state == TEAMSEL_ST_PANEL ||
+            gTeamSel->side[1]->state == TEAMSEL_ST_PANEL;
+
+        if (modernPanelOpen) {
+            /* Draw the original panel first to preserve its update/render side
+               effects, then cover it with the modern read-only presentation. */
+            ItemPanel_Draw(0);
+            ItemPanel_Draw(1);
+            {
+                DragonLRRosterView rosterView;
+                DragonLRRosterView_FromTeamSel(&rosterView, gTeamSel);
+                DragonLRRosterDraw_Draw(&rosterView);
+            }
+            Font_FlushAll();
+        } else {
+            DragonLRRosterView rosterView;
+            DragonLRRosterView_FromTeamSel(&rosterView, gTeamSel);
+            DragonLRRosterDraw_Draw(&rosterView);
+            Font_FlushAll();
+            ItemPanel_Draw(0);
+            ItemPanel_Draw(1);
+        }
+    } else {
+        ItemPanel_Draw(0);
+        ItemPanel_Draw(1);
+    }
     ItemHelp_Draw(gTeamSel->help);
 #ifdef PORT
     Port_MenuPage(0);
