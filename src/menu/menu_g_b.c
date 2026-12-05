@@ -16,6 +16,9 @@ extern int Port_NetLobbyOwnerSide(void); /* port/src/gs/net.c: in a lobby's matc
 extern s32 DuelMenu_Run(s32 section); /* 0x356090 (next chunk): the duel menu's frame loop */
 extern s32 CharSel_Run(s32 section);  /* 0x348710: one-on-one character select; writes the battle setup */
 extern s32 TeamSel_Run(s32 section);  /* 0x351508: team character select (team and DP battles); writes the battle setup */
+#ifdef PORT
+extern void TeamSel_DebugEvent(const char *message);
+#endif
 
 s32 Duel_Mode41(s32 arg);
 
@@ -31,6 +34,9 @@ s32 Duel_Main(void) {
     do {
         switch (gProgress->mode) {
         case 38:
+#ifdef PORT
+            TeamSel_DebugEvent("Duel_Main: enter mode 38");
+#endif
             if (!bgm) {
                 bgm = 1;
                 Bgm_Play(DUEL_BGM);
@@ -67,6 +73,9 @@ s32 Duel_Main(void) {
             }
             break;
         case 40:
+#ifdef PORT
+            TeamSel_DebugEvent("Duel_Main: calling TeamSel_Run");
+#endif
             if (TeamSel_Run(2)) {
                 Adx_StopAll();
                 bgm = 0;
