@@ -8,7 +8,7 @@
 #include <string.h>
 #include <stdint.h>
 #include "imgui.h"
-#include "imgui_internal.h" // ImGuiTabBar: the settings window as wide as its tabs
+// Settings uses a custom in-game navigation layout rather than desktop tab chrome.
 #include "imgui_impl_sdl3.h"
 #include "imgui_impl_sdlgpu3.h"
 #include "imgui_impl_opengl3.h"
@@ -471,35 +471,39 @@ static void ui_scale_apply(void) {
 static void style() {
     ImGuiStyle &st = ImGui::GetStyle();
     ImGui::StyleColorsDark();
-    st.WindowRounding = 10.0f;
-    st.FrameRounding = 6.0f;
-    st.GrabRounding = 6.0f;
-    st.TabRounding = 6.0f;
-    st.PopupRounding = 6.0f;
-    st.WindowPadding = ImVec2(18.0f, 16.0f);
-    st.FramePadding = ImVec2(10.0f, 6.0f);
-    st.ItemSpacing = ImVec2(10.0f, 9.0f);
+    st.WindowRounding = 14.0f;
+    st.ChildRounding = 10.0f;
+    st.FrameRounding = 7.0f;
+    st.GrabRounding = 7.0f;
+    st.TabRounding = 7.0f;
+    st.PopupRounding = 9.0f;
+    st.ScrollbarRounding = 8.0f;
+    st.WindowPadding = ImVec2(20.0f, 18.0f);
+    st.ChildBorderSize = 0.0f;
+    st.FramePadding = ImVec2(12.0f, 8.0f);
+    st.ItemSpacing = ImVec2(10.0f, 10.0f);
     st.WindowBorderSize = 0.0f;
-    st.WindowTitleAlign = ImVec2(0.5f, 0.5f);
+    st.WindowTitleAlign = ImVec2(0.0f, 0.5f);
     ImVec4 *c = st.Colors;
-    const ImVec4 accent(0.96f, 0.55f, 0.13f, 1.0f), accentDim(0.96f, 0.55f, 0.13f, 0.55f);
-    c[ImGuiCol_WindowBg] = ImVec4(0.07f, 0.08f, 0.11f, 0.96f);
-    c[ImGuiCol_TitleBg] = c[ImGuiCol_TitleBgActive] = ImVec4(0.10f, 0.12f, 0.17f, 1.0f);
-    c[ImGuiCol_FrameBg] = ImVec4(0.15f, 0.17f, 0.23f, 1.0f);
-    c[ImGuiCol_FrameBgHovered] = ImVec4(0.21f, 0.24f, 0.32f, 1.0f);
-    c[ImGuiCol_FrameBgActive] = ImVec4(0.26f, 0.29f, 0.38f, 1.0f);
-    c[ImGuiCol_Button] = ImVec4(0.17f, 0.20f, 0.27f, 1.0f);
-    c[ImGuiCol_ButtonHovered] = accentDim;
-    c[ImGuiCol_ButtonActive] = accent;
-    c[ImGuiCol_CheckMark] = c[ImGuiCol_SliderGrab] = c[ImGuiCol_SliderGrabActive] = accent;
-    c[ImGuiCol_Header] = ImVec4(0.96f, 0.55f, 0.13f, 0.30f);
-    c[ImGuiCol_HeaderHovered] = accentDim;
-    c[ImGuiCol_HeaderActive] = accent;
-    c[ImGuiCol_Tab] = ImVec4(0.13f, 0.15f, 0.20f, 1.0f);
-    c[ImGuiCol_TabHovered] = accentDim;
-    c[ImGuiCol_TabSelected] = ImVec4(0.96f, 0.55f, 0.13f, 0.80f);
-    c[ImGuiCol_PopupBg] = ImVec4(0.09f, 0.10f, 0.14f, 0.98f);
-    c[ImGuiCol_TableRowBgAlt] = ImVec4(1.0f, 1.0f, 1.0f, 0.03f);
+    const ImVec4 gold(0.96f, 0.61f, 0.20f, 1.0f), goldSoft(0.96f, 0.61f, 0.20f, 0.32f);
+    c[ImGuiCol_WindowBg] = ImVec4(0.035f, 0.045f, 0.070f, 0.975f);
+    c[ImGuiCol_ChildBg] = ImVec4(0.055f, 0.067f, 0.095f, 0.96f);
+    c[ImGuiCol_TitleBg] = c[ImGuiCol_TitleBgActive] = ImVec4(0.055f, 0.070f, 0.105f, 1.0f);
+    c[ImGuiCol_FrameBg] = ImVec4(0.105f, 0.125f, 0.165f, 1.0f);
+    c[ImGuiCol_FrameBgHovered] = ImVec4(0.16f, 0.18f, 0.23f, 1.0f);
+    c[ImGuiCol_FrameBgActive] = ImVec4(0.21f, 0.20f, 0.20f, 1.0f);
+    c[ImGuiCol_Button] = ImVec4(0.10f, 0.12f, 0.16f, 1.0f);
+    c[ImGuiCol_ButtonHovered] = goldSoft;
+    c[ImGuiCol_ButtonActive] = gold;
+    c[ImGuiCol_CheckMark] = c[ImGuiCol_SliderGrab] = c[ImGuiCol_SliderGrabActive] = gold;
+    c[ImGuiCol_Header] = goldSoft;
+    c[ImGuiCol_HeaderHovered] = ImVec4(0.96f, 0.61f, 0.20f, 0.48f);
+    c[ImGuiCol_HeaderActive] = gold;
+    c[ImGuiCol_Tab] = ImVec4(0.09f, 0.11f, 0.15f, 1.0f);
+    c[ImGuiCol_TabHovered] = goldSoft;
+    c[ImGuiCol_TabSelected] = ImVec4(0.96f, 0.61f, 0.20f, 0.78f);
+    c[ImGuiCol_PopupBg] = ImVec4(0.055f, 0.065f, 0.09f, 0.99f);
+    c[ImGuiCol_TableRowBgAlt] = ImVec4(1.0f, 1.0f, 1.0f, 0.035f);
     sBaseStyle = st;
     sUiScale = 1.0f;
 }
@@ -1301,15 +1305,6 @@ static const char *pad_source_name(int src) {
     if (src < (int)(sizeof(names) / sizeof(names[0]))) { return names[src]; }
     snprintf(other, sizeof(other), "Button %d", src);
     return other;
-}
-
-static bool tab(const char *label, int index) {
-    ImGuiTabItemFlags flags = sForceTab == index ? ImGuiTabItemFlags_SetSelected : 0;
-    bool on = ImGui::BeginTabItem(label, NULL, flags);
-    if (on && sForceTab < 0) {
-        sTab = index;
-    }
-    return on;
 }
 
 static void video_tab(PortVideo &v) {
@@ -2332,15 +2327,88 @@ static void build(void) {
         sForceTab = (sTab + (ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false) ? 9 : 1)) % 10;
         sPadTab = true;
     }
+    if (sForceTab >= 0) {
+        sTab = sForceTab;
+    }
     ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    // (760 high where the picture has the room: the Controls tab's sticks and its list of bindings together)
-    { // (a large "Menu size" in a small window: no larger than the window)
-        float sw = U(640.0f), sh = io.DisplaySize.y >= U(800.0f) ? U(760.0f) : U(600.0f);
+    {
+        float sw = U(1080.0f), sh = U(760.0f);
         ImGui::SetNextWindowSize(ImVec2(sw < io.DisplaySize.x * 0.96f ? sw : io.DisplaySize.x * 0.96f,
                                         sh < io.DisplaySize.y * 0.94f ? sh : io.DisplaySize.y * 0.94f), ImGuiCond_Appearing);
     }
-    if (ImGui::Begin("Settings", &open, ImGuiWindowFlags_NoCollapse)) {
+    if (ImGui::Begin("Settings", &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoTitleBar)) {
         PortLobbyView lv;
+        const char *sectionNames[10] = {"VIDEO", "EFFECTS", "AUDIO", "INTERFACE", "CONTROLS",
+                                        "CHEATS", "MISCELLANEOUS", "ONLINE", "MODS", "TECH"};
+        const char *sectionHints[10] = {"Display and rendering", "Visual quality", "Sound settings", "HUD and menus",
+                                        "Keyboard and controller", "Gameplay options", "Other options", "Network play",
+                                        "Community content", "Diagnostics"};
+        if (ImGui::BeginChild("settings_header", ImVec2(0.0f, U(76.0f)), ImGuiChildFlags_None)) {
+            ImGui::TextColored(ImVec4(1.0f, 0.70f, 0.30f, 1.0f), "DRAGON BALL Z");
+            ImGui::SameLine(0.0f, U(12.0f));
+            ImGui::TextUnformatted("SETTINGS");
+            ImGui::SameLine();
+            ImGui::TextDisabled("   Customize your game");
+            ImGui::SameLine(ImGui::GetWindowWidth() - U(48.0f));
+            if (ImGui::Button("X", ImVec2(U(34.0f), U(32.0f)))) open = false;
+            ImGui::Separator();
+        }
+        ImGui::EndChild();
+        if (inLobby) { // (the lobby controls stay available above the settings pages)
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextColored(ImVec4(1.0f, 0.78f, 0.35f, 1.0f), "LOBBY  %s", lv.code);
+            if (lv.owner) {
+                ImGui::SameLine();
+                if (ImGui::Button("Back to the lobby")) { Port_LobbyDo(LOBBY_BACK, 0, 0); open = false; }
+                ImGui::SetItemTooltip("Ends the match for everyone: all go back to the lobby window, where the rules can be changed.");
+            }
+            ImGui::SameLine();
+            if (ImGui::Button(lv.owner ? "Close the lobby" : "Leave the lobby")) {
+                Port_LobbyDo(LOBBY_LEAVE, 0, 0); open = false;
+            }
+            ImGui::SetItemTooltip(lv.owner ? "Ends the match and the lobby for everyone." : "Back to the main menu. A player leaving ends the match; a player leaving ends the match; a spectator leaving changes nothing for the others.");
+            ImGui::Separator();
+        }
+        if (Port_NetSpectating()) {
+            ImGui::TextColored(ImVec4(1.0f, 0.78f, 0.35f, 1.0f), "SPECTATING  %s vs %s", Port_NetName(0), Port_NetName(1));
+            ImGui::SameLine();
+            if (ImGui::Button("Change view")) spec_view_next();
+            ImGui::SetItemTooltip("Player 1's view, player 2's, or both (split screen). Also V or R1 while watching.");
+            if (!inLobby) {
+                ImGui::SameLine();
+                if (ImGui::Button("Stop watching")) { Port_NetSpecLeave(); open = false; }
+            }
+            ImGui::TextDisabled("View: %s", spec_view_name(Port_NetSpecView()));
+            ImGui::Separator();
+        }
+        update_panel();
+        ImGui::BeginChild("settings_layout", ImVec2(0.0f, -ImGui::GetFrameHeightWithSpacing() - ImGui::GetStyle().ItemSpacing.y),
+                          ImGuiChildFlags_NavFlattened);
+        ImGui::BeginChild("settings_navigation", ImVec2(U(190.0f), 0.0f), ImGuiChildFlags_NavFlattened);
+        ImGui::TextDisabled("GAME OPTIONS");
+        ImGui::Spacing();
+        for (int n = 0; n < 10; n++) {
+            ImGui::PushID(n);
+            bool selected = sTab == n;
+            if (selected) {
+                ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.96f, 0.61f, 0.20f, 0.23f));
+                ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.78f, 0.43f, 1.0f));
+            }
+            if (ImGui::Selectable(sectionNames[n], &selected, ImGuiSelectableFlags_SpanAvailWidth, ImVec2(0.0f, U(42.0f)))) {
+                sTab = n;
+                sForceTab = -1;
+            }
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", sectionHints[n]);
+            if (selected) ImGui::PopStyleColor(2);
+            ImGui::PopID();
+        }
+        ImGui::EndChild();
+        ImGui::SameLine(0.0f, U(14.0f));
+        ImGui::BeginChild("settings_content", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders);
+        ImGui::TextColored(ImVec4(1.0f, 0.72f, 0.35f, 1.0f), "%s", sectionNames[sTab]);
+        ImGui::TextDisabled("%s", sectionHints[sTab]);
+        ImGui::Separator();
+        ImGui::Spacing();
         bool inLobby = Port_LobbyView(&lv) && lv.inMatch;
         if (inLobby) { // a lobby's match: the ways back (the owner: for everyone) and out
             ImGui::AlignTextToFramePadding();
@@ -2380,62 +2448,43 @@ static void build(void) {
             ImGui::Separator();
         }
         update_panel();
-        // the tabs in a region of their own, above a last line that is always there
-        ImGui::BeginChild("body", ImVec2(0.0f, -ImGui::GetFrameHeightWithSpacing() - ImGui::GetStyle().ItemSpacing.y), ImGuiChildFlags_NavFlattened);
-        if (ImGui::BeginTabBar("tabs")) {
-            if (tab("Video", 0)) { video_tab(v); ImGui::EndTabItem(); }
-            if (tab("Effects", 1)) { effects_tab(v); ImGui::EndTabItem(); }
-            if (tab("Audio", 2)) { audio_tab(v); ImGui::EndTabItem(); }
-            if (tab("UI", 3)) { ui_tab(v); ImGui::EndTabItem(); }
-            if (tab("Controls", 4)) {
-                bool cs = Port_ClashSquare() != 0;
-                if (ImGui::Checkbox("Clashes: Square counts as a direction", &cs)) {
-                    Port_ClashSquareSet(cs);
-                }
-                ImGui::SetItemTooltip("In a clash of two beams or two rushes the game counts newly pressed directions:\n"
-                                      "turning the stick, or tapping the d-pad. With this on, each press of Square\n"
-                                      "counts as one of them while the clash lasts, as a tap of the d-pad does.\n"
-                                      "It only changes your own pad, so it can be used in online play.");
-                if (cs) {
-                    static const int kQuarters[] = {4, 6, 7, 8, 9};
-                    static const char *const kWorth[] = {"1", "1.5", "1.75", "2", "2.25"};
-                    int at = 4;
-                    for (int i = 0; i < 5; i++) {
-                        if (kQuarters[i] == Port_ClashSquareX()) {
-                            at = i;
-                        }
-                    }
-                    ImGui::SameLine();
-                    ImGui::SetNextItemWidth(U(80.0f));
-                    if (ImGui::Combo("per press", &at, kWorth, 5)) {
-                        Port_ClashSquareXSet(kQuarters[at]);
-                    }
-                    ImGui::SetItemTooltip("What one press of Square is worth. The d-pad has four buttons to tap in turn and the\n"
-                                          "stick four directions a turn; Square is one button. 1 is a single d-pad tap.\n"
-                                          "Never more than one a frame, which is the most the game counts from any pad.");
-                }
-                ImGui::Separator();
-                controls_tab();
-                ImGui::EndTabItem();
+        switch (sTab) {
+        case 0: video_tab(v); break;
+        case 1: effects_tab(v); break;
+        case 2: audio_tab(v); break;
+        case 3: ui_tab(v); break;
+        case 4: {
+            bool cs = Port_ClashSquare() != 0;
+            if (ImGui::Checkbox("Clashes: Square counts as a direction", &cs)) Port_ClashSquareSet(cs);
+            ImGui::SetItemTooltip("In a clash of two beams or two rushes the game counts newly pressed directions:\n"
+                                  "turning the stick, or tapping the d-pad. With this on, each press of Square\n"
+                                  "counts as one of them while the clash lasts, as a tap of the d-pad does.\n"
+                                  "It only changes your own pad, so it can be used in online play.");
+            if (cs) {
+                static const int kQuarters[] = {4, 6, 7, 8, 9};
+                static const char *const kWorth[] = {"1", "1.5", "1.75", "2", "2.25"};
+                int at = 4;
+                for (int i = 0; i < 5; i++) if (kQuarters[i] == Port_ClashSquareX()) at = i;
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(U(80.0f));
+                if (ImGui::Combo("per press", &at, kWorth, 5)) Port_ClashSquareXSet(kQuarters[at]);
+                ImGui::SetItemTooltip("What one press of Square is worth. The d-pad has four buttons to tap in turn and the\n"
+                                      "stick four directions a turn; Square is one button. 1 is a single d-pad tap.\n"
+                                      "Never more than one a frame, which is the most the game counts from any pad.");
             }
-            if (tab("Cheats", 5)) { cheats_tab(); ImGui::EndTabItem(); }
-            if (tab("Misc", 6)) { misc_tab(); ImGui::EndTabItem(); }
-            if (tab("Online", 7)) { online_tab(); ImGui::EndTabItem(); }
-            if (tab("Mods", 8)) { ModsUi_Tab(); ImGui::EndTabItem(); }
-            if (tab("Tech", 9)) { tech_tab(); ImGui::EndTabItem(); }
-            { // the window as wide as its row of tabs needs, at the menu's size (all in sight, none squeezed)
-                ImGuiTabBar *bar = ImGui::GetCurrentContext()->CurrentTabBar;
-                ImGuiWindow *win = ImGui::FindWindowByName("Settings"); // (the tabs' content is a child: the window itself)
-                float need = bar != NULL && bar->WidthAllTabsIdeal > 0.0f ? bar->WidthAllTabsIdeal - bar->BarRect.GetWidth() : 0.0f;
-                if (win != NULL && need > 0.5f) {
-                    float w = win->Size.x + need + U(2.0f), most = io.DisplaySize.x * 0.96f;
-                    ImGui::SetWindowSize("Settings", ImVec2(w < most ? w : most, win->Size.y));
-                }
-            }
-            ImGui::EndTabBar();
+            ImGui::Separator();
+            controls_tab();
+            break;
         }
-        ImGui::EndChild();
-        if (sPadTab) { // (a tab chosen with the shoulder buttons)
+        case 5: cheats_tab(); break;
+        case 6: misc_tab(); break;
+        case 7: online_tab(); break;
+        case 8: ModsUi_Tab(); break;
+        case 9: tech_tab(); break;
+        }
+        ImGui::EndChild(); // settings_content
+        ImGui::EndChild(); // settings_layout
+        if (sPadTab) {
             sPadTab = false;
             sTab = sForceTab;
             sForceTab = -1;
@@ -2443,12 +2492,10 @@ static void build(void) {
             sForceTab = -1;
         }
         ImGui::Separator();
-        if (ImGui::Button("Exit game")) {
-            Ui_QuitAsk();
-        }
+        if (ImGui::Button("Exit game")) Ui_QuitAsk();
         if ((io.BackendFlags & ImGuiBackendFlags_HasGamepad) != 0) {
             ImGui::SameLine();
-            ImGui::TextDisabled("D-pad: move   Cross / A: choose   Circle / B: back   L1 / R1: tab");
+            ImGui::TextDisabled("D-pad: navigate   A / Cross: select   B / Circle: back   L1 / R1: section");
         }
     }
     ImGui::End();
