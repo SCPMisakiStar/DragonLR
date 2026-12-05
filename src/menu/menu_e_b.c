@@ -156,7 +156,7 @@ static void TeamSel_DebugSample(void)
     sTsDbgPrevPad = gPad[0].gamePressed;
 }
 
-static void TeamSel_DebugDraw(void)
+void TeamSel_DebugDraw(void)
 {
     FontStyle saved = gFontStyle;
     char line[96];
@@ -2559,7 +2559,17 @@ s32 TeamSel_Run(s32 section) {
         }
         BattleSetup_Finish();
     }
+#ifdef PORT
+    TeamSel_DebugEvent("TeamSel_Term begin");
+#endif
     TeamSel_Term();
     Dma_ResetBuffers();
+#ifdef PORT
+    {
+        char msg[96];
+        sprintf(msg, "TeamSel_Run returned result=%d", result);
+        TeamSel_DebugEvent(msg);
+    }
+#endif
     return result;
 }
