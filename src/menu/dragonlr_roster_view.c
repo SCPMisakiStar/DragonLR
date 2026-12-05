@@ -123,7 +123,8 @@ void DragonLRRosterView_FromCharSel(DragonLRRosterView *view, const CharSel *sel
     }
 }
 
-void DragonLRRosterView_FromTeamSel(DragonLRRosterView *view, const TeamSel *selector)
+void DragonLRRosterView_FromTeamSel(DragonLRRosterView *view, const TeamSel *selector,
+                                    const DragonLRRosterState *gridState)
 {
     s32 side;
     s32 member;
@@ -142,6 +143,11 @@ void DragonLRRosterView_FromTeamSel(DragonLRRosterView *view, const TeamSel *sel
     view->mode = selector->battleType == 2
         ? DRAGONLR_ROSTER_MODE_DP
         : DRAGONLR_ROSTER_MODE_TEAM;
+    if (gridState != NULL && gridState->initialized) {
+        view->visibleRows = gridState->visibleRows;
+        view->topRow = gridState->topRow;
+        view->lastMovedSide = gridState->lastMovedPlayer;
+    }
     view->players = selector->players;
     view->dpMax = selector->dpMax;
     view->chipPack = selector->chipPack;
@@ -173,9 +179,18 @@ void DragonLRRosterView_FromTeamSel(DragonLRRosterView *view, const TeamSel *sel
         target->memberCount = source->memberCount;
         target->character = source->chara;
         target->teamCost = source->cost;
-        target->cells = (const DragonLRRosterCellView *)selector->cells[side];
-        target->cellCount = selector->cellCount[side];
-        target->rowCount = selector->rows[side];
+        target->cells = gridState != NULL && gridState->initialized
+            ? (const DragonLRRosterCellView *)gridState->cells
+            : (const DragonLRRosterCellView *)selector->cells[side];
+        target->cellCount = gridState != NULL && gridState->initialized
+            ? gridState->cellCount : selector->cellCount[side];
+        target->rowCount = gridState != NULL && gridState->initialized
+            ? gridState->rowCount : selector->rows[side];
+        if (gridState != NULL && gridState->initialized) {
+            target->cursorIndex = DragonLRRosterState_GetCursor(gridState, side);
+            target->topRow = gridState->topRow;
+            target->visibleRows = gridState->visibleRows;
+        }
         if (view->mode == DRAGONLR_ROSTER_MODE_DP && selector->cells[side] != NULL) {
             s32 cellIndex;
             for (cellIndex = 0; cellIndex < target->cellCount && cellIndex < 165; cellIndex++) {
@@ -189,17 +204,19 @@ void DragonLRRosterView_FromTeamSel(DragonLRRosterView *view, const TeamSel *sel
         }
         if (source->cur >= 0 && source->cur < TS_MEMBER_MAX) {
             s32 activeRow = source->member[source->cur].row;
-            target->cursorIndex = activeRow * TS_COLS + source->member[source->cur].col;
-            target->topRow = activeRow >= target->visibleRows
-                ? activeRow - target->visibleRows + 1 : 0;
-            if (target->topRow > target->rowCount - target->visibleRows) {
-                target->topRow = target->rowCount - target->visibleRows;
-            }
-            if (target->topRow < 0) {
-                target->topRow = 0;
-            }
-            if (view->activeSide == side) {
-                view->topRow = target->topRow;
+            if (gridState == NULL || !gridState->initialized) {
+                target->cursorIndex = activeRow * TS_COLS + source->member[source->cur].col;
+                target->topRow = activeRow >= target->visibleRows
+                    ? activeRow - target->visibleRows + 1 : 0;
+                if (target->topRow > target->rowCount - target->visibleRows) {
+                    target->topRow = target->rowCount - target->visibleRows;
+                }
+                if (target->topRow < 0) {
+                    target->topRow = 0;
+                }
+                if (view->activeSide == side) {
+                    view->topRow = target->topRow;
+                }
             }
         }
         target->colorCount = selector->colorCount[side];
