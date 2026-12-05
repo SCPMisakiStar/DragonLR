@@ -3,6 +3,8 @@
 #include "menu/menu_f.h"
 #include "menu/dragonlr_roster_view.h"
 #include "menu/dragonlr_roster_draw.h"
+#include "menu/dragonlr_roster_state.h"
+#include "menu/dragonlr_roster_grid.h"
 #include "sys/pad.h"
 #include "sys/save.h"
 #ifdef PORT
@@ -352,6 +354,45 @@ void TeamSel_RequestFace(s32 side) {
     gTeamSel->side[side]->flags |= TEAMSEL_SIDE_FACE_CHANGE;
 }
 
+/* Team and DP share one modern character grid. The two cursors remain
+   independent; TsMember continues to own each fighter's saved grid position. */
+static DragonLRRosterState sTeamModernGridState;
+
+static void TeamSel_ModernGridSyncCursor(s32 side)
+{
+    TeamSelSide *teamSide = gTeamSel->side[side];
+    s32 cellIndex;
+
+    if (teamSide == NULL || teamSide->cur < 0 || teamSide->cur >= TS_MEMBER_MAX) {
+        return;
+    }
+    cellIndex = teamSide->member[teamSide->cur].row * TS_COLS +
+                teamSide->member[teamSide->cur].col;
+    (void)DragonLRRosterState_SetCursor(&sTeamModernGridState, side, cellIndex);
+}
+
+static s32 TeamSel_ModernGridMove(s32 side, s32 direction)
+{
+    TeamSelSide *teamSide = gTeamSel->side[side];
+    TsMember *member;
+    s32 cellIndex;
+
+    if (teamSide == NULL || teamSide->cur < 0 || teamSide->cur >= TS_MEMBER_MAX ||
+        !DragonLRRosterState_Move(&sTeamModernGridState, side, direction)) {
+        return 0;
+    }
+    member = &teamSide->member[teamSide->cur];
+    cellIndex = DragonLRRosterState_GetCursor(&sTeamModernGridState, side);
+    if (cellIndex < 0 || cellIndex >= gTeamSel->cellCount[side]) {
+        return 0;
+    }
+    member->row = cellIndex / TS_COLS;
+    member->col = cellIndex % TS_COLS;
+    teamSide->chara = gTeamSel->cells[side][cellIndex].id;
+    TeamSel_RequestFace(side);
+    return 1;
+}
+
 /* One step of the background loader of the stage picture. */
 void TeamSel_UpdateStageLoad(void) {
     MTexRes *res;
@@ -647,8 +688,7 @@ void TeamSel_Init(s32 section) {
     gTeamSel->stageIds = (s32 *)(MPACK_AT(gTeamSel->res, 39) + 0x10);
     gTeamSel->stageCount = TS_PACK_WORD(gTeamSel->res, 39);
     StgGrid_ApplyUnlocks(&gTeamSel->stageCount, gTeamSel->stageIds);
-#ifdef PORT
-    {
+#ifdef PORT    {
         /* PC build: the stages added from outside the disc, after the disc's, as in the duel's select (menu_c_e.c,
            which has the notes; this screen's list had been left without them: they were not offered in team and
            DP battles). After the save's unlocks; nothing of them is looked up in the save or written to it. Not in
@@ -1297,8 +1337,7 @@ void TeamSel_Draw(void) {
                 } else {
                     Flash_ClipSetFlags(flash, &ref, 2, 0);
                 }
-            } else {
-                sprintf(name2, "mc_chara_%03d", j);
+            } else {                sprintf(name2, "mc_chara_%03d", j);
                 Flash_FindLabel(flash, name, name2, &ref);
                 if (chara < TS_RANDOM) {
                     Flash_ClipSetColor(flash, &ref, TeamSel_IsCharaFree(i, chara) ? 1.0f : 0.4f);
@@ -1375,13 +1414,13 @@ void TeamSel_Draw(void) {
             ItemPanel_Draw(1);
             {
                 DragonLRRosterView rosterView;
-                DragonLRRosterView_FromTeamSel(&rosterView, gTeamSel);
+                DragonLRRosterView_FromTeamSel(&rosterView, gTeamSel, &sTeamModernGridState);
                 DragonLRRosterDraw_Draw(&rosterView);
             }
             Font_FlushAll();
         } else {
             DragonLRRosterView rosterView;
-            DragonLRRosterView_FromTeamSel(&rosterView, gTeamSel);
+            DragonLRRosterView_FromTeamSel(&rosterView, gTeamSel, &sTeamModernGridState);
             DragonLRRosterDraw_Draw(&rosterView);
             Font_FlushAll();
             ItemPanel_Draw(0);
@@ -1652,46 +1691,35 @@ f32 TeamSel_Input(s32 *result) {
             case TEAMSEL_ST_GRID:
                 if (gPad[i].gameRepeat & 1) {
                     TeamSel_ClipGoto(CUR_N + 3, CUR_N, TEAMSEL_CLIP_CHIP, "fl_off_start");
-                    ChrGrid_MoveLeft(gTeamSel->cells[CUR_N], &CUR_MEMBER.col, CUR_MEMBER.row);
-                    TeamSel_ClipGoto(CUR_N + 3, CUR_N, TEAMSEL_CLIP_CHIP, "fl_on_start");
-                    CUR_SIDE->chara = CUR_SIDE->chip[0][CUR_MEMBER.col];
-                    TeamSel_RequestFace(CUR_N);
-                    Snd_PlaySe(2, 0);
+                    if (TeamSel_ModernGridMove(CUR_N, DRAGONLR_ROSTER_MOVE_LEFT)) {
+                        TeamSel_ClipGoto(CUR_N + 3, CUR_N, TEAMSEL_CLIP_CHIP, "fl_on_start");
+                        Snd_PlaySe(2, 0);
+                    }
                 } else if (gPad[i].gameRepeat & 2) {
                     TeamSel_ClipGoto(CUR_N + 3, CUR_N, TEAMSEL_CLIP_CHIP, "fl_off_start");
-                    ChrGrid_MoveRight(gTeamSel->cells[CUR_N], &CUR_MEMBER.col, CUR_MEMBER.row);
-                    TeamSel_ClipGoto(CUR_N + 3, CUR_N, TEAMSEL_CLIP_CHIP, "fl_on_start");
-                    CUR_SIDE->chara = CUR_SIDE->chip[0][CUR_MEMBER.col];
-                    TeamSel_RequestFace(CUR_N);
-                    Snd_PlaySe(2, 0);
-                } else if (gPad[i].gameRepeat & 8) {
-                    if (gTeamSel->rows[CUR_N] < 2) {
-                        continue;
+                    if (TeamSel_ModernGridMove(CUR_N, DRAGONLR_ROSTER_MOVE_RIGHT)) {
+                        TeamSel_ClipGoto(CUR_N + 3, CUR_N, TEAMSEL_CLIP_CHIP, "fl_on_start");
+                        Snd_PlaySe(2, 0);
                     }
+                } else if (gPad[i].gameRepeat & 8) {
                     Flash_GotoLabel(&gTeamSel->flash[CUR_N + 3], "fl_reel_down", 1);
                     CUR_SIDE->mask = 1;
                     TeamSel_ClipGoto(CUR_N + 3, CUR_N, TEAMSEL_CLIP_CHIP, "fl_off_start");
-                    ChrGrid_MoveUp(gTeamSel->cells[CUR_N], &CUR_MEMBER.col, &CUR_MEMBER.row, gTeamSel->rows[CUR_N]);
-                    TeamSel_ClipGoto(CUR_N + 3, CUR_N, TEAMSEL_CLIP_CHIP, "fl_on_start");
-                    TeamSel_SetChips(CUR_N);
-                    CUR_SIDE->chara = CUR_SIDE->chip[0][CUR_MEMBER.col];
-                    TeamSel_RequestFace(CUR_N);
-                    Snd_PlaySe(2, 2);
-                } else if (gPad[i].gameRepeat & 4) {
-                    if (gTeamSel->rows[CUR_N] < 2) {
-                        continue;
+                    if (TeamSel_ModernGridMove(CUR_N, DRAGONLR_ROSTER_MOVE_UP)) {
+                        TeamSel_ClipGoto(CUR_N + 3, CUR_N, TEAMSEL_CLIP_CHIP, "fl_on_start");
+                        TeamSel_SetChips(CUR_N);
+                        Snd_PlaySe(2, 2);
                     }
+                } else if (gPad[i].gameRepeat & 4) {
                     Flash_GotoLabel(&gTeamSel->flash[CUR_N + 3], "fl_reel_up", 1);
                     CUR_SIDE->mask = 1;
                     TeamSel_ClipGoto(CUR_N + 3, CUR_N, TEAMSEL_CLIP_CHIP, "fl_off_start");
-                    ChrGrid_MoveDown(gTeamSel->cells[CUR_N], &CUR_MEMBER.col, &CUR_MEMBER.row, gTeamSel->rows[CUR_N]);
-                    TeamSel_ClipGoto(CUR_N + 3, CUR_N, TEAMSEL_CLIP_CHIP, "fl_on_start");
-                    TeamSel_SetChips(CUR_N);
-                    CUR_SIDE->chara = CUR_SIDE->chip[0][CUR_MEMBER.col];
-                    TeamSel_RequestFace(CUR_N);
-                    Snd_PlaySe(2, 1);
-                } else if (gPad[i].gamePressed & 0x200) {
-                    if (CUR_CELL.id == TS_RANDOM) {
+                    if (TeamSel_ModernGridMove(CUR_N, DRAGONLR_ROSTER_MOVE_DOWN)) {
+                        TeamSel_ClipGoto(CUR_N + 3, CUR_N, TEAMSEL_CLIP_CHIP, "fl_on_start");
+                        TeamSel_SetChips(CUR_N);
+                        Snd_PlaySe(2, 1);
+                    }
+                } else if (gPad[i].gamePressed & 0x200) {if (CUR_CELL.id == TS_RANDOM) {
                         /* random: straight to the plates; the character is drawn when the costume is confirmed */
                         Flash_GotoLabel(&gTeamSel->flash[CUR_N + 5], "fl_custom_in", 1);
                         TeamSel_ClipGoto(CUR_N + 3, CUR_N, TEAMSEL_CLIP_CHIP, "fl_ok");
@@ -1947,8 +1975,7 @@ f32 TeamSel_Input(s32 *result) {
                     if (CUR_MEMBER.color < 0) {
                         CUR_MEMBER.color = gTeamSel->colorCount[CUR_N] - 1;
                     }
-                    TeamSel_ClipGoto(CUR_N + 5, CUR_N, TEAMSEL_CLIP_COLOR_PLATE, "fl_on_start");
-                    Snd_PlaySe(1, 0);
+                    TeamSel_ClipGoto(CUR_N + 5, CUR_N, TEAMSEL_CLIP_COLOR_PLATE, "fl_on_start");                    Snd_PlaySe(1, 0);
                 } else if (gPad[i].gameRepeat & 2) {
                     TeamSel_ClipGoto(CUR_N + 5, CUR_N, TEAMSEL_CLIP_COLOR_PLATE, "fl_off_start");
                     CUR_MEMBER.color++;
@@ -2084,6 +2111,7 @@ f32 TeamSel_Input(s32 *result) {
                         TeamSel_ClipGoto(CUR_N + 1, CUR_N, TEAMSEL_CLIP_TEAM, "fl_ok");
                         TeamSel_ClipGoto(CUR_N + 3, CUR_N, TEAMSEL_CLIP_CHIP, "fl_on_start");
                         TeamSel_SetChips(CUR_N);
+                        TeamSel_ModernGridSyncCursor(CUR_N);
                         CUR_SIDE->chara = CUR_SIDE->chip[0][CUR_MEMBER.col];
                         TeamSel_RequestFace(CUR_N);
                         gTeamSel->backup[CUR_N] = CUR_MEMBER;
@@ -2263,6 +2291,12 @@ s32 TeamSel_Run(s32 section) {
     s32 cpuLevel;
 
     TeamSel_Init(section);
+    DragonLRRosterState_Init(&sTeamModernGridState,
+                             (const MChrCell *)gTeamSel->cells[0],
+                             gTeamSel->cellCount[0],
+                             DRAGONLR_ROSTER_GRID_SHARED_ROWS);
+    TeamSel_ModernGridSyncCursor(0);
+    TeamSel_ModernGridSyncCursor(1);
     ColorFade_StartIn(0, 0, 0, 0x14);
     while (1) {
         Gfx_BeginFrame();
