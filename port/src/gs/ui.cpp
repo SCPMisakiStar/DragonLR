@@ -2344,12 +2344,14 @@ static void build(void) {
         ImGui::GetStyle().FramePadding = ImVec2(16.0f * sUiScale, 13.0f * sUiScale);
         ImGui::GetStyle().ItemSpacing = ImVec2(13.0f * sUiScale, 12.0f * sUiScale);
         ImGui::GetStyle().ScrollbarSize = 20.0f * sUiScale;
+        ImGui::GetStyle().FontScaleMain = sUiScale * 1.08f;
     } else {
         io.ConfigFlags &= ~ImGuiConfigFlags_IsTouchScreen;
         ImGui::GetStyle().TouchExtraPadding = ImVec2(0.0f, 0.0f);
         ImGui::GetStyle().FramePadding = sBaseStyle.FramePadding;
         ImGui::GetStyle().ItemSpacing = sBaseStyle.ItemSpacing;
         ImGui::GetStyle().ScrollbarSize = sBaseStyle.ScrollbarSize;
+        ImGui::GetStyle().FontScaleMain = sUiScale;
     }
     const float maxW = io.DisplaySize.x * 0.96f;
     const float maxH = io.DisplaySize.y * 0.94f;
@@ -2362,8 +2364,8 @@ static void build(void) {
     if (ImGui::Begin("Settings", &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoTitleBar)) {
         PortLobbyView lv;
         bool inLobby = Port_LobbyView(&lv) && lv.inMatch;
-        const char *sectionNames[10] = {"VIDEO", "EFFECTS", "AUDIO", "INTERFACE", "CONTROLS",
-                                        "CHEATS", "MISCELLANEOUS", "ONLINE", "MODS", "TECH"};
+        const char *sectionNames[10] = {"01   VIDEO", "02   EFFECTS", "03   AUDIO", "04   INTERFACE", "05   CONTROLS",
+                                        "06   CHEATS", "07   MISCELLANEOUS", "08   ONLINE", "09   MODS", "10   TECH"};
         const char *sectionHints[10] = {"Display and rendering", "Visual quality", "Sound settings", "HUD and menus",
                                         "Keyboard and controller", "Gameplay options", "Other options", "Network play",
                                         "Community content", "Diagnostics"};
@@ -2371,9 +2373,18 @@ static void build(void) {
             ImDrawList *headerDraw = ImGui::GetWindowDrawList();
             ImVec2 headerMin = ImGui::GetCursorScreenPos();
             ImVec2 headerMax(headerMin.x + ImGui::GetContentRegionAvail().x, headerMin.y + U(66.0f));
-            headerDraw->AddRectFilled(headerMin, headerMax, IM_COL32(18, 25, 39, 255), U(8.0f));
-            headerDraw->AddRectFilled(headerMin, ImVec2(headerMin.x + U(6.0f), headerMax.y),
+            headerDraw->AddRectFilledMultiColor(headerMin, headerMax,
+                                                IM_COL32(31, 39, 55, 255), IM_COL32(13, 19, 31, 255),
+                                                IM_COL32(13, 19, 31, 255), IM_COL32(24, 31, 45, 255));
+            headerDraw->AddRectFilled(headerMin, ImVec2(headerMin.x + U(7.0f), headerMax.y),
                                       IM_COL32(245, 157, 48, 255), U(3.0f));
+            headerDraw->AddTriangleFilled(ImVec2(headerMax.x - U(54.0f), headerMin.y),
+                                          ImVec2(headerMax.x, headerMin.y),
+                                          ImVec2(headerMax.x, headerMin.y + U(54.0f)),
+                                          IM_COL32(224, 132, 40, 170));
+            headerDraw->AddLine(ImVec2(headerMin.x + U(8.0f), headerMax.y),
+                                ImVec2(headerMax.x - U(42.0f), headerMax.y),
+                                IM_COL32(232, 158, 67, 190), U(2.0f));
             ImGui::SetCursorPosX(ImGui::GetCursorPosX() + U(18.0f));
             ImGui::SetCursorPosY(ImGui::GetCursorPosY() + U(5.0f));
             ImGui::TextColored(ImVec4(1.0f, 0.70f, 0.30f, 1.0f), "DRAGON BALL Z");
