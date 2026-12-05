@@ -59,7 +59,6 @@ static unsigned sEnvironmentFrame = ~0u;
 static int sEnvironmentLoggedEnabled = -1;
 static int sEnvironmentLoggedWeather = -1;
 static void environment_uniform(Vu0Uniform *u) {
-    int i;
     if (sEnvironmentFrame != gGsFrame) {
         PortEnvironment_Read(&sEnvironmentFrameState);
         sEnvironmentFrame = gGsFrame;
