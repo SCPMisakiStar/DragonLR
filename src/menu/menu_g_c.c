@@ -4,6 +4,7 @@
 #include "sys/save.h"
 #ifdef PORT
 extern void Port_MenuPage(int screen); /* port/src/gs_marker.c: widescreen menus */
+extern void TeamSel_DebugDraw(void); /* temporary Battle PD diagnostics */
 extern void Port_MenuFill(int on);
 extern int Port_MenuPart(int part);
 extern void Port_MenuDuelSettings(int on);
@@ -508,6 +509,8 @@ void DuelMenu_Draw(void) {
     MsgWin_Draw(0, 0, DM->voiceLine);
 #ifdef PORT
     Port_MenuPage(0);
+    TeamSel_DebugDraw(); /* keep the selector history visible after returning */
+    Font_FlushAll();
 #endif
 }
 
