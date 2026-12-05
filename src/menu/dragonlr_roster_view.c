@@ -6,14 +6,13 @@
 #include "menu/dragonlr_roster_state.h"
 #include "menu/dragonlr_roster_grid.h"
 
-#include <string.h>
 
 static void DragonLRRosterView_Clear(DragonLRRosterView *view)
 {
     s32 side;
     s32 member;
 
-    memset(view, 0, sizeof(*view));
+    *view = (DragonLRRosterView){0};
     view->activeSide = -1;
     view->lastMovedSide = -1;
     view->dpMax = 0;
