@@ -10,6 +10,7 @@
 #include "menu/dragonlr_roster_grid.h"
 #include "menu/dragonlr_roster_view.h"
 #include "menu/menu_f.h"
+#include "menu/menu_d.h"
 /* sys/loading.h has its own Progress view of gProgress; menu_d.h reaches
    menu_a.h and declares the same address as MenuProgress. Rename only the
    loading header declaration to keep the two local type views from colliding. */
@@ -418,7 +419,6 @@ static void DragonLRRosterDraw_DrawCustomizationPanel(const DragonLRRosterView *
 }
 
 static void DragonLRRosterDraw_DrawCharacterDetails(const DragonLRRosterView *view,
-                                                    const DragonLRRosterView *view,
                                                     const DragonLRRosterDrawLayout *layout) {
     s32 side;
 
