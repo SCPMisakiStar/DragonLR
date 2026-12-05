@@ -55,6 +55,7 @@ typedef struct DragonLRRosterSideView {
     s32 canSelectCandidate; /* -1 when the source selector has no candidate validation */
     const DragonLRRosterCellView *cells;
     s32 cellCount;
+    s32 cellCosts[165]; /* individual DP cost for each visible roster cell */
     s32 rowCount;
     s32 colorCount;
     s32 plateCount;
