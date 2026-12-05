@@ -473,11 +473,9 @@ static int fx_measure(const GsDraw *d) {
     int k;
     if (skip < 0) {
         skip = getenv("BT3_FX_SKIP") != NULL ? atoi(getenv("BT3_FX_SKIP")) : 0;
-#if defined(BT3_ANDROID)
-        stat = getenv("BT3_FX_STAT") != NULL ? atoi(getenv("BT3_FX_STAT")) : 1;
-#else
+        /* Detailed per-draw FX accounting is opt-in on Android: keep the VU frame counters below,
+           but do not multiply and accumulate scissor areas for every draw in normal play. */
         stat = getenv("BT3_FX_STAT") != NULL ? atoi(getenv("BT3_FX_STAT")) : 0;
-#endif
     }
     /* Per-frame VU1 activity is tracked even if detailed FX statistics are disabled. */
     if (d->vu) {
@@ -514,11 +512,7 @@ static void fx_frame(void) {
     int k;
     if (interval < 0) {
         setting = getenv("BT3_FX_STAT");
-#if defined(BT3_ANDROID)
-        interval = setting != NULL ? atoi(setting) : 60;
-#else
         interval = setting != NULL ? atoi(setting) : 0;
-#endif
     }
     /* Snapshot the just-completed frame before checking the reporting interval. */
     sLastFrameVuDraws = sFx.frameVuDraws;
