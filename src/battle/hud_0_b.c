@@ -413,11 +413,6 @@ void BtlMenu_DrawFrame(u64 **pkt, s32 x0, s32 x1, s32 y0, s32 y1, s32 kind) {
     BtlMenu_PutMirrored(pkt, x0, x1, y0, y1, 0x80808080, kind + 1, kind + 1, 0);
 }
 
-/* Warm, translucent frame used by the in-battle pause menu's Kakarot-inspired layout. */
-void BtlMenu_DrawPauseFrame(u64 **pkt, s32 x0, s32 x1, s32 y0, s32 y1) {
-    BtlMenu_PutMirrored(pkt, x0, x1, y0, y1, 0xA07040A0, 1, 1, 0);
-}
-
 /* Draws the skill list's page bar: sheet entry 4 with the CLUT of entry 0x26 + page. */
 void BtlMenu_DrawPageBar(u64 **pkt, s32 x0, s32 x1, s32 y0, s32 y1, s32 page) {
     BtlMenu_PutMirrored(pkt, x0 + 4, x1 - 3, y0, y1, 0x80808080, 4, page + 0x26, 0);
@@ -467,22 +462,8 @@ void BtlMenu_Draw(u64 **pkt, BtlMenu *menu) {
         if (!BtlMenu_HasOpenSub(menu)) {
             w = BtlMenu_GetWidth(menu);
             h = BtlMenu_GetHeight(menu);
-            if (!skills && !BtlMenu_IsControls(menu)) {
-                /* The ordinary pause pages use a left-anchored, wider panel; special pages keep their
-                   original centred geometry so the skill list and controls remain unchanged. */
-                if (w < 0xB0) {
-                    w = 0xB0;
-                }
-                if (w > 0x1A0) {
-                    w = 0x1A0;
-                }
-                h = menu->count * 0x22 + padY * 2 + 0x10;
-                x = 0x20;
-                y = (0x1C0 - h) >> 1;
-            } else {
-                x = (0x200 - w) >> 1;
-                y = (0x1C0 - h) >> 1;
-            }
+            x = (0x200 - BtlMenu_GetWidth(menu)) >> 1;
+            y = (0x1C0 - BtlMenu_GetHeight(menu)) >> 1;
             if (skills) {
                 s32 x1 = x + w;
 
@@ -493,10 +474,8 @@ void BtlMenu_Draw(u64 **pkt, BtlMenu *menu) {
                 }
                 BtlMenu_DrawPageBar(pkt, x, x1, y + 0x14, y + 0x39, list->page);
                 BtlMenu_DrawPageTab(pkt, x, y, list->page);
-            } else if (BtlMenu_IsControls(menu)) {
-                BtlMenu_DrawFrame(pkt, x, x + w, y, y + h, 0);
             } else {
-                BtlMenu_DrawPauseFrame(pkt, x, x + w, y, y + h);
+                BtlMenu_DrawFrame(pkt, x, x + w, y, y + h, 0);
             }
             if (skills) {
                 BtlText_DrawList(pkt, x + padX, x - padX + w, y + 0x3E, y + 0x102, 0);
@@ -510,22 +489,20 @@ void BtlMenu_Draw(u64 **pkt, BtlMenu *menu) {
                 i = 0;
                 Font_PushStyle();
                 Font_PushCursor();
-                Font_SetHome(BtlMenu_IsControls(menu) ? 0x100 : x + 0x18, ty + (BtlMenu_IsControls(menu) ? 0x2A : 0x20));
+                Font_SetHome(0x100, ty + 0x2A);
                 Font_SetScale(menu->scale);
-                Font_SetSpacing(0, (BtlMenu_IsControls(menu) ? 0x1C : 0x22) - Font_GetGlyphHeight());
-                Font_SetAlign(BtlMenu_IsControls(menu) ? 1 : 0);
+                Font_SetSpacing(0, 0x1C - Font_GetGlyphHeight());
+                Font_SetAlign(1);
                 Font_SetShadowMode(2);
-                Font_SetShadowColorRGBA(0x20, 0x10, 0, 0x70);
+                Font_SetShadowColorRGBA(0, 0, 0, 0x40);
                 Font_SetShadowOffset(1, 2);
                 for (; i < menu->count; i++) {
                     s32 text;
 
                     if (menu->cursor == i) {
-                        Font_SetColorRGBA(0xFF, 0xB0, 0x40, 0xFF);
-                    } else if (menu->items[i].disabled) {
-                        Font_SetColorRGBA(0x80, 0x80, 0x80, 0xB0);
+                        Font_SetColorRGBA(0xF4, 0xFF, 0x3F, 0x80);
                     } else {
-                        Font_SetColorRGBA(0xE8, 0xE8, 0xE8, 0xE0);
+                        Font_SetColorRGBA(0x89, 0xC3, 0xE5, 0x80);
                     }
                     text = menu->items[i].text[pad];
 #ifdef PORT
