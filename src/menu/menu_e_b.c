@@ -1411,7 +1411,7 @@ void TeamSel_Draw(void) {
             Font_FlushAll();
         } else {
             DragonLRRosterView rosterView;
-            DragonLRRosterView_FromTeamSel(&rosterView, gTeamSel, &sTeamModernGridState);
+            DragonLRRosterView_FromTeamSel(&rosterView, gTeamSel, DragonLRRosterTeam_GetState());
             DragonLRRosterDraw_Draw(&rosterView);
             Font_FlushAll();
             ItemPanel_Draw(0);
