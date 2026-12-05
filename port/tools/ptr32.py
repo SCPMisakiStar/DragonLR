@@ -68,11 +68,15 @@ def apply(data, edits):
     out.append(data[pos:])
     return b"".join(out)
 
-def parse(data, args):
+def parse(data, args, stage="parse"):
     tu = ci.Index.create().parse("in.i", args=args, unsaved_files=[("in.i", data.decode("latin-1"))])
     errs = [d for d in tu.diagnostics if d.severity >= 3]
     if errs:
-        raise RuntimeError(f"{errs[0].spelling} (line {errs[0].location.line})")
+        d = errs[0]
+        off = d.location.offset
+        lo, hi = max(0, off - 100), min(len(data), off + 140)
+        context = re.sub(rb"\\s+", b" ", data[lo:hi]).decode("latin-1", "replace")
+        raise RuntimeError(f"{stage}: {d.spelling} (line {d.location.line}, column {d.location.column}; near: {context})")
     return tu
 
 def game_test(data):
@@ -85,7 +89,7 @@ def transform(path, args, stats=None):
     data = open(path, "rb").read()
     # pass 1: the stars of declarators and type names
     game = game_test(data)
-    tu = parse(data, args)
+    tu = parse(data, args, "pass 1")
     edits = []  # (offset, length removed, inserted text, order)
     toks = list(tu.get_tokens(extent=tu.cursor.extent))
     n = len(toks)
@@ -149,7 +153,7 @@ def transform(path, args, stats=None):
     data = apply(data, edits)
     # pass 2, on the result: calls through function pointers; pointers in variable argument lists
     game = game_test(data)
-    tu = parse(data, args)
+    tu = parse(data, args, "pass 2")
     edits = []
     def text(c):
         return data[c.extent.start.offset:c.extent.end.offset].decode("latin-1")
@@ -200,7 +204,7 @@ def r2l(data, args):
     count = 0
     for _ in range(12):
         game = game_test(data)
-        tu = parse(data, args)
+        tu = parse(data, args, "argument-order pass")
         found = []  # (start, end, callee end, [(arg start, arg end)]) of qualifying calls
         def has_call(c):
             return c.kind == K.CALL_EXPR or any(has_call(ch) for ch in c.get_children())
