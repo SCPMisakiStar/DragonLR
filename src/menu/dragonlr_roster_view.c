@@ -7,6 +7,8 @@
 #include "menu/dragonlr_roster_state.h"
 #include "menu/dragonlr_roster_grid.h"
 
+extern s32 ChrTbl_GetCost(s32 chara);
+
 
 static void DragonLRRosterView_Clear(DragonLRRosterView *view)
 {
@@ -174,6 +176,14 @@ void DragonLRRosterView_FromTeamSel(DragonLRRosterView *view, const TeamSel *sel
         target->cells = (const DragonLRRosterCellView *)selector->cells[side];
         target->cellCount = selector->cellCount[side];
         target->rowCount = selector->rows[side];
+        if (view->mode == DRAGONLR_ROSTER_MODE_DP && selector->cells[side] != NULL) {
+            s32 cellIndex;
+            for (cellIndex = 0; cellIndex < target->cellCount && cellIndex < 165; cellIndex++) {
+                s32 chara = selector->cells[side][cellIndex].id;
+                target->cellCosts[cellIndex] = chara >= 0 && chara < TS_RANDOM
+                    ? ChrTbl_GetCost(chara) : -1;
+            }
+        }
         if (target->visibleRows > view->visibleRows) {
             view->visibleRows = target->visibleRows;
         }
