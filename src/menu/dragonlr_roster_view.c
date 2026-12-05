@@ -162,8 +162,8 @@ void DragonLRRosterView_FromTeamSel(DragonLRRosterView *view, const TeamSel *sel
 
         target->state = source->state;
         target->gridColumns = TS_COLS;
-        target->visibleRows = selector->rows[side] < DRAGONLR_ROSTER_GRID_SHARED_ROWS
-            ? selector->rows[side] : DRAGONLR_ROSTER_GRID_SHARED_ROWS;
+        /* TeamSel exposes fourteen chips at once: seven columns by two rows. */
+        target->visibleRows = selector->rows[side] < 2 ? selector->rows[side] : 2;
         target->cursorConfirmed = source->cur < source->memberCount;
         target->activeMember = source->cur;
         target->finishTeamSlot = source->cur == TS_CUR_MENU;
