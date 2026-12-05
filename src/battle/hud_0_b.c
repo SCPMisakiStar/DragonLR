@@ -34,13 +34,6 @@
  */
 
 extern BtlMenuWork *gBtlMenu;
-
-static s32 sBtlMenuPauseSkin;
-
-void BtlMenu_SetPauseSkin(s32 enabled) {
-    sBtlMenuPauseSkin = enabled != 0;
-}
-
 extern void *gCommonRes;
 
 extern void *memset(void *dst, s32 c, u32 n);
@@ -420,41 +413,9 @@ void BtlMenu_DrawFrame(u64 **pkt, s32 x0, s32 x1, s32 y0, s32 y1, s32 kind) {
     BtlMenu_PutMirrored(pkt, x0, x1, y0, y1, 0x80808080, kind + 1, kind + 1, 0);
 }
 
-/* Draws a flat, untextured GS sprite. The pause skin uses this instead of the legacy textured frame. */
-void BtlMenu_PutSolidRect(u64 **pkt, s32 x0, s32 y0, s32 x1, s32 y1, u32 color) {
-    x0 += 0x700;
-    x1 += 0x700;
-    y0 += 0x720;
-    y1 += 0x720;
-    (*pkt)[0] = 0x4400000000008001;
-    (*pkt)[1] = 0x5510; /* PRIM, RGBAQ, XYZ2, XYZ2 */
-    *pkt += 2;
-    (*pkt)[0] = 0x46; /* untextured sprite with source-alpha blending */
-    (*pkt)[1] = (u64)color | 0x3F80000000000000;
-    *pkt += 2;
-    (*pkt)[0] = ((s64)x0 << 4) | ((s64)y0 << 20) | 0xFFFFFFF000000000;
-    (*pkt)[1] = ((s64)x1 << 4) | ((s64)y1 << 20) | 0xFFFFFFF000000000;
-    *pkt += 2;
-}
-
-/* New Kakarot-inspired pause surface: restrained dark glass, gold edge and a clear active-row marker. */
-void BtlMenu_DrawPausePanel(u64 **pkt, BtlMenu *menu, s32 x, s32 y, s32 w, s32 h, s32 padY) {
-    s32 i;
-    s32 rowY;
-
-    BtlMenu_PutSolidRect(pkt, x, y, x + w, y + h, 0xA0281B17);
-    BtlMenu_PutSolidRect(pkt, x, y, x + 4, y + h, 0x903A9AD9);
-    BtlMenu_PutSolidRect(pkt, x + 4, y, x + w, y + 3, 0x803A9AD9);
-    BtlMenu_PutSolidRect(pkt, x + 4, y + 0x2C, x + w - 4, y + 0x2F, 0x702C78B8);
-    if (menu->state == BTL_MENU_STATE_ACTIVE) {
-        for (i = 0; i < menu->count; i++) {
-            rowY = y + padY + 0x0A + i * 0x22;
-            if (menu->cursor == i && !menu->items[i].disabled) {
-                BtlMenu_PutSolidRect(pkt, x + 9, rowY, x + w - 9, rowY + 0x1C, 0x80246AB6);
-                BtlMenu_PutSolidRect(pkt, x + 9, rowY, x + 0x0D, rowY + 0x1C, 0xFF4AB6F0);
-            }
-        }
-    }
+/* Warm, translucent frame used by the in-battle pause menu's Kakarot-inspired layout. */
+void BtlMenu_DrawPauseFrame(u64 **pkt, s32 x0, s32 x1, s32 y0, s32 y1) {
+    BtlMenu_PutMirrored(pkt, x0, x1, y0, y1, 0xA07040A0, 1, 1, 0);
 }
 
 /* Draws the skill list's page bar: sheet entry 4 with the CLUT of entry 0x26 + page. */
@@ -500,11 +461,7 @@ void BtlMenu_Draw(u64 **pkt, BtlMenu *menu) {
         }
         x = (0x200 - w) >> 1;
         y = (0x1C0 - h) >> 1;
-        if (sBtlMenuPauseSkin && !skills && !BtlMenu_IsControls(menu)) {
-            BtlMenu_DrawPausePanel(pkt, menu, x, y, w, h, padY);
-        } else {
-            BtlMenu_DrawFrame(pkt, x, x + w, y, y + h, skills != 0);
-        }
+        BtlMenu_DrawFrame(pkt, x, x + w, y, y + h, skills != 0);
         return;
     case BTL_MENU_STATE_ACTIVE:
         if (!BtlMenu_HasOpenSub(menu)) {
@@ -513,13 +470,13 @@ void BtlMenu_Draw(u64 **pkt, BtlMenu *menu) {
             if (!skills && !BtlMenu_IsControls(menu)) {
                 /* The ordinary pause pages use a left-anchored, wider panel; special pages keep their
                    original centred geometry so the skill list and controls remain unchanged. */
-                if (w < 0xE0) {
-                    w = 0xE0;
+                if (w < 0xB0) {
+                    w = 0xB0;
                 }
                 if (w > 0x1A0) {
                     w = 0x1A0;
                 }
-                h = menu->count * 0x22 + padY * 2 + 0x40;
+                h = menu->count * 0x22 + padY * 2 + 0x10;
                 x = 0x20;
                 y = (0x1C0 - h) >> 1;
             } else {
@@ -538,10 +495,8 @@ void BtlMenu_Draw(u64 **pkt, BtlMenu *menu) {
                 BtlMenu_DrawPageTab(pkt, x, y, list->page);
             } else if (BtlMenu_IsControls(menu)) {
                 BtlMenu_DrawFrame(pkt, x, x + w, y, y + h, 0);
-            } else if (sBtlMenuPauseSkin) {
-                BtlMenu_DrawPausePanel(pkt, menu, x, y, w, h, padY);
             } else {
-                BtlMenu_DrawFrame(pkt, x, x + w, y, y + h, 0);
+                BtlMenu_DrawPauseFrame(pkt, x, x + w, y, y + h);
             }
             if (skills) {
                 BtlText_DrawList(pkt, x + padX, x - padX + w, y + 0x3E, y + 0x102, 0);
@@ -555,8 +510,7 @@ void BtlMenu_Draw(u64 **pkt, BtlMenu *menu) {
                 i = 0;
                 Font_PushStyle();
                 Font_PushCursor();
-                Font_SetHome(BtlMenu_IsControls(menu) ? 0x100 : x + 0x18,
-                             ty + (BtlMenu_IsControls(menu) ? 0x2A : (sBtlMenuPauseSkin ? 0x20 : 0x20)));
+                Font_SetHome(BtlMenu_IsControls(menu) ? 0x100 : x + 0x18, ty + (BtlMenu_IsControls(menu) ? 0x2A : 0x20));
                 Font_SetScale(menu->scale);
                 Font_SetSpacing(0, (BtlMenu_IsControls(menu) ? 0x1C : 0x22) - Font_GetGlyphHeight());
                 Font_SetAlign(BtlMenu_IsControls(menu) ? 1 : 0);
