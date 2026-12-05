@@ -107,6 +107,9 @@ static int sPendingCount;
 
 static uint64_t gpu_now(void) { return SDL_GetTicksNS(); }
 
+/* Per-upload clock reads are diagnostic only; keep them out of the normal frame path. */
+static uint64_t upload_now(int enabled) { return enabled ? gpu_now() : 0; }
+
 #ifdef __APPLE__ /* Metal: the shaders as MSL (undefined.py translates the SPIR-V with spirv-cross, entry point main0) */
 #define SHADER_FORMAT SDL_GPU_SHADERFORMAT_MSL
 #define SHADER_ENTRY "main0"
@@ -1375,6 +1378,7 @@ static void vk_frame_end(void) {
     bool acquired;
     uint64_t sEndT[6]; /* (the end of the frame in parts; [5]: the driver has it) */
     uint64_t uploadDetail[14] = {0}, uploadMark = 0;
+    static int uploadTiming = -1;
     uint32_t uploadBytes = 0;
     int uploadItems = 0;
     int lastPipe = -1, lastUni = -1, lastSampler = -1, haveFu = 0, haveScissor = 0, haveDateSampler = 0, haveIndexBuffer = 0, haveVuStorage = 0, pipe, split; /* what the pass has set (the replay loop) */
@@ -1393,6 +1397,10 @@ static void vk_frame_end(void) {
     uint64_t apiNs[8] = {0}, submitNs = 0;
     int doneAtReturn = -1; /* the graphics chip had finished the frame when its submit returned (-1: not asked this frame) */
     unsigned apiCount[8] = {0}, apiSamples[8] = {0};
+    if (uploadTiming < 0) {
+        const char *detail = getenv("BT3_UPLOAD_DETAIL");
+        uploadTiming = detail != NULL && atoi(detail) > 0;
+    }
     /* Classify this submitted picture from the actual VU draw records, not from
        the FX pass classifier (which intentionally groups several render targets). */
     for (i = 0; i < gsDrawCount; i++) {
@@ -1541,16 +1549,16 @@ static void vk_frame_end(void) {
     }
     sEndT[0] = gpu_now();
     uploadItems = sPendingCount;
-    uploadMark = gpu_now();
+    uploadMark = upload_now(uploadTiming);
     cmd = SDL_AcquireGPUCommandBuffer(sDev);
-    uploadDetail[0] = gpu_now() - uploadMark;
-    uploadMark = gpu_now();
+    uploadDetail[0] = upload_now(uploadTiming) - uploadMark;
+    uploadMark = upload_now(uploadTiming);
     /* A frame-wide 16-bit index stream is valid only when every VU vertex index fits. */
     sVuIndex16 = gsVuVertCount <= 65536u;
     /* uploads: this frame's vertices and the textures decoded for it */
     copy = SDL_BeginGPUCopyPass(cmd);
-    uploadDetail[1] = gpu_now() - uploadMark;
-    uploadMark = gpu_now();
+    uploadDetail[1] = upload_now(uploadTiming) - uploadMark;
+    uploadMark = upload_now(uploadTiming);
     if (gsVertCount != 0 || gsVuVertCount != 0 || gsVuIdxCount != 0 || (sVuStorageOn && gsVuUniCount != 0)) {
         const uint32_t vuVertOffset = MAX_VERTS * sizeof(Vtx);
         const uint32_t vuIdxOffset = vuVertOffset + MAX_VU_VERTS * 48;
@@ -1558,11 +1566,11 @@ static void vk_frame_end(void) {
         const uint32_t vuIndexOffset = vuUniformOffset + MAX_VU_UNIFORMS * sizeof(Vu0Uniform);
         SDL_GPUTransferBufferLocation src;
         SDL_GPUBufferRegion dst;
-        uint64_t geomStep = gpu_now();
+        uint64_t geomStep = upload_now(uploadTiming);
         uint8_t *p = (uint8_t *)SDL_MapGPUTransferBuffer(sDev, sGeomXfer, true);
-        uploadDetail[9] = gpu_now() - geomStep;
+        uploadDetail[9] = upload_now(uploadTiming) - geomStep;
         if (p != NULL) {
-            geomStep = gpu_now();
+            geomStep = upload_now(uploadTiming);
             if (gsVertCount != 0) {
                 memcpy(p, gsVerts, gsVertCount * sizeof(Vtx));
             }
@@ -1586,11 +1594,11 @@ static void vk_frame_end(void) {
                     memcpy(p + vuIndexOffset, sVuUniformIndices, MAX_VU_UNIFORMS * sizeof(uint32_t));
                 }
             }
-            uploadDetail[10] = gpu_now() - geomStep;
-            geomStep = gpu_now();
+            uploadDetail[10] = upload_now(uploadTiming) - geomStep;
+            geomStep = upload_now(uploadTiming);
             SDL_UnmapGPUTransferBuffer(sDev, sGeomXfer);
-            uploadDetail[11] = gpu_now() - geomStep;
-            geomStep = gpu_now();
+            uploadDetail[11] = upload_now(uploadTiming) - geomStep;
+            geomStep = upload_now(uploadTiming);
             if (gsVertCount != 0) {
                 src.transfer_buffer = sGeomXfer;
                 src.offset = 0;
@@ -1631,13 +1639,13 @@ static void vk_frame_end(void) {
                     sVuIndexUploaded = 1;
                 }
             }
-            uploadDetail[12] = gpu_now() - geomStep;
+            uploadDetail[12] = upload_now(uploadTiming) - geomStep;
         } else {
             fprintf(stderr, "bt3: geometry upload map failed: %s\n", SDL_GetError());
         }
     }
-    uploadDetail[13] = gpu_now() - uploadMark;
-    uploadMark = gpu_now(); /* (the textures' own parts from here) */
+    uploadDetail[13] = upload_now(uploadTiming) - uploadMark;
+    uploadMark = upload_now(uploadTiming); /* (the textures' own parts from here) */
     if (sPendingCount != 0) {
         /* The frame's textures through one upload buffer, each level at its own offset (16-byte aligned), mapped
            once: a buffer made, mapped and let go for every level (a pack's picture has up to 11) cost the frame
@@ -1662,19 +1670,19 @@ static void vk_frame_end(void) {
             ti.size = tbSize = total > (4u << 20) ? (total + 0xFFFFF) & ~0xFFFFFu : 4u << 20;
             tb = SDL_CreateGPUTransferBuffer(sDev, &ti);
         }
-        uploadDetail[2] = gpu_now() - uploadMark;
-        uploadMark = gpu_now();
+        uploadDetail[2] = upload_now(uploadTiming) - uploadMark;
+        uploadMark = upload_now(uploadTiming);
         p = tb != NULL ? SDL_MapGPUTransferBuffer(sDev, tb, true) : NULL;
-        uploadDetail[3] = gpu_now() - uploadMark;
+        uploadDetail[3] = upload_now(uploadTiming) - uploadMark;
         for (i = 0; i < sPendingCount; i++) {
             uint32_t bytes = sPending[i].bytes ? sPending[i].bytes : sPending[i].w * sPending[i].h * 4;
             if (p != NULL) {
                 SDL_GPUTextureTransferInfo src;
                 SDL_GPUTextureRegion dst;
-                uint64_t uploadStep = gpu_now();
+                uint64_t uploadStep = upload_now(uploadTiming);
                 memcpy(p + at, sPending[i].px, bytes);
-                uploadDetail[4] += gpu_now() - uploadStep;
-                uploadStep = gpu_now();
+                uploadDetail[4] += upload_now(uploadTiming) - uploadStep;
+                uploadStep = upload_now(uploadTiming);
                 SDL_zero(src);
                 src.transfer_buffer = tb;
                 src.offset = at;
@@ -1685,19 +1693,19 @@ static void vk_frame_end(void) {
                 dst.h = sPending[i].h;
                 dst.d = 1;
                 SDL_UploadToGPUTexture(copy, &src, &dst, false);
-                uploadDetail[5] += gpu_now() - uploadStep;
+                uploadDetail[5] += upload_now(uploadTiming) - uploadStep;
                 at += (bytes + 15) & ~15u;
             }
             if (sPending[i].owns) { free(sPending[i].px); }
         }
         if (p != NULL) {
-            uploadMark = gpu_now();
+            uploadMark = upload_now(uploadTiming);
             SDL_UnmapGPUTransferBuffer(sDev, tb);
-            uploadDetail[6] = gpu_now() - uploadMark;
+            uploadDetail[6] = upload_now(uploadTiming) - uploadMark;
         }
     }
     sPendingCount = 0;
-    uploadMark = gpu_now();
+    uploadMark = upload_now(uploadTiming);
     /* A picture the game uploaded straight into a display buffer (a movie frame): from GS memory into a 512 x 448
        texture here, then scaled into that buffer's texture before the frame's draws (a fade goes on top). */
     for (i = 0; i < 2; i++) {
@@ -1755,10 +1763,10 @@ static void vk_frame_end(void) {
         dst.d = 1;
         SDL_UploadToGPUTexture(copy, &src, &dst, false);
     }
-    uploadDetail[7] = gpu_now() - uploadMark;
-    uploadMark = gpu_now();
+    uploadDetail[7] = upload_now(uploadTiming) - uploadMark;
+    uploadMark = upload_now(uploadTiming);
     SDL_EndGPUCopyPass(copy);
-    uploadDetail[8] = gpu_now() - uploadMark;
+    uploadDetail[8] = upload_now(uploadTiming) - uploadMark;
     gGsFbUploads = 0;
     sEndT[1] = gpu_now();
     /* replay the frame */
