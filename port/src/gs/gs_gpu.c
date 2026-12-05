@@ -70,6 +70,7 @@ static SDL_GPUBuffer *sVuUniformBuf[3], *sVuIndexVbuf;
 static unsigned sVuUniformSlot;
 static int sVuStorageOn;
 static int sVuIndexUploaded;
+static int sForce32BitVuIndices; /* optional CPU-side index-conversion trade-off; off by default */
 static int sVuIndex16; /* this frame's VU vertices fit in 16-bit indices */
 static uint32_t sVuUniformIndices[MAX_VU_UNIFORMS];
 
@@ -1002,6 +1003,10 @@ static int vk_init(void) {
     } else {
         fprintf(stderr, "bt3: VU SSBO unavailable; keeping the original UBO path (%s)\n", SDL_GetError());
     }
+    sForce32BitVuIndices = Port_Setting("gpu_vu_index32", 0) != 0;
+    fprintf(stderr, "bt3: VU index format: %s%s\n",
+            sForce32BitVuIndices ? "32-bit" : "16-bit when possible",
+            sForce32BitVuIndices ? " (experimental CPU-conversion bypass)" : "");
     {
         SDL_GPUTextureCreateInfo ci;
         SDL_zero(ci);
@@ -1677,7 +1682,7 @@ static void vk_frame_end(void) {
     uploadDetail[0] = upload_now(uploadTiming) - uploadMark;
     uploadMark = upload_now(uploadTiming);
     /* A frame-wide 16-bit index stream is valid only when every VU vertex index fits. */
-    sVuIndex16 = gsVuVertCount <= 65536u;
+    sVuIndex16 = gsVuVertCount <= 65536u && !sForce32BitVuIndices;
     /* uploads: this frame's vertices and the textures decoded for it */
     copy = SDL_BeginGPUCopyPass(cmd);
     uploadDetail[1] = upload_now(uploadTiming) - uploadMark;
