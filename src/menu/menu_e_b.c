@@ -3,7 +3,7 @@
 #include "menu/menu_f.h"
 #include "menu/dragonlr_roster_view.h"
 #include "menu/dragonlr_roster_draw.h"
-#include "menu/dragonlr_roster_state.h"
+#include "menu/dragonlr_roster_team.h"
 #include "menu/dragonlr_roster_grid.h"
 #include "sys/pad.h"
 #include "sys/save.h"
@@ -354,10 +354,7 @@ void TeamSel_RequestFace(s32 side) {
     gTeamSel->side[side]->flags |= TEAMSEL_SIDE_FACE_CHANGE;
 }
 
-/* Team and DP share one modern character grid. The two cursors remain
-   independent; TsMember continues to own each fighter's saved grid position. */
-static DragonLRRosterState sTeamModernGridState;
-
+/* Keep the original TeamSel member data synchronized with the shared grid. */
 static void TeamSel_ModernGridSyncCursor(s32 side)
 {
     TeamSelSide *teamSide = gTeamSel->side[side];
@@ -368,7 +365,7 @@ static void TeamSel_ModernGridSyncCursor(s32 side)
     }
     cellIndex = teamSide->member[teamSide->cur].row * TS_COLS +
                 teamSide->member[teamSide->cur].col;
-    (void)DragonLRRosterState_SetCursor(&sTeamModernGridState, side, cellIndex);
+    DragonLRRosterTeam_SetCursor(side, cellIndex);
 }
 
 static s32 TeamSel_ModernGridMove(s32 side, s32 direction)
@@ -378,11 +375,11 @@ static s32 TeamSel_ModernGridMove(s32 side, s32 direction)
     s32 cellIndex;
 
     if (teamSide == NULL || teamSide->cur < 0 || teamSide->cur >= TS_MEMBER_MAX ||
-        !DragonLRRosterState_Move(&sTeamModernGridState, side, direction)) {
+        !DragonLRRosterTeam_Move(side, direction)) {
         return 0;
     }
     member = &teamSide->member[teamSide->cur];
-    cellIndex = DragonLRRosterState_GetCursor(&sTeamModernGridState, side);
+    cellIndex = DragonLRRosterTeam_GetCursor(side);
     if (cellIndex < 0 || cellIndex >= gTeamSel->cellCount[side]) {
         return 0;
     }
@@ -1408,7 +1405,7 @@ void TeamSel_Draw(void) {
             ItemPanel_Draw(1);
             {
                 DragonLRRosterView rosterView;
-                DragonLRRosterView_FromTeamSel(&rosterView, gTeamSel, &sTeamModernGridState);
+                DragonLRRosterView_FromTeamSel(&rosterView, gTeamSel, DragonLRRosterTeam_GetState());
                 DragonLRRosterDraw_Draw(&rosterView);
             }
             Font_FlushAll();
@@ -2284,9 +2281,7 @@ s32 TeamSel_Run(s32 section) {
     s32 cpuLevel;
 
     TeamSel_Init(section);
-    DragonLRRosterState_Init(&sTeamModernGridState,
-                             (const MChrCell *)gTeamSel->cells[0],
-                             gTeamSel->cellCount[0],
+    DragonLRRosterTeam_Init(gTeamSel->cells[0], gTeamSel->cellCount[0],
                              DRAGONLR_ROSTER_GRID_SHARED_ROWS);
     TeamSel_ModernGridSyncCursor(1);
     TeamSel_ModernGridSyncCursor(0);
