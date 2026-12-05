@@ -2338,6 +2338,7 @@ static void build(void) {
     }
     if (ImGui::Begin("Settings", &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoTitleBar)) {
         PortLobbyView lv;
+        bool inLobby = Port_LobbyView(&lv) && lv.inMatch;
         const char *sectionNames[10] = {"VIDEO", "EFFECTS", "AUDIO", "INTERFACE", "CONTROLS",
                                         "CHEATS", "MISCELLANEOUS", "ONLINE", "MODS", "TECH"};
         const char *sectionHints[10] = {"Display and rendering", "Visual quality", "Sound settings", "HUD and menus",
@@ -2366,7 +2367,7 @@ static void build(void) {
             if (ImGui::Button(lv.owner ? "Close the lobby" : "Leave the lobby")) {
                 Port_LobbyDo(LOBBY_LEAVE, 0, 0); open = false;
             }
-            ImGui::SetItemTooltip(lv.owner ? "Ends the match and the lobby for everyone." : "Back to the main menu. A player leaving ends the match; a player leaving ends the match; a spectator leaving changes nothing for the others.");
+            ImGui::SetItemTooltip(lv.owner ? "Ends the match and the lobby for everyone." : "Back to the main menu. A player leaving ends the match; a spectator leaving changes nothing for the others.");
             ImGui::Separator();
         }
         if (Port_NetSpectating()) {
@@ -2389,8 +2390,9 @@ static void build(void) {
         ImGui::Spacing();
         for (int n = 0; n < 10; n++) {
             ImGui::PushID(n);
-            bool selected = sTab == n;
-            if (selected) {
+            bool active = sTab == n;
+            bool selected = active;
+            if (active) {
                 ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.96f, 0.61f, 0.20f, 0.23f));
                 ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.78f, 0.43f, 1.0f));
             }
@@ -2399,7 +2401,7 @@ static void build(void) {
                 sForceTab = -1;
             }
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", sectionHints[n]);
-            if (selected) ImGui::PopStyleColor(2);
+            if (active) ImGui::PopStyleColor(2);
             ImGui::PopID();
         }
         ImGui::EndChild();
