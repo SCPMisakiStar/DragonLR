@@ -168,6 +168,7 @@ GL_FUNCS(GL_DECL)
 #define GL_INFO_LOG_LENGTH 0x8B84
 #define GL_VERSION 0x1F02
 #define GL_RENDERER 0x1F01
+#define GL_VENDOR 0x1F00
 #define GL_UNPACK_ALIGNMENT 0x0CF5
 #define GL_PACK_ALIGNMENT 0x0D05
 #define GL_BLEND 0x0BE2
@@ -729,6 +730,30 @@ void GsGl_Vsync(int on) { /* the settings window's "V-sync" */
 }
 
 /* ---- init --------------------------------------------------------------------------------------- */
+
+/* Identify the GL adapter from implementation strings, never from the SoC model. */
+static int gl_text_has_ci(const char *text, const char *needle) {
+    const unsigned char *p, *q;
+    if (text == NULL || needle == NULL || *needle == '\0') return 0;
+    for (p = (const unsigned char *)text; *p; ++p) {
+        for (q = (const unsigned char *)needle; *q; ++q) {
+            unsigned char a = p[q - (const unsigned char *)needle];
+            if (a == 0 || SDL_tolower(a) != SDL_tolower(*q)) break;
+        }
+        if (*q == 0) return 1;
+    }
+    return 0;
+}
+static const char *gl_gpu_family(const char *vendor, const char *renderer) {
+    if (gl_text_has_ci(renderer,"adreno") || gl_text_has_ci(vendor,"qualcomm")) return "Qualcomm Adreno";
+    if (gl_text_has_ci(renderer,"mali") || gl_text_has_ci(vendor,"arm")) return "ARM Mali";
+    if (gl_text_has_ci(renderer,"xclipse")) return "AMD Xclipse";
+    if (gl_text_has_ci(renderer,"amd") || gl_text_has_ci(vendor,"ati")) return "AMD (family unspecified)";
+    if (gl_text_has_ci(vendor,"imagination")) return "Imagination PowerVR";
+    if (gl_text_has_ci(vendor,"vivante")) return "Vivante";
+    return "unknown";
+}
+
 static int gl_init(void) {
     static const uint32_t white = 0xFFFFFFFFu;
     int i;
@@ -761,11 +786,20 @@ static int gl_init(void) {
     SDL_GL_SetSwapInterval(Port_Setting("vsync", 0) != 0);
     if (getenv("BT3_GL_TRACE") != NULL) { fprintf(stderr, "gl: current, loading the functions\n"); }
     if (!load_gl()) { return 0; }
+    {
+        const char *vendor = (const char *)glGetString(GL_VENDOR);
+        const char *renderer = (const char *)glGetString(GL_RENDERER);
+        const char *version = (const char *)glGetString(GL_VERSION);
 #ifdef BT3_ANDROID
-    fprintf(stderr, "bt3: GLES renderer: %s (%s)\n", (const char *)glGetString(GL_RENDERER), (const char *)glGetString(GL_VERSION));
+        fprintf(stderr, "bt3: GPU adapter: API=OpenGL ES; family=%s; vendor=%s; device=%s; version=%s\n",
+                gl_gpu_family(vendor, renderer), vendor != NULL ? vendor : "(not reported)",
+                renderer != NULL ? renderer : "(not reported)", version != NULL ? version : "(not reported)");
 #else
-    fprintf(stderr, "bt3: GL renderer: %s (%s)\n", (const char *)glGetString(GL_RENDERER), (const char *)glGetString(GL_VERSION));
+        fprintf(stderr, "bt3: GPU adapter: API=OpenGL; family=%s; vendor=%s; device=%s; version=%s\n",
+                gl_gpu_family(vendor, renderer), vendor != NULL ? vendor : "(not reported)",
+                renderer != NULL ? renderer : "(not reported)", version != NULL ? version : "(not reported)");
 #endif
+    }
     sHasIndexed = glEnablei != NULL && glColorMaski != NULL;
     /* Depth as the Vulkan back end has it: clip-space z in 0..w stored as z / w, and (SDL GPU's default, depth
        clip off) nothing cut at the near and far planes, the depth clamped to 0..1 instead. */
