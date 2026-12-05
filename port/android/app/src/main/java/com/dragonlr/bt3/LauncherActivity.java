@@ -2012,6 +2012,8 @@ public class LauncherActivity extends Activity {
             addSettingNote(content, "Solo Vulkan con el hilo de renderizado activado. Un hilo aparte envía cada imagen a la pantalla mientras el hilo de renderizado prepara la siguiente, para que la espera de la pantalla no detenga el trabajo. No cambia lo que se dibuja ni su orden. Si notas cierres o parpadeos, desactívalo. Requiere reiniciar el juego.");
             addEngineToggle(content, "Limitar área de renderizado (experimental)", "gpu_render_area", 0);
             addSettingNote(content, "Experimental: reduce el área de los pases que conservan el contenido anterior. Puede dejar zonas sin actualizar, bordes o restos visuales en algunos efectos y escenarios. Desactivado por defecto; actívalo solo si aceptas posibles defectos gráficos. Requiere reiniciar el juego.");
+            addEngineToggle(content, "Índices VU de 32 bits (experimental)", "gpu_vu_index32", 0);
+            addSettingNote(content, "Solo Vulkan. Evita la conversión de índices de 32 a 16 bits en cada frame, a cambio de duplicar el tamaño del índice enviado a la GPU. Puede reducir trabajo de CPU o empeorar el rendimiento por mayor tráfico de memoria; no debería cambiar la imagen. Desactivado por defecto. Requiere reiniciar el juego.");
             addEngineChoice(content, "Movimiento fluido", "interp", 0,
                     new int[] {0, 1, 2, 3},
                     new String[] {"Desactivado · 30 imágenes", "60 imágenes", "120 imágenes", "240 imágenes"});
