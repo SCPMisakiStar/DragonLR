@@ -50,6 +50,158 @@ extern void Port_MenuFill(int on);
 
 TeamSel *gTeamSel = NULL;
 
+#ifdef PORT
+/* Temporary Battle PD diagnostics. The ring buffer survives TeamSel_Term so the
+   last selector activity remains available in memory until the next visit. */
+#define TSDBG_LINES 12
+static char sTsDbgLog[TSDBG_LINES][96];
+static s32 sTsDbgNext;
+static s32 sTsDbgCount;
+static s32 sTsDbgFrame;
+static s32 sTsDbgPrevFace = -1, sTsDbgPrevStage = -1;
+static s32 sTsDbgPrevSide[2] = { -1, -1 };
+static s32 sTsDbgPrevStageMenu = -1;
+static s32 sTsDbgPrevFlags = -1;
+static s32 sTsDbgPrevPad = -1;
+
+extern void Font_PrintAsciiAt(s32 x, s32 y, char *str);
+extern s32 Font_GetGlyphHeight(void);
+extern FontStyle gFontStyle;
+
+static void TeamSel_DebugEvent(const char *message)
+{
+    sprintf(sTsDbgLog[sTsDbgNext], "%05d %s", sTsDbgFrame, message);
+    sTsDbgNext = (sTsDbgNext + 1) % TSDBG_LINES;
+    if (sTsDbgCount < TSDBG_LINES) sTsDbgCount++;
+}
+
+static const char *TeamSel_DebugLoadName(s32 state)
+{
+    switch (state) {
+    case TEAMSEL_LOAD_REQUEST: return "REQUEST";
+    case TEAMSEL_LOAD_READ: return "READ";
+    case TEAMSEL_LOAD_UNPACK: return "UNPACK";
+    case TEAMSEL_LOAD_IDLE: return "IDLE";
+    case TEAMSEL_LOAD_ABORT: return "ABORT";
+    case TEAMSEL_LOAD_RESTART: return "RESTART";
+    default: return "UNKNOWN";
+    }
+}
+
+static const char *TeamSel_DebugSideName(s32 state)
+{
+    switch (state) {
+    case TEAMSEL_ST_GRID: return "GRID";
+    case TEAMSEL_ST_FORM: return "FORM";
+    case TEAMSEL_ST_PLATE: return "PLATE";
+    case TEAMSEL_ST_PANEL: return "PANEL";
+    case TEAMSEL_ST_PANEL_HELP: return "HELP";
+    case TEAMSEL_ST_COLOR: return "COSTUME";
+    case TEAMSEL_ST_TEAM: return "TEAM";
+    case TEAMSEL_ST_CUSTOM: return "CUSTOM";
+    case TEAMSEL_ST_DONE: return "DONE";
+    default: return "UNKNOWN";
+    }
+}
+
+static void TeamSel_DebugReset(void)
+{
+    s32 i;
+    memset(sTsDbgLog, 0, sizeof(sTsDbgLog));
+    sTsDbgNext = sTsDbgCount = sTsDbgFrame = 0;
+    sTsDbgPrevFace = sTsDbgPrevStage = sTsDbgPrevStageMenu = -1;
+    sTsDbgPrevFlags = sTsDbgPrevPad = -1;
+    for (i = 0; i < 2; i++) sTsDbgPrevSide[i] = -1;
+    TeamSel_DebugEvent("TeamSel_Run starting");
+}
+
+static void TeamSel_DebugSample(void)
+{
+    char msg[96];
+    s32 i;
+    sTsDbgFrame++;
+    if (gTeamSel == NULL) return;
+
+    if (sTsDbgPrevFace != gTeamSel->faceState) {
+        sprintf(msg, "FACE loader -> %s", TeamSel_DebugLoadName(gTeamSel->faceState));
+        TeamSel_DebugEvent(msg);
+        sTsDbgPrevFace = gTeamSel->faceState;
+    }
+    if (sTsDbgPrevStage != gTeamSel->stageState) {
+        sprintf(msg, "STAGE loader -> %s", TeamSel_DebugLoadName(gTeamSel->stageState));
+        TeamSel_DebugEvent(msg);
+        sTsDbgPrevStage = gTeamSel->stageState;
+    }
+    for (i = 0; i < 2; i++) {
+        if (sTsDbgPrevSide[i] != gTeamSel->side[i]->state) {
+            sprintf(msg, "P%d state -> %s", i + 1, TeamSel_DebugSideName(gTeamSel->side[i]->state));
+            TeamSel_DebugEvent(msg);
+            sTsDbgPrevSide[i] = gTeamSel->side[i]->state;
+        }
+    }
+    if (sTsDbgPrevStageMenu != gTeamSel->stage->state) {
+        sprintf(msg, "Stage menu state -> %d", gTeamSel->stage->state);
+        TeamSel_DebugEvent(msg);
+        sTsDbgPrevStageMenu = gTeamSel->stage->state;
+    }
+    if (sTsDbgPrevFlags != gTeamSel->flags) {
+        sprintf(msg, "TeamSel flags -> 0x%08X", (unsigned int)gTeamSel->flags);
+        TeamSel_DebugEvent(msg);
+        sTsDbgPrevFlags = gTeamSel->flags;
+    }
+    if (sTsDbgPrevPad != gPad[0].gamePressed && gPad[0].gamePressed != 0) {
+        sprintf(msg, "PAD1 pressed -> 0x%08X", (unsigned int)gPad[0].gamePressed);
+        TeamSel_DebugEvent(msg);
+    }
+    sTsDbgPrevPad = gPad[0].gamePressed;
+}
+
+static void TeamSel_DebugDraw(void)
+{
+    FontStyle saved = gFontStyle;
+    char line[96];
+    s32 i, first, y = 8;
+    gFontStyle.align = FONT_ALIGN_LEFT;
+    gFontStyle.color = 0xFFFFFFFF;
+    gFontStyle.scaleX = 0.65f;
+    gFontStyle.scaleY = 0.65f;
+    gFontStyle.scale = 1.0f;
+    gFontStyle.shadowMode = FONT_SHADOW_DROP;
+    gFontStyle.shadowColor = 0xE0000000;
+    gFontStyle.shadowDx = 1;
+    gFontStyle.shadowDy = 1;
+
+    sprintf(line, "TEAMSEL DEBUG  frame:%d  flags:%08X", sTsDbgFrame,
+            (unsigned int)(gTeamSel ? gTeamSel->flags : 0));
+    Font_PrintAsciiAt(8, y, line); y += 16;
+    if (gTeamSel != NULL) {
+        sprintf(line, "FACE:%s  STAGE:%s  SIDE:%d  RESULT/EXIT:%s",
+                TeamSel_DebugLoadName(gTeamSel->faceState),
+                TeamSel_DebugLoadName(gTeamSel->stageState),
+                gTeamSel->base, (gTeamSel->flags & TEAMSEL_LEAVING) ? "LEAVING" : "ACTIVE");
+        Font_PrintAsciiAt(8, y, line); y += 16;
+        sprintf(line, "P1:%s char:%d  P2:%s char:%d  stage:%d",
+                TeamSel_DebugSideName(gTeamSel->side[0]->state), gTeamSel->side[0]->chara,
+                TeamSel_DebugSideName(gTeamSel->side[1]->state), gTeamSel->side[1]->chara,
+                gTeamSel->stage->stage);
+        Font_PrintAsciiAt(8, y, line); y += 16;
+        sprintf(line, "stage-menu:%d  timer:%d  pad1:%08X",
+                gTeamSel->stage->state, gTeamSel->timer, (unsigned int)gPad[0].gamePressed);
+        Font_PrintAsciiAt(8, y, line); y += 18;
+    } else {
+        Font_PrintAsciiAt(8, y, "TeamSel object already released"); y += 18;
+    }
+    Font_PrintAsciiAt(8, y, "EVENT HISTORY (old -> new):"); y += 16;
+    first = (sTsDbgNext - sTsDbgCount + TSDBG_LINES) % TSDBG_LINES;
+    for (i = 0; i < sTsDbgCount; i++) {
+        Font_PrintAsciiAt(8, y, sTsDbgLog[(first + i) % TSDBG_LINES]);
+        y += 14;
+    }
+    gFontStyle = saved;
+}
+#endif
+
+
 extern s32 ChrTbl_GetCost(s32 chara);
 extern s32 ChrTbl_IsRelated(s32 a, s32 b);
 extern void TextBox_Init(MTextBox *box, void *text, u32 preset);
@@ -1426,6 +1578,8 @@ void TeamSel_Draw(void) {
     ItemHelp_Draw(gTeamSel->help);
 #ifdef PORT
     Port_MenuPage(0);
+    TeamSel_DebugDraw();
+    Font_FlushAll();
 #endif
 }
 
@@ -2282,6 +2436,9 @@ s32 TeamSel_Run(s32 section) {
     s32 timeLimit;
     s32 cpuLevel;
 
+#ifdef PORT
+    TeamSel_DebugReset();
+#endif
     TeamSel_Init(section);
     DragonLRRosterTeam_Init(gTeamSel->cells[0], gTeamSel->cellCount[0],
                              DRAGONLR_ROSTER_GRID_SHARED_ROWS);
@@ -2294,6 +2451,9 @@ s32 TeamSel_Run(s32 section) {
         TeamSel_UpdateStageLoad();
         Pad_Update();
         Snd_Update();
+#ifdef PORT
+        TeamSel_DebugSample();
+#endif
         ColorFade_Update();
         if (!(gProgress->flags & MPROG_FREEZE)) {
             TeamSel_Update();
