@@ -81,6 +81,9 @@ s32 Duel_Main(void) {
                 bgm = 0;
                 done = 1;
             } else {
+#ifdef PORT
+                TeamSel_DebugEvent("Duel_Main: TeamSel_Run returned 0");
+#endif
                 Adx_StopAll();
                 bgm = 0;
                 gProgress->mode = 38;
