@@ -2396,7 +2396,7 @@ static void build(void) {
                 ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.96f, 0.61f, 0.20f, 0.23f));
                 ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.78f, 0.43f, 1.0f));
             }
-            if (ImGui::Selectable(sectionNames[n], &selected, ImGuiSelectableFlags_SpanAvailWidth, ImVec2(0.0f, U(42.0f)))) {
+            if (ImGui::Selectable(sectionNames[n], &selected, 0, ImVec2(0.0f, U(42.0f)))) {
                 sTab = n;
                 sForceTab = -1;
             }
