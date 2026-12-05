@@ -647,8 +647,7 @@ void TeamSel_Init(s32 section) {
     TS_RES(34);
     gTeamSel->teamTex[0][0] = MTEX(res, 0);
     gTeamSel->teamTex[1][0] = MTEX(res, 0);
-    TS_RES(35);    gTeamSel->teamTex[0][8] = MTEX(res, 0);    gTeamSel->teamTex[0][11] = MTEX(res, 1);
-    gTeamSel->teamTex[0][10] = MTEX(res, 2);
+    TS_RES(35);    gTeamSel->teamTex[0][8] = MTEX(res, 0);    gTeamSel->teamTex[0][11] = MTEX(res, 1);    gTeamSel->teamTex[0][10] = MTEX(res, 2);
     gTeamSel->teamTex[1][8] = MTEX(res, 0);
     gTeamSel->teamTex[1][11] = MTEX(res, 1);
     gTeamSel->teamTex[1][10] = MTEX(res, 2);
@@ -1297,8 +1296,7 @@ void TeamSel_Draw(void) {
         }
         Flash_FindLabel(flash, NULL, "mc_chara_mask", &ref);        if (gTeamSel->side[i]->mask != 0) {
             Flash_ClipSetFlags(flash, &ref, 0x102, 1);        } else {
-            Flash_ClipSetFlags(flash, &ref, 0x102, 0);
-        }
+            Flash_ClipSetFlags(flash, &ref, 0x102, 0);        }
         for (j = 0; j < 14; j++) {
             s32 cols = TS_COLS;
 
@@ -1790,6 +1788,7 @@ f32 TeamSel_Input(s32 *result) {
                         TeamSel_ClipGoto(CUR_N + 3, CUR_N, TEAMSEL_CLIP_CHIP, "fl_off_start");
                         TeamSel_ClipGoto(CUR_N + 1, CUR_N, TEAMSEL_CLIP_TEAM, "fl_on_start");
                         CUR_MEMBER = gTeamSel->backup[CUR_N];
+                        TeamSel_ModernGridSyncCursor(CUR_N);
                         CUR_SIDE->chara = CUR_MEMBER.chara;
                         TeamSel_RequestFace(CUR_N);
                         TeamSel_SumCost(CUR_N, 0);
@@ -1947,8 +1946,7 @@ f32 TeamSel_Input(s32 *result) {
                 r = ItemPanel_Input(CUR_N, i);                if (r > 0) {
                     ItemHelp_Open();
                     gTeamSel->help = r - 1;                    CUR_SIDE->state = TEAMSEL_ST_PANEL_HELP;
-                } else if (r < 0) {
-                    ItemPanel_Hide(CUR_N);
+                } else if (r < 0) {                    ItemPanel_Hide(CUR_N);
                     CUR_SIDE->flags &= ~TEAMSEL_SIDE_PANEL;
                     TeamSel_ClipGoto(CUR_N + 5, CUR_N, TEAMSEL_CLIP_CUSTOM_PLATE, "fl_on_start");
                     CUR_SIDE->state = TEAMSEL_ST_PLATE;
