@@ -108,6 +108,7 @@ static int sPendingCount;
 static uint64_t gpu_now(void) { return SDL_GetTicksNS(); }
 
 /* Per-upload clock reads are diagnostic only; keep them out of the normal frame path. */
+static void present_flush(void); /* (the present thread, below) */
 static uint64_t upload_now(int enabled) { return enabled ? gpu_now() : 0; }
 
 #ifdef __APPLE__ /* Metal: the shaders as MSL (undefined.py translates the SPIR-V with spirv-cross, entry point main0) */
@@ -418,6 +419,7 @@ static GsTex white_tex(void) { return (GsTex)(uintptr_t)sWhite; }
    to the old resolution is dropped here and the helpers are made again at the new size. */
 static void scale_changed(void) {
     int i;
+    present_flush();
     SDL_WaitForGPUIdle(sDev);
     for (i = 0; i < gsTargetCount; i++) {
         target_drop(i);
@@ -827,6 +829,7 @@ static void vsync_apply(int on) {
     if (sDev == NULL || sWindow == NULL) {
         return;
     }
+    present_flush();
     SDL_WaitForGPUIdle(sDev); /* (nothing of an earlier frame still on its way to the old swapchain) */
     if (!on && SDL_WindowSupportsGPUPresentMode(sDev, sWindow, SDL_GPU_PRESENTMODE_MAILBOX)) {
         mode = SDL_GPU_PRESENTMODE_MAILBOX;
@@ -1346,6 +1349,96 @@ static void render_areas(int w[MAX_TARGETS], int h[MAX_TARGETS]) {
         if (d->scissor[0] + d->scissor[2] > w[d->target]) { w[d->target] = d->scissor[0] + d->scissor[2]; }
         if (d->scissor[1] + d->scissor[3] > h[d->target]) { h[d->target] = d->scissor[1] + d->scissor[3]; }
     }
+}
+
+/* Present thread (setting "present_thread", off by default; Ajustes > Rendimiento). SDL_SubmitGPUCommandBuffer does the
+   queue submit and the present, and on the tested phone the present alone held the thread for 15-25 ms with the CPU
+   idle. With the setting on, a thread of its own makes that call, and this thread starts preparing the next frame; the
+   frame is flushed (submitted, in order) before the next swapchain image is asked for, and before anything else
+   submits or waits for the chip, so what reaches the driver is the same, in the same order. SDL takes its own locks
+   for this (command buffers may be submitted from a different thread). */
+static SDL_Thread *sPresentThread;
+static SDL_Mutex *sPresentMu;
+static SDL_Condition *sPresentCv;
+static SDL_GPUCommandBuffer *sPresentCmd;
+static int sPresentBusy, sPresentQuit;
+static uint64_t sPresentSubmitNs, sPresentFlushNs;
+static unsigned sPresentFrames;
+
+static int SDLCALL present_main(void *arg) {
+    (void)arg;
+    SDL_LockMutex(sPresentMu);
+    for (;;) {
+        SDL_GPUCommandBuffer *c;
+        uint64_t t0, dt;
+        while (sPresentCmd == NULL && !sPresentQuit) {
+            SDL_WaitCondition(sPresentCv, sPresentMu);
+        }
+        if (sPresentCmd == NULL) {
+            break;
+        }
+        c = sPresentCmd;
+        sPresentCmd = NULL;
+        sPresentBusy = 1;
+        SDL_UnlockMutex(sPresentMu);
+        t0 = gpu_now();
+        SDL_SubmitGPUCommandBuffer(c);
+        dt = gpu_now() - t0;
+        SDL_LockMutex(sPresentMu);
+        sPresentSubmitNs += dt;
+        sPresentFrames++;
+        sPresentBusy = 0;
+        SDL_BroadcastCondition(sPresentCv);
+    }
+    SDL_UnlockMutex(sPresentMu);
+    return 0;
+}
+
+static int present_thread_on(void) {
+    static int on = -1;
+    if (on < 0) {
+        on = 0;
+#ifdef BT3_ANDROID
+        {
+            extern int Port_Setting(const char *name, int def);
+            if (Port_Setting("present_thread", 0) != 0) {
+                sPresentMu = SDL_CreateMutex();
+                sPresentCv = SDL_CreateCondition();
+                if (sPresentMu != NULL && sPresentCv != NULL) {
+                    sPresentThread = SDL_CreateThread(present_main, "bt3-present", NULL);
+                }
+                on = sPresentThread != NULL;
+                fprintf(stderr, "bt3: present thread %s\n", on ? "on" : "could not be started");
+            }
+        }
+#endif
+    }
+    return on;
+}
+
+/* Everything handed to the thread has been submitted (a no-op with the thread off). */
+static void present_flush(void) {
+    if (sPresentThread == NULL) {
+        return;
+    }
+    uint64_t t0 = gpu_now();
+    SDL_LockMutex(sPresentMu);
+    while (sPresentCmd != NULL || sPresentBusy) {
+        SDL_WaitCondition(sPresentCv, sPresentMu);
+    }
+    SDL_UnlockMutex(sPresentMu);
+    sPresentFlushNs += gpu_now() - t0;
+}
+
+/* The frame's command buffer goes to the thread (the one before it was flushed before this frame's swapchain image). */
+static void present_hand_over(SDL_GPUCommandBuffer *c) {
+    SDL_LockMutex(sPresentMu);
+    while (sPresentCmd != NULL) {
+        SDL_WaitCondition(sPresentCv, sPresentMu);
+    }
+    sPresentCmd = c;
+    SDL_SignalCondition(sPresentCv);
+    SDL_UnlockMutex(sPresentMu);
 }
 
 /* The chip probe (the frame log's frame, one in 30): its fence is kept and asked again at the start and the end of the
@@ -2289,6 +2382,7 @@ static void vk_frame_end(void) {
         best = i;
     }
     sEndT[2] = gpu_now();
+    present_flush(); /* the frame before is submitted before this frame asks for its swapchain image (SDL pairs them by count) */
     acquired = SDL_WaitAndAcquireGPUSwapchainTexture(cmd, sWindow, &swap, &sw, &sh);
     sEndT[3] = gpu_now();
     if (acquired && swap != NULL && best >= 0 && gsTargets[best].cleared) {
@@ -2402,6 +2496,7 @@ static void vk_frame_end(void) {
     }
     sEndT[4] = gpu_now();
     probe_ask("before the next submit");
+    if (getenv("BT3_LAG_LOG") != NULL || ((apiLog || GS_VERBOSE_ENABLED) && gGsFrame % 30 == 0)) { present_flush(); }
     if (getenv("BT3_LAG_LOG") != NULL) { /* (and when the graphics chip has finished it: lag_fence) */
         uint64_t submitT0 = gpu_now();
         SDL_GPUFence *f = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
@@ -2426,6 +2521,11 @@ static void vk_frame_end(void) {
                 SDL_ReleaseGPUFence(sDev, f);
             }
         }
+        { extern void Port_LagMark(int what); Port_LagMark('S'); }
+    } else if (present_thread_on()) {
+        uint64_t submitT0 = gpu_now();
+        present_hand_over(cmd); /* the thread submits and presents it; this one goes on with the next frame */
+        submitNs = gpu_now() - submitT0;
         { extern void Port_LagMark(int what); Port_LagMark('S'); }
     } else {
         uint64_t submitT0 = gpu_now();
@@ -2535,6 +2635,13 @@ static void vk_frame_end(void) {
                         (unsigned long long)gPipeBackendHits / 30, (unsigned long long)gPipeBackendMisses / 30,
                         (unsigned long long)gPipeLinearChecks / 30);
             }
+            if (GS_VERBOSE_ENABLED && sPresentThread != NULL) {
+                unsigned n = sPresentFrames != 0 ? sPresentFrames : 1;
+                fprintf(stderr, "present-thread: avg/30f: submit+present in the thread %.2f ms a frame, this thread waited for it %.2f ms a frame\n",
+                        (double)sPresentSubmitNs / n / 1e6, (double)sPresentFlushNs / 30 / 1e6);
+                sPresentSubmitNs = sPresentFlushNs = 0;
+                sPresentFrames = 0;
+            }
             if (GS_VERBOSE_ENABLED) {
                 /* what the main passes ask of the memory, per frame: loads and stores of colour + aux + depth (9 bytes a pixel) */
                 fprintf(stderr, "gpu-passes: avg/30f: clear %llu passes (%.1f MP), load %llu (%.1f MP), load in a render area %llu (%.1f MP); about %.0f MB stored and %.0f MB loaded a frame\n",
@@ -2577,7 +2684,9 @@ static void vk_frame_end(void) {
             SDL_GPUTransferBuffer *tb;
             SDL_GPUTextureRegion src;
             SDL_GPUTextureTransferInfo dst;
-            SDL_GPUCommandBuffer *c2 = SDL_AcquireGPUCommandBuffer(sDev);
+            SDL_GPUCommandBuffer *c2;
+            present_flush();
+            c2 = SDL_AcquireGPUCommandBuffer(sDev);
             SDL_GPUCopyPass *cp = SDL_BeginGPUCopyPass(c2);
             SDL_GPUFence *fence;
             Uint32 w = 512 * SCALE, h = 448 * SCALE, x, y;
@@ -2665,6 +2774,7 @@ static int vk_target_read(int i, uint8_t *rgba) {
     if (tb == NULL) {
         return 0;
     }
+    present_flush();
     cmd = SDL_AcquireGPUCommandBuffer(sDev);
     cp = SDL_BeginGPUCopyPass(cmd);
     SDL_zero(src);
@@ -2698,6 +2808,7 @@ static void vk_target_copy(int src, int dst) {
     if (sDev == NULL || sTgCol[src] == NULL || sTgCol[dst] == NULL) {
         return;
     }
+    present_flush();
     cmd = SDL_AcquireGPUCommandBuffer(sDev);
     SDL_zero(bl);
     bl.source.texture = sTgCol[src];

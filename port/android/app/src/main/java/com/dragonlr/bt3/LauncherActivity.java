@@ -2008,6 +2008,8 @@ public class LauncherActivity extends Activity {
             addEngineChoice(content, "Hilo de renderizado", "render_thread", 1,
                     new int[] {1, 0}, new String[] {"Activado (recomendado)", "Desactivado"});
             addSettingNote(content, "En Vulkan y equipos con más de 2 núcleos lógicos, separa el envío gráfico del hilo del juego para solapar trabajo de CPU. Requiere reiniciar. OpenGL y equipos de 2 núcleos o menos lo desactivan automáticamente.");
+            addEngineToggle(content, "Hilo de presentación (experimental)", "present_thread", 0);
+            addSettingNote(content, "Solo Vulkan con el hilo de renderizado activado. Un hilo aparte envía cada imagen a la pantalla mientras el hilo de renderizado prepara la siguiente, para que la espera de la pantalla no detenga el trabajo. No cambia lo que se dibuja ni su orden. Si notas cierres o parpadeos, desactívalo. Requiere reiniciar el juego.");
             addEngineChoice(content, "Movimiento fluido", "interp", 0,
                     new int[] {0, 1, 2, 3},
                     new String[] {"Desactivado · 30 imágenes", "60 imágenes", "120 imágenes", "240 imágenes"});
