@@ -833,65 +833,27 @@ static void DragonLRRosterDraw_DrawTeam(const DragonLRRosterView *view) {
         }
     }
 
-    /* Draw the shared roster once, with one viewport followed by two cursors. */
-    gFontStyle.scaleX = 0.55f;
-    gFontStyle.scaleY = 0.55f;
-    gFontStyle.align = FONT_ALIGN_CENTER;
-    gFontStyle.color = 0xFFFFD080;
-    Font_PrintAsciiAt(256, 27, "PERSONAJES");
+    /* Draw the same grid cells and cursor components used by 1v1. */
+    {
+        DragonLRRosterDrawLayout gridLayout;
+        s32 cursor0 = view->side[0].cursorIndex;
+        s32 cursor1 = view->side[1].cursorIndex;
 
-    if (gridSide->cells != NULL) {
-        f32 gridX = 168.0f;
-        f32 gridY = 52.0f;
-        f32 cell = 24.0f;
-        f32 gap = 1.0f;
+        gridLayout.gridX = 167.0f;
+        gridLayout.gridY = 52.0f;
+        gridLayout.cellWidth = 24.0f;
+        gridLayout.cellHeight = 24.0f;
+        gridLayout.gap = 1.0f;
+        gridLayout.visibleRows = (f32)view->visibleRows;
 
-        for (row = 0; row < view->visibleRows; row++) {
-            s32 sourceRow = view->topRow + row;
-            for (col = 0; col < view->gridColumns; col++) {
-                s32 index = DragonLRRosterGrid_CellIndex(sourceRow, col,
-                                                          view->gridColumns);
-                f32 x = gridX + col * (cell + gap);
-                f32 y = gridY + row * (cell + gap);
-                s32 id;
-                if (index < 0 || index >= gridSide->cellCount) continue;
-                id = gridSide->cells[index].id;
-                if (id == MCHR_EMPTY) continue;
-                if (id >= 0 && id < MCHR_RANDOM) {
-                    DragonLRRosterDraw_DrawThumbnail(view, id, x, y, cell, cell);
-                }
-                DragonLRRosterDraw_AddFrame(&spriteCount, x, y, x + cell,
-                    y + cell, 0.65f, 184, 150, 82);
-                if (id == MCHR_CUSTOM || id == MCHR_LOCKED) {
-                    DragonLRRosterDraw_CellLabel(id, (s32)(x + cell * 0.5f),
-                                                  (s32)(y + 8.0f));
-                }
-            }
-        }
-
-        for (side = 0; side < 2; side++) {
-            const DragonLRRosterSideView *sv = &view->side[side];
-            s32 cursor = sv->cursorIndex;
-            s32 cursorRow = cursor / view->gridColumns - view->topRow;
-            s32 cursorCol = cursor % view->gridColumns;
-            if (cursor >= 0 && cursorRow >= 0 &&
-                cursorRow < view->visibleRows) {
-                f32 x = gridX + cursorCol * (cell + gap);
-                f32 y = gridY + cursorRow * (cell + gap);
-                DragonLRRosterDraw_AddRect(&spriteCount, x, y, x + cell,
-                    y + cell, side == 0 ? 80 : 240,
-                    side == 0 ? 190 : 170, side == 0 ? 255 : 90, 0x28);
-                DragonLRRosterDraw_AddFrame(&spriteCount,
-                    x + (side == 0 ? -1.5f : 1.5f),
-                    y + (side == 0 ? -1.5f : 1.5f),
-                    x + cell + (side == 0 ? -1.5f : 1.5f),
-                    y + cell + (side == 0 ? -1.5f : 1.5f),
-                    1.8f, side == 0 ? 100 : 255,
-                    side == 0 ? 210 : 190, side == 0 ? 255 : 110);
-            }
-        }
+        DragonLRRosterDraw_DrawThumbnails(view, &gridLayout);
+        DragonLRRosterDraw_DrawCells(view, &gridLayout, &spriteCount);
+        DragonLRRosterDraw_DrawLabels(view, &gridLayout);
+        DragonLRRosterDraw_DrawCursor(view, &gridLayout, 0, &spriteCount,
+                                      cursor0 >= 0 && cursor0 == cursor1);
+        DragonLRRosterDraw_DrawCursor(view, &gridLayout, 1, &spriteCount,
+                                      cursor1 >= 0 && cursor0 == cursor1);
     }
-
     if (spriteCount > 0) {
         sRosterDrawSprites[spriteCount].flags = LOAD_SPR_END;
         sRosterDrawSprites[spriteCount].a = 0;
@@ -917,7 +879,7 @@ static void DragonLRRosterDraw_DrawTeam(const DragonLRRosterView *view) {
                 s32 index = DragonLRRosterGrid_CellIndex(sourceRow, col,
                                                           view->gridColumns);
                 char costLabel[4];
-                f32 x = gridX + col * (cell + gap);
+                f32 x = gridX + gap + col * (cell + gap);
                 f32 y = gridY + row * (cell + gap);
                 if (index < 0 || index >= gridSide->cellCount || index >= 165 ||
                     gridSide->cellCosts[index] < 0) continue;
