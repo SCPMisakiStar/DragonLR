@@ -10,6 +10,7 @@
 #include "menu/dragonlr_roster_grid.h"
 #include "menu/dragonlr_roster_view.h"
 #include "menu/menu_f.h"
+#include "menu/menu_g.h"
 #include "menu/menu_d.h"
 /* sys/loading.h has its own Progress view of gProgress; menu_d.h reaches
    menu_a.h and declares the same address as MenuProgress. Rename only the
@@ -804,7 +805,7 @@ static void DragonLRRosterDraw_DrawTeam(const DragonLRRosterView *view) {
             gFontStyle.align = FONT_ALIGN_LEFT;
             for (itemRow = 0; itemRow < ITEMPANEL_ROWS; itemRow++) {
                 f32 rowTop = 145.0f + (f32)itemRow * 12.0f;
-                char fallbackName[32];
+                char fallbackName[32] = { 0 };
                 u16 *itemName = NULL;
                 const char *asciiName = NULL;
 
