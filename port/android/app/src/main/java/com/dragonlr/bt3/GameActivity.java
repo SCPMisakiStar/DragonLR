@@ -46,7 +46,7 @@ public class GameActivity extends SDLActivity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         // Enforce landscape at runtime as well as in AndroidManifest.xml.
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         applyImmersiveMode();
         getWindow().getDecorView().setOnSystemUiVisibilityChangeListener(
                 visibility -> applyImmersiveMode());
