@@ -595,6 +595,85 @@ static void DragonLRRosterDraw_DrawTeam(const DragonLRRosterView *view) {
             gFontStyle.color = 0xFFFFFFFF;
             Font_PrintAsciiAt((s32)(panelX + 124.0f), 180,
                               "IZQ/DER: CAMBIAR  X: ELEGIR  TRIANGULO: VOLVER");
+        } else if (sv->state == TEAMSEL_ST_COLOR) {
+            s32 visibleColors = sv->colorCount;
+            s32 firstColor = 0;
+            s32 colorIndex;
+            f32 optionCell = 29.0f;
+            f32 optionGap = 5.0f;
+            f32 totalWidth;
+            f32 optionX;
+
+            /* Show a compact window around the selected costume. */
+            if (visibleColors > 7) {
+                visibleColors = 7;
+                firstColor = sv->costume - 3;
+                if (firstColor < 0) {
+                    firstColor = 0;
+                }
+                if (firstColor > sv->colorCount - visibleColors) {
+                    firstColor = sv->colorCount - visibleColors;
+                }
+            }
+            if (visibleColors < 0) {
+                visibleColors = 0;
+            }
+            totalWidth = visibleColors * optionCell +
+                         (visibleColors > 0 ? visibleColors - 1 : 0) * optionGap;
+            optionX = panelX + (248.0f - totalWidth) * 0.5f;
+
+            gFontStyle.scaleX = 0.54f;
+            gFontStyle.scaleY = 0.54f;
+            gFontStyle.align = FONT_ALIGN_CENTER;
+            gFontStyle.color = 0xFFFFD080;
+            Font_PrintAsciiAt((s32)(panelX + 124.0f), 116, "TRAJES");
+
+            for (colorIndex = 0; colorIndex < visibleColors; colorIndex++) {
+                s32 costumeIndex = firstColor + colorIndex;
+                f32 x = optionX + colorIndex * (optionCell + optionGap);
+                f32 y = 137.0f;
+
+                if (costumeIndex == sv->costume) {
+                    DragonLRRosterDraw_AddRect(&spriteCount, x, y,
+                        x + optionCell, y + optionCell,
+                        side == 0 ? 80 : 240,
+                        side == 0 ? 190 : 170,
+                        side == 0 ? 255 : 90, 0x30);
+                    DragonLRRosterDraw_AddFrame(&spriteCount, x - 2.0f, y - 2.0f,
+                        x + optionCell + 2.0f, y + optionCell + 2.0f,
+                        2.0f,
+                        side == 0 ? 100 : 255,
+                        side == 0 ? 210 : 190,
+                        side == 0 ? 255 : 110);
+                } else {
+                    DragonLRRosterDraw_AddFrame(&spriteCount, x, y,
+                        x + optionCell, y + optionCell, 0.9f, 184, 150, 82);
+                }
+                {
+                    char number[4];
+                    snprintf(number, sizeof(number), "%d", costumeIndex + 1);
+                    gFontStyle.scaleX = 0.72f;
+                    gFontStyle.scaleY = 0.72f;
+                    gFontStyle.color = 0xFFFFFFFF;
+                    Font_PrintAsciiAt((s32)(x + optionCell * 0.5f),
+                                      (s32)(y + 10.0f), number);
+                }
+            }
+
+            {
+                char costumeText[32];
+                snprintf(costumeText, sizeof(costumeText), "TRAJE %d / %d",
+                         sv->costume + 1, sv->colorCount);
+                gFontStyle.scaleX = 0.46f;
+                gFontStyle.scaleY = 0.46f;
+                gFontStyle.color = 0xFFFFFFFF;
+                Font_PrintAsciiAt((s32)(panelX + 124.0f), 174, costumeText);
+            }
+            gFontStyle.scaleX = 0.42f;
+            gFontStyle.scaleY = 0.42f;
+            gFontStyle.color = 0xFFFFFFFF;
+            Font_PrintAsciiAt((s32)(panelX + 124.0f), 192,
+                              "IZQ/DER: CAMBIAR  X: ELEGIR  TRIANGULO: VOLVER");
         } else {
             /* Each side gets its own viewport, cells and scroll position. */
             for (row = 0; row < sv->visibleRows; row++) {
@@ -628,7 +707,7 @@ static void DragonLRRosterDraw_DrawTeam(const DragonLRRosterView *view) {
         /* The grid cursor is shown only while editing a character. In TEAM
            state the cursor belongs to the selected-member strip instead. */
         if (sv->state != TEAMSEL_ST_TEAM && sv->state != TEAMSEL_ST_DONE &&
-            sv->state != TEAMSEL_ST_FORM &&
+            sv->state != TEAMSEL_ST_FORM && sv->state != TEAMSEL_ST_COLOR &&
             sv->cursorIndex >= 0 && sv->gridColumns > 0) {
             s32 cursorRow = sv->cursorIndex / sv->gridColumns - sv->topRow;
             s32 cursorCol = sv->cursorIndex % sv->gridColumns;
@@ -730,10 +809,12 @@ void DragonLRRosterDraw_Draw(const DragonLRRosterView *view) {
             s32 state1 = view->side[1].state;
             s32 state0Supported = state0 == TEAMSEL_ST_GRID ||
                                   state0 == TEAMSEL_ST_FORM ||
+                                  state0 == TEAMSEL_ST_COLOR ||
                                   state0 == TEAMSEL_ST_TEAM ||
                                   state0 == TEAMSEL_ST_DONE;
             s32 state1Supported = state1 == TEAMSEL_ST_GRID ||
                                   state1 == TEAMSEL_ST_FORM ||
+                                  state1 == TEAMSEL_ST_COLOR ||
                                   state1 == TEAMSEL_ST_TEAM ||
                                   state1 == TEAMSEL_ST_DONE;
             if (state0Supported && state1Supported) {
