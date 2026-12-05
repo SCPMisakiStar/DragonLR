@@ -3058,7 +3058,7 @@ public class LauncherActivity extends Activity {
         DiagnosticsManager.installCrashHandler(this);
         DiagnosticsManager.startSession(this);
         DiagnosticsManager.record("Launcher iniciado.");
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         launcherTypeface = Typeface.createFromAsset(
                 getAssets(), "fonts/Barge-Black.otf");
         applyImmersiveMode();
