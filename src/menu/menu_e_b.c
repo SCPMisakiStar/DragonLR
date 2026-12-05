@@ -647,8 +647,7 @@ void TeamSel_Init(s32 section) {
     TS_RES(34);
     gTeamSel->teamTex[0][0] = MTEX(res, 0);
     gTeamSel->teamTex[1][0] = MTEX(res, 0);
-    TS_RES(35);
-    gTeamSel->teamTex[0][8] = MTEX(res, 0);
+    TS_RES(35);    gTeamSel->teamTex[0][8] = MTEX(res, 0);
     gTeamSel->teamTex[0][11] = MTEX(res, 1);
     gTeamSel->teamTex[0][10] = MTEX(res, 2);
     gTeamSel->teamTex[1][8] = MTEX(res, 0);
@@ -1297,8 +1296,7 @@ void TeamSel_Draw(void) {
                 Flash_ClipSetFlags(flash, &ref, 2, 0);
             }
         }
-        Flash_FindLabel(flash, NULL, "mc_chara_mask", &ref);
-        if (gTeamSel->side[i]->mask != 0) {
+        Flash_FindLabel(flash, NULL, "mc_chara_mask", &ref);        if (gTeamSel->side[i]->mask != 0) {
             Flash_ClipSetFlags(flash, &ref, 0x102, 1);
         } else {
             Flash_ClipSetFlags(flash, &ref, 0x102, 0);
@@ -1692,33 +1690,33 @@ f32 TeamSel_Input(s32 *result) {
                 if (gPad[i].gameRepeat & 1) {
                     TeamSel_ClipGoto(CUR_N + 3, CUR_N, TEAMSEL_CLIP_CHIP, "fl_off_start");
                     if (TeamSel_ModernGridMove(CUR_N, DRAGONLR_ROSTER_MOVE_LEFT)) {
-                        TeamSel_ClipGoto(CUR_N + 3, CUR_N, TEAMSEL_CLIP_CHIP, "fl_on_start");
                         Snd_PlaySe(2, 0);
                     }
+                    TeamSel_ClipGoto(CUR_N + 3, CUR_N, TEAMSEL_CLIP_CHIP, "fl_on_start");
                 } else if (gPad[i].gameRepeat & 2) {
                     TeamSel_ClipGoto(CUR_N + 3, CUR_N, TEAMSEL_CLIP_CHIP, "fl_off_start");
                     if (TeamSel_ModernGridMove(CUR_N, DRAGONLR_ROSTER_MOVE_RIGHT)) {
-                        TeamSel_ClipGoto(CUR_N + 3, CUR_N, TEAMSEL_CLIP_CHIP, "fl_on_start");
                         Snd_PlaySe(2, 0);
                     }
+                    TeamSel_ClipGoto(CUR_N + 3, CUR_N, TEAMSEL_CLIP_CHIP, "fl_on_start");
                 } else if (gPad[i].gameRepeat & 8) {
                     Flash_GotoLabel(&gTeamSel->flash[CUR_N + 3], "fl_reel_down", 1);
                     CUR_SIDE->mask = 1;
                     TeamSel_ClipGoto(CUR_N + 3, CUR_N, TEAMSEL_CLIP_CHIP, "fl_off_start");
                     if (TeamSel_ModernGridMove(CUR_N, DRAGONLR_ROSTER_MOVE_UP)) {
-                        TeamSel_ClipGoto(CUR_N + 3, CUR_N, TEAMSEL_CLIP_CHIP, "fl_on_start");
                         TeamSel_SetChips(CUR_N);
                         Snd_PlaySe(2, 2);
                     }
+                    TeamSel_ClipGoto(CUR_N + 3, CUR_N, TEAMSEL_CLIP_CHIP, "fl_on_start");
                 } else if (gPad[i].gameRepeat & 4) {
                     Flash_GotoLabel(&gTeamSel->flash[CUR_N + 3], "fl_reel_up", 1);
                     CUR_SIDE->mask = 1;
                     TeamSel_ClipGoto(CUR_N + 3, CUR_N, TEAMSEL_CLIP_CHIP, "fl_off_start");
                     if (TeamSel_ModernGridMove(CUR_N, DRAGONLR_ROSTER_MOVE_DOWN)) {
-                        TeamSel_ClipGoto(CUR_N + 3, CUR_N, TEAMSEL_CLIP_CHIP, "fl_on_start");
                         TeamSel_SetChips(CUR_N);
                         Snd_PlaySe(2, 1);
                     }
+                    TeamSel_ClipGoto(CUR_N + 3, CUR_N, TEAMSEL_CLIP_CHIP, "fl_on_start");
                 } else if (gPad[i].gamePressed & 0x200) {if (CUR_CELL.id == TS_RANDOM) {
                         /* random: straight to the plates; the character is drawn when the costume is confirmed */
                         Flash_GotoLabel(&gTeamSel->flash[CUR_N + 5], "fl_custom_in", 1);
@@ -1947,8 +1945,7 @@ f32 TeamSel_Input(s32 *result) {
                 break;
 
             case TEAMSEL_ST_PANEL:
-                r = ItemPanel_Input(CUR_N, i);
-                if (r > 0) {
+                r = ItemPanel_Input(CUR_N, i);                if (r > 0) {
                     ItemHelp_Open();
                     gTeamSel->help = r - 1;
                     CUR_SIDE->state = TEAMSEL_ST_PANEL_HELP;
