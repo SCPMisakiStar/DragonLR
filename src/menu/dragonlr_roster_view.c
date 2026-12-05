@@ -3,6 +3,7 @@
 #include "menu/menu_d.h"
 #include "menu/menu_e.h"
 #include "menu/menu_f.h"
+#include "menu/menu_g.h"
 #include "menu/dragonlr_roster_state.h"
 #include "menu/dragonlr_roster_grid.h"
 
@@ -193,6 +194,18 @@ void DragonLRRosterView_FromTeamSel(DragonLRRosterView *view, const TeamSel *sel
         }
         target->colorCount = selector->colorCount[side];
         target->plateCount = selector->plateCount[side];
+
+        if ((source->state == TEAMSEL_ST_PANEL ||
+             source->state == TEAMSEL_ST_PANEL_HELP) &&
+            gItemPanel[side] != NULL) {
+            const ItemPanel *panel = gItemPanel[side];
+            target->panelItemIds = panel->item.id;
+            target->itemNameText = panel->text[2];
+            target->panelCursor = panel->cursor;
+            target->panelCount = panel->count;
+            target->panelLimit = panel->limit;
+            target->panelUsed = panel->used;
+        }
 
         if (source->cur >= 0 && source->cur < TS_MEMBER_MAX) {
             active = &source->member[source->cur];
