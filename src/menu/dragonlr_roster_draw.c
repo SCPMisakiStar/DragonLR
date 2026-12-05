@@ -591,6 +591,17 @@ static void DragonLRRosterDraw_DrawTeam(const DragonLRRosterView *view) {
             Font_PrintAsciiAt((s32)panelCenter, 82, countText);
         }
 
+        if (sv->character >= 0 && sv->character < MCHR_RANDOM) {
+            f32 portraitX = panelCenter - 11.0f;
+            f32 portraitY = 88.0f;
+            DragonLRRosterDraw_DrawThumbnail(view, sv->character,
+                                              portraitX, portraitY, 22.0f, 22.0f);
+            DragonLRRosterDraw_AddFrame(&spriteCount, portraitX, portraitY,
+                portraitX + 22.0f, portraitY + 22.0f, 0.9f,
+                side == 0 ? 100 : 255, side == 0 ? 210 : 190,
+                side == 0 ? 255 : 110);
+        }
+
         /* Side-local submenus: the shared roster remains in the center. */
         if (sv->state == TEAMSEL_ST_FORM && sv->formCount > 0) {
             f32 formCell = 17.0f;
