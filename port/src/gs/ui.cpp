@@ -2330,12 +2330,29 @@ static void build(void) {
     if (sForceTab >= 0) {
         sTab = sForceTab;
     }
-    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    {
-        float sw = U(1080.0f), sh = U(760.0f);
-        ImGui::SetNextWindowSize(ImVec2(sw < io.DisplaySize.x * 0.96f ? sw : io.DisplaySize.x * 0.96f,
-                                        sh < io.DisplaySize.y * 0.94f ? sh : io.DisplaySize.y * 0.94f), ImGuiCond_Appearing);
+    const bool touchMode = io.MouseSource == ImGuiMouseSource_TouchScreen ||
+                            SDL_strcmp(SDL_GetPlatform(), "Android") == 0;
+    if (touchMode) {
+        io.ConfigFlags |= ImGuiConfigFlags_IsTouchScreen;
+        ImGui::GetStyle().TouchExtraPadding = ImVec2(U(10.0f), U(8.0f));
+        ImGui::GetStyle().FramePadding = ImVec2(16.0f * sUiScale, 13.0f * sUiScale);
+        ImGui::GetStyle().ItemSpacing = ImVec2(13.0f * sUiScale, 12.0f * sUiScale);
+        ImGui::GetStyle().ScrollbarSize = 20.0f * sUiScale;
+    } else {
+        io.ConfigFlags &= ~ImGuiConfigFlags_IsTouchScreen;
+        ImGui::GetStyle().TouchExtraPadding = ImVec2(0.0f, 0.0f);
+        ImGui::GetStyle().FramePadding = sBaseStyle.FramePadding;
+        ImGui::GetStyle().ItemSpacing = sBaseStyle.ItemSpacing;
+        ImGui::GetStyle().ScrollbarSize = sBaseStyle.ScrollbarSize;
     }
+    const float maxW = io.DisplaySize.x * 0.96f;
+    const float maxH = io.DisplaySize.y * 0.94f;
+    const float panelW = touchMode ? maxW : (U(1080.0f) < maxW ? U(1080.0f) : maxW);
+    const float panelH = touchMode ? maxH : (U(760.0f) < maxH ? U(760.0f) : maxH);
+    const float panelX = touchMode ? U(8.0f) : (io.DisplaySize.x - panelW) * 0.5f;
+    const float panelY = (io.DisplaySize.y - panelH) * 0.5f;
+    ImGui::SetNextWindowPos(ImVec2(panelX, panelY), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(panelW, panelH), ImGuiCond_Always);
     if (ImGui::Begin("Settings", &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoTitleBar)) {
         PortLobbyView lv;
         bool inLobby = Port_LobbyView(&lv) && lv.inMatch;
@@ -2344,14 +2361,23 @@ static void build(void) {
         const char *sectionHints[10] = {"Display and rendering", "Visual quality", "Sound settings", "HUD and menus",
                                         "Keyboard and controller", "Gameplay options", "Other options", "Network play",
                                         "Community content", "Diagnostics"};
-        if (ImGui::BeginChild("settings_header", ImVec2(0.0f, U(76.0f)), ImGuiChildFlags_None)) {
+        if (ImGui::BeginChild("settings_header", ImVec2(0.0f, touchMode ? U(94.0f) : U(76.0f)), ImGuiChildFlags_None)) {
+            ImDrawList *headerDraw = ImGui::GetWindowDrawList();
+            ImVec2 headerMin = ImGui::GetCursorScreenPos();
+            ImVec2 headerMax(headerMin.x + ImGui::GetContentRegionAvail().x, headerMin.y + U(66.0f));
+            headerDraw->AddRectFilled(headerMin, headerMax, IM_COL32(18, 25, 39, 255), U(8.0f));
+            headerDraw->AddRectFilled(headerMin, ImVec2(headerMin.x + U(6.0f), headerMax.y),
+                                      IM_COL32(245, 157, 48, 255), U(3.0f));
+            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + U(18.0f));
+            ImGui::SetCursorPosY(ImGui::GetCursorPosY() + U(5.0f));
             ImGui::TextColored(ImVec4(1.0f, 0.70f, 0.30f, 1.0f), "DRAGON BALL Z");
-            ImGui::SameLine(0.0f, U(12.0f));
-            ImGui::TextUnformatted("SETTINGS");
+            ImGui::SameLine(0.0f, U(14.0f));
+            ImGui::TextUnformatted("BATTLE SETTINGS");
             ImGui::SameLine();
-            ImGui::TextDisabled("   Customize your game");
-            ImGui::SameLine(ImGui::GetWindowWidth() - U(48.0f));
-            if (ImGui::Button("X", ImVec2(U(34.0f), U(32.0f)))) open = false;
+            ImGui::TextDisabled("   Customize your experience");
+            ImGui::SameLine(ImGui::GetWindowWidth() - U(58.0f));
+            if (ImGui::Button("X", ImVec2(touchMode ? U(48.0f) : U(34.0f), touchMode ? U(46.0f) : U(32.0f)))) open = false;
+            ImGui::SetCursorPosY(ImGui::GetCursorPosY() + U(8.0f));
             ImGui::Separator();
         }
         ImGui::EndChild();
@@ -2385,7 +2411,8 @@ static void build(void) {
         update_panel();
         ImGui::BeginChild("settings_layout", ImVec2(0.0f, -ImGui::GetFrameHeightWithSpacing() - ImGui::GetStyle().ItemSpacing.y),
                           ImGuiChildFlags_NavFlattened);
-        ImGui::BeginChild("settings_navigation", ImVec2(U(190.0f), 0.0f), ImGuiChildFlags_NavFlattened);
+        ImGui::BeginChild("settings_navigation", ImVec2(touchMode ? U(232.0f) : U(190.0f), 0.0f), ImGuiChildFlags_NavFlattened);
+        ImGui::TextColored(ImVec4(0.88f, 0.64f, 0.34f, 1.0f), "BATTLE SYSTEM");
         ImGui::TextDisabled("GAME OPTIONS");
         ImGui::Spacing();
         for (int n = 0; n < 10; n++) {
@@ -2396,9 +2423,17 @@ static void build(void) {
                 ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.96f, 0.61f, 0.20f, 0.23f));
                 ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.78f, 0.43f, 1.0f));
             }
-            if (ImGui::Selectable(sectionNames[n], &selected, 0, ImVec2(0.0f, U(42.0f)))) {
+            if (ImGui::Selectable(sectionNames[n], &selected, 0, ImVec2(0.0f, touchMode ? U(58.0f) : U(42.0f)))) {
                 sTab = n;
                 sForceTab = -1;
+            }
+            if (active) {
+                ImVec2 itemMin = ImGui::GetItemRectMin();
+                ImVec2 itemMax = ImGui::GetItemRectMax();
+                ImGui::GetWindowDrawList()->AddRectFilled(
+                    ImVec2(itemMin.x, itemMin.y + U(7.0f)),
+                    ImVec2(itemMin.x + U(5.0f), itemMax.y - U(7.0f)),
+                    IM_COL32(246, 165, 63, 255), U(2.0f));
             }
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", sectionHints[n]);
             if (active) ImGui::PopStyleColor(2);
@@ -2407,7 +2442,7 @@ static void build(void) {
         ImGui::EndChild();
         ImGui::SameLine(0.0f, U(14.0f));
         ImGui::BeginChild("settings_content", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders);
-        ImGui::TextColored(ImVec4(1.0f, 0.72f, 0.35f, 1.0f), "%s", sectionNames[sTab]);
+        ImGui::TextColored(ImVec4(1.0f, 0.72f, 0.35f, 1.0f), "✦  %s", sectionNames[sTab]);
         ImGui::TextDisabled("%s", sectionHints[sTab]);
         ImGui::Separator();
         ImGui::Spacing();
