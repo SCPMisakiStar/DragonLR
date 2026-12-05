@@ -517,6 +517,21 @@ static void DragonLRRosterDraw_DrawTeam(const DragonLRRosterView *view) {
                                7, 10, 18, 0xF4);
     DragonLRRosterDraw_AddFrame(&spriteCount, 158.0f, 8.0f, 354.0f, 440.0f,
                                 1.5f, 184, 150, 82);
+    for (side = 0; side < 2; side++) {
+        f32 panelX = side == 0 ? 3.0f : 356.0f;
+        f32 panelRight = panelX + 153.0f;
+        DragonLRRosterDraw_AddRect(&spriteCount, panelX, 8.0f, panelRight,
+                                   440.0f, 10, 15, 27, 0xE8);
+        DragonLRRosterDraw_AddFrame(&spriteCount, panelX, 8.0f, panelRight,
+                                    440.0f, 1.3f,
+                                    side == 0 ? 80 : 184,
+                                    side == 0 ? 170 : 150,
+                                    side == 0 ? 240 : 82);
+    }
+    sRosterDrawSprites[spriteCount].flags = LOAD_SPR_END;
+    sRosterDrawSprites[spriteCount].a = 0;
+    Sprite_DrawList(NULL, 0, 0, sRosterDrawSprites);
+    spriteCount = 0;
 
     for (side = 0; side < 2; side++) {
         const DragonLRRosterSideView *sv = &view->side[side];
@@ -528,14 +543,6 @@ static void DragonLRRosterDraw_DrawTeam(const DragonLRRosterView *view) {
         f32 memberGap = 4.0f;
         s32 member;
         s32 formIndex;
-
-        DragonLRRosterDraw_AddRect(&spriteCount, panelX, 8.0f, panelRight,
-                                   440.0f, 10, 15, 27, 0xE8);
-        DragonLRRosterDraw_AddFrame(&spriteCount, panelX, 8.0f, panelRight,
-                                    440.0f, 1.3f,
-                                    side == 0 ? 80 : 184,
-                                    side == 0 ? 170 : 150,
-                                    side == 0 ? 240 : 82);
 
         gFontStyle.scaleX = 0.70f;
         gFontStyle.scaleY = 0.70f;
