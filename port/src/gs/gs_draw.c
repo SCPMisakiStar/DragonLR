@@ -2975,7 +2975,9 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     if (measureState) {
         stateStart = SDL_GetTicksNS();
     }
-    gDrawVuStateCalls++;
+    if (measureState) {
+        gDrawVuStateCalls++;
+    }
     stateReady = draw_state(ctx, 0, 0, 1, &d, &us, &vs);
     if (measureState) {
         gDrawVuStateNs += SDL_GetTicksNS() - stateStart;
@@ -3042,7 +3044,9 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     u.target[0] = lowres_now(d.target) ? (float)SCALE : 1.0f; /* (a work buffer at the PS2's resolution: target_lowres) */
     last = gsDrawCount ? &gsDraws[gsDrawCount - 1] : NULL;
     if (last != NULL && same_state(last, &d) && memcmp(&gsVuUni[last->uniform], &u, sizeof(u)) == 0) {
-        gDrawVuStateSame++;
+        if (measureState) {
+            gDrawVuStateSame++;
+        }
         last->count += d.count;
         return;
     }
