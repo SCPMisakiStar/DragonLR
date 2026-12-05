@@ -572,10 +572,9 @@ void DragonLRModernRoster_PreviewTerm(void) {
         DragonLRRosterPreview_DiscardPending(player);
         DragonLRRosterPreview_ClearCurrent(player);
     }
-    /* Match Battle_Term/Battle_Unload: release the ordering table before model resources. */
-    Ot_Term();
-    OrbitCam_Term();
     BtlObj_Term();
+    OrbitCam_Term();
     Port_ModernPreviewWideSet(0);
+    Ot_Term();
     memset(&sRosterPreview, 0, sizeof(sRosterPreview));
 }
