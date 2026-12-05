@@ -994,9 +994,19 @@ void DuelMenu_UpdateReset(void) {
 /* Runs the screen until its fade out is over; returns what the input handler set (1 if it set nothing). */
 s32 DuelMenu_Run(s32 section) {
     s32 result = 1;
+#ifdef PORT
+    s32 debugFirstFrame = 1;
+    TeamSel_DebugEvent("DuelMenu_Run: entered");
+#endif
 
     DuelMenu_Init(section);
+#ifdef PORT
+    TeamSel_DebugEvent("DuelMenu_Init: completed");
+#endif
     ColorFade_StartIn(0, 0, 0, 0x14);
+#ifdef PORT
+    TeamSel_DebugEvent("DuelMenu_Run: fade-in started");
+#endif
     while (1) {
         Gfx_BeginFrame();
         Pad_Update();
@@ -1007,10 +1017,19 @@ s32 DuelMenu_Run(s32 section) {
             DuelMenu_UpdateStart();
         }
         DuelMenu_Draw();
+#ifdef PORT
+        if (debugFirstFrame) TeamSel_DebugEvent("DuelMenu_Draw: first draw reached");
+#endif
         DuelMenu_UpdateReset();
         ColorFade_Draw();
         Gfx_EndFrame(1);
         Dma_Flush();
+#ifdef PORT
+        if (debugFirstFrame) {
+            TeamSel_DebugEvent("DuelMenu_Run: first frame flushed");
+            debugFirstFrame = 0;
+        }
+#endif
         File_Stub264D90();
         if (gProgress->flags & MPROG_FREEZE) {
             continue;
