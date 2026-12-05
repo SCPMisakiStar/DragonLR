@@ -2119,7 +2119,8 @@ static void vk_frame_end(void) {
            driver (a texture binding makes the library write a new descriptor set). */
         /* Uniform blocks are immutable for this frame. Different draw records can carry identical bytes,
            so compare their contents rather than their allocation indices before pushing another block. */
-        if (d->vu && !sVuStorageOn && (lastUni < 0 || memcmp(&gsVuUni[d->uniform], &gsVuUni[lastUni], sizeof(Vu0Uniform)) != 0)) {
+        if (d->vu && !sVuStorageOn && (lastUni < 0 ||
+            (d->uniform != lastUni && memcmp(&gsVuUni[d->uniform], &gsVuUni[lastUni], sizeof(Vu0Uniform)) != 0))) {
             BT3_API_CALL(2, SDL_PushGPUVertexUniformData(cmd, 0, &gsVuUni[d->uniform], sizeof(Vu0Uniform)));
             stat[1]++;
             lastUni = (int)d->uniform;
