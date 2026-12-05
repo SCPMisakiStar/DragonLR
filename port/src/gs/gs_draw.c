@@ -2841,6 +2841,7 @@ void GsGpu_DrawVu6(int ctx, const float *vertices, uint32_t count, const float *
     GsDraw d, *last;
     float us, vs;
     uint32_t i, base, out, flag;
+    float *dst;
 
     if (count < 3 || gsVuVertCount + count > MAX_VU_VERTS || gsVuIdxCount + (count - 2) * 3 > MAX_VU_IDX || gsDrawCount == MAX_DRAWS ||
         gsVuUniCount == MAX_VU_UNIFORMS) {
@@ -2879,12 +2880,13 @@ void GsGpu_DrawVu6(int ctx, const float *vertices, uint32_t count, const float *
         return;
     }
     date_snapshot(&d);
-    for (i = 0; i < count; i++) {
-        float *o = &gsVuVerts[gsVuVertCount++ * 12];
-        memcpy(o, &vertices[i * 16], 16);          /* position */
-        memcpy(o + 4, &vertices[i * 16 + 8], 16);  /* colour */
-        memset(o + 8, 0, 16);
+    dst = &gsVuVerts[gsVuVertCount * 12];
+    for (i = 0; i < count; i++, dst += 12) {
+        memcpy(dst, &vertices[i * 16], 16);          /* position */
+        memcpy(dst + 4, &vertices[i * 16 + 8], 16);  /* colour */
+        memset(dst + 8, 0, 16);
     }
+    gsVuVertCount += count;
     gsTargets[d.target].draws++;
     gsTargets[d.target].gen = gGsPageGen[gsTargets[d.target].fbp & 511];
     u.target[0] = lowres_now(d.target) ? (float)SCALE : 1.0f; /* (a work buffer at the PS2's resolution: target_lowres) */
