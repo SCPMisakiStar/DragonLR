@@ -639,9 +639,12 @@ static void DragonLRRosterDraw_DrawTeam(const DragonLRRosterView *view) {
                 gFontStyle.scaleX = 0.52f;
                 gFontStyle.scaleY = 0.52f;
                 gFontStyle.color = 0xFFFFFFFF;
-                Font_PrintAsciiAt((s32)(x + optionCell * 0.5f),
-                                  (s32)(y + 12.0f),
-                                  plateIndex == 0 ? "N" : "O");
+                {
+                    char plateNumber[4];
+                    snprintf(plateNumber, sizeof(plateNumber), "%d", plateIndex);
+                    Font_PrintAsciiAt((s32)(x + optionCell * 0.5f),
+                                      (s32)(y + 12.0f), plateNumber);
+                }
                 gFontStyle.scaleX = 0.32f;
                 gFontStyle.scaleY = 0.32f;
                 Font_PrintAsciiAt((s32)(x + optionCell * 0.5f),
