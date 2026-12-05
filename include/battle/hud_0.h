@@ -161,7 +161,6 @@ s32 BtlMenu_GetHeight(BtlMenu *menu);
 s32 BtlMenu_HasOpenSub(BtlMenu *menu);
 void BtlMenu_DrawPart(u64 **pkt, s32 x, s32 y, s32 w, s32 h, s32 tex, s32 part, s32 centered);
 void BtlMenu_DrawFrame(u64 **pkt, s32 x0, s32 x1, s32 y0, s32 y1, s32 kind);
-void BtlMenu_SetPauseSkin(s32 enabled);
 void BtlMenu_DrawPageBar(u64 **pkt, s32 x0, s32 x1, s32 y0, s32 y1, s32 page);
 void BtlMenu_DrawPageTab(u64 **pkt, s32 x, s32 y, s32 page);
 void BtlMenu_Draw(u64 **pkt, BtlMenu *menu);
