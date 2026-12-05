@@ -513,6 +513,7 @@ static void DragonLRRosterDraw_DrawTeam(const DragonLRRosterView *view) {
         s32 row;
         s32 col;
         s32 member;
+        s32 formIndex;
 
         DragonLRRosterDraw_AddFrame(&spriteCount, panelX, 24.0f, panelRight,
                                     424.0f, 1.5f,
@@ -548,30 +549,78 @@ static void DragonLRRosterDraw_DrawTeam(const DragonLRRosterView *view) {
             }
         }
 
-        /* Each side gets its own viewport, cells and scroll position. */
-        for (row = 0; row < sv->visibleRows; row++) {
-            s32 sourceRow = sv->topRow + row;
-            for (col = 0; col < sv->gridColumns; col++) {
-                s32 index = DragonLRRosterGrid_CellIndex(sourceRow, col,
-                                                          sv->gridColumns);
-                s32 id;
-                f32 x = gridX + (f32)col * (cell + gap);
-                f32 y = gridY + (f32)row * (cell + gap);
-                if (index < 0 || index >= sv->cellCount || sv->cells == NULL) {
-                    continue;
-                }
-                id = sv->cells[index].id;
-                if (id == MCHR_EMPTY) {
-                    continue;
-                }
+        if (sv->state == TEAMSEL_ST_FORM && sv->formCount > 0) {
+            f32 formCell = 30.0f;
+            f32 formGap = 3.0f;
+            f32 totalWidth = sv->formCount * formCell +
+                             (sv->formCount - 1) * formGap;
+            f32 formX = panelX + (248.0f - totalWidth) * 0.5f;
+
+            gFontStyle.scaleX = 0.54f;
+            gFontStyle.scaleY = 0.54f;
+            gFontStyle.align = FONT_ALIGN_CENTER;
+            gFontStyle.color = 0xFFFFD080;
+            Font_PrintAsciiAt((s32)(panelX + 124.0f), 116,
+                              "TRANSFORMACIONES");
+
+            for (formIndex = 0; formIndex < sv->formCount; formIndex++) {
+                s32 id = sv->forms[formIndex];
+                f32 x = formX + formIndex * (formCell + formGap);
+                f32 y = 137.0f;
+
                 if (id >= 0 && id < MCHR_RANDOM) {
-                    DragonLRRosterDraw_DrawThumbnail(view, id, x, y, cell, cell);
+                    DragonLRRosterDraw_DrawThumbnail(view, id, x, y,
+                                                      formCell, formCell);
                 }
-                DragonLRRosterDraw_AddFrame(&spriteCount, x, y, x + cell, y + cell,
-                                            0.9f, 184, 150, 82);
-                if (id == MCHR_CUSTOM || id == MCHR_LOCKED) {
-                    DragonLRRosterDraw_CellLabel(id, (s32)(x + cell * 0.5f),
-                                                  (s32)(y + 10.0f));
+                if (formIndex == sv->form) {
+                    DragonLRRosterDraw_AddRect(&spriteCount, x, y,
+                        x + formCell, y + formCell,
+                        side == 0 ? 80 : 240,
+                        side == 0 ? 190 : 170,
+                        side == 0 ? 255 : 90, 0x30);
+                    DragonLRRosterDraw_AddFrame(&spriteCount, x - 2.0f, y - 2.0f,
+                        x + formCell + 2.0f, y + formCell + 2.0f,
+                        2.0f,
+                        side == 0 ? 100 : 255,
+                        side == 0 ? 210 : 190,
+                        side == 0 ? 255 : 110);
+                } else {
+                    DragonLRRosterDraw_AddFrame(&spriteCount, x, y,
+                        x + formCell, y + formCell, 0.9f, 184, 150, 82);
+                }
+            }
+
+            gFontStyle.scaleX = 0.42f;
+            gFontStyle.scaleY = 0.42f;
+            gFontStyle.color = 0xFFFFFFFF;
+            Font_PrintAsciiAt((s32)(panelX + 124.0f), 180,
+                              "IZQ/DER: CAMBIAR  X: ELEGIR  TRIANGULO: VOLVER");
+        } else {
+            /* Each side gets its own viewport, cells and scroll position. */
+            for (row = 0; row < sv->visibleRows; row++) {
+                s32 sourceRow = sv->topRow + row;
+                for (col = 0; col < sv->gridColumns; col++) {
+                    s32 index = DragonLRRosterGrid_CellIndex(sourceRow, col,
+                                                              sv->gridColumns);
+                    s32 id;
+                    f32 x = gridX + (f32)col * (cell + gap);
+                    f32 y = gridY + (f32)row * (cell + gap);
+                    if (index < 0 || index >= sv->cellCount || sv->cells == NULL) {
+                        continue;
+                    }
+                    id = sv->cells[index].id;
+                    if (id == MCHR_EMPTY) {
+                        continue;
+                    }
+                    if (id >= 0 && id < MCHR_RANDOM) {
+                        DragonLRRosterDraw_DrawThumbnail(view, id, x, y, cell, cell);
+                    }
+                    DragonLRRosterDraw_AddFrame(&spriteCount, x, y, x + cell, y + cell,
+                                                0.9f, 184, 150, 82);
+                    if (id == MCHR_CUSTOM || id == MCHR_LOCKED) {
+                        DragonLRRosterDraw_CellLabel(id, (s32)(x + cell * 0.5f),
+                                                      (s32)(y + 10.0f));
+                    }
                 }
             }
         }
@@ -579,6 +628,7 @@ static void DragonLRRosterDraw_DrawTeam(const DragonLRRosterView *view) {
         /* The grid cursor is shown only while editing a character. In TEAM
            state the cursor belongs to the selected-member strip instead. */
         if (sv->state != TEAMSEL_ST_TEAM && sv->state != TEAMSEL_ST_DONE &&
+            sv->state != TEAMSEL_ST_FORM &&
             sv->cursorIndex >= 0 && sv->gridColumns > 0) {
             s32 cursorRow = sv->cursorIndex / sv->gridColumns - sv->topRow;
             s32 cursorCol = sv->cursorIndex % sv->gridColumns;
@@ -679,9 +729,11 @@ void DragonLRRosterDraw_Draw(const DragonLRRosterView *view) {
             s32 state0 = view->side[0].state;
             s32 state1 = view->side[1].state;
             s32 state0Supported = state0 == TEAMSEL_ST_GRID ||
+                                  state0 == TEAMSEL_ST_FORM ||
                                   state0 == TEAMSEL_ST_TEAM ||
                                   state0 == TEAMSEL_ST_DONE;
             s32 state1Supported = state1 == TEAMSEL_ST_GRID ||
+                                  state1 == TEAMSEL_ST_FORM ||
                                   state1 == TEAMSEL_ST_TEAM ||
                                   state1 == TEAMSEL_ST_DONE;
             if (state0Supported && state1Supported) {
