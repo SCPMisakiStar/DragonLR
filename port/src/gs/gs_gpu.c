@@ -1332,7 +1332,7 @@ static int render_area_on(void) {
     if (on < 0) {
 #ifdef BT3_ANDROID
         extern int Port_Setting(const char *name, int def);
-        on = Port_Setting("gpu_render_area", 1) != 0;
+        on = Port_Setting("gpu_render_area", 0) != 0;
 #else
         on = 0;
 #endif
