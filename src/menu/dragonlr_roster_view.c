@@ -27,6 +27,7 @@ static void DragonLRRosterView_Clear(DragonLRRosterView *view)
         for (member = 0; member < DRAGONLR_ROSTER_MEMBER_MAX; member++) {
             view->side[side].members[member].character = -1;
             view->side[side].members[member].cost = -1;
+            view->side[side].members[member].gridIndex = -1;
         }
     }
 }
@@ -152,6 +153,9 @@ void DragonLRRosterView_FromTeamSel(DragonLRRosterView *view, const TeamSel *sel
         }
 
         target->state = source->state;
+        target->gridColumns = TS_COLS;
+        target->visibleRows = selector->rows[side] < DRAGONLR_ROSTER_GRID_SHARED_ROWS
+            ? selector->rows[side] : DRAGONLR_ROSTER_GRID_SHARED_ROWS;
         target->cursorConfirmed = source->cur < source->memberCount;
         target->activeMember = source->cur;
         target->finishTeamSlot = source->cur == TS_CUR_MENU;
@@ -161,6 +165,17 @@ void DragonLRRosterView_FromTeamSel(DragonLRRosterView *view, const TeamSel *sel
         target->cells = (const DragonLRRosterCellView *)selector->cells[side];
         target->cellCount = selector->cellCount[side];
         target->rowCount = selector->rows[side];
+        if (source->cur >= 0 && source->cur < TS_MEMBER_MAX) {
+            s32 activeRow = source->member[source->cur].row;
+            target->topRow = activeRow >= target->visibleRows
+                ? activeRow - target->visibleRows + 1 : 0;
+            if (target->topRow > target->rowCount - target->visibleRows) {
+                target->topRow = target->rowCount - target->visibleRows;
+            }
+            if (target->topRow < 0) {
+                target->topRow = 0;
+            }
+        }
         target->colorCount = selector->colorCount[side];
 
         if (source->cur >= 0 && source->cur < TS_MEMBER_MAX) {
@@ -185,7 +200,8 @@ void DragonLRRosterView_FromTeamSel(DragonLRRosterView *view, const TeamSel *sel
             to->costume = from->color;
             to->itemSet = from->plate;
             to->items = from->items.id;
-            to->confirmed = member < source->memberCount;
+            to->confirmed = member < source->memberCount && from->chara >= 0;
+            to->gridIndex = from->row * TS_COLS + from->col;
         }
     }
 }
