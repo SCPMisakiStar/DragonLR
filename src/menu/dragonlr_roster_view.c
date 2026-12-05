@@ -115,7 +115,8 @@ void DragonLRRosterView_FromCharSel(DragonLRRosterView *view, const CharSel *sel
         target->members[0].costume = source->colorPlate;
         target->members[0].itemSet = source->customPlate;
         target->members[0].confirmed = source->state == CHARSEL_ST_DONE;
-        target->members[0].gridIndex = source->row * MCHR_COLS + source->col;
+        target->members[0].gridIndex = source->picked >= 0
+            ? source->row * MCHR_COLS + source->col : -1;
         target->members[0].items = source->items.id;
     }
 }
@@ -186,6 +187,9 @@ void DragonLRRosterView_FromTeamSel(DragonLRRosterView *view, const TeamSel *sel
             if (target->topRow < 0) {
                 target->topRow = 0;
             }
+            if (view->activeSide == side) {
+                view->topRow = target->topRow;
+            }
         }
         target->colorCount = selector->colorCount[side];
 
@@ -212,7 +216,8 @@ void DragonLRRosterView_FromTeamSel(DragonLRRosterView *view, const TeamSel *sel
             to->itemSet = from->plate;
             to->items = from->items.id;
             to->confirmed = member < source->memberCount && from->chara >= 0;
-            to->gridIndex = from->row * TS_COLS + from->col;
+            to->gridIndex = from->chara >= 0
+                ? from->row * TS_COLS + from->col : -1;
         }
     }
 }
