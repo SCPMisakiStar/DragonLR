@@ -2849,7 +2849,6 @@ void GsGpu_DrawVu6(int ctx, const float *vertices, uint32_t count, const float *
     if (!draw_state(ctx, 0, 0, 3, &d, &us, &vs)) {
         return;
     }
-    date_snapshot(&d);
     memset(&u, 0, sizeof(u));
     environment_uniform(&u);
     memcpy(u.boneA, &consts[0x0C * 4], 64);  /* world -> shadow camera */
@@ -2879,6 +2878,7 @@ void GsGpu_DrawVu6(int ctx, const float *vertices, uint32_t count, const float *
     if (d.count == 0) {
         return;
     }
+    date_snapshot(&d);
     for (i = 0; i < count; i++) {
         float *o = &gsVuVerts[gsVuVertCount++ * 12];
         memcpy(o, &vertices[i * 16], 16);          /* position */
@@ -2983,7 +2983,6 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
            draw run, which a single snapshot of the alpha buffer cannot see. */
         d.pipeline = pipeline_get(ctx, 0, 1, 1);
     }
-    date_snapshot(&d);
     memcpy(u.boneA, &consts[0], 64);
     memcpy(u.boneB, &consts[16], 64);
     memcpy(u.pivotA, &consts[32], 16);
@@ -3024,7 +3023,12 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     }
     gsVuIdxCount = out;
     d.count = out - d.first;
-    memcpy(&gsVuVerts[gsVuVertCount * 12], vertices, count * 48);
+        d.count = out - d.first;
+    if (d.count == 0) {
+        return; /* a debris batch with every triangle flagged: no geometry or alpha snapshot to submit */
+    }
+    date_snapshot(&d);
+memcpy(&gsVuVerts[gsVuVertCount * 12], vertices, count * 48);
     gsVuVertCount += count;
     gsTargets[d.target].draws++;
     gsTargets[d.target].gen = gGsPageGen[gsTargets[d.target].fbp & 511];
