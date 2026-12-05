@@ -960,10 +960,10 @@ static void DragonLRRosterDraw_DrawTeam(const DragonLRRosterView *view) {
                status strip above the character grid, rather than burying them
                below the team-member portraits. */
             DragonLRRosterDraw_AddRect(&spriteCount, panelX + 12.0f, 70.0f,
-                                       panelRight - 12.0f, 111.0f,
+                                       panelRight - 12.0f, 118.0f,
                                        12, 19, 32, 0xF0);
             DragonLRRosterDraw_AddFrame(&spriteCount, panelX + 12.0f, 70.0f,
-                                        panelRight - 12.0f, 111.0f, 1.2f,
+                                        panelRight - 12.0f, 118.0f, 1.2f,
                                         side == 0 ? 80 : 184,
                                         side == 0 ? 170 : 150,
                                         side == 0 ? 240 : 82);
@@ -988,7 +988,7 @@ static void DragonLRRosterDraw_DrawTeam(const DragonLRRosterView *view) {
                 gFontStyle.scaleX = 0.34f;
                 gFontStyle.scaleY = 0.34f;
                 gFontStyle.color = 0xFFFF8080;
-                Font_PrintAsciiAt((s32)(panelX + 124.0f), 116,
+                Font_PrintAsciiAt((s32)(panelX + 124.0f), 114,
                                   "COSTO EXCEDIDO");
             }
         } else {
