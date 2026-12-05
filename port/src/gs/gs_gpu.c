@@ -81,6 +81,10 @@ typedef struct Pipe {
 } Pipe;
 static Pipe sPipes[1024];
 static int sPipeCount;
+/* Pipeline keys are looked up for every recorded draw. Keep a 2x open-addressed index so
+   the hot path does not scan the whole pipeline array on every draw. */
+#define PIPE_HASH_SIZE 2048u
+static uint16_t sPipeHash[PIPE_HASH_SIZE]; /* pipeline index + 1; zero means empty */
 static uint32_t sPipeKeysPending[1024];
 static int sPipeKeysPendingCount;
 static const char *pipeline_file(void);
@@ -655,6 +659,25 @@ static SDL_GPUGraphicsPipeline *pipe_ptr(int i) {
     return sPipes[i].p != NULL ? sPipes[i].p : sPipeStandIn;
 }
 
+static uint32_t pipe_hash_key(uint32_t key) {
+    key ^= key >> 16;
+    key *= 0x7feb352du;
+    key ^= key >> 15;
+    key *= 0x846ca68bu;
+    key ^= key >> 16;
+    return key;
+}
+
+static void pipe_hash_insert(uint32_t key, int index) {
+    uint32_t slot = pipe_hash_key(key) & (PIPE_HASH_SIZE - 1u);
+    while (sPipeHash[slot] != 0) {
+        unsigned old = (unsigned)sPipeHash[slot] - 1u;
+        if (old < (unsigned)sPipeCount && sPipes[old].key == key) return;
+        slot = (slot + 1u) & (PIPE_HASH_SIZE - 1u);
+    }
+    sPipeHash[slot] = (uint16_t)(index + 1);
+}
+
 static int pipeline_create(uint32_t key, int remember) {
     int ztst = (int)((key >> 10) & 3), zwrite = (int)((key >> 12) & 1), topo = (int)((key >> 13) & 3), vu = (int)((key >> 20) & 3);
     int fx = (int)((key >> 22) & 1); /* a full-screen table pass (dclut.frag): no vertices, no depth attachment */
@@ -783,7 +806,11 @@ static int pipeline_create(uint32_t key, int remember) {
                 ci.vertex_shader == sVu6Vs ? "vu6" : "fx",
                 ci.fragment_shader == sFs ? "gs.frag" : ci.fragment_shader == sFsNz ? "gs.frag no-depth" :
                 ci.fragment_shader == sFsWb ? "gswb.frag" : "dclut");
-        return sPipeCount++;
+        {
+            int index = sPipeCount++;
+            pipe_hash_insert(key, index);
+            return index;
+        }
     }
     if (sPipeStandIn == NULL) {
         sPipeStandIn = sPipes[sPipeCount].p;
@@ -794,7 +821,11 @@ static int pipeline_create(uint32_t key, int remember) {
         }
         gGpuNewPipes++;
     }
-    return sPipeCount++;
+    {
+        int index = sPipeCount++;
+        pipe_hash_insert(key, index);
+        return index;
+    }
 }
 
 /* Creates every pipeline an earlier run used. */
@@ -822,14 +853,17 @@ static void pipelines_preload(void) {
 
 /* The pipeline of a key gs_draw.c derived from GS state: cached here, created on first sight. */
 static int pipe_get(uint32_t key) {
-    int i;
+    uint32_t slot;
     if (!sShadowStencil) { key &= ~(1u << 24); }
-    for (i = 0; i < sPipeCount; i++) {
+    slot = pipe_hash_key(key) & (PIPE_HASH_SIZE - 1u);
+    while (sPipeHash[slot] != 0) {
+        unsigned i = (unsigned)sPipeHash[slot] - 1u;
         gPipeLinearChecks++;
-        if (sPipes[i].key == key) {
+        if (i < (unsigned)sPipeCount && sPipes[i].key == key) {
             gPipeBackendHits++;
-            return i;
+            return (int)i;
         }
+        slot = (slot + 1u) & (PIPE_HASH_SIZE - 1u);
     }
     gPipeBackendMisses++;
     return pipeline_create(key, 1);
