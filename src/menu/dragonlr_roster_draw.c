@@ -9,6 +9,7 @@
 #include "menu/dragonlr_roster_draw.h"
 #include "menu/dragonlr_roster_grid.h"
 #include "menu/dragonlr_roster_view.h"
+#include "menu/menu_f.h"
 /* sys/loading.h has its own Progress view of gProgress; menu_d.h reaches
    menu_a.h and declares the same address as MenuProgress. Rename only the
    loading header declaration to keep the two local type views from colliding. */
@@ -492,6 +493,10 @@ static void DragonLRRosterDraw_DrawTeam(const DragonLRRosterView *view) {
        in its own half of the 512x448 page rather than reusing the duel grid. */
     DragonLRRosterDraw_AddRect(&spriteCount, 0.0f, 0.0f, 512.0f, 448.0f,
                                7, 10, 18, 0xF4);
+    sRosterDrawSprites[spriteCount].flags = LOAD_SPR_END;
+    sRosterDrawSprites[spriteCount].a = 0;
+    Sprite_DrawList(NULL, 0, 0, sRosterDrawSprites);
+    spriteCount = 0;
 
     for (side = 0; side < 2; side++) {
         const DragonLRRosterSideView *sv = &view->side[side];
@@ -671,8 +676,15 @@ void DragonLRRosterDraw_Draw(const DragonLRRosterView *view) {
     if (view->mode == DRAGONLR_ROSTER_MODE_TEAM ||
         view->mode == DRAGONLR_ROSTER_MODE_DP) {
         if (view->phase == DRAGONLR_ROSTER_PHASE_CHARACTERS) {
-            if (view->side[0].state <= TEAMSEL_ST_TEAM &&
-                view->side[1].state <= TEAMSEL_ST_TEAM) {
+            s32 state0 = view->side[0].state;
+            s32 state1 = view->side[1].state;
+            s32 state0Supported = state0 == TEAMSEL_ST_GRID ||
+                                  state0 == TEAMSEL_ST_TEAM ||
+                                  state0 == TEAMSEL_ST_DONE;
+            s32 state1Supported = state1 == TEAMSEL_ST_GRID ||
+                                  state1 == TEAMSEL_ST_TEAM ||
+                                  state1 == TEAMSEL_ST_DONE;
+            if (state0Supported && state1Supported) {
                 DragonLRRosterDraw_DrawTeam(view);
             }
         }
