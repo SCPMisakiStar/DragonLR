@@ -1361,17 +1361,16 @@ void TeamSel_Draw(void) {
         Flash_Draw(&gTeamSel->flash[i]);
     }
 #endif
+    if (!(gTeamSel->flags & TEAMSEL_STAGE)) {
+        DragonLRRosterView rosterView;
+        DragonLRRosterView_FromTeamSel(&rosterView, gTeamSel);
+        DragonLRRosterDraw_Draw(&rosterView);
+    }
     Font_FlushAll();
     IconWin_Draw();
     ItemPanel_Draw(0);
     ItemPanel_Draw(1);
     ItemHelp_Draw(gTeamSel->help);
-    if (!(gTeamSel->flags & TEAMSEL_STAGE)) {
-        DragonLRRosterView rosterView;
-        DragonLRRosterView_FromTeamSel(&rosterView, gTeamSel);
-        DragonLRRosterDraw_Draw(&rosterView);
-        Font_FlushAll();
-    }
 #ifdef PORT
     Port_MenuPage(0);
 #endif
