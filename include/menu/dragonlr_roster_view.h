@@ -91,6 +91,7 @@ struct TeamSel;
 struct DragonLRRosterState;
 void DragonLRRosterView_FromCharSel(DragonLRRosterView *view, const struct CharSel *selector,
                                     const struct DragonLRRosterState *gridState);
-void DragonLRRosterView_FromTeamSel(DragonLRRosterView *view, const struct TeamSel *selector);
+void DragonLRRosterView_FromTeamSel(DragonLRRosterView *view, const struct TeamSel *selector,
+                                    const struct DragonLRRosterState *gridState);
 
 #endif
