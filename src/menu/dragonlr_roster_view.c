@@ -4,6 +4,7 @@
 #include "menu/menu_e.h"
 #include "menu/menu_f.h"
 #include "menu/dragonlr_roster_state.h"
+#include "menu/dragonlr_roster_grid.h"
 
 #include <string.h>
 
@@ -82,10 +83,15 @@ void DragonLRRosterView_FromCharSel(DragonLRRosterView *view, const CharSel *sel
         }
 
         target->state = source->state;
+        target->gridColumns = MCHR_COLS;
         if (gridState == NULL || !gridState->initialized) {
             target->cursorIndex = source->row * MCHR_COLS + source->col;
         }
         target->activeMember = side;
+        target->visibleRows = gridState != NULL && gridState->initialized
+            ? gridState->visibleRows : selector->rows[side];
+        target->topRow = gridState != NULL && gridState->initialized
+            ? gridState->topRow : 0;
         target->memberCount = source->state == CHARSEL_ST_DONE ? 1 : 0;
         target->character = source->chara;
         target->form = source->form;
@@ -109,6 +115,7 @@ void DragonLRRosterView_FromCharSel(DragonLRRosterView *view, const CharSel *sel
         target->members[0].costume = source->colorPlate;
         target->members[0].itemSet = source->customPlate;
         target->members[0].confirmed = source->state == CHARSEL_ST_DONE;
+        target->members[0].gridIndex = source->row * MCHR_COLS + source->col;
         target->members[0].items = source->items.id;
     }
 }
@@ -165,8 +172,12 @@ void DragonLRRosterView_FromTeamSel(DragonLRRosterView *view, const TeamSel *sel
         target->cells = (const DragonLRRosterCellView *)selector->cells[side];
         target->cellCount = selector->cellCount[side];
         target->rowCount = selector->rows[side];
+        if (target->visibleRows > view->visibleRows) {
+            view->visibleRows = target->visibleRows;
+        }
         if (source->cur >= 0 && source->cur < TS_MEMBER_MAX) {
             s32 activeRow = source->member[source->cur].row;
+            target->cursorIndex = activeRow * TS_COLS + source->member[source->cur].col;
             target->topRow = activeRow >= target->visibleRows
                 ? activeRow - target->visibleRows + 1 : 0;
             if (target->topRow > target->rowCount - target->visibleRows) {
