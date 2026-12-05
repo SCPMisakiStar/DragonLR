@@ -254,12 +254,15 @@ int TexPack_Lookup(uint32_t tbp, uint32_t tbw, uint32_t psm, uint32_t tw, uint32
         /* the largest alpha the ORIGINAL has (over the palette entries it uses): see the header of this function */
         *maxAlpha = 0;
         for (i = lo; i <= hi; i++) {
-            if (clut[i] >> 24 > *maxAlpha) {
-                *maxAlpha = clut[i] >> 24;
+            uint32_t alpha = clut[i] >> 24;
+            if (alpha > *maxAlpha) {
+                *maxAlpha = alpha;
+                if (alpha == 255) break; /* No later palette entry can raise the maximum. */
             }
         }
         id = find(tex, XXH3_64bits(&clut[lo], (hi - lo + 1) * 4), bits, 1);
-        if (id < 0) {
+        /* When the texture uses the complete palette, the range hash above IS the full hash. */
+        if (id < 0 && (lo != 0 || hi + 1 != count)) {
             id = find(tex, XXH3_64bits(clut, count * 4), bits, 1);
         }
         if (getenv("BT3_TEX_LOG") != NULL) { /* which textures a pack has and which it has not, by the name it would need */
