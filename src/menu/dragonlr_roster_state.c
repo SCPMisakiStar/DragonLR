@@ -8,7 +8,8 @@ static s32 DragonLRRosterState_CellSelectable(const DragonLRRosterState *state, 
         return 0;
     }
     id = state->cells[index].id;
-    return id < MCHR_RANDOM || id == MCHR_CUSTOM;
+    /* TeamSel keeps the original RANDOM cell; the 1v1 compact roster does not. */
+    return id >= 0 && (id <= MCHR_RANDOM || id == MCHR_CUSTOM);
 }
 
 static s32 DragonLRRosterState_FirstSelectable(const DragonLRRosterState *state) {
