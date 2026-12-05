@@ -63,7 +63,13 @@ static SDL_GPUTexture *sAuxCopy;  /* the alpha bytes, copied so that a pass can 
 static SDL_GPUTexture *sTgCol[MAX_TARGETS], *sTgAux[MAX_TARGETS], *sTgDep[MAX_TARGETS];
 static SDL_GPUBuffer *sVuVbuf;
 static SDL_GPUBuffer *sVuIbuf;          /* gsVuIdx */
-static SDL_GPUShader *sVu0Vs, *sVu4Vs, *sVu6Vs;
+static SDL_GPUShader *sVu0Vs, *sVu4Vs, *sVu6Vs; /* original UBO path, kept as fallback */
+static SDL_GPUShader *sVu0SsboVs, *sVu4SsboVs, *sVu6SsboVs;
+static SDL_GPUBuffer *sVuUniformBuf[3], *sVuIndexVbuf;
+static unsigned sVuUniformSlot;
+static int sVuStorageOn;
+static int sVuIndexUploaded;
+static uint32_t sVuUniformIndices[MAX_VU_UNIFORMS];
 
 typedef struct Pipe {
     uint32_t key;
@@ -118,6 +124,18 @@ static SDL_GPUShader *shader(const unsigned char *code, size_t size, SDL_GPUShad
     ci.stage = stage;
     ci.num_samplers = (Uint32)samplers;
     ci.num_uniform_buffers = (Uint32)ubos;
+    return SDL_CreateGPUShader(sDev, &ci);
+}
+
+static SDL_GPUShader *shader_storage(const unsigned char *code, size_t size, SDL_GPUShaderStage stage, int storage_buffers) {
+    SDL_GPUShaderCreateInfo ci;
+    SDL_zero(ci);
+    ci.code = code;
+    ci.code_size = size;
+    ci.entrypoint = SHADER_ENTRY;
+    ci.format = SHADER_FORMAT;
+    ci.stage = stage;
+    ci.num_storage_buffers = (Uint32)storage_buffers;
     return SDL_CreateGPUShader(sDev, &ci);
 }
 
@@ -618,8 +636,8 @@ static int pipeline_create(uint32_t key, int remember) {
     uint32_t wmask = (key >> 16) & 15;
     SDL_GPUColorTargetDescription cds[2];
     SDL_GPUGraphicsPipelineCreateInfo ci;
-    SDL_GPUVertexBufferDescription vb;
-    SDL_GPUVertexAttribute at[3];
+    SDL_GPUVertexBufferDescription vb[2];
+    SDL_GPUVertexAttribute at[4];
     uint64_t t0;
 
     if (sPipeCount == 1024) {
@@ -633,24 +651,35 @@ static int pipeline_create(uint32_t key, int remember) {
     blend_from_key(key & 0x3FF, &cds[0].blend_state);
     cds[0].blend_state.color_write_mask = (SDL_GPUColorComponentFlags)wmask;
     cds[0].blend_state.enable_color_write_mask = true;
-    vb.slot = 0;
-    vb.pitch = sizeof(Vtx);
-    vb.input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
+    vb[0].slot = 0;
+    vb[0].pitch = sizeof(Vtx);
+    vb[0].input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
     at[0].location = 0; at[0].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3; at[0].offset = 0;
     at[1].location = 1; at[1].format = SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM; at[1].offset = 12;
     at[2].location = 2; at[2].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3; at[2].offset = 16;
     if (vu) { /* the vertex program's own vertices: three float quadwords */
-        vb.pitch = 48;
+        vb[0].pitch = 48;
         at[0].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4; at[0].offset = 0;
         at[1].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4; at[1].offset = 16;
         at[2].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4; at[2].offset = 32;
+        if (sVuStorageOn) {
+            vb[1].slot = 1;
+            vb[1].pitch = sizeof(uint32_t);
+            vb[1].input_rate = SDL_GPU_VERTEXINPUTRATE_INSTANCE;
+            at[3].location = 3;
+            at[3].buffer_slot = 1;
+            at[3].format = SDL_GPU_VERTEXELEMENTFORMAT_UINT;
+            at[3].offset = 0;
+        }
     }
-    ci.vertex_shader = vu == 3 ? sVu6Vs : vu == 2 ? sVu4Vs : vu ? sVu0Vs : sVs;
+    ci.vertex_shader = vu == 3 ? (sVuStorageOn ? sVu6SsboVs : sVu6Vs) :
+                       vu == 2 ? (sVuStorageOn ? sVu4SsboVs : sVu4Vs) :
+                       vu ? (sVuStorageOn ? sVu0SsboVs : sVu0Vs) : sVs;
     ci.fragment_shader = (key >> 25) & 1 ? sFsWb : (key >> 23) & 1 ? sFsNz : sUseFsAny && sFsAny ? sFsAny : sFs;
-    ci.vertex_input_state.vertex_buffer_descriptions = &vb;
-    ci.vertex_input_state.num_vertex_buffers = 1;
+    ci.vertex_input_state.vertex_buffer_descriptions = vb;
+    ci.vertex_input_state.num_vertex_buffers = vu && sVuStorageOn ? 2 : 1;
     ci.vertex_input_state.vertex_attributes = at;
-    ci.vertex_input_state.num_vertex_attributes = 3;
+    ci.vertex_input_state.num_vertex_attributes = vu && sVuStorageOn ? 4 : 3;
     ci.primitive_type = topo == 0 ? SDL_GPU_PRIMITIVETYPE_TRIANGLELIST : topo == 1 ? SDL_GPU_PRIMITIVETYPE_LINELIST : SDL_GPU_PRIMITIVETYPE_POINTLIST;
     ci.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
     ci.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
@@ -903,7 +932,8 @@ static int vk_init(void) {
     sVbuf = SDL_CreateGPUBuffer(sDev, &bi);
     SDL_zero(ti);
     ti.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
-    ti.size = MAX_VERTS * sizeof(Vtx) + MAX_VU_VERTS * 48 + MAX_VU_IDX * sizeof(uint32_t);
+    ti.size = MAX_VERTS * sizeof(Vtx) + MAX_VU_VERTS * 48 + MAX_VU_IDX * sizeof(uint32_t) +
+              MAX_VU_UNIFORMS * (sizeof(Vu0Uniform) + sizeof(uint32_t));
     sGeomXfer = SDL_CreateGPUTransferBuffer(sDev, &ti);
     for (i = 0; i < 16; i++) {
         SDL_GPUSamplerCreateInfo si;
@@ -923,11 +953,30 @@ static int vk_init(void) {
     sVu0Vs = shader(SHADER_CODE(kVu0Vert), SDL_GPU_SHADERSTAGE_VERTEX, 0, 1);
     sVu4Vs = shader(SHADER_CODE(kVu4Vert), SDL_GPU_SHADERSTAGE_VERTEX, 0, 1);
     sVu6Vs = shader(SHADER_CODE(kVu6Vert), SDL_GPU_SHADERSTAGE_VERTEX, 0, 1);
+    sVu0SsboVs = shader_storage(SHADER_CODE(kVu0_ssboVert), SDL_GPU_SHADERSTAGE_VERTEX, 1);
+    sVu4SsboVs = shader_storage(SHADER_CODE(kVu4_ssboVert), SDL_GPU_SHADERSTAGE_VERTEX, 1);
+    sVu6SsboVs = shader_storage(SHADER_CODE(kVu6_ssboVert), SDL_GPU_SHADERSTAGE_VERTEX, 1);
     bi.size = MAX_VU_VERTS * 48;
     sVuVbuf = SDL_CreateGPUBuffer(sDev, &bi);
     bi.usage = SDL_GPU_BUFFERUSAGE_INDEX;
     bi.size = MAX_VU_IDX * sizeof(uint32_t);
     sVuIbuf = SDL_CreateGPUBuffer(sDev, &bi);
+    bi.usage = SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ;
+    bi.size = MAX_VU_UNIFORMS * sizeof(Vu0Uniform);
+    for (i = 0; i < 3; i++) { sVuUniformBuf[i] = SDL_CreateGPUBuffer(sDev, &bi); }
+    bi.usage = SDL_GPU_BUFFERUSAGE_VERTEX;
+    bi.size = MAX_VU_UNIFORMS * sizeof(uint32_t);
+    sVuIndexVbuf = SDL_CreateGPUBuffer(sDev, &bi);
+    sVuIndexUploaded = 0;
+    sVuStorageOn = sizeof(Vu0Uniform) == 400 && sVu0SsboVs != NULL && sVu4SsboVs != NULL &&
+                   sVu6SsboVs != NULL && sVuUniformBuf[0] != NULL && sVuUniformBuf[1] != NULL &&
+                   sVuUniformBuf[2] != NULL && sVuIndexVbuf != NULL;
+    if (sVuStorageOn) {
+        for (i = 0; i < MAX_VU_UNIFORMS; i++) { sVuUniformIndices[i] = (uint32_t)i; }
+        fprintf(stderr, "bt3: VU uniforms use an SSBO and persistent instance-rate index (400-byte std430 records)\n");
+    } else {
+        fprintf(stderr, "bt3: VU SSBO unavailable; keeping the original UBO path (%s)\n", SDL_GetError());
+    }
     {
         SDL_GPUTextureCreateInfo ci;
         SDL_zero(ci);
@@ -1316,6 +1365,7 @@ static void probe_ask(const char *where) {
 }
 
 static void vk_frame_end(void) {
+    sVuUniformSlot = gGsFrame % 3; /* separate SSBO destinations for up to three frames in flight */
     probe_ask("at the next frame's start");
     fx_frame();
     pipelines_save_pending();
@@ -1331,7 +1381,7 @@ static void vk_frame_end(void) {
     uint64_t uploadDetail[14] = {0}, uploadMark = 0;
     uint32_t uploadBytes = 0;
     int uploadItems = 0;
-    int lastPipe = -1, lastUni = -1, lastSampler = -1, haveFu = 0, haveScissor = 0, haveDateSampler = 0, haveIndexBuffer = 0, pipe, split; /* what the pass has set (the replay loop) */
+    int lastPipe = -1, lastUni = -1, lastSampler = -1, haveFu = 0, haveScissor = 0, haveDateSampler = 0, haveIndexBuffer = 0, haveVuStorage = 0, pipe, split; /* what the pass has set (the replay loop) */
     uint32_t frameVuDraws = 0, frameVuIndices = 0;
     SDL_GPUTexture *lastTex = NULL;
     struct { int32_t mode[4]; float misc[4]; float rect[4]; float orig[4]; float extra[4]; } lastFu;
@@ -1499,9 +1549,11 @@ static void vk_frame_end(void) {
     copy = SDL_BeginGPUCopyPass(cmd);
     uploadDetail[1] = gpu_now() - uploadMark;
     uploadMark = gpu_now();
-    if (gsVertCount != 0 || gsVuVertCount != 0 || gsVuIdxCount != 0) {
+    if (gsVertCount != 0 || gsVuVertCount != 0 || gsVuIdxCount != 0 || (sVuStorageOn && gsVuUniCount != 0)) {
         const uint32_t vuVertOffset = MAX_VERTS * sizeof(Vtx);
         const uint32_t vuIdxOffset = vuVertOffset + MAX_VU_VERTS * 48;
+        const uint32_t vuUniformOffset = vuIdxOffset + MAX_VU_IDX * sizeof(uint32_t);
+        const uint32_t vuIndexOffset = vuUniformOffset + MAX_VU_UNIFORMS * sizeof(Vu0Uniform);
         SDL_GPUTransferBufferLocation src;
         SDL_GPUBufferRegion dst;
         uint64_t geomStep = gpu_now();
@@ -1517,6 +1569,12 @@ static void vk_frame_end(void) {
             }
             if (gsVuIdxCount != 0) {
                 memcpy(p + vuIdxOffset, gsVuIdx, gsVuIdxCount * sizeof(uint32_t));
+            }
+            if (sVuStorageOn && gsVuUniCount != 0) {
+                memcpy(p + vuUniformOffset, gsVuUni, gsVuUniCount * sizeof(Vu0Uniform));
+                if (!sVuIndexUploaded) {
+                    memcpy(p + vuIndexOffset, sVuUniformIndices, MAX_VU_UNIFORMS * sizeof(uint32_t));
+                }
             }
             uploadDetail[10] = gpu_now() - geomStep;
             geomStep = gpu_now();
@@ -1546,6 +1604,22 @@ static void vk_frame_end(void) {
                 dst.offset = 0;
                 dst.size = gsVuIdxCount * sizeof(uint32_t);
                 SDL_UploadToGPUBuffer(copy, &src, &dst, true);
+            }
+            if (sVuStorageOn && gsVuUniCount != 0) {
+                src.transfer_buffer = sGeomXfer;
+                src.offset = vuUniformOffset;
+                dst.buffer = sVuUniformBuf[sVuUniformSlot];
+                dst.offset = 0;
+                dst.size = gsVuUniCount * sizeof(Vu0Uniform);
+                SDL_UploadToGPUBuffer(copy, &src, &dst, true);
+                if (!sVuIndexUploaded) {
+                    src.offset = vuIndexOffset;
+                    dst.buffer = sVuIndexVbuf;
+                    dst.offset = 0;
+                    dst.size = MAX_VU_UNIFORMS * sizeof(uint32_t);
+                    SDL_UploadToGPUBuffer(copy, &src, &dst, true);
+                    sVuIndexUploaded = 1;
+                }
             }
             uploadDetail[12] = gpu_now() - geomStep;
         } else {
@@ -2013,6 +2087,7 @@ static void vk_frame_end(void) {
             cur = d->target;
             bound = -1;
             haveIndexBuffer = 0;
+            haveVuStorage = 0;
             lastPipe = lastUni = lastSampler = -1; /* a new pass: everything is set again */
             lastTex = NULL;
             haveFu = haveScissor = haveDateSampler = 0;
@@ -2030,6 +2105,13 @@ static void vk_frame_end(void) {
                 BT3_API_CALL(6, SDL_BindGPUIndexBuffer(pass, &ib, SDL_GPU_INDEXELEMENTSIZE_32BIT));
                 haveIndexBuffer = 1;
             }
+            if (d->vu && sVuStorageOn) {
+                SDL_GPUBufferBinding instanceVb;
+                instanceVb.buffer = sVuIndexVbuf;
+                instanceVb.offset = 0;
+                BT3_API_CALL(6, SDL_BindGPUVertexBuffers(pass, 1, &instanceVb, 1));
+                stat[0]++;
+            }
             bound = d->vu != 0;
         }
         /* Only what changed since the previous draw is set again: most of a frame's 2,000 draws differ from their
@@ -2037,7 +2119,7 @@ static void vk_frame_end(void) {
            driver (a texture binding makes the library write a new descriptor set). */
         /* Uniform blocks are immutable for this frame. Different draw records can carry identical bytes,
            so compare their contents rather than their allocation indices before pushing another block. */
-        if (d->vu && (lastUni < 0 || memcmp(&gsVuUni[d->uniform], &gsVuUni[lastUni], sizeof(Vu0Uniform)) != 0)) {
+        if (d->vu && !sVuStorageOn && (lastUni < 0 || memcmp(&gsVuUni[d->uniform], &gsVuUni[lastUni], sizeof(Vu0Uniform)) != 0)) {
             BT3_API_CALL(2, SDL_PushGPUVertexUniformData(cmd, 0, &gsVuUni[d->uniform], sizeof(Vu0Uniform)));
             stat[1]++;
             lastUni = (int)d->uniform;
@@ -2058,6 +2140,11 @@ static void vk_frame_end(void) {
             BT3_API_CALL(0, SDL_BindGPUGraphicsPipeline(pass, pipe_ptr(pipe)));
             stat[2]++;
             lastPipe = pipe;
+        }
+        if (d->vu && sVuStorageOn && !haveVuStorage) {
+            SDL_GPUBuffer *storage = sVuUniformBuf[sVuUniformSlot];
+            BT3_API_CALL(6, SDL_BindGPUVertexStorageBuffers(pass, 0, &storage, 1));
+            haveVuStorage = 1;
         }
         if (!haveDateSampler) {
             SDL_GPUTextureSamplerBinding dateBinding;
@@ -2120,7 +2207,7 @@ static void vk_frame_end(void) {
         }
         if (d->vu) {
             stat[7]++;
-            BT3_API_CALL(4, SDL_DrawGPUIndexedPrimitives(pass, d->count, 1, d->first, 0, 0));
+            BT3_API_CALL(4, SDL_DrawGPUIndexedPrimitives(pass, d->count, 1, d->first, 0, sVuStorageOn ? d->uniform : 0));
         } else if (split) {
             /* inside the part read later with the byte, the rest of its scissor without: four bands around it */
             const int16_t *r = sAuxNeed[n];
