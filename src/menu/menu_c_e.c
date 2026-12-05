@@ -2706,6 +2706,7 @@ static s32 CharSel_ModernRosterRun(void) {
     const MChrCell *rosterCells;
     s32 rosterCellCount;
     s32 result = -1;
+    s32 exiting = 0;
 
     if (!DragonLRModernRoster_PreviewInit()) {
         return -1;
@@ -2735,15 +2736,20 @@ static s32 CharSel_ModernRosterRun(void) {
     CharSel_ModernRosterSyncPreview(&state);
     ColorFade_StartIn(0, 0, 0, 0x14);
 
-    while (result < 0) {
+    while (1) {
         Gfx_BeginFrame();
         Pad_Update();
         Snd_Update();
         ColorFade_Update();
 
-        if (!(gProgress->flags & MPROG_FREEZE)) {
+        if (!exiting && !(gProgress->flags & MPROG_FREEZE)) {
             result = CharSel_ModernRosterInput(&state);
             CharSel_ModernRosterSyncPreview(&state);
+            if (result == 0) {
+                /* Match the original selector: cancellation fades out before returning to Duel. */
+                ColorFade_StartOut(0, 0, 0, 0x14);
+                exiting = 1;
+            }
         }
 
         /* Advance protected model reads and each character's own animation. */
@@ -2756,6 +2762,18 @@ static s32 CharSel_ModernRosterRun(void) {
         Gfx_EndFrame(1);
         Dma_Flush();
         File_Stub264D90();
+
+        if (exiting) {
+            if (ColorFade_IsFadingOut()) {
+                Bgm_FadeOutStep();
+                continue;
+            }
+            if (ColorFade_IsOutDone()) {
+                break;
+            }
+        } else if (result > 0) {
+            break;
+        }
     }
 
     DragonLRModernRoster_PreviewTerm();
