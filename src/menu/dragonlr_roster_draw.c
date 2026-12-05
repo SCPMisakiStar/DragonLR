@@ -804,7 +804,7 @@ static void DragonLRRosterDraw_DrawTeam(const DragonLRRosterView *view) {
 
             gFontStyle.align = FONT_ALIGN_LEFT;
             for (itemRow = 0; itemRow < ITEMPANEL_ROWS; itemRow++) {
-                f32 rowTop = 145.0f + (f32)itemRow * 12.0f;
+                f32 rowTop = 145.0f + (f32)itemRow * 11.0f;
                 char fallbackName[32] = { 0 };
                 u16 *itemName = NULL;
                 const char *asciiName = NULL;
