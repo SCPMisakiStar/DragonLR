@@ -2840,7 +2840,7 @@ void GsGpu_DrawVu6(int ctx, const float *vertices, uint32_t count, const float *
     Vu0Uniform u;
     GsDraw d, *last;
     float us, vs;
-    uint32_t i, k, flag;
+    uint32_t i, base, out, flag;
 
     if (count < 3 || gsVuVertCount + count > MAX_VU_VERTS || gsVuIdxCount + (count - 2) * 3 > MAX_VU_IDX || gsDrawCount == MAX_DRAWS ||
         gsVuUniCount == MAX_VU_UNIFORMS) {
@@ -2863,16 +2863,19 @@ void GsGpu_DrawVu6(int ctx, const float *vertices, uint32_t count, const float *
     if (depth_frac()) { u.misc[2] = -u.misc[2]; }
     d.vu = 3;
     d.first = gsVuIdxCount;
+    base = gsVuVertCount;
+    out = d.first;
     for (i = 0; i + 2 < count; i++) { /* strip -> triangles, without the flagged ones */
         memcpy(&flag, &vertices[(i + 2) * 16 + 3], 4);
         if (flag & 0xFFFF) {
             continue;
         }
-        for (k = 0; k < 3; k++) {
-            gsVuIdx[gsVuIdxCount++] = gsVuVertCount + i + k;
-        }
+        gsVuIdx[out++] = base + i;
+        gsVuIdx[out++] = base + i + 1;
+        gsVuIdx[out++] = base + i + 2;
     }
-    d.count = gsVuIdxCount - d.first;
+    gsVuIdxCount = out;
+    d.count = out - d.first;
     if (d.count == 0) {
         return;
     }
