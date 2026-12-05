@@ -13,6 +13,7 @@ import org.libsdl.app.SDLActivity;
 /** SDL's activity with the on-screen controller on top (port/android/loader.cpp). */
 public class GameActivity extends SDLActivity {
     static native boolean nativeRunning();
+    static native boolean nativeSettingsOpen();
     static native void nativeButton(int button, boolean down);
     static native void nativeAxis(int axis, int value);
 
