@@ -3023,12 +3023,11 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     }
     gsVuIdxCount = out;
     d.count = out - d.first;
-        d.count = out - d.first;
     if (d.count == 0) {
         return; /* a debris batch with every triangle flagged: no geometry or alpha snapshot to submit */
     }
     date_snapshot(&d);
-memcpy(&gsVuVerts[gsVuVertCount * 12], vertices, count * 48);
+    memcpy(&gsVuVerts[gsVuVertCount * 12], vertices, count * 48);
     gsVuVertCount += count;
     gsTargets[d.target].draws++;
     gsTargets[d.target].gen = gGsPageGen[gsTargets[d.target].fbp & 511];
