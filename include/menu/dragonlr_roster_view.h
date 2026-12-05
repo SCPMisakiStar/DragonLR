@@ -57,6 +57,7 @@ typedef struct DragonLRRosterSideView {
     s32 cellCount;
     s32 rowCount;
     s32 colorCount;
+    s32 plateCount;
     const u16 *items;
     DragonLRRosterMemberView members[DRAGONLR_ROSTER_MEMBER_MAX];
 } DragonLRRosterSideView;
