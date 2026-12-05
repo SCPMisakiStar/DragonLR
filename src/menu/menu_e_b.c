@@ -54,8 +54,8 @@ TeamSel *gTeamSel = NULL;
 #ifdef PORT
 /* Temporary Battle PD diagnostics. The ring buffer survives TeamSel_Term so the
    last selector activity remains available in memory until the next visit. */
-#define TSDBG_LINES 12
-static char sTsDbgLog[TSDBG_LINES][96];
+#define TSDBG_LINES 20
+static char sTsDbgLog[TSDBG_LINES][112];
 static s32 sTsDbgNext;
 static s32 sTsDbgCount;
 static s32 sTsDbgFrame;
