@@ -2411,45 +2411,6 @@ static void build(void) {
         ImGui::TextDisabled("%s", sectionHints[sTab]);
         ImGui::Separator();
         ImGui::Spacing();
-        bool inLobby = Port_LobbyView(&lv) && lv.inMatch;
-        if (inLobby) { // a lobby's match: the ways back (the owner: for everyone) and out
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.3f, 1.0f), "Lobby%s%s", lv.code[0] != '\0' ? " " : "", lv.code);
-            if (lv.owner) {
-                ImGui::SameLine();
-                if (ImGui::Button("Back to the lobby")) {
-                    Port_LobbyDo(LOBBY_BACK, 0, 0);
-                    open = false;
-                }
-                ImGui::SetItemTooltip("Ends the match for everyone: all go back to the lobby window, where the rules can be changed.");
-            }
-            ImGui::SameLine();
-            if (ImGui::Button(lv.owner ? "Close the lobby" : "Leave the lobby")) {
-                Port_LobbyDo(LOBBY_LEAVE, 0, 0);
-                open = false;
-            }
-            ImGui::SetItemTooltip(lv.owner ? "Ends the match and the lobby for everyone." : "Back to the main menu. A player leaving ends the match; a spectator leaving changes nothing for the others.");
-            ImGui::Separator();
-        }
-        if (Port_NetSpectating()) { // watching a match: whose view, and the way out
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.3f, 1.0f), "Spectating %s vs %s", Port_NetName(0), Port_NetName(1));
-            ImGui::SameLine();
-            if (ImGui::Button("Change view")) {
-                spec_view_next();
-            }
-            ImGui::SetItemTooltip("Player 1's view, player 2's, or both (split screen). Also V or R1 while watching.");
-            if (!inLobby) { // (in a lobby: "Leave the lobby", above)
-                ImGui::SameLine();
-                if (ImGui::Button("Stop watching")) {
-                    Port_NetSpecLeave();
-                    open = false;
-                }
-            }
-            ImGui::TextDisabled("View: %s", spec_view_name(Port_NetSpecView()));
-            ImGui::Separator();
-        }
-        update_panel();
         switch (sTab) {
         case 0: video_tab(v); break;
         case 1: effects_tab(v); break;
