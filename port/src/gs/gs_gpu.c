@@ -107,6 +107,29 @@ static int sPendingCount;
 
 static uint64_t gpu_now(void) { return SDL_GetTicksNS(); }
 
+/* Classify only from the device/driver strings supplied by SDL. Unknown stays unknown. */
+static int gpu_text_has_ci(const char *text, const char *needle) {
+    const unsigned char *p, *q;
+    if (text == NULL || needle == NULL || *needle == '\0') return 0;
+    for (p = (const unsigned char *)text; *p; ++p) {
+        for (q = (const unsigned char *)needle; *q; ++q) {
+            unsigned char a = p[q - (const unsigned char *)needle];
+            if (a == 0 || SDL_tolower(a) != SDL_tolower(*q)) break;
+        }
+        if (*q == 0) return 1;
+    }
+    return 0;
+}
+static const char *gpu_family_name(const char *name, const char *driver, const char *info) {
+    if (gpu_text_has_ci(name,"adreno") || gpu_text_has_ci(driver,"adreno") || gpu_text_has_ci(info,"adreno")) return "Qualcomm Adreno";
+    if (gpu_text_has_ci(name,"mali") || gpu_text_has_ci(driver,"mali") || gpu_text_has_ci(info,"mali")) return "ARM Mali";
+    if (gpu_text_has_ci(name,"xclipse") || gpu_text_has_ci(driver,"xclipse") || gpu_text_has_ci(info,"xclipse")) return "AMD Xclipse";
+    if (gpu_text_has_ci(name,"amd") || gpu_text_has_ci(driver,"amd") || gpu_text_has_ci(info,"amd")) return "AMD (family unspecified)";
+    if (gpu_text_has_ci(name,"qualcomm") || gpu_text_has_ci(driver,"qualcomm") || gpu_text_has_ci(info,"qualcomm")) return "Qualcomm (family unspecified)";
+    if (gpu_text_has_ci(name,"arm") || gpu_text_has_ci(driver,"arm") || gpu_text_has_ci(info,"arm")) return "ARM (family unspecified)";
+    return "unknown";
+}
+
 /* Per-upload clock reads are diagnostic only; keep them out of the normal frame path. */
 static void present_flush(void); /* (the present thread, below) */
 static uint64_t upload_now(int enabled) { return enabled ? gpu_now() : 0; }
@@ -846,7 +869,7 @@ static int vk_init(void) {
     SDL_GPUBufferCreateInfo bi;
     SDL_GPUTransferBufferCreateInfo ti;
     static uint32_t white = 0xFFFFFFFFu;
-    const char *gpuName = NULL;
+    const char *gpuName = NULL, *gpuDriverName = NULL, *gpuDriverVersion = NULL, *gpuDriverInfo = NULL;
     int i;
 
     if (!SDL_Init(SDL_INIT_VIDEO)) {
@@ -1094,20 +1117,23 @@ static int vk_init(void) {
         SDL_PropertiesID props = SDL_GetGPUDeviceProperties(sDev);
         if (props != 0) {
             gpuName = SDL_GetStringProperty(props, SDL_PROP_GPU_DEVICE_NAME_STRING, NULL);
+            gpuDriverName = SDL_GetStringProperty(props, SDL_PROP_GPU_DEVICE_DRIVER_NAME_STRING, NULL);
+            gpuDriverVersion = SDL_GetStringProperty(props, SDL_PROP_GPU_DEVICE_DRIVER_VERSION_STRING, NULL);
+            gpuDriverInfo = SDL_GetStringProperty(props, SDL_PROP_GPU_DEVICE_DRIVER_INFO_STRING, NULL);
         }
     }
 #endif
     if (!Ui_Init(sWindow, sDev, NULL, gpuName)) {
         fprintf(stderr, "bt3: the settings window could not be set up\n");
     }
-    {   /* which graphics chip draws the game, and its driver (as F1 > Video shows): on a laptop with two the slower
-           one can be the one used */
-        const char *name = gpuName != NULL ? gpuName : "", *driver = "";
-#if SDL_VERSION_ATLEAST(3, 4, 0)
-        driver = SDL_GetStringProperty(SDL_GetGPUDeviceProperties(sDev), SDL_PROP_GPU_DEVICE_DRIVER_INFO_STRING, "");
-#endif
-        fprintf(stderr, "bt3: GPU renderer: %s%s%s%s%s\n", SDL_GetGPUDeviceDriver(sDev), name[0] ? ", " : "", name,
-                driver[0] ? ", driver " : "", driver);
+    {
+        const char *name = gpuName != NULL ? gpuName : "(not reported)";
+        const char *driverName = gpuDriverName != NULL ? gpuDriverName : "(not reported)";
+        const char *driverVersion = gpuDriverVersion != NULL ? gpuDriverVersion : "(not reported)";
+        const char *driverInfo = gpuDriverInfo != NULL ? gpuDriverInfo : "(not reported)";
+        fprintf(stderr,
+                "bt3: GPU adapter: API=Vulkan; family=%s; device=%s; driver_name=%s; driver_version=%s; driver_info=%s; vendorID/deviceID=not exposed by SDL GPU properties\n",
+                gpu_family_name(gpuName, gpuDriverName, gpuDriverInfo), name, driverName, driverVersion, driverInfo);
     }
     fprintf(stderr, "bt3: %d logical processors, %d MB of memory\n", SDL_GetNumLogicalCPUCores(), SDL_GetSystemRAM());
     pipelines_preload();
