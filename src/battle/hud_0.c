@@ -573,7 +573,5 @@ void PauseMenu_Draw(void) {
     if (Battle_GetWork()->flags & BATTLE_FLAG_PAUSE_MENU) {
         BtlMenu_SetActive();
     }
-    BtlMenu_SetPauseSkin(gPauseMenuWhich == 0);
     BtlMenu_DrawAll();
-    BtlMenu_SetPauseSkin(0);
 }
