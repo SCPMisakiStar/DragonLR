@@ -47,7 +47,7 @@ typedef struct Entry {
 static Entry *sEntries;
 static uint32_t sCount, sCap, *sBucket, sBuckets;
 
-#define TEXPACK_BUDGET ((size_t)1024 << 20) /* the files kept in memory: one session's two fights took 289 MB */
+#define TEXPACK_BUDGET ((size_t)256 << 20) /* upper default cap; low-RAM devices use less */
 #define QUEUE 4096                          /* files waiting for the reader (a power of two) */
 static SDL_Mutex *sLock;
 static SDL_Condition *sWake;
@@ -57,6 +57,15 @@ static uint32_t *sHeld, sHeldCount;          /* the entries in memory (state 2) 
 static size_t sHeldBytes, sBudget;
 static unsigned sTick;
 static int sSync = -1;
+
+/* Keep replacement textures from consuming a disproportionate share of Android's unified memory. */
+static size_t default_budget(void) {
+    int ramMB = SDL_GetSystemRAM();
+    if (ramMB <= 0 || ramMB <= 2048) return (size_t)96 << 20;
+    if (ramMB <= 3072) return (size_t)128 << 20;
+    if (ramMB <= 4096) return (size_t)192 << 20;
+    return TEXPACK_BUDGET;
+}
 
 static uint32_t bucket_of(uint64_t tex, uint64_t clut, uint32_t bits) {
     uint64_t h = (tex ^ (clut * 0x9E3779B97F4A7C15ull) ^ bits) * 0x9FB21C651E98DF25ull;
@@ -653,7 +662,7 @@ static int get(int id, TexPackImage *img, int pin) {
     if (sSync < 0) {
         const char *mb = getenv("BT3_PACK_MB");
         sSync = getenv("BT3_PACK_SYNC") != NULL && atoi(getenv("BT3_PACK_SYNC")) != 0;
-        sBudget = mb != NULL && atoi(mb) > 0 ? (size_t)atoi(mb) << 20 : TEXPACK_BUDGET;
+        sBudget = mb != NULL && atoi(mb) > 0 ? (size_t)atoi(mb) << 20 : default_budget();
         sHeld = malloc(sCount * sizeof(uint32_t));
         sLock = SDL_CreateMutex();
         sWake = SDL_CreateCondition();
