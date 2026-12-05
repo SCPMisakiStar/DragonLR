@@ -56,6 +56,7 @@ static SDL_GPUSampler *sGradeSampler;         /* linear, between mipmaps too */
 static Uint32 sGradeW, sGradeH, sGradeLevels;
 static int sBalanceFresh = 1;
 static SDL_GPUTexture *sFbTex[2]; /* pictures uploaded into the two display buffers (movies) */
+static SDL_GPUTransferBuffer *sFbXfer[2]; /* reusable upload buffers for movie frames */
 static SDL_GPUShader *sFxVs, *sDclutFs;
 static SDL_GPUTexture *sDateCopy; /* the alpha bytes as they were before a run of draws that test them (TEST.DATE) */
 static SDL_GPUTexture *sAuxCopy;  /* the alpha bytes, copied so that a pass can read them while it writes them */
@@ -1717,11 +1718,25 @@ static void vk_frame_end(void) {
             ci.num_levels = 1;
             sFbTex[i] = SDL_CreateGPUTexture(sDev, &ci);
         }
-        SDL_zero(ti);
-        ti.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
-        ti.size = GS_W * GS_H * 4;
-        tb = SDL_CreateGPUTransferBuffer(sDev, &ti);
-        px = SDL_MapGPUTransferBuffer(sDev, tb, false);
+        if (sFbTex[i] == NULL) {
+            continue;
+        }
+        tb = sFbXfer[i];
+        if (tb == NULL) {
+            SDL_zero(ti);
+            ti.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+            ti.size = GS_W * GS_H * 4;
+            tb = SDL_CreateGPUTransferBuffer(sDev, &ti);
+            sFbXfer[i] = tb;
+        }
+        if (tb == NULL) {
+            continue;
+        }
+        /* Cycle the persistent transfer buffer instead of allocating and releasing one for every movie frame. */
+        px = (uint32_t *)SDL_MapGPUTransferBuffer(sDev, tb, true);
+        if (px == NULL) {
+            continue;
+        }
         for (y = 0; y < GS_H; y++) {
             for (x = 0; x < GS_W; x++) {
                 px[y * GS_W + x] = Gs_VramRead(fbp * 32, 8, 0, x, y) | 0xFF000000u;
@@ -1736,7 +1751,6 @@ static void vk_frame_end(void) {
         dst.h = GS_H;
         dst.d = 1;
         SDL_UploadToGPUTexture(copy, &src, &dst, false);
-        SDL_ReleaseGPUTransferBuffer(sDev, tb);
     }
     uploadDetail[7] = gpu_now() - uploadMark;
     uploadMark = gpu_now();
