@@ -34,7 +34,6 @@
  */
 
 extern BtlMenuWork *gBtlMenu;
-extern s32 gPauseMenuWhich;
 
 static s32 sBtlMenuPauseSkin;
 
@@ -443,15 +442,15 @@ void BtlMenu_DrawPausePanel(u64 **pkt, BtlMenu *menu, s32 x, s32 y, s32 w, s32 h
     s32 i;
     s32 rowY;
 
-    BtlMenu_PutSolidRect(pkt, x, y, x + w, y + h, 0x171B28A0);
-    BtlMenu_PutSolidRect(pkt, x, y, x + 4, y + h, 0xD99A3A90);
-    BtlMenu_PutSolidRect(pkt, x + 4, y, x + w, y + 3, 0xD99A3A80);
-    BtlMenu_PutSolidRect(pkt, x + 4, y + 0x2C, x + w - 4, y + 0x2F, 0xB8782C70);
+    BtlMenu_PutSolidRect(pkt, x, y, x + w, y + h, 0xA0281B17);
+    BtlMenu_PutSolidRect(pkt, x, y, x + 4, y + h, 0x903A9AD9);
+    BtlMenu_PutSolidRect(pkt, x + 4, y, x + w, y + 3, 0x803A9AD9);
+    BtlMenu_PutSolidRect(pkt, x + 4, y + 0x2C, x + w - 4, y + 0x2F, 0x702C78B8);
     for (i = 0; i < menu->count; i++) {
         rowY = y + padY + 0x0A + i * 0x22;
         if (menu->cursor == i && !menu->items[i].disabled) {
-            BtlMenu_PutSolidRect(pkt, x + 9, rowY, x + w - 9, rowY + 0x1C, 0xB66A2480);
-            BtlMenu_PutSolidRect(pkt, x + 9, rowY, x + 0x0D, rowY + 0x1C, 0xF0B64AFF);
+            BtlMenu_PutSolidRect(pkt, x + 9, rowY, x + w - 9, rowY + 0x1C, 0x80246AB6);
+            BtlMenu_PutSolidRect(pkt, x + 9, rowY, x + 0x0D, rowY + 0x1C, 0xFF4AB6F0);
         }
     }
 }
