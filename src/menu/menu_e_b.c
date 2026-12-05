@@ -647,8 +647,7 @@ void TeamSel_Init(s32 section) {
     TS_RES(34);
     gTeamSel->teamTex[0][0] = MTEX(res, 0);
     gTeamSel->teamTex[1][0] = MTEX(res, 0);
-    TS_RES(35);    gTeamSel->teamTex[0][8] = MTEX(res, 0);
-    gTeamSel->teamTex[0][11] = MTEX(res, 1);
+    TS_RES(35);    gTeamSel->teamTex[0][8] = MTEX(res, 0);    gTeamSel->teamTex[0][11] = MTEX(res, 1);
     gTeamSel->teamTex[0][10] = MTEX(res, 2);
     gTeamSel->teamTex[1][8] = MTEX(res, 0);
     gTeamSel->teamTex[1][11] = MTEX(res, 1);
@@ -1297,8 +1296,7 @@ void TeamSel_Draw(void) {
             }
         }
         Flash_FindLabel(flash, NULL, "mc_chara_mask", &ref);        if (gTeamSel->side[i]->mask != 0) {
-            Flash_ClipSetFlags(flash, &ref, 0x102, 1);
-        } else {
+            Flash_ClipSetFlags(flash, &ref, 0x102, 1);        } else {
             Flash_ClipSetFlags(flash, &ref, 0x102, 0);
         }
         for (j = 0; j < 14; j++) {
@@ -1717,7 +1715,8 @@ f32 TeamSel_Input(s32 *result) {
                         Snd_PlaySe(2, 1);
                     }
                     TeamSel_ClipGoto(CUR_N + 3, CUR_N, TEAMSEL_CLIP_CHIP, "fl_on_start");
-                } else if (gPad[i].gamePressed & 0x200) {if (CUR_CELL.id == TS_RANDOM) {
+                } else if (gPad[i].gamePressed & 0x200) {
+                    if (CUR_CELL.id == TS_RANDOM) {
                         /* random: straight to the plates; the character is drawn when the costume is confirmed */
                         Flash_GotoLabel(&gTeamSel->flash[CUR_N + 5], "fl_custom_in", 1);
                         TeamSel_ClipGoto(CUR_N + 3, CUR_N, TEAMSEL_CLIP_CHIP, "fl_ok");
@@ -1947,8 +1946,7 @@ f32 TeamSel_Input(s32 *result) {
             case TEAMSEL_ST_PANEL:
                 r = ItemPanel_Input(CUR_N, i);                if (r > 0) {
                     ItemHelp_Open();
-                    gTeamSel->help = r - 1;
-                    CUR_SIDE->state = TEAMSEL_ST_PANEL_HELP;
+                    gTeamSel->help = r - 1;                    CUR_SIDE->state = TEAMSEL_ST_PANEL_HELP;
                 } else if (r < 0) {
                     ItemPanel_Hide(CUR_N);
                     CUR_SIDE->flags &= ~TEAMSEL_SIDE_PANEL;
@@ -2292,8 +2290,8 @@ s32 TeamSel_Run(s32 section) {
                              (const MChrCell *)gTeamSel->cells[0],
                              gTeamSel->cellCount[0],
                              DRAGONLR_ROSTER_GRID_SHARED_ROWS);
-    TeamSel_ModernGridSyncCursor(0);
     TeamSel_ModernGridSyncCursor(1);
+    TeamSel_ModernGridSyncCursor(0);
     ColorFade_StartIn(0, 0, 0, 0x14);
     while (1) {
         Gfx_BeginFrame();
