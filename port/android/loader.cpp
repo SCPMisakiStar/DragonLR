@@ -31,6 +31,8 @@
 namespace {
 
 std::atomic<bool> sGameRunning(false);
+using UiOpenFunction = int (*)(void);
+std::atomic<UiOpenFunction> sUiOpenFunction(nullptr);
 
 bool is_directory(const std::string &path) {
     struct stat info;
@@ -260,6 +262,11 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_dragonlr_bt3_GameActivity_nativeR
     return sGameRunning ? JNI_TRUE : JNI_FALSE;
 }
 
+extern "C" JNIEXPORT jboolean JNICALL Java_com_dragonlr_bt3_GameActivity_nativeSettingsOpen(JNIEnv *, jclass) {
+    UiOpenFunction isOpen = sUiOpenFunction.load(std::memory_order_acquire);
+    return isOpen != nullptr && isOpen() ? JNI_TRUE : JNI_FALSE;
+}
+
 extern "C" JNIEXPORT void JNICALL Java_com_dragonlr_bt3_GameActivity_nativeButton(JNIEnv *, jclass, jint button, jboolean down) {
     std::lock_guard<std::mutex> lock(sPadLock);
     if (SDL_Joystick *pad = touch_pad()) {
@@ -369,6 +376,7 @@ int main(int, char **) {
     if (game == NULL) {
         return fail(why.c_str());
     }
+    sUiOpenFunction.store((UiOpenFunction)dlsym(game, "Port_AndroidUiOpen"), std::memory_order_release);
     int (*run)(int, char **) = (int (*)(int, char **))dlsym(game, "Port_AndroidMain");
     if (run == NULL) {
         return fail("La biblioteca del juego no tiene su punto de entrada.");
@@ -378,6 +386,7 @@ int main(int, char **) {
     sGameRunning = true;
     int result = run(1, argv);
     sGameRunning = false;
+    sUiOpenFunction.store(nullptr, std::memory_order_release);
     fprintf(stderr, "bt3: the game ended (%d)\n", result);
     _exit(result); // the library cannot be started a second time in the same process
 }
