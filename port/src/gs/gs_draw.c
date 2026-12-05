@@ -74,10 +74,8 @@ static void environment_uniform(Vu0Uniform *u) {
             sEnvironmentLoggedWeather = (int)sEnvironmentFrameState.weather;
         }
     }
-    for (i = 0; i < 3; i++) {
-        u->environment[i] = sEnvironmentFrameState.ambient[i];
-        u->fogColor[i] = sEnvironmentFrameState.fog_color[i];
-    }
+    memcpy(u->environment, sEnvironmentFrameState.ambient, 3 * sizeof(float));
+    memcpy(u->fogColor, sEnvironmentFrameState.fog_color, 3 * sizeof(float));
     u->environment[3] = sEnvironmentFrameState.enabled ? 1.0f : 0.0f;
     /* Alpha enables overcast grading and suppresses projected shadows.
        Deep night uses the same shader flag so shadows disappear from 22:00 to 04:00
@@ -93,10 +91,8 @@ static void environment_uniform(Vu0Uniform *u) {
     u->fogRange[1] = sEnvironmentFrameState.fog_end;
     u->fogRange[2] = sEnvironmentFrameState.fog_density;
     u->fogRange[3] = sEnvironmentFrameState.enabled ? 1.0f : 0.0f;
-    for (i = 0; i < 3; i++) {
-        u->sunColor[i] = sEnvironmentFrameState.sun_color[i];
-        u->sunDirection[i] = sEnvironmentFrameState.sun_direction[i];
-    }
+    memcpy(u->sunColor, sEnvironmentFrameState.sun_color, 3 * sizeof(float));
+    memcpy(u->sunDirection, sEnvironmentFrameState.sun_direction, 3 * sizeof(float));
     u->sunColor[3] = sEnvironmentFrameState.enabled ? 1.0f : 0.0f;
     u->sunDirection[3] = 0.0f;
 }
