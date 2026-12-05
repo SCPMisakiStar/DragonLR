@@ -682,7 +682,8 @@ void TeamSel_Init(s32 section) {
     gTeamSel->stageIds = (s32 *)(MPACK_AT(gTeamSel->res, 39) + 0x10);
     gTeamSel->stageCount = TS_PACK_WORD(gTeamSel->res, 39);
     StgGrid_ApplyUnlocks(&gTeamSel->stageCount, gTeamSel->stageIds);
-#ifdef PORT    {
+#ifdef PORT
+    {
         /* PC build: the stages added from outside the disc, after the disc's, as in the duel's select (menu_c_e.c,
            which has the notes; this screen's list had been left without them: they were not offered in team and
            DP battles). After the save's unlocks; nothing of them is looked up in the save or written to it. Not in
