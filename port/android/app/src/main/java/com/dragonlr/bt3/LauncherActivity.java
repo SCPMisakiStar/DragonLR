@@ -1987,7 +1987,7 @@ public class LauncherActivity extends Activity {
             addEngineSlider(content, "Intensidad del resplandor", "glow", 60, 0, 200, "%");
             addEngineSlider(content, "Intensidad del brillo", "glare", 60, 0, 200, "%");
             addEngineToggle(content, "Desenfoque de escenario nítido", "sharp_blur", 1);
-            addSettingNote(content, "Las opciones avanzadas siguen disponibles debajo. La reducción general de partículas y efectos de combate aún requiere integración en los sistemas de emisión nativos.");
+            addSettingNote(content, "La reducción de efectos también limita impactos visuales de combate. No modifica daño, colisiones ni lógica de combate. 100% conserva todos los efectos; valores menores reducen su frecuencia. Por debajo de 100% puede cambiar la apariencia.");
         } else if (category == 3) {
             addEngineSlider(content, "Música", "music", 100, 0, 200, "%");
             addEngineSlider(content, "Efectos", "effects", 100, 0, 200, "%");
