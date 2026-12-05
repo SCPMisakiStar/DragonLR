@@ -6,6 +6,7 @@
 
 #ifdef PORT
 extern f32 Port_WideFactor(void); /* widescreen on PC: 1, or 4/3 for a 16:9 picture (port/src/plat_stub.c) */
+extern int Port_FxAllowSpawn(void); /* optional visual-only particle/effect budget; 100% preserves the original rate */
 #endif
 
 /*
@@ -217,12 +218,21 @@ void EftHit_SpawnImpacts(void) {
             flags = rec->task->flags;
             if (!(flags & EFT_TASK_IMPACT_DONE) && !(rec->flags & EFT_HIT_FLAG_NO_IMPACT) && !(flags & EFT_TASK_ABSORBED) &&
                 (flags & 0x3F)) {
-                if (rec->atk != NULL) {
-                    EftHit_SpawnBlastImpact(rec);
+                /* The hit record and task completion are gameplay state; keep them intact.
+                   Only the presentation spawns are budgeted, and the setting defaults to 100%. */
+#ifdef PORT
+                rec->task->pos.w = 1.0f;
+                if (Port_FxAllowSpawn()) {
+#endif
+                    if (rec->atk != NULL) {
+                        EftHit_SpawnBlastImpact(rec);
+                    }
+                    if (rec->src != NULL) {
+                        EftHit_SpawnTechImpact(rec);
+                    }
+#ifdef PORT
                 }
-                if (rec->src != NULL) {
-                    EftHit_SpawnTechImpact(rec);
-                }
+#endif
                 rec->task->flags |= EFT_TASK_IMPACT_DONE;
             }
         }
