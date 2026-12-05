@@ -482,6 +482,182 @@ static void DragonLRRosterDraw_DrawCharacterDetails(const DragonLRRosterView *vi
     }
 }
 
+
+static void DragonLRRosterDraw_DrawTeam(const DragonLRRosterView *view) {
+    FontStyle savedFontStyle = gFontStyle;
+    s32 spriteCount = 0;
+    s32 side;
+
+    /* Team mode has two genuinely independent character grids. Keep each one
+       in its own half of the 512x448 page rather than reusing the duel grid. */
+    DragonLRRosterDraw_AddRect(&spriteCount, 0.0f, 0.0f, 512.0f, 448.0f,
+                               7, 10, 18, 0xF4);
+
+    for (side = 0; side < 2; side++) {
+        const DragonLRRosterSideView *sv = &view->side[side];
+        f32 panelX = side == 0 ? 4.0f : 260.0f;
+        f32 panelRight = panelX + 248.0f;
+        f32 gridX = panelX + 13.0f;
+        f32 gridY = 122.0f;
+        f32 cell = 29.0f;
+        f32 gap = 2.0f;
+        f32 memberY = 260.0f;
+        f32 memberX = panelX + 10.0f;
+        f32 memberCell = 41.0f;
+        f32 memberGap = 4.0f;
+        s32 row;
+        s32 col;
+        s32 member;
+
+        DragonLRRosterDraw_AddFrame(&spriteCount, panelX, 24.0f, panelRight,
+                                    424.0f, 1.5f,
+                                    side == 0 ? 80 : 184,
+                                    side == 0 ? 170 : 150,
+                                    side == 0 ? 240 : 82);
+
+        gFontStyle.scaleX = 0.82f;
+        gFontStyle.scaleY = 0.82f;
+        gFontStyle.scale = 1.0f;
+        gFontStyle.align = FONT_ALIGN_CENTER;
+        gFontStyle.shadowMode = FONT_SHADOW_DROP;
+        gFontStyle.shadowColor = 0xC0000000;
+        gFontStyle.color = 0xFFFFFFFF;
+        Font_PrintAsciiAt((s32)(panelX + 124.0f), 48,
+                          side == 0 ? "TEAM 1" : "TEAM 2");
+
+        /* Character currently under this side's cursor. */
+        if (sv->character >= 0 && sv->character < MCHR_RANDOM) {
+            u16 *name = DragonLRRosterDraw_GetTextLine((void *)view->nameText,
+                                                       sv->character);
+            u16 *subtitle = DragonLRRosterDraw_GetTextLine((void *)view->formText,
+                                                           sv->character);
+            gFontStyle.scaleX = 0.58f;
+            gFontStyle.scaleY = 0.58f;
+            if (name != NULL) {
+                Font_PrintAt((s32)(panelX + 124.0f), 76, name);
+            }
+            if (subtitle != NULL) {
+                gFontStyle.scaleX = 0.42f;
+                gFontStyle.scaleY = 0.42f;
+                Font_PrintAt((s32)(panelX + 124.0f), 96, subtitle);
+            }
+        }
+
+        /* Each side gets its own viewport, cells and scroll position. */
+        for (row = 0; row < sv->visibleRows; row++) {
+            s32 sourceRow = sv->topRow + row;
+            for (col = 0; col < sv->gridColumns; col++) {
+                s32 index = DragonLRRosterGrid_CellIndex(sourceRow, col,
+                                                          sv->gridColumns);
+                s32 id;
+                f32 x = gridX + (f32)col * (cell + gap);
+                f32 y = gridY + (f32)row * (cell + gap);
+                if (index < 0 || index >= sv->cellCount || sv->cells == NULL) {
+                    continue;
+                }
+                id = sv->cells[index].id;
+                if (id == MCHR_EMPTY) {
+                    continue;
+                }
+                if (id >= 0 && id < MCHR_RANDOM) {
+                    DragonLRRosterDraw_DrawThumbnail(view, id, x, y, cell, cell);
+                }
+                DragonLRRosterDraw_AddFrame(&spriteCount, x, y, x + cell, y + cell,
+                                            0.9f, 184, 150, 82);
+                if (id == MCHR_CUSTOM || id == MCHR_LOCKED) {
+                    DragonLRRosterDraw_CellLabel(id, (s32)(x + cell * 0.5f),
+                                                  (s32)(y + 10.0f));
+                }
+            }
+        }
+
+        /* The grid cursor is shown only while editing a character. In TEAM
+           state the cursor belongs to the selected-member strip instead. */
+        if (sv->state != TEAMSEL_ST_TEAM && sv->state != TEAMSEL_ST_DONE &&
+            sv->cursorIndex >= 0 && sv->gridColumns > 0) {
+            s32 cursorRow = sv->cursorIndex / sv->gridColumns - sv->topRow;
+            s32 cursorCol = sv->cursorIndex % sv->gridColumns;
+            if (cursorRow >= 0 && cursorRow < sv->visibleRows) {
+                f32 x = gridX + (f32)cursorCol * (cell + gap);
+                f32 y = gridY + (f32)cursorRow * (cell + gap);
+                DragonLRRosterDraw_AddRect(&spriteCount, x, y, x + cell, y + cell,
+                                           side == 0 ? 80 : 240,
+                                           side == 0 ? 190 : 170,
+                                           side == 0 ? 255 : 90, 0x28);
+                DragonLRRosterDraw_AddFrame(&spriteCount, x - 1.5f, y - 1.5f,
+                                            x + cell + 1.5f, y + cell + 1.5f,
+                                            2.0f,
+                                            side == 0 ? 100 : 255,
+                                            side == 0 ? 210 : 190,
+                                            side == 0 ? 255 : 110);
+            }
+        }
+
+        gFontStyle.scaleX = 0.52f;
+        gFontStyle.scaleY = 0.52f;
+        gFontStyle.color = 0xFFFFD080;
+        Font_PrintAsciiAt((s32)(panelX + 124.0f), 226, "INTEGRANTES");
+
+        for (member = 0; member < DRAGONLR_ROSTER_MEMBER_MAX; member++) {
+            const DragonLRRosterMemberView *mv = &sv->members[member];
+            f32 x = memberX + (f32)member * (memberCell + memberGap);
+            f32 y = memberY;
+            if (mv->character >= 0 && mv->character < MCHR_RANDOM) {
+                DragonLRRosterDraw_DrawThumbnail(view, mv->character, x, y,
+                                                  memberCell, memberCell);
+            }
+            DragonLRRosterDraw_AddFrame(&spriteCount, x, y,
+                                        x + memberCell, y + memberCell,
+                                        1.0f, 184, 150, 82);
+            if (sv->state == TEAMSEL_ST_TEAM && sv->activeMember == member) {
+                DragonLRRosterDraw_AddFrame(&spriteCount, x - 2.0f, y - 2.0f,
+                                            x + memberCell + 2.0f,
+                                            y + memberCell + 2.0f, 2.0f,
+                                            side == 0 ? 100 : 255,
+                                            side == 0 ? 210 : 190,
+                                            side == 0 ? 255 : 110);
+            }
+            gFontStyle.scaleX = 0.42f;
+            gFontStyle.scaleY = 0.42f;
+            gFontStyle.color = 0xFFFFFFFF;
+            Font_PrintAsciiAt((s32)(x + memberCell * 0.5f), 309,
+                              member < sv->memberCount ? "OK" : "-");
+        }
+
+        gFontStyle.scaleX = 0.58f;
+        gFontStyle.scaleY = 0.58f;
+        gFontStyle.color = 0xFFFFFFFF;
+        if (view->mode == DRAGONLR_ROSTER_MODE_DP) {
+            char costText[32];
+            snprintf(costText, sizeof(costText), "DP %d / %d",
+                     sv->teamCost, view->dpMax);
+            Font_PrintAsciiAt((s32)(panelX + 124.0f), 354, costText);
+            if (sv->canSelectCandidate == 0) {
+                gFontStyle.color = 0xFFFF8080;
+                Font_PrintAsciiAt((s32)(panelX + 124.0f), 380,
+                                  "COSTO EXCEDIDO");
+            }
+        } else {
+            char countText[32];
+            snprintf(countText, sizeof(countText), "%d / %d",
+                     sv->memberCount, DRAGONLR_ROSTER_MEMBER_MAX);
+            Font_PrintAsciiAt((s32)(panelX + 124.0f), 354, countText);
+        }
+
+        if (sv->finishTeamSlot) {
+            gFontStyle.color = 0xFFFFD080;
+            Font_PrintAsciiAt((s32)(panelX + 124.0f), 390, "EQUIPO LISTO");
+        }
+    }
+
+    if (spriteCount > 0) {
+        sRosterDrawSprites[spriteCount].flags = LOAD_SPR_END;
+        sRosterDrawSprites[spriteCount].a = 0;
+        Sprite_DrawList(NULL, 0, 0, sRosterDrawSprites);
+    }
+    gFontStyle = savedFontStyle;
+}
+
 void DragonLRRosterDraw_Draw(const DragonLRRosterView *view) {
     DragonLRRosterDrawLayout layout;
     FontStyle savedFontStyle;
@@ -489,8 +665,21 @@ void DragonLRRosterDraw_Draw(const DragonLRRosterView *view) {
     s32 cursor0;
     s32 cursor1;
 
-    if (view == NULL || view->side[0].cells == NULL ||
-        view->side[0].cellCount <= 0 || view->visibleRows <= 0 || view->gridColumns <= 0) {
+    if (view == NULL) {
+        return;
+    }
+    if (view->mode == DRAGONLR_ROSTER_MODE_TEAM ||
+        view->mode == DRAGONLR_ROSTER_MODE_DP) {
+        if (view->phase == DRAGONLR_ROSTER_PHASE_CHARACTERS) {
+            if (view->side[0].state <= TEAMSEL_ST_TEAM &&
+                view->side[1].state <= TEAMSEL_ST_TEAM) {
+                DragonLRRosterDraw_DrawTeam(view);
+            }
+        }
+        return;
+    }
+    if (view->side[0].cells == NULL || view->side[0].cellCount <= 0 ||
+        view->visibleRows <= 0 || view->gridColumns <= 0) {
         return;
     }
 
