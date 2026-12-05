@@ -68,7 +68,7 @@ extern void Font_PrintAsciiAt(s32 x, s32 y, char *str);
 extern s32 Font_GetGlyphHeight(void);
 extern FontStyle gFontStyle;
 
-static void TeamSel_DebugEvent(const char *message)
+void TeamSel_DebugEvent(const char *message)
 {
     sprintf(sTsDbgLog[sTsDbgNext], "%05d %s", sTsDbgFrame, message);
     sTsDbgNext = (sTsDbgNext + 1) % TSDBG_LINES;
