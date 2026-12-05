@@ -2312,7 +2312,7 @@ s32 TeamSel_Run(s32 section) {
             continue;
         }
         if (ColorFade_IsOutDone()) {
-            if (gTeamSel->faceState == TEAMSEL_LOAD_IDLE || gTeamSel->stageState == TEAMSEL_LOAD_IDLE) {
+            if (gTeamSel->faceState == TEAMSEL_LOAD_IDLE && gTeamSel->stageState == TEAMSEL_LOAD_IDLE) {
                 break;
             }
             continue;
