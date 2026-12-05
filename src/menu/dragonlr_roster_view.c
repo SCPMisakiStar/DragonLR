@@ -11,7 +11,6 @@ static void DragonLRRosterView_Clear(DragonLRRosterView *view)
 {
     s32 side;
     s32 member;
-    s32 formIndex;
 
     *view = (DragonLRRosterView){0};
     view->activeSide = -1;
@@ -125,6 +124,7 @@ void DragonLRRosterView_FromTeamSel(DragonLRRosterView *view, const TeamSel *sel
 {
     s32 side;
     s32 member;
+    s32 formIndex;
 
     if (view == NULL) {
         return;
