@@ -1458,7 +1458,13 @@ static void vk_frame_end(void) {
            is what paces the game). BT3_FRAMES_IN_FLIGHT=<1..3> overrides. */
         extern int Port_LateInput(void);
         static int have = -1;
-        int want = getenv("BT3_FRAMES_IN_FLIGHT") != NULL ? atoi(getenv("BT3_FRAMES_IN_FLIGHT")) : Port_LateInput() ? 1 : 2;
+        static int envFrames = -2; /* -2: not read; -1: use the runtime input-lag setting */
+        int want;
+        if (envFrames == -2) {
+            const char *value = getenv("BT3_FRAMES_IN_FLIGHT");
+            envFrames = value != NULL ? atoi(value) : -1;
+        }
+        want = envFrames >= 0 ? envFrames : Port_LateInput() ? 1 : 2;
         want = want < 1 ? 1 : want > 3 ? 3 : want;
         if (want != have) {
             have = want;
