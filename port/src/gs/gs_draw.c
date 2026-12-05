@@ -3485,6 +3485,7 @@ void GsGpu_SetSettings(const PortVideo *v) {
 int GsGpu_Init(void) {
     const char *api = getenv("BT3_GPU_API");
     GsBackend *sb;
+    int usedFallback = 0;
 
     if (getenv("BT3_SCALE_Q") != NULL) {
         gsScale = atoi(getenv("BT3_SCALE_Q"));
@@ -3530,11 +3531,15 @@ int GsGpu_Init(void) {
                 other == &sVulkanBackend ? "Vulkan" : "OpenGL");
         sb = other;
         sBackend = sb;
+        usedFallback = 1;
         if (!sb->init()) {
             sBackend = NULL;
             return 0;
         }
     }
+    fprintf(stderr, "bt3: renderer backend selected: %s; result=%s\n",
+            strcmp(sb->name, "opengl") == 0 ? "OpenGL" : strcmp(sb->name, "vulkan") == 0 ? "Vulkan" : sb->name,
+            usedFallback ? "fallback after requested backend failed" : "requested/default backend");
     gsWhite = sb->whiteTex();
     gsFxOff = (unsigned)(getenv("BT3_FX_OFF") != NULL ? atoi(getenv("BT3_FX_OFF")) : Port_Setting("fx_off", 0)) & 255;
     /* Launcher reduction presets progressively disable optional renderer filter categories.
