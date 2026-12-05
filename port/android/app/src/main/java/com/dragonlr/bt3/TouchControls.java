@@ -36,7 +36,7 @@ final class TouchControls extends View {
 
     private final List<Control> controls = new ArrayList<>();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private boolean running, hidden, controlsEnabled = true;
+    private boolean running, hidden, controlsEnabled = true, settingsOpen;
     private float sizeScale = 1.0f;
     private int opacity = 48;
 
@@ -69,11 +69,37 @@ final class TouchControls extends View {
 
     private void poll() {
         boolean now = GameActivity.nativeRunning();
-        if (now != running) {
+        boolean menu = now && GameActivity.nativeSettingsOpen();
+        if (menu && !settingsOpen) {
+            releaseControls();
+        }
+        if (now != running || menu != settingsOpen) {
             running = now;
+            settingsOpen = menu;
             invalidate();
         }
-        postDelayed(this::poll, 500);
+        postDelayed(this::poll, 150);
+    }
+
+    private void releaseControls() {
+        for (Control c : controls) {
+            if (c.stick) {
+                if (c.kx != 0.0f || c.ky != 0.0f) {
+                    GameActivity.nativeAxis(c.axis, 0);
+                    GameActivity.nativeAxis(c.axis + 1, 0);
+                }
+                c.pointer = -1;
+                c.kx = c.ky = 0.0f;
+                c.down = false;
+            } else if (c.down) {
+                c.down = false;
+                if (c.button >= 0) {
+                    GameActivity.nativeButton(c.button, false);
+                } else if (c.axis >= 0) {
+                    GameActivity.nativeAxis(c.axis, -32768);
+                }
+            }
+        }
     }
 
     private void place(Control c, float x, float y, float r) {
@@ -110,7 +136,7 @@ final class TouchControls extends View {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        if (!running || !controlsEnabled) {
+        if (!running || !controlsEnabled || settingsOpen || GameActivity.nativeSettingsOpen()) {
             return;
         }
         for (Control c : controls) {
@@ -144,8 +170,8 @@ final class TouchControls extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
-        if (!running || !controlsEnabled) {
-            return false; // the touch goes to SDL (the first start's screen)
+        if (!running || !controlsEnabled || GameActivity.nativeSettingsOpen()) {
+            return false; // Settings owns the touch; let SDL/ImGui receive it.
         }
         int action = e.getActionMasked(), index = e.getActionIndex();
         boolean lifted = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP;
