@@ -225,18 +225,21 @@ void TeamSel_DebugDraw(void)
     sprintf(line, "TEAMSEL DIAG  F:%d", sTsDbgFrame);
     Font_PrintAsciiAt(6, y, line); y += 11;
 
-    sprintf(line, "DMA end:%dK peak:%dK min-free:%dK/%dK",
-            sTsDbgDmaFrameEnd / 1024, sTsDbgDmaPeak / 1024,
+    sprintf(line, "DMA USAGE end:%dK peak:%dK", 
+            sTsDbgDmaFrameEnd / 1024, sTsDbgDmaPeak / 1024);
+    Font_PrintAsciiAt(6, y, line); y += 11;
+
+    sprintf(line, "DMA MIN FREE:%dK / CAP:%dK",
             sTsDbgDmaMinFree / 1024, Dma_GetBufSize() / 1024);
     Font_PrintAsciiAt(6, y, line); y += 11;
 
-    sprintf(line, "DMA bg:%dK movies:+%dK modern:+%dK",
+    sprintf(line, "DMA PRE:%dK FLASH:+%dK GRID:+%dK",
             sTsDbgDmaBeforeFlash / 1024,
             (sTsDbgDmaAfterFlash - sTsDbgDmaBeforeFlash) / 1024,
             (sTsDbgDmaAfterModern - sTsDbgDmaAfterFlash) / 1024);
     Font_PrintAsciiAt(6, y, line); y += 11;
 
-    sprintf(line, "LIST:%dK FREE:%dK",
+    sprintf(line, "DMA CURRENT:%dK FREE:%dK",
             used / 1024, freeBytes / 1024);
     Font_PrintAsciiAt(6, y, line); y += 11;
 
