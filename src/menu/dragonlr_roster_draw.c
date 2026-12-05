@@ -372,6 +372,24 @@ static u16 *DragonLRRosterDraw_GetTextLine(void *resource, s32 line) {
     return (u16 *)((u8 *)file + offset);
 }
 
+/* Item ids use the same offset-table text format, with a larger line range
+   than the character-name resources. The ids come from the game's item set. */
+static u16 *DragonLRRosterDraw_GetItemTextLine(void *resource, s32 line) {
+    u32 *file = (u32 *)resource;
+    u32 offset;
+
+    if (file == NULL || line < 0 || line >= 0x400) {
+        return NULL;
+    }
+
+    offset = file[line + 1] & ~3u;
+    if (offset == 0) {
+        return NULL;
+    }
+
+    return (u16 *)((u8 *)file + offset);
+}
+
 /* Keep the old selector's title/subtitle positions on the 512x448 menu frame. */
 static s32 DragonLRRosterDraw_CustomizationSide(const DragonLRRosterView *view) {
     s32 side;
@@ -751,6 +769,99 @@ static void DragonLRRosterDraw_DrawTeam(const DragonLRRosterView *view) {
             gFontStyle.color = 0xFFFFFFFF;
             Font_PrintAsciiAt((s32)(panelX + 124.0f), 192,
                               "IZQ/DER: CAMBIAR  X: ELEGIR  TRIANGULO: VOLVER");
+        } else if (sv->state == TEAMSEL_ST_PANEL && sv->panelItemIds != NULL) {
+            f32 panelTop = 112.0f;
+            f32 panelBottom = 250.0f;
+            s32 itemRow;
+
+            /* Cover the character reel with a modern item list while keeping
+               the original ItemPanel_Input and TeamSel state machine active. */
+            DragonLRRosterDraw_AddRect(&spriteCount, panelX + 7.0f, panelTop,
+                                       panelRight - 7.0f, panelBottom,
+                                       9, 15, 27, 0xF8);
+            DragonLRRosterDraw_AddFrame(&spriteCount, panelX + 7.0f, panelTop,
+                                        panelRight - 7.0f, panelBottom, 1.5f,
+                                        side == 0 ? 80 : 184,
+                                        side == 0 ? 170 : 150,
+                                        side == 0 ? 240 : 82);
+
+            gFontStyle.scaleX = 0.48f;
+            gFontStyle.scaleY = 0.48f;
+            gFontStyle.align = FONT_ALIGN_CENTER;
+            gFontStyle.color = 0xFFFFD080;
+            Font_PrintAsciiAt((s32)(panelX + 124.0f), 124, "OBJETOS EQUIPADOS");
+
+            {
+                char capacityText[40];
+                snprintf(capacityText, sizeof(capacityText), "ESPACIOS %d / %d",
+                         sv->panelUsed, sv->panelLimit);
+                gFontStyle.scaleX = 0.36f;
+                gFontStyle.scaleY = 0.36f;
+                gFontStyle.color = 0xFFCFD8E8;
+                Font_PrintAsciiAt((s32)(panelX + 124.0f), 137, capacityText);
+            }
+
+            gFontStyle.align = FONT_ALIGN_LEFT;
+            for (itemRow = 0; itemRow < ITEMPANEL_ROWS; itemRow++) {
+                f32 rowTop = 145.0f + (f32)itemRow * 12.0f;
+                char fallbackName[32];
+                u16 *itemName = NULL;
+                const char *asciiName = NULL;
+
+                if (sv->panelCursor == itemRow) {
+                    DragonLRRosterDraw_AddRect(&spriteCount, panelX + 15.0f,
+                        rowTop - 1.0f, panelRight - 15.0f, rowTop + 10.0f,
+                        side == 0 ? 50 : 110, side == 0 ? 105 : 75,
+                        side == 0 ? 170 : 45, 0xA0);
+                    DragonLRRosterDraw_AddFrame(&spriteCount, panelX + 15.0f,
+                        rowTop - 1.0f, panelRight - 15.0f, rowTop + 10.0f,
+                        0.8f, side == 0 ? 100 : 255,
+                        side == 0 ? 210 : 190, side == 0 ? 255 : 110);
+                }
+
+                gFontStyle.scaleX = 0.36f;
+                gFontStyle.scaleY = 0.36f;
+                gFontStyle.color = itemRow == ITEMPANEL_BACK
+                    ? 0xFFFFD080 : 0xFFFFFFFF;
+                if (itemRow == ITEMPANEL_BACK) {
+                    asciiName = "VOLVER";
+                } else if (itemRow < sv->panelCount) {
+                    s32 itemId = sv->panelItemIds[itemRow];
+                    if (itemId > 0) {
+                        itemName = DragonLRRosterDraw_GetItemTextLine(
+                            sv->itemNameText, itemId - 1);
+                        if (itemName == NULL) {
+                            snprintf(fallbackName, sizeof(fallbackName),
+                                     "OBJETO %d", itemId);
+                        }
+                    } else {
+                        asciiName = "VACIO";
+                    }
+                } else {
+                    asciiName = "-";
+                }
+
+                if (itemName != NULL) {
+                    Font_PrintAt((s32)(panelX + 23.0f), (s32)(rowTop + 7.0f),
+                                 itemName);
+                } else {
+                    if (asciiName == NULL && fallbackName[0] != '\0') {
+                        asciiName = fallbackName;
+                    }
+                    if (asciiName != NULL) {
+                        Font_PrintAsciiAt((s32)(panelX + 23.0f),
+                                          (s32)(rowTop + 7.0f),
+                                          (char *)asciiName);
+                    }
+                }
+            }
+
+            gFontStyle.scaleX = 0.32f;
+            gFontStyle.scaleY = 0.32f;
+            gFontStyle.align = FONT_ALIGN_CENTER;
+            gFontStyle.color = 0xFFFFFFFF;
+            Font_PrintAsciiAt((s32)(panelX + 124.0f), 244,
+                              "ARR/ABA: MOVER  X: DETALLES  TRIANGULO: VOLVER");
         } else {
             /* Each side gets its own viewport, cells and scroll position. */
             for (row = 0; row < sv->visibleRows; row++) {
@@ -888,12 +999,14 @@ void DragonLRRosterDraw_Draw(const DragonLRRosterView *view) {
                                   state0 == TEAMSEL_ST_FORM ||
                                   state0 == TEAMSEL_ST_PLATE ||
                                   state0 == TEAMSEL_ST_COLOR ||
+                                  state0 == TEAMSEL_ST_PANEL ||
                                   state0 == TEAMSEL_ST_TEAM ||
                                   state0 == TEAMSEL_ST_DONE;
             s32 state1Supported = state1 == TEAMSEL_ST_GRID ||
                                   state1 == TEAMSEL_ST_FORM ||
                                   state1 == TEAMSEL_ST_PLATE ||
                                   state1 == TEAMSEL_ST_COLOR ||
+                                  state1 == TEAMSEL_ST_PANEL ||
                                   state1 == TEAMSEL_ST_TEAM ||
                                   state1 == TEAMSEL_ST_DONE;
             if (state0Supported && state1Supported) {
