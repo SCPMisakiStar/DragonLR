@@ -107,7 +107,6 @@ void DragonLRRosterView_FromCharSel(DragonLRRosterView *view, const CharSel *sel
             }
         }
         target->colorCount = selector->colorCount[side];
-        target->plateCount = selector->plateCount[side];
         target->items = source->items.id;
 
         target->members[0].character = source->picked;
@@ -193,6 +192,7 @@ void DragonLRRosterView_FromTeamSel(DragonLRRosterView *view, const TeamSel *sel
             }
         }
         target->colorCount = selector->colorCount[side];
+        target->plateCount = selector->plateCount[side];
 
         if (source->cur >= 0 && source->cur < TS_MEMBER_MAX) {
             active = &source->member[source->cur];
