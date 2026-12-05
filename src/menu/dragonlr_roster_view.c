@@ -216,7 +216,8 @@ void DragonLRRosterView_FromTeamSel(DragonLRRosterView *view, const TeamSel *sel
                     }
                 } else {
                     formCellIndex = active->col + active->row * TS_COLS;
-                    if (formCellIndex >= 0 &&
+                    if (selector->cells[side] != NULL &&
+                        formCellIndex >= 0 &&
                         formCellIndex < selector->cellCount[side]) {
                         formCell = &selector->cells[side][formCellIndex];
                     }
