@@ -143,11 +143,6 @@ void DragonLRRosterView_FromTeamSel(DragonLRRosterView *view, const TeamSel *sel
     view->mode = selector->battleType == 2
         ? DRAGONLR_ROSTER_MODE_DP
         : DRAGONLR_ROSTER_MODE_TEAM;
-    if (gridState != NULL && gridState->initialized) {
-        view->visibleRows = gridState->visibleRows;
-        view->topRow = gridState->topRow;
-        view->lastMovedSide = gridState->lastMovedPlayer;
-    }
     view->players = selector->players;
     view->dpMax = selector->dpMax;
     view->chipPack = selector->chipPack;
@@ -155,6 +150,11 @@ void DragonLRRosterView_FromTeamSel(DragonLRRosterView *view, const TeamSel *sel
     view->formText = selector->formText;
     view->activeSide = selector->players == TEAMSEL_PLAYERS_TWO ? -1 : selector->base;
     view->lastMovedSide = view->activeSide;
+    if (gridState != NULL && gridState->initialized) {
+        view->visibleRows = gridState->visibleRows;
+        view->topRow = gridState->topRow;
+        view->lastMovedSide = gridState->lastMovedPlayer;
+    }
     view->phase = (selector->flags & TEAMSEL_STAGE)
         ? (selector->stage != NULL && selector->stage->state == TEAMSEL_STAGE_BGM
             ? DRAGONLR_ROSTER_PHASE_MUSIC : DRAGONLR_ROSTER_PHASE_STAGE)
@@ -171,7 +171,7 @@ void DragonLRRosterView_FromTeamSel(DragonLRRosterView *view, const TeamSel *sel
 
         target->state = source->state;
         target->gridColumns = TS_COLS;
-        /* TeamSel exposes fourteen chips at once: seven columns by two rows. */
+        /* TeamSel's original two-row reel now feeds the shared 14-row viewport. */
         target->visibleRows = selector->rows[side] < 2 ? selector->rows[side] : 2;
         target->cursorConfirmed = source->cur < source->memberCount;
         target->activeMember = source->cur;
