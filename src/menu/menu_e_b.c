@@ -77,6 +77,8 @@ extern FontStyle gFontStyle;
 extern s32 Dma_GetUsedSize(void);
 extern s32 Dma_GetFreeSize(void);
 extern s32 Dma_GetBufSize(void);
+extern int Port_DmaVif1Pending(void);
+extern u32 Port_DmaVif1TransferCount(void);
 
 void TeamSel_DebugEvent(const char *message)
 {
@@ -2666,13 +2668,29 @@ s32 TeamSel_Run(s32 section) {
         BattleSetup_Finish();
     }
 #ifdef PORT
-    TeamSel_DebugEvent("TeamSel_Term begin");
+    {
+        char msg[128];
+        sprintf(msg, "EXIT before Term: VIF1 pending=%d transfers=%u",
+                Port_DmaVif1Pending(), (unsigned)Port_DmaVif1TransferCount());
+        TeamSel_DebugEvent(msg);
+    }
 #endif
     TeamSel_Term();
+#ifdef PORT
+    {
+        char msg[128];
+        sprintf(msg, "EXIT after Term: VIF1 pending=%d transfers=%u",
+                Port_DmaVif1Pending(), (unsigned)Port_DmaVif1TransferCount());
+        TeamSel_DebugEvent(msg);
+    }
+#endif
     Dma_ResetBuffers();
 #ifdef PORT
     {
-        char msg[96];
+        char msg[128];
+        sprintf(msg, "EXIT after Reset: VIF1 pending=%d transfers=%u",
+                Port_DmaVif1Pending(), (unsigned)Port_DmaVif1TransferCount());
+        TeamSel_DebugEvent(msg);
         sprintf(msg, "TeamSel_Run returned result=%d", result);
         TeamSel_DebugEvent(msg);
     }
