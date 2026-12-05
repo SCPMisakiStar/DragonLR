@@ -273,6 +273,11 @@ void TeamSel_DebugDraw(void)
     }
     Font_PrintAsciiAt(12, y, line); y += 15;
 
+    sprintf(line, "FADE: %s",
+            ColorFade_IsOutDone() ? "OUT COMPLETE" :
+            (ColorFade_IsFadingOut() ? "FADING OUT" : "NOT FADING OUT"));
+    Font_PrintAsciiAt(12, y, line); y += 15;
+
     Font_PrintAsciiAt(12, y, "RECENT EVENTS (NEWEST FIRST):"); y += 15;
     for (i = 0; i < 8 && i < sTsDbgCount; i++) {
         s32 index = (sTsDbgNext - 1 - i + TSDBG_LINES) % TSDBG_LINES;
@@ -1666,7 +1671,6 @@ void TeamSel_Draw(void) {
     ItemHelp_Draw(gTeamSel->help);
 #ifdef PORT
     Port_MenuPage(0);
-    TeamSel_DebugDraw();
     Font_FlushAll();
 #endif
 }
@@ -2550,6 +2554,9 @@ s32 TeamSel_Run(s32 section) {
         Font_FlushAll();
         ColorFade_Draw();
 #ifdef PORT
+        /* Draw diagnostics after the fade so the transition cannot cover the panel. */
+        TeamSel_DebugDraw();
+        Font_FlushAll();
         sTsDbgDmaFrameEnd = Dma_GetUsedSize();
         if (sTsDbgDmaFrameEnd > sTsDbgDmaPeak) sTsDbgDmaPeak = sTsDbgDmaFrameEnd;
         if (Dma_GetFreeSize() < sTsDbgDmaMinFree) sTsDbgDmaMinFree = Dma_GetFreeSize();
