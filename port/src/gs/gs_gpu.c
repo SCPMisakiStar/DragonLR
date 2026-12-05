@@ -70,6 +70,7 @@ static SDL_GPUBuffer *sVuUniformBuf[3], *sVuIndexVbuf;
 static unsigned sVuUniformSlot;
 static int sVuStorageOn;
 static int sVuIndexUploaded;
+static int sVuIndex16; /* this frame's VU vertices fit in 16-bit indices */
 static uint32_t sVuUniformIndices[MAX_VU_UNIFORMS];
 
 typedef struct Pipe {
@@ -1544,6 +1545,8 @@ static void vk_frame_end(void) {
     cmd = SDL_AcquireGPUCommandBuffer(sDev);
     uploadDetail[0] = gpu_now() - uploadMark;
     uploadMark = gpu_now();
+    /* A frame-wide 16-bit index stream is valid only when every VU vertex index fits. */
+    sVuIndex16 = gsVuVertCount <= 65536u;
     /* uploads: this frame's vertices and the textures decoded for it */
     copy = SDL_BeginGPUCopyPass(cmd);
     uploadDetail[1] = gpu_now() - uploadMark;
@@ -1567,7 +1570,15 @@ static void vk_frame_end(void) {
                 memcpy(p + vuVertOffset, gsVuVerts, gsVuVertCount * 48);
             }
             if (gsVuIdxCount != 0) {
-                memcpy(p + vuIdxOffset, gsVuIdx, gsVuIdxCount * sizeof(uint32_t));
+                if (sVuIndex16) {
+                    uint16_t *idx = (uint16_t *)(void *)(p + vuIdxOffset);
+                    uint32_t i;
+                    for (i = 0; i < gsVuIdxCount; i++) {
+                        idx[i] = (uint16_t)gsVuIdx[i];
+                    }
+                } else {
+                    memcpy(p + vuIdxOffset, gsVuIdx, gsVuIdxCount * sizeof(uint32_t));
+                }
             }
             if (sVuStorageOn && gsVuUniCount != 0) {
                 memcpy(p + vuUniformOffset, gsVuUni, gsVuUniCount * sizeof(Vu0Uniform));
@@ -1601,7 +1612,7 @@ static void vk_frame_end(void) {
                 src.offset = vuIdxOffset;
                 dst.buffer = sVuIbuf;
                 dst.offset = 0;
-                dst.size = gsVuIdxCount * sizeof(uint32_t);
+                dst.size = gsVuIdxCount * (sVuIndex16 ? sizeof(uint16_t) : sizeof(uint32_t));
                 SDL_UploadToGPUBuffer(copy, &src, &dst, true);
             }
             if (sVuStorageOn && gsVuUniCount != 0) {
@@ -2114,7 +2125,7 @@ static void vk_frame_end(void) {
                 SDL_GPUBufferBinding ib;
                 ib.buffer = sVuIbuf;
                 ib.offset = 0;
-                BT3_API_CALL(6, SDL_BindGPUIndexBuffer(pass, &ib, SDL_GPU_INDEXELEMENTSIZE_32BIT));
+                BT3_API_CALL(6, SDL_BindGPUIndexBuffer(pass, &ib, sVuIndex16 ? SDL_GPU_INDEXELEMENTSIZE_16BIT : SDL_GPU_INDEXELEMENTSIZE_32BIT));
                 haveIndexBuffer = 1;
             }
             if (d->vu && sVuStorageOn) {
