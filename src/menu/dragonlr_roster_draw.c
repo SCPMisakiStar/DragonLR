@@ -713,6 +713,25 @@ static void DragonLRRosterDraw_DrawTeam(const DragonLRRosterView *view) {
             }
             Font_PrintAsciiAt((s32)panelCenter, 184, "IZQ/DER: CAMBIAR");
             Font_PrintAsciiAt((s32)panelCenter, 198, "X: ELEGIR  TRIANGULO: VOLVER");
+        } else if (sv->state == TEAMSEL_ST_CUSTOM) {
+            gFontStyle.scaleX = 0.43f;
+            gFontStyle.scaleY = 0.43f;
+            gFontStyle.align = FONT_ALIGN_CENTER;
+            gFontStyle.color = 0xFFFFD080;
+            Font_PrintAsciiAt((s32)panelCenter, 112, "PERSONAJES GUARDADOS");
+            if (sv->character >= 0 && sv->character < MCHR_RANDOM) {
+                DragonLRRosterDraw_DrawThumbnail(view, sv->character,
+                    panelCenter - 25.0f, 132.0f, 50.0f, 50.0f);
+                DragonLRRosterDraw_AddFrame(&spriteCount,
+                    panelCenter - 25.0f, 132.0f, panelCenter + 25.0f,
+                    182.0f, 1.5f, side == 0 ? 100 : 255,
+                    side == 0 ? 210 : 190, side == 0 ? 255 : 110);
+            }
+            gFontStyle.scaleX = 0.34f;
+            gFontStyle.scaleY = 0.34f;
+            gFontStyle.color = 0xFFFFFFFF;
+            Font_PrintAsciiAt((s32)panelCenter, 202, "IZQ/DER: CAMBIAR");
+            Font_PrintAsciiAt((s32)panelCenter, 216, "X: ELEGIR  TRIANGULO: VOLVER");
         } else if (sv->state == TEAMSEL_ST_PANEL && sv->panelItemIds != NULL) {
             s32 itemRow;
             gFontStyle.scaleX = 0.42f;
@@ -926,6 +945,8 @@ void DragonLRRosterDraw_Draw(const DragonLRRosterView *view) {
                                   state0 == TEAMSEL_ST_PLATE ||
                                   state0 == TEAMSEL_ST_COLOR ||
                                   state0 == TEAMSEL_ST_PANEL ||
+                                  state0 == TEAMSEL_ST_PANEL_HELP ||
+                                  state0 == TEAMSEL_ST_CUSTOM ||
                                   state0 == TEAMSEL_ST_TEAM ||
                                   state0 == TEAMSEL_ST_DONE;
             s32 state1Supported = state1 == TEAMSEL_ST_GRID ||
@@ -933,6 +954,8 @@ void DragonLRRosterDraw_Draw(const DragonLRRosterView *view) {
                                   state1 == TEAMSEL_ST_PLATE ||
                                   state1 == TEAMSEL_ST_COLOR ||
                                   state1 == TEAMSEL_ST_PANEL ||
+                                  state1 == TEAMSEL_ST_PANEL_HELP ||
+                                  state1 == TEAMSEL_ST_CUSTOM ||
                                   state1 == TEAMSEL_ST_TEAM ||
                                   state1 == TEAMSEL_ST_DONE;
             if (state0Supported && state1Supported) {
