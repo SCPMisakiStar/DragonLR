@@ -107,6 +107,7 @@ void DragonLRRosterView_FromCharSel(DragonLRRosterView *view, const CharSel *sel
             }
         }
         target->colorCount = selector->colorCount[side];
+        target->plateCount = selector->plateCount[side];
         target->items = source->items.id;
 
         target->members[0].character = source->picked;
