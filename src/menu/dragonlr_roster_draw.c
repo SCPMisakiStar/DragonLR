@@ -862,7 +862,7 @@ static void DragonLRRosterDraw_DrawTeam(const DragonLRRosterView *view) {
             gFontStyle.align = FONT_ALIGN_CENTER;
             gFontStyle.color = 0xFFFFFFFF;
             Font_PrintAsciiAt((s32)(panelX + 124.0f), 244,
-                              "ARR/ABA: MOVER  X: DETALLES  TRIANGULO: VOLVER");
+                              "ARR/ABA: MOVER  X: DETALLES  TRIANGULO/CENTRO: VOLVER");
         } else {
             /* Each side gets its own viewport, cells and scroll position. */
             for (row = 0; row < sv->visibleRows; row++) {
