@@ -760,6 +760,7 @@ static Tex *sLast; /* the entry the previous lookup returned */
    Vivid, ambient, energy light: the grade pass over the picture as the HUD begins (native effect 6, marker 0x70 of
    src/battle/hud_0.c; shaders/grade.frag, drawn by gs_gpu.c). */
 static int sToonWanted; /* the texture asked for now is a fighter's shading ramp (GsGpu_DrawVu0, layer 1) */
+static int sVuStateTiming = -1; /* BT3_DRAW_LOG is opt-in for per-call VU0 clock reads */
 static float sTexAvg[3] = {1.0f, 1.0f, 1.0f}; /* (texture_get: the average colour of the texture being made) */
 /* The energy lights of the frame: every additive draw of a fight is a light where it is on the screen, at its depth,
    in its colour (vertex colour times its texture's average); nearby ones merged, the GS_LIGHTS strongest kept. */
@@ -2958,18 +2959,27 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     GsDraw d, *last;
     float us, vs;
     uint32_t i, base, out;
-    uint64_t stateStart;
-    int stateReady;
+    uint64_t stateStart = 0;
+    int stateReady, measureState;
 
     if (count < 3 || gsVuVertCount + count > MAX_VU_VERTS || gsVuIdxCount + (count - 2) * 3 > MAX_VU_IDX || gsDrawCount == MAX_DRAWS ||
         gsVuUniCount == MAX_VU_UNIFORMS) {
         return;
     }
+    if (sVuStateTiming < 0) {
+        const char *drawLog = getenv("BT3_DRAW_LOG");
+        sVuStateTiming = drawLog != NULL && atoi(drawLog) > 0;
+    }
+    measureState = sVuStateTiming;
     sToonWanted = layer == 1; /* (the shading ramp: toon_sharpen) */
-    stateStart = SDL_GetTicksNS();
+    if (measureState) {
+        stateStart = SDL_GetTicksNS();
+    }
     gDrawVuStateCalls++;
     stateReady = draw_state(ctx, 0, 0, 1, &d, &us, &vs);
-    gDrawVuStateNs += SDL_GetTicksNS() - stateStart;
+    if (measureState) {
+        gDrawVuStateNs += SDL_GetTicksNS() - stateStart;
+    }
     if (!stateReady) {
         sToonWanted = 0;
         return;
