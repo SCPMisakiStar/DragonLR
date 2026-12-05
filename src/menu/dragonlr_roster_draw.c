@@ -595,6 +595,80 @@ static void DragonLRRosterDraw_DrawTeam(const DragonLRRosterView *view) {
             gFontStyle.color = 0xFFFFFFFF;
             Font_PrintAsciiAt((s32)(panelX + 124.0f), 180,
                               "IZQ/DER: CAMBIAR  X: ELEGIR  TRIANGULO: VOLVER");
+        } else if (sv->state == TEAMSEL_ST_PLATE) {
+            s32 visiblePlates = sv->plateCount;
+            s32 plateIndex;
+            f32 optionCell = 34.0f;
+            f32 optionGap = 7.0f;
+            f32 totalWidth;
+            f32 optionX;
+
+            if (visiblePlates < 1) {
+                visiblePlates = 1;
+            }
+            totalWidth = visiblePlates * optionCell +
+                         (visiblePlates - 1) * optionGap;
+            optionX = panelX + (248.0f - totalWidth) * 0.5f;
+
+            gFontStyle.scaleX = 0.54f;
+            gFontStyle.scaleY = 0.54f;
+            gFontStyle.align = FONT_ALIGN_CENTER;
+            gFontStyle.color = 0xFFFFD080;
+            Font_PrintAsciiAt((s32)(panelX + 124.0f), 116,
+                              "CONJUNTOS DE OBJETOS");
+
+            for (plateIndex = 0; plateIndex < visiblePlates; plateIndex++) {
+                f32 x = optionX + plateIndex * (optionCell + optionGap);
+                f32 y = 137.0f;
+                if (plateIndex == sv->itemSet) {
+                    DragonLRRosterDraw_AddRect(&spriteCount, x, y,
+                        x + optionCell, y + optionCell,
+                        side == 0 ? 80 : 240,
+                        side == 0 ? 190 : 170,
+                        side == 0 ? 255 : 90, 0x30);
+                    DragonLRRosterDraw_AddFrame(&spriteCount, x - 2.0f, y - 2.0f,
+                        x + optionCell + 2.0f, y + optionCell + 2.0f,
+                        2.0f,
+                        side == 0 ? 100 : 255,
+                        side == 0 ? 210 : 190,
+                        side == 0 ? 255 : 110);
+                } else {
+                    DragonLRRosterDraw_AddFrame(&spriteCount, x, y,
+                        x + optionCell, y + optionCell, 0.9f, 184, 150, 82);
+                }
+                gFontStyle.scaleX = 0.52f;
+                gFontStyle.scaleY = 0.52f;
+                gFontStyle.color = 0xFFFFFFFF;
+                Font_PrintAsciiAt((s32)(x + optionCell * 0.5f),
+                                  (s32)(y + 12.0f),
+                                  plateIndex == 0 ? "N" : "O");
+                gFontStyle.scaleX = 0.32f;
+                gFontStyle.scaleY = 0.32f;
+                Font_PrintAsciiAt((s32)(x + optionCell * 0.5f),
+                                  (s32)(y + 27.0f),
+                                  plateIndex == 0 ? "NORMAL" : "OBJ");
+            }
+
+            {
+                char plateText[40];
+                if (sv->itemSet == 0) {
+                    snprintf(plateText, sizeof(plateText), "SIN OBJETOS");
+                } else {
+                    snprintf(plateText, sizeof(plateText), "CONJUNTO %d / %d",
+                             sv->itemSet, sv->plateCount - 1);
+                }
+                gFontStyle.scaleX = 0.46f;
+                gFontStyle.scaleY = 0.46f;
+                gFontStyle.color = 0xFFFFFFFF;
+                Font_PrintAsciiAt((s32)(panelX + 124.0f), 181, plateText);
+            }
+            gFontStyle.scaleX = 0.38f;
+            gFontStyle.scaleY = 0.38f;
+            gFontStyle.color = 0xFFFFFFFF;
+            Font_PrintAsciiAt((s32)(panelX + 124.0f), 198,
+                              "ARR/ABA: CAMBIAR  X: TRAJES");
+            Font_PrintAsciiAt((s32)(panelX + 124.0f), 213,
+                              "HACIA CENTRO: VER OBJETOS  TRIANGULO: VOLVER");
         } else if (sv->state == TEAMSEL_ST_COLOR) {
             s32 visibleColors = sv->colorCount;
             s32 firstColor = 0;
@@ -809,11 +883,13 @@ void DragonLRRosterDraw_Draw(const DragonLRRosterView *view) {
             s32 state1 = view->side[1].state;
             s32 state0Supported = state0 == TEAMSEL_ST_GRID ||
                                   state0 == TEAMSEL_ST_FORM ||
+                                  state0 == TEAMSEL_ST_PLATE ||
                                   state0 == TEAMSEL_ST_COLOR ||
                                   state0 == TEAMSEL_ST_TEAM ||
                                   state0 == TEAMSEL_ST_DONE;
             s32 state1Supported = state1 == TEAMSEL_ST_GRID ||
                                   state1 == TEAMSEL_ST_FORM ||
+                                  state1 == TEAMSEL_ST_PLATE ||
                                   state1 == TEAMSEL_ST_COLOR ||
                                   state1 == TEAMSEL_ST_TEAM ||
                                   state1 == TEAMSEL_ST_DONE;
