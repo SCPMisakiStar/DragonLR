@@ -641,6 +641,12 @@ static void set_open(bool open) {
     input_owner();
 }
 
+// Queried by Android's touch overlay so settings touches reach SDL instead of virtual game buttons.
+extern "C" int Port_AndroidUiOpen(void) {
+    return gPortOverlayOpen != 0;
+}
+
+
 static void capture(int kind, int player, int action) {
     sCapKind = kind; sCapPlayer = player; sCapAction = action; gPortInputCapture = 1;
     sCapUntil = SDL_GetTicks() + 5000;
@@ -2331,7 +2337,7 @@ static void build(void) {
         sTab = sForceTab;
     }
     const bool touchMode = io.MouseSource == ImGuiMouseSource_TouchScreen ||
-                            SDL_strcmp(SDL_GetPlatform(), "Android") == 0;
+                            strcmp(SDL_GetPlatform(), "Android") == 0;
     if (touchMode) {
         io.ConfigFlags |= ImGuiConfigFlags_IsTouchScreen;
         ImGui::GetStyle().TouchExtraPadding = ImVec2(U(10.0f), U(8.0f));
@@ -2442,7 +2448,7 @@ static void build(void) {
         ImGui::EndChild();
         ImGui::SameLine(0.0f, U(14.0f));
         ImGui::BeginChild("settings_content", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders);
-        ImGui::TextColored(ImVec4(1.0f, 0.72f, 0.35f, 1.0f), "✦  %s", sectionNames[sTab]);
+        ImGui::TextColored(ImVec4(1.0f, 0.72f, 0.35f, 1.0f), "%s", sectionNames[sTab]);
         ImGui::TextDisabled("%s", sectionHints[sTab]);
         ImGui::Separator();
         ImGui::Spacing();
