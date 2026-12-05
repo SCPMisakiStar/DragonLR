@@ -15,10 +15,23 @@
 extern void Port_GsVif1Chain(uint32_t tadr, int tte);
 extern void Port_GsGifChannel(uint32_t addr, uint32_t qwc, int chain);
 
+/* Diagnostic counters: inspect the raw CHCR without going through Port_DmaChcr,
+   because that accessor completes a pending transfer as a side effect. */
+static uint32_t sPortVif1TransferCount;
+
+int Port_DmaVif1Pending(void) {
+    return (*REG(0x10009000u) & 0x100u) != 0;
+}
+
+uint32_t Port_DmaVif1TransferCount(void) {
+    return sPortVif1TransferCount;
+}
+
 static void Port_DmaTransfer(int channel) {
     /* Channel 1 in source-chain mode (CHCR mode bits = 1) is the frame's display list: D1_TADR points at it. */
     if (channel == 1 && ((*REG(0x10009000u) >> 2) & 3) == 1) {
         Port_GsVif1Chain(*REG(0x10009030u), (int)((*REG(0x10009000u) >> 6) & 1));
+        sPortVif1TransferCount++;
     }
     /* Channel 2 is the GIF channel: normal mode sends QWC quadwords at MADR, chain mode a chain at TADR. */
     if (channel == 2) {
