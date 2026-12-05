@@ -7,6 +7,7 @@
 #include "menu/dragonlr_roster_grid.h"
 #include "sys/pad.h"
 #include "sys/save.h"
+#include "sys/dma.h"
 #ifdef PORT
 #include "battle/col_c.h" /* FontStyle / FONT_ALIGN_* / FONT_SHADOW_*, for the names of added songs */
 #include "plat_songs.h"   /* the songs added from outside the disc (the music select) */
@@ -62,11 +63,20 @@ static s32 sTsDbgPrevFace = -1, sTsDbgPrevStage = -1;
 static s32 sTsDbgPrevSide[2] = { -1, -1 };
 static s32 sTsDbgPrevStageMenu = -1;
 static s32 sTsDbgPrevFlags = -1;
-static s32 sTsDbgPrevPad = -1;
+static s32 sTsDbgPrevPad[2] = { -1, -1 };
+static s32 sTsDbgPrevCursor[2] = { -1, -1 };
+static s32 sTsDbgPrevConfirmed[2] = { -1, -1 };
+static s32 sTsDbgPrevTopRow = -1, sTsDbgPrevLastMoved = -1;
+static s32 sTsDbgDmaBeforeFlash, sTsDbgDmaAfterFlash, sTsDbgDmaAfterModern;
+static s32 sTsDbgDmaPeak, sTsDbgDmaMinFree;
+static s32 sTsDbgDmaFrameEnd;
 
 extern void Font_PrintAsciiAt(s32 x, s32 y, char *str);
 extern s32 Font_GetGlyphHeight(void);
 extern FontStyle gFontStyle;
+extern s32 Dma_GetUsedSize(void);
+extern s32 Dma_GetFreeSize(void);
+extern s32 Dma_GetBufSize(void);
 
 void TeamSel_DebugEvent(const char *message)
 {
@@ -110,8 +120,18 @@ static void TeamSel_DebugReset(void)
     memset(sTsDbgLog, 0, sizeof(sTsDbgLog));
     sTsDbgNext = sTsDbgCount = sTsDbgFrame = 0;
     sTsDbgPrevFace = sTsDbgPrevStage = sTsDbgPrevStageMenu = -1;
-    sTsDbgPrevFlags = sTsDbgPrevPad = -1;
-    for (i = 0; i < 2; i++) sTsDbgPrevSide[i] = -1;
+    sTsDbgPrevFlags = -1;
+    sTsDbgDmaBeforeFlash = sTsDbgDmaAfterFlash = sTsDbgDmaAfterModern = 0;
+    sTsDbgDmaPeak = 0;
+    sTsDbgDmaMinFree = Dma_GetBufSize();
+    sTsDbgDmaFrameEnd = 0;
+    for (i = 0; i < 2; i++) {
+        sTsDbgPrevSide[i] = -1;
+        sTsDbgPrevPad[i] = -1;
+        sTsDbgPrevCursor[i] = -1;
+        sTsDbgPrevConfirmed[i] = -1;
+    }
+    sTsDbgPrevTopRow = sTsDbgPrevLastMoved = -1;
     TeamSel_DebugEvent("TeamSel_Run starting");
 }
 
@@ -149,11 +169,37 @@ static void TeamSel_DebugSample(void)
         TeamSel_DebugEvent(msg);
         sTsDbgPrevFlags = gTeamSel->flags;
     }
-    if (sTsDbgPrevPad != gPad[0].gamePressed && gPad[0].gamePressed != 0) {
-        sprintf(msg, "PAD1 pressed -> 0x%08X", (unsigned int)gPad[0].gamePressed);
-        TeamSel_DebugEvent(msg);
+    {
+        const DragonLRRosterState *grid = DragonLRRosterTeam_GetState();
+        for (i = 0; i < 2; i++) {
+            s32 pressed = gPad[i].gamePressed;
+            if (pressed != 0 && pressed != sTsDbgPrevPad[i]) {
+                sprintf(msg, "PAD%d pressed:%06X X:%d TRI:%d", i + 1,
+                        (unsigned int)pressed,
+                        (pressed & PADG_CROSS) != 0,
+                        (pressed & PADG_TRIANGLE) != 0);
+                TeamSel_DebugEvent(msg);
+            }
+            sTsDbgPrevPad[i] = pressed;
+            if (grid != NULL && grid->initialized) {
+                if (sTsDbgPrevCursor[i] != grid->player[i].cursorIndex ||
+                    sTsDbgPrevConfirmed[i] != grid->player[i].confirmed) {
+                    sprintf(msg, "GRID P%d cur:%d ok:%d", i + 1,
+                            grid->player[i].cursorIndex, grid->player[i].confirmed);
+                    TeamSel_DebugEvent(msg);
+                    sTsDbgPrevCursor[i] = grid->player[i].cursorIndex;
+                    sTsDbgPrevConfirmed[i] = grid->player[i].confirmed;
+                }
+            }
+        }
+        if (grid != NULL && grid->initialized &&
+            (sTsDbgPrevTopRow != grid->topRow || sTsDbgPrevLastMoved != grid->lastMovedPlayer)) {
+            sprintf(msg, "GRID view row:%d lastP:%d", grid->topRow, grid->lastMovedPlayer + 1);
+            TeamSel_DebugEvent(msg);
+            sTsDbgPrevTopRow = grid->topRow;
+            sTsDbgPrevLastMoved = grid->lastMovedPlayer;
+        }
     }
-    sTsDbgPrevPad = gPad[0].gamePressed;
 }
 
 void TeamSel_DebugDraw(void)
@@ -161,6 +207,9 @@ void TeamSel_DebugDraw(void)
     FontStyle saved = gFontStyle;
     char line[96];
     s32 i, first, y = 8;
+    s32 used = Dma_GetUsedSize();
+    s32 freeBytes = Dma_GetFreeSize();
+    const DragonLRRosterState *grid = DragonLRosterTeam_GetState();
     gFontStyle.align = FONT_ALIGN_LEFT;
     gFontStyle.color = 0xFFFFFFFF;
     gFontStyle.scaleX = 0.65f;
@@ -171,27 +220,43 @@ void TeamSel_DebugDraw(void)
     gFontStyle.shadowDx = 1;
     gFontStyle.shadowDy = 1;
 
-    sprintf(line, "TEAMSEL DEBUG  frame:%d  flags:%08X", sTsDbgFrame,
-            (unsigned int)(gTeamSel ? gTeamSel->flags : 0));
+    sprintf(line, "TEAMSEL DIAGNOSTICS  frame:%d", sTsDbgFrame);
+    Font_PrintAsciiAt(8, y, line); y += 16;
+    sprintf(line, "DMA end:%dKB peak:%dKB min-free:%dKB / %dKB",
+            sTsDbgDmaFrameEnd / 1024, sTsDbgDmaPeak / 1024,
+            sTsDbgDmaMinFree / 1024, Dma_GetBufSize() / 1024);
+    Font_PrintAsciiAt(8, y, line); y += 16;
+    sprintf(line, "DMA phases bg+pre:%dKB movies:%dKB modern+panels:%dKB",
+            sTsDbgDmaBeforeFlash / 1024,
+            (sTsDbgDmaAfterFlash - sTsDbgDmaBeforeFlash) / 1024,
+            (sTsDbgDmaAfterModern - sTsDbgDmaAfterFlash) / 1024);
+    Font_PrintAsciiAt(8, y, line); y += 16;
+    sprintf(line, "Current list:%dKB free:%dKB", used / 1024, freeBytes / 1024);
     Font_PrintAsciiAt(8, y, line); y += 16;
     if (gTeamSel != NULL) {
-        sprintf(line, "FACE:%s  STAGE:%s  SIDE:%d  RESULT/EXIT:%s",
+        sprintf(line, "FACE:%s STAGE:%s flags:%08X timer:%d",
                 TeamSel_DebugLoadName(gTeamSel->faceState),
                 TeamSel_DebugLoadName(gTeamSel->stageState),
-                gTeamSel->base, (gTeamSel->flags & TEAMSEL_LEAVING) ? "LEAVING" : "ACTIVE");
+                (unsigned int)gTeamSel->flags, gTeamSel->timer);
         Font_PrintAsciiAt(8, y, line); y += 16;
-        sprintf(line, "P1:%s char:%d  P2:%s char:%d  stage:%d",
+        sprintf(line, "P1:%s ch:%d P2:%s ch:%d stage:%d",
                 TeamSel_DebugSideName(gTeamSel->side[0]->state), gTeamSel->side[0]->chara,
                 TeamSel_DebugSideName(gTeamSel->side[1]->state), gTeamSel->side[1]->chara,
-                gTeamSel->stage->stage);
+                gTeamSel->stage->state);
         Font_PrintAsciiAt(8, y, line); y += 16;
-        sprintf(line, "stage-menu:%d  timer:%d  pad1:%08X",
-                gTeamSel->stage->state, gTeamSel->timer, (unsigned int)gPad[0].gamePressed);
-        Font_PrintAsciiAt(8, y, line); y += 18;
     } else {
-        Font_PrintAsciiAt(8, y, "TeamSel object already released"); y += 18;
+        Font_PrintAsciiAt(8, y, "TeamSel released; showing retained measurements"); y += 16;
     }
-    Font_PrintAsciiAt(8, y, "EVENT HISTORY (old -> new):"); y += 16;
+    if (grid != NULL && grid->initialized) {
+        sprintf(line, "GRID cursors:%d/%d confirmed:%d/%d top:%d last:%d",
+                grid->player[0].cursorIndex, grid->player[1].cursorIndex,
+                grid->player[0].confirmed, grid->player[1].confirmed,
+                grid->topRow, grid->lastMovedPlayer + 1);
+    } else {
+        sprintf(line, "GRID state unavailable / not initialized");
+    }
+    Font_PrintAsciiAt(8, y, line); y += 18;
+    Font_PrintAsciiAt(8, y, "EVENTS (old -> new):"); y += 16;
     first = (sTsDbgNext - sTsDbgCount + TSDBG_LINES) % TSDBG_LINES;
     for (i = 0; i < sTsDbgCount; i++) {
         Font_PrintAsciiAt(8, y, sTsDbgLog[(first + i) % TSDBG_LINES]);
@@ -1533,6 +1598,7 @@ void TeamSel_Draw(void) {
         }
     }
 #ifdef PORT
+    sTsDbgDmaBeforeFlash = Dma_GetUsedSize();
     Port_MenuPage(3); /* (also when no backdrop was drawn above) */
     for (i = 0; i < TEAMSEL_FLASH_NUM; i++) {
         Port_MenuMovie(i == 3 || i == 4 ? i | 0x100 : i); /* (its movies as the one-on-one select's: 1, 3 and 5 the first
@@ -1540,6 +1606,7 @@ void TeamSel_Draw(void) {
         Flash_Draw(&gTeamSel->flash[i]);
     }
     Port_MenuMovie(0);
+    sTsDbgDmaAfterFlash = Dma_GetUsedSize();
 #else
     for (i = 0; i < TEAMSEL_FLASH_NUM; i++) {
         Flash_Draw(&gTeamSel->flash[i]);
@@ -1575,6 +1642,9 @@ void TeamSel_Draw(void) {
         ItemPanel_Draw(0);
         ItemPanel_Draw(1);
     }
+#ifdef PORT
+    sTsDbgDmaAfterModern = Dma_GetUsedSize();
+#endif
     ItemHelp_Draw(gTeamSel->help);
 #ifdef PORT
     Port_MenuPage(0);
@@ -2461,6 +2531,11 @@ s32 TeamSel_Run(s32 section) {
         TeamSel_Draw();
         Font_FlushAll();
         ColorFade_Draw();
+#ifdef PORT
+        sTsDbgDmaFrameEnd = Dma_GetUsedSize();
+        if (sTsDbgDmaFrameEnd > sTsDbgDmaPeak) sTsDbgDmaPeak = sTsDbgDmaFrameEnd;
+        if (Dma_GetFreeSize() < sTsDbgDmaMinFree) sTsDbgDmaMinFree = Dma_GetFreeSize();
+#endif
         Gfx_EndFrame(1);
         Dma_Flush();
         File_Stub264D90();
@@ -2472,7 +2547,13 @@ s32 TeamSel_Run(s32 section) {
             continue;
         }
         if (ColorFade_IsOutDone()) {
+#ifdef PORT
+            TeamSel_DebugEvent("fade-out complete; checking loaders");
+#endif
             if (gTeamSel->faceState == TEAMSEL_LOAD_IDLE && gTeamSel->stageState == TEAMSEL_LOAD_IDLE) {
+#ifdef PORT
+                TeamSel_DebugEvent("both loaders idle; leaving loop");
+#endif
                 break;
             }
             continue;
