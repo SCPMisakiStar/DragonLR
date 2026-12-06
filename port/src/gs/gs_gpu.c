@@ -961,6 +961,18 @@ static int vk_init(void) {
     sShadowStencil = SDL_GPUTextureSupportsFormat(sDev, SDL_GPU_TEXTUREFORMAT_D32_FLOAT_S8_UINT,
         SDL_GPU_TEXTURETYPE_2D, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
     sDepthFormat = sShadowStencil ? SDL_GPU_TEXTUREFORMAT_D32_FLOAT_S8_UINT : SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
+    /* Optional memory-saving path: D24S8 halves depth/stencil storage versus D32F_S8.
+       Keep the original precision by default; enable only for device-specific validation. */
+    if (getenv("BT3_VK_D24S8") != NULL && atoi(getenv("BT3_VK_D24S8")) != 0) {
+        if (SDL_GPUTextureSupportsFormat(sDev, SDL_GPU_TEXTUREFORMAT_D24_UNORM_S8_UINT,
+            SDL_GPU_TEXTURETYPE_2D, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER)) {
+            sDepthFormat = SDL_GPU_TEXTUREFORMAT_D24_UNORM_S8_UINT;
+            sShadowStencil = 1;
+            fprintf(stderr, "bt3: Vulkan: using opt-in D24S8 targets (24-bit depth)\\n");
+        } else {
+            fprintf(stderr, "bt3: Vulkan: D24S8 unavailable; keeping the default depth format\\n");
+        }
+    }
     if (!sShadowStencil) {
         fprintf(stderr, "bt3: shadow stencil unavailable; flat shadows may show overlapping model parts\n");
     }
