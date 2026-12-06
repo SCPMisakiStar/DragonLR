@@ -1237,16 +1237,16 @@ static void start_select_return_to_launcher(void) {
 
 static ImVec2 start_select_option_min(int item) {
     ImGuiIO &io = ImGui::GetIO();
-    const float rowH = io.DisplaySize.y * 0.125f;
+    const float rowH = io.DisplaySize.y * 0.115f;
     const float gap = io.DisplaySize.y * 0.025f;
-    const float top = io.DisplaySize.y * 0.335f;
-    return ImVec2(io.DisplaySize.x * 0.515f, top + (rowH + gap) * (float)item);
+    const float top = io.DisplaySize.y * 0.32f;
+    return ImVec2(io.DisplaySize.x * 0.055f, top + (rowH + gap) * (float)item);
 }
 
 static ImVec2 start_select_option_max(int item) {
     ImGuiIO &io = ImGui::GetIO();
     const ImVec2 p = start_select_option_min(item);
-    return ImVec2(io.DisplaySize.x * 0.94f, p.y + io.DisplaySize.y * 0.125f);
+    return ImVec2(io.DisplaySize.x * 0.475f, p.y + io.DisplaySize.y * 0.115f);
 }
 
 static int start_select_touch_row(float x, float y) {
@@ -2496,15 +2496,31 @@ static void build(void) {
         ImGui::GetStyle().ScrollbarSize = sBaseStyle.ScrollbarSize;
         ImGui::GetStyle().FontScaleMain = sUiScale;
     }
-    const float maxW = io.DisplaySize.x * 0.96f;
-    const float maxH = io.DisplaySize.y * 0.94f;
-    const float panelW = touchMode ? maxW : (U(1080.0f) < maxW ? U(1080.0f) : maxW);
-    const float panelH = touchMode ? maxH : (U(760.0f) < maxH ? U(760.0f) : maxH);
-    const float panelX = touchMode ? U(8.0f) : (io.DisplaySize.x - panelW) * 0.5f;
-    const float panelY = (io.DisplaySize.y - panelH) * 0.5f;
+    // Kakarot-style settings: a green left-side panel; the battle stays visible on the right.
+    const float panelW = io.DisplaySize.x * 0.60f;
+    const float panelH = io.DisplaySize.y;
+    const float panelX = 0.0f;
+    const float panelY = 0.0f;
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.035f, 0.105f, 0.065f, 0.94f));
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.025f, 0.075f, 0.048f, 0.76f));
+    ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.42f, 0.62f, 0.28f, 0.72f));
+    ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.27f, 0.43f, 0.19f, 0.88f));
+    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(0.42f, 0.62f, 0.27f, 0.94f));
+    ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(0.56f, 0.73f, 0.34f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.15f, 0.30f, 0.18f, 0.94f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.30f, 0.49f, 0.22f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.43f, 0.62f, 0.28f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0.07f, 0.16f, 0.10f, 0.96f));
+    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(0.16f, 0.29f, 0.16f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_FrameBgActive, ImVec4(0.23f, 0.39f, 0.20f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_CheckMark, ImVec4(0.72f, 0.88f, 0.46f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_SliderGrab, ImVec4(0.59f, 0.78f, 0.35f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, ImVec4(0.78f, 0.91f, 0.54f, 1.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(U(18.0f), U(14.0f)));
     ImGui::SetNextWindowPos(ImVec2(panelX, panelY), ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2(panelW, panelH), ImGuiCond_Always);
-    if (ImGui::Begin("Settings", &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoTitleBar)) {
+    if (ImGui::Begin("Settings", &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize)) {
         PortLobbyView lv;
         bool inLobby = Port_LobbyView(&lv) && lv.inMatch;
         const char *sectionNames[10] = {"01   VIDEO", "02   EFFECTS", "03   AUDIO", "04   INTERFACE", "05   CONTROLS",
@@ -2512,29 +2528,29 @@ static void build(void) {
         const char *sectionHints[10] = {"Display and rendering", "Visual quality", "Sound settings", "HUD and menus",
                                         "Keyboard and controller", "Gameplay options", "Other options", "Network play",
                                         "Community content", "Diagnostics"};
-        if (ImGui::BeginChild("settings_header", ImVec2(0.0f, touchMode ? U(94.0f) : U(76.0f)), ImGuiChildFlags_None)) {
+        if (ImGui::BeginChild("settings_header", ImVec2(0.0f, touchMode ? U(82.0f) : U(70.0f)), ImGuiChildFlags_None)) {
             ImDrawList *headerDraw = ImGui::GetWindowDrawList();
             ImVec2 headerMin = ImGui::GetCursorScreenPos();
             ImVec2 headerMax(headerMin.x + ImGui::GetContentRegionAvail().x, headerMin.y + U(66.0f));
             headerDraw->AddRectFilledMultiColor(headerMin, headerMax,
-                                                IM_COL32(31, 39, 55, 255), IM_COL32(13, 19, 31, 255),
-                                                IM_COL32(13, 19, 31, 255), IM_COL32(24, 31, 45, 255));
+                                                IM_COL32(34, 67, 38, 255), IM_COL32(10, 32, 19, 255),
+                                                IM_COL32(10, 32, 19, 255), IM_COL32(24, 51, 29, 255));
             headerDraw->AddRectFilled(headerMin, ImVec2(headerMin.x + U(7.0f), headerMax.y),
-                                      IM_COL32(245, 157, 48, 255), U(3.0f));
+                                      IM_COL32(151, 197, 91, 255), U(3.0f));
             headerDraw->AddTriangleFilled(ImVec2(headerMax.x - U(54.0f), headerMin.y),
                                           ImVec2(headerMax.x, headerMin.y),
                                           ImVec2(headerMax.x, headerMin.y + U(54.0f)),
-                                          IM_COL32(224, 132, 40, 170));
+                                          IM_COL32(115, 160, 72, 170));
             headerDraw->AddLine(ImVec2(headerMin.x + U(8.0f), headerMax.y),
                                 ImVec2(headerMax.x - U(42.0f), headerMax.y),
-                                IM_COL32(232, 158, 67, 190), U(2.0f));
+                                IM_COL32(151, 197, 91, 190), U(2.0f));
             ImGui::SetCursorPosX(ImGui::GetCursorPosX() + U(18.0f));
             ImGui::SetCursorPosY(ImGui::GetCursorPosY() + U(5.0f));
-            ImGui::TextColored(ImVec4(1.0f, 0.70f, 0.30f, 1.0f), "DRAGON BALL Z");
+            ImGui::TextColored(ImVec4(0.72f, 0.88f, 0.46f, 1.0f), "DRAGONLR");
             ImGui::SameLine(0.0f, U(14.0f));
-            ImGui::TextUnformatted("BATTLE SETTINGS");
+            ImGui::TextUnformatted("MENU DE CONFIGURACION");
             ImGui::SameLine();
-            ImGui::TextDisabled("   Customize your experience");
+            ImGui::TextDisabled("   Ajusta tu experiencia de juego");
             ImGui::SameLine(ImGui::GetWindowWidth() - U(58.0f));
             if (ImGui::Button("X", ImVec2(touchMode ? U(48.0f) : U(34.0f), touchMode ? U(46.0f) : U(32.0f)))) open = false;
             ImGui::SetCursorPosY(ImGui::GetCursorPosY() + U(8.0f));
@@ -2571,8 +2587,8 @@ static void build(void) {
         update_panel();
         ImGui::BeginChild("settings_layout", ImVec2(0.0f, -ImGui::GetFrameHeightWithSpacing() - ImGui::GetStyle().ItemSpacing.y),
                           ImGuiChildFlags_NavFlattened);
-        ImGui::BeginChild("settings_navigation", ImVec2(touchMode ? U(232.0f) : U(190.0f), 0.0f), ImGuiChildFlags_NavFlattened);
-        ImGui::TextColored(ImVec4(0.88f, 0.64f, 0.34f, 1.0f), "BATTLE SYSTEM");
+        ImGui::BeginChild("settings_navigation", ImVec2(panelW * 0.30f, 0.0f), ImGuiChildFlags_NavFlattened);
+        ImGui::TextColored(ImVec4(0.72f, 0.88f, 0.46f, 1.0f), "SAIYAJIN SYSTEM");
         ImGui::TextDisabled("GAME OPTIONS");
         ImGui::Spacing();
         for (int n = 0; n < 10; n++) {
@@ -2580,8 +2596,8 @@ static void build(void) {
             bool active = sTab == n;
             bool selected = active;
             if (active) {
-                ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.96f, 0.61f, 0.20f, 0.23f));
-                ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.78f, 0.43f, 1.0f));
+                ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.48f, 0.68f, 0.29f, 0.38f));
+                ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.80f, 0.92f, 0.60f, 1.0f));
             }
             if (ImGui::Selectable(sectionNames[n], &selected, 0, ImVec2(0.0f, touchMode ? U(58.0f) : U(42.0f)))) {
                 sTab = n;
@@ -2593,7 +2609,7 @@ static void build(void) {
                 ImGui::GetWindowDrawList()->AddRectFilled(
                     ImVec2(itemMin.x, itemMin.y + U(7.0f)),
                     ImVec2(itemMin.x + U(5.0f), itemMax.y - U(7.0f)),
-                    IM_COL32(246, 165, 63, 255), U(2.0f));
+                    IM_COL32(174, 214, 111, 255), U(2.0f));
             }
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", sectionHints[n]);
             if (active) ImGui::PopStyleColor(2);
@@ -2602,7 +2618,7 @@ static void build(void) {
         ImGui::EndChild();
         ImGui::SameLine(0.0f, U(14.0f));
         ImGui::BeginChild("settings_content", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders);
-        ImGui::TextColored(ImVec4(1.0f, 0.72f, 0.35f, 1.0f), "%s", sectionNames[sTab]);
+        ImGui::TextColored(ImVec4(0.76f, 0.90f, 0.53f, 1.0f), "%s", sectionNames[sTab]);
         ImGui::TextDisabled("%s", sectionHints[sTab]);
         ImGui::Separator();
         ImGui::Spacing();
@@ -2657,6 +2673,8 @@ static void build(void) {
         }
     }
     ImGui::End();
+    ImGui::PopStyleVar(2);
+    ImGui::PopStyleColor(15);
     if (memcmp(&v, &was, sizeof(v)) != 0) {
         GsGpu_SetSettings(&v);
     }
@@ -3255,62 +3273,36 @@ static bool frame_build(void) {
         const char *labels[3] = {"CONTINUAR", "AJUSTES", "VOLVER AL LAUNCHER"};
         const char *subtitles[3] = {"REGRESAR AL COMBATE", "CONFIGURACION DEL JUEGO", "VOLVER A DRAGONLR"};
 
-        // Kakarot-inspired layout: illustrated character space on the left, functional menu on the right.
-        dl->AddRectFilled(ImVec2(0.0f, 0.0f), io.DisplaySize, IM_COL32(3, 10, 7, 218));
-        dl->AddRectFilled(ImVec2(0.0f, 0.0f), ImVec2(w, h), deep);
-        dl->AddRectFilled(ImVec2(0.0f, 0.0f), ImVec2(w, h * 0.105f), IM_COL32(15, 43, 27, 255));
-        dl->AddRectFilled(ImVec2(0.0f, h * 0.095f), ImVec2(w, h * 0.105f), green);
-        dl->AddText(ImVec2(w * 0.055f, h * 0.027f), pale, "DRAGONLR");
-        dl->AddText(ImVec2(w * 0.78f, h * 0.035f), muted, "START + SELECT");
-
-        // Left illustration placeholder. The final Bardock artwork will occupy this exact framed area.
-        const ImVec2 artMin(w * 0.055f, h * 0.17f);
-        const ImVec2 artMax(w * 0.445f, h * 0.855f);
-        dl->AddRectFilled(ImVec2(artMin.x + size * 0.009f, artMin.y + size * 0.012f),
-                          ImVec2(artMax.x + size * 0.009f, artMax.y + size * 0.012f),
-                          IM_COL32(0, 0, 0, 145), size * 0.012f);
-        dl->AddRectFilled(artMin, artMax, IM_COL32(25, 61, 39, 255), size * 0.012f);
-        dl->AddRect(artMin, artMax, IM_COL32(121, 165, 82, 255), size * 0.012f, 0, size * 0.004f);
-        dl->AddRect(ImVec2(artMin.x + size * 0.012f, artMin.y + size * 0.012f),
-                    ImVec2(artMax.x - size * 0.012f, artMax.y - size * 0.012f),
-                    IM_COL32(188, 211, 145, 100), size * 0.008f, 0, size * 0.0015f);
-        const ImVec2 auraCenter((artMin.x + artMax.x) * 0.5f, h * 0.49f);
-        for (int ring = 0; ring < 5; ring++) {
-            dl->AddCircle(auraCenter, size * (0.105f + ring * 0.035f),
-                          IM_COL32(143, 194, 86, 30 + ring * 5), 72, size * 0.002f);
+        // Kakarot-like pause screen: left diagonal overlay; the live battle remains visible on the right.
+        dl->AddRectFilled(ImVec2(0.0f, 0.0f), io.DisplaySize, IM_COL32(0, 0, 0, 34));
+        const ImVec2 leftShape[4] = {ImVec2(0.0f, 0.0f), ImVec2(w * 0.555f, 0.0f),
+                                     ImVec2(w * 0.475f, h), ImVec2(0.0f, h)};
+        dl->AddConvexPolyFilled(leftShape, 4, IM_COL32(8, 26, 16, 238));
+        dl->AddLine(ImVec2(w * 0.555f, 0.0f), ImVec2(w * 0.475f, h), IM_COL32(151, 197, 91, 235), size * 0.004f);
+        dl->AddRectFilled(ImVec2(0.0f, 0.0f), ImVec2(w * 0.49f, h * 0.115f), IM_COL32(17, 48, 29, 246));
+        dl->AddRectFilled(ImVec2(0.0f, h * 0.11f), ImVec2(w * 0.49f, h * 0.117f), green);
+        dl->AddText(ImVec2(w * 0.055f, h * 0.035f), pale, "DRAGONLR");
+        dl->AddText(ImVec2(w * 0.31f, h * 0.04f), muted, "MENU DE PAUSA");
+        // Reserved aura on the open side; the Bardock illustration will be integrated when supplied.
+        for (int ring = 0; ring < 4; ring++) {
+            dl->AddCircle(ImVec2(w * 0.77f, h * 0.52f), size * (0.10f + ring * 0.045f),
+                          IM_COL32(143, 194, 86, 18 + ring * 7), 72, size * 0.002f);
         }
-        dl->AddText(ImVec2(artMin.x + size * 0.025f, artMin.y + size * 0.025f), green, "GUERRERO SAIYAJIN");
-        const char *artTitle = "BARDOCK";
-        const float artTitleSize = size * 0.075f;
-        const ImVec2 artTitleExtent = ImGui::GetFont()->CalcTextSizeA(artTitleSize, FLT_MAX, artMax.x - artMin.x, artTitle);
-        dl->AddText(ImGui::GetFont(), artTitleSize,
-                    ImVec2(auraCenter.x - artTitleExtent.x * 0.5f, h * 0.70f),
-                    pale, artTitle);
-        const char *artHint = "ESPACIO RESERVADO PARA ILUSTRACION";
-        const float hintSize = size * 0.016f;
-        const ImVec2 hintExtent = ImGui::GetFont()->CalcTextSizeA(hintSize, FLT_MAX, artMax.x - artMin.x - size * 0.025f, artHint);
-        dl->AddText(ImGui::GetFont(), hintSize,
-                    ImVec2(auraCenter.x - hintExtent.x * 0.5f, h * 0.79f),
-                    muted, artHint, NULL, artMax.x - artMin.x - size * 0.025f);
-
-        // Right-side pause menu and its highlighted active row.
-        const ImVec2 menuMin(w * 0.49f, h * 0.17f);
-        const ImVec2 menuMax(w * 0.945f, h * 0.855f);
-        dl->AddRectFilled(ImVec2(menuMin.x + size * 0.008f, menuMin.y + size * 0.012f),
-                          ImVec2(menuMax.x + size * 0.008f, menuMax.y + size * 0.012f),
-                          IM_COL32(0, 0, 0, 135), size * 0.012f);
-        dl->AddRectFilled(menuMin, menuMax, panel, size * 0.012f);
-        dl->AddRect(menuMin, menuMax, IM_COL32(104, 150, 77, 220), size * 0.012f, 0, size * 0.002f);
-        dl->AddText(ImVec2(menuMin.x + size * 0.035f, menuMin.y + size * 0.025f), pale, "MENU DE PAUSA");
-        dl->AddText(ImVec2(menuMin.x + size * 0.035f, menuMin.y + size * 0.075f), muted, "Selecciona una opcion");
+        const ImVec2 menuMin(w * 0.045f, h * 0.22f);
+        const ImVec2 menuMax(w * 0.485f, h * 0.83f);
+        dl->AddLine(ImVec2(menuMin.x, menuMin.y), ImVec2(menuMax.x, menuMin.y), IM_COL32(104, 150, 77, 170), size * 0.0015f);
+        dl->AddText(ImVec2(menuMin.x + size * 0.02f, menuMin.y - size * 0.055f), pale, "PAUSA");
+        dl->AddText(ImVec2(menuMin.x + size * 0.02f, menuMin.y - size * 0.022f), muted, "Selecciona una opcion");
 
         for (int i = 0; i < 3; i++) {
             const ImVec2 rowMin = start_select_option_min(i);
             const ImVec2 rowMax = start_select_option_max(i);
             const bool selected = i == sStartSelectCursor;
-            dl->AddRectFilled(rowMin, rowMax, selected ? green : panelAlt, size * 0.006f);
+            const ImVec2 rowPoly[4] = {ImVec2(rowMin.x + size * 0.018f, rowMin.y), ImVec2(rowMax.x, rowMin.y),
+                                          ImVec2(rowMax.x - size * 0.018f, rowMax.y), ImVec2(rowMin.x, rowMax.y)};
+            dl->AddConvexPolyFilled(rowPoly, 4, selected ? green : panelAlt);
             if (selected) {
-                dl->AddRect(rowMin, rowMax, IM_COL32(220, 241, 171, 255), size * 0.006f, 0, size * 0.003f);
+                dl->AddPolyline(rowPoly, 4, IM_COL32(220, 241, 171, 255), ImDrawFlags_Closed, size * 0.0025f);
                 dl->AddRectFilled(ImVec2(rowMin.x, rowMin.y), ImVec2(rowMin.x + size * 0.008f, rowMax.y),
                                   IM_COL32(226, 246, 180, 255), size * 0.002f);
             }
@@ -3332,15 +3324,10 @@ static bool frame_build(void) {
                         selected ? IM_COL32(35, 58, 29, 220) : IM_COL32(154, 184, 137, 220), index);
         }
 
-        // Bottom instruction strip, matching the visual hierarchy of the reference game.
-        dl->AddRectFilled(ImVec2(0.0f, h * 0.91f), ImVec2(w, h), IM_COL32(14, 36, 23, 255));
-        dl->AddRectFilled(ImVec2(0.0f, h * 0.91f), ImVec2(w, h * 0.916f), IM_COL32(116, 161, 77, 255));
-        const char *help = "ARRIBA / ABAJO: MOVER     A / ENTER: SELECCIONAR     B / ESC: REGRESAR";
-        const float helpSize = size * 0.019f;
-        const ImVec2 helpExtent = ImGui::GetFont()->CalcTextSizeA(helpSize, FLT_MAX, w * 0.94f, help);
-        dl->AddText(ImGui::GetFont(), helpSize,
-                    ImVec2((w - helpExtent.x) * 0.5f, h * 0.945f - helpExtent.y * 0.5f),
-                    pale, help, NULL, w * 0.94f);
+        // Compact help remains within the left overlay.
+        const char *help = "ARRIBA / ABAJO: MOVER     A: SELECCIONAR     B: CERRAR";
+        const float helpSize = size * 0.017f;
+        dl->AddText(ImGui::GetFont(), helpSize, ImVec2(w * 0.055f, h * 0.91f), muted, help, NULL, w * 0.40f);
     }
 
     UiA11y_End(); // (what the window's focus is on, said; the windows after this one are not read)
