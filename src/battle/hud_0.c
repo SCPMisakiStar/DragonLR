@@ -570,7 +570,7 @@ static PortPauseMenuView sPortPauseView;
 static void PauseMenu_PortText(u16 *src, char *dst, size_t cap) {
     size_t n = 0;
     if (src == NULL || cap == 0) {
-        if (cap != 0) dst[0] = '\\0';
+        if (cap != 0) dst[0] = '\0';
         return;
     }
     if (*src == 0xFEFF) src++;
@@ -595,7 +595,7 @@ static void PauseMenu_PortText(u16 *src, char *dst, size_t cap) {
             dst[n++] = (char)(0x80 | (cp & 0x3F));
         }
     }
-    dst[n] = '\\0';
+    dst[n] = '\0';
 }
 
 static void PauseMenu_PortPublish(void) {
