@@ -5,6 +5,10 @@
 #include "sys/pad.h"
 #include "sys/save.h"
 
+#ifdef PORT
+#include "plat_settings.h"
+#endif
+
 /*
  * Per-fighter battle input: 0x1D3B40..0x1D60A0.
  *
@@ -34,6 +38,16 @@ extern f32 fabsf(f32 x);
 
 /* Declared here and not taken from other modules' headers. */
 extern s32 BtlChar_TestFlag(BtlInputChr *chr, s32 bit);
+
+/* Modern controls use L1 as a technique modifier only while a target is locked on. */
+static s32 BtlInput_UseModernModifier(BtlInputChr *chr) {
+#ifdef PORT
+    return Port_GameplayModern() && BtlChar_TestFlag(chr, 5);
+#else
+    (void)chr;
+    return 0;
+#endif
+}
 extern void BtlChar_ClearFlag(BtlInputChr *chr, s32 bit);
 extern f32 BtlAct_GetFacingRelCam(BtlInputChr *chr); /* wrap(pose heading - fighter camera yaw) */
 extern s32 BattleReplay_IsActive(void); /* 0x12A9E8: a replay is being played back */
@@ -295,7 +309,32 @@ u32 BtlInput_BuildCommands(BtlInputChr *chr, u32 held, u32 prev) {
             cmd |= BTLC_GUARD_SIDE;
         }
     }
+    /*
+     * Classic: L2 + Blast / Guard remains the original technique / skill modifier.
+     * Modern: while lock-on is active, L1 takes over that modifier role; L2 remains
+     * available for Ki charging and its other original uses.
+     */
     if (held & BTLB_CHARGE) {
+        if (!BtlInput_UseModernModifier(chr)) {
+            if (pressed & BTLB_BLAST) {
+                if (held & BTLB_DOWN) {
+                    cmd |= BTLC_CHARGE_BLAST_D;
+                } else if (held & BTLB_UP) {
+                    cmd |= BTLC_CHARGE_BLAST_U;
+                } else {
+                    cmd |= BTLC_CHARGE_BLAST;
+                }
+            }
+            if (pressed & BTLB_GUARD) {
+                if (held & BTLB_UP) {
+                    cmd |= BTLC_CHARGE_GUARD_U;
+                } else {
+                    cmd |= BTLC_CHARGE_GUARD;
+                }
+            }
+        }
+    }
+    if (BtlInput_UseModernModifier(chr) && (held & BTLB_LOCKON)) {
         if (pressed & BTLB_BLAST) {
             if (held & BTLB_DOWN) {
                 cmd |= BTLC_CHARGE_BLAST_D;
@@ -349,7 +388,7 @@ u32 BtlInput_BuildCommands(BtlInputChr *chr, u32 held, u32 prev) {
             cmd |= BTLC_DIR_DOWN | BTLC_BLAST_P;
         }
     }
-    if (pressed & BTLB_LOCKON) {
+    if ((pressed & BTLB_LOCKON) && !BtlInput_UseModernModifier(chr)) {
         cmd |= BTLC_LOCKON_P;
     }
     if (pressed & BTLB_DIR_MASK) {
