@@ -672,9 +672,9 @@ s32 BtlCtrl_CanUseTechnique(s32 player, s32 slot) {
     return 0;
 }
 
-/* Battle mode 3: work5A8.unk0, plus 1 once fighter 1 has nobody left, capped at work5A8.unk4. */
+/* Battle mode 3: the member pool's current count, plus 1 once fighter 1 has nobody left, capped at its count. */
 s32 BtlCtrl_GetWork5A8Count(void) {
-    BtlTechWork5A8 *work;
+    BattleMemberPool *work;
     s32 n;
 
     if (Battle_GetMode() != 3) {
@@ -684,12 +684,12 @@ s32 BtlCtrl_GetWork5A8Count(void) {
     if (work == NULL) {
         return 0;
     }
-    n = work->unk0;
+    n = work->cur;
     if (BtlMember_CountAlive(BtlChar_Get(1)) < 1) {
         n++;
     }
-    if (work->unk4 < n) {
-        return work->unk4;
+    if (work->count < n) {
+        return work->count;
     }
     return n;
 }
