@@ -3,6 +3,7 @@ package com.dragonlr.bt3;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.view.MotionEvent;
 import android.view.View;
 
@@ -23,6 +24,7 @@ final class TouchControls extends View {
         final boolean stick;
         float x, y, r;
         boolean down;
+        int shape; // 0 circle, 1 square, 2 triangle, 3 rectangle
         int pointer = -1;   // sticks: the finger that holds it
         float kx, ky;       // sticks: -1..1
 
@@ -152,6 +154,7 @@ final class TouchControls extends View {
                 c.y = settings.getFloat(key + "_y", c.y / height) * height;
                 c.r = Math.max(height * 0.025f,
                         Math.min(height * 0.24f, settings.getFloat(key + "_r", c.r / height) * height));
+                c.shape = Math.max(0, Math.min(3, settings.getInt(key + "_shape", 0)));
             }
         }
     }
@@ -164,6 +167,7 @@ final class TouchControls extends View {
             edit.putFloat(key + "_x", c.x / getWidth());
             edit.putFloat(key + "_y", c.y / getHeight());
             edit.putFloat(key + "_r", c.r / getHeight());
+            edit.putInt(key + "_shape", c.shape);
         }
         edit.apply();
     }
@@ -191,6 +195,27 @@ final class TouchControls extends View {
                 Math.min(getHeight() * 0.24f, selected.r + amount * getHeight() * 0.01f));
         saveLayout();
         invalidate();
+    }
+
+    String cycleSelectedShape() {
+        if (!editorMode || selected == null) return null;
+        selected.shape = (selected.shape + 1) % 4;
+        saveLayout();
+        invalidate();
+        return shapeName(selected.shape);
+    }
+
+    String getSelectedShapeName() {
+        return selected == null ? "Forma" : shapeName(selected.shape);
+    }
+
+    private static String shapeName(int shape) {
+        switch (shape) {
+            case 1: return "Cuadrado";
+            case 2: return "Triángulo";
+            case 3: return "Rectángulo";
+            default: return "Círculo";
+        }
     }
 
     void setOpacity(int value, boolean persist) {
@@ -249,15 +274,15 @@ final class TouchControls extends View {
             if (!editing && hidden && c != toggle) {
                 continue;
             }
-            paint.setStyle(Paint.Style.FILL);
             int alpha = Math.round(opacity * 255.0f / 100.0f);
             paint.setColor(c.down ? (alpha << 24) | 0x00FFFFFF
                     : (Math.round(alpha * 0.34f) << 24) | 0x00FFFFFF);
-            canvas.drawCircle(c.x, c.y, c.r, paint);
+            paint.setStyle(Paint.Style.FILL);
+            drawControlShape(canvas, c);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(editing && c == selected ? 5 : 3);
             paint.setColor(editing && c == selected ? 0xFFFFCF50 : (alpha << 24) | 0x00FFFFFF);
-            canvas.drawCircle(c.x, c.y, c.r, paint);
+            drawControlShape(canvas, c);
             paint.setStyle(Paint.Style.FILL);
             if (c.stick) {
                 canvas.drawCircle(c.x + c.kx * c.r * 0.6f, c.y + c.ky * c.r * 0.6f, c.r * 0.4f, paint);
@@ -276,6 +301,32 @@ final class TouchControls extends View {
                 canvas.drawText(selected.label.isEmpty() ? (selected.stick ? "STICK" : "CONTROL") : selected.label,
                         selected.x, Math.max(getHeight() * 0.20f, selected.y - selected.r - 12), paint);
             }
+        }
+    }
+
+    private void drawControlShape(Canvas canvas, Control c) {
+        float r = c.r;
+        Path path = new Path();
+        switch (c.shape) {
+            case 1: // square
+                path.addRect(c.x - r, c.y - r, c.x + r, c.y + r, Path.Direction.CW);
+                canvas.drawPath(path, paint);
+                break;
+            case 2: // triangle
+                path.moveTo(c.x, c.y - r);
+                path.lineTo(c.x + r * 0.92f, c.y + r * 0.78f);
+                path.lineTo(c.x - r * 0.92f, c.y + r * 0.78f);
+                path.close();
+                canvas.drawPath(path, paint);
+                break;
+            case 3: // rectangle
+                path.addRect(c.x - r * 1.35f, c.y - r * 0.75f,
+                        c.x + r * 1.35f, c.y + r * 0.75f, Path.Direction.CW);
+                canvas.drawPath(path, paint);
+                break;
+            default:
+                canvas.drawCircle(c.x, c.y, r, paint);
+                break;
         }
     }
 
