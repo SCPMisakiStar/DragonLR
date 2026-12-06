@@ -103,6 +103,9 @@ const char *Port_NetWatcher(int i);                          // ... their names
 }
 static bool sReady, sOpen, sStartSelectOpen;
 static int sStartSelectCursor;
+static SDL_FingerID sStartSelectTouchId;
+static int sStartSelectTouchRow = -1;
+static bool sStartSelectTouching;
 static MenuTranslationOption sLanguages[256];
 static int sLanguageCount, sLanguageChoice;
 static bool sLanguageRestartPending;
@@ -1209,6 +1212,41 @@ static int chat_event(const SDL_Event *ev) {
            ev->type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev->type == SDL_EVENT_MOUSE_BUTTON_UP || ev->type == SDL_EVENT_MOUSE_WHEEL;
 }
 
+static int start_select_touch_row(float x, float y) {
+    ImGuiIO &io = ImGui::GetIO();
+    const float w = io.DisplaySize.x * 0.68f < 560.0f ? io.DisplaySize.x * 0.68f : 560.0f;
+    const float h = 300.0f;
+    const float left = (io.DisplaySize.x - w) * 0.5f;
+    const float top = (io.DisplaySize.y - h) * 0.5f;
+    if (x < left + 24.0f || x > left + w - 24.0f) return -1;
+    for (int i = 0; i < 3; i++) {
+        const float rowTop = top + 100.0f + (float)i * 54.0f;
+        if (y >= rowTop && y <= rowTop + 44.0f) return i;
+    }
+    return -1;
+}
+
+static void start_select_activate(void) {
+    if (sStartSelectCursor == 0) {
+        sStartSelectOpen = false;
+        sStartSelectTouching = false;
+        sStartSelectTouchRow = -1;
+        input_owner();
+        PortInput_Swallow();
+    } else if (sStartSelectCursor == 1) {
+        sStartSelectOpen = false;
+        sStartSelectTouching = false;
+        sStartSelectTouchRow = -1;
+        set_open(true);
+    } else {
+        sStartSelectOpen = false;
+        sStartSelectTouching = false;
+        sStartSelectTouchRow = -1;
+        input_owner();
+        Ui_QuitAsk();
+    }
+}
+
 int Ui_Event(const SDL_Event *ev) {
     if (!sReady) {
         return 0;
@@ -1218,6 +1256,38 @@ int Ui_Event(const SDL_Event *ev) {
         return 0;
     }
     if (sStartSelectOpen) {
+        if (ev->type == SDL_EVENT_FINGER_DOWN) {
+            ImGuiIO &io = ImGui::GetIO();
+            const int row = start_select_touch_row(ev->tfinger.x * io.DisplaySize.x, ev->tfinger.y * io.DisplaySize.y);
+            if (row >= 0) {
+                sStartSelectTouching = true;
+                sStartSelectTouchId = ev->tfinger.fingerID;
+                sStartSelectTouchRow = row;
+                sStartSelectCursor = row;
+            }
+            return 1;
+        }
+        if (ev->type == SDL_EVENT_FINGER_UP) {
+            if (sStartSelectTouching && ev->tfinger.fingerID == sStartSelectTouchId) {
+                ImGuiIO &io = ImGui::GetIO();
+                const int row = start_select_touch_row(ev->tfinger.x * io.DisplaySize.x, ev->tfinger.y * io.DisplaySize.y);
+                const int pressedRow = sStartSelectTouchRow;
+                sStartSelectTouching = false;
+                sStartSelectTouchRow = -1;
+                if (row >= 0 && row == pressedRow) {
+                    sStartSelectCursor = row;
+                    start_select_activate();
+                }
+            }
+            return 1;
+        }
+        if (ev->type == SDL_EVENT_FINGER_CANCELED) {
+            if (sStartSelectTouching && ev->tfinger.fingerID == sStartSelectTouchId) {
+                sStartSelectTouching = false;
+                sStartSelectTouchRow = -1;
+            }
+            return 1;
+        }
         if (ev->type == SDL_EVENT_KEY_DOWN && !ev->key.repeat) {
             if (ev->key.scancode == SDL_SCANCODE_ESCAPE || ev->key.scancode == SDL_SCANCODE_BACKSPACE) {
                 sStartSelectOpen = false;
