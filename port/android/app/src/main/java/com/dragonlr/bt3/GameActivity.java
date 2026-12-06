@@ -212,7 +212,7 @@ public class GameActivity extends SDLActivity {
                     LinearLayout.LayoutParams.MATCH_PARENT, dp(50)));
 
             int screenWidth = getResources().getDisplayMetrics().widthPixels;
-            int panelWidth = Math.min(screenWidth - dp(24), dp(760));
+            int panelWidth = Math.min(screenWidth - dp(32), dp(320));
             FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
                     panelWidth, FrameLayout.LayoutParams.WRAP_CONTENT,
                     Gravity.TOP | Gravity.CENTER_HORIZONTAL);
