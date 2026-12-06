@@ -63,6 +63,10 @@ static u16 sHudSkillTitle[] = { 'S','K','I','L','L','S',0 };
 static u16 sHudSkillFallbackButtons[5][2] = {
     { 'O',0 }, { 'O',0 }, { 'T',0 }, { 'T',0 }, { 'T',0 }
 };
+/* Directional modifiers remain visible, but the redundant L1 prefix is omitted. */
+static u16 sHudSkillDirection[5][5] = {
+    { 0 }, { 'U','P',0 }, { 0 }, { 'U','P',0 }, { 'D','O','W','N',0 }
+};
 
 /* Small frame-based transitions; HudSkillPanel_Draw is called once per rendered HUD frame. */
 #define HUD_SKILL_PANEL_ANIM_STEPS 8
@@ -261,10 +265,23 @@ void HudSkillPanel_Draw(void) {
                 HudSprite_Draw(&rowHighlight, gHud->res[0], 0);
             }
 
-            /* Name on the left, native button icon consistently aligned on the right. */
+            /* Name on the left, optional direction cue, and button icon on the right. */
             BtlText_DrawEntryName(x + 14, rowY, i, 0,
                                   ((f32)availAnim / HUD_SKILL_PANEL_ANIM_STEPS) *
                                   ((f32)anim / HUD_SKILL_PANEL_ANIM_STEPS));
+
+            if (sHudSkillDirection[i][0] != 0) {
+                font = Font_GetCmdCount();
+                Font_PushStyle();
+                Font_SetFlags(1);
+                Font_SetScale(0.48f);
+                Font_SetColorRGBA(rowColor, rowColor, rowColor, rowAlpha);
+                Font_SetShadowMode(2);
+                Font_SetShadowColorRGBA(0, 0, 0, (0x70 * anim) / HUD_SKILL_PANEL_ANIM_STEPS);
+                Font_PrintAt(x + 132, rowY + 2, sHudSkillDirection[i]);
+                Font_PopStyle();
+                Font_Flush(font);
+            }
 
             if (!HudSkillPanel_DrawButtonIcon(chr, i < 2 ? 2 : 3,
                                                x + 166, rowY + 1,
