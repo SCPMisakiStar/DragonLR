@@ -130,11 +130,16 @@ public class GameActivity extends SDLActivity {
                 touchEditorCollapseButton.setContentDescription(
                         show ? "Ocultar opciones del editor" : "Mostrar opciones del editor");
             });
-            touchEditorCollapseButton.setTextSize(16);
+            touchEditorCollapseButton.setTextSize(14);
             touchEditorCollapseButton.setMinWidth(dp(38));
-            touchEditorCollapseButton.setMinHeight(dp(34));
+            touchEditorCollapseButton.setMinHeight(dp(25));
             touchEditorCollapseButton.setPadding(0, 0, 0, 0);
-            touchEditorCollapseButton.setLayoutParams(new LinearLayout.LayoutParams(dp(38), dp(34)));
+            touchEditorCollapseButton.setLayoutParams(new LinearLayout.LayoutParams(dp(38), dp(25)));
+            GradientDrawable toggleBackground = new GradientDrawable();
+            toggleBackground.setColor(Color.argb(115, 8, 14, 22));
+            toggleBackground.setCornerRadius(dp(7));
+            toggleBackground.setStroke(dp(1), Color.argb(110, 255, 207, 80));
+            touchEditorCollapseButton.setBackground(toggleBackground);
             touchEditorToolbar.addView(header, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, dp(36)));
 
@@ -221,7 +226,8 @@ public class GameActivity extends SDLActivity {
             FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
                     panelWidth, FrameLayout.LayoutParams.WRAP_CONTENT,
                     Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-            params.topMargin = dp(12);
+            params.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+            params.topMargin = 0;
             // Start expanded; collapsing changes the toolbar width to the button's natural size.
             mLayout.addView(touchEditorToolbar, params);
             touchEditorToolbar.bringToFront();
