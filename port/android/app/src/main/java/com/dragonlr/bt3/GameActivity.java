@@ -61,6 +61,9 @@ public class GameActivity extends SDLActivity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        // GameActivity runs in :game, so install a Java crash handler in this process too.
+        DiagnosticsManager.installCrashHandler(this);
+        DiagnosticsManager.startSession(this);
         // Enforce landscape at runtime as well as in AndroidManifest.xml.
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
         applyImmersiveMode();
