@@ -18,6 +18,7 @@
         android:theme="@style/GameTheme">
         <activity
             android:name=".GameActivity"
+            android:process=":game"
             android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|density|keyboard|keyboardHidden|navigation"
             android:exported="false"
             android:launchMode="singleInstance"
