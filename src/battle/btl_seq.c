@@ -4,6 +4,9 @@
 #include "battle/battle_work.h"
 #include "sys/heap.h"
 #include "sys/adx.h"
+#ifdef PORT
+extern int PortInput_BattlePauseConsume(void);
+#endif
 
 /* ---- Skill-list text of the pause menu, 0x215420-0x216AC0 ----
  * The list is a UTF-16 script. Every line starts with two characters whose second one is a hex digit (a mask
@@ -1330,7 +1333,16 @@ s32 BtlSeqFight_PreUpdate(BtlSeqWaitCtx *ctx) {
 /* State 3 update: opens / runs the pause menu, then checks for the end of the battle (-> 4, or 6 without a finish scene). */
 s32 BtlSeqFight_Update(BtlSeqWaitCtx *ctx) {
     if (Battle_GetMode() != 8) {
-        if (ctx->poll != NULL && !(Battle_GetWork()->flags & BATTLE_FLAG_PAUSE_MENU) && ctx->poll()) {
+        s32 pauseRequested = 0;
+        if (!(Battle_GetWork()->flags & BATTLE_FLAG_PAUSE_MENU)) {
+#ifdef PORT
+            pauseRequested = PortInput_BattlePauseConsume();
+#endif
+            if (ctx->poll != NULL && ctx->poll()) {
+                pauseRequested = 1;
+            }
+        }
+        if (pauseRequested) {
             if (Battle_GetMode() == 7) {
                 BattleResult_Set(BTL_RESULT_ABORT, 0);
             } else if (BattleReplay_IsActive() && BattleReplay_IsLoaded() && BtlPause_GetPad() == 1) {

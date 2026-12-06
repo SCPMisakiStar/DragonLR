@@ -1641,9 +1641,15 @@ static void vk_frame_end(void) {
             exit(0);
         }
         { extern void PortA11y_Event(const SDL_Event *ev); PortA11y_Event(&ev); } /* a11y.c: the repeat key and button */
-        if (PortInput_Hotkey(&ev)) { /* F1, START + SELECT, or what the settings window's list says */
-            Ui_Toggle();
-            continue;
+        {
+            int hotkey = PortInput_Hotkey(&ev);
+            if (hotkey == 1) { /* F1 or the configured settings-window button */
+                Ui_Toggle();
+                continue;
+            }
+            if (hotkey == 2) { /* START + SELECT: queued for the battle thread, not the settings window */
+                continue;
+            }
         }
         if (Ui_Event(&ev)) { /* the settings window is open and used it (Esc closes it) */
             continue;
