@@ -252,7 +252,6 @@ public class LauncherActivity extends Activity {
 
     private void showModsMenu() {
         FrameLayout root = createMenuRoot(true);
-        addMenuOption(currentMenuColumn, "Importar mod", true);
         addMenuOption(currentMenuColumn, "Mods Lua", true);
         addMenuOption(currentMenuColumn, "Texturas", true);
         addMenuOption(currentMenuColumn, "Voces", true);
@@ -337,7 +336,7 @@ public class LauncherActivity extends Activity {
     }
 
     private void showModsPanel(int section) {
-        if (menuScreen != 5 || currentMenuRoot == null || section < 1 || section > 10) return;
+        if (menuScreen != 5 || currentMenuRoot == null || section < 1 || section > 9) return;
         if (activeSidePanel != null) currentMenuRoot.removeView(activeSidePanel);
         activePanel = section;
         FrameLayout panelRoot = new FrameLayout(this);
@@ -371,19 +370,12 @@ public class LauncherActivity extends Activity {
             case 5: heading = "ESCENARIOS"; break;
             case 6: heading = "MÚSICAS"; break;
             case 7: heading = "PERSONAJES"; break;
-            case 10: heading = "IMPORTAR MOD"; break;
             default: heading = "EXTRAS"; break;
         }
         content.addView(createPanelText(heading, 23, HIGHLIGHT_COLOR),
                 new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)));
 
-        if (section == 10) {
-            addSettingNote(content, "Elige el mod tal como lo descargaste: archivos sueltos, una carpeta, un ZIP o un .pak (ZIP). DragonLR mira qué contiene y lo instala donde el juego lo lee.");
-            addImportAction(content, "ELEGIR ARCHIVOS (ZIP, .PAK, LUA, PNG, MP3…)", () -> openModFilePicker(10));
-            addImportAction(content, "ELEGIR UNA CARPETA", () -> openModFolderPicker(10));
-            addSettingNote(content, "Mods Lua (mod.lua o .lua suelto) · personajes (character.json) · escenarios (.unk, maps.txt) · canciones (.mp3 .wav .flac .adx; .m4a .aac .ogg .opus se convierten a .wav) · texturas de reemplazo (.png .dds; .jpg .jpeg .bmp .webp se convierten a .png) · recursos nativos de BT3 (se copian a gamedata/mods con sus carpetas).");
-            addSettingNote(content, "Limitaciones: no convierte imágenes ni audio al formato binario propio de BT3 (hace falta el ID de cada recurso), y no abre paquetes .pak que no sean ZIP. Al terminar verás un resumen de lo instalado y de lo que no se pudo.");
-        } else if (section == 8) {
+        if (section == 8) {
             addSettingNote(content, "Módulos adicionales para ampliar la experiencia de DragonLR.");
             addImportAction(content, "DRAGON ENVIRONMENT   ›", () -> showModsPanel(9));
         } else if (section == 9) {
@@ -472,13 +464,11 @@ public class LauncherActivity extends Activity {
                             "No se pudieron consultar las versiones. Comprueba tu conexión e inténtalo de nuevo."));
                 }
             }, "DragonLR-Environment-Versions").start();
-        } else if (section != 10) {
+        } else {
             addModImportActions(content, section);
         }
 
-        if (section == 10) {
-            // (the explanation is above)
-        } else if (section == 8 || section == 9) {
+        if (section == 8 || section == 9) {
             if (section == 9) addSettingNote(content, "El módulo se carga mediante el sistema de Mods Lua al iniciar el juego. Sus efectos se limitan a combates locales y se desactivan en sesiones en línea.");
         } else if (section == 1) {
             addSettingNote(content, "Formato aceptado: archivos .lua. El motor carga los scripts Lua y aplica su estado al iniciar el juego. F1 > Mods conserva sus ajustes internos.");
@@ -614,77 +604,6 @@ public class LauncherActivity extends Activity {
         do { candidate = new File(directory, base + " (" + suffix++ + ")" + extension); }
         while (candidate.exists());
         return candidate;
-    }
-
-    private interface StageAction { void run(File staging) throws Exception; }
-
-    private void autoImportFiles(List<Uri> uris) {
-        runAutoImport(staging -> {
-            for (Uri uri : uris) {
-                String name = displayName(uri);
-                if (name == null || name.isEmpty()) name = "archivo";
-                File target = uniqueDestination(staging, name);
-                try (InputStream input = getContentResolver().openInputStream(uri);
-                     FileOutputStream output = new FileOutputStream(target)) {
-                    if (input == null) throw new java.io.IOException("No se pudo leer " + name);
-                    byte[] buffer = new byte[65536];
-                    int count;
-                    while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-                }
-            }
-        });
-    }
-
-    private void autoImportFolder(Uri treeUri) {
-        runAutoImport(staging -> {
-            String rootId = DocumentsContract.getTreeDocumentId(treeUri);
-            Uri rootDocument = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootId);
-            File target = uniqueDestination(staging, queryDocumentName(rootDocument));
-            if (!target.mkdirs()) throw new java.io.IOException("No se pudo crear la carpeta temporal.");
-            copySafDirectory(treeUri, rootId, target, 0, 0, new int[] {0});
-        });
-    }
-
-    // Copies what was picked into a temporary folder, lets ModAutoImporter install it, and shows what came of it.
-    private void runAutoImport(StageAction stage) {
-        Toast.makeText(this, "Analizando el mod...", Toast.LENGTH_SHORT).show();
-        new Thread(() -> {
-            File staging = new File(getCacheDir(), "mod-import-" + System.nanoTime());
-            ModAutoImporter.Report report = null;
-            String failure = null;
-            try {
-                if (!staging.mkdirs()) throw new java.io.IOException("No se pudo crear la carpeta temporal.");
-                stage.run(staging);
-                final File external = getExternalFilesDir(null);
-                if (external == null) throw new java.io.IOException("No hay almacenamiento disponible.");
-                report = ModAutoImporter.install(staging, new ModAutoImporter.Host() {
-                    @Override public File modsDirectory() { return sharedModsDirectory(); }
-                    @Override public File charactersDirectory() { return new File(sharedModsDirectory(), "characters"); }
-                    @Override public File stagesDirectory() { return LauncherActivity.this.stagesDirectory(); }
-                    @Override public File songsDirectory() { return LauncherActivity.this.songsDirectory(); }
-                    @Override public File texturesDirectory() { return new File(external, "textures"); }
-                    @Override public File uniqueDestination(File directory, String name) throws java.io.IOException {
-                        if (!directory.isDirectory() && !directory.mkdirs()) throw new java.io.IOException("No se pudo crear " + directory.getName());
-                        return LauncherActivity.this.uniqueDestination(directory, name);
-                    }
-                    @Override public void decodeAudioToWav(File input, File output) throws Exception { decodeM4aToWav(input, output); }
-                });
-            } catch (Exception error) {
-                failure = error.getMessage() == null ? "Error de lectura." : error.getMessage();
-            } finally {
-                deleteRecursively(staging);
-            }
-            final String text = failure != null ? "Error al importar: " + failure
-                    + (report != null ? "\n\n" + report.text() : "") : report.text();
-            runOnUiThread(() -> {
-                new android.app.AlertDialog.Builder(this)
-                        .setTitle("Importar mod")
-                        .setMessage(text)
-                        .setPositiveButton("Aceptar", null)
-                        .show();
-                if (menuScreen == 5) showModsPanel(10);
-            });
-        }, "DragonLR-Mod-Auto-Import").start();
     }
 
     private void importSelectedModFiles(List<Uri> uris, int section) {
@@ -2547,8 +2466,7 @@ public class LauncherActivity extends Activity {
                 && "Avanzado".contentEquals(option.getText())) {
             transitionToAdvancedMenu();
         } else if (menuScreen == 5) {
-            if ("Importar mod".contentEquals(option.getText())) showModsPanel(10);
-            else if ("Extra".contentEquals(option.getText())) showModsPanel(8);
+            if ("Extra".contentEquals(option.getText())) showModsPanel(8);
             else if ("Mods Lua".contentEquals(option.getText())) showModsPanel(1);
             else if ("Texturas".contentEquals(option.getText())) showModsPanel(2);
             else if ("Voces".contentEquals(option.getText())) showModsPanel(4);
@@ -3085,21 +3003,6 @@ public class LauncherActivity extends Activity {
             try {
                 getContentResolver().takePersistableUriPermission(selected, Intent.FLAG_GRANT_READ_URI_PERMISSION);
             } catch (SecurityException ignored) { }
-            if (pendingModSection == 10) {
-                if (requestCode == REQUEST_MOD_FOLDER) {
-                    autoImportFolder(selected);
-                } else {
-                    List<Uri> picked = new ArrayList<>();
-                    if (data.getClipData() != null) {
-                        for (int i = 0; i < data.getClipData().getItemCount(); i++) {
-                            Uri item = data.getClipData().getItemAt(i).getUri();
-                            if (item != null) picked.add(item);
-                        }
-                    } else picked.add(selected);
-                    autoImportFiles(picked);
-                }
-                return;
-            }
             if (requestCode == REQUEST_MOD_FOLDER) {
                 importModFolder(selected, pendingModSection);
             } else {
