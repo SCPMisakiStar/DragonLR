@@ -2861,13 +2861,14 @@ static void build(void) {
         ImGui::GetStyle().ScrollbarSize = sBaseStyle.ScrollbarSize;
         ImGui::GetStyle().FontScaleMain = sUiScale;
     }
-    // Kakarot-style settings: a green left-side panel; the battle stays visible on the right.
-    const float panelW = io.DisplaySize.x * 0.94f;
-    const float panelH = io.DisplaySize.y * 0.94f;
-    const float panelX = io.DisplaySize.x * 0.03f;
-    const float panelY = io.DisplaySize.y * 0.03f;
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.035f, 0.105f, 0.065f, 0.94f));
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.025f, 0.075f, 0.048f, 0.76f));
+    // A compact floating settings panel: keep the fight visible around it, especially on landscape screens.
+    const bool landscape = io.DisplaySize.x > io.DisplaySize.y;
+    const float panelW = io.DisplaySize.x * (landscape ? 0.78f : 0.94f);
+    const float panelH = io.DisplaySize.y * (landscape ? 0.86f : 0.82f);
+    const float panelX = (io.DisplaySize.x - panelW) * 0.5f;
+    const float panelY = (io.DisplaySize.y - panelH) * 0.5f;
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.035f, 0.105f, 0.065f, 0.88f));
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.025f, 0.075f, 0.048f, 0.68f));
     ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.42f, 0.62f, 0.28f, 0.72f));
     ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.27f, 0.43f, 0.19f, 0.88f));
     ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(0.42f, 0.62f, 0.27f, 0.94f));
