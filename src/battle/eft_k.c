@@ -2100,15 +2100,13 @@ void EftRushShot_UpdateFade(EftTask *task) {
     }
 }
 
-/* Victim's bit 0x80 starts the next stage effect of the definition (0x180760), bit 0x100 stops it.
- * The definition tables and stageFx each have exactly eight entries. Keep the stage counter in that range:
- * stageFx[8] aliases the stage field in EftRushShotWork, so an unchecked ninth stage corrupts its own index. */
+/* Victim's bit 0x80 starts the next stage effect of the definition (0x180760), bit 0x100 stops it. */
 void EftRushShot_UpdateStageFx(EftTask *task) {
     EftRushShotWork *w = task->work;
     EftTechArg *arg = w->arg;
     s32 opp = BtlCharApi_GetOpponentObjId(arg->objId);
 
-    if (EftShot_TestBits(opp, 0x80) && w->stage >= 0 && w->stage < 8) {
+    if (EftShot_TestBits(opp, 0x80)) {
         s32 i = w->stage;
         f32 angle = arg->def->unk60[i] * 3.14159265f / 180.0f;
         s32 kind = arg->def->unk58[i];
@@ -2116,23 +2114,20 @@ void EftRushShot_UpdateStageFx(EftTask *task) {
 
         angle = EftMath_WrapAngle(angle);
         if (kind >= 0) {
-            s32 handle = EftStreak_Start(arg->objId, kind, unk80, angle);
-
-            w->stageFx[i] = handle;
-            if (handle != 0) {
-                w->flags |= EFT_RUSHSHOT_STAGE_FX;
-            }
+            w->stageFx[i] = EftStreak_Start(arg->objId, kind, unk80, angle);
+            w->flags |= EFT_RUSHSHOT_STAGE_FX;
         }
         w->stage++;
     }
     if (EftShot_TestBits(opp, 0x100)) {
         s32 i = w->stage - 1;
 
-        if (i >= 0 && i < 8 && (w->flags & EFT_RUSHSHOT_STAGE_FX)) {
-            if (w->stageFx[i] != 0) {
-                EftStreak_Stop(w->stageFx[i]);
-                w->stageFx[i] = 0;
-            }
+        if (i < 0) {
+            i = 0;
+        }
+        if (w->flags & EFT_RUSHSHOT_STAGE_FX) {
+            EftStreak_Stop(w->stageFx[i]);
+            w->stageFx[i] = 0;
             w->flags &= ~EFT_RUSHSHOT_STAGE_FX;
         }
     }
