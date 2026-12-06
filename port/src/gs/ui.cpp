@@ -133,6 +133,7 @@ static bool sQuit;                             // the question before the game c
 static bool sQuitNo;                           // ... and Esc answered it: no
 static bool sPadHold;                          // the controller does not work the window: a binding is waited for, or its button is still down
 static int sTab;                               // the settings tab that is open (the shoulder buttons go to its neighbours)
+static int sPage;                              // the page within the selected settings tab
 static bool sPadTab;                           // the shoulder buttons changed the tab this frame
 static SDL_GPUDevice *sDevice;
 // The online chat (net_chat.c): its key opens a line to type, Enter sends it, Esc puts it away.
@@ -1673,7 +1674,6 @@ static const char *pad_source_name(int src) {
 
 // The settings window: each of the ten sections is split into pages ("apartados"); the left list picks the page and the
 // tab function of the section draws only that page's controls (if (sPage == n) { ... }).
-static int sPage;
 static const struct { int count; const char *names[5]; } kSetPages[10] = {
     {5, {"PANTALLA", "RENDIMIENTO", "DISPOSITIVO", "MOVIMIENTO E INTERFAZ", "INFORMACION Y TEXTURAS"}},
     {2, {"EFECTOS VISUALES", "BRILLO Y DESENFOQUE"}},
