@@ -97,6 +97,8 @@ static s32 HudSkillPanel_DrawButtonIcon(BtlTechChr *chr, s32 command, s32 x, s32
 
     memset(&iconSpr, 0, sizeof(iconSpr));
     HudPrompt_ApplyIcon(&iconSpr, &icon);
+    /* Fit the native 32px icon into the panel's compact 18px command row. */
+    HudSprite_SetRect((HudSprite *)&iconSpr, 0, 18, 0, 18);
     HudSprite_Move((HudSprite *)&iconSpr, x, y);
     HudSprite_Show((HudSprite *)&iconSpr, 1);
     HudPrompt_ClearIconMark(iconSpr.tex);
