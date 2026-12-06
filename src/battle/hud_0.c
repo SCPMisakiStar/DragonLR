@@ -606,7 +606,8 @@ static void PauseMenu_PortPublish(void) {
     PortPauseMenuView view;
     int i, pad;
     memset(&view, 0, sizeof(view));
-    if (!(Battle_GetWork()->flags & BATTLE_FLAG_PAUSE_MENU) || gPauseMenuWhich != 0 || work == NULL || menu == NULL) {
+    if (!(Battle_GetWork()->flags & BATTLE_FLAG_PAUSE_MENU) || gPauseMenuWhich != 0 || work == NULL || menu == NULL ||
+        BtlMenu_IsSkillList(menu) || BtlMenu_IsControls(menu)) {
         SDL_LockSpinlock(&sPortPauseViewLock);
         sPortPauseView = view;
         SDL_UnlockSpinlock(&sPortPauseViewLock);
