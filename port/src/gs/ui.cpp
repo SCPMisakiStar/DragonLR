@@ -1303,19 +1303,16 @@ int Ui_Event(const SDL_Event *ev) {
                 sStartSelectTouching = true;
                 sStartSelectTouchId = ev->tfinger.fingerID;
                 sStartSelectTouchRow = row;
-                sStartSelectCursor = row;
             }
             return 1;
         }
         if (ev->type == SDL_EVENT_FINGER_UP) {
             if (sStartSelectTouching && ev->tfinger.fingerID == sStartSelectTouchId) {
-                ImGuiIO &io = ImGui::GetIO();
-                const int row = start_select_touch_row(ev->tfinger.x * io.DisplaySize.x, ev->tfinger.y * io.DisplaySize.y);
                 const int pressedRow = sStartSelectTouchRow;
                 sStartSelectTouching = false;
                 sStartSelectTouchRow = -1;
-                if (row >= 0 && row == pressedRow) {
-                    sStartSelectCursor = row;
+                if (pressedRow >= 0) {
+                    sStartSelectCursor = pressedRow;
                     start_select_activate();
                 }
             }
