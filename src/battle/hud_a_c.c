@@ -234,37 +234,49 @@ void HudSkillPanel_Draw(void) {
                 HudSprite_Draw(&rowHighlight, gHud->res[0], 0);
             }
 
-            /* Name on the left, optional direction cue, and button icon on the right. */
-            BtlText_DrawEntryName(x + 14, rowY, i, 0,
-                                  ((f32)availAnim / HUD_SKILL_PANEL_ANIM_STEPS) *
-                                  ((f32)anim / HUD_SKILL_PANEL_ANIM_STEPS));
+            /*
+             * Mirror the row contents: the button stays on the outer screen edge,
+             * while the skill name is anchored beside it toward the center.
+             * side 0 is the left player panel; side 1 is the right player panel,
+             * after applying the configured HUD swap.
+             */
+            {
+                s32 iconX = screenRight ? x + 170 : x + 8;
+                s32 nameX = screenRight ? x + 158 : x + 30;
+                s32 nameAlign = screenRight ? 1 : 0;
+                s32 directionX = screenRight ? x + 30 : x + 132;
 
-            if (sHudSkillDirection[i][0] != 0) {
-                font = Font_GetCmdCount();
-                Font_PushStyle();
-                Font_SetFlags(1);
-                Font_SetScale(0.48f);
-                Font_SetColorRGBA(rowColor, rowColor, rowColor, rowAlpha);
-                Font_SetShadowMode(2);
-                Font_SetShadowColorRGBA(0, 0, 0, (0x70 * anim) / HUD_SKILL_PANEL_ANIM_STEPS);
-                Font_PrintAt(x + 132, rowY + 2, sHudSkillDirection[i]);
-                Font_PopStyle();
-                Font_Flush(font);
-            }
+                BtlText_DrawEntryName(nameX, rowY, i, nameAlign,
+                                      ((f32)anim / HUD_SKILL_PANEL_ANIM_STEPS));
 
-            if (!HudSkillPanel_DrawButtonIcon(chr, i < 2 ? 2 : 3,
-                                               x + 166, rowY + 1,
-                                               (rowAlpha * rowColor) / 255)) {
-                font = Font_GetCmdCount();
-                Font_PushStyle();
-                Font_SetFlags(1);
-                Font_SetScale(0.60f);
-                Font_SetColorRGBA(rowColor, rowColor, rowColor, rowAlpha);
-                Font_SetShadowMode(2);
-                Font_SetShadowColorRGBA(0, 0, 0, (0x70 * anim) / HUD_SKILL_PANEL_ANIM_STEPS);
-                Font_PrintAt(x + 170, rowY, sHudSkillFallbackButtons[i]);
-                Font_PopStyle();
-                Font_Flush(font);
+                if (sHudSkillDirection[i][0] != 0) {
+                    font = Font_GetCmdCount();
+                    Font_PushStyle();
+                    Font_SetFlags(1);
+                    Font_SetScale(0.42f);
+                    Font_SetColorRGBA(rowColor, rowColor, rowColor, rowAlpha);
+                    Font_SetShadowMode(2);
+                    Font_SetShadowColorRGBA(0, 0, 0, (0x70 * anim) / HUD_SKILL_PANEL_ANIM_STEPS);
+                    Font_PrintAt(directionX, rowY + 2, sHudSkillDirection[i]);
+                    Font_PopStyle();
+                    Font_Flush(font);
+                }
+
+                if (!HudSkillPanel_DrawButtonIcon(chr, i < 2 ? 2 : 3,
+                                                   iconX, rowY + 1,
+                                                   (rowAlpha * rowColor) / 255)) {
+                    font = Font_GetCmdCount();
+                    Font_PushStyle();
+                    Font_SetFlags(1);
+                    Font_SetScale(0.60f);
+                    Font_SetColorRGBA(rowColor, rowColor, rowColor, rowAlpha);
+                    Font_SetShadowMode(2);
+                    Font_SetShadowColorRGBA(0, 0, 0, (0x70 * anim) / HUD_SKILL_PANEL_ANIM_STEPS);
+                    Font_PrintAt(screenRight ? x + 166 : x + 12, rowY,
+                                 sHudSkillFallbackButtons[i]);
+                    Font_PopStyle();
+                    Font_Flush(font);
+                }
             }
         }
     }
