@@ -36,9 +36,13 @@ final class TouchControls extends View {
 
     private final List<Control> controls = new ArrayList<>();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private boolean running, hidden, controlsEnabled = true, settingsOpen;
+    private boolean running, hidden, controlsEnabled = true, settingsOpen, editorMode;
     private float sizeScale = 1.0f;
     private int opacity = 48;
+    private Control selected;
+    private int editorPointer = -1;
+    private float editorOffsetX, editorOffsetY;
+    private android.content.SharedPreferences settings;
 
     private final Control cross = button("X", 0), circle = button("O", 1), square = button("[]", 2), triangle = button("/\\", 3);
     private final Control select = button("SEL", 4), start = button("START", 6), l3 = button("L3", 7), r3 = button("R3", 8);
@@ -50,8 +54,7 @@ final class TouchControls extends View {
 
     TouchControls(Context context) {
         super(context);
-        android.content.SharedPreferences settings =
-                context.getSharedPreferences("dragonlr_game_settings", Context.MODE_PRIVATE);
+        settings = context.getSharedPreferences("dragonlr_game_settings", Context.MODE_PRIVATE);
         controlsEnabled = settings.getBoolean("touch_visible", true);
         sizeScale = Math.max(0.8f, Math.min(1.2f, settings.getInt("touch_size", 100) / 100.0f));
         opacity = Math.max(20, Math.min(90, settings.getInt("touch_opacity", 48)));
@@ -132,15 +135,118 @@ final class TouchControls extends View {
         place(select, w / 2f - 0.14f * u, 0.92f * u, 0.055f * u);
         place(start, w / 2f + 0.14f * u, 0.92f * u, 0.055f * u);
         place(toggle, w / 2f, 0.05f * u, 0.04f * u);
+        loadLayout(w, h);
+    }
+
+    private String layoutKey(Control c) {
+        return c.button >= 0 || c.button == TOGGLE
+                ? "layout_b" + c.button : "layout_a" + c.axis;
+    }
+
+    private void loadLayout(int width, int height) {
+        if (width <= 0 || height <= 0) return;
+        for (Control c : controls) {
+            String key = layoutKey(c);
+            if (settings.contains(key + "_x")) {
+                c.x = settings.getFloat(key + "_x", c.x / width) * width;
+                c.y = settings.getFloat(key + "_y", c.y / height) * height;
+                c.r = Math.max(height * 0.025f,
+                        Math.min(height * 0.24f, settings.getFloat(key + "_r", c.r / height) * height));
+            }
+        }
+    }
+
+    private void saveLayout() {
+        if (getWidth() <= 0 || getHeight() <= 0) return;
+        android.content.SharedPreferences.Editor edit = settings.edit();
+        for (Control c : controls) {
+            String key = layoutKey(c);
+            edit.putFloat(key + "_x", c.x / getWidth());
+            edit.putFloat(key + "_y", c.y / getHeight());
+            edit.putFloat(key + "_r", c.r / getHeight());
+        }
+        edit.apply();
+    }
+
+    void beginEditor() {
+        editorMode = true;
+        hidden = false;
+        selected = null;
+        editorPointer = -1;
+        releaseControls();
+        invalidate();
+    }
+
+    void endEditor() {
+        saveLayout();
+        editorMode = false;
+        selected = null;
+        editorPointer = -1;
+        invalidate();
+    }
+
+    void resizeSelected(float amount) {
+        if (!editorMode || selected == null || getHeight() <= 0) return;
+        selected.r = Math.max(getHeight() * 0.025f,
+                Math.min(getHeight() * 0.24f, selected.r + amount * getHeight() * 0.01f));
+        saveLayout();
+        invalidate();
+    }
+
+    void setOpacity(int value, boolean persist) {
+        opacity = Math.max(20, Math.min(90, value));
+        if (persist) settings.edit().putInt("touch_opacity", opacity).apply();
+        invalidate();
+    }
+
+    int getOpacity() { return opacity; }
+
+    void setSizeScale(int percent) {
+        float next = Math.max(0.8f, Math.min(1.2f, percent / 100.0f));
+        float factor = next / sizeScale;
+        sizeScale = next;
+        for (Control c : controls) c.r *= factor;
+        settings.edit().putInt("touch_size", Math.round(sizeScale * 100)).apply();
+        saveLayout();
+        invalidate();
+    }
+
+    int getSizeScale() { return Math.round(sizeScale * 100); }
+
+    void toggleControlsEnabled() {
+        controlsEnabled = !controlsEnabled;
+        settings.edit().putBoolean("touch_visible", controlsEnabled).apply();
+        invalidate();
+    }
+
+    boolean areControlsEnabled() { return controlsEnabled; }
+
+    void resetLayout() {
+        android.content.SharedPreferences.Editor edit = settings.edit();
+        for (String key : settings.getAll().keySet()) {
+            if (key.startsWith("layout_")) edit.remove(key);
+        }
+        edit.apply();
+        selected = null;
+        onSizeChanged(getWidth(), getHeight(), getWidth(), getHeight());
+        invalidate();
     }
 
     @Override
     protected void onDraw(Canvas canvas) {
+        if (editorMode) {
+            drawControls(canvas, true);
+            return;
+        }
         if (!running || !controlsEnabled || settingsOpen || GameActivity.nativeSettingsOpen()) {
             return;
         }
+        drawControls(canvas, false);
+    }
+
+    private void drawControls(Canvas canvas, boolean editing) {
         for (Control c : controls) {
-            if (hidden && c != toggle) {
+            if (!editing && hidden && c != toggle) {
                 continue;
             }
             paint.setStyle(Paint.Style.FILL);
@@ -149,8 +255,8 @@ final class TouchControls extends View {
                     : (Math.round(alpha * 0.34f) << 24) | 0x00FFFFFF);
             canvas.drawCircle(c.x, c.y, c.r, paint);
             paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(3);
-            paint.setColor((alpha << 24) | 0x00FFFFFF);
+            paint.setStrokeWidth(editing && c == selected ? 5 : 3);
+            paint.setColor(editing && c == selected ? 0xFFFFCF50 : (alpha << 24) | 0x00FFFFFF);
             canvas.drawCircle(c.x, c.y, c.r, paint);
             paint.setStyle(Paint.Style.FILL);
             if (c.stick) {
@@ -159,6 +265,18 @@ final class TouchControls extends View {
                 paint.setTextAlign(Paint.Align.CENTER);
                 paint.setTextSize(c.r * (c.label.length() > 3 ? 0.6f : 0.85f));
                 canvas.drawText(c.label, c.x, c.y - (paint.ascent() + paint.descent()) / 2, paint);
+            }
+        }
+        if (editing) {
+            paint.setStyle(Paint.Style.FILL);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextSize(Math.max(14, getHeight() * 0.022f));
+            paint.setColor(0xFFFFCF50);
+            canvas.drawText("ARRASTRA LOS BOTONES PARA CAMBIAR SU POSICION", getWidth() / 2f,
+                    getHeight() * 0.16f, paint);
+            if (selected != null) {
+                canvas.drawText(selected.label.isEmpty() ? (selected.stick ? "STICK" : "CONTROL") : selected.label,
+                        selected.x, Math.max(getHeight() * 0.20f, selected.y - selected.r - 12), paint);
             }
         }
     }
@@ -170,6 +288,44 @@ final class TouchControls extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
+        if (editorMode) {
+            int action = e.getActionMasked(), index = e.getActionIndex();
+            if (action == MotionEvent.ACTION_DOWN) {
+                float x = e.getX(index), y = e.getY(index);
+                selected = null;
+                for (Control c : controls) {
+                    if (inside(c, x, y, 1.5f)) {
+                        selected = c;
+                        break;
+                    }
+                }
+                if (selected != null) {
+                    editorPointer = e.getPointerId(index);
+                    editorOffsetX = selected.x - x;
+                    editorOffsetY = selected.y - y;
+                }
+                invalidate();
+                return true;
+            }
+            if (action == MotionEvent.ACTION_MOVE && selected != null && editorPointer >= 0) {
+                int at = e.findPointerIndex(editorPointer);
+                if (at >= 0) {
+                    float margin = selected.r;
+                    selected.x = Math.max(margin, Math.min(getWidth() - margin, e.getX(at) + editorOffsetX));
+                    selected.y = Math.max(margin, Math.min(getHeight() - margin, e.getY(at) + editorOffsetY));
+                    invalidate();
+                }
+                return true;
+            }
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
+                    || action == MotionEvent.ACTION_POINTER_UP) {
+                editorPointer = -1;
+                saveLayout();
+                invalidate();
+                return true;
+            }
+            return true;
+        }
         if (!running || !controlsEnabled || GameActivity.nativeSettingsOpen()) {
             return false; // Settings owns the touch; let SDL/ImGui receive it.
         }
