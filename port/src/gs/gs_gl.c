@@ -918,6 +918,7 @@ static void frame_end(void) {
     uint32_t n;
     struct { int32_t mode[4]; float misc[4]; float rect[4]; float orig[4]; float extra[4]; } fu, lastFu;
     int haveFu = 0, lastVuUniform = -1;
+    GLuint lastVao = 0;
 
     GsGpu_TitlePoll();
     while (SDL_PollEvent(&ev)) {
@@ -996,6 +997,7 @@ static void frame_end(void) {
     gGsFbUploads = 0;
 
     glBindVertexArray(sVaoGs);
+    lastVao = sVaoGs;
     sCurPipe = -1;
     sCurProgram = 0;
     sCurTex0 = sCurTex1 = sCurTex2 = 0;
@@ -1103,7 +1105,10 @@ static void frame_end(void) {
             haveScissor = 0;
         }
         set_pipe(d->pipeline);
-        glBindVertexArray(d->vu ? sVaoVu : sVaoGs);
+        if (lastVao != (d->vu ? sVaoVu : sVaoGs)) {
+            lastVao = d->vu ? sVaoVu : sVaoGs;
+            glBindVertexArray(lastVao);
+        }
         /* Consecutive VU draws often reuse the same immutable per-frame constants. The UBO
            remains bound at slot 0, so avoid uploading identical data again until its index changes. */
         if (d->vu && (int)d->uniform != lastVuUniform) {
