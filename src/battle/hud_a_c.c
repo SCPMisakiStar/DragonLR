@@ -1,6 +1,7 @@
 #include "common.h"
 #include "battle/hud_a.h"
 #include "battle/btl_tech_a.h"
+#include "battle/btl_char_get.h"
 #include "battle/hud_e.h"
 #include "sys/heap.h"
 #include "sys/mathf.h"
@@ -137,7 +138,7 @@ void HudSkillPanel_Draw(void) {
             continue;
         }
         obj = (HudSkillPanelObj *)BtlCtrl_GetObj(side);
-        chr = BtlChar_FindBySide(side);
+        chr = (BtlTechChr *)BtlChar_FindBySide(side);
         if (obj == NULL || obj->skillScript == NULL || chr == NULL) {
             continue;
         }
