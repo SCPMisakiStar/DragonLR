@@ -85,6 +85,14 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Symbolize reported crash offsets
+        run: |
+          B="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          for o in 39be60 36f060 36f4e4 36fcd8 335698 3356e0 2fb680 27d61c 27db80 27dbcc 5ef9e0 5ef958 6abca0 6a4f54; do
+            echo "== 0x$o"; "$B/llvm-addr2line" -f -i -C -e port/build/libbt3.so 0x$o || true
+            "$B/llvm-nm" -n -C port/build/libbt3.so | awk -v t=$((16#$o)) '{a=strtonum("0x"$1)} a<=t{l=$0} a>t{print l; exit}' || true
+          done
+
       - name: Signing key
         uses: actions/checkout@v4
         with:
