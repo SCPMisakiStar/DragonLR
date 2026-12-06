@@ -106,6 +106,7 @@ int Port_NetWatchers(void);                                  // how many watch t
 const char *Port_NetWatcher(int i);                          // ... their names
 }
 static bool sReady, sOpen, sStartSelectOpen;
+static float sSsFade, sSsSel, sSsTabAnim; // (the opening fade, and the highlights gliding to the entry and section chosen)
 static int sStartSelectCursor, sStartSelectTab; // (the section of the START + SELECT menu, and the entry in it)
 static SDL_FingerID sStartSelectTouchId;
 static int sStartSelectTouchRow = -1;
@@ -1142,7 +1143,7 @@ static void build_net(void) {
 void Ui_StartSelectToggle(void) {
     if (!sReady || sQuit || sOpen) return;
     sStartSelectOpen = !sStartSelectOpen;
-    if (sStartSelectOpen) { sStartSelectTab = sStartSelectCursor = 0; }
+    if (sStartSelectOpen) { sStartSelectTab = sStartSelectCursor = 0; sSsFade = 0.0f; sSsSel = 0.0f; sSsTabAnim = 0.0f; }
     input_owner();
     if (!sStartSelectOpen) PortInput_Swallow();
 }
@@ -1349,21 +1350,32 @@ static void start_select_poly(ImDrawList *dl, ImVec2 a, ImVec2 b, float slant, I
     if (line != 0) dl->AddPolyline(p, 4, line, ImDrawFlags_Closed, lineW);
 }
 
+static ImU32 ss_fade(ImU32 c) { // (the menu fades in: every colour's alpha follows sSsFade)
+    const unsigned a = (unsigned)((float)((c >> 24) & 255u) * sSsFade);
+    return (c & 0x00FFFFFFu) | (a << 24);
+}
+
 static void start_select_draw(void) {
+#define SSC(r, g, b, a) ss_fade(IM_COL32(r, g, b, a))
     ImGuiIO &io = ImGui::GetIO();
     ImDrawList *dl = ImGui::GetForegroundDrawList();
     ImFont *font = ImGui::GetFont();
     const float w = io.DisplaySize.x, h = io.DisplaySize.y;
     const float size = h < w ? h : w;
-    const ImU32 deep = IM_COL32(8, 26, 16, 246), panel = IM_COL32(21, 52, 33, 238), panelAlt = IM_COL32(36, 74, 48, 215);
-    const ImU32 green = IM_COL32(151, 197, 91, 255), pale = IM_COL32(224, 239, 202, 255), muted = IM_COL32(174, 198, 164, 235);
-    const ImU32 ink = IM_COL32(18, 39, 23, 255), inkSoft = IM_COL32(42, 68, 37, 255);
+    const ImU32 deep = SSC(8, 26, 16, 246), panel = SSC(21, 52, 33, 238), panelAlt = SSC(36, 74, 48, 215);
+    const ImU32 green = SSC(151, 197, 91, 255), pale = SSC(224, 239, 202, 255), muted = SSC(174, 198, 164, 235);
+    const ImU32 ink = SSC(18, 39, 23, 255), inkSoft = SSC(42, 68, 37, 255);
     const SsEntry &cur = ss_entry(sStartSelectCursor);
     char buf[96];
+    const float k = io.DeltaTime * 16.0f > 1.0f ? 1.0f : io.DeltaTime * 16.0f;
+    sSsFade += (1.0f - sSsFade) * (io.DeltaTime * 12.0f > 1.0f ? 1.0f : io.DeltaTime * 12.0f);
+    sSsSel += ((float)sStartSelectCursor - sSsSel) * k;
+    sSsTabAnim += ((float)sStartSelectTab - sSsTabAnim) * k;
+    const bool touchTab = sStartSelectTouching && sStartSelectTouchRow >= SS_TOUCH_TAB;
 
     // the picture stays visible: a dark veil, heavier on the side of the list
-    dl->AddRectFilledMultiColor(ImVec2(0.0f, 0.0f), io.DisplaySize, IM_COL32(4, 14, 9, 215), IM_COL32(4, 14, 9, 120),
-                                IM_COL32(4, 14, 9, 120), IM_COL32(4, 14, 9, 215));
+    dl->AddRectFilledMultiColor(ImVec2(0.0f, 0.0f), io.DisplaySize, SSC(4, 14, 9, 215), SSC(4, 14, 9, 120),
+                                SSC(4, 14, 9, 120), SSC(4, 14, 9, 215));
 
     // header: the name of the game and of the section on the left, the strip of sections across
     dl->AddRectFilled(ImVec2(0.0f, 0.0f), ImVec2(w, h * 0.13f), deep);
@@ -1373,8 +1385,24 @@ static void start_select_draw(void) {
     for (int i = 0; i < SS_TABS; i++) {
         ImVec2 a, b;
         start_select_tab_rect(i, &a, &b);
+        start_select_poly(dl, a, b, size * 0.014f, panelAlt, 0, size * 0.002f);
+    }
+    {   // the highlight glides from section to section
+        ImVec2 a0, b0, a1, b1;
+        const int lo = (int)sSsTabAnim, hi = lo + 1 < SS_TABS ? lo + 1 : lo;
+        const float f = sSsTabAnim - (float)lo;
+        start_select_tab_rect(lo, &a0, &b0);
+        start_select_tab_rect(hi, &a1, &b1);
+        start_select_poly(dl, ImVec2(a0.x + (a1.x - a0.x) * f, a0.y), ImVec2(b0.x + (b1.x - b0.x) * f, b0.y), size * 0.014f, green,
+                          SSC(226, 246, 180, 255), size * 0.002f);
+    }
+    for (int i = 0; i < SS_TABS; i++) {
+        ImVec2 a, b;
+        start_select_tab_rect(i, &a, &b);
         const bool on = i == sStartSelectTab;
-        start_select_poly(dl, a, b, size * 0.014f, on ? green : panelAlt, on ? IM_COL32(226, 246, 180, 255) : 0, size * 0.002f);
+        if (touchTab && sStartSelectTouchRow - SS_TOUCH_TAB == i && !on) { // a finger resting on a section: pointed at, not chosen yet
+            start_select_poly(dl, a, b, size * 0.014f, SSC(70, 120, 60, 200), SSC(226, 246, 180, 255), size * 0.002f);
+        }
         const float ts = size * (on ? 0.026f : 0.022f);
         const ImVec2 e = font->CalcTextSizeA(ts, FLT_MAX, 0.0f, kSsTabs[i].name);
         dl->AddText(font, ts, ImVec2((a.x + b.x - e.x) * 0.5f, (a.y + b.y - e.y) * 0.5f), on ? ink : pale, kSsTabs[i].name);
@@ -1387,34 +1415,38 @@ static void start_select_draw(void) {
         dl->AddText(font, size * 0.02f, ImVec2(b.x + w * 0.006f, a.y + h * 0.02f), green, "RB");
     }
 
-    // the entries of the section
+    // the entries of the section: the plates, the highlight gliding to the chosen one, then the lettering
+    for (int i = 0; i < ss_count(); i++) {
+        start_select_poly(dl, start_select_option_min(i), start_select_option_max(i), size * 0.018f, panelAlt, 0, size * 0.0025f);
+    }
+    {
+        const ImVec2 m0 = start_select_option_min(0), m1 = start_select_option_min(1), x0 = start_select_option_max(0);
+        const float rowStep = m1.y - m0.y, y = m0.y + rowStep * sSsSel;
+        const ImVec2 rMin(m0.x, y), rMax(x0.x, y + (x0.y - m0.y));
+        start_select_poly(dl, rMin, rMax, size * 0.018f, green, SSC(220, 241, 171, 255), size * 0.0025f);
+        dl->AddRectFilled(ImVec2(rMin.x - size * 0.012f, rMin.y), ImVec2(rMin.x - size * 0.004f, rMax.y), SSC(226, 246, 180, 255));
+    }
     for (int i = 0; i < ss_count(); i++) {
         const ImVec2 rowMin = start_select_option_min(i), rowMax = start_select_option_max(i);
         const bool selected = i == sStartSelectCursor;
         const SsEntry &e = ss_entry(i);
-        start_select_poly(dl, rowMin, rowMax, size * 0.018f, selected ? green : panelAlt,
-                          selected ? IM_COL32(220, 241, 171, 255) : 0, size * 0.0025f);
-        if (selected) {
-            dl->AddRectFilled(ImVec2(rowMin.x - size * 0.012f, rowMin.y), ImVec2(rowMin.x - size * 0.004f, rowMax.y),
-                              IM_COL32(226, 246, 180, 255));
-        }
-        dl->AddText(font, size * (selected ? 0.034f : 0.030f), ImVec2(rowMin.x + size * 0.027f, rowMin.y + size * 0.011f),
+        dl->AddText(font, size * (selected ? 0.034f : 0.030f), ImVec2(rowMin.x + size * (selected ? 0.034f : 0.027f), rowMin.y + size * 0.011f),
                     selected ? ink : pale, e.label);
-        dl->AddText(font, size * 0.016f, ImVec2(rowMin.x + size * 0.027f, rowMin.y + size * 0.055f),
+        dl->AddText(font, size * 0.016f, ImVec2(rowMin.x + size * (selected ? 0.034f : 0.027f), rowMin.y + size * 0.055f),
                     selected ? inkSoft : muted, e.hint);
         snprintf(buf, sizeof(buf), "%02d", i + 1);
         const ImVec2 ix = font->CalcTextSizeA(size * 0.022f, FLT_MAX, 0.0f, buf);
         dl->AddText(font, size * 0.022f, ImVec2(rowMax.x - ix.x - size * 0.025f, rowMin.y + (rowMax.y - rowMin.y - ix.y) * 0.5f),
-                    selected ? IM_COL32(35, 58, 29, 220) : IM_COL32(154, 184, 137, 220), buf);
+                    selected ? SSC(35, 58, 29, 220) : SSC(154, 184, 137, 220), buf);
     }
 
     // the panel on the right: what the entry does, or how the game is running
     const ImVec2 pMin(w * 0.50f, h * 0.22f), pMax(w * 0.95f, h * 0.80f);
-    start_select_poly(dl, pMin, pMax, size * 0.03f, panel, IM_COL32(104, 150, 77, 200), size * 0.002f);
+    start_select_poly(dl, pMin, pMax, size * 0.03f, panel, SSC(104, 150, 77, 200), size * 0.002f);
     const float tx = pMin.x + size * 0.06f, tw = pMax.x - tx - size * 0.05f;
     dl->AddText(font, size * 0.042f, ImVec2(tx, pMin.y + size * 0.035f), pale, cur.label);
     dl->AddText(font, size * 0.018f, ImVec2(tx, pMin.y + size * 0.088f), green, cur.hint);
-    dl->AddRectFilled(ImVec2(tx, pMin.y + size * 0.118f), ImVec2(tx + tw, pMin.y + size * 0.1205f), IM_COL32(104, 150, 77, 170));
+    dl->AddRectFilled(ImVec2(tx, pMin.y + size * 0.118f), ImVec2(tx + tw, pMin.y + size * 0.1205f), SSC(104, 150, 77, 170));
     if (sStartSelectTab == 3) {
         const float lh = size * 0.05f;
         float y = pMin.y + size * 0.15f;
@@ -1440,6 +1472,7 @@ static void start_select_draw(void) {
     const char *help = "ARRIBA / ABAJO: MOVER     LB / RB: SECCION     A: SELECCIONAR     B: CERRAR";
     dl->AddText(font, size * 0.017f, ImVec2(w * 0.055f, h * 0.91f), muted, help, NULL, w * 0.90f);
 }
+#undef SSC
 
 int Ui_Event(const SDL_Event *ev) {
     if (!sReady) {
@@ -1450,19 +1483,25 @@ int Ui_Event(const SDL_Event *ev) {
         return 0;
     }
     if (sStartSelectOpen) {
-        if (ev->type == SDL_EVENT_FINGER_DOWN) {
+        // A finger laid on an entry only points at it (as a cursor does); sliding moves the pointing, and lifting the
+        // finger over an entry chooses it. Lifting it away from every entry chooses nothing.
+        if (ev->type == SDL_EVENT_FINGER_DOWN || ev->type == SDL_EVENT_FINGER_MOTION) {
             ImGuiIO &io = ImGui::GetIO();
             const int row = start_select_touch_row(ev->tfinger.x * io.DisplaySize.x, ev->tfinger.y * io.DisplaySize.y);
-            if (row >= 0) {
+            if (ev->type == SDL_EVENT_FINGER_DOWN && row >= 0 && !sStartSelectTouching) {
                 sStartSelectTouching = true;
                 sStartSelectTouchId = ev->tfinger.fingerID;
+            }
+            if (sStartSelectTouching && ev->tfinger.fingerID == sStartSelectTouchId) {
                 sStartSelectTouchRow = row;
+                if (row >= 0 && row < SS_TOUCH_TAB) { sStartSelectCursor = row; }
             }
             return 1;
         }
         if (ev->type == SDL_EVENT_FINGER_UP) {
             if (sStartSelectTouching && ev->tfinger.fingerID == sStartSelectTouchId) {
-                const int pressedRow = sStartSelectTouchRow;
+                ImGuiIO &io = ImGui::GetIO();
+                const int pressedRow = start_select_touch_row(ev->tfinger.x * io.DisplaySize.x, ev->tfinger.y * io.DisplaySize.y);
                 sStartSelectTouching = false;
                 sStartSelectTouchRow = -1;
                 if (pressedRow >= SS_TOUCH_TAB) {
@@ -1627,11 +1666,25 @@ static const char *pad_source_name(int src) {
     return other;
 }
 
+// A heading inside a section: a green wedge and the title, with a line under it, then the controls it names.
+static void group_head(const char *title) {
+    ImGui::Spacing();
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const float h = ImGui::GetTextLineHeight(), w = ImGui::GetContentRegionAvail().x;
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    dl->AddQuadFilled(ImVec2(p.x, p.y), ImVec2(p.x + h * 0.55f, p.y), ImVec2(p.x + h * 0.25f, p.y + h), ImVec2(p.x - h * 0.30f, p.y + h),
+                      IM_COL32(151, 197, 91, 255));
+    dl->AddText(ImVec2(p.x + h * 0.75f, p.y), IM_COL32(198, 226, 150, 255), title);
+    dl->AddLine(ImVec2(p.x, p.y + h + U(4.0f)), ImVec2(p.x + w, p.y + h + U(4.0f)), IM_COL32(104, 150, 77, 150), 1.5f);
+    ImGui::Dummy(ImVec2(0.0f, h + U(10.0f)));
+}
+
 static void video_tab(PortVideo &v) {
     static const struct { const char *name; int milli; } aspects[] = {{"4:3 (original)", 1333}, {"16:10", 1600}, {"16:9", 1778}, {"21:9", 2389}, {"32:9", 3556}};
     char label[64];
     int best = 0, count = 0;
 
+    group_head("PANTALLA");
     if (v.scale % 4 == 0) {
         snprintf(label, sizeof(label), "%dx  (%d x %d)", v.scale / 4, 512 * v.scale / 4, 448 * v.scale / 4);
     } else {
@@ -1672,6 +1725,7 @@ static void video_tab(PortVideo &v) {
     if (ImGui::Checkbox("Full screen", &full)) { v.fullscreen = full; }
     ImGui::SameLine();
     ImGui::TextDisabled("(F11)");
+    group_head("RENDIMIENTO");
     {
         bool vs = v.vsync != 0, fs = v.frameSkip != 0;
         if (ImGui::Checkbox("V-sync", &vs)) { v.vsync = vs; }
@@ -1705,6 +1759,7 @@ static void video_tab(PortVideo &v) {
                                   "Not with the OpenGL renderer, and not on machines with two cores or fewer.");
         }
     }
+    group_head("DISPOSITIVO");
     SDL_DisplayID *displays = SDL_GetDisplays(&count);
     if (v.display > count) { v.display = 0; }
     snprintf(label, sizeof(label), "%s", v.display == 0 ? "Chosen by the desktop" : SDL_GetDisplayName(displays[v.display - 1]));
@@ -1743,6 +1798,7 @@ static void video_tab(PortVideo &v) {
     {
         // In-between pictures (gs_draw.c): the fight is computed 30 times a second, as on the console; with this
         // on one more picture is drawn between each two. The game itself, its replays and online play are the same.
+        group_head("MOVIMIENTO E INTERFAZ");
         static const char *kSmooth[] = { "Off (30, as the console)", "60 pictures a second", "120 pictures a second", "240 pictures a second" };
         int smooth = gsInterp < 0 ? 0 : gsInterp > 3 ? 3 : gsInterp;
         ImGui::SetNextItemWidth(U(416.0f));
@@ -2668,10 +2724,10 @@ static void build(void) {
         ImGui::GetStyle().FontScaleMain = sUiScale;
     }
     // Kakarot-style settings: a green left-side panel; the battle stays visible on the right.
-    const float panelW = io.DisplaySize.x * 0.60f;
-    const float panelH = io.DisplaySize.y;
-    const float panelX = 0.0f;
-    const float panelY = 0.0f;
+    const float panelW = io.DisplaySize.x * 0.94f;
+    const float panelH = io.DisplaySize.y * 0.94f;
+    const float panelX = io.DisplaySize.x * 0.03f;
+    const float panelY = io.DisplaySize.y * 0.03f;
     ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.035f, 0.105f, 0.065f, 0.94f));
     ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.025f, 0.075f, 0.048f, 0.76f));
     ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.42f, 0.62f, 0.28f, 0.72f));
@@ -2689,16 +2745,26 @@ static void build(void) {
     ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, ImVec4(0.78f, 0.91f, 0.54f, 1.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(U(18.0f), U(14.0f)));
+    // the controls of every section: rounded, outlined, roomy, with a wide grip (they are used with a finger too)
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, U(7.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_GrabRounding, U(7.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, U(touchMode ? 26.0f : 18.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, U(7.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, U(7.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(U(12.0f), U(touchMode ? 14.0f : 11.0f)));
+    ImGui::PushStyleColor(ImGuiCol_Separator, ImVec4(0.42f, 0.62f, 0.28f, 0.45f));
+    ImGui::PushStyleColor(ImGuiCol_TextDisabled, ImVec4(0.62f, 0.74f, 0.55f, 1.0f));
     ImGui::SetNextWindowPos(ImVec2(panelX, panelY), ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2(panelW, panelH), ImGuiCond_Always);
     if (ImGui::Begin("Settings", &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize)) {
         PortLobbyView lv;
         bool inLobby = Port_LobbyView(&lv) && lv.inMatch;
-        const char *sectionNames[10] = {"01   VIDEO", "02   EFFECTS", "03   AUDIO", "04   INTERFACE", "05   CONTROLS",
-                                        "06   CHEATS", "07   MISCELLANEOUS", "08   ONLINE", "09   MODS", "10   TECH"};
-        const char *sectionHints[10] = {"Display and rendering", "Visual quality", "Sound settings", "HUD and menus",
-                                        "Keyboard and controller", "Gameplay options", "Other options", "Network play",
-                                        "Community content", "Diagnostics"};
+        const char *sectionNames[10] = {"VIDEO", "EFECTOS", "AUDIO", "INTERFAZ", "CONTROLES",
+                                        "TRUCOS", "VARIOS", "ONLINE", "MODS", "TECNICO"};
+        const char *sectionHints[10] = {"Pantalla y renderizado", "Calidad visual", "Sonido", "HUD y menus",
+                                        "Teclado y mando", "Opciones de juego", "Otras opciones", "Juego en red",
+                                        "Contenido de la comunidad", "Diagnostico"};
         if (ImGui::BeginChild("settings_header", ImVec2(0.0f, touchMode ? U(82.0f) : U(70.0f)), ImGuiChildFlags_None)) {
             ImDrawList *headerDraw = ImGui::GetWindowDrawList();
             ImVec2 headerMin = ImGui::GetCursorScreenPos();
@@ -2719,9 +2785,9 @@ static void build(void) {
             ImGui::SetCursorPosY(ImGui::GetCursorPosY() + U(5.0f));
             ImGui::TextColored(ImVec4(0.72f, 0.88f, 0.46f, 1.0f), "DRAGONLR");
             ImGui::SameLine(0.0f, U(14.0f));
-            ImGui::TextUnformatted("MENU DE CONFIGURACION");
+            ImGui::TextUnformatted("AJUSTES");
             ImGui::SameLine();
-            ImGui::TextDisabled("   Ajusta tu experiencia de juego");
+            ImGui::TextDisabled("   %s", sectionHints[sTab]);
             ImGui::SameLine(ImGui::GetWindowWidth() - U(58.0f));
             if (ImGui::Button("X", ImVec2(touchMode ? U(48.0f) : U(34.0f), touchMode ? U(46.0f) : U(32.0f)))) open = false;
             ImGui::SetCursorPosY(ImGui::GetCursorPosY() + U(8.0f));
@@ -2756,38 +2822,36 @@ static void build(void) {
             ImGui::Separator();
         }
         update_panel();
+        {   // the sections, two rows of five plates: a finger resting on one points at it, lifting it chooses it
+            const int cols = 5;
+            const float gap = U(8.0f), ch = touchMode ? U(54.0f) : U(40.0f);
+            const float cw = (ImGui::GetContentRegionAvail().x - gap * (float)(cols - 1)) / (float)cols;
+            const ImVec2 origin = ImGui::GetCursorScreenPos();
+            ImDrawList *sd = ImGui::GetWindowDrawList();
+            for (int n = 0; n < 10; n++) {
+                const ImVec2 pa(origin.x + (cw + gap) * (float)(n % cols), origin.y + (ch + gap) * (float)(n / cols));
+                const ImVec2 pb(pa.x + cw, pa.y + ch);
+                const float sl = ch * 0.28f;
+                ImGui::SetCursorScreenPos(pa);
+                ImGui::PushID(n);
+                if (ImGui::InvisibleButton("section", ImVec2(cw, ch))) {
+                    sTab = n;
+                    sForceTab = -1;
+                }
+                const bool on = sTab == n, point = ImGui::IsItemHovered() || ImGui::IsItemActive();
+                const ImVec2 poly[4] = {ImVec2(pa.x + sl, pa.y), ImVec2(pb.x, pa.y), ImVec2(pb.x - sl, pb.y), ImVec2(pa.x, pb.y)};
+                sd->AddConvexPolyFilled(poly, 4, on ? IM_COL32(151, 197, 91, 255) : point ? IM_COL32(74, 124, 62, 235) : IM_COL32(30, 62, 40, 225));
+                if (on || point) sd->AddPolyline(poly, 4, IM_COL32(226, 246, 180, 255), ImDrawFlags_Closed, U(2.0f));
+                const ImVec2 ts = ImGui::CalcTextSize(sectionNames[n]);
+                sd->AddText(ImVec2((pa.x + pb.x - ts.x) * 0.5f, (pa.y + pb.y - ts.y) * 0.5f),
+                            on ? IM_COL32(18, 39, 23, 255) : IM_COL32(224, 239, 202, 255), sectionNames[n]);
+                ImGui::PopID();
+            }
+            ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + (ch + gap) * 2.0f));
+            ImGui::Dummy(ImVec2(0.0f, 0.0f));
+        }
         ImGui::BeginChild("settings_layout", ImVec2(0.0f, -ImGui::GetFrameHeightWithSpacing() - ImGui::GetStyle().ItemSpacing.y),
                           ImGuiChildFlags_NavFlattened);
-        ImGui::BeginChild("settings_navigation", ImVec2(panelW * 0.30f, 0.0f), ImGuiChildFlags_NavFlattened);
-        ImGui::TextColored(ImVec4(0.72f, 0.88f, 0.46f, 1.0f), "SAIYAJIN SYSTEM");
-        ImGui::TextDisabled("GAME OPTIONS");
-        ImGui::Spacing();
-        for (int n = 0; n < 10; n++) {
-            ImGui::PushID(n);
-            bool active = sTab == n;
-            bool selected = active;
-            if (active) {
-                ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.48f, 0.68f, 0.29f, 0.38f));
-                ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.80f, 0.92f, 0.60f, 1.0f));
-            }
-            if (ImGui::Selectable(sectionNames[n], &selected, 0, ImVec2(0.0f, touchMode ? U(58.0f) : U(42.0f)))) {
-                sTab = n;
-                sForceTab = -1;
-            }
-            if (active) {
-                ImVec2 itemMin = ImGui::GetItemRectMin();
-                ImVec2 itemMax = ImGui::GetItemRectMax();
-                ImGui::GetWindowDrawList()->AddRectFilled(
-                    ImVec2(itemMin.x, itemMin.y + U(7.0f)),
-                    ImVec2(itemMin.x + U(5.0f), itemMax.y - U(7.0f)),
-                    IM_COL32(174, 214, 111, 255), U(2.0f));
-            }
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", sectionHints[n]);
-            if (active) ImGui::PopStyleColor(2);
-            ImGui::PopID();
-        }
-        ImGui::EndChild();
-        ImGui::SameLine(0.0f, U(14.0f));
         ImGui::BeginChild("settings_content", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders);
         ImGui::TextColored(ImVec4(0.76f, 0.90f, 0.53f, 1.0f), "%s", sectionNames[sTab]);
         ImGui::TextDisabled("%s", sectionHints[sTab]);
@@ -2844,8 +2908,8 @@ static void build(void) {
         }
     }
     ImGui::End();
-    ImGui::PopStyleVar(2);
-    ImGui::PopStyleColor(15);
+    ImGui::PopStyleVar(9);
+    ImGui::PopStyleColor(17);
     if (memcmp(&v, &was, sizeof(v)) != 0) {
         GsGpu_SetSettings(&v);
     }
