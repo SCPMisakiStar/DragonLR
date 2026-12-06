@@ -659,6 +659,7 @@ void PauseMenu_Draw(void) {
         }
     }
 #endif
+#ifdef PORT
     PauseMenu_PortPublish();
     {
         PortPauseMenuView view;
@@ -667,6 +668,7 @@ void PauseMenu_Draw(void) {
             return; /* the custom ImGui skin is drawn by ui.cpp; native updates/actions remain enabled */
         }
     }
+#endif
     /* A pause callback can clear the menu's visibility latch while updating its selection. The battle
        pause flag is authoritative: while it is set, the menu must be drawn over the frozen fight. */
     if (Battle_GetWork()->flags & BATTLE_FLAG_PAUSE_MENU) {
