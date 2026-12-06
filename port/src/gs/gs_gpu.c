@@ -1647,7 +1647,8 @@ static void vk_frame_end(void) {
                 Ui_Toggle();
                 continue;
             }
-            if (hotkey == 2) { /* START + SELECT: queued for the battle thread, not the settings window */
+            if (hotkey == 2) { /* START + SELECT: the independent custom menu, not the battle pause menu */
+                Ui_StartSelectToggle();
                 continue;
             }
         }

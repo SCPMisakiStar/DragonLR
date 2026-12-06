@@ -1,5 +1,5 @@
-// The PC settings window and port overlays: Dear ImGui over the finished picture. F1 / its configured button opens settings;
-// START + SELECT is reserved for the battle pause overlay.
+// The settings window of the PC build: Dear ImGui over the finished picture. F1 opens and closes it, or START + SELECT
+// of a controller, or the key and button of its Controls list (gs_input.c: PortInput_Hotkey).
 // Everything it shows lives elsewhere (ui.h): the renderer's settings in gs_gpu.c, the bindings in gs_input.c.
 // It runs on the render thread, which owns the window and its events.
 #include <math.h>
@@ -101,7 +101,8 @@ int Port_NetSpecStatus(int *out);                            // ... catching up 
 int Port_NetWatchers(void);                                  // how many watch this match (the players)
 const char *Port_NetWatcher(int i);                          // ... their names
 }
-static bool sReady, sOpen;
+static bool sReady, sOpen, sStartSelectOpen;
+static int sStartSelectCursor;
 static MenuTranslationOption sLanguages[256];
 static int sLanguageCount, sLanguageChoice;
 static bool sLanguageRestartPending;
@@ -623,7 +624,7 @@ int Ui_Init(SDL_Window *window, SDL_GPUDevice *device, void *gl_context, const c
 // The game gets nothing from keyboard or controller while the window or the exit question is up; and the button
 // that closed either is not the game's.
 static void input_owner(void) {
-    int up = sOpen || sQuit;
+    int up = sOpen || sQuit || sStartSelectOpen;
     if (gPortOverlayOpen && !up) {
         PortInput_Swallow();
     }
@@ -1131,6 +1132,13 @@ static void build_net(void) {
     }
 }
 
+void Ui_StartSelectToggle(void) {
+    if (!sReady || sQuit || sOpen) return;
+    sStartSelectOpen = !sStartSelectOpen;
+    input_owner();
+    if (!sStartSelectOpen) PortInput_Swallow();
+}
+
 void Ui_Toggle(void) {
     if (sReady && !sQuit) {
         set_open(!sOpen);
@@ -1208,6 +1216,56 @@ int Ui_Event(const SDL_Event *ev) {
     if (ev->type == SDL_EVENT_GAMEPAD_ADDED || ev->type == SDL_EVENT_GAMEPAD_REMOVED) { // (also while it is closed: its list of controllers)
         ImGui_ImplSDL3_ProcessEvent(ev);
         return 0;
+    }
+    if (sStartSelectOpen) {
+        if (ev->type == SDL_EVENT_KEY_DOWN && !ev->key.repeat) {
+            if (ev->key.scancode == SDL_SCANCODE_ESCAPE || ev->key.scancode == SDL_SCANCODE_BACKSPACE) {
+                sStartSelectOpen = false;
+                input_owner();
+                PortInput_Swallow();
+            } else if (ev->key.scancode == SDL_SCANCODE_UP || ev->key.scancode == SDL_SCANCODE_DOWN) {
+                sStartSelectCursor = (sStartSelectCursor + (ev->key.scancode == SDL_SCANCODE_DOWN ? 1 : 2)) % 3;
+            } else if (ev->key.scancode == SDL_SCANCODE_RETURN || ev->key.scancode == SDL_SCANCODE_SPACE) {
+                if (sStartSelectCursor == 0) {
+                    sStartSelectOpen = false;
+                    input_owner();
+                    PortInput_Swallow();
+                } else if (sStartSelectCursor == 1) {
+                    sStartSelectOpen = false;
+                    set_open(true);
+                } else {
+                    sStartSelectOpen = false;
+                    input_owner();
+                    Ui_QuitAsk();
+                }
+            }
+            return 1;
+        }
+        if (ev->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+            SDL_GamepadButton b = (SDL_GamepadButton)ev->gbutton.button;
+            if (b == SDL_GAMEPAD_BUTTON_EAST) {
+                sStartSelectOpen = false;
+                input_owner();
+                PortInput_Swallow();
+            } else if (b == SDL_GAMEPAD_BUTTON_DPAD_UP || b == SDL_GAMEPAD_BUTTON_DPAD_DOWN) {
+                sStartSelectCursor = (sStartSelectCursor + (b == SDL_GAMEPAD_BUTTON_DPAD_DOWN ? 1 : 2)) % 3;
+            } else if (b == SDL_GAMEPAD_BUTTON_SOUTH) {
+                if (sStartSelectCursor == 0) {
+                    sStartSelectOpen = false;
+                    input_owner();
+                    PortInput_Swallow();
+                } else if (sStartSelectCursor == 1) {
+                    sStartSelectOpen = false;
+                    set_open(true);
+                } else {
+                    sStartSelectOpen = false;
+                    input_owner();
+                    Ui_QuitAsk();
+                }
+            }
+            return 1;
+        }
+        return 1;
     }
     if (!sOpen && !sQuit && !sChat && PortInput_TboEvent(ev)) { // typed on a keypad of Tenkaichi Budokai Online
         return 1;
@@ -2977,59 +3035,6 @@ static void chat_draw(void) {
 
 // Builds this frame's picture of the overlay (the settings or the online window, the line over the picture).
 // false: there is nothing to draw. The same for both back ends; each then draws ImGui's data its own way.
-typedef struct PortPauseMenuView {
-    int active, count, cursor;
-    int disabled[12];
-    char labels[12][96];
-} PortPauseMenuView;
-extern "C" void PortPauseMenu_GetView(PortPauseMenuView *out);
-
-static void pause_menu_draw(void) {
-    PortPauseMenuView view = {};
-    PortPauseMenu_GetView(&view);
-    if (!view.active || view.count <= 0) return;
-
-    ImGuiIO &io = ImGui::GetIO();
-    ImDrawList *dl = ImGui::GetForegroundDrawList();
-    ImFont *font = ImGui::GetFont();
-    const float sw = io.DisplaySize.x, sh = io.DisplaySize.y;
-    const float width = (sw * 0.72f < 620.0f) ? sw * 0.72f : 620.0f;
-    const float rowH = (sh * 0.68f - 126.0f) / (float)view.count < 42.0f
-                           ? (sh * 0.68f - 126.0f) / (float)view.count : 42.0f;
-    const float panelH = 104.0f + rowH * (float)view.count + 48.0f;
-    const ImVec2 p0((sw - width) * 0.5f, (sh - panelH) * 0.5f);
-    const ImVec2 p1(p0.x + width, p0.y + panelH);
-    const float pad = width * 0.075f;
-
-    dl->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(0, 0, 0, 150));
-    dl->AddRectFilled(p0, p1, IM_COL32(10, 16, 31, 246), 14.0f);
-    dl->AddRect(p0, p1, IM_COL32(220, 155, 66, 230), 14.0f, 0, 2.0f);
-    dl->AddRectFilled(p0, ImVec2(p1.x, p0.y + 5.0f), IM_COL32(231, 153, 54, 255), 14.0f);
-    dl->AddText(font, 23.0f, ImVec2(p0.x + pad, p0.y + 20.0f), IM_COL32(255, 244, 221, 255), "PAUSA");
-    dl->AddText(font, 12.0f, ImVec2(p0.x + pad, p0.y + 49.0f), IM_COL32(184, 195, 214, 255), "BATALLA EN CURSO");
-
-    const float listY = p0.y + 83.0f;
-    for (int i = 0; i < view.count; i++) {
-        const float y = listY + rowH * (float)i;
-        const bool selected = i == view.cursor;
-        const ImVec2 a(p0.x + pad * 0.55f, y);
-        const ImVec2 b(p1.x - pad * 0.55f, y + rowH - 4.0f);
-        if (selected) {
-            dl->AddRectFilled(a, b, IM_COL32(167, 91, 32, 225), 7.0f);
-            dl->AddRectFilled(a, ImVec2(a.x + 4.0f, b.y), IM_COL32(255, 197, 94, 255), 3.0f);
-        }
-        const ImU32 color = view.disabled[i] ? IM_COL32(112, 119, 132, 255)
-                                               : selected ? IM_COL32(255, 248, 231, 255) : IM_COL32(221, 228, 239, 255);
-        dl->AddText(font, 17.0f, ImVec2(a.x + 18.0f, y + (rowH - 19.0f) * 0.5f), color, view.labels[i]);
-        if (selected) {
-            dl->AddText(font, 13.0f, ImVec2(b.x - 22.0f, y + (rowH - 15.0f) * 0.5f), IM_COL32(255, 220, 156, 255), ">");
-        }
-    }
-    const float fy = p1.y - 31.0f;
-    dl->AddText(font, 11.0f, ImVec2(p0.x + pad, fy), IM_COL32(175, 187, 205, 255),
-                "X / A  CONFIRMAR     TRIANGULO  VOLVER     START  REANUDAR");
-}
-
 static bool frame_build(void) {
     PortInput_TboClipboard();
     { // a keypad of Tenkaichi Budokai Online takes text: the system's text input is on for it (letters as typed)
@@ -3100,7 +3105,7 @@ static bool frame_build(void) {
     sBuilt = false;
     bool upd = updLine[0] != '\0';
     UiA11y_Frame(sReady && sOpen && !sQuit, !sQuit); // (the screen reader in the windows: ui_a11y.cpp)
-    if (!sReady || (!sOpen && !sQuit && !notice && !overlay && !meter && !names && !bars && !chat && !banner && !saving && !watched && !upd && !mods)) {
+    if (!sReady || (!sOpen && !sStartSelectOpen && !sQuit && !notice && !overlay && !meter && !names && !bars && !chat && !banner && !saving && !watched && !upd && !mods)) {
         return false;
     }
     if (sPadHold && sCapKind != 2) { // a binding was taken: the controller works the window again once nothing is held
@@ -3150,6 +3155,34 @@ static bool frame_build(void) {
             build();
         }
     }
+    if (sStartSelectOpen) {
+        ImGuiIO &io = ImGui::GetIO();
+        ImDrawList *dl = ImGui::GetForegroundDrawList();
+        const float w = io.DisplaySize.x * 0.68f < 560.0f ? io.DisplaySize.x * 0.68f : 560.0f;
+        const float h = 300.0f;
+        const ImVec2 p((io.DisplaySize.x - w) * 0.5f, (io.DisplaySize.y - h) * 0.5f);
+        const ImVec2 q(p.x + w, p.y + h);
+        dl->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(0, 0, 0, 145));
+        dl->AddRectFilled(p, q, IM_COL32(12, 18, 34, 248), 15.0f);
+        dl->AddRect(p, q, IM_COL32(220, 158, 73, 245), 15.0f, 0, 2.0f);
+        dl->AddRectFilled(p, ImVec2(q.x, p.y + 5.0f), IM_COL32(235, 169, 79, 255), 15.0f);
+        dl->AddText(ImVec2(p.x + 34.0f, p.y + 24.0f), IM_COL32(255, 244, 222, 255), "MENU");
+        dl->AddText(ImVec2(p.x + 34.0f, p.y + 52.0f), IM_COL32(172, 188, 211, 255), "START + SELECT");
+        const char *labels[3] = {"CONTINUAR", "AJUSTES", "CERRAR JUEGO"};
+        for (int i = 0; i < 3; i++) {
+            float y = p.y + 100.0f + (float)i * 54.0f;
+            ImVec2 a(p.x + 24.0f, y), b(q.x - 24.0f, y + 44.0f);
+            if (i == sStartSelectCursor) {
+                dl->AddRectFilled(a, b, IM_COL32(151, 82, 32, 230), 7.0f);
+                dl->AddRectFilled(a, ImVec2(a.x + 4.0f, b.y), IM_COL32(255, 202, 108, 255), 3.0f);
+            }
+            dl->AddText(ImVec2(a.x + 20.0f, y + 12.0f),
+                        i == sStartSelectCursor ? IM_COL32(255, 247, 228, 255) : IM_COL32(215, 224, 239, 255), labels[i]);
+        }
+        dl->AddText(ImVec2(p.x + 30.0f, q.y - 28.0f), IM_COL32(165, 180, 202, 255),
+                    "A / ENTER: SELECCIONAR     B / ESC: VOLVER");
+    }
+
     UiA11y_End(); // (what the window's focus is on, said; the windows after this one are not read)
     if (sQuit && PortQuit_Failed()) {
         build_quit();
@@ -3266,9 +3299,6 @@ static bool frame_build(void) {
                 name_text(dl, PortSongs_Name(gUiSongIdx), x, y, (float)gUiSongW * sx, (float)gUiSongH * sy, false);
             }
         }
-    }
-    if (!sOpen) {
-        pause_menu_draw();
     }
     ImGui::Render();
     return true;

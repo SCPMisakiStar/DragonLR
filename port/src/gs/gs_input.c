@@ -59,15 +59,11 @@ static int sKeys[2][PORT_ACTIONS], sPadBtn[2][PORT_PAD_BUTTONS], sPadSlot[2];
    passed; 0..PORT_DEADZONE_MAX = a round one of that many percent, stick_bytes below), and vibration (on, strength
    in percent). */
 static int sDeadzone[2][2], sVib[2][2];
-/* The settings window has its own key (F1) and optional controller button. START + SELECT is reserved for battle pause. */
+/* What opens and closes the settings window: a key (F1) and a controller button (none), both of the settings
+   window's list; and START + SELECT of any controller together, always. */
 static int sOverlayKey = SDL_SCANCODE_F1, sOverlayPad = -1;
 static int sChatKey = SDL_SCANCODE_TAB; /* opens the online chat's line (setting key_chat; Tab by default) */
 static int sComboLatch; /* START + SELECT has opened or closed the window and is still held */
-/* Renderer-thread hotkey -> battle-thread request. The request expires quickly so a press outside a fight
-   cannot unexpectedly pause the next match. */
-static SDL_SpinLock sBattlePauseLock;
-static Uint64 sBattlePauseAt;
-static int sBattlePausePending;
 static int sSwallow; /* a controller opened or closed the window: nothing of the controllers reaches the game until those buttons are let go */
 static volatile int sKeySwallow; /* the chat's line was sent or put away: nothing of the keyboard reaches the game until no bound key is held
                                     (Enter, which sends it, is START) */
@@ -133,7 +129,7 @@ int *PortInput_Vibration(int player) { pthread_once(&sLoadOnce, load); return sV
 int *PortInput_OverlayKey(void) { pthread_once(&sLoadOnce, load); return &sOverlayKey; }
 int *PortInput_OverlayPad(void) { pthread_once(&sLoadOnce, load); return &sOverlayPad; }
 
-/* 1 = settings window; 2 = battle pause request (consumed by the battle thread). */
+/* 1 = settings window; 2 = the independent Start + Select menu. */
 int PortInput_Hotkey(const SDL_Event *ev) {
     pthread_once(&sLoadOnce, load);
     if (ev->type == SDL_EVENT_GAMEPAD_BUTTON_UP &&
@@ -165,25 +161,11 @@ int PortInput_Hotkey(const SDL_Event *ev) {
                 return 0;
             }
             sComboLatch = 1;
-            SDL_LockSpinlock(&sBattlePauseLock);
-            sBattlePauseAt = SDL_GetTicks();
-            sBattlePausePending = 1;
-            SDL_UnlockSpinlock(&sBattlePauseLock);
             return 2;
         }
     }
     return 0;
 }
-/* Consumed on the battle thread; never write battle flags from the renderer thread. */
-int PortInput_BattlePauseConsume(void) {
-    int pending;
-    SDL_LockSpinlock(&sBattlePauseLock);
-    pending = sBattlePausePending && SDL_GetTicks() - sBattlePauseAt <= 1000;
-    sBattlePausePending = 0;
-    SDL_UnlockSpinlock(&sBattlePauseLock);
-    return pending;
-}
-
 /* The settings window closed, or its exit question was answered, with a controller button: that press is not the game's. */
 void PortInput_Swallow(void) { sSwallow = 2; }
 void PortInput_SwallowKeys(void) { sKeySwallow = 1; }
