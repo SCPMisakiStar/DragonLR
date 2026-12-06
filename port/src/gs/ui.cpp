@@ -1235,18 +1235,31 @@ static void start_select_return_to_launcher(void) {
 }
 #endif
 
-static int start_select_touch_row(float x, float y) {
+static ImVec2 start_select_slot_center(int item) {
     ImGuiIO &io = ImGui::GetIO();
-    const float w = io.DisplaySize.x * 0.68f < 560.0f ? io.DisplaySize.x * 0.68f : 560.0f;
-    const float h = 300.0f;
-    const float left = (io.DisplaySize.x - w) * 0.5f;
-    const float top = (io.DisplaySize.y - h) * 0.5f;
-    if (x < left + 24.0f || x > left + w - 24.0f) return -1;
+    const float size = io.DisplaySize.y < io.DisplaySize.x ? io.DisplaySize.y : io.DisplaySize.x;
+    const float orbit = size * 0.275f;
+    const float angle = -1.57079632679f + (float)((item - sStartSelectCursor + 3) % 3) * 2.09439510239f;
+    return ImVec2(io.DisplaySize.x * 0.5f + cosf(angle) * orbit,
+                  io.DisplaySize.y * 0.53f + sinf(angle) * orbit);
+}
+
+static int start_select_touch_row(float x, float y) {
+    const float size = ImGui::GetIO().DisplaySize.y < ImGui::GetIO().DisplaySize.x
+            ? ImGui::GetIO().DisplaySize.y : ImGui::GetIO().DisplaySize.x;
+    const float hitRadius = size * 0.155f;
+    int nearest = -1;
+    float nearestDistance = hitRadius * hitRadius;
     for (int i = 0; i < 3; i++) {
-        const float rowTop = top + 100.0f + (float)i * 54.0f;
-        if (y >= rowTop && y <= rowTop + 44.0f) return i;
+        const ImVec2 center = start_select_slot_center(i);
+        const float dx = x - center.x, dy = y - center.y;
+        const float distance = dx * dx + dy * dy;
+        if (distance <= nearestDistance) {
+            nearestDistance = distance;
+            nearest = i;
+        }
     }
-    return -1;
+    return nearest;
 }
 
 static void start_select_activate(void) {
@@ -1320,21 +1333,12 @@ int Ui_Event(const SDL_Event *ev) {
                 sStartSelectOpen = false;
                 input_owner();
                 PortInput_Swallow();
-            } else if (ev->key.scancode == SDL_SCANCODE_UP || ev->key.scancode == SDL_SCANCODE_DOWN) {
-                sStartSelectCursor = (sStartSelectCursor + (ev->key.scancode == SDL_SCANCODE_DOWN ? 1 : 2)) % 3;
+            } else if (ev->key.scancode == SDL_SCANCODE_LEFT || ev->key.scancode == SDL_SCANCODE_UP) {
+                sStartSelectCursor = (sStartSelectCursor + 2) % 3;
+            } else if (ev->key.scancode == SDL_SCANCODE_RIGHT || ev->key.scancode == SDL_SCANCODE_DOWN) {
+                sStartSelectCursor = (sStartSelectCursor + 1) % 3;
             } else if (ev->key.scancode == SDL_SCANCODE_RETURN || ev->key.scancode == SDL_SCANCODE_SPACE) {
-                if (sStartSelectCursor == 0) {
-                    sStartSelectOpen = false;
-                    input_owner();
-                    PortInput_Swallow();
-                } else if (sStartSelectCursor == 1) {
-                    sStartSelectOpen = false;
-                    set_open(true);
-                } else {
-                    sStartSelectOpen = false;
-                    input_owner();
-                    Ui_QuitAsk();
-                }
+                start_select_activate();
             }
             return 1;
         }
@@ -1344,21 +1348,12 @@ int Ui_Event(const SDL_Event *ev) {
                 sStartSelectOpen = false;
                 input_owner();
                 PortInput_Swallow();
-            } else if (b == SDL_GAMEPAD_BUTTON_DPAD_UP || b == SDL_GAMEPAD_BUTTON_DPAD_DOWN) {
-                sStartSelectCursor = (sStartSelectCursor + (b == SDL_GAMEPAD_BUTTON_DPAD_DOWN ? 1 : 2)) % 3;
+            } else if (b == SDL_GAMEPAD_BUTTON_DPAD_LEFT || b == SDL_GAMEPAD_BUTTON_DPAD_UP) {
+                sStartSelectCursor = (sStartSelectCursor + 2) % 3;
+            } else if (b == SDL_GAMEPAD_BUTTON_DPAD_RIGHT || b == SDL_GAMEPAD_BUTTON_DPAD_DOWN) {
+                sStartSelectCursor = (sStartSelectCursor + 1) % 3;
             } else if (b == SDL_GAMEPAD_BUTTON_SOUTH) {
-                if (sStartSelectCursor == 0) {
-                    sStartSelectOpen = false;
-                    input_owner();
-                    PortInput_Swallow();
-                } else if (sStartSelectCursor == 1) {
-                    sStartSelectOpen = false;
-                    set_open(true);
-                } else {
-                    sStartSelectOpen = false;
-                    input_owner();
-                    Ui_QuitAsk();
-                }
+                start_select_activate();
             }
             return 1;
         }
@@ -3255,29 +3250,50 @@ static bool frame_build(void) {
     if (sStartSelectOpen) {
         ImGuiIO &io = ImGui::GetIO();
         ImDrawList *dl = ImGui::GetForegroundDrawList();
-        const float w = io.DisplaySize.x * 0.68f < 560.0f ? io.DisplaySize.x * 0.68f : 560.0f;
-        const float h = 300.0f;
-        const ImVec2 p((io.DisplaySize.x - w) * 0.5f, (io.DisplaySize.y - h) * 0.5f);
-        const ImVec2 q(p.x + w, p.y + h);
-        dl->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(0, 0, 0, 145));
-        dl->AddRectFilled(p, q, IM_COL32(12, 18, 34, 248), 15.0f);
-        dl->AddRect(p, q, IM_COL32(220, 158, 73, 245), 15.0f, 0, 2.0f);
-        dl->AddRectFilled(p, ImVec2(q.x, p.y + 5.0f), IM_COL32(235, 169, 79, 255), 15.0f);
-        dl->AddText(ImVec2(p.x + 34.0f, p.y + 24.0f), IM_COL32(255, 244, 222, 255), "MENU");
-        dl->AddText(ImVec2(p.x + 34.0f, p.y + 52.0f), IM_COL32(172, 188, 211, 255), "START + SELECT");
-        const char *labels[3] = {"CONTINUAR", "AJUSTES", "VOLVER AL LAUNCHER"};
+        const float size = io.DisplaySize.y < io.DisplaySize.x ? io.DisplaySize.y : io.DisplaySize.x;
+        const ImVec2 center(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.53f);
+        const float orbit = size * 0.275f;
+        const float ring = size * 0.34f;
+        const float cardRadius = size * 0.105f;
+        const char *labels[3] = {"CONTINUAR", "AJUSTES", "VOLVER AL\nLAUNCHER"};
+
+        dl->AddRectFilled(ImVec2(0.0f, 0.0f), io.DisplaySize, IM_COL32(3, 7, 18, 178));
+        dl->AddCircleFilled(center, ring + size * 0.035f, IM_COL32(7, 16, 34, 218), 72);
+        dl->AddCircle(center, ring + size * 0.035f, IM_COL32(196, 133, 58, 150), 72, size * 0.004f);
+        dl->AddCircle(center, ring, IM_COL32(226, 171, 89, 100), 72, size * 0.0025f);
+        dl->AddText(ImVec2(size * 0.055f, size * 0.045f), IM_COL32(255, 231, 180, 255), "MENU DE JUEGO");
+        dl->AddText(ImVec2(size * 0.055f, size * 0.085f), IM_COL32(166, 187, 218, 255), "START + SELECT");
+
         for (int i = 0; i < 3; i++) {
-            float y = p.y + 100.0f + (float)i * 54.0f;
-            ImVec2 a(p.x + 24.0f, y), b(q.x - 24.0f, y + 44.0f);
-            if (i == sStartSelectCursor) {
-                dl->AddRectFilled(a, b, IM_COL32(151, 82, 32, 230), 7.0f);
-                dl->AddRectFilled(a, ImVec2(a.x + 4.0f, b.y), IM_COL32(255, 202, 108, 255), 3.0f);
+            const ImVec2 slot = start_select_slot_center(i);
+            const bool selected = i == sStartSelectCursor;
+            const float radius = cardRadius * (selected ? 1.22f : 0.94f);
+            const ImU32 outer = selected ? IM_COL32(255, 198, 91, 255) : IM_COL32(115, 139, 174, 210);
+            const ImU32 fill = selected ? IM_COL32(118, 61, 25, 248) : IM_COL32(17, 31, 55, 242);
+            dl->AddCircleFilled(slot, radius + size * 0.018f, IM_COL32(0, 0, 0, 115), 64);
+            dl->AddCircleFilled(slot, radius, fill, 64);
+            dl->AddCircle(slot, radius, outer, 64, selected ? size * 0.009f : size * 0.004f);
+            dl->AddCircle(slot, radius - size * 0.012f, selected ? IM_COL32(255, 225, 155, 190) : IM_COL32(88, 112, 147, 145), 64, size * 0.0025f);
+
+            const float fontSize = size * (selected ? 0.033f : 0.027f);
+            const ImVec2 textSize = ImGui::GetFont()->CalcTextSizeA(fontSize, FLT_MAX, radius * 1.55f, labels[i]);
+            const ImVec2 textPos(slot.x - textSize.x * 0.5f, slot.y - textSize.y * 0.5f);
+            dl->AddText(ImGui::GetFont(), fontSize, ImVec2(textPos.x + size * 0.002f, textPos.y + size * 0.002f),
+                        IM_COL32(0, 0, 0, 190), labels[i], NULL, radius * 1.55f);
+            dl->AddText(ImGui::GetFont(), fontSize, textPos,
+                        selected ? IM_COL32(255, 247, 220, 255) : IM_COL32(203, 216, 235, 255), labels[i], NULL, radius * 1.55f);
+            if (selected) {
+                dl->AddCircleFilled(ImVec2(slot.x, slot.y - radius - size * 0.035f), size * 0.009f,
+                                    IM_COL32(255, 211, 119, 255), 24);
             }
-            dl->AddText(ImVec2(a.x + 20.0f, y + 12.0f),
-                        i == sStartSelectCursor ? IM_COL32(255, 247, 228, 255) : IM_COL32(215, 224, 239, 255), labels[i]);
         }
-        dl->AddText(ImVec2(p.x + 30.0f, q.y - 28.0f), IM_COL32(165, 180, 202, 255),
-                    "A / ENTER: SELECCIONAR     B / ESC: VOLVER");
+
+        const char *help = "IZQ / DER: GIRAR     A / ENTER: ELEGIR     B / ESC: VOLVER";
+        const float helpSize = size * 0.025f;
+        const ImVec2 helpExtent = ImGui::GetFont()->CalcTextSizeA(helpSize, FLT_MAX, io.DisplaySize.x * 0.92f, help);
+        dl->AddText(ImGui::GetFont(), helpSize,
+                    ImVec2((io.DisplaySize.x - helpExtent.x) * 0.5f, io.DisplaySize.y - helpExtent.y - size * 0.045f),
+                    IM_COL32(181, 197, 220, 255), help, NULL, io.DisplaySize.x * 0.92f);
     }
 
     UiA11y_End(); // (what the window's focus is on, said; the windows after this one are not read)
