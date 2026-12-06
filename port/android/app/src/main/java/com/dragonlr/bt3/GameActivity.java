@@ -24,6 +24,7 @@ import org.libsdl.app.SDLActivity;
 public class GameActivity extends SDLActivity {
     private TouchControls touchControls;
     private HorizontalScrollView touchEditorToolbar;
+    private TextView touchEditorVisibilityButton;
 
     static native boolean nativeRunning();
     static native boolean nativeSettingsOpen();
@@ -110,9 +111,13 @@ public class GameActivity extends SDLActivity {
 
             addEditorAction(actions, "−", () -> touchControls.resizeSelected(-1));
             addEditorAction(actions, "+", () -> touchControls.resizeSelected(1));
-            addEditorAction(actions, touchControls.areControlsEnabled() ? "Ocultar" : "Mostrar",
-                    () -> {
+            touchEditorVisibilityButton = addEditorAction(actions,
+                    touchControls.areControlsEnabled() ? "Ocultar" : "Mostrar", () -> {
                         touchControls.toggleControlsEnabled();
+                        if (touchEditorVisibilityButton != null) {
+                            touchEditorVisibilityButton.setText(
+                                    touchControls.areControlsEnabled() ? "Ocultar" : "Mostrar");
+                        }
                         Toast.makeText(this, touchControls.areControlsEnabled()
                                 ? "Controles táctiles visibles." : "Controles táctiles ocultos.",
                                 Toast.LENGTH_SHORT).show();
@@ -187,7 +192,7 @@ public class GameActivity extends SDLActivity {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
-    private void addEditorAction(LinearLayout row, String label, Runnable action) {
+    private TextView addEditorAction(LinearLayout row, String label, Runnable action) {
         TextView button = new TextView(this);
         button.setText(label);
         button.setTextColor(0xFFFFCF50);
@@ -208,6 +213,7 @@ public class GameActivity extends SDLActivity {
                 LinearLayout.LayoutParams.WRAP_CONTENT, dp(44));
         params.setMargins(dp(3), 0, dp(3), 0);
         row.addView(button, params);
+        return button;
     }
 
     private void closeTouchEditor() {
@@ -216,6 +222,7 @@ public class GameActivity extends SDLActivity {
             mLayout.removeView(touchEditorToolbar);
             touchEditorToolbar = null;
         }
+        touchEditorVisibilityButton = null;
         Toast.makeText(this, "Distribución de controles guardada.", Toast.LENGTH_SHORT).show();
     }
 
