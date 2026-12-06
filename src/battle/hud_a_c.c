@@ -54,6 +54,9 @@ extern s32 BtlCharApi_GetButtonIcon(BtlTechChr *chr, s32 cmd);
 #ifdef PORT
 extern int Port_HudSwap(void);
 extern void Port_GsMarker(s32 marker);
+/* Same widescreen marker values used by the native combo HUD (hud_c_b.c). */
+#define PORT_2D_LEFT 0x10
+#define PORT_2D_RIGHT 0x11
 #define HUD_SKILL_SCREEN(side) ((side) ^ Port_HudSwap())
 #else
 #define HUD_SKILL_SCREEN(side) (side)
