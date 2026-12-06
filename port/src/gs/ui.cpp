@@ -2961,73 +2961,60 @@ static void build(void) {
             ImGui::Separator();
         }
         update_panel();
-        if (!sSsFocused) {
-        {   // the sections, two rows of five plates: a finger resting on one points at it, lifting it chooses it
-            const int cols = 5;
-            const float gap = U(8.0f), ch = touchMode ? U(54.0f) : U(40.0f);
-            const float cw = (ImGui::GetContentRegionAvail().x - gap * (float)(cols - 1)) / (float)cols;
-            const ImVec2 origin = ImGui::GetCursorScreenPos();
-            ImDrawList *sd = ImGui::GetWindowDrawList();
-            for (int n = 0; n < 10; n++) {
-                const ImVec2 pa(origin.x + (cw + gap) * (float)(n % cols), origin.y + (ch + gap) * (float)(n / cols));
-                const ImVec2 pb(pa.x + cw, pa.y + ch);
-                const float sl = ch * 0.28f;
-                ImGui::SetCursorScreenPos(pa);
-                ImGui::PushID(n);
-                if (ImGui::InvisibleButton("section", ImVec2(cw, ch))) {
-                    sTab = n;
-                    sForceTab = -1;
-                }
-                const bool on = sTab == n, point = ImGui::IsItemHovered() || ImGui::IsItemActive();
-                const ImVec2 poly[4] = {ImVec2(pa.x + sl, pa.y), ImVec2(pb.x, pa.y), ImVec2(pb.x - sl, pb.y), ImVec2(pa.x, pb.y)};
-                sd->AddConvexPolyFilled(poly, 4, on ? IM_COL32(151, 197, 91, 255) : point ? IM_COL32(74, 124, 62, 235) : IM_COL32(30, 62, 40, 225));
-                if (on || point) sd->AddPolyline(poly, 4, IM_COL32(226, 246, 180, 255), ImDrawFlags_Closed, U(2.0f));
-                const ImVec2 ts = ImGui::CalcTextSize(sectionNames[n]);
-                sd->AddText(ImVec2((pa.x + pb.x - ts.x) * 0.5f, (pa.y + pb.y - ts.y) * 0.5f),
-                            on ? IM_COL32(18, 39, 23, 255) : IM_COL32(224, 239, 202, 255), sectionNames[n]);
-                ImGui::PopID();
-            }
-            ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + (ch + gap) * 2.0f));
-            ImGui::Dummy(ImVec2(0.0f, 0.0f));
-        }
-        }
-        {   // a new section starts on its first page
+        {   // The left navigation owns both section and page selection; the right side is reserved for settings.
             static int lastTab = -1;
             if (lastTab != sTab) { sPage = 0; lastTab = sTab; }
             if (sPage >= kSetPages[sTab].count) { sPage = 0; }
         }
         ImGui::BeginChild("settings_layout", ImVec2(0.0f, -ImGui::GetFrameHeightWithSpacing() - ImGui::GetStyle().ItemSpacing.y),
                           ImGuiChildFlags_NavFlattened);
-        ImGui::BeginChild("settings_pages", ImVec2(panelW * 0.27f, 0.0f), ImGuiChildFlags_NavFlattened);
-        {   // the pages of the section: plates like the START + SELECT menu's; a finger resting on one points at it
+        ImGui::BeginChild("settings_pages", ImVec2(panelW * 0.30f, 0.0f), ImGuiChildFlags_NavFlattened | ImGuiChildFlags_Borders);
+        {   // One vertical menu, matching the angular plates of START + SELECT.
             ImDrawList *pd = ImGui::GetWindowDrawList();
-            const float ph = touchMode ? U(66.0f) : U(52.0f);
-            ImGui::TextColored(ImVec4(0.72f, 0.88f, 0.46f, 1.0f), "%s", sectionNames[sTab]);
+            const float categoryH = touchMode ? U(52.0f) : U(42.0f);
+            const float pageH = touchMode ? U(46.0f) : U(36.0f);
+            const float w = ImGui::GetContentRegionAvail().x;
+            ImGui::TextColored(ImVec4(0.72f, 0.88f, 0.46f, 1.0f), "CATEGORIAS");
             ImGui::Spacing();
-            for (int n = 0; n < kSetPages[sTab].count; n++) {
-                const float w = ImGui::GetContentRegionAvail().x;
-                const ImVec2 pa = ImGui::GetCursorScreenPos(), pb(pa.x + w, pa.y + ph);
-                const float sl = ph * 0.22f;
-                ImGui::PushID(1000 + n);
-                if (ImGui::InvisibleButton("page", ImVec2(w, ph))) { sPage = n; }
-                const bool on = sPage == n, point = ImGui::IsItemHovered() || ImGui::IsItemActive();
+            for (int n = 0; n < 10; n++) {
+                const ImVec2 pa = ImGui::GetCursorScreenPos(), pb(pa.x + w, pa.y + categoryH);
+                const float sl = categoryH * 0.20f;
+                ImGui::PushID(2000 + n);
+                if (ImGui::InvisibleButton("section", ImVec2(w, categoryH))) {
+                    if (sTab != n) sPage = 0;
+                    sTab = n;
+                    sForceTab = -1;
+                }
+                const bool on = sTab == n, point = ImGui::IsItemHovered() || ImGui::IsItemActive();
                 const ImVec2 poly[4] = {ImVec2(pa.x + sl, pa.y), ImVec2(pb.x, pa.y), ImVec2(pb.x - sl, pb.y), ImVec2(pa.x, pb.y)};
                 pd->AddConvexPolyFilled(poly, 4, on ? IM_COL32(151, 197, 91, 255) : point ? IM_COL32(74, 124, 62, 235) : IM_COL32(30, 62, 40, 225));
                 if (on || point) pd->AddPolyline(poly, 4, IM_COL32(226, 246, 180, 255), ImDrawFlags_Closed, U(2.0f));
-                if (on) pd->AddRectFilled(ImVec2(pa.x - U(7.0f), pa.y), ImVec2(pa.x - U(2.0f), pb.y), IM_COL32(226, 246, 180, 255));
-                char num[8];
-                snprintf(num, sizeof(num), "%02d", n + 1);
-                pd->AddText(ImVec2(pa.x + sl + U(10.0f), pa.y + (ph - ImGui::GetTextLineHeight()) * 0.5f),
-                            on ? IM_COL32(35, 58, 29, 220) : IM_COL32(154, 184, 137, 220), num);
-                pd->PushClipRect(ImVec2(pa.x + sl + U(44.0f), pa.y), ImVec2(pb.x - U(6.0f), pb.y), true);
-                pd->AddText(ImVec2(pa.x + sl + U(44.0f), pa.y + (ph - ImGui::GetTextLineHeight()) * 0.5f),
-                            on ? IM_COL32(18, 39, 23, 255) : IM_COL32(224, 239, 202, 255), kSetPages[sTab].names[n]);
-                pd->PopClipRect();
+                const ImVec2 ts = ImGui::CalcTextSize(sectionNames[n]);
+                pd->AddText(ImVec2(pa.x + sl + U(8.0f), pa.y + (categoryH - ts.y) * 0.5f),
+                            on ? IM_COL32(18, 39, 23, 255) : IM_COL32(224, 239, 202, 255), sectionNames[n]);
                 ImGui::PopID();
+                if (on) {
+                    ImGui::Indent(U(10.0f));
+                    for (int page = 0; page < kSetPages[n].count; page++) {
+                        const ImVec2 qa = ImGui::GetCursorScreenPos(), qb(qa.x + ImGui::GetContentRegionAvail().x, qa.y + pageH);
+                        ImGui::PushID(3000 + page);
+                        if (ImGui::InvisibleButton("page", ImVec2(ImGui::GetContentRegionAvail().x, pageH))) sPage = page;
+                        const bool selected = sPage == page, hovered = ImGui::IsItemHovered() || ImGui::IsItemActive();
+                        pd->AddRectFilled(qa, qb, selected ? IM_COL32(82, 119, 58, 230) : hovered ? IM_COL32(48, 83, 48, 220) : IM_COL32(20, 43, 29, 210), U(4.0f));
+                        if (selected) pd->AddRectFilled(qa, ImVec2(qa.x + U(4.0f), qb.y), IM_COL32(226, 246, 180, 255));
+                        pd->PushClipRect(qa, qb, true);
+                        pd->AddText(ImVec2(qa.x + U(10.0f), qa.y + (pageH - ImGui::GetTextLineHeight()) * 0.5f),
+                                    selected ? IM_COL32(236, 248, 216, 255) : IM_COL32(184, 205, 164, 255), kSetPages[n].names[page]);
+                        pd->PopClipRect();
+                        ImGui::PopID();
+                    }
+                    ImGui::Unindent(U(10.0f));
+                }
+                ImGui::Spacing();
             }
         }
         ImGui::EndChild();
-        ImGui::SameLine(0.0f, U(14.0f));
+        ImGui::SameLine(0.0f, U(12.0f));
         ImGui::BeginChild("settings_content", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders);
         ImGui::TextColored(ImVec4(0.76f, 0.90f, 0.53f, 1.0f), "%s", kSetPages[sTab].names[sPage]);
         ImGui::TextDisabled("%s  /  %s", sectionNames[sTab], sectionHints[sTab]);
