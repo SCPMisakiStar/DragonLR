@@ -596,6 +596,8 @@ void Hud_SlideIn(f32 seconds) {
 /* Updates and draws the parts that are switched on. Mode 7 shows only the caption part. While a replay is played
    gHud->replayMode picks what happens: 0 updates everything and draws only the caption part, 1 draws everything
    but the caption part, 2 only updates. */
+extern void HudSkillPanel_Draw(void);
+
 void Hud_Draw(void) {
     Vu0Cur_ResetStack();
     Vu0Cur_LoadIdentity();
@@ -796,5 +798,6 @@ void Hud_Draw(void) {
         PortTbo_SparSign();
     }
 #endif
+    HudSkillPanel_Draw();
     Hud_ClearTexMarks();
 }
