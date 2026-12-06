@@ -1488,10 +1488,10 @@ int Ui_Event(const SDL_Event *ev) {
                 ss_cursor_move(-1);
             } else if (ev->key.scancode == SDL_SCANCODE_DOWN) {
                 ss_cursor_move(1);
-            } else if (ev->key.scancode == SDL_SCANCODE_LEFT || ev->key.scancode == SDL_SCANCODE_Q || ev->key.scancode == SDL_SCANCODE_PAGEUP) {
-                ss_tab_move(-1);
-            } else if (ev->key.scancode == SDL_SCANCODE_RIGHT || ev->key.scancode == SDL_SCANCODE_E || ev->key.scancode == SDL_SCANCODE_PAGEDOWN) {
-                ss_tab_move(1);
+            } else if (ev->key.scancode == SDL_SCANCODE_LEFT || ev->key.scancode == SDL_SCANCODE_Q ||
+                       ev->key.scancode == SDL_SCANCODE_PAGEUP || ev->key.scancode == SDL_SCANCODE_RIGHT ||
+                       ev->key.scancode == SDL_SCANCODE_E || ev->key.scancode == SDL_SCANCODE_PAGEDOWN) {
+                // The redesigned pause screen has no horizontal section strip.
             } else if (ev->key.scancode == SDL_SCANCODE_RETURN || ev->key.scancode == SDL_SCANCODE_SPACE) {
                 start_select_activate();
             }
@@ -1507,10 +1507,9 @@ int Ui_Event(const SDL_Event *ev) {
                 ss_cursor_move(-1);
             } else if (b == SDL_GAMEPAD_BUTTON_DPAD_DOWN) {
                 ss_cursor_move(1);
-            } else if (b == SDL_GAMEPAD_BUTTON_DPAD_LEFT || b == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) {
-                ss_tab_move(-1);
-            } else if (b == SDL_GAMEPAD_BUTTON_DPAD_RIGHT || b == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) {
-                ss_tab_move(1);
+            } else if (b == SDL_GAMEPAD_BUTTON_DPAD_LEFT || b == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER ||
+                       b == SDL_GAMEPAD_BUTTON_DPAD_RIGHT || b == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) {
+                // The redesigned pause screen has no horizontal section strip.
             } else if (b == SDL_GAMEPAD_BUTTON_SOUTH) {
                 start_select_activate();
             }
