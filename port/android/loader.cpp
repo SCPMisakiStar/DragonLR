@@ -18,6 +18,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/mman.h>
+#include <fcntl.h>
+#include <signal.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -31,6 +33,63 @@
 namespace {
 
 std::atomic<bool> sGameRunning(false);
+
+const char *signal_name(int value) {
+    switch (value) {
+        case SIGSEGV: return "SIGSEGV";
+        case SIGABRT: return "SIGABRT";
+        case SIGBUS: return "SIGBUS";
+        case SIGILL: return "SIGILL";
+        case SIGFPE: return "SIGFPE";
+        default: return "SIGNAL";
+    }
+}
+
+void crash_signal_handler(int value, siginfo_t *info, void *) {
+    // Keep this handler allocation-free and use only write(), which is signal-safe.
+    const char prefix[] = "\n\n=== FALLO NATIVO FATAL ===\nSenal: ";
+    (void)write(STDERR_FILENO, prefix, sizeof(prefix) - 1);
+    const char *name = signal_name(value);
+    size_t length = 0;
+    while (name[length] != '\0') ++length;
+    (void)write(STDERR_FILENO, name, length);
+    const char pidLabel[] = "\nPID: ";
+    (void)write(STDERR_FILENO, pidLabel, sizeof(pidLabel) - 1);
+    char digits[24];
+    unsigned long pid = (unsigned long)getpid();
+    size_t used = 0;
+    do { digits[used++] = (char)('0' + pid % 10); pid /= 10; } while (pid && used < sizeof(digits));
+    while (used) (void)write(STDERR_FILENO, &digits[--used], 1);
+    const char codeLabel[] = "\nCodigo: ";
+    (void)write(STDERR_FILENO, codeLabel, sizeof(codeLabel) - 1);
+    unsigned long code = info != NULL ? (unsigned long)info->si_code : 0;
+    used = 0;
+    do { digits[used++] = (char)('0' + code % 10); code /= 10; } while (code && used < sizeof(digits));
+    while (used) (void)write(STDERR_FILENO, &digits[--used], 1);
+    const char addressLabel[] = "\nDireccion: 0x";
+    (void)write(STDERR_FILENO, addressLabel, sizeof(addressLabel) - 1);
+    static const char hex[] = "0123456789abcdef";
+    uintptr_t address = info != NULL ? (uintptr_t)info->si_addr : 0;
+    char encoded[sizeof(address) * 2];
+    for (size_t i = 0; i < sizeof(address) * 2; ++i) {
+        encoded[sizeof(address) * 2 - 1 - i] = hex[address & 15];
+        address >>= 4;
+    }
+    (void)write(STDERR_FILENO, encoded, sizeof(encoded));
+    const char tail[] = "\nAndroid debe conservar la tombstone del proceso con la traza nativa.\n";
+    (void)write(STDERR_FILENO, tail, sizeof(tail) - 1);
+    // SA_RESETHAND restores the default action. Returning lets the fault recur so
+    // Android's debuggerd can collect its normal native tombstone and backtrace.
+}
+
+void install_crash_handlers() {
+    const int signals[] = {SIGSEGV, SIGABRT, SIGBUS, SIGILL, SIGFPE};
+    struct sigaction action = {};
+    action.sa_sigaction = crash_signal_handler;
+    sigemptyset(&action.sa_mask);
+    action.sa_flags = SA_SIGINFO | SA_RESETHAND;
+    for (int value : signals) sigaction(value, &action, NULL);
+}
 using UiOpenFunction = int (*)(void);
 std::atomic<UiOpenFunction> sUiOpenFunction(nullptr);
 
@@ -326,12 +385,21 @@ int main(int, char **) {
     if (chdir(root.c_str()) != 0) {
         return fail("No se puede abrir la carpeta de la app.");
     }
-    if (freopen((root + "bt3.log").c_str(), "w", stderr) != NULL) {
-        setvbuf(stderr, NULL, _IONBF, 0);
-        dup2(fileno(stderr), STDOUT_FILENO);
-        setvbuf(stdout, NULL, _IOLBF, 0);
+    const std::string diagnosticPath = activity_extra("dragonlr.diagnostic.path");
+    const std::string logPath = diagnosticPath.empty() ? root + "bt3.log" : diagnosticPath;
+    int logFd = open(logPath.c_str(), O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
+    if (logFd >= 0) {
+        dup2(logFd, STDERR_FILENO);
+        dup2(logFd, STDOUT_FILENO);
+        close(logFd);
     }
+    setvbuf(stderr, NULL, _IONBF, 0);
+    setvbuf(stdout, NULL, _IONBF, 0);
+    install_crash_handlers();
+    fprintf(stderr, "\n=== MOTOR NATIVO / PROCESO :game ===\n");
     fprintf(stderr, "bt3: Android, data in %s\n", root.c_str());
+    fprintf(stderr, "bt3: registro unificado: %s\n", logPath.c_str());
+    fprintf(stderr, "bt3: PID=%ld\n", (long)getpid());
     if (!copy_asset("bt3.dat", root + "bt3.dat") || !copy_asset("bt3.mem", root + "bt3.mem")) {
         return fail("Faltan archivos dentro de la app (bt3.dat / bt3.mem).");
     }
@@ -384,9 +452,11 @@ int main(int, char **) {
     static char name[] = "bt3";
     static char *argv[] = {name, NULL};
     sGameRunning = true;
+    fprintf(stderr, "bt3: entrando en Port_AndroidMain\n");
     int result = run(1, argv);
     sGameRunning = false;
     sUiOpenFunction.store(nullptr, std::memory_order_release);
-    fprintf(stderr, "bt3: the game ended (%d)\n", result);
+    fprintf(stderr, "bt3: Port_AndroidMain retorno con codigo %d\n", result);
+    fprintf(stderr, "=== FIN NORMAL DEL MOTOR NATIVO ===\n");
     _exit(result); // the library cannot be started a second time in the same process
 }
