@@ -4,6 +4,8 @@
 #include "sys/pad.h"
 #ifdef PORT
 #include <SDL3/SDL.h>
+#include <stddef.h>
+#include <string.h>
 #endif
 
 /*
