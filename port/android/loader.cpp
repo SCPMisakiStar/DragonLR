@@ -281,6 +281,26 @@ extern "C" JNIEXPORT void JNICALL Java_com_dragonlr_bt3_GameActivity_nativeAxis(
     }
 }
 
+/* The Start + Select overlay returns to the Android launcher without terminating its process. */
+extern "C" void PortLauncher_Return(void) {
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    jobject activity = (jobject)SDL_GetAndroidActivity();
+    if (env == NULL || activity == NULL) return;
+
+    jclass activityClass = env->GetObjectClass(activity);
+    jmethodID returnToLauncher = activityClass != NULL
+            ? env->GetMethodID(activityClass, "returnToLauncher", "()V") : NULL;
+    if (returnToLauncher != NULL) {
+        env->CallVoidMethod(activity, returnToLauncher);
+    }
+    if (env->ExceptionCheck()) {
+        env->ExceptionDescribe();
+        env->ExceptionClear();
+    }
+    if (activityClass != NULL) env->DeleteLocalRef(activityClass);
+    env->DeleteLocalRef(activity);
+}
+
 // The launcher performs the one-time extraction before adding an ISO to its library.
 extern "C" JNIEXPORT void JNICALL Java_com_dragonlr_bt3_LauncherActivity_nativeStartExtraction(
         JNIEnv *env, jclass, jstring root, jstring iso, jstring installName, jstring diagnosticPath) {
