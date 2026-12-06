@@ -277,8 +277,31 @@ u32 BtlInput_MergeStick(BtlInputChr *chr, u32 buttons, u8 *stick) {
 u32 BtlInput_BuildCommands(BtlInputChr *chr, u32 held, u32 prev) {
     BtlCharInput *in = &chr->input;
     u32 cmd = 0;
-    u32 released = ~held & prev;
-    u32 pressed = held & ~prev;
+    u32 rawPressed = held & ~prev;
+    u32 released;
+    u32 pressed;
+
+    /*
+     * When the modern panel owns the controls, translate the raw button presses
+     * first, then hide those buttons from the original command builder. This
+     * prevents their normal Rush / Dash / Guard / Blast commands from leaking
+     * through alongside the selected technique.
+     */
+    if (BtlInput_IsModernPanelInput(chr, held)) {
+        u32 panelButtons = BTLB_RUSH | BTLB_DASH | BTLB_GUARD | BTLB_BLAST | BTLB_ASCEND;
+
+        if (rawPressed & BTLB_BLAST) cmd |= BTLC_CHARGE_BLAST;
+        if (rawPressed & BTLB_RUSH) cmd |= BTLC_CHARGE_BLAST_U;
+        if (rawPressed & BTLB_ASCEND) cmd |= BTLC_CHARGE_BLAST_D;
+        if (rawPressed & BTLB_GUARD) cmd |= BTLC_CHARGE_GUARD;
+        if (rawPressed & BTLB_DASH) cmd |= BTLC_CHARGE_GUARD_U;
+
+        held &= ~panelButtons;
+        prev &= ~panelButtons;
+    }
+
+    pressed = held & ~prev;
+    released = ~held & prev;
 
     if (held & BTLB_DASH) {
         u32 charge = held & BTLB_CHARGE;
@@ -356,23 +379,8 @@ u32 BtlInput_BuildCommands(BtlInputChr *chr, u32 held, u32 prev) {
      *   L1 + Cross    = Skill 2 (slot 1)
      * The old virtual CHARGE mapping is retained for CPU fighters.
      */
-    if (BtlInput_IsModernPanelInput(chr, held)) {
-        if (pressed & BTLB_BLAST) {
-            cmd |= BTLC_CHARGE_BLAST;
-        }
-        if (pressed & BTLB_RUSH) {
-            cmd |= BTLC_CHARGE_BLAST_U;
-        }
-        if (pressed & BTLB_ASCEND) {
-            cmd |= BTLC_CHARGE_BLAST_D;
-        }
-        if (pressed & BTLB_GUARD) {
-            cmd |= BTLC_CHARGE_GUARD;
-        }
-        if (pressed & BTLB_DASH) {
-            cmd |= BTLC_CHARGE_GUARD_U;
-        }
-    } else if (BtlInput_UseModernModifier(chr) && chr->injectOn && (held & BTLB_CHARGE)) {
+    if (!BtlInput_IsModernPanelInput(chr, held) &&
+        BtlInput_UseModernModifier(chr) && chr->injectOn && (held & BTLB_CHARGE)) {
         /* AI virtual pad: preserve its original L2 + Triangle / Circle commands. */
         if (pressed & BTLB_BLAST) {
             if (held & BTLB_DOWN) {
@@ -892,6 +900,8 @@ void BtlInput_ClearFrameBits(BtlInputChr *chr) {
 s32 BtlInput_TestAction(BtlInputChr *chr, s32 id, s32 want) {
     s32 invert = want == 0;
     s32 result;
+    s32 modernPanel = BtlInput_IsModernPanelInput(
+        chr, BtlInput_IsHeld(chr, BTLB_LOCKON) ? BTLB_LOCKON : 0);
 
     BtlInput_SetFrameBit(chr, id, want);
     /*
@@ -899,21 +909,21 @@ s32 BtlInput_TestAction(BtlInputChr *chr, s32 id, s32 want) {
      * also triggering their normal movement / melee / guard actions. The
      * five technique action IDs (108..110, 113..114) remain available.
      */
-    if (BtlInput_IsModernPanelInput(chr, BtlInput_IsHeld(chr, BTLB_LOCKON) ? BTLB_LOCKON : 0)) {
+    if (modernPanel) {
         switch (id) {
         /* R1 / ASCEND movement and double-tap actions. */
-        case 8: case 9: case 10: case 11: case 15: case 16:
+        case 8: case 9: case 10: case 15:
         /* Cross / DASH actions. */
         case 7: case 20: case 21: case 22: case 23: case 24:
         case 25: case 26: case 27: case 28: case 42: case 92: case 93:
         /* Circle / GUARD actions. */
         case 29: case 30: case 31: case 32: case 33: case 34: case 35:
-        case 36: case 37: case 39: case 43: case 44: case 49: case 50:
+        case 36: case 37: case 39: case 43: case 44: case 49:
         case 81: case 84: case 87: case 96:
         /* Square / RUSH actions. */
         case 38: case 52: case 53: case 54: case 55: case 56: case 57:
         case 58: case 59: case 60: case 61: case 62: case 63: case 64:
-        case 65: case 74: case 75: case 76: case 79: case 82: case 85:
+        case 74: case 75: case 76: case 79: case 82: case 85:
         /* Triangle / BLAST actions. */
         case 47: case 48: case 66: case 68: case 69: case 70: case 71:
         case 77: case 78: case 80: case 83: case 86: case 88: case 89:
@@ -986,26 +996,26 @@ s32 BtlInput_TestAction(BtlInputChr *chr, s32 id, s32 want) {
         }
         break;
     case 12:
-        if (!BtlInput_IsHeld(chr, BTLB_ASCEND)) {
+        if (modernPanel || !BtlInput_IsHeld(chr, BTLB_ASCEND)) {
             result = BtlInput_IsHeld(chr, BTLB_DESCEND);
         }
         break;
     case 14:
-        if (!BtlInput_IsHeld(chr, BTLB_ASCEND)) {
+        if (modernPanel || !BtlInput_IsHeld(chr, BTLB_ASCEND)) {
             result = BtlInput_IsPressed(chr, BTLB_DESCEND);
         }
         break;
     case 11:
-        result = !BtlInput_IsHeld(chr, BTLB_ASCEND) || BtlInput_IsHeld(chr, BTLB_DESCEND);
+        result = modernPanel || !BtlInput_IsHeld(chr, BTLB_ASCEND) || BtlInput_IsHeld(chr, BTLB_DESCEND);
         break;
     case 13:
-        result = !BtlInput_IsHeld(chr, BTLB_DESCEND) || BtlInput_IsHeld(chr, BTLB_ASCEND);
+        result = !BtlInput_IsHeld(chr, BTLB_DESCEND) || (BtlInput_IsHeld(chr, BTLB_ASCEND) && !modernPanel);
         break;
     case 15:
         result = BtlInput_IsPressed(chr, BTLB_ASCEND_TAP2);
         break;
     case 16:
-        result = !BtlInput_IsHeld(chr, BTLB_ASCEND);
+        result = modernPanel || !BtlInput_IsHeld(chr, BTLB_ASCEND);
         break;
     case 17:
         result = BtlInput_IsPressed(chr, BTLB_DESCEND_TAP2);
@@ -1178,7 +1188,7 @@ s32 BtlInput_TestAction(BtlInputChr *chr, s32 id, s32 want) {
         }
         break;
     case 65:
-        result = !BtlInput_IsHeld(chr, BTLB_RUSH);
+        result = modernPanel || !BtlInput_IsHeld(chr, BTLB_RUSH);
         break;
     case 66:
         if (!BtlInput_IsHeld(chr, BTLB_DIR_MASK | BTLB_RUSH)) {
@@ -1307,7 +1317,7 @@ s32 BtlInput_TestAction(BtlInputChr *chr, s32 id, s32 want) {
         break;
     case 67:
     case 91:
-        result = !BtlInput_IsHeld(chr, BTLB_BLAST);
+        result = modernPanel || !BtlInput_IsHeld(chr, BTLB_BLAST);
         break;
     case 99:
         if (BtlInput_GetNotHeldFrames(chr, 15) < 30) {
