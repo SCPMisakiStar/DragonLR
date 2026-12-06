@@ -1226,8 +1226,10 @@ enum { SS_CONTINUE = -1, SS_LAUNCHER = -2 }; // (an action of 0 or more opens th
 struct SsEntry { const char *label, *hint, *desc; int action; };
 static const SsEntry kSsPause[] = {
     {"CONTINUAR", "REGRESAR AL JUEGO", "Cierra el menu y vuelve a la partida justo donde la dejaste.", SS_CONTINUE},
-    {"AJUSTES", "CONFIGURACION DEL JUEGO", "Abre la ventana de ajustes en la seccion de video: pantalla, resolucion y renderizado.", 0},
-    {"VOLVER AL LAUNCHER", "SALIR A DRAGONLR", "Cierra la partida y regresa al lanzador de DragonLR.", SS_LAUNCHER},
+    {"OPCIONES", "CONFIGURACION DEL JUEGO", "Abre las opciones generales del juego.", 0},
+    {"CONTROLES", "CONFIGURAR ENTRADAS", "Configura el mando, los botones, los sticks y la vibracion.", 4},
+    {"MODS", "CONTENIDO DE LA COMUNIDAD", "Administra los mods instalados.", 8},
+    {"SALIR", "VOLVER AL LAUNCHER", "Cierra la partida y regresa al lanzador de DragonLR.", SS_LAUNCHER},
 };
 static const SsEntry kSsSettings[] = {
     {"VIDEO", "PANTALLA Y RENDERIZADO", "Resolucion interna, formato de pantalla, sincronizacion vertical y renderizador.", 0},
