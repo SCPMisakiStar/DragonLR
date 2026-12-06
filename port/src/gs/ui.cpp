@@ -1666,6 +1666,22 @@ static const char *pad_source_name(int src) {
     return other;
 }
 
+// The settings window: each of the ten sections is split into pages ("apartados"); the left list picks the page and the
+// tab function of the section draws only that page's controls (if (sPage == n) { ... }).
+static int sPage;
+static const struct { int count; const char *names[5]; } kSetPages[10] = {
+    {5, {"PANTALLA", "RENDIMIENTO", "DISPOSITIVO", "MOVIMIENTO E INTERFAZ", "INFORMACION Y TEXTURAS"}},
+    {2, {"EFECTOS VISUALES", "BRILLO Y DESENFOQUE"}},
+    {2, {"VOLUMEN", "OPCIONES DE AUDIO"}},
+    {3, {"IDIOMA", "FUENTES", "HUD Y MENUS"}},
+    {2, {"COMBATE", "ASIGNACION DE BOTONES"}},
+    {2, {"VELOCIDAD DEL JUEGO", "DESBLOQUEAR TODO"}},
+    {3, {"ACTUALIZACIONES", "INICIO DEL JUEGO", "PARTIDA Y GUARDADO"}},
+    {2, {"PARTIDA ONLINE", "DRAGON NET"}},
+    {1, {"MODS INSTALADOS"}},
+    {1, {"CORRECCIONES"}},
+};
+
 // A heading inside a section: a green wedge and the title, with a line under it, then the controls it names.
 static void group_head(const char *title) {
     ImGui::Spacing();
@@ -1684,7 +1700,7 @@ static void video_tab(PortVideo &v) {
     char label[64];
     int best = 0, count = 0;
 
-    group_head("PANTALLA");
+    if (sPage == 0) {
     if (v.scale % 4 == 0) {
         snprintf(label, sizeof(label), "%dx  (%d x %d)", v.scale / 4, 512 * v.scale / 4, 448 * v.scale / 4);
     } else {
@@ -1725,7 +1741,8 @@ static void video_tab(PortVideo &v) {
     if (ImGui::Checkbox("Full screen", &full)) { v.fullscreen = full; }
     ImGui::SameLine();
     ImGui::TextDisabled("(F11)");
-    group_head("RENDIMIENTO");
+    }
+    if (sPage == 1) {
     {
         bool vs = v.vsync != 0, fs = v.frameSkip != 0;
         if (ImGui::Checkbox("V-sync", &vs)) { v.vsync = vs; }
@@ -1759,7 +1776,8 @@ static void video_tab(PortVideo &v) {
                                   "Not with the OpenGL renderer, and not on machines with two cores or fewer.");
         }
     }
-    group_head("DISPOSITIVO");
+    }
+    if (sPage == 2) {
     SDL_DisplayID *displays = SDL_GetDisplays(&count);
     if (v.display > count) { v.display = 0; }
     snprintf(label, sizeof(label), "%s", v.display == 0 ? "Chosen by the desktop" : SDL_GetDisplayName(displays[v.display - 1]));
@@ -1795,10 +1813,11 @@ static void video_tab(PortVideo &v) {
         }
         ImGui::TextWrapped("Active GPU: %s", sGpuName);
     }
+    }
+    if (sPage == 3) {
     {
         // In-between pictures (gs_draw.c): the fight is computed 30 times a second, as on the console; with this
         // on one more picture is drawn between each two. The game itself, its replays and online play are the same.
-        group_head("MOVIMIENTO E INTERFAZ");
         static const char *kSmooth[] = { "Off (30, as the console)", "60 pictures a second", "120 pictures a second", "240 pictures a second" };
         int smooth = gsInterp < 0 ? 0 : gsInterp > 3 ? 3 : gsInterp;
         ImGui::SetNextItemWidth(U(416.0f));
@@ -1830,6 +1849,8 @@ static void video_tab(PortVideo &v) {
         ImGui::SetItemTooltip("The size of this window, the online windows, the chat and the notices. They already grow\n"
                               "with a picture taller than 1080 pixels; this makes them larger or smaller than that.");
     }
+    }
+    if (sPage == 4) {
     {
         bool on = meter_on();
         if (ImGui::Checkbox("Show frame rate, and the connection in an online match", &on)) {
@@ -1851,6 +1872,7 @@ static void video_tab(PortVideo &v) {
         ImGui::EndDisabled();
         ImGui::SetItemTooltip("Put a pack's files (PCSX2 naming, .dds or .png) into a folder \"textures\" next to the game.");
     }
+    }
 }
 
 static void effects_tab(PortVideo &v) {
@@ -1866,6 +1888,7 @@ static void effects_tab(PortVideo &v) {
                     "A faint tint, made of big soft sprites over the whole picture: off, those stages run as fast as the\n"
                     "others (a fifth faster at 3x)."},
     };
+    if (sPage == 0) {
     for (int i = 0; i < 7; i++) {
         bool on = !((v.fxOff >> i) & 1);
         if (ImGui::Checkbox(fx[i].name, &on)) { v.fxOff = (v.fxOff & ~(1 << i)) | (on ? 0 : 1 << i); }
@@ -1880,6 +1903,8 @@ static void effects_tab(PortVideo &v) {
             ImGui::Unindent();
         }
     }
+    }
+    if (sPage == 1) {
     ImGui::Spacing();
     ImGui::SliderInt("Glow strength", &v.glow, 0, 200, "%d%%", ImGuiSliderFlags_AlwaysClamp);
     ImGui::SetItemTooltip("The glow around characters and things (a Super Saiyan's hair, auras).\n"
@@ -1891,6 +1916,7 @@ static void effects_tab(PortVideo &v) {
     if (ImGui::Checkbox("Sharp stage blur", &sharp)) { v.sharpBlur = sharp; }
     ImGui::SetItemTooltip("On: the stage's blur keeps the detail of the internal resolution (crisper, as other\n"
                           "emulators show it upscaled). Off: as soft as the PlayStation 2 draws it. No difference at 1x.");
+    }
 }
 
 // ---- the automatic update (gs/net_update.c) ----
@@ -2130,6 +2156,7 @@ static void update_panel(void) {
 }
 
 static void misc_tab(void) {
+    if (sPage == 0) {
     {
         bool chk = sUpdCheck != 0;
         if (ImGui::Checkbox("Check for updates", &chk)) {
@@ -2143,6 +2170,8 @@ static void misc_tab(void) {
         ImGui::TextDisabled("(installed: %s)", Update_Version()); // (PR #107: the version that is running)
         ImGui::SetItemTooltip("The version of Tenkaichi3Decomp currently running (\"dev\": built locally, never offered updates).");
     }
+    }
+    if (sPage == 1) {
     // the start of the game (PR #50): read by FirstRun_Main, so they count from the next start
     static int sSkipLogos = -1, sSkipIntro = -1, sSkipCopy = -1;
     if (sSkipLogos < 0) {
@@ -2170,6 +2199,8 @@ static void misc_tab(void) {
         Port_SettingsWrite();
     }
     ImGui::SetItemTooltip("The page of legal text shown for five seconds before the title screen, every time.");
+    }
+    if (sPage == 2) {
     bool hidePointer = Port_Setting("hide_pointer", 1) != 0;
     if (ImGui::Checkbox("Hide the mouse pointer during play", &hidePointer)) {
         Port_SettingSave("hide_pointer", hidePointer);
@@ -2186,6 +2217,7 @@ static void misc_tab(void) {
                           "corner while it saves, and the save loaded at start without a page. Load in the options\n"
                           "still asks first, then loads at once. A missing card, a full card or a failed save is\n"
                           "still shown. Online the game's own pages always run. Off: the game's own pages.");
+    }
 }
 
 // F1 > Online: the settings of online play (Tenkaichi Budokai Online's screens are the way in: the game's main menu), and
@@ -2194,6 +2226,7 @@ static void misc_tab(void) {
 // (Since 0.1.39 spectators are a lobby's members in its spectators' places, whom its owner lets in or removes: the
 // row "Let others watch your matches", for the rooms of two, went with them.)
 static void online_tab(void) {
+    if (sPage == 0) {
     bool desyncEnds = Port_Setting("net_desync_end", 0) != 0;
     if (ImGui::Checkbox("End an online match on a desync", &desyncEnds)) {
         Port_SettingSave("net_desync_end", desyncEnds);
@@ -2226,10 +2259,12 @@ static void online_tab(void) {
                               "Large: 8 / 6, wider, for large screens.");
     }
     ImGui::Spacing();
+    }
+    if (sPage == 1) {
     if (getenv("BT3_UI_ADVANCED") != NULL) { // (testing, with BT3_UI_OPEN=7: the section opened, for a picture of it)
         ImGui::SetNextItemOpen(true, ImGuiCond_Once);
     }
-    if (ImGui::CollapsingHeader("Advanced")) {
+    if (ImGui::CollapsingHeader("Advanced", ImGuiTreeNodeFlags_DefaultOpen)) {
         ImGui::TextWrapped("Dragon Net Battle is the first online window of this port. Tenkaichi Budokai Online (the main "
                            "menu) does everything it does: lobbies by code or by address, and quick matches.");
         ImGui::BeginDisabled(Port_NetActive() != 0);
@@ -2245,9 +2280,12 @@ static void online_tab(void) {
         }
         ImGui::SetItemTooltip("Shows the entry beside Tenkaichi Budokai Online the next time the main menu is opened.");
     }
+    }
 }
 
 static void ui_tab(PortVideo &v) {
+    if (sPage == 0) {
+    if (sLanguageCount <= 0) { ImGui::TextDisabled("No hay paquetes de idioma adicionales instalados."); }
     if (sLanguageCount > 0) {
         bool overridden = getenv("BT3_MENU_LANG") != NULL && getenv("BT3_MENU_LANG")[0] != '\0';
         ImGui::BeginDisabled(overridden || Port_NetActive());
@@ -2271,6 +2309,8 @@ static void ui_tab(PortVideo &v) {
         }
         ImGui::Separator();
     }
+    }
+    if (sPage == 1) {
     if (ImGui::BeginCombo("Menu font", MenuText_FontName(v.menuFont))) {
         for (int i = 0; i < MenuText_FontCount(); i++) {
             if (!MenuText_FontAvailable(i, MENU_TEXT_MENU)) { continue; }
@@ -2305,6 +2345,8 @@ static void ui_tab(PortVideo &v) {
     }
     ImGui::SetItemTooltip("Replace the shared font used by dialogue, subtitles and ordinary UI text.\n"
                           "Original keeps the game's glyphs. Text placement, colors, shadows and icons are preserved.");
+    }
+    if (sPage == 2) {
     static const char *const kHud[] = {"At the screen's edges", "At the edges, long health bars", "In the middle, as in 4:3"};
     ImGui::Combo("HUD Style", &v.hudLayout, kHud, 3);
     ImGui::SetItemTooltip("Where a fight's health bars and gauges sit in a picture wider than 4:3.\n"
@@ -2346,11 +2388,13 @@ static void ui_tab(PortVideo &v) {
         font_picker("Form font", sPanelFont[1], "The form under the portrait. The game's fonts, as for the Menu font.\n"
                                                 "Default: the first of the list.");
     }
+    }
 }
 
 extern "C" int gPortMusicFollows; // snd_adx.c: 1 = looping music is sped up or slowed down with the game
 
 static void audio_tab(PortVideo &v) {
+    if (sPage == 0) {
     ImGui::SliderInt("Music", &v.music, 0, 200, "%d%%", ImGuiSliderFlags_AlwaysClamp);
     ImGui::SliderInt("Sound effects", &v.effects, 0, 200, "%d%%", ImGuiSliderFlags_AlwaysClamp);
     ImGui::SetItemTooltip("Hits, blasts, menu sounds. Takes effect with the next sound that starts.");
@@ -2358,6 +2402,8 @@ static void audio_tab(PortVideo &v) {
     ImGui::SetItemTooltip("The fighters' voices in a fight and the spoken lines outside one.");
     ImGui::SliderInt("Stage sounds", &v.stage, 0, 200, "%d%%", ImGuiSliderFlags_AlwaysClamp);
     ImGui::SetItemTooltip("A stage's background sound (wind, water) and its own effects.");
+    }
+    if (sPage == 1) {
     {
         bool follows = gPortMusicFollows > 0;
         ImGui::Spacing();
@@ -2369,6 +2415,7 @@ static void audio_tab(PortVideo &v) {
         ImGui::SetItemTooltip("When the game runs at another speed than 100%% (an online match, the Cheats tab):\n"
                               "off, the music plays as it is; on, it is sped up or slowed down with the game,\n"
                               "at its own pitch, as an emulator does. Spoken lines always follow the game.");
+    }
     }
 }
 
@@ -2415,6 +2462,7 @@ static void tech_tab(void) {
 }
 
 static void cheats_tab(void) {
+    if (sPage == 0) {
     {
         int speed = Port_GameSpeed();
         if (ImGui::SliderInt("Game speed", &speed, 50, 200, "%d%%", ImGuiSliderFlags_AlwaysClamp)) {
@@ -2436,6 +2484,8 @@ static void cheats_tab(void) {
         ImGui::Separator();
         ImGui::Spacing();
     }
+    }
+    if (sPage == 1) {
     ImGui::TextWrapped("Unlock everything: all characters, stages, music and items, and the largest amount of Zenni. "
                        "This is a debug function the game's developers left in.");
     ImGui::Spacing();
@@ -2461,6 +2511,7 @@ static void cheats_tab(void) {
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndPopup();
+    }
     }
 }
 
@@ -2850,11 +2901,46 @@ static void build(void) {
             ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + (ch + gap) * 2.0f));
             ImGui::Dummy(ImVec2(0.0f, 0.0f));
         }
+        {   // a new section starts on its first page
+            static int lastTab = -1;
+            if (lastTab != sTab) { sPage = 0; lastTab = sTab; }
+            if (sPage >= kSetPages[sTab].count) { sPage = 0; }
+        }
         ImGui::BeginChild("settings_layout", ImVec2(0.0f, -ImGui::GetFrameHeightWithSpacing() - ImGui::GetStyle().ItemSpacing.y),
                           ImGuiChildFlags_NavFlattened);
+        ImGui::BeginChild("settings_pages", ImVec2(panelW * 0.27f, 0.0f), ImGuiChildFlags_NavFlattened);
+        {   // the pages of the section: plates like the START + SELECT menu's; a finger resting on one points at it
+            ImDrawList *pd = ImGui::GetWindowDrawList();
+            const float ph = touchMode ? U(66.0f) : U(52.0f);
+            ImGui::TextColored(ImVec4(0.72f, 0.88f, 0.46f, 1.0f), "%s", sectionNames[sTab]);
+            ImGui::Spacing();
+            for (int n = 0; n < kSetPages[sTab].count; n++) {
+                const float w = ImGui::GetContentRegionAvail().x;
+                const ImVec2 pa = ImGui::GetCursorScreenPos(), pb(pa.x + w, pa.y + ph);
+                const float sl = ph * 0.22f;
+                ImGui::PushID(1000 + n);
+                if (ImGui::InvisibleButton("page", ImVec2(w, ph))) { sPage = n; }
+                const bool on = sPage == n, point = ImGui::IsItemHovered() || ImGui::IsItemActive();
+                const ImVec2 poly[4] = {ImVec2(pa.x + sl, pa.y), ImVec2(pb.x, pa.y), ImVec2(pb.x - sl, pb.y), ImVec2(pa.x, pb.y)};
+                pd->AddConvexPolyFilled(poly, 4, on ? IM_COL32(151, 197, 91, 255) : point ? IM_COL32(74, 124, 62, 235) : IM_COL32(30, 62, 40, 225));
+                if (on || point) pd->AddPolyline(poly, 4, IM_COL32(226, 246, 180, 255), ImDrawFlags_Closed, U(2.0f));
+                if (on) pd->AddRectFilled(ImVec2(pa.x - U(7.0f), pa.y), ImVec2(pa.x - U(2.0f), pb.y), IM_COL32(226, 246, 180, 255));
+                char num[8];
+                snprintf(num, sizeof(num), "%02d", n + 1);
+                pd->AddText(ImVec2(pa.x + sl + U(10.0f), pa.y + (ph - ImGui::GetTextLineHeight()) * 0.5f),
+                            on ? IM_COL32(35, 58, 29, 220) : IM_COL32(154, 184, 137, 220), num);
+                pd->PushClipRect(ImVec2(pa.x + sl + U(44.0f), pa.y), ImVec2(pb.x - U(6.0f), pb.y), true);
+                pd->AddText(ImVec2(pa.x + sl + U(44.0f), pa.y + (ph - ImGui::GetTextLineHeight()) * 0.5f),
+                            on ? IM_COL32(18, 39, 23, 255) : IM_COL32(224, 239, 202, 255), kSetPages[sTab].names[n]);
+                pd->PopClipRect();
+                ImGui::PopID();
+            }
+        }
+        ImGui::EndChild();
+        ImGui::SameLine(0.0f, U(14.0f));
         ImGui::BeginChild("settings_content", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders);
-        ImGui::TextColored(ImVec4(0.76f, 0.90f, 0.53f, 1.0f), "%s", sectionNames[sTab]);
-        ImGui::TextDisabled("%s", sectionHints[sTab]);
+        ImGui::TextColored(ImVec4(0.76f, 0.90f, 0.53f, 1.0f), "%s", kSetPages[sTab].names[sPage]);
+        ImGui::TextDisabled("%s  /  %s", sectionNames[sTab], sectionHints[sTab]);
         ImGui::Separator();
         ImGui::Spacing();
         switch (sTab) {
@@ -2863,6 +2949,7 @@ static void build(void) {
         case 2: audio_tab(v); break;
         case 3: ui_tab(v); break;
         case 4: {
+            if (sPage == 0) {
             bool cs = Port_ClashSquare() != 0;
             if (ImGui::Checkbox("Clashes: Square counts as a direction", &cs)) Port_ClashSquareSet(cs);
             ImGui::SetItemTooltip("In a clash of two beams or two rushes the game counts newly pressed directions:\n"
@@ -2881,8 +2968,9 @@ static void build(void) {
                                       "stick four directions a turn; Square is one button. 1 is a single d-pad tap.\n"
                                       "Never more than one a frame, which is the most the game counts from any pad.");
             }
-            ImGui::Separator();
-            controls_tab();
+            } else {
+                controls_tab();
+            }
             break;
         }
         case 5: cheats_tab(); break;
