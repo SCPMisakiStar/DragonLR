@@ -35,7 +35,6 @@ final class DiagnosticsManager {
             if (saved.isFile()) {
                 activeLog = saved;
                 append(activeLog, "\n=== NUEVA EJECUCION DE DRAGONLR ===\nInicio: " + dateNow() + "\n");
-                scheduleLogExpiry(context, activeLog);
                 return activeLog;
             }
         }
@@ -46,7 +45,6 @@ final class DiagnosticsManager {
                 + "Inicio: " + dateNow() + "\n\n" + deviceInfo(context) + "\n" + appInfo(context)
                 + "\n=== NUEVA EJECUCION ===\n");
         prefs.edit().putString(PREF_ACTIVE_LOG, activeLog.getAbsolutePath()).apply();
-        scheduleLogExpiry(context, activeLog);
         return activeLog;
     }
     static synchronized void finishSession(String reason) {
@@ -104,7 +102,7 @@ final class DiagnosticsManager {
 
 
     /**
-     * The unified diagnostic log expires after 30 days without filesystem activity.
+     * Legacy diagnostic files expire after 30 days; the unified log is retained indefinitely.
      * The callback rechecks the timestamp, so writes made after scheduling extend
      * the retention period automatically.
      */
@@ -140,8 +138,11 @@ final class DiagnosticsManager {
         File[] files = dir.listFiles((folder, name) -> name.endsWith(".txt"));
         if (files == null) return;
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String activePath = prefs.getString(PREF_ACTIVE_LOG, null);
         long now = System.currentTimeMillis();
         for (File file : files) {
+            // The unified diagnostic file is deliberately persistent: never expire it.
+            if (activePath != null && file.getAbsolutePath().equals(activePath)) continue;
             String key = PREF_LOG_EXPIRY_PREFIX + file.getName();
             long expiry = prefs.getLong(key, 0L);
             // Always use the latest modification time, not the original creation time.
