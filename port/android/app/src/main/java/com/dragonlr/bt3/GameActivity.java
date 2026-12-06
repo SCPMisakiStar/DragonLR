@@ -41,6 +41,12 @@ public class GameActivity extends SDLActivity {
         }
     }
 
+    // SDL may request portrait again after creating its window; keep the game in landscape.
+    @Override
+    public void setOrientationBis(int w, int h, boolean resizable, String hint) {
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+    }
+
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
