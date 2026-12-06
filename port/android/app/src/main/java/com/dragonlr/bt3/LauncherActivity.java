@@ -2745,6 +2745,8 @@ public class LauncherActivity extends Activity {
         DiagnosticsManager.record("Iniciando juego desde la instalación: " + folder);
         Intent game = new Intent(this, GameActivity.class);
         game.putExtra(EXTRA_INSTALL_FOLDER, folder);
+        game.putExtra("dragonlr.diagnostic.path", DiagnosticsManager.activeLogPath(this));
+        DiagnosticsManager.record("Lanzando motor nativo. Instalacion: " + folder);
         startActivity(game);
     }
 
@@ -3078,8 +3080,7 @@ public class LauncherActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        DiagnosticsManager.record("Launcher cerrado.");
-        DiagnosticsManager.finishSession("La aplicación salió del Launcher.");
+        DiagnosticsManager.record("Launcher Activity destruida; el registro unificado permanece abierto.");
         super.onDestroy();
     }
 
