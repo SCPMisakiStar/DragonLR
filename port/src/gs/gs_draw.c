@@ -1432,12 +1432,27 @@ typedef struct TexDecode {
 
 static void tex_decode_rows(const TexDecode *d, uint32_t y0, uint32_t y1) {
     uint32_t x, y;
+    static int verify = -1;
+    if (verify < 0) { verify = getenv("BT3_TEX_VERIFY") != NULL; } /* (checks the row reader against Gs_VramRead pixel by pixel) */
     for (y = y0; y < y1; y++) {
-        for (x = 0; x < d->tw; x++) {
-            uint32_t c = Gs_VramRead(d->tbp, d->tbw, d->psm, x, y);
-            /* (alpha is kept as the GS has it, 0x80 = opaque, up to 0xFF: the shader rescales it. Values above 0x80
-               matter: the see-through pass gives palettes alpha 0xF9 to write an id) */
-            d->px[y * d->tw + x] = d->bits > 8 ? Gs_Expand(c, d->psm) : d->lut[d->bits == 8 ? c & 0xFF : c & 0xF];
+        uint32_t *o = d->px + (size_t)y * d->tw;
+        Gs_VramReadRow(d->tbp, d->tbw, d->psm, 0, y, d->tw, o); /* (the stored bits; expanded below, in place) */
+        if (verify) {
+            for (x = 0; x < d->tw; x++) {
+                if (o[x] != Gs_VramRead(d->tbp, d->tbw, d->psm, x, y)) {
+                    fprintf(stderr, "tex-verify: MISMATCH psm %02X (%u,%u)\n", (unsigned)d->psm, (unsigned)x, (unsigned)y);
+                    break;
+                }
+            }
+        }
+        /* (alpha is kept as the GS has it, 0x80 = opaque, up to 0xFF: the shader rescales it. Values above 0x80
+           matter: the see-through pass gives palettes alpha 0xF9 to write an id) */
+        if (d->bits > 8) {
+            for (x = 0; x < d->tw; x++) { o[x] = Gs_Expand(o[x], d->psm); }
+        } else if (d->bits == 8) {
+            for (x = 0; x < d->tw; x++) { o[x] = d->lut[o[x] & 0xFF]; }
+        } else {
+            for (x = 0; x < d->tw; x++) { o[x] = d->lut[o[x] & 0xF]; }
         }
     }
 }

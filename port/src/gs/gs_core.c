@@ -228,6 +228,59 @@ uint32_t Gs_VramRead(uint32_t bp, uint32_t bw, uint32_t psm, uint32_t x, uint32_
     return vram_rw(bp, bw, psm, x, y, 0, 0);
 }
 
+/* The pixels x0 .. x0 + n - 1 of row y, read as Gs_VramRead would (the same stored bits, one after the other): what depends
+   only on the row is worked out once, not for every pixel. The formats not listed here go through vram_rw one by one. */
+void Gs_VramReadRow(uint32_t bp, uint32_t bw, uint32_t psm, uint32_t x0, uint32_t y, uint32_t n, uint32_t *out) {
+    uint32_t i, x, a, base;
+    if (bw == 0) {
+        bw = 1;
+    }
+    switch (psm) {
+    case 0x13: {
+        const uint8_t *bk = kBlock32[(y >> 4) & 3], *col = sCol8[y & 15];
+        base = bp + ((y >> 1) & ~0x1Fu) * (bw >> 1);
+        for (i = 0, x = x0; i < n; i++, x++) {
+            a = ((base + ((x >> 2) & ~0x1Fu) + bk[(x >> 4) & 7]) << 8) + col[x & 15];
+            out[i] = (sVram[(a >> 2) & 0xFFFFF] >> ((a & 3) * 8)) & 0xFF;
+        }
+        return;
+    }
+    case 0x14: {
+        const uint8_t *bk = kBlock16[(y >> 4) & 7];
+        const uint16_t *col = sCol4[y & 15];
+        base = bp + ((y >> 2) & ~0x1Fu) * (bw >> 1);
+        for (i = 0, x = x0; i < n; i++, x++) {
+            a = ((base + ((x >> 2) & ~0x1Fu) + bk[(x >> 5) & 3]) << 9) + col[x & 31];
+            out[i] = (sVram[(a >> 3) & 0xFFFFF] >> ((a & 7) * 4)) & 0xF;
+        }
+        return;
+    }
+    case 0x02: case 0x0A: {
+        const uint8_t *bk = (psm == 0x0A ? kBlock16S : kBlock16)[(y >> 3) & 7], *col = kCol16[y & 7];
+        base = bp + ((y >> 1) & ~0x1Fu) * bw;
+        for (i = 0, x = x0; i < n; i++, x++) {
+            a = ((base + ((x >> 1) & ~0x1Fu) + bk[(x >> 4) & 3]) << 7) + col[x & 15];
+            out[i] = (sVram[(a >> 1) & 0xFFFFF] >> ((a & 1) * 16)) & 0xFFFF;
+        }
+        return;
+    }
+    case 0x00: case 0x01: {
+        const uint8_t *bk = kBlock32[(y >> 3) & 3], *col = kCol32[y & 7];
+        uint32_t mask = psm == 0x01 ? 0xFFFFFFu : 0xFFFFFFFFu;
+        base = bp + (y & ~0x1Fu) * bw;
+        for (i = 0, x = x0; i < n; i++, x++) {
+            a = ((base + ((x >> 1) & ~0x1Fu) + bk[(x >> 3) & 7]) << 6) + col[x & 7];
+            out[i] = sVram[a & 0xFFFFF] & mask;
+        }
+        return;
+    }
+    default:
+        for (i = 0, x = x0; i < n; i++, x++) {
+            out[i] = vram_rw(bp, bw, psm, x, y, 0, 0);
+        }
+    }
+}
+
 /* A hash of one 8 KB page of GS memory, recomputed only after an upload touched the page. The GPU back end keys
    its texture cache on these, so a texture the game uploads again unchanged (it streams the stage's textures to
    one address many times per frame) is recognised instead of decoded again. */
