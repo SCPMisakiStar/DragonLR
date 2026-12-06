@@ -106,7 +106,7 @@ int Port_NetWatchers(void);                                  // how many watch t
 const char *Port_NetWatcher(int i);                          // ... their names
 }
 static bool sReady, sOpen, sStartSelectOpen;
-static int sStartSelectCursor;
+static int sStartSelectCursor, sStartSelectTab; // (the section of the START + SELECT menu, and the entry in it)
 static SDL_FingerID sStartSelectTouchId;
 static int sStartSelectTouchRow = -1;
 static bool sStartSelectTouching;
@@ -1142,6 +1142,7 @@ static void build_net(void) {
 void Ui_StartSelectToggle(void) {
     if (!sReady || sQuit || sOpen) return;
     sStartSelectOpen = !sStartSelectOpen;
+    if (sStartSelectOpen) { sStartSelectTab = sStartSelectCursor = 0; }
     input_owner();
     if (!sStartSelectOpen) PortInput_Swallow();
 }
@@ -1216,6 +1217,51 @@ static int chat_event(const SDL_Event *ev) {
            ev->type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev->type == SDL_EVENT_MOUSE_BUTTON_UP || ev->type == SDL_EVENT_MOUSE_WHEEL;
 }
 
+// ---- The menu of START + SELECT (anywhere in the game), after the pause menu of Dragon Ball Z: Kakarot ----
+// A strip of sections across the top (L1 / R1 or left / right), the entries of the section down the left, and on the right
+// a panel that says what the entry under the cursor does (or, in ESTADO, how the game is running). Every action of the
+// old three-row menu is kept; the settings window is opened on the section an entry names.
+enum { SS_CONTINUE = -1, SS_LAUNCHER = -2 }; // (an action of 0 or more opens the settings window on that section)
+struct SsEntry { const char *label, *hint, *desc; int action; };
+static const SsEntry kSsPause[] = {
+    {"CONTINUAR", "REGRESAR AL JUEGO", "Cierra el menu y vuelve a la partida justo donde la dejaste.", SS_CONTINUE},
+    {"AJUSTES", "CONFIGURACION DEL JUEGO", "Abre la ventana de ajustes en la seccion de video: pantalla, resolucion y renderizado.", 0},
+    {"VOLVER AL LAUNCHER", "SALIR A DRAGONLR", "Cierra la partida y regresa al lanzador de DragonLR.", SS_LAUNCHER},
+};
+static const SsEntry kSsSettings[] = {
+    {"VIDEO", "PANTALLA Y RENDERIZADO", "Resolucion interna, formato de pantalla, sincronizacion vertical y renderizador.", 0},
+    {"EFECTOS", "CALIDAD VISUAL", "Resplandor, brillo, desenfoque, clima y la reduccion de efectos de combate.", 1},
+    {"AUDIO", "SONIDO", "Volumen de musica, efectos, voces y sonidos del escenario.", 2},
+    {"INTERFAZ", "HUD Y MENUS", "Estilo del HUD, menus anchos, barras laterales y tipografias.", 3},
+    {"CONTROLES", "TECLADO Y MANDO", "Asignacion de botones, sticks, gatillos y vibracion, y la tecla que abre este menu.", 4},
+};
+static const SsEntry kSsExtras[] = {
+    {"TRUCOS", "OPCIONES DE JUEGO", "Ajustes de partida: ayudas y modificaciones de las reglas en combates locales.", 5},
+    {"VARIOS", "OTRAS OPCIONES", "Opciones que no encajan en otra seccion: idioma, guardado y opciones del motor.", 6},
+    {"ONLINE", "JUEGO EN RED", "Dragon Net: crear o unirse a una sala, partida rapida, espectadores y chat.", 7},
+    {"MODS", "CONTENIDO DE LA COMUNIDAD", "Mods Lua instalados: activarlos, desactivarlos y ver sus avisos.", 8},
+    {"TECNICO", "DIAGNOSTICO", "Informacion del renderizador y del rendimiento, y herramientas para enviar registros.", 9},
+};
+static const SsEntry kSsStatus[] = {
+    {"RENDIMIENTO", "FOTOGRAMAS Y PANTALLA", "", 9},
+    {"ENTRADA", "CONTROLES CONECTADOS", "", 4},
+};
+static const struct { const char *name; const SsEntry *entries; int count; } kSsTabs[] = {
+    {"PAUSA", kSsPause, 3}, {"AJUSTES", kSsSettings, 5}, {"EXTRAS", kSsExtras, 5}, {"ESTADO", kSsStatus, 2},
+};
+enum { SS_TABS = 4, SS_TOUCH_TAB = 100 };
+
+static int ss_count(void) { return kSsTabs[sStartSelectTab].count; }
+static const SsEntry &ss_entry(int i) { return kSsTabs[sStartSelectTab].entries[i]; }
+static void ss_tab_move(int d) {
+    sStartSelectTab = (sStartSelectTab + SS_TABS + d) % SS_TABS;
+    sStartSelectCursor = 0;
+}
+static void ss_cursor_move(int d) {
+    const int n = ss_count();
+    sStartSelectCursor = (sStartSelectCursor + n + d) % n;
+}
+
 #if defined(__ANDROID__)
 static void start_select_return_to_launcher(void) {
     JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
@@ -1237,20 +1283,34 @@ static void start_select_return_to_launcher(void) {
 
 static ImVec2 start_select_option_min(int item) {
     ImGuiIO &io = ImGui::GetIO();
-    const float rowH = io.DisplaySize.y * 0.115f;
-    const float gap = io.DisplaySize.y * 0.025f;
-    const float top = io.DisplaySize.y * 0.32f;
+    const float rowH = io.DisplaySize.y * 0.105f;
+    const float gap = io.DisplaySize.y * 0.02f;
+    const float top = io.DisplaySize.y * 0.22f;
     return ImVec2(io.DisplaySize.x * 0.055f, top + (rowH + gap) * (float)item);
 }
 
 static ImVec2 start_select_option_max(int item) {
     ImGuiIO &io = ImGui::GetIO();
     const ImVec2 p = start_select_option_min(item);
-    return ImVec2(io.DisplaySize.x * 0.475f, p.y + io.DisplaySize.y * 0.115f);
+    return ImVec2(io.DisplaySize.x * 0.465f, p.y + io.DisplaySize.y * 0.105f);
 }
 
+static void start_select_tab_rect(int i, ImVec2 *a, ImVec2 *b) {
+    ImGuiIO &io = ImGui::GetIO();
+    const float x0 = io.DisplaySize.x * 0.34f, x1 = io.DisplaySize.x * 0.95f;
+    const float tw = (x1 - x0) / (float)SS_TABS;
+    *a = ImVec2(x0 + tw * (float)i, io.DisplaySize.y * 0.035f);
+    *b = ImVec2(x0 + tw * (float)(i + 1) - io.DisplaySize.x * 0.006f, io.DisplaySize.y * 0.105f);
+}
+
+// -1 = nothing, SS_TOUCH_TAB + n = section n's tab, 0 or more = an entry of the section shown
 static int start_select_touch_row(float x, float y) {
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < SS_TABS; i++) {
+        ImVec2 a, b;
+        start_select_tab_rect(i, &a, &b);
+        if (x >= a.x && x <= b.x && y >= a.y && y <= b.y) return SS_TOUCH_TAB + i;
+    }
+    for (int i = 0; i < ss_count(); i++) {
         const ImVec2 a = start_select_option_min(i);
         const ImVec2 b = start_select_option_max(i);
         if (x >= a.x && x <= b.x && y >= a.y && y <= b.y) return i;
@@ -1258,29 +1318,127 @@ static int start_select_touch_row(float x, float y) {
     return -1;
 }
 
+static void start_select_close(void) {
+    sStartSelectOpen = false;
+    sStartSelectTouching = false;
+    sStartSelectTouchRow = -1;
+}
+
 static void start_select_activate(void) {
-    if (sStartSelectCursor == 0) {
-        sStartSelectOpen = false;
-        sStartSelectTouching = false;
-        sStartSelectTouchRow = -1;
+    const int action = ss_entry(sStartSelectCursor).action;
+    start_select_close();
+    if (action == SS_CONTINUE) {
         input_owner();
         PortInput_Swallow();
-    } else if (sStartSelectCursor == 1) {
-        sStartSelectOpen = false;
-        sStartSelectTouching = false;
-        sStartSelectTouchRow = -1;
-        set_open(true);
-    } else {
-        sStartSelectOpen = false;
-        sStartSelectTouching = false;
-        sStartSelectTouchRow = -1;
+    } else if (action == SS_LAUNCHER) {
         input_owner();
 #if defined(__ANDROID__)
         start_select_return_to_launcher();
 #else
         Ui_QuitAsk();
 #endif
+    } else {
+        sTab = action; // (the window opens on that section)
+        set_open(true);
     }
+}
+
+static void start_select_poly(ImDrawList *dl, ImVec2 a, ImVec2 b, float slant, ImU32 fill, ImU32 line, float lineW) {
+    const ImVec2 p[4] = {ImVec2(a.x + slant, a.y), ImVec2(b.x, a.y), ImVec2(b.x - slant, b.y), ImVec2(a.x, b.y)};
+    dl->AddConvexPolyFilled(p, 4, fill);
+    if (line != 0) dl->AddPolyline(p, 4, line, ImDrawFlags_Closed, lineW);
+}
+
+static void start_select_draw(void) {
+    ImGuiIO &io = ImGui::GetIO();
+    ImDrawList *dl = ImGui::GetForegroundDrawList();
+    ImFont *font = ImGui::GetFont();
+    const float w = io.DisplaySize.x, h = io.DisplaySize.y;
+    const float size = h < w ? h : w;
+    const ImU32 deep = IM_COL32(8, 26, 16, 246), panel = IM_COL32(21, 52, 33, 238), panelAlt = IM_COL32(36, 74, 48, 215);
+    const ImU32 green = IM_COL32(151, 197, 91, 255), pale = IM_COL32(224, 239, 202, 255), muted = IM_COL32(174, 198, 164, 235);
+    const ImU32 ink = IM_COL32(18, 39, 23, 255), inkSoft = IM_COL32(42, 68, 37, 255);
+    const SsEntry &cur = ss_entry(sStartSelectCursor);
+    char buf[96];
+
+    // the picture stays visible: a dark veil, heavier on the side of the list
+    dl->AddRectFilledMultiColor(ImVec2(0.0f, 0.0f), io.DisplaySize, IM_COL32(4, 14, 9, 215), IM_COL32(4, 14, 9, 120),
+                                IM_COL32(4, 14, 9, 120), IM_COL32(4, 14, 9, 215));
+
+    // header: the name of the game and of the section on the left, the strip of sections across
+    dl->AddRectFilled(ImVec2(0.0f, 0.0f), ImVec2(w, h * 0.13f), deep);
+    dl->AddRectFilled(ImVec2(0.0f, h * 0.127f), ImVec2(w, h * 0.133f), green);
+    dl->AddText(font, size * 0.02f, ImVec2(w * 0.055f, h * 0.025f), muted, "DRAGONLR");
+    dl->AddText(font, size * 0.052f, ImVec2(w * 0.055f, h * 0.047f), pale, kSsTabs[sStartSelectTab].name);
+    for (int i = 0; i < SS_TABS; i++) {
+        ImVec2 a, b;
+        start_select_tab_rect(i, &a, &b);
+        const bool on = i == sStartSelectTab;
+        start_select_poly(dl, a, b, size * 0.014f, on ? green : panelAlt, on ? IM_COL32(226, 246, 180, 255) : 0, size * 0.002f);
+        const float ts = size * (on ? 0.026f : 0.022f);
+        const ImVec2 e = font->CalcTextSizeA(ts, FLT_MAX, 0.0f, kSsTabs[i].name);
+        dl->AddText(font, ts, ImVec2((a.x + b.x - e.x) * 0.5f, (a.y + b.y - e.y) * 0.5f), on ? ink : pale, kSsTabs[i].name);
+    }
+    {
+        ImVec2 a, b;
+        start_select_tab_rect(0, &a, &b);
+        dl->AddText(font, size * 0.02f, ImVec2(a.x - w * 0.03f, a.y + h * 0.02f), green, "LB");
+        start_select_tab_rect(SS_TABS - 1, &a, &b);
+        dl->AddText(font, size * 0.02f, ImVec2(b.x + w * 0.006f, a.y + h * 0.02f), green, "RB");
+    }
+
+    // the entries of the section
+    for (int i = 0; i < ss_count(); i++) {
+        const ImVec2 rowMin = start_select_option_min(i), rowMax = start_select_option_max(i);
+        const bool selected = i == sStartSelectCursor;
+        const SsEntry &e = ss_entry(i);
+        start_select_poly(dl, rowMin, rowMax, size * 0.018f, selected ? green : panelAlt,
+                          selected ? IM_COL32(220, 241, 171, 255) : 0, size * 0.0025f);
+        if (selected) {
+            dl->AddRectFilled(ImVec2(rowMin.x - size * 0.012f, rowMin.y), ImVec2(rowMin.x - size * 0.004f, rowMax.y),
+                              IM_COL32(226, 246, 180, 255));
+        }
+        dl->AddText(font, size * (selected ? 0.034f : 0.030f), ImVec2(rowMin.x + size * 0.027f, rowMin.y + size * 0.011f),
+                    selected ? ink : pale, e.label);
+        dl->AddText(font, size * 0.016f, ImVec2(rowMin.x + size * 0.027f, rowMin.y + size * 0.055f),
+                    selected ? inkSoft : muted, e.hint);
+        snprintf(buf, sizeof(buf), "%02d", i + 1);
+        const ImVec2 ix = font->CalcTextSizeA(size * 0.022f, FLT_MAX, 0.0f, buf);
+        dl->AddText(font, size * 0.022f, ImVec2(rowMax.x - ix.x - size * 0.025f, rowMin.y + (rowMax.y - rowMin.y - ix.y) * 0.5f),
+                    selected ? IM_COL32(35, 58, 29, 220) : IM_COL32(154, 184, 137, 220), buf);
+    }
+
+    // the panel on the right: what the entry does, or how the game is running
+    const ImVec2 pMin(w * 0.50f, h * 0.22f), pMax(w * 0.95f, h * 0.80f);
+    start_select_poly(dl, pMin, pMax, size * 0.03f, panel, IM_COL32(104, 150, 77, 200), size * 0.002f);
+    const float tx = pMin.x + size * 0.06f, tw = pMax.x - tx - size * 0.05f;
+    dl->AddText(font, size * 0.042f, ImVec2(tx, pMin.y + size * 0.035f), pale, cur.label);
+    dl->AddText(font, size * 0.018f, ImVec2(tx, pMin.y + size * 0.088f), green, cur.hint);
+    dl->AddRectFilled(ImVec2(tx, pMin.y + size * 0.118f), ImVec2(tx + tw, pMin.y + size * 0.1205f), IM_COL32(104, 150, 77, 170));
+    if (sStartSelectTab == 3) {
+        const float lh = size * 0.05f;
+        float y = pMin.y + size * 0.15f;
+        if (sStartSelectCursor == 0) {
+            snprintf(buf, sizeof(buf), "FOTOGRAMAS POR SEGUNDO   %.0f", io.Framerate);
+            dl->AddText(font, size * 0.024f, ImVec2(tx, y), pale, buf); y += lh;
+            snprintf(buf, sizeof(buf), "PANTALLA   %d x %d", (int)w, (int)h);
+            dl->AddText(font, size * 0.024f, ImVec2(tx, y), pale, buf); y += lh;
+            snprintf(buf, sizeof(buf), "RED   %s", Port_NetActive() ? "PARTIDA ONLINE" : "SIN PARTIDA ONLINE");
+            dl->AddText(font, size * 0.024f, ImVec2(tx, y), pale, buf); y += lh;
+            dl->AddText(font, size * 0.017f, ImVec2(tx, y + lh * 0.3f), muted, "A: abrir la seccion Tecnico de los ajustes", NULL, tw);
+        } else {
+            const bool pad = (io.BackendFlags & ImGuiBackendFlags_HasGamepad) != 0;
+            snprintf(buf, sizeof(buf), "MANDO   %s", pad ? "CONECTADO" : "NO DETECTADO");
+            dl->AddText(font, size * 0.024f, ImVec2(tx, y), pale, buf); y += lh;
+            dl->AddText(font, size * 0.024f, ImVec2(tx, y), pale, "ABRIR ESTE MENU   SELECT + START"); y += lh;
+            dl->AddText(font, size * 0.017f, ImVec2(tx, y + lh * 0.3f), muted, "A: abrir la seccion Controles de los ajustes", NULL, tw);
+        }
+    } else {
+        dl->AddText(font, size * 0.024f, ImVec2(tx, pMin.y + size * 0.15f), pale, cur.desc, NULL, tw);
+    }
+
+    const char *help = "ARRIBA / ABAJO: MOVER     LB / RB: SECCION     A: SELECCIONAR     B: CERRAR";
+    dl->AddText(font, size * 0.017f, ImVec2(w * 0.055f, h * 0.91f), muted, help, NULL, w * 0.90f);
 }
 
 int Ui_Event(const SDL_Event *ev) {
@@ -1307,7 +1465,12 @@ int Ui_Event(const SDL_Event *ev) {
                 const int pressedRow = sStartSelectTouchRow;
                 sStartSelectTouching = false;
                 sStartSelectTouchRow = -1;
-                if (pressedRow >= 0) {
+                if (pressedRow >= SS_TOUCH_TAB) {
+                    if (pressedRow - SS_TOUCH_TAB != sStartSelectTab) {
+                        sStartSelectTab = pressedRow - SS_TOUCH_TAB;
+                        sStartSelectCursor = 0;
+                    }
+                } else if (pressedRow >= 0) {
                     sStartSelectCursor = pressedRow;
                     start_select_activate();
                 }
@@ -1326,10 +1489,14 @@ int Ui_Event(const SDL_Event *ev) {
                 sStartSelectOpen = false;
                 input_owner();
                 PortInput_Swallow();
-            } else if (ev->key.scancode == SDL_SCANCODE_LEFT || ev->key.scancode == SDL_SCANCODE_UP) {
-                sStartSelectCursor = (sStartSelectCursor + 2) % 3;
-            } else if (ev->key.scancode == SDL_SCANCODE_RIGHT || ev->key.scancode == SDL_SCANCODE_DOWN) {
-                sStartSelectCursor = (sStartSelectCursor + 1) % 3;
+            } else if (ev->key.scancode == SDL_SCANCODE_UP) {
+                ss_cursor_move(-1);
+            } else if (ev->key.scancode == SDL_SCANCODE_DOWN) {
+                ss_cursor_move(1);
+            } else if (ev->key.scancode == SDL_SCANCODE_LEFT || ev->key.scancode == SDL_SCANCODE_Q || ev->key.scancode == SDL_SCANCODE_PAGEUP) {
+                ss_tab_move(-1);
+            } else if (ev->key.scancode == SDL_SCANCODE_RIGHT || ev->key.scancode == SDL_SCANCODE_E || ev->key.scancode == SDL_SCANCODE_PAGEDOWN) {
+                ss_tab_move(1);
             } else if (ev->key.scancode == SDL_SCANCODE_RETURN || ev->key.scancode == SDL_SCANCODE_SPACE) {
                 start_select_activate();
             }
@@ -1341,10 +1508,14 @@ int Ui_Event(const SDL_Event *ev) {
                 sStartSelectOpen = false;
                 input_owner();
                 PortInput_Swallow();
-            } else if (b == SDL_GAMEPAD_BUTTON_DPAD_LEFT || b == SDL_GAMEPAD_BUTTON_DPAD_UP) {
-                sStartSelectCursor = (sStartSelectCursor + 2) % 3;
-            } else if (b == SDL_GAMEPAD_BUTTON_DPAD_RIGHT || b == SDL_GAMEPAD_BUTTON_DPAD_DOWN) {
-                sStartSelectCursor = (sStartSelectCursor + 1) % 3;
+            } else if (b == SDL_GAMEPAD_BUTTON_DPAD_UP) {
+                ss_cursor_move(-1);
+            } else if (b == SDL_GAMEPAD_BUTTON_DPAD_DOWN) {
+                ss_cursor_move(1);
+            } else if (b == SDL_GAMEPAD_BUTTON_DPAD_LEFT || b == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) {
+                ss_tab_move(-1);
+            } else if (b == SDL_GAMEPAD_BUTTON_DPAD_RIGHT || b == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) {
+                ss_tab_move(1);
             } else if (b == SDL_GAMEPAD_BUTTON_SOUTH) {
                 start_select_activate();
             }
@@ -3259,75 +3430,7 @@ static bool frame_build(void) {
         }
     }
     if (sStartSelectOpen) {
-        ImGuiIO &io = ImGui::GetIO();
-        ImDrawList *dl = ImGui::GetForegroundDrawList();
-        const float w = io.DisplaySize.x;
-        const float h = io.DisplaySize.y;
-        const float size = h < w ? h : w;
-        const ImU32 deep = IM_COL32(9, 25, 17, 244);
-        const ImU32 panel = IM_COL32(25, 57, 38, 248);
-        const ImU32 panelAlt = IM_COL32(43, 82, 53, 245);
-        const ImU32 green = IM_COL32(151, 197, 91, 255);
-        const ImU32 pale = IM_COL32(224, 239, 202, 255);
-        const ImU32 muted = IM_COL32(174, 198, 164, 235);
-        const char *labels[3] = {"CONTINUAR", "AJUSTES", "VOLVER AL LAUNCHER"};
-        const char *subtitles[3] = {"REGRESAR AL COMBATE", "CONFIGURACION DEL JUEGO", "VOLVER A DRAGONLR"};
-
-        // Kakarot-like pause screen: left diagonal overlay; the live battle remains visible on the right.
-        dl->AddRectFilled(ImVec2(0.0f, 0.0f), io.DisplaySize, IM_COL32(0, 0, 0, 34));
-        const ImVec2 leftShape[4] = {ImVec2(0.0f, 0.0f), ImVec2(w * 0.555f, 0.0f),
-                                     ImVec2(w * 0.475f, h), ImVec2(0.0f, h)};
-        dl->AddConvexPolyFilled(leftShape, 4, IM_COL32(8, 26, 16, 238));
-        dl->AddLine(ImVec2(w * 0.555f, 0.0f), ImVec2(w * 0.475f, h), IM_COL32(151, 197, 91, 235), size * 0.004f);
-        dl->AddRectFilled(ImVec2(0.0f, 0.0f), ImVec2(w * 0.49f, h * 0.115f), IM_COL32(17, 48, 29, 246));
-        dl->AddRectFilled(ImVec2(0.0f, h * 0.11f), ImVec2(w * 0.49f, h * 0.117f), green);
-        dl->AddText(ImVec2(w * 0.055f, h * 0.035f), pale, "DRAGONLR");
-        dl->AddText(ImVec2(w * 0.31f, h * 0.04f), muted, "MENU DE PAUSA");
-        // Reserved aura on the open side; the Bardock illustration will be integrated when supplied.
-        for (int ring = 0; ring < 4; ring++) {
-            dl->AddCircle(ImVec2(w * 0.77f, h * 0.52f), size * (0.10f + ring * 0.045f),
-                          IM_COL32(143, 194, 86, 18 + ring * 7), 72, size * 0.002f);
-        }
-        const ImVec2 menuMin(w * 0.045f, h * 0.22f);
-        const ImVec2 menuMax(w * 0.485f, h * 0.83f);
-        dl->AddLine(ImVec2(menuMin.x, menuMin.y), ImVec2(menuMax.x, menuMin.y), IM_COL32(104, 150, 77, 170), size * 0.0015f);
-        dl->AddText(ImVec2(menuMin.x + size * 0.02f, menuMin.y - size * 0.055f), pale, "PAUSA");
-        dl->AddText(ImVec2(menuMin.x + size * 0.02f, menuMin.y - size * 0.022f), muted, "Selecciona una opcion");
-
-        for (int i = 0; i < 3; i++) {
-            const ImVec2 rowMin = start_select_option_min(i);
-            const ImVec2 rowMax = start_select_option_max(i);
-            const bool selected = i == sStartSelectCursor;
-            const ImVec2 rowPoly[4] = {ImVec2(rowMin.x + size * 0.018f, rowMin.y), ImVec2(rowMax.x, rowMin.y),
-                                          ImVec2(rowMax.x - size * 0.018f, rowMax.y), ImVec2(rowMin.x, rowMax.y)};
-            dl->AddConvexPolyFilled(rowPoly, 4, selected ? green : panelAlt);
-            if (selected) {
-                dl->AddPolyline(rowPoly, 4, IM_COL32(220, 241, 171, 255), ImDrawFlags_Closed, size * 0.0025f);
-                dl->AddRectFilled(ImVec2(rowMin.x, rowMin.y), ImVec2(rowMin.x + size * 0.008f, rowMax.y),
-                                  IM_COL32(226, 246, 180, 255), size * 0.002f);
-            }
-            const ImU32 titleColor = selected ? IM_COL32(18, 39, 23, 255) : pale;
-            const ImU32 subColor = selected ? IM_COL32(42, 68, 37, 255) : muted;
-            const float titleSize = size * (selected ? 0.034f : 0.030f);
-            const float subSize = size * 0.016f;
-            dl->AddText(ImGui::GetFont(), titleSize,
-                        ImVec2(rowMin.x + size * 0.027f, rowMin.y + size * 0.014f),
-                        titleColor, labels[i]);
-            dl->AddText(ImGui::GetFont(), subSize,
-                        ImVec2(rowMin.x + size * 0.027f, rowMin.y + size * 0.058f),
-                        subColor, subtitles[i]);
-            const char *index = i == 0 ? "01" : (i == 1 ? "02" : "03");
-            const ImVec2 indexSize = ImGui::GetFont()->CalcTextSizeA(size * 0.022f, FLT_MAX, 0.0f, index);
-            dl->AddText(ImGui::GetFont(), size * 0.022f,
-                        ImVec2(rowMax.x - indexSize.x - size * 0.025f,
-                               rowMin.y + (rowMax.y - rowMin.y - indexSize.y) * 0.5f),
-                        selected ? IM_COL32(35, 58, 29, 220) : IM_COL32(154, 184, 137, 220), index);
-        }
-
-        // Compact help remains within the left overlay.
-        const char *help = "ARRIBA / ABAJO: MOVER     A: SELECCIONAR     B: CERRAR";
-        const float helpSize = size * 0.017f;
-        dl->AddText(ImGui::GetFont(), helpSize, ImVec2(w * 0.055f, h * 0.91f), muted, help, NULL, w * 0.40f);
+        start_select_draw();
     }
 
     UiA11y_End(); // (what the window's focus is on, said; the windows after this one are not read)
