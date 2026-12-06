@@ -1212,7 +1212,27 @@ static int chat_event(const SDL_Event *ev) {
            ev->type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev->type == SDL_EVENT_MOUSE_BUTTON_UP || ev->type == SDL_EVENT_MOUSE_WHEEL;
 }
 
-extern "C" void PortLauncher_Return(void);
+#if defined(__ANDROID__)
+#include <SDL3/SDL_system.h>
+#include <jni.h>
+
+static void start_select_return_to_launcher(void) {
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    jobject activity = (jobject)SDL_GetAndroidActivity();
+    if (env == NULL || activity == NULL) return;
+
+    jclass activityClass = env->GetObjectClass(activity);
+    jmethodID returnToLauncher = activityClass != NULL
+            ? env->GetMethodID(activityClass, "returnToLauncher", "()V") : NULL;
+    if (returnToLauncher != NULL) env->CallVoidMethod(activity, returnToLauncher);
+    if (env->ExceptionCheck()) {
+        env->ExceptionDescribe();
+        env->ExceptionClear();
+    }
+    if (activityClass != NULL) env->DeleteLocalRef(activityClass);
+    env->DeleteLocalRef(activity);
+}
+#endif
 
 static int start_select_touch_row(float x, float y) {
     ImGuiIO &io = ImGui::GetIO();
@@ -1246,7 +1266,7 @@ static void start_select_activate(void) {
         sStartSelectTouchRow = -1;
         input_owner();
 #if defined(__ANDROID__)
-        PortLauncher_Return();
+        start_select_return_to_launcher();
 #else
         Ui_QuitAsk();
 #endif
