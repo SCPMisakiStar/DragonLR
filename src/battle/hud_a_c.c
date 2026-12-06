@@ -28,13 +28,14 @@ typedef struct HudSkillPanelObj {
 } HudSkillPanelObj;
 
 extern void BtlMenu_SetScript2(void *script);
-extern void BtlText_DrawEntryName(s32 x, s32 y, s32 n, s32 align, f32 alpha);
+extern u16 *BtlText_FindEntry(s32 n);
 extern s32 Font_GetCmdCount(void);
 extern void Font_Flush(s32 font);
 extern void Font_PrintAt(s32 x, s32 y, u16 *str);
 extern void Font_PushStyle(void);
 extern void Font_PopStyle(void);
 extern void Font_SetScale(f32 scale);
+extern void Font_SetAlign(s32 align);
 extern void Font_SetFlags(s32 flags);
 extern void Font_SetColorRGBA(s32 r, s32 g, s32 b, s32 a);
 extern void Font_SetShadowMode(s32 mode);
@@ -66,11 +67,6 @@ extern void Port_GsMarker(s32 marker);
 static u16 sHudSkillFallbackButtons[5][2] = {
     { 'O',0 }, { 'O',0 }, { 'T',0 }, { 'T',0 }, { 'T',0 }
 };
-/* Directional modifiers remain visible, but the redundant L1 prefix is omitted. */
-static u16 sHudSkillDirection[5][5] = {
-    { 0 }, { 'U','P',0 }, { 0 }, { 'U','P',0 }, { 'D','O','W','N',0 }
-};
-
 /* Small frame-based transitions; HudSkillPanel_Draw is called once per rendered HUD frame. */
 #define HUD_SKILL_PANEL_ANIM_STEPS 8
 static s32 sHudSkillPanelAnim[2];
@@ -220,17 +216,18 @@ void HudSkillPanel_Draw(void) {
              * the opposite player so the outer edge stays dark on both sides.
              */
             {
-                static const s32 fadeToCenter[9] = {
-                    0x20, 0x30, 0x40, 0x50, 0x58, 0x58, 0x58, 0x58, 0x58
+                static const s32 fadeToCenter[18] = {
+                    0x08, 0x10, 0x18, 0x24, 0x30, 0x3C, 0x48, 0x54, 0x58,
+                    0x58, 0x58, 0x58, 0x58, 0x58, 0x58, 0x58, 0x58, 0x58
                 };
                 HudSprite rowBg;
                 s32 segment;
-                for (segment = 0; segment < 9; segment++) {
-                    s32 alphaIndex = screenRight ? segment : (8 - segment);
+                for (segment = 0; segment < 18; segment++) {
+                    s32 alphaIndex = screenRight ? segment : (17 - segment);
                     s32 alpha = (fadeToCenter[alphaIndex] * anim) / HUD_SKILL_PANEL_ANIM_STEPS;
                     HudSprite_InitPlain(&rowBg, 28, 31, 39, alpha);
-                    HudSprite_SetRect(&rowBg, 0, 20, 0, 16);
-                    HudSprite_Move(&rowBg, x + 8 + segment * 20, rowY - 1);
+                    HudSprite_SetRect(&rowBg, 0, 10, 0, 16);
+                    HudSprite_Move(&rowBg, x + 8 + segment * 10, rowY - 1);
                     HudSprite_Show(&rowBg, 1);
                     HudSprite_Draw(&rowBg, gHud->res[0], 0);
                 }
@@ -249,56 +246,30 @@ void HudSkillPanel_Draw(void) {
             }
 
             /*
-             * Mirror the row contents: the button stays on the outer screen edge,
-             * while the skill name is anchored beside it toward the center.
-             * side 0 is the left player panel; side 1 is the right player panel,
-             * after applying the configured HUD swap.
+             * Keep the native button at the outer edge and center the skill name
+             * in the remaining row area. Draw names through Font_PrintAt so their
+             * availability tint uses the same font style path as the small labels.
              */
             {
-                s32 hasDirection = sHudSkillDirection[i][0] != 0;
+                u16 *skillName = BtlText_FindEntry(i);
                 s32 iconX = screenRight ? x + 170 : x + 8;
-                /*
-                 * Keep the text close to the command. Directional rows reserve a
-                 * small slot between the name and the icon for UP/DOWN.
-                 */
-                s32 nameX = screenRight
-                    ? (hasDirection ? x + 132 : x + 166)
-                    : (hasDirection ? x + 58 : x + 42);
-                s32 nameAlign = screenRight ? 1 : 0;
-                s32 directionX = screenRight ? x + 148 : x + 40;
+                s32 nameCenterX = screenRight ? x + 87 : x + 109;
 
-                /*
-                 * Entry-name text uses the port's side-specific widescreen marker,
-                 * just like the native combo-name renderer. Without it, the text
-                 * can be shifted far away from the HUD row on widescreen layouts.
-                 */
-                Port_GsMarker(screenRight ? PORT_2D_RIGHT : PORT_2D_LEFT);
-                /*
-                 * BtlText_DrawEntryName inherits the active font style. Tint that
-                 * style from neutral grey to the panel's blue as the entry becomes
-                 * usable, keeping unavailable names visible instead of hiding them.
-                 */
-                font = Font_GetCmdCount();
-                Font_PushStyle();
-                Font_SetColorRGBA(
-                    136 - (40 * availAnim) / HUD_SKILL_PANEL_ANIM_STEPS,
-                    136 + (24 * availAnim) / HUD_SKILL_PANEL_ANIM_STEPS,
-                    136 + (119 * availAnim) / HUD_SKILL_PANEL_ANIM_STEPS,
-                    rowAlpha);
-                BtlText_DrawEntryName(nameX, rowY, i, nameAlign,
-                                      ((f32)anim / HUD_SKILL_PANEL_ANIM_STEPS));
-                Font_PopStyle();
-                Font_Flush(font);
-
-                if (hasDirection) {
+                if (skillName != NULL) {
+                    Port_GsMarker(screenRight ? PORT_2D_RIGHT : PORT_2D_LEFT);
                     font = Font_GetCmdCount();
                     Font_PushStyle();
                     Font_SetFlags(1);
-                    Font_SetScale(0.42f);
-                    Font_SetColorRGBA(rowColor, rowColor, rowColor, rowAlpha);
+                    Font_SetScale(0.60f);
+                    Font_SetAlign(1);
+                    Font_SetColorRGBA(
+                        136 - (40 * availAnim) / HUD_SKILL_PANEL_ANIM_STEPS,
+                        136 + (24 * availAnim) / HUD_SKILL_PANEL_ANIM_STEPS,
+                        136 + (119 * availAnim) / HUD_SKILL_PANEL_ANIM_STEPS,
+                        rowAlpha);
                     Font_SetShadowMode(2);
                     Font_SetShadowColorRGBA(0, 0, 0, (0x70 * anim) / HUD_SKILL_PANEL_ANIM_STEPS);
-                    Font_PrintAt(directionX, rowY + 2, sHudSkillDirection[i]);
+                    Font_PrintAt(nameCenterX, rowY, skillName);
                     Font_PopStyle();
                     Font_Flush(font);
                 }
@@ -313,7 +284,7 @@ void HudSkillPanel_Draw(void) {
                     Font_SetColorRGBA(rowColor, rowColor, rowColor, rowAlpha);
                     Font_SetShadowMode(2);
                     Font_SetShadowColorRGBA(0, 0, 0, (0x70 * anim) / HUD_SKILL_PANEL_ANIM_STEPS);
-                    Font_PrintAt(screenRight ? x + 166 : x + 12, rowY,
+                    Font_PrintAt(screenRight ? x + 170 : x + 8, rowY,
                                  sHudSkillFallbackButtons[i]);
                     Font_PopStyle();
                     Font_Flush(font);
