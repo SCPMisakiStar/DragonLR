@@ -77,7 +77,15 @@ final class DiagnosticsManager {
                     .append("Fecha: ").append(dateNow()).append("\n")
                     .append("Hilo: ").append(thread.getName()).append("\n")
                     .append(error.toString()).append("\n");
-            for (StackTraceElement item : error.getStackTrace()) report.append(" at ").append(item).append("\n");
+            Throwable cause = error;
+            int depth = 0;
+            while (cause != null && depth++ < 8) {
+                if (cause != error) report.append("Causa: ").append(cause).append("\n");
+                for (StackTraceElement item : cause.getStackTrace()) {
+                    report.append(" at ").append(item).append("\n");
+                }
+                cause = cause.getCause();
+            }
             append(activeLog, report.toString());
             if (previous != null) previous.uncaughtException(thread, error);
         });
@@ -96,7 +104,7 @@ final class DiagnosticsManager {
 
 
     /**
-     * A diagnostic log expires one hour after its last filesystem modification.
+     * The unified diagnostic log expires after 30 days without filesystem activity.
      * The callback rechecks the timestamp, so writes made after scheduling extend
      * the retention period automatically.
      */
