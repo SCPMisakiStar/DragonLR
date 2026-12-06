@@ -1785,17 +1785,39 @@ static void video_tab(PortVideo &v) {
                                   "cannot keep up it may stutter where the original order would not.");
         }
         {
-            extern int Port_Setting(const char *name, int def);
-            extern void Port_SettingSave(const char *name, int value);
             bool thr = Port_Setting("render_thread", 0) != 0;
             if (ImGui::Checkbox("Render on a second processor core (experimental, after a restart)", &thr)) {
                 Port_SettingSave("render_thread", thr ? 1 : 0);
-                Port_SettingsWrite(); /* (kept outside the window's own values: written here, or it was lost at the end) */
+                Port_SettingsWrite();
             }
             ImGui::SetItemTooltip("The picture is prepared and shown on a core of its own while the game computes the next\n"
                                   "moment: faster where the processor is the slow part (older or low-power machines).\n"
                                   "The same picture and the same game. Takes effect when the game is started again.\n"
                                   "Not with the OpenGL renderer, and not on machines with two cores or fewer.");
+            bool present = Port_Setting("present_thread", 0) != 0;
+            if (ImGui::Checkbox("Presentation thread (experimental)", &present)) {
+                Port_SettingSave("present_thread", present ? 1 : 0);
+                Port_SettingsWrite();
+            }
+            ImGui::SetItemTooltip("Uses a separate thread to present completed frames. Requires Vulkan and the render thread; restart the game after changing it.");
+            ImGui::Separator();
+            ImGui::TextDisabled("GPU EXPERIMENTS · disabled by default; restart required.");
+            const char *gpuKeys[] = {"gpu_render_area", "gpu_vu_index32", "gpu_clear_area", "gpu_depth_discard"};
+            const char *gpuLabels[] = {"Limit render area", "32-bit VU indices", "Limit clear area", "Discard depth at end"};
+            const char *gpuTips[] = {
+                "Can leave stale or partially updated regions in some scenes and effects.",
+                "Vulkan only. Trades index conversion work for a larger index buffer.",
+                "Can leave remnants or dirty edges when a later pass reads the full target.",
+                "Can produce incorrect depth ordering if a later frame reuses depth without clearing it."
+            };
+            for (int i = 0; i < 4; i++) {
+                bool enabled = Port_Setting(gpuKeys[i], 0) != 0;
+                if (ImGui::Checkbox(gpuLabels[i], &enabled)) {
+                    Port_SettingSave(gpuKeys[i], enabled ? 1 : 0);
+                    Port_SettingsWrite();
+                }
+                ImGui::SetItemTooltip("%s", gpuTips[i]);
+            }
         }
     }
     }
@@ -1874,6 +1896,14 @@ static void video_tab(PortVideo &v) {
     }
     if (sPage == 4) {
     {
+        bool cache = Port_Setting("tex_cache", 0) != 0;
+        if (ImGui::Checkbox("Persistent replacement-texture cache", &cache)) {
+            Port_SettingSave("tex_cache", cache ? 1 : 0);
+            Port_SettingsWrite();
+        }
+        ImGui::SetItemTooltip("Stores decoded replacement textures and mipmaps for later starts. Requires a restart and additional storage.");
+    }
+    {
         bool on = meter_on();
         if (ImGui::Checkbox("Show frame rate, and the connection in an online match", &on)) {
             sMeter = on;
@@ -1911,6 +1941,23 @@ static void effects_tab(PortVideo &v) {
                     "others (a fifth faster at 3x)."},
     };
     if (sPage == 0) {
+    {
+        int stageQuality = Port_Setting("stage_quality", 100);
+        ImGui::SliderInt("Stage quality", &stageQuality, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp);
+        if (ImGui::IsItemDeactivatedAfterEdit()) {
+            Port_SettingSave("stage_quality", stageQuality);
+            Port_SettingsWrite();
+        }
+        ImGui::SetItemTooltip("Reduces the visual detail of stages progressively. It does not change collisions or combat logic.");
+        int fxReduction = Port_Setting("fx_reduction", 100);
+        ImGui::SliderInt("Combat effect reduction", &fxReduction, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp);
+        if (ImGui::IsItemDeactivatedAfterEdit()) {
+            Port_SettingSave("fx_reduction", fxReduction);
+            Port_SettingsWrite();
+        }
+        ImGui::SetItemTooltip("100%% keeps the original frequency of configurable combat effects; lower values reduce their frequency.");
+        ImGui::Separator();
+    }
     for (int i = 0; i < 7; i++) {
         bool on = !((v.fxOff >> i) & 1);
         if (ImGui::Checkbox(fx[i].name, &on)) { v.fxOff = (v.fxOff & ~(1 << i)) | (on ? 0 : 1 << i); }
@@ -2455,6 +2502,13 @@ extern "C" void Port_AudioRefresh(void);
 // off, read when a fight starts (src/battle/btl_char_mgr.c). Off, the game's own code runs, unchanged. Never online
 // (both players would have to agree on them) and never in a replay (it was recorded with the game's own rules).
 static void tech_tab(void) {
+    bool gpuProbe = Port_Setting("gpu_time_probe", 0) != 0;
+    if (ImGui::Checkbox("Measure GPU time (diagnostic)", &gpuProbe)) {
+        Port_SettingSave("gpu_time_probe", gpuProbe ? 1 : 0);
+        Port_SettingsWrite();
+    }
+    ImGui::SetItemTooltip("Waits for the GPU every 30 frames and records its isolated time. Causes a small periodic hitch; enable only when collecting diagnostics.");
+    ImGui::Separator();
     ImGui::TextWrapped("Fixes for the original game's fighting mechanics, made by the community. Each one changes how fights "
                        "play, so they are off by default. They apply from the next fight, offline only: online matches and "
                        "replays always use the game's original rules.");
