@@ -134,7 +134,7 @@ final class TouchControls extends View {
         place(r3, w - 0.10f * u, 0.90f * u, 0.055f * u);
         place(select, w / 2f - 0.14f * u, 0.92f * u, 0.055f * u);
         place(start, w / 2f + 0.14f * u, 0.92f * u, 0.055f * u);
-        place(toggle, w / 2f, 0.05f * u, 0.04f * u);
+        place(toggle, w / 2f, 0.22f * u, 0.04f * u);
         loadLayout(w, h);
     }
 
@@ -272,8 +272,6 @@ final class TouchControls extends View {
             paint.setTextAlign(Paint.Align.CENTER);
             paint.setTextSize(Math.max(14, getHeight() * 0.022f));
             paint.setColor(0xFFFFCF50);
-            canvas.drawText("ARRASTRA LOS BOTONES PARA CAMBIAR SU POSICION", getWidth() / 2f,
-                    getHeight() * 0.16f, paint);
             if (selected != null) {
                 canvas.drawText(selected.label.isEmpty() ? (selected.stick ? "STICK" : "CONTROL") : selected.label,
                         selected.x, Math.max(getHeight() * 0.20f, selected.y - selected.r - 12), paint);
