@@ -108,7 +108,7 @@ public class GameActivity extends SDLActivity {
             // Compact floating panel centered at the top of the screen.
             touchEditorToolbar = new LinearLayout(this);
             touchEditorToolbar.setOrientation(LinearLayout.VERTICAL);
-            touchEditorToolbar.setPadding(dp(8), dp(6), dp(8), dp(8));
+            touchEditorToolbar.setPadding(dp(4), dp(3), dp(4), dp(4));
             GradientDrawable panelBackground = new GradientDrawable();
             panelBackground.setColor(Color.argb(238, 8, 14, 22));
             panelBackground.setCornerRadius(dp(12));
@@ -146,11 +146,11 @@ public class GameActivity extends SDLActivity {
             toggleBackground.setStroke(dp(1), Color.argb(110, 255, 207, 80));
             touchEditorCollapseButton.setBackground(toggleBackground);
             touchEditorToolbar.addView(header, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, dp(36)));
+                    LinearLayout.LayoutParams.WRAP_CONTENT, dp(28)));
 
             LinearLayout actionsPanel = new LinearLayout(this);
             actionsPanel.setOrientation(LinearLayout.VERTICAL);
-            actionsPanel.setPadding(dp(2), dp(2), dp(2), dp(2));
+            actionsPanel.setPadding(0, 0, 0, 0);
 
             LinearLayout actionButtons = new LinearLayout(this);
             actionButtons.setOrientation(LinearLayout.HORIZONTAL);
@@ -171,7 +171,7 @@ public class GameActivity extends SDLActivity {
             });
             addEditorAction(actionButtons, "Guardar", () -> closeTouchEditor());
             actionsPanel.addView(actionButtons, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, dp(42)));
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(32)));
 
             LinearLayout slidersRow = new LinearLayout(this);
             slidersRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -188,7 +188,7 @@ public class GameActivity extends SDLActivity {
             opacity.setProgress(touchControls.getOpacity() - 20);
             opacity.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFFFFCF50));
             opacity.setThumbTintList(android.content.res.ColorStateList.valueOf(0xFFFFCF50));
-            slidersRow.addView(opacity, new LinearLayout.LayoutParams(0, dp(36), 1));
+            slidersRow.addView(opacity, new LinearLayout.LayoutParams(0, dp(28), 1));
             opacity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                 @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
                     touchControls.setOpacity(value + 20, false);
@@ -220,7 +220,7 @@ public class GameActivity extends SDLActivity {
                 @Override public void onStopTrackingTouch(SeekBar bar) { }
             });
             actionsPanel.addView(slidersRow, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, dp(38)));
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(30)));
 
             touchEditorActions = actionsPanel;
             touchEditorToolbar.addView(touchEditorActions, new LinearLayout.LayoutParams(
@@ -254,11 +254,11 @@ public class GameActivity extends SDLActivity {
         TextView button = new TextView(this);
         button.setText(label);
         button.setTextColor(0xFFFFCF50);
-        button.setTextSize(12);
+        button.setTextSize(10);
         button.setGravity(Gravity.CENTER);
-        button.setPadding(dp(12), 0, dp(12), 0);
-        button.setMinWidth(dp(44));
-        button.setMinHeight(dp(44));
+        button.setPadding(dp(5), 0, dp(5), 0);
+        button.setMinWidth(dp(28));
+        button.setMinHeight(dp(28));
         GradientDrawable background = new GradientDrawable();
         background.setColor(Color.argb(150, 36, 44, 55));
         background.setCornerRadius(dp(6));
@@ -268,8 +268,8 @@ public class GameActivity extends SDLActivity {
         button.setFocusable(true);
         button.setOnClickListener(v -> action.run());
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, dp(44));
-        params.setMargins(dp(3), 0, dp(3), 0);
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(30));
+        params.setMargins(dp(1), 0, dp(1), 0);
         row.addView(button, params);
         return button;
     }
