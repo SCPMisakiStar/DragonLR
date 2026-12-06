@@ -154,7 +154,6 @@ void HudSkillPanel_Draw(void) {
         s32 screenRight;
         s32 x;
         s32 y;
-        s32 nameX;
         s32 i;
         s32 font;
 
@@ -188,7 +187,6 @@ void HudSkillPanel_Draw(void) {
         /* Player 1 is on the right and player 2 on the left; preserve the port's HUD swap. */
         screenRight = HUD_SKILL_SCREEN(side);
         x = screenRight ? 304 : 12;
-        nameX = screenRight ? x + 188 : x + 108;
 
         HudSprite_InitPlain(&panelBg, 7, 10, 18, panelAlpha);
         HudSprite_SetRect(&panelBg, 0, 196, 0, 132);
