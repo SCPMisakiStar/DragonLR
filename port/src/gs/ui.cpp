@@ -1741,6 +1741,15 @@ static void video_tab(PortVideo &v) {
         ImGui::EndCombo();
     }
     ImGui::SetItemTooltip("How finely the game is drawn. 1x is the PlayStation 2's own resolution.\nQuarter-step scales from 0.25x to 4x are available, followed by the original 5x to 8x options. Below 1x uses less video memory but looks less sharp.");
+    {
+        int stageQuality = Port_Setting("stage_quality", 100);
+        ImGui::SliderInt("Stage quality", &stageQuality, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp);
+        if (ImGui::IsItemDeactivatedAfterEdit()) {
+            Port_SettingSave("stage_quality", stageQuality);
+            Port_SettingsWrite();
+        }
+        ImGui::SetItemTooltip("Reduces the visual detail of stages progressively. It does not change collisions or combat logic.");
+    }
     for (int i = 1; i < (int)(sizeof(aspects) / sizeof(aspects[0])); i++) {
         if (abs(aspects[i].milli - v.aspectMilli) < abs(aspects[best].milli - v.aspectMilli)) { best = i; }
     }
@@ -1942,13 +1951,6 @@ static void effects_tab(PortVideo &v) {
     };
     if (sPage == 0) {
     {
-        int stageQuality = Port_Setting("stage_quality", 100);
-        ImGui::SliderInt("Stage quality", &stageQuality, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp);
-        if (ImGui::IsItemDeactivatedAfterEdit()) {
-            Port_SettingSave("stage_quality", stageQuality);
-            Port_SettingsWrite();
-        }
-        ImGui::SetItemTooltip("Reduces the visual detail of stages progressively. It does not change collisions or combat logic.");
         int fxReduction = Port_Setting("fx_reduction", 100);
         ImGui::SliderInt("Combat effect reduction", &fxReduction, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp);
         if (ImGui::IsItemDeactivatedAfterEdit()) {
