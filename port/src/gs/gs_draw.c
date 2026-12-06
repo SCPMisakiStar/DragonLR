@@ -1695,6 +1695,30 @@ static GsTex texture_get(int ctx) {
             rh = sh;
         }
     }
+    if (!replaced && !menuText && px != NULL && rw >= 512 && rh >= 512 && (rw & 1) == 0 && (rh & 1) == 0 &&
+        Port_Setting("gpu_texture_reduce", 0) != 0) {
+        /* opt-in (default off): textures of 512 px and over are halved with a 2x2 average (a quarter of the memory and upload);
+           the shader reads textureSize, so the size change is transparent, at the cost of some sharpness */
+        uint32_t hw = rw / 2, hh = rh / 2, x, y;
+        uint32_t *half = malloc((size_t)hw * hh * 4);
+        if (half != NULL) {
+            for (y = 0; y < hh; y++) {
+                for (x = 0; x < hw; x++) {
+                    const uint8_t *a = (const uint8_t *)&px[(2 * y) * rw + 2 * x];
+                    const uint8_t *b = (const uint8_t *)&px[(2 * y + 1) * rw + 2 * x];
+                    uint8_t *o = (uint8_t *)&half[y * hw + x];
+                    int k;
+                    for (k = 0; k < 4; k++) {
+                        o[k] = (uint8_t)((a[k] + a[k + 4] + b[k] + b[k + 4] + 2) >> 2);
+                    }
+                }
+            }
+            free(px);
+            px = half;
+            rw = hw;
+            rh = hh;
+        }
+    }
     gGpuTexNs += gpu_now() - tex_t0;
     gDrawTexNs += gpu_now() - tex_t0;
     gDrawNewTex++;
