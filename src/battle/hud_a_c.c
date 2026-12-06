@@ -1,6 +1,7 @@
 #include "common.h"
 #include "battle/hud_a.h"
 #include "battle/btl_tech_a.h"
+#include "battle/hud_e.h"
 #include "sys/heap.h"
 #include "sys/mathf.h"
 
@@ -45,6 +46,10 @@ extern void HudSprite_InitPlain(HudSprite *spr, s32 r, s32 g, s32 b, s32 a);
 extern void HudSprite_SetRect(HudSprite *spr, s32 x0, s32 x1, s32 y0, s32 y1);
 extern void HudSprite_Move(HudSprite *spr, s32 dx, s32 dy);
 extern void HudSprite_Draw(HudSprite *spr, HudRes *res, s32 additive);
+extern void HudSprite_DrawAt(HudSprite *spr, HudRes *res, s32 additive, s32 tbp, s32 cbp);
+extern void HudPrompt_ApplyIcon(HudESprite *spr, HudPromptIcon *icon);
+extern void HudPrompt_ClearIconMark(s32 tex);
+extern s32 BtlCharApi_GetButtonIcon(BtlTechChr *chr, s32 cmd);
 
 #ifdef PORT
 extern int Port_HudSwap(void);
@@ -54,13 +59,57 @@ extern int Port_HudSwap(void);
 #endif
 
 static u16 sHudSkillTitle[] = { 'S','K','I','L','L','S',0 };
-static u16 sHudSkillButtons[5][18] = {
+static u16 sHudSkillCommands[5][14] = {
+    { 'L','1',' ','+',0 },
+    { 'L','1',' ','+',' ','U','P',' ','+',0 },
+    { 'L','1',' ','+',0 },
+    { 'L','1',' ','+',' ','U','P',' ','+',0 },
+    { 'L','1',' ','+',' ','D','O','W','N',' ','+',0 }
+};
+static u16 sHudSkillFallbackButtons[5][18] = {
     { 'L','1',' ','+',' ','O',0 },
     { 'L','1',' ','+',' ','U','P',' ','+',' ','O',0 },
     { 'L','1',' ','+',' ','T',0 },
     { 'L','1',' ','+',' ','U','P',' ','+',' ','T',0 },
     { 'L','1',' ','+',' ','D','O','W','N',' ','+',' ','T',0 }
 };
+
+/* Draw one controller icon using the same icon sheet and definitions as the native HUD prompts. */
+static s32 HudSkillPanel_DrawButtonIcon(BtlTechChr *chr, s32 command, s32 x, s32 y) {
+#ifdef PORT
+    HudESprite iconSpr;
+    HudPromptIcon icon;
+    s32 iconId;
+
+    if (gHudPrompt == NULL || gHudPrompt->iconRes == NULL) {
+        return 0;
+    }
+    iconId = BtlCharApi_GetButtonIcon(chr, command);
+    if (iconId < 0) {
+        return 0;
+    }
+    icon.icon = iconId;
+    icon.frame = 0;
+    icon.timer = 0;
+    icon.mode = 0;
+    icon.last = 0;
+    icon.restart = 0;
+
+    memset(&iconSpr, 0, sizeof(iconSpr));
+    HudPrompt_ApplyIcon(&iconSpr, &icon);
+    HudSprite_Move((HudSprite *)&iconSpr, x, y);
+    HudSprite_Show((HudSprite *)&iconSpr, 1);
+    HudPrompt_ClearIconMark(iconSpr.tex);
+    HudSprite_DrawAt((HudSprite *)&iconSpr, (HudRes *)gHudPrompt->iconRes, 0, 0x2A80, 0x2C90);
+    return 1;
+#else
+    (void)chr;
+    (void)command;
+    (void)x;
+    (void)y;
+    return 0;
+#endif
+}
 
 /* Draws only in modern mode and only while this side's L1 modifier is held with a locked target. */
 void HudSkillPanel_Draw(void) {
@@ -73,6 +122,7 @@ void HudSkillPanel_Draw(void) {
 
     for (side = 0; side < 2; side++) {
         HudSkillPanelObj *obj;
+        BtlTechChr *chr;
         HudSprite panelBg;
         HudSprite panelAccent;
         s32 screenRight;
@@ -86,14 +136,15 @@ void HudSkillPanel_Draw(void) {
             continue;
         }
         obj = BtlCtrl_GetObj(side);
-        if (obj == NULL || obj->skillScript == NULL) {
+        chr = BtlChar_FindBySide(side);
+        if (obj == NULL || obj->skillScript == NULL || chr == NULL) {
             continue;
         }
 
         /* Player 1 is on the right and player 2 on the left; preserve the port's HUD swap. */
         screenRight = HUD_SKILL_SCREEN(side);
         x = screenRight ? 304 : 12;
-        nameX = screenRight ? x + 188 : x + 88;
+        nameX = screenRight ? x + 188 : x + 108;
 
         /* Dark translucent plate and a thin warm accent, matching BT3's HUD palette. */
         HudSprite_InitPlain(&panelBg, 7, 10, 18, 0x62);
@@ -133,9 +184,24 @@ void HudSkillPanel_Draw(void) {
                               available ? 255 : 128, 0x80);
             Font_SetShadowMode(2);
             Font_SetShadowColorRGBA(0, 0, 0, 0x70);
-            Font_PrintAt(x + 8, rowY, sHudSkillButtons[i]);
+            Font_PrintAt(x + 8, rowY, sHudSkillCommands[i]);
             Font_PopStyle();
             Font_Flush(font);
+
+            /* Slots 0-1 use Circle; slots 2-4 use Triangle, respecting each fighter's button mapping. */
+            if (!HudSkillPanel_DrawButtonIcon(chr, i < 2 ? 2 : 3,
+                                               x + (i == 1 || i >= 3 ? 84 : 44), rowY + 2)) {
+                font = Font_GetCmdCount();
+                Font_PushStyle();
+                Font_SetFlags(1);
+                Font_SetScale(0.60f);
+                Font_SetColorRGBA(220, 220, 220, 0x80);
+                Font_SetShadowMode(2);
+                Font_SetShadowColorRGBA(0, 0, 0, 0x70);
+                Font_PrintAt(x + 8, rowY, sHudSkillFallbackButtons[i]);
+                Font_PopStyle();
+                Font_Flush(font);
+            }
 
             /* Names are aligned inward so the two panels mirror each other cleanly. */
             BtlText_DrawEntryName(nameX, rowY, i, screenRight, available ? 1.0f : 0.45f);
