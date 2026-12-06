@@ -1325,14 +1325,15 @@ static void start_select_tab_rect(int i, ImVec2 *a, ImVec2 *b) {
 
 // -1 = nothing, SS_TOUCH_TAB + n = section n's tab, 0 or more = an entry of the section shown
 static int start_select_touch_row(float x, float y) {
-    for (int i = 0; i < SS_TABS; i++) {
-        ImVec2 a, b;
-        start_select_tab_rect(i, &a, &b);
-        if (x >= a.x && x <= b.x && y >= a.y && y <= b.y) return SS_TOUCH_TAB + i;
+    ImGuiIO &io = ImGui::GetIO(); const float w = io.DisplaySize.x, h = io.DisplaySize.y;
+    if (y >= h * 0.025f && y <= h * 0.12f) {
+        if (x >= w * 0.50f && x <= w * 0.65f) return 200;
+        if (x >= w * 0.66f && x <= w * 0.82f) return 201;
+        if (x >= w * 0.84f && x <= w * 0.99f) return 202;
     }
-    for (int i = 0; i < ss_count(); i++) {
-        const ImVec2 a = start_select_option_min(i);
-        const ImVec2 b = start_select_option_max(i);
+    for (int i = 0; i < 5; i++) {
+        ImVec2 a = start_select_option_min(i), b = start_select_option_max(i);
+        a.x = w * 0.12f; b.x = w * 0.455f;
         if (x >= a.x && x <= b.x && y >= a.y && y <= b.y) return i;
     }
     return -1;
@@ -1346,20 +1347,18 @@ static void start_select_close(void) {
 
 static void start_select_activate(void) {
     const int action = ss_entry(sStartSelectCursor).action;
-    // The old PC settings window is intentionally disconnected. Its entries remain visible
-    // in START + SELECT, but do not open the desktop settings interface.
     if (action == SS_CONTINUE) {
-        start_select_close();
-        input_owner();
-        PortInput_Swallow();
+        start_select_close(); input_owner(); PortInput_Swallow();
     } else if (action == SS_LAUNCHER) {
-        start_select_close();
-        input_owner();
+        start_select_close(); input_owner();
 #if defined(__ANDROID__)
         start_select_return_to_launcher();
 #else
         Ui_QuitAsk();
 #endif
+    } else {
+        sTab = action >= 0 && action < 10 ? action : 0;
+        sPage = 0; sSsFocused = true; sStartSelectOpen = false; set_open(true);
     }
 }
 
@@ -1376,121 +1375,51 @@ static ImU32 ss_fade(ImU32 c) { // (the menu fades in: every colour's alpha foll
 
 static void start_select_draw(void) {
 #define SSC(r, g, b, a) ss_fade(IM_COL32(r, g, b, a))
-    ImGuiIO &io = ImGui::GetIO();
-    ImDrawList *dl = ImGui::GetForegroundDrawList();
-    ImFont *font = ImGui::GetFont();
-    const float w = io.DisplaySize.x, h = io.DisplaySize.y;
-    const float size = h < w ? h : w;
-    const ImU32 deep = SSC(8, 26, 16, 246), panel = SSC(21, 52, 33, 238), panelAlt = SSC(36, 74, 48, 215);
-    const ImU32 green = SSC(151, 197, 91, 255), pale = SSC(224, 239, 202, 255), muted = SSC(174, 198, 164, 235);
-    const ImU32 ink = SSC(18, 39, 23, 255), inkSoft = SSC(42, 68, 37, 255);
-    const SsEntry &cur = ss_entry(sStartSelectCursor);
-    char buf[96];
+    ImGuiIO &io = ImGui::GetIO(); ImDrawList *dl = ImGui::GetForegroundDrawList();
+    ImFont *font = ImGui::GetFont(); const float w = io.DisplaySize.x, h = io.DisplaySize.y, size = h < w ? h : w;
+    const SsEntry &cur = kSsPause[sStartSelectCursor];
+    const ImU32 pale = SSC(239, 248, 220, 255), muted = SSC(190, 220, 166, 235), line = SSC(8, 28, 12, 220);
     const float k = io.DeltaTime * 16.0f > 1.0f ? 1.0f : io.DeltaTime * 16.0f;
     sSsFade += (1.0f - sSsFade) * (io.DeltaTime * 12.0f > 1.0f ? 1.0f : io.DeltaTime * 12.0f);
     sSsSel += ((float)sStartSelectCursor - sSsSel) * k;
-    sSsTabAnim += ((float)sStartSelectTab - sSsTabAnim) * k;
-    const bool touchTab = sStartSelectTouching && sStartSelectTouchRow >= SS_TOUCH_TAB;
-
-    // the picture stays visible: a dark veil, heavier on the side of the list
-    dl->AddRectFilledMultiColor(ImVec2(0.0f, 0.0f), io.DisplaySize, SSC(4, 14, 9, 215), SSC(4, 14, 9, 120),
-                                SSC(4, 14, 9, 120), SSC(4, 14, 9, 215));
-
-    // header: the name of the game and of the section on the left, the strip of sections across
-    dl->AddRectFilled(ImVec2(0.0f, 0.0f), ImVec2(w, h * 0.13f), deep);
-    dl->AddRectFilled(ImVec2(0.0f, h * 0.127f), ImVec2(w, h * 0.133f), green);
-    dl->AddText(font, size * 0.02f, ImVec2(w * 0.055f, h * 0.025f), muted, "DRAGONLR");
-    dl->AddText(font, size * 0.052f, ImVec2(w * 0.055f, h * 0.047f), pale, kSsTabs[sStartSelectTab].name);
-    for (int i = 0; i < SS_TABS; i++) {
-        ImVec2 a, b;
-        start_select_tab_rect(i, &a, &b);
-        start_select_poly(dl, a, b, size * 0.014f, panelAlt, 0, size * 0.002f);
+    dl->AddRectFilled(ImVec2(0,0), ImVec2(w,h), SSC(15,92,30,72));
+    dl->AddRectFilled(ImVec2(0,0), ImVec2(w*.083f,h), SSC(14,70,24,150));
+    const ImVec2 frame[4] = {ImVec2(w*.085f,h*.145f),ImVec2(w*.985f,h*.145f),ImVec2(w*.955f,h*.965f),ImVec2(w*.085f,h*.965f)};
+    dl->AddConvexPolyFilled(frame,4,SSC(50,132,54,128));
+    dl->AddPolyline(frame,4,SSC(135,192,90,220),ImDrawFlags_Closed,size*.002f);
+    dl->AddLine(ImVec2(w*.085f,h*.145f),ImVec2(w*.985f,h*.145f),line,size*.003f);
+    dl->AddLine(ImVec2(w*.49f,h*.155f),ImVec2(w*.49f,h*.82f),line,size*.002f);
+    dl->AddLine(ImVec2(w*.085f,h*.82f),ImVec2(w*.985f,h*.82f),line,size*.002f);
+    dl->AddTriangleFilled(ImVec2(w*.085f,h*.16f),ImVec2(w*.19f,h*.16f),ImVec2(w*.085f,h*.31f),SSC(120,190,75,95));
+    dl->AddTriangleFilled(ImVec2(w*.90f,h*.82f),ImVec2(w*.985f,h*.82f),ImVec2(w*.985f,h*.96f),SSC(120,190,75,95));
+    dl->AddText(font,size*.043f,ImVec2(w*.105f,h*.035f),pale,"MENU");
+    const char *tools[3]={"DEBUG","MODS","CONTROLES"};
+    const float x0[3]={.50f,.66f,.84f},x1[3]={.65f,.82f,.985f};
+    for(int i=0;i<3;i++){
+        ImVec2 a(w*x0[i],h*.028f),b(w*x1[i],h*.115f);
+        dl->AddRectFilled(a,b,SSC(35,112,43,115),size*.004f);
+        dl->AddRect(a,b,SSC(238,248,220,255),size*.003f,0,size*.003f);
+        ImVec2 ts=font->CalcTextSizeA(size*.018f,FLT_MAX,0,tools[i]);
+        dl->AddText(font,size*.018f,ImVec2((a.x+b.x-ts.x)*.5f,(a.y+b.y-ts.y)*.5f),pale,tools[i]);
     }
-    {   // the highlight glides from section to section
-        ImVec2 a0, b0, a1, b1;
-        const int lo = (int)sSsTabAnim, hi = lo + 1 < SS_TABS ? lo + 1 : lo;
-        const float f = sSsTabAnim - (float)lo;
-        start_select_tab_rect(lo, &a0, &b0);
-        start_select_tab_rect(hi, &a1, &b1);
-        start_select_poly(dl, ImVec2(a0.x + (a1.x - a0.x) * f, a0.y), ImVec2(b0.x + (b1.x - b0.x) * f, b0.y), size * 0.014f, green,
-                          SSC(226, 246, 180, 255), size * 0.002f);
+    for(int i=0;i<5;i++){
+        ImVec2 a=start_select_option_min(i),b=start_select_option_max(i);a.x=w*.12f;b.x=w*.455f;
+        bool selected=i==sStartSelectCursor;
+        dl->AddRectFilled(a,b,selected?SSC(170,218,118,205):SSC(22,95,35,118),size*.004f);
+        dl->AddRect(a,b,selected?SSC(248,255,224,255):SSC(220,242,200,220),size*.0025f,0,size*.0025f);
+        dl->AddText(font,size*(selected?.030f:.027f),ImVec2(a.x+size*.022f,a.y+(b.y-a.y-size*.030f)*.5f),
+                    selected?SSC(18,54,22,255):pale,kSsPause[i].label);
     }
-    for (int i = 0; i < SS_TABS; i++) {
-        ImVec2 a, b;
-        start_select_tab_rect(i, &a, &b);
-        const bool on = i == sStartSelectTab;
-        if (touchTab && sStartSelectTouchRow - SS_TOUCH_TAB == i && !on) { // a finger resting on a section: pointed at, not chosen yet
-            start_select_poly(dl, a, b, size * 0.014f, SSC(70, 120, 60, 200), SSC(226, 246, 180, 255), size * 0.002f);
-        }
-        const float ts = size * (on ? 0.026f : 0.022f);
-        const ImVec2 e = font->CalcTextSizeA(ts, FLT_MAX, 0.0f, kSsTabs[i].name);
-        dl->AddText(font, ts, ImVec2((a.x + b.x - e.x) * 0.5f, (a.y + b.y - e.y) * 0.5f), on ? ink : pale, kSsTabs[i].name);
-    }
-    {
-        ImVec2 a, b;
-        start_select_tab_rect(0, &a, &b);
-        dl->AddText(font, size * 0.02f, ImVec2(a.x - w * 0.03f, a.y + h * 0.02f), green, "LB");
-        start_select_tab_rect(SS_TABS - 1, &a, &b);
-        dl->AddText(font, size * 0.02f, ImVec2(b.x + w * 0.006f, a.y + h * 0.02f), green, "RB");
-    }
-
-    // the entries of the section: the plates, the highlight gliding to the chosen one, then the lettering
-    for (int i = 0; i < ss_count(); i++) {
-        start_select_poly(dl, start_select_option_min(i), start_select_option_max(i), size * 0.018f, panelAlt, 0, size * 0.0025f);
-    }
-    {
-        const ImVec2 m0 = start_select_option_min(0), m1 = start_select_option_min(1), x0 = start_select_option_max(0);
-        const float rowStep = m1.y - m0.y, y = m0.y + rowStep * sSsSel;
-        const ImVec2 rMin(m0.x, y), rMax(x0.x, y + (x0.y - m0.y));
-        start_select_poly(dl, rMin, rMax, size * 0.018f, green, SSC(220, 241, 171, 255), size * 0.0025f);
-        dl->AddRectFilled(ImVec2(rMin.x - size * 0.012f, rMin.y), ImVec2(rMin.x - size * 0.004f, rMax.y), SSC(226, 246, 180, 255));
-    }
-    for (int i = 0; i < ss_count(); i++) {
-        const ImVec2 rowMin = start_select_option_min(i), rowMax = start_select_option_max(i);
-        const bool selected = i == sStartSelectCursor;
-        const SsEntry &e = ss_entry(i);
-        dl->AddText(font, size * (selected ? 0.034f : 0.030f), ImVec2(rowMin.x + size * (selected ? 0.034f : 0.027f), rowMin.y + size * 0.011f),
-                    selected ? ink : pale, e.label);
-        dl->AddText(font, size * 0.016f, ImVec2(rowMin.x + size * (selected ? 0.034f : 0.027f), rowMin.y + size * 0.055f),
-                    selected ? inkSoft : muted, e.hint);
-        snprintf(buf, sizeof(buf), "%02d", i + 1);
-        const ImVec2 ix = font->CalcTextSizeA(size * 0.022f, FLT_MAX, 0.0f, buf);
-        dl->AddText(font, size * 0.022f, ImVec2(rowMax.x - ix.x - size * 0.025f, rowMin.y + (rowMax.y - rowMin.y - ix.y) * 0.5f),
-                    selected ? SSC(35, 58, 29, 220) : SSC(154, 184, 137, 220), buf);
-    }
-
-    // the panel on the right: what the entry does, or how the game is running
-    const ImVec2 pMin(w * 0.50f, h * 0.22f), pMax(w * 0.95f, h * 0.80f);
-    start_select_poly(dl, pMin, pMax, size * 0.03f, panel, SSC(104, 150, 77, 200), size * 0.002f);
-    const float tx = pMin.x + size * 0.06f, tw = pMax.x - tx - size * 0.05f;
-    dl->AddText(font, size * 0.042f, ImVec2(tx, pMin.y + size * 0.035f), pale, cur.label);
-    dl->AddText(font, size * 0.018f, ImVec2(tx, pMin.y + size * 0.088f), green, cur.hint);
-    dl->AddRectFilled(ImVec2(tx, pMin.y + size * 0.118f), ImVec2(tx + tw, pMin.y + size * 0.1205f), SSC(104, 150, 77, 170));
-    if (sStartSelectTab == 3) {
-        const float lh = size * 0.05f;
-        float y = pMin.y + size * 0.15f;
-        if (sStartSelectCursor == 0) {
-            snprintf(buf, sizeof(buf), "FOTOGRAMAS POR SEGUNDO   %.0f", io.Framerate);
-            dl->AddText(font, size * 0.024f, ImVec2(tx, y), pale, buf); y += lh;
-            snprintf(buf, sizeof(buf), "PANTALLA   %d x %d", (int)w, (int)h);
-            dl->AddText(font, size * 0.024f, ImVec2(tx, y), pale, buf); y += lh;
-            snprintf(buf, sizeof(buf), "RED   %s", Port_NetActive() ? "PARTIDA ONLINE" : "SIN PARTIDA ONLINE");
-            dl->AddText(font, size * 0.024f, ImVec2(tx, y), pale, buf); y += lh;
-            dl->AddText(font, size * 0.017f, ImVec2(tx, y + lh * 0.3f), muted, "A: abrir la seccion Tecnico de los ajustes", NULL, tw);
-        } else {
-            const bool pad = (io.BackendFlags & ImGuiBackendFlags_HasGamepad) != 0;
-            snprintf(buf, sizeof(buf), "MANDO   %s", pad ? "CONECTADO" : "NO DETECTADO");
-            dl->AddText(font, size * 0.024f, ImVec2(tx, y), pale, buf); y += lh;
-            dl->AddText(font, size * 0.024f, ImVec2(tx, y), pale, "ABRIR ESTE MENU   SELECT + START"); y += lh;
-            dl->AddText(font, size * 0.017f, ImVec2(tx, y + lh * 0.3f), muted, "A: abrir la seccion Controles de los ajustes", NULL, tw);
-        }
-    } else {
-        dl->AddText(font, size * 0.024f, ImVec2(tx, pMin.y + size * 0.15f), pale, cur.desc, NULL, tw);
-    }
-
-    const char *help = "ARRIBA / ABAJO: MOVER     LB / RB: SECCION     A: SELECCIONAR     B: CERRAR";
-    dl->AddText(font, size * 0.017f, ImVec2(w * 0.055f, h * 0.91f), muted, help, NULL, w * 0.90f);
+    ImVec2 p0(w*.52f,h*.205f),p1(w*.955f,h*.77f);
+    dl->AddRectFilled(p0,p1,SSC(24,111,42,92));dl->AddRect(p0,p1,SSC(235,248,220,240),size*.0025f);
+    dl->AddText(font,size*.034f,ImVec2(p0.x+size*.035f,p0.y+size*.035f),pale,cur.label);
+    dl->AddLine(ImVec2(p0.x+size*.035f,p0.y+size*.09f),ImVec2(p1.x-size*.03f,p0.y+size*.09f),line,size*.002f);
+    dl->AddText(font,size*.020f,ImVec2(p0.x+size*.035f,p0.y+size*.125f),muted,cur.hint);
+    dl->AddText(font,size*.022f,ImVec2(p0.x+size*.035f,p0.y+size*.19f),pale,cur.desc,NULL,p1.x-p0.x-size*.07f);
+    dl->AddText(font,size*.018f,ImVec2(w*.12f,h*.875f),muted,"ARRIBA / ABAJO: MOVER     A: SELECCIONAR     B: VOLVER");
 }
+#undef SSC
+#undef SSC
 #undef SSC
 
 int Ui_Event(const SDL_Event *ev) {
