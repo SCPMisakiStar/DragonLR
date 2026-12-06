@@ -2017,8 +2017,7 @@ extern void EftTechEvt_RequestStop(s32 objId);
 #define EftRushShot_CreateModels ((void (*)(EftTask *task))EftRushShot_CreateModels)
 #define EftRushShot_UpdateModels ((void (*)(EftTask *task))EftRushShot_UpdateModels)
 extern void EftFlash_Start(EftFlashArg *arg);
-extern s32 EftStreak_Start(s32 objId, s32 kind, s32 arg2, f32 angle);
-#define EftStreak_Stop ((void (*)(s32 handle))EftStreak_Stop)
+extern void *EftStreak_Start(s32 objId, s32 kind, s32 arg2, f32 angle); /* (returns a pointer: a 32-bit handle cut it on 64-bit hosts) */
 extern void EftDelaySe_Start(s32 objId, EftSparkTbl *tbl, s32 count);
 extern void EftObj_Destroy(s32 handle);
 #define BtlTask_SetDead ((void (*)(EftTask *task))BtlTask_SetDead)
@@ -2100,6 +2099,34 @@ void EftRushShot_UpdateFade(EftTask *task) {
     }
 }
 
+/* EftStreak_Start returns a pointer, which on a 64-bit host does not fit the work's 32-bit stageFx field (the field cut
+   it, and EftStreak_Stop was then given an address without the host's upper half: a crash in a fight). The field keeps
+   its place (other views of this block use the offsets after it) and holds a slot of this table, 1-based; 0 = none. */
+#define EFT_STAGEFX_SLOTS 256
+static void *sStageFxPtr[EFT_STAGEFX_SLOTS];
+
+static s32 EftRushShot_StageFxHold(void *fx) {
+    s32 n;
+    if (fx == NULL) {
+        return 0;
+    }
+    for (n = 0; n < EFT_STAGEFX_SLOTS; n++) {
+        if (sStageFxPtr[n] == NULL) {
+            sStageFxPtr[n] = fx;
+            return n + 1;
+        }
+    }
+    return 0;
+}
+
+static void EftRushShot_StageFxStop(s32 slot) {
+    if (slot >= 1 && slot <= EFT_STAGEFX_SLOTS && sStageFxPtr[slot - 1] != NULL) {
+        void *fx = sStageFxPtr[slot - 1];
+        sStageFxPtr[slot - 1] = NULL;
+        EftStreak_Stop(fx);
+    }
+}
+
 /* Victim's bit 0x80 starts the next stage effect of the definition (0x180760), bit 0x100 stops it. */
 void EftRushShot_UpdateStageFx(EftTask *task) {
     EftRushShotWork *w = task->work;
@@ -2114,7 +2141,13 @@ void EftRushShot_UpdateStageFx(EftTask *task) {
 
         angle = EftMath_WrapAngle(angle);
         if (kind >= 0) {
-            w->stageFx[i] = EftStreak_Start(arg->objId, kind, unk80, angle);
+            s32 slot = EftRushShot_StageFxHold(EftStreak_Start(arg->objId, kind, unk80, angle));
+
+            if (i >= 0 && i < 8) {
+                w->stageFx[i] = slot;
+            } else {
+                EftRushShot_StageFxStop(slot);
+            }
             w->flags |= EFT_RUSHSHOT_STAGE_FX;
         }
         w->stage++;
@@ -2126,8 +2159,10 @@ void EftRushShot_UpdateStageFx(EftTask *task) {
             i = 0;
         }
         if (w->flags & EFT_RUSHSHOT_STAGE_FX) {
-            EftStreak_Stop(w->stageFx[i]);
-            w->stageFx[i] = 0;
+            if (i < 8) {
+                EftRushShot_StageFxStop(w->stageFx[i]);
+                w->stageFx[i] = 0;
+            }
             w->flags &= ~EFT_RUSHSHOT_STAGE_FX;
         }
     }
