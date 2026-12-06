@@ -134,6 +134,7 @@ public class GameActivity extends SDLActivity {
             touchEditorCollapseButton.setMinWidth(dp(38));
             touchEditorCollapseButton.setMinHeight(dp(34));
             touchEditorCollapseButton.setPadding(0, 0, 0, 0);
+            touchEditorCollapseButton.setLayoutParams(new LinearLayout.LayoutParams(dp(38), dp(34)));
             touchEditorToolbar.addView(header, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, dp(36)));
 
@@ -222,8 +223,6 @@ public class GameActivity extends SDLActivity {
                     Gravity.TOP | Gravity.CENTER_HORIZONTAL);
             params.topMargin = dp(12);
             // Start expanded; collapsing changes the toolbar width to the button's natural size.
-            touchEditorToolbar.setLayoutParams(new LinearLayout.LayoutParams(
-                    panelWidth, LinearLayout.LayoutParams.WRAP_CONTENT));
             mLayout.addView(touchEditorToolbar, params);
             touchEditorToolbar.bringToFront();
             Toast.makeText(this, "Arrastra los controles. Selecciona uno para ajustar su tamaño.",
