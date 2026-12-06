@@ -1,6 +1,7 @@
 package com.dragonlr.bt3;
 
 import android.os.Bundle;
+import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.os.Build;
 import android.view.View;
@@ -76,6 +77,20 @@ public class GameActivity extends SDLActivity {
         if (hasFocus) {
             applyImmersiveMode();
         }
+    }
+
+    /** Called by the native Start + Select menu to return to the app's launcher. */
+    public void returnToLauncher() {
+        runOnUiThread(() -> {
+            if (isFinishing()) return;
+            DiagnosticsManager.record("Regresando al Launcher desde el menú Start + Select.");
+            Intent launcher = new Intent(GameActivity.this, LauncherActivity.class);
+            launcher.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            startActivity(launcher);
+            finish();
+        });
     }
 
     @Override
