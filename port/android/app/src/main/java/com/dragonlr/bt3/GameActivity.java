@@ -157,6 +157,14 @@ public class GameActivity extends SDLActivity {
             actionButtons.setGravity(Gravity.CENTER);
             addEditorAction(actionButtons, "−", () -> touchControls.resizeSelected(-1));
             addEditorAction(actionButtons, "+", () -> touchControls.resizeSelected(1));
+            addEditorAction(actionButtons, "Forma", () -> {
+                String nextShape = touchControls.cycleSelectedShape();
+                if (nextShape == null) {
+                    Toast.makeText(this, "Selecciona primero un control.", Toast.LENGTH_SHORT).show();
+                } else {
+                    Toast.makeText(this, "Forma: " + nextShape, Toast.LENGTH_SHORT).show();
+                }
+            });
             touchEditorVisibilityButton = addEditorAction(actionButtons,
                     touchControls.areControlsEnabled() ? "Ocultar" : "Mostrar", () -> {
                         touchControls.toggleControlsEnabled();
