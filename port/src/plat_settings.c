@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "plat_settings.h"
 
 #define MAX_SETTINGS 200
 static struct { char name[24]; int value; } sSet[MAX_SETTINGS];
@@ -149,4 +150,9 @@ void Port_SettingsWrite(void) {
     }
     sDirty = 0;
     pthread_mutex_unlock(&sLock);
+}
+
+/* Returns nonzero when the launcher has enabled the optional modern gameplay mode. */
+int Port_GameplayModern(void) {
+    return Port_Setting("gameplay_modern", 0) != 0;
 }
