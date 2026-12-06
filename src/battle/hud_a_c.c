@@ -1,5 +1,6 @@
 #include "common.h"
 #include "battle/hud_a.h"
+#include "battle/btl_tech_a.h"
 #include "sys/heap.h"
 #include "sys/mathf.h"
 
@@ -16,6 +17,98 @@
 
 extern void *memset(void *dst, s32 c, u32 n);
 extern s32 BtlGame_IsReplay(void); /* returns gBtlGameReplayActive */
+
+
+/* The skill script pointer lives at battle object +0xBC (same field used by HudCombo_DrawText). */
+typedef struct HudSkillPanelObj {
+    u8 unk0[0xBC];
+    void *skillScript;
+} HudSkillPanelObj;
+
+extern HudSkillPanelObj *BtlCtrl_GetObj(s32 side);
+extern void BtlMenu_SetScript2(void *script);
+extern void BtlText_DrawEntryName(s32 x, s32 y, s32 n, s32 align, f32 alpha);
+extern s32 Font_GetCmdCount(void);
+extern void Font_Flush(s32 font);
+extern void Font_PrintAt(s32 x, s32 y, u16 *str);
+extern void Font_PushStyle(void);
+extern void Font_PopStyle(void);
+extern void Font_SetScale(f32 scale);
+extern void Font_SetFlags(s32 flags);
+extern void Font_SetColorRGBA(s32 r, s32 g, s32 b, s32 a);
+extern void Font_SetShadowMode(s32 mode);
+extern void Font_SetShadowColorRGBA(s32 r, s32 g, s32 b, s32 a);
+
+#ifdef PORT
+extern int Port_HudSwap(void);
+#define HUD_SKILL_SCREEN(side) ((side) ^ Port_HudSwap())
+#else
+#define HUD_SKILL_SCREEN(side) (side)
+#endif
+
+static u16 sHudSkillTitle[] = { 'S','K','I','L','L','S',0 };
+static u16 sHudSkillButtons[5][18] = {
+    { 'L','1',' ','+',' ','O',0 },
+    { 'L','1',' ','+',' ','U','P',' ','+',' ','O',0 },
+    { 'L','1',' ','+',' ','T',0 },
+    { 'L','1',' ','+',' ','U','P',' ','+',' ','T',0 },
+    { 'L','1',' ','+',' ','D','O','W','N',' ','+',' ','T',0 }
+};
+
+/* Draws only in modern mode and only while this side's L1 modifier is held with a locked target. */
+void HudSkillPanel_Draw(void) {
+#ifdef PORT
+    s32 side;
+
+    for (side = 0; side < 2; side++) {
+        HudSkillPanelObj *obj;
+        s32 x;
+        s32 y;
+        s32 i;
+        s32 font;
+
+        if (!BtlCtrl_IsModernSkillPanelVisible(side)) {
+            continue;
+        }
+        obj = BtlCtrl_GetObj(side);
+        if (obj == NULL || obj->skillScript == NULL) {
+            continue;
+        }
+        x = HUD_SKILL_SCREEN(side) ? 300 : 12;
+        y = 112;
+        font = Font_GetCmdCount();
+        Font_PushStyle();
+        Font_SetFlags(1);
+        Font_SetScale(0.72f);
+        Font_SetColorRGBA(255, 220, 120, 0x80);
+        Font_SetShadowMode(2);
+        Font_SetShadowColorRGBA(0, 0, 0, 0x70);
+        Font_PrintAt(x + 4, y, sHudSkillTitle);
+        Font_PopStyle();
+        Font_Flush(font);
+
+        BtlMenu_SetScript2(obj->skillScript);
+        for (i = 0; i < 5; i++) {
+            s32 available = BtlCtrl_CanUseSkillPanelEntry(side, i);
+            s32 rowY = y + 18 + i * 18;
+            font = Font_GetCmdCount();
+            Font_PushStyle();
+            Font_SetFlags(1);
+            Font_SetScale(0.66f);
+            Font_SetColorRGBA(available ? 255 : 128,
+                              available ? 255 : 128,
+                              available ? 255 : 128, 0x80);
+            Font_SetShadowMode(2);
+            Font_SetShadowColorRGBA(0, 0, 0, 0x70);
+            Font_PrintAt(x + 4, rowY, sHudSkillButtons[i]);
+            Font_PopStyle();
+            Font_Flush(font);
+            BtlText_DrawEntryName(x + 100, rowY, i, 0, available ? 1.0f : 0.45f);
+        }
+    }
+#endif
+}
+
 
 /* The caption work. Defined here: this object's .sdata (0x2FEB44). */
 HudCaption *gHudCaption = NULL;
