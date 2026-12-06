@@ -268,9 +268,9 @@ void HudSkillPanel_Draw(void) {
                 font = Font_GetCmdCount();
                 Font_PushStyle();
                 Font_SetColorRGBA(
-                    136 + (8 * availAnim),
-                    136 + (10 * availAnim),
-                    136 + (15 * availAnim),
+                    136 - (40 * availAnim) / HUD_SKILL_PANEL_ANIM_STEPS,
+                    136 + (24 * availAnim) / HUD_SKILL_PANEL_ANIM_STEPS,
+                    136 + (119 * availAnim) / HUD_SKILL_PANEL_ANIM_STEPS,
                     rowAlpha);
                 BtlText_DrawEntryName(nameX, rowY, i, nameAlign,
                                       ((f32)anim / HUD_SKILL_PANEL_ANIM_STEPS));
