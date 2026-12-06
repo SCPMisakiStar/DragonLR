@@ -7,6 +7,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#if defined(__ANDROID__)
+#include <SDL3/SDL_system.h>
+#include <jni.h>
+#endif
 #include "imgui.h"
 // Settings uses a custom in-game navigation layout rather than desktop tab chrome.
 #include "imgui_impl_sdl3.h"
@@ -1213,9 +1217,6 @@ static int chat_event(const SDL_Event *ev) {
 }
 
 #if defined(__ANDROID__)
-#include <SDL3/SDL_system.h>
-#include <jni.h>
-
 static void start_select_return_to_launcher(void) {
     JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
     jobject activity = (jobject)SDL_GetAndroidActivity();
