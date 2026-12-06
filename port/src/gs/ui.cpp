@@ -2755,11 +2755,11 @@ static void build(void) {
     if (pad_pressed(ImGuiKey_GamepadFaceRight)) { // Circle / B: out of the window
         open = false;
     }
-    if (sForceTab < 0 && (pad_pressed(ImGuiKey_GamepadL1) || pad_pressed(ImGuiKey_GamepadR1))) {
+    if (!sSsFocused && sForceTab < 0 && (pad_pressed(ImGuiKey_GamepadL1) || pad_pressed(ImGuiKey_GamepadR1))) {
         sForceTab = (sTab + (ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false) ? 9 : 1)) % 10;
         sPadTab = true;
     }
-    if (sForceTab >= 0) {
+    if (!sSsFocused && sForceTab >= 0) {
         sTab = sForceTab;
     }
     const bool touchMode = io.MouseSource == ImGuiMouseSource_TouchScreen ||
