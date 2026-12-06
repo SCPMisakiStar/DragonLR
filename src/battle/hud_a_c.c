@@ -59,19 +59,9 @@ extern int Port_HudSwap(void);
 #endif
 
 static u16 sHudSkillTitle[] = { 'S','K','I','L','L','S',0 };
-static u16 sHudSkillCommands[5][14] = {
-    { 'L','1',' ','+',0 },
-    { 'L','1',' ','+',' ','U','P',' ','+',0 },
-    { 'L','1',' ','+',0 },
-    { 'L','1',' ','+',' ','U','P',' ','+',0 },
-    { 'L','1',' ','+',' ','D','O','W','N',' ','+',0 }
-};
-static u16 sHudSkillFallbackButtons[5][18] = {
-    { 'L','1',' ','+',' ','O',0 },
-    { 'L','1',' ','+',' ','U','P',' ','+',' ','O',0 },
-    { 'L','1',' ','+',' ','T',0 },
-    { 'L','1',' ','+',' ','U','P',' ','+',' ','T',0 },
-    { 'L','1',' ','+',' ','D','O','W','N',' ','+',' ','T',0 }
+/* Fallback labels are only used if the native controller icon sheet is unavailable. */
+static u16 sHudSkillFallbackButtons[5][2] = {
+    { 'O',0 }, { 'O',0 }, { 'T',0 }, { 'T',0 }, { 'T',0 }
 };
 
 /* Small frame-based transitions; HudSkillPanel_Draw is called once per rendered HUD frame. */
@@ -242,6 +232,25 @@ void HudSkillPanel_Draw(void) {
             sHudSkillPanelAvailability[side][i] = availAnim;
             rowColor = 128 + (127 * availAnim) / HUD_SKILL_PANEL_ANIM_STEPS;
 
+            /* Each skill gets its own subtle row; the thin lower edge separates entries. */
+            {
+                HudSprite rowBg;
+                HudSprite rowDivider;
+                HudSprite_InitPlain(&rowBg, 28, 31, 39,
+                                    (0x30 * anim) / HUD_SKILL_PANEL_ANIM_STEPS);
+                HudSprite_SetRect(&rowBg, 0, 180, 0, 17);
+                HudSprite_Move(&rowBg, x + 8, rowY - 1);
+                HudSprite_Show(&rowBg, 1);
+                HudSprite_Draw(&rowBg, gHud->res[0], 0);
+
+                HudSprite_InitPlain(&rowDivider, 0xA0, 0x78, 0x38,
+                                     (0x28 * anim) / HUD_SKILL_PANEL_ANIM_STEPS);
+                HudSprite_SetRect(&rowDivider, 0, 180, 0, 1);
+                HudSprite_Move(&rowDivider, x + 8, rowY + 16);
+                HudSprite_Show(&rowDivider, 1);
+                HudSprite_Draw(&rowDivider, gHud->res[0], 0);
+            }
+
             /* Brief gold flash confirms the slot that actually entered the action queue. */
             if (sHudSkillPanelLastUsed[side] == i && sHudSkillPanelUseTimer[side] > 0) {
                 HudSprite rowHighlight;
@@ -254,20 +263,13 @@ void HudSkillPanel_Draw(void) {
                 HudSprite_Draw(&rowHighlight, gHud->res[0], 0);
             }
 
-            font = Font_GetCmdCount();
-            Font_PushStyle();
-            Font_SetFlags(1);
-            Font_SetScale(0.66f);
-            Font_SetColorRGBA(rowColor, rowColor, rowColor, rowAlpha);
-            Font_SetShadowMode(2);
-            Font_SetShadowColorRGBA(0, 0, 0, (0x70 * anim) / HUD_SKILL_PANEL_ANIM_STEPS);
-            Font_PrintAt(x + 8, rowY, sHudSkillCommands[i]);
-            Font_PopStyle();
-            Font_Flush(font);
+            /* Name on the left, native button icon consistently aligned on the right. */
+            BtlText_DrawEntryName(x + 14, rowY, i, 0,
+                                  ((f32)availAnim / HUD_SKILL_PANEL_ANIM_STEPS) *
+                                  ((f32)anim / HUD_SKILL_PANEL_ANIM_STEPS));
 
-            /* Slots 0-1 use Circle; slots 2-4 use Triangle, respecting each fighter's button mapping. */
             if (!HudSkillPanel_DrawButtonIcon(chr, i < 2 ? 2 : 3,
-                                               x + (i == 1 || i >= 3 ? 84 : 44), rowY + 2,
+                                               x + 166, rowY + 1,
                                                (rowAlpha * rowColor) / 255)) {
                 font = Font_GetCmdCount();
                 Font_PushStyle();
@@ -276,15 +278,10 @@ void HudSkillPanel_Draw(void) {
                 Font_SetColorRGBA(rowColor, rowColor, rowColor, rowAlpha);
                 Font_SetShadowMode(2);
                 Font_SetShadowColorRGBA(0, 0, 0, (0x70 * anim) / HUD_SKILL_PANEL_ANIM_STEPS);
-                Font_PrintAt(x + 8, rowY, sHudSkillFallbackButtons[i]);
+                Font_PrintAt(x + 170, rowY, sHudSkillFallbackButtons[i]);
                 Font_PopStyle();
                 Font_Flush(font);
             }
-
-            /* Names are aligned inward so the two panels mirror each other cleanly. */
-            BtlText_DrawEntryName(nameX, rowY, i, screenRight,
-                                  ((f32)availAnim / HUD_SKILL_PANEL_ANIM_STEPS) *
-                                  ((f32)anim / HUD_SKILL_PANEL_ANIM_STEPS));
         }
     }
 #endif
