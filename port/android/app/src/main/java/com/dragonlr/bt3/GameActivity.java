@@ -116,24 +116,26 @@ public class GameActivity extends SDLActivity {
             touchEditorToolbar.setBackground(panelBackground);
             touchEditorToolbar.setElevation(dp(10));
 
+            // A single small toggle remains visible while the editor is in compact mode.
             LinearLayout header = new LinearLayout(this);
             header.setOrientation(LinearLayout.HORIZONTAL);
-            header.setGravity(Gravity.CENTER_VERTICAL);
-            TextView title = new TextView(this);
-            title.setText("EDITOR DE CONTROLES");
-            title.setTextColor(Color.WHITE);
-            title.setTextSize(13);
-            title.setTypeface(null, android.graphics.Typeface.BOLD);
-            title.setPadding(dp(8), 0, dp(16), 0);
-            header.addView(title, new LinearLayout.LayoutParams(0, dp(40), 1));
+            header.setGravity(Gravity.CENTER);
 
-            touchEditorCollapseButton = addEditorAction(header, "Ocultar opciones", () -> {
+            touchEditorCollapseButton = addEditorAction(header, "⚙", () -> {
                 boolean show = touchEditorActions.getVisibility() != View.VISIBLE;
                 touchEditorActions.setVisibility(show ? View.VISIBLE : View.GONE);
-                touchEditorCollapseButton.setText(show ? "Ocultar opciones" : "Mostrar opciones");
+                ViewGroup.LayoutParams current = touchEditorToolbar.getLayoutParams();
+                current.width = show ? dp(320) : ViewGroup.LayoutParams.WRAP_CONTENT;
+                touchEditorToolbar.setLayoutParams(current);
+                touchEditorCollapseButton.setContentDescription(
+                        show ? "Ocultar opciones del editor" : "Mostrar opciones del editor");
             });
+            touchEditorCollapseButton.setTextSize(16);
+            touchEditorCollapseButton.setMinWidth(dp(38));
+            touchEditorCollapseButton.setMinHeight(dp(34));
+            touchEditorCollapseButton.setPadding(0, 0, 0, 0);
             touchEditorToolbar.addView(header, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, dp(42)));
+                    LinearLayout.LayoutParams.WRAP_CONTENT, dp(36)));
 
             LinearLayout actionsPanel = new LinearLayout(this);
             actionsPanel.setOrientation(LinearLayout.VERTICAL);
@@ -219,6 +221,9 @@ public class GameActivity extends SDLActivity {
                     panelWidth, FrameLayout.LayoutParams.WRAP_CONTENT,
                     Gravity.TOP | Gravity.CENTER_HORIZONTAL);
             params.topMargin = dp(12);
+            // Start expanded; collapsing changes the toolbar width to the button's natural size.
+            touchEditorToolbar.setLayoutParams(new LinearLayout.LayoutParams(
+                    panelWidth, LinearLayout.LayoutParams.WRAP_CONTENT));
             mLayout.addView(touchEditorToolbar, params);
             touchEditorToolbar.bringToFront();
             Toast.makeText(this, "Arrastra los controles. Selecciona uno para ajustar su tamaño.",
