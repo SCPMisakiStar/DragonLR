@@ -74,8 +74,36 @@ static u16 sHudSkillFallbackButtons[5][18] = {
     { 'L','1',' ','+',' ','D','O','W','N',' ','+',' ','T',0 }
 };
 
+/* Small frame-based transitions; HudSkillPanel_Draw is called once per rendered HUD frame. */
+#define HUD_SKILL_PANEL_ANIM_STEPS 8
+static s32 sHudSkillPanelAnim[2];
+static s32 sHudSkillPanelAvailability[2][5];
+static s32 sHudSkillPanelLastUsed[2] = { -1, -1 };
+static s32 sHudSkillPanelUseTimer[2];
+
+void HudSkillPanel_NotifyUse(void *fighter, s32 slot) {
+#ifdef PORT
+    s32 side;
+
+    if (slot < 0 || slot >= 5) {
+        return;
+    }
+    for (side = 0; side < 2; side++) {
+        if ((void *)BtlChar_FindBySide(side) == fighter &&
+            BtlCtrl_IsModernSkillPanelVisible(side)) {
+            sHudSkillPanelLastUsed[side] = slot;
+            sHudSkillPanelUseTimer[side] = 24;
+            break;
+        }
+    }
+#else
+    (void)fighter;
+    (void)slot;
+#endif
+}
+
 /* Draw one controller icon using the same icon sheet and definitions as the native HUD prompts. */
-static s32 HudSkillPanel_DrawButtonIcon(BtlTechChr *chr, s32 command, s32 x, s32 y) {
+static s32 HudSkillPanel_DrawButtonIcon(BtlTechChr *chr, s32 command, s32 x, s32 y, s32 alpha) {
 #ifdef PORT
     HudESprite iconSpr;
     HudPromptIcon icon;
@@ -97,6 +125,7 @@ static s32 HudSkillPanel_DrawButtonIcon(BtlTechChr *chr, s32 command, s32 x, s32
 
     memset(&iconSpr, 0, sizeof(iconSpr));
     HudPrompt_ApplyIcon(&iconSpr, &icon);
+    iconSpr.a = (u8)((iconSpr.a * alpha) / 0x80);
     /* Fit the native 32px icon into the panel's compact 18px command row. */
     HudSprite_SetRect((HudSprite *)&iconSpr, 0, 18, 0, 18);
     HudSprite_Move((HudSprite *)&iconSpr, x, y);
@@ -109,11 +138,12 @@ static s32 HudSkillPanel_DrawButtonIcon(BtlTechChr *chr, s32 command, s32 x, s32
     (void)command;
     (void)x;
     (void)y;
+    (void)alpha;
     return 0;
 #endif
 }
 
-/* Draws only in modern mode and only while this side's L1 modifier is held with a locked target. */
+/* Draws the modern skill panel with a short slide/fade and per-entry availability transitions. */
 void HudSkillPanel_Draw(void) {
 #ifdef PORT
     s32 side;
@@ -127,35 +157,57 @@ void HudSkillPanel_Draw(void) {
         BtlTechChr *chr;
         HudSprite panelBg;
         HudSprite panelAccent;
+        s32 visible = BtlCtrl_IsModernSkillPanelVisible(side);
+        s32 anim = sHudSkillPanelAnim[side];
+        s32 panelAlpha;
+        s32 textAlpha;
         s32 screenRight;
         s32 x;
-        s32 y = 302;
+        s32 y;
         s32 nameX;
         s32 i;
         s32 font;
 
-        if (!BtlCtrl_IsModernSkillPanelVisible(side)) {
+        if (visible) {
+            anim += 2;
+        } else {
+            anim -= 2;
+        }
+        if (anim < 0) anim = 0;
+        if (anim > HUD_SKILL_PANEL_ANIM_STEPS) anim = HUD_SKILL_PANEL_ANIM_STEPS;
+        sHudSkillPanelAnim[side] = anim;
+
+        if (sHudSkillPanelUseTimer[side] > 0) {
+            sHudSkillPanelUseTimer[side]--;
+        }
+        if (anim == 0) {
             continue;
         }
+
         obj = (HudSkillPanelObj *)BtlCtrl_GetObj(side);
         chr = (BtlTechChr *)BtlChar_FindBySide(side);
         if (obj == NULL || obj->skillScript == NULL || chr == NULL) {
+            sHudSkillPanelAnim[side] = 0;
             continue;
         }
+
+        panelAlpha = (0x62 * anim) / HUD_SKILL_PANEL_ANIM_STEPS;
+        textAlpha = (0x80 * anim) / HUD_SKILL_PANEL_ANIM_STEPS;
+        y = 302 + (HUD_SKILL_PANEL_ANIM_STEPS - anim);
 
         /* Player 1 is on the right and player 2 on the left; preserve the port's HUD swap. */
         screenRight = HUD_SKILL_SCREEN(side);
         x = screenRight ? 304 : 12;
         nameX = screenRight ? x + 188 : x + 108;
 
-        /* Dark translucent plate and a thin warm accent, matching BT3's HUD palette. */
-        HudSprite_InitPlain(&panelBg, 7, 10, 18, 0x62);
+        HudSprite_InitPlain(&panelBg, 7, 10, 18, panelAlpha);
         HudSprite_SetRect(&panelBg, 0, 196, 0, 132);
         HudSprite_Move(&panelBg, x, y);
         HudSprite_Show(&panelBg, 1);
         HudSprite_Draw(&panelBg, gHud->res[0], 0);
 
-        HudSprite_InitPlain(&panelAccent, 0xA0, 0x78, 0x38, 0x70);
+        HudSprite_InitPlain(&panelAccent, 0xA0, 0x78, 0x38,
+                            (0x70 * anim) / HUD_SKILL_PANEL_ANIM_STEPS);
         HudSprite_SetRect(&panelAccent, 0, 196, 0, 2);
         HudSprite_Move(&panelAccent, x, y);
         HudSprite_Show(&panelAccent, 1);
@@ -165,9 +217,9 @@ void HudSkillPanel_Draw(void) {
         Font_PushStyle();
         Font_SetFlags(1);
         Font_SetScale(0.72f);
-        Font_SetColorRGBA(255, 220, 120, 0x80);
+        Font_SetColorRGBA(255, 220, 120, textAlpha);
         Font_SetShadowMode(2);
-        Font_SetShadowColorRGBA(0, 0, 0, 0x70);
+        Font_SetShadowColorRGBA(0, 0, 0, (0x70 * anim) / HUD_SKILL_PANEL_ANIM_STEPS);
         Font_PrintAt(x + 8, y + 7, sHudSkillTitle);
         Font_PopStyle();
         Font_Flush(font);
@@ -175,38 +227,64 @@ void HudSkillPanel_Draw(void) {
         BtlMenu_SetScript2(obj->skillScript);
         for (i = 0; i < 5; i++) {
             s32 available = BtlCtrl_CanUseSkillPanelEntry(side, i);
+            s32 availAnim = sHudSkillPanelAvailability[side][i];
             s32 rowY = y + 29 + i * 18;
+            s32 rowColor;
+            s32 rowAlpha = textAlpha;
+
+            if (available) {
+                availAnim += 2;
+            } else {
+                availAnim -= 2;
+            }
+            if (availAnim < 0) availAnim = 0;
+            if (availAnim > HUD_SKILL_PANEL_ANIM_STEPS) availAnim = HUD_SKILL_PANEL_ANIM_STEPS;
+            sHudSkillPanelAvailability[side][i] = availAnim;
+            rowColor = 128 + (127 * availAnim) / HUD_SKILL_PANEL_ANIM_STEPS;
+
+            /* Brief gold flash confirms the slot that actually entered the action queue. */
+            if (sHudSkillPanelLastUsed[side] == i && sHudSkillPanelUseTimer[side] > 0) {
+                HudSprite rowHighlight;
+                s32 pulseAlpha = (0x20 * anim) / HUD_SKILL_PANEL_ANIM_STEPS;
+                pulseAlpha += (sHudSkillPanelUseTimer[side] & 3) * 4;
+                HudSprite_InitPlain(&rowHighlight, 0xB0, 0x82, 0x36, pulseAlpha);
+                HudSprite_SetRect(&rowHighlight, 0, 180, 0, 16);
+                HudSprite_Move(&rowHighlight, x + 8, rowY - 1);
+                HudSprite_Show(&rowHighlight, 1);
+                HudSprite_Draw(&rowHighlight, gHud->res[0], 0);
+            }
 
             font = Font_GetCmdCount();
             Font_PushStyle();
             Font_SetFlags(1);
             Font_SetScale(0.66f);
-            Font_SetColorRGBA(available ? 255 : 128,
-                              available ? 255 : 128,
-                              available ? 255 : 128, 0x80);
+            Font_SetColorRGBA(rowColor, rowColor, rowColor, rowAlpha);
             Font_SetShadowMode(2);
-            Font_SetShadowColorRGBA(0, 0, 0, 0x70);
+            Font_SetShadowColorRGBA(0, 0, 0, (0x70 * anim) / HUD_SKILL_PANEL_ANIM_STEPS);
             Font_PrintAt(x + 8, rowY, sHudSkillCommands[i]);
             Font_PopStyle();
             Font_Flush(font);
 
             /* Slots 0-1 use Circle; slots 2-4 use Triangle, respecting each fighter's button mapping. */
             if (!HudSkillPanel_DrawButtonIcon(chr, i < 2 ? 2 : 3,
-                                               x + (i == 1 || i >= 3 ? 84 : 44), rowY + 2)) {
+                                               x + (i == 1 || i >= 3 ? 84 : 44), rowY + 2,
+                                               (rowAlpha * rowColor) / 255)) {
                 font = Font_GetCmdCount();
                 Font_PushStyle();
                 Font_SetFlags(1);
                 Font_SetScale(0.60f);
-                Font_SetColorRGBA(220, 220, 220, 0x80);
+                Font_SetColorRGBA(rowColor, rowColor, rowColor, rowAlpha);
                 Font_SetShadowMode(2);
-                Font_SetShadowColorRGBA(0, 0, 0, 0x70);
+                Font_SetShadowColorRGBA(0, 0, 0, (0x70 * anim) / HUD_SKILL_PANEL_ANIM_STEPS);
                 Font_PrintAt(x + 8, rowY, sHudSkillFallbackButtons[i]);
                 Font_PopStyle();
                 Font_Flush(font);
             }
 
             /* Names are aligned inward so the two panels mirror each other cleanly. */
-            BtlText_DrawEntryName(nameX, rowY, i, screenRight, available ? 1.0f : 0.45f);
+            BtlText_DrawEntryName(nameX, rowY, i, screenRight,
+                                  ((f32)availAnim / HUD_SKILL_PANEL_ANIM_STEPS) *
+                                  ((f32)anim / HUD_SKILL_PANEL_ANIM_STEPS));
         }
     }
 #endif
