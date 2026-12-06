@@ -1404,6 +1404,45 @@ static int render_area_on(void) {
     }
     return on;
 }
+/* Options that can leave a visible trace, all off unless asked for (Ajustes > Rendimiento shows the warnings):
+     gpu_clear_area    the passes that clear are limited to the corner the frame's draws can reach (as the passes that
+                       load already are). Outside it the texture keeps what an earlier frame left there: if anything
+                       samples that part (a full-screen effect, a copy of the whole page) it can show old pixels.
+     gpu_depth_discard the last pass on a target in a frame does not store its depth (the chip writes less). A later
+                       frame that loads that depth without clearing it first (a target the game keeps) sees garbage.
+     gpu_time_probe    diagnostic: one frame in 30 waits for the chip to be idle and times that frame alone (stalls). */
+static int opt_setting(const char *name, const char *env) {
+#ifdef BT3_ANDROID
+    extern int Port_Setting(const char *name, int def);
+    return (getenv(env) != NULL ? atoi(getenv(env)) : Port_Setting(name, 0)) != 0;
+#else
+    return getenv(env) != NULL && atoi(getenv(env)) != 0;
+#endif
+}
+static int clear_area_on(void) {
+    static int on = -1;
+    if (on < 0) { on = opt_setting("gpu_clear_area", "BT3_GPU_CLEAR_AREA"); }
+    return on;
+}
+static int depth_discard_on(void) {
+    static int on = -1;
+    if (on < 0) { on = opt_setting("gpu_depth_discard", "BT3_GPU_DEPTH_DISCARD"); }
+    return on;
+}
+static int time_probe_on(void) {
+    static int on = -1;
+    if (on < 0) { on = opt_setting("gpu_time_probe", "BT3_GPU_TIME_PROBE"); }
+    return on;
+}
+static unsigned sDiscardN, sClearAreaN; /* passes that skipped the depth store / cleared only an area, in 30 frames */
+static uint64_t sAloneNs, sAloneSubmitNs;
+static unsigned sAloneN, sAloneDone;
+
+static void render_areas(int w[MAX_TARGETS], int h[MAX_TARGETS]);
+/* Nothing after the pass begun at draw n reads the depth of its target in this frame: the rest of its run holds no
+   native operation (they sample the depth, and end the pass), no second pass (a stencil shadow start, a frame clear),
+   and no later draw of the frame is on the same target. */
+static int depth_dead_after(uint32_t n);
 static void render_areas(int w[MAX_TARGETS], int h[MAX_TARGETS]) {
     uint32_t i;
     int t;
@@ -1414,6 +1453,19 @@ static void render_areas(int w[MAX_TARGETS], int h[MAX_TARGETS]) {
         if (d->scissor[0] + d->scissor[2] > w[d->target]) { w[d->target] = d->scissor[0] + d->scissor[2]; }
         if (d->scissor[1] + d->scissor[3] > h[d->target]) { h[d->target] = d->scissor[1] + d->scissor[3]; }
     }
+}
+static int depth_dead_after(uint32_t n) {
+    uint32_t m, k;
+    int t = gsDraws[n].target;
+    float depth;
+    for (m = n; m < gsDrawCount && gsDraws[m].target == t; m++) {
+        if (gsDraws[m].native) { return 0; }
+        if (m > n && ((sPipes[gsDraws[m].pipeline].key & (1u << 24)) != 0 || clear_draw(&gsDraws[m], &depth))) { return 0; }
+    }
+    for (k = m; k < gsDrawCount; k++) {
+        if (gsDraws[k].target == t) { return 0; }
+    }
+    return 1;
 }
 
 /* Present thread (setting "present_thread", off by default; Ajustes > Rendimiento). SDL_SubmitGPUCommandBuffer does the
@@ -1943,7 +1995,7 @@ static void vk_frame_end(void) {
     if (aux_plan_on()) {
         aux_plan();
     }
-    if (render_area_on()) {
+    if (render_area_on() || clear_area_on()) {
         render_areas(areaW, areaH);
     }
     for (n = 0; n < gsDrawCount; n++) {
@@ -2226,8 +2278,18 @@ static void vk_frame_end(void) {
                 dt.clear_depth = clearDepth;
                 dt.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
                 dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+                if (depth_discard_on() && depth_dead_after(n)) { dt.store_op = SDL_GPU_STOREOP_DONT_CARE; sDiscardN++; }
                 gsTargets[d->target].cleared = 1;
-                BT3_API_CALL(7, pass = SDL_BeginGPURenderPass(cmd, cts, 2, &dt));
+                if (clear_area_on() && areaW[d->target] > 0 && areaH[d->target] > 0) {
+                    char area[32];
+                    snprintf(area, sizeof(area), "%dx%d", (areaW[d->target] + 63) & ~63, (areaH[d->target] + 63) & ~63);
+                    SDL_SetHint("BT3_VULKAN_RENDER_AREA", area);
+                    BT3_API_CALL(7, pass = SDL_BeginGPURenderPass(cmd, cts, 2, &dt));
+                    SDL_ResetHint("BT3_VULKAN_RENDER_AREA");
+                    sClearAreaN++;
+                } else {
+                    BT3_API_CALL(7, pass = SDL_BeginGPURenderPass(cmd, cts, 2, &dt));
+                }
                 stat[9]++;
                 if (sShadowStencil) { SDL_SetGPUStencilReference(pass, 0); }
                 cur = d->target;
@@ -2270,17 +2332,20 @@ static void vk_frame_end(void) {
                loading or storing stencil on all the other render passes. */
             dt.stencil_load_op = shadowStart ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_DONT_CARE;
             dt.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+            if (depth_discard_on() && depth_dead_after(n)) { dt.store_op = SDL_GPU_STOREOP_DONT_CARE; sDiscardN++; }
             gsTargets[d->target].cleared = 1;
             cts[0] = ct;
             {
-                int limit = render_area_on() && ct.load_op == SDL_GPU_LOADOP_LOAD && areaW[d->target] > 0 && areaH[d->target] > 0;
+                int clearLimit = clear_area_on() && ct.load_op != SDL_GPU_LOADOP_LOAD;
+                int limit = ((render_area_on() && ct.load_op == SDL_GPU_LOADOP_LOAD) || clearLimit) && areaW[d->target] > 0 && areaH[d->target] > 0;
+                if (limit && clearLimit) { sClearAreaN++; }
                 if (limit) {
                     char area[32];
                     snprintf(area, sizeof(area), "%dx%d", (areaW[d->target] + 63) & ~63, (areaH[d->target] + 63) & ~63);
                     SDL_SetHint("BT3_VULKAN_RENDER_AREA", area);
                 }
                 {
-                    int kind = ct.load_op != SDL_GPU_LOADOP_LOAD ? 0 : limit ? 2 : 1;
+                    int kind = ct.load_op != SDL_GPU_LOADOP_LOAD ? (limit ? 2 : 0) : limit ? 2 : 1;
                     unsigned long long full = (unsigned long long)(GS_W * SCALE) * (unsigned long long)(GS_H * SCALE);
                     sPassN[kind]++;
                     sPassPixels[kind] += limit ? (unsigned long long)((areaW[d->target] + 63) & ~63) * (unsigned long long)((areaH[d->target] + 63) & ~63) : full;
@@ -2568,7 +2633,7 @@ static void vk_frame_end(void) {
     }
     sEndT[4] = gpu_now();
     probe_ask("before the next submit");
-    if (getenv("BT3_LAG_LOG") != NULL || ((apiLog || GS_VERBOSE_ENABLED) && gGsFrame % 30 == 0)) { present_flush(); }
+    if (getenv("BT3_LAG_LOG") != NULL || ((apiLog || GS_VERBOSE_ENABLED) && gGsFrame % 30 == 0) || (time_probe_on() && gGsFrame % 30 == 15)) { present_flush(); }
     if (getenv("BT3_LAG_LOG") != NULL) { /* (and when the graphics chip has finished it: lag_fence) */
         uint64_t submitT0 = gpu_now();
         SDL_GPUFence *f = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
@@ -2576,6 +2641,29 @@ static void vk_frame_end(void) {
         extern void Port_LagMark(int what);
         Port_LagMark('S');
         lag_fence(f);
+    } else if (time_probe_on() && gGsFrame % 30 == 15) {
+        /* Setting "gpu_time_probe": the chip is made idle first, so this frame runs alone on it. The time from the submit
+           until its fence signals is then the frame's chip time, unless the fence was already signalled when the submit
+           returned (the present waited for it): then it is only known to be shorter than the submit call. */
+        uint64_t t0, t1;
+        SDL_GPUFence *f;
+        SDL_WaitForGPUIdle(sDev);
+        t0 = gpu_now();
+        f = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
+        t1 = gpu_now();
+        submitNs = t1 - t0;
+        if (f != NULL) {
+            int done = SDL_QueryGPUFence(sDev, f) ? 1 : 0;
+            if (!done) { SDL_WaitForGPUFences(sDev, true, &f, 1); }
+            sAloneNs += gpu_now() - t0;
+            sAloneSubmitNs += submitNs;
+            sAloneDone += done;
+            sAloneN++;
+            SDL_ReleaseGPUFence(sDev, f);
+            fprintf(stderr, "gpu-alone: frame %u: %.2f ms from submit to the chip's end (submit call %.2f ms, %s at its return)\n",
+                    (unsigned)gGsFrame, (double)(gpu_now() - t0) / 1e6, (double)submitNs / 1e6, done ? "chip already done: so at most this" : "chip still working");
+        }
+        { extern void Port_LagMark(int what); Port_LagMark('S'); }
     } else if ((apiLog || GS_VERBOSE_ENABLED) && gGsFrame % 30 == 0) {
         /* One frame in 30 (the frame log's): the submit with a fence, asked at once whether the graphics chip is already
            done with the frame. Yes: the submit (the present in it, "present" of the bt3-vk line) waited for the chip, and
@@ -2722,6 +2810,10 @@ static void vk_frame_end(void) {
                         (double)(sPassPixels[0] + sPassPixels[1] + sPassPixels[2]) * 9.0 / 30e6,
                         (double)(sPassPixels[1] + sPassPixels[2]) * 9.0 / 30e6);
             }
+            if (depth_discard_on() || clear_area_on()) {
+                fprintf(stderr, "gpu-options: avg/30f: %u passes without the depth store, %u clears in an area\n", sDiscardN / 30, sClearAreaN / 30);
+            }
+            sDiscardN = sClearAreaN = 0;
             memset(sPassN, 0, sizeof(sPassN));
             memset(sPassPixels, 0, sizeof(sPassPixels));
             gPipeCacheHits = gPipeCacheMisses = 0;

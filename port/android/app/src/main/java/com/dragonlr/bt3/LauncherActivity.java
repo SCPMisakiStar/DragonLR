@@ -2014,6 +2014,13 @@ public class LauncherActivity extends Activity {
             addSettingNote(content, "Experimental: reduce el área de los pases que conservan el contenido anterior. Puede dejar zonas sin actualizar, bordes o restos visuales en algunos efectos y escenarios. Desactivado por defecto; actívalo solo si aceptas posibles defectos gráficos. Requiere reiniciar el juego.");
             addEngineToggle(content, "Índices VU de 32 bits (experimental)", "gpu_vu_index32", 0);
             addSettingNote(content, "Solo Vulkan. Evita la conversión de índices de 32 a 16 bits en cada frame, a cambio de duplicar el tamaño del índice enviado a la GPU. Puede reducir trabajo de CPU o empeorar el rendimiento por mayor tráfico de memoria; no debería cambiar la imagen. Desactivado por defecto. Requiere reiniciar el juego.");
+            addSettingNote(content, "OPCIONES DE GPU CON RIESGO VISUAL · todas apagadas por defecto. Reducen trabajo de la GPU a cambio de poder mostrar restos o errores gráficos. Si algo se ve mal, apágalas. Requieren reiniciar el juego.");
+            addEngineToggle(content, "Limitar el área de limpieza (riesgo visual)", "gpu_clear_area", 0);
+            addSettingNote(content, "Advertencia: cada limpieza de pantalla solo borra la esquina que usa el frame. Si un efecto de pantalla completa o una copia lee el resto, pueden verse restos de imágenes anteriores, parpadeos o bordes sucios.");
+            addEngineToggle(content, "Descartar la profundidad al final (riesgo visual)", "gpu_depth_discard", 0);
+            addSettingNote(content, "Advertencia: no se guarda la profundidad del último paso de cada objetivo. Si el juego reutiliza esa profundidad en el frame siguiente sin borrarla, pueden aparecer objetos o sombras mal ordenados.");
+            addEngineToggle(content, "Medir el tiempo de GPU (diagnóstico)", "gpu_time_probe", 0);
+            addSettingNote(content, "Un frame de cada 30 espera a que la GPU esté libre y mide su tiempo a solas, y lo escribe en el registro (gpu-alone). Provoca un tirón pequeño cada segundo; úsalo solo para enviar registros.");
             addEngineChoice(content, "Movimiento fluido", "interp", 0,
                     new int[] {0, 1, 2, 3},
                     new String[] {"Desactivado · 30 imágenes", "60 imágenes", "120 imágenes", "240 imágenes"});
