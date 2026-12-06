@@ -1452,10 +1452,18 @@ int Ui_Event(const SDL_Event *ev) {
                 const int pressedRow = start_select_touch_row(ev->tfinger.x * io.DisplaySize.x, ev->tfinger.y * io.DisplaySize.y);
                 sStartSelectTouching = false;
                 sStartSelectTouchRow = -1;
-                if (pressedRow >= SS_TOUCH_TAB) {
-                    if (pressedRow - SS_TOUCH_TAB != sStartSelectTab) {
-                        sStartSelectTab = pressedRow - SS_TOUCH_TAB;
-                        sStartSelectCursor = 0;
+                if (pressedRow >= 200) {
+                    const int tool = pressedRow - 200;
+                    if (tool == 2) {
+#if defined(__ANDROID__)
+                        start_select_close();
+                        start_select_open_touch_editor();
+#else
+                        sTab = 4; sPage = 0; sSsFocused = true; sStartSelectOpen = false; set_open(true);
+#endif
+                    } else {
+                        sTab = tool == 0 ? 9 : 8;
+                        sPage = 0; sSsFocused = true; sStartSelectOpen = false; set_open(true);
                     }
                 } else if (pressedRow >= 0) {
                     sStartSelectCursor = pressedRow;
