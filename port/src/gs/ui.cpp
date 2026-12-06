@@ -1284,6 +1284,23 @@ static void start_select_return_to_launcher(void) {
     if (activityClass != NULL) env->DeleteLocalRef(activityClass);
     env->DeleteLocalRef(activity);
 }
+
+static void start_select_open_touch_editor(void) {
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    jobject activity = (jobject)SDL_GetAndroidActivity();
+    if (env == NULL || activity == NULL) return;
+
+    jclass activityClass = env->GetObjectClass(activity);
+    jmethodID openEditor = activityClass != NULL
+            ? env->GetMethodID(activityClass, "openTouchEditor", "()V") : NULL;
+    if (openEditor != NULL) env->CallVoidMethod(activity, openEditor);
+    if (env->ExceptionCheck()) {
+        env->ExceptionDescribe();
+        env->ExceptionClear();
+    }
+    if (activityClass != NULL) env->DeleteLocalRef(activityClass);
+    env->DeleteLocalRef(activity);
+}
 #endif
 
 static ImVec2 start_select_option_min(int item) {
@@ -1344,7 +1361,7 @@ static void start_select_activate(void) {
 #endif
     } else {
         sTab = action;
-        sPage = 0;
+        sPage = action == 4 ? 1 : 0;
         sSsFocused = true;
         set_open(true);
     }
@@ -2632,6 +2649,15 @@ static void controls_tab(void) {
     static int player;
     char label[96];
     int count = 0;
+
+#if defined(__ANDROID__)
+    ImGui::TextColored(ImVec4(0.76f, 0.90f, 0.53f, 1.0f), "CONTROLES TACTILES");
+    ImGui::TextWrapped("Ajusta la posicion, el tamaño y la transparencia de los botones que aparecen sobre el juego.");
+    if (ImGui::Button("Editar controles tactiles", ImVec2(-FLT_MIN, 0.0f))) {
+        start_select_open_touch_editor();
+    }
+    ImGui::Separator();
+#endif
 
     ImGui::RadioButton("Player 1", &player, 0);
     UiA11y_Radio(player == 0);
