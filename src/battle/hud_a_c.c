@@ -58,7 +58,6 @@ extern int Port_HudSwap(void);
 #define HUD_SKILL_SCREEN(side) (side)
 #endif
 
-static u16 sHudSkillTitle[] = { 'S','K','I','L','L','S',0 };
 /* Fallback labels are only used if the native controller icon sheet is unavailable. */
 static u16 sHudSkillFallbackButtons[5][2] = {
     { 'O',0 }, { 'O',0 }, { 'T',0 }, { 'T',0 }, { 'T',0 }
@@ -149,11 +148,8 @@ void HudSkillPanel_Draw(void) {
     for (side = 0; side < 2; side++) {
         HudSkillPanelObj *obj;
         BtlTechChr *chr;
-        HudSprite panelBg;
-        HudSprite panelAccent;
         s32 visible = BtlCtrl_IsModernSkillPanelVisible(side);
         s32 anim = sHudSkillPanelAnim[side];
-        s32 panelAlpha;
         s32 textAlpha;
         s32 screenRight;
         s32 x;
@@ -184,37 +180,12 @@ void HudSkillPanel_Draw(void) {
             continue;
         }
 
-        panelAlpha = (0x62 * anim) / HUD_SKILL_PANEL_ANIM_STEPS;
         textAlpha = (0x80 * anim) / HUD_SKILL_PANEL_ANIM_STEPS;
         y = 302 + (HUD_SKILL_PANEL_ANIM_STEPS - anim);
 
         /* Player 1 is on the right and player 2 on the left; preserve the port's HUD swap. */
         screenRight = HUD_SKILL_SCREEN(side);
         x = screenRight ? 304 : 12;
-
-        HudSprite_InitPlain(&panelBg, 7, 10, 18, panelAlpha);
-        HudSprite_SetRect(&panelBg, 0, 196, 0, 132);
-        HudSprite_Move(&panelBg, x, y);
-        HudSprite_Show(&panelBg, 1);
-        HudSprite_Draw(&panelBg, gHud->res[0], 0);
-
-        HudSprite_InitPlain(&panelAccent, 0xA0, 0x78, 0x38,
-                            (0x70 * anim) / HUD_SKILL_PANEL_ANIM_STEPS);
-        HudSprite_SetRect(&panelAccent, 0, 196, 0, 2);
-        HudSprite_Move(&panelAccent, x, y);
-        HudSprite_Show(&panelAccent, 1);
-        HudSprite_Draw(&panelAccent, gHud->res[0], 0);
-
-        font = Font_GetCmdCount();
-        Font_PushStyle();
-        Font_SetFlags(1);
-        Font_SetScale(0.72f);
-        Font_SetColorRGBA(255, 220, 120, textAlpha);
-        Font_SetShadowMode(2);
-        Font_SetShadowColorRGBA(0, 0, 0, (0x70 * anim) / HUD_SKILL_PANEL_ANIM_STEPS);
-        Font_PrintAt(x + 8, y + 7, sHudSkillTitle);
-        Font_PopStyle();
-        Font_Flush(font);
 
         BtlMenu_SetScript2(obj->skillScript);
         for (i = 0; i < 5; i++) {
@@ -234,23 +205,21 @@ void HudSkillPanel_Draw(void) {
             sHudSkillPanelAvailability[side][i] = availAnim;
             rowColor = 128 + (127 * availAnim) / HUD_SKILL_PANEL_ANIM_STEPS;
 
-            /* Each skill gets its own subtle row; the thin lower edge separates entries. */
+            /* Independent translucent row with a soft fade at both ends. */
             {
+                static const s32 fadeAlpha[9] = {
+                    0x04, 0x0A, 0x12, 0x1E, 0x30, 0x1E, 0x12, 0x0A, 0x04
+                };
                 HudSprite rowBg;
-                HudSprite rowDivider;
-                HudSprite_InitPlain(&rowBg, 28, 31, 39,
-                                    (0x30 * anim) / HUD_SKILL_PANEL_ANIM_STEPS);
-                HudSprite_SetRect(&rowBg, 0, 180, 0, 17);
-                HudSprite_Move(&rowBg, x + 8, rowY - 1);
-                HudSprite_Show(&rowBg, 1);
-                HudSprite_Draw(&rowBg, gHud->res[0], 0);
-
-                HudSprite_InitPlain(&rowDivider, 0xA0, 0x78, 0x38,
-                                     (0x28 * anim) / HUD_SKILL_PANEL_ANIM_STEPS);
-                HudSprite_SetRect(&rowDivider, 0, 180, 0, 1);
-                HudSprite_Move(&rowDivider, x + 8, rowY + 16);
-                HudSprite_Show(&rowDivider, 1);
-                HudSprite_Draw(&rowDivider, gHud->res[0], 0);
+                s32 segment;
+                for (segment = 0; segment < 9; segment++) {
+                    s32 alpha = (fadeAlpha[segment] * anim) / HUD_SKILL_PANEL_ANIM_STEPS;
+                    HudSprite_InitPlain(&rowBg, 28, 31, 39, alpha);
+                    HudSprite_SetRect(&rowBg, 0, 20, 0, 16);
+                    HudSprite_Move(&rowBg, x + 8 + segment * 20, rowY - 1);
+                    HudSprite_Show(&rowBg, 1);
+                    HudSprite_Draw(&rowBg, gHud->res[0], 0);
+                }
             }
 
             /* Brief gold flash confirms the slot that actually entered the action queue. */
