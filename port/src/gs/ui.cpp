@@ -1785,7 +1785,7 @@ static void video_tab(PortVideo &v) {
                                   "cannot keep up it may stutter where the original order would not.");
         }
         {
-            bool thr = Port_Setting("render_thread", 0) != 0;
+            bool thr = Port_Setting("render_thread", 1) != 0;
             if (ImGui::Checkbox("Render on a second processor core (experimental, after a restart)", &thr)) {
                 Port_SettingSave("render_thread", thr ? 1 : 0);
                 Port_SettingsWrite();
@@ -1840,7 +1840,7 @@ static void video_tab(PortVideo &v) {
         static int api = -1; // UI index: 0 automatic, 1 Vulkan, 2 OpenGL
         int saved;
         if (api < 0) {
-            saved = Port_Setting("gpu_api", 2); // automatic is the default
+            saved = Port_Setting("gpu_api", 0); // Vulkan is the Android launcher's default
             api = saved == 0 ? 1 : saved == 1 ? 2 : 0;
         }
         if (ImGui::Combo("Renderer", &api, kApi, 3)) {
