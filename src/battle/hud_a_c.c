@@ -26,7 +26,6 @@ typedef struct HudSkillPanelObj {
     void *skillScript;
 } HudSkillPanelObj;
 
-extern HudSkillPanelObj *BtlCtrl_GetObj(s32 side);
 extern void BtlMenu_SetScript2(void *script);
 extern void BtlText_DrawEntryName(s32 x, s32 y, s32 n, s32 align, f32 alpha);
 extern s32 Font_GetCmdCount(void);
@@ -137,7 +136,7 @@ void HudSkillPanel_Draw(void) {
         if (!BtlCtrl_IsModernSkillPanelVisible(side)) {
             continue;
         }
-        obj = BtlCtrl_GetObj(side);
+        obj = (HudSkillPanelObj *)BtlCtrl_GetObj(side);
         chr = BtlChar_FindBySide(side);
         if (obj == NULL || obj->skillScript == NULL || chr == NULL) {
             continue;
