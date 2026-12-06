@@ -968,9 +968,9 @@ static int vk_init(void) {
             SDL_GPU_TEXTURETYPE_2D, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER)) {
             sDepthFormat = SDL_GPU_TEXTUREFORMAT_D24_UNORM_S8_UINT;
             sShadowStencil = 1;
-            fprintf(stderr, "bt3: Vulkan: using opt-in D24S8 targets (24-bit depth)\\n");
+            fprintf(stderr, "bt3: Vulkan: using opt-in D24S8 targets (24-bit depth)\n");
         } else {
-            fprintf(stderr, "bt3: Vulkan: D24S8 unavailable; keeping the default depth format\\n");
+            fprintf(stderr, "bt3: Vulkan: D24S8 unavailable; keeping the default depth format\n");
         }
     }
     if (!sShadowStencil) {
