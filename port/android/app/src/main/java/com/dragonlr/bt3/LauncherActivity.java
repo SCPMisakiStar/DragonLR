@@ -1933,6 +1933,8 @@ public class LauncherActivity extends Activity {
             addEngineToggle(content, "La música sigue la velocidad del juego", "music_follows_speed", 0);
             addSettingNote(content, "Los niveles usan la misma escala de 0 a 200% que el menú interno, apartado Audio.");
         } else if (category == 4) {
+            addEngineToggle(content, "Gameplay moderno", "gameplay_modern", 0);
+            addSettingNote(content, "Controles, cámaras y acciones similares a los juegos más modernos de la saga. Ej.: técnicas ejecutadas con L1, cámaras nuevas y otros aspectos modernizados.");
             addPreferenceToggle(content, "Mostrar controles táctiles", "touch_visible", true);
             addPreferenceSlider(content, "Tamaño de botones", "touch_size", 100, 80, 120, "%");
             addPreferenceSlider(content, "Opacidad", "touch_opacity", 48, 20, 90, "%");
