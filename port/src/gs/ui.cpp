@@ -625,8 +625,8 @@ int Ui_Init(SDL_Window *window, SDL_GPUDevice *device, void *gl_context, const c
             sQuit = true;
             PortQuit_Request();
         }
-        sOpen = !sQuit;
-        gPortOverlayOpen = 1;
+        // The legacy PC settings window is disconnected; only the quit dialog may claim the overlay here.
+        if (sQuit) gPortOverlayOpen = 1;
     }
     return 1;
 }
