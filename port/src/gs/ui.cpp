@@ -1151,9 +1151,7 @@ void Ui_StartSelectToggle(void) {
 }
 
 void Ui_Toggle(void) {
-    if (sReady && !sQuit) {
-        set_open(!sOpen);
-    }
+    // F1 / the legacy PC overlay hotkey no longer opens the desktop settings interface.
 }
 
 static void bind(int value) {
@@ -1348,22 +1346,20 @@ static void start_select_close(void) {
 
 static void start_select_activate(void) {
     const int action = ss_entry(sStartSelectCursor).action;
-    start_select_close();
+    // The old PC settings window is intentionally disconnected. Its entries remain visible
+    // in START + SELECT, but do not open the desktop settings interface.
     if (action == SS_CONTINUE) {
+        start_select_close();
         input_owner();
         PortInput_Swallow();
     } else if (action == SS_LAUNCHER) {
+        start_select_close();
         input_owner();
 #if defined(__ANDROID__)
         start_select_return_to_launcher();
 #else
         Ui_QuitAsk();
 #endif
-    } else {
-        sTab = action;
-        sPage = action == 4 ? 1 : 0;
-        sSsFocused = true;
-        set_open(true);
     }
 }
 
