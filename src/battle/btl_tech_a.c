@@ -67,9 +67,6 @@ extern f32 BtlStat_GetSpeedScale(BtlTechChr *chr);
 extern f32 BtlStat_GetMaxPowerChargeScale(BtlTechChr *chr);
 extern f32 BtlStat_GetMaxPowerExtraTime(BtlTechChr *chr);
 extern s32 BtlUtil_Max(s32 a, s32 b);
-extern BtlTechWork *Battle_GetWork(void);
-extern BtlTechWork5A8 *Battle_GetWork5A8(void);
-extern s32 Battle_GetMode(void);
 extern s32 BtlSeq_GetState(void);
 
 extern s32 BtlAct_CanUseTechnique(BtlTechChr *chr, s32 slot); /* slots 2..4 */
