@@ -106,6 +106,7 @@ int Port_NetWatchers(void);                                  // how many watch t
 const char *Port_NetWatcher(int i);                          // ... their names
 }
 static bool sReady, sOpen, sStartSelectOpen;
+static bool sSsFocused; // a dedicated page opened from one of START + SELECT's four sections
 static float sSsFade, sSsSel, sSsTabAnim; // (the opening fade, and the highlights gliding to the entry and section chosen)
 static int sStartSelectCursor, sStartSelectTab; // (the section of the START + SELECT menu, and the entry in it)
 static SDL_FingerID sStartSelectTouchId;
@@ -1341,7 +1342,9 @@ static void start_select_activate(void) {
         Ui_QuitAsk();
 #endif
     } else {
-        sTab = action; // (the window opens on that section)
+        sTab = action;
+        sPage = 0;
+        sSsFocused = true;
         set_open(true);
     }
 }
@@ -2838,7 +2841,7 @@ static void build(void) {
             ImGui::SetCursorPosY(ImGui::GetCursorPosY() + U(5.0f));
             ImGui::TextColored(ImVec4(0.72f, 0.88f, 0.46f, 1.0f), "DRAGONLR");
             ImGui::SameLine(0.0f, U(14.0f));
-            ImGui::TextUnformatted("AJUSTES");
+            ImGui::TextUnformatted(sSsFocused ? kSsTabs[sStartSelectTab].name : "AJUSTES");
             ImGui::SameLine();
             ImGui::TextDisabled("   %s", sectionHints[sTab]);
             ImGui::SameLine(ImGui::GetWindowWidth() - U(58.0f));
@@ -2875,6 +2878,7 @@ static void build(void) {
             ImGui::Separator();
         }
         update_panel();
+        if (!sSsFocused) {
         {   // the sections, two rows of five plates: a finger resting on one points at it, lifting it chooses it
             const int cols = 5;
             const float gap = U(8.0f), ch = touchMode ? U(54.0f) : U(40.0f);
@@ -2902,6 +2906,7 @@ static void build(void) {
             }
             ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + (ch + gap) * 2.0f));
             ImGui::Dummy(ImVec2(0.0f, 0.0f));
+        }
         }
         {   // a new section starts on its first page
             static int lastTab = -1;
@@ -2991,7 +2996,11 @@ static void build(void) {
             sForceTab = -1;
         }
         ImGui::Separator();
-        if (ImGui::Button("Exit game")) Ui_QuitAsk();
+        if (sSsFocused) {
+            if (ImGui::Button("VOLVER")) open = false;
+        } else if (ImGui::Button("Exit game")) {
+            Ui_QuitAsk();
+        }
         if ((io.BackendFlags & ImGuiBackendFlags_HasGamepad) != 0) {
             ImGui::SameLine();
             ImGui::TextDisabled("D-pad: navigate   A / Cross: select   B / Circle: back   L1 / R1: section");
@@ -3004,7 +3013,16 @@ static void build(void) {
         GsGpu_SetSettings(&v);
     }
     if (!open) {
-        set_open(false);
+        if (sSsFocused) {
+            sSsFocused = false;
+            set_open(false);
+            sStartSelectOpen = true;
+            sStartSelectCursor = 0;
+            sSsFade = 1.0f;
+            input_owner();
+        } else {
+            set_open(false);
+        }
     }
 }
 
