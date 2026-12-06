@@ -1,5 +1,5 @@
-// The settings window of the PC build: Dear ImGui over the finished picture. F1 opens and closes it, or START + SELECT
-// of a controller, or the key and button of its Controls list (gs_input.c: PortInput_Hotkey).
+// The PC settings window and port overlays: Dear ImGui over the finished picture. F1 / its configured button opens settings;
+// START + SELECT is reserved for the battle pause overlay.
 // Everything it shows lives elsewhere (ui.h): the renderer's settings in gs_gpu.c, the bindings in gs_input.c.
 // It runs on the render thread, which owns the window and its events.
 #include <math.h>
@@ -13,7 +13,6 @@
 #include "imgui_impl_sdlgpu3.h"
 #include "imgui_impl_opengl3.h"
 #include "ui.h"
-#include "battle/hud_0.h"
 #include "namefont.h"
 #include "../port_release.h"
 #include "menu_text.h"

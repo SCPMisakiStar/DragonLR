@@ -55,7 +55,7 @@ int *PortInput_Keys(int player);       /* [PORT_ACTIONS] SDL scancodes, 0 = none
 int *PortInput_PadButtons(int player); /* [PORT_PAD_BUTTONS] controller source, -1 = none */
 int *PortInput_PadSlot(int player);    /* which connected controller: -1 none, 0 = first, ... */
 int *PortInput_OverlayKey(void);       /* the key that opens and closes the settings window (scancode, 0 = none) */
-int *PortInput_OverlayPad(void);       /* the controller button that does (-1 = none; START + SELECT always do) */
+int *PortInput_OverlayPad(void);       /* optional controller button for settings (-1 = none); START + SELECT opens battle pause */
 int PortInput_Hotkey(const SDL_Event *ev); /* 1 = settings window; 2 = battle pause request */
 int PortInput_BattlePauseConsume(void); /* consumes START + SELECT on the battle thread */
 void PortInput_Swallow(void);           /* the controller buttons held now are not the game's until they are let go */

@@ -1334,9 +1334,12 @@ s32 BtlSeqFight_PreUpdate(BtlSeqWaitCtx *ctx) {
 s32 BtlSeqFight_Update(BtlSeqWaitCtx *ctx) {
     if (Battle_GetMode() != 8) {
         s32 pauseRequested = 0;
+#ifdef PORT
+        s32 portPauseRequest = PortInput_BattlePauseConsume(); /* discard a second hotkey while already paused */
+#endif
         if (!(Battle_GetWork()->flags & BATTLE_FLAG_PAUSE_MENU)) {
 #ifdef PORT
-            pauseRequested = PortInput_BattlePauseConsume();
+            pauseRequested = portPauseRequest;
 #endif
             if (ctx->poll != NULL && ctx->poll()) {
                 pauseRequested = 1;

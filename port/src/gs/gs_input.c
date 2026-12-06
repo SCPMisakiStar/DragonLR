@@ -59,8 +59,7 @@ static int sKeys[2][PORT_ACTIONS], sPadBtn[2][PORT_PAD_BUTTONS], sPadSlot[2];
    passed; 0..PORT_DEADZONE_MAX = a round one of that many percent, stick_bytes below), and vibration (on, strength
    in percent). */
 static int sDeadzone[2][2], sVib[2][2];
-/* What opens and closes the settings window: a key (F1) and a controller button (none), both of the settings
-   window's list; and START + SELECT of any controller together, always. */
+/* The settings window has its own key (F1) and optional controller button. START + SELECT is reserved for battle pause. */
 static int sOverlayKey = SDL_SCANCODE_F1, sOverlayPad = -1;
 static int sChatKey = SDL_SCANCODE_TAB; /* opens the online chat's line (setting key_chat; Tab by default) */
 static int sComboLatch; /* START + SELECT has opened or closed the window and is still held */
