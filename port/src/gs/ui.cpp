@@ -1235,30 +1235,27 @@ static void start_select_return_to_launcher(void) {
 }
 #endif
 
-static ImVec2 start_select_slot_center(int item) {
+static ImVec2 start_select_option_min(int item) {
     ImGuiIO &io = ImGui::GetIO();
-    const float size = io.DisplaySize.y < io.DisplaySize.x ? io.DisplaySize.y : io.DisplaySize.x;
-    const ImVec2 center(io.DisplaySize.x * 0.285f, io.DisplaySize.y * 0.53f);
-    const float orbit = size * 0.205f;
-    const float angle = -1.57079632679f + (float)((item - sStartSelectCursor + 3) % 3) * 2.09439510239f;
-    return ImVec2(center.x + cosf(angle) * orbit, center.y + sinf(angle) * orbit);
+    const float rowH = io.DisplaySize.y * 0.125f;
+    const float gap = io.DisplaySize.y * 0.025f;
+    const float top = io.DisplaySize.y * 0.335f;
+    return ImVec2(io.DisplaySize.x * 0.515f, top + (rowH + gap) * (float)item);
+}
+
+static ImVec2 start_select_option_max(int item) {
+    ImGuiIO &io = ImGui::GetIO();
+    const ImVec2 p = start_select_option_min(item);
+    return ImVec2(io.DisplaySize.x * 0.94f, p.y + io.DisplaySize.y * 0.125f);
 }
 
 static int start_select_touch_row(float x, float y) {
-    const float size = ImGui::GetIO().DisplaySize.y < ImGui::GetIO().DisplaySize.x
-            ? ImGui::GetIO().DisplaySize.y : ImGui::GetIO().DisplaySize.x;
-    int nearest = -1;
-    float nearestDistance = size * size * 0.012f;
     for (int i = 0; i < 3; i++) {
-        const ImVec2 center = start_select_slot_center(i);
-        const float dx = x - center.x, dy = y - center.y;
-        const float distance = dx * dx + dy * dy;
-        if (distance <= nearestDistance) {
-            nearestDistance = distance;
-            nearest = i;
-        }
+        const ImVec2 a = start_select_option_min(i);
+        const ImVec2 b = start_select_option_max(i);
+        if (x >= a.x && x <= b.x && y >= a.y && y <= b.y) return i;
     }
-    return nearest;
+    return -1;
 }
 
 static void start_select_activate(void) {
@@ -3246,62 +3243,104 @@ static bool frame_build(void) {
     if (sStartSelectOpen) {
         ImGuiIO &io = ImGui::GetIO();
         ImDrawList *dl = ImGui::GetForegroundDrawList();
-        const float size = io.DisplaySize.y < io.DisplaySize.x ? io.DisplaySize.y : io.DisplaySize.x;
-        const ImVec2 disc(io.DisplaySize.x * 0.285f, io.DisplaySize.y * 0.53f);
-        const float outerR = size * 0.365f;
-        const float labelR = size * 0.205f;
-        const float holeR = size * 0.055f;
+        const float w = io.DisplaySize.x;
+        const float h = io.DisplaySize.y;
+        const float size = h < w ? h : w;
+        const ImU32 deep = IM_COL32(9, 25, 17, 244);
+        const ImU32 panel = IM_COL32(25, 57, 38, 248);
+        const ImU32 panelAlt = IM_COL32(43, 82, 53, 245);
+        const ImU32 green = IM_COL32(151, 197, 91, 255);
+        const ImU32 pale = IM_COL32(224, 239, 202, 255);
+        const ImU32 muted = IM_COL32(174, 198, 164, 235);
         const char *labels[3] = {"CONTINUAR", "AJUSTES", "VOLVER AL LAUNCHER"};
-        const char *subtitles[3] = {"VOLVER AL JUEGO", "CONFIGURACION", "REGRESAR AL LAUNCHER"};
+        const char *subtitles[3] = {"REGRESAR AL COMBATE", "CONFIGURACION DEL JUEGO", "VOLVER A DRAGONLR"};
 
-        dl->AddRectFilled(ImVec2(0.0f, 0.0f), io.DisplaySize, IM_COL32(2, 6, 16, 205));
-        dl->AddText(ImVec2(size * 0.045f, size * 0.045f), IM_COL32(255, 231, 180, 255), "MENU DE JUEGO");
-        dl->AddText(ImVec2(size * 0.045f, size * 0.085f), IM_COL32(166, 187, 218, 255), "START + SELECT");
+        // Kakarot-inspired layout: illustrated character space on the left, functional menu on the right.
+        dl->AddRectFilled(ImVec2(0.0f, 0.0f), io.DisplaySize, IM_COL32(3, 10, 7, 218));
+        dl->AddRectFilled(ImVec2(0.0f, 0.0f), ImVec2(w, h), deep);
+        dl->AddRectFilled(ImVec2(0.0f, 0.0f), ImVec2(w, h * 0.105f), IM_COL32(15, 43, 27, 255));
+        dl->AddRectFilled(ImVec2(0.0f, h * 0.095f), ImVec2(w, h * 0.105f), green);
+        dl->AddText(ImVec2(w * 0.055f, h * 0.027f), pale, "DRAGONLR");
+        dl->AddText(ImVec2(w * 0.78f, h * 0.035f), muted, "START + SELECT");
 
-        // One large optical-disc selector: the labels travel around the same disc as the selection changes.
-        dl->AddCircleFilled(ImVec2(disc.x + size * 0.012f, disc.y + size * 0.018f),
-                            outerR + size * 0.012f, IM_COL32(0, 0, 0, 150), 112);
-        dl->AddCircleFilled(disc, outerR, IM_COL32(17, 31, 52, 248), 112);
-        dl->AddCircleFilled(disc, outerR - size * 0.012f, IM_COL32(24, 43, 67, 255), 112);
-        for (int groove = 0; groove < 5; groove++) {
-            const float r = outerR * (0.43f + (float)groove * 0.105f);
-            dl->AddCircle(disc, r, IM_COL32(124, 151, 181, 48 + groove * 5), 112, size * 0.0018f);
+        // Left illustration placeholder. The final Bardock artwork will occupy this exact framed area.
+        const ImVec2 artMin(w * 0.055f, h * 0.17f);
+        const ImVec2 artMax(w * 0.445f, h * 0.855f);
+        dl->AddRectFilled(ImVec2(artMin.x + size * 0.009f, artMin.y + size * 0.012f),
+                          ImVec2(artMax.x + size * 0.009f, artMax.y + size * 0.012f),
+                          IM_COL32(0, 0, 0, 145), size * 0.012f);
+        dl->AddRectFilled(artMin, artMax, IM_COL32(25, 61, 39, 255), size * 0.012f);
+        dl->AddRect(artMin, artMax, IM_COL32(121, 165, 82, 255), size * 0.012f, 0, size * 0.004f);
+        dl->AddRect(ImVec2(artMin.x + size * 0.012f, artMin.y + size * 0.012f),
+                    ImVec2(artMax.x - size * 0.012f, artMax.y - size * 0.012f),
+                    IM_COL32(188, 211, 145, 100), size * 0.008f, 0, size * 0.0015f);
+        const ImVec2 auraCenter((artMin.x + artMax.x) * 0.5f, h * 0.49f);
+        for (int ring = 0; ring < 5; ring++) {
+            dl->AddCircle(auraCenter, size * (0.105f + ring * 0.035f),
+                          IM_COL32(143, 194, 86, 30 + ring * 5), 72, size * 0.002f);
         }
-        dl->AddCircle(disc, outerR, IM_COL32(222, 170, 88, 235), 112, size * 0.006f);
-        dl->AddCircle(disc, outerR - size * 0.009f, IM_COL32(238, 204, 143, 115), 112, size * 0.002f);
-        dl->AddCircleFilled(disc, holeR * 1.65f, IM_COL32(6, 12, 23, 255), 64);
-        dl->AddCircle(disc, holeR * 1.65f, IM_COL32(211, 169, 99, 210), 64, size * 0.003f);
-        dl->AddCircleFilled(disc, holeR, IM_COL32(118, 135, 153, 255), 64);
-        dl->AddCircle(disc, holeR, IM_COL32(238, 221, 185, 235), 64, size * 0.0025f);
-        dl->AddCircleFilled(ImVec2(disc.x, disc.y), size * 0.012f, IM_COL32(13, 24, 39, 255), 48);
+        dl->AddText(ImVec2(artMin.x + size * 0.025f, artMin.y + size * 0.025f), green, "GUERRERO SAIYAJIN");
+        const char *artTitle = "BARDOCK";
+        const float artTitleSize = size * 0.075f;
+        const ImVec2 artTitleExtent = ImGui::GetFont()->CalcTextSizeA(artTitleSize, FLT_MAX, artMax.x - artMin.x, artTitle);
+        dl->AddText(ImGui::GetFont(), artTitleSize,
+                    ImVec2(auraCenter.x - artTitleExtent.x * 0.5f, h * 0.70f),
+                    pale, artTitle);
+        const char *artHint = "ESPACIO RESERVADO PARA ILUSTRACION";
+        const float hintSize = size * 0.016f;
+        const ImVec2 hintExtent = ImGui::GetFont()->CalcTextSizeA(hintSize, FLT_MAX, artMax.x - artMin.x - size * 0.025f, artHint);
+        dl->AddText(ImGui::GetFont(), hintSize,
+                    ImVec2(auraCenter.x - hintExtent.x * 0.5f, h * 0.79f),
+                    muted, artHint, NULL, artMax.x - artMin.x - size * 0.025f);
+
+        // Right-side pause menu and its highlighted active row.
+        const ImVec2 menuMin(w * 0.49f, h * 0.17f);
+        const ImVec2 menuMax(w * 0.945f, h * 0.855f);
+        dl->AddRectFilled(ImVec2(menuMin.x + size * 0.008f, menuMin.y + size * 0.012f),
+                          ImVec2(menuMax.x + size * 0.008f, menuMax.y + size * 0.012f),
+                          IM_COL32(0, 0, 0, 135), size * 0.012f);
+        dl->AddRectFilled(menuMin, menuMax, panel, size * 0.012f);
+        dl->AddRect(menuMin, menuMax, IM_COL32(104, 150, 77, 220), size * 0.012f, 0, size * 0.002f);
+        dl->AddText(ImVec2(menuMin.x + size * 0.035f, menuMin.y + size * 0.025f), pale, "MENU DE PAUSA");
+        dl->AddText(ImVec2(menuMin.x + size * 0.035f, menuMin.y + size * 0.075f), muted, "Selecciona una opcion");
 
         for (int i = 0; i < 3; i++) {
-            const ImVec2 slot = start_select_slot_center(i);
+            const ImVec2 rowMin = start_select_option_min(i);
+            const ImVec2 rowMax = start_select_option_max(i);
             const bool selected = i == sStartSelectCursor;
-            const float fontSize = size * (selected ? 0.033f : 0.027f);
-            const float subSize = size * 0.018f;
-            const ImVec2 labelExtent = ImGui::GetFont()->CalcTextSizeA(fontSize, FLT_MAX, size * 0.40f, labels[i]);
-            const ImVec2 subExtent = ImGui::GetFont()->CalcTextSizeA(subSize, FLT_MAX, size * 0.40f, subtitles[i]);
-            const ImU32 color = selected ? IM_COL32(255, 236, 190, 255) : IM_COL32(178, 198, 220, 235);
+            dl->AddRectFilled(rowMin, rowMax, selected ? green : panelAlt, size * 0.006f);
             if (selected) {
-                dl->AddCircleFilled(slot, size * 0.058f, IM_COL32(255, 190, 75, 42), 48);
-                dl->AddCircle(slot, size * 0.058f, IM_COL32(255, 198, 91, 235), 48, size * 0.004f);
+                dl->AddRect(rowMin, rowMax, IM_COL32(220, 241, 171, 255), size * 0.006f, 0, size * 0.003f);
+                dl->AddRectFilled(ImVec2(rowMin.x, rowMin.y), ImVec2(rowMin.x + size * 0.008f, rowMax.y),
+                                  IM_COL32(226, 246, 180, 255), size * 0.002f);
             }
-            dl->AddText(ImGui::GetFont(), fontSize,
-                        ImVec2(slot.x - labelExtent.x * 0.5f, slot.y - labelExtent.y * 0.5f - size * 0.009f),
-                        color, labels[i], NULL, size * 0.40f);
+            const ImU32 titleColor = selected ? IM_COL32(18, 39, 23, 255) : pale;
+            const ImU32 subColor = selected ? IM_COL32(42, 68, 37, 255) : muted;
+            const float titleSize = size * (selected ? 0.034f : 0.030f);
+            const float subSize = size * 0.016f;
+            dl->AddText(ImGui::GetFont(), titleSize,
+                        ImVec2(rowMin.x + size * 0.027f, rowMin.y + size * 0.014f),
+                        titleColor, labels[i]);
             dl->AddText(ImGui::GetFont(), subSize,
-                        ImVec2(slot.x - subExtent.x * 0.5f, slot.y + size * 0.020f),
-                        selected ? IM_COL32(255, 204, 119, 255) : IM_COL32(139, 163, 190, 220),
-                        subtitles[i], NULL, size * 0.40f);
+                        ImVec2(rowMin.x + size * 0.027f, rowMin.y + size * 0.058f),
+                        subColor, subtitles[i]);
+            const char *index = i == 0 ? "01" : (i == 1 ? "02" : "03");
+            const ImVec2 indexSize = ImGui::GetFont()->CalcTextSizeA(size * 0.022f, FLT_MAX, 0.0f, index);
+            dl->AddText(ImGui::GetFont(), size * 0.022f,
+                        ImVec2(rowMax.x - indexSize.x - size * 0.025f,
+                               rowMin.y + (rowMax.y - rowMin.y - indexSize.y) * 0.5f),
+                        selected ? IM_COL32(35, 58, 29, 220) : IM_COL32(154, 184, 137, 220), index);
         }
 
-        const char *help = "IZQ / DER O ARRIBA / ABAJO: GIRAR DISCO     A / ENTER: ELEGIR     B / ESC: VOLVER";
+        // Bottom instruction strip, matching the visual hierarchy of the reference game.
+        dl->AddRectFilled(ImVec2(0.0f, h * 0.91f), ImVec2(w, h), IM_COL32(14, 36, 23, 255));
+        dl->AddRectFilled(ImVec2(0.0f, h * 0.91f), ImVec2(w, h * 0.916f), IM_COL32(116, 161, 77, 255));
+        const char *help = "ARRIBA / ABAJO: MOVER     A / ENTER: SELECCIONAR     B / ESC: REGRESAR";
         const float helpSize = size * 0.019f;
-        const ImVec2 helpExtent = ImGui::GetFont()->CalcTextSizeA(helpSize, FLT_MAX, io.DisplaySize.x * 0.95f, help);
+        const ImVec2 helpExtent = ImGui::GetFont()->CalcTextSizeA(helpSize, FLT_MAX, w * 0.94f, help);
         dl->AddText(ImGui::GetFont(), helpSize,
-                    ImVec2((io.DisplaySize.x - helpExtent.x) * 0.5f, io.DisplaySize.y - helpExtent.y - size * 0.035f),
-                    IM_COL32(181, 197, 220, 255), help, NULL, io.DisplaySize.x * 0.95f);
+                    ImVec2((w - helpExtent.x) * 0.5f, h * 0.945f - helpExtent.y * 0.5f),
+                    pale, help, NULL, w * 0.94f);
     }
 
     UiA11y_End(); // (what the window's focus is on, said; the windows after this one are not read)
