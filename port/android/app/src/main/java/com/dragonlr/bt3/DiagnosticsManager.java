@@ -19,7 +19,7 @@ final class DiagnosticsManager {
     private static final String PREFS = "dragonlr_diagnostics";
     private static final String PREF_ACTIVE_LOG = "active_log_path";
     private static final String PREF_LOG_EXPIRY_PREFIX = "log_expiry_";
-    private static final long LOG_RETENTION_MS = 30L * 24L * 60L * 60L * 1000L;
+    private static final long LOG_RETENTION_MS = 90L * 60L * 1000L;
     private static final Handler LOG_EXPIRY_HANDLER = new Handler(Looper.getMainLooper());
     private static File activeLog;
 
@@ -100,11 +100,9 @@ final class DiagnosticsManager {
     // Native :game output is appended directly to the unified session log.
     static synchronized void importNativeLog(Context context) { }
 
-
     /**
-     * Legacy diagnostic files expire after 30 days; the unified log is retained indefinitely.
-     * The callback rechecks the timestamp, so writes made after scheduling extend
-     * the retention period automatically.
+     * Diagnostic logs expire after 90 minutes without writes.
+     * The last-modified timestamp is checked so active logging extends retention.
      */
     private static void scheduleLogExpiry(Context context, File log) {
         if (context == null || log == null) return;
@@ -138,14 +136,12 @@ final class DiagnosticsManager {
         File[] files = dir.listFiles((folder, name) -> name.endsWith(".txt"));
         if (files == null) return;
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        String activePath = prefs.getString(PREF_ACTIVE_LOG, null);
         long now = System.currentTimeMillis();
         for (File file : files) {
-            // The unified diagnostic file is deliberately persistent: never expire it.
-            if (activePath != null && file.getAbsolutePath().equals(activePath)) continue;
+            // Do not remove the file currently held open by this process.
+            if (activeLog != null && file.equals(activeLog)) continue;
             String key = PREF_LOG_EXPIRY_PREFIX + file.getName();
             long expiry = prefs.getLong(key, 0L);
-            // Always use the latest modification time, not the original creation time.
             long inactivityExpiry = file.lastModified() + LOG_RETENTION_MS;
             if (expiry == 0L || inactivityExpiry > expiry) expiry = inactivityExpiry;
             if (expiry <= now) {
