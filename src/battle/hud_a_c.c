@@ -260,8 +260,22 @@ void HudSkillPanel_Draw(void) {
                  * can be shifted far away from the HUD row on widescreen layouts.
                  */
                 Port_GsMarker(screenRight ? PORT_2D_RIGHT : PORT_2D_LEFT);
+                /*
+                 * BtlText_DrawEntryName inherits the active font style. Tint that
+                 * style from neutral grey to the panel's blue as the entry becomes
+                 * usable, keeping unavailable names visible instead of hiding them.
+                 */
+                font = Font_GetCmdCount();
+                Font_PushStyle();
+                Font_SetColorRGBA(
+                    136 + (8 * availAnim),
+                    136 + (10 * availAnim),
+                    136 + (15 * availAnim),
+                    rowAlpha);
                 BtlText_DrawEntryName(nameX, rowY, i, nameAlign,
                                       ((f32)anim / HUD_SKILL_PANEL_ANIM_STEPS));
+                Font_PopStyle();
+                Font_Flush(font);
 
                 if (hasDirection) {
                     font = Font_GetCmdCount();
