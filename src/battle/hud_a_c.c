@@ -39,6 +39,13 @@ extern void Font_SetColorRGBA(s32 r, s32 g, s32 b, s32 a);
 extern void Font_SetShadowMode(s32 mode);
 extern void Font_SetShadowColorRGBA(s32 r, s32 g, s32 b, s32 a);
 
+/* Plain HUD sprites are used for the modern panel's translucent backing. */
+extern void HudSprite_Show(HudSprite *spr, s32 show);
+extern void HudSprite_InitPlain(HudSprite *spr, s32 r, s32 g, s32 b, s32 a);
+extern void HudSprite_SetRect(HudSprite *spr, s32 x0, s32 x1, s32 y0, s32 y1);
+extern void HudSprite_Move(HudSprite *spr, s32 dx, s32 dy);
+extern void HudSprite_Draw(HudSprite *spr, HudRes *res, s32 additive);
+
 #ifdef PORT
 extern int Port_HudSwap(void);
 #define HUD_SKILL_SCREEN(side) ((side) ^ Port_HudSwap())
@@ -60,10 +67,18 @@ void HudSkillPanel_Draw(void) {
 #ifdef PORT
     s32 side;
 
+    if (gHud == NULL || gHud->res[0] == NULL) {
+        return;
+    }
+
     for (side = 0; side < 2; side++) {
         HudSkillPanelObj *obj;
+        HudSprite panelBg;
+        HudSprite panelAccent;
+        s32 screenRight;
         s32 x;
-        s32 y;
+        s32 y = 302;
+        s32 nameX;
         s32 i;
         s32 font;
 
@@ -74,8 +89,25 @@ void HudSkillPanel_Draw(void) {
         if (obj == NULL || obj->skillScript == NULL) {
             continue;
         }
-        x = HUD_SKILL_SCREEN(side) ? 300 : 12;
-        y = 112;
+
+        /* Player 1 is on the right and player 2 on the left; preserve the port's HUD swap. */
+        screenRight = HUD_SKILL_SCREEN(side);
+        x = screenRight ? 304 : 12;
+        nameX = screenRight ? x + 188 : x + 88;
+
+        /* Dark translucent plate and a thin warm accent, matching BT3's HUD palette. */
+        HudSprite_InitPlain(&panelBg, 7, 10, 18, 0x62);
+        HudSprite_SetRect(&panelBg, 0, 196, 0, 132);
+        HudSprite_Move(&panelBg, x, y);
+        HudSprite_Show(&panelBg, 1);
+        HudSprite_Draw(&panelBg, gHud->res[0], 0);
+
+        HudSprite_InitPlain(&panelAccent, 0xA0, 0x78, 0x38, 0x70);
+        HudSprite_SetRect(&panelAccent, 0, 196, 0, 2);
+        HudSprite_Move(&panelAccent, x, y);
+        HudSprite_Show(&panelAccent, 1);
+        HudSprite_Draw(&panelAccent, gHud->res[0], 0);
+
         font = Font_GetCmdCount();
         Font_PushStyle();
         Font_SetFlags(1);
@@ -83,14 +115,15 @@ void HudSkillPanel_Draw(void) {
         Font_SetColorRGBA(255, 220, 120, 0x80);
         Font_SetShadowMode(2);
         Font_SetShadowColorRGBA(0, 0, 0, 0x70);
-        Font_PrintAt(x + 4, y, sHudSkillTitle);
+        Font_PrintAt(x + 8, y + 7, sHudSkillTitle);
         Font_PopStyle();
         Font_Flush(font);
 
         BtlMenu_SetScript2(obj->skillScript);
         for (i = 0; i < 5; i++) {
             s32 available = BtlCtrl_CanUseSkillPanelEntry(side, i);
-            s32 rowY = y + 18 + i * 18;
+            s32 rowY = y + 29 + i * 18;
+
             font = Font_GetCmdCount();
             Font_PushStyle();
             Font_SetFlags(1);
@@ -100,15 +133,16 @@ void HudSkillPanel_Draw(void) {
                               available ? 255 : 128, 0x80);
             Font_SetShadowMode(2);
             Font_SetShadowColorRGBA(0, 0, 0, 0x70);
-            Font_PrintAt(x + 4, rowY, sHudSkillButtons[i]);
+            Font_PrintAt(x + 8, rowY, sHudSkillButtons[i]);
             Font_PopStyle();
             Font_Flush(font);
-            BtlText_DrawEntryName(x + 100, rowY, i, 0, available ? 1.0f : 0.45f);
+
+            /* Names are aligned inward so the two panels mirror each other cleanly. */
+            BtlText_DrawEntryName(nameX, rowY, i, screenRight, available ? 1.0f : 0.45f);
         }
     }
 #endif
 }
-
 
 /* The caption work. Defined here: this object's .sdata (0x2FEB44). */
 HudCaption *gHudCaption = NULL;
