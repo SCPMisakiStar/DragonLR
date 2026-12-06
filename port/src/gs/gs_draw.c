@@ -748,6 +748,48 @@ static Tex sTex[MAX_TEX];
 static uint16_t sTexBucket[TEX_BUCKETS]; /* index + 1 of a cache entry, 0 = empty (open addressing) */
 static Tex *sLast; /* the entry the previous lookup returned */
 
+/* The last texture is usually requested by several adjacent primitives. Its page
+   content hash is already cached per page, but calling Gs_PageHash for every page
+   on every lookup still costs time. Keep the page generations alongside the last
+   aggregate hash so an unchanged texture can reuse it without hashing each page.
+   The generations are checked on every fast-path hit: a VRAM write in this frame
+   therefore invalidates the shortcut immediately. */
+#define TEX_LAST_PAGE_MAX 512u
+static uint32_t sLastPageGen[TEX_LAST_PAGE_MAX + 1];
+static uint32_t sLastPageHash, sLastPageBase, sLastPageCount;
+static int sLastPageValid;
+
+static int tex_last_pages_unchanged(uint32_t base, uint32_t pages) {
+    uint32_t i;
+    base &= 511u;
+    if (!sLastPageValid || pages > TEX_LAST_PAGE_MAX ||
+        sLastPageBase != base || sLastPageCount != pages) {
+        return 0;
+    }
+    for (i = 0; i <= pages; i++) {
+        if (sLastPageGen[i] != gGsPageGen[(base + i) & 511u]) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static void tex_last_pages_remember(uint32_t base, uint32_t pages, uint32_t hash) {
+    uint32_t i;
+    if (pages > TEX_LAST_PAGE_MAX) {
+        sLastPageValid = 0;
+        return;
+    }
+    base &= 511u;
+    for (i = 0; i <= pages; i++) {
+        sLastPageGen[i] = gGsPageGen[(base + i) & 511u];
+    }
+    sLastPageBase = base;
+    sLastPageCount = pages;
+    sLastPageHash = hash;
+    sLastPageValid = 1;
+}
+
 /* ---- The look script mods ask for (gs/mods.c bt3.look, mods.h ModsLook). Only the picture changes, never the fight.
 
    Shading: the fighters' second layer (vertex program 0, layer 1; shaders/vu0.vert) looks up a small ramp texture
@@ -1539,7 +1581,8 @@ static GsTex texture_get(int ctx) {
     uint64_t t0 = gGs.tex0[ctx] & 0x1FFFFFFFFFFFFFFFull, texa = gGs.texa;
     uint32_t tbp = t0 & 0x3FFF, tbw = (t0 >> 14) & 0x3F, psm = (t0 >> 20) & 0x3F, tw = 1u << ((t0 >> 26) & 15), th = 1u << ((t0 >> 30) & 15);
     uint32_t cbp = (t0 >> 37) & 0x3FFF, cpsm = (t0 >> 51) & 15;
-    uint32_t bits = (uint32_t)Gs_PsmBits(psm), gen = 0, pages, i, x, y, *px;
+    uint32_t bits = (uint32_t)Gs_PsmBits(psm), gen = 0, pageHash = 0, pages, i, x, y, *px;
+    int pageHashFast = 0;
     Tex *t;
     uint64_t tex_t0;
     TexPackImage pack;
@@ -1550,10 +1593,19 @@ static GsTex texture_get(int ctx) {
     if (th > 1024) { th = 1024; }
     rw = tw; rh = th;
     pages = ((tbw ? tbw : 1) * 64 * th * (bits == 24 ? 32 : bits) / 8 + 8191) / 8192;
-    /* `gen` identifies the CONTENT: a hash over the pages the texture and its palette occupy */
-    for (i = 0; i <= pages; i++) {
-        gen = (gen ^ Gs_PageHash(tbp / 32 + i)) * 16777619u + i;
+    /* `gen` identifies the CONTENT: a hash over the pages the texture and its palette occupy.
+       For adjacent draws of the same texture, unchanged page generations prove that
+       the previous aggregate is still valid; otherwise hash every page as before. */
+    if (sLast != NULL && sLast->tex0 == t0 && sLast->texa == texa &&
+        tex_last_pages_unchanged(tbp / 32, pages)) {
+        pageHash = sLastPageHash;
+        pageHashFast = 1;
+    } else {
+        for (i = 0; i <= pages; i++) {
+            pageHash = (pageHash ^ Gs_PageHash(tbp / 32 + i)) * 16777619u + i;
+        }
     }
+    gen = pageHash;
     if (bits <= 8) {
         gen = (gen ^ clut_hash(cbp, cpsm, bits == 8 ? 256 : 16)) * 16777619u;
     }
@@ -1571,6 +1623,9 @@ static GsTex texture_get(int ctx) {
             pack_arrived(sLast);
         }
         sLast->last = gGsFrame;
+        if (!pageHashFast) {
+            tex_last_pages_remember(tbp / 32, pages, pageHash);
+        }
         return sLast->tex; /* the common case: the same texture as the previous primitive */
     }
     {
@@ -1583,6 +1638,7 @@ static GsTex texture_get(int ctx) {
                 }
                 c->last = gGsFrame;
                 sLast = c;
+                tex_last_pages_remember(tbp / 32, pages, pageHash);
                 return c->tex;
             }
             h = (h + 1) & (TEX_BUCKETS - 1);
@@ -1769,6 +1825,7 @@ static GsTex texture_get(int ctx) {
     gGpuNewTex++;
     gGpuNewTexPixels += rw * rh;
     sLast = t;
+    tex_last_pages_remember(tbp / 32, pages, pageHash);
     t->tex0 = t0;
     t->texa = texa;
     t->gen = gen;
