@@ -379,4 +379,8 @@ s32 BtlParam_GetBlastGainRate(BtlTechChr *chr);
 s32 BtlParam_GetStepA(BtlTechChr *chr);
 s32 BtlParam_GetMaxPowerDrain(BtlTechChr *chr);
 
+/* Modern optional HUD panel queries (side 0 / 1, slots 0..4). */
+s32 BtlCtrl_IsModernSkillPanelVisible(s32 side);
+s32 BtlCtrl_CanUseSkillPanelEntry(s32 side, s32 slot);
+
 #endif
