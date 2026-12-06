@@ -211,15 +211,20 @@ void HudSkillPanel_Draw(void) {
             sHudSkillPanelAvailability[side][i] = availAnim;
             rowColor = 128 + (127 * availAnim) / HUD_SKILL_PANEL_ANIM_STEPS;
 
-            /* Independent translucent row with a soft fade at both ends. */
+            /*
+             * Keep most of the row dark and solid, with a short, subtle fade
+             * only on the edge facing the center of the screen. Mirror it for
+             * the opposite player so the outer edge stays dark on both sides.
+             */
             {
-                static const s32 fadeAlpha[9] = {
-                    0x04, 0x0A, 0x12, 0x1E, 0x30, 0x1E, 0x12, 0x0A, 0x04
+                static const s32 fadeToCenter[9] = {
+                    0x20, 0x30, 0x40, 0x50, 0x58, 0x58, 0x58, 0x58, 0x58
                 };
                 HudSprite rowBg;
                 s32 segment;
                 for (segment = 0; segment < 9; segment++) {
-                    s32 alpha = (fadeAlpha[segment] * anim) / HUD_SKILL_PANEL_ANIM_STEPS;
+                    s32 alphaIndex = screenRight ? segment : (8 - segment);
+                    s32 alpha = (fadeToCenter[alphaIndex] * anim) / HUD_SKILL_PANEL_ANIM_STEPS;
                     HudSprite_InitPlain(&rowBg, 28, 31, 39, alpha);
                     HudSprite_SetRect(&rowBg, 0, 20, 0, 16);
                     HudSprite_Move(&rowBg, x + 8 + segment * 20, rowY - 1);
