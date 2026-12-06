@@ -1,5 +1,9 @@
 #include "common.h"
 #include "battle/btl_tech_a.h"
+#include "battle/btl_input.h"
+#ifdef PORT
+#include "plat_settings.h"
+#endif
 
 /*
  * Fighter queries by side, the attack records and the character parameter block, 0x20BA80..0x20F0E8 (124 functions).
@@ -75,6 +79,40 @@ extern s32 BtlSuper_GetPromptRowIndex(BtlTechChr *chr, s32 idx);  /* (obj + 0x92
 /* Animation events of layer `layer` whose attribute word has a bit of `mask`: what 2 = frame of the last one,
    3 = how many there are. */
 extern s32 BtlObjAnim_QueryEvent(BtlTechObj *obj, u64 mask, s32 layer, s32 what);
+
+/* Modern skill panel: visible only for a human-controlled fighter holding L1 while lock-on is active. */
+s32 BtlCtrl_IsModernSkillPanelVisible(s32 side) {
+#ifdef PORT
+    BtlTechChr *chr = BtlChar_FindBySide(side);
+
+    if (!Port_GameplayModern() || chr == NULL || chr->injectOn) {
+        return 0;
+    }
+    if (!BtlChar_TestFlag(chr, 5)) {
+        return 0;
+    }
+    return BtlInput_IsHeld((BtlInputChr *)chr, BTLB_LOCKON);
+#else
+    (void)side;
+    return 0;
+#endif
+}
+
+/* Current availability of one of the five entries shown by the modern skill panel. */
+s32 BtlCtrl_CanUseSkillPanelEntry(s32 side, s32 slot) {
+    BtlTechChr *chr = BtlChar_FindBySide(side);
+
+    if (chr == NULL) {
+        return 0;
+    }
+    if (slot < 2) {
+        return BtlAct_CanUseSkill(chr, slot);
+    }
+    if (slot < 5) {
+        return BtlAct_CanUseTechnique(chr, slot);
+    }
+    return 0;
+}
 
 /* ---- queries by side -------------------------------------------------------------------------------------------- */
 
