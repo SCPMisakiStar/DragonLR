@@ -12,6 +12,7 @@
 #include <jni.h>
 #endif
 #include "imgui.h"
+#include "imgui_internal.h" // ImGui::ClearActiveID (the menu's finger scrolling takes the finger off the control it was on)
 // Settings uses a custom in-game navigation layout rather than desktop tab chrome.
 #include "imgui_impl_sdl3.h"
 #include "imgui_impl_sdlgpu3.h"
@@ -105,13 +106,7 @@ int Port_NetSpecStatus(int *out);                            // ... catching up 
 int Port_NetWatchers(void);                                  // how many watch this match (the players)
 const char *Port_NetWatcher(int i);                          // ... their names
 }
-static bool sReady, sOpen, sStartSelectOpen;
-static bool sSsFocused; // a dedicated page opened from one of START + SELECT's four sections
-static float sSsFade, sSsSel, sSsTabAnim; // (the opening fade, and the highlights gliding to the entry and section chosen)
-static int sStartSelectCursor, sStartSelectTab; // (the section of the START + SELECT menu, and the entry in it)
-static SDL_FingerID sStartSelectTouchId;
-static int sStartSelectTouchRow = -1;
-static bool sStartSelectTouching;
+static bool sReady, sOpen;
 static MenuTranslationOption sLanguages[256];
 static int sLanguageCount, sLanguageChoice;
 static bool sLanguageRestartPending;
@@ -134,7 +129,8 @@ static bool sQuitNo;                           // ... and Esc answered it: no
 static bool sPadHold;                          // the controller does not work the window: a binding is waited for, or its button is still down
 static int sTab;                               // the settings tab that is open (the shoulder buttons go to its neighbours)
 static int sPage;                              // the page within the selected settings tab
-static bool sPadTab;                           // the shoulder buttons changed the tab this frame
+enum { VIEW_PAGE, VIEW_DEBUG, VIEW_CONTROLS };
+static int sView = VIEW_PAGE, sItem = 2;       // the menu: what the right column shows (sItem: a row of the left one)
 static SDL_GPUDevice *sDevice;
 // The online chat (net_chat.c): its key opens a line to type, Enter sends it, Esc puts it away.
 static bool sChat;                             // a line is being typed
@@ -634,7 +630,7 @@ int Ui_Init(SDL_Window *window, SDL_GPUDevice *device, void *gl_context, const c
 // The game gets nothing from keyboard or controller while the window or the exit question is up; and the button
 // that closed either is not the game's.
 static void input_owner(void) {
-    int up = sOpen || sQuit || sStartSelectOpen;
+    int up = sOpen || sQuit;
     if (gPortOverlayOpen && !up) {
         PortInput_Swallow();
     }
@@ -1142,12 +1138,10 @@ static void build_net(void) {
     }
 }
 
-void Ui_StartSelectToggle(void) {
-    if (!sReady || sQuit || sOpen) return;
-    sStartSelectOpen = !sStartSelectOpen;
-    if (sStartSelectOpen) { sStartSelectTab = sStartSelectCursor = 0; sSsFade = 0.0f; sSsSel = 0.0f; sSsTabAnim = 0.0f; }
-    input_owner();
-    if (!sStartSelectOpen) PortInput_Swallow();
+void Ui_StartSelectToggle(void) { // SELECT + START: the menu opens, or closes
+    if (!sReady || sQuit) return;
+    if (!sOpen) { sView = VIEW_PAGE; sItem = 2; }
+    set_open(!sOpen);
 }
 
 void Ui_Toggle(void) {
@@ -1218,210 +1212,6 @@ static int chat_event(const SDL_Event *ev) {
            ev->type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev->type == SDL_EVENT_MOUSE_BUTTON_UP || ev->type == SDL_EVENT_MOUSE_WHEEL;
 }
 
-// ---- The menu of START + SELECT (anywhere in the game), after the pause menu of Dragon Ball Z: Kakarot ----
-// A strip of sections across the top (L1 / R1 or left / right), the entries of the section down the left, and on the right
-// a panel that says what the entry under the cursor does (or, in ESTADO, how the game is running). Every action of the
-// old three-row menu is kept; the settings window is opened on the section an entry names.
-enum { SS_CONTINUE = -1, SS_LAUNCHER = -2 }; // (an action of 0 or more opens the settings window on that section)
-struct SsEntry { const char *label, *hint, *desc; int action; };
-static const SsEntry kSsPause[] = {
-    {"CONTINUAR", "REGRESAR AL JUEGO", "Cierra el menu y vuelve a la partida justo donde la dejaste.", SS_CONTINUE},
-    {"OPCIONES", "CONFIGURACION DEL JUEGO", "Abre las opciones generales del juego.", 0},
-    {"CONTROLES", "CONFIGURAR ENTRADAS", "Configura el mando, los botones, los sticks y la vibracion.", 4},
-    {"MODS", "CONTENIDO DE LA COMUNIDAD", "Administra los mods instalados.", 8},
-    {"SALIR", "VOLVER AL LAUNCHER", "Cierra la partida y regresa al lanzador de DragonLR.", SS_LAUNCHER},
-};
-static const SsEntry kSsSettings[] = {
-    {"VIDEO", "PANTALLA Y RENDERIZADO", "Resolucion interna, formato de pantalla, sincronizacion vertical y renderizador.", 0},
-    {"EFECTOS", "CALIDAD VISUAL", "Resplandor, brillo, desenfoque, clima y la reduccion de efectos de combate.", 1},
-    {"AUDIO", "SONIDO", "Volumen de musica, efectos, voces y sonidos del escenario.", 2},
-    {"INTERFAZ", "HUD Y MENUS", "Estilo del HUD, menus anchos, barras laterales y tipografias.", 3},
-    {"CONTROLES", "TECLADO Y MANDO", "Asignacion de botones, sticks, gatillos y vibracion, y la tecla que abre este menu.", 4},
-};
-static const SsEntry kSsExtras[] = {
-    {"TRUCOS", "OPCIONES DE JUEGO", "Ajustes de partida: ayudas y modificaciones de las reglas en combates locales.", 5},
-    {"VARIOS", "OTRAS OPCIONES", "Opciones que no encajan en otra seccion: idioma, guardado y opciones del motor.", 6},
-    {"ONLINE", "JUEGO EN RED", "Dragon Net: crear o unirse a una sala, partida rapida, espectadores y chat.", 7},
-    {"MODS", "CONTENIDO DE LA COMUNIDAD", "Mods Lua instalados: activarlos, desactivarlos y ver sus avisos.", 8},
-    {"TECNICO", "DIAGNOSTICO", "Informacion del renderizador y del rendimiento, y herramientas para enviar registros.", 9},
-};
-static const SsEntry kSsStatus[] = {
-    {"RENDIMIENTO", "FOTOGRAMAS Y PANTALLA", "", 9},
-    {"ENTRADA", "CONTROLES CONECTADOS", "", 4},
-};
-static const struct { const char *name; const SsEntry *entries; int count; } kSsTabs[] = {
-    {"PAUSA", kSsPause, 5}, {"AJUSTES", kSsSettings, 5}, {"EXTRAS", kSsExtras, 5}, {"ESTADO", kSsStatus, 2},
-};
-enum { SS_TABS = 4, SS_TOUCH_TAB = 100 };
-
-static int ss_count(void) { return kSsTabs[sStartSelectTab].count; }
-static const SsEntry &ss_entry(int i) { return kSsTabs[sStartSelectTab].entries[i]; }
-static void ss_tab_move(int d) {
-    sStartSelectTab = (sStartSelectTab + SS_TABS + d) % SS_TABS;
-    sStartSelectCursor = 0;
-}
-static void ss_cursor_move(int d) {
-    const int n = ss_count();
-    sStartSelectCursor = (sStartSelectCursor + n + d) % n;
-}
-
-#if defined(__ANDROID__)
-static void start_select_return_to_launcher(void) {
-    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
-    jobject activity = (jobject)SDL_GetAndroidActivity();
-    if (env == NULL || activity == NULL) return;
-
-    jclass activityClass = env->GetObjectClass(activity);
-    jmethodID returnToLauncher = activityClass != NULL
-            ? env->GetMethodID(activityClass, "returnToLauncher", "()V") : NULL;
-    if (returnToLauncher != NULL) env->CallVoidMethod(activity, returnToLauncher);
-    if (env->ExceptionCheck()) {
-        env->ExceptionDescribe();
-        env->ExceptionClear();
-    }
-    if (activityClass != NULL) env->DeleteLocalRef(activityClass);
-    env->DeleteLocalRef(activity);
-}
-
-static void start_select_open_touch_editor(void) {
-    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
-    jobject activity = (jobject)SDL_GetAndroidActivity();
-    if (env == NULL || activity == NULL) return;
-
-    jclass activityClass = env->GetObjectClass(activity);
-    jmethodID openEditor = activityClass != NULL
-            ? env->GetMethodID(activityClass, "openTouchEditor", "()V") : NULL;
-    if (openEditor != NULL) env->CallVoidMethod(activity, openEditor);
-    if (env->ExceptionCheck()) {
-        env->ExceptionDescribe();
-        env->ExceptionClear();
-    }
-    if (activityClass != NULL) env->DeleteLocalRef(activityClass);
-    env->DeleteLocalRef(activity);
-}
-#endif
-
-static ImVec2 start_select_option_min(int item) {
-    ImGuiIO &io = ImGui::GetIO();
-    const float rowH = io.DisplaySize.y * 0.105f;
-    const float gap = io.DisplaySize.y * 0.02f;
-    const float top = io.DisplaySize.y * 0.22f;
-    return ImVec2(io.DisplaySize.x * 0.055f, top + (rowH + gap) * (float)item);
-}
-
-static ImVec2 start_select_option_max(int item) {
-    ImGuiIO &io = ImGui::GetIO();
-    const ImVec2 p = start_select_option_min(item);
-    return ImVec2(io.DisplaySize.x * 0.465f, p.y + io.DisplaySize.y * 0.105f);
-}
-
-static void start_select_tab_rect(int i, ImVec2 *a, ImVec2 *b) {
-    ImGuiIO &io = ImGui::GetIO();
-    const float x0 = io.DisplaySize.x * 0.34f, x1 = io.DisplaySize.x * 0.95f;
-    const float tw = (x1 - x0) / (float)SS_TABS;
-    *a = ImVec2(x0 + tw * (float)i, io.DisplaySize.y * 0.035f);
-    *b = ImVec2(x0 + tw * (float)(i + 1) - io.DisplaySize.x * 0.006f, io.DisplaySize.y * 0.105f);
-}
-
-// -1 = nothing, SS_TOUCH_TAB + n = section n's tab, 0 or more = an entry of the section shown
-static int start_select_touch_row(float x, float y) {
-    ImGuiIO &io = ImGui::GetIO(); const float w = io.DisplaySize.x, h = io.DisplaySize.y;
-    if (y >= h * 0.025f && y <= h * 0.12f) {
-        if (x >= w * 0.50f && x <= w * 0.65f) return 200;
-        if (x >= w * 0.66f && x <= w * 0.82f) return 201;
-        if (x >= w * 0.84f && x <= w * 0.99f) return 202;
-    }
-    for (int i = 0; i < 5; i++) {
-        ImVec2 a = start_select_option_min(i), b = start_select_option_max(i);
-        a.x = w * 0.12f; b.x = w * 0.455f;
-        if (x >= a.x && x <= b.x && y >= a.y && y <= b.y) return i;
-    }
-    return -1;
-}
-
-static void start_select_close(void) {
-    sStartSelectOpen = false;
-    sStartSelectTouching = false;
-    sStartSelectTouchRow = -1;
-}
-
-static void start_select_activate(void) {
-    const int action = ss_entry(sStartSelectCursor).action;
-    if (action == SS_CONTINUE) {
-        start_select_close(); input_owner(); PortInput_Swallow();
-    } else if (action == SS_LAUNCHER) {
-        start_select_close(); input_owner();
-#if defined(__ANDROID__)
-        start_select_return_to_launcher();
-#else
-        Ui_QuitAsk();
-#endif
-    } else {
-        sTab = action >= 0 && action < 10 ? action : 0;
-        sPage = 0; sSsFocused = true; sStartSelectOpen = false; set_open(true);
-    }
-}
-
-static void start_select_poly(ImDrawList *dl, ImVec2 a, ImVec2 b, float slant, ImU32 fill, ImU32 line, float lineW) {
-    const ImVec2 p[4] = {ImVec2(a.x + slant, a.y), ImVec2(b.x, a.y), ImVec2(b.x - slant, b.y), ImVec2(a.x, b.y)};
-    dl->AddConvexPolyFilled(p, 4, fill);
-    if (line != 0) dl->AddPolyline(p, 4, line, ImDrawFlags_Closed, lineW);
-}
-
-static ImU32 ss_fade(ImU32 c) { // (the menu fades in: every colour's alpha follows sSsFade)
-    const unsigned a = (unsigned)((float)((c >> 24) & 255u) * sSsFade);
-    return (c & 0x00FFFFFFu) | (a << 24);
-}
-
-static void start_select_draw(void) {
-#define SSC(r, g, b, a) ss_fade(IM_COL32(r, g, b, a))
-    ImGuiIO &io = ImGui::GetIO(); ImDrawList *dl = ImGui::GetForegroundDrawList();
-    ImFont *font = ImGui::GetFont(); const float w = io.DisplaySize.x, h = io.DisplaySize.y, size = h < w ? h : w;
-    const SsEntry &cur = kSsPause[sStartSelectCursor];
-    const ImU32 pale = SSC(239, 248, 220, 255), muted = SSC(190, 220, 166, 235), line = SSC(8, 28, 12, 220);
-    const float k = io.DeltaTime * 16.0f > 1.0f ? 1.0f : io.DeltaTime * 16.0f;
-    sSsFade += (1.0f - sSsFade) * (io.DeltaTime * 12.0f > 1.0f ? 1.0f : io.DeltaTime * 12.0f);
-    sSsSel += ((float)sStartSelectCursor - sSsSel) * k;
-    dl->AddRectFilled(ImVec2(0,0), ImVec2(w,h), SSC(15,92,30,72));
-    dl->AddRectFilled(ImVec2(0,0), ImVec2(w*.083f,h), SSC(14,70,24,150));
-    const ImVec2 frame[4] = {ImVec2(w*.085f,h*.145f),ImVec2(w*.985f,h*.145f),ImVec2(w*.955f,h*.965f),ImVec2(w*.085f,h*.965f)};
-    dl->AddConvexPolyFilled(frame,4,SSC(50,132,54,128));
-    dl->AddPolyline(frame,4,SSC(135,192,90,220),ImDrawFlags_Closed,size*.002f);
-    dl->AddLine(ImVec2(w*.085f,h*.145f),ImVec2(w*.985f,h*.145f),line,size*.003f);
-    dl->AddLine(ImVec2(w*.49f,h*.155f),ImVec2(w*.49f,h*.82f),line,size*.002f);
-    dl->AddLine(ImVec2(w*.085f,h*.82f),ImVec2(w*.985f,h*.82f),line,size*.002f);
-    dl->AddTriangleFilled(ImVec2(w*.085f,h*.16f),ImVec2(w*.19f,h*.16f),ImVec2(w*.085f,h*.31f),SSC(120,190,75,95));
-    dl->AddTriangleFilled(ImVec2(w*.90f,h*.82f),ImVec2(w*.985f,h*.82f),ImVec2(w*.985f,h*.96f),SSC(120,190,75,95));
-    dl->AddText(font,size*.043f,ImVec2(w*.105f,h*.035f),pale,"MENU");
-    const char *tools[3]={"DEBUG","MODS","CONTROLES"};
-    const float x0[3]={.50f,.66f,.84f},x1[3]={.65f,.82f,.985f};
-    for(int i=0;i<3;i++){
-        ImVec2 a(w*x0[i],h*.028f),b(w*x1[i],h*.115f);
-        dl->AddRectFilled(a,b,SSC(35,112,43,115),size*.004f);
-        dl->AddRect(a,b,SSC(238,248,220,255),size*.003f,0,size*.003f);
-        ImVec2 ts=font->CalcTextSizeA(size*.018f,FLT_MAX,0,tools[i]);
-        dl->AddText(font,size*.018f,ImVec2((a.x+b.x-ts.x)*.5f,(a.y+b.y-ts.y)*.5f),pale,tools[i]);
-    }
-    for(int i=0;i<5;i++){
-        ImVec2 a=start_select_option_min(i),b=start_select_option_max(i);a.x=w*.12f;b.x=w*.455f;
-        bool selected=i==sStartSelectCursor;
-        dl->AddRectFilled(a,b,selected?SSC(170,218,118,205):SSC(22,95,35,118),size*.004f);
-        dl->AddRect(a,b,selected?SSC(248,255,224,255):SSC(220,242,200,220),size*.0025f,0,size*.0025f);
-        dl->AddText(font,size*(selected?.030f:.027f),ImVec2(a.x+size*.022f,a.y+(b.y-a.y-size*.030f)*.5f),
-                    selected?SSC(18,54,22,255):pale,kSsPause[i].label);
-    }
-    ImVec2 p0(w*.52f,h*.205f),p1(w*.955f,h*.77f);
-    dl->AddRectFilled(p0,p1,SSC(24,111,42,92));dl->AddRect(p0,p1,SSC(235,248,220,240),size*.0025f);
-    dl->AddText(font,size*.034f,ImVec2(p0.x+size*.035f,p0.y+size*.035f),pale,cur.label);
-    dl->AddLine(ImVec2(p0.x+size*.035f,p0.y+size*.09f),ImVec2(p1.x-size*.03f,p0.y+size*.09f),line,size*.002f);
-    dl->AddText(font,size*.020f,ImVec2(p0.x+size*.035f,p0.y+size*.125f),muted,cur.hint);
-    dl->AddText(font,size*.022f,ImVec2(p0.x+size*.035f,p0.y+size*.19f),pale,cur.desc,NULL,p1.x-p0.x-size*.07f);
-    dl->AddText(font,size*.018f,ImVec2(w*.12f,h*.875f),muted,"ARRIBA / ABAJO: MOVER     A: SELECCIONAR     B: VOLVER");
-}
-#undef SSC
-#undef SSC
-#undef SSC
-
 int Ui_Event(const SDL_Event *ev) {
     if (!sReady) {
         return 0;
@@ -1429,93 +1219,6 @@ int Ui_Event(const SDL_Event *ev) {
     if (ev->type == SDL_EVENT_GAMEPAD_ADDED || ev->type == SDL_EVENT_GAMEPAD_REMOVED) { // (also while it is closed: its list of controllers)
         ImGui_ImplSDL3_ProcessEvent(ev);
         return 0;
-    }
-    if (sStartSelectOpen) {
-        // A finger laid on an entry only points at it (as a cursor does); sliding moves the pointing, and lifting the
-        // finger over an entry chooses it. Lifting it away from every entry chooses nothing.
-        if (ev->type == SDL_EVENT_FINGER_DOWN || ev->type == SDL_EVENT_FINGER_MOTION) {
-            ImGuiIO &io = ImGui::GetIO();
-            const int row = start_select_touch_row(ev->tfinger.x * io.DisplaySize.x, ev->tfinger.y * io.DisplaySize.y);
-            if (ev->type == SDL_EVENT_FINGER_DOWN && row >= 0 && !sStartSelectTouching) {
-                sStartSelectTouching = true;
-                sStartSelectTouchId = ev->tfinger.fingerID;
-            }
-            if (sStartSelectTouching && ev->tfinger.fingerID == sStartSelectTouchId) {
-                sStartSelectTouchRow = row;
-                if (row >= 0 && row < SS_TOUCH_TAB) { sStartSelectCursor = row; }
-            }
-            return 1;
-        }
-        if (ev->type == SDL_EVENT_FINGER_UP) {
-            if (sStartSelectTouching && ev->tfinger.fingerID == sStartSelectTouchId) {
-                ImGuiIO &io = ImGui::GetIO();
-                const int pressedRow = start_select_touch_row(ev->tfinger.x * io.DisplaySize.x, ev->tfinger.y * io.DisplaySize.y);
-                sStartSelectTouching = false;
-                sStartSelectTouchRow = -1;
-                if (pressedRow >= 200) {
-                    const int tool = pressedRow - 200;
-                    if (tool == 2) {
-#if defined(__ANDROID__)
-                        start_select_close();
-                        start_select_open_touch_editor();
-#else
-                        sTab = 4; sPage = 0; sSsFocused = true; sStartSelectOpen = false; set_open(true);
-#endif
-                    } else {
-                        sTab = tool == 0 ? 9 : 8;
-                        sPage = 0; sSsFocused = true; sStartSelectOpen = false; set_open(true);
-                    }
-                } else if (pressedRow >= 0) {
-                    sStartSelectCursor = pressedRow;
-                    start_select_activate();
-                }
-            }
-            return 1;
-        }
-        if (ev->type == SDL_EVENT_FINGER_CANCELED) {
-            if (sStartSelectTouching && ev->tfinger.fingerID == sStartSelectTouchId) {
-                sStartSelectTouching = false;
-                sStartSelectTouchRow = -1;
-            }
-            return 1;
-        }
-        if (ev->type == SDL_EVENT_KEY_DOWN && !ev->key.repeat) {
-            if (ev->key.scancode == SDL_SCANCODE_ESCAPE || ev->key.scancode == SDL_SCANCODE_BACKSPACE) {
-                sStartSelectOpen = false;
-                input_owner();
-                PortInput_Swallow();
-            } else if (ev->key.scancode == SDL_SCANCODE_UP) {
-                ss_cursor_move(-1);
-            } else if (ev->key.scancode == SDL_SCANCODE_DOWN) {
-                ss_cursor_move(1);
-            } else if (ev->key.scancode == SDL_SCANCODE_LEFT || ev->key.scancode == SDL_SCANCODE_Q ||
-                       ev->key.scancode == SDL_SCANCODE_PAGEUP || ev->key.scancode == SDL_SCANCODE_RIGHT ||
-                       ev->key.scancode == SDL_SCANCODE_E || ev->key.scancode == SDL_SCANCODE_PAGEDOWN) {
-                // The redesigned pause screen has no horizontal section strip.
-            } else if (ev->key.scancode == SDL_SCANCODE_RETURN || ev->key.scancode == SDL_SCANCODE_SPACE) {
-                start_select_activate();
-            }
-            return 1;
-        }
-        if (ev->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
-            SDL_GamepadButton b = (SDL_GamepadButton)ev->gbutton.button;
-            if (b == SDL_GAMEPAD_BUTTON_EAST) {
-                sStartSelectOpen = false;
-                input_owner();
-                PortInput_Swallow();
-            } else if (b == SDL_GAMEPAD_BUTTON_DPAD_UP) {
-                ss_cursor_move(-1);
-            } else if (b == SDL_GAMEPAD_BUTTON_DPAD_DOWN) {
-                ss_cursor_move(1);
-            } else if (b == SDL_GAMEPAD_BUTTON_DPAD_LEFT || b == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER ||
-                       b == SDL_GAMEPAD_BUTTON_DPAD_RIGHT || b == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) {
-                // The redesigned pause screen has no horizontal section strip.
-            } else if (b == SDL_GAMEPAD_BUTTON_SOUTH) {
-                start_select_activate();
-            }
-            return 1;
-        }
-        return 1;
     }
     if (!sOpen && !sQuit && !sChat && PortInput_TboEvent(ev)) { // typed on a keypad of Tenkaichi Budokai Online
         return 1;
@@ -1620,6 +1323,25 @@ static const char *pad_source_name(int src) {
     snprintf(other, sizeof(other), "Button %d", src);
     return other;
 }
+
+// (Android: the activity's own screens, called from the menu)
+#if defined(__ANDROID__)
+static void menu_call_activity(const char *method) {
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    jobject activity = (jobject)SDL_GetAndroidActivity();
+    if (env == NULL || activity == NULL) return;
+    jclass activityClass = env->GetObjectClass(activity);
+    jmethodID id = activityClass != NULL ? env->GetMethodID(activityClass, method, "()V") : NULL;
+    if (id != NULL) env->CallVoidMethod(activity, id);
+    if (env->ExceptionCheck()) {
+        env->ExceptionDescribe();
+        env->ExceptionClear();
+    }
+    if (activityClass != NULL) env->DeleteLocalRef(activityClass);
+    env->DeleteLocalRef(activity);
+}
+static void menu_open_touch_editor(void) { menu_call_activity("openTouchEditor"); }
+#endif
 
 // The settings window: each of the ten sections is split into pages ("apartados"); the left list picks the page and the
 // tab function of the section draws only that page's controls (if (sPage == n) { ... }).
@@ -2642,7 +2364,7 @@ static void controls_tab(void) {
     ImGui::TextColored(ImVec4(0.76f, 0.90f, 0.53f, 1.0f), "CONTROLES TACTILES");
     ImGui::TextWrapped("Ajusta la posicion, el tamaño y la transparencia de los botones que aparecen sobre el juego.");
     if (ImGui::Button("Editar controles tactiles", ImVec2(-FLT_MIN, 0.0f))) {
-        start_select_open_touch_editor();
+        menu_open_touch_editor();
     }
     ImGui::Separator();
 #endif
@@ -2755,6 +2477,105 @@ static void controls_tab(void) {
     }
 }
 
+// ---- The menu (SELECT + START) ----
+// One screen over the game: a translucent green frame under a black line. On the left a column of buttons (Resume first,
+// then every page of the settings, grouped by section); on the right the controls of the page chosen. Both columns
+// scroll with a finger. DEBUG, CONTROLES and SALIR are the three buttons at the top right: the first two show their own
+// controls on the right as well, SALIR goes back to the launcher.
+static const char *const kSectionNames[10] = {"VIDEO", "EFECTOS", "AUDIO", "INTERFAZ", "CONTROLES",
+                                              "TRUCOS", "VARIOS", "ONLINE", "MODS", "DEBUG"};
+static const int kMenuTabs[] = {0, 1, 2, 3, 5, 6, 7, 8}; // (the sections on the left; 4 and 9 are the buttons at the top)
+struct MenuRow { const char *label; int tab, page; };     // tab -1: a heading, -2: Resume
+struct MenuDrag { bool press, drag; float vel; };
+static MenuDrag sDragL, sDragR;
+
+static int menu_rows(MenuRow *rows) {
+    int n = 0;
+    rows[n++] = {"REANUDAR", -2, 0};
+    for (int s = 0; s < (int)(sizeof(kMenuTabs) / sizeof(kMenuTabs[0])); s++) {
+        const int tab = kMenuTabs[s];
+        rows[n++] = {kSectionNames[tab], -1, 0};
+        for (int p = 0; p < kSetPages[tab].count; p++) { rows[n++] = {kSetPages[tab].names[p], tab, p}; }
+    }
+    return n;
+}
+
+
+static void menu_leave(void) { // SALIR: back to the launcher (on a computer: the exit question)
+#if defined(__ANDROID__)
+    set_open(false);
+    menu_call_activity("returnToLauncher");
+#else
+    Ui_QuitAsk();
+#endif
+}
+
+// Finger scrolling of the child window being built: a press that moves up or down (more than sideways) scrolls it, and
+// takes the finger off the control it was on; lifted, the column coasts a little.
+static void menu_drag_scroll(MenuDrag &d) {
+    ImGuiIO &io = ImGui::GetIO();
+    const ImVec2 wp = ImGui::GetWindowPos(), ws = ImGui::GetWindowSize();
+    const bool inside = ImGui::IsMouseHoveringRect(wp, ImVec2(wp.x + ws.x, wp.y + ws.y), false);
+    if (ImGui::IsMouseClicked(0) && inside) { d.press = true; d.drag = false; d.vel = 0.0f; }
+    if (d.press && ImGui::IsMouseDown(0)) {
+        const ImVec2 moved(io.MousePos.x - io.MouseClickedPos[0].x, io.MousePos.y - io.MouseClickedPos[0].y);
+        if (!d.drag && fabsf(moved.y) > U(12.0f) && fabsf(moved.y) > fabsf(moved.x) * 1.4f) {
+            d.drag = true;
+            ImGui::ClearActiveID();
+        }
+        if (d.drag) {
+            ImGui::SetScrollY(ImGui::GetScrollY() - io.MouseDelta.y);
+            d.vel = -io.MouseDelta.y;
+        }
+    } else {
+        d.press = false;
+        if (fabsf(d.vel) > 0.6f) {
+            ImGui::SetScrollY(ImGui::GetScrollY() + d.vel);
+            d.vel *= 0.92f;
+        } else {
+            d.vel = 0.0f;
+        }
+    }
+}
+
+static void clash_block(void) {
+    bool cs = Port_ClashSquare() != 0;
+    if (ImGui::Checkbox("Clashes: Square counts as a direction", &cs)) Port_ClashSquareSet(cs);
+    ImGui::SetItemTooltip("In a clash of two beams or two rushes the game counts newly pressed directions:\n"
+                          "turning the stick, or tapping the d-pad. With this on, each press of Square\n"
+                          "counts as one of them while the clash lasts, as a tap of the d-pad does.\n"
+                          "It only changes your own pad, so it can be used in online play.");
+    if (cs) {
+        static const int kQuarters[] = {4, 6, 7, 8, 9};
+        static const char *const kWorth[] = {"1", "1.5", "1.75", "2", "2.25"};
+        int at = 4;
+        for (int i = 0; i < 5; i++) if (kQuarters[i] == Port_ClashSquareX()) at = i;
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(U(80.0f));
+        if (ImGui::Combo("per press", &at, kWorth, 5)) Port_ClashSquareXSet(kQuarters[at]);
+        ImGui::SetItemTooltip("What one press of Square is worth. The d-pad has four buttons to tap in turn and the\n"
+                              "stick four directions a turn; Square is one button. 1 is a single d-pad tap.\n"
+                              "Never more than one a frame, which is the most the game counts from any pad.");
+    }
+}
+
+static void menu_page(int tab, int page, PortVideo &v) {
+    sTab = tab;
+    sPage = page;
+    switch (tab) {
+    case 0: video_tab(v); break;
+    case 1: effects_tab(v); break;
+    case 2: audio_tab(v); break;
+    case 3: ui_tab(v); break;
+    case 4: if (page == 0) clash_block(); else controls_tab(); break;
+    case 5: cheats_tab(); break;
+    case 6: misc_tab(); break;
+    case 7: online_tab(); break;
+    case 8: ModsUi_Tab(); break;
+    case 9: tech_tab(); break;
+    }
+}
+
 static void build(void) {
     PortVideo v, was;
     ImGuiIO &io = ImGui::GetIO();
@@ -2766,15 +2587,19 @@ static void build(void) {
         sCapKind = 0;
         gPortInputCapture = 0;
     }
-    if (pad_pressed(ImGuiKey_GamepadFaceRight)) { // Circle / B: out of the window
+    if (pad_pressed(ImGuiKey_GamepadFaceRight)) { // Circle / B: out of the menu
         open = false;
     }
-    if (!sSsFocused && sForceTab < 0 && (pad_pressed(ImGuiKey_GamepadL1) || pad_pressed(ImGuiKey_GamepadR1))) {
-        sForceTab = (sTab + (ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false) ? 9 : 1)) % 10;
-        sPadTab = true;
-    }
-    if (!sSsFocused && sForceTab >= 0) {
-        sTab = sForceTab;
+    MenuRow rows[48];
+    const int rowCount = menu_rows(rows);
+    if (sForceTab >= 0) { // BT3_UI_OPEN (testing): open on a section
+        if (sForceTab == 4) { sView = VIEW_CONTROLS; }
+        else if (sForceTab == 9) { sView = VIEW_DEBUG; }
+        else {
+            sView = VIEW_PAGE;
+            for (int i = 0; i < rowCount; i++) if (rows[i].tab == sForceTab) { sItem = i; break; }
+        }
+        sForceTab = -1;
     }
     const bool touchMode = io.MouseSource == ImGuiMouseSource_TouchScreen ||
                             strcmp(SDL_GetPlatform(), "Android") == 0;
@@ -2793,15 +2618,11 @@ static void build(void) {
         ImGui::GetStyle().ScrollbarSize = sBaseStyle.ScrollbarSize;
         ImGui::GetStyle().FontScaleMain = sUiScale;
     }
-    // A compact floating settings panel: keep the fight visible around it, especially on landscape screens.
-    const bool landscape = io.DisplaySize.x > io.DisplaySize.y;
-    const float panelW = io.DisplaySize.x * (landscape ? 0.94f : 0.96f);
-    const float panelH = io.DisplaySize.y * (landscape ? 0.92f : 0.90f);
-    const float panelX = (io.DisplaySize.x - panelW) * 0.5f;
-    const float panelY = (io.DisplaySize.y - panelH) * 0.5f;
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.035f, 0.105f, 0.065f, 0.66f));
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.025f, 0.075f, 0.048f, 0.48f));
-    ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.42f, 0.62f, 0.28f, 0.72f));
+    const float w = io.DisplaySize.x, h = io.DisplaySize.y, size = h < w ? h : w;
+    const ImU32 pale = IM_COL32(239, 248, 220, 255), white = IM_COL32(238, 248, 220, 235);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.09f, 0.43f, 0.16f, 0.36f));
+    ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.93f, 0.97f, 0.86f, 0.85f));
     ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.27f, 0.43f, 0.19f, 0.88f));
     ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(0.42f, 0.62f, 0.27f, 0.94f));
     ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(0.56f, 0.73f, 0.34f, 1.0f));
@@ -2814,199 +2635,160 @@ static void build(void) {
     ImGui::PushStyleColor(ImGuiCol_CheckMark, ImVec4(0.72f, 0.88f, 0.46f, 1.0f));
     ImGui::PushStyleColor(ImGuiCol_SliderGrab, ImVec4(0.59f, 0.78f, 0.35f, 1.0f));
     ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, ImVec4(0.78f, 0.91f, 0.54f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_Separator, ImVec4(0.93f, 0.97f, 0.86f, 0.35f));
+    ImGui::PushStyleColor(ImGuiCol_TextDisabled, ImVec4(0.78f, 0.90f, 0.70f, 1.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(U(18.0f), U(14.0f)));
-    // the controls of every section: rounded, outlined, roomy, with a wide grip (they are used with a finger too)
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, U(7.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_GrabRounding, U(7.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, U(touchMode ? 26.0f : 18.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, U(7.0f));
-    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, U(7.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(U(12.0f), U(touchMode ? 14.0f : 11.0f)));
-    ImGui::PushStyleColor(ImGuiCol_Separator, ImVec4(0.42f, 0.62f, 0.28f, 0.45f));
-    ImGui::PushStyleColor(ImGuiCol_TextDisabled, ImVec4(0.62f, 0.74f, 0.55f, 1.0f));
-    ImGui::SetNextWindowPos(ImVec2(panelX, panelY), ImGuiCond_Always);
-    ImGui::SetNextWindowSize(ImVec2(panelW, panelH), ImGuiCond_Always);
-    if (ImGui::Begin("Settings", &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize)) {
-        PortLobbyView lv;
-        bool inLobby = Port_LobbyView(&lv) && lv.inMatch;
-        const char *sectionNames[10] = {"VIDEO", "EFECTOS", "AUDIO", "INTERFAZ", "CONTROLES",
-                                        "TRUCOS", "VARIOS", "ONLINE", "MODS", "TECNICO"};
-        const char *sectionHints[10] = {"Pantalla y renderizado", "Calidad visual", "Sonido", "HUD y menus",
-                                        "Teclado y mando", "Opciones de juego", "Otras opciones", "Juego en red",
-                                        "Contenido de la comunidad", "Diagnostico"};
-        if (ImGui::BeginChild("settings_header", ImVec2(0.0f, touchMode ? U(82.0f) : U(70.0f)), ImGuiChildFlags_None)) {
-            ImDrawList *headerDraw = ImGui::GetWindowDrawList();
-            ImVec2 headerMin = ImGui::GetCursorScreenPos();
-            ImVec2 headerMax(headerMin.x + ImGui::GetContentRegionAvail().x, headerMin.y + U(66.0f));
-            headerDraw->AddRectFilledMultiColor(headerMin, headerMax,
-                                                IM_COL32(34, 67, 38, 255), IM_COL32(10, 32, 19, 255),
-                                                IM_COL32(10, 32, 19, 255), IM_COL32(24, 51, 29, 255));
-            headerDraw->AddRectFilled(headerMin, ImVec2(headerMin.x + U(7.0f), headerMax.y),
-                                      IM_COL32(151, 197, 91, 255), U(3.0f));
-            headerDraw->AddTriangleFilled(ImVec2(headerMax.x - U(54.0f), headerMin.y),
-                                          ImVec2(headerMax.x, headerMin.y),
-                                          ImVec2(headerMax.x, headerMin.y + U(54.0f)),
-                                          IM_COL32(115, 160, 72, 170));
-            headerDraw->AddLine(ImVec2(headerMin.x + U(8.0f), headerMax.y),
-                                ImVec2(headerMax.x - U(42.0f), headerMax.y),
-                                IM_COL32(151, 197, 91, 190), U(2.0f));
-            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + U(18.0f));
-            ImGui::SetCursorPosY(ImGui::GetCursorPosY() + U(5.0f));
-            ImGui::TextColored(ImVec4(0.72f, 0.88f, 0.46f, 1.0f), "DRAGONLR");
-            ImGui::SameLine(0.0f, U(14.0f));
-            ImGui::TextUnformatted(sSsFocused ? kSsTabs[sStartSelectTab].name : "AJUSTES");
-            ImGui::SameLine();
-            ImGui::TextDisabled("   %s", sectionHints[sTab]);
-            ImGui::SameLine(ImGui::GetWindowWidth() - U(58.0f));
-            if (ImGui::Button("X", ImVec2(touchMode ? U(48.0f) : U(34.0f), touchMode ? U(46.0f) : U(32.0f)))) open = false;
-            ImGui::SetCursorPosY(ImGui::GetCursorPosY() + U(8.0f));
-            ImGui::Separator();
-        }
-        ImGui::EndChild();
-        if (inLobby) { // (the lobby controls stay available above the settings pages)
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextColored(ImVec4(1.0f, 0.78f, 0.35f, 1.0f), "LOBBY  %s", lv.code);
-            if (lv.owner) {
-                ImGui::SameLine();
-                if (ImGui::Button("Back to the lobby")) { Port_LobbyDo(LOBBY_BACK, 0, 0); open = false; }
-                ImGui::SetItemTooltip("Ends the match for everyone: all go back to the lobby window, where the rules can be changed.");
-            }
-            ImGui::SameLine();
-            if (ImGui::Button(lv.owner ? "Close the lobby" : "Leave the lobby")) {
-                Port_LobbyDo(LOBBY_LEAVE, 0, 0); open = false;
-            }
-            ImGui::SetItemTooltip(lv.owner ? "Ends the match and the lobby for everyone." : "Back to the main menu. A player leaving ends the match; a spectator leaving changes nothing for the others.");
-            ImGui::Separator();
-        }
-        if (Port_NetSpectating()) {
-            ImGui::TextColored(ImVec4(1.0f, 0.78f, 0.35f, 1.0f), "SPECTATING  %s vs %s", Port_NetName(0), Port_NetName(1));
-            ImGui::SameLine();
-            if (ImGui::Button("Change view")) spec_view_next();
-            ImGui::SetItemTooltip("Player 1's view, player 2's, or both (split screen). Also V or R1 while watching.");
-            if (!inLobby) {
-                ImGui::SameLine();
-                if (ImGui::Button("Stop watching")) { Port_NetSpecLeave(); open = false; }
-            }
-            ImGui::TextDisabled("View: %s", spec_view_name(Port_NetSpecView()));
-            ImGui::Separator();
-        }
-        update_panel();
-        {   // The left navigation owns both section and page selection; the right side is reserved for settings.
-            static int lastTab = -1;
-            if (lastTab != sTab) { sPage = 0; lastTab = sTab; }
-            if (sPage >= kSetPages[sTab].count) { sPage = 0; }
-        }
-        ImGui::BeginChild("settings_layout", ImVec2(0.0f, -ImGui::GetFrameHeightWithSpacing() - ImGui::GetStyle().ItemSpacing.y),
-                          ImGuiChildFlags_NavFlattened);
-        ImGui::BeginChild("settings_pages", ImVec2(panelW * 0.30f, 0.0f), ImGuiChildFlags_NavFlattened | ImGuiChildFlags_Borders);
-        {   // One vertical menu, matching the angular plates of START + SELECT.
-            ImDrawList *pd = ImGui::GetWindowDrawList();
-            const float categoryH = touchMode ? U(52.0f) : U(42.0f);
-            const float pageH = touchMode ? U(46.0f) : U(36.0f);
-            const float w = ImGui::GetContentRegionAvail().x;
-            ImGui::TextColored(ImVec4(0.72f, 0.88f, 0.46f, 1.0f), "CATEGORIAS");
-            ImGui::Spacing();
-            for (int n = 0; n < 10; n++) {
-                const ImVec2 pa = ImGui::GetCursorScreenPos(), pb(pa.x + w, pa.y + categoryH);
-                const float sl = categoryH * 0.20f;
-                ImGui::PushID(2000 + n);
-                if (ImGui::InvisibleButton("section", ImVec2(w, categoryH))) {
-                    if (sTab != n) sPage = 0;
-                    sTab = n;
-                    sForceTab = -1;
-                }
-                const bool on = sTab == n, point = ImGui::IsItemHovered() || ImGui::IsItemActive();
-                const ImVec2 poly[4] = {ImVec2(pa.x + sl, pa.y), ImVec2(pb.x, pa.y), ImVec2(pb.x - sl, pb.y), ImVec2(pa.x, pb.y)};
-                pd->AddConvexPolyFilled(poly, 4, on ? IM_COL32(151, 197, 91, 255) : point ? IM_COL32(74, 124, 62, 235) : IM_COL32(30, 62, 40, 225));
-                if (on || point) pd->AddPolyline(poly, 4, IM_COL32(226, 246, 180, 255), ImDrawFlags_Closed, U(2.0f));
-                const ImVec2 ts = ImGui::CalcTextSize(sectionNames[n]);
-                pd->AddText(ImVec2(pa.x + sl + U(8.0f), pa.y + (categoryH - ts.y) * 0.5f),
-                            on ? IM_COL32(18, 39, 23, 255) : IM_COL32(224, 239, 202, 255), sectionNames[n]);
+    ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(io.DisplaySize, ImGuiCond_Always);
+    if (ImGui::Begin("Menu", &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                                    ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
+                                    ImGuiWindowFlags_NoSavedSettings)) {
+        ImDrawList *dl = ImGui::GetWindowDrawList();
+        ImFont *font = ImGui::GetFont();
+        // the picture stays visible under a green veil; the black line is the frame's limit
+        dl->AddRectFilled(ImVec2(0.0f, 0.0f), io.DisplaySize, IM_COL32(15, 92, 30, 72));
+        dl->AddRectFilled(ImVec2(0.0f, 0.0f), ImVec2(w * 0.083f, h), IM_COL32(14, 70, 24, 150));
+        const ImVec2 frame[4] = {ImVec2(w * 0.085f, h * 0.145f), ImVec2(w * 0.985f, h * 0.145f), ImVec2(w * 0.955f, h * 0.965f), ImVec2(w * 0.085f, h * 0.965f)};
+        dl->AddConvexPolyFilled(frame, 4, IM_COL32(50, 132, 54, 128));
+        dl->AddPolyline(frame, 4, IM_COL32(0, 0, 0, 235), ImDrawFlags_Closed, size * 0.004f);
+        dl->AddText(font, size * 0.043f, ImVec2(w * 0.105f, h * 0.035f), pale, "MENU");
+
+        // the three buttons at the top right
+        {
+            static const char *const tools[3] = {"DEBUG", "CONTROLES", "SALIR"};
+            static const float x0[3] = {0.50f, 0.66f, 0.84f}, x1[3] = {0.65f, 0.82f, 0.985f};
+            for (int i = 0; i < 3; i++) {
+                const ImVec2 a(w * x0[i], h * 0.028f), b(w * x1[i], h * 0.115f);
+                ImGui::SetCursorScreenPos(a);
+                ImGui::PushID(900 + i);
+                const bool clicked = ImGui::InvisibleButton("tool", ImVec2(b.x - a.x, b.y - a.y));
+                const bool on = (i == 0 && sView == VIEW_DEBUG) || (i == 1 && sView == VIEW_CONTROLS);
+                const bool point = ImGui::IsItemHovered() || ImGui::IsItemActive();
                 ImGui::PopID();
-                if (on) {
-                    ImGui::Indent(U(10.0f));
-                    for (int page = 0; page < kSetPages[n].count; page++) {
-                        const ImVec2 qa = ImGui::GetCursorScreenPos(), qb(qa.x + ImGui::GetContentRegionAvail().x, qa.y + pageH);
-                        ImGui::PushID(3000 + page);
-                        if (ImGui::InvisibleButton("page", ImVec2(ImGui::GetContentRegionAvail().x, pageH))) sPage = page;
-                        const bool selected = sPage == page, hovered = ImGui::IsItemHovered() || ImGui::IsItemActive();
-                        pd->AddRectFilled(qa, qb, selected ? IM_COL32(82, 119, 58, 230) : hovered ? IM_COL32(48, 83, 48, 220) : IM_COL32(20, 43, 29, 210), U(4.0f));
-                        if (selected) pd->AddRectFilled(qa, ImVec2(qa.x + U(4.0f), qb.y), IM_COL32(226, 246, 180, 255));
-                        pd->PushClipRect(qa, qb, true);
-                        pd->AddText(ImVec2(qa.x + U(10.0f), qa.y + (pageH - ImGui::GetTextLineHeight()) * 0.5f),
-                                    selected ? IM_COL32(236, 248, 216, 255) : IM_COL32(184, 205, 164, 255), kSetPages[n].names[page]);
-                        pd->PopClipRect();
-                        ImGui::PopID();
-                    }
-                    ImGui::Unindent(U(10.0f));
+                dl->AddRectFilled(a, b, on ? IM_COL32(170, 218, 118, 205) : point ? IM_COL32(60, 150, 70, 170) : IM_COL32(35, 112, 43, 115), size * 0.004f);
+                dl->AddRect(a, b, white, size * 0.004f, 0, size * 0.003f);
+                const ImVec2 ts = font->CalcTextSizeA(size * 0.024f, FLT_MAX, 0.0f, tools[i]);
+                dl->AddText(font, size * 0.024f, ImVec2((a.x + b.x - ts.x) * 0.5f, (a.y + b.y - ts.y) * 0.5f),
+                            on ? IM_COL32(18, 54, 22, 255) : pale, tools[i]);
+                if (clicked) {
+                    if (i == 2) { menu_leave(); open = false; }
+                    else { sView = i == 0 ? VIEW_DEBUG : VIEW_CONTROLS; }
                 }
-                ImGui::Spacing();
             }
+        }
+
+        const float colTop = h * 0.17f, colH = h * 0.76f;
+        // the left column: Resume, then the pages of every section
+        ImGui::SetCursorScreenPos(ImVec2(w * 0.105f, colTop));
+        ImGui::BeginChild("menu_left", ImVec2(w * 0.345f, colH), ImGuiChildFlags_NavFlattened,
+                          ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar);
+        {
+            ImDrawList *cd = ImGui::GetWindowDrawList();
+            const float bh = touchMode ? U(66.0f) : U(50.0f), sl = bh * 0.2f;
+            const float cw = ImGui::GetContentRegionAvail().x - sl;
+            for (int i = 0; i < rowCount; i++) {
+                const MenuRow &r = rows[i];
+                if (r.tab == -1) { // a heading
+                    ImGui::Dummy(ImVec2(0.0f, U(6.0f)));
+                    ImGui::TextColored(ImVec4(0.80f, 0.95f, 0.62f, 1.0f), "%s", r.label);
+                    continue;
+                }
+                const ImVec2 pa = ImGui::GetCursorScreenPos(), pb(pa.x + cw, pa.y + bh);
+                ImGui::PushID(2000 + i);
+                const bool clicked = ImGui::InvisibleButton("row", ImVec2(cw + sl, bh));
+                ImGui::PopID();
+                const bool on = sView == VIEW_PAGE && sItem == i, point = ImGui::IsItemHovered() || ImGui::IsItemActive();
+                const ImVec2 poly[4] = {ImVec2(pa.x + sl, pa.y), ImVec2(pb.x + sl, pa.y), ImVec2(pb.x, pb.y), ImVec2(pa.x, pb.y)};
+                cd->AddConvexPolyFilled(poly, 4, on ? IM_COL32(170, 218, 118, 215) : point ? IM_COL32(60, 150, 70, 175) : IM_COL32(22, 95, 35, 125));
+                cd->AddPolyline(poly, 4, white, ImDrawFlags_Closed, U(2.0f));
+                cd->PushClipRect(pa, ImVec2(pb.x + sl, pb.y), true);
+                cd->AddText(ImVec2(pa.x + sl + U(14.0f), pa.y + (bh - ImGui::GetTextLineHeight()) * 0.5f),
+                            on ? IM_COL32(18, 54, 22, 255) : pale, r.label);
+                cd->PopClipRect();
+                if (clicked) {
+                    if (r.tab == -2) { open = false; }
+                    else { sView = VIEW_PAGE; sItem = i; }
+                }
+                ImGui::Dummy(ImVec2(0.0f, U(2.0f)));
+            }
+            ImGui::Dummy(ImVec2(0.0f, U(24.0f)));
+            menu_drag_scroll(sDragL);
         }
         ImGui::EndChild();
-        ImGui::SameLine(0.0f, U(12.0f));
-        ImGui::BeginChild("settings_content", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders);
-        ImGui::TextColored(ImVec4(0.76f, 0.90f, 0.53f, 1.0f), "%s", kSetPages[sTab].names[sPage]);
-        ImGui::TextDisabled("%s  /  %s", sectionNames[sTab], sectionHints[sTab]);
-        ImGui::Separator();
-        ImGui::Spacing();
-        switch (sTab) {
-        case 0: video_tab(v); break;
-        case 1: effects_tab(v); break;
-        case 2: audio_tab(v); break;
-        case 3: ui_tab(v); break;
-        case 4: {
-            if (sPage == 0) {
-            bool cs = Port_ClashSquare() != 0;
-            if (ImGui::Checkbox("Clashes: Square counts as a direction", &cs)) Port_ClashSquareSet(cs);
-            ImGui::SetItemTooltip("In a clash of two beams or two rushes the game counts newly pressed directions:\n"
-                                  "turning the stick, or tapping the d-pad. With this on, each press of Square\n"
-                                  "counts as one of them while the clash lasts, as a tap of the d-pad does.\n"
-                                  "It only changes your own pad, so it can be used in online play.");
-            if (cs) {
-                static const int kQuarters[] = {4, 6, 7, 8, 9};
-                static const char *const kWorth[] = {"1", "1.5", "1.75", "2", "2.25"};
-                int at = 4;
-                for (int i = 0; i < 5; i++) if (kQuarters[i] == Port_ClashSquareX()) at = i;
+
+        // the right column: the controls of what is chosen
+        ImGui::SetCursorScreenPos(ImVec2(w * 0.47f, colTop));
+        ImGui::BeginChild("menu_right", ImVec2(w * 0.48f, colH), ImGuiChildFlags_Borders | ImGuiChildFlags_NavFlattened,
+                          0);
+        {
+            static int shown = -1;
+            const int key = sView * 100 + sItem;
+            if (key != shown) { ImGui::SetScrollY(0.0f); shown = key; }
+            ImGui::Indent(U(14.0f));
+            ImGui::Dummy(ImVec2(0.0f, U(8.0f)));
+            PortLobbyView lv;
+            bool inLobby = Port_LobbyView(&lv) && lv.inMatch;
+            if (inLobby) { // (the lobby controls stay available above the pages)
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextColored(ImVec4(1.0f, 0.78f, 0.35f, 1.0f), "LOBBY  %s", lv.code);
+                if (lv.owner) {
+                    ImGui::SameLine();
+                    if (ImGui::Button("Back to the lobby")) { Port_LobbyDo(LOBBY_BACK, 0, 0); open = false; }
+                    ImGui::SetItemTooltip("Ends the match for everyone: all go back to the lobby window, where the rules can be changed.");
+                }
                 ImGui::SameLine();
-                ImGui::SetNextItemWidth(U(80.0f));
-                if (ImGui::Combo("per press", &at, kWorth, 5)) Port_ClashSquareXSet(kQuarters[at]);
-                ImGui::SetItemTooltip("What one press of Square is worth. The d-pad has four buttons to tap in turn and the\n"
-                                      "stick four directions a turn; Square is one button. 1 is a single d-pad tap.\n"
-                                      "Never more than one a frame, which is the most the game counts from any pad.");
+                if (ImGui::Button(lv.owner ? "Close the lobby" : "Leave the lobby")) {
+                    Port_LobbyDo(LOBBY_LEAVE, 0, 0); open = false;
+                }
+                ImGui::SetItemTooltip(lv.owner ? "Ends the match and the lobby for everyone." : "Back to the main menu. A player leaving ends the match; a spectator just stops watching.");
+                ImGui::Separator();
             }
+            if (Port_NetSpectating()) {
+                ImGui::TextColored(ImVec4(1.0f, 0.78f, 0.35f, 1.0f), "SPECTATING  %s vs %s", Port_NetName(0), Port_NetName(1));
+                ImGui::SameLine();
+                if (ImGui::Button("Change view")) spec_view_next();
+                ImGui::SetItemTooltip("Player 1's view, player 2's, or both (split screen). Also V or R1 while watching.");
+                if (!inLobby) {
+                    ImGui::SameLine();
+                    if (ImGui::Button("Stop watching")) { Port_NetSpecLeave(); open = false; }
+                }
+                ImGui::TextDisabled("View: %s", spec_view_name(Port_NetSpecView()));
+                ImGui::Separator();
+            }
+            update_panel();
+            if (sView == VIEW_PAGE) {
+                const MenuRow &r = rows[sItem];
+                ImGui::TextColored(ImVec4(0.86f, 0.97f, 0.66f, 1.0f), "%s", r.label);
+                ImGui::TextDisabled("%s", kSectionNames[r.tab]);
+                ImGui::Separator();
+                ImGui::Spacing();
+                menu_page(r.tab, r.page, v);
             } else {
-                controls_tab();
+                const int tab = sView == VIEW_DEBUG ? 9 : 4;
+                ImGui::TextColored(ImVec4(0.86f, 0.97f, 0.66f, 1.0f), "%s", kSectionNames[tab]);
+                ImGui::Separator();
+                for (int p = 0; p < kSetPages[tab].count; p++) {
+                    if (kSetPages[tab].count > 1) {
+                        ImGui::Spacing();
+                        ImGui::TextColored(ImVec4(0.80f, 0.95f, 0.62f, 1.0f), "%s", kSetPages[tab].names[p]);
+                        ImGui::Separator();
+                    }
+                    menu_page(tab, p, v);
+                }
             }
-            break;
+            ImGui::Dummy(ImVec2(0.0f, U(30.0f)));
+            ImGui::Unindent(U(14.0f));
+            menu_drag_scroll(sDragR);
         }
-        case 5: cheats_tab(); break;
-        case 6: misc_tab(); break;
-        case 7: online_tab(); break;
-        case 8: ModsUi_Tab(); break;
-        case 9: tech_tab(); break;
-        }
-        ImGui::EndChild(); // settings_content
-        ImGui::EndChild(); // settings_layout
-        if (sPadTab) {
-            sPadTab = false;
-            sTab = sForceTab;
-            sForceTab = -1;
-        } else if (ImGui::GetFrameCount() > 3) {
-            sForceTab = -1;
-        }
-        ImGui::Separator();
-        if (sSsFocused) {
-            if (ImGui::Button("VOLVER")) open = false;
-        } else if (ImGui::Button("Exit game")) {
-            Ui_QuitAsk();
-        }
-        if ((io.BackendFlags & ImGuiBackendFlags_HasGamepad) != 0) {
-            ImGui::SameLine();
-            ImGui::TextDisabled("D-pad: navigate   A / Cross: select   B / Circle: back   L1 / R1: section");
-        }
+        ImGui::EndChild();
     }
     ImGui::End();
     ImGui::PopStyleVar(9);
@@ -3015,16 +2797,7 @@ static void build(void) {
         GsGpu_SetSettings(&v);
     }
     if (!open) {
-        if (sSsFocused) {
-            sSsFocused = false;
-            set_open(false);
-            sStartSelectOpen = true;
-            sStartSelectCursor = 0;
-            sSsFade = 1.0f;
-            input_owner();
-        } else {
-            set_open(false);
-        }
+        set_open(false);
     }
 }
 
@@ -3553,7 +3326,7 @@ static bool frame_build(void) {
     sBuilt = false;
     bool upd = updLine[0] != '\0';
     UiA11y_Frame(sReady && sOpen && !sQuit, !sQuit); // (the screen reader in the windows: ui_a11y.cpp)
-    if (!sReady || (!sOpen && !sStartSelectOpen && !sQuit && !notice && !overlay && !meter && !names && !bars && !chat && !banner && !saving && !watched && !upd && !mods)) {
+    if (!sReady || (!sOpen && !sQuit && !notice && !overlay && !meter && !names && !bars && !chat && !banner && !saving && !watched && !upd && !mods)) {
         return false;
     }
     if (sPadHold && sCapKind != 2) { // a binding was taken: the controller works the window again once nothing is held
@@ -3602,9 +3375,6 @@ static bool frame_build(void) {
         } else {
             build();
         }
-    }
-    if (sStartSelectOpen) {
-        start_select_draw();
     }
 
     UiA11y_End(); // (what the window's focus is on, said; the windows after this one are not read)
