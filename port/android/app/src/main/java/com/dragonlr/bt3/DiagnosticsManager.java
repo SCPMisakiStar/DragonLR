@@ -17,9 +17,9 @@ import java.util.Locale;
 
 final class DiagnosticsManager {
     private static final String PREFS = "dragonlr_diagnostics";
-    private static final String PREF_NATIVE_LOG_TIME = "native_log_time";
+    private static final String PREF_ACTIVE_LOG = "active_log_path";
     private static final String PREF_LOG_EXPIRY_PREFIX = "log_expiry_";
-    private static final long LOG_RETENTION_MS = 60L * 60L * 1000L;
+    private static final long LOG_RETENTION_MS = 30L * 24L * 60L * 60L * 1000L;
     private static final Handler LOG_EXPIRY_HANDLER = new Handler(Looper.getMainLooper());
     private static File activeLog;
 
@@ -28,24 +28,27 @@ final class DiagnosticsManager {
     static synchronized File startSession(Context context) {
         if (activeLog != null && activeLog.isFile()) return activeLog;
         cleanupExpiredLogs(context);
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String savedPath = prefs.getString(PREF_ACTIVE_LOG, null);
+        if (savedPath != null) {
+            File saved = new File(savedPath);
+            if (saved.isFile()) {
+                activeLog = saved;
+                append(activeLog, "\n=== NUEVA EJECUCION DE DRAGONLR ===\nInicio: " + dateNow() + "\n");
+                scheduleLogExpiry(context, activeLog);
+                return activeLog;
+            }
+        }
         File dir = logDirectory(context);
         if (!dir.exists() && !dir.mkdirs()) return null;
-        String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(new Date());
-        File candidate = new File(dir, "session_" + stamp + ".txt");
-        int suffix = 1;
-        while (candidate.exists()) {
-            candidate = new File(dir, "session_" + stamp + "_" + suffix++ + ".txt");
-        }
-        activeLog = candidate;
-        append(activeLog, "DRAGONLR - REGISTRO DE SESION\n"
-                + "Inicio: " + dateNow() + "\n\n"
-                + deviceInfo(context) + "\n"
-                + appInfo(context) + "\n"
-                + "=== ACTIVIDAD DE LA SESION ===\n");
+        activeLog = new File(dir, "dragonlr_diagnostics.txt");
+        append(activeLog, (activeLog.length() == 0 ? "DRAGONLR - REGISTRO UNIFICADO\n" : "")
+                + "Inicio: " + dateNow() + "\n\n" + deviceInfo(context) + "\n" + appInfo(context)
+                + "\n=== NUEVA EJECUCION ===\n");
+        prefs.edit().putString(PREF_ACTIVE_LOG, activeLog.getAbsolutePath()).apply();
         scheduleLogExpiry(context, activeLog);
         return activeLog;
     }
-
     static synchronized void finishSession(String reason) {
         if (activeLog == null) return;
         append(activeLog, "\nFin: " + dateNow() + "\nResultado: " + reason + "\n");
@@ -54,6 +57,16 @@ final class DiagnosticsManager {
 
     static synchronized void record(String message) {
         if (activeLog != null) append(activeLog, "[" + dateNow() + "] " + message + "\n");
+    }
+
+    static synchronized String activeLogPath(Context context) {
+        File log = startSession(context);
+        return log == null ? "" : log.getAbsolutePath();
+    }
+
+    static void recordToPath(String path, String message) {
+        if (path == null || path.length() == 0) return;
+        append(new File(path), "[" + dateNow() + "] " + message + "\n");
     }
 
     static synchronized void installCrashHandler(Context context) {
@@ -78,45 +91,9 @@ final class DiagnosticsManager {
         return activeLog;
     }
 
-    static synchronized void importNativeLog(Context context) {
-        cleanupExpiredLogs(context);
-        if (activeLog == null || !activeLog.isFile()) startSession(context);
-        if (activeLog == null) return;
-        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        File root = context.getExternalFilesDir(null);
-        if (root == null) return;
-        File nativeLog = new File(root, "bt3.log");
-        long nativeModified = nativeLog.isFile() ? nativeLog.lastModified() : 0L;
-        if (nativeModified > prefs.getLong(PREF_NATIVE_LOG_TIME, 0L) && nativeLog.length() > 0) {
-            try (FileInputStream input = new FileInputStream(nativeLog);
-                 FileOutputStream output = new FileOutputStream(activeLog, true)) {
-                output.write(("\n=== LOG NATIVO DEL MOTOR (bt3.log) ===\nFecha del archivo: "
-                        + new Date(nativeModified) + "\n").getBytes("UTF-8"));
-                byte[] buffer = new byte[8192];
-                int count;
-                while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-                output.write("\n=== FIN DEL LOG NATIVO ===\n".getBytes("UTF-8"));
-                output.flush();
-                prefs.edit().putLong(PREF_NATIVE_LOG_TIME, nativeModified).apply();
-            } catch (Exception ignored) { }
-        }
+    // Native :game output is appended directly to the unified session log.
+    static synchronized void importNativeLog(Context context) { }
 
-        File nativeCrash = new File(root, "bt3_crash.txt");
-        long crashModified = nativeCrash.isFile() ? nativeCrash.lastModified() : 0L;
-        if (crashModified > prefs.getLong("native_crash_time", 0L) && nativeCrash.length() > 0) {
-            try (FileInputStream input = new FileInputStream(nativeCrash);
-                 FileOutputStream output = new FileOutputStream(activeLog, true)) {
-                output.write(("\n=== INFORME DE CRASH NATIVO (bt3_crash.txt) ===\nFecha del archivo: "
-                        + new Date(crashModified) + "\n").getBytes("UTF-8"));
-                byte[] buffer = new byte[8192];
-                int count;
-                while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-                output.write("\n=== FIN DEL INFORME DE CRASH NATIVO ===\n".getBytes("UTF-8"));
-                output.flush();
-                prefs.edit().putLong("native_crash_time", crashModified).apply();
-            } catch (Exception ignored) { }
-        }
-    }
 
     /**
      * A diagnostic log expires one hour after its last filesystem modification.
