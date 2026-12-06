@@ -334,7 +334,13 @@ u32 BtlInput_BuildCommands(BtlInputChr *chr, u32 held, u32 prev) {
             }
         }
     }
-    if (BtlInput_UseModernModifier(chr) && (held & BTLB_LOCKON)) {
+    /*
+     * Player: L1 is the modern modifier while lock-on is active.
+     * CPU: its virtual pad expresses the equivalent modifier with CHARGE;
+     * interpret that as virtual L1 only for injected input in modern mode.
+     */
+    if (BtlInput_UseModernModifier(chr) &&
+        ((held & BTLB_LOCKON) || (chr->injectOn && (held & BTLB_CHARGE)))) {
         if (pressed & BTLB_BLAST) {
             if (held & BTLB_DOWN) {
                 cmd |= BTLC_CHARGE_BLAST_D;
