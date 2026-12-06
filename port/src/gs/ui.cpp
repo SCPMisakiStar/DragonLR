@@ -1212,6 +1212,8 @@ static int chat_event(const SDL_Event *ev) {
            ev->type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev->type == SDL_EVENT_MOUSE_BUTTON_UP || ev->type == SDL_EVENT_MOUSE_WHEEL;
 }
 
+extern "C" void PortLauncher_Return(void);
+
 static int start_select_touch_row(float x, float y) {
     ImGuiIO &io = ImGui::GetIO();
     const float w = io.DisplaySize.x * 0.68f < 560.0f ? io.DisplaySize.x * 0.68f : 560.0f;
@@ -1243,7 +1245,11 @@ static void start_select_activate(void) {
         sStartSelectTouching = false;
         sStartSelectTouchRow = -1;
         input_owner();
+#if defined(__ANDROID__)
+        PortLauncher_Return();
+#else
         Ui_QuitAsk();
+#endif
     }
 }
 
@@ -3238,7 +3244,7 @@ static bool frame_build(void) {
         dl->AddRectFilled(p, ImVec2(q.x, p.y + 5.0f), IM_COL32(235, 169, 79, 255), 15.0f);
         dl->AddText(ImVec2(p.x + 34.0f, p.y + 24.0f), IM_COL32(255, 244, 222, 255), "MENU");
         dl->AddText(ImVec2(p.x + 34.0f, p.y + 52.0f), IM_COL32(172, 188, 211, 255), "START + SELECT");
-        const char *labels[3] = {"CONTINUAR", "AJUSTES", "CERRAR JUEGO"};
+        const char *labels[3] = {"CONTINUAR", "AJUSTES", "VOLVER AL LAUNCHER"};
         for (int i = 0; i < 3; i++) {
             float y = p.y + 100.0f + (float)i * 54.0f;
             ImVec2 a(p.x + 24.0f, y), b(q.x - 24.0f, y + 44.0f);
