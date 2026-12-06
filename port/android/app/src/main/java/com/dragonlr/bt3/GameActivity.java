@@ -135,40 +135,47 @@ public class GameActivity extends SDLActivity {
             touchEditorToolbar.addView(header, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, dp(42)));
 
-            LinearLayout actions = new LinearLayout(this);
-            actions.setOrientation(LinearLayout.HORIZONTAL);
-            actions.setGravity(Gravity.CENTER_VERTICAL);
-            actions.setPadding(dp(2), dp(3), dp(2), dp(2));
+            LinearLayout actionsPanel = new LinearLayout(this);
+            actionsPanel.setOrientation(LinearLayout.VERTICAL);
+            actionsPanel.setPadding(dp(2), dp(2), dp(2), dp(2));
 
-            addEditorAction(actions, "−", () -> touchControls.resizeSelected(-1));
-            addEditorAction(actions, "+", () -> touchControls.resizeSelected(1));
-            touchEditorVisibilityButton = addEditorAction(actions,
-                    touchControls.areControlsEnabled() ? "Ocultar botones" : "Mostrar botones", () -> {
+            LinearLayout actionButtons = new LinearLayout(this);
+            actionButtons.setOrientation(LinearLayout.HORIZONTAL);
+            actionButtons.setGravity(Gravity.CENTER);
+            addEditorAction(actionButtons, "−", () -> touchControls.resizeSelected(-1));
+            addEditorAction(actionButtons, "+", () -> touchControls.resizeSelected(1));
+            touchEditorVisibilityButton = addEditorAction(actionButtons,
+                    touchControls.areControlsEnabled() ? "Ocultar" : "Mostrar", () -> {
                         touchControls.toggleControlsEnabled();
                         if (touchEditorVisibilityButton != null) {
                             touchEditorVisibilityButton.setText(
-                                    touchControls.areControlsEnabled() ? "Ocultar botones" : "Mostrar botones");
+                                    touchControls.areControlsEnabled() ? "Ocultar" : "Mostrar");
                         }
                     });
-            addEditorAction(actions, "Restaurar", () -> {
+            addEditorAction(actionButtons, "Reset", () -> {
                 touchControls.resetLayout();
                 Toast.makeText(this, "Distribución táctil restaurada.", Toast.LENGTH_SHORT).show();
             });
+            addEditorAction(actionButtons, "Guardar", () -> closeTouchEditor());
+            actionsPanel.addView(actionButtons, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(42)));
+
+            LinearLayout slidersRow = new LinearLayout(this);
+            slidersRow.setOrientation(LinearLayout.HORIZONTAL);
+            slidersRow.setGravity(Gravity.CENTER_VERTICAL);
 
             TextView opacityLabel = new TextView(this);
-            opacityLabel.setText("Opacidad");
+            opacityLabel.setText("Op.");
             opacityLabel.setTextColor(Color.WHITE);
-            opacityLabel.setTextSize(12);
-            opacityLabel.setPadding(dp(8), 0, dp(3), 0);
-            actions.addView(opacityLabel, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, dp(44)));
-
+            opacityLabel.setTextSize(11);
+            slidersRow.addView(opacityLabel, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, dp(36)));
             SeekBar opacity = new SeekBar(this);
             opacity.setMax(70);
             opacity.setProgress(touchControls.getOpacity() - 20);
             opacity.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFFFFCF50));
             opacity.setThumbTintList(android.content.res.ColorStateList.valueOf(0xFFFFCF50));
-            actions.addView(opacity, new LinearLayout.LayoutParams(dp(104), dp(44)));
+            slidersRow.addView(opacity, new LinearLayout.LayoutParams(0, dp(36), 1));
             opacity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                 @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
                     touchControls.setOpacity(value + 20, false);
@@ -180,18 +187,18 @@ public class GameActivity extends SDLActivity {
             });
 
             TextView sizeLabel = new TextView(this);
-            sizeLabel.setText("Tamaño");
+            sizeLabel.setText("Tam.");
             sizeLabel.setTextColor(Color.WHITE);
-            sizeLabel.setTextSize(12);
-            sizeLabel.setPadding(dp(8), 0, dp(3), 0);
-            actions.addView(sizeLabel, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, dp(44)));
+            sizeLabel.setTextSize(11);
+            sizeLabel.setPadding(dp(6), 0, 0, 0);
+            slidersRow.addView(sizeLabel, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, dp(36)));
             SeekBar size = new SeekBar(this);
             size.setMax(40);
             size.setProgress(touchControls.getSizeScale() - 80);
             size.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFFFFCF50));
             size.setThumbTintList(android.content.res.ColorStateList.valueOf(0xFFFFCF50));
-            actions.addView(size, new LinearLayout.LayoutParams(dp(104), dp(44)));
+            slidersRow.addView(size, new LinearLayout.LayoutParams(0, dp(36), 1));
             size.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                 @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
                     if (fromUser) touchControls.setSizeScale(value + 80);
@@ -199,17 +206,12 @@ public class GameActivity extends SDLActivity {
                 @Override public void onStartTrackingTouch(SeekBar bar) { }
                 @Override public void onStopTrackingTouch(SeekBar bar) { }
             });
+            actionsPanel.addView(slidersRow, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(38)));
 
-            addEditorAction(actions, "Guardar", () -> closeTouchEditor());
-
-            HorizontalScrollView actionsScroll = new HorizontalScrollView(this);
-            actionsScroll.setHorizontalScrollBarEnabled(false);
-            actionsScroll.setFillViewport(false);
-            actionsScroll.addView(actions, new HorizontalScrollView.LayoutParams(
-                    HorizontalScrollView.LayoutParams.WRAP_CONTENT, dp(50)));
-            touchEditorActions = actionsScroll;
+            touchEditorActions = actionsPanel;
             touchEditorToolbar.addView(touchEditorActions, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, dp(50)));
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
             int screenWidth = getResources().getDisplayMetrics().widthPixels;
             int panelWidth = Math.min(screenWidth - dp(32), dp(320));
