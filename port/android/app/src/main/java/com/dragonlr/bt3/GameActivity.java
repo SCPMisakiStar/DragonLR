@@ -127,6 +127,11 @@ public class GameActivity extends SDLActivity {
                 ViewGroup.LayoutParams current = touchEditorToolbar.getLayoutParams();
                 current.width = show ? dp(320) : ViewGroup.LayoutParams.WRAP_CONTENT;
                 touchEditorToolbar.setLayoutParams(current);
+                touchEditorToolbar.post(() -> {
+                    float centeredX = (mLayout.getWidth() - touchEditorToolbar.getWidth()) / 2f;
+                    touchEditorToolbar.setX(Math.max(0, centeredX));
+                    touchEditorToolbar.setY(dp(8));
+                });
                 touchEditorCollapseButton.setContentDescription(
                         show ? "Ocultar opciones del editor" : "Mostrar opciones del editor");
             });
@@ -226,10 +231,15 @@ public class GameActivity extends SDLActivity {
             FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
                     panelWidth, FrameLayout.LayoutParams.WRAP_CONTENT,
                     Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-            params.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+            params.gravity = Gravity.TOP | Gravity.LEFT;
             params.topMargin = 0;
-            // Start expanded; collapsing changes the toolbar width to the button's natural size.
+            // Position explicitly inside the game surface so the button stays at the true top center.
             mLayout.addView(touchEditorToolbar, params);
+            touchEditorToolbar.post(() -> {
+                float centeredX = (mLayout.getWidth() - touchEditorToolbar.getWidth()) / 2f;
+                touchEditorToolbar.setX(Math.max(0, centeredX));
+                touchEditorToolbar.setY(dp(8));
+            });
             touchEditorToolbar.bringToFront();
             Toast.makeText(this, "Arrastra los controles. Selecciona uno para ajustar su tamaño.",
                     Toast.LENGTH_LONG).show();
