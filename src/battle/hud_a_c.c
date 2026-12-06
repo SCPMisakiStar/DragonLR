@@ -53,6 +53,7 @@ extern s32 BtlCharApi_GetButtonIcon(BtlTechChr *chr, s32 cmd);
 
 #ifdef PORT
 extern int Port_HudSwap(void);
+extern void Port_GsMarker(s32 marker);
 #define HUD_SKILL_SCREEN(side) ((side) ^ Port_HudSwap())
 #else
 #define HUD_SKILL_SCREEN(side) (side)
@@ -241,15 +242,28 @@ void HudSkillPanel_Draw(void) {
              * after applying the configured HUD swap.
              */
             {
+                s32 hasDirection = sHudSkillDirection[i][0] != 0;
                 s32 iconX = screenRight ? x + 170 : x + 8;
-                s32 nameX = screenRight ? x + 158 : x + 30;
+                /*
+                 * Keep the text close to the command. Directional rows reserve a
+                 * small slot between the name and the icon for UP/DOWN.
+                 */
+                s32 nameX = screenRight
+                    ? (hasDirection ? x + 132 : x + 166)
+                    : (hasDirection ? x + 58 : x + 42);
                 s32 nameAlign = screenRight ? 1 : 0;
-                s32 directionX = screenRight ? x + 30 : x + 132;
+                s32 directionX = screenRight ? x + 148 : x + 40;
 
+                /*
+                 * Entry-name text uses the port's side-specific widescreen marker,
+                 * just like the native combo-name renderer. Without it, the text
+                 * can be shifted far away from the HUD row on widescreen layouts.
+                 */
+                Port_GsMarker(screenRight ? PORT_2D_RIGHT : PORT_2D_LEFT);
                 BtlText_DrawEntryName(nameX, rowY, i, nameAlign,
                                       ((f32)anim / HUD_SKILL_PANEL_ANIM_STEPS));
 
-                if (sHudSkillDirection[i][0] != 0) {
+                if (hasDirection) {
                     font = Font_GetCmdCount();
                     Font_PushStyle();
                     Font_SetFlags(1);
