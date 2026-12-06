@@ -1252,7 +1252,7 @@ static const SsEntry kSsStatus[] = {
     {"ENTRADA", "CONTROLES CONECTADOS", "", 4},
 };
 static const struct { const char *name; const SsEntry *entries; int count; } kSsTabs[] = {
-    {"PAUSA", kSsPause, 3}, {"AJUSTES", kSsSettings, 5}, {"EXTRAS", kSsExtras, 5}, {"ESTADO", kSsStatus, 2},
+    {"PAUSA", kSsPause, 5}, {"AJUSTES", kSsSettings, 5}, {"EXTRAS", kSsExtras, 5}, {"ESTADO", kSsStatus, 2},
 };
 enum { SS_TABS = 4, SS_TOUCH_TAB = 100 };
 
