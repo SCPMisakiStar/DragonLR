@@ -66,7 +66,9 @@ public class GameActivity extends SDLActivity {
         applyImmersiveMode();
         getWindow().getDecorView().setOnSystemUiVisibilityChangeListener(
                 visibility -> applyImmersiveMode());
-        DiagnosticsManager.record("Actividad del juego iniciada.");
+        String diagnosticPath = getIntent() != null ? getIntent().getStringExtra("dragonlr.diagnostic.path") : null;
+        DiagnosticsManager.recordToPath(diagnosticPath, "Actividad del juego iniciada.");
+        DiagnosticsManager.recordToPath(diagnosticPath, "Proceso Android PID=" + android.os.Process.myPid());
         if (mLayout != null) { // (null when SDL's libraries could not be loaded: SDL shows why)
             touchControls = new TouchControls(this);
             mLayout.addView(touchControls, new ViewGroup.LayoutParams(
@@ -298,7 +300,7 @@ public class GameActivity extends SDLActivity {
     public void returnToLauncher() {
         runOnUiThread(() -> {
             if (isFinishing()) return;
-            DiagnosticsManager.record("Regresando al Launcher desde el menú Start + Select.");
+            DiagnosticsManager.recordToPath(getIntent() != null ? getIntent().getStringExtra("dragonlr.diagnostic.path") : null, "Regresando al Launcher desde el menú Start + Select.");
             Intent launcher = new Intent(GameActivity.this, LauncherActivity.class);
             launcher.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
                     | Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -320,7 +322,7 @@ public class GameActivity extends SDLActivity {
     @Override
     protected void onDestroy() {
         if (touchControls != null) touchControls.endEditor();
-        DiagnosticsManager.record("Actividad del juego cerrada.");
+        DiagnosticsManager.recordToPath(getIntent() != null ? getIntent().getStringExtra("dragonlr.diagnostic.path") : null, "Actividad del juego cerrada.");
         super.onDestroy();
     }
 }
