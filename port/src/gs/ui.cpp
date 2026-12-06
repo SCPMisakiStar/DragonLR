@@ -13,6 +13,7 @@
 #include "imgui_impl_sdlgpu3.h"
 #include "imgui_impl_opengl3.h"
 #include "ui.h"
+#include "battle/hud_0.h"
 #include "namefont.h"
 #include "../port_release.h"
 #include "menu_text.h"
@@ -2977,6 +2978,59 @@ static void chat_draw(void) {
 
 // Builds this frame's picture of the overlay (the settings or the online window, the line over the picture).
 // false: there is nothing to draw. The same for both back ends; each then draws ImGui's data its own way.
+typedef struct PortPauseMenuView {
+    int active, count, cursor;
+    int disabled[12];
+    char labels[12][96];
+} PortPauseMenuView;
+extern "C" void PortPauseMenu_GetView(PortPauseMenuView *out);
+
+static void pause_menu_draw(void) {
+    PortPauseMenuView view = {};
+    PortPauseMenu_GetView(&view);
+    if (!view.active || view.count <= 0) return;
+
+    ImGuiIO &io = ImGui::GetIO();
+    ImDrawList *dl = ImGui::GetForegroundDrawList();
+    ImFont *font = ImGui::GetFont();
+    const float sw = io.DisplaySize.x, sh = io.DisplaySize.y;
+    const float width = (sw * 0.72f < 620.0f) ? sw * 0.72f : 620.0f;
+    const float rowH = (sh * 0.68f - 126.0f) / (float)view.count < 42.0f
+                           ? (sh * 0.68f - 126.0f) / (float)view.count : 42.0f;
+    const float panelH = 104.0f + rowH * (float)view.count + 48.0f;
+    const ImVec2 p0((sw - width) * 0.5f, (sh - panelH) * 0.5f);
+    const ImVec2 p1(p0.x + width, p0.y + panelH);
+    const float pad = width * 0.075f;
+
+    dl->AddRectFilled(ImVec2(0, 0), io.DisplaySize, IM_COL32(0, 0, 0, 150));
+    dl->AddRectFilled(p0, p1, IM_COL32(10, 16, 31, 246), 14.0f);
+    dl->AddRect(p0, p1, IM_COL32(220, 155, 66, 230), 14.0f, 0, 2.0f);
+    dl->AddRectFilled(p0, ImVec2(p1.x, p0.y + 5.0f), IM_COL32(231, 153, 54, 255), 14.0f);
+    dl->AddText(font, 23.0f, ImVec2(p0.x + pad, p0.y + 20.0f), IM_COL32(255, 244, 221, 255), "PAUSA");
+    dl->AddText(font, 12.0f, ImVec2(p0.x + pad, p0.y + 49.0f), IM_COL32(184, 195, 214, 255), "BATALLA EN CURSO");
+
+    const float listY = p0.y + 83.0f;
+    for (int i = 0; i < view.count; i++) {
+        const float y = listY + rowH * (float)i;
+        const bool selected = i == view.cursor;
+        const ImVec2 a(p0.x + pad * 0.55f, y);
+        const ImVec2 b(p1.x - pad * 0.55f, y + rowH - 4.0f);
+        if (selected) {
+            dl->AddRectFilled(a, b, IM_COL32(167, 91, 32, 225), 7.0f);
+            dl->AddRectFilled(a, ImVec2(a.x + 4.0f, b.y), IM_COL32(255, 197, 94, 255), 3.0f);
+        }
+        const ImU32 color = view.disabled[i] ? IM_COL32(112, 119, 132, 255)
+                                               : selected ? IM_COL32(255, 248, 231, 255) : IM_COL32(221, 228, 239, 255);
+        dl->AddText(font, 17.0f, ImVec2(a.x + 18.0f, y + (rowH - 19.0f) * 0.5f), color, view.labels[i]);
+        if (selected) {
+            dl->AddText(font, 13.0f, ImVec2(b.x - 22.0f, y + (rowH - 15.0f) * 0.5f), IM_COL32(255, 220, 156, 255), ">");
+        }
+    }
+    const float fy = p1.y - 31.0f;
+    dl->AddText(font, 11.0f, ImVec2(p0.x + pad, fy), IM_COL32(175, 187, 205, 255),
+                "X / A  CONFIRMAR     TRIANGULO  VOLVER     START  REANUDAR");
+}
+
 static bool frame_build(void) {
     PortInput_TboClipboard();
     { // a keypad of Tenkaichi Budokai Online takes text: the system's text input is on for it (letters as typed)
@@ -3213,6 +3267,9 @@ static bool frame_build(void) {
                 name_text(dl, PortSongs_Name(gUiSongIdx), x, y, (float)gUiSongW * sx, (float)gUiSongH * sy, false);
             }
         }
+    }
+    if (!sOpen) {
+        pause_menu_draw();
     }
     ImGui::Render();
     return true;

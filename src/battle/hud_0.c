@@ -2,6 +2,9 @@
 #include "battle/hud_0.h"
 #include "battle/battle.h"
 #include "sys/pad.h"
+#ifdef PORT
+#include <SDL3/SDL.h>
+#endif
 
 /*
  * Battle pause menu, part 1. Source range 0x2129C8-0x213238.
@@ -553,6 +556,89 @@ s32 PauseMenu_Update(s32 pad, s32 which) {
     return 1;
 }
 
+#ifdef PORT
+/* A small, locked snapshot lets the renderer show its own pause-menu skin without reading the battle thread's
+   live menu tree. Menu navigation and every action remain in BtlMenu_Update / PauseMenu_Update. */
+typedef struct PortPauseMenuView {
+    int active, count, cursor;
+    int disabled[12];
+    char labels[12][96];
+} PortPauseMenuView;
+static SDL_SpinLock sPortPauseViewLock;
+static PortPauseMenuView sPortPauseView;
+
+static void PauseMenu_PortText(u16 *src, char *dst, size_t cap) {
+    size_t n = 0;
+    if (src == NULL || cap == 0) {
+        if (cap != 0) dst[0] = '\\0';
+        return;
+    }
+    if (*src == 0xFEFF) src++;
+    while (*src != 0 && n + 4 < cap) {
+        unsigned cp = *src++;
+        if (cp >= 0xD800 && cp <= 0xDBFF && *src >= 0xDC00 && *src <= 0xDFFF) {
+            cp = 0x10000 + ((cp - 0xD800) << 10) + (*src++ - 0xDC00);
+        }
+        if (cp < 0x80) {
+            dst[n++] = (char)cp;
+        } else if (cp < 0x800) {
+            dst[n++] = (char)(0xC0 | (cp >> 6));
+            dst[n++] = (char)(0x80 | (cp & 0x3F));
+        } else if (cp < 0x10000) {
+            dst[n++] = (char)(0xE0 | (cp >> 12));
+            dst[n++] = (char)(0x80 | ((cp >> 6) & 0x3F));
+            dst[n++] = (char)(0x80 | (cp & 0x3F));
+        } else {
+            dst[n++] = (char)(0xF0 | (cp >> 18));
+            dst[n++] = (char)(0x80 | ((cp >> 12) & 0x3F));
+            dst[n++] = (char)(0x80 | ((cp >> 6) & 0x3F));
+            dst[n++] = (char)(0x80 | (cp & 0x3F));
+        }
+    }
+    dst[n] = '\\0';
+}
+
+static void PauseMenu_PortPublish(void) {
+    BtlMenuWork *work = BtlMenu_GetWork();
+    BtlMenu *menu = work != NULL ? work->top : NULL;
+    PortPauseMenuView view;
+    int i, pad;
+    memset(&view, 0, sizeof(view));
+    if (!(Battle_GetWork()->flags & BATTLE_FLAG_PAUSE_MENU) || gPauseMenuWhich != 0 || work == NULL || menu == NULL) {
+        SDL_LockSpinlock(&sPortPauseViewLock);
+        sPortPauseView = view;
+        SDL_UnlockSpinlock(&sPortPauseViewLock);
+        return;
+    }
+    while (menu->open >= 0 && menu->open < menu->count && menu->items[menu->open].sub != NULL) {
+        menu = menu->items[menu->open].sub;
+    }
+    pad = work->pad < 0 || work->pad > 1 ? 0 : work->pad;
+    view.active = 1;
+    view.count = menu->count > 12 ? 12 : menu->count;
+    view.cursor = menu->cursor;
+    for (i = 0; i < view.count; i++) {
+        int text = menu->items[i].text[pad];
+        view.disabled[i] = menu->items[i].disabled;
+        if (text >= 0) {
+            PauseMenu_PortText(BtlMenu_GetItemText(text), view.labels[i], sizeof(view.labels[i]));
+        } else {
+            SDL_snprintf(view.labels[i], sizeof(view.labels[i]), "Opcion %d", i + 1);
+        }
+    }
+    SDL_LockSpinlock(&sPortPauseViewLock);
+    sPortPauseView = view;
+    SDL_UnlockSpinlock(&sPortPauseViewLock);
+}
+
+void PortPauseMenu_GetView(PortPauseMenuView *out) {
+    if (out == NULL) return;
+    SDL_LockSpinlock(&sPortPauseViewLock);
+    *out = sPortPauseView;
+    SDL_UnlockSpinlock(&sPortPauseViewLock);
+}
+#endif
+
 /* Draws the menu when it is shown. */
 void PauseMenu_Draw(void) {
 #ifdef PORT
@@ -564,10 +650,23 @@ void PauseMenu_Draw(void) {
         extern s32 BtlPause_GetMenuPad(void);
         if (Port_NetActive() && gPauseMenuWhich == 0 && (Battle_GetWork()->flags & BATTLE_FLAG_PAUSE_MENU) &&
             BtlPause_GetMenuPad() != Port_NetMe()) {
+            PortPauseMenuView unused;
+            memset(&unused, 0, sizeof(unused));
+            SDL_LockSpinlock(&sPortPauseViewLock);
+            sPortPauseView = unused;
+            SDL_UnlockSpinlock(&sPortPauseViewLock);
             return;
         }
     }
 #endif
+    PauseMenu_PortPublish();
+    {
+        PortPauseMenuView view;
+        PortPauseMenu_GetView(&view);
+        if (view.active) {
+            return; /* the custom ImGui skin is drawn by ui.cpp; native updates/actions remain enabled */
+        }
+    }
     /* A pause callback can clear the menu's visibility latch while updating its selection. The battle
        pause flag is authoritative: while it is set, the menu must be drawn over the frozen fight. */
     if (Battle_GetWork()->flags & BATTLE_FLAG_PAUSE_MENU) {
