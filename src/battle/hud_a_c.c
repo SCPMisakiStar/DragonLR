@@ -64,9 +64,11 @@ extern void Port_GsMarker(s32 marker);
 #endif
 
 /* Fallback labels are only used if the native controller icon sheet is unavailable. */
-static u16 sHudSkillFallbackButtons[5][2] = {
-    { 'O',0 }, { 'O',0 }, { 'T',0 }, { 'T',0 }, { 'T',0 }
+static u16 sHudSkillFallbackButtons[5][3] = {
+    { 'O',0,0 }, { 'X',0,0 }, { 'T',0,0 }, { 'S',0,0 }, { 'R','1',0 }
 };
+/* Button-bit indices used by the native prompt icon lookup; R1 uses a text label. */
+static const s32 sHudSkillButtonBits[4] = { 2, 1, 3, 0 };
 /* Small frame-based transitions; HudSkillPanel_Draw is called once per rendered HUD frame. */
 #define HUD_SKILL_PANEL_ANIM_STEPS 8
 static s32 sHudSkillPanelAnim[2];
@@ -274,9 +276,10 @@ void HudSkillPanel_Draw(void) {
                     Font_Flush(font);
                 }
 
-                if (!HudSkillPanel_DrawButtonIcon(chr, i < 2 ? 2 : 3,
-                                                   iconX, rowY + 1,
-                                                   (rowAlpha * rowColor) / 255)) {
+                if (i >= 4 ||
+                    !HudSkillPanel_DrawButtonIcon(chr, sHudSkillButtonBits[i],
+                                                  iconX, rowY + 1,
+                                                  (rowAlpha * rowColor) / 255)) {
                     font = Font_GetCmdCount();
                     Font_PushStyle();
                     Font_SetFlags(1);
