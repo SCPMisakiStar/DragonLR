@@ -45,6 +45,9 @@ extern s32 BtlMember_HasBlast(BtlActJChr *chr, s32 amount);
 extern s32 BtlMember_HasAbility(BtlActJChr *chr, s32 ability);
 
 extern void BtlAct_SetQueue(BtlActJChr *chr, u32 slot, s32 id);
+#ifdef PORT
+extern void HudSkillPanel_NotifyUse(void *fighter, s32 slot);
+#endif
 extern s32 BtlAct_GetCurrent(BtlActJChr *chr);
 extern s32 BtlAct_GetQueued(BtlActJChr *chr);
 extern s32 BtlAct_IsTechniqueId(s32 id);
@@ -602,6 +605,9 @@ s32 BtlAct_CheckTechniqueInput(BtlActJChr *chr) {
         BtlAct_SetQueue(chr, n++, 0x105);
     }
     BtlAct_SetQueue(chr, n++, BtlAct_GetTechniqueAction(chr, slot));
+#ifdef PORT
+    HudSkillPanel_NotifyUse(chr, slot);
+#endif
     return n;
 }
 
@@ -704,6 +710,9 @@ s32 BtlAct_CheckSkillInput(BtlActJChr *chr) {
         return 0;
     }
     BtlAct_SetQueue(chr, 0, BtlAct_GetSkillAction(chr, slot));
+#ifdef PORT
+    HudSkillPanel_NotifyUse(chr, slot);
+#endif
     return 1;
 }
 
