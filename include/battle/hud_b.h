@@ -47,6 +47,7 @@ struct HudBObj;
 
 /* Interface used by the HUD manager (src/battle/hud_a.c). */
 void HudGauge_SelectSide(s32 side);
+void HudGauge_DrawPanelSparks(s32 x, s32 y, s32 alpha, s32 phase);
 void HudGauge_SetHp(s32 side, s32 hp);
 void HudGauge_SetKi(s32 side, s32 ki);
 void HudGauge_SetMaxPower(s32 side, s32 value);
