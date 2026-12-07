@@ -1232,7 +1232,12 @@ void HudPrompt_Init(HudENode **out, HudERes *res) {
 
     node = &gHudPrompt->node[HUD_PROMPT_NODE_COMMAND];
     node->x = 60;
+#ifdef PORT
+    /* Keep the technique Boost command row above the modern skill panel. */
+    node->y = Port_GameplayModern() ? 294 : 400;
+#else
     node->y = 400;
+#endif
     node->sprCount = rowCount;
     node->sprList = Heap_Alloc(8 * sizeof(HudESprite *), 0x20, 0, 2);
     memset(node->sprList, 0, node->sprCount * sizeof(HudESprite *));
