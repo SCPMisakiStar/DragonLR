@@ -307,7 +307,7 @@ void HudSkillPanel_Draw(void) {
              * the same short horizontal fade.
              */
             if (showingUsedSkill) {
-                if (i != sHudSkillPanelLastUsed[side]) {
+                if (slot != sHudSkillPanelLastUsed[side]) {
                     exitProgress = HUD_SKILL_PANEL_HOLD_FRAMES - useTimer;
                     if (exitProgress > HUD_SKILL_PANEL_EXIT_FRAMES)
                         exitProgress = HUD_SKILL_PANEL_EXIT_FRAMES;
@@ -409,7 +409,7 @@ void HudSkillPanel_Draw(void) {
                     s32 badgeX = screenRight ? x + 176 : x + 9;
                     HudSkillPanel_DrawR1Badge(badgeX + rowOffset, rowY + 1,
                                               (rowAlpha * rowColor) / 255);
-                } else if (!HudSkillPanel_DrawButtonIcon(chr, sHudSkillButtonBits[i],
+                } else if (!HudSkillPanel_DrawButtonIcon(chr, sHudSkillButtonBits[slot],
                                                          iconX + rowOffset, rowY + 1,
                                                          (rowAlpha * rowColor) / 255)) {
                     font = Font_GetCmdCount();
@@ -420,7 +420,7 @@ void HudSkillPanel_Draw(void) {
                     Font_SetShadowMode(2);
                     Font_SetShadowColorRGBA(0, 0, 0, (0x70 * anim) / HUD_SKILL_PANEL_ANIM_STEPS);
                     Font_PrintAt(screenRight ? x + 187 : x + 9, rowY,
-                                 sHudSkillFallbackButtons[i]);
+                                 sHudSkillFallbackButtons[slot]);
                     Font_PopStyle();
                     Font_Flush(font);
                 }
