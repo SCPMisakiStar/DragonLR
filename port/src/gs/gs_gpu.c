@@ -1445,14 +1445,15 @@ static int time_probe_on(void) {
     static int on = -1;
     if (on < 0) { on = opt_setting("gpu_time_probe", "BT3_GPU_TIME_PROBE"); }
 
+    return on;
+}
+
 /* Diagnostic only (inside gpu_time_probe): one frame in 30, 10 frames after the gpu-alone one, is drawn with every scissor
    cut to one pixel and timed the same way ("gpu-lab"). What is left of its chip time is the work that does not depend on
    how many pixels are filled (draw and state costs, vertex work, the passes); the difference to gpu-alone is the fill.
    That frame's picture is wrong on purpose. */
 static int lab_frame(void) {
     return time_probe_on() && gGsFrame % 30 == 25;
-}
-    return on;
 }
 static unsigned sDiscardN, sClearAreaN; /* passes that skipped the depth store / cleared only an area, in 30 frames */
 static uint64_t sAloneNs, sAloneSubmitNs;
