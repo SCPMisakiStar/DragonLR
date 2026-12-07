@@ -204,6 +204,7 @@ static void read_side(FpState *st, int side) {
     }
     s->action = BtlAct_GetCurrent(chr);
     s->cpu = BattleSide_IsCpu(side) != 0;
+    s->chargeHeld = BtlInput_IsHeld(chr, BTLB_CHARGE) != 0;
     /* Modern human players open the panel with L1 only while locked on. Classic
        controls and CPU virtual input keep the original L2 trigger. */
     s->panelHeld = Port_GameplayModern() && !s->cpu
