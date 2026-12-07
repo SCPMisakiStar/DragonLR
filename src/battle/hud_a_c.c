@@ -265,7 +265,8 @@ void HudSkillPanel_Draw(void) {
                 s32 segment;
                 for (segment = 0; segment < 18; segment++) {
                     s32 alphaIndex = screenRight ? segment : (17 - segment);
-                    s32 alpha = (fadeToCenter[alphaIndex] * anim) / HUD_SKILL_PANEL_ANIM_STEPS;
+                    s32 alpha = (fadeToCenter[alphaIndex] * anim * rowFade) /
+                                 (HUD_SKILL_PANEL_ANIM_STEPS * HUD_SKILL_PANEL_EXIT_FRAMES);
                     HudSprite_InitPlain(&rowBg, 28, 31, 39, alpha);
                     HudSprite_SetRect(&rowBg, 0, 10, 0, 16);
                     HudSprite_Move(&rowBg, x + 8 + segment * 10 + rowOffset, rowY - 1);
