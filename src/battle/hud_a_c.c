@@ -148,6 +148,55 @@ static s32 HudSkillPanel_DrawButtonIcon(BtlTechChr *chr, s32 command, s32 x, s32
 #endif
 }
 
+/* Draw the R1 command as a compact native-HUD badge, without an external texture. */
+static void HudSkillPanel_DrawR1Badge(s32 x, s32 y, s32 alpha) {
+#ifdef PORT
+    s32 row;
+    HudSprite strip;
+
+    /* Layered horizontal strips create the rounded silhouette and its subtle grey rim. */
+    for (row = 0; row < 16; row++) {
+        s32 outerWidth = (row == 0 || row == 15) ? 20 :
+                         (row == 1 || row == 14) ? 24 : 28;
+        s32 outerX = x + (28 - outerWidth) / 2;
+        HudSprite_InitPlain(&strip, 92, 95, 102, alpha);
+        HudSprite_SetRect(&strip, 0, outerWidth, 0, 1);
+        HudSprite_Move(&strip, outerX, y + row);
+        HudSprite_Show(&strip, 1);
+        HudSprite_Draw(&strip, gHud->res[0], 0);
+
+        if (row >= 1 && row <= 14) {
+            s32 innerWidth = (row == 1 || row == 14) ? 20 : 24;
+            s32 innerX = x + (28 - innerWidth) / 2;
+            HudSprite_InitPlain(&strip, 22, 22, 24, alpha);
+            HudSprite_SetRect(&strip, 0, innerWidth, 0, 1);
+            HudSprite_Move(&strip, innerX, y + row);
+            HudSprite_Show(&strip, 1);
+            HudSprite_Draw(&strip, gHud->res[0], 0);
+        }
+    }
+
+    {
+        s32 font = Font_GetCmdCount();
+        static u16 label[3] = { 'R', '1', 0 };
+        Font_PushStyle();
+        Font_SetFlags(1);
+        Font_SetScale(0.58f);
+        Font_SetAlign(1);
+        Font_SetColorRGBA(255, 255, 255, alpha);
+        Font_SetShadowMode(2);
+        Font_SetShadowColorRGBA(0, 0, 0, alpha);
+        Font_PrintAt(x + 14, y + 2, label);
+        Font_PopStyle();
+        Font_Flush(font);
+    }
+#else
+    (void)x;
+    (void)y;
+    (void)alpha;
+#endif
+}
+
 /* Draws the modern skill panel with a short slide/fade and per-entry availability transitions. */
 void HudSkillPanel_Draw(void) {
 #ifdef PORT
@@ -318,10 +367,12 @@ void HudSkillPanel_Draw(void) {
                     Font_Flush(font);
                 }
 
-                if (i >= 4 ||
-                    !HudSkillPanel_DrawButtonIcon(chr, sHudSkillButtonBits[i],
-                                                  iconX + rowOffset, rowY + 1,
-                                                  (rowAlpha * rowColor) / 255)) {
+                if (i == 4) {
+                    HudSkillPanel_DrawR1Badge(iconX - 5 + rowOffset, rowY + 1,
+                                              (rowAlpha * rowColor) / 255);
+                } else if (!HudSkillPanel_DrawButtonIcon(chr, sHudSkillButtonBits[i],
+                                                         iconX + rowOffset, rowY + 1,
+                                                         (rowAlpha * rowColor) / 255)) {
                     font = Font_GetCmdCount();
                     Font_PushStyle();
                     Font_SetFlags(1);
