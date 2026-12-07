@@ -1410,6 +1410,7 @@ static int render_area_on(void) {
 #ifdef BT3_ANDROID
         extern int Port_Setting(const char *name, int def);
         on = Port_Setting("gpu_render_area", 1) != 0;
+        fprintf(stderr, "gpu: render area %s (setting gpu_render_area = %d)\n", on ? "on" : "off", Port_Setting("gpu_render_area", 1));
 #else
         on = 0;
 #endif
