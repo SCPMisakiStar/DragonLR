@@ -341,19 +341,26 @@ void HudSkillPanel_Draw(void) {
                     s32 outerY = rowY - 1;
                     s32 outerAlpha = (0xD0 * rowAlpha) / 255;
                     s32 strip;
+                    /*
+                     * Use narrow, smoothly interpolated bands instead of a
+                     * dozen wide blocks. The eased interpolation keeps the
+                     * orange-to-yellow transition gradual and avoids the
+                     * visible rectangular patches in the previous gradient.
+                     */
                     HudSprite_InitPlain(&rowBg, 205, 205, 205, outerAlpha);
                     HudSprite_SetRect(&rowBg, 0, 198, 0, 18);
                     HudSprite_Move(&rowBg, outerX, outerY);
                     HudSprite_Show(&rowBg, 1);
                     HudSprite_Draw(&rowBg, gHud->res[0], 0);
 
-                    for (strip = 0; strip < 12; strip++) {
-                        s32 stripX = outerX + 1 + (196 * strip) / 12;
-                        s32 stripRight = outerX + 1 + (196 * (strip + 1)) / 12;
-                        s32 t = (strip * 255) / 11;
-                        s32 red = 207 + (48 * t) / 255;
-                        s32 green = 69 + (116 * t) / 255;
-                        s32 blue = 12 - (2 * t) / 255;
+                    for (strip = 0; strip < 49; strip++) {
+                        s32 stripX = outerX + 1 + (196 * strip) / 49;
+                        s32 stripRight = outerX + 1 + (196 * (strip + 1)) / 49;
+                        s32 t = (strip * 255) / 48;
+                        s32 eased = (t * t * (765 - 2 * t)) / 65025;
+                        s32 red = 207 + (48 * eased) / 255;
+                        s32 green = 69 + (116 * eased) / 255;
+                        s32 blue = 12 - (2 * eased) / 255;
                         HudSprite_InitPlain(&rowBg, red, green, blue, rowAlpha);
                         HudSprite_SetRect(&rowBg, 0, stripRight - stripX, 0, 16);
                         HudSprite_Move(&rowBg, stripX, outerY + 1);
