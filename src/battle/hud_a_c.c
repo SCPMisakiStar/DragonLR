@@ -249,14 +249,17 @@ void HudSkillPanel_Draw(void) {
         textAlpha = (0x80 * anim) / HUD_SKILL_PANEL_ANIM_STEPS;
 
         /*
-         * Anchor the panel's visible content to the logical 512x448 HUD frame.
-         * The row strip spans x+8..x+188 and the final icon ends at y+120.
-         * During the slide-in, move it inward by at most the animation distance;
-         * at full visibility it touches the corresponding screen edges.
+         * Anchor the panel to its screen edge and slide it horizontally.
+         * P1 enters from the right; P2 enters from the left. At anim == 0,
+         * the full 188px panel is outside the viewport; at full animation
+         * it reaches its normal edge-aligned position.
          */
         screenRight = HUD_SKILL_SCREEN(side);
         x = screenRight ? (512 - 188) : -8;
-        y = (448 - 120) + (HUD_SKILL_PANEL_ANIM_STEPS - anim);
+        x += (screenRight ? 1 : -1) *
+             (188 * (HUD_SKILL_PANEL_ANIM_STEPS - anim)) /
+             HUD_SKILL_PANEL_ANIM_STEPS;
+        y = 448 - 120;
 
         BtlMenu_SetScript2(obj->skillScript);
         for (i = 0; i < 5; i++) {
