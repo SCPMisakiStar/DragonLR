@@ -368,7 +368,8 @@ void HudSkillPanel_Draw(void) {
                 }
 
                 if (i == 4) {
-                    HudSkillPanel_DrawR1Badge(iconX - 5 + rowOffset, rowY + 1,
+                    s32 badgeX = screenRight ? x + 160 : x + 8;
+                    HudSkillPanel_DrawR1Badge(badgeX + rowOffset, rowY + 1,
                                               (rowAlpha * rowColor) / 255);
                 } else if (!HudSkillPanel_DrawButtonIcon(chr, sHudSkillButtonBits[i],
                                                          iconX + rowOffset, rowY + 1,
