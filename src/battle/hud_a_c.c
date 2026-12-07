@@ -69,7 +69,7 @@ static u16 sHudSkillFallbackButtons[5][3] = {
     { 'O',0,0 }, { 'X',0,0 }, { 'T',0,0 }, { 'S',0,0 }, { 'R','1',0 }
 };
 /* Button-bit indices used by the native prompt icon lookup; R1 uses a text label. */
-static const s32 sHudSkillButtonBits[4] = { 2, 1, 3, 0 };
+static const s32 sHudSkillButtonBits[4] = { 0, 1, 2, 3 };
 /* Small frame-based transitions; HudSkillPanel_Draw is called once per rendered HUD frame. */
 #define HUD_SKILL_PANEL_ANIM_STEPS 8
 #define HUD_SKILL_PANEL_HOLD_FRAMES 120
