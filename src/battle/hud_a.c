@@ -675,6 +675,7 @@ void Hud_Draw(void) {
                     HudNode_Update(gHud->timer);
                     HudNode_Draw(gHud->timer, 0);
                 }
+                HudSkillPanel_Draw();
                 if (gHud->flags & HUD_SHOW_PROMPT) {
                     HudPrompt_SelectSide(0);
                     HudNode_Update(gHud->prompt);
@@ -766,6 +767,9 @@ void Hud_Draw(void) {
             HudNode_Update(gHud->timer);
             HudNode_Draw(gHud->timer, 0);
         }
+#ifdef PORT
+        HudSkillPanel_Draw();
+#endif
         if (gHud->flags & HUD_SHOW_PROMPT) {
             HudPrompt_SelectSide(0);
             HudNode_Update(gHud->prompt);
@@ -798,6 +802,5 @@ void Hud_Draw(void) {
         PortTbo_SparSign();
     }
 #endif
-    HudSkillPanel_Draw();
     Hud_ClearTexMarks();
 }
