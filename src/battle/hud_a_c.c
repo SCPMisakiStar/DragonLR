@@ -196,49 +196,7 @@ static void HudSkillPanel_DrawR1Badge(s32 x, s32 y, s32 alpha) {
 #endif
 }
 
-/* Brighter, denser lightning arcs across the Ultimate gradient while it is usable. */
-static void HudSkillPanel_DrawUltimateLightning(s32 x, s32 y, s32 alpha, s32 phase) {
-#ifdef PORT
-    /* Five independent jagged bolts, each built from five visible segments. */
-    static const s32 dx[5] = { 0, 5, 1, 7, 3 };
-    static const s32 dy[5] = { 0, 3, 7, 10, 14 };
-    static const s32 widths[5] = { 4, 5, 4, 5, 4 };
-    static const s32 heights[5] = { 5, 4, 5, 4, 5 };
-    HudSprite spark;
-    s32 bolt;
-
-    for (bolt = 0; bolt < 5; bolt++) {
-        s32 segment;
-        s32 travel = (phase * (bolt % 2 ? 2 : 1) + bolt * 13) % 34;
-        s32 bx = x + 20 + bolt * 34 + travel - 17;
-        s32 by = y + ((bolt * 3 + phase / 3) % 5) - 2;
-        s32 pulse = 190 + ((phase + bolt * 3) % 6) * 11;
-        s32 boltAlpha = (alpha * pulse) / 255;
-
-        for (segment = 0; segment < 5; segment++) {
-            HudSprite_InitPlain(&spark, 245, 252, 255, boltAlpha);
-            HudSprite_SetRect(&spark, 0, widths[segment], 0, heights[segment]);
-            HudSprite_Move(&spark, bx + dx[segment], by + dy[segment]);
-            HudSprite_Show(&spark, 1);
-            HudSprite_Draw(&spark, gHud->res[0], 0);
-        }
-
-        /* Short side branch makes the bolt read as electricity, not a dotted line. */
-        if ((phase + bolt * 2) % 3 != 0) {
-            HudSprite_InitPlain(&spark, 205, 235, 255, (boltAlpha * 3) / 4);
-            HudSprite_SetRect(&spark, 0, 3, 0, 5);
-            HudSprite_Move(&spark, bx + 4, by + 5);
-            HudSprite_Show(&spark, 1);
-            HudSprite_Draw(&spark, gHud->res[0], 0);
-        }
-    }
-#else
-    (void)x;
-    (void)y;
-    (void)alpha;
-    (void)phase;
-#endif
-}
+extern void HudGauge_DrawPanelSparks(s32 x, s32 y, s32 alpha, s32 phase);
 
 /* Draws the modern skill panel with a short slide/fade and per-entry availability transitions. */
 void HudSkillPanel_Draw(void) {
@@ -406,7 +364,7 @@ void HudSkillPanel_Draw(void) {
                     /* Only spark while the Ultimate is currently available. */
                     if (available) {
                         sHudSkillPanelLightningPhase[side]++;
-                        HudSkillPanel_DrawUltimateLightning(
+                        HudGauge_DrawPanelSparks(
                             outerX + 1, outerY + 1,
                             (rowAlpha * availAnim) / HUD_SKILL_PANEL_ANIM_STEPS,
                             sHudSkillPanelLightningPhase[side]);
