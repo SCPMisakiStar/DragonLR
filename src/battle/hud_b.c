@@ -966,24 +966,20 @@ void HudGauge_DrawPanelSparks(s32 x, s32 y, s32 alpha, s32 phase) {
         return;
     }
 
+    /*
+     * The native HUD uses 0x80 as full sprite color/alpha, not 0xFF.
+     * Draw one enlarged copy per native spark: no doubled glow pass, which
+     * was making the row look like it had opaque white blocks.
+     */
+    if (alpha > 0x80) alpha = 0x80;
     for (i = 0; i < 10; i++) {
-        HudBSprite glow = gHudGauge->spr[53 + ((i + (phase / 3)) % 10)];
-        HudBSprite spark = glow;
+        HudBSprite spark = gHudGauge->spr[53 + ((i + (phase / 3)) % 10)];
         s32 size = sizes[i];
         s32 drift = ((phase + i * 7) % 7) - 3;
-        s32 sparkAlpha = alpha;
 
-        /* Broad, softer underlayer makes the original lightning read clearly. */
-        HudSprite_SetRect(&glow, 0, size + 7, 0, size + 7);
-        HudSprite_Move(&glow, x + posX[i] + drift - 3, y + posY[i] - drift - 3);
-        HudSprite_SetColor(&glow, 0xFF, 0xF0, 0xA8, (sparkAlpha * 0xD0) / 0xFF);
-        HudSprite_Show(&glow, 1);
-        HudSprite_Draw(&glow, gHudGauge->res, 1);
-
-        /* Main spark: full-brightness white-gold and full opacity at peak. */
         HudSprite_SetRect(&spark, 0, size, 0, size);
         HudSprite_Move(&spark, x + posX[i] + drift, y + posY[i] - drift);
-        HudSprite_SetColor(&spark, 0xFF, 0xFF, 0xE8, sparkAlpha);
+        HudSprite_SetColor(&spark, 0x80, 0x80, 0x80, alpha);
         HudSprite_Show(&spark, 1);
         HudSprite_Draw(&spark, gHudGauge->res, 1);
     }
