@@ -370,13 +370,9 @@ void HudSkillPanel_Draw(void) {
                             sHudSkillPanelLightningPhase[side]);
                     }
                 } else {
-                    static const s32 widths[5] = { 184, 192, 198, 192, 184 };
-                    static const s32 heights[5] = { 3, 3, 6, 3, 3 };
                     s32 bgR = 28;
                     s32 bgG = 31;
                     s32 bgB = 39;
-                    s32 bandY = rowY - 1;
-                    s32 band;
 
                     if (slot == 2 || slot == 3) {
                         bgR = 22;
@@ -388,37 +384,26 @@ void HudSkillPanel_Draw(void) {
                         bgB = 29;
                     }
 
-                    for (band = 0; band < 5; band++) {
-                        s32 bandX = x + 9 + ((198 - widths[band]) / 2) + rowOffset;
-                        HudSprite_InitPlain(&rowBg, bgR, bgG, bgB, alpha);
-                        HudSprite_SetRect(&rowBg, 0, widths[band], 0, heights[band]);
-                        HudSprite_Move(&rowBg, bandX, bandY);
-                        HudSprite_Show(&rowBg, 1);
-                        HudSprite_Draw(&rowBg, gHud->res[0], 0);
-                        bandY += heights[band];
-                    }
+                    /* Use a clean rectangular row instead of the old stepped, pseudo-rounded shape. */
+                    HudSprite_InitPlain(&rowBg, bgR, bgG, bgB, alpha);
+                    HudSprite_SetRect(&rowBg, 0, 198, 0, 18);
+                    HudSprite_Move(&rowBg, x + 9 + rowOffset, rowY - 1);
+                    HudSprite_Show(&rowBg, 1);
+                    HudSprite_Draw(&rowBg, gHud->res[0], 0);
                 }
             }
 
             /* Brief gold flash confirms the slot that actually entered the action queue. */
             if (sHudSkillPanelLastUsed[side] == slot && sHudSkillPanelUseTimer[side] > 0) {
-                static const s32 widths[5] = { 184, 192, 198, 192, 184 };
-                static const s32 heights[5] = { 3, 3, 6, 3, 3 };
                 HudSprite rowHighlight;
                 s32 pulseAlpha = (0x38 * anim) / HUD_SKILL_PANEL_ANIM_STEPS;
-                s32 band;
-                s32 bandY = rowY - 1;
                 pulseAlpha += (sHudSkillPanelUseTimer[side] & 7) * 3;
                 pulseAlpha = (pulseAlpha * rowFade) / HUD_SKILL_PANEL_EXIT_FRAMES;
-                for (band = 0; band < 5; band++) {
-                    s32 bandX = x + 9 + ((198 - widths[band]) / 2) + rowOffset;
-                    HudSprite_InitPlain(&rowHighlight, 0xB0, 0x82, 0x36, pulseAlpha);
-                    HudSprite_SetRect(&rowHighlight, 0, widths[band], 0, heights[band]);
-                    HudSprite_Move(&rowHighlight, bandX, bandY);
-                    HudSprite_Show(&rowHighlight, 1);
-                    HudSprite_Draw(&rowHighlight, gHud->res[0], 0);
-                    bandY += heights[band];
-                }
+                HudSprite_InitPlain(&rowHighlight, 0xB0, 0x82, 0x36, pulseAlpha);
+                HudSprite_SetRect(&rowHighlight, 0, 198, 0, 18);
+                HudSprite_Move(&rowHighlight, x + 9 + rowOffset, rowY - 1);
+                HudSprite_Show(&rowHighlight, 1);
+                HudSprite_Draw(&rowHighlight, gHud->res[0], 0);
             }
 
             /*
