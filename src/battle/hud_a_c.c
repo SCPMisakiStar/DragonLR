@@ -343,10 +343,26 @@ void HudSkillPanel_Draw(void) {
                 HudSprite rowBg;
                 s32 band;
                 s32 alpha = (0x48 * rowAlpha) / 255;
+                s32 bgR = 28;
+                s32 bgG = 31;
+                s32 bgB = 39;
                 s32 bandY = rowY - 1;
+
+                /* Blast rows use a muted green; skill rows use a muted red.
+                 * Keep Ultimate neutral for the user's separate R1 treatment. */
+                if (slot == 2 || slot == 3) {
+                    bgR = 22;
+                    bgG = 48;
+                    bgB = 29;
+                } else if (slot == 0 || slot == 1) {
+                    bgR = 55;
+                    bgG = 25;
+                    bgB = 29;
+                }
+
                 for (band = 0; band < 5; band++) {
                     s32 bandX = x + 9 + ((198 - widths[band]) / 2) + rowOffset;
-                    HudSprite_InitPlain(&rowBg, 28, 31, 39, alpha);
+                    HudSprite_InitPlain(&rowBg, bgR, bgG, bgB, alpha);
                     HudSprite_SetRect(&rowBg, 0, widths[band], 0, heights[band]);
                     HudSprite_Move(&rowBg, bandX, bandY);
                     HudSprite_Show(&rowBg, 1);
