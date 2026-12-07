@@ -77,6 +77,21 @@ extern s32 BtlSuper_GetPromptRowIndex(BtlTechChr *chr, s32 idx);  /* (obj + 0x92
    3 = how many there are. */
 extern s32 BtlObjAnim_QueryEvent(BtlTechObj *obj, u64 mask, s32 layer, s32 what);
 
+/* Raw L1-held query for the panel lockout; unlike visibility, this does not depend on lock-on. */
+s32 BtlCtrl_IsModernSkillPanelHeld(s32 side) {
+#ifdef PORT
+    BtlTechChr *chr = BtlChar_FindBySide(side);
+
+    if (!Port_GameplayModern() || chr == NULL || chr->injectOn) {
+        return 0;
+    }
+    return BtlInput_IsHeld((BtlInputChr *)chr, BTLB_LOCKON);
+#else
+    (void)side;
+    return 0;
+#endif
+}
+
 /* Modern skill panel: visible only for a human-controlled fighter holding L1 while lock-on is active. */
 s32 BtlCtrl_IsModernSkillPanelVisible(s32 side) {
 #ifdef PORT
