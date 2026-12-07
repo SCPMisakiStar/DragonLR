@@ -1371,6 +1371,47 @@ static void group_head(const char *title) {
     ImGui::Dummy(ImVec2(0.0f, h + U(10.0f)));
 }
 
+static bool sTouchSettingsUi; // set by build(): the same controls work with either graphics backend
+
+// Large, finger-friendly point selectors for the Android/touch layout. Desktop keeps its native combos.
+static bool touch_point_selector(const char *label, const char *const *options, int count, int *selected) {
+    if (count <= 0 || options == NULL || selected == NULL) return false;
+    ImGui::TextUnformatted(label);
+    const float avail = ImGui::GetContentRegionAvail().x;
+    const float gap = ImGui::GetStyle().ItemSpacing.x;
+    const int columns = count > 4 ? 3 : count;
+    const float buttonWidth = (avail - gap * (float)(columns - 1)) / (float)columns;
+    bool changed = false;
+    ImGui::PushID(label);
+    for (int i = 0; i < count; i++) {
+        if (i > 0 && i % columns != 0) ImGui::SameLine();
+        const bool active = *selected == i;
+        if (active) {
+            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.48f, 0.68f, 0.31f, 1.0f));
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.56f, 0.76f, 0.37f, 1.0f));
+            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.04f, 0.10f, 0.04f, 1.0f));
+        }
+        ImGui::PushID(i);
+        if (ImGui::Button(options[i], ImVec2(buttonWidth, U(52.0f)))) {
+            *selected = i;
+            changed = true;
+        }
+        ImGui::PopID();
+        if (active) ImGui::PopStyleColor(3);
+    }
+    ImGui::PopID();
+    return changed;
+}
+
+static int internal_scale_from_step(int step) {
+    return step < 16 ? step + 1 : 16 + (step - 15) * 4;
+}
+
+static int internal_scale_to_step(int scale) {
+    if (scale <= 16) return scale - 1;
+    return 15 + (scale - 16) / 4;
+}
+
 static void video_tab(PortVideo &v) {
     static const struct { const char *name; int milli; } aspects[] = {{"4:3 (original)", 1333}, {"16:10", 1600}, {"16:9", 1778}, {"21:9", 2389}, {"32:9", 3556}};
     char label[64];
@@ -1382,7 +1423,18 @@ static void video_tab(PortVideo &v) {
     } else {
         snprintf(label, sizeof(label), "%.2fx  (%d x %d)", (float)v.scale / 4.0f, 512 * v.scale / 4, 448 * v.scale / 4);
     }
-    if (ImGui::BeginCombo("Internal resolution", label)) {
+    if (sTouchSettingsUi) {
+        int step = internal_scale_to_step(v.scale);
+        if (step < 0) step = 0;
+        if (step > 19) step = 19;
+        const int shownScale = internal_scale_from_step(step);
+        if (shownScale % 4 == 0) snprintf(label, sizeof(label), "%dx", shownScale / 4);
+        else snprintf(label, sizeof(label), "%.2fx", (float)shownScale / 4.0f);
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        if (ImGui::SliderInt("Internal resolution", &step, 0, 19, label, ImGuiSliderFlags_AlwaysClamp)) {
+            v.scale = internal_scale_from_step(step);
+        }
+    } else if (ImGui::BeginCombo("Internal resolution", label)) {
         for (int q = 1; q <= 32; q++) {
             if (q > 16 && q % 4 != 0) continue;
             if (q % 4 == 0) {
@@ -1416,14 +1468,24 @@ static void video_tab(PortVideo &v) {
     for (int i = 1; i < (int)(sizeof(aspects) / sizeof(aspects[0])); i++) {
         if (abs(aspects[i].milli - v.aspectMilli) < abs(aspects[best].milli - v.aspectMilli)) { best = i; }
     }
-    if (ImGui::BeginCombo("Aspect ratio", aspects[best].name)) {
+    if (sTouchSettingsUi) {
+        const char *choices[sizeof(aspects) / sizeof(aspects[0])];
+        for (int i = 0; i < (int)(sizeof(aspects) / sizeof(aspects[0])); i++) choices[i] = aspects[i].name;
+        if (touch_point_selector("Aspect ratio", choices, (int)(sizeof(aspects) / sizeof(aspects[0])), &best)) {
+            v.aspectMilli = aspects[best].milli;
+        }
+    } else if (ImGui::BeginCombo("Aspect ratio", aspects[best].name)) {
         for (int i = 0; i < (int)(sizeof(aspects) / sizeof(aspects[0])); i++) {
             if (ImGui::Selectable(aspects[i].name, i == best)) { v.aspectMilli = aspects[i].milli; }
         }
         ImGui::EndCombo();
     }
     ImGui::SetItemTooltip("Wider than 4:3 shows more of the fight to the sides. Menus are stretched.");
-    if (ImGui::BeginCombo("2D filtering", v.smooth2d ? "Smooth" : "Sharp (console)")) {
+    if (sTouchSettingsUi) {
+        const char *choices[] = {"Sharp", "Smooth"};
+        int filter = v.smooth2d != 0;
+        if (touch_point_selector("2D filtering", choices, 2, &filter)) v.smooth2d = filter;
+    } else if (ImGui::BeginCombo("2D filtering", v.smooth2d ? "Smooth" : "Sharp (console)")) {
         if (ImGui::Selectable("Sharp (console)", !v.smooth2d)) { v.smooth2d = 0; }
         if (ImGui::Selectable("Smooth", v.smooth2d != 0)) { v.smooth2d = 1; }
         ImGui::EndCombo();
@@ -1496,14 +1558,27 @@ static void video_tab(PortVideo &v) {
     if (sPage == 2) {
     SDL_DisplayID *displays = SDL_GetDisplays(&count);
     if (v.display > count) { v.display = 0; }
-    snprintf(label, sizeof(label), "%s", v.display == 0 ? "Chosen by the desktop" : SDL_GetDisplayName(displays[v.display - 1]));
-    if (ImGui::BeginCombo("Display", label)) {
-        if (ImGui::Selectable("Chosen by the desktop", v.display == 0)) { v.display = 0; }
-        for (int i = 0; i < count; i++) {
-            snprintf(label, sizeof(label), "%d: %s", i + 1, SDL_GetDisplayName(displays[i]));
-            if (ImGui::Selectable(label, v.display == i + 1)) { v.display = i + 1; }
+    if (sTouchSettingsUi) {
+        char displayLabels[32][128];
+        const char *choices[33] = {"Auto"};
+        int displayCount = count < 31 ? count : 31;
+        for (int i = 0; i < displayCount; i++) {
+            SDL_snprintf(displayLabels[i], sizeof(displayLabels[i]), "%d: %s", i + 1, SDL_GetDisplayName(displays[i]));
+            choices[i + 1] = displayLabels[i];
         }
-        ImGui::EndCombo();
+        int selectedDisplay = v.display;
+        if (selectedDisplay < 0 || selectedDisplay > displayCount) selectedDisplay = 0;
+        if (touch_point_selector("Display", choices, displayCount + 1, &selectedDisplay)) v.display = selectedDisplay;
+    } else {
+        snprintf(label, sizeof(label), "%s", v.display == 0 ? "Chosen by the desktop" : SDL_GetDisplayName(displays[v.display - 1]));
+        if (ImGui::BeginCombo("Display", label)) {
+            if (ImGui::Selectable("Chosen by the desktop", v.display == 0)) { v.display = 0; }
+            for (int i = 0; i < count; i++) {
+                snprintf(label, sizeof(label), "%d: %s", i + 1, SDL_GetDisplayName(displays[i]));
+                if (ImGui::Selectable(label, v.display == i + 1)) { v.display = i + 1; }
+            }
+            ImGui::EndCombo();
+        }
     }
     ImGui::SetItemTooltip("Takes effect the next time the game starts.");
     SDL_free(displays);
@@ -1536,8 +1611,11 @@ static void video_tab(PortVideo &v) {
         // on one more picture is drawn between each two. The game itself, its replays and online play are the same.
         static const char *kSmooth[] = { "Off (30, as the console)", "60 pictures a second", "120 pictures a second", "240 pictures a second" };
         int smooth = gsInterp < 0 ? 0 : gsInterp > 3 ? 3 : gsInterp;
-        ImGui::SetNextItemWidth(U(416.0f));
-        if (ImGui::Combo("Smooth motion", &smooth, kSmooth, 4)) {
+        ImGui::SetNextItemWidth(sTouchSettingsUi ? -FLT_MIN : U(416.0f));
+        const bool smoothChanged = sTouchSettingsUi
+            ? ImGui::SliderInt("Smooth motion", &smooth, 0, 3, kSmooth[smooth], ImGuiSliderFlags_AlwaysClamp)
+            : ImGui::Combo("Smooth motion", &smooth, kSmooth, 4);
+        if (smoothChanged) {
             gsInterp = smooth;
             Port_SettingSave("interp", gsInterp);
             Port_SettingsWrite();
@@ -1640,8 +1718,12 @@ static void effects_tab(PortVideo &v) {
             static const char *const amount[2] = {"Full", "Light"};
             int light = (v.fxOff >> 7) & 1;
             ImGui::Indent();
-            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8.0f);
-            if (ImGui::Combo("Weather amount", &light, amount, 2)) { v.fxOff = (v.fxOff & ~128) | (light ? 128 : 0); }
+            if (sTouchSettingsUi) {
+                if (touch_point_selector("Weather amount", amount, 2, &light)) v.fxOff = (v.fxOff & ~128) | (light ? 128 : 0);
+            } else {
+                ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8.0f);
+                if (ImGui::Combo("Weather amount", &light, amount, 2)) { v.fxOff = (v.fxOff & ~128) | (light ? 128 : 0); }
+            }
             ImGui::SetItemTooltip("Light: half of the haze's sprites, a thinner haze; about half of what switching it off gains.");
             ImGui::Unindent();
         }
@@ -2621,6 +2703,7 @@ static void build(void) {
     }
     const bool touchMode = io.MouseSource == ImGuiMouseSource_TouchScreen ||
                             strcmp(SDL_GetPlatform(), "Android") == 0;
+    sTouchSettingsUi = touchMode;
     if (touchMode) {
         io.ConfigFlags |= ImGuiConfigFlags_IsTouchScreen;
         ImGui::GetStyle().TouchExtraPadding = ImVec2(U(10.0f), U(8.0f));
