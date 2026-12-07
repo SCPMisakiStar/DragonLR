@@ -1614,14 +1614,18 @@ static void effects_tab(PortVideo &v) {
         // disk until the control is inactive, or the edit snaps back each frame.
         static int fxReduction = -1;
         if (fxReduction < 0) { fxReduction = Port_Setting("fx_reduction", 100); }
-        ImGui::SliderInt("Combat effect reduction", &fxReduction, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp);
+        if (ImGui::SliderInt("Combat effect reduction", &fxReduction, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp)) {
+            /* Publish the in-memory value immediately; the renderer picks it up
+               on the next emulated frame. Disk writes wait until the drag ends. */
+            Port_SettingSave("fx_reduction", fxReduction);
+        }
         if (ImGui::IsItemDeactivatedAfterEdit()) {
             Port_SettingSave("fx_reduction", fxReduction);
             Port_SettingsWrite();
         } else if (!ImGui::IsItemActive()) {
             fxReduction = Port_Setting("fx_reduction", 100);
         }
-        ImGui::SetItemTooltip("100%% keeps the original frequency of configurable combat effects; lower values reduce their frequency. The change is applied the next time the game starts.");
+        ImGui::SetItemTooltip("100%% keeps the original frequency of configurable combat effects; lower values reduce their frequency immediately.");
         ImGui::Separator();
     }
     for (int i = 0; i < 7; i++) {
