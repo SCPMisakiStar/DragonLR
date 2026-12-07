@@ -115,6 +115,9 @@ static void spec_view_next(void);               // watching a match: the next vi
 void ModsUi_Tab(void);                          // gs/mods_ui.cpp: the settings window's Mods tab
 void ModsUi_Draw(void);                         // ... the script mods' shapes over the picture
 extern "C" int Mods_HudActive(void);            // gs/mods.c: they drew something at the last blank
+bool SkillPanel_Active(void);                   // gs/skill_panel_ui.cpp: the skill panel has something to show
+void SkillPanel_FontWarm(void);                 // ... its font sizes baked (between two frames)
+void SkillPanel_Draw(void);                     // ... the panel over the picture
 static const char *spec_view_name(int view);
 static int sForceTab = -1;                     // BT3_UI_OPEN=<tab>: open at start on that tab (testing)
 static int sCapKind, sCapPlayer, sCapAction;   // waiting for a key (1) or a controller button (2) to bind
@@ -2981,11 +2984,12 @@ static bool frame_build(void) {
     bool saving = save_icon_on(now) && sReady && gUiPresentW > 0 && gUiPresentH > 0;
     bool watched = sReady && Port_NetWatchers() > 0 && !sOpen;  // a player's: who watches the match
     bool mods = sReady && Mods_HudActive();                      // the script mods drew over the picture (gs/mods.c)
+    bool skills = sReady && SkillPanel_Active();                 // the skill panel is shown or sliding out
     meter_count();
     sBuilt = false;
     bool upd = updLine[0] != '\0';
     UiA11y_Frame(sReady && sOpen && !sQuit, !sQuit); // (the screen reader in the windows: ui_a11y.cpp)
-    if (!sReady || (!sOpen && !sQuit && !notice && !overlay && !meter && !names && !bars && !chat && !banner && !saving && !watched && !upd && !mods)) {
+    if (!sReady || (!sOpen && !sQuit && !notice && !overlay && !meter && !names && !bars && !chat && !banner && !saving && !watched && !upd && !mods && !skills)) {
         return false;
     }
     if (sPadHold && sCapKind != 2) { // a binding was taken: the controller works the window again once nothing is held
@@ -3017,6 +3021,7 @@ static bool frame_build(void) {
     ImGui_ImplSDL3_NewFrame();
     ui_scale_apply(); // (the window's size is known from here)
     fonts_apply(); // (a face chosen for the fight panels, between two frames)
+    SkillPanel_FontWarm(); // (the skill panel's font sizes, baked here: the atlas is not locked between frames)
     ImGui::NewFrame();
     // The mouse pointer is hidden over the game's picture and shown with a window of this file that takes the mouse:
     // the settings, the online windows, the question before the game closes, a chat line being typed (setting
@@ -3027,6 +3032,7 @@ static bool frame_build(void) {
     if (bars) {
         bars_draw();
     }
+    SkillPanel_Draw(); // (the skill panel, under the mods' shapes)
     ModsUi_Draw(); // (the script mods' shapes over the picture: gs/mods_ui.cpp)
     if (sOpen) {
         if (sNet) {
