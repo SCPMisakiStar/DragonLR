@@ -1132,6 +1132,21 @@ s32 BtlInput_TestAction(BtlInputChr *chr, s32 id, s32 want) {
         }
         break;
     case 46:
+#ifdef PORT
+        /*
+         * Modern Blaster Wave: use the raw L1 record and its own button counter.
+         * The fetched command word can be filtered in some battle modes, and
+         * BTLC_LOCKON_P is not part of BTLC_FILTER_MASK. Reading recCount keeps
+         * the double-tap detectable without changing the panel's held-L1 logic.
+         */
+        if (Port_GameplayModern() && !chr->injectOn) {
+            if ((chr->input.rec.buttons & BTLB_LOCKON) &&
+                chr->input.recCount.held.n[14] == 1 &&
+                chr->input.recCount.prevSincePress.n[14] < BTL_TAP_FRAMES) {
+                result = 1;
+            }
+        } else
+#endif
         if (BtlInput_IsCmdPressed(chr, BTLC_LOCKON_P)) {
             if (BtlInput_GetCmdPrevFramesSincePress(chr, 22) < BTL_TAP_FRAMES) {
                 result = 1;
