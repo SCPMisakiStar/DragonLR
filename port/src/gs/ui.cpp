@@ -1400,7 +1400,11 @@ static void video_tab(PortVideo &v) {
         // settings file every frame would reset ImGui's temporary edit.
         static int stageQuality = -1;
         if (stageQuality < 0) { stageQuality = Port_Setting("stage_quality", 100); }
-        ImGui::SliderInt("Stage quality", &stageQuality, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp);
+        if (ImGui::SliderInt("Stage quality", &stageQuality, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp)) {
+            /* StgModel_GetQuality reads this setting while drawing the stage,
+               so publish edits immediately; only write the file when dragging ends. */
+            Port_SettingSave("stage_quality", stageQuality);
+        }
         if (ImGui::IsItemDeactivatedAfterEdit()) {
             Port_SettingSave("stage_quality", stageQuality);
             Port_SettingsWrite();
