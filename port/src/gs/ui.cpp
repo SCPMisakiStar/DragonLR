@@ -1379,7 +1379,7 @@ static bool touch_point_selector(const char *label, const char *const *options, 
     ImGui::TextUnformatted(label);
     const float avail = ImGui::GetContentRegionAvail().x;
     const float gap = ImGui::GetStyle().ItemSpacing.x;
-    const int columns = count > 4 ? 3 : count;
+    const int columns = count > 2 ? 2 : count;
     const float buttonWidth = (avail - gap * (float)(columns - 1)) / (float)columns;
     bool changed = false;
     ImGui::PushID(label);
