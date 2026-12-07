@@ -435,7 +435,9 @@ u32 BtlInput_BuildCommands(BtlInputChr *chr, u32 held, u32 prev) {
             cmd |= BTLC_DIR_DOWN | BTLC_BLAST_P;
         }
     }
-    if ((pressed & BTLB_LOCKON) && !BtlInput_UseModernModifier(chr)) {
+    /* Keep the L1 press event in modern mode too: action 46 uses two L1 presses
+       within BTL_TAP_FRAMES for Blaster Wave. The panel can still open on held L1. */
+    if (pressed & BTLB_LOCKON) {
         cmd |= BTLC_LOCKON_P;
     }
     if (pressed & BTLB_DIR_MASK) {
