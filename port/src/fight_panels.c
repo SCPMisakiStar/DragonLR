@@ -66,10 +66,12 @@ extern int Port_FilePath(int ptid, int flid, const char *fname, char *out, int s
 extern int BtlAct_GetCurrent(void GAME_PTR chr);
 extern int BtlInput_IsHeld(void GAME_PTR chr, unsigned mask);
 extern int BattleSide_IsCpu(int side); /* (a side's control word: 2 the computer; read only) */
+extern int Port_GameplayModern(void); /* plat_settings.c: optional modern control layout */
 extern int BtlSuper_GetKiCost(void GAME_PTR chr, int slot);
 extern int BtlSkill_GetBlastCost(void GAME_PTR chr, int slot);
 extern void GAME_PTR BtlChar_GetObj(void GAME_PTR chr);
 #define BTLB_CHARGE 0x200
+#define BTLB_LOCKON 0x4000
 #define OBJ_NAMES 0xBC
 
 /* The name of entry n of a name list (u16 text: lines "xx[&NNN]*...name" after a first character): UTF-8 */
@@ -201,8 +203,12 @@ static void read_side(FpState *st, int side) {
         s->next = i;
     }
     s->action = BtlAct_GetCurrent(chr);
-    s->chargeHeld = BtlInput_IsHeld(chr, BTLB_CHARGE) != 0;
     s->cpu = BattleSide_IsCpu(side) != 0;
+    /* Modern human players open the panel with L1 only while locked on. Classic
+       controls and CPU virtual input keep the original L2 trigger. */
+    s->panelHeld = Port_GameplayModern() && !s->cpu
+                       ? (BtlInput_IsHeld(chr, BTLB_LOCKON) && BtlChar_TestFlag(chr, 5)) != 0
+                       : BtlInput_IsHeld(chr, BTLB_CHARGE) != 0;
     {
         uint8_t GAME_PTR obj = (uint8_t GAME_PTR)BtlChar_GetObj(chr);
         uint32_t at = obj != NULL ? (uint32_t)rd(obj, OBJ_NAMES) : 0;
