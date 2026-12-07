@@ -331,40 +331,47 @@ void HudSkillPanel_Draw(void) {
             rowColor = 128 + (127 * availAnim) / HUD_SKILL_PANEL_ANIM_STEPS;
 
             /*
-             * Approximate a continuous horizontal gradient with narrow 6px
-             * strips. The alpha follows a smooth curve instead of the old
-             * stepped profile, and is mirrored so the solid edge always faces
-             * the outside of the screen for both players.
+             * Lightweight rounded row background: five horizontal bands form
+             * soft corners using only five HUD draws per row. The same shape is
+             * used for both players; only the row's exit motion is mirrored.
              */
             {
+                static const s32 widths[5] = { 184, 192, 198, 192, 184 };
+                static const s32 heights[5] = { 3, 3, 6, 3, 3 };
                 HudSprite rowBg;
-                s32 segment;
-                for (segment = 0; segment < 33; segment++) {
-                    s32 alphaIndex = screenRight ? segment : (32 - segment);
-                    f32 t = (f32)alphaIndex / 32.0f;
-                    f32 smooth = t * t * (3.0f - (2.0f * t));
-                    s32 gradientAlpha = 0x08 + (s32)(0x50 * smooth);
-                    s32 alpha = (gradientAlpha * anim * rowFade) /
-                                (HUD_SKILL_PANEL_ANIM_STEPS * HUD_SKILL_PANEL_EXIT_FRAMES);
+                s32 band;
+                s32 alpha = (0x48 * rowAlpha) / 255;
+                s32 bandY = rowY - 1;
+                for (band = 0; band < 5; band++) {
+                    s32 bandX = x + 9 + ((198 - widths[band]) / 2) + rowOffset;
                     HudSprite_InitPlain(&rowBg, 28, 31, 39, alpha);
-                    HudSprite_SetRect(&rowBg, 0, 6, 0, 18);
-                    HudSprite_Move(&rowBg, x + 9 + segment * 6 + rowOffset, rowY - 1);
+                    HudSprite_SetRect(&rowBg, 0, widths[band], 0, heights[band]);
+                    HudSprite_Move(&rowBg, bandX, bandY);
                     HudSprite_Show(&rowBg, 1);
                     HudSprite_Draw(&rowBg, gHud->res[0], 0);
+                    bandY += heights[band];
                 }
             }
 
             /* Brief gold flash confirms the slot that actually entered the action queue. */
             if (sHudSkillPanelLastUsed[side] == i && sHudSkillPanelUseTimer[side] > 0) {
+                static const s32 widths[5] = { 184, 192, 198, 192, 184 };
+                static const s32 heights[5] = { 3, 3, 6, 3, 3 };
                 HudSprite rowHighlight;
                 s32 pulseAlpha = (0x38 * anim) / HUD_SKILL_PANEL_ANIM_STEPS;
+                s32 band;
+                s32 bandY = rowY - 1;
                 pulseAlpha += (sHudSkillPanelUseTimer[side] & 7) * 3;
                 pulseAlpha = (pulseAlpha * rowFade) / HUD_SKILL_PANEL_EXIT_FRAMES;
-                HudSprite_InitPlain(&rowHighlight, 0xB0, 0x82, 0x36, pulseAlpha);
-                HudSprite_SetRect(&rowHighlight, 0, 198, 0, 18);
-                HudSprite_Move(&rowHighlight, x + 9 + rowOffset, rowY - 1);
-                HudSprite_Show(&rowHighlight, 1);
-                HudSprite_Draw(&rowHighlight, gHud->res[0], 0);
+                for (band = 0; band < 5; band++) {
+                    s32 bandX = x + 9 + ((198 - widths[band]) / 2) + rowOffset;
+                    HudSprite_InitPlain(&rowHighlight, 0xB0, 0x82, 0x36, pulseAlpha);
+                    HudSprite_SetRect(&rowHighlight, 0, widths[band], 0, heights[band]);
+                    HudSprite_Move(&rowHighlight, bandX, bandY);
+                    HudSprite_Show(&rowHighlight, 1);
+                    HudSprite_Draw(&rowHighlight, gHud->res[0], 0);
+                    bandY += heights[band];
+                }
             }
 
             /*
