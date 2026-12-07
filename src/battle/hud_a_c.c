@@ -325,41 +325,65 @@ void HudSkillPanel_Draw(void) {
             rowColor = 128 + (127 * availAnim) / HUD_SKILL_PANEL_ANIM_STEPS;
 
             /*
-             * Lightweight rounded row background: five horizontal bands form
-             * soft corners using only five HUD draws per row. The same shape is
-             * used for both players; only the row's exit motion is mirrored.
+             * Blast rows use green and Skill rows use red. Ultimate uses the
+             * friend's orange-to-yellow design, drawn as a thin border plus
+             * twelve color bands so no PNG alpha/texture transfer is needed.
              */
             {
-                static const s32 widths[5] = { 184, 192, 198, 192, 184 };
-                static const s32 heights[5] = { 3, 3, 6, 3, 3 };
                 HudSprite rowBg;
-                s32 band;
                 s32 alpha = (0x48 * rowAlpha) / 255;
-                s32 bgR = 28;
-                s32 bgG = 31;
-                s32 bgB = 39;
-                s32 bandY = rowY - 1;
-
-                /* Blast rows use a muted green; skill rows use a muted red.
-                 * Keep Ultimate neutral for the user's separate R1 treatment. */
-                if (slot == 2 || slot == 3) {
-                    bgR = 22;
-                    bgG = 48;
-                    bgB = 29;
-                } else if (slot == 0 || slot == 1) {
-                    bgR = 55;
-                    bgG = 25;
-                    bgB = 29;
-                }
-
-                for (band = 0; band < 5; band++) {
-                    s32 bandX = x + 9 + ((198 - widths[band]) / 2) + rowOffset;
-                    HudSprite_InitPlain(&rowBg, bgR, bgG, bgB, alpha);
-                    HudSprite_SetRect(&rowBg, 0, widths[band], 0, heights[band]);
-                    HudSprite_Move(&rowBg, bandX, bandY);
+                if (slot == 4) {
+                    s32 outerX = x + 9 + rowOffset;
+                    s32 outerY = rowY - 1;
+                    s32 outerAlpha = (0xD0 * rowAlpha) / 255;
+                    s32 strip;
+                    HudSprite_InitPlain(&rowBg, 205, 205, 205, outerAlpha);
+                    HudSprite_SetRect(&rowBg, 0, 198, 0, 18);
+                    HudSprite_Move(&rowBg, outerX, outerY);
                     HudSprite_Show(&rowBg, 1);
                     HudSprite_Draw(&rowBg, gHud->res[0], 0);
-                    bandY += heights[band];
+
+                    for (strip = 0; strip < 12; strip++) {
+                        s32 stripX = outerX + 1 + (196 * strip) / 12;
+                        s32 stripRight = outerX + 1 + (196 * (strip + 1)) / 12;
+                        s32 t = (strip * 255) / 11;
+                        s32 red = 207 + (48 * t) / 255;
+                        s32 green = 69 + (116 * t) / 255;
+                        s32 blue = 12 - (2 * t) / 255;
+                        HudSprite_InitPlain(&rowBg, red, green, blue, rowAlpha);
+                        HudSprite_SetRect(&rowBg, 0, stripRight - stripX, 0, 16);
+                        HudSprite_Move(&rowBg, stripX, outerY + 1);
+                        HudSprite_Show(&rowBg, 1);
+                        HudSprite_Draw(&rowBg, gHud->res[0], 0);
+                    }
+                } else {
+                    static const s32 widths[5] = { 184, 192, 198, 192, 184 };
+                    static const s32 heights[5] = { 3, 3, 6, 3, 3 };
+                    s32 bgR = 28;
+                    s32 bgG = 31;
+                    s32 bgB = 39;
+                    s32 bandY = rowY - 1;
+                    s32 band;
+
+                    if (slot == 2 || slot == 3) {
+                        bgR = 22;
+                        bgG = 48;
+                        bgB = 29;
+                    } else if (slot == 0 || slot == 1) {
+                        bgR = 55;
+                        bgG = 25;
+                        bgB = 29;
+                    }
+
+                    for (band = 0; band < 5; band++) {
+                        s32 bandX = x + 9 + ((198 - widths[band]) / 2) + rowOffset;
+                        HudSprite_InitPlain(&rowBg, bgR, bgG, bgB, alpha);
+                        HudSprite_SetRect(&rowBg, 0, widths[band], 0, heights[band]);
+                        HudSprite_Move(&rowBg, bandX, bandY);
+                        HudSprite_Show(&rowBg, 1);
+                        HudSprite_Draw(&rowBg, gHud->res[0], 0);
+                        bandY += heights[band];
+                    }
                 }
             }
 
