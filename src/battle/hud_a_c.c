@@ -196,7 +196,6 @@ static void HudSkillPanel_DrawR1Badge(s32 x, s32 y, s32 alpha) {
 #endif
 }
 
-/* Draws the modern skill panel with a short slide/fade and per-entry availability transitions. */
 /* Small animated lightning marks over the Ultimate gradient when it is usable. */
 static void HudSkillPanel_DrawUltimateLightning(s32 x, s32 y, s32 alpha, s32 phase) {
 #ifdef PORT
@@ -230,6 +229,7 @@ static void HudSkillPanel_DrawUltimateLightning(s32 x, s32 y, s32 alpha, s32 pha
 #endif
 }
 
+/* Draws the modern skill panel with a short slide/fade and per-entry availability transitions. */
 void HudSkillPanel_Draw(void) {
 #ifdef PORT
     s32 side;
