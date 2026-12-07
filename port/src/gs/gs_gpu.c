@@ -1453,8 +1453,15 @@ static int time_probe_on(void) {
    how many pixels are filled (draw and state costs, vertex work, the passes); the difference to gpu-alone is the fill.
    That frame's picture is wrong on purpose. Kind 2 (gpu-lab-nodraw) skips every draw call but keeps the render passes,
    their loads and stores: what is left is the cost of the passes themselves. */
-static int lab_frame(void) { /* 1: scissors cut to one pixel (frame 25 of 30); 2: no draw call at all, the passes kept (frame 20) */
-    return time_probe_on() ? (gGsFrame % 30 == 25 ? 1 : gGsFrame % 30 == 20 ? 2 : 0) : 0;
+static int lab_frame(void) { /* 1: scissors cut to one pixel (frame 25 of 30); 2: no draw call at all, the passes kept (frame 20);
+                                3: as 2 and no pass loads or stores its attachments (frame 10): what is left is the fixed cost of a pass */
+    return time_probe_on() ? (gGsFrame % 30 == 25 ? 1 : gGsFrame % 30 == 20 ? 2 : gGsFrame % 30 == 10 ? 3 : 0) : 0;
+}
+static void lab_dontcare(SDL_GPUColorTargetInfo *c, int n, SDL_GPUDepthStencilTargetInfo *d) {
+    int i;
+    if (lab_frame() != 3) { return; }
+    for (i = 0; i < n; i++) { c[i].load_op = SDL_GPU_LOADOP_DONT_CARE; c[i].store_op = SDL_GPU_STOREOP_DONT_CARE; }
+    d->load_op = SDL_GPU_LOADOP_DONT_CARE; d->store_op = SDL_GPU_STOREOP_DONT_CARE;
 }
 static unsigned sDiscardN, sClearAreaN; /* passes that skipped the depth store / cleared only an area, in 30 frames */
 static uint64_t sAloneNs, sAloneSubmitNs;
@@ -2306,10 +2313,12 @@ static void vk_frame_end(void) {
                     char area[32];
                     snprintf(area, sizeof(area), "%dx%d", (areaW[d->target] + 63) & ~63, (areaH[d->target] + 63) & ~63);
                     SDL_SetHint("BT3_VULKAN_RENDER_AREA", area);
+                    lab_dontcare(cts, 2, &dt);
                     BT3_API_CALL(7, pass = SDL_BeginGPURenderPass(cmd, cts, 2, &dt));
                     SDL_ResetHint("BT3_VULKAN_RENDER_AREA");
                     sClearAreaN++;
                 } else {
+                    lab_dontcare(cts, 2, &dt);
                     BT3_API_CALL(7, pass = SDL_BeginGPURenderPass(cmd, cts, 2, &dt));
                 }
                 stat[9]++;
@@ -2372,6 +2381,7 @@ static void vk_frame_end(void) {
                     sPassN[kind]++;
                     sPassPixels[kind] += limit ? (unsigned long long)((areaW[d->target] + 63) & ~63) * (unsigned long long)((areaH[d->target] + 63) & ~63) : full;
                 }
+                lab_dontcare(cts, 2, &dt);
                 BT3_API_CALL(7, pass = SDL_BeginGPURenderPass(cmd, cts, 2, &dt));
                 if (limit) { SDL_ResetHint("BT3_VULKAN_RENDER_AREA"); }
                 stat[9]++;
@@ -2502,7 +2512,7 @@ static void vk_frame_end(void) {
         }
         if (d->vu) {
             stat[7]++;
-            if (lab_frame() != 2) { BT3_API_CALL(4, SDL_DrawGPUIndexedPrimitives(pass, d->count, 1, d->first, 0, sVuStorageOn ? d->uniform : 0)); }
+            if ((lab_frame() & 2) == 0) { BT3_API_CALL(4, SDL_DrawGPUIndexedPrimitives(pass, d->count, 1, d->first, 0, sVuStorageOn ? d->uniform : 0)); }
         } else if (split) {
             /* inside the part read later with the byte, the rest of its scissor without: four bands around it */
             const int16_t *r = sAuxNeed[n];
@@ -2515,7 +2525,7 @@ static void vk_frame_end(void) {
             BT3_API_CALL(5, SDL_SetGPUScissor(pass, &in));
             stat[6]++;
             stat[7]++;
-            if (lab_frame() != 2) { BT3_API_CALL(4, SDL_DrawGPUPrimitives(pass, d->count, 1, d->first, 0)); }
+            if ((lab_frame() & 2) == 0) { BT3_API_CALL(4, SDL_DrawGPUPrimitives(pass, d->count, 1, d->first, 0)); }
             lastPipe = pipe_no_aux(pipe);
             BT3_API_CALL(0, SDL_BindGPUGraphicsPipeline(pass, pipe_ptr(lastPipe)));
             for (b = 0; b < 4; b++) {
@@ -2523,13 +2533,13 @@ static void vk_frame_end(void) {
                     BT3_API_CALL(5, SDL_SetGPUScissor(pass, &out[b]));
                     stat[6]++;
                     stat[7]++;
-                    if (lab_frame() != 2) { BT3_API_CALL(4, SDL_DrawGPUPrimitives(pass, d->count, 1, d->first, 0)); }
+                    if ((lab_frame() & 2) == 0) { BT3_API_CALL(4, SDL_DrawGPUPrimitives(pass, d->count, 1, d->first, 0)); }
                 }
             }
             haveScissor = 0;
         } else {
             stat[7]++;
-            if (lab_frame() != 2) { BT3_API_CALL(4, SDL_DrawGPUPrimitives(pass, d->count, 1, d->first, 0)); }
+            if ((lab_frame() & 2) == 0) { BT3_API_CALL(4, SDL_DrawGPUPrimitives(pass, d->count, 1, d->first, 0)); }
         }
     }
     if (pass != NULL) {
@@ -2686,7 +2696,7 @@ static void vk_frame_end(void) {
             }
             SDL_ReleaseGPUFence(sDev, f);
             fprintf(stderr, "%s: frame %u: %.2f ms from submit to the chip's end (submit call %.2f ms, %s at its return)\n",
-                    lab_frame() == 1 ? "gpu-lab (scissors cut to 1 pixel)" : lab_frame() == 2 ? "gpu-lab-nodraw (no draw calls, passes kept)" : "gpu-alone", (unsigned)gGsFrame, (double)(gpu_now() - t0) / 1e6, (double)submitNs / 1e6, done ? "chip already done: so at most this" : "chip still working");
+                    lab_frame() == 1 ? "gpu-lab (scissors cut to 1 pixel)" : lab_frame() == 2 ? "gpu-lab-nodraw (no draw calls, passes kept)" : lab_frame() == 3 ? "gpu-lab-nopass (no draws, no attachment loads/stores)" : "gpu-alone", (unsigned)gGsFrame, (double)(gpu_now() - t0) / 1e6, (double)submitNs / 1e6, done ? "chip already done: so at most this" : "chip still working");
         }
         { extern void Port_LagMark(int what); Port_LagMark('S'); }
     } else if ((apiLog || GS_VERBOSE_ENABLED) && gGsFrame % 30 == 0) {
