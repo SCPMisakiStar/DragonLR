@@ -125,6 +125,7 @@ GL_FUNCS(GL_DECL)
 #define GL_LINES 0x0001
 #define GL_TRIANGLES 0x0004
 #define GL_UNSIGNED_BYTE 0x1401
+#define GL_UNSIGNED_SHORT 0x1403
 #define GL_FLOAT 0x1406
 #define GL_RED 0x1903
 #define GL_COLOR 0x1800
@@ -387,6 +388,8 @@ static SDL_GLContext sCtx;
 static GLuint sMainProg[9]; /* gs.vert / vu0 / vu4 / vu6 + gs.frag; 4..7: the same with gsnz.frag (key bit 23); 8: gs.vert + gswb.frag (bit 25) */
 static GLuint sOutlineProg, sKeyProg, sDclutProg, sPresentProg;
 static GLuint sVaoGs, sVaoVu, sVboGs, sVboVu, sIboVu;
+static uint16_t *sVuIdx16; /* compact per-frame index stream when all VU vertices fit */
+static int sVuIndex16;
 static GLuint sSamplers[16];
 static GLuint sWhite;
 static GLuint sUboU, sUboParams;
@@ -859,6 +862,9 @@ static int gl_init(void) {
         glEnableVertexAttribArray((GLuint)i);
         glVertexAttribPointer((GLuint)i, 4, GL_FLOAT, GL_FALSE, 48, (void *)(uintptr_t)(i * 16));
     }
+    /* GLES supports 16-bit element indices. Keep a reusable conversion buffer so ordinary battle frames
+       upload half as much index data when their VU vertex stream fits in 16 bits. */
+    sVuIdx16 = (uint16_t *)malloc((size_t)MAX_VU_IDX * sizeof(uint16_t));
     glGenBuffers(1, &sIboVu); /* the triangles' indices (gsVuIdx); the binding is part of the vertex array's state */
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, sIboVu);
     glBufferData(GL_ELEMENT_ARRAY_BUFFER, MAX_VU_IDX * sizeof(uint32_t), NULL, GL_STREAM_DRAW);
@@ -1073,9 +1079,20 @@ static void frame_end(void) {
         glBindBuffer(GL_ARRAY_BUFFER, sVboVu);
         glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(gsVuVertCount * 48), gsVuVerts, GL_STREAM_DRAW);
     }
+    sVuIndex16 = gsVuVertCount <= 65536u && sVuIdx16 != NULL;
     if (gsVuIdxCount != 0) {
+        const void *indices = gsVuIdx;
+        size_t indexBytes = sizeof(uint32_t);
+        uint32_t k;
+        if (sVuIndex16) {
+            for (k = 0; k < gsVuIdxCount; k++) {
+                sVuIdx16[k] = (uint16_t)gsVuIdx[k];
+            }
+            indices = sVuIdx16;
+            indexBytes = sizeof(uint16_t);
+        }
         glBindVertexArray(sVaoVu);
-        glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)(gsVuIdxCount * sizeof(uint32_t)), gsVuIdx, GL_STREAM_DRAW);
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)((size_t)gsVuIdxCount * indexBytes), indices, GL_STREAM_DRAW);
         glBindVertexArray(0);
     }
     for (i = 0; i < 2; i++) {
@@ -1236,7 +1253,8 @@ static void frame_end(void) {
         if (d->blendc != lastBlendc) { glBlendColor(d->blendc, d->blendc, d->blendc, d->blendc); lastBlendc = d->blendc; }
         set_scissor(d->scissor);
         if (d->vu) {
-            glDrawElements(GL_TRIANGLES, (GLsizei)d->count, GL_UNSIGNED_INT, (const void *)(uintptr_t)(d->first * sizeof(uint32_t)));
+            glDrawElements(GL_TRIANGLES, (GLsizei)d->count, sVuIndex16 ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT,
+                           (const void *)(uintptr_t)(d->first * (sVuIndex16 ? sizeof(uint16_t) : sizeof(uint32_t))));
         } else {
             glDrawArrays(sPipes[d->pipeline].topo == 0 ? GL_TRIANGLES : sPipes[d->pipeline].topo == 1 ? GL_LINES : GL_POINTS, (GLint)d->first, (GLsizei)d->count);
         }
