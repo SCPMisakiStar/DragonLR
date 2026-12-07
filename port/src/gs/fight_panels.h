@@ -34,7 +34,7 @@ typedef struct FpSide {
     int poweredUp;
     int comboHits, comboDamage, comboTimer; /* the combo this side is landing on the other */
     int action;       /* the active fighter's action (0x37: charging ki) */
-    int chargeHeld;   /* the charge button (BTLB_CHARGE) is held */
+    int panelHeld;    /* modern human: L1 while locked on; classic / CPU: L2 */
     int cpu;          /* the side is played by the computer (BattleSide_IsCpu) */
     FpMove moves[FP_MOVES];
     /* what the game's HUD was given for this side (src/battle/hud_*.c, Port_HudFeed): */
