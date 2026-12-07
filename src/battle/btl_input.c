@@ -51,23 +51,43 @@ extern s32 BtlChar_TestFlag(BtlInputChr *chr, s32 bit);
  */
 static s32 sModernPanelSession[2];
 
+/* Update the session from raw sampled buttons, before battle input filters run. */
+static void BtlInput_UpdateModernPanelSession(BtlInputChr *chr, u32 held) {
+#ifdef PORT
+    s32 pad;
+
+    if (chr->injectOn) {
+        return;
+    }
+    pad = chr->pad;
+    if (pad < 0 || pad >= 2) {
+        return;
+    }
+    if (!Port_GameplayModern() || !(held & BTLB_LOCKON)) {
+        sModernPanelSession[pad] = 0;
+        return;
+    }
+    if (BtlChar_TestFlag(chr, 5)) {
+        sModernPanelSession[pad] = 1;
+    }
+#else
+    (void)chr;
+    (void)held;
+#endif
+}
+
+/* Read the latched session without letting filtered input clear it mid-technique. */
 static s32 BtlInput_IsModernPanelInput(BtlInputChr *chr, u32 held) {
 #ifdef PORT
     s32 pad;
 
+    (void)held;
     if (chr->injectOn || !Port_GameplayModern()) {
         return 0;
     }
     pad = chr->pad;
     if (pad < 0 || pad >= 2) {
         return 0;
-    }
-    if (!(held & BTLB_LOCKON)) {
-        sModernPanelSession[pad] = 0;
-        return 0;
-    }
-    if (BtlChar_TestFlag(chr, 5)) {
-        sModernPanelSession[pad] = 1;
     }
     return sModernPanelSession[pad];
 #else
@@ -313,6 +333,8 @@ u32 BtlInput_BuildCommands(BtlInputChr *chr, u32 held, u32 prev) {
     u32 rawPressed = held & ~prev;
     u32 released;
     u32 pressed;
+
+    BtlInput_UpdateModernPanelSession(chr, held);
 
     /*
      * When the modern panel owns the controls, translate the raw button presses
