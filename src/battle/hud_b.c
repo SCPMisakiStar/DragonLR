@@ -950,6 +950,42 @@ void HudGauge_DrawAura(HudBGroup *node) {
 #endif
 }
 
+/*
+ * Draw independent copies of the original aura sparks over the modern Ultimate row.
+ * The source sprites keep their own animation/UVs; only the copies are repositioned,
+ * so the fighter's native aura is never moved or recoloured.
+ */
+void HudGauge_DrawPanelSparks(s32 x, s32 y, s32 alpha, s32 phase) {
+#ifdef PORT
+    static const s16 posX[8] = { 12, 38, 62, 88, 112, 138, 164, 184 };
+    static const s16 posY[8] = { 1, 8, 3, 10, 0, 7, 2, 9 };
+    static const s16 sizes[8] = { 15, 11, 17, 12, 16, 11, 17, 13 };
+    s32 i;
+
+    if (gHudGauge == NULL || gHudGauge->res == NULL || gHudGauge->spr == NULL) {
+        return;
+    }
+
+    for (i = 0; i < 8; i++) {
+        HudBSprite spark = gHudGauge->spr[53 + ((i + (phase / 5)) % 10)];
+        s32 size = sizes[i];
+        s32 drift = ((phase + i * 7) % 5) - 2;
+        s32 sparkAlpha = (alpha * ((i % 3) == 0 ? 0x80 : 0x68)) / 0x80;
+
+        HudSprite_SetRect(&spark, 0, size, 0, size);
+        HudSprite_Move(&spark, x + posX[i] + drift, y + posY[i] - drift);
+        HudSprite_SetColor(&spark, 0x80, 0x80, 0x80, sparkAlpha);
+        HudSprite_Show(&spark, 1);
+        HudSprite_Draw(&spark, gHudGauge->res, 1);
+    }
+#else
+    (void)x;
+    (void)y;
+    (void)alpha;
+    (void)phase;
+#endif
+}
+
 /* Draw of node 2: the bars-in-reserve markers. */
 void HudGauge_DrawHpBarCount(HudBGroup *node) {
     u32 i;
