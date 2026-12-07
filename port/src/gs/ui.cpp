@@ -1396,11 +1396,16 @@ static void video_tab(PortVideo &v) {
     }
     ImGui::SetItemTooltip("How finely the game is drawn. 1x is the PlayStation 2's own resolution.\nQuarter-step scales from 0.25x to 4x are available, followed by the original 5x to 8x options. Below 1x uses less video memory but looks less sharp.");
     {
-        int stageQuality = Port_Setting("stage_quality", 100);
+        // Keep the value while the slider is being dragged. Reloading it from the
+        // settings file every frame would reset ImGui's temporary edit.
+        static int stageQuality = -1;
+        if (stageQuality < 0) { stageQuality = Port_Setting("stage_quality", 100); }
         ImGui::SliderInt("Stage quality", &stageQuality, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp);
         if (ImGui::IsItemDeactivatedAfterEdit()) {
             Port_SettingSave("stage_quality", stageQuality);
             Port_SettingsWrite();
+        } else if (!ImGui::IsItemActive()) {
+            stageQuality = Port_Setting("stage_quality", 100);
         }
         ImGui::SetItemTooltip("Reduces the visual detail of stages progressively. It does not change collisions or combat logic.");
     }
@@ -1605,13 +1610,18 @@ static void effects_tab(PortVideo &v) {
     };
     if (sPage == 0) {
     {
-        int fxReduction = Port_Setting("fx_reduction", 100);
+        // Keep the value while the slider is being dragged; don't reload it from
+        // disk until the control is inactive, or the edit snaps back each frame.
+        static int fxReduction = -1;
+        if (fxReduction < 0) { fxReduction = Port_Setting("fx_reduction", 100); }
         ImGui::SliderInt("Combat effect reduction", &fxReduction, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp);
         if (ImGui::IsItemDeactivatedAfterEdit()) {
             Port_SettingSave("fx_reduction", fxReduction);
             Port_SettingsWrite();
+        } else if (!ImGui::IsItemActive()) {
+            fxReduction = Port_Setting("fx_reduction", 100);
         }
-        ImGui::SetItemTooltip("100%% keeps the original frequency of configurable combat effects; lower values reduce their frequency.");
+        ImGui::SetItemTooltip("100%% keeps the original frequency of configurable combat effects; lower values reduce their frequency. The change is applied the next time the game starts.");
         ImGui::Separator();
     }
     for (int i = 0; i < 7; i++) {
