@@ -156,29 +156,21 @@ static s32 HudSkillPanel_DrawButtonIcon(BtlTechChr *chr, s32 command, s32 x, s32
 /* Draw the R1 command as a compact native-HUD badge, without an external texture. */
 static void HudSkillPanel_DrawR1Badge(s32 x, s32 y, s32 alpha) {
 #ifdef PORT
-    s32 row;
+    static const s32 widths[3] = { 17, 23, 23 };
+    static const s32 heights[3] = { 3, 12, 3 };
     HudSprite strip;
+    s32 band;
+    s32 bandY = y;
 
-    /* Layered horizontal strips create the rounded silhouette and its subtle grey rim. */
-    for (row = 0; row < 18; row++) {
-        s32 outerWidth = (row == 0 || row == 17) ? 22 :
-                         (row == 1 || row == 16) ? 26 : 31;
-        s32 outerX = x + (31 - outerWidth) / 2;
-        HudSprite_InitPlain(&strip, 92, 95, 102, alpha);
-        HudSprite_SetRect(&strip, 0, outerWidth, 0, 1);
-        HudSprite_Move(&strip, outerX, y + row);
+    /* Compact dark R1 badge: no outer grey rim, with a subtle rounded silhouette. */
+    for (band = 0; band < 3; band++) {
+        s32 bandX = x + (23 - widths[band]) / 2;
+        HudSprite_InitPlain(&strip, 22, 22, 24, alpha);
+        HudSprite_SetRect(&strip, 0, widths[band], 0, heights[band]);
+        HudSprite_Move(&strip, bandX, bandY);
         HudSprite_Show(&strip, 1);
         HudSprite_Draw(&strip, gHud->res[0], 0);
-
-        if (row >= 1 && row <= 16) {
-            s32 innerWidth = (row == 1 || row == 16) ? 22 : 26;
-            s32 innerX = x + (31 - innerWidth) / 2;
-            HudSprite_InitPlain(&strip, 22, 22, 24, alpha);
-            HudSprite_SetRect(&strip, 0, innerWidth, 0, 1);
-            HudSprite_Move(&strip, innerX, y + row);
-            HudSprite_Show(&strip, 1);
-            HudSprite_Draw(&strip, gHud->res[0], 0);
-        }
+        bandY += heights[band];
     }
 
     {
@@ -191,7 +183,7 @@ static void HudSkillPanel_DrawR1Badge(s32 x, s32 y, s32 alpha) {
         Font_SetColorRGBA(255, 255, 255, alpha);
         Font_SetShadowMode(2);
         Font_SetShadowColorRGBA(0, 0, 0, alpha);
-        Font_PrintAt(x + 15, y + 2, label);
+        Font_PrintAt(x + 11, y + 2, label);
         Font_PopStyle();
         Font_Flush(font);
     }
@@ -422,8 +414,8 @@ void HudSkillPanel_Draw(void) {
                 }
 
                 if (slot == 4) {
-                    s32 badgeX = screenRight ? x + 176 : x + 9;
-                    HudSkillPanel_DrawR1Badge(badgeX + rowOffset, rowY + 1,
+                    s32 badgeX = screenRight ? x + 184 : x + 9;
+                    HudSkillPanel_DrawR1Badge(badgeX + rowOffset, rowY + 2,
                                               (rowAlpha * rowColor) / 255);
                 } else if (!HudSkillPanel_DrawButtonIcon(chr, sHudSkillButtonBits[slot],
                                                          iconX + rowOffset, rowY + 1,
