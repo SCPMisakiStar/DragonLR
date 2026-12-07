@@ -39,22 +39,55 @@ extern f32 fabsf(f32 x);
 /* Declared here and not taken from other modules' headers. */
 extern s32 BtlChar_TestFlag(BtlInputChr *chr, s32 bit);
 
-/* Modern controls use L1 as a technique modifier only while a target is locked on. */
-static s32 BtlInput_UseModernModifier(BtlInputChr *chr) {
+/*
+ * Modern L1 modifier session.
+ *
+ * A technique can temporarily clear the game's lock-on flag while its
+ * animation is running. Keep the modifier session alive for the duration
+ * of the same L1 hold, so L1 + Triangle (and the other modern mappings)
+ * still reach the technique input handlers while the panel is hidden.
+ * Releasing L1 ends the session; the panel itself still decides visibility
+ * using the real lock-on flag and its separate HUD lockout.
+ */
+static s32 sModernPanelSession[2];
+
+static s32 BtlInput_IsModernPanelInput(BtlInputChr *chr, u32 held) {
 #ifdef PORT
-    return Port_GameplayModern() && BtlChar_TestFlag(chr, 5);
+    s32 pad;
+
+    if (chr->injectOn || !Port_GameplayModern()) {
+        return 0;
+    }
+    pad = chr->pad;
+    if (pad < 0 || pad >= 2) {
+        return 0;
+    }
+    if (!(held & BTLB_LOCKON)) {
+        sModernPanelSession[pad] = 0;
+        return 0;
+    }
+    if (BtlChar_TestFlag(chr, 5)) {
+        sModernPanelSession[pad] = 1;
+    }
+    return sModernPanelSession[pad];
 #else
     (void)chr;
+    (void)held;
     return 0;
 #endif
 }
 
-/* The modern panel owns the four face buttons and R1 only while L1 is held
-   during lock-on. Injected CPU input keeps its original virtual controls. */
-static s32 BtlInput_IsModernPanelInput(BtlInputChr *chr, u32 held) {
+/* Modern mode reserves L2 for Ki while lock-on is active, or while an
+   already-open L1 modifier session continues through a technique animation. */
+static s32 BtlInput_UseModernModifier(BtlInputChr *chr, u32 held) {
 #ifdef PORT
-    return !chr->injectOn && Port_GameplayModern() && BtlChar_TestFlag(chr, 5) &&
-           (held & BTLB_LOCKON);
+    if (!Port_GameplayModern()) {
+        return 0;
+    }
+    if (BtlChar_TestFlag(chr, 5)) {
+        return 1;
+    }
+    return BtlInput_IsModernPanelInput(chr, held);
 #else
     (void)chr;
     (void)held;
@@ -351,7 +384,7 @@ u32 BtlInput_BuildCommands(BtlInputChr *chr, u32 held, u32 prev) {
      * available for Ki charging and its other original uses.
      */
     if (held & BTLB_CHARGE) {
-        if (!BtlInput_UseModernModifier(chr)) {
+        if (!BtlInput_UseModernModifier(chr, held)) {
             if (pressed & BTLB_BLAST) {
                 if (held & BTLB_DOWN) {
                     cmd |= BTLC_CHARGE_BLAST_D;
@@ -380,7 +413,7 @@ u32 BtlInput_BuildCommands(BtlInputChr *chr, u32 held, u32 prev) {
      * The old virtual CHARGE mapping is retained for CPU fighters.
      */
     if (!BtlInput_IsModernPanelInput(chr, held) &&
-        BtlInput_UseModernModifier(chr) && chr->injectOn && (held & BTLB_CHARGE)) {
+        BtlInput_UseModernModifier(chr, held) && chr->injectOn && (held & BTLB_CHARGE)) {
         /* AI virtual pad: preserve its original L2 + Triangle / Circle commands. */
         if (pressed & BTLB_BLAST) {
             if (held & BTLB_DOWN) {
