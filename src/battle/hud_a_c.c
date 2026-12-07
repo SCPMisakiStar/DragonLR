@@ -136,8 +136,8 @@ static s32 HudSkillPanel_DrawButtonIcon(BtlTechChr *chr, s32 command, s32 x, s32
      * white tint as the native HUD, applying the row's current alpha.
      */
     HudSprite_SetColor((HudSprite *)&iconSpr, 0x80, 0x80, 0x80, alpha);
-    /* Fit the native 32px icon into the panel's compact 18px command row. */
-    HudSprite_SetRect((HudSprite *)&iconSpr, 0, 18, 0, 18);
+    /* Scale the native icon with the panel's 10% size increase. */
+    HudSprite_SetRect((HudSprite *)&iconSpr, 0, 20, 0, 20);
     HudSprite_Move((HudSprite *)&iconSpr, x, y);
     HudSprite_Show((HudSprite *)&iconSpr, 1);
     HudPrompt_ClearIconMark(iconSpr.tex);
@@ -160,19 +160,19 @@ static void HudSkillPanel_DrawR1Badge(s32 x, s32 y, s32 alpha) {
     HudSprite strip;
 
     /* Layered horizontal strips create the rounded silhouette and its subtle grey rim. */
-    for (row = 0; row < 16; row++) {
-        s32 outerWidth = (row == 0 || row == 15) ? 20 :
-                         (row == 1 || row == 14) ? 24 : 28;
-        s32 outerX = x + (28 - outerWidth) / 2;
+    for (row = 0; row < 18; row++) {
+        s32 outerWidth = (row == 0 || row == 17) ? 22 :
+                         (row == 1 || row == 16) ? 26 : 31;
+        s32 outerX = x + (31 - outerWidth) / 2;
         HudSprite_InitPlain(&strip, 92, 95, 102, alpha);
         HudSprite_SetRect(&strip, 0, outerWidth, 0, 1);
         HudSprite_Move(&strip, outerX, y + row);
         HudSprite_Show(&strip, 1);
         HudSprite_Draw(&strip, gHud->res[0], 0);
 
-        if (row >= 1 && row <= 14) {
-            s32 innerWidth = (row == 1 || row == 14) ? 20 : 24;
-            s32 innerX = x + (28 - innerWidth) / 2;
+        if (row >= 1 && row <= 16) {
+            s32 innerWidth = (row == 1 || row == 16) ? 22 : 26;
+            s32 innerX = x + (31 - innerWidth) / 2;
             HudSprite_InitPlain(&strip, 22, 22, 24, alpha);
             HudSprite_SetRect(&strip, 0, innerWidth, 0, 1);
             HudSprite_Move(&strip, innerX, y + row);
@@ -186,12 +186,12 @@ static void HudSkillPanel_DrawR1Badge(s32 x, s32 y, s32 alpha) {
         static u16 label[3] = { 'R', '1', 0 };
         Font_PushStyle();
         Font_SetFlags(1);
-        Font_SetScale(0.58f);
+        Font_SetScale(0.638f);
         Font_SetAlign(1);
         Font_SetColorRGBA(255, 255, 255, alpha);
         Font_SetShadowMode(2);
         Font_SetShadowColorRGBA(0, 0, 0, alpha);
-        Font_PrintAt(x + 14, y + 2, label);
+        Font_PrintAt(x + 15, y + 2, label);
         Font_PopStyle();
         Font_Flush(font);
     }
@@ -281,17 +281,17 @@ void HudSkillPanel_Draw(void) {
          * it reaches its normal edge-aligned position.
          */
         screenRight = HUD_SKILL_SCREEN(side);
-        x = screenRight ? (512 - 188) : -8;
+        x = screenRight ? (512 - 207) : -9;
         x += (screenRight ? 1 : -1) *
-             (188 * (HUD_SKILL_PANEL_ANIM_STEPS - anim)) /
+             (207 * (HUD_SKILL_PANEL_ANIM_STEPS - anim)) /
              HUD_SKILL_PANEL_ANIM_STEPS;
-        y = 448 - 120;
+        y = 448 - 132;
 
         BtlMenu_SetScript2(obj->skillScript);
         for (i = 0; i < 5; i++) {
             s32 available = BtlCtrl_CanUseSkillPanelEntry(side, i);
             s32 availAnim = sHudSkillPanelAvailability[side][i];
-            s32 rowY = y + 29 + i * 18;
+            s32 rowY = y + 32 + i * 20;
             s32 rowColor;
             s32 rowAlpha = textAlpha;
             s32 rowOffset = 0;
@@ -347,8 +347,8 @@ void HudSkillPanel_Draw(void) {
                     s32 alpha = (fadeToCenter[alphaIndex] * anim * rowFade) /
                                  (HUD_SKILL_PANEL_ANIM_STEPS * HUD_SKILL_PANEL_EXIT_FRAMES);
                     HudSprite_InitPlain(&rowBg, 28, 31, 39, alpha);
-                    HudSprite_SetRect(&rowBg, 0, 10, 0, 16);
-                    HudSprite_Move(&rowBg, x + 8 + segment * 10 + rowOffset, rowY - 1);
+                    HudSprite_SetRect(&rowBg, 0, 11, 0, 18);
+                    HudSprite_Move(&rowBg, x + 9 + segment * 11 + rowOffset, rowY - 1);
                     HudSprite_Show(&rowBg, 1);
                     HudSprite_Draw(&rowBg, gHud->res[0], 0);
                 }
@@ -361,8 +361,8 @@ void HudSkillPanel_Draw(void) {
                 pulseAlpha += (sHudSkillPanelUseTimer[side] & 7) * 3;
                 pulseAlpha = (pulseAlpha * rowFade) / HUD_SKILL_PANEL_EXIT_FRAMES;
                 HudSprite_InitPlain(&rowHighlight, 0xB0, 0x82, 0x36, pulseAlpha);
-                HudSprite_SetRect(&rowHighlight, 0, 180, 0, 16);
-                HudSprite_Move(&rowHighlight, x + 8 + rowOffset, rowY - 1);
+                HudSprite_SetRect(&rowHighlight, 0, 198, 0, 18);
+                HudSprite_Move(&rowHighlight, x + 9 + rowOffset, rowY - 1);
                 HudSprite_Show(&rowHighlight, 1);
                 HudSprite_Draw(&rowHighlight, gHud->res[0], 0);
             }
@@ -374,15 +374,15 @@ void HudSkillPanel_Draw(void) {
              */
             {
                 u16 *skillName = BtlText_FindEntry(i);
-                s32 iconX = screenRight ? x + 170 : x + 8;
-                s32 nameCenterX = screenRight ? x + 87 : x + 109;
+                s32 iconX = screenRight ? x + 187 : x + 9;
+                s32 nameCenterX = screenRight ? x + 96 : x + 120;
 
                 if (skillName != NULL) {
                     Port_GsMarker(screenRight ? PORT_2D_RIGHT : PORT_2D_LEFT);
                     font = Font_GetCmdCount();
                     Font_PushStyle();
                     Font_SetFlags(1);
-                    Font_SetScale(0.60f);
+                    Font_SetScale(0.66f);
                     Font_SetAlign(1);
                     Font_SetColorRGBA(
                         136 - (40 * availAnim) / HUD_SKILL_PANEL_ANIM_STEPS,
@@ -397,7 +397,7 @@ void HudSkillPanel_Draw(void) {
                 }
 
                 if (i == 4) {
-                    s32 badgeX = screenRight ? x + 160 : x + 8;
+                    s32 badgeX = screenRight ? x + 176 : x + 9;
                     HudSkillPanel_DrawR1Badge(badgeX + rowOffset, rowY + 1,
                                               (rowAlpha * rowColor) / 255);
                 } else if (!HudSkillPanel_DrawButtonIcon(chr, sHudSkillButtonBits[i],
@@ -410,7 +410,7 @@ void HudSkillPanel_Draw(void) {
                     Font_SetColorRGBA(rowColor, rowColor, rowColor, rowAlpha);
                     Font_SetShadowMode(2);
                     Font_SetShadowColorRGBA(0, 0, 0, (0x70 * anim) / HUD_SKILL_PANEL_ANIM_STEPS);
-                    Font_PrintAt(screenRight ? x + 170 : x + 8, rowY,
+                    Font_PrintAt(screenRight ? x + 187 : x + 9, rowY,
                                  sHudSkillFallbackButtons[i]);
                     Font_PopStyle();
                     Font_Flush(font);
