@@ -179,7 +179,7 @@ bool SkillPanel_Active(void) {
     int online, me;
     online_me(&online, &me);
     for (int s = 0; s < 2; s++) {
-        if (side_shown(sSt.side[s], online, me, s) && (sSt.side[s].chargeHeld || sAlways)) {
+        if (side_shown(sSt.side[s], online, me, s) && (sSt.side[s].panelHeld || sAlways)) {
             return true;
         }
     }
@@ -215,7 +215,7 @@ void SkillPanel_Draw(void) {
             sSlide[side] = 0.0f;
             continue;
         }
-        sSlide[side] = slide_step(sSlide[side], (f.chargeHeld || sAlways) ? 1.0f : 0.0f, dt);
+        sSlide[side] = slide_step(sSlide[side], (f.panelHeld || sAlways) ? 1.0f : 0.0f, dt);
         if (sSlide[side] > 0.0f) { // the left side is player 1's unless this copy shows the sides swapped
             list(s, f, (side == 0) != swapped, sSlide[side], sc, W, sButtons != 0);
         }
