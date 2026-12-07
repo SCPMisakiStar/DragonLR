@@ -214,16 +214,21 @@ void HudSkillPanel_Draw(void) {
     for (side = 0; side < 2; side++) {
         HudSkillPanelObj *obj;
         BtlTechChr *chr;
-        s32 held = BtlCtrl_IsModernSkillPanelHeld(side);
-        s32 useTimer = sHudSkillPanelUseTimer[side];
+        s32 held;
+        s32 useTimer;
         s32 visible;
+        s32 showingUsedSkill;
+        s32 panelVisible;
+        s32 anim;
+        held = BtlCtrl_IsModernSkillPanelHeld(side);
+        useTimer = sHudSkillPanelUseTimer[side];
         if (sHudSkillPanelInputLock[side] && !held && useTimer < 0 && sHudSkillPanelAnim[side] == 0) {
             sHudSkillPanelInputLock[side] = 0;
         }
         visible = !sHudSkillPanelInputLock[side] && BtlCtrl_IsModernSkillPanelVisible(side);
-        s32 showingUsedSkill = (useTimer >= 0 && sHudSkillPanelLastUsed[side] >= 0);
-        s32 panelVisible = visible || showingUsedSkill;
-        s32 anim = sHudSkillPanelAnim[side];
+        showingUsedSkill = (useTimer >= 0 && sHudSkillPanelLastUsed[side] >= 0);
+        panelVisible = visible || showingUsedSkill;
+        anim = sHudSkillPanelAnim[side];
         s32 textAlpha;
         s32 screenRight;
         s32 x;
