@@ -196,27 +196,38 @@ static void HudSkillPanel_DrawR1Badge(s32 x, s32 y, s32 alpha) {
 #endif
 }
 
-/* Small animated lightning marks over the Ultimate gradient when it is usable. */
+/* Brighter, denser lightning arcs across the Ultimate gradient while it is usable. */
 static void HudSkillPanel_DrawUltimateLightning(s32 x, s32 y, s32 alpha, s32 phase) {
 #ifdef PORT
-    static const s32 dx[5] = { 0, 1, 4, 5, 8 };
-    static const s32 dy[5] = { 0, 4, 6, 10, 12 };
-    static const s32 widths[5] = { 2, 4, 2, 4, 2 };
-    static const s32 heights[5] = { 4, 2, 4, 2, 4 };
+    /* Five independent jagged bolts, each built from five visible segments. */
+    static const s32 dx[5] = { 0, 5, 1, 7, 3 };
+    static const s32 dy[5] = { 0, 3, 7, 10, 14 };
+    static const s32 widths[5] = { 4, 5, 4, 5, 4 };
+    static const s32 heights[5] = { 5, 4, 5, 4, 5 };
     HudSprite spark;
     s32 bolt;
 
-    for (bolt = 0; bolt < 2; bolt++) {
+    for (bolt = 0; bolt < 5; bolt++) {
         s32 segment;
-        s32 bx = x + 48 + bolt * 88 + ((phase + bolt * 5) & 7);
-        s32 by = y + (bolt ? 1 : 0);
-        s32 pulse = 160 + ((phase + bolt * 7) & 7) * 12;
+        s32 travel = (phase * (bolt % 2 ? 2 : 1) + bolt * 13) % 34;
+        s32 bx = x + 20 + bolt * 34 + travel - 17;
+        s32 by = y + ((bolt * 3 + phase / 3) % 5) - 2;
+        s32 pulse = 190 + ((phase + bolt * 3) % 6) * 11;
         s32 boltAlpha = (alpha * pulse) / 255;
 
         for (segment = 0; segment < 5; segment++) {
-            HudSprite_InitPlain(&spark, 225, 245, 255, boltAlpha);
+            HudSprite_InitPlain(&spark, 245, 252, 255, boltAlpha);
             HudSprite_SetRect(&spark, 0, widths[segment], 0, heights[segment]);
             HudSprite_Move(&spark, bx + dx[segment], by + dy[segment]);
+            HudSprite_Show(&spark, 1);
+            HudSprite_Draw(&spark, gHud->res[0], 0);
+        }
+
+        /* Short side branch makes the bolt read as electricity, not a dotted line. */
+        if ((phase + bolt * 2) % 3 != 0) {
+            HudSprite_InitPlain(&spark, 205, 235, 255, (boltAlpha * 3) / 4);
+            HudSprite_SetRect(&spark, 0, 3, 0, 5);
+            HudSprite_Move(&spark, bx + 4, by + 5);
             HudSprite_Show(&spark, 1);
             HudSprite_Draw(&spark, gHud->res[0], 0);
         }
