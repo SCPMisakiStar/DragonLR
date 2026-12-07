@@ -72,7 +72,7 @@ static u16 sHudSkillFallbackButtons[4][3] = {
 static const s32 sHudSkillButtonBits[4] = { 0, 1, 2, 3 };
 /* Small frame-based transitions; HudSkillPanel_Draw is called once per rendered HUD frame. */
 #define HUD_SKILL_PANEL_ANIM_STEPS 8
-#define HUD_SKILL_PANEL_HOLD_FRAMES 120
+#define HUD_SKILL_PANEL_HOLD_FRAMES 90
 #define HUD_SKILL_PANEL_EXIT_FRAMES 12
 #define HUD_SKILL_PANEL_ROW_EXIT_DISTANCE 200
 static s32 sHudSkillPanelAnim[2];
