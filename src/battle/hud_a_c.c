@@ -289,8 +289,10 @@ void HudSkillPanel_Draw(void) {
 
         BtlMenu_SetScript2(obj->skillScript);
         for (i = 0; i < 5; i++) {
-            s32 available = BtlCtrl_CanUseSkillPanelEntry(side, i);
-            s32 availAnim = sHudSkillPanelAvailability[side][i];
+            static const s32 displaySlots[5] = { 2, 3, 0, 1, 4 };
+            s32 slot = displaySlots[i];
+            s32 available = BtlCtrl_CanUseSkillPanelEntry(side, slot);
+            s32 availAnim = sHudSkillPanelAvailability[side][slot];
             s32 rowY = y + 32 + i * 20;
             s32 rowColor;
             s32 rowAlpha = textAlpha;
@@ -327,7 +329,7 @@ void HudSkillPanel_Draw(void) {
             }
             if (availAnim < 0) availAnim = 0;
             if (availAnim > HUD_SKILL_PANEL_ANIM_STEPS) availAnim = HUD_SKILL_PANEL_ANIM_STEPS;
-            sHudSkillPanelAvailability[side][i] = availAnim;
+            sHudSkillPanelAvailability[side][slot] = availAnim;
             rowColor = 128 + (127 * availAnim) / HUD_SKILL_PANEL_ANIM_STEPS;
 
             /*
@@ -354,7 +356,7 @@ void HudSkillPanel_Draw(void) {
             }
 
             /* Brief gold flash confirms the slot that actually entered the action queue. */
-            if (sHudSkillPanelLastUsed[side] == i && sHudSkillPanelUseTimer[side] > 0) {
+            if (sHudSkillPanelLastUsed[side] == slot && sHudSkillPanelUseTimer[side] > 0) {
                 static const s32 widths[5] = { 184, 192, 198, 192, 184 };
                 static const s32 heights[5] = { 3, 3, 6, 3, 3 };
                 HudSprite rowHighlight;
@@ -380,7 +382,7 @@ void HudSkillPanel_Draw(void) {
              * availability tint uses the same font style path as the small labels.
              */
             {
-                u16 *skillName = BtlText_FindEntry(i);
+                u16 *skillName = BtlText_FindEntry(slot);
                 s32 iconX = screenRight ? x + 187 : x + 9;
                 s32 nameCenterX = screenRight ? x + 96 : x + 120;
 
@@ -403,7 +405,7 @@ void HudSkillPanel_Draw(void) {
                     Font_Flush(font);
                 }
 
-                if (i == 4) {
+                if (slot == 4) {
                     s32 badgeX = screenRight ? x + 176 : x + 9;
                     HudSkillPanel_DrawR1Badge(badgeX + rowOffset, rowY + 1,
                                               (rowAlpha * rowColor) / 255);
