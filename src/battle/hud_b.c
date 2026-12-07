@@ -971,13 +971,12 @@ void HudGauge_DrawPanelSparks(s32 x, s32 y, s32 alpha, s32 phase) {
         HudBSprite spark = glow;
         s32 size = sizes[i];
         s32 drift = ((phase + i * 7) % 7) - 3;
-        s32 pulse = 0xD0 + ((phase + i * 5) % 4) * 0x0B;
-        s32 sparkAlpha = (alpha * pulse) / 0xFF;
+        s32 sparkAlpha = alpha;
 
         /* Broad, softer underlayer makes the original lightning read clearly. */
         HudSprite_SetRect(&glow, 0, size + 7, 0, size + 7);
         HudSprite_Move(&glow, x + posX[i] + drift - 3, y + posY[i] - drift - 3);
-        HudSprite_SetColor(&glow, 0xFF, 0xF0, 0xA8, (sparkAlpha * 0xB0) / 0xFF);
+        HudSprite_SetColor(&glow, 0xFF, 0xF0, 0xA8, (sparkAlpha * 0xD0) / 0xFF);
         HudSprite_Show(&glow, 1);
         HudSprite_Draw(&glow, gHudGauge->res, 1);
 
