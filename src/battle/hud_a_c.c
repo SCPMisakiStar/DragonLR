@@ -83,6 +83,8 @@ static s32 sHudSkillPanelUseTimer[2];
 static s32 sHudSkillPanelAutoExit[2];
 /* After a technique is accepted, keep the panel hidden until L1 is released and its exit finishes. */
 static s32 sHudSkillPanelInputLock[2];
+/* Per-player phase for the Ultimate's small electric flashes. */
+static s32 sHudSkillPanelLightningPhase[2];
 
 void HudSkillPanel_NotifyUse(void *fighter, s32 slot) {
 #ifdef PORT
@@ -195,6 +197,39 @@ static void HudSkillPanel_DrawR1Badge(s32 x, s32 y, s32 alpha) {
 }
 
 /* Draws the modern skill panel with a short slide/fade and per-entry availability transitions. */
+/* Small animated lightning marks over the Ultimate gradient when it is usable. */
+static void HudSkillPanel_DrawUltimateLightning(s32 x, s32 y, s32 alpha, s32 phase) {
+#ifdef PORT
+    static const s32 dx[5] = { 0, 1, 4, 5, 8 };
+    static const s32 dy[5] = { 0, 4, 6, 10, 12 };
+    static const s32 widths[5] = { 2, 4, 2, 4, 2 };
+    static const s32 heights[5] = { 4, 2, 4, 2, 4 };
+    HudSprite spark;
+    s32 bolt;
+
+    for (bolt = 0; bolt < 2; bolt++) {
+        s32 segment;
+        s32 bx = x + 48 + bolt * 88 + ((phase + bolt * 5) & 7);
+        s32 by = y + (bolt ? 1 : 0);
+        s32 pulse = 160 + ((phase + bolt * 7) & 7) * 12;
+        s32 boltAlpha = (alpha * pulse) / 255;
+
+        for (segment = 0; segment < 5; segment++) {
+            HudSprite_InitPlain(&spark, 225, 245, 255, boltAlpha);
+            HudSprite_SetRect(&spark, 0, widths[segment], 0, heights[segment]);
+            HudSprite_Move(&spark, bx + dx[segment], by + dy[segment]);
+            HudSprite_Show(&spark, 1);
+            HudSprite_Draw(&spark, gHud->res[0], 0);
+        }
+    }
+#else
+    (void)x;
+    (void)y;
+    (void)alpha;
+    (void)phase;
+#endif
+}
+
 void HudSkillPanel_Draw(void) {
 #ifdef PORT
     s32 side;
@@ -355,6 +390,15 @@ void HudSkillPanel_Draw(void) {
                         HudSprite_Move(&rowBg, stripX, outerY + 1);
                         HudSprite_Show(&rowBg, 1);
                         HudSprite_Draw(&rowBg, gHud->res[0], 0);
+                    }
+
+                    /* Only spark while the Ultimate is currently available. */
+                    if (available) {
+                        sHudSkillPanelLightningPhase[side]++;
+                        HudSkillPanel_DrawUltimateLightning(
+                            outerX + 1, outerY + 1,
+                            (rowAlpha * availAnim) / HUD_SKILL_PANEL_ANIM_STEPS,
+                            sHudSkillPanelLightningPhase[side]);
                     }
                 } else {
                     static const s32 widths[5] = { 184, 192, 198, 192, 184 };
