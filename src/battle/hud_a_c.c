@@ -71,6 +71,9 @@ static u16 sHudSkillFallbackButtons[5][3] = {
 static const s32 sHudSkillButtonBits[4] = { 2, 1, 3, 0 };
 /* Small frame-based transitions; HudSkillPanel_Draw is called once per rendered HUD frame. */
 #define HUD_SKILL_PANEL_ANIM_STEPS 8
+#define HUD_SKILL_PANEL_HOLD_FRAMES 120
+#define HUD_SKILL_PANEL_EXIT_FRAMES 12
+#define HUD_SKILL_PANEL_ROW_EXIT_DISTANCE 200
 static s32 sHudSkillPanelAnim[2];
 static s32 sHudSkillPanelAvailability[2][5];
 static s32 sHudSkillPanelLastUsed[2] = { -1, -1 };
@@ -87,7 +90,7 @@ void HudSkillPanel_NotifyUse(void *fighter, s32 slot) {
         if ((void *)BtlChar_FindBySide(side) == fighter &&
             BtlCtrl_IsModernSkillPanelVisible(side)) {
             sHudSkillPanelLastUsed[side] = slot;
-            sHudSkillPanelUseTimer[side] = 24;
+            sHudSkillPanelUseTimer[side] = HUD_SKILL_PANEL_HOLD_FRAMES;
             break;
         }
     }
@@ -157,6 +160,9 @@ void HudSkillPanel_Draw(void) {
         HudSkillPanelObj *obj;
         BtlTechChr *chr;
         s32 visible = BtlCtrl_IsModernSkillPanelVisible(side);
+        s32 useTimer = sHudSkillPanelUseTimer[side];
+        s32 showingUsedSkill = (useTimer > 0 && sHudSkillPanelLastUsed[side] >= 0);
+        s32 panelVisible = visible || showingUsedSkill;
         s32 anim = sHudSkillPanelAnim[side];
         s32 textAlpha;
         s32 screenRight;
@@ -165,7 +171,7 @@ void HudSkillPanel_Draw(void) {
         s32 i;
         s32 font;
 
-        if (visible) {
+        if (panelVisible) {
             anim += 2;
         } else {
             anim -= 2;
@@ -177,6 +183,8 @@ void HudSkillPanel_Draw(void) {
         if (sHudSkillPanelUseTimer[side] > 0) {
             sHudSkillPanelUseTimer[side]--;
         }
+        useTimer = sHudSkillPanelUseTimer[side];
+        showingUsedSkill = (useTimer > 0 && sHudSkillPanelLastUsed[side] >= 0);
         if (anim == 0) {
             continue;
         }
@@ -207,6 +215,31 @@ void HudSkillPanel_Draw(void) {
             s32 rowY = y + 29 + i * 18;
             s32 rowColor;
             s32 rowAlpha = textAlpha;
+            s32 rowOffset = 0;
+            s32 rowFade = HUD_SKILL_PANEL_EXIT_FRAMES;
+            s32 exitProgress = 0;
+            s32 outward = screenRight ? 1 : -1;
+
+            /*
+             * Once a technique is queued, send every other row outward immediately.
+             * Keep the selected row in place for two seconds, then send it out using
+             * the same short horizontal fade.
+             */
+            if (showingUsedSkill) {
+                if (i != sHudSkillPanelLastUsed[side]) {
+                    exitProgress = HUD_SKILL_PANEL_HOLD_FRAMES - useTimer;
+                    if (exitProgress > HUD_SKILL_PANEL_EXIT_FRAMES)
+                        exitProgress = HUD_SKILL_PANEL_EXIT_FRAMES;
+                } else if (useTimer <= HUD_SKILL_PANEL_EXIT_FRAMES) {
+                    exitProgress = HUD_SKILL_PANEL_EXIT_FRAMES - useTimer;
+                }
+                if (exitProgress > 0) {
+                    rowOffset = outward * (HUD_SKILL_PANEL_ROW_EXIT_DISTANCE * exitProgress) /
+                                HUD_SKILL_PANEL_EXIT_FRAMES;
+                    rowFade = HUD_SKILL_PANEL_EXIT_FRAMES - exitProgress;
+                    rowAlpha = (rowAlpha * rowFade) / HUD_SKILL_PANEL_EXIT_FRAMES;
+                }
+            }
 
             if (available) {
                 availAnim += 2;
@@ -235,7 +268,7 @@ void HudSkillPanel_Draw(void) {
                     s32 alpha = (fadeToCenter[alphaIndex] * anim) / HUD_SKILL_PANEL_ANIM_STEPS;
                     HudSprite_InitPlain(&rowBg, 28, 31, 39, alpha);
                     HudSprite_SetRect(&rowBg, 0, 10, 0, 16);
-                    HudSprite_Move(&rowBg, x + 8 + segment * 10, rowY - 1);
+                    HudSprite_Move(&rowBg, x + 8 + segment * 10 + rowOffset, rowY - 1);
                     HudSprite_Show(&rowBg, 1);
                     HudSprite_Draw(&rowBg, gHud->res[0], 0);
                 }
@@ -244,11 +277,12 @@ void HudSkillPanel_Draw(void) {
             /* Brief gold flash confirms the slot that actually entered the action queue. */
             if (sHudSkillPanelLastUsed[side] == i && sHudSkillPanelUseTimer[side] > 0) {
                 HudSprite rowHighlight;
-                s32 pulseAlpha = (0x20 * anim) / HUD_SKILL_PANEL_ANIM_STEPS;
-                pulseAlpha += (sHudSkillPanelUseTimer[side] & 3) * 4;
+                s32 pulseAlpha = (0x38 * anim) / HUD_SKILL_PANEL_ANIM_STEPS;
+                pulseAlpha += (sHudSkillPanelUseTimer[side] & 7) * 3;
+                pulseAlpha = (pulseAlpha * rowFade) / HUD_SKILL_PANEL_EXIT_FRAMES;
                 HudSprite_InitPlain(&rowHighlight, 0xB0, 0x82, 0x36, pulseAlpha);
                 HudSprite_SetRect(&rowHighlight, 0, 180, 0, 16);
-                HudSprite_Move(&rowHighlight, x + 8, rowY - 1);
+                HudSprite_Move(&rowHighlight, x + 8 + rowOffset, rowY - 1);
                 HudSprite_Show(&rowHighlight, 1);
                 HudSprite_Draw(&rowHighlight, gHud->res[0], 0);
             }
@@ -277,14 +311,14 @@ void HudSkillPanel_Draw(void) {
                         rowAlpha);
                     Font_SetShadowMode(2);
                     Font_SetShadowColorRGBA(0, 0, 0, (0x70 * anim) / HUD_SKILL_PANEL_ANIM_STEPS);
-                    Font_PrintAt(nameCenterX, rowY, skillName);
+                    Font_PrintAt(nameCenterX + rowOffset, rowY, skillName);
                     Font_PopStyle();
                     Font_Flush(font);
                 }
 
                 if (i >= 4 ||
                     !HudSkillPanel_DrawButtonIcon(chr, sHudSkillButtonBits[i],
-                                                  iconX, rowY + 1,
+                                                  iconX + rowOffset, rowY + 1,
                                                   (rowAlpha * rowColor) / 255)) {
                     font = Font_GetCmdCount();
                     Font_PushStyle();
