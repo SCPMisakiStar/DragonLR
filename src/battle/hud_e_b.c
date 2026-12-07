@@ -4,6 +4,9 @@
 #include "battle/btl_seq.h"
 #include "sys/heap.h"
 #include "sys/pad.h"
+#ifdef PORT
+#include "plat_settings.h"
+#endif
 
 /*
  * Battle HUD, prompt part, 0x22B4F8-0x22EC08. Three things, each a node under the part's root:
@@ -1117,10 +1120,16 @@ void HudPrompt_DrawNames(void) {
         }
         if (idx >= 0) {
 #ifdef PORT
-            Port_GsMarker(HUD_SCR(i) ? PORT_2D_RIGHT : PORT_2D_LEFT); /* (widescreen: each name with its side, as HudCombo_DrawText) */
-#endif
+            /* Modern gameplay keeps the command icons, but hides the technique name beneath the HUD. */
+            if (!Port_GameplayModern()) {
+                Port_GsMarker(HUD_SCR(i) ? PORT_2D_RIGHT : PORT_2D_LEFT);
+                BtlMenu_SetScript2(BtlCtrl_GetObj(i)->unkBC);
+                BtlText_DrawEntryName(pos->x, pos->y, idx, HUD_SCR(i), alpha);
+            }
+#else
             BtlMenu_SetScript2(BtlCtrl_GetObj(i)->unkBC);
-            BtlText_DrawEntryName(pos->x, pos->y, idx, HUD_SCR(i), alpha); /* (the 4th: left or right aligned) */
+            BtlText_DrawEntryName(pos->x, pos->y, idx, HUD_SCR(i), alpha);
+#endif
         }
     }
 }
