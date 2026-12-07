@@ -161,7 +161,7 @@ void HudSkillPanel_Draw(void) {
         BtlTechChr *chr;
         s32 visible = BtlCtrl_IsModernSkillPanelVisible(side);
         s32 useTimer = sHudSkillPanelUseTimer[side];
-        s32 showingUsedSkill = (useTimer > 0 && sHudSkillPanelLastUsed[side] >= 0);
+        s32 showingUsedSkill = (useTimer >= 0 && sHudSkillPanelLastUsed[side] >= 0);
         s32 panelVisible = visible || showingUsedSkill;
         s32 anim = sHudSkillPanelAnim[side];
         s32 textAlpha;
@@ -184,7 +184,7 @@ void HudSkillPanel_Draw(void) {
             sHudSkillPanelUseTimer[side]--;
         }
         useTimer = sHudSkillPanelUseTimer[side];
-        showingUsedSkill = (useTimer > 0 && sHudSkillPanelLastUsed[side] >= 0);
+        showingUsedSkill = (useTimer >= 0 && sHudSkillPanelLastUsed[side] >= 0);
         if (anim == 0) {
             continue;
         }
@@ -333,6 +333,11 @@ void HudSkillPanel_Draw(void) {
                     Font_Flush(font);
                 }
             }
+        }
+        /* Keep one fully faded frame at the end, then release the selected-row state. */
+        if (showingUsedSkill && useTimer == 0) {
+            sHudSkillPanelLastUsed[side] = -1;
+            sHudSkillPanelUseTimer[side] = -1;
         }
     }
 #endif
