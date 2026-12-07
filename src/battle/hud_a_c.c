@@ -81,6 +81,8 @@ static s32 sHudSkillPanelLastUsed[2] = { -1, -1 };
 static s32 sHudSkillPanelUseTimer[2];
 /* Prevent the full list from flashing back while the panel exits after a used skill. */
 static s32 sHudSkillPanelAutoExit[2];
+/* After a technique is accepted, keep the panel hidden until L1 is released and its exit finishes. */
+static s32 sHudSkillPanelInputLock[2];
 
 void HudSkillPanel_NotifyUse(void *fighter, s32 slot) {
 #ifdef PORT
@@ -94,6 +96,7 @@ void HudSkillPanel_NotifyUse(void *fighter, s32 slot) {
             BtlCtrl_IsModernSkillPanelVisible(side)) {
             sHudSkillPanelLastUsed[side] = slot;
             sHudSkillPanelUseTimer[side] = HUD_SKILL_PANEL_HOLD_FRAMES;
+            sHudSkillPanelInputLock[side] = 1;
             break;
         }
     }
@@ -211,8 +214,13 @@ void HudSkillPanel_Draw(void) {
     for (side = 0; side < 2; side++) {
         HudSkillPanelObj *obj;
         BtlTechChr *chr;
-        s32 visible = BtlCtrl_IsModernSkillPanelVisible(side);
+        s32 held = BtlCtrl_IsModernSkillPanelHeld(side);
         s32 useTimer = sHudSkillPanelUseTimer[side];
+        s32 visible;
+        if (sHudSkillPanelInputLock[side] && !held && useTimer < 0 && sHudSkillPanelAnim[side] == 0) {
+            sHudSkillPanelInputLock[side] = 0;
+        }
+        visible = !sHudSkillPanelInputLock[side] && BtlCtrl_IsModernSkillPanelVisible(side);
         s32 showingUsedSkill = (useTimer >= 0 && sHudSkillPanelLastUsed[side] >= 0);
         s32 panelVisible = visible || showingUsedSkill;
         s32 anim = sHudSkillPanelAnim[side];
