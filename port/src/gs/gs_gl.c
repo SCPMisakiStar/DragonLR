@@ -920,6 +920,97 @@ void GsGl_StripTextureFree(unsigned id) {
 }
 
 /* ---- the frame ---------------------------------------------------------------------------------- */
+
+/* ---- GPU time of a frame, asynchronous (EXT_disjoint_timer_query, GLES; the Vulkan back end's gpu-alone twin) ----
+   Off unless the setting gpu_time_probe (Rendimiento) or BT3_GL_TIMER is on. One frame in four is timed from the draw
+   uploads to just before the swap; the answer is read a few frames later, only once the driver says it is ready, so
+   nothing waits and the frame is not changed. A disjoint result (clock change, throttling) is dropped. */
+#ifdef BT3_ANDROID
+#define GLT_SLOTS 4
+static void (*sGltGenFn)(int, unsigned *), (*sGltBeginFn)(unsigned, unsigned), (*sGltEndFn)(unsigned), (*sGltGetFn)(unsigned, unsigned, uint64_t *);
+static unsigned sGltQ[GLT_SLOTS];
+static int sGltBusy[GLT_SLOTS], sGltState = -1; /* -1 not set up, 0 off or missing, 1 on */
+static uint64_t sGltSum, sGltMax;
+static unsigned sGltN;
+
+static int glt_on(void) {
+    if (sGltState < 0) {
+        sGltState = 0;
+        if ((Port_Setting("gpu_time_probe", 0) != 0 || getenv("BT3_GL_TIMER") != NULL) &&
+            SDL_GL_ExtensionSupported("GL_EXT_disjoint_timer_query")) {
+            sGltGenFn = (void (*)(int, unsigned *))SDL_GL_GetProcAddress("glGenQueriesEXT");
+            sGltBeginFn = (void (*)(unsigned, unsigned))SDL_GL_GetProcAddress("glBeginQueryEXT");
+            sGltEndFn = (void (*)(unsigned))SDL_GL_GetProcAddress("glEndQueryEXT");
+            sGltGetFn = (void (*)(unsigned, unsigned, uint64_t *))SDL_GL_GetProcAddress("glGetQueryObjectui64vEXT");
+            if (sGltGenFn != NULL && sGltBeginFn != NULL && sGltEndFn != NULL && sGltGetFn != NULL) {
+                sGltGenFn(GLT_SLOTS, sGltQ);
+                sGltState = 1;
+                fprintf(stderr, "gpu-gl: timer query on (one frame in 4, read without waiting)\n");
+            } else {
+                fprintf(stderr, "gpu-gl: timer query functions missing\n");
+            }
+        } else if (getenv("BT3_GS_VERBOSE") != NULL) {
+            fprintf(stderr, "gpu-gl: timer query off (setting off or EXT_disjoint_timer_query not offered)\n");
+        }
+    }
+    return sGltState == 1;
+}
+
+static int sGltOpen = -1; /* the slot being timed this frame, -1 none */
+
+static void glt_begin(void) {
+    int k;
+    sGltOpen = -1;
+    if (!glt_on() || (gGsFrame & 3) != 0) { return; }
+    for (k = 0; k < GLT_SLOTS; k++) {
+        if (!sGltBusy[k]) {
+            uint64_t dummy = 0;
+            sGltGetFn(0x8FBB, 0, &dummy); /* (reading GL_GPU_DISJOINT_EXT clears the flag before this measurement) */
+            sGltBeginFn(0x88BF, sGltQ[k]);
+            sGltOpen = k;
+            return;
+        }
+    }
+}
+
+static void glt_end(void) {
+    if (sGltOpen >= 0) {
+        sGltEndFn(0x88BF);
+        sGltBusy[sGltOpen] = 1;
+        sGltOpen = -1;
+    }
+}
+
+static void glt_poll(void) {
+    int k;
+    GLint disjoint = 0;
+    if (sGltState != 1) { return; }
+    for (k = 0; k < GLT_SLOTS; k++) {
+        uint64_t ready = 0, ns = 0;
+        if (!sGltBusy[k]) { continue; }
+        sGltGetFn(sGltQ[k], 0x8867, &ready);
+        if ((uint32_t)ready == 0) { continue; }
+        sGltGetFn(sGltQ[k], 0x8866, &ns);
+        sGltBusy[k] = 0;
+        glGetIntegerv(0x8FBB, &disjoint);
+        if (disjoint == 0 && ns != 0) {
+            sGltSum += ns;
+            if (ns > sGltMax) { sGltMax = ns; }
+            sGltN++;
+        }
+    }
+    if (gGsFrame % 120 == 0 && sGltN != 0) {
+        fprintf(stderr, "gpu-gl: frame %u: %.2f ms avg, %.2f ms max over %u timed frames\n", gGsFrame,
+                (double)sGltSum / sGltN / 1e6, (double)sGltMax / 1e6, sGltN);
+        sGltSum = 0; sGltMax = 0; sGltN = 0;
+    }
+}
+#else
+static void glt_begin(void) {}
+static void glt_end(void) {}
+static void glt_poll(void) {}
+#endif
+
 static void frame_end(void) {
     SDL_Event ev;
     int cur = -1, best = -1, i;
@@ -965,6 +1056,7 @@ static void frame_end(void) {
         }
     }
 
+    glt_begin();
     /* These are complete per-frame streams. Re-specifying storage with glBufferData lets the driver
        orphan the previous frame's allocation instead of waiting for the GPU to finish reading it.
        The draw list only references the counts uploaded here; uniform buffers remain on SubData. */
@@ -1224,7 +1316,9 @@ static void frame_end(void) {
     /* The UI renderer owns its GL state and may change blend/mask settings. */
     sCurBlendKey = -1;
     sCurMaskKey = -1;
+    glt_end();
     SDL_GL_SwapWindow(sWindow);
+    glt_poll();
     if (getenv("BT3_GS_VERBOSE") != NULL) {
         GLenum e = glGetError();
         if (e != GL_NO_ERROR) { fprintf(stderr, "bt3: gl: frame error 0x%x\n", e); }
