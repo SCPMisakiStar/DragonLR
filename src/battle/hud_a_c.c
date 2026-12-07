@@ -331,24 +331,24 @@ void HudSkillPanel_Draw(void) {
             rowColor = 128 + (127 * availAnim) / HUD_SKILL_PANEL_ANIM_STEPS;
 
             /*
-             * Keep most of the row dark and solid, with a short, subtle fade
-             * only on the edge facing the center of the screen. Mirror it for
-             * the opposite player so the outer edge stays dark on both sides.
+             * Approximate a continuous horizontal gradient with narrow 6px
+             * strips. The alpha follows a smooth curve instead of the old
+             * stepped profile, and is mirrored so the solid edge always faces
+             * the outside of the screen for both players.
              */
             {
-                static const s32 fadeToCenter[18] = {
-                    0x08, 0x10, 0x18, 0x24, 0x30, 0x3C, 0x48, 0x54, 0x58,
-                    0x58, 0x58, 0x58, 0x58, 0x58, 0x58, 0x58, 0x58, 0x58
-                };
                 HudSprite rowBg;
                 s32 segment;
-                for (segment = 0; segment < 18; segment++) {
-                    s32 alphaIndex = screenRight ? segment : (17 - segment);
-                    s32 alpha = (fadeToCenter[alphaIndex] * anim * rowFade) /
-                                 (HUD_SKILL_PANEL_ANIM_STEPS * HUD_SKILL_PANEL_EXIT_FRAMES);
+                for (segment = 0; segment < 33; segment++) {
+                    s32 alphaIndex = screenRight ? segment : (32 - segment);
+                    f32 t = (f32)alphaIndex / 32.0f;
+                    f32 smooth = t * t * (3.0f - (2.0f * t));
+                    s32 gradientAlpha = 0x08 + (s32)(0x50 * smooth);
+                    s32 alpha = (gradientAlpha * anim * rowFade) /
+                                (HUD_SKILL_PANEL_ANIM_STEPS * HUD_SKILL_PANEL_EXIT_FRAMES);
                     HudSprite_InitPlain(&rowBg, 28, 31, 39, alpha);
-                    HudSprite_SetRect(&rowBg, 0, 11, 0, 18);
-                    HudSprite_Move(&rowBg, x + 9 + segment * 11 + rowOffset, rowY - 1);
+                    HudSprite_SetRect(&rowBg, 0, 6, 0, 18);
+                    HudSprite_Move(&rowBg, x + 9 + segment * 6 + rowOffset, rowY - 1);
                     HudSprite_Show(&rowBg, 1);
                     HudSprite_Draw(&rowBg, gHud->res[0], 0);
                 }
