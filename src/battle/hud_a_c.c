@@ -155,25 +155,15 @@ static s32 HudSkillPanel_DrawButtonIcon(BtlTechChr *chr, s32 command, s32 x, s32
 #endif
 }
 
-/* Draw the R1 command as a compact native-HUD badge, without an external texture. */
+/* Draw R1 as a fully rectangular badge: one solid square-cornered background. */
 static void HudSkillPanel_DrawR1Badge(s32 x, s32 y, s32 alpha) {
 #ifdef PORT
-    static const s32 widths[3] = { 17, 23, 23 };
-    static const s32 heights[3] = { 3, 12, 3 };
-    HudSprite strip;
-    s32 band;
-    s32 bandY = y;
-
-    /* Compact dark R1 badge: no outer grey rim, with a subtle rounded silhouette. */
-    for (band = 0; band < 3; band++) {
-        s32 bandX = x + (23 - widths[band]) / 2;
-        HudSprite_InitPlain(&strip, 22, 22, 24, alpha);
-        HudSprite_SetRect(&strip, 0, widths[band], 0, heights[band]);
-        HudSprite_Move(&strip, bandX, bandY);
-        HudSprite_Show(&strip, 1);
-        HudSprite_Draw(&strip, gHud->res[0], 0);
-        bandY += heights[band];
-    }
+    HudSprite badge;
+    HudSprite_InitPlain(&badge, 22, 22, 24, alpha);
+    HudSprite_SetRect(&badge, 0, 23, 0, 18);
+    HudSprite_Move(&badge, x, y);
+    HudSprite_Show(&badge, 1);
+    HudSprite_Draw(&badge, gHud->res[0], 0);
 
     {
         s32 font = Font_GetCmdCount();
