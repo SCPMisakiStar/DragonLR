@@ -120,7 +120,13 @@ static s32 HudSkillPanel_DrawButtonIcon(BtlTechChr *chr, s32 command, s32 x, s32
 
     memset(&iconSpr, 0, sizeof(iconSpr));
     HudPrompt_ApplyIcon(&iconSpr, &icon);
-    iconSpr.a = (u8)((iconSpr.a * alpha) / 0x80);
+    /*
+     * HudPrompt_ApplyIcon sets the texture and UVs, but deliberately leaves
+     * the sprite color untouched. Since this temporary sprite was zeroed,
+     * its alpha stayed at 0 and made every icon invisible. Give it the same
+     * white tint as the native HUD, applying the row's current alpha.
+     */
+    HudSprite_SetColor((HudSprite *)&iconSpr, 0x80, 0x80, 0x80, alpha);
     /* Fit the native 32px icon into the panel's compact 18px command row. */
     HudSprite_SetRect((HudSprite *)&iconSpr, 0, 18, 0, 18);
     HudSprite_Move((HudSprite *)&iconSpr, x, y);
