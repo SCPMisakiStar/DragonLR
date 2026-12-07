@@ -376,6 +376,8 @@ static void fonts_apply(void) {
     }
 }
 
+static bool choice_control(const char *label, const char *const *options, int count, int *selected);
+
 // A combo of the game's fonts; the choice is loaded before the next frame.
 static void font_picker(const char *label, PanelFont &pf, const char *tip) {
     std::vector<const char *> choices;
@@ -1364,36 +1366,6 @@ static void group_head(const char *title) {
 }
 
 static bool sTouchSettingsUi; // set by build(): the same controls work with either graphics backend
-
-// Large, finger-friendly point selectors for the Android/touch layout. Desktop keeps its native combos.
-static bool touch_point_selector(const char *label, const char *const *options, int count, int *selected) {
-    if (count <= 0 || options == NULL || selected == NULL) return false;
-    ImGui::TextUnformatted(label);
-    const float avail = ImGui::GetContentRegionAvail().x;
-    const float gap = ImGui::GetStyle().ItemSpacing.x;
-    const int columns = count > 2 ? 2 : count;
-    const float buttonWidth = (avail - gap * (float)(columns - 1)) / (float)columns;
-    bool changed = false;
-    ImGui::PushID(label);
-    for (int i = 0; i < count; i++) {
-        if (i > 0 && i % columns != 0) ImGui::SameLine();
-        const bool active = *selected == i;
-        if (active) {
-            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.48f, 0.68f, 0.31f, 1.0f));
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.56f, 0.76f, 0.37f, 1.0f));
-            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.04f, 0.10f, 0.04f, 1.0f));
-        }
-        ImGui::PushID(i);
-        if (ImGui::Button(options[i], ImVec2(buttonWidth, U(52.0f)))) {
-            *selected = i;
-            changed = true;
-        }
-        ImGui::PopID();
-        if (active) ImGui::PopStyleColor(3);
-    }
-    ImGui::PopID();
-    return changed;
-}
 
 // Choice controls replace drop-downs: up to five choices stay visible as buttons;
 // longer lists use a slider whose label always shows the selected option.
