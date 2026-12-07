@@ -7,6 +7,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#include <string>
+#include <vector>
 #if defined(__ANDROID__)
 #include <SDL3/SDL_system.h>
 #include <jni.h>
@@ -376,19 +378,13 @@ static void fonts_apply(void) {
 
 // A combo of the game's fonts; the choice is loaded before the next frame.
 static void font_picker(const char *label, PanelFont &pf, const char *tip) {
-    if (ImGui::BeginCombo(label, pf.choice > 0 ? MenuText_FontName(pf.choice) : "Default")) {
-        if (ImGui::Selectable("Default", pf.choice == 0)) {
-            pf.pending = 0;
-        }
-        for (int i = 1; i < MenuText_FontCount(); i++) {
-            ImGui::PushID(i);
-            if (ImGui::Selectable(MenuText_FontName(i), pf.choice == i)) {
-                pf.pending = i;
-            }
-            ImGui::PopID();
-        }
-        ImGui::EndCombo();
-    }
+    std::vector<const char *> choices;
+    choices.reserve((size_t)MenuText_FontCount() + 1);
+    choices.push_back("Default");
+    for (int i = 1; i < MenuText_FontCount(); i++) choices.push_back(MenuText_FontName(i));
+    int selected = pf.choice;
+    if (selected < 0 || selected >= (int)choices.size()) selected = 0;
+    if (choice_control(label, choices.data(), (int)choices.size(), &selected)) pf.pending = selected;
     ImGui::SetItemTooltip("%s", tip);
 }
 
@@ -911,19 +907,17 @@ static void build_net(void) {
                     if (delay < 0 || delay > 7) { delay = 0; }
                 }
                 ImGui::BeginDisabled(!Port_RollCan());
-                ImGui::SetNextItemWidth(U(260.0f));
-                ImGui::Combo("Rollback", &roll, kRoll, 5);
+                choice_control("Rollback", kRoll, 5, &roll);
                 ImGui::EndDisabled();
                 if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
                     ImGui::SetTooltip("With rollback your own moves come out at once and the game corrects itself when the\n"
                                       "other player's buttons arrive. More frames cope with a slower connection and cost\n"
                                       "more processor time. Off: both games wait for each other every frame.");
                 }
-                ImGui::SetNextItemWidth(U(260.0f));
                 {
                     static const char *const kDelay[] = {"Automatic (from the connection)", "0 frames", "1 frame", "2 frames", "3 frames",
                                                          "4 frames", "5 frames", "6 frames"};
-                    ImGui::Combo("Input delay", &delay, kDelay, 8);
+                    choice_control("Input delay", kDelay, 8, &delay);
                 }
                 if (ImGui::IsItemHovered()) {
                     ImGui::SetTooltip("How long after a press your own move comes out. A slow connection needs more, or the game\n"
@@ -941,10 +935,8 @@ static void build_net(void) {
                         if (timeLimit < 0 || timeLimit > 4) { timeLimit = 3; }
                     }
                     ImGui::Spacing();
-                    ImGui::SetNextItemWidth(U(260.0f));
-                    ImGui::Combo("Battle", &battle, kBattle, 5);
-                    ImGui::SetNextItemWidth(U(260.0f));
-                    ImGui::Combo("Time limit", &timeLimit, kTime, 5);
+                    choice_control("Battle", kBattle, 5, &battle);
+                    choice_control("Time limit", kTime, 5, &timeLimit);
                     {
                         if (speed < 0) {
                             speed = Port_Setting("net_speed_host", Port_NetSpeedStandard()) /* (a new name with 0.1.31: the standard went from 120 to 114) */;
@@ -1403,6 +1395,40 @@ static bool touch_point_selector(const char *label, const char *const *options, 
     return changed;
 }
 
+// Choice controls replace drop-downs: up to five choices stay visible as buttons;
+// longer lists use a slider whose label always shows the selected option.
+static bool choice_control(const char *label, const char *const *options, int count, int *selected) {
+    if (options == NULL || selected == NULL || count <= 0) return false;
+    if (*selected < 0) *selected = 0;
+    if (*selected >= count) *selected = count - 1;
+    ImGui::TextUnformatted(label);
+    ImGui::PushID(label);
+    bool changed = false;
+    if (count > 5) {
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        changed = ImGui::SliderInt("##choice", selected, 0, count - 1, options[*selected], ImGuiSliderFlags_AlwaysClamp);
+    } else {
+        const float buttonHeight = U(sTouchSettingsUi ? 52.0f : 32.0f);
+        for (int i = 0; i < count; i++) {
+            ImGui::PushID(i);
+            const bool active = *selected == i;
+            if (active) {
+                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.48f, 0.68f, 0.31f, 1.0f));
+                ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.56f, 0.76f, 0.37f, 1.0f));
+                ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.04f, 0.10f, 0.04f, 1.0f));
+            }
+            if (ImGui::Button(options[i], ImVec2(-FLT_MIN, buttonHeight))) {
+                *selected = i;
+                changed = true;
+            }
+            if (active) ImGui::PopStyleColor(3);
+            ImGui::PopID();
+        }
+    }
+    ImGui::PopID();
+    return changed;
+}
+
 static int internal_scale_from_step(int step) {
     return step < 16 ? step + 1 : 16 + (step - 15) * 4;
 }
@@ -1434,17 +1460,17 @@ static void video_tab(PortVideo &v) {
         if (ImGui::SliderInt("Internal resolution", &step, 0, 19, label, ImGuiSliderFlags_AlwaysClamp)) {
             v.scale = internal_scale_from_step(step);
         }
-    } else if (ImGui::BeginCombo("Internal resolution", label)) {
-        for (int q = 1; q <= 32; q++) {
-            if (q > 16 && q % 4 != 0) continue;
-            if (q % 4 == 0) {
-                snprintf(label, sizeof(label), "%dx  (%d x %d)", q / 4, 512 * q / 4, 448 * q / 4);
-            } else {
-                snprintf(label, sizeof(label), "%.2fx  (%d x %d)", (float)q / 4.0f, 512 * q / 4, 448 * q / 4);
-            }
-            if (ImGui::Selectable(label, q == v.scale)) { v.scale = q; }
+    } else {
+        char scaleLabels[20][24];
+        const char *scaleChoices[20];
+        int step = internal_scale_to_step(v.scale);
+        for (int i = 0; i < 20; i++) {
+            const int scale = internal_scale_from_step(i);
+            if (scale % 4 == 0) snprintf(scaleLabels[i], sizeof(scaleLabels[i]), "%dx", scale / 4);
+            else snprintf(scaleLabels[i], sizeof(scaleLabels[i]), "%.2fx", (float)scale / 4.0f);
+            scaleChoices[i] = scaleLabels[i];
         }
-        ImGui::EndCombo();
+        if (choice_control("Internal resolution", scaleChoices, 20, &step)) v.scale = internal_scale_from_step(step);
     }
     ImGui::SetItemTooltip("How finely the game is drawn. 1x is the PlayStation 2's own resolution.\nQuarter-step scales from 0.25x to 4x are available, followed by the original 5x to 8x options. Below 1x uses less video memory but looks less sharp.");
     {
@@ -1468,27 +1494,18 @@ static void video_tab(PortVideo &v) {
     for (int i = 1; i < (int)(sizeof(aspects) / sizeof(aspects[0])); i++) {
         if (abs(aspects[i].milli - v.aspectMilli) < abs(aspects[best].milli - v.aspectMilli)) { best = i; }
     }
-    if (sTouchSettingsUi) {
+    {
         const char *choices[sizeof(aspects) / sizeof(aspects[0])];
         for (int i = 0; i < (int)(sizeof(aspects) / sizeof(aspects[0])); i++) choices[i] = aspects[i].name;
-        if (touch_point_selector("Aspect ratio", choices, (int)(sizeof(aspects) / sizeof(aspects[0])), &best)) {
+        if (choice_control("Aspect ratio", choices, (int)(sizeof(aspects) / sizeof(aspects[0])), &best)) {
             v.aspectMilli = aspects[best].milli;
         }
-    } else if (ImGui::BeginCombo("Aspect ratio", aspects[best].name)) {
-        for (int i = 0; i < (int)(sizeof(aspects) / sizeof(aspects[0])); i++) {
-            if (ImGui::Selectable(aspects[i].name, i == best)) { v.aspectMilli = aspects[i].milli; }
-        }
-        ImGui::EndCombo();
     }
     ImGui::SetItemTooltip("Wider than 4:3 shows more of the fight to the sides. Menus are stretched.");
-    if (sTouchSettingsUi) {
-        const char *choices[] = {"Sharp", "Smooth"};
+    {
+        const char *choices[] = {"Sharp (console)", "Smooth"};
         int filter = v.smooth2d != 0;
-        if (touch_point_selector("2D filtering", choices, 2, &filter)) v.smooth2d = filter;
-    } else if (ImGui::BeginCombo("2D filtering", v.smooth2d ? "Smooth" : "Sharp (console)")) {
-        if (ImGui::Selectable("Sharp (console)", !v.smooth2d)) { v.smooth2d = 0; }
-        if (ImGui::Selectable("Smooth", v.smooth2d != 0)) { v.smooth2d = 1; }
-        ImGui::EndCombo();
+        if (choice_control("2D filtering", choices, 2, &filter)) v.smooth2d = filter;
     }
     ImGui::SetItemTooltip("How the display of a fight, the menus and text are drawn above 1x internal resolution.\n"
                           "Sharp: each of the PlayStation 2's pixels is a block. Smooth: as an emulator shows them.\n"
@@ -1558,27 +1575,22 @@ static void video_tab(PortVideo &v) {
     if (sPage == 2) {
     SDL_DisplayID *displays = SDL_GetDisplays(&count);
     if (v.display > count) { v.display = 0; }
-    if (sTouchSettingsUi) {
-        char displayLabels[32][128];
-        const char *choices[33] = {"Auto"};
-        int displayCount = count < 31 ? count : 31;
+    {
+        const int displayCount = count > 0 ? count : 0;
+        std::vector<std::string> displayLabels;
+        std::vector<const char *> choices;
+        displayLabels.reserve((size_t)displayCount + 1);
+        choices.reserve((size_t)displayCount + 1);
+        displayLabels.push_back("Chosen by the desktop");
         for (int i = 0; i < displayCount; i++) {
-            SDL_snprintf(displayLabels[i], sizeof(displayLabels[i]), "%d: %s", i + 1, SDL_GetDisplayName(displays[i]));
-            choices[i + 1] = displayLabels[i];
+            char displayName[256];
+            snprintf(displayName, sizeof(displayName), "%d: %s", i + 1, SDL_GetDisplayName(displays[i]));
+            displayLabels.push_back(displayName);
         }
+        for (const std::string &name : displayLabels) choices.push_back(name.c_str());
         int selectedDisplay = v.display;
         if (selectedDisplay < 0 || selectedDisplay > displayCount) selectedDisplay = 0;
-        if (touch_point_selector("Display", choices, displayCount + 1, &selectedDisplay)) v.display = selectedDisplay;
-    } else {
-        snprintf(label, sizeof(label), "%s", v.display == 0 ? "Chosen by the desktop" : SDL_GetDisplayName(displays[v.display - 1]));
-        if (ImGui::BeginCombo("Display", label)) {
-            if (ImGui::Selectable("Chosen by the desktop", v.display == 0)) { v.display = 0; }
-            for (int i = 0; i < count; i++) {
-                snprintf(label, sizeof(label), "%d: %s", i + 1, SDL_GetDisplayName(displays[i]));
-                if (ImGui::Selectable(label, v.display == i + 1)) { v.display = i + 1; }
-            }
-            ImGui::EndCombo();
-        }
+        if (choice_control("Display", choices.data(), (int)choices.size(), &selectedDisplay)) v.display = selectedDisplay;
     }
     ImGui::SetItemTooltip("Takes effect the next time the game starts.");
     SDL_free(displays);
@@ -1590,7 +1602,7 @@ static void video_tab(PortVideo &v) {
             saved = Port_Setting("gpu_api", 0); // Vulkan is the Android launcher's default
             api = saved == 0 ? 1 : saved == 1 ? 2 : 0;
         }
-        if (ImGui::Combo("Renderer", &api, kApi, 3)) {
+        if (choice_control("Renderer", kApi, 3, &api)) {
             saved = api == 1 ? 0 : api == 2 ? 1 : 2;
             Port_SettingSave("gpu_api", saved);
             Port_SettingsWrite();
@@ -1612,9 +1624,7 @@ static void video_tab(PortVideo &v) {
         static const char *kSmooth[] = { "Off (30, as the console)", "60 pictures a second", "120 pictures a second", "240 pictures a second" };
         int smooth = gsInterp < 0 ? 0 : gsInterp > 3 ? 3 : gsInterp;
         ImGui::SetNextItemWidth(sTouchSettingsUi ? -FLT_MIN : U(416.0f));
-        const bool smoothChanged = sTouchSettingsUi
-            ? ImGui::SliderInt("Smooth motion", &smooth, 0, 3, kSmooth[smooth], ImGuiSliderFlags_AlwaysClamp)
-            : ImGui::Combo("Smooth motion", &smooth, kSmooth, 4);
+        const bool smoothChanged = choice_control("Smooth motion", kSmooth, 4, &smooth);
         if (smoothChanged) {
             gsInterp = smooth;
             Port_SettingSave("interp", gsInterp);
@@ -1718,12 +1728,7 @@ static void effects_tab(PortVideo &v) {
             static const char *const amount[2] = {"Full", "Light"};
             int light = (v.fxOff >> 7) & 1;
             ImGui::Indent();
-            if (sTouchSettingsUi) {
-                if (touch_point_selector("Weather amount", amount, 2, &light)) v.fxOff = (v.fxOff & ~128) | (light ? 128 : 0);
-            } else {
-                ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8.0f);
-                if (ImGui::Combo("Weather amount", &light, amount, 2)) { v.fxOff = (v.fxOff & ~128) | (light ? 128 : 0); }
-            }
+            if (choice_control("Weather amount", amount, 2, &light)) v.fxOff = (v.fxOff & ~128) | (light ? 128 : 0);
             ImGui::SetItemTooltip("Light: half of the haze's sprites, a thinner haze; about half of what switching it off gains.");
             ImGui::Unindent();
         }
@@ -2073,7 +2078,7 @@ static void online_tab(void) {
         }
         static const char *const kChatSizes[] = {"Compact", "Normal", "Large"};
         int size = sChatSize;
-        if (ImGui::Combo("Chat size", &size, kChatSizes, 3)) {
+        if (choice_control("Chat size", kChatSizes, 3, &size)) {
             sChatSize = size;
             Port_SettingSave("chat_size", sChatSize);
             Port_SettingsWrite();
@@ -2114,12 +2119,12 @@ static void ui_tab(PortVideo &v) {
     if (sLanguageCount > 0) {
         bool overridden = getenv("BT3_MENU_LANG") != NULL && getenv("BT3_MENU_LANG")[0] != '\0';
         ImGui::BeginDisabled(overridden || Port_NetActive());
-        if (ImGui::BeginCombo("Language", sLanguages[sLanguageChoice].name)) {
-            for (int i = 0; i < sLanguageCount; i++) {
-                if (ImGui::Selectable(sLanguages[i].name, i == sLanguageChoice) && i != sLanguageChoice) language_choose(i);
-                if (i == sLanguageChoice) ImGui::SetItemDefaultFocus();
-            }
-            ImGui::EndCombo();
+        {
+            std::vector<const char *> choices;
+            choices.reserve((size_t)sLanguageCount);
+            for (int i = 0; i < sLanguageCount; i++) choices.push_back(sLanguages[i].name);
+            int language = sLanguageChoice;
+            if (choice_control("Language", choices.data(), (int)choices.size(), &language) && language != sLanguageChoice) language_choose(language);
         }
         ImGui::EndDisabled();
         ImGui::SetItemTooltip("Game language based on available translations.");
@@ -2136,51 +2141,60 @@ static void ui_tab(PortVideo &v) {
     }
     }
     if (sPage == 1) {
-    if (ImGui::BeginCombo("Menu font", MenuText_FontName(v.menuFont))) {
+    {
+        std::vector<int> fontIds;
+        std::vector<const char *> fontNames;
         for (int i = 0; i < MenuText_FontCount(); i++) {
-            if (!MenuText_FontAvailable(i, MENU_TEXT_MENU)) { continue; }
-            ImGui::PushID(i);
-            if (ImGui::Selectable(MenuText_FontName(i), v.menuFont == i)) { v.menuFont = i; }
-            if (v.menuFont == i) { ImGui::SetItemDefaultFocus(); }
-            ImGui::PopID();
+            if (MenuText_FontAvailable(i, MENU_TEXT_MENU)) {
+                fontIds.push_back(i);
+                fontNames.push_back(MenuText_FontName(i));
+            }
         }
-        ImGui::EndCombo();
+        int selected = 0;
+        for (int i = 0; i < (int)fontIds.size(); i++) if (fontIds[i] == v.menuFont) selected = i;
+        if (choice_control("Menu font", fontNames.data(), (int)fontNames.size(), &selected)) v.menuFont = fontIds[selected];
     }
     ImGui::SetItemTooltip("Original uses the game's sprites. Other fonts replace matching menu labels immediately.\nBattle announcements have their own setting below.");
-    if (ImGui::BeginCombo("Battle font", MenuText_FontName(v.battleFont))) {
+    {
+        std::vector<int> fontIds;
+        std::vector<const char *> fontNames;
         for (int i = 0; i < MenuText_FontCount(); i++) {
-            if (!MenuText_FontAvailable(i, MENU_TEXT_BATTLE)) { continue; }
-            ImGui::PushID(i);
-            if (ImGui::Selectable(MenuText_FontName(i), v.battleFont == i)) { v.battleFont = i; }
-            if (v.battleFont == i) { ImGui::SetItemDefaultFocus(); }
-            ImGui::PopID();
+            if (MenuText_FontAvailable(i, MENU_TEXT_BATTLE)) {
+                fontIds.push_back(i);
+                fontNames.push_back(MenuText_FontName(i));
+            }
         }
-        ImGui::EndCombo();
+        int selected = 0;
+        for (int i = 0; i < (int)fontIds.size(); i++) if (fontIds[i] == v.battleFont) selected = i;
+        if (choice_control("Battle font", fontNames.data(), (int)fontNames.size(), &selected)) v.battleFont = fontIds[selected];
     }
     ImGui::SetItemTooltip("Choose original battle announcements and HUD text, or any battle font listed in fonts.tsv.");
-    if (ImGui::BeginCombo("Dialogue / UI font", MenuText_FontName(v.textFont))) {
+    {
+        std::vector<int> fontIds;
+        std::vector<const char *> fontNames;
         for (int i = 0; i < MenuText_FontCount(); i++) {
-            if (!MenuText_FontAvailable(i, MENU_TEXT_DIALOGUE)) { continue; }
-            ImGui::PushID(i);
-            if (ImGui::Selectable(MenuText_FontName(i), v.textFont == i)) { v.textFont = i; }
-            if (v.textFont == i) { ImGui::SetItemDefaultFocus(); }
-            ImGui::PopID();
+            if (MenuText_FontAvailable(i, MENU_TEXT_DIALOGUE)) {
+                fontIds.push_back(i);
+                fontNames.push_back(MenuText_FontName(i));
+            }
         }
-        ImGui::EndCombo();
+        int selected = 0;
+        for (int i = 0; i < (int)fontIds.size(); i++) if (fontIds[i] == v.textFont) selected = i;
+        if (choice_control("Dialogue / UI font", fontNames.data(), (int)fontNames.size(), &selected)) v.textFont = fontIds[selected];
     }
     ImGui::SetItemTooltip("Replace the shared font used by dialogue, subtitles and ordinary UI text.\n"
                           "Original keeps the game's glyphs. Text placement, colors, shadows and icons are preserved.");
     }
     if (sPage == 2) {
     static const char *const kHud[] = {"At the screen's edges", "At the edges, long health bars", "In the middle, as in 4:3"};
-    ImGui::Combo("HUD Style", &v.hudLayout, kHud, 3);
+    choice_control("HUD Style", kHud, 3, &v.hudLayout);
     ImGui::SetItemTooltip("Where a fight's health bars and gauges sit in a picture wider than 4:3.\n"
                           "Long health bars: the bars reach from the edges to the timer.\n"
                           "In the middle: the original 4:3 arrangement, next to the timer.");
     {
         static const char *const kMenus[] = {"Stretched", "4:3", "Widescreen (beta)"};
         int m = Port_Menus43() ? 1 : Port_MenusWide() ? 2 : 0;
-        if (ImGui::Combo("Menus", &m, kMenus, 3)) {
+        if (choice_control("Menus", kMenus, 3, &m)) {
             Port_Menus43Set(m == 1);
             Port_MenusWideSet(m == 2);
             Port_SettingSave("menus_43", m == 1);
@@ -2196,7 +2210,7 @@ static void ui_tab(PortVideo &v) {
     {
         static const char *const kBars[] = {"Black", "Border", "Fighter panels"};
         int b = sBars < 0 ? 0 : sBars;
-        if (ImGui::Combo("Side bars", &b, kBars, 3)) {
+        if (choice_control("Side bars", kBars, 3, &b)) {
             sBars = b;
             Port_SettingSave("side_bars", sBars);
             Port_SettingsWrite();
@@ -2483,18 +2497,26 @@ static void controls_tab(void) {
     } else {
         snprintf(label, sizeof(label), "Controller %d (not connected)", *slot + 1);
     }
-    ImGui::SetNextItemWidth(U(300.0f));
-    if (ImGui::BeginCombo("Controller", label)) {
-        if (ImGui::Selectable("None", *slot < 0)) { *slot = -1; PortInput_Save(); }
-        for (int i = 0; i < (count > 4 ? count : 4); i++) {
-            if (i < count) {
-                snprintf(label, sizeof(label), "%d: %s", i + 1, SDL_GetGamepadNameForID(ids[i]));
-            } else {
-                snprintf(label, sizeof(label), "Controller %d (not connected)", i + 1);
-            }
-            if (ImGui::Selectable(label, *slot == i)) { *slot = i; PortInput_Save(); }
+    {
+        const int slotCount = count > 4 ? count : 4;
+        std::vector<std::string> controllerLabels;
+        std::vector<const char *> choices;
+        controllerLabels.reserve((size_t)slotCount + 1);
+        choices.reserve((size_t)slotCount + 1);
+        controllerLabels.push_back("None");
+        for (int i = 0; i < slotCount; i++) {
+            char controllerName[256];
+            if (i < count) snprintf(controllerName, sizeof(controllerName), "%d: %s", i + 1, SDL_GetGamepadNameForID(ids[i]));
+            else snprintf(controllerName, sizeof(controllerName), "Controller %d (not connected)", i + 1);
+            controllerLabels.push_back(controllerName);
         }
-        ImGui::EndCombo();
+        for (const std::string &name : controllerLabels) choices.push_back(name.c_str());
+        int selected = *slot + 1;
+        if (selected < 0 || selected >= (int)choices.size()) selected = 0;
+        if (choice_control("Controller", choices.data(), (int)choices.size(), &selected)) {
+            *slot = selected - 1;
+            PortInput_Save();
+        }
     }
     SDL_free(ids);
     ImGui::SameLine();
@@ -2650,9 +2672,7 @@ static void clash_block(void) {
         static const char *const kWorth[] = {"1", "1.5", "1.75", "2", "2.25"};
         int at = 4;
         for (int i = 0; i < 5; i++) if (kQuarters[i] == Port_ClashSquareX()) at = i;
-        ImGui::SameLine();
-        ImGui::SetNextItemWidth(U(80.0f));
-        if (ImGui::Combo("per press", &at, kWorth, 5)) Port_ClashSquareXSet(kQuarters[at]);
+        if (choice_control("per press", kWorth, 5, &at)) Port_ClashSquareXSet(kQuarters[at]);
         ImGui::SetItemTooltip("What one press of Square is worth. The d-pad has four buttons to tap in turn and the\n"
                               "stick four directions a turn; Square is one button. 1 is a single d-pad tap.\n"
                               "Never more than one a frame, which is the most the game counts from any pad.");
