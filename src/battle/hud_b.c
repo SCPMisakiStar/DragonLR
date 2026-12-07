@@ -951,30 +951,40 @@ void HudGauge_DrawAura(HudBGroup *node) {
 }
 
 /*
- * Draw independent copies of the original aura sparks over the modern Ultimate row.
- * The source sprites keep their own animation/UVs; only the copies are repositioned,
- * so the fighter's native aura is never moved or recoloured.
+ * Draw enlarged, high-intensity copies of the game's native full-Ki aura sparks
+ * over the modern Ultimate row. Two offset passes create a bright, energetic glow.
+ * All sprites are local copies, so the fighter's actual HUD aura is untouched.
  */
 void HudGauge_DrawPanelSparks(s32 x, s32 y, s32 alpha, s32 phase) {
 #ifdef PORT
-    static const s16 posX[8] = { 12, 38, 62, 88, 112, 138, 164, 184 };
-    static const s16 posY[8] = { 1, 8, 3, 10, 0, 7, 2, 9 };
-    static const s16 sizes[8] = { 15, 11, 17, 12, 16, 11, 17, 13 };
+    static const s16 posX[10] = { 2, 20, 40, 59, 79, 99, 119, 139, 159, 179 };
+    static const s16 posY[10] = { -5, 3, -2, 5, -6, 2, -3, 4, -5, 1 };
+    static const s16 sizes[10] = { 27, 23, 31, 25, 29, 24, 32, 26, 30, 25 };
     s32 i;
 
     if (gHudGauge == NULL || gHudGauge->res == NULL || gHudGauge->spr == NULL) {
         return;
     }
 
-    for (i = 0; i < 8; i++) {
-        HudBSprite spark = gHudGauge->spr[53 + ((i + (phase / 5)) % 10)];
+    for (i = 0; i < 10; i++) {
+        HudBSprite glow = gHudGauge->spr[53 + ((i + (phase / 3)) % 10)];
+        HudBSprite spark = glow;
         s32 size = sizes[i];
-        s32 drift = ((phase + i * 7) % 5) - 2;
-        s32 sparkAlpha = (alpha * ((i % 3) == 0 ? 0x80 : 0x68)) / 0x80;
+        s32 drift = ((phase + i * 7) % 7) - 3;
+        s32 pulse = 0xD0 + ((phase + i * 5) % 4) * 0x0B;
+        s32 sparkAlpha = (alpha * pulse) / 0xFF;
 
+        /* Broad, softer underlayer makes the original lightning read clearly. */
+        HudSprite_SetRect(&glow, 0, size + 7, 0, size + 7);
+        HudSprite_Move(&glow, x + posX[i] + drift - 3, y + posY[i] - drift - 3);
+        HudSprite_SetColor(&glow, 0xFF, 0xF0, 0xA8, (sparkAlpha * 0xB0) / 0xFF);
+        HudSprite_Show(&glow, 1);
+        HudSprite_Draw(&glow, gHudGauge->res, 1);
+
+        /* Main spark: full-brightness white-gold and full opacity at peak. */
         HudSprite_SetRect(&spark, 0, size, 0, size);
         HudSprite_Move(&spark, x + posX[i] + drift, y + posY[i] - drift);
-        HudSprite_SetColor(&spark, 0x80, 0x80, 0x80, sparkAlpha);
+        HudSprite_SetColor(&spark, 0xFF, 0xFF, 0xE8, sparkAlpha);
         HudSprite_Show(&spark, 1);
         HudSprite_Draw(&spark, gHudGauge->res, 1);
     }
