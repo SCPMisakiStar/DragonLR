@@ -1444,6 +1444,14 @@ static int depth_discard_on(void) {
 static int time_probe_on(void) {
     static int on = -1;
     if (on < 0) { on = opt_setting("gpu_time_probe", "BT3_GPU_TIME_PROBE"); }
+
+/* Diagnostic only (inside gpu_time_probe): one frame in 30, 10 frames after the gpu-alone one, is drawn with every scissor
+   cut to one pixel and timed the same way ("gpu-lab"). What is left of its chip time is the work that does not depend on
+   how many pixels are filled (draw and state costs, vertex work, the passes); the difference to gpu-alone is the fill.
+   That frame's picture is wrong on purpose. */
+static int lab_frame(void) {
+    return time_probe_on() && gGsFrame % 30 == 25;
+}
     return on;
 }
 static unsigned sDiscardN, sClearAreaN; /* passes that skipped the depth store / cleared only an area, in 30 frames */
@@ -2481,6 +2489,7 @@ static void vk_frame_end(void) {
         }
         if (!haveScissor || memcmp(d->scissor, lastScissor, sizeof(d->scissor)) != 0) {
             SDL_Rect r = { d->scissor[0], d->scissor[1], d->scissor[2], d->scissor[3] };
+            if (lab_frame()) { r.x = 0; r.y = 0; r.w = 1; r.h = 1; }
             BT3_API_CALL(5, SDL_SetGPUScissor(pass, &r));
             stat[6]++;
             memcpy(lastScissor, d->scissor, sizeof(lastScissor));
@@ -2645,7 +2654,7 @@ static void vk_frame_end(void) {
     }
     sEndT[4] = gpu_now();
     probe_ask("before the next submit");
-    if (getenv("BT3_LAG_LOG") != NULL || ((apiLog || GS_VERBOSE_ENABLED) && gGsFrame % 30 == 0) || (time_probe_on() && gGsFrame % 30 == 15)) { present_flush(); }
+    if (getenv("BT3_LAG_LOG") != NULL || ((apiLog || GS_VERBOSE_ENABLED) && gGsFrame % 30 == 0) || (time_probe_on() && (gGsFrame % 30 == 15 || lab_frame()))) { present_flush(); }
     if (getenv("BT3_LAG_LOG") != NULL) { /* (and when the graphics chip has finished it: lag_fence) */
         uint64_t submitT0 = gpu_now();
         SDL_GPUFence *f = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
@@ -2653,7 +2662,7 @@ static void vk_frame_end(void) {
         extern void Port_LagMark(int what);
         Port_LagMark('S');
         lag_fence(f);
-    } else if (time_probe_on() && gGsFrame % 30 == 15) {
+    } else if (time_probe_on() && (gGsFrame % 30 == 15 || lab_frame())) {
         /* Setting "gpu_time_probe": the chip is made idle first, so this frame runs alone on it. The time from the submit
            until its fence signals is then the frame's chip time, unless the fence was already signalled when the submit
            returned (the present waited for it): then it is only known to be shorter than the submit call. */
@@ -2667,13 +2676,15 @@ static void vk_frame_end(void) {
         if (f != NULL) {
             int done = SDL_QueryGPUFence(sDev, f) ? 1 : 0;
             if (!done) { SDL_WaitForGPUFences(sDev, true, &f, 1); }
-            sAloneNs += gpu_now() - t0;
-            sAloneSubmitNs += submitNs;
-            sAloneDone += done;
-            sAloneN++;
+            if (!lab_frame()) {
+                sAloneNs += gpu_now() - t0;
+                sAloneSubmitNs += submitNs;
+                sAloneDone += done;
+                sAloneN++;
+            }
             SDL_ReleaseGPUFence(sDev, f);
-            fprintf(stderr, "gpu-alone: frame %u: %.2f ms from submit to the chip's end (submit call %.2f ms, %s at its return)\n",
-                    (unsigned)gGsFrame, (double)(gpu_now() - t0) / 1e6, (double)submitNs / 1e6, done ? "chip already done: so at most this" : "chip still working");
+            fprintf(stderr, "%s: frame %u: %.2f ms from submit to the chip's end (submit call %.2f ms, %s at its return)\n",
+                    lab_frame() ? "gpu-lab (scissors cut to 1 pixel)" : "gpu-alone", (unsigned)gGsFrame, (double)(gpu_now() - t0) / 1e6, (double)submitNs / 1e6, done ? "chip already done: so at most this" : "chip still working");
         }
         { extern void Port_LagMark(int what); Port_LagMark('S'); }
     } else if ((apiLog || GS_VERBOSE_ENABLED) && gGsFrame % 30 == 0) {
