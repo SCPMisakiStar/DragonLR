@@ -79,6 +79,8 @@ static s32 sHudSkillPanelAnim[2];
 static s32 sHudSkillPanelAvailability[2][5];
 static s32 sHudSkillPanelLastUsed[2] = { -1, -1 };
 static s32 sHudSkillPanelUseTimer[2];
+/* Prevent the full list from flashing back while the panel exits after a used skill. */
+static s32 sHudSkillPanelAutoExit[2];
 
 void HudSkillPanel_NotifyUse(void *fighter, s32 slot) {
 #ifdef PORT
@@ -221,6 +223,9 @@ void HudSkillPanel_Draw(void) {
         s32 i;
         s32 font;
 
+        if (visible) {
+            sHudSkillPanelAutoExit[side] = 0;
+        }
         if (panelVisible) {
             anim += 2;
         } else {
@@ -236,6 +241,14 @@ void HudSkillPanel_Draw(void) {
         useTimer = sHudSkillPanelUseTimer[side];
         showingUsedSkill = (useTimer >= 0 && sHudSkillPanelLastUsed[side] >= 0);
         if (anim == 0) {
+            sHudSkillPanelAutoExit[side] = 0;
+            continue;
+        }
+        /*
+         * Once the used-row animation has finished, let the panel itself slide
+         * off-screen without drawing the ordinary rows again for a frame.
+         */
+        if (sHudSkillPanelAutoExit[side] && !visible) {
             continue;
         }
 
@@ -395,6 +408,7 @@ void HudSkillPanel_Draw(void) {
         if (showingUsedSkill && useTimer == 0) {
             sHudSkillPanelLastUsed[side] = -1;
             sHudSkillPanelUseTimer[side] = -1;
+            sHudSkillPanelAutoExit[side] = !visible;
         }
     }
 #endif
