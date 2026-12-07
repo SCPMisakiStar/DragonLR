@@ -335,7 +335,7 @@ void HudSkillPanel_Draw(void) {
              */
             {
                 HudSprite rowBg;
-                s32 alpha = (0x48 * rowAlpha) / 255;
+                s32 alpha = (0xB0 * rowAlpha) / 255;
                 if (slot == 4) {
                     s32 outerX = x + 9 + rowOffset;
                     s32 outerY = rowY - 1;
@@ -375,13 +375,13 @@ void HudSkillPanel_Draw(void) {
                     s32 bgB = 39;
 
                     if (slot == 2 || slot == 3) {
-                        bgR = 22;
-                        bgG = 48;
-                        bgB = 29;
+                        bgR = 18;
+                        bgG = 92;
+                        bgB = 36;
                     } else if (slot == 0 || slot == 1) {
-                        bgR = 55;
-                        bgG = 25;
-                        bgB = 29;
+                        bgR = 112;
+                        bgG = 28;
+                        bgB = 38;
                     }
 
                     /* Use a clean rectangular row instead of the old stepped, pseudo-rounded shape. */
