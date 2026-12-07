@@ -1014,6 +1014,7 @@ static void glt_poll(void) {}
 static void frame_end(void) {
     SDL_Event ev;
     int cur = -1, best = -1, i;
+    int startSelectPending = 0;
     uint32_t n;
     struct { int32_t mode[4]; float misc[4]; float rect[4]; float orig[4]; float extra[4]; } fu, lastFu;
     int haveFu = 0, lastVuUniform = -1;
@@ -1023,7 +1024,11 @@ static void frame_end(void) {
     while (SDL_PollEvent(&ev)) {
         if (ev.type == SDL_EVENT_QUIT) { exit(0); }
         { extern void PortA11y_Event(const SDL_Event *ev); PortA11y_Event(&ev); } /* a11y.c: the repeat key and button */
-        if (PortInput_Hotkey(&ev)) { Ui_Toggle(); continue; }
+        {
+            int hotkey = PortInput_Hotkey(&ev);
+            if (hotkey == 1) { Ui_Toggle(); continue; }
+            if (hotkey == 2) { startSelectPending = 1; continue; }
+        }
         if (Ui_Event(&ev)) { continue; }
         if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_ESCAPE) { if (!ev.key.repeat && !Ui_QuitAsk()) { exit(0); } /* (asks first) */ }
         if (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat && ev.key.key == SDLK_F9) { /* in-between pictures on / off */
@@ -1312,6 +1317,9 @@ static void frame_end(void) {
         }
         free(wp);
     }
+    /* Apply the menu request only after the game's OpenGL scene has been presented.
+       This keeps UI state changes out of the event-polling / scene-render portion of the frame. */
+    if (startSelectPending) { Ui_StartSelectToggle(); }
     Ui_DrawGL(); /* the overlay, over the presented picture */
     /* The UI renderer owns its GL state and may change blend/mask settings. */
     sCurBlendKey = -1;
