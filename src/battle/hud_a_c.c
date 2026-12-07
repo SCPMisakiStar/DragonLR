@@ -43,6 +43,7 @@ extern void Font_SetShadowColorRGBA(s32 r, s32 g, s32 b, s32 a);
 
 /* Plain HUD sprites are used for the modern panel's translucent backing. */
 extern void HudSprite_Show(HudSprite *spr, s32 show);
+extern void HudSprite_SetColor(HudSprite *spr, s32 r, s32 g, s32 b, s32 a);
 extern void HudSprite_InitPlain(HudSprite *spr, s32 r, s32 g, s32 b, s32 a);
 extern void HudSprite_SetRect(HudSprite *spr, s32 x0, s32 x1, s32 y0, s32 y1);
 extern void HudSprite_Move(HudSprite *spr, s32 dx, s32 dy);
@@ -348,7 +349,6 @@ void HudSkillPanel_Draw(void) {
 HudCaption *gHudCaption = NULL;
 
 extern void HudSprite_Show(HudSprite *spr, s32 show);
-extern void HudSprite_SetColor(HudSprite *spr, s32 r, s32 g, s32 b, s32 a);
 extern void HudSprite_Move(HudSprite *spr, s32 dx, s32 dy);
 extern void HudSprite_InitTex(HudSprite *spr, HudRes *res, s32 tex, s32 sub);
 extern void HudSprite_Draw(HudSprite *spr, HudRes *res, s32 additive);
