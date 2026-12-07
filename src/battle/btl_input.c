@@ -345,7 +345,20 @@ u32 BtlInput_BuildCommands(BtlInputChr *chr, u32 held, u32 prev) {
     if (BtlInput_IsModernPanelInput(chr, held)) {
         u32 panelButtons = BTLB_RUSH | BTLB_DASH | BTLB_GUARD | BTLB_BLAST | BTLB_ASCEND;
 
-        if (rawPressed & BTLB_BLAST) cmd |= BTLC_CHARGE_BLAST;
+        /*
+         * A charged Blast needs its command bit held for every frame, not
+         * just the initial press. This mirrors the original L2 + Triangle
+         * path so L1 + Triangle can charge Kamehameha-type attacks fully.
+         */
+        if (held & BTLB_BLAST) {
+            if (held & BTLB_DOWN) {
+                cmd |= BTLC_CHARGE_BLAST_D;
+            } else if (held & BTLB_UP) {
+                cmd |= BTLC_CHARGE_BLAST_U;
+            } else {
+                cmd |= BTLC_CHARGE_BLAST;
+            }
+        }
         if (rawPressed & BTLB_RUSH) cmd |= BTLC_CHARGE_BLAST_U;
         if (rawPressed & BTLB_ASCEND) cmd |= BTLC_CHARGE_BLAST_D;
         if (rawPressed & BTLB_GUARD) cmd |= BTLC_CHARGE_GUARD;
