@@ -99,16 +99,18 @@ static void environment_uniform(Vu0Uniform *u) {
 /* Shared visual-particle budget. 100 keeps the original rate; lower values evenly
  * thin visual-only spawn requests without touching gameplay or simulation RNG. */
 int Port_FxAllowSpawn(void) {
-    /* This is a hot path: the launcher setting cannot change while the game is running.
-       Read it once instead of locking and searching the settings table for every particle. */
+    /* Refresh once per emulated frame: the in-game slider can change this value
+       while playing, without putting a settings lock on every particle request. */
     static int quality = -1;
+    static unsigned int qualityFrame = ~0u;
     static unsigned int sequence;
     unsigned int slot;
 
-    if (quality < 0) {
+    if (qualityFrame != gGsFrame) {
         quality = Port_Setting("fx_reduction", 100);
         if (quality < 0) quality = 0;
         if (quality > 100) quality = 100;
+        qualityFrame = gGsFrame;
     }
     if (quality == 0) return 0;
     if (quality == 100) return 1;
