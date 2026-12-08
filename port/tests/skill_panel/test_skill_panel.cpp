@@ -76,12 +76,13 @@ int main() {
     assert(fabsf(lua - b) < 2e-3f && near(lua, c));
     FpSide p = fighter(); assert(side_shown(p, 0, 0, 0) && side_shown(p, 1, 1, 0) && !side_shown(p, 1, 2, 0) && side_shown(p, 1, 2, 1)); p.cpu = 1; assert(!side_shown(p, 0, 0, 0));
 
-    // ---- Ki full: the game's verified BTL_KI_MAX (100000), not a technique's cost or FpSide::kiMax
+    // ---- MAX mode: the explicit poweredUp flag, not five full Ki bars or a technique's affordability
     FpSide k = fighter();
-    k.ki = 100000; assert(ki_full(k));
-    k.ki = 99999; assert(!ki_full(k));
-    k.ki = 60000; assert(!ki_full(k) && rows_of(k, rows) && rows[4].usable == false);
-    k.moves[4].cost = 40000; k.ki = 60000; rows_of(k, rows); assert(rows[4].usable && !ki_full(k)); // can pay, not full
+    k.ki = 100000; k.poweredUp = 0; assert(!max_mode_active(k)); // full Ki gauge, but MAX mode not activated
+    k.ki = 60000; k.poweredUp = 1; assert(max_mode_active(k));  // MAX mode remains the authoritative state
+    k.ki = 100000; k.poweredUp = 1; assert(max_mode_active(k));
+    k.ki = 60000; k.poweredUp = 0; k.moves[4].cost = 40000;
+    rows_of(k, rows); assert(rows[4].usable && !max_mode_active(k)); // can pay, but not in MAX mode
 
     // ---- the effect's progress: linear in time, in order both ways, the same at any frame rate
     {
