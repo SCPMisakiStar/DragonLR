@@ -251,7 +251,7 @@ void SkillPanel_Draw(void) {
         if (sSlide[side] > 0.0f) { // the left side is player 1's unless this copy shows the sides swapped
             // The Ultimate's effect follows the Ki being full, only while the panel is out: it starts again, growing, each
             // time the panel comes in.
-            sFx[side] = sFxOn ? fx_step(sFx[side], ki_full(f), dt, sStyle.attack, sStyle.release) : 0.0f;
+            sFx[side] = sFxOn ? fx_step(sFx[side], max_mode_active(f), dt, sStyle.attack, sStyle.release) : 0.0f;
             list(s, f, (side == 0) != swapped, sSlide[side], sc, W, sButtons != 0, sFx[side], tw, side, &sStyle);
         } else {
             sFx[side] = 0.0f;
