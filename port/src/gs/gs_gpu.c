@@ -1481,7 +1481,7 @@ static uint64_t sAloneNs, sAloneSubmitNs;
 static unsigned sAloneN, sAloneDone;
 
 
-/* Setting "gpu_pass_merge" (off by default; Ajustes > Rendimiento): the frame's draws alternate between a dozen targets
+/* Pass merge (always on in the Android build; the draws are rescheduled by dependency): the frame's draws alternate between a dozen targets
    (about 40 passes of a fight frame), and each pass costs the chip a fixed amount. Between two barriers (a native
    effect or copy, a draw that samples a frame buffer as texture) no draw reads what another target holds, so the draws
    of one target keep their order and the runs are regrouped by target: the same pictures, in fewer passes. The target
@@ -1627,7 +1627,7 @@ static int depth_dead_after(uint32_t n) {
     return 1;
 }
 
-/* Present thread (setting "present_thread", off by default; Ajustes > Rendimiento). SDL_SubmitGPUCommandBuffer does the
+/* Present thread (on for Mali only, see sPresentAllowed). SDL_SubmitGPUCommandBuffer does the
    queue submit and the present, and on the tested phone the present alone held the thread for 15-25 ms with the CPU
    idle. With the setting on, a thread of its own makes that call, and this thread starts preparing the next frame; the
    frame is flushed (submitted, in order) before the next swapchain image is asked for, and before anything else
