@@ -76,15 +76,12 @@ int main() {
     assert(fabsf(lua - b) < 2e-3f && near(lua, c));
     FpSide p = fighter(); assert(side_shown(p, 0, 0, 0) && side_shown(p, 1, 1, 0) && !side_shown(p, 1, 2, 0) && side_shown(p, 1, 2, 1)); p.cpu = 1; assert(!side_shown(p, 0, 0, 0));
 
-    // ---- Ki full: ki against kiMax; the HUD's 99999 when kiMax is not a gauge; not the ultimate's cost
+    // ---- Ki full: the game's verified BTL_KI_MAX (100000), not a technique's cost or FpSide::kiMax
     FpSide k = fighter();
-    k.ki = 100000; k.kiMax = 100000; assert(ki_full(k));
+    k.ki = 100000; assert(ki_full(k));
     k.ki = 99999; assert(!ki_full(k));
     k.ki = 60000; assert(!ki_full(k) && rows_of(k, rows) && rows[4].usable == false);
-    k.kiMax = 0; k.ki = 99999; assert(!ki_full(k)); k.ki = 100000; assert(ki_full(k));   // no kiMax: the HUD's own limit
-    k.kiMax = 5; k.ki = 50000; assert(!ki_full(k));                                       // garbage kiMax: never true at once
-    k.kiMax = 120000; k.ki = 100000; assert(!ki_full(k)); k.ki = 120000; assert(ki_full(k));
-    k.kiMax = 100000; k.moves[4].cost = 40000; k.ki = 60000; rows_of(k, rows); assert(rows[4].usable && !ki_full(k)); // can pay, not full
+    k.moves[4].cost = 40000; k.ki = 60000; rows_of(k, rows); assert(rows[4].usable && !ki_full(k)); // can pay, not full
 
     // ---- the effect's progress: linear in time, in order both ways, the same at any frame rate
     {
