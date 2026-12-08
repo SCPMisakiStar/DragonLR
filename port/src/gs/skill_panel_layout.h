@@ -332,26 +332,26 @@ inline void build_flame(FlameGeom &g, const FlameStyle &st, bool left, float W, 
         }
     }
     /* Shorten only the part that protrudes past the Ultimate row toward the screen centre.
-       Keep every point up to the plate edge unchanged; compress the overhang by 40 % horizontally. */
+       Keep every point up to the plate edge unchanged; compress the overhang by a further 20 % (52 % total from the original length). */
     const float tailEdge = left ? ox + s0 : W - (ox + s0);
     for (int i = 0; i < g.nv; i++) {
         float &x = g.xy[2 * i];
         if (left ? x > tailEdge : x < tailEdge) {
-            x = tailEdge + (x - tailEdge) * 0.60f;
+            x = tailEdge + (x - tailEdge) * 0.48f;
         }
     }
     for (int i = 0; i < g.nl; i++) {
         for (int j = 0; j < g.line[i].n; j++) {
             float &x = g.line[i].xy[2 * j];
             if (left ? x > tailEdge : x < tailEdge) {
-                x = tailEdge + (x - tailEdge) * 0.60f;
+                x = tailEdge + (x - tailEdge) * 0.48f;
             }
         }
     }
     for (int i = 0; i < g.nd; i++) {
         float &x = g.disc[i].x;
         if (left ? x > tailEdge : x < tailEdge) {
-            x = tailEdge + (x - tailEdge) * 0.60f;
+            x = tailEdge + (x - tailEdge) * 0.48f;
         }
     }
 
