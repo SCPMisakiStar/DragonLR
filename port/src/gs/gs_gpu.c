@@ -1484,49 +1484,99 @@ static int pass_merge_on(void) {
     return on;
 }
 static unsigned sMergeBefore, sMergeAfter, sMergeFrames;
+/* The colour of which target a draw samples (tex_is_target), -1: none, -2: something not known (a barrier). */
+static int merge_reads(const GsDraw *d) {
+    int t;
+    if (!d->tex_is_target) { return -1; }
+    for (t = 0; t < MAX_TARGETS && t < gsTargetCount; t++) {
+        if (d->tex == (GsTex)(uintptr_t)sTgCol[t]) { return t; }
+    }
+    return -2;
+}
 static void pass_merge(void) {
     static GsDraw *tmp;
+    static signed char *rd;
+    static uint8_t *done;
     static uint32_t cap;
     uint32_t i = 0, o = 0, before = 0, after = 0;
     int last = -1;
     if (gsDrawCount < 2) { return; }
     if (cap < gsDrawCount) {
         GsDraw *g = (GsDraw *)realloc(tmp, sizeof(GsDraw) * (size_t)gsDrawCount);
+        signed char *r2;
+        uint8_t *d2;
         if (g == NULL) { return; }
         tmp = g;
+        r2 = (signed char *)realloc(rd, gsDrawCount);
+        if (r2 == NULL) { return; }
+        rd = r2;
+        d2 = (uint8_t *)realloc(done, gsDrawCount);
+        if (d2 == NULL) { return; }
+        done = d2;
         cap = gsDrawCount;
     }
     while (i < gsDrawCount) {
         const GsDraw *d = &gsDraws[i];
-        uint32_t j, k;
-        int order[MAX_TARGETS], no = 0, t, u;
-        if (d->native || d->tex_is_target || d->target < 0 || d->target >= MAX_TARGETS) {
+        uint32_t j, k, left;
+        int t, cur;
+        uint32_t head[MAX_TARGETS], rhead[MAX_TARGETS];
+        int ntg = MAX_TARGETS;
+        rd[i] = (signed char)merge_reads(d);
+        if (d->native || rd[i] == -2 || d->target < 0 || d->target >= MAX_TARGETS) {
             if (d->target != last) { before++; after++; }
             last = d->target;
             tmp[o++] = *d;
             i++;
             continue;
         }
+        /* the window: up to the next barrier */
         for (j = i; j < gsDrawCount; j++) {
             const GsDraw *e = &gsDraws[j];
-            if (e->native || e->tex_is_target || e->target < 0 || e->target >= MAX_TARGETS) { break; }
+            rd[j] = (signed char)merge_reads(e);
+            if (e->native || rd[j] == -2 || e->target < 0 || e->target >= MAX_TARGETS) { break; }
+            done[j] = 0;
+            if (j > i && e->target != gsDraws[j - 1].target) { before++; }
         }
-        if (i > 0 && gsDraws[i - 1].native && gsDraws[i - 1].target >= 0 && gsDraws[i - 1].target < MAX_TARGETS) {
-            order[no++] = gsDraws[i - 1].target;
-        }
-        for (k = i; k < j; k++) {
-            int seen = 0;
-            t = gsDraws[k].target;
-            for (u = 0; u < no; u++) { if (order[u] == t) { seen = 1; } }
-            if (!seen) { order[no++] = t; }
-            if (k == i ? t != last : t != gsDraws[k - 1].target) { before++; }
-        }
-        for (u = 0; u < no; u++) {
-            int any = 0;
-            for (k = i; k < j; k++) {
-                if (gsDraws[k].target == order[u]) { tmp[o++] = gsDraws[k]; any = 1; }
+        before++;
+        left = j - i;
+        cur = d->target;
+        for (t = 0; t < ntg; t++) { head[t] = rhead[t] = j; }
+        for (k = j; k-- > i;) { head[gsDraws[k].target] = k; if (rd[k] >= 0 && rd[k] != gsDraws[k].target) { rhead[rd[k]] = k; } }
+        while (left > 0) {
+            int pick = -1;
+            uint32_t pickIdx = 0xFFFFFFFFu;
+            for (t = 0; t < ntg; t++) {
+                uint32_t h = head[t];
+                int ready;
+                if (h >= j) { continue; }
+                ready = 1;
+                if (rd[h] >= 0 && rd[h] != t && head[rd[h]] < h) { ready = 0; } /* what it samples is still being drawn earlier */
+                if (rhead[t] < h) { ready = 0; }                                 /* an earlier draw still samples what it would overwrite */
+                if (!ready) { continue; }
+                if (t == cur) { pick = t; break; }
+                if (h < pickIdx) { pickIdx = h; pick = t; }
             }
-            if (any) { if (order[u] != last) { after++; } last = order[u]; }
+            if (pick < 0) { /* (cannot happen: the first draw left has nothing before it to wait for) */
+                for (t = 0; t < ntg; t++) { if (head[t] < j && head[t] < pickIdx) { pickIdx = head[t]; pick = t; } }
+            }
+            {
+                uint32_t h = head[pick];
+                if (pick != last) { after++; }
+                last = pick;
+                cur = pick;
+                tmp[o++] = gsDraws[h];
+                done[h] = 1;
+                left--;
+                /* next head of the target, and next unscheduled sampler of each target */
+                for (k = h + 1; k < j && gsDraws[k].target != pick; k++) { }
+                head[pick] = k;
+                for (t = 0; t < ntg; t++) {
+                    if (rhead[t] == h) {
+                        for (k = h + 1; k < j; k++) { if (!done[k] && rd[k] == t && gsDraws[k].target != t) { break; } }
+                        rhead[t] = k;
+                    }
+                }
+            }
         }
         i = j;
     }
