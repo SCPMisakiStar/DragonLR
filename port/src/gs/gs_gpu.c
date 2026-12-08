@@ -1463,7 +1463,7 @@ static int time_probe_on(void) {
    their loads and stores: what is left is the cost of the passes themselves. */
 static int lab_frame(void) { /* 1: scissors cut to one pixel (frame 25 of 30); 2: no draw call at all, the passes kept (frame 20);
                                 3: as 2 and no pass loads or stores its attachments (frame 10): what is left is the fixed cost of a pass */
-    return time_probe_on() ? (gGsFrame % 30 == 25 ? 1 : gGsFrame % 30 == 20 ? 2 : gGsFrame % 30 == 10 ? 3 : 0) : 0;
+    return time_probe_on() ? (gGsFrame % 30 == 25 ? 1 : gGsFrame % 30 == 20 ? 2 : gGsFrame % 30 == 10 ? 3 : gGsFrame % 30 == 5 ? 4 : 0) : 0;
 }
 static void lab_dontcare(SDL_GPUColorTargetInfo *c, int n, SDL_GPUDepthStencilTargetInfo *d) {
     int i;
@@ -2155,7 +2155,7 @@ static void vk_frame_end(void) {
     if (render_area_on() || clear_area_on()) {
         render_areas(areaW, areaH);
     }
-    for (n = 0; n < gsDrawCount; n++) {
+    for (n = 0; n < (lab_frame() == 4 ? 0u : gsDrawCount); n++) { /* (gpu-lab-uploads: nothing replayed) */
         const GsDraw *d = &gsDraws[n];
         SDL_GPUBufferBinding vb;
         SDL_GPUTextureSamplerBinding ts;
@@ -2824,7 +2824,7 @@ static void vk_frame_end(void) {
             }
             SDL_ReleaseGPUFence(sDev, f);
             fprintf(stderr, "%s: frame %u: %.2f ms from submit to the chip's end (submit call %.2f ms, %s at its return)\n",
-                    lab_frame() == 1 ? "gpu-lab (scissors cut to 1 pixel)" : lab_frame() == 2 ? "gpu-lab-nodraw (no draw calls, passes kept)" : lab_frame() == 3 ? "gpu-lab-nopass (no draws, no attachment loads/stores)" : "gpu-alone", (unsigned)gGsFrame, (double)(gpu_now() - t0) / 1e6, (double)submitNs / 1e6, done ? "chip already done: so at most this" : "chip still working");
+                    lab_frame() == 1 ? "gpu-lab (scissors cut to 1 pixel)" : lab_frame() == 2 ? "gpu-lab-nodraw (no draw calls, passes kept)" : lab_frame() == 3 ? "gpu-lab-nopass (no draws, no attachment loads/stores)" : lab_frame() == 4 ? "gpu-lab-uploads (nothing replayed: uploads only)" : "gpu-alone", (unsigned)gGsFrame, (double)(gpu_now() - t0) / 1e6, (double)submitNs / 1e6, done ? "chip already done: so at most this" : "chip still working");
         }
         { extern void Port_LagMark(int what); Port_LagMark('S'); }
     } else if ((apiLog || GS_VERBOSE_ENABLED) && gGsFrame % 30 == 0) {
