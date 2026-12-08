@@ -1408,9 +1408,7 @@ static int render_area_on(void) {
     static int on = -1;
     if (on < 0) {
 #ifdef BT3_ANDROID
-        extern int Port_Setting(const char *name, int def);
-        on = Port_Setting("gpu_render_area", 1) != 0;
-        fprintf(stderr, "gpu: render area %s (setting gpu_render_area = %d)\n", on ? "on" : "off", Port_Setting("gpu_render_area", 1));
+        on = 1; /* always on (the launcher no longer has a switch for it) */
 #else
         on = 0;
 #endif
@@ -1427,6 +1425,8 @@ static int render_area_on(void) {
 static int opt_setting(const char *name, const char *env) {
 #ifdef BT3_ANDROID
     extern int Port_Setting(const char *name, int def);
+    /* the options that cut work without a visible trace are always on; only the diagnostic one stays a switch */
+    if (strcmp(name, "gpu_time_probe") != 0) { return 1; }
     return (getenv(env) != NULL ? atoi(getenv(env)) : Port_Setting(name, 0)) != 0;
 #else
     return getenv(env) != NULL && atoi(getenv(env)) != 0;
@@ -1615,7 +1615,7 @@ static int present_thread_on(void) {
 #ifdef BT3_ANDROID
         {
             extern int Port_Setting(const char *name, int def);
-            if (Port_Setting("present_thread", 0) != 0) {
+            if (1) { /* always on */
                 sPresentMu = SDL_CreateMutex();
                 sPresentCv = SDL_CreateCondition();
                 if (sPresentMu != NULL && sPresentCv != NULL) {

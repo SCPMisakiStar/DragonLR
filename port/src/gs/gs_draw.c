@@ -952,6 +952,13 @@ static uint32_t clut_hash(uint32_t cbp, uint32_t cpsm, uint32_t count) {
    next to the program the first time and kept, at the PNG's own size, so it is drawn at full resolution and in the
    game's own order. */
 #include "../../../include/menu/tbo_art.h"
+static int tex_reduce_on(void) { /* large textures halved: always on in the Android build */
+#ifdef BT3_ANDROID
+    return 1;
+#else
+    return 0;
+#endif
+}
 #define TBO_NAME(id, name) name,
 static const char *const kTboNames[TBO_ART_COUNT] = {TBO_ART_LIST(TBO_NAME)};
 #undef TBO_NAME
@@ -1769,7 +1776,7 @@ static GsTex texture_get(int ctx) {
         }
     }
     if (!replaced && !menuText && px != NULL && rw >= 512 && rh >= 512 && (rw & 1) == 0 && (rh & 1) == 0 &&
-        Port_Setting("gpu_texture_reduce", 0) != 0) {
+        tex_reduce_on()) {
         /* opt-in (default off): textures of 512 px and over are halved with a 2x2 average (a quarter of the memory and upload);
            the shader reads textureSize, so the size change is transparent, at the cost of some sharpness */
         uint32_t hw = rw / 2, hh = rh / 2, x, y;
