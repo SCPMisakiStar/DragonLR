@@ -116,18 +116,12 @@ inline FlameStyle flame_style(int quality) {
 }
 
 /* --- "Ki is full" --------------------------------------------------------------------------------------- */
-/* TO CHECK: the value of FpSide.kiMax. Nothing in the files at hand says what it is or whether ki is clamped to it
-   (hud.md: the game's own HUD pulses its five lamps at ki > 99999, five bars of 20000). So: ki reaches kiMax when kiMax
-   is a plausible gauge (a bar or more), and otherwise the HUD's own 99999. A kiMax below one bar (garbage) can never
-   make it true at once. If kiMax turns out to differ from 100000, this is the one place to adjust. This is not
-   "the ultimate can be paid for" (Row.usable): its cost can be below the maximum. */
-const int KI_BAR = 20000;
-const int KI_FULL_FALLBACK = 99999;
+/* include/battle/btl_char_member.h defines BTL_KI_MAX as 100000 and BtlMemberGauge::kiMax as always 100000.
+   The panel reader copies that field into FpSide, but the game-wide constant is the authoritative threshold.
+   Do not use Row.usable here: that only says whether a technique's cost can be paid. */
+const int KI_FULL_VALUE = 100000;
 inline bool ki_full(const FpSide &f) {
-    if (f.kiMax >= KI_BAR) {
-        return f.ki >= f.kiMax;
-    }
-    return f.ki > KI_FULL_FALLBACK;
+    return f.ki >= KI_FULL_VALUE;
 }
 
 /* The effect's progress of one side (0 = the original row, 1 = the whole flame): linear in time, so that the stages
