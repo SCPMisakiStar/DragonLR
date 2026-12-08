@@ -115,13 +115,11 @@ inline FlameStyle flame_style(int quality) {
     return s;
 }
 
-/* --- "Ki is full" --------------------------------------------------------------------------------------- */
-/* include/battle/btl_char_member.h defines BTL_KI_MAX as 100000 and BtlMemberGauge::kiMax as always 100000.
-   The panel reader copies that field into FpSide, but the game-wide constant is the authoritative threshold.
-   Do not use Row.usable here: that only says whether a technique's cost can be paid. */
-const int KI_FULL_VALUE = 100000;
-inline bool ki_full(const FpSide &f) {
-    return f.ki >= KI_FULL_VALUE;
+/* --- MAX mode -------------------------------------------------------------------------------------------- */
+/* fight_panels.c reads BtlChar_TestFlag(chr, 6) into FpSide::poweredUp. This is the actual powered-up/MAX-mode
+   state; a full Ki gauge (100000) alone is not enough to activate the effect. */
+inline bool max_mode_active(const FpSide &f) {
+    return f.poweredUp != 0;
 }
 
 /* The effect's progress of one side (0 = the original row, 1 = the whole flame): linear in time, so that the stages
