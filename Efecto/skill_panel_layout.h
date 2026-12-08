@@ -130,9 +130,8 @@ inline float fx_step(float fx, bool want, float dt, float attack, float release)
     if (!(dt > 0.0f)) {
         dt = 0.0f;
     }
-    if (dt > 0.1f) {
-        dt = 0.1f;
-    }
+    /* Use the full elapsed time: capping at 0.1 s made the effect lag behind real time below 10 FPS.
+       A long pause may finish the transition on the next frame, which is preferable to a slow-motion catch-up. */
     const float d = dt / (want ? (attack > 0.01f ? attack : 0.01f) : (release > 0.01f ? release : 0.01f));
     fx += want ? d : -d;
     return fx < 0.0f ? 0.0f : fx > 1.0f ? 1.0f : fx;
