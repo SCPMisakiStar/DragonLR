@@ -13,6 +13,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "imgui.h"
+#include "imgui_internal.h" // (ImDrawList::_Data, _VtxCurrentIdx: the Ultimate's flame is a strip, as mods_ui.cpp's band)
 #include "fight_panels.h"
 #include "ui.h"
 #include "skill_panel_layout.h"
@@ -28,9 +29,15 @@ using namespace skillpanel;
 static const float kBases[4] = {16.0f, 32.0f, 64.0f, 128.0f};
 static bool sWarm;
 static float sSlide[2];  // per side, independent
+static float sFx[2];     // per side: the Ultimate's energy effect, 0 = the row as it was .. 1 = the whole flame
+static FlameStyle sStyle;
+static int sFxOn = 1;
 static double sLast = -1.0;
 
 // Settings (read once): skill_panel (1), skill_panel_size (percent, 100), skill_panel_always (0), skill_panel_buttons (1).
+// The Ultimate's effect: skill_panel_fx (1; 0 = off), skill_panel_fx_quality (0 light, 1 full; by default light on
+// Android), and as percentages of the designed values skill_panel_fx_length, _speed, _intensity (100 each).
+// The colours, the times and the shape are in skill_panel_layout.h (flame_style).
 static int sOn = -1, sSize = 100, sAlways, sButtons = 1;
 static bool enabled(void) {
     if (sOn < 0) {
@@ -39,6 +46,13 @@ static bool enabled(void) {
         sSize = sSize < 50 ? 50 : sSize > 150 ? 150 : sSize;
         sAlways = Port_Setting("skill_panel_always", 0) != 0;
         sButtons = Port_Setting("skill_panel_buttons", 1) != 0;
+        const char *plat = SDL_GetPlatform();
+        const int q = Port_Setting("skill_panel_fx_quality", plat != NULL && strcmp(plat, "Android") == 0 ? 0 : 1);
+        sStyle = flame_style(q != 0);
+        sStyle.length *= (float)Port_Setting("skill_panel_fx_length", 100) / 100.0f;
+        sStyle.speed *= (float)Port_Setting("skill_panel_fx_speed", 100) / 100.0f;
+        sStyle.intensity *= (float)Port_Setting("skill_panel_fx_intensity", 100) / 100.0f;
+        sFxOn = Port_Setting("skill_panel_fx", 1) != 0;
     }
     return sOn != 0;
 }
@@ -101,12 +115,28 @@ struct ImSink {
         dl->AddConvexPolyFilled(p, n, col(c));
     }
     void path(const float *xy, int n, unsigned c, float th, bool closed) {
-        ImVec2 p[8];
+        ImVec2 p[FL_MAX_PTS];
+        n = n > FL_MAX_PTS ? FL_MAX_PTS : n;
         for (int i = 0; i < n; i++) {
             p[i] = P(xy[i * 2], xy[i * 2 + 1]);
         }
         dl->AddPolyline(p, n, col(c), closed ? ImDrawFlags_Closed : 0, th * k);
     }
+    // A triangle mesh with a colour per vertex (the flame's body), the way mods_ui.cpp's band is made.
+    void mesh(const float *xy, const unsigned *cols, int nv, const unsigned short *idx, int ni) {
+        const ImVec2 uv = dl->_Data->TexUvWhitePixel;
+        dl->PrimReserve(ni, nv);
+        const unsigned base = dl->_VtxCurrentIdx;
+        for (int i = 0; i < nv; i++) {
+            dl->PrimWriteVtx(P(xy[i * 2], xy[i * 2 + 1]), uv, col(cols[i]));
+        }
+        for (int i = 0; i < ni; i++) {
+            dl->PrimWriteIdx((ImDrawIdx)(base + idx[i]));
+        }
+    }
+    // A clip rectangle in HUD units (inside the picture's: the one SkillPanel_Draw pushed), and back.
+    void clip(float x0, float y0, float x1, float y1) { dl->PushClipRect(P(x0, y0), P(x1, y1), true); }
+    void unclip() { dl->PopClipRect(); }
     void circle(float x, float y, float r, unsigned c, float th) { dl->AddCircle(P(x, y), r * k, col(c), 0, th * k); }
     void disc(float x, float y, float r, unsigned c) { dl->AddCircleFilled(P(x, y), r * k, col(c), 0); }
     void pill(float cx, float cy, float w, float h, unsigned fill, unsigned ring, float th) {
@@ -195,6 +225,7 @@ void SkillPanel_Draw(void) {
     sLast = now;
     if (gUiPresentW <= 0 || gUiPresentH <= 0 || !PortPanels_Read(&sSt) || !sSt.battle || !sSt.gauges) {
         sSlide[0] = sSlide[1] = 0.0f; // (no fight, or its gauges not shown: the panel starts out again next time)
+        sFx[0] = sFx[1] = 0.0f;
         return;
     }
     int online, me;
@@ -208,16 +239,22 @@ void SkillPanel_Draw(void) {
     const float W = HUD_H * (float)gUiPresentW / (float)gUiPresentH; // the same width the mods are given (hud.w)
     const float sc = (float)sSize / 100.0f;
     const bool swapped = Port_HudSwap() != 0;
+    const float tw = (float)fmod(now, 65536.0); // (the effect's time: wrapped, to keep a float's precision)
     s.dl->PushClipRect(ImVec2(s.ox, s.oy), ImVec2(s.ox + (float)gUiPresentW, s.oy + (float)gUiPresentH), true);
     for (int side = 0; side < 2; side++) {
         const FpSide &f = sSt.side[side];
         if (!side_shown(f, online, me, side)) {
-            sSlide[side] = 0.0f;
+            sSlide[side] = sFx[side] = 0.0f;
             continue;
         }
         sSlide[side] = slide_step(sSlide[side], (f.panelHeld || sAlways) ? 1.0f : 0.0f, dt);
         if (sSlide[side] > 0.0f) { // the left side is player 1's unless this copy shows the sides swapped
-            list(s, f, (side == 0) != swapped, sSlide[side], sc, W, sButtons != 0);
+            // The Ultimate's effect follows the Ki being full, only while the panel is out: it starts again, growing, each
+            // time the panel comes in.
+            sFx[side] = sFxOn ? fx_step(sFx[side], ki_full(f), dt, sStyle.attack, sStyle.release) : 0.0f;
+            list(s, f, (side == 0) != swapped, sSlide[side], sc, W, sButtons != 0, sFx[side], tw, side, &sStyle);
+        } else {
+            sFx[side] = 0.0f;
         }
     }
     s.dl->PopClipRect();
