@@ -235,6 +235,16 @@ static void *game_thread(void *arg) {
     return NULL;
 }
 
+/* Closing the game calls exit() from the game's thread while the system's audio client (AAudio) still has a callback
+   thread of its own: exit() then runs the destructors of the system libraries and that thread locks a mutex that is
+   already destroyed (SIGABRT "pthread_mutex_lock called on a destroyed mutex", seen on several phones). Registered
+   first, this runs after the game's own exit handlers and before the system libraries' ones, and ends the process
+   without them. */
+static void android_fast_exit(void) {
+    fflush(NULL);
+    _exit(0);
+}
+
 __attribute__((visibility("default"))) int Port_AndroidMain(int argc, char **argv) {
     const struct Fix *f;
     pthread_attr_t attr;
@@ -248,6 +258,7 @@ __attribute__((visibility("default"))) int Port_AndroidMain(int argc, char **arg
     for (f = __start_bt3_fix; f < __stop_bt3_fix; f++) {
         *f->slot = (uint32_t)(uintptr_t)f->target;
     }
+    atexit(android_fast_exit);
     sArgc = argc;
     sArgv = argv;
     stack = map_at(STACK_BASE, STACK_SIZE);

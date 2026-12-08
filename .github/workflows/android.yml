@@ -85,19 +85,6 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: Symbolize reported crash offsets
-        run: |
-          B="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          for o in 4cf938 4cb508 4b342c 4a53bc 4a4ec4 4c5d0c; do
-            echo "== libbt3 0x$o"; "$B/llvm-addr2line" -f -i -C -e port/build/libbt3.so 0x$o || true
-            "$B/llvm-nm" -n -C port/build/libbt3.so | awk -v t=$((16#$o)) '{a=strtonum("0x"$1)} a<=t{l=$0} a>t{print l; exit}' || true
-          done
-          S=$(find . -name libSDL3.so -path "*arm64*" | head -1); echo "SDL3: $S"
-          for o in 201c14 13cb64 1ed21c 200b74 1f8dd4 d35b4; do
-            echo "== SDL3 0x$o"; "$B/llvm-addr2line" -f -i -C -e "$S" 0x$o || true
-            "$B/llvm-nm" -n -C "$S" | awk -v t=$((16#$o)) '{a=strtonum("0x"$1)} a<=t{l=$0} a>t{print l; exit}' || true
-          done
-
       - name: Signing key
         uses: actions/checkout@v4
         with:

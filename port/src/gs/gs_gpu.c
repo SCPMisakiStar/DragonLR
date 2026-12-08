@@ -37,6 +37,10 @@ extern int Port_AspectMilli(void);
 
 static SDL_Window *sWindow; /* the shared window (GsDraw_WindowCreate) */
 static SDL_GPUDevice *sDev;
+/* The present thread submits a command buffer while the render thread acquires and begins others from the same pools;
+   the Vulkan spec wants a pool externally synchronised there. Mali tolerates it; the Adreno driver crashed in it
+   (SIGSEGV in vkBeginCommandBuffer, SIGABRT in vkEndCommandBuffer), so only Mali gets the thread. */
+static int sPresentAllowed;
 static SDL_GPUTextureFormat sDepthFormat = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
 static int sShadowStencil;
 static SDL_GPUShader *sFsAny; /* gs.frag with depth_any: used for every pipeline once the driver has refused gs.frag */
@@ -1055,7 +1059,7 @@ static int vk_init(void) {
     sForce32BitVuIndices = Port_Setting("gpu_vu_index32", 0) != 0;
 #endif
 #ifdef BT3_ANDROID
-    fprintf(stderr, "bt3: Vulkan-only optimizations on: render area, clear area, depth discard, pass merge, present thread, 32-bit VU indices\n");
+    fprintf(stderr, "bt3: Vulkan-only optimizations on: render area, clear area, depth discard, pass merge, 32-bit VU indices (present thread: Mali only)\n");
 #endif
     fprintf(stderr, "bt3: VU index format: %s%s\n",
             sForce32BitVuIndices ? "32-bit" : "16-bit when possible",
@@ -1189,6 +1193,7 @@ static int vk_init(void) {
         const char *driverName = gpuDriverName != NULL ? gpuDriverName : "(not reported)";
         const char *driverVersion = gpuDriverVersion != NULL ? gpuDriverVersion : "(not reported)";
         const char *driverInfo = gpuDriverInfo != NULL ? gpuDriverInfo : "(not reported)";
+        sPresentAllowed = strstr(gpu_family_name(gpuName, gpuDriverName, gpuDriverInfo), "Mali") != NULL;
         fprintf(stderr,
                 "bt3: GPU adapter: API=Vulkan; family=%s; device=%s; driver_name=%s; driver_version=%s; driver_info=%s; vendorID/deviceID=not exposed by SDL GPU properties\n",
                 gpu_family_name(gpuName, gpuDriverName, gpuDriverInfo), name, driverName, driverVersion, driverInfo);
@@ -1672,7 +1677,7 @@ static int present_thread_on(void) {
 #ifdef BT3_ANDROID
         {
             extern int Port_Setting(const char *name, int def);
-            if (1) { /* always on */
+            if (sPresentAllowed) { /* on for Mali only (see sPresentAllowed) */
                 sPresentMu = SDL_CreateMutex();
                 sPresentCv = SDL_CreateCondition();
                 if (sPresentMu != NULL && sPresentCv != NULL) {
