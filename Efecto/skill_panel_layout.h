@@ -106,7 +106,7 @@ struct FlameStyle {
 };
 inline FlameStyle flame_style(int quality) {
     FlameStyle s;
-    s.length = 320.0f; s.width = 12.5f; s.rise = 45.0f;
+    s.length = 320.0f; s.width = 12.5f; s.rise = 14.0f;
     s.speed = 1.0f; s.intensity = 1.0f; s.attack = 0.7f; s.release = 0.6f;
     s.core = 0x1B46E6E0u; s.coreHot = 0x4F8CFFF0u; s.edge = 0x6CC4FFB4u; s.halo = 0x3C9BFF70u;
     s.vein = 0xA6D8FFB0u; s.boltGlow = 0xFFEE7C46u; s.boltCore = 0xFFF59AFFu; s.flash = 0xFFFFFFFFu;
