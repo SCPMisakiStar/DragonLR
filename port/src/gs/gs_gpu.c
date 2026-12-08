@@ -1468,6 +1468,73 @@ static unsigned sDiscardN, sClearAreaN; /* passes that skipped the depth store /
 static uint64_t sAloneNs, sAloneSubmitNs;
 static unsigned sAloneN, sAloneDone;
 
+
+/* Setting "gpu_pass_merge" (off by default; Ajustes > Rendimiento): the frame's draws alternate between a dozen targets
+   (about 40 passes of a fight frame), and each pass costs the chip a fixed amount. Between two barriers (a native
+   effect or copy, a draw that samples a frame buffer as texture) no draw reads what another target holds, so the draws
+   of one target keep their order and the runs are regrouped by target: the same pictures, in fewer passes. The target
+   that the barrier before the run belongs to stays first (what follows a copy of its bytes is found by position). */
+static int pass_merge_on(void) {
+    static int on = -1;
+    if (on < 0) { on = opt_setting("gpu_pass_merge", "BT3_GPU_PASS_MERGE"); }
+    return on;
+}
+static unsigned sMergeBefore, sMergeAfter, sMergeFrames;
+static void pass_merge(void) {
+    static GsDraw *tmp;
+    static uint32_t cap;
+    uint32_t i = 0, o = 0, before = 0, after = 0;
+    int last = -1;
+    if (gsDrawCount < 2) { return; }
+    if (cap < gsDrawCount) {
+        GsDraw *g = (GsDraw *)realloc(tmp, sizeof(GsDraw) * (size_t)gsDrawCount);
+        if (g == NULL) { return; }
+        tmp = g;
+        cap = gsDrawCount;
+    }
+    while (i < gsDrawCount) {
+        const GsDraw *d = &gsDraws[i];
+        uint32_t j, k;
+        int order[MAX_TARGETS], no = 0, t, u;
+        if (d->native || d->tex_is_target || d->target < 0 || d->target >= MAX_TARGETS) {
+            if (d->target != last) { before++; after++; }
+            last = d->target;
+            tmp[o++] = *d;
+            i++;
+            continue;
+        }
+        for (j = i; j < gsDrawCount; j++) {
+            const GsDraw *e = &gsDraws[j];
+            if (e->native || e->tex_is_target || e->target < 0 || e->target >= MAX_TARGETS) { break; }
+        }
+        if (i > 0 && gsDraws[i - 1].native && gsDraws[i - 1].target >= 0 && gsDraws[i - 1].target < MAX_TARGETS) {
+            order[no++] = gsDraws[i - 1].target;
+        }
+        for (k = i; k < j; k++) {
+            int seen = 0;
+            t = gsDraws[k].target;
+            for (u = 0; u < no; u++) { if (order[u] == t) { seen = 1; } }
+            if (!seen) { order[no++] = t; }
+            if (k == i ? t != last : t != gsDraws[k - 1].target) { before++; }
+        }
+        for (u = 0; u < no; u++) {
+            int any = 0;
+            for (k = i; k < j; k++) {
+                if (gsDraws[k].target == order[u]) { tmp[o++] = gsDraws[k]; any = 1; }
+            }
+            if (any) { if (order[u] != last) { after++; } last = order[u]; }
+        }
+        i = j;
+    }
+    if (o != gsDrawCount) { return; }
+    memcpy(gsDraws, tmp, sizeof(GsDraw) * (size_t)gsDrawCount);
+    sMergeBefore += before;
+    sMergeAfter += after;
+    if (++sMergeFrames % 120 == 0) {
+        fprintf(stderr, "gpu: pass merge: target runs per frame %.1f -> %.1f\n", (double)sMergeBefore / 120.0, (double)sMergeAfter / 120.0);
+        sMergeBefore = sMergeAfter = 0;
+    }
+}
 static void render_areas(int w[MAX_TARGETS], int h[MAX_TARGETS]);
 /* Nothing after the pass begun at draw n reads the depth of its target in this frame: the rest of its run holds no
    native operation (they sample the depth, and end the pass), no second pass (a stencil shadow start, a frame clear),
@@ -2022,6 +2089,9 @@ static void vk_frame_end(void) {
     sEndT[1] = gpu_now();
     /* replay the frame */
     lastPipe = lastUni = lastSampler = -1;
+    if (pass_merge_on()) {
+        pass_merge();
+    }
     if (aux_plan_on()) {
         aux_plan();
     }
