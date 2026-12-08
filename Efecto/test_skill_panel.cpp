@@ -95,7 +95,8 @@ int main() {
         assert(near(h1, h2));                                   // two half steps = one step
         float o = 1; for (int i = 0; i < 36; i++) o = fx_step(o, false, 1 / 60.f, st.attack, st.release); // 0.6 s
         assert(near(o, 0.0f));
-        assert(fx_step(0.5f, true, 5.0f, 0.7f, 0.6f) < 1.0f);   // a long hitch counts as 0.1 s at most
+        assert(near(fx_step(0.5f, true, 0.2f, 0.7f, 0.6f), 0.5f + 0.2f / 0.7f)); // low FPS: full elapsed frame time
+        assert(fx_step(0.5f, true, 5.0f, 0.7f, 0.6f) == 1.0f); // long pause: finish instead of slow catch-up
         assert(fx_step(0.0f, false, 1.0f, 0.7f, 0.6f) == 0.0f && fx_step(1.0f, true, 1.0f, 0.7f, 0.6f) == 1.0f);
     }
 
