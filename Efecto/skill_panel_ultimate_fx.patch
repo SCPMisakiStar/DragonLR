@@ -1,0 +1,459 @@
+--- a/port/src/gs/skill_panel_layout.h	2026-12-08 01:32:32.966488852 +0000
++++ b/port/src/gs/skill_panel_layout.h	2026-12-08 01:32:32.967908658 +0000
+@@ -85,6 +85,287 @@
+     return f.found && !f.cpu && (!online || me == side + 1);
+ }
+ 
++/* ===== The Ultimate's energy effect ===================================================================== */
++/* Everything below is drawing maths, no drawing library: build_flame() fills a FlameGeom (a triangle mesh with a colour
++   per vertex, polylines, discs, all in HUD units and already mirrored) and emit_flame() hands it to a Sink. It reads no
++   game state and draws no random number: the jitter is a hash of (cycle, point), the scrolling a function of the time. */
++
++/* --- What to adjust (colours 0xRRGGBBAA; lengths in HUD units at size 100 %; times in seconds) ---------------- */
++struct FlameStyle {
++    float length;     /* from the R1 icon toward the screen's centre (at least FL_PLATES_END + 40) */
++    float width;      /* half the flame's thickness at the origin (the row is 25 high: 12.5) */
++    float rise;       /* how far above the row's centre the tip ends */
++    float speed;      /* scrolling speed of the edges, veins and discharges (1 = as designed) */
++    float intensity;  /* opacity of the whole effect, 0..1 */
++    float attack;     /* seconds from the Ki being full to the effect at full (0 -> 1) */
++    float release;    /* seconds back to the original row */
++    unsigned core, coreHot, edge, halo;        /* the body: its core, the core's bright pulse, its rim, its soft outline */
++    unsigned vein, boltGlow, boltCore, flash;  /* light-blue veins, the discharges' glow and core, white flashes */
++    unsigned spark;                            /* the glow at the R1 icon */
++    int quality;      /* 0 light (phones): fewer samples and discharges; 1 full */
++};
++inline FlameStyle flame_style(int quality) {
++    FlameStyle s;
++    s.length = 320.0f; s.width = 12.5f; s.rise = 45.0f;
++    s.speed = 1.0f; s.intensity = 1.0f; s.attack = 0.7f; s.release = 0.6f;
++    s.core = 0x1B46E6E0u; s.coreHot = 0x4F8CFFF0u; s.edge = 0x6CC4FFB4u; s.halo = 0x3C9BFF70u;
++    s.vein = 0xA6D8FFB0u; s.boltGlow = 0xFFEE7C46u; s.boltCore = 0xFFF59AFFu; s.flash = 0xFFFFFFFFu;
++    s.spark = 0x7FD0FFFFu;
++    s.quality = quality;
++    return s;
++}
++
++/* --- "Ki is full" --------------------------------------------------------------------------------------- */
++/* TO CHECK: the value of FpSide.kiMax. Nothing in the files at hand says what it is or whether ki is clamped to it
++   (hud.md: the game's own HUD pulses its five lamps at ki > 99999, five bars of 20000). So: ki reaches kiMax when kiMax
++   is a plausible gauge (a bar or more), and otherwise the HUD's own 99999. A kiMax below one bar (garbage) can never
++   make it true at once. If kiMax turns out to differ from 100000, this is the one place to adjust. This is not
++   "the ultimate can be paid for" (Row.usable): its cost can be below the maximum. */
++const int KI_BAR = 20000;
++const int KI_FULL_FALLBACK = 99999;
++inline bool ki_full(const FpSide &f) {
++    if (f.kiMax >= KI_BAR) {
++        return f.ki >= f.kiMax;
++    }
++    return f.ki > KI_FULL_FALLBACK;
++}
++
++/* The effect's progress of one side (0 = the original row, 1 = the whole flame): linear in time, so that the stages
++   (below) go in order on the way in and in reverse on the way out, and the same at any frame rate. */
++inline float fx_step(float fx, bool want, float dt, float attack, float release) {
++    if (!(dt > 0.0f)) {
++        dt = 0.0f;
++    }
++    if (dt > 0.1f) {
++        dt = 0.1f;
++    }
++    const float d = dt / (want ? (attack > 0.01f ? attack : 0.01f) : (release > 0.01f ? release : 0.01f));
++    fx += want ? d : -d;
++    return fx < 0.0f ? 0.0f : fx > 1.0f ? 1.0f : fx;
++}
++
++inline float clamp01(float x) { return x < 0.0f ? 0.0f : x > 1.0f ? 1.0f : x; }
++inline float sstep(float x) { x = clamp01(x); return x * x * (3.0f - 2.0f * x); }
++/* the colour with its alpha times k */
++inline unsigned fade(unsigned c, float k) {
++    const float a = (float)(c & 0xFFu) * clamp01(k);
++    return (c & 0xFFFFFF00u) | (unsigned)(a + 0.5f);
++}
++inline unsigned mixc(unsigned a, unsigned b, float k) {
++    k = clamp01(k);
++    unsigned out = 0;
++    for (int sh = 0; sh < 32; sh += 8) {
++        const float x = (float)((a >> sh) & 0xFFu), y = (float)((b >> sh) & 0xFFu);
++        out |= (unsigned)(x + (y - x) * k + 0.5f) << sh;
++    }
++    return out;
++}
++
++/* A hash and a smooth noise over it, periodic in x with period 64: the scrolling pattern's time is wrapped at 64 cells,
++   so there is no jump when it does. */
++inline unsigned hash_u32(unsigned x) {
++    x ^= x >> 16; x *= 0x7FEB352Du; x ^= x >> 15; x *= 0x846CA68Bu; x ^= x >> 16;
++    return x;
++}
++inline float hash01(unsigned n) { return (float)(hash_u32(n) >> 8) * (1.0f / 16777216.0f); }
++inline float noise1(float x, unsigned seed) {
++    const float fl = floorf(x);
++    const int i = (int)fl;
++    float t = x - fl;
++    t = t * t * (3.0f - 2.0f * t);
++    const float a = hash01(seed * 64u + (unsigned)(i & 63)), b = hash01(seed * 64u + (unsigned)((i + 1) & 63));
++    return a + (b - a) * t;
++}
++
++/* Where the plates of the rows above end, from the R1 icon's centre: the flame stays level (inside the Ultimate's own
++   row) up to here and only then rises, so it never crosses the other rows. list() clips with the same number. */
++const float FL_PLATES_END = 221.0f;
++const int FL_MAX_N = 40;                 /* samples along the body */
++const int FL_MAX_VERTS = 7 * FL_MAX_N;   /* 3 for the body + 4 for the soft outline, per sample */
++const int FL_MAX_IDX = 24 * FL_MAX_N;
++const int FL_MAX_LINES = 24, FL_MAX_PTS = 24, FL_MAX_DISCS = 12;
++struct FlameGeom {
++    float xy[2 * FL_MAX_VERTS];
++    unsigned col[FL_MAX_VERTS];
++    unsigned short idx[FL_MAX_IDX];
++    int nv, ni;
++    struct Line { float xy[2 * FL_MAX_PTS]; int n; unsigned col; float th; } line[FL_MAX_LINES];
++    int nl;
++    struct Disc { float x, y, r; unsigned col; bool over; } disc[FL_MAX_DISCS];
++    int nd;
++};
++
++/* Builds the flame of one side at time t (seconds, wrapped by the caller) and progress fx (0..1).
++   (ox, oy): the R1 icon's centre, in the unmirrored (left side) frame; left, W: the side and the picture's width.
++   Stages by fx: 0.05..0.8 the length (the flame leaves the icon and reaches out), 0..0.3 its opacity, 0.55..0.9 the
++   veins and discharges. The way out is the same in reverse: discharges first, then the retreat, then the row. */
++inline void build_flame(FlameGeom &g, const FlameStyle &st, bool left, float W, float ox, float oy, float sc, float fx,
++                        float t, int side) {
++    g.nv = g.ni = g.nl = g.nd = 0;
++    if (!(fx > 0.001f)) {
++        return;
++    }
++    #define FL_MX(v) (left ? (v) : W - (v))
++    const float s0 = FL_PLATES_END * sc, L = fmaxf(st.length * sc, s0 + 40.0f * sc), rise = st.rise * sc, h0 = st.width * sc;
++    const float grow = sstep((fx - 0.05f) / 0.75f), vis = sstep(fx / 0.30f), bolts = sstep((fx - 0.55f) / 0.35f);
++    const float Lg = L * grow, wf = 0.3f + 0.7f * grow, k = st.intensity;
++    const float so = (float)side * 17.0f;
++    const float tt1 = fmodf(t * st.speed * 2.2f, 64.0f), tt2 = fmodf(t * st.speed * 6.0f, 64.0f);
++    const float twave = fmodf(t * st.speed * 2.3f, 6.2831853f), tpulse = fmodf(t * st.speed * 3.0f, 6.2831853f);
++
++    /* the glow at the icon: a soft round shade under it */
++    const float r0 = 9.5f * sc;
++    const float sp = vis * k * (0.85f + 0.15f * sinf(t * 7.0f));
++    g.disc[g.nd++] = {FL_MX(ox), oy, r0 * 1.65f, fade(st.spark, 0.13f * sp), false};
++    g.disc[g.nd++] = {FL_MX(ox), oy, r0 * 1.3f, fade(st.spark, 0.22f * sp), false};
++    g.disc[g.nd++] = {FL_MX(ox), oy, r0 * 1.0f, fade(st.flash, 0.30f * sp), false};
++    if (Lg < 2.0f * sc) {
++        return;
++    }
++
++    /* the shape: profile of the half thickness, the spine's height, both of them by the distance s */
++    struct Shape {
++        float L, Lg, s0, rise, h0, wf, sc;
++        float prof(float u) const { return powf(1.0f - powf(u < 1.0f ? u : 1.0f, 4.5f), 0.7f); }
++        float spine(float s, float oy_, float wave) const {
++            const float r = s > s0 ? powf((s - s0) / (L - s0), 1.3f) : 0.0f;
++            return oy_ - rise * r + wave;
++        }
++    } sh = {L, Lg, s0, rise, h0, wf, sc};
++    #define FL_WAVE(s, u) (1.6f * sc * sstep((u) * 3.0f) * (1.0f - 0.5f * (u)) * wf * sinf((s) / sc * 0.05f - twave))
++
++    const int N = st.quality ? FL_MAX_N : 24;
++    for (int i = 0; i < N; i++) {
++        const float u = (float)i / (float)(N - 1), s = u * Lg, sn = s / sc;
++        const float prof = sh.prof(u), h = h0 * prof * wf;
++        const float amp = 3.2f * sc * wf * sqrtf(prof);
++        const float fT = ((noise1(sn * 0.11f - tt1, 0) * 2.0f - 1.0f) * 0.7f + (noise1(sn * 0.55f - tt2, 1) * 2.0f - 1.0f) * 0.65f) * amp;
++        const float fB = ((noise1(sn * 0.11f - tt1 + 9.0f, 2) * 2.0f - 1.0f) * 0.7f + (noise1(sn * 0.55f - tt2 + 5.0f, 3) * 2.0f - 1.0f) * 0.65f) * amp;
++        const float cy = sh.spine(s, oy, FL_WAVE(s, u)), cx = FL_MX(ox + s);
++        const float top = cy - fmaxf(h + fT, 0.0f), bot = cy + fmaxf(h + fB, 0.0f);
++        const float ae = clamp01(vis * k * (1.0f - 0.8f * sstep((u - 0.85f) / 0.15f))) * sstep(u / 0.07f); /* (clear at the icon: no cut edge) */
++        const float pulse = 0.5f + 0.5f * sinf(sn * 0.07f - tpulse); /* a brighter band travelling to the tip */
++        const unsigned core = fade(mixc(st.core, st.coreHot, pulse * 0.6f), ae);
++        const unsigned edge = fade(st.edge, ae);
++        const float hw = (3.5f * sc * wf + 0.5f) * sqrtf(prof);
++        const int b = 3 * i, hb = 3 * N + 4 * i;
++        g.xy[2 * b] = cx;      g.xy[2 * b + 1] = (top + bot) * 0.5f; g.col[b] = core;
++        g.xy[2 * b + 2] = cx;  g.xy[2 * b + 3] = top;                g.col[b + 1] = edge;
++        g.xy[2 * b + 4] = cx;  g.xy[2 * b + 5] = bot;                g.col[b + 2] = edge;
++        g.xy[2 * hb] = cx;     g.xy[2 * hb + 1] = top - hw;          g.col[hb] = fade(st.halo, 0.0f);
++        g.xy[2 * hb + 2] = cx; g.xy[2 * hb + 3] = top;               g.col[hb + 1] = fade(st.halo, ae);
++        g.xy[2 * hb + 4] = cx; g.xy[2 * hb + 5] = bot;               g.col[hb + 2] = fade(st.halo, ae);
++        g.xy[2 * hb + 6] = cx; g.xy[2 * hb + 7] = bot + hw;          g.col[hb + 3] = fade(st.halo, 0.0f);
++    }
++    g.nv = 7 * N;
++    #define FL_TRI(a, b, c) (g.idx[g.ni++] = (unsigned short)(a), g.idx[g.ni++] = (unsigned short)(b), g.idx[g.ni++] = (unsigned short)(c))
++    for (int i = 0; i + 1 < N; i++) { /* the soft outline first, under the body */
++        const int h0i = 3 * N + 4 * i, h1i = h0i + 4;
++        FL_TRI(h0i, h0i + 1, h1i); FL_TRI(h0i + 1, h1i + 1, h1i);
++        FL_TRI(h0i + 2, h0i + 3, h1i + 2); FL_TRI(h0i + 3, h1i + 3, h1i + 2);
++    }
++    for (int i = 0; i + 1 < N; i++) {
++        const int c0 = 3 * i, c1 = c0 + 3;
++        FL_TRI(c0, c0 + 1, c1); FL_TRI(c0 + 1, c1 + 1, c1);
++        FL_TRI(c0, c0 + 2, c1); FL_TRI(c0 + 2, c1 + 2, c1);
++    }
++
++    /* two light-blue veins inside the body, drifting to the tip */
++    const float lanes[2] = {-0.32f, 0.30f};
++    for (int v = 0; v < 2 && g.nl < FL_MAX_LINES; v++) {
++        FlameGeom::Line &ln = g.line[g.nl++];
++        const int M = st.quality ? 20 : 12;
++        ln.n = M;
++        ln.col = fade(st.vein, vis * k * (0.55f + 0.45f * bolts));
++        ln.th = 1.0f * sc;
++        for (int j = 0; j < M; j++) {
++            const float u = 0.05f + 0.9f * (float)j / (float)(M - 1), s = u * Lg, sn = s / sc;
++            const float hh = h0 * sh.prof(u) * wf;
++            const float lat = (lanes[v] + (noise1(sn * 0.16f - tt2 * 0.8f + so + (float)v * 11.0f, 0) * 2.0f - 1.0f) * 0.35f) * hh;
++            ln.xy[2 * j] = FL_MX(ox + s);
++            ln.xy[2 * j + 1] = sh.spine(s, oy, FL_WAVE(s, u)) + lat;
++        }
++    }
++
++    /* discharges: pulses leaving the icon, each with its own course (the hash of its cycle), to the tip */
++    if (bolts > 0.02f) {
++        static const float period[3] = {1.05f, 1.4f, 0.8f};
++        const int B = st.quality ? 3 : 2;
++        for (int j = 0; j < B; j++) {
++            const float phase = t * st.speed / period[j] + (float)j * 0.37f + (float)side * 0.21f;
++            const float cyc = floorf(phase), life = phase - cyc;
++            const unsigned seed = hash_u32((unsigned)cyc * 7u + (unsigned)j + (unsigned)side * 131u);
++            const float env = bolts * k * fminf(1.0f, life * 7.0f) * fminf(1.0f, (1.0f - life) * 3.0f);
++            if (env < 0.02f || g.nl + 4 > FL_MAX_LINES || g.nd + 2 > FL_MAX_DISCS) {
++                continue;
++            }
++            const float head = Lg * (0.04f + 0.96f * life), tail = fmaxf(0.0f, head - 0.24f * Lg);
++            const float lane = (hash01(seed) * 2.0f - 1.0f) * 0.4f;
++            const unsigned fl = (unsigned)floorf(t * 18.0f); /* the flicker: a slight re-jag 18 times a second */
++            const int M = st.quality ? 22 : 14;
++            float px[FL_MAX_PTS], py[FL_MAX_PTS], hhs[FL_MAX_PTS];
++            for (int p = 0; p < M; p++) {
++                const float s = tail + (head - tail) * (float)p / (float)(M - 1), u = s / Lg;
++                const float hh = h0 * sh.prof(u) * wf;
++                const float jag = (hash01(seed * 31u + (unsigned)p) * 2.0f - 1.0f) * 0.3f +
++                                  (hash01(seed * 31u + (unsigned)p + 977u * fl) * 2.0f - 1.0f) * 0.12f;
++                px[p] = FL_MX(ox + s);
++                py[p] = sh.spine(s, oy, FL_WAVE(s, u)) + (lane + jag) * hh;
++                hhs[p] = hh;
++            }
++            const float w[2] = {2.6f * sc, 1.2f * sc};
++            const unsigned cols[2] = {fade(st.boltGlow, env), fade(st.boltCore, env)};
++            for (int pass = 0; pass < 2; pass++) {
++                FlameGeom::Line &ln = g.line[g.nl++];
++                ln.n = M; ln.col = cols[pass]; ln.th = w[pass];
++                for (int p = 0; p < M; p++) { ln.xy[2 * p] = px[p]; ln.xy[2 * p + 1] = py[p]; }
++            }
++            if (hash01(seed + 5u) > 0.35f) { /* a branch off the middle of it */
++                const int kb = M / 2 + (int)(hash01(seed + 6u) * (float)M * 0.3f);
++                const float dir = hash01(seed + 7u) > 0.5f ? 1.0f : -1.0f;
++                const float bx[3] = {px[kb < M ? kb : M - 1], 0.0f, 0.0f};
++                const float by0 = py[kb < M ? kb : M - 1];
++                const float sgn = left ? 1.0f : -1.0f;
++                const float x1 = bx[0] + sgn * 6.0f * sc, y1 = by0 + dir * 5.0f * sc;
++                const float x2 = x1 + sgn * 5.0f * sc, y2 = y1 + dir * (4.0f + 4.0f * hash01(seed + 8u)) * sc;
++                for (int pass = 0; pass < 2 && g.nl < FL_MAX_LINES; pass++) {
++                    FlameGeom::Line &ln = g.line[g.nl++];
++                    ln.n = 3; ln.col = fade(pass ? st.boltCore : st.boltGlow, env * 0.8f); ln.th = pass ? 0.9f * sc : 2.0f * sc;
++                    ln.xy[0] = bx[0]; ln.xy[1] = by0; ln.xy[2] = x1; ln.xy[3] = y1; ln.xy[4] = x2; ln.xy[5] = y2;
++                }
++            }
++            const float fr = (1.4f + 0.7f * hash01(seed + 9u)) * sc;
++            g.disc[g.nd++] = {px[M - 1], py[M - 1], fr * 2.4f, fade(st.boltGlow, env * 0.55f), true};
++            g.disc[g.nd++] = {px[M - 1], py[M - 1], fr, fade(st.flash, env), true};
++            (void)hhs;
++        }
++    }
++    #undef FL_TRI
++    #undef FL_WAVE
++    #undef FL_MX
++}
++
++/* Gives it to the sink, in drawing order: the shade at the icon, the body, the lines, the flashes. */
++template <class Sink>
++void emit_flame(Sink &s, const FlameGeom &g) {
++    for (int i = 0; i < g.nd; i++) {
++        if (!g.disc[i].over) {
++            s.disc(g.disc[i].x, g.disc[i].y, g.disc[i].r, g.disc[i].col);
++        }
++    }
++    if (g.ni > 0) {
++        s.mesh(g.xy, g.col, g.nv, g.idx, g.ni);
++    }
++    for (int i = 0; i < g.nl; i++) {
++        s.path(g.line[i].xy, g.line[i].n, g.line[i].col, g.line[i].th, false);
++    }
++    for (int i = 0; i < g.nd; i++) {
++        if (g.disc[i].over) {
++            s.disc(g.disc[i].x, g.disc[i].y, g.disc[i].r, g.disc[i].col);
++        }
++    }
++}
++
+ /* A slanted plate: its top shifted by lean, mirrored with X (the Lua's `plate`). */
+ template <class Sink>
+ void plate(Sink &s, bool left, float W, float x, float y, float w, float h, float lean, unsigned colour) {
+@@ -123,28 +404,56 @@
+     }
+ }
+ 
+-/* One side's list (the Lua's `list`). t: its slide; sc: the size setting (1 = 100 %); W: the picture's width. */
++/* One side's list (the Lua's `list`). t: its slide; sc: the size setting (1 = 100 %); W: the picture's width.
++   fx (0..1), time, side, style: the Ultimate's energy effect (fx_step; 0 = the row as it was, and the other rows are
++   the same at any fx). Sink needs, besides poly/path/circle/disc/pill/text: mesh, clip, unclip. */
+ template <class Sink>
+-void list(Sink &s, const FpSide &f, bool left, float t, float sc, float W, bool buttons) {
++void list(Sink &s, const FpSide &f, bool left, float t, float sc, float W, bool buttons, float fx = 0.0f,
++          float time = 0.0f, int side = 0, const FlameStyle *style = 0) {
+     Row rows[FP_MOVES];
+     const int n = rows_of(f, rows);
+     #define SP_X(v) (left ? (v) : W - (v))
+     const float step = 31.0f * sc;
+     const float y0 = HUD_H - 16.0f - (float)n * step; /* the last row ends 16 above the bottom */
+     const float off = (1.0f - t) * -210.0f * sc;      /* slides in from the screen's edge */
++    if (fx > 0.0f) { /* the Ultimate's flame: under every row, kept out of the rows above it by two clip rectangles */
++        int iu = -1;
++        for (int i = 0; i < n; i++) {
++            if (rows[i].kind == KIND_ULTIMATE) {
++                iu = i;
++            }
++        }
++        if (iu >= 0) {
++            const FlameStyle def = flame_style(1);
++            const FlameStyle &st = style ? *style : def;
++            const float yu = y0 + (float)iu * step;
++            const float xu = 16.0f + 12.0f * sc + 24.0f * sc + off + 10.0f * sc; /* (as the row's below) */
++            FlameGeom g;
++            build_flame(g, st, left, W, xu - 13.0f * sc, yu + 10.5f * sc, sc, fx, time, side);
++            const float xr = xu - 13.0f * sc + FL_PLATES_END * sc; /* the right end of the plates above it (= xu + 208 sc) */
++            const float yb0 = yu - 5.0f * sc, yb1 = yu + 31.0f * sc, big = 4000.0f;
++            if (left) { s.clip(-big, yb0, xr, yb1); } else { s.clip(W - xr, yb0, W + big, yb1); }
++            emit_flame(s, g); /* inside the Ultimate's own band */
++            s.unclip();
++            if (left) { s.clip(xr, 0.0f, W + big, HUD_H); } else { s.clip(-big, 0.0f, W - xr, HUD_H); }
++            emit_flame(s, g); /* and past the plates, where it rises into the free space */
++            s.unclip();
++        }
++    }
+     for (int i = 0; i < n; i++) {
+         const Row &m = rows[i];
+         const float y = y0 + (float)i * step;
+         const bool ki = m.kind != KIND_SKILL; /* specials and the ultimate pay in ki bars */
++        const float pf = m.kind == KIND_ULTIMATE ? sstep(fx / 0.6f) : 0.0f; /* how far its plate has given way to the flame */
+         const float x = 16.0f + 12.0f * sc + 24.0f * sc + off + (ki ? 10.0f * sc : 0.0f);
+         const float cost = ki ? (float)m.cost / 20000.0f : (float)m.cost / 100000.0f;
+         plate(s, left, W, x - 2.0f * sc, y - 2.0f * sc, 196.0f * sc, 25.0f * sc, 11.0f * sc,
+-              m.usable ? (m.kind == KIND_ULTIMATE ? ULTIMATE_EDGE : PLATE_EDGE)
+-                       : muted(m.kind == KIND_ULTIMATE ? ULTIMATE_EDGE : PLATE_EDGE));
++              fade(m.usable ? (m.kind == KIND_ULTIMATE ? ULTIMATE_EDGE : PLATE_EDGE)
++                            : muted(m.kind == KIND_ULTIMATE ? ULTIMATE_EDGE : PLATE_EDGE), 1.0f - pf));
+         plate(s, left, W, x, y, 192.0f * sc, 21.0f * sc, 10.0f * sc,
+-              m.usable ? PLATE : muted(PLATE));
++              fade(m.usable ? PLATE : muted(PLATE), 1.0f - 0.8f * pf)); /* (a faint backing stays under the name) */
+         s.text(SP_X(x + 14.0f * sc), y + 3.0f * sc, m.name, m.usable ? (ki ? SPECIAL : TEXT) : TEXT_OFF, 13.0f * sc,
+-               left ? ALIGN_LEFT : ALIGN_RIGHT, 160.0f * sc, 0, 0.0f);
++               left ? ALIGN_LEFT : ALIGN_RIGHT, 160.0f * sc, pf > 0.02f ? fade(DIGIT_OUTLINE, 0.9f * pf) : 0u, 0.0f);
+         if (ki) { /* ki cost: one segment a bar */
+             const int bars = (int)fmaxf(1.0f, floorf(cost + 0.5f));
+             for (int k = 1; k <= bars; k++) {
+--- a/port/src/gs/skill_panel_ui.cpp	2026-12-08 01:32:32.966747776 +0000
++++ b/port/src/gs/skill_panel_ui.cpp	2026-12-08 01:32:32.967933270 +0000
+@@ -13,6 +13,7 @@
+ #include <stdint.h>
+ #include <string.h>
+ #include "imgui.h"
++#include "imgui_internal.h" // (ImDrawList::_Data, _VtxCurrentIdx: the Ultimate's flame is a strip, as mods_ui.cpp's band)
+ #include "fight_panels.h"
+ #include "ui.h"
+ #include "skill_panel_layout.h"
+@@ -28,9 +29,15 @@
+ static const float kBases[4] = {16.0f, 32.0f, 64.0f, 128.0f};
+ static bool sWarm;
+ static float sSlide[2];  // per side, independent
++static float sFx[2];     // per side: the Ultimate's energy effect, 0 = the row as it was .. 1 = the whole flame
++static FlameStyle sStyle;
++static int sFxOn = 1;
+ static double sLast = -1.0;
+ 
+ // Settings (read once): skill_panel (1), skill_panel_size (percent, 100), skill_panel_always (0), skill_panel_buttons (1).
++// The Ultimate's effect: skill_panel_fx (1; 0 = off), skill_panel_fx_quality (0 light, 1 full; by default light on
++// Android), and as percentages of the designed values skill_panel_fx_length, _speed, _intensity (100 each).
++// The colours, the times and the shape are in skill_panel_layout.h (flame_style).
+ static int sOn = -1, sSize = 100, sAlways, sButtons = 1;
+ static bool enabled(void) {
+     if (sOn < 0) {
+@@ -39,6 +46,13 @@
+         sSize = sSize < 50 ? 50 : sSize > 150 ? 150 : sSize;
+         sAlways = Port_Setting("skill_panel_always", 0) != 0;
+         sButtons = Port_Setting("skill_panel_buttons", 1) != 0;
++        const char *plat = SDL_GetPlatform();
++        const int q = Port_Setting("skill_panel_fx_quality", plat != NULL && strcmp(plat, "Android") == 0 ? 0 : 1);
++        sStyle = flame_style(q != 0);
++        sStyle.length *= (float)Port_Setting("skill_panel_fx_length", 100) / 100.0f;
++        sStyle.speed *= (float)Port_Setting("skill_panel_fx_speed", 100) / 100.0f;
++        sStyle.intensity *= (float)Port_Setting("skill_panel_fx_intensity", 100) / 100.0f;
++        sFxOn = Port_Setting("skill_panel_fx", 1) != 0;
+     }
+     return sOn != 0;
+ }
+@@ -101,12 +115,28 @@
+         dl->AddConvexPolyFilled(p, n, col(c));
+     }
+     void path(const float *xy, int n, unsigned c, float th, bool closed) {
+-        ImVec2 p[8];
++        ImVec2 p[FL_MAX_PTS];
++        n = n > FL_MAX_PTS ? FL_MAX_PTS : n;
+         for (int i = 0; i < n; i++) {
+             p[i] = P(xy[i * 2], xy[i * 2 + 1]);
+         }
+         dl->AddPolyline(p, n, col(c), closed ? ImDrawFlags_Closed : 0, th * k);
+     }
++    // A triangle mesh with a colour per vertex (the flame's body), the way mods_ui.cpp's band is made.
++    void mesh(const float *xy, const unsigned *cols, int nv, const unsigned short *idx, int ni) {
++        const ImVec2 uv = dl->_Data->TexUvWhitePixel;
++        dl->PrimReserve(ni, nv);
++        const unsigned base = dl->_VtxCurrentIdx;
++        for (int i = 0; i < nv; i++) {
++            dl->PrimWriteVtx(P(xy[i * 2], xy[i * 2 + 1]), uv, col(cols[i]));
++        }
++        for (int i = 0; i < ni; i++) {
++            dl->PrimWriteIdx((ImDrawIdx)(base + idx[i]));
++        }
++    }
++    // A clip rectangle in HUD units (inside the picture's: the one SkillPanel_Draw pushed), and back.
++    void clip(float x0, float y0, float x1, float y1) { dl->PushClipRect(P(x0, y0), P(x1, y1), true); }
++    void unclip() { dl->PopClipRect(); }
+     void circle(float x, float y, float r, unsigned c, float th) { dl->AddCircle(P(x, y), r * k, col(c), 0, th * k); }
+     void disc(float x, float y, float r, unsigned c) { dl->AddCircleFilled(P(x, y), r * k, col(c), 0); }
+     void pill(float cx, float cy, float w, float h, unsigned fill, unsigned ring, float th) {
+@@ -195,6 +225,7 @@
+     sLast = now;
+     if (gUiPresentW <= 0 || gUiPresentH <= 0 || !PortPanels_Read(&sSt) || !sSt.battle || !sSt.gauges) {
+         sSlide[0] = sSlide[1] = 0.0f; // (no fight, or its gauges not shown: the panel starts out again next time)
++        sFx[0] = sFx[1] = 0.0f;
+         return;
+     }
+     int online, me;
+@@ -208,17 +239,23 @@
+     const float W = HUD_H * (float)gUiPresentW / (float)gUiPresentH; // the same width the mods are given (hud.w)
+     const float sc = (float)sSize / 100.0f;
+     const bool swapped = Port_HudSwap() != 0;
++    const float tw = (float)fmod(now, 65536.0); // (the effect's time: wrapped, to keep a float's precision)
+     s.dl->PushClipRect(ImVec2(s.ox, s.oy), ImVec2(s.ox + (float)gUiPresentW, s.oy + (float)gUiPresentH), true);
+     for (int side = 0; side < 2; side++) {
+         const FpSide &f = sSt.side[side];
+         if (!side_shown(f, online, me, side)) {
+-            sSlide[side] = 0.0f;
++            sSlide[side] = sFx[side] = 0.0f;
+             continue;
+         }
+         sSlide[side] = slide_step(sSlide[side], (f.panelHeld || sAlways) ? 1.0f : 0.0f, dt);
+         if (sSlide[side] > 0.0f) { // the left side is player 1's unless this copy shows the sides swapped
+-            list(s, f, (side == 0) != swapped, sSlide[side], sc, W, sButtons != 0);
++            // The Ultimate's effect follows the Ki being full, only while the panel is out: it starts again, growing, each
++            // time the panel comes in.
++            sFx[side] = sFxOn ? fx_step(sFx[side], ki_full(f), dt, sStyle.attack, sStyle.release) : 0.0f;
++            list(s, f, (side == 0) != swapped, sSlide[side], sc, W, sButtons != 0, sFx[side], tw, side, &sStyle);
++        } else {
++            sFx[side] = 0.0f;
+         }
+     }
+     s.dl->PopClipRect();
+-}
+\ No newline at end of file
++}
