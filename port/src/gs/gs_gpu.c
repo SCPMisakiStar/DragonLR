@@ -1054,6 +1054,9 @@ static int vk_init(void) {
 #else
     sForce32BitVuIndices = Port_Setting("gpu_vu_index32", 0) != 0;
 #endif
+#ifdef BT3_ANDROID
+    fprintf(stderr, "bt3: Vulkan-only optimizations on: render area, clear area, depth discard, pass merge, present thread, 32-bit VU indices\n");
+#endif
     fprintf(stderr, "bt3: VU index format: %s%s\n",
             sForce32BitVuIndices ? "32-bit" : "16-bit when possible",
             sForce32BitVuIndices ? " (experimental CPU-conversion bypass)" : "");
