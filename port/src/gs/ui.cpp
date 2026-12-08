@@ -1517,30 +1517,6 @@ static void video_tab(PortVideo &v) {
                                   "moment: faster where the processor is the slow part (older or low-power machines).\n"
                                   "The same picture and the same game. Takes effect when the game is started again.\n"
                                   "Not with the OpenGL renderer, and not on machines with two cores or fewer.");
-            bool present = Port_Setting("present_thread", 0) != 0;
-            if (ImGui::Checkbox("Presentation thread (experimental)", &present)) {
-                Port_SettingSave("present_thread", present ? 1 : 0);
-                Port_SettingsWrite();
-            }
-            ImGui::SetItemTooltip("Uses a separate thread to present completed frames. Requires Vulkan and the render thread; restart the game after changing it.");
-            ImGui::Separator();
-            ImGui::TextDisabled("GPU EXPERIMENTS · disabled by default; restart required.");
-            const char *gpuKeys[] = {"gpu_render_area", "gpu_vu_index32", "gpu_clear_area", "gpu_depth_discard"};
-            const char *gpuLabels[] = {"Limit render area", "32-bit VU indices", "Limit clear area", "Discard depth at end"};
-            const char *gpuTips[] = {
-                "Can leave stale or partially updated regions in some scenes and effects.",
-                "Vulkan only. Trades index conversion work for a larger index buffer.",
-                "Can leave remnants or dirty edges when a later pass reads the full target.",
-                "Can produce incorrect depth ordering if a later frame reuses depth without clearing it."
-            };
-            for (int i = 0; i < 4; i++) {
-                bool enabled = Port_Setting(gpuKeys[i], 0) != 0;
-                if (ImGui::Checkbox(gpuLabels[i], &enabled)) {
-                    Port_SettingSave(gpuKeys[i], enabled ? 1 : 0);
-                    Port_SettingsWrite();
-                }
-                ImGui::SetItemTooltip("%s", gpuTips[i]);
-            }
         }
     }
     }

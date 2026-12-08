@@ -1049,7 +1049,11 @@ static int vk_init(void) {
     } else {
         fprintf(stderr, "bt3: VU SSBO unavailable; keeping the original UBO path (%s)\n", SDL_GetError());
     }
+#ifdef BT3_ANDROID
+    sForce32BitVuIndices = 1; /* always on (the switch was removed) */
+#else
     sForce32BitVuIndices = Port_Setting("gpu_vu_index32", 0) != 0;
+#endif
     fprintf(stderr, "bt3: VU index format: %s%s\n",
             sForce32BitVuIndices ? "32-bit" : "16-bit when possible",
             sForce32BitVuIndices ? " (experimental CPU-conversion bypass)" : "");

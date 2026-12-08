@@ -2008,8 +2008,6 @@ public class LauncherActivity extends Activity {
             addEngineChoice(content, "Hilo de renderizado", "render_thread", 1,
                     new int[] {1, 0}, new String[] {"Activado (recomendado)", "Desactivado"});
             addSettingNote(content, "En Vulkan y equipos con más de 2 núcleos lógicos, separa el envío gráfico del hilo del juego para solapar trabajo de CPU. Requiere reiniciar. OpenGL y equipos de 2 núcleos o menos lo desactivan automáticamente.");
-            addEngineToggle(content, "Índices VU de 32 bits (experimental)", "gpu_vu_index32", 0);
-            addSettingNote(content, "Solo Vulkan. Evita la conversión de índices de 32 a 16 bits en cada frame, a cambio de duplicar el tamaño del índice enviado a la GPU. Puede reducir trabajo de CPU o empeorar el rendimiento por mayor tráfico de memoria; no debería cambiar la imagen. Desactivado por defecto. Requiere reiniciar el juego.");
             addEngineToggle(content, "Medir el tiempo de GPU (diagnóstico)", "gpu_time_probe", 0);
             addSettingNote(content, "Un frame de cada 30 espera a que la GPU esté libre y mide su tiempo a solas, y lo escribe en el registro (gpu-alone). Provoca un tirón pequeño cada segundo; úsalo solo para enviar registros. En Vulkan, 10 frames después se mide otro con todos los recortes a 1 píxel (gpu-lab) para separar el coste de relleno del coste por draw, y otro sin ningún draw (gpu-lab-nodraw) para medir solo los pases, y otro sin cargar ni guardar adjuntos (gpu-lab-nopass): esos frames se ven mal a propósito. Con OpenGL ES no hay tirón: se mide un frame de cada 4 con una consulta asíncrona de la GPU (gpu-gl), si el driver la ofrece.");
             addEngineChoice(content, "Movimiento fluido", "interp", 0,
