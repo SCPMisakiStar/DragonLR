@@ -55,6 +55,7 @@ extern s32 BtlCharApi_GetButtonIcon(BtlTechChr *chr, s32 cmd);
 
 #ifdef PORT
 extern int Port_HudSwap(void);
+extern int Port_GameplayModern(void);
 extern void Port_GsMarker(s32 marker);
 /* Same widescreen marker values used by the native combo HUD (hud_c_b.c). */
 #define PORT_2D_LEFT 0x10
@@ -194,6 +195,22 @@ void HudSkillPanel_Draw(void) {
     s32 side;
 
     if (gHud == NULL || gHud->res[0] == NULL) {
+        return;
+    }
+
+    /*
+     * The native C skill panel is replaced by the port's ImGui panel in modern
+     * gameplay. Keep this HUD callback alive, but suppress only its legacy
+     * drawing and clear its transient animation state.
+     */
+    if (Port_GameplayModern()) {
+        for (side = 0; side < 2; side++) {
+            sHudSkillPanelAnim[side] = 0;
+            sHudSkillPanelUseTimer[side] = 0;
+            sHudSkillPanelLastUsed[side] = -1;
+            sHudSkillPanelAutoExit[side] = 0;
+            sHudSkillPanelInputLock[side] = 0;
+        }
         return;
     }
 
