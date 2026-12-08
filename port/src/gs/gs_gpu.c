@@ -1467,12 +1467,14 @@ static int time_probe_on(void) {
    That frame's picture is wrong on purpose. Kind 2 (gpu-lab-nodraw) skips every draw call but keeps the render passes,
    their loads and stores: what is left is the cost of the passes themselves. */
 static int lab_frame(void) { /* 1: scissors cut to one pixel (frame 25 of 30); 2: no draw call at all, the passes kept (frame 20);
-                                3: as 2 and no pass loads or stores its attachments (frame 10): what is left is the fixed cost of a pass */
-    return time_probe_on() ? (gGsFrame % 30 == 25 ? 1 : gGsFrame % 30 == 20 ? 2 : gGsFrame % 30 == 10 ? 3 : gGsFrame % 30 == 5 ? 4 : 0) : 0;
+                                3: as 2 and no pass loads or stores its attachments (frame 10): what is left is the fixed cost of a pass;
+                                4: nothing replayed (frame 5): the uploads; 5: as 3 and no native operation either: no copies, blits or effects (frame 0) */
+    return time_probe_on() ? (gGsFrame % 30 == 25 ? 1 : gGsFrame % 30 == 20 ? 2 : gGsFrame % 30 == 10 ? 3 : gGsFrame % 30 == 5 ? 4 : gGsFrame % 30 == 0 ? 5 : 0) : 0;
 }
+static int lab_nodraw(void) { int k = lab_frame(); return k == 2 || k == 3 || k == 5; }
 static void lab_dontcare(SDL_GPUColorTargetInfo *c, int n, SDL_GPUDepthStencilTargetInfo *d) {
     int i;
-    if (lab_frame() != 3) { return; }
+    if (lab_frame() != 3 && lab_frame() != 5) { return; }
     for (i = 0; i < n; i++) { c[i].load_op = SDL_GPU_LOADOP_DONT_CARE; c[i].store_op = SDL_GPU_STOREOP_DONT_CARE; }
     d->load_op = SDL_GPU_LOADOP_DONT_CARE; d->store_op = SDL_GPU_STOREOP_DONT_CARE;
 }
@@ -2168,6 +2170,7 @@ static void vk_frame_end(void) {
         struct { int32_t mode[4]; float misc[4]; float rect[4]; float orig[4]; float extra[4]; } fu;
         int shadowStart;
 
+        if (lab_frame() == 5 && d->native != 0) { continue; } /* (gpu-lab-nonative) */
         if (d->native >= 100) { /* a picture uploaded into this display buffer (GsGpu_FbUpload): scaled into its texture */
             SDL_GPUBlitInfo bl;
             if (pass != NULL) {
@@ -2645,7 +2648,7 @@ static void vk_frame_end(void) {
         }
         if (d->vu) {
             stat[7]++;
-            if ((lab_frame() & 2) == 0) { BT3_API_CALL(4, SDL_DrawGPUIndexedPrimitives(pass, d->count, 1, d->first, 0, sVuStorageOn ? d->uniform : 0)); }
+            if (!lab_nodraw()) { BT3_API_CALL(4, SDL_DrawGPUIndexedPrimitives(pass, d->count, 1, d->first, 0, sVuStorageOn ? d->uniform : 0)); }
         } else if (split) {
             /* inside the part read later with the byte, the rest of its scissor without: four bands around it */
             const int16_t *r = sAuxNeed[n];
@@ -2658,7 +2661,7 @@ static void vk_frame_end(void) {
             BT3_API_CALL(5, SDL_SetGPUScissor(pass, &in));
             stat[6]++;
             stat[7]++;
-            if ((lab_frame() & 2) == 0) { BT3_API_CALL(4, SDL_DrawGPUPrimitives(pass, d->count, 1, d->first, 0)); }
+            if (!lab_nodraw()) { BT3_API_CALL(4, SDL_DrawGPUPrimitives(pass, d->count, 1, d->first, 0)); }
             lastPipe = pipe_no_aux(pipe);
             BT3_API_CALL(0, SDL_BindGPUGraphicsPipeline(pass, pipe_ptr(lastPipe)));
             for (b = 0; b < 4; b++) {
@@ -2666,13 +2669,13 @@ static void vk_frame_end(void) {
                     BT3_API_CALL(5, SDL_SetGPUScissor(pass, &out[b]));
                     stat[6]++;
                     stat[7]++;
-                    if ((lab_frame() & 2) == 0) { BT3_API_CALL(4, SDL_DrawGPUPrimitives(pass, d->count, 1, d->first, 0)); }
+                    if (!lab_nodraw()) { BT3_API_CALL(4, SDL_DrawGPUPrimitives(pass, d->count, 1, d->first, 0)); }
                 }
             }
             haveScissor = 0;
         } else {
             stat[7]++;
-            if ((lab_frame() & 2) == 0) { BT3_API_CALL(4, SDL_DrawGPUPrimitives(pass, d->count, 1, d->first, 0)); }
+            if (!lab_nodraw()) { BT3_API_CALL(4, SDL_DrawGPUPrimitives(pass, d->count, 1, d->first, 0)); }
         }
     }
     if (pass != NULL) {
@@ -2829,7 +2832,7 @@ static void vk_frame_end(void) {
             }
             SDL_ReleaseGPUFence(sDev, f);
             fprintf(stderr, "%s: frame %u: %.2f ms from submit to the chip's end (submit call %.2f ms, %s at its return)\n",
-                    lab_frame() == 1 ? "gpu-lab (scissors cut to 1 pixel)" : lab_frame() == 2 ? "gpu-lab-nodraw (no draw calls, passes kept)" : lab_frame() == 3 ? "gpu-lab-nopass (no draws, no attachment loads/stores)" : lab_frame() == 4 ? "gpu-lab-uploads (nothing replayed: uploads only)" : "gpu-alone", (unsigned)gGsFrame, (double)(gpu_now() - t0) / 1e6, (double)submitNs / 1e6, done ? "chip already done: so at most this" : "chip still working");
+                    lab_frame() == 1 ? "gpu-lab (scissors cut to 1 pixel)" : lab_frame() == 2 ? "gpu-lab-nodraw (no draw calls, passes kept)" : lab_frame() == 3 ? "gpu-lab-nopass (no draws, no attachment loads/stores)" : lab_frame() == 4 ? "gpu-lab-uploads (nothing replayed: uploads only)" : lab_frame() == 5 ? "gpu-lab-nonative (no draws, no loads/stores, no copies or effects)" : "gpu-alone", (unsigned)gGsFrame, (double)(gpu_now() - t0) / 1e6, (double)submitNs / 1e6, done ? "chip already done: so at most this" : "chip still working");
         }
         { extern void Port_LagMark(int what); Port_LagMark('S'); }
     } else if ((apiLog || GS_VERBOSE_ENABLED) && gGsFrame % 30 == 0) {
