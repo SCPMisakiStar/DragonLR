@@ -25,28 +25,42 @@ final class DiagnosticsManager {
 
     private DiagnosticsManager() { }
 
+    /** The log of this process: one file per run, so the logs of earlier runs stay until they expire. */
     static synchronized File startSession(Context context) {
         if (activeLog != null && activeLog.isFile()) return activeLog;
+        return createSessionFile(context);
+    }
+
+    /** A new file, named after the moment it was made and the build; its header has the device and the app. */
+    private static File createSessionFile(Context context) {
         cleanupExpiredLogs(context);
-        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        String savedPath = prefs.getString(PREF_ACTIVE_LOG, null);
-        if (savedPath != null) {
-            File saved = new File(savedPath);
-            if (saved.isFile()) {
-                activeLog = saved;
-                append(activeLog, "\n=== NUEVA EJECUCION DE DRAGONLR ===\nInicio: " + dateNow() + "\n");
-                return activeLog;
-            }
-        }
         File dir = logDirectory(context);
         if (!dir.exists() && !dir.mkdirs()) return null;
-        activeLog = new File(dir, "dragonlr_diagnostics.txt");
-        append(activeLog, (activeLog.length() == 0 ? "DRAGONLR - REGISTRO UNIFICADO\n" : "")
-                + "Inicio: " + dateNow() + "\n\n" + deviceInfo(context) + "\n" + appInfo(context)
+        String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
+        String build = "";
+        try {
+            String v = context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName;
+            if (v != null) build = "_" + v.substring(v.lastIndexOf('.') + 1);
+        } catch (Exception ignored) { }
+        File file = new File(dir, "session_" + stamp + build + ".txt");
+        for (int n = 2; file.exists() && n < 100; n++) {
+            file = new File(dir, "session_" + stamp + build + "_" + n + ".txt");
+        }
+        append(file, "DRAGONLR - REGISTRO DE SESION\nInicio: " + dateNow() + "\n\n" + deviceInfo(context) + "\n" + appInfo(context)
                 + "\n=== NUEVA EJECUCION ===\n");
-        prefs.edit().putString(PREF_ACTIVE_LOG, activeLog.getAbsolutePath()).apply();
+        activeLog = file;
         return activeLog;
     }
+
+    /** The game process writes into the file the launcher made for this run (its path comes in the intent). */
+    static synchronized void attachSession(Context context, String path) {
+        if (path != null && path.length() > 0 && new File(path).isFile()) {
+            activeLog = new File(path);
+            return;
+        }
+        startSession(context);
+    }
+
     static synchronized void finishSession(String reason) {
         if (activeLog == null) return;
         append(activeLog, "\nFin: " + dateNow() + "\nResultado: " + reason + "\n");
@@ -57,8 +71,9 @@ final class DiagnosticsManager {
         if (activeLog != null) append(activeLog, "[" + dateNow() + "] " + message + "\n");
     }
 
+    /** The log for a game run that starts now: a file of its own. */
     static synchronized String activeLogPath(Context context) {
-        File log = startSession(context);
+        File log = createSessionFile(context);
         return log == null ? "" : log.getAbsolutePath();
     }
 
