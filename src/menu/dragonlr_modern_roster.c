@@ -27,6 +27,9 @@ extern void StgModel_InitStage(void);
 extern void StgModel_UpdateAnims(void);
 extern void StgModel_Cull(void *view);
 extern void StgModel_Draw(void *view);
+extern void StgFx_Init(void);
+extern void StgFx_Term(void);
+extern void StgFx_DrawPreNoCheck(void);
 extern void BtlStage_Term(void);
 extern void StgAmb_Term(void);
 extern void *gBtlCamView;
@@ -101,6 +104,7 @@ static void DragonLRRosterPreview_ReleaseStage(void) {
         File_CancelProtectedRequest(sRosterPreview.stageFile);
     }
     if (sRosterPreview.stageReady) {
+        StgFx_Term();
         BtlStage_Term();
     }
     if (sRosterPreview.stageFile != NULL) {
@@ -523,6 +527,7 @@ void DragonLRModernRoster_PreviewUpdate(void) {
         StgModel_InitStage();
         /* Match the original menu viewer: show the stage without playing its ambient sound. */
         StgAmb_Term();
+        StgFx_Init();
         sRosterPreview.stageLoading = 0;
         sRosterPreview.stageReady = 1;
     }
@@ -584,6 +589,7 @@ void DragonLRModernRoster_PreviewDraw(void) {
         Gfx_MarkPass(1);
         StgModel_Cull(gBtlCamView);
         StgModel_Draw(gBtlCamView);
+        StgFx_DrawPreNoCheck();
     }
     Gfx_MarkPass(2);
     BtlObjDraw_Draw();
