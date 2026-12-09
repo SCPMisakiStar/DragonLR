@@ -529,6 +529,7 @@ void DragonLRModernRoster_PreviewUpdate(void) {
             sRosterPreview.stageFile = Heap_Alloc(size, 0x40, 0, HEAP_ANY);
         }
         if (sRosterPreview.stageFile != NULL) {
+            memset(sRosterPreview.stageFile, 0, size);
             File_RequestProtected(file, sRosterPreview.stageFile);
         }
 #else
