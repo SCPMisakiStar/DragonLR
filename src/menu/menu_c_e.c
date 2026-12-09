@@ -10,6 +10,7 @@
 #include "plat_characters.h"
 #include "plat_character_runtime.h"
 #include "menu/dragonlr_modern_roster.h"
+#include "port_settings.h"
 #include <stdio.h>
 #include <stdlib.h>
 /* include/battle/view_a.h holds these, but pulling it in clashes with menu_d.h (MsgWin_Init); the values are
@@ -24,6 +25,7 @@ static s32 sPortModCount;
 static s32 sPortModIndex[CHARSEL_SIDES];
 static s32 sPortModTab[CHARSEL_SIDES]; /* 0 = installed mods, 1 = native saved characters */
 static s32 sPortModBattleBlocked;
+static s32 sPortModernPreviewActive;
 static MTexRes *sPortModPortrait[CHARSEL_SIDES];
 static u32 sPortModPortraitId[CHARSEL_SIDES];
 static s32 sPortModPortraitValid[CHARSEL_SIDES];
@@ -1029,7 +1031,9 @@ void CharSel_Draw(void) {
     }
 #ifdef PORT
     Port_MenuPage(3); /* (also when the first picture was left out above) */
-    DragonLRModernRoster_PreviewDraw();
+    if (sPortModernPreviewActive) {
+        DragonLRModernRoster_PreviewDraw();
+    }
 #endif
 
     f = &gCharSel->flash[0];
@@ -2231,8 +2235,13 @@ s32 CharSel_Run(s32 section) {
 
     CharSel_Init(section);
 #ifdef PORT
-    previewReady = DragonLRModernRoster_PreviewInit();
+    sPortModernPreviewActive = 0;
+    previewReady = 0;
+    if (Port_GameplayModern()) {
+        previewReady = DragonLRModernRoster_PreviewInit();
+    }
     if (previewReady) {
+        sPortModernPreviewActive = 1;
         DragonLRModernRoster_PreviewSetMode(1);
         DragonLRModernRoster_PreviewSetPlacement(0, 80.0f, 0.0f, 1.0f, 0.0f);
         DragonLRModernRoster_PreviewSetPlacement(1, 432.0f, 3.14159265f, 1.0f, 0.0f);
@@ -2387,6 +2396,7 @@ s32 CharSel_Run(s32 section) {
     if (previewReady) {
         DragonLRModernRoster_PreviewTerm();
     }
+    sPortModernPreviewActive = 0;
 #endif
     CharSel_Term();
     Dma_ResetBuffers();
