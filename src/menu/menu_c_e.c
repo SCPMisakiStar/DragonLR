@@ -1054,6 +1054,12 @@ void CharSel_Draw(void) {
         }
         Flash_FindLabel(f, NULL, i ? "mc_single_chara_r" : "mc_single_chara_l", &ref);
         Flash_ClipSetAlpha(f, &ref, gCharSel->faceAlpha[i]);
+#ifdef PORT
+        /* The 3D preview replaces only the large 2D character renders; keep the rest of the movie UI untouched. */
+        if (sPortModernPreviewActive) {
+            Flash_ClipSetFlags(f, &ref, 2, 0);
+        }
+#endif
         Flash_ClipSetFlags(f, &ref, 0x80, (u8)gCharSel->faceMask);
         Flash_FindLabel(f, NULL, i ? "mc_name_text_r" : "mc_name_text_l", &ref);
         TextBox_AttachLine(f, &ref, 0, 0, gCharSel->side[i]->chara, &gCharSel->nameBox[i]);
