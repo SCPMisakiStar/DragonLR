@@ -2260,6 +2260,7 @@ s32 CharSel_Run(s32 section) {
         }
 #ifdef PORT
         if (previewReady) {
+            DragonLRModernRoster_PreviewSetStage(gCharSel->stage->stage);
             for (i = 0; i < CHARSEL_SIDES; i++) {
                 CharSelSide *side = gCharSel->side[i];
                 if (PortCharacterRuntime_IsBound(i) || (side->flags & CHARSEL_SIDE_CUSTOM)) {
