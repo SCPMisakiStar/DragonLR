@@ -9,6 +9,7 @@
 #include "plat_songs.h"   /* the manifest of added songs (the music select) */
 #include "plat_characters.h"
 #include "plat_character_runtime.h"
+#include "menu/dragonlr_modern_roster.h"
 #include <stdio.h>
 #include <stdlib.h>
 /* include/battle/view_a.h holds these, but pulling it in clashes with menu_d.h (MsgWin_Init); the values are
@@ -1028,6 +1029,7 @@ void CharSel_Draw(void) {
     }
 #ifdef PORT
     Port_MenuPage(3); /* (also when the first picture was left out above) */
+    DragonLRModernRoster_PreviewDraw();
 #endif
 
     f = &gCharSel->flash[0];
@@ -2223,8 +2225,19 @@ s32 CharSel_Run(s32 section) {
     s32 unk10;
     s32 cpuLevel;
     s32 i;
+#ifdef PORT
+    s32 previewReady;
+#endif
 
     CharSel_Init(section);
+#ifdef PORT
+    previewReady = DragonLRModernRoster_PreviewInit();
+    if (previewReady) {
+        DragonLRModernRoster_PreviewSetMode(1);
+        DragonLRModernRoster_PreviewSetPlacement(0, 80.0f, 0.0f, 1.0f, 0.0f);
+        DragonLRModernRoster_PreviewSetPlacement(1, 432.0f, 3.14159265f, 1.0f, 0.0f);
+    }
+#endif
     ColorFade_StartIn(0, 0, 0, 0x14);
     while (1) {
         Gfx_BeginFrame();
@@ -2236,6 +2249,19 @@ s32 CharSel_Run(s32 section) {
         if (!(gProgress->flags & MPROG_FREEZE)) {
             CharSel_Update();
         }
+#ifdef PORT
+        if (previewReady) {
+            for (i = 0; i < CHARSEL_SIDES; i++) {
+                CharSelSide *side = gCharSel->side[i];
+                if (PortCharacterRuntime_IsBound(i) || (side->flags & CHARSEL_SIDE_CUSTOM)) {
+                    DragonLRModernRoster_PreviewSetCharacter(i, -1, 0, 0);
+                } else {
+                    DragonLRModernRoster_PreviewSetCharacter(i, side->chara, side->colorPlate, 0);
+                }
+            }
+            DragonLRModernRoster_PreviewUpdate();
+        }
+#endif
         CharSel_Draw();
         Font_FlushAll();
         ColorFade_Draw();
@@ -2357,6 +2383,11 @@ s32 CharSel_Run(s32 section) {
         }
         BattleSetup_Finish();
     }
+#ifdef PORT
+    if (previewReady) {
+        DragonLRModernRoster_PreviewTerm();
+    }
+#endif
     CharSel_Term();
     Dma_ResetBuffers();
     return result;
