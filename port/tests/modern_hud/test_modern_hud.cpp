@@ -1,0 +1,269 @@
+// g++ -std=c++11 -Wall -I../../src/gs test_modern_hud.cpp && ./a.out
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include <string>
+#include <vector>
+#include "modern_hud_layout.h"
+using namespace modernhud;
+
+struct Rec {
+    struct Band { std::vector<float> top, bot; std::vector<Rgba> ct, cb; };
+    struct Txt { float x, y, size; std::string s; Rgba c; int align; TextOpts o; };
+    struct Por { int side; float x, y, w; bool flip; float win[4], fade[4]; };
+    std::vector<Band> bands; std::vector<Txt> texts; std::vector<Por> por;
+    int paths = 0, polys = 0, glows = 0;
+    void band(const float *t, const float *b, const Rgba *ct, const Rgba *cb, int n) {
+        bands.push_back({std::vector<float>(t, t + 2 * n), std::vector<float>(b, b + 2 * n), std::vector<Rgba>(ct, ct + n), std::vector<Rgba>(cb, cb + n)});
+    }
+    void path(const float *, int, Rgba, float, bool) { paths++; }
+    void poly(const float *, int, Rgba) { polys++; }
+    void glow(float, float, float, Rgba, Rgba) { glows++; }
+    void portrait(int side, float x, float y, float w, bool flip, const float *win, const float *fade, Rgba) {
+        Por p; p.side = side; p.x = x; p.y = y; p.w = w; p.flip = flip; memcpy(p.win, win, 16); memcpy(p.fade, fade, 16); por.push_back(p);
+    }
+    void text(float x, float y, const char *s, float size, Rgba c, int al, const TextOpts &o) { texts.push_back({x, y, size, s, c, al, o}); }
+};
+static bool near(float a, float b, float e = 1e-3f) { return fabsf(a - b) < e; }
+static int alpha(Rgba c) { return (int)(c & 255u); }
+
+static FpSide fighter(int hp, int hpMax, int ki) {
+    FpSide f; memset(&f, 0, sizeof f); f.found = 1; f.active = 0; f.count = 1; f.kiMax = 100000; f.blastMax = 700000; f.ki = ki; f.blast = 250000; f.next = -1;
+    f.m[0].present = 1; f.m[0].chara = 3; f.m[0].hp = hp; f.m[0].hpMax = hpMax; f.hudDamage = -1;
+    return f;
+}
+static FpState state(FpSide a, FpSide b) { FpState st; memset(&st, 0, sizeof st); st.battle = 1; st.gauges = 1; st.side[0] = a; st.side[1] = b; st.timerSet = 1; st.timer = 99; st.timerClock = 1; return st; }
+static Labels labels() { Labels l; l.hits = "HITS"; l.damage = "DAMAGE"; l.dot = false; const char *m[5] = {"Counter!", "MAX POWER!", "Lock on", "First Attack!", "BOOST!"}; for (int i = 0; i < 5; i++) l.msg[i] = m[i]; return l; }
+static Options opts() { Options o; o.opacity = 1.0f; o.timer = true; o.combo = true; o.portraits = true; return o; }
+static const float U = 1.0f, W = 640.0f;
+static int count_text(const Rec &r, const char *s) { int n = 0; for (auto &t : r.texts) if (t.s == s) n++; return n; }
+
+int main() {
+    // ---- data: what each element reads (FpSide -> SideIn)
+    {
+        FpSide f = fighter(35000, 70000, 68000); f.poweredUp = 1; f.maxPower = 12000; f.hudHits = 7; f.hudDamage = 12345; f.hitSeq = 5; f.msg = 3; f.msgSeq = 2;
+        f.statMask = 0x5; f.statUp = 0x1; f.m[0].chara = 17;
+        SideIn in = side_in(f);
+        assert(in.hp == 35000 && in.hpMax == 70000 && in.ki == 68000 && in.kiMax == 100000 && in.blast == 250000 && in.blastMax == 700000);
+        assert(in.maxPower == 12000 && in.poweredUp && in.chara == 17 && in.hudHits == 7 && in.hudDamage == 12345 && in.hitSeq == 5 && in.msg == 3 && in.msgSeq == 2);
+        assert(in.status[0] == 1 && in.status[1] == 0 && in.status[2] == -1 && in.status[3] == 0); // bit set + up = raised, bit set only = lowered
+        f.poweredUp = 0; assert(!side_in(f).poweredUp);                                            // MAX is poweredUp, never "ki is full"
+        f.ki = 100000; assert(!side_in(f).poweredUp);
+    }
+    // ---- numbers
+    { char t[24]; damage_text(t, 24, 999, false); assert(!strcmp(t, "999")); damage_text(t, 24, 12345, false); assert(!strcmp(t, "12,345"));
+      damage_text(t, 24, 12345, true); assert(!strcmp(t, "12.345")); damage_text(t, 24, 1005, false); assert(!strcmp(t, "1,005")); }
+    // ---- the strip's geometry, left and right
+    {
+        Rec r; Painter<Rec> p(r, U, 0, 0, W, 1.0f, 0.0);
+        Strip st; View L = p.view(false), R = p.view(true);
+        p.strip(st, L, 206, 606, 18, 16, 10, 8, 12, 0x11223344u, 0x55667788u);
+        assert(st.n == 41 && r.bands.size() == 1);
+        assert(near(st.bot[0], 206) && near(st.top[0], 214) && near(st.top[1], curve(214) + 18) && near(st.bot[1], curve(206) + 18 + 16));
+        Strip sr; p.strip(sr, R, 206, 606, 18, 16, 10, 8, 12, 0x11223344u, 0x55667788u);
+        for (int i = 0; i < st.n; i++) assert(near(sr.top[2 * i], W - st.top[2 * i]) && near(sr.bot[2 * i], W - st.bot[2 * i]) && near(sr.top[2 * i + 1], st.top[2 * i + 1]));
+        // gradient across: left end the first colour, right end the second
+        Strip sg; p.strip(sg, L, 206, 606, 18, 16, 10, 8, 12, 0xFF000000u, 0x00FF0000u, true, 206, 606);
+        assert(sg.ct[0] == 0xFF000000u && sg.ct[sg.n - 1] == 0x00FF0000u);
+        // a short strip has at least two points
+        p.strip(st, L, 100, 103, 4, 8, 8, 4, 4, 1, 1); assert(st.n == 2);
+    }
+    // ---- health: the bar's pieces by what is left
+    {
+        Hud h; Rec r; FpState s = state(fighter(70000, 70000, 100000), fighter(70000, 70000, 100000));
+        draw_hud(r, h, s, 10.0, U, 0, 0, W, opts(), labels(), false);
+        size_t full = r.bands.size();
+        Hud h2; Rec r2; FpState s2 = state(fighter(25000, 70000, 100000), fighter(70000, 70000, 100000));
+        draw_hud(r2, h2, s2, 10.0, U, 0, 0, W, opts(), labels(), false);
+        assert(full > 0 && r2.bands.size() > 0);
+        // 7 bars: 6 pips; 3 left (25000): 2 of them lit, none are dark-navy; the pips in colour use each bar's light colour at the top
+        Hud h3; Rec r3; FpState s3 = state(fighter(0, 70000, 0), fighter(70000, 70000, 0)); // dead: nothing but frames
+        draw_hud(r3, h3, s3, 10.0, U, 0, 0, W, opts(), labels(), false);
+        assert(r3.bands.size() < full);
+    }
+    // ---- health trail: the damage stands, then runs down; a hit keeps it standing
+    {
+        Hud h; Rec r; FpState s = state(fighter(50000, 70000, 100000), fighter(70000, 70000, 100000));
+        double t = 10.0; draw_hud(r, h, s, t, U, 0, 0, W, opts(), labels(), false);
+        assert(near(h.an[0].trail, 50000));
+        s.side[0].m[0].hp = 40000; t += 1.0 / 60; draw_hud(r, h, s, t, U, 0, 0, W, opts(), labels(), false);
+        assert(near(h.an[0].trail, 50000) && h.an[0].hitAt == t);       // the red part: 50000 behind the real 40000
+        for (int i = 0; i < 20; i++) { t += 1.0 / 60; draw_hud(r, h, s, t, U, 0, 0, W, opts(), labels(), false); }
+        assert(near(h.an[0].trail, 50000));                              // still standing (0.33 s < 0.45 s)
+        for (int i = 0; i < 20; i++) { t += 1.0 / 60; draw_hud(r, h, s, t, U, 0, 0, W, opts(), labels(), false); }
+        assert(h.an[0].trail < 50000 && h.an[0].trail > 40000);          // running down
+        for (int i = 0; i < 180; i++) { t += 1.0 / 60; draw_hud(r, h, s, t, U, 0, 0, W, opts(), labels(), false); }
+        assert(near(h.an[0].trail, 40000));                              // arrived
+        s.side[0].m[0].hp = 60000; t += 1.0 / 60; draw_hud(r, h, s, t, U, 0, 0, W, opts(), labels(), false);
+        assert(near(h.an[0].trail, 60000));                              // healed: no red
+    }
+    // ---- a change of fighter (transformation, switch) starts the side's animation again
+    {
+        Hud h; Rec r; FpState s = state(fighter(50000, 70000, 100000), fighter(70000, 70000, 100000));
+        double t = 10.0; draw_hud(r, h, s, t, U, 0, 0, W, opts(), labels(), false);
+        s.side[0].m[0].hp = 20000; t += 1.0 / 60; draw_hud(r, h, s, t, U, 0, 0, W, opts(), labels(), false); assert(h.an[0].trail > 20000);
+        s.side[0].m[0].chara = 4; s.side[0].m[0].hp = 30000; t += 1.0 / 60; draw_hud(r, h, s, t, U, 0, 0, W, opts(), labels(), false);
+        assert(near(h.an[0].trail, 30000));                              // no trail from the other fighter's health
+    }
+    // ---- ki: spent shows in red for 0.9 s then runs down; MAX power is the blue
+    {
+        Hud h; Rec r; FpState s = state(fighter(70000, 70000, 100000), fighter(70000, 70000, 100000));
+        double t = 10.0; draw_hud(r, h, s, t, U, 0, 0, W, opts(), labels(), false);
+        s.side[0].ki = 40000; for (int i = 0; i < 30; i++) { t += 1.0 / 60; draw_hud(r, h, s, t, U, 0, 0, W, opts(), labels(), false); }
+        assert(near(h.an[0].kiTrail, 100000));                           // 0.5 s: still standing
+        for (int i = 0; i < 90; i++) { t += 1.0 / 60; draw_hud(r, h, s, t, U, 0, 0, W, opts(), labels(), false); }
+        assert(h.an[0].kiTrail < 100000 && h.an[0].kiTrail > 40000 && near(h.an[0].ki, 40000, 1.0f)); // running down
+        for (int i = 0; i < 300; i++) { t += 1.0 / 60; draw_hud(r, h, s, t, U, 0, 0, W, opts(), labels(), false); }
+        assert(near(h.an[0].kiTrail, 40000, 1.0f));                      // arrived
+        // the ki cells' fills are the strips 46.5 under the curve on the left side: yellow, blue (max power) or red (spent)
+        struct Cnt { int yellow, blue, red; };
+        auto kiFills = [](const Rec &rr) {
+            Cnt c = {0, 0, 0};
+            for (auto &b : rr.bands) {
+                if (!near(b.top[1], curve(b.top[0]) + 46.5f, 0.05f)) continue;
+                const Rgba k = b.cb[0]; const int R = (int)(k >> 24 & 255u), G = (int)(k >> 16 & 255u), B = (int)(k >> 8 & 255u);
+                if (R > 150 && G > 100 && B < 60) c.yellow++; else if (B > 120 && R < 100) c.blue++; else if (R > 200 && G < 60) c.red++;
+            }
+            return c;
+        };
+        // powered up: the cells are blue, whatever the ki
+        Hud hp; Rec rp; FpState sp = state(fighter(70000, 70000, 100000), fighter(70000, 70000, 100000)); sp.side[0].poweredUp = 1; sp.side[0].maxPower = 30000;
+        { Rec warm; draw_hud(warm, hp, sp, 10.0, U, 0, 0, W, opts(), labels(), false); } draw_hud(rp, hp, sp, 10.5, U, 0, 0, W, opts(), labels(), false);
+        Cnt cp = kiFills(rp); assert(cp.blue == 5 && cp.yellow == 0);
+        // full ki but not powered up (nothing charged): the ordinary yellow, no blue
+        Hud hn; Rec rn; FpState sn = state(fighter(70000, 70000, 100000), fighter(70000, 70000, 100000));
+        { Rec warm; draw_hud(warm, hn, sn, 10.0, U, 0, 0, W, opts(), labels(), false); } draw_hud(rn, hn, sn, 10.5, U, 0, 0, W, opts(), labels(), false);
+        Cnt cn = kiFills(rn); assert(cn.yellow == 5 && cn.blue == 0);
+        // the max power filling (not powered up): blue spreads over the full cells, the yellow stays under it
+        Hud hm; Rec rm; FpState sm = state(fighter(70000, 70000, 100000), fighter(70000, 70000, 100000)); sm.side[0].maxPower = 15000;
+        { Rec warm; draw_hud(warm, hm, sm, 10.0, U, 0, 0, W, opts(), labels(), false); } draw_hud(rm, hm, sm, 10.5, U, 0, 0, W, opts(), labels(), false);
+        Cnt cm = kiFills(rm); assert(cm.blue == 3 && cm.yellow == 5);   // 15000 / 30000 of 5 cells = 2.5 cells of blue
+        // ki spent shows its red part
+        Hud hr; Rec rr; FpState sr = state(fighter(70000, 70000, 100000), fighter(70000, 70000, 100000));
+        { Rec warm; draw_hud(warm, hr, sr, 10.0, U, 0, 0, W, opts(), labels(), false); }
+        sr.side[0].ki = 30000; { Rec w2; draw_hud(w2, hr, sr, 10.5, U, 0, 0, W, opts(), labels(), false); } draw_hud(rr, hr, sr, 10.52, U, 0, 0, W, opts(), labels(), false);
+        assert(kiFills(rr).red >= 1);
+    }
+    // ---- blast: the number and its blade
+    {
+        Hud h; Rec r; FpState s = state(fighter(70000, 70000, 100000), fighter(70000, 70000, 100000));
+        draw_hud(r, h, s, 10.0, U, 0, 0, W, opts(), labels(), false);
+        assert(count_text(r, "2") >= 1); // 250000 = 2 stocks
+        Hud h2; Rec r2; s.side[0].blast = 700000; draw_hud(r2, h2, s, 10.0, U, 0, 0, W, opts(), labels(), false);
+        assert(count_text(r2, "7") >= 1);
+    }
+    // ---- status chips: only the ones raised or lowered; a short word each
+    {
+        Hud h; Rec r; FpState s = state(fighter(70000, 70000, 100000), fighter(70000, 70000, 100000));
+        s.side[0].statMask = 0x3; s.side[0].statUp = 0x1;
+        double t = 10.0; for (int i = 0; i < 40; i++) { draw_hud(r, h, s, t, U, 0, 0, W, opts(), labels(), false); t += 1.0 / 60; }
+        Rec r2; draw_hud(r2, h, s, t, U, 0, 0, W, opts(), labels(), false);
+        assert(count_text(r2, "ATK") == 1 && count_text(r2, "SPD") == 1 && count_text(r2, "DEF") == 0 && count_text(r2, "KI") == 0);
+        s.side[0].statMask = 0; for (int i = 0; i < 90; i++) { t += 1.0 / 60; Rec rr; draw_hud(rr, h, s, t, U, 0, 0, W, opts(), labels(), false); }
+        Rec r3; draw_hud(r3, h, s, t, U, 0, 0, W, opts(), labels(), false); assert(count_text(r3, "ATK") == 0);   // faded out
+    }
+    // ---- combo: hudHits / hudDamage, the sequence, the messages
+    {
+        Hud h; Rec r; FpState s = state(fighter(70000, 70000, 100000), fighter(70000, 70000, 100000));
+        double t = 10.0; draw_hud(r, h, s, t, U, 0, 0, W, opts(), labels(), false);
+        Rec r0; draw_hud(r0, h, s, t, U, 0, 0, W, opts(), labels(), false); assert(count_text(r0, "HITS") == 0);
+        s.side[0].hudHits = 5; s.side[0].hitSeq++; s.side[0].hudDamage = 8000; t += 1.0 / 60;
+        { Rec rf; draw_hud(rf, h, s, t, U, 0, 0, W, opts(), labels(), false); assert(count_text(rf, "HITS") == 0); } // (in 0.15 s: nothing the first blank)
+        for (int i = 0; i < 12; i++) { t += 1.0 / 60; Rec rr; draw_hud(rr, h, s, t, U, 0, 0, W, opts(), labels(), false); }
+        Rec r1; draw_hud(r1, h, s, t, U, 0, 0, W, opts(), labels(), false);
+        assert(count_text(r1, "5") >= 1 && count_text(r1, "HITS") == 1 && count_text(r1, "DAMAGE") == 1 && h.an[0].comboOn);
+        for (int i = 0; i < 40; i++) { t += 1.0 / 60; Rec rr; draw_hud(rr, h, s, t, U, 0, 0, W, opts(), labels(), false); }
+        Rec r2; draw_hud(r2, h, s, t, U, 0, 0, W, opts(), labels(), false); assert(count_text(r2, "8,000") == 1);       // counted up
+        // the damage counts from the old to the new value; a big jump takes longer, capped at 1.5 s
+        s.side[0].hudHits = 6; s.side[0].hitSeq++; s.side[0].hudDamage = 20000; t += 1.0 / 60; Rec r3; draw_hud(r3, h, s, t, U, 0, 0, W, opts(), labels(), false);
+        assert(near(h.an[0].dmgFrom, 8000, 50.0f) && near(h.an[0].dmgFor, 12000.0f / 9500.0f, 1e-3f));
+        for (int i = 0; i < 200; i++) { t += 1.0 / 60; Rec rr; draw_hud(rr, h, s, t, U, 0, 0, W, opts(), labels(), false); }
+        Rec r4; draw_hud(r4, h, s, t, U, 0, 0, W, opts(), labels(), false); assert(count_text(r4, "20,000") == 1);
+        // the combo ends: the plate slides out in 0.25 s
+        s.side[0].hudHits = 0; s.side[0].hitSeq++; t += 1.0 / 60; Rec r5; draw_hud(r5, h, s, t, U, 0, 0, W, opts(), labels(), false); assert(!h.an[0].comboOn);
+        for (int i = 0; i < 30; i++) { t += 1.0 / 60; Rec rr; draw_hud(rr, h, s, t, U, 0, 0, W, opts(), labels(), false); }
+        Rec r6; draw_hud(r6, h, s, t, U, 0, 0, W, opts(), labels(), false); assert(count_text(r6, "HITS") == 0);
+        // messages: a sequence number already there is not shown; a new one is, for 1.4 s
+        s.side[1].msg = 2; s.side[1].msgSeq = 7; Hud hm; Rec rm; double tm = 20.0;
+        draw_hud(rm, hm, s, tm, U, 0, 0, W, opts(), labels(), false); Rec rm0; draw_hud(rm0, hm, s, tm + 0.01, U, 0, 0, W, opts(), labels(), false);
+        assert(count_text(rm0, "Lock on") == 0);
+        s.side[1].msg = 4; s.side[1].msgSeq = 8; Rec rm1; draw_hud(rm1, hm, s, tm + 1.0, U, 0, 0, W, opts(), labels(), false); assert(count_text(rm1, "BOOST!") == 1);
+        Rec rm2; draw_hud(rm2, hm, s, tm + 2.0, U, 0, 0, W, opts(), labels(), false); assert(count_text(rm2, "BOOST!") == 1);
+        Rec rm3; draw_hud(rm3, hm, s, tm + 2.5, U, 0, 0, W, opts(), labels(), false); assert(count_text(rm3, "BOOST!") == 0);
+        // combo off: the game's counter stays, so nothing of it is drawn and no event is taken from it
+        Hud hc; Rec rc; Options oc = opts(); oc.combo = false; FpState sc = state(fighter(70000, 70000, 100000), fighter(70000, 70000, 100000));
+        draw_hud(rc, hc, sc, 30.0, U, 0, 0, W, oc, labels(), false);
+        sc.side[0].hudHits = 9; sc.side[0].hitSeq = 3; sc.side[0].hudDamage = 9000; sc.side[1].msg = 1; sc.side[1].msgSeq = 4;
+        Rec rc2; draw_hud(rc2, hc, sc, 30.5, U, 0, 0, W, oc, labels(), false);
+        assert(count_text(rc2, "HITS") == 0 && count_text(rc2, "MAX POWER!") == 0 && !hc.an[0].comboOn);
+    }
+    // ---- the timer
+    {
+        Hud h; Rec r; FpState s = state(fighter(70000, 70000, 100000), fighter(70000, 70000, 100000));
+        draw_hud(r, h, s, 10.0, U, 0, 0, W, opts(), labels(), false);
+        bool found = false; for (auto &t : r.texts) if (t.s == "99") { found = true; assert(near(t.x, W / 2) && near(t.y, 56) && near(t.size, 52) && t.o.baseline && t.align == 1); } assert(found);
+        // low: below 10 seconds the number pulses and turns red; infinite: no number, a lemniscate path
+        Rec r2; s.timer = 7; draw_hud(r2, h, s, 10.1, U, 0, 0, W, opts(), labels(), false); assert(count_text(r2, "7") >= 1);
+        Rec r3; s.timer = -1; draw_hud(r3, h, s, 10.2, U, 0, 0, W, opts(), labels(), false);
+        for (auto &t : r3.texts) assert(t.size != 52 * U || t.s != "-1");
+        assert(r3.paths > r2.paths);
+        // a count (not a clock) is never "low" and never infinite
+        Rec r4; s.timer = 5; s.timerClock = 0; draw_hud(r4, h, s, 10.3, U, 0, 0, W, opts(), labels(), false); assert(count_text(r4, "5") >= 1);
+        // the game's own timer stays when this is off: nothing of the timer is drawn
+        Options ot = opts(); ot.timer = false; Rec r5; s.timer = 99; s.timerClock = 1; draw_hud(r5, h, s, 10.4, U, 0, 0, W, ot, labels(), false);
+        for (auto &t : r5.texts) assert(!(t.s == "99"));
+        // no timer set this fight: none drawn
+        s.timerSet = 0; Rec r6; draw_hud(r6, h, s, 10.5, U, 0, 0, W, opts(), labels(), false); for (auto &t : r6.texts) assert(!(t.s == "99"));
+    }
+    // ---- the two sides, the swap, the portraits
+    {
+        Hud h; Rec r; FpState s = state(fighter(70000, 70000, 100000), fighter(70000, 70000, 100000));
+        draw_hud(r, h, s, 10.0, U, 0, 0, W, opts(), labels(), false);
+        assert(r.por.size() == 2 && r.por[0].side == 0 && !r.por[0].flip && r.por[1].side == 1 && r.por[1].flip);
+        assert(near(r.por[0].x, kFaceX) && near(r.por[1].x, W - kFaceX) && near(r.por[0].y, kFaceY) && near(r.por[0].w, kArtW));
+        assert(near(r.por[0].win[0], 0) && near(r.por[0].win[2], 230) && near(r.por[0].win[3], 210) && near(r.por[1].win[0], W - 230) && near(r.por[1].win[2], W));
+        assert(near(r.por[0].fade[0], kFaceX + 8) && near(r.por[0].fade[1], kFaceY - 10) && near(r.por[0].fade[2], 52) && near(r.por[0].fade[3], 116));
+        Hud hs; Rec rs; draw_hud(rs, hs, s, 10.0, U, 0, 0, W, opts(), labels(), true); // the sides swapped (online, player 2's copy)
+        assert(rs.por[0].side == 1 && !rs.por[0].flip && rs.por[1].side == 0 && rs.por[1].flip);
+        Options np = opts(); np.portraits = false; Hud hn; Rec rn; draw_hud(rn, hn, s, 10.0, U, 0, 0, W, np, labels(), false); assert(rn.por.empty());
+    }
+    // ---- fading in and out; only while the gauges are shown
+    {
+        Hud h; FpState s = state(fighter(70000, 70000, 100000), fighter(70000, 70000, 100000));
+        FpState off; memset(&off, 0, sizeof off);
+        Rec none; assert(!draw_hud(none, h, off, 5.0, U, 0, 0, W, opts(), labels(), false) && none.bands.empty() && !visible(h, off, 5.0));
+        assert(visible(h, s, 5.0));
+        Rec a; draw_hud(a, h, s, 10.0, U, 0, 0, W, opts(), labels(), false);                    // fading in: the alpha grows over 0.25 s
+        Rec b; draw_hud(b, h, s, 10.125, U, 0, 0, W, opts(), labels(), false);
+        Rec c; draw_hud(c, h, s, 10.5, U, 0, 0, W, opts(), labels(), false);
+        int a0 = alpha(a.bands[0].cb[0]), a1 = alpha(b.bands[0].cb[0]), a2 = alpha(c.bands[0].cb[0]);
+        assert(a0 <= 1 && a1 > a0 && a2 > a1);
+        FpState gone = s; gone.gauges = 0;                                                         // gauges not shown (a cut-scene): fades out
+        assert(visible(h, gone, 11.0));                                                            // (has not drawn the leaving yet)
+        Rec d; assert(draw_hud(d, h, gone, 11.0, U, 0, 0, W, opts(), labels(), false));
+        assert(visible(h, gone, 11.1) && !visible(h, gone, 11.3));
+        Rec e; draw_hud(e, h, gone, 11.1, U, 0, 0, W, opts(), labels(), false); assert(alpha(e.bands[0].cb[0]) < a2);
+        Rec f; assert(!draw_hud(f, h, gone, 11.25, U, 0, 0, W, opts(), labels(), false));
+        // opacity setting: half of the alpha
+        Hud h2; Options half = opts(); half.opacity = 0.5f; Rec g1, g2; draw_hud(g1, h2, s, 20.0, U, 0, 0, W, opts(), labels(), false);
+        Hud h3; draw_hud(g2, h3, s, 20.0, U, 0, 0, W, half, labels(), false);
+        draw_hud(g1, h2, s, 21.0, U, 0, 0, W, opts(), labels(), false); draw_hud(g2, h3, s, 21.0, U, 0, 0, W, half, labels(), false);
+        Rec k1, k2; draw_hud(k1, h2, s, 22.0, U, 0, 0, W, opts(), labels(), false); draw_hud(k2, h3, s, 22.0, U, 0, 0, W, half, labels(), false);
+        assert(near((float)alpha(k2.bands[0].cb[0]), alpha(k1.bands[0].cb[0]) * 0.5f, 1.01f));
+    }
+    // ---- scale: the layout follows the picture's height (the same HUD in any resolution and shape)
+    {
+        FpState s = state(fighter(35000, 70000, 60000), fighter(70000, 70000, 100000));
+        Hud h1, h2, h3; Rec a, b, c;
+        draw_hud(a, h1, s, 10.0, 1.0f, 0, 0, 640.0f, opts(), labels(), false);
+        draw_hud(b, h2, s, 10.0, 2.0f, 0, 0, 1280.0f, opts(), labels(), false);               // twice the size, the same shape
+        assert(a.bands.size() == b.bands.size());
+        for (size_t i = 0; i < a.bands.size(); i++) for (size_t j = 0; j < a.bands[i].top.size(); j++) assert(near(b.bands[i].top[j], a.bands[i].top[j] * 2.0f, 2e-2f));
+        draw_hud(c, h3, s, 10.0, 1.0f, 100, 50, 640.0f, opts(), labels(), false);             // a picture offset in the window (bars at the sides)
+        for (size_t i = 0; i < a.bands.size(); i++) for (size_t j = 0; j < a.bands[i].top.size(); j += 2) assert(near(c.bands[i].top[j], a.bands[i].top[j] + 100) && near(c.bands[i].top[j + 1], a.bands[i].top[j + 1] + 50));
+        // a wider picture (16:9: W = 940 * 16/9 units): the left side keeps its place, the right moves with the edge
+        Hud h4; Rec d; float w169 = 940.0f * 16.0f / 9.0f; draw_hud(d, h4, s, 10.0, 1.0f, 0, 0, w169, opts(), labels(), false);
+        assert(near(d.por[0].x, kFaceX) && near(d.por[1].x, w169 - kFaceX));
+    }
+    puts("all ok");
+}

@@ -256,6 +256,19 @@ static void portrait_face(ImDrawList *dl, SDL_GPUTexture *tex, const ModsCmd &c,
     dl->PopTexture();
 }
 
+// Shared primitives used by the native Modern HUD; the Lua HUD renderer remains unchanged.
+void ModsUi_Band(ImDrawList *dl, const ImVec2 *top, const ImVec2 *bot, const ImU32 *ct, const ImU32 *cb, int n) { band(dl, top, bot, ct, cb, n); }
+void ModsUi_Glow(ImDrawList *dl, ImVec2 c, float r, ImU32 inner, ImU32 mid) { glow(dl, c, r, inner, mid); }
+void ModsUi_PortraitFace(ImDrawList *dl, SDL_GPUTexture *tex, float fx, float fy, float faceX, float faceY, float pw, bool flip,
+                         const float *win, const float *fade, int bandIndex, ImU32 tint) {
+    ModsCmd c; memset(&c, 0, sizeof(c));
+    c.f[0] = faceX; c.f[1] = faceY; c.f[2] = pw;
+    c.f[4] = win[0]; c.f[5] = win[1]; c.f[6] = win[2]; c.f[7] = win[3];
+    c.f[8] = fade[0]; c.f[9] = fade[1]; c.f[10] = fade[2]; c.f[11] = fade[3];
+    c.flags = flip ? MODS_F_FLIP : 0;
+    portrait_face(dl, tex, c, 1.0f, 0.0f, 0.0f, fx, fy, (float)(bandIndex < 0 ? 0 : bandIndex > 2 ? 2 : bandIndex), tint);
+}
+
 void ModsUi_Draw(void) {
     if (gUiPresentW <= 0 || gUiPresentH <= 0 || !Mods_HudRead(&sDraw)) {
         return;

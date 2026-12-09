@@ -253,6 +253,14 @@ void Port_HudFeed(int kind, int side, int a, int b) {
     }
 }
 
+/* Native Modern HUD replacement mask; shared with the render thread atomically. */
+extern int Port_Setting(const char *name, int def);
+static int sMhDirty = 1;
+static int sMhOn, sMhTimer = 1, sMhCombo = 1;
+static int sMhHide;
+void Port_ModernHudChanged(void) { __atomic_store_n(&sMhDirty, 1, __ATOMIC_RELEASE); }
+int Port_ModernHudHidden(void) { return __atomic_load_n(&sMhHide, __ATOMIC_ACQUIRE); }
+
 void PortPanels_GameTick(void) {
     static FpState st;
     FpHud GAME_PTR h;
@@ -289,6 +297,12 @@ void PortPanels_GameTick(void) {
             st.side[s].msgSeq = sFeed.msgSeq[s];
         }
     }
+    if (__atomic_exchange_n(&sMhDirty, 0, __ATOMIC_ACQ_REL)) {
+        sMhOn = Port_Setting("modern_hud", 0) != 0;
+        sMhTimer = Port_Setting("modern_hud_timer", 1) != 0;
+        sMhCombo = Port_Setting("modern_hud_combo", 1) != 0;
+    }
+    __atomic_store_n(&sMhHide, sMhOn && st.battle && st.gauges ? (1 | (sMhTimer ? 2 : 0) | (sMhCombo ? 4 : 0)) : 0, __ATOMIC_RELEASE);
     __atomic_add_fetch(&sSeq, 1, __ATOMIC_ACQ_REL);
     memcpy(&sState, &st, sizeof(st));
     __atomic_add_fetch(&sSeq, 1, __ATOMIC_ACQ_REL);
