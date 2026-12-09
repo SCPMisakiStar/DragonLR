@@ -3,8 +3,9 @@
  *
  * Each player owns an independent current/pending model pair. Both models are drawn
  * together through one orbit camera, matching the original two-player character
- * reference screen. No stage, ambience, or stage effects are loaded; each model runs
- * its own secondary chain simulation with a small preview-only wind input.
+ * reference screen. The selected stage is loaded as a protected resource and rendered
+ * behind both models; stage ambience is muted and each fighter keeps its own preview
+ * animation and secondary-chain simulation.
  */
 #include "common.h"
 #include "menu/dragonlr_modern_roster.h"
