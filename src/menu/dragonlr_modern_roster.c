@@ -33,7 +33,6 @@ extern void StgFx_Term(void);
 extern void StgFx_DrawPreNoCheck(void);
 extern void BtlStage_Term(void);
 extern void StgAmb_Term(void);
-extern void *gBtlCamView;
 #ifdef PORT
 extern int Port_StageBufSize(void);
 extern unsigned Port_GameBigAlloc(int size);
