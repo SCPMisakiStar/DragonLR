@@ -6,6 +6,7 @@
 /* Two player previews share one scene and orbit camera; model loads are independent. */
 s32 DragonLRModernRoster_PreviewInit(void);
 void DragonLRModernRoster_PreviewSetMode(s32 split);
+void DragonLRModernRoster_PreviewSetStage(s32 stage);
 void DragonLRModernRoster_PreviewSetCharacter(s32 side, s32 chara, s32 costume, s32 damaged);
 void DragonLRModernRoster_PreviewSetPlacement(s32 side, f32 screenX, f32 yaw, f32 scale, f32 yOffset);
 void DragonLRModernRoster_PreviewUpdate(void);
