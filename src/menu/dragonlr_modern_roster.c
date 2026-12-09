@@ -5,7 +5,8 @@
  * together through one orbit camera, matching the original two-player character
  * reference screen. The selected stage is loaded as a protected resource and rendered
  * behind both models; stage ambience is muted and each fighter keeps its own preview
- * animation and secondary-chain simulation.
+ * animation and secondary-chain simulation. A temporary diagnostic switch can disable
+ * stage loading, updating and drawing while preserving the character preview path.
  */
 #include "common.h"
 #include "menu/dragonlr_modern_roster.h"
@@ -37,6 +38,9 @@ extern void StgAmb_Term(void);
 extern int Port_StageBufSize(void);
 extern unsigned Port_GameBigAlloc(int size);
 #endif
+
+/* Diagnostic build: isolate character selection from stage loading and rendering. */
+#define DRAGONLR_PREVIEW_TEST_DISABLE_STAGE 1
 
 /* BattleRes.stage is at gCommonRes + 0x24; the preview owns this pointer until teardown. */
 typedef struct DragonLRPreviewStageRes {
@@ -122,6 +126,10 @@ static void DragonLRRosterPreview_ReleaseStage(void) {
 
 /* The menu supplies the real stage id; 0x23 is the random entry, not a model file. */
 void DragonLRModernRoster_PreviewSetStage(s32 stage) {
+#if DRAGONLR_PREVIEW_TEST_DISABLE_STAGE
+    /* Diagnostic build: never request or replace a 3D stage. */
+    (void)stage;
+#else
     if (!sRosterPreview.initialized) {
         return;
     }
@@ -133,6 +141,7 @@ void DragonLRModernRoster_PreviewSetStage(s32 stage) {
     }
     DragonLRRosterPreview_ReleaseStage();
     sRosterPreview.stageId = stage;
+#endif
 }
 
 static s32 DragonLRRosterPreview_Same(const DragonLRRosterPreviewPlayer *player,
@@ -513,6 +522,7 @@ void DragonLRModernRoster_PreviewUpdate(void) {
         }
     }
 
+#if !DRAGONLR_PREVIEW_TEST_DISABLE_STAGE
     /* Queue the selected stage as a protected read: menu portrait loads may cancel ordinary requests. */
     if (sRosterPreview.stageId >= 0 && !sRosterPreview.stageReady && !sRosterPreview.stageLoading) {
         s32 file = DRAGONLR_PREVIEW_STAGE_FILE(sRosterPreview.stageId);
@@ -540,10 +550,12 @@ void DragonLRModernRoster_PreviewUpdate(void) {
         any = 1;
     }
 
+#endif
     /* Advance the shared file queue once here; File_CancelRequests preserves protected preview reads. */
     if (any) {
         requestsDone = File_UpdateRequests();
     }
+#if !DRAGONLR_PREVIEW_TEST_DISABLE_STAGE
     if (sRosterPreview.stageLoading && requestsDone) {
         DragonLRRosterPreview_StageRes()->stage = sRosterPreview.stageFile;
         StgModel_InitStage();
@@ -553,6 +565,7 @@ void DragonLRModernRoster_PreviewUpdate(void) {
         sRosterPreview.stageLoading = 0;
         sRosterPreview.stageReady = 1;
     }
+#endif
 
     for (i = 0; i < DRAGONLR_PREVIEW_PLAYERS; i++) {
         DragonLRRosterPreviewPlayer *player = &sRosterPreview.player[i];
@@ -584,9 +597,11 @@ void DragonLRModernRoster_PreviewUpdate(void) {
         Vec4 previewWind = { 0.35f, 0.0f, 0.94f, 0.35f };
 
         OrbitCam_Update(1);
+#if !DRAGONLR_PREVIEW_TEST_DISABLE_STAGE
         if (sRosterPreview.stageReady) {
             StgModel_UpdateAnims();
         }
+#endif
         BtlObj_SetChainWindOverride(&previewWind);
         for (i = 0; i < DRAGONLR_PREVIEW_PLAYERS; i++) {
             DragonLRRosterPreviewPlayer *player = &sRosterPreview.player[i];
@@ -606,6 +621,7 @@ void DragonLRModernRoster_PreviewDraw(void) {
         return;
     }
 
+#if !DRAGONLR_PREVIEW_TEST_DISABLE_STAGE
     /* Match the battle draw order: stage first, then the two preview fighters. */
     if (sRosterPreview.stageReady) {
         Gfx_MarkPass(1);
@@ -613,6 +629,8 @@ void DragonLRModernRoster_PreviewDraw(void) {
         StgModel_Draw(gBtlCamView);
         StgFx_DrawPreNoCheck();
     }
+#endif
+    /* Character models remain enabled for the isolation test. */
     Gfx_MarkPass(2);
     BtlObjDraw_Draw();
     Gfx_MarkPass(4);
