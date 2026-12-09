@@ -6,7 +6,7 @@
  * reference screen. The selected stage is loaded as a protected resource and rendered
  * behind both models; stage ambience is muted and each fighter keeps its own preview
  * animation and secondary-chain simulation. A temporary diagnostic switch can disable
- * stage loading, updating and drawing while preserving the character preview path.
+ * stage loading, updating and drawing independently while preserving the character preview path.
  */
 #include "common.h"
 #include "menu/dragonlr_modern_roster.h"
@@ -39,8 +39,10 @@ extern int Port_StageBufSize(void);
 extern unsigned Port_GameBigAlloc(int size);
 #endif
 
-/* Diagnostic build: isolate character selection from stage loading and rendering. */
-#define DRAGONLR_PREVIEW_TEST_DISABLE_STAGE 1
+/* Diagnostic build: load and initialize the stage, but do not update or draw it. */
+#define DRAGONLR_PREVIEW_TEST_DISABLE_STAGE 0
+#define DRAGONLR_PREVIEW_TEST_DISABLE_STAGE_UPDATE 1
+#define DRAGONLR_PREVIEW_TEST_DISABLE_STAGE_DRAW 1
 
 /* BattleRes.stage is at gCommonRes + 0x24; the preview owns this pointer until teardown. */
 typedef struct DragonLRPreviewStageRes {
@@ -597,7 +599,7 @@ void DragonLRModernRoster_PreviewUpdate(void) {
         Vec4 previewWind = { 0.35f, 0.0f, 0.94f, 0.35f };
 
         OrbitCam_Update(1);
-#if !DRAGONLR_PREVIEW_TEST_DISABLE_STAGE
+#if !DRAGONLR_PREVIEW_TEST_DISABLE_STAGE_UPDATE
         if (sRosterPreview.stageReady) {
             StgModel_UpdateAnims();
         }
@@ -621,7 +623,7 @@ void DragonLRModernRoster_PreviewDraw(void) {
         return;
     }
 
-#if !DRAGONLR_PREVIEW_TEST_DISABLE_STAGE
+#if !DRAGONLR_PREVIEW_TEST_DISABLE_STAGE_DRAW
     /* Match the battle draw order: stage first, then the two preview fighters. */
     if (sRosterPreview.stageReady) {
         Gfx_MarkPass(1);
