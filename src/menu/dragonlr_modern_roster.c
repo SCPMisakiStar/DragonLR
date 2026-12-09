@@ -33,6 +33,10 @@ extern void StgFx_DrawPreNoCheck(void);
 extern void BtlStage_Term(void);
 extern void StgAmb_Term(void);
 extern void *gBtlCamView;
+#ifdef PORT
+extern int Port_StageBufSize(void);
+extern unsigned Port_GameBigAlloc(int size);
+#endif
 
 /* BattleRes.stage is at gCommonRes + 0x24; the preview owns this pointer until teardown. */
 typedef struct DragonLRPreviewStageRes {
@@ -511,8 +515,25 @@ void DragonLRModernRoster_PreviewUpdate(void) {
 
     /* Queue the selected stage as a protected read: menu portrait loads may cancel ordinary requests. */
     if (sRosterPreview.stageId >= 0 && !sRosterPreview.stageReady && !sRosterPreview.stageLoading) {
-        sRosterPreview.stageFile = File_RequestProtected(DRAGONLR_PREVIEW_STAGE_FILE(sRosterPreview.stageId), NULL);
-        sRosterPreview.stageLoading = 1;
+        s32 file = DRAGONLR_PREVIEW_STAGE_FILE(sRosterPreview.stageId);
+#ifdef PORT
+        s32 size = Port_StageBufSize();
+        if (size <= 0) {
+            size = 0x6CB800;
+        }
+        if (size > 0x6CB800) {
+            sRosterPreview.stageFile = (void *)Port_GameBigAlloc(size);
+        }
+        if (sRosterPreview.stageFile == NULL) {
+            sRosterPreview.stageFile = Heap_Alloc(size, 0x40, 0, HEAP_ANY);
+        }
+        if (sRosterPreview.stageFile != NULL) {
+            File_RequestProtected(file, sRosterPreview.stageFile);
+        }
+#else
+        sRosterPreview.stageFile = File_RequestProtected(file, NULL);
+#endif
+        sRosterPreview.stageLoading = sRosterPreview.stageFile != NULL;
     }
     if (sRosterPreview.stageLoading) {
         any = 1;
