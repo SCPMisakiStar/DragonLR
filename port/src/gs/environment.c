@@ -29,6 +29,7 @@ static void defaults(PortEnvironmentState *out) {
     out->fog_end = 20000.0f;
     out->weather = PORT_ENV_WEATHER_CLEAR;
     out->ripple_rate = 100.0f;
+    out->native_rain_intensity = 1.0f;
 }
 
 static void initialize_locked(void) {
@@ -58,6 +59,10 @@ int PortEnvironment_Set(const PortEnvironmentState *state) {
     }
     next = *state;
     next.enabled = state->enabled != 0;
+    next.native_rain_control = state->native_rain_control != 0;
+    next.native_rain_enabled = state->native_rain_enabled != 0;
+    next.native_rain_intensity = clampf(state->native_rain_intensity, 0.0f, 1.0f,
+                                         next.native_rain_enabled ? 1.0f : 0.0f);
     next.time_hours = clampf(state->time_hours, 0.0f, 24.0f, 12.0f);
     if (next.time_hours >= 24.0f) {
         next.time_hours = 0.0f;

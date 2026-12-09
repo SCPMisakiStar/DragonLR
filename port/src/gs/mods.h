@@ -18,6 +18,7 @@ typedef struct ModsFighter {
 typedef struct ModsGame {
     int battle;    /* a battle's fighters are there */
     int split;     /* split-screen layout */
+    int stage;     /* current stage id (0..35), or -1 outside a battle */
     ModsFighter f[2];
 } ModsGame;
 

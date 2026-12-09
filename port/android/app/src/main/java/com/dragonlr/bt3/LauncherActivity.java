@@ -84,6 +84,7 @@ public class LauncherActivity extends Activity {
     private int activePanel = 0;
     private FrameLayout activeSidePanel;
     private boolean isoExtracting;
+    private boolean dragonEnvironmentDownloadRunning;
     private LinearLayout extractionProgressView;
     private ProgressBar extractionProgressBar;
     private TextView extractionProgressLabel;
@@ -287,57 +288,47 @@ public class LauncherActivity extends Activity {
         File root = getExternalFilesDir(null);
         return root == null ? null : new File(new File(root, "gamedata"), "mods");
     }
-    private boolean copyBundledAssetTree(String assetPath, File destination) throws Exception {
-        String[] children = getAssets().list(assetPath);
-        if (children != null && children.length > 0) {
-            if (!destination.isDirectory() && !destination.mkdirs()) return false;
-            for (String child : children) {
-                if (!copyBundledAssetTree(assetPath + "/" + child, new File(destination, child))) return false;
+    private void startDragonEnvironmentDownload(TextView status, ProgressBar progress, String ref) {
+        if (dragonEnvironmentDownloadRunning) return;
+        dragonEnvironmentDownloadRunning = true;
+        progress.setProgress(0);
+        progress.setVisibility(View.VISIBLE);
+        status.setText("Descargando " + ref + "...");
+        new Thread(() -> DragonEnvironmentDownloader.downloadAndInstall(this, ref,
+                new DragonEnvironmentDownloader.Listener() {
+            @Override
+            public void onProgress(String fileName, long downloaded, long total) {
+                runOnUiThread(() -> {
+                    int percent = total <= 0 ? 0 : (int) Math.min(100L, downloaded * 100L / total);
+                    progress.setProgress(percent);
+                    status.setText(fileName + " — " + percent + "%");
+                });
             }
-            return true;
-        }
-        File parent = destination.getParentFile();
-        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) return false;
-        try (InputStream input = getAssets().open(assetPath);
-             FileOutputStream output = new FileOutputStream(destination, false)) {
-            byte[] buffer = new byte[8192];
-            int count;
-            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-            output.flush();
-        }
-        return destination.isFile() && destination.length() > 0;
-    }
 
-    private boolean installBundledExtraModule(boolean force) {
-        File mods = sharedModsDirectory();
-        if (mods == null) return false;
-        File targetDir = new File(new File(mods, "Extra"), "DragonEnvironment");
-        File target = new File(targetDir, "mod.lua");
-        File disabledTarget = new File(targetDir, "mod.lua.disabled");
-        File outputTarget = disabledTarget.isFile() && !target.isFile() ? disabledTarget : target;
-        if (!targetDir.isDirectory() && !targetDir.mkdirs()) {
-            Toast.makeText(this, "No se pudo crear la carpeta Extra.", Toast.LENGTH_LONG).show();
-            return false;
-        }
-        try {
-            if (!outputTarget.isFile() || force) {
-                if (!copyBundledAssetTree("Extra/DragonEnvironment/mod.lua", outputTarget)) return false;
+            @Override
+            public void onComplete(String version) {
+                runOnUiThread(() -> {
+                    dragonEnvironmentDownloadRunning = false;
+                    Toast.makeText(LauncherActivity.this,
+                            "Dragon Environment " + version + " instalado y verificado.",
+                            Toast.LENGTH_LONG).show();
+                    if (menuScreen == 5 && activePanel == 9) showModsPanel(9);
+                });
             }
-            File effectsDir = new File(targetDir, "Effects");
-            if (!copyBundledAssetTree("Extra/DragonEnvironment/Effects", effectsDir)) {
-                Toast.makeText(this, "No se pudieron instalar los sonidos de Dragon Environment.", Toast.LENGTH_LONG).show();
-                return false;
-            }
-            return (target.isFile() || disabledTarget.isFile())
-                    && new File(effectsDir, "mixkit-forest-rain-loop-1225.wav").isFile()
-                    && new File(effectsDir, "Tunder-Rain.mp3").isFile();
-        } catch (Exception error) {
-            Toast.makeText(this, "No se pudo instalar Dragon Environment: " + error.getMessage(),
-                    Toast.LENGTH_LONG).show();
-            return false;
-        }
-    }
 
+            @Override
+            public void onError(String message) {
+                runOnUiThread(() -> {
+                    dragonEnvironmentDownloadRunning = false;
+                    status.setText("No se pudo completar la descarga.");
+                    progress.setVisibility(View.GONE);
+                    Toast.makeText(LauncherActivity.this,
+                            "Error al descargar Dragon Environment: " + message,
+                            Toast.LENGTH_LONG).show();
+                });
+            }
+        }), "DragonLR-Environment-Download").start();
+    }
 
     private File songsDirectory() {
         File root = getExternalFilesDir(null);
@@ -345,7 +336,7 @@ public class LauncherActivity extends Activity {
     }
 
     private void showModsPanel(int section) {
-        if (menuScreen != 5 || currentMenuRoot == null || section < 1 || section > 8) return;
+        if (menuScreen != 5 || currentMenuRoot == null || section < 1 || section > 9) return;
         if (activeSidePanel != null) currentMenuRoot.removeView(activeSidePanel);
         activePanel = section;
         FrameLayout panelRoot = new FrameLayout(this);
@@ -378,54 +369,107 @@ public class LauncherActivity extends Activity {
             case 4: heading = "VOCES"; break;
             case 5: heading = "ESCENARIOS"; break;
             case 6: heading = "MÚSICAS"; break;
-            default: heading = "PERSONAJES"; break;
+            case 7: heading = "PERSONAJES"; break;
+            default: heading = "EXTRAS"; break;
         }
         content.addView(createPanelText(heading, 23, HIGHLIGHT_COLOR),
                 new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)));
 
         if (section == 8) {
-            boolean installed = installBundledExtraModule(false);
-            File extraDir = new File(new File(new File(sharedModsDirectory(), "Extra"), "DragonEnvironment"), "mod.lua");
-            File disabledExtra = new File(extraDir.getParentFile(), "mod.lua.disabled");
-            boolean extraEnabled = extraDir.isFile();
-            addSettingNote(content, "Dragon Environment v0.3.2");
-            addSettingNote(content, "Ciclo de día y noche, clima dinámico, niebla de profundidad, iluminación solar direccional, partículas 3D con prueba de profundidad y destellos de tormenta.");
-            addSettingNote(content, "Ubicación: gamedata/mods/Extra/DragonEnvironment");
+            addSettingNote(content, "Módulos adicionales para ampliar la experiencia de DragonLR.");
+            addImportAction(content, "DRAGON ENVIRONMENT   ›", () -> showModsPanel(9));
+        } else if (section == 9) {
+            addImportAction(content, "‹ VOLVER A EXTRAS", () -> showModsPanel(8));
+            addSettingNote(content, "Dragon Environment");
+            addSettingNote(content, "Ciclo de día y noche, clima dinámico, niebla de profundidad, iluminación solar direccional, partículas 3D y tormentas.");
+            addSettingNote(content, "Las versiones se obtienen del repositorio DragonLR-Content. Si todavía no hay etiquetas publicadas, se ofrece la versión actual de desarrollo.");
+
+            File extraDir = new File(new File(sharedModsDirectory(), "Extra"), "DragonEnvironment");
+            File activeLua = new File(extraDir, "mod.lua");
+            File disabledLua = new File(extraDir, "mod.lua.disabled");
+            boolean installed = activeLua.isFile() || disabledLua.isFile();
+            boolean extraEnabled = activeLua.isFile();
+            String installedVersion = installed ? DragonEnvironmentDownloader.installedVersion(this) : "";
+            addSettingNote(content, installed
+                    ? "INSTALADO · " + installedVersion + (extraEnabled ? " · ACTIVADO" : " · DESACTIVADO")
+                    : "NO INSTALADO");
+
             if (installed) {
-                addSettingNote(content, extraEnabled ? "Estado: ACTIVADO" : "Estado: DESACTIVADO");
                 addImportAction(content, extraEnabled ? "DESACTIVAR MÓDULO" : "ACTIVAR MÓDULO", () -> {
-                    File source = extraEnabled ? extraDir : disabledExtra;
-                    File destination = extraEnabled ? disabledExtra : extraDir;
+                    File source = extraEnabled ? activeLua : disabledLua;
+                    File destination = extraEnabled ? disabledLua : activeLua;
                     if (source.isFile() && source.renameTo(destination)) {
                         Toast.makeText(this, extraEnabled
-                                ? "Dragon Environment desactivado. No se cargará al iniciar el juego."
-                                : "Dragon Environment activado. Se cargará al iniciar el juego.",
+                                ? "Dragon Environment desactivado."
+                                : "Dragon Environment activado para el próximo inicio.",
                                 Toast.LENGTH_SHORT).show();
-                        showModsPanel(8);
+                        showModsPanel(9);
                     } else {
                         Toast.makeText(this, "No se pudo cambiar el estado del módulo.", Toast.LENGTH_LONG).show();
                     }
                 });
-                addImportAction(content, "ACTUALIZAR MÓDULO", () -> {
-                    if (installBundledExtraModule(true)) {
-                        Toast.makeText(this, "Dragon Environment actualizado.", Toast.LENGTH_SHORT).show();
-                        showModsPanel(8);
-                    }
-                });
-            } else {
-                addImportAction(content, "INSTALAR / ACTIVAR MÓDULO", () -> {
-                    if (installBundledExtraModule(true)) {
-                        Toast.makeText(this, "Dragon Environment instalado y activado.", Toast.LENGTH_SHORT).show();
-                        showModsPanel(8);
-                    }
-                });
             }
+
+            TextView versionStatus = createPanelText("Consultando versiones disponibles...", 10, NORMAL_COLOR);
+            versionStatus.setPadding(dp(2), dp(8), dp(2), dp(8));
+            content.addView(versionStatus, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+            ProgressBar downloadProgress = new ProgressBar(this, null,
+                    android.R.attr.progressBarStyleHorizontal);
+            downloadProgress.setMax(100);
+            downloadProgress.setProgress(0);
+            downloadProgress.setVisibility(View.GONE);
+            LinearLayout.LayoutParams progressParams = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(8));
+            progressParams.bottomMargin = dp(10);
+            content.addView(downloadProgress, progressParams);
+
+            if (installed) {
+                addImportAction(content, "ELIMINAR DRAGON ENVIRONMENT", () -> new AlertDialog.Builder(this)
+                        .setTitle("Eliminar Dragon Environment")
+                        .setMessage("Se eliminarán los archivos instalados de este módulo. Los demás mods no se modificarán.")
+                        .setNegativeButton("CANCELAR", null)
+                        .setPositiveButton("ELIMINAR", (dialog, which) -> {
+                            if (DragonEnvironmentDownloader.uninstall(this)) {
+                                Toast.makeText(this, "Dragon Environment eliminado.", Toast.LENGTH_SHORT).show();
+                                showModsPanel(9);
+                            } else {
+                                Toast.makeText(this, "No se pudo eliminar el módulo.", Toast.LENGTH_LONG).show();
+                            }
+                        }).show());
+            }
+
+            new Thread(() -> {
+                try {
+                    List<String> versions = DragonEnvironmentDownloader.availableVersions();
+                    List<String> labels = new ArrayList<>();
+                    for (String ref : versions) {
+                        try { labels.add(DragonEnvironmentDownloader.versionLabel(ref)); }
+                        catch (Exception ignored) { labels.add(ref); }
+                    }
+                    runOnUiThread(() -> {
+                        if (menuScreen != 5 || activePanel != 9 || content.getParent() == null) return;
+                        versionStatus.setText("VERSIONES DISPONIBLES");
+                        for (int i = 0; i < versions.size(); i++) {
+                            final String ref = versions.get(i);
+                            String label = labels.get(i);
+                            boolean current = installed && !installedVersion.isEmpty()
+                                    && label.contains(installedVersion.replaceFirst("^v", ""));
+                            addImportAction(content, (current ? "INSTALADA · " : "INSTALAR · ") + label,
+                                    () -> startDragonEnvironmentDownload(versionStatus, downloadProgress, ref));
+                        }
+                    });
+                } catch (Exception error) {
+                    runOnUiThread(() -> versionStatus.setText(
+                            "No se pudieron consultar las versiones. Comprueba tu conexión e inténtalo de nuevo."));
+                }
+            }, "DragonLR-Environment-Versions").start();
         } else {
             addModImportActions(content, section);
         }
 
-        if (section == 8) {
-            addSettingNote(content, "El módulo se carga mediante el sistema de Mods Lua al iniciar el juego. Sus efectos se limitan a combates locales y se desactivan en sesiones en línea.");
+        if (section == 8 || section == 9) {
+            if (section == 9) addSettingNote(content, "El módulo se carga mediante el sistema de Mods Lua al iniciar el juego. Sus efectos se limitan a combates locales y se desactivan en sesiones en línea.");
         } else if (section == 1) {
             addSettingNote(content, "Formato aceptado: archivos .lua. El motor carga los scripts Lua y aplica su estado al iniciar el juego. F1 > Mods conserva sus ajustes internos.");
             addSettingNote(content, "Ruta: gamedata/mods");
@@ -1340,6 +1384,7 @@ public class LauncherActivity extends Activity {
         FrameLayout root = createMenuRoot(true);
         addMenuOption(currentMenuColumn, "Jugar", true);
         addMenuOption(currentMenuColumn, "Biblioteca", true);
+        addMenuOption(currentMenuColumn, "Misc", true);
         currentMenuRoot = root;
         menuScreen = 2;
         activePanel = 0;
@@ -1409,7 +1454,7 @@ public class LauncherActivity extends Activity {
     }
 
     private void showSidePanel(int panel) {
-        if (transitioning || (menuScreen != 2 && menuScreen != 3) || panel < 1 || panel > 5) return;
+        if (transitioning || (menuScreen != 2 && menuScreen != 3) || panel < 1 || panel > 6) return;
         if (activePanel == panel && activeSidePanel != null) return;
         if (activeSidePanel != null) {
             activeSidePanel.animate().cancel();
@@ -1441,7 +1486,7 @@ public class LauncherActivity extends Activity {
         panelRoot.addView(panelScroll, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
-        String panelTitle = panel == 1 ? "JUGAR" : panel == 2 ? "BIBLIOTECA" : panel == 3 ? "INFO" : panel == 4 ? "DEBUG" : "HISTORIAL";
+        String panelTitle = panel == 1 ? "JUGAR" : panel == 2 ? "BIBLIOTECA" : panel == 3 ? "INFO" : panel == 4 ? "DEBUG" : panel == 5 ? "HISTORIAL" : "MISC";
         TextView title = createPanelText(panelTitle, 23, HIGHLIGHT_COLOR);
         content.addView(title, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(42)));
@@ -1455,7 +1500,9 @@ public class LauncherActivity extends Activity {
                         ? "Información técnica del dispositivo."
                         : panel == 4
                         ? "Diagnóstico y métricas disponibles."
-                        : "Registros de sesiones y errores guardados.",
+                        : panel == 5
+                        ? "Registros de sesiones y errores guardados."
+                        : "Ajustes de inicio compartidos con el motor y el menú del juego.",
                 12, Color.rgb(210, 210, 210));
         subtitle.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
         subtitle.setLetterSpacing(0.01f);
@@ -1502,6 +1549,8 @@ public class LauncherActivity extends Activity {
                     addPanelAction(content, (selected ? "✓  " : "") + name
                             + (selected ? "  · SELECCIONADA" : ""), true,
                             () -> selectLibraryEntry(folder));
+                    addPanelAction(content, "ELIMINAR ISO", false,
+                            () -> confirmDeleteLibraryEntry(name, folder));
                 }
             }
 
@@ -1549,6 +1598,11 @@ public class LauncherActivity extends Activity {
                     addPanelAction(content, label, true, () -> showLogActions(log));
                 }
             }
+        } else if (panel == 6) {
+            addSettingNote(content, "Estos ajustes se guardan en bt3_settings.txt y se comparten con Misc dentro del juego. Se aplican al iniciar una partida.");
+            addMiscEngineToggle(content, "Skip Logo", "skip_logos");
+            addMiscEngineToggle(content, "Skip Video", "skip_intro");
+            addMiscEngineToggle(content, "Skip Copyright", "skip_copyright");
         }
 
         currentMenuRoot.addView(panelRoot);
@@ -1726,6 +1780,15 @@ public class LauncherActivity extends Activity {
             @Override public void onStopTrackingTouch(SeekBar bar) {
                 if (selected != initial) saveInternalResolution(selected);
             }
+        });
+    }
+
+    private void addMiscEngineToggle(LinearLayout content, String label, String key) {
+        int initial = engineSetting(key, 0);
+        addPanelAction(content, label + " · " + (initial != 0 ? "ACTIVADO" : "DESACTIVADO"), true, () -> {
+            int next = engineSetting(key, 0) == 0 ? 1 : 0;
+            saveEngineSetting(key, next);
+            refreshSidePanel(6);
         });
     }
 
@@ -1924,7 +1987,7 @@ public class LauncherActivity extends Activity {
             addEngineSlider(content, "Intensidad del resplandor", "glow", 60, 0, 200, "%");
             addEngineSlider(content, "Intensidad del brillo", "glare", 60, 0, 200, "%");
             addEngineToggle(content, "Desenfoque de escenario nítido", "sharp_blur", 1);
-            addSettingNote(content, "Las opciones avanzadas siguen disponibles debajo. La reducción general de partículas y efectos de combate aún requiere integración en los sistemas de emisión nativos.");
+            addSettingNote(content, "La reducción de efectos también limita impactos visuales de combate. No modifica daño, colisiones ni lógica de combate. 100% conserva todos los efectos; valores menores reducen su frecuencia. Por debajo de 100% puede cambiar la apariencia.");
         } else if (category == 3) {
             addEngineSlider(content, "Música", "music", 100, 0, 200, "%");
             addEngineSlider(content, "Efectos", "effects", 100, 0, 200, "%");
@@ -1947,6 +2010,8 @@ public class LauncherActivity extends Activity {
             addEngineChoice(content, "Hilo de renderizado", "render_thread", 1,
                     new int[] {1, 0}, new String[] {"Activado (recomendado)", "Desactivado"});
             addSettingNote(content, "En Vulkan y equipos con más de 2 núcleos lógicos, separa el envío gráfico del hilo del juego para solapar trabajo de CPU. Requiere reiniciar. OpenGL y equipos de 2 núcleos o menos lo desactivan automáticamente.");
+            addEngineToggle(content, "Medir el tiempo de GPU (diagnóstico)", "gpu_time_probe", 0);
+            addSettingNote(content, "Un frame de cada 30 espera a que la GPU esté libre y mide su tiempo a solas, y lo escribe en el registro (gpu-alone). Provoca un tirón pequeño cada segundo; úsalo solo para enviar registros. En Vulkan, 10 frames después se mide otro con todos los recortes a 1 píxel (gpu-lab) para separar el coste de relleno del coste por draw, y otro sin ningún draw (gpu-lab-nodraw) para medir solo los pases, otro sin cargar ni guardar adjuntos (gpu-lab-nopass) otro sin repetir nada, solo las subidas (gpu-lab-uploads) y otro sin copias ni efectos (gpu-lab-nonative): esos frames se ven mal a propósito. Con OpenGL ES no hay tirón: se mide un frame de cada 4 con una consulta asíncrona de la GPU (gpu-gl), si el driver la ofrece.");
             addEngineChoice(content, "Movimiento fluido", "interp", 0,
                     new int[] {0, 1, 2, 3},
                     new String[] {"Desactivado · 30 imágenes", "60 imágenes", "120 imágenes", "240 imágenes"});
@@ -2379,6 +2444,9 @@ public class LauncherActivity extends Activity {
         } else if (menuScreen == 2
                 && "Biblioteca".contentEquals(option.getText())) {
             showSidePanel(2);
+        } else if (menuScreen == 2
+                && "Misc".contentEquals(option.getText())) {
+            showSidePanel(6);
         } else if (menuScreen == 1
                 && "Mods".contentEquals(option.getText())) {
             transitionToModsMenu();
@@ -2563,6 +2631,77 @@ public class LauncherActivity extends Activity {
         }
     }
 
+    private void confirmDeleteLibraryEntry(String name, String folder) {
+        if (isoExtracting) return;
+        if (folder == null || !folder.matches("iso [0-9]+")) {
+            Toast.makeText(this, "No se pudo validar la instalación seleccionada.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Eliminar ISO de la biblioteca")
+                .setMessage("Se eliminará \"" + name + "\" de la biblioteca y también sus archivos de juego instalados. Esta acción no se puede deshacer.")
+                .setNegativeButton("CANCELAR", null)
+                .setPositiveButton("ELIMINAR", (dialog, which) -> {
+                    if (isoExtracting) return;
+                    try {
+                        File internalRoot = new File(getFilesDir(), "gamedata");
+                        File externalBase = getExternalFilesDir(null);
+                        File externalRoot = externalBase == null ? null : new File(externalBase, "gamedata");
+                        File internalInstall = new File(internalRoot, folder);
+                        File externalInstall = externalRoot == null ? null : new File(externalRoot, folder);
+                        if (!deleteLibraryInstallDirectory(internalRoot, internalInstall)
+                                || (externalInstall != null
+                                && !deleteLibraryInstallDirectory(externalRoot, externalInstall))) {
+                            Toast.makeText(this, "No se pudo eliminar completamente la instalación.", Toast.LENGTH_LONG).show();
+                            return;
+                        }
+
+                        JSONArray entries = readLibrary();
+                        JSONArray remaining = new JSONArray();
+                        for (int i = 0; i < entries.length(); i++) {
+                            JSONObject entry = entries.optJSONObject(i);
+                            if (entry == null || !folder.equals(entry.optString("folder", ""))) {
+                                if (entry != null) remaining.put(entry);
+                            }
+                        }
+                        SharedPreferences.Editor editor = libraryPrefs().edit()
+                                .putString(PREF_LIBRARY_JSON, remaining.toString());
+                        if (folder.equals(libraryPrefs().getString(PREF_SELECTED_FOLDER, ""))) {
+                            editor.remove(PREF_SELECTED_FOLDER);
+                        }
+                        editor.apply();
+                        Toast.makeText(this, "ISO eliminada de la biblioteca.", Toast.LENGTH_SHORT).show();
+                        refreshLibraryPanel();
+                    } catch (Exception error) {
+                        DiagnosticsManager.record("Error al eliminar una instalación de la biblioteca: "
+                                + error.getMessage());
+                        Toast.makeText(this, "No se pudo eliminar la ISO.", Toast.LENGTH_LONG).show();
+                    }
+                }).show();
+    }
+
+    private boolean deleteLibraryInstallDirectory(File root, File target) throws java.io.IOException {
+        if (root == null || target == null || !target.exists()) return true;
+        File canonicalRoot = root.getCanonicalFile();
+        File canonicalTarget = target.getCanonicalFile();
+        if (!canonicalRoot.equals(canonicalTarget.getParentFile())) {
+            throw new java.io.IOException("La ruta de instalación no pertenece a gamedata.");
+        }
+        return deleteRecursivelyChecked(canonicalTarget);
+    }
+
+    private boolean deleteRecursivelyChecked(File file) {
+        if (file == null || !file.exists()) return true;
+        if (file.isDirectory()) {
+            File[] children = file.listFiles();
+            if (children == null) return false;
+            for (File child : children) {
+                if (!deleteRecursivelyChecked(child)) return false;
+            }
+        }
+        return file.delete();
+    }
+
     private void selectLibraryEntry(String folder) {
         if (isoExtracting) return;
         libraryPrefs().edit().putString(PREF_SELECTED_FOLDER, folder).apply();
@@ -2595,6 +2734,8 @@ public class LauncherActivity extends Activity {
         DiagnosticsManager.record("Iniciando juego desde la instalación: " + folder);
         Intent game = new Intent(this, GameActivity.class);
         game.putExtra(EXTRA_INSTALL_FOLDER, folder);
+        game.putExtra("dragonlr.diagnostic.path", DiagnosticsManager.activeLogPath(this));
+        DiagnosticsManager.record("Lanzando motor nativo. Instalacion: " + folder);
         startActivity(game);
     }
 
@@ -2917,7 +3058,7 @@ public class LauncherActivity extends Activity {
         DiagnosticsManager.installCrashHandler(this);
         DiagnosticsManager.startSession(this);
         DiagnosticsManager.record("Launcher iniciado.");
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         launcherTypeface = Typeface.createFromAsset(
                 getAssets(), "fonts/Barge-Black.otf");
         applyImmersiveMode();
@@ -2928,8 +3069,7 @@ public class LauncherActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        DiagnosticsManager.record("Launcher cerrado.");
-        DiagnosticsManager.finishSession("La aplicación salió del Launcher.");
+        DiagnosticsManager.record("Launcher Activity destruida; el registro unificado permanece abierto.");
         super.onDestroy();
     }
 

@@ -87,8 +87,14 @@ void main() {
     if (u.environment.w > 0.5 && (u.misc.w <= 1.0 || u.misc.w == 5.0)) vColor.rgb *= u.environment.rgb;
     vFogColor = u.fogColor;
     vFogParams = vec4(u.fogRange.xyz, u.fogRange.w * u.environment.w);
-    vWorldPos = mix(pb, pa, w);
-    vWorldNormal = normalize(mix(mat3(u.boneB) * inNormal.xyz, mat3(u.boneA) * inNormal.xyz, w));
+    // The fragment shader only reads world position and normal when directional sunlight is active
+    // and cloud cover is off. Avoid two bone-normal transforms and a normalization for every other VU0 draw.
+    vWorldPos = vec3(0.0);
+    vWorldNormal = vec3(0.0);
+    if (u.sunColor.w > 0.5 && u.misc.w <= 1.0 && u.fogColor.a < 0.5) {
+        vWorldPos = mix(pb, pa, w);
+        vWorldNormal = normalize(mix(mat3(u.boneB) * inNormal.xyz, mat3(u.boneA) * inNormal.xyz, w));
+    }
     vSunDirection = u.sunDirection.xyz;
     vSunColor = vec4(u.sunColor.rgb, u.sunColor.w * (u.misc.w <= 1.0 ? 1.0 : 0.0));
 }

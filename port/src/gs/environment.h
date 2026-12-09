@@ -17,6 +17,9 @@ typedef enum PortEnvironmentWeather {
 typedef struct PortEnvironmentState {
     unsigned revision;
     int enabled;
+    int native_rain_control;   /* 1: Lua owns the native rain switch */
+    int native_rain_enabled;   /* compatibility switch; intensity is authoritative when supplied */
+    float native_rain_intensity; /* 0..1 density of the original rain particles */
     float time_hours;          /* 0 <= hour < 24 */
     float ambient[3];          /* RGB multiplier, 0..2 */
     float sun_color[3];        /* RGB, 0..1 */

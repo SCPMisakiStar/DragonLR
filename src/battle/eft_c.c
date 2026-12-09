@@ -1,6 +1,7 @@
 #include "common.h"
 #include "battle/eft_c.h"
 #include "battle/battle.h"
+#include "battle/battle_setup.h"
 #include "battle/btl_cam.h"
 #include "battle/btl_pool.h"
 #include "battle/btl_scene.h"
@@ -8,6 +9,7 @@
 #include "sys/dma.h"
 #include "sys/gfx.h"
 #include "sys/gfx_ot.h"
+#include "sys/heap.h"
 
 /*
  * Stage-attached effects, 0x136760..0x13A9D0. See include/battle/eft_c.h.
@@ -15,6 +17,7 @@
  */
 
 extern void *memset(void *dst, s32 c, u32 n);
+extern void *memcpy(void *dst, const void *src, u32 n);
 extern s32 rand(void);
 extern f32 sinf(f32 x);
 extern f32 Mathf_Sin(f32 angle);
@@ -128,6 +131,15 @@ typedef struct EftCommonResView {
 
 extern EftTaskClass gEftWeatherPtclClass;
 extern EftStageKind gEftStageKinds[10];
+
+/* Cached once after Ruined Earth is loaded; contains only its weather pack. */
+static void *sEftWeatherCachePack;
+static EftTexTbl sEftWeatherCacheTextures;
+static StgWeatherRec sEftWeatherCacheRecord;
+static int sEftWeatherCacheReady;
+static int sEftWeatherUsesCachedRain;
+static s32 sEftWeatherBaseCount;
+static f32 sEftWeatherRainIntensity = 1.0f;
 
 static inline u8 EftTask_IsDead(EftTask *task) {
     return task->flags & 1;
@@ -323,38 +335,112 @@ s32 EftWeather_ClipCode(Vec4 *v) {
     return code;
 }
 
-/* Task init: when the stage's weather record is on, allocates the state and adds the particle task. */
+/* Copy only Ruined Earth's weather pack. The relocated texture pointers then refer to this
+   persistent copy rather than the stage buffer, which is replaced on a stage change. */
+static int EftWeather_CacheRuinedEarth(s32 *stagePack, StgWeatherRec *record) {
+    s32 size;
+    s32 *weatherPack;
+    s32 count;
+    u32 imageOffset;
+
+    if (sEftWeatherCacheReady) {
+        return 1;
+    }
+    if (Battle_GetStage() != 0x0F || record == NULL || !(record->flags & 1)) {
+        return 0;
+    }
+    size = BtlScene_GetPackEntrySize(stagePack, 0xB);
+    if (size < 0x14) {
+        return 0;
+    }
+    weatherPack = BtlScene_GetPackEntry(stagePack, 0xB);
+    if (weatherPack == NULL) {
+        return 0;
+    }
+    count = weatherPack[0];
+    imageOffset = (u32)weatherPack[4];
+    if (count <= 0 || count > 32 || imageOffset > (u32)size
+        || (u32)count > ((u32)size - imageOffset) / 0x40) {
+        return 0;
+    }
+
+    sEftWeatherCachePack = Heap_Alloc(size, 0x20, 0, HEAP_ANY);
+    if (sEftWeatherCachePack == NULL) {
+        return 0;
+    }
+    memcpy(sEftWeatherCachePack, weatherPack, (u32)size);
+    EftTexSet_Load32(&sEftWeatherCacheTextures, sEftWeatherCachePack);
+    if (sEftWeatherCacheTextures.count <= 0 || sEftWeatherCacheTextures.count > 32) {
+        Heap_Free(sEftWeatherCachePack);
+        sEftWeatherCachePack = NULL;
+        return 0;
+    }
+    sEftWeatherCacheRecord = *record;
+    sEftWeatherCacheReady = 1;
+    return 1;
+}
+
+/* A stage's own weather always wins. The cached Ruined Earth rain is considered only when
+   the current stage has no weather pack at all. */
 void EftWeather_Init(EftTask *task) {
     s32 *pack = (s32 *)BtlScene_GetStageData();
-    StgWeatherRec *rec = BtlStage_GetList60();
+    s32 stagePackSize = BtlScene_GetPackEntrySize(pack, 0xB);
+    StgWeatherRec *stageRecord = BtlStage_GetList60();
+    StgWeatherRec *record = NULL;
+    int useCachedTextures = 0;
+    int cachedRain = 0;
 
-    if (rec != NULL && (rec->flags & 1)) {
+    if (stagePackSize > 0 && stageRecord != NULL && (stageRecord->flags & 1)) {
+        record = stageRecord;
+        if (Battle_GetStage() == 0x0F && EftWeather_CacheRuinedEarth(pack, stageRecord)) {
+            useCachedTextures = 1;
+        }
+    } else if (stagePackSize <= 0 && sEftWeatherCacheReady) {
+        record = &sEftWeatherCacheRecord;
+        useCachedTextures = 1;
+        cachedRain = 1;
+    }
+
+    if (record != NULL && (record->flags & 1)) {
         gEftWeather = BtlPool_Alloc(BtlPool_GetCurrent(), sizeof(EftWeather));
+        if (gEftWeather == NULL) {
+            return;
+        }
         memset(gEftWeather, 0, sizeof(EftWeather));
         gEftWeather->angle = 0;
         gEftWeather->color[0] = 0x80;
         gEftWeather->color[1] = 0x80;
         gEftWeather->color[2] = 0x80;
         gEftWeather->color[3] = 0x80;
-        gEftWeather->size = rec->size;
-        gEftWeather->count = rec->count;
-        gEftWeather->wind.x = rec->wind[0];
-        gEftWeather->wind.y = rec->wind[1];
-        gEftWeather->wind.z = rec->wind[2];
-        gEftWeather->flags = rec->ptclFlags;
-        EftTexSet_Load32(&gEftWeather->tex, BtlScene_GetPackEntry(pack, 0xB));
+        gEftWeather->size = record->size;
+        gEftWeather->count = record->count;
+        gEftWeather->wind.x = record->wind[0];
+        gEftWeather->wind.y = record->wind[1];
+        gEftWeather->wind.z = record->wind[2];
+        gEftWeather->flags = record->ptclFlags;
+        if (useCachedTextures) {
+            memcpy(&gEftWeather->tex, &sEftWeatherCacheTextures, sizeof(EftTexTbl));
+        } else {
+            EftTexSet_Load32(&gEftWeather->tex, BtlScene_GetPackEntry(pack, 0xB));
+        }
+        sEftWeatherUsesCachedRain = cachedRain;
+        sEftWeatherBaseCount = record->count;
+        sEftWeatherRainIntensity = cachedRain ? 0.0f : 1.0f;
         gEftWeather->list = BtlTask_CreateChildList(task, 1, EFT_WEATHER_PTCL_MAX * sizeof(EftWeatherPtcl));
-        gEftWeather->enabled = 1;
+        gEftWeather->enabled = cachedRain ? 0 : 1;
         BtlTaskList_AddTail(gEftWeather->list, &gEftWeatherPtclClass, NULL);
     }
 }
 
-/* Task term: frees the state. */
+/* Frees the stage-owned state, but retains the small weather cache for later maps. */
 void EftWeather_Term(void) {
     if (gEftWeather != NULL) {
         BtlPool_Free(BtlPool_GetCurrent(), gEftWeather);
         gEftWeather = NULL;
     }
+    sEftWeatherUsesCachedRain = 0;
+    sEftWeatherBaseCount = 0;
+    sEftWeatherRainIntensity = 1.0f;
 }
 
 /* Task update: wind of this frame = base wind plus a sine on x and z; the angle advances 0..3 degrees (rand). */
@@ -600,7 +686,7 @@ void EftWeatherPtcl_Reset(EftTask *task) {
         p->tex = rand() % gEftWeather->tex.count;
         p++;
     }
-    gEftWeather->enabled = 1;
+    gEftWeather->enabled = sEftWeatherRainIntensity > 0.0f;
 }
 
 /* Draws count particles as sprites of size * 16. */
@@ -782,6 +868,34 @@ void EftWeather_SetEnabled(s32 on) {
     }
 }
 
+/* Controls only the cached rain instance, never a stage-native snow/ash weather task. */
+void EftWeather_SetCachedRainEnabled(s32 on) {
+    if (gEftWeather != NULL && sEftWeatherUsesCachedRain) {
+        gEftWeather->enabled = on != 0;
+        sEftWeatherRainIntensity = on ? 1.0f : 0.0f;
+        gEftWeather->count = on ? sEftWeatherBaseCount : 0;
+    }
+}
+
+/* Scales the original Ruined Earth rain, or its cached copy on stages without native weather.
+   Stage-owned snow and ash are never modified. */
+void EftWeather_SetRainIntensity(f32 intensity) {
+    s32 count;
+
+    if (gEftWeather == NULL ||
+        (Battle_GetStage() != 0x0F && !sEftWeatherUsesCachedRain)) {
+        return;
+    }
+    if (!(intensity >= 0.0f)) intensity = 0.0f;
+    if (intensity > 1.0f) intensity = 1.0f;
+
+    sEftWeatherRainIntensity = intensity;
+    count = (s32)((f32)sEftWeatherBaseCount * intensity + 0.5f);
+    if (intensity > 0.0f && count == 0 && sEftWeatherBaseCount > 0) count = 1;
+    gEftWeather->count = count;
+    gEftWeather->enabled = intensity > 0.0f && count > 0;
+}
+
 /* Destroys and recreates layer 0 of the effect scene (all stage effects). */
 void EftStage_Recreate(void) {
     BtlScene_FreeLayer0();
@@ -882,7 +996,7 @@ s32 EftStage_HasKind(s32 kind) {
         }
         break;
     case 2:
-        if (BtlScene_GetPackEntrySize(pack, 0xB) > 0) {
+        if (BtlScene_GetPackEntrySize(pack, 0xB) > 0 || sEftWeatherCacheReady) {
             ret = 1;
         }
         break;

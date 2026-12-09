@@ -129,7 +129,7 @@ int *PortInput_Vibration(int player) { pthread_once(&sLoadOnce, load); return sV
 int *PortInput_OverlayKey(void) { pthread_once(&sLoadOnce, load); return &sOverlayKey; }
 int *PortInput_OverlayPad(void) { pthread_once(&sLoadOnce, load); return &sOverlayPad; }
 
-/* 1 = this event opens or closes the settings window. */
+/* 1 = settings window; 2 = the independent Start + Select menu. */
 int PortInput_Hotkey(const SDL_Event *ev) {
     pthread_once(&sLoadOnce, load);
     if (ev->type == SDL_EVENT_GAMEPAD_BUTTON_UP &&
@@ -161,7 +161,7 @@ int PortInput_Hotkey(const SDL_Event *ev) {
                 return 0;
             }
             sComboLatch = 1;
-            return 1;
+            return 2;
         }
     }
     return 0;

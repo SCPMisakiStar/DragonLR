@@ -74,6 +74,17 @@ jobs:
       - name: Native libraries
         run: bash port/android/build.sh
 
+      - name: Preserve native crash symbols
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-crash-symbols-${{ github.run_number }}
+          path: |
+            port/build/libbt3.so
+            port/build/libbt3.so.map
+            port/build/link.rsp
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Signing key
         uses: actions/checkout@v4
         with:

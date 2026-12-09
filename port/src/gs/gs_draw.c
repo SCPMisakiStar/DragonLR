@@ -59,7 +59,6 @@ static unsigned sEnvironmentFrame = ~0u;
 static int sEnvironmentLoggedEnabled = -1;
 static int sEnvironmentLoggedWeather = -1;
 static void environment_uniform(Vu0Uniform *u) {
-    int i;
     if (sEnvironmentFrame != gGsFrame) {
         PortEnvironment_Read(&sEnvironmentFrameState);
         sEnvironmentFrame = gGsFrame;
@@ -74,10 +73,8 @@ static void environment_uniform(Vu0Uniform *u) {
             sEnvironmentLoggedWeather = (int)sEnvironmentFrameState.weather;
         }
     }
-    for (i = 0; i < 3; i++) {
-        u->environment[i] = sEnvironmentFrameState.ambient[i];
-        u->fogColor[i] = sEnvironmentFrameState.fog_color[i];
-    }
+    memcpy(u->environment, sEnvironmentFrameState.ambient, 3 * sizeof(float));
+    memcpy(u->fogColor, sEnvironmentFrameState.fog_color, 3 * sizeof(float));
     u->environment[3] = sEnvironmentFrameState.enabled ? 1.0f : 0.0f;
     /* Alpha enables overcast grading and suppresses projected shadows.
        Deep night uses the same shader flag so shadows disappear from 22:00 to 04:00
@@ -93,10 +90,8 @@ static void environment_uniform(Vu0Uniform *u) {
     u->fogRange[1] = sEnvironmentFrameState.fog_end;
     u->fogRange[2] = sEnvironmentFrameState.fog_density;
     u->fogRange[3] = sEnvironmentFrameState.enabled ? 1.0f : 0.0f;
-    for (i = 0; i < 3; i++) {
-        u->sunColor[i] = sEnvironmentFrameState.sun_color[i];
-        u->sunDirection[i] = sEnvironmentFrameState.sun_direction[i];
-    }
+    memcpy(u->sunColor, sEnvironmentFrameState.sun_color, 3 * sizeof(float));
+    memcpy(u->sunDirection, sEnvironmentFrameState.sun_direction, 3 * sizeof(float));
     u->sunColor[3] = sEnvironmentFrameState.enabled ? 1.0f : 0.0f;
     u->sunDirection[3] = 0.0f;
 }
@@ -104,16 +99,18 @@ static void environment_uniform(Vu0Uniform *u) {
 /* Shared visual-particle budget. 100 keeps the original rate; lower values evenly
  * thin visual-only spawn requests without touching gameplay or simulation RNG. */
 int Port_FxAllowSpawn(void) {
-    /* This is a hot path: the launcher setting cannot change while the game is running.
-       Read it once instead of locking and searching the settings table for every particle. */
+    /* Refresh once per emulated frame: the in-game slider can change this value
+       while playing, without putting a settings lock on every particle request. */
     static int quality = -1;
+    static unsigned int qualityFrame = ~0u;
     static unsigned int sequence;
     unsigned int slot;
 
-    if (quality < 0) {
+    if (qualityFrame != gGsFrame) {
         quality = Port_Setting("fx_reduction", 100);
         if (quality < 0) quality = 0;
         if (quality > 100) quality = 100;
+        qualityFrame = gGsFrame;
     }
     if (quality == 0) return 0;
     if (quality == 100) return 1;
@@ -648,6 +645,9 @@ uint64_t gGpuTexNs, gGpuPipeNs, gGpuEndNs; /* time spent decoding textures, crea
 /* The same for the picture being drawn only, where it is drawn (the render thread's, or the game's): BT3_DRAW_LOG
    (gs_gpu.c, draw_log). From the start of its list (GsGpu_ListStart). */
 uint64_t gDrawStartNs, gDrawTexNs, gDrawPipeNs, gDrawUpBytes, gDrawImgNs, gDrawLookNs, gDrawVuNs, gDrawXferNs;
+/* VU0 state preparation telemetry (BT3_DRAW_LOG). */
+uint64_t gDrawVuStateNs;
+unsigned gDrawVuStateCalls, gDrawVuStateSame;
 unsigned gDrawNewTex, gDrawImgMade, gDrawImgFreed, gDrawImgPooled; /* (the last three counted in gs_gpu.c: graphics-chip images, uploads) */
 int gDrawLogged; /* the picture's line is written (Smooth motion's other pictures of the list are not) */
 
@@ -720,6 +720,8 @@ void GsGpu_ListStart(void) {
     sMenuFree = 0;
     gDrawStartNs = SDL_GetTicksNS(); /* (gs_gpu.c's clock, where it is compared) */
     gDrawTexNs = gDrawPipeNs = gDrawUpBytes = gDrawImgNs = gDrawLookNs = gDrawVuNs = gDrawXferNs = 0;
+    gDrawVuStateNs = 0;
+    gDrawVuStateCalls = gDrawVuStateSame = 0;
     gDrawNewTex = gDrawImgMade = gDrawImgFreed = gDrawImgPooled = 0;
     gDrawLogged = 0;
 }
@@ -748,6 +750,48 @@ static Tex sTex[MAX_TEX];
 static uint16_t sTexBucket[TEX_BUCKETS]; /* index + 1 of a cache entry, 0 = empty (open addressing) */
 static Tex *sLast; /* the entry the previous lookup returned */
 
+/* The last texture is usually requested by several adjacent primitives. Its page
+   content hash is already cached per page, but calling Gs_PageHash for every page
+   on every lookup still costs time. Keep the page generations alongside the last
+   aggregate hash so an unchanged texture can reuse it without hashing each page.
+   The generations are checked on every fast-path hit: a VRAM write in this frame
+   therefore invalidates the shortcut immediately. */
+#define TEX_LAST_PAGE_MAX 512u
+static uint32_t sLastPageGen[TEX_LAST_PAGE_MAX + 1];
+static uint32_t sLastPageHash, sLastPageBase, sLastPageCount;
+static int sLastPageValid;
+
+static int tex_last_pages_unchanged(uint32_t base, uint32_t pages) {
+    uint32_t i;
+    base &= 511u;
+    if (!sLastPageValid || pages > TEX_LAST_PAGE_MAX ||
+        sLastPageBase != base || sLastPageCount != pages) {
+        return 0;
+    }
+    for (i = 0; i <= pages; i++) {
+        if (sLastPageGen[i] != gGsPageGen[(base + i) & 511u]) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static void tex_last_pages_remember(uint32_t base, uint32_t pages, uint32_t hash) {
+    uint32_t i;
+    if (pages > TEX_LAST_PAGE_MAX) {
+        sLastPageValid = 0;
+        return;
+    }
+    base &= 511u;
+    for (i = 0; i <= pages; i++) {
+        sLastPageGen[i] = gGsPageGen[(base + i) & 511u];
+    }
+    sLastPageBase = base;
+    sLastPageCount = pages;
+    sLastPageHash = hash;
+    sLastPageValid = 1;
+}
+
 /* ---- The look script mods ask for (gs/mods.c bt3.look, mods.h ModsLook). Only the picture changes, never the fight.
 
    Shading: the fighters' second layer (vertex program 0, layer 1; shaders/vu0.vert) looks up a small ramp texture
@@ -760,6 +804,7 @@ static Tex *sLast; /* the entry the previous lookup returned */
    Vivid, ambient, energy light: the grade pass over the picture as the HUD begins (native effect 6, marker 0x70 of
    src/battle/hud_0.c; shaders/grade.frag, drawn by gs_gpu.c). */
 static int sToonWanted; /* the texture asked for now is a fighter's shading ramp (GsGpu_DrawVu0, layer 1) */
+static int sVuStateTiming = -1; /* BT3_DRAW_LOG is opt-in for per-call VU0 clock reads */
 static float sTexAvg[3] = {1.0f, 1.0f, 1.0f}; /* (texture_get: the average colour of the texture being made) */
 /* The energy lights of the frame: every additive draw of a fight is a light where it is on the screen, at its depth,
    in its colour (vertex colour times its texture's average); nearby ones merged, the GS_LIGHTS strongest kept. */
@@ -907,6 +952,13 @@ static uint32_t clut_hash(uint32_t cbp, uint32_t cpsm, uint32_t count) {
    next to the program the first time and kept, at the PNG's own size, so it is drawn at full resolution and in the
    game's own order. */
 #include "../../../include/menu/tbo_art.h"
+static int tex_reduce_on(void) { /* large textures halved: always on in the Android build */
+#ifdef BT3_ANDROID
+    return 1;
+#else
+    return 0;
+#endif
+}
 #define TBO_NAME(id, name) name,
 static const char *const kTboNames[TBO_ART_COUNT] = {TBO_ART_LIST(TBO_NAME)};
 #undef TBO_NAME
@@ -1082,11 +1134,32 @@ static void environment_ground_ripples_append(void) {
         EnvRippleView *state = &sEnvRippleViews[i];
         const Vu0Uniform *camera = &gsVuUni[views[i].uniform];
         Vu0Uniform u;
-        float inv[16], cx, cy, cz, dt;
-        int p, active = 0;
+        float inv[16], clip[4], world[4], cx, cy, cz, dt;
+        int p, k, active = 0;
+        int sx = (int)floorf(views[i].scissor[0] / SCALE);
+        int sy = (int)floorf(views[i].scissor[1] / SCALE);
+        int sw = (int)ceilf(views[i].scissor[2] / SCALE);
+        int sh = (int)ceilf(views[i].scissor[3] / SCALE);
+        float depthMax = fabsf(camera->misc[2]);
         float spawnRate = env.ripple_rate * 0.01f;
-        if (!env_matrix_inverse(camera->screen, inv) || fabsf(inv[11]) < 1.0e-6f) continue;
-        cx=inv[8]/inv[11]; cy=inv[9]/inv[11]; cz=inv[10]/inv[11];
+        if (sw <= 0 || sh <= 0 || depthMax < 1.0f ||
+            !env_matrix_inverse(camera->screen, inv)) continue;
+        /* Unproject the centre of this viewport into the actual scene. The old
+           inv[8..11] shortcut used only the depth-axis column, omitted viewport
+           offsets and translation, and could select a completely unrelated stage
+           zone for the collision query. */
+        clip[0] = (float)sx + (float)sw * 0.5f + camera->misc[0];
+        clip[1] = (float)sy + (float)sh * 0.5f + camera->misc[1];
+        clip[2] = depthMax * 0.5f;
+        clip[3] = 1.0f;
+        for (k = 0; k < 4; k++) {
+            world[k] = inv[k] * clip[0] + inv[4 + k] * clip[1] +
+                       inv[8 + k] * clip[2] + inv[12 + k] * clip[3];
+        }
+        if (!isfinite(world[3]) || fabsf(world[3]) < 1.0e-6f) continue;
+        cx = world[0] / world[3];
+        cy = world[1] / world[3];
+        cz = world[2] / world[3];
         if (!isfinite(cx) || !isfinite(cy) || !isfinite(cz)) continue;
         if (state->queryNs == 0 || now < state->queryNs || now-state->queryNs >= 500000000ull ||
             (cx-state->camera[0])*(cx-state->camera[0]) +
@@ -1410,12 +1483,27 @@ typedef struct TexDecode {
 
 static void tex_decode_rows(const TexDecode *d, uint32_t y0, uint32_t y1) {
     uint32_t x, y;
+    static int verify = -1;
+    if (verify < 0) { verify = getenv("BT3_TEX_VERIFY") != NULL; } /* (checks the row reader against Gs_VramRead pixel by pixel) */
     for (y = y0; y < y1; y++) {
-        for (x = 0; x < d->tw; x++) {
-            uint32_t c = Gs_VramRead(d->tbp, d->tbw, d->psm, x, y);
-            /* (alpha is kept as the GS has it, 0x80 = opaque, up to 0xFF: the shader rescales it. Values above 0x80
-               matter: the see-through pass gives palettes alpha 0xF9 to write an id) */
-            d->px[y * d->tw + x] = d->bits > 8 ? Gs_Expand(c, d->psm) : d->lut[d->bits == 8 ? c & 0xFF : c & 0xF];
+        uint32_t *o = d->px + (size_t)y * d->tw;
+        Gs_VramReadRow(d->tbp, d->tbw, d->psm, 0, y, d->tw, o); /* (the stored bits; expanded below, in place) */
+        if (verify) {
+            for (x = 0; x < d->tw; x++) {
+                if (o[x] != Gs_VramRead(d->tbp, d->tbw, d->psm, x, y)) {
+                    fprintf(stderr, "tex-verify: MISMATCH psm %02X (%u,%u)\n", (unsigned)d->psm, (unsigned)x, (unsigned)y);
+                    break;
+                }
+            }
+        }
+        /* (alpha is kept as the GS has it, 0x80 = opaque, up to 0xFF: the shader rescales it. Values above 0x80
+           matter: the see-through pass gives palettes alpha 0xF9 to write an id) */
+        if (d->bits > 8) {
+            for (x = 0; x < d->tw; x++) { o[x] = Gs_Expand(o[x], d->psm); }
+        } else if (d->bits == 8) {
+            for (x = 0; x < d->tw; x++) { o[x] = d->lut[o[x] & 0xFF]; }
+        } else {
+            for (x = 0; x < d->tw; x++) { o[x] = d->lut[o[x] & 0xF]; }
         }
     }
 }
@@ -1502,7 +1590,8 @@ static GsTex texture_get(int ctx) {
     uint64_t t0 = gGs.tex0[ctx] & 0x1FFFFFFFFFFFFFFFull, texa = gGs.texa;
     uint32_t tbp = t0 & 0x3FFF, tbw = (t0 >> 14) & 0x3F, psm = (t0 >> 20) & 0x3F, tw = 1u << ((t0 >> 26) & 15), th = 1u << ((t0 >> 30) & 15);
     uint32_t cbp = (t0 >> 37) & 0x3FFF, cpsm = (t0 >> 51) & 15;
-    uint32_t bits = (uint32_t)Gs_PsmBits(psm), gen = 0, pages, i, x, y, *px;
+    uint32_t bits = (uint32_t)Gs_PsmBits(psm), gen = 0, pageHash = 0, pages, i, x, y, *px;
+    int pageHashFast = 0;
     Tex *t;
     uint64_t tex_t0;
     TexPackImage pack;
@@ -1513,10 +1602,19 @@ static GsTex texture_get(int ctx) {
     if (th > 1024) { th = 1024; }
     rw = tw; rh = th;
     pages = ((tbw ? tbw : 1) * 64 * th * (bits == 24 ? 32 : bits) / 8 + 8191) / 8192;
-    /* `gen` identifies the CONTENT: a hash over the pages the texture and its palette occupy */
-    for (i = 0; i <= pages; i++) {
-        gen = (gen ^ Gs_PageHash(tbp / 32 + i)) * 16777619u + i;
+    /* `gen` identifies the CONTENT: a hash over the pages the texture and its palette occupy.
+       For adjacent draws of the same texture, unchanged page generations prove that
+       the previous aggregate is still valid; otherwise hash every page as before. */
+    if (sLast != NULL && sLast->tex0 == t0 && sLast->texa == texa &&
+        tex_last_pages_unchanged(tbp / 32, pages)) {
+        pageHash = sLastPageHash;
+        pageHashFast = 1;
+    } else {
+        for (i = 0; i <= pages; i++) {
+            pageHash = (pageHash ^ Gs_PageHash(tbp / 32 + i)) * 16777619u + i;
+        }
     }
+    gen = pageHash;
     if (bits <= 8) {
         gen = (gen ^ clut_hash(cbp, cpsm, bits == 8 ? 256 : 16)) * 16777619u;
     }
@@ -1534,6 +1632,9 @@ static GsTex texture_get(int ctx) {
             pack_arrived(sLast);
         }
         sLast->last = gGsFrame;
+        if (!pageHashFast) {
+            tex_last_pages_remember(tbp / 32, pages, pageHash);
+        }
         return sLast->tex; /* the common case: the same texture as the previous primitive */
     }
     {
@@ -1546,6 +1647,7 @@ static GsTex texture_get(int ctx) {
                 }
                 c->last = gGsFrame;
                 sLast = c;
+                tex_last_pages_remember(tbp / 32, pages, pageHash);
                 return c->tex;
             }
             h = (h + 1) & (TEX_BUCKETS - 1);
@@ -1673,6 +1775,30 @@ static GsTex texture_get(int ctx) {
             rh = sh;
         }
     }
+    if (!replaced && !menuText && px != NULL && rw >= 512 && rh >= 512 && (rw & 1) == 0 && (rh & 1) == 0 &&
+        tex_reduce_on()) {
+        /* opt-in (default off): textures of 512 px and over are halved with a 2x2 average (a quarter of the memory and upload);
+           the shader reads textureSize, so the size change is transparent, at the cost of some sharpness */
+        uint32_t hw = rw / 2, hh = rh / 2, x, y;
+        uint32_t *half = malloc((size_t)hw * hh * 4);
+        if (half != NULL) {
+            for (y = 0; y < hh; y++) {
+                for (x = 0; x < hw; x++) {
+                    const uint8_t *a = (const uint8_t *)&px[(2 * y) * rw + 2 * x];
+                    const uint8_t *b = (const uint8_t *)&px[(2 * y + 1) * rw + 2 * x];
+                    uint8_t *o = (uint8_t *)&half[y * hw + x];
+                    int k;
+                    for (k = 0; k < 4; k++) {
+                        o[k] = (uint8_t)((a[k] + a[k + 4] + b[k] + b[k + 4] + 2) >> 2);
+                    }
+                }
+            }
+            free(px);
+            px = half;
+            rw = hw;
+            rh = hh;
+        }
+    }
     gGpuTexNs += gpu_now() - tex_t0;
     gDrawTexNs += gpu_now() - tex_t0;
     gDrawNewTex++;
@@ -1708,6 +1834,7 @@ static GsTex texture_get(int ctx) {
     gGpuNewTex++;
     gGpuNewTexPixels += rw * rh;
     sLast = t;
+    tex_last_pages_remember(tbp / 32, pages, pageHash);
     t->tex0 = t0;
     t->texa = texa;
     t->gen = gen;
@@ -2405,6 +2532,8 @@ void GsGpu_PagesMoved(uint32_t delta) {
 /* The game's HUD pieces being drawn (markers 0x72 .. 0x77, src/battle/hud_a.c): bit 0 the gauges with the faces,
    1 the timer, 2 the combo counter. The ones a script mod stands in for (hud.hide_game, gs/mods.c Mods_HudHidden) are
    left out of the picture; the game builds and runs its HUD as ever. */
+/* BT3_TEX_2D / BT3_TEX_GRID, read once (they were looked up on every 2D draw). */
+static int sEnvTexInit, sEnvTex2dOff, sEnvTexGrid;
 static int sHudScope;
 extern int Mods_HudHidden(void);
 extern int Port_ModernHudHidden(void);
@@ -2447,7 +2576,7 @@ void GsGpu_Draw(int type, int ctx, const GsVertex *v) {
            the piece's rectangle of its sheet (gs.frag has the rule for it, another than the replacement's). Off,
            a GS pixel of 2D art is one block of output pixels, as on the console. */
         if ((sSmooth2d && d.tex != gsWhite) ||
-            (sLast != NULL && sLast->tex == d.tex && sLast->replaced && !(getenv("BT3_TEX_2D") != NULL && atoi(getenv("BT3_TEX_2D")) == 0))) {
+            (sLast != NULL && sLast->tex == d.tex && sLast->replaced && !(sEnvTexInit || (sEnvTexInit = 1, sEnvTex2dOff = getenv("BT3_TEX_2D") != NULL && atoi(getenv("BT3_TEX_2D")) == 0, sEnvTexGrid = getenv("BT3_TEX_GRID") != NULL && atoi(getenv("BT3_TEX_GRID")) != 0, 1), sEnvTex2dOff))) {
             packed2d = 1; /* its rectangle is worked out below, from the vertices */
         } else {
             d.misc[3] = (float)SCALE;
@@ -2505,7 +2634,7 @@ void GsGpu_Draw(int type, int ctx, const GsVertex *v) {
         /* A replacement follows its piece smoothly whatever "2D filtering" says: sharp means the game's own art as
            blocks of a GS pixel, which a replacement of several texels per GS pixel is not; held to the GS's grid
            its letters stepped one after the other while a piece glided (BT3_TEX_GRID=1: the grid rule, to compare). */
-        d.orig[3] = getenv("BT3_TEX_GRID") != NULL && atoi(getenv("BT3_TEX_GRID")) != 0 ? 0.0f : 1.0f;
+        d.orig[3] = (sEnvTexInit || (sEnvTexInit = 1, sEnvTex2dOff = getenv("BT3_TEX_2D") != NULL && atoi(getenv("BT3_TEX_2D")) == 0, sEnvTexGrid = getenv("BT3_TEX_GRID") != NULL && atoi(getenv("BT3_TEX_GRID")) != 0, 1), sEnvTexGrid) ? 0.0f : 1.0f;
     }
     if (type == 3 && sWallTex0 != 0 && t0 == sWallTex0) { /* the wall at the edge of the map (Port_WallMesh) */
         d.wall = 1;
@@ -2813,7 +2942,8 @@ void GsGpu_DrawVu6(int ctx, const float *vertices, uint32_t count, const float *
     Vu0Uniform u;
     GsDraw d, *last;
     float us, vs;
-    uint32_t i, k, flag;
+    uint32_t i, base, out, flag;
+    float *dst;
 
     if (count < 3 || gsVuVertCount + count > MAX_VU_VERTS || gsVuIdxCount + (count - 2) * 3 > MAX_VU_IDX || gsDrawCount == MAX_DRAWS ||
         gsVuUniCount == MAX_VU_UNIFORMS) {
@@ -2822,7 +2952,6 @@ void GsGpu_DrawVu6(int ctx, const float *vertices, uint32_t count, const float *
     if (!draw_state(ctx, 0, 0, 3, &d, &us, &vs)) {
         return;
     }
-    date_snapshot(&d);
     memset(&u, 0, sizeof(u));
     environment_uniform(&u);
     memcpy(u.boneA, &consts[0x0C * 4], 64);  /* world -> shadow camera */
@@ -2836,25 +2965,30 @@ void GsGpu_DrawVu6(int ctx, const float *vertices, uint32_t count, const float *
     if (depth_frac()) { u.misc[2] = -u.misc[2]; }
     d.vu = 3;
     d.first = gsVuIdxCount;
+    base = gsVuVertCount;
+    out = d.first;
     for (i = 0; i + 2 < count; i++) { /* strip -> triangles, without the flagged ones */
         memcpy(&flag, &vertices[(i + 2) * 16 + 3], 4);
         if (flag & 0xFFFF) {
             continue;
         }
-        for (k = 0; k < 3; k++) {
-            gsVuIdx[gsVuIdxCount++] = gsVuVertCount + i + k;
-        }
+        gsVuIdx[out++] = base + i;
+        gsVuIdx[out++] = base + i + 1;
+        gsVuIdx[out++] = base + i + 2;
     }
-    d.count = gsVuIdxCount - d.first;
+    gsVuIdxCount = out;
+    d.count = out - d.first;
     if (d.count == 0) {
         return;
     }
-    for (i = 0; i < count; i++) {
-        float *o = &gsVuVerts[gsVuVertCount++ * 12];
-        memcpy(o, &vertices[i * 16], 16);          /* position */
-        memcpy(o + 4, &vertices[i * 16 + 8], 16);  /* colour */
-        memset(o + 8, 0, 16);
+    date_snapshot(&d);
+    dst = &gsVuVerts[gsVuVertCount * 12];
+    for (i = 0; i < count; i++, dst += 12) {
+        memcpy(dst, &vertices[i * 16], 16);          /* position */
+        memcpy(dst + 4, &vertices[i * 16 + 8], 16);  /* colour */
+        memset(dst + 8, 0, 16);
     }
+    gsVuVertCount += count;
     gsTargets[d.target].draws++;
     gsTargets[d.target].gen = gGsPageGen[gsTargets[d.target].fbp & 511];
     u.target[0] = lowres_now(d.target) ? (float)SCALE : 1.0f; /* (a work buffer at the PS2's resolution: target_lowres) */
@@ -2877,7 +3011,7 @@ void GsGpu_DrawVu4(int ctx, const float *vertices, uint32_t count, const float *
     Vu0Uniform u;
     GsDraw d, *last;
     float us, vs;
-    uint32_t i, k;
+    uint32_t i, base, out;
 
     if (count < 3 || gsVuVertCount + count > MAX_VU_VERTS || gsVuIdxCount + (count - 2) * 3 > MAX_VU_IDX || gsDrawCount == MAX_DRAWS ||
         gsVuUniCount == MAX_VU_UNIFORMS) {
@@ -2896,12 +3030,16 @@ void GsGpu_DrawVu4(int ctx, const float *vertices, uint32_t count, const float *
     if (depth_frac()) { u.misc[2] = -u.misc[2]; }
     d.vu = 2;
     d.first = gsVuIdxCount;
-    for (i = 0; i + 2 < count; i++) { /* strip -> triangles */
-        for (k = 0; k < 3; k++) {
-            gsVuIdx[gsVuIdxCount++] = gsVuVertCount + i + k;
-        }
+    base = gsVuVertCount;
+    out = d.first;
+    /* Expand the strip without an inner loop or a global counter increment per index. */
+    for (i = 0; i + 2 < count; i++) {
+        gsVuIdx[out++] = base + i;
+        gsVuIdx[out++] = base + i + 1;
+        gsVuIdx[out++] = base + i + 2;
     }
-    d.count = gsVuIdxCount - d.first;
+    gsVuIdxCount = out;
+    d.count = out - d.first;
     memcpy(&gsVuVerts[gsVuVertCount * 12], vertices, count * 48);
     gsVuVertCount += count;
     gsTargets[d.target].draws++;
@@ -2926,14 +3064,31 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     Vu0Uniform u;
     GsDraw d, *last;
     float us, vs;
-    uint32_t i, k;
+    uint32_t i, base, out;
+    uint64_t stateStart = 0;
+    int stateReady, measureState;
 
     if (count < 3 || gsVuVertCount + count > MAX_VU_VERTS || gsVuIdxCount + (count - 2) * 3 > MAX_VU_IDX || gsDrawCount == MAX_DRAWS ||
         gsVuUniCount == MAX_VU_UNIFORMS) {
         return;
     }
+    if (sVuStateTiming < 0) {
+        const char *drawLog = getenv("BT3_DRAW_LOG");
+        sVuStateTiming = drawLog != NULL && atoi(drawLog) > 0;
+    }
+    measureState = sVuStateTiming;
     sToonWanted = layer == 1; /* (the shading ramp: toon_sharpen) */
-    if (!draw_state(ctx, 0, 0, 1, &d, &us, &vs)) {
+    if (measureState) {
+        stateStart = SDL_GetTicksNS();
+    }
+    if (measureState) {
+        gDrawVuStateCalls++;
+    }
+    stateReady = draw_state(ctx, 0, 0, 1, &d, &us, &vs);
+    if (measureState) {
+        gDrawVuStateNs += SDL_GetTicksNS() - stateStart;
+    }
+    if (!stateReady) {
         sToonWanted = 0;
         return;
     }
@@ -2943,7 +3098,6 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
            draw run, which a single snapshot of the alpha buffer cannot see. */
         d.pipeline = pipeline_get(ctx, 0, 1, 1);
     }
-    date_snapshot(&d);
     memcpy(u.boneA, &consts[0], 64);
     memcpy(u.boneB, &consts[16], 64);
     memcpy(u.pivotA, &consts[32], 16);
@@ -2961,26 +3115,44 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     environment_uniform(&u);
     d.vu = 1;
     d.first = gsVuIdxCount;
-    for (i = 0; i + 2 < count; i++) { /* strip -> triangles */
-        if (layer == 4) { /* debris: a flagged vertex does not complete a triangle */
+    base = gsVuVertCount;
+    out = d.first;
+    if (layer == 4) { /* debris: a flagged vertex does not complete a triangle */
+        for (i = 0; i + 2 < count; i++) {
             uint32_t flag;
             memcpy(&flag, &vertices[(i + 2) * 12 + 3], 4);
             if (flag & 0xFFFF) {
                 continue;
             }
+            gsVuIdx[out++] = base + i;
+            gsVuIdx[out++] = base + i + 1;
+            gsVuIdx[out++] = base + i + 2;
         }
-        for (k = 0; k < 3; k++) {
-            gsVuIdx[gsVuIdxCount++] = gsVuVertCount + i + k;
+    } else {
+        /* The common character path has no per-triangle debris flag to inspect. */
+        for (i = 0; i + 2 < count; i++) {
+            gsVuIdx[out++] = base + i;
+            gsVuIdx[out++] = base + i + 1;
+            gsVuIdx[out++] = base + i + 2;
         }
     }
-    d.count = gsVuIdxCount - d.first;
+    gsVuIdxCount = out;
+    d.count = out - d.first;
+    if (d.count == 0) {
+        return; /* a debris batch with every triangle flagged: no geometry or alpha snapshot to submit */
+    }
+    date_snapshot(&d);
     memcpy(&gsVuVerts[gsVuVertCount * 12], vertices, count * 48);
     gsVuVertCount += count;
     gsTargets[d.target].draws++;
     gsTargets[d.target].gen = gGsPageGen[gsTargets[d.target].fbp & 511];
+    u.target[1] = u.target[2] = u.target[3] = 0.0f; /* (was uninitialised: the merge compare below read it) */
     u.target[0] = lowres_now(d.target) ? (float)SCALE : 1.0f; /* (a work buffer at the PS2's resolution: target_lowres) */
     last = gsDrawCount ? &gsDraws[gsDrawCount - 1] : NULL;
     if (last != NULL && same_state(last, &d) && memcmp(&gsVuUni[last->uniform], &u, sizeof(u)) == 0) {
+        if (measureState) {
+            gDrawVuStateSame++;
+        }
         last->count += d.count;
         return;
     }
@@ -3419,6 +3591,7 @@ void GsGpu_SetSettings(const PortVideo *v) {
 int GsGpu_Init(void) {
     const char *api = getenv("BT3_GPU_API");
     GsBackend *sb;
+    int usedFallback = 0;
 
     if (getenv("BT3_SCALE_Q") != NULL) {
         gsScale = atoi(getenv("BT3_SCALE_Q"));
@@ -3464,11 +3637,15 @@ int GsGpu_Init(void) {
                 other == &sVulkanBackend ? "Vulkan" : "OpenGL");
         sb = other;
         sBackend = sb;
+        usedFallback = 1;
         if (!sb->init()) {
             sBackend = NULL;
             return 0;
         }
     }
+    fprintf(stderr, "bt3: renderer backend selected: %s; result=%s\n",
+            strcmp(sb->name, "opengl") == 0 ? "OpenGL" : strcmp(sb->name, "vulkan") == 0 ? "Vulkan" : sb->name,
+            usedFallback ? "fallback after requested backend failed" : "requested/default backend");
     gsWhite = sb->whiteTex();
     gsFxOff = (unsigned)(getenv("BT3_FX_OFF") != NULL ? atoi(getenv("BT3_FX_OFF")) : Port_Setting("fx_off", 0)) & 255;
     /* Launcher reduction presets progressively disable optional renderer filter categories.

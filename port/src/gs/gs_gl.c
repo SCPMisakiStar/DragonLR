@@ -125,6 +125,7 @@ GL_FUNCS(GL_DECL)
 #define GL_LINES 0x0001
 #define GL_TRIANGLES 0x0004
 #define GL_UNSIGNED_BYTE 0x1401
+#define GL_UNSIGNED_SHORT 0x1403
 #define GL_FLOAT 0x1406
 #define GL_RED 0x1903
 #define GL_COLOR 0x1800
@@ -135,7 +136,9 @@ GL_FUNCS(GL_DECL)
 #define GL_RGBA8 0x8058
 #define GL_R8 0x8229
 #define GL_DEPTH32F_STENCIL8 0x8CAD
+#define GL_DEPTH24_STENCIL8 0x88F0
 #define GL_FLOAT_32_UNSIGNED_INT_24_8_REV 0x8DAD
+#define GL_UNSIGNED_INT_24_8 0x84FA
 #define GL_TEXTURE_2D 0x0DE1
 #define GL_TEXTURE0 0x84C0
 #define GL_TEXTURE_MIN_FILTER 0x2801
@@ -168,6 +171,7 @@ GL_FUNCS(GL_DECL)
 #define GL_INFO_LOG_LENGTH 0x8B84
 #define GL_VERSION 0x1F02
 #define GL_RENDERER 0x1F01
+#define GL_VENDOR 0x1F00
 #define GL_UNPACK_ALIGNMENT 0x0CF5
 #define GL_PACK_ALIGNMENT 0x0D05
 #define GL_BLEND 0x0BE2
@@ -384,6 +388,8 @@ static SDL_GLContext sCtx;
 static GLuint sMainProg[9]; /* gs.vert / vu0 / vu4 / vu6 + gs.frag; 4..7: the same with gsnz.frag (key bit 23); 8: gs.vert + gswb.frag (bit 25) */
 static GLuint sOutlineProg, sKeyProg, sDclutProg, sPresentProg;
 static GLuint sVaoGs, sVaoVu, sVboGs, sVboVu, sIboVu;
+static uint16_t *sVuIdx16; /* compact per-frame index stream when all VU vertices fit */
+static int sVuIndex16;
 static GLuint sSamplers[16];
 static GLuint sWhite;
 static GLuint sUboU, sUboParams;
@@ -392,6 +398,7 @@ static GLuint sDateCopy, sAuxCopy;
 static GLuint sScratchRead, sScratchDraw;
 static GLuint sFbTex[2], sFbFbo[2];
 static int sHasIndexed;
+static int sDepth24 = -1; /* opt-in: half-size depth/stencil storage, with 24-bit depth precision */
 static const char *sGsSamplers[2] = {"tex", "dateTex"};
 static const char *sOneSampler[1] = {"aux"};
 static const char *sDclutSamplers[3] = {"depthTex", "auxTex", "clutTex"};
@@ -411,6 +418,11 @@ static void bind_target(int i, int clear);
 /* ---- the attachments of the shared targets ------------------------------------------------------ */
 static void target_ensure(int i) {
     GLenum bufs[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
+    if (sDepth24 < 0) {
+        const char *e = getenv("BT3_GL_D24S8");
+        sDepth24 = e != NULL && atoi(e) != 0;
+        if (sDepth24) { fprintf(stderr, "bt3: gl: using opt-in D24S8 targets (24-bit depth)\n"); }
+    }
     glGenTextures(1, &sTgCol[i]);
     glBindTexture(GL_TEXTURE_2D, sTgCol[i]);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, GS_W * SCALE, GS_H * SCALE, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
@@ -419,8 +431,8 @@ static void target_ensure(int i) {
     glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, GS_W * SCALE, GS_H * SCALE, 0, GL_RED, GL_UNSIGNED_BYTE, NULL);
     glGenTextures(1, &sTgDep[i]);
     glBindTexture(GL_TEXTURE_2D, sTgDep[i]);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH32F_STENCIL8, GS_W * SCALE, GS_H * SCALE, 0,
-                 GL_DEPTH_STENCIL, GL_FLOAT_32_UNSIGNED_INT_24_8_REV, NULL);
+    glTexImage2D(GL_TEXTURE_2D, 0, sDepth24 ? GL_DEPTH24_STENCIL8 : GL_DEPTH32F_STENCIL8, GS_W * SCALE, GS_H * SCALE, 0,
+                 GL_DEPTH_STENCIL, sDepth24 ? GL_UNSIGNED_INT_24_8 : GL_FLOAT_32_UNSIGNED_INT_24_8_REV, NULL);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     glGenFramebuffers(1, &sTgFbo[i]);
@@ -729,6 +741,30 @@ void GsGl_Vsync(int on) { /* the settings window's "V-sync" */
 }
 
 /* ---- init --------------------------------------------------------------------------------------- */
+
+/* Identify the GL adapter from implementation strings, never from the SoC model. */
+static int gl_text_has_ci(const char *text, const char *needle) {
+    const unsigned char *p, *q;
+    if (text == NULL || needle == NULL || *needle == '\0') return 0;
+    for (p = (const unsigned char *)text; *p; ++p) {
+        for (q = (const unsigned char *)needle; *q; ++q) {
+            unsigned char a = p[q - (const unsigned char *)needle];
+            if (a == 0 || SDL_tolower(a) != SDL_tolower(*q)) break;
+        }
+        if (*q == 0) return 1;
+    }
+    return 0;
+}
+static const char *gl_gpu_family(const char *vendor, const char *renderer) {
+    if (gl_text_has_ci(renderer,"adreno") || gl_text_has_ci(vendor,"qualcomm")) return "Qualcomm Adreno";
+    if (gl_text_has_ci(renderer,"mali") || gl_text_has_ci(vendor,"arm")) return "ARM Mali";
+    if (gl_text_has_ci(renderer,"xclipse")) return "AMD Xclipse";
+    if (gl_text_has_ci(renderer,"amd") || gl_text_has_ci(vendor,"ati")) return "AMD (family unspecified)";
+    if (gl_text_has_ci(vendor,"imagination")) return "Imagination PowerVR";
+    if (gl_text_has_ci(vendor,"vivante")) return "Vivante";
+    return "unknown";
+}
+
 static int gl_init(void) {
     static const uint32_t white = 0xFFFFFFFFu;
     int i;
@@ -761,11 +797,20 @@ static int gl_init(void) {
     SDL_GL_SetSwapInterval(Port_Setting("vsync", 0) != 0);
     if (getenv("BT3_GL_TRACE") != NULL) { fprintf(stderr, "gl: current, loading the functions\n"); }
     if (!load_gl()) { return 0; }
+    {
+        const char *vendor = (const char *)glGetString(GL_VENDOR);
+        const char *renderer = (const char *)glGetString(GL_RENDERER);
+        const char *version = (const char *)glGetString(GL_VERSION);
 #ifdef BT3_ANDROID
-    fprintf(stderr, "bt3: GLES renderer: %s (%s)\n", (const char *)glGetString(GL_RENDERER), (const char *)glGetString(GL_VERSION));
+        fprintf(stderr, "bt3: GPU adapter: API=OpenGL ES; family=%s; vendor=%s; device=%s; version=%s\n",
+                gl_gpu_family(vendor, renderer), vendor != NULL ? vendor : "(not reported)",
+                renderer != NULL ? renderer : "(not reported)", version != NULL ? version : "(not reported)");
 #else
-    fprintf(stderr, "bt3: GL renderer: %s (%s)\n", (const char *)glGetString(GL_RENDERER), (const char *)glGetString(GL_VERSION));
+        fprintf(stderr, "bt3: GPU adapter: API=OpenGL; family=%s; vendor=%s; device=%s; version=%s\n",
+                gl_gpu_family(vendor, renderer), vendor != NULL ? vendor : "(not reported)",
+                renderer != NULL ? renderer : "(not reported)", version != NULL ? version : "(not reported)");
 #endif
+    }
     sHasIndexed = glEnablei != NULL && glColorMaski != NULL;
     /* Depth as the Vulkan back end has it: clip-space z in 0..w stored as z / w, and (SDL GPU's default, depth
        clip off) nothing cut at the near and far planes, the depth clamped to 0..1 instead. */
@@ -817,6 +862,9 @@ static int gl_init(void) {
         glEnableVertexAttribArray((GLuint)i);
         glVertexAttribPointer((GLuint)i, 4, GL_FLOAT, GL_FALSE, 48, (void *)(uintptr_t)(i * 16));
     }
+    /* GLES supports 16-bit element indices. Keep a reusable conversion buffer so ordinary battle frames
+       upload half as much index data when their VU vertex stream fits in 16 bits. */
+    sVuIdx16 = (uint16_t *)malloc((size_t)MAX_VU_IDX * sizeof(uint16_t));
     glGenBuffers(1, &sIboVu); /* the triangles' indices (gsVuIdx); the binding is part of the vertex array's state */
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, sIboVu);
     glBufferData(GL_ELEMENT_ARRAY_BUFFER, MAX_VU_IDX * sizeof(uint32_t), NULL, GL_STREAM_DRAW);
@@ -878,18 +926,115 @@ void GsGl_StripTextureFree(unsigned id) {
 }
 
 /* ---- the frame ---------------------------------------------------------------------------------- */
+
+/* ---- GPU time of a frame, asynchronous (EXT_disjoint_timer_query, GLES; the Vulkan back end's gpu-alone twin) ----
+   Off unless the setting gpu_time_probe (Rendimiento) or BT3_GL_TIMER is on. One frame in four is timed from the draw
+   uploads to just before the swap; the answer is read a few frames later, only once the driver says it is ready, so
+   nothing waits and the frame is not changed. A disjoint result (clock change, throttling) is dropped. */
+#ifdef BT3_ANDROID
+#define GLT_SLOTS 4
+static void (*sGltGenFn)(int, unsigned *), (*sGltBeginFn)(unsigned, unsigned), (*sGltEndFn)(unsigned), (*sGltGetFn)(unsigned, unsigned, uint64_t *);
+static unsigned sGltQ[GLT_SLOTS];
+static int sGltBusy[GLT_SLOTS], sGltState = -1; /* -1 not set up, 0 off or missing, 1 on */
+static uint64_t sGltSum, sGltMax;
+static unsigned sGltN;
+
+static int glt_on(void) {
+    if (sGltState < 0) {
+        sGltState = 0;
+        if ((Port_Setting("gpu_time_probe", 0) != 0 || getenv("BT3_GL_TIMER") != NULL) &&
+            SDL_GL_ExtensionSupported("GL_EXT_disjoint_timer_query")) {
+            sGltGenFn = (void (*)(int, unsigned *))SDL_GL_GetProcAddress("glGenQueriesEXT");
+            sGltBeginFn = (void (*)(unsigned, unsigned))SDL_GL_GetProcAddress("glBeginQueryEXT");
+            sGltEndFn = (void (*)(unsigned))SDL_GL_GetProcAddress("glEndQueryEXT");
+            sGltGetFn = (void (*)(unsigned, unsigned, uint64_t *))SDL_GL_GetProcAddress("glGetQueryObjectui64vEXT");
+            if (sGltGenFn != NULL && sGltBeginFn != NULL && sGltEndFn != NULL && sGltGetFn != NULL) {
+                sGltGenFn(GLT_SLOTS, sGltQ);
+                sGltState = 1;
+                fprintf(stderr, "gpu-gl: timer query on (one frame in 4, read without waiting)\n");
+            } else {
+                fprintf(stderr, "gpu-gl: timer query functions missing\n");
+            }
+        } else if (getenv("BT3_GS_VERBOSE") != NULL) {
+            fprintf(stderr, "gpu-gl: timer query off (setting off or EXT_disjoint_timer_query not offered)\n");
+        }
+    }
+    return sGltState == 1;
+}
+
+static int sGltOpen = -1; /* the slot being timed this frame, -1 none */
+
+static void glt_begin(void) {
+    int k;
+    sGltOpen = -1;
+    if (!glt_on() || (gGsFrame & 3) != 0) { return; }
+    for (k = 0; k < GLT_SLOTS; k++) {
+        if (!sGltBusy[k]) {
+            uint64_t dummy = 0;
+            sGltGetFn(0x8FBB, 0, &dummy); /* (reading GL_GPU_DISJOINT_EXT clears the flag before this measurement) */
+            sGltBeginFn(0x88BF, sGltQ[k]);
+            sGltOpen = k;
+            return;
+        }
+    }
+}
+
+static void glt_end(void) {
+    if (sGltOpen >= 0) {
+        sGltEndFn(0x88BF);
+        sGltBusy[sGltOpen] = 1;
+        sGltOpen = -1;
+    }
+}
+
+static void glt_poll(void) {
+    int k;
+    GLint disjoint = 0;
+    if (sGltState != 1) { return; }
+    for (k = 0; k < GLT_SLOTS; k++) {
+        uint64_t ready = 0, ns = 0;
+        if (!sGltBusy[k]) { continue; }
+        sGltGetFn(sGltQ[k], 0x8867, &ready);
+        if ((uint32_t)ready == 0) { continue; }
+        sGltGetFn(sGltQ[k], 0x8866, &ns);
+        sGltBusy[k] = 0;
+        glGetIntegerv(0x8FBB, &disjoint);
+        if (disjoint == 0 && ns != 0) {
+            sGltSum += ns;
+            if (ns > sGltMax) { sGltMax = ns; }
+            sGltN++;
+        }
+    }
+    if (gGsFrame % 120 == 0 && sGltN != 0) {
+        fprintf(stderr, "gpu-gl: frame %u: %.2f ms avg, %.2f ms max over %u timed frames\n", gGsFrame,
+                (double)sGltSum / sGltN / 1e6, (double)sGltMax / 1e6, sGltN);
+        sGltSum = 0; sGltMax = 0; sGltN = 0;
+    }
+}
+#else
+static void glt_begin(void) {}
+static void glt_end(void) {}
+static void glt_poll(void) {}
+#endif
+
 static void frame_end(void) {
     SDL_Event ev;
     int cur = -1, best = -1, i;
+    int startSelectPending = 0;
     uint32_t n;
     struct { int32_t mode[4]; float misc[4]; float rect[4]; float orig[4]; float extra[4]; } fu, lastFu;
-    int haveFu = 0;
+    int haveFu = 0, lastVuUniform = -1;
+    GLuint lastVao = 0;
 
     GsGpu_TitlePoll();
     while (SDL_PollEvent(&ev)) {
         if (ev.type == SDL_EVENT_QUIT) { exit(0); }
         { extern void PortA11y_Event(const SDL_Event *ev); PortA11y_Event(&ev); } /* a11y.c: the repeat key and button */
-        if (PortInput_Hotkey(&ev)) { Ui_Toggle(); continue; }
+        {
+            int hotkey = PortInput_Hotkey(&ev);
+            if (hotkey == 1) { Ui_Toggle(); continue; }
+            if (hotkey == 2) { startSelectPending = 1; continue; }
+        }
         if (Ui_Event(&ev)) { continue; }
         if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_ESCAPE) { if (!ev.key.repeat && !Ui_QuitAsk()) { exit(0); } /* (asks first) */ }
         if (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat && ev.key.key == SDLK_F9) { /* in-between pictures on / off */
@@ -922,17 +1067,32 @@ static void frame_end(void) {
         }
     }
 
+    glt_begin();
+    /* These are complete per-frame streams. Re-specifying storage with glBufferData lets the driver
+       orphan the previous frame's allocation instead of waiting for the GPU to finish reading it.
+       The draw list only references the counts uploaded here; uniform buffers remain on SubData. */
     if (gsVertCount != 0) {
         glBindBuffer(GL_ARRAY_BUFFER, sVboGs);
-        glBufferSubData(GL_ARRAY_BUFFER, 0, (GLsizeiptr)(gsVertCount * sizeof(Vtx)), gsVerts);
+        glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(gsVertCount * sizeof(Vtx)), gsVerts, GL_STREAM_DRAW);
     }
     if (gsVuVertCount != 0) {
         glBindBuffer(GL_ARRAY_BUFFER, sVboVu);
-        glBufferSubData(GL_ARRAY_BUFFER, 0, (GLsizeiptr)(gsVuVertCount * 48), gsVuVerts);
+        glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(gsVuVertCount * 48), gsVuVerts, GL_STREAM_DRAW);
     }
+    sVuIndex16 = gsVuVertCount <= 65536u && sVuIdx16 != NULL;
     if (gsVuIdxCount != 0) {
+        const void *indices = gsVuIdx;
+        size_t indexBytes = sizeof(uint32_t);
+        uint32_t k;
+        if (sVuIndex16) {
+            for (k = 0; k < gsVuIdxCount; k++) {
+                sVuIdx16[k] = (uint16_t)gsVuIdx[k];
+            }
+            indices = sVuIdx16;
+            indexBytes = sizeof(uint16_t);
+        }
         glBindVertexArray(sVaoVu);
-        glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, (GLsizeiptr)(gsVuIdxCount * sizeof(uint32_t)), gsVuIdx);
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)((size_t)gsVuIdxCount * indexBytes), indices, GL_STREAM_DRAW);
         glBindVertexArray(0);
     }
     for (i = 0; i < 2; i++) {
@@ -959,6 +1119,7 @@ static void frame_end(void) {
     gGsFbUploads = 0;
 
     glBindVertexArray(sVaoGs);
+    lastVao = sVaoGs;
     sCurPipe = -1;
     sCurProgram = 0;
     sCurTex0 = sCurTex1 = sCurTex2 = 0;
@@ -1066,8 +1227,16 @@ static void frame_end(void) {
             haveScissor = 0;
         }
         set_pipe(d->pipeline);
-        glBindVertexArray(d->vu ? sVaoVu : sVaoGs);
-        if (d->vu) { set_uniform_u(&gsVuUni[d->uniform]); }
+        if (lastVao != (d->vu ? sVaoVu : sVaoGs)) {
+            lastVao = d->vu ? sVaoVu : sVaoGs;
+            glBindVertexArray(lastVao);
+        }
+        /* Consecutive VU draws often reuse the same immutable per-frame constants. The UBO
+           remains bound at slot 0, so avoid uploading identical data again until its index changes. */
+        if (d->vu && (int)d->uniform != lastVuUniform) {
+            set_uniform_u(&gsVuUni[d->uniform]);
+            lastVuUniform = (int)d->uniform;
+        }
         memset(&fu, 0, sizeof(fu));
         memcpy(fu.mode, d->mode, sizeof(fu.mode));
         memcpy(fu.misc, d->misc, sizeof(fu.misc));
@@ -1084,7 +1253,8 @@ static void frame_end(void) {
         if (d->blendc != lastBlendc) { glBlendColor(d->blendc, d->blendc, d->blendc, d->blendc); lastBlendc = d->blendc; }
         set_scissor(d->scissor);
         if (d->vu) {
-            glDrawElements(GL_TRIANGLES, (GLsizei)d->count, GL_UNSIGNED_INT, (const void *)(uintptr_t)(d->first * sizeof(uint32_t)));
+            glDrawElements(GL_TRIANGLES, (GLsizei)d->count, sVuIndex16 ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT,
+                           (const void *)(uintptr_t)(d->first * (sVuIndex16 ? sizeof(uint16_t) : sizeof(uint32_t))));
         } else {
             glDrawArrays(sPipes[d->pipeline].topo == 0 ? GL_TRIANGLES : sPipes[d->pipeline].topo == 1 ? GL_LINES : GL_POINTS, (GLint)d->first, (GLsizei)d->count);
         }
@@ -1165,11 +1335,16 @@ static void frame_end(void) {
         }
         free(wp);
     }
+    /* Apply the menu request only after the game's OpenGL scene has been presented.
+       This keeps UI state changes out of the event-polling / scene-render portion of the frame. */
+    if (startSelectPending) { Ui_StartSelectToggle(); }
     Ui_DrawGL(); /* the overlay, over the presented picture */
     /* The UI renderer owns its GL state and may change blend/mask settings. */
     sCurBlendKey = -1;
     sCurMaskKey = -1;
+    glt_end();
     SDL_GL_SwapWindow(sWindow);
+    glt_poll();
     if (getenv("BT3_GS_VERBOSE") != NULL) {
         GLenum e = glGetError();
         if (e != GL_NO_ERROR) { fprintf(stderr, "bt3: gl: frame error 0x%x\n", e); }

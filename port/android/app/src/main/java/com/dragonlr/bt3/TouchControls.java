@@ -3,6 +3,7 @@ package com.dragonlr.bt3;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.view.MotionEvent;
 import android.view.View;
 
@@ -23,6 +24,7 @@ final class TouchControls extends View {
         final boolean stick;
         float x, y, r;
         boolean down;
+        int shape; // 0 circle, 1 square, 2 triangle, 3 rectangle
         int pointer = -1;   // sticks: the finger that holds it
         float kx, ky;       // sticks: -1..1
 
@@ -36,9 +38,13 @@ final class TouchControls extends View {
 
     private final List<Control> controls = new ArrayList<>();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private boolean running, hidden, controlsEnabled = true;
+    private boolean running, hidden, controlsEnabled = true, settingsOpen, editorMode;
     private float sizeScale = 1.0f;
     private int opacity = 48;
+    private Control selected;
+    private int editorPointer = -1;
+    private float editorOffsetX, editorOffsetY;
+    private android.content.SharedPreferences settings;
 
     private final Control cross = button("X", 0), circle = button("O", 1), square = button("[]", 2), triangle = button("/\\", 3);
     private final Control select = button("SEL", 4), start = button("START", 6), l3 = button("L3", 7), r3 = button("R3", 8);
@@ -50,8 +56,7 @@ final class TouchControls extends View {
 
     TouchControls(Context context) {
         super(context);
-        android.content.SharedPreferences settings =
-                context.getSharedPreferences("dragonlr_game_settings", Context.MODE_PRIVATE);
+        settings = context.getSharedPreferences("dragonlr_game_settings", Context.MODE_PRIVATE);
         controlsEnabled = settings.getBoolean("touch_visible", true);
         sizeScale = Math.max(0.8f, Math.min(1.2f, settings.getInt("touch_size", 100) / 100.0f));
         opacity = Math.max(20, Math.min(90, settings.getInt("touch_opacity", 48)));
@@ -69,11 +74,37 @@ final class TouchControls extends View {
 
     private void poll() {
         boolean now = GameActivity.nativeRunning();
-        if (now != running) {
+        boolean menu = now && GameActivity.nativeSettingsOpen();
+        if (menu && !settingsOpen) {
+            releaseControls();
+        }
+        if (now != running || menu != settingsOpen) {
             running = now;
+            settingsOpen = menu;
             invalidate();
         }
-        postDelayed(this::poll, 500);
+        postDelayed(this::poll, 150);
+    }
+
+    private void releaseControls() {
+        for (Control c : controls) {
+            if (c.stick) {
+                if (c.kx != 0.0f || c.ky != 0.0f) {
+                    GameActivity.nativeAxis(c.axis, 0);
+                    GameActivity.nativeAxis(c.axis + 1, 0);
+                }
+                c.pointer = -1;
+                c.kx = c.ky = 0.0f;
+                c.down = false;
+            } else if (c.down) {
+                c.down = false;
+                if (c.button >= 0) {
+                    GameActivity.nativeButton(c.button, false);
+                } else if (c.axis >= 0) {
+                    GameActivity.nativeAxis(c.axis, -32768);
+                }
+            }
+        }
     }
 
     private void place(Control c, float x, float y, float r) {
@@ -105,27 +136,153 @@ final class TouchControls extends View {
         place(r3, w - 0.10f * u, 0.90f * u, 0.055f * u);
         place(select, w / 2f - 0.14f * u, 0.92f * u, 0.055f * u);
         place(start, w / 2f + 0.14f * u, 0.92f * u, 0.055f * u);
-        place(toggle, w / 2f, 0.05f * u, 0.04f * u);
+        place(toggle, w / 2f, 0.22f * u, 0.04f * u);
+        loadLayout(w, h);
+    }
+
+    private String layoutKey(Control c) {
+        return c.button >= 0 || c.button == TOGGLE
+                ? "layout_b" + c.button : "layout_a" + c.axis;
+    }
+
+    private void loadLayout(int width, int height) {
+        if (width <= 0 || height <= 0) return;
+        for (Control c : controls) {
+            String key = layoutKey(c);
+            if (settings.contains(key + "_x")) {
+                c.x = settings.getFloat(key + "_x", c.x / width) * width;
+                c.y = settings.getFloat(key + "_y", c.y / height) * height;
+                c.r = Math.max(height * 0.025f,
+                        Math.min(height * 0.24f, settings.getFloat(key + "_r", c.r / height) * height));
+                c.shape = Math.max(0, Math.min(3, settings.getInt(key + "_shape", 0)));
+            }
+        }
+    }
+
+    private void saveLayout() {
+        if (getWidth() <= 0 || getHeight() <= 0) return;
+        android.content.SharedPreferences.Editor edit = settings.edit();
+        for (Control c : controls) {
+            String key = layoutKey(c);
+            edit.putFloat(key + "_x", c.x / getWidth());
+            edit.putFloat(key + "_y", c.y / getHeight());
+            edit.putFloat(key + "_r", c.r / getHeight());
+            edit.putInt(key + "_shape", c.shape);
+        }
+        edit.apply();
+    }
+
+    void beginEditor() {
+        editorMode = true;
+        hidden = false;
+        selected = null;
+        editorPointer = -1;
+        releaseControls();
+        invalidate();
+    }
+
+    void endEditor() {
+        saveLayout();
+        editorMode = false;
+        selected = null;
+        editorPointer = -1;
+        invalidate();
+    }
+
+    void resizeSelected(float amount) {
+        if (!editorMode || selected == null || getHeight() <= 0) return;
+        selected.r = Math.max(getHeight() * 0.025f,
+                Math.min(getHeight() * 0.24f, selected.r + amount * getHeight() * 0.01f));
+        saveLayout();
+        invalidate();
+    }
+
+    String cycleSelectedShape() {
+        if (!editorMode || selected == null) return null;
+        selected.shape = (selected.shape + 1) % 4;
+        saveLayout();
+        invalidate();
+        return shapeName(selected.shape);
+    }
+
+    String getSelectedShapeName() {
+        return selected == null ? "Forma" : shapeName(selected.shape);
+    }
+
+    private static String shapeName(int shape) {
+        switch (shape) {
+            case 1: return "Cuadrado";
+            case 2: return "Triángulo";
+            case 3: return "Rectángulo";
+            default: return "Círculo";
+        }
+    }
+
+    void setOpacity(int value, boolean persist) {
+        opacity = Math.max(20, Math.min(90, value));
+        if (persist) settings.edit().putInt("touch_opacity", opacity).apply();
+        invalidate();
+    }
+
+    int getOpacity() { return opacity; }
+
+    void setSizeScale(int percent) {
+        float next = Math.max(0.8f, Math.min(1.2f, percent / 100.0f));
+        float factor = next / sizeScale;
+        sizeScale = next;
+        for (Control c : controls) c.r *= factor;
+        settings.edit().putInt("touch_size", Math.round(sizeScale * 100)).apply();
+        saveLayout();
+        invalidate();
+    }
+
+    int getSizeScale() { return Math.round(sizeScale * 100); }
+
+    void toggleControlsEnabled() {
+        controlsEnabled = !controlsEnabled;
+        settings.edit().putBoolean("touch_visible", controlsEnabled).apply();
+        invalidate();
+    }
+
+    boolean areControlsEnabled() { return controlsEnabled; }
+
+    void resetLayout() {
+        android.content.SharedPreferences.Editor edit = settings.edit();
+        for (String key : settings.getAll().keySet()) {
+            if (key.startsWith("layout_")) edit.remove(key);
+        }
+        edit.apply();
+        selected = null;
+        onSizeChanged(getWidth(), getHeight(), getWidth(), getHeight());
+        invalidate();
     }
 
     @Override
     protected void onDraw(Canvas canvas) {
-        if (!running || !controlsEnabled) {
+        if (editorMode) {
+            drawControls(canvas, true);
             return;
         }
+        if (!running || !controlsEnabled || settingsOpen || GameActivity.nativeSettingsOpen()) {
+            return;
+        }
+        drawControls(canvas, false);
+    }
+
+    private void drawControls(Canvas canvas, boolean editing) {
         for (Control c : controls) {
-            if (hidden && c != toggle) {
+            if (!editing && hidden && c != toggle) {
                 continue;
             }
-            paint.setStyle(Paint.Style.FILL);
             int alpha = Math.round(opacity * 255.0f / 100.0f);
             paint.setColor(c.down ? (alpha << 24) | 0x00FFFFFF
                     : (Math.round(alpha * 0.34f) << 24) | 0x00FFFFFF);
-            canvas.drawCircle(c.x, c.y, c.r, paint);
+            paint.setStyle(Paint.Style.FILL);
+            drawControlShape(canvas, c);
             paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(3);
-            paint.setColor((alpha << 24) | 0x00FFFFFF);
-            canvas.drawCircle(c.x, c.y, c.r, paint);
+            paint.setStrokeWidth(editing && c == selected ? 5 : 3);
+            paint.setColor(editing && c == selected ? 0xFFFFCF50 : (alpha << 24) | 0x00FFFFFF);
+            drawControlShape(canvas, c);
             paint.setStyle(Paint.Style.FILL);
             if (c.stick) {
                 canvas.drawCircle(c.x + c.kx * c.r * 0.6f, c.y + c.ky * c.r * 0.6f, c.r * 0.4f, paint);
@@ -134,6 +291,42 @@ final class TouchControls extends View {
                 paint.setTextSize(c.r * (c.label.length() > 3 ? 0.6f : 0.85f));
                 canvas.drawText(c.label, c.x, c.y - (paint.ascent() + paint.descent()) / 2, paint);
             }
+        }
+        if (editing) {
+            paint.setStyle(Paint.Style.FILL);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextSize(Math.max(14, getHeight() * 0.022f));
+            paint.setColor(0xFFFFCF50);
+            if (selected != null) {
+                canvas.drawText(selected.label.isEmpty() ? (selected.stick ? "STICK" : "CONTROL") : selected.label,
+                        selected.x, Math.max(getHeight() * 0.20f, selected.y - selected.r - 12), paint);
+            }
+        }
+    }
+
+    private void drawControlShape(Canvas canvas, Control c) {
+        float r = c.r;
+        Path path = new Path();
+        switch (c.shape) {
+            case 1: // square
+                path.addRect(c.x - r, c.y - r, c.x + r, c.y + r, Path.Direction.CW);
+                canvas.drawPath(path, paint);
+                break;
+            case 2: // triangle
+                path.moveTo(c.x, c.y - r);
+                path.lineTo(c.x + r * 0.92f, c.y + r * 0.78f);
+                path.lineTo(c.x - r * 0.92f, c.y + r * 0.78f);
+                path.close();
+                canvas.drawPath(path, paint);
+                break;
+            case 3: // rectangle
+                path.addRect(c.x - r * 1.35f, c.y - r * 0.75f,
+                        c.x + r * 1.35f, c.y + r * 0.75f, Path.Direction.CW);
+                canvas.drawPath(path, paint);
+                break;
+            default:
+                canvas.drawCircle(c.x, c.y, r, paint);
+                break;
         }
     }
 
@@ -144,8 +337,46 @@ final class TouchControls extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
-        if (!running || !controlsEnabled) {
-            return false; // the touch goes to SDL (the first start's screen)
+        if (editorMode) {
+            int action = e.getActionMasked(), index = e.getActionIndex();
+            if (action == MotionEvent.ACTION_DOWN) {
+                float x = e.getX(index), y = e.getY(index);
+                selected = null;
+                for (Control c : controls) {
+                    if (inside(c, x, y, 1.5f)) {
+                        selected = c;
+                        break;
+                    }
+                }
+                if (selected != null) {
+                    editorPointer = e.getPointerId(index);
+                    editorOffsetX = selected.x - x;
+                    editorOffsetY = selected.y - y;
+                }
+                invalidate();
+                return true;
+            }
+            if (action == MotionEvent.ACTION_MOVE && selected != null && editorPointer >= 0) {
+                int at = e.findPointerIndex(editorPointer);
+                if (at >= 0) {
+                    float margin = selected.r;
+                    selected.x = Math.max(margin, Math.min(getWidth() - margin, e.getX(at) + editorOffsetX));
+                    selected.y = Math.max(margin, Math.min(getHeight() - margin, e.getY(at) + editorOffsetY));
+                    invalidate();
+                }
+                return true;
+            }
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
+                    || action == MotionEvent.ACTION_POINTER_UP) {
+                editorPointer = -1;
+                saveLayout();
+                invalidate();
+                return true;
+            }
+            return true;
+        }
+        if (!running || !controlsEnabled || GameActivity.nativeSettingsOpen()) {
+            return false; // Settings owns the touch; let SDL/ImGui receive it.
         }
         int action = e.getActionMasked(), index = e.getActionIndex();
         boolean lifted = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP;

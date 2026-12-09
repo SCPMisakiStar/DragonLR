@@ -10,11 +10,17 @@ int main(void) {
     PortEnvironment_Reset();
     assert(PortEnvironment_Read(&readback));
     assert(readback.enabled == 0);
+    assert(readback.native_rain_control == 0);
+    assert(readback.native_rain_enabled == 0);
+    assert(readback.native_rain_intensity == 1.0f);
     assert(readback.time_hours == 12.0f);
     assert(readback.weather == PORT_ENV_WEATHER_CLEAR);
 
     memset(&state, 0, sizeof(state));
     state.enabled = 1;
+    state.native_rain_control = -1;
+    state.native_rain_enabled = 2;
+    state.native_rain_intensity = 0.35f;
     state.time_hours = 25.0f;
     state.ambient[0] = 3.0f;
     state.ambient[1] = -1.0f;
@@ -39,6 +45,9 @@ int main(void) {
     assert(PortEnvironment_Set(&state));
     assert(PortEnvironment_Read(&readback));
     assert(readback.enabled == 1);
+    assert(readback.native_rain_control == 1);
+    assert(readback.native_rain_enabled == 1);
+    assert(fabsf(readback.native_rain_intensity - 0.35f) < 0.0001f);
     assert(readback.time_hours == 0.0f);
     assert(readback.ambient[0] == 2.0f);
     assert(readback.ambient[1] == 0.0f);

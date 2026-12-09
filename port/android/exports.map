@@ -1,4 +1,5 @@
 {
   global: Port_AndroidMain;
+          Port_AndroidUiOpen;
   local: *;
 };

@@ -56,7 +56,7 @@ int *PortInput_PadButtons(int player); /* [PORT_PAD_BUTTONS] controller source, 
 int *PortInput_PadSlot(int player);    /* which connected controller: -1 none, 0 = first, ... */
 int *PortInput_OverlayKey(void);       /* the key that opens and closes the settings window (scancode, 0 = none) */
 int *PortInput_OverlayPad(void);       /* the controller button that does (-1 = none; START + SELECT always do) */
-int PortInput_Hotkey(const SDL_Event *ev); /* 1 = the event opens or closes the settings window */
+int PortInput_Hotkey(const SDL_Event *ev); /* 1 = settings window; 2 = independent Start + Select menu */
 void PortInput_Swallow(void);           /* the controller buttons held now are not the game's until they are let go */
 void PortInput_SwallowKeys(void);       /* the same for the bound keys held now */
 int *PortInput_ChatKey(void);           /* the key that opens the online chat's line (scancode, 0 = none) */
@@ -91,6 +91,7 @@ void GsGpu_Vsync(int on); /* gs_gpu.c */
 void GsGl_Vsync(int on);  /* gs_gl.c */
 int Port_Setting(const char *name, int def); /* plat_settings.c */
 void Ui_Toggle(void);
+void Ui_StartSelectToggle(void);
 int Ui_QuitAsk(void); /* Esc outside the window: asks before the game closes. 0 = there is no window to ask in */
 void Ui_Draw(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *target);      /* builds and draws this frame's window */
 void Ui_DrawAgain(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *target); /* the same picture onto another texture */

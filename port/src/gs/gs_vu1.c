@@ -54,7 +54,7 @@ void GsVu1_StateKeep(int restore) {
 }
 
 static unsigned sUnknown[2][128];
-static unsigned sStatRuns, sStatInstr, sStatKicks;
+static unsigned sStatCalls, sStatRuns, sStatInstr, sStatKicks;
 static unsigned sProgSize;
 static unsigned sHle; /* program calls served by shader versions this frame */
 static struct { unsigned size, runs, instr, kicks; } sProg[16]; /* per loaded program, this frame */
@@ -662,6 +662,20 @@ static int hle_program6(void) {
 }
 
 /* MSCAL / MSCALF (addr = instruction address) or MSCNT (addr < 0: continue where the last run stopped). */
+/* The debug environment variables, read once (they were looked up on every VU1 call). */
+static int sVuEnvInit;
+static const char *sVuEnvDump;
+static int sVuEnvCalls, sVuEnvInterp;
+static void vu_env_load(void) {
+    sVuEnvDump = getenv("BT3_VU_DUMP");
+    sVuEnvCalls = getenv("BT3_VU_CALLS") != NULL;
+    sVuEnvInterp = getenv("BT3_VU_INTERP") != NULL;
+    sVuEnvInit = 1;
+}
+static const char *vu_env_dump(void) { if (!sVuEnvInit) vu_env_load(); return sVuEnvDump; }
+static int vu_env_calls(void) { if (!sVuEnvInit) vu_env_load(); return sVuEnvCalls; }
+static int vu_env_interp(void) { if (!sVuEnvInit) vu_env_load(); return sVuEnvInterp; }
+
 void GsVu1_Call(int addr) {
     vu.top = vu.tops;
     vu.itop = vu.itops;
@@ -679,7 +693,8 @@ void GsVu1_Call(int addr) {
            by the rest of the list, which is still walked. */
         return;
     }
-    if (getenv("BT3_VU_DUMP") != NULL && (int)gGsFrame == atoi(getenv("BT3_VU_DUMP")) && sProgSize == 127) {
+    sStatCalls++;
+    if (sProgSize == 127 && vu_env_dump() != NULL && (int)gGsFrame == atoi(vu_env_dump())) {
         static int shown;
         if (shown < 3 && addr < 0) {
             uint32_t q, w[4];
@@ -696,7 +711,7 @@ void GsVu1_Call(int addr) {
             }
         }
     }
-    if (getenv("BT3_VU_CALLS") != NULL) { /* which entry addresses each program is called with (-1 = MSCNT) */
+    if (vu_env_calls()) { /* which entry addresses each program is called with (-1 = MSCNT) */
         static struct { unsigned size; int addr; unsigned n; } seen[64];
         static unsigned total;
         int k;
@@ -711,7 +726,7 @@ void GsVu1_Call(int addr) {
             }
         }
     }
-    if (sProgSize == 399 && GsGpu_Enabled() && getenv("BT3_VU_INTERP") == NULL) {
+    if (sProgSize == 399 && GsGpu_Enabled() && !vu_env_interp()) {
         if (addr >= 0) {          /* MSCALF 0: constants only */
             sP4Batches = 0;
             sHle++;
@@ -729,7 +744,7 @@ void GsVu1_Call(int addr) {
         run(0);
         vu.pc = 21;
     }
-    if (sProgSize == 451 && GsGpu_Enabled() && getenv("BT3_VU_INTERP") == NULL) {
+    if (sProgSize == 451 && GsGpu_Enabled() && !vu_env_interp()) {
         if (addr >= 0) {          /* MSCALF 0: constants to registers only */
             sP6Batches = 0;
             sHle++;
@@ -743,7 +758,7 @@ void GsVu1_Call(int addr) {
         sHle++;
         return;
     }
-    if ((sProgSize == 94 || sProgSize == 104) && GsGpu_Enabled() && getenv("BT3_VU_INTERP") == NULL) {
+    if ((sProgSize == 94 || sProgSize == 104) && GsGpu_Enabled() && !vu_env_interp()) {
         /* MSCALF 0 only loads registers; every MSCNT is one batch */
         if (addr >= 0 || hle_program78(sProgSize == 94 ? 3 : 4)) {
             sHle++;
@@ -752,7 +767,7 @@ void GsVu1_Call(int addr) {
         run(0); /* a batch the shader path cannot take: give the interpreter the registers the setup loads */
         vu.pc = sProgSize == 94 ? 15 : 52;
     }
-    if ((sProgSize == 99 || sProgSize == 101) && GsGpu_Enabled() && getenv("BT3_VU_INTERP") == NULL) {
+    if ((sProgSize == 99 || sProgSize == 101) && GsGpu_Enabled() && !vu_env_interp()) {
         /* MSCALF 0 only loads registers; every MSCNT is one batch */
         if (addr >= 0 || hle_program2()) {
             sHle++;
@@ -761,7 +776,7 @@ void GsVu1_Call(int addr) {
         run(0); /* a batch the shader path cannot take: give the interpreter the registers the setup loads */
         vu.pc = 16;
     }
-    if (sProgSize == 124 && GsGpu_Enabled() && getenv("BT3_VU_INTERP") == NULL) {
+    if (sProgSize == 124 && GsGpu_Enabled() && !vu_env_interp()) {
         /* MSCALF 0 only loads registers; every MSCNT is one batch */
         if (addr >= 0 || hle_program1()) {
             sHle++;
@@ -770,7 +785,7 @@ void GsVu1_Call(int addr) {
         run(0);
         vu.pc = 15;
     }
-    if (sProgSize == 127 && GsGpu_Enabled() && getenv("BT3_VU_INTERP") == NULL) {
+    if (sProgSize == 127 && GsGpu_Enabled() && !vu_env_interp()) {
         /* MSCALF 0 only prepares derived constants (the shader derives them itself); every MSCNT is one batch */
         if (addr >= 0 || hle_program0()) {
             sHle++;
@@ -782,15 +797,25 @@ void GsVu1_Call(int addr) {
 
 void GsVu1_FrameEnd(void) {
     int k, i;
+    int detailed = getenv("BT3_GS_VERBOSE") != NULL;
+    int report = detailed;
+#if defined(BT3_ANDROID)
+    report = 1;
+#endif
 
-    if (getenv("BT3_GS_VERBOSE") != NULL && (gGsFrame < 4 || gGsFrame % 60 == 0)) {
-        fprintf(stderr, "vu1: frame %u: %u interpreted runs, %u instructions, %u kicks; %u calls served by shaders\n", gGsFrame, sStatRuns, sStatInstr, sStatKicks, sHle);
-        for (k = 0; k < 16 && sProg[k].size != 0; k++) {
-            fprintf(stderr, "vu1:   program of %u instructions: %u runs, %u instructions (%u%%), %u kicks\n", sProg[k].size, sProg[k].runs,
-                    sProg[k].instr, sStatInstr ? sProg[k].instr * 100 / sStatInstr : 0, sProg[k].kicks);
+    /* Android always records a compact VU1 summary every 60 frames. The detailed
+       per-program breakdown remains opt-in to avoid flooding the session log. */
+    if (report && (gGsFrame < 4 || gGsFrame % 60 == 0)) {
+        fprintf(stderr, "vu1: frame %u: %u calls, %u interpreted runs, %u instructions, %u kicks; %u calls served by shaders\n",
+                gGsFrame, sStatCalls, sStatRuns, sStatInstr, sStatKicks, sHle);
+        if (detailed) {
+            for (k = 0; k < 16 && sProg[k].size != 0; k++) {
+                fprintf(stderr, "vu1:   program of %u instructions: %u runs, %u instructions (%u%%), %u kicks\n", sProg[k].size, sProg[k].runs,
+                        sProg[k].instr, sStatInstr ? sProg[k].instr * 100 / sStatInstr : 0, sProg[k].kicks);
+            }
         }
     }
-    sStatRuns = sStatInstr = sStatKicks = 0;
+    sStatCalls = sStatRuns = sStatInstr = sStatKicks = 0;
     sHle = 0;
     memset(sProg, 0, sizeof(sProg));
     for (k = 0; k < 2; k++) {

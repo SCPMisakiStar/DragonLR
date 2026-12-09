@@ -36,6 +36,7 @@
 #include "../../third_party/lua/lualib.h"
 #include "environment.h"
 #include "fight_panels.h"
+#include "battle/eft_c.h"
 #include "mods.h"
 
 extern unsigned gPortVBlanks;                     /* plat_stub.c */
@@ -905,6 +906,14 @@ static int l_environment(lua_State *L) {
     lua_getfield(L, table, "enabled");
     if (!lua_isnil(L, -1)) { luaL_checktype(L, -1, LUA_TBOOLEAN); state.enabled = lua_toboolean(L, -1); }
     lua_pop(L, 1);
+    lua_getfield(L, table, "native_rain_control");
+    if (!lua_isnil(L, -1)) { luaL_checktype(L, -1, LUA_TBOOLEAN); state.native_rain_control = lua_toboolean(L, -1); }
+    lua_pop(L, 1);
+    lua_getfield(L, table, "native_rain_enabled");
+    if (!lua_isnil(L, -1)) { luaL_checktype(L, -1, LUA_TBOOLEAN); state.native_rain_enabled = lua_toboolean(L, -1); }
+    lua_pop(L, 1);
+    state.native_rain_intensity = environment_number(L, table, "native_rain_intensity",
+        state.native_rain_enabled ? 1.0f : 0.0f);
     lua_getfield(L, table, "fog");
     if (!lua_isnil(L, -1)) {
         int fog = lua_absindex(L, -1);
@@ -1061,33 +1070,11 @@ static void set_vec(lua_State *L, const char *k, const float *v) {
     lua_setfield(L, -2, k);
 }
 
-static void push_game(lua_State *L, const FpState *fp, const ModsGame *g) {
+/* The fighters table, with everything a side has (the heavy part of the game table: about a hundred fields a side).
+   Built only when a script reads game.fighters (see game_index), from the copy of that blank's state. */
+static void push_fighters(lua_State *L, const FpState *fp, const ModsGame *g) {
     int side, k;
 
-    lua_createtable(L, 0, 8);
-    set_int(L, "frame", gPortVBlanks);
-    {   /* seconds since start, on the host's clock: for animations (game.frame counts the game's blanks) */
-        struct timespec ts;
-        clock_gettime(CLOCK_MONOTONIC, &ts);
-        set_num(L, "time", (double)ts.tv_sec + ts.tv_nsec / 1e9);
-    }
-    set_bool(L, "battle", fp->battle && g->battle);
-    set_bool(L, "battle_panels", fp->battle);
-    set_bool(L, "battle_fighters", g->battle);
-    set_bool(L, "hud_shown", fp->gauges);
-    set_bool(L, "online", Port_NetSession() || Port_NetActive());
-    if (Port_NetSession() || Port_NetActive()) { /* the side this copy plays (1 the host, 2 the one who joined) */
-        extern int Port_NetMe(void);
-        set_int(L, "me", Port_NetMe() + 1);
-    }
-    set_bool(L, "split", g->split);
-    set_bool(L, "swapped", Port_HudSwap());
-    if (fp->battle && fp->timerSet) {
-        lua_createtable(L, 0, 2);
-        set_int(L, "value", fp->timer);
-        set_bool(L, "clock", fp->timerClock);
-        lua_setfield(L, -2, "timer");
-    }
     lua_createtable(L, 2, 0);
     for (side = 0; side < 2 && fp->battle && g->battle; side++) {
         const FpSide *s = &fp->side[side];
@@ -1167,7 +1154,65 @@ static void push_game(lua_State *L, const FpState *fp, const ModsGame *g) {
         lua_setfield(L, -2, "members");
         lua_rawseti(L, -2, side + 1);
     }
-    lua_setfield(L, -2, "fighters");
+}
+
+typedef struct GameSnap { FpState fp; ModsGame g; } GameSnap;
+static GameSnap sSnap[MODS_MAX];
+
+/* game.fighters on first use: built, kept in the table (the next reads do not come here). */
+static int game_index(lua_State *L) {
+    Mod *m;
+    const char *k = lua_type(L, 2) == LUA_TSTRING ? lua_tostring(L, 2) : NULL;
+
+    if (k == NULL || strcmp(k, "fighters") != 0) {
+        return 0;
+    }
+    lua_getallocf(L, (void **)&m);
+    push_fighters(L, &sSnap[m - sMod].fp, &sSnap[m - sMod].g);
+    lua_pushvalue(L, -1);
+    lua_setfield(L, 1, "fighters"); /* (the table has no metatable write guard: a plain set) */
+    return 1;
+}
+
+static void push_game(lua_State *L, const FpState *fp, const ModsGame *g) {
+    int side, k;
+
+    lua_createtable(L, 0, 9);
+    set_int(L, "frame", gPortVBlanks);
+    {   /* seconds since start, on the host's clock: for animations (game.frame counts the game's blanks) */
+        struct timespec ts;
+        clock_gettime(CLOCK_MONOTONIC, &ts);
+        set_num(L, "time", (double)ts.tv_sec + ts.tv_nsec / 1e9);
+    }
+    set_bool(L, "battle", fp->battle && g->battle);
+    if (fp->battle && g->battle) set_int(L, "stage", g->stage);
+    set_bool(L, "battle_panels", fp->battle);
+    set_bool(L, "battle_fighters", g->battle);
+    set_bool(L, "hud_shown", fp->gauges);
+    set_bool(L, "online", Port_NetSession() || Port_NetActive());
+    if (Port_NetSession() || Port_NetActive()) { /* the side this copy plays (1 the host, 2 the one who joined) */
+        extern int Port_NetMe(void);
+        set_int(L, "me", Port_NetMe() + 1);
+    }
+    set_bool(L, "split", g->split);
+    set_bool(L, "swapped", Port_HudSwap());
+    if (fp->battle && fp->timerSet) {
+        lua_createtable(L, 0, 2);
+        set_int(L, "value", fp->timer);
+        set_bool(L, "clock", fp->timerClock);
+        lua_setfield(L, -2, "timer");
+    }
+    {   /* fighters: built when read (game_index); the state of this blank is kept for it */
+        Mod *m;
+        lua_getallocf(L, (void **)&m);
+        sSnap[m - sMod].fp = *fp;
+        sSnap[m - sMod].g = *g;
+        if (luaL_newmetatable(L, "bt3.game")) {
+            lua_pushcfunction(L, game_index);
+            lua_setfield(L, -2, "__index");
+        }
+        lua_setmetatable(L, -2);
+    }
 }
 
 /* ------------------------------------------------------------------------------------------------ loading */
@@ -1602,7 +1647,53 @@ static void push_last_game(int i) {
     }
 }
 
+/* Ruined Earth owns the original 3D rain task. Other stages may use only the cached
+   Ruined Earth rain instance; stage-native snow/ash remains under the game's control. */
+static void native_weather_tick(const ModsGame *game) {
+    PortEnvironmentState state;
+
+    if (game == NULL || !game->battle) {
+        return;
+    }
+    if (Port_NetSession() || Port_NetActive()) {
+        EftWeather_SetRainIntensity(game->stage == 0x0F ? 1.0f : 0.0f);
+        return;
+    }
+    if (!PortEnvironment_Read(&state)) {
+        return;
+    }
+    if (game->stage == 0x0F) {
+        EftWeather_SetRainIntensity(state.native_rain_control ? state.native_rain_intensity : 1.0f);
+    } else {
+        EftWeather_SetRainIntensity(state.native_rain_control ? state.native_rain_intensity : 0.0f);
+    }
+}
+static void mods_tick_body(void);
+
+/* Mods_Tick with its cost measured: average and worst, in ms, every 300 blanks that ran a script. */
 void Mods_Tick(void) {
+    static double sum, worst;
+    static int n;
+    struct timespec a, b;
+    double ms;
+
+    clock_gettime(CLOCK_MONOTONIC, &a);
+    mods_tick_body();
+    if (sCount == 0) {
+        return;
+    }
+    clock_gettime(CLOCK_MONOTONIC, &b);
+    ms = (double)(b.tv_sec - a.tv_sec) * 1e3 + (double)(b.tv_nsec - a.tv_nsec) / 1e6;
+    sum += ms;
+    worst = ms > worst ? ms : worst;
+    if (++n >= 300) {
+        say(-1, "script time per blank: avg %.3f ms, worst %.2f ms (%d mods)", sum / n, worst, sCount);
+        sum = worst = 0;
+        n = 0;
+    }
+}
+
+static void mods_tick_body(void) {
     FpState fp;
     ModsGame g;
     int i;
@@ -1617,6 +1708,9 @@ void Mods_Tick(void) {
         settings_save();
     }
     if (sCount == 0) {
+        if (PortMods_Read(&g)) {
+            native_weather_tick(&g);
+        }
         if (sHud.count != 0 || sHide != 0 || memcmp(&sLook, &kLookNone, sizeof(sLook)) != 0) { /* (the last mod gone: its shapes and look too) */
             hud_begin();
             hud_publish();
@@ -1626,7 +1720,10 @@ void Mods_Tick(void) {
     if (!PortPanels_Read(&fp)) {
         memset(&fp, 0, sizeof(fp));
     }
-    PortMods_Read(&g);
+    if (!PortMods_Read(&g)) {
+        memset(&g, 0, sizeof(g));
+        g.stage = -1;
+    }
     hud_begin();
     for (i = 0; i < sCount; i++) {
         lua_State *L = sMod[i].L;
@@ -1651,6 +1748,7 @@ void Mods_Tick(void) {
         lua_settop(L, 0);
     }
     hud_publish();
+    native_weather_tick(&g);
 }
 
 int Mods_WantCamera(void) {
