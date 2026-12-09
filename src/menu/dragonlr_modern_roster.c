@@ -39,8 +39,9 @@ extern int Port_StageBufSize(void);
 extern unsigned Port_GameBigAlloc(int size);
 #endif
 
-/* Diagnostic build: load and initialize the stage, but do not update or draw it. */
+/* Diagnostic build: load the stage file only; skip stage initialization, update and draw. */
 #define DRAGONLR_PREVIEW_TEST_DISABLE_STAGE 0
+#define DRAGONLR_PREVIEW_TEST_DISABLE_STAGE_INIT 1
 #define DRAGONLR_PREVIEW_TEST_DISABLE_STAGE_UPDATE 1
 #define DRAGONLR_PREVIEW_TEST_DISABLE_STAGE_DRAW 1
 
@@ -98,6 +99,7 @@ typedef struct DragonLRRosterPreview {
     s32 stageId;
     void *stageFile;
     s32 stageLoading;
+    s32 stageLoaded;
     s32 stageReady;
     s32 initialized;
 } DragonLRRosterPreview;
@@ -123,6 +125,7 @@ static void DragonLRRosterPreview_ReleaseStage(void) {
     DragonLRRosterPreview_StageRes()->stage = NULL;
     sRosterPreview.stageFile = NULL;
     sRosterPreview.stageLoading = 0;
+    sRosterPreview.stageLoaded = 0;
     sRosterPreview.stageReady = 0;
 }
 
@@ -526,7 +529,7 @@ void DragonLRModernRoster_PreviewUpdate(void) {
 
 #if !DRAGONLR_PREVIEW_TEST_DISABLE_STAGE
     /* Queue the selected stage as a protected read: menu portrait loads may cancel ordinary requests. */
-    if (sRosterPreview.stageId >= 0 && !sRosterPreview.stageReady && !sRosterPreview.stageLoading) {
+    if (sRosterPreview.stageId >= 0 && !sRosterPreview.stageLoaded && !sRosterPreview.stageLoading) {
         s32 file = DRAGONLR_PREVIEW_STAGE_FILE(sRosterPreview.stageId);
 #ifdef PORT
         s32 size = Port_StageBufSize();
@@ -559,13 +562,18 @@ void DragonLRModernRoster_PreviewUpdate(void) {
     }
 #if !DRAGONLR_PREVIEW_TEST_DISABLE_STAGE
     if (sRosterPreview.stageLoading && requestsDone) {
+#if !DRAGONLR_PREVIEW_TEST_DISABLE_STAGE_INIT
         DragonLRRosterPreview_StageRes()->stage = sRosterPreview.stageFile;
         StgModel_InitStage();
         /* Match the original menu viewer: show the stage without playing its ambient sound. */
         StgAmb_Term();
         StgFx_Init();
-        sRosterPreview.stageLoading = 0;
         sRosterPreview.stageReady = 1;
+#else
+        /* Diagnostic: retain the completed file buffer, but do not publish or initialize it. */
+        sRosterPreview.stageLoaded = 1;
+#endif
+        sRosterPreview.stageLoading = 0;
     }
 #endif
 
