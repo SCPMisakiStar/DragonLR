@@ -388,6 +388,7 @@ void BtlObj_AddSway(BObj *obj, f32 add, f32 max);
 void BtlObj_SetMoveVec(BObj *obj, Vec4 *v);
 void BtlObj_InitChains(BObj *obj);
 void BtlObj_UpdateChains(BObj *obj);
+void BtlObj_SetChainWindOverride(Vec4 *wind);
 f32 BtlObj_ChaosRand(BObj *obj);
 f32 BObjChainB_WrapAngle(f32 a);
 void BObjChainB_Step(BObj *obj, BObjLink *link, Mtx44 *parent, Mtx44 *out);

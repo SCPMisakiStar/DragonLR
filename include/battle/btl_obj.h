@@ -395,6 +395,7 @@ void BtlObj_UpdateView(BtlObj *obj);
 void BtlObj_BuildDrawList(BtlObjDrawList *list, s32 view);
 void BtlObj_UpdateAll(void);
 void BtlObj_UpdateVisibility(s32 view);
+void BtlObj_UpdatePreviewVisibility(void);
 void BtlObj_FinishVisibility(s32 split);
 void BtlObj_FillAlphaRow(u8 *table, BtlObj *obj);
 void BtlObj_InitDraw(void);
@@ -422,6 +423,7 @@ s32 BtlRes_PreloadChara(s32 model, s32 anim0, s32 anim1);
 void BtlRes_PreloadComplete(s32 number);
 void BtlRes_CommitReload2(void);
 void BtlRes_LoadSingle(s32 fromHeap, BtlResSlot *slot, s32 model);
+void BtlRes_LoadSingleProtected(s32 fromHeap, BtlResSlot *slot, s32 model);
 void BtlRes_FreeSingle(BtlResSlot *slot);
 
 #endif

@@ -46,6 +46,27 @@ extern void Vec3_RotateY(Vec4 *dst, Vec4 *src, f32 angle);
 /* Named "light direction" in stg_b.c; the chains use it as a wind vector whose w is the strength. */
 extern s32 BtlStage_GetLightDir(Vec4 *out);
 
+/* A scoped wind source for stage-less character previews. */
+static s32 sBtlObjChainWindOverride;
+static Vec4 sBtlObjChainWind;
+
+void BtlObj_SetChainWindOverride(Vec4 *wind) {
+    if (wind == NULL) {
+        sBtlObjChainWindOverride = 0;
+        return;
+    }
+    Vec4_Copy(&sBtlObjChainWind, wind);
+    sBtlObjChainWindOverride = 1;
+}
+
+static void BtlObj_GetChainWind(Vec4 *out) {
+    if (sBtlObjChainWindOverride) {
+        Vec4_Copy(out, &sBtlObjChainWind);
+    } else {
+        BtlStage_GetLightDir(out);
+    }
+}
+
 /* Written by BtlObj_InitChains (0.1, 0, 0, 0); no reader found. */
 extern Vec4 D_003337D0;
 
@@ -232,7 +253,7 @@ void BObjChainB_Step(BObj *obj, BObjLink *link, Mtx44 *parent, Mtx44 *out) {
         Vec4_SetZero(&vel);
     }
     Vec4_Sub(&pull, &pull, &vel);
-    BtlStage_GetLightDir(&wind);
+    BtlObj_GetChainWind(&wind);
     len = Vec3_Length(&wind);
     if (0.001f < len) {
         force.x = wind.x / len * wind.w * 0.2f;
@@ -592,7 +613,7 @@ void BObjChainA_Step(BObj *obj, BObjLink *link, Mtx44 *parent, Mtx44 *out) {
         Vec4_SetZero(&vel);
     }
     Vec4_Sub(&pull, &pull, &vel);
-    BtlStage_GetLightDir(&wind);
+    BtlObj_GetChainWind(&wind);
     len = Vec3_Length(&wind);
     if (eps < len) {
         force.x = wind.x / len * wind.w * rate;
