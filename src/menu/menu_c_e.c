@@ -2303,6 +2303,13 @@ s32 CharSel_Run(s32 section) {
             CharSel_Input(&result);
         }
     }
+#ifdef PORT
+    /* Tear down the preview before Battle_ClearWork / BattleSetup_Finish take ownership of battle resources. */
+    if (previewReady) {
+        DragonLRModernRoster_PreviewTerm();
+    }
+    sPortModernPreviewActive = 0;
+#endif
     if (result != 0) {
         s32 flag[2] = { 1, 1 };
         s32 mode;
@@ -2393,12 +2400,6 @@ s32 CharSel_Run(s32 section) {
         }
         BattleSetup_Finish();
     }
-#ifdef PORT
-    if (previewReady) {
-        DragonLRModernRoster_PreviewTerm();
-    }
-    sPortModernPreviewActive = 0;
-#endif
     CharSel_Term();
     Dma_ResetBuffers();
     return result;
