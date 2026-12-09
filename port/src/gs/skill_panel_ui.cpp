@@ -18,7 +18,8 @@
 #include "ui.h"
 #include "skill_panel_layout.h"
 
-extern "C" int Port_HudSwap(void);   // gs/net.c
+extern "C" int Port_HudSwap(void);
+extern "C" int Port_GameplayModern(void);   // gs/net.c
 extern "C" int Port_NetActive(void);
 extern "C" int Port_NetSession(void);
 extern "C" int Port_NetMe(void);     // this copy's side, 0 or 1
@@ -34,14 +35,14 @@ static FlameStyle sStyle;
 static int sFxOn = 1;
 static double sLast = -1.0;
 
-// Settings (read once): skill_panel (1), skill_panel_size (percent, 100), skill_panel_always (0), skill_panel_buttons (1).
+// Gameplay modern owns whether the panel is shown; these settings customize its size, trigger and appearance.
 // The Ultimate's effect: skill_panel_fx (1; 0 = off), skill_panel_fx_quality (0 light, 1 full; by default light on
 // Android), and as percentages of the designed values skill_panel_fx_length, _speed, _intensity (100 each).
 // The colours, the times and the shape are in skill_panel_layout.h (flame_style).
 static int sOn = -1, sSize = 100, sAlways, sButtons = 1;
 static bool enabled(void) {
     if (sOn < 0) {
-        sOn = Port_Setting("skill_panel", 1) != 0;
+        sOn = Port_GameplayModern() != 0;
         sSize = Port_Setting("skill_panel_size", 100);
         sSize = sSize < 50 ? 50 : sSize > 150 ? 150 : sSize;
         sAlways = Port_Setting("skill_panel_always", 0) != 0;

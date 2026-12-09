@@ -26,6 +26,7 @@
 #include "modern_hud_layout.h"
 
 extern "C" int Port_HudSwap(void);
+extern "C" int Port_GameplayModern(void);
 extern "C" void Port_SettingSave(const char *name, int value);
 extern "C" void Port_SettingsWrite(void);
 extern "C" void Port_ModernHudChanged(void);               // fight_panels.c: the mask is worked out again at the next blank
@@ -45,12 +46,12 @@ using namespace modernhud;
 static const float kBases[] = {16.0f, 24.0f, 32.0f, 48.0f, 64.0f, 96.0f, 128.0f};
 static bool sWarm;
 
-// Settings (read once, written by ModernHud_Settings): modern_hud (0: off), modern_hud_opacity (30..100), modern_hud_timer (1),
+// Gameplay modern owns the Modern HUD; the remaining settings only customize its appearance: opacity (30..100), timer (1),
 // modern_hud_combo (1), modern_hud_portraits (1).
-static int sOn = -1, sOpacity = 100, sTimer = 1, sCombo = 1, sPortraits = 1;
+static int sLoaded, sOpacity = 100, sTimer = 1, sCombo = 1, sPortraits = 1;
 static void load(void) {
-    if (sOn < 0) {
-        sOn = Port_Setting("modern_hud", 0) != 0;
+    if (!sLoaded) {
+        sLoaded = 1;
         sOpacity = Port_Setting("modern_hud_opacity", 100);
         sOpacity = sOpacity < 30 ? 30 : sOpacity > 100 ? 100 : sOpacity;
         sTimer = Port_Setting("modern_hud_timer", 1) != 0;
@@ -240,7 +241,7 @@ static void labels(Labels *lb) {
 // Does it have something to show (ui.cpp builds a frame for it: without this it would never be drawn).
 bool ModernHud_Active(void) {
     load();
-    if (!sOn) {
+    if (!Port_GameplayModern()) {
         return false;
     }
     if (!PortPanels_Read(&sSt)) {
@@ -251,7 +252,7 @@ bool ModernHud_Active(void) {
 
 void ModernHud_Draw(void) {
     load();
-    if (!sOn || gUiPresentW <= 0 || gUiPresentH <= 0 || !PortPanels_Read(&sSt)) {
+    if (!Port_GameplayModern() || gUiPresentW <= 0 || gUiPresentH <= 0 || !PortPanels_Read(&sSt)) {
         return;
     }
     ImSink s;
@@ -271,49 +272,33 @@ void ModernHud_Draw(void) {
     s.dl->PopClipRect();
 }
 
-// The settings window's Video tab (ui.cpp, below "Side bars"): the Modern HUD's options.
+// Gameplay modern enables the Modern HUD; these settings only customize its appearance.
 void ModernHud_Settings(void) {
     load();
-    bool changed = false;
-    bool on = sOn != 0;
-    if (ImGui::Checkbox("Modern HUD", &on)) {
-        sOn = on;
-        Port_SettingSave("modern_hud", sOn);
-        changed = true;
-    }
-    ImGui::SetItemTooltip("Draw a fight's gauges, faces, timer and combo counter anew, at the screen's resolution,\n"
-                          "in place of the game's own. Announcements and technique names stay the game's.");
-    ImGui::BeginDisabled(!on);
+    ImGui::TextDisabled("Modern HUD follows Gameplay modern.");
     ImGui::Indent();
     int op = sOpacity;
     if (ImGui::SliderInt("Opacity", &op, 30, 100, "%d%%")) {
         sOpacity = (op + 2) / 5 * 5;
         sOpacity = sOpacity < 30 ? 30 : sOpacity > 100 ? 100 : sOpacity;
         Port_SettingSave("modern_hud_opacity", sOpacity);
-        changed = true;
+        Port_SettingsWrite();
     }
     bool t = sTimer != 0, c = sCombo != 0, p = sPortraits != 0;
     if (ImGui::Checkbox("Draw the timer", &t)) {
         sTimer = t;
         Port_SettingSave("modern_hud_timer", sTimer);
-        changed = true;
+        Port_SettingsWrite();
     }
-    ImGui::SetItemTooltip("Off: the game's own timer stays.");
     if (ImGui::Checkbox("Draw the combo counter", &c)) {
         sCombo = c;
         Port_SettingSave("modern_hud_combo", sCombo);
-        changed = true;
+        Port_SettingsWrite();
     }
-    ImGui::SetItemTooltip("Off: the game's own counter and messages stay.");
     if (ImGui::Checkbox("Draw the portraits", &p)) {
         sPortraits = p;
         Port_SettingSave("modern_hud_portraits", sPortraits);
-        changed = true;
+        Port_SettingsWrite();
     }
     ImGui::Unindent();
-    ImGui::EndDisabled();
-    if (changed) {
-        Port_SettingsWrite();
-        Port_ModernHudChanged();
-    }
 }
