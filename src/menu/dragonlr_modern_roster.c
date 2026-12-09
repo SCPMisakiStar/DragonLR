@@ -16,11 +16,35 @@
 #include "battle/orbit_cam.h"
 #include "battle/view_a.h"
 #include "sys/file.h"
+#include "sys/common.h"
+#include "sys/heap.h"
 #include "sys/gfx.h"
 #include "sys/gfx_ot.h"
 
 extern void *memset(void *dst, s32 c, u32 n);
 extern void BtlObjDraw_Draw(void);
+extern void StgModel_InitStage(void);
+extern void StgModel_UpdateAnims(void);
+extern void StgModel_Cull(void *view);
+extern void StgModel_Draw(void *view);
+extern void BtlStage_Term(void);
+extern void StgAmb_Term(void);
+extern void *gBtlCamView;
+
+/* BattleRes.stage is at gCommonRes + 0x24; the preview owns this pointer until teardown. */
+typedef struct DragonLRPreviewStageRes {
+    u8 unk0[0x24];
+    void *stage;
+} DragonLRPreviewStageRes;
+
+#define DRAGONLR_PREVIEW_STAGE_RANDOM 0x23
+#define DRAGONLR_PREVIEW_STAGE_FILE_BASE 0x171
+#ifdef PORT
+#define DRAGONLR_PREVIEW_ADDED_STAGE_FILE(stage) (0xD48 + 70000 + ((stage) - 0x24))
+#define DRAGONLR_PREVIEW_STAGE_FILE(stage) ((stage) >= 0x24 ? DRAGONLR_PREVIEW_ADDED_STAGE_FILE(stage) : (stage) + DRAGONLR_PREVIEW_STAGE_FILE_BASE)
+#else
+#define DRAGONLR_PREVIEW_STAGE_FILE(stage) ((stage) + DRAGONLR_PREVIEW_STAGE_FILE_BASE)
+#endif
 
 #define DRAGONLR_PREVIEW_PLAYERS 2
 #define DRAGONLR_PREVIEW_SLOTS 2
@@ -58,10 +82,50 @@ typedef struct DragonLRRosterPreview {
     s32 split;
     s32 cameraReady;
     s32 cameraChara;
+    s32 stageId;
+    void *stageFile;
+    s32 stageLoading;
+    s32 stageReady;
     s32 initialized;
 } DragonLRRosterPreview;
 
 static DragonLRRosterPreview sRosterPreview;
+
+static DragonLRPreviewStageRes *DragonLRRosterPreview_StageRes(void) {
+    return (DragonLRPreviewStageRes *)gCommonRes;
+}
+
+/* Ends the current stage before its file buffer is released. */
+static void DragonLRRosterPreview_ReleaseStage(void) {
+    if (sRosterPreview.stageFile != NULL && sRosterPreview.stageLoading) {
+        File_CancelProtectedRequest(sRosterPreview.stageFile);
+    }
+    if (sRosterPreview.stageReady) {
+        BtlStage_Term();
+    }
+    if (sRosterPreview.stageFile != NULL) {
+        Heap_Free(sRosterPreview.stageFile);
+    }
+    DragonLRRosterPreview_StageRes()->stage = NULL;
+    sRosterPreview.stageFile = NULL;
+    sRosterPreview.stageLoading = 0;
+    sRosterPreview.stageReady = 0;
+}
+
+/* The menu supplies the real stage id; 0x23 is the random entry, not a model file. */
+void DragonLRModernRoster_PreviewSetStage(s32 stage) {
+    if (!sRosterPreview.initialized) {
+        return;
+    }
+    if (stage == DRAGONLR_PREVIEW_STAGE_RANDOM || stage < 0) {
+        stage = -1;
+    }
+    if (sRosterPreview.stageId == stage) {
+        return;
+    }
+    DragonLRRosterPreview_ReleaseStage();
+    sRosterPreview.stageId = stage;
+}
 
 static s32 DragonLRRosterPreview_Same(const DragonLRRosterPreviewPlayer *player,
                                       const DragonLRRosterPreviewSlot *slot) {
@@ -331,6 +395,7 @@ s32 DragonLRModernRoster_PreviewInit(void) {
 
     memset(&sRosterPreview, 0, sizeof(sRosterPreview));
     sRosterPreview.cameraChara = -1;
+    sRosterPreview.stageId = -1;
     for (i = 0; i < DRAGONLR_PREVIEW_PLAYERS; i++) {
         sRosterPreview.player[i].current = -1;
         sRosterPreview.player[i].pending = -1;
@@ -440,9 +505,26 @@ void DragonLRModernRoster_PreviewUpdate(void) {
         }
     }
 
-    /* Advance the shared file queue once here; File_CancelRequests preserves protected model reads. */
+    /* Queue the selected stage as a protected read: menu portrait loads may cancel ordinary requests. */
+    if (sRosterPreview.stageId >= 0 && !sRosterPreview.stageReady && !sRosterPreview.stageLoading) {
+        sRosterPreview.stageFile = File_RequestProtected(DRAGONLR_PREVIEW_STAGE_FILE(sRosterPreview.stageId), NULL);
+        sRosterPreview.stageLoading = 1;
+    }
+    if (sRosterPreview.stageLoading) {
+        any = 1;
+    }
+
+    /* Advance the shared file queue once here; File_CancelRequests preserves protected preview reads. */
     if (any) {
         requestsDone = File_UpdateRequests();
+    }
+    if (sRosterPreview.stageLoading && requestsDone) {
+        DragonLRRosterPreview_StageRes()->stage = sRosterPreview.stageFile;
+        StgModel_InitStage();
+        /* Match the original menu viewer: show the stage without playing its ambient sound. */
+        StgAmb_Term();
+        sRosterPreview.stageLoading = 0;
+        sRosterPreview.stageReady = 1;
     }
 
     for (i = 0; i < DRAGONLR_PREVIEW_PLAYERS; i++) {
@@ -475,6 +557,9 @@ void DragonLRModernRoster_PreviewUpdate(void) {
         Vec4 previewWind = { 0.35f, 0.0f, 0.94f, 0.35f };
 
         OrbitCam_Update(1);
+        if (sRosterPreview.stageReady) {
+            StgModel_UpdateAnims();
+        }
         BtlObj_SetChainWindOverride(&previewWind);
         for (i = 0; i < DRAGONLR_PREVIEW_PLAYERS; i++) {
             DragonLRRosterPreviewPlayer *player = &sRosterPreview.player[i];
@@ -494,7 +579,12 @@ void DragonLRModernRoster_PreviewDraw(void) {
         return;
     }
 
-    /* Match the battle fighter pass: collect model draws, then flush the order table. */
+    /* Match the battle draw order: stage first, then the two preview fighters. */
+    if (sRosterPreview.stageReady) {
+        Gfx_MarkPass(1);
+        StgModel_Cull(gBtlCamView);
+        StgModel_Draw(gBtlCamView);
+    }
     Gfx_MarkPass(2);
     BtlObjDraw_Draw();
     Gfx_MarkPass(4);
@@ -565,6 +655,9 @@ void DragonLRModernRoster_PreviewTerm(void) {
     if (!sRosterPreview.initialized) {
         return;
     }
+
+    /* Free the stage before tearing down the shared object and camera systems. */
+    DragonLRRosterPreview_ReleaseStage();
 
     /* FreeSlot cancels each preview-owned protected read before releasing its buffer. */
     for (i = 0; i < DRAGONLR_PREVIEW_PLAYERS; i++) {
