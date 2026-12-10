@@ -84,11 +84,21 @@ func _setup_control_palette() -> void:
 		control_type.add_item(key)
 
 func _seed_profiles() -> void:
-	if not profiles.is_empty():
-		return
-	profiles["DualShock 1"] = _make_dualshock_profile(false)
-	profiles["DualShock 2"] = _make_dualshock_profile(false)
-	profiles["DualShock 4"] = _make_dualshock_profile(true)
+	var presets := {
+		"DragonLR Style": {"fill":"#173B2D", "border":"#4FE39A", "pressed":"#2A8C61", "text":"#E8FFF3", "opacity":0.72, "border_width":3.0, "shape":"circle"},
+		"DualShock clásico": {"fill":"#263246", "border":"#A8B7CB", "pressed":"#4B607A", "text":"#F4F6FA", "opacity":0.55, "border_width":2.0, "shape":"circle"},
+		"Minimalista": {"fill":"#101318", "border":"#E4E8EF", "pressed":"#303946", "text":"#FFFFFF", "opacity":0.38, "border_width":1.5, "shape":"rounded"}
+	}
+	for preset in presets:
+		if not themes.has(preset):
+			themes[preset] = presets[preset].duplicate(true)
+	if profiles.is_empty():
+		profiles["DualShock 1"] = _make_dualshock_profile(false)
+		profiles["DualShock 2"] = _make_dualshock_profile(false)
+		profiles["DualShock 4"] = _make_dualshock_profile(true)
+		profiles["DragonLR Style"] = _make_dualshock_profile(true)
+	if not themes.has("DragonLR Style"):
+		themes["DragonLR Style"] = presets["DragonLR Style"].duplicate(true)
 
 func _make_dualshock_profile(modern: bool) -> Array:
 	var layout: Array = []
@@ -124,12 +134,14 @@ func _refresh_profile_list() -> void:
 	var index := profiles.keys().find(active_profile)
 	if index >= 0:
 		profile_select.select(index)
+	_sync_theme_editor()
 
 func _on_profile_selected(index: int) -> void:
 	if index < 0 or index >= profile_select.item_count:
 		return
 	_capture_canvas()
 	active_profile = profile_select.get_item_text(index)
+	_sync_theme_editor()
 	_refresh_canvas()
 
 func _refresh_canvas() -> void:
@@ -154,6 +166,7 @@ func _create_control_node(item: Dictionary) -> void:
 	button.set_meta("kind", item.kind)
 	button.set_meta("action", item.action)
 	canvas.add_child(button)
+	_apply_theme_to_button(button)
 	button.gui_input.connect(_on_control_gui_input.bind(button))
 	button.pressed.connect(_select_control.bind(button))
 
@@ -252,6 +265,8 @@ func _create_profile() -> void:
 	_capture_canvas()
 	profiles[name] = profiles[active_profile].duplicate(true)
 	active_profile = name
+	if not themes.has(name):
+		themes[name] = _active_theme().duplicate(true)
 	profile_name.clear()
 	_refresh_profile_list()
 	_refresh_canvas()
@@ -269,7 +284,7 @@ func _save_profiles() -> void:
 	if file == null:
 		selected_info.text = "No se pudo guardar el archivo de perfiles."
 		return
-	file.store_string(JSON.stringify({"version":1, "profiles":profiles}, "\t"))
+	file.store_string(JSON.stringify({"version":2, "profiles":profiles, "themes":themes}, "\t"))
 	file.close()
 	selected_info.text = "Perfiles guardados en " + PROFILE_FILE
 
@@ -283,6 +298,8 @@ func _load_profiles() -> void:
 	file.close()
 	if parsed is Dictionary and parsed.get("profiles") is Dictionary:
 		profiles = parsed.profiles
+		if parsed.get("themes") is Dictionary:
+			themes = parsed.themes
 
 func _update_selected_info() -> void:
 	if selected_button == null or not is_instance_valid(selected_button):
