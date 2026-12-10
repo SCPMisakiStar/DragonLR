@@ -217,6 +217,27 @@ func open_install_log() -> bool:
 		return false
 	return OS.shell_open(path) == OK
 
+func get_available_ui_languages() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	if not can_use_desktop_files():
+		return result
+	var directory := get_game_root().path_join("gamedata/translations/ui")
+	if not DirAccess.dir_exists_absolute(directory):
+		return result
+	var files := DirAccess.get_files_at(directory)
+	files.sort()
+	for filename in files:
+		if not filename.to_lower().ends_with(".json"):
+			continue
+		var parsed = JSON.parse_string(FileAccess.get_file_as_string(directory.path_join(filename)))
+		if typeof(parsed) != TYPE_DICTIONARY:
+			continue
+		var locale := str(parsed.get("locale", ""))
+		var display_name := str(parsed.get("name", ""))
+		if not locale.is_empty() and not display_name.is_empty() and parsed.has("labels"):
+			result.append({"locale": locale, "name": display_name})
+	return result
+
 func get_debug_report() -> String:
 	var state := get_library_state()
 	return "DRAGONLR LAUNCHER · DIAGNÓSTICO\nPlataforma: %s\nGodot: %s\nRaíz detectada: %s\nInstalación lista: %s\nArchivo de ajustes: %s\nPuente Android: pendiente\n" % [
