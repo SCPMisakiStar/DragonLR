@@ -172,7 +172,6 @@ func _show_library() -> void:
 			_add_action("INICIAR JUEGO", _launch_selected_game)
 		else:
 			_add_action("ABRIR ASISTENTE DE INSTALACIÓN", _show_install_wizard)
-		if LauncherRuntimeService.can_use_desktop_files():
 		_add_action("ABRIR CARPETA DEL JUEGO", func(): LauncherKernel.dispatch_action("system.open_folder", {}))
 		_add_action("ABRIR REGISTRO DE INSTALACIÓN", func(): LauncherKernel.dispatch_action("system.open_log", {}))
 	else:
@@ -564,7 +563,8 @@ func _show_debug() -> void:
 		DisplayServer.clipboard_set(LauncherRuntimeService.get_debug_report())
 		_add_note("Informe copiado al portapapeles.", true)
 	)
-	_add_action("ABRIR CARPETA DEL JUEGO", func(): LauncherKernel.dispatch_action("system.open_folder", {}))
+	if LauncherRuntimeService.can_use_desktop_files():
+		_add_action("ABRIR CARPETA DEL JUEGO", func(): LauncherKernel.dispatch_action("system.open_folder", {}))
 
 func _show_section(title: String, description: String) -> void:
 	current_section = title
