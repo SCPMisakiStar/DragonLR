@@ -48,7 +48,9 @@ extern int Port_FilePath(int ptid, int flid, const char *fname, char *out, int s
 #define CHARA_MAX 0xA1 /* the grid's marker cells and up are not characters */
 
 /* include/battle/btl_char_member.h: BtlMemberChr */
+#define CHR_PAD 0x004
 #define CHR_ACTIVE 0x994
+#define CHR_SWITCH_GAUGE 0x99C
 #define CHR_MEMBER_COUNT 0x998
 #define CHR_SWITCH_TARGET 0x9A0
 #define CHR_MEMBERS 0x9A4
@@ -67,6 +69,7 @@ extern int BtlAct_GetCurrent(void GAME_PTR chr);
 extern int BtlInput_IsHeld(void GAME_PTR chr, unsigned mask);
 extern int BattleSide_IsCpu(int side); /* (a side's control word: 2 the computer; read only) */
 extern int Port_GameplayModern(void); /* plat_settings.c: optional modern control layout */
+extern int Port_ModernTeamSelectorOpen(int pad); /* battle input: physical L1 + R2 chord */
 extern int BtlSuper_GetKiCost(void GAME_PTR chr, int slot);
 extern int BtlSkill_GetBlastCost(void GAME_PTR chr, int slot);
 extern void GAME_PTR BtlChar_GetObj(void GAME_PTR chr);
@@ -173,6 +176,8 @@ static void read_side(FpState *st, int side) {
     }
     s->active = rd(chr, CHR_ACTIVE);
     s->count = rd(chr, CHR_MEMBER_COUNT);
+    s->switchGauge = rd(chr, CHR_SWITCH_GAUGE);
+    s->selectorOpen = Port_GameplayModern() && Port_ModernTeamSelectorOpen(rd(chr, CHR_PAD));
     if (s->count < 1 || s->count > FP_MEMBERS || s->active < 0 || s->active >= s->count) {
         return;
     }
