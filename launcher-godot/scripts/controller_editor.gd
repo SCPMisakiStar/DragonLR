@@ -93,13 +93,14 @@ func _make_dualshock_profile(modern: bool) -> Array:
 	layout.append(_entry("R1", 0.70, 0.10))
 	layout.append(_entry("L2", 0.25, 0.22))
 	layout.append(_entry("R2", 0.70, 0.22))
-	layout.append(_entry("SELECT / SHARE", 0.42, 0.38))
-	layout.append(_entry("START", 0.56, 0.38))
 	if modern:
-		layout.append(_entry("SHARE", 0.40, 0.38))
-		layout.append(_entry("OPTIONS", 0.58, 0.38))
+		layout.append(_entry("SHARE", 0.36, 0.38))
+		layout.append(_entry("OPTIONS", 0.62, 0.38))
 		layout.append(_entry("BOTÓN PS", 0.49, 0.50))
 		layout.append(_entry("TOUCHPAD", 0.49, 0.18))
+	else:
+		layout.append(_entry("SELECT / SHARE", 0.42, 0.38))
+		layout.append(_entry("START", 0.56, 0.38))
 	return layout
 
 func _entry(kind: String, x: float, y: float) -> Dictionary:
@@ -169,7 +170,8 @@ func _on_control_gui_input(event: InputEvent, button: Button) -> void:
 func _begin_drag(button: Button, pointer_position: Vector2) -> void:
 	selected_button = button
 	is_dragging = true
-	drag_offset = pointer_position - button.global_position
+	var local_pointer := canvas.get_global_transform().affine_inverse() * pointer_position
+	drag_offset = local_pointer - button.position
 	_update_selected_info()
 
 func _move_drag(button: Button, pointer_position: Vector2) -> void:
