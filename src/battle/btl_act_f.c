@@ -110,7 +110,7 @@ extern s32 BtlMember_SpendKi(BtlSuperChr *chr, s32 amount, s32 force);
 extern s32 BtlMember_Damage(BtlSuperChr *chr, s32 amount, s32 flags);
 extern s32 BtlMember_HasAbility(BtlSuperChr *chr, s32 n);
 extern void BtlChar_ResetLook(BtlCtlChr *chr);
-extern void BtlChar_SavePlacement(BtlSuperChr *chr);
+extern void BtlChar_SavePlacement(BtlCtlChr *chr);
 extern s32 BtlInput_TestAction(BtlSuperChr *chr, s32 id, s32 want);
 extern void BtlChange_RequestChara(s32 player, s32 chara, s32 costume, s32 variant, s32 animChara, s32 unk18,
                                    s32 voiceChara);
@@ -616,7 +616,7 @@ void BtlAct_SuperBeamHandler(BtlSuperChr *chr, s32 phase) {
             aim = 1;
         }
         if (chr->actionFrame == 1 && (chr->work[0] & 1)) {
-            BtlChar_SavePlacement(chr);
+            BtlChar_SavePlacement((BtlCtlChr *)chr);
             BtlAct_SetFormCurrent(chr);
             BtlChange_RequestChara(chr->player, chr->formChara, chr->formCostume, chr->form14, chr->form18,
                                    chr->form1C, chr->form20);
