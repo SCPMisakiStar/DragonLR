@@ -33,6 +33,20 @@ extern size_t Port_FileReadAt(const char *rel, long offset, void *buf, size_t by
 
 static char sPartDir[8][64];
 char gPortMoviePath[512]; /* host path of the movie file opened last */
+
+/* DIAGNOSTIC ONLY (heap / NULL-buffer investigation, branch Selector). Writes one line to stderr.
+   Whether Android includes stderr in its unified log has not yet been verified. Called by src/sys/file.c and
+   src/menu/dragonlr_modern_roster.c with values they read themselves; capped to avoid flooding the log. */
+void Port_DiagLog(const char *what, int a, int b, int c, int heapFree, unsigned heapLargest, int heapUsed, int pending) {
+    static int told;
+
+    if (told >= 400) {
+        return;
+    }
+    told++;
+    fprintf(stderr, "bt3: dragonlr: %s a=%d b=%d c=%d | heap free=%d largest=%u used=%d pending=%d\n",
+            what != NULL ? what : "?", a, b, c, heapFree, heapLargest, heapUsed, pending);
+}
 int Port_FilePath(int ptid, int flid, const char *fname, char *out, int size);
 extern void *Port_LowAlloc(size_t size); /* plat_mem.c */
 extern void Port_LowFree(void *addr);
@@ -217,6 +231,16 @@ int ADXF_ReadNw(void *h, int nsct, void *buf) {
     size_t got;
 
     Port_TestSlow(0, nsct);
+    /* DIAGNOSTIC ONLY: says which file is being read into no buffer at all; the read below goes on exactly as before. */
+    if (f != NULL && (uintptr_t)buf < 0x10000 && nsct > 0) {
+        static int told;
+
+        if (told < 16) {
+            told++;
+            fprintf(stderr, "bt3: dragonlr: ADXF_ReadNw into a NULL/low buffer: %p, %s (%d sectors, at sector %d of %d)\n",
+                    buf, f->rel, (int)nsct, (int)f->posSct, (int)f->sizeSct);
+        }
+    }
     if (nsct > f->sizeSct - f->posSct) {
         nsct = f->sizeSct - f->posSct;
     }

@@ -44,6 +44,15 @@ extern FileReqQueue gFileReq;
 extern char gFileRootDir[];
 extern char gFileDirName[];
 
+#ifdef PORT
+/* DIAGNOSTIC ONLY (heap / NULL-buffer investigation): the port writes the line (plat_file.c Port_DiagLog); the numbers
+   are read here, in the game's own code, from the heap's own getters (heap.c; not in heap.h). */
+extern void Port_DiagLog(const char *what, int a, int b, int c, int heapFree, unsigned heapLargest, int heapUsed, int pending);
+extern s32 Heap_GetFreeSize(void);
+extern u32 Heap_GetLargestFree(void);
+extern s32 Heap_GetUsedSize(void);
+#endif
+
 /* Unused stub that returns 0. */
 s32 File_Stub264A50(void) {
     return 0;
@@ -368,11 +377,26 @@ static void *File_RequestInternal(s32 id, void *buf, s32 requestFlags) {
     dst = buf;
     if (buf == NULL) {
         dst = Heap_Alloc(sectors * FILE_SECTOR_SIZE, 0x40, 0, HEAP_ANY);
+#ifdef PORT
+        /* DIAGNOSTIC ONLY: the request is queued with this NULL exactly as before. */
+        if (dst == NULL) {
+            Port_DiagLog("heap alloc failed (a=file id, b=bytes, c=protected)", (int)id, (int)(sectors * FILE_SECTOR_SIZE),
+                         (int)((requestFlags & FILE_REQ_PRESERVE) != 0), (int)Heap_GetFreeSize(),
+                         (unsigned)Heap_GetLargestFree(), (int)Heap_GetUsedSize(), (int)File_GetPendingCount());
+        }
+#endif
         flags |= FILE_REQ_OWNS_BUF;
     }
     ADXF_Close(adxf);
 
     req = (FileReq *)List_PopFront(&queue->free);
+#ifdef PORT
+    /* DIAGNOSTIC ONLY: the dereference below happens exactly as before. */
+    if (req == NULL) {
+        Port_DiagLog("file queue has no free entry (a=file id)", (int)id, 0, 0, (int)Heap_GetFreeSize(),
+                     (unsigned)Heap_GetLargestFree(), (int)Heap_GetUsedSize(), (int)File_GetPendingCount());
+    }
+#endif
     req->flags = flags;
     req->id = id;
     req->sectors = sectors;

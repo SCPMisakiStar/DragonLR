@@ -37,6 +37,21 @@ extern void StgAmb_Term(void);
 #ifdef PORT
 extern int Port_StageBufSize(void);
 extern unsigned Port_GameBigAlloc(int size);
+
+/* DIAGNOSTIC ONLY (heap / NULL-buffer investigation): one log line with the heap's state. The port writes it
+   (plat_file.c Port_DiagLog); the numbers come from the heap's own getters (heap.c; not declared in heap.h). */
+extern void Port_DiagLog(const char *what, int a, int b, int c, int heapFree, unsigned heapLargest, int heapUsed, int pending);
+extern s32 Heap_GetFreeSize(void);
+extern u32 Heap_GetLargestFree(void);
+extern s32 Heap_GetUsedSize(void);
+
+static void DragonLRRosterPreview_DiagLog(const char *what, s32 a, s32 b, s32 c) {
+    Port_DiagLog(what, (int)a, (int)b, (int)c, (int)Heap_GetFreeSize(), (unsigned)Heap_GetLargestFree(),
+                 (int)Heap_GetUsedSize(), (int)File_GetPendingCount());
+}
+#define DLR_DIAG(what, a, b, c) DragonLRRosterPreview_DiagLog((what), (a), (b), (c))
+#else
+#define DLR_DIAG(what, a, b, c) ((void)0)
 #endif
 
 /* Diagnostic build: load the stage file only; skip stage initialization, update and draw. */
@@ -209,6 +224,8 @@ static void DragonLRRosterPreview_StartLoad(DragonLRRosterPreviewPlayer *player)
 
     /* This request is protected: the menu may cancel its portrait/stage reads without freeing this model buffer. */
     BtlRes_LoadSingleProtected(1, &slot->resource, file);
+    /* DIAGNOSTIC ONLY (a=file id, b=file size, c=1 if a buffer was obtained). */
+    DLR_DIAG("model request", file, slot->resource.file[0].size, slot->resource.file[0].buf != NULL);
     player->pending = index;
     player->pendingState = 1;
 }
@@ -430,6 +447,7 @@ s32 DragonLRModernRoster_PreviewInit(void) {
         sRosterPreview.player[i].placementValid = 1;
     }
 
+    DLR_DIAG("preview init, before", 0, 0, 0);
     Battle_GetWork()->flags &= ~BATTLE_FLAG_PAUSE;
     /* This preview is rendered inside menu mode, whose normal 2D layout suppresses widescreen projection. */
     Port_ModernPreviewWideSet(1);
@@ -437,6 +455,7 @@ s32 DragonLRModernRoster_PreviewInit(void) {
     BtlObj_SetUnk44FC4(1.0f);
     OrbitCam_Init();
     Ot_Init();
+    DLR_DIAG("preview init, after", 0, 0, 0);
     sRosterPreview.initialized = 1;
     return 1;
 }
@@ -541,6 +560,16 @@ void DragonLRModernRoster_PreviewUpdate(void) {
         }
         if (sRosterPreview.stageFile == NULL) {
             sRosterPreview.stageFile = Heap_Alloc(size, 0x40, 0, HEAP_ANY);
+        }
+        {
+            /* DIAGNOSTIC ONLY (a=bytes asked, b=file id, c=1 if a buffer was obtained). A failed request is retried
+               every frame, so only the first few are logged. */
+            static s32 stageTold;
+
+            if (stageTold < 8) {
+                stageTold++;
+                DLR_DIAG("stage buffer", size, file, sRosterPreview.stageFile != NULL);
+            }
         }
         if (sRosterPreview.stageFile != NULL) {
             memset(sRosterPreview.stageFile, 0, size);
