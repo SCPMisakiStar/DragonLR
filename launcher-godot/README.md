@@ -108,8 +108,8 @@ Se añadió `screens/ControllerEditor.tscn`, accesible desde **Opciones → Cont
 
 El editor permite organizar la posición y el tamaño de los controles y diseñar su apariencia desde Godot:
 - Temas predeterminados: **DragonLR Style**, **DualShock clásico** y **Minimalista**.
-- Colores de relleno y borde.
-- Transparencia.
+- Colores de relleno, borde y estado pulsado.
+- Transparencia y grosor del borde.
 - Forma circular, cuadrada o redondeada.
 - Vista previa inmediata de los cambios en el lienzo.
 - Perfiles de distribución separados para DualShock 1, DualShock 2, DualShock 4 y perfiles personalizados.
