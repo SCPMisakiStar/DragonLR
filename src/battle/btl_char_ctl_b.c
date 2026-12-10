@@ -24,6 +24,14 @@ extern void *memset(void *dst, s32 c, u32 n);
 
 extern BtlCtlRoster *gBtlChars;
 
+/* Returns whether the request ring has room for `count` additional queued requests. */
+s32 BtlChange_CanQueue(s32 count) {
+    BtlChangeQueue *q = &gBtlChars->change;
+    s32 freeSlots = (q->read - q->write - 1 + BTL_CHANGE_RING) % BTL_CHANGE_RING;
+
+    return count >= 0 && count <= freeSlots;
+}
+
 /* Reserves the next slot of the request ring, or returns NULL when it is full. */
 BtlChangeReq *BtlChange_Alloc(void) {
     BtlChangeQueue *q = &gBtlChars->change;
