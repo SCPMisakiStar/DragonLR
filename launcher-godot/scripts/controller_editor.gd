@@ -374,20 +374,14 @@ func _create_profile() -> void:
 		selected_info.text = "Ya existe un perfil con ese nombre."
 		return
 	_capture_canvas()
+	var source_theme := _active_theme().duplicate(true)
 	profiles[name] = profiles[active_profile].duplicate(true)
 	active_profile = name
-	if not themes.has(name):
-		themes[name] = _active_theme().duplicate(true)
+	themes[name] = source_theme
 	profile_name.clear()
 	_refresh_profile_list()
 	_refresh_canvas()
 	selected_info.text = "Perfil creado. Puedes personalizarlo y guardarlo."
-
-func _copy_profiles() -> void:
-	_capture_canvas()
-	var content := JSON.stringify({"version":1, "profiles":profiles}, "\t")
-	DisplayServer.clipboard_set(content)
-	selected_info.text = "JSON copiado. Pégalo en un archivo .json para importarlo al juego."
 
 func _save_profiles() -> void:
 	_capture_canvas()
