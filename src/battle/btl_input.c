@@ -351,18 +351,20 @@ u32 BtlInput_BuildCommands(BtlInputChr *chr, u32 held, u32 prev) {
          * path so L1 + Triangle can charge Kamehameha-type attacks fully.
          */
         if (held & BTLB_BLAST) {
-            if (held & BTLB_DOWN) {
-                cmd |= BTLC_CHARGE_BLAST_D;
-            } else if (held & BTLB_UP) {
+            if (held & BTLB_UP) {
                 cmd |= BTLC_CHARGE_BLAST_U;
             } else {
                 cmd |= BTLC_CHARGE_BLAST;
             }
         }
-        if (rawPressed & BTLB_RUSH) cmd |= BTLC_CHARGE_BLAST_U;
         if (rawPressed & BTLB_ASCEND) cmd |= BTLC_CHARGE_BLAST_D;
-        if (rawPressed & BTLB_GUARD) cmd |= BTLC_CHARGE_GUARD;
-        if (rawPressed & BTLB_DASH) cmd |= BTLC_CHARGE_GUARD_U;
+        if (rawPressed & BTLB_GUARD) {
+            if (held & BTLB_UP) {
+                cmd |= BTLC_CHARGE_GUARD_U;
+            } else {
+                cmd |= BTLC_CHARGE_GUARD;
+            }
+        }
 
         held &= ~panelButtons;
         prev &= ~panelButtons;
@@ -440,11 +442,11 @@ u32 BtlInput_BuildCommands(BtlInputChr *chr, u32 held, u32 prev) {
     }
     /*
      * Modern player mapping while the panel is held:
-     *   L1 + Triangle = Blast 1 (slot 2)
-     *   L1 + Square   = Blast 2 (slot 3)
-     *   L1 + R1        = Ultimate (slot 4)
-     *   L1 + Circle   = Skill 1 (slot 0)
-     *   L1 + Cross    = Skill 2 (slot 1)
+     *   L1 + Triangle          = Blast 1 (slot 2)
+     *   L1 + Up + Triangle      = Blast 2 (slot 3)
+     *   L1 + R1                 = Ultimate (slot 4)
+     *   L1 + Circle             = Skill 1 (slot 0)
+     *   L1 + Up + Circle        = Skill 2 (slot 1)
      * The old virtual CHARGE mapping is retained for CPU fighters.
      */
     if (!BtlInput_IsModernPanelInput(chr, held) &&
