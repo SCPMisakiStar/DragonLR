@@ -250,13 +250,13 @@ int ADXF_ReadNw(void *h, int nsct, void *buf) {
     PortFile *f = h;
     size_t got;
 
-    Port_TestSlow(0, nsct);
     if (f == NULL || buf == NULL || (uintptr_t)buf < 0x10000 || nsct < 0) {
         Port_DiagPath("read_invalid_arguments", f != NULL ? f->rel : "?",
                       nsct, f != NULL ? f->posSct : -1, buf == NULL ? 0 : (int)(uintptr_t)buf);
-    } else {
-        Port_DiagPath("read_begin", f->rel, nsct, f->posSct, f->sizeSct);
+        return 0;
     }
+    Port_TestSlow(0, nsct);
+    Port_DiagPath("read_begin", f->rel, nsct, f->posSct, f->sizeSct);
     if (nsct > f->sizeSct - f->posSct) {
         nsct = f->sizeSct - f->posSct;
     }
