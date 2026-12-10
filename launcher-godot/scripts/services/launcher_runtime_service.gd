@@ -109,15 +109,15 @@ func _write_pairs(path: String, values: Dictionary) -> bool:
 		if FileAccess.file_exists(backup):
 			DirAccess.remove_absolute(backup)
 		DirAccess.rename_absolute(path, backup)
-		var move_error := DirAccess.rename_absolute(temporary, path)
-		if move_error != OK:
+		var replace_error := DirAccess.rename_absolute(temporary, path)
+		if replace_error != OK:
 			DirAccess.rename_absolute(backup, path)
 			operation_status.emit("No se pudo reemplazar bt3_settings.txt.", false)
 			return false
 		DirAccess.remove_absolute(backup)
 	else:
-		var move_error := DirAccess.rename_absolute(temporary, path)
-		if move_error != OK:
+		var create_error := DirAccess.rename_absolute(temporary, path)
+		if create_error != OK:
 			operation_status.emit("No se pudo guardar bt3_settings.txt.", false)
 			return false
 	data_changed.emit("settings")
@@ -410,7 +410,7 @@ func _is_allowed_extension(ext: String, section: int) -> bool:
 		1:
 			return ext == "lua"
 		5:
-			return ext == "unk" or ext == "txt"
+			return ext == "unk" or (ext == "txt" and filename.to_lower() == "maps.txt")
 		6:
 			return ext in ["mp3", "wav", "flac", "adx", "m4a", "ogg"]
 		7:
