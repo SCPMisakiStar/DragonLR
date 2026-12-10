@@ -1737,7 +1737,8 @@ extern ActGChr *BtlChar_Get(s32 i);
 extern s32 BtlChar_IsDead(ActGChr *chr);
 extern void BtlChar_RequestPlaceRelative(BtlCtlChr *chr, s32 slot, s32 step, s32 self);
 #define BtlChar_RequestPlaceRelative ((void (*)(ActGChr *chr, s32 slot, s32 step, s32 self))BtlChar_RequestPlaceRelative)
-extern void BtlChar_ResetUnk1310(ActGChr *chr);
+extern void BtlChar_ResetUnk1310(BtlCtlChr *chr);
+#define BtlChar_ResetUnk1310 ((void (*)(ActGChr *chr))BtlChar_ResetUnk1310)
 extern void BtlChange_RequestObject(s32 player, s32 id, s32 costume, s32 variant, s32 slot);
 extern void BtlPartner_LinkToOwner(ActGChr *chr);
 extern void BtlPartner_SetFlag80(ActGChr *chr, s32 on);
