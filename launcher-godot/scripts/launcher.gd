@@ -17,6 +17,7 @@ const MUTED := Color("#aeb8c7")
 var current_screen := "home"
 var current_section := ""
 var history: Array[String] = []
+var _suppress_history := false
 var preview_settings: Dictionary = {}
 
 func _ready() -> void:
@@ -138,7 +139,8 @@ func _show_home() -> void:
 	back_button.visible = false
 
 func _show_game_menu() -> void:
-	history.append(current_screen)
+	if not _suppress_history:
+		history.append(current_screen)
 	current_screen = "game"
 	_set_screen("Budokai Tenkaichi 3", "Administración del juego, mods, preferencias y herramientas.")
 	_add_menu("Empezar", _show_start_menu)
@@ -151,7 +153,8 @@ func _show_game_menu() -> void:
 	back_button.visible = true
 
 func _show_start_menu() -> void:
-	history.append(current_screen)
+	if not _suppress_history:
+		history.append(current_screen)
 	current_screen = "start"
 	_set_screen("Empezar", "Prepara la instalación del juego y consulta tu biblioteca.")
 	_add_menu("Jugar", func(): _show_message("Jugar", "La apertura del juego se conectará cuando exista el puente Android hacia la actividad del port."))
@@ -171,7 +174,8 @@ func _show_misc() -> void:
 	_add_note("Los botones de esta sección son marcadores de interfaz; no modifican archivos.")
 
 func _show_mods_menu() -> void:
-	history.append(current_screen)
+	if not _suppress_history:
+		history.append(current_screen)
 	current_screen = "mods"
 	_set_screen("Mods", "Selecciona una categoría para consultar o administrar su contenido.")
 	var sections := ["Mods Lua", "Texturas", "Modelos", "Voces", "Escenarios", "Músicas", "Personajes", "Extra"]
@@ -202,7 +206,8 @@ func _show_mod_section(section: String) -> void:
 	_add_action("AÑADIR CARPETA COMPLETA", func(): _show_message("Importar carpeta", "Pendiente: ACTION_OPEN_DOCUMENT_TREE y permisos persistentes de Android."))
 
 func _show_settings_menu() -> void:
-	history.append(current_screen)
+	if not _suppress_history:
+		history.append(current_screen)
 	current_screen = "settings"
 	_set_screen("Opciones", "Preferencias del juego. Estos controles cambian únicamente la vista previa local.")
 	var categories := ["Pantalla", "Efectos", "Sonido", "Controles", "Rendimiento", "Interfaz", "Idioma"]
@@ -241,7 +246,8 @@ func _show_settings_section(category: String) -> void:
 			_add_note("La selección de idioma se implementará con archivos de traducción.")
 
 func _show_advanced_menu() -> void:
-	history.append(current_screen)
+	if not _suppress_history:
+		history.append(current_screen)
 	current_screen = "advanced"
 	_set_screen("Avanzado", "Información, diagnóstico y registros.")
 	_add_menu("Info", func(): _show_section("Info", "Información del launcher Godot y del port DragonLR."))
@@ -270,6 +276,7 @@ func _show_message(title: String, message: String) -> void:
 	_add_action("ENTENDIDO", _restore_current_screen)
 
 func _restore_current_screen() -> void:
+	_suppress_history = true
 	match current_screen:
 		"home": _show_home()
 		"game": _show_game_menu()
@@ -278,6 +285,7 @@ func _restore_current_screen() -> void:
 		"settings": _show_settings_menu()
 		"advanced": _show_advanced_menu()
 		_: _show_game_menu()
+	_suppress_history = false
 
 func _go_back() -> void:
 	if current_screen == "home":
@@ -290,6 +298,7 @@ func _go_back() -> void:
 		_show_home()
 		return
 	var previous: String = history.pop_back()
+	_suppress_history = true
 	match previous:
 		"home": _show_home()
 		"game": _show_game_menu()
@@ -298,3 +307,4 @@ func _go_back() -> void:
 		"settings": _show_settings_menu()
 		"advanced": _show_advanced_menu()
 		_: _show_game_menu()
+	_suppress_history = false
