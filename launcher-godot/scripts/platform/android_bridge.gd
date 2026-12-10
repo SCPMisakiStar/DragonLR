@@ -123,3 +123,7 @@ func get_available_ui_languages() -> Array[Dictionary]:
 func get_diagnostic_report() -> String:
 	var plugin := _plugin()
 	return str(plugin.call("getDiagnosticReport")) if plugin != null else "El plugin Android no está disponible."
+
+func start_mod_folder_import(section: int) -> bool:
+	var plugin := _plugin()
+	return plugin != null and bool(plugin.call("startModFolderImport", section))
