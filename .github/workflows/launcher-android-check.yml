@@ -16,6 +16,7 @@ on:
   workflow_dispatch:
 
 jobs:
+  # Validate Android runtime and bridge AARs on launcher-godot updates.
   android-debug:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
