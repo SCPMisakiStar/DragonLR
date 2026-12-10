@@ -1,0 +1,193 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/in_game_menu_design.gd" id="1"]
+
+[node name="InGameMenuDesign" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.015, 0.025, 0.035, 0.72)
+
+[node name="MenuPanel" type="PanelContainer" parent="."]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -390.0
+offset_top = -270.0
+offset_right = 390.0
+offset_bottom = 270.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+
+[node name="PanelMargin" type="MarginContainer" parent="MenuPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 30
+theme_override_constants/margin_top = 24
+theme_override_constants/margin_right = 30
+theme_override_constants/margin_bottom = 24
+
+[node name="PanelColumn" type="VBoxContainer" parent="MenuPanel/PanelMargin"]
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="Header" type="HBoxContainer" parent="MenuPanel/PanelMargin/PanelColumn"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="GameTitle" type="Label" parent="MenuPanel/PanelMargin/PanelColumn/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.88, 0.96, 0.88, 1)
+theme_override_font_sizes/font_size = 26
+text = "DRAGONLR · MENÚ DE JUEGO"
+
+[node name="ContextLabel" type="Label" parent="MenuPanel/PanelMargin/PanelColumn/Header"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.48, 0.82, 0.53, 1)
+theme_override_font_sizes/font_size = 12
+text = "START + SELECT"
+
+[node name="Divider" type="ColorRect" parent="MenuPanel/PanelMargin/PanelColumn"]
+custom_minimum_size = Vector2(0, 2)
+layout_mode = 2
+color = Color(0.38, 0.72, 0.42, 0.9)
+
+[node name="Body" type="HBoxContainer" parent="MenuPanel/PanelMargin/PanelColumn"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 22
+
+[node name="NavigationPanel" type="PanelContainer" parent="MenuPanel/PanelMargin/PanelColumn/Body"]
+custom_minimum_size = Vector2(245, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_navigation")
+
+[node name="NavigationMargin" type="MarginContainer" parent="MenuPanel/PanelMargin/PanelColumn/Body/NavigationPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 16
+
+[node name="NavigationList" type="VBoxContainer" parent="MenuPanel/PanelMargin/PanelColumn/Body/NavigationPanel/NavigationMargin"]
+layout_mode = 2
+theme_override_constants/separation = 9
+
+[node name="ContinueButton" type="Button" parent="MenuPanel/PanelMargin/PanelColumn/Body/NavigationPanel/NavigationMargin/NavigationList"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+text = "CONTINUAR"
+
+[node name="OptionsButton" type="Button" parent="MenuPanel/PanelMargin/PanelColumn/Body/NavigationPanel/NavigationMargin/NavigationList"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+text = "OPCIONES"
+
+[node name="ModsButton" type="Button" parent="MenuPanel/PanelMargin/PanelColumn/Body/NavigationPanel/NavigationMargin/NavigationList"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+text = "MODS"
+
+[node name="ReturnButton" type="Button" parent="MenuPanel/PanelMargin/PanelColumn/Body/NavigationPanel/NavigationMargin/NavigationList"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+text = "VOLVER AL MENÚ"
+
+[node name="ContentPanel" type="PanelContainer" parent="MenuPanel/PanelMargin/PanelColumn/Body"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_styles/panel = SubResource("StyleBoxFlat_content")
+
+[node name="ContentMargin" type="MarginContainer" parent="MenuPanel/PanelMargin/PanelColumn/Body/ContentPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 22
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 22
+theme_override_constants/margin_bottom = 20
+
+[node name="ContentColumn" type="VBoxContainer" parent="MenuPanel/PanelMargin/PanelColumn/Body/ContentPanel/ContentMargin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="ContentTitle" type="Label" parent="MenuPanel/PanelMargin/PanelColumn/Body/ContentPanel/ContentMargin/ContentColumn"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.58, 0.88, 0.61, 1)
+theme_override_font_sizes/font_size = 22
+text = "PAUSA"
+
+[node name="ContentDescription" type="Label" parent="MenuPanel/PanelMargin/PanelColumn/Body/ContentPanel/ContentMargin/ContentColumn"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_colors/font_color = Color(0.82, 0.86, 0.82, 1)
+theme_override_font_sizes/font_size = 15
+autowrap_mode = 3
+text = "Esta escena es una plantilla visual editable. Selecciona una categoría para previsualizar su panel."
+
+[node name="Footer" type="HBoxContainer" parent="MenuPanel/PanelMargin/PanelColumn"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="InputHint" type="Label" parent="MenuPanel/PanelMargin/PanelColumn/Footer"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.63, 0.69, 0.65, 1)
+theme_override_font_sizes/font_size = 11
+text = "PREVISUALIZACIÓN DE DISEÑO · NO CONECTADA AL JUEGO"
+
+[node name="CloseHint" type="Label" parent="MenuPanel/PanelMargin/PanelColumn/Footer"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.63, 0.69, 0.65, 1)
+theme_override_font_sizes/font_size = 11
+text = "ESC · CERRAR"
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_panel"]
+bg_color = Color(0.035, 0.065, 0.07, 0.96)
+border_color = Color(0.24, 0.47, 0.28, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_navigation"]
+bg_color = Color(0.055, 0.095, 0.075, 0.98)
+border_color = Color(0.18, 0.32, 0.2, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_content"]
+bg_color = Color(0.025, 0.045, 0.05, 0.92)
+border_color = Color(0.15, 0.27, 0.18, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
