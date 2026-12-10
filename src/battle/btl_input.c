@@ -1,6 +1,7 @@
 #include "common.h"
 #include "battle/btl_input.h"
 #include "battle/btl_char_ctl.h"
+#include "battle/btl_char_member.h"
 #include "battle/battle.h"
 #include "sys/pad.h"
 #include "sys/save.h"
@@ -532,6 +533,66 @@ u32 BtlInput_BuildCommands(BtlInputChr *chr, u32 held, u32 prev) {
     return cmd;
 }
 
+/* Direct reserve selection for the modern team HUD.
+   L1 + R2 opens the selector while held. Face-button positions are physical:
+   Triangle = top, Circle = right, Cross = bottom, Square = left.
+   This runs on the game thread before the record is consumed by the fighter. */
+#ifdef PORT
+static s32 BtlInput_HandleModernTeamSelector(BtlInputChr *chr, u32 rawHeld, u32 *buttons, u32 *prevButtons) {
+    BtlMemberChr *member = (BtlMemberChr *)chr;
+    const u32 selectorMask = BTLB_GUARD | BTLB_DASH | BTLB_BLAST | BTLB_RUSH |
+                             BTLB_ASCEND | BTLB_DESCEND | BTLB_LOCKON |
+                             BTLB_ANY_FACE | BTLB_BLAST2 |
+                             BTLB_CIRCLE | BTLB_CROSS | BTLB_TRIANGLE | BTLB_SQUARE;
+    u32 physicalPressed;
+    s32 pad = chr->pad;
+    s32 reserve = 0;
+    s32 selected = -1;
+    s32 i;
+
+    if (!Port_GameplayModern() || pad < 0 || pad >= 2 ||
+        (rawHeld & (PAD_L1 | PAD_R2)) != (PAD_L1 | PAD_R2) ||
+        chr->injectOn || BattleReplay_IsActive() || BtlChars_IsTimeStopped() ||
+        BtlChar_TestFlag(chr, 0x136) ||
+        (!BtlChar_TestFlag(chr, 2) && !BtlChar_TestFlag(chr, 3))) {
+        return 0;
+    }
+
+    physicalPressed = *buttons & ~*prevButtons;
+    if (physicalPressed & BTLB_TRIANGLE) selected = 0;
+    else if (physicalPressed & BTLB_CIRCLE) selected = 1;
+    else if (physicalPressed & BTLB_CROSS) selected = 2;
+    else if (physicalPressed & BTLB_SQUARE) selected = 3;
+
+    if (selected >= 0) {
+        for (i = 0; i < member->memberCount && i < BTL_MEMBER_SLOTS; i++) {
+            BtlMember *candidate = &member->members[i];
+
+            if (i == member->active) {
+                continue;
+            }
+            if (reserve == selected) {
+                if (candidate->present && candidate->gauge.health > 0 &&
+                    BtlMember_SetSwitchTarget(member, i)) {
+                    break;
+                }
+                selected = -1;
+                break;
+            }
+            reserve++;
+        }
+        if (i >= member->memberCount || i >= BTL_MEMBER_SLOTS) {
+            selected = -1;
+        }
+    }
+
+    /* Do not let the selector chord or face-button attacks reach normal actions. */
+    *buttons &= ~selectorMask;
+    *prevButtons &= ~selectorMask;
+    return selected >= 0;
+}
+#endif
+
 /* Builds this frame's input record from the injected input or the pad sample, then lets the replay code overwrite or record it. */
 void BtlInput_BuildRecord(BtlInputChr *chr) {
     u8 stick[2];
@@ -580,7 +641,17 @@ void BtlInput_BuildRecord(BtlInputChr *chr) {
         }
         buttons = BtlInput_MergeStick(chr, buttons, stick);
         buttons = BtlInput_AddDoubleTaps(chr, buttons, prevButtons, in->padStatus);
-        commands = BtlInput_BuildCommands(chr, buttons, prevButtons);
+        {
+#ifdef PORT
+            s32 selectorSelected = BtlInput_HandleModernTeamSelector(chr, raw->rawHeld, &buttons, &prevButtons);
+            commands = BtlInput_BuildCommands(chr, buttons, prevButtons);
+            if (selectorSelected) {
+                commands |= BTLC_SWITCH;
+            }
+#else
+            commands = BtlInput_BuildCommands(chr, buttons, prevButtons);
+#endif
+        }
     }
     active = 0;
     if (BtlChar_TestFlag(chr, 2) || BtlChar_TestFlag(chr, 3)) {
