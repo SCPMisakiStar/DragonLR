@@ -1,0 +1,122 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/screen_preview.gd" id="1_script"]
+
+[node name="GameDesign" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_script")
+previous_scene = "res://screens/editable/HomeDesign.tscn"
+next_scene = "res://screens/editable/StartDesign.tscn"
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.018, 0.024, 0.038, 1)
+
+[node name="SafeArea" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 30
+theme_override_constants/margin_top = 24
+theme_override_constants/margin_right = 30
+theme_override_constants/margin_bottom = 20
+
+[node name="Root" type="VBoxContainer" parent="SafeArea"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Header" type="HBoxContainer" parent="SafeArea/Root"]
+layout_mode = 2
+
+[node name="Brand" type="Label" parent="SafeArea/Root/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.30, 0.85, 0.58, 1)
+theme_override_font_sizes/font_size = 15
+text = "DRAGONLR · MODO DE DISEÑO"
+
+[node name="ScreenName" type="Label" parent="SafeArea/Root/Header"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.81, 0.31, 1)
+text = "Budokai Tenkaichi 3"
+
+[node name="Intro" type="VBoxContainer" parent="SafeArea/Root"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="Title" type="Label" parent="SafeArea/Root/Intro"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.81, 0.31, 1)
+theme_override_font_sizes/font_size = 27
+text = "Budokai Tenkaichi 3"
+
+[node name="Description" type="Label" parent="SafeArea/Root/Intro"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.72, 0.76, 0.82, 1)
+autowrap_mode = 3
+text = "Centro del juego. Aquí podrás diseñar los accesos a Empezar, Mods, Opciones y Avanzado."
+
+[node name="DesignPanel" type="PanelContainer" parent="SafeArea/Root"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="PanelMargin" type="MarginContainer" parent="SafeArea/Root/DesignPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 22
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 22
+theme_override_constants/margin_bottom = 20
+
+[node name="DesignContent" type="VBoxContainer" parent="SafeArea/Root/DesignPanel/PanelMargin"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 12
+
+[node name="SectionLabel" type="Label" parent="SafeArea/Root/DesignPanel/PanelMargin/DesignContent"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.30, 0.85, 0.58, 1)
+theme_override_font_sizes/font_size = 18
+text = "ÁREA EDITABLE DE ESTA PANTALLA"
+
+[node name="Hint" type="Label" parent="SafeArea/Root/DesignPanel/PanelMargin/DesignContent"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.72, 0.76, 0.82, 1)
+autowrap_mode = 3
+text = "Puedes seleccionar este panel y sus elementos en el árbol de escena. Añade aquí botones, imágenes, etiquetas y contenedores desde el editor 2D."
+
+[node name="SampleButton" type="Button" parent="SafeArea/Root/DesignPanel/PanelMargin/DesignContent"]
+custom_minimum_size = Vector2(220, 48)
+layout_mode = 2
+text = "BOTÓN DE EJEMPLO · EDITABLE"
+
+[node name="Footer" type="HBoxContainer" parent="SafeArea/Root"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Return" type="Button" parent="SafeArea/Root/Footer"]
+custom_minimum_size = Vector2(150, 44)
+layout_mode = 2
+text = "LISTA DE PANTALLAS"
+
+[node name="Previous" type="Button" parent="SafeArea/Root/Footer"]
+custom_minimum_size = Vector2(150, 44)
+layout_mode = 2
+text = "‹ ANTERIOR"
+
+[node name="Next" type="Button" parent="SafeArea/Root/Footer"]
+custom_minimum_size = Vector2(150, 44)
+layout_mode = 2
+text = "SIGUIENTE ›"
