@@ -1,125 +1,43 @@
-# DragonLR Launcher - Godot Edition
+# DragonLR Launcher — Godot 4
 
-Proyecto independiente de launcher para Godot 4.
+Rama de trabajo: `launcher-godot`.
 
-- Rama: launcher-godot
-- Carpeta: launcher-godot/
-- Escena principal: Main.tscn
-- Script de navegación: scripts/launcher.gd
+Este proyecto es la migración del launcher real de DragonLR, no un producto de demostración separado. La interfaz preliminar que ya estaba en esta carpeta todavía no reemplaza las funciones reales; se está convirtiendo por etapas para que Godot sea la capa visual editable y las operaciones sigan usando los sistemas existentes del proyecto.
 
-## Abrir en Godot
+## Fuentes reales que deben conservarse
 
-1. Descarga o clona la rama launcher-godot.
-2. En Godot 4, elige Importar.
-3. Selecciona la carpeta launcher-godot, donde está project.godot.
-4. Abre Main.tscn para editar visualmente la distribución.
-5. Pulsa F6 para ejecutar la escena o F5 para ejecutar el proyecto.
+- **PC:** `port/setup/setup.cpp` y `install.py` (asistente de instalación, selección/validación de ISO, extracción, preparación, compilación y autotest).
+- **Android:** `port/android/app/src/main/java/com/dragonlr/bt3/LauncherActivity.java` y `port/setup/native.cpp` (biblioteca, mods, preferencias, extracción nativa, diagnóstico y apertura del juego).
+- **Juego:** el port nativo permanece separado; Godot no reemplaza el motor de DragonLR.
 
-## Estado de esta primera etapa
+## Capas conectadas
 
-Ya existe una base navegable para rediseñar la interfaz:
+Consulta [docs/launcher_godot_layers.md](../docs/launcher_godot_layers.md) para el mapa de arquitectura, inventario funcional y estado de migración.
 
-- Inicio y selección de juego.
-- Menú principal de Budokai Tenkaichi 3.
-- Empezar, Biblioteca y Misc.
-- Categorías de Mods.
-- Categorías de Opciones con controles de vista previa.
-- Avanzado, Info, Debug e Historial.
-- Navegación entre pantallas y paneles.
+1. Presentación: escenas editables en Godot.
+2. Componentes: controles reutilizables de `components/`.
+3. Navegación/estado: Autoload `LauncherKernel`.
+4. Casos de uso: operaciones reales del launcher, migradas gradualmente.
+5. Adaptadores: procesos PC y puente nativo Android.
+6. Sistemas reales: instalador, extractor, biblioteca, archivos y juego.
 
-## Lo que todavía no está portado
+## Contratos comunes implementados
 
-Esta primera entrega es la conversión de la estructura visual y navegación. No se simulan operaciones que todavía no existen. Quedan pendientes los puentes Android y la conversión de servicios:
+- `scripts/core/launcher_kernel.gd`: estado de navegación, registro/enrutamiento de acciones y señales de progreso/resultado.
+- `scripts/platform/platform_capabilities.gd`: detección de plataforma y declaración explícita de puentes disponibles.
+- `scripts/launcher.gd`: publica cada cambio de pantalla y estado en `LauncherKernel`.
 
-- Selector de documentos Android e importación de ISO.
-- Extracción nativa de ISO (nativeStartExtraction, nativePollExtraction).
-- Persistencia de la biblioteca y carpetas privadas.
-- Importación de archivos y carpetas de mods.
-- Descarga y verificación de Dragon Environment.
-- Lectura/escritura de bt3_settings.txt.
-- Diagnósticos, logs y exportación/compartición de registros.
-- Apertura de la actividad del juego SDL3 (se añadirá cuando el launcher independiente ya esté estable).
+Los puentes Android todavía informan que no están disponibles: se activarán únicamente cuando el plugin Godot ↔ Android esté implementado y probado.
 
-Los controles de Opciones son de demostración: guardan valores en memoria durante la ejecución, pero todavía no cambian la configuración real del juego.
+## Abrir el proyecto
 
-## Decisión de arquitectura
+1. Descarga la rama `launcher-godot`.
+2. En Godot 4.3 o superior, importa la carpeta `launcher-godot/`.
+3. Selecciona su archivo `project.godot`.
+4. Abre el proyecto y ejecuta con F6/F5.
 
-Godot es la aplicación del launcher. El juego DragonLR no se convierte a Godot: se mantiene como aplicación/port separado. La comunicación para iniciar el juego y administrar archivos se añadirá posteriormente mediante un plugin Android de Godot y una integración Android específica.
+## Estado real
 
-La escena Main.tscn contiene la estructura visual principal para que puedas ajustar márgenes, tamaños, paneles y distribución desde el editor. Los botones y el contenido dinámico se generan desde scripts/launcher.gd.
+Esta entrega establece la arquitectura conectada y documenta las funciones originales que deben preservarse. **Todavía no es el port completo**: faltan migrar los casos de uso, implementar el adaptador del instalador PC y el plugin Android, conectar almacenamiento persistente y validar las acciones en dispositivos/plataformas reales.
 
-
-## Dos interfaces editables: launcher y menú durante la partida
-
-El proyecto tendrá dos superficies de diseño separadas:
-
-1. **Launcher principal (Godot):** la aplicación independiente que se abre antes del juego. Su escena principal es `Main.tscn`.
-2. **Menú dentro del juego (Godot como editor visual):** su plantilla editable está en `screens/InGameMenuDesign.tscn`. El menú real se mostrará dentro del juego cuando se pulse START + SELECT; Godot no se ejecutará dentro del proceso del juego.
-
-### Cómo se conectarán
-
-- Godot será el entorno para diseñar y ajustar la composición visual.
-- El menú de partida se adaptará después al renderizador y al sistema de entrada nativos del port, conservando la activación START + SELECT.
-- El puente compartirá una configuración visual (colores, tamaños, márgenes, textos, categorías y recursos) para evitar mantener dos diseños manuales.
-- La escena `InGameMenuDesign.tscn` es por ahora una **plantilla de diseño y previsualización**, no está inyectada ni conectada al juego.
-
-### Estado y siguientes etapas
-
-- [x] Separar conceptualmente el launcher principal y el menú de partida.
-- [x] Añadir una escena independiente editable para previsualizar el menú START + SELECT.
-- [ ] Convertir los controles dinámicos del launcher en escenas reutilizables editables desde el Inspector.
-- [ ] Definir un formato de configuración compartido y exportable desde Godot.
-- [ ] Adaptar la configuración al menú nativo del port y conectar todas sus acciones.
-- [ ] Probar la combinación START + SELECT durante partida, menús, pausa y pantallas compatibles.
-
-**Importante:** la escena de previsualización no modifica todavía el juego ni reemplaza su menú nativo. La integración se hará en el código del port, manteniendo intacto el motor del juego.
-
-## Componentes visuales reutilizables
-
-La interfaz principal ya utiliza escenas independientes para los elementos que se repiten:
-
-- `components/LauncherButton.tscn`: botones de navegación y acciones.
-- `components/LauncherNote.tscn`: textos informativos.
-- `components/LauncherToggle.tscn`: interruptores de opciones.
-- `components/LauncherSliderRow.tscn`: fila de ajuste con etiqueta y deslizador.
-
-Puedes abrir cualquiera de estas escenas desde el panel **FileSystem** de Godot y cambiar sus propiedades visuales. Los cambios de estilo se reflejarán en las instancias que crea el launcher.
-
-El script `scripts/launcher.gd` conserva la navegación y los valores de demostración, pero ahora instancia estos componentes en lugar de construir desde cero esos cuatro tipos de controles.
-
-**Estado:** el contenido de las pantallas principales ya está separado en escenas editables. Sigue pendiente conectar las acciones reales del launcher Android. Los valores de opciones siguen siendo temporales y no se guardan.
-
-## Pantallas editables y editor de controles
-
-Las vistas principales del launcher comparten el marco de navegación de `Main.tscn`, pero su contenido ahora está separado en escenas editables:
-
-- `screens/HomeScreen.tscn`
-- `screens/GameScreen.tscn`
-- `screens/StartScreen.tscn`
-- `screens/ModsScreen.tscn`
-- `screens/OptionsScreen.tscn`
-- `screens/AdvancedScreen.tscn`
-
-Puedes abrir cada escena y modificar sus textos, tamaños, colores y estructura desde el editor de Godot. La navegación y las acciones siguen coordinadas por `scripts/launcher.gd`.
-
-### Editor visual de controles y temas
-
-Se añadió `screens/ControllerEditor.tscn`, accesible desde **Opciones → Controles → Abrir editor visual de controles**.
-
-El editor permite organizar la posición y el tamaño de los controles y diseñar su apariencia desde Godot:
-- Temas predeterminados: **DragonLR Style**, **DualShock clásico** y **Minimalista**.
-- Colores de relleno, borde y estado pulsado.
-- Transparencia y grosor del borde.
-- Forma circular, cuadrada o redondeada.
-- Vista previa inmediata de los cambios en el lienzo.
-- Perfiles de distribución separados para DualShock 1, DualShock 2, DualShock 4 y perfiles personalizados.
-
-Los perfiles se guardan en `user://dragonlr_controller_profiles.json`. **COPIAR TEMA** copia únicamente el diseño visual al portapapeles y **EXPORTAR TEMA** genera `user://dragonlr_controller_theme.json`.
-
-### Aplicación del tema en Android
-
-El renderizador táctil nativo lee `port/android/app/src/main/assets/controller_theme.json` al iniciar. Ese archivo contiene colores, transparencia, grosor del borde y forma de los controles. Se incluye **DragonLR Style** como tema predeterminado, con una paleta verde.
-
-Para aplicar un diseño personalizado creado en Godot, exporta el tema y reemplaza el archivo de assets indicado antes de compilar el APK. El juego dibuja los botones con su propio renderizador Android; Godot no se ejecuta dentro del juego.
-
-**Alcance y límites:** esta etapa cambia la presentación visual del conjunto de controles táctiles, no sus acciones ni la asignación de mandos físicos Bluetooth/USB. La distribución de posiciones del lienzo de Godot continúa siendo una vista de diseño y no se aplica automáticamente al juego. La compilación y prueba en un dispositivo Android siguen pendientes.
+No se han modificado `main`, `Optimization`, ni el motor del juego.
