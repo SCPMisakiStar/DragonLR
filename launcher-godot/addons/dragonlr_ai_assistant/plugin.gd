@@ -306,16 +306,18 @@ func _prepare_operations(root: Node, operations: Array[Dictionary]) -> Dictionar
 				var parent_path := str(op.get("parent", "."))
 				var parent: Node = known_nodes.get(parent_path)
 				if parent == null:
+					parent = root if parent_path == "." else root.get_node_or_null(NodePath(parent_path))
+				if parent == null:
 					return {"ok": false, "error": "No existe el nodo padre: " + parent_path}
-				var class_name := str(op.get("class", ""))
-				if not ALLOWED_NODE_CLASSES.has(class_name) or not ClassDB.can_instantiate(class_name):
-					return {"ok": false, "error": "Clase de nodo no permitida: " + class_name}
+				var node_class := str(op.get("class", ""))
+				if not ALLOWED_NODE_CLASSES.has(node_class) or not ClassDB.can_instantiate(node_class):
+					return {"ok": false, "error": "Clase de nodo no permitida: " + node_class}
 				var node_name := str(op.get("name", ""))
 				if node_name.is_empty() or node_name.contains("/") or node_name == "." or node_name == "..":
 					return {"ok": false, "error": "Nombre de nodo no válido."}
-				var new_node := ClassDB.instantiate(class_name) as Node
+				var new_node := ClassDB.instantiate(node_class) as Node
 				if new_node == null:
-					return {"ok": false, "error": "No se pudo crear " + class_name}
+					return {"ok": false, "error": "No se pudo crear " + node_class}
 				new_node.name = node_name
 				var properties: Variant = op.get("properties", {})
 				if not properties is Dictionary:
