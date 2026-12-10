@@ -277,7 +277,10 @@ func _show_mod_section(section: String) -> void:
 			var enabled := bool(item.get("enabled", true))
 			var state_text := "ACTIVADO" if enabled else "DESACTIVADO"
 			if section_id >= 7:
-				_add_note(item_name + (" · paquete válido" if bool(item.get("valid", true)) else " · falta character.json"))
+				if section_id == 7:
+					_add_note(item_name + (" · paquete válido" if bool(item.get("valid", true)) else " · falta character.json"))
+				else:
+					_add_note(item_name)
 				_add_action("ELIMINAR " + item_name, _confirm_delete_android_mod.bind(section, section_id, relative, enabled))
 			else:
 				_add_mod_row(item_name + (" · " + relative if item_name != relative else ""), state_text, "DESACTIVAR" if enabled else "ACTIVAR", func(): _toggle_android_mod(section, section_id, relative, enabled), func(): _confirm_delete_android_mod(section, section_id, relative, enabled))
