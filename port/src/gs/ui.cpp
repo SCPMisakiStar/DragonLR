@@ -2176,7 +2176,6 @@ static void ui_tab(PortVideo &v) {
                               "Your own: a folder \"bars\" next to the game with trim.png (the strip along the\n"
                               "picture, kept in proportion) and fill.png (stretched over the rest). Read at start.");
     }
-    ModernHud_Settings(); // native Modern HUD options
     if (sBars == 2) { // the fighter panels' faces
         font_picker("Name font", sPanelFont[0], "The fighter's name down the panel. The game's fonts, as for the Menu font\n"
                                                 "(a font of your own: add it to fonts/fonts.tsv). Default: the first of the list.");
