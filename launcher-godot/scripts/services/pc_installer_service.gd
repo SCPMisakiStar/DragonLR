@@ -50,7 +50,7 @@ func start_install(iso_path: String, eu_iso_path: String = "", force: bool = fal
 		status_updated.emit("Ya hay una operación en curso.")
 		return false
 	if not can_run():
-		status_updated.emit("El instalador PC original solo admite Linux y macOS. En Android se utilizará el extractor nativo del launcher.")
+		status_updated.emit("El instalador PC original solo admite Linux y macOS. La integración del flujo Android sigue pendiente de migrar.")
 		return false
 	if iso_path.strip_edges().is_empty() or not FileAccess.file_exists(iso_path):
 		status_updated.emit("Selecciona una imagen ISO existente.")
