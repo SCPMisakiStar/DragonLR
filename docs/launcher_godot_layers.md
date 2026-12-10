@@ -26,6 +26,7 @@ Las dependencias deben apuntar hacia abajo: una escena solicita una acción al c
 
 - `LauncherKernel` es un Autoload compartido. Publica cambios de pantalla, estado, solicitudes de acción y eventos de progreso/resultado.
 - `PlatformCapabilities` identifica el sistema y declara explícitamente qué puentes existen. Los puentes Android devuelven `false` hasta que estén implementados; no se presentan como disponibles por anticipado.
+- `LauncherRuntimeService` conecta casos de uso de escritorio: biblioteca/inicio de juego, Mods Lua, archivos administrados, ajustes del motor y registros. La UI envía mutaciones mediante `LauncherKernel`; el servicio lee/escribe los archivos reales del juego.
 - `launcher.gd` publica la pantalla y el estado actual en `LauncherKernel`. La navegación visual existente ya usa ese coordinador como fuente común de estado.
 
 ## Inventario funcional para migración
@@ -60,13 +61,15 @@ El protocolo de `install.py --machine` (`@step`, `@note`, `@ok`, `@skip`, `@fail
 - [x] Definición de capas y contratos comunes.
 - [x] Autoload de coordinación para navegación, acciones y eventos de operación.
 - [x] Detección explícita de plataforma y puentes todavía ausentes.
-- [ ] Migrar cada caso de uso desde la implementación existente, manteniendo su comportamiento.
-- [ ] Implementar adaptador de procesos para el protocolo del instalador PC.
+- [x] Migrar a escritorio biblioteca/inicio del juego, Mods Lua, archivos administrados y ajustes persistentes compatibles.
+- [ ] Migrar esos mismos casos de uso Android reutilizando SharedPreferences, SAF y almacenamiento privado.
+- [x] Implementar adaptador de procesos para el protocolo del instalador PC (`install.py`).
 - [ ] Implementar plugin Godot Android para SAF, JNI, extracción y apertura del juego.
-- [ ] Conectar biblioteca, mods y ajustes a sus datos persistentes reales.
+- [x] Conectar biblioteca, mods y ajustes a los archivos persistentes reales de escritorio.
+- [ ] Conectar biblioteca, mods y ajustes Android a los datos privados reales de la actividad original.
 - [ ] Validar builds y pruebas funcionales en PC y Android.
 
-Esta etapa establece la estructura conectada; no afirma que el launcher completo ya esté portado. No se modifica `main`, `Optimization`, ni el motor del juego.
+La etapa de escritorio ya contiene operaciones funcionales conectadas. La migración Android y la validación en Godot siguen pendientes; esto no se presenta como un port completo. No se modifica `main`, `Optimization`, ni el motor del juego.
 
 
 ## Primera operación migrada: instalador PC
