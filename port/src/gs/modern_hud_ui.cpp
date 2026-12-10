@@ -42,6 +42,8 @@ void ModsUi_Band(ImDrawList *dl, const ImVec2 *top, const ImVec2 *bot, const ImU
 void ModsUi_Glow(ImDrawList *dl, ImVec2 c, float r, ImU32 inner, ImU32 mid);
 void ModsUi_PortraitFace(ImDrawList *dl, SDL_GPUTexture *tex, float fx, float fy, float faceX, float faceY, float pw, bool flip,
                          const float *win, const float *fade, int band, ImU32 tint);
+void ModsUi_PortraitFaceDiamond(ImDrawList *dl, SDL_GPUTexture *tex, float fx, float fy, float faceX, float faceY, float pw, bool flip,
+                                const float *win, const float *fade, int band, ImU32 tint, const float *diamond);
 
 using namespace modernhud;
 
@@ -355,20 +357,15 @@ static void team_slot(ImDrawList *dl, const FpSide &side, int memberIndex,
                 const float win[4] = {center.x-half+2.0f*u, center.y-half+2.0f*u,
                                       center.x+half-2.0f*u, center.y+half-2.0f*u};
                 const float fade[4] = {center.x, center.y, half*0.34f, half*0.92f};
-                ModsUi_PortraitFace(dl, tex, fx, fy, center.x, center.y, half*2.0f*0.96f, flip,
-                                    win, fade, 0,
-                                    defeated ? IM_COL32(125, 130, 138, 210) : IM_COL32(255, 255, 255, 255));
+                const float mask[3] = {center.x, center.y, half};
+                ModsUi_PortraitFaceDiamond(dl, tex, fx, fy, center.x, center.y, half*2.0f*0.96f, flip,
+                                          win, fade, 0,
+                                          defeated ? IM_COL32(125, 130, 138, 210) : IM_COL32(255, 255, 255, 255), mask);
             }
         }
     }
 
-    // The four outside corners mask the square portrait into the diamond silhouette.
-    const ImVec2 squareTL(center.x-half, center.y-half), squareTR(center.x+half, center.y-half);
-    const ImVec2 squareBR(center.x+half, center.y+half), squareBL(center.x-half, center.y+half);
-    dl->AddTriangleFilled(squareTL, squareTR, top, dark);
-    dl->AddTriangleFilled(squareTR, squareBR, right, dark);
-    dl->AddTriangleFilled(squareBR, squareBL, bottom, dark);
-    dl->AddTriangleFilled(squareBL, squareTL, left, dark);
+    // The portrait itself is alpha-clipped to the diamond; no square corners are drawn.
 
     // A dark outer stroke and two white strokes give the frame its simple metallic finish.
     dl->AddPolyline(diamond, 4, IM_COL32(0, 0, 0, 255), ImDrawFlags_Closed, 8.0f*u);
