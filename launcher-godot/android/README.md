@@ -39,4 +39,13 @@ El APK Godot debe conservar Godot como actividad principal y GameActivity como a
 
 El flujo SAF/importación/extracción ya está conectado en el código fuente del plugin y el asistente Godot. La compilación AAR, la exportación final de Godot y la ejecución real en dispositivo todavía deben pasar CI y pruebas manuales. La importación usa el extractor JNI existente mediante sus métodos nativos reflejados; se conserva LauncherActivity como clase de compatibilidad para esos entry points, sin usar su interfaz.
 
-La gestión completa de mods, ajustes Android y diagnóstico todavía necesita migrarse. No se debe considerar el launcher Android terminado hasta probar instalación limpia, actualización sobre instalación previa con firma compatible, permisos, extracción, selección de biblioteca y lanzamiento en un dispositivo real.
+## Gestión Android adicional conectada
+
+- Lista Mods Lua y categorías de archivos desde `getExternalFilesDir`, incluidos elementos activos y desactivados.
+- Activa/desactiva Mods Lua mediante `bt3_mods.txt` y mueve archivos administrados entre sus carpetas activas/desactivadas.
+- Elimina contenido dentro de las raíces permitidas, validando rutas canónicas.
+- Importa varios archivos mediante SAF; los Mods Lua se instalan como carpetas con `mod.lua` y los paquetes `.pak` se aceptan únicamente si son contenedores ZIP compatibles con `character.json` y límites de extracción.
+- Lee y escribe `bt3_settings.txt` y las preferencias táctiles `dragonlr_game_settings`.
+- Lee el catálogo de traducciones instalado y muestra el registro de diagnóstico unificado más reciente.
+
+La importación de carpetas completas SAF, el descargador remoto Dragon Environment y la exportación/compartición de registros todavía requieren integración específica. La compilación AAR, exportación Godot y pruebas reales en dispositivo siguen pendientes. No se debe considerar el launcher Android terminado hasta probar instalación limpia, actualización sobre instalación previa con firma compatible, permisos, extracción, selección de biblioteca y lanzamiento en un dispositivo real.
