@@ -1,0 +1,153 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/launcher.gd" id="1_launcher"]
+
+[node name="DragonLRLauncher" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_launcher")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.018, 0.024, 0.038, 1)
+
+[node name="OuterMargin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 42
+theme_override_constants/margin_top = 30
+theme_override_constants/margin_right = 42
+theme_override_constants/margin_bottom = 26
+
+[node name="RootColumn" type="VBoxContainer" parent="OuterMargin"]
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="Header" type="HBoxContainer" parent="OuterMargin/RootColumn"]
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="BrandColumn" type="VBoxContainer" parent="OuterMargin/RootColumn/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="BrandTitle" type="Label" parent="OuterMargin/RootColumn/Header/BrandColumn"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 30
+text = "DRAGONLR"
+vertical_alignment = 1
+
+[node name="BrandSubtitle" type="Label" parent="OuterMargin/RootColumn/Header/BrandColumn"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "LAUNCHER · GODOT EDITION"
+theme_override_colors/font_color = Color(0.66, 0.70, 0.77, 1)
+
+[node name="BuildLabel" type="Label" parent="OuterMargin/RootColumn/Header"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(1, 0.81, 0.31, 1)
+text = "PREVIEW BUILD"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+[node name="HeaderLine" type="ColorRect" parent="OuterMargin/RootColumn"]
+custom_minimum_size = Vector2(0, 2)
+layout_mode = 2
+color = Color(0.78, 0.58, 0.19, 0.85)
+
+[node name="Body" type="HBoxContainer" parent="OuterMargin/RootColumn"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 18
+
+[node name="MenuPanel" type="PanelContainer" parent="OuterMargin/RootColumn/Body"]
+custom_minimum_size = Vector2(290, 0)
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="MenuMargin" type="MarginContainer" parent="OuterMargin/RootColumn/Body/MenuPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 22
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 22
+
+[node name="MenuColumn" type="VBoxContainer" parent="OuterMargin/RootColumn/Body/MenuPanel/MenuMargin"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ScreenTitle" type="Label" parent="OuterMargin/RootColumn/Body/MenuPanel/MenuMargin/MenuColumn"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+theme_override_colors/font_color = Color(1, 0.81, 0.31, 1)
+text = "INICIO"
+
+[node name="MenuItems" type="VBoxContainer" parent="OuterMargin/RootColumn/Body/MenuPanel/MenuMargin/MenuColumn"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 7
+
+[node name="ContentPanel" type="PanelContainer" parent="OuterMargin/RootColumn/Body"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="ContentMargin" type="MarginContainer" parent="OuterMargin/RootColumn/Body/ContentPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 26
+theme_override_constants/margin_top = 24
+theme_override_constants/margin_right = 26
+theme_override_constants/margin_bottom = 22
+
+[node name="ContentColumn" type="VBoxContainer" parent="OuterMargin/RootColumn/Body/ContentPanel/ContentMargin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="ContentTitle" type="Label" parent="OuterMargin/RootColumn/Body/ContentPanel/ContentMargin/ContentColumn"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 23
+theme_override_colors/font_color = Color(1, 0.81, 0.31, 1)
+text = "Bienvenido"
+
+[node name="ContentDescription" type="Label" parent="OuterMargin/RootColumn/Body/ContentPanel/ContentMargin/ContentColumn"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.72, 0.76, 0.82, 1)
+text = "Vista previa del launcher independiente."
+autowrap_mode = 3
+
+[node name="ContentItems" type="VBoxContainer" parent="OuterMargin/RootColumn/Body/ContentPanel/ContentMargin/ContentColumn"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 10
+
+[node name="Footer" type="HBoxContainer" parent="OuterMargin/RootColumn"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="FooterStatus" type="Label" parent="OuterMargin/RootColumn/Footer"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 10
+theme_override_colors/font_color = Color(0.58, 0.63, 0.71, 1)
+text = "PROYECTO DE INTERFAZ · FUNCIONES ANDROID PENDIENTES"
+
+[node name="BackButton" type="Button" parent="OuterMargin/RootColumn/Footer"]
+custom_minimum_size = Vector2(130, 42)
+layout_mode = 2
+text = "‹  VOLVER"
