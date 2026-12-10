@@ -46,12 +46,34 @@ jobs:
       - name: Build native game libraries
         run: bash port/android/build.sh
 
-      - name: Compile Android debug APK
+      - name: Compile original SDL Android app
         run: gradle -p port/android assembleDebug --no-daemon --max-workers=2
 
-      - name: Verify packaged runtime and default controller theme
+      - name: Build Godot SDL runtime AAR
+        run: gradle -p launcher-godot/android/runtime assembleRelease --no-daemon --max-workers=2
+
+      - name: Build Godot Android bridge AAR
+        run: gradle -p launcher-godot/android/plugin assembleRelease --no-daemon --max-workers=2
+
+      - name: Verify original APK and Godot AAR packaging
         run: |
           APK=port/android/app/build/outputs/apk/debug/app-debug.apk
+          RUNTIME=launcher-godot/android/runtime/build/outputs/aar/dragonlr_runtime-release.aar
+          BRIDGE=launcher-godot/android/plugin/build/outputs/aar/dragonlr_android-release.aar
           test -f "$APK"
+          test -f "$RUNTIME"
+          test -f "$BRIDGE"
           unzip -l "$APK" | grep -E "lib/arm64-v8a/lib(main|bt3|SDL3)\\.so"
           unzip -l "$APK" | grep "assets/controller_theme.json"
+          unzip -l "$RUNTIME" | grep "com/dragonlr/bt3/GameActivity.class"
+          unzip -l "$RUNTIME" | grep "lib/arm64-v8a/libSDL3.so"
+          unzip -l "$BRIDGE" | grep "com/dragonlr/godot/DragonLRAndroidPlugin.class"
+
+      - name: Upload Godot Android libraries
+        uses: actions/upload-artifact@v4
+        with:
+          name: dragonlr-godot-android-libraries
+          path: |
+            launcher-godot/android/runtime/build/outputs/aar/dragonlr_runtime-release.aar
+            launcher-godot/android/plugin/build/outputs/aar/dragonlr_android-release.aar
+          if-no-files-found: error
