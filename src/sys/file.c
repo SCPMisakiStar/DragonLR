@@ -51,6 +51,12 @@ extern void Port_DiagLog(const char *what, int a, int b, int c, int heapFree, un
 extern s32 Heap_GetFreeSize(void);
 extern u32 Heap_GetLargestFree(void);
 extern s32 Heap_GetUsedSize(void);
+extern void Port_DiagEvent(const char *module, const char *event, int a, int b, int c);
+static void File_Diag(const char *event, s32 a, s32 b, s32 c) {
+    Port_DiagEvent("file_queue", event, (int)a, (int)b, (int)c);
+}
+#else
+#define File_Diag(event, a, b, c) ((void)0)
 #endif
 
 /* Unused stub that returns 0. */
@@ -310,6 +316,7 @@ s32 File_GetPendingCount(void) {
 /* Cancels ordinary queued reads. Protected requests remain queued and restart on the next update. */
 void File_CancelRequests(void) {
     FileReqQueue *queue = &gFileReq;
+    File_Diag("cancel_all_begin", File_GetPendingCount(), queue->state, 0);
     FileReq *req;
     FileReq *next;
 
@@ -369,11 +376,16 @@ static void *File_RequestInternal(s32 id, void *buf, s32 requestFlags) {
     void *dst;
     FileReq *req;
 
+    File_Diag("request_begin", id, requestFlags, File_GetPendingCount());
     do {
         adxf = File_OpenById(id);
+        if (adxf == NULL) {
+            File_Diag("request_open_retry", id, File_GetPendingCount(), 0);
+        }
     } while (adxf == NULL);
 
     sectors = ADXF_GetFsizeSct(adxf);
+    File_Diag("request_opened", id, sectors, buf != NULL);
     dst = buf;
     if (buf == NULL) {
         dst = Heap_Alloc(sectors * FILE_SECTOR_SIZE, 0x40, 0, HEAP_ANY);
@@ -383,6 +395,7 @@ static void *File_RequestInternal(s32 id, void *buf, s32 requestFlags) {
             Port_DiagLog("heap alloc failed (a=file id, b=bytes, c=protected)", (int)id, (int)(sectors * FILE_SECTOR_SIZE),
                          (int)((requestFlags & FILE_REQ_PRESERVE) != 0), (int)Heap_GetFreeSize(),
                          (unsigned)Heap_GetLargestFree(), (int)Heap_GetUsedSize(), (int)File_GetPendingCount());
+            File_Diag("request_buffer_alloc_failed", id, sectors * FILE_SECTOR_SIZE, requestFlags);
         }
 #endif
         flags |= FILE_REQ_OWNS_BUF;
@@ -395,6 +408,7 @@ static void *File_RequestInternal(s32 id, void *buf, s32 requestFlags) {
     if (req == NULL) {
         Port_DiagLog("file queue has no free entry (a=file id)", (int)id, 0, 0, (int)Heap_GetFreeSize(),
                      (unsigned)Heap_GetLargestFree(), (int)Heap_GetUsedSize(), (int)File_GetPendingCount());
+        File_Diag("request_queue_exhausted", id, File_GetPendingCount(), 0);
     }
 #endif
     req->flags = flags;
@@ -402,6 +416,7 @@ static void *File_RequestInternal(s32 id, void *buf, s32 requestFlags) {
     req->sectors = sectors;
     req->buf = dst;
     List_PushBack(&queue->pending, &req->node);
+    File_Diag("request_queued", id, sectors, File_GetPendingCount());
     return dst;
 }
 
@@ -425,6 +440,7 @@ s32 File_UpdateRequests(void) {
     if (File_GetPendingCount() == 0) {
         return 1;
     }
+    File_Diag("update", queue->state, File_GetPendingCount(), 0);
     pending = &queue->pending;
     req = (FileReq *)List_GetHead(pending);
     switch (queue->state) {
