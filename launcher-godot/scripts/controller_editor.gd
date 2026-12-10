@@ -24,29 +24,24 @@ var selected_button: Button
 var drag_offset := Vector2.ZERO
 var is_dragging := false
 var control_definitions := {
-	"CRUCETA": {"label":"✚", "action":"dpad", "size":Vector2(76,76)},
-	"STICK IZQ.": {"label":"L", "action":"left_stick", "size":Vector2(76,76)},
-	"STICK DER.": {"label":"R", "action":"right_stick", "size":Vector2(76,76)},
-	"□ CUADRADO": {"label":"□", "action":"square", "size":Vector2(58,58)},
-	"△ TRIÁNGULO": {"label":"△", "action":"triangle", "size":Vector2(58,58)},
-	"○ CÍRCULO": {"label":"○", "action":"circle", "size":Vector2(58,58)},
-	"× EQUIS": {"label":"×", "action":"cross", "size":Vector2(58,58)},
-	"L1": {"label":"L1", "action":"l1", "size":Vector2(58,46)},
-	"R1": {"label":"R1", "action":"r1", "size":Vector2(58,46)},
-	"L2": {"label":"L2", "action":"l2", "size":Vector2(58,46)},
-	"R2": {"label":"R2", "action":"r2", "size":Vector2(58,46)},
-	"L3": {"label":"L3", "action":"l3", "size":Vector2(58,46)},
-	"R3": {"label":"R3", "action":"r3", "size":Vector2(58,46)},
-	"START": {"label":"START", "action":"start", "size":Vector2(76,42)},
-	"SELECT / SHARE": {"label":"SELECT", "action":"select", "size":Vector2(76,42)},
-	"OPTIONS": {"label":"OPTIONS", "action":"options", "size":Vector2(76,42)},
-	"SHARE": {"label":"SHARE", "action":"share", "size":Vector2(68,42)},
-	"BOTÓN PS": {"label":"PS", "action":"system", "size":Vector2(54,46)},
-	"TOUCHPAD": {"label":"TOUCH", "action":"touchpad", "size":Vector2(112,64)},
-	"FLECHA ARRIBA": {"label":"↑", "action":"dpad_up", "size":Vector2(46,46)},
-	"FLECHA ABAJO": {"label":"↓", "action":"dpad_down", "size":Vector2(46,46)},
-	"FLECHA IZQUIERDA": {"label":"←", "action":"dpad_left", "size":Vector2(46,46)},
-	"FLECHA DERECHA": {"label":"→", "action":"dpad_right", "size":Vector2(46,46)}
+	"FLECHA ARRIBA": {"label":"↑", "action":"dpad_up", "button":11, "axis":-1, "stick":false, "size":Vector2(46,46)},
+	"FLECHA ABAJO": {"label":"↓", "action":"dpad_down", "button":12, "axis":-1, "stick":false, "size":Vector2(46,46)},
+	"FLECHA IZQUIERDA": {"label":"←", "action":"dpad_left", "button":13, "axis":-1, "stick":false, "size":Vector2(46,46)},
+	"FLECHA DERECHA": {"label":"→", "action":"dpad_right", "button":14, "axis":-1, "stick":false, "size":Vector2(46,46)},
+	"STICK IZQ.": {"label":"L", "action":"left_stick", "button":-1, "axis":0, "stick":true, "size":Vector2(76,76)},
+	"STICK DER.": {"label":"R", "action":"right_stick", "button":-1, "axis":2, "stick":true, "size":Vector2(76,76)},
+	"□ CUADRADO": {"label":"□", "action":"square", "button":2, "axis":-1, "stick":false, "size":Vector2(58,58)},
+	"△ TRIÁNGULO": {"label":"△", "action":"triangle", "button":3, "axis":-1, "stick":false, "size":Vector2(58,58)},
+	"○ CÍRCULO": {"label":"○", "action":"circle", "button":1, "axis":-1, "stick":false, "size":Vector2(58,58)},
+	"× EQUIS": {"label":"×", "action":"cross", "button":0, "axis":-1, "stick":false, "size":Vector2(58,58)},
+	"L1": {"label":"L1", "action":"l1", "button":9, "axis":-1, "stick":false, "size":Vector2(58,46)},
+	"R1": {"label":"R1", "action":"r1", "button":10, "axis":-1, "stick":false, "size":Vector2(58,46)},
+	"L2": {"label":"L2", "action":"l2", "button":-1, "axis":4, "stick":false, "size":Vector2(58,46)},
+	"R2": {"label":"R2", "action":"r2", "button":-1, "axis":5, "stick":false, "size":Vector2(58,46)},
+	"L3": {"label":"L3", "action":"l3", "button":7, "axis":-1, "stick":false, "size":Vector2(58,46)},
+	"R3": {"label":"R3", "action":"r3", "button":8, "axis":-1, "stick":false, "size":Vector2(58,46)},
+	"SELECT": {"label":"SELECT", "action":"select", "button":4, "axis":-1, "stick":false, "size":Vector2(76,42)},
+	"START": {"label":"START", "action":"start", "button":6, "axis":-1, "stick":false, "size":Vector2(76,42)}
 }
 
 func _ready() -> void:
@@ -105,32 +100,31 @@ func _seed_profiles() -> void:
 		if not themes.has(profile):
 			themes[profile] = presets["DragonLR Style"].duplicate(true)
 
-func _make_dualshock_profile(modern: bool) -> Array:
+func _make_dualshock_profile(_modern: bool) -> Array:
 	var layout: Array = []
-	layout.append(_entry("CRUCETA", 0.13, 0.55))
-	layout.append(_entry("STICK IZQ.", 0.25, 0.76))
-	layout.append(_entry("STICK DER.", 0.70, 0.76))
-	layout.append(_entry("□ CUADRADO", 0.82, 0.48))
-	layout.append(_entry("△ TRIÁNGULO", 0.90, 0.34))
-	layout.append(_entry("○ CÍRCULO", 0.90, 0.62))
-	layout.append(_entry("× EQUIS", 0.82, 0.76))
-	layout.append(_entry("L1", 0.25, 0.10))
-	layout.append(_entry("R1", 0.70, 0.10))
-	layout.append(_entry("L2", 0.25, 0.22))
-	layout.append(_entry("R2", 0.70, 0.22))
-	if modern:
-		layout.append(_entry("SHARE", 0.36, 0.38))
-		layout.append(_entry("OPTIONS", 0.62, 0.38))
-		layout.append(_entry("BOTÓN PS", 0.49, 0.50))
-		layout.append(_entry("TOUCHPAD", 0.49, 0.18))
-	else:
-		layout.append(_entry("SELECT / SHARE", 0.42, 0.38))
-		layout.append(_entry("START", 0.56, 0.38))
+	layout.append(_entry("FLECHA ARRIBA", 0.143, 0.245))
+	layout.append(_entry("FLECHA ABAJO", 0.143, 0.435))
+	layout.append(_entry("FLECHA IZQUIERDA", 0.081, 0.340))
+	layout.append(_entry("FLECHA DERECHA", 0.205, 0.340))
+	layout.append(_entry("STICK IZQ.", 0.236, 0.740))
+	layout.append(_entry("STICK DER.", 0.635, 0.800))
+	layout.append(_entry("□ CUADRADO", 0.824, 0.500))
+	layout.append(_entry("△ TRIÁNGULO", 0.824, 0.370))
+	layout.append(_entry("○ CÍRCULO", 0.908, 0.500))
+	layout.append(_entry("× EQUIS", 0.824, 0.630))
+	layout.append(_entry("L2", 0.078, 0.090))
+	layout.append(_entry("L1", 0.196, 0.090))
+	layout.append(_entry("R2", 0.922, 0.090))
+	layout.append(_entry("R1", 0.804, 0.090))
+	layout.append(_entry("L3", 0.065, 0.900))
+	layout.append(_entry("R3", 0.935, 0.900))
+	layout.append(_entry("SELECT", 0.409, 0.920))
+	layout.append(_entry("START", 0.591, 0.920))
 	return layout
 
 func _entry(kind: String, x: float, y: float) -> Dictionary:
 	var definition: Dictionary = control_definitions[kind]
-	return {"kind":kind, "x":x, "y":y, "w":definition.size.x, "h":definition.size.y, "action":definition.action}
+	return {"kind":kind, "x":x, "y":y, "w":definition.size.x, "h":definition.size.y, "action":definition.action, "button":definition.button, "axis":definition.axis, "stick":definition.stick}
 
 func _refresh_profile_list() -> void:
 	profile_select.clear()
@@ -158,6 +152,8 @@ func _refresh_canvas() -> void:
 		return
 	var layout: Array = profiles[active_profile]
 	for item in layout:
+		if not control_definitions.has(str(item.get("kind", ""))):
+			continue
 		_create_control_node(item)
 	_update_selected_info()
 
@@ -216,6 +212,10 @@ func _add_selected_control() -> void:
 	var kind := control_type.get_item_text(control_type.selected)
 	if not control_definitions.has(kind):
 		return
+	for existing in profiles[active_profile]:
+		if str(existing.get("kind", "")) == kind:
+			selected_info.text = "Ese control nativo ya está en este perfil."
+			return
 	var item := _entry(kind, 0.46, 0.50)
 	var layout: Array = profiles[active_profile]
 	layout.append(item)
@@ -235,12 +235,7 @@ func _resize_selected(factor: float) -> void:
 	_capture_canvas()
 
 func _delete_selected() -> void:
-	if selected_button == null or not is_instance_valid(selected_button):
-		return
-	selected_button.queue_free()
-	selected_button = null
-	_capture_canvas()
-	_update_selected_info()
+	selected_info.text = "Las asignaciones nativas no se eliminan ni se cambian desde este editor."
 
 func _capture_canvas() -> void:
 	if active_profile == "":
@@ -255,7 +250,10 @@ func _capture_canvas() -> void:
 				"x":button.position.x / maxf(canvas.size.x, 1.0),
 				"y":button.position.y / maxf(canvas.size.y, 1.0),
 				"w":button.size.x,
-				"h":button.size.y
+				"h":button.size.y,
+				"button":control_definitions[str(button.get_meta("kind"))].button,
+				"axis":control_definitions[str(button.get_meta("kind"))].axis,
+				"stick":control_definitions[str(button.get_meta("kind"))].stick
 			})
 	profiles[active_profile] = layout
 
@@ -382,7 +380,11 @@ func _apply_theme_to_button(button: Button) -> void:
 	button.add_theme_color_override("font_pressed_color", Color.WHITE)
 
 func _export_theme() -> void:
-	var payload := {"format":"dragonlr-controller-theme", "version":1, "profile":active_profile, "theme":_active_theme().duplicate(true)}
+	var layout: Array = []
+	_capture_canvas()
+	for item in profiles.get(active_profile, []):
+		layout.append({"button":int(item.get("button", -1)), "axis":int(item.get("axis", -1)), "stick":bool(item.get("stick", false)), "x":float(item.get("x", 0.5)), "y":float(item.get("y", 0.5)), "r":maxf(float(item.get("w", 58.0)), float(item.get("h", 58.0))) / (2.0 * DESIGN_SIZE.y)})
+	var payload := {"format":"dragonlr-controller-theme", "version":2, "profile":active_profile, "theme":_active_theme().duplicate(true), "layout":layout}
 	var file := FileAccess.open("user://dragonlr_controller_theme.json", FileAccess.WRITE)
 	if file == null:
 		selected_info.text = "No se pudo exportar el tema."
