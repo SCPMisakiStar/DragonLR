@@ -87,7 +87,7 @@ Puedes abrir cualquiera de estas escenas desde el panel **FileSystem** de Godot 
 
 El script `scripts/launcher.gd` conserva la navegación y los valores de demostración, pero ahora instancia estos componentes en lugar de construir desde cero esos cuatro tipos de controles.
 
-**Pendiente:** separar las pantallas completas (Inicio, Mods, Opciones, etc.) en escenas independientes y conectar las acciones reales del launcher Android. Los valores de opciones siguen siendo temporales y no se guardan.
+**Estado:** el contenido de las pantallas principales ya está separado en escenas editables. Sigue pendiente conectar las acciones reales del launcher Android. Los valores de opciones siguen siendo temporales y no se guardan.
 
 ## Pantallas editables y editor de controles
 
