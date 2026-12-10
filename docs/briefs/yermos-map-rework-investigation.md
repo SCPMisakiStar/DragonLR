@@ -195,3 +195,12 @@ Architecture rules:
 This section supersedes earlier investigation wording that treated locating Yermos' stage ID or measuring only Yermos geometry as prerequisites for the feature itself. Those details may assist first-stage debugging, but they must not become activation requirements or constrain the architecture. The active-stage collision query findings above remain applicable as the proposed generic geometry access path.
 
 The branch name `yermos-map-rework` is retained as the current working-branch label; it does not define the feature's supported stage scope.
+
+
+## Architecture handoff: standalone implementation is authoritative
+
+This file is retained as historical engine research only. It is not the implementation specification. The authoritative design for new work is `docs/briefs/cinematic-stage-transition-architecture.md`.
+
+The cinematic feature must now be implemented as a new independent subsystem from zero. It must not call, reuse, extend, or modify the native stage-transition controller or its lifecycle. The native transition remains unchanged. Existing findings in this investigation may be used only as low-level technical evidence after each candidate API is checked for hidden coupling; in particular, the ordinary stage-swap functions and global stage initializer remain prohibited for the cinematic path.
+
+Do not treat earlier mentions of adapting/reusing the native transition flow as implementation direction. Any shared low-level utility (fade, camera, effects) requires an isolation audit before use. Sky still requires a separate render-only path.
