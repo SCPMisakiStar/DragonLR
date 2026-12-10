@@ -65,6 +65,8 @@ func _set_screen(title: String, description: String, status: String = "VISTA PRE
 	content_title.text = title
 	content_description.text = description
 	footer_status.text = status
+	LauncherKernel.navigate(current_screen, title)
+	LauncherKernel.publish_status(status)
 	_clear(menu_items)
 	_clear(content_items)
 	current_section = ""
