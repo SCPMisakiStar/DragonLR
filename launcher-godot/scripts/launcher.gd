@@ -40,7 +40,7 @@ func _ready() -> void:
 	_apply_theme()
 	back_button.pressed.connect(_go_back)
 	LauncherRuntimeService.operation_status.connect(_on_runtime_status)
-	_show_home()
+	call_deferred("_show_home")
 
 func _process(delta: float) -> void:
 	if not _android_mod_import_waiting:
