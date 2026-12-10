@@ -70,3 +70,61 @@ This path is associated with technique/finish behavior and should not be repurpo
 - The intended exact distance thresholds for the two valid bands. These must be calibrated against the actual barrier geometry rather than guessed from fighter radius.
 
 No gameplay source files were changed during this investigation. This commit adds only this architecture note.
+
+
+## Second pass: confirmed hit path and real stage collision
+
+### 6. Best candidate hook for a confirmed fighter strike
+
+The frame contract in `include/battle/btl_char_hit.h` and implementation in `src/battle/btl_char_hit.c` establish this sequence:
+
+1. `BtlHit_TestHit()` runs after the fighter's model hit volumes are prepared. It requires either active fighter hit volumes (`work->unk18020 & 0x0F000000`) or the fighter's proximity-contact flag.
+2. It checks void, dodge, armour, repel, guard, and throw-break conditions.
+3. Only if those checks do not consume the hit does it assign `chr->status.target`.
+4. `BtlHit_ResolveTrades()` removes losing or equal-priority simultaneous hits.
+5. `BtlHit_ApplyHit()` processes only a remaining non-negative target.
+
+This makes `BtlHit_ApplyHit()`, after its target/trade checks and before the normal damage application, the strongest candidate for a one-shot cinematic notification. The notification must not call `BtlMember_Damage`, modify the reaction, or alter the hit record.
+
+### 7. Ki/projectile contact is a separate route
+
+The effect collision frame is `EftDet_Update()` in `src/battle/eft_det_a.c`. Its separate passes include stage and fighter checks; `EftDet_HitFighter()` routes a projectile/effect hit through `BtlColl_TryGuard()` or `BtlColl_Hit()`. This is distinct from the fighter model-hit-volume path in `BtlHit_TestHit()` / `BtlHit_ApplyHit()`.
+
+That distinction provides a defensible first filter against ordinary ki projectiles: the Yermos cinematic trigger should subscribe only to the fighter-hit path, not the generic `EftHit` / `EftDet` records. Special rush/throw actions still need classification against their actual attack records before the final trigger is written.
+
+### 8. The stage collision system exposes real polygons and hit positions
+
+The Yermos barrier should be measured against the loaded stage collision mesh, not approximated from the fighter radius.
+
+Verified in `src/battle/eft_det_b.c` and `include/battle/eft_det_b.h`:
+
+- Each stage zone owns a static collision mesh plus collision meshes for destructible objects.
+- `StgCol_TraceSegment()` traces a segment through the actual stage zones and stores the nearest solid polygon hit, its position, and its plane.
+- `StgColPoly.nrm` stores the polygon plane normal and distance.
+- Polygons marked `STGCOL_POLY_NO_SOLID` are skipped by the solid collision query.
+- Fighter stage-contact word bit `STGCOL_HIT_WALL` (0x20) is raised when the body sphere is pushed out of stage geometry; the polygon that caused the push is stored in the contact block.
+
+The zone rectangles in `StgZone` are culling/path-finding regions, not the barrier itself. The stage's radius is a broad circular clamp, not a measurement of the barrier. A future proximity test can use segment traces and polygon normals to find a vertical wall and calculate the fighter-to-wall distance; it must also reject a fighter already in wall contact. Exact sampling direction, height, and distance bands cannot be calibrated without the Yermos collision mesh.
+
+### 9. Stage loading is global, so a second BtlStage cannot safely be initialized
+
+`StgModel_InitStage()` in `src/battle/stg_d_b.c` calls `BtlStage_Init(stage, stage)`. `BtlStage_Init()` in `src/battle/stg_a.c` assigns the global `gBtlStage`, relocates the stage data, calls `ColMesh_SetBase()`, binds the stage data and paths, binds animations, initializes rigid bodies, and resets the stage.
+
+The render path `StgModel_Draw()` uses the current stage-model globals. Therefore simply loading Sky through `StgModel_InitStage()` / `BtlStage_Init()` would replace global stage and collision state, not create an independent visual layer. A safe Sky renderer requires a genuinely separate visual context or a dedicated render-only loader; neither has been established in the current source. Do not initialize Sky as a second live BtlStage.
+
+### 10. Existing stage-to-stage transition target is data-driven and not Sky-specific
+
+`BtlStage_RequestChange()` calls `BtlLoad_RequestStageChange(BtlStage_GetChangeTarget())`. The latter reads the loaded stage's `changeKind`: kind 1 maps to stage id `0xF`, kind 2 maps to stage id `3`, otherwise no target. This is the stock battle stage-change mechanism and still invokes the destructive stage replacement lifecycle documented above. It is not a safe way to present Sky as a cinematic-only visual.
+
+## Asset evidence and remaining prerequisite
+
+The user's Library contains `Sky.unk` (2,667,456 bytes). The 2026-12-09 Android session log reports `recurso cinematográfico Sky.unk instalado`; this confirms installation was logged, not that the file was loaded or rendered. No Yermos stage model/collision file was found in the repository tree or the available Library file listing. Yermos is therefore still represented only by the user's installed game data, which this repository inspection cannot read.
+
+Before hard-coding a stage id, barrier location, sampling height, or the two distance bands, the actual Yermos stage data must be available for inspection (or its exact built-in stage id and extracted stage model/collision data must be supplied). Until then, the trigger hook can be designed, but its stage gate and barrier calibration would be guesswork.
+
+## Current implementation decision
+
+- Keep the trigger on the confirmed fighter-hit path, after trade resolution.
+- Use the stage collision mesh for barrier-distance measurement; reject actual wall-contact frames.
+- Keep Sky out of the added-stage manifest and do not call the global stage initializer for Sky.
+- Do not change gameplay source yet: the Yermos collision data and a safe independent Sky render path are still unresolved. This is an intentional stop before speculative code.
