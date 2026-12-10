@@ -67,3 +67,12 @@ El protocolo de `install.py --machine` (`@step`, `@note`, `@ok`, `@skip`, `@fail
 - [ ] Validar builds y pruebas funcionales en PC y Android.
 
 Esta etapa establece la estructura conectada; no afirma que el launcher completo ya esté portado. No se modifica `main`, `Optimization`, ni el motor del juego.
+
+
+## Primera operación migrada: instalador PC
+
+La escena `launcher-godot/screens/InstallWizard.tscn` invoca la acción `pc.install` o `pc.check_requirements` del `LauncherKernel`. El Autoload `PCInstallerService` atiende esas acciones y ejecuta el `install.py` original mediante un proceso independiente.
+
+Se agregó un canal opcional `--event-log` al instalador. Escribe las mismas líneas del protocolo de máquina a un archivo, además de stdout. Godot lee ese archivo y actualiza la pantalla con progreso y requisitos faltantes. El canal es optativo para conservar la compatibilidad con el asistente SDL/ImGui existente.
+
+La migración cubre Linux y macOS porque son los sistemas admitidos por `install.py`. El instalador PC no se ejecuta en Android; el port Android ya tiene su propio flujo nativo en `LauncherActivity.java` y `native.cpp`, pendiente de adaptar como siguiente caso de uso.
