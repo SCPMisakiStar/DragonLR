@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="LauncherAction" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://actions/shared/launcher_action.gd" id="1_action"]
+
+[resource]
+resource_name = "Eliminar archivo mod"
+script = ExtResource("1_action")
+action_id = &"mods.delete_file"
+payload = {"section":1,"relative":"RUTA_RELATIVA"}
