@@ -13,8 +13,6 @@ import androidx.annotation.NonNull;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
-import java.util.List;
 
 /** Native bridge. The Godot host APK must package DragonLR's SDL activity and libraries. */
 public final class DragonLRAndroidPlugin extends GodotPlugin {
@@ -25,10 +23,6 @@ public final class DragonLRAndroidPlugin extends GodotPlugin {
     public DragonLRAndroidPlugin(Godot godot) { super(godot); }
 
     @NonNull @Override public String getPluginName() { return "DragonLRAndroid"; }
-
-    @NonNull @Override public List<String> getPluginMethods() {
-        return Arrays.asList("isReady", "writeControllerTheme", "getLibraryEntries", "getSelectedFolder", "isInstallReady", "launchGame");
-    }
 
     @UsedByGodot public boolean isReady() {
         Activity activity = getActivity();
