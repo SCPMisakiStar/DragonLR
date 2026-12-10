@@ -1,0 +1,17 @@
+[gd_scene format=3]
+
+[node name="LauncherSliderRow" type="VBoxContainer"]
+size_flags_horizontal = 3
+theme_override_constants/separation = 3
+
+[node name="Caption" type="Label" parent="."]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.949, 0.957, 0.969, 1)
+text = "Ajuste: 100%"
+
+[node name="Slider" type="HSlider" parent="."]
+layout_mode = 2
+size_flags_horizontal = 3
+min_value = 0.0
+max_value = 100.0
+value = 100.0
