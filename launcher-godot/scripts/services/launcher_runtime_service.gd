@@ -19,6 +19,15 @@ func _ready() -> void:
 	LauncherKernel.register_action("game.launch", _action_launch_game)
 	LauncherKernel.register_action("library.refresh", _action_refresh_library)
 	LauncherKernel.register_action("settings.save", _action_save_setting)
+	LauncherKernel.register_action("settings.save_text", _action_save_text_setting)
+	LauncherKernel.register_action("mods.toggle_lua", _action_toggle_lua)
+	LauncherKernel.register_action("mods.delete_lua", _action_delete_lua)
+	LauncherKernel.register_action("mods.toggle_file", _action_toggle_file)
+	LauncherKernel.register_action("mods.delete_file", _action_delete_file)
+	LauncherKernel.register_action("mods.import_file", _action_import_file)
+	LauncherKernel.register_action("mods.import_folder", _action_import_folder)
+	LauncherKernel.register_action("system.open_folder", _action_open_folder)
+	LauncherKernel.register_action("system.open_log", _action_open_log)
 
 func _action_launch_game(_payload: Dictionary) -> void:
 	launch_game()
@@ -28,6 +37,34 @@ func _action_refresh_library(_payload: Dictionary) -> void:
 
 func _action_save_setting(payload: Dictionary) -> void:
 	save_engine_setting(str(payload.get("key", "")), int(payload.get("value", 0)))
+
+func _action_save_text_setting(payload: Dictionary) -> void:
+	save_engine_text_setting(str(payload.get("key", "")), str(payload.get("value", "")))
+
+func _action_toggle_lua(payload: Dictionary) -> void:
+	set_lua_mod_enabled(str(payload.get("name", "")), bool(payload.get("enabled", false)))
+
+func _action_delete_lua(payload: Dictionary) -> void:
+	delete_lua_mod(str(payload.get("name", "")))
+
+func _action_toggle_file(payload: Dictionary) -> void:
+	toggle_managed_mod_file(int(payload.get("section", 0)), str(payload.get("relative", "")))
+
+func _action_delete_file(payload: Dictionary) -> void:
+	delete_managed_mod_file(int(payload.get("section", 0)), str(payload.get("relative", "")))
+
+func _action_import_file(payload: Dictionary) -> void:
+	import_mod_file(str(payload.get("path", "")), int(payload.get("section", 0)))
+
+func _action_import_folder(payload: Dictionary) -> void:
+	import_mod_folder(str(payload.get("path", "")), int(payload.get("section", 0)))
+
+func _action_open_folder(_payload: Dictionary) -> void:
+	open_data_folder()
+
+func _action_open_log(_payload: Dictionary) -> void:
+	open_install_log()
+
 
 func is_desktop() -> bool:
 	return OS.get_name() in ["Windows", "Linux", "macOS", "FreeBSD", "NetBSD", "OpenBSD", "BSD"]
@@ -108,7 +145,10 @@ func _write_pairs(path: String, values: Dictionary) -> bool:
 		var backup := path + ".godot-backup"
 		if FileAccess.file_exists(backup):
 			DirAccess.remove_absolute(backup)
-		DirAccess.rename_absolute(path, backup)
+		var backup_error := DirAccess.rename_absolute(path, backup)
+		if backup_error != OK:
+			operation_status.emit("No se pudo proteger el archivo de ajustes anterior.", false)
+			return false
 		var replace_error := DirAccess.rename_absolute(temporary, path)
 		if replace_error != OK:
 			DirAccess.rename_absolute(backup, path)
