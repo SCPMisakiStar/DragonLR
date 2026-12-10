@@ -28,5 +28,5 @@ autowrap_mode = 3
 layout_mode = 2
 theme_override_colors/font_color = Color(0.68, 0.72, 0.78, 1)
 theme_override_font_sizes/font_size = 12
-text = "Los controles de demostración todavía no modifican el motor nativo."
+text = "En escritorio, los ajustes compatibles se guardan en bt3_settings.txt. El puente Android sigue pendiente."
 autowrap_mode = 3
