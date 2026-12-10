@@ -57,3 +57,18 @@ La pantalla `screens/InstallWizard.tscn` utiliza `scripts/services/pc_installer_
 Se añadió a `install.py` el argumento opcional `--event-log` para que Godot lea los mismos eventos sin bloquear la interfaz. Sin ese argumento, el comportamiento normal del instalador permanece igual.
 
 **Límite de plataforma:** el instalador PC admite Linux y macOS (Apple Silicon); no admite Windows ni Android. Android requiere su flujo nativo de instalación/extracción, que es la siguiente migración.
+
+
+## Biblioteca, mods y ajustes de escritorio conectados
+
+El Autoload LauncherRuntimeService registra acciones en LauncherKernel y trabaja con las rutas reales de la instalación de escritorio:
+
+- **Biblioteca:** detecta el lanzador generado por install.py (play.sh o ejecutable) y permite iniciar el juego o abrir su carpeta.
+- **Mods Lua:** lee mods/*/mod.lua, conserva los estados en bt3_mods.txt, y permite activar, desactivar, importar o eliminar mods.
+- **Contenido administrado:** permite importar archivos/carpetas y activar, desactivar o eliminar archivos en las carpetas de reemplazos, escenarios, canciones, personajes y extras.
+- **Ajustes:** lee y escribe bt3_settings.txt de forma temporal + reemplazo, preservando las demás claves. Incluye pantalla, efectos, sonido, rendimiento e interfaz para las claves que el motor ya reconoce.
+- **Diagnóstico:** informa plataforma, raíz detectada, estado de instalación y permite abrir install.log.
+
+Los ajustes guardados en bt3_settings.txt se aplican de acuerdo con el motor: algunos en el siguiente inicio. Los cambios de mods se hacen en el sistema de archivos y requieren las rutas/formatos que el port ya admite.
+
+**Límite Android:** estas operaciones de escritorio no se presentan como sustituto de la biblioteca Android. La actividad original utiliza SharedPreferences, getExternalFilesDir, el selector SAF y el extractor JNI. La integración de Godot con esos servicios Android continúa pendiente; en Android la interfaz informa esa limitación y no muestra datos ficticios.
