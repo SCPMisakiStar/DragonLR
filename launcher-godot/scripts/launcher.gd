@@ -31,11 +31,35 @@ var history: Array[String] = []
 var _suppress_history := false
 var preview_settings: Dictionary = {}
 
+var _android_mod_import_section := 0
+var _android_mod_import_waiting := false
+var _android_mod_import_elapsed := 0.0
+var _android_mod_import_previous_state := ""
+
 func _ready() -> void:
 	_apply_theme()
 	back_button.pressed.connect(_go_back)
 	LauncherRuntimeService.operation_status.connect(_on_runtime_status)
 	_show_home()
+
+func _process(delta: float) -> void:
+	if not _android_mod_import_waiting:
+		return
+	_android_mod_import_elapsed += delta
+	if _android_mod_import_elapsed < 0.25:
+		return
+	_android_mod_import_elapsed = 0.0
+	var state := AndroidBridge.get_mod_import_status()
+	var current := str(state.get("state", "failed"))
+	if current != _android_mod_import_previous_state:
+		_android_mod_import_previous_state = current
+		footer_status.text = str(state.get("message", "Importando contenido…"))
+		if current == "completed":
+			_android_mod_import_waiting = false
+			_show_mod_section(_mod_section_name(_android_mod_import_section))
+		elif current == "failed" or current == "idle":
+			_android_mod_import_waiting = false
+			_show_mod_section(_mod_section_name(_android_mod_import_section))
 
 func _apply_theme() -> void:
 	var panel_style := StyleBoxFlat.new()
@@ -235,8 +259,24 @@ func _mod_section_id(section: String) -> int:
 func _show_mod_section(section: String) -> void:
 	_show_section(section, "Contenido detectado en las carpetas reales del juego. Los cambios se guardan en disco.")
 	var section_id := _mod_section_id(section)
+	if OS.get_name() == "Android":
+		if not AndroidBridge.is_ready():
+			_add_note("El plugin Android no está disponible en este APK.", true)
+			return
+		_add_note("Biblioteca privada de DragonLR · cambios aplicados al próximo inicio.")
+		var android_entries := AndroidBridge.get_mod_entries(section_id)
+		if android_entries.is_empty():
+			_add_note("No se encontraron elementos administrados en esta categoría.")
+		for item in android_entries:
+			var relative := str(item.get("relative", ""))
+			var item_name := str(item.get("name", relative))
+			var enabled := bool(item.get("enabled", true))
+			var state_text := "ACTIVADO" if enabled else "DESACTIVADO"
+			_add_mod_row(item_name + (" · " + relative if item_name != relative else ""), state_text, "DESACTIVAR" if enabled else "ACTIVAR", func(): _toggle_android_mod(section, section_id, relative, enabled), func(): _confirm_delete_android_mod(section, section_id, relative, enabled))
+		_add_action("AÑADIR ARCHIVO", func(): _start_android_mod_import(section_id))
+		return
 	if not LauncherRuntimeService.can_use_desktop_files():
-		_add_note("El administrador Android original usa SAF, getExternalFilesDir y rutas privadas. Esta interfaz Godot todavía no tiene ese puente; no se mostrarán archivos inventados.", true)
+		_add_note("Esta plataforma no ofrece acceso al sistema de archivos de escritorio.", true)
 		return
 	_add_note("Raíz: " + LauncherRuntimeService.get_game_root())
 	if section_id == 1:
@@ -269,6 +309,39 @@ func _show_mod_section(section: String) -> void:
 	_add_action("AÑADIR CARPETA COMPLETA", func(): _open_mod_folder_dialog(section, section_id))
 	if section_id == 8:
 		_add_note("El descargador/verificador de Dragon Environment es un servicio Android separado y todavía no se ha migrado.")
+
+func _mod_section_name(section_id: int) -> String:
+	var names := {1: "Mods Lua", 2: "Texturas", 3: "Modelos", 4: "Voces", 5: "Escenarios", 6: "Músicas", 7: "Personajes", 8: "Extra"}
+	return str(names.get(section_id, "Mods"))
+
+func _toggle_android_mod(section: String, section_id: int, relative: String, enabled: bool) -> void:
+	if AndroidBridge.toggle_mod_entry(section_id, relative, enabled):
+		_show_mod_section(section)
+	else:
+		footer_status.text = "No se pudo cambiar el estado del elemento."
+
+func _confirm_delete_android_mod(section: String, section_id: int, relative: String, enabled: bool) -> void:
+	var dialog := ConfirmationDialog.new()
+	dialog.title = "Eliminar contenido"
+	dialog.dialog_text = "¿Eliminar definitivamente %s? Esta acción no se puede deshacer." % relative
+	dialog.ok_button_text = "ELIMINAR"
+	dialog.confirmed.connect(func():
+		if not AndroidBridge.delete_mod_entry(section_id, relative, enabled):
+			footer_status.text = "No se pudo eliminar el contenido."
+		_show_mod_section(section)
+	)
+	add_child(dialog)
+	dialog.popup_centered()
+
+func _start_android_mod_import(section_id: int) -> void:
+	if AndroidBridge.start_mod_file_import(section_id):
+		_android_mod_import_section = section_id
+		_android_mod_import_waiting = true
+		_android_mod_import_elapsed = 0.0
+		_android_mod_import_previous_state = "waiting"
+		footer_status.text = "Selecciona uno o varios archivos en Android…"
+	else:
+		footer_status.text = "No se pudo abrir el selector de archivos Android."
 
 func _add_mod_row(item_name: String, state: String, action_text: String, on_action: Callable, on_delete: Callable) -> void:
 	var row := HBoxContainer.new()
@@ -346,8 +419,11 @@ func _show_settings_menu() -> void:
 
 func _show_settings_section(category: String) -> void:
 	_show_section(category, "Ajustes del motor guardados en bt3_settings.txt. Algunas opciones requieren reiniciar el juego.")
-	if not LauncherRuntimeService.can_use_desktop_files():
-		_add_note("En Android, LauncherActivity guarda estos ajustes en el almacenamiento privado de la aplicación. Falta conectar ese almacenamiento a Godot.", true)
+	if OS.get_name() == "Android" and not AndroidBridge.is_ready():
+		_add_note("El plugin Android no está disponible en este APK.", true)
+		return
+	if not LauncherRuntimeService.can_use_desktop_files() and OS.get_name() != "Android":
+		_add_note("Los ajustes nativos no están disponibles en esta plataforma.", true)
 		return
 	match category:
 		"Pantalla":
@@ -374,7 +450,13 @@ func _show_settings_section(category: String) -> void:
 			_add_engine_toggle("La música sigue la velocidad del juego", "music_follows_speed", 0)
 			_add_note("Los niveles de sonido usan la escala real de 0 a 200 %.")
 		"Controles":
-			_add_note("Las asignaciones de teclado y mandos se editan en el menú nativo del juego. Este panel no cambia los mapeos.")
+			if OS.get_name() == "Android":
+				_add_engine_toggle("Mostrar controles táctiles", "touch_visible", 1)
+				_add_engine_slider("Tamaño de botones", "touch_size", 80, 120, 100, 1, "%")
+				_add_engine_slider("Opacidad", "touch_opacity", 20, 90, 48, 1, "%")
+				_add_note("Estas preferencias visuales se guardan en SharedPreferences. Las asignaciones SDL de botones y ejes permanecen fijas.")
+			else:
+				_add_note("Las asignaciones de teclado y mandos se editan en el menú nativo del juego. Este panel no cambia los mapeos.")
 			_add_note("El editor Godot exporta el tema visual que TouchControls.java lee al iniciar el juego. La sincronización requiere que los AAR estén compilados e incluidos en el APK.", true)
 			_add_action("ABRIR EDITOR VISUAL DE CONTROLES", _open_controller_editor)
 		"Rendimiento":
