@@ -469,7 +469,10 @@ func _show_settings_section(category: String) -> void:
 			_add_action("ABRIR EDITOR VISUAL DE CONTROLES", _open_controller_editor)
 		"Rendimiento":
 			_add_engine_toggle("Salto de fotogramas", "frame_skip", 1)
-			_add_engine_choice("Renderizador", "gpu_api", ["Vulkan", "OpenGL", "Automático"], [0, 1, 2], 0)
+			if OS.get_name() == "Android":
+				_add_engine_choice("Renderizador", "gpu_api", ["Vulkan", "OpenGL ES"], [0, 1], 0)
+			else:
+				_add_engine_choice("Renderizador", "gpu_api", ["Vulkan", "OpenGL", "Automático"], [0, 1, 2], 0)
 			_add_engine_toggle("Renderizado en segundo núcleo", "render_thread", 1)
 			_add_engine_toggle("Medir el tiempo de GPU (diagnóstico)", "gpu_time_probe", 0)
 			_add_engine_choice("Movimiento fluido", "interp", ["Desactivado · 30 imágenes", "60 imágenes", "120 imágenes", "240 imágenes"], [0, 1, 2, 3], 0)
@@ -482,6 +485,8 @@ func _show_settings_section(category: String) -> void:
 			_add_note("Las opciones de fuentes y tipografías dependen del catálogo nativo del juego.")
 		"Idioma":
 			_add_language_choice()
+			if OS.get_name() == "Android":
+				_add_engine_toggle("Mostrar selector de idioma al iniciar", "language_prompt_always", 0)
 func _add_internal_resolution_slider() -> void:
 	var steps := [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 24, 28, 32]
 	var legacy := LauncherRuntimeService.get_setting_int("scale", 1)
