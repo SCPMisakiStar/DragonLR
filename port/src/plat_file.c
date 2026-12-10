@@ -12,6 +12,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <SDL3/SDL.h>
 #include "plat_stages.h"
 #include "plat_songs.h"
 
@@ -34,18 +35,23 @@ extern size_t Port_FileReadAt(const char *rel, long offset, void *buf, size_t by
 static char sPartDir[8][64];
 char gPortMoviePath[512]; /* host path of the movie file opened last */
 
-/* DIAGNOSTIC ONLY (heap / NULL-buffer investigation, branch Selector). Writes one line to stderr.
-   Whether Android includes stderr in its unified log has not yet been verified. Called by src/sys/file.c and
-   src/menu/dragonlr_modern_roster.c with values they read themselves; capped to avoid flooding the log. */
-void Port_DiagLog(const char *what, int a, int b, int c, int heapFree, unsigned heapLargest, int heapUsed, int pending) {
-    static int told;
+/* Central diagnostic stream. SDL_Log reaches Android logcat and the desktop diagnostic sink.
+   Sequence numbers establish ordering; monotonic nanoseconds allow timing analysis. */
+static unsigned long long sDiagSequence;
 
-    if (told >= 400) {
-        return;
-    }
-    told++;
-    fprintf(stderr, "bt3: dragonlr: %s a=%d b=%d c=%d | heap free=%d largest=%u used=%d pending=%d\n",
-            what != NULL ? what : "?", a, b, c, heapFree, heapLargest, heapUsed, pending);
+void Port_DiagEvent(const char *module, const char *event, int a, int b, int c) {
+    unsigned long long seq = ++sDiagSequence;
+    unsigned long long ns = SDL_GetTicksNS();
+    SDL_Log("[BT3-DIAG] seq=%llu t_ns=%llu module=%s event=%s a=%d b=%d c=%d",
+            seq, ns, module != NULL ? module : "?", event != NULL ? event : "?",
+            a, b, c);
+}
+
+void Port_DiagLog(const char *what, int a, int b, int c, int heapFree, unsigned heapLargest, int heapUsed, int pending) {
+    unsigned long long seq = ++sDiagSequence;
+    unsigned long long ns = SDL_GetTicksNS();
+    SDL_Log("[BT3-DIAG] seq=%llu t_ns=%llu module=game event=%s a=%d b=%d c=%d heap_free=%d heap_largest=%u heap_used=%d pending=%d",
+            seq, ns, what != NULL ? what : "?", a, b, c, heapFree, heapLargest, heapUsed, pending);
 }
 int Port_FilePath(int ptid, int flid, const char *fname, char *out, int size);
 extern void *Port_LowAlloc(size_t size); /* plat_mem.c */
@@ -106,9 +112,15 @@ static PortFile *open_rel(const char *rel) {
     long size = Port_FileSize(rel); /* (says so itself when the file is missing) */
 
     if (size < 0) {
+        Port_DiagEvent("file", "open_missing", (int)size, 0, 0);
         return NULL;
     }
     f = Port_LowAlloc(sizeof(PortFile)); /* the game keeps the handle in a 4-byte pointer */
+    if (f == NULL) {
+        Port_DiagEvent("file", "open_handle_alloc_failed", (int)sizeof(PortFile), 0, 0);
+        return NULL;
+    }
+    Port_DiagEvent("file", "open", (int)size, (int)((size + SECTOR - 1) / SECTOR), 0);
     snprintf(f->rel, sizeof(f->rel), "%s", rel);
     f->sizeSct = (int32_t)((size + SECTOR - 1) / SECTOR);
     f->stat = STAT_STOP;
@@ -231,15 +243,11 @@ int ADXF_ReadNw(void *h, int nsct, void *buf) {
     size_t got;
 
     Port_TestSlow(0, nsct);
-    /* DIAGNOSTIC ONLY: says which file is being read into no buffer at all; the read below goes on exactly as before. */
-    if (f != NULL && (uintptr_t)buf < 0x10000 && nsct > 0) {
-        static int told;
-
-        if (told < 16) {
-            told++;
-            fprintf(stderr, "bt3: dragonlr: ADXF_ReadNw into a NULL/low buffer: %p, %s (%d sectors, at sector %d of %d)\n",
-                    buf, f->rel, (int)nsct, (int)f->posSct, (int)f->sizeSct);
-        }
+    if (f == NULL || buf == NULL || (uintptr_t)buf < 0x10000 || nsct < 0) {
+        Port_DiagEvent("file", "read_invalid_arguments", nsct, f != NULL ? f->posSct : -1,
+                       buf == NULL ? 0 : (int)(uintptr_t)buf);
+    } else {
+        Port_DiagEvent("file", "read_begin", nsct, f->posSct, f->sizeSct);
     }
     if (nsct > f->sizeSct - f->posSct) {
         nsct = f->sizeSct - f->posSct;
@@ -248,6 +256,7 @@ int ADXF_ReadNw(void *h, int nsct, void *buf) {
     memset((uint8_t *)buf + got, 0, (size_t)nsct * SECTOR - got);
     f->posSct += nsct;
     f->stat = STAT_READEND;
+    Port_DiagEvent("file", "read_end", (int)got, nsct, f->posSct);
     return nsct;
 }
 
