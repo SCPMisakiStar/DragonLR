@@ -389,9 +389,19 @@ func _export_theme() -> void:
 	if file == null:
 		selected_info.text = "No se pudo exportar el tema."
 		return
-	file.store_string(JSON.stringify(payload, "\t"))
+	var json_text := JSON.stringify(payload, "\t")
+	file.store_string(json_text)
 	file.close()
-	selected_info.text = "Tema exportado: user://controller_theme.json"
+	if OS.get_name() == "Android":
+		if not AndroidBridge.is_ready():
+			selected_info.text = "Tema guardado localmente. Falta integrar el plugin Android en el APK."
+			return
+		if not AndroidBridge.write_controller_theme(json_text):
+			selected_info.text = "No se pudo sincronizar el tema con el almacenamiento privado Android."
+			return
+		selected_info.text = "Tema exportado y sincronizado con TouchControls."
+	else:
+		selected_info.text = "Tema exportado: user://controller_theme.json"
 
 func _copy_theme() -> void:
 	var payload := {"format":"dragonlr-controller-theme", "version":1, "profile":active_profile, "theme":_active_theme()}
