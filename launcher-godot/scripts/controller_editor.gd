@@ -385,13 +385,13 @@ func _export_theme() -> void:
 	for item in profiles.get(active_profile, []):
 		layout.append({"button":int(item.get("button", -1)), "axis":int(item.get("axis", -1)), "stick":bool(item.get("stick", false)), "x":float(item.get("x", 0.5)), "y":float(item.get("y", 0.5)), "r":maxf(float(item.get("w", 58.0)), float(item.get("h", 58.0))) / (2.0 * DESIGN_SIZE.y)})
 	var payload := {"format":"dragonlr-controller-theme", "version":2, "profile":active_profile, "theme":_active_theme().duplicate(true), "layout":layout}
-	var file := FileAccess.open("user://dragonlr_controller_theme.json", FileAccess.WRITE)
+	var file := FileAccess.open("user://controller_theme.json", FileAccess.WRITE)
 	if file == null:
 		selected_info.text = "No se pudo exportar el tema."
 		return
 	file.store_string(JSON.stringify(payload, "\t"))
 	file.close()
-	selected_info.text = "Tema exportado: user://dragonlr_controller_theme.json"
+	selected_info.text = "Tema exportado: user://controller_theme.json"
 
 func _copy_theme() -> void:
 	var payload := {"format":"dragonlr-controller-theme", "version":1, "profile":active_profile, "theme":_active_theme()}
