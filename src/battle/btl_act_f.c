@@ -1,5 +1,15 @@
 #include "common.h"
 #include "battle/btl_act_f.h"
+#include "battle/btl_char_ctl.h"
+#include "battle/btl_char_mgr.h"
+#include "battle/btl_char_member.h"
+
+#ifdef PORT
+extern int Port_Setting(const char *name, int def);
+#define BTL_GINYU_BODY_SWAP_ENABLED() (Port_Setting("ginyu_body_swap", 0) != 0)
+#else
+#define BTL_GINYU_BODY_SWAP_ENABLED() 0
+#endif
 
 /*
  * Blast 2 / Ultimate Blast actions: 0x1F5460..0x1FC2B0, in two parts (to 0x1F8C00, and from there the rush
@@ -2199,27 +2209,70 @@ void BtlAct_SuperRushSequenceHandler(ActGChr *chr, s32 phase) {
             } else {
                 switch (*stepA) {
                     case 0:
-                        if ((chr->work[0] & 1) && BtlAnim_IsNew(chr)) {
-                            BtlAct_SetFormRandom(chr);
-                            BtlChange_RequestChara(chr->player, chr->form.chara, chr->form.costume, chr->form.unk14,
-                                                   chr->form.unk18, chr->form.unk1C, chr->form.unk20);
-                        }
-                        if (BtlAnim_Advance(chr, 0)) {
-                            ++*stepA;
+                        if (BTL_GINYU_BODY_SWAP_ENABLED()) {
+                            if ((chr->work[0] & 1) && chr->work[4] != BTL_GINYU_BODY_SWAP_MARKER
+                                && BtlChange_CanQueue(2)) {
+                                BtlMgrChr *atkMgr = BtlChar_Get(chr->thr.atkSide);
+                                BtlMgrChr *defMgr = BtlChar_Get(chr->thr.defSide);
+                                BtlMember *atkMember = BtlMember_GetActive((BtlMemberChr *)atkMgr);
+                                BtlMember *defMember = BtlMember_GetActive((BtlMemberChr *)defMgr);
+                                BtlMemberGauge *atkGauge = BtlMember_GetActiveGauge((BtlMemberChr *)atkMgr);
+                                BtlMemberGauge *defGauge = BtlMember_GetActiveGauge((BtlMemberChr *)defMgr);
+                                f32 atkRatio = atkGauge->healthMax > 0
+                                    ? (f32)atkGauge->health / (f32)atkGauge->healthMax : 0.0f;
+                                f32 defRatio = defGauge->healthMax > 0
+                                    ? (f32)defGauge->health / (f32)defGauge->healthMax : 0.0f;
+
+                                if (atkRatio < 0.0f) atkRatio = 0.0f;
+                                if (atkRatio > 1.0f) atkRatio = 1.0f;
+                                if (defRatio < 0.0f) defRatio = 0.0f;
+                                if (defRatio > 1.0f) defRatio = 1.0f;
+
+                                atkMgr->work[4] = BTL_GINYU_BODY_SWAP_MARKER;
+                                atkMgr->work[5] = (s32)(atkRatio * 1000000.0f + 0.5f);
+                                defMgr->work[4] = BTL_GINYU_BODY_SWAP_MARKER;
+                                defMgr->work[5] = (s32)(defRatio * 1000000.0f + 0.5f);
+
+                                /* Model-only requests keep each fighter's existing animation and voice resources. */
+                                BtlChange_RequestChara(chr->thr.atkSide, defMember->chara, defMember->costume,
+                                                       defGauge->variant, -1, -1, -1);
+                                BtlChange_RequestChara(chr->thr.defSide, atkMember->chara, atkMember->costume,
+                                                       atkGauge->variant, -1, -1, -1);
+                            }
+                            if (chr->work[4] == BTL_GINYU_BODY_SWAP_MARKER && BtlAnim_Advance(chr, 0)) {
+                                ++*stepA;
+                            }
+                        } else {
+                            if ((chr->work[0] & 1) && BtlAnim_IsNew(chr)) {
+                                BtlAct_SetFormRandom(chr);
+                                BtlChange_RequestChara(chr->player, chr->form.chara, chr->form.costume, chr->form.unk14,
+                                                       chr->form.unk18, chr->form.unk1C, chr->form.unk20);
+                            }
+                            if (BtlAnim_Advance(chr, 0)) {
+                                ++*stepA;
+                            }
                         }
                         break;
                     case 1:
-                        if (BtlChange_IsLoadedFor(chr->thr.atkSide)) {
-                            if (chr->work[0] & 1) {
-                                BtlChange_SetReady(chr->thr.atkSide);
+                        if (BtlChange_IsLoadedFor(BTL_GINYU_BODY_SWAP_ENABLED()
+                                ? ((chr->work[0] & 1) ? chr->thr.atkSide : chr->thr.defSide)
+                                : chr->thr.atkSide)) {
+                            s32 side = BTL_GINYU_BODY_SWAP_ENABLED()
+                                ? ((chr->work[0] & 1) ? chr->thr.atkSide : chr->thr.defSide)
+                                : chr->thr.atkSide;
+                            if ((chr->work[0] & 1) || BTL_GINYU_BODY_SWAP_ENABLED()) {
+                                BtlChange_SetReady(side);
                                 BtlAnim_Request(chr, BtlAnim_GetId(chr), 0.0f);
                             }
                             ++*stepA;
                         }
                         break;
                     case 2:
-                        if (chr->work[0] & 1) {
-                            BtlChange_SetDone(chr->thr.atkSide);
+                        if ((chr->work[0] & 1) || BTL_GINYU_BODY_SWAP_ENABLED()) {
+                            s32 side = BTL_GINYU_BODY_SWAP_ENABLED()
+                                ? ((chr->work[0] & 1) ? chr->thr.atkSide : chr->thr.defSide)
+                                : chr->thr.atkSide;
+                            BtlChange_SetDone(side);
                             BtlChar_RequestPlaceRelative(chr, slot, level, chr->work[0] & 1);
                             BtlAnim_JumpToEnd(chr);
                         }
@@ -2364,7 +2417,9 @@ void BtlAct_SuperRushSequenceHandler(ActGChr *chr, s32 phase) {
                 BtlChar_SetFlag(chr, 0x13C);
             }
             if (chr->work[0] & 4) {
-                BtlChar_SetFlag(chr, 0xA6);
+                if (!(chr->thr.tech == 0x280 && BTL_GINYU_BODY_SWAP_ENABLED())) {
+                    BtlChar_SetFlag(chr, 0xA6);
+                }
             }
         } else {
             BtlChar_SetFlag(chr, 0x97);
