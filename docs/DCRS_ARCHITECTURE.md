@@ -225,3 +225,40 @@ The original game already contains the aerial vanish/reappear exchange that DCRS
 - Do not overwrite the built-in Clash C counters, button selection, action handlers, or damage calculation as part of the initial integration.
 - Before adding runtime code, validate the flag/action entry sequence and the exact point at which the native clash state returns to zero. Also confirm how to distinguish a normal Clash C from one started by DCRS, so the DCRS continuation cannot run after an unrelated clash.
 - No runtime code has been changed and no in-game test has been run for this integration.
+
+
+## Dynamic cinematic architecture — roster-independent choreography
+
+### Requirement
+
+DCRS must support the full playable roster (180+ characters) without requiring a separately pre-recorded cinematic for every character or pair. The cinematic is therefore authored as a **runtime choreography/timeline**, not as a baked video or a character-specific animation clip.
+
+### Proposed model
+
+- Store one sequence of semantic events: approach, turn toward opponent, vanish, reappear, strike, recoil, fall, camera move, effect cue, fade, and stage handoff.
+- At runtime, bind the two participating fighter instances to the sequence. All positions, facing, timing, and camera targets are calculated from their current transforms and the active choreography phase.
+- Use the game's existing character action/motion system for character animation. Prefer existing generic battle motions and the native Clash C motion set where appropriate; do not assume every character has every motion until the character motion tables are audited.
+- Keep movement and animation separate: a semantic event requests a compatible motion while DCRS controls world-space target, facing, offsets, and timing. This prevents a motion clip from dictating the entire scene.
+- Resolve semantic motions through a per-character capability/mapping layer. If a character lacks a preferred motion, use a defined fallback from a small generic set (for example, a standard attack/recoil/air-fall action) rather than requiring a new cinematic asset.
+- Camera instructions target fighter transforms and relative offsets, not character-specific camera coordinates. Use a DCRS camera owner/priority during the scripted interval and restore normal camera ownership at the end.
+- Effects are event cues attached to timeline moments and world-space anchors. They are not baked into the character animation.
+- The Sky continuation after the built-in Clash C is visual-only: use controlled transforms, compatible existing motions, and effect cues; it must not run additional hit detection or damage.
+
+### Authoring workflow target
+
+The user should be able to author/edit a single choreography description (event order, relative positions, timing, motion semantic, camera framing, and effect cue) without writing C code or creating 180 character variants. Runtime code interprets that description for whichever two fighter models are active.
+
+A later visual authoring tool may expose these fields as a timeline/editor. Until such a tool exists, the data format and runtime interpreter must be designed so that the same single sequence can be edited without touching the battle engine.
+
+### Compatibility checks still required
+
+1. Audit how character-specific motion IDs are mapped/resolved and whether common action/motion IDs used by Clash C are guaranteed across all roster entries.
+2. Identify existing generic air, strike, recoil, fall, and landing actions that work across the roster, including alternate forms and special character skeletons.
+3. Define fallback behavior for missing motions and verify skeleton/animation compatibility; do not silently play an invalid motion ID.
+4. Confirm which motion events can be requested while Clash C has control of both fighters, and which must wait until its native actions have exited.
+5. Verify DCRS movement/camera ownership against the per-frame character and camera update order.
+6. Test representative characters with different body proportions and animation sets before claiming full roster compatibility.
+
+### Scope boundary
+
+This is a design and research milestone only. No character-specific cinematic assets, timeline interpreter, camera controller, or runtime choreography code has been added yet. The original Clash C remains the only confirmed reusable interactive sequence at this point.
