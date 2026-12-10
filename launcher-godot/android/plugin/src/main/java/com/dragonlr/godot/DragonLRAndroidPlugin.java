@@ -173,6 +173,21 @@ public final class DragonLRAndroidPlugin extends GodotPlugin {
 
     @Override public void onMainActivityResult(int requestCode, int resultCode, Intent data) {
         super.onMainActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_MOD_IMPORT) {
+            if (resultCode == Activity.RESULT_OK && data != null) {
+                java.util.ArrayList<Uri> selected = new java.util.ArrayList<>();
+                if (data.getClipData() != null) {
+                    for (int i = 0; i < data.getClipData().getItemCount(); i++) {
+                        Uri item = data.getClipData().getItemAt(i).getUri();
+                        if (item != null) selected.add(item);
+                    }
+                } else if (data.getData() != null) selected.add(data.getData());
+                importModUris(getActivity(), selected, pendingModSection);
+            } else {
+                setImportState("idle", 0, "Importación cancelada.");
+            }
+            return;
+        }
         if (requestCode != REQUEST_IMPORT_ISO) return;
         if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null) {
             setImportState("idle", 0, "Importación cancelada. No se modificó la biblioteca.");
@@ -375,4 +390,293 @@ public final class DragonLRAndroidPlugin extends GodotPlugin {
         }
         file.delete();
     }
+
+    private static final int REQUEST_MOD_IMPORT = 0xD722;
+    private volatile int pendingModSection = 0;
+
+    private File appExternalRoot() { return getActivity() == null ? null : getActivity().getExternalFilesDir(null); }
+    private File modsRoot() {
+        File external = appExternalRoot();
+        return external == null ? null : new File(new File(external, "gamedata"), "mods");
+    }
+    private File stagesRoot() {
+        File external = appExternalRoot();
+        if (external == null) return null;
+        File nearby = new File(external, "stages");
+        return nearby.isDirectory() ? nearby : new File(new File(external, "gamedata"), "stages");
+    }
+    private File songsRoot() {
+        File external = appExternalRoot();
+        return external == null ? null : new File(external, "songs");
+    }
+    private File disabledRoot(int section) {
+        File external = appExternalRoot();
+        if (external == null) return null;
+        String name = section == 1 ? "lua" : section >= 2 && section <= 4 ? "replacements"
+            : section == 5 ? "stages" : "songs";
+        return new File(new File(external, ".dragonlr-disabled"), name);
+    }
+    private File activeRoot(int section) {
+        if (section == 1) return modsRoot();
+        if (section >= 2 && section <= 4) return modsRoot();
+        if (section == 5) return stagesRoot();
+        if (section == 6) return songsRoot();
+        if (section == 7) { File root = modsRoot(); return root == null ? null : new File(root, "characters"); }
+        if (section == 8) { File root = modsRoot(); return root == null ? null : new File(root, "Extra"); }
+        return null;
+    }
+    private File safeModPath(File root, String relative) throws Exception {
+        if (root == null || relative == null || relative.isEmpty()) throw new java.io.IOException("Ruta de contenido no válida.");
+        File base = root.getCanonicalFile();
+        File target = new File(base, relative).getCanonicalFile();
+        if (!target.getPath().startsWith(base.getPath() + File.separator)) throw new java.io.IOException("La ruta sale de la carpeta permitida.");
+        return target;
+    }
+    private boolean luaEnabled(String folder) {
+        File external = appExternalRoot();
+        File prefsFile = external == null ? null : new File(external, "bt3_mods.txt");
+        if (prefsFile == null || !prefsFile.isFile()) return false;
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(prefsFile), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                int at = line.indexOf('=');
+                if (at > 0 && folder.equals(line.substring(0, at).trim())) return !"0".equals(line.substring(at + 1).trim());
+            }
+        } catch (Exception ignored) { }
+        return false;
+    }
+    private void setLuaEnabled(String folder, boolean enabled) throws Exception {
+        if (folder.contains("=") || folder.contains("\n") || folder.contains("\r")) throw new java.io.IOException("Nombre de Mod Lua no válido.");
+        File external = appExternalRoot();
+        if (external == null) throw new java.io.IOException("Almacenamiento de la aplicación no disponible.");
+        File settings = new File(external, "bt3_mods.txt");
+        List<String> lines = new java.util.ArrayList<>();
+        boolean replaced = false;
+        if (settings.isFile()) try (BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(settings), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                int at = line.indexOf('=');
+                String key = at > 0 ? line.substring(0, at).trim() : "";
+                if (folder.equals(key)) {
+                    if (!replaced) lines.add(folder + "=" + (enabled ? "1" : "0"));
+                    replaced = true;
+                } else lines.add(line);
+            }
+        }
+        if (!replaced) lines.add(folder + "=" + (enabled ? "1" : "0"));
+        AtomicFile atomic = new AtomicFile(settings);
+        FileOutputStream out = null;
+        try {
+            out = atomic.startWrite();
+            for (String line : lines) { out.write(line.getBytes(StandardCharsets.UTF_8)); out.write('\n'); }
+            atomic.finishWrite(out);
+        } catch (Exception error) { if (out != null) atomic.failWrite(out); throw error; }
+    }
+    private void collectModFiles(File base, File current, JSONArray out, int section, boolean enabled, int depth) throws Exception {
+        if (base == null || current == null || depth > 12 || out.length() >= 100) return;
+        File[] children = current.listFiles();
+        if (children == null) return;
+        java.util.Arrays.sort(children, (a,b) -> a.getName().compareToIgnoreCase(b.getName()));
+        for (File child : children) {
+            if (out.length() >= 100) break;
+            if (child.isDirectory()) {
+                if (section == 1) {
+                    if (new File(child, "mod.lua").isFile()) {
+                        JSONObject item = new JSONObject();
+                        item.put("name", child.getName()); item.put("relative", child.getName());
+                        item.put("enabled", luaEnabled(child.getName())); item.put("kind", "lua");
+                        out.put(item);
+                    }
+                } else if (!(section >= 2 && section <= 4 && new File(child, "mod.lua").isFile()) && section != 5) {
+                    collectModFiles(base, child, out, section, enabled, depth + 1);
+                } else if (section == 7 || section == 8) {
+                    JSONObject item = new JSONObject();
+                    item.put("name", child.getName()); item.put("relative", base.toURI().relativize(child.toURI()).getPath());
+                    item.put("enabled", enabled); item.put("kind", "folder");
+                    out.put(item);
+                }
+            } else if (child.isFile()) {
+                String lower = child.getName().toLowerCase(java.util.Locale.ROOT);
+                boolean accepted = (section >= 2 && section <= 4)
+                    || (section == 5 && lower.endsWith(".unk"))
+                    || (section == 6 && (lower.endsWith(".mp3") || lower.endsWith(".wav") || lower.endsWith(".flac") || lower.endsWith(".adx") || lower.endsWith(".m4a")));
+                if (accepted) {
+                    JSONObject item = new JSONObject();
+                    item.put("name", child.getName()); item.put("relative", base.toURI().relativize(child.toURI()).getPath());
+                    item.put("enabled", enabled); item.put("kind", "file");
+                    out.put(item);
+                }
+            }
+        }
+    }
+    @UsedByGodot public String getModEntries(int section) {
+        JSONArray out = new JSONArray();
+        if (section < 1 || section > 8) return out.toString();
+        try {
+            File active = activeRoot(section), disabled = disabledRoot(section);
+            if (active != null && active.isDirectory()) collectModFiles(active, active, out, section, true, 0);
+            if (section != 1 && disabled != null && disabled.isDirectory()) collectModFiles(disabled, disabled, out, section, false, 0);
+        } catch (Exception ignored) { }
+        return out.toString();
+    }
+    @UsedByGodot public boolean toggleModEntry(int section, String relative, boolean currentlyEnabled) {
+        if (section < 1 || section > 6) return false;
+        try {
+            if (section == 1) {
+                File root = activeRoot(1);
+                File mod = safeModPath(root, relative);
+                if (!new File(mod, "mod.lua").isFile()) return false;
+                setLuaEnabled(relative, !currentlyEnabled);
+                return true;
+            }
+            File fromRoot = currentlyEnabled ? activeRoot(section) : disabledRoot(section);
+            File toRoot = currentlyEnabled ? disabledRoot(section) : activeRoot(section);
+            File from = safeModPath(fromRoot, relative), to = safeModPath(toRoot, relative);
+            if (!from.exists() || to.exists()) return false;
+            File parent = to.getParentFile();
+            if (parent != null && !parent.isDirectory() && !parent.mkdirs()) return false;
+            return from.renameTo(to);
+        } catch (Exception ignored) { return false; }
+    }
+    @UsedByGodot public boolean deleteModEntry(int section, String relative, boolean enabled) {
+        if (section < 1 || section > 8) return false;
+        try {
+            File root = section == 1 ? activeRoot(1) : (enabled ? activeRoot(section) : disabledRoot(section));
+            File target = safeModPath(root, relative);
+            deleteRecursively(target);
+            if (target.exists()) return false;
+            if (section == 1) {
+                File external = appExternalRoot();
+                File settings = external == null ? null : new File(external, "bt3_mods.txt");
+                if (settings != null && settings.isFile()) {
+                    List<String> lines = new java.util.ArrayList<>();
+                    try (BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(settings), StandardCharsets.UTF_8))) {
+                        String line;
+                        while ((line = reader.readLine()) != null) {
+                            int at = line.indexOf('=');
+                            String key = at > 0 ? line.substring(0, at).trim() : "";
+                            if (!key.equals(relative) && !key.startsWith(relative + ".")) lines.add(line);
+                        }
+                    }
+                    AtomicFile atomic = new AtomicFile(settings); FileOutputStream out = null;
+                    try { out = atomic.startWrite(); for (String line : lines) { out.write(line.getBytes(StandardCharsets.UTF_8)); out.write('\n'); } atomic.finishWrite(out); }
+                    catch (Exception error) { if (out != null) atomic.failWrite(out); throw error; }
+                }
+            }
+            return true;
+        } catch (Exception ignored) { return false; }
+    }
+
+    private static final String PREFS_GAME_SETTINGS = "dragonlr_game_settings";
+    @UsedByGodot public String getAndroidSettings() {
+        JSONObject result = new JSONObject();
+        try {
+            File external = appExternalRoot();
+            File file = external == null ? null : new File(external, "bt3_settings.txt");
+            if (file != null && file.isFile()) try (BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    int at = line.indexOf('=');
+                    if (at > 0) result.put(line.substring(0, at).trim(), line.substring(at + 1).trim());
+                }
+            }
+            Activity activity = getActivity();
+            if (activity != null) {
+                android.content.SharedPreferences prefs = activity.getSharedPreferences(PREFS_GAME_SETTINGS, Context.MODE_PRIVATE);
+                result.put("_pref_touch_visible", prefs.getBoolean("touch_visible", true) ? 1 : 0);
+                result.put("_pref_touch_size", prefs.getInt("touch_size", 100));
+                result.put("_pref_touch_opacity", prefs.getInt("touch_opacity", 48));
+                result.put("_pref_language_prompt_always", prefs.getBoolean("language_prompt_always", false) ? 1 : 0);
+            }
+        } catch (Exception ignored) { }
+        return result.toString();
+    }
+    @UsedByGodot public boolean saveAndroidEngineSetting(String key, String value) {
+        if (key == null || !key.matches("[A-Za-z0-9_]{1,64}") || value == null || value.length() > 128) return false;
+        if (!(value.matches("-?[0-9]+") || (key.equals("menu_lang") && value.matches("[A-Za-z0-9_-]{1,32}")))) return false;
+        File external = appExternalRoot();
+        if (external == null) return false;
+        File file = new File(external, "bt3_settings.txt"), temp = new File(external, "bt3_settings.txt.tmp");
+        java.util.LinkedHashMap<String,String> values = new java.util.LinkedHashMap<>();
+        if (file.isFile()) try (BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8))) {
+            String line; while ((line = reader.readLine()) != null) { int at=line.indexOf('='); if(at>0) values.put(line.substring(0,at).trim(),line.substring(at+1).trim()); }
+        } catch(Exception ignored) { return false; }
+        String stored = key.equals("menu_lang") ? "\"" + value + "\"" : value;
+        values.put(key, stored);
+        try (FileOutputStream out = new FileOutputStream(temp)) {
+            for (java.util.Map.Entry<String,String> entry : values.entrySet()) {
+                out.write((entry.getKey()+"="+entry.getValue()+"\n").getBytes(StandardCharsets.UTF_8));
+            }
+            out.getFD().sync();
+        } catch(Exception ignored) { temp.delete(); return false; }
+        if (file.exists() && !file.delete()) { temp.delete(); return false; }
+        return temp.renameTo(file);
+    }
+    @UsedByGodot public boolean saveAndroidPreference(String key, int value) {
+        Activity activity = getActivity();
+        if (activity == null) return false;
+        android.content.SharedPreferences.Editor edit = activity.getSharedPreferences(PREFS_GAME_SETTINGS, Context.MODE_PRIVATE).edit();
+        switch (key) {
+            case "touch_visible": case "language_prompt_always": edit.putBoolean(key, value != 0); break;
+            case "touch_size": if (value < 80 || value > 120) return false; edit.putInt(key, value); break;
+            case "touch_opacity": if (value < 20 || value > 90) return false; edit.putInt(key, value); break;
+            default: return false;
+        }
+        edit.apply(); return true;
+    }
+    @UsedByGodot public boolean startModFileImport(int section) {
+        Activity activity = getActivity();
+        if (activity == null || section < 1 || section > 8) return false;
+        try {
+            pendingModSection = section;
+            Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            picker.addCategory(Intent.CATEGORY_OPENABLE);
+            picker.setType("*/*");
+            picker.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            activity.startActivityForResult(picker, REQUEST_MOD_IMPORT);
+            return true;
+        } catch (Exception ignored) { return false; }
+    }
+    private void importModUris(Activity activity, java.util.ArrayList<Uri> uris, int section) {
+        new Thread(() -> {
+            int count = 0; String error = "";
+            try {
+                File destination = section == 1 ? activeRoot(1) : activeRoot(section);
+                if (destination == null || (!destination.isDirectory() && !destination.mkdirs())) throw new java.io.IOException("No se pudo preparar la carpeta de destino.");
+                for (Uri uri : uris) {
+                    String name = displayName(activity, uri);
+                    String lower = name.toLowerCase(java.util.Locale.ROOT);
+                    if (section == 1 && !lower.endsWith(".lua")) continue;
+                    if (section == 5 && !(lower.endsWith(".unk") || lower.equals("maps.txt"))) continue;
+                    if (section == 6 && !(lower.endsWith(".mp3") || lower.endsWith(".wav") || lower.endsWith(".flac") || lower.endsWith(".adx") || lower.endsWith(".m4a"))) continue;
+                    if (section == 7 && !lower.endsWith(".pak")) continue;
+                    if (section == 1) {
+                        String folder = name.substring(0, name.length() - 4);
+                        File target = new File(destination, folder);
+                        int suffix=2; while(target.exists()) target=new File(destination, folder+" ("+(suffix++)+")");
+                        if (!target.mkdirs()) throw new java.io.IOException("No se pudo crear la carpeta del Mod Lua.");
+                        File output = new File(target, "mod.lua");
+                        try (InputStream in=activity.getContentResolver().openInputStream(uri); FileOutputStream out=new FileOutputStream(output)) {
+                            if(in==null) throw new java.io.IOException("No se pudo leer "+name);
+                            byte[] buf=new byte[65536]; int n; while((n=in.read(buf))!=-1) out.write(buf,0,n); out.getFD().sync();
+                        }
+                    } else {
+                        File output = new File(destination, name); int suffix=2;
+                        while(output.exists()) { int dot=name.lastIndexOf('.'); String base=dot>0?name.substring(0,dot):name; String ext=dot>0?name.substring(dot):""; output=new File(destination,base+" ("+(suffix++)+")"+ext); }
+                        try (InputStream in=activity.getContentResolver().openInputStream(uri); FileOutputStream out=new FileOutputStream(output)) {
+                            if(in==null) throw new java.io.IOException("No se pudo leer "+name);
+                            byte[] buf=new byte[65536]; int n; while((n=in.read(buf))!=-1) out.write(buf,0,n); out.getFD().sync();
+                        }
+                    }
+                    count++;
+                }
+                if (count == 0) error = "No se encontraron archivos compatibles para esta categoría.";
+            } catch (Exception failure) { error = failure.getMessage() == null ? "Error de importación." : failure.getMessage(); }
+            final int imported = count; final String message = error;
+            setImportState(imported > 0 ? "completed" : "failed", imported > 0 ? 100 : 0,
+                imported > 0 ? imported + " archivo(s) añadido(s)." : message);
+        }, "DragonLR-Mod-Import").start();
+    }
+
+
 }
