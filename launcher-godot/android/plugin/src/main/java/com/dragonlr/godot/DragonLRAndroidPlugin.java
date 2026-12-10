@@ -764,4 +764,60 @@ public final class DragonLRAndroidPlugin extends GodotPlugin {
     }
 
 
+
+    @UsedByGodot public String getAvailableUiLanguages() {
+        JSONArray result = new JSONArray();
+        try {
+            String selected = getSelectedFolder();
+            if (!isSafeFolder(selected)) return result.toString();
+            File base = new File(new File(new File(getActivity().getFilesDir(), "gamedata"), selected), "translations/ui");
+            if (!base.isDirectory()) {
+                File external = getActivity().getExternalFilesDir(null);
+                if (external != null) base = new File(new File(new File(external, "gamedata"), selected), "translations/ui");
+            }
+            File[] files = base.listFiles((dir, name) -> name.toLowerCase(java.util.Locale.ROOT).endsWith(".json"));
+            if (files == null) return result.toString();
+            java.util.Arrays.sort(files, (a,b) -> a.getName().compareToIgnoreCase(b.getName()));
+            for (File file : files) {
+                if (result.length() >= 100) break;
+                try (InputStream input = new FileInputStream(file)) {
+                    byte[] bytes = new byte[(int)Math.min(file.length(), 256 * 1024)];
+                    int read = input.read(bytes);
+                    if (read <= 0) continue;
+                    JSONObject data = new JSONObject(new String(bytes, 0, read, StandardCharsets.UTF_8));
+                    String locale = data.optString("locale", "");
+                    String name = data.optString("name", "");
+                    if (!locale.isEmpty() && !name.isEmpty() && data.has("labels")) {
+                        JSONObject item = new JSONObject();
+                        item.put("locale", locale); item.put("name", name);
+                        result.put(item);
+                    }
+                } catch (Exception ignored) { }
+            }
+        } catch (Exception ignored) { }
+        return result.toString();
+    }
+
+    @UsedByGodot public String getDiagnosticReport() {
+        Activity activity = getActivity();
+        if (activity == null) return "Diagnóstico Android no disponible.";
+        try {
+            File dir = new File(activity.getExternalFilesDir(null), "logs");
+            File[] logs = dir.listFiles((folder, name) -> name.endsWith(".txt"));
+            if (logs == null || logs.length == 0) return "Todavía no hay registros de diagnóstico Android.";
+            java.util.Arrays.sort(logs, (a,b) -> Long.compare(b.lastModified(), a.lastModified()));
+            File latest = logs[0];
+            try (InputStream input = new FileInputStream(latest)) {
+                long skip = Math.max(0L, latest.length() - 180L * 1024L);
+                while (skip > 0) { long n = input.skip(skip); if (n <= 0) break; skip -= n; }
+                java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
+                byte[] buffer = new byte[8192]; int count;
+                while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+                return "Registro: " + latest.getName() + "\n\n" + output.toString("UTF-8");
+            }
+        } catch (Exception error) {
+            return "No se pudo leer el registro: " + safeMessage(error);
+        }
+    }
+
 }
