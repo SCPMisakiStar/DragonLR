@@ -1,0 +1,250 @@
+extends Control
+
+const CONTROL_BUTTON: PackedScene = preload("res://components/VirtualControlButton.tscn")
+const PROFILE_FILE := "user://dragonlr_controller_profiles.json"
+const DESIGN_SIZE := Vector2(660.0, 430.0)
+
+@onready var profile_select: OptionButton = $Margin/Root/Header/ProfileSelect
+@onready var control_type: OptionButton = $Margin/Root/MainArea/Palette/PaletteMargin/PaletteColumn/ControlType
+@onready var canvas: Control = $Margin/Root/MainArea/CanvasPanel/CanvasMargin/ControlCanvas
+@onready var profile_name: LineEdit = $Margin/Root/MainArea/Palette/PaletteMargin/PaletteColumn/NewProfileName
+@onready var selected_info: Label = $Margin/Root/Footer/SelectedInfo
+
+var profiles: Dictionary = {}
+var active_profile := ""
+var selected_button: Button
+var drag_offset := Vector2.ZERO
+var is_dragging := false
+var control_definitions := {
+	"CRUCETA": {"label":"✚", "action":"dpad", "size":Vector2(76,76)},
+	"STICK IZQ.": {"label":"L", "action":"left_stick", "size":Vector2(76,76)},
+	"STICK DER.": {"label":"R", "action":"right_stick", "size":Vector2(76,76)},
+	"□ CUADRADO": {"label":"□", "action":"square", "size":Vector2(58,58)},
+	"△ TRIÁNGULO": {"label":"△", "action":"triangle", "size":Vector2(58,58)},
+	"○ CÍRCULO": {"label":"○", "action":"circle", "size":Vector2(58,58)},
+	"× EQUIS": {"label":"×", "action":"cross", "size":Vector2(58,58)},
+	"L1": {"label":"L1", "action":"l1", "size":Vector2(58,46)},
+	"R1": {"label":"R1", "action":"r1", "size":Vector2(58,46)},
+	"L2": {"label":"L2", "action":"l2", "size":Vector2(58,46)},
+	"R2": {"label":"R2", "action":"r2", "size":Vector2(58,46)},
+	"L3": {"label":"L3", "action":"l3", "size":Vector2(58,46)},
+	"R3": {"label":"R3", "action":"r3", "size":Vector2(58,46)},
+	"START": {"label":"START", "action":"start", "size":Vector2(76,42)},
+	"SELECT / SHARE": {"label":"SELECT", "action":"select", "size":Vector2(76,42)},
+	"OPTIONS": {"label":"OPTIONS", "action":"options", "size":Vector2(76,42)}
+}
+
+func _ready() -> void:
+	_style_panels()
+	_setup_control_palette()
+	_load_profiles()
+	_seed_profiles()
+	_refresh_profile_list()
+	profile_select.item_selected.connect(_on_profile_selected)
+	$Margin/Root/MainArea/Palette/PaletteMargin/PaletteColumn/AddControl.pressed.connect(_add_selected_control)
+	$Margin/Root/MainArea/Palette/PaletteMargin/PaletteColumn/CreateProfile.pressed.connect(_create_profile)
+	$Margin/Root/Footer/Smaller.pressed.connect(func(): _resize_selected(0.9))
+	$Margin/Root/Footer/Larger.pressed.connect(func(): _resize_selected(1.1))
+	$Margin/Root/Footer/DeleteControl.pressed.connect(_delete_selected)
+	$Margin/Root/Footer/SaveProfile.pressed.connect(_save_profiles)
+	$Margin/Root/Footer/Back.pressed.connect(func(): get_tree().change_scene_to_file("res://Main.tscn"))
+	if not profiles.is_empty():
+		active_profile = "DualShock 2" if profiles.has("DualShock 2") else profiles.keys()[0]
+	_refresh_canvas()
+
+func _style_panels() -> void:
+	for path in ["$Margin/Root/MainArea/Palette", "$Margin/Root/MainArea/CanvasPanel"]:
+		var panel := get_node(path) as PanelContainer
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color("#101a29")
+		style.border_color = Color("#34445a")
+		style.set_border_width_all(1)
+		style.set_corner_radius_all(9)
+		panel.add_theme_stylebox_override("panel", style)
+
+func _setup_control_palette() -> void:
+	for key in control_definitions.keys():
+		control_type.add_item(key)
+
+func _seed_profiles() -> void:
+	if not profiles.is_empty():
+		return
+	profiles["DualShock 1"] = _make_dualshock_profile(false)
+	profiles["DualShock 2"] = _make_dualshock_profile(false)
+	profiles["DualShock 4"] = _make_dualshock_profile(true)
+
+func _make_dualshock_profile(modern: bool) -> Array:
+	var layout: Array = []
+	layout.append(_entry("CRUCETA", 0.13, 0.55))
+	layout.append(_entry("STICK IZQ.", 0.25, 0.76))
+	layout.append(_entry("STICK DER.", 0.70, 0.76))
+	layout.append(_entry("□ CUADRADO", 0.82, 0.48))
+	layout.append(_entry("△ TRIÁNGULO", 0.90, 0.34))
+	layout.append(_entry("○ CÍRCULO", 0.90, 0.62))
+	layout.append(_entry("× EQUIS", 0.82, 0.76))
+	layout.append(_entry("L1", 0.25, 0.10))
+	layout.append(_entry("R1", 0.70, 0.10))
+	layout.append(_entry("L2", 0.25, 0.22))
+	layout.append(_entry("R2", 0.70, 0.22))
+	layout.append(_entry("SELECT / SHARE", 0.42, 0.38))
+	layout.append(_entry("START", 0.56, 0.38))
+	if modern:
+		layout.append(_entry("OPTIONS", 0.56, 0.49))
+	return layout
+
+func _entry(kind: String, x: float, y: float) -> Dictionary:
+	var definition: Dictionary = control_definitions[kind]
+	return {"kind":kind, "x":x, "y":y, "w":definition.size.x, "h":definition.size.y, "action":definition.action}
+
+func _refresh_profile_list() -> void:
+	profile_select.clear()
+	for name in profiles.keys():
+		profile_select.add_item(name)
+	var index := profiles.keys().find(active_profile)
+	if index >= 0:
+		profile_select.select(index)
+
+func _on_profile_selected(index: int) -> void:
+	if index < 0 or index >= profile_select.item_count:
+		return
+	_capture_canvas()
+	active_profile = profile_select.get_item_text(index)
+	_refresh_canvas()
+
+func _refresh_canvas() -> void:
+	for child in canvas.get_children():
+		if child.name != "CanvasLabel":
+			child.queue_free()
+	selected_button = null
+	if not profiles.has(active_profile):
+		return
+	var layout: Array = profiles[active_profile]
+	for item in layout:
+		_create_control_node(item)
+	_update_selected_info()
+
+func _create_control_node(item: Dictionary) -> void:
+	var button := CONTROL_BUTTON.instantiate() as Button
+	button.text = str(control_definitions[item.kind].label)
+	button.tooltip_text = str(item.kind) + " · acción: " + str(item.action)
+	button.custom_minimum_size = Vector2(float(item.w), float(item.h))
+	button.size = button.custom_minimum_size
+	button.position = Vector2(float(item.x) * canvas.size.x, float(item.y) * canvas.size.y)
+	button.set_meta("kind", item.kind)
+	button.set_meta("action", item.action)
+	canvas.add_child(button)
+	button.gui_input.connect(_on_control_gui_input.bind(button))
+	button.pressed.connect(_select_control.bind(button))
+
+func _select_control(button: Button) -> void:
+	selected_button = button
+	_update_selected_info()
+
+func _on_control_gui_input(event: InputEvent, button: Button) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			selected_button = button
+			is_dragging = true
+			drag_offset = button.get_global_mouse_position() - button.global_position
+			_update_selected_info()
+		else:
+			is_dragging = false
+	elif event is InputEventMouseMotion and is_dragging and selected_button == button:
+		var local_mouse := canvas.get_global_transform().affine_inverse() * button.get_global_mouse_position()
+		button.position = Vector2(
+			clampf(local_mouse.x - drag_offset.x, 0.0, maxf(0.0, canvas.size.x - button.size.x)),
+			clampf(local_mouse.y - drag_offset.y, 0.0, maxf(0.0, canvas.size.y - button.size.y))
+		)
+		_capture_canvas()
+
+func _add_selected_control() -> void:
+	if active_profile == "":
+		return
+	var kind := control_type.get_item_text(control_type.selected)
+	if not control_definitions.has(kind):
+		return
+	var item := _entry(kind, 0.46, 0.50)
+	var layout: Array = profiles[active_profile]
+	layout.append(item)
+	profiles[active_profile] = layout
+	_refresh_canvas()
+	if canvas.get_child_count() > 1:
+		_select_control(canvas.get_child(canvas.get_child_count() - 1) as Button)
+
+func _resize_selected(factor: float) -> void:
+	if selected_button == null or not is_instance_valid(selected_button):
+		return
+	var new_size := selected_button.size * factor
+	new_size.x = clampf(new_size.x, 32.0, 150.0)
+	new_size.y = clampf(new_size.y, 32.0, 150.0)
+	selected_button.custom_minimum_size = new_size
+	selected_button.size = new_size
+	_capture_canvas()
+
+func _delete_selected() -> void:
+	if selected_button == null or not is_instance_valid(selected_button):
+		return
+	selected_button.queue_free()
+	selected_button = null
+	_capture_canvas()
+	_update_selected_info()
+
+func _capture_canvas() -> void:
+	if active_profile == "":
+		return
+	var layout: Array = []
+	for child in canvas.get_children():
+		if child is Button and child.has_meta("kind"):
+			var button := child as Button
+			layout.append({
+				"kind":button.get_meta("kind"),
+				"action":button.get_meta("action"),
+				"x":button.position.x / maxf(canvas.size.x, 1.0),
+				"y":button.position.y / maxf(canvas.size.y, 1.0),
+				"w":button.size.x,
+				"h":button.size.y
+			})
+	profiles[active_profile] = layout
+
+func _create_profile() -> void:
+	var name := profile_name.text.strip_edges()
+	if name.is_empty():
+		selected_info.text = "Escribe un nombre para el perfil nuevo."
+		return
+	if profiles.has(name):
+		selected_info.text = "Ya existe un perfil con ese nombre."
+		return
+	_capture_canvas()
+	profiles[name] = _make_dualshock_profile(false)
+	active_profile = name
+	profile_name.clear()
+	_refresh_profile_list()
+	_refresh_canvas()
+	selected_info.text = "Perfil creado. Puedes personalizarlo y guardarlo."
+
+func _save_profiles() -> void:
+	_capture_canvas()
+	var file := FileAccess.open(PROFILE_FILE, FileAccess.WRITE)
+	if file == null:
+		selected_info.text = "No se pudo guardar el archivo de perfiles."
+		return
+	file.store_string(JSON.stringify({"version":1, "profiles":profiles}, "\t"))
+	file.close()
+	selected_info.text = "Perfiles guardados en " + PROFILE_FILE
+
+func _load_profiles() -> void:
+	if not FileAccess.file_exists(PROFILE_FILE):
+		return
+	var file := FileAccess.open(PROFILE_FILE, FileAccess.READ)
+	if file == null:
+		return
+	var parsed = JSON.parse_string(file.get_as_text())
+	file.close()
+	if parsed is Dictionary and parsed.get("profiles") is Dictionary:
+		profiles = parsed.profiles
+
+func _update_selected_info() -> void:
+	if selected_button == null or not is_instance_valid(selected_button):
+		selected_info.text = "Selecciona un control para moverlo, cambiar su tamaño o eliminarlo."
+	else:
+		selected_info.text = str(selected_button.get_meta("kind")) + " · acción: " + str(selected_button.get_meta("action"))
