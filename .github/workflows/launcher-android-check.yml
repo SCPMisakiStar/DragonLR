@@ -66,9 +66,13 @@ jobs:
           test -f "$BRIDGE"
           unzip -l "$APK" | grep -E "lib/arm64-v8a/lib(main|bt3|SDL3)\\.so"
           unzip -l "$APK" | grep "assets/controller_theme.json"
-          unzip -l "$RUNTIME" | grep "com/dragonlr/bt3/GameActivity.class"
-          unzip -l "$RUNTIME" | grep "lib/arm64-v8a/libSDL3.so"
-          unzip -l "$BRIDGE" | grep "com/dragonlr/godot/DragonLRAndroidPlugin.class"
+          TMP_DIR="$(mktemp -d)"
+          trap 'rm -rf "$TMP_DIR"' EXIT
+          unzip -p "$RUNTIME" classes.jar > "$TMP_DIR/runtime-classes.jar"
+          unzip -p "$BRIDGE" classes.jar > "$TMP_DIR/bridge-classes.jar"
+          jar tf "$TMP_DIR/runtime-classes.jar" | grep -Fx "com/dragonlr/bt3/GameActivity.class"
+          unzip -l "$RUNTIME" | grep "jni/arm64-v8a/libSDL3.so"
+          jar tf "$TMP_DIR/bridge-classes.jar" | grep -Fx "com/dragonlr/godot/DragonLRAndroidPlugin.class"
 
       - name: Upload Godot Android libraries
         uses: actions/upload-artifact@v4
