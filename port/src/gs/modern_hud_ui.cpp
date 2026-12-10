@@ -398,22 +398,16 @@ static void draw_switch_charge(ImDrawList *dl, const FpSide &side, float x, floa
 
 static void draw_team_selector(ImDrawList *dl, const FpState &state, float x, float y,
                                float w, float h, float u, bool swap) {
-    int openCount = 0;
-    for (int viewSide = 0; viewSide < 2; viewSide++) {
-        const int sideIndex = swap ? (viewSide ^ 1) : viewSide;
-        if (state.side[sideIndex].selectorOpen) openCount++;
-    }
-    if (openCount == 0) return;
-
     for (int viewSide = 0; viewSide < 2; viewSide++) {
         const int sideIndex = swap ? (viewSide ^ 1) : viewSide;
         const FpSide &side = state.side[sideIndex];
         if (!side.selectorOpen) continue;
 
-        // The full selector footprint is 356 design units; keep it at 130 units high per side.
+        // Keep the selector near its player's screen edge, between the ki gauge and the skill panel.
+        // The 130-unit footprint is unchanged; both players keep their own side even when both selectors are open.
         const float scale = u * (130.0f / 356.0f);
-        const float cx = x + w * (openCount > 1 ? (viewSide == 0 ? 0.27f : 0.73f) : 0.5f);
-        const float cy = y + h * 0.49f;
+        const float cx = viewSide == 0 ? x + 130.0f*u : x + w - 130.0f*u;
+        const float cy = y + 420.0f*u;
         const float half = 66.0f * scale;
         const float spread = 112.0f * scale;
         const ImVec2 positions[4] = {
