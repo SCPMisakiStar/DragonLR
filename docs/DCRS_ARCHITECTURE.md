@@ -42,7 +42,7 @@ Failure or cancellation from any active state must converge on a safe cleanup pa
 
 ## Sky asset status
 
-The current dcrs-independent branch tree does not contain a file identified as sky.unk or another obvious Sky stage asset. The cinematic asset must be located or added from the authorized project source before a rendering implementation can be validated. Do not substitute a playable-stage registration.
+The authorized Sky asset is now present at `gamedata/cinematics/sky/sky.unk` on `dcrs-independent` (2,667,456 bytes; blob `db4def9fb3b28d19e298f8a1dfd87367483e1594`). Its path is outside the stage folder scanned by the selectable-stage registry. The file's internal format and renderability have not yet been validated. Do not substitute a playable-stage registration.
 
 ## Implementation phases
 
@@ -87,3 +87,26 @@ Do not implement a phase by bypassing an unresolved dependency from a later phas
 - Do not put Sky in `stages/` or `gamedata/stages/`: `PortStages_Init()` scans every `.unk` in that directory and registers it as an extra selectable stage.
 - The intended isolated asset path for DCRS is `gamedata/cinematics/sky/sky.unk`. This path is not currently registered by the stage menu. A DCRS-specific loader will need to read it explicitly.
 - The repository currently has no Sky asset in any branch checked during this investigation. The binary is needed before the isolated Sky resource loader and rendering path can be implemented and validated.
+
+
+## Repository investigation — Sky file and loading boundary
+
+### Asset registration and path
+
+- Verified on the current branch: `gamedata/cinematics/sky/sky.unk` exists, is 2,667,456 bytes, and has blob SHA `db4def9fb3b28d19e298f8a1dfd87367483e1594`.
+- `PortStages_Init()` obtains its external-stage directory through `PortExtras_Dir("stages", "BT3_STAGES", ...)` and scans that directory for `.unk` files. The separate `gamedata/cinematics/sky/` path is not scanned by that registration routine. Keep Sky there; do not add a manifest entry.
+- The standard battle-stage loader does not load arbitrary cinematic paths. It requests a numeric game file id through `File_Request3()`, allocates the active battle stage buffer, and eventually binds that buffer as the global active stage.
+- The port's host-file cache exposes `Port_FileSize(rel)` and `Port_FileReadAt(rel, offset, buf, bytes)`. These resolve a relative path under the data root (including the usual mod/original lookup) and read bytes from a cached host file. They are low-level byte access, not a `.unk` parser or renderer. A DCRS-specific wrapper could be researched around them, but it must validate sizes, short reads, alignment, lifetime, and cleanup; it must not feed Sky into the live battle-stage buffer.
+- `ADXF_Open()` is not a suitable generic Sky loader: it maps names to the disc data path `disc/DATA/` and applies archive-oriented handling. Do not route the cinematic file through the stage manifest or pretend it is an archive entry.
+
+### Why the normal stage path cannot be reused
+
+- `BtlStage_Init(stage, arg)` assigns the global `gBtlStage`, relocates the supplied stage data, binds its sections, binds stage model animations, initializes stage rigid bodies, and resets destructible objects and animation state.
+- `BtlStage_Term()` tears down stage rigid bodies and clears the global stage pointer and model animation bindings.
+- `BtlStage_Update()` advances active-stage timers, destructible objects, and model animations. Stage readers and renderers access global active-stage state.
+- Therefore, initializing Sky through `BtlStage_Init()`, `StgModel_InitStage()`, or the normal battle loader would not create an independent second scene: it would mutate or replace systems owned by the live arena. This is explicitly prohibited for DCRS.
+- A valid render-only implementation still needs source-level research into the `.unk` layout, relocation tables, model/texture references, draw packet construction, and the lifetime of any texture/animation state. No safe independent renderer has been established yet.
+
+### Current result
+
+The asset is correctly placed and isolated from playable-stage discovery. The repository provides a possible low-level file-byte access route, but it does not currently expose a confirmed independent `.unk` scene loader. No runtime source code has been changed and no Sky load/render test has been run.
