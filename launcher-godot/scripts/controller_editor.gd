@@ -11,7 +11,13 @@ const DESIGN_SIZE := Vector2(660.0, 430.0)
 @onready var selected_info: Label = $Margin/Root/Footer/SelectedInfo
 
 var profiles: Dictionary = {}
+var themes: Dictionary = {}
 var active_profile := ""
+var theme_select: OptionButton
+var fill_picker: ColorPickerButton
+var border_picker: ColorPickerButton
+var opacity_slider: HSlider
+var shape_select: OptionButton
 var selected_button: Button
 var drag_offset := Vector2.ZERO
 var is_dragging := false
@@ -44,6 +50,7 @@ var control_definitions := {
 func _ready() -> void:
 	_style_panels()
 	_setup_control_palette()
+	_setup_theme_editor()
 	_load_profiles()
 	_seed_profiles()
 	_refresh_profile_list()
@@ -53,7 +60,8 @@ func _ready() -> void:
 	$Margin/Root/Footer/Smaller.pressed.connect(func(): _resize_selected(0.9))
 	$Margin/Root/Footer/Larger.pressed.connect(func(): _resize_selected(1.1))
 	$Margin/Root/Footer/DeleteControl.pressed.connect(_delete_selected)
-	$Margin/Root/Footer/CopyProfile.pressed.connect(_copy_profiles)
+	$Margin/Root/Footer/CopyProfile.pressed.connect(_copy_theme)
+	$Margin/Root/Footer/ExportTheme.pressed.connect(_export_theme)
 	$Margin/Root/Footer/SaveProfile.pressed.connect(_save_profiles)
 	$Margin/Root/Footer/Back.pressed.connect(func(): get_tree().change_scene_to_file("res://Main.tscn"))
 	if not profiles.is_empty():
