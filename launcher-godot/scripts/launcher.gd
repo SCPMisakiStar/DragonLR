@@ -34,6 +34,7 @@ var preview_settings: Dictionary = {}
 func _ready() -> void:
 	_apply_theme()
 	back_button.pressed.connect(_go_back)
+	LauncherRuntimeService.operation_status.connect(_on_runtime_status)
 	_show_home()
 
 func _apply_theme() -> void:
@@ -147,7 +148,7 @@ func _show_start_menu() -> void:
 	_set_screen("Empezar", "Prepara la instalación del juego y consulta tu biblioteca.")
 	_add_menu("Instalar / preparar", _show_install_wizard)
 	_add_menu("Biblioteca", _show_library)
-	_add_menu("Jugar", func(): _show_message("Jugar", "El lanzamiento del juego requiere el puente de plataforma; todavía no está conectado."))
+	_add_menu("Jugar", _launch_selected_game)
 	_add_menu("Misc", _show_misc)
 	_mount_screen(START_SCREEN)
 	_add_action("ABRIR ASISTENTE DE INSTALACIÓN", _show_install_wizard)
@@ -160,15 +161,30 @@ func _show_install_wizard() -> void:
 	_mount_screen(INSTALL_WIZARD)
 
 func _show_library() -> void:
-	_show_section("Biblioteca", "Tus instalaciones de Budokai Tenkaichi 3 aparecerán aquí.")
-	_add_note("Aún no hay instalaciones registradas en esta vista previa.")
-	_add_action("IMPORTAR ISO", func(): _show_message("Importar ISO", "El selector de documentos de Android y el extractor nativo todavía no están conectados."))
-	_add_action("ACTUALIZAR BIBLIOTECA", func(): _show_message("Biblioteca", "La actualización se habilitará al conectar el almacenamiento Android."))
+	_show_section("Biblioteca", "Estado de la instalación que utiliza el launcher.")
+	var state := LauncherRuntimeService.get_library_state()
+	_add_note(str(state.get("message", "No se pudo consultar la biblioteca.")), true)
+	if state.get("available", false):
+		_add_note("Carpeta del juego: " + str(state.get("root", "")))
+		_add_note("Datos extraídos: " + ("Sí" if state.get("data_exists", false) else "No"))
+		if state.get("installed", false):
+			_add_action("JUGAR · INICIAR INSTALACIÓN ACTUAL", _launch_selected_game)
+		else:
+			_add_action("ABRIR ASISTENTE DE INSTALACIÓN", _show_install_wizard)
+		_add_action("ABRIR CARPETA DEL JUEGO", func(): LauncherRuntimeService.open_game_folder())
+		_add_action("ABRIR REGISTRO DE INSTALACIÓN", func(): LauncherRuntimeService.open_install_log())
+	else:
+		_add_note("En Android, la biblioteca original usa SharedPreferences, almacenamiento privado y el extractor JNI. Falta conectar ese puente a Godot.")
+		_add_action("VOLVER AL ASISTENTE DE INSTALACIÓN", _show_install_wizard)
+
+func _launch_selected_game() -> void:
+	LauncherKernel.dispatch_action("game.launch", {})
 
 func _show_misc() -> void:
-	_show_section("Misc", "Herramientas complementarias del launcher.")
-	_add_action("ABRIR CARPETA DE DATOS", func(): _show_message("Almacenamiento", "Pendiente: integración con el selector de archivos y las carpetas privadas de Android."))
-	_add_note("Los botones de esta sección son marcadores de interfaz; no modifican archivos.")
+	_show_section("Misc", "Accesos a las carpetas y registros reales de DragonLR.")
+	_add_action("ABRIR CARPETA DE DATOS", func(): LauncherRuntimeService.open_data_folder())
+	_add_action("ABRIR REGISTRO install.log", func(): LauncherRuntimeService.open_install_log())
+	_add_note("La carpeta abierta corresponde a la raíz detectada del proyecto o instalación.")
 
 func _show_mods_menu() -> void:
 	if not _suppress_history:
