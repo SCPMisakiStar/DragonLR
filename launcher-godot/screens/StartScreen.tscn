@@ -28,5 +28,5 @@ autowrap_mode = 3
 layout_mode = 2
 theme_override_colors/font_color = Color(0.68, 0.72, 0.78, 1)
 theme_override_font_sizes/font_size = 12
-text = "La selección de archivos y el inicio del juego aún requieren integración Android."
+text = "En escritorio, el launcher detecta play.sh y puede iniciar el juego. La biblioteca Android requiere su adaptador nativo."
 autowrap_mode = 3
