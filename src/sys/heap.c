@@ -15,6 +15,9 @@ extern s32 gHeapDebugUnused;
 extern u8 D_3BE71C[];
 extern s32 gHeapUnk70[HEAP_COUNT];
 extern s32 gHeapUnk78[HEAP_COUNT];
+#ifdef PORT
+extern void Port_DiagEvent(const char *module, const char *event, int a, int b, int c);
+#endif
 
 void Heap_ReportBadFree(void);
 
@@ -246,12 +249,19 @@ void *Heap_Alloc(s32 size, u32 align, s32 fromTail, s32 heap) {
     if (block != NULL) {
         data = (void *)block->data;
     }
+#ifdef PORT
+    Port_DiagEvent("heap", data != NULL ? "alloc" : "alloc_failed",
+                   size, (int)align, (int)(u32)data);
+#endif
     return data;
 }
 
 void Heap_Free(void *ptr) {
     HeapBlock *block;
 
+#ifdef PORT
+    Port_DiagEvent("heap", ptr != NULL ? "free" : "free_null", (int)(u32)ptr, 0, 0);
+#endif
 #ifdef PORT
     {
         /* PC build: a block that is not the heap's (a large stage buffer, battle_load.c) goes back to the port */
@@ -341,6 +351,9 @@ s32 Heap_GetTotalSize(void) {
 
 /* Called by Heap_Free for a pointer that is not a live block. The report itself was compiled out. */
 void Heap_ReportBadFree(void) {
+#ifdef PORT
+    Port_DiagEvent("heap", "bad_free", 0, 0, 0);
+#endif
 }
 
 HeapBlock *Heap_GetStart(s32 heap) {
