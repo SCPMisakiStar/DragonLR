@@ -15,8 +15,8 @@ extends VBoxContainer
 @onready var eu_iso_dialog: FileDialog = $EuIsoDialog
 
 func _ready() -> void:
-	$IsoRow/BrowseIso.pressed.connect(iso_dialog.popup_centered)
-	$EuRow/BrowseEuIso.pressed.connect(eu_iso_dialog.popup_centered)
+	$IsoRow/BrowseIso.pressed.connect(func(): iso_dialog.popup_centered())
+	$EuRow/BrowseEuIso.pressed.connect(func(): eu_iso_dialog.popup_centered())
 	iso_dialog.file_selected.connect(func(path: String): iso_path.text = path)
 	eu_iso_dialog.file_selected.connect(func(path: String): eu_iso_path.text = path)
 	check_button.pressed.connect(_check_requirements)
