@@ -38,7 +38,7 @@ El adaptador Android y el plugin v2 ya tienen código fuente. La biblioteca SDL 
 
 ## Estado real
 
-La rama ya conecta el instalador PC original, la detección/lanzamiento del juego en escritorio, la gestión de Mods Lua y archivos administrados, y los ajustes persistentes reconocidos por el motor. **Todavía no es el port completo**: el código fuente del plugin Android y del AAR SDL está añadido; la biblioteca, la instalación seleccionada, el inicio de GameActivity y la sincronización visual de controles están conectados en el adaptador. Falta compilar e integrar ambos AAR en un APK Godot y validar el flujo en dispositivo. También faltan SAF, importación de ISO, extracción JNI desde Godot y gestión completa de mods/ajustes Android.
+La rama conecta el instalador PC original, la biblioteca Android, la selección de instalación, el selector SAF para ISO y el extractor JNI nativo reutilizado desde Godot. También están conectados el inicio de GameActivity y la sincronización visual de controles. **Todavía no es el port completo**: falta compilar e integrar ambos AAR en un APK Godot y validar el flujo en un dispositivo. La gestión completa de mods, ajustes Android y diagnóstico sigue pendiente.
 
 No se han modificado `main`, `Optimization`, ni el motor del juego.
 
@@ -56,7 +56,7 @@ La pantalla `screens/InstallWizard.tscn` utiliza `scripts/services/pc_installer_
 
 Se añadió a `install.py` el argumento opcional `--event-log` para que Godot lea los mismos eventos sin bloquear la interfaz. Sin ese argumento, el comportamiento normal del instalador permanece igual.
 
-**Límite de plataforma:** el instalador PC admite Linux y macOS (Apple Silicon); no admite Windows ni Android. Android requiere su flujo nativo de instalación/extracción, que es la siguiente migración.
+**Límite de plataforma:** el instalador PC admite Linux y macOS (Apple Silicon); no admite Windows ni Android. Android utiliza su propio selector SAF y extractor JNI, ahora conectados al asistente Godot mediante el plugin nativo.
 
 
 ## Biblioteca, mods y ajustes de escritorio conectados
@@ -71,7 +71,7 @@ El Autoload LauncherRuntimeService registra acciones en LauncherKernel y trabaja
 
 Los ajustes guardados en bt3_settings.txt se aplican de acuerdo con el motor: algunos en el siguiente inicio. Los cambios de mods se hacen en el sistema de archivos y requieren las rutas/formatos que el port ya admite.
 
-**Límite Android:** estas operaciones de escritorio no se presentan como sustituto de la biblioteca Android. La actividad original utiliza SharedPreferences, getExternalFilesDir, el selector SAF y el extractor JNI. El puente ya consulta la biblioteca y la instalación seleccionada, comprueba el marcador de extracción y puede iniciar GameActivity cuando ambos AAR estén integrados. SAF, extracción JNI desde Godot y gestión completa de mods/ajustes Android siguen pendientes.
+**Límite Android:** las operaciones de escritorio no sustituyen al almacenamiento Android. El plugin consulta SharedPreferences, abre el selector SAF, copia temporalmente la ISO y llama al extractor JNI existente; registra la instalación terminada y permite seleccionarla/iniciar GameActivity. La compilación AAR y las pruebas de dispositivo siguen pendientes. La gestión de mods, ajustes y diagnóstico Android aún debe migrarse.
 
 ## Editor visual de controles — contrato Android (en progreso)
 
