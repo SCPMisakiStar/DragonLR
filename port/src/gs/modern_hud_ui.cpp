@@ -242,8 +242,14 @@ static void labels(Labels *lb) {
 // Does it have something to show (ui.cpp builds a frame for it: without this it would never be drawn).
 bool ModernHud_Active(void) {
     load();
-    if (!Port_GameplayModern() || Hud_GetModernVisibility() == 0) {
+    const int hudVisibility = Hud_GetModernVisibility();
+    if (!Port_GameplayModern() || hudVisibility == 0) {
         return false;
+    }
+    // The native HUD can remain visible through a story victory scene after the fighters stop being readable.
+    // Keep the last valid modern HUD state while the game's gauge visibility flag is still on.
+    if ((hudVisibility & 1) != 0 && sHud.haveLast) {
+        return true;
     }
     if (!PortPanels_Read(&sSt)) {
         return sHud.wasOn;
@@ -257,10 +263,16 @@ void ModernHud_Draw(void) {
     if (!Port_GameplayModern() || hudVisibility == 0 || gUiPresentW <= 0 || gUiPresentH <= 0 || !PortPanels_Read(&sSt)) {
         return;
     }
+    // During story victory, the classic HUD may remain on-screen while the fighter data
+    // temporarily disappears. Reuse the last complete state instead of fading the modern HUD out.
+    const FpState *drawState = &sSt;
+    if ((!sSt.battle || !sSt.gauges) && (hudVisibility & 1) != 0 && sHud.haveLast) {
+        drawState = &sHud.last;
+    }
     ImSink s;
     s.dl = ImGui::GetBackgroundDrawList();
     s.font = game_font();
-    s.fp = &sSt;
+    s.fp = drawState;
     s.textL = s.textR = 0.0f;
     Options o;
     o.opacity = (float)sOpacity / 100.0f;
@@ -274,7 +286,7 @@ void ModernHud_Draw(void) {
     const float u = (float)gUiPresentH / kRefH;
     const ImVec2 c0((float)gUiPresentX, (float)gUiPresentY), c1((float)(gUiPresentX + gUiPresentW), (float)(gUiPresentY + gUiPresentH));
     s.dl->PushClipRect(c0, c1, true);
-    draw_hud(s, sHud, sSt, ImGui::GetTime(), u, c0.x, c0.y, (float)gUiPresentW, o, lb, Port_HudSwap() != 0);
+    draw_hud(s, sHud, *drawState, ImGui::GetTime(), u, c0.x, c0.y, (float)gUiPresentW, o, lb, Port_HudSwap() != 0);
     s.dl->PopClipRect();
 }
 
