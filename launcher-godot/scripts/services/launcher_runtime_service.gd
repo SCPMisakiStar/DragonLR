@@ -439,9 +439,12 @@ func import_mod_folder(source: String, section: int) -> bool:
 	if DirAccess.make_dir_recursive_absolute(destination_root) != OK:
 		return false
 	var target := _unique_destination(destination_root.path_join(source.get_file()))
-	var err := _copy_tree(source, target, 0)
+	var copied := [0]
+	var err := _copy_tree(source, target, 0, copied)
 	if err != OK:
-		operation_status.emit("No se pudo copiar la carpeta: " + error_string(err), false)
+		if DirAccess.dir_exists_absolute(target):
+			_remove_tree(target)
+		operation_status.emit("No se pudo copiar la carpeta o superó el límite de seguridad: " + error_string(err), false)
 		return false
 	data_changed.emit("mods")
 	operation_status.emit("Carpeta importada correctamente.", true)
@@ -478,8 +481,8 @@ func _unique_destination(path: String) -> String:
 		index += 1
 	return path
 
-func _copy_tree(source: String, destination: String, depth: int) -> Error:
-	if depth > 16:
+func _copy_tree(source: String, destination: String, depth: int, copied: Array) -> Error:
+	if depth > 20 or int(copied[0]) >= 5000:
 		return ERR_INVALID_DATA
 	var make_err := DirAccess.make_dir_recursive_absolute(destination)
 	if make_err != OK:
@@ -488,11 +491,14 @@ func _copy_tree(source: String, destination: String, depth: int) -> Error:
 	if dir == null:
 		return ERR_CANT_OPEN
 	for filename in dir.get_files():
+		copied[0] = int(copied[0]) + 1
+		if int(copied[0]) > 5000:
+			return ERR_INVALID_DATA
 		var err := DirAccess.copy_absolute(source.path_join(filename), destination.path_join(filename))
 		if err != OK:
 			return err
 	for folder in dir.get_directories():
-		var err := _copy_tree(source.path_join(folder), destination.path_join(folder), depth + 1)
+		var err := _copy_tree(source.path_join(folder), destination.path_join(folder), depth + 1, copied)
 		if err != OK:
 			return err
 	return OK
