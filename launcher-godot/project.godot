@@ -23,3 +23,4 @@ environment/defaults/default_clear_color=Color(0.018, 0.024, 0.038, 1)
 LauncherKernel="*res://scripts/core/launcher_kernel.gd"
 PlatformCapabilities="*res://scripts/platform/platform_capabilities.gd"
 PCInstallerService="*res://scripts/services/pc_installer_service.gd"
+LauncherRuntimeService="*res://scripts/services/launcher_runtime_service.gd"
