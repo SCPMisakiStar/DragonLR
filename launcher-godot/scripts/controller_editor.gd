@@ -50,10 +50,10 @@ func _ready() -> void:
 	$Margin/Root/Footer/Back.pressed.connect(func(): get_tree().change_scene_to_file("res://Main.tscn"))
 	if not profiles.is_empty():
 		active_profile = "DualShock 2" if profiles.has("DualShock 2") else profiles.keys()[0]
-	_refresh_canvas()
+	call_deferred("_refresh_canvas")
 
 func _style_panels() -> void:
-	for path in ["$Margin/Root/MainArea/Palette", "$Margin/Root/MainArea/CanvasPanel"]:
+	for path in ["Margin/Root/MainArea/Palette", "Margin/Root/MainArea/CanvasPanel"]:
 		var panel := get_node(path) as PanelContainer
 		var style := StyleBoxFlat.new()
 		style.bg_color = Color("#101a29")
