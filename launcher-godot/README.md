@@ -80,3 +80,7 @@ El editor ya no permite cambiar las asignaciones SDL ni crear botones con accion
 La exportación genera `user://controller_theme.json` con formato `dragonlr-controller-theme` versión 2. Incluye tema y posiciones normalizadas vinculadas a los IDs nativos existentes. En Android, `TouchControls.java` ya puede leer ese formato desde `getFilesDir()/controller_theme.json` y aplicar solamente posición/tamaño/estilo; las asignaciones SDL siguen fijas en Java. Si no existe el archivo privado, conserva el tema predeterminado empaquetado.
 
 **Importante:** el código del puente escribe el JSON en getFilesDir() y TouchControls.java lo lee al iniciar el juego. La sincronización solo funcionará en el APK Godot cuando se compilen y empaqueten los AAR del plugin y del runtime SDL. La integración aún debe pasar las pruebas de compilación y dispositivo.
+
+## Validación automática
+
+La validación headless de GitHub desactiva temporalmente el complemento de exportación Android mientras importa escenas y analiza scripts. Esto evita cargar APIs exclusivas del editor de exportación en el proceso headless. El archivo `project.godot` original se restaura antes de iniciar la escena; el complemento sigue habilitado en el proyecto real y en el editor de Godot.
