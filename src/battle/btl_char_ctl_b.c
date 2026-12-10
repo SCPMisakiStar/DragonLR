@@ -158,6 +158,14 @@ s32 BtlChange_IsLoadedCharaFor(s32 player) {
         && q->cur->player == player && q->loaded;
 }
 
+/* Tells a player whether its active request is a loaded extra-object request. */
+s32 BtlChange_IsLoadedObjectFor(s32 player) {
+    BtlChangeQueue *q = &gBtlChars->change;
+
+    return q->cur != NULL && q->cur->kind == BTL_CHANGE_KIND_OBJECT
+        && q->cur->player == player && q->loaded;
+}
+
 /* Tells whether the files of the active request are in memory. */
 s32 BtlChange_IsLoaded(void) {
     BtlChangeQueue *q = &gBtlChars->change;
