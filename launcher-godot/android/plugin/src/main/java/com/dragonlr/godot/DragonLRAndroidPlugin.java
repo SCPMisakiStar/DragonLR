@@ -802,7 +802,9 @@ public final class DragonLRAndroidPlugin extends GodotPlugin {
         Activity activity = getActivity();
         if (activity == null) return "Diagnóstico Android no disponible.";
         try {
-            File dir = new File(activity.getExternalFilesDir(null), "logs");
+            File external = activity.getExternalFilesDir(null);
+            if (external == null) return "El almacenamiento externo privado no está disponible.";
+            File dir = new File(external, "logs");
             File[] logs = dir.listFiles((folder, name) -> name.endsWith(".txt"));
             if (logs == null || logs.length == 0) return "Todavía no hay registros de diagnóstico Android.";
             java.util.Arrays.sort(logs, (a,b) -> Long.compare(b.lastModified(), a.lastModified()));
