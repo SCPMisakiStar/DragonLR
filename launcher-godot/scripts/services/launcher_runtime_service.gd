@@ -276,6 +276,8 @@ func open_install_log() -> bool:
 
 func get_available_ui_languages() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
+	if OS.get_name() == "Android":
+		return AndroidBridge.get_available_ui_languages()
 	if not can_use_desktop_files():
 		return result
 	var directory := get_game_root().path_join("gamedata/translations/ui")
