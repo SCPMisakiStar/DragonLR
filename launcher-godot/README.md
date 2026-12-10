@@ -47,3 +47,29 @@ Los controles de Opciones son de demostración: guardan valores en memoria duran
 Godot es la aplicación del launcher. El juego DragonLR no se convierte a Godot: se mantiene como aplicación/port separado. La comunicación para iniciar el juego y administrar archivos se añadirá posteriormente mediante un plugin Android de Godot y una integración Android específica.
 
 La escena Main.tscn contiene la estructura visual principal para que puedas ajustar márgenes, tamaños, paneles y distribución desde el editor. Los botones y el contenido dinámico se generan desde scripts/launcher.gd.
+
+
+## Dos interfaces editables: launcher y menú durante la partida
+
+El proyecto tendrá dos superficies de diseño separadas:
+
+1. **Launcher principal (Godot):** la aplicación independiente que se abre antes del juego. Su escena principal es `Main.tscn`.
+2. **Menú dentro del juego (Godot como editor visual):** su plantilla editable está en `screens/InGameMenuDesign.tscn`. El menú real se mostrará dentro del juego cuando se pulse START + SELECT; Godot no se ejecutará dentro del proceso del juego.
+
+### Cómo se conectarán
+
+- Godot será el entorno para diseñar y ajustar la composición visual.
+- El menú de partida se adaptará después al renderizador y al sistema de entrada nativos del port, conservando la activación START + SELECT.
+- El puente compartirá una configuración visual (colores, tamaños, márgenes, textos, categorías y recursos) para evitar mantener dos diseños manuales.
+- La escena `InGameMenuDesign.tscn` es por ahora una **plantilla de diseño y previsualización**, no está inyectada ni conectada al juego.
+
+### Estado y siguientes etapas
+
+- [x] Separar conceptualmente el launcher principal y el menú de partida.
+- [x] Añadir una escena independiente editable para previsualizar el menú START + SELECT.
+- [ ] Convertir los controles dinámicos del launcher en escenas reutilizables editables desde el Inspector.
+- [ ] Definir un formato de configuración compartido y exportable desde Godot.
+- [ ] Adaptar la configuración al menú nativo del port y conectar todas sus acciones.
+- [ ] Probar la combinación START + SELECT durante partida, menús, pausa y pantallas compatibles.
+
+**Importante:** la escena de previsualización no modifica todavía el juego ni reemplaza su menú nativo. La integración se hará en el código del port, manteniendo intacto el motor del juego.
