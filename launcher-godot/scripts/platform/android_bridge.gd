@@ -27,15 +27,20 @@ func get_library_entries() -> Array[Dictionary]:
 				result.append(item)
 	return result
 
+func get_selected_folder() -> String:
+	var plugin := _plugin()
+	return str(plugin.call("getSelectedFolder")) if plugin != null else ""
+
 func is_install_ready(folder: String) -> bool:
 	var plugin := _plugin()
 	return plugin != null and not folder.is_empty() and bool(plugin.call("isInstallReady", folder))
 
-func launch_game(folder: String) -> bool:
+func launch_game(folder: String = "") -> bool:
 	var plugin := _plugin()
-	if plugin == null or not is_install_ready(folder):
+	if plugin == null:
 		return false
-	return bool(plugin.call("launchGame", folder))
+	var selected := folder if not folder.is_empty() else get_selected_folder()
+	return not selected.is_empty() and is_install_ready(selected) and bool(plugin.call("launchGame", selected))
 
 func write_controller_theme(json_text: String) -> bool:
 	var plugin := _plugin()
