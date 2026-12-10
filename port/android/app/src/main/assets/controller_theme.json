@@ -1,0 +1,14 @@
+{
+  "format": "dragonlr-controller-theme",
+  "version": 1,
+  "profile": "DragonLR Style",
+  "theme": {
+    "fill": "#173B2D",
+    "border": "#4FE39A",
+    "pressed": "#2A8C61",
+    "text": "#E8FFF3",
+    "opacity": 0.72,
+    "border_width": 3.0,
+    "shape": "circle"
+  }
+}
