@@ -514,8 +514,25 @@ public final class DragonLRAndroidPlugin extends GodotPlugin {
         if (section < 1 || section > 8) return out.toString();
         try {
             File active = activeRoot(section), disabled = disabledRoot(section);
-            if (active != null && active.isDirectory()) collectModFiles(active, active, out, section, true, 0);
-            if (section != 1 && disabled != null && disabled.isDirectory()) collectModFiles(disabled, disabled, out, section, false, 0);
+            if ((section == 7 || section == 8) && active != null && active.isDirectory()) {
+                File[] children = active.listFiles();
+                if (children != null) {
+                    java.util.Arrays.sort(children, (a,b) -> a.getName().compareToIgnoreCase(b.getName()));
+                    for (File child : children) {
+                        if (!child.isDirectory() || child.getName().startsWith(".") || out.length() >= 100) continue;
+                        JSONObject item = new JSONObject();
+                        item.put("name", child.getName());
+                        item.put("relative", child.getName());
+                        item.put("enabled", true);
+                        item.put("kind", "folder");
+                        item.put("valid", section != 7 || new File(child, "character.json").isFile());
+                        out.put(item);
+                    }
+                }
+            } else {
+                if (active != null && active.isDirectory()) collectModFiles(active, active, out, section, true, 0);
+                if (section != 1 && disabled != null && disabled.isDirectory()) collectModFiles(disabled, disabled, out, section, false, 0);
+            }
         } catch (Exception ignored) { }
         return out.toString();
     }
@@ -626,9 +643,10 @@ public final class DragonLRAndroidPlugin extends GodotPlugin {
     }
     @UsedByGodot public boolean startModFileImport(int section) {
         Activity activity = getActivity();
-        if (activity == null || section < 1 || section > 8) return false;
+        if (activity == null || section < 1 || section > 8 || isImportBusy()) return false;
         try {
             pendingModSection = section;
+            setImportState("waiting", 0, "Selecciona los archivos para importar.");
             Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             picker.addCategory(Intent.CATEGORY_OPENABLE);
             picker.setType("*/*");
@@ -637,6 +655,68 @@ public final class DragonLRAndroidPlugin extends GodotPlugin {
             return true;
         } catch (Exception ignored) { return false; }
     }
+
+    private void importCharacterPak(Activity activity, Uri uri, String archiveName, File destination) throws Exception {
+        File staging = new File(destination, ".pak-import-" + System.nanoTime());
+        if (!staging.mkdirs()) throw new java.io.IOException("No se pudo crear el área temporal del paquete.");
+        try {
+            int entries = 0;
+            long total = 0L;
+            byte[] buffer = new byte[65536];
+            InputStream raw = activity.getContentResolver().openInputStream(uri);
+            if (raw == null) throw new java.io.IOException("No se pudo abrir el paquete.");
+            try (java.util.zip.ZipInputStream zip = new java.util.zip.ZipInputStream(raw)) {
+                java.util.zip.ZipEntry entry;
+                while ((entry = zip.getNextEntry()) != null) {
+                    if (++entries > 4096) throw new java.io.IOException("El paquete supera el límite de elementos.");
+                    String name = entry.getName();
+                    if (name == null || name.isEmpty()) throw new java.io.IOException("Ruta vacía dentro del paquete.");
+                    String normalized = name.replace('\\', '/');
+                    if (normalized.startsWith("/") || normalized.matches("^[A-Za-z]:.*")) throw new java.io.IOException("Ruta absoluta no permitida.");
+                    for (String part : normalized.split("/")) if (part.equals("..") || part.equals(".")) throw new java.io.IOException("Ruta insegura dentro del paquete.");
+                    File output = new File(staging, normalized);
+                    String root = staging.getCanonicalPath() + File.separator;
+                    if (!output.getCanonicalPath().startsWith(root)) throw new java.io.IOException("Ruta fuera del paquete.");
+                    if (entry.isDirectory()) {
+                        if (!output.isDirectory() && !output.mkdirs()) throw new java.io.IOException("No se pudo crear una carpeta.");
+                    } else {
+                        File parent = output.getParentFile();
+                        if (parent == null || (!parent.isDirectory() && !parent.mkdirs())) throw new java.io.IOException("No se pudo crear una carpeta.");
+                        try (FileOutputStream out = new FileOutputStream(output)) {
+                            long fileSize = 0L; int n;
+                            while ((n = zip.read(buffer)) != -1) {
+                                fileSize += n; total += n;
+                                if (fileSize > 128L * 1024L * 1024L || total > 512L * 1024L * 1024L) throw new java.io.IOException("El paquete supera los límites de extracción.");
+                                out.write(buffer, 0, n);
+                            }
+                            out.getFD().sync();
+                        }
+                    }
+                    zip.closeEntry();
+                }
+            } catch (java.util.zip.ZipException invalid) {
+                throw new java.io.IOException("Este .pak no es un contenedor ZIP compatible.");
+            }
+            File packageRoot = new File(staging, "character.json");
+            if (!packageRoot.isFile()) {
+                File[] children = staging.listFiles();
+                packageRoot = null;
+                if (children != null) for (File child : children) {
+                    if (child.isDirectory() && new File(child, "character.json").isFile()) {
+                        if (packageRoot != null) throw new java.io.IOException("El paquete contiene varias carpetas de personaje.");
+                        packageRoot = new File(child, "character.json");
+                    }
+                }
+            }
+            if (packageRoot == null) throw new java.io.IOException("No se encontró character.json en el paquete.");
+            File source = packageRoot.getParentFile();
+            String base = archiveName.replaceFirst("(?i)\\.pak$", "");
+            File target = new File(destination, base); int suffix = 2;
+            while (target.exists()) target = new File(destination, base + " (" + (suffix++) + ")");
+            if (!source.renameTo(target)) throw new java.io.IOException("No se pudo instalar el paquete extraído.");
+        } finally { deleteRecursively(staging); }
+    }
+
     private void importModUris(Activity activity, java.util.ArrayList<Uri> uris, int section) {
         new Thread(() -> {
             int count = 0; String error = "";
@@ -650,6 +730,11 @@ public final class DragonLRAndroidPlugin extends GodotPlugin {
                     if (section == 5 && !(lower.endsWith(".unk") || lower.equals("maps.txt"))) continue;
                     if (section == 6 && !(lower.endsWith(".mp3") || lower.endsWith(".wav") || lower.endsWith(".flac") || lower.endsWith(".adx") || lower.endsWith(".m4a"))) continue;
                     if (section == 7 && !lower.endsWith(".pak")) continue;
+                    if (section == 7) {
+                        importCharacterPak(activity, uri, name, destination);
+                        count++;
+                        continue;
+                    }
                     if (section == 1) {
                         String folder = name.substring(0, name.length() - 4);
                         File target = new File(destination, folder);
