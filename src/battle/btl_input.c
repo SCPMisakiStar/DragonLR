@@ -538,6 +538,13 @@ u32 BtlInput_BuildCommands(BtlInputChr *chr, u32 held, u32 prev) {
    Triangle = top, Circle = right, Cross = bottom, Square = left.
    This runs on the game thread before the record is consumed by the fighter. */
 #ifdef PORT
+static s32 sModernTeamSelectorOpen[2];
+
+/* Read by the render-side fight snapshot; updated from the physical chord before input filtering. */
+s32 Port_ModernTeamSelectorOpen(s32 pad) {
+    return pad >= 0 && pad < 2 ? sModernTeamSelectorOpen[pad] : 0;
+}
+
 static void BtlInput_HandleModernTeamSelector(BtlInputChr *chr, u32 rawHeld, u32 *buttons, u32 *prevButtons) {
     BtlMemberChr *member = (BtlMemberChr *)chr;
     u32 selectorMask = BTLB_GUARD | BTLB_DASH | BTLB_BLAST | BTLB_RUSH |
@@ -557,12 +564,16 @@ static void BtlInput_HandleModernTeamSelector(BtlInputChr *chr, u32 rawHeld, u32
         }
     }
 
-    if (!Port_GameplayModern() || pad < 0 || pad >= 2 ||
-        (rawHeld & (PAD_L1 | PAD_R2)) != (PAD_L1 | PAD_R2) ||
-        chr->injectOn || BattleReplay_IsActive() || BtlChars_IsTimeStopped() ||
-        BtlChar_TestFlag(chr, 0x136) ||
-        (!BtlChar_TestFlag(chr, 2) && !BtlChar_TestFlag(chr, 3))) {
-        return 0;
+    if (pad >= 0 && pad < 2) {
+        sModernTeamSelectorOpen[pad] =
+            Port_GameplayModern() &&
+            (rawHeld & (PAD_L1 | PAD_R2)) == (PAD_L1 | PAD_R2) &&
+            !chr->injectOn && !BattleReplay_IsActive() && !BtlChars_IsTimeStopped() &&
+            !BtlChar_TestFlag(chr, 0x136) &&
+            (BtlChar_TestFlag(chr, 2) || BtlChar_TestFlag(chr, 3));
+    }
+    if (!Port_GameplayModern() || pad < 0 || pad >= 2 || !sModernTeamSelectorOpen[pad]) {
+        return;
     }
 
     physicalPressed = *buttons & ~*prevButtons;
