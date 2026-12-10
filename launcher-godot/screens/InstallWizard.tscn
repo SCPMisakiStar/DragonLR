@@ -1,0 +1,122 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/screens/install_wizard.gd" id="1_script"]
+
+[node name="InstallWizard" type="VBoxContainer"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 12
+script = ExtResource("1_script")
+
+[node name="Intro" type="Label" parent="."]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.88, 0.91, 0.96, 1)
+theme_override_font_sizes/font_size = 14
+text = "Este asistente llama al instalador original install.py. Los datos se extraen desde tu propia imagen de disco y permanecen en tu equipo."
+autowrap_mode = 3
+
+[node name="IsoLabel" type="Label" parent="."]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.81, 0.31, 1)
+text = "Imagen ISO USA (SLUS-21678)"
+
+[node name="IsoRow" type="HBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="IsoPath" type="LineEdit" parent="IsoRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "Selecciona tu archivo .iso"
+
+[node name="BrowseIso" type="Button" parent="IsoRow"]
+custom_minimum_size = Vector2(120, 42)
+layout_mode = 2
+text = "EXAMINAR"
+
+[node name="EuLabel" type="Label" parent="."]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.70, 0.75, 0.83, 1)
+text = "ISO europea opcional (idiomas y música)"
+
+[node name="EuRow" type="HBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="EuIsoPath" type="LineEdit" parent="EuRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "Opcional: ISO europea .iso"
+
+[node name="BrowseEuIso" type="Button" parent="EuRow"]
+custom_minimum_size = Vector2(120, 42)
+layout_mode = 2
+text = "EXAMINAR"
+
+[node name="Force" type="CheckButton" parent="."]
+layout_mode = 2
+text = "Rehacer los pasos aunque ya estén preparados"
+
+[node name="Actions" type="HBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="CheckButton" type="Button" parent="Actions"]
+custom_minimum_size = Vector2(190, 44)
+layout_mode = 2
+text = "COMPROBAR REQUISITOS"
+
+[node name="InstallButton" type="Button" parent="Actions"]
+custom_minimum_size = Vector2(190, 44)
+layout_mode = 2
+text = "INICIAR INSTALACIÓN"
+
+[node name="CancelButton" type="Button" parent="Actions"]
+custom_minimum_size = Vector2(120, 44)
+layout_mode = 2
+text = "CANCELAR"
+disabled = true
+
+[node name="Progress" type="ProgressBar" parent="."]
+custom_minimum_size = Vector2(0, 12)
+layout_mode = 2
+size_flags_horizontal = 3
+show_percentage = true
+value = 0.0
+
+[node name="Status" type="Label" parent="."]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.72, 0.77, 0.84, 1)
+text = "Esperando selección de ISO."
+autowrap_mode = 3
+
+[node name="StepList" type="VBoxContainer" parent="."]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 6
+
+[node name="Error" type="Label" parent="."]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.42, 0.38, 1)
+autowrap_mode = 3
+
+[node name="OpenLog" type="Button" parent="."]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+text = "ABRIR REGISTRO DE INSTALACIÓN"
+disabled = true
+
+[node name="IsoDialog" type="FileDialog" parent="."]
+title = "Seleccionar imagen ISO USA"
+file_mode = 0
+access = 2
+filters = PackedStringArray("*.iso ; Imagen de disco ISO")
+
+[node name="EuIsoDialog" type="FileDialog" parent="."]
+title = "Seleccionar imagen ISO europea"
+file_mode = 0
+access = 2
+filters = PackedStringArray("*.iso ; Imagen de disco ISO")
