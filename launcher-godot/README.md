@@ -38,7 +38,7 @@ El adaptador Android y el plugin v2 ya tienen código fuente. La biblioteca SDL 
 
 ## Estado real
 
-La rama conecta el instalador PC original, la biblioteca Android, la selección de instalación, el selector SAF para ISO y el extractor JNI nativo reutilizado desde Godot. También están conectados el inicio de GameActivity y la sincronización visual de controles. **Todavía no es el port completo**: falta compilar e integrar ambos AAR en un APK Godot y validar el flujo en un dispositivo. La gestión completa de mods, ajustes Android y diagnóstico sigue pendiente.
+La rama conecta el instalador PC original, la biblioteca Android, la selección de instalación, el selector SAF para ISO y el extractor JNI nativo reutilizado desde Godot. También están conectados el inicio de GameActivity y la sincronización visual de controles. **Todavía no es el port completo**: falta compilar e integrar ambos AAR en un APK Godot y validar el flujo en un dispositivo. La administración Android de Mods Lua, archivos administrados, ajustes del motor, preferencias táctiles, catálogo de idiomas y lectura del diagnóstico ya tiene conexión nativa en el código fuente. La compilación AAR y las pruebas de dispositivo siguen pendientes; el gestor de carpetas completas y el módulo remoto Dragon Environment aún requieren integración específica.
 
 No se han modificado `main`, `Optimization`, ni el motor del juego.
 
