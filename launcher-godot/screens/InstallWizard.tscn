@@ -15,7 +15,7 @@ script = ExtResource("1_script")
 layout_mode = 2
 theme_override_colors/font_color = Color(0.88, 0.91, 0.96, 1)
 theme_override_font_sizes/font_size = 14
-text = "Este asistente llama al instalador original install.py. Los datos se extraen desde tu propia imagen de disco y permanecen en tu equipo."
+text = "En PC (Linux/macOS), este asistente llama al instalador original install.py. La integración del instalador Android se migrará en una etapa posterior."
 autowrap_mode = 3
 
 [node name="IsoLabel" type="Label" parent="."]
