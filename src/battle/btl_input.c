@@ -596,7 +596,10 @@ static s32 BtlInput_HandleModernTeamSelector(BtlInputChr *chr, u32 rawHeld, u32 
     /* Do not let the selector chord or face-button attacks reach normal actions. */
     *buttons &= ~selectorMask;
     *prevButtons &= ~selectorMask;
-    return selected >= 0;
+    if (selected >= 0) {
+        /* Let the normal battle decision code queue the real member-switch action. */
+        *buttons |= BTLB_TEAM_SWITCH;
+    }
 }
 #endif
 
@@ -650,11 +653,8 @@ void BtlInput_BuildRecord(BtlInputChr *chr) {
         buttons = BtlInput_AddDoubleTaps(chr, buttons, prevButtons, in->padStatus);
         {
 #ifdef PORT
-            s32 selectorSelected = BtlInput_HandleModernTeamSelector(chr, raw->rawHeld, &buttons, &prevButtons);
+            BtlInput_HandleModernTeamSelector(chr, raw->rawHeld, &buttons, &prevButtons);
             commands = BtlInput_BuildCommands(chr, buttons, prevButtons);
-            if (selectorSelected) {
-                commands |= BTLC_SWITCH;
-            }
 #else
             commands = BtlInput_BuildCommands(chr, buttons, prevButtons);
 #endif
