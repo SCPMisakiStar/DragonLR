@@ -35,7 +35,7 @@ extern size_t Port_FileReadAt(const char *rel, long offset, void *buf, size_t by
 static char sPartDir[8][64];
 char gPortMoviePath[512]; /* host path of the movie file opened last */
 
-/* Central diagnostic stream. SDL_Log reaches Android logcat and the desktop diagnostic sink.
+/* Central diagnostic stream. stderr is redirected to bt3.log on Android and to the desktop log on Windows.
    Sequence numbers establish ordering; monotonic nanoseconds allow timing analysis. */
 static unsigned long long sDiagSequence;
 
