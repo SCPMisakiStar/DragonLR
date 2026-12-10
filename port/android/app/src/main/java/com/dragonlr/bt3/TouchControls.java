@@ -9,6 +9,8 @@ import android.view.View;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 /**
  * A PS2 controller on the screen. Shown once the game runs; the small button at the top hides and shows it.
@@ -46,7 +48,7 @@ final class TouchControls extends View {
     private float editorOffsetX, editorOffsetY;
     private android.content.SharedPreferences settings;
 
-    private final Control cross = button("X", 0), circle = button("O", 1), square = button("[]", 2), triangle = button("/\\", 3);
+    private Control cross = button("X", 0), circle = button("O", 1), square = button("[]", 2), triangle = button("/\\", 3);
     private final Control select = button("SEL", 4), start = button("START", 6), l3 = button("L3", 7), r3 = button("R3", 8);
     private final Control l1 = button("L1", 9), r1 = button("R1", 10);
     private final Control up = button("^", 11), down = button("v", 12), left = button("<", 13), right = button(">", 14);
@@ -107,6 +109,106 @@ final class TouchControls extends View {
         }
     }
 
+    /** Applies one layout array exported by Godot's ControllerEditor. Coordinates are normalized
+     * against its 660x430 design canvas; action names match controller_editor.gd. */
+    boolean applyProfileJson(String json, boolean persist) {
+        try {
+            JSONArray layout = new JSONArray(json);
+            releaseControls();
+            controls.clear();
+            hidden = false;
+            selected = null;
+            toggle = add(new Control("=", TOGGLE, -1, false));
+            place(toggle, getWidth() / 2f, getHeight() * 0.22f, getHeight() * 0.04f);
+            leftStick = null;
+            rightStick = null;
+            int unsupported = 0;
+            for (int i = 0; i < layout.length(); i++) {
+                JSONObject item = layout.getJSONObject(i);
+                String kind = item.optString("kind", "");
+                String action = item.optString("action", "");
+                float x = (float)item.optDouble("x", 0.5) * getWidth();
+                float y = (float)item.optDouble("y", 0.5) * getHeight();
+                float w = (float)item.optDouble("w", 58.0);
+                float h = (float)item.optDouble("h", 58.0);
+                float radius = Math.max(getHeight() * 0.025f,
+                        Math.min(getHeight() * 0.16f, Math.max(w, h) * getHeight() / 430.0f * 0.5f));
+                if (kind.equals("CRUCETA") || action.equals("dpad")) {
+                    float d = radius * 0.92f;
+                    addMapped("↑", 11, -1, false, x, y - d, radius * 0.78f);
+                    addMapped("↓", 12, -1, false, x, y + d, radius * 0.78f);
+                    addMapped("←", 13, -1, false, x - d, y, radius * 0.78f);
+                    addMapped("→", 14, -1, false, x + d, y, radius * 0.78f);
+                    continue;
+                }
+                if (action.equals("left_stick")) {
+                    leftStick = addMapped("", -1, 0, true, x, y, radius);
+                    continue;
+                }
+                if (action.equals("right_stick")) {
+                    rightStick = addMapped("", -1, 2, true, x, y, radius);
+                    continue;
+                }
+                int button = buttonForAction(action);
+                int axis = action.equals("l2") ? AXIS_L2 : action.equals("r2") ? AXIS_R2 : -1;
+                if (button < 0 && axis < 0) {
+                    unsupported++;
+                    continue;
+                }
+                addMapped(labelForKind(kind), button, axis, false, x, y, radius);
+            }
+            if (leftStick == null) leftStick = new Control("", -1, 0, true);
+            if (rightStick == null) rightStick = new Control("", -1, 2, true);
+            if (persist) settings.edit().putString("controller_profile_json", layout.toString()).apply();
+            invalidate();
+            return unsupported == 0;
+        } catch (Exception error) {
+            return false;
+        }
+    }
+
+    private Control addMapped(String label, int button, int axis, boolean stick,
+                              float x, float y, float radius) {
+        Control control = add(new Control(label, button, axis, stick));
+        control.x = x;
+        control.y = y;
+        control.r = radius;
+        return control;
+    }
+
+    private static int buttonForAction(String action) {
+        switch (action) {
+            case "cross": return 0;
+            case "circle": return 1;
+            case "square": return 2;
+            case "triangle": return 3;
+            case "select":
+            case "share": return 4;
+            case "system": return 5;
+            case "start":
+            case "options": return 6;
+            case "l3": return 7;
+            case "r3": return 8;
+            case "l1": return 9;
+            case "r1": return 10;
+            case "dpad_up": return 11;
+            case "dpad_down": return 12;
+            case "dpad_left": return 13;
+            case "dpad_right": return 14;
+            default: return -1;
+        }
+    }
+
+    private static String labelForKind(String kind) {
+        if (kind.equals("□ CUADRADO")) return "□";
+        if (kind.equals("△ TRIÁNGULO")) return "△";
+        if (kind.equals("○ CÍRCULO")) return "○";
+        if (kind.equals("× EQUIS")) return "×";
+        if (kind.equals("SELECT / SHARE")) return "SEL";
+        if (kind.equals("BOTÓN PS")) return "PS";
+        return kind;
+    }
+
     private void place(Control c, float x, float y, float r) {
         c.x = x;
         c.y = y;
@@ -138,6 +240,8 @@ final class TouchControls extends View {
         place(start, w / 2f + 0.14f * u, 0.92f * u, 0.055f * u);
         place(toggle, w / 2f, 0.22f * u, 0.04f * u);
         loadLayout(w, h);
+        String savedProfile = settings.getString("controller_profile_json", "");
+        if (!savedProfile.isEmpty()) applyProfileJson(savedProfile, false);
     }
 
     private String layoutKey(Control c) {
@@ -424,7 +528,7 @@ final class TouchControls extends View {
             boolean pressed = false;
             for (int i = 0; i < e.getPointerCount() && !cancel && !hidden; i++) {
                 int id = e.getPointerId(i);
-                if ((lifted && i == index) || id == leftStick.pointer || id == rightStick.pointer) {
+                if ((lifted && i == index) || (leftStick != null && id == leftStick.pointer) || (rightStick != null && id == rightStick.pointer)) {
                     continue;
                 }
                 pressed |= inside(c, e.getX(i), e.getY(i), 1.2f);
