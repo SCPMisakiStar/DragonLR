@@ -400,6 +400,13 @@ static void *File_RequestInternal(s32 id, void *buf, s32 requestFlags) {
             File_Diag("request_buffer_alloc_failed", id, sectors * FILE_SECTOR_SIZE, requestFlags);
         }
 #endif
+        if (dst == NULL) {
+            /* Do not publish a request that can never be read. The caller receives
+               NULL and can follow its existing resource-load failure path. */
+            ADXF_Close(adxf);
+            File_Diag("request_aborted_no_buffer", id, sectors * FILE_SECTOR_SIZE, requestFlags);
+            return NULL;
+        }
         flags |= FILE_REQ_OWNS_BUF;
     }
     ADXF_Close(adxf);
@@ -454,6 +461,26 @@ s32 File_UpdateRequests(void) {
     }
     pending = &queue->pending;
     req = (FileReq *)List_GetHead(pending);
+    /* Defensive invariant: failed allocations must never reach the asynchronous reader. */
+    if (req == NULL || req->buf == NULL) {
+        File_Diag("update_drop_invalid_request", req != NULL ? req->id : -1,
+                  queue->state, File_GetPendingCount());
+        if (queue->adxf != NULL) {
+            ADXF_Stop(queue->adxf);
+            ADXF_Close(queue->adxf);
+            queue->adxf = NULL;
+        }
+        if (req != NULL) {
+            if (req->flags & FILE_REQ_OWNS_BUF) {
+                Heap_Free(req->buf);
+            }
+            req->flags = 0;
+            List_Remove(pending, &req->node);
+            List_PushBack(&queue->free, &req->node);
+        }
+        queue->state = File_GetPendingCount() > 0 ? FILE_QUEUE_OPEN : FILE_QUEUE_IDLE;
+        return File_GetPendingCount() == 0;
+    }
     switch (queue->state) {
     case FILE_QUEUE_IDLE:
         queue->state = FILE_QUEUE_OPEN;
