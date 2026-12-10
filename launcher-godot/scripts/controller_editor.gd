@@ -251,7 +251,7 @@ func _create_profile() -> void:
 
 func _copy_profiles() -> void:
 	_capture_canvas()
-	var content := JSON.stringify({"version":1, "profiles":profiles}, "\\t")
+	var content := JSON.stringify({"version":1, "profiles":profiles}, "\t")
 	DisplayServer.clipboard_set(content)
 	selected_info.text = "JSON copiado. Pégalo en un archivo .json para importarlo al juego."
 
