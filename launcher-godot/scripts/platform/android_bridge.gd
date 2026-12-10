@@ -31,6 +31,10 @@ func get_selected_folder() -> String:
 	var plugin := _plugin()
 	return str(plugin.call("getSelectedFolder")) if plugin != null else ""
 
+func select_library_entry(folder: String) -> bool:
+	var plugin := _plugin()
+	return plugin != null and bool(plugin.call("selectLibraryEntry", folder))
+
 func is_install_ready(folder: String) -> bool:
 	var plugin := _plugin()
 	return plugin != null and not folder.is_empty() and bool(plugin.call("isInstallReady", folder))
@@ -41,6 +45,17 @@ func launch_game(folder: String = "") -> bool:
 		return false
 	var selected := folder if not folder.is_empty() else get_selected_folder()
 	return not selected.is_empty() and is_install_ready(selected) and bool(plugin.call("launchGame", selected))
+
+func start_iso_import() -> bool:
+	var plugin := _plugin()
+	return plugin != null and bool(plugin.call("startIsoImport"))
+
+func get_iso_import_status() -> Dictionary:
+	var plugin := _plugin()
+	if plugin == null:
+		return {"state": "unavailable", "progress": 0, "message": "El plugin Android no está disponible.", "busy": false}
+	var parsed = JSON.parse_string(str(plugin.call("getIsoImportStatus")))
+	return parsed if parsed is Dictionary else {"state": "failed", "progress": 0, "message": "Respuesta inválida del plugin Android.", "busy": false}
 
 func write_controller_theme(json_text: String) -> bool:
 	var plugin := _plugin()
