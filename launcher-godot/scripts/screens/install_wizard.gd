@@ -28,6 +28,10 @@ func _ready() -> void:
 	PCInstallerService.installation_finished.connect(_on_finished)
 	PCInstallerService.missing_requirement.connect(_on_missing)
 	_set_busy(PCInstallerService.running)
+	if not PCInstallerService.can_run():
+		status_label.text = "Este instalador se ejecuta en Linux y macOS. Puedes editar esta interfaz en Android, pero el puente Android todavía está pendiente."
+		check_button.disabled = true
+		install_button.disabled = true
 	for row in PCInstallerService.get_step_rows():
 		_render_step(str(row.get("title", "")), str(row.get("state", "pending")), str(row.get("detail", "")))
 
