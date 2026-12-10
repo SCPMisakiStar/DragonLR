@@ -62,14 +62,14 @@ El protocolo de `install.py --machine` (`@step`, `@note`, `@ok`, `@skip`, `@fail
 - [x] Autoload de coordinación para navegación, acciones y eventos de operación.
 - [x] Detección explícita de plataforma y puentes todavía ausentes.
 - [x] Migrar a escritorio biblioteca/inicio del juego, Mods Lua, archivos administrados y ajustes persistentes compatibles.
-- [ ] Migrar esos mismos casos de uso Android reutilizando SharedPreferences, SAF y almacenamiento privado.
+- [x] Conectar biblioteca Android, selector SAF, importación de ISO y extracción JNI mediante el plugin Godot.
 - [x] Implementar adaptador de procesos para el protocolo del instalador PC (`install.py`).
-- [ ] Implementar plugin Godot Android para SAF, JNI, extracción y apertura del juego.
+- [x] Implementar plugin Godot Android para SAF, extracción JNI y apertura del juego.
 - [x] Conectar biblioteca, mods y ajustes a los archivos persistentes reales de escritorio.
-- [ ] Conectar biblioteca, mods y ajustes Android a los datos privados reales de la actividad original.
+- [ ] Conectar gestión completa de mods, ajustes y diagnóstico Android a los datos privados reales de la actividad original.
 - [ ] Validar builds y pruebas funcionales en PC y Android.
 
-La etapa de escritorio ya contiene operaciones funcionales conectadas. La migración Android y la validación en Godot siguen pendientes; esto no se presenta como un port completo. No se modifica `main`, `Optimization`, ni el motor del juego.
+La etapa de escritorio ya contiene operaciones funcionales conectadas. La migración Android de importación/instalación y lanzamiento ya está conectada en el código fuente. La gestión de mods/ajustes Android y la validación de AAR/APK en dispositivo siguen pendientes; esto no se presenta como un port completo. No se modifica `main`, `Optimization`, ni el motor del juego.
 
 
 ## Primera operación migrada: instalador PC
@@ -91,7 +91,7 @@ El Autoload LauncherRuntimeService registra acciones en LauncherKernel y proporc
 - Lee y escribe las claves nativas de bt3_settings.txt preservando el resto de los ajustes. La interfaz solo ofrece las opciones con claves conocidas por el motor.
 - Muestra el informe de diagnóstico y el registro real install.log.
 
-**No es todavía la migración Android.** El launcher Android conserva datos en SharedPreferences y almacenamiento privado, usa ACTION_OPEN_DOCUMENT / ACTION_OPEN_DOCUMENT_TREE para importar, extrae ISO por JNI y abre GameActivity. Esos contratos no son accesibles directamente desde una ejecución normal de Godot; falta empaquetar y probar el plugin Android que los exponga. Por eso, las pantallas Godot indican esa limitación en Android, en vez de simular una biblioteca o importador.
+**La migración Android de instalación está implementada en código.** El plugin Godot lee SharedPreferences, abre ACTION_OPEN_DOCUMENT, copia la ISO a caché, reutiliza los métodos JNI de LauncherActivity/loader.cpp, refleja el progreso y registra la instalación en la biblioteca. La selección de instalación y el inicio de GameActivity también están conectados. Falta compilar los AAR, exportar el APK Godot y validar el flujo en un dispositivo. La gestión de mods y ajustes Android todavía no se ha migrado.
 
 ## Editor de controles — contrato visual nativo
 
