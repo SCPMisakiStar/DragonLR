@@ -16,7 +16,9 @@ var active_profile := ""
 var theme_select: OptionButton
 var fill_picker: ColorPickerButton
 var border_picker: ColorPickerButton
+var pressed_picker: ColorPickerButton
 var opacity_slider: HSlider
+var border_slider: HSlider
 var shape_select: OptionButton
 var selected_button: Button
 var drag_offset := Vector2.ZERO
@@ -99,6 +101,9 @@ func _seed_profiles() -> void:
 		profiles["DragonLR Style"] = _make_dualshock_profile(true)
 	if not themes.has("DragonLR Style"):
 		themes["DragonLR Style"] = presets["DragonLR Style"].duplicate(true)
+	for profile in profiles:
+		if not themes.has(profile):
+			themes[profile] = presets["DragonLR Style"].duplicate(true)
 
 func _make_dualshock_profile(modern: bool) -> Array:
 	var layout: Array = []
@@ -270,6 +275,9 @@ func _setup_theme_editor() -> void:
 	border_picker = ColorPickerButton.new()
 	border_picker.text = "Color del borde"
 	column.add_child(border_picker)
+	pressed_picker = ColorPickerButton.new()
+	pressed_picker.text = "Color al pulsar"
+	column.add_child(pressed_picker)
 	var opacity_label := Label.new()
 	opacity_label.text = "Transparencia"
 	column.add_child(opacity_label)
@@ -278,17 +286,27 @@ func _setup_theme_editor() -> void:
 	opacity_slider.max_value = 1.0
 	opacity_slider.step = 0.05
 	column.add_child(opacity_slider)
+	var border_label := Label.new()
+	border_label.text = "Grosor del borde"
+	column.add_child(border_label)
+	border_slider = HSlider.new()
+	border_slider.min_value = 1.0
+	border_slider.max_value = 8.0
+	border_slider.step = 0.5
+	column.add_child(border_slider)
 	shape_select = OptionButton.new()
 	shape_select.add_item("Circular")
 	shape_select.add_item("Cuadrado")
 	shape_select.add_item("Redondeado")
 	column.add_child(shape_select)
-	for control in [title, theme_select, fill_picker, border_picker, opacity_label, opacity_slider, shape_select]:
+	for control in [title, theme_select, fill_picker, border_picker, pressed_picker, opacity_label, opacity_slider, border_label, border_slider, shape_select]:
 		column.move_child(control, column.get_node("Hint").get_index())
 	theme_select.item_selected.connect(_on_theme_preset_selected)
 	fill_picker.color_changed.connect(_on_theme_color_changed)
 	border_picker.color_changed.connect(_on_theme_color_changed)
+	pressed_picker.color_changed.connect(_on_theme_color_changed)
 	opacity_slider.value_changed.connect(_on_theme_opacity_changed)
+	border_slider.value_changed.connect(_on_theme_border_changed)
 	shape_select.item_selected.connect(_on_theme_shape_changed)
 
 func _active_theme() -> Dictionary:
@@ -302,7 +320,9 @@ func _sync_theme_editor() -> void:
 	var theme: Dictionary = _active_theme()
 	fill_picker.color = Color.from_string(str(theme.fill), Color("#173B2D"))
 	border_picker.color = Color.from_string(str(theme.border), Color("#4FE39A"))
+	pressed_picker.color = Color.from_string(str(theme.pressed), Color("#2A8C61"))
 	opacity_slider.value = float(theme.opacity)
+	border_slider.value = float(theme.border_width)
 	var shape_names := ["circle", "square", "rounded"]
 	shape_select.select(maxi(0, shape_names.find(str(theme.shape))))
 
@@ -318,12 +338,19 @@ func _on_theme_color_changed(_color: Color) -> void:
 	var theme := _active_theme()
 	theme.fill = fill_picker.color.to_html(false)
 	theme.border = border_picker.color.to_html(false)
+	theme.pressed = pressed_picker.color.to_html(false)
 	themes[active_profile] = theme
 	_refresh_canvas()
 
 func _on_theme_opacity_changed(value: float) -> void:
 	var theme := _active_theme()
 	theme.opacity = value
+	themes[active_profile] = theme
+	_refresh_canvas()
+
+func _on_theme_border_changed(value: float) -> void:
+	var theme := _active_theme()
+	theme.border_width = value
 	themes[active_profile] = theme
 	_refresh_canvas()
 
