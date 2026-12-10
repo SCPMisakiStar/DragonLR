@@ -111,8 +111,8 @@ Incluye perfiles iniciales:
 - DualShock 2
 - DualShock 4
 
-En el lienzo puedes arrastrar controles con ratón o pantalla táctil, añadir botones, cambiar su tamaño, eliminarlos y crear perfiles con nombre. El perfil se guarda en `user://dragonlr_controller_profiles.json` dentro del almacenamiento privado de la aplicación.
+En el lienzo puedes arrastrar controles con ratón o pantalla táctil, añadir botones, cambiar su tamaño, eliminarlos y crear perfiles con nombre. El perfil se guarda en `user://dragonlr_controller_profiles.json` dentro del almacenamiento privado de la aplicación. El botón **COPIAR JSON** copia todos los perfiles al portapapeles para que puedas pegarlos en un archivo `.json` usando un editor de texto.
 
 El catálogo contempla cruceta, sticks, botones de acción, L1/R1/L2/R2, L3/R3, Start, Select/Share, Options, botón PS y touchpad.
 
-**Alcance actual:** este editor diseña la distribución de controles táctiles y guarda sus perfiles. Todavía no cambia la asignación de botones físicos Bluetooth/USB ni está conectado al sistema de entrada del port. Para eso habrá que implementar el puente que lea el perfil guardado y aplique las acciones al juego. Tampoco se ha probado la escena con el ejecutable de Godot en este entorno.
+**Integración Android inicial:** durante la partida, abre el editor táctil nativo y pulsa **Importar**. Selecciona el archivo JSON creado desde Godot y elige el perfil. Se aplican las acciones compatibles con SDL y se guarda la distribución en las preferencias del juego. Para transferirlo desde Godot en Android: pulsa **COPIAR JSON**, pega el contenido en un editor de texto y guárdalo como archivo `.json`; después selecciónalo desde el juego. Los controles sin acción SDL equivalente (por ejemplo, touchpad) se omiten y se notifican como no compatibles.\n\n**Limitaciones:** esto configura el mando táctil en pantalla; no remapea botones físicos Bluetooth/USB. La transferencia es manual mediante archivo, no automática entre aplicaciones. La integración todavía no se ha probado en un dispositivo Android ni compilado en este entorno.
