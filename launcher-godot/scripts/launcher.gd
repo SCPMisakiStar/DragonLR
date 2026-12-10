@@ -285,6 +285,7 @@ func _show_mod_section(section: String) -> void:
 			else:
 				_add_mod_row(item_name + (" · " + relative if item_name != relative else ""), state_text, "DESACTIVAR" if enabled else "ACTIVAR", func(): _toggle_android_mod(section, section_id, relative, enabled), func(): _confirm_delete_android_mod(section, section_id, relative, enabled))
 		_add_action("AÑADIR ARCHIVO", func(): _start_android_mod_import(section_id))
+		_add_action("AÑADIR CARPETA COMPLETA", func(): _start_android_mod_folder_import(section_id))
 		return
 	if not LauncherRuntimeService.can_use_desktop_files():
 		_add_note("Esta plataforma no ofrece acceso al sistema de archivos de escritorio.", true)
@@ -353,6 +354,16 @@ func _start_android_mod_import(section_id: int) -> void:
 		footer_status.text = "Selecciona uno o varios archivos en Android…"
 	else:
 		footer_status.text = "No se pudo abrir el selector de archivos Android."
+
+func _start_android_mod_folder_import(section_id: int) -> void:
+	if AndroidBridge.start_mod_folder_import(section_id):
+		_android_mod_import_section = section_id
+		_android_mod_import_waiting = true
+		_android_mod_import_elapsed = 0.0
+		_android_mod_import_previous_state = "waiting"
+		footer_status.text = "Selecciona una carpeta en Android…"
+	else:
+		footer_status.text = "No se pudo abrir el selector de carpetas Android."
 
 func _add_mod_row(item_name: String, state: String, action_text: String, on_action: Callable, on_delete: Callable) -> void:
 	var row := HBoxContainer.new()
