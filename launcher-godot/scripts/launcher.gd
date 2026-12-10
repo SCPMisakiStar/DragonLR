@@ -121,7 +121,7 @@ func _add_preview_slider(label: String, initial: float, minimum: float, maximum:
 
 func _show_home() -> void:
 	current_screen = "home"
-	_set_screen("Inicio", "Selecciona el juego que deseas preparar. Esta versión Godot funciona como aplicación independiente.")
+	_set_screen("Inicio", "Selecciona el juego que deseas preparar. Esta interfaz sustituirá progresivamente al launcher existente y conservará sus funciones reales.")
 	_add_menu("Budokai Tenkaichi 3", _show_game_menu)
 	_add_menu("Budokai 3 HD (Beta)", func(): _show_message("No disponible", "Esta opción todavía no está habilitada en la versión de referencia."), false)
 	_mount_screen(HOME_SCREEN)
