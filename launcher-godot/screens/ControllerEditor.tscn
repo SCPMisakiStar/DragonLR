@@ -161,7 +161,8 @@ text = "+"
 [node name="DeleteControl" type="Button" parent="Margin/Root/Footer"]
 custom_minimum_size = Vector2(130, 40)
 layout_mode = 2
-text = "ELIMINAR"
+text = "ASIGNACIÓN FIJA"
+disabled = true
 
 [node name="CopyProfile" type="Button" parent="Margin/Root/Footer"]
 custom_minimum_size = Vector2(130, 40)
