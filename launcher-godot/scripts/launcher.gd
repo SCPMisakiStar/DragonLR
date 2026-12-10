@@ -157,7 +157,9 @@ func _show_install_wizard() -> void:
 	if not _suppress_history:
 		history.append(current_screen)
 	current_screen = "install"
-	_set_screen("Instalación del juego", "Asistente conectado al instalador PC original del repositorio.", "INSTALADOR ORIGINAL · install.py")
+	var description := "Importa una ISO desde Android y prepara la instalación con el extractor nativo." if OS.get_name() == "Android" else "Asistente conectado al instalador PC original del repositorio."
+	var status := "ANDROID · SAF + EXTRACTOR JNI" if OS.get_name() == "Android" else "INSTALADOR ORIGINAL · install.py"
+	_set_screen("Instalación del juego", description, status)
 	_mount_screen(INSTALL_WIZARD)
 
 func _show_library() -> void:
@@ -183,10 +185,7 @@ func _show_library() -> void:
 				var selected := bool(entry.get("selected", false))
 				_add_note(("%s  ·  %s" % [entry_name, folder]) + ("  ·  LISTA" if ready else "  ·  INCOMPLETA"))
 				if ready and not selected:
-					_add_action("SELECCIONAR " + entry_name, func():
-						LauncherRuntimeService.select_library_entry(folder)
-						_show_library()
-					)
+					_add_action("SELECCIONAR " + entry_name, _select_android_library_entry.bind(folder))
 				elif selected and ready:
 					_add_note("✓ Instalación seleccionada para jugar.", true)
 			if bool(state.get("installed", false)):
@@ -203,6 +202,10 @@ func _show_library() -> void:
 	_add_action("ABRIR CARPETA DEL JUEGO", func(): LauncherKernel.dispatch_action("system.open_folder", {}))
 	_add_action("ABRIR REGISTRO DE INSTALACIÓN", func(): LauncherKernel.dispatch_action("system.open_log", {}))
 
+func _select_android_library_entry(folder: String) -> void:
+	LauncherRuntimeService.select_library_entry(folder)
+	_show_library()
+
 func _launch_selected_game() -> void:
 	LauncherKernel.dispatch_action("game.launch", {})
 
@@ -213,7 +216,7 @@ func _show_misc() -> void:
 		_add_action("ABRIR REGISTRO install.log", func(): LauncherKernel.dispatch_action("system.open_log", {}))
 		_add_note("La carpeta abierta corresponde a la raíz detectada del proyecto o instalación.")
 	else:
-		_add_note("Los accesos al almacenamiento privado Android requieren el plugin de plataforma, todavía pendiente.", true)
+		_add_note("El acceso a biblioteca, selección de instalación e inicio del juego ya está conectado. La gestión de carpetas privadas y registros Android aún se está migrando.", true)
 
 func _show_mods_menu() -> void:
 	if not _suppress_history:
@@ -372,7 +375,7 @@ func _show_settings_section(category: String) -> void:
 			_add_note("Los niveles de sonido usan la escala real de 0 a 200 %.")
 		"Controles":
 			_add_note("Las asignaciones de teclado y mandos se editan en el menú nativo del juego. Este panel no cambia los mapeos.")
-			_add_note("El editor Godot diseña la apariencia de los controles táctiles; su conexión con TouchControls.java sigue pendiente.", true)
+			_add_note("El editor Godot exporta el tema visual que TouchControls.java lee al iniciar el juego. La sincronización requiere que los AAR estén compilados e incluidos en el APK.", true)
 			_add_action("ABRIR EDITOR VISUAL DE CONTROLES", _open_controller_editor)
 		"Rendimiento":
 			_add_engine_toggle("Salto de fotogramas", "frame_skip", 1)
