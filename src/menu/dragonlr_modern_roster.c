@@ -533,6 +533,7 @@ void DragonLRModernRoster_PreviewUpdate(void) {
     if (!sRosterPreview.initialized) {
         return;
     }
+    DLR_DIAG("preview update begin", sRosterPreview.split, sRosterPreview.cameraReady, File_GetPendingCount());
 
     for (i = 0; i < DRAGONLR_PREVIEW_PLAYERS; i++) {
         DragonLRRosterPreviewPlayer *player = &sRosterPreview.player[i];
@@ -659,6 +660,8 @@ void DragonLRModernRoster_PreviewUpdate(void) {
         BtlObj_SetChainWindOverride(NULL);
         BtlObj_UpdatePreviewVisibility();
     }
+    DLR_DIAG("preview update end", sRosterPreview.player[0].pendingState,
+             sRosterPreview.player[1].pendingState, File_GetPendingCount());
 }
 
 
@@ -666,6 +669,8 @@ void DragonLRModernRoster_PreviewDraw(void) {
     if (!sRosterPreview.initialized || !sRosterPreview.cameraReady) {
         return;
     }
+    DLR_DIAG("preview draw begin", sRosterPreview.split,
+             sRosterPreview.player[0].current, sRosterPreview.player[1].current);
 
 #if !DRAGONLR_PREVIEW_TEST_DISABLE_STAGE_DRAW
     /* Match the battle draw order: stage first, then the two preview fighters. */
@@ -682,6 +687,8 @@ void DragonLRModernRoster_PreviewDraw(void) {
     Gfx_MarkPass(4);
     Gfx_AddDefaultEnv();
     Ot_Draw();
+    DLR_DIAG("preview draw end", sRosterPreview.split,
+             sRosterPreview.player[0].current, sRosterPreview.player[1].current);
 }
 
  s32 DragonLRModernRoster_PreviewVisible(s32 side) {
