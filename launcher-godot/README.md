@@ -38,7 +38,7 @@ Los puentes Android todavía informan que no están disponibles: se activarán �
 
 ## Estado real
 
-Esta entrega establece la arquitectura conectada y documenta las funciones originales que deben preservarse. **Todavía no es el port completo**: faltan migrar los casos de uso, implementar el adaptador del instalador PC y el plugin Android, conectar almacenamiento persistente y validar las acciones en dispositivos/plataformas reales.
+La rama ya conecta el instalador PC original, la detección/lanzamiento del juego en escritorio, la gestión de Mods Lua y archivos administrados, y los ajustes persistentes reconocidos por el motor. **Todavía no es el port completo**: falta el plugin Android para SAF, almacenamiento privado, SharedPreferences, extracción JNI, apertura de GameActivity y TouchControls; también falta ejecutar y validar el proyecto con Godot en PC y Android.
 
 No se han modificado `main`, `Optimization`, ni el motor del juego.
 
