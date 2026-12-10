@@ -259,84 +259,127 @@ bool ModernHud_Active(void) {
 }
 
 
-static void team_text(ImDrawList *dl, ImVec2 at, const char *text, float px, ImU32 colour, bool centered) {
-    ImFont *font = game_font();
-    if (font == NULL || !sWarm || text == NULL || text[0] == '\0' || px <= 0.0f) return;
-    const float base = base_for(px);
-    const ImVec2 measured = font->CalcTextSizeA(base, FLT_MAX, 0.0f, text);
-    const float scale = px / base;
-    if (centered) at.x -= measured.x * scale * 0.5f;
-    const int first = dl->VtxBuffer.Size;
-    dl->AddText(font, base, at, colour, text);
-    if (scale != 1.0f) {
-        for (int i = first; i < dl->VtxBuffer.Size; i++) {
-            dl->VtxBuffer[i].pos.x = at.x + (dl->VtxBuffer[i].pos.x - at.x) * scale;
-            dl->VtxBuffer[i].pos.y = at.y + (dl->VtxBuffer[i].pos.y - at.y) * scale;
-        }
-    }
-}
 
-static void team_button_icon(ImDrawList *dl, int slot, ImVec2 c, float u, ImU32 colour) {
-    const float r = 7.0f * u;
-    if (slot == 0) {
-        ImVec2 p[3] = {{c.x, c.y-r}, {c.x+r, c.y+r*0.75f}, {c.x-r, c.y+r*0.75f}};
-        dl->AddTriangleFilled(p[0], p[1], p[2], colour);
-    } else if (slot == 1) {
-        dl->AddCircleFilled(c, r, colour, 24);
-    } else if (slot == 2) {
-        dl->AddLine(ImVec2(c.x-r, c.y-r), ImVec2(c.x+r, c.y+r), colour, 3.0f*u);
-        dl->AddLine(ImVec2(c.x+r, c.y-r), ImVec2(c.x-r, c.y+r), colour, 3.0f*u);
-    } else {
-        dl->AddRectFilled(ImVec2(c.x-r, c.y-r), ImVec2(c.x+r, c.y+r), colour, 1.0f*u);
-    }
-}
-
-static void team_capsule(ImDrawList *dl, ImVec2 p, float w, float h, float fraction,
-                         const char *label, const char *value, float u, ImU32 accent) {
+static void team_capsule(ImDrawList *dl, ImVec2 center, float length, float thickness, float fraction,
+                         float angle, float u, bool defeated) {
     fraction = fraction < 0.0f ? 0.0f : fraction > 1.0f ? 1.0f : fraction;
-    const ImVec2 q(p.x + w, p.y + h);
-    dl->AddRectFilled(p, q, IM_COL32(5, 12, 26, 232), h * 0.5f);
-    dl->AddRect(p, q, IM_COL32(130, 190, 235, 210), h * 0.5f, 0, 1.5f*u);
-    const float barX = p.x + 7.0f*u, barY = p.y + h - 7.0f*u;
-    const float barW = w - 14.0f*u, barH = 3.0f*u;
-    dl->AddRectFilled(ImVec2(barX, barY), ImVec2(barX + barW, barY + barH), IM_COL32(36, 48, 66, 240), barH);
-    if (fraction > 0.0f) {
-        dl->AddRectFilled(ImVec2(barX, barY), ImVec2(barX + barW*fraction, barY + barH), accent, barH);
+    const float dx = cosf(angle), dy = sinf(angle);
+    const float half = length * 0.5f;
+    const ImVec2 a(center.x - dx * half, center.y - dy * half);
+    const ImVec2 b(center.x + dx * half, center.y + dy * half);
+    const ImU32 outline = IM_COL32(0, 0, 0, 235);
+    const ImU32 edge = IM_COL32(255, 255, 255, defeated ? 95 : 245);
+    const ImU32 empty = IM_COL32(5, 8, 14, 245);
+    const ImU32 fill = IM_COL32(255, 255, 255, defeated ? 55 : 255);
+    dl->AddLine(a, b, outline, thickness + 3.0f*u);
+    dl->AddLine(a, b, edge, thickness);
+    const float inset = thickness * 0.23f;
+    const float innerLength = length - thickness * 0.48f;
+    const ImVec2 ia(center.x - dx * innerLength * 0.5f, center.y - dy * innerLength * 0.5f);
+    const ImVec2 ib(center.x + dx * innerLength * 0.5f, center.y + dy * innerLength * 0.5f);
+    dl->AddLine(ia, ib, empty, thickness - inset);
+    if (fraction > 0.0f && !defeated) {
+        const float filled = innerLength * fraction;
+        const ImVec2 fa(center.x - dx * innerLength * 0.5f, center.y - dy * innerLength * 0.5f);
+        const ImVec2 fb(fa.x + dx * filled, fa.y + dy * filled);
+        dl->AddLine(fa, fb, fill, thickness - inset);
     }
-    team_text(dl, ImVec2(p.x + 9.0f*u, p.y + 3.0f*u), label, 12.0f*u, IM_COL32(215, 230, 245, 255), false);
-    team_text(dl, ImVec2(p.x + w - 27.0f*u, p.y + 3.0f*u), value, 12.0f*u, IM_COL32(255, 255, 255, 255), true);
 }
 
-static void team_slot(ImDrawList *dl, const FpSide &side, int memberIndex, int slot,
-                     ImVec2 center, float size, float u, bool flip) {
-    const ImVec2 lo(center.x - size*0.5f, center.y - size*0.5f);
-    const ImVec2 hi(center.x + size*0.5f, center.y + size*0.5f);
-    const ImU32 border = IM_COL32(115, 205, 255, 245);
-    dl->AddRectFilled(lo, hi, IM_COL32(4, 12, 28, 225), 9.0f*u);
-    dl->AddRect(lo, hi, border, 9.0f*u, 0, 2.0f*u);
+static void team_arrows(ImDrawList *dl, ImVec2 c, float r, float u) {
+    const ImU32 shadow = IM_COL32(0, 0, 0, 230);
+    const ImU32 white = IM_COL32(255, 255, 255, 250);
+    for (int arc = 0; arc < 2; arc++) {
+        const float a0 = arc == 0 ? -2.75f : 0.38f;
+        const float a1 = arc == 0 ? 0.22f : 3.35f;
+        ImVec2 pts[25];
+        for (int i = 0; i <= 24; i++) {
+            const float t = (float)i / 24.0f;
+            const float a = a0 + (a1 - a0) * t;
+            pts[i] = ImVec2(c.x + cosf(a) * r, c.y + sinf(a) * r);
+        }
+        dl->AddPolyline(pts, 25, shadow, 0, 7.0f*u);
+        dl->AddPolyline(pts, 25, white, 0, 4.0f*u);
+        const ImVec2 tip = pts[24];
+        const float a = a1;
+        const float backX = tip.x - cosf(a) * 10.0f*u;
+        const float backY = tip.y - sinf(a) * 10.0f*u;
+        ImVec2 tri[3] = {
+            tip,
+            ImVec2(backX + sinf(a) * 6.0f*u, backY - cosf(a) * 6.0f*u),
+            ImVec2(backX - sinf(a) * 6.0f*u, backY + cosf(a) * 6.0f*u)
+        };
+        dl->AddTriangleFilled(tri[0], tri[1], tri[2], shadow);
+        const ImVec2 inner( tip.x - cosf(a) * 1.0f*u, tip.y - sinf(a) * 1.0f*u );
+        dl->AddTriangleFilled(inner, tri[1], tri[2], white);
+    }
+}
 
+static void team_slot(ImDrawList *dl, const FpSide &side, int memberIndex,
+                      ImVec2 center, float half, float u, bool flip) {
+    const ImVec2 top(center.x, center.y - half);
+    const ImVec2 right(center.x + half, center.y);
+    const ImVec2 bottom(center.x, center.y + half);
+    const ImVec2 left(center.x - half, center.y);
+    const ImVec2 diamond[4] = {top, right, bottom, left};
+    const ImU32 dark = IM_COL32(3, 5, 9, 250);
+    dl->AddConvexPolyFilled(diamond, 4, dark);
+
+    bool defeated = false;
+    float hp = 0.0f;
     if (memberIndex >= 0 && memberIndex < FP_MEMBERS) {
         const FpMember &m = side.m[memberIndex];
+        defeated = m.hp <= 0;
+        hp = m.hpMax > 0 ? (float)m.hp / (float)m.hpMax : 0.0f;
         if (m.present && m.path[0] != '\0') {
             SDL_GPUTexture *tex = NULL;
             float hx, hy, hs, fx, fy;
             if (FightPanels_Art(m.path, m.chara, m.costume, &tex, &hx, &hy, &hs, &fx, &fy)) {
-                const float win[4] = {lo.x + 4.0f*u, lo.y + 4.0f*u, hi.x - 4.0f*u, hi.y - 4.0f*u};
-                const float fade[4] = {center.x, center.y, size*0.20f, size*0.52f};
-                const bool defeated = m.hp <= 0;
-                ModsUi_PortraitFace(dl, tex, fx, fy, center.x, center.y, size*0.88f, flip,
+                const float win[4] = {center.x-half+2.0f*u, center.y-half+2.0f*u,
+                                      center.x+half-2.0f*u, center.y+half-2.0f*u};
+                const float fade[4] = {center.x, center.y, half*0.34f, half*0.92f};
+                ModsUi_PortraitFace(dl, tex, fx, fy, center.x, center.y, half*2.0f*0.96f, flip,
                                     win, fade, 0,
-                                    defeated ? IM_COL32(135, 140, 150, 205) : IM_COL32(255, 255, 255, 255));
-                if (defeated) {
-                    dl->AddRectFilled(ImVec2(lo.x+3.0f*u, lo.y+3.0f*u),
-                                      ImVec2(hi.x-3.0f*u, hi.y-3.0f*u),
-                                      IM_COL32(12, 16, 24, 105), 7.0f*u);
-                }
+                                    defeated ? IM_COL32(125, 130, 138, 210) : IM_COL32(255, 255, 255, 255));
             }
         }
     }
-    team_button_icon(dl, slot, ImVec2(hi.x - 12.0f*u, hi.y - 12.0f*u), u,
-                     IM_COL32(255, 255, 255, 245));
+
+    // The four outside corners mask the square portrait into the diamond silhouette.
+    const ImVec2 squareTL(center.x-half, center.y-half), squareTR(center.x+half, center.y-half);
+    const ImVec2 squareBR(center.x+half, center.y+half), squareBL(center.x-half, center.y+half);
+    dl->AddTriangleFilled(squareTL, squareTR, top, dark);
+    dl->AddTriangleFilled(squareTR, squareBR, right, dark);
+    dl->AddTriangleFilled(squareBR, squareBL, bottom, dark);
+    dl->AddTriangleFilled(squareBL, squareTL, left, dark);
+
+    // A dark outer stroke and two white strokes give the frame its simple metallic finish.
+    dl->AddPolyline(diamond, 4, IM_COL32(0, 0, 0, 255), ImDrawFlags_Closed, 8.0f*u);
+    dl->AddPolyline(diamond, 4, IM_COL32(255, 255, 255, 255), ImDrawFlags_Closed, 4.0f*u);
+    dl->AddPolyline(diamond, 4, IM_COL32(190, 198, 210, 220), ImDrawFlags_Closed, 1.0f*u);
+
+    // The life capsule sits on the lower-left diagonal edge of every diamond.
+    const ImVec2 lifeCenter((left.x + bottom.x) * 0.5f, (left.y + bottom.y) * 0.5f);
+    team_capsule(dl, lifeCenter, half*0.76f, 9.0f*u, hp, 0.785398163f, u, defeated);
+}
+
+static void draw_switch_charge(ImDrawList *dl, const FpSide &side, float x, float y,
+                               float w, float u, bool rightSide) {
+    const float fraction = side.switchGauge < 0 ? 0.0f :
+                           side.switchGauge > 100000 ? 1.0f : (float)side.switchGauge / 100000.0f;
+    const float h = 9.0f*u;
+    const ImU32 white = IM_COL32(255, 255, 255, 245);
+    const ImU32 dark = IM_COL32(4, 7, 12, 225);
+    const ImU32 shadow = IM_COL32(0, 0, 0, 210);
+    const float labelY = y - 17.0f*u;
+    team_text(dl, ImVec2(rightSide ? x+w : x, labelY), "CAMBIO", 12.0f*u, white, rightSide);
+    const ImVec2 a(x, y), b(x+w, y+h);
+    dl->AddRectFilled(ImVec2(a.x-2.0f*u, a.y-2.0f*u), ImVec2(b.x+2.0f*u, b.y+2.0f*u), shadow, h*0.5f);
+    dl->AddRectFilled(a, b, dark, h*0.5f);
+    if (fraction > 0.0f) {
+        dl->AddRectFilled(a, ImVec2(x+w*fraction, y+h), white, h*0.5f);
+    }
+    dl->AddRect(a, b, white, h*0.5f, 0, 1.5f*u);
 }
 
 static void draw_team_selector(ImDrawList *dl, const FpState &state, float x, float y,
@@ -353,17 +396,17 @@ static void draw_team_selector(ImDrawList *dl, const FpState &state, float x, fl
         const FpSide &side = state.side[sideIndex];
         if (!side.selectorOpen) continue;
 
-        const float scale = u * (openCount > 1 ? 0.72f : 1.0f);
+        const float scale = u * (openCount > 1 ? 0.70f : 1.0f);
         const float cx = x + w * (openCount > 1 ? (viewSide == 0 ? 0.27f : 0.73f) : 0.5f);
-        const float cy = y + h * 0.405f;
-        const float card = 78.0f * scale;
-        const float spread = 88.0f * scale;
+        const float cy = y + h * 0.49f;
+        const float half = 66.0f * scale;
+        const float spread = 112.0f * scale;
         const ImVec2 positions[4] = {
             ImVec2(cx, cy - spread), ImVec2(cx + spread, cy),
             ImVec2(cx, cy + spread), ImVec2(cx - spread, cy)
         };
 
-        // Map the four controls to the four reserve slots in the same order used by input handling.
+        // The order matches the input mapping: Triangle, Circle, Cross, Square.
         int reserve[4] = {-1, -1, -1, -1};
         int n = 0;
         for (int i = 0; i < side.count && i < FP_MEMBERS && n < 4; i++) {
@@ -371,32 +414,10 @@ static void draw_team_selector(ImDrawList *dl, const FpState &state, float x, fl
             reserve[n++] = i;
         }
 
-        // A subdued centre plate keeps the four positions visually tied together.
-        const float hub = 38.0f * scale;
-        dl->AddCircleFilled(ImVec2(cx, cy), hub, IM_COL32(5, 13, 30, 225), 48);
-        dl->AddCircle(ImVec2(cx, cy), hub, IM_COL32(120, 195, 245, 220), 48, 1.6f*scale);
-        team_text(dl, ImVec2(cx, cy - 7.0f*scale), "EQUIPO", 13.0f*scale,
-                  IM_COL32(235, 245, 255, 255), true);
-
+        team_arrows(dl, ImVec2(cx, cy), 20.0f*scale, scale);
         for (int slot = 0; slot < 4; slot++) {
-            team_slot(dl, side, reserve[slot], slot, positions[slot], card, scale, viewSide == 1);
+            team_slot(dl, side, reserve[slot], positions[slot], half, scale, viewSide == 1);
         }
-
-        const FpMember *active = side.active >= 0 && side.active < FP_MEMBERS ? &side.m[side.active] : NULL;
-        const float hp = active != NULL && active->hpMax > 0
-                             ? (float)active->hp / (float)active->hpMax : 0.0f;
-        const float charge = (float)side.switchGauge / 100000.0f;
-        char healthValue[16], chargeValue[16];
-        snprintf(healthValue, sizeof(healthValue), "%d%%", (int)(hp < 0 ? 0 : hp > 1 ? 100 : hp * 100.0f + 0.5f));
-        snprintf(chargeValue, sizeof(chargeValue), "%s", charge >= 1.0f ? "LISTO" : "CARGANDO");
-        const float capW = 132.0f * scale, capH = 29.0f * scale, gap = 8.0f * scale;
-        const float capY = cy + spread + card*0.5f + 13.0f*scale;
-        const float total = capW*2.0f + gap;
-        const float capX = cx - total*0.5f;
-        team_capsule(dl, ImVec2(capX, capY), capW, capH, charge, "CAMBIO", chargeValue,
-                     scale, charge >= 1.0f ? IM_COL32(75, 230, 150, 255) : IM_COL32(75, 170, 255, 255));
-        team_capsule(dl, ImVec2(capX + capW + gap, capY), capW, capH, hp, "VIDA", healthValue,
-                     scale, IM_COL32(70, 220, 125, 255));
     }
 }
 
@@ -430,6 +451,17 @@ void ModernHud_Draw(void) {
     const ImVec2 c0((float)gUiPresentX, (float)gUiPresentY), c1((float)(gUiPresentX + gUiPresentW), (float)(gUiPresentY + gUiPresentH));
     s.dl->PushClipRect(c0, c1, true);
     draw_hud(s, sHud, *drawState, ImGui::GetTime(), u, c0.x, c0.y, (float)gUiPresentW, o, lb, Port_HudSwap() != 0);
+    // The shared switch charge stays visible below each side's HUD throughout a modern team fight.
+    if (drawState->battle && drawState->gauges) {
+        for (int viewSide = 0; viewSide < 2; viewSide++) {
+            const int sideIndex = Port_HudSwap() ? (viewSide ^ 1) : viewSide;
+            const FpSide &side = drawState->side[sideIndex];
+            if (!side.found || side.count < 2) continue;
+            const float barW = 230.0f*u;
+            const float barX = viewSide == 0 ? c0.x + 206.0f*u : c1.x - 206.0f*u - barW;
+            draw_switch_charge(s.dl, side, barX, c0.y + 320.0f*u, barW, u, viewSide == 1);
+        }
+    }
     draw_team_selector(s.dl, *drawState, c0.x, c0.y, (float)gUiPresentW, (float)gUiPresentH, u, Port_HudSwap() != 0);
     s.dl->PopClipRect();
 }
