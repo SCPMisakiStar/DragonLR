@@ -374,10 +374,14 @@ struct Painter {
         s.text(cx, oy + 56 * u, num, 52 * u, low ? rgba(255, 210, 200, pulse) : rgba(255, 255, 255, 1), 1, o);
     }
 
-    void draw_side(int side, bool right, const SideIn &f, Anim &an, bool portraits, const char *wordHits, const char *wordDamage,
+    void draw_side(int side, bool right, const SideIn &f, Anim &an, bool portraits, bool gauges, bool combo, const char *wordHits, const char *wordDamage,
                    const char *const *msgs, bool dot) {
         (void)side;
         View v = view(right);
+        if (!gauges) {
+            if (combo) { draw_combo(v, f, an, wordHits, wordDamage, msgs, dot); }
+            return;
+        }
         const float hpMax = f.hpMax > 0 ? (float)f.hpMax : 10000.0f;
         const float hp = fmin2(fmax2((float)f.hp, 0.0f), hpMax);
         int bars = ((int)hpMax + 9999) / 10000;
@@ -517,7 +521,7 @@ struct Painter {
         }
 
         draw_stats(v, f, an, dt);
-        draw_combo(v, f, an, wordHits, wordDamage, msgs, dot);
+        if (combo) { draw_combo(v, f, an, wordHits, wordDamage, msgs, dot); }
     }
 };
 
@@ -527,7 +531,7 @@ struct Labels {
     const char *msg[5];              /* the five event messages */
     bool dot;                        /* thousands with a dot (es, pt) */
 };
-struct Options { float opacity; bool timer, combo, portraits; };
+struct Options { float opacity; bool gauges, timer, combo, portraits; };
 
 struct Hud {
     Anim an[2];
@@ -577,7 +581,9 @@ bool draw_hud(Sink &s, Hud &h, const FpState &st, double now, float u, float ox,
         if (!o.combo) { /* the game's counter stays: nothing of it is drawn, and no event is taken from it */
             in.hudHits = 0; in.hudDamage = -1; in.hitSeq = h.an[side].hitSeq; in.msgSeq = h.an[side].msgSeq;
         }
-        p.draw_side(side, place == 1, in, h.an[side], o.portraits, lb.hits, lb.damage, lb.msg, lb.dot);
+        if (o.gauges || o.combo) {
+            p.draw_side(side, place == 1, in, h.an[side], o.portraits, o.gauges, o.combo, lb.hits, lb.damage, lb.msg, lb.dot);
+        }
     }
     if (o.timer) {
         Timer t; t.set = g->battle && g->timerSet; t.value = g->timer; t.clock = g->timerClock != 0;

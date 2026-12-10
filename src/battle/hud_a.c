@@ -295,6 +295,15 @@ void Hud_ShowCombo(s32 on) {
     gHud->showCombo = on;
 }
 
+/* Visibility for the native Modern HUD: bit 0 gauges, bit 1 timer, bit 2 combo.
+   During a replay, only viewer mode 1 draws the HUD. */
+s32 Hud_GetModernVisibility(void) {
+    if (gHud == NULL || (BtlGame_IsReplay() && gHud->replayMode != 1)) {
+        return 0;
+    }
+    return (gHud->showGauges ? 1 : 0) | (gHud->showTimer ? 2 : 0) | (gHud->showCombo ? 4 : 0);
+}
+
 /* Shows or hides the button prompts. */
 void Hud_ShowPrompt(s32 on) {
     gHud->showPrompt = on;

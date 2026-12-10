@@ -27,6 +27,7 @@
 
 extern "C" int Port_HudSwap(void);
 extern "C" int Port_GameplayModern(void);
+extern "C" int Hud_GetModernVisibility(void); // battle/hud_a.c: original HUD visibility and replay mode
 extern "C" void Port_SettingSave(const char *name, int value);
 extern "C" void Port_SettingsWrite(void);
 extern "C" void Port_ModernHudChanged(void);               // fight_panels.c: the mask is worked out again at the next blank
@@ -241,7 +242,7 @@ static void labels(Labels *lb) {
 // Does it have something to show (ui.cpp builds a frame for it: without this it would never be drawn).
 bool ModernHud_Active(void) {
     load();
-    if (!Port_GameplayModern()) {
+    if (!Port_GameplayModern() || Hud_GetModernVisibility() == 0) {
         return false;
     }
     if (!PortPanels_Read(&sSt)) {
@@ -252,7 +253,8 @@ bool ModernHud_Active(void) {
 
 void ModernHud_Draw(void) {
     load();
-    if (!Port_GameplayModern() || gUiPresentW <= 0 || gUiPresentH <= 0 || !PortPanels_Read(&sSt)) {
+    const int hudVisibility = Hud_GetModernVisibility();
+    if (!Port_GameplayModern() || hudVisibility == 0 || gUiPresentW <= 0 || gUiPresentH <= 0 || !PortPanels_Read(&sSt)) {
         return;
     }
     ImSink s;
@@ -261,7 +263,11 @@ void ModernHud_Draw(void) {
     s.fp = &sSt;
     s.textL = s.textR = 0.0f;
     Options o;
-    o.opacity = (float)sOpacity / 100.0f; o.timer = sTimer != 0; o.combo = sCombo != 0; o.portraits = sPortraits != 0;
+    o.opacity = (float)sOpacity / 100.0f;
+    o.gauges = (hudVisibility & 1) != 0;
+    o.timer = sTimer != 0 && (hudVisibility & 2) != 0;
+    o.combo = sCombo != 0 && (hudVisibility & 4) != 0;
+    o.portraits = sPortraits != 0;
     Labels lb;
     labels(&lb);
     // pixels a design unit: the picture's height / 940, whatever its shape (the layout is in units of its height)
