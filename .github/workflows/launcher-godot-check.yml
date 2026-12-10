@@ -15,8 +15,6 @@ on:
 
 jobs:
   godot-headless:
-    # Godot 4.3 predates the current ubuntu-latest image; use its older
-    # compatible runner image to avoid unrelated engine/runtime crashes.
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout repository
@@ -31,8 +29,28 @@ jobs:
           chmod +x /tmp/godot/Godot_v4.3-stable_linux.x86_64
           sudo ln -s /tmp/godot/Godot_v4.3-stable_linux.x86_64 /usr/local/bin/godot
 
+      # The Android export EditorPlugin uses editor-only Android export APIs.
+      # Keep it enabled in the real project, but disable it temporarily in CI
+      # while importing and parsing scenes/scripts in headless mode.
+      - name: Prepare headless validation without Android editor plugin
+        run: |
+          cp launcher-godot/project.godot /tmp/dragonlr-project.godot
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("launcher-godot/project.godot")
+          text = path.read_text()
+          marker = "\\n[editor_plugins]\\n"
+          if marker in text:
+              text = text.split(marker, 1)[0].rstrip() + "\\n"
+          path.write_text(text)
+          PY
+
       - name: Import project and parse scripts
         run: godot --headless --editor --path launcher-godot --quit
+
+      - name: Restore project settings
+        if: always()
+        run: cp /tmp/dragonlr-project.godot launcher-godot/project.godot
 
       - name: Start launcher scene headlessly
         run: godot --headless --path launcher-godot --quit-after 5
