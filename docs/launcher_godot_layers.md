@@ -76,3 +76,16 @@ La escena `launcher-godot/screens/InstallWizard.tscn` invoca la acción `pc.inst
 Se agregó un canal opcional `--event-log` al instalador. Escribe las mismas líneas del protocolo de máquina a un archivo, además de stdout. Godot lee ese archivo y actualiza la pantalla con progreso y requisitos faltantes. El canal es optativo para conservar la compatibilidad con el asistente SDL/ImGui existente.
 
 La migración cubre Linux y macOS porque son los sistemas admitidos por `install.py`. El instalador PC no se ejecuta en Android; el port Android ya tiene su propio flujo nativo en `LauncherActivity.java` y `native.cpp`, pendiente de adaptar como siguiente caso de uso.
+
+
+## Segunda operación migrada: biblioteca, mods y ajustes de escritorio
+
+El Autoload LauncherRuntimeService registra acciones en LauncherKernel y proporciona una implementación de escritorio:
+
+- Detecta el juego instalado a partir de play.sh o de los ejecutables de la distribución y lo inicia mediante un proceso.
+- Administra Mods Lua con mods/<carpeta>/mod.lua y estados en bt3_mods.txt, igual que el cargador documentado en docs/port/mods.md.
+- Importa archivos y carpetas a las rutas correspondientes; lista, activa/desactiva y elimina contenido administrado con validación de rutas para evitar salir de las carpetas permitidas.
+- Lee y escribe las claves nativas de bt3_settings.txt preservando el resto de los ajustes. La interfaz solo ofrece las opciones con claves conocidas por el motor.
+- Muestra el informe de diagnóstico y el registro real install.log.
+
+**No es todavía la migración Android.** El launcher Android conserva datos en SharedPreferences y almacenamiento privado, usa ACTION_OPEN_DOCUMENT / ACTION_OPEN_DOCUMENT_TREE para importar, extrae ISO por JNI y abre GameActivity. Esos contratos no son accesibles directamente desde una ejecución normal de Godot; falta empaquetar y probar el plugin Android que los exponga. Por eso, las pantallas Godot indican esa limitación en Android, en vez de simular una biblioteca o importador.
