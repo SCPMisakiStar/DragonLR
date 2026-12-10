@@ -15,7 +15,9 @@ on:
 
 jobs:
   godot-headless:
-    runs-on: ubuntu-latest
+    # Godot 4.3 predates the current ubuntu-latest image; use its older
+    # compatible runner image to avoid unrelated engine/runtime crashes.
+    runs-on: ubuntu-22.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
