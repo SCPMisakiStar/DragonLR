@@ -272,7 +272,11 @@ func _show_mod_section(section: String) -> void:
 			var item_name := str(item.get("name", relative))
 			var enabled := bool(item.get("enabled", true))
 			var state_text := "ACTIVADO" if enabled else "DESACTIVADO"
-			_add_mod_row(item_name + (" · " + relative if item_name != relative else ""), state_text, "DESACTIVAR" if enabled else "ACTIVAR", func(): _toggle_android_mod(section, section_id, relative, enabled), func(): _confirm_delete_android_mod(section, section_id, relative, enabled))
+			if section_id >= 7:
+				_add_note(item_name + (" · paquete válido" if bool(item.get("valid", true)) else " · falta character.json"))
+				_add_action("ELIMINAR " + item_name, _confirm_delete_android_mod.bind(section, section_id, relative, enabled))
+			else:
+				_add_mod_row(item_name + (" · " + relative if item_name != relative else ""), state_text, "DESACTIVAR" if enabled else "ACTIVAR", func(): _toggle_android_mod(section, section_id, relative, enabled), func(): _confirm_delete_android_mod(section, section_id, relative, enabled))
 		_add_action("AÑADIR ARCHIVO", func(): _start_android_mod_import(section_id))
 		return
 	if not LauncherRuntimeService.can_use_desktop_files():
