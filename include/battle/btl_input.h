@@ -63,6 +63,7 @@
 #define BTLB_ASCEND_TAP2  0x00200000 /* ASCEND pressed again within 7 frames (BtlInput_AddDoubleTaps); mask is 0 */
 #define BTLB_DESCEND_TAP2 0x00400000 /* DESCEND pressed again within 7 frames; mask is 0 */
 #define BTLB_SELECT       0x00800000 /* SELECT */
+#define BTLB_TEAM_SWITCH  0x80000000 /* one-frame request from the modern radial team selector */
 #define BTLB_BLAST2       0x01000000 /* action 3 again; for injected input: copy of BLAST */
 #define BTLB_RS_UP2       0x02000000 /* right stick up again; injected: copy of RS_UP */
 #define BTLB_RS_DOWN2     0x04000000 /* right stick down again; injected: copy of RS_DOWN */
@@ -78,7 +79,7 @@
 #define BTL_INPUT_FLAG_FILTER BATTLE_FLAG_READY /* fetched input is masked (below); neutral instead on stages 4 and 27 */
 
 /* Buttons / commands that still get through under BTL_INPUT_FLAG_FILTER. */
-#define BTLB_FILTER_MASK  0x008F18F3
+#define BTLB_FILTER_MASK  0x808F18F3
 #define BTLC_FILTER_MASK  0x3C010011
 
 /* Command word (BtlInputRecord.commands, BtlCharInput.cmdHeld/...), built from the button word of this
