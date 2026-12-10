@@ -279,29 +279,46 @@ static void team_text(ImDrawList *dl, ImVec2 at, const char *text, float px, ImU
     }
 }
 
+static void team_pill_shape(ImDrawList *dl, ImVec2 center, float length, float thickness,
+                            float angle, ImU32 colour, float outlineWidth) {
+    const float dx = cosf(angle), dy = sinf(angle);
+    const float nx = -dy, ny = dx;
+    const float radius = thickness * 0.5f;
+    const float straight = (length - thickness) * 0.5f;
+    const ImVec2 a(center.x - dx * straight, center.y - dy * straight);
+    const ImVec2 b(center.x + dx * straight, center.y + dy * straight);
+    ImVec2 pts[22];
+    int n = 0;
+    for (int i = 0; i <= 10; i++) {
+        const float t = 1.570796327f + 3.141592654f * (float)i / 10.0f;
+        pts[n++] = ImVec2(a.x + cosf(angle + t) * radius, a.y + sinf(angle + t) * radius);
+    }
+    for (int i = 0; i <= 10; i++) {
+        const float t = -1.570796327f + 3.141592654f * (float)i / 10.0f;
+        pts[n++] = ImVec2(b.x + cosf(angle + t) * radius, b.y + sinf(angle + t) * radius);
+    }
+    dl->AddConvexPolyFilled(pts, n, colour);
+    if (outlineWidth > 0.0f)
+        dl->AddPolyline(pts, n, IM_COL32(255, 255, 255, 245), ImDrawFlags_Closed, outlineWidth);
+}
+
 static void team_capsule(ImDrawList *dl, ImVec2 center, float length, float thickness, float fraction,
                          float angle, float u, bool defeated) {
     fraction = fraction < 0.0f ? 0.0f : fraction > 1.0f ? 1.0f : fraction;
-    const float dx = cosf(angle), dy = sinf(angle);
-    const float half = length * 0.5f;
-    const ImVec2 a(center.x - dx * half, center.y - dy * half);
-    const ImVec2 b(center.x + dx * half, center.y + dy * half);
-    const ImU32 outline = IM_COL32(0, 0, 0, 235);
-    const ImU32 edge = IM_COL32(255, 255, 255, defeated ? 95 : 245);
-    const ImU32 empty = IM_COL32(5, 8, 14, 245);
-    const ImU32 fill = IM_COL32(255, 255, 255, defeated ? 55 : 255);
-    dl->AddLine(a, b, outline, thickness + 3.0f*u);
-    dl->AddLine(a, b, edge, thickness);
-    const float inset = thickness * 0.23f;
-    const float innerLength = length - thickness * 0.48f;
-    const ImVec2 ia(center.x - dx * innerLength * 0.5f, center.y - dy * innerLength * 0.5f);
-    const ImVec2 ib(center.x + dx * innerLength * 0.5f, center.y + dy * innerLength * 0.5f);
-    dl->AddLine(ia, ib, empty, thickness - inset);
+    const ImU32 dark = IM_COL32(0, 0, 0, 255);
+    const ImU32 fill = IM_COL32(255, 255, 255, defeated ? 65 : 255);
+    team_pill_shape(dl, center, length + 3.0f*u, thickness + 3.0f*u, angle, dark, 0.0f);
+    team_pill_shape(dl, center, length, thickness, angle, IM_COL32(5, 8, 14, 255), 1.5f*u);
     if (fraction > 0.0f && !defeated) {
-        const float filled = innerLength * fraction;
-        const ImVec2 fa(center.x - dx * innerLength * 0.5f, center.y - dy * innerLength * 0.5f);
-        const ImVec2 fb(fa.x + dx * filled, fa.y + dy * filled);
-        dl->AddLine(fa, fb, fill, thickness - inset);
+        const float innerLength = length - thickness * 0.18f;
+        const float filledLength = thickness * 0.82f + (innerLength - thickness * 0.82f) * fraction;
+        const float shift = -(innerLength - filledLength) * 0.5f;
+        const ImVec2 start(center.x - cosf(angle) * innerLength * 0.5f,
+                           center.y - sinf(angle) * innerLength * 0.5f);
+        const ImVec2 filledCenter(start.x + cosf(angle) * (filledLength * 0.5f),
+                                  start.y + sinf(angle) * (filledLength * 0.5f));
+        (void)shift;
+        team_pill_shape(dl, filledCenter, filledLength, thickness * 0.62f, angle, fill, 0.0f);
     }
 }
 
@@ -367,12 +384,29 @@ static void team_slot(ImDrawList *dl, const FpSide &side, int memberIndex,
 
     // The portrait itself is alpha-clipped to the diamond; no square corners are drawn.
 
-    // A dark outer stroke and two white strokes give the frame its simple metallic finish.
-    dl->AddPolyline(diamond, 4, IM_COL32(0, 0, 0, 255), ImDrawFlags_Closed, 8.0f*u);
-    dl->AddPolyline(diamond, 4, IM_COL32(255, 255, 255, 255), ImDrawFlags_Closed, 4.0f*u);
-    dl->AddPolyline(diamond, 4, IM_COL32(190, 198, 210, 220), ImDrawFlags_Closed, 1.0f*u);
+    // Rounded diamond frame, matching the reference's broad, softened metallic corners.
+    ImVec2 rounded[28];
+    int roundedCount = 0;
+    const float cornerRadius = half * 0.23f;
+    for (int corner = 0; corner < 4; corner++) {
+        const ImVec2 prev = diamond[(corner + 3) % 4];
+        const ImVec2 cur = diamond[corner];
+        const ImVec2 next = diamond[(corner + 1) % 4];
+        const ImVec2 start(cur.x + (prev.x - cur.x) * (cornerRadius / half),
+                           cur.y + (prev.y - cur.y) * (cornerRadius / half));
+        const ImVec2 end(cur.x + (next.x - cur.x) * (cornerRadius / half),
+                         cur.y + (next.y - cur.y) * (cornerRadius / half));
+        for (int step = 0; step <= 6; step++) {
+            const float t = (float)step / 6.0f, q = 1.0f - t;
+            rounded[roundedCount++] = ImVec2(q*q*start.x + 2.0f*q*t*cur.x + t*t*end.x,
+                                              q*q*start.y + 2.0f*q*t*cur.y + t*t*end.y);
+        }
+    }
+    dl->AddPolyline(rounded, roundedCount, IM_COL32(0, 0, 0, 255), ImDrawFlags_Closed, 8.0f*u);
+    dl->AddPolyline(rounded, roundedCount, IM_COL32(255, 255, 255, 255), ImDrawFlags_Closed, 5.0f*u);
+    dl->AddPolyline(rounded, roundedCount, IM_COL32(190, 198, 210, 235), ImDrawFlags_Closed, 1.0f*u);
 
-    // The life capsule sits on the lower-left diagonal edge of every diamond.
+    // The black inset capsule is integrated into the lower-left diagonal frame and filled by this fighter's HP.
     const ImVec2 lifeCenter((left.x + bottom.x) * 0.5f, (left.y + bottom.y) * 0.5f);
     team_capsule(dl, lifeCenter, half*0.76f, 9.0f*u, hp, 0.785398163f, u, defeated);
 }
