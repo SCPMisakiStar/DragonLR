@@ -1,0 +1,3 @@
+-keep class com.dragonlr.bt3.GameActivity { *; }
+-keep class com.dragonlr.bt3.TouchControls { *; }
+-keep class org.libsdl.app.** { *; }
