@@ -313,37 +313,136 @@ func _show_settings_menu() -> void:
 		_add_menu(category, func(): _show_settings_section(category))
 
 func _show_settings_section(category: String) -> void:
-	_show_section(category, "Vista previa de los ajustes de %s." % category.to_lower())
+	_show_section(category, "Ajustes del motor guardados en bt3_settings.txt. Algunas opciones requieren reiniciar el juego.")
+	if not LauncherRuntimeService.can_use_desktop_files():
+		_add_note("En Android, LauncherActivity guarda estos ajustes en el almacenamiento privado de la aplicación. Falta conectar ese almacenamiento a Godot.", true)
+		return
 	match category:
 		"Pantalla":
-			_add_preview_slider("Calidad de escenarios", 100, 0, 100)
-			_add_preview_toggle("Filtrado 2D suave")
-			_add_preview_toggle("Sincronización vertical")
-			_add_note("Resolución interna y proporción se conectarán al archivo de ajustes del motor.")
+			var scale_q := LauncherRuntimeService.get_setting_int("scale_q", LauncherRuntimeService.get_setting_int("scale", 1) * 4)
+			_add_engine_slider("Resolución interna (cuartos de escala)", "scale_q", 4, 32, scale_q, 1, " q", true)
+			_add_engine_choice("Relación de aspecto", "aspect_milli", ["4:3 · Original", "16:10", "16:9 · Panorámica", "21:9", "32:9"], [1333, 1600, 1778, 2389, 3556], 1333)
+			_add_engine_toggle("Pantalla completa", "fullscreen", 0)
+			_add_engine_toggle("Sincronización vertical", "vsync", 0)
+			_add_engine_slider("Calidad de escenarios", "stage_quality", 0, 100, 100, 1, "%")
 		"Efectos":
-			_add_preview_slider("Reducción de efectos", 100, 0, 100)
-			for item in ["Contorno", "Tinte translúcido", "Tinte de profundidad", "Resplandor", "Desenfoque de distancia", "Desenfoque de movimiento", "Clima"]:
-				_add_preview_toggle(item)
+			_add_engine_slider("Reducción de efectos de combate", "fx_reduction", 0, 100, 100, 1, "%")
+			var effects := ["Contorno", "Tinte translúcido", "Tinte de profundidad", "Resplandor y brillo", "Desenfoque de distancia", "Desenfoque de movimiento", "Clima"]
+			for i in range(effects.size()):
+				_add_effect_toggle(effects[i], i)
+			_add_engine_slider("Intensidad del resplandor", "glow", 0, 200, 60, 1, "%")
+			_add_engine_slider("Intensidad del brillo", "glare", 0, 200, 60, 1, "%")
 		"Sonido":
-			for item in ["Música", "Efectos", "Voces", "Sonidos del escenario"]:
-				_add_preview_slider(item, 100, 0, 200)
+			_add_engine_slider("Música", "music", 0, 100, 100, 1, "%")
+			_add_engine_slider("Efectos", "effects", 0, 100, 100, 1, "%")
+			_add_engine_slider("Voces", "voices", 0, 100, 100, 1, "%")
+			_add_engine_slider("Sonidos del escenario", "stage_sounds", 0, 100, 100, 1, "%")
 		"Controles":
-			_add_preview_toggle("Mostrar controles táctiles")
-			_add_preview_slider("Tamaño de botones", 100, 80, 120)
-			_add_preview_slider("Opacidad", 48, 20, 90)
-			_add_note("Puedes diseñar distribuciones táctiles para distintos mandos desde el editor visual.", true)
+			_add_note("Las asignaciones de teclado y mandos se editan en el menú nativo del juego. Este panel no cambia los mapeos.")
+			_add_note("El editor Godot diseña la apariencia de los controles táctiles; su conexión con TouchControls.java sigue pendiente.", true)
 			_add_action("ABRIR EDITOR VISUAL DE CONTROLES", _open_controller_editor)
 		"Rendimiento":
-			_add_preview_toggle("Salto de fotogramas")
-			_add_preview_toggle("Hilo de renderizado")
-			_add_preview_toggle("Caché persistente de texturas", false)
-			_add_note("Renderizador, interpolación y diagnósticos requieren integración con el motor nativo.")
+			_add_engine_toggle("Renderizado en segundo núcleo", "render_thread", 1)
+			_add_engine_toggle("Caché persistente de texturas", "tex_cache", 0)
+			_add_engine_choice("Renderizador", "gpu_api", ["Automático", "Vulkan", "OpenGL"], [2, 0, 1], 0)
+			_add_engine_choice("Movimiento suave", "interp", ["30 FPS · Original", "60 FPS", "120 FPS", "240 FPS"], [0, 1, 2, 3], 0)
 		"Interfaz":
-			_add_preview_toggle("Mostrar indicadores")
-			_add_preview_toggle("Menú compacto")
+			_add_engine_slider("Tamaño de menús", "ui_scale", 50, 200, 100, 5, "%")
+			_add_engine_toggle("Mostrar medidor de FPS", "meter", 0)
+			_add_engine_toggle("La música sigue la velocidad", "music_follows_speed", 0)
 		"Idioma":
-			_add_note("Español", true)
-			_add_note("La selección de idioma se implementará con archivos de traducción.")
+			_add_engine_text_input("Idioma del menú (código)", "menu_lang", "es")
+			_add_note("El código debe corresponder a una traducción incluida en el juego.")
+
+func _add_engine_slider(label: String, key: String, minimum: int, maximum: int, fallback: int, step: int = 1, suffix: String = "", quarter_scale: bool = false) -> void:
+	var row := VBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	var caption := Label.new()
+	var current := LauncherRuntimeService.get_setting_int(key, fallback)
+	caption.text = "%s: %d%s" % [label, current, suffix]
+	row.add_child(caption)
+	var slider := HSlider.new()
+	slider.min_value = minimum
+	slider.max_value = maximum
+	slider.step = step
+	slider.value = clampi(current, minimum, maximum)
+	slider.custom_minimum_size.y = 36
+	row.add_child(slider)
+	content_items.add_child(row)
+	slider.value_changed.connect(func(value: float):
+		var selected := int(round(value))
+		caption.text = "%s: %d%s" % [label, selected, suffix]
+		if quarter_scale:
+			LauncherRuntimeService.save_engine_setting("scale_q", selected)
+			LauncherRuntimeService.save_engine_setting("scale", maxi(1, int(selected / 4)))
+		else:
+			LauncherRuntimeService.save_engine_setting(key, selected)
+	)
+
+func _add_engine_toggle(label: String, key: String, fallback: int) -> void:
+	var toggle := CheckButton.new()
+	toggle.text = label
+	toggle.button_pressed = LauncherRuntimeService.get_setting_int(key, fallback) != 0
+	toggle.custom_minimum_size.y = 44
+	content_items.add_child(toggle)
+	toggle.toggled.connect(func(enabled: bool):
+		LauncherRuntimeService.save_engine_setting(key, 1 if enabled else 0)
+	)
+
+func _add_effect_toggle(label: String, bit: int) -> void:
+	var flags := LauncherRuntimeService.get_setting_int("fx_off", 0)
+	var toggle := CheckButton.new()
+	toggle.text = label
+	toggle.button_pressed = (flags & (1 << bit)) == 0
+	toggle.custom_minimum_size.y = 44
+	content_items.add_child(toggle)
+	toggle.toggled.connect(func(enabled: bool):
+		var current := LauncherRuntimeService.get_setting_int("fx_off", 0)
+		var mask := 1 << bit
+		current = (current & ~mask) if enabled else (current | mask)
+		LauncherRuntimeService.save_engine_setting("fx_off", current)
+	)
+
+func _add_engine_choice(label: String, key: String, options: Array, values: Array, fallback: int) -> void:
+	var row := VBoxContainer.new()
+	var caption := Label.new()
+	caption.text = label
+	row.add_child(caption)
+	var picker := OptionButton.new()
+	picker.custom_minimum_size.y = 44
+	var current := LauncherRuntimeService.get_setting_int(key, fallback)
+	var selected := 0
+	for i in range(options.size()):
+		picker.add_item(str(options[i]))
+		if i < values.size() and int(values[i]) == current:
+			selected = i
+	picker.select(selected)
+	row.add_child(picker)
+	content_items.add_child(row)
+	picker.item_selected.connect(func(index: int):
+		if index >= 0 and index < values.size():
+			LauncherRuntimeService.save_engine_setting(key, int(values[index]))
+	)
+
+func _add_engine_text_input(label: String, key: String, fallback: String) -> void:
+	var caption := Label.new()
+	caption.text = label
+	content_items.add_child(caption)
+	var input := LineEdit.new()
+	var values := LauncherRuntimeService.get_engine_settings()
+	input.text = str(values.get(key, '"' + fallback + '"')).trim_prefix('"').trim_suffix('"')
+	input.custom_minimum_size.y = 44
+	content_items.add_child(input)
+	var save := Button.new()
+	save.text = "GUARDAR"
+	save.custom_minimum_size.y = 44
+	content_items.add_child(save)
+	save.pressed.connect(func(): LauncherRuntimeService.save_engine_text_setting(key, input.text))
+
+func _on_runtime_status(message: String, success: bool) -> void:
+	footer_status.text = message
+	footer_status.add_theme_color_override("font_color", Color("#8fe0a6") if success else Color("#ff9a91"))
+	LauncherKernel.publish_status(message)
 
 func _show_advanced_menu() -> void:
 	if not _suppress_history:
@@ -356,11 +455,13 @@ func _show_advanced_menu() -> void:
 	_mount_screen(ADVANCED_SCREEN)
 
 func _show_debug() -> void:
-	_show_section("Debug", "Información de diagnóstico de la aplicación.")
-	_add_note("Motor de interfaz: Godot 4")
-	_add_note("Plataforma: " + OS.get_name())
-	_add_note("Versión Godot: " + Engine.get_version_info().string)
-	_add_action("COPIAR INFORME", func(): _show_message("Diagnóstico", "El informe completo de dispositivo se implementará en la integración Android."))
+	_show_section("Debug", "Diagnóstico de la instalación y del entorno de ejecución.")
+	_add_note(LauncherRuntimeService.get_debug_report())
+	_add_action("COPIAR INFORME", func():
+		DisplayServer.clipboard_set(LauncherRuntimeService.get_debug_report())
+		_add_note("Informe copiado al portapapeles.", true)
+	)
+	_add_action("ABRIR CARPETA DEL JUEGO", func(): LauncherRuntimeService.open_game_folder())
 
 func _show_section(title: String, description: String) -> void:
 	current_section = title
@@ -372,7 +473,7 @@ func _show_message(title: String, message: String) -> void:
 	content_title.text = title
 	content_description.text = message
 	_clear(content_items)
-	_add_note("Esta acción todavía no está conectada al sistema Android.", true)
+	_add_note("Esta acción todavía no está disponible en la plataforma actual.", true)
 	_add_action("ENTENDIDO", _restore_current_screen)
 
 func _restore_current_screen() -> void:
