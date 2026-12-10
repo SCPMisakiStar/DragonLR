@@ -2258,15 +2258,24 @@ void BtlAct_SuperRushSequenceHandler(ActGChr *chr, s32 phase) {
                         }
                         break;
                     case 1:
-                        if (BTL_GINYU_BODY_SWAP_ENABLED()
-                                ? BtlChange_IsLoadedCharaFor((chr->work[0] & 1)
-                                    ? chr->thr.atkSide : chr->thr.defSide)
-                                : BtlChange_IsLoadedFor(chr->thr.atkSide)) {
-                            s32 side = BTL_GINYU_BODY_SWAP_ENABLED()
-                                ? ((chr->work[0] & 1) ? chr->thr.atkSide : chr->thr.defSide)
-                                : chr->thr.atkSide;
-                            if ((chr->work[0] & 1) || BTL_GINYU_BODY_SWAP_ENABLED()) {
+                        if (BTL_GINYU_BODY_SWAP_ENABLED()) {
+                            s32 side = (chr->work[0] & 1) ? chr->thr.atkSide : chr->thr.defSide;
+
+                            /* The rush can have an extra-object request ahead of the two model requests. */
+                            if (chr->work[6] == 1) {
+                                BtlChange_SetDone(side);
+                                chr->work[6] = 2;
+                            } else if (BtlChange_IsLoadedObjectFor(side)) {
                                 BtlChange_SetReady(side);
+                                chr->work[6] = 1;
+                            } else if (BtlChange_IsLoadedCharaFor(side)) {
+                                BtlChange_SetReady(side);
+                                BtlAnim_Request(chr, BtlAnim_GetId(chr), 0.0f);
+                                ++*stepA;
+                            }
+                        } else if (BtlChange_IsLoadedFor(chr->thr.atkSide)) {
+                            if (chr->work[0] & 1) {
+                                BtlChange_SetReady(chr->thr.atkSide);
                                 BtlAnim_Request(chr, BtlAnim_GetId(chr), 0.0f);
                             }
                             ++*stepA;
