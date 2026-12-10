@@ -172,20 +172,23 @@ func _show_library() -> void:
 			_add_action("INICIAR JUEGO", _launch_selected_game)
 		else:
 			_add_action("ABRIR ASISTENTE DE INSTALACIÓN", _show_install_wizard)
+		if LauncherRuntimeService.can_use_desktop_files():
 		_add_action("ABRIR CARPETA DEL JUEGO", func(): LauncherKernel.dispatch_action("system.open_folder", {}))
 		_add_action("ABRIR REGISTRO DE INSTALACIÓN", func(): LauncherKernel.dispatch_action("system.open_log", {}))
 	else:
-		_add_note("En Android, la biblioteca original usa SharedPreferences, almacenamiento privado y el extractor JNI. Falta conectar ese puente a Godot.")
-		_add_action("VOLVER AL ASISTENTE DE INSTALACIÓN", _show_install_wizard)
+		_add_note("En Android, la biblioteca original usa SharedPreferences, almacenamiento privado y el extractor JNI. Falta conectar ese puente a Godot.", true)
 
 func _launch_selected_game() -> void:
 	LauncherKernel.dispatch_action("game.launch", {})
 
 func _show_misc() -> void:
 	_show_section("Misc", "Accesos a las carpetas y registros reales de DragonLR.")
-	_add_action("ABRIR CARPETA DE DATOS", func(): LauncherKernel.dispatch_action("system.open_folder", {}))
-	_add_action("ABRIR REGISTRO install.log", func(): LauncherKernel.dispatch_action("system.open_log", {}))
-	_add_note("La carpeta abierta corresponde a la raíz detectada del proyecto o instalación.")
+	if LauncherRuntimeService.can_use_desktop_files():
+		_add_action("ABRIR CARPETA DE DATOS", func(): LauncherKernel.dispatch_action("system.open_folder", {}))
+		_add_action("ABRIR REGISTRO install.log", func(): LauncherKernel.dispatch_action("system.open_log", {}))
+		_add_note("La carpeta abierta corresponde a la raíz detectada del proyecto o instalación.")
+	else:
+		_add_note("Los accesos al almacenamiento privado Android requieren el plugin de plataforma, todavía pendiente.", true)
 
 func _show_mods_menu() -> void:
 	if not _suppress_history:
