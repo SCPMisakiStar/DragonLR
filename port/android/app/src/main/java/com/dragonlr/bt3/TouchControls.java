@@ -40,7 +40,7 @@ final class TouchControls extends View {
 
     private final List<Control> controls = new ArrayList<>();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private boolean running, hidden, controlsEnabled = true, settingsOpen, editorMode;
+    private boolean running, hidden, controlsEnabled = true, settingsOpen, editorMode, profileApplied;
     private float sizeScale = 1.0f;
     private int opacity = 48;
     private Control selected;
@@ -159,6 +159,8 @@ final class TouchControls extends View {
             }
             if (leftStick == null) leftStick = new Control("", -1, 0, true);
             if (rightStick == null) rightStick = new Control("", -1, 2, true);
+            saveLayout();
+            profileApplied = true;
             if (persist) settings.edit().putString("controller_profile_json", layout.toString()).apply();
             invalidate();
             return unsupported == 0;
@@ -241,7 +243,7 @@ final class TouchControls extends View {
         place(toggle, w / 2f, 0.22f * u, 0.04f * u);
         loadLayout(w, h);
         String savedProfile = settings.getString("controller_profile_json", "");
-        if (!savedProfile.isEmpty()) applyProfileJson(savedProfile, false);
+        if (!savedProfile.isEmpty() && !profileApplied) applyProfileJson(savedProfile, false);
     }
 
     private String layoutKey(Control c) {
