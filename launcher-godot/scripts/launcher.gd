@@ -320,40 +320,125 @@ func _show_settings_section(category: String) -> void:
 		return
 	match category:
 		"Pantalla":
-			var scale_q := LauncherRuntimeService.get_setting_int("scale_q", LauncherRuntimeService.get_setting_int("scale", 1) * 4)
-			_add_engine_slider("Resolución interna (cuartos de escala)", "scale_q", 4, 32, scale_q, 1, " q", true)
-			_add_engine_choice("Relación de aspecto", "aspect_milli", ["4:3 · Original", "16:10", "16:9 · Panorámica", "21:9", "32:9"], [1333, 1600, 1778, 2389, 3556], 1333)
-			_add_engine_toggle("Pantalla completa", "fullscreen", 0)
-			_add_engine_toggle("Sincronización vertical", "vsync", 0)
+			_add_internal_resolution_slider()
 			_add_engine_slider("Calidad de escenarios", "stage_quality", 0, 100, 100, 1, "%")
+			_add_engine_choice("Relación de aspecto", "aspect_milli", ["4:3 · Original", "16:10", "16:9 · Panorámica", "21:9", "32:9"], [1333, 1600, 1778, 2389, 3556], 1333)
+			_add_engine_toggle("Filtrado 2D suave", "smooth_2d", 1)
+			_add_engine_toggle("Sincronización vertical (V-Sync)", "vsync", 0)
 		"Efectos":
 			_add_engine_slider("Reducción de efectos de combate", "fx_reduction", 0, 100, 100, 1, "%")
 			var effects := ["Contorno", "Tinte translúcido", "Tinte de profundidad", "Resplandor y brillo", "Desenfoque de distancia", "Desenfoque de movimiento", "Clima"]
+			var masks := [1, 2, 4, 8, 16, 32, 64]
 			for i in range(effects.size()):
-				_add_effect_toggle(effects[i], i)
+				_add_effect_toggle(effects[i], masks[i])
 			_add_engine_slider("Intensidad del resplandor", "glow", 0, 200, 60, 1, "%")
 			_add_engine_slider("Intensidad del brillo", "glare", 0, 200, 60, 1, "%")
+			_add_engine_toggle("Desenfoque de escenario nítido", "sharp_blur", 1)
 		"Sonido":
-			_add_engine_slider("Música", "music", 0, 100, 100, 1, "%")
-			_add_engine_slider("Efectos", "effects", 0, 100, 100, 1, "%")
-			_add_engine_slider("Voces", "voices", 0, 100, 100, 1, "%")
-			_add_engine_slider("Sonidos del escenario", "stage_sounds", 0, 100, 100, 1, "%")
+			_add_engine_slider("Música", "music", 0, 200, 100, 1, "%")
+			_add_engine_slider("Efectos", "effects", 0, 200, 100, 1, "%")
+			_add_engine_slider("Voces", "voices", 0, 200, 100, 1, "%")
+			_add_engine_slider("Sonidos del escenario", "stage_sounds", 0, 200, 100, 1, "%")
+			_add_engine_toggle("La música sigue la velocidad del juego", "music_follows_speed", 0)
+			_add_note("Los niveles de sonido usan la escala real de 0 a 200 %.")
 		"Controles":
 			_add_note("Las asignaciones de teclado y mandos se editan en el menú nativo del juego. Este panel no cambia los mapeos.")
 			_add_note("El editor Godot diseña la apariencia de los controles táctiles; su conexión con TouchControls.java sigue pendiente.", true)
 			_add_action("ABRIR EDITOR VISUAL DE CONTROLES", _open_controller_editor)
 		"Rendimiento":
+			_add_engine_toggle("Salto de fotogramas", "frame_skip", 1)
+			_add_engine_choice("Renderizador", "gpu_api", ["Vulkan", "OpenGL", "Automático"], [0, 1, 2], 0)
 			_add_engine_toggle("Renderizado en segundo núcleo", "render_thread", 1)
+			_add_engine_toggle("Medir el tiempo de GPU (diagnóstico)", "gpu_time_probe", 0)
+			_add_engine_choice("Movimiento fluido", "interp", ["Desactivado · 30 imágenes", "60 imágenes", "120 imágenes", "240 imágenes"], [0, 1, 2, 3], 0)
 			_add_engine_toggle("Caché persistente de texturas", "tex_cache", 0)
-			_add_engine_choice("Renderizador", "gpu_api", ["Automático", "Vulkan", "OpenGL"], [2, 0, 1], 0)
-			_add_engine_choice("Movimiento suave", "interp", ["30 FPS · Original", "60 FPS", "120 FPS", "240 FPS"], [0, 1, 2, 3], 0)
+			_add_note("El renderizador, el hilo de renderizado y la caché pueden requerir reiniciar el juego. El diagnóstico de GPU puede provocar pequeños tirones.")
 		"Interfaz":
-			_add_engine_slider("Tamaño de menús", "ui_scale", 50, 200, 100, 5, "%")
-			_add_engine_toggle("Mostrar medidor de FPS", "meter", 0)
-			_add_engine_toggle("La música sigue la velocidad", "music_follows_speed", 0)
+			_add_engine_choice("Estilo del HUD", "hud_layout", ["En los bordes", "Barras de vida extendidas", "Centrado · estilo 4:3"], [0, 1, 2], 0)
+			_add_menu_layout_choice()
+			_add_engine_choice("Barras laterales", "side_bars", ["Negras", "Borde", "Paneles de personajes"], [0, 1, 2], 0)
+			_add_note("Las opciones de fuentes y tipografías dependen del catálogo nativo del juego.")
 		"Idioma":
-			_add_engine_text_input("Idioma del menú (código)", "menu_lang", "es")
-			_add_note("El código debe corresponder a una traducción incluida en el juego.")
+			_add_language_choice()
+func _add_internal_resolution_slider() -> void:
+	var steps := [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 24, 28, 32]
+	var legacy := LauncherRuntimeService.get_setting_int("scale", 1)
+	var saved := LauncherRuntimeService.get_setting_int("scale_q", legacy * 4)
+	var selected := 0
+	var distance := 999999
+	for i in range(steps.size()):
+		var current_distance: int = abs(steps[i] - saved)
+		if current_distance < distance:
+			distance = current_distance
+			selected = i
+	var row := VBoxContainer.new()
+	var caption := Label.new()
+	caption.text = "Resolución interna: %.2fx" % (float(steps[selected]) / 4.0)
+	row.add_child(caption)
+	var slider := HSlider.new()
+	slider.min_value = 0
+	slider.max_value = steps.size() - 1
+	slider.step = 1
+	slider.value = selected
+	slider.custom_minimum_size.y = 36
+	row.add_child(slider)
+	content_items.add_child(row)
+	slider.value_changed.connect(func(value: float):
+		var q := steps[clampi(int(round(value)), 0, steps.size() - 1)]
+		caption.text = "Resolución interna: %.2fx" % (float(q) / 4.0)
+		LauncherKernel.dispatch_action("settings.save", {"key": "scale_q", "value": q})
+		LauncherKernel.dispatch_action("settings.save", {"key": "scale", "value": maxi(1, int(q / 4))})
+	)
+
+func _add_menu_layout_choice() -> void:
+	var wide := LauncherRuntimeService.get_setting_int("menus_wide", 0)
+	var four_three := LauncherRuntimeService.get_setting_int("menus_43", 0)
+	var current := 2 if wide != 0 else (1 if four_three != 0 else 0)
+	var row := VBoxContainer.new()
+	var caption := Label.new()
+	caption.text = "Presentación de los menús"
+	row.add_child(caption)
+	var picker := OptionButton.new()
+	picker.custom_minimum_size.y = 44
+	for option in ["Estirados", "Proporción 4:3", "Panorámicos · beta"]:
+		picker.add_item(option)
+	picker.select(current)
+	row.add_child(picker)
+	content_items.add_child(row)
+	picker.item_selected.connect(func(index: int):
+		LauncherKernel.dispatch_action("settings.save", {"key": "menus_43", "value": 1 if index == 1 else 0})
+		LauncherKernel.dispatch_action("settings.save", {"key": "menus_wide", "value": 1 if index == 2 else 0})
+	)
+
+func _add_language_choice() -> void:
+	var saved := str(LauncherRuntimeService.get_engine_settings().get("menu_lang", '"en"')).replace('"', "")
+	var languages := LauncherRuntimeService.get_available_ui_languages()
+	var row := VBoxContainer.new()
+	var caption := Label.new()
+	caption.text = "Idioma del juego"
+	row.add_child(caption)
+	var picker := OptionButton.new()
+	picker.custom_minimum_size.y = 44
+	picker.add_item("English · original")
+	var locales := ["en"]
+	var selected := 0
+	for language in languages:
+		var locale := str(language.get("locale", ""))
+		if locale.is_empty() or locales.has(locale):
+			continue
+		locales.append(locale)
+		picker.add_item(str(language.get("name", locale)))
+		if locale == saved:
+			selected = locales.size() - 1
+	picker.select(selected)
+	row.add_child(picker)
+	content_items.add_child(row)
+	picker.item_selected.connect(func(index: int):
+		if index >= 0 and index < locales.size():
+			LauncherKernel.dispatch_action("settings.save_text", {"key": "menu_lang", "value": locales[index]})
+	)
+	if languages.is_empty():
+		_add_note("No se encontraron paquetes de idioma adicionales en gamedata/translations/ui.")
 
 func _add_engine_slider(label: String, key: String, minimum: int, maximum: int, fallback: int, step: int = 1, suffix: String = "", quarter_scale: bool = false) -> void:
 	var row := VBoxContainer.new()
@@ -390,16 +475,15 @@ func _add_engine_toggle(label: String, key: String, fallback: int) -> void:
 		LauncherKernel.dispatch_action("settings.save", {"key": key, "value": 1 if enabled else 0})
 	)
 
-func _add_effect_toggle(label: String, bit: int) -> void:
+func _add_effect_toggle(label: String, mask: int) -> void:
 	var flags := LauncherRuntimeService.get_setting_int("fx_off", 0)
 	var toggle := CheckButton.new()
 	toggle.text = label
-	toggle.button_pressed = (flags & (1 << bit)) == 0
+	toggle.button_pressed = (flags & mask) == 0
 	toggle.custom_minimum_size.y = 44
 	content_items.add_child(toggle)
 	toggle.toggled.connect(func(enabled: bool):
 		var current := LauncherRuntimeService.get_setting_int("fx_off", 0)
-		var mask := 1 << bit
 		current = (current & ~mask) if enabled else (current | mask)
 		LauncherKernel.dispatch_action("settings.save", {"key": "fx_off", "value": current})
 	)
