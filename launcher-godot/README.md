@@ -84,3 +84,18 @@ La exportación genera `user://controller_theme.json` con formato `dragonlr-cont
 ## Validación automática
 
 La validación headless de GitHub desactiva temporalmente el complemento de exportación Android mientras importa escenas y analiza scripts. Esto evita cargar APIs exclusivas del editor de exportación en el proceso headless. El archivo `project.godot` original se restaura antes de iniciar la escena; el complemento sigue habilitado en el proyecto real y en el editor de Godot.
+
+
+## Asistente de IA dentro del editor (primera etapa)
+
+El complemento `addons/dragonlr_ai_assistant/` añade un panel **DragonLR AI** al dock derecho del editor Godot 4.3.
+
+- Primera conexión con Gemini mediante HTTPS y el nodo `HTTPRequest` integrado en Godot.
+- Campo para la clave API y el modelo. La clave se mantiene solamente en memoria durante la sesión del editor; no se guarda en el proyecto ni se escribe en Git.
+- Puede incluir un resumen del árbol de nodos de la escena abierta y de los nodos seleccionados en la consulta.
+- En esta primera etapa responde preguntas y analiza la escena; **todavía no modifica nodos, scripts ni archivos automáticamente**.
+- Las futuras funciones de edición deben usar operaciones verificables y confirmación antes de aplicar cambios.
+
+Para usarlo, abre el proyecto en Godot, comprueba que el complemento **DragonLR AI Assistant** esté habilitado en Proyecto > Ajustes del proyecto > Complementos y abre su panel en el dock derecho. Se necesita conexión a Internet y una clave válida de Gemini; el acceso gratuito depende de la elegibilidad y los límites vigentes de Google. No compartas la clave ni la incluyas en capturas o commits.
+
+**Compatibilidad Android:** el complemento está escrito en GDScript puro y usa controles del editor y `HTTPRequest`, sin bibliotecas nativas adicionales. Aun así, su dock y la conexión HTTPS deben probarse en el editor Android real; la validación CI de escritorio no demuestra por sí sola compatibilidad física con Android.
