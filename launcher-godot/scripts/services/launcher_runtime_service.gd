@@ -29,8 +29,8 @@ func _ready() -> void:
 	LauncherKernel.register_action("system.open_folder", _action_open_folder)
 	LauncherKernel.register_action("system.open_log", _action_open_log)
 
-func _action_launch_game(_payload: Dictionary) -> void:
-	launch_game()
+func _action_launch_game(payload: Dictionary) -> void:
+	launch_game(str(payload.get("folder", "")))
 
 func _action_refresh_library(_payload: Dictionary) -> void:
 	data_changed.emit("library")
@@ -165,8 +165,30 @@ func _write_pairs(path: String, values: Dictionary) -> bool:
 	return true
 
 func get_library_state() -> Dictionary:
+	if OS.get_name() == "Android":
+		if not AndroidBridge.is_ready():
+			return {"available": false, "installed": false, "message": "El plugin Android o GameActivity no está integrado en este APK."}
+		var entries := AndroidBridge.get_library_entries()
+		var selected_folder := AndroidBridge.get_selected_folder()
+		var selected_installed := false
+		for index in range(entries.size()):
+			var entry: Dictionary = entries[index].duplicate(true)
+			var folder := str(entry.get("folder", ""))
+			var ready := AndroidBridge.is_install_ready(folder)
+			entry["installed"] = ready
+			entry["selected"] = folder == selected_folder
+			entries[index] = entry
+			if folder == selected_folder:
+				selected_installed = ready
+		return {
+			"available": true,
+			"installed": selected_installed,
+			"entries": entries,
+			"selected_folder": selected_folder,
+			"message": "Biblioteca Android conectada." if not entries.is_empty() else "Todavía no hay ISOs registradas en la biblioteca."
+		}
 	if not can_use_desktop_files():
-		return {"available": false, "installed": false, "message": "La biblioteca Android usa almacenamiento privado y SharedPreferences. Su puente Godot todavía no está integrado."}
+		return {"available": false, "installed": false, "message": "La biblioteca de escritorio no está disponible en esta plataforma."}
 	var root := get_game_root()
 	var play := root.path_join("play.sh")
 	var exe := root.path_join("Tenkaichi3Decomp")
@@ -186,7 +208,17 @@ func get_library_state() -> Dictionary:
 		"message": "Instalación preparada." if installed else "Todavía no se ha generado play.sh ni el ejecutable del juego."
 	}
 
-func launch_game() -> bool:
+func launch_game(folder: String = "") -> bool:
+	if OS.get_name() == "Android":
+		var target := folder if not folder.is_empty() else AndroidBridge.get_selected_folder()
+		if target.is_empty() or not AndroidBridge.is_install_ready(target):
+			operation_status.emit("Selecciona una instalación extraída antes de iniciar el juego.", false)
+			return false
+		if AndroidBridge.launch_game(target):
+			operation_status.emit("DragonLR se está iniciando mediante GameActivity.", true)
+			return true
+		operation_status.emit("No se pudo iniciar GameActivity. Comprueba que el runtime SDL esté incluido en el APK Godot.", false)
+		return false
 	var state := get_library_state()
 	if not bool(state.get("installed", false)):
 		operation_status.emit("No hay una instalación lista. Completa primero el asistente de instalación.", false)
@@ -240,9 +272,12 @@ func get_available_ui_languages() -> Array[Dictionary]:
 
 func get_debug_report() -> String:
 	var state := get_library_state()
-	return "DRAGONLR LAUNCHER · DIAGNÓSTICO\nPlataforma: %s\nGodot: %s\nRaíz detectada: %s\nInstalación lista: %s\nArchivo de ajustes: %s\nPuente Android: pendiente\n" % [
+	var android_bridge_status := "no aplica"
+	if OS.get_name() == "Android":
+		android_bridge_status = "conectado" if AndroidBridge.is_ready() else "no disponible"
+	return "DRAGONLR LAUNCHER · DIAGNÓSTICO\nPlataforma: %s\nGodot: %s\nRaíz detectada: %s\nInstalación lista: %s\nArchivo de ajustes: %s\nPuente Android: %s\n" % [
 		OS.get_name(), Engine.get_version_info().string, get_game_root(),
-		"Sí" if state.get("installed", false) else "No", get_settings_path()
+		"Sí" if state.get("installed", false) else "No", get_settings_path(), android_bridge_status
 	]
 
 func _lua_root() -> String:
