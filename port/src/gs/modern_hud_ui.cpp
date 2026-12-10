@@ -403,9 +403,9 @@ static void draw_team_selector(ImDrawList *dl, const FpState &state, float x, fl
         const FpSide &side = state.side[sideIndex];
         if (!side.selectorOpen) continue;
 
-        // Keep the selector near its player's screen edge, between the ki gauge and the skill panel.
-        // The 130-unit footprint is unchanged; both players keep their own side even when both selectors are open.
-        const float scale = u * (130.0f / 356.0f);
+        // Match the selector's overall footprint to the skill panel (about 250 HUD units).
+        // Both players keep their own side even when both selectors are open.
+        const float scale = u * (250.0f / 356.0f);
         const float cx = viewSide == 0 ? x + 130.0f*u : x + w - 130.0f*u;
         const float cy = y + 420.0f*u;
         const float half = 66.0f * scale;
