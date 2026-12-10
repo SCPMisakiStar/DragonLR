@@ -92,3 +92,11 @@ El Autoload LauncherRuntimeService registra acciones en LauncherKernel y proporc
 - Muestra el informe de diagnóstico y el registro real install.log.
 
 **No es todavía la migración Android.** El launcher Android conserva datos en SharedPreferences y almacenamiento privado, usa ACTION_OPEN_DOCUMENT / ACTION_OPEN_DOCUMENT_TREE para importar, extrae ISO por JNI y abre GameActivity. Esos contratos no son accesibles directamente desde una ejecución normal de Godot; falta empaquetar y probar el plugin Android que los exponga. Por eso, las pantallas Godot indican esa limitación en Android, en vez de simular una biblioteca o importador.
+
+## Editor de controles — contrato visual nativo
+
+El editor de Godot debe limitarse a modificar la presentación de los controles SDL que ya existen en `TouchControls.java`. No puede cambiar IDs de botones/ejes ni inventar asignaciones. Los controles visuales exportados se identifican por el par `button`/`axis` y el indicador `stick`; las posiciones `x`/`y` y el radio `r` se expresan normalizados respecto a la pantalla.
+
+El archivo `dragonlr-controller-theme` v2 contiene `theme` y `layout`. `TouchControls.java` busca primero `getFilesDir()/controller_theme.json`, y si no existe usa el recurso empaquetado `assets/controller_theme.json`. Los valores guardados por el editor nativo del juego en SharedPreferences conservan prioridad sobre las posiciones importadas, de modo que los ajustes manuales existentes no se pisan. Los IDs SDL continúan definidos por el código Java y no proceden del JSON.
+
+Este cambio prepara el lado nativo para recibir el archivo, pero **no completa todavía el puente**: falta que el launcher Godot Android escriba el JSON en el directorio privado común y que Godot se integre como interfaz real de la actividad launcher actual.
