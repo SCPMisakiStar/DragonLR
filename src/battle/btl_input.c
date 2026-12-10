@@ -512,7 +512,17 @@ u32 BtlInput_BuildCommands(BtlInputChr *chr, u32 held, u32 prev) {
         cmd |= BTLC_DIR_P;
     }
     if (chr->unk1594 >= 2) {
-        if (BtlInput_TestSwitch(chr, chr->unk1594, held, pressed)) {
+        /*
+         * The modern panel filters BLAST out of held/pressed so its normal
+         * commands cannot leak into the original command builder. Switch
+         * detection still needs the physical BLAST state: action 0xA2 uses
+         * its release to finish a charged technique. Restore only BLAST here
+         * so the panel's filtering of RUSH and directions remains effective.
+         */
+        u32 switchHeld = (held & ~BTLB_BLAST) | (rawHeld & BTLB_BLAST);
+        u32 switchPressed = pressed | (rawPressed & BTLB_BLAST);
+
+        if (BtlInput_TestSwitch(chr, chr->unk1594, switchHeld, switchPressed)) {
             cmd |= BTLC_SWITCH;
         }
     }
