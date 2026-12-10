@@ -42,16 +42,18 @@ static unsigned long long sDiagSequence;
 void Port_DiagEvent(const char *module, const char *event, int a, int b, int c) {
     unsigned long long seq = ++sDiagSequence;
     unsigned long long ns = SDL_GetTicksNS();
-    SDL_Log("[BT3-DIAG] seq=%llu t_ns=%llu module=%s event=%s a=%d b=%d c=%d",
+    fprintf(stderr, "[BT3-DIAG] seq=%llu t_ns=%llu module=%s event=%s a=%d b=%d c=%d\\n",
             seq, ns, module != NULL ? module : "?", event != NULL ? event : "?",
             a, b, c);
+    fflush(stderr);
 }
 
 void Port_DiagLog(const char *what, int a, int b, int c, int heapFree, unsigned heapLargest, int heapUsed, int pending) {
     unsigned long long seq = ++sDiagSequence;
     unsigned long long ns = SDL_GetTicksNS();
-    SDL_Log("[BT3-DIAG] seq=%llu t_ns=%llu module=game event=%s a=%d b=%d c=%d heap_free=%d heap_largest=%u heap_used=%d pending=%d",
+    fprintf(stderr, "[BT3-DIAG] seq=%llu t_ns=%llu module=game event=%s a=%d b=%d c=%d heap_free=%d heap_largest=%u heap_used=%d pending=%d\\n",
             seq, ns, what != NULL ? what : "?", a, b, c, heapFree, heapLargest, heapUsed, pending);
+    fflush(stderr);
 }
 int Port_FilePath(int ptid, int flid, const char *fname, char *out, int size);
 extern void *Port_LowAlloc(size_t size); /* plat_mem.c */
