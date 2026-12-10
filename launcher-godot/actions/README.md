@@ -62,6 +62,30 @@ Las escenas visuales actuales están en `screens/`:
 
 **Importante:** hoy varias de estas escenas todavía se muestran dentro del panel de contenido de `Main.tscn`; aún no son todas pantallas completas que se abren como escenas independientes. La siguiente etapa de arquitectura debe convertirlas en pantallas completas y conectarlas con navegación, conservando la lógica funcional existente.
 
+
+## Modo de diseño: escenas independientes
+
+Se añadió un espacio de trabajo visual separado para editar cada pantalla sin alterar el launcher de ejecución:
+
+- `ScreenEditor.tscn`: galería para abrir las pantallas en secuencia.
+- `screens/editable/HomeDesign.tscn`: Inicio.
+- `screens/editable/GameDesign.tscn`: Budokai Tenkaichi 3.
+- `screens/editable/StartDesign.tscn`: Empezar.
+- `screens/editable/InstallDesign.tscn`: Instalación.
+- `screens/editable/ModsDesign.tscn`: Mods.
+- `screens/editable/OptionsDesign.tscn`: Opciones.
+- `screens/editable/AdvancedDesign.tscn`: Avanzado.
+- `screens/editable/ControllerDesign.tscn`: Controles.
+
+### Cómo abrirlo
+
+1. En Godot, abre `ScreenEditor.tscn` desde el panel Sistema de archivos.
+2. Pulsa **Ejecutar escena actual** para abrir la galería y navegar con sus botones.
+3. Para modificar una pantalla, abre su archivo `.tscn` dentro de `screens/editable/` y trabaja en el editor 2D.
+4. Los elementos dentro de contenedores se ordenan automáticamente; cambia sus márgenes, separación y tamaño desde el Inspector.
+
+Estas escenas son plantillas visuales independientes para trabajar el diseño. `Main.tscn` sigue siendo la entrada del launcher funcional; esta primera etapa no sustituye todavía sus pantallas dinámicas ni conecta las plantillas a sus acciones reales. El asistente real de instalación y el editor real de controles permanecen intactos.
+
 ## Reglas
 
 - Mantener una acción por responsabilidad siempre que sea posible.
