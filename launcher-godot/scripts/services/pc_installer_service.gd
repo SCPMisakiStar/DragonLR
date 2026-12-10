@@ -187,7 +187,7 @@ func _parse_event(line: String) -> void:
 				var row: Dictionary = _step_rows[_step_rows.size() - 1]
 				step_updated.emit(current_step, total_steps, str(row["title"]), "running", payload)
 			status_updated.emit(payload)
-			LauncherKernel.report_operation_progress("pc.install", _progress_percent(), payload)
+			LauncherKernel.report_operation_progress("pc.requirements" if _check_only else "pc.install", _progress_percent(), payload)
 		"ok", "skip":
 			if not _step_rows.is_empty():
 				var row: Dictionary = _step_rows[_step_rows.size() - 1]
@@ -212,7 +212,7 @@ func _parse_event(line: String) -> void:
 			status_updated.emit(error_message)
 		"done":
 			_done_event = true
-			last_message = "Instalación completada. Lanzador generado: " + payload
+			last_message = "Requisitos comprobados." if _check_only else "Instalación completada. Lanzador generado: " + payload
 			status_updated.emit(last_message)
 
 func _progress_percent() -> float:
