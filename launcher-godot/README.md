@@ -88,3 +88,31 @@ Puedes abrir cualquiera de estas escenas desde el panel **FileSystem** de Godot 
 El script `scripts/launcher.gd` conserva la navegación y los valores de demostración, pero ahora instancia estos componentes en lugar de construir desde cero esos cuatro tipos de controles.
 
 **Pendiente:** separar las pantallas completas (Inicio, Mods, Opciones, etc.) en escenas independientes y conectar las acciones reales del launcher Android. Los valores de opciones siguen siendo temporales y no se guardan.
+
+## Pantallas editables y editor de controles
+
+Las vistas principales del launcher comparten el marco de navegación de `Main.tscn`, pero su contenido ahora está separado en escenas editables:
+
+- `screens/HomeScreen.tscn`
+- `screens/GameScreen.tscn`
+- `screens/StartScreen.tscn`
+- `screens/ModsScreen.tscn`
+- `screens/OptionsScreen.tscn`
+- `screens/AdvancedScreen.tscn`
+
+Puedes abrir cada escena y modificar sus textos, tamaños, colores y estructura desde el editor de Godot. La navegación y las acciones siguen coordinadas por `scripts/launcher.gd`.
+
+### Editor visual de controles
+
+Se añadió `screens/ControllerEditor.tscn`, accesible desde **Opciones → Controles → Abrir editor visual de controles**.
+
+Incluye perfiles iniciales:
+- DualShock 1
+- DualShock 2
+- DualShock 4
+
+En el lienzo puedes arrastrar controles con ratón o pantalla táctil, añadir botones, cambiar su tamaño, eliminarlos y crear perfiles con nombre. El perfil se guarda en `user://dragonlr_controller_profiles.json` dentro del almacenamiento privado de la aplicación.
+
+El catálogo contempla cruceta, sticks, botones de acción, L1/R1/L2/R2, L3/R3, Start, Select/Share, Options, botón PS y touchpad.
+
+**Alcance actual:** este editor diseña la distribución de controles táctiles y guarda sus perfiles. Todavía no cambia la asignación de botones físicos Bluetooth/USB ni está conectado al sistema de entrada del port. Para eso habrá que implementar el puente que lea el perfil guardado y aplique las acciones al juego. Tampoco se ha probado la escena con el ejecutable de Godot en este entorno.
