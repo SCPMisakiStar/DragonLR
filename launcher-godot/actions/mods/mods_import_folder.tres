@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="LauncherAction" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://actions/shared/launcher_action.gd" id="1_action"]
+
+[resource]
+resource_name = "Importar carpeta mod"
+script = ExtResource("1_action")
+action_id = &"mods.import_folder"
+payload = {"path":"RUTA_DE_LA_CARPETA","section":1}
