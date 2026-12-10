@@ -2,7 +2,6 @@
 #include "battle/btl_act_f.h"
 #include "battle/btl_char_ctl.h"
 #include "battle/btl_char_mgr.h"
-#include "battle/btl_char_member.h"
 
 #ifdef PORT
 extern int Port_Setting(const char *name, int def);
@@ -2214,30 +2213,35 @@ void BtlAct_SuperRushSequenceHandler(ActGChr *chr, s32 phase) {
                                 && BtlChange_CanQueue(2)) {
                                 BtlMgrChr *atkMgr = BtlChar_Get(chr->thr.atkSide);
                                 BtlMgrChr *defMgr = BtlChar_Get(chr->thr.defSide);
-                                BtlMember *atkMember = BtlMember_GetActive((BtlMemberChr *)atkMgr);
-                                BtlMember *defMember = BtlMember_GetActive((BtlMemberChr *)defMgr);
-                                BtlMemberGauge *atkGauge = BtlMember_GetActiveGauge((BtlMemberChr *)atkMgr);
-                                BtlMemberGauge *defGauge = BtlMember_GetActiveGauge((BtlMemberChr *)defMgr);
-                                f32 atkRatio = atkGauge->healthMax > 0
-                                    ? (f32)atkGauge->health / (f32)atkGauge->healthMax : 0.0f;
-                                f32 defRatio = defGauge->healthMax > 0
-                                    ? (f32)defGauge->health / (f32)defGauge->healthMax : 0.0f;
 
-                                if (atkRatio < 0.0f) atkRatio = 0.0f;
-                                if (atkRatio > 1.0f) atkRatio = 1.0f;
-                                if (defRatio < 0.0f) defRatio = 0.0f;
-                                if (defRatio > 1.0f) defRatio = 1.0f;
+                                if (atkMgr != NULL && defMgr != NULL
+                                    && atkMgr->curMember >= 0 && atkMgr->curMember < BTL_CHR_MEMBER_MAX
+                                    && defMgr->curMember >= 0 && defMgr->curMember < BTL_CHR_MEMBER_MAX) {
+                                    BtlMgrMember *atkMember = &atkMgr->members[atkMgr->curMember];
+                                    BtlMgrMember *defMember = &defMgr->members[defMgr->curMember];
+                                    BtlMgrGauge *atkGauge = &atkMember->gauge;
+                                    BtlMgrGauge *defGauge = &defMember->gauge;
+                                    f32 atkRatio = atkGauge->healthMax > 0
+                                        ? (f32)atkGauge->health / (f32)atkGauge->healthMax : 0.0f;
+                                    f32 defRatio = defGauge->healthMax > 0
+                                        ? (f32)defGauge->health / (f32)defGauge->healthMax : 0.0f;
 
-                                atkMgr->work[4] = BTL_GINYU_BODY_SWAP_MARKER;
-                                atkMgr->work[5] = (s32)(atkRatio * 1000000.0f + 0.5f);
-                                defMgr->work[4] = BTL_GINYU_BODY_SWAP_MARKER;
-                                defMgr->work[5] = (s32)(defRatio * 1000000.0f + 0.5f);
+                                    if (atkRatio < 0.0f) atkRatio = 0.0f;
+                                    if (atkRatio > 1.0f) atkRatio = 1.0f;
+                                    if (defRatio < 0.0f) defRatio = 0.0f;
+                                    if (defRatio > 1.0f) defRatio = 1.0f;
 
-                                /* Model-only requests keep each fighter's existing animation and voice resources. */
-                                BtlChange_RequestChara(chr->thr.atkSide, defMember->chara, defMember->costume,
-                                                       defGauge->variant, -1, -1, -1);
-                                BtlChange_RequestChara(chr->thr.defSide, atkMember->chara, atkMember->costume,
-                                                       atkGauge->variant, -1, -1, -1);
+                                    atkMgr->work[4] = BTL_GINYU_BODY_SWAP_MARKER;
+                                    atkMgr->work[5] = (s32)(atkRatio * 1000000.0f + 0.5f);
+                                    defMgr->work[4] = BTL_GINYU_BODY_SWAP_MARKER;
+                                    defMgr->work[5] = (s32)(defRatio * 1000000.0f + 0.5f);
+
+                                    /* Model-only requests keep each fighter's existing animation and voice resources. */
+                                    BtlChange_RequestChara(chr->thr.atkSide, defMember->chara, defMember->costume,
+                                                           defGauge->unk20, -1, -1, -1);
+                                    BtlChange_RequestChara(chr->thr.defSide, atkMember->chara, atkMember->costume,
+                                                           atkGauge->unk20, -1, -1, -1);
+                                }
                             }
                             if (chr->work[4] == BTL_GINYU_BODY_SWAP_MARKER && BtlAnim_Advance(chr, 0)) {
                                 ++*stepA;
