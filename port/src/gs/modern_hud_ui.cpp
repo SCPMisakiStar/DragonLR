@@ -521,7 +521,7 @@ void ModernHud_Draw(void) {
             if (!side.found || side.count < 2) continue;
             const float barW = 230.0f*u;
             const float barX = viewSide == 0 ? c0.x + 206.0f*u : c1.x - 206.0f*u - barW;
-            draw_switch_charge(s.dl, side, barX, c0.y + 320.0f*u, barW, u, viewSide == 1);
+            draw_switch_charge(s.dl, side, barX, c0.y + 285.0f*u, barW, u, viewSide == 1);
         }
     }
     draw_team_selector(s.dl, *drawState, c0.x, c0.y, (float)gUiPresentW, (float)gUiPresentH, u, Port_HudSwap() != 0);
