@@ -62,7 +62,7 @@ func _clear(container: Node) -> void:
 func _mount_screen(scene: PackedScene) -> void:
 	content_items.add_child(scene.instantiate())
 
-func _set_screen(title: String, description: String, status: String = "VISTA PREVIA · FUNCIONES NATIVAS AÚN NO CONECTADAS") -> void:
+func _set_screen(title: String, description: String, status: String = "DRAGONLR · FUNCIONES CONECTADAS SEGÚN PLATAFORMA") -> void:
 	screen_title.text = title.to_upper()
 	content_title.text = title
 	content_description.text = description
@@ -168,7 +168,7 @@ func _show_library() -> void:
 		_add_note("Carpeta del juego: " + str(state.get("root", "")))
 		_add_note("Datos extraídos: " + ("Sí" if state.get("data_exists", false) else "No"))
 		if state.get("installed", false):
-			_add_action("JUGAR · INICIAR INSTALACIÓN ACTUAL", _launch_selected_game)
+			_add_action("INICIAR JUEGO", _launch_selected_game)
 		else:
 			_add_action("ABRIR ASISTENTE DE INSTALACIÓN", _show_install_wizard)
 		_add_action("ABRIR CARPETA DEL JUEGO", func(): LauncherRuntimeService.open_game_folder())
@@ -451,8 +451,23 @@ func _show_advanced_menu() -> void:
 	_set_screen("Avanzado", "Información, diagnóstico y registros.")
 	_add_menu("Info", func(): _show_section("Info", "Información del launcher Godot y del port DragonLR."))
 	_add_menu("Debug", _show_debug)
-	_add_menu("Historial", func(): _show_section("Historial", "Los registros de sesión aparecerán aquí al conectar DiagnosticsManager."))
+	_add_menu("Historial", _show_install_history)
 	_mount_screen(ADVANCED_SCREEN)
+
+func _show_install_history() -> void:
+	_show_section("Historial", "Registro real del instalador de PC.")
+	var log_path := LauncherRuntimeService.get_game_root().path_join("install.log")
+	if not FileAccess.file_exists(log_path):
+		_add_note("Todavía no existe install.log. Se creará cuando se ejecute el instalador.")
+		return
+	var file_text := FileAccess.get_file_as_string(log_path)
+	var preview := file_text.right(12000)
+	var label := Label.new()
+	label.text = preview
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content_items.add_child(label)
+	_add_action("ABRIR REGISTRO COMPLETO", func(): LauncherRuntimeService.open_install_log())
 
 func _show_debug() -> void:
 	_show_section("Debug", "Diagnóstico de la instalación y del entorno de ejecución.")
