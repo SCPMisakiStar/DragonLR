@@ -60,3 +60,50 @@ func get_iso_import_status() -> Dictionary:
 func write_controller_theme(json_text: String) -> bool:
 	var plugin := _plugin()
 	return plugin != null and bool(plugin.call("writeControllerTheme", json_text))
+
+
+func get_android_settings() -> Dictionary:
+	var plugin := _plugin()
+	if plugin == null:
+		return {}
+	var parsed = JSON.parse_string(str(plugin.call("getAndroidSettings")))
+	return parsed if parsed is Dictionary else {}
+
+func save_engine_setting(key: String, value: int) -> bool:
+	var plugin := _plugin()
+	return plugin != null and bool(plugin.call("saveAndroidEngineSetting", key, str(value)))
+
+func save_engine_text_setting(key: String, value: String) -> bool:
+	var plugin := _plugin()
+	return plugin != null and bool(plugin.call("saveAndroidEngineSetting", key, value))
+
+func save_android_preference(key: String, value: int) -> bool:
+	var plugin := _plugin()
+	return plugin != null and bool(plugin.call("saveAndroidPreference", key, value))
+
+func get_mod_entries(section: int) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	var plugin := _plugin()
+	if plugin == null:
+		return result
+	var parsed = JSON.parse_string(str(plugin.call("getModEntries", section)))
+	if parsed is Array:
+		for item in parsed:
+			if item is Dictionary:
+				result.append(item)
+	return result
+
+func toggle_mod_entry(section: int, relative: String, enabled: bool) -> bool:
+	var plugin := _plugin()
+	return plugin != null and bool(plugin.call("toggleModEntry", section, relative, enabled))
+
+func delete_mod_entry(section: int, relative: String, enabled: bool) -> bool:
+	var plugin := _plugin()
+	return plugin != null and bool(plugin.call("deleteModEntry", section, relative, enabled))
+
+func start_mod_file_import(section: int) -> bool:
+	var plugin := _plugin()
+	return plugin != null and bool(plugin.call("startModFileImport", section))
+
+func get_mod_import_status() -> Dictionary:
+	return get_iso_import_status()
