@@ -32,16 +32,24 @@ func _ready() -> void:
 		_render_step(str(row.get("title", "")), str(row.get("state", "pending")), str(row.get("detail", "")))
 
 func _check_requirements() -> void:
-	error_label.text = ""
+	_reset_view()
 	LauncherKernel.dispatch_action("pc.check_requirements", {})
 
 func _start_install() -> void:
-	error_label.text = ""
+	_reset_view()
 	LauncherKernel.dispatch_action("pc.install", {
 		"iso": iso_path.text.strip_edges(),
 		"eu_iso": eu_iso_path.text.strip_edges(),
 		"force": force_check.button_pressed
 	})
+
+func _reset_view() -> void:
+	for child in step_list.get_children():
+		child.queue_free()
+	progress.value = 0.0
+	status_label.text = "Preparando operación…"
+	error_label.text = ""
+	open_log_button.disabled = true
 
 func _cancel_install() -> void:
 	PCInstallerService.cancel_install()
