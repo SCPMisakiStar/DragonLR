@@ -1,0 +1,69 @@
+# DragonLR Launcher — arquitectura por capas (Godot 4)
+
+## Fuente de verdad encontrada en el repositorio
+
+La rama `launcher-godot` contiene una interfaz Godot preliminar, pero el comportamiento real del launcher está repartido en dos implementaciones existentes:
+
+- **PC:** `port/setup/setup.cpp` presenta el asistente de instalación y consume el protocolo de eventos de `install.py --machine`. `install.py` comprueba requisitos, lee y valida la ISO propia del usuario, extrae datos, prepara los ejecutables, compila y ejecuta el autotest.
+- **Android:** `port/android/app/src/main/java/com/dragonlr/bt3/LauncherActivity.java` contiene navegación, biblioteca, importación y administración de mods, ajustes, selector de ISO, extracción nativa, diagnóstico y apertura del juego. La extracción se comunica con `port/setup/native.cpp` mediante métodos JNI.
+
+Por tanto, no hay que reemplazar esas funciones con botones de demostración. Godot debe convertirse progresivamente en la capa visual real y llamar a los servicios existentes mediante adaptadores de plataforma. El juego/port nativo permanece separado.
+
+## Capas conectadas
+
+| Capa | Responsabilidad | Fuente / contrato |
+|---|---|---|
+| 1. Presentación | Escenas, paneles, tipografía, imágenes, animaciones y temas | `Main.tscn`, escenas en `screens/` y `components/` |
+| 2. Componentes | Controles reutilizables, con señales y propiedades editables | `components/*.tscn` |
+| 3. Navegación y estado | Pantalla activa, historial, selección, estado visible y enrutamiento de acciones | `scripts/core/launcher_kernel.gd` |
+| 4. Casos de uso | Instalar, abrir juego, administrar biblioteca, mods, ajustes, diagnósticos | Se migran desde `setup.cpp` y `LauncherActivity.java` |
+| 5. Adaptadores de plataforma | Selector de archivos, almacenamiento, procesos y actividad Android | PC: `install.py`; Android: plugin/puente hacia JNI y almacenamiento |
+| 6. Sistemas reales | Instalador, extractor, archivos del juego y ejecutable | `install.py`, `native.cpp`, `LauncherActivity.java`, port nativo |
+
+Las dependencias deben apuntar hacia abajo: una escena solicita una acción al coordinador; el caso de uso elige el adaptador de plataforma; el adaptador llama al sistema real. Los servicios no deben depender de nodos visuales.
+
+## Contratos de conexión ya creados
+
+- `LauncherKernel` es un Autoload compartido. Publica cambios de pantalla, estado, solicitudes de acción y eventos de progreso/resultado.
+- `PlatformCapabilities` identifica el sistema y declara explícitamente qué puentes existen. Los puentes Android devuelven `false` hasta que estén implementados; no se presentan como disponibles por anticipado.
+- `launcher.gd` publica la pantalla y el estado actual en `LauncherKernel`. La navegación visual existente ya usa ese coordinador como fuente común de estado.
+
+## Inventario funcional para migración
+
+### PC — asistente de instalación
+
+1. Selección de ISO y validación.
+2. Comprobación de herramientas y dependencias.
+3. Extracción de datos del disco.
+4. Preparación de datos ejecutables.
+5. Compilación.
+6. Autotest.
+7. Instalación desde carpeta de lanzamiento sin herramientas de compilación, usando el extractor nativo.
+8. Selección opcional de ISO europea para idiomas.
+
+El protocolo de `install.py --machine` (`@step`, `@note`, `@ok`, `@skip`, `@fail`, `@missing`, `@stopped`, `@done`) debe conservarse para que la interfaz Godot muestre progreso y errores reales.
+
+### Android — launcher de juego
+
+1. Menús principales y navegación por controles táctiles/teclado.
+2. Biblioteca de instalaciones y selección de instalación activa.
+3. Importación de ISO y extracción nativa con progreso/cancelación.
+4. Lanzamiento de la actividad SDL3 del juego.
+5. Categorías de mods, importación de archivos/carpetas, activación/desactivación y eliminación administrada.
+6. Importación de música y conversión compatible de M4A.
+7. Ajustes del motor y preferencias del launcher.
+8. Diagnósticos, registros e informes.
+
+## Estado honesto de esta etapa
+
+- [x] Inspección de las fuentes reales PC y Android.
+- [x] Definición de capas y contratos comunes.
+- [x] Autoload de coordinación para navegación, acciones y eventos de operación.
+- [x] Detección explícita de plataforma y puentes todavía ausentes.
+- [ ] Migrar cada caso de uso desde la implementación existente, manteniendo su comportamiento.
+- [ ] Implementar adaptador de procesos para el protocolo del instalador PC.
+- [ ] Implementar plugin Godot Android para SAF, JNI, extracción y apertura del juego.
+- [ ] Conectar biblioteca, mods y ajustes a sus datos persistentes reales.
+- [ ] Validar builds y pruebas funcionales en PC y Android.
+
+Esta etapa establece la estructura conectada; no afirma que el launcher completo ya esté portado. No se modifica `main`, `Optimization`, ni el motor del juego.
