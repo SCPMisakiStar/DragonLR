@@ -7,6 +7,8 @@ const TEXT := Color("#f2f4f7")
 const MUTED := Color("#aeb8c7")
 const BUTTON_SCENE: PackedScene = preload("res://components/LauncherButton.tscn")
 const NOTE_SCENE: PackedScene = preload("res://components/LauncherNote.tscn")
+const TOGGLE_SCENE: PackedScene = preload("res://components/LauncherToggle.tscn")
+const SLIDER_ROW_SCENE: PackedScene = preload("res://components/LauncherSliderRow.tscn")
 
 @onready var menu_items: VBoxContainer = $OuterMargin/RootColumn/Body/MenuPanel/MenuMargin/MenuColumn/MenuItems
 @onready var screen_title: Label = $OuterMargin/RootColumn/Body/MenuPanel/MenuMargin/MenuColumn/ScreenTitle
@@ -85,26 +87,20 @@ func _add_action(label: String, action: Callable) -> void:
 	button.pressed.connect(action)
 
 func _add_preview_toggle(label: String, default_value: bool = true) -> void:
-	var toggle := CheckButton.new()
+	var toggle := TOGGLE_SCENE.instantiate() as CheckButton
 	toggle.text = label
 	toggle.button_pressed = bool(preview_settings.get(label, default_value))
-	toggle.add_theme_color_override("font_color", TEXT)
 	content_items.add_child(toggle)
 	toggle.toggled.connect(func(value: bool): preview_settings[label] = value)
 
 func _add_preview_slider(label: String, initial: float, minimum: float, maximum: float, suffix: String = "%") -> void:
-	var row := VBoxContainer.new()
-	row.add_theme_constant_override("separation", 3)
-	var caption := Label.new()
+	var row := SLIDER_ROW_SCENE.instantiate() as VBoxContainer
+	var caption := row.get_node("Caption") as Label
+	var slider := row.get_node("Slider") as HSlider
 	caption.text = "%s: %s%s" % [label, str(int(preview_settings.get(label, initial))), suffix]
-	caption.add_theme_color_override("font_color", TEXT)
-	row.add_child(caption)
-	var slider := HSlider.new()
 	slider.min_value = minimum
 	slider.max_value = maximum
 	slider.value = float(preview_settings.get(label, initial))
-	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(slider)
 	content_items.add_child(row)
 	slider.value_changed.connect(func(value: float):
 		preview_settings[label] = value
