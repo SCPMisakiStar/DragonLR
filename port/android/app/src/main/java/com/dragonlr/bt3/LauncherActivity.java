@@ -1928,7 +1928,7 @@ public class LauncherActivity extends Activity {
     }
 
     private void showSettingsPanel(int category) {
-        if (menuScreen != 4 || category < 1 || category > 7 || currentMenuRoot == null) return;
+        if (menuScreen != 4 || category < 1 || category > 8 || currentMenuRoot == null) return;
         if (activeSidePanel != null) currentMenuRoot.removeView(activeSidePanel);
         activePanel = category;
         FrameLayout panelRoot = new FrameLayout(this);
