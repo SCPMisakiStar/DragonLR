@@ -1,8 +1,6 @@
 package com.dragonlr.bt3;
 
 import android.os.Bundle;
-import android.app.AlertDialog;
-import android.net.Uri;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.os.Build;
@@ -21,14 +19,9 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import org.libsdl.app.SDLActivity;
-import org.json.JSONObject;
-
-import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
 
 /** SDL's activity with the on-screen controller on top (port/android/loader.cpp). */
 public class GameActivity extends SDLActivity {
-    private static final int REQUEST_CONTROLLER_PROFILE = 9104;
     private TouchControls touchControls;
     private LinearLayout touchEditorToolbar;
     private TextView touchEditorVisibilityButton;
@@ -185,7 +178,6 @@ public class GameActivity extends SDLActivity {
                                     touchControls.areControlsEnabled() ? "Ocultar" : "Mostrar");
                         }
                     });
-            addEditorAction(actionButtons, "Importar", () -> openControllerProfilePicker());
             addEditorAction(actionButtons, "Reset", () -> {
                 touchControls.resetLayout();
                 Toast.makeText(this, "Distribución táctil restaurada.", Toast.LENGTH_SHORT).show();
@@ -293,66 +285,6 @@ public class GameActivity extends SDLActivity {
         params.setMargins(dp(1), 0, dp(1), 0);
         row.addView(button, params);
         return button;
-    }
-
-    private void openControllerProfilePicker() {
-        Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        picker.addCategory(Intent.CATEGORY_OPENABLE);
-        picker.setType("application/json");
-        picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        try {
-            startActivityForResult(picker, REQUEST_CONTROLLER_PROFILE);
-        } catch (Exception error) {
-            Toast.makeText(this, "No se pudo abrir el selector de perfiles.", Toast.LENGTH_LONG).show();
-        }
-    }
-
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != REQUEST_CONTROLLER_PROFILE || resultCode != RESULT_OK || data == null) return;
-        Uri uri = data.getData();
-        if (uri == null) return;
-        try (InputStream input = getContentResolver().openInputStream(uri);
-             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-            if (input == null) throw new IllegalStateException("Archivo no disponible");
-            byte[] buffer = new byte[4096];
-            int count;
-            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-            JSONObject root = new JSONObject(output.toString("UTF-8"));
-            JSONObject profiles = root.optJSONObject("profiles");
-            if (profiles == null || profiles.length() == 0) {
-                Toast.makeText(this, "El archivo no contiene perfiles válidos.", Toast.LENGTH_LONG).show();
-                return;
-            }
-            String[] names = new String[profiles.length()];
-            org.json.JSONArray layouts = new org.json.JSONArray();
-            java.util.Iterator<String> keys = profiles.keys();
-            int index = 0;
-            while (keys.hasNext()) {
-                String name = keys.next();
-                names[index++] = name;
-                layouts.put(profiles.optJSONArray(name));
-            }
-            new AlertDialog.Builder(this)
-                    .setTitle("Seleccionar perfil")
-                    .setItems(names, (dialog, which) -> {
-                        org.json.JSONArray layout = layouts.optJSONArray(which);
-                        if (layout == null || touchControls == null) {
-                            Toast.makeText(this, "El perfil está vacío o dañado.", Toast.LENGTH_LONG).show();
-                            return;
-                        }
-                        boolean complete = touchControls.applyProfileJson(layout.toString(), true);
-                        Toast.makeText(this, complete
-                                ? "Perfil aplicado y guardado."
-                                : "Perfil aplicado; algunos controles no tienen acción compatible.",
-                                Toast.LENGTH_LONG).show();
-                    })
-                    .setNegativeButton("Cancelar", null)
-                    .show();
-        } catch (Exception error) {
-            Toast.makeText(this, "No se pudo importar el perfil JSON.", Toast.LENGTH_LONG).show();
-        }
     }
 
     private void closeTouchEditor() {
