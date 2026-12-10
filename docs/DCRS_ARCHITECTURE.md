@@ -177,3 +177,12 @@ The exact damage policy for the three follow-up strikes remains unspecified. Do 
 - Repository integration research: in progress.
 - Runtime implementation: not yet started. The source build uses a fixed matching-code segment layout; adding a C module requires a verified link/injection strategy rather than simply adding a source file or changing the battle loop.
 - First runtime milestone: isolated DCRS controller/state machine and deterministic shared-sequence QTE logic, with no stage handoff or Sky rendering until their separate dependencies are validated.
+
+### QTE input integration findings
+
+- `BtlChars_UpdateInput()` runs before `BtlChars_UpdateMain()` and calls `BtlInput_Update()` for each fighter. This is the frame stage where remapped, replay-aware per-fighter button state becomes available.
+- `BtlCharInput` exposes `pressed` (newly pressed battle-button bits) and `held`. The battle-button bits already account for the user's key configuration; DCRS should consume this normalized input rather than raw pad bits.
+- CPU fighters use the injected-input path, which is also converted into the same `BtlCharInput` record. This offers one consistent input representation for human and CPU participants.
+- `BtlInput_IsPressed(chr, mask)` is already used by the fighter manager and may be a safer accessor than reading structure fields directly; its exact semantics and callable signature must be confirmed before use.
+- The shared QTE sequence should map to normalized battle actions, not hard-coded physical controller labels, so customized controls remain valid.
+- This identifies a candidate input observation point, not a finished integration. Input must be captured before cinematic control changes or freezes can make normal fighter input neutral/stale. The eventual controller must define whether the QTE runs through the ordinary per-frame input pipeline or a dedicated raw-input capture path.
