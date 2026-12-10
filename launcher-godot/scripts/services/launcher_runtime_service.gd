@@ -193,7 +193,7 @@ func launch_game() -> bool:
 		return false
 	var play_path := str(state.get("play_path", ""))
 	if OS.get_name() in ["Linux", "macOS"] and play_path.ends_with(".sh"):
-		var unix_pid := OS.create_process("sh", PackedStringArray([play_path]))
+		var unix_pid := OS.create_process("/bin/sh", PackedStringArray([play_path]))
 		if unix_pid >= 0:
 			operation_status.emit("DragonLR se está iniciando.", true)
 			return true
