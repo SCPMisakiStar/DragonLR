@@ -1564,6 +1564,14 @@ static void video_tab(PortVideo &v) {
         }
         ImGui::TextWrapped("Active GPU: %s", sGpuName);
     }
+    {
+        bool vuStrips = Port_Setting("gpu_vu_strips", 1) != 0;
+        if (ImGui::Checkbox("Native VU0 triangle strips (experimental)", &vuStrips)) {
+            Port_SettingSave("gpu_vu_strips", vuStrips ? 1 : 0);
+            Port_SettingsWrite();
+        }
+        ImGui::SetItemTooltip("Submits ordinary VU0 model strips directly instead of expanding them into triangle indices. Debris keeps the original indexed path. Takes effect after restarting the game; turn it off if you notice any visual difference.");
+    }
     }
     if (sPage == 3) {
     {
