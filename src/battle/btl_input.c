@@ -330,6 +330,7 @@ u32 BtlInput_MergeStick(BtlInputChr *chr, u32 buttons, u8 *stick) {
 u32 BtlInput_BuildCommands(BtlInputChr *chr, u32 held, u32 prev) {
     BtlCharInput *in = &chr->input;
     u32 cmd = 0;
+    u32 rawHeld = held;
     u32 rawPressed = held & ~prev;
     u32 released;
     u32 pressed;
