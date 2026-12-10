@@ -1,0 +1,27 @@
+plugins {
+    id 'com.android.library'
+}
+
+android {
+    namespace 'com.dragonlr.godot'
+    compileSdk 35
+    defaultConfig {
+        minSdk 29
+        consumerProguardFiles 'consumer-rules.pro'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+def godotAndroidLibrary = providers.gradleProperty('godotAndroidLibrary')
+    .orElse(providers.environmentVariable('GODOT_ANDROID_LIBRARY')).orNull
+if (godotAndroidLibrary == null || !file(godotAndroidLibrary).isFile()) {
+    throw new GradleException('Set -PgodotAndroidLibrary=/path/to/godot-lib.release.aar from the matching Godot 4.3 export template.')
+}
+
+dependencies {
+    compileOnly files(godotAndroidLibrary)
+    implementation 'androidx.annotation:annotation:1.9.1'
+}
