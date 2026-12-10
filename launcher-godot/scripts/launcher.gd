@@ -9,6 +9,12 @@ const BUTTON_SCENE: PackedScene = preload("res://components/LauncherButton.tscn"
 const NOTE_SCENE: PackedScene = preload("res://components/LauncherNote.tscn")
 const TOGGLE_SCENE: PackedScene = preload("res://components/LauncherToggle.tscn")
 const SLIDER_ROW_SCENE: PackedScene = preload("res://components/LauncherSliderRow.tscn")
+const HOME_SCREEN: PackedScene = preload("res://screens/HomeScreen.tscn")
+const GAME_SCREEN: PackedScene = preload("res://screens/GameScreen.tscn")
+const START_SCREEN: PackedScene = preload("res://screens/StartScreen.tscn")
+const MODS_SCREEN: PackedScene = preload("res://screens/ModsScreen.tscn")
+const OPTIONS_SCREEN: PackedScene = preload("res://screens/OptionsScreen.tscn")
+const ADVANCED_SCREEN: PackedScene = preload("res://screens/AdvancedScreen.tscn")
 
 @onready var menu_items: VBoxContainer = $OuterMargin/RootColumn/Body/MenuPanel/MenuMargin/MenuColumn/MenuItems
 @onready var screen_title: Label = $OuterMargin/RootColumn/Body/MenuPanel/MenuMargin/MenuColumn/ScreenTitle
@@ -50,6 +56,9 @@ func _apply_theme() -> void:
 func _clear(container: Node) -> void:
 	for child in container.get_children():
 		child.queue_free()
+
+func _mount_screen(scene: PackedScene) -> void:
+	content_items.add_child(scene.instantiate())
 
 func _set_screen(title: String, description: String, status: String = "VISTA PREVIA · FUNCIONES NATIVAS AÚN NO CONECTADAS") -> void:
 	screen_title.text = title.to_upper()
@@ -112,9 +121,7 @@ func _show_home() -> void:
 	_set_screen("Inicio", "Selecciona el juego que deseas preparar. Esta versión Godot funciona como aplicación independiente.")
 	_add_menu("Budokai Tenkaichi 3", _show_game_menu)
 	_add_menu("Budokai 3 HD (Beta)", func(): _show_message("No disponible", "Esta opción todavía no está habilitada en la versión de referencia."), false)
-	_add_note("DRAGONLR", true)
-	_add_note("Launcher independiente · Godot 4")
-	_add_note("La interfaz se puede editar visualmente desde Main.tscn y ejecutar con F6/F5 en el editor.")
+	_mount_screen(HOME_SCREEN)
 	back_button.visible = false
 
 func _show_game_menu() -> void:
@@ -127,8 +134,7 @@ func _show_game_menu() -> void:
 	_add_menu("Opciones", _show_settings_menu)
 	_add_menu("Avanzado", _show_advanced_menu)
 	_add_menu("Registro de actualización", func(): _show_message("Registro de actualización", "Aquí se mostrará el historial de versiones del launcher y del port."))
-	_add_note("Estado: launcher visual en Godot", true)
-	_add_note("La selección de ISO, extracción nativa y apertura del juego se conectarán en una fase posterior.")
+	_mount_screen(GAME_SCREEN)
 	back_button.visible = true
 
 func _show_start_menu() -> void:
@@ -139,7 +145,7 @@ func _show_start_menu() -> void:
 	_add_menu("Jugar", func(): _show_message("Jugar", "La apertura del juego se conectará cuando exista el puente Android hacia la actividad del port."))
 	_add_menu("Biblioteca", _show_library)
 	_add_menu("Misc", _show_misc)
-	_add_note("La biblioteca se mostrará aquí cuando conectemos el acceso a los archivos de Android.", true)
+	_mount_screen(START_SCREEN)
 
 func _show_library() -> void:
 	_show_section("Biblioteca", "Tus instalaciones de Budokai Tenkaichi 3 aparecerán aquí.")
@@ -160,7 +166,7 @@ func _show_mods_menu() -> void:
 	var sections := ["Mods Lua", "Texturas", "Modelos", "Voces", "Escenarios", "Músicas", "Personajes", "Extra"]
 	for section in sections:
 		_add_menu(section, func(): _show_mod_section(section))
-	_add_note("Los paneles de categorías ya son navegables. La importación real requiere el puente Android.", true)
+	_mount_screen(MODS_SCREEN)
 
 func _show_mod_section(section: String) -> void:
 	_show_section(section, "Administración de contenido de la categoría %s." % section)
@@ -189,6 +195,7 @@ func _show_settings_menu() -> void:
 		history.append(current_screen)
 	current_screen = "settings"
 	_set_screen("Opciones", "Preferencias del juego. Estos controles cambian únicamente la vista previa local.")
+	_mount_screen(OPTIONS_SCREEN)
 	var categories := ["Pantalla", "Efectos", "Sonido", "Controles", "Rendimiento", "Interfaz", "Idioma"]
 	for category in categories:
 		_add_menu(category, func(): _show_settings_section(category))
@@ -234,7 +241,7 @@ func _show_advanced_menu() -> void:
 	_add_menu("Info", func(): _show_section("Info", "Información del launcher Godot y del port DragonLR."))
 	_add_menu("Debug", _show_debug)
 	_add_menu("Historial", func(): _show_section("Historial", "Los registros de sesión aparecerán aquí al conectar DiagnosticsManager."))
-	_add_note("Las herramientas de diagnóstico nativas todavía no están conectadas.")
+	_mount_screen(ADVANCED_SCREEN)
 
 func _show_debug() -> void:
 	_show_section("Debug", "Información de diagnóstico de la aplicación.")
