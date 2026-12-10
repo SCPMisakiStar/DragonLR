@@ -1252,7 +1252,9 @@ static void frame_end(void) {
         set_textures((GLuint)d->tex, d->sampler, sDateCopy, 6, 0, 6);
         if (d->blendc != lastBlendc) { glBlendColor(d->blendc, d->blendc, d->blendc, d->blendc); lastBlendc = d->blendc; }
         set_scissor(d->scissor);
-        if (d->vu) {
+        if (d->vu && sPipes[d->pipeline].topo == 2) {
+            glDrawArrays(GL_TRIANGLE_STRIP, (GLint)d->first, (GLsizei)d->count);
+        } else if (d->vu) {
             glDrawElements(GL_TRIANGLES, (GLsizei)d->count, sVuIndex16 ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT,
                            (const void *)(uintptr_t)(d->first * (sVuIndex16 ? sizeof(uint16_t) : sizeof(uint32_t))));
         } else {
