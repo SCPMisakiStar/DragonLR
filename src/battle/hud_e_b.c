@@ -813,6 +813,18 @@ void HudPrompt_UpdateCommand(HudENode *node) {
         HudSprite_Move(&glow[i], x, 0);
         HudSprite_Move(&ghost[i], x, 0);
         HudSprite_Move(&ghostGlow[i], x, 0);
+#ifdef PORT
+        /* In Modern gameplay, place the Boost command row just inside the skill panel's inner edge:
+           side 0 starts to its right; side 1 ends to its left. Move every layer together so the
+           icon row, its glow and the accepted-command copies stay aligned. */
+        if (Port_GameplayModern()) {
+            s32 boostX = HUD_SCR(gHudPrompt->side) != 0 ? -132 : 200;
+            HudSprite_Move(&icon[i], boostX, 0);
+            HudSprite_Move(&glow[i], boostX, 0);
+            HudSprite_Move(&ghost[i], boostX, 0);
+            HudSprite_Move(&ghostGlow[i], boostX, 0);
+        }
+#endif
         if (i < count - 1) {
             x += icon[i].pos[1] - icon[i].pos[0];
         }
@@ -1120,16 +1132,10 @@ void HudPrompt_DrawNames(void) {
         }
         if (idx >= 0) {
 #ifdef PORT
-            /* Modern gameplay keeps the command icons, but hides the technique name beneath the HUD. */
-            if (!Port_GameplayModern()) {
-                Port_GsMarker(HUD_SCR(i) ? PORT_2D_RIGHT : PORT_2D_LEFT);
-                BtlMenu_SetScript2(BtlCtrl_GetObj(i)->unkBC);
-                BtlText_DrawEntryName(pos->x, pos->y, idx, HUD_SCR(i), alpha);
-            }
-#else
+            Port_GsMarker(HUD_SCR(i) ? PORT_2D_RIGHT : PORT_2D_LEFT);
+#endif
             BtlMenu_SetScript2(BtlCtrl_GetObj(i)->unkBC);
             BtlText_DrawEntryName(pos->x, pos->y, idx, HUD_SCR(i), alpha);
-#endif
         }
     }
 }
@@ -1232,12 +1238,8 @@ void HudPrompt_Init(HudENode **out, HudERes *res) {
 
     node = &gHudPrompt->node[HUD_PROMPT_NODE_COMMAND];
     node->x = 60;
-#ifdef PORT
-    /* Keep the technique Boost command row above the modern skill panel. */
-    node->y = Port_GameplayModern() ? 294 : 400;
-#else
+/* The command row sits on the same bottom baseline as the modern skill panel. */
     node->y = 400;
-#endif
     node->sprCount = rowCount;
     node->sprList = Heap_Alloc(8 * sizeof(HudESprite *), 0x20, 0, 2);
     memset(node->sprList, 0, node->sprCount * sizeof(HudESprite *));
