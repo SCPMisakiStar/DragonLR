@@ -1,0 +1,57 @@
+name: Launcher Android compile check
+
+on:
+  push:
+    branches:
+      - launcher-godot
+    paths:
+      - "launcher-godot/**"
+      - "port/android/**"
+      - ".github/workflows/launcher-android-check.yml"
+  pull_request:
+    paths:
+      - "launcher-godot/**"
+      - "port/android/**"
+      - ".github/workflows/launcher-android-check.yml"
+  workflow_dispatch:
+
+jobs:
+  android-debug:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Native build tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q llvm-20 llvm-20-dev clang-20 lld-20 glslang-tools ninja-build
+          python3 -m pip install --break-system-packages libclang
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Android NDK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Build native game libraries
+        run: bash port/android/build.sh
+
+      - name: Compile Android debug APK
+        run: gradle -p port/android assembleDebug --no-daemon --max-workers=2
+
+      - name: Verify packaged runtime and default controller theme
+        run: |
+          APK=port/android/app/build/outputs/apk/debug/app-debug.apk
+          test -f "$APK"
+          unzip -l "$APK" | grep -E "lib/arm64-v8a/lib(main|bt3|SDL3)\\.so"
+          unzip -l "$APK" | grep "assets/controller_theme.json"
