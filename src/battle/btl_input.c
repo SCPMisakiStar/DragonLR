@@ -540,15 +540,22 @@ u32 BtlInput_BuildCommands(BtlInputChr *chr, u32 held, u32 prev) {
 #ifdef PORT
 static s32 BtlInput_HandleModernTeamSelector(BtlInputChr *chr, u32 rawHeld, u32 *buttons, u32 *prevButtons) {
     BtlMemberChr *member = (BtlMemberChr *)chr;
-    const u32 selectorMask = BTLB_GUARD | BTLB_DASH | BTLB_BLAST | BTLB_RUSH |
-                             BTLB_ASCEND | BTLB_DESCEND | BTLB_LOCKON |
-                             BTLB_ANY_FACE | BTLB_BLAST2 |
-                             BTLB_CIRCLE | BTLB_CROSS | BTLB_TRIANGLE | BTLB_SQUARE;
+    u32 selectorMask = BTLB_GUARD | BTLB_DASH | BTLB_BLAST | BTLB_RUSH |
+                        BTLB_ASCEND | BTLB_DESCEND | BTLB_LOCKON |
+                        BTLB_ANY_FACE | BTLB_BLAST2 | BTLB_ASCEND_TAP2 | BTLB_DESCEND_TAP2 |
+                        BTLB_CIRCLE | BTLB_CROSS | BTLB_TRIANGLE | BTLB_SQUARE;
     u32 physicalPressed;
     s32 pad = chr->pad;
     s32 reserve = 0;
     s32 selected = -1;
     s32 i;
+
+    /* Also suppress whichever logical actions the user's key config maps to physical L1/R2. */
+    for (i = 0; i < BTL_BUTTON_BITS; i++) {
+        if (chr->input.mask[i] & (PAD_L1 | PAD_R2)) {
+            selectorMask |= 1u << i;
+        }
+    }
 
     if (!Port_GameplayModern() || pad < 0 || pad >= 2 ||
         (rawHeld & (PAD_L1 | PAD_R2)) != (PAD_L1 | PAD_R2) ||
