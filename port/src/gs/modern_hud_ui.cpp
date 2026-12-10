@@ -260,6 +260,23 @@ bool ModernHud_Active(void) {
 
 
 
+static void team_text(ImDrawList *dl, ImVec2 at, const char *text, float px, ImU32 colour, bool rightAlign) {
+    ImFont *font = game_font();
+    if (font == NULL || !sWarm || text == NULL || text[0] == '\0' || px <= 0.0f) return;
+    const float base = base_for(px);
+    const ImVec2 measured = font->CalcTextSizeA(base, FLT_MAX, 0.0f, text);
+    const float scale = px / base;
+    if (rightAlign) at.x -= measured.x * scale;
+    const int first = dl->VtxBuffer.Size;
+    dl->AddText(font, base, at, colour, text);
+    if (scale != 1.0f) {
+        for (int i = first; i < dl->VtxBuffer.Size; i++) {
+            dl->VtxBuffer[i].pos.x = at.x + (dl->VtxBuffer[i].pos.x - at.x) * scale;
+            dl->VtxBuffer[i].pos.y = at.y + (dl->VtxBuffer[i].pos.y - at.y) * scale;
+        }
+    }
+}
+
 static void team_capsule(ImDrawList *dl, ImVec2 center, float length, float thickness, float fraction,
                          float angle, float u, bool defeated) {
     fraction = fraction < 0.0f ? 0.0f : fraction > 1.0f ? 1.0f : fraction;
