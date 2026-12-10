@@ -166,7 +166,12 @@ text = "ELIMINAR"
 [node name="CopyProfile" type="Button" parent="Margin/Root/Footer"]
 custom_minimum_size = Vector2(130, 40)
 layout_mode = 2
-text = "COPIAR JSON"
+text = "COPIAR TEMA"
+
+[node name="ExportTheme" type="Button" parent="Margin/Root/Footer"]
+custom_minimum_size = Vector2(130, 40)
+layout_mode = 2
+text = "EXPORTAR TEMA"
 
 [node name="SaveProfile" type="Button" parent="Margin/Root/Footer"]
 custom_minimum_size = Vector2(150, 40)
