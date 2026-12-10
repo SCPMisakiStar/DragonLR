@@ -27,7 +27,7 @@ public final class DragonLRAndroidPlugin extends GodotPlugin {
     @NonNull @Override public String getPluginName() { return "DragonLRAndroid"; }
 
     @NonNull @Override public List<String> getPluginMethods() {
-        return Arrays.asList("isReady", "writeControllerTheme", "getLibraryEntries", "isInstallReady", "launchGame");
+        return Arrays.asList("isReady", "writeControllerTheme", "getLibraryEntries", "getSelectedFolder", "isInstallReady", "launchGame");
     }
 
     @UsedByGodot public boolean isReady() {
@@ -71,6 +71,13 @@ public final class DragonLRAndroidPlugin extends GodotPlugin {
         if (activity == null) return "[]";
         return activity.getSharedPreferences("dragonlr_iso_library", Context.MODE_PRIVATE)
             .getString("entries", "[]");
+    }
+
+    @UsedByGodot public String getSelectedFolder() {
+        Activity activity = getActivity();
+        if (activity == null) return "";
+        return activity.getSharedPreferences("dragonlr_iso_library", Context.MODE_PRIVATE)
+            .getString("selected_folder", "");
     }
 
     @UsedByGodot public boolean isInstallReady(String folder) {
