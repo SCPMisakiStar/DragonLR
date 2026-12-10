@@ -97,6 +97,8 @@ func _read_pairs(path: String) -> Dictionary:
 	return values
 
 func get_engine_settings() -> Dictionary:
+	if OS.get_name() == "Android":
+		return AndroidBridge.get_android_settings()
 	if not can_use_desktop_files():
 		return {}
 	return _read_pairs(get_settings_path())
@@ -111,6 +113,14 @@ func get_setting_int(key: String, fallback: int = 0) -> int:
 	return int(raw)
 
 func save_engine_setting(key: String, value: int) -> bool:
+	if OS.get_name() == "Android":
+		var saved := AndroidBridge.save_android_preference(key, value) if key.begins_with("touch_") or key == "language_prompt_always" else AndroidBridge.save_engine_setting(key, value)
+		if saved:
+			data_changed.emit("settings")
+			operation_status.emit("Ajuste guardado para el próximo inicio.", true)
+		else:
+			operation_status.emit("No se pudo guardar el ajuste Android.", false)
+		return saved
 	if not can_use_desktop_files() or key.is_empty() or not key.is_valid_identifier():
 		operation_status.emit("No se pueden guardar ajustes nativos en esta plataforma.", false)
 		return false
@@ -119,6 +129,12 @@ func save_engine_setting(key: String, value: int) -> bool:
 	return _write_pairs(get_settings_path(), values)
 
 func save_engine_text_setting(key: String, value: String) -> bool:
+	if OS.get_name() == "Android":
+		var saved := AndroidBridge.save_engine_text_setting(key, value)
+		if saved:
+			data_changed.emit("settings")
+			operation_status.emit("Ajuste guardado para el próximo inicio.", true)
+		return saved
 	if not can_use_desktop_files() or key.is_empty() or not key.is_valid_identifier():
 		return false
 	var clean := value.replace('"', "'").replace("\n", " ").replace("\r", " ")
