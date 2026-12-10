@@ -196,27 +196,111 @@ func _show_mods_menu() -> void:
 		_add_menu(section, func(): _show_mod_section(section))
 	_mount_screen(MODS_SCREEN)
 
+func _mod_section_id(section: String) -> int:
+	var ids := {"Mods Lua": 1, "Texturas": 2, "Modelos": 3, "Voces": 4, "Escenarios": 5, "Músicas": 6, "Personajes": 7, "Extra": 8}
+	return int(ids.get(section, 0))
+
 func _show_mod_section(section: String) -> void:
-	_show_section(section, "Administración de contenido de la categoría %s." % section)
-	_add_note("Carpeta de destino prevista: gamedata/mods")
-	match section:
-		"Mods Lua":
-			_add_note("Formato esperado: archivos .lua y carpetas de mods con mod.lua.")
-		"Texturas":
-			_add_note("Se esperan recursos binarios compatibles con el cargador nativo; PNG/JPG no se convierten automáticamente.")
-		"Modelos", "Personajes":
-			_add_note("Los recursos deben respetar los formatos y manifiestos admitidos por DragonLR.")
-		"Voces":
-			_add_note("Se requieren recursos de audio compatibles con las rutas del juego.")
-		"Escenarios":
-			_add_note("Formatos previstos: .unk y manifiesto maps.txt.")
-		"Músicas":
-			_add_note("Formatos previstos: MP3, WAV, FLAC, ADX y M4A.")
-		"Extra":
-			_add_note("Módulos adicionales y herramientas opcionales.")
-			_add_action("DRAGON ENVIRONMENT", func(): _show_message("Dragon Environment", "El listado de versiones, descarga y verificación SHA-1 se conectarán después."))
-	_add_action("AÑADIR ARCHIVO(S)", func(): _show_message("Importar archivos", "Pendiente: ACTION_OPEN_DOCUMENT de Android y copia segura a la carpeta de mods."))
-	_add_action("AÑADIR CARPETA COMPLETA", func(): _show_message("Importar carpeta", "Pendiente: ACTION_OPEN_DOCUMENT_TREE y permisos persistentes de Android."))
+	_show_section(section, "Contenido detectado en las carpetas reales del juego. Los cambios se guardan en disco.")
+	var section_id := _mod_section_id(section)
+	if not LauncherRuntimeService.can_use_desktop_files():
+		_add_note("El administrador Android original usa SAF, getExternalFilesDir y rutas privadas. Esta interfaz Godot todavía no tiene ese puente; no se mostrarán archivos inventados.", true)
+		return
+	_add_note("Raíz: " + LauncherRuntimeService.get_game_root())
+	if section_id == 1:
+		var lua_mods := LauncherRuntimeService.get_lua_mods()
+		_add_note("Carpeta: mods/ · Estado: bt3_mods.txt")
+		if lua_mods.is_empty():
+			_add_note("No se encontraron carpetas que contengan mod.lua.")
+		for item in lua_mods:
+			var mod_name := str(item.get("name", ""))
+			var enabled := bool(item.get("enabled", false))
+			_add_mod_row(mod_name, "ACTIVADO" if enabled else "DESACTIVADO", "DESACTIVAR" if enabled else "ACTIVAR",
+				func():
+					LauncherRuntimeService.set_lua_mod_enabled(mod_name, not enabled)
+					_show_mod_section(section),
+				func(): _confirm_delete_mod(section_id, mod_name, section))
+	else:
+		var files := LauncherRuntimeService.get_managed_mod_files(section_id)
+		_add_note("Archivos activos y desactivados · máximo 100 elementos mostrados.")
+		if files.is_empty():
+			_add_note("No se encontraron archivos administrados en esta categoría.")
+		for item in files:
+			var relative := str(item.get("relative", ""))
+			var enabled := bool(item.get("enabled", true))
+			_add_mod_row(relative, "ACTIVO" if enabled else "DESACTIVADO", "DESACTIVAR" if enabled else "ACTIVAR",
+				func():
+					LauncherRuntimeService.toggle_managed_mod_file(section_id, relative)
+					_show_mod_section(section),
+				func(): _confirm_delete_mod(section_id, relative, section))
+	_add_action("AÑADIR ARCHIVO", func(): _open_mod_file_dialog(section, section_id))
+	_add_action("AÑADIR CARPETA COMPLETA", func(): _open_mod_folder_dialog(section, section_id))
+	if section_id == 8:
+		_add_note("El descargador/verificador de Dragon Environment es un servicio Android separado y todavía no se ha migrado.")
+
+func _add_mod_row(item_name: String, state: String, action_text: String, on_action: Callable, on_delete: Callable) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var title := Label.new()
+	title.text = item_name + " · " + state
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	row.add_child(title)
+	var toggle := Button.new()
+	toggle.text = action_text
+	toggle.custom_minimum_size = Vector2(105, 44)
+	toggle.pressed.connect(on_action)
+	row.add_child(toggle)
+	var remove := Button.new()
+	remove.text = "ELIMINAR"
+	remove.custom_minimum_size = Vector2(95, 44)
+	remove.pressed.connect(on_delete)
+	row.add_child(remove)
+	content_items.add_child(row)
+
+func _confirm_delete_mod(section_id: int, item_name: String, section: String) -> void:
+	var dialog := ConfirmationDialog.new()
+	dialog.title = "Eliminar contenido"
+	dialog.dialog_text = "¿Eliminar definitivamente %s? Esta acción no se puede deshacer." % item_name
+	dialog.ok_button_text = "ELIMINAR"
+	dialog.confirmed.connect(func():
+		if section_id == 1:
+			LauncherRuntimeService.delete_lua_mod(item_name)
+		else:
+			LauncherRuntimeService.delete_managed_mod_file(section_id, item_name)
+		_show_mod_section(section)
+	)
+	add_child(dialog)
+	dialog.popup_centered()
+
+func _open_mod_file_dialog(section: String, section_id: int) -> void:
+	var dialog := FileDialog.new()
+	dialog.title = "Seleccionar archivo para " + section
+	dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	dialog.access = FileDialog.ACCESS_FILESYSTEM
+	match section_id:
+		1: dialog.add_filter("*.lua", "Scripts Lua")
+		5: dialog.add_filter("*.unk,*.txt", "Escenarios y maps.txt")
+		6: dialog.add_filter("*.mp3,*.wav,*.flac,*.adx,*.m4a,*.ogg", "Audio")
+		7: dialog.add_filter("*.pak", "Paquetes de personajes")
+	dialog.file_selected.connect(func(path: String):
+		LauncherRuntimeService.import_mod_file(path, section_id)
+		_show_mod_section(section)
+	)
+	add_child(dialog)
+	dialog.popup_centered_ratio(0.85)
+
+func _open_mod_folder_dialog(section: String, section_id: int) -> void:
+	var dialog := FileDialog.new()
+	dialog.title = "Seleccionar carpeta para " + section
+	dialog.file_mode = FileDialog.FILE_MODE_OPEN_DIR
+	dialog.access = FileDialog.ACCESS_FILESYSTEM
+	dialog.dir_selected.connect(func(path: String):
+		LauncherRuntimeService.import_mod_folder(path, section_id)
+		_show_mod_section(section)
+	)
+	add_child(dialog)
+	dialog.popup_centered_ratio(0.85)
 
 func _show_settings_menu() -> void:
 	if not _suppress_history:
