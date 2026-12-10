@@ -72,6 +72,7 @@ typedef struct BtlCtlRoster {
 } BtlCtlRoster; /* 0x280 */
 
 BtlChangeReq *BtlChange_Alloc(void);
+s32 BtlChange_CanQueue(s32 count);
 BtlChangeReq *BtlChange_Pop(void);
 void BtlChange_Reset(void);
 void BtlChange_Update(void);
