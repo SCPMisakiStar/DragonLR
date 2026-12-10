@@ -162,6 +162,7 @@ func _show_install_wizard() -> void:
 
 func _show_library() -> void:
 	_show_section("Biblioteca", "Estado de la instalación que utiliza el launcher.")
+	LauncherKernel.dispatch_action("library.refresh", {})
 	var state := LauncherRuntimeService.get_library_state()
 	_add_note(str(state.get("message", "No se pudo consultar la biblioteca.")), true)
 	if state.get("available", false):
@@ -171,8 +172,8 @@ func _show_library() -> void:
 			_add_action("INICIAR JUEGO", _launch_selected_game)
 		else:
 			_add_action("ABRIR ASISTENTE DE INSTALACIÓN", _show_install_wizard)
-		_add_action("ABRIR CARPETA DEL JUEGO", func(): LauncherRuntimeService.open_game_folder())
-		_add_action("ABRIR REGISTRO DE INSTALACIÓN", func(): LauncherRuntimeService.open_install_log())
+		_add_action("ABRIR CARPETA DEL JUEGO", func(): LauncherKernel.dispatch_action("system.open_folder", {}))
+		_add_action("ABRIR REGISTRO DE INSTALACIÓN", func(): LauncherKernel.dispatch_action("system.open_log", {}))
 	else:
 		_add_note("En Android, la biblioteca original usa SharedPreferences, almacenamiento privado y el extractor JNI. Falta conectar ese puente a Godot.")
 		_add_action("VOLVER AL ASISTENTE DE INSTALACIÓN", _show_install_wizard)
@@ -182,8 +183,8 @@ func _launch_selected_game() -> void:
 
 func _show_misc() -> void:
 	_show_section("Misc", "Accesos a las carpetas y registros reales de DragonLR.")
-	_add_action("ABRIR CARPETA DE DATOS", func(): LauncherRuntimeService.open_data_folder())
-	_add_action("ABRIR REGISTRO install.log", func(): LauncherRuntimeService.open_install_log())
+	_add_action("ABRIR CARPETA DE DATOS", func(): LauncherKernel.dispatch_action("system.open_folder", {}))
+	_add_action("ABRIR REGISTRO install.log", func(): LauncherKernel.dispatch_action("system.open_log", {}))
 	_add_note("La carpeta abierta corresponde a la raíz detectada del proyecto o instalación.")
 
 func _show_mods_menu() -> void:
@@ -217,7 +218,7 @@ func _show_mod_section(section: String) -> void:
 			var enabled := bool(item.get("enabled", false))
 			_add_mod_row(mod_name, "ACTIVADO" if enabled else "DESACTIVADO", "DESACTIVAR" if enabled else "ACTIVAR",
 				func():
-					LauncherRuntimeService.set_lua_mod_enabled(mod_name, not enabled)
+					LauncherKernel.dispatch_action("mods.toggle_lua", {"name": mod_name, "enabled": not enabled})
 					_show_mod_section(section),
 				func(): _confirm_delete_mod(section_id, mod_name, section))
 	else:
@@ -230,7 +231,7 @@ func _show_mod_section(section: String) -> void:
 			var enabled := bool(item.get("enabled", true))
 			_add_mod_row(relative, "ACTIVO" if enabled else "DESACTIVADO", "DESACTIVAR" if enabled else "ACTIVAR",
 				func():
-					LauncherRuntimeService.toggle_managed_mod_file(section_id, relative)
+					LauncherKernel.dispatch_action("mods.toggle_file", {"section": section_id, "relative": relative})
 					_show_mod_section(section),
 				func(): _confirm_delete_mod(section_id, relative, section))
 	_add_action("AÑADIR ARCHIVO", func(): _open_mod_file_dialog(section, section_id))
@@ -265,9 +266,9 @@ func _confirm_delete_mod(section_id: int, item_name: String, section: String) ->
 	dialog.ok_button_text = "ELIMINAR"
 	dialog.confirmed.connect(func():
 		if section_id == 1:
-			LauncherRuntimeService.delete_lua_mod(item_name)
+			LauncherKernel.dispatch_action("mods.delete_lua", {"name": item_name})
 		else:
-			LauncherRuntimeService.delete_managed_mod_file(section_id, item_name)
+			LauncherKernel.dispatch_action("mods.delete_file", {"section": section_id, "relative": item_name})
 		_show_mod_section(section)
 	)
 	add_child(dialog)
@@ -284,7 +285,7 @@ func _open_mod_file_dialog(section: String, section_id: int) -> void:
 		6: dialog.add_filter("*.mp3,*.wav,*.flac,*.adx,*.m4a,*.ogg", "Audio")
 		7: dialog.add_filter("*.pak", "Paquetes de personajes")
 	dialog.file_selected.connect(func(path: String):
-		LauncherRuntimeService.import_mod_file(path, section_id)
+		LauncherKernel.dispatch_action("mods.import_file", {"path": path, "section": section_id})
 		_show_mod_section(section)
 	)
 	add_child(dialog)
@@ -296,7 +297,7 @@ func _open_mod_folder_dialog(section: String, section_id: int) -> void:
 	dialog.file_mode = FileDialog.FILE_MODE_OPEN_DIR
 	dialog.access = FileDialog.ACCESS_FILESYSTEM
 	dialog.dir_selected.connect(func(path: String):
-		LauncherRuntimeService.import_mod_folder(path, section_id)
+		LauncherKernel.dispatch_action("mods.import_folder", {"path": path, "section": section_id})
 		_show_mod_section(section)
 	)
 	add_child(dialog)
@@ -373,10 +374,10 @@ func _add_engine_slider(label: String, key: String, minimum: int, maximum: int, 
 		var selected := int(round(value))
 		caption.text = "%s: %d%s" % [label, selected, suffix]
 		if quarter_scale:
-			LauncherRuntimeService.save_engine_setting("scale_q", selected)
-			LauncherRuntimeService.save_engine_setting("scale", maxi(1, int(selected / 4)))
+			LauncherKernel.dispatch_action("settings.save", {"key": "scale_q", "value": selected})
+			LauncherKernel.dispatch_action("settings.save", {"key": "scale", "value": maxi(1, int(selected / 4))})
 		else:
-			LauncherRuntimeService.save_engine_setting(key, selected)
+			LauncherKernel.dispatch_action("settings.save", {"key": key, "value": selected})
 	)
 
 func _add_engine_toggle(label: String, key: String, fallback: int) -> void:
@@ -386,7 +387,7 @@ func _add_engine_toggle(label: String, key: String, fallback: int) -> void:
 	toggle.custom_minimum_size.y = 44
 	content_items.add_child(toggle)
 	toggle.toggled.connect(func(enabled: bool):
-		LauncherRuntimeService.save_engine_setting(key, 1 if enabled else 0)
+		LauncherKernel.dispatch_action("settings.save", {"key": key, "value": 1 if enabled else 0})
 	)
 
 func _add_effect_toggle(label: String, bit: int) -> void:
@@ -400,7 +401,7 @@ func _add_effect_toggle(label: String, bit: int) -> void:
 		var current := LauncherRuntimeService.get_setting_int("fx_off", 0)
 		var mask := 1 << bit
 		current = (current & ~mask) if enabled else (current | mask)
-		LauncherRuntimeService.save_engine_setting("fx_off", current)
+		LauncherKernel.dispatch_action("settings.save", {"key": "fx_off", "value": current})
 	)
 
 func _add_engine_choice(label: String, key: String, options: Array, values: Array, fallback: int) -> void:
@@ -421,7 +422,7 @@ func _add_engine_choice(label: String, key: String, options: Array, values: Arra
 	content_items.add_child(row)
 	picker.item_selected.connect(func(index: int):
 		if index >= 0 and index < values.size():
-			LauncherRuntimeService.save_engine_setting(key, int(values[index]))
+			LauncherKernel.dispatch_action("settings.save", {"key": key, "value": int(values[index])})
 	)
 
 func _add_engine_text_input(label: String, key: String, fallback: String) -> void:
@@ -437,7 +438,7 @@ func _add_engine_text_input(label: String, key: String, fallback: String) -> voi
 	save.text = "GUARDAR"
 	save.custom_minimum_size.y = 44
 	content_items.add_child(save)
-	save.pressed.connect(func(): LauncherRuntimeService.save_engine_text_setting(key, input.text))
+	save.pressed.connect(func(): LauncherKernel.dispatch_action("settings.save_text", {"key": key, "value": input.text}))
 
 func _on_runtime_status(message: String, success: bool) -> void:
 	footer_status.text = message
@@ -476,7 +477,7 @@ func _show_debug() -> void:
 		DisplayServer.clipboard_set(LauncherRuntimeService.get_debug_report())
 		_add_note("Informe copiado al portapapeles.", true)
 	)
-	_add_action("ABRIR CARPETA DEL JUEGO", func(): LauncherRuntimeService.open_game_folder())
+	_add_action("ABRIR CARPETA DEL JUEGO", func(): LauncherKernel.dispatch_action("system.open_folder", {}))
 
 func _show_section(title: String, description: String) -> void:
 	current_section = title
