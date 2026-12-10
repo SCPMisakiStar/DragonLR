@@ -128,7 +128,7 @@ func cancel_install() -> void:
 	running = false
 	error_message = "Operación cancelada desde Godot."
 	status_updated.emit(error_message)
-	LauncherKernel.report_operation_failed("pc.install", error_message)
+	LauncherKernel.report_operation_failed("pc.requirements" if _check_only else "pc.install", error_message)
 	installation_finished.emit(false, error_message, -1)
 
 func _process(_delta: float) -> void:
@@ -195,7 +195,7 @@ func _parse_event(line: String) -> void:
 				row["detail"] = payload
 				step_updated.emit(current_step, total_steps, str(row["title"]), str(row["state"]), payload)
 			status_updated.emit(payload)
-			LauncherKernel.report_operation_progress("pc.install", _progress_percent(), payload)
+			LauncherKernel.report_operation_progress("pc.requirements" if _check_only else "pc.install", _progress_percent(), payload)
 		"fail":
 			if not _step_rows.is_empty():
 				var row: Dictionary = _step_rows[_step_rows.size() - 1]
