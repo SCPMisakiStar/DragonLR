@@ -262,3 +262,21 @@ A later visual authoring tool may expose these fields as a timeline/editor. Unti
 ### Scope boundary
 
 This is a design and research milestone only. No character-specific cinematic assets, timeline interpreter, camera controller, or runtime choreography code has been added yet. The original Clash C remains the only confirmed reusable interactive sequence at this point.
+
+
+## Roster compatibility clarification — shared Clash C animation sequence
+
+The project owner confirms that all playable characters share the same original Clash C vanish/teleport/strike sequence. Character-specific differences are limited to size/proportions, hitboxes, and attack type. This removes the need to author per-character variants of the native Clash C sequence.
+
+### Updated DCRS requirements
+
+- Reuse the native shared Clash C motion/action sequence for every roster character; do not create a character-by-character animation mapping for this phase.
+- DCRS choreography should use the live character instances and read their actual runtime dimensions/pose data when calculating spacing, relative offsets, camera framing, and contact alignment.
+- Preserve native character hitboxes and attack definitions for the original interactive Clash C. Do not replace them with generic DCRS hitboxes.
+- For the later Sky-only visual choreography, use character-relative transforms and visual effect cues. Any apparent contact must be aligned to the characters' runtime proportions, but must not create unintended gameplay damage.
+- Keep attack-type differences in the native combat phase. The cinematic controller must not normalize or overwrite the characters' attack definitions.
+- Remove the previously proposed requirement for a per-character semantic motion fallback table for the shared Clash C sequence. A separate audit may still be needed for the *additional* Sky-only follow-up motions if those motions are not part of the shared native sequence.
+
+### Remaining technical validation
+
+The shared animation sequence is established by the project owner's roster knowledge. Runtime integration still needs code-level validation of how character scale/proportions and hitbox data are exposed, and whether the native Clash C path/camera calculations already account for them. No runtime code or animation assets were changed in this documentation update.
