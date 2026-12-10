@@ -173,6 +173,20 @@ public final class DragonLRAndroidPlugin extends GodotPlugin {
 
     @Override public void onMainActivityResult(int requestCode, int resultCode, Intent data) {
         super.onMainActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_MOD_FOLDER) {
+            if (resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {
+                Uri tree = data.getData();
+                Activity activity = getActivity();
+                if (activity != null) {
+                    try {
+                        activity.getContentResolver().takePersistableUriPermission(tree,
+                            data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION));
+                    } catch (SecurityException ignored) { }
+                    importModTree(activity, tree, pendingModSection);
+                } else setImportState("failed", 0, "La actividad Android no está disponible.");
+            } else setImportState("idle", 0, "Importación de carpeta cancelada.");
+            return;
+        }
         if (requestCode == REQUEST_MOD_IMPORT) {
             if (resultCode == Activity.RESULT_OK && data != null) {
                 java.util.ArrayList<Uri> selected = new java.util.ArrayList<>();
@@ -392,6 +406,7 @@ public final class DragonLRAndroidPlugin extends GodotPlugin {
     }
 
     private static final int REQUEST_MOD_IMPORT = 0xD722;
+    private static final int REQUEST_MOD_FOLDER = 0xD723;
     private volatile int pendingModSection = 0;
 
     private File appExternalRoot() { return getActivity() == null ? null : getActivity().getExternalFilesDir(null); }
@@ -715,6 +730,112 @@ public final class DragonLRAndroidPlugin extends GodotPlugin {
             while (target.exists()) target = new File(destination, base + " (" + (suffix++) + ")");
             if (!source.renameTo(target)) throw new java.io.IOException("No se pudo instalar el paquete extraído.");
         } finally { deleteRecursively(staging); }
+    }
+
+
+    @UsedByGodot public boolean startModFolderImport(int section) {
+        Activity activity = getActivity();
+        if (activity == null || section < 1 || section > 8 || isImportBusy()) return false;
+        try {
+            pendingModSection = section;
+            setImportState("waiting", 0, "Selecciona la carpeta que contiene el contenido.");
+            Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+            picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+            activity.startActivityForResult(picker, REQUEST_MOD_FOLDER);
+            return true;
+        } catch (Exception ignored) { return false; }
+    }
+
+    private void importModTree(Activity activity, Uri tree, int section) {
+        setImportState("copying", 0, "Copiando carpeta desde el proveedor de documentos Android.");
+        new Thread(() -> {
+            File target = null;
+            try {
+                File destination = activeRoot(section);
+                if (destination == null || (!destination.isDirectory() && !destination.mkdirs())) {
+                    throw new java.io.IOException("No se pudo preparar la carpeta de destino.");
+                }
+                String documentId = android.provider.DocumentsContract.getTreeDocumentId(tree);
+                Uri rootDocument = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, documentId);
+                String folderName = queryDocumentName(activity, rootDocument);
+                String safeName = new File(folderName).getName();
+                if (safeName.isEmpty() || safeName.equals(".") || safeName.equals("..")) safeName = "Contenido importado";
+                target = new File(destination, safeName);
+                int suffix = 2;
+                while (target.exists()) target = new File(destination, safeName + " (" + (suffix++) + ")");
+                if (!target.mkdirs()) throw new java.io.IOException("No se pudo crear la carpeta del contenido.");
+                int[] copied = {0};
+                copySafTree(activity, tree, documentId, target, section, 0, copied);
+                if (copied[0] == 0) throw new java.io.IOException("La carpeta no contiene archivos.");
+                if (section == 1 && !new File(target, "mod.lua").isFile()) {
+                    throw new java.io.IOException("La carpeta de Mods Lua debe contener mod.lua en su raíz.");
+                }
+                if (section == 7 && !new File(target, "character.json").isFile()) {
+                    throw new java.io.IOException("El paquete de personaje debe contener character.json en su raíz.");
+                }
+                setImportState("completed", 100, copied[0] + " archivo(s) importado(s) desde la carpeta.");
+            } catch (Exception error) {
+                if (target != null) deleteRecursively(target);
+                setImportState("failed", 0, "No se pudo importar la carpeta: " + safeMessage(error));
+            }
+        }, "DragonLR-Mod-Folder-Import").start();
+    }
+
+    private String queryDocumentName(Activity activity, Uri document) {
+        try (Cursor cursor = activity.getContentResolver().query(document,
+                new String[] { android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME },
+                null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                String name = cursor.getString(0);
+                if (name != null && !name.trim().isEmpty()) return new File(name).getName();
+            }
+        } catch (Exception ignored) { }
+        return "Contenido importado";
+    }
+
+    private void copySafTree(Activity activity, Uri tree, String documentId, File destination,
+                             int section, int depth, int[] copied) throws Exception {
+        if (depth > 20 || copied[0] >= 5000) throw new java.io.IOException("La carpeta supera los límites de seguridad.");
+        Uri children = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(tree, documentId);
+        try (Cursor cursor = activity.getContentResolver().query(children,
+                new String[] {
+                    android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE
+                }, null, null, null)) {
+            if (cursor == null) throw new java.io.IOException("No se pudo leer la carpeta seleccionada.");
+            while (cursor.moveToNext()) {
+                String childId = cursor.getString(0);
+                String name = cursor.getString(1);
+                String mime = cursor.getString(2);
+                if (name == null || name.isEmpty() || name.equals(".") || name.equals("..")) continue;
+                String safeName = new File(name).getName();
+                if (safeName.isEmpty()) continue;
+                File output = new File(destination, safeName);
+                if (android.provider.DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
+                    if (!output.isDirectory() && !output.mkdirs()) throw new java.io.IOException("No se pudo crear " + safeName);
+                    copySafTree(activity, tree, childId, output, section, depth + 1, copied);
+                } else {
+                    if (output.exists()) {
+                        int dot = safeName.lastIndexOf('.');
+                        String base = dot > 0 ? safeName.substring(0, dot) : safeName;
+                        String ext = dot > 0 ? safeName.substring(dot) : "";
+                        int suffix = 2;
+                        do { output = new File(destination, base + " (" + (suffix++) + ")" + ext); }
+                        while (output.exists());
+                    }
+                    Uri fileUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, childId);
+                    try (InputStream input = activity.getContentResolver().openInputStream(fileUri);
+                         FileOutputStream out = new FileOutputStream(output)) {
+                        if (input == null) throw new java.io.IOException("No se pudo leer " + safeName);
+                        byte[] buffer = new byte[65536]; int n;
+                        while ((n = input.read(buffer)) != -1) out.write(buffer, 0, n);
+                        out.getFD().sync();
+                    }
+                    copied[0]++;
+                }
+            }
+        }
     }
 
     private void importModUris(Activity activity, java.util.ArrayList<Uri> uris, int section) {
