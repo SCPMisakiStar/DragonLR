@@ -57,6 +57,7 @@ func _ready() -> void:
 	$Margin/Root/Footer/Back.pressed.connect(func(): get_tree().change_scene_to_file("res://Main.tscn"))
 	if not profiles.is_empty():
 		active_profile = "DualShock 2" if profiles.has("DualShock 2") else profiles.keys()[0]
+		_refresh_profile_list()
 	call_deferred("_refresh_canvas")
 
 func _style_panels() -> void:
