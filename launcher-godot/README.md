@@ -38,7 +38,7 @@ El adaptador Android y el plugin v2 ya tienen código fuente. La biblioteca SDL 
 
 ## Estado real
 
-La rama ya conecta el instalador PC original, la detección/lanzamiento del juego en escritorio, la gestión de Mods Lua y archivos administrados, y los ajustes persistentes reconocidos por el motor. **Todavía no es el port completo**: falta el plugin Android para SAF, almacenamiento privado, SharedPreferences, extracción JNI, apertura de GameActivity y TouchControls; también falta ejecutar y validar el proyecto con Godot en PC y Android.
+La rama ya conecta el instalador PC original, la detección/lanzamiento del juego en escritorio, la gestión de Mods Lua y archivos administrados, y los ajustes persistentes reconocidos por el motor. **Todavía no es el port completo**: el código fuente del plugin Android y del AAR SDL está añadido; la biblioteca, la instalación seleccionada, el inicio de GameActivity y la sincronización visual de controles están conectados en el adaptador. Falta compilar e integrar ambos AAR en un APK Godot y validar el flujo en dispositivo. También faltan SAF, importación de ISO, extracción JNI desde Godot y gestión completa de mods/ajustes Android.
 
 No se han modificado `main`, `Optimization`, ni el motor del juego.
 
