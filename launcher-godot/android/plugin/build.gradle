@@ -15,13 +15,7 @@ android {
     }
 }
 
-def godotAndroidLibrary = providers.gradleProperty('godotAndroidLibrary')
-    .orElse(providers.environmentVariable('GODOT_ANDROID_LIBRARY')).orNull
-if (godotAndroidLibrary == null || !file(godotAndroidLibrary).isFile()) {
-    throw new GradleException('Set -PgodotAndroidLibrary=/path/to/godot-lib.release.aar from the matching Godot 4.3 export template.')
-}
-
 dependencies {
-    compileOnly files(godotAndroidLibrary)
+    implementation 'org.godotengine:godot:4.3.0.stable'
     implementation 'androidx.annotation:annotation:1.9.1'
 }
