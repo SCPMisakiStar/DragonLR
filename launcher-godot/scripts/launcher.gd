@@ -177,7 +177,7 @@ func _show_library() -> void:
 			_add_note("Todavía no hay instalaciones. Importa una ISO para comenzar.")
 		else:
 			for entry in entries:
-				if not entry is Dictionary:
+				if typeof(entry) != TYPE_DICTIONARY:
 					continue
 				var folder := str(entry.get("folder", ""))
 				var entry_name := str(entry.get("name", folder))
