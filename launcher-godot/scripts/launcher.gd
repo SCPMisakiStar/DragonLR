@@ -468,7 +468,7 @@ func _show_install_history() -> void:
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content_items.add_child(label)
-	_add_action("ABRIR REGISTRO COMPLETO", func(): LauncherRuntimeService.open_install_log())
+	_add_action("ABRIR REGISTRO COMPLETO", func(): LauncherKernel.dispatch_action("system.open_log", {}))
 
 func _show_debug() -> void:
 	_show_section("Debug", "Diagnóstico de la instalación y del entorno de ejecución.")
