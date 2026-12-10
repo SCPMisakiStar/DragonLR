@@ -410,7 +410,8 @@ static void draw_team_selector(ImDrawList *dl, const FpState &state, float x, fl
         const FpSide &side = state.side[sideIndex];
         if (!side.selectorOpen) continue;
 
-        const float scale = u * (openCount > 1 ? 0.70f : 1.0f);
+        // The full selector footprint is 356 design units; keep it at 130 units high per side.
+        const float scale = u * (130.0f / 356.0f);
         const float cx = x + w * (openCount > 1 ? (viewSide == 0 ? 0.27f : 0.73f) : 0.5f);
         const float cy = y + h * 0.49f;
         const float half = 66.0f * scale;
