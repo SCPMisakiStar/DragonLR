@@ -109,7 +109,7 @@ extern s32 BtlMove_CountOwnBeams(BtlSuperChr *chr);
 extern s32 BtlMember_SpendKi(BtlSuperChr *chr, s32 amount, s32 force);
 extern s32 BtlMember_Damage(BtlSuperChr *chr, s32 amount, s32 flags);
 extern s32 BtlMember_HasAbility(BtlSuperChr *chr, s32 n);
-extern void BtlChar_ResetLook(BtlSuperChr *chr);
+extern void BtlChar_ResetLook(BtlCtlChr *chr);
 extern void BtlChar_SavePlacement(BtlSuperChr *chr);
 extern s32 BtlInput_TestAction(BtlSuperChr *chr, s32 id, s32 want);
 extern void BtlChange_RequestChara(s32 player, s32 chara, s32 costume, s32 variant, s32 animChara, s32 unk18,
@@ -603,7 +603,7 @@ void BtlAct_SuperBeamHandler(BtlSuperChr *chr, s32 phase) {
         BtlSuper_SetClassFlag(chr, cls, 0);
         BtlSuper_RequestCut(chr, cls);
         BtlMember_SpendKi(chr, BtlSuper_GetKiCost(chr, cls), 1);
-        BtlChar_ResetLook(chr);
+        BtlChar_ResetLook((BtlCtlChr *)chr);
         if ((flagsB & 0x2000) && BtlMember_GetActiveGauge(chr)->variant == 0) {
             chr->work[0] |= 1;
         }
@@ -764,7 +764,7 @@ void BtlAct_SuperWarpBeamHandler(BtlSuperChr *chr, s32 phase) {
         BtlSuper_SetClassFlag(chr, cls, 0);
         BtlSuper_RequestCut(chr, cls);
         BtlMember_SpendKi(chr, BtlSuper_GetKiCost(chr, cls), 1);
-        BtlChar_ResetLook(chr);
+        BtlChar_ResetLook((BtlCtlChr *)chr);
     }
     if (phase == 1) {
         s32 warped = 0;
@@ -949,7 +949,7 @@ void BtlAct_SuperLongBeamHandler(BtlSuperChr *chr, s32 phase) {
         BtlSuper_SetClassFlag(chr, cls, 0);
         BtlSuper_RequestCut(chr, cls);
         BtlMember_SpendKi(chr, BtlSuper_GetKiCost(chr, cls), 1);
-        BtlChar_ResetLook(chr);
+        BtlChar_ResetLook((BtlCtlChr *)chr);
     }
     if (phase == 1) {
         s32 aim = 0;
@@ -1251,7 +1251,7 @@ void BtlAct_SuperRepeatHandler(BtlSuperChr *chr, s32 phase) {
         BtlSuper_SetClassFlag(chr, cls, 0);
         BtlSuper_RequestCut(chr, cls);
         BtlMember_SpendKi(chr, BtlSuper_GetKiCost(chr, cls), 1);
-        BtlChar_ResetLook(chr);
+        BtlChar_ResetLook((BtlCtlChr *)chr);
     }
     if (phase == 1) {
         BtlSuperObj *obj = BtlChar_GetObj(chr);
