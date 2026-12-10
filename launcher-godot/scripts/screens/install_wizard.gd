@@ -14,26 +14,95 @@ extends VBoxContainer
 @onready var iso_dialog: FileDialog = $IsoDialog
 @onready var eu_iso_dialog: FileDialog = $EuIsoDialog
 
+var _android_import_running := false
+var _android_poll_elapsed := 0.0
+var _last_android_state := ""
+
 func _ready() -> void:
 	$IsoRow/BrowseIso.pressed.connect(func(): iso_dialog.popup_centered())
 	$EuRow/BrowseEuIso.pressed.connect(func(): eu_iso_dialog.popup_centered())
 	iso_dialog.file_selected.connect(func(path: String): iso_path.text = path)
 	eu_iso_dialog.file_selected.connect(func(path: String): eu_iso_path.text = path)
 	check_button.pressed.connect(_check_requirements)
-	install_button.pressed.connect(_start_install)
+	install_button.pressed.connect(_on_install_pressed)
 	cancel_button.pressed.connect(_cancel_install)
 	open_log_button.pressed.connect(_open_log)
 	PCInstallerService.status_updated.connect(_on_status)
 	PCInstallerService.step_updated.connect(_on_step)
 	PCInstallerService.installation_finished.connect(_on_finished)
 	PCInstallerService.missing_requirement.connect(_on_missing)
-	_set_busy(PCInstallerService.running)
-	if not PCInstallerService.can_run():
-		status_label.text = "Este instalador se ejecuta en Linux y macOS. Puedes editar esta interfaz en Android, pero el puente Android todavía está pendiente."
-		check_button.disabled = true
-		install_button.disabled = true
+
+	if OS.get_name() == "Android":
+		$Intro.text = "Importa tu ISO USA desde el selector de Android. DragonLR copiará el archivo temporalmente y reutilizará su extractor nativo para preparar la instalación."
+		$IsoLabel.text = "Imagen ISO USA (SLUS-21678)"
+		$IsoRow.visible = false
+		$EuLabel.visible = false
+		$EuRow.visible = false
+		$Force.visible = false
+		check_button.visible = false
+		install_button.text = "SELECCIONAR E IMPORTAR ISO"
+		cancel_button.visible = false
+		open_log_button.visible = false
+		status_label.text = "Listo para seleccionar una ISO."
+		if not AndroidBridge.is_ready():
+			install_button.disabled = true
+			status_label.text = "No se detectó el runtime Android de DragonLR en este APK."
+	else:
+		_set_busy(PCInstallerService.running)
+		if not PCInstallerService.can_run():
+			status_label.text = "Este instalador se ejecuta en Linux y macOS."
+			check_button.disabled = true
+			install_button.disabled = true
 	for row in PCInstallerService.get_step_rows():
 		_render_step(str(row.get("title", "")), str(row.get("state", "pending")), str(row.get("detail", "")))
+
+func _process(delta: float) -> void:
+	if not _android_import_running:
+		return
+	_android_poll_elapsed += delta
+	if _android_poll_elapsed < 0.25:
+		return
+	_android_poll_elapsed = 0.0
+	_update_android_import()
+
+func _on_install_pressed() -> void:
+	if OS.get_name() == "Android":
+		_start_android_import()
+	else:
+		_start_install()
+
+func _start_android_import() -> void:
+	_reset_view()
+	if not AndroidBridge.start_iso_import():
+		status_label.text = "No se pudo abrir el selector de ISO."
+		return
+	_android_import_running = true
+	_android_poll_elapsed = 0.0
+	_last_android_state = "waiting"
+	install_button.disabled = true
+	status_label.text = "Abriendo el selector de archivos de Android…"
+
+func _update_android_import() -> void:
+	var state := AndroidBridge.get_iso_import_status()
+	var current := str(state.get("state", "failed"))
+	progress.value = float(state.get("progress", 0))
+	status_label.text = str(state.get("message", "Procesando ISO…"))
+	if current != _last_android_state:
+		_last_android_state = current
+		if current == "extracting":
+			_render_step("Extracción nativa", "running", status_label.text)
+		elif current == "completed":
+			_render_step("Instalación", "done", "La instalación quedó registrada en la biblioteca.")
+		elif current == "failed":
+			_render_step("Instalación", "failed", status_label.text)
+	if current in ["completed", "failed", "idle", "unavailable"]:
+		_android_import_running = false
+		install_button.disabled = current == "unavailable"
+		if current == "completed":
+			progress.value = 100.0
+			LauncherRuntimeService.data_changed.emit("library")
+		elif current == "failed":
+			error_label.text = status_label.text
 
 func _check_requirements() -> void:
 	_reset_view()
