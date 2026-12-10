@@ -35,13 +35,19 @@ LLVM = pathlib.Path(os.environ.get("BT3_LLVM", "/opt/homebrew/opt/llvm/bin"))  #
 
 TTY = sys.stdout.isatty()
 MACHINE = False  # --machine: one line per event for the setup window (port/setup/setup.cpp), see say()
+EVENT_LOG = None  # optional event stream consumed by the Godot launcher
 
 
 def say(event, text=""):
     """A line of the protocol the setup window reads: `@step 3 6 Game data`, `@note ...`, `@ok ...`, `@skip ...`,
     `@fail`, `@missing name|purpose|package`, `@stopped message`, `@done launcher`. Line breaks inside a text are
     sent as the two characters backslash, n."""
-    print(f"@{event} {text}".rstrip().replace("\n", "\\n"), flush=True)
+    line = f"@{event} {text}".rstrip().replace("\n", "\\n")
+    print(line, flush=True)
+    if EVENT_LOG is not None:
+        with open(EVENT_LOG, "a", encoding="utf-8") as event_file:
+            event_file.write(line + "\n")
+            event_file.flush()
 def paint(code, s):
     return f"\033[{code}m{s}\033[0m" if TTY else s
 OK, BAD, DIM, BOLD = (lambda s: paint("32", s)), (lambda s: paint("31", s)), (lambda s: paint("2", s)), (lambda s: paint("1", s))
@@ -416,9 +422,14 @@ def main():
     ap.add_argument("--force", action="store_true", help="redo every step")
     ap.add_argument("--skip-test", action="store_true", help="do not run the demo fight at the end")
     ap.add_argument("--machine", action="store_true", help=argparse.SUPPRESS)  # for the setup window
+    ap.add_argument("--event-log", help=argparse.SUPPRESS)  # optional event stream for Godot
     args = ap.parse_args()
-    global MACHINE, TTY
+    global MACHINE, TTY, EVENT_LOG
     MACHINE = args.machine
+    EVENT_LOG = pathlib.Path(args.event_log).expanduser() if args.event_log else None
+    if EVENT_LOG is not None:
+        EVENT_LOG.parent.mkdir(parents=True, exist_ok=True)
+        EVENT_LOG.write_text("", encoding="utf-8")
     TTY = TTY and not MACHINE
     if sys.platform not in ("linux", "darwin"):
         print("This wizard supports Linux and macOS (Apple Silicon).")
@@ -434,6 +445,8 @@ def main():
     try:
         step_requirements(args)
         if args.check:
+            if MACHINE:
+                say("done", "requirements checked")
             print()
             return 0
         iso = step_disc(args)
