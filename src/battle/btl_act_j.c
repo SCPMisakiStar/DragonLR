@@ -1,5 +1,6 @@
 #include "common.h"
 #include "battle/btl_act_j.h"
+#include "battle/btl_input.h"
 
 /*
  * End of the fighter action decision code: 0x203168..0x204E78.
