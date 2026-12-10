@@ -518,7 +518,8 @@ static int fx_measure(const GsDraw *d) {
     /* Per-frame VU1 activity is tracked even if detailed FX statistics are disabled. */
     if (d->vu) {
         sFx.frameVuDraws++;
-        sFx.frameVuIndices += d->count;
+        sFx.frameVuIndices += ((sPipes[d->pipeline].key >> 13) & 3u) == 2u && d->count >= 3 ?
+                              (d->count - 2u) * 3u : d->count;
     }
     if (skip == 0 && stat == 0) {
         return 0;
@@ -732,7 +733,8 @@ static int pipeline_create(uint32_t key, int remember) {
     ci.vertex_input_state.num_vertex_buffers = vu && sVuStorageOn ? 2 : 1;
     ci.vertex_input_state.vertex_attributes = at;
     ci.vertex_input_state.num_vertex_attributes = vu && sVuStorageOn ? 4 : 3;
-    ci.primitive_type = topo == 0 ? SDL_GPU_PRIMITIVETYPE_TRIANGLELIST : topo == 1 ? SDL_GPU_PRIMITIVETYPE_LINELIST : SDL_GPU_PRIMITIVETYPE_POINTLIST;
+    ci.primitive_type = topo == 0 ? SDL_GPU_PRIMITIVETYPE_TRIANGLELIST : topo == 1 ? SDL_GPU_PRIMITIVETYPE_LINELIST :
+                        topo == 2 ? SDL_GPU_PRIMITIVETYPE_TRIANGLESTRIP : SDL_GPU_PRIMITIVETYPE_POINTLIST;
     ci.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
     ci.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
     ci.rasterizer_state.enable_depth_clip = sNoDepthClamp; /* false: clamp (as always); true only without the GPU feature */
@@ -2656,7 +2658,13 @@ static void vk_frame_end(void) {
         }
         if (d->vu) {
             stat[7]++;
-            if (!lab_nodraw()) { BT3_API_CALL(4, SDL_DrawGPUIndexedPrimitives(pass, d->count, 1, d->first, 0, sVuStorageOn ? d->uniform : 0)); }
+            if (!lab_nodraw()) {
+                if (((sPipes[d->pipeline].key >> 13) & 3u) == 2u) {
+                    BT3_API_CALL(4, SDL_DrawGPUPrimitives(pass, d->count, 1, d->first, sVuStorageOn ? d->uniform : 0));
+                } else {
+                    BT3_API_CALL(4, SDL_DrawGPUIndexedPrimitives(pass, d->count, 1, d->first, 0, sVuStorageOn ? d->uniform : 0));
+                }
+            }
         } else if (split) {
             /* inside the part read later with the byte, the rest of its scissor without: four bands around it */
             const int16_t *r = sAuxNeed[n];
