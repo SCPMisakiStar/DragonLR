@@ -99,3 +99,25 @@ El complemento `addons/dragonlr_ai_assistant/` añade un panel **DragonLR AI** a
 Para usarlo, abre el proyecto en Godot, comprueba que el complemento **DragonLR AI Assistant** esté habilitado en Proyecto > Ajustes del proyecto > Complementos y abre su panel en el dock derecho. Se necesita conexión a Internet y una clave válida de Gemini; el acceso gratuito depende de la elegibilidad y los límites vigentes de Google. No compartas la clave ni la incluyas en capturas o commits.
 
 **Compatibilidad Android:** el complemento está escrito en GDScript puro y usa controles del editor y `HTTPRequest`, sin bibliotecas nativas adicionales. Aun así, su dock y la conexión HTTPS deben probarse en el editor Android real; la validación CI de escritorio no demuestra por sí sola compatibilidad física con Android.
+
+
+### DragonLR AI Assistant — edición supervisada (versión 0.2)
+
+El complemento ahora puede preparar cambios estructurales para la escena abierta y aplicarlos solo después de una confirmación explícita.
+
+Operaciones habilitadas:
+- Crear nodos de una lista permitida (por ejemplo, `Control`, `Label`, `Button`, contenedores y nodos 2D).
+- Configurar propiedades editables de tipo texto, número, booleano, `Vector2`, `Vector2i` y `Color`.
+- Renombrar nodos existentes.
+- Eliminar nodos que no sean la raíz de la escena.
+- Mostrar una vista previa de las operaciones antes de aplicarlas.
+- Registrar los cambios en el sistema Deshacer/Rehacer del editor.
+
+Uso: abre la escena que quieres editar, escribe una instrucción en el panel DragonLR AI, revisa la vista previa y pulsa **Aplicar cambios a la escena**. Guarda la escena desde Godot cuando estés conforme.
+
+Límites de esta versión:
+- No edita todavía scripts, archivos externos, recursos complejos, materiales, shaders ni animaciones.
+- Solo actúa sobre la escena abierta y las propiedades compatibles.
+- Las operaciones rechazadas no deben aplicarse; las eliminaciones y modificaciones importantes requieren confirmación.
+- La clave API permanece en memoria durante la sesión del editor; no se guarda en archivos del proyecto.
+- Se debe probar en el editor Android real antes de dar por confirmada su compatibilidad móvil.
