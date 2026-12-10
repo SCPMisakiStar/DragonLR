@@ -1,0 +1,174 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/controller_editor.gd" id="1_script"]
+
+[node name="ControllerEditor" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_script")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.018, 0.024, 0.038, 1)
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 18
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 18
+
+[node name="Root" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Header" type="HBoxContainer" parent="Margin/Root"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Heading" type="VBoxContainer" parent="Margin/Root/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Title" type="Label" parent="Margin/Root/Header/Heading"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.30, 0.85, 0.58, 1)
+theme_override_font_sizes/font_size = 24
+text = "EDITOR DE CONTROLES"
+
+[node name="Subtitle" type="Label" parent="Margin/Root/Header/Heading"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.68, 0.72, 0.78, 1)
+text = "Crea y organiza distribuciones táctiles para distintos mandos."
+
+[node name="ProfileSelect" type="OptionButton" parent="Margin/Root/Header"]
+custom_minimum_size = Vector2(190, 42)
+layout_mode = 2
+
+[node name="MainArea" type="HBoxContainer" parent="Margin/Root"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 14
+
+[node name="Palette" type="PanelContainer" parent="Margin/Root/MainArea"]
+custom_minimum_size = Vector2(205, 0)
+layout_mode = 2
+
+[node name="PaletteMargin" type="MarginContainer" parent="Margin/Root/MainArea/Palette"]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 12
+
+[node name="PaletteColumn" type="VBoxContainer" parent="Margin/Root/MainArea/Palette/PaletteMargin"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="PaletteTitle" type="Label" parent="Margin/Root/MainArea/Palette/PaletteMargin/PaletteColumn"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.30, 0.85, 0.58, 1)
+text = "AÑADIR CONTROL"
+
+[node name="ControlType" type="OptionButton" parent="Margin/Root/MainArea/Palette/PaletteMargin/PaletteColumn"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+
+[node name="AddControl" type="Button" parent="Margin/Root/MainArea/Palette/PaletteMargin/PaletteColumn"]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+text = "+ AÑADIR AL MANDO"
+
+[node name="NewProfileName" type="LineEdit" parent="Margin/Root/MainArea/Palette/PaletteMargin/PaletteColumn"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+placeholder_text = "Nombre del perfil"
+
+[node name="CreateProfile" type="Button" parent="Margin/Root/MainArea/Palette/PaletteMargin/PaletteColumn"]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+text = "CREAR PERFIL"
+
+[node name="Hint" type="Label" parent="Margin/Root/MainArea/Palette/PaletteMargin/PaletteColumn"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_colors/font_color = Color(0.68, 0.72, 0.78, 1)
+text = "Arrastra los controles para moverlos. Selecciona uno para ajustar su tamaño. Puedes crear perfiles distintos sin modificar los demás."
+autowrap_mode = 3
+
+[node name="CanvasPanel" type="PanelContainer" parent="Margin/Root/MainArea"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="CanvasMargin" type="MarginContainer" parent="Margin/Root/MainArea/CanvasPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 12
+
+[node name="ControlCanvas" type="Control" parent="Margin/Root/MainArea/CanvasPanel/CanvasMargin"]
+custom_minimum_size = Vector2(660, 430)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+clip_contents = true
+
+[node name="CanvasLabel" type="Label" parent="Margin/Root/MainArea/CanvasPanel/CanvasMargin/ControlCanvas"]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 24.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(0.55, 0.63, 0.72, 1)
+text = "VISTA PREVIA DEL MANDO · ARRASTRA LOS BOTONES"
+
+[node name="Footer" type="HBoxContainer" parent="Margin/Root"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="SelectedInfo" type="Label" parent="Margin/Root/Footer"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.68, 0.72, 0.78, 1)
+text = "Selecciona un control para editarlo."
+
+[node name="Smaller" type="Button" parent="Margin/Root/Footer"]
+custom_minimum_size = Vector2(46, 40)
+layout_mode = 2
+text = "−"
+
+[node name="Larger" type="Button" parent="Margin/Root/Footer"]
+custom_minimum_size = Vector2(46, 40)
+layout_mode = 2
+text = "+"
+
+[node name="DeleteControl" type="Button" parent="Margin/Root/Footer"]
+custom_minimum_size = Vector2(130, 40)
+layout_mode = 2
+text = "ELIMINAR"
+
+[node name="SaveProfile" type="Button" parent="Margin/Root/Footer"]
+custom_minimum_size = Vector2(150, 40)
+layout_mode = 2
+text = "GUARDAR PERFIL"
+
+[node name="Back" type="Button" parent="Margin/Root/Footer"]
+custom_minimum_size = Vector2(110, 40)
+layout_mode = 2
+text = "VOLVER"
