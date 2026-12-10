@@ -212,6 +212,8 @@ func _show_settings_section(category: String) -> void:
 			_add_preview_toggle("Mostrar controles táctiles")
 			_add_preview_slider("Tamaño de botones", 100, 80, 120)
 			_add_preview_slider("Opacidad", 48, 20, 90)
+			_add_note("Puedes diseñar distribuciones táctiles para distintos mandos desde el editor visual.", true)
+			_add_action("ABRIR EDITOR VISUAL DE CONTROLES", _open_controller_editor)
 		"Rendimiento":
 			_add_preview_toggle("Salto de fotogramas")
 			_add_preview_toggle("Hilo de renderizado")
@@ -287,3 +289,7 @@ func _go_back() -> void:
 		"advanced": _show_advanced_menu()
 		_: _show_game_menu()
 	_suppress_history = false
+
+
+func _open_controller_editor() -> void:
+	get_tree().change_scene_to_file("res://screens/ControllerEditor.tscn")
