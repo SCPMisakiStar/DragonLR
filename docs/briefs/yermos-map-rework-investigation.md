@@ -8,7 +8,7 @@ This note records verified engine behavior before implementing the cinematic map
 
 ## Scope and invariants
 
-- Rebuild only the Yermos-triggered map-change/cinematic flow.
+- Rebuild a stage-agnostic cinematic map-change system. Yermos is only the first validation stage because it is first in the stage list; it is not the feature's scope.
 - Keep the normal battle simulation, damage, hitboxes, health, and ordinary stage behavior unchanged.
 - The trigger must ultimately be a qualifying **physical hit**, not a ki projectile/technique.
 - Preserve the intended two valid proximity bands near the barrier; do not activate while the fighter is actually touching/inside the barrier or from the intermediate/far region.
@@ -56,7 +56,7 @@ This path is associated with technique/finish behavior and should not be repurpo
 ## Implementation direction
 
 1. Trace the exact successful physical-hit path and identify a stable event point after contact is confirmed. Distinguish physical attacks from technique/projectile hit records using the engine's own data, not a guessed numeric type.
-2. Trace Yermos' stage identity, barrier geometry/collision representation, coordinate space, and stage lifecycle. Derive both proximity bands from verified world-space data.
+2. Trace the active stage's barrier geometry/collision representation, coordinate space, and stage lifecycle. Derive proximity bands from verified runtime geometry; do not hard-code Yermos-specific IDs, names, coordinates, or thresholds.
 3. Design a one-shot cinematic state machine with explicit states (armed, trigger accepted, choreography, fade-out, destination visual, fade-in, cleanup). Add guards against retriggering, pause, match end, character swaps, and invalid stage state.
 4. Investigate whether the Sky asset can be loaded/drawn as a separate visual scene while Yermos remains the active simulation stage. Do not call the normal stage-swap teardown for this.
 5. Reuse existing animation/effect/camera systems only after tracing their task ownership and cleanup. Keep visual-only effects separate from hit/damage resolution.
@@ -64,7 +64,7 @@ This path is associated with technique/finish behavior and should not be repurpo
 
 ## Not yet established
 
-- The exact stage ID/name and barrier representation for the Yermos asset in this branch.
+- A robust, stage-agnostic method to distinguish intended cinematic barriers from ordinary arena walls and other solid geometry.
 - The exact hit-resolution function/callback that best exposes confirmed physical contact without changing gameplay.
 - The Sky asset's current repository path and a safe independent visual-loading/rendering route.
 - The intended exact distance thresholds for the two valid bands. These must be calibrated against the actual barrier geometry rather than guessed from fighter radius.
@@ -94,7 +94,7 @@ That distinction provides a defensible first filter against ordinary ki projecti
 
 ### 8. The stage collision system exposes real polygons and hit positions
 
-The Yermos barrier should be measured against the loaded stage collision mesh, not approximated from the fighter radius.
+A candidate barrier on any compatible active stage should be measured against that stage's loaded collision mesh, not approximated from the fighter radius.
 
 Verified in `src/battle/eft_det_b.c` and `include/battle/eft_det_b.h`:
 
@@ -104,7 +104,7 @@ Verified in `src/battle/eft_det_b.c` and `include/battle/eft_det_b.h`:
 - Polygons marked `STGCOL_POLY_NO_SOLID` are skipped by the solid collision query.
 - Fighter stage-contact word bit `STGCOL_HIT_WALL` (0x20) is raised when the body sphere is pushed out of stage geometry; the polygon that caused the push is stored in the contact block.
 
-The zone rectangles in `StgZone` are culling/path-finding regions, not the barrier itself. The stage's radius is a broad circular clamp, not a measurement of the barrier. A future proximity test can use segment traces and polygon normals to find a vertical wall and calculate the fighter-to-wall distance; it must also reject a fighter already in wall contact. Exact sampling direction, height, and distance bands cannot be calibrated without the Yermos collision mesh.
+The zone rectangles in `StgZone` are culling/path-finding regions, not the barrier itself. The stage's radius is a broad circular clamp, not a measurement of the barrier. A stage-agnostic proximity test can use segment traces and polygon normals to find candidate wall geometry and calculate fighter-to-wall distance; it must also reject a fighter already in wall contact. Exact sampling direction, height, and distance bands must be calibrated from the active stage's runtime geometry.
 
 ### 9. Stage loading is global, so a second BtlStage cannot safely be initialized
 
@@ -120,7 +120,7 @@ The render path `StgModel_Draw()` uses the current stage-model globals. Therefor
 
 The user's Library contains `Sky.unk` (2,667,456 bytes). The 2026-12-09 Android session log reports `recurso cinematográfico Sky.unk instalado`; this confirms installation was logged, not that the file was loaded or rendered. No Yermos stage model/collision file was found in the repository tree or the available Library file listing. Yermos is therefore still represented only by the user's installed game data, which this repository inspection cannot read.
 
-Do not ask the user to extract or upload Yermos' internal game files: the user has clarified that those resources are not directly accessible. The next viable route is to inspect the already-loaded Yermos geometry through the engine's runtime collision API. Until the game is running on Yermos and the relevant barrier polygons can be observed through that API, exact stage identity, barrier location, sampling height, and distance bands remain uncalibrated.
+Do not ask the user to extract or upload Yermos' internal game files: the user has clarified that those resources are not directly accessible. The next viable route is to inspect the already-loaded Yermos geometry through the engine's runtime collision API. Until the game is running and candidate barrier polygons can be observed through that API on each validation stage, barrier classification, sampling height, and distance bands remain uncalibrated.
 
 ## Current implementation decision
 
@@ -154,16 +154,16 @@ The API is usable, but not a pure read-only isolated query:
 - The call must be placed at a safe point in the battle update, not recursively inside another collision callback or while another system is in the middle of a stage trace.
 - A miss is meaningful only if `BtlStage_IsReady()` was true; otherwise the API returns 0 without a valid geometric conclusion.
 
-The trace reports the nearest solid polygon intersected by the supplied segment, not an abstract “barrier” classification. The detector still needs to classify candidate wall planes using their normals and local geometry, sample at a consistent fighter-relative height, and confirm that the hit belongs to the intended Yermos barrier rather than ordinary arena walls or destructible props.
+The trace reports the nearest solid polygon intersected by the supplied segment, not an abstract “barrier” classification. The detector still needs to classify candidate wall planes using their normals and local geometry, sample at a consistent fighter-relative height, and distinguish an intended cinematic barrier from ordinary arena walls or destructible props on any supported stage.
 
 ### 13. Updated detector design
 
 The most defensible implementation sequence is now:
 
-1. At the selected cinematic trigger point, verify the active stage is ready and is Yermos using a stage identity check that is still to be located in the loaded stage metadata.
+1. At the selected cinematic trigger point, verify that the active stage is ready. Do not gate the feature on a Yermos stage ID or name. Stage identity may be used only for optional diagnostics or stage-specific configuration if later proven necessary.
 2. Build short, fighter-relative segments aimed toward the nearby stage geometry. Query with `StgCol_TraceSegment()`; immediately copy the returned hit data.
 3. Reject misses, non-wall planes, destructible-object hits unless explicitly intended, and any frame where the fighter's stage-contact state says it is already touching the wall.
-4. Use the hit point and plane to compute signed/shortest distance and determine whether the fighter is in the intended near-but-not-contacting band. Keep the exact threshold configurable until measured in a live Yermos session.
+4. Use the hit point and plane to compute signed/shortest distance and determine whether the fighter is in the intended near-but-not-contacting band. Keep thresholds derived/configurable per stage geometry until validated in live runtime; do not use Yermos-specific constants.
 5. Combine that geometric gate with the confirmed physical-hit event after trade resolution. Do not trigger from the projectile/effect collision path.
 6. Add a short debounce/cooldown and a one-shot cinematic state guard so multiple traces or repeated hit frames cannot start duplicate sequences.
 
@@ -171,9 +171,27 @@ The query direction and number of samples should be kept small and deterministic
 
 ### 14. Remaining blockers, narrowed
 
-- Locate a reliable stage identity field or ID for Yermos in the loaded `gBtlStage` metadata. Do not infer it from the unavailable asset filename.
-- Validate that the barrier is represented by solid polygons in the active collision mesh and distinguish it from nearby arena geometry during a live Yermos test.
-- Measure the valid proximity bands and sampling height in runtime coordinates.
+- Validate the detector on Yermos first, then on additional compatible stages. Stage identity must not be a required activation gate.
+- Confirm that intended barriers are represented by solid polygons in each active collision mesh and distinguish them from ordinary arena geometry and destructible props.
+- Measure or derive valid proximity bands and sampling height from each stage's runtime geometry, without hard-coded Yermos coordinates or thresholds.
 - Establish a separate render-only Sky loading/drawing path. The global `BtlStage_Init()` path remains disallowed because it replaces the active stage state.
 
 No gameplay code has been changed in this pass. This update records a runtime-only route to inspect Yermos collision without requesting inaccessible game files.
+
+
+## 15. Scope correction: universal stage support
+
+The feature is **not exclusive to Yermos**. Yermos is the first test environment only because it is first in the stage list. The intended implementation is a reusable cinematic trigger that can operate on any compatible active stage.
+
+Architecture rules:
+
+- Never require a Yermos stage ID, internal name, asset filename, fixed coordinates, or Yermos-specific distance constants to activate the mechanic.
+- Query the collision geometry already loaded for the active stage. Derive candidate wall planes, distances, and sampling positions from runtime geometry and fighter-relative measurements.
+- Do not treat every solid wall as a cinematic barrier. A general classification rule is still required to distinguish designated/eligible barrier geometry from ordinary arena boundaries, props, and destructible objects. If the engine cannot identify this distinction generically, use an explicit per-stage configuration/metadata layer as an optional data-driven extension—not a Yermos-only code path.
+- Keep stage-specific exceptions or tuning data separate from the shared trigger logic. The shared logic must remain stage-agnostic.
+- Validate first on Yermos, then on at least one other compatible stage before claiming the system is universal. A successful Yermos test alone proves only the first integration case.
+- Preserve the existing invariants: trigger only from a confirmed qualifying physical fighter hit near, but not while touching, an eligible barrier; exclude ki/projectile hits; do not modify normal damage, health, hitboxes, or battle behavior; and keep Sky cinematic-only through a separate render-only path.
+
+This section supersedes earlier investigation wording that treated locating Yermos' stage ID or measuring only Yermos geometry as prerequisites for the feature itself. Those details may assist first-stage debugging, but they must not become activation requirements or constrain the architecture. The active-stage collision query findings above remain applicable as the proposed generic geometry access path.
+
+The branch name `yermos-map-rework` is retained as the current working-branch label; it does not define the feature's supported stage scope.
