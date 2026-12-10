@@ -53,6 +53,7 @@ func _ready() -> void:
 	$Margin/Root/Footer/Smaller.pressed.connect(func(): _resize_selected(0.9))
 	$Margin/Root/Footer/Larger.pressed.connect(func(): _resize_selected(1.1))
 	$Margin/Root/Footer/DeleteControl.pressed.connect(_delete_selected)
+	$Margin/Root/Footer/CopyProfile.pressed.connect(_copy_profiles)
 	$Margin/Root/Footer/SaveProfile.pressed.connect(_save_profiles)
 	$Margin/Root/Footer/Back.pressed.connect(func(): get_tree().change_scene_to_file("res://Main.tscn"))
 	if not profiles.is_empty():
@@ -247,6 +248,12 @@ func _create_profile() -> void:
 	_refresh_profile_list()
 	_refresh_canvas()
 	selected_info.text = "Perfil creado. Puedes personalizarlo y guardarlo."
+
+func _copy_profiles() -> void:
+	_capture_canvas()
+	var content := JSON.stringify({"version":1, "profiles":profiles}, "\\t")
+	DisplayServer.clipboard_set(content)
+	selected_info.text = "JSON copiado. Pégalo en un archivo .json para importarlo al juego."
 
 func _save_profiles() -> void:
 	_capture_canvas()
