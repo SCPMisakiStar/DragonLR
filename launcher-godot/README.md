@@ -41,3 +41,19 @@ Los puentes Android todavía informan que no están disponibles: se activarán �
 Esta entrega establece la arquitectura conectada y documenta las funciones originales que deben preservarse. **Todavía no es el port completo**: faltan migrar los casos de uso, implementar el adaptador del instalador PC y el plugin Android, conectar almacenamiento persistente y validar las acciones en dispositivos/plataformas reales.
 
 No se han modificado `main`, `Optimization`, ni el motor del juego.
+
+
+## Instalador PC conectado
+
+La pantalla `screens/InstallWizard.tscn` utiliza `scripts/services/pc_installer_service.gd` y el Autoload `PCInstallerService`.
+
+- Selección de ISO USA y de ISO europea opcional.
+- Comprobación real de requisitos mediante `install.py --check --machine`.
+- Ejecución real de `install.py --machine --iso ...`.
+- Progreso basado en el protocolo `@step`, `@note`, `@ok`, `@skip`, `@missing`, `@stopped` y `@done` del instalador original.
+- Cancelación del proceso y apertura de `install.log`.
+- La opción de rehacer pasos pasa `--force` al instalador original.
+
+Se añadió a `install.py` el argumento opcional `--event-log` para que Godot lea los mismos eventos sin bloquear la interfaz. Sin ese argumento, el comportamiento normal del instalador permanece igual.
+
+**Límite de plataforma:** el instalador PC admite Linux y macOS (Apple Silicon); no admite Windows ni Android. Android requiere su flujo nativo de instalación/extracción, que es la siguiente migración.
