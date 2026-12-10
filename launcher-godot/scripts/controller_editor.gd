@@ -283,6 +283,8 @@ func _setup_theme_editor() -> void:
 	shape_select.add_item("Cuadrado")
 	shape_select.add_item("Redondeado")
 	column.add_child(shape_select)
+	for control in [title, theme_select, fill_picker, border_picker, opacity_label, opacity_slider, shape_select]:
+		column.move_child(control, column.get_node("Hint").get_index())
 	theme_select.item_selected.connect(_on_theme_preset_selected)
 	fill_picker.color_changed.connect(_on_theme_color_changed)
 	border_picker.color_changed.connect(_on_theme_color_changed)
