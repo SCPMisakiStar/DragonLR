@@ -110,3 +110,10 @@ Do not implement a phase by bypassing an unresolved dependency from a later phas
 ### Current result
 
 The asset is correctly placed and isolated from playable-stage discovery. The repository provides a possible low-level file-byte access route, but it does not currently expose a confirmed independent `.unk` scene loader. No runtime source code has been changed and no Sky load/render test has been run.
+
+### Additional renderer findings
+
+- `StgModel_Draw()` reads the active stage through the global `gBtlStage` for its model, visibility tree, material groups, animated objects, and debris. Its helper functions also read that same global rather than accepting an independent stage context.
+- The draw path advances animated material texture frames while drawing visible meshes. Therefore, rendering Sky by temporarily swapping `gBtlStage` around the existing draw call would still introduce global-state hazards and would not establish independent animation ownership.
+- `StgModel_Cull()` also reads the active global stage and writes its visibility buffer. A second scene would need separate culling/visibility state as well as separate model and texture state.
+- This narrows the safe options to a genuinely context-based renderer (refactor or parallel draw path that accepts an explicit cinematic-stage context) or a separately rendered/preprocessed representation. Neither has been implemented or validated; do not use a temporary global-pointer swap as a shortcut.
