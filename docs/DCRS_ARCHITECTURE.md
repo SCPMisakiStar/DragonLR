@@ -186,3 +186,42 @@ The exact damage policy for the three follow-up strikes remains unspecified. Do 
 - `BtlInput_IsPressed(chr, mask)` is already used by the fighter manager and may be a safer accessor than reading structure fields directly; its exact semantics and callable signature must be confirmed before use.
 - The shared QTE sequence should map to normalized battle actions, not hard-coded physical controller labels, so customized controls remain valid.
 - This identifies a candidate input observation point, not a finished integration. Input must be captured before cinematic control changes or freezes can make normal fighter input neutral/stale. The eventual controller must define whether the QTE runs through the ordinary per-frame input pipeline or a dedicated raw-input capture path.
+
+
+## Repository investigation — original aerial teleport-and-strike clash
+
+### Confirmed mechanic
+
+The original game already contains the aerial vanish/reappear exchange that DCRS needs to reuse. It is the **Clash C** sequence, implemented by:
+
+- `src/battle/btl_char_hit.c` — `BtlHit_CheckClash()` detects the clash condition and raises fighter flag `0x62` on both fighters for a mixed clash (flags `0x47/0x48`); it also applies the initial hit-stop and clash effects.
+- `src/battle/btl_char_action.c` — `BtlAct_CheckForced()` converts flag `0x62` into action request `0xFB`.
+- `src/battle/btl_act_e.c` — action `0xFB` (`BtlAct_ClashVanishHandler`) plays the vanish animation and requests action `0xFC`; action `0xFC` (`BtlAct_ClashExchangeHandler`) handles each aerial exchange, its input window, strike animation, and result flags.
+- `src/battle/btl_char_flag_clash.c` — `BtlClash_Update()` detects both fighters in action `0xFB` and starts Clash C state 9; `BtlClash_UpdateC()` manages path selection, camera cuts, exchange count, and winner/loser flags.
+- `src/battle/btl_char_mgr.c` — the normal fighter-manager frame loop calls `BtlClash_Update()` after the fighter passes and collision update. DCRS should let this normal owner advance the sequence; it should not call the update function itself.
+
+### How the built-in sequence behaves
+
+1. Both fighters enter action `0xFB`, which plays vanish animation `0xF6`. After the animation completes, the action advances to `0xFC`.
+2. Each action `0xFC` exchange chooses one of four normalized battle-button inputs. The choice is stored once in shared roster state `gBtlChars->clashC.pick`, so both fighters are evaluated against the same selected input for that exchange.
+3. The fighters perform alternating strike animations (`0x4C`, `0x3B`, `0x4F`, `0x40`) and request placement on a stage path. The clash controller chooses stage paths/points and updates the camera to follow the path.
+4. The input window uses `BtlInput_IsPressed()`, not raw pad reads. The expected bit is `0x08000000 << pick`, within the `0x78000000` input group.
+5. When both fighters reach the exchange marker, the controller advances the exchange and chooses the next shared button/path point. It uses each fighter's recorded input frame and the clash counters to decide who receives credit.
+6. Once at least seven exchanges have occurred and the counters differ, the controller raises `0xC7` on the winner and `0xC8` on the loser. The winner enters animation `0x175`; the loser enters animation `0x176`.
+
+### Important differences from the DCRS design contract
+
+- **There is no discovered standalone script/GSC command that starts Clash C.** The native entry path is event-driven: both fighters receive flag `0x62`, their ordinary forced-action processing requests `0xFB`, and the normal `BtlClash_Update()` detects both `0xFB` actions and starts state 9. A DCRS-owned start wrapper could request this through the same fighter flags/actions, but it must be validated in runtime before being treated as a safe callable interface.
+- The ordinary flag `0x62` is normally raised by a mixed `0x47/0x48` clash in collision processing. DCRS must only synthesize this entry condition after its cinematic setup is complete and after verifying that both fighters are in compatible states. Do not synthesize the collision itself or call the clash updater directly.
+- The built-in mechanic does **not** have a fixed seven-input hard stop or a native draw result. Seven exchanges are the earliest point at which a non-tied counter can resolve; if the counters remain equal, it continues selecting exchanges until they differ or the sequence is interrupted.
+- The two players share the same button choice for each exchange, but the existing credit logic is not a symmetric independent-score comparison: at the exchange marker it credits one fighter according to the recorded input-frame values. DCRS must preserve this behavior if it reuses the mechanic unchanged.
+- The loser animation `0x176` applies health damage at its halfway point using the opponent's clash counter multiplied by 600. Therefore, Clash C is not purely visual and its native result includes gameplay damage. This is separate from the later DCRS Sky follow-up choreography.
+- Clash C uses the active stage's path table and camera path cuts. It is not yet proven that Sky can safely be substituted as the active stage for this phase. The safer current integration concept is to run the original Clash C on the current battle stage, then hand off to the Sky-only visual follow-up after the built-in winner/loser result has completed.
+
+### DCRS integration decision
+
+- Reuse the original Clash C actions, input windows, shared per-exchange button selection, path movement, camera, and winner/loser resolution rather than reimplementing them.
+- DCRS should detect the confirmed end of Clash C and then take ownership of the next visual phase: winner's kick continuation, Sky visual travel, up to three follow-up strikes, and destination transition.
+- Do not overwrite the built-in Clash C counters, button selection, action handlers, or damage calculation as part of the initial integration.
+- Before adding runtime code, validate the flag/action entry sequence and the exact point at which the native clash state returns to zero. Also confirm how to distinguish a normal Clash C from one started by DCRS, so the DCRS continuation cannot run after an unrelated clash.
+- No runtime code has been changed and no in-game test has been run for this integration.
