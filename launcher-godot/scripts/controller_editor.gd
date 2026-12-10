@@ -254,6 +254,117 @@ func _capture_canvas() -> void:
 			})
 	profiles[active_profile] = layout
 
+func _setup_theme_editor() -> void:
+	var column := $Margin/Root/MainArea/Palette/PaletteMargin/PaletteColumn
+	var title := Label.new()
+	title.text = "DISEÑO VISUAL"
+	title.add_theme_color_override("font_color", Color("#4FE39A"))
+	column.add_child(title)
+	theme_select = OptionButton.new()
+	for preset in ["DragonLR Style", "DualShock clásico", "Minimalista"]:
+		theme_select.add_item(preset)
+	column.add_child(theme_select)
+	fill_picker = ColorPickerButton.new()
+	fill_picker.text = "Color del botón"
+	column.add_child(fill_picker)
+	border_picker = ColorPickerButton.new()
+	border_picker.text = "Color del borde"
+	column.add_child(border_picker)
+	var opacity_label := Label.new()
+	opacity_label.text = "Transparencia"
+	column.add_child(opacity_label)
+	opacity_slider = HSlider.new()
+	opacity_slider.min_value = 0.15
+	opacity_slider.max_value = 1.0
+	opacity_slider.step = 0.05
+	column.add_child(opacity_slider)
+	shape_select = OptionButton.new()
+	shape_select.add_item("Circular")
+	shape_select.add_item("Cuadrado")
+	shape_select.add_item("Redondeado")
+	column.add_child(shape_select)
+	theme_select.item_selected.connect(_on_theme_preset_selected)
+	fill_picker.color_changed.connect(_on_theme_color_changed)
+	border_picker.color_changed.connect(_on_theme_color_changed)
+	opacity_slider.value_changed.connect(_on_theme_opacity_changed)
+	shape_select.item_selected.connect(_on_theme_shape_changed)
+
+func _active_theme() -> Dictionary:
+	if not themes.has(active_profile):
+		themes[active_profile] = themes["DragonLR Style"].duplicate(true)
+	return themes[active_profile]
+
+func _sync_theme_editor() -> void:
+	if theme_select == null or not themes.has(active_profile):
+		return
+	var theme: Dictionary = _active_theme()
+	fill_picker.color = Color.from_string(str(theme.fill), Color("#173B2D"))
+	border_picker.color = Color.from_string(str(theme.border), Color("#4FE39A"))
+	opacity_slider.value = float(theme.opacity)
+	var shape_names := ["circle", "square", "rounded"]
+	shape_select.select(maxi(0, shape_names.find(str(theme.shape))))
+
+func _on_theme_preset_selected(index: int) -> void:
+	var preset := theme_select.get_item_text(index)
+	if not themes.has(preset):
+		return
+	themes[active_profile] = themes[preset].duplicate(true)
+	_sync_theme_editor()
+	_refresh_canvas()
+
+func _on_theme_color_changed(_color: Color) -> void:
+	var theme := _active_theme()
+	theme.fill = fill_picker.color.to_html(false)
+	theme.border = border_picker.color.to_html(false)
+	themes[active_profile] = theme
+	_refresh_canvas()
+
+func _on_theme_opacity_changed(value: float) -> void:
+	var theme := _active_theme()
+	theme.opacity = value
+	themes[active_profile] = theme
+	_refresh_canvas()
+
+func _on_theme_shape_changed(index: int) -> void:
+	var theme := _active_theme()
+	theme.shape = ["circle", "square", "rounded"][index]
+	themes[active_profile] = theme
+	_refresh_canvas()
+
+func _apply_theme_to_button(button: Button) -> void:
+	var theme := _active_theme()
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color.from_string(str(theme.fill), Color("#173B2D")).darkened(1.0 - float(theme.opacity))
+	normal.border_color = Color.from_string(str(theme.border), Color("#4FE39A"))
+	normal.set_border_width_all(int(float(theme.border_width)))
+	normal.corner_radius_top_left = 24 if theme.shape == "rounded" else (0 if theme.shape == "square" else 40)
+	normal.corner_radius_top_right = normal.corner_radius_top_left
+	normal.corner_radius_bottom_left = normal.corner_radius_top_left
+	normal.corner_radius_bottom_right = normal.corner_radius_top_left
+	var pressed := normal.duplicate()
+	pressed.bg_color = Color.from_string(str(theme.pressed), Color("#2A8C61"))
+	button.add_theme_stylebox_override("normal", normal)
+	button.add_theme_stylebox_override("hover", pressed)
+	button.add_theme_stylebox_override("pressed", pressed)
+	button.add_theme_color_override("font_color", Color.from_string(str(theme.text), Color.WHITE))
+	button.add_theme_color_override("font_hover_color", Color.WHITE)
+	button.add_theme_color_override("font_pressed_color", Color.WHITE)
+
+func _export_theme() -> void:
+	var payload := {"format":"dragonlr-controller-theme", "version":1, "profile":active_profile, "theme":_active_theme().duplicate(true)}
+	var file := FileAccess.open("user://dragonlr_controller_theme.json", FileAccess.WRITE)
+	if file == null:
+		selected_info.text = "No se pudo exportar el tema."
+		return
+	file.store_string(JSON.stringify(payload, "\t"))
+	file.close()
+	selected_info.text = "Tema exportado: user://dragonlr_controller_theme.json"
+
+func _copy_theme() -> void:
+	var payload := {"format":"dragonlr-controller-theme", "version":1, "profile":active_profile, "theme":_active_theme()}
+	DisplayServer.clipboard_set(JSON.stringify(payload, "\t"))
+	selected_info.text = "Diseño visual copiado al portapapeles."
+
 func _create_profile() -> void:
 	var name := profile_name.text.strip_edges()
 	if name.is_empty():
