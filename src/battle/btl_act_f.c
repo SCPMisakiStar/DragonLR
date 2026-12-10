@@ -82,7 +82,7 @@ extern s32 BtlOpp_GetParamWord0(BtlSuperChr *chr);
 extern void BtlOpp_GetTargetRot(BtlSuperChr *chr, Vec4 *out);
 extern void BtlOpp_GetObjVecFA0(BtlSuperChr *chr, Vec4 *out);
 extern void BtlMove_SetHeading(BtlSuperChr *chr, f32 yaw, f32 pitch);
-extern void BtlChar_SetUnk1310(BtlSuperChr *chr, Vec4 *v);
+
 
 extern s32 BtlAct_GetCurrentClass(BtlSuperChr *chr);
 extern s32 BtlAct_GetPrev(BtlSuperChr *chr);
@@ -559,7 +559,7 @@ void BtlSuper_SetupRushDamage(BtlSuperChr *chr, s32 cls, s32 fromAnim) {
         BtlMove_SetHeading(chr, rot.y, 0.0f);
         BtlChar_SetFlag(chr, 0x9B);
         BtlOpp_GetObjVecFA0(chr, &v);
-        BtlChar_SetUnk1310(chr, &v);
+        BtlChar_SetUnk1310((BtlCtlChr *)chr, &v);
     }
     if (BtlSuper_GetId(chr, cls) == 0x2EF) {
         if (!(BtlOpp_GetParamWord0(chr) & 0x80)) {
