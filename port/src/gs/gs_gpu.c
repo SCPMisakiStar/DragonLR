@@ -1493,6 +1493,7 @@ static int pass_merge_on(void) {
     if (on < 0) { on = opt_setting("gpu_pass_merge", "BT3_GPU_PASS_MERGE"); }
     return on;
 }
+static unsigned long long sNatSum[8]; /* natives per kind (1..6, 7 = pictures), summed over 30 frames */
 static unsigned sMergeBefore, sMergeAfter, sMergeFrames;
 /* The colour of which target a draw samples (tex_is_target), -1: none, -2: something not known (a barrier). */
 static int merge_reads(const GsDraw *d) {
@@ -2153,6 +2154,13 @@ static void vk_frame_end(void) {
     sEndT[1] = gpu_now();
     /* replay the frame */
     lastPipe = lastUni = lastSampler = -1;
+    {
+        uint32_t q;
+        for (q = 0; q < gsDrawCount; q++) {
+            int k = gsDraws[q].native;
+            if (k > 0) { sNatSum[k >= 100 ? 7 : k < 7 ? k : 0]++; }
+        }
+    }
     if (pass_merge_on()) {
         pass_merge();
     }
@@ -2955,6 +2963,8 @@ static void vk_frame_end(void) {
         for (k = 0; k < 11; k++) { statSum[k] += stat[k]; }
         if (++statFrames == 30) {
             if (GS_VERBOSE_ENABLED) {
+                fprintf(stderr, "natives: avg/30f: 1:%llu 2:%llu 3:%llu 4:%llu(aux copies) 5:%llu(date copies) 6:%llu pictures:%llu\n",
+                        sNatSum[1] / 30, sNatSum[2] / 30, sNatSum[3] / 30, sNatSum[4] / 30, sNatSum[5] / 30, sNatSum[6] / 30, sNatSum[7] / 30);
                 fprintf(stderr, "vk-state: avg/30f: vertex %llu, vu-uniform %llu, pipeline %llu, texture %llu, fu-uniform %llu, blend %llu, scissor %llu, draws %llu, date-sampler %llu, passes %llu, target-switches %llu; pipe-cache hit %llu miss %llu, backend hit %llu miss %llu checks %llu\n",
                         (unsigned long long)statSum[0] / 30, (unsigned long long)statSum[1] / 30,
                         (unsigned long long)statSum[2] / 30, (unsigned long long)statSum[3] / 30,
@@ -2991,6 +3001,7 @@ static void vk_frame_end(void) {
             gPipeBackendHits = gPipeBackendMisses = gPipeLinearChecks = 0;
             memset(statSum, 0, sizeof(statSum));
             statFrames = 0;
+            memset(sNatSum, 0, sizeof(sNatSum));
         }
     }
     /* BT3_SHOT=<n>: every n frames, read the shown buffer back and write port/build/shots/gpu_NNNNN.ppm */
