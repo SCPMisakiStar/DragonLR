@@ -117,3 +117,63 @@ The asset is correctly placed and isolated from playable-stage discovery. The re
 - The draw path advances animated material texture frames while drawing visible meshes. Therefore, rendering Sky by temporarily swapping `gBtlStage` around the existing draw call would still introduce global-state hazards and would not establish independent animation ownership.
 - `StgModel_Cull()` also reads the active global stage and writes its visibility buffer. A second scene would need separate culling/visibility state as well as separate model and texture state.
 - This narrows the safe options to a genuinely context-based renderer (refactor or parallel draw path that accepts an explicit cinematic-stage context) or a separately rendered/preprocessed representation. Neither has been implemented or validated; do not use a temporary global-pointer swap as a shortcut.
+
+## Finalized cinematic gameplay specification
+
+### Main cinematic sequence
+
+1. A qualifying hit sends the defender (PJ2) toward the arena boundary.
+2. The boundary breaks in slow motion; playback returns to normal speed as PJ2 is launched upward through the opening.
+3. The camera returns to PJ1. PJ1 sees the opening, flies through it, and pursues PJ2.
+4. Camera switches to PJ2's perspective: the arena recedes while PJ1 approaches.
+5. Near the encounter, camera moves to a slightly distant lateral view showing both fighters. PJ2 decelerates and PJ1 catches up.
+6. The aerial interaction begins.
+7. After the interaction resolves, the winning or draw branch plays.
+8. The losing fighter (or both fighters in a draw) falls toward the selected destination.
+9. Camera follows the fall, then returns to the normal battle framing with the winner airborne and loser grounded, or both fighters grounded and downed in a draw.
+
+### Shared-sequence aerial QTE
+
+- The QTE has a fixed sequence length (the exact count is a tuning value to define before UI implementation).
+- Generate the random sequence exactly once per encounter.
+- Both players receive the exact same buttons in the exact same order; never generate separate sequences per player.
+- Each correct input awards one hit/point to that player.
+- An incorrect input awards zero and does not subtract previously earned points.
+- Compare both players' correct-input totals when the shared sequence ends.
+- Highest total wins. Equal totals resolve as a draw.
+- The QTE must evaluate both players against the same sequence and equivalent timing windows; do not bias either side by evaluation order.
+
+### Winner branch
+
+1. Winner performs the decisive cinematic kick.
+2. The kick launches the loser and applies the explicitly intended gameplay health reduction.
+3. Winner gets a follow-up sequence of up to three interactive strikes.
+4. If a strike is missed, the follow-up ends and the loser falls.
+5. If all three are completed, play the full follow-up choreography before the fall.
+6. Resolve the destination and continue with the loser falling into it; return to battle with winner airborne and loser grounded.
+
+The exact damage policy for the three follow-up strikes remains unspecified. Do not assume they apply damage until explicitly decided.
+
+### Draw branch
+
+- Do not play the winner's kick or the three-strike follow-up.
+- Both fighters perform a simultaneous punch/clash.
+- Both are launched/fall toward the destination.
+- Both land grounded and in a downed state; resume battle with both grounded.
+
+### Implementation invariants
+
+- The QTE sequence is generated once and shared; the per-player score counters are independent.
+- Errors never subtract score.
+- The draw is a first-class result, not a winner fallback.
+- Cinematic-only animation and visual effects must not accidentally invoke damage or hit detection.
+- Only the explicitly specified winner's decisive kick is currently authorized to reduce health; three follow-up strike damage remains undecided.
+- Keep the original native stage transition and the previous experimental transition untouched.
+- Sky remains a cinematic-only passage; never register it as a playable stage.
+
+## Development status
+
+- Specification: finalized through the shared aerial QTE and winner/draw outcomes.
+- Repository integration research: in progress.
+- Runtime implementation: not yet started. The source build uses a fixed matching-code segment layout; adding a C module requires a verified link/injection strategy rather than simply adding a source file or changing the battle loop.
+- First runtime milestone: isolated DCRS controller/state machine and deterministic shared-sequence QTE logic, with no stage handoff or Sky rendering until their separate dependencies are validated.
