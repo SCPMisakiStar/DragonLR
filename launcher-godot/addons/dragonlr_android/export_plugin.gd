@@ -13,15 +13,19 @@ func _exit_tree() -> void:
 		_android_export_plugin = null
 
 class DragonLRAndroidExportPlugin extends EditorExportPlugin:
-	func _supports_platform(platform: EditorExportPlatform) -> bool:
+	func _supports_platform(platform) -> bool:
 		return platform is EditorExportPlatformAndroid
 
 	func _get_name() -> String:
 		return "DragonLRAndroid"
 
-	func _get_android_libraries(_platform: EditorExportPlatform, debug: bool) -> PackedStringArray:
-		var aar := "res://addons/dragonlr_android/bin/dragonlr_android.aar"
-		if not FileAccess.file_exists(aar):
-			push_warning("DragonLR Android: falta compilar android/plugin y copiar el AAR a addons/dragonlr_android/bin.")
-			return PackedStringArray()
-		return PackedStringArray([aar])
+	func _get_android_libraries(_platform, _debug: bool) -> PackedStringArray:
+		var paths := PackedStringArray()
+		var plugin_aar := "res://addons/dragonlr_android/bin/dragonlr_android-release.aar"
+		var runtime_aar := "res://addons/dragonlr_android/bin/dragonlr_runtime-release.aar"
+		for aar in [plugin_aar, runtime_aar]:
+			if FileAccess.file_exists(aar):
+				paths.append("dragonlr_android/bin/" + aar.get_file())
+			else:
+				push_warning("DragonLR Android: falta " + aar + ". Compila android/plugin y android/runtime.")
+		return paths
