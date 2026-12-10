@@ -363,7 +363,9 @@ func _on_theme_shape_changed(index: int) -> void:
 func _apply_theme_to_button(button: Button) -> void:
 	var theme := _active_theme()
 	var normal := StyleBoxFlat.new()
-	normal.bg_color = Color.from_string(str(theme.fill), Color("#173B2D")).darkened(1.0 - float(theme.opacity))
+	var fill_color := Color.from_string(str(theme.fill), Color("#173B2D"))
+	fill_color.a = float(theme.opacity)
+	normal.bg_color = fill_color
 	normal.border_color = Color.from_string(str(theme.border), Color("#4FE39A"))
 	normal.set_border_width_all(int(float(theme.border_width)))
 	normal.corner_radius_top_left = 24 if theme.shape == "rounded" else (0 if theme.shape == "square" else 40)
