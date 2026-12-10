@@ -326,6 +326,7 @@ func _show_settings_section(category: String) -> void:
 			_add_engine_slider("Calidad de escenarios", "stage_quality", 0, 100, 100, 1, "%")
 			_add_engine_choice("Relación de aspecto", "aspect_milli", ["4:3 · Original", "16:10", "16:9 · Panorámica", "21:9", "32:9"], [1333, 1600, 1778, 2389, 3556], 1333)
 			_add_engine_toggle("Filtrado 2D suave", "smooth_2d", 1)
+			_add_engine_toggle("Pantalla completa", "fullscreen", 0)
 			_add_engine_toggle("Sincronización vertical (V-Sync)", "vsync", 0)
 		"Efectos":
 			_add_engine_slider("Reducción de efectos de combate", "fx_reduction", 0, 100, 100, 1, "%")
