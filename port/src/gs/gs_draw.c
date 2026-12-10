@@ -3054,8 +3054,14 @@ void GsGpu_DrawVu4(int ctx, const float *vertices, uint32_t count, const float *
     gsDraws[gsDrawCount++] = d;
 }
 
-/* Vertex program 0 as a shader: one strip of the fighters' models (see shaders/vu0.vert and gs_vu1.c). The strip
-   becomes a triangle list of the program's own 48-byte vertices; the constants go into a uniform block. */
+/* The original indexed path remains available for debris strips, whose per-triangle flags can remove triangles. */
+static int vu0_strips_on(void) {
+    static int on = -1;
+    if (on < 0) { on = Port_Setting("gpu_vu_strips", 1) != 0; }
+    return on;
+}
+
+/* Vertex program 0 as a shader: ordinary strips can be submitted directly; flagged debris keeps the indexed path. */
 void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, const float *consts) {
     if (GS_NO_PICTURE) { /* a frame that is only being re-run, or one that is skipped: nothing is drawn */
         return;
@@ -3065,9 +3071,9 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     float us, vs;
     uint32_t i, base, out;
     uint64_t stateStart = 0;
-    int stateReady, measureState;
+    int stateReady, measureState, strip = layer != 4 && vu0_strips_on();
 
-    if (count < 3 || gsVuVertCount + count > MAX_VU_VERTS || gsVuIdxCount + (count - 2) * 3 > MAX_VU_IDX || gsDrawCount == MAX_DRAWS ||
+    if (count < 3 || gsVuVertCount + count > MAX_VU_VERTS || (!strip && gsVuIdxCount + (count - 2) * 3 > MAX_VU_IDX) || gsDrawCount == MAX_DRAWS ||
         gsVuUniCount == MAX_VU_UNIFORMS) {
         return;
     }
@@ -3083,7 +3089,7 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     if (measureState) {
         gDrawVuStateCalls++;
     }
-    stateReady = draw_state(ctx, 0, 0, 1, &d, &us, &vs);
+    stateReady = draw_state(ctx, strip ? 2 : 0, 0, 1, &d, &us, &vs);
     if (measureState) {
         gDrawVuStateNs += SDL_GetTicksNS() - stateStart;
     }
@@ -3095,7 +3101,7 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     if (layer == 2 && d.misc[1] == 1.0f && d.misc[2] != 0.0f) {
         /* TEST.DATE rejects pixels marked by FBA. Stencil also rejects overlap within this
            draw run, which a single snapshot of the alpha buffer cannot see. */
-        d.pipeline = pipeline_get(ctx, 0, 1, 1);
+        d.pipeline = pipeline_get(ctx, strip ? 2 : 0, 1, 1);
     }
     memcpy(u.boneA, &consts[0], 64);
     memcpy(u.boneB, &consts[16], 64);
@@ -3113,32 +3119,38 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     u.light2[0] = consts[41]; u.light2[1] = consts[45]; u.light2[2] = consts[49]; u.light2[3] = consts[53];
     environment_uniform(&u);
     d.vu = 1;
-    d.first = gsVuIdxCount;
     base = gsVuVertCount;
-    out = d.first;
-    if (layer == 4) { /* debris: a flagged vertex does not complete a triangle */
-        for (i = 0; i + 2 < count; i++) {
-            uint32_t flag;
-            memcpy(&flag, &vertices[(i + 2) * 12 + 3], 4);
-            if (flag & 0xFFFF) {
-                continue;
-            }
-            gsVuIdx[out++] = base + i;
-            gsVuIdx[out++] = base + i + 1;
-            gsVuIdx[out++] = base + i + 2;
-        }
+    if (strip) {
+        /* The source is already a triangle strip. Keep its vertices once and let the GPU assemble triangles. */
+        d.first = base;
+        d.count = count;
     } else {
-        /* The common character path has no per-triangle debris flag to inspect. */
-        for (i = 0; i + 2 < count; i++) {
-            gsVuIdx[out++] = base + i;
-            gsVuIdx[out++] = base + i + 1;
-            gsVuIdx[out++] = base + i + 2;
+        d.first = gsVuIdxCount;
+        out = d.first;
+        if (layer == 4) { /* debris: a flagged vertex does not complete a triangle */
+            for (i = 0; i + 2 < count; i++) {
+                uint32_t flag;
+                memcpy(&flag, &vertices[(i + 2) * 12 + 3], 4);
+                if (flag & 0xFFFF) {
+                    continue;
+                }
+                gsVuIdx[out++] = base + i;
+                gsVuIdx[out++] = base + i + 1;
+                gsVuIdx[out++] = base + i + 2;
+            }
+        } else {
+            /* The indexed fallback preserves the original triangle-list path. */
+            for (i = 0; i + 2 < count; i++) {
+                gsVuIdx[out++] = base + i;
+                gsVuIdx[out++] = base + i + 1;
+                gsVuIdx[out++] = base + i + 2;
+            }
         }
-    }
-    gsVuIdxCount = out;
-    d.count = out - d.first;
-    if (d.count == 0) {
-        return; /* a debris batch with every triangle flagged: no geometry or alpha snapshot to submit */
+        gsVuIdxCount = out;
+        d.count = out - d.first;
+        if (d.count == 0) {
+            return; /* a debris batch with every triangle flagged: no geometry or alpha snapshot to submit */
+        }
     }
     date_snapshot(&d);
     memcpy(&gsVuVerts[gsVuVertCount * 12], vertices, count * 48);
@@ -3148,7 +3160,7 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     u.target[1] = u.target[2] = u.target[3] = 0.0f; /* (was uninitialised: the merge compare below read it) */
     u.target[0] = lowres_now(d.target) ? (float)SCALE : 1.0f; /* (a work buffer at the PS2's resolution: target_lowres) */
     last = gsDrawCount ? &gsDraws[gsDrawCount - 1] : NULL;
-    if (last != NULL && same_state(last, &d) && memcmp(&gsVuUni[last->uniform], &u, sizeof(u)) == 0) {
+    if (!strip && last != NULL && same_state(last, &d) && memcmp(&gsVuUni[last->uniform], &u, sizeof(u)) == 0) {
         if (measureState) {
             gDrawVuStateSame++;
         }
@@ -3169,7 +3181,7 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
         gGs.alpha[ctx] = (alpha & ~0xFFull) | 0x48; /* Cs * As + Cd */
         gGs.prim = prim | (1ull << 6);              /* (blending on) */
         gGs.zbuf[ctx] = zbuf | (1ull << 32);        /* (depth not written) */
-        r.pipeline = pipeline_get(ctx, 0, 1, 0);
+        r.pipeline = pipeline_get(ctx, strip ? 2 : 0, 1, 0);
         gGs.alpha[ctx] = alpha;
         gGs.prim = prim;
         gGs.zbuf[ctx] = zbuf;
