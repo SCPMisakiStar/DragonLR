@@ -44,8 +44,8 @@ El flujo SAF/importación/extracción ya está conectado en el código fuente de
 - Lista Mods Lua y categorías de archivos desde `getExternalFilesDir`, incluidos elementos activos y desactivados.
 - Activa/desactiva Mods Lua mediante `bt3_mods.txt` y mueve archivos administrados entre sus carpetas activas/desactivadas.
 - Elimina contenido dentro de las raíces permitidas, validando rutas canónicas.
-- Importa varios archivos mediante SAF; los Mods Lua se instalan como carpetas con `mod.lua` y los paquetes `.pak` se aceptan únicamente si son contenedores ZIP compatibles con `character.json` y límites de extracción.
+- Importa varios archivos o carpetas completas mediante SAF; los Mods Lua se instalan como carpetas con `mod.lua`, los paquetes de personaje requieren `character.json` y los `.pak` se aceptan únicamente si son contenedores ZIP compatibles con límites de extracción.
 - Lee y escribe `bt3_settings.txt` y las preferencias táctiles `dragonlr_game_settings`.
 - Lee el catálogo de traducciones instalado y muestra el registro de diagnóstico unificado más reciente.
 
-La importación de carpetas completas SAF, el descargador remoto Dragon Environment y la exportación/compartición de registros todavía requieren integración específica. La compilación AAR, exportación Godot y pruebas reales en dispositivo siguen pendientes. No se debe considerar el launcher Android terminado hasta probar instalación limpia, actualización sobre instalación previa con firma compatible, permisos, extracción, selección de biblioteca y lanzamiento en un dispositivo real.
+El descargador remoto Dragon Environment y la exportación/compartición de registros todavía requieren integración específica. La compilación AAR, exportación Godot y pruebas reales en dispositivo siguen pendientes. No se debe considerar el launcher Android terminado hasta probar instalación limpia, actualización sobre instalación previa con firma compatible, permisos, extracción, selección de biblioteca y lanzamiento en un dispositivo real.
