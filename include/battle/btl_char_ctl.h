@@ -81,6 +81,7 @@ void BtlChange_RequestObject(s32 player, s32 id, s32 costume, s32 variant, s32 s
 void BtlChange_SetTaken(void);
 void BtlChange_SetLoaded(void);
 s32 BtlChange_IsLoadedFor(s32 player);
+s32 BtlChange_IsLoadedCharaFor(s32 player);
 s32 BtlChange_IsLoaded(void);
 s32 BtlChars_IsTimeStopped(void);
 s32 BtlChange_GetPlayer(void);
