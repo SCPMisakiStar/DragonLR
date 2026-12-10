@@ -18,3 +18,7 @@ window/handheld/orientation=1
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 environment/defaults/default_clear_color=Color(0.018, 0.024, 0.038, 1)
+
+[autoload]
+LauncherKernel="*res://scripts/core/launcher_kernel.gd"
+PlatformCapabilities="*res://scripts/platform/platform_capabilities.gd"
