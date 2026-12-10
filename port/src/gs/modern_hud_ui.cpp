@@ -304,7 +304,7 @@ static void team_capsule(ImDrawList *dl, ImVec2 p, float w, float h, float fract
         dl->AddRectFilled(ImVec2(barX, barY), ImVec2(barX + barW*fraction, barY + barH), accent, barH);
     }
     team_text(dl, ImVec2(p.x + 9.0f*u, p.y + 3.0f*u), label, 12.0f*u, IM_COL32(215, 230, 245, 255), false);
-    team_text(dl, ImVec2(p.x + w - 9.0f*u, p.y + 3.0f*u), value, 12.0f*u, IM_COL32(255, 255, 255, 255), false);
+    team_text(dl, ImVec2(p.x + w - 27.0f*u, p.y + 3.0f*u), value, 12.0f*u, IM_COL32(255, 255, 255, 255), true);
 }
 
 static void team_slot(ImDrawList *dl, const FpSide &side, int memberIndex, int slot,
@@ -375,7 +375,7 @@ static void draw_team_selector(ImDrawList *dl, const FpState &state, float x, fl
         const float hub = 38.0f * scale;
         dl->AddCircleFilled(ImVec2(cx, cy), hub, IM_COL32(5, 13, 30, 225), 48);
         dl->AddCircle(ImVec2(cx, cy), hub, IM_COL32(120, 195, 245, 220), 48, 1.6f*scale);
-        team_text(dl, ImVec2(cx, cy - 7.0f*scale), "TEAM", 13.0f*scale,
+        team_text(dl, ImVec2(cx, cy - 7.0f*scale), "EQUIPO", 13.0f*scale,
                   IM_COL32(235, 245, 255, 255), true);
 
         for (int slot = 0; slot < 4; slot++) {
@@ -388,14 +388,14 @@ static void draw_team_selector(ImDrawList *dl, const FpState &state, float x, fl
         const float charge = (float)side.switchGauge / 100000.0f;
         char healthValue[16], chargeValue[16];
         snprintf(healthValue, sizeof(healthValue), "%d%%", (int)(hp < 0 ? 0 : hp > 1 ? 100 : hp * 100.0f + 0.5f));
-        snprintf(chargeValue, sizeof(chargeValue), "%s", charge >= 1.0f ? "READY" : "CHARGING");
+        snprintf(chargeValue, sizeof(chargeValue), "%s", charge >= 1.0f ? "LISTO" : "CARGANDO");
         const float capW = 132.0f * scale, capH = 29.0f * scale, gap = 8.0f * scale;
         const float capY = cy + spread + card*0.5f + 13.0f*scale;
         const float total = capW*2.0f + gap;
         const float capX = cx - total*0.5f;
-        team_capsule(dl, ImVec2(capX, capY), capW, capH, charge, "SWITCH", chargeValue,
+        team_capsule(dl, ImVec2(capX, capY), capW, capH, charge, "CAMBIO", chargeValue,
                      scale, charge >= 1.0f ? IM_COL32(75, 230, 150, 255) : IM_COL32(75, 170, 255, 255));
-        team_capsule(dl, ImVec2(capX + capW + gap, capY), capW, capH, hp, "HEALTH", healthValue,
+        team_capsule(dl, ImVec2(capX + capW + gap, capY), capW, capH, hp, "VIDA", healthValue,
                      scale, IM_COL32(70, 220, 125, 255));
     }
 }
