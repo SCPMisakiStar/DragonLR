@@ -2,7 +2,7 @@
 
 Rama de trabajo: `launcher-godot`.
 
-Este proyecto es la migración del launcher real de DragonLR, no un producto de demostración separado. La interfaz preliminar que ya estaba en esta carpeta todavía no reemplaza las funciones reales; se está convirtiendo por etapas para que Godot sea la capa visual editable y las operaciones sigan usando los sistemas existentes del proyecto.
+Este proyecto es la migración del launcher real de DragonLR. No es una segunda aplicación de demostración: Godot será la interfaz editable que reemplazará progresivamente las pantallas originales, conectándose a las funciones y servicios existentes del proyecto.
 
 ## Fuentes reales que deben conservarse
 
