@@ -583,10 +583,10 @@ public final class DragonLRAndroidPlugin extends GodotPlugin {
             Activity activity = getActivity();
             if (activity != null) {
                 android.content.SharedPreferences prefs = activity.getSharedPreferences(PREFS_GAME_SETTINGS, Context.MODE_PRIVATE);
-                result.put("_pref_touch_visible", prefs.getBoolean("touch_visible", true) ? 1 : 0);
-                result.put("_pref_touch_size", prefs.getInt("touch_size", 100));
-                result.put("_pref_touch_opacity", prefs.getInt("touch_opacity", 48));
-                result.put("_pref_language_prompt_always", prefs.getBoolean("language_prompt_always", false) ? 1 : 0);
+                result.put("touch_visible", prefs.getBoolean("touch_visible", true) ? 1 : 0);
+                result.put("touch_size", prefs.getInt("touch_size", 100));
+                result.put("touch_opacity", prefs.getInt("touch_opacity", 48));
+                result.put("language_prompt_always", prefs.getBoolean("language_prompt_always", false) ? 1 : 0);
             }
         } catch (Exception ignored) { }
         return result.toString();
