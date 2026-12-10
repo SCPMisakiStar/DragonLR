@@ -5,6 +5,8 @@ const PANEL := Color("#111a29")
 const PANEL_ALT := Color("#192538")
 const TEXT := Color("#f2f4f7")
 const MUTED := Color("#aeb8c7")
+const BUTTON_SCENE: PackedScene = preload("res://components/LauncherButton.tscn")
+const NOTE_SCENE: PackedScene = preload("res://components/LauncherNote.tscn")
 
 @onready var menu_items: VBoxContainer = $OuterMargin/RootColumn/Body/MenuPanel/MenuMargin/MenuColumn/MenuItems
 @onready var screen_title: Label = $OuterMargin/RootColumn/Body/MenuPanel/MenuMargin/MenuColumn/ScreenTitle
@@ -57,45 +59,26 @@ func _set_screen(title: String, description: String, status: String = "VISTA PRE
 	current_section = ""
 
 func _add_menu(label: String, action: Callable, enabled: bool = true) -> void:
-	var button := Button.new()
+	var button := BUTTON_SCENE.instantiate() as Button
 	button.text = label
-	button.custom_minimum_size = Vector2(0, 48)
-	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	button.disabled = not enabled
-	button.add_theme_font_size_override("font_size", 15)
-	button.add_theme_color_override("font_color", TEXT)
-	button.add_theme_color_override("font_hover_color", GOLD)
-	button.add_theme_color_override("font_pressed_color", GOLD)
-	var normal := StyleBoxFlat.new()
-	normal.bg_color = PANEL_ALT
-	normal.set_corner_radius_all(6)
-	normal.content_margin_left = 14
-	var hover := normal.duplicate()
-	hover.bg_color = Color("#263750")
-	var pressed := normal.duplicate()
-	pressed.bg_color = Color("#34445a")
-	button.add_theme_stylebox_override("normal", normal)
-	button.add_theme_stylebox_override("hover", hover)
-	button.add_theme_stylebox_override("pressed", pressed)
-	button.add_theme_stylebox_override("focus", hover)
 	menu_items.add_child(button)
 	if enabled:
 		button.pressed.connect(action)
 
 func _add_note(text: String, emphasized: bool = false) -> void:
-	var label := Label.new()
+	var label := NOTE_SCENE.instantiate() as Label
 	label.text = text
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.add_theme_font_size_override("font_size", 14 if emphasized else 12)
-	label.add_theme_color_override("font_color", GOLD if emphasized else MUTED)
+	if emphasized:
+		label.add_theme_font_size_override("font_size", 14)
+		label.add_theme_color_override("font_color", GOLD)
 	content_items.add_child(label)
 
 func _add_action(label: String, action: Callable) -> void:
-	var button := Button.new()
+	var button := BUTTON_SCENE.instantiate() as Button
 	button.text = label
 	button.custom_minimum_size = Vector2(0, 46)
-	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.add_theme_color_override("font_color", GOLD)
 	button.add_theme_font_size_override("font_size", 13)
 	content_items.add_child(button)
