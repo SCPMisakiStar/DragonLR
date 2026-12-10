@@ -114,13 +114,11 @@ static PortFile *open_rel(const char *rel) {
     long size = Port_FileSize(rel); /* (says so itself when the file is missing) */
 
     if (size < 0) {
-        Port_DiagEvent("file", "open_missing", (int)size, 0, 0);
         return NULL;
     }
     f = Port_LowAlloc(sizeof(PortFile)); /* the game keeps the handle in a 4-byte pointer */
     if (f == NULL) {
         Port_DiagEvent("file", "open_handle_alloc_failed", (int)sizeof(PortFile), 0, 0);
-        return NULL;
     }
     Port_DiagEvent("file", "open", (int)size, (int)((size + SECTOR - 1) / SECTOR), 0);
     snprintf(f->rel, sizeof(f->rel), "%s", rel);
