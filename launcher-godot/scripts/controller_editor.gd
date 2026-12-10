@@ -98,7 +98,7 @@ func _make_dualshock_profile(modern: bool) -> Array:
 	if modern:
 		layout.append(_entry("SHARE", 0.40, 0.38))
 		layout.append(_entry("OPTIONS", 0.58, 0.38))
-		layout.append(_entry("BOTÓN PS", 0.49, 0.38))
+		layout.append(_entry("BOTÓN PS", 0.49, 0.50))
 		layout.append(_entry("TOUCHPAD", 0.49, 0.18))
 	return layout
 
