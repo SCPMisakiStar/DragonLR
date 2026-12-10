@@ -161,21 +161,47 @@ func _show_install_wizard() -> void:
 	_mount_screen(INSTALL_WIZARD)
 
 func _show_library() -> void:
-	_show_section("Biblioteca", "Estado de la instalación que utiliza el launcher.")
+	_show_section("Biblioteca", "Instalaciones registradas y disponibles para iniciar.")
 	LauncherKernel.dispatch_action("library.refresh", {})
 	var state := LauncherRuntimeService.get_library_state()
 	_add_note(str(state.get("message", "No se pudo consultar la biblioteca.")), true)
-	if state.get("available", false):
-		_add_note("Carpeta del juego: " + str(state.get("root", "")))
-		_add_note("Datos extraídos: " + ("Sí" if state.get("data_exists", false) else "No"))
-		if state.get("installed", false):
-			_add_action("INICIAR JUEGO", _launch_selected_game)
+	if not state.get("available", false):
+		_add_action("ABRIR ASISTENTE DE INSTALACIÓN", _show_install_wizard)
+		return
+
+	if OS.get_name() == "Android":
+		var entries: Array = state.get("entries", [])
+		if entries.is_empty():
+			_add_note("Todavía no hay instalaciones. Importa una ISO para comenzar.")
 		else:
-			_add_action("ABRIR ASISTENTE DE INSTALACIÓN", _show_install_wizard)
-		_add_action("ABRIR CARPETA DEL JUEGO", func(): LauncherKernel.dispatch_action("system.open_folder", {}))
-		_add_action("ABRIR REGISTRO DE INSTALACIÓN", func(): LauncherKernel.dispatch_action("system.open_log", {}))
+			for entry in entries:
+				if not entry is Dictionary:
+					continue
+				var folder := str(entry.get("folder", ""))
+				var entry_name := str(entry.get("name", folder))
+				var ready := bool(entry.get("installed", false))
+				var selected := bool(entry.get("selected", false))
+				_add_note(("%s  ·  %s" % [entry_name, folder]) + ("  ·  LISTA" if ready else "  ·  INCOMPLETA"))
+				if ready and not selected:
+					_add_action("SELECCIONAR " + entry_name, func():
+						LauncherRuntimeService.select_library_entry(folder)
+						_show_library()
+					)
+				elif selected and ready:
+					_add_note("✓ Instalación seleccionada para jugar.", true)
+			if bool(state.get("installed", false)):
+				_add_action("INICIAR JUEGO", _launch_selected_game)
+		_add_action("IMPORTAR OTRA ISO", _show_install_wizard)
+		return
+
+	_add_note("Carpeta del juego: " + str(state.get("root", "")))
+	_add_note("Datos extraídos: " + ("Sí" if state.get("data_exists", false) else "No"))
+	if state.get("installed", false):
+		_add_action("INICIAR JUEGO", _launch_selected_game)
 	else:
-		_add_note("En Android, la biblioteca original usa SharedPreferences, almacenamiento privado y el extractor JNI. Falta conectar ese puente a Godot.", true)
+		_add_action("ABRIR ASISTENTE DE INSTALACIÓN", _show_install_wizard)
+	_add_action("ABRIR CARPETA DEL JUEGO", func(): LauncherKernel.dispatch_action("system.open_folder", {}))
+	_add_action("ABRIR REGISTRO DE INSTALACIÓN", func(): LauncherKernel.dispatch_action("system.open_log", {}))
 
 func _launch_selected_game() -> void:
 	LauncherKernel.dispatch_action("game.launch", {})
