@@ -2258,9 +2258,10 @@ void BtlAct_SuperRushSequenceHandler(ActGChr *chr, s32 phase) {
                         }
                         break;
                     case 1:
-                        if (BtlChange_IsLoadedFor(BTL_GINYU_BODY_SWAP_ENABLED()
-                                ? ((chr->work[0] & 1) ? chr->thr.atkSide : chr->thr.defSide)
-                                : chr->thr.atkSide)) {
+                        if (BTL_GINYU_BODY_SWAP_ENABLED()
+                                ? BtlChange_IsLoadedCharaFor((chr->work[0] & 1)
+                                    ? chr->thr.atkSide : chr->thr.defSide)
+                                : BtlChange_IsLoadedFor(chr->thr.atkSide)) {
                             s32 side = BTL_GINYU_BODY_SWAP_ENABLED()
                                 ? ((chr->work[0] & 1) ? chr->thr.atkSide : chr->thr.defSide)
                                 : chr->thr.atkSide;
