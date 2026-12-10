@@ -286,8 +286,8 @@ func _apply_pending_operations() -> void:
 				var parent: Node = item["parent"]
 				var target: Node = item["node"]
 				undo_redo.add_do_method(parent, "remove_child", target)
-				undo_redo.add_undo_method(parent, "add_child", target)
 				undo_redo.add_undo_method(parent, "move_child", target, item["index"])
+				undo_redo.add_undo_method(parent, "add_child", target)
 	undo_redo.commit_action()
 	get_editor_interface().mark_scene_as_unsaved()
 	pending_operations.clear()
