@@ -538,7 +538,7 @@ u32 BtlInput_BuildCommands(BtlInputChr *chr, u32 held, u32 prev) {
    Triangle = top, Circle = right, Cross = bottom, Square = left.
    This runs on the game thread before the record is consumed by the fighter. */
 #ifdef PORT
-static s32 BtlInput_HandleModernTeamSelector(BtlInputChr *chr, u32 rawHeld, u32 *buttons, u32 *prevButtons) {
+static void BtlInput_HandleModernTeamSelector(BtlInputChr *chr, u32 rawHeld, u32 *buttons, u32 *prevButtons) {
     BtlMemberChr *member = (BtlMemberChr *)chr;
     u32 selectorMask = BTLB_GUARD | BTLB_DASH | BTLB_BLAST | BTLB_RUSH |
                         BTLB_ASCEND | BTLB_DESCEND | BTLB_LOCKON |
