@@ -27,4 +27,4 @@ PCInstallerService="*res://scripts/services/pc_installer_service.gd"
 LauncherRuntimeService="*res://scripts/services/launcher_runtime_service.gd"
 
 [editor_plugins]
-enabled=PackedStringArray("res://addons/dragonlr_android/plugin.cfg")
+enabled=PackedStringArray("res://addons/dragonlr_android/plugin.cfg", "res://addons/dragonlr_ai_assistant/plugin.cfg")
