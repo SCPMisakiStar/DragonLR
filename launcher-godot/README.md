@@ -102,19 +102,24 @@ Las vistas principales del launcher comparten el marco de navegación de `Main.t
 
 Puedes abrir cada escena y modificar sus textos, tamaños, colores y estructura desde el editor de Godot. La navegación y las acciones siguen coordinadas por `scripts/launcher.gd`.
 
-### Editor visual de controles
+### Editor visual de controles y temas
 
 Se añadió `screens/ControllerEditor.tscn`, accesible desde **Opciones → Controles → Abrir editor visual de controles**.
 
-Incluye perfiles iniciales:
-- DualShock 1
-- DualShock 2
-- DualShock 4
+El editor permite organizar la posición y el tamaño de los controles y diseñar su apariencia desde Godot:
+- Temas predeterminados: **DragonLR Style**, **DualShock clásico** y **Minimalista**.
+- Colores de relleno y borde.
+- Transparencia.
+- Forma circular, cuadrada o redondeada.
+- Vista previa inmediata de los cambios en el lienzo.
+- Perfiles de distribución separados para DualShock 1, DualShock 2, DualShock 4 y perfiles personalizados.
 
-En el lienzo puedes arrastrar controles con ratón o pantalla táctil, añadir botones, cambiar su tamaño, eliminarlos y crear perfiles con nombre. El perfil se guarda en `user://dragonlr_controller_profiles.json` dentro del almacenamiento privado de la aplicación. El botón **COPIAR JSON** copia todos los perfiles al portapapeles para que puedas pegarlos en un archivo `.json` usando un editor de texto.
+Los perfiles se guardan en `user://dragonlr_controller_profiles.json`. **COPIAR TEMA** copia únicamente el diseño visual al portapapeles y **EXPORTAR TEMA** genera `user://dragonlr_controller_theme.json`.
 
-El catálogo contempla cruceta, sticks, botones de acción, L1/R1/L2/R2, L3/R3, Start, Select/Share, Options, botón PS y touchpad.
+### Aplicación del tema en Android
 
-**Integración Android inicial:** durante la partida, abre el editor táctil nativo y pulsa **Importar**. Selecciona el archivo JSON creado desde Godot y elige el perfil. Se aplican las acciones compatibles con SDL y se guarda la distribución en las preferencias del juego. Para transferirlo desde Godot en Android: pulsa **COPIAR JSON**, pega el contenido en un editor de texto y guárdalo como archivo `.json`; después selecciónalo desde el juego. Los controles sin acción SDL equivalente (por ejemplo, touchpad) se omiten y se notifican como no compatibles.
+El renderizador táctil nativo lee `port/android/app/src/main/assets/controller_theme.json` al iniciar. Ese archivo contiene colores, transparencia, grosor del borde y forma de los controles. Se incluye **DragonLR Style** como tema predeterminado, con una paleta verde.
 
-**Limitaciones:** esto configura el mando táctil en pantalla; no remapea botones físicos Bluetooth/USB. La transferencia es manual mediante archivo, no automática entre aplicaciones. La integración todavía no se ha probado en un dispositivo Android ni compilado en este entorno.
+Para aplicar un diseño personalizado creado en Godot, exporta el tema y reemplaza el archivo de assets indicado antes de compilar el APK. El juego dibuja los botones con su propio renderizador Android; Godot no se ejecuta dentro del juego.
+
+**Alcance y límites:** esta etapa cambia la presentación visual del conjunto de controles táctiles, no sus acciones ni la asignación de mandos físicos Bluetooth/USB. La distribución de posiciones del lienzo de Godot continúa siendo una vista de diseño y no se aplica automáticamente al juego. La compilación y prueba en un dispositivo Android siguen pendientes.
