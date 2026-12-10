@@ -67,7 +67,7 @@ El protocolo de `install.py --machine` (`@step`, `@note`, `@ok`, `@skip`, `@fail
 - [x] Implementar plugin Godot Android para SAF, extracción JNI y apertura del juego.
 - [x] Conectar biblioteca, mods y ajustes a los archivos persistentes reales de escritorio.
 - [x] Conectar administración de Mods Lua/archivos, ajustes nativos, preferencias táctiles, idiomas y lectura del diagnóstico Android.
-- [ ] Migrar importación de carpetas completas SAF, Dragon Environment remoto y exportación de registros.
+- [ ] Migrar descargador remoto Dragon Environment y exportación/compartición de registros.
 - [ ] Validar builds y pruebas funcionales en PC y Android.
 
 La etapa de escritorio ya contiene operaciones funcionales conectadas. La migración Android de importación/instalación y lanzamiento ya está conectada en el código fuente. La gestión de mods/ajustes Android y la validación de AAR/APK en dispositivo siguen pendientes; esto no se presenta como un port completo. No se modifica `main`, `Optimization`, ni el motor del juego.
