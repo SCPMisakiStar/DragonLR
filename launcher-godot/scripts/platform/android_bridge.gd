@@ -107,3 +107,19 @@ func start_mod_file_import(section: int) -> bool:
 
 func get_mod_import_status() -> Dictionary:
 	return get_iso_import_status()
+
+func get_available_ui_languages() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	var plugin := _plugin()
+	if plugin == null:
+		return result
+	var parsed = JSON.parse_string(str(plugin.call("getAvailableUiLanguages")))
+	if parsed is Array:
+		for item in parsed:
+			if item is Dictionary:
+				result.append(item)
+	return result
+
+func get_diagnostic_report() -> String:
+	var plugin := _plugin()
+	return str(plugin.call("getDiagnosticReport")) if plugin != null else "El plugin Android no está disponible."
