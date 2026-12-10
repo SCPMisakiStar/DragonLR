@@ -27,7 +27,7 @@ Consulta [docs/launcher_godot_layers.md](../docs/launcher_godot_layers.md) para 
 - `scripts/platform/platform_capabilities.gd`: detección de plataforma y declaración explícita de puentes disponibles.
 - `scripts/launcher.gd`: publica cada cambio de pantalla y estado en `LauncherKernel`.
 
-Los puentes Android todavía informan que no están disponibles: se activarán únicamente cuando el plugin Godot ↔ Android esté implementado y probado.
+El adaptador Android y el plugin v2 ya tienen código fuente. La biblioteca SDL se prepara como AAR para que Godot pueda iniciar GameActivity sin reemplazar el motor nativo.
 
 ## Abrir el proyecto
 
@@ -71,7 +71,7 @@ El Autoload LauncherRuntimeService registra acciones en LauncherKernel y trabaja
 
 Los ajustes guardados en bt3_settings.txt se aplican de acuerdo con el motor: algunos en el siguiente inicio. Los cambios de mods se hacen en el sistema de archivos y requieren las rutas/formatos que el port ya admite.
 
-**Límite Android:** estas operaciones de escritorio no se presentan como sustituto de la biblioteca Android. La actividad original utiliza SharedPreferences, getExternalFilesDir, el selector SAF y el extractor JNI. La integración de Godot con esos servicios Android continúa pendiente; en Android la interfaz informa esa limitación y no muestra datos ficticios.
+**Límite Android:** estas operaciones de escritorio no se presentan como sustituto de la biblioteca Android. La actividad original utiliza SharedPreferences, getExternalFilesDir, el selector SAF y el extractor JNI. El puente ya consulta la biblioteca y la instalación seleccionada, comprueba el marcador de extracción y puede iniciar GameActivity cuando ambos AAR estén integrados. SAF, extracción JNI desde Godot y gestión completa de mods/ajustes Android siguen pendientes.
 
 ## Editor visual de controles — contrato Android (en progreso)
 
@@ -79,4 +79,4 @@ El editor ya no permite cambiar las asignaciones SDL ni crear botones con accion
 
 La exportación genera `user://controller_theme.json` con formato `dragonlr-controller-theme` versión 2. Incluye tema y posiciones normalizadas vinculadas a los IDs nativos existentes. En Android, `TouchControls.java` ya puede leer ese formato desde `getFilesDir()/controller_theme.json` y aplicar solamente posición/tamaño/estilo; las asignaciones SDL siguen fijas en Java. Si no existe el archivo privado, conserva el tema predeterminado empaquetado.
 
-**Importante:** todavía falta el puente de Godot que copie el JSON exportado al almacenamiento privado compartido de la aplicación Android, así como integrar Godot en la actividad launcher existente. Por tanto, esta conexión define y prepara el contrato nativo, pero aún no se debe considerar una sincronización Android completa.
+**Importante:** el código del puente escribe el JSON en getFilesDir() y TouchControls.java lo lee al iniciar el juego. La sincronización solo funcionará en el APK Godot cuando se compilen y empaqueten los AAR del plugin y del runtime SDL. La integración aún debe pasar las pruebas de compilación y dispositivo.
