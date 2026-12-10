@@ -1495,7 +1495,7 @@ static int pass_merge_on(void) {
     if (on < 0) { on = opt_setting("gpu_pass_merge", "BT3_GPU_PASS_MERGE"); }
     return on;
 }
-static unsigned long long sNatSum[8]; /* natives per kind (1..6, 7 = pictures), summed over 30 frames */
+static unsigned long long sNatSum[8], sDateSkipped; /* natives per kind (1..6, 7 = pictures), summed over 30 frames */
 static unsigned sMergeBefore, sMergeAfter, sMergeFrames;
 /* The colour of which target a draw samples (tex_is_target), -1: none, -2: something not known (a barrier). */
 static int merge_reads(const GsDraw *d) {
@@ -1899,6 +1899,9 @@ static void vk_frame_end(void) {
         fprintf(stderr, "cut: frame %u has %u draws, keeping %u\n", gGsFrame, gsDrawCount, n < gsDrawCount ? n : gsDrawCount);
         if (n < gsDrawCount) {
             const GsDraw *d = &gsDraws[n];
+        if (d->target >= 0 && d->target < MAX_TARGETS) {
+            if (d->native == 0 ? ((sPipes[d->pipeline].key >> 16) & 8u) != 0 : (d->native != 4 && d->native != 5)) { auxDirty[d->target] = 1; }
+        }
             fprintf(stderr, "cut: first dropped draw: native %d target %d (fbp %03x) vu %d count %u tex_is_target %d mode %d %d %d %d\n", d->native,
                     d->target, d->target >= 0 ? gsTargets[d->target].fbp : 0, d->vu, d->count, d->tex_is_target, d->mode[0], d->mode[1], d->mode[2], d->mode[3]);
             gsDrawCount = n;
@@ -2172,6 +2175,12 @@ static void vk_frame_end(void) {
     if (render_area_on() || clear_area_on()) {
         render_areas(areaW, areaH);
     }
+    /* sDateCopy holds a part of one target's alpha bytes (dateTgt, dateRect); while no draw or native writes that
+       target's bytes (auxDirty), a later copy of a part inside it would copy the same bytes again, so it is left out:
+       and with it the break of the render pass that a copy needs. */
+    int dateTgt = -1, dateRect[4] = {0, 0, 0, 0};
+    uint8_t auxDirty[MAX_TARGETS];
+    memset(auxDirty, 1, sizeof(auxDirty));
     for (n = 0; n < (lab_frame() == 4 ? 0u : gsDrawCount); n++) { /* (gpu-lab-uploads: nothing replayed) */
         const GsDraw *d = &gsDraws[n];
         SDL_GPUBufferBinding vb;
@@ -2207,6 +2216,12 @@ static void vk_frame_end(void) {
             SDL_GPUCopyPass *cp;
             SDL_GPUTextureLocation from, to;
             int rx, ry, rw, rh;
+            if (pass_merge_on() && gsTargets[d->target].cleared && d->target < MAX_TARGETS && dateTgt == d->target && !auxDirty[d->target] &&
+                GsDraw_DateRegion(n, &rx, &ry, &rw, &rh) && rx >= dateRect[0] && ry >= dateRect[1] &&
+                rx + rw <= dateRect[2] && ry + rh <= dateRect[3]) {
+                sDateSkipped++;
+                continue; /* the same bytes are in the copy already: the pass goes on */
+            }
             if (pass != NULL) {
                 BT3_API_CALL(7, SDL_EndGPURenderPass(pass));
                 pass = NULL;
@@ -2217,6 +2232,11 @@ static void vk_frame_end(void) {
             }
             if (!GsDraw_DateRegion(n, &rx, &ry, &rw, &rh)) { /* only what the draws that follow read (gs_draw.c) */
                 continue;
+            }
+            if (d->target < MAX_TARGETS) {
+                dateTgt = d->target;
+                dateRect[0] = rx, dateRect[1] = ry, dateRect[2] = rx + rw, dateRect[3] = ry + rh;
+                auxDirty[d->target] = 0;
             }
             cp = SDL_BeginGPUCopyPass(cmd);
             SDL_zero(from);
@@ -2971,8 +2991,8 @@ static void vk_frame_end(void) {
         for (k = 0; k < 11; k++) { statSum[k] += stat[k]; }
         if (++statFrames == 30) {
             if (GS_VERBOSE_ENABLED) {
-                fprintf(stderr, "natives: avg/30f: 1:%llu 2:%llu 3:%llu 4:%llu(aux copies) 5:%llu(date copies) 6:%llu pictures:%llu\n",
-                        sNatSum[1] / 30, sNatSum[2] / 30, sNatSum[3] / 30, sNatSum[4] / 30, sNatSum[5] / 30, sNatSum[6] / 30, sNatSum[7] / 30);
+                fprintf(stderr, "natives: avg/30f: 1:%llu 2:%llu 3:%llu 4:%llu(aux copies) 5:%llu(date copies) 6:%llu pictures:%llu, date copies skipped %llu\n",
+                        sNatSum[1] / 30, sNatSum[2] / 30, sNatSum[3] / 30, sNatSum[4] / 30, sNatSum[5] / 30, sNatSum[6] / 30, sNatSum[7] / 30, sDateSkipped / 30);
                 fprintf(stderr, "vk-state: avg/30f: vertex %llu, vu-uniform %llu, pipeline %llu, texture %llu, fu-uniform %llu, blend %llu, scissor %llu, draws %llu, date-sampler %llu, passes %llu, target-switches %llu; pipe-cache hit %llu miss %llu, backend hit %llu miss %llu checks %llu\n",
                         (unsigned long long)statSum[0] / 30, (unsigned long long)statSum[1] / 30,
                         (unsigned long long)statSum[2] / 30, (unsigned long long)statSum[3] / 30,
@@ -3010,6 +3030,7 @@ static void vk_frame_end(void) {
             memset(statSum, 0, sizeof(statSum));
             statFrames = 0;
             memset(sNatSum, 0, sizeof(sNatSum));
+            sDateSkipped = 0;
         }
     }
     /* BT3_SHOT=<n>: every n frames, read the shown buffer back and write port/build/shots/gpu_NNNNN.ppm */
