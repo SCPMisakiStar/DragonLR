@@ -280,3 +280,52 @@ The project owner confirms that all playable characters share the same original 
 ### Remaining technical validation
 
 The shared animation sequence is established by the project owner's roster knowledge. Runtime integration still needs code-level validation of how character scale/proportions and hitbox data are exposed, and whether the native Clash C path/camera calculations already account for them. No runtime code or animation assets were changed in this documentation update.
+
+
+## Port-specific research: how to author and play DCRS choreography
+
+Research was performed against the current `dcrs-independent` port sources and the established timeline/sequencer patterns used by other engines. The external engines are references for the workflow, not dependencies to import.
+
+### What the port already provides
+
+- The port has Lua script mods (`port/src/gs/mods.c`, `port/src/mods_game.c`) with `on_frame`, `on_hud`, and `on_camera` callbacks. The existing API exposes a read-only snapshot of fighter position/yaw and match data, HUD drawing, and a camera pose override.
+- The existing mod API is deliberately prevented from changing gameplay state. Its camera hook changes only the view copy that is drawn; the fighter's camera state and gameplay transforms are not changed. It also does not run during some native cuts, and camera modifications are disabled during resimulation/synchronization checks.
+- Lua mods have no file, OS, package, or debug libraries. They are not a suitable implementation host for a gameplay-affecting cinematic timeline or for directly controlling fighter actions.
+- The native game already has action/motion APIs such as `BtlAct_Request`, `BtlAnim_Play`, `BtlAnim_Request`, `BtlAnim_GetProgress`, and movement helpers. Clash C itself uses these native action and animation paths.
+- The native battle update and camera lifecycle are deterministic and already integrated with the game loop. A DCRS runtime must join those native update points, rather than trying to drive fighter motion from the existing cosmetic Lua callback.
+- Added stages are discovered by scanning the configured external stages directory for `.unk` files and registering aliases. Sky is intentionally outside that scan, so it must remain a separate cinematic resource path rather than being placed in the playable-stage directory.
+
+### Recommended architecture for this port
+
+1. **Visual authoring tool (outside the game at first):** a small timeline editor lets the creator arrange camera shots, character-relative movement, motion requests, effect cues, waits, fades, and branch markers. The creator edits named events and numeric timing/offset controls, not C source or raw engine addresses.
+2. **One portable DCRS sequence asset:** the editor exports a versioned data file into a dedicated cinematic directory (for example, `gamedata/cinematics/dcrs/`). The file describes events relative to the two current fighter instances, not fixed character IDs or absolute world coordinates. The exact serialization format remains to be selected after checking the port's existing parser and asset conventions.
+3. **Native C timeline interpreter:** a DCRS-owned runtime loads and validates the asset, advances it from the deterministic battle update, and dispatches allow-listed native operations. It must not let a data file call arbitrary functions or write arbitrary game memory.
+4. **Runtime actor binding:** at sequence start, bind actor A/B to the two active fighter objects. Resolve relative forward/side/up offsets from their current transforms. Read the real fighter dimensions/height and retain native collision/hitbox data where gameplay is intended. The user's confirmed shared Clash C sequence means no 180-character motion variants are required for that phase.
+5. **Camera ownership:** add an explicit DCRS camera owner/priority in the native camera path. The existing Lua camera hook is a useful precedent for camera-only edits, but not sufficient for the full sequence. Restore the previous camera mode and view ownership on every exit path.
+6. **Effect and Sky presentation:** timeline events request existing visual effects through validated native effect interfaces. Sky must be rendered as a separate cinematic scene/resource, not registered as a selectable stage and not installed into global active-stage state unless a safe isolated rendering path is proven.
+7. **Preview and iteration:** first preview timeline timing, tracks, relative transforms and camera blocking in the editor using simple stand-in actors. Later add an in-game preview mode using the actual fighter models and the same runtime interpreter. This avoids building a separate preview implementation that disagrees with the shipped game.
+
+### Why not implement this as a Lua mod
+
+The existing Lua mod system is explicitly read-only with respect to combat. It can observe positions and alter the drawn camera, but it cannot safely request fighter actions, set fighter transforms, trigger native effects, or manage a stage handoff. Expanding it to do those things would weaken its isolation and risk rollback/network determinism. DCRS should instead be a native feature with a visual editor that only produces validated data.
+
+### External workflow references
+
+- Unreal Sequencer demonstrates a multi-track, real-time cinematic authoring workflow with camera cuts, actor animation, transforms, and event tracks: https://dev.epicgames.com/documentation/en-us/unreal-engine/cinematics-and-movie-making-in-unreal-engine
+- UNIGINE Sequencer demonstrates keyframing world objects, camera shots, character animation, audio, and named code events in one editor timeline: https://developer.unigine.com/en/docs/latest/editor2/tools/sequencer/
+- Godot's cutscene guide describes the useful split between timeline-driven presentation and a director/state machine for branching or conditional events: https://docs.godotengine.org/en/stable/tutorials/animation/cutout_animation.html
+
+These references support the editor/runtime separation and multi-track timeline pattern. They do not imply that DragonLR can directly load Unreal, Unity, UNIGINE, or Godot sequence assets.
+
+### Open questions before implementation
+
+- Identify the safest exact battle-update hook for advancing DCRS after fighter simulation and before camera construction, including resimulation behavior.
+- Verify native character scale/height and collision extents available to a DCRS actor-binding layer.
+- Audit which native motion IDs are shared across the roster for the *new Sky follow-up choreography*; the user's confirmation covers the original Clash C sequence.
+- Inspect Sky's `.unk` structure and the renderer's stage-global dependencies before choosing a separate-scene draw path.
+- Choose and test a bounded sequence-file parser, versioning, error handling, and editor export format.
+- Define cleanup for interruption, KO, round end, pause, online mode, rollback, and failed stage handoff.
+
+### Scope status
+
+This is a research and architecture update only. No timeline interpreter, editor, camera owner, Sky renderer, fighter-control hook, or gameplay code has been implemented or tested in-game.
