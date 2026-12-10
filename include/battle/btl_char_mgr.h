@@ -15,6 +15,9 @@
 
 #define BTL_CHR_MEMBER_MAX 5
 
+/* Marker stored in action work[4] while a Ginyu body-swap model request is being applied. */
+#define BTL_GINYU_BODY_SWAP_MARKER 0x47595357
+
 /* Sequence stage passed to BtlChar_SetStage (stored in the byte at fighter + 0x1084): which phase the fighter is in. */
 #define BTL_CHR_STAGE_RESET    1
 #define BTL_CHR_STAGE_SAMPLE   2
@@ -97,7 +100,9 @@ typedef struct BtlMgrChr {
     /* 0x0010 */ BtlMgrPose pose;
     /* 0x0100 */ BtlMgrPose prevPose;
     /* 0x01F0 */ u8 unk1F0[0x2E0 - 0x1F0]; /* 0x10..0x2E0 is cleared when the character is swapped */
-    /* 0x02E0 */ u8 unk2E0[0x49C - 0x2E0];
+    /* 0x02E0 */ u8 unk2E0[0x3D0 - 0x2E0];
+    /* 0x03D0 */ s32 work[0x14]; /* same per-action scratch array as ActGChr */
+    /* 0x0420 */ u8 unk420[0x49C - 0x420];
     /* 0x049C */ s32 optA;       /* BattleOption.optA[side] */
     /* 0x04A0 */ u8 unk4A0[0x4B8 - 0x4A0];
     /* 0x04B8 */ s32 optBOff;    /* BattleOption.optB[side] == 0 */
