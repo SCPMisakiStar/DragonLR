@@ -313,7 +313,7 @@ The existing Lua mod system is explicitly read-only with respect to combat. It c
 
 - Unreal Sequencer demonstrates a multi-track, real-time cinematic authoring workflow with camera cuts, actor animation, transforms, and event tracks: https://dev.epicgames.com/documentation/en-us/unreal-engine/cinematics-and-movie-making-in-unreal-engine
 - UNIGINE Sequencer demonstrates keyframing world objects, camera shots, character animation, audio, and named code events in one editor timeline: https://developer.unigine.com/en/docs/latest/editor2/tools/sequencer/
-- Godot's cutscene guide describes the useful split between timeline-driven presentation and a director/state machine for branching or conditional events: https://docs.godotengine.org/en/stable/tutorials/animation/cutout_animation.html
+- Godot's cutscene guide describes the useful split between timeline-driven presentation and a director/state machine for branching or conditional events: https://github.com/WesleySalzer/GameCodex/blob/main/packages/server/docs/godot-arch/guides/G58_cutscene_and_cinematic_systems.md
 
 These references support the editor/runtime separation and multi-track timeline pattern. They do not imply that DragonLR can directly load Unreal, Unity, UNIGINE, or Godot sequence assets.
 
