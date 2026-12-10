@@ -484,7 +484,7 @@ func import_mod_file(source: String, section: int) -> bool:
 		return false
 	var filename := source.get_file()
 	var ext := filename.get_extension().to_lower()
-	if not _is_allowed_extension(ext, section):
+	if not _is_allowed_extension(ext, filename, section):
 		operation_status.emit("Ese formato no corresponde a la categoría seleccionada.", false)
 		return false
 	var destination_root := _lua_root() if section == 1 else _section_active_root(section)
@@ -533,7 +533,7 @@ func import_mod_folder(source: String, section: int) -> bool:
 	operation_status.emit("Carpeta importada correctamente.", true)
 	return true
 
-func _is_allowed_extension(ext: String, section: int) -> bool:
+func _is_allowed_extension(ext: String, filename: String, section: int) -> bool:
 	match section:
 		1:
 			return ext == "lua"
