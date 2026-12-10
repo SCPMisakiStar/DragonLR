@@ -223,9 +223,9 @@ static void DragonLRRosterPreview_StartLoad(DragonLRRosterPreviewPlayer *player)
     file = ChrView_GetModelFile(slot->chara, slot->costume, slot->damaged);
 
     /* This request is protected: the menu may cancel its portrait/stage reads without freeing this model buffer. */
+    DLR_DIAG("model load begin", file, slot->chara, slot->costume);
     BtlRes_LoadSingleProtected(1, &slot->resource, file);
-    /* DIAGNOSTIC ONLY (a=file id, b=file size, c=1 if a buffer was obtained). */
-    DLR_DIAG("model request", file, slot->resource.file[0].size, slot->resource.file[0].buf != NULL);
+    DLR_DIAG("model request queued", file, slot->resource.file[0].size, slot->resource.file[0].buf != NULL);
     player->pending = index;
     player->pendingState = 1;
 }
@@ -276,7 +276,9 @@ static void DragonLRRosterPreview_FinishLoad(DragonLRRosterPreviewPlayer *player
         return;
     }
 
+    DLR_DIAG("model create begin", slot->chara, slot->costume, slot->resource.file[0].size);
     id = BtlObj_Create(3, &slot->resource, 1);
+    DLR_DIAG("model create result", id, slot->chara, slot->costume);
     if (id < 0) {
         DragonLRRosterPreview_DiscardPending(player);
         return;
@@ -290,6 +292,7 @@ static void DragonLRRosterPreview_FinishLoad(DragonLRRosterPreviewPlayer *player
 
     /* Play this character model's own motion 7; no external model or retargeting. */
     BtlObjAnim_PlayModel((BobjObj *)obj, DRAGONLR_PREVIEW_CHARACTER_ANIM, BOBJ_PLAY_LOOP);
+    DLR_DIAG("model animation started", id, DRAGONLR_PREVIEW_CHARACTER_ANIM, 0);
     /* Match ChrView: this model is a preview, not a fighter whose camera checks near-body collision. */
     obj->state.flags &= ~BTL_OBJ_FLAG_CHECK_NEAR;
     BtlObj_SetPartVisible((BObj *)obj, 0, 0);
@@ -312,6 +315,7 @@ static void DragonLRRosterPreview_ActivatePending(DragonLRRosterPreviewPlayer *p
     }
 
     BtlObj_SetPartVisible((BObj *)obj, 0, 1);
+    DLR_DIAG("model activated", slot->objectId, slot->chara, side);
     DragonLRRosterPreview_ClearCurrent(player);
     player->current = player->pending;
     player->pending = -1;
@@ -474,6 +478,7 @@ void DragonLRModernRoster_PreviewSetMode(s32 split) {
         DragonLRRosterPreview_ClearCurrent(player);
         DragonLRRosterPreview_DiscardPending(player);
     }
+    DLR_DIAG("preview mode changed", sRosterPreview.split, next, 0);
     sRosterPreview.split = next;
     sRosterPreview.cameraReady = 0;
 }
@@ -492,6 +497,7 @@ void DragonLRModernRoster_PreviewSetCharacter(s32 side, s32 chara, s32 costume, 
         return;
     }
 
+    DLR_DIAG("character selected", side, chara, costume);
     player->wantedValid = 1;
     player->wantedChara = chara;
     player->wantedCostume = costume;
@@ -610,6 +616,7 @@ void DragonLRModernRoster_PreviewUpdate(void) {
         DragonLRRosterPreviewPlayer *player = &sRosterPreview.player[i];
 
         if (player->pendingState == 1 && requestsDone) {
+            DLR_DIAG("model read completed", i, player->pending, player->slot[player->pending].chara);
             DragonLRRosterPreview_FinishLoad(player);
         }
         if (player->pendingState == 2) {
@@ -734,6 +741,7 @@ s32 DragonLRModernRoster_PreviewGetNodePositions(s32 side, s32 *nodeIds,
 
 void DragonLRModernRoster_PreviewTerm(void) {
     s32 i;
+    DLR_DIAG("preview terminate begin", sRosterPreview.initialized, sRosterPreview.stageReady, sRosterPreview.split);
 
     /* Ensure the battle-stage wind is restored even if preview teardown is called unexpectedly. */
     BtlObj_SetChainWindOverride(NULL);
@@ -755,4 +763,5 @@ void DragonLRModernRoster_PreviewTerm(void) {
     Port_ModernPreviewWideSet(0);
     Ot_Term();
     memset(&sRosterPreview, 0, sizeof(sRosterPreview));
+    DLR_DIAG("preview terminate complete", 0, 0, 0);
 }
