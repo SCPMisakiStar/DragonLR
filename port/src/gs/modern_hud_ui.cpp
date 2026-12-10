@@ -322,35 +322,54 @@ static void team_capsule(ImDrawList *dl, ImVec2 center, float length, float thic
     }
 }
 
-static void team_arrows(ImDrawList *dl, ImVec2 c, float r, float u) {
-    const ImU32 shadow = IM_COL32(0, 0, 0, 230);
-    const ImU32 white = IM_COL32(255, 255, 255, 250);
-    for (int arc = 0; arc < 2; arc++) {
-        const float a0 = arc == 0 ? -2.75f : 0.38f;
-        const float a1 = arc == 0 ? 0.22f : 3.35f;
-        ImVec2 pts[25];
-        for (int i = 0; i <= 24; i++) {
-            const float t = (float)i / 24.0f;
-            const float a = a0 + (a1 - a0) * t;
-            pts[i] = ImVec2(c.x + cosf(a) * r, c.y + sinf(a) * r);
-        }
-        dl->AddPolyline(pts, 25, shadow, 0, 7.0f*u);
-        dl->AddPolyline(pts, 25, white, 0, 4.0f*u);
-        const ImVec2 tip = pts[24];
-        const float a = a1;
-        const float backX = tip.x - cosf(a) * 10.0f*u;
-        const float backY = tip.y - sinf(a) * 10.0f*u;
-        ImVec2 tri[3] = {
-            tip,
-            ImVec2(backX + sinf(a) * 6.0f*u, backY - cosf(a) * 6.0f*u),
-            ImVec2(backX - sinf(a) * 6.0f*u, backY + cosf(a) * 6.0f*u)
-        };
-        dl->AddTriangleFilled(tri[0], tri[1], tri[2], shadow);
-        const ImVec2 inner( tip.x - cosf(a) * 1.0f*u, tip.y - sinf(a) * 1.0f*u );
-        dl->AddTriangleFilled(inner, tri[1], tri[2], white);
+static void team_arrow_shape(ImDrawList *dl, ImVec2 c, float radius, float width,
+                              float startAngle, float endAngle, float u, ImVec2 offset,
+                              ImU32 fill, ImU32 outline) {
+    // A single filled ribbon with an integrated arrow head (not a line plus a separate triangle).
+    const int segments = 28;
+    const float headBase = endAngle - 0.34f;
+    const float headAngle = endAngle;
+    const float headLength = 11.0f*u;
+    const float headWidth = 8.0f*u;
+    ImVec2 points[64];
+    int count = 0;
+    for (int i = 0; i <= segments; i++) {
+        const float a = startAngle + (headBase - startAngle) * (float)i / (float)segments;
+        const float r = radius + width * 0.5f;
+        points[count++] = ImVec2(c.x + cosf(a)*r + offset.x, c.y + sinf(a)*r + offset.y);
     }
+    const float ex = c.x + cosf(headBase)*radius;
+    const float ey = c.y + sinf(headBase)*radius;
+    const float tx = -sinf(headAngle), ty = cosf(headAngle);
+    const float nx = -ty, ny = tx;
+    const ImVec2 tip(ex + tx*headLength + offset.x, ey + ty*headLength + offset.y);
+    points[count++] = ImVec2(ex + nx*headWidth + offset.x, ey + ny*headWidth + offset.y);
+    points[count++] = tip;
+    points[count++] = ImVec2(ex - nx*headWidth + offset.x, ey - ny*headWidth + offset.y);
+    for (int i = segments; i >= 0; i--) {
+        const float a = startAngle + (headBase - startAngle) * (float)i / (float)segments;
+        const float r = radius - width * 0.5f;
+        points[count++] = ImVec2(c.x + cosf(a)*r + offset.x, c.y + sinf(a)*r + offset.y);
+    }
+    dl->AddConvexPolyFilled(points, count, fill);
+    dl->AddPolyline(points, count, outline, ImDrawFlags_Closed, 1.4f*u);
 }
 
+static void team_arrows(ImDrawList *dl, ImVec2 c, float r, float u) {
+    // Two opposing, broad curved arrows, shaped as in the supplied reference icon.
+    const ImU32 shadow = IM_COL32(0, 0, 0, 225);
+    const ImU32 outline = IM_COL32(35, 39, 47, 235);
+    const ImU32 white = IM_COL32(250, 251, 255, 255);
+    const float width = 7.0f*u;
+    const float upperStart = 3.48f;
+    const float upperEnd = 6.02f;
+    const float lowerStart = 0.34f;
+    const float lowerEnd = 2.88f;
+    team_arrow_shape(dl, c, r, width, upperStart, upperEnd, u, ImVec2(1.5f*u, 2.0f*u), shadow, shadow);
+    team_arrow_shape(dl, c, r, width, lowerStart, lowerEnd, u, ImVec2(1.5f*u, 2.0f*u), shadow, shadow);
+    team_arrow_shape(dl, c, r, width, upperStart, upperEnd, u, ImVec2(0.0f, 0.0f), white, outline);
+    team_arrow_shape(dl, c, r, width, lowerStart, lowerEnd, u, ImVec2(0.0f, 0.0f), white, outline);
+}
 static void team_slot(ImDrawList *dl, const FpSide &side, int memberIndex,
                       ImVec2 center, float half, float u, bool flip) {
     const ImVec2 top(center.x, center.y - half);
