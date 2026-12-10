@@ -73,3 +73,18 @@ El proyecto tendrá dos superficies de diseño separadas:
 - [ ] Probar la combinación START + SELECT durante partida, menús, pausa y pantallas compatibles.
 
 **Importante:** la escena de previsualización no modifica todavía el juego ni reemplaza su menú nativo. La integración se hará en el código del port, manteniendo intacto el motor del juego.
+
+## Componentes visuales reutilizables
+
+La interfaz principal ya utiliza escenas independientes para los elementos que se repiten:
+
+- `components/LauncherButton.tscn`: botones de navegación y acciones.
+- `components/LauncherNote.tscn`: textos informativos.
+- `components/LauncherToggle.tscn`: interruptores de opciones.
+- `components/LauncherSliderRow.tscn`: fila de ajuste con etiqueta y deslizador.
+
+Puedes abrir cualquiera de estas escenas desde el panel **FileSystem** de Godot y cambiar sus propiedades visuales. Los cambios de estilo se reflejarán en las instancias que crea el launcher.
+
+El script `scripts/launcher.gd` conserva la navegación y los valores de demostración, pero ahora instancia estos componentes en lugar de construir desde cero esos cuatro tipos de controles.
+
+**Pendiente:** separar las pantallas completas (Inicio, Mods, Opciones, etc.) en escenas independientes y conectar las acciones reales del launcher Android. Los valores de opciones siguen siendo temporales y no se guardan.
