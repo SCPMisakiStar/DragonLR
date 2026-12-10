@@ -28,5 +28,5 @@ autowrap_mode = 3
 layout_mode = 2
 theme_override_colors/font_color = Color(0.68, 0.72, 0.78, 1)
 theme_override_font_sizes/font_size = 12
-text = "La importación real se conectará al almacenamiento del dispositivo."
+text = "En escritorio, la lista, activación y copia de contenido usan las carpetas reales del juego. Android necesita su puente SAF."
 autowrap_mode = 3
