@@ -1899,9 +1899,6 @@ static void vk_frame_end(void) {
         fprintf(stderr, "cut: frame %u has %u draws, keeping %u\n", gGsFrame, gsDrawCount, n < gsDrawCount ? n : gsDrawCount);
         if (n < gsDrawCount) {
             const GsDraw *d = &gsDraws[n];
-        if (d->target >= 0 && d->target < MAX_TARGETS) {
-            if (d->native == 0 ? ((sPipes[d->pipeline].key >> 16) & 8u) != 0 : (d->native != 4 && d->native != 5)) { auxDirty[d->target] = 1; }
-        }
             fprintf(stderr, "cut: first dropped draw: native %d target %d (fbp %03x) vu %d count %u tex_is_target %d mode %d %d %d %d\n", d->native,
                     d->target, d->target >= 0 ? gsTargets[d->target].fbp : 0, d->vu, d->count, d->tex_is_target, d->mode[0], d->mode[1], d->mode[2], d->mode[3]);
             gsDrawCount = n;
@@ -2190,6 +2187,9 @@ static void vk_frame_end(void) {
         int shadowStart;
 
         if (lab_frame() == 5 && d->native != 0) { continue; } /* (gpu-lab-nonative) */
+        if (d->target >= 0 && d->target < MAX_TARGETS) {
+            if (d->native == 0 ? ((sPipes[d->pipeline].key >> 16) & 8u) != 0 : (d->native != 4 && d->native != 5)) { auxDirty[d->target] = 1; }
+        }
         if (d->native >= 100) { /* a picture uploaded into this display buffer (GsGpu_FbUpload): scaled into its texture */
             SDL_GPUBlitInfo bl;
             if (pass != NULL) {
