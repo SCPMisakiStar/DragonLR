@@ -239,7 +239,7 @@ public final class DragonLRAndroidPlugin extends GodotPlugin {
                 .putString(PREF_SELECTED, folder)
                 .apply();
             setImportState("completed", 100, "ISO extraída y añadida a la biblioteca.");
-        } catch (Exception error) {
+        } catch (Throwable error) {
             failure = safeMessage(error);
             if (!folder.isEmpty()) {
                 File install = new File(new File(activity.getFilesDir(), "gamedata"), folder);
@@ -304,7 +304,9 @@ public final class DragonLRAndroidPlugin extends GodotPlugin {
         }
         join.invoke(null);
         if (!success) {
-            if (!failure.isEmpty()) importMessage = failure;
+            importMessage = failure.isEmpty()
+                ? "El extractor terminó sin confirmar la instalación."
+                : failure;
             return false;
         }
         return true;
@@ -322,7 +324,10 @@ public final class DragonLRAndroidPlugin extends GodotPlugin {
             }
         }
         File privateRoot = new File(activity.getFilesDir(), "gamedata");
-        while (new File(privateRoot, "iso " + next).exists()) next++;
+        File external = activity.getExternalFilesDir(null);
+        File externalRoot = external == null ? null : new File(external, "gamedata");
+        while (new File(privateRoot, "iso " + next).exists()
+                || (externalRoot != null && new File(externalRoot, "iso " + next).exists())) next++;
         return "iso " + next;
     }
 
