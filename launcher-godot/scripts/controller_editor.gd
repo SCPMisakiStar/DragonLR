@@ -31,7 +31,14 @@ var control_definitions := {
 	"R3": {"label":"R3", "action":"r3", "size":Vector2(58,46)},
 	"START": {"label":"START", "action":"start", "size":Vector2(76,42)},
 	"SELECT / SHARE": {"label":"SELECT", "action":"select", "size":Vector2(76,42)},
-	"OPTIONS": {"label":"OPTIONS", "action":"options", "size":Vector2(76,42)}
+	"OPTIONS": {"label":"OPTIONS", "action":"options", "size":Vector2(76,42)},
+	"SHARE": {"label":"SHARE", "action":"share", "size":Vector2(68,42)},
+	"BOTÓN PS": {"label":"PS", "action":"system", "size":Vector2(54,46)},
+	"TOUCHPAD": {"label":"TOUCH", "action":"touchpad", "size":Vector2(112,64)},
+	"FLECHA ARRIBA": {"label":"↑", "action":"dpad_up", "size":Vector2(46,46)},
+	"FLECHA ABAJO": {"label":"↓", "action":"dpad_down", "size":Vector2(46,46)},
+	"FLECHA IZQUIERDA": {"label":"←", "action":"dpad_left", "size":Vector2(46,46)},
+	"FLECHA DERECHA": {"label":"→", "action":"dpad_right", "size":Vector2(46,46)}
 }
 
 func _ready() -> void:
@@ -89,7 +96,10 @@ func _make_dualshock_profile(modern: bool) -> Array:
 	layout.append(_entry("SELECT / SHARE", 0.42, 0.38))
 	layout.append(_entry("START", 0.56, 0.38))
 	if modern:
-		layout.append(_entry("OPTIONS", 0.56, 0.49))
+		layout.append(_entry("SHARE", 0.40, 0.38))
+		layout.append(_entry("OPTIONS", 0.58, 0.38))
+		layout.append(_entry("BOTÓN PS", 0.49, 0.38))
+		layout.append(_entry("TOUCHPAD", 0.49, 0.18))
 	return layout
 
 func _entry(kind: String, x: float, y: float) -> Dictionary:
@@ -143,19 +153,32 @@ func _select_control(button: Button) -> void:
 func _on_control_gui_input(event: InputEvent, button: Button) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
-			selected_button = button
-			is_dragging = true
-			drag_offset = button.get_global_mouse_position() - button.global_position
-			_update_selected_info()
+			_begin_drag(button, button.get_global_mouse_position())
 		else:
 			is_dragging = false
 	elif event is InputEventMouseMotion and is_dragging and selected_button == button:
-		var local_mouse := canvas.get_global_transform().affine_inverse() * button.get_global_mouse_position()
-		button.position = Vector2(
-			clampf(local_mouse.x - drag_offset.x, 0.0, maxf(0.0, canvas.size.x - button.size.x)),
-			clampf(local_mouse.y - drag_offset.y, 0.0, maxf(0.0, canvas.size.y - button.size.y))
-		)
-		_capture_canvas()
+		_move_drag(button, button.get_global_mouse_position())
+	elif event is InputEventScreenTouch:
+		if event.pressed:
+			_begin_drag(button, event.position)
+		else:
+			is_dragging = false
+	elif event is InputEventScreenDrag and is_dragging and selected_button == button:
+		_move_drag(button, event.position)
+
+func _begin_drag(button: Button, pointer_position: Vector2) -> void:
+	selected_button = button
+	is_dragging = true
+	drag_offset = pointer_position - button.global_position
+	_update_selected_info()
+
+func _move_drag(button: Button, pointer_position: Vector2) -> void:
+	var local_pointer := canvas.get_global_transform().affine_inverse() * pointer_position
+	button.position = Vector2(
+		clampf(local_pointer.x - drag_offset.x, 0.0, maxf(0.0, canvas.size.x - button.size.x)),
+		clampf(local_pointer.y - drag_offset.y, 0.0, maxf(0.0, canvas.size.y - button.size.y))
+	)
+	_capture_canvas()
 
 func _add_selected_control() -> void:
 	if active_profile == "":
