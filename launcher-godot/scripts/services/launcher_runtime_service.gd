@@ -1,7 +1,6 @@
 extends Node
-## Servicios reales de datos del launcher para instalaciones de escritorio.
-## En Android las funciones equivalentes viven en LauncherActivity/SAF/SharedPreferences;
-## no se simulan aquí: requieren el plugin Android de Godot que aún no está integrado.
+## Servicios reales de datos del launcher para escritorio y Android.
+## Las operaciones Android se delegan al plugin nativo y al runtime SDL existentes.
 
 signal data_changed(kind: String)
 signal operation_status(message: String, success: bool)
@@ -207,6 +206,16 @@ func get_library_state() -> Dictionary:
 		"data_exists": data_exists,
 		"message": "Instalación preparada." if installed else "Todavía no se ha generado play.sh ni el ejecutable del juego."
 	}
+
+func select_library_entry(folder: String) -> bool:
+	if OS.get_name() != "Android":
+		return false
+	if not AndroidBridge.select_library_entry(folder):
+		operation_status.emit("No se pudo seleccionar esa instalación de la biblioteca.", false)
+		return false
+	data_changed.emit("library")
+	operation_status.emit("Instalación seleccionada.", true)
+	return true
 
 func launch_game(folder: String = "") -> bool:
 	if OS.get_name() == "Android":
