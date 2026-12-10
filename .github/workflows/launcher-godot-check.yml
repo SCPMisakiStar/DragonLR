@@ -39,9 +39,7 @@ jobs:
           from pathlib import Path
           path = Path("launcher-godot/project.godot")
           text = path.read_text()
-          marker = "\n[editor_plugins]\n"
-          if marker in text:
-              text = text.split(marker, 1)[0].rstrip() + "\n"
+          text = text.replace('"res://addons/dragonlr_android/plugin.cfg", ', '')
           path.write_text(text)
           PY
 
