@@ -15,6 +15,7 @@ const START_SCREEN: PackedScene = preload("res://screens/StartScreen.tscn")
 const MODS_SCREEN: PackedScene = preload("res://screens/ModsScreen.tscn")
 const OPTIONS_SCREEN: PackedScene = preload("res://screens/OptionsScreen.tscn")
 const ADVANCED_SCREEN: PackedScene = preload("res://screens/AdvancedScreen.tscn")
+const INSTALL_WIZARD: PackedScene = preload("res://screens/InstallWizard.tscn")
 
 @onready var menu_items: VBoxContainer = $OuterMargin/RootColumn/Body/MenuPanel/MenuMargin/MenuColumn/MenuItems
 @onready var screen_title: Label = $OuterMargin/RootColumn/Body/MenuPanel/MenuMargin/MenuColumn/ScreenTitle
@@ -144,10 +145,19 @@ func _show_start_menu() -> void:
 		history.append(current_screen)
 	current_screen = "start"
 	_set_screen("Empezar", "Prepara la instalación del juego y consulta tu biblioteca.")
-	_add_menu("Jugar", func(): _show_message("Jugar", "La apertura del juego se conectará cuando exista el puente Android hacia la actividad del port."))
+	_add_menu("Instalar / preparar", _show_install_wizard)
 	_add_menu("Biblioteca", _show_library)
+	_add_menu("Jugar", func(): _show_message("Jugar", "El lanzamiento del juego requiere el puente de plataforma; todavía no está conectado."))
 	_add_menu("Misc", _show_misc)
 	_mount_screen(START_SCREEN)
+	_add_action("ABRIR ASISTENTE DE INSTALACIÓN", _show_install_wizard)
+
+func _show_install_wizard() -> void:
+	if not _suppress_history:
+		history.append(current_screen)
+	current_screen = "install"
+	_set_screen("Instalación del juego", "Asistente conectado al instalador PC original del repositorio.", "INSTALADOR ORIGINAL · install.py")
+	_mount_screen(INSTALL_WIZARD)
 
 func _show_library() -> void:
 	_show_section("Biblioteca", "Tus instalaciones de Budokai Tenkaichi 3 aparecerán aquí.")
@@ -271,6 +281,7 @@ func _restore_current_screen() -> void:
 		"home": _show_home()
 		"game": _show_game_menu()
 		"start": _show_start_menu()
+		"install": _show_install_wizard()
 		"mods": _show_mods_menu()
 		"settings": _show_settings_menu()
 		"advanced": _show_advanced_menu()
@@ -293,6 +304,7 @@ func _go_back() -> void:
 		"home": _show_home()
 		"game": _show_game_menu()
 		"start": _show_start_menu()
+		"install": _show_install_wizard()
 		"mods": _show_mods_menu()
 		"settings": _show_settings_menu()
 		"advanced": _show_advanced_menu()
