@@ -111,7 +111,7 @@ extern s32 BtlMember_Damage(BtlSuperChr *chr, s32 amount, s32 flags);
 extern s32 BtlMember_HasAbility(BtlSuperChr *chr, s32 n);
 extern void BtlChar_ResetLook(BtlCtlChr *chr);
 extern void BtlChar_SavePlacement(BtlCtlChr *chr);
-extern s32 BtlInput_TestAction(BtlSuperChr *chr, s32 id, s32 want);
+extern s32 BtlInput_TestAction(BtlInputChr *chr, s32 id, s32 want);
 extern void BtlChange_RequestChara(s32 player, s32 chara, s32 costume, s32 variant, s32 animChara, s32 unk18,
                                    s32 voiceChara);
 extern s32 BtlChange_IsLoadedFor(s32 player);
@@ -716,7 +716,7 @@ void BtlAct_SuperBeamHandler(BtlSuperChr *chr, s32 phase) {
         }
         BtlChar_SetFxBit(chr, 0x10);
         BtlSuper_SetFiringFlags(chr);
-        if (BtlInput_TestAction(chr, 0x6F, 1)) {
+        if (BtlInput_TestAction((BtlInputChr *)chr, 0x6F, 1)) {
             BtlChar_SetHeldFlag(chr, 0x9E);
             BtlChar_SetHeldFlag(chr, 0x9D);
             BtlChar_SetHeldFlag(chr, 0x9C);
@@ -909,7 +909,7 @@ void BtlAct_SuperWarpBeamHandler(BtlSuperChr *chr, s32 phase) {
         }
         BtlChar_SetFxBit(chr, 0x10);
         BtlSuper_SetFiringFlags(chr);
-        if (BtlInput_TestAction(chr, 0x6F, 1)) {
+        if (BtlInput_TestAction((BtlInputChr *)chr, 0x6F, 1)) {
             BtlChar_SetHeldFlag(chr, 0x9E);
             BtlChar_SetHeldFlag(chr, 0x9D);
             BtlChar_SetHeldFlag(chr, 0x9C);
@@ -1047,7 +1047,7 @@ void BtlAct_SuperLongBeamHandler(BtlSuperChr *chr, s32 phase) {
         }
         BtlChar_SetFxBit(chr, 0x10);
         BtlSuper_SetFiringFlags(chr);
-        if (BtlInput_TestAction(chr, 0x6F, 1)) {
+        if (BtlInput_TestAction((BtlInputChr *)chr, 0x6F, 1)) {
             BtlChar_SetHeldFlag(chr, 0x9E);
             BtlChar_SetHeldFlag(chr, 0x9D);
             BtlChar_SetHeldFlag(chr, 0x9C);
@@ -1189,7 +1189,7 @@ void BtlAct_SuperChargeHandler(BtlSuperChr *chr, s32 phase) {
         case 0x106:
         case 0x128:
         case 0x14A:
-            if (BtlInput_TestAction(chr, 0x6F, 1)) {
+            if (BtlInput_TestAction((BtlInputChr *)chr, 0x6F, 1)) {
                 BtlChar_SetHeldFlag(chr, 0x9E);
                 BtlChar_SetHeldFlag(chr, 0x9D);
                 chr->work[0] |= 1;
@@ -1267,7 +1267,7 @@ void BtlAct_SuperRepeatHandler(BtlSuperChr *chr, s32 phase) {
             BtlAnim_AdvanceThen(chr, SUPER_ANIM(cls, 1), 0.0f, 0);
             BtlSuper_RequestHitStop(chr, 0);
             BtlSuper_SetClass(chr, cls);
-            if (BtlInput_TestAction(chr, 0x6F, 1)) {
+            if (BtlInput_TestAction((BtlInputChr *)chr, 0x6F, 1)) {
                 BtlChar_SetHeldFlag(chr, 0x9E);
                 BtlChar_SetHeldFlag(chr, 0x9D);
                 BtlChar_SetHeldFlag(chr, 0x9C);
@@ -1287,7 +1287,7 @@ void BtlAct_SuperRepeatHandler(BtlSuperChr *chr, s32 phase) {
             BtlSuper_SetObjUnk(chr);
             BtlSuper_VibrateCharge(chr);
             BtlSuper_SetClass(chr, cls);
-            if (BtlInput_TestAction(chr, 0x6F, 1)) {
+            if (BtlInput_TestAction((BtlInputChr *)chr, 0x6F, 1)) {
                 BtlChar_SetHeldFlag(chr, 0x9E);
                 BtlChar_SetHeldFlag(chr, 0x9D);
                 BtlChar_SetHeldFlag(chr, 0x9C);
@@ -1396,7 +1396,7 @@ void BtlAct_SuperRepeatHandler(BtlSuperChr *chr, s32 phase) {
             } else {
                 BtlSuper_SetClass(chr, cls);
                 if (*timer >= 16) {
-                    if (BtlInput_TestAction(chr, 0x6F, 1)) {
+                    if (BtlInput_TestAction((BtlInputChr *)chr, 0x6F, 1)) {
                         BtlAnim_Request(chr, SUPER_ANIM(cls, 2), 0.0f);
                     }
                 }
