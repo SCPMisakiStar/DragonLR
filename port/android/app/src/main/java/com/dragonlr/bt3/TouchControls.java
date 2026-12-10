@@ -303,16 +303,19 @@ final class TouchControls extends View {
             if (!editing && hidden && c != toggle) {
                 continue;
             }
-            int alpha = Math.round(opacity * 255.0f / 100.0f);
-            paint.setColor(c.down ? (alpha << 24) | 0x00FFFFFF
-                    : (Math.round(alpha * 0.34f) << 24) | 0x00FFFFFF);
+            int alpha = Math.round(opacity * themeOpacity * 2.55f);
+            paint.setColor(c.down ? themePressed : themeFill);
+            paint.setAlpha(c.down ? Math.min(255, alpha + 36) : Math.round(alpha * 0.72f));
             paint.setStyle(Paint.Style.FILL);
             drawControlShape(canvas, c);
             paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(editing && c == selected ? 5 : 3);
-            paint.setColor(editing && c == selected ? 0xFFFFCF50 : (alpha << 24) | 0x00FFFFFF);
+            paint.setStrokeWidth(editing && c == selected ? themeBorderWidth + 2 : themeBorderWidth);
+            paint.setColor(editing && c == selected ? 0xFFFFCF50 : themeBorder);
+            paint.setAlpha(editing && c == selected ? 255 : alpha);
             drawControlShape(canvas, c);
             paint.setStyle(Paint.Style.FILL);
+            paint.setColor(themeText);
+            paint.setAlpha(255);
             if (c.stick) {
                 canvas.drawCircle(c.x + c.kx * c.r * 0.6f, c.y + c.ky * c.r * 0.6f, c.r * 0.4f, paint);
             } else {
@@ -336,7 +339,8 @@ final class TouchControls extends View {
     private void drawControlShape(Canvas canvas, Control c) {
         float r = c.r;
         Path path = new Path();
-        switch (c.shape) {
+        int shape = c.shape == 0 ? themeShape : c.shape;
+        switch (shape) {
             case 1: // square
                 path.addRect(c.x - r, c.y - r, c.x + r, c.y + r, Path.Direction.CW);
                 canvas.drawPath(path, paint);
@@ -352,6 +356,10 @@ final class TouchControls extends View {
                 path.addRect(c.x - r * 1.35f, c.y - r * 0.75f,
                         c.x + r * 1.35f, c.y + r * 0.75f, Path.Direction.CW);
                 canvas.drawPath(path, paint);
+                break;
+            case 4: // rounded rectangle
+                canvas.drawRoundRect(c.x - r, c.y - r * 0.78f, c.x + r, c.y + r * 0.78f,
+                        r * 0.30f, r * 0.30f, paint);
                 break;
             default:
                 canvas.drawCircle(c.x, c.y, r, paint);
