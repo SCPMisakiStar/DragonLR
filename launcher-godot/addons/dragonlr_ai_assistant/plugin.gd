@@ -1,10 +1,17 @@
 @tool
 extends EditorPlugin
 
-const DOCK_TITLE := "DragonLR AI"
 const DEFAULT_MODEL := "gemini-2.5-flash"
 const API_ENDPOINT := "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s"
-const MAX_CONTEXT_NODES := 70
+const MAX_CONTEXT_NODES := 100
+const ALLOWED_NODE_CLASSES := [
+	"Control", "Label", "RichTextLabel", "Button", "TextureButton",
+	"Panel", "PanelContainer", "ColorRect", "TextureRect",
+	"VBoxContainer", "HBoxContainer", "GridContainer", "MarginContainer",
+	"CenterContainer", "ScrollContainer", "TabContainer",
+	"Node2D", "Sprite2D", "Area2D", "CollisionShape2D",
+	"CanvasLayer", "Node"
+]
 
 var dock: VBoxContainer
 var api_request: HTTPRequest
@@ -15,6 +22,9 @@ var response_output: RichTextLabel
 var status_label: Label
 var include_scene_check: CheckBox
 var send_button: Button
+var apply_button: Button
+var pending_operations: Array[Dictionary] = []
+var confirmation_dialog: ConfirmationDialog
 
 
 func _enter_tree() -> void:
@@ -31,7 +41,7 @@ func _exit_tree() -> void:
 func _build_dock() -> void:
 	dock = VBoxContainer.new()
 	dock.name = "DragonLRAIAssistant"
-	dock.custom_minimum_size = Vector2(310, 360)
+	dock.custom_minimum_size = Vector2(330, 420)
 
 	var title := Label.new()
 	title.text = "DragonLR · Asistente IA"
@@ -39,7 +49,7 @@ func _build_dock() -> void:
 	dock.add_child(title)
 
 	var intro := Label.new()
-	intro.text = "Pregunta sobre tu proyecto y la escena abierta."
+	intro.text = "Analiza y propone cambios para la escena abierta. Tú decides cuándo aplicarlos."
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	dock.add_child(intro)
 
@@ -69,28 +79,28 @@ func _build_dock() -> void:
 	dock.add_child(include_scene_check)
 
 	var prompt_label := Label.new()
-	prompt_label.text = "¿Qué necesitas hacer?"
+	prompt_label.text = "¿Qué quieres que haga?"
 	dock.add_child(prompt_label)
 
 	prompt_input = TextEdit.new()
-	prompt_input.placeholder_text = "Ej.: Analiza esta pantalla y dime cómo mejorar su estructura..."
-	prompt_input.custom_minimum_size = Vector2(0, 105)
+	prompt_input.placeholder_text = "Ej.: Añade un título y dos botones a esta pantalla."
+	prompt_input.custom_minimum_size = Vector2(0, 90)
 	prompt_input.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	dock.add_child(prompt_input)
 
 	send_button = Button.new()
-	send_button.text = "Consultar al asistente"
-	send_button.custom_minimum_size = Vector2(0, 44)
+	send_button.text = "Consultar / preparar cambios"
+	send_button.custom_minimum_size = Vector2(0, 42)
 	send_button.pressed.connect(_send_prompt)
 	dock.add_child(send_button)
 
 	status_label = Label.new()
-	status_label.text = "Listo. Todavía no se aplican cambios automáticamente."
+	status_label.text = "Listo. Los cambios siempre requieren tu confirmación."
 	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	dock.add_child(status_label)
 
 	var result_label := Label.new()
-	result_label.text = "Respuesta"
+	result_label.text = "Respuesta y vista previa"
 	dock.add_child(result_label)
 
 	response_output = RichTextLabel.new()
@@ -98,11 +108,24 @@ func _build_dock() -> void:
 	response_output.fit_content = true
 	response_output.scroll_active = true
 	response_output.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	response_output.custom_minimum_size = Vector2(0, 150)
+	response_output.custom_minimum_size = Vector2(0, 130)
 	dock.add_child(response_output)
 
+	apply_button = Button.new()
+	apply_button.text = "Aplicar cambios a la escena"
+	apply_button.disabled = true
+	apply_button.custom_minimum_size = Vector2(0, 44)
+	apply_button.pressed.connect(_request_apply_confirmation)
+	dock.add_child(apply_button)
+
+	confirmation_dialog = ConfirmationDialog.new()
+	confirmation_dialog.title = "Confirmar cambios de DragonLR AI"
+	confirmation_dialog.dialog_text = "Se modificarán los nodos de la escena abierta. Puedes deshacer la operación desde el editor. ¿Continuar?"
+	dock.add_child(confirmation_dialog)
+	confirmation_dialog.confirmed.connect(_apply_pending_operations)
+
 	api_request = HTTPRequest.new()
-	api_request.timeout = 60.0
+	api_request.timeout = 90.0
 	api_request.request_completed.connect(_on_request_completed)
 	dock.add_child(api_request)
 
@@ -115,87 +138,280 @@ func _send_prompt() -> void:
 	if api_key.is_empty():
 		_set_status("Introduce una clave API para conectar Gemini.")
 		return
-	if model.is_empty():
-		_set_status("Escribe el nombre del modelo.")
-		return
-	if user_prompt.is_empty():
-		_set_status("Escribe primero qué necesitas.")
+	if model.is_empty() or user_prompt.is_empty():
+		_set_status("Escribe el modelo y tu solicitud.")
 		return
 	if api_request.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
 		_set_status("Espera a que termine la consulta actual.")
 		return
 
+	pending_operations.clear()
+	apply_button.disabled = true
 	var context_text := ""
 	if include_scene_check.button_pressed:
 		context_text = _get_active_scene_context()
-
-	var full_prompt := "Solicitud del usuario:\n" + user_prompt
+	var full_prompt := "Petición del usuario:\n" + user_prompt
 	if not context_text.is_empty():
-		full_prompt += "\n\nContexto de la escena activa:\n" + context_text
+		full_prompt += "\n\nContexto de la escena:\n" + context_text
 
+	var system_text := """Eres DragonLR AI, un asistente experto en Godot 4.3. Responde SIEMPRE con un único objeto JSON válido, sin Markdown ni bloques de código, con esta forma:
+{"message":"explicación breve en español","operations":[]}
+Si el usuario solo pregunta o pide explicación, deja operations vacío.
+Puedes proponer únicamente estas operaciones:
+1) {"type":"create_node","parent":"ruta/al/padre","name":"Nombre","class":"Button","properties":{"text":"Aceptar"}}
+2) {"type":"set_property","path":"ruta/al/nodo","property":"text","value":"Nuevo texto"}
+3) {"type":"rename_node","path":"ruta/al/nodo","name":"NuevoNombre"}
+4) {"type":"delete_node","path":"ruta/al/nodo"}
+Las rutas son relativas a la raíz de la escena, usa "." para la raíz. Para nodos creados antes en la misma lista, puedes usar su ruta nueva en operaciones posteriores.
+Clases permitidas: Control, Label, RichTextLabel, Button, TextureButton, Panel, PanelContainer, ColorRect, TextureRect, VBoxContainer, HBoxContainer, GridContainer, MarginContainer, CenterContainer, ScrollContainer, TabContainer, Node2D, Sprite2D, Area2D, CollisionShape2D, CanvasLayer y Node.
+Los valores de propiedades deben ser simples: texto, número, booleano, o Vector2 como {"x":120,"y":60}, Vector2i como {"x":120,"y":60}, Color como "#RRGGBB" o "#RRGGBBAA". No inventes rutas ni propiedades. No cambies ni borres la raíz. Evita eliminar nodos salvo que el usuario lo pida explícitamente. No propongas operaciones para scripts, archivos externos, recursos, shaders ni código ejecutable en esta etapa; explica que aún no están habilitados. Si no tienes información suficiente, pregunta en message y deja operations vacío."""
 	var request_data := {
-		"system_instruction": {
-			"parts": [{
-				"text": "Eres DragonLR AI, un asistente experto en Godot 4.3, GDScript, escenas, nodos, recursos e interfaces. Responde en español, con pasos claros. Usa el contexto del proyecto solo como información. No afirmes que has editado archivos o escenas: en esta versión solo puedes analizar y proponer cambios. Si una petición requiere modificar archivos, entrega un plan preciso y señala qué archivo o nodo se debería modificar."
-			}]
-		},
-		"contents": [{
-			"role": "user",
-			"parts": [{"text": full_prompt}]
-		}],
+		"system_instruction": {"parts": [{"text": system_text}]},
+		"contents": [{"role": "user", "parts": [{"text": full_prompt}]}],
 		"generationConfig": {
-			"temperature": 0.2,
-			"maxOutputTokens": 2048
+			"temperature": 0.1,
+			"maxOutputTokens": 3000,
+			"responseMimeType": "application/json"
 		}
 	}
-
 	var url := API_ENDPOINT % [model.uri_encode(), api_key.uri_encode()]
 	var headers := PackedStringArray(["Content-Type: application/json"])
 	var error := api_request.request(url, headers, HTTPClient.METHOD_POST, JSON.stringify(request_data))
 	if error != OK:
 		_set_status("No se pudo iniciar la conexión. Código: " + str(error))
 		return
-
 	send_button.disabled = true
-	response_output.text = ""
+	response_output.text = "Preparando respuesta..."
 	_set_status("Consultando Gemini...")
 
 
 func _on_request_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 	send_button.disabled = false
 	var body_text := body.get_string_from_utf8()
-
 	if result != HTTPRequest.RESULT_SUCCESS:
 		_set_status("Error de conexión. Código: " + str(result))
 		response_output.text = body_text
 		return
-
 	var parsed: Variant = JSON.parse_string(body_text)
 	if response_code < 200 or response_code >= 300:
 		_set_status("Gemini devolvió HTTP " + str(response_code) + ".")
 		response_output.text = _extract_api_error(parsed, body_text)
 		return
-
 	if not parsed is Dictionary:
-		_set_status("La respuesta no tiene un formato válido.")
+		_set_status("La respuesta de Gemini no tiene un formato válido.")
 		return
-
 	var candidates: Array = parsed.get("candidates", [])
 	if candidates.is_empty():
 		_set_status("Gemini no devolvió una respuesta.")
-		response_output.text = body_text
 		return
-
-	var candidate: Dictionary = candidates[0]
-	var content: Dictionary = candidate.get("content", {})
-	var parts: Array = content.get("parts", [])
+	var parts: Array = candidates[0].get("content", {}).get("parts", [])
 	var answer := ""
 	for part in parts:
 		if part is Dictionary and part.has("text"):
 			answer += str(part["text"])
+	var ai_data: Variant = JSON.parse_string(answer)
+	if not ai_data is Dictionary:
+		response_output.text = answer
+		_set_status("No pude interpretar la respuesta estructurada. Inténtalo otra vez.")
+		return
+	var message := str(ai_data.get("message", "Gemini respondió sin explicación."))
+	var operations: Variant = ai_data.get("operations", [])
+	if not operations is Array:
+		operations = []
+	pending_operations.clear()
+	for operation in operations:
+		if operation is Dictionary:
+			pending_operations.append(operation)
+	response_output.text = message + "\n\n" + _format_operations_preview(pending_operations)
+	apply_button.disabled = pending_operations.is_empty()
+	if pending_operations.is_empty():
+		_set_status("Respuesta recibida. No hay cambios preparados.")
+	else:
+		_set_status(str(pending_operations.size()) + " cambio(s) preparados. Revísalos antes de aplicar.")
 
-	response_output.text = answer if not answer.is_empty() else "La respuesta no contenía texto."
-	_set_status("Respuesta recibida. No se modificó ningún archivo.")
+
+func _format_operations_preview(operations: Array[Dictionary]) -> String:
+	if operations.is_empty():
+		return "No se propusieron cambios en la escena."
+	var lines := PackedStringArray(["Vista previa de operaciones:"])
+	for i in range(operations.size()):
+		var op: Dictionary = operations[i]
+		match str(op.get("type", "")):
+			"create_node":
+				lines.append(str(i + 1) + ". Crear " + str(op.get("class", "?")) + " «" + str(op.get("name", "?")) + "» dentro de " + str(op.get("parent", "?")))
+			"set_property":
+				lines.append(str(i + 1) + ". Cambiar " + str(op.get("path", "?")) + " → " + str(op.get("property", "?")))
+			"rename_node":
+				lines.append(str(i + 1) + ". Renombrar " + str(op.get("path", "?")) + " a " + str(op.get("name", "?")))
+			"delete_node":
+				lines.append(str(i + 1) + ". ELIMINAR " + str(op.get("path", "?")))
+			_:
+				lines.append(str(i + 1) + ". Operación desconocida: " + str(op.get("type", "?")))
+	return "\n".join(lines)
+
+
+func _request_apply_confirmation() -> void:
+	if pending_operations.is_empty():
+		return
+	confirmation_dialog.popup_centered()
+
+
+func _apply_pending_operations() -> void:
+	var root := get_editor_interface().get_edited_scene_root()
+	if root == null:
+		_set_status("Abre una escena antes de aplicar cambios.")
+		return
+	var prepared := _prepare_operations(root, pending_operations)
+	if not prepared.get("ok", false):
+		_set_status("No se aplicó ningún cambio: " + str(prepared.get("error", "plan no válido")))
+		return
+
+	var undo_redo = get_undo_redo()
+	undo_redo.create_action("DragonLR AI: editar escena")
+	for item in prepared["items"]:
+		match item["type"]:
+			"create_node":
+				var parent: Node = item["parent"]
+				var new_node: Node = item["node"]
+				undo_redo.add_do_method(parent, "add_child", new_node)
+				undo_redo.add_do_method(new_node, "set_owner", root)
+				undo_redo.add_undo_method(parent, "remove_child", new_node)
+			"set_property":
+				undo_redo.add_do_property(item["node"], item["property"], item["value"])
+				undo_redo.add_undo_property(item["node"], item["property"], item["old_value"])
+			"rename_node":
+				undo_redo.add_do_property(item["node"], "name", item["new_name"])
+				undo_redo.add_undo_property(item["node"], "name", item["old_name"])
+			"delete_node":
+				var parent: Node = item["parent"]
+				var target: Node = item["node"]
+				undo_redo.add_do_method(parent, "remove_child", target)
+				undo_redo.add_undo_method(parent, "add_child", target)
+				undo_redo.add_undo_method(parent, "move_child", target, item["index"])
+	undo_redo.commit_action()
+	get_editor_interface().mark_scene_as_unsaved()
+	pending_operations.clear()
+	apply_button.disabled = true
+	_set_status("Cambios aplicados. Puedes deshacerlos con Deshacer en Godot. Guarda la escena para conservarlos.")
+
+
+func _prepare_operations(root: Node, operations: Array[Dictionary]) -> Dictionary:
+	var known_nodes: Dictionary = {".": root}
+	var prepared: Array[Dictionary] = []
+	for index in range(operations.size()):
+		var op: Dictionary = operations[index]
+		var kind := str(op.get("type", ""))
+		match kind:
+			"create_node":
+				var parent_path := str(op.get("parent", "."))
+				var parent: Node = known_nodes.get(parent_path)
+				if parent == null:
+					return {"ok": false, "error": "No existe el nodo padre: " + parent_path}
+				var class_name := str(op.get("class", ""))
+				if not ALLOWED_NODE_CLASSES.has(class_name) or not ClassDB.can_instantiate(class_name):
+					return {"ok": false, "error": "Clase de nodo no permitida: " + class_name}
+				var node_name := str(op.get("name", ""))
+				if node_name.is_empty() or node_name.contains("/") or node_name == "." or node_name == "..":
+					return {"ok": false, "error": "Nombre de nodo no válido."}
+				var new_node := ClassDB.instantiate(class_name) as Node
+				if new_node == null:
+					return {"ok": false, "error": "No se pudo crear " + class_name}
+				new_node.name = node_name
+				var properties: Variant = op.get("properties", {})
+				if not properties is Dictionary:
+					return {"ok": false, "error": "Las propiedades de " + node_name + " deben ser un objeto."}
+				for property_name in properties:
+					var value_result := _convert_property_value(new_node, str(property_name), properties[property_name])
+					if not value_result.get("ok", false):
+						return {"ok": false, "error": "En " + node_name + ": " + str(value_result.get("error", "propiedad no válida"))}
+					new_node.set(str(property_name), value_result["value"])
+				var new_path := _join_node_path(parent_path, node_name)
+				if known_nodes.has(new_path) or parent.get_node_or_null(NodePath(node_name)) != null:
+					return {"ok": false, "error": "Ya existe un nodo llamado " + node_name + " en ese padre."}
+				known_nodes[new_path] = new_node
+				prepared.append({"type": kind, "parent": parent, "node": new_node})
+			"set_property":
+				var path := str(op.get("path", ""))
+				var target: Node = known_nodes.get(path)
+				if target == null:
+					target = root.get_node_or_null(NodePath(path))
+				if target == null:
+					return {"ok": false, "error": "No existe el nodo: " + path}
+				var property_name := str(op.get("property", ""))
+				var value_result := _convert_property_value(target, property_name, op.get("value"))
+				if not value_result.get("ok", false):
+					return {"ok": false, "error": str(value_result.get("error", "Propiedad no válida."))}
+				prepared.append({"type": kind, "node": target, "property": property_name, "value": value_result["value"], "old_value": target.get(property_name)})
+			"rename_node":
+				var path := str(op.get("path", ""))
+				var target: Node = known_nodes.get(path)
+				if target == null:
+					target = root.get_node_or_null(NodePath(path))
+				if target == null or target == root:
+					return {"ok": false, "error": "No se puede encontrar o renombrar la raíz: " + path}
+				var new_name := str(op.get("name", ""))
+				if new_name.is_empty() or new_name.contains("/") or target.get_parent().get_node_or_null(NodePath(new_name)) != null:
+					return {"ok": false, "error": "Nombre nuevo no válido o ya ocupado: " + new_name}
+				prepared.append({"type": kind, "node": target, "old_name": target.name, "new_name": new_name})
+			"delete_node":
+				var path := str(op.get("path", ""))
+				var target: Node = known_nodes.get(path)
+				if target == null:
+					target = root.get_node_or_null(NodePath(path))
+				if target == null or target == root:
+					return {"ok": false, "error": "No se puede encontrar o eliminar la raíz: " + path}
+				prepared.append({"type": kind, "node": target, "parent": target.get_parent(), "index": target.get_index()})
+			_:
+				return {"ok": false, "error": "Operación no permitida: " + kind}
+	return {"ok": true, "items": prepared}
+
+
+func _convert_property_value(target: Object, property_name: String, raw_value: Variant) -> Dictionary:
+	if property_name.is_empty() or property_name == "script" or property_name == "owner" or property_name == "name":
+		return {"ok": false, "error": "Esa propiedad está protegida o no es válida: " + property_name}
+	var property_info: Dictionary = {}
+	for info in target.get_property_list():
+		if str(info.get("name", "")) == property_name:
+			property_info = info
+			break
+	if property_info.is_empty() or (int(property_info.get("usage", 0)) & PROPERTY_USAGE_EDITOR) == 0:
+		return {"ok": false, "error": "La propiedad no existe o no se puede editar: " + property_name}
+	var type_id := int(property_info.get("type", TYPE_NIL))
+	var value: Variant = raw_value
+	match type_id:
+		TYPE_STRING, TYPE_STRING_NAME, TYPE_NODE_PATH:
+			if not raw_value is String:
+				return {"ok": false, "error": "La propiedad " + property_name + " necesita texto."}
+			if type_id == TYPE_STRING_NAME:
+				value = StringName(raw_value)
+			elif type_id == TYPE_NODE_PATH:
+				value = NodePath(raw_value)
+		TYPE_BOOL:
+			if not raw_value is bool:
+				return {"ok": false, "error": "La propiedad " + property_name + " necesita true o false."}
+		TYPE_INT, TYPE_FLOAT:
+			if not (raw_value is int or raw_value is float):
+				return {"ok": false, "error": "La propiedad " + property_name + " necesita un número."}
+			value = int(raw_value) if type_id == TYPE_INT else float(raw_value)
+		TYPE_VECTOR2:
+			if not raw_value is Dictionary or not raw_value.has("x") or not raw_value.has("y"):
+				return {"ok": false, "error": "Vector2 necesita un objeto con x e y."}
+			value = Vector2(float(raw_value["x"]), float(raw_value["y"]))
+		TYPE_VECTOR2I:
+			if not raw_value is Dictionary or not raw_value.has("x") or not raw_value.has("y"):
+				return {"ok": false, "error": "Vector2i necesita un objeto con x e y."}
+			value = Vector2i(int(raw_value["x"]), int(raw_value["y"]))
+		TYPE_COLOR:
+			if not raw_value is String:
+				return {"ok": false, "error": "Color necesita texto hexadecimal, por ejemplo #ffffff."}
+			value = Color.from_string(raw_value, Color.WHITE)
+		_:
+			return {"ok": false, "error": "Tipo de propiedad aún no compatible: " + property_name}
+	return {"ok": true, "value": value}
+
+
+func _join_node_path(parent_path: String, child_name: String) -> String:
+	return child_name if parent_path == "." else parent_path + "/" + child_name
 
 
 func _extract_api_error(parsed: Variant, fallback: String) -> String:
@@ -210,33 +426,30 @@ func _get_active_scene_context() -> String:
 	var root := get_editor_interface().get_edited_scene_root()
 	if root == null:
 		return "No hay una escena abierta en el editor."
-
 	var lines := PackedStringArray()
 	lines.append("Escena: " + root.scene_file_path)
-	lines.append("Árbol de nodos:")
+	lines.append("Árbol de nodos (rutas relativas a la raíz):")
 	var count := [0]
-	_append_node_context(root, "", lines, count)
-
+	_append_node_context(root, ".", "", lines, count)
 	var selected := get_editor_interface().get_selection().get_selected_nodes()
 	if not selected.is_empty():
 		lines.append("Nodos seleccionados:")
 		for node in selected:
 			if is_instance_valid(node):
 				lines.append("- " + str(root.get_path_to(node)) + " (" + node.get_class() + ")")
-
 	return "\n".join(lines)
 
 
-func _append_node_context(node: Node, indent: String, lines: PackedStringArray, count: Array) -> void:
+func _append_node_context(node: Node, path: String, indent: String, lines: PackedStringArray, count: Array) -> void:
 	if count[0] >= MAX_CONTEXT_NODES:
 		return
-	lines.append(indent + "- " + node.name + " [" + node.get_class() + "]")
+	lines.append(indent + "- " + path + " [" + node.get_class() + "]")
 	count[0] += 1
 	for child in node.get_children():
 		if count[0] >= MAX_CONTEXT_NODES:
-			lines.append(indent + "  ... (árbol limitado para mantener breve el contexto)")
+			lines.append(indent + "  ... (árbol limitado)")
 			return
-		_append_node_context(child, indent + "  ", lines, count)
+		_append_node_context(child, _join_node_path(path, str(child.name)), indent + "  ", lines, count)
 
 
 func _set_status(message: String) -> void:
