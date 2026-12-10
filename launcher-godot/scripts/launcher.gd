@@ -235,7 +235,11 @@ func _launch_selected_game() -> void:
 
 func _show_misc() -> void:
 	_show_section("Misc", "Accesos a las carpetas y registros reales de DragonLR.")
-	if LauncherRuntimeService.can_use_desktop_files():
+	if OS.get_name() == "Android" and AndroidBridge.is_ready():
+		_add_note(LauncherRuntimeService.get_debug_report(), true)
+		_add_note(AndroidBridge.get_diagnostic_report().right(8000))
+		_add_action("ACTUALIZAR DIAGNÓSTICO", _show_misc)
+	elif LauncherRuntimeService.can_use_desktop_files():
 		_add_action("ABRIR CARPETA DE DATOS", func(): LauncherKernel.dispatch_action("system.open_folder", {}))
 		_add_action("ABRIR REGISTRO install.log", func(): LauncherKernel.dispatch_action("system.open_log", {}))
 		_add_note("La carpeta abierta corresponde a la raíz detectada del proyecto o instalación.")
