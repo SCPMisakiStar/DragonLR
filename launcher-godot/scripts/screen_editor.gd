@@ -20,7 +20,7 @@ func _ready() -> void:
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		list.add_child(button)
 		var scene_path := str(entry[1])
-		button.pressed.connect(func(): _open_scene(scene_path))
+		button.pressed.connect(_open_scene.bind(scene_path))
 
 func _open_scene(path: String) -> void:
 	var error := get_tree().change_scene_to_file(path)
