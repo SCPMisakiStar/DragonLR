@@ -525,7 +525,7 @@ func _add_internal_resolution_slider() -> void:
 	row.add_child(slider)
 	content_items.add_child(row)
 	slider.value_changed.connect(func(value: float):
-		var q := steps[clampi(int(round(value)), 0, steps.size() - 1)]
+		var q: int = int(steps[clampi(int(round(value)), 0, steps.size() - 1)])
 		caption.text = "Resolución interna: %.2fx" % (float(q) / 4.0)
 		LauncherKernel.dispatch_action("settings.save", {"key": "scale_q", "value": q})
 		LauncherKernel.dispatch_action("settings.save", {"key": "scale", "value": maxi(1, int(q / 4))})
