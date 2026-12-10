@@ -39,12 +39,17 @@ jobs:
           from pathlib import Path
           path = Path("launcher-godot/project.godot")
           text = path.read_text()
-          text = text.replace('"res://addons/dragonlr_android/plugin.cfg", ', '')
+          marker = "\n[editor_plugins]\n"
+          if marker in text:
+              text = text.split(marker, 1)[0].rstrip() + "\n"
           path.write_text(text)
           PY
 
       - name: Import project and parse scripts
         run: godot --headless --editor --path launcher-godot --quit
+
+      - name: Parse DragonLR AI plugin script
+        run: godot --headless --path launcher-godot --script res://tests/validate_ai_plugin.gd
 
       - name: Restore project settings
         if: always()
