@@ -172,13 +172,16 @@ func get_library_state() -> Dictionary:
 	var exe := root.path_join("Tenkaichi3Decomp")
 	var exe_win := root.path_join("Tenkaichi3Decomp.exe")
 	var data_exists := DirAccess.dir_exists_absolute(root.path_join("gamedata"))
-	var installed := FileAccess.file_exists(play) or (FileAccess.file_exists(exe) and FileAccess.file_exists(root.path_join("Tenkaichi3Decomp.dat"))) or (FileAccess.file_exists(exe_win) and FileAccess.file_exists(root.path_join("Tenkaichi3Decomp.dat")))
+	var has_unix_exe := FileAccess.file_exists(exe) and FileAccess.file_exists(root.path_join("Tenkaichi3Decomp.dat"))
+	var has_windows_exe := FileAccess.file_exists(exe_win) and FileAccess.file_exists(root.path_join("Tenkaichi3Decomp.dat"))
+	var installed := FileAccess.file_exists(play) or has_unix_exe or has_windows_exe
+	var chosen_path := exe_win if OS.get_name() == "Windows" and has_windows_exe else (play if FileAccess.file_exists(play) else (exe if has_unix_exe else exe_win))
 	return {
 		"available": true,
 		"installed": installed,
 		"name": "Budokai Tenkaichi 3",
 		"root": root,
-		"play_path": play if FileAccess.file_exists(play) else (exe if FileAccess.file_exists(exe) else exe_win),
+		"play_path": chosen_path,
 		"data_exists": data_exists,
 		"message": "Instalación preparada." if installed else "Todavía no se ha generado play.sh ni el ejecutable del juego."
 	}
@@ -188,19 +191,18 @@ func launch_game() -> bool:
 	if not bool(state.get("installed", false)):
 		operation_status.emit("No hay una instalación lista. Completa primero el asistente de instalación.", false)
 		return false
-	if OS.get_name() in ["Linux", "macOS"]:
-		var play_path := str(state.get("play_path", ""))
-		if play_path.ends_with(".sh"):
-			var pid := OS.create_process("sh", PackedStringArray([play_path]))
-			if pid >= 0:
-				operation_status.emit("DragonLR se está iniciando.", true)
-				return true
-		else:
-			var pid := OS.create_process(play_path, PackedStringArray())
-			if pid >= 0:
-				operation_status.emit("DragonLR se está iniciando.", true)
-				return true
-	operation_status.emit("El inicio directo todavía no está implementado para " + OS.get_name() + ".", false)
+	var play_path := str(state.get("play_path", ""))
+	if OS.get_name() in ["Linux", "macOS"] and play_path.ends_with(".sh"):
+		var unix_pid := OS.create_process("sh", PackedStringArray([play_path]))
+		if unix_pid >= 0:
+			operation_status.emit("DragonLR se está iniciando.", true)
+			return true
+	elif OS.get_name() == "Windows" and play_path.to_lower().ends_with(".exe"):
+		var windows_pid := OS.create_process(play_path, PackedStringArray())
+		if windows_pid >= 0:
+			operation_status.emit("DragonLR se está iniciando.", true)
+			return true
+	operation_status.emit("No se encontró un ejecutable compatible para " + OS.get_name() + ".", false)
 	return false
 
 func open_game_folder() -> bool:
