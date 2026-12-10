@@ -57,3 +57,33 @@ The current dcrs-independent branch tree does not contain a file identified as s
 ## Safety rule for implementation
 
 Do not implement a phase by bypassing an unresolved dependency from a later phase. In particular, do not fake Sky by registering it as a playable stage, and do not fake a custom handoff by invoking the game's native stage-transition system.
+
+
+## Repository investigation — confirmed integration points
+
+### Confirmed hit event
+
+- `BtlChars_UpdateMain()` runs the fighter simulation and calls `BtlChars_UpdateCollision()` before returning.
+- `BtlChars_UpdateCollision()` calls `BtlColl_Update()` only when neither fighter is frozen; otherwise it only updates frozen collision state.
+- The fighter melee-hit pipeline has a useful confirmed-contact record: `HitChr.status.target`. The hit resolver first sets a pending target, then `BtlHit_ResolveTrades()` removes the target on equal-priority trades, and `BtlHit_ApplyHit()` returns immediately if the target is negative. This means DCRS should observe only a surviving target after the collision resolver, not raw hitbox overlap or a pre-resolution candidate.
+- The same fighter hit structure exposes the attack id, attack flags, damage/reaction parameters and defender reaction record. These need to be inspected together to distinguish a qualifying strong physical strike from guards, evades, non-flinch contacts and non-qualifying attacks. Do not use a guessed numeric damage threshold until the attack-record scale is validated.
+- Projectile/energy hits use a separate collision record with `BTL_HIT_BLAST`; fighter technique strikes use `BTL_HIT_TECH`. DCRS's first trigger path should be sourced from the fighter melee-hit result, not the blast record.
+- A safe initial observation point is immediately after `BtlChars_UpdateMain()` returns in `Battle_Update()`, with a DCRS hook that only snapshots a confirmed event and does not alter the hit pipeline. The exact point must be validated against the complete collision call order before implementation.
+
+### Boundary detection
+
+- The active stage exposes a cylindrical horizontal limit through `BtlStage_GetInnerRadius()`, plus vertical top and bottom limits. The inner radius is the stage bounds radius minus 100 units; it is a gameplay clamp, not a per-wall distance query.
+- `BtlCam_TraceStage()` performs a segment/sphere trace against stage collision geometry via `StgCol_TraceSphere()`, using nearby stage zones. This is a more promising geometry-aware primitive for estimating proximity to a physical barrier than treating the radius clamp as the wall itself.
+- DCRS must probe a short distance outward from the defender's position and require a valid collision hit within a configured near-boundary window. It must not trigger merely because the fighter is touching or penetrating the boundary. The camera helper's fixed 2-unit trace radius and camera-oriented semantics must be accounted for; it should not be adopted as-is without validating scale and query side effects.
+
+### Runtime integration
+
+- `Battle_Update()` calls `BtlChars_UpdateMain()` before the effect scene, stage update and camera update. DCRS can observe the completed fighter collision result at this boundary, then update its own state later in the frame.
+- Camera views are rebuilt every frame by `BtlCam_UpdateView()`, and scripted/demo camera overrides are resolved in `BtlCam_UpdateOverride()`. A DCRS camera therefore needs an explicit ownership/priority strategy rather than simply writing a view once.
+- No DCRS gameplay code has been added yet. These are research findings, not a tested integration.
+
+### Sky asset placement
+
+- Do not put Sky in `stages/` or `gamedata/stages/`: `PortStages_Init()` scans every `.unk` in that directory and registers it as an extra selectable stage.
+- The intended isolated asset path for DCRS is `gamedata/cinematics/sky/sky.unk`. This path is not currently registered by the stage menu. A DCRS-specific loader will need to read it explicitly.
+- The repository currently has no Sky asset in any branch checked during this investigation. The binary is needed before the isolated Sky resource loader and rendering path can be implemented and validated.
