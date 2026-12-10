@@ -1953,14 +1953,16 @@ public class LauncherActivity extends Activity {
 
         String title = category == 1 ? "PANTALLA" : category == 2 ? "EFECTOS"
                 : category == 3 ? "SONIDO" : category == 4 ? "CONTROLES"
-                : category == 5 ? "RENDIMIENTO" : category == 6 ? "INTERFAZ" : "IDIOMA";
+                : category == 5 ? "RENDIMIENTO" : category == 6 ? "INTERFAZ"
+                : category == 7 ? "IDIOMA" : "GAMEPLAY";
         String subtitle = category == 1 ? "Resolución, calidad visual de escenarios, proporción y sincronización."
                 : category == 2 ? "Activa, desactiva y ajusta los efectos gráficos del juego."
                 : category == 3 ? "Controla por separado cada grupo de sonido."
                 : category == 4 ? "Personaliza los controles táctiles de la pantalla."
                 : category == 5 ? "Ajustes para equilibrar fluidez y calidad visual."
                 : category == 6 ? "Configura el HUD, los menús y los elementos de la interfaz."
-                : "Selecciona un idioma instalado para los textos del juego.";
+                : category == 7 ? "Selecciona un idioma instalado para los textos del juego."
+                : "Opciones que modifican los controles y la experiencia de juego.";
         content.addView(createPanelText(title, 23, HIGHLIGHT_COLOR),
                 new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)));
         addSettingNote(content, subtitle);
@@ -1996,8 +1998,6 @@ public class LauncherActivity extends Activity {
             addEngineToggle(content, "La música sigue la velocidad del juego", "music_follows_speed", 0);
             addSettingNote(content, "Los niveles usan la misma escala de 0 a 200% que el menú interno, apartado Audio.");
         } else if (category == 4) {
-            addEngineToggle(content, "Gameplay moderno", "gameplay_modern", 0);
-            addSettingNote(content, "Controles, cámaras y acciones similares a los juegos más modernos de la saga. Ej.: técnicas ejecutadas con L1, cámaras nuevas y otros aspectos modernizados.");
             addPreferenceToggle(content, "Mostrar controles táctiles", "touch_visible", true);
             addPreferenceSlider(content, "Tamaño de botones", "touch_size", 100, 80, 120, "%");
             addPreferenceSlider(content, "Opacidad", "touch_opacity", 48, 20, 90, "%");
@@ -2027,6 +2027,9 @@ public class LauncherActivity extends Activity {
                     new int[] {0, 1, 2},
                     new String[] {"Negras", "Borde", "Paneles de personajes"});
             addSettingNote(content, "Las opciones avanzadas de fuentes y tipografías permanecen en el apartado UI del menú interno porque dependen del catálogo de fuentes nativo.");
+        } else if (category == 8) {
+            addEngineToggle(content, "Gameplay moderno", "gameplay_modern", 0);
+            addSettingNote(content, "Controles, cámaras y acciones similares a los juegos más modernos de la saga. Ej.: técnicas ejecutadas con L1, cámaras nuevas y otros aspectos modernizados.");
         } else {
             String current = readEngineSettings().get("menu_lang");
             if (current == null) current = "en";
@@ -2067,6 +2070,7 @@ public class LauncherActivity extends Activity {
         addMenuOption(currentMenuColumn, "Controles", true);
         addMenuOption(currentMenuColumn, "Rendimiento", true);
         addMenuOption(currentMenuColumn, "Interfaz", true);
+        addMenuOption(currentMenuColumn, "Gameplay", true);
         addMenuOption(currentMenuColumn, "Idioma", true);
         currentMenuRoot = root;
         menuScreen = 4;
@@ -2470,6 +2474,7 @@ public class LauncherActivity extends Activity {
             else if ("Controles".contentEquals(option.getText())) showSettingsPanel(4);
             else if ("Rendimiento".contentEquals(option.getText())) showSettingsPanel(5);
             else if ("Interfaz".contentEquals(option.getText())) showSettingsPanel(6);
+            else if ("Gameplay".contentEquals(option.getText())) showSettingsPanel(8);
             else if ("Idioma".contentEquals(option.getText())) showSettingsPanel(7);
         } else if (menuScreen == 3) {
             if ("Info".contentEquals(option.getText())) showSidePanel(3);
