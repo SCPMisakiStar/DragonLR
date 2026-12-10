@@ -375,17 +375,19 @@ static void *File_RequestInternal(s32 id, void *buf, s32 requestFlags) {
     s32 sectors;
     void *dst;
     FileReq *req;
+    s32 openAttempts = 0;
 
     File_Diag("request_begin", id, requestFlags, File_GetPendingCount());
     do {
         adxf = File_OpenById(id);
-        if (adxf == NULL) {
+        openAttempts++;
+        if (adxf == NULL && openAttempts == 1) {
             File_Diag("request_open_retry", id, File_GetPendingCount(), 0);
         }
     } while (adxf == NULL);
 
     sectors = ADXF_GetFsizeSct(adxf);
-    File_Diag("request_opened", id, sectors, buf != NULL);
+    File_Diag("request_opened", id, sectors, openAttempts);
     dst = buf;
     if (buf == NULL) {
         dst = Heap_Alloc(sectors * FILE_SECTOR_SIZE, 0x40, 0, HEAP_ANY);
@@ -440,7 +442,16 @@ s32 File_UpdateRequests(void) {
     if (File_GetPendingCount() == 0) {
         return 1;
     }
-    File_Diag("update", queue->state, File_GetPendingCount(), 0);
+    {
+        static s32 lastLoggedState = -1;
+        static s32 lastLoggedPending = -1;
+        s32 pendingCount = File_GetPendingCount();
+        if (queue->state != lastLoggedState || pendingCount != lastLoggedPending) {
+            File_Diag("update", queue->state, pendingCount, 0);
+            lastLoggedState = queue->state;
+            lastLoggedPending = pendingCount;
+        }
+    }
     pending = &queue->pending;
     req = (FileReq *)List_GetHead(pending);
     switch (queue->state) {
