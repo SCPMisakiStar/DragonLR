@@ -494,7 +494,27 @@ void BtlChar_OnModelLoaded(BtlMgrChr *chr) {
         g = &m->gauge;
         m->costume = chr->newCostume;
         g->unk20 = chr->new20;
-        if (BtlChar_TestFlag(chr, 0xA6)) {
+        if (chr->work[4] == BTL_GINYU_BODY_SWAP_MARKER) {
+            /* A body swap changes the model and its physical parameters, not the fighter's moves or voice. */
+            ratio = (f32)chr->work[5] / 1000000.0f;
+            if (ratio < 0.0f) ratio = 0.0f;
+            if (ratio > 1.0f) ratio = 1.0f;
+            g->unk30 = 1;
+            BtlObj_BindCommonTables(obj);
+            BtlMember_LoadParams(chr, BtlMember_GetActiveIndex(chr), 0, 0.0f, 0);
+            g->health = (f32)g->healthMax * ratio + 0.5f;
+            if (BtlParam_GetUnkAD(chr) & 1) {
+                g->health += 5000;
+            }
+            if (BtlParam_GetUnkAD(chr) & 2) {
+                g->health += 10000;
+            }
+            if (BtlParam_GetUnkAD(chr) & 4) {
+                g->ki = g->kiMax;
+            }
+            g->health = BtlUtil_Clamp(g->health, 1, g->healthMax);
+            g->blast = BtlUtil_Clamp(g->blast, 0, g->blastMax);
+        } else if (BtlChar_TestFlag(chr, 0xA6)) {
             g->unk30 = 1;
             BtlObj_BindCommonTables(obj);
             BtlMember_LoadParams(chr, BtlMember_GetActiveIndex(chr), 0, 0.0f, 0);
