@@ -48,6 +48,14 @@ void Port_DiagEvent(const char *module, const char *event, int a, int b, int c) 
     fflush(stderr);
 }
 
+void Port_DiagPath(const char *event, const char *path, int a, int b, int c) {
+    unsigned long long seq = ++sDiagSequence;
+    unsigned long long ns = SDL_GetTicksNS();
+    fprintf(stderr, "[BT3-DIAG] seq=%llu t_ns=%llu module=file event=%s path=%s a=%d b=%d c=%d\\n",
+            seq, ns, event != NULL ? event : "?", path != NULL ? path : "?", a, b, c);
+    fflush(stderr);
+}
+
 void Port_DiagLog(const char *what, int a, int b, int c, int heapFree, unsigned heapLargest, int heapUsed, int pending) {
     unsigned long long seq = ++sDiagSequence;
     unsigned long long ns = SDL_GetTicksNS();
@@ -120,7 +128,7 @@ static PortFile *open_rel(const char *rel) {
     if (f == NULL) {
         Port_DiagEvent("file", "open_handle_alloc_failed", (int)sizeof(PortFile), 0, 0);
     }
-    Port_DiagEvent("file", "open", (int)size, (int)((size + SECTOR - 1) / SECTOR), 0);
+    Port_DiagPath("open", rel, (int)size, (int)((size + SECTOR - 1) / SECTOR), 0);
     snprintf(f->rel, sizeof(f->rel), "%s", rel);
     f->sizeSct = (int32_t)((size + SECTOR - 1) / SECTOR);
     f->stat = STAT_STOP;
@@ -247,7 +255,7 @@ int ADXF_ReadNw(void *h, int nsct, void *buf) {
         Port_DiagEvent("file", "read_invalid_arguments", nsct, f != NULL ? f->posSct : -1,
                        buf == NULL ? 0 : (int)(uintptr_t)buf);
     } else {
-        Port_DiagEvent("file", "read_begin", nsct, f->posSct, f->sizeSct);
+        Port_DiagPath("read_begin", f->rel, nsct, f->posSct, f->sizeSct);
     }
     if (nsct > f->sizeSct - f->posSct) {
         nsct = f->sizeSct - f->posSct;
@@ -256,7 +264,7 @@ int ADXF_ReadNw(void *h, int nsct, void *buf) {
     memset((uint8_t *)buf + got, 0, (size_t)nsct * SECTOR - got);
     f->posSct += nsct;
     f->stat = STAT_READEND;
-    Port_DiagEvent("file", "read_end", (int)got, nsct, f->posSct);
+    Port_DiagPath("read_end", f->rel, (int)got, nsct, f->posSct);
     return nsct;
 }
 
