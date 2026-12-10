@@ -240,7 +240,7 @@ func _create_profile() -> void:
 		selected_info.text = "Ya existe un perfil con ese nombre."
 		return
 	_capture_canvas()
-	profiles[name] = _make_dualshock_profile(false)
+	profiles[name] = profiles[active_profile].duplicate(true)
 	active_profile = name
 	profile_name.clear()
 	_refresh_profile_list()
