@@ -161,7 +161,7 @@ func _write_pairs(path: String, values: Dictionary) -> bool:
 			operation_status.emit("No se pudo guardar bt3_settings.txt.", false)
 			return false
 	data_changed.emit("settings")
-	operation_status.emit("Ajuste guardado en bt3_settings.txt. Se aplicará según las reglas del motor.", true)
+	operation_status.emit("Guardado: " + path.get_file() + ".", true)
 	return true
 
 func get_library_state() -> Dictionary:
