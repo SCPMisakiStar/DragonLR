@@ -1,0 +1,4 @@
+// Copy this file to build.gradle in this directory before invoking Gradle.
+plugins {
+    id 'com.android.library' version '8.7.3' apply false
+}
