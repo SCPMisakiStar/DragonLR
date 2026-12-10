@@ -468,7 +468,8 @@ s32 BtlAct_CanSwitch(BtlActJChr *chr, s32 needGauge, s32 needAllowed) {
 
 /* Member switch input: 107 (L3 + R3 pressed). */
 s32 BtlAct_CheckSwitchInput(BtlActJChr *chr) {
-    if (!BtlInput_TestAction(chr, 0x6B, 1)) {
+    /* The modern radial selector supplies its own one-frame request bit. */
+    if (!BtlInput_TestAction(chr, 0x6B, 1) && !BtlInput_IsPressed(chr, BTLB_TEAM_SWITCH)) {
         return 0;
     }
     if (!BtlAct_CanSwitch(chr, 1, !BtlChar_TestFlag(chr, 0x10F))) {
