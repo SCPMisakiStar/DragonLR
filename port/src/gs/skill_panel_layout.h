@@ -477,9 +477,10 @@ void list(Sink &s, const FpSide &f, bool left, float t, float sc, float W, bool 
             s.unclip();
         }
     }
-    /* Header row: spans from the normal button-icon position to the far end of the move plates.
-       It follows the same mirrored layout as the rest of each player's panel. */
-    {
+    /* Match the HUD's gold switch emblem: it is only drawn for teams with 2+ members. */
+    if (f.count >= 2) {
+        /* Header row: spans from the normal button-icon position to the far end of the move plates.
+           It follows the same mirrored layout as the rest of each player's panel. */
         const float y = y0;
         const float x = 16.0f + 12.0f * sc + 24.0f * sc + off + 10.0f * sc;
         plate(s, left, W, x - 28.0f * sc, y - 2.0f * sc, 222.0f * sc, 25.0f * sc, 11.0f * sc,
