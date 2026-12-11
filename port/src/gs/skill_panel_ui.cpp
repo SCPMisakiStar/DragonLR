@@ -11,15 +11,19 @@
 #include <float.h>
 #include <math.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
+#include <SDL3/SDL.h>
 #include "imgui.h"
 #include "imgui_internal.h" // (ImDrawList::_Data, _VtxCurrentIdx: the Ultimate's flame is a strip, as mods_ui.cpp's band)
 #include "fight_panels.h"
 #include "ui.h"
 #include "skill_panel_layout.h"
+#include "skill_panel_art.h"
 
 extern "C" int Port_HudSwap(void);
 extern "C" int Port_GameplayModern(void);   // gs/net.c
+extern "C" int Port_GameplayModernControls(void); // gs/plat_settings.c
 extern "C" int Port_NetActive(void);
 extern "C" int Port_NetSession(void);
 extern "C" int Port_NetMe(void);     // this copy's side, 0 or 1
@@ -34,6 +38,35 @@ static float sFx[2];     // per side: the Ultimate's energy effect, 0 = the row 
 static FlameStyle sStyle;
 static int sFxOn = 1;
 static double sLast = -1.0;
+
+static SDL_GPUTexture *sSkillBtnSquare, *sSkillBtnCircle, *sSkillBtnTriangle;
+static bool sSkillArtTried;
+
+static SDL_GPUTexture *skill_art_texture(const unsigned char *png, size_t size) {
+    SDL_Surface *surface = SDL_LoadPNG_IO(SDL_IOFromConstMem(png, size), true);
+    if (surface == NULL) return NULL;
+    SDL_Surface *rgba = SDL_ConvertSurface(surface, SDL_PIXELFORMAT_RGBA32);
+    SDL_DestroySurface(surface);
+    if (rgba == NULL) return NULL;
+    const size_t bytes = (size_t)rgba->w * (size_t)rgba->h * 4;
+    uint8_t *pixels = (uint8_t *)malloc(bytes);
+    for (int y = 0; pixels != NULL && y < rgba->h; y++) {
+        memcpy(pixels + (size_t)y * (size_t)rgba->w * 4,
+               (const uint8_t *)rgba->pixels + (size_t)y * (size_t)rgba->pitch,
+               (size_t)rgba->w * 4);
+    }
+    SDL_GPUTexture *texture = pixels != NULL ? Ui_Texture(pixels, (uint32_t)rgba->w, (uint32_t)rgba->h) : NULL;
+    SDL_DestroySurface(rgba);
+    return texture;
+}
+
+static void skill_art_load(void) {
+    if (sSkillArtTried) return;
+    sSkillArtTried = true;
+    sSkillBtnSquare = skill_art_texture(kSkillBtnSquarePng, sizeof(kSkillBtnSquarePng));
+    sSkillBtnCircle = skill_art_texture(kSkillBtnCirclePng, sizeof(kSkillBtnCirclePng));
+    sSkillBtnTriangle = skill_art_texture(kSkillBtnTrianglePng, sizeof(kSkillBtnTrianglePng));
+}
 
 // Gameplay modern owns whether the panel is shown; these settings customize its size, trigger and appearance.
 // The Ultimate's effect: skill_panel_fx (1; 0 = off), skill_panel_fx_quality (0 light, 1 full; by default light on
@@ -140,6 +173,15 @@ struct ImSink {
     void unclip() { dl->PopClipRect(); }
     void circle(float x, float y, float r, unsigned c, float th) { dl->AddCircle(P(x, y), r * k, col(c), 0, th * k); }
     void disc(float x, float y, float r, unsigned c) { dl->AddCircleFilled(P(x, y), r * k, col(c), 0); }
+    void image(int which, float x0, float y0, float x1, float y1, bool usable) {
+        SDL_GPUTexture *tex = which == ART_SQUARE ? sSkillBtnSquare :
+                              which == ART_CIRCLE ? sSkillBtnCircle : sSkillBtnTriangle;
+        if (tex != NULL) {
+            const ImU32 tint = usable ? IM_COL32(255, 255, 255, 255) : IM_COL32(148, 148, 148, 255);
+            dl->AddImage(ImTextureRef((ImTextureID)(intptr_t)tex), P(x0, y0), P(x1, y1),
+                         ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f), tint);
+        }
+    }
     void pill(float cx, float cy, float w, float h, unsigned fill, unsigned ring, float th) {
         ImVec2 a = P(cx - w * 0.5f, cy - h * 0.5f), b = P(cx + w * 0.5f, cy + h * 0.5f);
         dl->AddRectFilled(a, b, col(fill), h * 0.5f * k);
@@ -222,6 +264,7 @@ void SkillPanel_Draw(void) {
         return;
     }
     double now = ImGui::GetTime();
+    skill_art_load(); // render-thread texture creation, shared by the two mirrored panels
     float dt = sLast < 0.0 ? 0.0f : (float)(now - sLast);
     sLast = now;
     if (gUiPresentW <= 0 || gUiPresentH <= 0 || !PortPanels_Read(&sSt) || !sSt.battle || !sSt.gauges) {
@@ -253,7 +296,8 @@ void SkillPanel_Draw(void) {
             // The Ultimate's effect follows the Ki being full, only while the panel is out: it starts again, growing, each
             // time the panel comes in.
             sFx[side] = sFxOn ? fx_step(sFx[side], max_mode_active(f), dt, sStyle.attack, sStyle.release) : 0.0f;
-            list(s, f, (side == 0) != swapped, sSlide[side], sc, W, sButtons != 0, sFx[side], tw, side, &sStyle);
+            list(s, f, (side == 0) != swapped, sSlide[side], sc, W, sButtons != 0, sFx[side], tw, side, &sStyle,
+                 Port_GameplayModernControls() != 0);
         } else {
             sFx[side] = 0.0f;
         }
