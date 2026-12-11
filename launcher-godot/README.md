@@ -32,7 +32,7 @@ El adaptador Android y el plugin v2 ya tienen código fuente. La biblioteca SDL 
 ## Abrir el proyecto
 
 1. Descarga la rama `launcher-godot`.
-2. En Godot 4.3 o superior, importa la carpeta `launcher-godot/`.
+2. Para esta prueba, usa Godot 4.8 RC3 e importa la carpeta `launcher-godot/`. Es una versión preliminar; conserva una copia de seguridad.
 3. Selecciona su archivo `project.godot`.
 4. Abre el proyecto y ejecuta con F6/F5.
 
@@ -88,7 +88,7 @@ La validación headless de GitHub desactiva temporalmente el complemento de expo
 
 ## Asistente de IA dentro del editor (primera etapa)
 
-El complemento `addons/dragonlr_ai_assistant/` añade un panel **DragonLR AI** al dock derecho del editor Godot 4.3.
+El complemento `addons/dragonlr_ai_assistant/` añade un panel **DragonLR AI** al dock derecho del editor Godot 4.8 RC3.
 
 - Primera conexión con Gemini mediante HTTPS y el nodo `HTTPRequest` integrado en Godot.
 - Campo para la clave API y el modelo. La clave se mantiene solamente en memoria durante la sesión del editor; no se guarda en el proyecto ni se escribe en Git.
