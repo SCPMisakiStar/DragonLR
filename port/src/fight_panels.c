@@ -71,7 +71,7 @@ extern int BattleSide_IsCpu(int side); /* (a side's control word: 2 the computer
 extern int Port_GameplayModern(void); /* plat_settings.c: optional modern gameplay mode */
 extern int Port_GameplayModernControls(void);
 extern int Port_GameplayClassicControls(void);
-extern int Port_ClassicTeamPanelOpen(int pad);
+extern int Port_ClassicTeamSelectorOpen(int pad);
 extern int Port_ModernTeamSelectorOpen(int pad); /* battle input: physical L1 + R2 chord */
 extern int BtlSuper_GetKiCost(void GAME_PTR chr, int slot);
 extern int BtlSkill_GetBlastCost(void GAME_PTR chr, int slot);
@@ -180,7 +180,11 @@ static void read_side(FpState *st, int side) {
     s->active = rd(chr, CHR_ACTIVE);
     s->count = rd(chr, CHR_MEMBER_COUNT);
     s->switchGauge = rd(chr, CHR_SWITCH_GAUGE);
-    s->selectorOpen = Port_GameplayModernControls() && Port_ModernTeamSelectorOpen(rd(chr, CHR_PAD));
+    if (Port_GameplayModernControls()) {
+        s->selectorOpen = Port_ModernTeamSelectorOpen(rd(chr, CHR_PAD));
+    } else if (Port_GameplayClassicControls()) {
+        s->selectorOpen = Port_ClassicTeamSelectorOpen(rd(chr, CHR_PAD));
+    }
     if (s->count < 1 || s->count > FP_MEMBERS || s->active < 0 || s->active >= s->count) {
         return;
     }
@@ -213,15 +217,10 @@ static void read_side(FpState *st, int side) {
     s->action = BtlAct_GetCurrent(chr);
     s->cpu = BattleSide_IsCpu(side) != 0;
     s->chargeHeld = BtlInput_IsHeld(chr, BTLB_CHARGE) != 0;
-    /* Modern controls: hold L1 while locked on. Classic profile: hold physical L1 + R1.
-       With Gameplay moderno disabled, preserve the original L2 panel trigger. */
-    if (!s->cpu && Port_GameplayModernControls()) {
-        s->panelHeld = (BtlInput_IsHeld(chr, BTLB_LOCKON) && BtlChar_TestFlag(chr, 5)) != 0;
-    } else if (!s->cpu && Port_GameplayClassicControls()) {
-        s->panelHeld = Port_ClassicTeamPanelOpen(rd(chr, CHR_PAD));
-    } else {
-        s->panelHeld = BtlInput_IsHeld(chr, BTLB_CHARGE) != 0;
-    }
+    /* Only modern controls move the techniques panel to L1. Classic profile keeps its original L2 trigger. */
+    s->panelHeld = Port_GameplayModernControls() && !s->cpu
+                       ? (BtlInput_IsHeld(chr, BTLB_LOCKON) && BtlChar_TestFlag(chr, 5)) != 0
+                       : BtlInput_IsHeld(chr, BTLB_CHARGE) != 0;
     {
         uint8_t GAME_PTR obj = (uint8_t GAME_PTR)BtlChar_GetObj(chr);
         uint32_t at = obj != NULL ? (uint32_t)rd(obj, OBJ_NAMES) : 0;
