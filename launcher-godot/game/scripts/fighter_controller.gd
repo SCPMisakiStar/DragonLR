@@ -169,3 +169,17 @@ func _build_placeholder_visual() -> void:
 	shape.height = 1.9
 	collider.shape = shape
 	add_child(collider)
+
+func reset_for_round(spawn_position: Vector3) -> void:
+	global_position = spawn_position
+	velocity = Vector3.ZERO
+	health = 100.0
+	state = FighterState.IDLE
+	_stun_timer = 0.0
+	_knockback = Vector3.ZERO
+	_attack_phase = AttackPhase.NONE
+	_attack_timer = 0.0
+	if _hitbox != null:
+		_hitbox.deactivate()
+	if _material != null:
+		_material.albedo_color = Color("#36a7ff") if player_id == 1 else Color("#ff654f")
