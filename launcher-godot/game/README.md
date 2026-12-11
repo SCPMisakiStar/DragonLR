@@ -6,6 +6,7 @@ El launcher sigue siendo la escena principal y abre este runtime desde **Empezar
 
 - `game_session.gd`: fases de ronda, reloj, salud, resolución de impactos y hit-stop compartido.
 - `fighter_controller.gd`: movimiento, guardia, impulso, estados del luchador y cadena de ataques.
+- `fighter_animation_driver.gd`: `AnimationPlayer` con clips procedurales para idle, caminar, impulso, guardia, startup/active/recovery, impacto, retroceso y KO. Su objetivo es servir de puente temporal hasta integrar modelos y animaciones reales.
 - `hurtbox.gd`: volumen defensivo persistente por luchador, independiente de la cápsula física.
 - `hitbox.gd`: volumen ofensivo temporal que detecta hurtboxes durante la ventana activa y limita cada ataque a un impacto.
 - `attack_data.gd`: datos editables por movimiento: nombre, startup, active, recovery, daño, ventana de combo y geometría.
@@ -42,4 +43,4 @@ La documentación verificada está en `docs/systems/input.md`, `combat.md`, `fig
 
 ## Límites
 
-Esta es una base experimental, no una conversión fiel del juego original. Los luchadores siguen siendo cápsulas temporales; todavía faltan animaciones, modelos, personajes, escenarios, audio, IA, comandos, balance y pruebas de combate completas. Las hitboxes/hurtboxes son volúmenes 3D provisionales; no reproducen los datos exactos del juego original. El código C permanece intacto como referencia.
+Esta es una base experimental, no una conversión fiel del juego original. Los luchadores siguen siendo cápsulas temporales y las animaciones actuales son procedurales de prueba, no animaciones oficiales. Todavía faltan modelos, personajes, escenarios, audio, IA, comandos, balance y pruebas de combate completas. Las hitboxes/hurtboxes son volúmenes 3D provisionales; no reproducen los datos exactos del juego original. El código C permanece intacto como referencia.
