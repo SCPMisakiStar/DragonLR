@@ -19,7 +19,7 @@ func _ready() -> void:
 	_search_request.request_completed.connect(_on_search_completed)
 	_page_request = HTTPRequest.new()
 	_page_request.timeout = 25.0
-	_page_request.max_redirects = 3
+	_page_request.max_redirects = 0
 	add_child(_page_request)
 	_page_request.request_completed.connect(_on_page_completed)
 
@@ -117,7 +117,10 @@ func _decode_result_url(raw_url: String) -> String:
 func _is_public_https_url(url: String) -> bool:
 	if not url.begins_with("https://"):
 		return false
-	var host := url.trim_prefix("https://").get_slice("/", 0).get_slice(":", 0).to_lower()
+	var authority := url.trim_prefix("https://").get_slice("/", 0).get_slice("?", 0)
+	if authority.contains("@") or authority.contains("[") or authority.contains("]"):
+		return false
+	var host := authority.get_slice(":", 0).to_lower()
 	if host.is_empty() or host == "localhost" or host.ends_with(".localhost") or host.ends_with(".local"):
 		return false
 	if host.begins_with("127.") or host.begins_with("10.") or host.begins_with("192.168."):
