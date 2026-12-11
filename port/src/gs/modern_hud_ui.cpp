@@ -274,7 +274,7 @@ bool ModernHud_Active(void) {
 // Layout, in design units (the picture's height / 940) from the picture's edge on each side: the four character diamonds are 112
 // wide and 80 apart from centre to centre, the cluster's centre 146 across and 420 down; the emblem is 90 wide at 347, 420.
 static const float kSelHalf = 56.0f, kSelSpread = 80.0f, kSelX = 146.0f, kSelY = 420.0f;
-static const float kEmbW = 90.0f, kEmbX = 347.0f, kEmbY = 420.0f;
+static const float kEmbW = 90.0f, kEmbX = 347.0f, kEmbY = 130.0f;
 static const int kSwitchFull = 100000; // FpSide::switchGauge at a full charge
 
 static SDL_GPUTexture *sTexDiamond, *sTexArrows, *sTexEmbRing, *sTexEmbGold;
