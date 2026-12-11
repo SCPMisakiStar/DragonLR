@@ -64,7 +64,7 @@ static void BtlInput_UpdateModernPanelSession(BtlInputChr *chr, u32 held) {
     if (pad < 0 || pad >= 2) {
         return;
     }
-    if (!Port_GameplayModern() || !(held & BTLB_LOCKON)) {
+    if (!Port_GameplayModernControls() || !(held & BTLB_LOCKON)) {
         sModernPanelSession[pad] = 0;
         return;
     }
@@ -83,7 +83,7 @@ static s32 BtlInput_IsModernPanelInput(BtlInputChr *chr, u32 held) {
     s32 pad;
 
     (void)held;
-    if (chr->injectOn || !Port_GameplayModern()) {
+    if (chr->injectOn || !Port_GameplayModernControls()) {
         return 0;
     }
     pad = chr->pad;
@@ -102,12 +102,7 @@ static s32 BtlInput_IsModernPanelInput(BtlInputChr *chr, u32 held) {
    already-open L1 modifier session continues through a technique animation. */
 static s32 BtlInput_UseModernModifier(BtlInputChr *chr, u32 held) {
 #ifdef PORT
-    if (Port_GameplayClassicControls() &&
-        (held & (BTLB_CHARGE | BTLB_DOWN | BTLB_BLAST)) ==
-            (BTLB_CHARGE | BTLB_DOWN | BTLB_BLAST)) {
-        return 0; /* The classic profile's L1 Ultimate must use the original L2 command path. */
-    }
-    if (!Port_GameplayModern()) {
+    if (!Port_GameplayModernControls()) {
         return 0;
     }
     if (BtlChar_TestFlag(chr, 5)) {
@@ -606,13 +601,13 @@ static void BtlInput_HandleModernTeamSelector(BtlInputChr *chr, u32 rawHeld, u32
 
     if (pad >= 0 && pad < 2) {
         sModernTeamSelectorOpen[pad] =
-            Port_GameplayModern() &&
+            Port_GameplayModernControls() &&
             (rawHeld & (PAD_L1 | PAD_R2)) == (PAD_L1 | PAD_R2) &&
             !chr->injectOn && !BattleReplay_IsActive() && !BtlChars_IsTimeStopped() &&
             !BtlChar_TestFlag(chr, 0x136) &&
             (BtlChar_TestFlag(chr, 2) || BtlChar_TestFlag(chr, 3));
     }
-    if (!Port_GameplayModern() || pad < 0 || pad >= 2 || !sModernTeamSelectorOpen[pad]) {
+    if (!Port_GameplayModernControls() || pad < 0 || pad >= 2 || !sModernTeamSelectorOpen[pad]) {
         return;
     }
 
@@ -1364,7 +1359,7 @@ s32 BtlInput_TestAction(BtlInputChr *chr, s32 id, s32 want) {
          * BTLC_LOCKON_P is not part of BTLC_FILTER_MASK. Reading recCount keeps
          * the double-tap detectable without changing the panel's held-L1 logic.
          */
-        if (Port_GameplayModern() && !chr->injectOn) {
+        if (Port_GameplayModernControls() && !chr->injectOn) {
             if ((chr->input.rec.buttons & BTLB_LOCKON) &&
                 chr->input.recCount.held.n[14] == 1 &&
                 chr->input.recCount.prevSincePress.n[14] < BTL_TAP_FRAMES) {
