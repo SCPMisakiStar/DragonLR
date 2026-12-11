@@ -20,14 +20,17 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Download Godot 4.3
+      - name: Download Godot 4.8 RC3
         run: |
           curl -fL --retry 3 \
-            https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip \
+            'https://downloads.godotengine.org/?flavor=rc3&platform=linux.64&slug=linux.x86_64.zip&version=4.8' \
             -o /tmp/godot.zip
           unzip -q /tmp/godot.zip -d /tmp/godot
-          chmod +x /tmp/godot/Godot_v4.3-stable_linux.x86_64
-          sudo ln -s /tmp/godot/Godot_v4.3-stable_linux.x86_64 /usr/local/bin/godot
+          GODOT_BIN="$(find /tmp/godot -maxdepth 1 -type f -name 'Godot*' | head -n 1)"
+          test -n "$GODOT_BIN"
+          chmod +x "$GODOT_BIN"
+          sudo ln -s "$GODOT_BIN" /usr/local/bin/godot
+          godot --version
 
       # The Android export EditorPlugin uses editor-only Android export APIs.
       # Keep it enabled in the real project, but disable it temporarily in CI
@@ -39,9 +42,9 @@ jobs:
           from pathlib import Path
           path = Path("launcher-godot/project.godot")
           text = path.read_text()
-          marker = "\n[editor_plugins]\n"
+          marker = "\\n[editor_plugins]\\n"
           if marker in text:
-              text = text.split(marker, 1)[0].rstrip() + "\n"
+              text = text.split(marker, 1)[0].rstrip() + "\\n"
           path.write_text(text)
           PY
 
