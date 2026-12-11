@@ -75,7 +75,7 @@ func _open_window() -> void:
 func _build_window() -> void:
 	assistant_window = Window.new()
 	assistant_window.name = "DragonLRAIAssistantWindow"
-	assistant_window.title = "DragonLR AI · Asistente de escena"
+	assistant_window.title = "DragonLR AI · Chat"
 	assistant_window.size = Vector2i(560, 760)
 	assistant_window.min_size = Vector2i(430, 540)
 	assistant_window.unresizable = false
@@ -102,11 +102,13 @@ func _build_window() -> void:
 
 	var title_bar := HBoxContainer.new()
 	title_bar.add_theme_constant_override("separation", 8)
+	title_bar.mouse_default_cursor_shape = Control.CURSOR_MOVE
 	layout.add_child(title_bar)
 	var heading := Label.new()
 	heading.text = "DragonLR AI · Chat y desarrollo"
 	heading.add_theme_font_size_override("font_size", 19)
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	title_bar.add_child(heading)
 	var hide_button := Button.new()
 	hide_button.text = "Ocultar"
@@ -121,7 +123,7 @@ func _build_window() -> void:
 	title_bar.gui_input.connect(_on_window_drag_gui_input)
 
 	var intro := Label.new()
-	intro.text = "Describe lo que necesitas. DragonLR AI analizará la escena abierta y preparará cambios para que los revises."
+	intro.text = "Habla con DragonLR AI con normalidad: pregunta, comparte ideas o pide ayuda. Cuando solicites cambios, podrá preparar una propuesta para revisar antes de aplicarla."
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	intro.add_theme_color_override("font_color", Color(0.72, 0.76, 0.83))
 	layout.add_child(intro)
