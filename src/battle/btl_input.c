@@ -359,9 +359,9 @@ u32 BtlInput_BuildCommands(BtlInputChr *chr, u32 held, u32 prev) {
         if (held & BTLB_RUSH)  cmd |= BTLC_CHARGE_BLAST_U;
         if (held & BTLB_GUARD) cmd |= BTLC_CHARGE_BLAST_D;
 
-        /* L1 + right-stick directions trigger the two existing Skill actions. */
-        if (rawPressed & BTLB_RS_UP)   cmd |= BTLC_CHARGE_GUARD;
-        if (rawPressed & BTLB_RS_DOWN) cmd |= BTLC_CHARGE_GUARD_U;
+        /* L1 + right-stick directions hold the two existing Skill actions. */
+        if (rawHeld & BTLB_RS_UP)   cmd |= BTLC_CHARGE_GUARD;
+        if (rawHeld & BTLB_RS_DOWN) cmd |= BTLC_CHARGE_GUARD_U;
 
         held &= ~panelButtons;
         prev &= ~panelButtons;
