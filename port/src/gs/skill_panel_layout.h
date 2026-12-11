@@ -534,10 +534,13 @@ void list(Sink &s, const FpSide &f, bool left, float t, float sc, float W, bool 
                 const int direction = m.slot == 0 ? DIR_UP : m.slot == 1 ? DIR_DOWN : DIR_NONE;
                 icon(s, SP_X(bx), by, ir, command, direction, m.usable);
             } else if (m.kind == KIND_ULTIMATE) {
-                /* Classic profile: preserve the existing icon treatment. */
-                icon(s, SP_X(bx), by, ir, BTN_TRIANGLE, DIR_NONE, m.usable);
+                /* Classic profile: L1 + Down + Triangle. */
+                icon(s, SP_X(bx - 46.0f * sc), by, ir, BTN_L1, DIR_NONE, m.usable);
                 icon(s, SP_X(bx - 23.0f * sc), by, ir, -1, DIR_DOWN, m.usable);
+                icon(s, SP_X(bx), by, ir, BTN_TRIANGLE, DIR_NONE, m.usable);
             } else {
+                /* Classic profile: L1 + the original button and optional direction. */
+                icon(s, SP_X(bx - (m.dir != DIR_NONE ? 46.0f : 23.0f) * sc), by, ir, BTN_L1, DIR_NONE, m.usable);
                 icon(s, SP_X(bx), by, ir, m.button, DIR_NONE, m.usable);
                 if (m.dir != DIR_NONE) {
                     icon(s, SP_X(bx - 23.0f * sc), by, ir, -1, m.dir, m.usable);
