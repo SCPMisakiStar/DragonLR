@@ -111,3 +111,10 @@ func _build_hud() -> void:
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status.add_theme_font_size_override("font_size", 12)
 	column.add_child(status)
+
+	var return_button := Button.new()
+	return_button.text = "VOLVER AL LAUNCHER"
+	return_button.pressed.connect(func() -> void:
+		get_tree().change_scene_to_file("res://Main.tscn")
+	)
+	column.add_child(return_button)
