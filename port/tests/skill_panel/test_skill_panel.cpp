@@ -63,6 +63,7 @@ int main() {
     // ki 50000: Special A (usable) 1 bar, 1 lit; the rows that cannot be paid for use the muted colours (the segments' too)
     assert(count(L, KI_ON) == 1 && count(L, KI_OFF) == 0 && count(L, muted(KI_OFF)) == 3 + 5);
     assert(L.pills == 2 && count(L, muted(ULTIMATE_EDGE)) == 1 && count(L, ULTIMATE_EDGE) == 0); // Changes: L1 + R1
+    assert(count(L, 0xFFFFFFFFu) == 3); // Classic profile: all three stick-direction arrows are white
     // ---- Modern profile: the two skills show R-stick directions; Blast 1/2 and Ultimate use the original PNGs.
     Rec M; list(M, f, true, 1.0f, 1.0f, 796.0f, true, 0.0f, 0.0f, 0, 0, true);
     assert(M.images == 3);              // Triangle, Square, Circle: original TBO button artwork
@@ -75,6 +76,7 @@ int main() {
     for (const auto &t : SoloModern.texts) assert(t.s != "Cambios");
     assert(SoloClassic.pills == 0 && SoloModern.pills == 5); // no team emblem: no Changes header
     assert(M.discs >= 2);                // two right-stick discs, each with its own directional arrow polygon
+    assert(count(M, 0xFFFFFFFFu) == 2); // Modern profile: both right-stick direction arrows are white
     int rightStickLabels = 0;
     for (const auto &t : M.texts) if (t.s == "R") rightStickLabels++;
     assert(rightStickLabels == 2);       // both commands identify the right stick, not the left
