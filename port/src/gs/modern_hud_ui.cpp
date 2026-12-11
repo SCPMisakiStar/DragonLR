@@ -362,6 +362,17 @@ static void team_capsule(ImDrawList *dl, const Spr &sp, float fraction, bool def
     }
 }
 
+// A reusable golden edge shimmer. It breathes continuously; it does not depend on a gauge or a trigger.
+static void gold_edge_glow(ImDrawList *dl, const ImVec2 *shape, int count, double now, float u) {
+    const float pulse = 0.5f + 0.5f * sinf((float)(now * 5.0265482));
+    const float strength = 0.55f + 0.45f * pulse;
+    for (int layer = 8; layer >= 1; layer--) {
+        const float thickness = (0.8f + 0.55f * (float)layer + 0.7f * pulse) * u;
+        const int alpha = (int)(2.0f + 3.2f * strength);
+        dl->AddPolyline(shape, count, IM_COL32(255, 205, 60, alpha), ImDrawFlags_Closed, thickness);
+    }
+}
+
 // One character diamond: a dark ground and the portrait (clipped to a diamond that covers the frame's opening; the ring hides
 // what is past it), the life capsule, and over them the frame's texture.
 static void team_slot(ImDrawList *dl, const FpSide &side, int memberIndex, ImVec2 center, float u, bool flip) {
@@ -392,6 +403,13 @@ static void team_slot(ImDrawList *dl, const FpSide &side, int memberIndex, ImVec
         }
     }
     team_capsule(dl, sp, hp, defeated);
+    const ImVec2 diamondEdge[4] = {
+        sp.P(kDiaSilX + kDiaSilW * 0.5f, kDiaSilY),
+        sp.P(kDiaSilX, kDiaSilY + kDiaSilW * 0.5f),
+        sp.P(kDiaSilX - kDiaSilW * 0.5f, kDiaSilY),
+        sp.P(kDiaSilX, kDiaSilY - kDiaSilW * 0.5f)
+    };
+    gold_edge_glow(dl, diamondEdge, 4, ImGui::GetTime(), u);
     art_image(dl, sTexDiamond, sp.P(0.0f, 0.0f), sp.P(kDiaTex, kDiaTex));
 }
 
