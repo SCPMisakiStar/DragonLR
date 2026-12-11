@@ -538,14 +538,14 @@ u32 BtlInput_BuildCommands(BtlInputChr *chr, u32 held, u32 prev) {
    Triangle = top, Circle = right, Cross = bottom, Square = left.
    This runs on the game thread before the record is consumed by the fighter. */
 #ifdef PORT
-static s32 sClassicTeamPanelOpen[2];
+static s32 sClassicTeamSelectorOpen[2];
 
-/* Read by the HUD: the classic changes panel is held with the physical L1 + R1 chord. */
-s32 Port_ClassicTeamPanelOpen(s32 pad) {
-    return pad >= 0 && pad < 2 ? sClassicTeamPanelOpen[pad] : 0;
+/* Read by the HUD: the classic team-change selector is held with physical L1 + R1. */
+s32 Port_ClassicTeamSelectorOpen(s32 pad) {
+    return pad >= 0 && pad < 2 ? sClassicTeamSelectorOpen[pad] : 0;
 }
 
-static void BtlInput_HandleClassicTeamPanel(BtlInputChr *chr, u32 rawHeld, u32 *buttons, u32 *prevButtons) {
+static void BtlInput_HandleClassicTeamSelector(BtlInputChr *chr, u32 rawHeld, u32 *buttons, u32 *prevButtons) {
     u32 panelMask = BTLB_LOCKON | BTLB_ASCEND | BTLB_ASCEND_TAP2;
     s32 pad = chr->pad;
     s32 open = 0;
@@ -557,13 +557,13 @@ static void BtlInput_HandleClassicTeamPanel(BtlInputChr *chr, u32 rawHeld, u32 *
                !chr->injectOn && !BattleReplay_IsActive() && !BtlChars_IsTimeStopped() &&
                !BtlChar_TestFlag(chr, 0x136) &&
                (BtlChar_TestFlag(chr, 2) || BtlChar_TestFlag(chr, 3));
-        sClassicTeamPanelOpen[pad] = open;
+        sClassicTeamSelectorOpen[pad] = open;
     }
     if (!open) {
         return;
     }
 
-    /* Consume the two physical shoulder buttons so they only open the panel. */
+    /* Consume the two physical shoulder buttons so they only open the team selector. */
     for (i = 0; i < BTL_BUTTON_BITS; i++) {
         if (chr->input.mask[i] & (PAD_L1 | PAD_R1)) {
             panelMask |= 1u << i;
@@ -713,7 +713,7 @@ void BtlInput_BuildRecord(BtlInputChr *chr) {
                     prevButtons = (prevButtons & ~BTLB_LOCKON) | BTLB_CHARGE;
                 }
             }
-            BtlInput_HandleClassicTeamPanel(chr, raw->rawHeld, &buttons, &prevButtons);
+            BtlInput_HandleClassicTeamSelector(chr, raw->rawHeld, &buttons, &prevButtons);
             BtlInput_HandleModernTeamSelector(chr, raw->rawHeld, &buttons, &prevButtons);
             commands = BtlInput_BuildCommands(chr, buttons, prevButtons);
 #else
