@@ -20,6 +20,13 @@ func _run() -> void:
 	assert(p2.combo_attacks.size() >= 3, "La cadena de P2 no tiene tres ataques")
 	assert(p1.combo_attacks[0].display_name == "Jab", "No se configuró el primer ataque")
 	assert(p1.combo_attacks[2].display_name == "Finisher", "No se configuró el remate")
+	p1._start_attack(0)
+	p1._combo_buffered = true
+	p1._finish_attack()
+	assert(p1._current_attack.display_name == "Cross", "La cadena no avanza al segundo golpe")
+	p1._combo_buffered = true
+	p1._finish_attack()
+	assert(p1._current_attack.display_name == "Finisher", "La cadena no avanza al remate")
 	p1.global_position = Vector3(0.0, 0.98, 0.0)
 	p2.global_position = Vector3(0.0, 0.98, -1.2)
 	p1.look_at(p2.global_position, Vector3.UP)
