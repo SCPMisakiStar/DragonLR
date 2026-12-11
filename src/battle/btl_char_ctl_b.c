@@ -24,6 +24,14 @@ extern void *memset(void *dst, s32 c, u32 n);
 
 extern BtlCtlRoster *gBtlChars;
 
+/* Returns whether the request ring has room for `count` additional queued requests. */
+s32 BtlChange_CanQueue(s32 count) {
+    BtlChangeQueue *q = &gBtlChars->change;
+    s32 freeSlots = (q->read - q->write - 1 + BTL_CHANGE_RING) % BTL_CHANGE_RING;
+
+    return count >= 0 && count <= freeSlots;
+}
+
 /* Reserves the next slot of the request ring, or returns NULL when it is full. */
 BtlChangeReq *BtlChange_Alloc(void) {
     BtlChangeQueue *q = &gBtlChars->change;
@@ -140,6 +148,22 @@ s32 BtlChange_IsLoadedFor(s32 player) {
         return 0;
     }
     return q->loaded;
+}
+
+/* Tells a player whether its active request is a loaded character-model change. */
+s32 BtlChange_IsLoadedCharaFor(s32 player) {
+    BtlChangeQueue *q = &gBtlChars->change;
+
+    return q->cur != NULL && q->cur->kind == BTL_CHANGE_KIND_CHARA
+        && q->cur->player == player && q->loaded;
+}
+
+/* Tells a player whether its active request is a loaded extra-object request. */
+s32 BtlChange_IsLoadedObjectFor(s32 player) {
+    BtlChangeQueue *q = &gBtlChars->change;
+
+    return q->cur != NULL && q->cur->kind == BTL_CHANGE_KIND_OBJECT
+        && q->cur->player == player && q->loaded;
 }
 
 /* Tells whether the files of the active request are in memory. */

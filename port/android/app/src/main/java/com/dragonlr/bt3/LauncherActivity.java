@@ -2033,6 +2033,8 @@ public class LauncherActivity extends Activity {
             addEngineChoice(content, "Estilo de controles", "gameplay_controls", 1,
                     new int[] {0, 1},
                     new String[] {"Controles clásicos", "Controles modernos"});
+            addEngineToggle(content, "Intercambio de cuerpos de Ginyu", "ginyu_body_swap", 0);
+            addSettingNote(content, "Cuando la Ultimate de Ginyu impacta correctamente, intercambia su cuerpo con el del rival alcanzado. Esta opción es independiente y está desactivada por defecto.");
         } else {
             String current = readEngineSettings().get("menu_lang");
             if (current == null) current = "en";

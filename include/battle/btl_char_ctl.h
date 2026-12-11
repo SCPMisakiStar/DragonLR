@@ -72,6 +72,7 @@ typedef struct BtlCtlRoster {
 } BtlCtlRoster; /* 0x280 */
 
 BtlChangeReq *BtlChange_Alloc(void);
+s32 BtlChange_CanQueue(s32 count);
 BtlChangeReq *BtlChange_Pop(void);
 void BtlChange_Reset(void);
 void BtlChange_Update(void);
@@ -80,6 +81,8 @@ void BtlChange_RequestObject(s32 player, s32 id, s32 costume, s32 variant, s32 s
 void BtlChange_SetTaken(void);
 void BtlChange_SetLoaded(void);
 s32 BtlChange_IsLoadedFor(s32 player);
+s32 BtlChange_IsLoadedCharaFor(s32 player);
+s32 BtlChange_IsLoadedObjectFor(s32 player);
 s32 BtlChange_IsLoaded(void);
 s32 BtlChars_IsTimeStopped(void);
 s32 BtlChange_GetPlayer(void);
