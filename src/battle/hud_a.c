@@ -346,6 +346,7 @@ void Hud_Term(void) {
     HudPrompt_Term();
     HudCaption_Term();
     Heap_Free(gHud);
+    gHud = NULL; /* (Hud_GetModernVisibility and the port's HUD reader must see no HUD outside a battle) */
 }
 
 /* Once per frame, before the fighters update: hands the fighters' state to the parts.
