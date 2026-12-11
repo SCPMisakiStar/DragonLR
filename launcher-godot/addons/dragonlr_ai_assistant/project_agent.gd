@@ -28,8 +28,15 @@ func collect_project_context(user_request: String = "") -> String:
 	requested_regex.compile("([A-Za-z0-9_./-]+\\.(?:gd|tscn|tres|godot|cfg|json|md|txt|yaml|yml|toml|xml|gradle|java|kt|cpp|h|hpp|c|py|gdshader|cs|csproj|sln|sh|bat|properties|ini|csv))")
 	for match_result in requested_regex.search_all(user_request):
 		var requested_path := match_result.get_string(1).trim_prefix("res://")
-		if all_paths.has(requested_path) and not ordered_paths.has(requested_path):
-			ordered_paths.append(requested_path)
+		while requested_path.begins_with("/"):
+			requested_path = requested_path.trim_prefix("/")
+		var matched_path := ""
+		for candidate in all_paths:
+			if candidate == requested_path or candidate.ends_with("/" + requested_path):
+				matched_path = candidate
+				break
+		if not matched_path.is_empty() and not ordered_paths.has(matched_path):
+			ordered_paths.append(matched_path)
 	if user_request.to_lower().contains("dragonlr ai") or user_request.to_lower().contains("asistente") or user_request.to_lower().contains("plugin"):
 		for candidate in all_paths:
 			if candidate.begins_with("addons/dragonlr_ai_assistant/") and not ordered_paths.has(candidate):
