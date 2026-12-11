@@ -1337,10 +1337,19 @@ void BtlChar_UpdateLate(BtlMgrChr *chr) {
     BtlStat_ClearFrameMods(chr);
     if (BtlChar_TestMemberUnk70(chr)) {
         OBJ_WORD_18028(obj) = 1;
-        BtlStat_SetFrameMod(chr, 0, -10, 1);
-        BtlStat_SetFrameMod(chr, 1, -10, 1);
-        BtlStat_SetFrameMod(chr, 2, -10, 1);
-        BtlStat_SetFrameMod(chr, 3, -10, 1);
+        if (chr->injectOn) {
+            /* CPU rival: keep the penalty, but make its defensive stat visibly worse. */
+            BtlStat_SetFrameMod(chr, 0, -10, 1);
+            BtlStat_SetFrameMod(chr, 1, 10, 1);
+            BtlStat_SetFrameMod(chr, 2, -10, 1);
+            BtlStat_SetFrameMod(chr, 3, -10, 1);
+        } else {
+            /* Player-controlled Ginyu: boost offense and utility, while lowering defense. */
+            BtlStat_SetFrameMod(chr, 0, 20, 1);
+            BtlStat_SetFrameMod(chr, 1, -20, 1);
+            BtlStat_SetFrameMod(chr, 2, 20, 1);
+            BtlStat_SetFrameMod(chr, 3, 20, 1);
+        }
     } else {
         OBJ_WORD_18028(obj) = 0;
     }
