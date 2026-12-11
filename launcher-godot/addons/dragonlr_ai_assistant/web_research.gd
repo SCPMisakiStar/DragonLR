@@ -32,6 +32,13 @@ func search(query: String) -> void:
 	if _query.is_empty():
 		research_completed.emit("")
 		return
+	if _query.begins_with("https://"):
+		if not _is_public_https_url(_query):
+			research_completed.emit("Solo se pueden consultar páginas públicas con HTTPS.")
+			return
+		_page_urls.append(_query)
+		_fetch_next_page()
+		return
 	var encoded := _query.uri_encode().replace("%20", "+")
 	var error := _search_request.request(SEARCH_URL % encoded, PackedStringArray(["User-Agent: DragonLR-AI/1.0"]))
 	if error != OK:
