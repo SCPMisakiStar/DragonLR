@@ -180,11 +180,9 @@ static void read_side(FpState *st, int side) {
     s->active = rd(chr, CHR_ACTIVE);
     s->count = rd(chr, CHR_MEMBER_COUNT);
     s->switchGauge = rd(chr, CHR_SWITCH_GAUGE);
-    if (Port_GameplayModernControls()) {
-        s->selectorOpen = Port_ModernTeamSelectorOpen(rd(chr, CHR_PAD));
-    } else if (Port_GameplayClassicControls()) {
-        s->selectorOpen = Port_ClassicTeamSelectorOpen(rd(chr, CHR_PAD));
-    }
+    /* Keep the existing modern selector visible, and add the classic L1 + R1 panel chord. */
+    s->selectorOpen = Port_ModernTeamSelectorOpen(rd(chr, CHR_PAD)) ||
+                      (Port_GameplayClassicControls() && Port_ClassicTeamSelectorOpen(rd(chr, CHR_PAD)));
     if (s->count < 1 || s->count > FP_MEMBERS || s->active < 0 || s->active >= s->count) {
         return;
     }
