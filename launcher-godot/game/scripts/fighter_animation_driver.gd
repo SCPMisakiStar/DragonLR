@@ -8,7 +8,7 @@ func _ready() -> void:
 	root_node = NodePath("..")
 	_build_animation_library()
 
-func play_for(fighter_state: int, attack_phase: int, combo_index: int, is_dashing: bool) -> void:
+func play_for(fighter_state: int, attack_phase: int, combo_index: int, is_dashing: bool, is_knocked_back: bool) -> void:
 	var clip := "idle"
 	match fighter_state:
 		0:
@@ -28,7 +28,7 @@ func play_for(fighter_state: int, attack_phase: int, combo_index: int, is_dashin
 		3:
 			clip = "guard"
 		4:
-			clip = "knockback"
+			clip = "knockback" if is_knocked_back else "hit"
 		5:
 			clip = "ko"
 	if clip != _current_clip:
