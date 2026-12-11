@@ -24,6 +24,9 @@ static BtlBodySwapTechBackup sBtlBodySwapTech[2][BTL_CHR_MEMBER_MAX];
 extern int Port_NetSession(void);
 extern int Port_NetActive(void);
 extern int Port_Setting(const char *name, int def);
+#define BTL_GINYU_BODY_SWAP_ENABLED() (Port_Setting("ginyu_body_swap", 0) != 0)
+#else
+#define BTL_GINYU_BODY_SWAP_ENABLED() 0
 #endif
 
 /*
@@ -337,6 +340,10 @@ void BtlChar_Reset(BtlMgrChr *chr) {
     BtlInput_Init(chr);
     BtlAct_ClearQueue(chr);
     chr->injectOn = BattleSide_IsCpu(side);
+    /* A new battle must not reuse technique backups from a previous body swap. */
+    for (i = 0; i < BTL_CHR_MEMBER_MAX; i++) {
+        sBtlBodySwapTech[side][i].valid = 0;
+    }
     BtlChar_PlaceAtStart(chr);
     BtlReplay_Rewind(chr);
     BtlChar_ResetLook(chr);
@@ -582,7 +589,9 @@ void BtlChar_OnModelLoaded(BtlMgrChr *chr) {
         }
         break;
     }
-    BtlChar_RestoreBodySwapTechniques(chr);
+    if (BTL_GINYU_BODY_SWAP_ENABLED()) {
+        BtlChar_RestoreBodySwapTechniques(chr);
+    }
     BtlObj_SetColorPreset(obj, BtlParam_GetAuraKind(chr), -1);
     if (BtlMember_GetActiveGauge(chr)->unk20 != 0) {
         obj->flags |= 0x40000000;
@@ -1337,18 +1346,21 @@ void BtlChar_UpdateLate(BtlMgrChr *chr) {
     BtlStat_ClearFrameMods(chr);
     if (BtlChar_TestMemberUnk70(chr)) {
         OBJ_WORD_18028(obj) = 1;
-        if (chr->injectOn) {
-            /* CPU rival: keep the penalty, but make its defensive stat visibly worse. */
-            BtlStat_SetFrameMod(chr, 0, -10, 1);
-            BtlStat_SetFrameMod(chr, 1, 10, 1);
-            BtlStat_SetFrameMod(chr, 2, -10, 1);
-            BtlStat_SetFrameMod(chr, 3, -10, 1);
-        } else {
-            /* Player-controlled Ginyu: boost offense and utility, while lowering defense. */
-            BtlStat_SetFrameMod(chr, 0, 20, 1);
-            BtlStat_SetFrameMod(chr, 1, -20, 1);
-            BtlStat_SetFrameMod(chr, 2, 20, 1);
-            BtlStat_SetFrameMod(chr, 3, 20, 1);
+        /* These custom stat modifiers are part of the optional Ginyu body-swap feature. */
+        if (BTL_GINYU_BODY_SWAP_ENABLED()) {
+            if (chr->injectOn) {
+                /* CPU rival: keep the penalty, but make its defensive stat visibly worse. */
+                BtlStat_SetFrameMod(chr, 0, -10, 1);
+                BtlStat_SetFrameMod(chr, 1, 10, 1);
+                BtlStat_SetFrameMod(chr, 2, -10, 1);
+                BtlStat_SetFrameMod(chr, 3, -10, 1);
+            } else {
+                /* Player-controlled Ginyu: boost offense and utility, while lowering defense. */
+                BtlStat_SetFrameMod(chr, 0, 20, 1);
+                BtlStat_SetFrameMod(chr, 1, -20, 1);
+                BtlStat_SetFrameMod(chr, 2, 20, 1);
+                BtlStat_SetFrameMod(chr, 3, 20, 1);
+            }
         }
     } else {
         OBJ_WORD_18028(obj) = 0;
