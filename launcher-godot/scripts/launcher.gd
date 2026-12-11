@@ -173,9 +173,16 @@ func _show_start_menu() -> void:
 	_add_menu("Instalar / preparar", _show_install_wizard)
 	_add_menu("Biblioteca", _show_library)
 	_add_menu("Jugar", _launch_selected_game)
+	_add_menu("Runtime Godot (experimental)", _open_godot_runtime)
 	_add_menu("Misc", _show_misc)
 	_mount_screen(START_SCREEN)
 	_add_action("ABRIR ASISTENTE DE INSTALACIÓN", _show_install_wizard)
+	_add_action("ABRIR RUNTIME GODOT · EXPERIMENTAL", _open_godot_runtime)
+
+func _open_godot_runtime() -> void:
+	var error := get_tree().change_scene_to_file("res://game/scenes/GameRoot.tscn")
+	if error != OK:
+		_show_message("Runtime Godot", "No se pudo abrir la escena experimental. Código: %s" % error)
 
 func _show_install_wizard() -> void:
 	if not _suppress_history:
