@@ -13,7 +13,8 @@ const ALLOWED_NODE_CLASSES := [
 	"CanvasLayer", "Node"
 ]
 
-var dock: VBoxContainer
+var assistant_window: Window
+var toolbar_button: Button
 var api_request: HTTPRequest
 var api_key_input: LineEdit
 var model_input: LineEdit
@@ -28,106 +29,156 @@ var confirmation_dialog: ConfirmationDialog
 
 
 func _enter_tree() -> void:
-	_build_dock()
-	add_control_to_dock(DOCK_SLOT_RIGHT_UL, dock)
+	_build_window()
+	add_child(assistant_window)
+	add_tool_menu_item("Abrir DragonLR AI", _open_window)
+
+	toolbar_button = Button.new()
+	toolbar_button.text = "DragonLR AI"
+	toolbar_button.tooltip_text = "Abrir el asistente DragonLR AI en una ventana flotante"
+	toolbar_button.pressed.connect(_open_window)
+	add_control_to_container(CONTAINER_TOOLBAR, toolbar_button)
 
 
 func _exit_tree() -> void:
-	if dock != null:
-		remove_control_from_docks(dock)
-		dock.queue_free()
+	remove_tool_menu_item("Abrir DragonLR AI")
+	if toolbar_button != null:
+		remove_control_from_container(CONTAINER_TOOLBAR, toolbar_button)
+		toolbar_button.queue_free()
+	if assistant_window != null:
+		assistant_window.queue_free()
 
 
-func _build_dock() -> void:
-	dock = VBoxContainer.new()
-	dock.name = "DragonLRAIAssistant"
-	dock.custom_minimum_size = Vector2(330, 420)
+func _open_window() -> void:
+	if assistant_window == null:
+		return
+	assistant_window.popup_centered(Vector2i(560, 760))
+	assistant_window.grab_focus()
 
-	var title := Label.new()
-	title.text = "DragonLR · Asistente IA"
-	title.add_theme_font_size_override("font_size", 18)
-	dock.add_child(title)
+
+func _build_window() -> void:
+	assistant_window = Window.new()
+	assistant_window.name = "DragonLRAIAssistantWindow"
+	assistant_window.title = "DragonLR AI · Asistente de escena"
+	assistant_window.size = Vector2i(560, 760)
+	assistant_window.min_size = Vector2i(430, 540)
+	assistant_window.unresizable = false
+	assistant_window.close_requested.connect(func(): assistant_window.hide())
+
+	var outer := MarginContainer.new()
+	outer.add_theme_constant_override("margin_left", 18)
+	outer.add_theme_constant_override("margin_right", 18)
+	outer.add_theme_constant_override("margin_top", 14)
+	outer.add_theme_constant_override("margin_bottom", 14)
+	outer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	assistant_window.add_child(outer)
+
+	var layout := VBoxContainer.new()
+	layout.add_theme_constant_override("separation", 10)
+	outer.add_child(layout)
+
+	var heading := Label.new()
+	heading.text = "Asistente de desarrollo"
+	heading.add_theme_font_size_override("font_size", 21)
+	layout.add_child(heading)
 
 	var intro := Label.new()
-	intro.text = "Analiza y propone cambios para la escena abierta. Tú decides cuándo aplicarlos."
+	intro.text = "Describe lo que necesitas. DragonLR AI analizará la escena abierta y preparará cambios para que los revises."
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	dock.add_child(intro)
+	intro.add_theme_color_override("font_color", Color(0.72, 0.76, 0.83))
+	layout.add_child(intro)
+
+	var settings_panel := PanelContainer.new()
+	layout.add_child(settings_panel)
+	var settings := VBoxContainer.new()
+	settings.add_theme_constant_override("separation", 7)
+	settings_panel.add_child(settings)
 
 	var key_label := Label.new()
-	key_label.text = "Clave API de Gemini (solo esta sesión)"
-	dock.add_child(key_label)
+	key_label.text = "Clave API de Gemini · Solo se conserva durante esta sesión"
+	settings.add_child(key_label)
 
 	api_key_input = LineEdit.new()
 	api_key_input.placeholder_text = "Pega aquí tu clave API"
 	api_key_input.secret = true
 	api_key_input.secret_character = "•"
 	api_key_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	dock.add_child(api_key_input)
+	settings.add_child(api_key_input)
 
+	var model_row := HBoxContainer.new()
+	settings.add_child(model_row)
 	var model_label := Label.new()
 	model_label.text = "Modelo"
-	dock.add_child(model_label)
-
+	model_row.add_child(model_label)
 	model_input = LineEdit.new()
 	model_input.text = DEFAULT_MODEL
 	model_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	dock.add_child(model_input)
+	model_row.add_child(model_input)
 
 	include_scene_check = CheckBox.new()
-	include_scene_check.text = "Incluir estructura de la escena abierta"
+	include_scene_check.text = "Enviar estructura de la escena abierta como contexto"
 	include_scene_check.button_pressed = true
-	dock.add_child(include_scene_check)
+	layout.add_child(include_scene_check)
 
 	var prompt_label := Label.new()
 	prompt_label.text = "¿Qué quieres que haga?"
-	dock.add_child(prompt_label)
+	prompt_label.add_theme_font_size_override("font_size", 15)
+	layout.add_child(prompt_label)
 
 	prompt_input = TextEdit.new()
-	prompt_input.placeholder_text = "Ej.: Añade un título y dos botones a esta pantalla."
-	prompt_input.custom_minimum_size = Vector2(0, 90)
-	prompt_input.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	dock.add_child(prompt_input)
+	prompt_input.placeholder_text = "Ej.: Crea una pantalla de inicio con un título, un botón Jugar y otro de Opciones."
+	prompt_input.custom_minimum_size = Vector2(0, 125)
+	prompt_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	layout.add_child(prompt_input)
 
 	send_button = Button.new()
-	send_button.text = "Consultar / preparar cambios"
-	send_button.custom_minimum_size = Vector2(0, 42)
+	send_button.text = "Enviar solicitud a Gemini"
+	send_button.custom_minimum_size = Vector2(0, 44)
 	send_button.pressed.connect(_send_prompt)
-	dock.add_child(send_button)
+	layout.add_child(send_button)
 
-	status_label = Label.new()
-	status_label.text = "Listo. Los cambios siempre requieren tu confirmación."
-	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	dock.add_child(status_label)
+	var response_heading := Label.new()
+	response_heading.text = "Respuesta y cambios propuestos"
+	response_heading.add_theme_font_size_override("font_size", 15)
+	layout.add_child(response_heading)
 
-	var result_label := Label.new()
-	result_label.text = "Respuesta y vista previa"
-	dock.add_child(result_label)
+	var response_panel := PanelContainer.new()
+	response_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	response_panel.custom_minimum_size = Vector2(0, 170)
+	layout.add_child(response_panel)
 
 	response_output = RichTextLabel.new()
 	response_output.bbcode_enabled = false
-	response_output.fit_content = true
+	response_output.fit_content = false
 	response_output.scroll_active = true
 	response_output.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	response_output.custom_minimum_size = Vector2(0, 130)
-	dock.add_child(response_output)
+	response_output.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	response_output.custom_minimum_size = Vector2(0, 150)
+	response_panel.add_child(response_output)
+
+	status_label = Label.new()
+	status_label.text = "Listo. Los cambios requieren tu confirmación."
+	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	status_label.add_theme_color_override("font_color", Color(0.72, 0.76, 0.83))
+	layout.add_child(status_label)
 
 	apply_button = Button.new()
-	apply_button.text = "Aplicar cambios a la escena"
+	apply_button.text = "Revisar y aplicar cambios"
 	apply_button.disabled = true
-	apply_button.custom_minimum_size = Vector2(0, 44)
+	apply_button.custom_minimum_size = Vector2(0, 46)
 	apply_button.pressed.connect(_request_apply_confirmation)
-	dock.add_child(apply_button)
+	layout.add_child(apply_button)
 
 	confirmation_dialog = ConfirmationDialog.new()
 	confirmation_dialog.title = "Confirmar cambios de DragonLR AI"
 	confirmation_dialog.dialog_text = "Se modificarán los nodos de la escena abierta. Puedes deshacer la operación desde el editor. ¿Continuar?"
-	dock.add_child(confirmation_dialog)
+	assistant_window.add_child(confirmation_dialog)
 	confirmation_dialog.confirmed.connect(_apply_pending_operations)
 
 	api_request = HTTPRequest.new()
 	api_request.timeout = 90.0
 	api_request.request_completed.connect(_on_request_completed)
-	dock.add_child(api_request)
+	assistant_window.add_child(api_request)
 
 
 func _send_prompt() -> void:
