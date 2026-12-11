@@ -489,6 +489,8 @@ void list(Sink &s, const FpSide &f, bool left, float t, float sc, float W, bool 
         s.text(SP_X(x + 14.0f * sc), y + 2.0f * sc, "Cambios", SPECIAL, 15.0f * sc,
                left ? ALIGN_LEFT : ALIGN_RIGHT, 145.0f * sc, DIGIT_OUTLINE, 0.0f);
         if (buttons) {
+            /* Both control profiles open the team-change selector with L1 + R1. */
+            icon(s, SP_X(x + 154.0f * sc), y + 10.5f * sc, 9.5f * sc, BTN_L1, DIR_NONE, true);
             icon(s, SP_X(x + 180.0f * sc), y + 10.5f * sc, 9.5f * sc, BTN_R1, DIR_NONE, true);
         }
     }
