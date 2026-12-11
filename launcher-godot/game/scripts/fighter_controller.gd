@@ -26,12 +26,14 @@ var _hitbox: DragonLRHitbox
 var _hurtbox: DragonLRHurtbox
 var _visual: MeshInstance3D
 var _material: StandardMaterial3D
+var _animation_driver: DragonLRFighterAnimationDriver
 
 func _ready() -> void:
 	if rules == null:
 		rules = DragonLRCombatRules.new()
 	_ensure_attack_chain()
 	_build_placeholder_visual()
+	_build_animation_driver()
 	_build_hurtbox()
 	_build_hitbox()
 
@@ -69,20 +71,24 @@ func _ensure_attack_chain() -> void:
 func _physics_process(delta: float) -> void:
 	if session == null or session.phase != DragonLRGameSession.Phase.FIGHT or state == FighterState.KO:
 		velocity = Vector3.ZERO
+		_update_animation()
 		return
 	if session.is_hit_stopped():
 		velocity = Vector3.ZERO
+		_update_animation()
 		return
 	if _attack_phase != AttackPhase.NONE:
 		_process_attack(delta)
 		velocity.x = move_toward(velocity.x, 0.0, move_speed * 8.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, move_speed * 8.0 * delta)
 		move_and_slide()
+		_update_animation()
 		return
 	if _stun_timer > 0.0:
 		_stun_timer = maxf(0.0, _stun_timer - delta)
 		_apply_knockback(delta)
 		state = FighterState.STUNNED if _stun_timer > 0.0 else FighterState.IDLE
+		_update_animation()
 		return
 	var prefix := "p%d_" % player_id
 	var direction := Input.get_vector(prefix + "left", prefix + "right", prefix + "forward", prefix + "back")
@@ -100,6 +106,7 @@ func _physics_process(delta: float) -> void:
 	_face_opponent()
 	if Input.is_action_just_pressed(prefix + "attack"):
 		_try_attack()
+	_update_animation()
 
 func _face_opponent() -> void:
 	if opponent == null:
@@ -207,6 +214,19 @@ func _apply_knockback(delta: float) -> void:
 func _restore_color() -> void:
 	if _material != null:
 		_material.albedo_color = Color("#36a7ff") if player_id == 1 else Color("#ff654f")
+
+func _build_animation_driver() -> void:
+	_animation_driver = DragonLRFighterAnimationDriver.new()
+	_animation_driver.name = "FighterAnimationPlayer"
+	add_child(_animation_driver)
+	_animation_driver.play_for(FighterState.IDLE, AttackPhase.NONE, 0, false)
+
+func _update_animation() -> void:
+	if _animation_driver == null:
+		return
+	var prefix := "p%d_" % player_id
+	var dashing := state == FighterState.MOVING and Input.is_action_pressed(prefix + "dash")
+	_animation_driver.play_for(state, _attack_phase, _combo_index, dashing)
 
 func _build_hitbox() -> void:
 	_hitbox = DragonLRHitbox.new()
