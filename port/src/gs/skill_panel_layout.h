@@ -483,9 +483,15 @@ void list(Sink &s, const FpSide &f, bool left, float t, float sc, float W, bool 
         }
         if (buttons) { /* the button, and the stick's direction before it */
             const float bx = x - 13.0f * sc;
-            icon(s, SP_X(bx), y + 10.5f * sc, 9.5f * sc, m.button, DIR_NONE, m.usable);
-            if (m.dir != DIR_NONE) {
-                icon(s, SP_X(bx - 23.0f * sc), y + 10.5f * sc, 9.5f * sc, -1, m.dir, m.usable);
+            if (m.kind == KIND_ULTIMATE) {
+                /* Keep BTN_R1 in the move data: its icon can be repositioned independently later. */
+                icon(s, SP_X(bx), y + 10.5f * sc, 9.5f * sc, BTN_TRIANGLE, DIR_NONE, m.usable);
+                icon(s, SP_X(bx - 23.0f * sc), y + 10.5f * sc, 9.5f * sc, -1, DIR_DOWN, m.usable);
+            } else {
+                icon(s, SP_X(bx), y + 10.5f * sc, 9.5f * sc, m.button, DIR_NONE, m.usable);
+                if (m.dir != DIR_NONE) {
+                    icon(s, SP_X(bx - 23.0f * sc), y + 10.5f * sc, 9.5f * sc, -1, m.dir, m.usable);
+                }
             }
         }
     }
