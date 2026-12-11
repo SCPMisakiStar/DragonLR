@@ -2,19 +2,32 @@
 
 El launcher sigue siendo la escena principal y abre este runtime desde **Empezar → Runtime Godot (experimental)**.
 
-## Sistemas integrados en esta etapa
+## Sistemas integrados
 
-- game_session.gd: fase de ronda, reloj, vida de ambos jugadores y resolución de victoria.
-- fighter_controller.gd: movimiento 3D local, orientación hacia el rival y ataque de corto alcance con enfriamiento.
-- battle_camera.gd: encuadre dinámico del punto medio y separación de los dos luchadores.
-- game_root.gd: composición del escenario temporal, controles, HUD, barras de vida y navegación al launcher.
+- `game_session.gd`: fases de ronda, reloj, salud, impactos y pausa breve compartida al conectar un golpe.
+- `fighter_controller.gd`: estados IDLE, MOVING, ATTACKING, GUARDING, STUNNED y KO; movimiento, guardia, impulso, orientación, reacción y retroceso.
+- `combat_rules.gd`: parámetros centralizados de daño, alcance, recuperación, guardia, aturdimiento, retroceso y hit-stop.
+- `input_profile.gd`: perfil de controles reasignable y guardado en `user://dragonlr_controls.cfg`.
+- `battle_camera.gd`: encuadre dinámico de ambos luchadores.
+- `game_root.gd`: composición de la escena temporal, HUD y regreso al launcher.
 
 ## Controles provisionales
 
-- Jugador 1: W/A/S/D para moverse y F para atacar.
-- Jugador 2: flechas para moverse y K para atacar.
-- El botón Nueva ronda reinicia tiempo, vida y posiciones.
+- Jugador 1: WASD para moverse, F atacar, G guardia y Shift impulso.
+- Jugador 2: flechas para moverse, K atacar, L guardia y Num 1 impulso.
+
+El perfil puede modificarse desde código mediante `DragonLRInputProfile.rebind(action, keycode)` y persistirse con `save_to_user_config()`. La interfaz visual para reasignar teclas y el soporte de mandos físicos se implementarán en la siguiente etapa.
+
+## Correspondencia con el código original
+
+- Muestreo y configuración de mandos: `src/battle/btl_input.c`, `src/sys/pad.c`, `include/battle/btl_input.h`.
+- Estados/acciones: `src/battle/btl_char_action.c`.
+- Movimiento: `src/battle/btl_char_move.c`.
+- Impactos y reacciones: `src/battle/btl_char_hit.c`.
+- Secuencia y reloj de ronda: `src/battle/btl_seq.c`.
+
+La documentación verificada está en `docs/systems/input.md`, `combat.md`, `fighter.md` y `battle.md`. La arquitectura Godot toma esos límites de responsabilidad como guía; no copia estructuras binarias ni dependencias del hardware PS2.
 
 ## Límites
 
-Es un prototipo funcional de la estructura de combate, no una conversión fiel del juego original. Los personajes siguen siendo cápsulas temporales; el ataque usa distancia simple, sin animación, hitboxes/hurtboxes ni lógica original. Todavía faltan guardia, combos, físicas y estados fieles, IA, escenarios, recursos, audio y menús del juego. El código C original permanece intacto como referencia.
+Es una base de combate experimental, no una conversión fiel del juego original. Los luchadores siguen siendo cápsulas temporales; todavía no se han integrado los datos originales de ataques, animaciones, modelos, personajes, escenarios, audio, IA ni el sistema completo de comandos y combos. La detección de impacto es provisional y usa distancia más orientación, no los volúmenes de colisión originales. El código C permanece intacto como referencia.
