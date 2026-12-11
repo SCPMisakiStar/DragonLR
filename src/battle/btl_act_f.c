@@ -2239,9 +2239,11 @@ void BtlAct_SuperRushSequenceHandler(ActGChr *chr, s32 phase) {
                                     }
 
                                     atkMgr->work[4] = BTL_GINYU_BODY_SWAP_MARKER;
-                                    atkMgr->work[5] = (s32)(atkRatio * 1000000.0f + 0.5f);
+                                    /* Health follows the exchanged body: Ginyu receives the rival's ratio. */
+                                    atkMgr->work[5] = (s32)(defRatio * 1000000.0f + 0.5f);
                                     defMgr->work[4] = BTL_GINYU_BODY_SWAP_MARKER;
-                                    defMgr->work[5] = (s32)(defRatio * 1000000.0f + 0.5f);
+                                    /* The rival receives Ginyu's previous health ratio. */
+                                    defMgr->work[5] = (s32)(atkRatio * 1000000.0f + 0.5f);
 
                                     /* Keep the loaded form in the fighter's persistent member data too.
                                        OnModelLoaded copies these fields into the active team member; without
