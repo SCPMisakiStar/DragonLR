@@ -64,7 +64,7 @@ static void BtlInput_UpdateModernPanelSession(BtlInputChr *chr, u32 held) {
     if (pad < 0 || pad >= 2) {
         return;
     }
-    if (!Port_GameplayModern() || !(held & BTLB_LOCKON)) {
+    if (!Port_GameplayModernControls() || !(held & BTLB_LOCKON)) {
         sModernPanelSession[pad] = 0;
         return;
     }
@@ -83,7 +83,7 @@ static s32 BtlInput_IsModernPanelInput(BtlInputChr *chr, u32 held) {
     s32 pad;
 
     (void)held;
-    if (chr->injectOn || !Port_GameplayModern()) {
+    if (chr->injectOn || !Port_GameplayModernControls()) {
         return 0;
     }
     pad = chr->pad;
@@ -102,7 +102,7 @@ static s32 BtlInput_IsModernPanelInput(BtlInputChr *chr, u32 held) {
    already-open L1 modifier session continues through a technique animation. */
 static s32 BtlInput_UseModernModifier(BtlInputChr *chr, u32 held) {
 #ifdef PORT
-    if (!Port_GameplayModern()) {
+    if (!Port_GameplayModernControls()) {
         return 0;
     }
     if (BtlChar_TestFlag(chr, 5)) {
@@ -538,6 +538,41 @@ u32 BtlInput_BuildCommands(BtlInputChr *chr, u32 held, u32 prev) {
    Triangle = top, Circle = right, Cross = bottom, Square = left.
    This runs on the game thread before the record is consumed by the fighter. */
 #ifdef PORT
+static s32 sClassicTeamPanelOpen[2];
+
+/* Read by the HUD: the classic changes panel is held with the physical L1 + R1 chord. */
+s32 Port_ClassicTeamPanelOpen(s32 pad) {
+    return pad >= 0 && pad < 2 ? sClassicTeamPanelOpen[pad] : 0;
+}
+
+static void BtlInput_HandleClassicTeamPanel(BtlInputChr *chr, u32 rawHeld, u32 *buttons, u32 *prevButtons) {
+    u32 panelMask = BTLB_LOCKON | BTLB_ASCEND | BTLB_ASCEND_TAP2;
+    s32 pad = chr->pad;
+    s32 open = 0;
+    s32 i;
+
+    if (pad >= 0 && pad < 2) {
+        open = Port_GameplayClassicControls() &&
+               (rawHeld & (PAD_L1 | PAD_R1)) == (PAD_L1 | PAD_R1) &&
+               !chr->injectOn && !BattleReplay_IsActive() && !BtlChars_IsTimeStopped() &&
+               !BtlChar_TestFlag(chr, 0x136) &&
+               (BtlChar_TestFlag(chr, 2) || BtlChar_TestFlag(chr, 3));
+        sClassicTeamPanelOpen[pad] = open;
+    }
+    if (!open) {
+        return;
+    }
+
+    /* Consume the two physical shoulder buttons so they only open the panel. */
+    for (i = 0; i < BTL_BUTTON_BITS; i++) {
+        if (chr->input.mask[i] & (PAD_L1 | PAD_R1)) {
+            panelMask |= 1u << i;
+        }
+    }
+    *buttons &= ~panelMask;
+    *prevButtons &= ~panelMask;
+}
+
 static s32 sModernTeamSelectorOpen[2];
 
 /* Read by the render-side fight snapshot; updated from the physical chord before input filtering. */
@@ -566,13 +601,13 @@ static void BtlInput_HandleModernTeamSelector(BtlInputChr *chr, u32 rawHeld, u32
 
     if (pad >= 0 && pad < 2) {
         sModernTeamSelectorOpen[pad] =
-            Port_GameplayModern() &&
+            Port_GameplayModernControls() &&
             (rawHeld & (PAD_L1 | PAD_R2)) == (PAD_L1 | PAD_R2) &&
             !chr->injectOn && !BattleReplay_IsActive() && !BtlChars_IsTimeStopped() &&
             !BtlChar_TestFlag(chr, 0x136) &&
             (BtlChar_TestFlag(chr, 2) || BtlChar_TestFlag(chr, 3));
     }
-    if (!Port_GameplayModern() || pad < 0 || pad >= 2 || !sModernTeamSelectorOpen[pad]) {
+    if (!Port_GameplayModernControls() || pad < 0 || pad >= 2 || !sModernTeamSelectorOpen[pad]) {
         return;
     }
 
@@ -664,6 +699,7 @@ void BtlInput_BuildRecord(BtlInputChr *chr) {
         buttons = BtlInput_AddDoubleTaps(chr, buttons, prevButtons, in->padStatus);
         {
 #ifdef PORT
+            BtlInput_HandleClassicTeamPanel(chr, raw->rawHeld, &buttons, &prevButtons);
             BtlInput_HandleModernTeamSelector(chr, raw->rawHeld, &buttons, &prevButtons);
             commands = BtlInput_BuildCommands(chr, buttons, prevButtons);
 #else
@@ -1309,7 +1345,7 @@ s32 BtlInput_TestAction(BtlInputChr *chr, s32 id, s32 want) {
          * BTLC_LOCKON_P is not part of BTLC_FILTER_MASK. Reading recCount keeps
          * the double-tap detectable without changing the panel's held-L1 logic.
          */
-        if (Port_GameplayModern() && !chr->injectOn) {
+        if (Port_GameplayModernControls() && !chr->injectOn) {
             if ((chr->input.rec.buttons & BTLB_LOCKON) &&
                 chr->input.recCount.held.n[14] == 1 &&
                 chr->input.recCount.prevSincePress.n[14] < BTL_TAP_FRAMES) {
@@ -1582,7 +1618,7 @@ s32 BtlInput_TestAction(BtlInputChr *chr, s32 id, s32 want) {
     case 107:
 #ifdef PORT
         /* Modern gameplay uses L1 + R2 for team switching; reserve L3 + R3 for legacy mode. */
-        result = !Port_GameplayModern() && BtlInput_IsPressed(chr, BTLB_L3R3);
+        result = !Port_GameplayModernControls() && BtlInput_IsPressed(chr, BTLB_L3R3);
 #else
         result = BtlInput_IsPressed(chr, BTLB_L3R3);
 #endif
