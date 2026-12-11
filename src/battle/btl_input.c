@@ -691,16 +691,18 @@ void BtlInput_BuildRecord(BtlInputChr *chr) {
         {
 #ifdef PORT
             /*
-             * Classic control profile: L1 replaces the original L2 modifier only
-             * for the Ultimate chord (L1 + Down + Triangle). Translate it to the
-             * original charge button so the game's existing Ultimate logic runs.
+             * Classic control profile: L1 replaces L2 as the technique modifier.
+             * Translate L1 to the game's original charge bit only while a technique
+             * button (Blast / Guard) is also held. This preserves standalone lock-on
+             * and leaves L1 + R1 exclusively to the team selector in team battles.
              */
             if (!chr->injectOn && Port_GameplayClassicControls() &&
-                (raw->rawHeld & (PAD_L1 | PAD_R1)) != (PAD_L1 | PAD_R1) &&
-                (buttons & (BTLB_LOCKON | BTLB_DOWN | BTLB_BLAST)) ==
-                    (BTLB_LOCKON | BTLB_DOWN | BTLB_BLAST)) {
-                buttons = (buttons & ~BTLB_LOCKON) | BTLB_CHARGE;
-                if ((prevButtons & (BTLB_LOCKON | BTLB_DOWN)) == (BTLB_LOCKON | BTLB_DOWN)) {
+                (raw->rawHeld & (PAD_L1 | PAD_R1)) != (PAD_L1 | PAD_R1)) {
+                const u32 techniqueButtons = BTLB_BLAST | BTLB_GUARD;
+                if ((buttons & BTLB_LOCKON) && (buttons & techniqueButtons)) {
+                    buttons = (buttons & ~BTLB_LOCKON) | BTLB_CHARGE;
+                }
+                if ((prevButtons & BTLB_LOCKON) && (prevButtons & techniqueButtons)) {
                     prevButtons = (prevButtons & ~BTLB_LOCKON) | BTLB_CHARGE;
                 }
             }
