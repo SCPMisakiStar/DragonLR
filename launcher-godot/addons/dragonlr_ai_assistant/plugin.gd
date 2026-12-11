@@ -160,7 +160,7 @@ func _build_window() -> void:
 	layout.add_child(prompt_input)
 
 	send_button = Button.new()
-	send_button.text = "Enviar solicitud a Gemini"
+	send_button.text = "Enviar solicitud a la IA"
 	send_button.custom_minimum_size = Vector2(0, 44)
 	send_button.pressed.connect(_send_prompt)
 	layout.add_child(send_button)
@@ -262,9 +262,9 @@ func _send_prompt() -> void:
 	var context_text := ""
 	if include_scene_check.button_pressed:
 		context_text = _get_active_scene_context()
-	var full_prompt := "Petición del usuario:\\n" + user_prompt
+	var full_prompt := "Petición del usuario:\n" + user_prompt
 	if not context_text.is_empty():
-		full_prompt += "\\n\\nContexto de la escena:\\n" + context_text
+		full_prompt += "\n\nContexto de la escena:\n" + context_text
 
 	var system_text := """Eres DragonLR AI, un asistente experto en Godot 4.8. Responde SIEMPRE con un único objeto JSON válido, sin Markdown ni bloques de código, con esta forma:
 {"message":"explicación breve en español","operations":[]}
@@ -369,7 +369,7 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
 	for operation in operations:
 		if operation is Dictionary:
 			pending_operations.append(operation)
-	response_output.text = message_text + "\\n\\n" + _format_operations_preview(pending_operations)
+	response_output.text = message_text + "\n\n" + _format_operations_preview(pending_operations)
 	apply_button.disabled = pending_operations.is_empty()
 	if pending_operations.is_empty():
 		_set_status("Respuesta recibida. No hay cambios preparados.")
