@@ -699,6 +699,20 @@ void BtlInput_BuildRecord(BtlInputChr *chr) {
         buttons = BtlInput_AddDoubleTaps(chr, buttons, prevButtons, in->padStatus);
         {
 #ifdef PORT
+            /*
+             * Classic control profile: L1 replaces the original L2 modifier only
+             * for the Ultimate chord (L1 + Down + Triangle). Translate it to the
+             * original charge button so the game's existing Ultimate logic runs.
+             */
+            if (!chr->injectOn && Port_GameplayClassicControls() &&
+                (raw->rawHeld & (PAD_L1 | PAD_R1)) != (PAD_L1 | PAD_R1) &&
+                (buttons & (BTLB_LOCKON | BTLB_DOWN | BTLB_BLAST)) ==
+                    (BTLB_LOCKON | BTLB_DOWN | BTLB_BLAST)) {
+                buttons = (buttons & ~BTLB_LOCKON) | BTLB_CHARGE;
+                if ((prevButtons & (BTLB_LOCKON | BTLB_DOWN)) == (BTLB_LOCKON | BTLB_DOWN)) {
+                    prevButtons = (prevButtons & ~BTLB_LOCKON) | BTLB_CHARGE;
+                }
+            }
             BtlInput_HandleClassicTeamPanel(chr, raw->rawHeld, &buttons, &prevButtons);
             BtlInput_HandleModernTeamSelector(chr, raw->rawHeld, &buttons, &prevButtons);
             commands = BtlInput_BuildCommands(chr, buttons, prevButtons);
@@ -1617,7 +1631,7 @@ s32 BtlInput_TestAction(BtlInputChr *chr, s32 id, s32 want) {
         break;
     case 107:
 #ifdef PORT
-        /* Modern gameplay uses L1 + R2 for team switching; reserve L3 + R3 for legacy mode. */
+        /* The modern control profile uses L1 + R2; other profiles retain L3 + R3. */
         result = !Port_GameplayModernControls() && BtlInput_IsPressed(chr, BTLB_L3R3);
 #else
         result = BtlInput_IsPressed(chr, BTLB_L3R3);
