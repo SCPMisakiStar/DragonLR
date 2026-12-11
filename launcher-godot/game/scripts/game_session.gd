@@ -30,6 +30,8 @@ func start_round() -> void:
 		return
 	phase = Phase.FIGHT
 	seconds_left = round_duration
+	_seconds_accumulator = 0.0
+	_hit_stop_remaining = 0.0
 	status_changed.emit("¡COMBATE!")
 	round_started.emit()
 	timer_changed.emit(seconds_left)
