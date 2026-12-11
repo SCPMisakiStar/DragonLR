@@ -455,11 +455,12 @@ static void draw_switch_emblem(ImDrawList *dl, const FpSide &side, ImVec2 center
 
     if (full) {
         // The glow: the frame's outline grown in steps, each a little gold; a slow pulse and, when it has just filled, a flash.
-        const float pulse = 0.78f + 0.22f * sinf((float)(now * 5.0265482)); // (a period of 1.25 s)
-        const float flash = 1.0f + 0.8f * clamp01(1.0f - (float)(now - *fullSince) / 0.30f);
-        for (int k = 12; k >= 1; k--) { // (thin steps, each faint: the layers add up to a soft edge)
-            emblem_outline(pts, kEmbOuter, sp, 1.0f + 0.02f * (float)k);
-            dl->AddConvexPolyFilled(pts, kEmbPoints, IM_COL32(255, 205, 60, (int)fminf(255.0f, 9.0f * pulse * flash)));
+        const float pulse = 0.5f + 0.5f * sinf((float)(now * 5.0265482)); // (a period of 1.25 s; a wider brightness swing)
+        const float flash = 1.0f + 1.2f * clamp01(1.0f - (float)(now - *fullSince) / 0.45f);
+        for (int k = 12; k >= 1; k--) { // (the glow breathes in both brightness and size)
+            const float grow = 1.0f + (0.018f + 0.012f * pulse) * (float)k;
+            emblem_outline(pts, kEmbOuter, sp, grow);
+            dl->AddConvexPolyFilled(pts, kEmbPoints, IM_COL32(255, 205, 60, (int)fminf(255.0f, (15.0f + 14.0f * pulse) * flash)));
         }
         // The inside: a dark warm glass, warmer towards the middle, so the gold arrows stand out.
         for (int k = 0; k <= 12; k++) {
