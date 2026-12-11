@@ -1,8 +1,9 @@
 @tool
 extends EditorPlugin
 
-const DEFAULT_MODEL := "gemini-2.5-flash"
-const API_ENDPOINT := "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s"
+const DEFAULT_MODEL := "gemini-3.8-flash"
+const GEMINI_ENDPOINT := "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s"
+const OPENROUTER_ENDPOINT := "https://openrouter.ai/api/v1/chat/completions"
 const MAX_CONTEXT_NODES := 100
 const ALLOWED_NODE_CLASSES := [
 	"Control", "Label", "RichTextLabel", "Button", "TextureButton",
@@ -17,7 +18,11 @@ var assistant_window: Window
 var toolbar_button: Button
 var api_request: HTTPRequest
 var api_key_input: LineEdit
-var model_input: LineEdit
+var provider_select: OptionButton
+var model_select: OptionButton
+var api_key_label: Label
+var provider_help_label: Label
+var active_provider := "Gemini"
 var prompt_input: TextEdit
 var response_output: RichTextLabel
 var status_label: Label
@@ -101,9 +106,20 @@ func _build_window() -> void:
 	settings.add_theme_constant_override("separation", 7)
 	settings_panel.add_child(settings)
 
-	var key_label := Label.new()
-	key_label.text = "Clave API de Gemini · Solo se conserva durante esta sesión"
-	settings.add_child(key_label)
+	var provider_label := Label.new()
+	provider_label.text = "Proveedor de IA"
+	settings.add_child(provider_label)
+
+	provider_select = OptionButton.new()
+	provider_select.add_item("Google · Gemini API")
+	provider_select.add_item("OpenRouter · Modelos gratuitos")
+	provider_select.custom_minimum_size = Vector2(0, 42)
+	provider_select.item_selected.connect(_on_provider_selected)
+	settings.add_child(provider_select)
+
+	api_key_label = Label.new()
+	api_key_label.text = "Clave API de Gemini · Solo esta sesión"
+	settings.add_child(api_key_label)
 
 	api_key_input = LineEdit.new()
 	api_key_input.placeholder_text = "Pega aquí tu clave API"
@@ -112,15 +128,20 @@ func _build_window() -> void:
 	api_key_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	settings.add_child(api_key_input)
 
-	var model_row := HBoxContainer.new()
-	settings.add_child(model_row)
 	var model_label := Label.new()
-	model_label.text = "Modelo"
-	model_row.add_child(model_label)
-	model_input = LineEdit.new()
-	model_input.text = DEFAULT_MODEL
-	model_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	model_row.add_child(model_input)
+	model_label.text = "Modelo / versión"
+	settings.add_child(model_label)
+
+	model_select = OptionButton.new()
+	model_select.custom_minimum_size = Vector2(0, 42)
+	settings.add_child(model_select)
+
+	provider_help_label = Label.new()
+	provider_help_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	provider_help_label.add_theme_font_size_override("font_size", 12)
+	provider_help_label.add_theme_color_override("font_color", Color(0.72, 0.76, 0.83))
+	settings.add_child(provider_help_label)
+	_on_provider_selected(0)
 
 	include_scene_check = CheckBox.new()
 	include_scene_check.text = "Enviar estructura de la escena abierta como contexto"
@@ -188,29 +209,58 @@ func _build_window() -> void:
 	assistant_window.add_child(api_request)
 
 
+func _on_provider_selected(index: int) -> void:
+	model_select.clear()
+	if index == 0:
+		active_provider = "Gemini"
+		api_key_label.text = "Clave API de Google AI Studio · Solo esta sesión"
+		api_key_input.placeholder_text = "Pega tu clave de Google AI Studio"
+		_add_model_option("Gemini 3.8 Flash · recomendado", "gemini-3.8-flash")
+		_add_model_option("Gemini 3.6 Flash", "gemini-3.6-flash")
+		_add_model_option("Gemini 3.1 Flash-Lite", "gemini-3.1-flash-lite")
+		_add_model_option("Gemini 2.5 Flash · heredado", "gemini-2.5-flash")
+		provider_help_label.text = "Google ofrece un nivel gratuito con límites de uso y acceso según el modelo. Consulta las condiciones actuales de tu cuenta."
+	else:
+		active_provider = "OpenRouter"
+		api_key_label.text = "Clave API de OpenRouter · Solo esta sesión"
+		api_key_input.placeholder_text = "Pega tu clave de OpenRouter"
+		_add_model_option("OpenRouter Free · selecciona un modelo gratis automáticamente", "openrouter/free")
+		_add_model_option("Google Gemma 4 31B · gratis", "google/gemma-4-31b-it:free")
+		provider_help_label.text = "OpenRouter reúne modelos gratuitos de varios proveedores. Los modelos gratuitos tienen límites de solicitudes y su disponibilidad puede cambiar."
+	model_select.select(0)
+
+
+func _add_model_option(label_text: String, model_id: String) -> void:
+	model_select.add_item(label_text)
+	model_select.set_item_metadata(model_select.item_count - 1, model_id)
+
+
 func _send_prompt() -> void:
 	var api_key := api_key_input.text.strip_edges()
-	var model := model_input.text.strip_edges()
+	var model := ""
+	if model_select.selected >= 0:
+		model = str(model_select.get_item_metadata(model_select.selected))
 	var user_prompt := prompt_input.text.strip_edges()
 
 	if api_key.is_empty():
-		_set_status("Introduce una clave API para conectar Gemini.")
+		_set_status("Introduce la clave API del proveedor seleccionado.")
 		return
 	if model.is_empty() or user_prompt.is_empty():
-		_set_status("Escribe el modelo y tu solicitud.")
+		_set_status("Selecciona un modelo y escribe tu solicitud.")
 		return
 	if api_request.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
 		_set_status("Espera a que termine la consulta actual.")
 		return
 
+	active_provider = "Gemini" if provider_select.selected == 0 else "OpenRouter"
 	pending_operations.clear()
 	apply_button.disabled = true
 	var context_text := ""
 	if include_scene_check.button_pressed:
 		context_text = _get_active_scene_context()
-	var full_prompt := "Petición del usuario:\n" + user_prompt
+	var full_prompt := "Petición del usuario:\\n" + user_prompt
 	if not context_text.is_empty():
-		full_prompt += "\n\nContexto de la escena:\n" + context_text
+		full_prompt += "\\n\\nContexto de la escena:\\n" + context_text
 
 	var system_text := """Eres DragonLR AI, un asistente experto en Godot 4.8. Responde SIEMPRE con un único objeto JSON válido, sin Markdown ni bloques de código, con esta forma:
 {"message":"explicación breve en español","operations":[]}
@@ -223,24 +273,44 @@ Puedes proponer únicamente estas operaciones:
 Las rutas son relativas a la raíz de la escena, usa "." para la raíz. Para nodos creados antes en la misma lista, puedes usar su ruta nueva en operaciones posteriores.
 Clases permitidas: Control, Label, RichTextLabel, Button, TextureButton, Panel, PanelContainer, ColorRect, TextureRect, VBoxContainer, HBoxContainer, GridContainer, MarginContainer, CenterContainer, ScrollContainer, TabContainer, Node2D, Sprite2D, Area2D, CollisionShape2D, CanvasLayer y Node.
 Los valores de propiedades deben ser simples: texto, número, booleano, o Vector2 como {"x":120,"y":60}, Vector2i como {"x":120,"y":60}, Color como "#RRGGBB" o "#RRGGBBAA". No inventes rutas ni propiedades. No cambies ni borres la raíz. Evita eliminar nodos salvo que el usuario lo pida explícitamente. No propongas operaciones para scripts, archivos externos, recursos, shaders ni código ejecutable en esta etapa; explica que aún no están habilitados. Si no tienes información suficiente, pregunta en message y deja operations vacío."""
-	var request_data := {
-		"system_instruction": {"parts": [{"text": system_text}]},
-		"contents": [{"role": "user", "parts": [{"text": full_prompt}]}],
-		"generationConfig": {
-			"temperature": 0.1,
-			"maxOutputTokens": 3000,
-			"responseMimeType": "application/json"
-		}
-	}
-	var url := API_ENDPOINT % [model.uri_encode(), api_key.uri_encode()]
+
+	var request_data: Dictionary
+	var url: String
 	var headers := PackedStringArray(["Content-Type: application/json"])
+	if active_provider == "Gemini":
+		request_data = {
+			"system_instruction": {"parts": [{"text": system_text}]},
+			"contents": [{"role": "user", "parts": [{"text": full_prompt}]}],
+			"generationConfig": {
+				"temperature": 0.1,
+				"maxOutputTokens": 3000,
+				"responseMimeType": "application/json"
+			}
+		}
+		url = GEMINI_ENDPOINT % [model.uri_encode(), api_key.uri_encode()]
+	else:
+		request_data = {
+			"model": model,
+			"messages": [
+				{"role": "system", "content": system_text},
+				{"role": "user", "content": full_prompt}
+			],
+			"temperature": 0.1,
+			"max_tokens": 3000,
+			"response_format": {"type": "json_object"}
+		}
+		url = OPENROUTER_ENDPOINT
+		headers.append("Authorization: Bearer " + api_key)
+		headers.append("HTTP-Referer: https://github.com/SCPMisakiStar/DragonLR")
+		headers.append("X-Title: DragonLR AI")
+
 	var error := api_request.request(url, headers, HTTPClient.METHOD_POST, JSON.stringify(request_data))
 	if error != OK:
 		_set_status("No se pudo iniciar la conexión. Código: " + str(error))
 		return
 	send_button.disabled = true
 	response_output.text = "Preparando respuesta..."
-	_set_status("Consultando Gemini...")
+	_set_status("Consultando " + active_provider + "...")
 
 
 func _on_request_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
@@ -252,27 +322,38 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
 		return
 	var parsed: Variant = JSON.parse_string(body_text)
 	if response_code < 200 or response_code >= 300:
-		_set_status("Gemini devolvió HTTP " + str(response_code) + ".")
+		_set_status(active_provider + " devolvió HTTP " + str(response_code) + ".")
 		response_output.text = _extract_api_error(parsed, body_text)
 		return
 	if not parsed is Dictionary:
-		_set_status("La respuesta de Gemini no tiene un formato válido.")
+		_set_status("La respuesta del proveedor no tiene un formato válido.")
 		return
-	var candidates: Array = parsed.get("candidates", [])
-	if candidates.is_empty():
-		_set_status("Gemini no devolvió una respuesta.")
-		return
-	var parts: Array = candidates[0].get("content", {}).get("parts", [])
+
 	var answer := ""
-	for part in parts:
-		if part is Dictionary and part.has("text"):
-			answer += str(part["text"])
+	if active_provider == "Gemini":
+		var candidates: Array = parsed.get("candidates", [])
+		if candidates.is_empty():
+			_set_status("Gemini no devolvió una respuesta.")
+			return
+		var parts: Array = candidates[0].get("content", {}).get("parts", [])
+		for part in parts:
+			if part is Dictionary and part.has("text"):
+				answer += str(part["text"])
+	else:
+		var choices: Array = parsed.get("choices", [])
+		if choices.is_empty():
+			_set_status("OpenRouter no devolvió una respuesta.")
+			return
+		var message: Variant = choices[0].get("message", {})
+		if message is Dictionary:
+			answer = str(message.get("content", ""))
+
 	var ai_data: Variant = JSON.parse_string(answer)
 	if not ai_data is Dictionary:
 		response_output.text = answer
-		_set_status("No pude interpretar la respuesta estructurada. Inténtalo otra vez.")
+		_set_status("La IA no devolvió el JSON esperado. Prueba otro modelo.")
 		return
-	var message := str(ai_data.get("message", "Gemini respondió sin explicación."))
+	var message_text := str(ai_data.get("message", "La IA respondió sin explicación."))
 	var operations: Variant = ai_data.get("operations", [])
 	if not operations is Array:
 		operations = []
@@ -280,7 +361,7 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
 	for operation in operations:
 		if operation is Dictionary:
 			pending_operations.append(operation)
-	response_output.text = message + "\n\n" + _format_operations_preview(pending_operations)
+	response_output.text = message_text + "\\n\\n" + _format_operations_preview(pending_operations)
 	apply_button.disabled = pending_operations.is_empty()
 	if pending_operations.is_empty():
 		_set_status("Respuesta recibida. No hay cambios preparados.")
