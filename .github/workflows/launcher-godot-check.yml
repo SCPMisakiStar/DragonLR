@@ -60,3 +60,6 @@ jobs:
 
       - name: Start launcher scene headlessly
         run: godot --headless --path launcher-godot --quit-after 5
+
+      - name: Start experimental game runtime headlessly
+        run: godot --headless --path launcher-godot --quit-after 5 res://game/scenes/GameRoot.tscn
