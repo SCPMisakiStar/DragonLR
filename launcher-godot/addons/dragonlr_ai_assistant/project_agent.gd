@@ -2,8 +2,8 @@
 extends RefCounted
 class_name DragonLRProjectAgent
 
-const MAX_FILE_BYTES := 24000
-const MAX_TOTAL_CHARS := 48000
+const MAX_FILE_BYTES := 60000
+const MAX_TOTAL_CHARS := 70000
 const MAX_FILES := 140
 const TEXT_EXTENSIONS := [
 	"gd", "tscn", "tres", "godot", "cfg", "json", "md", "txt", "yaml", "yml",
@@ -16,14 +16,77 @@ const BLOCKED_EXTENSIONS := ["pem", "p12", "pfx", "jks", "key"]
 var _undo_stack: Array[Dictionary] = []
 
 
-func collect_project_context() -> String:
+func collect_project_context(user_request: String = "") -> String:
 	var lines := PackedStringArray(["Estructura del proyecto DragonLR (rutas relativas a res://):"])
-	var state := {"files": 0, "chars": 0}
-	_scan_directory("res://", "", lines, state)
-	lines.append("\nContenido de archivos de texto relevantes (se omiten binarios, secretos y archivos grandes):")
-	state = {"files": 0, "chars": 0}
-	_append_text_files("res://", "", lines, state)
+	var tree_state := {"files": 0, "chars": 0}
+	_scan_directory("res://", "", lines, tree_state)
+	lines.append("\nContenido de archivos de texto relevantes. Se priorizan los archivos mencionados en la petición y los componentes centrales. Se omiten binarios, secretos y archivos de más de " + str(MAX_FILE_BYTES) + " bytes.")
+	var all_paths: Array[String] = []
+	_collect_text_paths("res://", "", all_paths)
+	var ordered_paths: Array[String] = []
+	var requested_regex := RegEx.new()
+	requested_regex.compile("([A-Za-z0-9_./-]+\\.(?:gd|tscn|tres|godot|cfg|json|md|txt|yaml|yml|toml|xml|gradle|java|kt|cpp|h|hpp|c|py|gdshader|cs|csproj|sln|sh|bat|properties|ini|csv))")
+	for match_result in requested_regex.search_all(user_request):
+		var requested_path := match_result.get_string(1).trim_prefix("res://")
+		if all_paths.has(requested_path) and not ordered_paths.has(requested_path):
+			ordered_paths.append(requested_path)
+	if user_request.to_lower().contains("dragonlr ai") or user_request.to_lower().contains("asistente") or user_request.to_lower().contains("plugin"):
+		for candidate in all_paths:
+			if candidate.begins_with("addons/dragonlr_ai_assistant/") and not ordered_paths.has(candidate):
+				ordered_paths.append(candidate)
+	if user_request.to_lower().contains("android"):
+		for candidate in all_paths:
+			if candidate.begins_with("android/") and not ordered_paths.has(candidate):
+				ordered_paths.append(candidate)
+	var priority_paths := [
+		"project.godot", "Main.tscn", "scripts/launcher.gd",
+		"scripts/core/launcher_kernel.gd", "scripts/services/launcher_runtime_service.gd",
+		"scripts/services/pc_installer_service.gd", "scripts/controller_editor.gd",
+		"scripts/screen_editor.gd", "scripts/screen_preview.gd"
+	]
+	for priority_path in priority_paths:
+		if all_paths.has(priority_path) and not ordered_paths.has(priority_path):
+			ordered_paths.append(priority_path)
+	for candidate in all_paths:
+		if not ordered_paths.has(candidate):
+			ordered_paths.append(candidate)
+	var total_chars := 0
+	for relative_path in ordered_paths:
+		if total_chars >= MAX_TOTAL_CHARS:
+			break
+		var file := FileAccess.open("res://" + relative_path, FileAccess.READ)
+		if file == null or file.get_length() > MAX_FILE_BYTES:
+			continue
+		var content := file.get_as_text()
+		if content.is_empty():
+			continue
+		var remaining := MAX_TOTAL_CHARS - total_chars
+		if content.length() > remaining:
+			content = content.substr(0, remaining) + "\n[CONTENIDO RECORTADO POR LÍMITE DE CONTEXTO]"
+		lines.append("\n--- " + relative_path + " ---\n" + content)
+		total_chars += content.length()
 	return "\n".join(lines)
+
+
+func _collect_text_paths(base_path: String, relative: String, paths: Array[String]) -> void:
+	var dir := DirAccess.open(base_path)
+	if dir == null:
+		return
+	dir.list_dir_begin()
+	var name := dir.get_next()
+	while not name.is_empty():
+		if name == "." or name == "..":
+			name = dir.get_next()
+			continue
+		var child_rel := name if relative.is_empty() else relative.path_join(name)
+		if dir.current_is_dir():
+			if not BLOCKED_DIRS.has(name) and not _is_sensitive_path(child_rel):
+				_collect_text_paths(base_path.path_join(name) + "/", child_rel, paths)
+		elif not _is_sensitive_path(child_rel) and TEXT_EXTENSIONS.has(child_rel.get_extension().to_lower()):
+			paths.append(child_rel)
+		name = dir.get_next()
+	dir.list_dir_end()
+	paths.sort()
 
 
 func _scan_directory(base_path: String, relative: String, lines: PackedStringArray, state: Dictionary) -> void:
