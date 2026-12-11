@@ -28,6 +28,7 @@ extern "C" int Port_NetActive(void);
 extern "C" int Port_NetSession(void);
 extern "C" int Port_NetMe(void);     // this copy's side, 0 or 1
 ImFont *Ui_FontBold(void);           // ui.cpp: the game's lettering (NULL: the window's own)
+SDL_GPUTexture *Ui_Texture(uint8_t *pix, uint32_t w, uint32_t h); // ui.cpp: shared texture creation for both render back ends
 
 using namespace skillpanel;
 
