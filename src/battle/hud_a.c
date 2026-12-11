@@ -77,6 +77,9 @@ extern s32 BtlSide_GetSwitchTargetHpMax(s32 side);
 extern s32 BtlSide_GetSwitchTarget(s32 side);
 extern s32 BtlCtrl_IsSwitching(s32 side);
 extern s32 BtlCtrl_TestProgressFrameBit(void);
+#ifdef PORT
+extern int Port_GameplayModern(void); /* plat_settings.c: modern HUD replaces the native team overlay */
+#endif
 
 /* Gauge part (0x21C0E0..0x2224C8 and on). */
 extern void HudGauge_Init(HudNode **out, HudRes *res); /* init */
@@ -609,6 +612,15 @@ void Hud_SlideIn(f32 seconds) {
    but the caption part, 2 only updates. */
 extern void HudSkillPanel_Draw(void);
 
+/* Keep native team-panel state updating, but hide its drawing and executed-technique label when the modern HUD is active. */
+static s32 Hud_DrawNativeTeamOverlay(void) {
+#ifdef PORT
+    return !Port_GameplayModern();
+#else
+    return 1;
+#endif
+}
+
 void Hud_Draw(void) {
     Vu0Cur_ResetStack();
     Vu0Cur_LoadIdentity();
@@ -665,10 +677,10 @@ void Hud_Draw(void) {
                 if (gHud->flags & HUD_SHOW_GAUGES) {
                     HudTeam_SelectSide(0);
                     HudNode_Update(gHud->team);
-                    HudNode_Draw(gHud->team, 0);
+                    if (Hud_DrawNativeTeamOverlay()) HudNode_Draw(gHud->team, 0);
                     HudTeam_SelectSide(1);
                     HudNode_Update(gHud->team);
-                    HudNode_Draw(gHud->team, 0);
+                    if (Hud_DrawNativeTeamOverlay()) HudNode_Draw(gHud->team, 0);
                 }
                 if (gHud->flags & HUD_SHOW_GAUGES) {
                     HudGfx_ClearAlpha();
@@ -704,7 +716,7 @@ void Hud_Draw(void) {
                     HudCombo_SelectSide(1);
                     HudNode_Update(gHud->combo);
                     HudNode_Draw(gHud->combo, 0);
-                    HudCombo_DrawText();
+                    if (Hud_DrawNativeTeamOverlay()) HudCombo_DrawText();
                 }
                 if (gHud->flags & HUD_SHOW_NOTICE) {
                     HudNode_Update(gHud->notice);
@@ -757,10 +769,10 @@ void Hud_Draw(void) {
             if (gHud->flags & HUD_SHOW_GAUGES) {
                 HudTeam_SelectSide(0);
                 HudNode_Update(gHud->team);
-                HudNode_Draw(gHud->team, 0);
+                if (Hud_DrawNativeTeamOverlay()) HudNode_Draw(gHud->team, 0);
                 HudTeam_SelectSide(1);
                 HudNode_Update(gHud->team);
-                HudNode_Draw(gHud->team, 0);
+                if (Hud_DrawNativeTeamOverlay()) HudNode_Draw(gHud->team, 0);
             }
         }
         if (gHud->flags & HUD_SHOW_GAUGES) {
@@ -795,7 +807,7 @@ void Hud_Draw(void) {
             HudCombo_SelectSide(1);
             HudNode_Update(gHud->combo);
             HudNode_Draw(gHud->combo, 0);
-            HudCombo_DrawText();
+            if (Hud_DrawNativeTeamOverlay()) HudCombo_DrawText();
         }
         if (gHud->flags & HUD_SHOW_NOTICE) {
             HudNode_Update(gHud->notice);
