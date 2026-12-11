@@ -13,12 +13,13 @@ struct Rec {
     struct Txt { float x, y; std::string s; unsigned c; float size; int align; float fit; unsigned ol; float lean; };
     struct Mesh { std::vector<float> xy; std::vector<unsigned> col; std::vector<unsigned short> idx; };
     std::vector<Poly> polys; std::vector<Txt> texts; std::vector<Mesh> meshes;
-    int discs = 0, circles = 0, paths = 0, pills = 0, clips = 0, unclips = 0, depth = 0, maxDepth = 0;
+    int discs = 0, circles = 0, paths = 0, pills = 0, images = 0, clips = 0, unclips = 0, depth = 0, maxDepth = 0;
     void poly(const float *xy, int n, unsigned c) { polys.push_back({std::vector<float>(xy, xy + n * 2), c}); }
     void path(const float *, int, unsigned, float, bool) { paths++; }
     void circle(float, float, float, unsigned, float) { circles++; }
     void disc(float, float, float, unsigned) { discs++; }
     void pill(float, float, float, float, unsigned, unsigned, float) { pills++; }
+    void image(int, float, float, float, float, bool) { images++; }
     void text(float x, float y, const char *s, unsigned c, float size, int al, float fit, unsigned ol, float ln) { texts.push_back({x, y, s, c, size, al, fit, ol, ln}); }
     void mesh(const float *xy, const unsigned *c, int nv, const unsigned short *idx, int ni) {
         meshes.push_back({std::vector<float>(xy, xy + nv * 2), std::vector<unsigned>(c, c + nv), std::vector<unsigned short>(idx, idx + ni)});
@@ -62,6 +63,14 @@ int main() {
     // ki 50000: Special A (usable) 1 bar, 1 lit; the rows that cannot be paid for use the muted colours (the segments' too)
     assert(count(L, KI_ON) == 1 && count(L, KI_OFF) == 0 && count(L, muted(KI_OFF)) == 3 + 5);
     assert(L.pills == 1 && count(L, muted(ULTIMATE_EDGE)) == 1 && count(L, ULTIMATE_EDGE) == 0);
+    // ---- Modern profile: the two skills show R-stick directions; Blast 1/2 and Ultimate use the original PNGs.
+    Rec M; list(M, f, true, 1.0f, 1.0f, 796.0f, true, 0.0f, 0.0f, 0, 0, true);
+    assert(M.images == 3);              // Triangle, Square, Circle: original TBO button artwork
+    assert(M.pills == 6);               // five L1 modifiers plus the Changes header's R1
+    assert(M.paths >= 2);                // explicit up/down arrows for the right stick
+    int rightStickLabels = 0;
+    for (const auto &t : M.texts) if (t.s == "R") rightStickLabels++;
+    assert(rightStickLabels == 2);       // both commands identify the right stick, not the left
     assert(L.meshes.empty() && L.clips == 0); // no effect at fx = 0
     FpSide full = fighter(); full.ki = 100000; // Ki full: the Ultimate can be paid for, and every segment is lit
     Rec F0; list(F0, full, true, 1.0f, 1.0f, 796.0f, true);
