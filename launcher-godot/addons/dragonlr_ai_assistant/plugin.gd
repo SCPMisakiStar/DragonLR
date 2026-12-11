@@ -502,7 +502,7 @@ func _send_to_provider(user_prompt: String, research_text: String) -> void:
 		model = str(model_select.get_item_metadata(model_select.selected))
 	var context_text := ""
 	if include_scene_check.button_pressed:
-		context_text = project_agent.collect_project_context()
+		context_text = project_agent.collect_project_context(user_prompt)
 		var scene_context := _get_active_scene_context()
 		context_text += "\n\nCONTEXTO DE LA ESCENA ABIERTA:\n" + scene_context
 	var full_prompt := "Petición del usuario:\n" + user_prompt
