@@ -411,7 +411,7 @@ void icon(Sink &s, float cx, float cy, float r, int what, int dir, bool usable) 
         const float ay = dir == DIR_UP ? cy - r * 1.05f : cy + r * 1.05f;
         const float tip = dir == DIR_UP ? ay - r * 0.42f : ay + r * 0.42f;
         const float p[6] = {cx - r * 0.40f, ay, cx + r * 0.40f, ay, cx, tip};
-        s.poly(p, 3, mark);
+        s.poly(p, 3, 0xFFFFFFFFu); /* keep the direction arrow clearly visible in both control profiles */
         return;
     }
     if (what == BTN_SQUARE || what == BTN_CIRCLE || what == BTN_TRIANGLE) {
@@ -437,7 +437,7 @@ void icon(Sink &s, float cx, float cy, float r, int what, int dir, bool usable) 
         const float ay = dir == DIR_UP ? cy - r * 1.1f : cy + r * 1.1f;
         const float tip = dir == DIR_UP ? ay - r * 0.35f : ay + r * 0.35f;
         const float p[6] = {cx - r * 0.4f, ay, cx + r * 0.4f, ay, cx, tip};
-        s.poly(p, 3, mark);
+        s.poly(p, 3, 0xFFFFFFFFu); /* the classic stick direction arrow is white too */
     }
 }
 
