@@ -63,6 +63,7 @@ func _build_window() -> void:
 	assistant_window.size = Vector2i(560, 760)
 	assistant_window.min_size = Vector2i(430, 540)
 	assistant_window.unresizable = false
+	assistant_window.visible = false
 	assistant_window.close_requested.connect(func(): assistant_window.hide())
 
 	var outer := MarginContainer.new()
