@@ -237,8 +237,6 @@ extern s32 BtlAtk_GetId(BtlMgrChr *chr);
 extern s32 BtlParam_GetUnk0(BtlMgrChr *chr);
 extern s32 BtlParam_GetUnkAD(BtlMgrChr *chr);
 extern s32 BtlParam_GetAuraKind(BtlMgrChr *chr);
-extern s32 BtlParam_GetUnk70(BtlMgrChr *chr);
-extern s32 BtlParam_GetUnk72(BtlMgrChr *chr);
 extern void BtlObjAnim_SamplePose(BtlMgrObj *obj);
 extern void BtlObjAnim_UpdateEvents(BtlMgrObj *obj);
 extern void BtlObjBody_Warp(BtlMgrObj *obj, void *vec);
@@ -1107,8 +1105,8 @@ void BtlChar_BeginFrame(BtlMgrChr *chr) {
     chr->prev1262 = chr->unk1262;
     memset(&chr->unk1262, 0, sizeof(chr->unk1262));
     if (BtlChar_TestFlag(chr, 6)) {
-        chr->unkD6C = BtlParam_GetUnk70(chr);
-        chr->unkD74 = BtlParam_GetUnk72(chr);
+        chr->unkD6C = BtlParam_GetUnk70((BtlTechBChr *)chr);
+        chr->unkD74 = BtlParam_GetUnk72((BtlTechBChr *)chr);
     } else {
         chr->unkD6C = 1;
         chr->unkD74 = 1;
