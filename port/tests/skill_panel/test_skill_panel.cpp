@@ -62,7 +62,7 @@ int main() {
     assert(near(B.polys[0].p[1], 448 - 16 - 5 * 46.5f - 3));
     // ki 50000: Special A (usable) 1 bar, 1 lit; the rows that cannot be paid for use the muted colours (the segments' too)
     assert(count(L, KI_ON) == 1 && count(L, KI_OFF) == 0 && count(L, muted(KI_OFF)) == 3 + 5);
-    assert(L.pills == 1 && count(L, muted(ULTIMATE_EDGE)) == 1 && count(L, ULTIMATE_EDGE) == 0);
+    assert(L.pills == 2 && count(L, muted(ULTIMATE_EDGE)) == 1 && count(L, ULTIMATE_EDGE) == 0); // Changes: L1 + R1
     // ---- Modern profile: the two skills show R-stick directions; Blast 1/2 and Ultimate use the original PNGs.
     Rec M; list(M, f, true, 1.0f, 1.0f, 796.0f, true, 0.0f, 0.0f, 0, 0, true);
     assert(M.images == 3);              // Triangle, Square, Circle: original TBO button artwork
