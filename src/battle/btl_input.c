@@ -359,6 +359,10 @@ u32 BtlInput_BuildCommands(BtlInputChr *chr, u32 held, u32 prev) {
         if (held & BTLB_RUSH)  cmd |= BTLC_CHARGE_BLAST_U;
         if (held & BTLB_GUARD) cmd |= BTLC_CHARGE_BLAST_D;
 
+        /* L1 + right-stick directions trigger the two existing Skill actions. */
+        if (rawPressed & BTLB_RS_UP)   cmd |= BTLC_CHARGE_GUARD;
+        if (rawPressed & BTLB_RS_DOWN) cmd |= BTLC_CHARGE_GUARD_U;
+
         held &= ~panelButtons;
         prev &= ~panelButtons;
     }
@@ -434,10 +438,9 @@ u32 BtlInput_BuildCommands(BtlInputChr *chr, u32 held, u32 prev) {
         }
     }
     /*
-     * Modern player face-button mappings are handled above while the L1
-     * modifier session is active. Skill-button mappings are intentionally
-     * left for a separate investigation; CPU fighters retain their old
-     * virtual CHARGE behavior below.
+     * Modern player face-button and right-stick skill mappings are handled
+     * above while the L1 modifier session is active. CPU fighters retain
+     * their old virtual CHARGE behavior below.
      */
     if (!BtlInput_IsModernPanelInput(chr, held) &&
         BtlInput_UseModernModifier(chr, held) && chr->injectOn && (held & BTLB_CHARGE)) {
