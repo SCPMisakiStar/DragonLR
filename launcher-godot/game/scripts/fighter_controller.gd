@@ -1,6 +1,6 @@
 extends CharacterBody3D
 class_name DragonLRFighterController
-## Controlador de combate. Los ataques usan una ventana activa y un Area3D ofensivo.
+## Controlador experimental con hitbox/hurtbox y cadena de tres ataques.
 
 enum FighterState { IDLE, MOVING, ATTACKING, GUARDING, STUNNED, KO }
 enum AttackPhase { NONE, STARTUP, ACTIVE, RECOVERY }
@@ -9,6 +9,8 @@ enum AttackPhase { NONE, STARTUP, ACTIVE, RECOVERY }
 @export var move_speed := 5.5
 @export var rules: DragonLRCombatRules
 @export var light_attack: DragonLRAttackData
+@export var combo_attacks: Array[DragonLRAttackData] = []
+
 var opponent: DragonLRFighterController
 var session: DragonLRGameSession
 var state: FighterState = FighterState.IDLE
@@ -17,19 +19,52 @@ var _stun_timer := 0.0
 var _knockback := Vector3.ZERO
 var _attack_phase := AttackPhase.NONE
 var _attack_timer := 0.0
+var _combo_index := 0
+var _combo_buffered := false
+var _current_attack: DragonLRAttackData
 var _hitbox: DragonLRHitbox
+var _hurtbox: DragonLRHurtbox
 var _visual: MeshInstance3D
 var _material: StandardMaterial3D
 
 func _ready() -> void:
 	if rules == null:
 		rules = DragonLRCombatRules.new()
-	if light_attack == null:
-		light_attack = DragonLRAttackData.new()
-	light_attack.damage = rules.light_attack_damage
-	light_attack.recovery_seconds = rules.attack_recovery
+	_ensure_attack_chain()
 	_build_placeholder_visual()
+	_build_hurtbox()
 	_build_hitbox()
+
+func _ensure_attack_chain() -> void:
+	if combo_attacks.is_empty():
+		if light_attack == null:
+			light_attack = DragonLRAttackData.new()
+			light_attack.display_name = "Jab"
+			light_attack.damage = rules.light_attack_damage
+			light_attack.recovery_seconds = rules.attack_recovery
+		combo_attacks.append(light_attack)
+		var cross := DragonLRAttackData.new()
+		cross.display_name = "Cross"
+		cross.startup_seconds = 0.15
+		cross.active_seconds = 0.11
+		cross.recovery_seconds = 0.31
+		cross.damage = 10.0
+		cross.combo_window_seconds = 0.24
+		cross.hitbox_size = Vector3(1.4, 1.4, 1.55)
+		cross.hitbox_offset = Vector3(0.0, 0.98, -1.12)
+		combo_attacks.append(cross)
+		var finisher := DragonLRAttackData.new()
+		finisher.display_name = "Finisher"
+		finisher.startup_seconds = 0.22
+		finisher.active_seconds = 0.14
+		finisher.recovery_seconds = 0.52
+		finisher.damage = 15.0
+		finisher.combo_window_seconds = 0.0
+		finisher.hitbox_size = Vector3(1.65, 1.5, 1.8)
+		finisher.hitbox_offset = Vector3(0.0, 1.0, -1.28)
+		combo_attacks.append(finisher)
+	elif light_attack != null and combo_attacks[0] != light_attack:
+		combo_attacks.push_front(light_attack)
 
 func _physics_process(delta: float) -> void:
 	if session == null or session.phase != DragonLRGameSession.Phase.FIGHT or state == FighterState.KO:
@@ -77,13 +112,30 @@ func _face_opponent() -> void:
 func _try_attack() -> void:
 	if _attack_phase != AttackPhase.NONE or opponent == null or opponent.state == FighterState.KO:
 		return
+	_combo_index = 0
+	_combo_buffered = false
+	_start_attack(_combo_index)
+
+func _start_attack(index: int) -> void:
+	if index < 0 or index >= combo_attacks.size():
+		_finish_attack()
+		return
+	_combo_index = index
+	_current_attack = combo_attacks[index]
+	_hitbox.configure(self, _current_attack.hitbox_size, _current_attack.hitbox_offset)
 	_attack_phase = AttackPhase.STARTUP
-	_attack_timer = light_attack.startup_seconds
+	_attack_timer = _current_attack.startup_seconds
 	state = FighterState.ATTACKING
 	if _attack_timer <= 0.0:
 		_begin_active_attack()
 
 func _process_attack(delta: float) -> void:
+	var prefix := "p%d_" % player_id
+	if Input.is_action_just_pressed(prefix + "attack") and _combo_index < combo_attacks.size() - 1:
+		if _attack_phase == AttackPhase.STARTUP or _attack_phase == AttackPhase.ACTIVE:
+			_combo_buffered = true
+		elif _attack_phase == AttackPhase.RECOVERY and _attack_timer <= _current_attack.combo_window_seconds:
+			_combo_buffered = true
 	_attack_timer -= delta
 	if _attack_timer > 0.0:
 		return
@@ -93,7 +145,7 @@ func _process_attack(delta: float) -> void:
 		AttackPhase.ACTIVE:
 			_hitbox.deactivate()
 			_attack_phase = AttackPhase.RECOVERY
-			_attack_timer = light_attack.recovery_seconds
+			_attack_timer = _current_attack.recovery_seconds
 			if _attack_timer <= 0.0:
 				_finish_attack()
 		AttackPhase.RECOVERY:
@@ -101,17 +153,23 @@ func _process_attack(delta: float) -> void:
 
 func _begin_active_attack() -> void:
 	_attack_phase = AttackPhase.ACTIVE
-	_attack_timer = light_attack.active_seconds
-	_hitbox.activate()
+	_attack_timer = _current_attack.active_seconds
+	_hitbox.activate(_current_attack.damage)
 	if _attack_timer <= 0.0:
 		_hitbox.deactivate()
 		_attack_phase = AttackPhase.RECOVERY
-		_attack_timer = light_attack.recovery_seconds
+		_attack_timer = _current_attack.recovery_seconds
 
 func _finish_attack() -> void:
 	_hitbox.deactivate()
+	if _combo_buffered and _combo_index < combo_attacks.size() - 1 and state != FighterState.KO:
+		_combo_buffered = false
+		_start_attack(_combo_index + 1)
+		return
 	_attack_phase = AttackPhase.NONE
 	_attack_timer = 0.0
+	_combo_index = 0
+	_combo_buffered = false
 	if state != FighterState.KO and _stun_timer <= 0.0:
 		state = FighterState.IDLE
 
@@ -124,6 +182,8 @@ func receive_hit(attacker: DragonLRFighterController, base_damage: float) -> voi
 	_hitbox.deactivate()
 	_attack_phase = AttackPhase.NONE
 	_attack_timer = 0.0
+	_combo_index = 0
+	_combo_buffered = false
 	_stun_timer = rules.hit_stun_seconds * (0.35 if was_guarding else 1.0)
 	var away := global_position - attacker.global_position
 	away.y = 0.0
@@ -132,6 +192,8 @@ func receive_hit(attacker: DragonLRFighterController, base_damage: float) -> voi
 	if health <= 0.0:
 		state = FighterState.KO
 		_stun_timer = 0.0
+	else:
+		state = FighterState.STUNNED if not was_guarding else FighterState.GUARDING
 	if _material != null:
 		_material.albedo_color = Color("#f7d36a")
 		get_tree().create_timer(0.12).timeout.connect(_restore_color)
@@ -148,9 +210,15 @@ func _restore_color() -> void:
 
 func _build_hitbox() -> void:
 	_hitbox = DragonLRHitbox.new()
-	_hitbox.name = "LightAttackHitbox"
+	_hitbox.name = "AttackHitbox"
 	add_child(_hitbox)
-	_hitbox.configure(self, light_attack.hitbox_size, light_attack.hitbox_offset, light_attack.damage)
+	_hitbox.configure(self, combo_attacks[0].hitbox_size, combo_attacks[0].hitbox_offset)
+
+func _build_hurtbox() -> void:
+	_hurtbox = DragonLRHurtbox.new()
+	_hurtbox.name = "Hurtbox"
+	add_child(_hurtbox)
+	_hurtbox.configure(self)
 
 func _build_placeholder_visual() -> void:
 	_visual = MeshInstance3D.new()
@@ -179,6 +247,8 @@ func reset_for_round(spawn_position: Vector3) -> void:
 	_knockback = Vector3.ZERO
 	_attack_phase = AttackPhase.NONE
 	_attack_timer = 0.0
+	_combo_index = 0
+	_combo_buffered = false
 	if _hitbox != null:
 		_hitbox.deactivate()
 	if _material != null:
