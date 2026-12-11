@@ -1734,6 +1734,9 @@ extern s32 BtlAtk_GetThrowParamE(ActGChr *chr);
 #define BtlOpp_GetParamWord0 ((s32 (*)(ActGChr *chr))BtlOpp_GetParamWord0)
 extern s32 BtlOpp_GetPlayer(ActGChr *chr);
 extern ActGChr *BtlChar_Get(s32 i);
+extern s32 BtlParam_GetUnk2(ActGChr *chr); /* 4: immune to ordinary throws/rushes */
+#define BTL_GINYU_BODY_SWAP_ALLOWED(chr) \
+    (BTL_GINYU_BODY_SWAP_ENABLED() && BtlParam_GetUnk2(BtlChar_Get((chr)->thr.defSide)) != 4)
 extern s32 BtlChar_IsDead(ActGChr *chr);
 extern void BtlChar_RequestPlaceRelative(BtlCtlChr *chr, s32 slot, s32 step, s32 self);
 #define BtlChar_RequestPlaceRelative ((void (*)(ActGChr *chr, s32 slot, s32 step, s32 self))BtlChar_RequestPlaceRelative)
@@ -2210,7 +2213,7 @@ void BtlAct_SuperRushSequenceHandler(ActGChr *chr, s32 phase) {
             } else {
                 switch (*stepA) {
                     case 0:
-                        if (BTL_GINYU_BODY_SWAP_ENABLED()) {
+                        if (BTL_GINYU_BODY_SWAP_ALLOWED(chr)) {
                             if ((chr->work[0] & 1) && chr->work[4] != BTL_GINYU_BODY_SWAP_MARKER
                                 && BtlChange_CanQueue(2)) {
                                 BtlMgrChr *atkMgr = BtlChar_Get(chr->thr.atkSide);
@@ -2277,7 +2280,7 @@ void BtlAct_SuperRushSequenceHandler(ActGChr *chr, s32 phase) {
                         }
                         break;
                     case 1:
-                        if (BTL_GINYU_BODY_SWAP_ENABLED()) {
+                        if (BTL_GINYU_BODY_SWAP_ALLOWED(chr)) {
                             s32 side = (chr->work[0] & 1) ? chr->thr.atkSide : chr->thr.defSide;
 
                             /* The rush can have an extra-object request ahead of the two model requests. */
@@ -2301,8 +2304,8 @@ void BtlAct_SuperRushSequenceHandler(ActGChr *chr, s32 phase) {
                         }
                         break;
                     case 2:
-                        if ((chr->work[0] & 1) || BTL_GINYU_BODY_SWAP_ENABLED()) {
-                            s32 side = BTL_GINYU_BODY_SWAP_ENABLED()
+                        if ((chr->work[0] & 1) || BTL_GINYU_BODY_SWAP_ALLOWED(chr)) {
+                            s32 side = BTL_GINYU_BODY_SWAP_ALLOWED(chr)
                                 ? ((chr->work[0] & 1) ? chr->thr.atkSide : chr->thr.defSide)
                                 : chr->thr.atkSide;
                             BtlChange_SetDone(side);
@@ -2450,7 +2453,7 @@ void BtlAct_SuperRushSequenceHandler(ActGChr *chr, s32 phase) {
                 BtlChar_SetFlag(chr, 0x13C);
             }
             if (chr->work[0] & 4) {
-                if (!(chr->thr.tech == 0x280 && BTL_GINYU_BODY_SWAP_ENABLED())) {
+                if (!(chr->thr.tech == 0x280 && BTL_GINYU_BODY_SWAP_ALLOWED(chr))) {
                     BtlChar_SetFlag(chr, 0xA6);
                 }
             }
@@ -2463,7 +2466,7 @@ void BtlAct_SuperRushSequenceHandler(ActGChr *chr, s32 phase) {
         }
         chr->stepFrame[level] = BtlAnim_GetFrame(chr);
         if (chr->work[1] != 0 && (chr->work[0] & 1) && (BtlSuper_GetFlags(chr, slot) & 0x2000) &&
-            !(chr->thr.tech == 0x280 && BTL_GINYU_BODY_SWAP_ENABLED())) {
+            !(chr->thr.tech == 0x280 && BTL_GINYU_BODY_SWAP_ALLOWED(chr))) {
             BtlMember_Damage(chr, BtlMember_GetActiveGauge(chr)->health - 1, 0x5B);
             BtlMember_GetActiveGauge(chr)->unk4C[slot]++;
         }
