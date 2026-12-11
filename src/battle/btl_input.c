@@ -1580,7 +1580,12 @@ s32 BtlInput_TestAction(BtlInputChr *chr, s32 id, s32 want) {
         }
         break;
     case 107:
+#ifdef PORT
+        /* Modern gameplay uses L1 + R2 for team switching; reserve L3 + R3 for legacy mode. */
+        result = !Port_GameplayModern() && BtlInput_IsPressed(chr, BTLB_L3R3);
+#else
         result = BtlInput_IsPressed(chr, BTLB_L3R3);
+#endif
         break;
     case 108:
         result = BtlInput_IsCmdHeld(chr, BTLC_CHARGE_BLAST);
