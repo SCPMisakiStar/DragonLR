@@ -30,7 +30,7 @@ struct Rec {
 static bool near(float a, float b) { return fabsf(a - b) < 1e-3f; }
 
 static FpSide fighter() {
-    FpSide f; memset(&f, 0, sizeof f); f.found = 1; f.ki = 50000; f.kiMax = 100000; f.blast = 100000;
+    FpSide f; memset(&f, 0, sizeof f); f.found = 1; f.count = 2; f.ki = 50000; f.kiMax = 100000; f.blast = 100000;
     const char *n[5] = {"Skill A", "Skill B", "Special A", "Special B", "Ultimate"}; int cost[5] = {100000, 200000, 20000, 60000, 100000};
     for (int i = 0; i < 5; i++) { strcpy(f.moves[i].name, n[i]); f.moves[i].cost = cost[i]; }
     return f;
@@ -67,6 +67,13 @@ int main() {
     Rec M; list(M, f, true, 1.0f, 1.0f, 796.0f, true, 0.0f, 0.0f, 0, 0, true);
     assert(M.images == 3);              // Triangle, Square, Circle: original TBO button artwork
     assert(M.pills == 7);               // five L1 modifiers plus L1 + R1 in the Changes header
+    FpSide solo = fighter(); solo.count = 1;
+    Rec SoloClassic, SoloModern;
+    list(SoloClassic, solo, true, 1.0f, 1.0f, 796.0f, true);
+    list(SoloModern, solo, true, 1.0f, 1.0f, 796.0f, true, 0.0f, 0.0f, 0, 0, true);
+    for (const auto &t : SoloClassic.texts) assert(t.s != "Cambios");
+    for (const auto &t : SoloModern.texts) assert(t.s != "Cambios");
+    assert(SoloClassic.pills == 0 && SoloModern.pills == 5); // no team emblem: no Changes header
     assert(M.discs >= 2);                // two right-stick discs, each with its own directional arrow polygon
     int rightStickLabels = 0;
     for (const auto &t : M.texts) if (t.s == "R") rightStickLabels++;
