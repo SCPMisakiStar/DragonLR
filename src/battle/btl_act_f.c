@@ -2233,6 +2233,11 @@ void BtlAct_SuperRushSequenceHandler(ActGChr *chr, s32 phase) {
                                     if (defRatio < 0.0f) defRatio = 0.0f;
                                     if (defRatio > 1.0f) defRatio = 1.0f;
 
+                                    if (!BtlChar_SaveBodySwapTechniques(atkMgr)
+                                        || !BtlChar_SaveBodySwapTechniques(defMgr)) {
+                                        break;
+                                    }
+
                                     atkMgr->work[4] = BTL_GINYU_BODY_SWAP_MARKER;
                                     atkMgr->work[5] = (s32)(atkRatio * 1000000.0f + 0.5f);
                                     defMgr->work[4] = BTL_GINYU_BODY_SWAP_MARKER;
