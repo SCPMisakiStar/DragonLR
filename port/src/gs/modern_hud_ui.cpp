@@ -321,9 +321,9 @@ struct Spr {
     ImVec2 P(float tx, float ty) const { return ImVec2(org.x + tx * s, org.y + ty * s); }
 };
 
-static void art_image(ImDrawList *dl, SDL_GPUTexture *tex, ImVec2 a, ImVec2 b) {
+static void art_image(ImDrawList *dl, SDL_GPUTexture *tex, ImVec2 a, ImVec2 b, ImU32 tint = IM_COL32(255, 255, 255, 255)) {
     if (tex != NULL) {
-        dl->AddImage(ImTextureRef((ImTextureID)(intptr_t)tex), a, b);
+        dl->AddImage(ImTextureRef((ImTextureID)(intptr_t)tex), a, b, ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f), tint);
     }
 }
 
@@ -491,7 +491,8 @@ static void draw_switch_emblem(ImDrawList *dl, const FpSide &side, ImVec2 center
             }
         }
     }
-    art_image(dl, full ? sTexEmbGold : sTexEmbRing, sp.P(0.0f, 0.0f), sp.P(kEmbTex, kEmbTex));
+    art_image(dl, full ? sTexEmbGold : sTexEmbRing, sp.P(0.0f, 0.0f), sp.P(kEmbTex, kEmbTex),
+              full ? IM_COL32(255, 255, 255, 255) : IM_COL32(255, 205, 60, 255));
     if (!full) { // while it charges the arrows are the selector's, solid, half the emblem wide
         const float aw = 0.5f * kEmbW * u, ah = aw * kArrowsH / kArrowsW;
         const ImVec2 c = sp.P(kEmbSilX, kEmbSilY);
