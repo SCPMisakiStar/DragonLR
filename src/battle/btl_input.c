@@ -434,13 +434,10 @@ u32 BtlInput_BuildCommands(BtlInputChr *chr, u32 held, u32 prev) {
         }
     }
     /*
-     * Modern player mapping while the panel is held:
-     *   L1 + Triangle          = Blast 1 (slot 2)
-     *   L1 + Up + Triangle      = Blast 2 (slot 3)
-     *   L1 + R1                 = Ultimate (slot 4)
-     *   L1 + Circle             = Skill 1 (slot 0)
-     *   L1 + Up + Circle        = Skill 2 (slot 1)
-     * The old virtual CHARGE mapping is retained for CPU fighters.
+     * Modern player face-button mappings are handled above while the L1
+     * modifier session is active. Skill-button mappings are intentionally
+     * left for a separate investigation; CPU fighters retain their old
+     * virtual CHARGE behavior below.
      */
     if (!BtlInput_IsModernPanelInput(chr, held) &&
         BtlInput_UseModernModifier(chr, held) && chr->injectOn && (held & BTLB_CHARGE)) {
