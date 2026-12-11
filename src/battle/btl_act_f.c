@@ -2445,7 +2445,8 @@ void BtlAct_SuperRushSequenceHandler(ActGChr *chr, s32 phase) {
             }
         }
         chr->stepFrame[level] = BtlAnim_GetFrame(chr);
-        if (chr->work[1] != 0 && (chr->work[0] & 1) && (BtlSuper_GetFlags(chr, slot) & 0x2000)) {
+        if (chr->work[1] != 0 && (chr->work[0] & 1) && (BtlSuper_GetFlags(chr, slot) & 0x2000) &&
+            !(chr->thr.tech == 0x280 && BTL_GINYU_BODY_SWAP_ENABLED())) {
             BtlMember_Damage(chr, BtlMember_GetActiveGauge(chr)->health - 1, 0x5B);
             BtlMember_GetActiveGauge(chr)->unk4C[slot]++;
         }
