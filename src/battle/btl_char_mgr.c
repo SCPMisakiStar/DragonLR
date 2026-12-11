@@ -2,11 +2,22 @@
 #include "battle/battle.h"
 #include "battle/battle_setup.h"
 #include "battle/btl_char_mgr.h"
+#include "battle/btl_tech_b.h"
 #include "battle/btl_scene.h"
 #include "battle/btl_seq.h"
 #include "sys/common.h"
 #include "sys/heap.h"
 #include "sys/save.h"
+
+/* Original Blast 1 / Blast 2 / Ultimate data, retained per side and team member after a Ginyu body swap. */
+typedef struct BtlBodySwapTechBackup {
+    BtlSuperData super;
+    BtlSkillData skill;
+    s32 valid;
+} BtlBodySwapTechBackup;
+
+static BtlBodySwapTechBackup sBtlBodySwapTech[2][BTL_CHR_MEMBER_MAX];
+
 #ifdef PORT
 #include "bt3_zcounter2.h"
 #include "bt3_gameplay_rules.h"
@@ -364,6 +375,57 @@ void BtlChar_Reset(BtlMgrChr *chr) {
     }
 }
 
+
+/* Saves a fighter's original technique tables before its model-only body swap. */
+s32 BtlChar_SaveBodySwapTechniques(BtlMgrChr *chr) {
+    BtlTechBObj *techObj;
+    BtlBodySwapTechBackup *backup;
+
+    if (chr == NULL || chr->side < 0 || chr->side >= 2
+        || chr->curMember < 0 || chr->curMember >= BTL_CHR_MEMBER_MAX) {
+        return 0;
+    }
+
+    backup = &sBtlBodySwapTech[chr->side][chr->curMember];
+    if (backup->valid) {
+        return 1;
+    }
+
+    techObj = (BtlTechBObj *)BtlChar_GetObj(chr);
+    if (techObj == NULL || techObj->super == NULL || techObj->skill == NULL) {
+        return 0;
+    }
+
+    backup->super = *techObj->super;
+    backup->skill = *techObj->skill;
+    backup->valid = 1;
+    return 1;
+}
+
+/* Reattaches the saved technique tables after the model's resource tables have been rebound. */
+static void BtlChar_RestoreBodySwapTechniques(BtlMgrChr *chr) {
+    BtlTechBObj *techObj;
+    BtlBodySwapTechBackup *backup;
+
+    if (chr == NULL || chr->side < 0 || chr->side >= 2
+        || chr->curMember < 0 || chr->curMember >= BTL_CHR_MEMBER_MAX) {
+        return;
+    }
+
+    backup = &sBtlBodySwapTech[chr->side][chr->curMember];
+    if (!backup->valid) {
+        return;
+    }
+
+    techObj = (BtlTechBObj *)BtlChar_GetObj(chr);
+    if (techObj == NULL) {
+        return;
+    }
+
+    techObj->super = &backup->super;
+    techObj->skill = &backup->skill;
+}
+
 /* Applies the form change of the current action once the new model is loaded. */
 void BtlChar_OnModelLoaded(BtlMgrChr *chr) {
     BtlMgrObj *obj;
@@ -522,6 +584,7 @@ void BtlChar_OnModelLoaded(BtlMgrChr *chr) {
         }
         break;
     }
+    BtlChar_RestoreBodySwapTechniques(chr);
     BtlObj_SetColorPreset(obj, BtlParam_GetAuraKind(chr), -1);
     if (BtlMember_GetActiveGauge(chr)->unk20 != 0) {
         obj->flags |= 0x40000000;
@@ -1370,6 +1433,7 @@ void BtlChar_ResetAll(void) {
     memset(gBtlChars->unkA0, 0, 0x90);
     memset(gBtlChars->unk138, 0, 0x140);
     memset(gBtlChars->unk40, 0, 0x60);
+    memset(sBtlBodySwapTech, 0, sizeof(sBtlBodySwapTech));
     gBtlChars->unk130 = 0;
     memset(gBtlChars->chars, 0, BtlChar_GetCount() * 0x1600);
     BtlChange_Reset();
