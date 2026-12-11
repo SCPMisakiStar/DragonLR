@@ -392,6 +392,15 @@ static void team_slot(ImDrawList *dl, const FpSide &side, int memberIndex, ImVec
     const ImVec2 mc = sp.P(kDiaMaskX, kDiaMaskY);
     const float mh = kDiaMaskHalf * s;
     const ImVec2 diamond[4] = {ImVec2(mc.x, mc.y - mh), ImVec2(mc.x + mh, mc.y), ImVec2(mc.x, mc.y + mh), ImVec2(mc.x - mh, mc.y)};
+    const ImVec2 diamondEdge[4] = {
+        sp.P(kDiaSilX + kDiaSilW * 0.5f, kDiaSilY),
+        sp.P(kDiaSilX, kDiaSilY + kDiaSilW * 0.5f),
+        sp.P(kDiaSilX - kDiaSilW * 0.5f, kDiaSilY),
+        sp.P(kDiaSilX, kDiaSilY - kDiaSilW * 0.5f)
+    };
+    /* The gold shimmer is a background accent: draw it before the fighter portrait and the diamond frame,
+       so it never washes their colours yellow. */
+    gold_edge_glow(dl, diamondEdge, 4, ImGui::GetTime(), u);
     dl->AddConvexPolyFilled(diamond, 4, IM_COL32(3, 5, 9, 250));
 
     bool defeated = false;
@@ -414,13 +423,6 @@ static void team_slot(ImDrawList *dl, const FpSide &side, int memberIndex, ImVec
         }
     }
     team_capsule(dl, sp, hp, defeated);
-    const ImVec2 diamondEdge[4] = {
-        sp.P(kDiaSilX + kDiaSilW * 0.5f, kDiaSilY),
-        sp.P(kDiaSilX, kDiaSilY + kDiaSilW * 0.5f),
-        sp.P(kDiaSilX - kDiaSilW * 0.5f, kDiaSilY),
-        sp.P(kDiaSilX, kDiaSilY - kDiaSilW * 0.5f)
-    };
-    gold_edge_glow(dl, diamondEdge, 4, ImGui::GetTime(), u);
     art_image(dl, sTexDiamond, sp.P(0.0f, 0.0f), sp.P(kDiaTex, kDiaTex));
 }
 
