@@ -67,7 +67,7 @@ int main() {
     Rec M; list(M, f, true, 1.0f, 1.0f, 796.0f, true, 0.0f, 0.0f, 0, 0, true);
     assert(M.images == 3);              // Triangle, Square, Circle: original TBO button artwork
     assert(M.pills == 6);               // five L1 modifiers plus the Changes header's R1
-    assert(M.paths >= 2);                // explicit up/down arrows for the right stick
+    assert(M.discs >= 2);                // two right-stick discs, each with its own directional arrow polygon
     int rightStickLabels = 0;
     for (const auto &t : M.texts) if (t.s == "R") rightStickLabels++;
     assert(rightStickLabels == 2);       // both commands identify the right stick, not the left
