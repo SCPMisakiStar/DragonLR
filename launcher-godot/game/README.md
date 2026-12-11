@@ -5,20 +5,30 @@ El launcher sigue siendo la escena principal y abre este runtime desde **Empezar
 ## Sistemas integrados
 
 - `game_session.gd`: fases de ronda, reloj, salud, resolución de impactos y hit-stop compartido.
-- `fighter_controller.gd`: estados IDLE, MOVING, ATTACKING, GUARDING, STUNNED y KO; movimiento, guardia, impulso, orientación, reacción y retroceso.
-- `combat_rules.gd`: parámetros centrales de daño, guardia, aturdimiento, retroceso y hit-stop.
-- `attack_data.gd`: datos editables del ataque (startup, active, recovery, daño y geometría).
-- `hitbox.gd`: volumen ofensivo Area3D que solo detecta durante la ventana activa y limita cada golpe a un impacto.
-- `input_profile.gd`: perfil de controles reasignable y guardado en `user://dragonlr_controls.cfg`.
+- `fighter_controller.gd`: movimiento, guardia, impulso, estados del luchador y cadena de ataques.
+- `hurtbox.gd`: volumen defensivo persistente por luchador, independiente de la cápsula física.
+- `hitbox.gd`: volumen ofensivo temporal que detecta hurtboxes durante la ventana activa y limita cada ataque a un impacto.
+- `attack_data.gd`: datos editables por movimiento: nombre, startup, active, recovery, daño, ventana de combo y geometría.
+- `combat_rules.gd`: parámetros centrales de guardia, aturdimiento, retroceso y hit-stop.
+- `input_profile.gd`: perfil de controles guardado en `user://dragonlr_controls.cfg`.
 - `battle_camera.gd`: encuadre dinámico de ambos luchadores.
 - `game_root.gd`: composición de la escena temporal, HUD y regreso al launcher.
+
+## Cadena de ataques provisional
+
+Manteniendo pulsaciones separadas del botón de ataque, el jugador puede encadenar tres movimientos:
+1. **Jab**: rápido y de daño bajo.
+2. **Cross**: segundo golpe con mayor preparación y daño.
+3. **Finisher**: remate más lento y potente.
+
+La siguiente pulsación se almacena durante startup/active o durante la ventana final de recovery. Los tres movimientos se crean como recursos editables y pueden reemplazarse por recursos propios desde el Inspector. La cadena es una base técnica, todavía no reproduce los comandos ni las rutas de combo exactas del juego original.
 
 ## Controles provisionales
 
 - Jugador 1: WASD para moverse, F atacar, G guardia y Shift impulso.
 - Jugador 2: flechas para moverse, K atacar, L guardia y Num 1 impulso.
 
-El perfil puede modificarse desde código mediante `DragonLRInputProfile.rebind(action, keycode)` y persistirse con `save_to_user_config()`. La interfaz visual para reasignar teclas y el soporte de mandos físicos siguen pendientes.
+El perfil puede modificarse desde código mediante `DragonLRInputProfile.rebind(action, keycode)` y persistirse con `save_to_user_config()`. La interfaz visual para reasignar teclas y el soporte completo de mandos físicos siguen pendientes.
 
 ## Correspondencia con el código original
 
@@ -32,4 +42,4 @@ La documentación verificada está en `docs/systems/input.md`, `combat.md`, `fig
 
 ## Límites
 
-Esta es una base experimental, no una conversión fiel del juego original. Los luchadores siguen siendo cápsulas temporales; todavía faltan animaciones, modelos, personajes, escenarios, audio, IA, comandos y combos. La nueva detección usa volúmenes 3D temporales y ventanas startup/active/recovery; aún no reproduce las cajas ni los datos exactos del juego original. El código C permanece intacto como referencia.
+Esta es una base experimental, no una conversión fiel del juego original. Los luchadores siguen siendo cápsulas temporales; todavía faltan animaciones, modelos, personajes, escenarios, audio, IA, comandos, balance y pruebas de combate completas. Las hitboxes/hurtboxes son volúmenes 3D provisionales; no reproducen los datos exactos del juego original. El código C permanece intacto como referencia.
