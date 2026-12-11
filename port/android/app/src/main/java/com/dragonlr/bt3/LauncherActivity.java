@@ -2030,6 +2030,9 @@ public class LauncherActivity extends Activity {
         } else if (category == 8) {
             addEngineToggle(content, "Gameplay moderno", "gameplay_modern", 0);
             addSettingNote(content, "Controles, cámaras y acciones similares a los juegos más modernos de la saga. Ej.: técnicas ejecutadas con L1, cámaras nuevas y otros aspectos modernizados.");
+            addEngineChoice(content, "Estilo de controles", "gameplay_controls", 1,
+                    new int[] {0, 1},
+                    new String[] {"Controles clásicos", "Controles modernos"});
             addEngineToggle(content, "Intercambio de cuerpos de Ginyu", "ginyu_body_swap", 0);
             addSettingNote(content, "Cuando la Ultimate de Ginyu impacta correctamente, intercambia su cuerpo con el del rival alcanzado. Esta opción es independiente y está desactivada por defecto.");
         } else {
