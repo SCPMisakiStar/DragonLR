@@ -1456,6 +1456,9 @@ static int depth_discard_on(void) {
     if (on < 0) { on = opt_setting("gpu_depth_discard", "BT3_GPU_DEPTH_DISCARD"); }
     return on;
 }
+static uint32_t sFillKey[48]; /* the draw classes of the area diagnostic (vk_frame_end) */
+static double sFillPx[48];
+static unsigned sFillN[48], sFillBig[48], sFillClasses;
 static int time_probe_on(void) {
     static int on = -1;
     if (on < 0) { on = opt_setting("gpu_time_probe", "BT3_GPU_TIME_PROBE"); }
@@ -1785,6 +1788,33 @@ static void vk_frame_end(void) {
         if (gsDraws[i].vu) {
             frameVuDraws++;
             frameVuIndices += gsDraws[i].count;
+        }
+    }
+    /* Diagnostic (time probe on): which kinds of draw the picture's area goes to. Every drawing draw adds its scissor
+       (an upper bound of its fill: a draw's own primitives may cover less) to a class by blend / depth test and write /
+       colour mask / vertex program / reads a frame buffer / main picture or work buffer. The 30-frame line below
+       lists the largest classes: what a half resolution for the big additive layers would have to cover. */
+    if (time_probe_on()) {
+        for (i = 0; i < (int)gsDrawCount; i++) {
+            const GsDraw *fd = &gsDraws[i];
+            uint32_t fk;
+            unsigned c;
+            if (fd->native != 0) { continue; }
+            fk = (sPipes[fd->pipeline].key & 0x1FFFu) | (sPipes[fd->pipeline].key & 0xF0000u) |
+                 (fd->vu ? 0x100000u : 0u) | (fd->tex_is_target ? 0x200000u : 0u) |
+                 ((gsTargets[fd->target].fbp == 0x000 || gsTargets[fd->target].fbp == 0x070) ? 0x400000u : 0u);
+            for (c = 0; c < sFillClasses && sFillKey[c] != fk; c++) {}
+            if (c == sFillClasses) {
+                if (sFillClasses == 48) { continue; }
+                sFillKey[sFillClasses] = fk;
+                sFillPx[sFillClasses] = 0.0;
+                sFillN[sFillClasses] = 0;
+                sFillBig[sFillClasses] = 0;
+                sFillClasses++;
+            }
+            sFillPx[c] += (double)fd->scissor[2] * (double)fd->scissor[3];
+            sFillN[c]++;
+            if ((double)fd->scissor[2] * (double)fd->scissor[3] >= 0.4 * (double)(GS_W * SCALE) * (double)(GS_H * SCALE)) { sFillBig[c]++; }
         }
     }
     /* Measure the interval between pictures handed to the Vulkan backend. This is
@@ -2993,6 +3023,27 @@ static void vk_frame_end(void) {
             if (GS_VERBOSE_ENABLED) {
                 fprintf(stderr, "natives: avg/30f: 1:%llu 2:%llu 3:%llu 4:%llu(aux copies) 5:%llu(date copies) 6:%llu pictures:%llu, date copies skipped %llu\n",
                         sNatSum[1] / 30, sNatSum[2] / 30, sNatSum[3] / 30, sNatSum[4] / 30, sNatSum[5] / 30, sNatSum[6] / 30, sNatSum[7] / 30, sDateSkipped / 30);
+                if (sFillClasses != 0) { /* the five classes with most scissor area, per frame */
+                    unsigned used[5] = {0}, r, c;
+                    double tot = 0.0;
+                    for (c = 0; c < sFillClasses; c++) { tot += sFillPx[c]; }
+                    for (r = 0; r < 5; r++) {
+                        int best = -1;
+                        for (c = 0; c < sFillClasses; c++) {
+                            unsigned q, taken = 0;
+                            for (q = 0; q < r; q++) { if (used[q] == c) { taken = 1; } }
+                            if (!taken && (best < 0 || sFillPx[c] > sFillPx[best])) { best = (int)c; }
+                        }
+                        if (best < 0) { break; }
+                        used[r] = (unsigned)best;
+                        fprintf(stderr, "gpu-fill: class %u: blend %03x depth %u/%u mask %x %s%s%s: %.2f MP/frame of %.2f, %u draws/frame (%u of them over 40%% of the picture)\n",
+                                r + 1, sFillKey[best] & 0x3FFu, (sFillKey[best] >> 10) & 3u, (sFillKey[best] >> 12) & 1u,
+                                (sFillKey[best] >> 16) & 15u, (sFillKey[best] & 0x100000u) ? "vu " : "gs ",
+                                (sFillKey[best] & 0x200000u) ? "reads-buffer " : "", (sFillKey[best] & 0x400000u) ? "main" : "work",
+                                sFillPx[best] / 30.0 / 1e6, tot / 30.0 / 1e6, sFillN[best] / 30, sFillBig[best] / 30);
+                    }
+                    sFillClasses = 0;
+                }
                 fprintf(stderr, "vk-state: avg/30f: vertex %llu, vu-uniform %llu, pipeline %llu, texture %llu, fu-uniform %llu, blend %llu, scissor %llu, draws %llu, date-sampler %llu, passes %llu, target-switches %llu; pipe-cache hit %llu miss %llu, backend hit %llu miss %llu checks %llu\n",
                         (unsigned long long)statSum[0] / 30, (unsigned long long)statSum[1] / 30,
                         (unsigned long long)statSum[2] / 30, (unsigned long long)statSum[3] / 30,
