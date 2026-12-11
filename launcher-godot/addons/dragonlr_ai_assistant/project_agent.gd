@@ -11,7 +11,8 @@ const TEXT_EXTENSIONS := [
 	"gdshader", "cs", "csproj", "sln", "sh", "bat", "properties", "ini", "csv"
 ]
 const BLOCKED_DIRS := [".git", ".godot", ".import", "node_modules", "build", "bin", "obj", ".gradle"]
-const BLOCKED_NAME_PARTS := [".env", "secret", "credential", "api_key", "apikey", "private_key", "keystore", "token"]
+const BLOCKED_NAME_PARTS := [".env", "secret", "credential", "api_key", "apikey", "private_key", "keystore", "token", "id_rsa", "id_ed25519"]
+const BLOCKED_EXTENSIONS := ["pem", "p12", "pfx", "jks", "key"]
 var _undo_stack: Array[Dictionary] = []
 
 
@@ -208,7 +209,7 @@ func _write_text(path: String, content: String) -> int:
 func _backup_file(path: String) -> String:
 	var backup_root := "user://DragonLR_AI/backups"
 	var relative := path.trim_prefix("res://")
-	var backup_path := backup_root.path_join(Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_")).path_join(relative)
+	var backup_path := backup_root.path_join(Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_") + "_" + str(Time.get_ticks_usec())).path_join(relative)
 	var mkdir_result := DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(backup_path.get_base_dir()))
 	if mkdir_result != OK and mkdir_result != ERR_ALREADY_EXISTS:
 		return ""
@@ -252,13 +253,16 @@ func _validate_path(raw_path: String) -> Dictionary:
 			return {"ok": false, "error": "La ruta contiene un segmento no permitido."}
 	if _is_sensitive_path(path):
 		return {"ok": false, "error": "La ruta parece contener credenciales o información sensible; se ha bloqueado."}
-	if parts.size() > 0 and BLOCKED_DIRS.has(parts[0]):
-		return {"ok": false, "error": "No se permite modificar carpetas internas como " + parts[0] + "."}
+	for part in parts:
+		if BLOCKED_DIRS.has(part):
+			return {"ok": false, "error": "No se permite modificar carpetas internas como " + part + "."}
 	return {"ok": true, "path": "res://" + path}
 
 
 func _is_sensitive_path(path: String) -> bool:
 	var lower := path.to_lower()
+	if BLOCKED_EXTENSIONS.has(lower.get_extension()):
+		return true
 	for token in BLOCKED_NAME_PARTS:
 		if lower.contains(token):
 			return true
