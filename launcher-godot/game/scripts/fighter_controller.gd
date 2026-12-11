@@ -219,14 +219,14 @@ func _build_animation_driver() -> void:
 	_animation_driver = DragonLRFighterAnimationDriver.new()
 	_animation_driver.name = "FighterAnimationPlayer"
 	add_child(_animation_driver)
-	_animation_driver.play_for(FighterState.IDLE, AttackPhase.NONE, 0, false)
+	_animation_driver.play_for(FighterState.IDLE, AttackPhase.NONE, 0, false, false)
 
 func _update_animation() -> void:
 	if _animation_driver == null:
 		return
 	var prefix := "p%d_" % player_id
 	var dashing := state == FighterState.MOVING and Input.is_action_pressed(prefix + "dash")
-	_animation_driver.play_for(state, _attack_phase, _combo_index, dashing)
+	_animation_driver.play_for(state, _attack_phase, _combo_index, dashing, _knockback.length_squared() > 0.01)
 
 func _build_hitbox() -> void:
 	_hitbox = DragonLRHitbox.new()
