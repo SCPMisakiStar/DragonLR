@@ -2231,7 +2231,7 @@ static void vk_frame_end(void) {
     /* sDateCopy holds a part of one target's alpha bytes (dateTgt, dateRect); while no draw or native writes that
        target's bytes (auxDirty), a later copy of a part inside it would copy the same bytes again, so it is left out:
        and with it the break of the render pass that a copy needs. */
-    int dateTgt = -1, dateRect[4] = {0, 0, 0, 0};
+    int dateTgt = -1, dateRect[4] = {0, 0, 0, 0}, dateVu = 0; /* (dateVu: the run that took the copy was drawn by vertex programs, the stage's layers) */
     uint8_t auxDirty[MAX_TARGETS];
     memset(auxDirty, 1, sizeof(auxDirty));
     for (n = 0; n < (lab_frame() == 4 ? 0u : gsDrawCount); n++) { /* (gpu-lab-uploads: nothing replayed) */
@@ -2277,7 +2277,7 @@ static void vk_frame_end(void) {
             SDL_GPUCopyPass *cp;
             SDL_GPUTextureLocation from, to;
             int rx, ry, rw, rh;
-            if (pass_merge_on() && gsTargets[d->target].cleared && d->target < MAX_TARGETS && dateTgt == d->target && (!auxDirty[d->target] || date_share_on()) &&
+            if (pass_merge_on() && gsTargets[d->target].cleared && d->target < MAX_TARGETS && dateTgt == d->target && (!auxDirty[d->target] || (date_share_on() && dateVu && n + 1 < gsDrawCount && gsDraws[n + 1].vu)) &&
                 GsDraw_DateRegion(n, &rx, &ry, &rw, &rh) && rx >= dateRect[0] && ry >= dateRect[1] &&
                 rx + rw <= dateRect[2] && ry + rh <= dateRect[3]) {
                 sDateSkipped++;
@@ -2296,6 +2296,7 @@ static void vk_frame_end(void) {
             }
             if (d->target < MAX_TARGETS) {
                 dateTgt = d->target;
+                dateVu = n + 1 < gsDrawCount && gsDraws[n + 1].vu;
                 dateRect[0] = rx, dateRect[1] = ry, dateRect[2] = rx + rw, dateRect[3] = ry + rh;
                 auxDirty[d->target] = 0;
             }
