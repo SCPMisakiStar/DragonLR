@@ -6,5 +6,7 @@ int Port_Setting(const char *name, int def);
 
 /* Nonzero when the launcher option "Gameplay moderno" is enabled. */
 int Port_GameplayModern(void);
+int Port_GameplayModernControls(void);
+int Port_GameplayClassicControls(void);
 
 #endif
