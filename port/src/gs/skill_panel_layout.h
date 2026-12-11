@@ -429,7 +429,7 @@ void list(Sink &s, const FpSide &f, bool left, float t, float sc, float W, bool 
     const int n = rows_of(f, rows);
     #define SP_X(v) (left ? (v) : W - (v))
     const float step = 31.0f * sc;
-    const float y0 = HUD_H - 16.0f - (float)n * step; /* the last row ends 16 above the bottom */
+    const float y0 = HUD_H - 16.0f - (float)(n + 1) * step; /* reserve the first row for the Changes header */
     const float off = (1.0f - t) * -210.0f * sc;      /* slides in from the screen's edge */
     if (fx > 0.0f) { /* the Ultimate's flame: under every row, kept out of the rows above it by two clip rectangles */
         int iu = -1;
@@ -453,6 +453,21 @@ void list(Sink &s, const FpSide &f, bool left, float t, float sc, float W, bool 
             if (left) { s.clip(xr, 0.0f, W + big, HUD_H); } else { s.clip(-big, 0.0f, W - xr, HUD_H); }
             emit_flame(s, g); /* and past the plates, where it rises into the free space */
             s.unclip();
+        }
+    }
+    /* Header row: spans from the normal button-icon position to the far end of the move plates.
+       It follows the same mirrored layout as the rest of each player's panel. */
+    {
+        const float y = y0;
+        const float x = 16.0f + 12.0f * sc + 24.0f * sc + off + 10.0f * sc;
+        plate(s, left, W, x - 28.0f * sc, y - 2.0f * sc, 222.0f * sc, 25.0f * sc, 11.0f * sc,
+              fade(ULTIMATE_EDGE, t));
+        plate(s, left, W, x - 26.0f * sc, y, 218.0f * sc, 21.0f * sc, 10.0f * sc,
+              fade(PLATE, t));
+        s.text(SP_X(x + 14.0f * sc), y + 2.0f * sc, "Cambios", SPECIAL, 15.0f * sc,
+               left ? ALIGN_LEFT : ALIGN_RIGHT, 145.0f * sc, DIGIT_OUTLINE, 0.0f);
+        if (buttons) {
+            icon(s, SP_X(x + 180.0f * sc), y + 10.5f * sc, 9.5f * sc, BTN_R1, DIR_NONE, true);
         }
     }
     for (int i = 0; i < n; i++) {
