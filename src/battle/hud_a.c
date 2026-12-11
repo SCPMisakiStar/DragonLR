@@ -338,6 +338,7 @@ void Hud_Init(void) {
 
 /* Battle end: frees the parts and the manager. */
 void Hud_Term(void) {
+    Hud *hud = gHud;
     HudGauge_Term();
     HudTimer_Term();
     HudTeam_Term();
@@ -345,8 +346,8 @@ void Hud_Term(void) {
     HudCombo_Term();
     HudPrompt_Term();
     HudCaption_Term();
-    Heap_Free(gHud);
     gHud = NULL; /* (Hud_GetModernVisibility and the port's HUD reader must see no HUD outside a battle) */
+    Heap_Free(hud);
 }
 
 /* Once per frame, before the fighters update: hands the fighters' state to the parts.
