@@ -217,8 +217,8 @@ static void read_side(FpState *st, int side) {
     s->action = BtlAct_GetCurrent(chr);
     s->cpu = BattleSide_IsCpu(side) != 0;
     s->chargeHeld = BtlInput_IsHeld(chr, BTLB_CHARGE) != 0;
-    /* Only modern controls move the techniques panel to L1. Classic profile keeps its original L2 trigger. */
-    s->panelHeld = Port_GameplayModernControls() && !s->cpu
+    /* Preserve the existing techniques-panel trigger: modern gameplay uses L1 while locked on. */
+    s->panelHeld = Port_GameplayModern() && !s->cpu
                        ? (BtlInput_IsHeld(chr, BTLB_LOCKON) && BtlChar_TestFlag(chr, 5)) != 0
                        : BtlInput_IsHeld(chr, BTLB_CHARGE) != 0;
     {
