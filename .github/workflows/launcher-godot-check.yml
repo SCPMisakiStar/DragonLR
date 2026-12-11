@@ -63,3 +63,6 @@ jobs:
 
       - name: Start experimental game runtime headlessly
         run: godot --headless --path launcher-godot --quit-after 5 res://game/scenes/GameRoot.tscn
+
+      - name: Run combat smoke test
+        run: godot --headless --path launcher-godot --script res://game/tests/combat_smoke_test.gd
