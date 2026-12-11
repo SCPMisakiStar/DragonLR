@@ -537,13 +537,14 @@ s32 Port_ClassicTeamSelectorOpen(s32 pad) {
 }
 
 static void BtlInput_HandleClassicTeamSelector(BtlInputChr *chr, u32 rawHeld, u32 *buttons, u32 *prevButtons) {
+    BtlMemberChr *member = (BtlMemberChr *)chr;
     u32 panelMask = BTLB_LOCKON | BTLB_ASCEND | BTLB_ASCEND_TAP2;
     s32 pad = chr->pad;
     s32 open = 0;
     s32 i;
 
     if (pad >= 0 && pad < 2) {
-        open = Port_GameplayClassicControls() &&
+        open = Port_GameplayClassicControls() && member->memberCount >= 2 &&
                (rawHeld & (PAD_L1 | PAD_R1)) == (PAD_L1 | PAD_R1) &&
                !chr->injectOn && !BattleReplay_IsActive() && !BtlChars_IsTimeStopped() &&
                !BtlChar_TestFlag(chr, 0x136) &&
