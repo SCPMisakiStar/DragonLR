@@ -348,25 +348,16 @@ u32 BtlInput_BuildCommands(BtlInputChr *chr, u32 held, u32 prev) {
         u32 panelButtons = BTLB_RUSH | BTLB_DASH | BTLB_GUARD | BTLB_BLAST | BTLB_ASCEND;
 
         /*
-         * A charged Blast needs its command bit held for every frame, not
-         * just the initial press. This mirrors the original L2 + Triangle
-         * path so L1 + Triangle can charge Kamehameha-type attacks fully.
+         * Modern controls (face buttons are the configured logical actions):
+         *   L1 + Triangle = Blast 1
+         *   L1 + Square   = Blast 2
+         *   L1 + Circle   = Ultimate
+         * Keep each command held while its button is held, as the original
+         * L2 technique path does for chargeable attacks.
          */
-        if (held & BTLB_BLAST) {
-            if (held & BTLB_UP) {
-                cmd |= BTLC_CHARGE_BLAST_U;
-            } else {
-                cmd |= BTLC_CHARGE_BLAST;
-            }
-        }
-        if (rawPressed & BTLB_ASCEND) cmd |= BTLC_CHARGE_BLAST_D;
-        if (rawPressed & BTLB_GUARD) {
-            if (held & BTLB_UP) {
-                cmd |= BTLC_CHARGE_GUARD_U;
-            } else {
-                cmd |= BTLC_CHARGE_GUARD;
-            }
-        }
+        if (held & BTLB_BLAST) cmd |= BTLC_CHARGE_BLAST;
+        if (held & BTLB_RUSH)  cmd |= BTLC_CHARGE_BLAST_U;
+        if (held & BTLB_GUARD) cmd |= BTLC_CHARGE_BLAST_D;
 
         held &= ~panelButtons;
         prev &= ~panelButtons;
@@ -534,7 +525,7 @@ u32 BtlInput_BuildCommands(BtlInputChr *chr, u32 held, u32 prev) {
 }
 
 /* Direct reserve selection for the modern team HUD.
-   L1 + R2 opens the selector while held. Face-button positions are physical:
+   L1 + R1 opens the selector while held. Face-button positions are physical:
    Triangle = top, Circle = right, Cross = bottom, Square = left.
    This runs on the game thread before the record is consumed by the fighter. */
 #ifdef PORT
@@ -592,9 +583,9 @@ static void BtlInput_HandleModernTeamSelector(BtlInputChr *chr, u32 rawHeld, u32
     s32 selected = -1;
     s32 i;
 
-    /* Also suppress whichever logical actions the user's key config maps to physical L1/R2. */
+    /* Also suppress whichever logical actions the user's key config maps to physical L1/R1. */
     for (i = 0; i < BTL_BUTTON_BITS; i++) {
-        if (chr->input.mask[i] & (PAD_L1 | PAD_R2)) {
+        if (chr->input.mask[i] & (PAD_L1 | PAD_R1)) {
             selectorMask |= 1u << i;
         }
     }
@@ -602,7 +593,7 @@ static void BtlInput_HandleModernTeamSelector(BtlInputChr *chr, u32 rawHeld, u32
     if (pad >= 0 && pad < 2) {
         sModernTeamSelectorOpen[pad] =
             Port_GameplayModernControls() &&
-            (rawHeld & (PAD_L1 | PAD_R2)) == (PAD_L1 | PAD_R2) &&
+            (rawHeld & (PAD_L1 | PAD_R1)) == (PAD_L1 | PAD_R1) &&
             !chr->injectOn && !BattleReplay_IsActive() && !BtlChars_IsTimeStopped() &&
             !BtlChar_TestFlag(chr, 0x136) &&
             (BtlChar_TestFlag(chr, 2) || BtlChar_TestFlag(chr, 3));
