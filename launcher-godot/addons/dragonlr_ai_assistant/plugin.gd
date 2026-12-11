@@ -1,7 +1,6 @@
 @tool
 extends EditorPlugin
 
-const DEFAULT_MODEL := "gemini-3.8-flash"
 const GEMINI_ENDPOINT := "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s"
 const OPENROUTER_ENDPOINT := "https://openrouter.ai/api/v1/chat/completions"
 const MAX_CONTEXT_NODES := 100
@@ -23,6 +22,7 @@ var model_select: OptionButton
 var api_key_label: Label
 var provider_help_label: Label
 var active_provider := "Gemini"
+var provider_keys := {"Gemini": "", "OpenRouter": ""}
 var prompt_input: TextEdit
 var response_output: RichTextLabel
 var status_label: Label
@@ -210,6 +210,8 @@ func _build_window() -> void:
 
 
 func _on_provider_selected(index: int) -> void:
+	if api_key_input != null:
+		provider_keys[active_provider] = api_key_input.text
 	model_select.clear()
 	if index == 0:
 		active_provider = "Gemini"
@@ -227,6 +229,7 @@ func _on_provider_selected(index: int) -> void:
 		_add_model_option("OpenRouter Free · selecciona un modelo gratis automáticamente", "openrouter/free")
 		_add_model_option("Google Gemma 4 31B · gratis", "google/gemma-4-31b-it:free")
 		provider_help_label.text = "OpenRouter reúne modelos gratuitos de varios proveedores. Los modelos gratuitos tienen límites de solicitudes y su disponibilidad puede cambiar."
+	api_key_input.text = str(provider_keys[active_provider])
 	model_select.select(0)
 
 
@@ -253,6 +256,7 @@ func _send_prompt() -> void:
 		return
 
 	active_provider = "Gemini" if provider_select.selected == 0 else "OpenRouter"
+	provider_keys[active_provider] = api_key
 	pending_operations.clear()
 	apply_button.disabled = true
 	var context_text := ""
@@ -309,12 +313,16 @@ Los valores de propiedades deben ser simples: texto, número, booleano, o Vector
 		_set_status("No se pudo iniciar la conexión. Código: " + str(error))
 		return
 	send_button.disabled = true
+	provider_select.disabled = true
+	model_select.disabled = true
 	response_output.text = "Preparando respuesta..."
 	_set_status("Consultando " + active_provider + "...")
 
 
 func _on_request_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 	send_button.disabled = false
+	provider_select.disabled = false
+	model_select.disabled = false
 	var body_text := body.get_string_from_utf8()
 	if result != HTTPRequest.RESULT_SUCCESS:
 		_set_status("Error de conexión. Código: " + str(result))
