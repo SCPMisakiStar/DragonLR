@@ -154,7 +154,7 @@ func _send_prompt() -> void:
 	if not context_text.is_empty():
 		full_prompt += "\n\nContexto de la escena:\n" + context_text
 
-	var system_text := """Eres DragonLR AI, un asistente experto en Godot 4.3. Responde SIEMPRE con un único objeto JSON válido, sin Markdown ni bloques de código, con esta forma:
+	var system_text := """Eres DragonLR AI, un asistente experto en Godot 4.8. Responde SIEMPRE con un único objeto JSON válido, sin Markdown ni bloques de código, con esta forma:
 {"message":"explicación breve en español","operations":[]}
 Si el usuario solo pregunta o pide explicación, deja operations vacío.
 Puedes proponer únicamente estas operaciones:
