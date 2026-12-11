@@ -365,12 +365,14 @@ static void team_capsule(ImDrawList *dl, const Spr &sp, float fraction, bool def
 // A reusable golden edge shimmer. It breathes continuously; it does not depend on a gauge or a trigger.
 static void gold_edge_glow(ImDrawList *dl, const ImVec2 *shape, int count, double now, float u) {
     const float pulse = 0.5f + 0.5f * sinf((float)(now * 5.0265482));
-    const float strength = 0.55f + 0.45f * pulse;
-    for (int layer = 8; layer >= 1; layer--) {
-        const float thickness = (0.8f + 0.55f * (float)layer + 0.7f * pulse) * u;
-        const int alpha = (int)(2.0f + 3.2f * strength);
-        dl->AddPolyline(shape, count, IM_COL32(255, 205, 60, alpha), ImDrawFlags_Closed, thickness);
+    // Broad translucent layers create the outward halo; a brighter line keeps the edge visible.
+    for (int layer = 7; layer >= 1; layer--) {
+        const float thickness = (1.0f + 0.85f * (float)layer + 0.9f * pulse) * u;
+        const int alpha = (int)(7.0f + 2.0f * (float)layer + 5.0f * pulse);
+        dl->AddPolyline(shape, count, IM_COL32(255, 190, 45, alpha), ImDrawFlags_Closed, thickness);
     }
+    const int coreAlpha = (int)(125.0f + 65.0f * pulse);
+    dl->AddPolyline(shape, count, IM_COL32(255, 215, 105, coreAlpha), ImDrawFlags_Closed, 1.25f * u);
 }
 
 // One character diamond: a dark ground and the portrait (clipped to a diamond that covers the frame's opening; the ring hides
@@ -409,8 +411,9 @@ static void team_slot(ImDrawList *dl, const FpSide &side, int memberIndex, ImVec
         sp.P(kDiaSilX - kDiaSilW * 0.5f, kDiaSilY),
         sp.P(kDiaSilX, kDiaSilY - kDiaSilW * 0.5f)
     };
-    gold_edge_glow(dl, diamondEdge, 4, ImGui::GetTime(), u);
     art_image(dl, sTexDiamond, sp.P(0.0f, 0.0f), sp.P(kDiaTex, kDiaTex));
+    // Draw the glow last so the diamond texture cannot cover it.
+    gold_edge_glow(dl, diamondEdge, 4, ImGui::GetTime(), u);
 }
 
 static void draw_team_selector(ImDrawList *dl, const FpState &state, float x, float y, float w, float u, bool swap) {
