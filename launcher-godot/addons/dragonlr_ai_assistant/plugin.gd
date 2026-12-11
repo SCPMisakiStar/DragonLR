@@ -40,6 +40,7 @@ var pending_file_operations: Array[Dictionary] = []
 var project_agent
 var web_research
 var web_search_check: CheckBox
+var history_dialog: FileDialog
 var _pending_user_prompt := ""
 var _loading_settings := false
 var _window_dragging := false
@@ -215,6 +216,17 @@ func _build_window() -> void:
 	clear_chat_button.text = "Nueva conversación · archivar la actual"
 	clear_chat_button.pressed.connect(_clear_chat)
 	layout.add_child(clear_chat_button)
+	var history_button := Button.new()
+	history_button.text = "Abrir historial guardado"
+	history_button.pressed.connect(_open_history_dialog)
+	layout.add_child(history_button)
+	history_dialog = FileDialog.new()
+	history_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	history_dialog.access = FileDialog.ACCESS_USERDATA
+	history_dialog.current_dir = "user://DragonLR_AI/chats"
+	history_dialog.add_filter("*.json ; Conversaciones guardadas")
+	history_dialog.file_selected.connect(_load_archived_chat)
+	assistant_window.add_child(history_dialog)
 	var undo_files_button := Button.new()
 	undo_files_button.text = "Deshacer último lote de archivos"
 	undo_files_button.pressed.connect(_undo_last_file_batch)
@@ -351,12 +363,39 @@ func _load_chat_history() -> void:
 			_append_chat_message("Tú" if clean_turn.role == "user" else "DragonLR AI", clean_turn.content)
 
 
+
+func _open_history_dialog() -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://DragonLR_AI/chats"))
+	history_dialog.popup_centered(Vector2i(720, 520))
+
+
+func _load_archived_chat(path: String) -> void:
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		_set_status("No se pudo abrir el historial seleccionado.")
+		return
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	if not parsed is Array:
+		_set_status("El archivo seleccionado no contiene una conversación válida.")
+		return
+	_archive_current_chat()
+	chat_history.clear()
+	response_output.clear()
+	for turn in parsed:
+		if turn is Dictionary and str(turn.get("role", "")) in ["user", "assistant"]:
+			var clean_turn := {"role": str(turn.get("role", "")), "content": str(turn.get("content", ""))}
+			chat_history.append(clean_turn)
+			_append_chat_message("Tú" if clean_turn.role == "user" else "DragonLR AI", clean_turn.content)
+	_save_chat_history()
+	_set_status("Conversación archivada cargada.")
+
+
 func _archive_current_chat() -> void:
 	if chat_history.is_empty():
 		return
 	var archive_dir := "user://DragonLR_AI/chats"
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(archive_dir))
-	var stamp := Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_")
+	var stamp := Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_") + "_" + str(Time.get_ticks_usec())
 	var archive := FileAccess.open(archive_dir.path_join("chat-" + stamp + ".json"), FileAccess.WRITE)
 	if archive != null:
 		archive.store_string(JSON.stringify(chat_history, "\t"))
@@ -552,13 +591,17 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
 	model_select.disabled = false
 	var body_text := body.get_string_from_utf8()
 	if result != HTTPRequest.RESULT_SUCCESS:
-		_set_status("Error de conexión. Código: " + str(result))
-		response_output.text = body_text
+		var error_text := "Error de conexión. Código: " + str(result)
+		_set_status(error_text)
+		_append_chat_message("Sistema", error_text)
+		_save_chat_history()
 		return
 	var parsed: Variant = JSON.parse_string(body_text)
 	if response_code < 200 or response_code >= 300:
-		_set_status(active_provider + " devolvió HTTP " + str(response_code) + ".")
-		response_output.text = _extract_api_error(parsed, body_text)
+		var error_text := active_provider + " devolvió HTTP " + str(response_code) + ": " + _extract_api_error(parsed, body_text)
+		_set_status(error_text)
+		_append_chat_message("Sistema", error_text)
+		_save_chat_history()
 		return
 	if not parsed is Dictionary:
 		_set_status("La respuesta del proveedor no tiene un formato válido.")
