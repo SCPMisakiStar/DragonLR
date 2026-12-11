@@ -1446,6 +1446,20 @@ static int opt_setting(const char *name, const char *env) {
     return getenv(env) != NULL && atoi(getenv(env)) != 0;
 #endif
 }
+/* Experimental, off by default (setting gpu_date_share, Ajustes > Rendimiento): one copy of the alpha bytes per target and
+   frame for the runs of draws that test them (TEST.DATE), not one per run. The copy of every run ends the render pass,
+   and on a Mali a fight frame's ~14 of them cost ~12 ms (gpu-lab-nodate). A later run then reads the bytes as they were
+   at the first copy, not as the draws between had left them: the stage layers that test them can differ in places. */
+static int date_share_on(void) {
+    static int on = -1;
+#ifdef BT3_ANDROID
+    extern int Port_Setting(const char *name, int def);
+    if (on < 0) { on = (getenv("BT3_DATE_SHARE") != NULL ? atoi(getenv("BT3_DATE_SHARE")) : Port_Setting("gpu_date_share", 0)) != 0; }
+#else
+    if (on < 0) { on = getenv("BT3_DATE_SHARE") != NULL && atoi(getenv("BT3_DATE_SHARE")) != 0; }
+#endif
+    return on;
+}
 static int clear_area_on(void) {
     static int on = -1;
     if (on < 0) { on = opt_setting("gpu_clear_area", "BT3_GPU_CLEAR_AREA"); }
@@ -2263,7 +2277,7 @@ static void vk_frame_end(void) {
             SDL_GPUCopyPass *cp;
             SDL_GPUTextureLocation from, to;
             int rx, ry, rw, rh;
-            if (pass_merge_on() && gsTargets[d->target].cleared && d->target < MAX_TARGETS && dateTgt == d->target && !auxDirty[d->target] &&
+            if (pass_merge_on() && gsTargets[d->target].cleared && d->target < MAX_TARGETS && dateTgt == d->target && (!auxDirty[d->target] || date_share_on()) &&
                 GsDraw_DateRegion(n, &rx, &ry, &rw, &rh) && rx >= dateRect[0] && ry >= dateRect[1] &&
                 rx + rw <= dateRect[2] && ry + rh <= dateRect[3]) {
                 sDateSkipped++;
