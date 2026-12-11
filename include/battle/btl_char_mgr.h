@@ -210,6 +210,7 @@ void BtlChar_CopyMemberAbility(BtlMgrChr *chr, s32 idx);
 void BtlChar_CopyAllAbility(BtlMgrChr *chr);
 void BtlChar_Reset(BtlMgrChr *chr);
 void BtlChar_OnModelLoaded(BtlMgrChr *chr);
+s32 BtlChar_SaveBodySwapTechniques(BtlMgrChr *chr);
 void BtlChar_OnStageLoaded(BtlMgrChr *chr);
 void BtlChar_ResetRound(BtlMgrChr *chr);
 void BtlChar_ResetObjWork(BtlMgrChr *chr);
