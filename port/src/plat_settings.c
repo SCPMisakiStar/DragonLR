@@ -156,3 +156,12 @@ void Port_SettingsWrite(void) {
 int Port_GameplayModern(void) {
     return Port_Setting("gameplay_modern", 0) != 0;
 }
+
+/* The selected control profile only applies while modern gameplay is enabled. */
+int Port_GameplayModernControls(void) {
+    return Port_GameplayModern() && Port_Setting("gameplay_controls", 1) != 0;
+}
+
+int Port_GameplayClassicControls(void) {
+    return Port_GameplayModern() && Port_Setting("gameplay_controls", 1) == 0;
+}
