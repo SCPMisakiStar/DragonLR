@@ -44,22 +44,22 @@ int main() {
     assert(rows[4].kind == KIND_ULTIMATE && rows[4].button == BTN_R1 && rows[4].dir == DIR_NONE);
     f.moves[4].name[0] = 0; assert(rows_of(f, rows) == 4); f = fighter();
 
-    // ---- the layout (left, S = 1, fully in, W = 796): first row. y0 = 448 - 16 - 5*31 = 277, x = 16 + 12 + 24 = 52
+    // ---- the layout: Changes header at y=277; first technique row one normal 31px step below it (y=308).
     Rec L; list(L, f, true, 1.0f, 1.0f, 796.0f, true);
     const Rec::Poly &edge = L.polys[0], &in = L.polys[1];
-    float e[8] = {61, 275, 257, 275, 246, 300, 50, 300};
+    float e[8] = {61, 306, 257, 306, 246, 331, 50, 331};
     for (int i = 0; i < 8; i++) assert(near(edge.p[i], e[i]));
     assert(edge.c == PLATE_EDGE && in.c == PLATE);
-    float g[8] = {62, 277, 254, 277, 244, 298, 52, 298};
+    float g[8] = {62, 308, 254, 308, 244, 329, 52, 329};
     for (int i = 0; i < 8; i++) assert(near(in.p[i], g[i]));
-    assert(L.texts[0].s == "Skill A" && near(L.texts[0].x, 66) && near(L.texts[0].y, 280) && near(L.texts[0].size, 13) && near(L.texts[0].fit, 160) && L.texts[0].align == ALIGN_LEFT);
-    assert(L.texts[1].s == "1" && near(L.texts[1].x, 235) && near(L.texts[1].y, 273) && near(L.texts[1].size, 24) && L.texts[1].ol == DIGIT_OUTLINE && near(L.texts[1].lean, 0.12f));
+    assert(L.texts[0].s == "Skill A" && near(L.texts[0].x, 66) && near(L.texts[0].y, 311) && near(L.texts[0].size, 13) && near(L.texts[0].fit, 160) && L.texts[0].align == ALIGN_LEFT);
+    assert(L.texts[1].s == "1" && near(L.texts[1].x, 235) && near(L.texts[1].y, 304) && near(L.texts[1].size, 24) && L.texts[1].ol == DIGIT_OUTLINE && near(L.texts[1].lean, 0.12f));
     Rec R; list(R, f, false, 1.0f, 1.0f, 796.0f, true);
     assert(near(R.polys[0].p[0], 796 - 61) && near(R.polys[1].p[6], 796 - 52) && R.texts[0].align == ALIGN_RIGHT && near(R.texts[0].x, 796 - 66));
     Rec H; list(H, f, true, 0.5f, 1.0f, 796.0f, true);
     assert(near(H.polys[0].p[0], 61 - 105));
     Rec B; list(B, f, true, 1.0f, 1.5f, 796.0f, true);
-    assert(near(B.polys[0].p[1], 448 - 16 - 5 * 46.5f - 3));
+    assert(near(B.polys[0].p[1], 448 - 16 - 6 * 46.5f + 46.5f - 3));
     // ki 50000: Special A (usable) 1 bar, 1 lit; the rows that cannot be paid for use the muted colours (the segments' too)
     assert(count(L, KI_ON) == 1 && count(L, KI_OFF) == 0 && count(L, muted(KI_OFF)) == 3 + 5);
     assert(L.pills == 2 && count(L, muted(ULTIMATE_EDGE)) == 1 && count(L, ULTIMATE_EDGE) == 0); // Changes: L1 + R1
@@ -177,7 +177,7 @@ int main() {
     {
         FpSide f5 = fighter(); f5.ki = 100000;
         Rec A, Bq; list(A, f5, true, 1.0f, 1.0f, 796.0f, true, 0.0f, 3.0f, 0); list(Bq, f5, true, 1.0f, 1.0f, 796.0f, true, 1.0f, 3.0f, 0);
-        const float yu = 448 - 16 - 5 * 31 + 4 * 31; // the Ultimate row's top
+        const float yu = 448 - 16 - 6 * 31 + 31 + 4 * 31; // header + four technique rows above the Ultimate
         auto above = [&](const Rec &r) { std::vector<Rec::Poly> v; for (auto &q : r.polys) { bool all = true; for (size_t i = 1; i < q.p.size(); i += 2) all = all && q.p[i] < yu - 3; if (all) v.push_back(q); } return v; };
         auto va = above(A), vb = above(Bq);
         assert(va.size() > 10 && va.size() == vb.size());
