@@ -205,10 +205,12 @@ func apply_operations(items: Array[Dictionary]) -> Dictionary:
 				var destination: String = item.destination
 				var destination_dir := destination.get_base_dir()
 				result = DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(destination_dir))
+				if result == ERR_ALREADY_EXISTS:
+					result = OK
 				if result == OK:
 					result = DirAccess.rename_absolute(ProjectSettings.globalize_path(path), ProjectSettings.globalize_path(destination))
 			"create_directory":
-				result = DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(path))
+				result = OK if bool(item.existed) else DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(path))
 		if result != OK:
 			if not backup_path.is_empty():
 				_restore_backup(path, backup_path)
