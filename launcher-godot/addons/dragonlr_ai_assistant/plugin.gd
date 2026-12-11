@@ -41,6 +41,7 @@ var project_agent
 var web_research
 var web_search_check: CheckBox
 var _pending_user_prompt := ""
+var _loading_settings := false
 var _window_dragging := false
 
 
@@ -301,12 +302,14 @@ func _save_persistent_state() -> void:
 func _load_persistent_state() -> void:
 	var config := ConfigFile.new()
 	if config.load(SETTINGS_PATH) == OK:
-		active_provider = str(config.get_value("ai", "provider", "Gemini"))
+		var saved_provider := str(config.get_value("ai", "provider", "Gemini"))
+		_loading_settings = true
+		active_provider = "Gemini"
 		var saved_keys: Variant = config.get_value("ai", "provider_keys", {})
 		if saved_keys is Dictionary:
 			for key in saved_keys:
 				provider_keys[str(key)] = str(saved_keys[key])
-		var provider_index := 0 if active_provider == "Gemini" else 1
+		var provider_index := 0 if saved_provider == "Gemini" else 1
 		provider_select.select(provider_index)
 		_on_provider_selected(provider_index)
 		var saved_model := str(config.get_value("ai", "model", ""))
@@ -316,6 +319,7 @@ func _load_persistent_state() -> void:
 				break
 		api_key_input.text = str(provider_keys[active_provider])
 		web_search_check.button_pressed = bool(config.get_value("ai", "web_search_enabled", false))
+		_loading_settings = false
 	_load_chat_history()
 	_save_persistent_state()
 
@@ -386,7 +390,7 @@ func _clear_chat() -> void:
 
 
 func _on_provider_selected(index: int) -> void:
-	if api_key_input != null:
+	if api_key_input != null and not _loading_settings:
 		provider_keys[active_provider] = api_key_input.text
 	model_select.clear()
 	if index == 0:
