@@ -32,13 +32,14 @@ inline unsigned muted(unsigned colour) {
 const float HUD_H = 448.0f;
 
 enum { KIND_SKILL, KIND_SPECIAL, KIND_ULTIMATE };
-enum { BTN_CIRCLE, BTN_TRIANGLE, BTN_R1 };
+enum { BTN_CIRCLE, BTN_TRIANGLE, BTN_R1, BTN_SQUARE, BTN_L1, BTN_STICK_R };
+enum { ART_SQUARE, ART_CIRCLE, ART_TRIANGLE };
 enum { DIR_NONE, DIR_UP, DIR_DOWN };
 enum { ALIGN_LEFT, ALIGN_CENTER, ALIGN_RIGHT };
 
 struct Row {
     const char *name;
-    int kind, button, dir;
+    int kind, button, dir, slot;
     int cost;
     bool usable;
 };
@@ -57,6 +58,7 @@ inline int rows_of(const FpSide &f, Row *out) {
         }
         Row &r = out[n++];
         r.name = m.name;
+        r.slot = k;
         r.kind = kind[k];
         r.button = button[k];
         r.dir = dir[k];
@@ -390,19 +392,39 @@ void plate(Sink &s, bool left, float W, float x, float y, float w, float h, floa
     s.poly(p, 4, colour);
 }
 
-/* A button icon (the Lua's `icon`): a grey disc with a ring and a mark, or the left stick with an arrow; R1 is a
-   grey pill with its name. (cx, cy) is already mirrored. */
+/* Modern button art uses the same PNGs as the TBO controls. L1 is the classic pill;
+   the right stick keeps the same circular control language, with its direction made explicit. */
 template <class Sink>
 void icon(Sink &s, float cx, float cy, float r, int what, int dir, bool usable) {
-    const unsigned icon = usable ? ICON : muted(ICON);
+    const unsigned fill = usable ? ICON : muted(ICON);
     const unsigned ring = usable ? ICON_RING : muted(ICON_RING);
     const unsigned mark = usable ? ICON_MARK : muted(ICON_MARK);
+    if (what == BTN_L1) {
+        s.pill(cx, cy, r * 2.7f, r * 1.8f, fill, ring, 1.0f);
+        s.text(cx, cy - r * 0.5f, "L1", mark, r * 1.05f, ALIGN_CENTER, 0.0f, 0, 0.0f);
+        return;
+    }
+    if (what == BTN_STICK_R) {
+        s.disc(cx, cy, r, fill);
+        s.circle(cx, cy, r, ring, 1.0f);
+        s.text(cx, cy - r * 0.20f, "R", mark, r * 1.0f, ALIGN_CENTER, 0.0f, 0, 0.0f);
+        const float ay = dir == DIR_UP ? cy - r * 1.05f : cy + r * 1.05f;
+        const float tip = dir == DIR_UP ? ay - r * 0.42f : ay + r * 0.42f;
+        const float p[6] = {cx - r * 0.40f, ay, cx + r * 0.40f, ay, cx, tip};
+        s.poly(p, 3, mark);
+        return;
+    }
+    if (what == BTN_SQUARE || what == BTN_CIRCLE || what == BTN_TRIANGLE) {
+        s.image(what == BTN_SQUARE ? ART_SQUARE : what == BTN_CIRCLE ? ART_CIRCLE : ART_TRIANGLE,
+                cx - r, cy - r, cx + r, cy + r, usable);
+        return;
+    }
     if (what == BTN_R1) {
-        s.pill(cx, cy, r * 2.7f, r * 1.8f, icon, ring, 1.0f);
+        s.pill(cx, cy, r * 2.7f, r * 1.8f, fill, ring, 1.0f);
         s.text(cx, cy - r * 0.5f, "R1", mark, r * 1.05f, ALIGN_CENTER, 0.0f, 0, 0.0f);
         return;
     }
-    s.disc(cx, cy, r, icon);
+    s.disc(cx, cy, r, fill);
     s.circle(cx, cy, r, ring, 1.0f);
     if (what == BTN_CIRCLE) {
         s.circle(cx, cy, r * 0.45f, mark, 1.6f);
@@ -410,7 +432,7 @@ void icon(Sink &s, float cx, float cy, float r, int what, int dir, bool usable) 
         const float a = r * 0.5f;
         const float p[6] = {cx, cy - a, cx - a, cy + a * 0.75f, cx + a, cy + a * 0.75f};
         s.path(p, 3, mark, 1.6f, true);
-    } else { /* the left stick, with an arrow before it */
+    } else {
         s.text(cx, cy - r * 0.55f, "L", mark, r * 1.1f, ALIGN_CENTER, 0.0f, 0, 0.0f);
         const float ay = dir == DIR_UP ? cy - r * 1.1f : cy + r * 1.1f;
         const float tip = dir == DIR_UP ? ay - r * 0.35f : ay + r * 0.35f;
@@ -424,7 +446,7 @@ void icon(Sink &s, float cx, float cy, float r, int what, int dir, bool usable) 
    the same at any fx). Sink needs, besides poly/path/circle/disc/pill/text: mesh, clip, unclip. */
 template <class Sink>
 void list(Sink &s, const FpSide &f, bool left, float t, float sc, float W, bool buttons, float fx = 0.0f,
-          float time = 0.0f, int side = 0, const FlameStyle *style = 0) {
+          float time = 0.0f, int side = 0, const FlameStyle *style = 0, bool modernControls = false) {
     Row rows[FP_MOVES];
     const int n = rows_of(f, rows);
     #define SP_X(v) (left ? (v) : W - (v))
@@ -496,16 +518,24 @@ void list(Sink &s, const FpSide &f, bool left, float t, float sc, float W, bool 
              s.text(SP_X(x + 183.0f * sc), y - 4.0f * sc, num, m.usable ? TEXT : TEXT_OFF, 24.0f * sc, ALIGN_CENTER, 0.0f,
                    m.usable ? DIGIT_OUTLINE : muted(DIGIT_OUTLINE), 0.12f);
         }
-        if (buttons) { /* the button, and the stick's direction before it */
-            const float bx = x - 13.0f * sc;
-            if (m.kind == KIND_ULTIMATE) {
-                /* Keep BTN_R1 in the move data: its icon can be repositioned independently later. */
-                icon(s, SP_X(bx), y + 10.5f * sc, 9.5f * sc, BTN_TRIANGLE, DIR_NONE, m.usable);
-                icon(s, SP_X(bx - 23.0f * sc), y + 10.5f * sc, 9.5f * sc, -1, DIR_DOWN, m.usable);
+        if (buttons) {
+            const float bx = x - 13.0f * sc, by = y + 10.5f * sc, ir = 9.5f * sc;
+            if (modernControls) {
+                /* Match the Modern profile exactly: L1 + R↑ / R↓ for skills;
+                   L1 + Triangle / Square / Circle for Blast 1 / Blast 2 / Ultimate. */
+                icon(s, SP_X(bx - 23.0f * sc), by, ir, BTN_L1, DIR_NONE, m.usable);
+                const int command = m.slot == 0 ? BTN_STICK_R : m.slot == 1 ? BTN_STICK_R :
+                                    m.slot == 2 ? BTN_TRIANGLE : m.slot == 3 ? BTN_SQUARE : BTN_CIRCLE;
+                const int direction = m.slot == 0 ? DIR_UP : m.slot == 1 ? DIR_DOWN : DIR_NONE;
+                icon(s, SP_X(bx), by, ir, command, direction, m.usable);
+            } else if (m.kind == KIND_ULTIMATE) {
+                /* Classic profile: preserve the existing icon treatment. */
+                icon(s, SP_X(bx), by, ir, BTN_TRIANGLE, DIR_NONE, m.usable);
+                icon(s, SP_X(bx - 23.0f * sc), by, ir, -1, DIR_DOWN, m.usable);
             } else {
-                icon(s, SP_X(bx), y + 10.5f * sc, 9.5f * sc, m.button, DIR_NONE, m.usable);
+                icon(s, SP_X(bx), by, ir, m.button, DIR_NONE, m.usable);
                 if (m.dir != DIR_NONE) {
-                    icon(s, SP_X(bx - 23.0f * sc), y + 10.5f * sc, 9.5f * sc, -1, m.dir, m.usable);
+                    icon(s, SP_X(bx - 23.0f * sc), by, ir, -1, m.dir, m.usable);
                 }
             }
         }
