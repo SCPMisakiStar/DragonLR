@@ -2643,8 +2643,8 @@ static void vk_frame_end(void) {
             int layer = d->vu == 1 ? (int)gsVuUni[d->uniform].misc[3] : -1;
             int fighter = d->vu == 3 || (d->vu == 1 && (layer == 0 || layer == 1 || layer == 2 || layer == 5 || layer == 6));
             const ModsLook *look = Mods_Look();
-            float extra2 = (float)(fighter ? look->character_contrast : look->stage_contrast) / 100.0f;
-            float extra3 = (float)(fighter ? look->character_saturation : look->stage_saturation) / 100.0f;
+            float extra2 = d->grade ? (float)(fighter ? look->character_contrast : look->stage_contrast) / 100.0f : 1.0f;
+            float extra3 = d->grade ? (float)(fighter ? look->character_saturation : look->stage_saturation) / 100.0f : 1.0f;
             int same = haveFu && memcmp(d->mode, lastFu.mode, sizeof(d->mode)) == 0 &&
                        memcmp(d->misc, lastFu.misc, sizeof(d->misc)) == 0 &&
                        memcmp(d->rect, lastFu.rect, sizeof(d->rect)) == 0 &&
