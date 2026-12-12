@@ -555,4 +555,10 @@ void EftKiObj_Init(EftRTask *task, EftRArg *arg);
 void EftKiObj_Term(EftRTask *task);
 void EftKiObj_Update(EftRTask *task);
 
+/* Visual-debug controls for isolated battle energy effects. */
+void EftCharge_DebugSize(s32 size);
+void EftBlastCharge_DebugSize(s32 size);
+void EftEnergyAttack_DebugSize(s32 size);
+extern volatile s32 sEnergyAttackDebugSize;
+
 #endif
