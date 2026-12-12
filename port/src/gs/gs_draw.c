@@ -858,7 +858,11 @@ static void light_add(float x0, float y0, float x1, float y1, float z, float r, 
 /* The ramp `px` (w x h, GS RGBA) redrawn at `sharp` (1..100) into a new picture 256 wide: *ow, *oh. NULL: left as
    it is. */
 static uint32_t *toon_sharpen(const uint32_t *px, uint32_t w, uint32_t h, const ModsLook *look, uint32_t *ow, uint32_t *oh) {
-    static const float kCool[3] = {0.84f, 0.84f, 1.10f};
+    const float kCool[3] = {
+        fminf(150.0f, fmaxf(0.0f, (float)look->toon_shadow_r)) / 100.0f,
+        fminf(150.0f, fmaxf(0.0f, (float)look->toon_shadow_g)) / 100.0f,
+        fminf(150.0f, fmaxf(0.0f, (float)look->toon_shadow_b)) / 100.0f
+    };
     const uint32_t W = w < 256 ? 256 : w;
     uint32_t *out = (uint32_t *)malloc((size_t)W * h * 4), x, y;
     const float k = look->shading / 100.0f;
@@ -1637,7 +1641,10 @@ static GsTex texture_get(int ctx) {
                         ((uint32_t)(toonLook->toon_cool & 127) << 13) |
                         ((uint32_t)(toonLook->toon_lit & 255) << 20) ^
                         ((uint32_t)(toonLook->toon_cut & 127) * 0x27D4EB2Du) ^
-                        ((uint32_t)(toonLook->toon_brightness & 255) * 0x165667B1u);
+                        ((uint32_t)(toonLook->toon_brightness & 255) * 0x165667B1u) ^
+                        ((uint32_t)(toonLook->toon_shadow_r & 255) * 0xD3A2646Cu) ^
+                        ((uint32_t)(toonLook->toon_shadow_g & 255) * 0xFD7046C5u) ^
+                        ((uint32_t)(toonLook->toon_shadow_b & 255) * 0xB55A4F09u);
         gen ^= 0x70017000u + (uint32_t)toonSharp * 0x9E3779B1u + tune * 0x85EBCA6Bu;
     }
     if (sTexPackOn && TexPack_Count() != 0) {
