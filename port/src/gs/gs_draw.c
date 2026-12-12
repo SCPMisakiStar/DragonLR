@@ -52,6 +52,7 @@ extern int gPortMenuMode;       /* headless.c: the menus are running */
 extern int Port_MenusWide(void); /* plat_stub.c: the menu layout "Widescreen" */
 extern int Port_PageAspectMilli(void); /* plat_stub.c: the shape of the page shown now (4:3 in the menus if asked for) */
 extern int gPortMusicPercent, gPortSePercent, gPortVoicePercent, gPortStagePercent;
+static uint32_t sHudStartedFrame = ~0u; /* image grading ends at the game's HUD-begins marker (0x70) */
 
 /* One coherent environment snapshot per emulated frame. The lock is not taken for every primitive. */
 static PortEnvironmentState sEnvironmentFrameState;
@@ -441,6 +442,7 @@ static void environment_particles_append(void) {
             }
             memset(&particleDraws[i], 0, sizeof(particleDraws[i]));
             particleDraws[i].vu = 2;
+            particleDraws[i].grade = sHudStartedFrame != gGsFrame;
             particleDraws[i].uniform = (int)gsVuUniCount + i;
             particleDraws[i].first = firstIndex;
             particleDraws[i].count = gsVuIdxCount - firstIndex;
@@ -472,6 +474,7 @@ static void environment_particles_append(void) {
             }
             memset(&glassDraws[i], 0, sizeof(glassDraws[i]));
             glassDraws[i].vu = 2;
+            glassDraws[i].grade = sHudStartedFrame != gGsFrame;
             glassDraws[i].uniform = (int)gsVuUniCount + (particleCount > 0 ? viewCount : 0) + i;
             glassDraws[i].first = firstIndex;
             glassDraws[i].count = gsVuIdxCount - firstIndex;
@@ -572,7 +575,6 @@ void Gs_HoldFrame(void) {
 }
 static int sSmooth2d = 1; /* the setting "2D filtering" (smooth_2d; BT3_2D_SMOOTH=0/1 wins): 1 smooth */
 static int sWholeFrame; /* the draw being set up shows a frame the game read back (the cross-fade) */
-static uint32_t sHudStartedFrame = ~0u; /* image grading ends at the game's HUD-begins marker (0x70) */
 
 /* The one window both back ends share: shape (aspect), full screen and display are the renderer's, not a
    back end's, so the settings window and F11 work the same whichever back end is running. */
@@ -1239,7 +1241,7 @@ static void environment_ground_ripples_append(void) {
                 }
             }
             memset(&draws[drawCount],0,sizeof(draws[drawCount]));
-            draws[drawCount].vu=2; draws[drawCount].uniform=(int)gsVuUniCount+drawCount;
+            draws[drawCount].vu=2; draws[drawCount].grade=sHudStartedFrame != gGsFrame; draws[drawCount].uniform=(int)gsVuUniCount+drawCount;
             draws[drawCount].first=first; draws[drawCount].count=gsVuIdxCount-first;
             draws[drawCount].target=views[i].target; draws[drawCount].tex=sEnvRippleTexture;
             draws[drawCount].sampler=1; draws[drawCount].pipeline=pipeline;
