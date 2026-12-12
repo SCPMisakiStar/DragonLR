@@ -2005,6 +2005,8 @@ public class LauncherActivity extends Activity {
             addEngineToggle(content, "Salto de fotogramas", "frame_skip", 1);
             addEngineChoice(content, "Renderizador", "gpu_api", 0,
                     new int[] {0, 1}, new String[] {"Vulkan (recomendado)", "OpenGL ES"});
+            addEngineToggle(content, "Rasterizer Depth (experimental)", "gpu_raster_depth", 0);
+            addSettingNote(content, "Solo funciona con Vulkan; con OpenGL ES permanece visible, pero no tiene efecto. Usa la profundidad generada por el rasterizador para permitir el descarte temprano de píxeles ocultos. Puede alterar superficies coplanares, sombras, agua o decals. Desactivado por defecto y requiere reiniciar el juego. Si notas cambios visuales, desactívalo.");
             addEngineChoice(content, "Hilo de renderizado", "render_thread", 1,
                     new int[] {1, 0}, new String[] {"Activado (recomendado)", "Desactivado"});
             addSettingNote(content, "En Vulkan y equipos con más de 2 núcleos lógicos, separa el envío gráfico del hilo del juego para solapar trabajo de CPU. Requiere reiniciar. OpenGL y equipos de 2 núcleos o menos lo desactivan automáticamente.");
