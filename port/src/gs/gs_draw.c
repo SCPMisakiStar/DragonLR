@@ -3611,11 +3611,6 @@ int GsGpu_Init(void) {
     } else {
         int savedQuarterScale = Port_Setting("scale_q", 0);
         gsScale = savedQuarterScale != 0 ? savedQuarterScale : Port_Setting("scale", 1) * 4;
-        /* Optional quality/performance compromise: cap the saved scale at 0.75x.
-           Keep the user's original resolution setting untouched for instant rollback. */
-        if (Port_Setting("combat_perf_mode", 0) != 0 && gsScale > 3) {
-            gsScale = 3;
-        }
     }
     gsScale = gsScale < 1 ? 1 : gsScale > 32 ? 32 : gsScale;
     gsPendingScale = 0;
