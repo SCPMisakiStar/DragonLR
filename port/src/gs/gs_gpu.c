@@ -1801,6 +1801,7 @@ static void vk_frame_end(void) {
     int cur = -1, best = -1, bound = -1, i;
     bool acquired;
     uint64_t sEndT[6]; /* (the end of the frame in parts; [5]: the driver has it) */
+    uint64_t presentFlushNs = 0, swapchainAcquireNs = 0, waitMark;
     uint64_t uploadDetail[14] = {0}, uploadMark = 0;
     static int uploadTiming = -1;
     uint32_t uploadBytes = 0;
@@ -2804,8 +2805,12 @@ static void vk_frame_end(void) {
         best = i;
     }
     sEndT[2] = gpu_now();
+    waitMark = gpu_now();
     present_flush(); /* the frame before is submitted before this frame asks for its swapchain image (SDL pairs them by count) */
+    presentFlushNs = gpu_now() - waitMark;
+    waitMark = gpu_now();
     acquired = SDL_WaitAndAcquireGPUSwapchainTexture(cmd, sWindow, &swap, &sw, &sh);
+    swapchainAcquireNs = gpu_now() - waitMark;
     sEndT[3] = gpu_now();
     if (acquired && swap != NULL && best >= 0 && gsTargets[best].cleared) {
         SDL_GPUBlitInfo bl;
@@ -3023,10 +3028,11 @@ static void vk_frame_end(void) {
             if (report) {
                 uint64_t walk = sEndT[0] > gDrawStartNs ? sEndT[0] - gDrawStartNs : 0;
                 fprintf(stderr, "draw: frame %u: %.1f ms: the list %.1f (of it vertex programs %.1f, pictures into GS memory %.1f, texture lookups %.1f, %u new textures decoded %.1f, pipelines made %.1f), "
-                                "uploads %.1f, issuing the draws %.1f, waiting for the screen's buffer %.1f, showing %.1f, handing over %.1f; "
+                                "uploads %.1f, issuing the draws %.1f, waiting for previous present %.1f, acquiring screen buffer %.1f, showing %.1f, handing over %.1f; "
                                 "images made %u (%.1f ms) and %u spares taken, released %u, uploaded %u KB\n",
                         gGsFrame, (double)total / 1e6, (double)walk / 1e6, (double)gDrawVuNs / 1e6, (double)gDrawXferNs / 1e6, (double)gDrawLookNs / 1e6, gDrawNewTex, (double)gDrawTexNs / 1e6, (double)gDrawPipeNs / 1e6,
-                        (double)(sEndT[1] - sEndT[0]) / 1e6, (double)(sEndT[2] - sEndT[1]) / 1e6, (double)(sEndT[3] - sEndT[2]) / 1e6,
+                        (double)(sEndT[1] - sEndT[0]) / 1e6, (double)(sEndT[2] - sEndT[1]) / 1e6,
+                         (double)presentFlushNs / 1e6, (double)swapchainAcquireNs / 1e6,
                         (double)(sEndT[4] - sEndT[3]) / 1e6, (double)(sEndT[5] - sEndT[4]) / 1e6, gDrawImgMade, (double)gDrawImgNs / 1e6, gDrawImgPooled, gDrawImgFreed,
                         (unsigned)(gDrawUpBytes / 1024));
                 fprintf(stderr, "draw-vu: frame %u: VU0 draw_state %.2f ms (of VU programs %.2f ms); %u state calls, %u merged into previous draw; %u total draws, %u indices, %u uniform blocks\n",
