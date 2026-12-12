@@ -148,7 +148,13 @@ typedef struct GsToonDiag {
     float min_luma, max_luma;
     int status; /* 0: no sample, 1: processed, 2: texture replacement, 3: menu text, 4: no decoded pixels */
 } GsToonDiag;
+#ifdef __cplusplus
+extern "C" {
+#endif
 void GsDraw_ToonDiag(GsToonDiag *out);
+#ifdef __cplusplus
+}
+#endif
 
 /* The colour write mask FRAME.FBMSK turns into, in the bit values every back end's masks use (R=1, G=2,
    B=4, A=8: the SDL_GPU_COLORCOMPONENT_* values, and the same bits behind GL's glColorMask). */
