@@ -539,6 +539,10 @@ static bool sLookOverride;
 static ModsLook sLookUi = {0, 0, 0, 0, 0, 0, 0xFFECD6FFu, 38, 24, 100, 112};
 
 bool ModsUi_LookPanelOpen(void) { return sLookPanelOpen; }
+bool ModsUi_LookPanelAvailable(void) {
+    static FpState state;
+    return gUiPresentW > 0 && gUiPresentH > 0 && PortPanels_Read(&state) && state.battle && state.gauges;
+}
 void ModsUi_LookPanelToggle(void) {
     sLookPanelOpen = !sLookPanelOpen;
     if (sLookPanelOpen && !sLookPanelReady) {
@@ -556,8 +560,7 @@ static bool look_slider(const char *label, int *value, int min, int max) {
 }
 
 void ModsUi_LookPanelDraw(void) {
-    static FpState panelFight;
-    if (gUiPresentW <= 0 || gUiPresentH <= 0 || !PortPanels_Read(&panelFight) || !panelFight.battle || !panelFight.gauges) return;
+    if (!ModsUi_LookPanelAvailable()) return;
     ImGuiIO &io = ImGui::GetIO();
 
     // A small touch-friendly launcher stays visible during a fight, even while the panel is closed.
