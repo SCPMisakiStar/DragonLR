@@ -2002,8 +2002,6 @@ public class LauncherActivity extends Activity {
             addSettingNote(content, "Estos ajustes son exclusivos de la pantalla táctil. Las asignaciones del mando físico y la vibración se configuran en el menú interno, apartado Controls.");
         } else if (category == 5) {
             addSettingNote(content, "DRAGONOPTIMIZATION · MÓDULO NATIVO. Requiere DragonLR 0.1.39.6-android como versión mínima. Los controles siguientes escriben bt3_settings.txt y son consumidos por el motor nativo C/C++; no se crea una segunda copia de los ajustes.");
-            addEngineToggle(content, "Modo rendimiento · resolución reducida", "combat_perf_mode", 0);
-            addSettingNote(content, "Experimental y desactivado por defecto. Limita la resolución interna a un máximo de 0.75x (384 × 336) para reducir la carga de píxeles y el tráfico de render targets. Se aplica a todo el juego, no detecta automáticamente los combates. No sobrescribe tu resolución guardada: al desactivarlo vuelve a usarse el valor original. Requiere reiniciar.");
             addEngineToggle(content, "Salto de fotogramas", "frame_skip", 1);
             addEngineChoice(content, "Renderizador", "gpu_api", 0,
                     new int[] {0, 1}, new String[] {"Vulkan (recomendado)", "OpenGL ES"});
