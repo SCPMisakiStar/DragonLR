@@ -1495,6 +1495,21 @@ static int lab_frame(void) { /* 1: scissors cut to one pixel (frame 25 of 30); 2
    shading. What it saves against gpu-alone is the most a "depth from the rasterizer" option could win; the picture of
    that frame is not quite right (the depth is not rounded to whole numbers). */
 static int pipe_get(uint32_t key);
+/* Experimental Vulkan path: use rasterizer depth for draws that write depth. The original shader path
+   rounds depth to PS2 integer precision; this variant can improve early-Z rejection but may change
+   coplanar-surface ordering, so it is opt-in and off by default. */
+static int raster_depth_on(void) {
+    static int on = -1;
+    if (on < 0) {
+        const char *env = getenv("BT3_GPU_RASTER_DEPTH");
+#ifdef BT3_ANDROID
+        on = env != NULL ? atoi(env) : Port_Setting("gpu_raster_depth", 0);
+#else
+        on = env != NULL && atoi(env) != 0;
+#endif
+    }
+    return on;
+}
 static int lab_zpipe(int p) {
     uint32_t k = sPipes[p].key;
     int q;
@@ -2668,7 +2683,7 @@ static void vk_frame_end(void) {
                 split = 1; /* (a vertex program's draw is not split: its vertices would be worked out again) */
             }
         }
-        if (lab_frame() == 6) { pipe = lab_zpipe(pipe); }
+        if (lab_frame() == 6 || raster_depth_on()) { pipe = lab_zpipe(pipe); }
         if (pipe != lastPipe) {
             BT3_API_CALL(0, SDL_BindGPUGraphicsPipeline(pass, pipe_ptr(pipe)));
             stat[2]++;
