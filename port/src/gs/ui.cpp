@@ -1295,13 +1295,10 @@ int Ui_Event(const SDL_Event *ev) {
             return ev->type == SDL_EVENT_KEY_DOWN || ev->type == SDL_EVENT_KEY_UP ||
                    ev->type == SDL_EVENT_TEXT_INPUT || ev->type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
                    ev->type == SDL_EVENT_MOUSE_BUTTON_UP || ev->type == SDL_EVENT_MOUSE_WHEEL ||
-                   ev->type == SDL_EVENT_MOUSE_MOTION || ev->type == SDL_EVENT_FINGER_DOWN ||
-                   ev->type == SDL_EVENT_FINGER_UP || ev->type == SDL_EVENT_FINGER_MOTION;
+                   ev->type == SDL_EVENT_MOUSE_MOTION;
         }
         if (ev->type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev->type == SDL_EVENT_MOUSE_BUTTON_UP ||
-            ev->type == SDL_EVENT_MOUSE_WHEEL || ev->type == SDL_EVENT_MOUSE_MOTION ||
-            ev->type == SDL_EVENT_FINGER_DOWN || ev->type == SDL_EVENT_FINGER_UP ||
-            ev->type == SDL_EVENT_FINGER_MOTION) {
+            ev->type == SDL_EVENT_MOUSE_WHEEL || ev->type == SDL_EVENT_MOUSE_MOTION) {
             ImGui_ImplSDL3_ProcessEvent(ev);
         }
         return 0;
