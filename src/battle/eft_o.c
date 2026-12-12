@@ -1,5 +1,5 @@
 #include "common.h"
-#include "battle/eft_o.h"
+#include "battle/eft_o.h"\n#include "battle/eft_r.h"
 
 /*
  * Effect tasks, 0x167E68..0x1699D0. Two modules, both VISUAL ONLY (no hit record, no fighter or battle state is
@@ -574,9 +574,9 @@ void EftRays_DrawRay(EftRays *w, EftRay *ray) {
     for (; i < 4; i++) {
         Vec4_Copy(&p, &corner[i]);
         Mtx_StoreIdentity(&m);
-        scale.x = (rect->width * ray->len + grow) * w->size;
-        scale.y = (rect->height + grow) * w->size;
-        scale.z = ratio * -10.0f * w->size;
+        scale.x = (rect->width * ray->len + grow) * w->size * ((f32)__atomic_load_n(&sEnergyAttackDebugSize, __ATOMIC_RELAXED) / 100.0f);
+        scale.y = (rect->height + grow) * w->size * ((f32)__atomic_load_n(&sEnergyAttackDebugSize, __ATOMIC_RELAXED) / 100.0f);
+        scale.z = ratio * -10.0f * w->size * ((f32)__atomic_load_n(&sEnergyAttackDebugSize, __ATOMIC_RELAXED) / 100.0f);
         scale.w = 1.0f;
         Mtx_ScaleDiag(&m, &m, &scale);
         Mtx_RotateZ(&m, &m, ray->rot);
