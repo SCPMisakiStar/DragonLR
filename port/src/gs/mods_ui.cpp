@@ -11,6 +11,7 @@
 #include "imgui.h"
 #include "imgui_internal.h" // (ShadeVertsLinearColorGradientKeepAlpha)
 #include "fight_panels.h"
+#include "gs_draw.h"
 #include "mods.h"
 #include "ui.h"
 
