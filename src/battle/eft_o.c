@@ -1,5 +1,6 @@
 #include "common.h"
-#include "battle/eft_o.h"\n#include "battle/eft_r.h"
+#include "battle/eft_o.h"
+#include "battle/eft_r.h"
 
 /*
  * Effect tasks, 0x167E68..0x1699D0. Two modules, both VISUAL ONLY (no hit record, no fighter or battle state is
