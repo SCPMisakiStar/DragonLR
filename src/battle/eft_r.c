@@ -838,7 +838,8 @@ void EftCharge_SpawnParts(s32 objId, EftRTask *task, EftRSet *set) {
                                                  w->mask);
 
                 if (f != 0) {
-                    EftEmit_Spawn(set, &w->state, &w->nodes, &w->pos, &dir, objId, 0, 3, part, sub, f,\n                                  w->scale * ((f32)__atomic_load_n(&sKiChargeDebugSize, __ATOMIC_RELAXED) / 100.0f));
+                    EftEmit_Spawn(set, &w->state, &w->nodes, &w->pos, &dir, objId, 0, 3, part, sub, f,
+                                  w->scale * ((f32)__atomic_load_n(&sKiChargeDebugSize, __ATOMIC_RELAXED) / 100.0f));
                 }
             }
         }
@@ -1388,7 +1389,8 @@ void EftBlastCharge_SpawnParts(s32 objId, EftRTask *task, EftRSet *set) {
                                                  w->mask);
 
                 if (f != 0) {
-                    EftEmit_Spawn(set, &w->state, &w->nodes, &w->pos, &w->dir, objId, 0, 0, part, sub, f,\n                                  w->scale * ((f32)__atomic_load_n(&sAttackChargeDebugSize, __ATOMIC_RELAXED) / 100.0f));
+                    EftEmit_Spawn(set, &w->state, &w->nodes, &w->pos, &w->dir, objId, 0, 0, part, sub, f,
+                                  w->scale * ((f32)__atomic_load_n(&sAttackChargeDebugSize, __ATOMIC_RELAXED) / 100.0f));
                 }
             }
         }
