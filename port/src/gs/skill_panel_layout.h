@@ -17,7 +17,6 @@ const unsigned PLATE = 0x16202CE6u, PLATE_EDGE = 0x2C3A4ACCu;
 const unsigned TEXT = 0xFFFFFFFFu, TEXT_OFF = 0x8C939BFFu, SPECIAL = 0xE9C46AFFu;
 const unsigned KI_ON = 0xF2C21BFFu, KI_OFF = 0x3B3112CCu;
 const unsigned ICON = 0xD8DDE3FFu, ICON_RING = 0x5B6570FFu, ICON_MARK = 0x3A434DFFu;
-const unsigned ICON_LABEL = 0x000000FFu; /* black labels for L, R, L1 and R1 */
 const unsigned DIGIT_OUTLINE = 0x0B1118FFu; /* the blast stock number's outline (in the Lua's call) */
 const unsigned ULTIMATE_EDGE = 0xE9C46ACCu; /* new: the ultimate row's edge (SPECIAL at the edge's own alpha) */
 
@@ -402,13 +401,13 @@ void icon(Sink &s, float cx, float cy, float r, int what, int dir, bool usable) 
     const unsigned mark = usable ? ICON_MARK : muted(ICON_MARK);
     if (what == BTN_L1) {
         s.pill(cx, cy, r * 2.7f, r * 1.8f, fill, ring, 1.0f);
-        s.text(cx, cy - r * 0.5f, "L1", ICON_LABEL, r * 1.05f, ALIGN_CENTER, 0.0f, 0, 0.0f);
+        s.text(cx, cy - r * 0.5f, "L1", mark, r * 1.05f, ALIGN_CENTER, 0.0f, 0, 0.0f);
         return;
     }
     if (what == BTN_STICK_R) {
         s.disc(cx, cy, r, fill);
         s.circle(cx, cy, r, ring, 1.0f);
-        s.text(cx, cy - r * 0.20f, "R", ICON_LABEL, r * 1.0f, ALIGN_CENTER, 0.0f, 0, 0.0f);
+        s.text(cx, cy - r * 0.20f, "R", mark, r * 1.0f, ALIGN_CENTER, 0.0f, 0, 0.0f);
         const float ay = dir == DIR_UP ? cy - r * 1.05f : cy + r * 1.05f;
         const float tip = dir == DIR_UP ? ay - r * 0.42f : ay + r * 0.42f;
         const float p[6] = {cx - r * 0.40f, ay, cx + r * 0.40f, ay, cx, tip};
@@ -422,7 +421,7 @@ void icon(Sink &s, float cx, float cy, float r, int what, int dir, bool usable) 
     }
     if (what == BTN_R1) {
         s.pill(cx, cy, r * 2.7f, r * 1.8f, fill, ring, 1.0f);
-        s.text(cx, cy - r * 0.5f, "R1", ICON_LABEL, r * 1.05f, ALIGN_CENTER, 0.0f, 0, 0.0f);
+        s.text(cx, cy - r * 0.5f, "R1", mark, r * 1.05f, ALIGN_CENTER, 0.0f, 0, 0.0f);
         return;
     }
     s.disc(cx, cy, r, fill);
@@ -434,7 +433,7 @@ void icon(Sink &s, float cx, float cy, float r, int what, int dir, bool usable) 
         const float p[6] = {cx, cy - a, cx - a, cy + a * 0.75f, cx + a, cy + a * 0.75f};
         s.path(p, 3, mark, 1.6f, true);
     } else {
-        s.text(cx, cy - r * 0.55f, "L", ICON_LABEL, r * 1.1f, ALIGN_CENTER, 0.0f, 0, 0.0f);
+        s.text(cx, cy - r * 0.55f, "L", mark, r * 1.1f, ALIGN_CENTER, 0.0f, 0, 0.0f);
         const float ay = dir == DIR_UP ? cy - r * 1.1f : cy + r * 1.1f;
         const float tip = dir == DIR_UP ? ay - r * 0.35f : ay + r * 0.35f;
         const float p[6] = {cx - r * 0.4f, ay, cx + r * 0.4f, ay, cx, tip};
