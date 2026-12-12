@@ -140,6 +140,16 @@ extern unsigned gGpuNewTex, gGpuNewTexPixels, gGpuNewPipes;
 extern unsigned gGpuTexReplaced; /* textures taken from a texture pack so far */
 extern uint64_t gGpuTexNs, gGpuPipeNs, gGpuEndNs;
 
+/* Last decoded Anime ramp's diagnostics, captured by toon_sharpen() on the render thread. */
+typedef struct GsToonDiag {
+    unsigned calls;
+    unsigned width, height, rows, flat_rows;
+    float min_range, max_range, average_range;
+    float min_luma, max_luma;
+    int status; /* 0: no sample, 1: processed, 2: texture replacement, 3: menu text, 4: no decoded pixels */
+} GsToonDiag;
+void GsDraw_ToonDiag(GsToonDiag *out);
+
 /* The colour write mask FRAME.FBMSK turns into, in the bit values every back end's masks use (R=1, G=2,
    B=4, A=8: the SDL_GPU_COLORCOMPONENT_* values, and the same bits behind GL's glColorMask). */
 #define GS_CC_R 1u
