@@ -3181,6 +3181,15 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     if (depth_frac()) { u.misc[2] = -u.misc[2]; }
     u.misc[3] = (float)layer;
     u.light2[0] = consts[41]; u.light2[1] = consts[45]; u.light2[2] = consts[49]; u.light2[3] = consts[53];
+    if (layer == 6) {
+        /* The dedicated silhouette-rim pass reads light2.rgb and light2.w in vu0.vert. */
+        const ModsLook *look = Mods_Look();
+        unsigned c = look->rim_color;
+        u.light2[0] = (float)((c >> 24) & 0xFF);
+        u.light2[1] = (float)((c >> 16) & 0xFF);
+        u.light2[2] = (float)((c >> 8) & 0xFF);
+        u.light2[3] = fminf(100.0f, fmaxf(0.0f, (float)look->rim)) / 100.0f;
+    }
     environment_uniform(&u);
     d.vu = 1;
     base = gsVuVertCount;
