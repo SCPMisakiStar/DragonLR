@@ -29,6 +29,13 @@
 #include "net_lobby.h"
 #include "net_update.h"
 
+// Live visual debug panel (gs/mods_ui.cpp).
+void ModsUi_LookPanelDraw(void);
+bool ModsUi_LookPanelOpen(void);
+bool ModsUi_LookPanelAvailable(void);
+void ModsUi_LookPanelToggle(void);
+void ModsUi_LookPanelClose(void);"
+
 static int sMeter = -1; // the meter (frame rate, connection): -1 not read yet
 static bool meter_on(void);
 static int sGL; // 1: the OpenGL back end draws the window (ImGui's OpenGL3 backend, no SDL GPU device)
@@ -1273,6 +1280,31 @@ int Ui_Event(const SDL_Event *ev) {
         ImGui_ImplSDL3_ProcessEvent(ev);
         return ev->type == SDL_EVENT_KEY_DOWN || ev->type == SDL_EVENT_KEY_UP || ev->type == SDL_EVENT_TEXT_INPUT ||
                ev->type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev->type == SDL_EVENT_MOUSE_BUTTON_UP || ev->type == SDL_EVENT_MOUSE_WHEEL;
+    }
+    if (!sOpen && !sQuit && !sChat) {
+        if (ev->type == SDL_EVENT_KEY_DOWN && !ev->key.repeat && ev->key.scancode == SDL_SCANCODE_F2) {
+            ModsUi_LookPanelToggle();
+            return 1;
+        }
+        if (ModsUi_LookPanelOpen()) {
+            if (ev->type == SDL_EVENT_KEY_DOWN && ev->key.scancode == SDL_SCANCODE_ESCAPE) {
+                ModsUi_LookPanelClose();
+                return 1;
+            }
+            ImGui_ImplSDL3_ProcessEvent(ev);
+            return ev->type == SDL_EVENT_KEY_DOWN || ev->type == SDL_EVENT_KEY_UP ||
+                   ev->type == SDL_EVENT_TEXT_INPUT || ev->type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+                   ev->type == SDL_EVENT_MOUSE_BUTTON_UP || ev->type == SDL_EVENT_MOUSE_WHEEL ||
+                   ev->type == SDL_EVENT_MOUSE_MOTION || ev->type == SDL_EVENT_FINGER_DOWN ||
+                   ev->type == SDL_EVENT_FINGER_UP || ev->type == SDL_EVENT_FINGER_MOTION;
+        }
+        if (ev->type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev->type == SDL_EVENT_MOUSE_BUTTON_UP ||
+            ev->type == SDL_EVENT_MOUSE_WHEEL || ev->type == SDL_EVENT_MOUSE_MOTION ||
+            ev->type == SDL_EVENT_FINGER_DOWN || ev->type == SDL_EVENT_FINGER_UP ||
+            ev->type == SDL_EVENT_FINGER_MOTION) {
+            ImGui_ImplSDL3_ProcessEvent(ev);
+        }
+        return 0;
     }
     if (!sOpen) {
         return 0;
@@ -3408,11 +3440,12 @@ static bool frame_build(void) {
     bool mods = sReady && Mods_HudActive();                      // the script mods drew over the picture (gs/mods.c)
     bool skills = sReady && SkillPanel_Active();                 // the skill panel is shown or sliding out
     bool modernHud = sReady && ModernHud_Active();
+    bool visualDebug = sReady && ModsUi_LookPanelAvailable();
     meter_count();
     sBuilt = false;
     bool upd = updLine[0] != '\0';
     UiA11y_Frame(sReady && sOpen && !sQuit, !sQuit); // (the screen reader in the windows: ui_a11y.cpp)
-    if (!sReady || (!sOpen && !sQuit && !notice && !overlay && !meter && !names && !bars && !chat && !banner && !saving && !watched && !upd && !mods && !skills && !modernHud)) {
+    if (!sReady || (!sOpen && !sQuit && !notice && !overlay && !meter && !names && !bars && !chat && !banner && !saving && !watched && !upd && !mods && !skills && !modernHud && !visualDebug)) {
         return false;
     }
     if (sPadHold && sCapKind != 2) { // a binding was taken: the controller works the window again once nothing is held
@@ -3450,7 +3483,7 @@ static bool frame_build(void) {
     // The mouse pointer is hidden over the game's picture and shown with a window of this file that takes the mouse:
     // the settings, the online windows, the question before the game closes, a chat line being typed (setting
     // hide_pointer, on unless 0). The SDL back end hides it for this cursor at the next frame.
-    if (!sOpen && !sQuit && !sChat && Port_Setting("hide_pointer", 1) != 0) {
+    if (!sOpen && !sQuit && !sChat && !ModsUi_LookPanelOpen() && Port_Setting("hide_pointer", 1) != 0) {
         ImGui::SetMouseCursor(ImGuiMouseCursor_None);
     }
     if (bars) {
@@ -3459,6 +3492,7 @@ static bool frame_build(void) {
     ModernHud_Draw(); // native HUD, before the skill panel and mods
     SkillPanel_Draw(); // (the skill panel, under the mods' shapes)
     ModsUi_Draw(); // (the script mods' shapes over the picture: gs/mods_ui.cpp)
+    ModsUi_LookPanelDraw(); // floating live visual controls during a fight
     if (sOpen) {
         if (sNet) {
             build_net();
