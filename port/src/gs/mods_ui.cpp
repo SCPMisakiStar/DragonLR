@@ -556,7 +556,8 @@ static bool look_slider(const char *label, int *value, int min, int max) {
 }
 
 void ModsUi_LookPanelDraw(void) {
-    if (gUiPresentW <= 0 || gUiPresentH <= 0 || !GsDraw_HudShown()) return;
+    static FpState panelFight;
+    if (gUiPresentW <= 0 || gUiPresentH <= 0 || !PortPanels_Read(&panelFight) || !panelFight.battle || !panelFight.gauges) return;
     ImGuiIO &io = ImGui::GetIO();
 
     // A small touch-friendly launcher stays visible during a fight, even while the panel is closed.
