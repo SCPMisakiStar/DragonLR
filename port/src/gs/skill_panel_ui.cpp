@@ -32,7 +32,7 @@ SDL_GPUTexture *Ui_Texture(uint8_t *pix, uint32_t w, uint32_t h); // ui.cpp: sha
 
 using namespace skillpanel;
 
-static const float kBases[4] = {16.0f, 32.0f, 64.0f, 128.0f};
+static const float kBases[5] = {8.0f, 12.0f, 16.0f, 32.0f, 64.0f};
 static bool sWarm;
 static float sSlide[2];  // per side, independent
 static float sFx[2];     // per side: the Ultimate's energy effect, 0 = the row as it was .. 1 = the whole flame
@@ -116,12 +116,16 @@ static ImU32 col(unsigned c) {
 }
 
 static float base_for(float px) {
+    float best = kBases[0];
+    float distance = fabsf(px - best);
     for (float b : kBases) {
-        if (b >= px) {
-            return b;
+        const float candidate = fabsf(px - b);
+        if (candidate < distance) {
+            best = b;
+            distance = candidate;
         }
     }
-    return kBases[3];
+    return best;
 }
 
 struct ImSink {
