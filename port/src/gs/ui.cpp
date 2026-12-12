@@ -1578,7 +1578,7 @@ static void video_tab(PortVideo &v) {
             Port_SettingSave("gpu_raster_depth", rasterDepth ? 1 : 0);
             Port_SettingsWrite();
         }
-        ImGui::SetItemTooltip("Vulkan only. Uses the rasterizer's depth for depth-writing draws, which can reject hidden pixels earlier on the GPU. This skips the PS2-style integer depth rounding and may change overlapping coplanar surfaces, decals, water edges or shadows. Off by default; disable it if you notice any visual difference.");
+        ImGui::SetItemTooltip("Vulkan only; takes effect after restarting the game. Uses the rasterizer's depth for depth-writing draws, which can reject hidden pixels earlier on the GPU. This skips the PS2-style integer depth rounding and may change overlapping coplanar surfaces, decals, water edges or shadows. Off by default; disable it if you notice any visual difference.");
     }
     }
     if (sPage == 3) {
