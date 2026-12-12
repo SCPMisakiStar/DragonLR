@@ -18,6 +18,25 @@
 #define RANDF() ((f32)rand() / RAND_MAX_F)
 #define EFT_DEG(x) ((x) / 180.0f * 3.14159265f)
 
+/* Live aura-only controls. Written by the render-thread debug panel, read by the battle thread. */
+static volatile s32 sAuraDebugEnabled;
+static volatile s32 sAuraDebugIntensity = 100;
+static volatile s32 sAuraDebugSize = 100;
+static volatile s32 sAuraDebugOpacity = 100;
+static volatile s32 sAuraDebugRed = 100;
+static volatile s32 sAuraDebugGreen = 100;
+static volatile s32 sAuraDebugBlue = 100;
+
+void EftAura_DebugSettings(s32 enabled, s32 intensity, s32 size, s32 opacity, s32 red, s32 green, s32 blue) {
+    __atomic_store_n(&sAuraDebugIntensity, intensity, __ATOMIC_RELAXED);
+    __atomic_store_n(&sAuraDebugSize, size, __ATOMIC_RELAXED);
+    __atomic_store_n(&sAuraDebugOpacity, opacity, __ATOMIC_RELAXED);
+    __atomic_store_n(&sAuraDebugRed, red, __ATOMIC_RELAXED);
+    __atomic_store_n(&sAuraDebugGreen, green, __ATOMIC_RELAXED);
+    __atomic_store_n(&sAuraDebugBlue, blue, __ATOMIC_RELAXED);
+    __atomic_store_n(&sAuraDebugEnabled, enabled != 0, __ATOMIC_RELEASE);
+}
+
 typedef struct EftNBattleWork {
     /* 0x0000 */ u8 unk0[0x19F0];
     /* 0x19F0 */ u64 flags; /* 0x100 = paused */
@@ -267,6 +286,13 @@ void EftAura_DrawFlames(EftAuraWork *aura, s32 objId, f32 alpha) {
     f32 w;
     f32 h;
     f32 d;
+    s32 debugOn = __atomic_load_n(&sAuraDebugEnabled, __ATOMIC_ACQUIRE);
+    s32 debugIntensity = debugOn ? __atomic_load_n(&sAuraDebugIntensity, __ATOMIC_RELAXED) : 100;
+    s32 debugSize = debugOn ? __atomic_load_n(&sAuraDebugSize, __ATOMIC_RELAXED) : 100;
+    s32 debugOpacity = debugOn ? __atomic_load_n(&sAuraDebugOpacity, __ATOMIC_RELAXED) : 100;
+    s32 debugRed = debugOn ? __atomic_load_n(&sAuraDebugRed, __ATOMIC_RELAXED) : 100;
+    s32 debugGreen = debugOn ? __atomic_load_n(&sAuraDebugGreen, __ATOMIC_RELAXED) : 100;
+    s32 debugBlue = debugOn ? __atomic_load_n(&sAuraDebugBlue, __ATOMIC_RELAXED) : 100;
 
     camFwd.x = gBtlCamView->world2view2.m[0][2];
     camFwd.y = gBtlCamView->world2view2.m[1][2];
@@ -309,8 +335,8 @@ void EftAura_DrawFlames(EftAuraWork *aura, s32 objId, f32 alpha) {
         }
         Vec3_Normalize(&ndir, &dir);
         EftAura_BuildFlameMtx(&mtx, &ndir, &f->pos);
-        w = f->stretch * f->scale * aura->unk58;
-        h = f->size * f->scale * aura->unk58;
+        w = f->stretch * f->scale * aura->unk58 * ((f32)debugSize / 100.0f);
+        h = f->size * f->scale * aura->unk58 * ((f32)debugSize / 100.0f);
         for (i = 0; i < 4; i++) {
             c.x = corner[f->unk4][i].x * w;
             c.y = corner[f->unk4][i].y * f->scale;
@@ -343,11 +369,15 @@ void EftAura_DrawFlames(EftAuraWork *aura, s32 objId, f32 alpha) {
             continue;
         }
         z = (scr[0].z + scr[1].z + scr[2].z + scr[3].z) >> 10;
-        rgb[0] = (u32)(f->color.x * 255.0f);
-        rgb[1] = (u32)(f->color.y * 255.0f);
-        rgb[2] = (u32)(f->color.z * 255.0f);
+        rgb[0] = (u32)(f->color.x * 255.0f * (f32)debugIntensity / 100.0f * (f32)debugRed / 100.0f);
+        rgb[1] = (u32)(f->color.y * 255.0f * (f32)debugIntensity / 100.0f * (f32)debugGreen / 100.0f);
+        rgb[2] = (u32)(f->color.z * 255.0f * (f32)debugIntensity / 100.0f * (f32)debugBlue / 100.0f);
+        if (rgb[0] > 255) rgb[0] = 255;
+        if (rgb[1] > 255) rgb[1] = 255;
+        if (rgb[2] > 255) rgb[2] = 255;
         for (i = 0; i < 4; i++) {
-            al[i] = (u32)(fade[i] * (f->color.w * 255.0f * a));
+            al[i] = (u32)(fade[i] * (f->color.w * 255.0f * a) * (f32)debugOpacity / 100.0f);
+            if (al[i] > 255) al[i] = 255;
         }
         if (EftAura_FlameFlagInl(f, 0x800)) {
             continue;
