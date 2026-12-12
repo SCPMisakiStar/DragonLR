@@ -864,9 +864,11 @@ static uint32_t *toon_sharpen(const uint32_t *px, uint32_t w, uint32_t h, const 
     const float k = look->shading / 100.0f;
     const float shadowMix = fminf(100.0f, fmaxf(0.0f, (float)look->toon_shadow)) / 100.0f;
     const float edgeWidth = fminf(48.0f, fmaxf(0.0f, (float)look->toon_edge)) / 100.0f;
-    const float edgeLow = 0.48f - edgeWidth * 0.5f, edgeHigh = 0.48f + edgeWidth * 0.5f;
+    const float edgeCentre = fminf(90.0f, fmaxf(10.0f, (float)look->toon_cut)) / 100.0f;
+    const float edgeLow = edgeCentre - edgeWidth * 0.5f, edgeHigh = edgeCentre + edgeWidth * 0.5f;
     const float cool = fminf(100.0f, fmaxf(0.0f, (float)look->toon_cool)) / 100.0f;
     const float litSat = fminf(200.0f, fmaxf(0.0f, (float)look->toon_lit)) / 100.0f;
+    const float litBrightness = fminf(150.0f, fmaxf(50.0f, (float)look->toon_brightness)) / 100.0f;
     if (out == NULL) {
         return NULL;
     }
@@ -904,7 +906,7 @@ static uint32_t *toon_sharpen(const uint32_t *px, uint32_t w, uint32_t h, const 
             e = t < edgeLow ? 0.0f : t > edgeHigh ? 1.0f : (t - edgeLow) / fmaxf(edgeHigh - edgeLow, 0.001f); /* (the soft edge) */
             e = e * e * (3.0f - 2.0f * e);
             for (ch = 0; ch < 3; ch++) {
-                float b = ll + (lit[ch] - ll) * litSat;                 /* (lit colour saturation) */
+                float b = (ll + (lit[ch] - ll) * litSat) * litBrightness; /* (lit colour saturation and brightness) */
                 float a = (sl + (shade[ch] - sl) * 1.15f) * (1.0f + (kCool[ch] - 1.0f) * cool); /* (shadow tint) */
                 float want = a + (b - a) * e;
                 want = want < 0.0f ? 0.0f : want > 255.0f ? 255.0f : want;
@@ -1633,7 +1635,9 @@ static GsTex texture_get(int ctx) {
         uint32_t tune = (uint32_t)(toonLook->toon_shadow & 127) |
                         ((uint32_t)(toonLook->toon_edge & 63) << 7) |
                         ((uint32_t)(toonLook->toon_cool & 127) << 13) |
-                        ((uint32_t)(toonLook->toon_lit & 255) << 20);
+                        ((uint32_t)(toonLook->toon_lit & 255) << 20) ^
+                        ((uint32_t)(toonLook->toon_cut & 127) * 0x27D4EB2Du) ^
+                        ((uint32_t)(toonLook->toon_brightness & 255) * 0x165667B1u);
         gen ^= 0x70017000u + (uint32_t)toonSharp * 0x9E3779B1u + tune * 0x85EBCA6Bu;
     }
     if (sTexPackOn && TexPack_Count() != 0) {
