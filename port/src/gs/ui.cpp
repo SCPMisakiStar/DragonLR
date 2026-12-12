@@ -1297,8 +1297,9 @@ int Ui_Event(const SDL_Event *ev) {
                    ev->type == SDL_EVENT_MOUSE_BUTTON_UP || ev->type == SDL_EVENT_MOUSE_WHEEL ||
                    ev->type == SDL_EVENT_MOUSE_MOTION;
         }
-        if (ev->type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev->type == SDL_EVENT_MOUSE_BUTTON_UP ||
-            ev->type == SDL_EVENT_MOUSE_WHEEL || ev->type == SDL_EVENT_MOUSE_MOTION) {
+        if (ModsUi_LookPanelAvailable() &&
+            (ev->type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev->type == SDL_EVENT_MOUSE_BUTTON_UP ||
+             ev->type == SDL_EVENT_MOUSE_WHEEL || ev->type == SDL_EVENT_MOUSE_MOTION)) {
             ImGui_ImplSDL3_ProcessEvent(ev);
         }
         return 0;
