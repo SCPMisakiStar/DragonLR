@@ -351,13 +351,13 @@ static volatile unsigned sImgGen = 1;
 
 int Mods_HudHidden(void) { return sHide; }
 /* bt3.look: built during a blank's scripts like the shapes, the last blank's kept for the renderer (game's thread) */
-static const ModsLook kLookNone = {0, 0, 0, 0, 0, 0, 0xFFECD6FFu, 38, 24, 100, 112, 48, 100, 84, 84, 110};
-static ModsLook sLookBuild = {0, 0, 0, 0, 0, 0, 0xFFECD6FFu, 38, 24, 100, 112, 48, 100, 84, 84, 110};
-static ModsLook sLook = {0, 0, 0, 0, 0, 0, 0xFFECD6FFu, 38, 24, 100, 112, 48, 100, 84, 84, 110};
+static const ModsLook kLookNone = {0, 0, 0, 0, 0, 0, 0xFFECD6FFu, 38, 24, 100, 112, 48, 100, 84, 84, 110, 100, 100, 100, 100};
+static ModsLook sLookBuild = {0, 0, 0, 0, 0, 0, 0xFFECD6FFu, 38, 24, 100, 112, 48, 100, 84, 84, 110, 100, 100, 100, 100};
+static ModsLook sLook = {0, 0, 0, 0, 0, 0, 0xFFECD6FFu, 38, 24, 100, 112, 48, 100, 84, 84, 110, 100, 100, 100, 100};
 static volatile int sDebugLookOn;
-static volatile int sDebugLookValues[15] = {0, 0, 0, 0, 0, 0, 38, 24, 100, 112, 48, 100, 84, 84, 110};
+static volatile int sDebugLookValues[19] = {0, 0, 0, 0, 0, 0, 38, 24, 100, 112, 48, 100, 84, 84, 110, 100, 100, 100, 100};
 static volatile unsigned sDebugLookColour = 0xFFECD6FFu;
-static volatile int sPublishedLookValues[15] = {0, 0, 0, 0, 0, 0, 38, 24, 100, 112, 48, 100, 84, 84, 110};
+static volatile int sPublishedLookValues[19] = {0, 0, 0, 0, 0, 0, 38, 24, 100, 112, 48, 100, 84, 84, 110, 100, 100, 100, 100};
 static volatile unsigned sPublishedLookColour = 0xFFECD6FFu;
 const ModsLook *Mods_Look(void) { return &sLook; }
 
@@ -378,6 +378,10 @@ void Mods_DebugLookSet(const ModsLook *look, int enabled) {
         __atomic_store_n(&sDebugLookValues[12], look->toon_shadow_r, __ATOMIC_RELAXED);
         __atomic_store_n(&sDebugLookValues[13], look->toon_shadow_g, __ATOMIC_RELAXED);
         __atomic_store_n(&sDebugLookValues[14], look->toon_shadow_b, __ATOMIC_RELAXED);
+        __atomic_store_n(&sDebugLookValues[15], look->outline_width, __ATOMIC_RELAXED);
+        __atomic_store_n(&sDebugLookValues[16], look->outline_darkness, __ATOMIC_RELAXED);
+        __atomic_store_n(&sDebugLookValues[17], look->image_contrast, __ATOMIC_RELAXED);
+        __atomic_store_n(&sDebugLookValues[18], look->image_saturation, __ATOMIC_RELAXED);
         __atomic_store_n(&sDebugLookColour, look->rim_color, __ATOMIC_RELAXED);
     }
     __atomic_store_n(&sDebugLookOn, enabled != 0, __ATOMIC_RELEASE);
@@ -400,6 +404,10 @@ void Mods_DebugLookGet(ModsLook *out) {
     out->toon_shadow_r = __atomic_load_n(&sPublishedLookValues[12], __ATOMIC_RELAXED);
     out->toon_shadow_g = __atomic_load_n(&sPublishedLookValues[13], __ATOMIC_RELAXED);
     out->toon_shadow_b = __atomic_load_n(&sPublishedLookValues[14], __ATOMIC_RELAXED);
+    out->outline_width = __atomic_load_n(&sPublishedLookValues[15], __ATOMIC_RELAXED);
+    out->outline_darkness = __atomic_load_n(&sPublishedLookValues[16], __ATOMIC_RELAXED);
+    out->image_contrast = __atomic_load_n(&sPublishedLookValues[17], __ATOMIC_RELAXED);
+    out->image_saturation = __atomic_load_n(&sPublishedLookValues[18], __ATOMIC_RELAXED);
     out->rim_color = __atomic_load_n(&sPublishedLookColour, __ATOMIC_RELAXED);
 }
 unsigned Mods_ImageGen(void) { return sImgGen; }
@@ -1109,6 +1117,10 @@ static void hud_publish(void) {
         sLook.toon_shadow_r = __atomic_load_n(&sDebugLookValues[12], __ATOMIC_RELAXED);
         sLook.toon_shadow_g = __atomic_load_n(&sDebugLookValues[13], __ATOMIC_RELAXED);
         sLook.toon_shadow_b = __atomic_load_n(&sDebugLookValues[14], __ATOMIC_RELAXED);
+        sLook.outline_width = __atomic_load_n(&sDebugLookValues[15], __ATOMIC_RELAXED);
+        sLook.outline_darkness = __atomic_load_n(&sDebugLookValues[16], __ATOMIC_RELAXED);
+        sLook.image_contrast = __atomic_load_n(&sDebugLookValues[17], __ATOMIC_RELAXED);
+        sLook.image_saturation = __atomic_load_n(&sDebugLookValues[18], __ATOMIC_RELAXED);
         sLook.rim_color = __atomic_load_n(&sDebugLookColour, __ATOMIC_RELAXED);
     }
     __atomic_store_n(&sPublishedLookValues[0], sLook.shading, __ATOMIC_RELAXED);
@@ -1126,6 +1138,10 @@ static void hud_publish(void) {
     __atomic_store_n(&sPublishedLookValues[12], sLook.toon_shadow_r, __ATOMIC_RELAXED);
     __atomic_store_n(&sPublishedLookValues[13], sLook.toon_shadow_g, __ATOMIC_RELAXED);
     __atomic_store_n(&sPublishedLookValues[14], sLook.toon_shadow_b, __ATOMIC_RELAXED);
+    __atomic_store_n(&sPublishedLookValues[15], sLook.outline_width, __ATOMIC_RELAXED);
+    __atomic_store_n(&sPublishedLookValues[16], sLook.outline_darkness, __ATOMIC_RELAXED);
+    __atomic_store_n(&sPublishedLookValues[17], sLook.image_contrast, __ATOMIC_RELAXED);
+    __atomic_store_n(&sPublishedLookValues[18], sLook.image_saturation, __ATOMIC_RELAXED);
     __atomic_store_n(&sPublishedLookColour, sLook.rim_color, __ATOMIC_RELAXED);
 }
 
