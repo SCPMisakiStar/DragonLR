@@ -530,3 +530,105 @@ void ModsUi_Tab(void) {
     }
     Mods_Unlock();
 }
+
+
+// ------------------------------------------------------------------------------------------------ live visual debug panel
+static bool sLookPanelOpen;
+static bool sLookPanelReady;
+static bool sLookOverride;
+static ModsLook sLookUi = {0, 0, 0, 0, 0, 0, 0xFFECD6FFu, 38, 24, 100, 112};
+
+bool ModsUi_LookPanelOpen(void) { return sLookPanelOpen; }
+void ModsUi_LookPanelToggle(void) {
+    sLookPanelOpen = !sLookPanelOpen;
+    if (sLookPanelOpen && !sLookPanelReady) {
+        Mods_DebugLookGet(&sLookUi);
+        sLookPanelReady = true;
+    }
+}
+void ModsUi_LookPanelClose(void) { sLookPanelOpen = false; }
+
+static bool look_slider(const char *label, int *value, int min, int max) {
+    ImGui::PushID(label);
+    bool changed = ImGui::SliderInt(label, value, min, max, "%d");
+    ImGui::PopID();
+    return changed;
+}
+
+void ModsUi_LookPanelDraw(void) {
+    if (gUiPresentW <= 0 || gUiPresentH <= 0 || !GsDraw_HudShown()) return;
+    ImGuiIO &io = ImGui::GetIO();
+
+    // A small touch-friendly launcher stays visible during a fight, even while the panel is closed.
+    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x - 104.0f, 10.0f), ImGuiCond_Always);
+    ImGui::SetNextWindowBgAlpha(0.82f);
+    if (ImGui::Begin("##visual_debug_launcher", NULL,
+                     ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+                     ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings)) {
+        if (ImGui::Button(sLookPanelOpen ? "VISUAL  -" : "VISUAL  +", ImVec2(88.0f, 0.0f))) {
+            ModsUi_LookPanelToggle();
+        }
+    }
+    ImGui::End();
+
+    if (!sLookPanelOpen) return;
+    if (!sLookPanelReady) {
+        Mods_DebugLookGet(&sLookUi);
+        sLookPanelReady = true;
+    }
+
+    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x - 365.0f, 52.0f), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(350.0f, 0.0f), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowBgAlpha(0.96f);
+    if (!ImGui::Begin("VISUAL DEBUG", &sLookPanelOpen, ImGuiWindowFlags_NoSavedSettings)) {
+        ImGui::End();
+        return;
+    }
+
+    bool changed = false;
+    if (ImGui::Checkbox("Apply live overrides", &sLookOverride)) {
+        changed = true;
+        if (!sLookOverride) Mods_DebugLookSet(NULL, 0);
+    }
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Restore game look")) {
+        sLookOverride = false;
+        Mods_DebugLookSet(NULL, 0);
+    }
+    ImGui::Separator();
+    if (ImGui::BeginTabBar("##visual_debug_tabs")) {
+        if (ImGui::BeginTabItem("ANIME")) {
+            changed |= look_slider("Anime shading", &sLookUi.shading, 0, 100);
+            changed |= look_slider("Shadow level", &sLookUi.toon_shadow, 0, 100);
+            changed |= look_slider("Shadow edge softness", &sLookUi.toon_edge, 0, 48);
+            changed |= look_slider("Cool shadow tint", &sLookUi.toon_cool, 0, 100);
+            changed |= look_slider("Lit colour saturation", &sLookUi.toon_lit, 0, 200);
+            ImGui::TextDisabled("These controls tune the fighters' existing toon ramp.");
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem("MODERN LOOK")) {
+            static const char *rimNames[] = {"Warm white", "Cool white", "Gold", "Cyan"};
+            static const unsigned rimColours[] = {0xFFECD6FFu, 0xD8ECFFFFu, 0xFFD27AFFu, 0x8FD8FFFFu};
+            int rimChoice = 0;
+            for (int i = 0; i < 4; i++) if (sLookUi.rim_color == rimColours[i]) rimChoice = i;
+            changed |= look_slider("Rim light", &sLookUi.rim, 0, 100);
+            if (ImGui::Combo("Rim colour", &rimChoice, rimNames, 4)) {
+                sLookUi.rim_color = rimColours[rimChoice];
+                changed = true;
+            }
+            changed |= look_slider("Vivid colours", &sLookUi.vivid, 0, 100);
+            changed |= look_slider("Ambient shadows", &sLookUi.ambient, 0, 100);
+            changed |= look_slider("Energy boost", &sLookUi.energy, 0, 100);
+            changed |= look_slider("Energy light", &sLookUi.energy_light, 0, 100);
+            ImGui::TextDisabled("Vivid, ambient shadows and energy light require the SDL GPU renderer; OpenGL does not run that grade pass.");
+            ImGui::EndTabItem();
+        }
+        ImGui::EndTabBar();
+    }
+    if (ImGui::Button("Reset all sliders")) {
+        sLookUi = ModsLook{0, 0, 0, 0, 0, 0, 0xFFECD6FFu, 38, 24, 100, 112};
+        changed = true;
+    }
+    if (changed && sLookOverride) Mods_DebugLookSet(&sLookUi, 1);
+    ImGui::End();
+}
