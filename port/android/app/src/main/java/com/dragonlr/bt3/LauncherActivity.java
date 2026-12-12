@@ -2007,6 +2007,8 @@ public class LauncherActivity extends Activity {
                     new int[] {0, 1}, new String[] {"Vulkan (recomendado)", "OpenGL ES"});
             addEngineToggle(content, "Rasterizer Depth (experimental)", "gpu_raster_depth", 0);
             addSettingNote(content, "Solo funciona con Vulkan; con OpenGL ES permanece visible, pero no tiene efecto. Usa la profundidad generada por el rasterizador para permitir el descarte temprano de píxeles ocultos. Puede alterar superficies coplanares, sombras, agua o decals. Desactivado por defecto y requiere reiniciar el juego. Si notas cambios visuales, desactívalo.");
+            addEngineToggle(content, "Omitir comparación de profundidad redundante (experimental)", "gpu_skip_always_depth", 0);
+            addSettingNote(content, "Solo Vulkan. Omite la comparación de profundidad cuando el estado es ALWAYS, el dibujo no escribe profundidad y no usa stencil. Es una operación redundante por definición; no modifica la profundidad almacenada ni el orden de dibujo. Puede no aportar FPS en GPU móviles basadas en tiles. Desactivado por defecto y requiere reiniciar.");
             addEngineToggle(content, "Índices VU de 16 bits (experimental)", "gpu_vu_index16", 0);
             addSettingNote(content, "Solo funciona con Vulkan. Reduce a la mitad el tamaño de los índices transferidos cuando el frame tiene como máximo 65.536 vértices VU; requiere una conversión en CPU y podría no mejorar el rendimiento en todos los equipos. Si se supera ese límite, el motor vuelve automáticamente a índices de 32 bits. Desactivado por defecto y requiere reiniciar el juego.");
             addEngineToggle(content, "Conservar tiras VU (modo compatible)", "gpu_vu_strips", 1);
