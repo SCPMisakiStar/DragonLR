@@ -2028,11 +2028,13 @@ public class LauncherActivity extends Activity {
                     new String[] {"Negras", "Borde", "Paneles de personajes"});
             addSettingNote(content, "Las opciones avanzadas de fuentes y tipografías permanecen en el apartado UI del menú interno porque dependen del catálogo de fuentes nativo.");
         } else if (category == 8) {
-            addEngineToggle(content, "Gameplay moderno", "gameplay_modern", 0);
-            addSettingNote(content, "Controles, cámaras y acciones similares a los juegos más modernos de la saga. Ej.: técnicas ejecutadas con L1, cámaras nuevas y otros aspectos modernizados.");
+            addEngineToggle(content, "Estilo Sparking Zero", "gameplay_modern", 0);
+            addSettingNote(content, "Controles y HUD similar a Sparking Zero. La carga de ki se realiza con L2 y el panel de técnicas se abre con L1, el cambio de personajes en batallas por equipos se ejecuta L1+R1.");
             addEngineChoice(content, "Estilo de controles", "gameplay_controls", 1,
                     new int[] {0, 1},
                     new String[] {"Controles clásicos", "Controles modernos"});
+            addSettingNote(content, "Controles clásicos: respetan los comandos originales ahora ejecutándose con L1 y su comando correspondiente.");
+            addSettingNote(content, "Controles modernos: los controles estándar de Sparking Zero ejecutándose con L1 presionado.");
             addEngineToggle(content, "Intercambio de cuerpos de Ginyu", "ginyu_body_swap", 0);
             addSettingNote(content, "Cuando la Ultimate de Ginyu impacta correctamente, intercambia su cuerpo con el del rival alcanzado. Esta opción es independiente y está desactivada por defecto.");
         } else {
