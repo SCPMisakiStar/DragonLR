@@ -369,15 +369,17 @@ void EftAura_DrawFlames(EftAuraWork *aura, s32 objId, f32 alpha) {
             continue;
         }
         z = (scr[0].z + scr[1].z + scr[2].z + scr[3].z) >> 10;
-        rgb[0] = (u32)(f->color.x * 255.0f * (f32)debugIntensity / 100.0f * (f32)debugRed / 100.0f);
-        rgb[1] = (u32)(f->color.y * 255.0f * (f32)debugIntensity / 100.0f * (f32)debugGreen / 100.0f);
-        rgb[2] = (u32)(f->color.z * 255.0f * (f32)debugIntensity / 100.0f * (f32)debugBlue / 100.0f);
-        if (rgb[0] > 255) rgb[0] = 255;
-        if (rgb[1] > 255) rgb[1] = 255;
-        if (rgb[2] > 255) rgb[2] = 255;
+        {
+            f32 r = f->color.x * 255.0f * (f32)debugIntensity / 100.0f * (f32)debugRed / 100.0f;
+            f32 g = f->color.y * 255.0f * (f32)debugIntensity / 100.0f * (f32)debugGreen / 100.0f;
+            f32 b = f->color.z * 255.0f * (f32)debugIntensity / 100.0f * (f32)debugBlue / 100.0f;
+            rgb[0] = (u8)(r > 255.0f ? 255.0f : r);
+            rgb[1] = (u8)(g > 255.0f ? 255.0f : g);
+            rgb[2] = (u8)(b > 255.0f ? 255.0f : b);
+        }
         for (i = 0; i < 4; i++) {
-            al[i] = (u32)(fade[i] * (f->color.w * 255.0f * a) * (f32)debugOpacity / 100.0f);
-            if (al[i] > 255) al[i] = 255;
+            f32 opacity = fade[i] * (f->color.w * 255.0f * a) * (f32)debugOpacity / 100.0f;
+            al[i] = (u8)(opacity > 255.0f ? 255.0f : opacity);
         }
         if (EftAura_FlameFlagInl(f, 0x800)) {
             continue;
