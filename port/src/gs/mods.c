@@ -351,9 +351,34 @@ static volatile unsigned sImgGen = 1;
 
 int Mods_HudHidden(void) { return sHide; }
 /* bt3.look: built during a blank's scripts like the shapes, the last blank's kept for the renderer (game's thread) */
-static const ModsLook kLookNone = {0, 0, 0, 0, 0, 0, 0xFFECD6FFu};
-static ModsLook sLookBuild = {0, 0, 0, 0, 0, 0, 0xFFECD6FFu}, sLook = {0, 0, 0, 0, 0, 0, 0xFFECD6FFu};
+static const ModsLook kLookNone = {0, 0, 0, 0, 0, 0, 0xFFECD6FFu, 38, 24, 100, 112};
+static ModsLook sLookBuild = {0, 0, 0, 0, 0, 0, 0xFFECD6FFu, 38, 24, 100, 112};
+static ModsLook sLook = {0, 0, 0, 0, 0, 0, 0xFFECD6FFu, 38, 24, 100, 112};
+static volatile int sDebugLookOn;
+static volatile int sDebugLookValues[10] = {0, 0, 0, 0, 0, 0, 38, 24, 100, 112};
+static volatile unsigned sDebugLookColour = 0xFFECD6FFu;
 const ModsLook *Mods_Look(void) { return &sLook; }
+
+void Mods_DebugLookSet(const ModsLook *look, int enabled) {
+    if (look != NULL) {
+        __atomic_store_n(&sDebugLookValues[0], look->shading, __ATOMIC_RELAXED);
+        __atomic_store_n(&sDebugLookValues[1], look->rim, __ATOMIC_RELAXED);
+        __atomic_store_n(&sDebugLookValues[2], look->vivid, __ATOMIC_RELAXED);
+        __atomic_store_n(&sDebugLookValues[3], look->ambient, __ATOMIC_RELAXED);
+        __atomic_store_n(&sDebugLookValues[4], look->energy, __ATOMIC_RELAXED);
+        __atomic_store_n(&sDebugLookValues[5], look->energy_light, __ATOMIC_RELAXED);
+        __atomic_store_n(&sDebugLookValues[6], look->toon_shadow, __ATOMIC_RELAXED);
+        __atomic_store_n(&sDebugLookValues[7], look->toon_edge, __ATOMIC_RELAXED);
+        __atomic_store_n(&sDebugLookValues[8], look->toon_cool, __ATOMIC_RELAXED);
+        __atomic_store_n(&sDebugLookValues[9], look->toon_lit, __ATOMIC_RELAXED);
+        __atomic_store_n(&sDebugLookColour, look->rim_color, __ATOMIC_RELAXED);
+    }
+    __atomic_store_n(&sDebugLookOn, enabled != 0, __ATOMIC_RELEASE);
+}
+
+void Mods_DebugLookGet(ModsLook *out) {
+    if (out != NULL) *out = sLook;
+}
 unsigned Mods_ImageGen(void) { return sImgGen; }
 
 const char *Mods_ImagePath(int id, char *out, int size) {
@@ -1044,6 +1069,20 @@ static void hud_publish(void) {
     __atomic_add_fetch(&sHudSeq, 1, __ATOMIC_ACQ_REL);
     sHide = sHideBuild;
     sLook = sLookBuild;
+    /* The live panel wins over bt3.look so its sliders can both raise and lower a script's values. */
+    if (__atomic_load_n(&sDebugLookOn, __ATOMIC_ACQUIRE)) {
+        sLook.shading = __atomic_load_n(&sDebugLookValues[0], __ATOMIC_RELAXED);
+        sLook.rim = __atomic_load_n(&sDebugLookValues[1], __ATOMIC_RELAXED);
+        sLook.vivid = __atomic_load_n(&sDebugLookValues[2], __ATOMIC_RELAXED);
+        sLook.ambient = __atomic_load_n(&sDebugLookValues[3], __ATOMIC_RELAXED);
+        sLook.energy = __atomic_load_n(&sDebugLookValues[4], __ATOMIC_RELAXED);
+        sLook.energy_light = __atomic_load_n(&sDebugLookValues[5], __ATOMIC_RELAXED);
+        sLook.toon_shadow = __atomic_load_n(&sDebugLookValues[6], __ATOMIC_RELAXED);
+        sLook.toon_edge = __atomic_load_n(&sDebugLookValues[7], __ATOMIC_RELAXED);
+        sLook.toon_cool = __atomic_load_n(&sDebugLookValues[8], __ATOMIC_RELAXED);
+        sLook.toon_lit = __atomic_load_n(&sDebugLookValues[9], __ATOMIC_RELAXED);
+        sLook.rim_color = __atomic_load_n(&sDebugLookColour, __ATOMIC_RELAXED);
+    }
 }
 
 static void hud_begin(void) {
