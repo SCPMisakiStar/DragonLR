@@ -141,6 +141,24 @@ extern EftRClass gEftKiBombClass;
 
 #define EFT_TASK_IS_DEAD(task) ((u8)((task)->flags & 1))
 
+/* Independent visual-debug scale controls. 100 preserves the original size. */
+static volatile s32 sKiChargeDebugSize = 100;
+static volatile s32 sAttackChargeDebugSize = 100;
+volatile s32 sEnergyAttackDebugSize = 100;
+
+static s32 EftDebug_ClampSize(s32 size) {
+    return size < 25 ? 25 : size > 200 ? 200 : size;
+}
+void EftCharge_DebugSize(s32 size) {
+    __atomic_store_n(&sKiChargeDebugSize, EftDebug_ClampSize(size), __ATOMIC_RELAXED);
+}
+void EftBlastCharge_DebugSize(s32 size) {
+    __atomic_store_n(&sAttackChargeDebugSize, EftDebug_ClampSize(size), __ATOMIC_RELAXED);
+}
+void EftEnergyAttack_DebugSize(s32 size) {
+    __atomic_store_n(&sEnergyAttackDebugSize, EftDebug_ClampSize(size), __ATOMIC_RELAXED);
+}
+
 /* Work of the task EftCharaFx_Stop ends (module 0x174348..0x174A70, not in this file). */
 typedef struct EftCharaFxWork {
     /* 0x000 */ u8 unk0[0x830];
@@ -820,7 +838,7 @@ void EftCharge_SpawnParts(s32 objId, EftRTask *task, EftRSet *set) {
                                                  w->mask);
 
                 if (f != 0) {
-                    EftEmit_Spawn(set, &w->state, &w->nodes, &w->pos, &dir, objId, 0, 3, part, sub, f, w->scale);
+                    EftEmit_Spawn(set, &w->state, &w->nodes, &w->pos, &dir, objId, 0, 3, part, sub, f,\n                                  w->scale * ((f32)__atomic_load_n(&sKiChargeDebugSize, __ATOMIC_RELAXED) / 100.0f));
                 }
             }
         }
@@ -1107,7 +1125,7 @@ void EftKiBlast_SpawnParts(s32 objId, EftRTask *task, EftRSet *set, s32 reset) {
                 }
                 if (f != 0) {
                     EftEmit_Spawn(set, &w->state, &w->nodes, &w->pose.pos, &w->pose.dir, objId, 0, 0, part, sub, f,
-                                  w->radius);
+                                  w->radius * ((f32)__atomic_load_n(&sEnergyAttackDebugSize, __ATOMIC_RELAXED) / 100.0f));
                 }
             }
         }
@@ -1370,7 +1388,7 @@ void EftBlastCharge_SpawnParts(s32 objId, EftRTask *task, EftRSet *set) {
                                                  w->mask);
 
                 if (f != 0) {
-                    EftEmit_Spawn(set, &w->state, &w->nodes, &w->pos, &w->dir, objId, 0, 0, part, sub, f, w->scale);
+                    EftEmit_Spawn(set, &w->state, &w->nodes, &w->pos, &w->dir, objId, 0, 0, part, sub, f,\n                                  w->scale * ((f32)__atomic_load_n(&sAttackChargeDebugSize, __ATOMIC_RELAXED) / 100.0f));
                 }
             }
         }
