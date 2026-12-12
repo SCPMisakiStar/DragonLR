@@ -203,6 +203,11 @@ void main() {
         float fogAmount = clamp((viewDepth - vFogParams.x) / fogRange, 0.0, 1.0) * clamp(vFogParams.z, 0.0, 1.0);
         rgb = mix(rgb, vFogColor.rgb, fogAmount);
     }
+    /* Independent live grading, selected per draw by the back end: x/y remain depth and alpha-blend flags;
+       z/w are contrast/saturation (100% = 1.0). */
+    float gradeLuma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+    rgb = mix(vec3(gradeLuma), rgb, clamp(p.extra.w, 0.0, 2.0));
+    rgb = (rgb - vec3(0.5)) * clamp(p.extra.z, 0.0, 2.0) + vec3(0.5);
     if (p.extra.y != 0.0) rgb *= a; // (the GS's factor As / 0x80, which goes up to 2: no blend factor does)
     outColor = vec4(clamp(rgb, 0.0, 1.0), clamp(a, 0.0, 1.0));
     float ab = clamp(a * 128.0 / 255.0, 0.0, 1.0);
