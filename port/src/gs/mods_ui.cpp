@@ -569,7 +569,7 @@ void ModsUi_LookPanelDraw(void) {
     if (ImGui::Begin("##visual_debug_launcher", NULL,
                      ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
                      ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings)) {
-        if (ImGui::Button(sLookPanelOpen ? "VISUAL  -" : "VISUAL  +", ImVec2(88.0f, 0.0f))) {
+        if (ImGui::Button(sLookPanelOpen ? "VISUAL  -" : (sLookOverride ? "VISUAL  ON" : "VISUAL  +"), ImVec2(88.0f, 0.0f))) {
             ModsUi_LookPanelToggle();
         }
     }
@@ -582,9 +582,9 @@ void ModsUi_LookPanelDraw(void) {
     }
 
     ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x - 365.0f, 52.0f), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize(ImVec2(350.0f, 0.0f), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(350.0f, 300.0f), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowBgAlpha(0.96f);
-    if (!ImGui::Begin("VISUAL DEBUG", &sLookPanelOpen, ImGuiWindowFlags_NoSavedSettings)) {
+    if (!ImGui::Begin("VISUAL DEBUG", &sLookPanelOpen, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysVerticalScrollbar)) {
         ImGui::End();
         return;
     }
