@@ -3287,12 +3287,9 @@ static void grade_add(void) {
     const ModsLook *lk = Mods_Look();
     GsDraw g;
     float k = lk->vivid / 100.0f;
-    float imageSat = fminf(200.0f, fmaxf(0.0f, (float)lk->image_saturation)) / 100.0f;
-    float imageContrast = fminf(200.0f, fmaxf(0.0f, (float)lk->image_contrast)) / 100.0f;
     int ls;
 
-    if ((lk->vivid <= 0 && lk->ambient <= 0 && lk->energy_light <= 0 &&
-         lk->image_contrast == 100 && lk->image_saturation == 100) || sBackend != &sVulkanBackend ||
+    if ((lk->vivid <= 0 && lk->ambient <= 0 && lk->energy_light <= 0) || sBackend != &sVulkanBackend ||
         sGradeFrame == gGsFrame || gsDrawCount >= MAX_DRAWS || gGsMainFbp < 0) {
         return;
     }
@@ -3302,10 +3299,10 @@ static void grade_add(void) {
     if (g.target < 0) {
         return;
     }
-    g.misc[0] = (1.0f + 0.30f * k) * imageSat; /* vivid saturation, multiplied by the independent image control */
-    g.misc[1] = 0.35f * k;                   /* vivid vibrance */
-    g.misc[2] = (1.0f + 0.10f * k) * imageContrast; /* vivid contrast, multiplied by the independent image control */
-    g.misc[3] = (lk->vivid > 0 || imageSat != 1.0f || imageContrast != 1.0f) ? 1.0f : 0.0f; /* grade enabled */
+    g.misc[0] = 1.0f + 0.30f * k; /* vivid saturation */
+    g.misc[1] = 0.35f * k;         /* vivid vibrance */
+    g.misc[2] = 1.0f + 0.10f * k; /* vivid contrast */
+    g.misc[3] = lk->vivid > 0 ? 1.0f : 0.0f; /* grade enabled */
     {   /* the ambient shadows: strength, and the ring they look in (10 PS2 pixels, as wide at any shape) */
         static int debug = -1;
         int zpsm = (int)((gGs.zbuf[0] >> 24) & 15);
