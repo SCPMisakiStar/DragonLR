@@ -1,0 +1,45 @@
+name: Modern HUD native build check
+
+on:
+  push:
+    branches: [integracion-main-hud]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q llvm-20 llvm-20-dev clang-20 python3-clang-20 lld-20 glslang-tools ninja-build cmake
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Android NDK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Build native Android libraries
+        run: bash port/android/build.sh
+
+      - name: Preserve build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: modern-hud-native-build-${{ github.run_number }}
+          path: |
+            port/build/compile_android.txt
+            port/build/link.rsp
+          if-no-files-found: warn
+          retention-days: 7

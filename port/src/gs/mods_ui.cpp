@@ -214,14 +214,14 @@ static float clamp01(float v) { return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v; }
 // A portrait placed by its face (MODS_F_FACE): a grid over the window whose points fade with their distance from the
 // fade's middle, so that it is cut softly round (the PC's modern HUD did it this way).
 static void portrait_face(ImDrawList *dl, SDL_GPUTexture *tex, const ModsCmd &c, float k, float ox, float oy, float fx, float fy,
-                          float band, ImU32 tint) {
+                          float band, ImU32 tint, const float *diamond = NULL) {
     const float pw = c.f[2], ph = c.f[2] * 2.0f; // HUD units; the portrait is 1 x 2
     bool flip = (c.flags & MODS_F_FLIP) != 0;
     float fu = fx / ART_W, fv = fy / ART_H;
     const float left = c.f[0] - (flip ? 1.0f - fu : fu) * pw, top = c.f[1] - fv * ph;
     const float wx0 = c.f[4], wy0 = c.f[5], wx1 = c.f[6], wy1 = c.f[7];
     const float mx = c.f[8], my = c.f[9], r0 = c.f[10], r1 = c.f[11];
-    const int gx = 24, gy = 24;
+    const int gx = diamond != NULL ? 48 : 24, gy = diamond != NULL ? 48 : 24;
     int alpha = (int)(tint >> IM_COL32_A_SHIFT) & 0xFF;
     dl->PushTexture(ImTextureRef((ImTextureID)(intptr_t)tex));
     dl->PrimReserve(gx * gy * 6, (gx + 1) * (gy + 1));
@@ -230,6 +230,12 @@ static void portrait_face(ImDrawList *dl, SDL_GPUTexture *tex, const ModsCmd &c,
         for (int i = 0; i <= gx; i++) {
             float x = wx0 + (wx1 - wx0) * i / gx, y = wy0 + (wy1 - wy0) * j / gy;
             float a = 1.0f;
+            if (diamond != NULL) {
+                // A true per-vertex alpha mask: pixels outside |x-cx| + |y-cy| <= radius vanish.
+                const float edge = 1.25f;
+                const float distance = fabsf(x - diamond[0]) + fabsf(y - diamond[1]);
+                a *= clamp01((diamond[2] - distance + edge) / edge);
+            }
             if (r1 > r0) {
                 float d = sqrtf((x - mx) * (x - mx) + (y - my) * (y - my)), t = clamp01((d - r0) / (r1 - r0));
                 a = t < 0.55f ? 1.0f - 0.15f * t / 0.55f : 0.85f * (1.0f - (t - 0.55f) / 0.45f);
@@ -254,6 +260,30 @@ static void portrait_face(ImDrawList *dl, SDL_GPUTexture *tex, const ModsCmd &c,
         }
     }
     dl->PopTexture();
+}
+
+// Shared primitives used by the native Modern HUD; the Lua HUD renderer remains unchanged.
+void ModsUi_Band(ImDrawList *dl, const ImVec2 *top, const ImVec2 *bot, const ImU32 *ct, const ImU32 *cb, int n) { band(dl, top, bot, ct, cb, n); }
+void ModsUi_Glow(ImDrawList *dl, ImVec2 c, float r, ImU32 inner, ImU32 mid) { glow(dl, c, r, inner, mid); }
+void ModsUi_PortraitFace(ImDrawList *dl, SDL_GPUTexture *tex, float fx, float fy, float faceX, float faceY, float pw, bool flip,
+                         const float *win, const float *fade, int bandIndex, ImU32 tint) {
+    ModsCmd c; memset(&c, 0, sizeof(c));
+    c.f[0] = faceX; c.f[1] = faceY; c.f[2] = pw;
+    c.f[4] = win[0]; c.f[5] = win[1]; c.f[6] = win[2]; c.f[7] = win[3];
+    c.f[8] = fade[0]; c.f[9] = fade[1]; c.f[10] = fade[2]; c.f[11] = fade[3];
+    c.flags = flip ? MODS_F_FLIP : 0;
+    portrait_face(dl, tex, c, 1.0f, 0.0f, 0.0f, fx, fy, (float)(bandIndex < 0 ? 0 : bandIndex > 2 ? 2 : bandIndex), tint);
+}
+
+void ModsUi_PortraitFaceDiamond(ImDrawList *dl, SDL_GPUTexture *tex, float fx, float fy, float faceX, float faceY, float pw, bool flip,
+                                const float *win, const float *fade, int bandIndex, ImU32 tint, const float *diamond) {
+    ModsCmd c; memset(&c, 0, sizeof(c));
+    c.f[0] = faceX; c.f[1] = faceY; c.f[2] = pw;
+    c.f[4] = win[0]; c.f[5] = win[1]; c.f[6] = win[2]; c.f[7] = win[3];
+    c.f[8] = fade[0]; c.f[9] = fade[1]; c.f[10] = fade[2]; c.f[11] = fade[3];
+    c.flags = flip ? MODS_F_FLIP : 0;
+    portrait_face(dl, tex, c, 1.0f, 0.0f, 0.0f, fx, fy,
+                  (float)(bandIndex < 0 ? 0 : bandIndex > 2 ? 2 : bandIndex), tint, diamond);
 }
 
 void ModsUi_Draw(void) {

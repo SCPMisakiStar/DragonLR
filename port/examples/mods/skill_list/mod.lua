@@ -82,21 +82,5 @@ return {
           tip = "The buttons (and stick directions) that use each move, beside it." },
     },
 
-    on_hud = function(h, game)
-        hud = h
-        if not game.hud_shown or not game.fighters then return end
-        local S = bt3.setting("size") / 100
-        for side = 1, 2 do
-            local f = game.fighters[side]
-            if f and not f.cpu and (game.me == nil or game.me == side) then
-                local want = (f.charge_held or bt3.setting("always")) and 1 or 0
-                slide[side] = slide[side] + (want - slide[side]) * 0.35
-                if slide[side] < 0.01 then slide[side] = 0 end
-                if slide[side] > 0 then
-                    -- the left side is player 1's unless this copy shows the sides swapped
-                    list(f, (side == 1) ~= (game.swapped == true), slide[side], S)
-                end
-            end
-        end
-    end,
+    -- Rendering is intentionally disabled: the native C++ SkillPanel_Draw now replaces this legacy panel.
 }

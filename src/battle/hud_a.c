@@ -77,6 +77,9 @@ extern s32 BtlSide_GetSwitchTargetHpMax(s32 side);
 extern s32 BtlSide_GetSwitchTarget(s32 side);
 extern s32 BtlCtrl_IsSwitching(s32 side);
 extern s32 BtlCtrl_TestProgressFrameBit(void);
+#ifdef PORT
+extern int Port_GameplayModern(void); /* plat_settings.c: modern HUD replaces the native team overlay */
+#endif
 
 /* Gauge part (0x21C0E0..0x2224C8 and on). */
 extern void HudGauge_Init(HudNode **out, HudRes *res); /* init */
@@ -295,6 +298,15 @@ void Hud_ShowCombo(s32 on) {
     gHud->showCombo = on;
 }
 
+/* Visibility for the native Modern HUD: bit 0 gauges, bit 1 timer, bit 2 combo.
+   During a replay, only viewer mode 1 draws the HUD. */
+s32 Hud_GetModernVisibility(void) {
+    if (gHud == NULL || (BtlGame_IsReplay() && gHud->replayMode != 1)) {
+        return 0;
+    }
+    return (gHud->showGauges ? 1 : 0) | (gHud->showTimer ? 2 : 0) | (gHud->showCombo ? 4 : 0);
+}
+
 /* Shows or hides the button prompts. */
 void Hud_ShowPrompt(s32 on) {
     gHud->showPrompt = on;
@@ -329,6 +341,7 @@ void Hud_Init(void) {
 
 /* Battle end: frees the parts and the manager. */
 void Hud_Term(void) {
+    Hud *hud = gHud;
     HudGauge_Term();
     HudTimer_Term();
     HudTeam_Term();
@@ -336,7 +349,8 @@ void Hud_Term(void) {
     HudCombo_Term();
     HudPrompt_Term();
     HudCaption_Term();
-    Heap_Free(gHud);
+    gHud = NULL; /* (Hud_GetModernVisibility and the port's HUD reader must see no HUD outside a battle) */
+    Heap_Free(hud);
 }
 
 /* Once per frame, before the fighters update: hands the fighters' state to the parts.
@@ -596,6 +610,17 @@ void Hud_SlideIn(f32 seconds) {
 /* Updates and draws the parts that are switched on. Mode 7 shows only the caption part. While a replay is played
    gHud->replayMode picks what happens: 0 updates everything and draws only the caption part, 1 draws everything
    but the caption part, 2 only updates. */
+extern void HudSkillPanel_Draw(void);
+
+/* Keep native team-panel state updating, but hide its drawing and executed-technique label when the modern HUD is active. */
+static s32 Hud_DrawNativeTeamOverlay(void) {
+#ifdef PORT
+    return !Port_GameplayModern();
+#else
+    return 1;
+#endif
+}
+
 void Hud_Draw(void) {
     Vu0Cur_ResetStack();
     Vu0Cur_LoadIdentity();
@@ -652,10 +677,10 @@ void Hud_Draw(void) {
                 if (gHud->flags & HUD_SHOW_GAUGES) {
                     HudTeam_SelectSide(0);
                     HudNode_Update(gHud->team);
-                    HudNode_Draw(gHud->team, 0);
+                    if (Hud_DrawNativeTeamOverlay()) HudNode_Draw(gHud->team, 0);
                     HudTeam_SelectSide(1);
                     HudNode_Update(gHud->team);
-                    HudNode_Draw(gHud->team, 0);
+                    if (Hud_DrawNativeTeamOverlay()) HudNode_Draw(gHud->team, 0);
                 }
                 if (gHud->flags & HUD_SHOW_GAUGES) {
                     HudGfx_ClearAlpha();
@@ -691,7 +716,7 @@ void Hud_Draw(void) {
                     HudCombo_SelectSide(1);
                     HudNode_Update(gHud->combo);
                     HudNode_Draw(gHud->combo, 0);
-                    HudCombo_DrawText();
+                    if (Hud_DrawNativeTeamOverlay()) HudCombo_DrawText();
                 }
                 if (gHud->flags & HUD_SHOW_NOTICE) {
                     HudNode_Update(gHud->notice);
@@ -744,10 +769,10 @@ void Hud_Draw(void) {
             if (gHud->flags & HUD_SHOW_GAUGES) {
                 HudTeam_SelectSide(0);
                 HudNode_Update(gHud->team);
-                HudNode_Draw(gHud->team, 0);
+                if (Hud_DrawNativeTeamOverlay()) HudNode_Draw(gHud->team, 0);
                 HudTeam_SelectSide(1);
                 HudNode_Update(gHud->team);
-                HudNode_Draw(gHud->team, 0);
+                if (Hud_DrawNativeTeamOverlay()) HudNode_Draw(gHud->team, 0);
             }
         }
         if (gHud->flags & HUD_SHOW_GAUGES) {
@@ -782,7 +807,7 @@ void Hud_Draw(void) {
             HudCombo_SelectSide(1);
             HudNode_Update(gHud->combo);
             HudNode_Draw(gHud->combo, 0);
-            HudCombo_DrawText();
+            if (Hud_DrawNativeTeamOverlay()) HudCombo_DrawText();
         }
         if (gHud->flags & HUD_SHOW_NOTICE) {
             HudNode_Update(gHud->notice);
@@ -796,5 +821,6 @@ void Hud_Draw(void) {
         PortTbo_SparSign();
     }
 #endif
+    HudSkillPanel_Draw();
     Hud_ClearTexMarks();
 }

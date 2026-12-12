@@ -2,17 +2,31 @@
 #include "battle/battle.h"
 #include "battle/battle_setup.h"
 #include "battle/btl_char_mgr.h"
+#include "battle/btl_tech_b.h"
 #include "battle/btl_scene.h"
 #include "battle/btl_seq.h"
 #include "sys/common.h"
 #include "sys/heap.h"
 #include "sys/save.h"
+
+/* Original Blast 1 / Blast 2 / Ultimate data, retained per side and team member after a Ginyu body swap. */
+typedef struct BtlBodySwapTechBackup {
+    BtlSuperData super;
+    BtlSkillData skill;
+    s32 valid;
+} BtlBodySwapTechBackup;
+
+static BtlBodySwapTechBackup sBtlBodySwapTech[2][BTL_CHR_MEMBER_MAX];
+
 #ifdef PORT
 #include "bt3_zcounter2.h"
 #include "bt3_gameplay_rules.h"
 extern int Port_NetSession(void);
 extern int Port_NetActive(void);
 extern int Port_Setting(const char *name, int def);
+#define BTL_GINYU_BODY_SWAP_ENABLED() (Port_Setting("ginyu_body_swap", 0) != 0)
+#else
+#define BTL_GINYU_BODY_SWAP_ENABLED() 0
 #endif
 
 /*
@@ -226,8 +240,6 @@ extern s32 BtlAtk_GetId(BtlMgrChr *chr);
 extern s32 BtlParam_GetUnk0(BtlMgrChr *chr);
 extern s32 BtlParam_GetUnkAD(BtlMgrChr *chr);
 extern s32 BtlParam_GetAuraKind(BtlMgrChr *chr);
-extern s32 BtlParam_GetUnk70(BtlMgrChr *chr);
-extern s32 BtlParam_GetUnk72(BtlMgrChr *chr);
 extern void BtlObjAnim_SamplePose(BtlMgrObj *obj);
 extern void BtlObjAnim_UpdateEvents(BtlMgrObj *obj);
 extern void BtlObjBody_Warp(BtlMgrObj *obj, void *vec);
@@ -328,6 +340,10 @@ void BtlChar_Reset(BtlMgrChr *chr) {
     BtlInput_Init(chr);
     BtlAct_ClearQueue(chr);
     chr->injectOn = BattleSide_IsCpu(side);
+    /* A new battle must not reuse technique backups from a previous body swap. */
+    for (i = 0; i < BTL_CHR_MEMBER_MAX; i++) {
+        sBtlBodySwapTech[side][i].valid = 0;
+    }
     BtlChar_PlaceAtStart(chr);
     BtlReplay_Rewind(chr);
     BtlChar_ResetLook(chr);
@@ -362,6 +378,57 @@ void BtlChar_Reset(BtlMgrChr *chr) {
     if (BtlMember_GetActiveGauge(chr)->unk20 != 0) {
         BtlChar_GetObj(chr)->flags |= 0x40000000;
     }
+}
+
+
+/* Saves a fighter's original technique tables before its model-only body swap. */
+s32 BtlChar_SaveBodySwapTechniques(BtlMgrChr *chr) {
+    BtlTechBObj *techObj;
+    BtlBodySwapTechBackup *backup;
+
+    if (chr == NULL || chr->side < 0 || chr->side >= 2
+        || chr->curMember < 0 || chr->curMember >= BTL_CHR_MEMBER_MAX) {
+        return 0;
+    }
+
+    backup = &sBtlBodySwapTech[chr->side][chr->curMember];
+    if (backup->valid) {
+        return 1;
+    }
+
+    techObj = (BtlTechBObj *)BtlChar_GetObj(chr);
+    if (techObj == NULL || techObj->super == NULL || techObj->skill == NULL) {
+        return 0;
+    }
+
+    backup->super = *techObj->super;
+    backup->skill = *techObj->skill;
+    backup->valid = 1;
+    return 1;
+}
+
+/* Reattaches the saved technique tables after the model's resource tables have been rebound. */
+static void BtlChar_RestoreBodySwapTechniques(BtlMgrChr *chr) {
+    BtlTechBObj *techObj;
+    BtlBodySwapTechBackup *backup;
+
+    if (chr == NULL || chr->side < 0 || chr->side >= 2
+        || chr->curMember < 0 || chr->curMember >= BTL_CHR_MEMBER_MAX) {
+        return;
+    }
+
+    backup = &sBtlBodySwapTech[chr->side][chr->curMember];
+    if (!backup->valid) {
+        return;
+    }
+
+    techObj = (BtlTechBObj *)BtlChar_GetObj(chr);
+    if (techObj == NULL) {
+        return;
+    }
+
+    techObj->super = &backup->super;
+    techObj->skill = &backup->skill;
 }
 
 /* Applies the form change of the current action once the new model is loaded. */
@@ -494,13 +561,36 @@ void BtlChar_OnModelLoaded(BtlMgrChr *chr) {
         g = &m->gauge;
         m->costume = chr->newCostume;
         g->unk20 = chr->new20;
-        if (BtlChar_TestFlag(chr, 0xA6)) {
+        if (chr->work[4] == BTL_GINYU_BODY_SWAP_MARKER) {
+            /* A body swap changes the model and its physical parameters, not the fighter's moves or voice. */
+            ratio = (f32)chr->work[5] / 1000000.0f;
+            if (ratio < 0.0f) ratio = 0.0f;
+            if (ratio > 1.0f) ratio = 1.0f;
+            g->unk30 = 1;
+            BtlObj_BindCommonTables(obj);
+            BtlMember_LoadParams(chr, BtlMember_GetActiveIndex(chr), 0, 0.0f, 0);
+            g->health = (f32)g->healthMax * ratio + 0.5f;
+            if (BtlParam_GetUnkAD(chr) & 1) {
+                g->health += 5000;
+            }
+            if (BtlParam_GetUnkAD(chr) & 2) {
+                g->health += 10000;
+            }
+            if (BtlParam_GetUnkAD(chr) & 4) {
+                g->ki = g->kiMax;
+            }
+            g->health = BtlUtil_Clamp(g->health, 1, g->healthMax);
+            g->blast = BtlUtil_Clamp(g->blast, 0, g->blastMax);
+        } else if (BtlChar_TestFlag(chr, 0xA6)) {
             g->unk30 = 1;
             BtlObj_BindCommonTables(obj);
             BtlMember_LoadParams(chr, BtlMember_GetActiveIndex(chr), 0, 0.0f, 0);
             g->health = g->healthMax;
         }
         break;
+    }
+    if (BTL_GINYU_BODY_SWAP_ENABLED()) {
+        BtlChar_RestoreBodySwapTechniques(chr);
     }
     BtlObj_SetColorPreset(obj, BtlParam_GetAuraKind(chr), -1);
     if (BtlMember_GetActiveGauge(chr)->unk20 != 0) {
@@ -1024,8 +1114,8 @@ void BtlChar_BeginFrame(BtlMgrChr *chr) {
     chr->prev1262 = chr->unk1262;
     memset(&chr->unk1262, 0, sizeof(chr->unk1262));
     if (BtlChar_TestFlag(chr, 6)) {
-        chr->unkD6C = BtlParam_GetUnk70(chr);
-        chr->unkD74 = BtlParam_GetUnk72(chr);
+        chr->unkD6C = BtlParam_GetUnk70((BtlTechBChr *)chr);
+        chr->unkD74 = BtlParam_GetUnk72((BtlTechBChr *)chr);
     } else {
         chr->unkD6C = 1;
         chr->unkD74 = 1;
@@ -1256,10 +1346,22 @@ void BtlChar_UpdateLate(BtlMgrChr *chr) {
     BtlStat_ClearFrameMods(chr);
     if (BtlChar_TestMemberUnk70(chr)) {
         OBJ_WORD_18028(obj) = 1;
-        BtlStat_SetFrameMod(chr, 0, -10, 1);
-        BtlStat_SetFrameMod(chr, 1, -10, 1);
-        BtlStat_SetFrameMod(chr, 2, -10, 1);
-        BtlStat_SetFrameMod(chr, 3, -10, 1);
+        /* These custom stat modifiers are part of the optional Ginyu body-swap feature. */
+        if (BTL_GINYU_BODY_SWAP_ENABLED()) {
+            if (chr->injectOn) {
+                /* CPU rival: keep the penalty, but make its defensive stat visibly worse. */
+                BtlStat_SetFrameMod(chr, 0, -10, 1);
+                BtlStat_SetFrameMod(chr, 1, 10, 1);
+                BtlStat_SetFrameMod(chr, 2, -10, 1);
+                BtlStat_SetFrameMod(chr, 3, -10, 1);
+            } else {
+                /* Player-controlled Ginyu: boost offense and utility, while lowering defense. */
+                BtlStat_SetFrameMod(chr, 0, 20, 1);
+                BtlStat_SetFrameMod(chr, 1, -20, 1);
+                BtlStat_SetFrameMod(chr, 2, 20, 1);
+                BtlStat_SetFrameMod(chr, 3, 20, 1);
+            }
+        }
     } else {
         OBJ_WORD_18028(obj) = 0;
     }
@@ -1350,6 +1452,7 @@ void BtlChar_ResetAll(void) {
     memset(gBtlChars->unkA0, 0, 0x90);
     memset(gBtlChars->unk138, 0, 0x140);
     memset(gBtlChars->unk40, 0, 0x60);
+    memset(sBtlBodySwapTech, 0, sizeof(sBtlBodySwapTech));
     gBtlChars->unk130 = 0;
     memset(gBtlChars->chars, 0, BtlChar_GetCount() * 0x1600);
     BtlChange_Reset();

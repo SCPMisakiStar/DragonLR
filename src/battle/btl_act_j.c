@@ -1,6 +1,8 @@
 #include "common.h"
 #include "battle/btl_act_j.h"
 
+#define BTLB_TEAM_SWITCH 0x80000000u /* modern radial team selector request */
+
 /*
  * End of the fighter action decision code: 0x203168..0x204E78.
  *
@@ -45,6 +47,9 @@ extern s32 BtlMember_HasBlast(BtlActJChr *chr, s32 amount);
 extern s32 BtlMember_HasAbility(BtlActJChr *chr, s32 ability);
 
 extern void BtlAct_SetQueue(BtlActJChr *chr, u32 slot, s32 id);
+#ifdef PORT
+extern void HudSkillPanel_NotifyUse(void *fighter, s32 slot);
+#endif
 extern s32 BtlAct_GetCurrent(BtlActJChr *chr);
 extern s32 BtlAct_GetQueued(BtlActJChr *chr);
 extern s32 BtlAct_IsTechniqueId(s32 id);
@@ -465,7 +470,8 @@ s32 BtlAct_CanSwitch(BtlActJChr *chr, s32 needGauge, s32 needAllowed) {
 
 /* Member switch input: 107 (L3 + R3 pressed). */
 s32 BtlAct_CheckSwitchInput(BtlActJChr *chr) {
-    if (!BtlInput_TestAction(chr, 0x6B, 1)) {
+    /* The modern radial selector supplies its own one-frame request bit. */
+    if (!BtlInput_TestAction(chr, 0x6B, 1) && !BtlInput_IsPressed(chr, BTLB_TEAM_SWITCH)) {
         return 0;
     }
     if (!BtlAct_CanSwitch(chr, 1, !BtlChar_TestFlag(chr, 0x10F))) {
@@ -602,6 +608,9 @@ s32 BtlAct_CheckTechniqueInput(BtlActJChr *chr) {
         BtlAct_SetQueue(chr, n++, 0x105);
     }
     BtlAct_SetQueue(chr, n++, BtlAct_GetTechniqueAction(chr, slot));
+#ifdef PORT
+    HudSkillPanel_NotifyUse(chr, slot);
+#endif
     return n;
 }
 
@@ -704,6 +713,9 @@ s32 BtlAct_CheckSkillInput(BtlActJChr *chr) {
         return 0;
     }
     BtlAct_SetQueue(chr, 0, BtlAct_GetSkillAction(chr, slot));
+#ifdef PORT
+    HudSkillPanel_NotifyUse(chr, slot);
+#endif
     return 1;
 }
 

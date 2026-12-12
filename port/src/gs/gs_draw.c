@@ -2536,9 +2536,10 @@ void GsGpu_PagesMoved(uint32_t delta) {
 static int sEnvTexInit, sEnvTex2dOff, sEnvTexGrid;
 static int sHudScope;
 extern int Mods_HudHidden(void);
+extern int Port_ModernHudHidden(void);
 
 void GsGpu_Draw(int type, int ctx, const GsVertex *v) {
-    if (sHudScope != 0 && (sHudScope & Mods_HudHidden()) != 0) { /* a script mod draws this piece of the HUD instead */
+    if (sHudScope != 0 && (sHudScope & (Mods_HudHidden() | Port_ModernHudHidden())) != 0) { /* a script mod draws this piece of the HUD instead */
         return;
     }
     if (GS_NO_PICTURE) { /* a frame that is only being re-run, or one that is skipped: nothing is drawn */

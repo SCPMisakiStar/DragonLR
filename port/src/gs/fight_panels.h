@@ -32,9 +32,12 @@ typedef struct FpSide {
     int blast, blastMax; /* 100000 per stock */
     int maxPower;     /* 0..30000: the powered-up mode's timer */
     int poweredUp;
+    int switchGauge;   /* 0..100000: real member-switch charge */
+    int selectorOpen;  /* physical L1 + R2 chord, only in Gameplay modern */
     int comboHits, comboDamage, comboTimer; /* the combo this side is landing on the other */
     int action;       /* the active fighter's action (0x37: charging ki) */
-    int chargeHeld;   /* the charge button (BTLB_CHARGE) is held */
+    int chargeHeld;   /* L2 is physically held (kept for existing Lua / HUD consumers) */
+    int panelHeld;    /* modern human: L1 while locked on; classic / CPU: L2 */
     int cpu;          /* the side is played by the computer (BattleSide_IsCpu) */
     FpMove moves[FP_MOVES];
     /* what the game's HUD was given for this side (src/battle/hud_*.c, Port_HudFeed): */

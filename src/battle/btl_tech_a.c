@@ -1,5 +1,9 @@
 #include "common.h"
 #include "battle/btl_tech_a.h"
+#include "battle/btl_input.h"
+#ifdef PORT
+#include "plat_settings.h"
+#endif
 
 /*
  * Fighter queries by side, the attack records and the character parameter block, 0x20BA80..0x20F0E8 (124 functions).
@@ -63,9 +67,6 @@ extern f32 BtlStat_GetSpeedScale(BtlTechChr *chr);
 extern f32 BtlStat_GetMaxPowerChargeScale(BtlTechChr *chr);
 extern f32 BtlStat_GetMaxPowerExtraTime(BtlTechChr *chr);
 extern s32 BtlUtil_Max(s32 a, s32 b);
-extern BtlTechWork *Battle_GetWork(void);
-extern BtlTechWork5A8 *Battle_GetWork5A8(void);
-extern s32 Battle_GetMode(void);
 extern s32 BtlSeq_GetState(void);
 
 extern s32 BtlAct_CanUseTechnique(BtlTechChr *chr, s32 slot); /* slots 2..4 */
@@ -75,6 +76,55 @@ extern s32 BtlSuper_GetPromptRowIndex(BtlTechChr *chr, s32 idx);  /* (obj + 0x92
 /* Animation events of layer `layer` whose attribute word has a bit of `mask`: what 2 = frame of the last one,
    3 = how many there are. */
 extern s32 BtlObjAnim_QueryEvent(BtlTechObj *obj, u64 mask, s32 layer, s32 what);
+
+/* Raw L1-held query for the panel lockout; unlike visibility, this does not depend on lock-on. */
+s32 BtlCtrl_IsModernSkillPanelHeld(s32 side) {
+#ifdef PORT
+    BtlTechChr *chr = BtlChar_FindBySide(side);
+
+    if (!Port_GameplayModern() || chr == NULL || chr->injectOn) {
+        return 0;
+    }
+    return BtlInput_IsHeld((BtlInputChr *)chr, BTLB_LOCKON);
+#else
+    (void)side;
+    return 0;
+#endif
+}
+
+/* Modern skill panel: visible only for a human-controlled fighter holding L1 while lock-on is active. */
+s32 BtlCtrl_IsModernSkillPanelVisible(s32 side) {
+#ifdef PORT
+    BtlTechChr *chr = BtlChar_FindBySide(side);
+
+    if (!Port_GameplayModern() || chr == NULL || chr->injectOn) {
+        return 0;
+    }
+    if (!BtlChar_TestFlag(chr, 5)) {
+        return 0;
+    }
+    return BtlInput_IsHeld((BtlInputChr *)chr, BTLB_LOCKON);
+#else
+    (void)side;
+    return 0;
+#endif
+}
+
+/* Current availability of one of the five entries shown by the modern skill panel. */
+s32 BtlCtrl_CanUseSkillPanelEntry(s32 side, s32 slot) {
+    BtlTechChr *chr = BtlChar_FindBySide(side);
+
+    if (chr == NULL) {
+        return 0;
+    }
+    if (slot < 2) {
+        return BtlAct_CanUseSkill(chr, slot);
+    }
+    if (slot < 5) {
+        return BtlAct_CanUseTechnique(chr, slot);
+    }
+    return 0;
+}
 
 /* ---- queries by side -------------------------------------------------------------------------------------------- */
 
@@ -637,9 +687,9 @@ s32 BtlCtrl_CanUseTechnique(s32 player, s32 slot) {
     return 0;
 }
 
-/* Battle mode 3: work5A8.unk0, plus 1 once fighter 1 has nobody left, capped at work5A8.unk4. */
+/* Battle mode 3: the member pool's current count, plus 1 once fighter 1 has nobody left, capped at its count. */
 s32 BtlCtrl_GetWork5A8Count(void) {
-    BtlTechWork5A8 *work;
+    BattleMemberPool *work;
     s32 n;
 
     if (Battle_GetMode() != 3) {
@@ -649,12 +699,12 @@ s32 BtlCtrl_GetWork5A8Count(void) {
     if (work == NULL) {
         return 0;
     }
-    n = work->unk0;
+    n = work->cur;
     if (BtlMember_CountAlive(BtlChar_Get(1)) < 1) {
         n++;
     }
-    if (work->unk4 < n) {
-        return work->unk4;
+    if (work->count < n) {
+        return work->count;
     }
     return n;
 }

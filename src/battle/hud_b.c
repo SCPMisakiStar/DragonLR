@@ -950,6 +950,47 @@ void HudGauge_DrawAura(HudBGroup *node) {
 #endif
 }
 
+/*
+ * Draw enlarged, high-intensity copies of the game's native full-Ki aura sparks
+ * over the modern Ultimate row. Two offset passes create a bright, energetic glow.
+ * All sprites are local copies, so the fighter's actual HUD aura is untouched.
+ */
+void HudGauge_DrawPanelSparks(s32 x, s32 y, s32 alpha, s32 phase) {
+#ifdef PORT
+    static const s16 posX[10] = { 2, 20, 40, 59, 79, 99, 119, 139, 159, 179 };
+    static const s16 posY[10] = { -5, 3, -2, 5, -6, 2, -3, 4, -5, 1 };
+    static const s16 sizes[10] = { 27, 23, 31, 25, 29, 24, 32, 26, 30, 25 };
+    s32 i;
+
+    if (gHudGauge == NULL || gHudGauge->res == NULL || gHudGauge->spr == NULL) {
+        return;
+    }
+
+    /*
+     * The native HUD uses 0x80 as full sprite color/alpha, not 0xFF.
+     * Draw one enlarged copy per native spark: no doubled glow pass, which
+     * was making the row look like it had opaque white blocks.
+     */
+    if (alpha > 0x80) alpha = 0x80;
+    for (i = 0; i < 10; i++) {
+        HudBSprite spark = gHudGauge->spr[53 + ((i + (phase / 3)) % 10)];
+        s32 size = sizes[i];
+        s32 drift = ((phase + i * 7) % 7) - 3;
+
+        HudSprite_SetRect(&spark, 0, size, 0, size);
+        HudSprite_Move(&spark, x + posX[i] + drift, y + posY[i] - drift);
+        HudSprite_SetColor(&spark, 0x80, 0x80, 0x80, alpha);
+        HudSprite_Show(&spark, 1);
+        HudSprite_Draw(&spark, gHudGauge->res, 1);
+    }
+#else
+    (void)x;
+    (void)y;
+    (void)alpha;
+    (void)phase;
+#endif
+}
+
 /* Draw of node 2: the bars-in-reserve markers. */
 void HudGauge_DrawHpBarCount(HudBGroup *node) {
     u32 i;

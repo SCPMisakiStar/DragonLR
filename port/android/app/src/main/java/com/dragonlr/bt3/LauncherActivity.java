@@ -1928,7 +1928,7 @@ public class LauncherActivity extends Activity {
     }
 
     private void showSettingsPanel(int category) {
-        if (menuScreen != 4 || category < 1 || category > 7 || currentMenuRoot == null) return;
+        if (menuScreen != 4 || category < 1 || category > 8 || currentMenuRoot == null) return;
         if (activeSidePanel != null) currentMenuRoot.removeView(activeSidePanel);
         activePanel = category;
         FrameLayout panelRoot = new FrameLayout(this);
@@ -1953,14 +1953,16 @@ public class LauncherActivity extends Activity {
 
         String title = category == 1 ? "PANTALLA" : category == 2 ? "EFECTOS"
                 : category == 3 ? "SONIDO" : category == 4 ? "CONTROLES"
-                : category == 5 ? "RENDIMIENTO" : category == 6 ? "INTERFAZ" : "IDIOMA";
+                : category == 5 ? "RENDIMIENTO" : category == 6 ? "INTERFAZ"
+                : category == 7 ? "IDIOMA" : "GAMEPLAY";
         String subtitle = category == 1 ? "Resolución, calidad visual de escenarios, proporción y sincronización."
                 : category == 2 ? "Activa, desactiva y ajusta los efectos gráficos del juego."
                 : category == 3 ? "Controla por separado cada grupo de sonido."
                 : category == 4 ? "Personaliza los controles táctiles de la pantalla."
                 : category == 5 ? "Ajustes para equilibrar fluidez y calidad visual."
                 : category == 6 ? "Configura el HUD, los menús y los elementos de la interfaz."
-                : "Selecciona un idioma instalado para los textos del juego.";
+                : category == 7 ? "Selecciona un idioma instalado para los textos del juego."
+                : "Opciones que modifican los controles y la experiencia de juego.";
         content.addView(createPanelText(title, 23, HIGHLIGHT_COLOR),
                 new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)));
         addSettingNote(content, subtitle);
@@ -2025,6 +2027,16 @@ public class LauncherActivity extends Activity {
                     new int[] {0, 1, 2},
                     new String[] {"Negras", "Borde", "Paneles de personajes"});
             addSettingNote(content, "Las opciones avanzadas de fuentes y tipografías permanecen en el apartado UI del menú interno porque dependen del catálogo de fuentes nativo.");
+        } else if (category == 8) {
+            addEngineToggle(content, "Estilo Sparking Zero", "gameplay_modern", 0);
+            addSettingNote(content, "Controles y HUD similar a Sparking Zero. La carga de ki se realiza con L2 y el panel de técnicas se abre con L1, el cambio de personajes en batallas por equipos se ejecuta L1+R1.");
+            addEngineChoice(content, "Estilo de controles", "gameplay_controls", 1,
+                    new int[] {0, 1},
+                    new String[] {"Controles clásicos", "Controles modernos"});
+            addSettingNote(content, "Controles clásicos: respetan los comandos originales ahora ejecutándose con L1 y su comando correspondiente.");
+            addSettingNote(content, "Controles modernos: los controles estándar de Sparking Zero ejecutándose con L1 presionado.");
+            addEngineToggle(content, "Intercambio de cuerpos de Ginyu", "ginyu_body_swap", 0);
+            addSettingNote(content, "Cuando la Ultimate de Ginyu impacta correctamente, intercambia su cuerpo con el del rival alcanzado. Esta opción es independiente y está desactivada por defecto.");
         } else {
             String current = readEngineSettings().get("menu_lang");
             if (current == null) current = "en";
@@ -2065,6 +2077,7 @@ public class LauncherActivity extends Activity {
         addMenuOption(currentMenuColumn, "Controles", true);
         addMenuOption(currentMenuColumn, "Rendimiento", true);
         addMenuOption(currentMenuColumn, "Interfaz", true);
+        addMenuOption(currentMenuColumn, "Gameplay", true);
         addMenuOption(currentMenuColumn, "Idioma", true);
         currentMenuRoot = root;
         menuScreen = 4;
@@ -2468,6 +2481,7 @@ public class LauncherActivity extends Activity {
             else if ("Controles".contentEquals(option.getText())) showSettingsPanel(4);
             else if ("Rendimiento".contentEquals(option.getText())) showSettingsPanel(5);
             else if ("Interfaz".contentEquals(option.getText())) showSettingsPanel(6);
+            else if ("Gameplay".contentEquals(option.getText())) showSettingsPanel(8);
             else if ("Idioma".contentEquals(option.getText())) showSettingsPanel(7);
         } else if (menuScreen == 3) {
             if ("Info".contentEquals(option.getText())) showSidePanel(3);

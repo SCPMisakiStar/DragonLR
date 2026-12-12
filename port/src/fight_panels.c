@@ -48,7 +48,9 @@ extern int Port_FilePath(int ptid, int flid, const char *fname, char *out, int s
 #define CHARA_MAX 0xA1 /* the grid's marker cells and up are not characters */
 
 /* include/battle/btl_char_member.h: BtlMemberChr */
+#define CHR_PAD 0x004
 #define CHR_ACTIVE 0x994
+#define CHR_SWITCH_GAUGE 0x99C
 #define CHR_MEMBER_COUNT 0x998
 #define CHR_SWITCH_TARGET 0x9A0
 #define CHR_MEMBERS 0x9A4
@@ -66,10 +68,16 @@ extern int Port_FilePath(int ptid, int flid, const char *fname, char *out, int s
 extern int BtlAct_GetCurrent(void GAME_PTR chr);
 extern int BtlInput_IsHeld(void GAME_PTR chr, unsigned mask);
 extern int BattleSide_IsCpu(int side); /* (a side's control word: 2 the computer; read only) */
+extern int Port_GameplayModern(void); /* plat_settings.c: optional modern gameplay mode */
+extern int Port_GameplayModernControls(void);
+extern int Port_GameplayClassicControls(void);
+extern int Port_ClassicTeamSelectorOpen(int pad);
+extern int Port_ModernTeamSelectorOpen(int pad); /* battle input: physical L1 + R2 chord */
 extern int BtlSuper_GetKiCost(void GAME_PTR chr, int slot);
 extern int BtlSkill_GetBlastCost(void GAME_PTR chr, int slot);
 extern void GAME_PTR BtlChar_GetObj(void GAME_PTR chr);
 #define BTLB_CHARGE 0x200
+#define BTLB_LOCKON 0x4000
 #define OBJ_NAMES 0xBC
 
 /* The name of entry n of a name list (u16 text: lines "xx[&NNN]*...name" after a first character): UTF-8 */
@@ -171,6 +179,10 @@ static void read_side(FpState *st, int side) {
     }
     s->active = rd(chr, CHR_ACTIVE);
     s->count = rd(chr, CHR_MEMBER_COUNT);
+    s->switchGauge = rd(chr, CHR_SWITCH_GAUGE);
+    /* Keep the existing modern selector visible, and add the classic L1 + R1 panel chord. */
+    s->selectorOpen = Port_ModernTeamSelectorOpen(rd(chr, CHR_PAD)) ||
+                      (Port_GameplayClassicControls() && Port_ClassicTeamSelectorOpen(rd(chr, CHR_PAD)));
     if (s->count < 1 || s->count > FP_MEMBERS || s->active < 0 || s->active >= s->count) {
         return;
     }
@@ -201,8 +213,12 @@ static void read_side(FpState *st, int side) {
         s->next = i;
     }
     s->action = BtlAct_GetCurrent(chr);
-    s->chargeHeld = BtlInput_IsHeld(chr, BTLB_CHARGE) != 0;
     s->cpu = BattleSide_IsCpu(side) != 0;
+    s->chargeHeld = BtlInput_IsHeld(chr, BTLB_CHARGE) != 0;
+    /* Preserve the existing techniques-panel trigger: modern gameplay uses L1 while locked on. */
+    s->panelHeld = Port_GameplayModern() && !s->cpu
+                       ? (BtlInput_IsHeld(chr, BTLB_LOCKON) && BtlChar_TestFlag(chr, 5)) != 0
+                       : BtlInput_IsHeld(chr, BTLB_CHARGE) != 0;
     {
         uint8_t GAME_PTR obj = (uint8_t GAME_PTR)BtlChar_GetObj(chr);
         uint32_t at = obj != NULL ? (uint32_t)rd(obj, OBJ_NAMES) : 0;
@@ -246,6 +262,15 @@ void Port_HudFeed(int kind, int side, int a, int b) {
     }
 }
 
+/* Native Modern HUD replacement mask; shared with the render thread atomically. */
+extern int Port_Setting(const char *name, int def);
+extern int Port_GameplayModern(void);
+static int sMhDirty = 1;
+static int sMhOn;
+static int sMhHide;
+void Port_ModernHudChanged(void) { __atomic_store_n(&sMhDirty, 1, __ATOMIC_RELEASE); }
+int Port_ModernHudHidden(void) { return __atomic_load_n(&sMhHide, __ATOMIC_ACQUIRE); }
+
 void PortPanels_GameTick(void) {
     static FpState st;
     FpHud GAME_PTR h;
@@ -282,6 +307,10 @@ void PortPanels_GameTick(void) {
             st.side[s].msgSeq = sFeed.msgSeq[s];
         }
     }
+    if (__atomic_exchange_n(&sMhDirty, 0, __ATOMIC_ACQ_REL)) {
+        sMhOn = Port_GameplayModern() != 0;
+    }
+    __atomic_store_n(&sMhHide, sMhOn && st.battle && st.gauges ? (1 | 2 | 4) : 0, __ATOMIC_RELEASE);
     __atomic_add_fetch(&sSeq, 1, __ATOMIC_ACQ_REL);
     memcpy(&sState, &st, sizeof(st));
     __atomic_add_fetch(&sSeq, 1, __ATOMIC_ACQ_REL);

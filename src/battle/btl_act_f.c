@@ -1,5 +1,14 @@
 #include "common.h"
 #include "battle/btl_act_f.h"
+#include "battle/btl_char_ctl.h"
+#include "battle/btl_char_mgr.h"
+
+#ifdef PORT
+extern int Port_Setting(const char *name, int def);
+#define BTL_GINYU_BODY_SWAP_ENABLED() (Port_Setting("ginyu_body_swap", 0) != 0)
+#else
+#define BTL_GINYU_BODY_SWAP_ENABLED() 0
+#endif
 
 /*
  * Blast 2 / Ultimate Blast actions: 0x1F5460..0x1FC2B0, in two parts (to 0x1F8C00, and from there the rush
@@ -73,7 +82,7 @@ extern s32 BtlOpp_GetParamWord0(BtlSuperChr *chr);
 extern void BtlOpp_GetTargetRot(BtlSuperChr *chr, Vec4 *out);
 extern void BtlOpp_GetObjVecFA0(BtlSuperChr *chr, Vec4 *out);
 extern void BtlMove_SetHeading(BtlSuperChr *chr, f32 yaw, f32 pitch);
-extern void BtlChar_SetUnk1310(BtlSuperChr *chr, Vec4 *v);
+
 
 extern s32 BtlAct_GetCurrentClass(BtlSuperChr *chr);
 extern s32 BtlAct_GetPrev(BtlSuperChr *chr);
@@ -100,9 +109,9 @@ extern s32 BtlMove_CountOwnBeams(BtlSuperChr *chr);
 extern s32 BtlMember_SpendKi(BtlSuperChr *chr, s32 amount, s32 force);
 extern s32 BtlMember_Damage(BtlSuperChr *chr, s32 amount, s32 flags);
 extern s32 BtlMember_HasAbility(BtlSuperChr *chr, s32 n);
-extern void BtlChar_ResetLook(BtlSuperChr *chr);
-extern void BtlChar_SavePlacement(BtlSuperChr *chr);
-extern s32 BtlInput_TestAction(BtlSuperChr *chr, s32 id, s32 want);
+extern void BtlChar_ResetLook(BtlCtlChr *chr);
+extern void BtlChar_SavePlacement(BtlCtlChr *chr);
+extern s32 BtlInput_TestAction(BtlInputChr *chr, s32 id, s32 want);
 extern void BtlChange_RequestChara(s32 player, s32 chara, s32 costume, s32 variant, s32 animChara, s32 unk18,
                                    s32 voiceChara);
 extern s32 BtlChange_IsLoadedFor(s32 player);
@@ -550,7 +559,7 @@ void BtlSuper_SetupRushDamage(BtlSuperChr *chr, s32 cls, s32 fromAnim) {
         BtlMove_SetHeading(chr, rot.y, 0.0f);
         BtlChar_SetFlag(chr, 0x9B);
         BtlOpp_GetObjVecFA0(chr, &v);
-        BtlChar_SetUnk1310(chr, &v);
+        BtlChar_SetUnk1310((BtlCtlChr *)chr, &v);
     }
     if (BtlSuper_GetId(chr, cls) == 0x2EF) {
         if (!(BtlOpp_GetParamWord0(chr) & 0x80)) {
@@ -594,7 +603,7 @@ void BtlAct_SuperBeamHandler(BtlSuperChr *chr, s32 phase) {
         BtlSuper_SetClassFlag(chr, cls, 0);
         BtlSuper_RequestCut(chr, cls);
         BtlMember_SpendKi(chr, BtlSuper_GetKiCost(chr, cls), 1);
-        BtlChar_ResetLook(chr);
+        BtlChar_ResetLook((BtlCtlChr *)chr);
         if ((flagsB & 0x2000) && BtlMember_GetActiveGauge(chr)->variant == 0) {
             chr->work[0] |= 1;
         }
@@ -607,7 +616,7 @@ void BtlAct_SuperBeamHandler(BtlSuperChr *chr, s32 phase) {
             aim = 1;
         }
         if (chr->actionFrame == 1 && (chr->work[0] & 1)) {
-            BtlChar_SavePlacement(chr);
+            BtlChar_SavePlacement((BtlCtlChr *)chr);
             BtlAct_SetFormCurrent(chr);
             BtlChange_RequestChara(chr->player, chr->formChara, chr->formCostume, chr->form14, chr->form18,
                                    chr->form1C, chr->form20);
@@ -707,7 +716,7 @@ void BtlAct_SuperBeamHandler(BtlSuperChr *chr, s32 phase) {
         }
         BtlChar_SetFxBit(chr, 0x10);
         BtlSuper_SetFiringFlags(chr);
-        if (BtlInput_TestAction(chr, 0x6F, 1)) {
+        if (BtlInput_TestAction((BtlInputChr *)chr, 0x6F, 1)) {
             BtlChar_SetHeldFlag(chr, 0x9E);
             BtlChar_SetHeldFlag(chr, 0x9D);
             BtlChar_SetHeldFlag(chr, 0x9C);
@@ -755,7 +764,7 @@ void BtlAct_SuperWarpBeamHandler(BtlSuperChr *chr, s32 phase) {
         BtlSuper_SetClassFlag(chr, cls, 0);
         BtlSuper_RequestCut(chr, cls);
         BtlMember_SpendKi(chr, BtlSuper_GetKiCost(chr, cls), 1);
-        BtlChar_ResetLook(chr);
+        BtlChar_ResetLook((BtlCtlChr *)chr);
     }
     if (phase == 1) {
         s32 warped = 0;
@@ -900,7 +909,7 @@ void BtlAct_SuperWarpBeamHandler(BtlSuperChr *chr, s32 phase) {
         }
         BtlChar_SetFxBit(chr, 0x10);
         BtlSuper_SetFiringFlags(chr);
-        if (BtlInput_TestAction(chr, 0x6F, 1)) {
+        if (BtlInput_TestAction((BtlInputChr *)chr, 0x6F, 1)) {
             BtlChar_SetHeldFlag(chr, 0x9E);
             BtlChar_SetHeldFlag(chr, 0x9D);
             BtlChar_SetHeldFlag(chr, 0x9C);
@@ -940,7 +949,7 @@ void BtlAct_SuperLongBeamHandler(BtlSuperChr *chr, s32 phase) {
         BtlSuper_SetClassFlag(chr, cls, 0);
         BtlSuper_RequestCut(chr, cls);
         BtlMember_SpendKi(chr, BtlSuper_GetKiCost(chr, cls), 1);
-        BtlChar_ResetLook(chr);
+        BtlChar_ResetLook((BtlCtlChr *)chr);
     }
     if (phase == 1) {
         s32 aim = 0;
@@ -1038,7 +1047,7 @@ void BtlAct_SuperLongBeamHandler(BtlSuperChr *chr, s32 phase) {
         }
         BtlChar_SetFxBit(chr, 0x10);
         BtlSuper_SetFiringFlags(chr);
-        if (BtlInput_TestAction(chr, 0x6F, 1)) {
+        if (BtlInput_TestAction((BtlInputChr *)chr, 0x6F, 1)) {
             BtlChar_SetHeldFlag(chr, 0x9E);
             BtlChar_SetHeldFlag(chr, 0x9D);
             BtlChar_SetHeldFlag(chr, 0x9C);
@@ -1180,7 +1189,7 @@ void BtlAct_SuperChargeHandler(BtlSuperChr *chr, s32 phase) {
         case 0x106:
         case 0x128:
         case 0x14A:
-            if (BtlInput_TestAction(chr, 0x6F, 1)) {
+            if (BtlInput_TestAction((BtlInputChr *)chr, 0x6F, 1)) {
                 BtlChar_SetHeldFlag(chr, 0x9E);
                 BtlChar_SetHeldFlag(chr, 0x9D);
                 chr->work[0] |= 1;
@@ -1242,7 +1251,7 @@ void BtlAct_SuperRepeatHandler(BtlSuperChr *chr, s32 phase) {
         BtlSuper_SetClassFlag(chr, cls, 0);
         BtlSuper_RequestCut(chr, cls);
         BtlMember_SpendKi(chr, BtlSuper_GetKiCost(chr, cls), 1);
-        BtlChar_ResetLook(chr);
+        BtlChar_ResetLook((BtlCtlChr *)chr);
     }
     if (phase == 1) {
         BtlSuperObj *obj = BtlChar_GetObj(chr);
@@ -1258,7 +1267,7 @@ void BtlAct_SuperRepeatHandler(BtlSuperChr *chr, s32 phase) {
             BtlAnim_AdvanceThen(chr, SUPER_ANIM(cls, 1), 0.0f, 0);
             BtlSuper_RequestHitStop(chr, 0);
             BtlSuper_SetClass(chr, cls);
-            if (BtlInput_TestAction(chr, 0x6F, 1)) {
+            if (BtlInput_TestAction((BtlInputChr *)chr, 0x6F, 1)) {
                 BtlChar_SetHeldFlag(chr, 0x9E);
                 BtlChar_SetHeldFlag(chr, 0x9D);
                 BtlChar_SetHeldFlag(chr, 0x9C);
@@ -1278,7 +1287,7 @@ void BtlAct_SuperRepeatHandler(BtlSuperChr *chr, s32 phase) {
             BtlSuper_SetObjUnk(chr);
             BtlSuper_VibrateCharge(chr);
             BtlSuper_SetClass(chr, cls);
-            if (BtlInput_TestAction(chr, 0x6F, 1)) {
+            if (BtlInput_TestAction((BtlInputChr *)chr, 0x6F, 1)) {
                 BtlChar_SetHeldFlag(chr, 0x9E);
                 BtlChar_SetHeldFlag(chr, 0x9D);
                 BtlChar_SetHeldFlag(chr, 0x9C);
@@ -1387,7 +1396,7 @@ void BtlAct_SuperRepeatHandler(BtlSuperChr *chr, s32 phase) {
             } else {
                 BtlSuper_SetClass(chr, cls);
                 if (*timer >= 16) {
-                    if (BtlInput_TestAction(chr, 0x6F, 1)) {
+                    if (BtlInput_TestAction((BtlInputChr *)chr, 0x6F, 1)) {
                         BtlAnim_Request(chr, SUPER_ANIM(cls, 2), 0.0f);
                     }
                 }
@@ -1725,9 +1734,14 @@ extern s32 BtlAtk_GetThrowParamE(ActGChr *chr);
 #define BtlOpp_GetParamWord0 ((s32 (*)(ActGChr *chr))BtlOpp_GetParamWord0)
 extern s32 BtlOpp_GetPlayer(ActGChr *chr);
 extern ActGChr *BtlChar_Get(s32 i);
+extern s32 BtlParam_GetUnk2(ActGChr *chr); /* 4: immune to ordinary throws/rushes */
+#define BTL_GINYU_BODY_SWAP_ALLOWED(chr) \
+    (BTL_GINYU_BODY_SWAP_ENABLED() && BtlParam_GetUnk2(BtlChar_Get((chr)->thr.defSide)) != 4)
 extern s32 BtlChar_IsDead(ActGChr *chr);
-extern void BtlChar_RequestPlaceRelative(ActGChr *chr, s32 slot, s32 step, s32 self);
-extern void BtlChar_ResetUnk1310(ActGChr *chr);
+extern void BtlChar_RequestPlaceRelative(BtlCtlChr *chr, s32 slot, s32 step, s32 self);
+#define BtlChar_RequestPlaceRelative ((void (*)(ActGChr *chr, s32 slot, s32 step, s32 self))BtlChar_RequestPlaceRelative)
+extern void BtlChar_ResetUnk1310(BtlCtlChr *chr);
+#define BtlChar_ResetUnk1310 ((void (*)(ActGChr *chr))BtlChar_ResetUnk1310)
 extern void BtlChange_RequestObject(s32 player, s32 id, s32 costume, s32 variant, s32 slot);
 extern void BtlPartner_LinkToOwner(ActGChr *chr);
 extern void BtlPartner_SetFlag80(ActGChr *chr, s32 on);
@@ -2199,17 +2213,89 @@ void BtlAct_SuperRushSequenceHandler(ActGChr *chr, s32 phase) {
             } else {
                 switch (*stepA) {
                     case 0:
-                        if ((chr->work[0] & 1) && BtlAnim_IsNew(chr)) {
-                            BtlAct_SetFormRandom(chr);
-                            BtlChange_RequestChara(chr->player, chr->form.chara, chr->form.costume, chr->form.unk14,
-                                                   chr->form.unk18, chr->form.unk1C, chr->form.unk20);
-                        }
-                        if (BtlAnim_Advance(chr, 0)) {
-                            ++*stepA;
+                        if (BTL_GINYU_BODY_SWAP_ALLOWED(chr)) {
+                            if ((chr->work[0] & 1) && chr->work[4] != BTL_GINYU_BODY_SWAP_MARKER
+                                && BtlChange_CanQueue(2)) {
+                                BtlMgrChr *atkMgr = BtlChar_Get(chr->thr.atkSide);
+                                BtlMgrChr *defMgr = BtlChar_Get(chr->thr.defSide);
+
+                                if (atkMgr != NULL && defMgr != NULL
+                                    && atkMgr->curMember >= 0 && atkMgr->curMember < BTL_CHR_MEMBER_MAX
+                                    && defMgr->curMember >= 0 && defMgr->curMember < BTL_CHR_MEMBER_MAX) {
+                                    BtlMgrMember *atkMember = &atkMgr->members[atkMgr->curMember];
+                                    BtlMgrMember *defMember = &defMgr->members[defMgr->curMember];
+                                    BtlMgrGauge *atkGauge = &atkMember->gauge;
+                                    BtlMgrGauge *defGauge = &defMember->gauge;
+                                    f32 atkRatio = atkGauge->healthMax > 0
+                                        ? (f32)atkGauge->health / (f32)atkGauge->healthMax : 0.0f;
+                                    f32 defRatio = defGauge->healthMax > 0
+                                        ? (f32)defGauge->health / (f32)defGauge->healthMax : 0.0f;
+
+                                    if (atkRatio < 0.0f) atkRatio = 0.0f;
+                                    if (atkRatio > 1.0f) atkRatio = 1.0f;
+                                    if (defRatio < 0.0f) defRatio = 0.0f;
+                                    if (defRatio > 1.0f) defRatio = 1.0f;
+
+                                    if (!BtlChar_SaveBodySwapTechniques(atkMgr)
+                                        || !BtlChar_SaveBodySwapTechniques(defMgr)) {
+                                        break;
+                                    }
+
+                                    atkMgr->work[4] = BTL_GINYU_BODY_SWAP_MARKER;
+                                    /* Health follows the exchanged body: Ginyu receives the rival's ratio. */
+                                    atkMgr->work[5] = (s32)(defRatio * 1000000.0f + 0.5f);
+                                    defMgr->work[4] = BTL_GINYU_BODY_SWAP_MARKER;
+                                    /* The rival receives Ginyu's previous health ratio. */
+                                    defMgr->work[5] = (s32)(atkRatio * 1000000.0f + 0.5f);
+
+                                    /* Keep the loaded form in the fighter's persistent member data too.
+                                       OnModelLoaded copies these fields into the active team member; without
+                                       them, switching away and back can restore the stale base character. */
+                                    atkMgr->newChara = defMember->chara;
+                                    atkMgr->newCostume = defMember->costume;
+                                    atkMgr->new20 = defGauge->unk20;
+                                    defMgr->newChara = atkMember->chara;
+                                    defMgr->newCostume = atkMember->costume;
+                                    defMgr->new20 = atkGauge->unk20;
+
+                                    /* Model-only requests keep each fighter's existing animation and voice resources. */
+                                    BtlChange_RequestChara(chr->thr.atkSide, defMember->chara, defMember->costume,
+                                                           defGauge->unk20, -1, -1, -1);
+                                    BtlChange_RequestChara(chr->thr.defSide, atkMember->chara, atkMember->costume,
+                                                           atkGauge->unk20, -1, -1, -1);
+                                }
+                            }
+                            if (chr->work[4] == BTL_GINYU_BODY_SWAP_MARKER && BtlAnim_Advance(chr, 0)) {
+                                ++*stepA;
+                            }
+                        } else {
+                            if ((chr->work[0] & 1) && BtlAnim_IsNew(chr)) {
+                                BtlAct_SetFormRandom(chr);
+                                BtlChange_RequestChara(chr->player, chr->form.chara, chr->form.costume, chr->form.unk14,
+                                                       chr->form.unk18, chr->form.unk1C, chr->form.unk20);
+                            }
+                            if (BtlAnim_Advance(chr, 0)) {
+                                ++*stepA;
+                            }
                         }
                         break;
                     case 1:
-                        if (BtlChange_IsLoadedFor(chr->thr.atkSide)) {
+                        if (BTL_GINYU_BODY_SWAP_ALLOWED(chr)) {
+                            s32 side = (chr->work[0] & 1) ? chr->thr.atkSide : chr->thr.defSide;
+
+                            /* The rush can have an extra-object request ahead of the two model requests. */
+                            if (chr->work[6] == 1) {
+                                BtlChange_SetDone(side);
+                                chr->work[6] = 2;
+                            } else if (BtlChange_IsLoadedObjectFor(side)) {
+                                BtlChange_SetReady(side);
+                                chr->work[6] = 1;
+                            } else if (BtlChange_IsLoadedCharaFor(side)) {
+                                BtlChange_SetReady(side);
+                                BtlAnim_Request(chr, BtlAnim_GetId(chr), 0.0f);
+                                ++*stepA;
+                            }
+                        } else if (BtlChange_IsLoadedFor(chr->thr.atkSide)) {
                             if (chr->work[0] & 1) {
                                 BtlChange_SetReady(chr->thr.atkSide);
                                 BtlAnim_Request(chr, BtlAnim_GetId(chr), 0.0f);
@@ -2218,8 +2304,11 @@ void BtlAct_SuperRushSequenceHandler(ActGChr *chr, s32 phase) {
                         }
                         break;
                     case 2:
-                        if (chr->work[0] & 1) {
-                            BtlChange_SetDone(chr->thr.atkSide);
+                        if ((chr->work[0] & 1) || BTL_GINYU_BODY_SWAP_ALLOWED(chr)) {
+                            s32 side = BTL_GINYU_BODY_SWAP_ALLOWED(chr)
+                                ? ((chr->work[0] & 1) ? chr->thr.atkSide : chr->thr.defSide)
+                                : chr->thr.atkSide;
+                            BtlChange_SetDone(side);
                             BtlChar_RequestPlaceRelative(chr, slot, level, chr->work[0] & 1);
                             BtlAnim_JumpToEnd(chr);
                         }
@@ -2364,7 +2453,9 @@ void BtlAct_SuperRushSequenceHandler(ActGChr *chr, s32 phase) {
                 BtlChar_SetFlag(chr, 0x13C);
             }
             if (chr->work[0] & 4) {
-                BtlChar_SetFlag(chr, 0xA6);
+                if (!(chr->thr.tech == 0x280 && BTL_GINYU_BODY_SWAP_ALLOWED(chr))) {
+                    BtlChar_SetFlag(chr, 0xA6);
+                }
             }
         } else {
             BtlChar_SetFlag(chr, 0x97);
@@ -2374,7 +2465,8 @@ void BtlAct_SuperRushSequenceHandler(ActGChr *chr, s32 phase) {
             }
         }
         chr->stepFrame[level] = BtlAnim_GetFrame(chr);
-        if (chr->work[1] != 0 && (chr->work[0] & 1) && (BtlSuper_GetFlags(chr, slot) & 0x2000)) {
+        if (chr->work[1] != 0 && (chr->work[0] & 1) && (BtlSuper_GetFlags(chr, slot) & 0x2000) &&
+            !(chr->thr.tech == 0x280 && BTL_GINYU_BODY_SWAP_ALLOWED(chr))) {
             BtlMember_Damage(chr, BtlMember_GetActiveGauge(chr)->health - 1, 0x5B);
             BtlMember_GetActiveGauge(chr)->unk4C[slot]++;
         }

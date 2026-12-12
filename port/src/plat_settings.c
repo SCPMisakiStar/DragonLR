@@ -5,7 +5,7 @@
  *
  * The settings overlay (port/src/gs/gs_gpu.c) writes it whenever a setting changes. At start an environment
  * variable (BT3_SCALE, BT3_ASPECT, ...) still wins over the file, so a single run can be started differently.
- * Names: scale, aspect_milli, fullscreen, fx_off, glow, music, effects, voices, stage_sounds, hud_layout, game_speed, music_follows_speed, display, gpu_api (0 Vulkan, 1 OpenGL, 2 automatic); the bindings of port/src/gs/gs_input.c
+ * Names: scale, aspect_milli, fullscreen, fx_off, glow, music, effects, voices, stage_sounds, hud_layout, game_speed, music_follows_speed, display, gpu_api (0 Vulkan, 1 OpenGL, 2 automatic), gameplay_modern, gameplay_controls (0 classic, 1 modern); the bindings of port/src/gs/gs_input.c
  * (key_p1_cross = an SDL scancode, pad_p1_cross = a controller button, padslot_p1 = which controller,
  * deadzone_p1_ls / deadzone_p1_rs = a stick's deadzone, vibration_p1 and vibration_p1_strength).
  */
@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "plat_settings.h"
 
 #define MAX_SETTINGS 200
 static struct { char name[24]; int value; } sSet[MAX_SETTINGS];
@@ -149,4 +150,18 @@ void Port_SettingsWrite(void) {
     }
     sDirty = 0;
     pthread_mutex_unlock(&sLock);
+}
+
+/* Returns nonzero when the launcher has enabled the optional modern gameplay mode. */
+int Port_GameplayModern(void) {
+    return Port_Setting("gameplay_modern", 0) != 0;
+}
+
+/* The selected control profile only applies while modern gameplay is enabled. */
+int Port_GameplayModernControls(void) {
+    return Port_GameplayModern() && Port_Setting("gameplay_controls", 1) != 0;
+}
+
+int Port_GameplayClassicControls(void) {
+    return Port_GameplayModern() && Port_Setting("gameplay_controls", 1) == 0;
 }

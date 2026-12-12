@@ -1,9 +1,14 @@
 #include "common.h"
 #include "battle/btl_input.h"
 #include "battle/btl_char_ctl.h"
+#include "battle/btl_char_member.h"
 #include "battle/battle.h"
 #include "sys/pad.h"
 #include "sys/save.h"
+
+#ifdef PORT
+#include "plat_settings.h"
+#endif
 
 /*
  * Per-fighter battle input: 0x1D3B40..0x1D60A0.
@@ -34,6 +39,82 @@ extern f32 fabsf(f32 x);
 
 /* Declared here and not taken from other modules' headers. */
 extern s32 BtlChar_TestFlag(BtlInputChr *chr, s32 bit);
+
+/*
+ * Modern L1 modifier session.
+ *
+ * A technique can temporarily clear the game's lock-on flag while its
+ * animation is running. Keep the modifier session alive for the duration
+ * of the same L1 hold, so L1 + Triangle (and the other modern mappings)
+ * still reach the technique input handlers while the panel is hidden.
+ * Releasing L1 ends the session; the panel itself still decides visibility
+ * using the real lock-on flag and its separate HUD lockout.
+ */
+static s32 sModernPanelSession[2];
+
+/* Update the session from raw sampled buttons, before battle input filters run. */
+static void BtlInput_UpdateModernPanelSession(BtlInputChr *chr, u32 held) {
+#ifdef PORT
+    s32 pad;
+
+    if (chr->injectOn) {
+        return;
+    }
+    pad = chr->pad;
+    if (pad < 0 || pad >= 2) {
+        return;
+    }
+    if (!Port_GameplayModernControls() || !(held & BTLB_LOCKON)) {
+        sModernPanelSession[pad] = 0;
+        return;
+    }
+    if (BtlChar_TestFlag(chr, 5)) {
+        sModernPanelSession[pad] = 1;
+    }
+#else
+    (void)chr;
+    (void)held;
+#endif
+}
+
+/* Read the latched session without letting filtered input clear it mid-technique. */
+static s32 BtlInput_IsModernPanelInput(BtlInputChr *chr, u32 held) {
+#ifdef PORT
+    s32 pad;
+
+    (void)held;
+    if (chr->injectOn || !Port_GameplayModernControls()) {
+        return 0;
+    }
+    pad = chr->pad;
+    if (pad < 0 || pad >= 2) {
+        return 0;
+    }
+    return sModernPanelSession[pad];
+#else
+    (void)chr;
+    (void)held;
+    return 0;
+#endif
+}
+
+/* Modern mode reserves L2 for Ki while lock-on is active, or while an
+   already-open L1 modifier session continues through a technique animation. */
+static s32 BtlInput_UseModernModifier(BtlInputChr *chr, u32 held) {
+#ifdef PORT
+    if (!Port_GameplayModernControls()) {
+        return 0;
+    }
+    if (BtlChar_TestFlag(chr, 5)) {
+        return 1;
+    }
+    return BtlInput_IsModernPanelInput(chr, held);
+#else
+    (void)chr;
+    (void)held;
+    return 0;
+#endif
+}
 extern void BtlChar_ClearFlag(BtlInputChr *chr, s32 bit);
 extern f32 BtlAct_GetFacingRelCam(BtlInputChr *chr); /* wrap(pose heading - fighter camera yaw) */
 extern s32 BattleReplay_IsActive(void); /* 0x12A9E8: a replay is being played back */
@@ -250,8 +331,44 @@ u32 BtlInput_MergeStick(BtlInputChr *chr, u32 buttons, u8 *stick) {
 u32 BtlInput_BuildCommands(BtlInputChr *chr, u32 held, u32 prev) {
     BtlCharInput *in = &chr->input;
     u32 cmd = 0;
-    u32 released = ~held & prev;
-    u32 pressed = held & ~prev;
+    u32 rawHeld = held;
+    u32 rawPressed = held & ~prev;
+    u32 released;
+    u32 pressed;
+
+    BtlInput_UpdateModernPanelSession(chr, held);
+
+    /*
+     * When the modern panel owns the controls, translate the raw button presses
+     * first, then hide those buttons from the original command builder. This
+     * prevents their normal Rush / Dash / Guard / Blast commands from leaking
+     * through alongside the selected technique.
+     */
+    if (BtlInput_IsModernPanelInput(chr, held)) {
+        u32 panelButtons = BTLB_RUSH | BTLB_DASH | BTLB_GUARD | BTLB_BLAST | BTLB_ASCEND;
+
+        /*
+         * Modern controls (face buttons are the configured logical actions):
+         *   L1 + Triangle = Blast 1
+         *   L1 + Square   = Blast 2
+         *   L1 + Circle   = Ultimate
+         * Keep each command held while its button is held, as the original
+         * L2 technique path does for chargeable attacks.
+         */
+        if (held & BTLB_BLAST) cmd |= BTLC_CHARGE_BLAST;
+        if (held & BTLB_RUSH)  cmd |= BTLC_CHARGE_BLAST_U;
+        if (held & BTLB_GUARD) cmd |= BTLC_CHARGE_BLAST_D;
+
+        /* L1 + right-stick directions hold the two existing Skill actions. */
+        if (rawHeld & BTLB_RS_UP)   cmd |= BTLC_CHARGE_GUARD;
+        if (rawHeld & BTLB_RS_DOWN) cmd |= BTLC_CHARGE_GUARD_U;
+
+        held &= ~panelButtons;
+        prev &= ~panelButtons;
+    }
+
+    pressed = held & ~prev;
+    released = ~held & prev;
 
     if (held & BTLB_DASH) {
         u32 charge = held & BTLB_CHARGE;
@@ -295,7 +412,39 @@ u32 BtlInput_BuildCommands(BtlInputChr *chr, u32 held, u32 prev) {
             cmd |= BTLC_GUARD_SIDE;
         }
     }
+    /*
+     * Classic: L2 + Blast / Guard remains the original technique / skill modifier.
+     * Modern: while lock-on is active, L1 takes over that modifier role; L2 remains
+     * available for Ki charging and its other original uses.
+     */
     if (held & BTLB_CHARGE) {
+        if (!BtlInput_UseModernModifier(chr, held)) {
+            if (pressed & BTLB_BLAST) {
+                if (held & BTLB_DOWN) {
+                    cmd |= BTLC_CHARGE_BLAST_D;
+                } else if (held & BTLB_UP) {
+                    cmd |= BTLC_CHARGE_BLAST_U;
+                } else {
+                    cmd |= BTLC_CHARGE_BLAST;
+                }
+            }
+            if (pressed & BTLB_GUARD) {
+                if (held & BTLB_UP) {
+                    cmd |= BTLC_CHARGE_GUARD_U;
+                } else {
+                    cmd |= BTLC_CHARGE_GUARD;
+                }
+            }
+        }
+    }
+    /*
+     * Modern player face-button and right-stick skill mappings are handled
+     * above while the L1 modifier session is active. CPU fighters retain
+     * their old virtual CHARGE behavior below.
+     */
+    if (!BtlInput_IsModernPanelInput(chr, held) &&
+        BtlInput_UseModernModifier(chr, held) && chr->injectOn && (held & BTLB_CHARGE)) {
+        /* AI virtual pad: preserve its original L2 + Triangle / Circle commands. */
         if (pressed & BTLB_BLAST) {
             if (held & BTLB_DOWN) {
                 cmd |= BTLC_CHARGE_BLAST_D;
@@ -349,6 +498,8 @@ u32 BtlInput_BuildCommands(BtlInputChr *chr, u32 held, u32 prev) {
             cmd |= BTLC_DIR_DOWN | BTLC_BLAST_P;
         }
     }
+    /* Keep the L1 press event in modern mode too: action 46 uses two L1 presses
+       within BTL_TAP_FRAMES for Blaster Wave. The panel can still open on held L1. */
     if (pressed & BTLB_LOCKON) {
         cmd |= BTLC_LOCKON_P;
     }
@@ -356,12 +507,139 @@ u32 BtlInput_BuildCommands(BtlInputChr *chr, u32 held, u32 prev) {
         cmd |= BTLC_DIR_P;
     }
     if (chr->unk1594 >= 2) {
-        if (BtlInput_TestSwitch(chr, chr->unk1594, held, pressed)) {
+        /*
+         * The modern panel filters BLAST out of held/pressed so its normal
+         * commands cannot leak into the original command builder. Switch
+         * detection still needs the physical BLAST state: action 0xA2 uses
+         * its release to finish a charged technique. Restore only BLAST here
+         * so the panel's filtering of RUSH and directions remains effective.
+         */
+        u32 switchHeld = (held & ~BTLB_BLAST) | (rawHeld & BTLB_BLAST);
+        u32 switchPressed = pressed | (rawPressed & BTLB_BLAST);
+
+        if (BtlInput_TestSwitch(chr, chr->unk1594, switchHeld, switchPressed)) {
             cmd |= BTLC_SWITCH;
         }
     }
     return cmd;
 }
+
+/* Direct reserve selection for the modern team HUD.
+   L1 + R1 opens the selector while held. Face-button positions are physical:
+   Triangle = top, Circle = right, Cross = bottom, Square = left.
+   This runs on the game thread before the record is consumed by the fighter. */
+#ifdef PORT
+static s32 sClassicTeamSelectorOpen[2];
+
+/* Read by the HUD: the classic team-change selector is held with physical L1 + R1. */
+s32 Port_ClassicTeamSelectorOpen(s32 pad) {
+    return pad >= 0 && pad < 2 ? sClassicTeamSelectorOpen[pad] : 0;
+}
+
+static void BtlInput_HandleClassicTeamSelector(BtlInputChr *chr, u32 rawHeld, u32 *buttons, u32 *prevButtons) {
+    BtlMemberChr *member = (BtlMemberChr *)chr;
+    u32 panelMask = BTLB_LOCKON | BTLB_ASCEND | BTLB_ASCEND_TAP2;
+    s32 pad = chr->pad;
+    s32 open = 0;
+    s32 i;
+
+    if (pad >= 0 && pad < 2) {
+        open = Port_GameplayClassicControls() && member->memberCount >= 2 &&
+               (rawHeld & (PAD_L1 | PAD_R1)) == (PAD_L1 | PAD_R1) &&
+               !chr->injectOn && !BattleReplay_IsActive() && !BtlChars_IsTimeStopped() &&
+               !BtlChar_TestFlag(chr, 0x136) &&
+               (BtlChar_TestFlag(chr, 2) || BtlChar_TestFlag(chr, 3));
+        sClassicTeamSelectorOpen[pad] = open;
+    }
+    if (!open) {
+        return;
+    }
+
+    /* Consume the two physical shoulder buttons so they only open the team selector. */
+    for (i = 0; i < BTL_BUTTON_BITS; i++) {
+        if (chr->input.mask[i] & (PAD_L1 | PAD_R1)) {
+            panelMask |= 1u << i;
+        }
+    }
+    *buttons &= ~panelMask;
+    *prevButtons &= ~panelMask;
+}
+
+static s32 sModernTeamSelectorOpen[2];
+
+/* Read by the render-side fight snapshot; updated from the physical chord before input filtering. */
+s32 Port_ModernTeamSelectorOpen(s32 pad) {
+    return pad >= 0 && pad < 2 ? sModernTeamSelectorOpen[pad] : 0;
+}
+
+static void BtlInput_HandleModernTeamSelector(BtlInputChr *chr, u32 rawHeld, u32 *buttons, u32 *prevButtons) {
+    BtlMemberChr *member = (BtlMemberChr *)chr;
+    u32 selectorMask = BTLB_GUARD | BTLB_DASH | BTLB_BLAST | BTLB_RUSH |
+                        BTLB_ASCEND | BTLB_DESCEND | BTLB_LOCKON |
+                        BTLB_ANY_FACE | BTLB_BLAST2 | BTLB_ASCEND_TAP2 | BTLB_DESCEND_TAP2 |
+                        BTLB_CIRCLE | BTLB_CROSS | BTLB_TRIANGLE | BTLB_SQUARE;
+    u32 physicalPressed;
+    s32 pad = chr->pad;
+    s32 reserve = 0;
+    s32 selected = -1;
+    s32 i;
+
+    /* Also suppress whichever logical actions the user's key config maps to physical L1/R1. */
+    for (i = 0; i < BTL_BUTTON_BITS; i++) {
+        if (chr->input.mask[i] & (PAD_L1 | PAD_R1)) {
+            selectorMask |= 1u << i;
+        }
+    }
+
+    if (pad >= 0 && pad < 2) {
+        sModernTeamSelectorOpen[pad] =
+            Port_GameplayModernControls() &&
+            (rawHeld & (PAD_L1 | PAD_R1)) == (PAD_L1 | PAD_R1) &&
+            !chr->injectOn && !BattleReplay_IsActive() && !BtlChars_IsTimeStopped() &&
+            !BtlChar_TestFlag(chr, 0x136) &&
+            (BtlChar_TestFlag(chr, 2) || BtlChar_TestFlag(chr, 3));
+    }
+    if (!Port_GameplayModernControls() || pad < 0 || pad >= 2 || !sModernTeamSelectorOpen[pad]) {
+        return;
+    }
+
+    physicalPressed = *buttons & ~*prevButtons;
+    if (physicalPressed & BTLB_TRIANGLE) selected = 0;
+    else if (physicalPressed & BTLB_CIRCLE) selected = 1;
+    else if (physicalPressed & BTLB_CROSS) selected = 2;
+    else if (physicalPressed & BTLB_SQUARE) selected = 3;
+
+    if (selected >= 0) {
+        for (i = 0; i < member->memberCount && i < BTL_MEMBER_SLOTS; i++) {
+            BtlMember *candidate = &member->members[i];
+
+            if (i == member->active) {
+                continue;
+            }
+            if (reserve == selected) {
+                if (candidate->present && candidate->gauge.health > 0 &&
+                    BtlMember_SetSwitchTarget(member, i)) {
+                    break;
+                }
+                selected = -1;
+                break;
+            }
+            reserve++;
+        }
+        if (i >= member->memberCount || i >= BTL_MEMBER_SLOTS) {
+            selected = -1;
+        }
+    }
+
+    /* Do not let the selector chord or face-button attacks reach normal actions. */
+    *buttons &= ~selectorMask;
+    *prevButtons &= ~selectorMask;
+    if (selected >= 0) {
+        /* Let the normal battle decision code queue the real member-switch action. */
+        *buttons |= BTLB_TEAM_SWITCH;
+    }
+}
+#endif
 
 /* Builds this frame's input record from the injected input or the pad sample, then lets the replay code overwrite or record it. */
 void BtlInput_BuildRecord(BtlInputChr *chr) {
@@ -411,7 +689,31 @@ void BtlInput_BuildRecord(BtlInputChr *chr) {
         }
         buttons = BtlInput_MergeStick(chr, buttons, stick);
         buttons = BtlInput_AddDoubleTaps(chr, buttons, prevButtons, in->padStatus);
-        commands = BtlInput_BuildCommands(chr, buttons, prevButtons);
+        {
+#ifdef PORT
+            /*
+             * Classic control profile: L1 replaces L2 as the technique modifier.
+             * Translate L1 to the game's original charge bit only while a technique
+             * button (Blast / Guard) is also held. This preserves standalone lock-on
+             * and leaves L1 + R1 exclusively to the team selector in team battles.
+             */
+            if (!chr->injectOn && Port_GameplayClassicControls() &&
+                (raw->rawHeld & (PAD_L1 | PAD_R1)) != (PAD_L1 | PAD_R1)) {
+                const u32 techniqueButtons = BTLB_BLAST | BTLB_GUARD;
+                if ((buttons & BTLB_LOCKON) && (buttons & techniqueButtons)) {
+                    buttons = (buttons & ~BTLB_LOCKON) | BTLB_CHARGE;
+                }
+                if ((prevButtons & BTLB_LOCKON) && (prevButtons & techniqueButtons)) {
+                    prevButtons = (prevButtons & ~BTLB_LOCKON) | BTLB_CHARGE;
+                }
+            }
+            BtlInput_HandleClassicTeamSelector(chr, raw->rawHeld, &buttons, &prevButtons);
+            BtlInput_HandleModernTeamSelector(chr, raw->rawHeld, &buttons, &prevButtons);
+            commands = BtlInput_BuildCommands(chr, buttons, prevButtons);
+#else
+            commands = BtlInput_BuildCommands(chr, buttons, prevButtons);
+#endif
+        }
     }
     active = 0;
     if (BtlChar_TestFlag(chr, 2) || BtlChar_TestFlag(chr, 3)) {
@@ -814,8 +1116,37 @@ void BtlInput_ClearFrameBits(BtlInputChr *chr) {
 s32 BtlInput_TestAction(BtlInputChr *chr, s32 id, s32 want) {
     s32 invert = want == 0;
     s32 result;
+    s32 modernPanel = BtlInput_IsModernPanelInput(
+        chr, BtlInput_IsHeld(chr, BTLB_LOCKON) ? BTLB_LOCKON : 0);
 
     BtlInput_SetFrameBit(chr, id, want);
+    /*
+     * While the modern skill panel is held, prevent the mapped buttons from
+     * also triggering their normal movement / melee / guard actions. The
+     * five technique action IDs (108..110, 113..114) remain available.
+     */
+    if (modernPanel) {
+        switch (id) {
+        /* R1 / ASCEND movement and double-tap actions. */
+        case 8: case 9: case 10: case 15:
+        /* Cross / DASH actions. */
+        case 7: case 20: case 21: case 22: case 23: case 24:
+        case 25: case 26: case 27: case 28: case 42: case 92: case 93:
+        /* Circle / GUARD actions. */
+        case 29: case 30: case 31: case 32: case 33: case 34: case 35:
+        case 36: case 37: case 39: case 43: case 44: case 49:
+        case 81: case 84: case 87: case 96:
+        /* Square / RUSH actions. */
+        case 38: case 52: case 53: case 54: case 55: case 56: case 57:
+        case 58: case 59: case 60: case 61: case 62: case 64:
+        case 74: case 75: case 76: case 79: case 82: case 85:
+        /* Triangle / BLAST actions. */
+        case 47: case 48: case 66: case 68: case 69: case 70: case 71:
+        case 77: case 78: case 80: case 83: case 86: case 88: case 89:
+        case 90: case 94: case 95:
+            return invert;
+        }
+    }
     result = 0;
     switch (id) {
     case 1:
@@ -881,26 +1212,26 @@ s32 BtlInput_TestAction(BtlInputChr *chr, s32 id, s32 want) {
         }
         break;
     case 12:
-        if (!BtlInput_IsHeld(chr, BTLB_ASCEND)) {
+        if (modernPanel || !BtlInput_IsHeld(chr, BTLB_ASCEND)) {
             result = BtlInput_IsHeld(chr, BTLB_DESCEND);
         }
         break;
     case 14:
-        if (!BtlInput_IsHeld(chr, BTLB_ASCEND)) {
+        if (modernPanel || !BtlInput_IsHeld(chr, BTLB_ASCEND)) {
             result = BtlInput_IsPressed(chr, BTLB_DESCEND);
         }
         break;
     case 11:
-        result = !BtlInput_IsHeld(chr, BTLB_ASCEND) || BtlInput_IsHeld(chr, BTLB_DESCEND);
+        result = modernPanel || !BtlInput_IsHeld(chr, BTLB_ASCEND) || BtlInput_IsHeld(chr, BTLB_DESCEND);
         break;
     case 13:
-        result = !BtlInput_IsHeld(chr, BTLB_DESCEND) || BtlInput_IsHeld(chr, BTLB_ASCEND);
+        result = !BtlInput_IsHeld(chr, BTLB_DESCEND) || (BtlInput_IsHeld(chr, BTLB_ASCEND) && !modernPanel);
         break;
     case 15:
         result = BtlInput_IsPressed(chr, BTLB_ASCEND_TAP2);
         break;
     case 16:
-        result = !BtlInput_IsHeld(chr, BTLB_ASCEND);
+        result = modernPanel || !BtlInput_IsHeld(chr, BTLB_ASCEND);
         break;
     case 17:
         result = BtlInput_IsPressed(chr, BTLB_DESCEND_TAP2);
@@ -1015,6 +1346,21 @@ s32 BtlInput_TestAction(BtlInputChr *chr, s32 id, s32 want) {
         }
         break;
     case 46:
+#ifdef PORT
+        /*
+         * Modern Blaster Wave: use the raw L1 record and its own button counter.
+         * The fetched command word can be filtered in some battle modes, and
+         * BTLC_LOCKON_P is not part of BTLC_FILTER_MASK. Reading recCount keeps
+         * the double-tap detectable without changing the panel's held-L1 logic.
+         */
+        if (Port_GameplayModernControls() && !chr->injectOn) {
+            if ((chr->input.rec.buttons & BTLB_LOCKON) &&
+                chr->input.recCount.held.n[14] == 1 &&
+                chr->input.recCount.prevSincePress.n[14] < BTL_TAP_FRAMES) {
+                result = 1;
+            }
+        } else
+#endif
         if (BtlInput_IsCmdPressed(chr, BTLC_LOCKON_P)) {
             if (BtlInput_GetCmdPrevFramesSincePress(chr, 22) < BTL_TAP_FRAMES) {
                 result = 1;
@@ -1073,7 +1419,7 @@ s32 BtlInput_TestAction(BtlInputChr *chr, s32 id, s32 want) {
         }
         break;
     case 65:
-        result = !BtlInput_IsHeld(chr, BTLB_RUSH);
+        result = modernPanel || !BtlInput_IsHeld(chr, BTLB_RUSH);
         break;
     case 66:
         if (!BtlInput_IsHeld(chr, BTLB_DIR_MASK | BTLB_RUSH)) {
@@ -1202,7 +1548,7 @@ s32 BtlInput_TestAction(BtlInputChr *chr, s32 id, s32 want) {
         break;
     case 67:
     case 91:
-        result = !BtlInput_IsHeld(chr, BTLB_BLAST);
+        result = modernPanel || !BtlInput_IsHeld(chr, BTLB_BLAST);
         break;
     case 99:
         if (BtlInput_GetNotHeldFrames(chr, 15) < 30) {
@@ -1278,7 +1624,12 @@ s32 BtlInput_TestAction(BtlInputChr *chr, s32 id, s32 want) {
         }
         break;
     case 107:
+#ifdef PORT
+        /* Preserve the existing character-switching rule; the classic profile only adds the new panel chord. */
+        result = !Port_GameplayModern() && BtlInput_IsPressed(chr, BTLB_L3R3);
+#else
         result = BtlInput_IsPressed(chr, BTLB_L3R3);
+#endif
         break;
     case 108:
         result = BtlInput_IsCmdHeld(chr, BTLC_CHARGE_BLAST);
