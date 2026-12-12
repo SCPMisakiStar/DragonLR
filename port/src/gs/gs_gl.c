@@ -1250,8 +1250,8 @@ static void frame_end(void) {
             int layer = d->vu == 1 ? (int)gsVuUni[d->uniform].misc[3] : -1;
             int fighter = d->vu == 3 || (d->vu == 1 && (layer == 0 || layer == 1 || layer == 2 || layer == 5 || layer == 6));
             const ModsLook *look = Mods_Look();
-            fu.extra[2] = (float)(fighter ? look->character_contrast : look->stage_contrast) / 100.0f;
-            fu.extra[3] = (float)(fighter ? look->character_saturation : look->stage_saturation) / 100.0f;
+            fu.extra[2] = d->grade ? (float)(fighter ? look->character_contrast : look->stage_contrast) / 100.0f : 1.0f;
+            fu.extra[3] = d->grade ? (float)(fighter ? look->character_saturation : look->stage_saturation) / 100.0f : 1.0f;
         }
         if (!haveFu || memcmp(&fu, &lastFu, sizeof(fu)) != 0) {
             set_params(&fu, sizeof(fu));
