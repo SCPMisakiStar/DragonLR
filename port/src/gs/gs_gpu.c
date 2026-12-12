@@ -683,6 +683,21 @@ static void pipe_hash_insert(uint32_t key, int index) {
     sPipeHash[slot] = (uint16_t)(index + 1);
 }
 
+/* Optional Vulkan fast path: an ALWAYS depth comparison with no depth write is a no-op.
+   Keep it opt-in and exclude stencil pipelines; some tile GPUs may gain little from skipping it. */
+static int skip_always_depth_on(void) {
+    static int on = -1;
+#ifdef BT3_ANDROID
+    if (on < 0) {
+        extern int Port_Setting(const char *name, int def);
+        on = Port_Setting("gpu_skip_always_depth", 0) != 0;
+    }
+#else
+    if (on < 0) { on = 0; }
+#endif
+    return on;
+}
+
 static int pipeline_create(uint32_t key, int remember) {
     int ztst = (int)((key >> 10) & 3), zwrite = (int)((key >> 12) & 1), topo = (int)((key >> 13) & 3), vu = (int)((key >> 20) & 3);
     int fx = (int)((key >> 22) & 1); /* a full-screen table pass (dclut.frag): no vertices, no depth attachment */
@@ -738,7 +753,7 @@ static int pipeline_create(uint32_t key, int remember) {
     ci.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
     ci.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
     ci.rasterizer_state.enable_depth_clip = sNoDepthClamp; /* false: clamp (as always); true only without the GPU feature */
-    ci.depth_stencil_state.enable_depth_test = true;
+    ci.depth_stencil_state.enable_depth_test = !(skip_always_depth_on() && ztst == 1 && !zwrite && !(key & (1u << 24)));
     ci.depth_stencil_state.enable_depth_write = zwrite;
     ci.depth_stencil_state.compare_op = ztst == 0 ? SDL_GPU_COMPAREOP_NEVER : ztst == 1 ? SDL_GPU_COMPAREOP_ALWAYS :
                                         ztst == 2 ? SDL_GPU_COMPAREOP_GREATER_OR_EQUAL : SDL_GPU_COMPAREOP_GREATER;
