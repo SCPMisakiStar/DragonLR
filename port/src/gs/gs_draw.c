@@ -872,6 +872,8 @@ static uint32_t *toon_sharpen(const uint32_t *px, uint32_t w, uint32_t h, const 
         fminf(150.0f, fmaxf(0.0f, (float)look->toon_shadow_b)) / 100.0f
     };
     const uint32_t W = w < 256 ? 256 : w;
+    float rangeMin = 1e9f, rangeMax = 0.0f, rangeSum = 0.0f, lumaMin = 1e9f, lumaMax = 0.0f;
+    uint32_t flatRows = 0;
     uint32_t *out = (uint32_t *)malloc((size_t)W * h * 4), x, y;
     const float k = look->shading / 100.0f;
     const float shadowMix = fminf(100.0f, fmaxf(0.0f, (float)look->toon_shadow)) / 100.0f;
