@@ -616,6 +616,32 @@ void ModsUi_LookPanelDraw(void) {
             ImGui::TextDisabled("These controls tune the fighters' existing toon ramp.");
             ImGui::EndTabItem();
         }
+        if (ImGui::BeginTabItem("DIAGNÓSTICO ANIME")) {
+            GsToonDiag diag = {};
+            GsDraw_ToonDiag(&diag);
+            if (diag.status == 0) {
+                ImGui::TextWrapped("Todavía no se ha capturado una textura Anime. Entrá en una batalla y esperá a que se dibuje un personaje.");
+            } else if (diag.status == 2) {
+                ImGui::TextColored(ImVec4(1.0f, 0.65f, 0.35f, 1.0f), "La textura Anime está siendo reemplazada por un texture pack.");
+                ImGui::Text("Textura detectada: %u x %u", diag.width, diag.height);
+            } else if (diag.status == 3) {
+                ImGui::TextColored(ImVec4(1.0f, 0.65f, 0.35f, 1.0f), "La textura identificada fue tratada como texto de menú.");
+                ImGui::Text("Textura detectada: %u x %u", diag.width, diag.height);
+            } else if (diag.status == 4) {
+                ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.4f, 1.0f), "No se pudieron obtener los píxeles de la textura Anime.");
+            } else {
+                ImGui::Text("Última textura procesada: %u x %u", diag.width, diag.height);
+                ImGui::Text("Filas analizadas: %u", diag.rows);
+                ImGui::Text("Filas con variación tonal baja: %u (%.1f%%)", diag.flat_rows,
+                            diag.rows ? 100.0f * (float)diag.flat_rows / (float)diag.rows : 0.0f);
+                ImGui::Text("Rango tonal por fila: mín. %.1f / prom. %.1f / máx. %.1f",
+                            diag.min_range, diag.average_range, diag.max_range);
+                ImGui::Text("Luminosidad global: %.1f a %.1f", diag.min_luma, diag.max_luma);
+                ImGui::Text("Capturas procesadas: %u", diag.calls);
+                ImGui::TextDisabled("Una fila con rango <= 4 se considera casi plana para el cálculo del borde.");
+            }
+            ImGui::EndTabItem();
+        }
         if (ImGui::BeginTabItem("CONTORNO")) {
             changed |= look_slider("Outline thickness", &sLookUi.outline_width, 25, 200);
             changed |= look_slider("Outline darkness", &sLookUi.outline_darkness, 0, 200);
