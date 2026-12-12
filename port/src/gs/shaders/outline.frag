@@ -3,13 +3,13 @@
 // Every model writes an object number into the frame's alpha; the PS2 pass turns that number into a value with
 // a 256-entry table, subtracts the same image shifted by one pixel down and one pixel right (so only the places
 // where the number changes survive), and blends a dark rectangle (0x64 per channel) through the result.
-// Here: the same table and the same two neighbours, read from the exact copy of the alpha byte, and the result
-// is the amount to SUBTRACT from the picture (the pipeline's blend is destination minus source).
+// Here: the same table, read from the exact copy of the alpha byte. Adjustable horizontal and vertical pixel widths
+// find the nearest edge and fade the last partial pixel. The result is SUBTRACTED from the picture.
 layout(location = 0) in vec2 vUv;
 layout(location = 0) out vec4 outColor;
 layout(set = 2, binding = 0) uniform sampler2D aux; // .r = the GS alpha byte / 255
 layout(set = 3, binding = 0) uniform Params {
-    vec4 step; // x: the line's width across in uv, y: one PS2 pixel down in uv, z: darkness (0x64 / 255)
+    vec4 step; // x/y: adjustable line width across/down in uv, z: darkness (0x64 / 255)
 } p;
 float table(vec2 uv) {
     int id = int(texture(aux, uv).r * 255.0 + 0.5);
@@ -22,7 +22,8 @@ void main() {
     // aspect ratio on the left and right of every shape. Across, the width (step.x) is narrowed by the stretch and
     // measured in texels of the image: a texel at distance d from the edge darkens by clamp(width - d + 1, 0, 1),
     // which gives lines of the same thickness at any shape (a fraction of a texel as a lighter last texel).
-    float tx = 1.0 / float(textureSize(aux, 0).x), width = p.step.x / tx;
+    vec2 texel = 1.0 / vec2(textureSize(aux, 0));
+    float width = p.step.x / texel.x, height = p.step.y / texel.y;
     float here = table(vUv);
     // Nothing to subtract (the pipeline: picture minus this, colour only), so nothing is written: the same picture,
     // without reading and writing back every pixel of the screen. A place with no object (the table's 0: stage,
@@ -30,13 +31,18 @@ void main() {
     if (here == 0.0 && p.step.w == 0.0) {
         discard;
     }
-    float down = table(vUv + vec2(0.0, p.step.y)), up = table(vUv - vec2(0.0, p.step.y));
-    // the subtraction keeps only positive differences: the line is drawn on the side with the larger value
-    float amount = here > down || here > up ? 1.0 : 0.0;
+    // The nearest difference in either direction defines the outline's coverage, in both axes.
+    float amount = 0.0;
     for (int k = 1; k <= 8 && float(k) < width + 1.0; k++) {
-        if (here > table(vUv + vec2(float(k) * tx, 0.0)) || here > table(vUv - vec2(float(k) * tx, 0.0))) {
+        if (here > table(vUv + vec2(float(k) * texel.x, 0.0)) || here > table(vUv - vec2(float(k) * texel.x, 0.0))) {
             amount = max(amount, clamp(width - float(k) + 1.0, 0.0, 1.0));
-            break; // (the nearest edge gives the most)
+            break;
+        }
+    }
+    for (int k = 1; k <= 8 && float(k) < height + 1.0; k++) {
+        if (here > table(vUv + vec2(0.0, float(k) * texel.y)) || here > table(vUv - vec2(0.0, float(k) * texel.y))) {
+            amount = max(amount, clamp(height - float(k) + 1.0, 0.0, 1.0));
+            break;
         }
     }
     if (amount == 0.0 && p.step.w == 0.0) {
