@@ -2,7 +2,7 @@ name: Modern HUD native build check
 
 on:
   push:
-    branches: [integracion-main-hud]
+    branches: [integracion-main-hud, luz]
   workflow_dispatch:
 
 permissions:
