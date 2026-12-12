@@ -536,7 +536,7 @@ void ModsUi_Tab(void) {
 static bool sLookPanelOpen;
 static bool sLookPanelReady;
 static bool sLookOverride;
-static ModsLook sLookUi = {0, 0, 0, 0, 0, 0, 0xFFECD6FFu, 38, 24, 100, 112, 48, 100};
+static ModsLook sLookUi = {0, 0, 0, 0, 0, 0, 0xFFECD6FFu, 38, 24, 100, 112, 48, 100, 84, 84, 110};
 
 bool ModsUi_LookPanelOpen(void) { return sLookPanelOpen; }
 bool ModsUi_LookPanelAvailable(void) {
@@ -609,6 +609,10 @@ void ModsUi_LookPanelDraw(void) {
             changed |= look_slider("Lit colour saturation", &sLookUi.toon_lit, 0, 200);
             changed |= look_slider("Shadow boundary position", &sLookUi.toon_cut, 10, 90);
             changed |= look_slider("Lit colour brightness", &sLookUi.toon_brightness, 50, 150);
+            ImGui::SeparatorText("Shadow tint RGB");
+            changed |= look_slider("Shadow red", &sLookUi.toon_shadow_r, 0, 150);
+            changed |= look_slider("Shadow green", &sLookUi.toon_shadow_g, 0, 150);
+            changed |= look_slider("Shadow blue", &sLookUi.toon_shadow_b, 0, 150);
             ImGui::TextDisabled("These controls tune the fighters' existing toon ramp.");
             ImGui::EndTabItem();
         }
@@ -632,7 +636,7 @@ void ModsUi_LookPanelDraw(void) {
         ImGui::EndTabBar();
     }
     if (ImGui::Button("Reset all sliders")) {
-        sLookUi = ModsLook{0, 0, 0, 0, 0, 0, 0xFFECD6FFu, 38, 24, 100, 112, 48, 100};
+        sLookUi = ModsLook{0, 0, 0, 0, 0, 0, 0xFFECD6FFu, 38, 24, 100, 112, 48, 100, 84, 84, 110};
         changed = true;
     }
     if (changed && sLookOverride) Mods_DebugLookSet(&sLookUi, 1);
