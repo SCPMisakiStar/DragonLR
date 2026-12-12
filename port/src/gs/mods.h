@@ -124,6 +124,8 @@ typedef struct ModsLook {
     int toon_shadow, toon_edge, toon_cool, toon_lit;
     int toon_cut, toon_brightness;
     int toon_shadow_r, toon_shadow_g, toon_shadow_b;
+    /* Live 2D finishing controls: outline width/darkness and whole-picture contrast/saturation (100 = neutral). */
+    int outline_width, outline_darkness, image_contrast, image_saturation;
 } ModsLook;
 const ModsLook *Mods_Look(void);
 /* Live visual-debug override. It takes priority over script mods until disabled. */
