@@ -120,8 +120,13 @@ int Mods_HudHidden(void);                     /* any thread: the game's HUD piec
 typedef struct ModsLook {
     int shading, rim, vivid, ambient, energy, energy_light;
     unsigned rim_color;
+    /* Anime ramp controls (the original look when the debug panel is off: 38, 24, 100, 112). */
+    int toon_shadow, toon_edge, toon_cool, toon_lit;
 } ModsLook;
 const ModsLook *Mods_Look(void);
+/* Live visual-debug override. It takes priority over script mods until disabled. */
+void Mods_DebugLookSet(const ModsLook *look, int enabled);
+void Mods_DebugLookGet(ModsLook *out);
 
 /* Pictures a script asked for (bt3.image): the file of image `id`, and a number that changes when the list is made
    again (a reload), for the render thread's textures. NULL = no such image. */
