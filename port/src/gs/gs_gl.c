@@ -19,6 +19,7 @@
 #include <string.h>
 #include "gs_internal.h"
 #include "gs_draw.h"
+#include "mods.h"
 #include "shaders.h"
 #include "ui.h"
 
@@ -1245,6 +1246,13 @@ static void frame_end(void) {
         memcpy(fu.orig, d->orig, sizeof(fu.orig));
         fu.extra[0] = d->vu ? (gsVuUni[d->uniform].misc[2] > 0.0f ? gsVuUni[d->uniform].misc[2] : 0.0f) : gsZMax;
         fu.extra[1] = (sPipes[d->pipeline].key & (1u << 9)) ? 1.0f : 0.0f; /* the source scaled by its alpha */
+        {
+            int layer = d->vu == 1 ? (int)gsVuUni[d->uniform].misc[3] : -1;
+            int fighter = d->vu == 3 || (d->vu == 1 && (layer == 0 || layer == 1 || layer == 2 || layer == 5 || layer == 6));
+            const ModsLook *look = Mods_Look();
+            fu.extra[2] = (float)(fighter ? look->character_contrast : look->stage_contrast) / 100.0f;
+            fu.extra[3] = (float)(fighter ? look->character_saturation : look->stage_saturation) / 100.0f;
+        }
         if (!haveFu || memcmp(&fu, &lastFu, sizeof(fu)) != 0) {
             set_params(&fu, sizeof(fu));
             memcpy(&lastFu, &fu, sizeof(fu));
