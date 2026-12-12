@@ -11,6 +11,7 @@
 #include "imgui.h"
 #include "imgui_internal.h" // (ShadeVertsLinearColorGradientKeepAlpha)
 #include "fight_panels.h"
+extern "C" void EftAura_DebugSettings(int enabled, int intensity, int size, int opacity, int red, int green, int blue);
 #include "gs_draw.h"
 #include "mods.h"
 #include "ui.h"
@@ -538,6 +539,9 @@ static bool sLookPanelOpen;
 static bool sLookPanelReady;
 static bool sLookOverride;
 static ModsLook sLookUi = {0, 0, 0, 0, 0, 0, 0xFFECD6FFu, 38, 24, 100, 112, 48, 100, 84, 84, 110, 100, 100, 100, 100, 100, 100};
+static bool sAuraControlsOn;
+static int sAuraIntensity = 100, sAuraSize = 100, sAuraOpacity = 100;
+static int sAuraRed = 100, sAuraGreen = 100, sAuraBlue = 100;
 
 bool ModsUi_LookPanelOpen(void) { return sLookPanelOpen; }
 bool ModsUi_LookPanelAvailable(void) {
@@ -617,6 +621,28 @@ void ModsUi_LookPanelDraw(void) {
             ImGui::TextDisabled("These controls tune the fighters' existing toon ramp.");
             ImGui::EndTabItem();
         }
+        if (ImGui::BeginTabItem("AURAS")) {
+            if (ImGui::Checkbox("Enable aura adjustments", &sAuraControlsOn)) {
+                EftAura_DebugSettings(sAuraControlsOn, sAuraIntensity, sAuraSize, sAuraOpacity,
+                                      sAuraRed, sAuraGreen, sAuraBlue);
+            }
+            ImGui::BeginDisabled(!sAuraControlsOn);
+            bool auraChanged = false;
+            auraChanged |= look_slider("Intensity", &sAuraIntensity, 0, 200);
+            auraChanged |= look_slider("Size", &sAuraSize, 25, 200);
+            auraChanged |= look_slider("Opacity", &sAuraOpacity, 0, 200);
+            ImGui::SeparatorText("Aura colour");
+            auraChanged |= look_slider("Red", &sAuraRed, 0, 200);
+            auraChanged |= look_slider("Green", &sAuraGreen, 0, 200);
+            auraChanged |= look_slider("Blue", &sAuraBlue, 0, 200);
+            if (auraChanged) {
+                EftAura_DebugSettings(1, sAuraIntensity, sAuraSize, sAuraOpacity,
+                                      sAuraRed, sAuraGreen, sAuraBlue);
+            }
+            ImGui::EndDisabled();
+            ImGui::TextDisabled("These controls affect fighter flame auras only, not ki blasts, beams or explosions.");
+            ImGui::EndTabItem();
+        }
         if (ImGui::BeginTabItem("DIAGNÓSTICO ANIME")) {
             GsToonDiag diag = {};
             GsDraw_ToonDiag(&diag);
@@ -681,6 +707,10 @@ void ModsUi_LookPanelDraw(void) {
         ImGui::EndTabBar();
     }
     if (ImGui::Button("Reset all sliders")) {
+        sAuraControlsOn = false;
+        sAuraIntensity = sAuraSize = sAuraOpacity = 100;
+        sAuraRed = sAuraGreen = sAuraBlue = 100;
+        EftAura_DebugSettings(0, 100, 100, 100, 100, 100, 100);
         sLookUi = ModsLook{0, 0, 0, 0, 0, 0, 0xFFECD6FFu, 38, 24, 100, 112, 48, 100, 84, 84, 110, 100, 100, 100, 100, 100, 100};
         changed = true;
     }
