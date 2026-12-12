@@ -2441,7 +2441,7 @@ static void vk_frame_end(void) {
             BT3_API_CALL(1, SDL_BindGPUFragmentSamplers(pass, 0, &fs, 1));
             extern int Port_PageAspectMilli(void); /* plat_stub.c: the shape of the page shown now */
             params[0] = 1333.333f / (float)Port_PageAspectMilli() / (float)GS_W * d->misc[0]; /* adjustable PS2-pixel line width */
-            params[1] = 1.0f / (float)GS_H;
+            params[1] = 1.0f / (float)GS_H * d->misc[0];
             params[2] = 100.0f / 255.0f * d->misc[1]; /* 100 = original outline darkness */
             params[3] = getenv("BT3_FX_DEBUG") != NULL ? 1.0f : 0.0f;
             BT3_API_CALL(3, SDL_PushGPUFragmentUniformData(cmd, 0, params, sizeof(params)));
