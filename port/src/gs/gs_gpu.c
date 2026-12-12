@@ -1056,7 +1056,8 @@ static int vk_init(void) {
         fprintf(stderr, "bt3: VU SSBO unavailable; keeping the original UBO path (%s)\n", SDL_GetError());
     }
 #ifdef BT3_ANDROID
-    sForce32BitVuIndices = 1; /* always on (the switch was removed) */
+    /* Keep the proven 32-bit path by default; opt in to 16-bit when this frame fits. */
+    sForce32BitVuIndices = Port_Setting("gpu_vu_index16", 0) == 0;
 #else
     sForce32BitVuIndices = Port_Setting("gpu_vu_index32", 0) != 0;
 #endif
