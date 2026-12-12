@@ -858,6 +858,11 @@ static void light_add(float x0, float y0, float x1, float y1, float z, float r, 
     sLights[i].r = r; sLights[i].g = g; sLights[i].b = b; sLights[i].w = w;
 }
 
+static GsToonDiag sToonDiag;
+void GsDraw_ToonDiag(GsToonDiag *out) {
+    if (out != NULL) *out = sToonDiag;
+}
+
 /* The ramp `px` (w x h, GS RGBA) redrawn at `sharp` (1..100) into a new picture 256 wide: *ow, *oh. NULL: left as
    it is. */
 static uint32_t *toon_sharpen(const uint32_t *px, uint32_t w, uint32_t h, const ModsLook *look, uint32_t *ow, uint32_t *oh) {
@@ -931,6 +936,17 @@ static uint32_t *toon_sharpen(const uint32_t *px, uint32_t w, uint32_t h, const 
             dst[3] = o[3];
         }
     }
+    sToonDiag.calls++;
+    sToonDiag.width = w;
+    sToonDiag.height = h;
+    sToonDiag.rows = h;
+    sToonDiag.flat_rows = flatRows;
+    sToonDiag.min_range = h ? rangeMin : 0.0f;
+    sToonDiag.max_range = rangeMax;
+    sToonDiag.average_range = h ? rangeSum / (float)h : 0.0f;
+    sToonDiag.min_luma = lumaMin < 1e9f ? lumaMin : 0.0f;
+    sToonDiag.max_luma = lumaMax;
+    sToonDiag.status = 1;
     *ow = W;
     *oh = h;
     return out;
@@ -1799,6 +1815,11 @@ static GsTex texture_get(int ctx) {
             fprintf(stderr, "font: frame %u: %ux%u %s %.3f ms\n", gGsFrame, (unsigned)tw, (unsigned)th, text != NULL ? "drawn" : "left",
                     (double)(gpu_now() - font_t0) / 1e6);
         }
+    }
+    if (toonSharp > 0 && sToonWanted && (replaced || menuText || px == NULL)) {
+        sToonDiag.status = replaced ? 2 : menuText ? 3 : 4;
+        sToonDiag.width = tw;
+        sToonDiag.height = th;
     }
     if (toonSharp > 0 && !replaced && !menuText && px != NULL) {
         uint32_t sw = 0, sh = 0;
