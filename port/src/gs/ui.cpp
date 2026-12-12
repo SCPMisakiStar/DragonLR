@@ -34,7 +34,7 @@ void ModsUi_LookPanelDraw(void);
 bool ModsUi_LookPanelOpen(void);
 bool ModsUi_LookPanelAvailable(void);
 void ModsUi_LookPanelToggle(void);
-void ModsUi_LookPanelClose(void);"
+void ModsUi_LookPanelClose(void);
 
 static int sMeter = -1; // the meter (frame rate, connection): -1 not read yet
 static bool meter_on(void);
