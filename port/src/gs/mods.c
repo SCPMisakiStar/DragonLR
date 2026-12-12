@@ -1774,7 +1774,8 @@ static void mods_tick_body(void) {
         if (PortMods_Read(&g)) {
             native_weather_tick(&g);
         }
-        if (sHud.count != 0 || sHide != 0 || memcmp(&sLook, &kLookNone, sizeof(sLook)) != 0) { /* (the last mod gone: its shapes and look too) */
+        if (sHud.count != 0 || sHide != 0 || memcmp(&sLook, &kLookNone, sizeof(sLook)) != 0 ||
+            __atomic_load_n(&sDebugLookOn, __ATOMIC_ACQUIRE)) { /* (the last mod gone, or the live visual panel is active) */
             hud_begin();
             hud_publish();
         }
