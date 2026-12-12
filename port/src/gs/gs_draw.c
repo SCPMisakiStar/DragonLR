@@ -857,11 +857,16 @@ static void light_add(float x0, float y0, float x1, float y1, float z, float r, 
 
 /* The ramp `px` (w x h, GS RGBA) redrawn at `sharp` (1..100) into a new picture 256 wide: *ow, *oh. NULL: left as
    it is. */
-static uint32_t *toon_sharpen(const uint32_t *px, uint32_t w, uint32_t h, int sharp, uint32_t *ow, uint32_t *oh) {
+static uint32_t *toon_sharpen(const uint32_t *px, uint32_t w, uint32_t h, const ModsLook *look, uint32_t *ow, uint32_t *oh) {
     static const float kCool[3] = {0.84f, 0.84f, 1.10f};
     const uint32_t W = w < 256 ? 256 : w;
     uint32_t *out = (uint32_t *)malloc((size_t)W * h * 4), x, y;
-    const float k = sharp / 100.0f;
+    const float k = look->shading / 100.0f;
+    const float shadowMix = fminf(100.0f, fmaxf(0.0f, (float)look->toon_shadow)) / 100.0f;
+    const float edgeWidth = fminf(48.0f, fmaxf(0.0f, (float)look->toon_edge)) / 100.0f;
+    const float edgeLow = 0.48f - edgeWidth * 0.5f, edgeHigh = 0.48f + edgeWidth * 0.5f;
+    const float cool = fminf(100.0f, fmaxf(0.0f, (float)look->toon_cool)) / 100.0f;
+    const float litSat = fminf(200.0f, fmaxf(0.0f, (float)look->toon_lit)) / 100.0f;
     if (out == NULL) {
         return NULL;
     }
@@ -879,7 +884,7 @@ static uint32_t *toon_sharpen(const uint32_t *px, uint32_t w, uint32_t h, int sh
         for (ch = 0; ch < 3; ch++) { /* the shadow tone a little over a third of the way to the lit one: its darkest
                                         alone made dark suits nearly black */
             lit[ch] = row[imax * 4 + ch];
-            shade[ch] = row[imin * 4 + ch] + (lit[ch] - row[imin * 4 + ch]) * 0.38f;
+            shade[ch] = row[imin * 4 + ch] + (lit[ch] - row[imin * 4 + ch]) * shadowMix;
         }
         ll = (lit[0] + lit[1] + lit[2]) / 3.0f;
         sl = (shade[0] + shade[1] + shade[2]) / 3.0f;
@@ -896,11 +901,11 @@ static uint32_t *toon_sharpen(const uint32_t *px, uint32_t w, uint32_t h, int sh
             }
             l = o[0] * 0.3f + o[1] * 0.59f + o[2] * 0.11f;
             t = lmax - lmin > 4.0f ? (l - lmin) / (lmax - lmin) : 0.5f;
-            e = t < 0.36f ? 0.0f : t > 0.6f ? 1.0f : (t - 0.36f) / 0.24f; /* (the soft edge) */
+            e = t < edgeLow ? 0.0f : t > edgeHigh ? 1.0f : (t - edgeLow) / fmaxf(edgeHigh - edgeLow, 0.001f); /* (the soft edge) */
             e = e * e * (3.0f - 2.0f * e);
             for (ch = 0; ch < 3; ch++) {
-                float b = ll + (lit[ch] - ll) * 1.12f;                 /* (lit: a little more saturated) */
-                float a = (sl + (shade[ch] - sl) * 1.15f) * kCool[ch]; /* (shadow: saturated, cooler) */
+                float b = ll + (lit[ch] - ll) * litSat;                 /* (lit colour saturation) */
+                float a = (sl + (shade[ch] - sl) * 1.15f) * (1.0f + (kCool[ch] - 1.0f) * cool); /* (shadow tint) */
                 float want = a + (b - a) * e;
                 want = want < 0.0f ? 0.0f : want > 255.0f ? 255.0f : want;
                 dst[ch] = (uint8_t)(o[ch] + (want - o[ch]) * k + 0.5f);
@@ -1622,8 +1627,15 @@ static GsTex texture_get(int ctx) {
        texture identities when the artwork is still on "Original". */
     gen ^= MenuText_TexKey((int)tw, (int)th, bits <= 8, (int)tbp, (int)cbp, MenuText_RasterScale((int)ceilf(SCALE)));
     gen ^= bits <= 8 ? MenuLabels_ArtKey() : 0; /* the chosen language's menu art ready: decoded again */
-    int toonSharp = sToonWanted ? Mods_Look()->shading : 0; /* (a fighter's shading ramp, redrawn: its own copy) */
-    if (toonSharp > 0) { gen ^= 0x70017000u + (uint32_t)toonSharp * 0x9E3779B1u; }
+    const ModsLook *toonLook = Mods_Look();
+    int toonSharp = sToonWanted ? toonLook->shading : 0; /* (a fighter's shading ramp, redrawn: its own copy) */
+    if (toonSharp > 0) {
+        uint32_t tune = (uint32_t)(toonLook->toon_shadow & 127) |
+                        ((uint32_t)(toonLook->toon_edge & 63) << 7) |
+                        ((uint32_t)(toonLook->toon_cool & 127) << 13) |
+                        ((uint32_t)(toonLook->toon_lit & 255) << 20);
+        gen ^= 0x70017000u + (uint32_t)toonSharp * 0x9E3779B1u + tune * 0x85EBCA6Bu;
+    }
     if (sTexPackOn && TexPack_Count() != 0) {
         gen ^= 0x5BD1E995u; /* with the pack and without it are different textures: switching it takes effect at once */
     }
@@ -1767,7 +1779,7 @@ static GsTex texture_get(int ctx) {
     }
     if (toonSharp > 0 && !replaced && !menuText && px != NULL) {
         uint32_t sw = 0, sh = 0;
-        uint32_t *sharp = toon_sharpen(px, tw, th, toonSharp, &sw, &sh);
+        uint32_t *sharp = toon_sharpen(px, tw, th, toonLook, &sw, &sh);
         if (sharp != NULL) {
             free(px);
             px = sharp;
