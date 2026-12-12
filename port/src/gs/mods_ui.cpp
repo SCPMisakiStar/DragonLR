@@ -617,7 +617,7 @@ void ModsUi_LookPanelDraw(void) {
             ImGui::EndTabItem();
         }
         if (ImGui::BeginTabItem("CONTORNO")) {
-            changed |= look_slider("Outline thickness", &sLookUi.outline_width, 25, 400);
+            changed |= look_slider("Outline thickness", &sLookUi.outline_width, 25, 200);
             changed |= look_slider("Outline darkness", &sLookUi.outline_darkness, 0, 200);
             ImGui::TextDisabled("100 is the game's original outline. Thickness is measured against one PS2 pixel.");
             ImGui::EndTabItem();
