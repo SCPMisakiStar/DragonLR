@@ -17,7 +17,7 @@ BT3 changes to SDL 3.4.12's Vulkan GPU backend (applied by port/android/build.sh
  
  #ifdef SDL_GPU_VULKAN
  
-@@ -1083,8 +1084,35 @@
+@@ -1083,8 +1084,33 @@
  
      bool swapchainRequested;
      bool isDefrag; // Whether this CB was created for defragging
@@ -51,7 +51,7 @@ BT3 changes to SDL 3.4.12's Vulkan GPU backend (applied by port/android/build.sh
  struct VulkanCommandPool
  {
      SDL_ThreadID threadID;
-@@ -1152,6 +1171,9 @@
+@@ -1152,6 +1178,9 @@
      Uint32 queueFamilyIndex;
      VkQueue unifiedQueue;
  
@@ -61,7 +61,7 @@ BT3 changes to SDL 3.4.12's Vulkan GPU backend (applied by port/android/build.sh
      VulkanCommandBuffer **submittedCommandBuffers;
      Uint32 submittedCommandBufferCount;
      Uint32 submittedCommandBufferCapacity;
-@@ -5061,6 +5083,9 @@
+@@ -5061,6 +5090,9 @@
      SDL_DestroyMutex(renderer->descriptorSetLayoutFetchLock);
      SDL_DestroyMutex(renderer->windowLock);
  
@@ -71,7 +71,7 @@ BT3 changes to SDL 3.4.12's Vulkan GPU backend (applied by port/android/build.sh
      renderer->vkDestroyDevice(renderer->logicalDevice, NULL);
      renderer->vkDestroyInstance(renderer->instance, NULL);
  
-@@ -5194,6 +5219,23 @@
+@@ -5194,6 +5226,23 @@
  
      resourceLayout = commandBuffer->currentGraphicsPipeline->resourceLayout;
  
@@ -95,7 +95,7 @@ BT3 changes to SDL 3.4.12's Vulkan GPU backend (applied by port/android/build.sh
      if (commandBuffer->needNewVertexResourceDescriptorSet) {
          descriptorSetLayout = resourceLayout->descriptorSetLayouts[0];
  
-@@ -5308,9 +5350,11 @@
+@@ -5308,9 +5357,11 @@
          commandBuffer->needNewVertexUniformDescriptorSet = false;
      }
  
@@ -110,7 +110,7 @@ BT3 changes to SDL 3.4.12's Vulkan GPU backend (applied by port/android/build.sh
      }
  
      if (commandBuffer->needNewFragmentResourceDescriptorSet) {
-@@ -5427,17 +5471,21 @@
+@@ -5427,17 +5478,21 @@
          commandBuffer->needNewFragmentUniformDescriptorSet = false;
      }
  
@@ -141,7 +141,7 @@ BT3 changes to SDL 3.4.12's Vulkan GPU backend (applied by port/android/build.sh
  
      VkDescriptorSet sets[4];
      sets[0] = commandBuffer->vertexResourceDescriptorSet;
-@@ -5449,9 +5497,9 @@
+@@ -5449,9 +5504,9 @@
          commandBuffer->commandBuffer,
          VK_PIPELINE_BIND_POINT_GRAPHICS,
          resourceLayout->pipelineLayout,
@@ -154,7 +154,7 @@ BT3 changes to SDL 3.4.12's Vulkan GPU backend (applied by port/android/build.sh
          dynamicOffsetCount,
          dynamicOffsets);
  
-@@ -8042,6 +8090,18 @@
+@@ -8042,6 +8097,18 @@
      renderPassBeginInfo.renderArea.offset.x = 0;
      renderPassBeginInfo.renderArea.offset.y = 0;
  
@@ -173,7 +173,7 @@ BT3 changes to SDL 3.4.12's Vulkan GPU backend (applied by port/android/build.sh
      renderer->vkCmdBeginRenderPass(
          vulkanCommandBuffer->commandBuffer,
          &renderPassBeginInfo,
-@@ -8098,6 +8158,11 @@
+@@ -8098,6 +8165,11 @@
          VK_PIPELINE_BIND_POINT_GRAPHICS,
          pipeline->pipeline);
  
@@ -185,7 +185,7 @@ BT3 changes to SDL 3.4.12's Vulkan GPU backend (applied by port/android/build.sh
      vulkanCommandBuffer->currentGraphicsPipeline = pipeline;
  
      VULKAN_INTERNAL_TrackGraphicsPipeline(vulkanCommandBuffer, pipeline);
-@@ -8118,12 +8183,14 @@
+@@ -8118,12 +8190,14 @@
      }
  
      // Mark bindings as needed
@@ -206,7 +206,7 @@ BT3 changes to SDL 3.4.12's Vulkan GPU backend (applied by port/android/build.sh
  }
  
  static void VULKAN_BindVertexBuffers(
-@@ -9470,6 +9537,13 @@
+@@ -9470,6 +9544,13 @@
  
      commandBuffer->inFlightFence = VK_NULL_HANDLE;
  
@@ -220,7 +220,7 @@ BT3 changes to SDL 3.4.12's Vulkan GPU backend (applied by port/android/build.sh
      // Presentation tracking
  
      commandBuffer->presentDataCapacity = 1;
-@@ -9762,6 +9836,13 @@
+@@ -9762,6 +9843,13 @@
          return NULL;
      }
  
@@ -234,7 +234,51 @@ BT3 changes to SDL 3.4.12's Vulkan GPU backend (applied by port/android/build.sh
      return (SDL_GPUCommandBuffer *)commandBuffer;
  }
  
-@@ -10580,6 +10661,19 @@
+@@ -10196,3 +10284,5 @@
+     }
+ 
++    Uint64 bt3AcquireFenceStart = 0;
+     if (windowData->inFlightFences[windowData->frameCounter] != NULL) {
++        if (renderer->bt3LogOn) bt3AcquireFenceStart = SDL_GetTicksNS();
+@@ -10201,7 +10291,8 @@
+         if (!VULKAN_WaitForFences(
+                 (SDL_GPURenderer *)renderer,
+                 true,
+                 &windowData->inFlightFences[windowData->frameCounter],
+                 1)) {
++                if (bt3AcquireFenceStart != 0) BT3_AcquireTime(renderer, true, SDL_GetTicksNS() - bt3AcquireFenceStart);
+                 return false;
+             }
+@@ -10211,5 +10302,6 @@
+             if (!VULKAN_QueryFence(
+                     (SDL_GPURenderer *)renderer,
+                     windowData->inFlightFences[windowData->frameCounter])) {
++                if (bt3AcquireFenceStart != 0) BT3_AcquireTime(renderer, true, SDL_GetTicksNS() - bt3AcquireFenceStart);
+                 return true;
+             }
+@@ -10218,8 +10310,9 @@
+         VULKAN_ReleaseFence(
+             (SDL_GPURenderer *)renderer,
+             windowData->inFlightFences[windowData->frameCounter]);
+ 
+         windowData->inFlightFences[windowData->frameCounter] = NULL;
+     }
+ 
++    if (bt3AcquireFenceStart != 0) BT3_AcquireTime(renderer, true, SDL_GetTicksNS() - bt3AcquireFenceStart);
+     // Finally, try to acquire!
+@@ -10226,9 +10319,11 @@
+     // Finally, try to acquire!
+     while (true) {
++        Uint64 bt3AcquireImageStart = renderer->bt3LogOn ? SDL_GetTicksNS() : 0;
+         acquireResult = renderer->vkAcquireNextImageKHR(
+             renderer->logicalDevice,
+             windowData->swapchain,
+             SDL_MAX_UINT64,
+             windowData->imageAvailableSemaphore[windowData->frameCounter],
+             VK_NULL_HANDLE,
+             &swapchainImageIndex);
++        if (bt3AcquireImageStart != 0) BT3_AcquireTime(renderer, false, SDL_GetTicksNS() - bt3AcquireImageStart);
+@@ -10580,6 +10675,19 @@
      VulkanCommandBuffer *commandBuffer,
      bool cancel)
  {
@@ -254,49 +298,7 @@ BT3 changes to SDL 3.4.12's Vulkan GPU backend (applied by port/android/build.sh
      if (commandBuffer->autoReleaseFence) {
          VULKAN_ReleaseFence(
              (SDL_GPURenderer *)renderer,
-@@ -10196,3 +10196,5 @@
-     }
- 
-+    Uint64 bt3AcquireFenceStart = 0;
-     if (windowData->inFlightFences[windowData->frameCounter] != NULL) {
-+        if (renderer->bt3LogOn) bt3AcquireFenceStart = SDL_GetTicksNS();
-@@ -10200,6 +10200,7 @@
-             if (!VULKAN_WaitForFences(
-                     (SDL_GPURenderer *)renderer,
-                     true,
-                     &windowData->inFlightFences[windowData->frameCounter],
-                     1)) {
-+                if (bt3AcquireFenceStart != 0) BT3_AcquireTime(renderer, true, SDL_GetTicksNS() - bt3AcquireFenceStart);
-                 return false;
-@@ -10210,4 +10210,5 @@
-             if (!VULKAN_QueryFence(
-                     (SDL_GPURenderer *)renderer,
-                     windowData->inFlightFences[windowData->frameCounter])) {
-+                if (bt3AcquireFenceStart != 0) BT3_AcquireTime(renderer, true, SDL_GetTicksNS() - bt3AcquireFenceStart);
-                 return true;
-@@ -10218,8 +10218,9 @@
-         VULKAN_ReleaseFence(
-             (SDL_GPURenderer *)renderer,
-             windowData->inFlightFences[windowData->frameCounter]);
- 
-         windowData->inFlightFences[windowData->frameCounter] = NULL;
-     }
-+    if (bt3AcquireFenceStart != 0) BT3_AcquireTime(renderer, true, SDL_GetTicksNS() - bt3AcquireFenceStart);
- 
-     // Finally, try to acquire!
-@@ -10225,9 +10225,11 @@
-     // Finally, try to acquire!
-     while (true) {
-+        Uint64 bt3AcquireImageStart = renderer->bt3LogOn ? SDL_GetTicksNS() : 0;
-         acquireResult = renderer->vkAcquireNextImageKHR(
-             renderer->logicalDevice,
-             windowData->swapchain,
-             SDL_MAX_UINT64,
-             windowData->imageAvailableSemaphore[windowData->frameCounter],
-             VK_NULL_HANDLE,
-             &swapchainImageIndex);
-+        if (bt3AcquireImageStart != 0) BT3_AcquireTime(renderer, false, SDL_GetTicksNS() - bt3AcquireImageStart);
-@@ -10798,6 +10892,83 @@
+@@ -10798,6 +10906,95 @@
      renderer->submittedCommandBufferCount += 1;
  }
  
@@ -322,7 +324,7 @@ BT3 changes to SDL 3.4.12's Vulkan GPU backend (applied by port/android/build.sh
 +}
 +
 +static void BT3_Report(VulkanRenderer *renderer)
-++{
++{
 +    static const char *names[BT3_T_COUNT] = { "lock", "defrag", "end-cb", "queue-submit", "present", "cleanup" };
 +    Bt3FrameLog *log = &renderer->bt3;
 +    char gpu[96], parts[384];
@@ -392,7 +394,7 @@ BT3 changes to SDL 3.4.12's Vulkan GPU backend (applied by port/android/build.sh
  static bool VULKAN_Submit(
      SDL_GPUCommandBuffer *commandBuffer)
  {
-@@ -10814,8 +10974,11 @@
+@@ -10814,8 +11011,11 @@
      bool performCleanups =
          (renderer->claimedWindowCount > 0 && vulkanCommandBuffer->swapchainRequested) ||
          renderer->claimedWindowCount == 0;
@@ -404,7 +406,7 @@ BT3 changes to SDL 3.4.12's Vulkan GPU backend (applied by port/android/build.sh
  
      // FIXME: Can this just be permanent?
      for (Uint32 i = 0; i < MAX_PRESENT_COUNT; i += 1) {
-@@ -10844,6 +11007,13 @@
+@@ -10844,6 +11044,13 @@
              SDL_LogError(SDL_LOG_CATEGORY_GPU, "%s", "Failed to defragment memory, likely OOM!");
          }
      }
@@ -418,7 +420,7 @@ BT3 changes to SDL 3.4.12's Vulkan GPU backend (applied by port/android/build.sh
  
      if (!VULKAN_INTERNAL_EndCommandBuffer(renderer, vulkanCommandBuffer)) {
          SDL_UnlockMutex(renderer->submitLock);
-@@ -10870,6 +11040,8 @@
+@@ -10870,6 +11077,8 @@
      submitInfo.pSignalSemaphores = vulkanCommandBuffer->signalSemaphores;
      submitInfo.signalSemaphoreCount = vulkanCommandBuffer->signalSemaphoreCount;
  
@@ -427,7 +429,7 @@ BT3 changes to SDL 3.4.12's Vulkan GPU backend (applied by port/android/build.sh
      vulkanResult = renderer->vkQueueSubmit(
          renderer->unifiedQueue,
          1,
-@@ -10880,6 +11052,7 @@
+@@ -10880,6 +11089,7 @@
          SDL_UnlockMutex(renderer->submitLock);
          CHECK_VULKAN_ERROR_AND_RETURN(vulkanResult, vkQueueSubmit, false);
      }
@@ -435,7 +437,7 @@ BT3 changes to SDL 3.4.12's Vulkan GPU backend (applied by port/android/build.sh
  
      // Present, if applicable
      for (Uint32 j = 0; j < vulkanCommandBuffer->presentDataCount; j += 1) {
-@@ -10898,6 +10898,8 @@
+@@ -10895,6 +11105,8 @@
          presentInfo.pImageIndices = &presentData->swapchainImageIndex;
          presentInfo.pResults = NULL;
  
@@ -444,16 +446,12 @@ BT3 changes to SDL 3.4.12's Vulkan GPU backend (applied by port/android/build.sh
              renderer->unifiedQueue,
              &presentInfo);
 +        if (bt3Frame) { Uint64 elapsed = SDL_GetTicksNS() - bt3PresentStart; renderer->bt3.vkPresentNs += elapsed; renderer->bt3.vkPresentCalls += 1; }
-@@ -10931,6 +11104,8 @@
+@@ -10931,18 +11143,22 @@
              (presentData->windowData->frameCounter + 1) % renderer->allowedFramesInFlight;
      }
  
 +    BT3_Part(renderer, bt3Frame, BT3_T_PRESENT, &bt3Mark);
 +
-     if (performCleanups) {
-         for (Sint32 i = renderer->submittedCommandBufferCount - 1; i >= 0; i -= 1) {
-             vulkanResult = renderer->vkGetFenceStatus(
-@@ -10934,13 +10934,15 @@
      if (performCleanups) {
 +        Uint64 bt3FenceScanStart = bt3Frame ? SDL_GetTicksNS() : 0;
          for (Sint32 i = renderer->submittedCommandBufferCount - 1; i >= 0; i -= 1) {
@@ -469,7 +467,9 @@ BT3 changes to SDL 3.4.12's Vulkan GPU backend (applied by port/android/build.sh
              }
          }
 +        if (bt3Frame) { renderer->bt3.fenceScanNs += SDL_GetTicksNS() - bt3FenceScanStart; renderer->bt3.fenceScanCalls += 1; }
-@@ -10972,6 +11147,11 @@
+ 
+         if (renderer->checkEmptyAllocations) {
+@@ -10972,6 +11188,11 @@
      // Mark command buffer as submitted
      VULKAN_INTERNAL_ReleaseCommandBuffer(vulkanCommandBuffer);
  
@@ -481,7 +481,7 @@ BT3 changes to SDL 3.4.12's Vulkan GPU backend (applied by port/android/build.sh
      SDL_UnlockMutex(renderer->submitLock);
  
      return true;
-@@ -11033,6 +11213,7 @@
+@@ -11033,6 +11254,7 @@
          renderer->allocationsToDefrag[indexToDefrag] = renderer->allocationsToDefrag[renderer->allocationsToDefragCount - 1];
      }
      renderer->allocationsToDefragCount -= 1;
@@ -489,7 +489,7 @@ BT3 changes to SDL 3.4.12's Vulkan GPU backend (applied by port/android/build.sh
  
      /* For each used region in the allocation
       * create a new resource, copy the data
-@@ -12893,6 +13074,8 @@
+@@ -12893,6 +13115,8 @@
          return NULL;
      }
  
@@ -498,6 +498,7 @@ BT3 changes to SDL 3.4.12's Vulkan GPU backend (applied by port/android/build.sh
      // FIXME: just move this into this function
      result = (SDL_GPUDevice *)SDL_calloc(1, sizeof(SDL_GPUDevice));
      ASSIGN_DRIVER(VULKAN)
+
 --- a/src/gpu/vulkan/SDL_gpu_vulkan_vkfuncs.h
 +++ b/src/gpu/vulkan/SDL_gpu_vulkan_vkfuncs.h
 @@ -163,6 +163,11 @@
