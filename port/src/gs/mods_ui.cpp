@@ -536,7 +536,7 @@ void ModsUi_Tab(void) {
 static bool sLookPanelOpen;
 static bool sLookPanelReady;
 static bool sLookOverride;
-static ModsLook sLookUi = {0, 0, 0, 0, 0, 0, 0xFFECD6FFu, 38, 24, 100, 112, 48, 100, 84, 84, 110};
+static ModsLook sLookUi = {0, 0, 0, 0, 0, 0, 0xFFECD6FFu, 38, 24, 100, 112, 48, 100, 84, 84, 110, 100, 100, 100, 100};
 
 bool ModsUi_LookPanelOpen(void) { return sLookPanelOpen; }
 bool ModsUi_LookPanelAvailable(void) {
@@ -616,6 +616,19 @@ void ModsUi_LookPanelDraw(void) {
             ImGui::TextDisabled("These controls tune the fighters' existing toon ramp.");
             ImGui::EndTabItem();
         }
+        if (ImGui::BeginTabItem("CONTORNO")) {
+            changed |= look_slider("Outline thickness", &sLookUi.outline_width, 25, 400);
+            changed |= look_slider("Outline darkness", &sLookUi.outline_darkness, 0, 200);
+            ImGui::TextDisabled("100 is the game's original outline. Thickness is measured against one PS2 pixel.");
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem("IMAGEN")) {
+            changed |= look_slider("Contrast", &sLookUi.image_contrast, 0, 200);
+            changed |= look_slider("Saturation", &sLookUi.image_saturation, 0, 200);
+            ImGui::TextDisabled("100 is neutral. These controls affect the whole fight picture, not the HUD.");
+            ImGui::TextDisabled("Requires the SDL GPU renderer (Vulkan); not applied by the OpenGL backend.");
+            ImGui::EndTabItem();
+        }
         if (ImGui::BeginTabItem("MODERN LOOK")) {
             static const char *rimNames[] = {"Warm white", "Cool white", "Gold", "Cyan"};
             static const unsigned rimColours[] = {0xFFECD6FFu, 0xD8ECFFFFu, 0xFFD27AFFu, 0x8FD8FFFFu};
@@ -636,7 +649,7 @@ void ModsUi_LookPanelDraw(void) {
         ImGui::EndTabBar();
     }
     if (ImGui::Button("Reset all sliders")) {
-        sLookUi = ModsLook{0, 0, 0, 0, 0, 0, 0xFFECD6FFu, 38, 24, 100, 112, 48, 100, 84, 84, 110};
+        sLookUi = ModsLook{0, 0, 0, 0, 0, 0, 0xFFECD6FFu, 38, 24, 100, 112, 48, 100, 84, 84, 110, 100, 100, 100, 100};
         changed = true;
     }
     if (changed && sLookOverride) Mods_DebugLookSet(&sLookUi, 1);
