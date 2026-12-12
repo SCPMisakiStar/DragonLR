@@ -890,6 +890,15 @@ static uint32_t *toon_sharpen(const uint32_t *px, uint32_t w, uint32_t h, const 
             if (l < lmin) { lmin = l; imin = x; }
             if (l > lmax) { lmax = l; imax = x; }
         }
+        {
+            float range = lmax - lmin;
+            if (range < rangeMin) rangeMin = range;
+            if (range > rangeMax) rangeMax = range;
+            rangeSum += range;
+            if (range <= 4.0f) flatRows++;
+            if (lmin < lumaMin) lumaMin = lmin;
+            if (lmax > lumaMax) lumaMax = lmax;
+        }
         for (ch = 0; ch < 3; ch++) { /* the shadow tone a little over a third of the way to the lit one: its darkest
                                         alone made dark suits nearly black */
             lit[ch] = row[imax * 4 + ch];
