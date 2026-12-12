@@ -158,6 +158,7 @@ typedef struct EftAuraData {
 struct EftNTask;
 
 f32 EftAura_GetNodeFade(s32 objId, Vec4 *pos, Vec4 *nodes, f32 scale);
+void EftAura_DebugSettings(s32 enabled, s32 intensity, s32 size, s32 opacity, s32 red, s32 green, s32 blue);
 void EftAura_DrawFlames(EftAuraWork *aura, s32 objId, f32 alpha);
 void EftAura_UpdateTextures(EftAuraWork *aura);
 void EftAura_UpdateLightning(s32 objId);
