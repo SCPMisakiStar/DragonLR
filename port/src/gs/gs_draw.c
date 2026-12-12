@@ -572,6 +572,7 @@ void Gs_HoldFrame(void) {
 }
 static int sSmooth2d = 1; /* the setting "2D filtering" (smooth_2d; BT3_2D_SMOOTH=0/1 wins): 1 smooth */
 static int sWholeFrame; /* the draw being set up shows a frame the game read back (the cross-fade) */
+static uint32_t sHudStartedFrame = ~0u; /* image grading ends at the game's HUD-begins marker (0x70) */
 
 /* The one window both back ends share: shape (aspect), full screen and display are the renderer's, not a
    back end's, so the settings window and F11 work the same whichever back end is running. */
@@ -2214,6 +2215,7 @@ static int draw_state(int ctx, int topo, int sprite, int vu, GsDraw *d, float *u
         }
     }
     memset(d, 0, sizeof(*d));
+    d->grade = sHudStartedFrame != gGsFrame;
     d->target = GsDraw_TargetGet((uint32_t)(gGs.frame[ctx] & 0x1FF), 1);
     if (d->target < 0) {
         return 0;
@@ -3331,6 +3333,7 @@ void GsGpu_Native(int effect) {
         return;
     }
     if (effect == 0x70) { /* the fight's HUD begins (src/battle/hud_0.c): the picture graded first, once a frame */
+        sHudStartedFrame = gGsFrame;
         grade_add();
         return;
     }
