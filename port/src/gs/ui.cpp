@@ -662,7 +662,9 @@ static void set_open(bool open) {
 
 // Queried by Android's touch overlay so settings touches reach SDL instead of virtual game buttons.
 extern "C" int Port_AndroidUiOpen(void) {
-    return gPortOverlayOpen != 0;
+    // Android's touch overlay must yield touches to SDL for both the settings window
+    // and the floating Visual Debug panel.
+    return gPortOverlayOpen != 0 || ModsUi_LookPanelOpen();
 }
 
 
