@@ -81,6 +81,7 @@ extern int gsGradeLightCount[GS_LIGHT_SETS];
 
 typedef struct GsDraw {
     int vu;      /* 1, 2, 3: vertex programs' vertices (gsVuVerts, uniform block at `uniform`); 0: gsVerts */
+    int grade;   /* 1 before the fight HUD begins; HUD and later overlays keep the original colours */
     int uniform;
     int native; /* 0: primitives; otherwise a native full-screen effect (PORT_FX_*) at this point of the frame;
                    3: a table pass (dclut.frag) with `tex` = its table and `src` = which byte indexes it */
