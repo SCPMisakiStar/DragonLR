@@ -1526,7 +1526,10 @@ static void video_tab(PortVideo &v) {
         }
         ImGui::SetItemTooltip("Submits ordinary VU0 model strips directly instead of expanding them into triangle indices. Debris keeps the original indexed path. Takes effect after restarting the game; turn it off if you notice any visual difference.");
     }
-    if (!sGL) {
+    if (sGL) {
+        ImGui::TextDisabled("Rasterizer depth (experimental) — Vulkan required");
+        ImGui::SetItemTooltip("This optimization is available only with the Vulkan renderer. Select Vulkan as the renderer to enable it. It takes effect after restarting the game and may change overlapping coplanar surfaces, decals, water edges or shadows.");
+    } else {
         bool rasterDepth = Port_Setting("gpu_raster_depth", 0) != 0;
         if (ImGui::Checkbox("Rasterizer depth (experimental)", &rasterDepth)) {
             Port_SettingSave("gpu_raster_depth", rasterDepth ? 1 : 0);
