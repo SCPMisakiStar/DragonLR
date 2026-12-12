@@ -1,5 +1,7 @@
 #version 450
 // Native version of the game's outline effect (ObjOutline_Draw, src/sys/gfxm_a.c).
+// Width and height are expressed in PS2-pixel steps. The horizontal step is adjusted for the picture's
+// aspect ratio; the vertical step follows the same game-pixel scale. A partial last texel is faded for fine control.
 // Every model writes an object number into the frame's alpha; the PS2 pass turns that number into a value with
 // a 256-entry table, subtracts the same image shifted by one pixel down and one pixel right (so only the places
 // where the number changes survive), and blends a dark rectangle (0x64 per channel) through the result.
@@ -18,11 +20,7 @@ float table(vec2 uv) {
     return float(c == 0 ? 0x80 : c);
 }
 void main() {
-    // Widescreen stretches the PS2's 512 pixels across the wider picture, so a line one PS2 pixel wide grew with the
-    // aspect ratio on the left and right of every shape. Across, the width (step.x) is narrowed by the stretch and
-    // measured in texels of the image: a texel at distance d from the edge darkens by clamp(width - d + 1, 0, 1),
-    // which gives lines of the same thickness at any shape (a fraction of a texel as a lighter last texel).
-    vec2 texel = 1.0 / vec2(textureSize(aux, 0));
+                    vec2 texel = 1.0 / vec2(textureSize(aux, 0));
     float width = p.step.x / texel.x, height = p.step.y / texel.y;
     float here = table(vUv);
     // Nothing to subtract (the pipeline: picture minus this, colour only), so nothing is written: the same picture,
