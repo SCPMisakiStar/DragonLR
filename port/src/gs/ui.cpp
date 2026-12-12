@@ -1572,6 +1572,14 @@ static void video_tab(PortVideo &v) {
         }
         ImGui::SetItemTooltip("Submits ordinary VU0 model strips directly instead of expanding them into triangle indices. Debris keeps the original indexed path. Takes effect after restarting the game; turn it off if you notice any visual difference.");
     }
+    if (!sGL) {
+        bool rasterDepth = Port_Setting("gpu_raster_depth", 0) != 0;
+        if (ImGui::Checkbox("Rasterizer depth (experimental)", &rasterDepth)) {
+            Port_SettingSave("gpu_raster_depth", rasterDepth ? 1 : 0);
+            Port_SettingsWrite();
+        }
+        ImGui::SetItemTooltip("Vulkan only. Uses the rasterizer's depth for depth-writing draws, which can reject hidden pixels earlier on the GPU. This skips the PS2-style integer depth rounding and may change overlapping coplanar surfaces, decals, water edges or shadows. Off by default; disable it if you notice any visual difference.");
+    }
     }
     if (sPage == 3) {
     {
