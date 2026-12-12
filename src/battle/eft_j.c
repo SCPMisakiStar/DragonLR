@@ -1,5 +1,6 @@
 #include "common.h"
-#include "battle/eft_j.h"\n#include "battle/eft_r.h"
+#include "battle/eft_j.h"
+#include "battle/eft_r.h"
 
 /*
  * Technique effect modules of scene layer 1, 0x1532A0..0x157398 (65 functions, all matching). Layer 1 keeps,
@@ -1220,7 +1221,8 @@ void EftBlast_UpdateParts(s32 objId, EftJTask *task, EftJSet *set, s32 mode) {
                     res = 2;
                 }
                 if (res != 0) {
-                    EftEmit_SpawnOwn(set, w->emit, &w->node[0], &w->head, &w->dir, g, j, res,\n                                    w->drawScale * ((f32)__atomic_load_n(&sEnergyAttackDebugSize, __ATOMIC_RELAXED) / 100.0f));
+                    EftEmit_SpawnOwn(set, w->emit, &w->node[0], &w->head, &w->dir, g, j, res,
+                                    w->drawScale * ((f32)__atomic_load_n(&sEnergyAttackDebugSize, __ATOMIC_RELAXED) / 100.0f));
                 }
             }
         }
