@@ -12,6 +12,9 @@
 #include "imgui_internal.h" // (ShadeVertsLinearColorGradientKeepAlpha)
 #include "fight_panels.h"
 extern "C" void EftAura_DebugSettings(int enabled, int intensity, int size, int opacity, int red, int green, int blue);
+extern "C" void EftCharge_DebugSize(int size);
+extern "C" void EftBlastCharge_DebugSize(int size);
+extern "C" void EftEnergyAttack_DebugSize(int size);
 #include "gs_draw.h"
 #include "mods.h"
 #include "ui.h"
@@ -542,6 +545,9 @@ static ModsLook sLookUi = {0, 0, 0, 0, 0, 0, 0xFFECD6FFu, 38, 24, 100, 112, 48, 
 static bool sAuraControlsOn;
 static int sAuraIntensity = 100, sAuraSize = 100, sAuraOpacity = 100;
 static int sAuraRed = 100, sAuraGreen = 100, sAuraBlue = 100;
+static int sKiChargeSize = 100;
+static int sAttackChargeSize = 100;
+static int sEnergyAttackSize = 100;
 
 bool ModsUi_LookPanelOpen(void) { return sLookPanelOpen; }
 bool ModsUi_LookPanelAvailable(void) {
@@ -641,6 +647,27 @@ void ModsUi_LookPanelDraw(void) {
             }
             ImGui::EndDisabled();
             ImGui::TextDisabled("These controls affect fighter flame auras only, not ki blasts, beams or explosions.");
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem("CARGAS Y ATAQUES")) {
+            bool chargeChanged = false;
+            chargeChanged |= look_slider("Ki charge size", &sKiChargeSize, 25, 200);
+            if (chargeChanged) {
+                EftCharge_DebugSize(sKiChargeSize);
+            }
+            ImGui::Separator();
+            bool attackChargeChanged = false;
+            attackChargeChanged |= look_slider("Technique charge size", &sAttackChargeSize, 25, 200);
+            if (attackChargeChanged) {
+                EftBlastCharge_DebugSize(sAttackChargeSize);
+            }
+            ImGui::Separator();
+            bool energyAttackChanged = false;
+            energyAttackChanged |= look_slider("Energy attacks size", &sEnergyAttackSize, 25, 200);
+            if (energyAttackChanged) {
+                EftEnergyAttack_DebugSize(sEnergyAttackSize);
+            }
+            ImGui::TextDisabled("100 = original size. Controls are independent and affect effect geometry only.");
             ImGui::EndTabItem();
         }
         if (ImGui::BeginTabItem("DIAGNÓSTICO ANIME")) {
