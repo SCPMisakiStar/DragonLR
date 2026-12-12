@@ -2,11 +2,8 @@
 // Native version of the game's outline effect (ObjOutline_Draw, src/sys/gfxm_a.c).
 // Width and height are expressed in PS2-pixel steps. The horizontal step is adjusted for the picture's
 // aspect ratio; the vertical step follows the same game-pixel scale. A partial last texel is faded for fine control.
-// Every model writes an object number into the frame's alpha; the PS2 pass turns that number into a value with
-// a 256-entry table, subtracts the same image shifted by one pixel down and one pixel right (so only the places
-// where the number changes survive), and blends a dark rectangle (0x64 per channel) through the result.
-// Here: the same table, read from the exact copy of the alpha byte. Adjustable horizontal and vertical pixel widths
-// find the nearest edge and fade the last partial pixel. The result is SUBTRACTED from the picture.
+// Every model writes an object number into the frame's alpha. This pass looks up those IDs and subtracts a
+// dark line wherever the ID changes. Its width and darkness are adjustable without changing the source geometry.
 layout(location = 0) in vec2 vUv;
 layout(location = 0) out vec4 outColor;
 layout(set = 2, binding = 0) uniform sampler2D aux; // .r = the GS alpha byte / 255
@@ -20,7 +17,7 @@ float table(vec2 uv) {
     return float(c == 0 ? 0x80 : c);
 }
 void main() {
-                    vec2 texel = 1.0 / vec2(textureSize(aux, 0));
+    vec2 texel = 1.0 / vec2(textureSize(aux, 0));
     float width = p.step.x / texel.x, height = p.step.y / texel.y;
     float here = table(vUv);
     // Nothing to subtract (the pipeline: picture minus this, colour only), so nothing is written: the same picture,
