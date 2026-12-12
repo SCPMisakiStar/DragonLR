@@ -23,6 +23,7 @@
 #include <string.h>
 #include "gs_internal.h"
 #include "gs_draw.h"
+#include "mods.h"
 #include "shaders.h" /* generated: kGsVertSpv, kGsFragSpv */
 #include "ui.h"
 
@@ -2639,12 +2640,19 @@ static void vk_frame_end(void) {
                the comparisons byte-exact (including signed zero / NaN payloads), as the old whole-struct test. */
             float extra0 = d->vu ? (gsVuUni[d->uniform].misc[2] > 0.0f ? gsVuUni[d->uniform].misc[2] : 0.0f) : gsZMax;
             float extra1 = (sPipes[d->pipeline].key & (1u << 9)) ? 1.0f : 0.0f;
+            int layer = d->vu == 1 ? (int)gsVuUni[d->uniform].misc[3] : -1;
+            int fighter = d->vu == 3 || (d->vu == 1 && (layer == 0 || layer == 1 || layer == 2 || layer == 5 || layer == 6));
+            const ModsLook *look = Mods_Look();
+            float extra2 = (float)(fighter ? look->character_contrast : look->stage_contrast) / 100.0f;
+            float extra3 = (float)(fighter ? look->character_saturation : look->stage_saturation) / 100.0f;
             int same = haveFu && memcmp(d->mode, lastFu.mode, sizeof(d->mode)) == 0 &&
                        memcmp(d->misc, lastFu.misc, sizeof(d->misc)) == 0 &&
                        memcmp(d->rect, lastFu.rect, sizeof(d->rect)) == 0 &&
                        memcmp(d->orig, lastFu.orig, sizeof(d->orig)) == 0 &&
                        memcmp(&extra0, &lastFu.extra[0], sizeof(extra0)) == 0 &&
-                       memcmp(&extra1, &lastFu.extra[1], sizeof(extra1)) == 0;
+                       memcmp(&extra1, &lastFu.extra[1], sizeof(extra1)) == 0 &&
+                       memcmp(&extra2, &lastFu.extra[2], sizeof(extra2)) == 0 &&
+                       memcmp(&extra3, &lastFu.extra[3], sizeof(extra3)) == 0;
             if (!same) {
                 memset(&fu, 0, sizeof(fu));
                 memcpy(fu.mode, d->mode, sizeof(fu.mode));
@@ -2653,6 +2661,8 @@ static void vk_frame_end(void) {
                 memcpy(fu.orig, d->orig, sizeof(fu.orig));
                 fu.extra[0] = extra0;
                 fu.extra[1] = extra1;
+                fu.extra[2] = extra2;
+                fu.extra[3] = extra3;
                 BT3_API_CALL(3, SDL_PushGPUFragmentUniformData(cmd, 0, &fu, sizeof(fu)));
                 stat[4]++;
                 memcpy(&lastFu, &fu, sizeof(fu));
