@@ -17,10 +17,8 @@
 #include <stdlib.h>
 #include <stddef.h>
 #include <string.h>
-#include <math.h>
 #include "gs_internal.h"
 #include "gs_draw.h"
-#include "mods.h"
 #include "shaders.h"
 #include "ui.h"
 
@@ -1196,12 +1194,9 @@ static void frame_end(void) {
             set_native(d->native);
             set_textures(sAuxCopy, 6, 0, 6, 0, 6);
             extern int Port_PageAspectMilli(void); /* plat_stub.c: the shape of the page shown now */
-            const ModsLook *look = Mods_Look();
-            float width = fminf(400.0f, fmaxf(25.0f, (float)look->outline_width)) / 100.0f;
-            float darkness = fminf(200.0f, fmaxf(0.0f, (float)look->outline_darkness)) / 100.0f;
-            params[0] = 1333.333f / (float)Port_PageAspectMilli() / (float)GS_W * width; /* adjustable PS2-pixel line width */
+            params[0] = 1333.333f / (float)Port_PageAspectMilli() / (float)GS_W * d->misc[0]; /* adjustable PS2-pixel line width */
             params[1] = 1.0f / (float)GS_H;
-            params[2] = 100.0f / 255.0f * darkness; /* 100 = original outline darkness */
+            params[2] = 100.0f / 255.0f * d->misc[1]; /* 100 = original outline darkness */
             params[3] = getenv("BT3_FX_DEBUG") != NULL ? 1.0f : 0.0f;
             set_params(params, 16);
             haveFu = 0;
