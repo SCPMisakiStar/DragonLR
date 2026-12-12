@@ -23,7 +23,6 @@
 #include <string.h>
 #include "gs_internal.h"
 #include "gs_draw.h"
-#include "mods.h"
 #include "shaders.h" /* generated: kGsVertSpv, kGsFragSpv */
 #include "ui.h"
 
@@ -2441,12 +2440,9 @@ static void vk_frame_end(void) {
             fs.sampler = sSamplers[6]; /* nearest, clamped */
             BT3_API_CALL(1, SDL_BindGPUFragmentSamplers(pass, 0, &fs, 1));
             extern int Port_PageAspectMilli(void); /* plat_stub.c: the shape of the page shown now */
-            const ModsLook *look = Mods_Look();
-            float width = fminf(400.0f, fmaxf(25.0f, (float)look->outline_width)) / 100.0f;
-            float darkness = fminf(200.0f, fmaxf(0.0f, (float)look->outline_darkness)) / 100.0f;
-            params[0] = 1333.333f / (float)Port_PageAspectMilli() / (float)GS_W * width; /* adjustable PS2-pixel line width */
+            params[0] = 1333.333f / (float)Port_PageAspectMilli() / (float)GS_W * d->misc[0]; /* adjustable PS2-pixel line width */
             params[1] = 1.0f / (float)GS_H;
-            params[2] = 100.0f / 255.0f * darkness; /* 100 = original outline darkness */
+            params[2] = 100.0f / 255.0f * d->misc[1]; /* 100 = original outline darkness */
             params[3] = getenv("BT3_FX_DEBUG") != NULL ? 1.0f : 0.0f;
             BT3_API_CALL(3, SDL_PushGPUFragmentUniformData(cmd, 0, params, sizeof(params)));
             sc = (SDL_Rect){ d->scissor[0], d->scissor[1], d->scissor[2], d->scissor[3] };
