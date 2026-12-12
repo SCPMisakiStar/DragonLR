@@ -820,11 +820,15 @@ int gsGradeLightCount[GS_LIGHT_SETS];
 static void light_add(float x0, float y0, float x1, float y1, float z, float r, float g, float b) {
     float cx = (x0 + x1) * 0.5f, cy = (y0 + y1) * 0.5f, rad = fmaxf(x1 - x0, y1 - y0) * 0.5f;
     float w = (r + g + b) / 3.0f * fminf(rad, 160.0f);
+    const ModsLook *look = Mods_Look();
+    float energyBoost = 1.0f + fminf(100.0f, fmaxf(0.0f, (float)look->energy)) / 100.0f;
     int i, weakest = 0;
     if (sLightFrame != gGsFrame) {
         sLightFrame = gGsFrame;
         sLightCount = 0;
     }
+    /* Energy boost raises the recorded energy source; energy_light in grade_add controls how much it illuminates the scene. */
+    w *= energyBoost;
     if (rad < 2.0f || w <= 0.02f) {
         return;
     }
