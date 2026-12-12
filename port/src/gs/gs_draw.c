@@ -3404,6 +3404,11 @@ void GsGpu_Native(int effect) {
     gsNative++;
     memset(&d, 0, sizeof(d));
     d.native = effect;
+    if (effect == 1) { /* snapshot the live outline settings into this draw: the GPU thread must not read sLook */
+        const ModsLook *look = Mods_Look();
+        d.misc[0] = fminf(400.0f, fmaxf(25.0f, (float)look->outline_width)) / 100.0f;
+        d.misc[1] = fminf(200.0f, fmaxf(0.0f, (float)look->outline_darkness)) / 100.0f;
+    }
     d.target = GsDraw_TargetGet((uint32_t)(gGs.frame[0] & 0x1FF), 0);
     if (d.target < 0) {
         return;
