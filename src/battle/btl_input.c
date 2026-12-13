@@ -1256,8 +1256,10 @@ s32 BtlInput_TestAction(BtlInputChr *chr, s32 id, s32 want) {
 #ifdef PORT
     if (Port_GameplayModern() && BtlInput_TransformSelectorBlocksR3(chr)) {
         switch (id) {
-        case 1: case 3: case 6:
-        case 99: case 100: case 101: case 102: case 103: case 104: case 105: case 106:
+        /* Keep legacy direct R3 transformations and R3 fusion shortcuts disabled,
+           but allow R3-related movement actions to continue working. */
+        case 99: case 100: case 101: case 102: case 103:
+        case 104: case 105: case 106:
             return invert;
         }
     }
