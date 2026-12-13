@@ -87,7 +87,7 @@ static s32 BtlInput_TransformSelectorBlocksR3(BtlInputChr *chr) {
 /* R3 toggles the panel. Triangle = slot 0, Circle = 1, Cross = 2, Square = 3. */
 static void BtlInput_HandleModernTransformSelector(BtlInputChr *chr, u32 rawHeld, u32 *buttons, u32 *prevButtons) {
     s32 pad = chr->pad;
-    s32 r3Held, r3Pressed, selected = -1, i;
+    s32 r3Held, r3Pressed, selected = -1, panelWasOpen, i;
     u32 physicalPressed, selectorMask;
 
     if (pad < 0 || pad >= 2) {
@@ -109,6 +109,7 @@ static void BtlInput_HandleModernTransformSelector(BtlInputChr *chr, u32 rawHeld
 
     r3Pressed = r3Held && !sTransformR3WasHeld[pad];
     sTransformR3WasHeld[pad] = r3Held;
+    panelWasOpen = sTransformSelectorOpen[pad];
     if (r3Pressed) {
         if (sTransformSelectorOpen[pad]) {
             sTransformSelectorOpen[pad] = 0;
@@ -119,7 +120,7 @@ static void BtlInput_HandleModernTransformSelector(BtlInputChr *chr, u32 rawHeld
         sTransformSelectorBlockR3[pad] = 1;
     }
 
-    if (sTransformSelectorOpen[pad]) {
+    if (sTransformSelectorOpen[pad] || panelWasOpen) {
         physicalPressed = *buttons & ~*prevButtons;
         if (physicalPressed & BTLB_TRIANGLE) selected = 0;
         else if (physicalPressed & BTLB_CIRCLE) selected = 1;
