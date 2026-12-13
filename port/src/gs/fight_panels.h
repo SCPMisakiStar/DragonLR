@@ -47,7 +47,8 @@ typedef struct FpSide {
     int poweredUp;
     int switchGauge;   /* 0..100000: real member-switch charge */
     int selectorOpen;  /* physical L1 + R2 chord, only in Gameplay modern */
-    int transformSelectorOpen; /* R3 toggles the Sparking Zero transformation panel */
+    int transformSelectorOpen; /* R3 toggles the shared Sparking Zero transformation/fusion panel */
+    int selectorMode; /* 0 = transformations, 1 = fusions */
     int comboHits, comboDamage, comboTimer; /* the combo this side is landing on the other */
     int action;       /* the active fighter's action (0x37: charging ki) */
     int chargeHeld;   /* L2 is physically held (kept for existing Lua / HUD consumers) */
@@ -59,6 +60,8 @@ typedef struct FpSide {
     int formAllowed;        /* fighter +0x1300: original mode/script permission */
     int transformOverride; /* flag 0x10F: original input bypasses formAllowed */
     FpTransform transforms[4];
+    int fusionCount;
+    FpTransform fusions[4]; /* three native fusion slots, drawn in the same four-button selector */
     /* what the game's HUD was given for this side (src/battle/hud_*.c, Port_HudFeed): */
     int statMask, statUp; /* status icons: bits 0..3 = attack, speed, defence, ki changed; set in statUp = raised */
     int hudHits;          /* the combo counter (below 2: not shown) */

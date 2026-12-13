@@ -512,7 +512,7 @@ static void draw_transform_selector(ImDrawList *dl, const FpState &state, float 
         for (int slot = 0; slot < 4; slot++) {
             // Keep each transformation in its own original slot. Empty slots stay empty;
             // a fighter with only one transformation therefore gets one portrait, not four copies.
-            const FpTransform *form = &side.transforms[slot];
+            const FpTransform *form = side.selectorMode ? &side.fusions[slot] : &side.transforms[slot];
             transform_slot(dl, form, positions[slot], u, viewSide == 1);
         }
     }

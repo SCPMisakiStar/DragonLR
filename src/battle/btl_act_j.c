@@ -241,6 +241,8 @@ s32 BtlAct_CanTransform(BtlActJChr *chr, u32 index, s32 needBlast, s32 needAllow
 #ifdef PORT
 extern s32 Port_GameplayModern(void);
 extern s32 Port_TransformSelectorTakeSelection(s32 pad);
+extern s32 Port_FusionSelectorTakeSelection(s32 pad);
+extern s32 Port_TransformSelectorOpen(s32 pad);
 #endif
 
 s32 BtlAct_CheckTransformInput(BtlActJChr *chr) {
@@ -408,6 +410,15 @@ s32 BtlAct_CheckFusionInput(BtlActJChr *chr) {
     s32 partner;
     s32 index = -1;
 
+#ifdef PORT
+    if (Port_GameplayModern()) {
+        index = Port_FusionSelectorTakeSelection(chr->pad);
+        if (index < 0) return 0;
+        if (BtlAct_CanFuse(chr, index, 1, !BtlChar_TestFlag(chr, 0x10F), &partner))
+            return BtlAct_QueueFusion(chr, index, partner);
+        return 0;
+    }
+#endif
     if (BtlInput_TestAction(chr, 0x68, 1)) {
         index = 0;
     }
@@ -498,6 +509,8 @@ s32 BtlAct_CanSwitch(BtlActJChr *chr, s32 needGauge, s32 needAllowed) {
 s32 BtlAct_CheckSwitchInput(BtlActJChr *chr) {
 #ifdef PORT
     if (Port_GameplayModern()) {
+        /* The transform/fusion selector and teammate selector are mutually exclusive. */
+        if (Port_TransformSelectorOpen(chr->pad)) return 0;
         /* Sparking Zero uses L1+R1; the original L3+R3 shortcut is disabled. */
         if (!BtlInput_IsPressed(chr, BTLB_TEAM_SWITCH)) {
             return 0;

@@ -59,13 +59,19 @@ static s32 sModernPanelSession[2];
 static s32 sTransformSelectorOpen[2];
 static s32 sTransformSelectorBlockR3[2];
 static s32 sTransformSelectorSelection[2] = { -1, -1 };
+static s32 sFusionSelectorSelection[2] = { -1, -1 };
+static s32 sTransformSelectorMode[2];
+static s32 sTransformShoulderWasHeld[2];
 static s32 sTransformR3WasHeld[2];
 static s32 sTransformR3Frames[2];
 static s32 sTransformR3HadDirection[2];
 
 extern s32 BtlAct_CanTransform(void *chr, u32 index, s32 needBlast, s32 needAllowed);
+extern s32 BtlAct_CanFuse(void *chr, s32 index, s32 needBlast, s32 needAllowed, s32 *partner);
 extern s32 BtlParam_CountSlots(void *chr);
 extern s32 BtlParam_GetUnkAC(void *chr);
+extern s32 BtlParam_GetUnkB4(void *chr, s32 index);
+extern s32 Port_ModernTeamSelectorOpen(s32 pad);
 
 s32 Port_TransformSelectorOpen(s32 pad) {
     return pad >= 0 && pad < 2 ? sTransformSelectorOpen[pad] : 0;
@@ -85,102 +91,99 @@ static s32 BtlInput_TransformSelectorBlocksR3(BtlInputChr *chr) {
     s32 pad = chr->pad;
     return pad >= 0 && pad < 2 ? sTransformSelectorBlockR3[pad] : 0;
 }
+s32 Port_TransformSelectorMode(s32 pad) { return pad >= 0 && pad < 2 ? sTransformSelectorMode[pad] : 0; }
+s32 Port_FusionSelectorTakeSelection(s32 pad) {
+    s32 selected;
+    if (pad < 0 || pad >= 2) return -1;
+    selected = sFusionSelectorSelection[pad];
+    sFusionSelectorSelection[pad] = -1;
+    return selected;
+}
+static s32 BtlInput_HasFusion(BtlInputChr *chr) {
+    s32 i;
+    for (i = 0; i < 3; i++) if (BtlParam_GetUnkB4(chr, i) != 0xFF) return 1;
+    return 0;
+}
+static s32 BtlInput_HasSelectorOptions(BtlInputChr *chr) {
+    return BtlParam_CountSlots(chr) > 0 || BtlInput_HasFusion(chr);
+}
 
-/* A short R3 tap with no direction toggles the panel. Holding R3 with a direction remains available
-   for the game's original fusion inputs (12-frame hold, left / up / right). */
+/* R3 toggles one shared selector. L1 or R1 swaps its contents between transformations and fusions. */
 static void BtlInput_HandleModernTransformSelector(BtlInputChr *chr, u32 rawHeld, u32 *buttons, u32 *prevButtons) {
-    s32 pad = chr->pad;
-    s32 r3Held, r3Pressed, r3Released, selected = -1, panelWasOpen;
-    u32 physicalPressed, selectorMask;
-
-    if (pad < 0 || pad >= 2) {
-        return;
-    }
+    s32 pad = chr->pad, r3Held, r3Pressed, r3Released, selected = -1, panelWasOpen;
+    s32 shoulderHeld, shoulderPressed, i;
+    u32 physicalPressed, selectorMask, shoulderMask = 0;
+    if (pad < 0 || pad >= 2) return;
     r3Held = (rawHeld & PAD_R3) != 0;
-    if (!r3Held) {
-        sTransformSelectorBlockR3[pad] = sTransformSelectorOpen[pad];
-    } else if (sTransformSelectorOpen[pad]) {
-        sTransformSelectorBlockR3[pad] = 1;
-    }
-
+    shoulderHeld = rawHeld & (PAD_L1 | PAD_R1);
     if (!Port_GameplayModern() || chr->injectOn || BattleReplay_IsActive() || BtlChars_IsTimeStopped() ||
         BtlChar_TestFlag(chr, 0x136)) {
-        sTransformSelectorOpen[pad] = 0;
-        sTransformSelectorBlockR3[pad] = 0;
-        sTransformSelectorSelection[pad] = -1;
-        sTransformR3WasHeld[pad] = r3Held;
-        sTransformR3Frames[pad] = 0;
-        sTransformR3HadDirection[pad] = 0;
+        sTransformSelectorOpen[pad] = 0; sTransformSelectorBlockR3[pad] = 0;
+        sTransformSelectorSelection[pad] = -1; sFusionSelectorSelection[pad] = -1;
+        sTransformSelectorMode[pad] = 0; sTransformR3WasHeld[pad] = r3Held;
+        sTransformShoulderWasHeld[pad] = shoulderHeld; sTransformR3Frames[pad] = 0;
+        sTransformR3HadDirection[pad] = 0; return;
+    }
+    if (!(BtlChar_TestFlag(chr, 2) || BtlChar_TestFlag(chr, 3))) return;
+    /* The teammate selector has priority and owns L1+R1 and its face-button selection. */
+    if (Port_ModernTeamSelectorOpen(pad)) {
+        sTransformSelectorOpen[pad] = 0; sTransformSelectorBlockR3[pad] = 0;
+        sTransformSelectorSelection[pad] = -1; sFusionSelectorSelection[pad] = -1;
+        sTransformR3WasHeld[pad] = r3Held; sTransformShoulderWasHeld[pad] = shoulderHeld;
+        sTransformR3Frames[pad] = 0; sTransformR3HadDirection[pad] = 0;
+        *buttons &= ~(BTLB_R3 | BTLB_L3R3); *prevButtons &= ~(BTLB_R3 | BTLB_L3R3);
         return;
     }
-    if (!(BtlChar_TestFlag(chr, 2) || BtlChar_TestFlag(chr, 3))) {
-        return;
-    }
-
     r3Pressed = r3Held && !sTransformR3WasHeld[pad];
     r3Released = !r3Held && sTransformR3WasHeld[pad];
     panelWasOpen = sTransformSelectorOpen[pad];
-    if (r3Pressed) {
-        sTransformR3Frames[pad] = 0;
-        sTransformR3HadDirection[pad] = 0;
-    }
+    shoulderPressed = (shoulderHeld & ~sTransformShoulderWasHeld[pad]) != 0;
+    if (r3Pressed) { sTransformR3Frames[pad] = 0; sTransformR3HadDirection[pad] = 0; }
     if (r3Held) {
         sTransformR3Frames[pad]++;
-        if (*buttons & BTLB_DIR_MASK) {
-            sTransformR3HadDirection[pad] = 1;
-        }
+        if (*buttons & BTLB_DIR_MASK) sTransformR3HadDirection[pad] = 1;
     }
-    sTransformR3WasHeld[pad] = r3Held;
-    sTransformSelectorBlockR3[pad] = sTransformSelectorOpen[pad] ||
-        (r3Held && !sTransformR3HadDirection[pad] && BtlParam_CountSlots(chr) > 0);
-
+    sTransformR3WasHeld[pad] = r3Held; sTransformShoulderWasHeld[pad] = shoulderHeld;
     if (r3Released) {
         if (panelWasOpen) {
-            sTransformSelectorOpen[pad] = 0;
-            sTransformSelectorSelection[pad] = -1;
-            sTransformSelectorBlockR3[pad] = 1;
+            sTransformSelectorOpen[pad] = 0; sTransformSelectorSelection[pad] = -1;
+            sFusionSelectorSelection[pad] = -1; sTransformSelectorBlockR3[pad] = 1;
         } else if (!sTransformR3HadDirection[pad] && sTransformR3Frames[pad] <= 12 &&
-                   BtlParam_CountSlots(chr) > 0) {
+                   BtlInput_HasSelectorOptions(chr)) {
             sTransformSelectorOpen[pad] = 1;
-            sTransformSelectorSelection[pad] = -1;
+            sTransformSelectorMode[pad] = BtlParam_CountSlots(chr) > 0 ? 0 : 1;
+            sTransformSelectorSelection[pad] = -1; sFusionSelectorSelection[pad] = -1;
             sTransformSelectorBlockR3[pad] = 1;
         }
-        sTransformR3Frames[pad] = 0;
-        sTransformR3HadDirection[pad] = 0;
+        sTransformR3Frames[pad] = 0; sTransformR3HadDirection[pad] = 0;
     }
-
-    /*
-     * In Sparking Zero, consume R3 itself and the legacy L3+R3 switch chord.
-     * Do not suppress unrelated battle actions: while the selector is open,
-     * only the four face buttons are reserved for choosing a transformation.
-     */
     selectorMask = BTLB_R3 | BTLB_L3R3;
-
     if (sTransformSelectorOpen[pad] || panelWasOpen) {
+        if (shoulderPressed) sTransformSelectorMode[pad] = !sTransformSelectorMode[pad];
+        for (i = 0; i < BTL_BUTTON_BITS; i++)
+            if (chr->input.mask[i] & (PAD_L1 | PAD_R1)) shoulderMask |= 1u << i;
+        selectorMask |= shoulderMask | BTLB_CIRCLE | BTLB_CROSS | BTLB_TRIANGLE | BTLB_SQUARE;
         physicalPressed = *buttons & ~*prevButtons;
         if (physicalPressed & BTLB_TRIANGLE) selected = 0;
         else if (physicalPressed & BTLB_CIRCLE) selected = 1;
         else if (physicalPressed & BTLB_CROSS) selected = 2;
         else if (physicalPressed & BTLB_SQUARE) selected = 3;
-
         if (selected >= 0) {
-            s32 count = BtlParam_CountSlots(chr);
-            s32 index = selected;
-            s32 def = BtlParam_GetUnkAC(chr);
-            if (count == 1 && def >= 0) {
-                index = def;
-            }
-            if (BtlAct_CanTransform(chr, (u32)index, 1, !BtlChar_TestFlag(chr, 0x10F))) {
-                sTransformSelectorSelection[pad] = index;
-                sTransformSelectorOpen[pad] = 0;
+            if (!sTransformSelectorMode[pad]) {
+                s32 count = BtlParam_CountSlots(chr), index = selected, def = BtlParam_GetUnkAC(chr);
+                if (count == 1 && def >= 0) index = def;
+                if (BtlAct_CanTransform(chr, (u32)index, 1, !BtlChar_TestFlag(chr, 0x10F))) {
+                    sTransformSelectorSelection[pad] = index; sTransformSelectorOpen[pad] = 0;
+                }
+            } else if (selected < 3) {
+                s32 partner = -1;
+                if (BtlAct_CanFuse(chr, selected, 1, !BtlChar_TestFlag(chr, 0x10F), &partner)) {
+                    sFusionSelectorSelection[pad] = selected; sTransformSelectorOpen[pad] = 0;
+                }
             }
         }
-
-        selectorMask |= BTLB_CIRCLE | BTLB_CROSS | BTLB_TRIANGLE | BTLB_SQUARE;
     }
-
-    *buttons &= ~selectorMask;
-    *prevButtons &= ~selectorMask;
+    *buttons &= ~selectorMask; *prevButtons &= ~selectorMask;
     sTransformSelectorBlockR3[pad] = r3Held || sTransformSelectorOpen[pad];
 }
 #endif
@@ -727,6 +730,7 @@ static void BtlInput_HandleModernTeamSelector(BtlInputChr *chr, u32 rawHeld, u32
     if (pad >= 0 && pad < 2) {
         sModernTeamSelectorOpen[pad] =
             Port_GameplayModernControls() &&
+            !Port_TransformSelectorOpen(pad) &&
             (rawHeld & (PAD_L1 | PAD_R1)) == (PAD_L1 | PAD_R1) &&
             !chr->injectOn && !BattleReplay_IsActive() && !BtlChars_IsTimeStopped() &&
             !BtlChar_TestFlag(chr, 0x136) &&
