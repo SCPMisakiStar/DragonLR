@@ -461,13 +461,13 @@ static void draw_team_selector(ImDrawList *dl, const FpState &state, float x, fl
 static void draw_transform_selector(ImDrawList *dl, const FpState &state, float x, float y, float w, float h, float u, bool swap) {
     static const char *const button[4] = {"TRIANGULO", "CIRCULO", "EQUIS", "CUADRADO"};
     ImFont *font = game_font();
-    if (font == NULL) {
+    if (font == NULL || !sWarm) {
         return;
     }
     for (int viewSide = 0; viewSide < 2; viewSide++) {
         const int sideIndex = swap ? (viewSide ^ 1) : viewSide;
         const FpSide &side = state.side[sideIndex];
-        if (!side.transformSelectorOpen) {
+        if (!side.found || !side.transformSelectorOpen) {
             continue;
         }
 
