@@ -51,7 +51,7 @@ void ModsUi_PortraitFace(ImDrawList *dl, SDL_GPUTexture *tex, float fx, float fy
                          const float *win, const float *fade, int band, ImU32 tint);
 void ModsUi_PortraitFaceDiamond(ImDrawList *dl, SDL_GPUTexture *tex, float fx, float fy, float faceX, float faceY, float pw, bool flip,
                                 const float *win, const float *fade, int band, ImU32 tint, const float *diamond);
-ModsUi_PortraitFaceCircle(ImDrawList *dl, SDL_GPUTexture *tex, float fx, float fy, float faceX, float faceY, float pw, bool flip,
+void ModsUi_PortraitFaceCircle(ImDrawList *dl, SDL_GPUTexture *tex, float fx, float fy, float faceX, float faceY, float pw, bool flip,
                                const float *win, const float *fade, int band, ImU32 tint, const float *circle);
 
 using namespace modernhud;
