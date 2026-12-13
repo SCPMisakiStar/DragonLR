@@ -66,6 +66,14 @@ extern int Port_FilePath(int ptid, int flid, const char *fname, char *out, int s
    HudPrompt_DrawNames gives BtlMenu_SetScript2; entry n of it is technique slot n, as BtlCtrl_GetTechPromptPad1's
    index), parsed as BtlText_FindEntry does but without its shared state (the menu's script pointer). */
 extern int BtlAct_GetCurrent(void GAME_PTR chr);
+extern int BtlAct_CanTransform(void GAME_PTR chr, unsigned index, int needBlast, int needAllowed);
+extern int BtlParam_GetUnkAC(void GAME_PTR chr);
+extern int BtlParam_GetSlotId(void GAME_PTR chr, int index);
+extern int BtlParam_GetSlotCost(void GAME_PTR chr, int index);
+extern int BtlParam_GetSlotA0(void GAME_PTR chr, int index);
+extern int BtlParam_GetSlotA4(void GAME_PTR chr, int index);
+extern int BtlParam_CountSlots(void GAME_PTR chr);
+extern int Battle_GetMode(void);
 extern int BtlInput_IsHeld(void GAME_PTR chr, unsigned mask);
 extern int BattleSide_IsCpu(int side); /* (a side's control word: 2 the computer; read only) */
 extern int Port_GameplayModern(void); /* plat_settings.c: optional modern gameplay mode */
@@ -165,6 +173,39 @@ static void portrait_path(int side, int slot, int chara, int costume) {
     }
 }
 
+/* Read-only transformation metadata. This runs on the game thread alongside the rest of the HUD snapshot.
+   Gameplay modern is the master switch for every Sparking Zero-style addition: when it is off, the published
+   transform fields remain zero and consumers have nothing to display. */
+static void read_transforms(FpSide *s, uint8_t GAME_PTR chr) {
+    int i;
+    int bypassAllowed;
+
+    if (!Port_GameplayModern()) {
+        return;
+    }
+    s->transformDefault = BtlParam_GetUnkAC(chr);
+    s->transformCount = BtlParam_CountSlots(chr);
+    s->formAllowed = rd(chr, 0x1300) != 0;
+    s->transformOverride = BtlChar_TestFlag(chr, 0x10F) != 0;
+    bypassAllowed = s->transformOverride;
+
+    for (i = 0; i < 4; i++) {
+        FpTransform *t = &s->transforms[i];
+        t->chara = BtlParam_GetSlotId(chr, i);
+        if (t->chara == 0xFF) {
+            continue;
+        }
+        t->present = 1;
+        t->cost = BtlParam_GetSlotCost(chr, i);
+        t->sequence = BtlParam_GetSlotA0(chr, i);
+        t->kind = BtlParam_GetSlotA4(chr, i);
+        /* Match the original input path: flag 0x10F bypasses form.allowed. */
+        t->usable = BtlAct_CanTransform(chr, (unsigned)i, 0, !bypassAllowed) != 0;
+        t->affordable = s->blast >= t->cost;
+        t->selectable = BtlAct_CanTransform(chr, (unsigned)i, 1, !bypassAllowed) != 0;
+    }
+}
+
 static void read_side(FpState *st, int side) {
     FpSide *s = &st->side[side];
     uint8_t GAME_PTR chr = (uint8_t GAME_PTR)BtlChar_FindBySide(side);
@@ -216,7 +257,7 @@ static void read_side(FpState *st, int side) {
     s->cpu = BattleSide_IsCpu(side) != 0;
     s->chargeHeld = BtlInput_IsHeld(chr, BTLB_CHARGE) != 0;
     /* Preserve the existing techniques-panel trigger: modern gameplay uses L1 while locked on. */
-    s->panelHeld = Port_GameplayModern() && !s->cpu
+    read_transforms(s, chr);\n    s->panelHeld = Port_GameplayModern() && !s->cpu
                        ? (BtlInput_IsHeld(chr, BTLB_LOCKON) && BtlChar_TestFlag(chr, 5)) != 0
                        : BtlInput_IsHeld(chr, BTLB_CHARGE) != 0;
     {
