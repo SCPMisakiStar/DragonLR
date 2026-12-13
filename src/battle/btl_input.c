@@ -60,6 +60,8 @@ static s32 sTransformSelectorOpen[2];
 static s32 sTransformSelectorBlockR3[2];
 static s32 sTransformSelectorSelection[2] = { -1, -1 };
 static s32 sTransformR3WasHeld[2];
+static s32 sTransformR3Frames[2];
+static s32 sTransformR3HadDirection[2];
 
 extern s32 BtlAct_CanTransform(void *chr, u32 index, s32 needBlast, s32 needAllowed);
 extern s32 BtlParam_CountSlots(void *chr);
@@ -84,10 +86,11 @@ static s32 BtlInput_TransformSelectorBlocksR3(BtlInputChr *chr) {
     return pad >= 0 && pad < 2 ? sTransformSelectorBlockR3[pad] : 0;
 }
 
-/* R3 toggles the panel. Triangle = slot 0, Circle = 1, Cross = 2, Square = 3. */
+/* A short R3 tap with no direction toggles the panel. Holding R3 with a direction remains available
+   for the game's original fusion inputs (12-frame hold, left / up / right). */
 static void BtlInput_HandleModernTransformSelector(BtlInputChr *chr, u32 rawHeld, u32 *buttons, u32 *prevButtons) {
     s32 pad = chr->pad;
-    s32 r3Held, r3Pressed, selected = -1, panelWasOpen, i;
+    s32 r3Held, r3Pressed, r3Released, selected = -1, panelWasOpen, i;
     u32 physicalPressed, selectorMask;
 
     if (pad < 0 || pad >= 2) {
@@ -96,7 +99,8 @@ static void BtlInput_HandleModernTransformSelector(BtlInputChr *chr, u32 rawHeld
     r3Held = (rawHeld & PAD_R3) != 0;
     if (!r3Held) {
         sTransformSelectorBlockR3[pad] = sTransformSelectorOpen[pad];
-    } else if (sTransformSelectorOpen[pad]) {
+    } else if (sTransformSelectorOpen[pad] ||
+               (!sTransformR3HadDirection[pad] && BtlParam_CountSlots(chr) > 0)) {
         sTransformSelectorBlockR3[pad] = 1;
     }
 
@@ -106,6 +110,8 @@ static void BtlInput_HandleModernTransformSelector(BtlInputChr *chr, u32 rawHeld
         sTransformSelectorBlockR3[pad] = 0;
         sTransformSelectorSelection[pad] = -1;
         sTransformR3WasHeld[pad] = r3Held;
+        sTransformR3Frames[pad] = 0;
+        sTransformR3HadDirection[pad] = 0;
         return;
     }
     if (!(BtlChar_TestFlag(chr, 2) || BtlChar_TestFlag(chr, 3))) {
@@ -113,19 +119,33 @@ static void BtlInput_HandleModernTransformSelector(BtlInputChr *chr, u32 rawHeld
     }
 
     r3Pressed = r3Held && !sTransformR3WasHeld[pad];
-    sTransformR3WasHeld[pad] = r3Held;
+    r3Released = !r3Held && sTransformR3WasHeld[pad];
     panelWasOpen = sTransformSelectorOpen[pad];
     if (r3Pressed) {
-        s32 wasOpen = sTransformSelectorOpen[pad];
-        if (wasOpen) {
-            sTransformSelectorOpen[pad] = 0;
-        } else if (BtlParam_CountSlots(chr) > 0) {
-            sTransformSelectorOpen[pad] = 1;
+        sTransformR3Frames[pad] = 0;
+        sTransformR3HadDirection[pad] = 0;
+    }
+    if (r3Held) {
+        sTransformR3Frames[pad]++;
+        if (*buttons & BTLB_DIR_MASK) {
+            sTransformR3HadDirection[pad] = 1;
         }
-        sTransformSelectorSelection[pad] = -1;
-        if (wasOpen || sTransformSelectorOpen[pad]) {
+    }
+    sTransformR3WasHeld[pad] = r3Held;
+
+    if (r3Released) {
+        if (panelWasOpen) {
+            sTransformSelectorOpen[pad] = 0;
+            sTransformSelectorSelection[pad] = -1;
+            sTransformSelectorBlockR3[pad] = 1;
+        } else if (!sTransformR3HadDirection[pad] && sTransformR3Frames[pad] <= 12 &&
+                   BtlParam_CountSlots(chr) > 0) {
+            sTransformSelectorOpen[pad] = 1;
+            sTransformSelectorSelection[pad] = -1;
             sTransformSelectorBlockR3[pad] = 1;
         }
+        sTransformR3Frames[pad] = 0;
+        sTransformR3HadDirection[pad] = 0;
     }
 
     if (sTransformSelectorOpen[pad] || panelWasOpen) {
@@ -160,7 +180,7 @@ static void BtlInput_HandleModernTransformSelector(BtlInputChr *chr, u32 rawHeld
         *buttons &= ~selectorMask;
         *prevButtons &= ~selectorMask;
         sTransformSelectorBlockR3[pad] = 1;
-    } else if (r3Pressed && sTransformSelectorBlockR3[pad]) {
+    } else if (sTransformSelectorBlockR3[pad]) {
         *buttons &= ~BTLB_R3;
         *prevButtons &= ~BTLB_R3;
     }
