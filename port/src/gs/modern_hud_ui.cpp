@@ -508,9 +508,9 @@ static void draw_transform_selector(ImDrawList *dl, const FpState &state, float 
         };
 
         for (int slot = 0; slot < 4; slot++) {
-            const int dataSlot = side.transformCount == 1 && side.transformDefault >= 0 && side.transformDefault < 4
-                                     ? side.transformDefault : slot;
-            const FpTransform *form = dataSlot >= 0 && dataSlot < 4 ? &side.transforms[dataSlot] : NULL;
+            // Keep each transformation in its own original slot. Empty slots stay empty;
+            // a fighter with only one transformation therefore gets one portrait, not four copies.
+            const FpTransform *form = &side.transforms[slot];
             transform_slot(dl, form, positions[slot], u, viewSide == 1);
         }
     }
