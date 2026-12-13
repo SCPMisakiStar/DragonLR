@@ -99,8 +99,7 @@ static void BtlInput_HandleModernTransformSelector(BtlInputChr *chr, u32 rawHeld
     r3Held = (rawHeld & PAD_R3) != 0;
     if (!r3Held) {
         sTransformSelectorBlockR3[pad] = sTransformSelectorOpen[pad];
-    } else if (sTransformSelectorOpen[pad] ||
-               (!sTransformR3HadDirection[pad] && BtlParam_CountSlots(chr) > 0)) {
+    } else if (sTransformSelectorOpen[pad]) {
         sTransformSelectorBlockR3[pad] = 1;
     }
 
@@ -132,6 +131,8 @@ static void BtlInput_HandleModernTransformSelector(BtlInputChr *chr, u32 rawHeld
         }
     }
     sTransformR3WasHeld[pad] = r3Held;
+    sTransformSelectorBlockR3[pad] = sTransformSelectorOpen[pad] ||
+        (r3Held && !sTransformR3HadDirection[pad] && BtlParam_CountSlots(chr) > 0);
 
     if (r3Released) {
         if (panelWasOpen) {
