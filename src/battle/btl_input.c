@@ -90,7 +90,7 @@ static s32 BtlInput_TransformSelectorBlocksR3(BtlInputChr *chr) {
    for the game's original fusion inputs (12-frame hold, left / up / right). */
 static void BtlInput_HandleModernTransformSelector(BtlInputChr *chr, u32 rawHeld, u32 *buttons, u32 *prevButtons) {
     s32 pad = chr->pad;
-    s32 r3Held, r3Pressed, r3Released, selected = -1, panelWasOpen, i;
+    s32 r3Held, r3Pressed, r3Released, selected = -1, panelWasOpen;
     u32 physicalPressed, selectorMask;
 
     if (pad < 0 || pad >= 2) {
@@ -150,17 +150,11 @@ static void BtlInput_HandleModernTransformSelector(BtlInputChr *chr, u32 rawHeld
     }
 
     /*
-     * In Sparking Zero, R3 is reserved for the short-tap selector toggle.
-     * Suppress every original battle action mapped to R3, including directional
-     * transform shortcuts, fusion holds, R3 movement actions and L3+R3 switch.
-     * The modern L1+R1 switch request (BTLB_TEAM_SWITCH) is intentionally kept.
+     * In Sparking Zero, consume R3 itself and the legacy L3+R3 switch chord.
+     * Do not suppress unrelated battle actions: while the selector is open,
+     * only the four face buttons are reserved for choosing a transformation.
      */
     selectorMask = BTLB_R3 | BTLB_L3R3;
-    for (i = 0; i < BTL_BUTTON_BITS; i++) {
-        if (chr->input.mask[i] & PAD_R3) {
-            selectorMask |= 1u << i;
-        }
-    }
 
     if (sTransformSelectorOpen[pad] || panelWasOpen) {
         physicalPressed = *buttons & ~*prevButtons;
@@ -182,10 +176,7 @@ static void BtlInput_HandleModernTransformSelector(BtlInputChr *chr, u32 rawHeld
             }
         }
 
-        selectorMask |= BTLB_GUARD | BTLB_DASH | BTLB_BLAST | BTLB_RUSH |
-                        BTLB_ASCEND | BTLB_DESCEND | BTLB_LOCKON | BTLB_ANY_FACE | BTLB_BLAST2 |
-                        BTLB_ASCEND_TAP2 | BTLB_DESCEND_TAP2 |
-                        BTLB_CIRCLE | BTLB_CROSS | BTLB_TRIANGLE | BTLB_SQUARE;
+        selectorMask |= BTLB_CIRCLE | BTLB_CROSS | BTLB_TRIANGLE | BTLB_SQUARE;
     }
 
     *buttons &= ~selectorMask;
