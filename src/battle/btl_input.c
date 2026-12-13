@@ -1257,6 +1257,13 @@ s32 BtlInput_TestAction(BtlInputChr *chr, s32 id, s32 want) {
     s32 result;
     s32 modernPanel = BtlInput_IsModernPanelInput(
         chr, BtlInput_IsHeld(chr, BTLB_LOCKON) ? BTLB_LOCKON : 0);
+#ifdef PORT
+    /* While the Sparking Zero transform/fusion selector is open, face buttons
+       must select a slot only; suppress their ordinary battle actions exactly
+       like the modern skill panel does. */
+    s32 modernTransformSelector = Port_GameplayModern() &&
+                                  Port_TransformSelectorOpen(chr->pad);
+#endif
 
 #ifdef PORT
     if (Port_GameplayModern() && BtlInput_TransformSelectorBlocksR3(chr)) {
@@ -1275,7 +1282,11 @@ s32 BtlInput_TestAction(BtlInputChr *chr, s32 id, s32 want) {
      * also triggering their normal movement / melee / guard actions. The
      * five technique action IDs (108..110, 113..114) remain available.
      */
+#ifdef PORT
+    if (modernPanel || modernTransformSelector) {
+#else
     if (modernPanel) {
+#endif
         switch (id) {
         /* R1 / ASCEND movement and double-tap actions. */
         case 8: case 9: case 10: case 15:
