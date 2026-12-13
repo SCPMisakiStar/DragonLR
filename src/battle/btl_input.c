@@ -71,6 +71,7 @@ extern s32 BtlAct_CanFuse(void *chr, s32 index, s32 needBlast, s32 needAllowed, 
 extern s32 BtlParam_CountSlots(void *chr);
 extern s32 BtlParam_GetUnkAC(void *chr);
 extern s32 BtlParam_GetUnkB4(void *chr, s32 index);
+extern s32 BtlParam_GetUnkB1(void *chr, s32 index);
 extern s32 Port_ModernTeamSelectorOpen(s32 pad);
 
 s32 Port_TransformSelectorOpen(s32 pad) {
@@ -100,8 +101,12 @@ s32 Port_FusionSelectorTakeSelection(s32 pad) {
     return selected;
 }
 static s32 BtlInput_HasFusion(BtlInputChr *chr) {
-    s32 i;
-    for (i = 0; i < 3; i++) if (BtlParam_GetUnkB4(chr, i) != 0xFF) return 1;
+    s32 i, result, sequence;
+    for (i = 0; i < 3; i++) {
+        result = BtlParam_GetUnkB4(chr, i);
+        sequence = BtlParam_GetUnkB1(chr, i);
+        if (result != 0xFF && (sequence == 1 || sequence == 2)) return 1;
+    }
     return 0;
 }
 static s32 BtlInput_HasSelectorOptions(BtlInputChr *chr) {
@@ -160,7 +165,11 @@ static void BtlInput_HandleModernTransformSelector(BtlInputChr *chr, u32 rawHeld
     }
     selectorMask = BTLB_R3 | BTLB_L3R3;
     if (sTransformSelectorOpen[pad] || panelWasOpen) {
-        if (shoulderPressed) sTransformSelectorMode[pad] = !sTransformSelectorMode[pad];
+        /* Do not switch to an empty tab: only allow the change when the other category exists. */
+        if (shoulderPressed && (sTransformSelectorMode[pad] ?
+            BtlParam_CountSlots(chr) > 0 : BtlInput_HasFusion(chr))) {
+            sTransformSelectorMode[pad] = !sTransformSelectorMode[pad];
+        }
         for (i = 0; i < BTL_BUTTON_BITS; i++)
             if (chr->input.mask[i] & (PAD_L1 | PAD_R1)) shoulderMask |= 1u << i;
         selectorMask |= shoulderMask | BTLB_CIRCLE | BTLB_CROSS | BTLB_TRIANGLE | BTLB_SQUARE;
