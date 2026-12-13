@@ -153,6 +153,9 @@ static int sWritten;
 /* Which portrait each slot's path is for, so the files are looked up only when a member changes. */
 static int sPathKey[2][FP_MEMBERS];
 static char sPath[2][FP_MEMBERS][FP_PATH];
+/* Transformation targets have their own portrait cache: up to four targets per side. */
+static int sTransformPathKey[2][4];
+static char sTransformPath[2][4][FP_PATH];
 
 static int rd(uint8_t GAME_PTR p, int off) {
     return *(int GAME_PTR)(p + off);
@@ -175,12 +178,28 @@ static void portrait_path(int side, int slot, int chara, int costume) {
     }
 }
 
+/* Resolve a transformation target's portrait on the game thread, not the render thread. */
+static void transform_portrait_path(int side, int slot, int chara, int costume, char *out) {
+    int key = (chara << 8 | (costume & 0xFF)) + 1, id;
+
+    if (sTransformPathKey[side][slot] != key) {
+        sTransformPathKey[side][slot] = key;
+        sTransformPath[side][slot][0] = '\0';
+        if (chara >= 0 && chara < CHARA_MAX) {
+            id = FACE_FILE + chara;
+            Port_FilePath(1, id - 1, NULL, sTransformPath[side][slot], FP_PATH);
+        }
+    }
+    memcpy(out, sTransformPath[side][slot], FP_PATH);
+}
+
 /* Read-only transformation metadata. This runs on the game thread alongside the rest of the HUD snapshot.
    Gameplay modern is the master switch for every Sparking Zero-style addition: when it is off, the published
    transform fields remain zero and consumers have nothing to display. */
-static void read_transforms(FpSide *s, uint8_t GAME_PTR chr) {
+static void read_transforms(FpSide *s, uint8_t GAME_PTR chr, int side) {
     int i;
     int bypassAllowed;
+    const int costume = s->active >= 0 && s->active < FP_MEMBERS ? s->m[s->active].costume : 0;
 
     if (!Port_GameplayModern()) {
         return;
@@ -198,6 +217,8 @@ static void read_transforms(FpSide *s, uint8_t GAME_PTR chr) {
             continue;
         }
         t->present = 1;
+        t->costume = costume;
+        transform_portrait_path(side, i, t->chara, costume, t->path);
         t->cost = BtlParam_GetSlotCost(chr, i);
         t->sequence = BtlParam_GetSlotA0(chr, i);
         t->kind = BtlParam_GetSlotA4(chr, i);
@@ -260,7 +281,7 @@ static void read_side(FpState *st, int side) {
     s->cpu = BattleSide_IsCpu(side) != 0;
     s->chargeHeld = BtlInput_IsHeld(chr, BTLB_CHARGE) != 0;
     /* Preserve the existing techniques-panel trigger: modern gameplay uses L1 while locked on. */
-    read_transforms(s, chr);
+    read_transforms(s, chr, side);
     s->panelHeld = Port_GameplayModern() && !s->cpu
                        ? (BtlInput_IsHeld(chr, BTLB_LOCKON) && BtlChar_TestFlag(chr, 5)) != 0
                        : BtlInput_IsHeld(chr, BTLB_CHARGE) != 0;
@@ -334,6 +355,7 @@ void PortPanels_GameTick(void) {
     }
     if (!st.battle) {
         memset(sPathKey, 0, sizeof(sPathKey)); /* (a mod switched between fights is looked up again) */
+        memset(sTransformPathKey, 0, sizeof(sTransformPathKey));
         sFeed.timerSet = 0;
         sFeed.statMask[0] = sFeed.statMask[1] = 0;
         sFeed.hits[0] = sFeed.hits[1] = 0;
