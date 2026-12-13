@@ -53,6 +53,12 @@ extern Vec4 D_003337D0;
  * The render thread writes these; the battle thread reads them once per link. */
 static volatile s32 sChainADebugStrength = 100;
 static volatile s32 sChainBDebugStrength = 100;
+static volatile s32 sChainGravityDebug = 100;
+static volatile s32 sChainStiffnessDebug = 100;
+static volatile s32 sChainDampingDebug = 100;
+static volatile s32 sChainInertiaDebug = 100;
+static volatile s32 sChainFollowDebug = 100;
+static volatile s32 sChainAngleLimitDebug = 100;
 
 void BtlObj_DebugChainSettings(s32 typeA, s32 typeB) {
     if (typeA < 0) typeA = 0;
@@ -61,6 +67,27 @@ void BtlObj_DebugChainSettings(s32 typeA, s32 typeB) {
     if (typeB > 200) typeB = 200;
     __atomic_store_n(&sChainADebugStrength, typeA, __ATOMIC_RELAXED);
     __atomic_store_n(&sChainBDebugStrength, typeB, __ATOMIC_RELAXED);
+}
+
+void BtlObj_DebugChainTuning(s32 gravity, s32 stiffness, s32 damping, s32 inertia, s32 follow, s32 angleLimit) {
+    if (gravity < 0) gravity = 0;
+    if (gravity > 200) gravity = 200;
+    if (stiffness < 0) stiffness = 0;
+    if (stiffness > 200) stiffness = 200;
+    if (damping < 0) damping = 0;
+    if (damping > 200) damping = 200;
+    if (inertia < 0) inertia = 0;
+    if (inertia > 200) inertia = 200;
+    if (follow < 0) follow = 0;
+    if (follow > 200) follow = 200;
+    if (angleLimit < 0) angleLimit = 0;
+    if (angleLimit > 200) angleLimit = 200;
+    __atomic_store_n(&sChainGravityDebug, gravity, __ATOMIC_RELAXED);
+    __atomic_store_n(&sChainStiffnessDebug, stiffness, __ATOMIC_RELAXED);
+    __atomic_store_n(&sChainDampingDebug, damping, __ATOMIC_RELAXED);
+    __atomic_store_n(&sChainInertiaDebug, inertia, __ATOMIC_RELAXED);
+    __atomic_store_n(&sChainFollowDebug, follow, __ATOMIC_RELAXED);
+    __atomic_store_n(&sChainAngleLimitDebug, angleLimit, __ATOMIC_RELAXED);
 }
 
 #define Q_IDENT(q) ((q)->x = 0.0f, (q)->y = 0.0f, (q)->z = 0.0f, (q)->w = 1.0f)
@@ -220,10 +247,12 @@ void BObjChainB_Step(BObj *obj, BObjLink *link, Mtx44 *parent, Mtx44 *out) {
     axis.y = Mathf_Cos(param->yaw[slot] * 3.14159265f / 180.0f);
     axis.z = Mathf_Sin(param->yaw[slot] * 3.14159265f / 180.0f);
     axis.w = 0.0f;
-    gravity = param->gravityB[slot];
-    swing = param->swingB[slot];
-    yawMax = param->yawMax[slot] * 3.14159265f / 180.0f;
-    yawMin = param->yawMin[slot] * 3.14159265f / 180.0f;
+    gravity = param->gravityB[slot] * ((f32)__atomic_load_n(&sChainGravityDebug, __ATOMIC_RELAXED) * 0.01f);
+    swing = param->swingB[slot] * ((f32)__atomic_load_n(&sChainStiffnessDebug, __ATOMIC_RELAXED) * 0.01f);
+    yawMax = param->yawMax[slot] * 3.14159265f / 180.0f *
+             ((f32)__atomic_load_n(&sChainAngleLimitDebug, __ATOMIC_RELAXED) * 0.01f);
+    yawMin = param->yawMin[slot] * 3.14159265f / 180.0f *
+             ((f32)__atomic_load_n(&sChainAngleLimitDebug, __ATOMIC_RELAXED) * 0.01f);
     Vec4_Copy((Vec4 *)&prev, (Vec4 *)&link->rot);
     node = BtlObj_GetNode(obj, id);
     if (node == NULL) {
@@ -583,6 +612,18 @@ void BObjChainA_Step(BObj *obj, BObjLink *link, Mtx44 *parent, Mtx44 *out) {
     inertia = param->inertia[slot];
     damping = param->damping[slot];
     swing = param->swing[slot];
+    gravity *= (f32)__atomic_load_n(&sChainGravityDebug, __ATOMIC_RELAXED) * 0.01f;
+    stiff *= (f32)__atomic_load_n(&sChainStiffnessDebug, __ATOMIC_RELAXED) * 0.01f;
+    damping *= (f32)__atomic_load_n(&sChainDampingDebug, __ATOMIC_RELAXED) * 0.01f;
+    if (damping < 0.0f) damping = 0.0f;
+    if (damping > 1.0f) damping = 1.0f;
+    inertia *= (f32)__atomic_load_n(&sChainInertiaDebug, __ATOMIC_RELAXED) * 0.01f;
+    follow *= (f32)__atomic_load_n(&sChainFollowDebug, __ATOMIC_RELAXED) * 0.01f;
+    if (follow < 0.0f) follow = 0.0f;
+    if (follow > 1.0f) follow = 1.0f;
+    limit *= (f32)__atomic_load_n(&sChainAngleLimitDebug, __ATOMIC_RELAXED) * 0.01f;
+    hingeLimit *= (f32)__atomic_load_n(&sChainAngleLimitDebug, __ATOMIC_RELAXED) * 0.01f;
+    swing *= (f32)__atomic_load_n(&sChainStiffnessDebug, __ATOMIC_RELAXED) * 0.01f;
     len = Vec3_Length(&axis);
     if (eps < len) {
         Vec4_Scale(&axis, &axis, 1.0f / len);
