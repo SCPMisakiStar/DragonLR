@@ -257,7 +257,8 @@ static void read_side(FpState *st, int side) {
     s->cpu = BattleSide_IsCpu(side) != 0;
     s->chargeHeld = BtlInput_IsHeld(chr, BTLB_CHARGE) != 0;
     /* Preserve the existing techniques-panel trigger: modern gameplay uses L1 while locked on. */
-    read_transforms(s, chr);\n    s->panelHeld = Port_GameplayModern() && !s->cpu
+    read_transforms(s, chr);
+    s->panelHeld = Port_GameplayModern() && !s->cpu
                        ? (BtlInput_IsHeld(chr, BTLB_LOCKON) && BtlChar_TestFlag(chr, 5)) != 0
                        : BtlInput_IsHeld(chr, BTLB_CHARGE) != 0;
     {
@@ -321,6 +322,7 @@ void PortPanels_GameTick(void) {
     }
     memset(&st, 0, sizeof(st));
     if (gBtlChars != NULL && gBtlSeq != NULL) {
+        st.mode = Battle_GetMode();
         read_side(&st, 0);
         read_side(&st, 1);
         st.battle = st.side[0].found && st.side[1].found;
