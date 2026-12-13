@@ -18,6 +18,8 @@ typedef struct FpMove {
 typedef struct FpTransform {
     int present;       /* a target character exists in this slot */
     int chara;         /* target character id */
+    int costume;       /* active member's costume, used for the target portrait */
+    char path[FP_PATH]; /* target character's portrait path */
     int cost;          /* blast gauge units; 100000 = one stock */
     int sequence;      /* original transformation sequence 0..4 */
     int kind;          /* parameter +0xA4; kind 3 requires the stage moon flag */
