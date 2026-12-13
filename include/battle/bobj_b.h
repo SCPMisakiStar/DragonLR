@@ -383,6 +383,7 @@ BObjNode *BtlObj_GetNodeByCode(BObj *obj, u32 code);
 
 /* secondary motion */
 void BtlObj_DebugChainSettings(s32 typeA, s32 typeB); /* global live strength, 0..200; 100 = original */
+void BtlObj_DebugChainTuning(s32 gravity, s32 stiffness, s32 damping, s32 inertia, s32 follow, s32 angleLimit); /* global percentages; 100 = original */
 void BtlObj_DecayPush(BObj *obj);
 void BtlObj_AddPush(BObj *obj, Vec4 *v, f32 max);
 void BtlObj_AddSway(BObj *obj, f32 add, f32 max);
