@@ -439,7 +439,7 @@ static void transform_slot(ImDrawList *dl, const FpTransform *form, ImVec2 cente
     const float pulse = 0.5f + 0.5f * sinf((float)(ImGui::GetTime() * 5.0265482));
     for (int layer = 8; layer >= 1; layer--) {
         dl->AddCircle(mc, radius + (0.018f + 0.012f * pulse) * (float)layer * u,
-                      IM_COL32(255, 205, 60, (int)(12.0f + 10.0f * pulse)), 64, 1.4f * u);
+                      IM_COL32(45, 135, 255, (int)(18.0f + 16.0f * pulse)), 64, 1.4f * u);
     }
     dl->AddCircleFilled(mc, radius, IM_COL32(3, 5, 9, 250), 64);
 
@@ -457,7 +457,7 @@ static void transform_slot(ImDrawList *dl, const FpTransform *form, ImVec2 cente
                                       flip, win, fade, 0, tint, mask);
         }
     }
-    dl->AddCircle(mc, radius, IM_COL32(255, 215, 105, 220), 64, 1.6f * u);
+    dl->AddCircle(mc, radius, IM_COL32(105, 190, 255, 235), 64, 1.6f * u);
 }
 
 static void draw_team_selector(ImDrawList *dl, const FpState &state, float x, float y, float w, float u, bool swap) {
