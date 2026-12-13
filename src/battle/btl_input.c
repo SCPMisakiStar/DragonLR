@@ -39,6 +39,8 @@ extern f32 fabsf(f32 x);
 
 /* Declared here and not taken from other modules' headers. */
 extern s32 BtlChar_TestFlag(BtlInputChr *chr, s32 bit);
+extern s32 BattleReplay_IsActive(void);
+extern s32 BtlChars_IsTimeStopped(void);
 
 /*
  * Modern L1 modifier session.
@@ -92,20 +94,27 @@ static void BtlInput_HandleModernTransformSelector(BtlInputChr *chr, u32 rawHeld
         return;
     }
     r3Held = (rawHeld & PAD_R3) != 0;
-    sTransformSelectorBlockR3[pad] = 0;
+    sTransformSelectorBlockR3[pad] = r3Held || sTransformSelectorOpen[pad];
 
     if (!Port_GameplayModern() || chr->injectOn || BattleReplay_IsActive() || BtlChars_IsTimeStopped() ||
-        BtlChar_TestFlag(chr, 0x136) || !(BtlChar_TestFlag(chr, 2) || BtlChar_TestFlag(chr, 3))) {
+        BtlChar_TestFlag(chr, 0x136)) {
         sTransformSelectorOpen[pad] = 0;
         sTransformSelectorSelection[pad] = -1;
         sTransformR3WasHeld[pad] = r3Held;
+        return;
+    }
+    if (!(BtlChar_TestFlag(chr, 2) || BtlChar_TestFlag(chr, 3))) {
         return;
     }
 
     r3Pressed = r3Held && !sTransformR3WasHeld[pad];
     sTransformR3WasHeld[pad] = r3Held;
     if (r3Pressed) {
-        sTransformSelectorOpen[pad] = !sTransformSelectorOpen[pad];
+        if (sTransformSelectorOpen[pad]) {
+            sTransformSelectorOpen[pad] = 0;
+        } else if (BtlParam_CountSlots(chr) > 0) {
+            sTransformSelectorOpen[pad] = 1;
+        }
         sTransformSelectorSelection[pad] = -1;
         sTransformSelectorBlockR3[pad] = 1;
     }
