@@ -130,7 +130,8 @@ static void BtlInput_HandleModernTransformSelector(BtlInputChr *chr, u32 rawHeld
         sTransformSelectorOpen[pad] = 0; sTransformSelectorBlockR3[pad] = 0;
         sTransformSelectorSelection[pad] = -1; sFusionSelectorSelection[pad] = -1;
         sTransformR3WasHeld[pad] = r3Held; sTransformShoulderWasHeld[pad] = shoulderHeld;
-        sTransformR3Frames[pad] = 0; sTransformR3HadDirection[pad] = 0;
+        sTransformR3Frames[pad] = r3Held ? 13 : 0;
+        sTransformR3HadDirection[pad] = r3Held;
         *buttons &= ~(BTLB_R3 | BTLB_L3R3); *prevButtons &= ~(BTLB_R3 | BTLB_L3R3);
         return;
     }
