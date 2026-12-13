@@ -426,6 +426,38 @@ static void team_slot(ImDrawList *dl, const FpSide &side, int memberIndex, ImVec
     art_image(dl, sTexDiamond, sp.P(0.0f, 0.0f), sp.P(kDiaTex, kDiaTex));
 }
 
+
+// A transformation diamond reuses the team selector's frame, mask and portrait treatment, but has no team-switch
+// emblem, arrows, member gauges or selector logic. Its image is the target form's own character portrait.
+static void transform_slot(ImDrawList *dl, const FpTransform *form, ImVec2 center, float u, bool flip) {
+    const float s = 2.0f * kSelHalf * u / kDiaSilW;
+    const Spr sp = {ImVec2(center.x - kDiaSilX * s, center.y - kDiaSilY * s), s};
+    const ImVec2 mc = sp.P(kDiaMaskX, kDiaMaskY);
+    const float mh = kDiaMaskHalf * s;
+    const ImVec2 diamond[4] = {ImVec2(mc.x, mc.y - mh), ImVec2(mc.x + mh, mc.y), ImVec2(mc.x, mc.y + mh), ImVec2(mc.x - mh, mc.y)};
+    const ImVec2 diamondEdge[4] = {
+        sp.P(kDiaSilX + kDiaSilW * 0.5f, kDiaSilY),
+        sp.P(kDiaSilX, kDiaSilY + kDiaSilW * 0.5f),
+        sp.P(kDiaSilX - kDiaSilW * 0.5f, kDiaSilY),
+        sp.P(kDiaSilX, kDiaSilY - kDiaSilW * 0.5f)
+    };
+    gold_edge_glow(dl, diamondEdge, 4, ImGui::GetTime(), u);
+    dl->AddConvexPolyFilled(diamond, 4, IM_COL32(3, 5, 9, 250));
+
+    if (form != NULL && form->present && form->path[0] != '\0') {
+        SDL_GPUTexture *tex = NULL;
+        float hx, hy, hs, fx, fy;
+        if (FightPanels_Art(form->path, form->chara, form->costume, &tex, &hx, &hy, &hs, &fx, &fy)) {
+            const ImVec2 face = sp.P(kDiaOpenX, kDiaOpenY);
+            const float win[4] = {mc.x - mh + 3.0f * s, mc.y - mh + 3.0f * s, mc.x + mh - 3.0f * s, mc.y + mh - 3.0f * s};
+            const float fade[4] = {mc.x, mc.y, mh * 0.34f, mh * 0.92f};
+            const float mask[3] = {mc.x, mc.y, mh};
+            const ImU32 tint = form->selectable ? IM_COL32(255, 255, 255, 255) : IM_COL32(145, 150, 160, 220);
+            ModsUi_PortraitFaceDiamond(dl, tex, fx, fy, face.x, face.y, mh * 2.0f * 0.96f, flip, win, fade, 0, tint, mask);
+        }
+    }
+    art_image(dl, sTexDiamond, sp.P(0.0f, 0.0f), sp.P(kDiaTex, kDiaTex));
+}
 static void draw_team_selector(ImDrawList *dl, const FpState &state, float x, float y, float w, float u, bool swap) {
     for (int viewSide = 0; viewSide < 2; viewSide++) {
         const int sideIndex = swap ? (viewSide ^ 1) : viewSide;
@@ -458,12 +490,7 @@ static void draw_team_selector(ImDrawList *dl, const FpState &state, float x, fl
     }
 }
 
-static void draw_transform_selector(ImDrawList *dl, const FpState &state, float x, float y, float w, float h, float u, bool swap) {
-    static const char *const button[4] = {"TRIANGULO", "CIRCULO", "EQUIS", "CUADRADO"};
-    ImFont *font = game_font();
-    if (font == NULL || !sWarm) {
-        return;
-    }
+static void draw_transform_selector(ImDrawList *dl, const FpState &state, float x, float y, float w, float u, bool swap) {
     for (int viewSide = 0; viewSide < 2; viewSide++) {
         const int sideIndex = swap ? (viewSide ^ 1) : viewSide;
         const FpSide &side = state.side[sideIndex];
@@ -471,62 +498,23 @@ static void draw_transform_selector(ImDrawList *dl, const FpState &state, float 
             continue;
         }
 
-        const float panelW = 390.0f * u, panelH = 142.0f * u;
-        const float px = viewSide == 0 ? x + 18.0f * u : x + w - panelW - 18.0f * u;
-        const float py = y + h - panelH - 20.0f * u;
-        const ImU32 border = IM_COL32(220, 174, 70, 235);
-        dl->AddRectFilled(ImVec2(px, py), ImVec2(px + panelW, py + panelH), IM_COL32(5, 8, 14, 232));
-        dl->AddRect(ImVec2(px, py), ImVec2(px + panelW, py + panelH), border, 3.0f * u, 0, 1.5f * u);
+        // Match the four-diamond geometry and order of the team selector exactly.
+        const float cx = viewSide == 0 ? x + kSelX * u : x + w - kSelX * u;
+        const float cy = y + kSelY * u;
+        const float spread = kSelSpread * u;
+        const ImVec2 positions[4] = {
+            ImVec2(cx, cy - spread), ImVec2(cx + spread, cy),
+            ImVec2(cx, cy + spread), ImVec2(cx - spread, cy)
+        };
 
-        ImSink sink = {dl, font, &state, 0.0f, 0.0f};
-        char title[64];
-        if (side.transformCount == 1) {
-            snprintf(title, sizeof(title), "UNICA - CUALQUIER BOTON");
-        } else {
-            snprintf(title, sizeof(title), "TRANSFORMACIONES - P%d", viewSide + 1);
-        }
-        sink.put(ImVec2(px + 12.0f * u, py + 8.0f * u), title, IM_COL32(255, 225, 155, 255), 24.0f, u);
-
-        const float gap = 6.0f * u, tileW = (panelW - 24.0f * u - 3.0f * gap) / 4.0f;
-        const float tileY = py + 39.0f * u, tileH = 91.0f * u;
         for (int slot = 0; slot < 4; slot++) {
             const int dataSlot = side.transformCount == 1 && side.transformDefault >= 0 && side.transformDefault < 4
                                      ? side.transformDefault : slot;
-            const FpTransform &t = side.transforms[dataSlot];
-            const float tx = px + 12.0f * u + slot * (tileW + gap);
-            const bool ready = t.present && t.selectable;
-            const ImU32 fill = ready ? IM_COL32(70, 48, 16, 235) : IM_COL32(28, 32, 40, 235);
-            const ImU32 edge = ready ? IM_COL32(245, 194, 85, 255) : IM_COL32(92, 101, 116, 210);
-            dl->AddRectFilled(ImVec2(tx, tileY), ImVec2(tx + tileW, tileY + tileH), fill, 3.0f * u);
-            dl->AddRect(ImVec2(tx, tileY), ImVec2(tx + tileW, tileY + tileH), edge, 3.0f * u, 0, 1.0f * u);
-
-            sink.put(ImVec2(tx + 5.0f * u, tileY + 5.0f * u), button[slot],
-                     IM_COL32(255, 255, 255, 255), 16.0f, u * 0.82f);
-            if (!t.present) {
-                sink.put(ImVec2(tx + 5.0f * u, tileY + 34.0f * u), "VACIA",
-                         IM_COL32(130, 138, 150, 255), 16.0f, u * 0.9f);
-            } else {
-                char form[24], cost[32];
-                snprintf(form, sizeof(form), "FORMA %d", dataSlot + 1);
-                if (t.cost % 100000 == 0) {
-                    snprintf(cost, sizeof(cost), "%.0f BLAST", (double)t.cost / 100000.0);
-                } else {
-                    snprintf(cost, sizeof(cost), "%.1f BLAST", (double)t.cost / 100000.0);
-                }
-                sink.put(ImVec2(tx + 5.0f * u, tileY + 31.0f * u), form,
-                         IM_COL32(245, 245, 245, 255), 16.0f, u * 0.9f);
-                sink.put(ImVec2(tx + 5.0f * u, tileY + 52.0f * u), cost,
-                         IM_COL32(230, 205, 145, 255), 16.0f, u * 0.82f);
-                const char *status = ready ? "LISTA" : !t.usable ? "REQUISITOS" : !t.affordable ? "FALTA BLAST" : "BLOQUEADA";
-                sink.put(ImVec2(tx + 5.0f * u, tileY + 72.0f * u), status,
-                         ready ? IM_COL32(145, 235, 160, 255) : IM_COL32(220, 130, 120, 255), 16.0f, u * 0.72f);
-            }
+            const FpTransform *form = dataSlot >= 0 && dataSlot < 4 ? &side.transforms[dataSlot] : NULL;
+            transform_slot(dl, form, positions[slot], u, viewSide == 1);
         }
-        sink.put(ImVec2(px + panelW - 10.0f * u, py + panelH - 5.0f * u), "R3: CERRAR",
-                 IM_COL32(180, 185, 195, 255), 16.0f, u * 0.78f);
     }
 }
-
 // An outline of the emblem's art (texels) on the screen, grown about the emblem's centre.
 static void emblem_outline(ImVec2 *out, const float (*pts)[2], const Spr &sp, float grow) {
     const ImVec2 c = sp.P(kEmbSilX, kEmbSilY);
