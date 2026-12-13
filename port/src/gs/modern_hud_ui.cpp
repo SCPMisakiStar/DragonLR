@@ -51,6 +51,8 @@ void ModsUi_PortraitFace(ImDrawList *dl, SDL_GPUTexture *tex, float fx, float fy
                          const float *win, const float *fade, int band, ImU32 tint);
 void ModsUi_PortraitFaceDiamond(ImDrawList *dl, SDL_GPUTexture *tex, float fx, float fy, float faceX, float faceY, float pw, bool flip,
                                 const float *win, const float *fade, int band, ImU32 tint, const float *diamond);
+ModsUi_PortraitFaceCircle(ImDrawList *dl, SDL_GPUTexture *tex, float fx, float fy, float faceX, float faceY, float pw, bool flip,
+                               const float *win, const float *fade, int band, ImU32 tint, const float *circle);
 
 using namespace modernhud;
 using namespace hudart;
@@ -427,37 +429,37 @@ static void team_slot(ImDrawList *dl, const FpSide &side, int memberIndex, ImVec
 }
 
 
-// A transformation diamond reuses the team selector's frame, mask and portrait treatment, but has no team-switch
-// emblem, arrows, member gauges or selector logic. Its image is the target form's own character portrait.
+// A circular transformation slot: same portrait source and gold treatment, with a true round mask.
 static void transform_slot(ImDrawList *dl, const FpTransform *form, ImVec2 center, float u, bool flip) {
     const float s = 2.0f * kSelHalf * u / kDiaSilW;
     const Spr sp = {ImVec2(center.x - kDiaSilX * s, center.y - kDiaSilY * s), s};
     const ImVec2 mc = sp.P(kDiaMaskX, kDiaMaskY);
-    const float mh = kDiaMaskHalf * s;
-    const ImVec2 diamond[4] = {ImVec2(mc.x, mc.y - mh), ImVec2(mc.x + mh, mc.y), ImVec2(mc.x, mc.y + mh), ImVec2(mc.x - mh, mc.y)};
-    const ImVec2 diamondEdge[4] = {
-        sp.P(kDiaSilX + kDiaSilW * 0.5f, kDiaSilY),
-        sp.P(kDiaSilX, kDiaSilY + kDiaSilW * 0.5f),
-        sp.P(kDiaSilX - kDiaSilW * 0.5f, kDiaSilY),
-        sp.P(kDiaSilX, kDiaSilY - kDiaSilW * 0.5f)
-    };
-    gold_edge_glow(dl, diamondEdge, 4, ImGui::GetTime(), u);
-    dl->AddConvexPolyFilled(diamond, 4, IM_COL32(3, 5, 9, 250));
+    const float radius = kDiaMaskHalf * s;
+
+    const float pulse = 0.5f + 0.5f * sinf((float)(ImGui::GetTime() * 5.0265482));
+    for (int layer = 8; layer >= 1; layer--) {
+        dl->AddCircle(mc, radius + (0.018f + 0.012f * pulse) * (float)layer * u,
+                      IM_COL32(255, 205, 60, (int)(12.0f + 10.0f * pulse)), 64, 1.4f * u);
+    }
+    dl->AddCircleFilled(mc, radius, IM_COL32(3, 5, 9, 250), 64);
 
     if (form != NULL && form->present && form->path[0] != '\0') {
         SDL_GPUTexture *tex = NULL;
         float hx, hy, hs, fx, fy;
         if (FightPanels_Art(form->path, form->chara, form->costume, &tex, &hx, &hy, &hs, &fx, &fy)) {
             const ImVec2 face = sp.P(kDiaOpenX, kDiaOpenY);
-            const float win[4] = {mc.x - mh + 3.0f * s, mc.y - mh + 3.0f * s, mc.x + mh - 3.0f * s, mc.y + mh - 3.0f * s};
-            const float fade[4] = {mc.x, mc.y, mh * 0.34f, mh * 0.92f};
-            const float mask[3] = {mc.x, mc.y, mh};
+            const float win[4] = {mc.x - radius + 2.0f * s, mc.y - radius + 2.0f * s,
+                                  mc.x + radius - 2.0f * s, mc.y + radius - 2.0f * s};
+            const float fade[4] = {mc.x, mc.y, radius * 0.34f, radius * 0.92f};
+            const float mask[3] = {mc.x, mc.y, radius};
             const ImU32 tint = form->selectable ? IM_COL32(255, 255, 255, 255) : IM_COL32(145, 150, 160, 220);
-            ModsUi_PortraitFaceDiamond(dl, tex, fx, fy, face.x, face.y, mh * 2.0f * 0.96f, flip, win, fade, 0, tint, mask);
+            ModsUi_PortraitFaceCircle(dl, tex, fx, fy, face.x, face.y, radius * 2.0f * 0.96f,
+                                      flip, win, fade, 0, tint, mask);
         }
     }
-    art_image(dl, sTexDiamond, sp.P(0.0f, 0.0f), sp.P(kDiaTex, kDiaTex));
+    dl->AddCircle(mc, radius, IM_COL32(255, 215, 105, 220), 64, 1.6f * u);
 }
+
 static void draw_team_selector(ImDrawList *dl, const FpState &state, float x, float y, float w, float u, bool swap) {
     for (int viewSide = 0; viewSide < 2; viewSide++) {
         const int sideIndex = swap ? (viewSide ^ 1) : viewSide;
