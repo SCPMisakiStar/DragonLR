@@ -456,8 +456,17 @@ static void transform_slot(ImDrawList *dl, const FpTransform *form, ImVec2 cente
             ModsUi_PortraitFaceCircle(dl, tex, fx, fy, face.x, face.y, radius * 2.0f * 0.96f,
                                       flip, win, fade, 0, tint, mask);
         }
+    } else {
+        // Sparking Zero-style unavailable slot: a large grey prohibition mark, kept inside the existing circle.
+        dl->AddCircleFilled(mc, radius * 0.84f, IM_COL32(7, 14, 28, 248), 64);
+        dl->AddCircle(mc, radius * 0.72f, IM_COL32(116, 124, 137, 230), 64, radius * 0.22f);
+        dl->AddLine(ImVec2(mc.x - radius * 0.53f, mc.y - radius * 0.53f),
+                    ImVec2(mc.x + radius * 0.53f, mc.y + radius * 0.53f),
+                    IM_COL32(116, 124, 137, 235), radius * 0.22f);
     }
-    dl->AddCircle(mc, radius, IM_COL32(105, 190, 255, 235), 64, 1.6f * u);
+    // The cyan edge sits above the portrait/empty mark, matching the continuous selector frame.
+    dl->AddCircle(mc, radius, IM_COL32(105, 190, 255, 245), 64, 1.8f * u);
+    dl->AddCircle(mc, radius - 2.2f * u, IM_COL32(25, 105, 220, 180), 64, 1.0f * u);
 }
 
 static void draw_team_selector(ImDrawList *dl, const FpState &state, float x, float y, float w, float u, bool swap) {
@@ -509,9 +518,33 @@ static void draw_transform_selector(ImDrawList *dl, const FpState &state, float 
             ImVec2(cx, cy + spread), ImVec2(cx - spread, cy)
         };
 
+        // A shared blue backing links the four existing circles without changing their centres or size.
+        // The links stop before each portrait so the faces and empty-slot marks remain unobstructed.
+        const float s = 2.0f * kSelHalf * u / kDiaSilW;
+        const float radius = kDiaMaskHalf * s;
+        const ImU32 glow = IM_COL32(20, 105, 255, 42);
+        const ImU32 core = IM_COL32(35, 135, 255, 105);
         for (int slot = 0; slot < 4; slot++) {
-            // Keep each transformation in its own original slot. Empty slots stay empty;
-            // a fighter with only one transformation therefore gets one portrait, not four copies.
+            const float dx = positions[slot].x - cx, dy = positions[slot].y - cy;
+            const float len = sqrtf(dx * dx + dy * dy);
+            if (len > 0.0f) {
+                const float nx = dx / len, ny = dy / len;
+                const ImVec2 a(cx + nx * 13.0f * u, cy + ny * 13.0f * u);
+                const ImVec2 b(cx + nx * (len - radius * 0.78f), cy + ny * (len - radius * 0.78f));
+                dl->AddLine(a, b, glow, 29.0f * u);
+                dl->AddLine(a, b, core, 17.0f * u);
+                dl->AddLine(a, b, IM_COL32(95, 190, 255, 95), 3.0f * u);
+            }
+        }
+        // Soft blue hub: it joins the four arms into one panel-like shape.
+        for (int layer = 5; layer >= 1; layer--) {
+            dl->AddCircleFilled(ImVec2(cx, cy), (19.0f + layer * 2.0f) * u,
+                                IM_COL32(20, 110, 255, 12 + layer * 3), 48);
+        }
+        dl->AddCircle(ImVec2(cx, cy), 18.0f * u, IM_COL32(100, 195, 255, 115), 48, 2.0f * u);
+
+        for (int slot = 0; slot < 4; slot++) {
+            // Keep each transformation in its own original slot. Empty slots stay in place.
             const FpTransform *form = side.selectorMode ? &side.fusions[slot] : &side.transforms[slot];
             transform_slot(dl, form, positions[slot], u, viewSide == 1);
         }
