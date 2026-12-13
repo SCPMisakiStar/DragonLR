@@ -15,6 +15,7 @@ extern "C" void EftAura_DebugSettings(int enabled, int intensity, int size, int 
 extern "C" void EftCharge_DebugSize(int size);
 extern "C" void EftBlastCharge_DebugSize(int size);
 extern "C" void EftEnergyAttack_DebugSize(int size);
+extern "C" void BtlObj_DebugChainSettings(int typeA, int typeB);
 #include "gs_draw.h"
 #include "mods.h"
 #include "ui.h"
@@ -548,6 +549,8 @@ static int sAuraRed = 100, sAuraGreen = 100, sAuraBlue = 100;
 static int sKiChargeSize = 100;
 static int sAttackChargeSize = 100;
 static int sEnergyAttackSize = 100;
+static int sChainAStrength = 100;
+static int sChainBStrength = 100;
 
 bool ModsUi_LookPanelOpen(void) { return sLookPanelOpen; }
 bool ModsUi_LookPanelAvailable(void) {
@@ -668,6 +671,22 @@ void ModsUi_LookPanelDraw(void) {
                 EftEnergyAttack_DebugSize(sEnergyAttackSize);
             }
             ImGui::TextDisabled("100 = original size. Controls are independent and affect effect geometry only.");
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem("FÍSICA")) {
+            bool chainChanged = false;
+            chainChanged |= look_slider("Chain type A strength", &sChainAStrength, 0, 200);
+            chainChanged |= look_slider("Chain type B strength", &sChainBStrength, 0, 200);
+            if (chainChanged) {
+                BtlObj_DebugChainSettings(sChainAStrength, sChainBStrength);
+            }
+            if (ImGui::Button("Reset chain controls")) {
+                sChainAStrength = 100;
+                sChainBStrength = 100;
+                BtlObj_DebugChainSettings(100, 100);
+            }
+            ImGui::TextDisabled("100 = original model physics. 0 suppresses secondary response; 200 doubles its influence.");
+            ImGui::TextDisabled("Global controls for model-defined chains; they do not identify hair, tails or capes separately.");
             ImGui::EndTabItem();
         }
         if (ImGui::BeginTabItem("DIAGNÓSTICO ANIME")) {
