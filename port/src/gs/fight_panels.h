@@ -15,6 +15,17 @@ typedef struct FpMove {
     int cost;      /* skills: blast gauge (100000 a stock); techniques: ki (20000 a bar) */
 } FpMove;
 
+typedef struct FpTransform {
+    int present;       /* a target character exists in this slot */
+    int chara;         /* target character id */
+    int cost;          /* blast gauge units; 100000 = one stock */
+    int sequence;      /* original transformation sequence 0..4 */
+    int kind;          /* parameter +0xA4; kind 3 requires the stage moon flag */
+    int usable;        /* original checks pass except for the Blast cost */
+    int affordable;    /* the active member has enough Blast */
+    int selectable;    /* BtlAct_CanTransform with the original input rules */
+} FpTransform;
+
 typedef struct FpMember {
     int present;  /* the slot holds a member */
     int chara;    /* character id (the active member's: the one on screen, after a transformation) */
@@ -40,6 +51,11 @@ typedef struct FpSide {
     int panelHeld;    /* modern human: L1 while locked on; classic / CPU: L2 */
     int cpu;          /* the side is played by the computer (BattleSide_IsCpu) */
     FpMove moves[FP_MOVES];
+    int transformCount;    /* number of non-empty transformation slots */
+    int transformDefault;  /* default slot index, -1 when none */
+    int formAllowed;        /* fighter +0x1300: original mode/script permission */
+    int transformOverride; /* flag 0x10F: original input bypasses formAllowed */
+    FpTransform transforms[4];
     /* what the game's HUD was given for this side (src/battle/hud_*.c, Port_HudFeed): */
     int statMask, statUp; /* status icons: bits 0..3 = attack, speed, defence, ki changed; set in statUp = raised */
     int hudHits;          /* the combo counter (below 2: not shown) */
@@ -52,6 +68,7 @@ typedef struct FpSide {
 
 typedef struct FpState {
     int battle;  /* a battle's fighters are there */
+    int mode;     /* BattleRule.mode, captured on the game thread */
     int gauges;  /* the fight is on with its gauges shown */
     int timer;      /* what the timer shows: seconds left (-1: no limit), or a count */
     int timerClock; /* 1 = seconds, 0 = a count */
