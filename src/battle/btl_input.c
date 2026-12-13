@@ -149,6 +149,19 @@ static void BtlInput_HandleModernTransformSelector(BtlInputChr *chr, u32 rawHeld
         sTransformR3HadDirection[pad] = 0;
     }
 
+    /*
+     * In Sparking Zero, R3 is reserved for the short-tap selector toggle.
+     * Suppress every original battle action mapped to R3, including directional
+     * transform shortcuts, fusion holds, R3 movement actions and L3+R3 switch.
+     * The modern L1+R1 switch request (BTLB_TEAM_SWITCH) is intentionally kept.
+     */
+    selectorMask = BTLB_R3 | BTLB_L3R3;
+    for (i = 0; i < BTL_BUTTON_BITS; i++) {
+        if (chr->input.mask[i] & PAD_R3) {
+            selectorMask |= 1u << i;
+        }
+    }
+
     if (sTransformSelectorOpen[pad] || panelWasOpen) {
         physicalPressed = *buttons & ~*prevButtons;
         if (physicalPressed & BTLB_TRIANGLE) selected = 0;
@@ -169,22 +182,15 @@ static void BtlInput_HandleModernTransformSelector(BtlInputChr *chr, u32 rawHeld
             }
         }
 
-        selectorMask = BTLB_R3 | BTLB_GUARD | BTLB_DASH | BTLB_BLAST | BTLB_RUSH |
-                       BTLB_ASCEND | BTLB_DESCEND | BTLB_LOCKON | BTLB_ANY_FACE | BTLB_BLAST2 |
-                       BTLB_ASCEND_TAP2 | BTLB_DESCEND_TAP2 |
-                       BTLB_CIRCLE | BTLB_CROSS | BTLB_TRIANGLE | BTLB_SQUARE;
-        for (i = 0; i < BTL_BUTTON_BITS; i++) {
-            if (chr->input.mask[i] & PAD_R3) {
-                selectorMask |= 1u << i;
-            }
-        }
-        *buttons &= ~selectorMask;
-        *prevButtons &= ~selectorMask;
-        sTransformSelectorBlockR3[pad] = 1;
-    } else if (sTransformSelectorBlockR3[pad]) {
-        *buttons &= ~BTLB_R3;
-        *prevButtons &= ~BTLB_R3;
+        selectorMask |= BTLB_GUARD | BTLB_DASH | BTLB_BLAST | BTLB_RUSH |
+                        BTLB_ASCEND | BTLB_DESCEND | BTLB_LOCKON | BTLB_ANY_FACE | BTLB_BLAST2 |
+                        BTLB_ASCEND_TAP2 | BTLB_DESCEND_TAP2 |
+                        BTLB_CIRCLE | BTLB_CROSS | BTLB_TRIANGLE | BTLB_SQUARE;
     }
+
+    *buttons &= ~selectorMask;
+    *prevButtons &= ~selectorMask;
+    sTransformSelectorBlockR3[pad] = r3Held || sTransformSelectorOpen[pad];
 }
 #endif
 
