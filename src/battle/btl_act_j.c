@@ -238,9 +238,35 @@ s32 BtlAct_CanTransform(BtlActJChr *chr, u32 index, s32 needBlast, s32 needAllow
  * Transformation inputs: 99 (R3 tapped, no direction) = the character's default index, 100..103 (R3 tapped with
  * left / up / right / down) = index 0..3. A character with a single transformation always uses its default.
  */
+#ifdef PORT
+extern s32 Port_GameplayModern(void);
+extern s32 Port_TransformSelectorTakeSelection(s32 pad);
+#endif
+
 s32 BtlAct_CheckTransformInput(BtlActJChr *chr) {
     s32 index = -1;
     s32 def = BtlParam_GetUnkAC(chr);
+
+#ifdef PORT
+    /*
+     * Gameplay modern replaces the original R3 + direction transform shortcut with
+     * the explicit selector. The selected slot still goes through the game's
+     * original validation and queue builder below.
+     */
+    if (Port_GameplayModern()) {
+        index = Port_TransformSelectorTakeSelection(chr->pad);
+        if (index < 0) {
+            return 0;
+        }
+        if (BtlParam_CountSlots(chr) == 1 && def >= 0) {
+            index = def;
+        }
+        if (BtlAct_CanTransform(chr, (u32)index, 1, !BtlChar_TestFlag(chr, 0x10F))) {
+            return BtlAct_QueueTransform(chr, index);
+        }
+        return 0;
+    }
+#endif
 
     if (BtlInput_TestAction(chr, 0x63, 1)) {
         index = def;
