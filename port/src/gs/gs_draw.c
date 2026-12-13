@@ -648,6 +648,7 @@ uint64_t gDrawStartNs, gDrawTexNs, gDrawPipeNs, gDrawUpBytes, gDrawImgNs, gDrawL
 /* VU0 state preparation telemetry (BT3_DRAW_LOG). */
 uint64_t gDrawVuStateNs;
 unsigned gDrawVuStateCalls, gDrawVuStateSame;
+unsigned gDrawVuStripMergeCandidates, gDrawVuSameStateDifferentUniform;
 unsigned gDrawNewTex, gDrawImgMade, gDrawImgFreed, gDrawImgPooled; /* (the last three counted in gs_gpu.c: graphics-chip images, uploads) */
 int gDrawLogged; /* the picture's line is written (Smooth motion's other pictures of the list are not) */
 
@@ -722,6 +723,7 @@ void GsGpu_ListStart(void) {
     gDrawTexNs = gDrawPipeNs = gDrawUpBytes = gDrawImgNs = gDrawLookNs = gDrawVuNs = gDrawXferNs = 0;
     gDrawVuStateNs = 0;
     gDrawVuStateCalls = gDrawVuStateSame = 0;
+    gDrawVuStripMergeCandidates = gDrawVuSameStateDifferentUniform = 0;
     gDrawNewTex = gDrawImgMade = gDrawImgFreed = gDrawImgPooled = 0;
     gDrawLogged = 0;
 }
@@ -3160,12 +3162,18 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     u.target[1] = u.target[2] = u.target[3] = 0.0f; /* (was uninitialised: the merge compare below read it) */
     u.target[0] = lowres_now(d.target) ? (float)SCALE : 1.0f; /* (a work buffer at the PS2's resolution: target_lowres) */
     last = gsDrawCount ? &gsDraws[gsDrawCount - 1] : NULL;
-    if (!strip && last != NULL && same_state(last, &d) && memcmp(&gsVuUni[last->uniform], &u, sizeof(u)) == 0) {
-        if (measureState) {
-            gDrawVuStateSame++;
+    if (last != NULL && last->vu == 1 && same_state(last, &d)) {
+        if (memcmp(&gsVuUni[last->uniform], &u, sizeof(u)) == 0) {
+            if (strip) {
+                if (measureState) { gDrawVuStripMergeCandidates++; }
+            } else {
+                if (measureState) { gDrawVuStateSame++; }
+                last->count += d.count;
+                return;
+            }
+        } else if (measureState) {
+            gDrawVuSameStateDifferentUniform++;
         }
-        last->count += d.count;
-        return;
     }
     d.uniform = (int)gsVuUniCount;
     gsVuUni[gsVuUniCount++] = u;
