@@ -252,10 +252,12 @@ static void read_fusions(FpSide *s, uint8_t GAME_PTR chr, int side) {
         f->sequence = BtlParam_GetUnkB1(chr, i);
         f->kind = BtlParam_GetUnkB7(chr, i);
         partner = -1;
-        f->usable = BtlAct_CanFuse(chr, i, 0, !bypassAllowed, &partner) != 0;
+        f->usable = (f->sequence == 1 || f->sequence == 2) &&
+                    BtlAct_CanFuse(chr, i, 0, !bypassAllowed, &partner) != 0;
         f->affordable = BtlMember_HasBlast(chr, f->cost) != 0;
         partner = -1;
-        f->selectable = BtlAct_CanFuse(chr, i, 1, !bypassAllowed, &partner) != 0;
+        f->selectable = (f->sequence == 1 || f->sequence == 2) &&
+                        BtlAct_CanFuse(chr, i, 1, !bypassAllowed, &partner) != 0;
         s->fusionCount++;
     }
 }
