@@ -16,6 +16,7 @@ extern "C" void EftCharge_DebugSize(int size);
 extern "C" void EftBlastCharge_DebugSize(int size);
 extern "C" void EftEnergyAttack_DebugSize(int size);
 extern "C" void BtlObj_DebugChainSettings(int typeA, int typeB);
+extern "C" void BtlObj_DebugChainTuning(int gravity, int stiffness, int damping, int inertia, int follow, int angleLimit);
 #include "gs_draw.h"
 #include "mods.h"
 #include "ui.h"
@@ -551,6 +552,12 @@ static int sAttackChargeSize = 100;
 static int sEnergyAttackSize = 100;
 static int sChainAStrength = 100;
 static int sChainBStrength = 100;
+static int sChainGravity = 100;
+static int sChainStiffness = 100;
+static int sChainDamping = 100;
+static int sChainInertia = 100;
+static int sChainFollow = 100;
+static int sChainAngleLimit = 100;
 
 bool ModsUi_LookPanelOpen(void) { return sLookPanelOpen; }
 bool ModsUi_LookPanelAvailable(void) {
@@ -680,13 +687,33 @@ void ModsUi_LookPanelDraw(void) {
             if (chainChanged) {
                 BtlObj_DebugChainSettings(sChainAStrength, sChainBStrength);
             }
-            if (ImGui::Button("Reset chain controls")) {
+            if (ImGui::Button("Reset chain strengths")) {
                 sChainAStrength = 100;
                 sChainBStrength = 100;
                 BtlObj_DebugChainSettings(100, 100);
             }
-            ImGui::TextDisabled("100 = original model physics. 0 suppresses secondary response; 200 doubles its influence.");
-            ImGui::TextDisabled("Global controls for model-defined chains; they do not identify hair, tails or capes separately.");
+            ImGui::SeparatorText("Shared chain tuning");
+            bool tuningChanged = false;
+            tuningChanged |= look_slider("Gravity", &sChainGravity, 0, 200);
+            tuningChanged |= look_slider("Stiffness / swing", &sChainStiffness, 0, 200);
+            tuningChanged |= look_slider("Damping", &sChainDamping, 0, 200);
+            tuningChanged |= look_slider("Inertia", &sChainInertia, 0, 200);
+            tuningChanged |= look_slider("Follow", &sChainFollow, 0, 200);
+            tuningChanged |= look_slider("Angular limits", &sChainAngleLimit, 0, 200);
+            if (tuningChanged) {
+                BtlObj_DebugChainTuning(sChainGravity, sChainStiffness, sChainDamping,
+                                        sChainInertia, sChainFollow, sChainAngleLimit);
+            }
+            if (ImGui::Button("Reset all physics controls")) {
+                sChainAStrength = sChainBStrength = 100;
+                sChainGravity = sChainStiffness = sChainDamping = 100;
+                sChainInertia = sChainFollow = sChainAngleLimit = 100;
+                BtlObj_DebugChainSettings(100, 100);
+                BtlObj_DebugChainTuning(100, 100, 100, 100, 100, 100);
+            }
+            ImGui::TextDisabled("100 = original. 0 disables the selected contribution; 200 doubles it.");
+            ImGui::TextDisabled("Gravity, stiffness/swing and angular limits affect A and B. Damping, inertia and follow affect type A only.");
+            ImGui::TextDisabled("Global model-chain controls; hair, tails and capes are not identified separately.");
             ImGui::EndTabItem();
         }
         if (ImGui::BeginTabItem("DIAGNÓSTICO ANIME")) {
