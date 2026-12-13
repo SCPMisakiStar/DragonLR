@@ -49,6 +49,20 @@ extern s32 BtlStage_GetLightDir(Vec4 *out);
 /* Written by BtlObj_InitChains (0.1, 0, 0, 0); no reader found. */
 extern Vec4 D_003337D0;
 
+/* Live global strength controls for the two secondary-motion chain types.
+ * The render thread writes these; the battle thread reads them once per link. */
+static volatile s32 sChainADebugStrength = 100;
+static volatile s32 sChainBDebugStrength = 100;
+
+void BtlObj_DebugChainSettings(s32 typeA, s32 typeB) {
+    if (typeA < 0) typeA = 0;
+    if (typeA > 200) typeA = 200;
+    if (typeB < 0) typeB = 0;
+    if (typeB > 200) typeB = 200;
+    __atomic_store_n(&sChainADebugStrength, typeA, __ATOMIC_RELAXED);
+    __atomic_store_n(&sChainBDebugStrength, typeB, __ATOMIC_RELAXED);
+}
+
 #define Q_IDENT(q) ((q)->x = 0.0f, (q)->y = 0.0f, (q)->z = 0.0f, (q)->w = 1.0f)
 
 /* Lets the push and the sway die away (x 0.85), except on a frame that added to them. */
@@ -184,6 +198,7 @@ void BObjChainB_Step(BObj *obj, BObjLink *link, Mtx44 *parent, Mtx44 *out) {
     f32 limB;
     f32 rate;
     f32 half;
+    f32 chainStrength;
 
     scale = 1.0f;
     mult = 1.0f;
@@ -306,6 +321,8 @@ void BObjChainB_Step(BObj *obj, BObjLink *link, Mtx44 *parent, Mtx44 *out) {
     pull.w = 0.0f;
     pull.y += gravity;
     Mtx_MulVec4(&pull, &inv, &pull);
+    chainStrength = (f32)__atomic_load_n(&sChainBDebugStrength, __ATOMIC_RELAXED) * 0.01f;
+    Vec4_Scale(&pull, &pull, chainStrength);
     t = Vec3_Length(&pull) * 0.2f;
     if (t < 0.1f) {
         t = 0.1f;
@@ -529,6 +546,7 @@ void BObjChainA_Step(BObj *obj, BObjLink *link, Mtx44 *parent, Mtx44 *out) {
     f32 eps;
     f32 rate;
     f32 half;
+    f32 chainStrength;
     s32 slot;
     s32 id;
 
@@ -669,6 +687,9 @@ void BObjChainA_Step(BObj *obj, BObjLink *link, Mtx44 *parent, Mtx44 *out) {
     pull.w = 0.0f;
     pull.y += gravity;
     Mtx_MulVec4(&pull, &inv, &pull);
+    chainStrength = (f32)__atomic_load_n(&sChainADebugStrength, __ATOMIC_RELAXED) * 0.01f;
+    Vec4_Scale(&pull, &pull, chainStrength);
+    rest *= chainStrength;
     Vec4_Scale(&tmp, &axis, rest);
     Vec4_Add(&pull, &pull, &tmp);
     len = Vec3_Length(&pull);
