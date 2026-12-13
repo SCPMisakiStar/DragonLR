@@ -3051,7 +3051,7 @@ static void vk_frame_end(void) {
                          (double)presentFlushNs / 1e6, (double)swapchainAcquireNs / 1e6,
                         (double)(sEndT[4] - sEndT[3]) / 1e6, (double)(sEndT[5] - sEndT[4]) / 1e6, gDrawImgMade, (double)gDrawImgNs / 1e6, gDrawImgPooled, gDrawImgFreed,
                         (unsigned)(gDrawUpBytes / 1024));
-                fprintf(stderr, "draw-vu: frame %u: VU0 draw_state %.2f ms (of VU programs %.2f ms); %u state calls, %u merged, %u strip merge candidates, %u same-state/different-uniform; %u total draws, %u indices, %u uniform blocks\\n",
+                fprintf(stderr, "draw-vu: frame %u: VU0 draw_state %.2f ms (of VU programs %.2f ms); %u state calls, %u merged, %u strip merge candidates, %u same-state/different-uniform; %u total draws, %u indices, %u uniform blocks\n",
                         gGsFrame, (double)gDrawVuStateNs / 1e6, (double)gDrawVuNs / 1e6, gDrawVuStateCalls, gDrawVuStateSame, gDrawVuStripMergeCandidates, gDrawVuSameStateDifferentUniform, gsDrawCount, gsVuIdxCount, gsVuUniCount);
                 fprintf(stderr, "upload-detail: frame %u items %d bytes %u KB; acquire %.2f ms, begin %.2f, geom-map %.2f, geom-memcpy %.2f, geom-unmap %.2f, geom-enqueue %.2f, geom-total %.2f, transfer-create %.2f, map %.2f, memcpy %.2f, enqueue %.2f, unmap %.2f, framebuffer %.2f, end-copy %.2f ms\n",
                         gGsFrame, uploadItems, uploadBytes / 1024,
