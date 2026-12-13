@@ -94,11 +94,16 @@ static void BtlInput_HandleModernTransformSelector(BtlInputChr *chr, u32 rawHeld
         return;
     }
     r3Held = (rawHeld & PAD_R3) != 0;
-    sTransformSelectorBlockR3[pad] = r3Held || sTransformSelectorOpen[pad];
+    if (!r3Held) {
+        sTransformSelectorBlockR3[pad] = sTransformSelectorOpen[pad];
+    } else if (sTransformSelectorOpen[pad]) {
+        sTransformSelectorBlockR3[pad] = 1;
+    }
 
     if (!Port_GameplayModern() || chr->injectOn || BattleReplay_IsActive() || BtlChars_IsTimeStopped() ||
         BtlChar_TestFlag(chr, 0x136)) {
         sTransformSelectorOpen[pad] = 0;
+        sTransformSelectorBlockR3[pad] = 0;
         sTransformSelectorSelection[pad] = -1;
         sTransformR3WasHeld[pad] = r3Held;
         return;
@@ -111,13 +116,16 @@ static void BtlInput_HandleModernTransformSelector(BtlInputChr *chr, u32 rawHeld
     sTransformR3WasHeld[pad] = r3Held;
     panelWasOpen = sTransformSelectorOpen[pad];
     if (r3Pressed) {
-        if (sTransformSelectorOpen[pad]) {
+        s32 wasOpen = sTransformSelectorOpen[pad];
+        if (wasOpen) {
             sTransformSelectorOpen[pad] = 0;
         } else if (BtlParam_CountSlots(chr) > 0) {
             sTransformSelectorOpen[pad] = 1;
         }
         sTransformSelectorSelection[pad] = -1;
-        sTransformSelectorBlockR3[pad] = 1;
+        if (wasOpen || sTransformSelectorOpen[pad]) {
+            sTransformSelectorBlockR3[pad] = 1;
+        }
     }
 
     if (sTransformSelectorOpen[pad] || panelWasOpen) {
@@ -152,7 +160,7 @@ static void BtlInput_HandleModernTransformSelector(BtlInputChr *chr, u32 rawHeld
         *buttons &= ~selectorMask;
         *prevButtons &= ~selectorMask;
         sTransformSelectorBlockR3[pad] = 1;
-    } else if (r3Pressed) {
+    } else if (r3Pressed && sTransformSelectorBlockR3[pad]) {
         *buttons &= ~BTLB_R3;
         *prevButtons &= ~BTLB_R3;
     }
