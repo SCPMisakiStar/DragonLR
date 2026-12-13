@@ -636,7 +636,7 @@ void ModernHud_Draw(void) {
         sFullSince[0] = sFullSince[1] = -1.0;
     }
     draw_team_selector(s.dl, *drawState, c0.x, c0.y, (float)gUiPresentW, u, Port_HudSwap() != 0);
-    draw_transform_selector(s.dl, *drawState, c0.x, c0.y, (float)gUiPresentW, (float)gUiPresentH, u, Port_HudSwap() != 0);
+    draw_transform_selector(s.dl, *drawState, c0.x, c0.y, (float)gUiPresentW, u, Port_HudSwap() != 0);
     s.dl->PopClipRect();
 }
 
