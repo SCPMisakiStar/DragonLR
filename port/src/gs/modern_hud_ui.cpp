@@ -467,6 +467,26 @@ static void transform_slot(ImDrawList *dl, const FpTransform *form, ImVec2 cente
     // The cyan edge sits above the portrait/empty mark, matching the continuous selector frame.
     dl->AddCircle(mc, radius, IM_COL32(105, 190, 255, 245), 64, 1.8f * u);
     dl->AddCircle(mc, radius - 2.2f * u, IM_COL32(25, 105, 220, 180), 64, 1.0f * u);
+
+    // Required Blast stocks: place the number on the lower-left radial area, as in Sparking Zero.
+    // Both native transform and fusion costs are stored in units of 100000 per stock.
+    if (form != NULL && form->present) {
+        char costText[12];
+        const int stocks = form->cost / 100000;
+        snprintf(costText, sizeof(costText), "%d", stocks);
+        const float fontSize = radius * 0.48f;
+        const ImVec2 textSize = ImGui::GetFont()->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, costText);
+        const ImVec2 at(mc.x - radius * 0.68f - textSize.x * 0.5f,
+                        mc.y + radius * 0.68f - textSize.y * 0.5f);
+        // Dark outline keeps the white stock count legible over bright portraits.
+        for (int d = 0; d < 8; d++) {
+            const float angle = (float)d * 0.785398163f;
+            dl->AddText(ImGui::GetFont(), fontSize,
+                        ImVec2(at.x + cosf(angle) * 1.5f * u, at.y + sinf(angle) * 1.5f * u),
+                        IM_COL32(3, 8, 20, 245), costText);
+        }
+        dl->AddText(ImGui::GetFont(), fontSize, at, IM_COL32(245, 250, 255, 255), costText);
+    }
 }
 
 static void draw_team_selector(ImDrawList *dl, const FpState &state, float x, float y, float w, float u, bool swap) {
