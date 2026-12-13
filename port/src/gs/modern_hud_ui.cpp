@@ -481,7 +481,7 @@ static void draw_transform_selector(ImDrawList *dl, const FpState &state, float 
         ImSink sink = {dl, font, &state, 0.0f, 0.0f};
         char title[64];
         if (side.transformCount == 1) {
-            snprintf(title, sizeof(title), "TRANSFORMACION - CUALQUIER BOTON");
+            snprintf(title, sizeof(title), "UNICA - CUALQUIER BOTON");
         } else {
             snprintf(title, sizeof(title), "TRANSFORMACIONES - P%d", viewSide + 1);
         }
