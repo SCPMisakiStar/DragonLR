@@ -67,6 +67,7 @@ extern int Port_FilePath(int ptid, int flid, const char *fname, char *out, int s
    index), parsed as BtlText_FindEntry does but without its shared state (the menu's script pointer). */
 extern int BtlAct_GetCurrent(void GAME_PTR chr);
 extern int BtlAct_CanTransform(void GAME_PTR chr, unsigned index, int needBlast, int needAllowed);
+extern int BtlMember_HasBlast(void GAME_PTR chr, int amount);
 extern int BtlParam_GetUnkAC(void GAME_PTR chr);
 extern int BtlParam_GetSlotId(void GAME_PTR chr, int index);
 extern int BtlParam_GetSlotCost(void GAME_PTR chr, int index);
@@ -201,7 +202,7 @@ static void read_transforms(FpSide *s, uint8_t GAME_PTR chr) {
         t->kind = BtlParam_GetSlotA4(chr, i);
         /* Match the original input path: flag 0x10F bypasses form.allowed. */
         t->usable = BtlAct_CanTransform(chr, (unsigned)i, 0, !bypassAllowed) != 0;
-        t->affordable = s->blast >= t->cost;
+        t->affordable = BtlMember_HasBlast(chr, t->cost) != 0;
         t->selectable = BtlAct_CanTransform(chr, (unsigned)i, 1, !bypassAllowed) != 0;
     }
 }
