@@ -187,7 +187,9 @@ static void transform_portrait_path(int side, int slot, int chara, int costume, 
         sTransformPath[side][slot][0] = '\0';
         if (chara >= 0 && chara < CHARA_MAX) {
             id = FACE_FILE + chara;
-            Port_FilePath(1, id - 1, NULL, sTransformPath[side][slot], FP_PATH);
+            if (!Port_FilePath(1, id - 1, NULL, sTransformPath[side][slot], FP_PATH)) {
+                sTransformPath[side][slot][0] = '\0';
+            }
         }
     }
     memcpy(out, sTransformPath[side][slot], FP_PATH);
