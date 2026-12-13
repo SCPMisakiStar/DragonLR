@@ -52,6 +52,103 @@ extern s32 BtlChar_TestFlag(BtlInputChr *chr, s32 bit);
  */
 static s32 sModernPanelSession[2];
 
+#ifdef PORT
+/* Sparking Zero transformation selector: independent state for each physical pad. */
+static s32 sTransformSelectorOpen[2];
+static s32 sTransformSelectorBlockR3[2];
+static s32 sTransformSelectorSelection[2] = { -1, -1 };
+static s32 sTransformR3WasHeld[2];
+
+extern s32 BtlAct_CanTransform(void *chr, u32 index, s32 needBlast, s32 needAllowed);
+extern s32 BtlParam_CountSlots(void *chr);
+extern s32 BtlParam_GetUnkAC(void *chr);
+
+s32 Port_TransformSelectorOpen(s32 pad) {
+    return pad >= 0 && pad < 2 ? sTransformSelectorOpen[pad] : 0;
+}
+
+s32 Port_TransformSelectorTakeSelection(s32 pad) {
+    s32 selected;
+    if (pad < 0 || pad >= 2) {
+        return -1;
+    }
+    selected = sTransformSelectorSelection[pad];
+    sTransformSelectorSelection[pad] = -1;
+    return selected;
+}
+
+static s32 BtlInput_TransformSelectorBlocksR3(BtlInputChr *chr) {
+    s32 pad = chr->pad;
+    return pad >= 0 && pad < 2 ? sTransformSelectorBlockR3[pad] : 0;
+}
+
+/* R3 toggles the panel. Triangle = slot 0, Circle = 1, Cross = 2, Square = 3. */
+static void BtlInput_HandleModernTransformSelector(BtlInputChr *chr, u32 rawHeld, u32 *buttons, u32 *prevButtons) {
+    s32 pad = chr->pad;
+    s32 r3Held, r3Pressed, selected = -1, i;
+    u32 physicalPressed, selectorMask;
+
+    if (pad < 0 || pad >= 2) {
+        return;
+    }
+    r3Held = (rawHeld & PAD_R3) != 0;
+    sTransformSelectorBlockR3[pad] = 0;
+
+    if (!Port_GameplayModern() || chr->injectOn || BattleReplay_IsActive() || BtlChars_IsTimeStopped() ||
+        BtlChar_TestFlag(chr, 0x136) || !(BtlChar_TestFlag(chr, 2) || BtlChar_TestFlag(chr, 3))) {
+        sTransformSelectorOpen[pad] = 0;
+        sTransformSelectorSelection[pad] = -1;
+        sTransformR3WasHeld[pad] = r3Held;
+        return;
+    }
+
+    r3Pressed = r3Held && !sTransformR3WasHeld[pad];
+    sTransformR3WasHeld[pad] = r3Held;
+    if (r3Pressed) {
+        sTransformSelectorOpen[pad] = !sTransformSelectorOpen[pad];
+        sTransformSelectorSelection[pad] = -1;
+        sTransformSelectorBlockR3[pad] = 1;
+    }
+
+    if (sTransformSelectorOpen[pad]) {
+        physicalPressed = *buttons & ~*prevButtons;
+        if (physicalPressed & BTLB_TRIANGLE) selected = 0;
+        else if (physicalPressed & BTLB_CIRCLE) selected = 1;
+        else if (physicalPressed & BTLB_CROSS) selected = 2;
+        else if (physicalPressed & BTLB_SQUARE) selected = 3;
+
+        if (selected >= 0) {
+            s32 count = BtlParam_CountSlots(chr);
+            s32 index = selected;
+            s32 def = BtlParam_GetUnkAC(chr);
+            if (count == 1 && def >= 0) {
+                index = def;
+            }
+            if (BtlAct_CanTransform(chr, (u32)index, 1, !BtlChar_TestFlag(chr, 0x10F))) {
+                sTransformSelectorSelection[pad] = index;
+                sTransformSelectorOpen[pad] = 0;
+            }
+        }
+
+        selectorMask = BTLB_R3 | BTLB_GUARD | BTLB_DASH | BTLB_BLAST | BTLB_RUSH |
+                       BTLB_ASCEND | BTLB_DESCEND | BTLB_LOCKON | BTLB_ANY_FACE | BTLB_BLAST2 |
+                       BTLB_ASCEND_TAP2 | BTLB_DESCEND_TAP2 |
+                       BTLB_CIRCLE | BTLB_CROSS | BTLB_TRIANGLE | BTLB_SQUARE;
+        for (i = 0; i < BTL_BUTTON_BITS; i++) {
+            if (chr->input.mask[i] & PAD_R3) {
+                selectorMask |= 1u << i;
+            }
+        }
+        *buttons &= ~selectorMask;
+        *prevButtons &= ~selectorMask;
+        sTransformSelectorBlockR3[pad] = 1;
+    } else if (r3Pressed) {
+        *buttons &= ~BTLB_R3;
+        *prevButtons &= ~BTLB_R3;
+    }
+}
+#endif
+
 /* Update the session from raw sampled buttons, before battle input filters run. */
 static void BtlInput_UpdateModernPanelSession(BtlInputChr *chr, u32 held) {
 #ifdef PORT
@@ -709,6 +806,7 @@ void BtlInput_BuildRecord(BtlInputChr *chr) {
             }
             BtlInput_HandleClassicTeamSelector(chr, raw->rawHeld, &buttons, &prevButtons);
             BtlInput_HandleModernTeamSelector(chr, raw->rawHeld, &buttons, &prevButtons);
+            BtlInput_HandleModernTransformSelector(chr, raw->rawHeld, &buttons, &prevButtons);
             commands = BtlInput_BuildCommands(chr, buttons, prevButtons);
 #else
             commands = BtlInput_BuildCommands(chr, buttons, prevButtons);
@@ -1119,6 +1217,15 @@ s32 BtlInput_TestAction(BtlInputChr *chr, s32 id, s32 want) {
     s32 modernPanel = BtlInput_IsModernPanelInput(
         chr, BtlInput_IsHeld(chr, BTLB_LOCKON) ? BTLB_LOCKON : 0);
 
+#ifdef PORT
+    if (Port_GameplayModern() && BtlInput_TransformSelectorBlocksR3(chr)) {
+        switch (id) {
+        case 1: case 3: case 6:
+        case 99: case 100: case 101: case 102: case 103: case 104: case 105: case 106:
+            return invert;
+        }
+    }
+#endif
     BtlInput_SetFrameBit(chr, id, want);
     /*
      * While the modern skill panel is held, prevent the mapped buttons from
