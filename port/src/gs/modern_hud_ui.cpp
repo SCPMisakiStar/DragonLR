@@ -437,9 +437,11 @@ static void transform_slot(ImDrawList *dl, const FpTransform *form, ImVec2 cente
     const float radius = kDiaMaskHalf * s;
 
     const float pulse = 0.5f + 0.5f * sinf((float)(ImGui::GetTime() * 5.0265482));
-    for (int layer = 8; layer >= 1; layer--) {
-        dl->AddCircle(mc, radius + (0.018f + 0.012f * pulse) * (float)layer * u,
-                      IM_COL32(45, 135, 255, (int)(18.0f + 16.0f * pulse)), 64, 1.4f * u);
+    // A broader blue aura, inspired by the gold shimmer used by the teammate selector.
+    for (int layer = 12; layer >= 1; layer--) {
+        const float grow = 1.0f + (0.012f + 0.010f * pulse) * (float)layer;
+        dl->AddCircle(mc, radius * grow,
+                      IM_COL32(35, 135, 255, (int)(13.0f + 18.0f * pulse)), 64, (2.2f + 0.35f * pulse) * u);
     }
     dl->AddCircleFilled(mc, radius, IM_COL32(3, 5, 9, 250), 64);
 
@@ -464,9 +466,9 @@ static void transform_slot(ImDrawList *dl, const FpTransform *form, ImVec2 cente
                     ImVec2(mc.x + radius * 0.53f, mc.y + radius * 0.53f),
                     IM_COL32(116, 124, 137, 235), radius * 0.22f);
     }
-    // The cyan edge sits above the portrait/empty mark, matching the continuous selector frame.
-    dl->AddCircle(mc, radius, IM_COL32(105, 190, 255, 245), 64, 1.8f * u);
-    dl->AddCircle(mc, radius - 2.2f * u, IM_COL32(25, 105, 220, 180), 64, 1.0f * u);
+    // Bright, clearly visible blue frame around every slot; keep the portrait dimensions unchanged.
+    dl->AddCircle(mc, radius, IM_COL32(105, 195, 255, 255), 64, 3.2f * u);
+    dl->AddCircle(mc, radius - 2.8f * u, IM_COL32(30, 125, 245, 225), 64, 1.8f * u);
 
     // Required Blast stocks: place the number on the lower-left radial area, as in Sparking Zero.
     // Both native transform and fusion costs are stored in units of 100000 per stock.
@@ -542,8 +544,8 @@ static void draw_transform_selector(ImDrawList *dl, const FpState &state, float 
         // The links stop before each portrait so the faces and empty-slot marks remain unobstructed.
         const float s = 2.0f * kSelHalf * u / kDiaSilW;
         const float radius = kDiaMaskHalf * s;
-        const ImU32 glow = IM_COL32(20, 105, 255, 42);
-        const ImU32 core = IM_COL32(35, 135, 255, 105);
+        const ImU32 glow = IM_COL32(15, 105, 255, 78);
+        const ImU32 core = IM_COL32(30, 135, 255, 150);
         for (int slot = 0; slot < 4; slot++) {
             const float dx = positions[slot].x - cx, dy = positions[slot].y - cy;
             const float len = sqrtf(dx * dx + dy * dy);
@@ -551,9 +553,10 @@ static void draw_transform_selector(ImDrawList *dl, const FpState &state, float 
                 const float nx = dx / len, ny = dy / len;
                 const ImVec2 a(cx + nx * 13.0f * u, cy + ny * 13.0f * u);
                 const ImVec2 b(cx + nx * (len - radius * 0.78f), cy + ny * (len - radius * 0.78f));
-                dl->AddLine(a, b, glow, 29.0f * u);
-                dl->AddLine(a, b, core, 17.0f * u);
-                dl->AddLine(a, b, IM_COL32(95, 190, 255, 95), 3.0f * u);
+                // Wider translucent blue arms flow into the circles, forming one continuous panel.
+                dl->AddLine(a, b, glow, 48.0f * u);
+                dl->AddLine(a, b, core, 32.0f * u);
+                dl->AddLine(a, b, IM_COL32(95, 190, 255, 145), 4.0f * u);
             }
         }
         // Soft blue hub: it joins the four arms into one panel-like shape.
