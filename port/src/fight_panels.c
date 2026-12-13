@@ -82,6 +82,7 @@ extern int Port_GameplayModernControls(void);
 extern int Port_GameplayClassicControls(void);
 extern int Port_ClassicTeamSelectorOpen(int pad);
 extern int Port_ModernTeamSelectorOpen(int pad); /* battle input: physical L1 + R2 chord */
+extern int Port_TransformSelectorOpen(int pad); /* battle input: R3 transformation panel */
 extern int BtlSuper_GetKiCost(void GAME_PTR chr, int slot);
 extern int BtlSkill_GetBlastCost(void GAME_PTR chr, int slot);
 extern void GAME_PTR BtlChar_GetObj(void GAME_PTR chr);
@@ -225,6 +226,7 @@ static void read_side(FpState *st, int side) {
     /* Keep the existing modern selector visible, and add the classic L1 + R1 panel chord. */
     s->selectorOpen = Port_ModernTeamSelectorOpen(rd(chr, CHR_PAD)) ||
                       (Port_GameplayClassicControls() && Port_ClassicTeamSelectorOpen(rd(chr, CHR_PAD)));
+    s->transformSelectorOpen = Port_TransformSelectorOpen(rd(chr, CHR_PAD));
     if (s->count < 1 || s->count > FP_MEMBERS || s->active < 0 || s->active >= s->count) {
         return;
     }
