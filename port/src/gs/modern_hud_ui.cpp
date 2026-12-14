@@ -103,7 +103,7 @@ void ModernHud_FontWarm(void) {
             }
             sModernHudFont = ImGui::GetIO().Fonts->AddFontFromFileTTF(path, 48.0f);
             if (sModernHudFont != NULL) {
-                fprintf(stderr, "bt3: Modern HUD font: Anton loaded from %s\\n", path);
+                fprintf(stderr, "bt3: Modern HUD font: Anton loaded from %s\n", path);
             }
             break;
         }
