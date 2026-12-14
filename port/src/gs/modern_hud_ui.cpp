@@ -91,16 +91,23 @@ static ImFont *game_font(void) {
 // Called by ui.cpp between two frames, before ImGui::NewFrame (the atlas is not locked there): loads Anton
 // independently of the game's menu/panel fonts, then bakes the sizes used by the Modern HUD.
 void ModernHud_FontWarm(void) {
-    if (!sModernHudFontAttempted) {
-        sModernHudFontAttempted = true;
+    // Retry until Anton is actually added to ImGui's atlas. The font catalog can still be
+    // initializing on the first frames; a failed first lookup must not permanently disable it.
+    if (sModernHudFont == NULL) {
         char path[1400];
-        for (int choice = 1; choice < MenuText_FontCount(); choice++) {
+        const int count = MenuText_FontCount();
+        for (int choice = 1; choice < count; choice++) {
             const char *name = MenuText_FontName(choice);
-            if (name != NULL && strcmp(name, "Anton") == 0 &&
-                MenuText_FontFile(choice, path, sizeof(path))) {
-                sModernHudFont = ImGui::GetIO().Fonts->AddFontFromFileTTF(path, 48.0f);
-                break;
+            if (name == NULL || strcmp(name, "Anton") != 0 ||
+                !MenuText_FontFile(choice, path, sizeof(path))) {
+                continue;
             }
+            sModernHudFont = ImGui::GetIO().Fonts->AddFontFromFileTTF(path, 48.0f);
+            if (sModernHudFont != NULL) {
+                sModernHudFontAttempted = true;
+                fprintf(stderr, "bt3: Modern HUD font: Anton loaded from %s\\n", path);
+            }
+            break;
         }
     }
     ImFont *f = game_font();
@@ -450,6 +457,27 @@ static void team_slot(ImDrawList *dl, const FpSide &side, int memberIndex, ImVec
 }
 
 
+// The transformation portraits reuse the switch panel's breathing, layered edge treatment, recoloured blue.
+static void blue_circle_edge_glow(ImDrawList *dl, ImVec2 center, float radius, double now, float u) {
+    const float pulse = 0.5f + 0.5f * sinf((float)(now * 5.0265482));
+    ImVec2 shape[64], expanded[64];
+    for (int i = 0; i < 64; i++) {
+        const float a = (float)i * 6.283185307f / 64.0f;
+        shape[i] = ImVec2(center.x + cosf(a) * radius, center.y + sinf(a) * radius);
+    }
+    for (int layer = 12; layer >= 1; layer--) {
+        const float grow = 1.0f + (0.018f + 0.012f * pulse) * (float)layer;
+        for (int i = 0; i < 64; i++) {
+            expanded[i] = ImVec2(center.x + (shape[i].x - center.x) * grow,
+                                  center.y + (shape[i].y - center.y) * grow);
+        }
+        const int alpha = (int)(5.0f + 2.0f * pulse + (float)(13 - layer) * 0.55f);
+        dl->AddConvexPolyFilled(expanded, 64, IM_COL32(20, 105 + layer * 5, 255, alpha));
+    }
+    dl->AddPolyline(shape, 64, IM_COL32(75, 170, 255, (int)(145.0f + 70.0f * pulse)),
+                    ImDrawFlags_Closed, 1.25f * u);
+}
+
 // One Sparking Zero-style transformation slot: independent circular portrait or unavailable marker.
 static void transform_slot(ImDrawList *dl, const FpTransform *form, ImVec2 center, float u, bool flip) {
     const float s = 2.0f * kSelHalf * u / kDiaSilW;
@@ -458,8 +486,10 @@ static void transform_slot(ImDrawList *dl, const FpTransform *form, ImVec2 cente
     const float radius = kDiaMaskHalf * s;
     const bool available = form != NULL && form->present && form->path[0] != '\0';
 
-    // Each option is a separate dark circular token. Available forms use the game's blue selection rim;
-    // unavailable positions use a muted grey prohibition symbol.
+    // The breathing blue edge is drawn behind the dark circular token, matching the switch panel's shimmer.
+    if (available) {
+        blue_circle_edge_glow(dl, mc, radius + 1.5f * u, ImGui::GetTime(), u);
+    }
     dl->AddCircleFilled(mc, radius + 2.0f * u, IM_COL32(3, 7, 17, 245), 64);
     if (available) {
         const float pulse = 0.5f + 0.5f * sinf((float)(ImGui::GetTime() * 4.0));
@@ -501,7 +531,7 @@ static void draw_transform_selector(ImDrawList *dl, const FpState &state, float 
         // Sparking Zero's compact four-position cross: portrait tokens sit close around a small button-prompt cluster.
         const float cx = viewSide == 0 ? x + kSelX * u : x + w - kSelX * u;
         const float cy = y + kSelY * u;
-        const float spread = 56.0f * u;
+        const float spread = kSelSpread * u;
         const ImVec2 positions[4] = {
             ImVec2(cx, cy - spread), ImVec2(cx + spread, cy),
             ImVec2(cx, cy + spread), ImVec2(cx - spread, cy)
