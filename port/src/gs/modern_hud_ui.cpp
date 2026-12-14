@@ -63,7 +63,6 @@ using namespace hudart;
 static const float kBases[] = {16.0f, 24.0f, 32.0f, 48.0f, 64.0f, 96.0f, 128.0f};
 static bool sWarm;
 static ImFont *sModernHudFont;
-static bool sModernHudFontAttempted;
 
 // Gameplay modern owns the Modern HUD; the remaining settings only customize its appearance: opacity (30..100), timer (1),
 // modern_hud_combo (1), modern_hud_portraits (1).
@@ -104,7 +103,6 @@ void ModernHud_FontWarm(void) {
             }
             sModernHudFont = ImGui::GetIO().Fonts->AddFontFromFileTTF(path, 48.0f);
             if (sModernHudFont != NULL) {
-                sModernHudFontAttempted = true;
                 fprintf(stderr, "bt3: Modern HUD font: Anton loaded from %s\\n", path);
             }
             break;
