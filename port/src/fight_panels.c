@@ -418,7 +418,8 @@ void PortPanels_GameTick(void) {
         read_side(&st, 1);
         st.battle = st.side[0].found && st.side[1].found;
         h = gHud;
-        st.gauges = st.battle && h != NULL && (h->flags & HUD_SHOW_GAUGES) != 0;
+        // The original HUD draws captions only in mode 7, regardless of stale show flags.
+        st.gauges = st.battle && st.mode != 7 && h != NULL && (h->flags & HUD_SHOW_GAUGES) != 0;
     }
     if (!st.battle) {
         memset(sPathKey, 0, sizeof(sPathKey)); /* (a mod switched between fights is looked up again) */
