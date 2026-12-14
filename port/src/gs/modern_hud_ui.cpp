@@ -40,6 +40,9 @@ extern "C" void Port_SettingsWrite(void);
 extern "C" void Port_ModernHudChanged(void);               // fight_panels.c: the mask is worked out again at the next blank
 extern "C" const char *MenuTranslation_Text(const char *id); // gs/menu_translation.c: a label in the menus' language
 extern "C" const char *MenuTranslation_Locale(void);
+extern "C" int MenuText_FontCount(void);
+extern "C" const char *MenuText_FontName(int choice);
+extern "C" int MenuText_FontFile(int choice, char *out, int size);
 ImFont *Ui_FontBold(void);                                  // ui.cpp: the game's lettering (NULL: the window's own)
 SDL_GPUTexture *Ui_Texture(uint8_t *pix, uint32_t w, uint32_t h); // ui.cpp: a texture of the port's own, on either back end (takes the pixels over)
 bool FightPanels_Art(const char *path, int chara, int costume, SDL_GPUTexture **tex, float *hx, float *hy, float *hs, float *fx,
@@ -59,6 +62,8 @@ using namespace hudart;
 
 static const float kBases[] = {16.0f, 24.0f, 32.0f, 48.0f, 64.0f, 96.0f, 128.0f};
 static bool sWarm;
+static ImFont *sModernHudFont;
+static bool sModernHudFontAttempted;
 
 // Gameplay modern owns the Modern HUD; the remaining settings only customize its appearance: opacity (30..100), timer (1),
 // modern_hud_combo (1), modern_hud_portraits (1).
@@ -75,13 +80,29 @@ static void load(void) {
 }
 
 static ImFont *game_font(void) {
+    if (sModernHudFont != NULL) {
+        return sModernHudFont;
+    }
     ImFont *f = Ui_FontBold();
     ImGuiIO &io = ImGui::GetIO();
     return f != NULL ? f : (io.Fonts->Fonts.Size > 0 ? io.Fonts->Fonts[0] : NULL);
 }
 
-// Called by ui.cpp between two frames, before ImGui::NewFrame (the atlas is not locked there): bakes the sizes.
+// Called by ui.cpp between two frames, before ImGui::NewFrame (the atlas is not locked there): loads Anton
+// independently of the game's menu/panel fonts, then bakes the sizes used by the Modern HUD.
 void ModernHud_FontWarm(void) {
+    if (!sModernHudFontAttempted) {
+        sModernHudFontAttempted = true;
+        char path[1400];
+        for (int choice = 1; choice < MenuText_FontCount(); choice++) {
+            const char *name = MenuText_FontName(choice);
+            if (name != NULL && strcmp(name, "Anton") == 0 &&
+                MenuText_FontFile(choice, path, sizeof(path))) {
+                sModernHudFont = ImGui::GetIO().Fonts->AddFontFromFileTTF(path, 48.0f);
+                break;
+            }
+        }
+    }
     ImFont *f = game_font();
     sWarm = false;
     if (f == NULL) {
