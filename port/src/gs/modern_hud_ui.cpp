@@ -652,6 +652,7 @@ void ModernHud_Draw(void) {
     }
     // Use only the current fight snapshot. The original HUD does not retain combat elements in mode 7
     // or after the battle state has ended.
+    const FpState *drawState = &sSt;
     art_load();
     ImSink s;
     s.dl = ImGui::GetBackgroundDrawList();
