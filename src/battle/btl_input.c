@@ -67,6 +67,7 @@ static s32 sTransformR3Frames[2];
 static s32 sTransformR3HadDirection[2];
 
 extern s32 BtlAct_CanTransform(void *chr, u32 index, s32 needBlast, s32 needAllowed);
+extern s32 BtlAct_GetReturnTransformSlot(void *chr);
 extern s32 BtlAct_CanFuse(void *chr, s32 index, s32 needBlast, s32 needAllowed, s32 *partner);
 extern s32 BtlParam_CountSlots(void *chr);
 extern s32 BtlParam_GetUnkAC(void *chr);
@@ -110,7 +111,8 @@ static s32 BtlInput_HasFusion(BtlInputChr *chr) {
     return 0;
 }
 static s32 BtlInput_HasSelectorOptions(BtlInputChr *chr) {
-    return BtlParam_CountSlots(chr) > 0 || BtlInput_HasFusion(chr);
+    return BtlParam_CountSlots(chr) > 0 || BtlAct_GetReturnTransformSlot(chr) >= 0 ||
+           BtlInput_HasFusion(chr);
 }
 
 /* R3 toggles one shared selector. L1 or R1 swaps its contents between transformations and fusions. */
@@ -157,7 +159,7 @@ static void BtlInput_HandleModernTransformSelector(BtlInputChr *chr, u32 rawHeld
         } else if (!sTransformR3HadDirection[pad] && sTransformR3Frames[pad] <= 12 &&
                    BtlInput_HasSelectorOptions(chr)) {
             sTransformSelectorOpen[pad] = 1;
-            sTransformSelectorMode[pad] = BtlParam_CountSlots(chr) > 0 ? 0 : 1;
+            sTransformSelectorMode[pad] = (BtlParam_CountSlots(chr) > 0 || BtlAct_GetReturnTransformSlot(chr) >= 0) ? 0 : 1;
             sTransformSelectorSelection[pad] = -1; sFusionSelectorSelection[pad] = -1;
             sTransformSelectorBlockR3[pad] = 1;
         }
@@ -167,7 +169,7 @@ static void BtlInput_HandleModernTransformSelector(BtlInputChr *chr, u32 rawHeld
     if (sTransformSelectorOpen[pad] || panelWasOpen) {
         /* Do not switch to an empty tab: only allow the change when the other category exists. */
         if (shoulderPressed && (sTransformSelectorMode[pad] ?
-            BtlParam_CountSlots(chr) > 0 : BtlInput_HasFusion(chr))) {
+            (BtlParam_CountSlots(chr) > 0 || BtlAct_GetReturnTransformSlot(chr) >= 0) : BtlInput_HasFusion(chr))) {
             sTransformSelectorMode[pad] = !sTransformSelectorMode[pad];
         }
         for (i = 0; i < BTL_BUTTON_BITS; i++)
@@ -181,7 +183,7 @@ static void BtlInput_HandleModernTransformSelector(BtlInputChr *chr, u32 rawHeld
         if (selected >= 0) {
             if (!sTransformSelectorMode[pad]) {
                 s32 count = BtlParam_CountSlots(chr), index = selected, def = BtlParam_GetUnkAC(chr);
-                if (count == 1 && def >= 0) index = def;
+                if (count == 1 && def >= 0 && BtlParam_GetSlotId(chr, index) != 0xFF) index = def;
                 if (BtlAct_CanTransform(chr, (u32)index, 1, !BtlChar_TestFlag(chr, 0x10F))) {
                     sTransformSelectorSelection[pad] = index; sTransformSelectorOpen[pad] = 0;
                 }
