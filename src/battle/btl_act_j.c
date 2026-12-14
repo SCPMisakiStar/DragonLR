@@ -299,16 +299,27 @@ s32 BtlAct_CheckTransformInput(BtlActJChr *chr) {
 
 /* Fills the form-change request for transformation `index` and queues its action (0xEC..0xF0 by sequence). */
 s32 BtlAct_QueueTransform(BtlActJChr *chr, s32 index) {
+    s32 sourceChara = BtlMember_GetActive(chr)->chara;
     s32 chara = BtlParam_GetSlotId(chr, index);
+    s32 redirectSsj3ToSsj4 = (sourceChara == 0x06 && chara == 0x03);
     s32 cost = BtlParam_GetSlotCost(chr, index);
     s32 seq = BtlParam_GetSlotA0(chr, index);
     s32 kind = BtlParam_GetSlotA4(chr, index);
     s32 unk24 = BtlParam_GetSlotA8(chr, index);
     s32 action;
 
+    /*
+     * Goku (End) SSJ3: redirect the SSJ3 transformation target to Goku SSJ4,
+     * using costume 0 (costume 1). This is a runtime-only mapping; stock data
+     * and the ISO remain unchanged.
+     */
+    if (redirectSsj3ToSsj4) {
+        chara = 0x0A;
+    }
+
     chr->form.index = index;
     chr->form.chara = chara;
-    chr->form.costume = BtlMember_GetActive(chr)->costume;
+    chr->form.costume = redirectSsj3ToSsj4 ? 0 : BtlMember_GetActive(chr)->costume;
     chr->form.cost = cost;
     chr->form.partner = -1;
     chr->form.kind = kind;
