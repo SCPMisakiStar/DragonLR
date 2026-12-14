@@ -119,9 +119,202 @@ int Port_ModsCamCollide(int side) {
     return side >= 0 && side < 2 ? sCollide[side] : 0;
 }
 
+
+/* Native Remaster camera. This is a C translation of examples/mods/modern_camera/mod.lua.
+   It only changes the view copy; fighter state and the camera used by gameplay remain untouched. */
+extern int Port_Setting(const char *name, int def);
+extern int Port_GameplayModern(void);
+
+#define NC_CHR_ACTIVE 0x994
+#define NC_CHR_MEMBERS 0x9A4
+#define NC_MEMBER_SIZE 0xA4
+#define NC_MEMBER_GAUGE 0x40
+
+typedef struct NativeCameraState {
+    int have;
+    float clock, hp, foeHp;
+    float shake, shakeAmp, push, pushAmp;
+    float pos[3], rot[3], gamePos[3], gameYaw, roll;
+} NativeCameraState;
+
+static NativeCameraState sNativeCam[2];
+
+static float nc_clamp(float v, float lo, float hi) {
+    return v < lo ? lo : v > hi ? hi : v;
+}
+static float nc_wrap(float a) {
+    const float pi = 3.14159265358979323846f;
+    while (a > pi) a -= 2.0f * pi;
+    while (a < -pi) a += 2.0f * pi;
+    return a;
+}
+static float nc_len3(const float v[3]) {
+    return sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+}
+static void nc_rotation(const float r[3], float out[3][3]) {
+    const float sx = sinf(r[0]), cx = cosf(r[0]);
+    const float sz = sinf(r[2]), cz = cosf(r[2]);
+    const float sy = sinf(r[1]), cy = cosf(r[1]);
+    const float t[3][3] = {
+        {cz, -sz * cx, sz * sx},
+        {sz, cz * cx, -cz * sx},
+        {0.0f, sx, cx}
+    };
+    int i, j;
+    for (i = 0; i < 3; i++) {
+        out[i][0] = cy * t[i][0] + sy * t[i][2];
+        out[i][1] = t[i][1];
+        out[i][2] = -sy * t[i][0] + cy * t[i][2];
+    }
+    (void)j;
+}
+static void nc_view_dir(const float pos[3], const float rot[3], const float p[3], float out[3]) {
+    float m[3][3], d[3], len;
+    int j;
+    nc_rotation(rot, m);
+    for (j = 0; j < 3; j++) d[j] = p[j] - pos[j];
+    for (j = 0; j < 3; j++) out[j] = d[0] * m[0][j] + d[1] * m[1][j] + d[2] * m[2][j];
+    len = nc_len3(out);
+    if (len > 0.0f) for (j = 0; j < 3; j++) out[j] /= len;
+}
+static void nc_reaim(const float pos[3], float rot[3], const float p[3], float want) {
+    int i;
+    for (i = 0; i < 4; i++) {
+        float d0[3], d1[3], shifted[3] = {rot[0] + 0.002f, rot[1], rot[2]};
+        float slope;
+        nc_view_dir(pos, rot, p, d0);
+        nc_view_dir(pos, shifted, p, d1);
+        slope = (d1[1] - d0[1]) / 0.002f;
+        if (fabsf(slope) < 1.0e-4f) return;
+        rot[0] -= (d0[1] - want) / slope;
+    }
+}
+static float nc_wobble(float t, float seed) {
+    return sinf(t * 47.0f + seed) * 0.6f + sinf(t * 83.0f + seed * 2.3f) * 0.4f;
+}
+static float nc_hp(uint8_t GAME_PTR chr) {
+    int active;
+    uint8_t GAME_PTR member;
+    if (chr == NULL) return -1.0f;
+    active = *(int GAME_PTR)(chr + NC_CHR_ACTIVE);
+    if (active < 0 || active >= 5) return -1.0f;
+    member = chr + NC_CHR_MEMBERS + active * NC_MEMBER_SIZE;
+    return (float)*(int GAME_PTR)(member + NC_MEMBER_GAUGE);
+}
+static void nc_reset(NativeCameraState *s) {
+    memset(s, 0, sizeof(*s));
+}
+
+/* Returns 1 when it changed the camera pose. */
+static int native_camera_apply(ModsCam *cam, uint8_t GAME_PTR chr) {
+    NativeCameraState *s = &sNativeCam[cam->side];
+    uint8_t GAME_PTR foeChr = (uint8_t GAME_PTR)BtlChar_FindBySide(cam->side ^ 1);
+    const float hp = nc_hp(chr), foeHp = nc_hp(foeChr);
+    const int lag = nc_clamp((float)Port_Setting("remaster_cam_lag", 50), 0.0f, 100.0f);
+    const int tilt = nc_clamp((float)Port_Setting("remaster_cam_tilt", 50), 0.0f, 100.0f);
+    const int react = nc_clamp((float)Port_Setting("remaster_cam_react", 60), 0.0f, 100.0f);
+    const int distSet = nc_clamp((float)Port_Setting("remaster_cam_distance", 0), -50.0f, 50.0f);
+    const int heightSet = nc_clamp((float)Port_Setting("remaster_cam_height", 0), -50.0f, 50.0f);
+    const int zoom = nc_clamp((float)Port_Setting("remaster_cam_zoom", 100), 70.0f, 100.0f);
+    float pos[3], rot[3], target[3], d[3], want[3], wrot[3], before[3], dist, push = 0.0f, shake = 0.0f;
+    float yawRate, roll, k, kr, t, a, b, matrix[3][3], out[3], orot[3];
+    int i;
+
+    if (cam->cut) {
+        nc_reset(s);
+        return 0;
+    }
+    memcpy(pos, cam->pos, sizeof(pos));
+    memcpy(rot, cam->rot, sizeof(rot));
+    memcpy(target, cam->target, sizeof(target));
+    s->clock += 1.0f;
+
+    if (s->have && hp >= 0.0f && s->hp >= 0.0f && hp < s->hp) {
+        const float damage = s->hp - hp;
+        s->shake = 1.0f;
+        s->shakeAmp = fminf(1.0f, 0.35f + damage / 4000.0f);
+        s->push = 1.0f;
+        s->pushAmp = fminf(1.0f, 0.4f + damage / 5000.0f);
+    } else if (s->have && foeHp >= 0.0f && s->foeHp >= 0.0f && foeHp < s->foeHp) {
+        const float damage = s->foeHp - foeHp;
+        if (s->shake < 0.5f) {
+            s->shake = 1.0f;
+            s->shakeAmp = fminf(0.5f, 0.15f + damage / 8000.0f);
+        }
+        s->push = 1.0f;
+        s->pushAmp = fminf(0.6f, 0.25f + damage / 8000.0f);
+    }
+    s->hp = hp;
+    s->foeHp = foeHp;
+
+    for (i = 0; i < 3; i++) d[i] = pos[i] - target[i];
+    dist = nc_len3(d);
+    nc_view_dir(pos, rot, target, before);
+    memcpy(wrot, rot, sizeof(wrot));
+    {
+        const float scale = 1.0f + (float)distSet / 100.0f;
+        for (i = 0; i < 3; i++) want[i] = target[i] + d[i] * scale;
+        want[1] -= dist * ((float)heightSet / 100.0f) * 0.6f;
+        if (distSet != 0 || heightSet != 0) nc_reaim(want, wrot, target, before[1]);
+        rot[0] = wrot[0];
+    }
+
+    if (s->have) {
+        float jump[3];
+        for (i = 0; i < 3; i++) jump[i] = want[i] - s->gamePos[i];
+        if (nc_len3(jump) > dist * 0.9f + 1.0f || fabsf(nc_wrap(rot[1] - s->gameYaw)) > 0.9f) {
+            s->have = 0;
+        }
+    }
+    yawRate = s->have ? nc_wrap(rot[1] - s->gameYaw) : 0.0f;
+    memcpy(s->gamePos, want, sizeof(want));
+    s->gameYaw = rot[1];
+    roll = nc_clamp(-yawRate * 1.6f, -0.07f, 0.07f) * ((float)tilt / 50.0f);
+    s->roll += (roll - s->roll) * 0.12f;
+
+    if (!s->have) {
+        memcpy(s->pos, want, sizeof(want));
+        memcpy(s->rot, rot, sizeof(rot));
+        s->have = 1;
+    } else {
+        k = 1.0f - ((float)lag / 100.0f) * 0.82f;
+        kr = fminf(1.0f, k * 1.25f);
+        for (i = 0; i < 3; i++) {
+            s->pos[i] += (want[i] - s->pos[i]) * k;
+            s->rot[i] = nc_wrap(s->rot[i] + nc_wrap(rot[i] - s->rot[i]) * kr);
+        }
+    }
+
+    if (s->push > 0.0f) {
+        push = s->pushAmp * s->push * s->push * 0.08f * ((float)react / 60.0f);
+        s->push = fmaxf(0.0f, s->push - 1.0f / 8.0f);
+    }
+    if (s->shake > 0.0f) {
+        shake = s->shakeAmp * s->shake * ((float)react / 60.0f);
+        s->shake = fmaxf(0.0f, s->shake - 1.0f / 9.0f);
+    }
+    memcpy(orot, s->rot, sizeof(orot));
+    for (i = 0; i < 3; i++) out[i] = s->pos[i] + (target[i] - s->pos[i]) * push;
+    orot[2] = nc_wrap(orot[2] + s->roll);
+    if (shake > 0.0f) {
+        t = s->clock / 30.0f;
+        a = nc_wobble(t, 1.0f) * shake * dist * 0.012f;
+        b = nc_wobble(t, 4.0f) * shake * dist * 0.012f;
+        nc_rotation(orot, matrix);
+        for (i = 0; i < 3; i++) out[i] += matrix[i][0] * a + matrix[i][1] * b;
+        orot[2] = nc_wrap(orot[2] + nc_wobble(t, 7.0f) * shake * 0.012f);
+    }
+    memcpy(cam->pos, out, sizeof(out));
+    memcpy(cam->rot, orot, sizeof(orot));
+    cam->zoom = (float)zoom / 100.0f;
+    cam->collide = 1;
+    return 1;
+}
+
 void Port_ModsCamera(int side, int objId, int pos, int rot) {
     static int synctest = -1;
     uint8_t GAME_PTR chr;
+    int changed = 0;
 
     if (side >= 0 && side < 2) {
         sZoom[side] = 1000;
@@ -135,29 +328,35 @@ void Port_ModsCamera(int side, int objId, int pos, int rot) {
     }
     chr = (uint8_t GAME_PTR)BtlChar_FindByObjId(objId);
     if (chr == NULL) {
+        nc_reset(&sNativeCam[side]);
         return;
     }
+
     memset(&sCam, 0, sizeof(sCam));
     sCam.side = side;
-    /* the game's own camera work: cuts, fixed and frozen cameras (fighter flags 0xCC, 0xCD, 0xDC, 0xB8) */
     sCam.cut = ChrCam_IsCutActive(chr) || BtlChar_TestFlag(chr, 0xCC) || BtlChar_TestFlag(chr, 0xDC) ||
                BtlChar_TestFlag(chr, 0xB8) || BtlChar_TestFlag(chr, 0xCD);
+    rda(sCam.pos, (uint32_t)pos, 3);
+    rda(sCam.rot, (uint32_t)rot, 3);
+    rdf(sCam.target, chr, CHR_CAM_TARGET, 3);
+    sCam.zoom = 1.0f;
+    sCam.collide = 1;
 
-    /* Optional Lua camera mods run independently of gameplay camera effects. */
-    if (Mods_WantCamera()) {
-        rda(sCam.pos, (uint32_t)pos, 3);
-        rda(sCam.rot, (uint32_t)rot, 3);
-        rdf(sCam.target, chr, CHR_CAM_TARGET, 3);
-        sCam.zoom = 1.0f;
-        sCam.collide = 1;
-        sCamOut = 0;
-        Mods_Camera();
-        if (sCamOut) {
-            wra((uint32_t)pos, sCam.pos, 3);
-            wra((uint32_t)rot, sCam.rot, 3);
-            sZoom[side] = (int)(sCam.zoom * 1000.0f + 0.5f);
-            sCollide[side] = sCam.collide;
-        }
+    if (Port_GameplayModern()) {
+        changed = native_camera_apply(&sCam, chr);
+    } else {
+        nc_reset(&sNativeCam[side]);
     }
 
+    /* Optional Lua camera mods remain available and receive the native pose as their starting point. */
+    sCamOut = 0;
+    if (Mods_WantCamera()) {
+        Mods_Camera();
+    }
+    if (changed || sCamOut) {
+        wra((uint32_t)pos, sCam.pos, 3);
+        wra((uint32_t)rot, sCam.rot, 3);
+        sZoom[side] = (int)(sCam.zoom * 1000.0f + 0.5f);
+        sCollide[side] = sCam.collide;
+    }
 }
