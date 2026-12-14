@@ -194,20 +194,19 @@ s32 BtlAct_QueueComboFinish(BtlActJChr *chr) {
 }
 
 /*
- * Return slot for the Goku (End) base form. It is available only while the active SSJ4
- * carries the runtime origin tag set by the SSJ3-to-SSJ4 redirect.
+ * Synthetic slot for Goku (End) base. Offered from Goku (End) SSJ3 and from
+ * the SSJ4 reached through that exact route. Stock Goku GT SSJ4 is not tagged.
  */
 s32 BtlAct_GetReturnTransformSlot(BtlActJChr *chr) {
+    s32 activeChara = BtlMember_GetActive(chr)->chara;
+    s32 isEndSsj3 = activeChara == 0x06;
+    s32 isTaggedSsj4 = activeChara == 0x0A &&
+                       chr->form.unk30 == BTL_FORM_ORIGIN_GOKU_END_SSJ3;
     s32 i;
-    if (chr->form.unk30 != BTL_FORM_ORIGIN_GOKU_END_SSJ3 ||
-        BtlMember_GetActive(chr)->chara != 0x0A ||
-        !BattleSide_IsCharaUsable(chr->player, 0x06)) {
-        return -1;
-    }
+    if ((!isEndSsj3 && !isTaggedSsj4) ||
+        !BattleSide_IsCharaUsable(chr->player, 0x03)) return -1;
     for (i = 0; i < 4; i++) {
-        if (BtlParam_GetSlotId(chr, i) == 0xFF) {
-            return i;
-        }
+        if (BtlParam_GetSlotId(chr, i) == 0xFF) return i;
     }
     return -1;
 }
@@ -324,13 +323,13 @@ s32 BtlAct_CheckTransformInput(BtlActJChr *chr) {
 /* Fills the form-change request for transformation `index` and queues its action (0xEC..0xF0 by sequence). */
 s32 BtlAct_QueueTransform(BtlActJChr *chr, s32 index) {
     s32 sourceChara = BtlMember_GetActive(chr)->chara;
-    s32 returnToGokuEnd = BtlAct_GetReturnTransformSlot(chr) == index;
-    s32 chara = returnToGokuEnd ? 0x06 : BtlParam_GetSlotId(chr, index);
-    s32 redirectSsj3ToSsj4 = (sourceChara == 0x06 && chara == 0x03 && !returnToGokuEnd);
-    s32 cost = returnToGokuEnd ? 0 : BtlParam_GetSlotCost(chr, index);
-    s32 seq = returnToGokuEnd ? 0 : BtlParam_GetSlotA0(chr, index);
-    s32 kind = returnToGokuEnd ? 0 : BtlParam_GetSlotA4(chr, index);
-    s32 unk24 = returnToGokuEnd ? 0 : BtlParam_GetSlotA8(chr, index);
+    s32 returnToGokuEndBase = BtlAct_GetReturnTransformSlot(chr) == index;
+    s32 chara = returnToGokuEndBase ? 0x03 : BtlParam_GetSlotId(chr, index);
+    s32 redirectSsj3ToSsj4 = (sourceChara == 0x06 && chara == 0x03 && !returnToGokuEndBase);
+    s32 cost = returnToGokuEndBase ? 0 : BtlParam_GetSlotCost(chr, index);
+    s32 seq = returnToGokuEndBase ? 0 : BtlParam_GetSlotA0(chr, index);
+    s32 kind = returnToGokuEndBase ? 0 : BtlParam_GetSlotA4(chr, index);
+    s32 unk24 = returnToGokuEndBase ? 0 : BtlParam_GetSlotA8(chr, index);
     s32 action;
 
     /*
