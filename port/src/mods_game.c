@@ -14,6 +14,7 @@
  * Nothing here draws a game random number or writes anything but that view. This file's variables are not game
  * state (port/tools/make_state.py).
  */
+#include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
