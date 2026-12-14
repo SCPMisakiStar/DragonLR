@@ -435,7 +435,7 @@ static void transform_slot(ImDrawList *dl, const FpTransform *form, ImVec2 cente
     const Spr sp = {ImVec2(center.x - kDiaSilX * s, center.y - kDiaSilY * s), s};
     const ImVec2 mc = sp.P(kDiaMaskX, kDiaMaskY);
     const float radius = kDiaMaskHalf * s;
-    const bool available = form != NULL && form->present && form->path[0] != '\\0';
+    const bool available = form != NULL && form->present && form->path[0] != '\0';
 
     // Each option is a separate dark circular token. Available forms use the game's blue selection rim;
     // unavailable positions use a muted grey prohibition symbol.
