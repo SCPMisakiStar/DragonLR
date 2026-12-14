@@ -120,7 +120,7 @@ static s32 BtlInput_HasSelectorOptions(BtlInputChr *chr) {
 static void BtlInput_HandleModernTransformSelector(BtlInputChr *chr, u32 rawHeld, u32 *buttons, u32 *prevButtons) {
     s32 pad = chr->pad, r3Held, r3Pressed, r3Released, selected = -1, panelWasOpen;
     s32 shoulderHeld, shoulderPressed, i;
-    u32 physicalPressed, selectorMask, shoulderMask = 0;
+    u32 physicalPressed, selectorMask, shoulderMask = 0, faceActionMask = 0;
     if (pad < 0 || pad >= 2) return;
     r3Held = (rawHeld & PAD_R3) != 0;
     shoulderHeld = rawHeld & (PAD_L1 | PAD_R1);
@@ -173,9 +173,19 @@ static void BtlInput_HandleModernTransformSelector(BtlInputChr *chr, u32 rawHeld
             (BtlParam_CountSlots(chr) > 0 || BtlAct_GetReturnTransformSlot(chr) >= 0) : BtlInput_HasFusion(chr))) {
             sTransformSelectorMode[pad] = !sTransformSelectorMode[pad];
         }
-        for (i = 0; i < BTL_BUTTON_BITS; i++)
-            if (chr->input.mask[i] & (PAD_L1 | PAD_R1)) shoulderMask |= 1u << i;
-        selectorMask |= shoulderMask | BTLB_CIRCLE | BTLB_CROSS | BTLB_TRIANGLE | BTLB_SQUARE;
+        for (i = 0; i < BTL_BUTTON_BITS; i++) {
+            const u32 mappedPadButtons = chr->input.mask[i];
+            if (mappedPadButtons & (PAD_L1 | PAD_R1)) shoulderMask |= 1u << i;
+            /*
+             * The physical face-button bits select a transformation, but the
+             * same physical buttons may also produce remapped gameplay actions
+             * (for example Cross -> DASH and Circle -> GUARD). Consume those
+             * logical actions too while the selector owns the controller.
+             */
+            if (mappedPadButtons & (PAD_CROSS | PAD_CIRCLE)) faceActionMask |= 1u << i;
+        }
+        selectorMask |= shoulderMask | faceActionMask |
+                        BTLB_CIRCLE | BTLB_CROSS | BTLB_TRIANGLE | BTLB_SQUARE;
         physicalPressed = *buttons & ~*prevButtons;
         if (physicalPressed & BTLB_TRIANGLE) selected = 0;
         else if (physicalPressed & BTLB_CIRCLE) selected = 1;
