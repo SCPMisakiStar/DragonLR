@@ -1346,7 +1346,7 @@ static void menu_open_touch_editor(void) { menu_call_activity("openTouchEditor")
 
 // The settings window: each of the ten sections is split into pages ("apartados"); the left list picks the page and the
 // tab function of the section draws only that page's controls (if (sPage == n) { ... }).
-static const struct { int count; const char *names[5]; } kSetPages[10] = {
+static const struct { int count; const char *names[5]; } kSetPages[11] = {
     {5, {"PANTALLA", "RENDIMIENTO", "DISPOSITIVO", "MOVIMIENTO E INTERFAZ", "INFORMACION Y TEXTURAS"}},
     {2, {"EFECTOS VISUALES", "BRILLO Y DESENFOQUE"}},
     {2, {"VOLUMEN", "OPCIONES DE AUDIO"}},
@@ -1357,6 +1357,7 @@ static const struct { int count; const char *names[5]; } kSetPages[10] = {
     {2, {"PARTIDA ONLINE", "DRAGON NET"}},
     {1, {"MODS INSTALADOS"}},
     {1, {"CORRECCIONES"}},
+    {1, {"CAMARA"}},
 };
 
 // A heading inside a section: a green wedge and the title, with a line under it, then the controls it names.
@@ -2567,9 +2568,9 @@ static void controls_tab(void) {
 // then every page of the settings, grouped by section); on the right the controls of the page chosen. Both columns
 // scroll with a finger. DEBUG, CONTROLES and SALIR are the three buttons at the top right: the first two show their own
 // controls on the right as well, SALIR goes back to the launcher.
-static const char *const kSectionNames[10] = {"VIDEO", "EFECTOS", "AUDIO", "INTERFAZ", "CONTROLES",
-                                              "TRUCOS", "VARIOS", "ONLINE", "MODS", "DEBUG"};
-static const int kMenuTabs[] = {0, 1, 2, 3, 5, 6, 7, 8}; // (the sections on the left; 4 and 9 are the buttons at the top)
+static const char *const kSectionNames[11] = {"VIDEO", "EFECTOS", "AUDIO", "INTERFAZ", "CONTROLES",
+                                              "TRUCOS", "VARIOS", "ONLINE", "MODS", "DEBUG", "GAMEPLAY"};
+static const int kMenuTabs[] = {0, 1, 2, 3, 5, 6, 7, 8, 10}; // (the sections on the left; 4 and 9 are the buttons at the top)
 struct MenuRow { const char *label; int tab, page; };     // tab -1: a heading, -2: Resume
 struct MenuDrag { bool press, drag; float vel; };
 static MenuDrag sDragL, sDragR;
@@ -2642,6 +2643,50 @@ static void clash_block(void) {
     }
 }
 
+static void camera_tab(void) {
+    const bool remaster = Port_Setting("gameplay_modern", 0) != 0;
+    int lag = Port_Setting("remaster_cam_lag", 50);
+    int tilt = Port_Setting("remaster_cam_tilt", 50);
+    int react = Port_Setting("remaster_cam_react", 60);
+    int distance = Port_Setting("remaster_cam_distance", 0);
+    int height = Port_Setting("remaster_cam_height", 0);
+    int zoom = Port_Setting("remaster_cam_zoom", 100);
+
+    group_head("CAMARA");
+    if (!remaster) {
+        ImGui::TextDisabled("Activa Remaster en el launcher para usar la camara moderna.");
+        return;
+    }
+    if (ImGui::SliderInt("Suavizado", &lag, 0, 100)) {
+        Port_SettingSave("remaster_cam_lag", lag);
+        Port_SettingsWrite();
+    }
+    ImGui::SetItemTooltip("0: respuesta original. 100: mayor inercia al seguir el movimiento.");
+    if (ImGui::SliderInt("Inclinacion en los giros", &tilt, 0, 100)) {
+        Port_SettingSave("remaster_cam_tilt", tilt);
+        Port_SettingsWrite();
+    }
+    if (ImGui::SliderInt("Reaccion a golpes", &react, 0, 100)) {
+        Port_SettingSave("remaster_cam_react", react);
+        Port_SettingsWrite();
+    }
+    if (ImGui::SliderInt("Distancia", &distance, -50, 50)) {
+        Port_SettingSave("remaster_cam_distance", distance);
+        Port_SettingsWrite();
+    }
+    ImGui::SetItemTooltip("Valores positivos alejan la camara; negativos la acercan.");
+    if (ImGui::SliderInt("Altura", &height, -50, 50)) {
+        Port_SettingSave("remaster_cam_height", height);
+        Port_SettingsWrite();
+    }
+    ImGui::SetItemTooltip("Valores positivos elevan el encuadre; negativos lo bajan.");
+    if (ImGui::SliderInt("Zoom", &zoom, 70, 100)) {
+        Port_SettingSave("remaster_cam_zoom", zoom);
+        Port_SettingsWrite();
+    }
+    ImGui::SetItemTooltip("100 mantiene el zoom original; valores menores amplian la imagen.");
+}
+
 static void menu_page(int tab, int page, PortVideo &v) {
     sTab = tab;
     sPage = page;
@@ -2656,6 +2701,7 @@ static void menu_page(int tab, int page, PortVideo &v) {
     case 7: online_tab(); break;
     case 8: ModsUi_Tab(); break;
     case 9: tech_tab(); break;
+    case 10: if (page == 0) camera_tab(); break;
     }
 }
 
