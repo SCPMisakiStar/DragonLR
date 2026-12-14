@@ -283,6 +283,16 @@ s32 BtlAct_CheckTransformInput(BtlActJChr *chr) {
         if (index < 0) {
             return 0;
         }
+        /*
+         * The native decision path only accepts a new action while the fighter
+         * is free. The modern selector bypasses that path, so mirror its gate:
+         * reject hit/stun lockout and action 4, whose handler sets holdAction
+         * every frame (used by taunt/custom held animations). The selection has
+         * already been consumed above, so it cannot fire later when the lockout ends.
+         */
+        if (!BtlChar_IsFree(chr) || BtlAct_GetCurrent(chr) == 4) {
+            return 0;
+        }
         if (BtlParam_CountSlots(chr) == 1 && def >= 0 && BtlParam_GetSlotId(chr, index) != 0xFF) {
             index = def;
         }
