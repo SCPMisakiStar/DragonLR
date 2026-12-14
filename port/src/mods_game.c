@@ -20,7 +20,7 @@
 
 #include <SDL3/SDL.h>
 
-#include "fight_panels.h"
+#include "gs/fight_panels.h"
 #include "gs/mods.h"
 #include "plat_settings.h"
 #include "port_addr.h"
