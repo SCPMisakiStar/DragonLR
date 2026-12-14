@@ -1357,7 +1357,7 @@ static const struct { int count; const char *names[5]; } kSetPages[11] = {
     {2, {"PARTIDA ONLINE", "DRAGON NET"}},
     {1, {"MODS INSTALADOS"}},
     {1, {"CORRECCIONES"}},
-    {1, {"CAMARA"}},
+    {1, {"CÁMARA"}},
 };
 
 // A heading inside a section: a green wedge and the title, with a line under it, then the controls it names.
@@ -2652,7 +2652,7 @@ static void camera_tab(void) {
     int height = Port_Setting("remaster_cam_height", 0);
     int zoom = Port_Setting("remaster_cam_zoom", 100);
 
-    group_head("CAMARA");
+    group_head("CÁMARA");
     if (!remaster) {
         ImGui::TextDisabled("Activa Remaster en el launcher para usar la camara moderna.");
         return;
