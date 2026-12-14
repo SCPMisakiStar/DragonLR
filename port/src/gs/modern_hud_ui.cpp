@@ -557,9 +557,9 @@ static void draw_transform_selector(ImDrawList *dl, const FpState &state, float 
                 dl->AddLine(a, b, armBlue, 2.0f * u);
             }
         }
-        // Small dark hub with a fine blue rim, leaving the portraits as the focus.
-        dl->AddCircleFilled(ImVec2(cx, cy), 13.0f * u, IM_COL32(2, 8, 20, 245), 48);
-        dl->AddCircle(ImVec2(cx, cy), 13.0f * u, IM_COL32(70, 155, 245, 205), 48, 1.5f * u);
+        // Solid, uniform blue centre hub with a restrained dark outer rim.
+        dl->AddCircleFilled(ImVec2(cx, cy), 13.0f * u, IM_COL32(35, 125, 230, 255), 48);
+        dl->AddCircle(ImVec2(cx, cy), 13.0f * u, IM_COL32(4, 15, 34, 245), 48, 1.5f * u);
 
         for (int slot = 0; slot < 4; slot++) {
             // Keep each transformation in its own original slot. Empty slots stay in place.
