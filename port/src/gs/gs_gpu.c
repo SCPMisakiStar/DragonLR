@@ -1518,21 +1518,10 @@ static int lab_zpipe(int p) {
     q = pipe_get(k | 1u << 23);
     return q >= 0 && sPipes[q].key == (k | 1u << 23) ? q : p;
 }
-/* Experimental Vulkan path: use rasterizer depth for depth-writing draws. The original shader path
-   rounds depth to PS2 integer precision; this variant can improve early-Z rejection but may change
-   coplanar-surface ordering, so it is opt-in and off by default. */
+/* Native Vulkan path: use rasterizer depth for depth-writing draws.
+   This code is only used by the Vulkan renderer; OpenGL ES keeps its own depth path. */
 static int raster_depth_on(void) {
-    static int on = -1;
-    if (on < 0) {
-        const char *env = getenv("BT3_GPU_RASTER_DEPTH");
-#ifdef BT3_ANDROID
-        extern int Port_Setting(const char *name, int def);
-        on = env != NULL ? atoi(env) : Port_Setting("gpu_raster_depth", 0);
-#else
-        on = env != NULL && atoi(env) != 0;
-#endif
-    }
-    return on;
+    return 1;
 }
 static int lab_nodraw(void) { int k = lab_frame(); return k == 2 || k == 3 || k == 5; }
 static void lab_dontcare(SDL_GPUColorTargetInfo *c, int n, SDL_GPUDepthStencilTargetInfo *d) {
