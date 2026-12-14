@@ -431,7 +431,7 @@ static void team_slot(ImDrawList *dl, const FpSide &side, int memberIndex, ImVec
 
 // One Sparking Zero-style transformation slot: independent circular portrait or unavailable marker.
 static void transform_slot(ImDrawList *dl, const FpTransform *form, ImVec2 center, float u, bool flip) {
-    const float s = 2.0f * 38.0f * u / kDiaSilW;
+    const float s = 2.0f * kSelHalf * u / kDiaSilW;
     const Spr sp = {ImVec2(center.x - kDiaSilX * s, center.y - kDiaSilY * s), s};
     const ImVec2 mc = sp.P(kDiaMaskX, kDiaMaskY);
     const float radius = kDiaMaskHalf * s;
@@ -491,21 +491,8 @@ static void draw_transform_selector(ImDrawList *dl, const FpState &state, float 
             transform_slot(dl, form, positions[slot], u, viewSide == 1);
         }
 
-        // Four small white controller prompts in the middle, rather than a large blue hub or connecting bars.
-        const float pr = 7.0f * u;
-        const ImVec2 promptPos[4] = {
-            ImVec2(cx, cy - 9.0f * u), ImVec2(cx + 9.0f * u, cy),
-            ImVec2(cx, cy + 9.0f * u), ImVec2(cx - 9.0f * u, cy)
-        };
-        for (int i = 0; i < 4; i++) {
-            dl->AddCircleFilled(promptPos[i], pr, IM_COL32(239, 244, 250, 245), 24);
-            dl->AddCircle(promptPos[i], pr, IM_COL32(40, 52, 70, 255), 24, 0.9f * u);
-            const char *label = "R";
-            const float fs = 8.0f * u;
-            const ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(fs, FLT_MAX, 0.0f, label);
-            dl->AddText(ImGui::GetFont(), fs, ImVec2(promptPos[i].x - ts.x * 0.5f,
-                        promptPos[i].y - ts.y * 0.5f), IM_COL32(35, 43, 56, 255), label);
-        }
+        // Centro uniforme azul: sin letras ni indicaciones de botones inventadas.
+        dl->AddCircleFilled(ImVec2(cx, cy), 17.0f * u, IM_COL32(35, 125, 230, 255), 48);
     }
 }
 static void draw_team_selector(ImDrawList *dl, const FpState &state, float x, float y, float w, float u, bool swap) {
