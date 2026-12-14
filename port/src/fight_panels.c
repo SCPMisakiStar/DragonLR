@@ -71,6 +71,7 @@ extern int BtlAct_CanFuse(void GAME_PTR chr, int index, int needBlast, int needA
 extern int BtlMember_HasBlast(void GAME_PTR chr, int amount);
 extern int BtlParam_GetUnkAC(void GAME_PTR chr);
 extern int BtlParam_GetSlotId(void GAME_PTR chr, int index);
+extern int BtlAct_GetReturnTransformSlot(void GAME_PTR chr);
 extern int BtlParam_GetSlotCost(void GAME_PTR chr, int index);
 extern int BtlParam_GetSlotA0(void GAME_PTR chr, int index);
 extern int BtlParam_GetSlotA4(void GAME_PTR chr, int index);
@@ -215,14 +216,32 @@ static void read_transforms(FpSide *s, uint8_t GAME_PTR chr, int side) {
     s->transformDefault = BtlParam_GetUnkAC(chr);
     s->transformCount = BtlParam_CountSlots(chr);
     s->formAllowed = rd(chr, 0x1300) != 0;
+    if (BtlAct_GetReturnTransformSlot(chr) >= 0) {
+        s->transformCount++;
+    }
     s->transformOverride = BtlChar_TestFlag(chr, 0x10F) != 0;
     bypassAllowed = s->transformOverride;
 
     for (i = 0; i < 4; i++) {
         FpTransform *t = &s->transforms[i];
         int sourceChara = s->active >= 0 && s->active < FP_MEMBERS ? s->m[s->active].chara : -1;
+        int returnSlot = BtlAct_GetReturnTransformSlot(chr);
         t->chara = BtlParam_GetSlotId(chr, i);
         if (t->chara == 0xFF) {
+            if (i != returnSlot) {
+                continue;
+            }
+            /* Conditional reverse route: Goku SSJ4 -> Goku (End) base, only for the SSJ3-origin SSJ4. */
+            t->chara = 0x06;
+            t->present = 1;
+            t->costume = 0;
+            transform_portrait_path(side, i, t->chara, t->costume, t->path);
+            t->cost = 0;
+            t->sequence = 0;
+            t->kind = 0;
+            t->usable = BtlAct_CanTransform(chr, (unsigned)i, 0, !bypassAllowed) != 0;
+            t->affordable = 1;
+            t->selectable = BtlAct_CanTransform(chr, (unsigned)i, 1, !bypassAllowed) != 0;
             continue;
         }
         t->present = 1;
