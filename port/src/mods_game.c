@@ -18,7 +18,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <SDL3/SDL.h>
+
+#include "fight_panels.h"
 #include "gs/mods.h"
+#include "plat_settings.h"
 #include "port_addr.h"
 
 #if (defined(__x86_64__) || defined(__aarch64__)) && defined(__clang__)
@@ -117,6 +121,57 @@ int Port_ModsCamCollide(int side) {
     return side >= 0 && side < 2 ? sCollide[side] : 0;
 }
 
+/* The Sparking Zero gameplay option also enables a short, independent zoom while the blue Ki gauge fills.
+   This is presentation-only: it reads the same snapshot as the HUD and never changes battle state. */
+typedef struct BlueChargeZoom {
+    float zoom, from, target;
+    Uint64 started;
+    int initialized;
+} BlueChargeZoom;
+
+static BlueChargeZoom sBlueChargeZoom[2];
+
+static float blue_clamp01(float v) {
+    return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v;
+}
+
+static float blue_charge_zoom(int side, int active) {
+    BlueChargeZoom *z = &sBlueChargeZoom[side];
+    const float wanted = active ? 1.50f : 1.0f;
+    const Uint64 now = SDL_GetTicks();
+    float t, eased;
+
+    if (!z->initialized) {
+        z->zoom = z->from = z->target = 1.0f;
+        z->started = now;
+        z->initialized = 1;
+    }
+    if (wanted != z->target) {
+        z->from = z->zoom;
+        z->target = wanted;
+        z->started = now;
+    }
+    t = blue_clamp01((float)(now - z->started) / 600.0f);
+    eased = t * t * (3.0f - 2.0f * t);
+    z->zoom = z->from + (z->target - z->from) * eased;
+    if (t >= 1.0f) {
+        z->zoom = z->target;
+    }
+    return z->zoom;
+}
+
+static int blue_charge_active(int side) {
+    FpState fp;
+    const FpSide *s;
+
+    if (!PortPanels_Read(&fp) || !fp.battle || !fp.gauges) {
+        return 0;
+    }
+    s = &fp.side[side];
+    return s->found && s->action == 0x37 && s->chargeHeld && !s->poweredUp &&
+           s->kiMax > 0 && s->ki >= s->kiMax && s->maxPower > 0 && s->maxPower < 30000;
+}
+
 void Port_ModsCamera(int side, int objId, int pos, int rot) {
     static int synctest = -1;
     uint8_t GAME_PTR chr;
@@ -128,7 +183,7 @@ void Port_ModsCamera(int side, int objId, int pos, int rot) {
     if (synctest < 0) {
         synctest = getenv("BT3_SYNCTEST") != NULL;
     }
-    if (gPortResim || synctest || side < 0 || side > 1 || !Mods_WantCamera()) {
+    if (gPortResim || synctest || side < 0 || side > 1) {
         return;
     }
     chr = (uint8_t GAME_PTR)BtlChar_FindByObjId(objId);
@@ -140,17 +195,35 @@ void Port_ModsCamera(int side, int objId, int pos, int rot) {
     /* the game's own camera work: cuts, fixed and frozen cameras (fighter flags 0xCC, 0xCD, 0xDC, 0xB8) */
     sCam.cut = ChrCam_IsCutActive(chr) || BtlChar_TestFlag(chr, 0xCC) || BtlChar_TestFlag(chr, 0xDC) ||
                BtlChar_TestFlag(chr, 0xB8) || BtlChar_TestFlag(chr, 0xCD);
-    rda(sCam.pos, (uint32_t)pos, 3);
-    rda(sCam.rot, (uint32_t)rot, 3);
-    rdf(sCam.target, chr, CHR_CAM_TARGET, 3);
-    sCam.zoom = 1.0f;
-    sCam.collide = 1;
-    sCamOut = 0;
-    Mods_Camera();
-    if (sCamOut) {
-        wra((uint32_t)pos, sCam.pos, 3);
-        wra((uint32_t)rot, sCam.rot, 3);
-        sZoom[side] = (int)(sCam.zoom * 1000.0f + 0.5f);
-        sCollide[side] = sCam.collide;
+
+    /* Optional Lua camera mods still run first; the built-in charge zoom composes with their zoom. */
+    if (Mods_WantCamera()) {
+        rda(sCam.pos, (uint32_t)pos, 3);
+        rda(sCam.rot, (uint32_t)rot, 3);
+        rdf(sCam.target, chr, CHR_CAM_TARGET, 3);
+        sCam.zoom = 1.0f;
+        sCam.collide = 1;
+        sCamOut = 0;
+        Mods_Camera();
+        if (sCamOut) {
+            wra((uint32_t)pos, sCam.pos, 3);
+            wra((uint32_t)rot, sCam.rot, 3);
+            sZoom[side] = (int)(sCam.zoom * 1000.0f + 0.5f);
+            sCollide[side] = sCam.collide;
+        }
+    }
+
+    /* Gameplay -> Estilo Sparking Zero is the sole switch for this effect. Camera cuts are left untouched. */
+    if (Port_GameplayModern()) {
+        float zoom = blue_charge_zoom(side, !sCam.cut && blue_charge_active(side));
+        if (!sCam.cut) {
+            sZoom[side] = (int)((float)sZoom[side] * zoom + 0.5f);
+        }
+    } else {
+        sBlueChargeZoom[side].zoom = 1.0f;
+        sBlueChargeZoom[side].from = 1.0f;
+        sBlueChargeZoom[side].target = 1.0f;
+        sBlueChargeZoom[side].started = SDL_GetTicks();
+        sBlueChargeZoom[side].initialized = 1;
     }
 }
