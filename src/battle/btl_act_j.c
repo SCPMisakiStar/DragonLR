@@ -204,7 +204,7 @@ s32 BtlAct_GetReturnTransformSlot(BtlActJChr *chr) {
                        chr->form.unk30 == BTL_FORM_ORIGIN_GOKU_END_SSJ3;
     s32 i;
     if ((!isEndSsj3 && !isTaggedSsj4) ||
-        !BattleSide_IsCharaUsable(chr->player, 0x03)) return -1;
+        !BattleSide_IsCharaUsable(chr->player, 0x02)) return -1;
     for (i = 0; i < 4; i++) {
         if (BtlParam_GetSlotId(chr, i) == 0xFF) return i;
     }
@@ -334,7 +334,7 @@ s32 BtlAct_CheckTransformInput(BtlActJChr *chr) {
 s32 BtlAct_QueueTransform(BtlActJChr *chr, s32 index) {
     s32 sourceChara = BtlMember_GetActive(chr)->chara;
     s32 returnToGokuEndBase = BtlAct_GetReturnTransformSlot(chr) == index;
-    s32 chara = returnToGokuEndBase ? 0x03 : BtlParam_GetSlotId(chr, index);
+    s32 chara = returnToGokuEndBase ? 0x02 : BtlParam_GetSlotId(chr, index);
     s32 redirectSsj3ToSsj4 = (sourceChara == 0x06 && chara == 0x03 && !returnToGokuEndBase);
     s32 cost = returnToGokuEndBase ? 0 : BtlParam_GetSlotCost(chr, index);
     /* The native SSJ3 -> base slot carries a reverse-form presentation. Use the standard forward transform for the SSJ4 redirect. */
