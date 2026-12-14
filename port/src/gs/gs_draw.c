@@ -3056,13 +3056,6 @@ void GsGpu_DrawVu4(int ctx, const float *vertices, uint32_t count, const float *
     gsDraws[gsDrawCount++] = d;
 }
 
-/* The original indexed path remains available for debris strips, whose per-triangle flags can remove triangles. */
-static int vu0_strips_on(void) {
-    static int on = -1;
-    if (on < 0) { on = Port_Setting("gpu_vu_strips", 1) != 0; }
-    return on;
-}
-
 /* Join adjacent VU0 strips only when explicitly enabled. Degenerate vertices separate the strips,
    and the bridge length is chosen so the first real triangle keeps the original strip winding. */
 static int vu0_strip_batch_on(void) {
@@ -3081,7 +3074,7 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     float us, vs;
     uint32_t i, base, out;
     uint64_t stateStart = 0;
-    int stateReady, measureState, strip = layer != 4 && vu0_strips_on();
+    int stateReady, measureState, strip = layer != 4;
 
     if (count < 3 || gsVuVertCount + count > MAX_VU_VERTS || (!strip && gsVuIdxCount + (count - 2) * 3 > MAX_VU_IDX) || gsDrawCount == MAX_DRAWS ||
         gsVuUniCount == MAX_VU_UNIFORMS) {
