@@ -232,7 +232,7 @@ static void read_transforms(FpSide *s, uint8_t GAME_PTR chr, int side) {
                 continue;
             }
             /* Synthetic route from Goku (End) SSJ3 / its redirected SSJ4 to Goku (End) base. */
-            t->chara = 0x02;
+            t->chara = 0x03;
             t->present = 1;
             t->costume = 0;
             transform_portrait_path(side, i, t->chara, t->costume, t->path);
