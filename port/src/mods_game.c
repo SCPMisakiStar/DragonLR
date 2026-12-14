@@ -160,13 +160,12 @@ static void nc_rotation(const float r[3], float out[3][3]) {
         {sz, cz * cx, -cz * sx},
         {0.0f, sx, cx}
     };
-    int i, j;
-    for (i = 0; i < 3; i++) {
-        out[i][0] = cy * t[i][0] + sy * t[i][2];
-        out[i][1] = t[i][1];
-        out[i][2] = -sy * t[i][0] + cy * t[i][2];
+    int j;
+    for (j = 0; j < 3; j++) {
+        out[0][j] = cy * t[0][j] + sy * t[2][j];
+        out[1][j] = t[1][j];
+        out[2][j] = -sy * t[0][j] + cy * t[2][j];
     }
-    (void)j;
 }
 static void nc_view_dir(const float pos[3], const float rot[3], const float p[3], float out[3]) {
     float m[3][3], d[3], len;
