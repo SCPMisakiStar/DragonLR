@@ -282,17 +282,11 @@ static void labels(Labels *lb) {
 bool ModernHud_Active(void) {
     load();
     const int hudVisibility = Hud_GetModernVisibility();
-    if (!Port_GameplayModern() || hudVisibility == 0) {
+    if (!Port_GameplayModern() || hudVisibility == 0 || !PortPanels_Read(&sSt) ||
+        !sSt.battle || sSt.mode == 7) {
         return false;
     }
-    // The native HUD can remain visible through a story victory scene after the fighters stop being readable.
-    // Keep the last valid modern HUD state while the game's gauge visibility flag is still on.
-    if ((hudVisibility & 1) != 0 && sHud.haveLast) {
-        return true;
-    }
-    if (!PortPanels_Read(&sSt)) {
-        return sHud.wasOn;
-    }
+    // Mode 7 is caption-only in the original HUD. Do not keep a previous fight snapshot alive here.
     return visible(sHud, sSt, ImGui::GetTime());
 }
 
@@ -652,15 +646,12 @@ static void draw_switch_emblem(ImDrawList *dl, const FpSide &side, ImVec2 center
 void ModernHud_Draw(void) {
     load();
     const int hudVisibility = Hud_GetModernVisibility();
-    if (!Port_GameplayModern() || hudVisibility == 0 || gUiPresentW <= 0 || gUiPresentH <= 0 || !PortPanels_Read(&sSt)) {
+    if (!Port_GameplayModern() || hudVisibility == 0 || gUiPresentW <= 0 || gUiPresentH <= 0 ||
+        !PortPanels_Read(&sSt) || !sSt.battle || sSt.mode == 7) {
         return;
     }
-    // During story victory, the classic HUD may remain on-screen while the fighter data
-    // temporarily disappears. Reuse the last complete state instead of fading the modern HUD out.
-    const FpState *drawState = &sSt;
-    if ((!sSt.battle || !sSt.gauges) && (hudVisibility & 1) != 0 && sHud.haveLast) {
-        drawState = &sHud.last;
-    }
+    // Use only the current fight snapshot. The original HUD does not retain combat elements in mode 7
+    // or after the battle state has ended.
     art_load();
     ImSink s;
     s.dl = ImGui::GetBackgroundDrawList();
@@ -696,8 +687,10 @@ void ModernHud_Draw(void) {
     } else {
         sFullSince[0] = sFullSince[1] = -1.0;
     }
-    draw_team_selector(s.dl, *drawState, c0.x, c0.y, (float)gUiPresentW, u, Port_HudSwap() != 0);
-    draw_transform_selector(s.dl, *drawState, c0.x, c0.y, (float)gUiPresentW, u, Port_HudSwap() != 0);
+    if (drawState->gauges) {
+        draw_team_selector(s.dl, *drawState, c0.x, c0.y, (float)gUiPresentW, u, Port_HudSwap() != 0);
+        draw_transform_selector(s.dl, *drawState, c0.x, c0.y, (float)gUiPresentW, u, Port_HudSwap() != 0);
+    }
     s.dl->PopClipRect();
 }
 
