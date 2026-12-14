@@ -327,7 +327,8 @@ s32 BtlAct_QueueTransform(BtlActJChr *chr, s32 index) {
     s32 chara = returnToGokuEndBase ? 0x02 : BtlParam_GetSlotId(chr, index);
     s32 redirectSsj3ToSsj4 = (sourceChara == 0x06 && chara == 0x03 && !returnToGokuEndBase);
     s32 cost = returnToGokuEndBase ? 0 : BtlParam_GetSlotCost(chr, index);
-    s32 seq = returnToGokuEndBase ? 0 : BtlParam_GetSlotA0(chr, index);
+    /* The native SSJ3 -> base slot carries a reverse-form presentation. Use the standard forward transform for the SSJ4 redirect. */
+    s32 seq = (redirectSsj3ToSsj4 || returnToGokuEndBase) ? 0 : BtlParam_GetSlotA0(chr, index);
     s32 kind = returnToGokuEndBase ? 0 : BtlParam_GetSlotA4(chr, index);
     s32 unk24 = returnToGokuEndBase ? 0 : BtlParam_GetSlotA8(chr, index);
     s32 action;
