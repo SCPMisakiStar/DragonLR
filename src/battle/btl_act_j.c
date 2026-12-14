@@ -607,9 +607,7 @@ s32 BtlAct_CheckSwitchInput(BtlActJChr *chr) {
 
 /* Picks the member to switch to and queues the switch action 0xF3. */
 s32 BtlAct_QueueSwitch(BtlActJChr *chr) {
-    if (chr->form.unk30 == BTL_FORM_ORIGIN_GOKU_END_SSJ3) {
-        chr->form.unk30 = 0;
-    }
+    /* Keep the Goku (End) SSJ3 -> SSJ4 origin marker across team-member switches. */
     BtlAct_PrepareSwitch(chr);
     BtlAct_SetQueue(chr, 0, 0xF3);
     return 1;
