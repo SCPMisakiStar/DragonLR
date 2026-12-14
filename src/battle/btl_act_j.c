@@ -343,7 +343,7 @@ s32 BtlAct_QueueTransform(BtlActJChr *chr, s32 index) {
 
     chr->form.index = index;
     chr->form.chara = chara;
-    chr->form.costume = (redirectSsj3ToSsj4 || returnToGokuEnd) ? 0 : BtlMember_GetActive(chr)->costume;
+    chr->form.costume = (redirectSsj3ToSsj4 || returnToGokuEndBase) ? 0 : BtlMember_GetActive(chr)->costume;
     if (redirectSsj3ToSsj4) {
         chr->form.unk30 = BTL_FORM_ORIGIN_GOKU_END_SSJ3;
     } else if (chr->form.unk30 == BTL_FORM_ORIGIN_GOKU_END_SSJ3) {
