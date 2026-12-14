@@ -220,13 +220,23 @@ static void read_transforms(FpSide *s, uint8_t GAME_PTR chr, int side) {
 
     for (i = 0; i < 4; i++) {
         FpTransform *t = &s->transforms[i];
+        int sourceChara = s->active >= 0 && s->active < FP_MEMBERS ? s->m[s->active].chara : -1;
         t->chara = BtlParam_GetSlotId(chr, i);
         if (t->chara == 0xFF) {
             continue;
         }
         t->present = 1;
         t->costume = costume;
-        transform_portrait_path(side, i, t->chara, costume, t->path);
+        /*
+         * Goku (End) SSJ3's native transformation slot points to 0x03.
+         * The battle action redirects that exact source/target pair to Goku SSJ4
+         * (0x0A), costume 0. Show the same destination in the selector portrait.
+         */
+        if (sourceChara == 0x06 && t->chara == 0x03) {
+            t->chara = 0x0A;
+            t->costume = 0;
+        }
+        transform_portrait_path(side, i, t->chara, t->costume, t->path);
         t->cost = BtlParam_GetSlotCost(chr, i);
         t->sequence = BtlParam_GetSlotA0(chr, i);
         t->kind = BtlParam_GetSlotA4(chr, i);
