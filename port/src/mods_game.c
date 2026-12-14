@@ -20,7 +20,6 @@
 
 #include <SDL3/SDL.h>
 
-#include "gs/fight_panels.h"
 #include "gs/mods.h"
 #include "plat_settings.h"
 #include "port_addr.h"
@@ -39,6 +38,8 @@ extern void GAME_PTR gBtlSeq;
 extern void GAME_PTR BtlChar_FindByObjId(int objId);
 extern void GAME_PTR BtlChar_FindBySide(int side);
 extern int BtlChar_TestFlag(void GAME_PTR chr, unsigned n);
+extern int BtlAct_GetCurrent(void GAME_PTR chr);
+extern int BtlInput_IsHeld(void GAME_PTR chr, unsigned mask);
 extern int ChrCam_IsCutActive(void GAME_PTR chr);
 extern int Battle_IsSplitScreen(void);
 extern int Battle_GetStage(void);
@@ -46,6 +47,16 @@ extern int Battle_GetStage(void);
 #define CHR_POSE 0x10        /* include/battle/btl_act_a.h: the pose block; pos at +0x00 */
 #define POSE_YAW 0x94        /* ... heading yaw */
 #define CHR_CAM_TARGET 0x450 /* include/battle/btl_char_cam.h: ChrCam target */
+
+/* BtlChar member/gauge layout (include/battle/btl_char_member.h; same read-only offsets as fight_panels.c). */
+#define CHR_ACTIVE 0x994
+#define CHR_MEMBERS 0x9A4
+#define MEMBER_SIZE 0xA4
+#define MEMBER_GAUGE 0x40
+#define GAUGE_KI 0x0C
+#define GAUGE_KI_MAX 0x10
+#define GAUGE_MAX_POWER 0x1C
+#define BTLB_CHARGE 0x200
 
 static ModsGame sGame;
 static ModsCam sCam;
@@ -160,16 +171,29 @@ static float blue_charge_zoom(int side, int active) {
     return z->zoom;
 }
 
-static int blue_charge_active(int side) {
-    FpState fp;
-    const FpSide *s;
+static int blue_charge_active(uint8_t GAME_PTR chr) {
+    uint8_t GAME_PTR member;
+    uint8_t GAME_PTR gauge;
+    int active;
+    int ki;
+    int kiMax;
+    int maxPower;
 
-    if (!PortPanels_Read(&fp) || !fp.battle || !fp.gauges) {
+    /* Read the live fighter directly: camera zoom must not depend on the HUD snapshot or visible gauges. */
+    if (chr == NULL || BtlAct_GetCurrent(chr) != 0x37 || !BtlInput_IsHeld(chr, BTLB_CHARGE) ||
+        BtlChar_TestFlag(chr, 6)) {
         return 0;
     }
-    s = &fp.side[side];
-    return s->found && s->action == 0x37 && s->chargeHeld && !s->poweredUp &&
-           s->kiMax > 0 && s->ki >= s->kiMax && s->maxPower > 0 && s->maxPower < 30000;
+    active = *(int GAME_PTR)(chr + CHR_ACTIVE);
+    if (active < 0 || active >= 5) {
+        return 0;
+    }
+    member = chr + CHR_MEMBERS + active * MEMBER_SIZE;
+    gauge = member + MEMBER_GAUGE;
+    ki = *(int GAME_PTR)(gauge + GAUGE_KI);
+    kiMax = *(int GAME_PTR)(gauge + GAUGE_KI_MAX);
+    maxPower = *(int GAME_PTR)(gauge + GAUGE_MAX_POWER);
+    return kiMax > 0 && ki >= kiMax && maxPower > 0 && maxPower < 30000;
 }
 
 void Port_ModsCamera(int side, int objId, int pos, int rot) {
@@ -215,7 +239,7 @@ void Port_ModsCamera(int side, int objId, int pos, int rot) {
 
     /* Gameplay -> Estilo Sparking Zero is the sole switch for this effect. Camera cuts are left untouched. */
     if (Port_GameplayModern()) {
-        float zoom = blue_charge_zoom(side, !sCam.cut && blue_charge_active(side));
+        float zoom = blue_charge_zoom(side, !sCam.cut && blue_charge_active(chr));
         if (!sCam.cut) {
             sZoom[side] = (int)((float)sZoom[side] * zoom + 0.5f);
         }
