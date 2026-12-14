@@ -133,7 +133,7 @@ extern s32 BtlStage_IsReady(void);
 extern void *BtlTask_CreateChildList(EftNTask *task, s32 count, s32 workSize);
 extern EftNTask *BtlTaskList_AddTail(void *list, void *cls, void *arg);
 extern s32 BtlCharApi_ObjGetParamFlags0(s32 objId);
-extern BtlCharApiChr *BtlCharApi_FindByObjId(s32 objId);
+extern BtlCharApiChr *BtlChar_FindByObjId(s32 objId);
 extern s32 BtlCharApi_GetAuraType(s32 objId);
 extern f32 BtlCharApi_GetHeight(s32 objId);
 extern void BtlCharApi_GetNodePos(s32 objId, s32 node, Vec4 *out);
@@ -583,7 +583,7 @@ void EftAuraTask_Term(EftNTask *task) {
 #define EFT_AURA_GOKU_END_SSJ3_ORIGIN 0x4753464E
 
 static s32 EftAura_IsGokuEndSsj3Transform(s32 objId) {
-    BtlCharApiChr *chr = BtlCharApi_FindByObjId(objId);
+    BtlCharApiChr *chr = BtlChar_FindByObjId(objId);
 
     return chr != NULL && chr->action == 0xEC &&
            chr->formOrigin == EFT_AURA_GOKU_END_SSJ3_ORIGIN;
