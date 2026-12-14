@@ -282,11 +282,24 @@ static void labels(Labels *lb) {
 bool ModernHud_Active(void) {
     load();
     const int hudVisibility = Hud_GetModernVisibility();
-    if (!Port_GameplayModern() || hudVisibility == 0 || !PortPanels_Read(&sSt) ||
-        !sSt.battle || sSt.mode == 7) {
+    if (!Port_GameplayModern()) {
         return false;
     }
-    // Mode 7 is caption-only in the original HUD. Do not keep a previous fight snapshot alive here.
+    if (hudVisibility == 0) {
+        // Hud_Reset hides every native HUD part; discard the old animation state as well.
+        sHud.wasOn = false;
+        sHud.haveLast = false;
+        return false;
+    }
+    if (!PortPanels_Read(&sSt)) {
+        return false;
+    }
+    if (!sSt.battle || sSt.mode == 7) {
+        // Mode 7 is caption-only in the original HUD. Never carry combat UI into that scene.
+        sHud.wasOn = false;
+        sHud.haveLast = false;
+        return false;
+    }
     return visible(sHud, sSt, ImGui::GetTime());
 }
 
