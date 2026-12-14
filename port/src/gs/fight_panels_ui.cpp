@@ -631,9 +631,7 @@ struct Anim {
     double swapAt;  // the fighter changed (a switch, a transformation)
 };
 static Anim sAnim[2];
-static FpState sLast; // the last fight read (drawn while it fades out)
 static bool sWasBattle;
-static double sEndAt = -10.0;
 
 struct Panel {
     float x0, x1, y0, y1; // the panel's rectangle, without the trim
@@ -875,7 +873,6 @@ bool FightPanels_Draw(ImDrawList *dl, float lx, float rx, float y0, float y1, fl
         // The native HUD hides the team/gauge layer immediately on reset and in caption-only mode 7.
         // Do not fade a stale fighter-panel snapshot over loading screens or story scenes.
         sWasBattle = false;
-        sEndAt = -10.0;
         sAlpha = 1.0f;
         return false;
     }
@@ -884,7 +881,6 @@ bool FightPanels_Draw(ImDrawList *dl, float lx, float rx, float y0, float y1, fl
         sAnim[0].enterAt = sAnim[1].enterAt = now;
     }
     sWasBattle = true;
-    sLast = st;
     sAlpha = clamp01((float)(now - sAnim[0].enterAt) / 0.35f);
     if (bar - trim < 8.0f) {
         sAlpha = 1.0f;
