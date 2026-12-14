@@ -45,16 +45,6 @@ extern int Battle_GetStage(void);
 #define POSE_YAW 0x94        /* ... heading yaw */
 #define CHR_CAM_TARGET 0x450 /* include/battle/btl_char_cam.h: ChrCam target */
 
-/* BtlChar member/gauge layout (include/battle/btl_char_member.h; same read-only offsets as fight_panels.c). */
-#define CHR_ACTIVE 0x994
-#define CHR_MEMBERS 0x9A4
-#define MEMBER_SIZE 0xA4
-#define MEMBER_GAUGE 0x40
-#define GAUGE_KI 0x0C
-#define GAUGE_KI_MAX 0x10
-#define GAUGE_MAX_POWER 0x1C
-#define BTLB_CHARGE 0x200
-
 static ModsGame sGame;
 static ModsCam sCam;
 static int sCamOut;
@@ -153,7 +143,7 @@ void Port_ModsCamera(int side, int objId, int pos, int rot) {
     sCam.cut = ChrCam_IsCutActive(chr) || BtlChar_TestFlag(chr, 0xCC) || BtlChar_TestFlag(chr, 0xDC) ||
                BtlChar_TestFlag(chr, 0xB8) || BtlChar_TestFlag(chr, 0xCD);
 
-    /* Optional Lua camera mods still run first; the built-in charge zoom composes with their zoom. */
+    /* Optional Lua camera mods run independently of gameplay camera effects. */
     if (Mods_WantCamera()) {
         rda(sCam.pos, (uint32_t)pos, 3);
         rda(sCam.rot, (uint32_t)rot, 3);
@@ -170,17 +160,4 @@ void Port_ModsCamera(int side, int objId, int pos, int rot) {
         }
     }
 
-    /* Gameplay -> Estilo Sparking Zero is the sole switch for this effect. Camera cuts are left untouched. */
-    if (Port_GameplayModern()) {
-        float zoom = blue_charge_zoom(side, !sCam.cut && blue_charge_active(chr));
-        if (!sCam.cut) {
-            sZoom[side] = (int)((float)sZoom[side] * zoom + 0.5f);
-        }
-    } else {
-        sBlueChargeZoom[side].zoom = 1.0f;
-        sBlueChargeZoom[side].from = 1.0f;
-        sBlueChargeZoom[side].target = 1.0f;
-        sBlueChargeZoom[side].started = SDL_GetTicks();
-        sBlueChargeZoom[side].initialized = 1;
-    }
 }
