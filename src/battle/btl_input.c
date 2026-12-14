@@ -70,6 +70,7 @@ extern s32 BtlAct_CanTransform(void *chr, u32 index, s32 needBlast, s32 needAllo
 extern s32 BtlAct_GetReturnTransformSlot(void *chr);
 extern s32 BtlAct_CanFuse(void *chr, s32 index, s32 needBlast, s32 needAllowed, s32 *partner);
 extern s32 BtlParam_CountSlots(void *chr);
+extern s32 BtlParam_GetSlotId(void *chr, s32 index);
 extern s32 BtlParam_GetUnkAC(void *chr);
 extern s32 BtlParam_GetUnkB4(void *chr, s32 index);
 extern s32 BtlParam_GetUnkB1(void *chr, s32 index);
