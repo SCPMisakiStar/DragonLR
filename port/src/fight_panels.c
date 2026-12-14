@@ -72,6 +72,7 @@ extern int BtlMember_HasBlast(void GAME_PTR chr, int amount);
 extern int BtlParam_GetUnkAC(void GAME_PTR chr);
 extern int BtlParam_GetSlotId(void GAME_PTR chr, int index);
 extern int BtlAct_GetReturnTransformSlot(void GAME_PTR chr);
+extern int BtlAct_IsGokuEndTransformSlot(void GAME_PTR chr, int index);
 extern int BtlParam_GetSlotCost(void GAME_PTR chr, int index);
 extern int BtlParam_GetSlotA0(void GAME_PTR chr, int index);
 extern int BtlParam_GetSlotA4(void GAME_PTR chr, int index);
@@ -214,11 +215,8 @@ static void read_transforms(FpSide *s, uint8_t GAME_PTR chr, int side) {
         return;
     }
     s->transformDefault = BtlParam_GetUnkAC(chr);
-    s->transformCount = BtlParam_CountSlots(chr);
+    s->transformCount = 0;
     s->formAllowed = rd(chr, 0x1300) != 0;
-    if (BtlAct_GetReturnTransformSlot(chr) >= 0) {
-        s->transformCount++;
-    }
     s->transformOverride = BtlChar_TestFlag(chr, 0x10F) != 0;
     bypassAllowed = s->transformOverride;
 
@@ -227,6 +225,9 @@ static void read_transforms(FpSide *s, uint8_t GAME_PTR chr, int side) {
         int sourceChara = s->active >= 0 && s->active < FP_MEMBERS ? s->m[s->active].chara : -1;
         int returnSlot = BtlAct_GetReturnTransformSlot(chr);
         t->chara = BtlParam_GetSlotId(chr, i);
+        if (!BtlAct_IsGokuEndTransformSlot(chr, i)) {
+            continue;
+        }
         if (t->chara == 0xFF) {
             if (i != returnSlot) {
                 continue;
@@ -242,9 +243,11 @@ static void read_transforms(FpSide *s, uint8_t GAME_PTR chr, int side) {
             t->usable = BtlAct_CanTransform(chr, (unsigned)i, 0, !bypassAllowed) != 0;
             t->affordable = 1;
             t->selectable = BtlAct_CanTransform(chr, (unsigned)i, 1, !bypassAllowed) != 0;
+            s->transformCount++;
             continue;
         }
         t->present = 1;
+        s->transformCount++;
         t->costume = costume;
         /*
          * Goku (End) SSJ3's native transformation slot points to 0x03.
