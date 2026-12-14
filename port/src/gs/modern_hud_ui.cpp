@@ -429,22 +429,22 @@ static void team_slot(ImDrawList *dl, const FpSide &side, int memberIndex, ImVec
 }
 
 
-// A circular transformation slot: same portrait source and gold treatment, with a true round mask.
+// One Sparking Zero-style transformation slot: independent circular portrait or unavailable marker.
 static void transform_slot(ImDrawList *dl, const FpTransform *form, ImVec2 center, float u, bool flip) {
-    const float s = 2.0f * kSelHalf * u / kDiaSilW;
+    const float s = 2.0f * 38.0f * u / kDiaSilW;
     const Spr sp = {ImVec2(center.x - kDiaSilX * s, center.y - kDiaSilY * s), s};
     const ImVec2 mc = sp.P(kDiaMaskX, kDiaMaskY);
     const float radius = kDiaMaskHalf * s;
+    const bool available = form != NULL && form->present && form->path[0] != '\\0';
 
-    const float pulse = 0.5f + 0.5f * sinf((float)(ImGui::GetTime() * 4.0));
-    // Compact layered rim: a restrained navy shadow and a narrow cyan-blue edge,
-    // closer to Sparking Zero's clean circular option frames.
-    dl->AddCircle(mc, radius + 3.0f * u, IM_COL32(0, 5, 18, 205), 64, 5.0f * u);
-    dl->AddCircle(mc, radius + 1.0f * u,
-                  IM_COL32(35, 125, 235, (int)(105.0f + 35.0f * pulse)), 64, 2.0f * u);
-    dl->AddCircleFilled(mc, radius, IM_COL32(3, 7, 16, 250), 64);
-
-    if (form != NULL && form->present && form->path[0] != '\0') {
+    // Each option is a separate dark circular token. Available forms use the game's blue selection rim;
+    // unavailable positions use a muted grey prohibition symbol.
+    dl->AddCircleFilled(mc, radius + 2.0f * u, IM_COL32(3, 7, 17, 245), 64);
+    if (available) {
+        const float pulse = 0.5f + 0.5f * sinf((float)(ImGui::GetTime() * 4.0));
+        dl->AddCircle(mc, radius + 1.5f * u, IM_COL32(15, 40, 76, 235), 64, 5.0f * u);
+        dl->AddCircle(mc, radius + 1.0f * u,
+                      IM_COL32(47, 143, 255, (int)(190.0f + 55.0f * pulse)), 64, 2.5f * u);
         SDL_GPUTexture *tex = NULL;
         float hx, hy, hs, fx, fy;
         if (FightPanels_Art(form->path, form->chara, form->costume, &tex, &hx, &hy, &hs, &fx, &fy)) {
@@ -457,40 +457,57 @@ static void transform_slot(ImDrawList *dl, const FpTransform *form, ImVec2 cente
             ModsUi_PortraitFaceCircle(dl, tex, fx, fy, face.x, face.y, radius * 2.0f * 0.96f,
                                       flip, win, fade, 0, tint, mask);
         }
+        dl->AddCircle(mc, radius, IM_COL32(8, 24, 48, 255), 64, 2.0f * u);
+        dl->AddCircle(mc, radius - 1.0f * u, IM_COL32(92, 178, 255, 235), 64, 1.0f * u);
     } else {
-        // Sparking Zero-style unavailable slot: a large grey prohibition mark, kept inside the existing circle.
-        dl->AddCircleFilled(mc, radius * 0.84f, IM_COL32(7, 14, 28, 248), 64);
-        dl->AddCircle(mc, radius * 0.72f, IM_COL32(116, 124, 137, 230), 64, radius * 0.22f);
-        dl->AddLine(ImVec2(mc.x - radius * 0.53f, mc.y - radius * 0.53f),
-                    ImVec2(mc.x + radius * 0.53f, mc.y + radius * 0.53f),
-                    IM_COL32(116, 124, 137, 235), radius * 0.22f);
-    }
-    // Fine double edge: dark separation outside, crisp blue highlight inside.
-    dl->AddCircle(mc, radius, IM_COL32(4, 15, 34, 245), 64, 3.0f * u);
-    dl->AddCircle(mc, radius - 1.5f * u,
-                  IM_COL32(76, 165, 255, (int)(205.0f + 40.0f * pulse)), 64, 1.35f * u);
-
-    // Required Blast stocks: place the number on the lower-left radial area, as in Sparking Zero.
-    // Both native transform and fusion costs are stored in units of 100000 per stock.
-    if (form != NULL && form->present && form->cost > 0) {
-        char costText[12];
-        const int stocks = form->cost / 100000;
-        snprintf(costText, sizeof(costText), "%d", stocks);
-        const float fontSize = radius * 0.48f;
-        const ImVec2 textSize = ImGui::GetFont()->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, costText);
-        const ImVec2 at(mc.x - radius * 0.68f - textSize.x * 0.5f,
-                        mc.y + radius * 0.68f - textSize.y * 0.5f);
-        // Dark outline keeps the white stock count legible over bright portraits.
-        for (int d = 0; d < 8; d++) {
-            const float angle = (float)d * 0.785398163f;
-            dl->AddText(ImGui::GetFont(), fontSize,
-                        ImVec2(at.x + cosf(angle) * 1.5f * u, at.y + sinf(angle) * 1.5f * u),
-                        IM_COL32(3, 8, 20, 245), costText);
-        }
-        dl->AddText(ImGui::GetFont(), fontSize, at, IM_COL32(245, 250, 255, 255), costText);
+        dl->AddCircleFilled(mc, radius * 0.82f, IM_COL32(9, 16, 29, 255), 64);
+        dl->AddCircle(mc, radius * 0.70f, IM_COL32(112, 120, 134, 225), 64, radius * 0.19f);
+        dl->AddLine(ImVec2(mc.x - radius * 0.50f, mc.y - radius * 0.50f),
+                    ImVec2(mc.x + radius * 0.50f, mc.y + radius * 0.50f),
+                    IM_COL32(112, 120, 134, 235), radius * 0.19f);
+        dl->AddCircle(mc, radius, IM_COL32(55, 67, 86, 245), 64, 2.0f * u);
     }
 }
 
+static void draw_transform_selector(ImDrawList *dl, const FpState &state, float x, float y, float w, float u, bool swap) {
+    for (int viewSide = 0; viewSide < 2; viewSide++) {
+        const int sideIndex = swap ? (viewSide ^ 1) : viewSide;
+        const FpSide &side = state.side[sideIndex];
+        if (!side.found || !side.transformSelectorOpen) {
+            continue;
+        }
+
+        // Sparking Zero's compact four-position cross: portrait tokens sit close around a small button-prompt cluster.
+        const float cx = viewSide == 0 ? x + kSelX * u : x + w - kSelX * u;
+        const float cy = y + kSelY * u;
+        const float spread = 56.0f * u;
+        const ImVec2 positions[4] = {
+            ImVec2(cx, cy - spread), ImVec2(cx + spread, cy),
+            ImVec2(cx, cy + spread), ImVec2(cx - spread, cy)
+        };
+
+        for (int slot = 0; slot < 4; slot++) {
+            const FpTransform *form = side.selectorMode ? &side.fusions[slot] : &side.transforms[slot];
+            transform_slot(dl, form, positions[slot], u, viewSide == 1);
+        }
+
+        // Four small white controller prompts in the middle, rather than a large blue hub or connecting bars.
+        const float pr = 7.0f * u;
+        const ImVec2 promptPos[4] = {
+            ImVec2(cx, cy - 9.0f * u), ImVec2(cx + 9.0f * u, cy),
+            ImVec2(cx, cy + 9.0f * u), ImVec2(cx - 9.0f * u, cy)
+        };
+        for (int i = 0; i < 4; i++) {
+            dl->AddCircleFilled(promptPos[i], pr, IM_COL32(239, 244, 250, 245), 24);
+            dl->AddCircle(promptPos[i], pr, IM_COL32(40, 52, 70, 255), 24, 0.9f * u);
+            const char *label = "R";
+            const float fs = 8.0f * u;
+            const ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(fs, FLT_MAX, 0.0f, label);
+            dl->AddText(ImGui::GetFont(), fs, ImVec2(promptPos[i].x - ts.x * 0.5f,
+                        promptPos[i].y - ts.y * 0.5f), IM_COL32(35, 43, 56, 255), label);
+        }
+    }
+}
 static void draw_team_selector(ImDrawList *dl, const FpState &state, float x, float y, float w, float u, bool swap) {
     for (int viewSide = 0; viewSide < 2; viewSide++) {
         const int sideIndex = swap ? (viewSide ^ 1) : viewSide;
