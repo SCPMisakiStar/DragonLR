@@ -3063,6 +3063,14 @@ static int vu0_strips_on(void) {
     return on;
 }
 
+/* Join adjacent VU0 strips only when explicitly enabled. Degenerate vertices separate the strips,
+   and the bridge length is chosen so the first real triangle keeps the original strip winding. */
+static int vu0_strip_batch_on(void) {
+    static int on = -1;
+    if (on < 0) { on = Port_Setting("gpu_vu_strip_batch", 0) != 0; }
+    return on;
+}
+
 /* Vertex program 0 as a shader: ordinary strips can be submitted directly; flagged debris keeps the indexed path. */
 void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, const float *consts) {
     if (GS_NO_PICTURE) { /* a frame that is only being re-run, or one that is skipped: nothing is drawn */
@@ -3155,8 +3163,6 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
         }
     }
     date_snapshot(&d);
-    memcpy(&gsVuVerts[gsVuVertCount * 12], vertices, count * 48);
-    gsVuVertCount += count;
     gsTargets[d.target].draws++;
     gsTargets[d.target].gen = gGsPageGen[gsTargets[d.target].fbp & 511];
     u.target[1] = u.target[2] = u.target[3] = 0.0f; /* (was uninitialised: the merge compare below read it) */
@@ -3166,15 +3172,34 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
         if (memcmp(&gsVuUni[last->uniform], &u, sizeof(u)) == 0) {
             if (strip) {
                 gDrawVuStripMergeCandidates++;
+                if (vu0_strip_batch_on() && last->first + last->count == base) {
+                    uint32_t bridge = (last->count & 1u) ? 4u : 3u;
+                    if (gsVuVertCount + bridge + count - 1u <= MAX_VU_VERTS) {
+                        float *dst = &gsVuVerts[gsVuVertCount * 12];
+                        memcpy(dst, &gsVuVerts[(last->first + last->count - 1u) * 12], 48);
+                        memcpy(dst + 12, vertices, 48);
+                        memcpy(dst + 24, vertices, 48);
+                        if (bridge == 4u) { memcpy(dst + 36, vertices, 48); }
+                        memcpy(dst + bridge * 12, vertices + 12, (count - 1u) * 48);
+                        gsVuVertCount += bridge + count - 1u;
+                        last->count += bridge + count - 1u;
+                        gDrawVuStateSame++;
+                        return;
+                    }
+                }
             } else {
                 gDrawVuStateSame++;
                 last->count += d.count;
+                memcpy(&gsVuVerts[gsVuVertCount * 12], vertices, count * 48);
+                gsVuVertCount += count;
                 return;
             }
         } else {
             gDrawVuSameStateDifferentUniform++;
         }
     }
+    memcpy(&gsVuVerts[gsVuVertCount * 12], vertices, count * 48);
+    gsVuVertCount += count;
     d.uniform = (int)gsVuUniCount;
     gsVuUni[gsVuUniCount++] = u;
     gsDraws[gsDrawCount++] = d;
