@@ -436,14 +436,13 @@ static void transform_slot(ImDrawList *dl, const FpTransform *form, ImVec2 cente
     const ImVec2 mc = sp.P(kDiaMaskX, kDiaMaskY);
     const float radius = kDiaMaskHalf * s;
 
-    const float pulse = 0.5f + 0.5f * sinf((float)(ImGui::GetTime() * 5.0265482));
-    // A broader blue aura, inspired by the gold shimmer used by the teammate selector.
-    for (int layer = 12; layer >= 1; layer--) {
-        const float grow = 1.0f + (0.012f + 0.010f * pulse) * (float)layer;
-        dl->AddCircle(mc, radius * grow,
-                      IM_COL32(35, 135, 255, (int)(13.0f + 18.0f * pulse)), 64, (2.2f + 0.35f * pulse) * u);
-    }
-    dl->AddCircleFilled(mc, radius, IM_COL32(3, 5, 9, 250), 64);
+    const float pulse = 0.5f + 0.5f * sinf((float)(ImGui::GetTime() * 4.0));
+    // Compact layered rim: a restrained navy shadow and a narrow cyan-blue edge,
+    // closer to Sparking Zero's clean circular option frames.
+    dl->AddCircle(mc, radius + 3.0f * u, IM_COL32(0, 5, 18, 205), 64, 5.0f * u);
+    dl->AddCircle(mc, radius + 1.0f * u,
+                  IM_COL32(35, 125, 235, (int)(105.0f + 35.0f * pulse)), 64, 2.0f * u);
+    dl->AddCircleFilled(mc, radius, IM_COL32(3, 7, 16, 250), 64);
 
     if (form != NULL && form->present && form->path[0] != '\0') {
         SDL_GPUTexture *tex = NULL;
@@ -466,9 +465,10 @@ static void transform_slot(ImDrawList *dl, const FpTransform *form, ImVec2 cente
                     ImVec2(mc.x + radius * 0.53f, mc.y + radius * 0.53f),
                     IM_COL32(116, 124, 137, 235), radius * 0.22f);
     }
-    // Bright, clearly visible blue frame around every slot; keep the portrait dimensions unchanged.
-    dl->AddCircle(mc, radius, IM_COL32(105, 195, 255, 255), 64, 3.2f * u);
-    dl->AddCircle(mc, radius - 2.8f * u, IM_COL32(30, 125, 245, 225), 64, 1.8f * u);
+    // Fine double edge: dark separation outside, crisp blue highlight inside.
+    dl->AddCircle(mc, radius, IM_COL32(4, 15, 34, 245), 64, 3.0f * u);
+    dl->AddCircle(mc, radius - 1.5f * u,
+                  IM_COL32(76, 165, 255, (int)(205.0f + 40.0f * pulse)), 64, 1.35f * u);
 
     // Required Blast stocks: place the number on the lower-left radial area, as in Sparking Zero.
     // Both native transform and fusion costs are stored in units of 100000 per stock.
@@ -540,31 +540,26 @@ static void draw_transform_selector(ImDrawList *dl, const FpState &state, float 
             ImVec2(cx, cy + spread), ImVec2(cx - spread, cy)
         };
 
-        // A shared blue backing links the four existing circles without changing their centres or size.
-        // The links stop before each portrait so the faces and empty-slot marks remain unobstructed.
+        // Slim radial links and a compact centre hub. The previous 48/32 px
+        // strokes formed oversized blue bars and made the four frames look fused.
         const float s = 2.0f * kSelHalf * u / kDiaSilW;
         const float radius = kDiaMaskHalf * s;
-        const ImU32 glow = IM_COL32(15, 105, 255, 78);
-        const ImU32 core = IM_COL32(30, 135, 255, 150);
+        const ImU32 armShadow = IM_COL32(1, 7, 20, 225);
+        const ImU32 armBlue = IM_COL32(35, 125, 230, 190);
         for (int slot = 0; slot < 4; slot++) {
             const float dx = positions[slot].x - cx, dy = positions[slot].y - cy;
             const float len = sqrtf(dx * dx + dy * dy);
             if (len > 0.0f) {
                 const float nx = dx / len, ny = dy / len;
-                const ImVec2 a(cx + nx * 13.0f * u, cy + ny * 13.0f * u);
+                const ImVec2 a(cx + nx * 12.0f * u, cy + ny * 12.0f * u);
                 const ImVec2 b(cx + nx * (len - radius * 0.78f), cy + ny * (len - radius * 0.78f));
-                // Wider translucent blue arms flow into the circles, forming one continuous panel.
-                dl->AddLine(a, b, glow, 48.0f * u);
-                dl->AddLine(a, b, core, 32.0f * u);
-                dl->AddLine(a, b, IM_COL32(95, 190, 255, 145), 4.0f * u);
+                dl->AddLine(a, b, armShadow, 17.0f * u);
+                dl->AddLine(a, b, armBlue, 2.0f * u);
             }
         }
-        // Soft blue hub: it joins the four arms into one panel-like shape.
-        for (int layer = 5; layer >= 1; layer--) {
-            dl->AddCircleFilled(ImVec2(cx, cy), (19.0f + layer * 2.0f) * u,
-                                IM_COL32(20, 110, 255, 12 + layer * 3), 48);
-        }
-        dl->AddCircle(ImVec2(cx, cy), 18.0f * u, IM_COL32(100, 195, 255, 115), 48, 2.0f * u);
+        // Small dark hub with a fine blue rim, leaving the portraits as the focus.
+        dl->AddCircleFilled(ImVec2(cx, cy), 13.0f * u, IM_COL32(2, 8, 20, 245), 48);
+        dl->AddCircle(ImVec2(cx, cy), 13.0f * u, IM_COL32(70, 155, 245, 205), 48, 1.5f * u);
 
         for (int slot = 0; slot < 4; slot++) {
             // Keep each transformation in its own original slot. Empty slots stay in place.
