@@ -548,51 +548,6 @@ static void draw_team_selector(ImDrawList *dl, const FpState &state, float x, fl
     }
 }
 
-static void draw_transform_selector(ImDrawList *dl, const FpState &state, float x, float y, float w, float u, bool swap) {
-    for (int viewSide = 0; viewSide < 2; viewSide++) {
-        const int sideIndex = swap ? (viewSide ^ 1) : viewSide;
-        const FpSide &side = state.side[sideIndex];
-        if (!side.found || !side.transformSelectorOpen) {
-            continue;
-        }
-
-        // Match the four-diamond geometry and order of the team selector exactly.
-        const float cx = viewSide == 0 ? x + kSelX * u : x + w - kSelX * u;
-        const float cy = y + kSelY * u;
-        const float spread = kSelSpread * u;
-        const ImVec2 positions[4] = {
-            ImVec2(cx, cy - spread), ImVec2(cx + spread, cy),
-            ImVec2(cx, cy + spread), ImVec2(cx - spread, cy)
-        };
-
-        // Slim radial links and a compact centre hub. The previous 48/32 px
-        // strokes formed oversized blue bars and made the four frames look fused.
-        const float s = 2.0f * kSelHalf * u / kDiaSilW;
-        const float radius = kDiaMaskHalf * s;
-        const ImU32 armShadow = IM_COL32(1, 7, 20, 225);
-        const ImU32 armBlue = IM_COL32(35, 125, 230, 190);
-        for (int slot = 0; slot < 4; slot++) {
-            const float dx = positions[slot].x - cx, dy = positions[slot].y - cy;
-            const float len = sqrtf(dx * dx + dy * dy);
-            if (len > 0.0f) {
-                const float nx = dx / len, ny = dy / len;
-                const ImVec2 a(cx + nx * 12.0f * u, cy + ny * 12.0f * u);
-                const ImVec2 b(cx + nx * (len - radius * 0.78f), cy + ny * (len - radius * 0.78f));
-                dl->AddLine(a, b, armShadow, 17.0f * u);
-                dl->AddLine(a, b, armBlue, 2.0f * u);
-            }
-        }
-        // Solid, uniform blue centre hub with a restrained dark outer rim.
-        dl->AddCircleFilled(ImVec2(cx, cy), 13.0f * u, IM_COL32(35, 125, 230, 255), 48);
-        dl->AddCircle(ImVec2(cx, cy), 13.0f * u, IM_COL32(4, 15, 34, 245), 48, 1.5f * u);
-
-        for (int slot = 0; slot < 4; slot++) {
-            // Keep each transformation in its own original slot. Empty slots stay in place.
-            const FpTransform *form = side.selectorMode ? &side.fusions[slot] : &side.transforms[slot];
-            transform_slot(dl, form, positions[slot], u, viewSide == 1);
-        }
-    }
-}
 // An outline of the emblem's art (texels) on the screen, grown about the emblem's centre.
 static void emblem_outline(ImVec2 *out, const float (*pts)[2], const Spr &sp, float grow) {
     const ImVec2 c = sp.P(kEmbSilX, kEmbSilY);
