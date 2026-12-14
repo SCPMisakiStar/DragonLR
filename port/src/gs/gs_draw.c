@@ -3165,13 +3165,13 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     if (last != NULL && last->vu == 1 && same_state(last, &d)) {
         if (memcmp(&gsVuUni[last->uniform], &u, sizeof(u)) == 0) {
             if (strip) {
-                if (measureState) { gDrawVuStripMergeCandidates++; }
+                gDrawVuStripMergeCandidates++;
             } else {
-                if (measureState) { gDrawVuStateSame++; }
+                gDrawVuStateSame++;
                 last->count += d.count;
                 return;
             }
-        } else if (measureState) {
+        } else {
             gDrawVuSameStateDifferentUniform++;
         }
     }
