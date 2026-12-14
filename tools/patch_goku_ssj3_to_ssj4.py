@@ -200,7 +200,8 @@ def main():
         "",
         "Entradas AFS identificadas:",
     ]
-    for label, index, offset, size, data in [found[k] for k in PACKAGES]:
+    for label in PACKAGES:
+        index, offset, size, data = found[label]
         report.append("- " + label + ": entrada " + str(index + 1) + ", tamaño " + str(size))
     report += ["", "Los originales no se modificaron."]
     with open(os.path.join(OUT_DIR, "INFORME.txt"), "w", encoding="utf-8") as f:
