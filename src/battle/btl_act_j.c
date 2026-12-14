@@ -347,7 +347,8 @@ s32 BtlAct_QueueTransform(BtlActJChr *chr, s32 index) {
     chr->form.costume = (redirectSsj3ToSsj4 || returnToGokuEnd) ? 0 : BtlMember_GetActive(chr)->costume;
     if (redirectSsj3ToSsj4) {
         chr->form.unk30 = BTL_FORM_ORIGIN_GOKU_END_SSJ3;
-    } else if (returnToGokuEnd) {
+    } else if (chr->form.unk30 == BTL_FORM_ORIGIN_GOKU_END_SSJ3) {
+        /* Do not let the origin tag leak into a different transformation route. */
         chr->form.unk30 = 0;
     }
     chr->form.cost = cost;
