@@ -1,6 +1,8 @@
 #include "common.h"
 #include "battle/btl_act_j.h"
 
+#define BTL_FORM_ORIGIN_GOKU_END_SSJ3 0x4753464Eu /* "GSFN": SSJ4 came from Goku (End) SSJ3 */
+
 #define BTLB_TEAM_SWITCH 0x80000000u /* modern radial team selector request */
 
 /*
@@ -192,6 +194,25 @@ s32 BtlAct_QueueComboFinish(BtlActJChr *chr) {
 }
 
 /*
+ * Return slot for the Goku (End) base form. It is available only while the active SSJ4
+ * carries the runtime origin tag set by the SSJ3-to-SSJ4 redirect.
+ */
+s32 BtlAct_GetReturnTransformSlot(BtlActJChr *chr) {
+    s32 i;
+    if (chr->form.unk30 != BTL_FORM_ORIGIN_GOKU_END_SSJ3 ||
+        BtlMember_GetActive(chr)->chara != 0x0A ||
+        !BattleSide_IsCharaUsable(chr->player, 0x06)) {
+        return -1;
+    }
+    for (i = 0; i < 4; i++) {
+        if (BtlParam_GetSlotId(chr, i) == 0xFF) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+/*
  * Can the fighter take transformation `index` (0..3)? Refused with ability 0x5E, flag 0xAF, the member's unk70
  * state, no target, a target the side may not use, kind 3 on a stage without flag 0x10, or (needBlast) not enough
  * blast gauge; needAllowed also requires form.allowed.
@@ -215,6 +236,9 @@ s32 BtlAct_CanTransform(BtlActJChr *chr, u32 index, s32 needBlast, s32 needAllow
     }
     if (BtlChar_TestMemberUnk70(chr)) {
         return 0;
+    }
+    if (BtlAct_GetReturnTransformSlot(chr) == (s32)index) {
+        return !needBlast || BtlMember_HasBlast(chr, 0);
     }
     chara = BtlParam_GetSlotId(chr, index);
     cost = BtlParam_GetSlotCost(chr, index);
@@ -260,7 +284,7 @@ s32 BtlAct_CheckTransformInput(BtlActJChr *chr) {
         if (index < 0) {
             return 0;
         }
-        if (BtlParam_CountSlots(chr) == 1 && def >= 0) {
+        if (BtlParam_CountSlots(chr) == 1 && def >= 0 && BtlParam_GetSlotId(chr, index) != 0xFF) {
             index = def;
         }
         if (BtlAct_CanTransform(chr, (u32)index, 1, !BtlChar_TestFlag(chr, 0x10F))) {
@@ -288,7 +312,7 @@ s32 BtlAct_CheckTransformInput(BtlActJChr *chr) {
     if (index < 0) {
         return 0;
     }
-    if (BtlParam_CountSlots(chr) == 1 && def >= 0) {
+    if (BtlParam_CountSlots(chr) == 1 && def >= 0 && BtlParam_GetSlotId(chr, index) != 0xFF) {
         index = def;
     }
     if (BtlAct_CanTransform(chr, index, 1, !BtlChar_TestFlag(chr, 0x10F))) {
@@ -300,12 +324,13 @@ s32 BtlAct_CheckTransformInput(BtlActJChr *chr) {
 /* Fills the form-change request for transformation `index` and queues its action (0xEC..0xF0 by sequence). */
 s32 BtlAct_QueueTransform(BtlActJChr *chr, s32 index) {
     s32 sourceChara = BtlMember_GetActive(chr)->chara;
-    s32 chara = BtlParam_GetSlotId(chr, index);
-    s32 redirectSsj3ToSsj4 = (sourceChara == 0x06 && chara == 0x03);
-    s32 cost = BtlParam_GetSlotCost(chr, index);
-    s32 seq = BtlParam_GetSlotA0(chr, index);
-    s32 kind = BtlParam_GetSlotA4(chr, index);
-    s32 unk24 = BtlParam_GetSlotA8(chr, index);
+    s32 returnToGokuEnd = BtlAct_GetReturnTransformSlot(chr) == index;
+    s32 chara = returnToGokuEnd ? 0x06 : BtlParam_GetSlotId(chr, index);
+    s32 redirectSsj3ToSsj4 = (sourceChara == 0x06 && chara == 0x03 && !returnToGokuEnd);
+    s32 cost = returnToGokuEnd ? 0 : BtlParam_GetSlotCost(chr, index);
+    s32 seq = returnToGokuEnd ? 0 : BtlParam_GetSlotA0(chr, index);
+    s32 kind = returnToGokuEnd ? 0 : BtlParam_GetSlotA4(chr, index);
+    s32 unk24 = returnToGokuEnd ? 0 : BtlParam_GetSlotA8(chr, index);
     s32 action;
 
     /*
@@ -319,7 +344,12 @@ s32 BtlAct_QueueTransform(BtlActJChr *chr, s32 index) {
 
     chr->form.index = index;
     chr->form.chara = chara;
-    chr->form.costume = redirectSsj3ToSsj4 ? 0 : BtlMember_GetActive(chr)->costume;
+    chr->form.costume = (redirectSsj3ToSsj4 || returnToGokuEnd) ? 0 : BtlMember_GetActive(chr)->costume;
+    if (redirectSsj3ToSsj4) {
+        chr->form.unk30 = BTL_FORM_ORIGIN_GOKU_END_SSJ3;
+    } else if (returnToGokuEnd) {
+        chr->form.unk30 = 0;
+    }
     chr->form.cost = cost;
     chr->form.partner = -1;
     chr->form.kind = kind;
@@ -332,7 +362,7 @@ s32 BtlAct_QueueTransform(BtlActJChr *chr, s32 index) {
     if (BtlMember_GetActive(chr)->chara == 0x6A) {
         chr->form.unk28 = 2;
     }
-    if (BtlParam_TestUnkADBit(chr, index)) {
+    if (!returnToGokuEnd && BtlParam_TestUnkADBit(chr, index)) {
         chr->form.variant = 0;
     }
     switch (seq) {
@@ -484,6 +514,9 @@ s32 BtlAct_QueueFusion(BtlActJChr *chr, s32 index, s32 partner) {
     chr->form.animChara = chara;
     chr->form.unk1C = chara;
     chr->form.voiceChara = chara;
+    if (chr->form.unk30 == BTL_FORM_ORIGIN_GOKU_END_SSJ3) {
+        chr->form.unk30 = 0;
+    }
     switch (seq) {
         case 1:
             action = 0xF1;
@@ -541,6 +574,9 @@ s32 BtlAct_CheckSwitchInput(BtlActJChr *chr) {
 
 /* Picks the member to switch to and queues the switch action 0xF3. */
 s32 BtlAct_QueueSwitch(BtlActJChr *chr) {
+    if (chr->form.unk30 == BTL_FORM_ORIGIN_GOKU_END_SSJ3) {
+        chr->form.unk30 = 0;
+    }
     BtlAct_PrepareSwitch(chr);
     BtlAct_SetQueue(chr, 0, 0xF3);
     return 1;
