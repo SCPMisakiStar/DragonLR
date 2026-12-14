@@ -212,6 +212,25 @@ s32 BtlAct_GetReturnTransformSlot(BtlActJChr *chr) {
 }
 
 /*
+ * Goku (End)'s redirected SSJ4 must not inherit the stock Goku GT SSJ4
+ * transformation list. From End SSJ3, keep only the native 0x03 slot
+ * (redirected to SSJ4) plus the synthetic return slot. From the tagged
+ * SSJ4, expose only the synthetic return slot.
+ */
+s32 BtlAct_IsGokuEndTransformSlot(BtlActJChr *chr, s32 index) {
+    s32 activeChara = BtlMember_GetActive(chr)->chara;
+    s32 returnSlot = BtlAct_GetReturnTransformSlot(chr);
+
+    if (activeChara == 0x06) {
+        return index == returnSlot || BtlParam_GetSlotId(chr, index) == 0x03;
+    }
+    if (activeChara == 0x0A && chr->form.unk30 == BTL_FORM_ORIGIN_GOKU_END_SSJ3) {
+        return index == returnSlot;
+    }
+    return 1;
+}
+
+/*
  * Can the fighter take transformation `index` (0..3)? Refused with ability 0x5E, flag 0xAF, the member's unk70
  * state, no target, a target the side may not use, kind 3 on a stage without flag 0x10, or (needBlast) not enough
  * blast gauge; needAllowed also requires form.allowed.
@@ -222,6 +241,9 @@ s32 BtlAct_CanTransform(BtlActJChr *chr, u32 index, s32 needBlast, s32 needAllow
     s32 kind;
 
     if (index >= 4) {
+        return 0;
+    }
+    if (!BtlAct_IsGokuEndTransformSlot(chr, (s32)index)) {
         return 0;
     }
     if (needAllowed && chr->form.allowed == 0) {
