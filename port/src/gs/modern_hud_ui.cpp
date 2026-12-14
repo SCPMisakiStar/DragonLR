@@ -472,7 +472,7 @@ static void transform_slot(ImDrawList *dl, const FpTransform *form, ImVec2 cente
 
     // Required Blast stocks: place the number on the lower-left radial area, as in Sparking Zero.
     // Both native transform and fusion costs are stored in units of 100000 per stock.
-    if (form != NULL && form->present) {
+    if (form != NULL && form->present && form->cost > 0) {
         char costText[12];
         const int stocks = form->cost / 100000;
         snprintf(costText, sizeof(costText), "%d", stocks);
