@@ -133,7 +133,6 @@ extern s32 BtlStage_IsReady(void);
 extern void *BtlTask_CreateChildList(EftNTask *task, s32 count, s32 workSize);
 extern EftNTask *BtlTaskList_AddTail(void *list, void *cls, void *arg);
 extern s32 BtlCharApi_ObjGetParamFlags0(s32 objId);
-extern BtlCharApiChr *BtlChar_FindByObjId(s32 objId);
 extern s32 BtlCharApi_GetAuraType(s32 objId);
 extern f32 BtlCharApi_GetHeight(s32 objId);
 extern void BtlCharApi_GetNodePos(s32 objId, s32 node, Vec4 *out);
@@ -579,69 +578,6 @@ void EftAuraTask_Term(EftNTask *task) {
 
 /* Task update: samples the fighter's model nodes, steps the state machines and particles (not while paused), and
    kills the task once the aura has finished. */
-/* Recolour only the aura instance belonging to the tagged Goku (End) SSJ3 -> SSJ4 transformation. */
-#define EFT_AURA_GOKU_END_SSJ3_ORIGIN 0x4753464E
-
-static s32 EftAura_IsGokuEndSsj3Transform(s32 objId) {
-    BtlCharApiChr *chr = BtlChar_FindByObjId(objId);
-
-    return chr != NULL && chr->action >= 0xEC && chr->action <= 0xF0 &&
-           chr->formOrigin == EFT_AURA_GOKU_END_SSJ3_ORIGIN;
-}
-
-static void EftAura_ApplyGokuEndSsj3Colors(EftAuraWork *aura) {
-    s32 i;
-
-    /* Main flame: gold. Keep the RGB endpoint gold; alpha still fades to zero. */
-    aura->colorStart.x = 1.0f;
-    aura->colorStart.y = 0.843f;
-    aura->colorStart.z = 0.0f;
-    aura->colorStart.w = 1.0f;
-    aura->colorEnd.x = 1.0f;
-    aura->colorEnd.y = 0.843f;
-    aura->colorEnd.z = 0.0f;
-    aura->colorEnd.w = 0.0f;
-
-    /* Secondary flame and alternate sparks: red; primary sparks: gold. */
-    for (i = 0; i < 4; i++) {
-        aura->colorAlt[i].x = 1.0f;
-        aura->colorAlt[i].y = 0.0f;
-        aura->colorAlt[i].z = 0.0f;
-        aura->colorAlt[i].w = 1.0f;
-        aura->sparkColor[i].x = 1.0f;
-        aura->sparkColor[i].y = 0.843f;
-        aura->sparkColor[i].z = 0.0f;
-        aura->sparkColor[i].w = 1.0f;
-        aura->sparkColorAlt[i].x = 1.0f;
-        aura->sparkColorAlt[i].y = 0.0f;
-        aura->sparkColorAlt[i].z = 0.0f;
-        aura->sparkColorAlt[i].w = 1.0f;
-    }
-}
-
-/* Existing flames cache their RGB values when spawned in eft_m.c. Recolour the live particles too. */
-static void EftAura_RecolorGokuEndSsj3Flames(s32 objId) {
-    EftAuraFlame *flame;
-
-    for (flame = gPool->flameUsed; flame != NULL; flame = flame->next) {
-        if (flame->objId != objId) {
-            continue;
-        }
-        if (flame->alt) {
-            flame->color.x = 1.0f;
-            flame->color.y = 0.0f;
-            flame->color.z = 0.0f;
-        } else {
-            flame->color.x = 1.0f;
-            flame->color.y = 0.843f;
-            flame->color.z = 0.0f;
-        }
-        flame->colorRate.x = 0.0f;
-        flame->colorRate.y = 0.0f;
-        flame->colorRate.z = 0.0f;
-    }
-}
-
 void EftAuraTask_Update(EftNTask *task) {
     EftAuraWork *aura = task->work;
     s32 *objId = &aura->arg.objId;
@@ -651,9 +587,6 @@ void EftAuraTask_Update(EftNTask *task) {
         aura->flags |= 0x40;
     }
     EftAura_Setup(aura, *objId);
-    if (EftAura_IsGokuEndSsj3Transform(*objId)) {
-        EftAura_ApplyGokuEndSsj3Colors(aura);
-    }
     aura->flags &= ~0x40;
     if (!(Battle_GetWork()->flags & 0x100)) {
         for (i = 0; i < EFT_AURA_SPARKS; i++) {
@@ -680,9 +613,6 @@ void EftAuraTask_Update(EftNTask *task) {
         }
         EftAura_UpdateState((EftAura *)aura, *objId);
         EftAura_UpdateSparks((EftAura *)aura, *objId, &aura->sparkState);
-        if (EftAura_IsGokuEndSsj3Transform(*objId)) {
-            EftAura_RecolorGokuEndSsj3Flames(*objId);
-        }
         Vec4_Copy(&aura->prevPos, &aura->pos);
         for (i = 0; i < EFT_AURA_PARTS; i++) {
             Vec4_Copy(&aura->partPrev[i], &aura->part[i]);
