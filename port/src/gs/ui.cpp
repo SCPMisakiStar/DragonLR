@@ -2446,11 +2446,16 @@ static void controls_tab(void) {
     ImGui::Separator();
 #endif
 
-    /* Battle-control profile: retain the original and the existing classic / modern options. */
+    /*
+     * Battle-control profile. Keep the original game as the default and keep
+     * the existing classic / modern profiles distinct from Infinite World.
+     * The latter is explicitly marked experimental until its full command
+     * translation has been implemented and tested.
+     */
     {
         const bool alternate = Port_Setting("gameplay_modern", 0) != 0;
-        int profile = alternate ? (Port_Setting("gameplay_controls", 1) == 0 ? 1 : 2) : 0;
-        if (profile < 0 || profile > 2) profile = 0;
+        int profile = alternate ? Port_Setting("gameplay_controls", 1) + 1 : 0;
+        if (profile < 0 || profile > 3) profile = 0;
         ImGui::TextUnformatted("Battle controls");
         if (ImGui::RadioButton("BT3 original", &profile, 0)) {
             Port_SettingSave("gameplay_modern", 0);
@@ -2474,7 +2479,1117 @@ static void controls_tab(void) {
         ImGui::Separator();
     }
 
-    /* Each name's rectangle is in the game's 512x448 pixels: map it through the picture's rectangle in the
+    ImGui::RadioButton("Player 1", &player, 0);
+    UiA11y_Radio(player == 0);
+    ImGui::SameLine();
+    ImGui::RadioButton("Player 2", &player, 1);
+    UiA11y_Radio(player == 1);
+    int *slot = PortInput_PadSlot(player), *keys = PortInput_Keys(player), *pads = PortInput_PadButtons(player);
+    SDL_JoystickID *ids = SDL_GetGamepads(&count);
+    if (*slot < 0) {
+        snprintf(label, sizeof(label), "None");
+    } else if (*slot < count) {
+        snprintf(label, sizeof(label), "%d: %s", *slot + 1, SDL_GetGamepadNameForID(ids[*slot]));
+    } else {
+        snprintf(label, sizeof(label), "Controller %d (not connected)", *slot + 1);
+    }
+    {
+        const int slotCount = count > 4 ? count : 4;
+        std::vector<std::string> controllerLabels;
+        std::vector<const char *> choices;
+        controllerLabels.reserve((size_t)slotCount + 1);
+        choices.reserve((size_t)slotCount + 1);
+        controllerLabels.push_back("None");
+        for (int i = 0; i < slotCount; i++) {
+            char controllerName[256];
+            if (i < count) snprintf(controllerName, sizeof(controllerName), "%d: %s", i + 1, SDL_GetGamepadNameForID(ids[i]));
+            else snprintf(controllerName, sizeof(controllerName), "Controller %d (not connected)", i + 1);
+            controllerLabels.push_back(controllerName);
+        }
+        for (const std::string &name : controllerLabels) choices.push_back(name.c_str());
+        int selected = *slot + 1;
+        if (selected < 0 || selected >= (int)choices.size()) selected = 0;
+        if (choice_control("Controller", choices.data(), (int)choices.size(), &selected)) {
+            *slot = selected - 1;
+            PortInput_Save();
+        }
+    }
+    SDL_free(ids);
+    ImGui::SameLine();
+    if (ImGui::Button("Reset to defaults")) {
+        PortInput_ResetDefaults(player);
+        PortInput_Save();
+    }
+    if (ImGui::CollapsingHeader("Sticks, triggers and vibration", ImGuiTreeNodeFlags_DefaultOpen)) {
+        sticks_panel(player);
+    }
+    ImGui::TextDisabled("Choose a binding, then press the new key or button. Esc keeps it, Delete clears it;");
+    ImGui::TextDisabled("with a controller, press nothing for five seconds to keep it.");
+    // (never lower than a few rows: in a small window the tab scrolls as a whole instead)
+    if (ImGui::BeginTable("bindings", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerV,
+                          ImVec2(0.0f, ImGui::GetContentRegionAvail().y > U(140.0f) ? ImGui::GetContentRegionAvail().y : U(140.0f)))) {
+        ImGui::TableSetupScrollFreeze(0, 1);
+        ImGui::TableSetupColumn("Action");
+        ImGui::TableSetupColumn("Keyboard");
+        ImGui::TableSetupColumn("Controller");
+        ImGui::TableHeadersRow();
+        {   // what opens and closes this window (not a player's: one for the program)
+            const int a = PORT_ACTIONS;
+            bool waitKey = sCapKind == 1 && sCapAction == a, waitPad = sCapKind == 2 && sCapAction == a;
+            int key = *PortInput_OverlayKey(), pad = *PortInput_OverlayPad();
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted("Open this window");
+            ImGui::TableNextColumn();
+            snprintf(label, sizeof(label), "%s##k%d", waitKey ? "press a key..." : key > 0 ? SDL_GetScancodeName((SDL_Scancode)key) : "-", a);
+            if (ImGui::Button(label, ImVec2(-FLT_MIN, 0.0f))) {
+                capture(1, player, a);
+            }
+            ImGui::TableNextColumn();
+            snprintf(label, sizeof(label), "%s##p%d", waitPad ? "press a button..." : pad >= 0 ? pad_source_name(pad) : "START + SELECT", a);
+            if (ImGui::Button(label, ImVec2(-FLT_MIN, 0.0f))) {
+                capture(2, player, a);
+            }
+        }
+        {   // what opens the online chat (not a player's: one for the program)
+            const int a = PORT_ACTIONS + 1;
+            bool waitKey = sCapKind == 1 && sCapAction == a;
+            int key = *PortInput_ChatKey();
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted("Open online chat");
+            ImGui::TableNextColumn();
+            snprintf(label, sizeof(label), "%s##k%d", waitKey ? "press a key..." : key > 0 ? SDL_GetScancodeName((SDL_Scancode)key) : "Tab", a);
+            if (ImGui::Button(label, ImVec2(-FLT_MIN, 0.0f))) {
+                capture(1, player, a);
+            }
+            ImGui::TableNextColumn();
+            ImGui::TextDisabled("-");
+        }
+        for (int a = 0; a < PORT_ACTIONS; a++) {
+            bool waitKey = sCapKind == 1 && sCapPlayer == player && sCapAction == a;
+            bool waitPad = sCapKind == 2 && sCapPlayer == player && sCapAction == a;
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted(PortInput_ActionLabel(a));
+            ImGui::TableNextColumn();
+            snprintf(label, sizeof(label), "%s##k%d", waitKey ? "press a key..." : keys[a] > 0 ? SDL_GetScancodeName((SDL_Scancode)keys[a]) : "-", a);
+            if (ImGui::Button(label, ImVec2(-FLT_MIN, 0.0f))) {
+                capture(1, player, a);
+            }
+            ImGui::TableNextColumn();
+            if (a < PORT_PAD_BUTTONS) {
+                snprintf(label, sizeof(label), "%s##p%d", waitPad ? "press a button..." : pad_source_name(pads[a]), a);
+                if (ImGui::Button(label, ImVec2(-FLT_MIN, 0.0f))) {
+                    capture(2, player, a);
+                }
+            } else {
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextDisabled(a < 20 ? "Left stick" : "Right stick");
+            }
+        }
+        ImGui::EndTable();
+    }
+}
+
+// ---- The menu (SELECT + START) ----
+// One screen over the game: a translucent green frame under a black line. On the left a column of buttons (Resume first,
+// then every page of the settings, grouped by section); on the right the controls of the page chosen. Both columns
+// scroll with a finger. DEBUG, CONTROLES and SALIR are the three buttons at the top right: the first two show their own
+// controls on the right as well, SALIR goes back to the launcher.
+static const char *const kSectionNames[10] = {"VIDEO", "EFECTOS", "AUDIO", "INTERFAZ", "CONTROLES",
+                                              "TRUCOS", "VARIOS", "ONLINE", "MODS", "DEBUG"};
+static const int kMenuTabs[] = {0, 1, 2, 3, 5, 6, 7, 8}; // (the sections on the left; 4 and 9 are the buttons at the top)
+struct MenuRow { const char *label; int tab, page; };     // tab -1: a heading, -2: Resume
+struct MenuDrag { bool press, drag; float vel; };
+static MenuDrag sDragL, sDragR;
+
+static int menu_rows(MenuRow *rows) {
+    int n = 0;
+    rows[n++] = {"REANUDAR", -2, 0};
+    for (int s = 0; s < (int)(sizeof(kMenuTabs) / sizeof(kMenuTabs[0])); s++) {
+        const int tab = kMenuTabs[s];
+        rows[n++] = {kSectionNames[tab], -1, 0};
+        for (int p = 0; p < kSetPages[tab].count; p++) { rows[n++] = {kSetPages[tab].names[p], tab, p}; }
+    }
+    return n;
+}
+
+
+static void menu_leave(void) { // SALIR: back to the launcher (on a computer: the exit question)
+#if defined(__ANDROID__)
+    set_open(false);
+    menu_call_activity("returnToLauncher");
+#else
+    Ui_QuitAsk();
+#endif
+}
+
+// Finger scrolling of the child window being built: a press that moves up or down (more than sideways) scrolls it, and
+// takes the finger off the control it was on; lifted, the column coasts a little.
+static void menu_drag_scroll(MenuDrag &d) {
+    ImGuiIO &io = ImGui::GetIO();
+    const ImVec2 wp = ImGui::GetWindowPos(), ws = ImGui::GetWindowSize();
+    const bool inside = ImGui::IsMouseHoveringRect(wp, ImVec2(wp.x + ws.x, wp.y + ws.y), false);
+    if (ImGui::IsMouseClicked(0) && inside) { d.press = true; d.drag = false; d.vel = 0.0f; }
+    if (d.press && ImGui::IsMouseDown(0)) {
+        const ImVec2 moved(io.MousePos.x - io.MouseClickedPos[0].x, io.MousePos.y - io.MouseClickedPos[0].y);
+        if (!d.drag && fabsf(moved.y) > U(12.0f) && fabsf(moved.y) > fabsf(moved.x) * 1.4f) {
+            d.drag = true;
+            ImGui::ClearActiveID();
+        }
+        if (d.drag) {
+            ImGui::SetScrollY(ImGui::GetScrollY() - io.MouseDelta.y);
+            d.vel = -io.MouseDelta.y;
+        }
+    } else {
+        d.press = false;
+        if (fabsf(d.vel) > 0.6f) {
+            ImGui::SetScrollY(ImGui::GetScrollY() + d.vel);
+            d.vel *= 0.92f;
+        } else {
+            d.vel = 0.0f;
+        }
+    }
+}
+
+static void clash_block(void) {
+    bool cs = Port_ClashSquare() != 0;
+    if (ImGui::Checkbox("Clashes: Square counts as a direction", &cs)) Port_ClashSquareSet(cs);
+    ImGui::SetItemTooltip("In a clash of two beams or two rushes the game counts newly pressed directions:\n"
+                          "turning the stick, or tapping the d-pad. With this on, each press of Square\n"
+                          "counts as one of them while the clash lasts, as a tap of the d-pad does.\n"
+                          "It only changes your own pad, so it can be used in online play.");
+    if (cs) {
+        static const int kQuarters[] = {4, 6, 7, 8, 9};
+        static const char *const kWorth[] = {"1", "1.5", "1.75", "2", "2.25"};
+        int at = 4;
+        for (int i = 0; i < 5; i++) if (kQuarters[i] == Port_ClashSquareX()) at = i;
+        if (choice_control("per press", kWorth, 5, &at)) Port_ClashSquareXSet(kQuarters[at]);
+        ImGui::SetItemTooltip("What one press of Square is worth. The d-pad has four buttons to tap in turn and the\n"
+                              "stick four directions a turn; Square is one button. 1 is a single d-pad tap.\n"
+                              "Never more than one a frame, which is the most the game counts from any pad.");
+    }
+}
+
+static void menu_page(int tab, int page, PortVideo &v) {
+    sTab = tab;
+    sPage = page;
+    switch (tab) {
+    case 0: video_tab(v); break;
+    case 1: effects_tab(v); break;
+    case 2: audio_tab(v); break;
+    case 3: ui_tab(v); break;
+    case 4: if (page == 0) clash_block(); else controls_tab(); break;
+    case 5: cheats_tab(); break;
+    case 6: misc_tab(); break;
+    case 7: online_tab(); break;
+    case 8: ModsUi_Tab(); break;
+    case 9: tech_tab(); break;
+    }
+}
+
+static void build(void) {
+    PortVideo v, was;
+    ImGuiIO &io = ImGui::GetIO();
+    bool open = true;
+
+    GsGpu_GetSettings(&v);
+    was = v;
+    if (sCapKind == 2 && SDL_GetTicks() > sCapUntil) { // nothing was pressed: the binding stays
+        sCapKind = 0;
+        gPortInputCapture = 0;
+    }
+    if (pad_pressed(ImGuiKey_GamepadFaceRight)) { // Circle / B: out of the menu
+        open = false;
+    }
+    MenuRow rows[48];
+    const int rowCount = menu_rows(rows);
+    if (sForceTab >= 0) { // BT3_UI_OPEN (testing): open on a section
+        if (sForceTab == 4) { sView = VIEW_CONTROLS; }
+        else if (sForceTab == 9) { sView = VIEW_DEBUG; }
+        else {
+            sView = VIEW_PAGE;
+            for (int i = 0; i < rowCount; i++) if (rows[i].tab == sForceTab) { sItem = i; break; }
+        }
+        sForceTab = -1;
+    }
+    const bool touchMode = io.MouseSource == ImGuiMouseSource_TouchScreen ||
+                            strcmp(SDL_GetPlatform(), "Android") == 0;
+    sTouchSettingsUi = touchMode;
+    if (touchMode) {
+        io.ConfigFlags |= ImGuiConfigFlags_IsTouchScreen;
+        ImGui::GetStyle().TouchExtraPadding = ImVec2(U(10.0f), U(8.0f));
+        ImGui::GetStyle().FramePadding = ImVec2(16.0f * sUiScale, 13.0f * sUiScale);
+        ImGui::GetStyle().ItemSpacing = ImVec2(13.0f * sUiScale, 12.0f * sUiScale);
+        ImGui::GetStyle().ScrollbarSize = 20.0f * sUiScale;
+        ImGui::GetStyle().FontScaleMain = sUiScale * 1.08f;
+    } else {
+        io.ConfigFlags &= ~ImGuiConfigFlags_IsTouchScreen;
+        ImGui::GetStyle().TouchExtraPadding = ImVec2(0.0f, 0.0f);
+        ImGui::GetStyle().FramePadding = sBaseStyle.FramePadding;
+        ImGui::GetStyle().ItemSpacing = sBaseStyle.ItemSpacing;
+        ImGui::GetStyle().ScrollbarSize = sBaseStyle.ScrollbarSize;
+        ImGui::GetStyle().FontScaleMain = sUiScale;
+    }
+    const float w = io.DisplaySize.x, h = io.DisplaySize.y, size = h < w ? h : w;
+    const ImU32 pale = IM_COL32(239, 248, 220, 255), white = IM_COL32(238, 248, 220, 235);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.09f, 0.43f, 0.16f, 0.36f));
+    ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.93f, 0.97f, 0.86f, 0.85f));
+    ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.27f, 0.43f, 0.19f, 0.88f));
+    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(0.42f, 0.62f, 0.27f, 0.94f));
+    ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(0.56f, 0.73f, 0.34f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.15f, 0.30f, 0.18f, 0.94f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.30f, 0.49f, 0.22f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.43f, 0.62f, 0.28f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0.07f, 0.16f, 0.10f, 0.96f));
+    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(0.16f, 0.29f, 0.16f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_FrameBgActive, ImVec4(0.23f, 0.39f, 0.20f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_CheckMark, ImVec4(0.72f, 0.88f, 0.46f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_SliderGrab, ImVec4(0.59f, 0.78f, 0.35f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, ImVec4(0.78f, 0.91f, 0.54f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_Separator, ImVec4(0.93f, 0.97f, 0.86f, 0.35f));
+    ImGui::PushStyleColor(ImGuiCol_TextDisabled, ImVec4(0.78f, 0.90f, 0.70f, 1.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, U(7.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_GrabRounding, U(7.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, U(touchMode ? 26.0f : 18.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, U(7.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(U(12.0f), U(touchMode ? 14.0f : 11.0f)));
+    ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(io.DisplaySize, ImGuiCond_Always);
+    if (ImGui::Begin("Menu", &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                                    ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
+                                    ImGuiWindowFlags_NoSavedSettings)) {
+        ImDrawList *dl = ImGui::GetWindowDrawList();
+        ImFont *font = ImGui::GetFont();
+        // the picture stays visible under a green veil; the black line is the frame's limit
+        dl->AddRectFilled(ImVec2(0.0f, 0.0f), io.DisplaySize, IM_COL32(15, 92, 30, 72));
+        dl->AddRectFilled(ImVec2(0.0f, 0.0f), ImVec2(w * 0.083f, h), IM_COL32(14, 70, 24, 150));
+        const ImVec2 frame[4] = {ImVec2(w * 0.085f, h * 0.145f), ImVec2(w * 0.985f, h * 0.145f), ImVec2(w * 0.955f, h * 0.965f), ImVec2(w * 0.085f, h * 0.965f)};
+        dl->AddConvexPolyFilled(frame, 4, IM_COL32(50, 132, 54, 128));
+        dl->AddPolyline(frame, 4, IM_COL32(0, 0, 0, 235), ImDrawFlags_Closed, size * 0.004f);
+        dl->AddText(font, size * 0.043f, ImVec2(w * 0.105f, h * 0.035f), pale, "MENU");
+
+        // the three buttons at the top right
+        {
+            static const char *const tools[3] = {"DEBUG", "CONTROLES", "SALIR"};
+            static const float x0[3] = {0.50f, 0.66f, 0.84f}, x1[3] = {0.65f, 0.82f, 0.985f};
+            for (int i = 0; i < 3; i++) {
+                const ImVec2 a(w * x0[i], h * 0.028f), b(w * x1[i], h * 0.115f);
+                ImGui::SetCursorScreenPos(a);
+                ImGui::PushID(900 + i);
+                const bool clicked = ImGui::InvisibleButton("tool", ImVec2(b.x - a.x, b.y - a.y));
+                const bool on = (i == 0 && sView == VIEW_DEBUG) || (i == 1 && sView == VIEW_CONTROLS);
+                const bool point = ImGui::IsItemHovered() || ImGui::IsItemActive();
+                ImGui::PopID();
+                dl->AddRectFilled(a, b, on ? IM_COL32(170, 218, 118, 205) : point ? IM_COL32(60, 150, 70, 170) : IM_COL32(35, 112, 43, 115), size * 0.004f);
+                dl->AddRect(a, b, white, size * 0.004f, 0, size * 0.003f);
+                const ImVec2 ts = font->CalcTextSizeA(size * 0.024f, FLT_MAX, 0.0f, tools[i]);
+                dl->AddText(font, size * 0.024f, ImVec2((a.x + b.x - ts.x) * 0.5f, (a.y + b.y - ts.y) * 0.5f),
+                            on ? IM_COL32(18, 54, 22, 255) : pale, tools[i]);
+                if (clicked) {
+                    if (i == 2) { menu_leave(); open = false; }
+                    else { sView = i == 0 ? VIEW_DEBUG : VIEW_CONTROLS; }
+                }
+            }
+        }
+
+        const float colTop = h * 0.17f, colH = h * 0.76f;
+        // the left column: Resume, then the pages of every section
+        ImGui::SetCursorScreenPos(ImVec2(w * 0.105f, colTop));
+        ImGui::BeginChild("menu_left", ImVec2(w * 0.345f, colH), ImGuiChildFlags_NavFlattened,
+                          ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar);
+        {
+            ImDrawList *cd = ImGui::GetWindowDrawList();
+            const float bh = touchMode ? U(66.0f) : U(50.0f), sl = bh * 0.2f;
+            const float cw = ImGui::GetContentRegionAvail().x - sl;
+            for (int i = 0; i < rowCount; i++) {
+                const MenuRow &r = rows[i];
+                if (r.tab == -1) { // a heading
+                    ImGui::Dummy(ImVec2(0.0f, U(6.0f)));
+                    ImGui::TextColored(ImVec4(0.80f, 0.95f, 0.62f, 1.0f), "%s", r.label);
+                    continue;
+                }
+                const ImVec2 pa = ImGui::GetCursorScreenPos(), pb(pa.x + cw, pa.y + bh);
+                ImGui::PushID(2000 + i);
+                const bool clicked = ImGui::InvisibleButton("row", ImVec2(cw + sl, bh));
+                ImGui::PopID();
+                const bool on = sView == VIEW_PAGE && sItem == i, point = ImGui::IsItemHovered() || ImGui::IsItemActive();
+                const ImVec2 poly[4] = {ImVec2(pa.x + sl, pa.y), ImVec2(pb.x + sl, pa.y), ImVec2(pb.x, pb.y), ImVec2(pa.x, pb.y)};
+                cd->AddConvexPolyFilled(poly, 4, on ? IM_COL32(170, 218, 118, 215) : point ? IM_COL32(60, 150, 70, 175) : IM_COL32(22, 95, 35, 125));
+                cd->AddPolyline(poly, 4, white, ImDrawFlags_Closed, U(2.0f));
+                cd->PushClipRect(pa, ImVec2(pb.x + sl, pb.y), true);
+                cd->AddText(ImVec2(pa.x + sl + U(14.0f), pa.y + (bh - ImGui::GetTextLineHeight()) * 0.5f),
+                            on ? IM_COL32(18, 54, 22, 255) : pale, r.label);
+                cd->PopClipRect();
+                if (clicked) {
+                    if (r.tab == -2) { open = false; }
+                    else { sView = VIEW_PAGE; sItem = i; }
+                }
+                ImGui::Dummy(ImVec2(0.0f, U(2.0f)));
+            }
+            ImGui::Dummy(ImVec2(0.0f, U(24.0f)));
+            menu_drag_scroll(sDragL);
+        }
+        ImGui::EndChild();
+
+        // the right column: the controls of what is chosen
+        ImGui::SetCursorScreenPos(ImVec2(w * 0.47f, colTop));
+        ImGui::BeginChild("menu_right", ImVec2(w * 0.48f, colH), ImGuiChildFlags_Borders | ImGuiChildFlags_NavFlattened,
+                          0);
+        {
+            static int shown = -1;
+            const int key = sView * 100 + sItem;
+            if (key != shown) { ImGui::SetScrollY(0.0f); shown = key; }
+            ImGui::Indent(U(14.0f));
+            ImGui::Dummy(ImVec2(0.0f, U(8.0f)));
+            PortLobbyView lv;
+            bool inLobby = Port_LobbyView(&lv) && lv.inMatch;
+            if (inLobby) { // (the lobby controls stay available above the pages)
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextColored(ImVec4(1.0f, 0.78f, 0.35f, 1.0f), "LOBBY  %s", lv.code);
+                if (lv.owner) {
+                    ImGui::SameLine();
+                    if (ImGui::Button("Back to the lobby")) { Port_LobbyDo(LOBBY_BACK, 0, 0); open = false; }
+                    ImGui::SetItemTooltip("Ends the match for everyone: all go back to the lobby window, where the rules can be changed.");
+                }
+                ImGui::SameLine();
+                if (ImGui::Button(lv.owner ? "Close the lobby" : "Leave the lobby")) {
+                    Port_LobbyDo(LOBBY_LEAVE, 0, 0); open = false;
+                }
+                ImGui::SetItemTooltip(lv.owner ? "Ends the match and the lobby for everyone." : "Back to the main menu. A player leaving ends the match; a spectator just stops watching.");
+                ImGui::Separator();
+            }
+            if (Port_NetSpectating()) {
+                ImGui::TextColored(ImVec4(1.0f, 0.78f, 0.35f, 1.0f), "SPECTATING  %s vs %s", Port_NetName(0), Port_NetName(1));
+                ImGui::SameLine();
+                if (ImGui::Button("Change view")) spec_view_next();
+                ImGui::SetItemTooltip("Player 1's view, player 2's, or both (split screen). Also V or R1 while watching.");
+                if (!inLobby) {
+                    ImGui::SameLine();
+                    if (ImGui::Button("Stop watching")) { Port_NetSpecLeave(); open = false; }
+                }
+                ImGui::TextDisabled("View: %s", spec_view_name(Port_NetSpecView()));
+                ImGui::Separator();
+            }
+            update_panel();
+            if (sView == VIEW_PAGE) {
+                const MenuRow &r = rows[sItem];
+                ImGui::TextColored(ImVec4(0.86f, 0.97f, 0.66f, 1.0f), "%s", r.label);
+                ImGui::TextDisabled("%s", kSectionNames[r.tab]);
+                ImGui::Separator();
+                ImGui::Spacing();
+                menu_page(r.tab, r.page, v);
+            } else {
+                const int tab = sView == VIEW_DEBUG ? 9 : 4;
+                ImGui::TextColored(ImVec4(0.86f, 0.97f, 0.66f, 1.0f), "%s", kSectionNames[tab]);
+                ImGui::Separator();
+                for (int p = 0; p < kSetPages[tab].count; p++) {
+                    if (kSetPages[tab].count > 1) {
+                        ImGui::Spacing();
+                        ImGui::TextColored(ImVec4(0.80f, 0.95f, 0.62f, 1.0f), "%s", kSetPages[tab].names[p]);
+                        ImGui::Separator();
+                    }
+                    menu_page(tab, p, v);
+                }
+            }
+            ImGui::Dummy(ImVec2(0.0f, U(30.0f)));
+            ImGui::Unindent(U(14.0f));
+            menu_drag_scroll(sDragR);
+        }
+        ImGui::EndChild();
+    }
+    ImGui::End();
+    ImGui::PopStyleVar(9);
+    ImGui::PopStyleColor(17);
+    if (memcmp(&v, &was, sizeof(v)) != 0) {
+        GsGpu_SetSettings(&v);
+    }
+    if (!open) {
+        set_open(false);
+    }
+}
+
+static bool sBuilt; // this frame has something to draw: the window, or the line over the picture
+
+void Ui_DrawAgain(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *target) {
+    ImDrawData *dd = sReady && sBuilt ? ImGui::GetDrawData() : NULL; // (sBuilt: Ui_Draw made a picture this frame)
+    SDL_GPUColorTargetInfo ti;
+    SDL_GPURenderPass *pass;
+
+    if (dd == NULL || dd->CmdListsCount == 0 || dd->DisplaySize.x <= 0.0f || dd->DisplaySize.y <= 0.0f) {
+        return;
+    }
+    ImGui_ImplSDLGPU3_PrepareDrawData(dd, cmd);
+    SDL_zero(ti);
+    ti.texture = target;
+    ti.load_op = SDL_GPU_LOADOP_LOAD;
+    ti.store_op = SDL_GPU_STOREOP_STORE;
+    pass = SDL_BeginGPURenderPass(cmd, &ti, 1, NULL);
+    ImGui_ImplSDLGPU3_RenderDrawData(dd, cmd, pass);
+    SDL_EndGPURenderPass(pass);
+}
+
+static char sNotice[256];
+static Uint64 sNoticeUntil;
+static volatile int sNoticeNew;
+
+static void set_notice(const char *text, Uint64 ms) { // (from this thread: shown at once, for `ms`)
+    SDL_strlcpy(sNotice, text, sizeof(sNotice));
+    sNoticeUntil = SDL_GetTicks() + ms;
+}
+
+extern "C" void Port_UiNotice(const char *text) {
+    SDL_strlcpy(sNotice, text != NULL ? text : "", sizeof(sNotice));
+    sNoticeNew = 1;
+}
+
+// A line in the middle of the screen, the picture behind it dimmed, while the game's thread waits inside a blank
+// (the start of an online match, gs/net.c): drawn by the frames it shows meanwhile (Gs_HoldFrame). `ms` > 0: the
+// wait is over; the line stays that long more, over the game's own pictures and without the dimming. NULL: gone.
+static char sBanner[256];
+static Uint64 sBannerUntil; // 0: while the game waits
+extern "C" void Port_UiBanner(const char *text, int ms) {
+    if (text != NULL) {
+        SDL_strlcpy(sBanner, text, sizeof(sBanner));
+    }
+    if (text == NULL && ms <= 0) {
+        sBanner[0] = '\0';
+    }
+    sBannerUntil = ms > 0 ? SDL_GetTicks() + (Uint64)ms : 0;
+}
+
+// The save icon (quick saving, src/sys/mcflow_a.c): a small memory card in the bottom right corner of the picture
+// while the game saves, at least a second, then it fades. Set from the game's thread: 1 saving, 0 saved, -1 the
+// game's own window took over (an error: the icon goes at once).
+static volatile int sSaving;
+static Uint64 sSaveFrom, sSaveEnd; // (0: not shown; the end, 0 while it saves)
+extern "C" void Port_UiSaving(int state) {
+    sSaving = state;
+}
+
+static bool save_icon_on(Uint64 now) {
+    int state = sSaving;
+    if (state > 0 && (sSaveFrom == 0 || sSaveEnd != 0)) {
+        sSaveFrom = now;
+        sSaveEnd = 0;
+    }
+    if (sSaveFrom != 0 && sSaveEnd == 0 && (state <= 0 || now - sSaveFrom > 15000)) { // (or a flow left half-way)
+        sSaveEnd = state < 0 || now > sSaveFrom + 1000 ? now : sSaveFrom + 1000;
+        if (state == 0) {
+            PortA11y_Say(PortA11y_Label("Saved"), 0);
+        }
+    }
+    if (sSaveEnd != 0 && now >= sSaveEnd + 400) {
+        sSaveFrom = 0;
+    }
+    return sSaveFrom != 0;
+}
+
+static void save_icon_draw(Uint64 now) {
+    ImDrawList *dl = ImGui::GetForegroundDrawList();
+    float h = (float)gUiPresentH * 0.055f, w = h * 0.78f;
+    float x1 = (float)(gUiPresentX + gUiPresentW) - h * 0.6f, y1 = (float)(gUiPresentY + gUiPresentH) - h * 0.6f;
+    float x0 = x1 - w, y0 = y1 - h;
+    float a = sSaveEnd != 0 && now > sSaveEnd ? 1.0f - (float)(now - sSaveEnd) / 400.0f // fading
+                                               : 0.7f + 0.3f * cosf((float)(now - sSaveFrom) * 0.006f); // saving: it pulses
+    a = a < 0.0f ? 0.0f : a;
+    auto col = [a](int r, int g, int b, int alpha) { return IM_COL32(r, g, b, (int)((float)alpha * a)); };
+    ImVec2 card[5] = {ImVec2(x0, y0), ImVec2(x1 - w * 0.28f, y0), ImVec2(x1, y0 + w * 0.28f), ImVec2(x1, y1), ImVec2(x0, y1)};
+    dl->AddConvexPolyFilled(card, 5, col(20, 24, 40, 210));
+    dl->AddPolyline(card, 5, col(255, 255, 255, 235), ImDrawFlags_Closed, h * 0.06f > 1.5f ? h * 0.06f : 1.5f);
+    for (int i = 0; i < 3; i++) { // the contacts
+        float cx = x0 + w * (0.17f + 0.19f * (float)i);
+        dl->AddRectFilled(ImVec2(cx, y0 + h * 0.1f), ImVec2(cx + w * 0.1f, y0 + h * 0.3f), col(255, 255, 255, 220));
+    }
+    dl->AddRectFilled(ImVec2(x0 + w * 0.18f, y0 + h * 0.48f), ImVec2(x1 - w * 0.18f, y1 - h * 0.14f), col(245, 140, 35, 235), h * 0.05f);
+}
+
+// Watching a match (gs/net.c, a spectator): a line at the top, whose match and whose view, and how to change it.
+static const char *spec_view_name(int view) {
+    static char text[48];
+    if (view == 2) {
+        return "both (split screen)";
+    }
+    SDL_snprintf(text, sizeof(text), "%s", Port_NetName(view)[0] != '\0' ? Port_NetName(view) : view == 0 ? "player 1" : "player 2");
+    return text;
+}
+
+static void spec_view_next(void) {
+    Port_NetSpecViewSet((Port_NetSpecView() + 1) % 3);
+}
+
+// For the players: who watches their match (small, in the top right corner).
+static void watchers_line(void) {
+    ImGuiIO &io = ImGui::GetIO();
+    char text[200];
+    int n = Port_NetWatchers();
+    size_t at = (size_t)SDL_snprintf(text, sizeof(text), "%d watching: ", n);
+    for (int i = 0; i < n && at < sizeof(text); i++) {
+        at += (size_t)SDL_snprintf(text + at, sizeof(text) - at, "%s%s", i > 0 ? ", " : "", Port_NetWatcher(i));
+    }
+    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x - U(6.0f), U(6.0f)), ImGuiCond_Always, ImVec2(1.0f, 0.0f));
+    ImGui::SetNextWindowBgAlpha(0.35f);
+    if (ImGui::Begin("##watchers", NULL, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs |
+                                             ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoSavedSettings)) {
+        ImGui::SetWindowFontScale(0.85f);
+        ImGui::TextDisabled("%s", text);
+        ImGui::SetWindowFontScale(1.0f);
+    }
+    ImGui::End();
+}
+
+// The meter: frames shown and the game's speed, and in an online match the connection. A setting (Video tab).
+static bool meter_on(void) {
+    if (sMeter < 0) {
+        sMeter = getenv("BT3_METER") != NULL ? atoi(getenv("BT3_METER")) != 0 : Port_Setting("meter", 0) != 0;
+    }
+    return sMeter != 0;
+}
+static float sFps, sSpeed; // frames shown per second; the game's vertical blanks per second as a share of 60
+
+static void meter_count(void) { // once per frame shown
+    static Uint64 t0;
+    static unsigned frames, blanks0;
+    Uint64 now = SDL_GetTicks();
+    frames++;
+    if (t0 == 0) {
+        t0 = now;
+        blanks0 = gPortLiveBlanks;
+    } else if (now - t0 >= 500) {
+        sFps = (float)frames * 1000.0f / (float)(now - t0);
+        sSpeed = (float)(gPortLiveBlanks - blanks0) * 1000.0f / (float)(now - t0) / 60.0f * 100.0f;
+        frames = 0;
+        blanks0 = gPortLiveBlanks;
+        t0 = now;
+    }
+}
+
+static void meter_draw(void) {
+    int n[10];
+    ImGui::SetNextWindowPos(ImVec2(U(8.0f), U(8.0f)), ImGuiCond_Always);
+    ImGui::SetNextWindowBgAlpha(0.6f);
+    if (ImGui::Begin("##meter", NULL, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs |
+                                          ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoSavedSettings)) {
+        // a fight shows 30 frames a second and the menus 60, as on the console; the speed is what should stay at 100%
+        ImGui::Text("%.0f fps   speed %.0f%%", sFps, sSpeed);
+        if (Port_NetStats(n)) {
+            if (n[0] >= 0) {
+                ImGui::Text("ping %d ms%s", n[0], Port_LobbyRelayed() ? " (relay)" : "");
+            } else {
+                ImGui::TextUnformatted("ping ...");
+            }
+            if (n[5] > 0) {
+                ImGui::Text("rollbacks %d/s, %.1f frames", n[1], (float)n[2] / 10.0f);
+            } else {
+                ImGui::TextUnformatted("rollback off");
+            }
+            ImGui::Text("waited %d ms/s (%d times)", n[4], n[3]);
+            if (n[8] == 1) { // gs/net.c wait_end: input packets came, without the frame this copy needed
+                ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.3f, 1.0f), "  the other player's game is behind");
+            } else if (n[8] == 2) { // nothing came for most of the wait
+                ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.3f, 1.0f), "  nothing arrived from the other player");
+            }
+            ImGui::Text("delay %d%s, rollback up to %d", n[6], n[7] ? " (auto)" : "", n[5]);
+            if (n[9] != 0) { // the desync check found the two games apart (the match goes on)
+                ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "desync since frame %d", n[9]);
+            }
+        }
+    }
+    ImGui::End();
+}
+
+// The name of an added stage or song as text, in the rectangle the menu gives (the strip images' place): cream
+// letters with a dark outline, as tall as the rectangle allows, centred for a stage and from the left for a song.
+static void name_text(ImDrawList *dl, const char *text, float x, float y, float w, float h, bool centre) {
+    ImFont *font = ImGui::GetFont();
+    float size = h * (centre ? 0.42f : 0.72f);
+    ImVec2 ext = font->CalcTextSizeA(size, 10000.0f, 0.0f, text);
+    if (ext.x > w * 0.96f && ext.x > 0.0f) { // a long name: smaller, to fit
+        size *= w * 0.96f / ext.x;
+        ext = font->CalcTextSizeA(size, 10000.0f, 0.0f, text);
+    }
+    float tx = centre ? x + (w - ext.x) * 0.5f : x + h * 0.15f, ty = y + (h - ext.y) * 0.5f, o = size * 0.07f + 1.0f;
+    for (int k = 0; k < 8; k++) {
+        static const float dx[8] = {-1, 0, 1, -1, 1, -1, 0, 1}, dy[8] = {-1, -1, -1, 0, 0, 1, 1, 1};
+        dl->AddText(font, size, ImVec2(tx + dx[k] * o, ty + dy[k] * o), IM_COL32(40, 20, 0, 255), text);
+    }
+    dl->AddText(font, size, ImVec2(tx, ty), IM_COL32(255, 236, 170, 255), text);
+}
+
+/* Names in the game's own lettering (namefont.c): a name with no picture in a strip is put together from the letters
+   of the disc's name pictures, once, and kept as a texture while it is the one shown (a few are kept, for going up
+   and down a list). */
+struct FontName {
+    SDL_GPUTexture *tex; // NULL: this name cannot be drawn that way (a character the disc's names do not have)
+    int style, w, h, choice, resolution;
+    char text[64];
+    bool used;
+};
+static FontName sFontNames[12];
+static unsigned sFontNext;
+
+static const FontName *font_name(int style, const char *text) {
+    int choice = MenuText_GetFont();
+    if (choice == 0) {
+        for (int i = 1; i < MenuText_FontCount(); i++) {
+            if (MenuText_FontAvailable(i, MENU_TEXT_MENU)) { choice = i; break; }
+        }
+    }
+    int resolution = choice ? 4 : 1; // (a font's strip: 4 times the disc's, for a window larger than the game's picture)
+    if (text == NULL || text[0] == '\0' || (choice == 0 && !NameFont_Ready())) { // (not ready: asked again next frame)
+        return NULL;
+    }
+    for (FontName &n : sFontNames) {
+        if (n.used && n.style == style && n.choice == choice && n.resolution == resolution && strncmp(n.text, text, sizeof(n.text) - 1) == 0) {
+            return n.tex != NULL ? &n : NULL;
+        }
+    }
+    FontName &n = sFontNames[sFontNext++ % (sizeof(sFontNames) / sizeof(sFontNames[0]))];
+    if (n.used && n.tex != NULL) {
+        if (sGL) {
+            GsGl_StripTextureFree((unsigned)(intptr_t)n.tex);
+        } else {
+            SDL_ReleaseGPUTexture(sDevice, n.tex);
+        }
+    }
+    n.tex = NULL;
+    n.w = n.h = 0;
+    n.used = true;
+    n.style = style;
+    n.choice = choice; n.resolution = resolution;
+    SDL_strlcpy(n.text, text, sizeof(n.text));
+    unsigned char *pix;
+    if (choice) {
+        pix = style == NF_STAGE ? MenuText_RenderStage(n.text, resolution, &n.w, &n.h) :
+                                  MenuText_RenderSong(n.text, style == NF_SONG_LIT, resolution, &n.w, &n.h);
+    } else {
+        pix = NameFont_Compose(style, n.text, &n.w, &n.h);
+    }
+    if (pix != NULL) {
+        n.tex = make_strip(pix, (size_t)n.w * n.h * 4, (uint32_t)n.w, (uint32_t)n.h, 1); // (frees pix)
+    }
+    if (choice) { n.w /= resolution; n.h /= resolution; }
+    return n.tex != NULL ? &n : NULL;
+}
+
+/* Draws such a name over the place of the disc's name picture: (x, y) is the corner of that picture's row in the
+   window, kx and ky are window pixels per pixel of the row (512 wide). A name longer than the row is made smaller
+   to fit, about the row's middle line; a stage name stays in the middle, a song name keeps its left edge. */
+static void font_draw(ImDrawList *dl, const FontName *n, float x, float y, float kx, float ky, bool centre) {
+    float k = n->w > 512 ? 512.0f / (float)n->w : 1.0f;
+    float w = (float)n->w * kx * k, h = (float)n->h * ky * k;
+    float x0 = centre ? x + (512.0f * kx - w) * 0.5f : x;
+    float y0 = y + ((float)n->h * ky - h) * 0.5f;
+    dl->AddImage(ImTextureRef((ImTextureID)(intptr_t)n->tex), ImVec2(x0, y0), ImVec2(x0 + w, y0 + h));
+}
+
+// The online chat, in the lower left corner. Put away, it shows the newest lines for a few seconds each in a dark
+// rounded card, fading out, and takes no input. While a line is typed it shows the last ones, input field and
+// allows selecting/copying text with mouse.
+enum { CHAT_SHOWN_MS = 8000, CHAT_FADE_MS = 2000 };
+
+static bool chat_recent(void) {
+    PortChatLine l;
+    unsigned n = PortChat_Count();
+    return n > 0 && PortChat_Line(n - 1, &l) && SDL_GetTicks() - l.atMs < CHAT_SHOWN_MS;
+}
+
+static void chat_draw(void) {
+    ImGuiIO &io = ImGui::GetIO();
+    if (sChatSize < 0) {
+        sChatSize = Port_Setting("chat_size", 1);
+        if (sChatSize < 0 || sChatSize > 2) sChatSize = 1;
+    }
+    int rowsTyping = 6, rowsPassive = 4; // Normal: as the chat always was
+    float wFactor = 0.42f, minW = 320.0f, maxW = 100000.0f;
+    if (sChatSize == 0) { // Compact
+        rowsTyping = 4;
+        rowsPassive = 2;
+        wFactor = 0.28f;
+        minW = 240.0f;
+        maxW = 380.0f;
+    } else if (sChatSize == 2) { // Large
+        rowsTyping = 8;
+        rowsPassive = 6;
+        wFactor = 0.52f;
+        minW = 400.0f;
+    }
+    float w = io.DisplaySize.x * wFactor;
+    if (w < U(minW)) w = U(minW);
+    if (w > U(maxW)) w = U(maxW);
+    unsigned n = PortChat_Count(), rows = sChat ? rowsTyping : rowsPassive, first = n > rows ? n - rows : 0;
+    Uint64 now = SDL_GetTicks();
+    ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoNav |
+                             ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing;
+    if (!sChat) {
+        flags |= ImGuiWindowFlags_NoInputs;
+    }
+
+    // In the lower left corner (growing upwards) until it is dragged; then where it was left (off the screen: back).
+    static ImVec2 sChatPos;
+    static bool sChatMoved;
+    if (sChatMoved && (sChatPos.x < 0.0f || sChatPos.y < 0.0f || sChatPos.x > io.DisplaySize.x - 50.0f ||
+                       sChatPos.y > io.DisplaySize.y - 50.0f)) {
+        sChatMoved = false;
+    }
+    if (!sChatMoved) {
+        ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.02f, io.DisplaySize.y * 0.86f), ImGuiCond_Always, ImVec2(0.0f, 1.0f));
+    } else if (!sChat) {
+        ImGui::SetNextWindowPos(sChatPos, ImGuiCond_Always);
+    }
+
+    float bgAlpha = 0.85f;
+    if (!sChat) {
+        float newestAlpha = 1.0f;
+        PortChatLine lastLine;
+        if (n > 0 && PortChat_Line(n - 1, &lastLine)) {
+            Uint64 age = now - lastLine.atMs;
+            if (age >= CHAT_SHOWN_MS) {
+                return;
+            }
+            if (age > CHAT_SHOWN_MS - CHAT_FADE_MS) {
+                newestAlpha = (float)(CHAT_SHOWN_MS - age) / (float)CHAT_FADE_MS;
+            }
+        }
+        bgAlpha = 0.65f * newestAlpha;
+    }
+    ImGui::SetNextWindowBgAlpha(bgAlpha);
+
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, U(8.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(U(8.0f), U(6.0f)));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, sChat ? 1.0f : 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(U(4.0f), U(2.0f)));
+    ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(1.0f, 0.75f, 0.2f, 0.5f));
+
+    if (sChat && sChatFocus) {
+        ImGui::SetNextWindowFocus();
+    }
+    if (ImGui::Begin("##chat", NULL, flags)) {
+        if (sChat && ImGui::IsWindowHovered() && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
+            sChatMoved = true;
+        }
+        if (sChat && sChatMoved) {
+            sChatPos = ImGui::GetWindowPos();
+        }
+        const char *names[2] = {Port_NetName(Port_NetMe()), Port_NetName(!Port_NetMe())};
+        if (sChat) {
+            ImGui::TextColored(ImVec4(1.0f, 0.82f, 0.28f, 1.0f), "Chat (Tab)");
+            ImGui::SameLine();
+            ImGui::TextDisabled("::");
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetTooltip("Drag anywhere to move the chat window. Click a line to copy it.");
+            }
+            ImGui::SameLine(w - 70.0f);
+            bool mute = PortChat_Muted() != 0;
+            if (ImGui::Checkbox("Mute", &mute)) {
+                PortChat_MutedSet(mute);
+                sChatFocus = true;
+            }
+            ImGui::Separator();
+        }
+
+        for (unsigned i = first; i < n; i++) {
+            PortChatLine l;
+            float alpha = 1.0f;
+            if (!PortChat_Line(i, &l)) {
+                continue;
+            }
+            if (!sChat) {
+                Uint64 age = now - l.atMs;
+                if (age >= CHAT_SHOWN_MS) {
+                    continue;
+                }
+                if (age > CHAT_SHOWN_MS - CHAT_FADE_MS) {
+                    alpha = (float)(CHAT_SHOWN_MS - age) / (float)CHAT_FADE_MS;
+                }
+            }
+            const char *sender = l.sender[0] != '\0' ? l.sender : (names[l.mine ? 0 : 1][0] != '\0' ? names[l.mine ? 0 : 1] : (l.mine ? "You" : "Rival"));
+            ImGui::PushID((int)i);
+            ImVec4 nameCol = l.mine ? ImVec4(0.35f, 0.85f, 1.0f, alpha) : ImVec4(1.0f, 0.82f, 0.28f, alpha);
+            ImGui::TextColored(nameCol, "%s:", sender);
+            ImGui::SameLine(0.0f, U(4.0f));
+
+            ImVec2 at = ImGui::GetCursorScreenPos();
+            if (!sChat) {
+                ImGui::GetWindowDrawList()->AddText(NULL, 0.0f, ImVec2(at.x + 1.0f, at.y + 1.0f), IM_COL32(0, 0, 0, (int)(230.0f * alpha)), l.text, NULL, w - (at.x - ImGui::GetWindowPos().x));
+            }
+            ImGui::PushTextWrapPos(w);
+            ImGui::TextColored(ImVec4(1.0f, 1.0f, 1.0f, alpha), "%s", l.text);
+            ImGui::PopTextWrapPos();
+            if (sChat) { // a click copies the line (a room code or an address is passed on this way); a drag does not
+                static unsigned sCopiedIdx;
+                static Uint64 sCopiedMs;
+                bool copied = sCopiedIdx == i + 1 && now - sCopiedMs < 1500;
+                if (ImGui::IsItemHovered()) {
+                    ImGui::SetTooltip(copied ? "Copied" : "Click to copy");
+                    if (ImGui::IsMouseReleased(ImGuiMouseButton_Left) && io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Left] < 16.0f) {
+                        SDL_SetClipboardText(l.text);
+                        sCopiedIdx = i + 1;
+                        sCopiedMs = now;
+                        sChatFocus = true;
+                    }
+                }
+            }
+            ImGui::PopID();
+        }
+
+        if (sChat) {
+            if (sChatFocus) {
+                ImGui::SetKeyboardFocusHere();
+                sChatFocus = false;
+            }
+            ImGui::SetNextItemWidth(w);
+            if (ImGui::InputText("##chatline", sChatBuf, sizeof(sChatBuf), ImGuiInputTextFlags_EnterReturnsTrue)) {
+                const char *p = sChatBuf;
+                while (*p == ' ') {
+                    p++;
+                }
+                if (*p == '\0') {
+                    chat_close();
+                } else if (PortChat_Say(sChatBuf)) {
+                    sChatBuf[0] = '\0';
+                    chat_close();
+                } else { // (said within a second of the line before: kept, to be sent again)
+                    sChatSoon = true;
+                    sChatFocus = true;
+                }
+            }
+            ImGui::TextDisabled(sChatSoon ? "1 line/s: Enter to send" : "Enter: send   Esc/Tab: close   Ctrl+V: paste");
+        }
+    }
+    ImGui::End();
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar(4);
+}
+
+// Builds this frame's picture of the overlay (the settings or the online window, the line over the picture).
+// false: there is nothing to draw. The same for both back ends; each then draws ImGui's data its own way.
+static bool frame_build(void) {
+    PortInput_TboClipboard();
+    { // a keypad of Tenkaichi Budokai Online takes text: the system's text input is on for it (letters as typed)
+        static SDL_Window *on = NULL;
+        SDL_Window *want = gPortTboTyping && !sOpen && !sQuit && !sChat ? SDL_GetKeyboardFocus() : NULL;
+        if (want != on) {
+            if (on != NULL) { SDL_StopTextInput(on); }
+            if (want != NULL) { SDL_StartTextInput(want); }
+            on = want;
+        }
+    }
+    if (sQuit && !PortQuit_Active() && !PortQuit_Failed()) {
+        sQuit = false;
+        input_owner();
+        PortA11y_Say(PortA11y_Label("Back to the game"), 1);
+    }
+    if (sReady && gPortNetWindowClose) { // back from an online session: the window it was started from closes
+        gPortNetWindowClose = 0;
+        gPortNetMenuRequest = 0;
+        set_open(false);
+    } else if (sReady && gPortNetMenuRequest) { // Dragon Net Battle was chosen in the game's main menu
+        gPortNetMenuRequest = 0;
+        net_open();
+    }
+    { // BT3_SPEC_PAUSE_AT=<seconds>: testing, a spectator's own pause menu (the game's) opens that long into its match
+        static Uint64 since;
+        static bool done;
+        if (!done && getenv("BT3_SPEC_PAUSE_AT") != NULL && sReady && Port_NetSpectating() && !sOpen) {
+            if (since == 0) {
+                since = SDL_GetTicks();
+            } else if (SDL_GetTicks() - since > (Uint64)atoi(getenv("BT3_SPEC_PAUSE_AT")) * 1000) {
+                done = true;
+                gPortSpecMenuAsk = 1;
+            }
+        }
+    }
+    update_tick();
+    char updLine[256];
+    update_line(updLine, sizeof(updLine)); // (the update's line over the main menu and the online screens)
+    bool notice = sNotice[0] != '\0' && SDL_GetTicks() < sNoticeUntil;
+    if (sNoticeNew) { // (set from the game's side: the time starts when it is first drawn)
+        sNoticeNew = 0;
+        sNoticeUntil = SDL_GetTicks() + 6000;
+        notice = sNotice[0] != '\0';
+    }
+    // the name of a stage added from outside the disc, over the stage select (a strip of pre-rendered names)
+    bool nameOn = gUiNameReady != 0 && gUiNameIdx >= 0 && gUiNameIdx < PortStages_Count();
+    bool songOn = gUiSongReady != 0 && gUiSongIdx >= 0 && gUiSongIdx < PortSongs_Count(); // (the same for an added song)
+    bool overlay = nameOn || songOn;
+    bool meter = sReady && meter_on();
+    // the players' names under the gauges of an online fight
+    bool names = sReady && Port_NetActive() && BtlChar_FindByObjId(0) != NULL && (Port_NetName(0)[0] != '\0' || Port_NetName(1)[0] != '\0');
+    bool bars = sReady && bars_on();
+    bool online = sReady && Port_NetActive() && PortChat_Enabled() && !Port_NetSpectating(); // (a spectator has no one to talk to)
+    if (sChat && !online) { // (the match ended while a line was typed)
+        chat_close();
+    }
+    bool chat = online && (sChat || chat_recent());
+    if (sBanner[0] != '\0' && sBannerUntil != 0 && SDL_GetTicks() >= sBannerUntil) {
+        sBanner[0] = '\0';
+    }
+    bool banner = sReady && sBanner[0] != '\0';
+    Uint64 now = SDL_GetTicks();
+    bool saving = save_icon_on(now) && sReady && gUiPresentW > 0 && gUiPresentH > 0;
+    bool watched = sReady && Port_NetWatchers() > 0 && !sOpen;  // a player's: who watches the match
+    bool mods = sReady && Mods_HudActive();                      // the script mods drew over the picture (gs/mods.c)
+    bool skills = sReady && SkillPanel_Active();                 // the skill panel is shown or sliding out
+    bool modernHud = sReady && ModernHud_Active();
+    meter_count();
+    sBuilt = false;
+    bool upd = updLine[0] != '\0';
+    UiA11y_Frame(sReady && sOpen && !sQuit, !sQuit); // (the screen reader in the windows: ui_a11y.cpp)
+    if (!sReady || (!sOpen && !sQuit && !notice && !overlay && !meter && !names && !bars && !chat && !banner && !saving && !watched && !upd && !mods && !skills && !modernHud)) {
+        return false;
+    }
+    if (sPadHold && sCapKind != 2) { // a binding was taken: the controller works the window again once nothing is held
+        int count = 0;
+        SDL_JoystickID *ids = SDL_GetGamepads(&count);
+        bool held = false;
+        for (int i = 0; i < count; i++) {
+            SDL_Gamepad *g = SDL_GetGamepadFromID(ids[i]);
+            for (int b = 0; g != NULL && b < SDL_GAMEPAD_BUTTON_COUNT; b++) {
+                held = held || SDL_GetGamepadButton(g, (SDL_GamepadButton)b);
+            }
+        }
+        SDL_free(ids);
+        sPadHold = held;
+    }
+    // (the button that becomes the binding would also press the row it is bound in; while a chat line is typed the
+    // controller is the game's)
+    if (sPadHold || (sChat && !sOpen)) {
+        ImGui::GetIO().ConfigFlags &= ~ImGuiConfigFlags_NavEnableGamepad;
+    } else {
+        ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
+    }
+    sBuilt = true;
+    if (sGL) {
+        ImGui_ImplOpenGL3_NewFrame();
+    } else {
+        ImGui_ImplSDLGPU3_NewFrame();
+    }
+    ImGui_ImplSDL3_NewFrame();
+    ui_scale_apply(); // (the window's size is known from here)
+    fonts_apply(); // (a face chosen for the fight panels, between two frames)
+    SkillPanel_FontWarm(); // (the skill panel's font sizes, baked here: the atlas is not locked between frames)
+    ModernHud_FontWarm();
+    ImGui::NewFrame();
+    // The mouse pointer is hidden over the game's picture and shown with a window of this file that takes the mouse:
+    // the settings, the online windows, the question before the game closes, a chat line being typed (setting
+    // hide_pointer, on unless 0). The SDL back end hides it for this cursor at the next frame.
+    if (!sOpen && !sQuit && !sChat && Port_Setting("hide_pointer", 1) != 0) {
+        ImGui::SetMouseCursor(ImGuiMouseCursor_None);
+    }
+    if (bars) {
+        bars_draw();
+    }
+    ModernHud_Draw(); // native HUD, before the skill panel and mods
+    SkillPanel_Draw(); // (the skill panel, under the mods' shapes)
+    ModsUi_Draw(); // (the script mods' shapes over the picture: gs/mods_ui.cpp)
+    if (sOpen) {
+        if (sNet) {
+            build_net();
+        } else {
+            build();
+        }
+    }
+
+    UiA11y_End(); // (what the window's focus is on, said; the windows after this one are not read)
+    if (sQuit && PortQuit_Failed()) {
+        build_quit();
+    }
+    if (meter) {
+        meter_draw();
+    }
+    if (chat) {
+        chat_draw();
+    }
+    if (names && GsDraw_HudShown() && gUiPresentW > 0 && gUiPresentH > 0) { // (with the HUD: not over an intro)
+        // Under each side's health bar (the game's 512 x 448 page: the bars end at about y 50). The left place is
+        // side 0's, or this player's own side when the HUD's sides are swapped.
+        ImDrawList *dl = ImGui::GetBackgroundDrawList();
+        float sx = (float)gUiPresentW / 512.0f, sy = (float)gUiPresentH / 448.0f;
+        float size = 15.0f * sy;
+        ImFont *font = ImGui::GetFont();
+        for (int place = 0; place < 2; place++) {
+            const char *text = Port_NetName(place ^ Port_HudSwap());
+            if (text[0] == '\0') {
+                continue;
+            }
+            ImVec2 ts = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
+            // 106 of the HUD's own pixels in from its outer edge: clear of the panel of a team's waiting fighters,
+            // which reaches to about 100 (the name sat on it at 62: reported). The HUD is narrowed in a wide
+            // picture and sits at the edges or about the middle (gs_draw.c), and the name goes with it.
+            float narrow = Port_IsWide() ? 1333.333f / (float)Port_AspectMilli() : 1.0f;
+            float in = Port_HudLayout() == 2 ? 256.0f + (106.0f - 256.0f) * narrow : 106.0f * narrow;
+            float x = place == 0 ? (float)gUiPresentX + in * sx : (float)gUiPresentX + (512.0f - in) * sx - ts.x;
+            float y = (float)gUiPresentY + 56.0f * sy;
+            for (int ox = -1; ox <= 1; ox++) {
+                for (int oy = -1; oy <= 1; oy++) {
+                    if (ox != 0 || oy != 0) {
+                        dl->AddText(font, size, ImVec2(x + (float)ox * 1.5f, y + (float)oy * 1.5f), IM_COL32(0, 0, 0, 220), text);
+                    }
+                }
+            }
+            dl->AddText(font, size, ImVec2(x, y), IM_COL32(255, 255, 255, 255), text);
+        }
+    }
+    if (banner) { // the start of an online match (Port_UiBanner): in the middle, large, outlined
+        ImGuiIO &io = ImGui::GetIO();
+        ImDrawList *dl = ImGui::GetForegroundDrawList();
+        ImFont *font = ImGui::GetFont();
+        float size = ImGui::GetFontSize() * (io.DisplaySize.y >= 900.0f ? 2.0f : 1.6f);
+        float wrap = io.DisplaySize.x * 0.8f;
+        ImVec2 extent = font->CalcTextSizeA(size, FLT_MAX, wrap, sBanner);
+        float x = (io.DisplaySize.x - extent.x) * 0.5f, y = (io.DisplaySize.y - extent.y) * 0.5f;
+        if (sBannerUntil == 0) { // still waiting: the picture dimmed
+            dl->AddRectFilled(ImVec2(0.0f, 0.0f), io.DisplaySize, IM_COL32(0, 0, 0, 150));
+        }
+        dl->AddRectFilled(ImVec2(x - size, y - size * 0.6f), ImVec2(x + extent.x + size, y + extent.y + size * 0.6f), IM_COL32(10, 14, 40, 210),
+                          size * 0.4f);
+        for (int ox = -1; ox <= 1; ox++) {
+            for (int oy = -1; oy <= 1; oy++) {
+                if (ox != 0 || oy != 0) {
+                    dl->AddText(font, size, ImVec2(x + (float)ox * 2.0f, y + (float)oy * 2.0f), IM_COL32(0, 0, 0, 230), sBanner, NULL, wrap);
+                }
+            }
+        }
+        dl->AddText(font, size, ImVec2(x, y), IM_COL32(255, 236, 120, 255), sBanner, NULL, wrap);
+    }
+    if (saving) {
+        save_icon_draw(now);
+    }
+    if (watched) {
+        watchers_line();
+    }
+    if (upd) { // the update's line (update_line): at the top, over the main menu and the online screens
+        ImGuiIO &io = ImGui::GetIO();
+        ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.035f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+        ImGui::SetNextWindowBgAlpha(0.80f);
+        if (ImGui::Begin("##update", NULL, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs |
+                                               ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoSavedSettings)) {
+            ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.3f, 1.0f), "%s", updLine);
+        }
+        ImGui::End();
+    }
+    if (notice) { // a line over the picture for a few seconds (the end of an online match)
+        ImGuiIO &io = ImGui::GetIO();
+        ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.12f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+        ImGui::SetNextWindowBgAlpha(0.85f);
+        if (ImGui::Begin("##notice", NULL, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs |
+                                               ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoSavedSettings)) {
+            ImGui::TextUnformatted(sNotice);
+        }
+        ImGui::End();
+    }
+    if (overlay && gUiPresentW > 0 && gUiPresentH > 0) {
+        /* Each name's rectangle is in the game's 512x448 pixels: map it through the picture's rectangle in the
            window (the letterbox gs_gpu.c just blitted into). */
         float sx = (float)gUiPresentW / 512.0f;
         float sy = (float)gUiPresentH / 448.0f;
