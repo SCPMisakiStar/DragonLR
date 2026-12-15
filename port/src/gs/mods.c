@@ -169,21 +169,31 @@ static unsigned input_action_value(int action, int leftForward) {
 }
 
 static unsigned input_apply_bindings(unsigned raw, int leftForward, unsigned buttons) {
+    ModsInputBinding *active[MODS_INPUT_ACTIONS] = { NULL };
+    unsigned clearMask = 0;
     int action, mod;
+
+    /* Resolve every action first. Clear all overridden native bits together, then
+       compose the new actions. This matters when two commands share CHARGE/BLAST
+       bits (for example Blast 1 and Ultimate) or deliberately use one physical chord. */
     for (action = 0; action < MODS_INPUT_ACTIONS; action++) {
-        ModsInputBinding *binding = NULL;
         for (mod = 0; mod < sCount; mod++) {
-            if (sMod[mod].L != NULL && !sMod[mod].dead && sInfo[mod].enabled && sInputBinding[mod][action].set) {
-                binding = &sInputBinding[mod][action];
+            if (sMod[mod].L != NULL && !sMod[mod].dead && sInfo[mod].enabled &&
+                sInputBinding[mod][action].set) {
+                active[action] = &sInputBinding[mod][action];
             }
         }
-        if (binding != NULL) {
-            unsigned target = input_action_value(action, leftForward);
-            buttons &= ~target;
-            if ((raw & binding->button) == binding->button &&
-                input_direction_down(raw, binding->direction, leftForward)) {
-                buttons |= target;
-            }
+        if (active[action] != NULL) {
+            clearMask |= input_action_value(action, leftForward);
+        }
+    }
+    buttons &= ~clearMask;
+
+    for (action = 0; action < MODS_INPUT_ACTIONS; action++) {
+        ModsInputBinding *binding = active[action];
+        if (binding != NULL && (raw & binding->button) == binding->button &&
+            input_direction_down(raw, binding->direction, leftForward)) {
+            buttons |= input_action_value(action, leftForward);
         }
     }
     return buttons;
@@ -355,12 +365,38 @@ static ModsSetting *find_setting(int i, const char *id) {
 /* bt3.setting(id): a toggle's boolean, a slider's number, a choice's position (1 = the first) */
 /* bt3.input.bind(action, button) or bt3.input.bind(action, {button=..., direction=...}).
    The declaration is recorded for this mod and takes effect only while the mod is enabled. */
+static unsigned input_button_list(lua_State *L, int index) {
+    unsigned result = 0;
+    int n, k;
+    if (lua_isstring(L, index)) {
+        return input_button(lua_tostring(L, index));
+    }
+    luaL_checktype(L, index, LUA_TTABLE);
+    n = (int)lua_rawlen(L, index);
+    for (k = 1; k <= n; k++) {
+        const char *name;
+        unsigned bit;
+        lua_rawgeti(L, index, k);
+        name = luaL_checkstring(L, -1);
+        bit = input_button(name);
+        lua_pop(L, 1);
+        if (bit == 0) {
+            luaL_error(L, "input.bind: unknown physical button '%s'", name);
+        }
+        result |= bit;
+    }
+    return result;
+}
+
+/* bt3.input.bind(action, button | {button=..., buttons={...}, direction=...}).
+   Bindings belong to the declaring mod and disappear when it is disabled or unloaded. */
 static int l_input_bind(lua_State *L) {
-    int i = sCurrent;
+    int i = (int)lua_tointeger(L, lua_upvalueindex(1));
     const char *actionName = luaL_checkstring(L, 1);
     int action = input_action(actionName);
     unsigned button = 0;
     int direction = MODS_DIR_NONE;
+
     if (i < 0 || i >= MODS_MAX || action < 0) {
         return luaL_error(L, "input.bind: unknown action '%s'", actionName);
     }
@@ -369,21 +405,46 @@ static int l_input_bind(lua_State *L) {
         button = input_button(source);
         if (button == 0) direction = input_direction(source);
     } else if (lua_istable(L, 2)) {
-        lua_getfield(L, 2, "button");
-        if (lua_isstring(L, -1)) button = input_button(lua_tostring(L, -1));
+        lua_getfield(L, 2, "buttons");
+        if (!lua_isnil(L, -1)) {
+            button = input_button_list(L, -1);
+        } else {
+            lua_pop(L, 1);
+            lua_getfield(L, 2, "button");
+            if (!lua_isnil(L, -1)) button = input_button_list(L, -1);
+        }
         lua_pop(L, 1);
         lua_getfield(L, 2, "direction");
         if (lua_isstring(L, -1)) direction = input_direction(lua_tostring(L, -1));
         lua_pop(L, 1);
     } else {
-        return luaL_error(L, "input.bind: expected a button name or {button=..., direction=...}");
+        return luaL_error(L, "input.bind: expected a button name or binding table");
     }
     if ((button == 0 && direction == MODS_DIR_NONE) || direction < 0) {
-        return luaL_error(L, "input.bind: unknown physical button or direction");
+        return luaL_error(L, "input.bind: use a valid button, buttons list, or direction");
     }
     sInputBinding[i][action].button = button;
     sInputBinding[i][action].direction = direction;
     sInputBinding[i][action].set = 1;
+    return 0;
+}
+
+static int l_input_unbind(lua_State *L) {
+    int i = (int)lua_tointeger(L, lua_upvalueindex(1));
+    const char *name = luaL_checkstring(L, 1);
+    int action = input_action(name);
+    if (i < 0 || i >= MODS_MAX || action < 0) {
+        return luaL_error(L, "input.unbind: unknown action '%s'", name);
+    }
+    memset(&sInputBinding[i][action], 0, sizeof(sInputBinding[i][action]));
+    return 0;
+}
+
+static int l_input_clear(lua_State *L) {
+    int i = (int)lua_tointeger(L, lua_upvalueindex(1));
+    if (i >= 0 && i < MODS_MAX) {
+        memset(sInputBinding[i], 0, sizeof(sInputBinding[i]));
+    }
     return 0;
 }
 
@@ -1647,10 +1708,16 @@ static void open_libs(lua_State *L, int i) {
     lua_pushcfunction(L, l_environment);
     lua_setfield(L, -2, "environment");
     {
-        lua_createtable(L, 0, 1);
+        lua_createtable(L, 0, 3);
         lua_pushinteger(L, i);
         lua_pushcclosure(L, l_input_bind, 1);
         lua_setfield(L, -2, "bind");
+        lua_pushinteger(L, i);
+        lua_pushcclosure(L, l_input_unbind, 1);
+        lua_setfield(L, -2, "unbind");
+        lua_pushinteger(L, i);
+        lua_pushcclosure(L, l_input_clear, 1);
+        lua_setfield(L, -2, "clear");
         lua_setfield(L, -2, "input");
     }
     lua_setglobal(L, "bt3");
