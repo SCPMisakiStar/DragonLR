@@ -15,9 +15,13 @@ import java.util.List;
  * Button and axis numbers are SDL's gamepad numbers.
  */
 final class TouchControls extends View {
-    private static final int AXIS_L2 = 4, AXIS_R2 = 5, TOGGLE = -100;
+    private static final int AXIS_L2 = 4, AXIS_R2 = 5;
+    static final int TOGGLE = -100;
+    /** Stored in the "touch_style" preference: do not reorder. */
+    static final int STYLE_CLASSIC = 0, STYLE_PS2 = 1, STYLE_AURA = 2;
+    static final String[] STYLE_NAMES = {"Clásico", "PS2", "Aura Ki"};
 
-    private static final class Control {
+    static final class Control {
         final String label;
         final int button;   // SDL button, or -1
         final int axis;     // a stick's X axis, or a trigger's axis, or -1
@@ -41,6 +45,8 @@ final class TouchControls extends View {
     private boolean running, hidden, controlsEnabled = true, settingsOpen, editorMode;
     private float sizeScale = 1.0f;
     private int opacity = 48;
+    private int style = STYLE_CLASSIC;
+    private final TouchSkins skins = new TouchSkins();
     private Control selected;
     private int editorPointer = -1;
     private float editorOffsetX, editorOffsetY;
@@ -60,6 +66,7 @@ final class TouchControls extends View {
         controlsEnabled = settings.getBoolean("touch_visible", true);
         sizeScale = Math.max(0.8f, Math.min(1.2f, settings.getInt("touch_size", 100) / 100.0f));
         opacity = Math.max(20, Math.min(90, settings.getInt("touch_opacity", 48)));
+        style = validStyle(settings.getInt("touch_style", STYLE_CLASSIC));
         poll();
     }
 
@@ -115,6 +122,18 @@ final class TouchControls extends View {
 
     @Override
     protected void onSizeChanged(int w, int h, int oldW, int oldH) {
+        for (Control c : controls) c.shape = 0;
+        if (style == STYLE_PS2) {
+            layoutPs2(w, h);
+        } else if (style == STYLE_AURA) {
+            layoutAura(w, h);
+        } else {
+            layoutClassic(w, h);
+        }
+        loadLayout(w, h);
+    }
+
+    private void layoutClassic(int w, int h) {
         float u = h;
         place(l2, 0.12f * u, 0.09f * u, 0.07f * u);
         place(l1, 0.30f * u, 0.09f * u, 0.07f * u);
@@ -137,12 +156,84 @@ final class TouchControls extends View {
         place(select, w / 2f - 0.14f * u, 0.92f * u, 0.055f * u);
         place(start, w / 2f + 0.14f * u, 0.92f * u, 0.055f * u);
         place(toggle, w / 2f, 0.22f * u, 0.04f * u);
-        loadLayout(w, h);
+    }
+
+    /** Symmetric like the console's pad: cross and face buttons above, both sticks below and towards the middle. */
+    private void layoutPs2(int w, int h) {
+        float u = h;
+        place(l2, 0.15f * u, 0.065f * u, 0.060f * u);
+        place(l1, 0.15f * u, 0.180f * u, 0.060f * u);
+        place(r2, w - 0.15f * u, 0.065f * u, 0.060f * u);
+        place(r1, w - 0.15f * u, 0.180f * u, 0.060f * u);
+        float dx = 0.24f * u, dy = 0.45f * u, d = 0.100f * u;
+        place(up, dx, dy - d, 0.062f * u);
+        place(down, dx, dy + d, 0.062f * u);
+        place(left, dx - d, dy, 0.062f * u);
+        place(right, dx + d, dy, 0.062f * u);
+        float fx = w - 0.26f * u, fy = 0.45f * u, f = 0.130f * u;
+        place(triangle, fx, fy - f, 0.072f * u);
+        place(cross, fx, fy + f, 0.072f * u);
+        place(square, fx - f, fy, 0.072f * u);
+        place(circle, fx + f, fy, 0.072f * u);
+        place(leftStick, 0.50f * u, 0.73f * u, 0.140f * u);
+        place(rightStick, w - 0.50f * u, 0.73f * u, 0.140f * u);
+        place(l3, 0.10f * u, 0.90f * u, 0.055f * u);
+        place(r3, w - 0.10f * u, 0.90f * u, 0.055f * u);
+        place(select, w / 2f - 0.11f * u, 0.93f * u, 0.050f * u);
+        place(start, w / 2f + 0.11f * u, 0.93f * u, 0.050f * u);
+        place(toggle, w / 2f, 0.80f * u, 0.038f * u);
+    }
+
+    /** Made for the thumbs: one big main button with the other three on an arc, a big movement stick. */
+    private void layoutAura(int w, int h) {
+        float u = h;
+        place(l2, 0.12f * u, 0.075f * u, 0.062f * u);
+        place(l1, 0.31f * u, 0.075f * u, 0.062f * u);
+        place(r2, w - 0.12f * u, 0.075f * u, 0.062f * u);
+        place(r1, w - 0.31f * u, 0.075f * u, 0.062f * u);
+        float dx = 0.20f * u, dy = 0.32f * u, d = 0.082f * u;
+        place(up, dx, dy - d, 0.050f * u);
+        place(down, dx, dy + d, 0.050f * u);
+        place(left, dx - d, dy, 0.050f * u);
+        place(right, dx + d, dy, 0.050f * u);
+        place(leftStick, 0.30f * u, 0.71f * u, 0.180f * u);
+        place(square, w - 0.23f * u, 0.66f * u, 0.115f * u);
+        place(cross, w - 0.45f * u, 0.74f * u, 0.075f * u);
+        place(circle, w - 0.41f * u, 0.51f * u, 0.075f * u);
+        place(triangle, w - 0.20f * u, 0.42f * u, 0.075f * u);
+        place(rightStick, w - 0.66f * u, 0.85f * u, 0.115f * u);
+        place(l3, 0.065f * u, 0.93f * u, 0.048f * u);
+        place(r3, w - 0.065f * u, 0.93f * u, 0.048f * u);
+        place(select, w / 2f - 0.09f * u, 0.07f * u, 0.048f * u);
+        place(start, w / 2f + 0.09f * u, 0.07f * u, 0.048f * u);
+        place(toggle, w / 2f, 0.18f * u, 0.038f * u);
+    }
+
+    private static int validStyle(int value) {
+        return value >= STYLE_CLASSIC && value <= STYLE_AURA ? value : STYLE_CLASSIC;
+    }
+
+    int getStyle() { return style; }
+
+    /** Changes the style; each one keeps its own positions and sizes. */
+    String cycleStyle() {
+        if (editorMode) saveLayout();
+        releaseControls();
+        style = validStyle(style + 1);
+        settings.edit().putInt("touch_style", style).apply();
+        selected = null;
+        editorPointer = -1;
+        onSizeChanged(getWidth(), getHeight(), getWidth(), getHeight());
+        invalidate();
+        return STYLE_NAMES[style];
+    }
+
+    private String layoutPrefix() {
+        return style == STYLE_CLASSIC ? "layout_" : "layout_s" + style + "_";
     }
 
     private String layoutKey(Control c) {
-        return c.button >= 0 || c.button == TOGGLE
-                ? "layout_b" + c.button : "layout_a" + c.axis;
+        return layoutPrefix() + (c.button >= 0 || c.button == TOGGLE ? "b" + c.button : "a" + c.axis);
     }
 
     private void loadLayout(int width, int height) {
@@ -182,6 +273,7 @@ final class TouchControls extends View {
     }
 
     void endEditor() {
+        if (!editorMode) return; // (also called when the activity closes: the defaults are not a user's layout)
         saveLayout();
         editorMode = false;
         selected = null;
@@ -198,7 +290,7 @@ final class TouchControls extends View {
     }
 
     String cycleSelectedShape() {
-        if (!editorMode || selected == null) return null;
+        if (!editorMode || selected == null || style != STYLE_CLASSIC) return null;
         selected.shape = (selected.shape + 1) % 4;
         saveLayout();
         invalidate();
@@ -249,7 +341,11 @@ final class TouchControls extends View {
     void resetLayout() {
         android.content.SharedPreferences.Editor edit = settings.edit();
         for (String key : settings.getAll().keySet()) {
-            if (key.startsWith("layout_")) edit.remove(key);
+            // The classic keys are "layout_b.." / "layout_a..": the others must survive its reset.
+            boolean own = style == STYLE_CLASSIC
+                    ? key.startsWith("layout_b") || key.startsWith("layout_a")
+                    : key.startsWith(layoutPrefix());
+            if (own) edit.remove(key);
         }
         edit.apply();
         selected = null;
@@ -275,6 +371,10 @@ final class TouchControls extends View {
                 continue;
             }
             int alpha = Math.round(opacity * 255.0f / 100.0f);
+            if (style != STYLE_CLASSIC) {
+                skins.draw(canvas, style, c, alpha, editing && c == selected);
+                continue;
+            }
             paint.setColor(c.down ? (alpha << 24) | 0x00FFFFFF
                     : (Math.round(alpha * 0.34f) << 24) | 0x00FFFFFF);
             paint.setStyle(Paint.Style.FILL);
@@ -335,6 +435,35 @@ final class TouchControls extends View {
         return dx * dx + dy * dy <= r * r;
     }
 
+    private boolean hits(Control c, float x, float y) {
+        if (style != STYLE_CLASSIC && (c == l1 || c == l2 || c == r1 || c == r2)) {
+            // The new styles draw wide shoulder buttons: the touch area matches them.
+            return Math.abs(x - c.x) <= c.r * 1.45f && Math.abs(y - c.y) <= c.r * 0.95f;
+        }
+        return inside(c, x, y, 1.2f);
+    }
+
+    /**
+     * New styles only: while the four directions still form a cross, it works as one pad with diagonals.
+     * Returns null if this finger is not on the pad (or the user has pulled the cross apart).
+     */
+    private boolean[] padDirections(float x, float y) {
+        if (style == STYLE_CLASSIC) return null;
+        float cx = (left.x + right.x) / 2, cy = (up.y + down.y) / 2;
+        float rx = (right.x - left.x) / 2, ry = (down.y - up.y) / 2;
+        float slack = up.r * 0.6f;
+        if (rx <= 0 || ry <= 0 || Math.abs(up.x - cx) > slack || Math.abs(down.x - cx) > slack
+                || Math.abs(left.y - cy) > slack || Math.abs(right.y - cy) > slack
+                || Math.abs(rx - ry) > slack) {
+            return null;
+        }
+        float dx = x - cx, dy = y - cy;
+        float distance = (float) Math.hypot(dx, dy), reach = rx + right.r * 1.1f;
+        if (distance > reach || distance < rx * 0.25f) return null;
+        float nx = dx / distance, ny = dy / distance, edge = 0.3827f; // sin 22.5°: eight equal sectors
+        return new boolean[] {ny < -edge, ny > edge, nx < -edge, nx > edge}; // up, down, left, right
+    }
+
     @Override
     public boolean onTouchEvent(MotionEvent e) {
         if (editorMode) {
@@ -343,9 +472,9 @@ final class TouchControls extends View {
                 float x = e.getX(index), y = e.getY(index);
                 selected = null;
                 for (Control c : controls) {
-                    if (inside(c, x, y, 1.5f)) {
+                    if (inside(c, x, y, 1.5f) && (selected == null
+                            || Math.hypot(x - c.x, y - c.y) < Math.hypot(x - selected.x, y - selected.y))) {
                         selected = c;
-                        break;
                     }
                 }
                 if (selected != null) {
@@ -427,7 +556,9 @@ final class TouchControls extends View {
                 if ((lifted && i == index) || id == leftStick.pointer || id == rightStick.pointer) {
                     continue;
                 }
-                pressed |= inside(c, e.getX(i), e.getY(i), 1.2f);
+                int direction = c == up ? 0 : c == down ? 1 : c == left ? 2 : c == right ? 3 : -1;
+                boolean[] pad = direction < 0 ? null : padDirections(e.getX(i), e.getY(i));
+                pressed |= pad != null ? pad[direction] : hits(c, e.getX(i), e.getY(i));
             }
             if (pressed != c.down) {
                 c.down = pressed;

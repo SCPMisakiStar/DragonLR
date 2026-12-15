@@ -1852,6 +1852,16 @@ public class LauncherActivity extends Activity {
         });
     }
 
+    private void addTouchStyleChoice(LinearLayout content) {
+        android.content.SharedPreferences prefs = getSharedPreferences(PREFS_GAME_SETTINGS, MODE_PRIVATE);
+        int saved = prefs.getInt("touch_style", TouchControls.STYLE_CLASSIC);
+        int style = saved >= 0 && saved < TouchControls.STYLE_NAMES.length ? saved : TouchControls.STYLE_CLASSIC;
+        addPanelAction(content, "Estilo de controles · " + TouchControls.STYLE_NAMES[style], true, () -> {
+            prefs.edit().putInt("touch_style", (style + 1) % TouchControls.STYLE_NAMES.length).apply();
+            showSettingsPanel(activePanel);
+        });
+    }
+
     private void addPreferenceSlider(LinearLayout content, String label, String key,
                                      int fallback, int min, int max, String suffix) {
         android.content.SharedPreferences prefs = getSharedPreferences(PREFS_GAME_SETTINGS, MODE_PRIVATE);
@@ -1997,6 +2007,7 @@ public class LauncherActivity extends Activity {
             addSettingNote(content, "Los niveles usan la misma escala de 0 a 200% que el menú interno, apartado Audio.");
         } else if (category == 4) {
             addPreferenceToggle(content, "Mostrar controles táctiles", "touch_visible", true);
+            addTouchStyleChoice(content);
             addPreferenceSlider(content, "Tamaño de botones", "touch_size", 100, 80, 120, "%");
             addPreferenceSlider(content, "Opacidad", "touch_opacity", 48, 20, 90, "%");
             addSettingNote(content, "Estos ajustes son exclusivos de la pantalla táctil. Las asignaciones del mando físico y la vibración se configuran en el menú interno, apartado Controls.");

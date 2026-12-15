@@ -157,6 +157,16 @@ public class GameActivity extends SDLActivity {
             actionsPanel.setOrientation(LinearLayout.VERTICAL);
             actionsPanel.setPadding(0, 0, 0, 0);
 
+            LinearLayout styleRow = new LinearLayout(this);
+            styleRow.setOrientation(LinearLayout.HORIZONTAL);
+            styleRow.setGravity(Gravity.CENTER);
+            TextView[] styleButton = new TextView[1];
+            styleButton[0] = addEditorAction(styleRow,
+                    "Estilo: " + TouchControls.STYLE_NAMES[touchControls.getStyle()],
+                    () -> styleButton[0].setText("Estilo: " + touchControls.cycleStyle()));
+            actionsPanel.addView(styleRow, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(32)));
+
             LinearLayout actionButtons = new LinearLayout(this);
             actionButtons.setOrientation(LinearLayout.HORIZONTAL);
             actionButtons.setGravity(Gravity.CENTER);
@@ -165,7 +175,9 @@ public class GameActivity extends SDLActivity {
             addEditorAction(actionButtons, "Forma", () -> {
                 String nextShape = touchControls.cycleSelectedShape();
                 if (nextShape == null) {
-                    Toast.makeText(this, "Selecciona primero un control.", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, touchControls.getStyle() == TouchControls.STYLE_CLASSIC
+                            ? "Selecciona primero un control."
+                            : "La forma solo se cambia en el estilo Clásico.", Toast.LENGTH_SHORT).show();
                 } else {
                     Toast.makeText(this, "Forma: " + nextShape, Toast.LENGTH_SHORT).show();
                 }
