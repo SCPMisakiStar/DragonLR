@@ -249,7 +249,7 @@ static void read_side(FpState *st, int side) {
         for (i = 0; i < FP_MOVES; i++) {
             entry_name(names, i, s->moves[i].name, (int)sizeof(s->moves[i].name));
             s->moves[i].cost = s->moves[i].name[0] == '\0' ? 0 : i < 2 ? BtlSkill_GetBlastCost(chr, i) : BtlSuper_GetKiCost(chr, i);
-            s->moves[i].id = i < 2 ? BtlSkill_GetId(chr, i) : BtlSuper_GetId(chr, i);
+            s->moves[i].id = s->moves[i].name[0] == '\0' ? -1 : i < 2 ? BtlSkill_GetId(chr, i) : BtlSuper_GetId(chr, i);
         }
     }
     if (foe != NULL) {
