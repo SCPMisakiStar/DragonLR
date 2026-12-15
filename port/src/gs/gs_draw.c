@@ -645,8 +645,8 @@ uint64_t gGpuTexNs, gGpuPipeNs, gGpuEndNs; /* time spent decoding textures, crea
 /* The same for the picture being drawn only, where it is drawn (the render thread's, or the game's): BT3_DRAW_LOG
    (gs_gpu.c, draw_log). From the start of its list (GsGpu_ListStart). */
 uint64_t gDrawStartNs, gDrawTexNs, gDrawPipeNs, gDrawUpBytes, gDrawImgNs, gDrawLookNs, gDrawVuNs, gDrawXferNs;
-/* VU0 state preparation telemetry (BT3_DRAW_LOG). */
-uint64_t gDrawVuStateNs;
+/* VU0 preparation telemetry (BT3_DRAW_LOG); all timers are gated by the diagnostic setting. */
+uint64_t gDrawVuStateNs, gDrawVuUniformNs, gDrawVuIndexNs, gDrawVuRecordNs;
 unsigned gDrawVuStateCalls, gDrawVuStateSame;
 unsigned gDrawVuStripMergeCandidates, gDrawVuSameStateDifferentUniform;
 unsigned gDrawVu4Strips, gDrawVu4Merged;
@@ -723,7 +723,7 @@ void GsGpu_ListStart(void) {
     sMenuFree = 0;
     gDrawStartNs = SDL_GetTicksNS(); /* (gs_gpu.c's clock, where it is compared) */
     gDrawTexNs = gDrawPipeNs = gDrawUpBytes = gDrawImgNs = gDrawLookNs = gDrawVuNs = gDrawXferNs = 0;
-    gDrawVuStateNs = 0;
+    gDrawVuStateNs = gDrawVuUniformNs = gDrawVuIndexNs = gDrawVuRecordNs = 0;
     gDrawVuStateCalls = gDrawVuStateSame = 0;
     gDrawVuStripMergeCandidates = gDrawVuSameStateDifferentUniform = 0;
     gDrawVu4Strips = gDrawVu4Merged = 0;
@@ -3086,7 +3086,7 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     GsDraw d, *last;
     float us, vs;
     uint32_t i, base, out;
-    uint64_t stateStart = 0;
+    uint64_t stateStart = 0, phaseStart = 0;
     int stateReady, measureState, strip = layer != 4;
 
     if (count < 3 || gsVuVertCount + count > MAX_VU_VERTS || (!strip && gsVuIdxCount + (count - 2) * 3 > MAX_VU_IDX) || gsDrawCount == MAX_DRAWS ||
@@ -3119,6 +3119,7 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
            draw run, which a single snapshot of the alpha buffer cannot see. */
         d.pipeline = pipeline_get(ctx, strip ? 2 : 0, 1, 1);
     }
+    if (measureState) { phaseStart = SDL_GetTicksNS(); }
     memcpy(u.boneA, &consts[0], 64);
     memcpy(u.boneB, &consts[16], 64);
     memcpy(u.pivotA, &consts[32], 16);
@@ -3134,6 +3135,8 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     u.misc[3] = (float)layer;
     u.light2[0] = consts[41]; u.light2[1] = consts[45]; u.light2[2] = consts[49]; u.light2[3] = consts[53];
     environment_uniform(&u);
+    if (measureState) { gDrawVuUniformNs += SDL_GetTicksNS() - phaseStart; }
+    if (measureState) { phaseStart = SDL_GetTicksNS(); }
     d.vu = 1;
     base = gsVuVertCount;
     if (strip) {
@@ -3168,6 +3171,7 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
             return; /* a debris batch with every triangle flagged: no geometry or alpha snapshot to submit */
         }
     }
+    if (measureState) { gDrawVuIndexNs += SDL_GetTicksNS() - phaseStart; phaseStart = SDL_GetTicksNS(); }
     date_snapshot(&d);
     gsTargets[d.target].draws++;
     gsTargets[d.target].gen = gGsPageGen[gsTargets[d.target].fbp & 511];
@@ -3190,6 +3194,7 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
                         gsVuVertCount += bridge + count - 1u;
                         last->count += bridge + count - 1u;
                         gDrawVuStateSame++;
+                        if (measureState) { gDrawVuRecordNs += SDL_GetTicksNS() - phaseStart; }
                         return;
                     }
                 }
@@ -3198,6 +3203,7 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
                 last->count += d.count;
                 memcpy(&gsVuVerts[gsVuVertCount * 12], vertices, count * 48);
                 gsVuVertCount += count;
+                if (measureState) { gDrawVuRecordNs += SDL_GetTicksNS() - phaseStart; }
                 return;
             }
         } else {
@@ -3209,6 +3215,7 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     d.uniform = (int)gsVuUniCount;
     gsVuUni[gsVuUniCount++] = u;
     gsDraws[gsDrawCount++] = d;
+    if (measureState) { gDrawVuRecordNs += SDL_GetTicksNS() - phaseStart; }
     /* A script mod's rim light (bt3.look): after a fighter's shading layer, in the picture itself, the same triangles
        again (layer 6 of shaders/vu0.vert): light added along the edges of the silhouette, more on the side facing
        the light, nothing written to depth. */
