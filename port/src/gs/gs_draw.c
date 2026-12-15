@@ -656,6 +656,12 @@ uint64_t gDrawVu4IndicesAvoided;
 uint64_t gDrawVu4StateNs, gDrawVu4UniformNs, gDrawVu4RecordNs;
 unsigned gDrawVu4StateCalls;
 unsigned gDrawNewTex, gDrawImgMade, gDrawImgFreed, gDrawImgPooled; /* (the last three counted in gs_gpu.c: graphics-chip images, uploads) */
+/* Sampled texture-cache diagnostics: one emulated frame in thirty. */
+int gDrawTexProfileActive;
+uint64_t gDrawTexPageHashNs, gDrawTexClutHashNs, gDrawTexBucketNs, gDrawTexBuildNs;
+unsigned gDrawTexPageHashCalls, gDrawTexPageHashPages, gDrawTexPageFastHits;
+unsigned gDrawTexClutHits, gDrawTexClutMisses;
+unsigned gDrawTexBucketLookups, gDrawTexBucketHits, gDrawTexBucketMisses, gDrawTexBucketProbes, gDrawTexBucketMaxProbes;
 int gDrawLogged; /* the picture's line is written (Smooth motion's other pictures of the list are not) */
 
 /* Widescreen menus: whether a 2D piece is moving (sliding in or out), so that it is not cut at the 4:3 screen's
@@ -737,6 +743,12 @@ void GsGpu_ListStart(void) {
     gDrawVu4StateNs = gDrawVu4UniformNs = gDrawVu4RecordNs = 0;
     gDrawVu4StateCalls = 0;
     gDrawNewTex = gDrawImgMade = gDrawImgFreed = gDrawImgPooled = 0;
+    gDrawTexProfileActive = (gGsFrame % 30u) == 0;
+    gDrawTexPageHashNs = gDrawTexClutHashNs = gDrawTexBucketNs = gDrawTexBuildNs = 0;
+    gDrawTexPageHashCalls = gDrawTexPageHashPages = gDrawTexPageFastHits = 0;
+    gDrawTexClutHits = gDrawTexClutMisses = 0;
+    gDrawTexBucketLookups = gDrawTexBucketHits = gDrawTexBucketMisses = 0;
+    gDrawTexBucketProbes = gDrawTexBucketMaxProbes = 0;
     gDrawLogged = 0;
 }
 
@@ -969,10 +981,20 @@ static uint32_t clut_hash(uint32_t cbp, uint32_t cpsm, uint32_t count) {
     uint32_t g0 = gGsPageGen[(cbp / 32) & 511], g1 = gGsPageGen[(cbp / 32 + 1) & 511];
 
     if (memo[slot].key == key + 1 && memo[slot].gen0 == g0 && memo[slot].gen1 == g1) {
+        if (gDrawTexProfileActive) { gDrawTexClutHits++; }
         return memo[slot].hash;
     }
-    for (i = 0; i < count; i++) {
-        h = (h ^ Gs_VramRead(cbp, 1, cpsm, i & 15, i >> 4)) * 16777619u;
+    if (gDrawTexProfileActive) {
+        uint64_t start = gpu_now();
+        gDrawTexClutMisses++;
+        for (i = 0; i < count; i++) {
+            h = (h ^ Gs_VramRead(cbp, 1, cpsm, i & 15, i >> 4)) * 16777619u;
+        }
+        gDrawTexClutHashNs += gpu_now() - start;
+    } else {
+        for (i = 0; i < count; i++) {
+            h = (h ^ Gs_VramRead(cbp, 1, cpsm, i & 15, i >> 4)) * 16777619u;
+        }
     }
     memo[slot].key = key + 1;
     memo[slot].gen0 = g0;
@@ -1643,9 +1665,16 @@ static GsTex texture_get(int ctx) {
         tex_last_pages_unchanged(tbp / 32, pages)) {
         pageHash = sLastPageHash;
         pageHashFast = 1;
+        if (gDrawTexProfileActive) { gDrawTexPageFastHits++; }
     } else {
+        uint64_t hashStart = gDrawTexProfileActive ? gpu_now() : 0;
         for (i = 0; i <= pages; i++) {
             pageHash = (pageHash ^ Gs_PageHash(tbp / 32 + i)) * 16777619u + i;
+        }
+        if (gDrawTexProfileActive) {
+            gDrawTexPageHashCalls++;
+            gDrawTexPageHashPages += pages + 1u;
+            gDrawTexPageHashNs += gpu_now() - hashStart;
         }
     }
     gen = pageHash;
@@ -1672,10 +1701,19 @@ static GsTex texture_get(int ctx) {
         return sLast->tex; /* the common case: the same texture as the previous primitive */
     }
     {
-        uint32_t h = tex_bucket(t0, texa, gen);
+        uint64_t bucketStart = gDrawTexProfileActive ? gpu_now() : 0;
+        uint32_t h = tex_bucket(t0, texa, gen), probes = 0;
+        if (gDrawTexProfileActive) { gDrawTexBucketLookups++; }
         while (sTexBucket[h] != 0) {
             Tex *c = &sTex[sTexBucket[h] - 1];
+            probes++;
             if (c->tex0 == t0 && c->texa == texa && c->gen == gen) {
+                if (gDrawTexProfileActive) {
+                    gDrawTexBucketHits++;
+                    gDrawTexBucketProbes += probes;
+                    if (probes > gDrawTexBucketMaxProbes) gDrawTexBucketMaxProbes = probes;
+                    gDrawTexBucketNs += gpu_now() - bucketStart;
+                }
                 if (c->pack >= 0 && c->last != gGsFrame) {
                     pack_arrived(c);
                 }
@@ -1685,6 +1723,12 @@ static GsTex texture_get(int ctx) {
                 return c->tex;
             }
             h = (h + 1) & (TEX_BUCKETS - 1);
+        }
+        if (gDrawTexProfileActive) {
+            gDrawTexBucketMisses++;
+            gDrawTexBucketProbes += probes + 1u;
+            if (probes + 1u > gDrawTexBucketMaxProbes) gDrawTexBucketMaxProbes = probes + 1u;
+            gDrawTexBucketNs += gpu_now() - bucketStart;
         }
     }
     if (sBackend->texSlotsLeft() <= 0) {
@@ -1835,6 +1879,7 @@ static GsTex texture_get(int ctx) {
     }
     gGpuTexNs += gpu_now() - tex_t0;
     gDrawTexNs += gpu_now() - tex_t0;
+    if (gDrawTexProfileActive) { gDrawTexBuildNs += gpu_now() - tex_t0; }
     gDrawNewTex++;
     t = &sTex[gsTexCount];
     t->tex = replaced ? pack_texture(&pack, packId, &packHeld) : sBackend->texCreate(rw, rh, GS_TEXFMT_RGBA8, 1);
