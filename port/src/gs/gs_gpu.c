@@ -3010,6 +3010,8 @@ static void vk_frame_end(void) {
         extern unsigned gDrawVuStripMergeCandidates, gDrawVuSameStateDifferentUniform;
         extern unsigned gDrawVu4Strips, gDrawVu4Merged;
         extern uint64_t gDrawVu4IndicesAvoided;
+        extern unsigned gDrawTexLookups, gDrawTexLastHits, gDrawTexBucketLookups, gDrawTexBucketHits, gDrawTexDecodes;
+        extern uint64_t gDrawTexPageChecks;
         extern unsigned gDrawNewTex, gDrawImgMade, gDrawImgFreed, gDrawImgPooled, gGsFrame;
         extern int gDrawLogged;
         if (limit < 0) {
