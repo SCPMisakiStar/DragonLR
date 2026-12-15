@@ -181,11 +181,11 @@ int main(void) {
     CHECK(Mods_Count() == 13); /* (every folder with a mod.lua; not not_a_mod) */
     {
         unsigned mapped = BTLB_RUSH | BTLB_GUARD | BTLB_CHARGE | BTLB_BLAST | BTLB_LEFT | BTLB_RIGHT;
-        unsigned expected = BTLB_RUSH | BTLB_GUARD | BTLB_LEFT | BTLB_CHARGE | BTLB_BLAST;
+        unsigned expected = BTLB_RUSH | BTLB_GUARD | BTLB_LEFT | BTLB_CHARGE | BTLB_BLAST | BTLB_ANY_FACE | BTLB_BLAST2;
         Mods_InputRemap(PAD_LEFT | PAD_DOWN | PAD_CIRCLE, 1, &mapped);
         CHECK(mapped == expected); /* forward follows the fighter; shared Blast 1 bits compose */
         mapped = BTLB_RUSH | BTLB_GUARD | BTLB_CHARGE | BTLB_BLAST | BTLB_LEFT | BTLB_RIGHT;
-        expected = BTLB_RUSH | BTLB_GUARD | BTLB_RIGHT | BTLB_CHARGE | BTLB_BLAST;
+        expected = BTLB_RUSH | BTLB_GUARD | BTLB_RIGHT | BTLB_CHARGE | BTLB_BLAST | BTLB_ANY_FACE | BTLB_BLAST2;
         Mods_InputRemap(PAD_RIGHT | PAD_DOWN | PAD_CIRCLE, 0, &mapped);
         CHECK(mapped == expected); /* the same forward binding mirrors with the fighter's facing */
         {
