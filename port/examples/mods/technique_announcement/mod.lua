@@ -57,7 +57,7 @@ local function inspect_side(f, side, now)
             else
                 start_banner(side, {
                     name = "TÉCNICA #" .. tostring(id),
-                    kind = (f.technique_slot == 5 and "ultimate") or "special",
+                    kind = (f.technique_slot == 4 and "ultimate") or "special",
                 }, now, id)
             end
         end
