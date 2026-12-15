@@ -176,6 +176,7 @@ static unsigned input_action_value(int action, int leftForward) {
    Overriding Blast 1/2 or a skill replaces only its face-button trigger; CHARGE
    and direction remain available to their own bindings and to normal gameplay. */
 static unsigned input_action_clear_value(int action, int leftForward) {
+    if (action == 12 || action == 13) return BTLB_LEFT | BTLB_RIGHT;
     if (action >= 22 && action <= 24) return BTLB_BLAST;
     if (action >= 25 && action <= 26) return BTLB_GUARD;
     return input_action_value(action, leftForward);
