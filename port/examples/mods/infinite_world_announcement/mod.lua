@@ -98,7 +98,7 @@ local function draw_banner(hud, banner, now)
     -- Compact Infinite World layout: capsule outside the panel, then cost, then name.
     -- The Player 2 layout is a true horizontal mirror of the complete composition.
     local panel_w, h = 236, 38
-    local total_w = panel_w + 35
+    local total_w = panel_w + 38
     local anchor = (hud.w - total_w) * setting("x") / 100
     local x = banner.side == 1 and anchor or (hud.w - anchor - total_w)
     local y = (hud.h - h) * setting("y") / 100
@@ -117,8 +117,8 @@ local function draw_banner(hud, banner, now)
     local white = with_alpha(0xF7F5EEFF)
     local shadow = with_alpha(0x000000E8)
 
-    local panel_x = mirrored and x or (x + 35)
-    local capsule_x = mirrored and (x + total_w - 45) or (x - 3)
+    local panel_x = mirrored and x or (x + 38)
+    local capsule_x = mirrored and (x + total_w - 54) or (x - 1)
     local capsule_y = y - 4
 
     -- Capsule sits before the panel and slightly overlaps its edge, as in Infinite World.
@@ -133,7 +133,7 @@ local function draw_banner(hud, banner, now)
         u0, v0, u1, v1 = 0.5, 0.5, 1, 1
     end
     if capsule_atlas then
-        hud.image(capsule_atlas, capsule_x, capsule_y, 48, 46,
+        hud.image(capsule_atlas, capsule_x, capsule_y, 56, 48,
                   { u0 = u0, v0 = v0, u1 = u1, v1 = v1,
                     tint = with_alpha(0xFFFFFFFF), flip = mirrored })
     end
@@ -160,22 +160,27 @@ local function draw_banner(hud, banner, now)
     end
     hud.poly(points, black)
 
-    -- Gold underline: rounded at the capsule-side start, tapered at the far end.
-    -- Player 2 reverses both endpoints to preserve a true mirror.
+    -- Gold frame drawn like the supplied mockup: a raised rounded hook beside
+    -- the capsule, a thick horizontal stroke, and a tapered far tip.
+    local line_y = y + h - 5
+    local line_top = y + h - 19
+    local line_thickness = 4
     if mirrored then
-        local start_x = panel_x + panel_w - 9
-        local end_x = panel_x + ramp + 5
-        hud.fill(end_x + 4, y + h - 5, start_x - end_x - 4, 2, gold, 1)
-        hud.disc(start_x, y + h - 4, 1.5, gold)
-        hud.poly({end_x + 4, y + h - 5, end_x + 4, y + h - 3,
-                  panel_x + 3, y + h - 3}, gold)
+        local hook_x = panel_x + panel_w - 9
+        local tip_x = panel_x + ramp + 5
+        hud.fill(tip_x + 5, line_y, hook_x - tip_x - 5, line_thickness, gold, 1)
+        hud.fill(hook_x - 2, line_top + 3, line_thickness, line_y - line_top, gold, 1)
+        hud.disc(hook_x, line_top + 3, 2.5, gold)
+        hud.poly({tip_x + 5, line_y, tip_x + 5, line_y + line_thickness,
+                  panel_x + 2, line_y + line_thickness / 2}, gold)
     else
-        local start_x = panel_x + 9
-        local end_x = panel_x + panel_w - ramp - 5
-        hud.fill(start_x, y + h - 5, end_x - start_x, 2, gold, 1)
-        hud.disc(start_x, y + h - 4, 1.5, gold)
-        hud.poly({end_x, y + h - 5, end_x, y + h - 3,
-                  panel_x + panel_w - 3, y + h - 3}, gold)
+        local hook_x = panel_x + 9
+        local tip_x = panel_x + panel_w - ramp - 5
+        hud.fill(hook_x, line_y, tip_x - hook_x - 5, line_thickness, gold, 1)
+        hud.fill(hook_x - 2, line_top + 3, line_thickness, line_y - line_top, gold, 1)
+        hud.disc(hook_x, line_top + 3, 2.5, gold)
+        hud.poly({tip_x, line_y, tip_x, line_y + line_thickness,
+                  panel_x + panel_w - 2, line_y + line_thickness / 2}, gold)
     end
 
     local number = tostring(banner.amount or 0)
@@ -198,9 +203,9 @@ end
 
 return {
     name = "Anuncio de técnica · Infinite World",
-    version = "1.4",
+    version = "1.5",
     author = "DragonLR",
-    description = "HUD estilo Infinite World: cápsula encajada al panel, panel translúcido fino con rampa exterior y subrayado dorado orientado correctamente; espejo y posición configurable.",
+    description = "HUD estilo Infinite World: cápsula encajada al panel y marco dorado en forma de gancho redondeado con línea gruesa y punta en rampa, según la referencia; espejo y posición configurable.",
     settings = {
         { id = "x", label = "Posición horizontal (%)", type = "slider",
           min = 0, max = 100, step = 1, default = 2,
