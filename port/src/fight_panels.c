@@ -72,7 +72,7 @@ extern int BtlMember_HasBlast(void GAME_PTR chr, int amount);
 extern int BtlParam_GetUnkAC(void GAME_PTR chr);
 extern int BtlParam_GetSlotId(void GAME_PTR chr, int index);
 extern int BtlAct_GetReturnTransformSlot(void GAME_PTR chr);
-extern int BtlAct_IsGokuEndTransformSlot(void GAME_PTR chr, int index);
+extern int BtlAct_IsSpecialTransformSlot(void GAME_PTR chr, int index);
 extern int BtlParam_GetSlotCost(void GAME_PTR chr, int index);
 extern int BtlParam_GetSlotA0(void GAME_PTR chr, int index);
 extern int BtlParam_GetSlotA4(void GAME_PTR chr, int index);
@@ -225,15 +225,15 @@ static void read_transforms(FpSide *s, uint8_t GAME_PTR chr, int side) {
         int sourceChara = s->active >= 0 && s->active < FP_MEMBERS ? s->m[s->active].chara : -1;
         int returnSlot = BtlAct_GetReturnTransformSlot(chr);
         t->chara = BtlParam_GetSlotId(chr, i);
-        if (!BtlAct_IsGokuEndTransformSlot(chr, i)) {
+        if (!BtlAct_IsSpecialTransformSlot(chr, i)) {
             continue;
         }
         if (t->chara == 0xFF) {
             if (i != returnSlot) {
                 continue;
             }
-            /* Synthetic route from Goku (End) SSJ3 / its redirected SSJ4 to Goku (End) base. */
-            t->chara = 0x03;
+            /* Synthetic return route from either redirected SSJ4 to its base character. */
+            t->chara = (sourceChara == 0x24 || sourceChara == 0x26) ? 0x22 : 0x03;
             t->present = 1;
             t->costume = 0;
             transform_portrait_path(side, i, t->chara, t->costume, t->path);
@@ -250,12 +250,14 @@ static void read_transforms(FpSide *s, uint8_t GAME_PTR chr, int side) {
         s->transformCount++;
         t->costume = costume;
         /*
-         * Goku (End) SSJ3's native transformation slot points to 0x03.
-         * The battle action redirects that exact source/target pair to Goku SSJ4
-         * (0x0A), costume 0. Show the same destination in the selector portrait.
+         * The native base-form slot is redirected to the matching SSJ4 target.
+         * The selector must show the same destination as the battle action.
          */
         if (sourceChara == 0x06 && t->chara == 0x03) {
             t->chara = 0x0A;
+            t->costume = 0;
+        } else if (sourceChara == 0x24 && t->chara == 0x22) {
+            t->chara = 0x26;
             t->costume = 0;
         }
         transform_portrait_path(side, i, t->chara, t->costume, t->path);
