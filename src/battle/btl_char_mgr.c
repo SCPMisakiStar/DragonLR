@@ -354,6 +354,7 @@ void BtlChar_Reset(BtlMgrChr *chr) {
     BtlObjAnim_SamplePose(obj);
     BtlObjPose_CalcMatrices(obj);
     chr->memberCount = BattleSide_GetMemberCount(side);
+    chr->formOrigin = 0;
     chr->unk1300 = BattleSide_GetUnk1FC(side);
     chr->unkCF4 = BattleSide_GetUnk200(side);
     BtlChar_CopyAllBonus(chr);

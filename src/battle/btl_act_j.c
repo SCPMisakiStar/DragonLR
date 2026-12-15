@@ -1,5 +1,6 @@
 #include "common.h"
 #include "battle/btl_act_j.h"
+#include "battle/btl_char_mgr.h"
 
 #define BTLB_TEAM_SWITCH 0x80000000u /* modern radial team selector request */
 
