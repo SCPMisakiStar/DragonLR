@@ -15,6 +15,7 @@ import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -28,6 +29,7 @@ public class GameActivity extends SDLActivity {
     private TextView touchEditorCollapseButton;
     private View touchEditorActions;
     private View touchColorPanel;
+    private View touchAddPanel;
 
     static native boolean nativeRunning();
     static native boolean nativeSettingsOpen();
@@ -164,14 +166,17 @@ public class GameActivity extends SDLActivity {
             styleRow.setGravity(Gravity.CENTER);
             TextView[] styleButton = new TextView[1];
             styleButton[0] = addEditorAction(styleRow,
-                    "Estilo: " + TouchControls.STYLE_NAMES[touchControls.getStyle()],
-                    () -> styleButton[0].setText("Estilo: " + touchControls.cycleStyle()));
+                    "Modo: " + TouchControls.STYLE_NAMES[touchControls.getStyle()],
+                    () -> styleButton[0].setText("Modo: " + touchControls.cycleStyle()));
             actionsPanel.addView(styleRow, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, dp(32)));
 
             LinearLayout actionButtons = new LinearLayout(this);
             actionButtons.setOrientation(LinearLayout.HORIZONTAL);
             actionButtons.setGravity(Gravity.CENTER);
+            addEditorAction(actionButtons, "Agregar", this::openAddControlPicker);
+            addEditorAction(actionButtons, "Quitar", this::removeSelectedTouchControl);
+            addEditorAction(actionButtons, "Tipo", this::cycleSelectedTouchStyle);
             addEditorAction(actionButtons, "−", () -> touchControls.resizeSelected(-1));
             addEditorAction(actionButtons, "+", () -> touchControls.resizeSelected(1));
             addEditorAction(actionButtons, "Forma", () -> {
@@ -198,8 +203,12 @@ public class GameActivity extends SDLActivity {
             });
             addEditorAction(actionButtons, "Guardar", () -> closeTouchEditor());
             addEditorAction(actionButtons, "Color", this::openColorPicker);
-            actionsPanel.addView(actionButtons, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, dp(32)));
+            HorizontalScrollView actionScroll = new HorizontalScrollView(this);
+            actionScroll.setHorizontalScrollBarEnabled(false);
+            actionScroll.addView(actionButtons, new HorizontalScrollView.LayoutParams(
+                    HorizontalScrollView.LayoutParams.WRAP_CONTENT, HorizontalScrollView.LayoutParams.MATCH_PARENT));
+            actionsPanel.addView(actionScroll, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(34)));
 
             LinearLayout slidersRow = new LinearLayout(this);
             slidersRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -302,11 +311,118 @@ public class GameActivity extends SDLActivity {
         return button;
     }
 
+    private void removeSelectedTouchControl() {
+        if (touchControls == null || touchControls.getStyle() != TouchControls.STYLE_HYBRID) {
+            Toast.makeText(this, "Quitar está disponible en el modo Híbrido.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (!touchControls.removeSelectedControl()) {
+            Toast.makeText(this, "Selecciona primero un botón para quitarlo.", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void cycleSelectedTouchStyle() {
+        if (touchControls == null || touchControls.getStyle() != TouchControls.STYLE_HYBRID) {
+            Toast.makeText(this, "Tipo está disponible en el modo Híbrido.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String next = touchControls.cycleSelectedVisualStyle();
+        if (next == null) {
+            Toast.makeText(this, "Selecciona primero un botón agregado.", Toast.LENGTH_SHORT).show();
+        } else {
+            Toast.makeText(this, "Tipo de botón: " + next, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /** Opens the list of controls that can be added to a Hybrid layout. */
+    private void openAddControlPicker() {
+        if (touchControls == null || touchEditorToolbar == null || mLayout == null || touchAddPanel != null) return;
+        if (touchControls.getStyle() != TouchControls.STYLE_HYBRID) {
+            Toast.makeText(this, "Agregar botones está disponible en el modo Híbrido.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String[] ids = touchControls.availableControlIds();
+        if (ids.length == 0) {
+            Toast.makeText(this, "Ya agregaste todos los controles disponibles.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        FrameLayout holder = new FrameLayout(this);
+        holder.setClickable(true);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(10), dp(8), dp(10), dp(8));
+        panel.setBackground(editorPanelBackground());
+        panel.setElevation(dp(14));
+        panel.setClickable(true);
+
+        TextView title = new TextView(this);
+        title.setText("Agregar botones");
+        title.setTextColor(0xFFFFCF50);
+        title.setTextSize(15);
+        title.setGravity(Gravity.CENTER);
+        panel.addView(title, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(34)));
+
+        ScrollView list = new ScrollView(this);
+        LinearLayout entries = new LinearLayout(this);
+        entries.setOrientation(LinearLayout.VERTICAL);
+        for (String id : ids) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            TextView item = addEditorAction(row, "+  " + touchControls.controlName(id), () -> {
+                if (touchControls.addControl(id)) {
+                    closeAddControlPicker();
+                }
+            });
+            LinearLayout.LayoutParams itemParams = (LinearLayout.LayoutParams) item.getLayoutParams();
+            itemParams.width = LinearLayout.LayoutParams.MATCH_PARENT;
+            itemParams.height = dp(36);
+            item.setLayoutParams(itemParams);
+            entries.addView(row, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(38)));
+        }
+        list.addView(entries);
+        panel.addView(list, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
+
+        LinearLayout footer = new LinearLayout(this);
+        footer.setGravity(Gravity.CENTER);
+        addEditorAction(footer, "Cerrar", this::closeAddControlPicker);
+        panel.addView(footer, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(36)));
+
+        holder.addView(panel, new FrameLayout.LayoutParams(
+                dp(300), Math.max(dp(220), Math.min(dp(460),
+                getResources().getDisplayMetrics().heightPixels - dp(80))), Gravity.CENTER));
+        touchAddPanel = holder;
+        mLayout.addView(holder, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        touchEditorToolbar.setVisibility(View.GONE);
+    }
+
+    private GradientDrawable editorPanelBackground() {
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(Color.argb(242, 8, 14, 22));
+        background.setCornerRadius(dp(12));
+        background.setStroke(dp(1), Color.argb(210, 255, 207, 80));
+        return background;
+    }
+
+    private void closeAddControlPicker() {
+        if (touchAddPanel != null && mLayout != null) mLayout.removeView(touchAddPanel);
+        touchAddPanel = null;
+        if (touchEditorToolbar != null) touchEditorToolbar.setVisibility(View.VISIBLE);
+    }
+
     /** The colour wheel, as a panel over the game (a dialog would take the window's focus away from SDL). */
     private void openColorPicker() {
         if (touchControls == null || touchColorPanel != null) return;
+        closeAddControlPicker();
         if (!touchControls.beginColor()) {
-            Toast.makeText(this, touchControls.getStyle() == TouchControls.STYLE_CLASSIC
+            Toast.makeText(this, touchControls.getStyle() == TouchControls.STYLE_HYBRID
+                    ? "Selecciona un botón con tipo Clásico para cambiar su color."
+                    : touchControls.getStyle() == TouchControls.STYLE_CLASSIC
                     ? "Selecciona primero un control."
                     : "El color solo se cambia en el estilo Clásico.", Toast.LENGTH_SHORT).show();
             return;
@@ -392,6 +508,7 @@ public class GameActivity extends SDLActivity {
     }
 
     private void closeTouchEditor() {
+        closeAddControlPicker();
         closeColorPicker(false);
         if (touchControls != null) touchControls.endEditor();
         if (touchEditorToolbar != null && mLayout != null) {
@@ -420,6 +537,10 @@ public class GameActivity extends SDLActivity {
 
     @Override
     public void onBackPressed() {
+        if (touchAddPanel != null) {
+            closeAddControlPicker();
+            return;
+        }
         if (touchColorPanel != null) {
             closeColorPicker(false);
             return;
@@ -433,6 +554,7 @@ public class GameActivity extends SDLActivity {
 
     @Override
     protected void onDestroy() {
+        closeAddControlPicker();
         if (touchControls != null) touchControls.endEditor();
         DiagnosticsManager.recordToPath(getIntent() != null ? getIntent().getStringExtra("dragonlr.diagnostic.path") : null, "Actividad del juego cerrada.");
         super.onDestroy();
