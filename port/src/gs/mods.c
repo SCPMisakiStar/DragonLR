@@ -200,6 +200,26 @@ static unsigned input_apply_bindings(unsigned raw, int leftForward, unsigned but
             buttons |= input_action_value(action, leftForward);
         }
     }
+
+    /* Keep the game's duplicated/derived record bits in sync with remapped
+       logical actions. The stock mask table derives these from the same raw key. */
+    if (clearMask & (BTLB_GUARD | BTLB_DASH | BTLB_BLAST | BTLB_RUSH)) {
+        const unsigned face = BTLB_GUARD | BTLB_DASH | BTLB_BLAST | BTLB_RUSH;
+        buttons &= ~BTLB_ANY_FACE;
+        if (buttons & face) buttons |= BTLB_ANY_FACE;
+    }
+    if (clearMask & BTLB_BLAST) {
+        buttons &= ~BTLB_BLAST2;
+        if (buttons & BTLB_BLAST) buttons |= BTLB_BLAST2;
+    }
+    if (clearMask & BTLB_RS_UP) {
+        buttons &= ~BTLB_RS_UP2;
+        if (buttons & BTLB_RS_UP) buttons |= BTLB_RS_UP2;
+    }
+    if (clearMask & BTLB_RS_DOWN) {
+        buttons &= ~BTLB_RS_DOWN2;
+        if (buttons & BTLB_RS_DOWN) buttons |= BTLB_RS_DOWN2;
+    }
     return buttons;
 }
 
