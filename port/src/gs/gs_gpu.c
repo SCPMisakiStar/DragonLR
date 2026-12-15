@@ -290,6 +290,12 @@ static const SDL_GPUTextureFormat kTexFormat[4] = {SDL_GPU_TEXTUREFORMAT_R8G8B8A
 static struct { uint32_t w, h; SDL_GPUTexture *spare[POOL_MAX]; int count, want, burst; unsigned frame; } sPool[POOL_SIZES];
 static int sPoolCount, sPoolOn = -1;
 static uint64_t sPoolBytes;
+/* Per-list counters are reset by GsGpu_ListStart in gs_draw.c. */
+extern unsigned gDrawPoolRequests, gDrawPoolEligible, gDrawPoolHits, gDrawPoolMisses;
+extern unsigned gDrawPoolOff, gDrawPoolFormat, gDrawPoolLevels, gDrawPoolSize, gDrawPoolDimensions, gDrawPoolTableFull;
+extern unsigned gDrawPoolRefillCalls, gDrawPoolRefillMade, gDrawPoolRefillDisabled, gDrawPoolRefillBusy;
+extern unsigned gDrawPoolRefillBudget, gDrawPoolRefillMemory, gDrawPoolRefillFailed;
+extern uint64_t gDrawPoolRefillNs;
 
 static SDL_GPUTexture *image_make(uint32_t w, uint32_t h, int format, int levels) {
     SDL_GPUTextureCreateInfo ci;
@@ -311,19 +317,39 @@ static int pool_find(uint32_t w, uint32_t h, int format, int levels) {
     if (sPoolOn < 0) {
         sPoolOn = getenv("BT3_TEX_POOL") == NULL || atoi(getenv("BT3_TEX_POOL")) != 0;
     }
-    if (!sPoolOn || format != GS_TEXFMT_RGBA8 || levels > 1 || w > 1024 || h > 1024 || (w & (w - 1)) || (h & (h - 1))) {
+    gDrawPoolRequests++;
+    if (!sPoolOn) {
+        gDrawPoolOff++;
+        return -1;
+    }
+    if (format != GS_TEXFMT_RGBA8) {
+        gDrawPoolFormat++;
+        return -1;
+    }
+    if (levels > 1) {
+        gDrawPoolLevels++;
+        return -1;
+    }
+    if (w == 0 || h == 0 || w > 1024 || h > 1024) {
+        gDrawPoolSize++;
+        return -1;
+    }
+    if ((w & (w - 1)) || (h & (h - 1))) {
+        gDrawPoolDimensions++;
         return -1;
     }
     for (i = 0; i < sPoolCount && (sPool[i].w != w || sPool[i].h != h); i++) {
     }
     if (i == sPoolCount) {
         if (sPoolCount == POOL_SIZES) {
+            gDrawPoolTableFull++;
             return -1;
         }
         sPool[sPoolCount].w = w;
         sPool[sPoolCount].h = h;
         sPoolCount++;
     }
+    gDrawPoolEligible++;
     if (sPool[i].frame != gGsFrame) {
         sPool[i].frame = gGsFrame;
         sPool[i].burst = 0;
@@ -337,27 +363,46 @@ static int pool_find(uint32_t w, uint32_t h, int format, int levels) {
 }
 
 static void pool_refill(uint64_t drawn) {
-    uint64_t until;
+    uint64_t start = gpu_now(), until;
     int i;
-    if (sPoolOn != 1 || drawn > 10000000ull) {
+    gDrawPoolRefillCalls++;
+    if (sPoolOn != 1) {
+        if (sPoolOn == 0) { gDrawPoolRefillDisabled++; }
+        gDrawPoolRefillNs += gpu_now() - start;
+        return;
+    }
+    if (drawn > 10000000ull) {
+        gDrawPoolRefillBusy++;
+        gDrawPoolRefillNs += gpu_now() - start;
         return;
     }
     until = gpu_now() + 1000000ull;
     for (i = 0; i < sPoolCount; i++) {
         uint64_t bytes = (uint64_t)sPool[i].w * sPool[i].h * 4;
-        while (sPool[i].count < sPool[i].want && sPoolBytes + bytes <= 96ull << 20) {
+        while (sPool[i].count < sPool[i].want) {
             SDL_GPUTexture *t;
+            if (sPoolBytes + bytes > 96ull << 20) {
+                gDrawPoolRefillMemory++;
+                gDrawPoolRefillNs += gpu_now() - start;
+                return;
+            }
             if (gpu_now() >= until) {
+                gDrawPoolRefillBudget++;
+                gDrawPoolRefillNs += gpu_now() - start;
                 return;
             }
             t = image_make(sPool[i].w, sPool[i].h, GS_TEXFMT_RGBA8, 1);
             if (t == NULL) {
+                gDrawPoolRefillFailed++;
+                gDrawPoolRefillNs += gpu_now() - start;
                 return;
             }
             sPool[i].spare[sPool[i].count++] = t;
             sPoolBytes += bytes;
+            gDrawPoolRefillMade++;
         }
     }
+    gDrawPoolRefillNs += gpu_now() - start;
 }
 
 static GsTex tex_create(uint32_t w, uint32_t h, int format, int levels) {
@@ -365,11 +410,15 @@ static GsTex tex_create(uint32_t w, uint32_t h, int format, int levels) {
     SDL_GPUTexture *tex;
     int pool = pool_find(w, h, format, levels);
 
-    if (pool >= 0 && sPool[pool].count > 0) {
-        extern unsigned gDrawImgPooled; /* BT3_DRAW_LOG */
-        gDrawImgPooled++;
-        sPoolBytes -= (uint64_t)w * h * 4;
-        return (GsTex)(uintptr_t)sPool[pool].spare[--sPool[pool].count];
+    if (pool >= 0) {
+        if (sPool[pool].count > 0) {
+            extern unsigned gDrawImgPooled; /* BT3_DRAW_LOG */
+            gDrawPoolHits++;
+            gDrawImgPooled++;
+            sPoolBytes -= (uint64_t)w * h * 4;
+            return (GsTex)(uintptr_t)sPool[pool].spare[--sPool[pool].count];
+        }
+        gDrawPoolMisses++;
     }
 
     if (!SDL_GPUTextureSupportsFormat(sDev, kTexFormat[format & 3], SDL_GPU_TEXTURETYPE_2D, SDL_GPU_TEXTUREUSAGE_SAMPLER)) {
