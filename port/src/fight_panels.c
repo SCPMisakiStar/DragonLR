@@ -221,7 +221,7 @@ static void read_side(FpState *st, int side) {
         s->next = i;
     }
     s->action = BtlAct_GetCurrent(chr);
-    if (s->action >= 0x106 && s->action <= 0x13B) {
+    if (s->action >= 0x106 && s->action <= 0x132) {
         int slot = (s->action - 0x106) % 3 + 2;
         int id = BtlSuper_GetId(chr, slot);
         s->techniqueId = id;
