@@ -3003,6 +3003,8 @@ static void vk_frame_end(void) {
         extern unsigned gDrawVuStripMergeCandidates, gDrawVuSameStateDifferentUniform;
         extern unsigned gDrawVu4Strips, gDrawVu4Merged;
         extern uint64_t gDrawVu4IndicesAvoided;
+        extern uint64_t gDrawVu4StateNs, gDrawVu4UniformNs, gDrawVu4RecordNs;
+        extern unsigned gDrawVu4StateCalls;
         extern unsigned gDrawTexLookups, gDrawTexLastHits, gDrawTexBucketLookups, gDrawTexBucketHits, gDrawTexDecodes;
         extern uint64_t gDrawTexPageChecks;
         extern unsigned gDrawNewTex, gDrawImgMade, gDrawImgFreed, gDrawImgPooled, gGsFrame;
@@ -3047,6 +3049,9 @@ static void vk_frame_end(void) {
                         (double)gDrawVuRecordNs / 1e6, (double)gDrawVuStateNs / 1e6);
                 fprintf(stderr, "draw-vu4: frame %u: %u strips, %u merged, %llu triangle-list indices avoided\n",
                         gGsFrame, gDrawVu4Strips, gDrawVu4Merged, (unsigned long long)gDrawVu4IndicesAvoided);
+                fprintf(stderr, "draw-vu4-prep: frame %u: state %.2f ms, uniform %.2f ms, record/merge %.2f ms (%u state calls; diagnostic timers)\\n",
+                        gGsFrame, (double)gDrawVu4StateNs / 1e6, (double)gDrawVu4UniformNs / 1e6,
+                        (double)gDrawVu4RecordNs / 1e6, gDrawVu4StateCalls);
                 fprintf(stderr, "upload-detail: frame %u items %d bytes %u KB; acquire %.2f ms, begin %.2f, geom-map %.2f, geom-memcpy %.2f, geom-unmap %.2f, geom-enqueue %.2f, geom-total %.2f, transfer-create %.2f, map %.2f, memcpy %.2f, enqueue %.2f, unmap %.2f, framebuffer %.2f, end-copy %.2f ms\n",
                         gGsFrame, uploadItems, uploadBytes / 1024,
                         (double)uploadDetail[0] / 1e6, (double)uploadDetail[1] / 1e6,
