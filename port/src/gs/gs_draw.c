@@ -119,7 +119,17 @@ int Port_FxAllowSpawn(void) {
 }
 
 
-static GsBackend *sBackend;\n\n/* Pool request origin: 0 GS cache, 1 CLUT, 2 texture pack, 3 other. */\nunsigned gDrawPoolCreateKind;\nstatic GsTex backend_tex_create(uint32_t w, uint32_t h, int format, int levels, unsigned kind) {\n    GsTex tex;\n    gDrawPoolCreateKind = kind;\n    tex = sBackend->texCreate(w, h, format, levels);\n    gDrawPoolCreateKind = 0;\n    return tex;\n}
+static GsBackend *sBackend;
+
+/* Pool request origin: 0 GS cache, 1 CLUT, 2 texture pack, 3 other. */
+unsigned gDrawPoolCreateKind;
+static GsTex backend_tex_create(uint32_t w, uint32_t h, int format, int levels, unsigned kind) {
+    GsTex tex;
+    gDrawPoolCreateKind = kind;
+    tex = sBackend->texCreate(w, h, format, levels);
+    gDrawPoolCreateKind = 0;
+    return tex;
+}
 
 /* Camera-relative weather billboards. Their vertices are reconstructed through the inverse
    stage projection, then submitted through the normal VU4 pipeline so the scene depth buffer
@@ -1908,7 +1918,7 @@ static GsTex texture_get(int ctx) {
         t->tex = replaced ? pack_texture(&pack, packId, &packHeld) : backend_tex_create(rw, rh, GS_TEXFMT_RGBA8, 1, 0);
         gDrawTexCreateNs += gpu_now() - createStart;
     } else {
-        t->tex = replaced ? pack_texture(&pack, packId, &packHeld) : sBackend->texCreate(rw, rh, GS_TEXFMT_RGBA8, 1);
+        t->tex = replaced ? pack_texture(&pack, packId, &packHeld) : backend_tex_create(rw, rh, GS_TEXFMT_RGBA8, 1, 0);
     }
     if (replaced && !packHeld) { TexPack_Release(packId); }
     if (t->tex == 0) {
