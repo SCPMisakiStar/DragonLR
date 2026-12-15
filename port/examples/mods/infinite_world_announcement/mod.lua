@@ -169,9 +169,9 @@ local function draw_banner(hud, banner, now)
              { font = "game", outline = shadow, outline_size = 2 })
 
     hud.text(name_x + (mirrored and 1 or -1), text_y + 1, banner.name, shadow, setting("text_size"), align,
-             { font = "game", fit = panel_w - 42, outline = shadow, outline_size = 2 })
+             { font = "game", fit = 927 * scale - 42, outline = shadow, outline_size = 2 })
     hud.text(name_x, text_y, banner.name, white, setting("text_size"), align,
-             { font = "game", fit = panel_w - 42, outline = shadow, outline_size = 1.5 })
+             { font = "game", fit = 927 * scale - 42, outline = shadow, outline_size = 1.5 })
 
     return true
 end
