@@ -237,7 +237,8 @@ static void read_transforms(FpSide *s, uint8_t GAME_PTR chr, int side) {
         if (t->chara == 0xFF) {
             if (i == returnSlot) {
                 /* Synthetic return route from either redirected SSJ4 to its base character. */
-                t->chara = (sourceChara == 0x24 || sourceChara == 0x26) ? 0x22 : 0x03;
+                t->chara = (sourceChara == 0x24 || sourceChara == 0x26) ? 0x22 :
+                            (sourceChara == 0x15 ? 0x11 : 0x03);
             } else if (sourceChara == 0x24 && i == vegetaForwardSlot) {
                 /* Costume without a native base-form slot: synthesize the SSJ4 destination. */
                 t->chara = 0x26;
