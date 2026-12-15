@@ -653,6 +653,8 @@ unsigned gDrawVuStateCalls, gDrawVuStateSame;
 unsigned gDrawVuStripMergeCandidates, gDrawVuSameStateDifferentUniform;
 unsigned gDrawVu4Strips, gDrawVu4Merged;
 uint64_t gDrawVu4IndicesAvoided;
+uint64_t gDrawVu4StateNs, gDrawVu4UniformNs, gDrawVu4RecordNs;
+unsigned gDrawVu4StateCalls;
 unsigned gDrawNewTex, gDrawImgMade, gDrawImgFreed, gDrawImgPooled; /* (the last three counted in gs_gpu.c: graphics-chip images, uploads) */
 int gDrawLogged; /* the picture's line is written (Smooth motion's other pictures of the list are not) */
 
@@ -732,6 +734,8 @@ void GsGpu_ListStart(void) {
     gDrawVuStripMergeCandidates = gDrawVuSameStateDifferentUniform = 0;
     gDrawVu4Strips = gDrawVu4Merged = 0;
     gDrawVu4IndicesAvoided = 0;
+    gDrawVu4StateNs = gDrawVu4UniformNs = gDrawVu4RecordNs = 0;
+    gDrawVu4StateCalls = 0;
     gDrawNewTex = gDrawImgMade = gDrawImgFreed = gDrawImgPooled = 0;
     gDrawLogged = 0;
 }
@@ -822,7 +826,19 @@ static void tex_last_pages_remember(uint32_t base, uint32_t pages, uint32_t hash
    Vivid, ambient, energy light: the grade pass over the picture as the HUD begins (native effect 6, marker 0x70 of
    src/battle/hud_0.c; shaders/grade.frag, drawn by gs_gpu.c). */
 static int sToonWanted; /* the texture asked for now is a fighter's shading ramp (GsGpu_DrawVu0, layer 1) */
-static int sVuStateTiming = -1; /* BT3_DRAW_LOG is opt-in for per-call VU0 clock reads */
+static int sVuStateTiming = -1; /* BT3_DRAW_LOG gates per-call VU timing reads. */
+static int vu_state_timing_enabled(void) {
+    if (sVuStateTiming < 0) {
+        const char *drawLog = getenv("BT3_DRAW_LOG");
+        sVuStateTiming = drawLog != NULL ? atoi(drawLog) > 0 :
+#if defined(BT3_ANDROID)
+                         1;
+#else
+                         0;
+#endif
+    }
+    return sVuStateTiming;
+}
 static float sTexAvg[3] = {1.0f, 1.0f, 1.0f}; /* (texture_get: the average colour of the texture being made) */
 /* The energy lights of the frame: every additive draw of a fight is a light where it is on the screen, at its depth,
    in its colour (vertex colour times its texture's average); nearby ones merged, the GS_LIGHTS strongest kept. */
@@ -3030,6 +3046,8 @@ void GsGpu_DrawVu4(int ctx, const float *vertices, uint32_t count, const float *
     GsDraw d, *last;
     float us, vs;
     uint32_t base;
+    int measureState = vu_state_timing_enabled();
+    uint64_t phaseStart = measureState ? SDL_GetTicksNS() : 0;
 
     if (count < 3 || gsVuVertCount + count > MAX_VU_VERTS || gsDrawCount == MAX_DRAWS ||
         gsVuUniCount == MAX_VU_UNIFORMS) {
@@ -3039,6 +3057,11 @@ void GsGpu_DrawVu4(int ctx, const float *vertices, uint32_t count, const float *
        Keep that strip topology instead of expanding every triangle into three indices. */
     if (!draw_state(ctx, 2, 0, 2, &d, &us, &vs)) {
         return;
+    }
+    if (measureState) {
+        gDrawVu4StateNs += SDL_GetTicksNS() - phaseStart;
+        gDrawVu4StateCalls++;
+        phaseStart = SDL_GetTicksNS();
     }
     date_snapshot(&d);
     memset(&u, 0, sizeof(u));
@@ -3052,9 +3075,13 @@ void GsGpu_DrawVu4(int ctx, const float *vertices, uint32_t count, const float *
     base = gsVuVertCount;
     d.first = base;
     d.count = count;
+    u.target[0] = lowres_now(d.target) ? (float)SCALE : 1.0f; /* (a work buffer at the PS2's resolution: target_lowres) */
+    if (measureState) {
+        gDrawVu4UniformNs += SDL_GetTicksNS() - phaseStart;
+        phaseStart = SDL_GetTicksNS();
+    }
     gsTargets[d.target].draws++;
     gsTargets[d.target].gen = gGsPageGen[gsTargets[d.target].fbp & 511];
-    u.target[0] = lowres_now(d.target) ? (float)SCALE : 1.0f; /* (a work buffer at the PS2's resolution: target_lowres) */
     gDrawVu4Strips++;
     gDrawVu4IndicesAvoided += (uint64_t)(count - 2u) * 3u;
     last = gsDrawCount ? &gsDraws[gsDrawCount - 1] : NULL;
@@ -3072,6 +3099,7 @@ void GsGpu_DrawVu4(int ctx, const float *vertices, uint32_t count, const float *
             gsVuVertCount += bridge + count - 1u;
             last->count += bridge + count - 1u;
             gDrawVu4Merged++;
+            if (measureState) { gDrawVu4RecordNs += SDL_GetTicksNS() - phaseStart; }
             return;
         }
     }
@@ -3080,6 +3108,7 @@ void GsGpu_DrawVu4(int ctx, const float *vertices, uint32_t count, const float *
     d.uniform = (int)gsVuUniCount;
     gsVuUni[gsVuUniCount++] = u;
     gsDraws[gsDrawCount++] = d;
+    if (measureState) { gDrawVu4RecordNs += SDL_GetTicksNS() - phaseStart; }
 }
 
 /* Vertex program 0 as a shader: ordinary strips can be submitted directly; flagged debris keeps the indexed path. */
@@ -3098,16 +3127,7 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
         gsVuUniCount == MAX_VU_UNIFORMS) {
         return;
     }
-    if (sVuStateTiming < 0) {
-        const char *drawLog = getenv("BT3_DRAW_LOG");
-        sVuStateTiming = drawLog != NULL ? atoi(drawLog) > 0 :
-#if defined(BT3_ANDROID)
-                         1; /* Android's default slow-frame draw log is 25 ms. */
-#else
-                         0;
-#endif
-    }
-    measureState = sVuStateTiming;
+    measureState = vu_state_timing_enabled();
     sToonWanted = layer == 1; /* (the shading ramp: toon_sharpen) */
     if (measureState) {
         stateStart = SDL_GetTicksNS();
