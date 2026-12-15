@@ -12,6 +12,7 @@ extern s32 BtlMember_SpendKi(BtlActHChr *chr, s32 amount, s32 force);
 extern void BtlMember_SubBlast(BtlActHChr *chr, s32 amount);
 
 static void BtlAct_TransformSpendCost(BtlActHChr *chr, s32 amount) {
+    if (amount <= 0) return;
 #ifdef PORT
     if (Port_GameplayModern()) {
         BtlMember_SpendKi(chr, amount, 0);
