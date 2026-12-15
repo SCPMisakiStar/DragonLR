@@ -206,13 +206,14 @@ s32 BtlAct_QueueComboFinish(BtlActJChr *chr) {
  */
 s32 BtlAct_GetVegetaSsj4Slot(BtlActJChr *chr) {
     s32 i;
+    if (!BTL_VEGETA_SSJ4_REMASTER_ENABLED() || BtlMember_GetActive(chr)->chara != 0x24) {
+        return -1;
+    }
     for (i = 0; i < 4; i++) {
         if (BtlParam_GetSlotId(chr, i) == 0x22) return i;
     }
-    if (BTL_VEGETA_SSJ4_REMASTER_ENABLED() && BtlMember_GetActive(chr)->chara == 0x24) {
-        for (i = 0; i < 4; i++) {
-            if (BtlParam_GetSlotId(chr, i) == 0xFF) return i;
-        }
+    for (i = 0; i < 4; i++) {
+        if (BtlParam_GetSlotId(chr, i) == 0xFF) return i;
     }
     return -1;
 }
