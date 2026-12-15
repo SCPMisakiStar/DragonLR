@@ -1,7 +1,5 @@
 #include "common.h"
 #include "battle/btl_char_hit.h"
-#include "sys/pad.h"
-#define BTLB_CHARGE 0x00000200
 #ifdef PORT
 #include "bt3_zcounter2.h"
 #include "bt3_gameplay_rules.h"
@@ -1121,16 +1119,6 @@ void BtlHit_ResolveTrades(void) {
  * defender's animation flags (or a "does not flinch" reaction 2 from the armour level comparison), fills the
  * defender's reaction block, shakes cameras and pads, then takes health with BtlMember_Damage and gives the attacker
  * its ki and gauge gains. */
-/* BtlCharInput.rawHeld is at fighter offset 0x570; injectOn is at 0x1278.
-   HitChr is a partial view of the same 0x1600-byte fighter object. */
-static s32 BtlHit_IsInfiniteWorldHyperHeld(HitChr *chr) {
-    const u8 *fighter = (const u8 *)chr;
-    const u32 rawHeld = *(const u32 *)(fighter + 0x570);
-    const s32 injectOn = *(const s32 *)(fighter + 0x1278);
-
-    return !injectOn && (rawHeld & PAD_L2) != 0;
-}
-
 void BtlHit_ApplyHit(HitChr *atk) {
     s32 drain = 0;
     s32 launch = 0;
@@ -1244,19 +1232,6 @@ void BtlHit_ApplyHit(HitChr *atk) {
         if (def->unkE18 > 0) {
             react = 2;
         }
-#ifdef PORT
-        /*
-         * Infinite World Hyper Mode prototype: only basic attack records
-         * (IDs 0..0xA) receive the native no-flinch reaction. Launches are
-         * handled above; throws and technique records are outside this range.
-         * Damage is still applied by the normal path below.
-         */
-        else if (Port_GameplayInfiniteWorldControls() &&
-                 BtlHit_IsInfiniteWorldHyperHeld(def) &&
-                 BtlMember_HasKi(def, 1) && (u32)kind < 0xB) {
-            react = 2;
-        }
-#endif
         break;
     }
     def->react.reaction = react;
