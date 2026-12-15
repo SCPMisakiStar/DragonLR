@@ -1,3 +1,4 @@
+# Branch-local verification workflow; does not publish releases or touch main.
 name: Alxcs compile check
 
 on:
