@@ -159,9 +159,14 @@ int Port_GameplayModern(void) {
 
 /* The selected control profile only applies while modern gameplay is enabled. */
 int Port_GameplayModernControls(void) {
-    return Port_GameplayModern() && Port_Setting("gameplay_controls", 1) != 0;
+    return Port_GameplayModern() && Port_Setting("gameplay_controls", 1) == 1;
 }
 
 int Port_GameplayClassicControls(void) {
     return Port_GameplayModern() && Port_Setting("gameplay_controls", 1) == 0;
+}
+
+/* The Infinite World profile is kept separate from the existing classic and modern mappings. */
+int Port_GameplayInfiniteWorldControls(void) {
+    return Port_GameplayModern() && Port_Setting("gameplay_controls", 1) == 2;
 }
