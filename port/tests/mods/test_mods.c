@@ -189,6 +189,9 @@ int main(void) {
         expected = BTLB_RUSH | BTLB_GUARD | BTLB_RIGHT | BTLB_CHARGE | BTLB_BLAST | BTLB_ANY_FACE | BTLB_BLAST2 | BTLB_RS_UP | BTLB_RS_UP2;
         Mods_InputRemap(PAD_RIGHT | PAD_DOWN | PAD_CIRCLE | PAD_RSTICK_UP, 0, &mapped);
         CHECK(mapped == expected); /* the same forward binding mirrors with the fighter's facing */
+        mapped = BTLB_CHARGE | BTLB_BLAST;
+        Mods_InputRemap(PAD_DOWN | PAD_CIRCLE, 1, &mapped);
+        CHECK(mapped == BTLB_CHARGE); /* Blast 1's chord does not steal standalone Ki charge */
         {
             int native = 0;
             CHECK(Mods_InputTestAction(PAD_LEFT | PAD_CIRCLE, 1, 108, &native) && native == 1);
