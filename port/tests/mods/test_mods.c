@@ -198,9 +198,6 @@ int main(void) {
         unsigned mapped = BTLB_RUSH | BTLB_GUARD | BTLB_CHARGE | BTLB_BLAST | BTLB_LEFT | BTLB_RIGHT | BTLB_RS_UP | BTLB_RS_UP2;
         unsigned expected = BTLB_RUSH | BTLB_GUARD | BTLB_LEFT | BTLB_CHARGE | BTLB_BLAST | BTLB_ANY_FACE | BTLB_BLAST2 | BTLB_RS_UP | BTLB_RS_UP2;
         Mods_InputRemap(PAD_LEFT | PAD_DOWN | PAD_CIRCLE | PAD_RSTICK_UP, 1, &mapped);
-        fprintf(stderr, "INPUT TEST enabled=%d fwd=%d charge=%d rsup=%d blast1=%d mapped=%08x expected=%08x\\n",
-                mod("input_test")->enabled, sInputBinding[5][12].set, sInputBinding[5][4].set,
-                sInputBinding[5][14].set, sInputBinding[5][22].set, mapped, expected);
         CHECK(mapped == expected); /* forward follows the fighter; shared Blast 1 bits compose */
         mapped = BTLB_RUSH | BTLB_GUARD | BTLB_CHARGE | BTLB_BLAST | BTLB_LEFT | BTLB_RIGHT | BTLB_RS_UP | BTLB_RS_UP2;
         expected = BTLB_RUSH | BTLB_GUARD | BTLB_RIGHT | BTLB_CHARGE | BTLB_BLAST | BTLB_ANY_FACE | BTLB_BLAST2 | BTLB_RS_UP | BTLB_RS_UP2;
@@ -365,7 +362,7 @@ int main(void) {
     }
     CHECK(moved >= 90);
     }
-    CHECK(Mods_Count() == 6); /* (example_camera, example_hud, modern_camera, modern_hud, modern_look, skill_list) */
+    CHECK(Mods_Count() == 9); /* all nine example mods */
     CHECK(Mods_Look()->shading == 100 && Mods_Look()->energy_light == 0); /* (modern_look at its defaults) */
     for (i = 0; i < Mods_Count(); i++) {
         CHECK(Mods_Info(i)->error[0] == '\0');
