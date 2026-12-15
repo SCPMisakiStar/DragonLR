@@ -157,10 +157,15 @@ return {
 
     on_hud = function(hud, game)
         local now = game.time
-        if game.battle and game.hud_shown then
+        if game.battle then
             local fighters = game.fighters or {}
             inspect_side(fighters[1], 1, now)
             inspect_side(fighters[2], 2, now)
+            if not game.hud_shown then
+                -- Keep the event pending through native camera cuts where the HUD is hidden.
+                if state.banner then state.banner.at = now end
+                return
+            end
         else
             state.sides = { { seq = nil }, { seq = nil } }
             state.banner = nil
