@@ -1694,6 +1694,19 @@ s32 BtlInput_TestAction(BtlInputChr *chr, s32 id, s32 want) {
         }
         break;
     }
+#ifdef PORT
+    /* Lua mods may override any native action query (1..114), after the game's
+       default logic has run. The original want/invert contract and frame-bit
+       bookkeeping remain intact; injected CPU input is deliberately untouched. */
+    if (!chr->injectOn) {
+        BtlCharInput *input = BtlInput_Get(chr);
+        f32 facing = BtlAct_GetFacingRelCam(chr);
+        f32 leftDelta = BtlUtil_WrapAngle(-1.57079632679f - facing);
+        s32 leftForward = fabsf(leftDelta) <= 1.57079632679f;
+        extern int Mods_InputTestAction(unsigned rawHeld, int leftForward, int action, int *result);
+        Mods_InputTestAction(input->rawHeld, leftForward, id, &result);
+    }
+#endif
     return result ^ invert;
 }
 
