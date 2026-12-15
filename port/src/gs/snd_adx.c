@@ -780,7 +780,7 @@ void Port_AudioSetGameGain(float gain) {
     PortSe_SetGameGain(gain);
 }
 
-/* Remaster-only late-night sound. Checked once per local minute; 0.1% per minute,
+/* Remaster-only late-night sound. Checked once per 10-minute local-time block; 0.8% per check,
    at most once per local calendar day. State: 0 idle, 1 one-second silence,
    2 clip playing, 3 gradual restoration. */
 enum { EGG_IDLE, EGG_SILENCE, EGG_PLAYING, EGG_RESTORE };
@@ -844,7 +844,7 @@ void Port_CreepyEgg_Update(void) {
         int date, minute;
         if (!egg_local_time(&local) || local.tm_hour < 0 || local.tm_hour >= 3) return;
         date = (local.tm_year + 1900) * 10000 + (local.tm_mon + 1) * 100 + local.tm_mday;
-        minute = local.tm_hour * 60 + local.tm_min;
+        minute = (local.tm_hour * 60 + local.tm_min) / 10;
         if (date != sEggCheckedDate) {
             sEggCheckedDate = date;
             sEggCheckedMinute = -1;
@@ -852,7 +852,7 @@ void Port_CreepyEgg_Update(void) {
         if (minute == sEggCheckedMinute) return;
         sEggCheckedMinute = minute;
         if (Port_Setting("creepy_egg_date", 0) == date) return;
-        if (egg_random() % 1000u != 0u) return;
+        if (egg_random() % 1000u >= 8u) return;
 
         Port_SettingSave("creepy_egg_date", date);
         Port_SettingsWrite();
