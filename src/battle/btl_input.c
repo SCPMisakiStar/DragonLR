@@ -327,6 +327,24 @@ u32 BtlInput_MergeStick(BtlInputChr *chr, u32 buttons, u8 *stick) {
     return buttons;
 }
 
+/* Translate the physical PlayStation face/shoulder buttons for the Infinite World profile.
+   Keep the physical face-button flags in the record so Circle stays distinct from Triangle. */
+#ifdef PORT
+static u32 BtlInput_ApplyInfiniteWorldMapping(u32 buttons, u32 rawHeld) {
+    const u32 mapped = BTLB_RUSH | BTLB_DASH | BTLB_GUARD | BTLB_BLAST |
+                       BTLB_CHARGE | BTLB_LOCKON | BTLB_ASCEND;
+    buttons &= ~mapped;
+    buttons &= ~(BTLB_CIRCLE | BTLB_CROSS | BTLB_TRIANGLE | BTLB_SQUARE);
+    if (rawHeld & PAD_CIRCLE) buttons |= BTLB_CIRCLE;
+    if (rawHeld & PAD_CROSS) buttons |= BTLB_CROSS | BTLB_GUARD;
+    if (rawHeld & PAD_TRIANGLE) buttons |= BTLB_TRIANGLE | BTLB_BLAST;
+    if (rawHeld & PAD_SQUARE) buttons |= BTLB_SQUARE | BTLB_RUSH;
+    if (rawHeld & PAD_R1) buttons |= BTLB_DASH;
+    if (rawHeld & PAD_L1) buttons |= BTLB_CHARGE;
+    return buttons;
+}
+#endif
+
 /* Builds the command word from this frame's and the previous frame's button words. */
 u32 BtlInput_BuildCommands(BtlInputChr *chr, u32 held, u32 prev) {
     BtlCharInput *in = &chr->input;
@@ -736,6 +754,11 @@ void BtlInput_BuildRecord(BtlInputChr *chr) {
 
         if (raw != NULL) {
             buttons = BtlInput_RemapButtons(raw->rawHeld, raw->mask);
+#ifdef PORT
+            if (Port_GameplayInfiniteWorldControls() && !chr->injectOn) {
+                buttons = BtlInput_ApplyInfiniteWorldMapping(buttons, raw->rawHeld);
+            }
+#endif
             stick[0] = raw->rawStickX;
             stick[1] = raw->rawStickY;
         }
