@@ -310,8 +310,8 @@ s32 BtlAct_IsSpecialTransformSlot(BtlActJChr *chr, s32 index) {
  * state, no target, a target the side may not use, kind 3 on a stage without flag 0x10, or (needBlast) not enough
  * blast gauge; needAllowed also requires form.allowed.
  */
-/* Remaster transforms convert the original Blast price into normal Ki: one bar -> 3 Ki bars,
- * two or more Blast bars -> 5 Ki bars. Both gauges use 100000 units per full bar. */
+/* In Remaster, each paid step in a native transformation ladder costs 3 Ki subdivisions.
+ * Synthetic special transformations keep their separately defined 5-subdivision price. */
 static s32 BtlAct_GetTransformKiCost(s32 blastCost) {
     if (blastCost <= 0) return 0;
     return blastCost <= 100000 ? 60000 : 100000;
@@ -360,7 +360,7 @@ s32 BtlAct_CanTransform(BtlActJChr *chr, u32 index, s32 needBlast, s32 needAllow
         BtlAct_GetFreezerFinalSlot(chr) == (s32)index &&
         BtlParam_GetSlotId(chr, index) == 0xFF) {
         if (!BattleSide_IsCharaUsable(chr->player, 0x5E)) return 0;
-        return !needBlast || BtlMember_HasBlast(chr, 300000);
+        return !needBlast || BtlAct_HasTransformResource(chr, 300000);
     }
     if (BtlMember_GetActive(chr)->chara == 0x24 &&
         BtlAct_GetVegetaSsj4Slot(chr) == (s32)index) {
@@ -370,6 +370,10 @@ s32 BtlAct_CanTransform(BtlActJChr *chr, u32 index, s32 needBlast, s32 needAllow
     chara = BtlParam_GetSlotId(chr, index);
     cost = BtlParam_GetSlotCost(chr, index);
     if (BtlMember_GetActive(chr)->chara == 0x06 && chara == 0x03) {
+        cost = 100000;
+    }
+    /* Every paid native route belongs to the regular transformation ladder: flat 3 Ki. */
+    if (BTL_VEGETA_SSJ4_REMASTER_ENABLED() && cost > 0) {
         cost = 100000;
     }
     kind = BtlParam_GetSlotA4(chr, index);
@@ -525,6 +529,10 @@ s32 BtlAct_QueueTransform(BtlActJChr *chr, s32 index) {
         chr->form.unk30 = 0;
     }
     if (BTL_VEGETA_SSJ4_REMASTER_ENABLED()) {
+        /* Keep special synthetic routes at 5 Ki; all other paid form changes are ladder steps. */
+        if (!returnToSpecialBase && !syntheticFreezerFinal && !syntheticGohanUltimate && cost > 0) {
+            cost = 100000;
+        }
         cost = BtlAct_GetTransformKiCost(cost);
     }
     chr->form.cost = cost;
