@@ -492,12 +492,69 @@ final class TouchControls extends View {
         return null;
     }
 
-    private void placeHybridDefault(Control c) {
+    /** Places one logical control using the complete layout rules of its chosen source style. */
+    private void placeHybridDefault(Control c, int controlStyle) {
         float w = getWidth(), u = getHeight();
         if (w <= 0 || u <= 0) return;
+
+        if (controlStyle == STYLE_PS2) {
+            if (c.stick) {
+                place(c, c.axis == 0 ? 0.50f * u : w - 0.50f * u, 0.73f * u, 0.14f * u);
+            } else if (c.axis == AXIS_L2 || c.axis == AXIS_R2) {
+                place(c, c.axis == AXIS_L2 ? 0.15f * u : w - 0.15f * u, 0.065f * u, 0.060f * u);
+            } else if (c.button >= 11 && c.button <= 14) {
+                float dx = 0.24f * u, dy = 0.45f * u, d = 0.100f * u;
+                float x = c.button == 13 ? dx - d : c.button == 14 ? dx + d : dx;
+                float y = c.button == 11 ? dy - d : c.button == 12 ? dy + d : dy;
+                place(c, x, y, 0.062f * u);
+            } else if (c.button >= 0 && c.button <= 3) {
+                float fx = w - 0.26f * u, fy = 0.45f * u, d = 0.130f * u;
+                float x = c.button == 2 ? fx - d : c.button == 1 ? fx + d : fx;
+                float y = c.button == 3 ? fy - d : c.button == 0 ? fy + d : fy;
+                place(c, x, y, 0.072f * u);
+            } else if (c.button == 9 || c.button == 10) {
+                place(c, c.button == 9 ? 0.15f * u : w - 0.15f * u, 0.180f * u, 0.060f * u);
+            } else if (c.button == 4 || c.button == 6) {
+                place(c, w / 2f + (c.button == 4 ? -0.11f : 0.11f) * u, 0.93f * u, 0.050f * u);
+            } else if (c.button == 7 || c.button == 8) {
+                place(c, c.button == 7 ? 0.10f * u : w - 0.10f * u, 0.90f * u, 0.055f * u);
+            }
+            return;
+        }
+
+        if (controlStyle == STYLE_AURA) {
+            if (c.stick) {
+                place(c, c.axis == 0 ? 0.32f * u : w - 0.75f * u,
+                        c.axis == 0 ? 0.755f * u : 0.855f * u,
+                        c.axis == 0 ? 0.150f * u : 0.100f * u);
+            } else if (c.axis == AXIS_L2 || c.axis == AXIS_R2) {
+                place(c, c.axis == AXIS_L2 ? 0.12f * u : w - 0.12f * u, 0.095f * u, 0.058f * u);
+            } else if (c.button >= 11 && c.button <= 14) {
+                float dx = 0.19f * u, dy = 0.44f * u, d = 0.082f * u;
+                float x = c.button == 13 ? dx - d : c.button == 14 ? dx + d : dx;
+                float y = c.button == 11 ? dy - d : c.button == 12 ? dy + d : dy;
+                place(c, x, y, 0.050f * u);
+            } else if (c.button >= 0 && c.button <= 3) {
+                float ax = w - 0.24f * u, ay = 0.72f * u, orbit = 0.300f * u, side = orbit * 0.70711f;
+                if (c.button == 2) place(c, ax, ay, 0.140f * u);
+                else if (c.button == 0) place(c, ax - orbit, ay, 0.074f * u);
+                else if (c.button == 1) place(c, ax - side, ay - side, 0.074f * u);
+                else place(c, ax, ay - orbit, 0.074f * u);
+            } else if (c.button == 9 || c.button == 10) {
+                place(c, c.button == 9 ? 0.12f * u : w - 0.12f * u, 0.235f * u, 0.058f * u);
+            } else if (c.button == 4 || c.button == 6) {
+                place(c, w / 2f + (c.button == 4 ? -0.09f : 0.09f) * u, 0.065f * u, 0.045f * u);
+            } else if (c.button == 7 || c.button == 8) {
+                place(c, c.button == 7 ? 0.065f * u : w - 0.065f * u, 0.935f * u, 0.042f * u);
+            }
+            return;
+        }
+
+        // Classic source style.
         if (c.stick) {
-            if (c.axis == 0) place(c, 0.36f * u, 0.74f * u, 0.17f * u);
-            else place(c, w - 0.56f * u, 0.80f * u, 0.12f * u);
+            place(c, c.axis == 0 ? 0.36f * u : w - 0.56f * u,
+                    c.axis == 0 ? 0.74f * u : 0.80f * u,
+                    c.axis == 0 ? 0.17f * u : 0.12f * u);
         } else if (c.axis == AXIS_L2 || c.axis == AXIS_R2) {
             place(c, c.axis == AXIS_L2 ? 0.12f * u : w - 0.12f * u, 0.09f * u, 0.07f * u);
         } else if (c.button >= 11 && c.button <= 14) {
@@ -506,9 +563,9 @@ final class TouchControls extends View {
             float y = c.button == 11 ? dy - d : c.button == 12 ? dy + d : dy;
             place(c, x, y, 0.055f * u);
         } else if (c.button >= 0 && c.button <= 3) {
-            float fx = w - 0.27f * u, fy = 0.50f * u, f = 0.13f * u;
-            float x = c.button == 2 ? fx - f : c.button == 1 ? fx + f : fx;
-            float y = c.button == 3 ? fy - f : c.button == 0 ? fy + f : fy;
+            float fx = w - 0.27f * u, fy = 0.50f * u, d = 0.13f * u;
+            float x = c.button == 2 ? fx - d : c.button == 1 ? fx + d : fx;
+            float y = c.button == 3 ? fy - d : c.button == 0 ? fy + d : fy;
             place(c, x, y, 0.075f * u);
         } else if (c.button == 9 || c.button == 10) {
             place(c, c.button == 9 ? 0.30f * u : w - 0.30f * u, 0.09f * u, 0.07f * u);
@@ -519,15 +576,17 @@ final class TouchControls extends View {
         }
     }
 
-    boolean addControl(String id) {
+    boolean addControl(String id, int requestedStyle) {
         if (!editorMode || style != STYLE_HYBRID) return false;
         Control c = findControl(id);
         if (c == null || c == toggle || c.active) return false;
-        placeHybridDefault(c);
+        int controlStyle = validVisualStyle(requestedStyle);
+        c.visualStyle = controlStyle;
+        placeHybridDefault(c, controlStyle);
         loadControlLayout(c, getWidth(), getHeight());
-        c.visualStyle = validVisualStyle(settings.getInt(visualKey(c), STYLE_CLASSIC));
         c.active = true;
-        settings.edit().putBoolean(activeKey(c), true).apply();
+        settings.edit().putBoolean(activeKey(c), true)
+                .putInt(visualKey(c), controlStyle).apply();
         selected = c;
         invalidate();
         return true;
@@ -613,8 +672,8 @@ final class TouchControls extends View {
         int visualStyle = selectedStyle(c);
         if (visualStyle != STYLE_CLASSIC) {
             boolean face = c == cross || c == circle || c == triangle;
-            float anchorX = face ? square.x : (left.x + right.x) / 2;
-            float anchorY = face ? square.y : (up.y + down.y) / 2;
+            float anchorX = face ? auraAttackAnchorX() : auraPadCenterX();
+            float anchorY = face ? auraAttackAnchorY() : auraPadCenterY();
             skins.draw(canvas, visualStyle, c, alpha, editing && c == selected, anchorX, anchorY);
             return;
         }
@@ -640,6 +699,32 @@ final class TouchControls extends View {
             paint.setTextSize(c.r * (label.length() > 3 ? 0.6f : 0.85f));
             canvas.drawText(label, c.x, c.y - (paint.ascent() + paint.descent()) / 2, paint);
         }
+    }
+
+    private float auraAttackAnchorX() {
+        if (style != STYLE_HYBRID || (square.active && square.visualStyle == STYLE_AURA)) return square.x;
+        return getWidth() - 0.24f * getHeight();
+    }
+
+    private float auraAttackAnchorY() {
+        if (style != STYLE_HYBRID || (square.active && square.visualStyle == STYLE_AURA)) return square.y;
+        return 0.72f * getHeight();
+    }
+
+    private float auraPadCenterX() {
+        if (style != STYLE_HYBRID || (left.active && right.active
+                && left.visualStyle == STYLE_AURA && right.visualStyle == STYLE_AURA)) {
+            return (left.x + right.x) / 2f;
+        }
+        return 0.19f * getHeight();
+    }
+
+    private float auraPadCenterY() {
+        if (style != STYLE_HYBRID || (up.active && down.active
+                && up.visualStyle == STYLE_AURA && down.visualStyle == STYLE_AURA)) {
+            return (up.y + down.y) / 2f;
+        }
+        return 0.44f * getHeight();
     }
 
     private void drawControlShape(Canvas canvas, Control c) {
@@ -680,10 +765,11 @@ final class TouchControls extends View {
                 return Math.abs(x - c.x) <= c.r * 1.75f && Math.abs(y - c.y) <= c.r * 1.1f;
             }
             if (c == cross || c == circle || c == triangle) {
-                float orbit = (float) Math.hypot(c.x - square.x, c.y - square.y);
-                if (orbit > square.r + c.r * 0.5f) { // still around the attack button: an arc
-                    float distance = (float) Math.hypot(x - square.x, y - square.y);
-                    double turn = Math.atan2(y - square.y, x - square.x) - Math.atan2(c.y - square.y, c.x - square.x);
+                float anchorX = auraAttackAnchorX(), anchorY = auraAttackAnchorY();
+                float orbit = (float) Math.hypot(c.x - anchorX, c.y - anchorY);
+                if (orbit > c.r * 2.4f) { // still around the attack button: an arc
+                    float distance = (float) Math.hypot(x - anchorX, y - anchorY);
+                    double turn = Math.atan2(y - anchorY, x - anchorX) - Math.atan2(c.y - anchorY, c.x - anchorX);
                     turn = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn)));
                     return Math.abs(distance - orbit) <= c.r * 1.1f && turn <= Math.toRadians(TouchSkins.ARC / 2 + 2);
                 }
@@ -701,7 +787,13 @@ final class TouchControls extends View {
      * Returns null if this finger is not on the pad (or the user has pulled the cross apart).
      */
     private boolean[] padDirections(float x, float y) {
-        if (style == STYLE_CLASSIC || style == STYLE_HYBRID) return null;
+        if (style == STYLE_CLASSIC) return null;
+        if (style == STYLE_HYBRID) {
+            if (!up.active || !down.active || !left.active || !right.active) return null;
+            int directionStyle = selectedStyle(up);
+            if (directionStyle == STYLE_CLASSIC || selectedStyle(down) != directionStyle
+                    || selectedStyle(left) != directionStyle || selectedStyle(right) != directionStyle) return null;
+        }
         float cx = (left.x + right.x) / 2, cy = (up.y + down.y) / 2;
         float rx = (right.x - left.x) / 2, ry = (down.y - up.y) / 2;
         float slack = up.r * 0.6f;
