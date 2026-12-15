@@ -115,6 +115,7 @@ int main(void) {
         "bt3.input.clear()\n"
         "bt3.input.bind('forward', 'forward')\n"
         "bt3.input.bind('charge', 'dpad_down')\n"
+        "bt3.input.bind('right_stick_up', 'right_stick_up')\n"
         "bt3.input.bind('blast1', { button = 'circle', direction = 'forward' })\n"
         "bt3.input.bind_action(108, { button = 'circle', direction = 'forward' })\n"
         "bt3.input.unbind_action(108)\n"
@@ -180,13 +181,13 @@ int main(void) {
     Mods_Tick();
     CHECK(Mods_Count() == 13); /* (every folder with a mod.lua; not not_a_mod) */
     {
-        unsigned mapped = BTLB_RUSH | BTLB_GUARD | BTLB_CHARGE | BTLB_BLAST | BTLB_LEFT | BTLB_RIGHT;
-        unsigned expected = BTLB_RUSH | BTLB_GUARD | BTLB_LEFT | BTLB_CHARGE | BTLB_BLAST | BTLB_ANY_FACE | BTLB_BLAST2;
-        Mods_InputRemap(PAD_LEFT | PAD_DOWN | PAD_CIRCLE, 1, &mapped);
+        unsigned mapped = BTLB_RUSH | BTLB_GUARD | BTLB_CHARGE | BTLB_BLAST | BTLB_LEFT | BTLB_RIGHT | BTLB_RS_UP | BTLB_RS_UP2;
+        unsigned expected = BTLB_RUSH | BTLB_GUARD | BTLB_LEFT | BTLB_CHARGE | BTLB_BLAST | BTLB_ANY_FACE | BTLB_BLAST2 | BTLB_RS_UP | BTLB_RS_UP2;
+        Mods_InputRemap(PAD_LEFT | PAD_DOWN | PAD_CIRCLE | PAD_RSTICK_UP, 1, &mapped);
         CHECK(mapped == expected); /* forward follows the fighter; shared Blast 1 bits compose */
-        mapped = BTLB_RUSH | BTLB_GUARD | BTLB_CHARGE | BTLB_BLAST | BTLB_LEFT | BTLB_RIGHT;
-        expected = BTLB_RUSH | BTLB_GUARD | BTLB_RIGHT | BTLB_CHARGE | BTLB_BLAST | BTLB_ANY_FACE | BTLB_BLAST2;
-        Mods_InputRemap(PAD_RIGHT | PAD_DOWN | PAD_CIRCLE, 0, &mapped);
+        mapped = BTLB_RUSH | BTLB_GUARD | BTLB_CHARGE | BTLB_BLAST | BTLB_LEFT | BTLB_RIGHT | BTLB_RS_UP | BTLB_RS_UP2;
+        expected = BTLB_RUSH | BTLB_GUARD | BTLB_RIGHT | BTLB_CHARGE | BTLB_BLAST | BTLB_ANY_FACE | BTLB_BLAST2 | BTLB_RS_UP | BTLB_RS_UP2;
+        Mods_InputRemap(PAD_RIGHT | PAD_DOWN | PAD_CIRCLE | PAD_RSTICK_UP, 0, &mapped);
         CHECK(mapped == expected); /* the same forward binding mirrors with the fighter's facing */
         {
             int native = 0;
