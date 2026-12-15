@@ -76,7 +76,7 @@ int main(void) {
     fputs("other.x=5\nhud.size=70\n", fp); /* (a line of a mod not installed is kept when the file is written) */
     /* (a mod starts switched off until the player switches it on: the test mods switched on) */
     fputs("bad_return=1\ncamera=1\ncamera_nan=1\nerr=1\nhud=1\nlook_a=1\nlook_b=1\nloop=1\nmemory=1\nnot_a_mod=1\n"
-          "sandbox=1\nshapes=1\nsyntax=1\n", fp);
+          "sandbox=1\nshapes=1\nsyntax=1\ninput_test=1\n", fp);
     fclose(fp);
 
     put("hud", "mod.lua",
@@ -105,6 +105,18 @@ int main(void) {
         "assert(load == nil and loadfile == nil and dofile == nil and string.dump == nil, 'loaders')\n"
         "assert(not pcall(require, '../escape'), 'require outside')\n"
         "return { on_frame = function(game) assert(game.battle and game.fighters[2].pos.x == 3) end }\n");
+    put("input_test", "mod.lua",
+        "bt3.input.bind('forward', 'dpad_left')\n"
+        "bt3.input.bind('charge', 'dpad_down')\n"
+        "bt3.input.bind('blast1', { button = 'circle', direction = 'forward' })\n"
+        "bt3.input.bind('guard', { buttons = { 'l1', 'square' } })\n"
+        "bt3.input.unbind('guard')\n"
+        "bt3.input.bind('dash', 'r1')\n"
+        "bt3.input.clear()\n"
+        "bt3.input.bind('forward', 'dpad_left')\n"
+        "bt3.input.bind('charge', 'dpad_down')\n"
+        "bt3.input.bind('blast1', { button = 'circle', direction = 'forward' })\n"
+        "return {}\n");
     put("bad_return", "mod.lua", "x = 1\n");
     put("syntax", "mod.lua", "return { on_frame = function( }\n");
     put("not_a_mod", "readme.txt", "no script here\n");
@@ -163,7 +175,27 @@ int main(void) {
     sFp.side[0].msg = 2;
 
     Mods_Tick();
-    CHECK(Mods_Count() == 12); /* (every folder with a mod.lua; not not_a_mod) */
+    CHECK(Mods_Count() == 13); /* (every folder with a mod.lua; not not_a_mod) */
+    {
+        unsigned mapped = BTLB_RUSH | BTLB_GUARD | BTLB_CHARGE | BTLB_BLAST | BTLB_LEFT | BTLB_RIGHT;
+        unsigned expected = BTLB_RUSH | BTLB_GUARD | BTLB_LEFT | BTLB_CHARGE | BTLB_BLAST;
+        Mods_InputRemap(PAD_LEFT | PAD_DOWN | PAD_CIRCLE, 1, &mapped);
+        CHECK(mapped == expected); /* forward follows the fighter; shared Blast 1 bits compose */
+        mapped = BTLB_RUSH | BTLB_GUARD | BTLB_CHARGE | BTLB_BLAST | BTLB_LEFT | BTLB_RIGHT;
+        expected = BTLB_RUSH | BTLB_GUARD | BTLB_RIGHT | BTLB_CHARGE | BTLB_BLAST;
+        Mods_InputRemap(PAD_RIGHT | PAD_DOWN | PAD_CIRCLE, 0, &mapped);
+        CHECK(mapped == expected); /* the same forward binding mirrors with the fighter's facing */
+        Mods_Lock();
+        mod("input_test")->enabled = 0;
+        Mods_Unlock();
+        mapped = BTLB_RUSH | BTLB_GUARD | BTLB_CHARGE | BTLB_BLAST | BTLB_LEFT | BTLB_RIGHT;
+        expected = mapped;
+        Mods_InputRemap(PAD_LEFT | PAD_DOWN | PAD_CIRCLE, 1, &mapped);
+        CHECK(mapped == expected); /* disabling the mod restores native input */
+        Mods_Lock();
+        mod("input_test")->enabled = 1;
+        Mods_Unlock();
+    }
     {   /* the look: the strongest each mod asked for, within 0..100 (NaN: 0) */
         const ModsLook *lk = Mods_Look();
         CHECK(mod("look_a")->error[0] == '\0' && mod("look_b")->error[0] == '\0');
@@ -253,7 +285,7 @@ int main(void) {
     /* loaded again: the choices come back from the file, the stopped scripts run again (and stop again) */
     Mods_ReloadAsk();
     Mods_Tick();
-    CHECK(Mods_Count() == 12 && mod("hud")->enabled == 0 && mod("hud")->set[0].value == 33.0);
+    CHECK(Mods_Count() == 13 && mod("hud")->enabled == 0 && mod("hud")->set[0].value == 33.0);
     CHECK(strstr(mod("loop")->error, "too long") != NULL);
 
     /* a long run of blanks: nothing grows */
