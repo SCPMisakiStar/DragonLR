@@ -436,7 +436,9 @@ void Port_VBlank(void) {
     {
         extern void Port_SyncTest(unsigned vblank); /* gs/state.c: BT3_SYNCTEST */
         extern void Port_AdxTick(void);             /* plat_sndstate.c */
+        extern void Port_CreepyEgg_Update(void);    /* gs/snd_adx.c: Remaster late-night audio easter egg */
         Port_AdxTick();
+        if (!gPortResim) Port_CreepyEgg_Update();
         Port_SyncTest(gPortVBlanks);
     }
     Port_Trace(gPortVBlanks);
