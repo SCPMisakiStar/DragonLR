@@ -93,7 +93,7 @@ final class TouchSkins {
             if(base==null||knob==null)return false;
             drawBitmap(base,c.x,c.y,c.r*2.58f,c.r*2.58f);
             float travel=c.r*0.52f;
-            drawBitmap(knob,c.x+c.kx*travel,c.y+c.ky*travel+c.r*0.05f,c.r*0.80f,c.r*0.80f);
+            drawBitmap(knob,c.x+c.kx*travel+c.r*0.08f,c.y+c.ky*travel+c.r*0.05f,c.r*0.80f,c.r*0.80f);
             return true;
         }
         String name=null;
@@ -107,6 +107,9 @@ final class TouchSkins {
         Bitmap bitmap=name==null?null:assets.get(name); if(bitmap==null)return false;
         // Enlarged Gold Shock artwork while leaving touch targets and saved layout coordinates unchanged.
         float width=c.r*2.65f,height=c.r*2.65f;
+        if(name.equals("l1")||name.equals("l2")||name.equals("r1")||name.equals("r2")){
+            width=c.r*3.10f;height=c.r*3.10f;
+        }
         if(name.equals("select")||name.equals("start")||name.equals("l1")||name.equals("l2")||name.equals("r1")||name.equals("r2")){
             float ratio=bitmap.getWidth()/(float)Math.max(1,bitmap.getHeight());
             if(ratio>=1f)height=width/ratio;else width=height*ratio;

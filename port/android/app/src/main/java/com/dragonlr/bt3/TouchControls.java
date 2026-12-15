@@ -856,6 +856,12 @@ final class TouchControls extends View {
                 || (style != STYLE_AURA && style != STYLE_GOLD
                 && !(style == STYLE_HYBRID && (leftStick.visualStyle == STYLE_AURA || leftStick.visualStyle == STYLE_GOLD)))
                 || x > getWidth() * 0.42f || y < getHeight() * 0.35f) return;
+        // Gold Shock: keep the tap-to-place zone close to the stick instead of
+        // allowing it to appear anywhere across the lower-left side of the screen.
+        if (selectedStyle(leftStick) == STYLE_GOLD) {
+            float dx = x - leftStick.x, dy = y - leftStick.y;
+            if (dx * dx + dy * dy > leftStick.r * leftStick.r * 1.85f * 1.85f) return;
+        }
         for (Control c : controls) {
             if (c.active && !c.stick && (hits(c, x, y) || (padDirections(x, y) != null))) return;
         }
