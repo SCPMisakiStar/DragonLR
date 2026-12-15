@@ -1,6 +1,6 @@
 /* Script mods (port/src/gs/mods.c, docs/port/mods.md): Lua scripts in mods/<name>/mod.lua that read the fight,
-   draw over the picture and dress the camera as it is shown. What the game's thread and the render thread share.
-   C and C++. */
+   draw over the picture, dress the camera and remap native battle input. What the game's thread and render thread
+   share. C and C++. */
 #ifndef PORT_MODS_H
 #define PORT_MODS_H
 #ifdef __cplusplus
