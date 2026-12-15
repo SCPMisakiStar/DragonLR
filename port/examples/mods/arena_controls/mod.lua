@@ -2,18 +2,23 @@
 -- Copy this folder into the game's mods/ directory and enable it in F1 > Mods.
 -- All bindings are local to this mod and are restored when it is disabled.
 
--- Movement: "forward" and "back" are resolved against the opponent's side.
-bt3.input.bind("forward", "forward")
-bt3.input.bind("back", "back")
+-- Horizontal D-pad: approach / retreat relative to the opponent.
+bt3.input.bind("forward", "left")
+bt3.input.bind("back", "right")
+
+-- Vertical D-pad: sidestep across the screen.
+-- The logical left/right directions are resolved relative to the fighter's side.
+bt3.input.bind("left", "up")
+bt3.input.bind("right", "down")
 
 -- Core actions.
-bt3.input.bind("charge", "l1")       -- Hold L1 to charge Ki.
-bt3.input.bind("blast", "circle")    -- Circle: Ki blast.
-bt3.input.bind("guard", "cross")     -- X: guard.
-bt3.input.bind("rush", "square")     -- Square: rush / melee.
-bt3.input.bind("dash", "r1")         -- Hold R1 to dash.
-bt3.input.bind("triangle", "triangle") -- Triangle remains available as a combo modifier;
-                                        -- Ki blast itself is moved to Circle above.
+bt3.input.bind("charge", "l1")        -- Hold L1 to charge Ki.
+bt3.input.bind("blast", "triangle")   -- Triangle also fires a Ki blast.
+bt3.input.bind("guard", "cross")      -- X: guard.
+bt3.input.bind("rush", "square")      -- Square: rush / melee.
+bt3.input.bind("dash", "r1")           -- R1: dash only.
+bt3.input.unbind("jump")               -- Do not let R1 trigger jump / vertical lift.
+bt3.input.bind("triangle", "triangle") -- Keep Triangle available as a combo modifier.
 
 -- Character technique slots. These native queries preserve the selected fighter's move slots.
 bt3.input.bind_action(108, { button = "circle", direction = "forward" }) -- Blast 1
@@ -31,7 +36,7 @@ bt3.input.bind_action(57, "r2") -- Charged rush attack.
 
 return {
     name = "Arena controls",
-    version = "1.0",
+    version = "1.1",
     author = "DragonLR",
-    description = "Directional techniques, classic melee chords and shoulder-button controls.",
+    description = "Opponent-relative movement, screen-relative sidesteps, triangle Ki blast and dash-only R1.",
 }
