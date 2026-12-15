@@ -1,6 +1,6 @@
 #include "common.h"
 #include "battle/btl_char_hit.h"
-#include "battle/btl_input.h"
+#define BTLB_CHARGE 0x00000200
 #ifdef PORT
 #include "bt3_zcounter2.h"
 #include "bt3_gameplay_rules.h"
