@@ -106,14 +106,14 @@ int main(void) {
         "assert(not pcall(require, '../escape'), 'require outside')\n"
         "return { on_frame = function(game) assert(game.battle and game.fighters[2].pos.x == 3) end }\n");
     put("input_test", "mod.lua",
-        "bt3.input.bind('forward', 'dpad_left')\n"
+        "bt3.input.bind('forward', 'forward')\n"
         "bt3.input.bind('charge', 'dpad_down')\n"
         "bt3.input.bind('blast1', { button = 'circle', direction = 'forward' })\n"
         "bt3.input.bind('guard', { buttons = { 'l1', 'square' } })\n"
         "bt3.input.unbind('guard')\n"
         "bt3.input.bind('dash', 'r1')\n"
         "bt3.input.clear()\n"
-        "bt3.input.bind('forward', 'dpad_left')\n"
+        "bt3.input.bind('forward', 'forward')\n"
         "bt3.input.bind('charge', 'dpad_down')\n"
         "bt3.input.bind('blast1', { button = 'circle', direction = 'forward' })\n"
         "bt3.input.bind_action(108, { button = 'circle', direction = 'forward' })\n"
