@@ -380,7 +380,8 @@ static unsigned input_button_list(lua_State *L, int index) {
         name = luaL_checkstring(L, -1);
         bit = input_button(name);
         if (bit == 0) {
-            return (unsigned)luaL_error(L, "input.bind: unknown physical button '%s'", name);
+            luaL_error(L, "input.bind: unknown physical button '%s'", name);
+            return 0;
         }
         lua_pop(L, 1);
         result |= bit;
