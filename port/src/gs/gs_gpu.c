@@ -3010,6 +3010,7 @@ static void vk_frame_end(void) {
         extern unsigned gDrawNewTex, gDrawImgMade, gDrawImgFreed, gDrawImgPooled, gGsFrame;
         extern int gDrawTexProfileActive;
         extern uint64_t gDrawTexPageHashNs, gDrawTexClutHashNs, gDrawTexBucketNs, gDrawTexBuildNs;
+        extern uint64_t gGsPageHashCacheHits, gGsPageHashCacheMisses;
         extern unsigned gDrawTexPageHashCalls, gDrawTexPageHashPages, gDrawTexPageFastHits;
         extern unsigned gDrawTexClutHits, gDrawTexClutMisses;
         extern unsigned gDrawTexBucketLookups, gDrawTexBucketHits, gDrawTexBucketMisses, gDrawTexBucketProbes, gDrawTexBucketMaxProbes;
@@ -3048,9 +3049,11 @@ static void vk_frame_end(void) {
                         gGsFrame, (double)gDrawXferNs / 1e6, (double)gDrawXferMaxNs / 1e6,
                         gDrawXferMaxBytes, gDrawXferMaxPsm, gDrawXferMaxW, gDrawXferMaxH);
                 if (gDrawTexProfileActive) {
-                    fprintf(stderr, "draw-tex-profile: frame %u sampled 1/30: page-hash %.3f ms (%u calls, %u pages; last-texture fast hits %u), CLUT %.3f ms (%u hits, %u misses), bucket %.3f ms (%u lookups, %u hits, %u misses, %u probes, max %u), build/decode/create/upload %.3f ms (%u new textures)\n",
+                    fprintf(stderr, "draw-tex-profile: frame %u sampled 1/30: page-hash %.3f ms (%u calls, %u pages; page-cache %llu hits/%llu misses; last-texture fast hits %u), CLUT %.3f ms (%u hits, %u misses), bucket %.3f ms (%u lookups, %u hits, %u misses, %u probes, max %u), build/decode/create/upload %.3f ms (%u new textures)\n",
                             gGsFrame, (double)gDrawTexPageHashNs / 1e6,
-                            gDrawTexPageHashCalls, gDrawTexPageHashPages, gDrawTexPageFastHits,
+                            gDrawTexPageHashCalls, gDrawTexPageHashPages,
+                            (unsigned long long)gGsPageHashCacheHits, (unsigned long long)gGsPageHashCacheMisses,
+                            gDrawTexPageFastHits,
                             (double)gDrawTexClutHashNs / 1e6, gDrawTexClutHits, gDrawTexClutMisses,
                             (double)gDrawTexBucketNs / 1e6, gDrawTexBucketLookups, gDrawTexBucketHits,
                             gDrawTexBucketMisses, gDrawTexBucketProbes, gDrawTexBucketMaxProbes,
