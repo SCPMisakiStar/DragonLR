@@ -258,6 +258,7 @@ final class TouchControls extends View {
         if (editorMode) saveLayout();
         releaseControls();
         style = validStyle(style + 1);
+        hidden = false;
         for (Control c : controls) {
             c.active = c == toggle || style != STYLE_HYBRID || settings.getBoolean(activeKey(c), false);
         }
@@ -440,6 +441,7 @@ final class TouchControls extends View {
 
     void toggleControlsEnabled() {
         controlsEnabled = !controlsEnabled;
+        if (!controlsEnabled) releaseControls();
         settings.edit().putBoolean("touch_visible", controlsEnabled).apply();
         invalidate();
     }
@@ -533,11 +535,11 @@ final class TouchControls extends View {
 
     boolean removeSelectedControl() {
         if (!editorMode || style != STYLE_HYBRID || selected == null || selected == toggle) return false;
+        saveLayout();
         releaseControls();
         selected.active = false;
         settings.edit().putBoolean(activeKey(selected), false).apply();
         selected = null;
-        saveLayout();
         invalidate();
         return true;
     }
@@ -576,7 +578,8 @@ final class TouchControls extends View {
         boolean moving = false;
         for (Control c : controls) {
             if ((editing && c == toggle) || (!c.active && c != toggle)
-                    || (!editing && hidden && c != toggle)) {
+                    || (!editing && hidden && c != toggle)
+                    || (!editing && !controlsEnabled && c != toggle)) {
                 continue;
             }
             float target = c.down ? 1 : 0;
@@ -633,8 +636,9 @@ final class TouchControls extends View {
             canvas.drawCircle(c.x + c.kx * c.r * 0.6f, c.y + c.ky * c.r * 0.6f, c.r * 0.4f, paint);
         } else {
             paint.setTextAlign(Paint.Align.CENTER);
-            paint.setTextSize(c.r * (c.label.length() > 3 ? 0.6f : 0.85f));
-            canvas.drawText(c.label, c.x, c.y - (paint.ascent() + paint.descent()) / 2, paint);
+            String label = style == STYLE_HYBRID && c == toggle ? "+" : c.label;
+            paint.setTextSize(c.r * (label.length() > 3 ? 0.6f : 0.85f));
+            canvas.drawText(label, c.x, c.y - (paint.ascent() + paint.descent()) / 2, paint);
         }
     }
 
@@ -794,7 +798,7 @@ final class TouchControls extends View {
                 }
                 hidden = !hidden;
                 toggle.press = 1;
-            } else if (!hidden) {
+            } else if (!hidden && controlsEnabled) {
                 boolean taken = false;
                 for (Control c : controls) {
                     if (c.active && c.stick && c.pointer < 0 && inside(c, x, y, 1.25f)) {
@@ -803,10 +807,15 @@ final class TouchControls extends View {
                         break;
                     }
                 }
-                if (!taken && style == STYLE_AURA) {
+                if (!taken && (style == STYLE_AURA
+                        || (style == STYLE_HYBRID && leftStick.active && leftStick.visualStyle == STYLE_AURA))) {
                     floatStick(e.getPointerId(index), x, y);
                 }
             }
+        }
+        if (!controlsEnabled && style == STYLE_HYBRID) {
+            invalidate();
+            return true; // The plus button remains usable while the game controls are hidden.
         }
         for (Control c : controls) {
             if (c == toggle || !c.active) {
