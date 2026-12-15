@@ -683,6 +683,21 @@ static void pipe_hash_insert(uint32_t key, int index) {
     sPipeHash[slot] = (uint16_t)(index + 1);
 }
 
+/* Optional Vulkan fast path: an ALWAYS depth comparison with no depth write is a no-op.
+   Keep it opt-in and exclude stencil pipelines; some tile GPUs may gain little from skipping it. */
+static int skip_always_depth_on(void) {
+    static int on = -1;
+#ifdef BT3_ANDROID
+    if (on < 0) {
+        extern int Port_Setting(const char *name, int def);
+        on = Port_Setting("gpu_skip_always_depth", 0) != 0;
+    }
+#else
+    if (on < 0) { on = 0; }
+#endif
+    return on;
+}
+
 static int pipeline_create(uint32_t key, int remember) {
     int ztst = (int)((key >> 10) & 3), zwrite = (int)((key >> 12) & 1), topo = (int)((key >> 13) & 3), vu = (int)((key >> 20) & 3);
     int fx = (int)((key >> 22) & 1); /* a full-screen table pass (dclut.frag): no vertices, no depth attachment */
@@ -738,7 +753,7 @@ static int pipeline_create(uint32_t key, int remember) {
     ci.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
     ci.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
     ci.rasterizer_state.enable_depth_clip = sNoDepthClamp; /* false: clamp (as always); true only without the GPU feature */
-    ci.depth_stencil_state.enable_depth_test = true;
+    ci.depth_stencil_state.enable_depth_test = !(skip_always_depth_on() && ztst == 1 && !zwrite && !(key & (1u << 24)));
     ci.depth_stencil_state.enable_depth_write = zwrite;
     ci.depth_stencil_state.compare_op = ztst == 0 ? SDL_GPU_COMPAREOP_NEVER : ztst == 1 ? SDL_GPU_COMPAREOP_ALWAYS :
                                         ztst == 2 ? SDL_GPU_COMPAREOP_GREATER_OR_EQUAL : SDL_GPU_COMPAREOP_GREATER;
@@ -1056,7 +1071,8 @@ static int vk_init(void) {
         fprintf(stderr, "bt3: VU SSBO unavailable; keeping the original UBO path (%s)\n", SDL_GetError());
     }
 #ifdef BT3_ANDROID
-    sForce32BitVuIndices = 1; /* always on (the switch was removed) */
+    /* Keep the proven 32-bit path by default; opt in to 16-bit when this frame fits. */
+    sForce32BitVuIndices = Port_Setting("gpu_vu_index16", 0) == 0;
 #else
     sForce32BitVuIndices = Port_Setting("gpu_vu_index32", 0) != 0;
 #endif
@@ -1446,6 +1462,20 @@ static int opt_setting(const char *name, const char *env) {
     return getenv(env) != NULL && atoi(getenv(env)) != 0;
 #endif
 }
+/* Experimental, off by default (setting gpu_date_share, Ajustes > Rendimiento): one copy of the alpha bytes per target and
+   frame for the runs of draws that test them (TEST.DATE), not one per run. The copy of every run ends the render pass,
+   and on a Mali a fight frame's ~14 of them cost ~12 ms (gpu-lab-nodate). A later run then reads the bytes as they were
+   at the first copy, not as the draws between had left them: the stage layers that test them can differ in places. */
+static int date_share_on(void) {
+    static int on = -1;
+#ifdef BT3_ANDROID
+    extern int Port_Setting(const char *name, int def);
+    if (on < 0) { on = (getenv("BT3_DATE_SHARE") != NULL ? atoi(getenv("BT3_DATE_SHARE")) : Port_Setting("gpu_date_share", 0)) != 0; }
+#else
+    if (on < 0) { on = getenv("BT3_DATE_SHARE") != NULL && atoi(getenv("BT3_DATE_SHARE")) != 0; }
+#endif
+    return on;
+}
 static int clear_area_on(void) {
     static int on = -1;
     if (on < 0) { on = opt_setting("gpu_clear_area", "BT3_GPU_CLEAR_AREA"); }
@@ -1456,6 +1486,9 @@ static int depth_discard_on(void) {
     if (on < 0) { on = opt_setting("gpu_depth_discard", "BT3_GPU_DEPTH_DISCARD"); }
     return on;
 }
+static uint32_t sFillKey[48]; /* the draw classes of the area diagnostic (vk_frame_end) */
+static double sFillPx[48];
+static unsigned sFillN[48], sFillBig[48], sFillClasses;
 static int time_probe_on(void) {
     static int on = -1;
     if (on < 0) { on = opt_setting("gpu_time_probe", "BT3_GPU_TIME_PROBE"); }
@@ -1471,7 +1504,24 @@ static int time_probe_on(void) {
 static int lab_frame(void) { /* 1: scissors cut to one pixel (frame 25 of 30); 2: no draw call at all, the passes kept (frame 20);
                                 3: as 2 and no pass loads or stores its attachments (frame 10): what is left is the fixed cost of a pass;
                                 4: nothing replayed (frame 5): the uploads; 5: as 3 and no native operation either: no copies, blits or effects (frame 0) */
-    return time_probe_on() ? (gGsFrame % 30 == 25 ? 1 : gGsFrame % 30 == 20 ? 2 : gGsFrame % 30 == 10 ? 3 : gGsFrame % 30 == 5 ? 4 : gGsFrame % 30 == 0 ? 5 : 0) : 0;
+    return time_probe_on() ? (gGsFrame % 30 == 25 ? 1 : gGsFrame % 30 == 20 ? 2 : gGsFrame % 30 == 10 ? 3 : gGsFrame % 30 == 5 ? 4 : gGsFrame % 30 == 0 ? 5 : gGsFrame % 30 == 3 ? 6 : gGsFrame % 30 == 8 ? 7 : gGsFrame % 30 == 12 ? 8 : gGsFrame % 30 == 18 ? 9 : 0) : 0;
+}
+/* Kind 6 (frame 3 of 30, gpu-lab-zraster): the frame as it is, but the draws that write depth take the fragment shader
+   without a depth output (bit 23: the rasterizer's own depth), which an early depth test can reject hidden pixels before
+   shading. What it saves against gpu-alone is the most a "depth from the rasterizer" option could win; the picture of
+   that frame is not quite right (the depth is not rounded to whole numbers). */
+static int pipe_get(uint32_t key);
+static int lab_zpipe(int p) {
+    uint32_t k = sPipes[p].key;
+    int q;
+    if (!(k & (1u << 12)) || (k & (1u << 23)) || (k & (1u << 22)) || (k & (1u << 24))) { return p; }
+    q = pipe_get(k | 1u << 23);
+    return q >= 0 && sPipes[q].key == (k | 1u << 23) ? q : p;
+}
+/* Native Vulkan path: use rasterizer depth for depth-writing draws.
+   This code is only used by the Vulkan renderer; OpenGL ES keeps its own depth path. */
+static int raster_depth_on(void) {
+    return 1;
 }
 static int lab_nodraw(void) { int k = lab_frame(); return k == 2 || k == 3 || k == 5; }
 static void lab_dontcare(SDL_GPUColorTargetInfo *c, int n, SDL_GPUDepthStencilTargetInfo *d) {
@@ -1755,6 +1805,7 @@ static void vk_frame_end(void) {
     int cur = -1, best = -1, bound = -1, i;
     bool acquired;
     uint64_t sEndT[6]; /* (the end of the frame in parts; [5]: the driver has it) */
+    uint64_t presentFlushNs = 0, swapchainAcquireNs = 0, waitMark;
     uint64_t uploadDetail[14] = {0}, uploadMark = 0;
     static int uploadTiming = -1;
     uint32_t uploadBytes = 0;
@@ -1773,7 +1824,6 @@ static void vk_frame_end(void) {
     /* Sample Vulkan-facing SDL calls without timing every draw (which would distort this hot path). */
     static int apiLog = -1;
     uint64_t apiNs[8] = {0}, submitNs = 0;
-    int doneAtReturn = -1; /* the graphics chip had finished the frame when its submit returned (-1: not asked this frame) */
     unsigned apiCount[8] = {0}, apiSamples[8] = {0};
     if (uploadTiming < 0) {
         const char *detail = getenv("BT3_UPLOAD_DETAIL");
@@ -1785,6 +1835,33 @@ static void vk_frame_end(void) {
         if (gsDraws[i].vu) {
             frameVuDraws++;
             frameVuIndices += gsDraws[i].count;
+        }
+    }
+    /* Diagnostic (time probe on): which kinds of draw the picture's area goes to. Every drawing draw adds its scissor
+       (an upper bound of its fill: a draw's own primitives may cover less) to a class by blend / depth test and write /
+       colour mask / vertex program / reads a frame buffer / main picture or work buffer. The 30-frame line below
+       lists the largest classes: what a half resolution for the big additive layers would have to cover. */
+    if (time_probe_on()) {
+        for (i = 0; i < (int)gsDrawCount; i++) {
+            const GsDraw *fd = &gsDraws[i];
+            uint32_t fk;
+            unsigned c;
+            if (fd->native != 0) { continue; }
+            fk = (sPipes[fd->pipeline].key & 0x1FFFu) | (sPipes[fd->pipeline].key & 0xF0000u) |
+                 (fd->vu ? 0x100000u : 0u) | (fd->tex_is_target ? 0x200000u : 0u) |
+                 ((gsTargets[fd->target].fbp == 0x000 || gsTargets[fd->target].fbp == 0x070) ? 0x400000u : 0u);
+            for (c = 0; c < sFillClasses && sFillKey[c] != fk; c++) {}
+            if (c == sFillClasses) {
+                if (sFillClasses == 48) { continue; }
+                sFillKey[sFillClasses] = fk;
+                sFillPx[sFillClasses] = 0.0;
+                sFillN[sFillClasses] = 0;
+                sFillBig[sFillClasses] = 0;
+                sFillClasses++;
+            }
+            sFillPx[c] += (double)fd->scissor[2] * (double)fd->scissor[3];
+            sFillN[c]++;
+            if ((double)fd->scissor[2] * (double)fd->scissor[3] >= 0.4 * (double)(GS_W * SCALE) * (double)(GS_H * SCALE)) { sFillBig[c]++; }
         }
     }
     /* Measure the interval between pictures handed to the Vulkan backend. This is
@@ -1812,9 +1889,18 @@ static void vk_frame_end(void) {
         previousFrameNs = now;
     }
     if (apiLog < 0) {
-        /* Per-call API timing is diagnostic: leave it off in normal Android play to avoid
-           a counter/branch on every Vulkan binding and draw; BT3_GPU_API_LOG=1 enables it. */
-        apiLog = getenv("BT3_GPU_API_LOG") != NULL && atoi(getenv("BT3_GPU_API_LOG")) != 0;
+        /* Per-call API timing is diagnostic: leave it off in normal Android play.
+           BT3_GPU_API_LOG=1 enables it explicitly; BT3_DRAW_LOG also enables it for a unified
+           slow-frame report, sampling one in 64 calls. */
+        const char *apiEnv = getenv("BT3_GPU_API_LOG");
+        const char *drawEnv = getenv("BT3_DRAW_LOG");
+        apiLog = (apiEnv != NULL && atoi(apiEnv) != 0) ||
+                 (drawEnv != NULL ? atoi(drawEnv) > 0 :
+#if defined(BT3_ANDROID)
+                  1); /* Android emits slow-frame draw diagnostics by default. */
+#else
+                  0);
+#endif
     }
 #define BT3_API_CALL(slot, ...) do { \
         if (apiLog) { \
@@ -2175,7 +2261,7 @@ static void vk_frame_end(void) {
     /* sDateCopy holds a part of one target's alpha bytes (dateTgt, dateRect); while no draw or native writes that
        target's bytes (auxDirty), a later copy of a part inside it would copy the same bytes again, so it is left out:
        and with it the break of the render pass that a copy needs. */
-    int dateTgt = -1, dateRect[4] = {0, 0, 0, 0};
+    int dateTgt = -1, dateRect[4] = {0, 0, 0, 0}, dateVu = 0; /* (dateVu: the run that took the copy was drawn by vertex programs, the stage's layers) */
     uint8_t auxDirty[MAX_TARGETS];
     memset(auxDirty, 1, sizeof(auxDirty));
     for (n = 0; n < (lab_frame() == 4 ? 0u : gsDrawCount); n++) { /* (gpu-lab-uploads: nothing replayed) */
@@ -2187,6 +2273,11 @@ static void vk_frame_end(void) {
         int shadowStart;
 
         if (lab_frame() == 5 && d->native != 0) { continue; } /* (gpu-lab-nonative) */
+        /* Kinds 7 to 9 (frames 8, 12 and 18 of 30): the frame as it is without one kind of native operation, which costs
+           what each of them takes out: 7 the date copies, 8 the table passes, 9 the rest (effects, aux copies, grading). */
+        if (lab_frame() == 7 && d->native == 5) { continue; }
+        if (lab_frame() == 8 && d->native == 3) { continue; }
+        if (lab_frame() == 9 && (d->native == 1 || d->native == 2 || d->native == 4 || d->native == 6)) { continue; }
         if (d->target >= 0 && d->target < MAX_TARGETS) {
             if (d->native == 0 ? ((sPipes[d->pipeline].key >> 16) & 8u) != 0 : (d->native != 4 && d->native != 5)) { auxDirty[d->target] = 1; }
         }
@@ -2216,7 +2307,7 @@ static void vk_frame_end(void) {
             SDL_GPUCopyPass *cp;
             SDL_GPUTextureLocation from, to;
             int rx, ry, rw, rh;
-            if (pass_merge_on() && gsTargets[d->target].cleared && d->target < MAX_TARGETS && dateTgt == d->target && !auxDirty[d->target] &&
+            if (pass_merge_on() && gsTargets[d->target].cleared && d->target < MAX_TARGETS && dateTgt == d->target && (!auxDirty[d->target] || (date_share_on() && dateVu && n + 1 < gsDrawCount && gsDraws[n + 1].vu)) &&
                 GsDraw_DateRegion(n, &rx, &ry, &rw, &rh) && rx >= dateRect[0] && ry >= dateRect[1] &&
                 rx + rw <= dateRect[2] && ry + rh <= dateRect[3]) {
                 sDateSkipped++;
@@ -2235,6 +2326,7 @@ static void vk_frame_end(void) {
             }
             if (d->target < MAX_TARGETS) {
                 dateTgt = d->target;
+                dateVu = n + 1 < gsDrawCount && gsDraws[n + 1].vu;
                 dateRect[0] = rx, dateRect[1] = ry, dateRect[2] = rx + rw, dateRect[3] = ry + rh;
                 auxDirty[d->target] = 0;
             }
@@ -2606,6 +2698,7 @@ static void vk_frame_end(void) {
                 split = 1; /* (a vertex program's draw is not split: its vertices would be worked out again) */
             }
         }
+        if (lab_frame() == 6 || raster_depth_on()) { pipe = lab_zpipe(pipe); }
         if (pipe != lastPipe) {
             BT3_API_CALL(0, SDL_BindGPUGraphicsPipeline(pass, pipe_ptr(pipe)));
             stat[2]++;
@@ -2724,8 +2817,12 @@ static void vk_frame_end(void) {
         best = i;
     }
     sEndT[2] = gpu_now();
+    waitMark = gpu_now();
     present_flush(); /* the frame before is submitted before this frame asks for its swapchain image (SDL pairs them by count) */
+    presentFlushNs = gpu_now() - waitMark;
+    waitMark = gpu_now();
     acquired = SDL_WaitAndAcquireGPUSwapchainTexture(cmd, sWindow, &swap, &sw, &sh);
+    swapchainAcquireNs = gpu_now() - waitMark;
     sEndT[3] = gpu_now();
     if (acquired && swap != NULL && best >= 0 && gsTargets[best].cleared) {
         SDL_GPUBlitInfo bl;
@@ -2838,7 +2935,7 @@ static void vk_frame_end(void) {
     }
     sEndT[4] = gpu_now();
     probe_ask("before the next submit");
-    if (getenv("BT3_LAG_LOG") != NULL || ((apiLog || GS_VERBOSE_ENABLED) && gGsFrame % 30 == 0) || (time_probe_on() && (gGsFrame % 30 == 15 || lab_frame() != 0))) { present_flush(); }
+    if (getenv("BT3_LAG_LOG") != NULL || (time_probe_on() && (gGsFrame % 30 == 15 || lab_frame() != 0))) { present_flush(); }
     if (getenv("BT3_LAG_LOG") != NULL) { /* (and when the graphics chip has finished it: lag_fence) */
         uint64_t submitT0 = gpu_now();
         SDL_GPUFence *f = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
@@ -2868,25 +2965,7 @@ static void vk_frame_end(void) {
             }
             SDL_ReleaseGPUFence(sDev, f);
             fprintf(stderr, "%s: frame %u: %.2f ms from submit to the chip's end (submit call %.2f ms, %s at its return)\n",
-                    lab_frame() == 1 ? "gpu-lab (scissors cut to 1 pixel)" : lab_frame() == 2 ? "gpu-lab-nodraw (no draw calls, passes kept)" : lab_frame() == 3 ? "gpu-lab-nopass (no draws, no attachment loads/stores)" : lab_frame() == 4 ? "gpu-lab-uploads (nothing replayed: uploads only)" : lab_frame() == 5 ? "gpu-lab-nonative (no draws, no loads/stores, no copies or effects)" : "gpu-alone", (unsigned)gGsFrame, (double)(gpu_now() - t0) / 1e6, (double)submitNs / 1e6, done ? "chip already done: so at most this" : "chip still working");
-        }
-        { extern void Port_LagMark(int what); Port_LagMark('S'); }
-    } else if ((apiLog || GS_VERBOSE_ENABLED) && gGsFrame % 30 == 0) {
-        /* One frame in 30 (the frame log's): the submit with a fence, asked at once whether the graphics chip is already
-           done with the frame. Yes: the submit (the present in it, "present" of the bt3-vk line) waited for the chip, and
-           the frame's time is the thread's work plus the chip's. No: it waited for something else (the display). Asked
-           only, never waited for. */
-        uint64_t submitT0 = gpu_now();
-        SDL_GPUFence *f = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
-        submitNs = gpu_now() - submitT0;
-        if (f != NULL) {
-            doneAtReturn = SDL_QueryGPUFence(sDev, f) ? 1 : 0;
-            if (sProbeFence == NULL && !doneAtReturn) {
-                sProbeFence = f; /* asked again by the next frame (probe_ask) */
-                sProbeReturnT = gpu_now();
-            } else {
-                SDL_ReleaseGPUFence(sDev, f);
-            }
+                    lab_frame() == 1 ? "gpu-lab (scissors cut to 1 pixel)" : lab_frame() == 2 ? "gpu-lab-nodraw (no draw calls, passes kept)" : lab_frame() == 3 ? "gpu-lab-nopass (no draws, no attachment loads/stores)" : lab_frame() == 4 ? "gpu-lab-uploads (nothing replayed: uploads only)" : lab_frame() == 5 ? "gpu-lab-nonative (no draws, no loads/stores, no copies or effects)" : lab_frame() == 7 ? "gpu-lab-nodate (no date copies)" : lab_frame() == 8 ? "gpu-lab-notable (no table passes)" : lab_frame() == 9 ? "gpu-lab-noother (no effects, aux copies or grading)" : lab_frame() == 6 ? "gpu-lab-zraster (depth-writing draws with the rasterizer's depth)" : "gpu-alone", (unsigned)gGsFrame, (double)(gpu_now() - t0) / 1e6, (double)submitNs / 1e6, done ? "chip already done: so at most this" : "chip still working");
         }
         { extern void Port_LagMark(int what); Port_LagMark('S'); }
     } else if (present_thread_on()) {
@@ -2904,20 +2983,28 @@ static void vk_frame_end(void) {
     if (apiLog && gGsFrame % 30 == 0) {
         static const char *apiNames[8] = {"pipeline", "sampler", "vu-uniform", "fu-uniform", "draw", "dynamic", "vertex-buffer", "render-pass"};
         int k;
-        fprintf(stderr, "vk-api: frame %u sampled 1/64; submit %.2f ms", gGsFrame, (double)submitNs / 1e6);
+        fprintf(stderr, "vk-api: frame %u sampled 1/64; submit/handover %.2f ms", gGsFrame, (double)submitNs / 1e6);
         for (k = 0; k < 8; k++) {
             fprintf(stderr, "; %s %u calls/%u samples ~%.2f ms", apiNames[k], apiCount[k], apiSamples[k],
                     (double)apiNs[k] * 64.0 / 1e6);
         }
-        fprintf(stderr, "; chip-done-when-submit-returned %s", doneAtReturn < 0 ? "?" : doneAtReturn ? "yes" : "no");
+        fprintf(stderr, "; no synchronous fence probe (normal present path)");
         fputc('\n', stderr);
     }
 #undef BT3_API_CALL
     {   /* BT3_DRAW_LOG=<ms>: each picture whose drawing took longer, from the start of its list to the driver, in parts:
            to find what makes a drawing slow now and then (a laptop: 1 in 10 took 10 to 20 ms instead of 2) */
         static int limit = -1;
-        extern uint64_t gDrawStartNs, gDrawTexNs, gDrawPipeNs, gDrawUpBytes, gDrawImgNs, gDrawLookNs, gDrawVuNs, gDrawXferNs, gDrawVuStateNs;
+        extern uint64_t gDrawStartNs, gDrawTexNs, gDrawPipeNs, gDrawUpBytes, gDrawImgNs, gDrawLookNs, gDrawVuNs, gDrawXferNs;
+        extern uint64_t gDrawXferMaxNs;
+        extern uint32_t gDrawXferMaxBytes, gDrawXferMaxPsm, gDrawXferMaxW, gDrawXferMaxH;
+        extern uint64_t gDrawVuStateNs, gDrawVuUniformNs, gDrawVuIndexNs, gDrawVuRecordNs;
         extern unsigned gDrawVuStateCalls, gDrawVuStateSame;
+        extern unsigned gDrawVuStripMergeCandidates, gDrawVuSameStateDifferentUniform;
+        extern unsigned gDrawVu4Strips, gDrawVu4Merged;
+        extern uint64_t gDrawVu4IndicesAvoided;
+        extern unsigned gDrawTexLookups, gDrawTexLastHits, gDrawTexBucketLookups, gDrawTexBucketHits, gDrawTexDecodes;
+        extern uint64_t gDrawTexPageChecks;
         extern unsigned gDrawNewTex, gDrawImgMade, gDrawImgFreed, gDrawImgPooled, gGsFrame;
         extern int gDrawLogged;
         if (limit < 0) {
@@ -2943,14 +3030,23 @@ static void vk_frame_end(void) {
             if (report) {
                 uint64_t walk = sEndT[0] > gDrawStartNs ? sEndT[0] - gDrawStartNs : 0;
                 fprintf(stderr, "draw: frame %u: %.1f ms: the list %.1f (of it vertex programs %.1f, pictures into GS memory %.1f, texture lookups %.1f, %u new textures decoded %.1f, pipelines made %.1f), "
-                                "uploads %.1f, issuing the draws %.1f, waiting for the screen's buffer %.1f, showing %.1f, handing over %.1f; "
+                                "uploads %.1f, issuing the draws %.1f, waiting for previous present %.1f, acquiring screen buffer %.1f, showing %.1f, handing over %.1f; "
                                 "images made %u (%.1f ms) and %u spares taken, released %u, uploaded %u KB\n",
                         gGsFrame, (double)total / 1e6, (double)walk / 1e6, (double)gDrawVuNs / 1e6, (double)gDrawXferNs / 1e6, (double)gDrawLookNs / 1e6, gDrawNewTex, (double)gDrawTexNs / 1e6, (double)gDrawPipeNs / 1e6,
-                        (double)(sEndT[1] - sEndT[0]) / 1e6, (double)(sEndT[2] - sEndT[1]) / 1e6, (double)(sEndT[3] - sEndT[2]) / 1e6,
+                        (double)(sEndT[1] - sEndT[0]) / 1e6, (double)(sEndT[2] - sEndT[1]) / 1e6,
+                         (double)presentFlushNs / 1e6, (double)swapchainAcquireNs / 1e6,
                         (double)(sEndT[4] - sEndT[3]) / 1e6, (double)(sEndT[5] - sEndT[4]) / 1e6, gDrawImgMade, (double)gDrawImgNs / 1e6, gDrawImgPooled, gDrawImgFreed,
                         (unsigned)(gDrawUpBytes / 1024));
-                fprintf(stderr, "draw-vu: frame %u: VU0 draw_state %.2f ms (of VU programs %.2f ms); %u state calls, %u merged into previous draw; %u total draws, %u indices, %u uniform blocks\n",
-                        gGsFrame, (double)gDrawVuStateNs / 1e6, (double)gDrawVuNs / 1e6, gDrawVuStateCalls, gDrawVuStateSame, gsDrawCount, gsVuIdxCount, gsVuUniCount);
+                fprintf(stderr, "draw-gs-image: frame %u: total %.2f ms; slowest IMAGE %.2f ms, %u bytes, PSM 0x%02x, rectangle %ux%u\n",
+                        gGsFrame, (double)gDrawXferNs / 1e6, (double)gDrawXferMaxNs / 1e6,
+                        gDrawXferMaxBytes, gDrawXferMaxPsm, gDrawXferMaxW, gDrawXferMaxH);
+                fprintf(stderr, "draw-vu: frame %u: VU0 draw_state %.2f ms (of VU programs %.2f ms); %u state calls, %u merged, %u strip merge candidates, %u same-state/different-uniform; %u total draws, %u indices, %u uniform blocks\n",
+                        gGsFrame, (double)gDrawVuStateNs / 1e6, (double)gDrawVuNs / 1e6, gDrawVuStateCalls, gDrawVuStateSame, gDrawVuStripMergeCandidates, gDrawVuSameStateDifferentUniform, gsDrawCount, gsVuIdxCount, gsVuUniCount);
+                fprintf(stderr, "draw-vu-prep: frame %u: VU0 uniform %.2f ms, geometry/index %.2f ms, record/merge %.2f ms (state %.2f ms; diagnostic timers)\n",
+                        gGsFrame, (double)gDrawVuUniformNs / 1e6, (double)gDrawVuIndexNs / 1e6,
+                        (double)gDrawVuRecordNs / 1e6, (double)gDrawVuStateNs / 1e6);
+                fprintf(stderr, "draw-vu4: frame %u: %u strips, %u merged, %llu triangle-list indices avoided\n",
+                        gGsFrame, gDrawVu4Strips, gDrawVu4Merged, (unsigned long long)gDrawVu4IndicesAvoided);
                 fprintf(stderr, "upload-detail: frame %u items %d bytes %u KB; acquire %.2f ms, begin %.2f, geom-map %.2f, geom-memcpy %.2f, geom-unmap %.2f, geom-enqueue %.2f, geom-total %.2f, transfer-create %.2f, map %.2f, memcpy %.2f, enqueue %.2f, unmap %.2f, framebuffer %.2f, end-copy %.2f ms\n",
                         gGsFrame, uploadItems, uploadBytes / 1024,
                         (double)uploadDetail[0] / 1e6, (double)uploadDetail[1] / 1e6,
@@ -2993,6 +3089,27 @@ static void vk_frame_end(void) {
             if (GS_VERBOSE_ENABLED) {
                 fprintf(stderr, "natives: avg/30f: 1:%llu 2:%llu 3:%llu 4:%llu(aux copies) 5:%llu(date copies) 6:%llu pictures:%llu, date copies skipped %llu\n",
                         sNatSum[1] / 30, sNatSum[2] / 30, sNatSum[3] / 30, sNatSum[4] / 30, sNatSum[5] / 30, sNatSum[6] / 30, sNatSum[7] / 30, sDateSkipped / 30);
+                if (sFillClasses != 0) { /* the five classes with most scissor area, per frame */
+                    unsigned used[5] = {0}, r, c;
+                    double tot = 0.0;
+                    for (c = 0; c < sFillClasses; c++) { tot += sFillPx[c]; }
+                    for (r = 0; r < 5; r++) {
+                        int best = -1;
+                        for (c = 0; c < sFillClasses; c++) {
+                            unsigned q, taken = 0;
+                            for (q = 0; q < r; q++) { if (used[q] == c) { taken = 1; } }
+                            if (!taken && (best < 0 || sFillPx[c] > sFillPx[best])) { best = (int)c; }
+                        }
+                        if (best < 0) { break; }
+                        used[r] = (unsigned)best;
+                        fprintf(stderr, "gpu-fill: class %u: blend %03x depth %u/%u mask %x %s%s%s: %.2f MP/frame of %.2f, %u draws/frame (%u of them over 40%% of the picture)\n",
+                                r + 1, sFillKey[best] & 0x3FFu, (sFillKey[best] >> 10) & 3u, (sFillKey[best] >> 12) & 1u,
+                                (sFillKey[best] >> 16) & 15u, (sFillKey[best] & 0x100000u) ? "vu " : "gs ",
+                                (sFillKey[best] & 0x200000u) ? "reads-buffer " : "", (sFillKey[best] & 0x400000u) ? "main" : "work",
+                                sFillPx[best] / 30.0 / 1e6, tot / 30.0 / 1e6, sFillN[best] / 30, sFillBig[best] / 30);
+                    }
+                    sFillClasses = 0;
+                }
                 fprintf(stderr, "vk-state: avg/30f: vertex %llu, vu-uniform %llu, pipeline %llu, texture %llu, fu-uniform %llu, blend %llu, scissor %llu, draws %llu, date-sampler %llu, passes %llu, target-switches %llu; pipe-cache hit %llu miss %llu, backend hit %llu miss %llu checks %llu\n",
                         (unsigned long long)statSum[0] / 30, (unsigned long long)statSum[1] / 30,
                         (unsigned long long)statSum[2] / 30, (unsigned long long)statSum[3] / 30,

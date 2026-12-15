@@ -1852,6 +1852,16 @@ public class LauncherActivity extends Activity {
         });
     }
 
+    private void addTouchStyleChoice(LinearLayout content) {
+        android.content.SharedPreferences prefs = getSharedPreferences(PREFS_GAME_SETTINGS, MODE_PRIVATE);
+        int saved = prefs.getInt("touch_style", TouchControls.STYLE_CLASSIC);
+        int style = saved >= 0 && saved < TouchControls.STYLE_NAMES.length ? saved : TouchControls.STYLE_CLASSIC;
+        addPanelAction(content, "Estilo de controles · " + TouchControls.STYLE_NAMES[style], true, () -> {
+            prefs.edit().putInt("touch_style", (style + 1) % TouchControls.STYLE_NAMES.length).apply();
+            showSettingsPanel(activePanel);
+        });
+    }
+
     private void addPreferenceSlider(LinearLayout content, String label, String key,
                                      int fallback, int min, int max, String suffix) {
         android.content.SharedPreferences prefs = getSharedPreferences(PREFS_GAME_SETTINGS, MODE_PRIVATE);
@@ -1999,6 +2009,7 @@ public class LauncherActivity extends Activity {
             addSettingNote(content, "Los niveles usan la misma escala de 0 a 200% que el menú interno, apartado Audio.");
         } else if (category == 4) {
             addPreferenceToggle(content, "Mostrar controles táctiles", "touch_visible", true);
+            addTouchStyleChoice(content);
             addPreferenceSlider(content, "Tamaño de botones", "touch_size", 100, 80, 120, "%");
             addPreferenceSlider(content, "Opacidad", "touch_opacity", 48, 20, 90, "%");
             addSettingNote(content, "Estos ajustes son exclusivos de la pantalla táctil. Las asignaciones del mando físico y la vibración se configuran en el menú interno, apartado Controls.");
@@ -2007,11 +2018,17 @@ public class LauncherActivity extends Activity {
             addEngineToggle(content, "Salto de fotogramas", "frame_skip", 1);
             addEngineChoice(content, "Renderizador", "gpu_api", 0,
                     new int[] {0, 1}, new String[] {"Vulkan (recomendado)", "OpenGL ES"});
+            addEngineToggle(content, "Omitir comparación de profundidad redundante (experimental)", "gpu_skip_always_depth", 0);
+            addSettingNote(content, "Solo Vulkan. Omite la comparación de profundidad cuando el estado es ALWAYS, el dibujo no escribe profundidad y no usa stencil. Es una operación redundante por definición; no modifica la profundidad almacenada ni el orden de dibujo. Puede no aportar FPS en GPU móviles basadas en tiles. Desactivado por defecto y requiere reiniciar.");
+            addEngineToggle(content, "Índices VU de 16 bits (experimental)", "gpu_vu_index16", 0);
+            addSettingNote(content, "Solo funciona con Vulkan. Reduce a la mitad el tamaño de los índices transferidos cuando el frame tiene como máximo 65.536 vértices VU; requiere una conversión en CPU y podría no mejorar el rendimiento en todos los equipos. Si se supera ese límite, el motor vuelve automáticamente a índices de 32 bits. Desactivado por defecto y requiere reiniciar el juego.");
             addEngineChoice(content, "Hilo de renderizado", "render_thread", 1,
                     new int[] {1, 0}, new String[] {"Activado (recomendado)", "Desactivado"});
             addSettingNote(content, "En Vulkan y equipos con más de 2 núcleos lógicos, separa el envío gráfico del hilo del juego para solapar trabajo de CPU. Requiere reiniciar. OpenGL y equipos de 2 núcleos o menos lo desactivan automáticamente.");
             addEngineToggle(content, "Medir el tiempo de GPU (diagnóstico)", "gpu_time_probe", 0);
             addSettingNote(content, "Un frame de cada 30 espera a que la GPU esté libre y mide su tiempo a solas, y lo escribe en el registro (gpu-alone). Provoca un tirón pequeño cada segundo; úsalo solo para enviar registros. En Vulkan, 10 frames después se mide otro con todos los recortes a 1 píxel (gpu-lab) para separar el coste de relleno del coste por draw, y otro sin ningún draw (gpu-lab-nodraw) para medir solo los pases, otro sin cargar ni guardar adjuntos (gpu-lab-nopass) otro sin repetir nada, solo las subidas (gpu-lab-uploads) y otro sin copias ni efectos (gpu-lab-nonative): esos frames se ven mal a propósito. Con OpenGL ES no hay tirón: se mide un frame de cada 4 con una consulta asíncrona de la GPU (gpu-gl), si el driver la ofrece.");
+            addEngineToggle(content, "Compartir la copia de alfa por frame (experimental)", "gpu_date_share", 0);
+            addSettingNote(content, "Hace una sola copia de los bytes alfa por frame en vez de una por cada tanda de capas que los consultan. Cada copia corta el pase de render y en la Mali de un combate pesado cuestan unos 12 ms. Solo comparte entre tandas de capas del escenario (las de la interfaz, como las barras de vida, siguen con su copia propia). Puede cambiar el aspecto de alguna capa del escenario: si lo ves, déjalo desactivado. Requiere reiniciar.");
             addEngineChoice(content, "Movimiento fluido", "interp", 0,
                     new int[] {0, 1, 2, 3},
                     new String[] {"Desactivado · 30 imágenes", "60 imágenes", "120 imágenes", "240 imágenes"});

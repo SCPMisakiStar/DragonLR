@@ -187,7 +187,8 @@ void main() {
         } else {
             n = normalize(n);
         }
-        float ndl = max(dot(n, normalize(-vSunDirection)), 0.0);
+        /* PortEnvironment_Set normalizes this direction once per environment update. */
+        float ndl = max(dot(n, -vSunDirection), 0.0);
         float direct = 0.80 + 0.30 * ndl;
         rgb *= mix(vec3(1.0), vSunColor.rgb * direct, 0.28);
     }

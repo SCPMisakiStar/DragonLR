@@ -1047,11 +1047,20 @@ void Gs_Gif(const uint8_t *p, uint32_t qwc) {
             qwc--;
         } else { /* IMAGE */
             uint32_t n = loops < qwc ? loops : qwc;
-            extern uint64_t gDrawXferNs; /* (BT3_DRAW_LOG: the time writing pictures into GS memory) */
-            uint64_t t0 = now_ns();
+            extern uint64_t gDrawXferNs, gDrawXferMaxNs;
+            extern uint32_t gDrawXferMaxBytes, gDrawXferMaxPsm, gDrawXferMaxW, gDrawXferMaxH;
+            uint64_t t0 = now_ns(), elapsed;
             sStat[6] += n;
             transfer_data((const uint8_t *)q, n * 16);
-            gDrawXferNs += now_ns() - t0;
+            elapsed = now_ns() - t0;
+            gDrawXferNs += elapsed;
+            if (elapsed > gDrawXferMaxNs) {
+                gDrawXferMaxNs = elapsed;
+                gDrawXferMaxBytes = n * 16;
+                gDrawXferMaxPsm = (gs.bitbltbuf >> 56) & 0x3F;
+                gDrawXferMaxW = gs.tw;
+                gDrawXferMaxH = gs.th;
+            }
             q += 2 * n;
             qwc -= n;
             loops -= n;

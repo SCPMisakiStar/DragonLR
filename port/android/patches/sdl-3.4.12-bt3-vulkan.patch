@@ -430,3 +430,57 @@ BT3 changes to SDL 3.4.12's Vulkan GPU backend (applied by port/android/build.sh
      }
  #undef ERR_TO_STR
  }
+
+--- a/src/gpu/vulkan/SDL_gpu_vulkan.c
++++ b/src/gpu/vulkan/SDL_gpu_vulkan.c
+@@ -10225,13 +10225,27 @@
+     // Finally, try to acquire!
+     while (true) {
++        static Uint64 bt3AcquireSum = 0, bt3AcquireMax = 0;
++        static Uint32 bt3AcquireCalls = 0;
++        Uint64 bt3AcquireStart = renderer->bt3LogOn ? SDL_GetTicksNS() : 0;
+         acquireResult = renderer->vkAcquireNextImageKHR(
+             renderer->logicalDevice,
+             windowData->swapchain,
+             SDL_MAX_UINT64,
+             windowData->imageAvailableSemaphore[windowData->frameCounter],
+             VK_NULL_HANDLE,
+             &swapchainImageIndex);
++        if (renderer->bt3LogOn) {
++            Uint64 elapsed = SDL_GetTicksNS() - bt3AcquireStart;
++            bt3AcquireSum += elapsed;
++            bt3AcquireMax = SDL_max(bt3AcquireMax, elapsed);
++            if (++bt3AcquireCalls >= BT3_LOG_FRAMES) {
++                fprintf(stderr, "bt3-vk-acquire: vkAcquireNextImageKHR avg %.2f max %.2f ms (%u calls)\n",
++                        (double)bt3AcquireSum / bt3AcquireCalls / 1e6, (double)bt3AcquireMax / 1e6, bt3AcquireCalls);
++                bt3AcquireSum = bt3AcquireMax = 0;
++                bt3AcquireCalls = 0;
++            }
++        }
+ 
+         if (acquireResult == VK_SUCCESS || acquireResult == VK_SUBOPTIMAL_KHR) {
+             break;  // we got the next image!
+         }
+--- a/src/gpu/vulkan/SDL_gpu_vulkan.c
++++ b/src/gpu/vulkan/SDL_gpu_vulkan.c
+@@ -10898,5 +10898,19 @@
+-        presentResult = renderer->vkQueuePresentKHR(
++        Uint64 bt3PresentStart = renderer->bt3LogOn ? SDL_GetTicksNS() : 0;
++        static Uint64 bt3PresentSum = 0, bt3PresentMax = 0;
++        static Uint32 bt3PresentCalls = 0;
++        presentResult = renderer->vkQueuePresentKHR(
+             renderer->unifiedQueue,
+             &presentInfo);
++        if (renderer->bt3LogOn) {
++            Uint64 elapsed = SDL_GetTicksNS() - bt3PresentStart;
++            bt3PresentSum += elapsed;
++            bt3PresentMax = SDL_max(bt3PresentMax, elapsed);
++            if (++bt3PresentCalls >= BT3_LOG_FRAMES) {
++                fprintf(stderr, "bt3-vk-present: vkQueuePresentKHR avg %.2f max %.2f ms (%u calls)\n",
++                        (double)bt3PresentSum / bt3PresentCalls / 1e6, (double)bt3PresentMax / 1e6, bt3PresentCalls);
++                bt3PresentSum = bt3PresentMax = 0;
++                bt3PresentCalls = 0;
++            }
++        }
+ 
+         if (presentResult == VK_SUCCESS || presentResult == VK_SUBOPTIMAL_KHR || presentResult == VK_ERROR_OUT_OF_DATE_KHR) {

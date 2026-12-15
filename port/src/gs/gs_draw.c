@@ -645,9 +645,14 @@ uint64_t gGpuTexNs, gGpuPipeNs, gGpuEndNs; /* time spent decoding textures, crea
 /* The same for the picture being drawn only, where it is drawn (the render thread's, or the game's): BT3_DRAW_LOG
    (gs_gpu.c, draw_log). From the start of its list (GsGpu_ListStart). */
 uint64_t gDrawStartNs, gDrawTexNs, gDrawPipeNs, gDrawUpBytes, gDrawImgNs, gDrawLookNs, gDrawVuNs, gDrawXferNs;
-/* VU0 state preparation telemetry (BT3_DRAW_LOG). */
-uint64_t gDrawVuStateNs;
+uint64_t gDrawXferMaxNs;
+uint32_t gDrawXferMaxBytes, gDrawXferMaxPsm, gDrawXferMaxW, gDrawXferMaxH;
+/* VU0 preparation telemetry (BT3_DRAW_LOG); all timers are gated by the diagnostic setting. */
+uint64_t gDrawVuStateNs, gDrawVuUniformNs, gDrawVuIndexNs, gDrawVuRecordNs;
 unsigned gDrawVuStateCalls, gDrawVuStateSame;
+unsigned gDrawVuStripMergeCandidates, gDrawVuSameStateDifferentUniform;
+unsigned gDrawVu4Strips, gDrawVu4Merged;
+uint64_t gDrawVu4IndicesAvoided;
 unsigned gDrawNewTex, gDrawImgMade, gDrawImgFreed, gDrawImgPooled; /* (the last three counted in gs_gpu.c: graphics-chip images, uploads) */
 int gDrawLogged; /* the picture's line is written (Smooth motion's other pictures of the list are not) */
 
@@ -720,8 +725,13 @@ void GsGpu_ListStart(void) {
     sMenuFree = 0;
     gDrawStartNs = SDL_GetTicksNS(); /* (gs_gpu.c's clock, where it is compared) */
     gDrawTexNs = gDrawPipeNs = gDrawUpBytes = gDrawImgNs = gDrawLookNs = gDrawVuNs = gDrawXferNs = 0;
-    gDrawVuStateNs = 0;
+    gDrawXferMaxNs = 0;
+    gDrawXferMaxBytes = gDrawXferMaxPsm = gDrawXferMaxW = gDrawXferMaxH = 0;
+    gDrawVuStateNs = gDrawVuUniformNs = gDrawVuIndexNs = gDrawVuRecordNs = 0;
     gDrawVuStateCalls = gDrawVuStateSame = 0;
+    gDrawVuStripMergeCandidates = gDrawVuSameStateDifferentUniform = 0;
+    gDrawVu4Strips = gDrawVu4Merged = 0;
+    gDrawVu4IndicesAvoided = 0;
     gDrawNewTex = gDrawImgMade = gDrawImgFreed = gDrawImgPooled = 0;
     gDrawLogged = 0;
 }
@@ -762,29 +772,37 @@ static uint32_t sLastPageHash, sLastPageBase, sLastPageCount;
 static int sLastPageValid;
 
 static int tex_last_pages_unchanged(uint32_t base, uint32_t pages) {
-    uint32_t i;
+    uint32_t count, first;
     base &= 511u;
     if (!sLastPageValid || pages > TEX_LAST_PAGE_MAX ||
         sLastPageBase != base || sLastPageCount != pages) {
         return 0;
     }
-    for (i = 0; i <= pages; i++) {
-        if (sLastPageGen[i] != gGsPageGen[(base + i) & 511u]) {
-            return 0;
-        }
+    count = pages + 1u;
+    first = 512u - base;
+    if (first > count) {
+        first = count;
     }
-    return 1;
+    return memcmp(sLastPageGen, gGsPageGen + base, (size_t)first * sizeof(uint32_t)) == 0 &&
+           (first == count ||
+            memcmp(sLastPageGen + first, gGsPageGen, (size_t)(count - first) * sizeof(uint32_t)) == 0);
 }
 
 static void tex_last_pages_remember(uint32_t base, uint32_t pages, uint32_t hash) {
-    uint32_t i;
+    uint32_t count, first;
     if (pages > TEX_LAST_PAGE_MAX) {
         sLastPageValid = 0;
         return;
     }
     base &= 511u;
-    for (i = 0; i <= pages; i++) {
-        sLastPageGen[i] = gGsPageGen[(base + i) & 511u];
+    count = pages + 1u;
+    first = 512u - base;
+    if (first > count) {
+        first = count;
+    }
+    memcpy(sLastPageGen, gGsPageGen + base, (size_t)first * sizeof(uint32_t));
+    if (first < count) {
+        memcpy(sLastPageGen + first, gGsPageGen, (size_t)(count - first) * sizeof(uint32_t));
     }
     sLastPageBase = base;
     sLastPageCount = pages;
@@ -3011,13 +3029,15 @@ void GsGpu_DrawVu4(int ctx, const float *vertices, uint32_t count, const float *
     Vu0Uniform u;
     GsDraw d, *last;
     float us, vs;
-    uint32_t i, base, out;
+    uint32_t base;
 
-    if (count < 3 || gsVuVertCount + count > MAX_VU_VERTS || gsVuIdxCount + (count - 2) * 3 > MAX_VU_IDX || gsDrawCount == MAX_DRAWS ||
+    if (count < 3 || gsVuVertCount + count > MAX_VU_VERTS || gsDrawCount == MAX_DRAWS ||
         gsVuUniCount == MAX_VU_UNIFORMS) {
         return;
     }
-    if (!draw_state(ctx, 0, 0, 2, &d, &us, &vs)) {
+    /* Program 4 emits one independent triangle strip per batch (gs_vu1.c: hle_program4).
+       Keep that strip topology instead of expanding every triangle into three indices. */
+    if (!draw_state(ctx, 2, 0, 2, &d, &us, &vs)) {
         return;
     }
     date_snapshot(&d);
@@ -3029,37 +3049,37 @@ void GsGpu_DrawVu4(int ctx, const float *vertices, uint32_t count, const float *
     u.misc[2] = ((gGs.zbuf[ctx] >> 24) & 15) == 0 ? 4294967295.0f : ((gGs.zbuf[ctx] >> 24) & 15) == 1 ? 16777215.0f : 65535.0f;
     if (depth_frac()) { u.misc[2] = -u.misc[2]; }
     d.vu = 2;
-    d.first = gsVuIdxCount;
     base = gsVuVertCount;
-    out = d.first;
-    /* Expand the strip without an inner loop or a global counter increment per index. */
-    for (i = 0; i + 2 < count; i++) {
-        gsVuIdx[out++] = base + i;
-        gsVuIdx[out++] = base + i + 1;
-        gsVuIdx[out++] = base + i + 2;
-    }
-    gsVuIdxCount = out;
-    d.count = out - d.first;
-    memcpy(&gsVuVerts[gsVuVertCount * 12], vertices, count * 48);
-    gsVuVertCount += count;
+    d.first = base;
+    d.count = count;
     gsTargets[d.target].draws++;
     gsTargets[d.target].gen = gGsPageGen[gsTargets[d.target].fbp & 511];
     u.target[0] = lowres_now(d.target) ? (float)SCALE : 1.0f; /* (a work buffer at the PS2's resolution: target_lowres) */
+    gDrawVu4Strips++;
+    gDrawVu4IndicesAvoided += (uint64_t)(count - 2u) * 3u;
     last = gsDrawCount ? &gsDraws[gsDrawCount - 1] : NULL;
-    if (last != NULL && same_state(last, &d) && memcmp(&gsVuUni[last->uniform], &u, sizeof(u)) == 0) {
-        last->count += d.count;
-        return;
+    if (last != NULL && same_state(last, &d) && memcmp(&gsVuUni[last->uniform], &u, sizeof(u)) == 0 &&
+        last->first + last->count == base) {
+        /* Join compatible strips with degenerate vertices. The bridge length preserves strip winding parity. */
+        uint32_t bridge = (last->count & 1u) ? 4u : 3u;
+        if (gsVuVertCount + bridge + count - 1u <= MAX_VU_VERTS) {
+            float *dst = &gsVuVerts[gsVuVertCount * 12];
+            memcpy(dst, &gsVuVerts[(last->first + last->count - 1u) * 12], 48);
+            memcpy(dst + 12, vertices, 48);
+            memcpy(dst + 24, vertices, 48);
+            if (bridge == 4u) { memcpy(dst + 36, vertices, 48); }
+            memcpy(dst + bridge * 12, vertices + 12, (count - 1u) * 48);
+            gsVuVertCount += bridge + count - 1u;
+            last->count += bridge + count - 1u;
+            gDrawVu4Merged++;
+            return;
+        }
     }
+    memcpy(&gsVuVerts[base * 12], vertices, count * 48);
+    gsVuVertCount += count;
     d.uniform = (int)gsVuUniCount;
     gsVuUni[gsVuUniCount++] = u;
     gsDraws[gsDrawCount++] = d;
-}
-
-/* The original indexed path remains available for debris strips, whose per-triangle flags can remove triangles. */
-static int vu0_strips_on(void) {
-    static int on = -1;
-    if (on < 0) { on = Port_Setting("gpu_vu_strips", 1) != 0; }
-    return on;
 }
 
 /* Vertex program 0 as a shader: ordinary strips can be submitted directly; flagged debris keeps the indexed path. */
@@ -3071,8 +3091,8 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     GsDraw d, *last;
     float us, vs;
     uint32_t i, base, out;
-    uint64_t stateStart = 0;
-    int stateReady, measureState, strip = layer != 4 && vu0_strips_on();
+    uint64_t stateStart = 0, phaseStart = 0;
+    int stateReady, measureState, strip = layer != 4;
 
     if (count < 3 || gsVuVertCount + count > MAX_VU_VERTS || (!strip && gsVuIdxCount + (count - 2) * 3 > MAX_VU_IDX) || gsDrawCount == MAX_DRAWS ||
         gsVuUniCount == MAX_VU_UNIFORMS) {
@@ -3080,7 +3100,12 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     }
     if (sVuStateTiming < 0) {
         const char *drawLog = getenv("BT3_DRAW_LOG");
-        sVuStateTiming = drawLog != NULL && atoi(drawLog) > 0;
+        sVuStateTiming = drawLog != NULL ? atoi(drawLog) > 0 :
+#if defined(BT3_ANDROID)
+                         1; /* Android's default slow-frame draw log is 25 ms. */
+#else
+                         0;
+#endif
     }
     measureState = sVuStateTiming;
     sToonWanted = layer == 1; /* (the shading ramp: toon_sharpen) */
@@ -3104,6 +3129,7 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
            draw run, which a single snapshot of the alpha buffer cannot see. */
         d.pipeline = pipeline_get(ctx, strip ? 2 : 0, 1, 1);
     }
+    if (measureState) { phaseStart = SDL_GetTicksNS(); }
     memcpy(u.boneA, &consts[0], 64);
     memcpy(u.boneB, &consts[16], 64);
     memcpy(u.pivotA, &consts[32], 16);
@@ -3119,6 +3145,8 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     u.misc[3] = (float)layer;
     u.light2[0] = consts[41]; u.light2[1] = consts[45]; u.light2[2] = consts[49]; u.light2[3] = consts[53];
     environment_uniform(&u);
+    if (measureState) { gDrawVuUniformNs += SDL_GetTicksNS() - phaseStart; }
+    if (measureState) { phaseStart = SDL_GetTicksNS(); }
     d.vu = 1;
     base = gsVuVertCount;
     if (strip) {
@@ -3153,24 +3181,51 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
             return; /* a debris batch with every triangle flagged: no geometry or alpha snapshot to submit */
         }
     }
+    if (measureState) { gDrawVuIndexNs += SDL_GetTicksNS() - phaseStart; phaseStart = SDL_GetTicksNS(); }
     date_snapshot(&d);
-    memcpy(&gsVuVerts[gsVuVertCount * 12], vertices, count * 48);
-    gsVuVertCount += count;
     gsTargets[d.target].draws++;
     gsTargets[d.target].gen = gGsPageGen[gsTargets[d.target].fbp & 511];
     u.target[1] = u.target[2] = u.target[3] = 0.0f; /* (was uninitialised: the merge compare below read it) */
     u.target[0] = lowres_now(d.target) ? (float)SCALE : 1.0f; /* (a work buffer at the PS2's resolution: target_lowres) */
     last = gsDrawCount ? &gsDraws[gsDrawCount - 1] : NULL;
-    if (!strip && last != NULL && same_state(last, &d) && memcmp(&gsVuUni[last->uniform], &u, sizeof(u)) == 0) {
-        if (measureState) {
-            gDrawVuStateSame++;
+    if (last != NULL && last->vu == 1 && same_state(last, &d)) {
+        if (memcmp(&gsVuUni[last->uniform], &u, sizeof(u)) == 0) {
+            if (strip) {
+                gDrawVuStripMergeCandidates++;
+                if (last->first + last->count == base) {
+                    uint32_t bridge = (last->count & 1u) ? 4u : 3u;
+                    if (gsVuVertCount + bridge + count - 1u <= MAX_VU_VERTS) {
+                        float *dst = &gsVuVerts[gsVuVertCount * 12];
+                        memcpy(dst, &gsVuVerts[(last->first + last->count - 1u) * 12], 48);
+                        memcpy(dst + 12, vertices, 48);
+                        memcpy(dst + 24, vertices, 48);
+                        if (bridge == 4u) { memcpy(dst + 36, vertices, 48); }
+                        memcpy(dst + bridge * 12, vertices + 12, (count - 1u) * 48);
+                        gsVuVertCount += bridge + count - 1u;
+                        last->count += bridge + count - 1u;
+                        gDrawVuStateSame++;
+                        if (measureState) { gDrawVuRecordNs += SDL_GetTicksNS() - phaseStart; }
+                        return;
+                    }
+                }
+            } else {
+                gDrawVuStateSame++;
+                last->count += d.count;
+                memcpy(&gsVuVerts[gsVuVertCount * 12], vertices, count * 48);
+                gsVuVertCount += count;
+                if (measureState) { gDrawVuRecordNs += SDL_GetTicksNS() - phaseStart; }
+                return;
+            }
+        } else {
+            gDrawVuSameStateDifferentUniform++;
         }
-        last->count += d.count;
-        return;
     }
+    memcpy(&gsVuVerts[gsVuVertCount * 12], vertices, count * 48);
+    gsVuVertCount += count;
     d.uniform = (int)gsVuUniCount;
     gsVuUni[gsVuUniCount++] = u;
     gsDraws[gsDrawCount++] = d;
+    if (measureState) { gDrawVuRecordNs += SDL_GetTicksNS() - phaseStart; }
     /* A script mod's rim light (bt3.look): after a fighter's shading layer, in the picture itself, the same triangles
        again (layer 6 of shaders/vu0.vert): light added along the edges of the silhouette, more on the side facing
        the light, nothing written to depth. */

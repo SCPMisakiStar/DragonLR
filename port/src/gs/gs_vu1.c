@@ -16,6 +16,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include "gs_internal.h"
 
 typedef union Reg {
@@ -58,6 +59,26 @@ static unsigned sStatCalls, sStatRuns, sStatInstr, sStatKicks;
 static unsigned sProgSize;
 static unsigned sHle; /* program calls served by shader versions this frame */
 static struct { unsigned size, runs, instr, kicks; } sProg[16]; /* per loaded program, this frame */
+static struct { unsigned size, calls, samples; uint64_t ns; } sVuProfile[16];
+static unsigned sVuProfileSequence;
+
+static uint64_t vu_profile_now_ns(void) {
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) {
+        return 0;
+    }
+    return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+}
+
+static unsigned vu_profile_slot(void) {
+    unsigned i;
+    for (i = 0; i < 16 && sVuProfile[i].size != 0 && sVuProfile[i].size != sProgSize; i++) {
+    }
+    if (i < 16) {
+        sVuProfile[i].size = sProgSize;
+    }
+    return i;
+}
 
 static inline float clampf(float v) {
     uint32_t u;
@@ -676,7 +697,7 @@ static const char *vu_env_dump(void) { if (!sVuEnvInit) vu_env_load(); return sV
 static int vu_env_calls(void) { if (!sVuEnvInit) vu_env_load(); return sVuEnvCalls; }
 static int vu_env_interp(void) { if (!sVuEnvInit) vu_env_load(); return sVuEnvInterp; }
 
-void GsVu1_Call(int addr) {
+static void vu1_call_inner(int addr) {
     vu.top = vu.tops;
     vu.itop = vu.itops;
     if (vu.dbf) {
@@ -794,6 +815,25 @@ void GsVu1_Call(int addr) {
     }
     run(addr < 0 ? vu.pc : (uint32_t)addr);
 }
+ 
+/* Sample one in every sixteen calls so the per-program breakdown adds very little timing overhead. */
+void GsVu1_Call(int addr) {
+    unsigned slot = sProgSize != 0 ? vu_profile_slot() : 16;
+    int sample = sProgSize != 0 && ((++sVuProfileSequence & 15u) == 0);
+    uint64_t start = sample ? vu_profile_now_ns() : 0;
+
+    if (slot < 16) {
+        sVuProfile[slot].calls++;
+    }
+    vu1_call_inner(addr);
+    if (sample && slot < 16 && start != 0) {
+        uint64_t end = vu_profile_now_ns();
+        if (end >= start) {
+            sVuProfile[slot].ns += end - start;
+            sVuProfile[slot].samples++;
+        }
+    }
+}
 
 void GsVu1_FrameEnd(void) {
     int k, i;
@@ -814,6 +854,17 @@ void GsVu1_FrameEnd(void) {
                         sProg[k].instr, sStatInstr ? sProg[k].instr * 100 / sStatInstr : 0, sProg[k].kicks);
             }
         }
+    }
+    if (report && gGsFrame != 0 && gGsFrame % 60 == 0) {
+        fprintf(stderr, "vu1-profile: frame %u sampled 1/16;", gGsFrame);
+        for (k = 0; k < 16 && sVuProfile[k].size != 0; k++) {
+            double average = sVuProfile[k].samples
+                ? (double)sVuProfile[k].ns / (double)sVuProfile[k].samples / 1e6 : 0.0;
+            fprintf(stderr, " %u:%u calls/%u samples %.3f ms avg", sVuProfile[k].size,
+                    sVuProfile[k].calls, sVuProfile[k].samples, average);
+        }
+        fprintf(stderr, "\n");
+        memset(sVuProfile, 0, sizeof(sVuProfile));
     }
     sStatCalls = sStatRuns = sStatInstr = sStatKicks = 0;
     sHle = 0;
