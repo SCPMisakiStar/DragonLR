@@ -8,19 +8,9 @@
 #ifdef PORT
 extern s32 Port_GameplayModern(void);
 #endif
-extern s32 BtlMember_SpendKi(void *chr, s32 amount, s32 force);
 extern void BtlMember_SubBlast(BtlActHChr *chr, s32 amount);
 
-static void BtlAct_TransformSpendCost(BtlActHChr *chr, s32 amount) {
-    if (amount <= 0) return;
-#ifdef PORT
-    if (Port_GameplayModern()) {
-        BtlMember_SpendKi(chr, amount, 0);
-        return;
-    }
-#endif
-    BtlMember_SubBlast(chr, amount);
-}
+static void BtlAct_TransformSpendCost(BtlActHChr *chr, s32 amount);
 
 /*
  * Fighter action handlers, second file: 0x1FC598..0x203168 (see btl_act_h.c for the overview and for how a
@@ -1446,6 +1436,17 @@ extern void BtlMember_AddHealth(BtlActIChr *chr, s32 amount);
 #define BtlMember_Damage ((void (*)(BtlActIChr *chr, s32 damage, s32 flags))BtlMember_Damage)
 extern s32 BtlMember_AddKi(BtlActIChr *chr, s32 amount);
 extern s32 BtlMember_SpendKi(BtlActIChr *chr, s32 amount, s32 force);
+
+static void BtlAct_TransformSpendCost(BtlActHChr *chr, s32 amount) {
+    if (amount <= 0) return;
+#ifdef PORT
+    if (Port_GameplayModern()) {
+        BtlMember_SpendKi((BtlActIChr *)chr, amount, 0);
+        return;
+    }
+#endif
+    BtlMember_SubBlast(chr, amount);
+}
 #define BtlMember_SubBlast ((void (*)(BtlActIChr *chr, s32 amount))BtlMember_SubBlast)
 extern void BtlStat_SetBase(BtlActIChr *chr, s32 stat, s32 slot, s32 val, s32 add);
 extern void BtlStat_SetTimed(BtlActIChr *chr, s32 stat, s32 slot, s32 val, s32 add, s32 time);
