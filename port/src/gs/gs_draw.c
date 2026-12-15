@@ -660,7 +660,7 @@ unsigned gDrawNewTex, gDrawImgMade, gDrawImgFreed, gDrawImgPooled; /* (the last 
 int gDrawTexProfileActive;
 uint64_t gDrawTexPageHashNs, gDrawTexClutHashNs, gDrawTexBucketNs, gDrawTexBuildNs;
 unsigned gDrawTexPageHashCalls, gDrawTexPageHashPages, gDrawTexPageFastHits;
-unsigned gDrawTexClutHits, gDrawTexClutMisses;
+unsigned gDrawTexClutHits, gDrawTexClutMisses, gDrawTexClutCollisions;
 unsigned gDrawTexBucketLookups, gDrawTexBucketHits, gDrawTexBucketMisses, gDrawTexBucketProbes, gDrawTexBucketMaxProbes;
 int gDrawLogged; /* the picture's line is written (Smooth motion's other pictures of the list are not) */
 
@@ -747,7 +747,7 @@ void GsGpu_ListStart(void) {
     gDrawTexPageHashNs = gDrawTexClutHashNs = gDrawTexBucketNs = gDrawTexBuildNs = 0;
     gDrawTexPageHashCalls = gDrawTexPageHashPages = gDrawTexPageFastHits = 0;
     { extern uint64_t gGsPageHashCacheHits, gGsPageHashCacheMisses; gGsPageHashCacheHits = gGsPageHashCacheMisses = 0; }
-    gDrawTexClutHits = gDrawTexClutMisses = 0;
+    gDrawTexClutHits = gDrawTexClutMisses = gDrawTexClutCollisions = 0;
     gDrawTexBucketLookups = gDrawTexBucketHits = gDrawTexBucketMisses = 0;
     gDrawTexBucketProbes = gDrawTexBucketMaxProbes = 0;
     gDrawLogged = 0;
@@ -988,6 +988,7 @@ static uint32_t clut_hash(uint32_t cbp, uint32_t cpsm, uint32_t count) {
     if (gDrawTexProfileActive) {
         uint64_t start = gpu_now();
         gDrawTexClutMisses++;
+        if (memo[slot].key != 0 && memo[slot].key != key + 1) { gDrawTexClutCollisions++; }
         for (i = 0; i < count; i++) {
             h = (h ^ Gs_VramRead(cbp, 1, cpsm, i & 15, i >> 4)) * 16777619u;
         }
