@@ -404,7 +404,7 @@ int main(int, char **) {
         return fail("Faltan archivos dentro de la app (bt3.dat / bt3.mem).");
     }
     if (!copy_asset("sys_01.mp3", root + "sys_01.mp3")) {
-        fprintf(stderr, "bt3: aviso: no se pudo copiar sys_01.mp3; el easter egg de audio no estará disponible.\\n");
+        fprintf(stderr, "bt3: aviso: no se pudo copiar sys_01.mp3; el easter egg de audio no estará disponible.\n");
     }
     const std::string selectedIso = activity_extra("dragonlr.iso.path");
     const std::string installName = activity_extra("dragonlr.iso.install");
