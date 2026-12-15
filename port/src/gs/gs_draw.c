@@ -659,6 +659,7 @@ unsigned gDrawNewTex, gDrawImgMade, gDrawImgFreed, gDrawImgPooled; /* (the last 
 /* Sampled texture-cache diagnostics: one emulated frame in thirty. */
 int gDrawTexProfileActive;
 uint64_t gDrawTexPageHashNs, gDrawTexClutHashNs, gDrawTexBucketNs, gDrawTexBuildNs;
+uint64_t gDrawTexDecodeNs, gDrawTexCreateNs, gDrawTexUploadNs;
 unsigned gDrawTexPageHashCalls, gDrawTexPageHashPages, gDrawTexPageFastHits;
 unsigned gDrawTexClutHits, gDrawTexClutMisses, gDrawTexClutCollisions;
 unsigned gDrawTexBucketLookups, gDrawTexBucketHits, gDrawTexBucketMisses, gDrawTexBucketProbes, gDrawTexBucketMaxProbes;
@@ -745,6 +746,7 @@ void GsGpu_ListStart(void) {
     gDrawNewTex = gDrawImgMade = gDrawImgFreed = gDrawImgPooled = 0;
     gDrawTexProfileActive = (gGsFrame % 30u) == 0;
     gDrawTexPageHashNs = gDrawTexClutHashNs = gDrawTexBucketNs = gDrawTexBuildNs = 0;
+    gDrawTexDecodeNs = gDrawTexCreateNs = gDrawTexUploadNs = 0;
     gDrawTexPageHashCalls = gDrawTexPageHashPages = gDrawTexPageFastHits = 0;
     { extern uint64_t gGsPageHashCacheHits, gGsPageHashCacheMisses; gGsPageHashCacheHits = gGsPageHashCacheMisses = 0; }
     gDrawTexClutHits = gDrawTexClutMisses = gDrawTexClutCollisions = 0;
@@ -1801,7 +1803,13 @@ static GsTex texture_get(int ctx) {
         }
         if (px != NULL) {
             TexDecode d = {tbp, tbw, psm, bits, tw, th, lut, px};
-            tex_decode(&d);
+            if (gDrawTexProfileActive) {
+                uint64_t decodeStart = gpu_now();
+                tex_decode(&d);
+                gDrawTexDecodeNs += gpu_now() - decodeStart;
+            } else {
+                tex_decode(&d);
+            }
             {   /* its average colour, by alpha (every 4th texel is plenty): the colour of an energy light */
                 double sr = 0.0, sg = 0.0, sb = 0.0, sa = 0.0;
                 uint32_t n;
@@ -1884,7 +1892,13 @@ static GsTex texture_get(int ctx) {
     if (gDrawTexProfileActive) { gDrawTexBuildNs += gpu_now() - tex_t0; }
     gDrawNewTex++;
     t = &sTex[gsTexCount];
-    t->tex = replaced ? pack_texture(&pack, packId, &packHeld) : sBackend->texCreate(rw, rh, GS_TEXFMT_RGBA8, 1);
+    if (gDrawTexProfileActive) {
+        uint64_t createStart = gpu_now();
+        t->tex = replaced ? pack_texture(&pack, packId, &packHeld) : sBackend->texCreate(rw, rh, GS_TEXFMT_RGBA8, 1);
+        gDrawTexCreateNs += gpu_now() - createStart;
+    } else {
+        t->tex = replaced ? pack_texture(&pack, packId, &packHeld) : sBackend->texCreate(rw, rh, GS_TEXFMT_RGBA8, 1);
+    }
     if (replaced && !packHeld) { TexPack_Release(packId); }
     if (t->tex == 0) {
         free(px);
@@ -1902,7 +1916,13 @@ static GsTex texture_get(int ctx) {
                 fclose(df);
             }
         }
-        sBackend->texUpload(t->tex, 0, rw, rh, GS_TEXFMT_RGBA8, px, rw * rh * 4);
+        if (gDrawTexProfileActive) {
+            uint64_t uploadStart = gpu_now();
+            sBackend->texUpload(t->tex, 0, rw, rh, GS_TEXFMT_RGBA8, px, rw * rh * 4);
+            gDrawTexUploadNs += gpu_now() - uploadStart;
+        } else {
+            sBackend->texUpload(t->tex, 0, rw, rh, GS_TEXFMT_RGBA8, px, rw * rh * 4);
+        }
     }
     gsTexCount++;
     {
