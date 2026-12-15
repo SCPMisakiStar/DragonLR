@@ -1895,7 +1895,13 @@ static void vk_frame_end(void) {
            slow-frame report, sampling one in 64 calls. */
         const char *apiEnv = getenv("BT3_GPU_API_LOG");
         const char *drawEnv = getenv("BT3_DRAW_LOG");
-        apiLog = (apiEnv != NULL && atoi(apiEnv) != 0) || (drawEnv != NULL && atoi(drawEnv) > 0);
+        apiLog = (apiEnv != NULL && atoi(apiEnv) != 0) ||
+                 (drawEnv != NULL ? atoi(drawEnv) > 0 :
+#if defined(BT3_ANDROID)
+                  1); /* Android emits slow-frame draw diagnostics by default. */
+#else
+                  0);
+#endif
     }
 #define BT3_API_CALL(slot, ...) do { \
         if (apiLog) { \
