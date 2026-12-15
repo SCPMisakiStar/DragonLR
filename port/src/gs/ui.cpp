@@ -2449,7 +2449,7 @@ static void controls_tab(void) {
     /* Battle-control profile: retain the original and the existing classic / modern options. */
     {
         const bool alternate = Port_Setting("gameplay_modern", 0) != 0;
-        int profile = alternate ? Port_Setting("gameplay_controls", 1) + 1 : 0;
+        int profile = alternate ? (Port_Setting("gameplay_controls", 1) == 0 ? 1 : 2) : 0;
         if (profile < 0 || profile > 2) profile = 0;
         ImGui::TextUnformatted("Battle controls");
         if (ImGui::RadioButton("BT3 original", &profile, 0)) {
