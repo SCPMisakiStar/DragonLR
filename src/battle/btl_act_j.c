@@ -20,6 +20,12 @@
 
 extern s32 Battle_GetMode(void);
 extern s32 BattleSide_IsCharaUsable(s32 side, s32 chara);
+#ifdef PORT
+extern s32 Port_GameplayModern(void);
+#define BTL_VEGETA_SSJ4_REMASTER_ENABLED() Port_GameplayModern()
+#else
+#define BTL_VEGETA_SSJ4_REMASTER_ENABLED() 1
+#endif
 extern void BtlEvent_Raise(s32 player, s32 event);
 extern s32 BtlStage_HasMoon(void); /* the stage's flag word has bit 0x10 */
 
@@ -203,7 +209,7 @@ s32 BtlAct_GetVegetaSsj4Slot(BtlActJChr *chr) {
     for (i = 0; i < 4; i++) {
         if (BtlParam_GetSlotId(chr, i) == 0x22) return i;
     }
-    if (BtlMember_GetActive(chr)->chara == 0x24) {
+    if (BTL_VEGETA_SSJ4_REMASTER_ENABLED() && BtlMember_GetActive(chr)->chara == 0x24) {
         for (i = 0; i < 4; i++) {
             if (BtlParam_GetSlotId(chr, i) == 0xFF) return i;
         }
@@ -220,7 +226,7 @@ s32 BtlAct_GetReturnTransformSlot(BtlActJChr *chr) {
     s32 isEndSsj3 = activeChara == 0x06;
     s32 isTaggedGokuSsj4 = activeChara == 0x0A &&
                           chr->form.unk30 == BTL_FORM_ORIGIN_GOKU_END_SSJ3;
-    s32 isVegetaSsj2 = activeChara == 0x24;
+    s32 isVegetaSsj2 = BTL_VEGETA_SSJ4_REMASTER_ENABLED() && activeChara == 0x24;
     s32 isTaggedVegetaSsj4 = activeChara == 0x26 &&
                              chr->form.unk30 == BTL_FORM_ORIGIN_VEGETA_SSJ2;
     s32 baseChara = (isVegetaSsj2 || isTaggedVegetaSsj4) ? 0x22 : 0x03;
@@ -251,6 +257,7 @@ s32 BtlAct_IsSpecialTransformSlot(BtlActJChr *chr, s32 index) {
         return index == returnSlot;
     }
     if (activeChara == 0x24) {
+        if (!BTL_VEGETA_SSJ4_REMASTER_ENABLED()) return 1;
         return index == returnSlot || index == BtlAct_GetVegetaSsj4Slot(chr);
     }
     if (activeChara == 0x26 && chr->form.unk30 == BTL_FORM_ORIGIN_VEGETA_SSJ2) {
@@ -319,7 +326,6 @@ s32 BtlAct_CanTransform(BtlActJChr *chr, u32 index, s32 needBlast, s32 needAllow
  * left / up / right / down) = index 0..3. A character with a single transformation always uses its default.
  */
 #ifdef PORT
-extern s32 Port_GameplayModern(void);
 extern s32 Port_TransformSelectorTakeSelection(s32 pad);
 extern s32 Port_FusionSelectorTakeSelection(s32 pad);
 extern s32 Port_TransformSelectorOpen(s32 pad);
