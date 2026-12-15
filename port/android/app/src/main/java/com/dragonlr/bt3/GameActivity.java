@@ -357,7 +357,7 @@ public class GameActivity extends SDLActivity {
         panel.setClickable(true);
 
         TextView title = new TextView(this);
-        title.setText("Agregar botones");
+        title.setText("Agregar controles · elige su estilo");
         title.setTextColor(0xFFFFCF50);
         title.setTextSize(15);
         title.setGravity(Gravity.CENTER);
@@ -370,17 +370,22 @@ public class GameActivity extends SDLActivity {
         for (String id : ids) {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
-            TextView item = addEditorAction(row, "+  " + touchControls.controlName(id), () -> {
-                if (touchControls.addControl(id)) {
-                    closeAddControlPicker();
-                }
-            });
-            LinearLayout.LayoutParams itemParams = (LinearLayout.LayoutParams) item.getLayoutParams();
-            itemParams.width = LinearLayout.LayoutParams.MATCH_PARENT;
-            itemParams.height = dp(36);
-            item.setLayoutParams(itemParams);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+
+            TextView name = new TextView(this);
+            name.setText(touchControls.controlName(id));
+            name.setTextColor(Color.WHITE);
+            name.setTextSize(11);
+            name.setGravity(Gravity.CENTER_VERTICAL);
+            name.setSingleLine(true);
+            name.setPadding(dp(4), 0, dp(4), 0);
+            row.addView(name, new LinearLayout.LayoutParams(0, dp(36), 1));
+
+            addHybridStyleChoice(row, id, TouchControls.STYLE_CLASSIC, "C");
+            addHybridStyleChoice(row, id, TouchControls.STYLE_PS2, "PS2");
+            addHybridStyleChoice(row, id, TouchControls.STYLE_AURA, "Aura");
             entries.addView(row, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, dp(38)));
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(40)));
         }
         list.addView(entries);
         panel.addView(list, new LinearLayout.LayoutParams(
@@ -393,12 +398,27 @@ public class GameActivity extends SDLActivity {
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(36)));
 
         holder.addView(panel, new FrameLayout.LayoutParams(
-                dp(300), Math.max(dp(220), Math.min(dp(460),
+                Math.min(dp(360), getResources().getDisplayMetrics().widthPixels - dp(32)),
+                Math.max(dp(220), Math.min(dp(460),
                 getResources().getDisplayMetrics().heightPixels - dp(80))), Gravity.CENTER));
         touchAddPanel = holder;
         mLayout.addView(holder, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         touchEditorToolbar.setVisibility(View.GONE);
+    }
+
+    private void addHybridStyleChoice(LinearLayout row, String controlId, int sourceStyle, String label) {
+        TextView choice = addEditorAction(row, label, () -> {
+            if (touchControls.addControl(controlId, sourceStyle)) {
+                closeAddControlPicker();
+            }
+        });
+        LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) choice.getLayoutParams();
+        params.width = dp(label.equals("Aura") ? 48 : 38);
+        params.height = dp(32);
+        params.setMargins(dp(2), 0, dp(2), 0);
+        choice.setLayoutParams(params);
+        choice.setTextSize(9);
     }
 
     private GradientDrawable editorPanelBackground() {
