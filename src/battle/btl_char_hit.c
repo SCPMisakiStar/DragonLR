@@ -1,5 +1,6 @@
 #include "common.h"
 #include "battle/btl_char_hit.h"
+#include "sys/pad.h"
 #define BTLB_CHARGE 0x00000200
 #ifdef PORT
 #include "bt3_zcounter2.h"
@@ -1241,7 +1242,7 @@ void BtlHit_ApplyHit(HitChr *atk) {
          * Damage is still applied by the normal path below.
          */
         else if (Port_GameplayInfiniteWorldControls() &&
-                 BtlInput_IsHeld(def, BTLB_CHARGE) &&
+                 (def->input.rawHeld & PAD_L2) &&
                  BtlMember_HasKi(def, 1) && (u32)kind < 0xB) {
             react = 2;
         }
