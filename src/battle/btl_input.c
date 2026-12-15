@@ -720,7 +720,15 @@ static void BtlInput_HandleClassicTeamSelector(BtlInputChr *chr, u32 rawHeld, u3
     s32 i;
 
     if (pad >= 0 && pad < 2) {
-        open = Port_GameplayClassicControls() && member->memberCount >= 2 &&
+        s32 hasReserve = 0;
+        for (i = 0; i < member->memberCount && i < BTL_MEMBER_SLOTS; i++) {
+            BtlMember *candidate = &member->members[i];
+            if (i != member->active && candidate->present && candidate->gauge.health > 0) {
+                hasReserve = 1;
+                break;
+            }
+        }
+        open = Port_GameplayClassicControls() && hasReserve &&
                (rawHeld & (PAD_L1 | PAD_R1)) == (PAD_L1 | PAD_R1) &&
                !chr->injectOn && !BattleReplay_IsActive() && !BtlChars_IsTimeStopped() &&
                !BtlChar_TestFlag(chr, 0x136) &&
@@ -768,8 +776,16 @@ static void BtlInput_HandleModernTeamSelector(BtlInputChr *chr, u32 rawHeld, u32
     }
 
     if (pad >= 0 && pad < 2) {
+        s32 hasReserve = 0;
+        for (i = 0; i < member->memberCount && i < BTL_MEMBER_SLOTS; i++) {
+            BtlMember *candidate = &member->members[i];
+            if (i != member->active && candidate->present && candidate->gauge.health > 0) {
+                hasReserve = 1;
+                break;
+            }
+        }
         sModernTeamSelectorOpen[pad] =
-            Port_GameplayModernControls() &&
+            Port_GameplayModernControls() && hasReserve &&
             !Port_TransformSelectorOpen(pad) &&
             (rawHeld & (PAD_L1 | PAD_R1)) == (PAD_L1 | PAD_R1) &&
             !chr->injectOn && !BattleReplay_IsActive() && !BtlChars_IsTimeStopped() &&

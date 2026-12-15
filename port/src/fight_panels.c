@@ -329,9 +329,6 @@ static void read_side(FpState *st, int side) {
     s->active = rd(chr, CHR_ACTIVE);
     s->count = rd(chr, CHR_MEMBER_COUNT);
     s->switchGauge = rd(chr, CHR_SWITCH_GAUGE);
-    /* Keep the existing modern selector visible, and add the classic L1 + R1 panel chord. */
-    s->selectorOpen = Port_ModernTeamSelectorOpen(rd(chr, CHR_PAD)) ||
-                      (Port_GameplayClassicControls() && Port_ClassicTeamSelectorOpen(rd(chr, CHR_PAD)));
     s->transformSelectorOpen = Port_TransformSelectorOpen(rd(chr, CHR_PAD));
     s->selectorMode = Port_TransformSelectorMode(rd(chr, CHR_PAD));
     if (s->count < 1 || s->count > FP_MEMBERS || s->active < 0 || s->active >= s->count) {
@@ -351,6 +348,19 @@ static void read_side(FpState *st, int side) {
             portrait_path(side, i, o->chara, o->costume);
             memcpy(o->path, sPath[side][i], FP_PATH);
         }
+    }
+    /* Show the switch selector only when another living team member can enter. */
+    {
+        int hasReserve = 0;
+        for (i = 0; i < s->count; i++) {
+            if (i != s->active && s->m[i].present && s->m[i].hp > 0) {
+                hasReserve = 1;
+                break;
+            }
+        }
+        s->selectorOpen = hasReserve &&
+            (Port_ModernTeamSelectorOpen(rd(chr, CHR_PAD)) ||
+             (Port_GameplayClassicControls() && Port_ClassicTeamSelectorOpen(rd(chr, CHR_PAD))));
     }
     m = chr + CHR_MEMBERS + s->active * MEMBER_SIZE;
     s->ki = rd(m, MEMBER_GAUGE + 0x0C);
