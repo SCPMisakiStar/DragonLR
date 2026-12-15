@@ -23,6 +23,8 @@ android {
     sourceSets {
         main {
             java.srcDirs += "sdl-java" // SDL's own Java sources, of the version libSDL3.so is built from
+            // Package a generated copy so compression never modifies the original source assets.
+            assets.srcDirs = ["$buildDir/generated/compressedAssets"]
         }
     }
     signingConfigs {
@@ -45,4 +47,19 @@ android {
         jniLibs { useLegacyPackaging true }
     }
     lint { checkReleaseBuilds false }
+}
+
+def compressedAssetsDir = layout.buildDirectory.dir("generated/compressedAssets")
+tasks.register("prepareCompressedAssets", Copy) {
+    from("src/main/assets")
+    into(compressedAssetsDir)
+}
+tasks.register("compressGoldAssets", Exec) {
+    dependsOn("prepareCompressedAssets")
+    commandLine "python3",
+            rootProject.file("compress_gold_assets.py"),
+            new File(compressedAssetsDir.get().asFile, "touch_controls/dualshock_custom").absolutePath
+}
+tasks.named("preBuild").configure {
+    dependsOn("compressGoldAssets")
 }

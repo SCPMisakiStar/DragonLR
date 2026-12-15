@@ -35,13 +35,19 @@ final class TouchSkins {
      * full-resolution textures that are only drawn as small on-screen controls.
      */
     private static Bitmap loadAsset(Context context, String name) {
-        String path = "touch_controls/dualshock_custom/" + name + ".png";
+        String basePath = "touch_controls/dualshock_custom/" + name;
+        String path = basePath + ".webp";
         BitmapFactory.Options bounds = new BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
         try (InputStream in = context.getAssets().open(path)) {
             BitmapFactory.decodeStream(in, null, bounds);
-        } catch (IOException ignored) {
-            return null;
+        } catch (IOException webpMissing) {
+            path = basePath + ".png";
+            try (InputStream in = context.getAssets().open(path)) {
+                BitmapFactory.decodeStream(in, null, bounds);
+            } catch (IOException pngMissing) {
+                return null;
+            }
         }
         int sample = 1;
         int largest = Math.max(bounds.outWidth, bounds.outHeight);
