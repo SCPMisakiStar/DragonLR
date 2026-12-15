@@ -291,6 +291,15 @@ static struct { uint32_t w, h; SDL_GPUTexture *spare[POOL_MAX]; int count, want,
 static int sPoolCount, sPoolOn = -1;
 static unsigned sPoolNext;
 static uint64_t sPoolBytes;
+
+void GsGpu_PoolListStart(void) {
+    int i;
+    for (i = 0; i < sPoolCount; i++) {
+        sPool[i].listGs = sPool[i].listClut = sPool[i].listPack = sPool[i].listOther = 0;
+        sPool[i].listHits = sPool[i].listMisses = sPool[i].listMade = 0;
+    }
+}
+
 /* Per-list counters are reset by GsGpu_ListStart in gs_draw.c. */
 extern unsigned gDrawPoolRequests, gDrawPoolEligible, gDrawPoolHits, gDrawPoolMisses;
 extern unsigned gDrawPoolOff, gDrawPoolFormat, gDrawPoolLevels, gDrawPoolSize, gDrawPoolDimensions, gDrawPoolTableFull;
@@ -314,6 +323,7 @@ static SDL_GPUTexture *image_make(uint32_t w, uint32_t h, int format, int levels
 /* The pool of w x h (asked for now: counted in its burst), or -1 for a texture of another kind. */
 static int pool_find(uint32_t w, uint32_t h, int format, int levels) {
     extern unsigned gGsFrame;
+    extern unsigned gDrawPoolCreateKind;
     int i;
     if (sPoolOn < 0) {
         sPoolOn = getenv("BT3_TEX_POOL") == NULL || atoi(getenv("BT3_TEX_POOL")) != 0;
@@ -351,6 +361,12 @@ static int pool_find(uint32_t w, uint32_t h, int format, int levels) {
         sPoolCount++;
     }
     gDrawPoolEligible++;
+    switch (gDrawPoolCreateKind) {
+    case 1: sPool[i].listClut++; break;
+    case 2: sPool[i].listPack++; break;
+    case 3: sPool[i].listOther++; break;
+    default: sPool[i].listGs++; break;
+    }
     if (sPool[i].frame != gGsFrame) {
         sPool[i].frame = gGsFrame;
         sPool[i].burst = 0;
@@ -408,6 +424,7 @@ static void pool_refill(uint64_t drawn) {
         }
         sPool[i].spare[sPool[i].count++] = t;
         sPoolBytes += bytes;
+        sPool[i].listMade++;
         gDrawPoolRefillMade++;
         gDrawPoolRefillNs += gpu_now() - start;
         return;
@@ -424,11 +441,13 @@ static GsTex tex_create(uint32_t w, uint32_t h, int format, int levels) {
         if (sPool[pool].count > 0) {
             extern unsigned gDrawImgPooled; /* BT3_DRAW_LOG */
             gDrawPoolHits++;
+            sPool[pool].listHits++;
             gDrawImgPooled++;
             sPoolBytes -= (uint64_t)w * h * 4;
             return (GsTex)(uintptr_t)sPool[pool].spare[--sPool[pool].count];
         }
         gDrawPoolMisses++;
+        sPool[pool].listMisses++;
     }
 
     if (!SDL_GPUTextureSupportsFormat(sDev, kTexFormat[format & 3], SDL_GPU_TEXTURETYPE_2D, SDL_GPU_TEXTUREUSAGE_SAMPLER)) {
@@ -3155,11 +3174,22 @@ static void vk_frame_end(void) {
             extern unsigned gDrawPoolRefillBudget, gDrawPoolRefillMemory, gDrawPoolRefillFailed;
             extern uint64_t gDrawPoolRefillNs;
             if (gDrawLogged) {
+                int poolIndex;
                 fprintf(stderr, "draw-tex-pool: frame %u: requests %u eligible %u hits %u misses %u; excluded off %u format %u levels %u size %u dimensions %u table-full %u; refill calls %u made %u skipped disabled %u busy %u time-budget %u memory-cap %u failed %u; refill %.3f ms\n",
                         gGsFrame, gDrawPoolRequests, gDrawPoolEligible, gDrawPoolHits, gDrawPoolMisses,
                         gDrawPoolOff, gDrawPoolFormat, gDrawPoolLevels, gDrawPoolSize, gDrawPoolDimensions, gDrawPoolTableFull,
                         gDrawPoolRefillCalls, gDrawPoolRefillMade, gDrawPoolRefillDisabled, gDrawPoolRefillBusy,
                         gDrawPoolRefillBudget, gDrawPoolRefillMemory, gDrawPoolRefillFailed, (double)gDrawPoolRefillNs / 1e6);
+                for (poolIndex = 0; poolIndex < sPoolCount; poolIndex++) {
+                    if (sPool[poolIndex].listGs + sPool[poolIndex].listClut + sPool[poolIndex].listPack +
+                        sPool[poolIndex].listOther + sPool[poolIndex].listMade != 0) {
+                        fprintf(stderr, "draw-tex-pool-size: frame %u: %ux%u gs %u clut %u pack %u other %u hits %u misses %u made %u reserve %d/%d burst %d\n",
+                                gGsFrame, sPool[poolIndex].w, sPool[poolIndex].h, sPool[poolIndex].listGs,
+                                sPool[poolIndex].listClut, sPool[poolIndex].listPack, sPool[poolIndex].listOther,
+                                sPool[poolIndex].listHits, sPool[poolIndex].listMisses, sPool[poolIndex].listMade,
+                                sPool[poolIndex].count, sPool[poolIndex].want, sPool[poolIndex].burst);
+                    }
+                }
             }
         }
     }
