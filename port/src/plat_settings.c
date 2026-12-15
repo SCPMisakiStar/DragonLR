@@ -166,7 +166,3 @@ int Port_GameplayClassicControls(void) {
     return Port_GameplayModern() && Port_Setting("gameplay_controls", 1) == 0;
 }
 
-/* The Infinite World profile is kept separate from the existing classic and modern mappings. */
-int Port_GameplayInfiniteWorldControls(void) {
-    return Port_GameplayModern() && Port_Setting("gameplay_controls", 1) == 2;
-}
