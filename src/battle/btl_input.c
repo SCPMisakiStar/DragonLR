@@ -690,8 +690,8 @@ void BtlInput_BuildRecord(BtlInputChr *chr) {
                 f32 facing = BtlAct_GetFacingRelCam(chr);
                 f32 leftDelta = BtlUtil_WrapAngle(-1.57079632679f - facing);
                 s32 leftForward = fabsf(leftDelta) <= 1.57079632679f;
-                extern void Mods_InputRemap(int pad, unsigned rawHeld, int leftForward, unsigned *buttons, unsigned *prevButtons);
-                Mods_InputRemap(chr->pad, raw->rawHeld, leftForward, &buttons, &prevButtons);
+                extern void Mods_InputRemap(unsigned rawHeld, int leftForward, unsigned *buttons);
+                Mods_InputRemap(raw->rawHeld, leftForward, &buttons);
             }
 #endif
             stick[0] = raw->rawStickX;
