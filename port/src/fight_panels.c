@@ -66,6 +66,8 @@ extern int Port_FilePath(int ptid, int flid, const char *fname, char *out, int s
    HudPrompt_DrawNames gives BtlMenu_SetScript2; entry n of it is technique slot n, as BtlCtrl_GetTechPromptPad1's
    index), parsed as BtlText_FindEntry does but without its shared state (the menu's script pointer). */
 extern int BtlAct_GetCurrent(void GAME_PTR chr);
+extern int BtlSuper_GetId(void GAME_PTR chr, int slot);
+extern int BtlSkill_GetId(void GAME_PTR chr, int slot);
 extern int BtlInput_IsHeld(void GAME_PTR chr, unsigned mask);
 extern int BattleSide_IsCpu(int side); /* (a side's control word: 2 the computer; read only) */
 extern int Port_GameplayModern(void); /* plat_settings.c: optional modern gameplay mode */
@@ -139,6 +141,10 @@ static void entry_name(const uint16_t *p, int n, char *out, int size) {
 static FpState sState;           /* the copy the render thread reads */
 static volatile unsigned sSeq;   /* odd while it is written */
 static int sWritten;
+/* Read-only edge detection for the technique event; reset when a battle ends. */
+static int sTechniqueActive[2];
+static int sTechniqueId[2] = {-1, -1};
+static unsigned sTechniqueSeq[2];
 
 /* Which portrait each slot's path is for, so the files are looked up only when a member changes. */
 static int sPathKey[2][FP_MEMBERS];
@@ -174,6 +180,8 @@ static void read_side(FpState *st, int side) {
 
     memset(s, 0, sizeof(*s));
     s->next = -1;
+    s->techniqueId = -1;
+    s->techniqueSlot = -1;
     if (chr == NULL) {
         return;
     }
@@ -213,6 +221,21 @@ static void read_side(FpState *st, int side) {
         s->next = i;
     }
     s->action = BtlAct_GetCurrent(chr);
+    if (s->action >= 0x106 && s->action <= 0x13B) {
+        int slot = (s->action - 0x106) % 3 + 2;
+        int id = BtlSuper_GetId(chr, slot);
+        s->techniqueId = id;
+        s->techniqueSlot = slot;
+        if (!sTechniqueActive[side] || sTechniqueId[side] != id) {
+            sTechniqueSeq[side]++;
+        }
+        sTechniqueActive[side] = 1;
+        sTechniqueId[side] = id;
+    } else {
+        sTechniqueActive[side] = 0;
+        sTechniqueId[side] = -1;
+    }
+    s->techniqueSeq = sTechniqueSeq[side];
     s->cpu = BattleSide_IsCpu(side) != 0;
     s->chargeHeld = BtlInput_IsHeld(chr, BTLB_CHARGE) != 0;
     /* Preserve the existing techniques-panel trigger: modern gameplay uses L1 while locked on. */
@@ -226,6 +249,7 @@ static void read_side(FpState *st, int side) {
         for (i = 0; i < FP_MOVES; i++) {
             entry_name(names, i, s->moves[i].name, (int)sizeof(s->moves[i].name));
             s->moves[i].cost = s->moves[i].name[0] == '\0' ? 0 : i < 2 ? BtlSkill_GetBlastCost(chr, i) : BtlSuper_GetKiCost(chr, i);
+            s->moves[i].id = i < 2 ? BtlSkill_GetId(chr, i) : BtlSuper_GetId(chr, i);
         }
     }
     if (foe != NULL) {
@@ -288,6 +312,9 @@ void PortPanels_GameTick(void) {
     }
     if (!st.battle) {
         memset(sPathKey, 0, sizeof(sPathKey)); /* (a mod switched between fights is looked up again) */
+        memset(sTechniqueActive, 0, sizeof(sTechniqueActive));
+        sTechniqueId[0] = sTechniqueId[1] = -1;
+        sTechniqueSeq[0] = sTechniqueSeq[1] = 0;
         sFeed.timerSet = 0;
         sFeed.statMask[0] = sFeed.statMask[1] = 0;
         sFeed.hits[0] = sFeed.hits[1] = 0;
