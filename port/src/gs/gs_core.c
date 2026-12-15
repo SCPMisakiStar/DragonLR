@@ -41,6 +41,7 @@ typedef struct Target {
 
 GsState gGs;
 uint32_t gGsPageGen[512];
+uint64_t gGsPageHashCacheHits, gGsPageHashCacheMisses;
 unsigned gGsFbUploads; /* bit 0 / 1: pixels were uploaded into display buffer 0 / 0x70 since the back end last looked */
 unsigned gGsFrame;
 #define gs gGs
@@ -292,7 +293,13 @@ uint32_t Gs_PageHash(uint32_t page) {
 
     page &= 511;
     if (valid[page] && seen[page] == gGsPageGen[page]) {
+        extern int gDrawTexProfileActive;
+        if (gDrawTexProfileActive) { gGsPageHashCacheHits++; }
         return hash[page];
+    }
+    {
+        extern int gDrawTexProfileActive;
+        if (gDrawTexProfileActive) { gGsPageHashCacheMisses++; }
     }
     w = &sVram[page * 2048];
     {   /* four independent 64-bit lanes (the processor runs them side by side), folded at the end */
