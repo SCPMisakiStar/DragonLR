@@ -11,10 +11,12 @@
  *     }
  *
  * What a script can do is what this file gives it: read the fight (port/src/fight_panels.c, port/src/mods_game.c),
- * draw shapes and text over the picture (gs/mods_ui.cpp draws them), and change the pose of the camera that is
- * drawn. It cannot write the game's memory, draw the game's random numbers or reach a file: its Lua has no io, os,
- * package or debug library (gs/mods_lua.c). So mods change nothing of a fight: an online session stays in step with a
- * player who has none, and a replay plays the same. Blanks run again after a rollback are not given to the scripts.
+ * draw shapes and text over the picture (gs/mods_ui.cpp draws them), change the camera pose, and remap physical
+ * controller input onto the game's native battle actions. Input remapping is a narrow, declarative path; scripts
+ * cannot write arbitrary game memory, draw the game's random numbers or reach a file: Lua has no io, os, package
+ * or debug library (gs/mods_lua.c). Input bindings are evaluated by the native battle-input path, not by script
+ * callbacks, so they remain deterministic for a given sampled controller state. Blanks rolled back by netplay are
+ * still not delivered to script callbacks.
  *
  * A script that fails (an error, more than its share of time or memory) is stopped and the reason shown in the
  * settings window's Mods tab, where each mod is switched on and off and its settings are changed. Those are kept in
