@@ -299,7 +299,6 @@ bool ModernHud_Active(void) {
         // Only the actual fight may draw the native overlay or keep its animation state.
         sHud.wasOn = false;
         sHud.haveLast = false;
-        sFullSince[0] = sFullSince[1] = -1.0;
         return false;
     }
     return visible(sHud, sSt, ImGui::GetTime());
@@ -659,6 +658,7 @@ void ModernHud_Draw(void) {
     const int hudVisibility = Hud_GetModernVisibility();
     if (!Port_GameplayModern() || hudVisibility == 0 || gUiPresentW <= 0 || gUiPresentH <= 0 ||
         !PortPanels_Read(&sSt) || !sSt.battle || !sSt.gauges || sSt.mode == 7) {
+        sFullSince[0] = sFullSince[1] = -1.0;
         return;
     }
     // Use only the current fight snapshot. The original HUD does not retain combat elements in mode 7
