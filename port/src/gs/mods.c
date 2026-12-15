@@ -80,8 +80,6 @@ typedef struct ModsInputBinding {
     int set;
 } ModsInputBinding;
 static ModsInputBinding sInputBinding[MODS_MAX][MODS_INPUT_ACTIONS];
-static unsigned sInputPrevRaw[2];
-static int sInputPrevValid[2];
 
 enum {
     MODS_DIR_NONE, MODS_DIR_UP, MODS_DIR_DOWN, MODS_DIR_LEFT, MODS_DIR_RIGHT,
@@ -170,7 +168,7 @@ static unsigned input_action_value(int action, int leftForward) {
     return sInputActionMask[action];
 }
 
-static unsigned input_apply_bindings(int pad, unsigned raw, int leftForward, unsigned buttons) {
+static unsigned input_apply_bindings(unsigned raw, int leftForward, unsigned buttons) {
     int action, mod;
     for (action = 0; action < MODS_INPUT_ACTIONS; action++) {
         ModsInputBinding *binding = NULL;
@@ -188,16 +186,14 @@ static unsigned input_apply_bindings(int pad, unsigned raw, int leftForward, uns
             }
         }
     }
-    (void)pad;
     return buttons;
 }
 
-/* Called by the native battle-input sampler. It remaps both this frame and the previous frame,
-   so pressed/released edges and the game's combo counters remain coherent. */
-void Mods_InputRemap(int pad, unsigned rawHeld, int leftForward, unsigned *buttons, unsigned *prevButtons) {
-    unsigned previousRaw;
+/* Called by the native battle-input sampler. The previous record already contains last
+   frame's translated logical actions, so the game's normal edge detection stays authoritative. */
+void Mods_InputRemap(unsigned rawHeld, int leftForward, unsigned *buttons) {
     int any = 0, i, a;
-    if (pad < 0 || pad >= 2 || buttons == NULL || prevButtons == NULL) return;
+    if (buttons == NULL) return;
     Mods_Lock();
     for (i = 0; i < sCount && !any; i++) {
         if (sMod[i].L == NULL || sMod[i].dead || !sInfo[i].enabled) continue;
@@ -205,16 +201,7 @@ void Mods_InputRemap(int pad, unsigned rawHeld, int leftForward, unsigned *butto
             if (sInputBinding[i][a].set) { any = 1; break; }
         }
     }
-    if (!any) {
-        sInputPrevValid[pad] = 0;
-        Mods_Unlock();
-        return;
-    }
-    previousRaw = sInputPrevValid[pad] ? sInputPrevRaw[pad] : rawHeld;
-    *buttons = input_apply_bindings(pad, rawHeld, leftForward, *buttons);
-    *prevButtons = input_apply_bindings(pad, previousRaw, leftForward, *prevButtons);
-    sInputPrevRaw[pad] = rawHeld;
-    sInputPrevValid[pad] = 1;
+    if (any) *buttons = input_apply_bindings(rawHeld, leftForward, *buttons);
     Mods_Unlock();
 }
 
@@ -1759,8 +1746,6 @@ static void unload_all(void) {
     }
     memset(sMod, 0, sizeof(sMod));
     memset(sInputBinding, 0, sizeof(sInputBinding));
-    memset(sInputPrevRaw, 0, sizeof(sInputPrevRaw));
-    memset(sInputPrevValid, 0, sizeof(sInputPrevValid));
     sCount = 0;
 }
 
