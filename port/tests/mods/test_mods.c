@@ -201,6 +201,10 @@ int main(void) {
         expected = mapped;
         Mods_InputRemap(PAD_LEFT | PAD_DOWN | PAD_CIRCLE, 1, &mapped);
         CHECK(mapped == expected); /* disabling the mod restores native input */
+        {
+            int native = 1;
+            CHECK(!Mods_InputTestAction(PAD_LEFT | PAD_CIRCLE, 1, 108, &native) && native == 1);
+        }
         Mods_Lock();
         mod("input_test")->enabled = 1;
         Mods_Unlock();
