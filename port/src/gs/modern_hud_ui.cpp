@@ -536,8 +536,15 @@ static void draw_transform_selector(ImDrawList *dl, const FpState &state, float 
             transform_slot(dl, form, positions[slot], u, viewSide == 1);
         }
 
-        // Centro uniforme azul: sin letras ni indicaciones de botones inventadas.
-        dl->AddCircleFilled(ImVec2(cx, cy), 17.0f * u, IM_COL32(35, 125, 230, 255), 48);
+        // Centro azul ampliado un 50 %, con degradado vertical inspirado en los marcos de personajes.
+        const ImVec2 centerCircle(cx, cy);
+        const float centerRadius = 25.5f * u;
+        const int centerVtxStart = dl->VtxBuffer.Size;
+        dl->AddCircleFilled(centerCircle, centerRadius, IM_COL32(255, 255, 255, 255), 64);
+        ImGui::ShadeVertsLinearColorGradientKeepAlpha(dl, centerVtxStart, dl->VtxBuffer.Size,
+                                                       ImVec2(cx, cy - centerRadius), ImVec2(cx, cy + centerRadius),
+                                                       IM_COL32(115, 200, 255, 255), IM_COL32(15, 75, 175, 255));
+        dl->AddCircle(centerCircle, centerRadius, IM_COL32(155, 220, 255, 235), 64, 1.5f * u);
     }
 }
 static void draw_team_selector(ImDrawList *dl, const FpState &state, float x, float y, float w, float u, bool swap) {
