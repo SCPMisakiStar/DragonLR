@@ -78,7 +78,7 @@ bt3.input.bind("blast1", { button = "circle", direction = "forward" })
 The first argument names a native action:
 
 - `rush` / `rush_attack`, `blast` / `ki_blast`, `guard`, `dash`, `charge` / `ki_charge`,
-  `ascend`, `descend`, `lockon`.
+  `ascend`, `descend`, `lockon`, `r3`, `select`, `team_switch`.
 - `up`, `down`, `left`, `right`, `forward` / `move_forward`, `back` / `move_back`.
 - `right_stick_up`, `right_stick_down`, `right_stick_left`, `right_stick_right`.
 - Physical face-button flags: `circle`, `cross`, `triangle`, `square`.
@@ -290,7 +290,7 @@ That pose is the view's copy, which the game builds again from the fighter camer
 the fight does not read it back (`include/battle/btl_char_cam.h`: only `BtlCharApi_GetCamPose` reads the fighter
 camera's pose; movement goes by its yaw). So:
 
-- An online match stays in step whether one player, both or neither has mods, and with different ones.
+- Battle-input bindings are local control changes and are not designed to keep different players’ online control layouts in sync.
 - Replays play the same. Nothing is written to the saves.
 - Blanks that are run again after a rollback are not given to the scripts (no picture is made of them), and the
   camera hook is off in self-check runs (`BT3_SYNCTEST`), which compare the game's whole state.
