@@ -373,7 +373,7 @@ s32 BtlAct_CanTransform(BtlActJChr *chr, u32 index, s32 needBlast, s32 needAllow
         cost = 100000;
     }
     /* Every paid native route belongs to the regular transformation ladder: flat 3 Ki. */
-    if (BTL_VEGETA_SSJ4_REMASTER_ENABLED() && cost > 0) {
+    if (BTL_VEGETA_SSJ4_REMASTER_ENABLED() && BtlParam_CountSlots(chr) > 1 && cost > 0) {
         cost = 100000;
     }
     kind = BtlParam_GetSlotA4(chr, index);
@@ -530,7 +530,8 @@ s32 BtlAct_QueueTransform(BtlActJChr *chr, s32 index) {
     }
     if (BTL_VEGETA_SSJ4_REMASTER_ENABLED()) {
         /* Keep special synthetic routes at 5 Ki; all other paid form changes are ladder steps. */
-        if (!returnToSpecialBase && !syntheticFreezerFinal && !syntheticGohanUltimate && cost > 0) {
+        if (!returnToSpecialBase && !syntheticFreezerFinal && !syntheticGohanUltimate &&
+            BtlParam_CountSlots(chr) > 1 && cost > 0) {
             cost = 100000;
         }
         cost = BtlAct_GetTransformKiCost(cost);
