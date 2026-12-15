@@ -52,7 +52,7 @@ local function inspect_side(f, side, now)
                     break
                 end
             end
-            if found then
+            if found and found.name and found.name ~= "" then
                 start_banner(side, found, now, id)
             else
                 start_banner(side, {
