@@ -1007,11 +1007,8 @@ final class TouchControls extends View {
                 }
             }
         }
-        if (!controlsEnabled && style == STYLE_HYBRID) {
-            invalidate();
-            return true; // The plus button remains usable while the game controls are hidden.
-        }
         for (Control c : controls) {
+            if (!controlsEnabled && style == STYLE_HYBRID && c != menu) continue;
             if (c == toggle || !c.active) {
                 continue;
             }
