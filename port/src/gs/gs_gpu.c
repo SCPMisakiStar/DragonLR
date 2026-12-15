@@ -278,15 +278,14 @@ static const SDL_GPUTextureFormat kTexFormat[4] = {SDL_GPU_TEXTUREFORMAT_R8G8B8A
                                                    SDL_GPU_TEXTUREFORMAT_BC2_RGBA_UNORM, SDL_GPU_TEXTUREFORMAT_BC3_RGBA_UNORM};
 
 /* Makes a texture object; the levels' pixels come with tex_upload (the copy pass uploads them). 0 = unsupported. */
-/* Spare images, made ahead in genuinely quiet frames: a fight's first big effects asked for 100 and more new
-   textures in one frame. Only RGBA8, one level, power-of-two sizes up to 1024: 32 of each size up to 256 x 256;
-   larger sizes follow their observed burst, capped at 32. 96 MB total. Refill only after a list under 6 ms, at most
-   one image per frame and a 1 ms scheduling budget. One SDL texture creation can itself exceed that budget, so
-   never create a batch in one frame. An image let go is not taken back (the graphics chip may still read it).
-   BT3_TEX_POOL=0: none. */
+/* Spare images, made ahead in genuinely quiet frames. The target reservation follows a smoothed per-list
+   request rate for each size (four lists of demand plus a small safety margin), rather than reserving 32 for every
+   small size. 32 per size maximum; 96 MB total. Refill only after a list under 6 ms, at most one image per frame
+   and a 1 ms scheduling budget. One SDL texture creation can itself exceed that budget. An image let go is not
+   taken back (the graphics chip may still read it). BT3_TEX_POOL=0: none. */
 #define POOL_SIZES 24
 #define POOL_MAX 32
-static struct { uint32_t w, h; SDL_GPUTexture *spare[POOL_MAX]; int count, want, burst; unsigned frame;
+static struct { uint32_t w, h; SDL_GPUTexture *spare[POOL_MAX]; int count, want; unsigned demandQ8;
     unsigned listGs, listClut, listPack, listOther, listHits, listMisses, listMade; } sPool[POOL_SIZES];
 static int sPoolCount, sPoolOn = -1;
 static unsigned sPoolNext;
@@ -320,9 +319,8 @@ static SDL_GPUTexture *image_make(uint32_t w, uint32_t h, int format, int levels
     return SDL_CreateGPUTexture(sDev, &ci);
 }
 
-/* The pool of w x h (asked for now: counted in its burst), or -1 for a texture of another kind. */
+/* The pool of w x h, or -1 for a texture of another kind. */
 static int pool_find(uint32_t w, uint32_t h, int format, int levels) {
-    extern unsigned gGsFrame;
     extern unsigned gDrawPoolCreateKind;
     int i;
     if (sPoolOn < 0) {
@@ -367,15 +365,6 @@ static int pool_find(uint32_t w, uint32_t h, int format, int levels) {
     case 3: sPool[i].listOther++; break;
     default: sPool[i].listGs++; break;
     }
-    if (sPool[i].frame != gGsFrame) {
-        sPool[i].frame = gGsFrame;
-        sPool[i].burst = 0;
-    }
-    if (w * h <= 65536) { /* (up to 256 x 256: 32 of them are 8 MB at most) */
-        sPool[i].want = POOL_MAX;
-    } else if (++sPool[i].burst + 4 > sPool[i].want) {
-        sPool[i].want = sPool[i].burst + 4 < POOL_MAX ? sPool[i].burst + 4 : POOL_MAX;
-    }
     return i;
 }
 
@@ -387,6 +376,21 @@ static void pool_refill(uint64_t drawn) {
         if (sPoolOn == 0) { gDrawPoolRefillDisabled++; }
         gDrawPoolRefillNs += gpu_now() - start;
         return;
+    }
+    /* Update each size's demand estimate even on busy lists: otherwise the pool would learn only from
+       the rare quiet frames. Q8 EMA (1/8 new sample); reserve about four lists of smoothed demand plus two
+       spare images, clamped to the per-size limit. This adapts to real use without filling cold sizes to 32. */
+    for (n = 0; n < sPoolCount; n++) {
+        unsigned requests = sPool[n].listGs + sPool[n].listClut + sPool[n].listPack + sPool[n].listOther;
+        unsigned target;
+        if (requests > POOL_MAX) requests = POOL_MAX;
+        sPool[n].demandQ8 = (sPool[n].demandQ8 * 7u + requests * 256u) / 8u;
+        if (sPool[n].demandQ8 == 0) {
+            sPool[n].want = 0;
+        } else {
+            target = (sPool[n].demandQ8 * 4u + 255u) / 256u + 2u;
+            sPool[n].want = target > POOL_MAX ? POOL_MAX : (int)target;
+        }
     }
     /* Do not spend CPU time preparing textures on a frame that already used its quiet-time allowance. */
     if (drawn > 6000000ull) {
@@ -3183,11 +3187,11 @@ static void vk_frame_end(void) {
                 for (poolIndex = 0; poolIndex < sPoolCount; poolIndex++) {
                     if (sPool[poolIndex].listGs + sPool[poolIndex].listClut + sPool[poolIndex].listPack +
                         sPool[poolIndex].listOther + sPool[poolIndex].listMade != 0) {
-                        fprintf(stderr, "draw-tex-pool-size: frame %u: %ux%u gs %u clut %u pack %u other %u hits %u misses %u made %u reserve %d/%d burst %d\n",
+                        fprintf(stderr, "draw-tex-pool-size: frame %u: %ux%u gs %u clut %u pack %u other %u hits %u misses %u made %u reserve %d/%d demand %u/256\n",
                                 gGsFrame, sPool[poolIndex].w, sPool[poolIndex].h, sPool[poolIndex].listGs,
                                 sPool[poolIndex].listClut, sPool[poolIndex].listPack, sPool[poolIndex].listOther,
                                 sPool[poolIndex].listHits, sPool[poolIndex].listMisses, sPool[poolIndex].listMade,
-                                sPool[poolIndex].count, sPool[poolIndex].want, sPool[poolIndex].burst);
+                                sPool[poolIndex].count, sPool[poolIndex].want, sPool[poolIndex].demandQ8);
                     }
                 }
             }
