@@ -2,7 +2,6 @@
 #include "battle/battle.h"
 #include "battle/battle_setup.h"
 #include "battle/btl_char_mgr.h"
-#include "battle/btl_input.h"
 #define BTLB_CHARGE 0x00000200
 #include "battle/btl_tech_b.h"
 #include "battle/btl_scene.h"
@@ -1147,7 +1146,7 @@ void BtlChar_BeginFrame(BtlMgrChr *chr) {
      * 1,800 Ki per second. Skip CPU-injected fighters and non-fight phases.
      */
     if (Port_GameplayInfiniteWorldControls() && !chr->injectOn &&
-        BtlSeq_GetState() == 3 && (BtlInput_Get((BtlInputChr *)chr)->rawHeld & PAD_L2)) {
+        BtlSeq_GetState() == 3 && (*(u32 *)((u8 *)chr + 0x570) & PAD_L2)) {
         BtlMember_DrainKi(chr, 30);
     }
 #endif
