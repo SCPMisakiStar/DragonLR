@@ -16,6 +16,11 @@ import android.media.MediaFormat;
 import android.net.Uri;
 import android.provider.DocumentsContract;
 import android.graphics.Color;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.LinearGradient;
+import android.graphics.Shader;
 import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -69,9 +74,13 @@ public class LauncherActivity extends Activity {
     private static native boolean nativeExtractionRunning();
     private static native void nativeJoinExtraction();
 
-    private static final int NORMAL_COLOR = Color.WHITE;
-    private static final int HIGHLIGHT_COLOR = Color.rgb(255, 207, 80);
-    private static final int DISABLED_COLOR = Color.rgb(195, 195, 195);
+    // BT3 parchment-and-teal launcher palette.
+    private static final int NORMAL_COLOR = Color.rgb(242, 230, 195);
+    private static final int HIGHLIGHT_COLOR = Color.rgb(255, 218, 126);
+    private static final int DISABLED_COLOR = Color.rgb(145, 151, 139);
+    private static final int PANEL_INK = Color.rgb(20, 43, 48);
+    private static final int PANEL_TEAL = Color.rgb(23, 76, 83);
+    private static final int PANEL_GOLD = Color.rgb(190, 151, 79);
     private static final long TRANSITION_OUT_DURATION = 220;
     private static final long TRANSITION_IN_DURATION = 260;
 
@@ -126,17 +135,52 @@ public class LauncherActivity extends Activity {
         option.setTypeface(launcherTypeface);
         option.setLetterSpacing(0.035f);
         option.setGravity(Gravity.CENTER_VERTICAL);
-        option.setPadding(dp(2), dp(6), dp(12), dp(6));
+        option.setPadding(dp(12), dp(6), dp(14), dp(6));
         option.setBackgroundColor(Color.TRANSPARENT);
         option.setMinHeight(dp(40));
+        option.setShadowLayer(dp(1), 0, dp(1), Color.argb(100, 0, 0, 0));
         option.setFocusable(true);
         option.setClickable(false);
         return option;
     }
 
+    private Drawable menuPanelBackground() {
+        GradientDrawable panel = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[] { Color.rgb(29, 91, 98), Color.rgb(13, 52, 62), Color.rgb(20, 62, 67) });
+        panel.setCornerRadius(dp(5));
+        panel.setStroke(dp(2), PANEL_GOLD);
+        return panel;
+    }
+
+    private TextView createLauncherWordmark(String text, int size, int color) {
+        TextView label = new TextView(this);
+        label.setText(text);
+        label.setTextColor(color);
+        label.setTextSize(size);
+        label.setTypeface(launcherTypeface);
+        label.setLetterSpacing(0.055f);
+        label.setShadowLayer(dp(2), dp(1), dp(2), Color.rgb(65, 43, 25));
+        return label;
+    }
+
     private FrameLayout createMenuRoot(boolean showBack) {
         FrameLayout frame = new FrameLayout(this);
-        frame.setBackgroundColor(Color.BLACK);
+        frame.setBackgroundColor(Color.rgb(215, 190, 143));
+
+        // Painted, self-contained scenery keeps the launcher lightweight and offline.
+        frame.addView(new LauncherBackdropView(), new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        int screenWidth = getResources().getDisplayMetrics().widthPixels;
+        int panelWidth = Math.min((int) (screenWidth * 0.53f), dp(650));
+        FrameLayout panel = new FrameLayout(this);
+        panel.setBackground(menuPanelBackground());
+        panel.setElevation(dp(7));
+        FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(
+                panelWidth, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.START | Gravity.TOP);
+        panelParams.setMargins(dp(22), dp(86), 0, dp(18));
+        frame.addView(panel, panelParams);
 
         ScrollView menuScroll = new ScrollView(this);
         menuScroll.setFillViewport(false);
@@ -148,26 +192,39 @@ public class LauncherActivity extends Activity {
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 Gravity.START | Gravity.TOP);
-        frame.addView(menuScroll, scrollParams);
+        panel.addView(menuScroll, scrollParams);
 
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
         column.setGravity(Gravity.TOP);
-        column.setPadding(dp(38), dp(96), dp(20), dp(28));
+        column.setPadding(dp(28), dp(25), dp(20), dp(24));
         menuScroll.addView(column, new ScrollView.LayoutParams(
                 ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
         currentMenuColumn = column;
 
+        // BT3 identity stays visible on every menu level; navigation and grouping are untouched.
+        LinearLayout wordmark = new LinearLayout(this);
+        wordmark.setOrientation(LinearLayout.VERTICAL);
+        wordmark.setPadding(dp(30), dp(13), dp(12), dp(8));
+        wordmark.addView(createLauncherWordmark("DRAGON BALL Z", 19, Color.rgb(255, 239, 196)));
+        wordmark.addView(createLauncherWordmark("BUDOKAI TENKAICHI 3", 13, Color.rgb(255, 211, 126)));
+        FrameLayout.LayoutParams logoParams = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.START);
+        logoParams.leftMargin = dp(14);
+        logoParams.topMargin = dp(7);
+        frame.addView(wordmark, logoParams);
+
         if (showBack) {
             TextView back = new TextView(this);
             back.setText("‹  VOLVER");
-            back.setTextColor(Color.WHITE);
-            back.setTextSize(13);
+            back.setTextColor(Color.rgb(255, 229, 174));
+            back.setTextSize(12);
             back.setTypeface(launcherTypeface);
-            back.setLetterSpacing(0.025f);
+            back.setLetterSpacing(0.035f);
             back.setGravity(Gravity.CENTER);
             back.setPadding(dp(10), dp(5), dp(14), dp(5));
-            back.setMinHeight(dp(38));
+            back.setMinHeight(dp(36));
             back.setBackgroundColor(Color.TRANSPARENT);
             back.setClickable(true);
             back.setFocusable(true);
@@ -176,11 +233,126 @@ public class LauncherActivity extends Activity {
                     FrameLayout.LayoutParams.WRAP_CONTENT,
                     FrameLayout.LayoutParams.WRAP_CONTENT,
                     Gravity.TOP | Gravity.START);
-            backParams.leftMargin = dp(12);
-            backParams.topMargin = dp(8);
+            backParams.leftMargin = dp(16);
+            backParams.topMargin = dp(5);
             frame.addView(back, backParams);
         }
         return frame;
+    }
+
+    /**
+     * Original vector scenery inspired by the reference composition. It intentionally
+     * avoids external artwork while preserving the parchment, mountain and fighter
+     * silhouette layout on every existing launcher screen.
+     */
+    private final class LauncherBackdropView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        LauncherBackdropView() {
+            super(LauncherActivity.this);
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+        }
+
+        private void fill(Canvas canvas, int color) {
+            paint.setShader(null);
+            paint.setColor(color);
+            paint.setStyle(Paint.Style.FILL);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w = getWidth();
+            float h = getHeight();
+            if (w <= 0 || h <= 0) return;
+
+            paint.setShader(new LinearGradient(0, 0, w, h,
+                    new int[] { Color.rgb(235, 218, 178), Color.rgb(198, 166, 116),
+                            Color.rgb(225, 204, 160) }, null, Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, w, h, paint);
+            paint.setShader(null);
+
+            // Soft sun and paper rings.
+            fill(canvas, Color.argb(48, 255, 246, 213));
+            canvas.drawCircle(w * 0.77f, h * 0.34f, h * 0.27f, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(1));
+            paint.setColor(Color.argb(55, 116, 83, 47));
+            canvas.drawCircle(w * 0.77f, h * 0.34f, h * 0.30f, paint);
+            canvas.drawCircle(w * 0.77f, h * 0.34f, h * 0.33f, paint);
+            paint.setStyle(Paint.Style.FILL);
+
+            // Layered distant mountains.
+            Path ridge = new Path();
+            ridge.moveTo(0, h * 0.70f);
+            ridge.lineTo(w * 0.17f, h * 0.48f);
+            ridge.lineTo(w * 0.29f, h * 0.64f);
+            ridge.lineTo(w * 0.46f, h * 0.40f);
+            ridge.lineTo(w * 0.61f, h * 0.65f);
+            ridge.lineTo(w * 0.77f, h * 0.47f);
+            ridge.lineTo(w, h * 0.67f);
+            ridge.lineTo(w, h);
+            ridge.lineTo(0, h);
+            ridge.close();
+            fill(canvas, Color.rgb(160, 137, 99));
+            canvas.drawPath(ridge, paint);
+
+            Path foreground = new Path();
+            foreground.moveTo(0, h * 0.82f);
+            foreground.lineTo(w * 0.22f, h * 0.67f);
+            foreground.lineTo(w * 0.39f, h * 0.78f);
+            foreground.lineTo(w * 0.62f, h * 0.60f);
+            foreground.lineTo(w * 0.79f, h * 0.77f);
+            foreground.lineTo(w, h * 0.59f);
+            foreground.lineTo(w, h);
+            foreground.lineTo(0, h);
+            foreground.close();
+            fill(canvas, Color.rgb(119, 105, 77));
+            canvas.drawPath(foreground, paint);
+
+            // A stylized martial-artist silhouette on the open right side.
+            canvas.save();
+            canvas.translate(w * 0.73f, h * 0.10f);
+            canvas.scale(Math.min(w / 900f, h / 430f), Math.min(w / 900f, h / 430f));
+            fill(canvas, Color.rgb(69, 57, 49));
+            Path hair = new Path();
+            hair.moveTo(92, 128); hair.lineTo(61, 65); hair.lineTo(99, 91);
+            hair.lineTo(91, 28); hair.lineTo(128, 78); hair.lineTo(151, 8);
+            hair.lineTo(163, 75); hair.lineTo(207, 30); hair.lineTo(188, 98);
+            hair.lineTo(225, 76); hair.lineTo(197, 137); hair.close();
+            canvas.drawPath(hair, paint);
+            canvas.drawOval(102, 91, 196, 190, paint);
+            Path body = new Path();
+            body.moveTo(104, 177); body.cubicTo(57, 198, 31, 253, 20, 347);
+            body.lineTo(12, 430); body.lineTo(250, 430); body.lineTo(232, 324);
+            body.cubicTo(225, 245, 211, 197, 185, 177); body.close();
+            canvas.drawPath(body, paint);
+            Path gi = new Path();
+            gi.moveTo(111, 185); gi.lineTo(151, 244); gi.lineTo(188, 184);
+            gi.lineTo(215, 430); gi.lineTo(81, 430); gi.close();
+            fill(canvas, Color.rgb(132, 65, 43));
+            canvas.drawPath(gi, paint);
+            fill(canvas, Color.rgb(222, 190, 126));
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(7);
+            canvas.drawLine(151, 244, 151, 425, paint);
+            canvas.drawLine(82, 302, 215, 302, paint);
+            paint.setStyle(Paint.Style.FILL);
+            canvas.restore();
+
+            // Fine parchment grain and vignette.
+            paint.setColor(Color.argb(18, 75, 53, 32));
+            paint.setStrokeWidth(1);
+            for (int i = 0; i < 34; i++) {
+                float y = (h / 34f) * i;
+                canvas.drawLine(w * 0.55f, y, w, y + dp(2), paint);
+            }
+            paint.setShader(new LinearGradient(0, 0, 0, h,
+                    Color.argb(0, 35, 25, 18), Color.argb(54, 35, 25, 18),
+                    Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, w, h, paint);
+            paint.setShader(null);
+        }
     }
 
     private void addMenuOption(LinearLayout column, String label, boolean enabled) {
