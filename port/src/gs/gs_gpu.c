@@ -1890,9 +1890,12 @@ static void vk_frame_end(void) {
         previousFrameNs = now;
     }
     if (apiLog < 0) {
-        /* Per-call API timing is diagnostic: leave it off in normal Android play to avoid
-           a counter/branch on every Vulkan binding and draw; BT3_GPU_API_LOG=1 enables it. */
-        apiLog = getenv("BT3_GPU_API_LOG") != NULL && atoi(getenv("BT3_GPU_API_LOG")) != 0;
+        /* Per-call API timing is diagnostic: leave it off in normal Android play.
+           BT3_GPU_API_LOG=1 enables it explicitly; BT3_DRAW_LOG also enables it for a unified
+           slow-frame report, sampling one in 64 calls. */
+        const char *apiEnv = getenv("BT3_GPU_API_LOG");
+        const char *drawEnv = getenv("BT3_DRAW_LOG");
+        apiLog = (apiEnv != NULL && atoi(apiEnv) != 0) || (drawEnv != NULL && atoi(drawEnv) > 0);
     }
 #define BT3_API_CALL(slot, ...) do { \
         if (apiLog) { \
@@ -3047,7 +3050,7 @@ static void vk_frame_end(void) {
                         (unsigned)(gDrawUpBytes / 1024));
                 fprintf(stderr, "draw-vu: frame %u: VU0 draw_state %.2f ms (of VU programs %.2f ms); %u state calls, %u merged, %u strip merge candidates, %u same-state/different-uniform; %u total draws, %u indices, %u uniform blocks\n",
                         gGsFrame, (double)gDrawVuStateNs / 1e6, (double)gDrawVuNs / 1e6, gDrawVuStateCalls, gDrawVuStateSame, gDrawVuStripMergeCandidates, gDrawVuSameStateDifferentUniform, gsDrawCount, gsVuIdxCount, gsVuUniCount);
-                fprintf(stderr, "draw-vu-prep: frame %u: VU0 uniform %.2f ms, geometry/index %.2f ms, record/merge %.2f ms (state %.2f ms; diagnostic timers)\\n",
+                fprintf(stderr, "draw-vu-prep: frame %u: VU0 uniform %.2f ms, geometry/index %.2f ms, record/merge %.2f ms (state %.2f ms; diagnostic timers)\n",
                         gGsFrame, (double)gDrawVuUniformNs / 1e6, (double)gDrawVuIndexNs / 1e6,
                         (double)gDrawVuRecordNs / 1e6, (double)gDrawVuStateNs / 1e6);
                 fprintf(stderr, "draw-vu4: frame %u: %u strips, %u merged, %llu triangle-list indices avoided\n",
