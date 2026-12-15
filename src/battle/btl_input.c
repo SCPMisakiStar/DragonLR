@@ -367,6 +367,58 @@ u32 BtlInput_BuildCommands(BtlInputChr *chr, u32 held, u32 prev) {
         prev &= ~panelButtons;
     }
 
+#ifdef PORT
+    /*
+     * Infinite World directional Energy input.
+     *
+     * The 2D camera keeps the fighters on a side-on plane. Resolve left/right
+     * against the fighter's facing relative to that camera, rather than
+     * treating screen-left as universally forward.
+     *
+     * Circle alone remains the ordinary Energy / Ki Blast input. Circle with
+     * a direction is translated to the game's existing technique command
+     * channels (108..110 and 113); the direction is consumed here so the
+     * same chord cannot also start a flight/ground movement action.
+     */
+    if (!chr->injectOn && Port_GameplayInfiniteWorldControls() && (held & BTLB_CIRCLE)) {
+        u32 dir = held & BTLB_DIR_MASK;
+        s32 prevCircle = (prev & BTLB_CIRCLE) != 0;
+        s32 prevDir = (prev & BTLB_DIR_MASK) != 0;
+
+        held &= ~(BTLB_GUARD | BTLB_BLAST);
+        prev &= ~(BTLB_GUARD | BTLB_BLAST);
+
+        if (dir != 0) {
+            f32 facing = BtlAct_GetFacingRelCam(chr);
+            held &= ~BTLB_DIR_MASK;
+            prev &= ~BTLB_DIR_MASK;
+
+            if (dir & BTLB_UP) {
+                cmd |= BTLC_CHARGE_BLAST_U;
+            } else if (dir & BTLB_DOWN) {
+                cmd |= BTLC_CHARGE_BLAST_D;
+            } else {
+                f32 leftDelta = BtlUtil_WrapAngle(-1.57079632679f - facing);
+                f32 rightDelta = BtlUtil_WrapAngle(1.57079632679f - facing);
+                s32 leftForward = fabsf(leftDelta) <= 1.57079632679f;
+                s32 rightForward = fabsf(rightDelta) <= 1.57079632679f;
+                s32 forward = (dir & BTLB_LEFT) ? leftForward : rightForward;
+
+                if (forward) {
+                    cmd |= BTLC_CHARGE_BLAST;
+                } else {
+                    cmd |= BTLC_CHARGE_GUARD;
+                }
+            }
+        } else {
+            held |= BTLB_BLAST;
+            if (prevCircle && !prevDir) {
+                prev |= BTLB_BLAST;
+            }
+        }
+    }
+#endif
+
     pressed = held & ~prev;
     released = ~held & prev;
 
