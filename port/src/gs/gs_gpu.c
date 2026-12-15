@@ -3010,6 +3010,7 @@ static void vk_frame_end(void) {
         extern unsigned gDrawNewTex, gDrawImgMade, gDrawImgFreed, gDrawImgPooled, gGsFrame;
         extern int gDrawTexProfileActive;
         extern uint64_t gDrawTexPageHashNs, gDrawTexClutHashNs, gDrawTexBucketNs, gDrawTexBuildNs;
+        extern uint64_t gDrawTexDecodeNs, gDrawTexCreateNs, gDrawTexUploadNs;
         extern uint64_t gGsPageHashCacheHits, gGsPageHashCacheMisses;
         extern unsigned gDrawTexPageHashCalls, gDrawTexPageHashPages, gDrawTexPageFastHits;
         extern unsigned gDrawTexClutHits, gDrawTexClutMisses, gDrawTexClutCollisions;
@@ -3049,7 +3050,7 @@ static void vk_frame_end(void) {
                         gGsFrame, (double)gDrawXferNs / 1e6, (double)gDrawXferMaxNs / 1e6,
                         gDrawXferMaxBytes, gDrawXferMaxPsm, gDrawXferMaxW, gDrawXferMaxH);
                 if (gDrawTexProfileActive) {
-                    fprintf(stderr, "draw-tex-profile: frame %u sampled 1/30: page-hash %.3f ms (%u calls, %u pages; page-cache %llu hits/%llu misses; last-texture fast hits %u), CLUT %.3f ms (%u hits, %u misses, %u memo collisions), bucket %.3f ms (%u lookups, %u hits, %u misses, %u probes, max %u), build/decode/create/upload %.3f ms (%u new textures)\n",
+                    fprintf(stderr, "draw-tex-profile: frame %u sampled 1/30: page-hash %.3f ms (%u calls, %u pages; page-cache %llu hits/%llu misses; last-texture fast hits %u), CLUT %.3f ms (%u hits, %u misses, %u memo collisions), bucket %.3f ms (%u lookups, %u hits, %u misses, %u probes, max %u), build total %.3f ms; decode %.3f, GPU create %.3f, upload %.3f ms (%u new textures)\n",
                             gGsFrame, (double)gDrawTexPageHashNs / 1e6,
                             gDrawTexPageHashCalls, gDrawTexPageHashPages,
                             (unsigned long long)gGsPageHashCacheHits, (unsigned long long)gGsPageHashCacheMisses,
@@ -3058,7 +3059,8 @@ static void vk_frame_end(void) {
                             gDrawTexClutCollisions,
                             (double)gDrawTexBucketNs / 1e6, gDrawTexBucketLookups, gDrawTexBucketHits,
                             gDrawTexBucketMisses, gDrawTexBucketProbes, gDrawTexBucketMaxProbes,
-                            (double)gDrawTexBuildNs / 1e6, gDrawNewTex);
+                            (double)gDrawTexBuildNs / 1e6, (double)gDrawTexDecodeNs / 1e6,
+                            (double)gDrawTexCreateNs / 1e6, (double)gDrawTexUploadNs / 1e6, gDrawNewTex);
                 }
                 fprintf(stderr, "draw-vu: frame %u: VU0 draw_state %.2f ms (of VU programs %.2f ms); %u state calls, %u merged, %u strip merge candidates, %u same-state/different-uniform; %u total draws, %u indices, %u uniform blocks\n",
                         gGsFrame, (double)gDrawVuStateNs / 1e6, (double)gDrawVuNs / 1e6, gDrawVuStateCalls, gDrawVuStateSame, gDrawVuStripMergeCandidates, gDrawVuSameStateDifferentUniform, gsDrawCount, gsVuIdxCount, gsVuUniCount);
