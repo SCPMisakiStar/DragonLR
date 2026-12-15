@@ -349,11 +349,11 @@ static void read_side(FpState *st, int side) {
             memcpy(o->path, sPath[side][i], FP_PATH);
         }
     }
-    /* Show the switch selector only when another living team member can enter. */
+    /* Show the switch selector when another team member exists, even if defeated. */
     {
         int hasReserve = 0;
         for (i = 0; i < s->count; i++) {
-            if (i != s->active && s->m[i].present && s->m[i].hp > 0) {
+            if (i != s->active && s->m[i].present) {
                 hasReserve = 1;
                 break;
             }

@@ -723,7 +723,7 @@ static void BtlInput_HandleClassicTeamSelector(BtlInputChr *chr, u32 rawHeld, u3
         s32 hasReserve = 0;
         for (i = 0; i < member->memberCount && i < BTL_MEMBER_SLOTS; i++) {
             BtlMember *candidate = &member->members[i];
-            if (i != member->active && candidate->present && candidate->gauge.health > 0) {
+            if (i != member->active && candidate->present) {
                 hasReserve = 1;
                 break;
             }
@@ -779,7 +779,7 @@ static void BtlInput_HandleModernTeamSelector(BtlInputChr *chr, u32 rawHeld, u32
         s32 hasReserve = 0;
         for (i = 0; i < member->memberCount && i < BTL_MEMBER_SLOTS; i++) {
             BtlMember *candidate = &member->members[i];
-            if (i != member->active && candidate->present && candidate->gauge.health > 0) {
+            if (i != member->active && candidate->present) {
                 hasReserve = 1;
                 break;
             }
