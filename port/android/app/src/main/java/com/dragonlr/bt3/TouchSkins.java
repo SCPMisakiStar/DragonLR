@@ -91,9 +91,9 @@ final class TouchSkins {
         if(c.stick){
             Bitmap base=assets.get("joystick_base"),knob=assets.get("joystick_knob");
             if(base==null||knob==null)return false;
-            drawBitmap(base,c.x,c.y,c.r*2.20f,c.r*2.20f);
+            drawBitmap(base,c.x,c.y,c.r*2.58f,c.r*2.58f);
             float travel=c.r*0.52f;
-            drawBitmap(knob,c.x+c.kx*travel,c.y+c.ky*travel,c.r*0.68f,c.r*0.68f);
+            drawBitmap(knob,c.x+c.kx*travel,c.y+c.ky*travel+c.r*0.05f,c.r*0.80f,c.r*0.80f);
             return true;
         }
         String name=null;
@@ -105,8 +105,8 @@ final class TouchSkins {
         else if(c.button==11)name="dpad_up"; else if(c.button==12)name="dpad_down";
         else if(c.button==13)name="dpad_left"; else if(c.button==14)name="dpad_right";
         Bitmap bitmap=name==null?null:assets.get(name); if(bitmap==null)return false;
-        // A modest visual enlargement restores the intended Gold Shock button presence.
-        float width=c.r*2.24f,height=c.r*2.24f;
+        // Enlarged Gold Shock artwork while leaving touch targets and saved layout coordinates unchanged.
+        float width=c.r*2.65f,height=c.r*2.65f;
         if(name.equals("select")||name.equals("start")||name.equals("l1")||name.equals("l2")||name.equals("r1")||name.equals("r2")){
             float ratio=bitmap.getWidth()/(float)Math.max(1,bitmap.getHeight());
             if(ratio>=1f)height=width/ratio;else width=height*ratio;
