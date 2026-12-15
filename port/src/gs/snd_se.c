@@ -87,6 +87,7 @@ static Bank sBanks[8];
 static Voice sVoices[VOICES];
 static SDL_AudioStream *sStream;
 static int sMono, sTried;
+static float sGameGain = 1.0f;
 
 extern SDL_AudioDeviceID Port_AudioDevice(void); /* snd_adx.c */
 
@@ -221,7 +222,7 @@ static void SDLCALL mix(void *user, SDL_AudioStream *stream, int additional, int
             }
         }
         for (i = 0; i < n * 2; i++) {
-            float s = acc[i];
+            float s = acc[i] * sGameGain;
             out[i] = (int16_t)(s > 32767.0f ? 32767.0f : s < -32768.0f ? -32768.0f : s);
         }
         SDL_PutAudioStreamData(stream, out, n * 4);
@@ -251,6 +252,14 @@ static int stream_ready(void) {
         }
     }
     return sStream != NULL;
+}
+
+void PortSe_SetGameGain(float gain) {
+    if (gain < 0.0f) gain = 0.0f;
+    if (gain > 1.0f) gain = 1.0f;
+    if (sStream != NULL) SDL_LockAudioStream(sStream);
+    sGameGain = gain;
+    if (sStream != NULL) SDL_UnlockAudioStream(sStream);
 }
 
 static int slot_of(int mask) {
