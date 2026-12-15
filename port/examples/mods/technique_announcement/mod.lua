@@ -36,29 +36,31 @@ local function inspect_side(f, side, now)
     if not f then return end
     local s = state.sides[side]
     if s.seq == nil then
-        s.seq = f.technique_seq or 0
+        s.seq = f.move_seq or 0
         return
     end
-
-    local seq = f.technique_seq or s.seq
+    local seq = f.move_seq or s.seq
     if seq ~= s.seq then
         s.seq = seq
-        local id = f.technique_id or -1
+        local id, kind = f.move_id or -1, f.move_kind or -1
         if id >= 0 then
-            local found
-            for _, move in ipairs(f.moves or {}) do
-                if move.kind ~= "skill" and move.id == id then
-                    found = move
-                    break
-                end
-            end
-            if found and found.name and found.name ~= "" then
-                start_banner(side, found, now, id)
-            else
+            if kind == 3 then
                 start_banner(side, {
-                    name = "TÉCNICA #" .. tostring(id),
-                    kind = (f.technique_slot == 4 and "ultimate") or "special",
+                    name = (f.form_name and f.form_name ~= "" and f.form_name) or ("FORMA #" .. tostring(id)),
+                    kind = "transformation",
                 }, now, id)
+            else
+                local found
+                for _, move in ipairs(f.moves or {}) do
+                    if move.id == id then found = move; break end
+                end
+                if found and found.name and found.name ~= "" then
+                    start_banner(side, found, now, id)
+                else
+                    local label = kind == 0 and "HABILIDAD #" or "TÉCNICA #"
+                    start_banner(side, { name = label .. tostring(id),
+                        kind = kind == 0 and "skill" or (kind == 2 and "ultimate" or "special") }, now, id)
+                end
             end
         end
     end
@@ -125,7 +127,8 @@ local function draw_banner(hud, b, now)
         hud.fill(x + 10, y + h - 4, w - 20, 3, edge)
     end
 
-    local label = b.kind == "ultimate" and "TÉCNICA DEFINITIVA" or
+    local label = b.kind == "transformation" and "TRANSFORMACIÓN" or
+                  b.kind == "ultimate" and "TÉCNICA DEFINITIVA" or
                   b.kind == "special" and "TÉCNICA ESPECIAL" or "HABILIDAD"
     local prefix = b.side == 1 and "JUGADOR 1" or "JUGADOR 2"
     hud.text(tx, y + 10, prefix .. "  /  " .. label, sub, 12, align,
@@ -136,8 +139,8 @@ local function draw_banner(hud, b, now)
 end
 
 return {
-    name = "Anuncio personalizado de técnicas",
-    version = "1.0",
+    name = "Anuncios de técnicas y transformaciones",
+    version = "1.1",
     author = "Demo DragonLR",
     description = "Sustituye visualmente el nombre nativo por un anuncio configurable con animación.",
     settings = {
