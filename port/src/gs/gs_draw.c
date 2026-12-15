@@ -746,6 +746,7 @@ void GsGpu_ListStart(void) {
     gDrawTexProfileActive = (gGsFrame % 30u) == 0;
     gDrawTexPageHashNs = gDrawTexClutHashNs = gDrawTexBucketNs = gDrawTexBuildNs = 0;
     gDrawTexPageHashCalls = gDrawTexPageHashPages = gDrawTexPageFastHits = 0;
+    { extern uint64_t gGsPageHashCacheHits, gGsPageHashCacheMisses; gGsPageHashCacheHits = gGsPageHashCacheMisses = 0; }
     gDrawTexClutHits = gDrawTexClutMisses = 0;
     gDrawTexBucketLookups = gDrawTexBucketHits = gDrawTexBucketMisses = 0;
     gDrawTexBucketProbes = gDrawTexBucketMaxProbes = 0;
