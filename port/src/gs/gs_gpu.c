@@ -2996,6 +2996,8 @@ static void vk_frame_end(void) {
            to find what makes a drawing slow now and then (a laptop: 1 in 10 took 10 to 20 ms instead of 2) */
         static int limit = -1;
         extern uint64_t gDrawStartNs, gDrawTexNs, gDrawPipeNs, gDrawUpBytes, gDrawImgNs, gDrawLookNs, gDrawVuNs, gDrawXferNs;
+        extern uint64_t gDrawXferMaxNs;
+        extern uint32_t gDrawXferMaxBytes, gDrawXferMaxPsm, gDrawXferMaxW, gDrawXferMaxH;
         extern uint64_t gDrawVuStateNs, gDrawVuUniformNs, gDrawVuIndexNs, gDrawVuRecordNs;
         extern unsigned gDrawVuStateCalls, gDrawVuStateSame;
         extern unsigned gDrawVuStripMergeCandidates, gDrawVuSameStateDifferentUniform;
@@ -3035,6 +3037,9 @@ static void vk_frame_end(void) {
                          (double)presentFlushNs / 1e6, (double)swapchainAcquireNs / 1e6,
                         (double)(sEndT[4] - sEndT[3]) / 1e6, (double)(sEndT[5] - sEndT[4]) / 1e6, gDrawImgMade, (double)gDrawImgNs / 1e6, gDrawImgPooled, gDrawImgFreed,
                         (unsigned)(gDrawUpBytes / 1024));
+                fprintf(stderr, "draw-gs-image: frame %u: total %.2f ms; slowest IMAGE %.2f ms, %u bytes, PSM 0x%02x, rectangle %ux%u\n",
+                        gGsFrame, (double)gDrawXferNs / 1e6, (double)gDrawXferMaxNs / 1e6,
+                        gDrawXferMaxBytes, gDrawXferMaxPsm, gDrawXferMaxW, gDrawXferMaxH);
                 fprintf(stderr, "draw-vu: frame %u: VU0 draw_state %.2f ms (of VU programs %.2f ms); %u state calls, %u merged, %u strip merge candidates, %u same-state/different-uniform; %u total draws, %u indices, %u uniform blocks\n",
                         gGsFrame, (double)gDrawVuStateNs / 1e6, (double)gDrawVuNs / 1e6, gDrawVuStateCalls, gDrawVuStateSame, gDrawVuStripMergeCandidates, gDrawVuSameStateDifferentUniform, gsDrawCount, gsVuIdxCount, gsVuUniCount);
                 fprintf(stderr, "draw-vu-prep: frame %u: VU0 uniform %.2f ms, geometry/index %.2f ms, record/merge %.2f ms (state %.2f ms; diagnostic timers)\n",
