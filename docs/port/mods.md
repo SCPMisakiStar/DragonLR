@@ -81,12 +81,24 @@ bt3.input.bind("guard", { buttons = { "l1", "square" } })
 -- Remove one binding, or all bindings declared by this mod.
 bt3.input.unbind("guard")
 bt3.input.clear()
+
+-- Low-level: override a native BtlInput_TestAction query by its engine ID.
+-- IDs 1..114 are available; 108 is the native charged Blast 1 query.
+bt3.input.bind_action(108, { button = "circle", direction = "forward" })
+bt3.input.unbind_action(108)
 ```
 
 A binding table accepts `button` (one physical button), `buttons` (an array that must all be held), and
 `direction` (an optional direction qualifier). For example, Circle + forward is a native Blast 1 command; it
 does not hard-code a Kamehameha. The selected character's technique slot determines which move actually comes out.
 Multiple actions may share a chord; their native command bits are composed together rather than clearing each other.
+
+For actions that are not covered by the named channels, `bt3.input.bind_action(id, binding)` overrides the
+corresponding native `BtlInput_TestAction` query (IDs 1 through 114). This is an advanced, low-level escape hatch:
+the ID is an internal engine query, not a named move or a guarantee that every character has that move. It preserves
+the game's query inversion and frame-bit bookkeeping, but deliberately replaces that query's normal input test while
+the mod is enabled. Use `unbind_action(id)` to restore that one query, or `clear()` to remove both named and
+low-level bindings.
 
 The first argument names a native action:
 
