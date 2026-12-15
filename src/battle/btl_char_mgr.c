@@ -9,6 +9,7 @@
 #include "sys/common.h"
 #include "sys/heap.h"
 #include "sys/save.h"
+#include "sys/pad.h"
 
 /* Original Blast 1 / Blast 2 / Ultimate data, retained per side and team member after a Ginyu body swap. */
 typedef struct BtlBodySwapTechBackup {
@@ -1140,12 +1141,12 @@ void BtlChar_BeginFrame(BtlMgrChr *chr) {
 #ifdef PORT
     /*
      * Infinite World Hyper Mode prototype:
-     * L2 (BTLB_CHARGE in the default key map) drains a small amount of Ki
+     * L2 (physical PAD_L2) drains a small amount of Ki
      * each active simulation frame. At 60 Hz, 30 units/frame is about
      * 1,800 Ki per second. Skip CPU-injected fighters and non-fight phases.
      */
     if (Port_GameplayInfiniteWorldControls() && !chr->injectOn &&
-        BtlSeq_GetState() == 3 && BtlInput_IsHeld(chr, BTLB_CHARGE)) {
+        BtlSeq_GetState() == 3 && (chr->input.rawHeld & PAD_L2)) {
         BtlMember_DrainKi(chr, 30);
     }
 #endif
