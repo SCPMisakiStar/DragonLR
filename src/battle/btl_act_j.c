@@ -443,7 +443,7 @@ s32 BtlAct_QueueTransform(BtlActJChr *chr, s32 index) {
     if (BtlMember_GetActive(chr)->chara == 0x6A) {
         chr->form.unk28 = 2;
     }
-    if (!returnToSpecialBase && BtlParam_TestUnkADBit(chr, index)) {
+    if (!returnToSpecialBase && !syntheticVegetaForward && BtlParam_TestUnkADBit(chr, index)) {
         chr->form.variant = 0;
     }
     switch (seq) {
