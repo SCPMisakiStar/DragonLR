@@ -310,6 +310,20 @@ s32 BtlAct_IsSpecialTransformSlot(BtlActJChr *chr, s32 index) {
  * state, no target, a target the side may not use, kind 3 on a stage without flag 0x10, or (needBlast) not enough
  * blast gauge; needAllowed also requires form.allowed.
  */
+/* Remaster transforms convert the original Blast price into normal Ki: one bar -> 3 Ki bars,
+ * two or more Blast bars -> 5 Ki bars. Both gauges use 100000 units per full bar. */
+static s32 BtlAct_GetTransformKiCost(s32 blastCost) {
+    if (blastCost <= 0) return 0;
+    return blastCost <= 100000 ? 60000 : 100000;
+}
+
+static s32 BtlAct_HasTransformResource(BtlActJChr *chr, s32 blastCost) {
+    if (BTL_VEGETA_SSJ4_REMASTER_ENABLED()) {
+        return BtlMember_HasKi(chr, BtlAct_GetTransformKiCost(blastCost));
+    }
+    return BtlMember_HasBlast(chr, blastCost);
+}
+
 s32 BtlAct_CanTransform(BtlActJChr *chr, u32 index, s32 needBlast, s32 needAllowed) {
     s32 chara;
     s32 cost;
@@ -340,7 +354,7 @@ s32 BtlAct_CanTransform(BtlActJChr *chr, u32 index, s32 needBlast, s32 needAllow
         BtlAct_GetGohanUltimateSlot(chr) == (s32)index &&
         BtlParam_GetSlotId(chr, index) == 0xFF) {
         if (!BattleSide_IsCharaUsable(chr->player, 0x15)) return 0;
-        return !needBlast || BtlMember_HasBlast(chr, 300000);
+        return !needBlast || BtlAct_HasTransformResource(chr, 300000);
     }
     if (BtlMember_GetActive(chr)->chara == 0x5B &&
         BtlAct_GetFreezerFinalSlot(chr) == (s32)index &&
@@ -351,7 +365,7 @@ s32 BtlAct_CanTransform(BtlActJChr *chr, u32 index, s32 needBlast, s32 needAllow
     if (BtlMember_GetActive(chr)->chara == 0x24 &&
         BtlAct_GetVegetaSsj4Slot(chr) == (s32)index) {
         if (!BattleSide_IsCharaUsable(chr->player, 0x26)) return 0;
-        return !needBlast || BtlMember_HasBlast(chr, 100000);
+        return !needBlast || BtlAct_HasTransformResource(chr, 100000);
     }
     chara = BtlParam_GetSlotId(chr, index);
     cost = BtlParam_GetSlotCost(chr, index);
@@ -368,7 +382,7 @@ s32 BtlAct_CanTransform(BtlActJChr *chr, u32 index, s32 needBlast, s32 needAllow
     if (kind == 3 && !BtlStage_HasMoon()) {
         return 0;
     }
-    if (needBlast && !BtlMember_HasBlast(chr, cost)) {
+    if (needBlast && !BtlAct_HasTransformResource(chr, cost)) {
         return 0;
     }
     return 1;
@@ -509,6 +523,9 @@ s32 BtlAct_QueueTransform(BtlActJChr *chr, s32 index) {
                chr->form.unk30 == BTL_FORM_ORIGIN_FREEZER_FINAL) {
         /* Do not let an origin tag leak into a different transformation route. */
         chr->form.unk30 = 0;
+    }
+    if (BTL_VEGETA_SSJ4_REMASTER_ENABLED()) {
+        cost = BtlAct_GetTransformKiCost(cost);
     }
     chr->form.cost = cost;
     chr->form.partner = -1;
