@@ -176,7 +176,7 @@ public class GameActivity extends SDLActivity {
             actionButtons.setGravity(Gravity.CENTER);
             addEditorAction(actionButtons, "Agregar", this::openAddControlPicker);
             addEditorAction(actionButtons, "Quitar", this::removeSelectedTouchControl);
-            addEditorAction(actionButtons, "Tipo", this::cycleSelectedTouchStyle);
+            addEditorAction(actionButtons, "Estilo", this::cycleSelectedTouchStyle);
             addEditorAction(actionButtons, "−", () -> touchControls.resizeSelected(-1));
             addEditorAction(actionButtons, "+", () -> touchControls.resizeSelected(1));
             addEditorAction(actionButtons, "Forma", () -> {
@@ -330,7 +330,7 @@ public class GameActivity extends SDLActivity {
         if (next == null) {
             Toast.makeText(this, "Selecciona primero un botón agregado.", Toast.LENGTH_SHORT).show();
         } else {
-            Toast.makeText(this, "Tipo de botón: " + next, Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Estilo del control: " + next, Toast.LENGTH_SHORT).show();
         }
     }
 
