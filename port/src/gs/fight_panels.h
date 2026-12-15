@@ -13,6 +13,7 @@ extern "C" {
 typedef struct FpMove {
     char name[64]; /* as the game shows it (UTF-8), "" when the fighter has none in that slot */
     int cost;      /* skills: blast gauge (100000 a stock); techniques: ki (20000 a bar) */
+    int id;        /* internal skill / technique id from the fighter data; -1 when absent */
 } FpMove;
 
 typedef struct FpMember {
@@ -36,6 +37,9 @@ typedef struct FpSide {
     int selectorOpen;  /* physical L1 + R2 chord, only in Gameplay modern */
     int comboHits, comboDamage, comboTimer; /* the combo this side is landing on the other */
     int action;       /* the active fighter's action (0x37: charging ki) */
+    int techniqueId;  /* active Blast 2 / Ultimate technique id, -1 outside its action */
+    int techniqueSlot;/* active technique slot: 2, 3 or 4; -1 outside a technique */
+    unsigned techniqueSeq; /* increments once when a technique action begins */
     int chargeHeld;   /* L2 is physically held (kept for existing Lua / HUD consumers) */
     int panelHeld;    /* modern human: L1 while locked on; classic / CPU: L2 */
     int cpu;          /* the side is played by the computer (BattleSide_IsCpu) */
