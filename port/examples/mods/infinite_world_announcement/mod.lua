@@ -95,9 +95,12 @@ local function draw_banner(hud, banner, now)
         alpha = alpha * (1 - clamp((elapsed - fade_start) / fade_out, 0, 1))
     end
 
-    local w, h = 260, 42
-    local anchor = (hud.w - w) * setting("x") / 100
-    local x = banner.side == 1 and anchor or (hud.w - anchor - w)
+    -- Compact Infinite World layout: capsule outside the panel, then cost, then name.
+    -- The Player 2 layout is a true horizontal mirror of the complete composition.
+    local panel_w, h = 236, 38
+    local total_w = panel_w + 43
+    local anchor = (hud.w - total_w) * setting("x") / 100
+    local x = banner.side == 1 and anchor or (hud.w - anchor - total_w)
     local y = (hud.h - h) * setting("y") / 100
     local mirrored = banner.side == 2
 
@@ -109,18 +112,16 @@ local function draw_banner(hud, banner, now)
         return (r << 24) | (g << 16) | (b << 8) | math.floor(a * alpha)
     end
 
-    local black = with_alpha(0x080A0EDC)
+    local black = with_alpha(0x080A0E9A)
     local gold = with_alpha(0xD6B94FFF)
     local white = with_alpha(0xF7F5EEFF)
     local shadow = with_alpha(0x000000E8)
 
-    hud.fill(x, y, w, h, black)
-    hud.fill(x + 1, y + 1, w - 2, 1, with_alpha(0xFFFFFF35))
-    hud.fill(x + 5, y + h - 3, w - 10, 2, gold)
+    local panel_x = mirrored and x or (x + 43)
+    local capsule_x = mirrored and (x + total_w - 46) or (x - 2)
+    local capsule_y = y - 4
 
-    -- Capsule Corp atlas: blue (ultimate), yellow (Ki), green (skill points), red (transformation).
-    local cx = mirrored and (x + w - 20) or (x + 20)
-    local cy = y + 20
+    -- Capsule sits before the panel and slightly overlaps its edge, as in Infinite World.
     local u0, v0, u1, v1 = 0, 0, 0.5, 0.5
     if banner.kind == 0 then
         u0, v0, u1, v1 = 0, 0.5, 0.5, 1
@@ -132,34 +133,72 @@ local function draw_banner(hud, banner, now)
         u0, v0, u1, v1 = 0.5, 0.5, 1, 1
     end
     if capsule_atlas then
-        hud.image(capsule_atlas, cx - 18, cy - 18, 36, 36,
+        hud.image(capsule_atlas, capsule_x, capsule_y, 48, 46,
                   { u0 = u0, v0 = v0, u1 = u1, v1 = v1,
                     tint = with_alpha(0xFFFFFFFF), flip = mirrored })
     end
 
-    local align = mirrored and "right" or "left"
-    local number_x = mirrored and (x + w - 39) or (x + 39)
-    local name_x = mirrored and (x + w - 58) or (x + 58)
+    -- A slim translucent plate with a tapered/ramped far end.
+    local ramp = 15
+    local points
+    if mirrored then
+        points = {
+            panel_x, y + 2,
+            panel_x + panel_w - ramp, y + 2,
+            panel_x + panel_w, y + h - 2,
+            panel_x + panel_w - ramp, y + h - 2,
+            panel_x, y + h - 2
+        }
+    else
+        points = {
+            panel_x + ramp, y + 2,
+            panel_x + panel_w, y + 2,
+            panel_x + panel_w - ramp, y + h - 2,
+            panel_x, y + h - 2
+        }
+    end
+    hud.poly(points, black)
+
+    -- Gold underline begins with a rounded cap and tapers into the ramp.
+    if mirrored then
+        hud.fill(panel_x + 7, y + h - 5, panel_w - 24, 2, gold, 1)
+        hud.poly({panel_x + 7, y + h - 5, panel_x + 7, y + h - 2,
+                  panel_x + 3, y + h - 3}, gold)
+        hud.poly({panel_x + panel_w - 17, y + h - 5,
+                  panel_x + panel_w - 17, y + h - 3,
+                  panel_x + panel_w - ramp, y + h - 2}, gold)
+    else
+        hud.fill(panel_x + 17, y + h - 5, panel_w - 24, 2, gold, 1)
+        hud.poly({panel_x + 17, y + h - 5, panel_x + 17, y + h - 2,
+                  panel_x + 13, y + h - 3}, gold)
+        hud.poly({panel_x + panel_w - 7, y + h - 5,
+                  panel_x + panel_w - 7, y + h - 3,
+                  panel_x + panel_w - 3, y + h - 2}, gold)
+    end
+
     local number = tostring(banner.amount or 0)
+    local number_x = mirrored and (panel_x + panel_w - 9) or (panel_x + 8)
+    local name_x = mirrored and (panel_x + panel_w - 31) or (panel_x + 31)
+    local align = mirrored and "right" or "left"
 
-    hud.text(number_x + (mirrored and 1 or -1), y + 7, number, shadow, 22, align,
+    hud.text(number_x + (mirrored and 1 or -1), y + 5, number, shadow, 21, align,
              { font = "game", outline = shadow, outline_size = 2 })
-    hud.text(number_x, y + 6, number, white, 22, align,
+    hud.text(number_x, y + 4, number, white, 21, align,
              { font = "game", outline = shadow, outline_size = 2 })
 
-    hud.text(name_x + (mirrored and 1 or -1), y + 8, banner.name, shadow, setting("text_size"), align,
-             { font = "game", fit = w - 68, outline = shadow, outline_size = 2 })
-    hud.text(name_x, y + 7, banner.name, white, setting("text_size"), align,
-             { font = "game", fit = w - 68, outline = shadow, outline_size = 1.5 })
+    hud.text(name_x + (mirrored and 1 or -1), y + 6, banner.name, shadow, setting("text_size"), align,
+             { font = "game", fit = panel_w - 42, outline = shadow, outline_size = 2 })
+    hud.text(name_x, y + 5, banner.name, white, setting("text_size"), align,
+             { font = "game", fit = panel_w - 42, outline = shadow, outline_size = 1.5 })
 
     return true
 end
 
 return {
     name = "Anuncio de técnica · Infinite World",
-    version = "1.2",
+    version = "1.3",
     author = "DragonLR",
-    description = "Placa Infinite World con cápsulas Capsule Corp por categoría, espejo para ambos jugadores y posición configurable.",
+    description = "HUD estilo Infinite World: cápsula exterior, panel translúcido fino con rampa y subrayado dorado redondeado; espejo y posición configurable.",
     settings = {
         { id = "x", label = "Posición horizontal (%)", type = "slider",
           min = 0, max = 100, step = 1, default = 2,
