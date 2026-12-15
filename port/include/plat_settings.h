@@ -8,5 +8,6 @@ int Port_Setting(const char *name, int def);
 int Port_GameplayModern(void);
 int Port_GameplayModernControls(void);
 int Port_GameplayClassicControls(void);
+int Port_GameplayInfiniteWorldControls(void);
 
 #endif
