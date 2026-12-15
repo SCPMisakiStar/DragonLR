@@ -1104,6 +1104,10 @@ static void push_fighters(lua_State *L, const FpState *fp, const ModsGame *g) {
         set_int(L, "hit_seq", s->hitSeq);
         set_int(L, "message", s->msg);
         set_int(L, "message_seq", s->msgSeq);
+        set_int(L, "action_id", s->action);
+        set_int(L, "technique_id", s->techniqueId);
+        set_int(L, "technique_slot", s->techniqueSlot);
+        set_int(L, "technique_seq", s->techniqueSeq);
         set_bool(L, "charging", s->action == 0x37);   /* (ki charge: action 0x37) */
         set_bool(L, "charge_held", s->chargeHeld);    /* (the charge button held) */
         set_bool(L, "cpu", s->cpu);                   /* (played by the computer) */
@@ -1125,6 +1129,7 @@ static void push_fighters(lua_State *L, const FpState *fp, const ModsGame *g) {
                 lua_pushstring(L, dir[k]);
                 lua_setfield(L, -2, "direction");
                 set_int(L, "cost", mv->cost); /* (skills: 100000 a stock; techniques: 20000 a ki bar) */
+                set_int(L, "id", mv->id);
                 set_bool(L, "usable", mv->name[0] != '\0' && (k < 2 ? s->blast >= mv->cost : s->ki >= mv->cost));
                 lua_rawseti(L, -2, k + 1);
             }
