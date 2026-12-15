@@ -68,8 +68,6 @@ extern PortAdxView gPortAdxView[MAX_PLAYERS];
 extern int Port_NetActive(void); /* net.c */
 extern int Port_GameplayModern(void);
 extern int Port_Setting(const char *name, int def);
-extern void Port_SettingSave(const char *name, int value);
-extern void Port_SettingsWrite(void);
 static int by_ticks(void) {
     extern int Port_NetSession(void); /* net.c */
     static int on = -1;
@@ -780,11 +778,11 @@ void Port_AudioSetGameGain(float gain) {
     PortSe_SetGameGain(gain);
 }
 
-/* Remaster-only late-night sound. Checked once per local minute; 1-in-1000
-   per minute is about a 16.5% chance over the three-hour window.
+/* Remaster-only late-night sound. Checked once per local minute; 50% per minute
+   during testing. The daily cooldown is temporarily disabled.
    State: 0 idle, 1 one-second silence, 2 clip playing, 3 gradual restoration. */
 enum { EGG_IDLE, EGG_SILENCE, EGG_PLAYING, EGG_RESTORE };
-static int sEggState, sEggDate, sEggCheckedDate = -1, sEggCheckedMinute = -1;
+static int sEggState, sEggCheckedDate = -1, sEggCheckedMinute = -1;
 static uint64_t sEggDeadlineNs, sEggFadeStartNs;
 static void *sEggAudio;
 static uint32_t sEggRandomState;
@@ -815,8 +813,6 @@ void Port_CreepyEgg_Update(void) {
     if (sEggState == EGG_SILENCE && now >= sEggDeadlineNs) {
         sEggAudio = PortMa_Start("sys_01.mp3", 0);
         if (sEggAudio != NULL) {
-            Port_SettingSave("creepy_egg_date", sEggDate);
-            Port_SettingsWrite();
             sEggState = EGG_PLAYING;
         } else {
             sEggState = EGG_RESTORE;
@@ -846,7 +842,6 @@ void Port_CreepyEgg_Update(void) {
         int date, minute;
         if (!egg_local_time(&local) || local.tm_hour < 0 || local.tm_hour >= 3) return;
         date = (local.tm_year + 1900) * 10000 + (local.tm_mon + 1) * 100 + local.tm_mday;
-        if (Port_Setting("creepy_egg_date", 0) == date) return;
         minute = local.tm_hour * 60 + local.tm_min;
         if (date != sEggCheckedDate) {
             sEggCheckedDate = date;
@@ -856,7 +851,6 @@ void Port_CreepyEgg_Update(void) {
         sEggCheckedMinute = minute;
         if (egg_random() % 2u != 0u) return;
 
-        sEggDate = date;
         Port_AudioSetGameGain(0.0f);
         sEggDeadlineNs = now + 1000000000ull;
         sEggState = EGG_SILENCE;
