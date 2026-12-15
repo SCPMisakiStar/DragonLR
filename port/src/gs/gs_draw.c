@@ -1723,11 +1723,6 @@ static GsTex texture_get(int ctx) {
             Tex *c = &sTex[sTexBucket[h] - 1];
             probes++;
             if (c->tex0 == t0 && c->texa == texa && c->gen == gen) {
-                fprintf(stderr, "draw-tex-pool: frame %u: requests %u eligible %u hits %u misses %u; excluded off %u format %u levels %u size %u dimensions %u table-full %u; refill calls %u made %u skipped disabled %u busy %u time-budget %u memory-cap %u failed %u; refill %.3f ms\\n",
-                        gGsFrame, gDrawPoolRequests, gDrawPoolEligible, gDrawPoolHits, gDrawPoolMisses,
-                        gDrawPoolOff, gDrawPoolFormat, gDrawPoolLevels, gDrawPoolSize, gDrawPoolDimensions, gDrawPoolTableFull,
-                        gDrawPoolRefillCalls, gDrawPoolRefillMade, gDrawPoolRefillDisabled, gDrawPoolRefillBusy,
-                        gDrawPoolRefillBudget, gDrawPoolRefillMemory, gDrawPoolRefillFailed, (double)gDrawPoolRefillNs / 1e6);
                 if (gDrawTexProfileActive) {
                     gDrawTexBucketHits++;
                     gDrawTexBucketProbes += probes;
