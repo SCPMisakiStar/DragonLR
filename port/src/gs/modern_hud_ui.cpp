@@ -397,11 +397,11 @@ static void team_capsule(ImDrawList *dl, const Spr &sp, float fraction, bool def
     }
 }
 
-// A reusable golden edge shimmer. It breathes continuously; it does not depend on a gauge or a trigger.
-static void gold_edge_glow(ImDrawList *dl, const ImVec2 *shape, int count, double now, float u) {
+// A reusable layered edge halo. Both selectors use the same expansion and breathing animation; only the colours differ.
+static void edge_glow(ImDrawList *dl, const ImVec2 *shape, int count, double now, float u,
+                      int r, int g, int b, int outlineR, int outlineG, int outlineB) {
     const float pulse = 0.5f + 0.5f * sinf((float)(now * 5.0265482));
-    // Match the switch emblem's 12 expanding gold layers and its breathing opacity.
-    ImVec2 expanded[4];
+    ImVec2 expanded[64];
     ImVec2 center(0.0f, 0.0f);
     for (int i = 0; i < count; i++) {
         center.x += shape[i].x / (float)count;
@@ -414,9 +414,9 @@ static void gold_edge_glow(ImDrawList *dl, const ImVec2 *shape, int count, doubl
             expanded[i] = ImVec2(center.x + (shape[i].x - center.x) * grow,
                                  center.y + (shape[i].y - center.y) * grow);
         }
-        dl->AddConvexPolyFilled(expanded, count, IM_COL32(255, 205, 60, alpha));
+        dl->AddConvexPolyFilled(expanded, count, IM_COL32(r, g, b, alpha));
     }
-    dl->AddPolyline(shape, count, IM_COL32(255, 215, 105, 190), ImDrawFlags_Closed, 1.25f * u);
+    dl->AddPolyline(shape, count, IM_COL32(outlineR, outlineG, outlineB, 190), ImDrawFlags_Closed, 1.25f * u);
 }
 
 // One character diamond: a dark ground and the portrait (clipped to a diamond that covers the frame's opening; the ring hides
@@ -435,7 +435,7 @@ static void team_slot(ImDrawList *dl, const FpSide &side, int memberIndex, ImVec
     };
     /* The gold shimmer is a background accent: draw it before the fighter portrait and the diamond frame,
        so it never washes their colours yellow. */
-    gold_edge_glow(dl, diamondEdge, 4, ImGui::GetTime(), u);
+    edge_glow(dl, diamondEdge, 4, ImGui::GetTime(), u, 255, 205, 60, 255, 215, 105);
     dl->AddConvexPolyFilled(diamond, 4, IM_COL32(3, 5, 9, 250));
 
     bool defeated = false;
@@ -462,25 +462,14 @@ static void team_slot(ImDrawList *dl, const FpSide &side, int memberIndex, ImVec
 }
 
 
-// The transformation portraits reuse the switch panel's breathing, layered edge treatment, recoloured blue.
+// The transformation selector uses the very same halo as the team selector, recoloured blue.
 static void blue_circle_edge_glow(ImDrawList *dl, ImVec2 center, float radius, double now, float u) {
-    const float pulse = 0.5f + 0.5f * sinf((float)(now * 7.5398224)); // (a quicker 0.83 s pulse)
-    ImVec2 shape[64], expanded[64];
+    ImVec2 shape[64];
     for (int i = 0; i < 64; i++) {
         const float a = (float)i * 6.283185307f / 64.0f;
         shape[i] = ImVec2(center.x + cosf(a) * radius, center.y + sinf(a) * radius);
     }
-    for (int layer = 12; layer >= 1; layer--) {
-        const float grow = 1.0f + (0.025f + 0.020f * pulse) * (float)layer;
-        for (int i = 0; i < 64; i++) {
-            expanded[i] = ImVec2(center.x + (shape[i].x - center.x) * grow,
-                                  center.y + (shape[i].y - center.y) * grow);
-        }
-        const int alpha = (int)(14.0f + 16.0f * pulse + (float)(13 - layer) * 1.1f);
-        dl->AddConvexPolyFilled(expanded, 64, IM_COL32(20, 125 + layer * 6, 255, alpha));
-    }
-    dl->AddPolyline(shape, 64, IM_COL32(95, 195, 255, (int)(175.0f + 80.0f * pulse)),
-                    ImDrawFlags_Closed, 2.0f * u);
+    edge_glow(dl, shape, 64, now, u, 20, 125, 255, 95, 195, 255);
 }
 
 // One Sparking Zero-style transformation slot: independent circular portrait or unavailable marker.
@@ -497,7 +486,7 @@ static void transform_slot(ImDrawList *dl, const FpTransform *form, ImVec2 cente
     }
     dl->AddCircleFilled(mc, radius + 2.0f * u, IM_COL32(3, 7, 17, 245), 64);
     if (available) {
-        const float pulse = 0.5f + 0.5f * sinf((float)(ImGui::GetTime() * 7.5398224));
+        const float pulse = 0.5f + 0.5f * sinf((float)(ImGui::GetTime() * 5.0265482));
         dl->AddCircle(mc, radius + 1.5f * u, IM_COL32(20, 75, 135, 245), 64, 6.0f * u);
         dl->AddCircle(mc, radius + 1.0f * u,
                       IM_COL32(65, 175, 255, (int)(205.0f + 50.0f * pulse)), 64, 3.5f * u);
