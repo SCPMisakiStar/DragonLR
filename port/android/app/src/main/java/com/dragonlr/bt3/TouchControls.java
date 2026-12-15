@@ -860,7 +860,7 @@ final class TouchControls extends View {
         // allowing it to appear anywhere across the lower-left side of the screen.
         if (selectedStyle(leftStick) == STYLE_GOLD) {
             float dx = x - leftStick.x, dy = y - leftStick.y;
-            if (dx * dx + dy * dy > leftStick.r * leftStick.r * 1.85f * 1.85f) return;
+            if (dx * dx + dy * dy > leftStick.r * leftStick.r * 1.10f * 1.10f) return;
         }
         for (Control c : controls) {
             if (c.active && !c.stick && (hits(c, x, y) || (padDirections(x, y) != null))) return;
