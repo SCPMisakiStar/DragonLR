@@ -98,7 +98,7 @@ local function draw_banner(hud, banner, now)
     -- Compact Infinite World layout: capsule outside the panel, then cost, then name.
     -- The Player 2 layout is a true horizontal mirror of the complete composition.
     local panel_w, h = 236, 38
-    local total_w = panel_w + 43
+    local total_w = panel_w + 35
     local anchor = (hud.w - total_w) * setting("x") / 100
     local x = banner.side == 1 and anchor or (hud.w - anchor - total_w)
     local y = (hud.h - h) * setting("y") / 100
@@ -117,8 +117,8 @@ local function draw_banner(hud, banner, now)
     local white = with_alpha(0xF7F5EEFF)
     local shadow = with_alpha(0x000000E8)
 
-    local panel_x = mirrored and x or (x + 43)
-    local capsule_x = mirrored and (x + total_w - 46) or (x - 2)
+    local panel_x = mirrored and x or (x + 35)
+    local capsule_x = mirrored and (x + total_w - 45) or (x - 3)
     local capsule_y = y - 4
 
     -- Capsule sits before the panel and slightly overlaps its edge, as in Infinite World.
@@ -142,6 +142,7 @@ local function draw_banner(hud, banner, now)
     local ramp = 15
     local points
     if mirrored then
+        -- Mirror the far-end ramp to the left; the capsule-side edge stays square and tucked underneath.
         points = {
             panel_x + ramp, y + 2,
             panel_x + panel_w, y + 2,
@@ -149,8 +150,9 @@ local function draw_banner(hud, banner, now)
             panel_x, y + h - 2
         }
     else
+        -- Square capsule-side edge; diagonal ramp only at the far right.
         points = {
-            panel_x + ramp, y + 2,
+            panel_x, y + 2,
             panel_x + panel_w, y + 2,
             panel_x + panel_w - ramp, y + h - 2,
             panel_x, y + h - 2
@@ -158,20 +160,22 @@ local function draw_banner(hud, banner, now)
     end
     hud.poly(points, black)
 
-    -- Gold underline begins with a rounded cap and tapers into the ramp.
+    -- Gold underline: rounded at the capsule-side start, tapered at the far end.
+    -- Player 2 reverses both endpoints to preserve a true mirror.
     if mirrored then
-        hud.fill(panel_x + 17, y + h - 5, panel_w - 24, 2, gold, 1)
-        hud.poly({panel_x + panel_w - 7, y + h - 5, panel_x + panel_w - 7, y + h - 2,
-                  panel_x + panel_w - 3, y + h - 3}, gold)
-        hud.poly({panel_x + 17, y + h - 5, panel_x + 17, y + h - 3,
-                  panel_x + ramp, y + h - 2}, gold)
+        local start_x = panel_x + panel_w - 9
+        local end_x = panel_x + ramp + 5
+        hud.fill(end_x + 4, y + h - 5, start_x - end_x - 4, 2, gold, 1)
+        hud.disc(start_x, y + h - 4, 1.5, gold)
+        hud.poly({end_x + 4, y + h - 5, end_x + 4, y + h - 3,
+                  panel_x + 3, y + h - 3}, gold)
     else
-        hud.fill(panel_x + 17, y + h - 5, panel_w - 24, 2, gold, 1)
-        hud.poly({panel_x + 17, y + h - 5, panel_x + 17, y + h - 2,
-                  panel_x + 13, y + h - 3}, gold)
-        hud.poly({panel_x + panel_w - 7, y + h - 5,
-                  panel_x + panel_w - 7, y + h - 3,
-                  panel_x + panel_w - 3, y + h - 2}, gold)
+        local start_x = panel_x + 9
+        local end_x = panel_x + panel_w - ramp - 5
+        hud.fill(start_x, y + h - 5, end_x - start_x, 2, gold, 1)
+        hud.disc(start_x, y + h - 4, 1.5, gold)
+        hud.poly({end_x, y + h - 5, end_x, y + h - 3,
+                  panel_x + panel_w - 3, y + h - 3}, gold)
     end
 
     local number = tostring(banner.amount or 0)
@@ -194,9 +198,9 @@ end
 
 return {
     name = "Anuncio de técnica · Infinite World",
-    version = "1.3",
+    version = "1.4",
     author = "DragonLR",
-    description = "HUD estilo Infinite World: cápsula exterior, panel translúcido fino con rampa y subrayado dorado redondeado; espejo y posición configurable.",
+    description = "HUD estilo Infinite World: cápsula encajada al panel, panel translúcido fino con rampa exterior y subrayado dorado orientado correctamente; espejo y posición configurable.",
     settings = {
         { id = "x", label = "Posición horizontal (%)", type = "slider",
           min = 0, max = 100, step = 1, default = 2,
