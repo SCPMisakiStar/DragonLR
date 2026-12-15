@@ -1,0 +1,422 @@
+DRAGON BALL Z: BUDOKAI TENKAICHI 3
+TABLA COMPLETA DEL ROSTER
+=======================================================
+
+Total de casilleros: 99
+Fuente: tabla_roster.csv + nombres_personajes.txt + nombres_formas.txt
+
+Cada casillero muestra su ID base y los IDs asociados.
+Los nombres de forma se indican cuando existen.
+
+=======================================================
+
+CASILLERO 00 | ID BASE 000 | Goku (Early)
+  Formas asociadas: ninguna
+
+CASILLERO 01 | ID BASE 013 | Kid Gohan
+  Formas asociadas: ninguna
+
+CASILLERO 02 | ID BASE 022 | Piccolo (Early)
+  Formas asociadas: ninguna
+
+CASILLERO 03 | ID BASE 029 | Vegeta (Scouter)
+  FORMAS / IDs ASOCIADOS:
+    ID 029 | Vegeta (Scouter)
+    ID 030 | Great Ape Vegeta
+
+CASILLERO 04 | ID BASE 025 | Krillin
+  Formas asociadas: ninguna
+
+CASILLERO 05 | ID BASE 026 | Yamcha
+  Formas asociadas: ninguna
+
+CASILLERO 06 | ID BASE 039 | Trunks (Sword)
+  FORMAS / IDs ASOCIADOS:
+    ID 039 | Trunks (Sword)
+    ID 040 | Trunks (Sword) — Super Saiyan
+
+CASILLERO 07 | ID BASE 001 | Goku (Mid)
+  FORMAS / IDs ASOCIADOS:
+    ID 001 | Goku (Mid)
+    ID 002 | Goku (Mid) — Super Saiyan
+
+CASILLERO 08 | ID BASE 014 | Teen Gohan
+  FORMAS / IDs ASOCIADOS:
+    ID 014 | Teen Gohan
+    ID 015 | Teen Gohan — Super Saiyan
+    ID 016 | Teen Gohan — Super Saiyan 2
+
+CASILLERO 09 | ID BASE 023 | Piccolo (End)
+  Formas asociadas: ninguna
+
+CASILLERO 10 | ID BASE 031 | Vegeta
+  FORMAS / IDs ASOCIADOS:
+    ID 031 | Vegeta
+    ID 032 | Vegeta — Super Saiyan
+    ID 033 | Super Vegeta
+
+CASILLERO 11 | ID BASE 027 | Tien
+  Formas asociadas: ninguna
+
+CASILLERO 12 | ID BASE 028 | Chiaotzu
+  Formas asociadas: ninguna
+
+CASILLERO 13 | ID BASE 041 | Trunks
+  FORMAS / IDs ASOCIADOS:
+    ID 041 | Trunks
+    ID 042 | Trunks — Super Saiyan
+    ID 043 | Super Trunks
+
+CASILLERO 14 | ID BASE 003 | Goku (End)
+  FORMAS / IDs ASOCIADOS:
+    ID 003 | Goku (End)
+    ID 004 | Goku (End) — Super Saiyan
+    ID 005 | Goku (End) — Super Saiyan 2
+    ID 006 | Goku (End) — Super Saiyan 3
+    ID 051 | Vegito
+    ID 052 | Super Vegito
+    ID 053 | Super Gogeta
+
+CASILLERO 15 | ID BASE 017 | Gohan
+  FORMAS / IDs ASOCIADOS:
+    ID 017 | Gohan
+    ID 018 | Gohan — Super Saiyan
+    ID 019 | Gohan — Super Saiyan 2
+    ID 020 | Great Saiyaman
+
+CASILLERO 16 | ID BASE 021 | Ultimate Gohan
+  Formas asociadas: ninguna
+
+CASILLERO 17 | ID BASE 034 | Vegeta (second form)
+  FORMAS / IDs ASOCIADOS:
+    ID 034 | Vegeta (second form)
+    ID 035 | Vegeta (second form) — Super Saiyan
+    ID 036 | Vegeta (second form) — Super Saiyan 2
+    ID 051 | Vegito
+    ID 052 | Super Vegito
+    ID 053 | Super Gogeta
+
+CASILLERO 18 | ID BASE 037 | Vegeta (End)
+  Formas asociadas: ninguna
+
+CASILLERO 19 | ID BASE 046 | Goten
+  FORMAS / IDs ASOCIADOS:
+    ID 046 | Goten
+    ID 047 | Goten — Super Saiyan
+    ID 048 | Gotenks
+    ID 049 | Gotenks — Super Saiyan
+    ID 050 | Gotenks — Super Saiyan 3
+
+CASILLERO 20 | ID BASE 044 | Kid Trunks
+  FORMAS / IDs ASOCIADOS:
+    ID 044 | Kid Trunks
+    ID 045 | Kid Trunks — Super Saiyan
+    ID 048 | Gotenks
+    ID 049 | Gotenks — Super Saiyan
+    ID 050 | Gotenks — Super Saiyan 3
+
+CASILLERO 21 | ID BASE 007 | Goku (GT)
+  FORMAS / IDs ASOCIADOS:
+    ID 007 | Goku (GT)
+    ID 008 | Goku (GT) — Super Saiyan
+    ID 009 | Goku (GT) — Super Saiyan 3
+    ID 010 | Goku (GT) — Super Saiyan 4
+    ID 054 | Gogeta — Super Saiyan 4
+
+CASILLERO 22 | ID BASE 159 | Future Gohan
+  FORMAS / IDs ASOCIADOS:
+    ID 159 | Future Gohan
+    ID 160 | Future Gohan — Super Saiyan
+
+CASILLERO 23 | ID BASE 056 | Videl
+  FORMAS / IDs ASOCIADOS:
+    ID 056 | Videl
+    ID 057 | Great Saiyaman 2
+
+CASILLERO 24 | ID BASE 055 | Hercule
+  Formas asociadas: ninguna
+
+CASILLERO 25 | ID BASE 038 | Vegeta (second form)
+  FORMAS / IDs ASOCIADOS:
+    ID 038 | Vegeta (second form) — Super Saiyan 4
+    ID 054 | Gogeta — Super Saiyan 4
+
+CASILLERO 26 | ID BASE 064 | Uub
+  FORMAS / IDs ASOCIADOS:
+    ID 064 | Uub
+    ID 065 | Majuub
+
+CASILLERO 27 | ID BASE 063 | Pan
+  Formas asociadas: ninguna
+
+CASILLERO 28 | ID BASE 066 | Master Roshi
+  FORMAS / IDs ASOCIADOS:
+    ID 066 | Master Roshi
+    ID 067 | Master Roshi — Max Power
+
+CASILLERO 29 | ID BASE 060 | Yajirobe
+  Formas asociadas: ninguna
+
+CASILLERO 30 | ID BASE 024 | Nail
+  Formas asociadas: ninguna
+
+CASILLERO 31 | ID BASE 058 | Supreme Kai
+  FORMAS / IDs ASOCIADOS:
+    ID 058 | Supreme Kai
+    ID 059 | Kibitokai
+
+CASILLERO 32 | ID BASE 077 | Raditz
+  FORMAS / IDs ASOCIADOS:
+    ID 077 | Raditz
+    ID 078 | Great Ape Raditz
+
+CASILLERO 33 | ID BASE 080 | Nappa
+  FORMAS / IDs ASOCIADOS:
+    ID 080 | Nappa
+    ID 081 | Great Ape Nappa
+
+CASILLERO 34 | ID BASE 079 | Saibamen
+  Formas asociadas: ninguna
+
+CASILLERO 35 | ID BASE 086 | Captain Ginyu
+  Formas asociadas: ninguna
+
+CASILLERO 36 | ID BASE 087 | Recoome
+  Formas asociadas: ninguna
+
+CASILLERO 37 | ID BASE 088 | Burter
+  Formas asociadas: ninguna
+
+CASILLERO 38 | ID BASE 089 | Jeice
+  Formas asociadas: ninguna
+
+CASILLERO 39 | ID BASE 090 | Guldo
+  Formas asociadas: ninguna
+
+CASILLERO 40 | ID BASE 082 | Zarbon
+  FORMAS / IDs ASOCIADOS:
+    ID 082 | Zarbon
+    ID 083 | Zarbon — Post-Transformation
+
+CASILLERO 41 | ID BASE 084 | Dodoria
+  Formas asociadas: ninguna
+
+CASILLERO 42 | ID BASE 091 | Frieza
+  FORMAS / IDs ASOCIADOS:
+    ID 091 | Frieza — 1st Form
+    ID 092 | Frieza — 2nd Form
+    ID 093 | Frieza — 3rd Form
+    ID 094 | Frieza — Final Form
+    ID 095 | Frieza — Full Power
+
+CASILLERO 43 | ID BASE 096 | Mecha Frieza
+  Formas asociadas: ninguna
+
+CASILLERO 44 | ID BASE 098 | Appule
+  Formas asociadas: ninguna
+
+CASILLERO 45 | ID BASE 085 | Cui
+  Formas asociadas: ninguna
+
+CASILLERO 46 | ID BASE 099 | Frieza Soldier
+  Formas asociadas: ninguna
+
+CASILLERO 47 | ID BASE 097 | King Cold
+  Formas asociadas: ninguna
+
+CASILLERO 48 | ID BASE 071 | King Vegeta
+  FORMAS / IDs ASOCIADOS:
+    ID 071 | King Vegeta
+    ID 072 | Great Ape King Vegeta
+
+CASILLERO 49 | ID BASE 105 | Cell
+  FORMAS / IDs ASOCIADOS:
+    ID 105 | Cell — 1st Form
+    ID 106 | Cell — 2nd Form
+    ID 107 | Cell — Perfect Form
+    ID 108 | Cell — Perfect
+
+CASILLERO 50 | ID BASE 109 | Cell Jr.
+  Formas asociadas: ninguna
+
+CASILLERO 51 | ID BASE 104 | Dr. Gero
+  Formas asociadas: ninguna
+
+CASILLERO 52 | ID BASE 103 | Android #19
+  Formas asociadas: ninguna
+
+CASILLERO 53 | ID BASE 102 | Android #18
+  Formas asociadas: ninguna
+
+CASILLERO 54 | ID BASE 101 | Android #17
+  Formas asociadas: ninguna
+
+CASILLERO 55 | ID BASE 100 | Android #16
+  Formas asociadas: ninguna
+
+CASILLERO 56 | ID BASE 112 | Majin Buu
+  Formas asociadas: ninguna
+
+CASILLERO 57 | ID BASE 113 | Majin Buu (Pure Evil)
+  Formas asociadas: ninguna
+
+CASILLERO 58 | ID BASE 114 | Super Buu
+  FORMAS / IDs ASOCIADOS:
+    ID 114 | Super Buu
+    ID 115 | Super Buu — Gotenks Absorbed
+    ID 116 | Super Buu — Gohan Absorbed
+
+CASILLERO 59 | ID BASE 117 | Kid Buu
+  Formas asociadas: ninguna
+
+CASILLERO 60 | ID BASE 110 | Babidi
+  Formas asociadas: ninguna
+
+CASILLERO 61 | ID BASE 158 | Spopovich
+  Formas asociadas: ninguna
+
+CASILLERO 62 | ID BASE 111 | Demon King Dabura
+  Formas asociadas: ninguna
+
+CASILLERO 63 | ID BASE 073 | Bardock
+  FORMAS / IDs ASOCIADOS:
+    ID 073 | Bardock
+    ID 074 | Great Ape Bardock
+
+CASILLERO 64 | ID BASE 075 | Fasha
+  FORMAS / IDs ASOCIADOS:
+    ID 075 | Fasha
+    ID 076 | Great Ape Fasha
+
+CASILLERO 65 | ID BASE 118 | Garlic Jr.
+  FORMAS / IDs ASOCIADOS:
+    ID 118 | Garlic Jr.
+    ID 119 | Super Garlic Jr.
+
+CASILLERO 66 | ID BASE 120 | Dr. Wheelo
+  Formas asociadas: ninguna
+
+CASILLERO 67 | ID BASE 121 | Turles
+  FORMAS / IDs ASOCIADOS:
+    ID 121 | Turles
+    ID 122 | Great Ape Turles
+
+CASILLERO 68 | ID BASE 123 | Slug
+  FORMAS / IDs ASOCIADOS:
+    ID 123 | Slug
+    ID 124 | Slug — Giant
+
+CASILLERO 69 | ID BASE 125 | Salza
+  Formas asociadas: ninguna
+
+CASILLERO 70 | ID BASE 126 | Cooler
+  FORMAS / IDs ASOCIADOS:
+    ID 126 | Cooler
+    ID 127 | Cooler — Final Form
+
+CASILLERO 71 | ID BASE 128 | Meta-Cooler
+  Formas asociadas: ninguna
+
+CASILLERO 72 | ID BASE 129 | Android 13
+  FORMAS / IDs ASOCIADOS:
+    ID 129 | Android 13
+    ID 130 | Android 13 — Fusion
+
+CASILLERO 73 | ID BASE 131 | Broly
+  FORMAS / IDs ASOCIADOS:
+    ID 131 | Broly
+    ID 132 | Broly — Super Saiyan
+    ID 133 | Broly — Legendary Super Saiyan
+
+CASILLERO 74 | ID BASE 134 | Zangya
+  Formas asociadas: ninguna
+
+CASILLERO 75 | ID BASE 135 | Bojack
+  FORMAS / IDs ASOCIADOS:
+    ID 135 | Bojack
+    ID 136 | Bojack — Full Power
+
+CASILLERO 76 | ID BASE 137 | Janemba
+  FORMAS / IDs ASOCIADOS:
+    ID 137 | Janemba
+    ID 138 | Super Janemba
+
+CASILLERO 77 | ID BASE 061 | Pikkon
+  Formas asociadas: ninguna
+
+CASILLERO 78 | ID BASE 062 | Tapion
+  Formas asociadas: ninguna
+
+CASILLERO 79 | ID BASE 139 | Hirudegarn
+  Formas asociadas: ninguna
+
+CASILLERO 80 | ID BASE 140 | Baby Vegeta
+  FORMAS / IDs ASOCIADOS:
+    ID 140 | Baby Vegeta
+    ID 141 | Super Baby 1
+    ID 142 | Super Baby 2
+    ID 143 | Great Ape Baby
+
+CASILLERO 81 | ID BASE 144 | Super 17
+  Formas asociadas: ninguna
+
+CASILLERO 82 | ID BASE 145 | Nuova Shenron
+  Formas asociadas: ninguna
+
+CASILLERO 83 | ID BASE 146 | Syn Shenron
+  FORMAS / IDs ASOCIADOS:
+    ID 146 | Syn Shenron
+    ID 147 | Omega Shenron
+
+CASILLERO 84 | ID BASE 155 | Demon King Piccolo
+  Formas asociadas: ninguna
+
+CASILLERO 85 | ID BASE 154 | Tambourine
+  Formas asociadas: ninguna
+
+CASILLERO 86 | ID BASE 152 | Pilaf Machine
+  FORMAS / IDs ASOCIADOS:
+    ID 152 | Pilaf Machine
+    ID 153 | Pilaf Machine — Fusion
+
+CASILLERO 87 | ID BASE 151 | Devilman
+  Formas asociadas: ninguna
+
+CASILLERO 88 | ID BASE 150 | General Blue
+  Formas asociadas: ninguna
+
+CASILLERO 89 | ID BASE 148 | General Tao
+  Formas asociadas: ninguna
+
+CASILLERO 90 | ID BASE 149 | Cyborg Tao
+  Formas asociadas: ninguna
+
+CASILLERO 91 | ID BASE 011 | Kid Goku
+  FORMAS / IDs ASOCIADOS:
+    ID 011 | Kid Goku
+    ID 012 | Great Ape
+
+CASILLERO 92 | ID BASE 157 | Chi-Chi
+  Formas asociadas: ninguna
+
+CASILLERO 93 | ID BASE 068 | Grandpa Gohan
+  Formas asociadas: ninguna
+
+CASILLERO 94 | ID BASE 069 | Nam
+  Formas asociadas: ninguna
+
+CASILLERO 95 | ID BASE 070 | Android #8
+  Formas asociadas: ninguna
+
+CASILLERO 96 | ID BASE 156 | Arale
+  Formas asociadas: ninguna
+
+CASILLERO 97 | ID BASE 161 | Random
+  Formas asociadas: ninguna
+
+CASILLERO 98 | ID BASE 163 | Password Character
+  Formas asociadas: ninguna
+
+=======================================================
+FIN DE LA TABLA
+99 casilleros procesados.
