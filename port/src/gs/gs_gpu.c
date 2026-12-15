@@ -3137,6 +3137,21 @@ static void vk_frame_end(void) {
         extern uint64_t gDrawStartNs;
         pool_refill(gDrawStartNs != 0 ? gpu_now() - gDrawStartNs : ~0ull);
         targets_refill(gDrawStartNs != 0 ? gpu_now() - gDrawStartNs : ~0ull); /* (and spare render targets) */
+        {   /* Report after refill so these counters are not cleared at the next list start. */
+            extern int gDrawLogged;
+            extern unsigned gDrawPoolRequests, gDrawPoolEligible, gDrawPoolHits, gDrawPoolMisses;
+            extern unsigned gDrawPoolOff, gDrawPoolFormat, gDrawPoolLevels, gDrawPoolSize, gDrawPoolDimensions, gDrawPoolTableFull;
+            extern unsigned gDrawPoolRefillCalls, gDrawPoolRefillMade, gDrawPoolRefillDisabled, gDrawPoolRefillBusy;
+            extern unsigned gDrawPoolRefillBudget, gDrawPoolRefillMemory, gDrawPoolRefillFailed;
+            extern uint64_t gDrawPoolRefillNs;
+            if (gDrawLogged) {
+                fprintf(stderr, "draw-tex-pool: frame %u: requests %u eligible %u hits %u misses %u; excluded off %u format %u levels %u size %u dimensions %u table-full %u; refill calls %u made %u skipped disabled %u busy %u time-budget %u memory-cap %u failed %u; refill %.3f ms\\n",
+                        gGsFrame, gDrawPoolRequests, gDrawPoolEligible, gDrawPoolHits, gDrawPoolMisses,
+                        gDrawPoolOff, gDrawPoolFormat, gDrawPoolLevels, gDrawPoolSize, gDrawPoolDimensions, gDrawPoolTableFull,
+                        gDrawPoolRefillCalls, gDrawPoolRefillMade, gDrawPoolRefillDisabled, gDrawPoolRefillBusy,
+                        gDrawPoolRefillBudget, gDrawPoolRefillMemory, gDrawPoolRefillFailed, (double)gDrawPoolRefillNs / 1e6);
+            }
+        }
     }
     {   /* BT3_GS_VERBOSE: once a second, where the end of the frame spends its time */
         static uint64_t sum[5];
