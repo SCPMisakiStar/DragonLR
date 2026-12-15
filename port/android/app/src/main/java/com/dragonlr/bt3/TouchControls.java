@@ -688,8 +688,8 @@ final class TouchControls extends View {
         if (moving) postInvalidateOnAnimation();
         if (style == STYLE_GOLD && goldCreditUntil > now) {
             float remain=(goldCreditUntil-now)/(float)GOLD_CREDIT_DURATION_MS;
-            float elapsed=1f-remain;
-            int a=Math.round(220*Math.max(0f,Math.min(1f,Math.min(elapsed/0.14f,remain/0.20f))));
+            float creditProgress=1f-remain;
+            int a=Math.round(220*Math.max(0f,Math.min(1f,Math.min(creditProgress/0.14f,remain/0.20f))));
             paint.setStyle(Paint.Style.FILL); paint.setTextAlign(Paint.Align.CENTER);
             paint.setTextSize(Math.max(10f,getHeight()*0.016f)); paint.setColor((Math.max(0,Math.min(255,a))<<24)|0x00FFFFFF);
             canvas.drawText("Diseño de controles: THERADITZ14 🇦🇷",getWidth()/2f,getHeight()*0.115f,paint);
