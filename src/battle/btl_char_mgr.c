@@ -2,6 +2,7 @@
 #include "battle/battle.h"
 #include "battle/battle_setup.h"
 #include "battle/btl_char_mgr.h"
+#include "battle/btl_input.h"
 #include "battle/btl_tech_b.h"
 #include "battle/btl_scene.h"
 #include "battle/btl_seq.h"
@@ -131,6 +132,8 @@ extern void BtlInput_Sample(BtlMgrChr *chr);
 extern void BtlInput_Update(BtlMgrChr *chr);
 extern void BtlInput_Stub(BtlMgrChr *chr);
 extern s32 BtlInput_IsPressed(BtlMgrChr *chr, u32 mask);
+extern s32 BtlInput_IsHeld(BtlMgrChr *chr, u32 mask);
+extern s32 BtlMember_DrainKi(BtlMgrChr *chr, s32 amount);
 extern s32 BtlCtrl_CanAct(s32 side);
 
 extern void Vec4_SetZero(void *vec);
@@ -1134,6 +1137,18 @@ void BtlChar_BeginFrame(BtlMgrChr *chr) {
     chr->unk1590 = -1;
     chr->unk1594 = -1;
     BtlInput_Update(chr);
+#ifdef PORT
+    /*
+     * Infinite World Hyper Mode prototype:
+     * L2 (BTLB_CHARGE in the default key map) drains a small amount of Ki
+     * each active simulation frame. At 60 Hz, 30 units/frame is about
+     * 1,800 Ki per second. Skip CPU-injected fighters and non-fight phases.
+     */
+    if (Port_GameplayInfiniteWorldControls() && !chr->injectOn &&
+        BtlSeq_GetState() == 3 && BtlInput_IsHeld(chr, BTLB_CHARGE)) {
+        BtlMember_DrainKi(chr, 30);
+    }
+#endif
     BtlChar_ApplyBonusRequests(chr);
     BtlChar_ApplyAbilityRequests(chr);
 }
