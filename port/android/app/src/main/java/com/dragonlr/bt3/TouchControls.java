@@ -688,7 +688,8 @@ final class TouchControls extends View {
         if (moving) postInvalidateOnAnimation();
         if (!editing && style == STYLE_GOLD && goldCreditUntil > now) {
             float remain=(goldCreditUntil-now)/(float)GOLD_CREDIT_DURATION_MS;
-            int a=Math.round(220*Math.min(1f,Math.min(remain*4f,(1f-remain)*4f+0.35f)));
+            float elapsed=1f-remain;
+            int a=Math.round(220*Math.max(0f,Math.min(1f,Math.min(elapsed/0.14f,remain/0.20f))));
             paint.setStyle(Paint.Style.FILL); paint.setTextAlign(Paint.Align.CENTER);
             paint.setTextSize(Math.max(10f,getHeight()*0.016f)); paint.setColor((Math.max(0,Math.min(255,a))<<24)|0x00FFFFFF);
             canvas.drawText("Diseño de controles: THERADITZ14 🇦🇷",getWidth()/2f,getHeight()*0.115f,paint);
@@ -851,7 +852,8 @@ final class TouchControls extends View {
     /** Aura Ki: a finger on free ground in the lower left brings the movement stick under itself. */
     private void floatStick(int pointer, float x, float y) {
         if (!leftStick.active || leftStick.pointer >= 0
-                || (style != STYLE_AURA && !(style == STYLE_HYBRID && leftStick.visualStyle == STYLE_AURA))
+                || (style != STYLE_AURA && style != STYLE_GOLD
+                && !(style == STYLE_HYBRID && (leftStick.visualStyle == STYLE_AURA || leftStick.visualStyle == STYLE_GOLD)))
                 || x > getWidth() * 0.42f || y < getHeight() * 0.35f) return;
         for (Control c : controls) {
             if (c.active && !c.stick && (hits(c, x, y) || (padDirections(x, y) != null))) return;
@@ -938,8 +940,9 @@ final class TouchControls extends View {
                         break;
                     }
                 }
-                if (!taken && (style == STYLE_AURA
-                        || (style == STYLE_HYBRID && leftStick.active && leftStick.visualStyle == STYLE_AURA))) {
+                if (!taken && (style == STYLE_AURA || style == STYLE_GOLD
+                        || (style == STYLE_HYBRID && leftStick.active
+                        && (leftStick.visualStyle == STYLE_AURA || leftStick.visualStyle == STYLE_GOLD)))) {
                     floatStick(e.getPointerId(index), x, y);
                 }
             }
