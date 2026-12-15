@@ -2936,7 +2936,7 @@ static void vk_frame_end(void) {
     }
     sEndT[4] = gpu_now();
     probe_ask("before the next submit");
-    if (getenv("BT3_LAG_LOG") != NULL || (apiLog && gGsFrame % 30 == 0) || (time_probe_on() && (gGsFrame % 30 == 15 || lab_frame() != 0))) { present_flush(); }
+    if (getenv("BT3_LAG_LOG") != NULL || (time_probe_on() && (gGsFrame % 30 == 15 || lab_frame() != 0))) { present_flush(); }
     if (getenv("BT3_LAG_LOG") != NULL) { /* (and when the graphics chip has finished it: lag_fence) */
         uint64_t submitT0 = gpu_now();
         SDL_GPUFence *f = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
@@ -2969,24 +2969,6 @@ static void vk_frame_end(void) {
                     lab_frame() == 1 ? "gpu-lab (scissors cut to 1 pixel)" : lab_frame() == 2 ? "gpu-lab-nodraw (no draw calls, passes kept)" : lab_frame() == 3 ? "gpu-lab-nopass (no draws, no attachment loads/stores)" : lab_frame() == 4 ? "gpu-lab-uploads (nothing replayed: uploads only)" : lab_frame() == 5 ? "gpu-lab-nonative (no draws, no loads/stores, no copies or effects)" : lab_frame() == 7 ? "gpu-lab-nodate (no date copies)" : lab_frame() == 8 ? "gpu-lab-notable (no table passes)" : lab_frame() == 9 ? "gpu-lab-noother (no effects, aux copies or grading)" : lab_frame() == 6 ? "gpu-lab-zraster (depth-writing draws with the rasterizer's depth)" : "gpu-alone", (unsigned)gGsFrame, (double)(gpu_now() - t0) / 1e6, (double)submitNs / 1e6, done ? "chip already done: so at most this" : "chip still working");
         }
         { extern void Port_LagMark(int what); Port_LagMark('S'); }
-    } else if (apiLog && gGsFrame % 30 == 0) {
-        /* One frame in 30 (the frame log's): the submit with a fence, asked at once whether the graphics chip is already
-           done with the frame. Yes: the submit (the present in it, "present" of the bt3-vk line) waited for the chip, and
-           the frame's time is the thread's work plus the chip's. No: it waited for something else (the display). Asked
-           only, never waited for. */
-        uint64_t submitT0 = gpu_now();
-        SDL_GPUFence *f = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
-        submitNs = gpu_now() - submitT0;
-        if (f != NULL) {
-            doneAtReturn = SDL_QueryGPUFence(sDev, f) ? 1 : 0;
-            if (sProbeFence == NULL && !doneAtReturn) {
-                sProbeFence = f; /* asked again by the next frame (probe_ask) */
-                sProbeReturnT = gpu_now();
-            } else {
-                SDL_ReleaseGPUFence(sDev, f);
-            }
-        }
-        { extern void Port_LagMark(int what); Port_LagMark('S'); }
     } else if (present_thread_on()) {
         uint64_t submitT0 = gpu_now();
         present_hand_over(cmd); /* the thread submits and presents it; this one goes on with the next frame */
@@ -3002,12 +2984,12 @@ static void vk_frame_end(void) {
     if (apiLog && gGsFrame % 30 == 0) {
         static const char *apiNames[8] = {"pipeline", "sampler", "vu-uniform", "fu-uniform", "draw", "dynamic", "vertex-buffer", "render-pass"};
         int k;
-        fprintf(stderr, "vk-api: frame %u sampled 1/64; submit %.2f ms", gGsFrame, (double)submitNs / 1e6);
+        fprintf(stderr, "vk-api: frame %u sampled 1/64; submit/handover %.2f ms", gGsFrame, (double)submitNs / 1e6);
         for (k = 0; k < 8; k++) {
             fprintf(stderr, "; %s %u calls/%u samples ~%.2f ms", apiNames[k], apiCount[k], apiSamples[k],
                     (double)apiNs[k] * 64.0 / 1e6);
         }
-        fprintf(stderr, "; chip-done-when-submit-returned %s", doneAtReturn < 0 ? "?" : doneAtReturn ? "yes" : "no");
+        fprintf(stderr, "; no synchronous fence probe (normal present path)");
         fputc('\n', stderr);
     }
 #undef BT3_API_CALL
