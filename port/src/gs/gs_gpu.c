@@ -3145,7 +3145,7 @@ static void vk_frame_end(void) {
             extern unsigned gDrawPoolRefillBudget, gDrawPoolRefillMemory, gDrawPoolRefillFailed;
             extern uint64_t gDrawPoolRefillNs;
             if (gDrawLogged) {
-                fprintf(stderr, "draw-tex-pool: frame %u: requests %u eligible %u hits %u misses %u; excluded off %u format %u levels %u size %u dimensions %u table-full %u; refill calls %u made %u skipped disabled %u busy %u time-budget %u memory-cap %u failed %u; refill %.3f ms\\n",
+                fprintf(stderr, "draw-tex-pool: frame %u: requests %u eligible %u hits %u misses %u; excluded off %u format %u levels %u size %u dimensions %u table-full %u; refill calls %u made %u skipped disabled %u busy %u time-budget %u memory-cap %u failed %u; refill %.3f ms\n",
                         gGsFrame, gDrawPoolRequests, gDrawPoolEligible, gDrawPoolHits, gDrawPoolMisses,
                         gDrawPoolOff, gDrawPoolFormat, gDrawPoolLevels, gDrawPoolSize, gDrawPoolDimensions, gDrawPoolTableFull,
                         gDrawPoolRefillCalls, gDrawPoolRefillMade, gDrawPoolRefillDisabled, gDrawPoolRefillBusy,
