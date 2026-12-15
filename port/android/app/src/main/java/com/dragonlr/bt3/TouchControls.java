@@ -817,9 +817,10 @@ final class TouchControls extends View {
         }
         if (visualStyle != STYLE_CLASSIC && (c == l1 || c == l2 || c == r1 || c == r2)) {
             // The new styles draw wide shoulder buttons: the touch area matches them.
-            return Math.abs(x - c.x) <= c.r * 1.45f && Math.abs(y - c.y) <= c.r * 0.95f;
+            float widthSlack = visualStyle == STYLE_GOLD ? 1.65f : 1.45f;
+            return Math.abs(x - c.x) <= c.r * widthSlack && Math.abs(y - c.y) <= c.r * 1.05f;
         }
-        return inside(c, x, y, 1.2f);
+        return inside(c, x, y, visualStyle == STYLE_GOLD ? 1.38f : 1.2f);
     }
 
     /**
@@ -934,7 +935,8 @@ final class TouchControls extends View {
             } else if (!hidden && controlsEnabled) {
                 boolean taken = false;
                 for (Control c : controls) {
-                    if (c.active && c.stick && c.pointer < 0 && inside(c, x, y, 1.25f)) {
+                    if (c.active && c.stick && c.pointer < 0
+                            && inside(c, x, y, selectedStyle(c) == STYLE_GOLD ? 1.40f : 1.25f)) {
                         c.pointer = e.getPointerId(index);
                         taken = true;
                         break;

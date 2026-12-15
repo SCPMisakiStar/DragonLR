@@ -20,12 +20,40 @@ final class TouchSkins {
     private static final int GREEN = 0x4FE0B0, RED = 0xFF6B6B, BLUE = 0x7FA8FF, PINK = 0xF28AD2;
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final RectF bitmapDestination = new RectF();
     private final Map<String, Bitmap> assets = new HashMap<>();
     TouchSkins(Context context) {
         String[] names={"cross","circle","square","triangle","l1","l2","l3","r1","r2","r3","joystick_base","joystick_knob","dpad_up","dpad_down","dpad_left","dpad_right","select","start"};
-        for(String name:names) try(InputStream in=context.getAssets().open("touch_controls/dualshock_custom/"+name+".png")) {
-            Bitmap bitmap=BitmapFactory.decodeStream(in); if(bitmap!=null) assets.put(name,bitmap);
-        } catch(IOException ignored) { }
+        for (String name : names) {
+            Bitmap bitmap = loadAsset(context, name);
+            if (bitmap != null) assets.put(name, bitmap);
+        }
+    }
+
+    /**
+     * Decode oversized source PNGs at a sensible HUD resolution instead of retaining
+     * full-resolution textures that are only drawn as small on-screen controls.
+     */
+    private static Bitmap loadAsset(Context context, String name) {
+        String path = "touch_controls/dualshock_custom/" + name + ".png";
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        try (InputStream in = context.getAssets().open(path)) {
+            BitmapFactory.decodeStream(in, null, bounds);
+        } catch (IOException ignored) {
+            return null;
+        }
+        int sample = 1;
+        int largest = Math.max(bounds.outWidth, bounds.outHeight);
+        while (largest / sample > 512) sample *= 2;
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inSampleSize = sample;
+        options.inPreferredConfig = Bitmap.Config.ARGB_8888;
+        try (InputStream in = context.getAssets().open(path)) {
+            return BitmapFactory.decodeStream(in, null, options);
+        } catch (IOException ignored) {
+            return null;
+        }
     }
     private final Path path = new Path();
     private Canvas canvas;
@@ -57,9 +85,9 @@ final class TouchSkins {
         if(c.stick){
             Bitmap base=assets.get("joystick_base"),knob=assets.get("joystick_knob");
             if(base==null||knob==null)return false;
-            drawBitmap(base,c.x,c.y,c.r*2f,c.r*2f);
+            drawBitmap(base,c.x,c.y,c.r*2.20f,c.r*2.20f);
             float travel=c.r*0.52f;
-            drawBitmap(knob,c.x+c.kx*travel,c.y+c.ky*travel,c.r*0.62f,c.r*0.62f);
+            drawBitmap(knob,c.x+c.kx*travel,c.y+c.ky*travel,c.r*0.68f,c.r*0.68f);
             return true;
         }
         String name=null;
@@ -71,7 +99,8 @@ final class TouchSkins {
         else if(c.button==11)name="dpad_up"; else if(c.button==12)name="dpad_down";
         else if(c.button==13)name="dpad_left"; else if(c.button==14)name="dpad_right";
         Bitmap bitmap=name==null?null:assets.get(name); if(bitmap==null)return false;
-        float width=c.r*2f,height=c.r*2f;
+        // A modest visual enlargement restores the intended Gold Shock button presence.
+        float width=c.r*2.24f,height=c.r*2.24f;
         if(name.equals("select")||name.equals("start")||name.equals("l1")||name.equals("l2")||name.equals("r1")||name.equals("r2")){
             float ratio=bitmap.getWidth()/(float)Math.max(1,bitmap.getHeight());
             if(ratio>=1f)height=width/ratio;else width=height*ratio;
@@ -79,8 +108,10 @@ final class TouchSkins {
         drawBitmap(bitmap,c.x,c.y,width,height); return true;
     }
     private void drawBitmap(Bitmap bitmap,float x,float y,float width,float height){
-        paint.setAlpha(alpha); paint.setStyle(Paint.Style.FILL);
-        canvas.drawBitmap(bitmap,null,new RectF(x-width/2f,y-height/2f,x+width/2f,y+height/2f),paint);
+        paint.setAlpha(alpha);
+        paint.setStyle(Paint.Style.FILL);
+        bitmapDestination.set(x-width/2f,y-height/2f,x+width/2f,y+height/2f);
+        canvas.drawBitmap(bitmap,null,bitmapDestination,paint);
         paint.setAlpha(255);
     }
 
