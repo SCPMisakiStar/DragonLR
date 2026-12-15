@@ -6,6 +6,8 @@ import android.graphics.Path;
 
 /** Drawing of the "PS2" and "Aura Ki" touch styles; the classic one is drawn by TouchControls. */
 final class TouchSkins {
+    /** Degrees covered by each of the arcs around the Aura Ki attack button. */
+    static final float ARC = 39;
     private static final int WHITE = 0xFFFFFF, GOLD = 0xFFCF50, CYAN = 0x45D9FF, AMBER = 0xFF9A2E;
     private static final int GREEN = 0x4FE0B0, RED = 0xFF6B6B, BLUE = 0x7FA8FF, PINK = 0xF28AD2;
 
@@ -14,13 +16,15 @@ final class TouchSkins {
     private Canvas canvas;
     private int alpha;
 
-    void draw(Canvas target, int style, TouchControls.Control c, int opacityAlpha, boolean selected) {
+    /** anchor: the attack button for the face buttons, the middle of the pad for the directions. */
+    void draw(Canvas target, int style, TouchControls.Control c, int opacityAlpha, boolean selected,
+              float anchorX, float anchorY) {
         canvas = target;
         alpha = opacityAlpha;
         if (style == TouchControls.STYLE_PS2) {
             ps2(c);
         } else {
-            aura(c);
+            aura(c, anchorX, anchorY);
         }
         if (selected) {
             stroke(GOLD, 1f, 4);
@@ -128,83 +132,203 @@ final class TouchSkins {
         canvas.drawPath(path, paint);
     }
 
-    // ------------------------------------------------------------------ Aura Ki: dark glass hexagons and energy
+    // ------------------------------------------------------------------ Aura Ki: flat energy shapes and action icons
 
-    private void aura(TouchControls.Control c) {
+    private void aura(TouchControls.Control c, float ax, float ay) {
         float x = c.x, y = c.y, r = c.r;
-        boolean leftHalf = c.button >= 11 || c.label.startsWith("L") || (c.stick && c.axis == 0);
-        int energy = c.button == 0 ? BLUE : c.button == 1 ? RED : c.button == 2 ? AMBER : c.button == 3 ? GREEN
-                : leftHalf ? CYAN : c.button == 4 || c.button == 6 || c.button == TouchControls.TOGGLE ? GOLD : AMBER;
         if (c.stick) {
-            fill(0x07121C, 0.45f);
+            energyStick(c);
+        } else if (c.button == 2) { // the attack button
+            fill(c.down ? AMBER : 0x1A1206, c.down ? 0.85f : 0.60f);
             canvas.drawCircle(x, y, r, paint);
-            stroke(energy, 0.9f, r * 0.025f);
+            stroke(AMBER, 1f, r * 0.055f);
             canvas.drawCircle(x, y, r, paint);
-            stroke(energy, 0.35f, r * 0.020f);
-            canvas.drawCircle(x, y, r * 0.66f, paint);
-            fill(energy, 0.9f);
-            for (int i = 0; i < 4; i++) { // the four directions
-                float ox = i == 0 ? -1 : i == 1 ? 1 : 0, oy = i == 2 ? -1 : i == 3 ? 1 : 0;
+            stroke(AMBER, 0.45f, r * 0.025f);
+            canvas.drawCircle(x, y, r * 0.86f, paint);
+            burst(x, y - r * 0.10f, r * 0.46f);
+            text("GOLPE", x, y + r * 0.50f, r * 0.20f, WHITE);
+            symbol(2, x, y + r * 0.73f, r * 0.085f, r * 0.025f);
+        } else if (c.button == 0 || c.button == 1 || c.button == 3) {
+            int energy = c.button == 0 ? BLUE : c.button == 1 ? RED : GREEN;
+            float dx = x - ax, dy = y - ay, orbit = (float) Math.hypot(dx, dy);
+            if (orbit > r * 2.4f) {
+                sector(ax, ay, orbit - r, orbit + r, (float) Math.toDegrees(Math.atan2(dy, dx)), ARC);
+            } else { // pulled next to the attack button in the editor
                 path.reset();
-                path.moveTo(x + ox * r * 0.93f, y + oy * r * 0.93f);
-                path.lineTo(x + ox * r * 0.78f - oy * r * 0.09f, y + oy * r * 0.78f + ox * r * 0.09f);
-                path.lineTo(x + ox * r * 0.78f + oy * r * 0.09f, y + oy * r * 0.78f - ox * r * 0.09f);
-                path.close();
-                canvas.drawPath(path, paint);
+                circle(x, y, r);
             }
-            float kx = x + c.kx * r * 0.6f, ky = y + c.ky * r * 0.6f;
-            fill(energy, c.down ? 0.45f : 0.20f);
-            canvas.drawCircle(kx, ky, r * 0.50f, paint);
-            fill(energy, c.down ? 1f : 0.75f);
-            canvas.drawCircle(kx, ky, r * 0.34f, paint);
-            fill(WHITE, 0.9f);
-            canvas.drawCircle(kx, ky, r * 0.12f, paint);
-            return;
-        }
-        boolean wide = isShoulder(c);
-        if (c.down) { // the flare of a pressed button
-            fill(energy, 0.30f);
-            hexagon(x, y, r * 1.28f, wide);
-            canvas.drawPath(path, paint);
-        }
-        hexagon(x, y, r, wide);
-        fill(c.down ? energy : 0x07121C, c.down ? 0.85f : 0.65f);
-        canvas.drawPath(path, paint);
-        stroke(energy, 1f, Math.max(2f, r * 0.07f));
-        canvas.drawPath(path, paint);
-        if (c.button >= 0 && c.button <= 3) {
-            if (c.button == 2) { // the main button
-                stroke(energy, 0.5f, r * 0.03f);
-                hexagon(x, y, r * 0.80f, false);
-                canvas.drawPath(path, paint);
-            }
-            symbol(c.button, x, y, r * 0.42f, r * 0.11f);
-        } else if (c.button >= 11 && c.button <= 14) {
-            float ox = c.button == 13 ? -1 : c.button == 14 ? 1 : 0, oy = c.button == 11 ? -1 : c.button == 12 ? 1 : 0;
+            panel(c, energy);
+            icon(c.button, x, y - r * 0.16f, r * 0.44f);
+            text(c.button == 0 ? "DASH" : c.button == 1 ? "GUARDIA" : "KI", x, y + r * 0.50f, r * 0.27f, WHITE);
+        } else if (c.button >= 11 && c.button <= 14) { // one quarter of the round pad
+            float outwards = c.button == 11 ? -90 : c.button == 12 ? 90 : c.button == 13 ? 180 : 0;
+            float reach = (float) Math.hypot(x - ax, y - ay);
+            sector(ax, ay, Math.max(r * 0.35f, reach - r * 0.85f), reach + r * 0.85f, outwards, 80);
+            panel(c, CYAN);
+            float ox = (float) Math.cos(Math.toRadians(outwards)), oy = (float) Math.sin(Math.toRadians(outwards));
+            stroke(WHITE, 0.9f, r * 0.14f); // a chevron
+            canvas.drawLine(x - oy * r * 0.30f, y + ox * r * 0.30f, x + ox * r * 0.28f, y + oy * r * 0.28f, paint);
+            canvas.drawLine(x + oy * r * 0.30f, y - ox * r * 0.30f, x + ox * r * 0.28f, y + oy * r * 0.28f, paint);
+        } else if (isShoulder(c)) { // a capsule tab with what it does
+            boolean leftSide = c.label.startsWith("L");
+            capsule(x, y, r * 1.70f, r);
+            panel(c, leftSide ? CYAN : AMBER);
+            String action = c.label.equals("L1") ? "FIJAR" : c.label.equals("L2") ? "CARGAR KI"
+                    : c.label.equals("R1") ? "SUBIR" : "BAJAR";
+            text(action, x, y - r * 0.20f, r * 0.50f, WHITE);
+            text(c.label, x, y + r * 0.46f, r * 0.36f, leftSide ? CYAN : AMBER);
+        } else if (c.button == 4 || c.button == 6) { // menu buttons: a small capsule with an icon
+            capsule(x, y, r * 1.45f, r * 0.80f);
+            panel(c, GOLD);
+            fill(WHITE, 0.95f);
             path.reset();
-            path.moveTo(x + ox * r * 0.45f, y + oy * r * 0.45f);
-            path.lineTo(x - ox * r * 0.20f - oy * r * 0.42f, y - oy * r * 0.20f + ox * r * 0.42f);
-            path.lineTo(x - ox * r * 0.20f + oy * r * 0.42f, y - oy * r * 0.20f - ox * r * 0.42f);
-            path.close();
-            fill(WHITE, 1f);
-            canvas.drawPath(path, paint);
-        } else {
-            String label = c.button == 4 ? "SEL" : c.button == 6 ? "START" : c.label;
-            text(label, x, y, r * (label.length() > 3 ? 0.52f : 0.80f), WHITE);
+            if (c.button == 6) { // pause
+                rect(x - r * 0.34f, y - r * 0.38f, x - r * 0.10f, y + r * 0.38f);
+                rect(x + r * 0.10f, y - r * 0.38f, x + r * 0.34f, y + r * 0.38f);
+                canvas.drawPath(path, paint);
+            } else { // zoom
+                stroke(WHITE, 0.95f, r * 0.13f);
+                canvas.drawCircle(x - r * 0.08f, y - r * 0.08f, r * 0.27f, paint);
+                canvas.drawLine(x + r * 0.11f, y + r * 0.11f, x + r * 0.38f, y + r * 0.38f, paint);
+            }
+        } else { // the hide button, L3, R3
+            path.reset();
+            circle(x, y, r);
+            panel(c, c.label.equals("L3") ? CYAN : c.label.equals("R3") ? AMBER : GOLD);
+            if (c.button == TouchControls.TOGGLE) {
+                fill(WHITE, 0.95f);
+                for (int i = -1; i <= 1; i++) canvas.drawCircle(x + i * r * 0.42f, y, r * 0.13f, paint);
+            } else {
+                text(c.label, x, y, r * 0.80f, WHITE);
+            }
         }
     }
 
-    private void hexagon(float x, float y, float r, boolean wide) {
+    private void energyStick(TouchControls.Control c) {
+        float x = c.x, y = c.y, r = c.r;
+        int energy = c.axis == 0 ? CYAN : AMBER;
+        fill(energy, c.down ? 0.16f : 0.08f); // no hard rim: a soft pool of energy
+        canvas.drawCircle(x, y, r, paint);
+        fill(energy, c.down ? 0.18f : 0.10f);
+        canvas.drawCircle(x, y, r * 0.70f, paint);
+        stroke(energy, c.down ? 0.90f : 0.45f, r * 0.030f);
+        for (int i = 0; i < 4; i++) {
+            arcLine(x, y, r, i * 90 + 20, 50);
+        }
+        float kx = x + c.kx * r * 0.6f, ky = y + c.ky * r * 0.6f;
+        if (c.down && (c.kx != 0 || c.ky != 0)) { // where it is being pushed
+            stroke(WHITE, 0.9f, r * 0.055f);
+            arcLine(x, y, r * 1.06f, (float) Math.toDegrees(Math.atan2(c.ky, c.kx)) - 22, 44);
+        }
+        fill(energy, 0.35f);
+        canvas.drawCircle(kx, ky, r * 0.46f, paint);
+        fill(energy, c.down ? 1f : 0.70f);
+        canvas.drawCircle(kx, ky, r * 0.33f, paint);
+        fill(WHITE, c.down ? 0.95f : 0.60f);
+        canvas.drawCircle(kx, ky, r * 0.14f, paint);
+    }
+
+    /** Fills and rims the current path; a pressed one lights up in its colour. */
+    private void panel(TouchControls.Control c, int energy) {
+        fill(c.down ? energy : 0x0A1420, c.down ? 0.85f : 0.55f);
+        canvas.drawPath(path, paint);
+        stroke(energy, c.down ? 1f : 0.80f, Math.max(2f, c.r * 0.06f));
+        canvas.drawPath(path, paint);
+    }
+
+    private void icon(int button, float x, float y, float s) {
+        stroke(WHITE, 0.95f, s * 0.17f);
+        if (button == 0) { // dash: two chevrons
+            for (float o = -0.35f; o <= 0.4f; o += 0.7f) {
+                canvas.drawLine(x + (o - 0.25f) * s, y - s * 0.55f, x + (o + 0.30f) * s, y, paint);
+                canvas.drawLine(x + (o + 0.30f) * s, y, x + (o - 0.25f) * s, y + s * 0.55f, paint);
+            }
+        } else if (button == 1) { // guard: a shield
+            path.reset();
+            path.moveTo(x, y - s * 0.75f);
+            path.lineTo(x + s * 0.62f, y - s * 0.45f);
+            path.lineTo(x + s * 0.50f, y + s * 0.25f);
+            path.lineTo(x, y + s * 0.75f);
+            path.lineTo(x - s * 0.50f, y + s * 0.25f);
+            path.lineTo(x - s * 0.62f, y - s * 0.45f);
+            path.close();
+            canvas.drawPath(path, paint);
+        } else { // ki: a ball in flight
+            canvas.drawLine(x - s * 0.90f, y, x - s * 0.30f, y, paint);
+            canvas.drawLine(x - s * 0.70f, y - s * 0.40f, x - s * 0.15f, y - s * 0.40f, paint);
+            canvas.drawLine(x - s * 0.70f, y + s * 0.40f, x - s * 0.15f, y + s * 0.40f, paint);
+            fill(WHITE, 0.95f);
+            canvas.drawCircle(x + s * 0.35f, y, s * 0.42f, paint);
+        }
+        symbol(button, x + s * 1.35f, y, s * 0.22f, s * 0.09f); // the console button it is
+    }
+
+    /** An impact star for the attack button. */
+    private void burst(float x, float y, float s) {
         path.reset();
-        float w = wide ? r * 1.40f : r, h = wide ? r * 0.82f : r * 0.90f;
-        float shoulder = wide ? w - h * 0.55f : w * 0.52f;
-        path.moveTo(x - w, y);
-        path.lineTo(x - shoulder, y - h);
-        path.lineTo(x + shoulder, y - h);
-        path.lineTo(x + w, y);
-        path.lineTo(x + shoulder, y + h);
-        path.lineTo(x - shoulder, y + h);
+        for (int i = 0; i < 16; i++) {
+            double a = i * Math.PI / 8 - Math.PI / 2;
+            float d = i % 2 == 0 ? (i % 4 == 0 ? s : s * 0.80f) : s * 0.40f;
+            float px = x + (float) Math.cos(a) * d, py = y + (float) Math.sin(a) * d;
+            if (i == 0) path.moveTo(px, py); else path.lineTo(px, py);
+        }
         path.close();
+        fill(WHITE, 0.95f);
+        canvas.drawPath(path, paint);
+    }
+
+    /** A piece of a ring around (cx, cy), centred on the given angle (degrees, 0 = right, 90 = down). */
+    private void sector(float cx, float cy, float inner, float outer, float middle, float sweep) {
+        path.reset();
+        int steps = 14;
+        for (int i = 0; i <= steps; i++) {
+            double a = Math.toRadians(middle - sweep / 2 + sweep * i / steps);
+            float px = cx + (float) Math.cos(a) * outer, py = cy + (float) Math.sin(a) * outer;
+            if (i == 0) path.moveTo(px, py); else path.lineTo(px, py);
+        }
+        for (int i = steps; i >= 0; i--) {
+            double a = Math.toRadians(middle - sweep / 2 + sweep * i / steps);
+            path.lineTo(cx + (float) Math.cos(a) * inner, cy + (float) Math.sin(a) * inner);
+        }
+        path.close();
+    }
+
+    /** Strokes a piece of a circle as one line. */
+    private void arcLine(float cx, float cy, float radius, float from, float sweep) {
+        path.reset();
+        for (int i = 0; i <= 12; i++) {
+            double a = Math.toRadians(from + sweep * i / 12);
+            float px = cx + (float) Math.cos(a) * radius, py = cy + (float) Math.sin(a) * radius;
+            if (i == 0) path.moveTo(px, py); else path.lineTo(px, py);
+        }
+        canvas.drawPath(path, paint);
+    }
+
+    private void capsule(float x, float y, float halfWidth, float halfHeight) {
+        path.reset();
+        float flat = halfWidth - halfHeight;
+        for (int end = 0; end < 2; end++) { // the right cap, then the left one
+            for (int i = 0; i <= 10; i++) {
+                double a = -Math.PI / 2 + Math.PI * (end + i / 10.0);
+                float px = x + (end == 0 ? flat : -flat) + (float) Math.cos(a) * halfHeight;
+                float py = y + (float) Math.sin(a) * halfHeight;
+                if (end == 0 && i == 0) path.moveTo(px, py); else path.lineTo(px, py);
+            }
+        }
+        path.close();
+    }
+
+    private void circle(float x, float y, float r) {
+        for (int i = 0; i < 32; i++) {
+            double a = Math.PI * 2 * i / 32;
+            float px = x + (float) Math.cos(a) * r, py = y + (float) Math.sin(a) * r;
+            if (i == 0) path.moveTo(px, py); else path.lineTo(px, py);
+        }
+        path.close();
+    }
+
+    private void rect(float l, float t, float r, float b) {
+        path.addRect(l, t, r, b, Path.Direction.CW);
     }
 
     // ------------------------------------------------------------------ shared

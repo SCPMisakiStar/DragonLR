@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
 
@@ -17,6 +18,8 @@ import java.util.List;
 final class TouchControls extends View {
     private static final int AXIS_L2 = 4, AXIS_R2 = 5;
     static final int TOGGLE = -100;
+    /** A pressed control grows this much, over GROW_MS, and goes back over SHRINK_MS. */
+    private static final float BUTTON_GROWTH = 0.16f, STICK_GROWTH = 0.07f, GROW_MS = 70, SHRINK_MS = 130;
     /** Stored in the "touch_style" preference: do not reorder. */
     static final int STYLE_CLASSIC = 0, STYLE_PS2 = 1, STYLE_AURA = 2;
     static final String[] STYLE_NAMES = {"Clásico", "PS2", "Aura Ki"};
@@ -27,6 +30,9 @@ final class TouchControls extends View {
         final int axis;     // a stick's X axis, or a trigger's axis, or -1
         final boolean stick;
         float x, y, r;
+        float press;        // 0 at rest .. 1 fully pressed: drives the grow animation
+        float homeX, homeY; // floating stick: where it rests
+        boolean floating;   // floating stick: moved under the finger for now
         boolean down;
         int shape; // 0 circle, 1 square, 2 triangle, 3 rectangle
         int pointer = -1;   // sticks: the finger that holds it
@@ -47,6 +53,7 @@ final class TouchControls extends View {
     private int opacity = 48;
     private int style = STYLE_CLASSIC;
     private final TouchSkins skins = new TouchSkins();
+    private long lastFrame;
     private Control selected;
     private int editorPointer = -1;
     private float editorOffsetX, editorOffsetY;
@@ -95,7 +102,9 @@ final class TouchControls extends View {
 
     private void releaseControls() {
         for (Control c : controls) {
+            c.press = 0;
             if (c.stick) {
+                rest(c);
                 if (c.kx != 0.0f || c.ky != 0.0f) {
                     GameActivity.nativeAxis(c.axis, 0);
                     GameActivity.nativeAxis(c.axis + 1, 0);
@@ -111,6 +120,15 @@ final class TouchControls extends View {
                     GameActivity.nativeAxis(c.axis, -32768);
                 }
             }
+        }
+    }
+
+    /** Puts a floating stick back where it rests. */
+    private static void rest(Control c) {
+        if (c.floating) {
+            c.x = c.homeX;
+            c.y = c.homeY;
+            c.floating = false;
         }
     }
 
@@ -184,29 +202,33 @@ final class TouchControls extends View {
         place(toggle, w / 2f, 0.80f * u, 0.038f * u);
     }
 
-    /** Made for the thumbs: one big main button with the other three on an arc, a big movement stick. */
+    /**
+     * Touch first, not a drawn gamepad: the movement stick appears under the left thumb, one big attack button sits
+     * in the right corner with dash, guard and ki as arcs around it, and the triggers are tabs on the edges.
+     */
     private void layoutAura(int w, int h) {
         float u = h;
-        place(l2, 0.12f * u, 0.075f * u, 0.062f * u);
-        place(l1, 0.31f * u, 0.075f * u, 0.062f * u);
-        place(r2, w - 0.12f * u, 0.075f * u, 0.062f * u);
-        place(r1, w - 0.31f * u, 0.075f * u, 0.062f * u);
-        float dx = 0.20f * u, dy = 0.32f * u, d = 0.082f * u;
+        place(l2, 0.12f * u, 0.095f * u, 0.058f * u);
+        place(l1, 0.12f * u, 0.235f * u, 0.058f * u);
+        place(r2, w - 0.12f * u, 0.095f * u, 0.058f * u);
+        place(r1, w - 0.12f * u, 0.235f * u, 0.058f * u);
+        float dx = 0.19f * u, dy = 0.44f * u, d = 0.082f * u;
         place(up, dx, dy - d, 0.050f * u);
         place(down, dx, dy + d, 0.050f * u);
         place(left, dx - d, dy, 0.050f * u);
         place(right, dx + d, dy, 0.050f * u);
-        place(leftStick, 0.30f * u, 0.71f * u, 0.180f * u);
-        place(square, w - 0.23f * u, 0.66f * u, 0.115f * u);
-        place(cross, w - 0.45f * u, 0.74f * u, 0.075f * u);
-        place(circle, w - 0.41f * u, 0.51f * u, 0.075f * u);
-        place(triangle, w - 0.20f * u, 0.42f * u, 0.075f * u);
-        place(rightStick, w - 0.66f * u, 0.85f * u, 0.115f * u);
-        place(l3, 0.065f * u, 0.93f * u, 0.048f * u);
-        place(r3, w - 0.065f * u, 0.93f * u, 0.048f * u);
-        place(select, w / 2f - 0.09f * u, 0.07f * u, 0.048f * u);
-        place(start, w / 2f + 0.09f * u, 0.07f * u, 0.048f * u);
-        place(toggle, w / 2f, 0.18f * u, 0.038f * u);
+        place(leftStick, 0.32f * u, 0.755f * u, 0.150f * u);
+        float ax = w - 0.24f * u, ay = 0.72f * u, orbit = 0.300f * u, side = orbit * 0.70711f;
+        place(square, ax, ay, 0.140f * u);
+        place(cross, ax - orbit, ay, 0.074f * u);
+        place(circle, ax - side, ay - side, 0.074f * u);
+        place(triangle, ax, ay - orbit, 0.074f * u);
+        place(rightStick, w - 0.75f * u, 0.855f * u, 0.100f * u);
+        place(l3, 0.065f * u, 0.935f * u, 0.042f * u);
+        place(r3, w - 0.065f * u, 0.935f * u, 0.042f * u);
+        place(select, w / 2f - 0.09f * u, 0.065f * u, 0.045f * u);
+        place(start, w / 2f + 0.09f * u, 0.065f * u, 0.045f * u);
+        place(toggle, w / 2f, 0.165f * u, 0.036f * u);
     }
 
     private static int validStyle(int value) {
@@ -229,7 +251,8 @@ final class TouchControls extends View {
     }
 
     private String layoutPrefix() {
-        return style == STYLE_CLASSIC ? "layout_" : "layout_s" + style + "_";
+        // "s2b": the second Aura Ki design; positions saved for the first one do not fit it.
+        return style == STYLE_CLASSIC ? "layout_" : style == STYLE_AURA ? "layout_s2b_" : "layout_s" + style + "_";
     }
 
     private String layoutKey(Control c) {
@@ -366,31 +389,27 @@ final class TouchControls extends View {
     }
 
     private void drawControls(Canvas canvas, boolean editing) {
+        long now = SystemClock.uptimeMillis();
+        float elapsed = Math.min(32, Math.max(0, now - lastFrame)); // (a long pause counts as one frame)
+        lastFrame = now;
+        boolean moving = false;
         for (Control c : controls) {
             if (!editing && hidden && c != toggle) {
                 continue;
             }
-            int alpha = Math.round(opacity * 255.0f / 100.0f);
-            if (style != STYLE_CLASSIC) {
-                skins.draw(canvas, style, c, alpha, editing && c == selected);
-                continue;
-            }
-            paint.setColor(c.down ? (alpha << 24) | 0x00FFFFFF
-                    : (Math.round(alpha * 0.34f) << 24) | 0x00FFFFFF);
-            paint.setStyle(Paint.Style.FILL);
-            drawControlShape(canvas, c);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(editing && c == selected ? 5 : 3);
-            paint.setColor(editing && c == selected ? 0xFFFFCF50 : (alpha << 24) | 0x00FFFFFF);
-            drawControlShape(canvas, c);
-            paint.setStyle(Paint.Style.FILL);
-            if (c.stick) {
-                canvas.drawCircle(c.x + c.kx * c.r * 0.6f, c.y + c.ky * c.r * 0.6f, c.r * 0.4f, paint);
-            } else {
-                paint.setTextAlign(Paint.Align.CENTER);
-                paint.setTextSize(c.r * (c.label.length() > 3 ? 0.6f : 0.85f));
-                canvas.drawText(c.label, c.x, c.y - (paint.ascent() + paint.descent()) / 2, paint);
-            }
+            float target = c.down ? 1 : 0;
+            c.press = target > c.press
+                    ? Math.min(target, c.press + elapsed / GROW_MS)
+                    : Math.max(target, c.press - elapsed / SHRINK_MS);
+            moving |= c.press != target;
+            float scale = 1 + c.press * (c.stick ? STICK_GROWTH : BUTTON_GROWTH);
+            canvas.save();
+            canvas.scale(scale, scale, c.x, c.y);
+            drawControl(canvas, c, editing);
+            canvas.restore();
+        }
+        if (moving) {
+            postInvalidateOnAnimation();
         }
         if (editing) {
             paint.setStyle(Paint.Style.FILL);
@@ -401,6 +420,33 @@ final class TouchControls extends View {
                 canvas.drawText(selected.label.isEmpty() ? (selected.stick ? "STICK" : "CONTROL") : selected.label,
                         selected.x, Math.max(getHeight() * 0.20f, selected.y - selected.r - 12), paint);
             }
+        }
+    }
+
+    private void drawControl(Canvas canvas, Control c, boolean editing) {
+        int alpha = Math.round(opacity * 255.0f / 100.0f);
+        if (style != STYLE_CLASSIC) {
+            boolean face = c == cross || c == circle || c == triangle;
+            float anchorX = face ? square.x : (left.x + right.x) / 2;
+            float anchorY = face ? square.y : (up.y + down.y) / 2;
+            skins.draw(canvas, style, c, alpha, editing && c == selected, anchorX, anchorY);
+            return;
+        }
+        paint.setColor(c.down ? (alpha << 24) | 0x00FFFFFF
+                : (Math.round(alpha * 0.34f) << 24) | 0x00FFFFFF);
+        paint.setStyle(Paint.Style.FILL);
+        drawControlShape(canvas, c);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(editing && c == selected ? 5 : 3);
+        paint.setColor(editing && c == selected ? 0xFFFFCF50 : (alpha << 24) | 0x00FFFFFF);
+        drawControlShape(canvas, c);
+        paint.setStyle(Paint.Style.FILL);
+        if (c.stick) {
+            canvas.drawCircle(c.x + c.kx * c.r * 0.6f, c.y + c.ky * c.r * 0.6f, c.r * 0.4f, paint);
+        } else {
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextSize(c.r * (c.label.length() > 3 ? 0.6f : 0.85f));
+            canvas.drawText(c.label, c.x, c.y - (paint.ascent() + paint.descent()) / 2, paint);
         }
     }
 
@@ -436,6 +482,20 @@ final class TouchControls extends View {
     }
 
     private boolean hits(Control c, float x, float y) {
+        if (style == STYLE_AURA) {
+            if (c == l1 || c == l2 || c == r1 || c == r2) {
+                return Math.abs(x - c.x) <= c.r * 1.75f && Math.abs(y - c.y) <= c.r * 1.1f;
+            }
+            if (c == cross || c == circle || c == triangle) {
+                float orbit = (float) Math.hypot(c.x - square.x, c.y - square.y);
+                if (orbit > square.r + c.r * 0.5f) { // still around the attack button: an arc
+                    float distance = (float) Math.hypot(x - square.x, y - square.y);
+                    double turn = Math.atan2(y - square.y, x - square.x) - Math.atan2(c.y - square.y, c.x - square.x);
+                    turn = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn)));
+                    return Math.abs(distance - orbit) <= c.r * 1.1f && turn <= Math.toRadians(TouchSkins.ARC / 2 + 2);
+                }
+            }
+        }
         if (style != STYLE_CLASSIC && (c == l1 || c == l2 || c == r1 || c == r2)) {
             // The new styles draw wide shoulder buttons: the touch area matches them.
             return Math.abs(x - c.x) <= c.r * 1.45f && Math.abs(y - c.y) <= c.r * 0.95f;
@@ -462,6 +522,29 @@ final class TouchControls extends View {
         if (distance > reach || distance < rx * 0.25f) return null;
         float nx = dx / distance, ny = dy / distance, edge = 0.3827f; // sin 22.5°: eight equal sectors
         return new boolean[] {ny < -edge, ny > edge, nx < -edge, nx > edge}; // up, down, left, right
+    }
+
+    /** Aura Ki: a finger on free ground in the lower left brings the movement stick under itself. */
+    private void floatStick(int pointer, float x, float y) {
+        if (leftStick.pointer >= 0 || x > getWidth() * 0.42f || y < getHeight() * 0.35f) return;
+        for (Control c : controls) {
+            if (!c.stick && (hits(c, x, y) || (padDirections(x, y) != null))) return;
+        }
+        leftStick.homeX = leftStick.x;
+        leftStick.homeY = leftStick.y;
+        leftStick.floating = true;
+        leftStick.x = x;
+        leftStick.y = y;
+        leftStick.pointer = pointer;
+    }
+
+    /** A floating stick is dragged along when the finger goes past its rim, so turning back is immediate. */
+    private static void follow(Control c, float x, float y) {
+        float dx = x - c.x, dy = y - c.y, reach = c.r * 0.8f, len = (float) Math.hypot(dx, dy);
+        if (len > reach) {
+            c.x += dx * (len - reach) / len;
+            c.y += dy * (len - reach) / len;
+        }
     }
 
     @Override
@@ -514,12 +597,18 @@ final class TouchControls extends View {
             float x = e.getX(index), y = e.getY(index);
             if (inside(toggle, x, y, 1.5f)) {
                 hidden = !hidden;
+                toggle.press = 1;
             } else if (!hidden) {
+                boolean taken = false;
                 for (Control c : controls) {
                     if (c.stick && c.pointer < 0 && inside(c, x, y, 1.25f)) {
                         c.pointer = e.getPointerId(index);
+                        taken = true;
                         break;
                     }
+                }
+                if (!taken && style == STYLE_AURA) {
+                    floatStick(e.getPointerId(index), x, y);
                 }
             }
         }
@@ -532,7 +621,11 @@ final class TouchControls extends View {
                 int at = c.pointer < 0 ? -1 : e.findPointerIndex(c.pointer);
                 if (at < 0 || cancel || hidden || (lifted && at == index)) {
                     c.pointer = -1;
+                    rest(c);
                 } else {
+                    if (c.floating) {
+                        follow(c, e.getX(at), e.getY(at));
+                    }
                     kx = (e.getX(at) - c.x) / (c.r * 0.8f);
                     ky = (e.getY(at) - c.y) / (c.r * 0.8f);
                     float len = (float) Math.hypot(kx, ky);
