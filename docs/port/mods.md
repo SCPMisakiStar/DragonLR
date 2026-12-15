@@ -68,7 +68,7 @@ pressed/held/released detection, character-specific move data and animation logi
 
 ```lua
 -- Advance toward the opponent with the d-pad direction on that side.
-bt3.input.bind("forward", "dpad_left")
+bt3.input.bind("forward", "forward")
 bt3.input.bind("ki_charge", "dpad_down")
 bt3.input.bind("ki_blast", "circle")
 
