@@ -3056,12 +3056,9 @@ void GsGpu_DrawVu4(int ctx, const float *vertices, uint32_t count, const float *
     gsDraws[gsDrawCount++] = d;
 }
 
-/* Join adjacent VU0 strips only when explicitly enabled. Degenerate vertices separate the strips,
-   and the bridge length is chosen so the first real triangle keeps the original strip winding. */
+/* Native VU0 batching: degenerate vertices separate adjacent strips while preserving triangle winding. */
 static int vu0_strip_batch_on(void) {
-    static int on = -1;
-    if (on < 0) { on = Port_Setting("gpu_vu_strip_batch", 0) != 0; }
-    return on;
+    return 1;
 }
 
 /* Vertex program 0 as a shader: ordinary strips can be submitted directly; flagged debris keeps the indexed path. */
