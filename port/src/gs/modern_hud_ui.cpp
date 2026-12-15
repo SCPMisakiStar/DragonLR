@@ -422,7 +422,7 @@ static void gold_edge_glow(ImDrawList *dl, const ImVec2 *shape, int count, doubl
 // One character diamond: a dark ground and the portrait (clipped to a diamond that covers the frame's opening; the ring hides
 // what is past it), the life capsule, and over them the frame's texture.
 static void team_slot(ImDrawList *dl, const FpSide &side, int memberIndex, ImVec2 center, float u, bool flip) {
-    const float s = 2.0f * kSelHalf * u / kDiaSilW;
+    const float s = 2.25f * kSelHalf * u / kDiaSilW; // slightly larger transformation portraits (+12.5%)
     const Spr sp = {ImVec2(center.x - kDiaSilX * s, center.y - kDiaSilY * s), s};
     const ImVec2 mc = sp.P(kDiaMaskX, kDiaMaskY);
     const float mh = kDiaMaskHalf * s;
