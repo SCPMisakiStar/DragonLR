@@ -172,6 +172,15 @@ static unsigned input_action_value(int action, int leftForward) {
     return sInputActionMask[action];
 }
 
+/* Composite technique channels share their modifier bits with ordinary actions.
+   Overriding Blast 1/2 or a skill replaces only its face-button trigger; CHARGE
+   and direction remain available to their own bindings and to normal gameplay. */
+static unsigned input_action_clear_value(int action, int leftForward) {
+    if (action >= 22 && action <= 24) return BTLB_BLAST;
+    if (action >= 25 && action <= 26) return BTLB_GUARD;
+    return input_action_value(action, leftForward);
+}
+
 static unsigned input_apply_bindings(unsigned raw, int leftForward, unsigned buttons) {
     ModsInputBinding *active[MODS_INPUT_ACTIONS] = { NULL };
     unsigned clearMask = 0;
@@ -188,7 +197,7 @@ static unsigned input_apply_bindings(unsigned raw, int leftForward, unsigned but
             }
         }
         if (active[action] != NULL) {
-            clearMask |= input_action_value(action, leftForward);
+            clearMask |= input_action_clear_value(action, leftForward);
         }
     }
     buttons &= ~clearMask;
