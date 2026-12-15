@@ -116,6 +116,9 @@ int main(void) {
         "bt3.input.bind('forward', 'dpad_left')\n"
         "bt3.input.bind('charge', 'dpad_down')\n"
         "bt3.input.bind('blast1', { button = 'circle', direction = 'forward' })\n"
+        "bt3.input.bind_action(108, { button = 'circle', direction = 'forward' })\n"
+        "bt3.input.unbind_action(108)\n"
+        "bt3.input.bind_action(108, { button = 'circle', direction = 'forward' })\n"
         "return {}\n");
     put("bad_return", "mod.lua", "x = 1\n");
     put("syntax", "mod.lua", "return { on_frame = function( }\n");
@@ -185,6 +188,12 @@ int main(void) {
         expected = BTLB_RUSH | BTLB_GUARD | BTLB_RIGHT | BTLB_CHARGE | BTLB_BLAST;
         Mods_InputRemap(PAD_RIGHT | PAD_DOWN | PAD_CIRCLE, 0, &mapped);
         CHECK(mapped == expected); /* the same forward binding mirrors with the fighter's facing */
+        {
+            int native = 0;
+            CHECK(Mods_InputTestAction(PAD_LEFT | PAD_CIRCLE, 1, 108, &native) && native == 1);
+            native = 1;
+            CHECK(Mods_InputTestAction(PAD_CIRCLE, 1, 108, &native) && native == 0);
+        }
         Mods_Lock();
         mod("input_test")->enabled = 0;
         Mods_Unlock();
