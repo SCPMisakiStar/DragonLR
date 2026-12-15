@@ -101,7 +101,7 @@ local function draw_banner(hud, banner, now)
     -- are placed using those original canvas coordinates, so the user's layout
     -- is preserved exactly. The yellow capsule is only the placement reference;
     -- the coloured capsule is selected from capsules.png.
-    local scale = 236 / 927
+    local scale = (236 / 927) * (setting("scale") / 100)
     local group_w = 1112 * scale
     local group_h = 298 * scale
     local x = (hud.w - group_w) * setting("x") / 100
@@ -178,16 +178,19 @@ end
 
 return {
     name = "Anuncio de técnica · Infinite World",
-    version = "1.6",
+    version = "1.7",
     author = "DragonLR",
-    description = "HUD estilo Infinite World: capas PNG originales superpuestas sin redibujarlas: cápsula, cinta dorada y panel negro; las otras cápsulas conservan la misma posición. Espejo y posición configurable.",
+    description = "HUD estilo Infinite World con capas PNG originales; tamaño y posición configurables, reflejo para Jugador 2.",
     settings = {
         { id = "x", label = "Posición horizontal (%)", type = "slider",
-          min = 0, max = 100, step = 1, default = 2,
+          min = 0, max = 100, step = 1, default = 9,
           tip = "Ancla del Jugador 1; el Jugador 2 se coloca en espejo al lado opuesto." },
         { id = "y", label = "Posición vertical (%)", type = "slider",
-          min = 0, max = 100, step = 1, default = 72,
+          min = 0, max = 100, step = 1, default = 100,
           tip = "0 = arriba; 100 = abajo." },
+        { id = "scale", label = "Escala del cartel (%)", type = "slider",
+          min = 30, max = 100, step = 1, default = 60,
+          tip = "Escala todas las capas del cartel manteniendo sus proporciones." },
         { id = "text_size", label = "Tamaño del nombre", type = "slider",
           min = 14, max = 25, step = 1, default = 20 },
         { id = "duration", label = "Duración (décimas)", type = "slider",
