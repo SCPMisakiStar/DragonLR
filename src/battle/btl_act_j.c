@@ -254,11 +254,16 @@ s32 BtlAct_GetReturnTransformSlot(BtlActJChr *chr) {
     s32 isVegetaSsj2 = BTL_VEGETA_SSJ4_REMASTER_ENABLED() && activeChara == 0x24;
     s32 isTaggedVegetaSsj4 = activeChara == 0x26 &&
                              chr->form.unk30 == BTL_FORM_ORIGIN_VEGETA_SSJ2;
-    s32 baseChara = (isVegetaSsj2 || isTaggedVegetaSsj4) ? 0x22 : 0x03;
+    s32 isTaggedGohanUltimate = BTL_VEGETA_SSJ4_REMASTER_ENABLED() &&
+                               activeChara == 0x15 &&
+                               chr->form.unk30 == BTL_FORM_ORIGIN_GOHAN_ULTIMATE;
+    s32 baseChara = isTaggedGohanUltimate ? 0x11 :
+                    ((isVegetaSsj2 || isTaggedVegetaSsj4) ? 0x22 : 0x03);
     s32 forwardSlot = isVegetaSsj2 ? BtlAct_GetVegetaSsj4Slot(chr) : -1;
     s32 i;
 
-    if ((!isEndSsj3 && !isTaggedGokuSsj4 && !isVegetaSsj2 && !isTaggedVegetaSsj4) ||
+    if ((!isEndSsj3 && !isTaggedGokuSsj4 && !isVegetaSsj2 && !isTaggedVegetaSsj4 &&
+         !isTaggedGohanUltimate) ||
         !BattleSide_IsCharaUsable(chr->player, baseChara)) return -1;
     for (i = 0; i < 4; i++) {
         if (BtlParam_GetSlotId(chr, i) == 0xFF && i != forwardSlot) return i;
@@ -286,6 +291,9 @@ s32 BtlAct_IsSpecialTransformSlot(BtlActJChr *chr, s32 index) {
         return index == returnSlot || index == BtlAct_GetVegetaSsj4Slot(chr);
     }
     if (activeChara == 0x26 && chr->form.unk30 == BTL_FORM_ORIGIN_VEGETA_SSJ2) {
+        return index == returnSlot;
+    }
+    if (activeChara == 0x15 && chr->form.unk30 == BTL_FORM_ORIGIN_GOHAN_ULTIMATE) {
         return index == returnSlot;
     }
     if (activeChara == 0x11) {
@@ -444,7 +452,9 @@ s32 BtlAct_QueueTransform(BtlActJChr *chr, s32 index) {
         (sourceChara == 0x06 || (sourceChara == 0x0A && chr->form.unk30 == BTL_FORM_ORIGIN_GOKU_END_SSJ3));
     s32 returnToVegetaBase = returnSlot == index &&
         (sourceChara == 0x24 || (sourceChara == 0x26 && chr->form.unk30 == BTL_FORM_ORIGIN_VEGETA_SSJ2));
-    s32 returnToSpecialBase = returnToGokuEndBase || returnToVegetaBase;
+    s32 returnToGohanBase = returnSlot == index && sourceChara == 0x15 &&
+        chr->form.unk30 == BTL_FORM_ORIGIN_GOHAN_ULTIMATE;
+    s32 returnToSpecialBase = returnToGokuEndBase || returnToVegetaBase || returnToGohanBase;
     s32 vegetaForwardSlot = sourceChara == 0x24 ? BtlAct_GetVegetaSsj4Slot(chr) : -1;
     s32 gohanUltimateSlot = sourceChara == 0x11 ? BtlAct_GetGohanUltimateSlot(chr) : -1;
     s32 syntheticGohanUltimate = sourceChara == 0x11 && index == gohanUltimateSlot &&
@@ -454,7 +464,7 @@ s32 BtlAct_QueueTransform(BtlActJChr *chr, s32 index) {
                                 BtlParam_GetSlotId(chr, index) == 0xFF;
     s32 syntheticVegetaForward = sourceChara == 0x24 && index == vegetaForwardSlot &&
                                  BtlParam_GetSlotId(chr, index) == 0xFF;
-    s32 baseChara = returnToVegetaBase ? 0x22 : 0x03;
+    s32 baseChara = returnToGohanBase ? 0x11 : (returnToVegetaBase ? 0x22 : 0x03);
     s32 chara = returnToSpecialBase ? baseChara :
                 (syntheticGohanUltimate ? 0x15 :
                  (syntheticFreezerFinal ? 0x5E : (syntheticVegetaForward ? 0x22 : BtlParam_GetSlotId(chr, index))));
