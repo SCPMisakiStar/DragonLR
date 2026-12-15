@@ -464,23 +464,23 @@ static void team_slot(ImDrawList *dl, const FpSide &side, int memberIndex, ImVec
 
 // The transformation portraits reuse the switch panel's breathing, layered edge treatment, recoloured blue.
 static void blue_circle_edge_glow(ImDrawList *dl, ImVec2 center, float radius, double now, float u) {
-    const float pulse = 0.5f + 0.5f * sinf((float)(now * 5.0265482));
+    const float pulse = 0.5f + 0.5f * sinf((float)(now * 7.5398224)); // (a quicker 0.83 s pulse)
     ImVec2 shape[64], expanded[64];
     for (int i = 0; i < 64; i++) {
         const float a = (float)i * 6.283185307f / 64.0f;
         shape[i] = ImVec2(center.x + cosf(a) * radius, center.y + sinf(a) * radius);
     }
     for (int layer = 12; layer >= 1; layer--) {
-        const float grow = 1.0f + (0.018f + 0.012f * pulse) * (float)layer;
+        const float grow = 1.0f + (0.025f + 0.020f * pulse) * (float)layer;
         for (int i = 0; i < 64; i++) {
             expanded[i] = ImVec2(center.x + (shape[i].x - center.x) * grow,
                                   center.y + (shape[i].y - center.y) * grow);
         }
-        const int alpha = (int)(5.0f + 2.0f * pulse + (float)(13 - layer) * 0.55f);
-        dl->AddConvexPolyFilled(expanded, 64, IM_COL32(20, 105 + layer * 5, 255, alpha));
+        const int alpha = (int)(14.0f + 16.0f * pulse + (float)(13 - layer) * 1.1f);
+        dl->AddConvexPolyFilled(expanded, 64, IM_COL32(20, 125 + layer * 6, 255, alpha));
     }
-    dl->AddPolyline(shape, 64, IM_COL32(75, 170, 255, (int)(145.0f + 70.0f * pulse)),
-                    ImDrawFlags_Closed, 1.25f * u);
+    dl->AddPolyline(shape, 64, IM_COL32(95, 195, 255, (int)(175.0f + 80.0f * pulse)),
+                    ImDrawFlags_Closed, 2.0f * u);
 }
 
 // One Sparking Zero-style transformation slot: independent circular portrait or unavailable marker.
@@ -497,10 +497,10 @@ static void transform_slot(ImDrawList *dl, const FpTransform *form, ImVec2 cente
     }
     dl->AddCircleFilled(mc, radius + 2.0f * u, IM_COL32(3, 7, 17, 245), 64);
     if (available) {
-        const float pulse = 0.5f + 0.5f * sinf((float)(ImGui::GetTime() * 4.0));
-        dl->AddCircle(mc, radius + 1.5f * u, IM_COL32(15, 40, 76, 235), 64, 5.0f * u);
+        const float pulse = 0.5f + 0.5f * sinf((float)(ImGui::GetTime() * 7.5398224));
+        dl->AddCircle(mc, radius + 1.5f * u, IM_COL32(20, 75, 135, 245), 64, 6.0f * u);
         dl->AddCircle(mc, radius + 1.0f * u,
-                      IM_COL32(47, 143, 255, (int)(190.0f + 55.0f * pulse)), 64, 2.5f * u);
+                      IM_COL32(65, 175, 255, (int)(205.0f + 50.0f * pulse)), 64, 3.5f * u);
         SDL_GPUTexture *tex = NULL;
         float hx, hy, hs, fx, fy;
         if (FightPanels_Art(form->path, form->chara, form->costume, &tex, &hx, &hy, &hs, &fx, &fy)) {
