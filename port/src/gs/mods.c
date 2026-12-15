@@ -74,12 +74,14 @@ static int sCurrent = -1;           /* the mod whose script is running (its HUD 
 /* Declarative battle-input bindings. A binding replaces one native action with a physical button,
    optionally qualified by a direction. Mods are resolved in folder order; the last enabled mod wins. */
 #define MODS_INPUT_ACTIONS 30
+#define MODS_INPUT_NATIVE_ACTIONS 115 /* BtlInput_TestAction IDs 0..114 */
 typedef struct ModsInputBinding {
     unsigned button;
     int direction;
     int set;
 } ModsInputBinding;
 static ModsInputBinding sInputBinding[MODS_MAX][MODS_INPUT_ACTIONS];
+static ModsInputBinding sNativeInputBinding[MODS_MAX][MODS_INPUT_NATIVE_ACTIONS];
 
 enum {
     MODS_DIR_NONE, MODS_DIR_UP, MODS_DIR_DOWN, MODS_DIR_LEFT, MODS_DIR_RIGHT,
@@ -197,6 +199,27 @@ static unsigned input_apply_bindings(unsigned raw, int leftForward, unsigned but
         }
     }
     return buttons;
+}
+
+/* Override one of the engine's native BtlInput_TestAction queries. This is the
+   low-level escape hatch for actions not covered by the named logical channels. */
+int Mods_InputTestAction(unsigned rawHeld, int leftForward, int action, int *result) {
+    ModsInputBinding *binding = NULL;
+    int mod;
+    if (result == NULL || action <= 0 || action >= MODS_INPUT_NATIVE_ACTIONS) return 0;
+    Mods_Lock();
+    for (mod = 0; mod < sCount; mod++) {
+        if (sMod[mod].L != NULL && !sMod[mod].dead && sInfo[mod].enabled &&
+            sNativeInputBinding[mod][action].set) {
+            binding = &sNativeInputBinding[mod][action];
+        }
+    }
+    if (binding != NULL) {
+        *result = (rawHeld & binding->button) == binding->button &&
+                  input_direction_down(rawHeld, binding->direction, leftForward);
+    }
+    Mods_Unlock();
+    return binding != NULL;
 }
 
 /* Called by the native battle-input sampler. The previous record already contains last
@@ -441,10 +464,59 @@ static int l_input_unbind(lua_State *L) {
     return 0;
 }
 
+static int l_input_bind_action(lua_State *L) {
+    int i = (int)lua_tointeger(L, lua_upvalueindex(1));
+    int action = (int)luaL_checkinteger(L, 1);
+    unsigned button = 0;
+    int direction = MODS_DIR_NONE;
+    if (i < 0 || i >= MODS_MAX || action <= 0 || action >= MODS_INPUT_NATIVE_ACTIONS) {
+        return luaL_error(L, "input.bind_action: native action id must be 1..114");
+    }
+    if (lua_type(L, 2) == LUA_TSTRING) {
+        const char *source = lua_tostring(L, 2);
+        button = input_button(source);
+        if (button == 0) direction = input_direction(source);
+    } else if (lua_istable(L, 2)) {
+        lua_getfield(L, 2, "buttons");
+        if (!lua_isnil(L, -1)) {
+            button = input_button_list(L, -1);
+        } else {
+            lua_pop(L, 1);
+            lua_getfield(L, 2, "button");
+            if (!lua_isnil(L, -1)) button = input_button_list(L, -1);
+        }
+        lua_pop(L, 1);
+        lua_getfield(L, 2, "direction");
+        if (lua_isstring(L, -1)) direction = input_direction(lua_tostring(L, -1));
+        lua_pop(L, 1);
+    } else {
+        return luaL_error(L, "input.bind_action: expected a button name or binding table");
+    }
+    if ((button == 0 && direction == MODS_DIR_NONE) || direction < 0) {
+        return luaL_error(L, "input.bind_action: use a valid button, buttons list, or direction");
+    }
+    sNativeInputBinding[i][action].button = button;
+    sNativeInputBinding[i][action].direction = direction;
+    sNativeInputBinding[i][action].set = 1;
+    return 0;
+}
+
+static int l_input_unbind_action(lua_State *L) {
+    int i = (int)lua_tointeger(L, lua_upvalueindex(1));
+    int action = (int)luaL_checkinteger(L, 1);
+    if (i < 0 || i >= MODS_MAX || action <= 0 || action >= MODS_INPUT_NATIVE_ACTIONS) {
+        return luaL_error(L, "input.unbind_action: native action id must be 1..114");
+    }
+    memset(&sNativeInputBinding[i][action], 0, sizeof(sNativeInputBinding[i][action]));
+    return 0;
+}
+
 static int l_input_clear(lua_State *L) {
     int i = (int)lua_tointeger(L, lua_upvalueindex(1));
     if (i >= 0 && i < MODS_MAX) {
         memset(sInputBinding[i], 0, sizeof(sInputBinding[i]));
+    memset(sNativeInputBinding[i], 0, sizeof(sNativeInputBinding[i]));
+        memset(sNativeInputBinding[i], 0, sizeof(sNativeInputBinding[i]));
     }
     return 0;
 }
@@ -1709,13 +1781,19 @@ static void open_libs(lua_State *L, int i) {
     lua_pushcfunction(L, l_environment);
     lua_setfield(L, -2, "environment");
     {
-        lua_createtable(L, 0, 3);
+        lua_createtable(L, 0, 5);
         lua_pushinteger(L, i);
         lua_pushcclosure(L, l_input_bind, 1);
         lua_setfield(L, -2, "bind");
         lua_pushinteger(L, i);
         lua_pushcclosure(L, l_input_unbind, 1);
         lua_setfield(L, -2, "unbind");
+        lua_pushinteger(L, i);
+        lua_pushcclosure(L, l_input_bind_action, 1);
+        lua_setfield(L, -2, "bind_action");
+        lua_pushinteger(L, i);
+        lua_pushcclosure(L, l_input_unbind_action, 1);
+        lua_setfield(L, -2, "unbind_action");
         lua_pushinteger(L, i);
         lua_pushcclosure(L, l_input_clear, 1);
         lua_setfield(L, -2, "clear");
@@ -1816,6 +1894,7 @@ static void unload_all(void) {
     }
     memset(sMod, 0, sizeof(sMod));
     memset(sInputBinding, 0, sizeof(sInputBinding));
+    memset(sNativeInputBinding, 0, sizeof(sNativeInputBinding));
     sCount = 0;
 }
 
