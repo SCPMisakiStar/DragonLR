@@ -198,6 +198,9 @@ int main(void) {
         unsigned mapped = BTLB_RUSH | BTLB_GUARD | BTLB_CHARGE | BTLB_BLAST | BTLB_LEFT | BTLB_RIGHT | BTLB_RS_UP | BTLB_RS_UP2;
         unsigned expected = BTLB_RUSH | BTLB_GUARD | BTLB_LEFT | BTLB_CHARGE | BTLB_BLAST | BTLB_ANY_FACE | BTLB_BLAST2 | BTLB_RS_UP | BTLB_RS_UP2;
         Mods_InputRemap(PAD_LEFT | PAD_DOWN | PAD_CIRCLE | PAD_RSTICK_UP, 1, &mapped);
+        fprintf(stderr, "INPUT TEST enabled=%d fwd=%d charge=%d rsup=%d blast1=%d mapped=%08x expected=%08x\\n",
+                mod("input_test")->enabled, sInputBinding[4][12].set, sInputBinding[4][4].set,
+                sInputBinding[4][14].set, sInputBinding[4][22].set, mapped, expected);
         CHECK(mapped == expected); /* forward follows the fighter; shared Blast 1 bits compose */
         mapped = BTLB_RUSH | BTLB_GUARD | BTLB_CHARGE | BTLB_BLAST | BTLB_LEFT | BTLB_RIGHT | BTLB_RS_UP | BTLB_RS_UP2;
         expected = BTLB_RUSH | BTLB_GUARD | BTLB_RIGHT | BTLB_CHARGE | BTLB_BLAST | BTLB_ANY_FACE | BTLB_BLAST2 | BTLB_RS_UP | BTLB_RS_UP2;
