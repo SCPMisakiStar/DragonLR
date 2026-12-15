@@ -372,7 +372,7 @@ s32 BtlAct_CanTransform(BtlActJChr *chr, u32 index, s32 needBlast, s32 needAllow
     if (BtlMember_GetActive(chr)->chara == 0x06 && chara == 0x03) {
         cost = 100000;
     }
-    /* Every paid native route belongs to the regular transformation ladder: flat 3 Ki. */
+    /* Multi-form characters use a flat 3 Ki price for each paid native ladder option. */
     if (BTL_VEGETA_SSJ4_REMASTER_ENABLED() && BtlParam_CountSlots(chr) > 1 && cost > 0) {
         cost = 100000;
     }
