@@ -723,7 +723,7 @@ final class TouchControls extends View {
                 || (style != STYLE_AURA && !(style == STYLE_HYBRID && leftStick.visualStyle == STYLE_AURA))
                 || x > getWidth() * 0.42f || y < getHeight() * 0.35f) return;
         for (Control c : controls) {
-            if (!c.stick && (hits(c, x, y) || (padDirections(x, y) != null))) return;
+            if (c.active && !c.stick && (hits(c, x, y) || (padDirections(x, y) != null))) return;
         }
         leftStick.homeX = leftStick.x;
         leftStick.homeY = leftStick.y;
