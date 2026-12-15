@@ -64,7 +64,8 @@ typedef struct BtlMember {
     /* 0x38 */ s32 cpuLevel;
     /* 0x3C */ s32 aiType;
     /* 0x40 */ BtlMemberGauge gauge;
-    /* 0x78 */ u8 unk78[0xA4 - 0x78];
+    /* 0x78 */ s32 transformOrigin; /* persistent transformation origin tag */
+    /* 0x7C */ u8 unk7C[0xA4 - 0x7C];
 } BtlMember; /* size 0xA4 */
 
 /* Combo / damage counters of the fighter being hit: fighter + 0xD40. */

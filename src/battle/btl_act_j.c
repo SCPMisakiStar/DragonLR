@@ -1,9 +1,6 @@
 #include "common.h"
 #include "battle/btl_act_j.h"
 
-#define BTL_FORM_ORIGIN_GOKU_END_SSJ3 0x4753464Eu /* "GSFN": SSJ4 came from Goku (End) SSJ3 */
-#define BTL_FORM_ORIGIN_VEGETA_SSJ2 0x56533234u /* "VS24": SSJ4 came from Vegeta (second form) SSJ2 */
-
 #define BTLB_TEAM_SWITCH 0x80000000u /* modern radial team selector request */
 
 /*
@@ -486,8 +483,14 @@ s32 BtlAct_QueueTransform(BtlActJChr *chr, s32 index) {
         chr->form.unk30 = BTL_FORM_ORIGIN_GOKU_END_SSJ3;
     } else if (redirectVegetaSsj2ToSsj4) {
         chr->form.unk30 = BTL_FORM_ORIGIN_VEGETA_SSJ2;
+    } else if (syntheticGohanUltimate) {
+        chr->form.unk30 = BTL_FORM_ORIGIN_GOHAN_ULTIMATE;
+    } else if (syntheticFreezerFinal) {
+        chr->form.unk30 = BTL_FORM_ORIGIN_FREEZER_FINAL;
     } else if (chr->form.unk30 == BTL_FORM_ORIGIN_GOKU_END_SSJ3 ||
-               chr->form.unk30 == BTL_FORM_ORIGIN_VEGETA_SSJ2) {
+               chr->form.unk30 == BTL_FORM_ORIGIN_VEGETA_SSJ2 ||
+               chr->form.unk30 == BTL_FORM_ORIGIN_GOHAN_ULTIMATE ||
+               chr->form.unk30 == BTL_FORM_ORIGIN_FREEZER_FINAL) {
         /* Do not let an origin tag leak into a different transformation route. */
         chr->form.unk30 = 0;
     }
