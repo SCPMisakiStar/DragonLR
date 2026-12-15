@@ -22,8 +22,8 @@ final class TouchControls extends View {
     /** A pressed control grows this much, over GROW_MS, and goes back over SHRINK_MS. */
     private static final float BUTTON_GROWTH = 0.16f, STICK_GROWTH = 0.07f, GROW_MS = 70, SHRINK_MS = 130;
     /** Stored in the "touch_style" preference: do not reorder. */
-    static final int STYLE_CLASSIC = 0, STYLE_PS2 = 1, STYLE_AURA = 2;
-    static final String[] STYLE_NAMES = {"Clásico", "PS2", "Aura Ki"};
+    static final int STYLE_CLASSIC = 0, STYLE_PS2 = 1, STYLE_AURA = 2, STYLE_HYBRID = 3;
+    static final String[] STYLE_NAMES = {"Clásico", "PS2", "Aura Ki", "Híbrido"};
 
     static final class Control {
         final String label;
@@ -35,6 +35,8 @@ final class TouchControls extends View {
         float homeX, homeY; // floating stick: where it rests
         boolean floating;   // floating stick: moved under the finger for now
         boolean down;
+        boolean active = true; // Hybrid: whether this control is currently on screen
+        int visualStyle = STYLE_CLASSIC; // Hybrid: each control can use its own visual style
         int shape; // 0 circle, 1 square, 2 triangle, 3 rectangle
         int color = NO_COLOR; // RGB chosen by the user (Classic style)
         int pointer = -1;   // sticks: the finger that holds it
@@ -77,7 +79,11 @@ final class TouchControls extends View {
         sizeScale = Math.max(0.8f, Math.min(1.2f, settings.getInt("touch_size", 100) / 100.0f));
         opacity = Math.max(20, Math.min(90, settings.getInt("touch_opacity", 48)));
         style = validStyle(settings.getInt("touch_style", STYLE_CLASSIC));
-        for (Control c : controls) c.color = settings.getInt(colorKey(c), NO_COLOR);
+        for (Control c : controls) {
+            c.color = settings.getInt(colorKey(c), NO_COLOR);
+            c.visualStyle = validVisualStyle(settings.getInt(visualKey(c), STYLE_CLASSIC));
+            c.active = c == toggle || style != STYLE_HYBRID || settings.getBoolean(activeKey(c), false);
+        }
         poll();
     }
 
@@ -145,7 +151,9 @@ final class TouchControls extends View {
     @Override
     protected void onSizeChanged(int w, int h, int oldW, int oldH) {
         for (Control c : controls) c.shape = 0;
-        if (style == STYLE_PS2) {
+        if (style == STYLE_HYBRID) {
+            layoutClassic(w, h); // familiar starting positions for controls added later
+        } else if (style == STYLE_PS2) {
             layoutPs2(w, h);
         } else if (style == STYLE_AURA) {
             layoutAura(w, h);
@@ -236,6 +244,10 @@ final class TouchControls extends View {
     }
 
     private static int validStyle(int value) {
+        return value >= STYLE_CLASSIC && value <= STYLE_HYBRID ? value : STYLE_CLASSIC;
+    }
+
+    private static int validVisualStyle(int value) {
         return value >= STYLE_CLASSIC && value <= STYLE_AURA ? value : STYLE_CLASSIC;
     }
 
@@ -246,6 +258,9 @@ final class TouchControls extends View {
         if (editorMode) saveLayout();
         releaseControls();
         style = validStyle(style + 1);
+        for (Control c : controls) {
+            c.active = c == toggle || style != STYLE_HYBRID || settings.getBoolean(activeKey(c), false);
+        }
         settings.edit().putInt("touch_style", style).apply();
         selected = null;
         editorPointer = -1;
@@ -255,32 +270,44 @@ final class TouchControls extends View {
     }
 
     private String layoutPrefix() {
-        // "s2b": the second Aura Ki design; positions saved for the first one do not fit it.
-        return style == STYLE_CLASSIC ? "layout_" : style == STYLE_AURA ? "layout_s2b_" : "layout_s" + style + "_";
+        // Each style has its own layout; Hybrid stores the positions of its individually selected controls.
+        return style == STYLE_CLASSIC ? "layout_" : style == STYLE_AURA ? "layout_s2b_"
+                : style == STYLE_HYBRID ? "layout_hybrid_" : "layout_s" + style + "_";
     }
 
+    private String controlId(Control c) {
+        return c.button >= 0 || c.button == TOGGLE ? "b" + c.button : "a" + c.axis;
+    }
+
+    private String activeKey(Control c) { return "hybrid_active_" + controlId(c); }
+    private String visualKey(Control c) { return "hybrid_visual_" + controlId(c); }
+
     private String layoutKey(Control c) {
-        return layoutPrefix() + (c.button >= 0 || c.button == TOGGLE ? "b" + c.button : "a" + c.axis);
+        return layoutPrefix() + controlId(c);
+    }
+
+    private void loadControlLayout(Control c, int width, int height) {
+        if (width <= 0 || height <= 0) return;
+        String key = layoutKey(c);
+        if (settings.contains(key + "_x")) {
+            c.x = settings.getFloat(key + "_x", c.x / width) * width;
+            c.y = settings.getFloat(key + "_y", c.y / height) * height;
+            c.r = Math.max(height * 0.025f,
+                    Math.min(height * 0.24f, settings.getFloat(key + "_r", c.r / height) * height));
+            c.shape = Math.max(0, Math.min(3, settings.getInt(key + "_shape", 0)));
+        }
     }
 
     private void loadLayout(int width, int height) {
         if (width <= 0 || height <= 0) return;
-        for (Control c : controls) {
-            String key = layoutKey(c);
-            if (settings.contains(key + "_x")) {
-                c.x = settings.getFloat(key + "_x", c.x / width) * width;
-                c.y = settings.getFloat(key + "_y", c.y / height) * height;
-                c.r = Math.max(height * 0.025f,
-                        Math.min(height * 0.24f, settings.getFloat(key + "_r", c.r / height) * height));
-                c.shape = Math.max(0, Math.min(3, settings.getInt(key + "_shape", 0)));
-            }
-        }
+        for (Control c : controls) loadControlLayout(c, width, height);
     }
 
     private void saveLayout() {
         if (getWidth() <= 0 || getHeight() <= 0) return;
         android.content.SharedPreferences.Editor edit = settings.edit();
         for (Control c : controls) {
+            if (!c.active && c != toggle) continue;
             String key = layoutKey(c);
             edit.putFloat(key + "_x", c.x / getWidth());
             edit.putFloat(key + "_y", c.y / getHeight());
@@ -297,7 +324,7 @@ final class TouchControls extends View {
 
     /** Starts choosing the selected control's colour; false if there is none (or the style has its own colours). */
     boolean beginColor() {
-        if (!editorMode || selected == null || style != STYLE_CLASSIC) return false;
+        if (!editorMode || selected == null || selectedStyle(selected) != STYLE_CLASSIC) return false;
         colorTarget = selected;
         colorBefore = selected.color;
         return true;
@@ -348,6 +375,10 @@ final class TouchControls extends View {
         invalidate();
     }
 
+    private int selectedStyle(Control c) {
+        return style == STYLE_HYBRID ? c.visualStyle : style;
+    }
+
     void endEditor() {
         endColor(false);
         if (!editorMode) return; // (also called when the activity closes: the defaults are not a user's layout)
@@ -367,7 +398,7 @@ final class TouchControls extends View {
     }
 
     String cycleSelectedShape() {
-        if (!editorMode || selected == null || style != STYLE_CLASSIC) return null;
+        if (!editorMode || selected == null || selectedStyle(selected) != STYLE_CLASSIC) return null;
         selected.shape = (selected.shape + 1) % 4;
         saveLayout();
         invalidate();
@@ -424,10 +455,105 @@ final class TouchControls extends View {
                     : key.startsWith(layoutPrefix());
             if (own) edit.remove(key);
         }
+        if (style == STYLE_HYBRID) {
+            for (Control c : controls) {
+                if (c == toggle) continue;
+                c.active = false;
+                edit.remove(activeKey(c));
+            }
+        }
         edit.apply();
         selected = null;
         onSizeChanged(getWidth(), getHeight(), getWidth(), getHeight());
         invalidate();
+    }
+
+    String[] availableControlIds() {
+        List<String> ids = new ArrayList<>();
+        for (Control c : controls) {
+            if (c != toggle && !c.active) ids.add(controlId(c));
+        }
+        return ids.toArray(new String[0]);
+    }
+
+    String controlName(String id) {
+        Control c = findControl(id);
+        if (c == null) return "";
+        if (c == leftStick) return "Stick izquierdo";
+        if (c == rightStick) return "Stick derecho";
+        return c.label;
+    }
+
+    private Control findControl(String id) {
+        if (id == null) return null;
+        for (Control c : controls) if (controlId(c).equals(id)) return c;
+        return null;
+    }
+
+    private void placeHybridDefault(Control c) {
+        float w = getWidth(), u = getHeight();
+        if (w <= 0 || u <= 0) return;
+        if (c.stick) {
+            if (c.axis == 0) place(c, 0.36f * u, 0.74f * u, 0.17f * u);
+            else place(c, w - 0.56f * u, 0.80f * u, 0.12f * u);
+        } else if (c.axis == AXIS_L2 || c.axis == AXIS_R2) {
+            place(c, c.axis == AXIS_L2 ? 0.12f * u : w - 0.12f * u, 0.09f * u, 0.07f * u);
+        } else if (c.button >= 11 && c.button <= 14) {
+            float dx = 0.22f * u, dy = 0.34f * u, d = 0.095f * u;
+            float x = c.button == 13 ? dx - d : c.button == 14 ? dx + d : dx;
+            float y = c.button == 11 ? dy - d : c.button == 12 ? dy + d : dy;
+            place(c, x, y, 0.055f * u);
+        } else if (c.button >= 0 && c.button <= 3) {
+            float fx = w - 0.27f * u, fy = 0.50f * u, f = 0.13f * u;
+            float x = c.button == 2 ? fx - f : c.button == 1 ? fx + f : fx;
+            float y = c.button == 3 ? fy - f : c.button == 0 ? fy + f : fy;
+            place(c, x, y, 0.075f * u);
+        } else if (c.button == 9 || c.button == 10) {
+            place(c, c.button == 9 ? 0.30f * u : w - 0.30f * u, 0.09f * u, 0.07f * u);
+        } else if (c.button == 4 || c.button == 6) {
+            place(c, w / 2f + (c.button == 4 ? -0.14f : 0.14f) * u, 0.92f * u, 0.055f * u);
+        } else if (c.button == 7 || c.button == 8) {
+            place(c, c.button == 7 ? 0.10f * u : w - 0.10f * u, 0.90f * u, 0.055f * u);
+        }
+    }
+
+    boolean addControl(String id) {
+        if (!editorMode || style != STYLE_HYBRID) return false;
+        Control c = findControl(id);
+        if (c == null || c == toggle || c.active) return false;
+        placeHybridDefault(c);
+        loadControlLayout(c, getWidth(), getHeight());
+        c.visualStyle = validVisualStyle(settings.getInt(visualKey(c), STYLE_CLASSIC));
+        c.active = true;
+        settings.edit().putBoolean(activeKey(c), true).apply();
+        selected = c;
+        invalidate();
+        return true;
+    }
+
+    boolean removeSelectedControl() {
+        if (!editorMode || style != STYLE_HYBRID || selected == null || selected == toggle) return false;
+        releaseControls();
+        selected.active = false;
+        settings.edit().putBoolean(activeKey(selected), false).apply();
+        selected = null;
+        saveLayout();
+        invalidate();
+        return true;
+    }
+
+    String getSelectedControlName() {
+        if (selected == null) return "";
+        if (selected.stick) return selected == leftStick ? "Stick izquierdo" : "Stick derecho";
+        return selected.label;
+    }
+
+    String cycleSelectedVisualStyle() {
+        if (!editorMode || style != STYLE_HYBRID || selected == null || selected == toggle) return null;
+        selected.visualStyle = (selected.visualStyle + 1) % 3;
+        settings.edit().putInt(visualKey(selected), selected.visualStyle).apply();
+        invalidate();
+        return STYLE_NAMES[selected.visualStyle];
     }
 
     @Override
@@ -436,7 +562,8 @@ final class TouchControls extends View {
             drawControls(canvas, true);
             return;
         }
-        if (!running || !controlsEnabled || settingsOpen || GameActivity.nativeSettingsOpen()) {
+        if (!running || (!controlsEnabled && style != STYLE_HYBRID)
+                || settingsOpen || GameActivity.nativeSettingsOpen()) {
             return;
         }
         drawControls(canvas, false);
@@ -448,7 +575,8 @@ final class TouchControls extends View {
         lastFrame = now;
         boolean moving = false;
         for (Control c : controls) {
-            if (!editing && hidden && c != toggle) {
+            if ((editing && c == toggle) || (!c.active && c != toggle)
+                    || (!editing && hidden && c != toggle)) {
                 continue;
             }
             float target = c.down ? 1 : 0;
@@ -479,11 +607,12 @@ final class TouchControls extends View {
 
     private void drawControl(Canvas canvas, Control c, boolean editing) {
         int alpha = Math.round(opacity * 255.0f / 100.0f);
-        if (style != STYLE_CLASSIC) {
+        int visualStyle = selectedStyle(c);
+        if (visualStyle != STYLE_CLASSIC) {
             boolean face = c == cross || c == circle || c == triangle;
             float anchorX = face ? square.x : (left.x + right.x) / 2;
             float anchorY = face ? square.y : (up.y + down.y) / 2;
-            skins.draw(canvas, style, c, alpha, editing && c == selected, anchorX, anchorY);
+            skins.draw(canvas, visualStyle, c, alpha, editing && c == selected, anchorX, anchorY);
             return;
         }
         boolean tinted = c.color != NO_COLOR;
@@ -541,7 +670,8 @@ final class TouchControls extends View {
     }
 
     private boolean hits(Control c, float x, float y) {
-        if (style == STYLE_AURA) {
+        int visualStyle = selectedStyle(c);
+        if (visualStyle == STYLE_AURA) {
             if (c == l1 || c == l2 || c == r1 || c == r2) {
                 return Math.abs(x - c.x) <= c.r * 1.75f && Math.abs(y - c.y) <= c.r * 1.1f;
             }
@@ -555,7 +685,7 @@ final class TouchControls extends View {
                 }
             }
         }
-        if (style != STYLE_CLASSIC && (c == l1 || c == l2 || c == r1 || c == r2)) {
+        if (visualStyle != STYLE_CLASSIC && (c == l1 || c == l2 || c == r1 || c == r2)) {
             // The new styles draw wide shoulder buttons: the touch area matches them.
             return Math.abs(x - c.x) <= c.r * 1.45f && Math.abs(y - c.y) <= c.r * 0.95f;
         }
@@ -567,7 +697,7 @@ final class TouchControls extends View {
      * Returns null if this finger is not on the pad (or the user has pulled the cross apart).
      */
     private boolean[] padDirections(float x, float y) {
-        if (style == STYLE_CLASSIC) return null;
+        if (style == STYLE_CLASSIC || style == STYLE_HYBRID) return null;
         float cx = (left.x + right.x) / 2, cy = (up.y + down.y) / 2;
         float rx = (right.x - left.x) / 2, ry = (down.y - up.y) / 2;
         float slack = up.r * 0.6f;
@@ -585,7 +715,9 @@ final class TouchControls extends View {
 
     /** Aura Ki: a finger on free ground in the lower left brings the movement stick under itself. */
     private void floatStick(int pointer, float x, float y) {
-        if (leftStick.pointer >= 0 || x > getWidth() * 0.42f || y < getHeight() * 0.35f) return;
+        if (!leftStick.active || leftStick.pointer >= 0
+                || (style != STYLE_AURA && !(style == STYLE_HYBRID && leftStick.visualStyle == STYLE_AURA))
+                || x > getWidth() * 0.42f || y < getHeight() * 0.35f) return;
         for (Control c : controls) {
             if (!c.stick && (hits(c, x, y) || (padDirections(x, y) != null))) return;
         }
@@ -614,6 +746,7 @@ final class TouchControls extends View {
                 float x = e.getX(index), y = e.getY(index);
                 selected = null;
                 for (Control c : controls) {
+                    if (c == toggle || !c.active) continue;
                     if (inside(c, x, y, 1.5f) && (selected == null
                             || Math.hypot(x - c.x, y - c.y) < Math.hypot(x - selected.x, y - selected.y))) {
                         selected = c;
@@ -646,7 +779,7 @@ final class TouchControls extends View {
             }
             return true;
         }
-        if (!running || !controlsEnabled || GameActivity.nativeSettingsOpen()) {
+        if (!running || (!controlsEnabled && style != STYLE_HYBRID) || GameActivity.nativeSettingsOpen()) {
             return false; // Settings owns the touch; let SDL/ImGui receive it.
         }
         int action = e.getActionMasked(), index = e.getActionIndex();
@@ -655,12 +788,16 @@ final class TouchControls extends View {
         if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
             float x = e.getX(index), y = e.getY(index);
             if (inside(toggle, x, y, 1.5f)) {
+                if (style == STYLE_HYBRID) {
+                    ((GameActivity) getContext()).openTouchEditor();
+                    return true;
+                }
                 hidden = !hidden;
                 toggle.press = 1;
             } else if (!hidden) {
                 boolean taken = false;
                 for (Control c : controls) {
-                    if (c.stick && c.pointer < 0 && inside(c, x, y, 1.25f)) {
+                    if (c.active && c.stick && c.pointer < 0 && inside(c, x, y, 1.25f)) {
                         c.pointer = e.getPointerId(index);
                         taken = true;
                         break;
@@ -672,7 +809,7 @@ final class TouchControls extends View {
             }
         }
         for (Control c : controls) {
-            if (c == toggle) {
+            if (c == toggle || !c.active) {
                 continue;
             }
             if (c.stick) {
