@@ -826,7 +826,19 @@ void BtlInput_Fetch(BtlInputChr *chr, u32 *outButtons, u32 *outCommands, u8 *sti
     }
     if (filter) {
         buttons &= BTLB_FILTER_MASK;
-        commands &= BTLC_FILTER_MASK;
+#ifdef PORT
+        if (Port_GameplayInfiniteWorldControls()) {
+            /* Keep the Infinite World directional technique channels alive
+               while the original battle-state input filter is active. */
+            commands &= (BTLC_FILTER_MASK |
+                         BTLC_CHARGE_BLAST | BTLC_CHARGE_BLAST_U | BTLC_CHARGE_BLAST_D |
+                         BTLC_SWITCH | BTLC_UNUSED2000 |
+                         BTLC_CHARGE_GUARD | BTLC_CHARGE_GUARD_U);
+        } else
+#endif
+        {
+            commands &= BTLC_FILTER_MASK;
+        }
     }
     if (block) {
         buttons = 0;
