@@ -102,8 +102,21 @@ local function draw_banner(hud, banner, now)
     -- is preserved exactly. The yellow capsule is only the placement reference;
     -- the coloured capsule is selected from capsules.png.
     local scale = (236 / 927) * (setting("scale") / 100)
-    local group_w = 1112 * scale
-    local group_h = 298 * scale
+    local capsule_size = 298 * scale
+    local panel_y_offset = (662 - 557) * scale
+    local panel_h = 145 * scale
+    local ribbon_h = 84 * scale
+    local text_size = setting("text_size")
+
+    -- Keep glyph size fixed. Expand the panel and ribbon to fit the actual
+    -- move-name length instead of using hud.text's fit option (which shrinks text).
+    local name_chars = utf8 and utf8.len and (utf8.len(banner.name) or #banner.name) or #banner.name
+    local text_width = name_chars * text_size * 0.62
+    local panel_w = math.max(927 * scale, text_width + 70 * scale)
+    local ribbon_w = panel_w + 7 * scale
+    local panel_offset = (326 - 142) * scale
+    local group_w = math.max(capsule_size, panel_offset + panel_w)
+    local group_h = math.max(capsule_size, panel_y_offset + panel_h)
     local x = (hud.w - group_w) * setting("x") / 100
     local y = (hud.h - group_h) * setting("y") / 100
     local mirrored = banner.side == 2
@@ -119,25 +132,21 @@ local function draw_banner(hud, banner, now)
     local white = with_alpha(0xFFFFFFFF)
     local shadow = with_alpha(0x000000E8)
 
-    -- Coordinates are offsets from the shared source canvas' visible bounds:
-    -- capsule (142,557), ribbon (320,726), panel (326,662).
-    local capsule_size = 298 * scale
-    local panel_x = x + (mirrored and (1112 - (326 - 142) - 927) * scale
-                                or (326 - 142) * scale)
-    local panel_y = y + (662 - 557) * scale
-    local ribbon_x = x + (mirrored and (1112 - (320 - 142) - 934) * scale
-                                 or (320 - 142) * scale)
+    -- The supplied PNGs are stretched horizontally only; their height and
+    -- original artwork remain unchanged. The capsule stays at its reference size.
+    local capsule_x = x + (mirrored and (group_w - capsule_size) or 0)
+    local panel_x = x + (mirrored and (group_w - panel_offset - panel_w) or panel_offset)
+    local panel_y = y + panel_y_offset
+    local ribbon_x = panel_x + (mirrored and (panel_w - ribbon_w) or 0)
     local ribbon_y = y + (726 - 557) * scale
-    local capsule_x = x + (mirrored and (1112 - 298) * scale or 0)
-    local capsule_y = y
 
-    -- Back to front: exact translucent panel, exact gold ribbon, coloured capsule.
+    -- Back to front: panel, ribbon, coloured capsule.
     if black_panel_image then
-        hud.image(black_panel_image, panel_x, panel_y, 927 * scale, 145 * scale,
+        hud.image(black_panel_image, panel_x, panel_y, panel_w, panel_h,
                   { tint = white, flip = mirrored })
     end
     if gold_ribbon_image then
-        hud.image(gold_ribbon_image, ribbon_x, ribbon_y, 934 * scale, 84 * scale,
+        hud.image(gold_ribbon_image, ribbon_x, ribbon_y, ribbon_w, ribbon_h,
                   { tint = white, flip = mirrored })
     end
 
@@ -152,14 +161,14 @@ local function draw_banner(hud, banner, now)
         u0, v0, u1, v1 = 0.5, 0.5, 1, 1
     end
     if capsule_atlas then
-        hud.image(capsule_atlas, capsule_x, capsule_y, capsule_size, capsule_size,
+        hud.image(capsule_atlas, capsule_x, y, capsule_size, capsule_size,
                   { u0 = u0, v0 = v0, u1 = u1, v1 = v1,
                     tint = white, flip = mirrored })
     end
 
     local number = tostring(banner.amount or 0)
-    local number_x = mirrored and (panel_x + 927 * scale - 8) or (panel_x + 8)
-    local name_x = mirrored and (panel_x + 927 * scale - 31) or (panel_x + 31)
+    local number_x = mirrored and (panel_x + panel_w - 8) or (panel_x + 8)
+    local name_x = mirrored and (panel_x + panel_w - 31) or (panel_x + 31)
     local align = mirrored and "right" or "left"
     local text_y = panel_y + 2
 
@@ -169,18 +178,18 @@ local function draw_banner(hud, banner, now)
              { font = "game", outline = shadow, outline_size = 2 })
 
     hud.text(name_x + (mirrored and 1 or -1), text_y + 1, banner.name, shadow, setting("text_size"), align,
-             { font = "game", fit = 927 * scale - 42, outline = shadow, outline_size = 2 })
+             { font = "game", outline = shadow, outline_size = 2 })
     hud.text(name_x, text_y, banner.name, white, setting("text_size"), align,
-             { font = "game", fit = 927 * scale - 42, outline = shadow, outline_size = 1.5 })
+             { font = "game", outline = shadow, outline_size = 1.5 })
 
     return true
 end
 
 return {
     name = "Anuncio de técnica · Infinite World",
-    version = "1.7",
+    version = "1.8",
     author = "DragonLR",
-    description = "HUD estilo Infinite World con capas PNG originales; tamaño y posición configurables, reflejo para Jugador 2.",
+    description = "HUD estilo Infinite World con capas PNG originales; panel negro y cinta dorada se adaptan al nombre sin reducir el tamaño de letra.",
     settings = {
         { id = "x", label = "Posición horizontal (%)", type = "slider",
           min = 0, max = 100, step = 1, default = 9,
