@@ -135,20 +135,20 @@ void Port_SettingTextSave(const char *name, const char *value) {
 
 void Port_SettingsWrite(void) {
     FILE *fp;
-    int i;
+    int i, ok = 1;
 
     pthread_mutex_lock(&sLock);
     fp = sDirty && path() != NULL ? fopen(path(), "w") : NULL;
     if (fp != NULL) {
         for (i = 0; i < sCount; i++) {
-            fprintf(fp, "%s=%d\n", sSet[i].name, sSet[i].value);
+            if (fprintf(fp, "%s=%d\n", sSet[i].name, sSet[i].value) < 0) ok = 0;
         }
         for (i = 0; i < sTextCount; i++) {
-            fprintf(fp, "%s=\"%s\"\n", sText[i].name, sText[i].value);
+            if (fprintf(fp, "%s=\"%s\"\n", sText[i].name, sText[i].value) < 0) ok = 0;
         }
-        fclose(fp);
+        if (fclose(fp) != 0) ok = 0;
+        if (ok) sDirty = 0;
     }
-    sDirty = 0;
     pthread_mutex_unlock(&sLock);
 }
 
