@@ -63,7 +63,8 @@ A mod may replace native battle actions with physical controller inputs. Binding
 `bt3.input.bind` while the mod loads, outside the hooks. They take effect only while that mod is enabled in
 F1 > Mods. If more than one enabled mod binds the same action, the last mod in folder-name order wins. Disabling,
 stopping or reloading the mod restores the previous binding; with no input bindings enabled, BT3's normal controls
-and key configuration are unchanged.
+and key configuration are unchanged. Binding is done before the game's normal input/command builder, so its native
+pressed/held/released detection, character-specific move data and animation logic remain in charge.
 
 ```lua
 -- Advance toward the opponent with the d-pad direction on that side.
@@ -73,7 +74,19 @@ bt3.input.bind("ki_blast", "circle")
 
 -- A native technique command can be a button + direction chord.
 bt3.input.bind("blast1", { button = "circle", direction = "forward" })
+
+-- A chord may require several physical buttons at once.
+bt3.input.bind("guard", { buttons = { "l1", "square" } })
+
+-- Remove one binding, or all bindings declared by this mod.
+bt3.input.unbind("guard")
+bt3.input.clear()
 ```
+
+A binding table accepts `button` (one physical button), `buttons` (an array that must all be held), and
+`direction` (an optional direction qualifier). For example, Circle + forward is a native Blast 1 command; it
+does not hard-code a Kamehameha. The selected character's technique slot determines which move actually comes out.
+Multiple actions may share a chord; their native command bits are composed together rather than clearing each other.
 
 The first argument names a native action:
 
@@ -87,7 +100,8 @@ The first argument names a native action:
 
 The second argument is a physical button name (`circle`, `cross`, `square`, `triangle`, `l1`, `l2`, `r1`,
 `r2`, `dpad_up/down/left/right`, `left_stick_up/down/left/right`, `right_stick_up/down/left/right`,
-`l3`, `r3`, `start`, or `select`). Or pass a table with `button` and an optional `direction` qualifier:
+`l3`, `r3`, `start`, or `select`). Or pass a table with `button`, `buttons` (all listed buttons are required),
+and an optional `direction` qualifier:
 
 ```lua
 bt3.input.bind("blast1", { button = "circle", direction = "forward" })
