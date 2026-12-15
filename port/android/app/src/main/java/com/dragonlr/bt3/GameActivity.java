@@ -384,6 +384,7 @@ public class GameActivity extends SDLActivity {
             addHybridStyleChoice(row, id, TouchControls.STYLE_CLASSIC, "C");
             addHybridStyleChoice(row, id, TouchControls.STYLE_PS2, "PS2");
             addHybridStyleChoice(row, id, TouchControls.STYLE_AURA, "Aura");
+            addHybridStyleChoice(row, id, TouchControls.STYLE_GOLD, "Gold");
             entries.addView(row, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, dp(40)));
         }

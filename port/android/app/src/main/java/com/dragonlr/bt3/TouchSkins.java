@@ -1,8 +1,16 @@
 package com.dragonlr.bt3;
 
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RectF;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.HashMap;
+import java.util.Map;
 
 /** Drawing of the "PS2" and "Aura Ki" touch styles; the classic one is drawn by TouchControls. */
 final class TouchSkins {
@@ -11,7 +19,14 @@ final class TouchSkins {
     private static final int WHITE = 0xFFFFFF, GOLD = 0xFFCF50, CYAN = 0x45D9FF, AMBER = 0xFF9A2E;
     private static final int GREEN = 0x4FE0B0, RED = 0xFF6B6B, BLUE = 0x7FA8FF, PINK = 0xF28AD2;
 
-    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final Map<String, Bitmap> assets = new HashMap<>();
+    TouchSkins(Context context) {
+        String[] names={"cross","circle","square","triangle","l1","l2","l3","r1","r2","r3","joystick_base","joystick_knob","dpad_up","dpad_down","dpad_left","dpad_right","select","start"};
+        for(String name:names) try(InputStream in=context.getAssets().open("touch_controls/dualshock_custom/"+name+".png")) {
+            Bitmap bitmap=BitmapFactory.decodeStream(in); if(bitmap!=null) assets.put(name,bitmap);
+        } catch(IOException ignored) { }
+    }
     private final Path path = new Path();
     private Canvas canvas;
     private int alpha;
@@ -21,6 +36,10 @@ final class TouchSkins {
               float anchorX, float anchorY) {
         canvas = target;
         alpha = opacityAlpha;
+        if (style == TouchControls.STYLE_GOLD && gold(c)) {
+            if(selected){stroke(0xFFCF50,1f,4);paint.setColor(0xFFFFCF50);canvas.drawCircle(c.x,c.y,c.r*1.18f,paint);}
+            return;
+        }
         if (style == TouchControls.STYLE_PS2) {
             ps2(c);
         } else {
@@ -31,6 +50,38 @@ final class TouchSkins {
             paint.setColor(0xFF000000 | GOLD);
             canvas.drawCircle(c.x, c.y, c.r * 1.25f, paint);
         }
+    }
+
+    /** Render the supplied Gold Shock PNGs while preserving existing logical touch targets. */
+    private boolean gold(TouchControls.Control c) {
+        if(c.stick){
+            Bitmap base=assets.get("joystick_base"),knob=assets.get("joystick_knob");
+            if(base==null||knob==null)return false;
+            drawBitmap(base,c.x,c.y,c.r*2f,c.r*2f);
+            float travel=c.r*0.52f;
+            drawBitmap(knob,c.x+c.kx*travel,c.y+c.ky*travel,c.r*0.92f,c.r*0.92f);
+            return true;
+        }
+        String name=null;
+        if(c.button>=0&&c.button<=3) name=new String[]{"cross","circle","square","triangle"}[c.button];
+        else if(c.button==4)name="select"; else if(c.button==6)name="start";
+        else if(c.button==7)name="l3"; else if(c.button==8)name="r3";
+        else if(c.button==9)name="l1"; else if(c.button==10)name="r1";
+        else if(c.axis==4)name="l2"; else if(c.axis==5)name="r2";
+        else if(c.button==11)name="dpad_up"; else if(c.button==12)name="dpad_down";
+        else if(c.button==13)name="dpad_left"; else if(c.button==14)name="dpad_right";
+        Bitmap bitmap=name==null?null:assets.get(name); if(bitmap==null)return false;
+        float width=c.r*2f,height=c.r*2f;
+        if(name.equals("select")||name.equals("start")||name.equals("l1")||name.equals("l2")||name.equals("r1")||name.equals("r2")){
+            float ratio=bitmap.getWidth()/(float)Math.max(1,bitmap.getHeight());
+            if(ratio>=1f)height=width/ratio;else width=height*ratio;
+        }
+        drawBitmap(bitmap,c.x,c.y,width,height); return true;
+    }
+    private void drawBitmap(Bitmap bitmap,float x,float y,float width,float height){
+        paint.setAlpha(alpha); paint.setStyle(Paint.Style.FILL);
+        canvas.drawBitmap(bitmap,null,new RectF(x-width/2f,y-height/2f,x+width/2f,y+height/2f),paint);
+        paint.setAlpha(255);
     }
 
     // ------------------------------------------------------------------ PS2: dark matte plastic, coloured symbols

@@ -22,8 +22,8 @@ final class TouchControls extends View {
     /** A pressed control grows this much, over GROW_MS, and goes back over SHRINK_MS. */
     private static final float BUTTON_GROWTH = 0.16f, STICK_GROWTH = 0.07f, GROW_MS = 70, SHRINK_MS = 130;
     /** Stored in the "touch_style" preference: do not reorder. */
-    static final int STYLE_CLASSIC = 0, STYLE_PS2 = 1, STYLE_AURA = 2, STYLE_HYBRID = 3;
-    static final String[] STYLE_NAMES = {"Clásico", "PS2", "Aura Ki", "Híbrido"};
+    static final int STYLE_CLASSIC = 0, STYLE_PS2 = 1, STYLE_AURA = 2, STYLE_HYBRID = 3, STYLE_GOLD = 4;
+    static final String[] STYLE_NAMES = {"Clásico", "PS2", "Aura Ki", "Híbrido", "Gold Shock"};
 
     static final class Control {
         final String label;
@@ -56,13 +56,15 @@ final class TouchControls extends View {
     private float sizeScale = 1.0f;
     private int opacity = 48;
     private int style = STYLE_CLASSIC;
-    private final TouchSkins skins = new TouchSkins();
+    private final TouchSkins skins;
     private long lastFrame;
     private Control selected, colorTarget;
     private int colorBefore;
     private int editorPointer = -1;
     private float editorOffsetX, editorOffsetY;
     private android.content.SharedPreferences settings;
+    private long goldCreditUntil;
+    private static final long GOLD_CREDIT_DURATION_MS = 2600L;
 
     private final Control cross = button("X", 0), circle = button("O", 1), square = button("[]", 2), triangle = button("/\\", 3);
     private final Control select = button("SEL", 4), start = button("START", 6), l3 = button("L3", 7), r3 = button("R3", 8);
@@ -74,6 +76,7 @@ final class TouchControls extends View {
 
     TouchControls(Context context) {
         super(context);
+        skins = new TouchSkins(context);
         settings = context.getSharedPreferences("dragonlr_game_settings", Context.MODE_PRIVATE);
         controlsEnabled = settings.getBoolean("touch_visible", true);
         sizeScale = Math.max(0.8f, Math.min(1.2f, settings.getInt("touch_size", 100) / 100.0f));
@@ -157,6 +160,8 @@ final class TouchControls extends View {
             layoutPs2(w, h);
         } else if (style == STYLE_AURA) {
             layoutAura(w, h);
+        } else if (style == STYLE_GOLD) {
+            layoutGold(w, h);
         } else {
             layoutClassic(w, h);
         }
@@ -243,12 +248,28 @@ final class TouchControls extends View {
         place(toggle, w / 2f, 0.165f * u, 0.036f * u);
     }
 
+    private void layoutGold(int w, int h) {
+        float u = h;
+        place(l2, 0.15f*u, 0.075f*u, 0.060f*u); place(l1, 0.15f*u, 0.185f*u, 0.060f*u);
+        place(r2, w-0.15f*u, 0.075f*u, 0.060f*u); place(r1, w-0.15f*u, 0.185f*u, 0.060f*u);
+        float dx=0.23f*u, dy=0.43f*u, d=0.095f*u;
+        place(up,dx,dy-d,0.060f*u); place(down,dx,dy+d,0.060f*u);
+        place(left,dx-d,dy,0.060f*u); place(right,dx+d,dy,0.060f*u);
+        float fx=w-0.25f*u, fy=0.43f*u, f=0.125f*u;
+        place(triangle,fx,fy-f,0.072f*u); place(cross,fx,fy+f,0.072f*u);
+        place(square,fx-f,fy,0.072f*u); place(circle,fx+f,fy,0.072f*u);
+        place(leftStick,0.39f*u,0.76f*u,0.135f*u); place(rightStick,w-0.39f*u,0.76f*u,0.135f*u);
+        place(l3,0.10f*u,0.91f*u,0.050f*u); place(r3,w-0.10f*u,0.91f*u,0.050f*u);
+        place(select,w/2f-0.105f*u,0.91f*u,0.050f*u); place(start,w/2f+0.105f*u,0.91f*u,0.050f*u);
+        place(toggle,w/2f,0.22f*u,0.038f*u);
+    }
+
     private static int validStyle(int value) {
-        return value >= STYLE_CLASSIC && value <= STYLE_HYBRID ? value : STYLE_CLASSIC;
+        return value >= STYLE_CLASSIC && value <= STYLE_GOLD ? value : STYLE_CLASSIC;
     }
 
     private static int validVisualStyle(int value) {
-        return value >= STYLE_CLASSIC && value <= STYLE_AURA ? value : STYLE_CLASSIC;
+        return value >= STYLE_CLASSIC && value <= STYLE_GOLD ? value : STYLE_CLASSIC;
     }
 
     int getStyle() { return style; }
@@ -258,6 +279,7 @@ final class TouchControls extends View {
         if (editorMode) saveLayout();
         releaseControls();
         style = validStyle(style + 1);
+        goldCreditUntil = style == STYLE_GOLD ? SystemClock.uptimeMillis() + GOLD_CREDIT_DURATION_MS : 0L;
         hidden = false;
         for (Control c : controls) {
             c.active = c == toggle || style != STYLE_HYBRID || settings.getBoolean(activeKey(c), false);
@@ -522,6 +544,16 @@ final class TouchControls extends View {
             return;
         }
 
+        if (controlStyle == STYLE_GOLD) {
+            if (c.stick) place(c,c.axis==0?0.39f*u:w-0.39f*u,0.76f*u,0.135f*u);
+            else if(c.axis==AXIS_L2||c.axis==AXIS_R2) place(c,c.axis==AXIS_L2?0.15f*u:w-0.15f*u,0.075f*u,0.060f*u);
+            else if(c.button>=11&&c.button<=14){float dx=0.23f*u,dy=0.43f*u,d=0.095f*u;place(c,c.button==13?dx-d:c.button==14?dx+d:dx,c.button==11?dy-d:c.button==12?dy+d:dy,0.060f*u);}
+            else if(c.button>=0&&c.button<=3){float fx=w-0.25f*u,fy=0.43f*u,d=0.125f*u;place(c,c.button==2?fx-d:c.button==1?fx+d:fx,c.button==3?fy-d:c.button==0?fy+d:fy,0.072f*u);}
+            else if(c.button==9||c.button==10) place(c,c.button==9?0.15f*u:w-0.15f*u,0.185f*u,0.060f*u);
+            else if(c.button==4||c.button==6) place(c,w/2f+(c.button==4?-0.105f:0.105f)*u,0.91f*u,0.050f*u);
+            else if(c.button==7||c.button==8) place(c,c.button==7?0.10f*u:w-0.10f*u,0.91f*u,0.050f*u);
+            return;
+        }
         if (controlStyle == STYLE_AURA) {
             if (c.stick) {
                 place(c, c.axis == 0 ? 0.32f * u : w - 0.75f * u,
@@ -612,7 +644,7 @@ final class TouchControls extends View {
 
     String cycleSelectedVisualStyle() {
         if (!editorMode || style != STYLE_HYBRID || selected == null || selected == toggle) return null;
-        selected.visualStyle = (selected.visualStyle + 1) % 3;
+        selected.visualStyle = (selected.visualStyle + 1) % 4;
         settings.edit().putInt(visualKey(selected), selected.visualStyle).apply();
         invalidate();
         return STYLE_NAMES[selected.visualStyle];
@@ -653,7 +685,13 @@ final class TouchControls extends View {
             drawControl(canvas, c, editing);
             canvas.restore();
         }
-        if (moving) {
+        if (moving) postInvalidateOnAnimation();
+        if (!editing && style == STYLE_GOLD && goldCreditUntil > now) {
+            float remain=(goldCreditUntil-now)/(float)GOLD_CREDIT_DURATION_MS;
+            int a=Math.round(220*Math.min(1f,Math.min(remain*4f,(1f-remain)*4f+0.35f)));
+            paint.setStyle(Paint.Style.FILL); paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextSize(Math.max(10f,getHeight()*0.016f)); paint.setColor((Math.max(0,Math.min(255,a))<<24)|0x00FFFFFF);
+            canvas.drawText("Diseño de controles: THERADITZ14 🇦🇷",getWidth()/2f,getHeight()*0.115f,paint);
             postInvalidateOnAnimation();
         }
         if (editing) {
