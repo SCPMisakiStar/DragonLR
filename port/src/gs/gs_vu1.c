@@ -61,6 +61,7 @@ static unsigned sHle; /* program calls served by shader versions this frame */
 static struct { unsigned size, runs, instr, kicks; } sProg[16]; /* per loaded program, this frame */
 static struct { unsigned size, calls, samples; uint64_t ns; } sVuProfile[16];
 static unsigned sVuProfileSequence;
+static unsigned sVuProfileCurrentSlot = 16;
 
 static uint64_t vu_profile_now_ns(void) {
     struct timespec ts;
@@ -105,6 +106,7 @@ void GsVu1_Program(uint32_t addr, const uint32_t *words, uint32_t count) {
     uint32_t i;
     /* which program is loaded: identified by its size in instructions (an upload at 0 starts a new one) */
     sProgSize = addr == 0 ? count / 2 : sProgSize + count / 2;
+    sVuProfileCurrentSlot = sProgSize != 0 ? vu_profile_slot() : 16;
     for (i = 0; i < count; i++) {
         memcpy(&vu.micro[((addr * 8) + i * 4) & 0x3FFC], &words[i], 4);
     }
@@ -818,7 +820,11 @@ static void vu1_call_inner(int addr) {
  
 /* Sample one in every sixteen calls so the per-program breakdown adds very little timing overhead. */
 void GsVu1_Call(int addr) {
-    unsigned slot = sProgSize != 0 ? vu_profile_slot() : 16;
+    unsigned slot = sVuProfileCurrentSlot;
+    if (sProgSize != 0 && (slot >= 16 || sVuProfile[slot].size != sProgSize)) {
+        slot = vu_profile_slot();
+        sVuProfileCurrentSlot = slot;
+    }
     int sample = sProgSize != 0 && ((++sVuProfileSequence & 15u) == 0);
     uint64_t start = sample ? vu_profile_now_ns() : 0;
 
