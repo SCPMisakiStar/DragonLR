@@ -40,6 +40,11 @@ typedef struct FpSide {
     int techniqueId;  /* active Blast 2 / Ultimate technique id, -1 outside its action */
     int techniqueSlot;/* active technique slot: 2, 3 or 4; -1 outside a technique */
     unsigned techniqueSeq; /* increments once when a technique action begins */
+    int moveId;
+    int moveSlot;
+    int moveKind; /* 0 skill, 1 special, 2 ultimate, 3 transformation; -1 none */
+    unsigned moveSeq;
+    char formName[64];
     int chargeHeld;   /* L2 is physically held (kept for existing Lua / HUD consumers) */
     int panelHeld;    /* modern human: L1 while locked on; classic / CPU: L2 */
     int cpu;          /* the side is played by the computer (BattleSide_IsCpu) */
