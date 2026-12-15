@@ -645,6 +645,8 @@ uint64_t gGpuTexNs, gGpuPipeNs, gGpuEndNs; /* time spent decoding textures, crea
 /* The same for the picture being drawn only, where it is drawn (the render thread's, or the game's): BT3_DRAW_LOG
    (gs_gpu.c, draw_log). From the start of its list (GsGpu_ListStart). */
 uint64_t gDrawStartNs, gDrawTexNs, gDrawPipeNs, gDrawUpBytes, gDrawImgNs, gDrawLookNs, gDrawVuNs, gDrawXferNs;
+uint64_t gDrawXferMaxNs;
+uint32_t gDrawXferMaxBytes, gDrawXferMaxPsm, gDrawXferMaxW, gDrawXferMaxH;
 /* VU0 preparation telemetry (BT3_DRAW_LOG); all timers are gated by the diagnostic setting. */
 uint64_t gDrawVuStateNs, gDrawVuUniformNs, gDrawVuIndexNs, gDrawVuRecordNs;
 unsigned gDrawVuStateCalls, gDrawVuStateSame;
@@ -723,6 +725,8 @@ void GsGpu_ListStart(void) {
     sMenuFree = 0;
     gDrawStartNs = SDL_GetTicksNS(); /* (gs_gpu.c's clock, where it is compared) */
     gDrawTexNs = gDrawPipeNs = gDrawUpBytes = gDrawImgNs = gDrawLookNs = gDrawVuNs = gDrawXferNs = 0;
+    gDrawXferMaxNs = 0;
+    gDrawXferMaxBytes = gDrawXferMaxPsm = gDrawXferMaxW = gDrawXferMaxH = 0;
     gDrawVuStateNs = gDrawVuUniformNs = gDrawVuIndexNs = gDrawVuRecordNs = 0;
     gDrawVuStateCalls = gDrawVuStateSame = 0;
     gDrawVuStripMergeCandidates = gDrawVuSameStateDifferentUniform = 0;
