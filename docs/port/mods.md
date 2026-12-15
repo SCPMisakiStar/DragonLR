@@ -92,8 +92,12 @@ Each fighter:
 | `status` | `attack`, `speed`, `defence`, `ki`: 1 raised, -1 lowered, 0 as it was (the game's status icons) |
 | `hud_hits`, `hud_damage` | what the game's combo counter shows (below 2 / negative: nothing shown) |
 | `charging`, `charge_held` | the fighter is charging ki; the charge button is held |
+| `action_id` | the active native action ID |
+| `technique_id` | the exact internal ID of the active Blast 2 / Ultimate technique; `-1` outside a technique action |
+| `technique_slot` | active technique slot (`2`, `3`, or `4`); `-1` outside a technique action |
+| `technique_seq` | counter incremented when a technique starts; compare it between calls to detect a new execution once, without guessing from ki costs |
 | `cpu` | the side is played by the computer |
-| `moves[1..5]` | the fighter's moves: 1, 2 skills (Blast 1), 3, 4 specials (Blast 2), 5 the ultimate. Each: `name` (as the game shows it, `""` for none), `kind` (`"skill"`, `"special"`, `"ultimate"`), `button` (`"circle"`, `"triangle"`) and `direction` (`""`, `"up"`, `"down"`) with the charge button held, `cost` (skills: blast gauge, 100000 a stock; the others: ki, 20000 a bar), `usable` (it can be paid for now) |
+| `moves[1..5]` | the fighter's moves: 1, 2 skills (Blast 1), 3, 4 specials (Blast 2), 5 the ultimate. Each: `name` (as the game shows it, `""` for none), `kind` (`"skill"`, `"special"`, `"ultimate"`), `button` (`"circle"`, `"triangle"`) and `direction` (`""`, `"up"`, `"down"`) with the charge button held, `cost` (skills: blast gauge, 100000 a stock; the others: ki, 20000 a bar), `usable` (it can be paid for now), `id` (internal move ID) |
 | `hit_seq`, `message`, `message_seq` | a count that grows with each new hit count given; the last event message (0 Counter, 1 MAX POWER, 2 Lock on, 3 First Attack, 4 BOOST) and a count of messages |
 
 
