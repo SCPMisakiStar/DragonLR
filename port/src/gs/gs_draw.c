@@ -649,6 +649,8 @@ uint64_t gDrawStartNs, gDrawTexNs, gDrawPipeNs, gDrawUpBytes, gDrawImgNs, gDrawL
 uint64_t gDrawVuStateNs;
 unsigned gDrawVuStateCalls, gDrawVuStateSame;
 unsigned gDrawVuStripMergeCandidates, gDrawVuSameStateDifferentUniform;
+unsigned gDrawVu4Strips, gDrawVu4Merged;
+uint64_t gDrawVu4IndicesAvoided;
 unsigned gDrawNewTex, gDrawImgMade, gDrawImgFreed, gDrawImgPooled; /* (the last three counted in gs_gpu.c: graphics-chip images, uploads) */
 int gDrawLogged; /* the picture's line is written (Smooth motion's other pictures of the list are not) */
 
@@ -724,6 +726,8 @@ void GsGpu_ListStart(void) {
     gDrawVuStateNs = 0;
     gDrawVuStateCalls = gDrawVuStateSame = 0;
     gDrawVuStripMergeCandidates = gDrawVuSameStateDifferentUniform = 0;
+    gDrawVu4Strips = gDrawVu4Merged = 0;
+    gDrawVu4IndicesAvoided = 0;
     gDrawNewTex = gDrawImgMade = gDrawImgFreed = gDrawImgPooled = 0;
     gDrawLogged = 0;
 }
@@ -3012,13 +3016,15 @@ void GsGpu_DrawVu4(int ctx, const float *vertices, uint32_t count, const float *
     Vu0Uniform u;
     GsDraw d, *last;
     float us, vs;
-    uint32_t i, base, out;
+    uint32_t base;
 
-    if (count < 3 || gsVuVertCount + count > MAX_VU_VERTS || gsVuIdxCount + (count - 2) * 3 > MAX_VU_IDX || gsDrawCount == MAX_DRAWS ||
+    if (count < 3 || gsVuVertCount + count > MAX_VU_VERTS || gsDrawCount == MAX_DRAWS ||
         gsVuUniCount == MAX_VU_UNIFORMS) {
         return;
     }
-    if (!draw_state(ctx, 0, 0, 2, &d, &us, &vs)) {
+    /* Program 4 emits one independent triangle strip per batch (gs_vu1.c: hle_program4).
+       Keep that strip topology instead of expanding every triangle into three indices. */
+    if (!draw_state(ctx, 2, 0, 2, &d, &us, &vs)) {
         return;
     }
     date_snapshot(&d);
@@ -3030,26 +3036,32 @@ void GsGpu_DrawVu4(int ctx, const float *vertices, uint32_t count, const float *
     u.misc[2] = ((gGs.zbuf[ctx] >> 24) & 15) == 0 ? 4294967295.0f : ((gGs.zbuf[ctx] >> 24) & 15) == 1 ? 16777215.0f : 65535.0f;
     if (depth_frac()) { u.misc[2] = -u.misc[2]; }
     d.vu = 2;
-    d.first = gsVuIdxCount;
     base = gsVuVertCount;
-    out = d.first;
-    /* Expand the strip without an inner loop or a global counter increment per index. */
-    for (i = 0; i + 2 < count; i++) {
-        gsVuIdx[out++] = base + i;
-        gsVuIdx[out++] = base + i + 1;
-        gsVuIdx[out++] = base + i + 2;
-    }
-    gsVuIdxCount = out;
-    d.count = out - d.first;
-    memcpy(&gsVuVerts[gsVuVertCount * 12], vertices, count * 48);
+    d.first = base;
+    d.count = count;
+    memcpy(&gsVuVerts[base * 12], vertices, count * 48);
     gsVuVertCount += count;
     gsTargets[d.target].draws++;
     gsTargets[d.target].gen = gGsPageGen[gsTargets[d.target].fbp & 511];
     u.target[0] = lowres_now(d.target) ? (float)SCALE : 1.0f; /* (a work buffer at the PS2's resolution: target_lowres) */
+    gDrawVu4Strips++;
+    gDrawVu4IndicesAvoided += (uint64_t)(count - 2u) * 3u;
     last = gsDrawCount ? &gsDraws[gsDrawCount - 1] : NULL;
-    if (last != NULL && same_state(last, &d) && memcmp(&gsVuUni[last->uniform], &u, sizeof(u)) == 0) {
-        last->count += d.count;
-        return;
+    if (last != NULL && same_state(last, &d) && memcmp(&gsVuUni[last->uniform], &u, sizeof(u)) == 0 &&
+        last->first + last->count == base) {
+        /* Join compatible strips with degenerate vertices. The bridge length preserves strip winding parity. */
+        uint32_t bridge = (last->count & 1u) ? 4u : 3u;
+        if (gsVuVertCount + bridge <= MAX_VU_VERTS) {
+            float *dst = &gsVuVerts[gsVuVertCount * 12];
+            memcpy(dst, &gsVuVerts[(last->first + last->count - 1u) * 12], 48);
+            memcpy(dst + 12, vertices, 48);
+            memcpy(dst + 24, vertices, 48);
+            if (bridge == 4u) { memcpy(dst + 36, vertices, 48); }
+            gsVuVertCount += bridge;
+            last->count += bridge + count;
+            gDrawVu4Merged++;
+            return;
+        }
     }
     d.uniform = (int)gsVuUniCount;
     gsVuUni[gsVuUniCount++] = u;
