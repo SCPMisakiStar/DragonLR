@@ -20,9 +20,12 @@ extern s32 Battle_GetMode(void);
 extern s32 BattleSide_IsCharaUsable(s32 side, s32 chara);
 #ifdef PORT
 extern s32 Port_GameplayModern(void);
+extern s32 Port_GameplayLinkedTransformations(void);
 #define BTL_VEGETA_SSJ4_REMASTER_ENABLED() Port_GameplayModern()
+#define BTL_LINKED_TRANSFORMATIONS_ENABLED() Port_GameplayLinkedTransformations()
 #else
 #define BTL_VEGETA_SSJ4_REMASTER_ENABLED() 1
+#define BTL_LINKED_TRANSFORMATIONS_ENABLED() 1
 #endif
 extern void BtlEvent_Raise(s32 player, s32 event);
 extern s32 BtlStage_HasMoon(void); /* the stage's flag word has bit 0x10 */
@@ -204,7 +207,7 @@ s32 BtlAct_QueueComboFinish(BtlActJChr *chr) {
  */
 s32 BtlAct_GetVegetaSsj4Slot(BtlActJChr *chr) {
     s32 i;
-    if (!BTL_VEGETA_SSJ4_REMASTER_ENABLED() || BtlMember_GetActive(chr)->chara != 0x24) {
+    if (!BTL_LINKED_TRANSFORMATIONS_ENABLED() || !BTL_VEGETA_SSJ4_REMASTER_ENABLED() || BtlMember_GetActive(chr)->chara != 0x24) {
         return -1;
     }
     for (i = 0; i < 4; i++) {
@@ -220,7 +223,7 @@ s32 BtlAct_GetVegetaSsj4Slot(BtlActJChr *chr) {
 /* Gohan base keeps its three native routes and uses the remaining slot for Ultimate Gohan. */
 s32 BtlAct_GetGohanUltimateSlot(BtlActJChr *chr) {
     s32 i;
-    if (!BTL_VEGETA_SSJ4_REMASTER_ENABLED() || BtlMember_GetActive(chr)->chara != 0x11 ||
+    if (!BTL_LINKED_TRANSFORMATIONS_ENABLED() || !BTL_VEGETA_SSJ4_REMASTER_ENABLED() || BtlMember_GetActive(chr)->chara != 0x11 ||
         BtlParam_CountSlots(chr) != 3) {
         return -1;
     }
@@ -233,7 +236,7 @@ s32 BtlAct_GetGohanUltimateSlot(BtlActJChr *chr) {
 /* Freezer first form keeps its native second-form slot and gets one synthetic direct route to final form. */
 s32 BtlAct_GetFreezerFinalSlot(BtlActJChr *chr) {
     s32 i;
-    if (!BTL_VEGETA_SSJ4_REMASTER_ENABLED() || BtlMember_GetActive(chr)->chara != 0x5B) {
+    if (!BTL_LINKED_TRANSFORMATIONS_ENABLED() || !BTL_VEGETA_SSJ4_REMASTER_ENABLED() || BtlMember_GetActive(chr)->chara != 0x5B) {
         return -1;
     }
     for (i = 1; i < 4; i++) {
@@ -247,6 +250,7 @@ s32 BtlAct_GetFreezerFinalSlot(BtlActJChr *chr) {
  * distinguishes the redirected SSJ4 from the stock SSJ4 character.
  */
 s32 BtlAct_GetReturnTransformSlot(BtlActJChr *chr) {
+    if (!BTL_LINKED_TRANSFORMATIONS_ENABLED()) return -1;
     s32 activeChara = BtlMember_GetActive(chr)->chara;
     s32 isEndSsj3 = activeChara == 0x06;
     s32 isTaggedGokuSsj4 = activeChara == 0x0A &&
@@ -277,6 +281,7 @@ s32 BtlAct_GetReturnTransformSlot(BtlActJChr *chr) {
  * Stock Goku GT SSJ4 and stock Vegeta SSJ4 retain their original behavior.
  */
 s32 BtlAct_IsSpecialTransformSlot(BtlActJChr *chr, s32 index) {
+    if (!BTL_LINKED_TRANSFORMATIONS_ENABLED()) return 1;
     s32 activeChara = BtlMember_GetActive(chr)->chara;
     s32 returnSlot = BtlAct_GetReturnTransformSlot(chr);
 
@@ -488,7 +493,7 @@ s32 BtlAct_QueueTransform(BtlActJChr *chr, s32 index) {
     s32 chara = returnToSpecialBase ? baseChara :
                 (syntheticGohanUltimate ? 0x15 :
                  (syntheticFreezerFinal ? 0x5E : (syntheticVegetaForward ? 0x22 : BtlParam_GetSlotId(chr, index))));
-    s32 redirectSsj3ToSsj4 = (sourceChara == 0x06 && chara == 0x03 && !returnToSpecialBase);
+    s32 redirectSsj3ToSsj4 = (BTL_LINKED_TRANSFORMATIONS_ENABLED() && sourceChara == 0x06 && chara == 0x03 && !returnToSpecialBase);
     s32 redirectVegetaSsj2ToSsj4 = (sourceChara == 0x24 && index == vegetaForwardSlot && !returnToSpecialBase);
     s32 redirectToSsj4 = redirectSsj3ToSsj4 || redirectVegetaSsj2ToSsj4;
     s32 cost = returnToSpecialBase ? 0 :

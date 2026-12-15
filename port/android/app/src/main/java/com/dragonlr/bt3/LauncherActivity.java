@@ -2037,6 +2037,8 @@ public class LauncherActivity extends Activity {
             addSettingNote(content, "Controles modernos: los controles estándar de Sparking Zero ejecutándose con L1 presionado.");
             addEngineToggle(content, "Intercambio de cuerpos de Ginyu", "ginyu_body_swap", 0);
             addSettingNote(content, "Cuando la Ultimate de Ginyu impacta correctamente, intercambia su cuerpo con el del rival alcanzado. Esta opción es independiente y está desactivada por defecto.");
+            addEngineToggle(content, "Transformaciones vinculadas", "gameplay_linked_transformations", 1);
+            addSettingNote(content, "Permite las rutas especiales: Goku SSJ3 a SSJ4, Vegeta SSJ2 a SSJ4, Gohan a Ultimate y Freezer de primera forma a forma final. Desactivala para conservar las rutas normales.");
         } else {
             String current = readEngineSettings().get("menu_lang");
             if (current == null) current = "en";
