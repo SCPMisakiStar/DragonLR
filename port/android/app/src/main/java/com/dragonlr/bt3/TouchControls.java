@@ -686,7 +686,7 @@ final class TouchControls extends View {
             canvas.restore();
         }
         if (moving) postInvalidateOnAnimation();
-        if (!editing && style == STYLE_GOLD && goldCreditUntil > now) {
+        if (style == STYLE_GOLD && goldCreditUntil > now) {
             float remain=(goldCreditUntil-now)/(float)GOLD_CREDIT_DURATION_MS;
             float elapsed=1f-remain;
             int a=Math.round(220*Math.max(0f,Math.min(1f,Math.min(elapsed/0.14f,remain/0.20f))));
