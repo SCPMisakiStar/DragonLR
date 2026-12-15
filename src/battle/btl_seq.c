@@ -1,5 +1,8 @@
 #include "common.h"
 #include "battle/btl_seq.h"
+#ifdef PORT
+extern void Port_TransformSelectorReset(void);
+#endif
 #include "battle/battle_setup.h"
 #include "battle/battle_work.h"
 #include "sys/heap.h"
@@ -630,6 +633,9 @@ s32 BtlSeq_Call(BtlSeqFunc func, s32 state) {
 
 /* Clears the sequence, picks the state table for the battle mode and enters its first state. */
 s32 BtlSeq_Reset(void) {
+#ifdef PORT
+    Port_TransformSelectorReset();
+#endif
     memset(gBtlSeq, 0, sizeof(BtlSeq));
     BtlSeq_ResetClocks();
     switch (Battle_GetMode()) {
@@ -660,6 +666,9 @@ s32 BtlSeq_Init(void) {
 
 /* Frees the sequence. */
 void BtlSeq_Term(void) {
+#ifdef PORT
+    Port_TransformSelectorReset();
+#endif
     Heap_Free(gBtlSeq);
     gBtlSeq = NULL;
 }
@@ -1355,6 +1364,7 @@ s32 BtlSeqFight_Update(BtlSeqWaitCtx *ctx) {
         }
         if (Battle_GetWork()->flags & BATTLE_FLAG_PAUSE_MENU) {
 #ifdef PORT
+            Port_TransformSelectorReset();
             if (Port_NetActive()) {
                 gPortSeSilent = BtlPause_GetMenuPad() != Port_NetMe(); /* (its sounds are for its owner) */
                 if (PauseMenu_Update(BtlPause_GetMenuPad(), 0) == 0) {

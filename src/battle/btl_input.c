@@ -80,6 +80,23 @@ s32 Port_TransformSelectorOpen(s32 pad) {
     return pad >= 0 && pad < 2 ? sTransformSelectorOpen[pad] : 0;
 }
 
+/* Drop the selector at scene boundaries and when the pause menu takes control.
+ * Treat R3 as already held so a button held across the transition cannot reopen it. */
+void Port_TransformSelectorReset(void) {
+    s32 pad;
+    for (pad = 0; pad < 2; pad++) {
+        sTransformSelectorOpen[pad] = 0;
+        sTransformSelectorBlockR3[pad] = 1;
+        sTransformSelectorSelection[pad] = -1;
+        sFusionSelectorSelection[pad] = -1;
+        sTransformSelectorMode[pad] = 0;
+        sTransformShoulderWasHeld[pad] = 0;
+        sTransformR3WasHeld[pad] = 1;
+        sTransformR3Frames[pad] = 13;
+        sTransformR3HadDirection[pad] = 1;
+    }
+}
+
 s32 Port_TransformSelectorTakeSelection(s32 pad) {
     s32 selected;
     if (pad < 0 || pad >= 2) {

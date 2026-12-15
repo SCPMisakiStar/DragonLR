@@ -85,6 +85,7 @@ extern int BtlParam_GetCostAE(void GAME_PTR chr, int index);
 extern int BtlParam_GetUnkB1(void GAME_PTR chr, int index);
 extern int BtlParam_GetUnkB7(void GAME_PTR chr, int index);
 extern int Battle_GetMode(void);
+extern int BtlSeq_IsFighting(void); /* btl_seq.c: false during intro, loading/restart and results */
 extern int BtlInput_IsHeld(void GAME_PTR chr, unsigned mask);
 extern int BattleSide_IsCpu(int side); /* (a side's control word: 2 the computer; read only) */
 extern int Port_GameplayModern(void); /* plat_settings.c: optional modern gameplay mode */
@@ -438,7 +439,8 @@ void PortPanels_GameTick(void) {
         st.battle = st.side[0].found && st.side[1].found;
         h = gHud;
         // The original HUD draws captions only in mode 7, regardless of stale show flags.
-        st.gauges = st.battle && st.mode != 7 && h != NULL && (h->flags & HUD_SHOW_GAUGES) != 0;
+        st.gauges = st.battle && st.mode != 7 && BtlSeq_IsFighting() && h != NULL &&
+                        (h->flags & HUD_SHOW_GAUGES) != 0;
     }
     if (!st.battle) {
         memset(sPathKey, 0, sizeof(sPathKey)); /* (a mod switched between fights is looked up again) */
