@@ -3056,11 +3056,6 @@ void GsGpu_DrawVu4(int ctx, const float *vertices, uint32_t count, const float *
     gsDraws[gsDrawCount++] = d;
 }
 
-/* Native VU0 batching: degenerate vertices separate adjacent strips while preserving triangle winding. */
-static int vu0_strip_batch_on(void) {
-    return 1;
-}
-
 /* Vertex program 0 as a shader: ordinary strips can be submitted directly; flagged debris keeps the indexed path. */
 void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, const float *consts) {
     if (GS_NO_PICTURE) { /* a frame that is only being re-run, or one that is skipped: nothing is drawn */
@@ -3162,7 +3157,7 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
         if (memcmp(&gsVuUni[last->uniform], &u, sizeof(u)) == 0) {
             if (strip) {
                 gDrawVuStripMergeCandidates++;
-                if (vu0_strip_batch_on() && last->first + last->count == base) {
+                if (last->first + last->count == base) {
                     uint32_t bridge = (last->count & 1u) ? 4u : 3u;
                     if (gsVuVertCount + bridge + count - 1u <= MAX_VU_VERTS) {
                         float *dst = &gsVuVerts[gsVuVertCount * 12];
