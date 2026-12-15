@@ -3008,6 +3008,11 @@ static void vk_frame_end(void) {
         extern unsigned gDrawTexLookups, gDrawTexLastHits, gDrawTexBucketLookups, gDrawTexBucketHits, gDrawTexDecodes;
         extern uint64_t gDrawTexPageChecks;
         extern unsigned gDrawNewTex, gDrawImgMade, gDrawImgFreed, gDrawImgPooled, gGsFrame;
+        extern int gDrawTexProfileActive;
+        extern uint64_t gDrawTexPageHashNs, gDrawTexClutHashNs, gDrawTexBucketNs, gDrawTexBuildNs;
+        extern unsigned gDrawTexPageHashCalls, gDrawTexPageHashPages, gDrawTexPageFastHits;
+        extern unsigned gDrawTexClutHits, gDrawTexClutMisses;
+        extern unsigned gDrawTexBucketLookups, gDrawTexBucketHits, gDrawTexBucketMisses, gDrawTexBucketProbes, gDrawTexBucketMaxProbes;
         extern int gDrawLogged;
         if (limit < 0) {
             limit = getenv("BT3_DRAW_LOG") != NULL ? atoi(getenv("BT3_DRAW_LOG")) :
@@ -3042,6 +3047,15 @@ static void vk_frame_end(void) {
                 fprintf(stderr, "draw-gs-image: frame %u: total %.2f ms; slowest IMAGE %.2f ms, %u bytes, PSM 0x%02x, rectangle %ux%u\n",
                         gGsFrame, (double)gDrawXferNs / 1e6, (double)gDrawXferMaxNs / 1e6,
                         gDrawXferMaxBytes, gDrawXferMaxPsm, gDrawXferMaxW, gDrawXferMaxH);
+                if (gDrawTexProfileActive) {
+                    fprintf(stderr, "draw-tex-profile: frame %u sampled 1/30: page-hash %.3f ms (%u calls, %u pages; last-texture fast hits %u), CLUT %.3f ms (%u hits, %u misses), bucket %.3f ms (%u lookups, %u hits, %u misses, %u probes, max %u), build/decode/create/upload %.3f ms (%u new textures)\\n",
+                            gGsFrame, (double)gDrawTexPageHashNs / 1e6,
+                            gDrawTexPageHashCalls, gDrawTexPageHashPages, gDrawTexPageFastHits,
+                            (double)gDrawTexClutHashNs / 1e6, gDrawTexClutHits, gDrawTexClutMisses,
+                            (double)gDrawTexBucketNs / 1e6, gDrawTexBucketLookups, gDrawTexBucketHits,
+                            gDrawTexBucketMisses, gDrawTexBucketProbes, gDrawTexBucketMaxProbes,
+                            (double)gDrawTexBuildNs / 1e6, gDrawNewTex);
+                }
                 fprintf(stderr, "draw-vu: frame %u: VU0 draw_state %.2f ms (of VU programs %.2f ms); %u state calls, %u merged, %u strip merge candidates, %u same-state/different-uniform; %u total draws, %u indices, %u uniform blocks\n",
                         gGsFrame, (double)gDrawVuStateNs / 1e6, (double)gDrawVuNs / 1e6, gDrawVuStateCalls, gDrawVuStateSame, gDrawVuStripMergeCandidates, gDrawVuSameStateDifferentUniform, gsDrawCount, gsVuIdxCount, gsVuUniCount);
                 fprintf(stderr, "draw-vu-prep: frame %u: VU0 uniform %.2f ms, geometry/index %.2f ms, record/merge %.2f ms (state %.2f ms; diagnostic timers)\n",
