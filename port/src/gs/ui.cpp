@@ -2446,6 +2446,48 @@ static void controls_tab(void) {
     ImGui::Separator();
 #endif
 
+    /*
+     * Battle-control profile. Keep the original game as the default and keep
+     * the existing classic / modern profiles distinct from Infinite World.
+     * The latter is explicitly marked experimental until its full command
+     * translation has been implemented and tested.
+     */
+    {
+        const bool alternate = Port_Setting("gameplay_modern", 0) != 0;
+        int profile = alternate ? Port_Setting("gameplay_controls", 1) + 1 : 0;
+        if (profile < 0 || profile > 3) profile = 0;
+        ImGui::TextUnformatted("Battle controls");
+        if (ImGui::RadioButton("BT3 original", &profile, 0)) {
+            Port_SettingSave("gameplay_modern", 0);
+            Port_SettingsWrite();
+        }
+        UiA11y_Radio(profile == 0);
+        ImGui::SameLine();
+        if (ImGui::RadioButton("Classic", &profile, 1)) {
+            Port_SettingSave("gameplay_modern", 1);
+            Port_SettingSave("gameplay_controls", 0);
+            Port_SettingsWrite();
+        }
+        UiA11y_Radio(profile == 1);
+        ImGui::SameLine();
+        if (ImGui::RadioButton("Modern", &profile, 2)) {
+            Port_SettingSave("gameplay_modern", 1);
+            Port_SettingSave("gameplay_controls", 1);
+            Port_SettingsWrite();
+        }
+        UiA11y_Radio(profile == 2);
+        if (ImGui::RadioButton("Infinite World (experimental)", &profile, 3)) {
+            Port_SettingSave("gameplay_modern", 1);
+            Port_SettingSave("gameplay_controls", 2);
+            Port_SettingsWrite();
+        }
+        UiA11y_Radio(profile == 3);
+        if (profile == 3) {
+            ImGui::TextWrapped("Experimental profile: its complete Infinite World combat mapping is still being implemented.");
+        }
+        ImGui::Separator();
+    }
+
     ImGui::RadioButton("Player 1", &player, 0);
     UiA11y_Radio(player == 0);
     ImGui::SameLine();
