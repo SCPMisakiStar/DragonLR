@@ -95,7 +95,7 @@ static const char *const sInputActionName[MODS_INPUT_ACTIONS] = {
 };
 static const unsigned sInputActionMask[MODS_INPUT_ACTIONS] = {
     BTLB_RUSH, BTLB_DASH, BTLB_GUARD, BTLB_BLAST, BTLB_CHARGE, BTLB_ASCEND, BTLB_DESCEND, BTLB_LOCKON,
-    BTLB_UP, BTLB_DOWN, BTLB_LEFT, BTLB_RIGHT, BTLB_DIR_MASK, BTLB_DIR_MASK,
+    BTLB_UP, BTLB_DOWN, BTLB_LEFT, BTLB_RIGHT, BTLB_LEFT | BTLB_RIGHT, BTLB_LEFT | BTLB_RIGHT,
     BTLB_RS_UP, BTLB_RS_DOWN, BTLB_RS_LEFT, BTLB_RS_RIGHT,
     BTLB_CIRCLE, BTLB_CROSS, BTLB_TRIANGLE, BTLB_SQUARE,
     BTLB_CHARGE | BTLB_BLAST,
@@ -194,25 +194,26 @@ static unsigned input_apply_bindings(int pad, unsigned raw, int leftForward, uns
    so pressed/released edges and the game's combo counters remain coherent. */
 void Mods_InputRemap(int pad, unsigned rawHeld, int leftForward, unsigned *buttons, unsigned *prevButtons) {
     unsigned previousRaw;
+    int any = 0, i, a;
     if (pad < 0 || pad >= 2 || buttons == NULL || prevButtons == NULL) return;
-    {
-        int any = 0, i, a;
-        for (i = 0; i < sCount && !any; i++) {
-            if (sMod[i].L == NULL || sMod[i].dead || !sInfo[i].enabled) continue;
-            for (a = 0; a < MODS_INPUT_ACTIONS; a++) {
-                if (sInputBinding[i][a].set) { any = 1; break; }
-            }
+    Mods_Lock();
+    for (i = 0; i < sCount && !any; i++) {
+        if (sMod[i].L == NULL || sMod[i].dead || !sInfo[i].enabled) continue;
+        for (a = 0; a < MODS_INPUT_ACTIONS; a++) {
+            if (sInputBinding[i][a].set) { any = 1; break; }
         }
-        if (!any) {
-            sInputPrevValid[pad] = 0;
-            return;
-        }
+    }
+    if (!any) {
+        sInputPrevValid[pad] = 0;
+        Mods_Unlock();
+        return;
     }
     previousRaw = sInputPrevValid[pad] ? sInputPrevRaw[pad] : rawHeld;
     *buttons = input_apply_bindings(pad, rawHeld, leftForward, *buttons);
     *prevButtons = input_apply_bindings(pad, previousRaw, leftForward, *prevButtons);
     sInputPrevRaw[pad] = rawHeld;
     sInputPrevValid[pad] = 1;
+    Mods_Unlock();
 }
 
 extern void *PortMa_Start(const char *path, int loop);
