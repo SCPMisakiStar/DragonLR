@@ -143,10 +143,9 @@ local function draw_banner(hud, banner, now)
     local points
     if mirrored then
         points = {
-            panel_x, y + 2,
-            panel_x + panel_w - ramp, y + 2,
+            panel_x + ramp, y + 2,
+            panel_x + panel_w, y + 2,
             panel_x + panel_w, y + h - 2,
-            panel_x + panel_w - ramp, y + h - 2,
             panel_x, y + h - 2
         }
     else
@@ -161,12 +160,11 @@ local function draw_banner(hud, banner, now)
 
     -- Gold underline begins with a rounded cap and tapers into the ramp.
     if mirrored then
-        hud.fill(panel_x + 7, y + h - 5, panel_w - 24, 2, gold, 1)
-        hud.poly({panel_x + 7, y + h - 5, panel_x + 7, y + h - 2,
-                  panel_x + 3, y + h - 3}, gold)
-        hud.poly({panel_x + panel_w - 17, y + h - 5,
-                  panel_x + panel_w - 17, y + h - 3,
-                  panel_x + panel_w - ramp, y + h - 2}, gold)
+        hud.fill(panel_x + 17, y + h - 5, panel_w - 24, 2, gold, 1)
+        hud.poly({panel_x + panel_w - 7, y + h - 5, panel_x + panel_w - 7, y + h - 2,
+                  panel_x + panel_w - 3, y + h - 3}, gold)
+        hud.poly({panel_x + 17, y + h - 5, panel_x + 17, y + h - 3,
+                  panel_x + ramp, y + h - 2}, gold)
     else
         hud.fill(panel_x + 17, y + h - 5, panel_w - 24, 2, gold, 1)
         hud.poly({panel_x + 17, y + h - 5, panel_x + 17, y + h - 2,
