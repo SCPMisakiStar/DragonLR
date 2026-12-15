@@ -2,6 +2,7 @@
 #include "battle/btl_act_j.h"
 
 #define BTL_FORM_ORIGIN_GOKU_END_SSJ3 0x4753464Eu /* "GSFN": SSJ4 came from Goku (End) SSJ3 */
+#define BTL_FORM_ORIGIN_VEGETA_SSJ2 0x56533234u /* "VS24": SSJ4 came from Vegeta (second form) SSJ2 */
 
 #define BTLB_TEAM_SWITCH 0x80000000u /* modern radial team selector request */
 
@@ -194,17 +195,22 @@ s32 BtlAct_QueueComboFinish(BtlActJChr *chr) {
 }
 
 /*
- * Synthetic slot for Goku (End) base. Offered from Goku (End) SSJ3 and from
- * the SSJ4 reached through that exact route. Stock Goku GT SSJ4 is not tagged.
+ * Synthetic return slots for the two redirected SSJ4 routes. The origin tag
+ * distinguishes the redirected SSJ4 from the stock SSJ4 character.
  */
 s32 BtlAct_GetReturnTransformSlot(BtlActJChr *chr) {
     s32 activeChara = BtlMember_GetActive(chr)->chara;
     s32 isEndSsj3 = activeChara == 0x06;
-    s32 isTaggedSsj4 = activeChara == 0x0A &&
-                       chr->form.unk30 == BTL_FORM_ORIGIN_GOKU_END_SSJ3;
+    s32 isTaggedGokuSsj4 = activeChara == 0x0A &&
+                          chr->form.unk30 == BTL_FORM_ORIGIN_GOKU_END_SSJ3;
+    s32 isVegetaSsj2 = activeChara == 0x24;
+    s32 isTaggedVegetaSsj4 = activeChara == 0x26 &&
+                             chr->form.unk30 == BTL_FORM_ORIGIN_VEGETA_SSJ2;
+    s32 baseChara = (isVegetaSsj2 || isTaggedVegetaSsj4) ? 0x22 : 0x03;
     s32 i;
-    if ((!isEndSsj3 && !isTaggedSsj4) ||
-        !BattleSide_IsCharaUsable(chr->player, 0x03)) return -1;
+
+    if ((!isEndSsj3 && !isTaggedGokuSsj4 && !isVegetaSsj2 && !isTaggedVegetaSsj4) ||
+        !BattleSide_IsCharaUsable(chr->player, baseChara)) return -1;
     for (i = 0; i < 4; i++) {
         if (BtlParam_GetSlotId(chr, i) == 0xFF) return i;
     }
@@ -212,12 +218,11 @@ s32 BtlAct_GetReturnTransformSlot(BtlActJChr *chr) {
 }
 
 /*
- * Goku (End)'s redirected SSJ4 must not inherit the stock Goku GT SSJ4
- * transformation list. From End SSJ3, keep only the native 0x03 slot
- * (redirected to SSJ4) plus the synthetic return slot. From the tagged
- * SSJ4, expose only the synthetic return slot.
+ * Keep only the intended route on redirected SSJ4 forms: the native slot
+ * that points to base (redirected to SSJ4), plus the synthetic return slot.
+ * Stock Goku GT SSJ4 and stock Vegeta SSJ4 retain their original behavior.
  */
-s32 BtlAct_IsGokuEndTransformSlot(BtlActJChr *chr, s32 index) {
+s32 BtlAct_IsSpecialTransformSlot(BtlActJChr *chr, s32 index) {
     s32 activeChara = BtlMember_GetActive(chr)->chara;
     s32 returnSlot = BtlAct_GetReturnTransformSlot(chr);
 
@@ -225,6 +230,12 @@ s32 BtlAct_IsGokuEndTransformSlot(BtlActJChr *chr, s32 index) {
         return index == returnSlot || BtlParam_GetSlotId(chr, index) == 0x03;
     }
     if (activeChara == 0x0A && chr->form.unk30 == BTL_FORM_ORIGIN_GOKU_END_SSJ3) {
+        return index == returnSlot;
+    }
+    if (activeChara == 0x24) {
+        return index == returnSlot || BtlParam_GetSlotId(chr, index) == 0x22;
+    }
+    if (activeChara == 0x26 && chr->form.unk30 == BTL_FORM_ORIGIN_VEGETA_SSJ2) {
         return index == returnSlot;
     }
     return 1;
@@ -243,7 +254,7 @@ s32 BtlAct_CanTransform(BtlActJChr *chr, u32 index, s32 needBlast, s32 needAllow
     if (index >= 4) {
         return 0;
     }
-    if (!BtlAct_IsGokuEndTransformSlot(chr, (s32)index)) {
+    if (!BtlAct_IsSpecialTransformSlot(chr, (s32)index)) {
         return 0;
     }
     if (needAllowed && chr->form.allowed == 0) {
@@ -355,32 +366,41 @@ s32 BtlAct_CheckTransformInput(BtlActJChr *chr) {
 /* Fills the form-change request for transformation `index` and queues its action (0xEC..0xF0 by sequence). */
 s32 BtlAct_QueueTransform(BtlActJChr *chr, s32 index) {
     s32 sourceChara = BtlMember_GetActive(chr)->chara;
-    s32 returnToGokuEndBase = BtlAct_GetReturnTransformSlot(chr) == index;
-    s32 chara = returnToGokuEndBase ? 0x03 : BtlParam_GetSlotId(chr, index);
-    s32 redirectSsj3ToSsj4 = (sourceChara == 0x06 && chara == 0x03 && !returnToGokuEndBase);
-    s32 cost = returnToGokuEndBase ? 0 : BtlParam_GetSlotCost(chr, index);
-    /* The native SSJ3 -> base slot carries a reverse-form presentation. Use the standard forward transform for the SSJ4 redirect. */
-    s32 seq = (redirectSsj3ToSsj4 || returnToGokuEndBase) ? 0 : BtlParam_GetSlotA0(chr, index);
-    s32 kind = returnToGokuEndBase ? 0 : BtlParam_GetSlotA4(chr, index);
-    s32 unk24 = returnToGokuEndBase ? 0 : BtlParam_GetSlotA8(chr, index);
+    s32 returnSlot = BtlAct_GetReturnTransformSlot(chr);
+    s32 returnToGokuEndBase = returnSlot == index &&
+        (sourceChara == 0x06 || (sourceChara == 0x0A && chr->form.unk30 == BTL_FORM_ORIGIN_GOKU_END_SSJ3));
+    s32 returnToVegetaBase = returnSlot == index &&
+        (sourceChara == 0x24 || (sourceChara == 0x26 && chr->form.unk30 == BTL_FORM_ORIGIN_VEGETA_SSJ2));
+    s32 returnToSpecialBase = returnToGokuEndBase || returnToVegetaBase;
+    s32 baseChara = returnToVegetaBase ? 0x22 : 0x03;
+    s32 chara = returnToSpecialBase ? baseChara : BtlParam_GetSlotId(chr, index);
+    s32 redirectSsj3ToSsj4 = (sourceChara == 0x06 && chara == 0x03 && !returnToSpecialBase);
+    s32 redirectVegetaSsj2ToSsj4 = (sourceChara == 0x24 && chara == 0x22 && !returnToSpecialBase);
+    s32 redirectToSsj4 = redirectSsj3ToSsj4 || redirectVegetaSsj2ToSsj4;
+    s32 cost = returnToSpecialBase ? 0 : BtlParam_GetSlotCost(chr, index);
+    /* Reverse-form native slots use the standard forward transform sequence when redirected to SSJ4. */
+    s32 seq = (redirectToSsj4 || returnToSpecialBase) ? 0 : BtlParam_GetSlotA0(chr, index);
+    s32 kind = returnToSpecialBase ? 0 : BtlParam_GetSlotA4(chr, index);
+    s32 unk24 = returnToSpecialBase ? 0 : BtlParam_GetSlotA8(chr, index);
     s32 action;
 
-    /*
-     * Goku (End) SSJ3: redirect the SSJ3 transformation target to Goku SSJ4,
-     * using costume 0 (costume 1). This is a runtime-only mapping; stock data
-     * and the ISO remain unchanged.
-     */
+    /* Runtime-only redirects: Goku (End) SSJ3 -> Goku SSJ4, Vegeta (second form) SSJ2 -> Vegeta SSJ4. */
     if (redirectSsj3ToSsj4) {
         chara = 0x0A;
+    } else if (redirectVegetaSsj2ToSsj4) {
+        chara = 0x26;
     }
 
     chr->form.index = index;
     chr->form.chara = chara;
-    chr->form.costume = (redirectSsj3ToSsj4 || returnToGokuEndBase) ? 0 : BtlMember_GetActive(chr)->costume;
+    chr->form.costume = (redirectToSsj4 || returnToSpecialBase) ? 0 : BtlMember_GetActive(chr)->costume;
     if (redirectSsj3ToSsj4) {
         chr->form.unk30 = BTL_FORM_ORIGIN_GOKU_END_SSJ3;
-    } else if (chr->form.unk30 == BTL_FORM_ORIGIN_GOKU_END_SSJ3) {
-        /* Do not let the origin tag leak into a different transformation route. */
+    } else if (redirectVegetaSsj2ToSsj4) {
+        chr->form.unk30 = BTL_FORM_ORIGIN_VEGETA_SSJ2;
+    } else if (chr->form.unk30 == BTL_FORM_ORIGIN_GOKU_END_SSJ3 ||
+               chr->form.unk30 == BTL_FORM_ORIGIN_VEGETA_SSJ2) {
+        /* Do not let an origin tag leak into a different transformation route. */
         chr->form.unk30 = 0;
     }
     chr->form.cost = cost;
