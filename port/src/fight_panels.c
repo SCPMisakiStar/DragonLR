@@ -66,6 +66,8 @@ extern int Port_FilePath(int ptid, int flid, const char *fname, char *out, int s
    HudPrompt_DrawNames gives BtlMenu_SetScript2; entry n of it is technique slot n, as BtlCtrl_GetTechPromptPad1's
    index), parsed as BtlText_FindEntry does but without its shared state (the menu's script pointer). */
 extern int BtlAct_GetCurrent(void GAME_PTR chr);
+extern int BtlAct_GetIdClass(void GAME_PTR chr, int id);
+extern int BtlAct_IsTechniqueId(int id);
 extern int BtlSuper_GetId(void GAME_PTR chr, int slot);
 extern int BtlSkill_GetId(void GAME_PTR chr, int slot);
 extern int BtlInput_IsHeld(void GAME_PTR chr, unsigned mask);
@@ -145,6 +147,11 @@ static int sWritten;
 static int sTechniqueActive[2];
 static int sTechniqueId[2] = {-1, -1};
 static unsigned sTechniqueSeq[2];
+static int sMoveActive[2];
+static int sMoveId[2] = {-1, -1};
+static int sMoveKind[2] = {-1, -1};
+static unsigned sMoveSeq[2];
+extern const char *PortPanels_CharaName(int chara);
 
 /* Which portrait each slot's path is for, so the files are looked up only when a member changes. */
 static int sPathKey[2][FP_MEMBERS];
@@ -221,19 +228,49 @@ static void read_side(FpState *st, int side) {
         s->next = i;
     }
     s->action = BtlAct_GetCurrent(chr);
+    {
+        int action = s->action;
+        int queued = rd(chr, 0x954);
+        int moveId = -1, moveSlot = -1, moveKind = -1, formChara = -1;
+        const char *formName = NULL;
+        if (queued == 0x105) queued = rd(chr, 0x958);
+        if (action >= 0xEC && action <= 0xF0) {
+            moveKind = 3; formChara = rd(chr, 0x12D0); moveId = formChara;
+        } else if (queued >= 0xEC && queued <= 0xF0) {
+            moveKind = 3; formChara = rd(chr, 0x12D0); moveId = formChara;
+        } else {
+            int candidate = action;
+            int cls;
+            if (!((action >= 0xFD && action <= 0x102) || BtlAct_IsTechniqueId(action))) candidate = queued;
+            cls = BtlAct_GetIdClass(chr, candidate);
+            if (cls >= 0 && cls <= 1) {
+                moveKind = 0; moveSlot = cls; moveId = BtlSkill_GetId(chr, cls);
+            } else if (cls >= 2 && cls <= 4 && BtlAct_IsTechniqueId(candidate)) {
+                moveSlot = cls; moveKind = cls == 4 ? 2 : 1; moveId = BtlSuper_GetId(chr, cls);
+            }
+        }
+        if (moveKind >= 0 && moveId >= 0) {
+            if (!sMoveActive[side] || sMoveId[side] != moveId || sMoveKind[side] != moveKind) sMoveSeq[side]++;
+            sMoveActive[side] = 1; sMoveId[side] = moveId; sMoveKind[side] = moveKind;
+            s->moveId = moveId; s->moveSlot = moveSlot; s->moveKind = moveKind;
+            if (moveKind == 3) {
+                formName = PortPanels_CharaName(formChara);
+                snprintf(s->formName, sizeof(s->formName), "%s", formName ? formName : "FORMA");
+            }
+        } else {
+            sMoveActive[side] = 0; sMoveId[side] = -1; sMoveKind[side] = -1;
+            s->moveId = -1; s->moveSlot = -1; s->moveKind = -1; s->formName[0] = '\0';
+        }
+        s->moveSeq = sMoveSeq[side];
+    }
     if (s->action >= 0x106 && s->action <= 0x132) {
         int slot = (s->action - 0x106) % 3 + 2;
         int id = BtlSuper_GetId(chr, slot);
-        s->techniqueId = id;
-        s->techniqueSlot = slot;
-        if (!sTechniqueActive[side] || sTechniqueId[side] != id) {
-            sTechniqueSeq[side]++;
-        }
-        sTechniqueActive[side] = 1;
-        sTechniqueId[side] = id;
+        s->techniqueId = id; s->techniqueSlot = slot;
+        if (!sTechniqueActive[side] || sTechniqueId[side] != id) sTechniqueSeq[side]++;
+        sTechniqueActive[side] = 1; sTechniqueId[side] = id;
     } else {
-        sTechniqueActive[side] = 0;
-        sTechniqueId[side] = -1;
+        sTechniqueActive[side] = 0; sTechniqueId[side] = -1;
     }
     s->techniqueSeq = sTechniqueSeq[side];
     s->cpu = BattleSide_IsCpu(side) != 0;
