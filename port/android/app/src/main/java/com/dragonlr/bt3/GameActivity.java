@@ -27,6 +27,7 @@ public class GameActivity extends SDLActivity {
     private TextView touchEditorVisibilityButton;
     private TextView touchEditorCollapseButton;
     private View touchEditorActions;
+    private View touchColorPanel;
 
     static native boolean nativeRunning();
     static native boolean nativeSettingsOpen();
@@ -108,6 +109,7 @@ public class GameActivity extends SDLActivity {
                 mLayout.removeView(touchEditorToolbar);
                 touchEditorToolbar = null;
             }
+            closeColorPicker(false);
             touchControls.beginEditor();
 
             // Compact floating panel centered at the top of the screen.
@@ -130,7 +132,7 @@ public class GameActivity extends SDLActivity {
                 boolean show = touchEditorActions.getVisibility() != View.VISIBLE;
                 touchEditorActions.setVisibility(show ? View.VISIBLE : View.GONE);
                 ViewGroup.LayoutParams current = touchEditorToolbar.getLayoutParams();
-                current.width = show ? dp(320) : ViewGroup.LayoutParams.WRAP_CONTENT;
+                current.width = show ? dp(360) : ViewGroup.LayoutParams.WRAP_CONTENT;
                 touchEditorToolbar.setLayoutParams(current);
                 touchEditorToolbar.post(() -> {
                     float centeredX = (mLayout.getWidth() - touchEditorToolbar.getWidth()) / 2f;
@@ -195,6 +197,7 @@ public class GameActivity extends SDLActivity {
                 Toast.makeText(this, "Distribución táctil restaurada.", Toast.LENGTH_SHORT).show();
             });
             addEditorAction(actionButtons, "Guardar", () -> closeTouchEditor());
+            addEditorAction(actionButtons, "Color", this::openColorPicker);
             actionsPanel.addView(actionButtons, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, dp(32)));
 
@@ -252,7 +255,7 @@ public class GameActivity extends SDLActivity {
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
             int screenWidth = getResources().getDisplayMetrics().widthPixels;
-            int panelWidth = Math.min(screenWidth - dp(32), dp(320));
+            int panelWidth = Math.min(screenWidth - dp(32), dp(360));
             FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
                     panelWidth, FrameLayout.LayoutParams.WRAP_CONTENT,
                     Gravity.TOP | Gravity.CENTER_HORIZONTAL);
@@ -299,7 +302,97 @@ public class GameActivity extends SDLActivity {
         return button;
     }
 
+    /** The colour wheel, as a panel over the game (a dialog would take the window's focus away from SDL). */
+    private void openColorPicker() {
+        if (touchControls == null || touchColorPanel != null) return;
+        if (!touchControls.beginColor()) {
+            Toast.makeText(this, touchControls.getStyle() == TouchControls.STYLE_CLASSIC
+                    ? "Selecciona primero un control."
+                    : "El color solo se cambia en el estilo Clásico.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setGravity(Gravity.CENTER_HORIZONTAL);
+        panel.setPadding(dp(10), dp(8), dp(10), dp(8));
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(Color.argb(238, 8, 14, 22));
+        background.setCornerRadius(dp(12));
+        background.setStroke(dp(1), Color.argb(210, 255, 207, 80));
+        panel.setBackground(background);
+        panel.setElevation(dp(12));
+        panel.setClickable(true); // touches on the panel do not reach the buttons under it
+
+        TextView title = new TextView(this);
+        title.setText("Color · " + touchControls.getPickedName());
+        title.setTextColor(0xFFFFCF50);
+        title.setTextSize(13);
+        title.setGravity(Gravity.CENTER);
+        panel.addView(title);
+
+        ColorWheelView wheel = new ColorWheelView(this, touchControls.getPickedColor(),
+                rgb -> touchControls.previewColor(rgb));
+        // Small enough for the whole panel to fit the height of any phone.
+        int size = Math.max(dp(110), Math.min(dp(180),
+                getResources().getDisplayMetrics().heightPixels - dp(150)));
+        LinearLayout.LayoutParams wheelParams = new LinearLayout.LayoutParams(size, size);
+        wheelParams.setMargins(0, dp(4), 0, dp(4));
+        panel.addView(wheel, wheelParams);
+
+        LinearLayout brightness = new LinearLayout(this);
+        brightness.setGravity(Gravity.CENTER_VERTICAL);
+        TextView brightnessLabel = new TextView(this);
+        brightnessLabel.setText("Brillo");
+        brightnessLabel.setTextColor(Color.WHITE);
+        brightnessLabel.setTextSize(11);
+        brightness.addView(brightnessLabel);
+        SeekBar bar = new SeekBar(this);
+        bar.setMax(75);
+        bar.setProgress(Math.round(wheel.getValue() * 100) - 25);
+        bar.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFFFFCF50));
+        bar.setThumbTintList(android.content.res.ColorStateList.valueOf(0xFFFFCF50));
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar b, int value, boolean fromUser) {
+                if (fromUser) wheel.setValue((value + 25) / 100.0f);
+            }
+            @Override public void onStartTrackingTouch(SeekBar b) { }
+            @Override public void onStopTrackingTouch(SeekBar b) { }
+        });
+        brightness.addView(bar, new LinearLayout.LayoutParams(0, dp(30), 1));
+        panel.addView(brightness, new LinearLayout.LayoutParams(dp(200), dp(32)));
+
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setGravity(Gravity.CENTER);
+        addEditorAction(buttons, "Original", () -> {
+            touchControls.previewColor(TouchControls.NO_COLOR);
+            closeColorPicker(true);
+        });
+        addEditorAction(buttons, "Cancelar", () -> closeColorPicker(false));
+        addEditorAction(buttons, "Aceptar", () -> closeColorPicker(true));
+        panel.addView(buttons);
+
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                dp(220), FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER_VERTICAL | (touchControls.isPickedOnLeft() ? Gravity.RIGHT : Gravity.LEFT));
+        params.setMargins(dp(24), 0, dp(24), 0);
+        // SDL's layout is a RelativeLayout: a full-screen holder places the panel by gravity.
+        FrameLayout holder = new FrameLayout(this);
+        holder.addView(panel, params);
+        touchColorPanel = holder;
+        mLayout.addView(holder, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (touchEditorToolbar != null) touchEditorToolbar.setVisibility(View.GONE);
+    }
+
+    private void closeColorPicker(boolean keep) {
+        if (touchControls != null) touchControls.endColor(keep);
+        if (touchColorPanel != null && mLayout != null) mLayout.removeView(touchColorPanel);
+        touchColorPanel = null;
+        if (touchEditorToolbar != null) touchEditorToolbar.setVisibility(View.VISIBLE);
+    }
+
     private void closeTouchEditor() {
+        closeColorPicker(false);
         if (touchControls != null) touchControls.endEditor();
         if (touchEditorToolbar != null && mLayout != null) {
             mLayout.removeView(touchEditorToolbar);
@@ -327,6 +420,10 @@ public class GameActivity extends SDLActivity {
 
     @Override
     public void onBackPressed() {
+        if (touchColorPanel != null) {
+            closeColorPicker(false);
+            return;
+        }
         if (touchEditorToolbar != null) {
             closeTouchEditor();
             return;

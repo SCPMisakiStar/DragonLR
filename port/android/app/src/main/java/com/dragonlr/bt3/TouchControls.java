@@ -18,6 +18,7 @@ import java.util.List;
 final class TouchControls extends View {
     private static final int AXIS_L2 = 4, AXIS_R2 = 5;
     static final int TOGGLE = -100;
+    static final int NO_COLOR = -1;
     /** A pressed control grows this much, over GROW_MS, and goes back over SHRINK_MS. */
     private static final float BUTTON_GROWTH = 0.16f, STICK_GROWTH = 0.07f, GROW_MS = 70, SHRINK_MS = 130;
     /** Stored in the "touch_style" preference: do not reorder. */
@@ -35,6 +36,7 @@ final class TouchControls extends View {
         boolean floating;   // floating stick: moved under the finger for now
         boolean down;
         int shape; // 0 circle, 1 square, 2 triangle, 3 rectangle
+        int color = NO_COLOR; // RGB chosen by the user (Classic style)
         int pointer = -1;   // sticks: the finger that holds it
         float kx, ky;       // sticks: -1..1
 
@@ -54,7 +56,8 @@ final class TouchControls extends View {
     private int style = STYLE_CLASSIC;
     private final TouchSkins skins = new TouchSkins();
     private long lastFrame;
-    private Control selected;
+    private Control selected, colorTarget;
+    private int colorBefore;
     private int editorPointer = -1;
     private float editorOffsetX, editorOffsetY;
     private android.content.SharedPreferences settings;
@@ -74,6 +77,7 @@ final class TouchControls extends View {
         sizeScale = Math.max(0.8f, Math.min(1.2f, settings.getInt("touch_size", 100) / 100.0f));
         opacity = Math.max(20, Math.min(90, settings.getInt("touch_opacity", 48)));
         style = validStyle(settings.getInt("touch_style", STYLE_CLASSIC));
+        for (Control c : controls) c.color = settings.getInt(colorKey(c), NO_COLOR);
         poll();
     }
 
@@ -286,6 +290,55 @@ final class TouchControls extends View {
         edit.apply();
     }
 
+    /** Not a "layout_" key: resetting the positions keeps the colours. */
+    private String colorKey(Control c) {
+        return "color_" + (c.button >= 0 || c.button == TOGGLE ? "b" + c.button : "a" + c.axis);
+    }
+
+    /** Starts choosing the selected control's colour; false if there is none (or the style has its own colours). */
+    boolean beginColor() {
+        if (!editorMode || selected == null || style != STYLE_CLASSIC) return false;
+        colorTarget = selected;
+        colorBefore = selected.color;
+        return true;
+    }
+
+    /** The colour being chosen, for the picker to start from (white: none yet). */
+    int getPickedColor() {
+        return colorTarget == null || colorTarget.color == NO_COLOR ? 0xFFFFFF : colorTarget.color;
+    }
+
+    String getPickedName() {
+        if (colorTarget == null) return "";
+        if (colorTarget.stick) return colorTarget == leftStick ? "Stick izquierdo" : "Stick derecho";
+        return colorTarget.button == TOGGLE ? "Ocultar controles" : colorTarget.label;
+    }
+
+    /** Shows the colour on the button without keeping it yet. NO_COLOR: the original white. */
+    void previewColor(int rgb) {
+        if (colorTarget == null) return;
+        colorTarget.color = rgb == NO_COLOR ? NO_COLOR : rgb & 0xFFFFFF;
+        invalidate();
+    }
+
+    void endColor(boolean keep) {
+        if (colorTarget == null) return;
+        if (!keep) {
+            colorTarget.color = colorBefore;
+        } else if (colorTarget.color == NO_COLOR) {
+            settings.edit().remove(colorKey(colorTarget)).apply();
+        } else {
+            settings.edit().putInt(colorKey(colorTarget), colorTarget.color).apply();
+        }
+        colorTarget = null;
+        invalidate();
+    }
+
+    /** Which half of the screen the chosen control is on, so the picker can open on the other. */
+    boolean isPickedOnLeft() {
+        return colorTarget != null && colorTarget.x < getWidth() / 2f;
+    }
+
     void beginEditor() {
         editorMode = true;
         hidden = false;
@@ -296,6 +349,7 @@ final class TouchControls extends View {
     }
 
     void endEditor() {
+        endColor(false);
         if (!editorMode) return; // (also called when the activity closes: the defaults are not a user's layout)
         saveLayout();
         editorMode = false;
@@ -432,15 +486,20 @@ final class TouchControls extends View {
             skins.draw(canvas, style, c, alpha, editing && c == selected, anchorX, anchorY);
             return;
         }
-        paint.setColor(c.down ? (alpha << 24) | 0x00FFFFFF
-                : (Math.round(alpha * 0.34f) << 24) | 0x00FFFFFF);
+        boolean tinted = c.color != NO_COLOR;
+        int rgb = tinted ? c.color : 0x00FFFFFF;
+        float rest = tinted ? 0.50f : 0.34f; // a colour needs a fuller body than white to be told apart
+        paint.setColor(c.down ? (alpha << 24) | rgb : (Math.round(alpha * rest) << 24) | rgb);
         paint.setStyle(Paint.Style.FILL);
         drawControlShape(canvas, c);
         paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(editing && c == selected ? 5 : 3);
-        paint.setColor(editing && c == selected ? 0xFFFFCF50 : (alpha << 24) | 0x00FFFFFF);
+        boolean marked = editing && c == selected;
+        paint.setStrokeWidth(marked ? 5 : 3);
+        paint.setColor(marked ? 0xFFFFCF50 : (alpha << 24) | rgb);
         drawControlShape(canvas, c);
         paint.setStyle(Paint.Style.FILL);
+        // A coloured button keeps its colour while selected; its label turns white when the body is lit.
+        if (tinted) paint.setColor((alpha << 24) | (c.down && !c.stick ? 0x00FFFFFF : rgb));
         if (c.stick) {
             canvas.drawCircle(c.x + c.kx * c.r * 0.6f, c.y + c.ky * c.r * 0.6f, c.r * 0.4f, paint);
         } else {
