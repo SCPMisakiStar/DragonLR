@@ -3039,8 +3039,6 @@ void GsGpu_DrawVu4(int ctx, const float *vertices, uint32_t count, const float *
     base = gsVuVertCount;
     d.first = base;
     d.count = count;
-    memcpy(&gsVuVerts[base * 12], vertices, count * 48);
-    gsVuVertCount += count;
     gsTargets[d.target].draws++;
     gsTargets[d.target].gen = gGsPageGen[gsTargets[d.target].fbp & 511];
     u.target[0] = lowres_now(d.target) ? (float)SCALE : 1.0f; /* (a work buffer at the PS2's resolution: target_lowres) */
@@ -3051,18 +3049,21 @@ void GsGpu_DrawVu4(int ctx, const float *vertices, uint32_t count, const float *
         last->first + last->count == base) {
         /* Join compatible strips with degenerate vertices. The bridge length preserves strip winding parity. */
         uint32_t bridge = (last->count & 1u) ? 4u : 3u;
-        if (gsVuVertCount + bridge <= MAX_VU_VERTS) {
+        if (gsVuVertCount + bridge + count - 1u <= MAX_VU_VERTS) {
             float *dst = &gsVuVerts[gsVuVertCount * 12];
             memcpy(dst, &gsVuVerts[(last->first + last->count - 1u) * 12], 48);
             memcpy(dst + 12, vertices, 48);
             memcpy(dst + 24, vertices, 48);
             if (bridge == 4u) { memcpy(dst + 36, vertices, 48); }
-            gsVuVertCount += bridge;
-            last->count += bridge + count;
+            memcpy(dst + bridge * 12, vertices + 12, (count - 1u) * 48);
+            gsVuVertCount += bridge + count - 1u;
+            last->count += bridge + count - 1u;
             gDrawVu4Merged++;
             return;
         }
     }
+    memcpy(&gsVuVerts[base * 12], vertices, count * 48);
+    gsVuVertCount += count;
     d.uniform = (int)gsVuUniCount;
     gsVuUni[gsVuUniCount++] = u;
     gsDraws[gsDrawCount++] = d;
