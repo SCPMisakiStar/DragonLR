@@ -349,8 +349,7 @@ s32 BtlAct_CanTransform(BtlActJChr *chr, u32 index, s32 needBlast, s32 needAllow
         return !needBlast || BtlMember_HasBlast(chr, 300000);
     }
     if (BtlMember_GetActive(chr)->chara == 0x24 &&
-        BtlAct_GetVegetaSsj4Slot(chr) == (s32)index &&
-        BtlParam_GetSlotId(chr, index) == 0xFF) {
+        BtlAct_GetVegetaSsj4Slot(chr) == (s32)index) {
         if (!BattleSide_IsCharaUsable(chr->player, 0x26)) return 0;
         return !needBlast || BtlMember_HasBlast(chr, 100000);
     }
@@ -475,7 +474,7 @@ s32 BtlAct_QueueTransform(BtlActJChr *chr, s32 index) {
     s32 redirectVegetaSsj2ToSsj4 = (sourceChara == 0x24 && index == vegetaForwardSlot && !returnToSpecialBase);
     s32 redirectToSsj4 = redirectSsj3ToSsj4 || redirectVegetaSsj2ToSsj4;
     s32 cost = returnToSpecialBase ? 0 :
-               (syntheticVegetaForward ? 100000 :
+               (redirectVegetaSsj2ToSsj4 ? 100000 :
                 ((syntheticFreezerFinal || syntheticGohanUltimate) ? 300000 :
                  (redirectSsj3ToSsj4 ? 100000 : BtlParam_GetSlotCost(chr, index))));
     /* Reverse-form native slots use the standard forward transform sequence when redirected to SSJ4. */
