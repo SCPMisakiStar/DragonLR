@@ -278,17 +278,17 @@ static const SDL_GPUTextureFormat kTexFormat[4] = {SDL_GPU_TEXTUREFORMAT_R8G8B8A
                                                    SDL_GPU_TEXTUREFORMAT_BC2_RGBA_UNORM, SDL_GPU_TEXTUREFORMAT_BC3_RGBA_UNORM};
 
 /* Makes a texture object; the levels' pixels come with tex_upload (the copy pass uploads them). 0 = unsupported. */
-/* Spare images, made ahead in frames with time to spare: a fight's first big effects asked for 100 and more new
-   textures in one frame, and making their images took 28 ms of it (about 0.23 ms each on an NVIDIA card under
-   Linux). Only the textures' own kind (RGBA8, one level, a power of two up to 1024 a side), by size: of each up to
-   256 x 256, 32 once it has been asked for; of a larger one, as many as the most one frame has asked for so far and
-   4 more (at most 32); 96 MB at most in all. Made at the end of a
-   frame drawn in under 10 ms, for 1 ms at most (pool_refill). An image let go is not taken back (the graphics chip
-   may still read it). BT3_TEX_POOL=0: none. */
+/* Spare images, made ahead in genuinely quiet frames: a fight's first big effects asked for 100 and more new
+   textures in one frame. Only RGBA8, one level, power-of-two sizes up to 1024: 32 of each size up to 256 x 256;
+   larger sizes follow their observed burst, capped at 32. 96 MB total. Refill only after a list under 6 ms, at most
+   one image per frame and a 1 ms scheduling budget. One SDL texture creation can itself exceed that budget, so
+   never create a batch in one frame. An image let go is not taken back (the graphics chip may still read it).
+   BT3_TEX_POOL=0: none. */
 #define POOL_SIZES 24
 #define POOL_MAX 32
 static struct { uint32_t w, h; SDL_GPUTexture *spare[POOL_MAX]; int count, want, burst; unsigned frame; } sPool[POOL_SIZES];
 static int sPoolCount, sPoolOn = -1;
+static unsigned sPoolNext;
 static uint64_t sPoolBytes;
 /* Per-list counters are reset by GsGpu_ListStart in gs_draw.c. */
 extern unsigned gDrawPoolRequests, gDrawPoolEligible, gDrawPoolHits, gDrawPoolMisses;
@@ -364,43 +364,52 @@ static int pool_find(uint32_t w, uint32_t h, int format, int levels) {
 
 static void pool_refill(uint64_t drawn) {
     uint64_t start = gpu_now(), until;
-    int i;
+    int n;
     gDrawPoolRefillCalls++;
     if (sPoolOn != 1) {
         if (sPoolOn == 0) { gDrawPoolRefillDisabled++; }
         gDrawPoolRefillNs += gpu_now() - start;
         return;
     }
-    if (drawn > 10000000ull) {
+    /* Do not spend CPU time preparing textures on a frame that already used its quiet-time allowance. */
+    if (drawn > 6000000ull) {
         gDrawPoolRefillBusy++;
         gDrawPoolRefillNs += gpu_now() - start;
         return;
     }
     until = gpu_now() + 1000000ull;
-    for (i = 0; i < sPoolCount; i++) {
-        uint64_t bytes = (uint64_t)sPool[i].w * sPool[i].h * 4;
-        while (sPool[i].count < sPool[i].want) {
-            SDL_GPUTexture *t;
-            if (sPoolBytes + bytes > 96ull << 20) {
-                gDrawPoolRefillMemory++;
-                gDrawPoolRefillNs += gpu_now() - start;
-                return;
-            }
-            if (gpu_now() >= until) {
-                gDrawPoolRefillBudget++;
-                gDrawPoolRefillNs += gpu_now() - start;
-                return;
-            }
-            t = image_make(sPool[i].w, sPool[i].h, GS_TEXFMT_RGBA8, 1);
-            if (t == NULL) {
-                gDrawPoolRefillFailed++;
-                gDrawPoolRefillNs += gpu_now() - start;
-                return;
-            }
-            sPool[i].spare[sPool[i].count++] = t;
-            sPoolBytes += bytes;
-            gDrawPoolRefillMade++;
+    /* Round-robin the sizes with unmet demand. A single SDL creation may overrun the budget, so do at most
+       one per frame; this also prevents the first size in the table from starving the others. */
+    for (n = 0; n < sPoolCount; n++) {
+        int i = (int)((sPoolNext + (unsigned)n) % (unsigned)sPoolCount);
+        uint64_t bytes;
+        SDL_GPUTexture *t;
+        if (sPool[i].count >= sPool[i].want) {
+            continue;
         }
+        bytes = (uint64_t)sPool[i].w * sPool[i].h * 4;
+        if (sPoolBytes + bytes > 96ull << 20) {
+            gDrawPoolRefillMemory++;
+            gDrawPoolRefillNs += gpu_now() - start;
+            return;
+        }
+        if (gpu_now() >= until) {
+            gDrawPoolRefillBudget++;
+            gDrawPoolRefillNs += gpu_now() - start;
+            return;
+        }
+        sPoolNext = ((unsigned)i + 1u) % (unsigned)sPoolCount;
+        t = image_make(sPool[i].w, sPool[i].h, GS_TEXFMT_RGBA8, 1);
+        if (t == NULL) {
+            gDrawPoolRefillFailed++;
+            gDrawPoolRefillNs += gpu_now() - start;
+            return;
+        }
+        sPool[i].spare[sPool[i].count++] = t;
+        sPoolBytes += bytes;
+        gDrawPoolRefillMade++;
+        gDrawPoolRefillNs += gpu_now() - start;
+        return;
     }
     gDrawPoolRefillNs += gpu_now() - start;
 }
