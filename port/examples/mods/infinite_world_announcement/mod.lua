@@ -2,6 +2,8 @@
 -- Player 1 uses the configured anchor; Player 2 is mirrored to the opposite side.
 -- The native technique label is hidden while this mod is active.
 
+local capsule_atlas = bt3.image("capsules.png")
+
 local state = {
     sides = { { seq = nil }, { seq = nil } },
     banners = { nil, nil },
@@ -111,23 +113,29 @@ local function draw_banner(hud, banner, now)
     local gold = with_alpha(0xD6B94FFF)
     local white = with_alpha(0xF7F5EEFF)
     local shadow = with_alpha(0x000000E8)
-    local blue = with_alpha(0x326DABFF)
-    local pale_blue = with_alpha(0xA9D8F5FF)
-    local orange = with_alpha(0xE18A35FF)
 
     hud.fill(x, y, w, h, black)
     hud.fill(x + 1, y + 1, w - 2, 1, with_alpha(0xFFFFFF35))
     hud.fill(x + 5, y + h - 3, w - 10, 2, gold)
 
-    -- The emblem and text exchange sides for Player 2 (true horizontal mirror).
+    -- Capsule Corp atlas: blue (ultimate), yellow (Ki), green (skill points), red (transformation).
     local cx = mirrored and (x + w - 20) or (x + 20)
     local cy = y + 20
-    hud.disc(cx, cy, 14, with_alpha(0x111820FF))
-    hud.circle(cx, cy, 13, with_alpha(0xD6D9DFFF), 2)
-    hud.disc(cx, cy, 9, blue)
-    hud.gradient(cx - 7, cy - 7, 14, 14, pale_blue, blue, with_alpha(0x142C56FF), orange)
-    hud.circle(cx, cy, 8, with_alpha(0xE7F1F8FF), 1)
-    hud.disc(cx - 3, cy - 3, 2, with_alpha(0xFFFFFFFF))
+    local u0, v0, u1, v1 = 0, 0, 0.5, 0.5
+    if banner.kind == 0 then
+        u0, v0, u1, v1 = 0, 0.5, 0.5, 1
+    elseif banner.kind == 1 then
+        u0, v0, u1, v1 = 0.5, 0, 1, 0.5
+    elseif banner.kind == 2 then
+        u0, v0, u1, v1 = 0, 0, 0.5, 0.5
+    elseif banner.kind == 3 then
+        u0, v0, u1, v1 = 0.5, 0.5, 1, 1
+    end
+    if capsule_atlas then
+        hud.image(capsule_atlas, cx - 18, cy - 18, 36, 36,
+                  { u0 = u0, v0 = v0, u1 = u1, v1 = v1,
+                    tint = with_alpha(0xFFFFFFFF), flip = mirrored })
+    end
 
     local align = mirrored and "right" or "left"
     local number_x = mirrored and (x + w - 39) or (x + 39)
@@ -149,9 +157,9 @@ end
 
 return {
     name = "Anuncio de técnica · Infinite World",
-    version = "1.1",
+    version = "1.2",
     author = "DragonLR",
-    description = "Placa Infinite World espejada para ambos jugadores, con coste real y posición configurable.",
+    description = "Placa Infinite World con cápsulas Capsule Corp por categoría, espejo para ambos jugadores y posición configurable.",
     settings = {
         { id = "x", label = "Posición horizontal (%)", type = "slider",
           min = 0, max = 100, step = 1, default = 2,
