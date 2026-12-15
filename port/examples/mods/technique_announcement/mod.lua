@@ -1,19 +1,13 @@
 -- Cartel personalizado de técnicas.
--- Detecta el gasto de ki/blast que coincide con el coste de una técnica conocida.
--- Nota: la API Lua actual no expone el identificador interno de la técnica activa;
--- por eso el disparador usa el gasto de recursos como señal y puede ser aproximado.
+-- Usa el ID real de la técnica activa y la secuencia de inicio que expone el motor.
 -- Ajusta posición, tamaño, aspecto y animaciones desde F1 > Mods.
 
 local clamp = function(v, lo, hi) return math.max(lo, math.min(hi, v)) end
 local smooth = function(t) t = clamp(t, 0, 1); return t * t * (3 - 2 * t) end
 
 local state = {
-    sides = {
-        { ki = nil, blast = nil },
-        { ki = nil, blast = nil },
-    },
+    sides = { { seq = nil }, { seq = nil } },
     banner = nil,
-    lastTrigger = { -10, -10 },
 }
 
 local palettes = {
@@ -27,56 +21,47 @@ local function setting(id)
     return bt3.setting(id)
 end
 
-local function matching_move(f, resource, spent)
-    local best, bestDiff
-    for _, move in ipairs(f.moves or {}) do
-        local uses = (resource == "ki" and move.kind ~= "skill") or
-                     (resource == "blast" and move.kind == "skill")
-        if uses and move.name and move.name ~= "" and (move.cost or 0) > 0 then
-            local cost = move.cost
-            local diff = math.abs(spent - cost)
-            -- Permite una pequeña diferencia por redondeos o lectura entre blanks.
-            if spent >= cost * 0.72 and spent <= cost * 1.45 and
-               (not bestDiff or diff < bestDiff) then
-                best, bestDiff = move, diff
-            end
-        end
-    end
-    return best
-end
-
-local function start_banner(side, move, now)
+local function start_banner(side, move, now, id)
     state.banner = {
         side = side,
         name = move.name,
         kind = move.kind,
+        id = id,
         at = now,
         duration = setting("duration") / 10,
     }
-    state.lastTrigger[side] = now
 end
 
 local function inspect_side(f, side, now)
     if not f then return end
     local s = state.sides[side]
-    if s.ki == nil then
-        s.ki, s.blast = f.ki, f.blast
+    if s.seq == nil then
+        s.seq = f.technique_seq or 0
         return
     end
 
-    local dKi = math.max(0, s.ki - (f.ki or s.ki))
-    local dBlast = math.max(0, s.blast - (f.blast or s.blast))
-    s.ki, s.blast = f.ki, f.blast
-
-    if now - state.lastTrigger[side] < 0.32 then return end
-    local move, resource, spent
-    if dBlast > 0 then
-        move, resource, spent = matching_move(f, "blast", dBlast), "blast", dBlast
+    local seq = f.technique_seq or s.seq
+    if seq ~= s.seq then
+        s.seq = seq
+        local id = f.technique_id or -1
+        if id >= 0 then
+            local found
+            for _, move in ipairs(f.moves or {}) do
+                if move.id == id then
+                    found = move
+                    break
+                end
+            end
+            if found then
+                start_banner(side, found, now, id)
+            else
+                start_banner(side, {
+                    name = "TÉCNICA #" .. tostring(id),
+                    kind = (f.technique_slot == 5 and "ultimate") or "special",
+                }, now, id)
+            end
+        end
     end
-    if not move and dKi > 0 then
-        move, resource, spent = matching_move(f, "ki", dKi), "ki", dKi
-    end
-    if move then start_banner(side, move, now) end
 end
 
 local function draw_banner(hud, b, now)
@@ -177,7 +162,7 @@ return {
             inspect_side(fighters[1], 1, now)
             inspect_side(fighters[2], 2, now)
         else
-            state.sides = { { ki = nil, blast = nil }, { ki = nil, blast = nil } }
+            state.sides = { { seq = nil }, { seq = nil } }
             state.banner = nil
             return
         end
