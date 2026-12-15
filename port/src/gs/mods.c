@@ -37,6 +37,8 @@
 #include "environment.h"
 #include "fight_panels.h"
 #include "battle/eft_c.h"
+#include "battle/btl_input.h"
+#include "sys/pad.h"
 #include "mods.h"
 
 extern unsigned gPortVBlanks;                     /* plat_stub.c */
@@ -68,6 +70,150 @@ static int sLoaded;
 static pthread_mutex_t sLock = PTHREAD_MUTEX_INITIALIZER;
 static volatile int sReload, sDirty;
 static int sCurrent = -1;           /* the mod whose script is running (its HUD calls, its log lines) */
+
+/* Declarative battle-input bindings. A binding replaces one native action with a physical button,
+   optionally qualified by a direction. Mods are resolved in folder order; the last enabled mod wins. */
+#define MODS_INPUT_ACTIONS 27
+typedef struct ModsInputBinding {
+    unsigned button;
+    int direction;
+    int set;
+} ModsInputBinding;
+static ModsInputBinding sInputBinding[MODS_MAX][MODS_INPUT_ACTIONS];
+static unsigned sInputPrevRaw[2];
+static int sInputPrevValid[2];
+
+enum {
+    MODS_DIR_NONE, MODS_DIR_UP, MODS_DIR_DOWN, MODS_DIR_LEFT, MODS_DIR_RIGHT,
+    MODS_DIR_FORWARD, MODS_DIR_BACK
+};
+static const char *const sInputActionName[MODS_INPUT_ACTIONS] = {
+    "rush", "dash", "guard", "blast", "charge", "ascend", "descend", "lockon",
+    "up", "down", "left", "right", "forward", "back",
+    "right_stick_up", "right_stick_down", "right_stick_left", "right_stick_right",
+    "circle", "cross", "triangle", "square", "blast1", "blast2", "ultimate", "skill1", "skill2"
+};
+static const unsigned sInputActionMask[MODS_INPUT_ACTIONS] = {
+    BTLB_RUSH, BTLB_DASH, BTLB_GUARD, BTLB_BLAST, BTLB_CHARGE, BTLB_ASCEND, BTLB_DESCEND, BTLB_LOCKON,
+    BTLB_UP, BTLB_DOWN, BTLB_LEFT, BTLB_RIGHT, BTLB_DIR_MASK, BTLB_DIR_MASK,
+    BTLB_RS_UP, BTLB_RS_DOWN, BTLB_RS_LEFT, BTLB_RS_RIGHT,
+    BTLB_CIRCLE, BTLB_CROSS, BTLB_TRIANGLE, BTLB_SQUARE,
+    BTLB_CHARGE | BTLB_BLAST,
+    BTLB_CHARGE | BTLB_BLAST | BTLB_UP,
+    BTLB_CHARGE | BTLB_BLAST | BTLB_DOWN,
+    BTLB_CHARGE | BTLB_GUARD,
+    BTLB_CHARGE | BTLB_GUARD | BTLB_UP
+};
+
+static int input_action(const char *name) {
+    int i;
+    if (strcmp(name, "move_forward") == 0) return 12;
+    if (strcmp(name, "move_back") == 0) return 13;
+    if (strcmp(name, "ki_blast") == 0) return 3;
+    if (strcmp(name, "ki_charge") == 0) return 4;
+    if (strcmp(name, "rush_attack") == 0) return 0;
+    for (i = 0; i < MODS_INPUT_ACTIONS; i++) {
+        if (strcmp(name, sInputActionName[i]) == 0) return i;
+    }
+    return -1;
+}
+
+static unsigned input_button(const char *name) {
+    static const struct { const char *name; unsigned mask; } map[] = {
+        {"circle", PAD_CIRCLE}, {"cross", PAD_CROSS}, {"triangle", PAD_TRIANGLE}, {"square", PAD_SQUARE},
+        {"l1", PAD_L1}, {"l2", PAD_L2}, {"r1", PAD_R1}, {"r2", PAD_R2},
+        {"dpad_up", PAD_UP}, {"dpad_down", PAD_DOWN}, {"dpad_left", PAD_LEFT}, {"dpad_right", PAD_RIGHT},
+        {"left_stick_up", PAD_LSTICK_UP}, {"left_stick_down", PAD_LSTICK_DOWN},
+        {"left_stick_left", PAD_LSTICK_LEFT}, {"left_stick_right", PAD_LSTICK_RIGHT},
+        {"right_stick_up", PAD_RSTICK_UP}, {"right_stick_down", PAD_RSTICK_DOWN},
+        {"right_stick_left", PAD_RSTICK_LEFT}, {"right_stick_right", PAD_RSTICK_RIGHT},
+        {"l3", PAD_L3}, {"r3", PAD_R3}, {"start", PAD_START}, {"select", PAD_SELECT}
+    };
+    unsigned i;
+    for (i = 0; i < sizeof(map) / sizeof(map[0]); i++) {
+        if (strcmp(name, map[i].name) == 0) return map[i].mask;
+    }
+    return 0;
+}
+
+static int input_direction(const char *name) {
+    if (name == NULL || name[0] == '\\0' || strcmp(name, "none") == 0) return MODS_DIR_NONE;
+    if (strcmp(name, "up") == 0) return MODS_DIR_UP;
+    if (strcmp(name, "down") == 0) return MODS_DIR_DOWN;
+    if (strcmp(name, "left") == 0) return MODS_DIR_LEFT;
+    if (strcmp(name, "right") == 0) return MODS_DIR_RIGHT;
+    if (strcmp(name, "forward") == 0) return MODS_DIR_FORWARD;
+    if (strcmp(name, "back") == 0) return MODS_DIR_BACK;
+    return -1;
+}
+
+static int input_direction_down(unsigned raw, int direction, int leftForward) {
+    unsigned left = PAD_LEFT | PAD_LSTICK_LEFT;
+    unsigned right = PAD_RIGHT | PAD_LSTICK_RIGHT;
+    switch (direction) {
+        case MODS_DIR_NONE: return 1;
+        case MODS_DIR_UP: return (raw & (PAD_UP | PAD_LSTICK_UP)) != 0;
+        case MODS_DIR_DOWN: return (raw & (PAD_DOWN | PAD_LSTICK_DOWN)) != 0;
+        case MODS_DIR_LEFT: return (raw & left) != 0;
+        case MODS_DIR_RIGHT: return (raw & right) != 0;
+        case MODS_DIR_FORWARD: return leftForward ? (raw & left) != 0 : (raw & right) != 0;
+        case MODS_DIR_BACK: return leftForward ? (raw & right) != 0 : (raw & left) != 0;
+    }
+    return 0;
+}
+
+static unsigned input_action_value(int action, int leftForward) {
+    if (action == 12) return leftForward ? BTLB_LEFT : BTLB_RIGHT;
+    if (action == 13) return leftForward ? BTLB_RIGHT : BTLB_LEFT;
+    return sInputActionMask[action];
+}
+
+static unsigned input_apply_bindings(int pad, unsigned raw, int leftForward, unsigned buttons) {
+    int action, mod;
+    for (action = 0; action < MODS_INPUT_ACTIONS; action++) {
+        ModsInputBinding *binding = NULL;
+        for (mod = 0; mod < sCount; mod++) {
+            if (sMod[mod].L != NULL && !sMod[mod].dead && sInfo[mod].enabled && sInputBinding[mod][action].set) {
+                binding = &sInputBinding[mod][action];
+            }
+        }
+        if (binding != NULL) {
+            unsigned target = input_action_value(action, leftForward);
+            buttons &= ~target;
+            if ((raw & binding->button) == binding->button &&
+                input_direction_down(raw, binding->direction, leftForward)) {
+                buttons |= target;
+            }
+        }
+    }
+    (void)pad;
+    return buttons;
+}
+
+/* Called by the native battle-input sampler. It remaps both this frame and the previous frame,
+   so pressed/released edges and the game's combo counters remain coherent. */
+void Mods_InputRemap(int pad, unsigned rawHeld, int leftForward, unsigned *buttons, unsigned *prevButtons) {
+    unsigned previousRaw;
+    if (pad < 0 || pad >= 2 || buttons == NULL || prevButtons == NULL) return;
+    {
+        int any = 0, i, a;
+        for (i = 0; i < sCount && !any; i++) {
+            if (sMod[i].L == NULL || sMod[i].dead || !sInfo[i].enabled) continue;
+            for (a = 0; a < MODS_INPUT_ACTIONS; a++) {
+                if (sInputBinding[i][a].set) { any = 1; break; }
+            }
+        }
+        if (!any) {
+            sInputPrevValid[pad] = 0;
+            return;
+        }
+    }
+    previousRaw = sInputPrevValid[pad] ? sInputPrevRaw[pad] : rawHeld;
+    *buttons = input_apply_bindings(pad, rawHeld, leftForward, *buttons);
+    *prevButtons = input_apply_bindings(pad, previousRaw, leftForward, *prevButtons);
+    sInputPrevRaw[pad] = rawHeld;
+    sInputPrevValid[pad] = 1;
+}
 
 extern void *PortMa_Start(const char *path, int loop);
 extern void PortMa_Stop(void *handle);
@@ -217,6 +363,38 @@ static ModsSetting *find_setting(int i, const char *id) {
 }
 
 /* bt3.setting(id): a toggle's boolean, a slider's number, a choice's position (1 = the first) */
+/* bt3.input.bind(action, button) or bt3.input.bind(action, {button=..., direction=...}).
+   The declaration is recorded for this mod and takes effect only while the mod is enabled. */
+static int l_input_bind(lua_State *L) {
+    int i = sCurrent;
+    const char *actionName = luaL_checkstring(L, 1);
+    int action = input_action(actionName);
+    unsigned button = 0;
+    int direction = MODS_DIR_NONE;
+    if (i < 0 || i >= MODS_MAX || action < 0) {
+        return luaL_error(L, "input.bind: unknown action '%s'", actionName);
+    }
+    if (lua_type(L, 2) == LUA_TSTRING) {
+        button = input_button(lua_tostring(L, 2));
+    } else if (lua_istable(L, 2)) {
+        lua_getfield(L, 2, "button");
+        if (lua_isstring(L, -1)) button = input_button(lua_tostring(L, -1));
+        lua_pop(L, 1);
+        lua_getfield(L, 2, "direction");
+        if (lua_isstring(L, -1)) direction = input_direction(lua_tostring(L, -1));
+        lua_pop(L, 1);
+    } else {
+        return luaL_error(L, "input.bind: expected a button name or {button=..., direction=...}");
+    }
+    if (button == 0 || direction < 0) {
+        return luaL_error(L, "input.bind: unknown physical button or direction");
+    }
+    sInputBinding[i][action].button = button;
+    sInputBinding[i][action].direction = direction;
+    sInputBinding[i][action].set = 1;
+    return 0;
+}
+
 static int l_setting(lua_State *L) {
     const char *id = luaL_checkstring(L, 1);
     int i = (int)lua_tointeger(L, lua_upvalueindex(1));
@@ -1476,6 +1654,13 @@ static void open_libs(lua_State *L, int i) {
     lua_setfield(L, -2, "look");
     lua_pushcfunction(L, l_environment);
     lua_setfield(L, -2, "environment");
+    {
+        lua_createtable(L, 0, 1);
+        lua_pushinteger(L, i);
+        lua_pushcclosure(L, l_input_bind, 1);
+        lua_setfield(L, -2, "bind");
+        lua_setfield(L, -2, "input");
+    }
     lua_setglobal(L, "bt3");
 }
 
@@ -1499,6 +1684,7 @@ static int load_one(const char *folder) {
 
     memset(m, 0, sizeof(*m));
     memset(in, 0, sizeof(*in));
+    memset(sInputBinding[i], 0, sizeof(sInputBinding[i]));
     snprintf(in->folder, sizeof(in->folder), "%s", folder);
     snprintf(in->name, sizeof(in->name), "%s", folder);
     in->enabled = 0; /* (off until the player switches it on in F1 > Mods: a mod dropped in the folder does nothing by itself) */
@@ -1569,6 +1755,9 @@ static void unload_all(void) {
         }
     }
     memset(sMod, 0, sizeof(sMod));
+    memset(sInputBinding, 0, sizeof(sInputBinding));
+    memset(sInputPrevRaw, 0, sizeof(sInputPrevRaw));
+    memset(sInputPrevValid, 0, sizeof(sInputPrevValid));
     sCount = 0;
 }
 
