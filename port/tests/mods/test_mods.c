@@ -30,6 +30,20 @@ static int sSet;
 int PortMods_CamGet(ModsCam *out) { *out = sIn; return 1; }
 void PortMods_CamSet(const ModsCam *cam) { sOut = *cam; sSet = 1; }
 
+/* The unit harness exercises input bindings, not the renderer's weather or audio backends. */
+void PortEnvironment_Reset(void) {}
+int PortEnvironment_Set(const PortEnvironmentState *state) { return state != NULL; }
+int PortEnvironment_Read(PortEnvironmentState *out) {
+    if (out == NULL) return 0;
+    memset(out, 0, sizeof(*out));
+    return 1;
+}
+void EftWeather_SetRainIntensity(f32 intensity) { (void)intensity; }
+void *PortMa_Start(const char *path, int loop) { (void)path; (void)loop; return NULL; }
+void PortMa_Stop(void *handle) { (void)handle; }
+void PortMa_SetModVolume(void *handle, float gain) { (void)handle; (void)gain; }
+int PortMa_AtEnd(void *handle) { (void)handle; return 1; }
+
 static int sFailed;
 #define CHECK(c) do { if (!(c)) { fprintf(stderr, "FAILED %s:%d: %s\n", __FILE__, __LINE__, #c); sFailed = 1; } } while (0)
 
