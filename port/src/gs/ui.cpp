@@ -2483,7 +2483,7 @@ static void controls_tab(void) {
         }
         UiA11y_Radio(profile == 3);
         if (profile == 3) {
-            ImGui::TextWrapped("Experimental profile: its complete Infinite World combat mapping is still being implemented.");
+            ImGui::TextWrapped("Work in progress: selecting this profile does not change combat inputs yet. The complete Infinite World mapping is being implemented.");
         }
         ImGui::Separator();
     }
