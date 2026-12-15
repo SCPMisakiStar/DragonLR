@@ -854,7 +854,7 @@ void Port_CreepyEgg_Update(void) {
         }
         if (minute == sEggCheckedMinute) return;
         sEggCheckedMinute = minute;
-        if (egg_random() % 1000u != 0u) return;
+        if (egg_random() % 2u != 0u) return;
 
         sEggDate = date;
         Port_AudioSetGameGain(0.0f);
