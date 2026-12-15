@@ -1232,6 +1232,19 @@ void BtlHit_ApplyHit(HitChr *atk) {
         if (def->unkE18 > 0) {
             react = 2;
         }
+#ifdef PORT
+        /*
+         * Infinite World Hyper Mode prototype: only basic attack records
+         * (IDs 0..0xA) receive the native no-flinch reaction. Launches are
+         * handled above; throws and technique records are outside this range.
+         * Damage is still applied by the normal path below.
+         */
+        else if (Port_GameplayInfiniteWorldControls() &&
+                 BtlInput_IsHeld(def, BTLB_CHARGE) &&
+                 BtlMember_HasKi(def, 1) && (u32)kind < 0xB) {
+            react = 2;
+        }
+#endif
         break;
     }
     def->react.reaction = react;
