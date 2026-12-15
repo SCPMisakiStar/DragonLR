@@ -656,6 +656,12 @@ uint64_t gDrawVu4IndicesAvoided;
 uint64_t gDrawVu4StateNs, gDrawVu4UniformNs, gDrawVu4RecordNs;
 unsigned gDrawVu4StateCalls;
 unsigned gDrawNewTex, gDrawImgMade, gDrawImgFreed, gDrawImgPooled; /* (the last three counted in gs_gpu.c: graphics-chip images, uploads) */
+/* Vulkan spare-texture pool diagnostics, reset per GS list. */
+unsigned gDrawPoolRequests, gDrawPoolEligible, gDrawPoolHits, gDrawPoolMisses;
+unsigned gDrawPoolOff, gDrawPoolFormat, gDrawPoolLevels, gDrawPoolSize, gDrawPoolDimensions, gDrawPoolTableFull;
+unsigned gDrawPoolRefillCalls, gDrawPoolRefillMade, gDrawPoolRefillDisabled, gDrawPoolRefillBusy;
+unsigned gDrawPoolRefillBudget, gDrawPoolRefillMemory, gDrawPoolRefillFailed;
+uint64_t gDrawPoolRefillNs;
 /* Sampled texture-cache diagnostics: one emulated frame in thirty. */
 int gDrawTexProfileActive;
 uint64_t gDrawTexPageHashNs, gDrawTexClutHashNs, gDrawTexBucketNs, gDrawTexBuildNs;
@@ -744,6 +750,11 @@ void GsGpu_ListStart(void) {
     gDrawVu4StateNs = gDrawVu4UniformNs = gDrawVu4RecordNs = 0;
     gDrawVu4StateCalls = 0;
     gDrawNewTex = gDrawImgMade = gDrawImgFreed = gDrawImgPooled = 0;
+    gDrawPoolRequests = gDrawPoolEligible = gDrawPoolHits = gDrawPoolMisses = 0;
+    gDrawPoolOff = gDrawPoolFormat = gDrawPoolLevels = gDrawPoolSize = gDrawPoolDimensions = gDrawPoolTableFull = 0;
+    gDrawPoolRefillCalls = gDrawPoolRefillMade = gDrawPoolRefillDisabled = gDrawPoolRefillBusy = 0;
+    gDrawPoolRefillBudget = gDrawPoolRefillMemory = gDrawPoolRefillFailed = 0;
+    gDrawPoolRefillNs = 0;
     gDrawTexProfileActive = (gGsFrame % 30u) == 0;
     gDrawTexPageHashNs = gDrawTexClutHashNs = gDrawTexBucketNs = gDrawTexBuildNs = 0;
     gDrawTexDecodeNs = gDrawTexCreateNs = gDrawTexUploadNs = 0;
@@ -1712,6 +1723,11 @@ static GsTex texture_get(int ctx) {
             Tex *c = &sTex[sTexBucket[h] - 1];
             probes++;
             if (c->tex0 == t0 && c->texa == texa && c->gen == gen) {
+                fprintf(stderr, "draw-tex-pool: frame %u: requests %u eligible %u hits %u misses %u; excluded off %u format %u levels %u size %u dimensions %u table-full %u; refill calls %u made %u skipped disabled %u busy %u time-budget %u memory-cap %u failed %u; refill %.3f ms\\n",
+                        gGsFrame, gDrawPoolRequests, gDrawPoolEligible, gDrawPoolHits, gDrawPoolMisses,
+                        gDrawPoolOff, gDrawPoolFormat, gDrawPoolLevels, gDrawPoolSize, gDrawPoolDimensions, gDrawPoolTableFull,
+                        gDrawPoolRefillCalls, gDrawPoolRefillMade, gDrawPoolRefillDisabled, gDrawPoolRefillBusy,
+                        gDrawPoolRefillBudget, gDrawPoolRefillMemory, gDrawPoolRefillFailed, (double)gDrawPoolRefillNs / 1e6);
                 if (gDrawTexProfileActive) {
                     gDrawTexBucketHits++;
                     gDrawTexBucketProbes += probes;
