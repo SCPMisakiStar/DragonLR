@@ -57,6 +57,49 @@ All three functions are optional. Code outside them runs once, when the mod is l
 A fight frame is two blanks: the game's logic runs at 30 frames a second, `on_frame` and `on_hud` at 60.
 
 
+## Battle input
+
+A mod may replace native battle actions with physical controller inputs. Bindings are declarative: call
+`bt3.input.bind` while the mod loads (or from `on_frame`). They take effect only while that mod is enabled in
+F1 > Mods. If more than one enabled mod binds the same action, the last mod in folder-name order wins. Disabling,
+stopping or reloading the mod restores the previous binding; with no input bindings enabled, BT3's normal controls
+and key configuration are unchanged.
+
+```lua
+-- Advance toward the opponent with the d-pad direction on that side.
+bt3.input.bind("forward", "dpad_left")
+bt3.input.bind("ki_charge", "dpad_down")
+bt3.input.bind("ki_blast", "circle")
+
+-- A native technique command can be a button + direction chord.
+bt3.input.bind("blast1", { button = "circle", direction = "forward" })
+```
+
+The first argument names a native action:
+
+- `rush` / `rush_attack`, `blast` / `ki_blast`, `guard`, `dash`, `charge` / `ki_charge`,
+  `ascend`, `descend`, `lockon`.
+- `up`, `down`, `left`, `right`, `forward` / `move_forward`, `back` / `move_back`.
+- `right_stick_up`, `right_stick_down`, `right_stick_left`, `right_stick_right`.
+- Physical face-button flags: `circle`, `cross`, `triangle`, `square`.
+- Native technique command channels: `blast1`, `blast2`, `ultimate`, `skill1`, `skill2`. These invoke the
+  character's existing technique slots; they do not hard-code a named move such as Kamehameha.
+
+The second argument is a physical button name (`circle`, `cross`, `square`, `triangle`, `l1`, `l2`, `r1`,
+`r2`, `dpad_up/down/left/right`, `left_stick_up/down/left/right`, `right_stick_up/down/left/right`,
+`l3`, `r3`, `start`, or `select`). Or pass a table with `button` and an optional `direction` qualifier:
+
+```lua
+bt3.input.bind("blast1", { button = "circle", direction = "forward" })
+bt3.input.bind("ultimate", { button = "circle", direction = "up" })
+bt3.input.bind("guard", { button = "square", direction = "back" })
+```
+
+Direction qualifiers are `up`, `down`, `left`, `right`, `forward` and `back`. Forward/back are resolved
+relative to the fighter's facing on the camera plane, not as a fixed screen-left or screen-right direction. The
+native technique channels correspond to the game's existing Blast / skill command paths; each character's move
+availability and animation still come from BT3.
+
 ## `game`
 
 What every function is given about the game, read at the last blank:
@@ -240,8 +283,8 @@ run compiled Lua.
 
 ## Mods and online play, replays, saves
 
-A script cannot change a fight: it only reads, draws its own shapes, changes how the picture is drawn and changes the
-camera pose that is **drawn**.
+A script can read the fight, draw its own shapes, change how the picture is drawn, change the camera pose that is **drawn**,
+and declare native battle-input bindings (Battle input). Input bindings are consumed by the battle-input sampler; they do not write arbitrary game memory.
 That pose is the view's copy, which the game builds again from the fighter camera at the start of the next frame;
 the fight does not read it back (`include/battle/btl_char_cam.h`: only `BtlCharApi_GetCamPose` reads the fighter
 camera's pose; movement goes by its yaw). So:
