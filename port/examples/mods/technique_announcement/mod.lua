@@ -93,17 +93,19 @@ local function draw_banner(hud, b, now)
 
     local w = setting("width")
     local h = setting("height")
-    local x = setting("x")
+    local baseW, baseH = w, h
     local y = setting("y")
+    local x = (hud.w - w) * setting("x") / 100
     local motion = setting("motion")
-    local travel = (1 - smooth(inT)) * math.min(110, w * 0.35)
-    if motion == 1 then x = x - travel
-    elseif motion == 2 then x = x + travel
-    elseif motion == 3 then y = y + travel * 0.55
+    local inTravel = (1 - smooth(inT)) * math.min(110, w * 0.35)
+    local outTravel = smooth(outT) * math.min(90, w * 0.28)
+    if motion == 1 then x = x - inTravel - outTravel
+    elseif motion == 2 then x = x + inTravel + outTravel
+    elseif motion == 3 then y = y - inTravel * 0.55 + outTravel * 0.55
     elseif motion == 4 then
-        local scale = 0.72 + 0.28 * smooth(inT)
+        local scale = (0.72 + 0.28 * smooth(inT)) * (1 - 0.28 * smooth(outT))
         w, h = w * scale, h * scale
-        x, y = x + (setting("width") - w) * 0.5, y + (setting("height") - h) * 0.5
+        x, y = x + (baseW - w) * 0.5, y + (baseH - h) * 0.5
     end
 
     local p = palettes[setting("palette")]
@@ -154,7 +156,7 @@ return {
     author = "Demo DragonLR",
     description = "Sustituye visualmente el nombre nativo por un anuncio configurable con animación.",
     settings = {
-        { id = "x", label = "Posición X", type = "slider", min = 0, max = 796, step = 4, default = 298 },
+        { id = "x", label = "Posición X (%)", type = "slider", min = 0, max = 100, step = 2, default = 50 },
         { id = "y", label = "Posición Y", type = "slider", min = 0, max = 420, step = 4, default = 130 },
         { id = "width", label = "Ancho", type = "slider", min = 180, max = 560, step = 10, default = 360 },
         { id = "height", label = "Alto", type = "slider", min = 48, max = 120, step = 4, default = 76 },
