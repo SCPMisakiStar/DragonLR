@@ -47,7 +47,7 @@ local function inspect_side(f, side, now)
         if id >= 0 then
             local found
             for _, move in ipairs(f.moves or {}) do
-                if move.id == id then
+                if move.kind ~= "skill" and move.id == id then
                     found = move
                     break
                 end
