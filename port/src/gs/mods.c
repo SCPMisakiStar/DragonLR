@@ -365,7 +365,9 @@ static int l_input_bind(lua_State *L) {
         return luaL_error(L, "input.bind: unknown action '%s'", actionName);
     }
     if (lua_type(L, 2) == LUA_TSTRING) {
-        button = input_button(lua_tostring(L, 2));
+        const char *source = lua_tostring(L, 2);
+        button = input_button(source);
+        if (button == 0) direction = input_direction(source);
     } else if (lua_istable(L, 2)) {
         lua_getfield(L, 2, "button");
         if (lua_isstring(L, -1)) button = input_button(lua_tostring(L, -1));
@@ -376,7 +378,7 @@ static int l_input_bind(lua_State *L) {
     } else {
         return luaL_error(L, "input.bind: expected a button name or {button=..., direction=...}");
     }
-    if (button == 0 || direction < 0) {
+    if ((button == 0 && direction == MODS_DIR_NONE) || direction < 0) {
         return luaL_error(L, "input.bind: unknown physical button or direction");
     }
     sInputBinding[i][action].button = button;
