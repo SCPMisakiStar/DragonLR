@@ -60,7 +60,7 @@ A fight frame is two blanks: the game's logic runs at 30 frames a second, `on_fr
 ## Battle input
 
 A mod may replace native battle actions with physical controller inputs. Bindings are declarative: call
-`bt3.input.bind` while the mod loads (or from `on_frame`). They take effect only while that mod is enabled in
+`bt3.input.bind` while the mod loads, outside the hooks. They take effect only while that mod is enabled in
 F1 > Mods. If more than one enabled mod binds the same action, the last mod in folder-name order wins. Disabling,
 stopping or reloading the mod restores the previous binding; with no input bindings enabled, BT3's normal controls
 and key configuration are unchanged.
@@ -259,6 +259,7 @@ Example: `mods/modern_look`.
 | | |
 | --- | --- |
 | `bt3.api` | the version of this interface (1) |
+| `bt3.input.bind(action, button_or_chord)` | replace a native battle action with a physical button or button/direction chord (Battle input) |
 | `bt3.folder` | the mod's folder name |
 | `bt3.setting(id)` | a setting's value |
 | `bt3.rgba(r, g, b [, a])` | a colour |
