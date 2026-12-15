@@ -747,7 +747,10 @@ static int menu_piece_moving(const Vtx *v, const Vtx *last, float x0, float x1, 
 }
 
 void GsGpu_ListStart(void) {
+    extern void GsGpu_PoolListStart(void);
     sMenuFree = 0;
+    GsGpu_PoolListStart();
+    gDrawPoolCreateKind = 0;
     gDrawStartNs = SDL_GetTicksNS(); /* (gs_gpu.c's clock, where it is compared) */
     gDrawTexNs = gDrawPipeNs = gDrawUpBytes = gDrawImgNs = gDrawLookNs = gDrawVuNs = gDrawXferNs = 0;
     gDrawXferMaxNs = 0;
