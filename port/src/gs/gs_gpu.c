@@ -286,7 +286,7 @@ static const SDL_GPUTextureFormat kTexFormat[4] = {SDL_GPU_TEXTUREFORMAT_R8G8B8A
    BT3_TEX_POOL=0: none. */
 #define POOL_SIZES 24
 #define POOL_MAX 32
-static struct { uint32_t w, h; SDL_GPUTexture *spare[POOL_MAX]; int count, want, burst; unsigned frame; } sPool[POOL_SIZES];
+static struct { uint32_t w, h; SDL_GPUTexture *spare[POOL_MAX]; int count, want, burst; unsigned frame;\n    unsigned listGs, listClut, listPack, listOther, listHits, listMisses, listMade; } sPool[POOL_SIZES];
 static int sPoolCount, sPoolOn = -1;
 static unsigned sPoolNext;
 static uint64_t sPoolBytes;
