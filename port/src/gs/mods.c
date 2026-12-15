@@ -73,7 +73,7 @@ static int sCurrent = -1;           /* the mod whose script is running (its HUD 
 
 /* Declarative battle-input bindings. A binding replaces one native action with a physical button,
    optionally qualified by a direction. Mods are resolved in folder order; the last enabled mod wins. */
-#define MODS_INPUT_ACTIONS 27
+#define MODS_INPUT_ACTIONS 30
 typedef struct ModsInputBinding {
     unsigned button;
     int direction;
@@ -91,7 +91,8 @@ static const char *const sInputActionName[MODS_INPUT_ACTIONS] = {
     "rush", "dash", "guard", "blast", "charge", "ascend", "descend", "lockon",
     "up", "down", "left", "right", "forward", "back",
     "right_stick_up", "right_stick_down", "right_stick_left", "right_stick_right",
-    "circle", "cross", "triangle", "square", "blast1", "blast2", "ultimate", "skill1", "skill2"
+    "circle", "cross", "triangle", "square", "blast1", "blast2", "ultimate", "skill1", "skill2",
+    "r3", "select", "team_switch"
 };
 static const unsigned sInputActionMask[MODS_INPUT_ACTIONS] = {
     BTLB_RUSH, BTLB_DASH, BTLB_GUARD, BTLB_BLAST, BTLB_CHARGE, BTLB_ASCEND, BTLB_DESCEND, BTLB_LOCKON,
@@ -102,7 +103,8 @@ static const unsigned sInputActionMask[MODS_INPUT_ACTIONS] = {
     BTLB_CHARGE | BTLB_BLAST | BTLB_UP,
     BTLB_CHARGE | BTLB_BLAST | BTLB_DOWN,
     BTLB_CHARGE | BTLB_GUARD,
-    BTLB_CHARGE | BTLB_GUARD | BTLB_UP
+    BTLB_CHARGE | BTLB_GUARD | BTLB_UP,
+    BTLB_R3, BTLB_SELECT, BTLB_TEAM_SWITCH
 };
 
 static int input_action(const char *name) {
