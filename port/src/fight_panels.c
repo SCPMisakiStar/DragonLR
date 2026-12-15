@@ -73,6 +73,7 @@ extern int BtlParam_GetUnkAC(void GAME_PTR chr);
 extern int BtlParam_GetSlotId(void GAME_PTR chr, int index);
 extern int BtlAct_GetReturnTransformSlot(void GAME_PTR chr);
 extern int BtlAct_GetVegetaSsj4Slot(void GAME_PTR chr);
+extern int BtlAct_GetFreezerFinalSlot(void GAME_PTR chr);
 extern int BtlAct_IsSpecialTransformSlot(void GAME_PTR chr, int index);
 extern int BtlParam_GetSlotCost(void GAME_PTR chr, int index);
 extern int BtlParam_GetSlotA0(void GAME_PTR chr, int index);
@@ -226,6 +227,7 @@ static void read_transforms(FpSide *s, uint8_t GAME_PTR chr, int side) {
         int sourceChara = s->active >= 0 && s->active < FP_MEMBERS ? s->m[s->active].chara : -1;
         int returnSlot = BtlAct_GetReturnTransformSlot(chr);
         int vegetaForwardSlot = sourceChara == 0x24 ? BtlAct_GetVegetaSsj4Slot(chr) : -1;
+        int freezerFinalSlot = sourceChara == 0x5B ? BtlAct_GetFreezerFinalSlot(chr) : -1;
         t->chara = BtlParam_GetSlotId(chr, i);
         if (!BtlAct_IsSpecialTransformSlot(chr, i)) {
             continue;
@@ -237,6 +239,9 @@ static void read_transforms(FpSide *s, uint8_t GAME_PTR chr, int side) {
             } else if (sourceChara == 0x24 && i == vegetaForwardSlot) {
                 /* Costume without a native base-form slot: synthesize the SSJ4 destination. */
                 t->chara = 0x26;
+            } else if (sourceChara == 0x5B && i == freezerFinalSlot) {
+                /* Freezer first form's alternate direct route to final form. */
+                t->chara = 0x5E;
             } else {
                 continue;
             }
