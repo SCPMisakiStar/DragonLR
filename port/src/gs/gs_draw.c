@@ -119,7 +119,7 @@ int Port_FxAllowSpawn(void) {
 }
 
 
-static GsBackend *sBackend;
+static GsBackend *sBackend;\n\n/* Pool request origin: 0 GS cache, 1 CLUT, 2 texture pack, 3 other. */\nunsigned gDrawPoolCreateKind;\nstatic GsTex backend_tex_create(uint32_t w, uint32_t h, int format, int levels, unsigned kind) {\n    GsTex tex;\n    gDrawPoolCreateKind = kind;\n    tex = sBackend->texCreate(w, h, format, levels);\n    gDrawPoolCreateKind = 0;\n    return tex;\n}
 
 /* Camera-relative weather billboards. Their vertices are reconstructed through the inverse
    stage projection, then submitted through the normal VU4 pipeline so the scene depth buffer
@@ -1086,7 +1086,7 @@ static GsTex tbo_upload(uint32_t *px, uint32_t w, uint32_t h) {
         }
         levels = 1;
     }
-    tex = px != NULL ? sBackend->texCreate(w, h, GS_TEXFMT_RGBA8, levels) : 0;
+    tex = px != NULL ? backend_tex_create(w, h, GS_TEXFMT_RGBA8, levels, 3) : 0;
     if (tex == 0) {
         for (k = 0; k < levels; k++) {
             free(lv[k]);
@@ -1480,7 +1480,7 @@ static int pack_budget_take(const TexPackImage *pack) {
    its transfer buffer; OpenGL consumes them synchronously. On bookkeeping OOM, retain the
    original owned-copy path rather than risking a dangling cache pointer. */
 static GsTex pack_texture(const TexPackImage *pack, int id, int *held) {
-    GsTex tex = sBackend->texCreate(pack->w, pack->h, pack->format & 3, pack->levels);
+    GsTex tex = backend_tex_create(pack->w, pack->h, pack->format & 3, pack->levels, 2);
     int level;
     *held = 0;
     if (tex == 0) {
@@ -1905,7 +1905,7 @@ static GsTex texture_get(int ctx) {
     t = &sTex[gsTexCount];
     if (gDrawTexProfileActive) {
         uint64_t createStart = gpu_now();
-        t->tex = replaced ? pack_texture(&pack, packId, &packHeld) : sBackend->texCreate(rw, rh, GS_TEXFMT_RGBA8, 1);
+        t->tex = replaced ? pack_texture(&pack, packId, &packHeld) : backend_tex_create(rw, rh, GS_TEXFMT_RGBA8, 1, 0);
         gDrawTexCreateNs += gpu_now() - createStart;
     } else {
         t->tex = replaced ? pack_texture(&pack, packId, &packHeld) : sBackend->texCreate(rw, rh, GS_TEXFMT_RGBA8, 1);
@@ -2009,7 +2009,7 @@ static GsTex clut_texture(uint32_t cbp) {
     }
     upload = malloc(sizeof(px));
     memcpy(upload, px, sizeof(px));
-    tex = sBackend->texCreate(256, 1, GS_TEXFMT_RGBA8, 1);
+    tex = backend_tex_create(256, 1, GS_TEXFMT_RGBA8, 1, 1);
     if (tex == 0) {
         free(upload);
         return 0;
