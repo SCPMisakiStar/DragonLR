@@ -3048,7 +3048,7 @@ static void vk_frame_end(void) {
                         gGsFrame, (double)gDrawXferNs / 1e6, (double)gDrawXferMaxNs / 1e6,
                         gDrawXferMaxBytes, gDrawXferMaxPsm, gDrawXferMaxW, gDrawXferMaxH);
                 if (gDrawTexProfileActive) {
-                    fprintf(stderr, "draw-tex-profile: frame %u sampled 1/30: page-hash %.3f ms (%u calls, %u pages; last-texture fast hits %u), CLUT %.3f ms (%u hits, %u misses), bucket %.3f ms (%u lookups, %u hits, %u misses, %u probes, max %u), build/decode/create/upload %.3f ms (%u new textures)\\n",
+                    fprintf(stderr, "draw-tex-profile: frame %u sampled 1/30: page-hash %.3f ms (%u calls, %u pages; last-texture fast hits %u), CLUT %.3f ms (%u hits, %u misses), bucket %.3f ms (%u lookups, %u hits, %u misses, %u probes, max %u), build/decode/create/upload %.3f ms (%u new textures)\n",
                             gGsFrame, (double)gDrawTexPageHashNs / 1e6,
                             gDrawTexPageHashCalls, gDrawTexPageHashPages, gDrawTexPageFastHits,
                             (double)gDrawTexClutHashNs / 1e6, gDrawTexClutHits, gDrawTexClutMisses,
