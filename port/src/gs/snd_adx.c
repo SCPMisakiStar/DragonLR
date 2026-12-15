@@ -68,6 +68,8 @@ extern PortAdxView gPortAdxView[MAX_PLAYERS];
 extern int Port_NetActive(void); /* net.c */
 extern int Port_GameplayModern(void);
 extern int Port_Setting(const char *name, int def);
+extern void Port_SettingSave(const char *name, int value);
+extern void Port_SettingsWrite(void);
 static int by_ticks(void) {
     extern int Port_NetSession(void); /* net.c */
     static int on = -1;
@@ -778,9 +780,9 @@ void Port_AudioSetGameGain(float gain) {
     PortSe_SetGameGain(gain);
 }
 
-/* Remaster-only late-night sound. Checked once per local minute; 50% per minute
-   during testing. The daily cooldown is temporarily disabled.
-   State: 0 idle, 1 one-second silence, 2 clip playing, 3 gradual restoration. */
+/* Remaster-only late-night sound. Checked once per local minute; 0.1% per minute,
+   at most once per local calendar day. State: 0 idle, 1 one-second silence,
+   2 clip playing, 3 gradual restoration. */
 enum { EGG_IDLE, EGG_SILENCE, EGG_PLAYING, EGG_RESTORE };
 static int sEggState, sEggCheckedDate = -1, sEggCheckedMinute = -1;
 static uint64_t sEggDeadlineNs, sEggFadeStartNs;
@@ -849,8 +851,11 @@ void Port_CreepyEgg_Update(void) {
         }
         if (minute == sEggCheckedMinute) return;
         sEggCheckedMinute = minute;
-        if (egg_random() % 2u != 0u) return;
+        if (Port_Setting("creepy_egg_date", 0) == date) return;
+        if (egg_random() % 1000u != 0u) return;
 
+        Port_SettingSave("creepy_egg_date", date);
+        Port_SettingsWrite();
         Port_AudioSetGameGain(0.0f);
         sEggDeadlineNs = now + 1000000000ull;
         sEggState = EGG_SILENCE;
