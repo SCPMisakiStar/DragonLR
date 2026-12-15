@@ -2,7 +2,7 @@
 #include "battle/battle.h"
 #include "battle/battle_setup.h"
 #include "battle/btl_char_mgr.h"
-#include "battle/btl_input.h"
+#define BTLB_CHARGE 0x00000200
 #include "battle/btl_tech_b.h"
 #include "battle/btl_scene.h"
 #include "battle/btl_seq.h"
