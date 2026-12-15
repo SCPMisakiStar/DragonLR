@@ -651,6 +651,8 @@ unsigned gDrawVuStateCalls, gDrawVuStateSame;
 unsigned gDrawVuStripMergeCandidates, gDrawVuSameStateDifferentUniform;
 unsigned gDrawVu4Strips, gDrawVu4Merged;
 uint64_t gDrawVu4IndicesAvoided;
+unsigned gDrawTexLookups, gDrawTexLastHits, gDrawTexBucketLookups, gDrawTexBucketHits, gDrawTexDecodes;
+uint64_t gDrawTexPageChecks;
 unsigned gDrawNewTex, gDrawImgMade, gDrawImgFreed, gDrawImgPooled; /* (the last three counted in gs_gpu.c: graphics-chip images, uploads) */
 int gDrawLogged; /* the picture's line is written (Smooth motion's other pictures of the list are not) */
 
@@ -728,6 +730,8 @@ void GsGpu_ListStart(void) {
     gDrawVuStripMergeCandidates = gDrawVuSameStateDifferentUniform = 0;
     gDrawVu4Strips = gDrawVu4Merged = 0;
     gDrawVu4IndicesAvoided = 0;
+    gDrawTexLookups = gDrawTexLastHits = gDrawTexBucketLookups = gDrawTexBucketHits = gDrawTexDecodes = 0;
+    gDrawTexPageChecks = 0;
     gDrawNewTex = gDrawImgMade = gDrawImgFreed = gDrawImgPooled = 0;
     gDrawLogged = 0;
 }
@@ -775,6 +779,7 @@ static int tex_last_pages_unchanged(uint32_t base, uint32_t pages) {
         return 0;
     }
     for (i = 0; i <= pages; i++) {
+        gDrawTexPageChecks++;
         if (sLastPageGen[i] != gGsPageGen[(base + i) & 511u]) {
             return 0;
         }
@@ -1604,6 +1609,7 @@ static GsTex texture_get(int ctx) {
     uint32_t packMaxAlpha = 255, rw = tw, rh = th;
     int replaced = 0, menuText = 0, sharedText = 0, battleText = 0, packWait = -1, packId = -1, packHeld = 0;
 
+    gDrawTexLookups++;
     if (tw > 1024) { tw = 1024; }
     if (th > 1024) { th = 1024; }
     rw = tw; rh = th;
@@ -1616,6 +1622,7 @@ static GsTex texture_get(int ctx) {
         pageHash = sLastPageHash;
         pageHashFast = 1;
     } else {
+        gDrawTexPageChecks += (uint64_t)pages + 1u;
         for (i = 0; i <= pages; i++) {
             pageHash = (pageHash ^ Gs_PageHash(tbp / 32 + i)) * 16777619u + i;
         }
@@ -1634,6 +1641,7 @@ static GsTex texture_get(int ctx) {
         gen ^= 0x5BD1E995u; /* with the pack and without it are different textures: switching it takes effect at once */
     }
     if (sLast != NULL && sLast->tex0 == t0 && sLast->texa == texa && sLast->gen == gen) {
+        gDrawTexLastHits++;
         if (sLast->pack >= 0 && sLast->last != gGsFrame) {
             pack_arrived(sLast);
         }
@@ -1645,9 +1653,11 @@ static GsTex texture_get(int ctx) {
     }
     {
         uint32_t h = tex_bucket(t0, texa, gen);
+        gDrawTexBucketLookups++;
         while (sTexBucket[h] != 0) {
             Tex *c = &sTex[sTexBucket[h] - 1];
             if (c->tex0 == t0 && c->texa == texa && c->gen == gen) {
+                gDrawTexBucketHits++;
                 if (c->pack >= 0 && c->last != gGsFrame) {
                     pack_arrived(c);
                 }
@@ -1689,6 +1699,7 @@ static GsTex texture_get(int ctx) {
             return gsWhite; /* this one frame uses more textures than the cache holds */
         }
     }
+    gDrawTexDecodes++;
     tex_t0 = gpu_now();
     /* a texture pack's replacement for this texture, if there is one (gs_texpack.c) */
     if (sTexPackOn && TexPack_Count() != 0) {
