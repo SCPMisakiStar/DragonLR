@@ -1134,8 +1134,10 @@ void HudPrompt_DrawNames(void) {
 #ifdef PORT
             Port_GsMarker(HUD_SCR(i) ? PORT_2D_RIGHT : PORT_2D_LEFT);
 #endif
+            Port_GsMarker(0x80);
             BtlMenu_SetScript2(BtlCtrl_GetObj(i)->unkBC);
             BtlText_DrawEntryName(pos->x, pos->y, idx, HUD_SCR(i), alpha);
+            Port_GsMarker(0x81);
         }
     }
 }

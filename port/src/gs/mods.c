@@ -841,13 +841,12 @@ static int l_hud_unclip(lua_State *L) {
     return 0;
 }
 
-/* hud.hide_game("gauges", "timer", "combo"): the game's own pieces are left out of the picture this blank (the mod
-   draws its own in their place). Asked again every blank, like the shapes. */
+/* hud.hide_game(...): leave selected native HUD scopes out of the picture this blank. Asked every blank. */
 static int l_hud_hide_game(lua_State *L) {
     int n = lua_gettop(L), k;
     for (k = 1; k <= n; k++) {
         const char *s = luaL_checkstring(L, k);
-        sHideBuild |= strcmp(s, "gauges") == 0 ? 1 : strcmp(s, "timer") == 0 ? 2 : strcmp(s, "combo") == 0 ? 4 : 0;
+        sHideBuild |= strcmp(s, "gauges") == 0 ? 1 : strcmp(s, "timer") == 0 ? 2 : strcmp(s, "combo") == 0 ? 4 : strcmp(s, "team") == 0 ? 8 : strcmp(s, "prompt") == 0 ? 16 : strcmp(s, "notice") == 0 ? 32 : strcmp(s, "caption") == 0 ? 64 : strcmp(s, "skill_panel") == 0 ? 128 : strcmp(s, "technique") == 0 ? 256 : strcmp(s, "all") == 0 ? 511 : 0;
     }
     return 0;
 }

@@ -2529,9 +2529,8 @@ void GsGpu_PagesMoved(uint32_t delta) {
     }
 }
 
-/* The game's HUD pieces being drawn (markers 0x72 .. 0x77, src/battle/hud_a.c): bit 0 the gauges with the faces,
-   1 the timer, 2 the combo counter. The ones a script mod stands in for (hud.hide_game, gs/mods.c Mods_HudHidden) are
-   left out of the picture; the game builds and runs its HUD as ever. */
+/* Native HUD scopes (markers in src/battle/hud_a.c): bits 0..2 gauges, timer, combo; bits 3..7 team,
+   prompts, notices, captions and skill panel; bit 8 technique-name text. Hiding is presentation-only. */
 /* BT3_TEX_2D / BT3_TEX_GRID, read once (they were looked up on every 2D draw). */
 static int sEnvTexInit, sEnvTex2dOff, sEnvTexGrid;
 static int sHudScope;
@@ -3311,8 +3310,12 @@ void GsGpu_Native(int effect) {
         grade_add();
         return;
     }
-    if (effect >= 0x72 && effect <= 0x77) {
-        int bit = 1 << ((effect - 0x72) >> 1);
+    if (effect >= 0x72 && effect <= 0x83) {
+        int bit;
+        if (effect <= 0x77) bit = 1 << ((effect - 0x72) >> 1);
+        else if (effect <= 0x7F) bit = 1 << (3 + ((effect - 0x78) >> 1));
+        else if (effect <= 0x81) bit = 1 << 8;
+        else bit = 1 << 7;
         sHudScope = (effect & 1) == 0 ? sHudScope | bit : sHudScope & ~bit;
         return;
     }

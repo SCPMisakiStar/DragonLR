@@ -190,6 +190,16 @@ void HudNode_Update(HudNode *node) {
 #define PORT_HUD_TIMER_END 0x75
 #define PORT_HUD_COMBO_BEGIN 0x76
 #define PORT_HUD_COMBO_END 0x77
+#define PORT_HUD_TEAM_BEGIN 0x78
+#define PORT_HUD_TEAM_END 0x79
+#define PORT_HUD_PROMPT_BEGIN 0x7A
+#define PORT_HUD_PROMPT_END 0x7B
+#define PORT_HUD_NOTICE_BEGIN 0x7C
+#define PORT_HUD_NOTICE_END 0x7D
+#define PORT_HUD_CAPTION_BEGIN 0x7E
+#define PORT_HUD_CAPTION_END 0x7F
+#define PORT_HUD_SKILL_BEGIN 0x82
+#define PORT_HUD_SKILL_END 0x83
 extern void Port_GsMarker(s32 effect);
 #endif
 
@@ -212,9 +222,11 @@ void HudNode_Draw(HudNode *node, s32 mirror) {
     if (node == gHud->caption) {
         Port_GsMarker(PORT_2D_BY_POS); /* captions (technique names) appear on either side: the side they are on */
     }
-    if (node == gHud->gauge) {
-        Port_GsMarker(PORT_HUD_GAUGE_BEGIN);
-    }
+    if (node == gHud->gauge) Port_GsMarker(PORT_HUD_GAUGE_BEGIN);
+    if (node == gHud->team) Port_GsMarker(PORT_HUD_TEAM_BEGIN);
+    if (node == gHud->prompt) Port_GsMarker(PORT_HUD_PROMPT_BEGIN);
+    if (node == gHud->notice) Port_GsMarker(PORT_HUD_NOTICE_BEGIN);
+    if (node == gHud->caption) Port_GsMarker(PORT_HUD_CAPTION_BEGIN);
     if (node == gHud->timer) {
         Port_GsMarker(PORT_HUD_TIMER_BEGIN);
     }
@@ -252,9 +264,11 @@ void HudNode_Draw(HudNode *node, s32 mirror) {
     if (node == gHud->notice) {
         Port_GsMarker(PORT_2D_CENTER);
     }
-    if (node == gHud->gauge) {
-        Port_GsMarker(PORT_HUD_GAUGE_END);
-    }
+    if (node == gHud->gauge) Port_GsMarker(PORT_HUD_GAUGE_END);
+    if (node == gHud->team) Port_GsMarker(PORT_HUD_TEAM_END);
+    if (node == gHud->prompt) Port_GsMarker(PORT_HUD_PROMPT_END);
+    if (node == gHud->notice) Port_GsMarker(PORT_HUD_NOTICE_END);
+    if (node == gHud->caption) Port_GsMarker(PORT_HUD_CAPTION_END);
     if (node == gHud->timer) {
         Port_GsMarker(PORT_HUD_TIMER_END);
     }
@@ -821,6 +835,12 @@ void Hud_Draw(void) {
         PortTbo_SparSign();
     }
 #endif
+#ifdef PORT
+    Port_GsMarker(PORT_HUD_SKILL_BEGIN);
+#endif
     HudSkillPanel_Draw();
+#ifdef PORT
+    Port_GsMarker(PORT_HUD_SKILL_END);
+#endif
     Hud_ClearTexMarks();
 }
