@@ -588,6 +588,7 @@ final class TouchControls extends View {
         settings.edit().putBoolean(activeKey(c), true)
                 .putInt(visualKey(c), controlStyle).apply();
         selected = c;
+        saveLayout();
         invalidate();
         return true;
     }
