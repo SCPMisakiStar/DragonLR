@@ -1154,7 +1154,8 @@ s32 BtlInput_TestAction(BtlInputChr *chr, s32 id, s32 want) {
         case 47: case 48: case 66: case 68: case 69: case 70: case 71:
         case 77: case 78: case 80: case 83: case 86: case 88: case 89:
         case 90: case 94: case 95:
-            return invert;
+            result = 0;
+            goto action_done;
         }
     }
     result = 0;
@@ -1694,6 +1695,7 @@ s32 BtlInput_TestAction(BtlInputChr *chr, s32 id, s32 want) {
         }
         break;
     }
+action_done:
 #ifdef PORT
     /* Lua mods may override any native action query (1..114), after the game's
        default logic has run. The original want/invert contract and frame-bit
