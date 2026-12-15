@@ -1824,7 +1824,6 @@ static void vk_frame_end(void) {
     /* Sample Vulkan-facing SDL calls without timing every draw (which would distort this hot path). */
     static int apiLog = -1;
     uint64_t apiNs[8] = {0}, submitNs = 0;
-    int doneAtReturn = -1; /* the graphics chip had finished the frame when its submit returned (-1: not asked this frame) */
     unsigned apiCount[8] = {0}, apiSamples[8] = {0};
     if (uploadTiming < 0) {
         const char *detail = getenv("BT3_UPLOAD_DETAIL");
