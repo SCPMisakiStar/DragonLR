@@ -540,7 +540,9 @@ static void pack_pins_release(void) {
     }
 }
 
+extern void Port_CreepyEgg_Update(void);
 static void backend_frame_end(void) {
+    Port_CreepyEgg_Update();
     sBackend->frameEnd();
     pack_pins_release();
 }
