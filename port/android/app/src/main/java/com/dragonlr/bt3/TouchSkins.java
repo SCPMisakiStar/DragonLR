@@ -59,7 +59,7 @@ final class TouchSkins {
             if(base==null||knob==null)return false;
             drawBitmap(base,c.x,c.y,c.r*2f,c.r*2f);
             float travel=c.r*0.52f;
-            drawBitmap(knob,c.x+c.kx*travel,c.y+c.ky*travel,c.r*0.92f,c.r*0.92f);
+            drawBitmap(knob,c.x+c.kx*travel,c.y+c.ky*travel,c.r*0.62f,c.r*0.62f);
             return true;
         }
         String name=null;
