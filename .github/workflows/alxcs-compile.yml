@@ -49,6 +49,13 @@ jobs:
             -o /tmp/pak_inspector_test
           /tmp/pak_inspector_test
 
+      - name: Lua script mods and battle input tests
+        run: |
+          cc -g -O1 -std=gnu99 -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=all \
+            -Iport/include port/tests/mods/test_mods.c port/src/gs/mods_lua.c \
+            -lm -lpthread -o /tmp/mods_test
+          /tmp/mods_test
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
