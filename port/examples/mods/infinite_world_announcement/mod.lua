@@ -1,10 +1,10 @@
 -- Infinite World-style technique announcement.
--- Draws the compact black-and-gold move banner seen in Dragon Ball Z: Infinite World.
--- Position can be changed from F1 > Mods.
+-- Player 1 uses the configured anchor; Player 2 is mirrored to the opposite side.
+-- The native technique label is hidden while this mod is active.
 
 local state = {
     sides = { { seq = nil }, { seq = nil } },
-    banner = nil,
+    banners = { nil, nil },
 }
 
 local function clamp(v, lo, hi)
@@ -13,6 +13,19 @@ end
 
 local function setting(id)
     return bt3.setting(id)
+end
+
+local function move_cost(fighter, kind, slot)
+    if kind == 0 then
+        -- Skill slots are zero-based; their Lua move entries are 1 and 2.
+        local move = (fighter.moves or {})[slot + 1]
+        return move and (move.cost or 0) or 0, 100000
+    elseif kind == 1 or kind == 2 then
+        -- Special / Ultimate slots are 2..4; Lua move entries are 3..5.
+        local move = (fighter.moves or {})[slot + 1]
+        return move and (move.cost or 0) or 0, 20000
+    end
+    return 0, 1
 end
 
 local function start_banner(side, fighter, now)
@@ -35,10 +48,13 @@ local function start_banner(side, fighter, now)
         name = (kind == 0 and "HABILIDAD #" or "TÉCNICA #") .. tostring(id)
     end
 
-    state.banner = {
+    local cost, unit = move_cost(fighter, kind, fighter.move_slot or -1)
+    local amount = kind == 3 and 0 or (cost > 0 and math.ceil(cost / unit) or 0)
+
+    state.banners[side] = {
         side = side,
         name = name,
-        slot = fighter.move_slot or 0,
+        amount = amount,
         kind = kind,
         at = now,
         duration = setting("duration") / 10,
@@ -77,10 +93,12 @@ local function draw_banner(hud, banner, now)
         alpha = alpha * (1 - clamp((elapsed - fade_start) / fade_out, 0, 1))
     end
 
-    -- Coordinates are percentages of the game's HUD canvas.
-    local x = (hud.w - 260) * setting("x") / 100
-    local y = (hud.h - 42) * setting("y") / 100
     local w, h = 260, 42
+    local anchor = (hud.w - w) * setting("x") / 100
+    local x = banner.side == 1 and anchor or (hud.w - anchor - w)
+    local y = (hud.h - h) * setting("y") / 100
+    local mirrored = banner.side == 2
+
     local function with_alpha(colour)
         local r = (colour >> 24) & 255
         local g = (colour >> 16) & 255
@@ -97,13 +115,13 @@ local function draw_banner(hud, banner, now)
     local pale_blue = with_alpha(0xA9D8F5FF)
     local orange = with_alpha(0xE18A35FF)
 
-    -- Dark translucent nameplate and its narrow gold lower edge.
     hud.fill(x, y, w, h, black)
     hud.fill(x + 1, y + 1, w - 2, 1, with_alpha(0xFFFFFF35))
     hud.fill(x + 5, y + h - 3, w - 10, 2, gold)
 
-    -- Small metallic ability emblem, built from HUD primitives.
-    local cx, cy = x + 20, y + 20
+    -- The emblem and text exchange sides for Player 2 (true horizontal mirror).
+    local cx = mirrored and (x + w - 20) or (x + 20)
+    local cy = y + 20
     hud.disc(cx, cy, 14, with_alpha(0x111820FF))
     hud.circle(cx, cy, 13, with_alpha(0xD6D9DFFF), 2)
     hud.disc(cx, cy, 9, blue)
@@ -111,18 +129,19 @@ local function draw_banner(hud, banner, now)
     hud.circle(cx, cy, 8, with_alpha(0xE7F1F8FF), 1)
     hud.disc(cx - 3, cy - 3, 2, with_alpha(0xFFFFFFFF))
 
-    -- Slot number sits between the emblem and the move name, as in Infinite World.
-    local slot = banner.slot
-    if slot == nil or slot < 0 then slot = 0 end
-    local number = tostring(slot)
-    hud.text(x + 39, y + 7, number, shadow, 22, "left",
+    local align = mirrored and "right" or "left"
+    local number_x = mirrored and (x + w - 39) or (x + 39)
+    local name_x = mirrored and (x + w - 58) or (x + 58)
+    local number = tostring(banner.amount or 0)
+
+    hud.text(number_x + (mirrored and 1 or -1), y + 7, number, shadow, 22, align,
              { font = "game", outline = shadow, outline_size = 2 })
-    hud.text(x + 38, y + 6, number, white, 22, "left",
+    hud.text(number_x, y + 6, number, white, 22, align,
              { font = "game", outline = shadow, outline_size = 2 })
 
-    hud.text(x + 59, y + 8, banner.name, shadow, setting("text_size"), "left",
+    hud.text(name_x + (mirrored and 1 or -1), y + 8, banner.name, shadow, setting("text_size"), align,
              { font = "game", fit = w - 68, outline = shadow, outline_size = 2 })
-    hud.text(x + 58, y + 7, banner.name, white, setting("text_size"), "left",
+    hud.text(name_x, y + 7, banner.name, white, setting("text_size"), align,
              { font = "game", fit = w - 68, outline = shadow, outline_size = 1.5 })
 
     return true
@@ -130,13 +149,13 @@ end
 
 return {
     name = "Anuncio de técnica · Infinite World",
-    version = "1.0",
+    version = "1.1",
     author = "DragonLR",
-    description = "Recrea la placa negra y dorada de anuncio de técnicas de Infinite World. Posición ajustable.",
+    description = "Placa Infinite World espejada para ambos jugadores, con coste real y posición configurable.",
     settings = {
         { id = "x", label = "Posición horizontal (%)", type = "slider",
           min = 0, max = 100, step = 1, default = 2,
-          tip = "0 = extremo izquierdo; 100 = extremo derecho." },
+          tip = "Ancla del Jugador 1; el Jugador 2 se coloca en espejo al lado opuesto." },
         { id = "y", label = "Posición vertical (%)", type = "slider",
           min = 0, max = 100, step = 1, default = 72,
           tip = "0 = arriba; 100 = abajo." },
@@ -153,24 +172,29 @@ return {
     on_hud = function(hud, game)
         if not game.battle then
             state.sides = { { seq = nil }, { seq = nil } }
-            state.banner = nil
+            state.banners = { nil, nil }
             return
         end
+
+        -- Hide the native name every blank, even while the HUD is in a camera cut.
+        hud.hide_game("technique")
 
         local fighters = game.fighters or {}
         inspect_side(fighters[1], 1, game.time)
         inspect_side(fighters[2], 2, game.time)
 
         if not game.hud_shown then
-            -- Keep the announcement alive while the native technique camera hides the HUD.
-            if state.banner then state.banner.at = game.time end
+            for side = 1, 2 do
+                if state.banners[side] then state.banners[side].at = game.time end
+            end
             return
         end
 
-        if state.banner and draw_banner(hud, state.banner, game.time) then
-            hud.hide_game("technique")
-        elseif state.banner then
-            state.banner = nil
+        for side = 1, 2 do
+            local banner = state.banners[side]
+            if banner and not draw_banner(hud, banner, game.time) then
+                state.banners[side] = nil
+            end
         end
     end,
 }
