@@ -1108,6 +1108,12 @@ static void push_fighters(lua_State *L, const FpState *fp, const ModsGame *g) {
         set_int(L, "technique_id", s->techniqueId);
         set_int(L, "technique_slot", s->techniqueSlot);
         set_int(L, "technique_seq", s->techniqueSeq);
+        set_int(L, "move_id", s->moveId);
+        set_int(L, "move_slot", s->moveSlot);
+        set_int(L, "move_kind", s->moveKind);
+        set_int(L, "move_seq", s->moveSeq);
+        lua_pushstring(L, s->formName);
+        lua_setfield(L, -2, "form_name");
         set_bool(L, "charging", s->action == 0x37);   /* (ki charge: action 0x37) */
         set_bool(L, "charge_held", s->chargeHeld);    /* (the charge button held) */
         set_bool(L, "cpu", s->cpu);                   /* (played by the computer) */
