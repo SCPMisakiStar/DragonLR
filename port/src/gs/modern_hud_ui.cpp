@@ -394,7 +394,7 @@ static void team_capsule(ImDrawList *dl, const Spr &sp, float fraction, bool def
         const float filledLength = thickness * 0.82f + (innerLength - thickness * 0.82f) * fraction;
         const ImVec2 start(center.x - cosf(angle) * innerLength * 0.5f, center.y - sinf(angle) * innerLength * 0.5f);
         const ImVec2 filledCenter(start.x + cosf(angle) * (filledLength * 0.5f), start.y + sinf(angle) * (filledLength * 0.5f));
-        team_pill_shape(dl, filledCenter, filledLength, thickness * 0.70f, angle, IM_COL32(255, 255, 255, 255));
+        team_pill_shape(dl, filledCenter, filledLength, thickness * 0.70f, angle, IM_COL32(65, 220, 105, 255));
     }
 }
 
