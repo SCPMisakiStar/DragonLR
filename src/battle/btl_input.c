@@ -327,24 +327,6 @@ u32 BtlInput_MergeStick(BtlInputChr *chr, u32 buttons, u8 *stick) {
     return buttons;
 }
 
-/* Translate the physical PlayStation face/shoulder buttons for the Infinite World profile.
-   Keep the physical face-button flags in the record so Circle stays distinct from Triangle. */
-#ifdef PORT
-static u32 BtlInput_ApplyInfiniteWorldMapping(u32 buttons, u32 rawHeld) {
-    const u32 mapped = BTLB_RUSH | BTLB_DASH | BTLB_GUARD | BTLB_BLAST |
-                       BTLB_CHARGE | BTLB_LOCKON | BTLB_ASCEND;
-    buttons &= ~mapped;
-    buttons &= ~(BTLB_CIRCLE | BTLB_CROSS | BTLB_TRIANGLE | BTLB_SQUARE);
-    if (rawHeld & PAD_CIRCLE) buttons |= BTLB_CIRCLE;
-    if (rawHeld & PAD_CROSS) buttons |= BTLB_CROSS | BTLB_GUARD;
-    if (rawHeld & PAD_TRIANGLE) buttons |= BTLB_TRIANGLE | BTLB_BLAST;
-    if (rawHeld & PAD_SQUARE) buttons |= BTLB_SQUARE | BTLB_RUSH;
-    if (rawHeld & PAD_R1) buttons |= BTLB_DASH;
-    if (rawHeld & PAD_L1) buttons |= BTLB_CHARGE;
-    return buttons;
-}
-#endif
-
 /* Builds the command word from this frame's and the previous frame's button words. */
 u32 BtlInput_BuildCommands(BtlInputChr *chr, u32 held, u32 prev) {
     BtlCharInput *in = &chr->input;
@@ -385,57 +367,6 @@ u32 BtlInput_BuildCommands(BtlInputChr *chr, u32 held, u32 prev) {
         prev &= ~panelButtons;
     }
 
-#ifdef PORT
-    /*
-     * Infinite World directional Energy input.
-     *
-     * The 2D camera keeps the fighters on a side-on plane. Resolve left/right
-     * against the fighter's facing relative to that camera, rather than
-     * treating screen-left as universally forward.
-     *
-     * Circle alone remains the ordinary Energy / Ki Blast input. Circle with
-     * a direction is translated to the game's existing technique command
-     * channels (108..110 and 113); the direction is consumed here so the
-     * same chord cannot also start a flight/ground movement action.
-     */
-    if (!chr->injectOn && Port_GameplayInfiniteWorldControls() && (held & BTLB_CIRCLE)) {
-        u32 dir = held & BTLB_DIR_MASK;
-        s32 prevCircle = (prev & BTLB_CIRCLE) != 0;
-        s32 prevDir = (prev & BTLB_DIR_MASK) != 0;
-
-        held &= ~(BTLB_GUARD | BTLB_BLAST);
-        prev &= ~(BTLB_GUARD | BTLB_BLAST);
-
-        if (dir != 0) {
-            f32 facing = BtlAct_GetFacingRelCam(chr);
-            held &= ~BTLB_DIR_MASK;
-            prev &= ~BTLB_DIR_MASK;
-
-            if (dir & BTLB_UP) {
-                cmd |= BTLC_CHARGE_BLAST_U;
-            } else if (dir & BTLB_DOWN) {
-                cmd |= BTLC_CHARGE_BLAST_D;
-            } else {
-                f32 leftDelta = BtlUtil_WrapAngle(-1.57079632679f - facing);
-                f32 rightDelta = BtlUtil_WrapAngle(1.57079632679f - facing);
-                s32 leftForward = fabsf(leftDelta) <= 1.57079632679f;
-                s32 rightForward = fabsf(rightDelta) <= 1.57079632679f;
-                s32 forward = (dir & BTLB_LEFT) ? leftForward : rightForward;
-
-                if (forward) {
-                    cmd |= BTLC_CHARGE_BLAST;
-                } else {
-                    cmd |= BTLC_CHARGE_GUARD;
-                }
-            }
-        } else {
-            held |= BTLB_BLAST;
-            if (prevCircle && !prevDir) {
-                prev |= BTLB_BLAST;
-            }
-        }
-    }
-#endif
 
     pressed = held & ~prev;
     released = ~held & prev;
@@ -755,8 +686,12 @@ void BtlInput_BuildRecord(BtlInputChr *chr) {
         if (raw != NULL) {
             buttons = BtlInput_RemapButtons(raw->rawHeld, raw->mask);
 #ifdef PORT
-            if (Port_GameplayInfiniteWorldControls() && !chr->injectOn) {
-                buttons = BtlInput_ApplyInfiniteWorldMapping(buttons, raw->rawHeld);
+            if (!chr->injectOn) {
+                f32 facing = BtlAct_GetFacingRelCam(chr);
+                f32 leftDelta = BtlUtil_WrapAngle(-1.57079632679f - facing);
+                s32 leftForward = fabsf(leftDelta) <= 1.57079632679f;
+                extern void Mods_InputRemap(int pad, unsigned rawHeld, int leftForward, unsigned *buttons, unsigned *prevButtons);
+                Mods_InputRemap(chr->pad, raw->rawHeld, leftForward, &buttons, &prevButtons);
             }
 #endif
             stick[0] = raw->rawStickX;
@@ -849,19 +784,7 @@ void BtlInput_Fetch(BtlInputChr *chr, u32 *outButtons, u32 *outCommands, u8 *sti
     }
     if (filter) {
         buttons &= BTLB_FILTER_MASK;
-#ifdef PORT
-        if (Port_GameplayInfiniteWorldControls()) {
-            /* Keep the Infinite World directional technique channels alive
-               while the original battle-state input filter is active. */
-            commands &= (BTLC_FILTER_MASK |
-                         BTLC_CHARGE_BLAST | BTLC_CHARGE_BLAST_U | BTLC_CHARGE_BLAST_D |
-                         BTLC_SWITCH | BTLC_UNUSED2000 |
-                         BTLC_CHARGE_GUARD | BTLC_CHARGE_GUARD_U);
-        } else
-#endif
-        {
-            commands &= BTLC_FILTER_MASK;
-        }
+commands &= BTLC_FILTER_MASK;
     }
     if (block) {
         buttons = 0;
