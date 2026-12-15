@@ -3095,7 +3095,12 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     }
     if (sVuStateTiming < 0) {
         const char *drawLog = getenv("BT3_DRAW_LOG");
-        sVuStateTiming = drawLog != NULL && atoi(drawLog) > 0;
+        sVuStateTiming = drawLog != NULL ? atoi(drawLog) > 0 :
+#if defined(BT3_ANDROID)
+                         1; /* Android's default slow-frame draw log is 25 ms. */
+#else
+                         0;
+#endif
     }
     measureState = sVuStateTiming;
     sToonWanted = layer == 1; /* (the shading ramp: toon_sharpen) */
