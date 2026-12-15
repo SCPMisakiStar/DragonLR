@@ -189,6 +189,10 @@ static void read_side(FpState *st, int side) {
     s->next = -1;
     s->techniqueId = -1;
     s->techniqueSlot = -1;
+    s->moveId = -1;
+    s->moveSlot = -1;
+    s->moveKind = -1;
+    s->formName[0] = '\0';
     if (chr == NULL) {
         return;
     }
@@ -355,6 +359,10 @@ void PortPanels_GameTick(void) {
         memset(sTechniqueActive, 0, sizeof(sTechniqueActive));
         sTechniqueId[0] = sTechniqueId[1] = -1;
         sTechniqueSeq[0] = sTechniqueSeq[1] = 0;
+        memset(sMoveActive, 0, sizeof(sMoveActive));
+        sMoveId[0] = sMoveId[1] = -1;
+        sMoveKind[0] = sMoveKind[1] = -1;
+        sMoveSeq[0] = sMoveSeq[1] = 0;
         sFeed.timerSet = 0;
         sFeed.statMask[0] = sFeed.statMask[1] = 0;
         sFeed.hits[0] = sFeed.hits[1] = 0;
