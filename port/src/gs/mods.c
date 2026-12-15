@@ -515,7 +515,6 @@ static int l_input_clear(lua_State *L) {
     int i = (int)lua_tointeger(L, lua_upvalueindex(1));
     if (i >= 0 && i < MODS_MAX) {
         memset(sInputBinding[i], 0, sizeof(sInputBinding[i]));
-    memset(sNativeInputBinding[i], 0, sizeof(sNativeInputBinding[i]));
         memset(sNativeInputBinding[i], 0, sizeof(sNativeInputBinding[i]));
     }
     return 0;
@@ -1823,6 +1822,7 @@ static int load_one(const char *folder) {
     memset(m, 0, sizeof(*m));
     memset(in, 0, sizeof(*in));
     memset(sInputBinding[i], 0, sizeof(sInputBinding[i]));
+    memset(sNativeInputBinding[i], 0, sizeof(sNativeInputBinding[i]));
     snprintf(in->folder, sizeof(in->folder), "%s", folder);
     snprintf(in->name, sizeof(in->name), "%s", folder);
     in->enabled = 0; /* (off until the player switches it on in F1 > Mods: a mod dropped in the folder does nothing by itself) */
