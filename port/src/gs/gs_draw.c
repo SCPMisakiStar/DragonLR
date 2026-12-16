@@ -4223,7 +4223,9 @@ void GsGpu_Quit(void) {
     free(sPackPins);
     sPackPins = NULL;
     sPackPinCount = sPackPinCap = 0;
-    TexPack_TrimUnpinned();
+    if (backend != NULL) {
+        TexPack_TrimUnpinned();
+    }
     gs_interp_stores_destroy();
     sEnvRippleTexture = 0;
     sEnvRippleBackend = NULL;
@@ -7045,6 +7047,11 @@ static void gs_frame_stores_trim(void) {
 /* All interpolation allocations belong to gs_draw.c. Called only after the
    render thread has completed its final list and the backend is idle. */
 static void gs_interp_stores_destroy(void) {
+    /* The active vertex pointer can temporarily alias the interpolation workspace. */
+    if (gsVerts == sInterpBlendVerts) {
+        gsVerts = NULL;
+        sGsVertsCapacity = 0;
+    }
     free(sInterpPrev); sInterpPrev = NULL;
     free(sInterpBlend); sInterpBlend = NULL;
     free(sInterpPrevSig); sInterpPrevSig = NULL;
