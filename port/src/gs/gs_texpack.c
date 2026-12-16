@@ -316,7 +316,7 @@ static void debug_scan_vram_texture(void) {
                     uint64_t expectedPalette = e->clut;
                     sDebug.vramScanStatus = 2; sDebug.vramScanEntry = (int)i; sDebug.vramScanTbp = base;
                     sDebug.vramScanPaletteStatus = 3;
-                    for (cbp = 0; cbp < 0x4000; cbp += 32) {
+                    for (cbp = 0; cbp < 0x4000; cbp++) {
                         uint32_t clut[256];
                         for (k = 0; k < 256; k++) {
                             uint32_t index = (k & 0xE7) | ((k & 8) << 1) | ((k & 0x10) >> 1);
