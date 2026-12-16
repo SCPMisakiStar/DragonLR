@@ -12,6 +12,7 @@
 
 #define PORT_CHARACTER_LOADER_SECTOR 2048u
 #define PORT_CHARACTER_LOADER_PATH_MAX 1024u
+#define PORT_CHARACTER_LOADER_ASSET_MAX (128u * 1024u * 1024u)
 
 int PortCharacterLoader_Load(uint32_t runtime_id, PortCharacterResource role,
                              PortCharacterResourceData *out) {
@@ -103,7 +104,7 @@ int PortCharacterLoader_LoadAsset(uint32_t runtime_id, const char *relative_path
     fp = fopen(path, "rb");
     if (fp == NULL) return 0;
     if (fstat(fileno(fp), &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0 ||
-        (uint64_t)st.st_size > (uint64_t)(128u * 1024u * 1024u)) {
+        (uint64_t)st.st_size > (uint64_t)PORT_CHARACTER_LOADER_ASSET_MAX) {
         fclose(fp);
         return 0;
     }
@@ -115,7 +116,7 @@ int PortCharacterLoader_LoadAsset(uint32_t runtime_id, const char *relative_path
     }
     transfer_size = ((file_size + PORT_CHARACTER_LOADER_SECTOR - 1u) /
                      PORT_CHARACTER_LOADER_SECTOR) * PORT_CHARACTER_LOADER_SECTOR;
-    if (transfer_size == 0 || transfer_size > (size_t)(128u * 1024u * 1024u)) {
+    if (transfer_size == 0 || transfer_size > (size_t)PORT_CHARACTER_LOADER_ASSET_MAX) {
         fclose(fp);
         return 0;
     }
