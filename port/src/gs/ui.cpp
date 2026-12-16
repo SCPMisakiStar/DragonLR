@@ -88,7 +88,7 @@ int Port_LobbyStartCode(int host, const char *code);         // gs/net.c: a code
 int Port_LobbyStartQuick(int queue);                         // a quick match: 0 single, 1 team, 2..4 DP battle of 10 / 15 / 20
 void Port_LobbyQueuesAsk(void);                              // asks the service how many wait in each queue
 void Port_LobbyHelloAsk(void);                               // asks it whether this release is new enough
-int Port_LobbyRelease(int *min, int *latest);                // this release's number; the oldest let in and the newest (0: not known)
+int Port_LobbyRelease(int *min);                            // this release's number and the oldest one allowed online
 int Port_LobbyQueueWaiting(int queue);                       // ... as last heard, -1 if not known
 const char *Port_LobbyCode(void);                            // the host's room code, "" until it is known
 const char *Port_LobbyError(void);                           // why the matchmaking failed (state -3)
@@ -851,8 +851,7 @@ static void build_net(void) {
     }
     if (ImGui::Begin("Dragon Net Battle", &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize)) {
         {
-            int min = 0, latest = 0, mine = Port_LobbyRelease(&min, &latest);
-            (void)latest; // only the minimum supported release matters here
+            int min = 0, mine = Port_LobbyRelease(&min);
             if (min > mine) {
                 ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.55f, 0.35f, 1.0f));
                 ImGui::TextWrapped("This version is too old for online servers.");
