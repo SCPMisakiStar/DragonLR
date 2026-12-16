@@ -503,6 +503,7 @@ static int tex_upload_borrowed(GsTex handle, int level, uint32_t w, uint32_t h, 
 
 static void tex_destroy(GsTex tex) { GLuint t = (GLuint)tex; glDeleteTextures(1, &t); }
 static int tex_slots_left(void) { return 1 << 20; }
+static int tex_uploads_pending(void) { return 0; }
 static GsTex white_tex(void) { return (GsTex)sWhite; }
 
 static void copies_create(void) {
