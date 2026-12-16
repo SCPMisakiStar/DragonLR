@@ -4228,8 +4228,26 @@ void GsGpu_Quit(void) {
         TexPack_TrimUnpinned();
     }
     gs_interp_stores_destroy();
+
+    /* GPU handles are invalid after backend destruction. Clear every CPU-side
+       lookup table so no stale handle or borrowed pack id survives shutdown. */
+    memset(sTex, 0, sizeof(sTex));
+    memset(sTexBucket, 0, sizeof(sTexBucket));
+    gsTexCount = 0;
+    sLast = NULL;
+    memset(sCluts, 0, sizeof(sCluts));
+    memset(sClutPx, 0, sizeof(sClutPx));
+    memset(sTboTex, 0, sizeof(sTboTex));
+    memset(sTboMissing, 0, sizeof(sTboMissing));
+    memset(sLangTex, 0, sizeof(sLangTex));
+    memset(sLangMissing, 0, sizeof(sLangMissing));
+    memset(sLastPageGen, 0, sizeof(sLastPageGen));
+    sLastPageHash = sLastPageBase = sLastPageCount = 0;
+    sLastPageValid = 0;
+    sTexAvg[0] = sTexAvg[1] = sTexAvg[2] = 1.0f;
     sEnvRippleTexture = 0;
     sEnvRippleBackend = NULL;
+
     gs_gpu_recording_stores_destroy();
 }
 
