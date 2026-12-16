@@ -46,7 +46,6 @@ extern "C" int gPortTboTyping;                     // gs_input.c: a keypad of Te
 extern "C" int PortInput_TboEvent(const SDL_Event *ev);
 extern "C" void PortInput_TboClipboard(void);      // ... and its "Copy Code": onto the clipboard, from this thread
 int Port_GameMode(void);                       // a11y_game.c: the game's progress mode (4 the main menu, 80 the port's screens)
-const char *Port_OnlineBlocked(void);          // gs/net.c: an update is under way, no new online session (the line), or NULL
 int Lobby_Active(void);                        // gs/net_lobby.c: this copy is in a lobby
 int Port_Menus43(void);                       // plat_stub.c: the menus are shown at 4:3 in a wider picture
 int Port_LateInput(void);                     // plat_stub.c: "Low input lag", the blanks are waited for before the pad read
@@ -855,9 +854,9 @@ static void build_net(void) {
             int min = 0, latest = 0, mine = Port_LobbyRelease(&min, &latest);
             if (min > mine) {
                 ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.55f, 0.35f, 1.0f));
-                ImGui::TextWrapped("Update available. Online servers are unreachable until you update.");
+                ImGui::TextWrapped("This version is too old for online servers.");
                 ImGui::PopStyleColor();
-                ImGui::TextDisabled("You have 0.%d.%d; 0.%d.%d or newer is needed. github.com/z3xox/Tenkaichi3Decomp/releases", mine / 100, mine % 100, min / 100, min % 100);
+                ImGui::TextDisabled("Your version: 0.%d.%d. Minimum supported: 0.%d.%d.", mine / 100, mine % 100, min / 100, min % 100);
                 ImGui::Separator();
             }
         }
@@ -1062,7 +1061,7 @@ static void build_net(void) {
                     ImGui::TextWrapped("The two games could not reach each other, directly or through the relay. "
                                        "Hosting on a port (with port forwarding or a virtual network such as Tailscale) still works.");
                 }
-                bool can = Port_OnlineBlocked() == NULL && (byCode ? (tab == 0 || strlen(roomCode) == 6) : atoi(port) > 0 && atoi(port) < 65536 && (tab == 0 || address[0] != '\0'));
+                bool can = byCode ? (tab == 0 || strlen(roomCode) == 6) : atoi(port) > 0 && atoi(port) < 65536 && (tab == 0 || address[0] != '\0');
                 bool lobby = false; // a lobby was opened or joined: its page is the screens' (the main menu opens it)
                 ImGui::BeginDisabled(!can);
                 if (ImGui::Button(tab == 0 ? "Open a lobby" : "Join the lobby", ImVec2(U(200.0f), 0.0f))) {
@@ -1701,21 +1700,6 @@ static void effects_tab(PortVideo &v) {
 }
 
 static void misc_tab(void) {
-    if (sPage == 0) {
-    {
-        bool chk = sUpdCheck != 0;
-        if (ImGui::Checkbox("Check for updates", &chk)) {
-            sUpdCheck = chk;
-            Port_SettingSave("update_check", sUpdCheck);
-            Port_SettingsWrite();
-        }
-        ImGui::SetItemTooltip("Once per start, ask GitHub for the newest release and say so if it is newer than this one.\n"
-                              "Nothing is downloaded until you press Update now (at the top of this window).");
-        ImGui::SameLine();
-        ImGui::TextDisabled("(installed: %s)", Update_Version()); // (PR #107: the version that is running)
-        ImGui::SetItemTooltip("The version of Tenkaichi3Decomp currently running (\"dev\": built locally, never offered updates).");
-    }
-    }
     if (sPage == 1) {
     // the start of the game (PR #50): read by FirstRun_Main, so they count from the next start
     static int sSkipLogos = -1, sSkipIntro = -1, sSkipCopy = -1;
@@ -2599,7 +2583,6 @@ static void build(void) {
                 ImGui::TextDisabled("View: %s", spec_view_name(Port_NetSpecView()));
                 ImGui::Separator();
             }
-            update_panel();
             if (sView == VIEW_PAGE) {
                 const MenuRow &r = rows[sItem];
                 ImGui::TextColored(ImVec4(0.86f, 0.97f, 0.66f, 1.0f), "%s", r.label);
