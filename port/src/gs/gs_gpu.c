@@ -385,15 +385,14 @@ static void copies_create(void) {
 
 /* --- the attachments of the shared targets ------------------------------------------------------------ */
 
-/* Spare render targets, made in quiet frames before they are needed: a target is the PS2 screen's size times the
-   internal resolution in three images (colour, the helper, depth: about 130 MB at 8x), and making one took 6.5 ms;
-   the first big effect of a fight asked for four new ones in one frame (26 ms). As many as a session has needed
-   at most (the setting gpu_targets_peak, kept from one run to the next) and are not there yet, 4 at most; one a
-   frame, after a frame drawn in under 6 ms (targets_refill). No more memory than the game takes at its peak, only
-   sooner. BT3_TARGET_SPARES=0: none. */
+/* Spare render targets, made only after a direct allocation demonstrates demand for another target.
+   A target is three large images (colour, helper, depth); prepare at most one per quiet frame, and never more
+   than the number of recent direct allocations or the historical session peak can justify. Android trim
+   clears both the images and pending refill demand. BT3_TARGET_SPARES=0: none. */
 #define TARGET_SPARES 4
 static SDL_GPUTexture *sSpareCol[TARGET_SPARES], *sSpareAux[TARGET_SPARES], *sSpareDep[TARGET_SPARES];
 static int sSpareCount, sTargetPeak = -1, sSpareOn = -1;
+static int sTargetRefillDemand;
 
 static int target_make(SDL_GPUTexture **col, SDL_GPUTexture **aux, SDL_GPUTexture **dep) {
     SDL_GPUTextureCreateInfo ci;
@@ -437,8 +436,15 @@ static int target_ensure(int i) {
         sSpareCol[sSpareCount] = NULL;
         sSpareAux[sSpareCount] = NULL;
         sSpareDep[sSpareCount] = NULL;
-    } else if (!target_make(&sTgCol[i], &sTgAux[i], &sTgDep[i])) {
-        return 0;
+    } else {
+        if (!target_make(&sTgCol[i], &sTgAux[i], &sTgDep[i])) {
+            return 0;
+        }
+        /* Only replenish reservations after an allocation was actually needed.
+           Saturation bounds deferred work to the small spare-target limit. */
+        if (sTargetRefillDemand < TARGET_SPARES) {
+            sTargetRefillDemand++;
+        }
     }
     if (sTargetPeak < 0) {
         sTargetPeak = Port_Setting("gpu_targets_peak", 0);
@@ -460,13 +466,15 @@ static void targets_refill(uint64_t drawn) {
     if (sTargetPeak < 0) {
         sTargetPeak = Port_Setting("gpu_targets_peak", 0);
     }
-    if (!sSpareOn || drawn > 6000000ull || sSpareCount == TARGET_SPARES || gsTargetCount + sSpareCount >= sTargetPeak) {
+    if (!sSpareOn || sTargetRefillDemand == 0 || drawn > 6000000ull ||
+        sSpareCount == TARGET_SPARES || gsTargetCount + sSpareCount >= sTargetPeak) {
         return;
     }
     if (!target_make(&sSpareCol[sSpareCount], &sSpareAux[sSpareCount], &sSpareDep[sSpareCount])) {
         return;
     }
     sSpareCount++;
+    sTargetRefillDemand--;
 }
 
 static void target_drop(int i) {
@@ -699,6 +707,7 @@ void GsVk_AndroidTrimTransientMemory(void) {
         }
     }
     pthread_mutex_unlock(&sReadbackLock);
+    sTargetRefillDemand = 0;
     while (sSpareCount > 0) {
         sSpareCount--;
         if (sSpareCol[sSpareCount] != NULL) {
