@@ -1758,14 +1758,6 @@ still meet by typed address, and a changed copy can claim any number. Checked: t
 that a game sending `rel` still makes and joins rooms on the Worker as deployed (which ignores it). Not checked:
 the refusal against the deployed Worker (it has no such variable yet), the message on screen.
 
-**"Update available. Online servers are unreachable until you update."** (the user's words; the same day). When
-the online screen opens the game asks the service once (`/v1/hello`) for the oldest release it lets in and the
-newest there is, and says so at the top of the screen: the line above with the two numbers when it is too old; a
-milder "Update available: release 0.1.NN" when a newer one exists (`LATEST_RELEASE`, optional) and it is still let
-in. A refused room, join or search answers with the same words. Checked against the Worker behind a local server
-with a minimum above this build: host, join and quick match all stop with that line. Not seen: the banner in the
-window. One request more per opening of the online screen; none while it is closed.
-
 ## Joining a match reset the picture to 4:3 (2026-10-11)
 
 Reported to the user by a player. The shape of the picture (`sAspectMilli`, plat_stub.c) was an ordinary static of
@@ -2728,7 +2720,7 @@ release from a build of the source, nothing more.
   HMAC-SHA256 of that with the key, in hex. Sent as `X-BT3-Release`, `X-BT3-Time`, `X-BT3-Sign`.
 - `net_match.c`: `http_post` adds the three headers on all three ways out (WinHTTP: in the header text beside
   Content-Type; the curl library: `CURLOPT_HTTPHEADER` with `curl_slist_append`; the `curl` program: `-H`). A
-  program without a key adds nothing. The request to GitHub (the update check) is never signed.
+  program without a key adds nothing.
 - The clock: the service allows five minutes either way, and players' clocks are worse than that. The game keeps
   how far the service's clock is ahead of its own (`sClockAhead`): learnt from `/v1/hello`, whose answer now has
   `now`, and from a refusal for the time, after which the request is sent once more.
@@ -3719,8 +3711,7 @@ have not connected in 40 s. Nothing of the two players' traffic changed; a lobby
 Lobbies need the session without a start again (the 64-bit programs with their .mem list; otherwise the page says
 so). The game is put back, after each match, to the moment its match was asked for: the lobby's page, where it was.
 
-**Old releases.** A 0.1.38.7 with the code: the service answers "old" (it shows "Update available. Online servers
-are unreachable until you update."). By address: the owner answers its greeting as a host of another release would ("The
+**Old releases.** A 0.1.38.7 with the code: the service answers "old" (it shows "This version is too old for online servers."). By address: the owner answers its greeting as a host of another release would ("The
 host's game is a different version"). A new game greeting by address as for a match of two is told "lobby"
 (`INVITE`) and becomes a member.
 
@@ -4195,8 +4186,7 @@ chapter says what replaced them; Join by Address and the keypad stayed.)
 - The data policy and the update's hold are the rooms': every way in goes through `Tb_Vanilla` (the fingerprint
   known, no update under way) and gs/net.c compares the two games' data as for any match with friends.
 - The screens ask the matchmaking service "hello" when they open, as the window did (is this release still let in,
-  the service's clock for the signed requests); below the minimum the hosts say "Update available. Online servers
-  are unreachable until you update."
+  the service's clock for the signed requests); below the minimum the hosts say "This version is too old for online servers."
 - **The window is put away.** The main menu lists Dragon Net Battle only when the player asks for it (setting
   `net_dnb_menu`, off; `Port_NetMenuListed`, headless.c; `BT3_MENU_ITEM4=1` lists it for tests). F1 has a tab
   **Online**: "Let others watch your matches" (`net_spectators`, which only the window had), "End an online match on
@@ -4265,12 +4255,6 @@ game speed (the same steps), rollback and input delay.
   connecting ignores.
 - **`FP_PEER_REQUIRED` = 1**: a peer, a spectator or a lobby member that sends no gameplay fingerprint is refused
   (every 0.1.39 game sends one; `BT3_TEST_FP_REQUIRED=0` turns it off for a test copy).
-- **Updates.** The tag `v0.1.39` (and `v0.1.39.1` ...) is newer than 0.1.38.9 for this release's updater
-  (`UpdateVer_Compare`, port/tests/update: 10 checks more, 44 in all) and for 0.1.38.9's own check (it reads `v0.%d.%d`
-  of the tag: 139 > 138). After publishing, the Worker's variable `MIN_RELEASE` goes to 139 (port/release/README.md);
-  the Worker's code needs no change (quick match still uses its rooms; lobbies are its rooms with `lobby: 1`; the
-  version check of join, watch and the queues is by `v` already).
-
 Tested (Linux, offscreen, 1x, scratch saves and settings with vibration off, `BT3_STICK_TEST=0`, a local stand-in of
 the Worker for every run):
 
