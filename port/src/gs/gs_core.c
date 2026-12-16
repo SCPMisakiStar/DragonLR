@@ -1385,7 +1385,7 @@ static void *render_thread(void *arg) {
                 if (queueNs > sMobileQueueMaxNs) { sMobileQueueMaxNs = queueNs; }
                 if (replayNs > sMobileReplayMaxNs) { sMobileReplayMaxNs = replayNs; }
                 if (++sMobileRenderJobs == 60) {
-                    fprintf(stderr, "mobile-render: frame %u; 60 lists; queue avg %.3f ms max %.3f; replay elapsed avg %.3f ms max %.3f; idle timeouts %u; idle wait total %.1f ms\\n",
+                    fprintf(stderr, "mobile-render: frame %u; 60 lists; queue avg %.3f ms max %.3f; replay elapsed avg %.3f ms max %.3f; idle timeouts %u; idle wait total %.1f ms\n",
                             sFrame, (double)sMobileQueueNs / 60e6, (double)sMobileQueueMaxNs / 1e6,
                             (double)sMobileReplayNs / 60e6, (double)sMobileReplayMaxNs / 1e6,
                             sMobileIdleTimeouts, (double)sMobileIdleWaitNs / 1e6);
@@ -1431,7 +1431,7 @@ static void render_wait(void) {
         sMobileGameWaitNs += elapsed;
         if (elapsed > sMobileGameWaitMaxNs) { sMobileGameWaitMaxNs = elapsed; }
         if (++sMobileGameWaitCalls == 60) {
-            fprintf(stderr, "mobile-render-wait: 60 waits; total %.1f ms avg %.3f ms max %.3f ms\\n",
+            fprintf(stderr, "mobile-render-wait: 60 waits; total %.1f ms avg %.3f ms max %.3f ms\n",
                     (double)sMobileGameWaitNs / 1e6, (double)sMobileGameWaitNs / 60e6,
                     (double)sMobileGameWaitMaxNs / 1e6);
             sMobileGameWaitNs = sMobileGameWaitMaxNs = 0;
@@ -1735,7 +1735,7 @@ void Port_GsVif1Chain(uint32_t tadr, int tte) {
         }
         render_post(2, tadr, tte);
         if (mobile_profile_on() && ++sMobileFreezeLists == 60) {
-            fprintf(stderr, "mobile-freeze: frame %u; 60 lists; latest bytes %zu capacity %zu; max bytes %llu; blocks %u; reallocs %u realloc elapsed %.3f ms; snapshot elapsed %.3f ms\\n",
+            fprintf(stderr, "mobile-freeze: frame %u; 60 lists; latest bytes %zu capacity %zu; max bytes %llu; blocks %u; reallocs %u realloc elapsed %.3f ms; snapshot elapsed %.3f ms\n",
                     sFrame, sFrozenUsed * sizeof(uint32_t), sFrozenSize * sizeof(uint32_t),
                     (unsigned long long)sFrozenMaxBytes, sFrozenBlocks, sFrozenReallocs,
                     (double)sFrozenReallocNs / 1e6, (double)sFrozenCopyNs / 1e6);
