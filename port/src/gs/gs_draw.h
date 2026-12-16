@@ -181,6 +181,7 @@ int GsDraw_TargetGet(uint32_t fbp, int create);
 int GsDraw_DateRegion(uint32_t k, int *x, int *y, int *w, int *h); /* what the snapshot at draw k has to cover (0: nothing) */
 
 void GsDraw_WindowDestroy(void); /* gs_draw.c: release the shared window after backend rollback */
+void GsGpu_Quit(void); /* gs_draw.c: stop the active backend on its owning thread */
 void GsGpu_TitlePoll(void); /* gs_draw.c */
 
 #endif
