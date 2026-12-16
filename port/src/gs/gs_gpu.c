@@ -471,9 +471,18 @@ static void copies_create(void) {
    than the number of recent direct allocations or the historical session peak can justify. Android trim
    clears both the images and pending refill demand. BT3_TARGET_SPARES=0: none. */
 #define TARGET_SPARES 4
+#define GPU_SPARE_BUDGET_BYTES (96ull << 20)
 static SDL_GPUTexture *sSpareCol[TARGET_SPARES], *sSpareAux[TARGET_SPARES], *sSpareDep[TARGET_SPARES];
 static int sSpareCount, sTargetPeak = -1, sSpareOn = -1;
 static int sTargetRefillDemand;
+static uint64_t sTargetSpareBytes;
+
+/* Conservative estimate for a spare target: RGBA8 colour (4 B/px), R8 auxiliary
+   (1 B/px), and up to 32-bit depth (4 B/px). Active targets are not part of this
+   transient-reservation budget. */
+static uint64_t target_spare_bytes(void) {
+    return (uint64_t)GS_W * SCALE * (uint64_t)GS_H * SCALE * 9u;
+}
 
 static int target_make(SDL_GPUTexture **col, SDL_GPUTexture **aux, SDL_GPUTexture **dep) {
     SDL_GPUTextureCreateInfo ci;
@@ -510,7 +519,9 @@ static int target_ensure(int i) {
     extern int Port_Setting(const char *name, int def);
     extern void Port_SettingSave(const char *name, int value);
     if (sSpareCount > 0) {
+        uint64_t spareBytes = target_spare_bytes();
         sSpareCount--;
+        sTargetSpareBytes = sTargetSpareBytes >= spareBytes ? sTargetSpareBytes - spareBytes : 0;
         sTgCol[i] = sSpareCol[sSpareCount];
         sTgAux[i] = sSpareAux[sSpareCount];
         sTgDep[i] = sSpareDep[sSpareCount];
@@ -547,15 +558,22 @@ static void targets_refill(uint64_t drawn) {
     if (sTargetPeak < 0) {
         sTargetPeak = Port_Setting("gpu_targets_peak", 0);
     }
-    if (!sSpareOn || sTargetRefillDemand == 0 || drawn > 6000000ull ||
-        sSpareCount == TARGET_SPARES || gsTargetCount + sSpareCount >= sTargetPeak) {
-        return;
+    {
+        uint64_t bytes = target_spare_bytes();
+        if (!sSpareOn || sTargetRefillDemand == 0 || drawn > 6000000ull ||
+            sSpareCount == TARGET_SPARES || gsTargetCount + sSpareCount >= sTargetPeak ||
+            sPoolBytes > GPU_SPARE_BUDGET_BYTES ||
+            sTargetSpareBytes > GPU_SPARE_BUDGET_BYTES - sPoolBytes ||
+            bytes > GPU_SPARE_BUDGET_BYTES - sPoolBytes - sTargetSpareBytes) {
+            return;
+        }
+        if (!target_make(&sSpareCol[sSpareCount], &sSpareAux[sSpareCount], &sSpareDep[sSpareCount])) {
+            return;
+        }
+        sSpareCount++;
+        sTargetSpareBytes += bytes;
+        sTargetRefillDemand--;
     }
-    if (!target_make(&sSpareCol[sSpareCount], &sSpareAux[sSpareCount], &sSpareDep[sSpareCount])) {
-        return;
-    }
-    sSpareCount++;
-    sTargetRefillDemand--;
 }
 
 static void target_drop(int i) {
@@ -724,7 +742,9 @@ static void pool_refill(uint64_t drawn) {
             continue;
         }
         bytes = (uint64_t)sPool[i].w * sPool[i].h * 4;
-        if (sPoolBytes + bytes > 96ull << 20) {
+        if (sTargetSpareBytes > GPU_SPARE_BUDGET_BYTES ||
+            sPoolBytes > GPU_SPARE_BUDGET_BYTES - sTargetSpareBytes ||
+            bytes > GPU_SPARE_BUDGET_BYTES - sTargetSpareBytes - sPoolBytes) {
             gDrawPoolRefillMemory++;
             gDrawPoolRefillNs += gpu_now() - start;
             return;
@@ -804,6 +824,7 @@ void GsVk_AndroidTrimTransientMemory(void) {
             sSpareDep[sSpareCount] = NULL;
         }
     }
+    sTargetSpareBytes = 0;
     if (sTexUploadXfer != NULL) {
         SDL_ReleaseGPUTransferBuffer(sDev, sTexUploadXfer);
         sTexUploadXfer = NULL;
@@ -980,6 +1001,7 @@ static void scale_changed(void) {
         SDL_ReleaseGPUTexture(sDev, sSpareAux[sSpareCount]);
         SDL_ReleaseGPUTexture(sDev, sSpareDep[sSpareCount]);
     }
+    sTargetSpareBytes = 0;
     if (sAuxCopy != NULL) {
         SDL_ReleaseGPUTexture(sDev, sAuxCopy);
         sAuxCopy = NULL;
