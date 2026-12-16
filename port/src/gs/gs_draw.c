@@ -5404,6 +5404,23 @@ static uint32_t interp_prims(InterpPrim *out) {
 static struct { uint32_t kind, count, seen, tested, landed; uint8_t flat, isStatic; } sInterpKinds[INTERP_MAX_KINDS];
 static uint32_t sInterpKindCount;
 static uint32_t *sInterpPrevByKind;
+static uint32_t sInterpPrevByKindCapacity;
+
+/* Keep only the previous-picture index entries that this scene actually needs.
+   The interpolation primitive limit remains unchanged. */
+static int interp_bykind_reserve(uint32_t count) {
+    uint32_t *p;
+    if (count <= sInterpPrevByKindCapacity) {
+        return 1;
+    }
+    p = (uint32_t *)realloc(sInterpPrevByKind, (size_t)count * sizeof(uint32_t));
+    if (p == NULL) {
+        return 0;
+    }
+    sInterpPrevByKind = p;
+    sInterpPrevByKindCapacity = count;
+    return 1;
+}
 
 static int interp_bykind_cmp(const void *a, const void *b) {
     uint32_t x = sInterpPrevPrims[*(const uint32_t *)a].kind, y = sInterpPrevPrims[*(const uint32_t *)b].kind;
@@ -5498,8 +5515,8 @@ static void interp_static_kinds(void) {
     if (sInterpPrevPrimCount == 0) {
         return;
     }
-    if (sInterpPrevByKind == NULL) {
-        sInterpPrevByKind = malloc(INTERP_MAX_PRIMS * sizeof(uint32_t));
+    if (!interp_bykind_reserve(sInterpPrevPrimCount)) {
+        return; /* This classification is optional; the normal interpolation path remains available. */
     }
     for (i = 0; i < sInterpPrevPrimCount; i++) {
         sInterpPrevByKind[i] = i;
