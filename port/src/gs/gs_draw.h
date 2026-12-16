@@ -152,6 +152,7 @@ extern uint64_t gGpuTexNs, gGpuPipeNs, gGpuEndNs;
 typedef struct GsBackend {
     const char *name;                     /* "vulkan", "opengl" */
     int (*init)(void);                    /* window + device + fixed pipelines + white texture; 0 = failed */
+    void (*destroy)(void);                /* release resources after a failed/aborted init, on the owning thread */
     void (*frameEnd)(void);               /* events, uploads, replay the list, present, UI, screenshots */
     void (*scaleChanged)(void);           /* gsScale just changed: wait idle, drop and rebuild what is sized */
     GsTex (*whiteTex)(void);              /* the 1x1 white texture made in init */
