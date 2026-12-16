@@ -760,19 +760,21 @@ void TexPack_Release(int id) {
 /* Update the advisory decoded-image cache budget. BT3_PACK_MB remains an
    explicit override; callers apply runtime changes only at a renderer-safe point. */
 void TexPack_SetBudget(size_t budget) {
+    SDL_Mutex *lock = sLock;
     if (budget == 0) {
         return;
     }
+    if (lock != NULL) {
+        SDL_LockMutex(lock);
+    }
     sRuntimeBudget = budget;
     sRuntimeBudgetValid = 1;
-    if (sLock == NULL || sSync < 0) {
-        return;
+    if (lock != NULL) {
+        if (sSync >= 0 && !sBudgetExplicit) {
+            sBudget = budget;
+        }
+        SDL_UnlockMutex(lock);
     }
-    SDL_LockMutex(sLock);
-    if (!sBudgetExplicit) {
-        sBudget = budget;
-    }
-    SDL_UnlockMutex(sLock);
 }
 
 /* Called only after the render backend has reached frameEnd. Entries pinned by a
