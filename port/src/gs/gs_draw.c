@@ -765,6 +765,24 @@ static int gs_draws_reserve(uint32_t needed) {
     return 1;
 }
 
+/* Shrink only at the renderer-thread memory-pressure safe point. Keep the
+   normal mobile starting capacities and never discard elements still in use. */
+static void *gs_store_shrink(void *store, uint32_t *capacity, uint32_t needed,
+                             uint32_t minimum, size_t elementSize) {
+    uint32_t target = minimum;
+    void *p;
+    if (store == NULL || *capacity <= minimum || needed > *capacity) return store;
+    while (target < needed) {
+        if (target > UINT32_MAX / 2u) return store;
+        target *= 2u;
+    }
+    if (target >= *capacity || (size_t)target > SIZE_MAX / elementSize) return store;
+    p = realloc(store, (size_t)target * elementSize);
+    if (p == NULL) return store;
+    *capacity = target;
+    return p;
+}
+
 GsTarget gsTargets[MAX_TARGETS];
 int gsTargetCount;
 int gsTexCount;
@@ -6758,6 +6776,30 @@ void GsGpu_AndroidTrimTransientMemory(void) {
         extern void GsVk_AndroidTrimTransientMemory(void);
         GsVk_AndroidTrimTransientMemory();
     }
+}
+
+/* Called only by the renderer thread's Android trim job, after the backend
+   has waited for GPU idle and GsGpu_InterpRun has completed the kept list. */
+static void gs_frame_stores_trim(void) {
+    if (!Gs_OnRenderThread() || sInterpNext != 0 ||
+        gsVertCount != 0 || gsVuVertCount != 0 || gsVuIdxCount != 0 ||
+        gsVuUniCount != 0 || gsDrawCount != 0 ||
+        (sInterpBlendVerts != NULL && gsVerts == sInterpBlendVerts) ||
+        (sGsVuUniStore != NULL && gsVuUni != sGsVuUniStore)) {
+        return;
+    }
+
+    gsVerts = (Vtx *)gs_store_shrink(gsVerts, &sGsVertsCapacity, gsVertCount,
+                                     GS_VERTS_INITIAL, sizeof(Vtx));
+    gsVuVerts = (float *)gs_store_shrink(gsVuVerts, &sGsVuVertsCapacity, gsVuVertCount,
+                                         GS_VU_VERTS_INITIAL, 12u * sizeof(float));
+    gsVuIdx = (uint32_t *)gs_store_shrink(gsVuIdx, &sGsVuIdxCapacity, gsVuIdxCount,
+                                          GS_VU_IDX_INITIAL, sizeof(uint32_t));
+    gsVuUni = (Vu0Uniform *)gs_store_shrink(gsVuUni, &sGsVuUniCapacity, gsVuUniCount,
+                                            GS_VU_UNIFORMS_INITIAL, sizeof(Vu0Uniform));
+    sGsVuUniStore = gsVuUni;
+    gsDraws = (GsDraw *)gs_store_shrink(gsDraws, &sGsDrawsCapacity, gsDrawCount,
+                                        GS_DRAWS_INITIAL, sizeof(GsDraw));
 }
 
 int GsGpu_BackendIsGl(void) {
