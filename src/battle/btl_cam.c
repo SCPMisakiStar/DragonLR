@@ -319,6 +319,12 @@ void BtlCam_InitViews(void) {
     View_InitLayout(&gBtlCam->layouts[0], VIEW_LAYOUT_FULL);
     View_InitLayout(&gBtlCam->layouts[1], VIEW_LAYOUT_LEFT);
     View_InitLayout(&gBtlCam->layouts[2], VIEW_LAYOUT_RIGHT);
+#ifdef PORT
+    {
+        s32 leftSide = Mods_SplitScreenLeftSide();
+        if (leftSide >= 0 && leftSide <= 1) sPortSplitLeftSide = leftSide;
+    }
+#endif
     if (Battle_IsSplitScreen()) {
 #ifdef PORT
         s32 leftSide = sPortSplitLeftSide;
