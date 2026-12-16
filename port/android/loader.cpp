@@ -286,10 +286,49 @@ std::string activity_extra(const char *name) {
 }
 
 bool copy_asset(const char *name, const std::string &to) {
-    size_t n = 0;
-    void *p = SDL_LoadFile(name, &n); // (a plain name: found in the app's assets)
-    bool ok = p != NULL && SDL_SaveFile(to.c_str(), p, n);
-    SDL_free(p);
+    SDL_IOStream *src = SDL_IOFromFile(name, "rb"); // (a plain name: found in the app's assets)
+    if (src == NULL) {
+        return false;
+    }
+
+    SDL_IOStream *dst = SDL_IOFromFile(to.c_str(), "wb");
+    if (dst == NULL) {
+        SDL_CloseIO(src);
+        return false;
+    }
+
+    // Keep only a small fixed buffer in memory instead of loading the entire
+    // asset before writing it to the app's data directory.
+    unsigned char buffer[16 * 1024];
+    bool ok = true;
+    for (;;) {
+        size_t n = SDL_ReadIO(src, buffer, sizeof(buffer));
+        size_t written = 0;
+        while (written < n) {
+            size_t part = SDL_WriteIO(dst, buffer + written, n - written);
+            if (part == 0) {
+                ok = false;
+                break;
+            }
+            written += part;
+        }
+        if (!ok) {
+            break;
+        }
+        if (n < sizeof(buffer)) {
+            if (SDL_GetIOStatus(src) == SDL_IO_STATUS_ERROR) {
+                ok = false;
+            }
+            break;
+        }
+    }
+
+    if (!SDL_CloseIO(src)) {
+        ok = false;
+    }
+    if (!SDL_CloseIO(dst)) {
+        ok = false;
+    }
     return ok;
 }
 
