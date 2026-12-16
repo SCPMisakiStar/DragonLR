@@ -8,6 +8,7 @@ typedef struct TexPackDebugCandidate {
     uint32_t tbp, tbw, psm, tw, th, tcc, cbp, cpsm;
     uint32_t bits, usedLow, usedHigh, maxAlpha;
     uint64_t textureHash, paletteHash, fullPaletteHash;
+    uint32_t sampledBytes, nonZeroBytes, sampleFirst16[4];
 } TexPackDebugCandidate;
 
 typedef struct TexPackDebugInfo {
