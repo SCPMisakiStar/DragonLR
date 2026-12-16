@@ -3430,7 +3430,7 @@ static void stage_hd_debug_draw(void) {
             if (d.vramScanPaletteStatus == 2) ImGui::TextColored(ImVec4(0.2f, 1.0f, 0.4f, 1.0f), "PALETA ENCONTRADA EN CBP=%04X", d.vramScanCbp);
             else ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.2f, 1.0f), "TEXTURA ENCONTRADA, PERO NO SE LOCALIZO SU PALETA");
         }
-        else if (d.vramScanStatus == 3) ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f), "TEXTURA ESPERADA NO ESTA EN VRAM (TBP alineados a pagina)");
+        else if (d.vramScanStatus == 3) ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f), "TEXTURA NO ENCONTRADA EN NINGUN TBP (bloques de 256 bytes)");
         else ImGui::Text("BUSQUEDA GLOBAL VRAM: PENDIENTE");
         ImGui::Separator();
         ImGui::TextColored(ImVec4(0.35f, 0.78f, 1.0f, 1.0f), "DIRECCIONES Y DATOS DE CADA CANDIDATA");
