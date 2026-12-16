@@ -1487,11 +1487,18 @@ static void gs_shutdown(void) {
     int i;
     if (sThreaded) {
         render_stop();
-    } else if (sGpu) {
+    } else {
         extern void GsGpu_Quit(void);
         GsGpu_Quit();
     }
     sGpu = 0;
+
+    /* The render backend and all upload pins are gone; the pack reader can now
+       be stopped and its index, paths and decoded CPU images safely released. */
+    {
+        extern void TexPack_Quit(void);
+        TexPack_Quit();
+    }
 
     pthread_mutex_lock(&sFrozenLock);
     free(sFrozen);
