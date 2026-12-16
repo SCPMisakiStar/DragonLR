@@ -250,9 +250,10 @@ __attribute__((visibility("default"))) int Port_AndroidMain(int argc, char **arg
     pthread_attr_t attr;
     pthread_t th;
     void *stack;
+    int createResult;
 
     if ((PORT_WINDOW & 0xFFFFFFFFu) != 0) {
-        fprintf(stderr, "bt3: the library was not loaded at the address it needs (window at %p)\n", (void *)PORT_WINDOW);
+        fprintf(stderr, "bt3: the library was not loaded at the address it needs (window at %p)\\n", (void *)PORT_WINDOW);
         return 4;
     }
     for (f = __start_bt3_fix; f < __stop_bt3_fix; f++) {
@@ -262,13 +263,20 @@ __attribute__((visibility("default"))) int Port_AndroidMain(int argc, char **arg
     sArgc = argc;
     sArgv = argv;
     stack = map_at(STACK_BASE, STACK_SIZE);
-    if (stack == NULL || pthread_attr_init(&attr) != 0 || pthread_attr_setstack(&attr, stack, STACK_SIZE) != 0) {
-        fprintf(stderr, "bt3: no room for the game's stack\n");
+    if (stack == NULL || pthread_attr_init(&attr) != 0) {
+        fprintf(stderr, "bt3: no room for the game's stack\\n");
+        return 2;
+    }
+    if (pthread_attr_setstack(&attr, stack, STACK_SIZE) != 0) {
+        pthread_attr_destroy(&attr);
+        fprintf(stderr, "bt3: no room for the game's stack\\n");
         return 2;
     }
     gPortStage = "the game is running (on its stack in the window)";
-    if (pthread_create(&th, &attr, game_thread, NULL) != 0) {
-        fprintf(stderr, "bt3: cannot start the game thread\n");
+    createResult = pthread_create(&th, &attr, game_thread, NULL);
+    pthread_attr_destroy(&attr);
+    if (createResult != 0) {
+        fprintf(stderr, "bt3: cannot start the game thread\\n");
         return 2;
     }
     pthread_join(th, NULL);
