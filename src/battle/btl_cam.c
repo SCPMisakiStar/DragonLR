@@ -396,12 +396,11 @@ f32 Port_CamCull(void) {
     return zoom > 0 && zoom < 1000 ? 1000.0f / (f32)zoom : 1.0f;
 }
 
-/* A pose the script mods gave (view->pos) kept out of the stage: traced from what the fighter's camera looks at
-   (the fighter) to it, as the game traces its own camera (btl_char_cam_modes.c), and a hit stops it a clearance
-   (4: a fifth of a fighter) before the stage: on the surface its face filled the picture. Held (hysteresis): a
-   nearer limit is taken at once (eased), a farther one only after the way has been clear for 15 frames, then eased
-   out; the game's camera sways, and a limit that came and went with it made the view wobble. The trace only reads
-   the stage; the collision's query mode it sets (which the game's effect queries also use) is put back. */
+/* Traces the script's camera pose from the fighter's target to the stage. The result is also reported to Lua so
+   a camera mod can choose another viewing side when an obstacle is too close. When apply is true, a hit stops the
+   camera a clearance (4: a fifth of a fighter) before the stage; the held limit eases in and only eases out after
+   15 clear frames, avoiding wobble from the game's camera sway. The trace restores the collision query mode used
+   by effects. With apply false it only measures the obstruction and leaves the camera pose untouched. */
 static void BtlCam_PortCollide(BtlCamView *view, s32 objId, s32 apply) {
     extern void PortMods_CamObstacleSet(s32 side, f32 fraction);
     extern void *BtlChar_FindByObjId(s32 objId);
