@@ -36,7 +36,7 @@ end
 
 return {
     name = "Cámara 2D",
-    version = "1.4",
+    version = "1.5",
     author = "",
     description = "Cámara lateral 2D: encuadra a ambos luchadores en una vista compartida y divide la pantalla "
         .. "automáticamente cuando se alejan; cada mitad sigue a su jugador. Los controles siguen yendo según la "
@@ -66,6 +66,8 @@ return {
           tip = "Por si en tu pantalla los lados salen al revés." },
         { id = "collide", label = "Evitar el escenario", type = "toggle", default = false,
           tip = "Mantiene la cámara fuera de las paredes y relieves, pero puede acercarla y dejar a un luchador fuera de la imagen." },
+        { id = "cinematic_2d", label = "Mantener cámara 2D en eventos cinemáticos", type = "toggle", default = true,
+          tip = "Activado: mantiene la cámara lateral 2D durante técnicas, transformaciones y cámaras guionadas. Desactivado: esos eventos usan la cámara original del juego. Los agarres siguen manteniendo la cámara 2D." },
     },
 
     on_frame = function(game)
@@ -113,17 +115,17 @@ return {
     on_camera = function(cam, game)
         if game.battle == false then reset_all() end
         local c = sides[cam.side]
-        -- El juego solicita cámaras especiales durante los agarres y lanzamientos.
-        -- action_id ya distingue la secuencia completa: 0xB4..0xBC (agarre/lanzamiento)
-        -- y 0xBE..0xBF (llevar al rival). Solo anulamos esos cortes; los de técnicas,
-        -- transformaciones y cámaras guionadas siguen usando la cámara original.
+        -- El juego solicita cámaras especiales durante agarres, técnicas, transformaciones
+        -- y otros eventos guionados. Los agarres siempre mantienen la cámara 2D; los demás
+        -- cortes dependen del ajuste cinematic_2d.
         local fighters = game.fighters
         local function is_grab_action(f)
             local id = f and f.action_id or -1
             return id >= 0xB4 and id <= 0xBC or id == 0xBE or id == 0xBF
         end
         local grab_active = is_grab_action(fighters and fighters[1]) or is_grab_action(fighters and fighters[2])
-        if cam.cut and not grab_active then
+        local keep_cinematic_2d = bt3.setting("cinematic_2d")
+        if cam.cut and not grab_active and not keep_cinematic_2d then
             c.have = false
             return
         end
