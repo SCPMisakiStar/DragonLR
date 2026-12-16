@@ -4151,6 +4151,7 @@ int GsGpu_Init(void) {
     if (!sb->init()) {
         /* Roll back partial backend state before another renderer tries to create the shared window. */
         GsBackend *other = sb == &sVulkanBackend ? &sGlBackend : &sVulkanBackend;
+        Ui_Quit();
         sb->destroy();
         sBackend = NULL;
         if (api != NULL) {
@@ -4163,6 +4164,7 @@ int GsGpu_Init(void) {
         sBackend = sb;
         usedFallback = 1;
         if (!sb->init()) {
+            Ui_Quit();
             sb->destroy();
             sBackend = NULL;
             gs_gpu_recording_stores_destroy();
@@ -4203,6 +4205,18 @@ int GsGpu_Init(void) {
     gPortStagePercent = Port_Setting("stage_sounds", gPortSePercent);
     TexPack_Init();
     return 1;
+}
+
+/* Idempotent backend shutdown. The caller must already be on the thread that owns
+   the SDL GPU device or current OpenGL context (gs_core.c enforces this). */
+void GsGpu_Quit(void) {
+    GsBackend *backend = sBackend;
+    if (backend != NULL) {
+        Ui_Quit();
+        sBackend = NULL;
+        backend->destroy();
+    }
+    gs_gpu_recording_stores_destroy();
 }
 
 /* ---------------------------------------------------------------------------------- in-between pictures
