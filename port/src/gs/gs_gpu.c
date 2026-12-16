@@ -4145,6 +4145,9 @@ static void vk_destroy(void) {
     sPresentCmd = NULL;
     sPresentBusy = sPresentQuit = 0;
 
+    /* The UI renderer owns GPU objects too; shut it down only after queued work is idle. */
+    Ui_Quit();
+
     for (i = 0; i < sPendingCount; i++) {
         if (sPending[i].owns) free(sPending[i].px);
         sPending[i].px = NULL;
