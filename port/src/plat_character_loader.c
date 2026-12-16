@@ -52,7 +52,9 @@ int PortCharacterLoader_Load(uint32_t runtime_id, PortCharacterResource role,
         return 0;
     }
 
-    buffer = calloc(1, transfer_size);
+    /* The file read overwrites the payload completely. Allocate without clearing it,
+       then zero only the sector-alignment tail required by the native resource contract. */
+    buffer = malloc(transfer_size);
     if (buffer == NULL) {
         fclose(fp);
         return 0;
@@ -66,6 +68,9 @@ int PortCharacterLoader_Load(uint32_t runtime_id, PortCharacterResource role,
     if (fclose(fp) != 0) {
         free(buffer);
         return 0;
+    }
+    if (transfer_size > file_size) {
+        memset((unsigned char *)buffer + file_size, 0, transfer_size - file_size);
     }
 
     out->runtime_id = runtime_id;
