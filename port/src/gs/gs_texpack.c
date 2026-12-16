@@ -31,7 +31,7 @@
 #include "../../third_party/xxhash/xxhash.h"
 #include "gs_internal.h"
 #include "gs_texpack.h"
-#include "plat_stages.h"
+#include "../../include/plat_stages.h"
 
 typedef struct Entry {
     uint64_t tex, clut;
