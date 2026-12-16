@@ -1436,6 +1436,7 @@ static void environment_ground_ripples_append(void) {
             !gs_draws_reserve((uint32_t)drawsNeeded)) {
             gsVuVertCount=baseVerts; gsVuIdxCount=baseIndices; return;
         }
+        camera = &gsVuUni[views[i].uniform]; /* the reserve above may have moved the uniform store */
         u=*camera;
         {
             uint32_t first=gsVuIdxCount;
@@ -2438,9 +2439,10 @@ static int pipeline_get(int ctx, int topo, int vu, int shadow);
 static void depth_clut(int ctx) {
     uint64_t sc = gGs.scissor[ctx];
     uint32_t wm = (uint32_t)(gGs.frame[ctx] >> 32);
-    GsDraw d, *last = gsDrawCount ? &gsDraws[gsDrawCount - 1] : NULL;
+    GsDraw d, *last;
 
     if (!gs_draws_reserve(gsDrawCount + 1u)) return;
+    last = gsDrawCount ? &gsDraws[gsDrawCount - 1] : NULL;
     memset(&d, 0, sizeof(d));
     d.native = 3;
     d.src = gsDepthByteIsFog ? 0 : 1;
