@@ -129,7 +129,7 @@ unsigned gDrawPoolCreateKind;
    Spread first-use texture creation across frames; a skipped texture is not cached and is retried next frame. */
 static int mobile_texture_create_budget(uint32_t w, uint32_t h, int format, int levels, unsigned kind) {
 #ifdef BT3_ANDROID
-    static unsigned frame = ~0u, made;
+    static unsigned frame = ~0u, made, deferred;
     static uint64_t used;
     static unsigned limitCount, limitMB;
     uint64_t bytes = 0;
@@ -141,6 +141,7 @@ static int mobile_texture_create_budget(uint32_t w, uint32_t h, int format, int 
         const char *mbEnv = getenv("BT3_TEX_CREATE_FRAME_MB");
         frame = gGsFrame;
         made = 0;
+        deferred = 0;
         used = 0;
         if (limitCount == 0) {
             int n = countEnv != NULL ? atoi(countEnv) : 32;
@@ -166,6 +167,11 @@ static int mobile_texture_create_budget(uint32_t w, uint32_t h, int format, int 
         lh = lh > 1 ? lh / 2 : 1;
     }
     if (made != 0 && (made >= limitCount || used + bytes > (uint64_t)limitMB * 1024 * 1024)) {
+        deferred++;
+        if (deferred == 1) {
+            fprintf(stderr, "mobile-texture-budget: frame %u; limit %u textures/%u MiB, deferring remaining first-use allocations\\n",
+                    gGsFrame, limitCount, limitMB);
+        }
         return 0;
     }
     made++;
@@ -176,13 +182,17 @@ static int mobile_texture_create_budget(uint32_t w, uint32_t h, int format, int 
     return 1;
 }
 
-static GsTex backend_tex_create(uint32_t w, uint32_t h, int format, int levels, unsigned kind) {
+static GsTex backend_tex_create_raw(uint32_t w, uint32_t h, int format, int levels, unsigned kind) {
     GsTex tex;
-    if (!mobile_texture_create_budget(w, h, format, levels, kind)) return 0;
     gDrawPoolCreateKind = kind;
     tex = sBackend->texCreate(w, h, format, levels);
     gDrawPoolCreateKind = 0;
     return tex;
+}
+
+static GsTex backend_tex_create(uint32_t w, uint32_t h, int format, int levels, unsigned kind) {
+    if (!mobile_texture_create_budget(w, h, format, levels, kind)) return 0;
+    return backend_tex_create_raw(w, h, format, levels, kind);
 }
 
 /* Camera-relative weather billboards. Their vertices are reconstructed through the inverse
