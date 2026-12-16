@@ -1888,16 +1888,16 @@ static void pass_merge(void) {
         uint8_t *d2;
         if (g == NULL) { return; }
         tmp = g;
+        sPassMergeTmp = tmp;
         r2 = (signed char *)realloc(rd, gsDrawCount);
         if (r2 == NULL) { return; }
         rd = r2;
+        sPassMergeReads = rd;
         d2 = (uint8_t *)realloc(done, gsDrawCount);
         if (d2 == NULL) { return; }
         done = d2;
-        cap = gsDrawCount;
-        sPassMergeTmp = tmp;
-        sPassMergeReads = rd;
         sPassMergeDone = done;
+        cap = gsDrawCount;
         sPassMergeCapacity = cap;
     }
     while (i < gsDrawCount) {
