@@ -270,7 +270,7 @@ void TexPack_Init(void) {
         }
         sBucket[h] = i + 1;
     }
-    fprintf(stderr, "bt3: texture pack: %u replacement textures in %s (%u more with a name already seen)\\n", sCount - dup, root, dup);
+    fprintf(stderr, "bt3: texture pack: %u replacement textures in %s (%u more with a name already seen)\n", sCount - dup, root, dup);
 }
 
 int TexPack_Count(void) {
@@ -380,7 +380,7 @@ int TexPack_Lookup(uint32_t tbp, uint32_t tbw, uint32_t psm, uint32_t tw, uint32
             }
         }
         if (getenv("BT3_TEX_LOG") != NULL) { /* which textures a pack has and which it has not, by the name it would need */
-            fprintf(stderr, "texpack: %s %ux%u %u-bit %llx-%llx-%08x%s%s\\n", id >= 0 ? "found  " : "missing", tw, th, psm == 0x13 ? 8u : 4u,
+            fprintf(stderr, "texpack: %s %ux%u %u-bit %llx-%llx-%08x%s%s\n", id >= 0 ? "found  " : "missing", tw, th, psm == 0x13 ? 8u : 4u,
                     (unsigned long long)tex, (unsigned long long)XXH3_64bits(&clut[lo], (hi - lo + 1) * 4), bits, id >= 0 ? " " : "",
                     id >= 0 ? sEntries[id].path : "");
         }
