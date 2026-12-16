@@ -3,14 +3,32 @@
 #include <stddef.h>
 #include <string.h>
 
+#if defined(BT3_ANDROID)
+#include <pthread.h>
+static pthread_mutex_t sPortDeviceInfoLock = PTHREAD_MUTEX_INITIALIZER;
+#endif
+
 static PortDeviceInfo sPortDeviceInfo;
 static int sPortDeviceInfoReady;
 
 int Port_DeviceInfoGet(PortDeviceInfo *out_info) {
-    if (out_info == NULL || !sPortDeviceInfoReady) {
+    if (out_info == NULL) {
+        return 0;
+    }
+
+#if defined(BT3_ANDROID)
+    pthread_mutex_lock(&sPortDeviceInfoLock);
+#endif
+    if (!sPortDeviceInfoReady) {
+#if defined(BT3_ANDROID)
+        pthread_mutex_unlock(&sPortDeviceInfoLock);
+#endif
         return 0;
     }
     *out_info = sPortDeviceInfo;
+#if defined(BT3_ANDROID)
+    pthread_mutex_unlock(&sPortDeviceInfoLock);
+#endif
     return 1;
 }
 
@@ -57,8 +75,8 @@ int Port_MemoryBudgetGet(const PortDeviceInfo *info, PortMemoryBudget *out_budge
     /*
      * Keep the advisory pool small relative to both currently available and
      * physical memory. This is not an OS guarantee; callers must still handle
-     * allocation failure and refresh the device snapshot before later policy
-     * decisions. The fixed ceiling prevents high-RAM phones from inflating it.
+     * allocation failure. The fixed ceiling prevents high-RAM phones from
+     * inflating it.
      */
     availableLimit = available / 8u;
     totalLimit = info->total_system_memory_bytes / 32u;
@@ -87,15 +105,28 @@ void Port_AndroidSetDeviceInfo(const PortDeviceInfo *info) {
         return;
     }
 
-    /*
-     * The loader calls this once, before entering Port_AndroidMain.
-     * Engine worker threads are created only after that call, so the
-     * immutable snapshot is safely published through thread creation.
-     */
+    pthread_mutex_lock(&sPortDeviceInfoLock);
     memcpy(&sPortDeviceInfo, info,
             info->struct_size < sizeof(sPortDeviceInfo) ? info->struct_size : sizeof(sPortDeviceInfo));
     sPortDeviceInfo.version = PORT_DEVICE_INFO_VERSION;
     sPortDeviceInfo.struct_size = sizeof(sPortDeviceInfo);
+    if (sPortDeviceInfo.total_system_memory_bytes != 0 &&
+            sPortDeviceInfo.available_system_memory_bytes > sPortDeviceInfo.total_system_memory_bytes) {
+        sPortDeviceInfo.available_system_memory_bytes = sPortDeviceInfo.total_system_memory_bytes;
+    }
     sPortDeviceInfoReady = 1;
+    pthread_mutex_unlock(&sPortDeviceInfoLock);
+}
+
+void Port_AndroidUpdateAvailableMemory(uint64_t available_bytes) {
+    pthread_mutex_lock(&sPortDeviceInfoLock);
+    if (sPortDeviceInfoReady) {
+        if (sPortDeviceInfo.total_system_memory_bytes != 0 &&
+                available_bytes > sPortDeviceInfo.total_system_memory_bytes) {
+            available_bytes = sPortDeviceInfo.total_system_memory_bytes;
+        }
+        sPortDeviceInfo.available_system_memory_bytes = available_bytes;
+    }
+    pthread_mutex_unlock(&sPortDeviceInfoLock);
 }
 #endif
