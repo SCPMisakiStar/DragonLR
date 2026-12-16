@@ -1,6 +1,7 @@
 /* Texture packs (gs_texpack.c): replacement textures found by PCSX2's file names. */
 #ifndef PORT_GS_TEXPACK_H
 #define PORT_GS_TEXPACK_H
+#include <stdint.h>
 
 typedef struct TexPackDebugInfo {
     int stageId, stageStatus, lookupStatus, decodeStatus;
