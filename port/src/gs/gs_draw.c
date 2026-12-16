@@ -4103,7 +4103,8 @@ static void gs_gpu_recording_stores_destroy(void) {
     free(gsVuIdx); gsVuIdx = NULL; sGsVuIdxCapacity = 0;
     /* gsVuUni may temporarily point at the interpolation blend buffer.
        The original allocation is owned exclusively by sGsVuUniStore. */
-    free(sGsVuUniStore); sGsVuUniStore = NULL;
+    free(sGsVuUniStore != NULL ? sGsVuUniStore : gsVuUni);
+    sGsVuUniStore = NULL;
     gsVuUni = NULL; sGsVuUniCapacity = 0;
     free(gsDraws); gsDraws = NULL; sGsDrawsCapacity = 0;
     sInterpUniformCapacity = 0;
