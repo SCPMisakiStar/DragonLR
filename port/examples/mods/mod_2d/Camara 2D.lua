@@ -27,11 +27,11 @@ local sides = { {}, {} }
 -- Lo que las dos cámaras (la del lado 1 y la del lado 2) tienen que decidir IGUAL: de qué lado de la pantalla queda cada
 -- luchador. El juego construye las dos vistas y enseña la que tiene la prioridad (cambia según quién ataca); si cada una
 -- eligiera por su cuenta, J1 saldría a un lado en una y al otro en la otra.
-local shared = { yaw = nil }
+local shared = { yaw = nil, baseYaw = nil, avoid = 0 }
 
 local function reset_all()
     sides[1], sides[2] = {}, {}
-    shared.yaw = nil
+    shared.yaw, shared.baseYaw, shared.avoid = nil, nil, 0
 end
 
 return {
@@ -103,12 +103,21 @@ return {
         if sep > 1 then
             local base = atan2(-dz, dx) + flip
             if mode == 3 then base = base + pi end
-            if mode == 1 and shared.yaw then
-                if abs(wrap(base + pi - shared.yaw)) < abs(wrap(base - shared.yaw)) then base = base + pi end
+            if mode == 1 and shared.baseYaw then
+                if abs(wrap(base + pi - shared.baseYaw)) < abs(wrap(base - shared.baseYaw)) then base = base + pi end
             end
             base = wrap(base)
-            c.goalYaw = base
-            shared.yaw = base
+            -- Cambia al lado opuesto si la colisión obliga a acercar la cámara y los luchadores están cerca.
+            -- obstacle es el trazado del frame anterior: 1 = libre; cerca de 0 = obstáculo junto al personaje.
+            if sep < H * 2.4 and (cam.obstacle or 1) < 0.58 then
+                shared.avoid = 24
+            elseif shared.avoid > 0 then
+                shared.avoid = shared.avoid - 1
+            end
+            local goalYaw = wrap(base + (shared.avoid > 0 and pi or 0))
+            c.goalYaw = goalYaw
+            shared.baseYaw = base
+            shared.yaw = goalYaw
         end
         if not c.goalYaw then return end
         local yaw = c.goalYaw
