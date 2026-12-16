@@ -57,6 +57,7 @@ static uint32_t *sHeld, sHeldCount;          /* the entries in memory (state 2) 
 static size_t sHeldBytes, sBudget;
 static unsigned sTick;
 static int sSync = -1;
+static int sStopping;
 
 /* Keep replacement textures from consuming a disproportionate share of Android's unified memory. */
 static size_t default_budget(void) {
@@ -646,8 +647,12 @@ static int SDLCALL reader(void *unused) {
         TexPackImage img;
         int ok;
         SDL_LockMutex(sLock);
-        while (sHead == sTail) {
+        while (sHead == sTail && !sStopping) {
             SDL_WaitCondition(sWake, sLock);
+        }
+        if (sStopping) {
+            SDL_UnlockMutex(sLock);
+            break;
         }
         id = sQueue[sTail++ & (QUEUE - 1)];
         SDL_UnlockMutex(sLock);
@@ -769,4 +774,43 @@ void TexPack_TrimUnpinned(void) {
         sHeld[i] = sHeld[--sHeldCount];
     }
     SDL_UnlockMutex(sLock);
+}
+
+
+/* Stop the background reader before releasing entry paths and decoded images.
+   The caller has already stopped the renderer and released every upload pin. */
+void TexPack_Quit(void) {
+    uint32_t i;
+    if (sLock != NULL) {
+        SDL_LockMutex(sLock);
+        sStopping = 1;
+        if (sWake != NULL) SDL_SignalCondition(sWake);
+        SDL_UnlockMutex(sLock);
+    }
+    if (sReader != NULL) {
+        SDL_WaitThread(sReader, NULL);
+        sReader = NULL;
+    }
+    if (sLock != NULL) SDL_LockMutex(sLock);
+    for (i = 0; i < sCount; i++) {
+        image_free(&sEntries[i].img);
+        free(sEntries[i].path);
+        sEntries[i].path = NULL;
+        sEntries[i].held = 0;
+        sEntries[i].pins = 0;
+        sEntries[i].state = 0;
+    }
+    free(sEntries); sEntries = NULL;
+    free(sBucket); sBucket = NULL;
+    free(sHeld); sHeld = NULL;
+    sCount = sCap = sBuckets = sHeldCount = 0;
+    sHeldBytes = sBudget = 0;
+    sHead = sTail = sTick = 0;
+    if (sLock != NULL) SDL_UnlockMutex(sLock);
+    if (sWake != NULL) SDL_DestroyCondition(sWake);
+    if (sLock != NULL) SDL_DestroyMutex(sLock);
+    sWake = NULL;
+    sLock = NULL;
+    sSync = -1;
+    sStopping = 0;
 }
