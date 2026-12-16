@@ -22,6 +22,7 @@
 #include "ui.h"
 #include "gs_input_stick.h"
 #include "gs_input_physical.h"
+#include "gs_input_devices.h"
 
 int gPortOverlayOpen, gPortInputCapture, gPortChatTyping;
 extern int Port_Setting(const char *name, int def); /* plat_settings.c */
@@ -442,52 +443,20 @@ static void test_pad(void) {
     }
 }
 
-/* The connected controllers, in SDL's order (the order the settings window lists them in), kept open. */
-#define MAX_PADS 8
-static struct { SDL_JoystickID id; SDL_Gamepad *pad; } sOpen[MAX_PADS];
-static SDL_JoystickID sIds[MAX_PADS];
-static int sIdCount, sInit;
-
+/* SDL device ownership is isolated in gs_input_devices.c; player slots retain SDL's enumeration order. */
 static void pads_refresh(void) {
     static unsigned calls;
-    SDL_JoystickID *ids;
-    int n = 0, i, k;
+    int refresh = 0;
 
-    if (!sInit) {
-        SDL_InitSubSystem(SDL_INIT_GAMEPAD);
-        sInit = 1;
+    if (!PortDevices_Initialized()) {
+        PortDevices_Init();
         test_pad();
-    } else if (calls++ % 120 != 0) { /* look for plugged and unplugged controllers about once a second */
-        return;
+        refresh = 1;
+    } else {
+        refresh = calls++ % 120 == 0;
     }
-    ids = SDL_GetGamepads(&n);
-    sIdCount = 0;
-    for (i = 0; ids != NULL && i < n && sIdCount < MAX_PADS; i++) {
-        if (sTestPad != NULL && !SDL_IsJoystickVirtual(ids[i])) {
-            continue; /* (a test is never felt on a real controller) */
-        }
-        sIds[sIdCount++] = ids[i];
-    }
-    SDL_free(ids);
-    for (k = 0; k < MAX_PADS; k++) { /* close the ones that are gone */
-        for (i = 0; i < sIdCount && sIds[i] != sOpen[k].id; i++) {
-        }
-        if (sOpen[k].pad != NULL && i == sIdCount) {
-            SDL_CloseGamepad(sOpen[k].pad);
-            sOpen[k].pad = NULL;
-        }
-    }
-    for (i = 0; i < sIdCount; i++) { /* open the new ones */
-        for (k = 0; k < MAX_PADS && !(sOpen[k].pad != NULL && sOpen[k].id == sIds[i]); k++) {
-        }
-        if (k == MAX_PADS) {
-            for (k = 0; k < MAX_PADS && sOpen[k].pad != NULL; k++) {
-            }
-            if (k < MAX_PADS) {
-                sOpen[k].id = sIds[i];
-                sOpen[k].pad = SDL_OpenGamepad(sIds[i]);
-            }
-        }
+    if (refresh) {
+        PortDevices_Refresh(sTestPad != NULL);
     }
     if (calls < 400) {
         test_pad_axes();
@@ -495,16 +464,7 @@ static void pads_refresh(void) {
 }
 
 static SDL_Gamepad *pad_of(int player) {
-    int slot = sPadSlot[player], k;
-    if (slot < 0 || slot >= sIdCount) {
-        return NULL;
-    }
-    for (k = 0; k < MAX_PADS; k++) {
-        if (sOpen[k].pad != NULL && sOpen[k].id == sIds[slot]) {
-            return sOpen[k].pad;
-        }
-    }
-    return NULL;
+    return PortDevices_PadForSlot(sPadSlot[player]);
 }
 
 /* BT3_PAD="frame:button,frame:button,...": scripted presses for player 1, each held for 4 frames from that frame
@@ -762,9 +722,9 @@ static void rumble_send(int player, SDL_Gamepad *g, Uint16 low, Uint16 high, int
 
     if (sRumble[player].pad != g && sRumble[player].pad != NULL && (sRumble[player].low | sRumble[player].high) != 0) {
         int k; /* another controller became this player's: the old one, if it is still there, is stopped */
-        for (k = 0; k < MAX_PADS; k++) {
-            if (sOpen[k].pad == sRumble[player].pad) {
-                SDL_RumbleGamepad(sOpen[k].pad, 0, 0, 0);
+        for (k = 0; k < PORT_DEVICES_CAPACITY; k++) {
+            if (PortDevices_PadAt(k) == sRumble[player].pad) {
+                SDL_RumbleGamepad(PortDevices_PadAt(k), 0, 0, 0);
             }
         }
         sRumble[player].low = sRumble[player].high = 0;
@@ -823,9 +783,9 @@ static void rumble_send(int player, SDL_Gamepad *g, Uint16 low, Uint16 high, int
 
 static void rumble_stop(void) {
     int k;
-    for (k = 0; k < MAX_PADS; k++) {
-        if (sOpen[k].pad != NULL) {
-            SDL_RumbleGamepad(sOpen[k].pad, 0, 0, 0);
+    for (k = 0; k < PORT_DEVICES_CAPACITY; k++) {
+        if (PortDevices_PadAt(k) != NULL) {
+            SDL_RumbleGamepad(PortDevices_PadAt(k), 0, 0, 0);
         }
     }
 }
@@ -839,7 +799,7 @@ void Port_PadVibrate(int socket, int small, int large) {
     int player = socket, why = 0;
     unsigned low, high;
 
-    if (!sInit || gPortResim || socket < 0 || socket > 1) {
+    if (!PortDevices_Initialized() || gPortResim || socket < 0 || socket > 1) {
         return;
     }
     if (Port_NetActive()) {
@@ -957,17 +917,17 @@ int Port_PadRead(int socket, unsigned char *data) {
     pads_refresh();
     if (sSwallow) { /* the buttons that opened or closed the settings window are not the game's (START would pause) */
         int k, b, held = 0;
-        for (k = 0; k < MAX_PADS && sSwallow == 2; k++) { /* (2: whichever button it was) */
-            for (b = 0; sOpen[k].pad != NULL && b < SDL_GAMEPAD_BUTTON_COUNT; b++) {
-                if (SDL_GetGamepadButton(sOpen[k].pad, (SDL_GamepadButton)b)) {
+        for (k = 0; k < PORT_DEVICES_CAPACITY && sSwallow == 2; k++) { /* (2: whichever button it was) */
+            for (b = 0; PortDevices_PadAt(k) != NULL && b < SDL_GAMEPAD_BUTTON_COUNT; b++) {
+                if (SDL_GetGamepadButton(PortDevices_PadAt(k), (SDL_GamepadButton)b)) {
                     held = 2;
                 }
             }
         }
-        for (k = 0; k < MAX_PADS; k++) {
-            if (sOpen[k].pad != NULL &&
-                (SDL_GetGamepadButton(sOpen[k].pad, SDL_GAMEPAD_BUTTON_START) || SDL_GetGamepadButton(sOpen[k].pad, SDL_GAMEPAD_BUTTON_BACK) ||
-                 (sOverlayPad >= 0 && sOverlayPad < SDL_GAMEPAD_BUTTON_COUNT && SDL_GetGamepadButton(sOpen[k].pad, (SDL_GamepadButton)sOverlayPad)))) {
+        for (k = 0; k < PORT_DEVICES_CAPACITY; k++) {
+            if (PortDevices_PadAt(k) != NULL &&
+                (SDL_GetGamepadButton(PortDevices_PadAt(k), SDL_GAMEPAD_BUTTON_START) || SDL_GetGamepadButton(PortDevices_PadAt(k), SDL_GAMEPAD_BUTTON_BACK) ||
+                 (sOverlayPad >= 0 && sOverlayPad < SDL_GAMEPAD_BUTTON_COUNT && SDL_GetGamepadButton(PortDevices_PadAt(k), (SDL_GamepadButton)sOverlayPad)))) {
                 held = held != 0 ? held : 1;
             }
         }
