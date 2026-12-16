@@ -27,11 +27,11 @@ local sides = { {}, {} }
 -- Lo que las dos cámaras (la del lado 1 y la del lado 2) tienen que decidir IGUAL: de qué lado de la pantalla queda cada
 -- luchador. El juego construye las dos vistas y enseña la que tiene la prioridad (cambia según quién ataca); si cada una
 -- eligiera por su cuenta, J1 saldría a un lado en una y al otro en la otra.
-local shared = { yaw = nil, baseYaw = nil, avoid = false, splitYaw = nil }
+local shared = { yaw = nil, baseYaw = nil, avoid = false, splitYaw = nil, leftSide = 1 }
 
 local function reset_all()
     sides[1], sides[2] = {}, {}
-    shared.yaw, shared.baseYaw, shared.avoid, shared.splitYaw = nil, nil, false, nil
+    shared.yaw, shared.baseYaw, shared.avoid, shared.splitYaw, shared.leftSide = nil, nil, false, nil, 1
 end
 
 return {
@@ -89,7 +89,15 @@ return {
                     local rx, rz = cos(splitYaw), -sin(splitYaw)
                     local x1 = f1.pos.x * rx + f1.pos.z * rz
                     local x2 = f2.pos.x * rx + f2.pos.z * rz
-                    leftSide = x1 <= x2 and 1 or 2
+                    local margin = h * 0.12 -- pequeña histéresis para que no parpadeen las mitades al cruzarse
+                    if x2 - x1 > margin then
+                        leftSide = 1
+                    elseif x1 - x2 > margin then
+                        leftSide = 2
+                    else
+                        leftSide = shared.leftSide or 1
+                    end
+                    shared.leftSide = leftSide
                 end
             end
         end
