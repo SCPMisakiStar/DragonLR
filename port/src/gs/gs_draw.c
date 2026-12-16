@@ -5762,7 +5762,7 @@ static int interp_prims(InterpPrim **out, uint32_t *capacity, uint32_t *result) 
             k += tris * 3;
         }
     }
-    qsort(*out, count, sizeof(InterpPrim), interp_prim_cmp);
+    if (count > 1) qsort(*out, count, sizeof(InterpPrim), interp_prim_cmp);
     *result = count;
     return 1;
 }
