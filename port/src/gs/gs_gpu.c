@@ -387,8 +387,9 @@ static void copies_create(void) {
 static SDL_GPUTexture *sSpareCol[TARGET_SPARES], *sSpareAux[TARGET_SPARES], *sSpareDep[TARGET_SPARES];
 static int sSpareCount, sTargetPeak = -1, sSpareOn = -1;
 
-static void target_make(SDL_GPUTexture **col, SDL_GPUTexture **aux, SDL_GPUTexture **dep) {
+static int target_make(SDL_GPUTexture **col, SDL_GPUTexture **aux, SDL_GPUTexture **dep) {
     SDL_GPUTextureCreateInfo ci;
+    *col = *aux = *dep = NULL;
     SDL_zero(ci);
     ci.type = SDL_GPU_TEXTURETYPE_2D;
     ci.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
@@ -398,11 +399,23 @@ static void target_make(SDL_GPUTexture **col, SDL_GPUTexture **aux, SDL_GPUTextu
     ci.layer_count_or_depth = 1;
     ci.num_levels = 1;
     *col = SDL_CreateGPUTexture(sDev, &ci);
-    ci.format = SDL_GPU_TEXTUREFORMAT_R8_UNORM;
-    *aux = SDL_CreateGPUTexture(sDev, &ci);
-    ci.format = sDepthFormat;
-    ci.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER; /* the depth effects read it */
-    *dep = SDL_CreateGPUTexture(sDev, &ci);
+    if (*col != NULL) {
+        ci.format = SDL_GPU_TEXTUREFORMAT_R8_UNORM;
+        *aux = SDL_CreateGPUTexture(sDev, &ci);
+    }
+    if (*aux != NULL) {
+        ci.format = sDepthFormat;
+        ci.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER; /* the depth effects read it */
+        *dep = SDL_CreateGPUTexture(sDev, &ci);
+    }
+    if (*col == NULL || *aux == NULL || *dep == NULL) {
+        if (*col != NULL) SDL_ReleaseGPUTexture(sDev, *col);
+        if (*aux != NULL) SDL_ReleaseGPUTexture(sDev, *aux);
+        if (*dep != NULL) SDL_ReleaseGPUTexture(sDev, *dep);
+        *col = *aux = *dep = NULL;
+        return 0;
+    }
+    return 1;
 }
 
 static void target_ensure(int i) {
@@ -414,7 +427,7 @@ static void target_ensure(int i) {
         sTgAux[i] = sSpareAux[sSpareCount];
         sTgDep[i] = sSpareDep[sSpareCount];
     } else {
-        target_make(&sTgCol[i], &sTgAux[i], &sTgDep[i]);
+        (void)target_make(&sTgCol[i], &sTgAux[i], &sTgDep[i]);
     }
     if (sTargetPeak < 0) {
         sTargetPeak = Port_Setting("gpu_targets_peak", 0);
@@ -438,7 +451,9 @@ static void targets_refill(uint64_t drawn) {
     if (!sSpareOn || drawn > 6000000ull || sSpareCount == TARGET_SPARES || gsTargetCount + sSpareCount >= sTargetPeak) {
         return;
     }
-    target_make(&sSpareCol[sSpareCount], &sSpareAux[sSpareCount], &sSpareDep[sSpareCount]);
+    if (!target_make(&sSpareCol[sSpareCount], &sSpareAux[sSpareCount], &sSpareDep[sSpareCount])) {
+        return;
+    }
     sSpareCount++;
 }
 
@@ -573,11 +588,29 @@ static void pool_refill(uint64_t drawn) {
             sPool[n].want = target > POOL_MAX ? POOL_MAX : (int)target;
         }
     }
-    /* Do not spend CPU time preparing textures on a frame that already used its quiet-time allowance. */
+    /* Do not spend CPU time preparing or retiring textures on a frame that already used its quiet-time allowance. */
     if (drawn > 6000000ull) {
         gDrawPoolRefillBusy++;
         gDrawPoolRefillNs += gpu_now() - start;
         return;
+    }
+    /* Spare images have never been submitted to the GPU. Retire at most one excess image per quiet frame,
+       after demand has decayed, so cold sizes release memory without creating per-frame allocation churn. */
+    if (sPoolCount > 0) {
+        for (n = 0; n < sPoolCount; n++) {
+            int i = (int)((sPoolNext + (unsigned)n) % (unsigned)sPoolCount);
+            if (sPool[i].count > sPool[i].want) {
+                SDL_GPUTexture *texture = sPool[i].spare[--sPool[i].count];
+                sPool[i].spare[sPool[i].count] = NULL;
+                if (texture != NULL) {
+                    SDL_ReleaseGPUTexture(sDev, texture);
+                    sPoolBytes -= (uint64_t)sPool[i].w * sPool[i].h * 4u;
+                }
+                sPoolNext = ((unsigned)i + 1u) % (unsigned)sPoolCount;
+                gDrawPoolRefillNs += gpu_now() - start;
+                return;
+            }
+        }
     }
     until = gpu_now() + 1000000ull;
     /* Round-robin the sizes with unmet demand. A single SDL creation may overrun the budget, so do at most
