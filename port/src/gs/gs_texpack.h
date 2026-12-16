@@ -16,7 +16,6 @@ void TexPack_DebugInfo(TexPackDebugInfo *out);
 #ifdef __cplusplus
 }
 #endif
-#include <stdint.h>
 
 #define TEXPACK_MAX_LEVELS 14
 
