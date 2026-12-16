@@ -45,6 +45,7 @@ void PortMods_CamObstacleSet(int side, float fraction); /* stage trace result, f
 /* port/src/gs/mods.c (the scripts; all on the game's thread) */
 void Mods_Tick(void);                         /* on_frame and on_hud, once per shown blank */
 int Mods_WantCamera(void);                    /* some enabled mod has on_camera */
+int Mods_SplitScreenRequest(void);             /* requested split-screen mode from the last on_frame */
 void Mods_Camera(void);                       /* on_camera for the camera PortMods_CamGet gives */
 
 /* The picture drawn by the mods' on_hud, for the render thread (gs/mods_ui.cpp). Coordinates are in HUD units:
