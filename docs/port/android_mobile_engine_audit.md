@@ -465,3 +465,60 @@ A follow-up instrumentation change now samples `/proc/self/smaps_rollup` every 6
 This is intentionally less frequent than the existing `mobile-memory:` status sample because `smaps_rollup` walks the process mappings and can cost more. If the kernel does not expose the file, the record reports `available 0`; no failure is raised and normal logging continues.
 
 A companion capture procedure is documented in [android_mobile_engine_perfetto_guide.md](android_mobile_engine_perfetto_guide.md). It defines two more clean-process runs on the same build, a scheduler-focused Perfetto/System Trace, and memory observations after returning to menus. This is the remaining evidence gate before changing thread policy, resource pools, buffer capacities or renderer ownership.
+
+
+## 17. Three clean-process runtime runs (build 1301)
+
+Three additional independent Android process sessions were collected on the reference Infinix X692 using build `0.1.39.6-android.1301`:
+
+| Session | 3D pacing blocks | Mean block FPS | Median block FPS | P10–P90 | PSS at last sample |
+|---|---:|---:|---:|---:|---:|
+| `075112` | 77 | 21.42 | 20.5 | 18.5–25.6 | 205,721 KiB (about 201 MiB) |
+| `075556` | 43 | 21.30 | 19.3 | 17.0–26.8 | 226,101 KiB (about 221 MiB) |
+| `075902` | 55 | 21.17 | 20.2 | 19.2–24.2 | 211,763 KiB (about 207 MiB) |
+
+Across the 175 3D pacing blocks, the combined arithmetic mean is approximately **21.31 FPS**. The close per-session means (21.17–21.42 FPS) make the performance result repeatable across these process launches. The logs do not encode a machine-verifiable map identifier, so exact scene equivalence still depends on the test procedure.
+
+### 17.1 Render handoff and replay
+
+| Metric | Session 1 | Session 2 | Session 3 |
+|---|---:|---:|---:|
+| Render queue average across 60-list windows | 0.062 ms | 0.056 ms | 0.060 ms |
+| Replay elapsed average across windows | 30.78 ms | 26.39 ms | 27.98 ms |
+| Replay-window P90 | 45.09 ms | 47.70 ms | 43.84 ms |
+| Maximum replay-window maximum | 118.18 ms | 110.81 ms | 120.81 ms |
+| Game-thread blocking wait average | 24.00 ms | 25.23 ms | 24.06 ms |
+
+**Interpretation:** enqueue-to-render queue delay remains negligible, while replay elapsed and game-thread waits remain substantial. The next investigation should focus on work performed during list replay and its scheduling/driver interactions, not on increasing queue capacity. Replay elapsed is wall-clock time and can include driver blocking; it is not a pure CPU-on-core measurement or GPU execution time.
+
+### 17.2 DMA snapshot and texture workers
+
+- Snapshot copy/traversal average: 2.49–2.76 ms per 60-list window; maximum observed window: 6.66 ms.
+- Largest observed snapshot: approximately 7.61 MiB; no snapshot-buffer reallocations occurred in the sampled windows.
+- Three texture decode workers were configured. Most telemetry windows reported zero decode jobs; caller wait for workers remained very small when jobs did occur.
+
+This makes snapshot copying and texture decode less likely to be the dominant sustained cost in these sessions. The ownership-safe snapshot must remain in place until a replacement lifetime protocol is designed.
+
+### 17.3 PSS and resident memory
+
+PSS increased during every process session:
+
+| Session | First PSS sample | Last PSS sample | Increase |
+|---|---:|---:|---:|
+| `075112` | 126,895 KiB | 205,721 KiB | +78,826 KiB |
+| `075556` | 150,037 KiB | 226,101 KiB | +76,064 KiB |
+| `075902` | 125,886 KiB | 211,763 KiB | +85,877 KiB |
+
+The growth is predominantly reflected in the reported private clean+dirty total. RSS also rose during each session, reaching approximately 1.23–1.35 GiB, while the game's fixed heap and low-arena high-water counters remained stable. These measurements show a repeatable increase in the process working set, but **do not establish a memory leak**: texture/resource residency, allocator retention, mapped/shared memory and scene warm-up have not yet been separated. The `Pss_Anon`, `Pss_File` and `Pss_Shmem` subfields were reported as zero on all three runs; treat that breakdown as unavailable on this device/kernel rather than evidence that those categories consume no memory.
+
+Next memory test: capture PSS/RSS after leaving the demanding scene and remaining in the menu, then after returning to the same scene. Compare whether private PSS falls, plateaus or continues increasing across another clean process.
+
+### 17.4 Current conclusions and next evidence gate
+
+1. The sustained 3D result is approximately 21.3 FPS across three independent launches; this remains below the 30 FPS target.
+2. Render queue delay is not the limiting factor. Replay work and associated blocking remain the strongest software-side investigation target.
+3. Snapshot copies are measurable but bounded, with no reallocations in these runs. Do not remove the snapshot ownership boundary.
+4. Process PSS rises by roughly 76–86 MiB per session. This warrants memory attribution, not an immediate pool-size or allocator change.
+5. GPU timestamp queries remain unavailable. No actual GPU execution-time conclusion can be drawn from present, acquire, submit or replay wall-clock measurements.
+
+**Next required artifact:** one Perfetto/System Trace captured during the demanding scene, using the procedure in [android_mobile_engine_perfetto_guide.md](android_mobile_engine_perfetto_guide.md). It must include scheduler activity and CPU frequency/idle tracks so game, render, present and decoder threads can be classified as running, runnable or blocked. Until that trace and the post-scene memory samples are available, do not change thread count, queue policy, buffer capacities, texture-pool limits or renderer ownership based on these logs alone.
