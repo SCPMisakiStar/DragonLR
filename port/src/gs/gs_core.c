@@ -1478,6 +1478,37 @@ static void render_stop(void) {
     render_post(4, 0, 0);
     render_wait();
     pthread_join(sThread, NULL);
+    sThreaded = 0;
+}
+
+/* Release only CPU allocations owned by the GS core. The emulated VRAM itself,
+   GS registers and static lookup tables have static storage and are not freed. */
+static void gs_shutdown(void) {
+    int i;
+    if (sThreaded) {
+        render_stop();
+    } else if (sGpu) {
+        extern void GsGpu_Quit(void);
+        GsGpu_Quit();
+    }
+    sGpu = 0;
+
+    pthread_mutex_lock(&sFrozenLock);
+    free(sFrozen);
+    sFrozen = NULL;
+    sFrozenSize = sFrozenUsed = 0;
+    pthread_mutex_unlock(&sFrozenLock);
+
+    free(sKept.vram);
+    sKept.vram = NULL;
+    sKept.valid = 0;
+    for (i = 0; i < sTargetCount; i++) {
+        free(sTargets[i].z);
+        sTargets[i].z = NULL;
+        sTargets[i].drawn = 0;
+        sTargets[i].fbp = 0;
+    }
+    sTargetCount = 0;
 }
 
 /* For the pad read (plat_stub.c), when the game has time to spare: returns once the list handed over last has been
@@ -1638,17 +1669,18 @@ static int gs_on(void) {
                 render_post(1, 0, 0);
                 render_wait();
                 sGpu = sInitResult;
-                atexit(render_stop);
+                atexit(gs_shutdown);
                 if (sGpu && GsGpu_BackendIsGl()) {
                     fprintf(stderr, "bt3: render thread: the Vulkan renderer did not start; OpenGL on the thread (the game's own reads of the picture are left out)\n");
                 }
             } else {
                 sGpu = GsGpu_Init();
-                if (sGpu) {
-                    extern void GsGpu_Quit(void);
-                    atexit(GsGpu_Quit);
-                }
             }
+        }
+        if (on) {
+            /* Also covers the software GS, whose depth targets and saved VRAM
+               snapshot are CPU allocations even when no GPU backend is active. */
+            atexit(gs_shutdown);
         }
     }
     return on;
