@@ -1517,11 +1517,12 @@ local function draw_side(hud, side, right, f, an, now)
         return
     end
 
-    -- Equipo (Tag / 5VS5). Con la carga del relevo del juego: una bandeja propia bajo el marco, con su barra de relevo.
-    -- Sin ese dato (puerto sin actualizar): se tapa el panel del juego y se deja una ventana para su barra del Tag.
+    -- Equipo (Tag / 5VS5): sustituye por completo el panel vanilla por la bandeja metálica
+    -- y la barra conectada al medidor real de relevo del motor.
     local ownTray = f.switch_gauge ~= nil
     if bt3.setting("team") then
-        if ownTray then draw_team_tray(hud, V, side, right, f, now, false) else draw_team_cover(hud, right, f) end
+        hud.hide_game("team")
+        if ownTray then draw_team_tray(hud, V, side, right, f, now, false) end
     end
 
     -- de abajo arriba: fondo del personaje > retrato > marco metálico con todas sus piezas
@@ -1582,8 +1583,6 @@ return {
           tip = "Ataque, velocidad, defensa y ki (A, S, D, K) bajo la barra de vida, junto al emblema: flecha verde si suben, roja si bajan." },
         { id = "team", label = "Equipo (Tag / 5VS5)", type = "toggle", default = true,
           tip = "En los modos por equipos: una bandeja bajo el marco, como accesorio, con todos los miembros (cara y vida) y la barra de relevo propia. Tapa el panel del juego." },
-        { id = "team_tag", label = "Equipo: dejar ver la barra del Tag", type = "toggle", default = true,
-          tip = "Solo si el puerto no da la carga del relevo (switch_gauge): deja una ventana donde se ve la barra del Tag del juego. Con el puerto actualizado se usa la barra propia y este ajuste no hace nada." },
         { id = "team_x", label = "Equipo: ajuste horizontal", type = "slider", min = -30, max = 30, step = 1, default = 0,
           tip = "Mueve el panel de equipo: positivo, hacia el centro de la pantalla; negativo, hacia el borde." },
         { id = "team_y", label = "Equipo: ajuste vertical", type = "slider", min = -20, max = 20, step = 1, default = 0,
