@@ -3445,10 +3445,11 @@ static void stage_hd_debug_draw(void) {
         GsDebugTransfer transfers[GS_DEBUG_TRANSFER_COUNT];
         uint32_t transferCount = Gs_DebugTransfers(transfers, GS_DEBUG_TRANSFER_COUNT);
         ImGui::BeginChild("##hd_transfers", ImVec2(0, 210.0f), true, ImGuiWindowFlags_HorizontalScrollbar);
-        ImGui::Text("REGISTROS: %u (ultimos %u)", transferCount, GS_DEBUG_TRANSFER_COUNT);
+        ImGui::Text("REGISTROS: %u (ultimos %u; direcciones 0=HOST>VRAM, 1=VRAM>VRAM, 2=VRAM>HOST)", transferCount, GS_DEBUG_TRANSFER_COUNT);
         for (uint32_t ti = 0; ti < transferCount; ti++) {
             const GsDebugTransfer &r = transfers[ti];
-            ImGui::Text("F%u DBP=%04X DBW=%u PSM=%02X DEST=%u,%u %ux%u BYTES=%u", r.frame, r.dbp, r.dbw, r.dpsm, r.dx, r.dy, r.width, r.height, r.bytes);
+            const char *dir = r.direction == 0 ? "HOST>VRAM" : (r.direction == 1 ? "VRAM>VRAM" : "VRAM>HOST");
+            ImGui::Text("F%u %s DBP=%04X DBW=%u PSM=%02X DEST=%u,%u %ux%u BYTES=%u", r.frame, dir, r.dbp, r.dbw, r.dpsm, r.dx, r.dy, r.width, r.height, r.bytes);
             ImGui::Text("   SBP=%04X SBW=%u SPSM=%02X SRC=%u,%u", r.sbp, r.sbw, r.spsm, r.sx, r.sy);
         }
         if (transferCount == 0) ImGui::Text("No se registraron transferencias.");
