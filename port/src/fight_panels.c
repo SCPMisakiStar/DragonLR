@@ -90,6 +90,7 @@ extern int Battle_GetMode(void);
 extern int BtlInput_IsHeld(void GAME_PTR chr, unsigned mask);
 extern int BattleSide_IsCpu(int side); /* (a side's control word: 2 the computer; read only) */
 extern int Port_GameplayModern(void); /* plat_settings.c: optional modern gameplay mode */
+extern int Port_GameplayLinkedTransformations(void); /* plat_settings.c: linked SSJ4 routes */
 extern int Port_GameplayModernControls(void);
 extern int Port_GameplayClassicControls(void);
 extern int Port_ClassicTeamSelectorOpen(int pad);
@@ -267,8 +268,18 @@ static void read_transforms(FpSide *s, uint8_t GAME_PTR chr, int side) {
         t->present = 1;
         s->transformCount++;
         t->costume = costume;
-        /* Keep the native slot's portrait ID. The battle action may redirect the
-           transformation, but the panel must still show the base-form portrait. */
+        /* When linked transformations are enabled, show the actual SSJ4 destination
+           for the two native slots redirected by BtlAct_QueueTransform. Otherwise
+           retain the original base-form target shown by the game's slot table. */
+        if (Port_GameplayLinkedTransformations()) {
+            if (sourceChara == 0x06 && t->chara == 0x03) {
+                t->chara = 0x0A;
+                t->costume = 0;
+            } else if (sourceChara == 0x24 && t->chara == 0x22) {
+                t->chara = 0x26;
+                t->costume = 0;
+            }
+        }
         transform_portrait_path(side, i, t->chara, t->costume, t->path);
         t->cost = BtlAct_GetTransformCost(chr, i);
         t->sequence = BtlParam_GetSlotA0(chr, i);
