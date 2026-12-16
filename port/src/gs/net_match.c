@@ -1010,10 +1010,8 @@ static int SDLCALL queues_thread(void *arg) {
     return 0;
 }
 
-/* (Is there a newer release? That is gs/net_update.c's, the automatic update.) */
-
 /* ---- is this release new enough? asked when the online screen opens ---- */
-static SDL_AtomicInt sRelMin, sRelLatest, sRelBusy;
+static SDL_AtomicInt sRelMin, sRelBusy;
 
 static int SDLCALL hello_thread(void *arg) {
     char body[64], answer[256];
@@ -1023,8 +1021,6 @@ static int SDLCALL hello_thread(void *arg) {
     SDL_snprintf(body, sizeof(body), "{\"rel\":%d}", PORT_RELEASE);
     if (http_post("hello", body, answer, sizeof(answer)) && (p = SDL_strstr(answer, "\"min\":")) != NULL) {
         SDL_SetAtomicInt(&sRelMin, SDL_atoi(p + 6));
-        p = SDL_strstr(answer, "\"latest\":");
-        SDL_SetAtomicInt(&sRelLatest, p != NULL ? SDL_atoi(p + 9) : 0);
         clock_learn(answer); /* (a service that knows the build key says its time) */
     }
     SDL_SetAtomicInt(&sRelBusy, 0);
@@ -1045,11 +1041,9 @@ void Match_HelloAsk(void) {
     }
 }
 
-/* This release's number, and what the service last said: the oldest it lets in and the newest there is (0: not
-   said, or not asked yet). */
-int Match_Release(int *min, int *latest) {
+/* This release's number and the oldest one the service lets in (0: not known yet). */
+int Match_Release(int *min) {
     *min = SDL_GetAtomicInt(&sRelMin);
-    *latest = SDL_GetAtomicInt(&sRelLatest);
     return PORT_RELEASE;
 }
 
