@@ -2199,7 +2199,9 @@ void Mods_Camera(void) {
             lua_pop(L, 1);
             lua_getfield(L, r, "collide");
             if (lua_isboolean(L, -1)) {
-                cam.collide = lua_toboolean(L, -1);
+                int collide = lua_toboolean(L, -1);
+                if (cam.collide != collide) changed = 1;
+                cam.collide = collide;
             }
             lua_pop(L, 1);
         }
