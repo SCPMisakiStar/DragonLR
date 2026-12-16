@@ -24,9 +24,9 @@ PORT_HOST static int sArgc = 0, sResult = 0;
 PORT_HOST static char **sArgv = NULL;
 
 /* fn() with the stack pointer at `top` (gs/state.c: the copy back of a saved state). */
-__asm__(".text\\n.globl Port_CallOnStack\\n.hidden Port_CallOnStack\\n.p2align 2\\nPort_CallOnStack:\\n"
-        "    stp x29, x30, [sp, #-16]!\\n    mov x29, sp\\n    mov sp, x1\\n    blr x0\\n"
-        "    mov sp, x29\\n    ldp x29, x30, [sp], #16\\n    ret\\n");
+__asm__(".text\n.globl Port_CallOnStack\n.hidden Port_CallOnStack\n.p2align 2\nPort_CallOnStack:\n"
+        "    stp x29, x30, [sp, #-16]!\n    mov x29, sp\n    mov sp, x1\n    blr x0\n"
+        "    mov sp, x29\n    ldp x29, x30, [sp], #16\n    ret\n");
 
 static void *game_thread(void *arg) {
     (void)arg;
@@ -53,7 +53,7 @@ __attribute__((visibility("default"))) int Port_AndroidMain(int argc, char **arg
     int createResult;
 
     if ((PORT_WINDOW & 0xFFFFFFFFu) != 0) {
-        fprintf(stderr, "bt3: the library was not loaded at the address it needs (window at %p)\\n", (void *)PORT_WINDOW);
+        fprintf(stderr, "bt3: the library was not loaded at the address it needs (window at %p)\n", (void *)PORT_WINDOW);
         return 4;
     }
     for (f = __start_bt3_fix; f < __stop_bt3_fix; f++) {
@@ -64,19 +64,19 @@ __attribute__((visibility("default"))) int Port_AndroidMain(int argc, char **arg
     sArgv = argv;
     stack = Port_AndroidMapAt(STACK_BASE, STACK_SIZE);
     if (stack == NULL || pthread_attr_init(&attr) != 0) {
-        fprintf(stderr, "bt3: no room for the game's stack\\n");
+        fprintf(stderr, "bt3: no room for the game's stack\n");
         return 2;
     }
     if (pthread_attr_setstack(&attr, stack, STACK_SIZE) != 0) {
         pthread_attr_destroy(&attr);
-        fprintf(stderr, "bt3: no room for the game's stack\\n");
+        fprintf(stderr, "bt3: no room for the game's stack\n");
         return 2;
     }
     gPortStage = "the game is running (on its stack in the window)";
     createResult = pthread_create(&th, &attr, game_thread, NULL);
     pthread_attr_destroy(&attr);
     if (createResult != 0) {
-        fprintf(stderr, "bt3: cannot start the game thread\\n");
+        fprintf(stderr, "bt3: cannot start the game thread\n");
         return 2;
     }
     pthread_join(th, NULL);
