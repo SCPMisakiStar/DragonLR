@@ -2506,10 +2506,11 @@ static int draw_state(int ctx, int topo, int sprite, int vu, GsDraw *d, float *u
                ramp (GfxDepthFog_Draw), or a plain copy of the frame's alpha (GfxPost_CopyAlphaToDepth). */
             gsDepthByteIsFog = tpsm == 0x1B;
             if (tpsm != 0x1B) { /* the copy of the ids: taken now, read by the passes that follow */
-                GsDraw c, *last = gsDrawCount ? &gsDraws[gsDrawCount - 1] : NULL;
+                GsDraw c, *last;
                 memset(&c, 0, sizeof(c));
                 c.native = 4;
                 c.target = GsDraw_TargetGet(tbp / 32, 0);
+                last = gsDrawCount ? &gsDraws[gsDrawCount - 1] : NULL;
                 if (c.target >= 0 && !(last != NULL && last->native == 4) &&
                     gs_draws_reserve(gsDrawCount + 1u)) {
                     gsDraws[gsDrawCount++] = c;
