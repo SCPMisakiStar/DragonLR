@@ -3422,6 +3422,20 @@ static void stage_hd_debug_draw(void) {
         ImGui::Text("RUNTIME PALETTE HASH: %016llX", (unsigned long long)d.paletteHash);
         ImGui::Text("RUNTIME FULL PALETTE: %016llX", (unsigned long long)d.fullPaletteHash);
         ImGui::Text("BITS: %08X    |    INDICES USADOS: %u - %u", d.bits, d.usedLow, d.usedHigh);
+        ImGui::Text("CANDIDATAS 512x512 PSMT8: %u llamadas | %u direcciones unicas guardadas", d.candidateTotal, d.candidateStored);
+        ImGui::Separator();
+        ImGui::TextColored(ImVec4(0.35f, 0.78f, 1.0f, 1.0f), "DIRECCIONES Y DATOS DE CADA CANDIDATA");
+        ImGui::BeginChild("##hd_candidates", ImVec2(0, 250.0f), true, ImGuiWindowFlags_HorizontalScrollbar);
+        for (uint32_t ci = 0; ci < d.candidateStored; ci++) {
+            const TexPackDebugCandidate &c = d.candidates[ci];
+            ImGui::Text("CANDIDATA %u  TBP=%08X TBW=%u PSM=%X %ux%u TCC=%u", ci + 1, c.tbp, c.tbw, c.psm, c.tw, c.th, c.tcc);
+            ImGui::Text("  CBP=%08X CPSM=%X BITS=%08X ALPHA=%u INDICES=%u..%u", c.cbp, c.cpsm, c.bits, c.maxAlpha, c.usedLow, c.usedHigh);
+            ImGui::Text("  TEX=%016llX", (unsigned long long)c.textureHash);
+            ImGui::Text("  PAL=%016llX FULL=%016llX", (unsigned long long)c.paletteHash, (unsigned long long)c.fullPaletteHash);
+            ImGui::Separator();
+        }
+        if (d.candidateStored == 0) ImGui::Text("Todavia no se encontro ninguna candidata.");
+        ImGui::EndChild();
         ImGui::Separator();
         ImGui::TextColored(ImVec4(0.35f, 0.78f, 1.0f, 1.0f), "DECODIFICACION DE LA IMAGEN");
         const char *decode = d.decodeStatus < 0 ? "Todavia no se solicito" : d.decodeStatus == 0 ? "Pendiente..." : d.decodeStatus == 1 ? "IMAGEN DECODIFICADA" : "ERROR AL DECODIFICAR";
