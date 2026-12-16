@@ -313,8 +313,16 @@ static int load_png(const char *path, TexPackImage *img) {
         SDL_DestroySurface(pixels);
         return 0;
     }
-    for (y = 0; y < h; y++) {
-        memcpy(f + y * w * 4, (const uint8_t *)pixels->pixels + y * (uint32_t)pixels->pitch, w * 4);
+    if ((uint32_t)pixels->pitch == w * 4) {
+        /* Tight RGBA rows are contiguous: copy the base level in one operation. */
+        memcpy(f, pixels->pixels, (size_t)w * h * 4);
+    } else {
+        /* Preserve row boundaries when SDL supplies padded rows. */
+        for (y = 0; y < h; y++) {
+            memcpy(f + (size_t)y * w * 4,
+                   (const uint8_t *)pixels->pixels + (size_t)y * pixels->pitch,
+                   (size_t)w * 4);
+        }
     }
     SDL_DestroySurface(pixels);
     img->file = f;
