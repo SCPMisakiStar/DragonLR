@@ -13,6 +13,7 @@
  * The GL floor is 3.3 core.
  */
 #include <SDL3/SDL.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <stddef.h>
@@ -34,6 +35,22 @@ extern int Port_AspectMilli(void);
    renderer-thread screenshots and target reads, which may be requested elsewhere. */
 static uint8_t *sGlShotPixels, *sGlReadPixels;
 static size_t sGlShotPixelsSize, sGlReadPixelsSize;
+/* Target readback can be requested outside the renderer thread. The Android
+   trim runs on the renderer thread, so protect only this shared CPU buffer. */
+static pthread_mutex_t sGlReadPixelsLock = PTHREAD_MUTEX_INITIALIZER;
+
+/* Called on the renderer thread after the render queue is idle. Screenshot
+   storage is renderer-thread-only; target-read storage has its own lock. */
+void GsGl_AndroidTrimTransientMemory(void) {
+    free(sGlShotPixels);
+    sGlShotPixels = NULL;
+    sGlShotPixelsSize = 0;
+    pthread_mutex_lock(&sGlReadPixelsLock);
+    free(sGlReadPixels);
+    sGlReadPixels = NULL;
+    sGlReadPixelsSize = 0;
+    pthread_mutex_unlock(&sGlReadPixelsLock);
+}
 
 static int gl_pixels_ensure(uint8_t **pixels, size_t *capacity, size_t required) {
     uint8_t *next;
@@ -1432,8 +1449,12 @@ static int gl_target_read(int i, uint8_t *rgba) {
     int x, y;
     size_t required = (size_t)w * (size_t)h * 4u;
 
-    if (sTgFbo[i] == 0 || w <= 0 || h <= 0 ||
-        !gl_pixels_ensure(&sGlReadPixels, &sGlReadPixelsSize, required)) {
+    if (sTgFbo[i] == 0 || w <= 0 || h <= 0) {
+        return 0;
+    }
+    pthread_mutex_lock(&sGlReadPixelsLock);
+    if (!gl_pixels_ensure(&sGlReadPixels, &sGlReadPixelsSize, required)) {
+        pthread_mutex_unlock(&sGlReadPixelsLock);
         return 0;
     }
     px = sGlReadPixels;
@@ -1447,6 +1468,7 @@ static int gl_target_read(int i, uint8_t *rgba) {
             memcpy(rgba + (y * 512 + x) * 4, px + ((size_t)((y + 0.5f) * SCALE) * w + (size_t)((x + 0.5f) * SCALE)) * 4, 4);
         }
     }
+    pthread_mutex_unlock(&sGlReadPixelsLock);
     return 1;
 }
 
