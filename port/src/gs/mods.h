@@ -31,6 +31,7 @@ typedef struct ModsCam {
     float target[3]; /* the point the fighter camera looks at (ChrCam target, fighter + 0x450) */
     float zoom;    /* the picture's zoom: 1 the game's, below 1 wider (src/battle/btl_cam.c BtlCam_PortZoom) */
     int collide;   /* the pose given kept out of the stage (btl_cam.c BtlCam_PortCollide); 1 unless a mod says no */
+    float obstacle; /* previous trace: 1 clear, near 0 when the stage forces the camera close to its target */
 } ModsCam;
 
 /* port/src/mods_game.c (the game's side) */
@@ -38,6 +39,7 @@ void PortMods_GameTick(void);                 /* once per blank from Port_VBlank
 int PortMods_Read(ModsGame *out);             /* the last blank's reading */
 int PortMods_CamGet(ModsCam *out);            /* during Mods_Camera: the camera being built */
 void PortMods_CamSet(const ModsCam *cam);     /* ... and its new pose */
+void PortMods_CamObstacleSet(int side, float fraction); /* stage trace result, for the next on_camera */
 
 /* port/src/gs/mods.c (the scripts; all on the game's thread) */
 void Mods_Tick(void);                         /* on_frame and on_hud, once per shown blank */
