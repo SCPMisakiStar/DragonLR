@@ -4270,7 +4270,6 @@ the Worker for every run):
 | 0.1.39 owning a lobby on a port, 0.1.38.9 joining by address as a game of two (`direct:`) and as a lobby member (`lobbyjoin:`) | both refused with "The lobby owner's game is a different version"; the owner's lobby noted "Someone with another version of the game tried to join." |
 | 0.1.38.9 typing a 0.1.39 lobby's code | the service: "The host's game is a different version" |
 | a lobby member with `BT3_TEST_FPRINT=off` (sends no fingerprint) | refused |
-| update checks (port/tests/update) | 44 of 44 |
 | screenshots | the list without Create Room, New Lobby (both rows), Join without WATCH, Join by Address without WATCH, the lobby by address (owner: port and LAN address; member), the version refusal, Dragon Net Battle's Host tab, F1 > Online |
 | the regular checks against 0.1.38.9 | the heavy recording's 28 pictures identical to the earlier ones; stage 22 uncapped, alternating, three runs each: 4.09 to 4.12 ms per frame both (render thread off), 2.98 to 3.00 both (on) |
 
