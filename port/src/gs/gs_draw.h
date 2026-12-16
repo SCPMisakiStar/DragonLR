@@ -161,7 +161,7 @@ typedef struct GsBackend {
     void (*texDestroy)(GsTex tex);
     int (*texSlotsLeft)(void);            /* how many more textures it can take this frame */
     int (*texUploadsPending)(void);        /* uploads retained for a later frame if staging could not be mapped */
-    void (*targetEnsure)(int i);          /* create the attachments of shared target i */
+    int (*targetEnsure)(int i);           /* create the attachments of shared target i; 0 = allocation failed */
     void (*targetDrop)(int i);            /* release them */
     GsTex (*targetColor)(int i);
     GsTex (*targetAux)(int i);
