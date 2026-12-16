@@ -502,7 +502,7 @@ static int load_memory(const uint8_t *data, size_t size, TexPackImage *img) {
     uint8_t *f;
     uint32_t w, h, mips, flags, fourcc, bpp, blk, at = 128, level;
     memset(img, 0, sizeof(*img));
-    if (size >= 8 && memcmp(data, "\\x89PNG\\r\\n\\x1a\\n", 8) == 0) {
+    if (size >= 8 && memcmp(data, "\x89PNG\r\n\x1a\n", 8) == 0) {
         SDL_IOStream *io = SDL_IOFromConstMem(data, size);
         SDL_Surface *png = io != NULL ? SDL_LoadPNG_IO(io, true) : NULL;
         SDL_Surface *rgba;
@@ -600,7 +600,7 @@ void TexPack_SetStage(int stage_id) {
     file = SDL_LoadFile(path, &size);
     if (file == NULL || size < STAGE_HD_FOOTER_SIZE) { SDL_free(file); return; }
     footer = file + size - STAGE_HD_FOOTER_SIZE;
-    if (memcmp(footer, "BT3HD01\\0", 8) != 0 || stage_hd_u32(footer + 8) != 1 ||
+    if (memcmp(footer, "BT3HD01\0", 8) != 0 || stage_hd_u32(footer + 8) != 1 ||
         stage_hd_u32(footer + 12) != STAGE_HD_FOOTER_SIZE) { SDL_free(file); return; }
     base = stage_hd_u64(footer + 16); trailer = stage_hd_u64(footer + 24);
     tableOffset = stage_hd_u64(footer + 32); count = stage_hd_u32(footer + 40); tableCrc = stage_hd_u32(footer + 44);
