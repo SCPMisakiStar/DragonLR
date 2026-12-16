@@ -681,7 +681,7 @@ void TexPack_SetStage(int stage_id) {
         }
     }
     sEmbeddedFile = file;
-    sDebug.stageStatus = 8; sDebug.entries = count;
+    sDebug.stageStatus = 8; sDebug.entries = count;\n    sDebug.expectedTextureHash = stage_hd_u64(table);\n    sDebug.expectedPaletteHash = stage_hd_u64(table + 8);\n    sDebug.expectedBits = stage_hd_u32(table + 16);\n    sDebug.expectedPal = stage_hd_u32(table + 20) & 1u;
     for (i = 0; i < count; i++) {
         const uint8_t *e = table + (size_t)i * STAGE_HD_ENTRY_SIZE;
         int slot = embedded_slot();
