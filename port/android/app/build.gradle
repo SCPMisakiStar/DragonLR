@@ -23,6 +23,7 @@ android {
     sourceSets {
         main {
             java.srcDirs += "sdl-java" // SDL's own Java sources, of the version libSDL3.so is built from
+            assets.srcDirs += "../../assets" // Shared port assets, including the Launcher music track.
         }
     }
     signingConfigs {
