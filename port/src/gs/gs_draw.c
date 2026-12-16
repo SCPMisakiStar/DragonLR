@@ -1569,21 +1569,44 @@ static int pack_budget_take(const TexPackImage *pack) {
    its transfer buffer; OpenGL consumes them synchronously. On bookkeeping OOM, retain the
    original owned-copy path rather than risking a dangling cache pointer. */
 static GsTex pack_texture(const TexPackImage *pack, int id, int *held) {
-    GsTex tex = backend_tex_create(pack->w, pack->h, pack->format & 3, pack->levels, 2);
+    uint8_t *copies[TEXPACK_MAX_LEVELS] = {0};
+    GsTex tex;
     int level;
     *held = 0;
-    if (tex == 0) {
+    if (pack->levels <= 0 || pack->levels > TEXPACK_MAX_LEVELS ||
+        sBackend->texSlotsLeft() < pack->levels) {
         return 0;
     }
+    tex = backend_tex_create(pack->w, pack->h, pack->format & 3, pack->levels, 2);
+    if (tex == 0) return 0;
     *held = pack_pin_hold(id);
+    if (!*held) {
+        /* Allocate every fallback copy before queueing any level: a partial OOM must not leave
+           uploads pointing at a texture that the caller is about to discard. */
+        for (level = 0; level < pack->levels; level++) {
+            copies[level] = (uint8_t *)malloc(pack->bytes[level]);
+            if (copies[level] == NULL) {
+                int n;
+                for (n = 0; n < level; n++) free(copies[n]);
+                sBackend->texDestroy(tex);
+                return 0;
+            }
+            memcpy(copies[level], pack->data[level], pack->bytes[level]);
+        }
+    }
     for (level = 0; level < pack->levels; level++) {
         uint32_t lw = pack->w >> level ? pack->w >> level : 1, lh = pack->h >> level ? pack->h >> level : 1;
         if (*held) {
-            sBackend->texUploadBorrowed(tex, level, lw, lh, pack->format & 3, pack->data[level], pack->bytes[level]);
-        } else {
-            void *buf = malloc(pack->bytes[level]);
-            memcpy(buf, pack->data[level], pack->bytes[level]);
-            sBackend->texUpload(tex, level, lw, lh, pack->format & 3, buf, pack->bytes[level]);
+            if (!sBackend->texUploadBorrowed(tex, level, lw, lh, pack->format & 3, pack->data[level], pack->bytes[level])) {
+                /* The caller has checked capacity; this is only a defensive fallback. */
+                sBackend->texDestroy(tex);
+                return 0;
+            }
+        } else if (!sBackend->texUpload(tex, level, lw, lh, pack->format & 3, copies[level], pack->bytes[level])) {
+            int n;
+            for (n = level; n < pack->levels; n++) free(copies[n]);
+            sBackend->texDestroy(tex);
+            return 0;
         }
     }
     return tex;
