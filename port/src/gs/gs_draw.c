@@ -2289,10 +2289,10 @@ static GsTex texture_get(int ctx) {
 
 /* A 256-colour table at `cbp` (32-bit, the GS's index order undone) as a 256 x 1 texture; alpha as stored. */
 static GsTex clut_texture(uint32_t cbp) {
-    uint32_t px[256], hash = 2166136261u, i;
+    uint32_t *px, *snapshot;
+    uint32_t hash = 2166136261u, i;
     uint32_t gen0 = gGsPageGen[(cbp / 32) & 511], gen1 = gGsPageGen[(cbp / 32 + 1) & 511];
     GsTex tex;
-    uint32_t *upload;
     int k, old = 0;
 
     /* The palette texture is requested repeatedly while its GS memory stays unchanged. Avoid
@@ -2306,6 +2306,11 @@ static GsTex clut_texture(uint32_t cbp) {
         }
     }
 
+    /* Allocate the backend-owned upload buffer up front and decode directly into it.
+       Vulkan queues this allocation until its staging copy runs; OpenGL consumes and frees
+       it synchronously. Keeping a separate optional snapshot preserves CLUT deduplication. */
+    px = (uint32_t *)malloc(256u * sizeof(*px));
+    if (px == NULL) return 0;
     for (i = 0; i < 256; i++) {
         uint32_t n = (i & 0xE7) | ((i & 8) << 1) | ((i & 0x10) >> 1);
         px[i] = Gs_VramRead(cbp, 1, 0, n & 15, n >> 4);
@@ -2313,11 +2318,12 @@ static GsTex clut_texture(uint32_t cbp) {
     }
     for (k = 0; k < MAX_CLUTS; k++) {
         if (sCluts[k].tex != 0 && sClutPx[k] != NULL &&
-            sCluts[k].hash == hash && memcmp(sClutPx[k], px, sizeof(px)) == 0) {
+            sCluts[k].hash == hash && memcmp(sClutPx[k], px, 256u * sizeof(*px)) == 0) {
             sCluts[k].cbp = cbp;
             sCluts[k].gen0 = gen0;
             sCluts[k].gen1 = gen1;
             sCluts[k].last = gGsFrame;
+            free(px);
             return sCluts[k].tex;
         }
         if (sCluts[k].tex == 0 || sCluts[k].last < sCluts[old].last) {
@@ -2325,30 +2331,38 @@ static GsTex clut_texture(uint32_t cbp) {
         }
     }
     if (sBackend->texSlotsLeft() <= 0 || (sCluts[old].tex != 0 && sCluts[old].last == gGsFrame)) {
+        free(px);
         return 0;
     }
+
+    /* Snapshot before texUpload: OpenGL releases px inside the call, while Vulkan retains
+       ownership until its queued staging copy has consumed the data. */
+    snapshot = (uint32_t *)malloc(256u * sizeof(*snapshot));
+    if (snapshot != NULL) memcpy(snapshot, px, 256u * sizeof(*snapshot));
     if (sCluts[old].tex != 0) {
         sBackend->texDestroy(sCluts[old].tex);
+        sCluts[old].tex = 0;
     }
     free(sClutPx[old]);
     sClutPx[old] = NULL;
-    upload = malloc(sizeof(px));
-    memcpy(upload, px, sizeof(px));
     tex = backend_tex_create(256, 1, GS_TEXFMT_RGBA8, 1, 1);
     if (tex == 0) {
-        free(upload);
+        free(px);
+        free(snapshot);
         return 0;
     }
-    sBackend->texUpload(tex, 0, 256, 1, GS_TEXFMT_RGBA8, upload, sizeof(px));
+    if (!sBackend->texUpload(tex, 0, 256, 1, GS_TEXFMT_RGBA8, px, 256u * sizeof(*px))) {
+        /* texUpload owns px even when the backend drops the request. */
+        sBackend->texDestroy(tex);
+        free(snapshot);
+        return 0;
+    }
     sCluts[old].tex = tex;
     sCluts[old].hash = hash;
     sCluts[old].cbp = cbp;
     sCluts[old].gen0 = gen0;
     sCluts[old].gen1 = gen1;
-    sClutPx[old] = malloc(sizeof(px));
-    if (sClutPx[old] != NULL) {
-        memcpy(sClutPx[old], px, sizeof(px));
-    }
+    sClutPx[old] = snapshot;
     sCluts[old].last = gGsFrame;
     return tex;
 }
