@@ -359,6 +359,25 @@ int TexPack_Lookup(uint32_t tbp, uint32_t tbw, uint32_t psm, uint32_t tw, uint32
                 embedded = embedded_find(tex, fullPaletteHash, bits, 1);
             }
             if (psm == 0x13 && tw == 512 && th == 512) {
+                uint32_t ci;
+                TexPackDebugCandidate *candidate = NULL;
+                sDebug.candidateTotal++;
+                for (ci = 0; ci < sDebug.candidateStored; ci++) {
+                    TexPackDebugCandidate *old = &sDebug.candidates[ci];
+                    if (old->tbp == tbp && old->tbw == tbw && old->cbp == cbp &&
+                        old->cpsm == cpsm && old->tcc == tcc) { candidate = old; break; }
+                }
+                if (candidate == NULL && sDebug.candidateStored < TEXPACK_DEBUG_CANDIDATES) {
+                    candidate = &sDebug.candidates[sDebug.candidateStored++];
+                }
+                if (candidate != NULL) {
+                    candidate->tbp = tbp; candidate->tbw = tbw; candidate->psm = psm;
+                    candidate->tw = tw; candidate->th = th; candidate->tcc = tcc;
+                    candidate->cbp = cbp; candidate->cpsm = cpsm; candidate->bits = bits;
+                    candidate->usedLow = lo; candidate->usedHigh = hi; candidate->maxAlpha = *maxAlpha;
+                    candidate->textureHash = tex; candidate->paletteHash = paletteHash;
+                    candidate->fullPaletteHash = fullPaletteHash;
+                }
                 sDebug.lookupStatus = embedded >= 0 ? 1 : 0;
                 sDebug.textureHash = tex; sDebug.paletteHash = paletteHash; sDebug.fullPaletteHash = fullPaletteHash;
                 sDebug.bits = bits; sDebug.usedLow = lo; sDebug.usedHigh = hi;
