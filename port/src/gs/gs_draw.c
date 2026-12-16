@@ -681,6 +681,56 @@ uint32_t *gsVuIdx;
 uint32_t gsVuIdxCount;
 Vu0Uniform *gsVuUni;
 uint32_t gsVuUniCount;
+
+/* Frame recording stores grow with the actual picture, not their hard safety limits.
+   Only the recording thread changes these capacities; the renderer consumes a completed
+   list after the existing render-idle/thread hand-off. */
+#define GS_VERTS_INITIAL 4096u
+#define GS_VU_VERTS_INITIAL 4096u
+#define GS_VU_IDX_INITIAL 8192u
+#define GS_VU_UNIFORMS_INITIAL 256u
+#define GS_DRAWS_INITIAL 1024u
+static uint32_t sGsVertsCapacity, sGsVuVertsCapacity, sGsVuIdxCapacity;
+static uint32_t sGsVuUniCapacity, sGsDrawsCapacity;
+
+static int gs_store_reserve(void **store, uint32_t *capacity, uint32_t needed,
+                            uint32_t maximum, size_t elementSize) {
+    uint32_t next;
+    void *p;
+    if (needed > maximum) return 0;
+    if (needed <= *capacity) return 1;
+    next = *capacity != 0 ? *capacity : 1u;
+    while (next < needed) {
+        if (next > maximum / 2u) {
+            next = maximum;
+            break;
+        }
+        next *= 2u;
+    }
+    if ((size_t)next > SIZE_MAX / elementSize) return 0;
+    p = realloc(*store, (size_t)next * elementSize);
+    if (p == NULL) return 0;
+    *store = p;
+    *capacity = next;
+    return 1;
+}
+
+static int gs_verts_reserve(uint32_t needed) {
+    return gs_store_reserve((void **)&gsVerts, &sGsVertsCapacity, needed, MAX_VERTS, sizeof(Vtx));
+}
+static int gs_vu_verts_reserve(uint32_t needed) {
+    return gs_store_reserve((void **)&gsVuVerts, &sGsVuVertsCapacity, needed, MAX_VU_VERTS, 12u * sizeof(float));
+}
+static int gs_vu_idx_reserve(uint32_t needed) {
+    return gs_store_reserve((void **)&gsVuIdx, &sGsVuIdxCapacity, needed, MAX_VU_IDX, sizeof(uint32_t));
+}
+static int gs_vu_uni_reserve(uint32_t needed) {
+    return gs_store_reserve((void **)&gsVuUni, &sGsVuUniCapacity, needed, MAX_VU_UNIFORMS, sizeof(Vu0Uniform));
+}
+static int gs_draws_reserve(uint32_t needed) {
+    return gs_store_reserve((void **)&gsDraws, &sGsDrawsCapacity, needed, MAX_DRAWS, sizeof(GsDraw));
+}
+
 GsTarget gsTargets[MAX_TARGETS];
 int gsTargetCount;
 int gsTexCount;
@@ -3939,17 +3989,16 @@ int GsGpu_Init(void) {
     }
     gsScale = gsScale < 1 ? 1 : gsScale > 32 ? 32 : gsScale;
     gsPendingScale = 0;
-    gsVerts = malloc(MAX_VERTS * sizeof(Vtx));
-    gsVuVerts = malloc(MAX_VU_VERTS * 48);
-    gsVuIdx = malloc(MAX_VU_IDX * sizeof(uint32_t));
-    gsVuUni = malloc(MAX_VU_UNIFORMS * sizeof(Vu0Uniform));
-    gsDraws = malloc(MAX_DRAWS * sizeof(GsDraw));
-    if (gsVerts == NULL || gsVuVerts == NULL || gsVuIdx == NULL || gsVuUni == NULL || gsDraws == NULL) {
-        free(gsVerts); gsVerts = NULL;
-        free(gsVuVerts); gsVuVerts = NULL;
-        free(gsVuIdx); gsVuIdx = NULL;
-        free(gsVuUni); gsVuUni = NULL;
-        free(gsDraws); gsDraws = NULL;
+    if (!gs_verts_reserve(GS_VERTS_INITIAL) ||
+        !gs_vu_verts_reserve(GS_VU_VERTS_INITIAL) ||
+        !gs_vu_idx_reserve(GS_VU_IDX_INITIAL) ||
+        !gs_vu_uni_reserve(GS_VU_UNIFORMS_INITIAL) ||
+        !gs_draws_reserve(GS_DRAWS_INITIAL)) {
+        free(gsVerts); gsVerts = NULL; sGsVertsCapacity = 0;
+        free(gsVuVerts); gsVuVerts = NULL; sGsVuVertsCapacity = 0;
+        free(gsVuIdx); gsVuIdx = NULL; sGsVuIdxCapacity = 0;
+        free(gsVuUni); gsVuUni = NULL; sGsVuUniCapacity = 0;
+        free(gsDraws); gsDraws = NULL; sGsDrawsCapacity = 0;
         return 0; /* Do not start either backend with an incomplete frame-recording store. */
     }
     /* BT3_GPU_API=vulkan|gl|auto picks the back end. Both are complete renderers of the same list, so a
