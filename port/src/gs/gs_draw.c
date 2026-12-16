@@ -739,7 +739,7 @@ static int gs_vu_idx_reserve(uint32_t needed) {
     return gs_store_reserve((void **)&gsVuIdx, &sGsVuIdxCapacity, needed, MAX_VU_IDX, sizeof(uint32_t));
 }
 static int gs_vu_uni_reserve(uint32_t needed) {
-    if (gsVuUniStore != NULL && gsVuUni != sGsVuUniStore) {
+    if (sGsVuUniStore != NULL && gsVuUni != sGsVuUniStore) {
         /* During interpolation gsVuUni points at the independently managed blend snapshot. */
         return needed <= sInterpUniformCapacity;
     }
