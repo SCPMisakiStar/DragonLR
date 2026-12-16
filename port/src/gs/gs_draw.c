@@ -169,7 +169,7 @@ static int mobile_texture_create_budget(uint32_t w, uint32_t h, int format, int 
     if (made != 0 && (made >= limitCount || used + bytes > (uint64_t)limitMB * 1024 * 1024)) {
         deferred++;
         if (deferred == 1) {
-            fprintf(stderr, "mobile-texture-budget: frame %u; limit %u textures/%u MiB, deferring remaining first-use allocations\\n",
+            fprintf(stderr, "mobile-texture-budget: frame %u; limit %u textures/%u MiB, deferring remaining first-use allocations\n",
                     gGsFrame, limitCount, limitMB);
         }
         return 0;
