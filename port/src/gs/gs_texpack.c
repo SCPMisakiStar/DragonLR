@@ -1020,6 +1020,7 @@ static int embedded_get(int id, TexPackImage *img, int pin) {
         }
         held = image_bytes(&e->img);
         if (held > default_budget() || sEmbeddedHeldBytes > default_budget() - held) {
+            sDebug.decodeStatus = 2;
             image_free(&e->img); e->state = 3; return -1;
         }
         e->held = held;
