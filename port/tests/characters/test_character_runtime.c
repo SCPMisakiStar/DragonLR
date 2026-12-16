@@ -5,6 +5,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include "plat_character_runtime.h"
+#include "plat_characters.h"
 
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "FAILED %s:%d: %s\n", __FILE__, __LINE__, #x); return 1; } } while (0)
 
@@ -34,6 +35,8 @@ int main(void) {
     PortCharacterResourceData resource;
     PortCharacterAssetData asset;
     PortCharacterAssetInfo asset_info;
+    PortCharacterInfo catalog[PORT_CHARACTER_MAX];
+    PortCharacterAssetInfo catalog_asset;
     const char *files[] = {"portrait.bpe","model.bin","anim_a.bin","anim_b.bin","voice.bin","side.bin"};
     unsigned i;
 
@@ -59,6 +62,22 @@ int main(void) {
           "\"animation_a\":\"anim_a.bin\",\"animation_b\":\"anim_b.bin\","
           "\"voice\":\"voice.bin\",\"side_data\":\"side.bin\"}}", fp);
     CHECK(fclose(fp) == 0);
+    /* Launcher-side scan reuses the validator without mutating the game registry. */
+    CHECK(PortCharacters_EnumerateDirectory(root, catalog, PORT_CHARACTER_MAX) == 1);
+    CHECK(strcmp(catalog[0].package_id, "runtime.test") == 0);
+    CHECK(strcmp(catalog[0].name, "Runtime Test") == 0);
+    CHECK(catalog[0].base_character_id == 9 && catalog[0].runtime_id == id);
+    CHECK(PortCharacters_GetPackageAssetCount(&catalog[0]) == 7);
+    CHECK(PortCharacters_GetPackageAsset(&catalog[0], 0, &catalog_asset));
+    CHECK(strcmp(catalog_asset.relative_path, "portrait.bpe") == 0 && catalog_asset.size_bytes == 1);
+    CHECK(PortCharacters_GetPackageAsset(&catalog[0], 6, &catalog_asset));
+    CHECK(strcmp(catalog_asset.relative_path, "effects/test.bin") == 0);
+    CHECK(catalog_asset.size_bytes == strlen("effect-payload"));
+    CHECK(!PortCharacters_GetPackageAsset(&catalog[0], 7, &catalog_asset));
+    CHECK(catalog_asset.relative_path[0] == 0 && catalog_asset.size_bytes == 0);
+    CHECK(PortCharacters_EnumerateDirectory(NULL, catalog, PORT_CHARACTER_MAX) == -1);
+    CHECK(PortCharacters_EnumerateDirectory(root, catalog, 0) == -1);
+
     CHECK(setenv("BT3_CHARACTERS", root, 1) == 0);
     PortCharacters_Init();
 

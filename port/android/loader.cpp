@@ -14,6 +14,7 @@
 #include <android/dlext.h>
 #include <jni.h>
 #include <stdint.h>
+#include <climits>
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/mman.h>
@@ -33,6 +34,9 @@
 #include "loader_api.h"
 #include "loader_installer.h"
 #include "loader_device_info.h"
+extern "C" {
+#include "plat_characters.h"
+}
 
 namespace {
 
@@ -185,6 +189,58 @@ bool copy_asset(const char *name, const std::string &to) {
 }
 
 
+
+std::string json_string(const char *value) {
+    std::string out("\"");
+    static const char hex[] = "0123456789abcdef";
+    if (value != NULL) {
+        for (const unsigned char *p = (const unsigned char *)value; *p != 0; ++p) {
+            if (*p == '"' || *p == '\\') {
+                out += '\\';
+                out += (char)*p;
+            } else if (*p < 0x20) {
+                out += "\\u00";
+                out += hex[*p >> 4];
+                out += hex[*p & 15];
+            } else {
+                out += (char)*p;
+            }
+        }
+    }
+    out += '"';
+    return out;
+}
+
+std::string character_catalog_json(const char *directory) {
+    PortCharacterInfo packages[PORT_CHARACTER_MAX];
+    int count = PortCharacters_EnumerateDirectory(directory, packages, PORT_CHARACTER_MAX);
+    std::string json = "{\"schema\":1,\"packages\":[";
+    if (count < 0) count = 0;
+    for (int i = 0; i < count; ++i) {
+        if (i != 0) json += ',';
+        const PortCharacterInfo &info = packages[i];
+        json += "{\"runtime_id\":" + std::to_string((unsigned long long)info.runtime_id);
+        json += ",\"base_character_id\":" + std::to_string(info.base_character_id);
+        json += ",\"id\":" + json_string(info.package_id);
+        json += ",\"name\":" + json_string(info.name);
+        json += ",\"version\":" + json_string(info.version);
+        json += ",\"assets\":[";
+        int asset_count = PortCharacters_GetPackageAssetCount(&info);
+        bool first_asset = true;
+        for (int a = 0; a < asset_count; ++a) {
+            PortCharacterAssetInfo asset;
+            if (!PortCharacters_GetPackageAsset(&info, a, &asset)) continue;
+            if (!first_asset) json += ',';
+            first_asset = false;
+            json += "{\"path\":" + json_string(asset.relative_path);
+            json += ",\"size_bytes\":" + std::to_string((unsigned long long)asset.size_bytes) + "}";
+        }
+        json += "]}";
+    }
+    json += "]}";
+    return json;
+}
+
 } // namespace
 
 extern "C" JNIEXPORT jboolean JNICALL Java_com_dragonlr_bt3_GameActivity_nativeRunning(JNIEnv *, jclass) {
@@ -210,6 +266,22 @@ extern "C" JNIEXPORT void JNICALL Java_com_dragonlr_bt3_GameActivity_nativeAxis(
 }
 
 // The launcher performs the one-time extraction before adding an ISO to its library.
+extern "C" JNIEXPORT jbyteArray JNICALL Java_com_dragonlr_bt3_LauncherActivity_nativeGetCharacterCatalog(
+        JNIEnv *env, jclass, jstring charactersDirectory) {
+    if (charactersDirectory == NULL) return NULL;
+    const char *directory = env->GetStringUTFChars(charactersDirectory, NULL);
+    if (directory == NULL) return NULL;
+    std::string json = character_catalog_json(directory);
+    env->ReleaseStringUTFChars(charactersDirectory, directory);
+    if (json.size() > (size_t)INT_MAX) return NULL;
+    jbyteArray result = env->NewByteArray((jsize)json.size());
+    if (result != NULL && !json.empty()) {
+        env->SetByteArrayRegion(result, 0, (jsize)json.size(),
+                                reinterpret_cast<const jbyte *>(json.data()));
+    }
+    return result;
+}
+
 extern "C" JNIEXPORT void JNICALL Java_com_dragonlr_bt3_LauncherActivity_nativeStartExtraction(
         JNIEnv *env, jclass, jstring root, jstring iso, jstring installName, jstring diagnosticPath) {
     if (root == NULL || iso == NULL || installName == NULL || diagnosticPath == NULL) return;

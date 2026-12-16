@@ -49,8 +49,11 @@ if grep -q '^FAILED' port/build/compile_android.txt; then grep '^FAILED' port/bu
 python3 port/tools/link.py
 
 echo "== loader (libmain.so)"
+"$TC/bin/aarch64-linux-android29-clang" -c -fPIC -O2 -std=c11 -Iport/include \
+    port/src/plat_characters.c -o port/build/android/plat_characters_launcher.o
+
 "$BT3_LINKER" -shared -fPIC -O2 -std=c++17 -DBT3_ANDROID=1 -Iport/setup -Iport/include -I"$SDL_OUT/include" \
-    port/android/loader.cpp port/android/loader_game.cpp port/android/loader_input.cpp port/android/loader_api.cpp port/android/loader_installer.cpp port/android/loader_device_info.cpp port/setup/native.cpp -L"$SDL_OUT/lib" -lSDL3 -llog -landroid -static-libstdc++ \
+    port/android/loader.cpp port/android/loader_game.cpp port/android/loader_input.cpp port/android/loader_api.cpp port/android/loader_installer.cpp port/android/loader_device_info.cpp port/setup/native.cpp port/build/android/plat_characters_launcher.o -L"$SDL_OUT/lib" -lSDL3 -llog -landroid -static-libstdc++ \
     -Wl,-z,max-page-size=16384 -Wl,--no-undefined -o "$LIBS/libmain.so"
 
 cp "$SDL_OUT/lib/libSDL3.so" "$LIBS/"

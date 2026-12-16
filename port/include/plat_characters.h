@@ -37,6 +37,10 @@ int PortCharacters_Count(void);
    GetAsset revalidates the manifest and file before returning metadata. */
 int PortCharacters_AssetCount(uint32_t runtime_id);
 int PortCharacters_GetAsset(uint32_t runtime_id, int index, PortCharacterAssetInfo *out);
+/* Stateless, silent read-only scan for the Android launcher process. */
+int PortCharacters_EnumerateDirectory(const char *directory, PortCharacterInfo *out, int capacity);
+int PortCharacters_GetPackageAssetCount(const PortCharacterInfo *info);
+int PortCharacters_GetPackageAsset(const PortCharacterInfo *info, int index, PortCharacterAssetInfo *out);
 const PortCharacterInfo *PortCharacters_Get(int index);
 const PortCharacterInfo *PortCharacters_Find(uint32_t runtime_id);
 /* Resolve the package's independent runtime identity to its base gameplay-table identity.

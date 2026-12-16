@@ -55,6 +55,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.ArrayList;
 import java.util.List;
+import java.nio.charset.StandardCharsets;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -64,6 +65,7 @@ public class LauncherActivity extends Activity {
         System.loadLibrary("main");
     }
 
+    private static native byte[] nativeGetCharacterCatalog(String charactersDirectory);
     private static native void nativeStartExtraction(String root, String iso, String installName, String diagnosticPath);
     private static native String nativePollExtraction();
     private static native boolean nativeExtractionRunning();
@@ -287,6 +289,15 @@ public class LauncherActivity extends Activity {
     private File sharedModsDirectory() {
         File root = getExternalFilesDir(null);
         return root == null ? null : new File(new File(root, "gamedata"), "mods");
+    }
+
+    /** Read-only validated custom-character catalog. Call from a worker thread. */
+    public String getCustomCharacterCatalogJson() {
+        File mods = sharedModsDirectory();
+        if (mods == null) return "{\"schema\":1,\"packages\":[]}";
+        byte[] data = nativeGetCharacterCatalog(new File(mods, "characters").getAbsolutePath());
+        return data == null ? "{\"schema\":1,\"packages\":[]}"
+                : new String(data, StandardCharsets.UTF_8);
     }
     private void startDragonEnvironmentDownload(TextView status, ProgressBar progress, String ref) {
         if (dragonEnvironmentDownloadRunning) return;

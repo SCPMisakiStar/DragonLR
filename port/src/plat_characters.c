@@ -401,7 +401,7 @@ static int validate_resource_roles(const char *data, size_t size, const char *pa
     return 1;
 }
 
-static int load_package(const char *dir, const char *folder, CharPackage *pkg) {
+static int load_package(const char *dir, const char *folder, CharPackage *pkg, int diagnostics) {
     char manifest[1024], package_dir[1024], data[PORT_CHAR_MANIFEST_MAX + 1];
     char type[32];
     struct stat st;
@@ -421,31 +421,31 @@ static int load_package(const char *dir, const char *folder, CharPackage *pkg) {
     if (got != (size_t)st.st_size) return 0;
     data[got] = '\0';
     if (!read_int_field(data, got, "schema", &schema) || schema != 2) {
-        fprintf(stderr, "bt3: characters: %s: invalid schema\\n", folder); return 0;
+        if (diagnostics) fprintf(stderr, "bt3: characters: %s: invalid schema\\n", folder); return 0;
     }
     if (!read_string_field(data, got, "package_type", type, sizeof(type)) || strcmp(type, "fighter") != 0) {
-        fprintf(stderr, "bt3: characters: %s: invalid package_type\\n", folder); return 0;
+        if (diagnostics) fprintf(stderr, "bt3: characters: %s: invalid package_type\\n", folder); return 0;
     }
     if (!read_string_field(data, got, "id", pkg->info.package_id, sizeof(pkg->info.package_id)) ||
         !valid_id(pkg->info.package_id)) {
-        fprintf(stderr, "bt3: characters: %s: invalid id\\n", folder); return 0;
+        if (diagnostics) fprintf(stderr, "bt3: characters: %s: invalid id\\n", folder); return 0;
     }
     if (!read_string_field(data, got, "name", pkg->info.name, sizeof(pkg->info.name)) ||
         pkg->info.name[0] == '\0') {
-        fprintf(stderr, "bt3: characters: %s: invalid name\\n", folder); return 0;
+        if (diagnostics) fprintf(stderr, "bt3: characters: %s: invalid name\\n", folder); return 0;
     }
     if (!read_string_field(data, got, "version", pkg->info.version, sizeof(pkg->info.version)) ||
         pkg->info.version[0] == '\0') {
-        fprintf(stderr, "bt3: characters: %s: invalid version\\n", folder); return 0;
+        if (diagnostics) fprintf(stderr, "bt3: characters: %s: invalid version\\n", folder); return 0;
     }
     if (!read_int_field(data, got, "base_character_id", &base) || base > 0xA0) {
-        fprintf(stderr, "bt3: characters: %s: invalid base_character_id\\n", folder); return 0;
+        if (diagnostics) fprintf(stderr, "bt3: characters: %s: invalid base_character_id\\n", folder); return 0;
     }
     if (!read_assets(data, got, pkg, package_dir)) {
-        fprintf(stderr, "bt3: characters: %s: invalid assets list or file\\n", folder); return 0;
+        if (diagnostics) fprintf(stderr, "bt3: characters: %s: invalid assets list or file\\n", folder); return 0;
     }
     if (!validate_resource_roles(data, got, package_dir)) {
-        fprintf(stderr, "bt3: characters: %s: invalid resources map or file capacity\\n", folder); return 0;
+        if (diagnostics) fprintf(stderr, "bt3: characters: %s: invalid resources map or file capacity\\n", folder); return 0;
     }
     pkg->info.base_character_id = base;
     pkg->info.runtime_id = package_hash(pkg->info.package_id);
@@ -457,54 +457,73 @@ static int folder_cmp(const void *a, const void *b) {
     return strcasecmp((const char *)a, (const char *)b);
 }
 
-static void scan_packages(void) {
-    const char *mods = getenv("BT3_MODS");
-    const char *override = getenv("BT3_CHARACTERS");
+static int scan_directory(const char *directory, CharPackage *packages,
+                           int capacity, int diagnostics) {
     char folders[PORT_CHARACTER_MAX * 2][128];
     DIR *d;
     struct dirent *de;
-    int n = 0, i;
-    if (override != NULL && override[0] != '\0') {
-        snprintf(sDirectory, sizeof(sDirectory), "%s", override);
-    } else {
-        snprintf(sDirectory, sizeof(sDirectory), "%s/characters", mods != NULL ? mods : "gamedata/mods");
-    }
-    d = opendir(sDirectory);
-    if (d == NULL) return;
+    int n = 0, i, count = 0;
+    if (directory == NULL || packages == NULL || capacity <= 0) return 0;
+    d = opendir(directory);
+    if (d == NULL) return 0;
     while ((de = readdir(d)) != NULL && n < PORT_CHARACTER_MAX * 2) {
         char path[1024];
         struct stat st;
         if (de->d_name[0] == '.' || strlen(de->d_name) >= sizeof(folders[0])) continue;
-        if (snprintf(path, sizeof(path), "%s/%s", sDirectory, de->d_name) >= (int)sizeof(path)) continue;
-        if (lstat(path, &st) == 0 && S_ISDIR(st.st_mode) && !S_ISLNK(st.st_mode)) {
+        if (snprintf(path, sizeof(path), "%s/%s", directory, de->d_name) >= (int)sizeof(path)) continue;
+        if (lstat(path, &st) == 0 && S_ISDIR(st.st_mode) && !S_ISLNK(st.st_mode))
             snprintf(folders[n++], sizeof(folders[0]), "%s", de->d_name);
-        }
     }
     closedir(d);
     qsort(folders, (size_t)n, sizeof(folders[0]), folder_cmp);
-    for (i = 0; i < n && sCount < PORT_CHARACTER_MAX; i++) {
+    for (i = 0; i < n && count < capacity; i++) {
         CharPackage candidate;
-        int j, collision = 0;
-        if (!load_package(sDirectory, folders[i], &candidate)) {
-            fprintf(stderr, "bt3: characters: ignored invalid package folder '%s'\n", folders[i]);
+        int k, collision = 0;
+        if (!load_package(directory, folders[i], &candidate, diagnostics)) {
+            if (diagnostics) fprintf(stderr, "bt3: characters: ignored invalid package folder '%s'\\n", folders[i]);
             continue;
         }
-        for (j = 0; j < sCount; j++) {
-            if (strcmp(sPackages[j].info.package_id, candidate.info.package_id) == 0 ||
-                sPackages[j].info.runtime_id == candidate.info.runtime_id) {
+        for (k = 0; k < count; k++) {
+            if (strcmp(packages[k].info.package_id, candidate.info.package_id) == 0 ||
+                packages[k].info.runtime_id == candidate.info.runtime_id) {
                 collision = 1;
                 break;
             }
         }
         if (collision) {
-            fprintf(stderr, "bt3: characters: duplicate package id/hash '%s' ignored\n", candidate.info.package_id);
+            if (diagnostics) fprintf(stderr, "bt3: characters: duplicate package id/hash '%s' ignored\\n", candidate.info.package_id);
             continue;
         }
-        sPackages[sCount++] = candidate;
-        fprintf(stderr, "bt3: characters: registered metadata '%s' (base 0x%02X, not selectable yet)\n",
-                candidate.info.name, candidate.info.base_character_id);
+        packages[count++] = candidate;
+        if (diagnostics) fprintf(stderr, "bt3: characters: registered metadata '%s' (base 0x%02X, not selectable yet)\\n",
+                                 candidate.info.name, candidate.info.base_character_id);
     }
-    if (n > PORT_CHARACTER_MAX) fprintf(stderr, "bt3: characters: package scan limit reached\n");
+    if (diagnostics && n > PORT_CHARACTER_MAX)
+        fprintf(stderr, "bt3: characters: package scan limit reached\\n");
+    return count;
+}
+
+static void scan_packages(void) {
+    const char *mods = getenv("BT3_MODS");
+    const char *override = getenv("BT3_CHARACTERS");
+    if (override != NULL && override[0] != '\0')
+        snprintf(sDirectory, sizeof(sDirectory), "%s", override);
+    else
+        snprintf(sDirectory, sizeof(sDirectory), "%s/characters", mods != NULL ? mods : "gamedata/mods");
+    sCount = scan_directory(sDirectory, sPackages, PORT_CHARACTER_MAX, 1);
+}
+
+int PortCharacters_EnumerateDirectory(const char *directory,
+                                      PortCharacterInfo *out, int capacity) {
+    CharPackage packages[PORT_CHARACTER_MAX];
+    int count, i, limit;
+    if (directory == NULL || directory[0] == '\0' || out == NULL || capacity <= 0) return -1;
+    limit = capacity > PORT_CHARACTER_MAX ? PORT_CHARACTER_MAX : capacity;
+    memset(out, 0, (size_t)limit * sizeof(*out));
+    count = scan_directory(directory, packages, PORT_CHARACTER_MAX, 0);
+    if (count > limit) count = limit;
+    for (i = 0; i < count; i++) out[i] = packages[i].info;
+    return count;
 }
 
 
@@ -649,17 +668,23 @@ static int read_package_manifest(const PortCharacterInfo *info,
     return 1;
 }
 
-int PortCharacters_AssetCount(uint32_t runtime_id) {
-    int i;
-    if (PortCharacters_Find(runtime_id) == NULL) return 0;
-    for (i = 0; i < sCount; i++) {
-        if (sPackages[i].info.runtime_id == runtime_id) return sPackages[i].asset_count;
-    }
-    return 0;
+static int package_asset_count(const PortCharacterInfo *info) {
+    char data[PORT_CHAR_MANIFEST_MAX + 1];
+    CharPackage verified;
+    size_t size;
+    if (info == NULL) return 0;
+    memset(&verified, 0, sizeof(verified));
+    if (!read_package_manifest(info, data, &size) ||
+        !read_assets(data, size, &verified, info->directory)) return 0;
+    return verified.asset_count;
 }
 
-int PortCharacters_GetAsset(uint32_t runtime_id, int index, PortCharacterAssetInfo *out) {
-    const PortCharacterInfo *info;
+int PortCharacters_GetPackageAssetCount(const PortCharacterInfo *info) {
+    return package_asset_count(info);
+}
+
+static int package_get_asset(const PortCharacterInfo *info, int expected_count,
+                             int index, PortCharacterAssetInfo *out) {
     char data[PORT_CHAR_MANIFEST_MAX + 1];
     const char *b, *e;
     Json j;
@@ -668,14 +693,13 @@ int PortCharacters_GetAsset(uint32_t runtime_id, int index, PortCharacterAssetIn
     int i, count;
     long bytes;
     if (out == NULL) return 0;
-    memset(&verified, 0, sizeof(verified));
     memset(out, 0, sizeof(*out));
-    info = PortCharacters_Find(runtime_id);
-    count = PortCharacters_AssetCount(runtime_id);
-    if (info == NULL || index < 0 || index >= count ||
+    memset(&verified, 0, sizeof(verified));
+    if (info == NULL || index < 0 ||
         !read_package_manifest(info, data, &size) ||
-        !read_assets(data, size, &verified, info->directory) ||
-        verified.asset_count != count ||
+        !read_assets(data, size, &verified, info->directory)) return 0;
+    count = verified.asset_count;
+    if ((expected_count >= 0 && count != expected_count) || index >= count ||
         !field_span(data, size, "assets", &b, &e)) return 0;
 
     j.p = b;
@@ -702,6 +726,30 @@ int PortCharacters_GetAsset(uint32_t runtime_id, int index, PortCharacterAssetIn
         ws(&j);
     }
     return 0;
+}
+
+int PortCharacters_GetPackageAsset(const PortCharacterInfo *info, int index,
+                                   PortCharacterAssetInfo *out) {
+    return package_get_asset(info, -1, index, out);
+}
+
+int PortCharacters_AssetCount(uint32_t runtime_id) {
+    int i;
+    if (PortCharacters_Find(runtime_id) == NULL) return 0;
+    for (i = 0; i < sCount; i++) {
+        if (sPackages[i].info.runtime_id == runtime_id) return sPackages[i].asset_count;
+    }
+    return 0;
+}
+
+int PortCharacters_GetAsset(uint32_t runtime_id, int index, PortCharacterAssetInfo *out) {
+    const PortCharacterInfo *info = PortCharacters_Find(runtime_id);
+    int count = PortCharacters_AssetCount(runtime_id);
+    if (info == NULL) {
+        if (out != NULL) memset(out, 0, sizeof(*out));
+        return 0;
+    }
+    return package_get_asset(info, count, index, out);
 }
 
 void PortCharacters_Init(void) {
