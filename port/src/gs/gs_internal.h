@@ -4,6 +4,13 @@
 #define GS_INTERNAL_H
 #include <stdint.h>
 
+#define GS_DEBUG_TRANSFER_COUNT 16
+typedef struct GsDebugTransfer {
+    uint32_t sbp, sbw, spsm, dbp, dbw, dpsm;
+    uint32_t sx, sy, dx, dy, width, height, bytes, frame;
+} GsDebugTransfer;
+uint32_t Gs_DebugTransfers(GsDebugTransfer *out, uint32_t capacity);
+
 typedef struct GsVertex {
     float x, y;       /* frame-buffer pixels */
     uint32_t z;
