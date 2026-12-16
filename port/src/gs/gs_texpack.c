@@ -52,6 +52,7 @@ typedef struct EmbeddedEntry {
     uint32_t bits;
     int pal, active, state;
     unsigned pins;
+    size_t held;
     const uint8_t *source;
     size_t sourceSize;
     TexPackImage img;
