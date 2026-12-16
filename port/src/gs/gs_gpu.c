@@ -658,9 +658,12 @@ void GsVk_AndroidTrimTransientMemory(void) {
 
     /* Return transient geometry destinations to their small mobile baseline after GPU idle. */
     geom_gpu_buffers_trim();
-    /* Return the large, burst-grown staging allocation to its mobile baseline. */
-    if (sGeomXfer != NULL && sGeomXferSize > GS_GEOM_XFER_MIN) {
-        (void)geom_xfer_resize(GS_GEOM_XFER_MIN);
+    /* Geometry staging is recreated lazily by geom_xfer_resize() before the next non-empty upload.
+       Drop even the baseline allocation here: keeping 4 MiB resident defeats a low-memory trim. */
+    if (sGeomXfer != NULL) {
+        SDL_ReleaseGPUTransferBuffer(sDev, sGeomXfer);
+        sGeomXfer = NULL;
+        sGeomXferSize = 0;
     }
 }
 
