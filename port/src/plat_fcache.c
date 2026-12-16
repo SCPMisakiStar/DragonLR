@@ -110,6 +110,22 @@ long Port_FileSize(const char *rel) {
 }
 
 /* Reads `bytes` bytes at `offset`; returns how many there were. */
+/* Android may ask the process to release cached host resources under memory pressure.
+   * Game handles store paths and offsets, not FILE pointers; every read seeks explicitly, so
+   * closing these host streams is safe. The same lock excludes concurrent reads and slot reuse. */
+void Port_AndroidTrimCaches(void) {
+    int i;
+    while (__sync_lock_test_and_set(&sLock, 1)) {
+    }
+    for (i = 0; i < SLOTS; i++) {
+        if (sSlot[i].fp != NULL) {
+            fclose(sSlot[i].fp);
+            memset(&sSlot[i], 0, sizeof(sSlot[i]));
+        }
+    }
+    __sync_lock_release(&sLock);
+}
+
 size_t Port_FileReadAt(const char *rel, long offset, void *buf, size_t bytes) {
     size_t got = 0;
     int i;
