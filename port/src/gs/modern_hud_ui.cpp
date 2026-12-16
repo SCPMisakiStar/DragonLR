@@ -505,32 +505,31 @@ static void transform_slot(ImDrawList *dl, const FpTransform *form, ImVec2 cente
         dl->AddCircle(mc, radius, IM_COL32(8, 24, 48, 255), 64, 2.0f * u);
         dl->AddCircle(mc, radius - 1.0f * u, IM_COL32(92, 178, 255, 235), 64, 1.0f * u);
 
-        // Transformation cost, shown in Blast stocks on a compact dark plate at the portrait's lower edge.
-        // 100000 game units equal one stock. Keep the number slightly larger for readability.
+        // Transformation cost in Ki units (the live gauge uses 20000 units per Ki).
+        // Make the value prominent enough to read without obscuring the portrait.
         if (form->cost > 0) {
-            char costText[16];
-            const float stocks = (float)form->cost / 100000.0f;
-            if (form->cost % 100000 == 0) {
-                snprintf(costText, sizeof(costText), "%d", form->cost / 100000);
+            char costText[20];
+            if (form->cost % 20000 == 0) {
+                snprintf(costText, sizeof(costText), "%d Ki", form->cost / 20000);
             } else {
-                snprintf(costText, sizeof(costText), "%.1f", stocks);
+                snprintf(costText, sizeof(costText), "%.1f Ki", (float)form->cost / 20000.0f);
             }
-            const float desiredSize = 18.0f * u;
+            const float desiredSize = 30.0f * u;
             ImFont *font = game_font();
             if (font != NULL && sWarm && desiredSize > 0.0f) {
-                const float base = 24.0f;
+                const float base = 32.0f;
                 const float scale = desiredSize / base;
                 const ImVec2 measured = font->CalcTextSizeA(base, FLT_MAX, 0.0f, costText);
                 const float textW = measured.x * scale;
                 const float textH = measured.y * scale;
-                const float plateW = fmaxf(27.0f * u, textW + 10.0f * u);
-                const float plateH = 22.0f * u;
-                const ImVec2 plateMin(mc.x - plateW * 0.5f, mc.y + radius * 0.53f);
+                const float plateW = fmaxf(52.0f * u, textW + 18.0f * u);
+                const float plateH = 36.0f * u;
+                const ImVec2 plateMin(mc.x - plateW * 0.5f, mc.y + radius * 0.43f);
                 const ImVec2 plateMax(plateMin.x + plateW, plateMin.y + plateH);
-                dl->AddRectFilled(plateMin, plateMax, IM_COL32(2, 8, 19, 225), 5.0f * u);
+                dl->AddRectFilled(plateMin, plateMax, IM_COL32(2, 8, 19, 245), 7.0f * u);
                 dl->AddRect(plateMin, plateMax,
-                            form->affordable ? IM_COL32(90, 175, 235, 220) : IM_COL32(210, 75, 75, 230),
-                            5.0f * u, 0, 1.0f * u);
+                            form->affordable ? IM_COL32(90, 175, 235, 240) : IM_COL32(210, 75, 75, 245),
+                            7.0f * u, 0, 1.5f * u);
                 const ImVec2 textAt(mc.x - measured.x * scale * 0.5f, plateMin.y + (plateH - textH) * 0.5f);
                 const int v0 = dl->VtxBuffer.Size;
                 dl->AddText(font, base, textAt, form->affordable ? IM_COL32(255, 255, 255, 255)

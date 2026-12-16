@@ -481,6 +481,42 @@ s32 BtlAct_CheckTransformInput(BtlActJChr *chr) {
     return 0;
 }
 
+/* Return the exact resource amount that QueueTransform will charge, in Ki gauge units. */
+s32 BtlAct_GetTransformCost(BtlActJChr *chr, s32 index) {
+    s32 sourceChara = BtlMember_GetActive(chr)->chara;
+    s32 returnSlot = BtlAct_GetReturnTransformSlot(chr);
+    s32 returnToSpecialBase = returnSlot == index &&
+        (sourceChara == 0x06 ||
+         (sourceChara == 0x0A && chr->form.unk30 == BTL_FORM_ORIGIN_GOKU_END_SSJ3) ||
+         sourceChara == 0x24 ||
+         (sourceChara == 0x26 && chr->form.unk30 == BTL_FORM_ORIGIN_VEGETA_SSJ2) ||
+         (sourceChara == 0x15 && chr->form.unk30 == BTL_FORM_ORIGIN_GOHAN_ULTIMATE));
+    s32 vegetaForwardSlot = sourceChara == 0x24 ? BtlAct_GetVegetaSsj4Slot(chr) : -1;
+    s32 gohanUltimateSlot = sourceChara == 0x11 ? BtlAct_GetGohanUltimateSlot(chr) : -1;
+    s32 syntheticGohanUltimate = sourceChara == 0x11 && index == gohanUltimateSlot &&
+                                 BtlParam_GetSlotId(chr, index) == 0xFF;
+    s32 freezerFinalSlot = sourceChara == 0x5B ? BtlAct_GetFreezerFinalSlot(chr) : -1;
+    s32 syntheticFreezerFinal = sourceChara == 0x5B && index == freezerFinalSlot &&
+                                BtlParam_GetSlotId(chr, index) == 0xFF;
+    s32 syntheticVegetaForward = sourceChara == 0x24 && index == vegetaForwardSlot &&
+                                 BtlParam_GetSlotId(chr, index) == 0xFF;
+    s32 redirectSsj3ToSsj4 = BTL_LINKED_TRANSFORMATIONS_ENABLED() &&
+        sourceChara == 0x06 && BtlParam_GetSlotId(chr, index) == 0x03 && !returnToSpecialBase;
+    s32 redirectVegetaSsj2ToSsj4 = sourceChara == 0x24 && index == vegetaForwardSlot && !returnToSpecialBase;
+    s32 cost = returnToSpecialBase ? 0 :
+        (redirectVegetaSsj2ToSsj4 ? 100000 :
+         ((syntheticFreezerFinal || syntheticGohanUltimate) ? 300000 :
+          (redirectSsj3ToSsj4 ? 100000 : BtlParam_GetSlotCost(chr, index))));
+    if (BTL_VEGETA_SSJ4_REMASTER_ENABLED()) {
+        if (!returnToSpecialBase && !syntheticFreezerFinal && !syntheticGohanUltimate &&
+            !syntheticVegetaForward && BtlParam_CountSlots(chr) > 1 && cost > 0) {
+            cost = 100000;
+        }
+        cost = BtlAct_GetTransformKiCost(cost);
+    }
+    return cost;
+}
+
 /* Fills the form-change request for transformation `index` and queues its action (0xEC..0xF0 by sequence). */
 s32 BtlAct_QueueTransform(BtlActJChr *chr, s32 index) {
     s32 sourceChara = BtlMember_GetActive(chr)->chara;
@@ -508,10 +544,7 @@ s32 BtlAct_QueueTransform(BtlActJChr *chr, s32 index) {
     s32 redirectSsj3ToSsj4 = (BTL_LINKED_TRANSFORMATIONS_ENABLED() && sourceChara == 0x06 && chara == 0x03 && !returnToSpecialBase);
     s32 redirectVegetaSsj2ToSsj4 = (sourceChara == 0x24 && index == vegetaForwardSlot && !returnToSpecialBase);
     s32 redirectToSsj4 = redirectSsj3ToSsj4 || redirectVegetaSsj2ToSsj4;
-    s32 cost = returnToSpecialBase ? 0 :
-               (redirectVegetaSsj2ToSsj4 ? 100000 :
-                ((syntheticFreezerFinal || syntheticGohanUltimate) ? 300000 :
-                 (redirectSsj3ToSsj4 ? 100000 : BtlParam_GetSlotCost(chr, index))));
+    s32 cost = BtlAct_GetTransformCost(chr, index);
     /* Reverse-form native slots use the standard forward transform sequence when redirected to SSJ4. */
     s32 seq = (redirectToSsj4 || returnToSpecialBase || syntheticVegetaForward || syntheticFreezerFinal || syntheticGohanUltimate) ? 0 : BtlParam_GetSlotA0(chr, index);
     s32 kind = syntheticGohanUltimate ? 1 :
@@ -544,14 +577,6 @@ s32 BtlAct_QueueTransform(BtlActJChr *chr, s32 index) {
                chr->form.unk30 == BTL_FORM_ORIGIN_FREEZER_FINAL) {
         /* Do not let an origin tag leak into a different transformation route. */
         chr->form.unk30 = 0;
-    }
-    if (BTL_VEGETA_SSJ4_REMASTER_ENABLED()) {
-        /* Keep special synthetic routes at 5 Ki; all other paid form changes are ladder steps. */
-        if (!returnToSpecialBase && !syntheticFreezerFinal && !syntheticGohanUltimate &&
-            BtlParam_CountSlots(chr) > 1 && cost > 0) {
-            cost = 100000;
-        }
-        cost = BtlAct_GetTransformKiCost(cost);
     }
     chr->form.cost = cost;
     chr->form.partner = -1;

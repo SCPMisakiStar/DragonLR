@@ -269,7 +269,7 @@ static void read_transforms(FpSide *s, uint8_t GAME_PTR chr, int side) {
         /* Keep the native slot's portrait ID. The battle action may redirect the
            transformation, but the panel must still show the base-form portrait. */
         transform_portrait_path(side, i, t->chara, t->costume, t->path);
-        t->cost = BtlParam_GetSlotCost(chr, i);
+        t->cost = BtlAct_GetTransformCost(chr, i);
         t->sequence = BtlParam_GetSlotA0(chr, i);
         t->kind = BtlParam_GetSlotA4(chr, i);
         /* Match the original input path: flag 0x10F bypasses form.allowed. */
