@@ -293,7 +293,32 @@ Before changing behavior, capture three repeatable runs on the reference device 
 
 Suggested tools: Perfetto/System Trace for scheduling and CPU slices, Simpleperf for hot functions, Android memory diagnostics for RSS/PSS/native heap, and the existing DragonLR diagnostics for GS/VU/resource counters.
 
-## 11. Phase 0 exit criteria
+## 11. Phase 0 instrumentation now implemented
+
+The `Optimization` branch now contains low-frequency Android telemetry, enabled by default on Android and disabled on other platforms. Set `BT3_MOBILE_PROFILE=0` to suppress it where environment overrides are available. It does not change render policy, thread count, buffer capacity or GPU resource lifetime.
+
+The session log captures:
+
+| Log prefix | Cadence | Data |
+|---|---|---|
+| `mobile-freeze` | Every 60 frozen lists | Latest snapshot bytes/capacity, observed maximum snapshot size, block count, realloc count/time and snapshot traversal/copy elapsed time. |
+| `mobile-render` | Every 60 rendered lists | Queue delay and replay elapsed-time averages/maxima, plus timed idle wakeup count. |
+| `mobile-render-wait` | Every 60 waits that actually block | Total, average and maximum game-thread wait elapsed time. |
+| `mobile-decode` | Every 60 GS frames | Configured decode workers, decode jobs, worker elapsed-time sum, caller elapsed time and caller wait for workers. Worker elapsed values can overlap and are not CPU utilization. |
+| `present-thread` | Existing 30-frame summary | Present-thread submit/present elapsed time and render-side wait time; now emitted when mobile profiling is enabled. |
+| `mobile-memory` | Every 120 GS frames | `/proc/self/status` RSS, HWM, virtual size and data size, game heap bump usage, and low-arena allocation high-water mark. |
+
+Interpretation limits:
+- Snapshot elapsed time includes walking the DMA chain and copying its blocks; it is not a pure memcpy benchmark.
+- Queue/replay/present measurements are CPU-side elapsed durations and can include driver blocking. They are not GPU execution timestamps.
+- Worker elapsed time is summed across workers, so parallel intervals overlap; do not sum it with caller time as if the values were serial.
+- Low-arena high-water is allocated address range reached, not current live allocation. RSS/HWM are process-wide resident-memory readings, not graphics-only memory or PSS.
+- Timed idle wakeups count the render thread's 1 ms event-pump timeouts; they do not establish CPU utilization.
+- Logging is deliberately sampled and low frequency. Use Perfetto/System Trace for per-thread CPU scheduling, runnable time, context switches and true wakeup attribution.
+
+The instrumentation is diagnostic only. It does not yet provide a complete per-thread CPU-time breakdown or Android PSS/graphics-memory accounting.
+
+## 12. Phase 0 exit criteria
 
 Do not start a broad refactor until the following artifacts exist:
 
@@ -305,7 +330,7 @@ Do not start a broad refactor until the following artifacts exist:
 - A capability report for Vulkan timestamps and optional GPU features on the reference device.
 - A list of compatibility invariants and regression scenes.
 
-## 12. Recommended order after the audit
+## 13. Recommended order after the audit
 
 1. Add low-overhead characterization counters only; no rendering policy changes.
 2. Make interpolation allocations lazy if the audit confirms no hidden dependency and test disabled/enabled transitions.
@@ -314,7 +339,7 @@ Do not start a broad refactor until the following artifacts exist:
 5. Formalize single-owner GPU submission and resource retirement before modifying the Mali presentation strategy or recycling released resources.
 6. Revisit pool refill and prewarming only after resource creation and completion timing are measurable.
 
-## 13. Source navigation
+## 14. Source navigation
 
 - Thread and DMA-list handoff: `port/src/gs/gs_core.c`
 - GS capture buffers, draw records, texture decode: `port/src/gs/gs_draw.c`, `port/src/gs/gs_draw.h`
@@ -324,9 +349,9 @@ Do not start a broad refactor until the following artifacts exist:
 - Android ABI/API/toolchain: `port/android/app/build.gradle`, `port/android/build.sh`
 - Android app lifecycle: `port/android/app/src/main/AndroidManifest.xml`, `GameActivity.java`
 
-## 14. Audit decision
+## 15. Audit decision
 
-**Phase 0 static audit is complete. Runtime characterization is still pending.**
+**Phase 0 static audit is complete. Initial in-engine runtime telemetry is implemented; device capture and Perfetto characterization are still pending.**
 
 The first engineering task should be instrumentation of thread scheduling, frozen-list handoff and memory high-water usage. The first likely low-risk code change is lazy allocation of interpolation buffers when the feature is enabled, but it should be implemented only after a small targeted test confirms allocation failure and setting-transition behavior.
 
