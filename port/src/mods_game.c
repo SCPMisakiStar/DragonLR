@@ -109,6 +109,8 @@ int PortMods_CamGet(ModsCam *out) {
 void PortMods_CamSet(const ModsCam *cam) {
     memcpy(sCam.pos, cam->pos, sizeof(sCam.pos));
     memcpy(sCam.rot, cam->rot, sizeof(sCam.rot));
+    sCam.zoom = cam->zoom;
+    sCam.collide = cam->collide;
     sCamOut = 1;
 }
 
