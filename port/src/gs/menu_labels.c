@@ -311,7 +311,6 @@ typedef struct MlCtx {
     int nScreens;
     int32_t *gs;       /* for each byte of GS memory: the byte of the upload that lands there, or -1 */
     uint32_t gsW, gsH, gsBw; /* the upload `gs` was made for (0: none) */
-    uint32_t *map;     /* for each pixel of a texture: the upload's byte it is read from, and the shift in it */
     MlGroup *groups;
     int nGroups;
     MlRow *rows;
@@ -567,8 +566,7 @@ static int ml_texture_palette(MlCtx *c, MlBuf d, uint32_t index, uint32_t palett
     tbw = (uint32_t)((tex0 >> 14) & 63);
     if (c->gs == NULL) {
         c->gs = ml_alloc(c, ML_GS_BYTES * sizeof(*c->gs));
-        c->map = ml_alloc(c, 512 * 512 * sizeof(*c->map));
-        if (c->gs == NULL || c->map == NULL) {
+        if (c->gs == NULL) {
             return -1;
         }
     }
@@ -594,27 +592,6 @@ static int ml_texture_palette(MlCtx *c, MlBuf d, uint32_t index, uint32_t palett
         c->gsH = uh;
         c->gsBw = dbw;
     }
-    for (y = 0; y < (uint32_t)h; y++) { /* read back as 8 or 4 bits, buffer `tbw` wide */
-        for (x = 0; x < (uint32_t)w; x++) {
-            uint32_t col = (y & 15) >> 2, sx = x ^ ((col & 1) ? 4u : 0u), a, address, shift;
-            if (psm == 19) {
-                a = ((((y >> 1) & ~31u) * (tbw >> 1) + ((x >> 2) & ~31u) + kBlock32[(y >> 4) & 3][(x >> 4) & 7]) << 8) + kCol8First[y & 3][sx & 15] + col * 64;
-                address = a;
-                shift = 0;
-            } else {
-                a = ((((y >> 2) & ~31u) * (tbw >> 1) + ((x >> 2) & ~31u) + kMlBlock4[(y >> 4) & 7][(x >> 5) & 3]) << 9) + kMlCol4[y & 3][sx & 31] + col * 128;
-                address = a >> 1;
-                shift = (a & 1) * 4;
-            }
-            if (address >= ML_GS_BYTES) {
-                return ml_fail(c, "a texture in a menu archive is read from outside the memory menus use") - 1;
-            }
-            if (c->gs[address] < 0) {
-                return 0; /* its size is outside what was uploaded */
-            }
-            c->map[y * (uint32_t)w + x] = (uint32_t)c->gs[address] << 3 | shift;
-        }
-    }
     count = psm == 19 ? 256 : 16;
     for (i = 0; i < count; i++) {
         /* the table's own order: entries 8..15 and 16..23 of every 32 change places */
@@ -629,19 +606,40 @@ static int ml_texture_palette(MlCtx *c, MlBuf d, uint32_t index, uint32_t palett
         return -1;
     }
     out->hash = UINT64_C(14695981039346656037);
-    for (i = 0; i < (uint32_t)(w * h); i++) {
-        uint64_t at = pixels + (c->map[i] >> 3);
-        uint8_t *dst = out->rgba + (size_t)i * 4;
-        const uint8_t *color;
-        if (at >= d.n) {
-            return ml_fail(c, "a texture's pixels in a menu archive lie outside its file") - 1;
+    for (y = 0; y < (uint32_t)h; y++) {
+        for (x = 0; x < (uint32_t)w; x++) {
+            uint32_t col = (y & 15) >> 2, sx = x ^ ((col & 1) ? 4u : 0u), a, address, shift;
+            uint64_t at;
+            uint8_t *dst = out->rgba + ((size_t)y * (uint32_t)w + x) * 4;
+            const uint8_t *color;
+            int32_t source;
+            if (psm == 19) {
+                a = ((((y >> 1) & ~31u) * (tbw >> 1) + ((x >> 2) & ~31u) + kBlock32[(y >> 4) & 3][(x >> 4) & 7]) << 8) + kCol8First[y & 3][sx & 15] + col * 64;
+                address = a;
+                shift = 0;
+            } else {
+                a = ((((y >> 2) & ~31u) * (tbw >> 1) + ((x >> 2) & ~31u) + kMlBlock4[(y >> 4) & 7][(x >> 5) & 3]) << 9) + kMlCol4[y & 3][sx & 31] + col * 128;
+                address = a >> 1;
+                shift = (a & 1) * 4;
+            }
+            if (address >= ML_GS_BYTES) {
+                return ml_fail(c, "a texture in a menu archive is read from outside the memory menus use") - 1;
+            }
+            source = c->gs[address];
+            if (source < 0) {
+                return 0; /* its size is outside what was uploaded */
+            }
+            at = pixels + (uint32_t)source;
+            if (at >= d.n) {
+                return ml_fail(c, "a texture's pixels in a menu archive lie outside its file") - 1;
+            }
+            color = colors[(d.p[at] >> shift) & (count - 1)];
+            memcpy(dst, color, 4);
+            out->hash = (out->hash ^ dst[0]) * UINT64_C(1099511628211);
+            out->hash = (out->hash ^ dst[1]) * UINT64_C(1099511628211);
+            out->hash = (out->hash ^ dst[2]) * UINT64_C(1099511628211);
+            out->hash = (out->hash ^ dst[3]) * UINT64_C(1099511628211);
         }
-        color = colors[(d.p[at] >> (c->map[i] & 7)) & (count - 1)];
-        memcpy(dst, color, 4);
-        out->hash = (out->hash ^ dst[0]) * UINT64_C(1099511628211);
-        out->hash = (out->hash ^ dst[1]) * UINT64_C(1099511628211);
-        out->hash = (out->hash ^ dst[2]) * UINT64_C(1099511628211);
-        out->hash = (out->hash ^ dst[3]) * UINT64_C(1099511628211);
     }
     out->w = w;
     out->h = h;
