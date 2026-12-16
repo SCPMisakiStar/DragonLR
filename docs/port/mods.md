@@ -232,6 +232,7 @@ split screen) and may change it: change `cam.pos` / `cam.rot` in place, or retur
 | `cam.cut` | `true` during the game's own camera work (technique and transformation cuts, fixed and scripted cameras). Change it then only if you mean to. |
 | `cam.zoom` | the picture's zoom: 1 the game's, below 1 wider (0.25..4). The stage's and the effects' culling widen with it, and the ground shadows follow it. |
 | `cam.collide` | `true` (the default): the pose given is kept out of the stage, traced from what the fighter camera looks at as the game traces its own camera, stopped a little before what it hits, held so that it does not wobble. `false` leaves it where the mod puts it. |
+| `cam.obstacle` | A read-only value from the previous frame's stage trace: `1` means clear; values near `0` mean the obstacle forced the camera close to its target. It is measured even when `cam.collide` is `false`. |
 
 With several camera mods, each is given the pose the one before it returned. A pose that is not a number (NaN, too
 large) is not used.
