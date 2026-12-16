@@ -377,6 +377,22 @@ int TexPack_Lookup(uint32_t tbp, uint32_t tbw, uint32_t psm, uint32_t tw, uint32
                     candidate->usedLow = lo; candidate->usedHigh = hi; candidate->maxAlpha = *maxAlpha;
                     candidate->textureHash = tex; candidate->paletteHash = paletteHash;
                     candidate->fullPaletteHash = fullPaletteHash;
+                    candidate->sampledBytes = 0; candidate->nonZeroBytes = 0;
+                    memset(candidate->sampleFirst16, 0, sizeof(candidate->sampleFirst16));
+                    {
+                        uint32_t sx, sy, sampleBlocks = 0;
+                        for (sy = 0; sy < th && sampleBlocks < 16; sy += 64) {
+                            for (sx = 0; sx < tw && sampleBlocks < 16; sx += 64, sampleBlocks++) {
+                                const uint8_t *sp = Gs_BlockPtr(tbp, tbw, psm, sx, sy);
+                                uint32_t z;
+                                for (z = 0; z < 256; z++) {
+                                    candidate->sampledBytes++;
+                                    if (sp[z]) candidate->nonZeroBytes++;
+                                    if (sampleBlocks == 0 && z < 16) candidate->sampleFirst16[z / 4] |= (uint32_t)sp[z] << ((z & 3) * 8);
+                                }
+                            }
+                        }
+                    }
                 }
                 sDebug.lookupStatus = embedded >= 0 ? 1 : 0;
                 sDebug.textureHash = tex; sDebug.paletteHash = paletteHash; sDebug.fullPaletteHash = fullPaletteHash;
