@@ -1711,10 +1711,12 @@ static int vk_init(void) {
         sPending[sPendingCount].w = sPending[sPendingCount].h = 1;
         sPending[sPendingCount].px = malloc(4);
         sPending[sPendingCount].owns = 1;
-        if (sPending[sPendingCount].px != NULL) {
-            memcpy(sPending[sPendingCount].px, &white, 4);
-            sPendingCount++;
+        if (sPending[sPendingCount].px == NULL) {
+            fprintf(stderr, "bt3: white texture upload allocation failed\\n");
+            return 0;
         }
+        memcpy(sPending[sPendingCount].px, &white, 4);
+        sPendingCount++;
     }
     {   /* native outline: destination minus source on the colour channels */
         SDL_GPUShader *vs = sFxVs = shader(SHADER_CODE(kFxVert), SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
