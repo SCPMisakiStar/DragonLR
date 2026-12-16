@@ -8,8 +8,6 @@
 void PortDevices_Init(void);
 int PortDevices_Initialized(void);
 void PortDevices_Refresh(int virtualOnly);
-int PortDevices_Count(void);
-SDL_JoystickID PortDevices_IDAt(int slot);
 SDL_Gamepad *PortDevices_PadForSlot(int slot);
 SDL_Gamepad *PortDevices_PadAt(int index);
 

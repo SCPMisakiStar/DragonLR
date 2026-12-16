@@ -61,14 +61,6 @@ void PortDevices_Refresh(int virtualOnly) {
     }
 }
 
-int PortDevices_Count(void) {
-    return sIdCount;
-}
-
-SDL_JoystickID PortDevices_IDAt(int slot) {
-    return slot >= 0 && slot < sIdCount ? sIds[slot] : 0;
-}
-
 SDL_Gamepad *PortDevices_PadForSlot(int slot) {
     int k;
     if (slot < 0 || slot >= sIdCount) {
@@ -86,6 +78,3 @@ SDL_Gamepad *PortDevices_PadAt(int index) {
     return index >= 0 && index < PORT_DEVICES_CAPACITY ? sOpen[index].pad : NULL;
 }
 
-SDL_JoystickID PortDevices_PadIdAt(int index) {
-    return index >= 0 && index < PORT_DEVICES_CAPACITY ? sOpen[index].id : 0;
-}
