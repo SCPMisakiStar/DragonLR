@@ -104,6 +104,7 @@ int Port_NetWatchers(void);                                  // how many watch t
 const char *Port_NetWatcher(int i);                          // ... their names
 }
 static bool sReady, sOpen;
+static bool sContextReady, sPlatformReady, sRendererReady;
 static MenuTranslationOption sLanguages[256];
 static int sLanguageCount, sLanguageChoice;
 static bool sLanguageRestartPending;
@@ -555,6 +556,8 @@ int Ui_Init(SDL_Window *window, SDL_GPUDevice *device, void *gl_context, const c
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
+    sContextReady = ImGui::GetCurrentContext() != NULL;
+    if (!sContextReady) return 0;
     ImGuiIO &io = ImGui::GetIO();
     io.IniFilename = NULL; // no window-layout file next to the game
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad; // (a controller opens it too: START + SELECT)
@@ -586,19 +589,26 @@ int Ui_Init(SDL_Window *window, SDL_GPUDevice *device, void *gl_context, const c
 #else
         const char *glsl = "#version 330 core";
 #endif
-        if (!ImGui_ImplSDL3_InitForOpenGL(window, (SDL_GLContext)gl_context) || !ImGui_ImplOpenGL3_Init(glsl)) {
+        if (!ImGui_ImplSDL3_InitForOpenGL(window, (SDL_GLContext)gl_context)) {
             return 0;
         }
+        sPlatformReady = true;
+        if (!ImGui_ImplOpenGL3_Init(glsl)) {
+            return 0;
+        }
+        sRendererReady = true;
     } else {
         if (!ImGui_ImplSDL3_InitForSDLGPU(window)) {
             return 0;
         }
+        sPlatformReady = true;
         info.Device = device;
         info.ColorTargetFormat = SDL_GetGPUSwapchainTextureFormat(device, window);
         info.MSAASamples = SDL_GPU_SAMPLECOUNT_1;
         if (!ImGui_ImplSDLGPU3_Init(&info)) {
             return 0;
         }
+        sRendererReady = true;
     }
     ImGui_ImplSDL3_SetGamepadMode(ImGui_ImplSDL3_GamepadMode_AutoAll, NULL, 0); // any connected controller works the window
     sDevice = device;
@@ -3285,6 +3295,32 @@ static bool frame_build(void) {
     }
     ImGui::Render();
     return true;
+}
+
+/* Called by the graphics backend before its device/context and shared window are destroyed.
+   It also handles Ui_Init failing after only one ImGui backend was initialized. */
+void Ui_Quit(void) {
+    if (sRendererReady) {
+        if (sGL) ImGui_ImplOpenGL3_Shutdown();
+        else ImGui_ImplSDLGPU3_Shutdown();
+        sRendererReady = false;
+    }
+    if (sPlatformReady) {
+        ImGui_ImplSDL3_Shutdown();
+        sPlatformReady = false;
+    }
+    if (sContextReady) {
+        ImGui::DestroyContext();
+        sContextReady = false;
+    }
+    sReady = false;
+    sBuilt = false;
+    sOpen = false;
+    sGL = 0;
+    sDevice = NULL;
+    sNameTex = sSongTex = NULL;
+    sNameW = sNameH = sNameCount = sSongW = sSongH = sSongCount = 0;
+    gUiNameReady = gUiSongReady = 0;
 }
 
 void Ui_Draw(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *target) {
