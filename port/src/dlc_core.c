@@ -126,13 +126,35 @@ static int skip_value(JsonCursor *j) {
         }
     }
     start = j->p;
-    while (j->p < j->end && *j->p != ',' && *j->p != ']' && *j->p != '}' &&
-           *j->p != ' ' && *j->p != '\t' && *j->p != '\r' && *j->p != '\n') j->p++;
+    if (j->end - j->p >= 4 && memcmp(j->p, "true", 4) == 0) j->p += 4;
+    else if (j->end - j->p >= 5 && memcmp(j->p, "false", 5) == 0) j->p += 5;
+    else if (j->end - j->p >= 4 && memcmp(j->p, "null", 4) == 0) j->p += 4;
+    else {
+        const char *p = j->p;
+        if (p < j->end && *p == '-') p++;
+        if (p >= j->end) return 0;
+        if (*p == '0') p++;
+        else {
+            if (*p < '1' || *p > '9') return 0;
+            while (p < j->end && *p >= '0' && *p <= '9') p++;
+        }
+        if (p < j->end && *p == '.') {
+            p++;
+            if (p >= j->end || *p < '0' || *p > '9') return 0;
+            while (p < j->end && *p >= '0' && *p <= '9') p++;
+        }
+        if (p < j->end && (*p == 'e' || *p == 'E')) {
+            p++;
+            if (p < j->end && (*p == '+' || *p == '-')) p++;
+            if (p >= j->end || *p < '0' || *p > '9') return 0;
+            while (p < j->end && *p >= '0' && *p <= '9') p++;
+        }
+        j->p = p;
+    }
     if (j->p == start) return 0;
-    if ((size_t)(j->p - start) == 4 && memcmp(start, "true", 4) == 0) return 1;
-    if ((size_t)(j->p - start) == 5 && memcmp(start, "false", 5) == 0) return 1;
-    if ((size_t)(j->p - start) == 4 && memcmp(start, "null", 4) == 0) return 1;
-    return 0;
+    if (j->p < j->end && *j->p != ',' && *j->p != ']' && *j->p != '}' &&
+        *j->p != ' ' && *j->p != '\t' && *j->p != '\r' && *j->p != '\n') return 0;
+    return 1;
 }
 
 static int valid_id(const char *id) {
@@ -174,7 +196,11 @@ static int read_file(const char *path, char *buffer, size_t capacity, size_t *si
     fp = fopen(path, "rb");
     if (fp == NULL) return 0;
     n = fread(buffer, 1, (size_t)st.st_size, fp);
-    if (ferror(fp) || n != (size_t)st.st_size || fclose(fp) != 0) return 0;
+    {
+        int failed = ferror(fp) || n != (size_t)st.st_size;
+        if (fclose(fp) != 0) failed = 1;
+        if (failed) return 0;
+    }
     buffer[n] = '\0';
     if (size_out != NULL) *size_out = n;
     return 1;
@@ -353,7 +379,7 @@ const DlcPackageInfo *DlcCore_Find(const char *package_id) {
     return index >= 0 ? &sPackages[index].info : NULL;
 }
 
-static int enable_index(int index, unsigned depth) {
+static int enable_index(int index, unsigned depth, int *activated, unsigned *activated_count) {
     DlcPackage *pkg;
     unsigned i;
     if (index < 0 || index >= sCount || depth > DLC_PACKAGE_MAX) {
@@ -369,22 +395,31 @@ static int enable_index(int index, unsigned depth) {
     pkg->visit = 1;
     for (i = 0; i < pkg->info.dependency_count; i++) {
         int dependency = find_index(pkg->dependencies[i]);
-        if (dependency < 0 || !enable_index(dependency, depth + 1)) {
+        if (dependency < 0 || !enable_index(dependency, depth + 1, activated, activated_count)) {
             pkg->visit = 0;
             return 0;
         }
     }
     pkg->visit = 0;
     pkg->info.state = DLC_PACKAGE_ENABLED;
+    activated[(*activated_count)++] = index;
     return 1;
 }
 
 int DlcCore_Enable(const char *package_id) {
-    int index;
+    int index, activated[DLC_PACKAGE_MAX];
+    unsigned count = 0, i;
     if (!sInitialized && !DlcCore_Init()) return 0;
     index = find_index(package_id);
     if (index < 0) { set_error("DLC package not found"); return 0; }
-    return enable_index(index, 0);
+    if (enable_index(index, 0, activated, &count)) {
+        sError[0] = '\0';
+        return 1;
+    }
+    /* Activation is atomic: a failed dependency chain leaves no partial enablement. */
+    for (i = 0; i < count; i++) sPackages[activated[i]].info.state = DLC_PACKAGE_DISCOVERED;
+    for (i = 0; i < (unsigned)sCount; i++) sPackages[i].visit = 0;
+    return 0;
 }
 
 int DlcCore_Disable(const char *package_id) {
