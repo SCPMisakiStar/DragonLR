@@ -47,6 +47,7 @@ static ModsGame sGame;
 static ModsCam sCam;
 static int sCamOut;
 static float sCamObstacle[2] = {1.0f, 1.0f};
+static float sCamObstacleFrame = 1.0f;
 
 static void rdf(float *out, uint8_t GAME_PTR p, int off, int n) {
     int i;
@@ -90,6 +91,8 @@ void PortMods_GameTick(void) {
     if (!sGame.battle) {
         sCamObstacle[0] = sCamObstacle[1] = 1.0f;
     }
+    /* Both camera callbacks in this frame receive the same previous-frame obstruction decision. */
+    sCamObstacleFrame = sCamObstacle[0] < sCamObstacle[1] ? sCamObstacle[0] : sCamObstacle[1];
     Mods_Tick();
 }
 
@@ -155,7 +158,7 @@ void Port_ModsCamera(int side, int objId, int pos, int rot) {
     rdf(sCam.target, chr, CHR_CAM_TARGET, 3);
     sCam.zoom = 1.0f;
     sCam.collide = 1;
-    sCam.obstacle = sCamObstacle[side];
+    sCam.obstacle = sCamObstacleFrame;
     sCamOut = 0;
     Mods_Camera();
     if (sCamOut) {
