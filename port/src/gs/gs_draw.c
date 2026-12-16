@@ -1597,16 +1597,9 @@ static GsTex pack_texture(const TexPackImage *pack, int id, int *held) {
     for (level = 0; level < pack->levels; level++) {
         uint32_t lw = pack->w >> level ? pack->w >> level : 1, lh = pack->h >> level ? pack->h >> level : 1;
         if (*held) {
-            if (!sBackend->texUploadBorrowed(tex, level, lw, lh, pack->format & 3, pack->data[level], pack->bytes[level])) {
-                /* The caller has checked capacity; this is only a defensive fallback. */
-                sBackend->texDestroy(tex);
-                return 0;
-            }
-        } else if (!sBackend->texUpload(tex, level, lw, lh, pack->format & 3, copies[level], pack->bytes[level])) {
-            int n;
-            for (n = level; n < pack->levels; n++) free(copies[n]);
-            sBackend->texDestroy(tex);
-            return 0;
+            (void)sBackend->texUploadBorrowed(tex, level, lw, lh, pack->format & 3, pack->data[level], pack->bytes[level]);
+        } else {
+            (void)sBackend->texUpload(tex, level, lw, lh, pack->format & 3, copies[level], pack->bytes[level]);
         }
     }
     return tex;
