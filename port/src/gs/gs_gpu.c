@@ -680,6 +680,9 @@ static pthread_cond_t sLagWake = PTHREAD_COND_INITIALIZER;
 static void *lag_waiter(void *unused) {
     extern void Port_LagMark(int what);
     (void)unused;
+#ifdef __ANDROID__
+    pthread_setname_np(pthread_self(), "bt3-lag-wait");
+#endif
     for (;;) {
         SDL_GPUFence *f;
         pthread_mutex_lock(&sLagLock);
