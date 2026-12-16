@@ -1564,7 +1564,7 @@ end
 
 return {
     name = "Hud Infinite World",
-    version = "2.9.1",
+    version = "2.9.2",
     author = "Dragon LR",
     description = "El HUD de Dragon Ball Z: Infinite World: placas de acero hasta el borde de la pantalla, retrato, barra de vida verde, "
         .. "10 celdas de ki: cinco amarillas normales y cinco azules pequeñas que se cargan de abajo arriba, barras de vida verdes con la penúltima amarilla y la última roja (explotan al vaciarse), barra de blast en la curva bajo el retrato y el emblema central con el infinito (o el tiempo).",
@@ -1597,10 +1597,10 @@ return {
           tip = "Ataque, velocidad, defensa y ki (A, S, D, K) bajo la barra de vida, junto al emblema: flecha verde si suben, roja si bajan." },
         { id = "team", label = "Equipo (Tag / 5VS5)", type = "toggle", default = true,
           tip = "En los modos por equipos: bandeja compacta bajo el marco, con la barra de relevo a la izquierda y los retratos de los miembros en fila a su derecha. Tapa el panel del juego." },
-        { id = "team_x", label = "Equipo: ajuste horizontal", type = "slider", min = -30, max = 30, step = 1, default = 0,
-          tip = "Mueve la bandeja compacta de equipo: positivo, hacia el centro de la pantalla; negativo, hacia el borde." },
-        { id = "team_y", label = "Equipo: ajuste vertical", type = "slider", min = -20, max = 20, step = 1, default = 0,
-          tip = "Positivo: hacia abajo; negativo: hacia arriba." },
+        { id = "team_x", label = "Bandeja Tag: posición horizontal", type = "slider", min = -100, max = 100, step = 1, default = 0,
+          tip = "Desplaza toda la bandeja Tag, incluidos el medidor de relevo, los retratos, el marco y los remaches. Positivo: hacia el centro; negativo: hacia el borde." },
+        { id = "team_y", label = "Bandeja Tag: posición vertical", type = "slider", min = -80, max = 80, step = 1, default = 0,
+          tip = "Desplaza toda la bandeja Tag, incluidos el medidor de relevo, los retratos, el marco y los remaches. Positivo: hacia abajo; negativo: hacia arriba." },
     },
 
     on_hud = function(hud, game)
