@@ -664,7 +664,7 @@ static void pool_refill(uint64_t drawn) {
 
 /* Android memory pressure: called only on the renderer thread. Wait for the
    present worker and the GPU before releasing resources that may have been referenced
-   by an earlier command buffer. Active targets and in-flight uploads are untouched. */
+   by an earlier command buffer. Recently used targets and in-flight uploads are untouched. */
 void GsVk_AndroidTrimTransientMemory(void) {
     int i;
     if (sDev == NULL) {
@@ -672,6 +672,33 @@ void GsVk_AndroidTrimTransientMemory(void) {
     }
     present_flush();
     SDL_WaitForGPUIdle(sDev);
+
+    /* Targets older than the same 120-frame window used by GsDraw_TargetGet's
+       normal eviction policy no longer need to keep their three large attachments
+       resident. Serialize with game-thread target readback before releasing them.
+       Keep the shared slots (and their indices) stable; a later TargetGet recreates
+       an evicted target through targetEnsure. */
+    pthread_mutex_lock(&sReadbackLock);
+    {
+        unsigned keep = gGsFrame > 120u ? gGsFrame - 120u : 0u;
+        for (i = 0; i < gsTargetCount; i++) {
+            if (gsTargets[i].fbp == UINT32_MAX || gsTargets[i].last >= keep) {
+                continue;
+            }
+            target_drop(i);
+            sTgCol[i] = NULL;
+            sTgAux[i] = NULL;
+            sTgDep[i] = NULL;
+            gsTargets[i].fbp = UINT32_MAX;
+            gsTargets[i].cleared = 0;
+            gsTargets[i].draws = 0;
+            gsTargets[i].gen = 0;
+            gsTargets[i].stale = 0;
+            gsTargets[i].last = 0;
+            gsTargets[i].lowres = 0;
+        }
+    }
+    pthread_mutex_unlock(&sReadbackLock);
     while (sSpareCount > 0) {
         sSpareCount--;
         if (sSpareCol[sSpareCount] != NULL) {
