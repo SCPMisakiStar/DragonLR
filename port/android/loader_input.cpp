@@ -27,7 +27,7 @@ SDL_Joystick *touch_pad(void) {
             SDL_SetJoystickVirtualAxis(sPad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER, SDL_JOYSTICK_AXIS_MIN);
             SDL_SetJoystickVirtualAxis(sPad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, SDL_JOYSTICK_AXIS_MIN);
         } else {
-            fprintf(stderr, "bt3: no touch controller: %s\\n", SDL_GetError());
+            fprintf(stderr, "bt3: no touch controller: %s\n", SDL_GetError());
         }
     }
     return sPad;
