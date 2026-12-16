@@ -92,6 +92,8 @@ void install_crash_handlers() {
 }
 using UiOpenFunction = int (*)(void);
 std::atomic<UiOpenFunction> sUiOpenFunction(nullptr);
+using CacheTrimFunction = void (*)(void);
+std::atomic<CacheTrimFunction> sCacheTrimFunction(nullptr);
 
 bool is_directory(const std::string &path) {
     struct stat info;
@@ -321,6 +323,13 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_dragonlr_bt3_GameActivity_nativeR
     return sGameRunning ? JNI_TRUE : JNI_FALSE;
 }
 
+extern "C" JNIEXPORT void JNICALL Java_com_dragonlr_bt3_GameActivity_nativeTrimCaches(JNIEnv *, jclass) {
+    CacheTrimFunction trim = sCacheTrimFunction.load(std::memory_order_acquire);
+    if (sGameRunning.load(std::memory_order_acquire) && trim != nullptr) {
+        trim();
+    }
+}
+
 extern "C" JNIEXPORT jboolean JNICALL Java_com_dragonlr_bt3_GameActivity_nativeSettingsOpen(JNIEnv *, jclass) {
     UiOpenFunction isOpen = sUiOpenFunction.load(std::memory_order_acquire);
     return isOpen != nullptr && isOpen() ? JNI_TRUE : JNI_FALSE;
@@ -445,6 +454,7 @@ int main(int, char **) {
         return fail(why.c_str());
     }
     sUiOpenFunction.store((UiOpenFunction)dlsym(game, "Port_AndroidUiOpen"), std::memory_order_release);
+    sCacheTrimFunction.store((CacheTrimFunction)dlsym(game, "Port_AndroidTrimCaches"), std::memory_order_release);
     int (*run)(int, char **) = (int (*)(int, char **))dlsym(game, "Port_AndroidMain");
     if (run == NULL) {
         return fail("La biblioteca del juego no tiene su punto de entrada.");
@@ -456,6 +466,7 @@ int main(int, char **) {
     int result = run(1, argv);
     sGameRunning = false;
     sUiOpenFunction.store(nullptr, std::memory_order_release);
+    sCacheTrimFunction.store(nullptr, std::memory_order_release);
     fprintf(stderr, "bt3: Port_AndroidMain retorno con codigo %d\n", result);
     fprintf(stderr, "=== FIN NORMAL DEL MOTOR NATIVO ===\n");
     _exit(result); // the library cannot be started a second time in the same process
