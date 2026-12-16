@@ -238,22 +238,102 @@ static int geom_gpu_buffer_ensure(SDL_GPUBuffer **buffer, Uint32 *capacity, Uint
 }
 
 static int geom_gpu_buffers_ensure(uint32_t verts, uint32_t vuVerts, uint32_t vuIndices, uint32_t uniforms) {
-    int ok = 1, i;
-    if (!geom_gpu_buffer_ensure(&sVbuf, &sVbufCapacity, verts * (Uint32)sizeof(Vtx),
-        GS_GEOM_VERT_MIN * (Uint32)sizeof(Vtx), MAX_VERTS * (Uint32)sizeof(Vtx), SDL_GPU_BUFFERUSAGE_VERTEX, 0)) ok = 0;
-    if (!geom_gpu_buffer_ensure(&sVuVbuf, &sVuVbufCapacity, vuVerts * 48u,
-        GS_GEOM_VU_VERT_MIN * 48u, MAX_VU_VERTS * 48u, SDL_GPU_BUFFERUSAGE_VERTEX, 0)) ok = 0;
+    struct GeomBufferGrowth {
+        SDL_GPUBuffer **buffer;
+        Uint32 *capacity;
+        Uint32 wanted, minimum, maximum, target;
+        SDL_GPUBufferUsageFlags usage;
+        SDL_GPUBuffer *next;
+    } growth[6];
     const Uint32 vuIndexSize = sVuIndex16 ? (Uint32)sizeof(uint16_t) : (Uint32)sizeof(uint32_t);
-    if (!geom_gpu_buffer_ensure(&sVuIbuf, &sVuIbufCapacity, vuIndices * vuIndexSize,
-        GS_GEOM_VU_IDX_MIN * vuIndexSize, MAX_VU_IDX * (Uint32)sizeof(uint32_t), SDL_GPU_BUFFERUSAGE_INDEX, 0)) ok = 0;
+    int count = 3, i, staged = 1;
+
+    growth[0] = (struct GeomBufferGrowth){ &sVbuf, &sVbufCapacity,
+        verts * (Uint32)sizeof(Vtx), GS_GEOM_VERT_MIN * (Uint32)sizeof(Vtx),
+        MAX_VERTS * (Uint32)sizeof(Vtx), 0, SDL_GPU_BUFFERUSAGE_VERTEX, NULL };
+    growth[1] = (struct GeomBufferGrowth){ &sVuVbuf, &sVuVbufCapacity,
+        vuVerts * 48u, GS_GEOM_VU_VERT_MIN * 48u, MAX_VU_VERTS * 48u,
+        0, SDL_GPU_BUFFERUSAGE_VERTEX, NULL };
+    growth[2] = (struct GeomBufferGrowth){ &sVuIbuf, &sVuIbufCapacity,
+        vuIndices * vuIndexSize, GS_GEOM_VU_IDX_MIN * vuIndexSize,
+        MAX_VU_IDX * (Uint32)sizeof(uint32_t), 0, SDL_GPU_BUFFERUSAGE_INDEX, NULL };
     if (sVuStorageOn) {
         for (i = 0; i < 3; i++) {
-            if (!geom_gpu_buffer_ensure(&sVuUniformBuf[i], &sVuUniformCapacity[i],
+            growth[count++] = (struct GeomBufferGrowth){ &sVuUniformBuf[i], &sVuUniformCapacity[i],
                 uniforms * (Uint32)sizeof(Vu0Uniform), GS_GEOM_UNIFORM_MIN * (Uint32)sizeof(Vu0Uniform),
-                MAX_VU_UNIFORMS * (Uint32)sizeof(Vu0Uniform), SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ, 0)) ok = 0;
+                MAX_VU_UNIFORMS * (Uint32)sizeof(Vu0Uniform), 0,
+                SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ, NULL };
         }
     }
-    return ok;
+
+    /* Stage every required replacement while the current frame's buffers remain intact.
+       A successful batch needs only one drain of the present queue and one GPU-idle wait. */
+    for (i = 0; i < count; i++) {
+        SDL_GPUBufferCreateInfo bi;
+        Uint32 wanted = growth[i].wanted < growth[i].minimum ? growth[i].minimum : growth[i].wanted;
+        Uint32 target = growth[i].minimum;
+        if (wanted > growth[i].maximum) { staged = 0; break; }
+        while (target < wanted && target <= 0x7FFFFFFFu) target <<= 1;
+        if (target < wanted || target > growth[i].maximum) target = growth[i].maximum;
+        growth[i].target = target;
+        if (growth[i].buffer != NULL && *growth[i].buffer != NULL &&
+            *growth[i].capacity >= wanted) continue;
+        SDL_zero(bi);
+        bi.usage = growth[i].usage;
+        bi.size = target;
+        growth[i].next = SDL_CreateGPUBuffer(sDev, &bi);
+        if (growth[i].next == NULL) { staged = 0; break; }
+    }
+
+    if (staged) {
+        int changed = 0;
+        for (i = 0; i < count; i++) {
+            if (growth[i].next != NULL) { changed = 1; break; }
+        }
+        if (changed) {
+            present_flush();
+            SDL_WaitForGPUIdle(sDev);
+            for (i = 0; i < count; i++) {
+                if (growth[i].next == NULL) continue;
+                if (*growth[i].buffer != NULL) SDL_ReleaseGPUBuffer(sDev, *growth[i].buffer);
+                *growth[i].buffer = growth[i].next;
+                *growth[i].capacity = growth[i].target;
+                growth[i].next = NULL;
+            }
+        }
+        return 1;
+    }
+
+    /* A batch can temporarily need old + new memory for several streams. If that
+       exceeds the device budget, discard staged objects and retain the original
+       one-at-a-time replacement path, which can retire each old buffer before retrying. */
+    for (i = 0; i < count; i++) {
+        if (growth[i].next != NULL) {
+            SDL_ReleaseGPUBuffer(sDev, growth[i].next);
+            growth[i].next = NULL;
+        }
+    }
+    {
+        int ok = 1;
+        if (!geom_gpu_buffer_ensure(&sVbuf, &sVbufCapacity, verts * (Uint32)sizeof(Vtx),
+            GS_GEOM_VERT_MIN * (Uint32)sizeof(Vtx), MAX_VERTS * (Uint32)sizeof(Vtx),
+            SDL_GPU_BUFFERUSAGE_VERTEX, 0)) ok = 0;
+        if (!geom_gpu_buffer_ensure(&sVuVbuf, &sVuVbufCapacity, vuVerts * 48u,
+            GS_GEOM_VU_VERT_MIN * 48u, MAX_VU_VERTS * 48u,
+            SDL_GPU_BUFFERUSAGE_VERTEX, 0)) ok = 0;
+        if (!geom_gpu_buffer_ensure(&sVuIbuf, &sVuIbufCapacity, vuIndices * vuIndexSize,
+            GS_GEOM_VU_IDX_MIN * vuIndexSize, MAX_VU_IDX * (Uint32)sizeof(uint32_t),
+            SDL_GPU_BUFFERUSAGE_INDEX, 0)) ok = 0;
+        if (sVuStorageOn) {
+            for (i = 0; i < 3; i++) {
+                if (!geom_gpu_buffer_ensure(&sVuUniformBuf[i], &sVuUniformCapacity[i],
+                    uniforms * (Uint32)sizeof(Vu0Uniform), GS_GEOM_UNIFORM_MIN * (Uint32)sizeof(Vu0Uniform),
+                    MAX_VU_UNIFORMS * (Uint32)sizeof(Vu0Uniform),
+                    SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ, 0)) ok = 0;
+            }
+        }
+        return ok;
+    }
 }
 
 static void geom_gpu_buffers_trim(void) {
