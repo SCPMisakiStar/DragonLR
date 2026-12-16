@@ -1406,8 +1406,11 @@ static int menu_text_row(Face *font, const MenuLabel *label, int resolution, Row
         size_t span = (size_t)(fw > fh ? fw : fh);
         size_t floatOffset = (bytes + sizeof(float) - 1u) / sizeof(float) * sizeof(float);
         size_t intOffset = floatOffset + (size_t)count * floats * sizeof(float);
+        size_t boundsOffset;
         intOffset = (intOffset + sizeof(int) - 1u) / sizeof(int) * sizeof(int);
-        scratch = malloc(intOffset + span * sizeof(int) + (span + 1u) * sizeof(float));
+        boundsOffset = intOffset + span * sizeof(int);
+        boundsOffset = (boundsOffset + sizeof(float) - 1u) / sizeof(float) * sizeof(float);
+        scratch = malloc(boundsOffset + (span + 1u) * sizeof(float));
         if (scratch != NULL) {
             unsigned char *p = (unsigned char *)scratch;
             fill = p;
@@ -1422,7 +1425,7 @@ static int menu_text_row(Face *font, const MenuLabel *label, int resolution, Row
                 faceDistance = rowDistance + count * (1u + (label->bevelMilli ? 1u : 0u));
             }
             sites = (int *)((unsigned char *)scratch + intOffset);
-            bounds = (float *)(sites + span);
+            bounds = (float *)((unsigned char *)scratch + boundsOffset);
             memset(fill, 0, (size_t)count);
         }
     }
