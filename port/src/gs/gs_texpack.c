@@ -521,12 +521,12 @@ done:
 static void cache_write(const char *cachePath, const TexPackImage *img) {
     TexPackCacheHeader h;
     char tempPath[1024];
-    uint8_t *pixels;
     size_t total = image_bytes(img), at = 0;
     uint32_t level;
     FILE *fp;
     if (total == 0 || total > TEXPACK_CACHE_LIMIT ||
-        img->levels <= 0 || img->levels > TEXPACK_MAX_LEVELS) {
+        img->levels <= 0 || img->levels > TEXPACK_MAX_LEVELS ||
+        img->data[0] == NULL) {
         return;
     }
     if (!SDL_CreateDirectory("texture_cache")) {
@@ -534,8 +534,6 @@ static void cache_write(const char *cachePath, const TexPackImage *img) {
         SDL_PathInfo info;
         if (!SDL_GetPathInfo("texture_cache", &info) || info.type != SDL_PATHTYPE_DIRECTORY) return;
     }
-    pixels = SDL_malloc(total);
-    if (pixels == NULL) return;
     memset(&h, 0, sizeof(h));
     memcpy(h.magic, "BT3TC01", 7);
     h.version = TEXPACK_CACHE_VERSION;
@@ -544,31 +542,25 @@ static void cache_write(const char *cachePath, const TexPackImage *img) {
     h.format = (uint32_t)img->format;
     h.levels = (uint32_t)img->levels;
     for (level = 0; level < h.levels; level++) {
-        if (img->bytes[level] > total - at) {
-            SDL_free(pixels);
-            return;
-        }
+        if (img->data[level] == NULL || img->bytes[level] > total - at) return;
         h.bytes[level] = img->bytes[level];
-        memcpy(pixels + at, img->data[level], img->bytes[level]);
         at += img->bytes[level];
     }
-    if (at != total) {
-        SDL_free(pixels);
-        return;
-    }
-    h.checksum = XXH3_64bits(pixels, total);
-    if (snprintf(tempPath, sizeof(tempPath), "%s.tmp", cachePath) >= (int)sizeof(tempPath)) {
-        SDL_free(pixels);
-        return;
-    }
+    if (at != total) return;
+    /* The decoded levels already occupy one contiguous allocation. Hash them in
+       place and write each level directly, avoiding a second full-size pixel copy. */
+    h.checksum = XXH3_64bits(img->data[0], total);
+    if (snprintf(tempPath, sizeof(tempPath), "%s.tmp", cachePath) >= (int)sizeof(tempPath)) return;
     fp = fopen(tempPath, "wb");
     if (fp != NULL) {
-        int saved = fwrite(&h, 1, sizeof(h), fp) == sizeof(h) &&
-                    fwrite(pixels, 1, total, fp) == total && fflush(fp) == 0;
+        int saved = fwrite(&h, 1, sizeof(h), fp) == sizeof(h);
+        for (level = 0; saved && level < h.levels; level++) {
+            saved = fwrite(img->data[level], 1, img->bytes[level], fp) == img->bytes[level];
+        }
+        if (saved && fflush(fp) != 0) saved = 0;
         if (fclose(fp) != 0) saved = 0;
         if (!saved || rename(tempPath, cachePath) != 0) remove(tempPath);
     }
-    SDL_free(pixels);
 }
 
 static int load_cached(const char *path, TexPackImage *img) {
