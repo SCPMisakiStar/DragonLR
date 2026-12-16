@@ -1,0 +1,46 @@
+#ifndef DRAGONLR_PORT_DEVICE_H
+#define DRAGONLR_PORT_DEVICE_H
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define PORT_DEVICE_INFO_VERSION 1u
+
+enum PortDeviceAbi {
+    PORT_DEVICE_ABI_UNKNOWN = 0,
+    PORT_DEVICE_ABI_ARM64 = 1
+};
+
+/*
+ * Read-only snapshot of Android hardware/runtime properties.
+ * Zero means that a field could not be queried. Append fields only;
+ * consumers must check version and struct_size before using extensions.
+ */
+typedef struct PortDeviceInfo {
+    uint32_t version;
+    uint32_t struct_size;
+    uint64_t total_system_memory_bytes;
+    uint64_t available_system_memory_bytes;
+    uint32_t page_size_bytes;
+    uint32_t cpu_cores_online;
+    uint32_t cpu_cores_configured;
+    uint32_t android_api_level;
+    uint32_t abi;
+} PortDeviceInfo;
+
+/* Returns nonzero when the Android loader supplied a valid snapshot. */
+int Port_DeviceInfoGet(PortDeviceInfo *out_info);
+
+#if defined(BT3_ANDROID)
+/* Called by libmain.so before Port_AndroidMain creates engine threads. */
+void Port_AndroidSetDeviceInfo(const PortDeviceInfo *info);
+#endif
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif
