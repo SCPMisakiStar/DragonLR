@@ -835,6 +835,12 @@ static void transfer_begin(void) {
                 (unsigned)((gs.trxreg >> 32) & 0xFFF));
     }
     gs.transfer = (gs.trxdir & 3) == 0; /* only host -> GS */
+
+    gs.tx = (gs.trxpos >> 32) & 0x7FF;
+    gs.ty = (gs.trxpos >> 48) & 0x7FF;
+    gs.tw = gs.trxreg & 0xFFF;
+    gs.th = (gs.trxreg >> 32) & 0xFFF;
+    gs.tpos = 0;
     if ((gs.trxdir & 3) == 0 && gs.tw && gs.th) {
         GsDebugTransfer *r = &sDebugTransfers[sDebugTransferHead];
         r->sbp = (uint32_t)(gs.bitbltbuf & 0x3FFF);
@@ -849,11 +855,6 @@ static void transfer_begin(void) {
         sDebugTransferHead = (sDebugTransferHead + 1) % GS_DEBUG_TRANSFER_COUNT;
         if (sDebugTransferCount < GS_DEBUG_TRANSFER_COUNT) sDebugTransferCount++;
     }
-    gs.tx = (gs.trxpos >> 32) & 0x7FF;
-    gs.ty = (gs.trxpos >> 48) & 0x7FF;
-    gs.tw = gs.trxreg & 0xFFF;
-    gs.th = (gs.trxreg >> 32) & 0xFFF;
-    gs.tpos = 0;
     if (sDumpFrame == (int)sFrame) {
         fprintf(stderr, "  upload dbp %04x dbw %u psm %02x at %u,%u size %ux%u\n", (unsigned)((gs.bitbltbuf >> 32) & 0x3FFF),
                 (unsigned)((gs.bitbltbuf >> 48) & 0x3F), (unsigned)((gs.bitbltbuf >> 56) & 0x3F), gs.tx, gs.ty, gs.tw, gs.th);
