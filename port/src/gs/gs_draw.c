@@ -4167,6 +4167,9 @@ static void interp_signatures(uint32_t *sig) {
     uint32_t n, k, j;
 
     memset(sig, 0, gsVuUniCount * sizeof(uint32_t));
+    memset(sInterpBlkView, 0, gsVuUniCount * sizeof(uint32_t));
+    memset(sInterpKind, 0, gsVuUniCount * sizeof(uint16_t));
+    memset(sInterpRep, 0, gsVuUniCount * sizeof(sInterpRep[0]));
     for (n = 0; n < gsDrawCount; n++) {
         const GsDraw *d = &gsDraws[n];
         if (d->vu != 0 && d->uniform >= 0 && (uint32_t)d->uniform < gsVuUniCount) {
