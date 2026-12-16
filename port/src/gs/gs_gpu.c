@@ -449,6 +449,45 @@ static void pool_refill(uint64_t drawn) {
     gDrawPoolRefillNs += gpu_now() - start;
 }
 
+/* Android memory pressure: called only on the renderer thread. Wait for the
+   present worker and the GPU before releasing resources that may have been referenced
+   by an earlier command buffer. Active targets and in-flight uploads are untouched. */
+void GsGpu_AndroidTrimTransientMemory(void) {
+    int i;
+    if (sDev == NULL) {
+        return;
+    }
+    present_flush();
+    SDL_WaitForGPUIdle(sDev);
+    while (sSpareCount > 0) {
+        sSpareCount--;
+        if (sSpareCol[sSpareCount] != NULL) {
+            SDL_ReleaseGPUTexture(sDev, sSpareCol[sSpareCount]);
+            sSpareCol[sSpareCount] = NULL;
+        }
+        if (sSpareAux[sSpareCount] != NULL) {
+            SDL_ReleaseGPUTexture(sDev, sSpareAux[sSpareCount]);
+            sSpareAux[sSpareCount] = NULL;
+        }
+        if (sSpareDep[sSpareCount] != NULL) {
+            SDL_ReleaseGPUTexture(sDev, sSpareDep[sSpareCount]);
+            sSpareDep[sSpareCount] = NULL;
+        }
+    }
+    for (i = 0; i < sPoolCount; i++) {
+        while (sPool[i].count > 0) {
+            SDL_GPUTexture *texture = sPool[i].spare[--sPool[i].count];
+            if (texture != NULL) {
+                SDL_ReleaseGPUTexture(sDev, texture);
+            }
+            sPool[i].spare[sPool[i].count] = NULL;
+        }
+        sPool[i].want = 0;
+        sPool[i].demandQ8 = 0;
+    }
+    sPoolBytes = 0;
+}
+
 static GsTex tex_create(uint32_t w, uint32_t h, int format, int levels) {
     SDL_GPUTextureCreateInfo ci;
     SDL_GPUTexture *tex;
