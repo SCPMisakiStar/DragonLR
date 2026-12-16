@@ -58,6 +58,8 @@ static Uint32 sTexUploadXferSize;
 #define GS_TEX_XFER_MIN (1u << 20)
 static SDL_GPUTransferBuffer *sReadbackXfer;
 static Uint32 sReadbackXferSize;
+/* StoreImage reads on the game thread; Android's trim callback releases on the renderer thread. */
+static pthread_mutex_t sReadbackLock = PTHREAD_MUTEX_INITIALIZER;
 /* Dedicated to render-thread diagnostic screenshots; never shared with game-thread target reads. */
 static SDL_GPUTransferBuffer *sShotXfer;
 static Uint32 sShotXferSize;
@@ -609,11 +611,13 @@ void GsGpu_AndroidTrimTransientMemory(void) {
         sTexUploadXfer = NULL;
         sTexUploadXferSize = 0;
     }
+    pthread_mutex_lock(&sReadbackLock);
     if (sReadbackXfer != NULL) {
         SDL_ReleaseGPUTransferBuffer(sDev, sReadbackXfer);
         sReadbackXfer = NULL;
         sReadbackXferSize = 0;
     }
+    pthread_mutex_unlock(&sReadbackLock);
     if (sShotXfer != NULL) {
         SDL_ReleaseGPUTransferBuffer(sDev, sShotXfer);
         sShotXfer = NULL;
@@ -2060,16 +2064,24 @@ static void present_flush(void) {
     sPresentFlushNs += gpu_now() - t0;
 }
 
-/* Reuse a small download buffer for framebuffer captures. It grows only when the requested image needs it
-   and is discarded by Android's transient-memory trim after the GPU has gone idle. */
+/* Download transfers need only a 64 KiB-aligned allocation, not a power-of-two bucket.
+   This avoids reserving almost twice the image size for common framebuffer dimensions. */
+static int download_xfer_capacity(Uint32 required, Uint32 *capacity) {
+    uint64_t aligned;
+    if (required == 0 || capacity == NULL) return 0;
+    aligned = ((uint64_t)required + 65535ull) & ~65535ull;
+    if (aligned > UINT32_MAX) return 0;
+    *capacity = (Uint32)aligned;
+    return 1;
+}
+
+/* Reuse a download buffer for game-thread framebuffer reads. */
 static int readback_xfer_ensure(Uint32 required) {
     SDL_GPUTransferBufferCreateInfo ti;
     SDL_GPUTransferBuffer *next;
-    Uint32 capacity = 1u << 20;
-    if (required == 0) return 0;
+    Uint32 capacity;
+    if (!download_xfer_capacity(required, &capacity)) return 0;
     if (sReadbackXfer != NULL && required <= sReadbackXferSize) return 1;
-    while (capacity < required && capacity <= 0x7FFFFFFFu) capacity <<= 1;
-    if (capacity < required) return 0;
     SDL_zero(ti);
     ti.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
     ti.size = capacity;
@@ -2083,14 +2095,13 @@ static int readback_xfer_ensure(Uint32 required) {
     return 1;
 }
 
+/* Diagnostic screenshots use a separate renderer-thread buffer. */
 static int shot_xfer_ensure(Uint32 required) {
     SDL_GPUTransferBufferCreateInfo ti;
     SDL_GPUTransferBuffer *next;
-    Uint32 capacity = 1u << 20;
-    if (required == 0) return 0;
+    Uint32 capacity;
+    if (!download_xfer_capacity(required, &capacity)) return 0;
     if (sShotXfer != NULL && required <= sShotXferSize) return 1;
-    while (capacity < required && capacity <= 0x7FFFFFFFu) capacity <<= 1;
-    if (capacity < required) return 0;
     SDL_zero(ti);
     ti.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
     ti.size = capacity;
@@ -3671,7 +3682,7 @@ static void vk_frame_end(void) {
 
 /* Target i's picture, reduced to the GS's 512 x 448 (the nearest pixel of each: the cross-fade it is for is a
    half-second blend). A copy from the card, waited for: a few times in a fight's intro. */
-static int vk_target_read(int i, uint8_t *rgba) {
+static int vk_target_read_locked(int i, uint8_t *rgba) {
     SDL_GPUTransferBuffer *tb;
     SDL_GPUTextureRegion src;
     SDL_GPUTextureTransferInfo dst;
@@ -3721,6 +3732,15 @@ static int vk_target_read(int i, uint8_t *rgba) {
         SDL_UnmapGPUTransferBuffer(sDev, tb);
     }
     return px != NULL;
+}
+
+/* Serialize the game-thread readback with renderer-thread memory trimming. */
+static int vk_target_read(int i, uint8_t *rgba) {
+    int result;
+    pthread_mutex_lock(&sReadbackLock);
+    result = vk_target_read_locked(i, rgba);
+    pthread_mutex_unlock(&sReadbackLock);
+    return result;
 }
 
 static void vk_target_copy(int src, int dst) {
