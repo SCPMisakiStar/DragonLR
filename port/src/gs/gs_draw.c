@@ -6523,32 +6523,32 @@ void GsGpu_FrameEnd(void) {
         if (gsInterp < 0) {
             gsInterp = getenv("BT3_INTERP") != NULL ? atoi(getenv("BT3_INTERP")) : Port_Setting("interp", 0);
             gsInterp = gsInterp < 0 ? 0 : gsInterp > 3 ? 3 : gsInterp;
-            /* Smooth-motion storage is optional. Do not reserve its large snapshots
-               when interpolation is disabled on the device. */
-            if (gsInterp > 0) {
-                sInterpPrev = malloc(MAX_VU_UNIFORMS * sizeof(Vu0Uniform));
-                sInterpBlend = malloc(MAX_VU_UNIFORMS * sizeof(Vu0Uniform));
-                sInterpPrevSig = malloc(MAX_VU_UNIFORMS * sizeof(uint32_t));
-                sInterpSig = malloc(MAX_VU_UNIFORMS * sizeof(uint32_t));
-                sInterpPrevVerts = malloc(MAX_VERTS * sizeof(Vtx));
-                sInterpBlendVerts = malloc(MAX_VERTS * sizeof(Vtx));
-                sInterpPrevPrims = malloc(INTERP_MAX_PRIMS * sizeof(InterpPrim));
-                sInterpPrims = malloc(INTERP_MAX_PRIMS * sizeof(InterpPrim));
-                sInterpPrimUsed = malloc(INTERP_MAX_PRIMS);
-                if (sInterpPrev == NULL || sInterpBlend == NULL || sInterpPrevSig == NULL ||
-                    sInterpSig == NULL || sInterpPrevVerts == NULL || sInterpBlendVerts == NULL ||
-                    sInterpPrevPrims == NULL || sInterpPrims == NULL || sInterpPrimUsed == NULL) {
-                    free(sInterpPrev); sInterpPrev = NULL;
-                    free(sInterpBlend); sInterpBlend = NULL;
-                    free(sInterpPrevSig); sInterpPrevSig = NULL;
-                    free(sInterpSig); sInterpSig = NULL;
-                    free(sInterpPrevVerts); sInterpPrevVerts = NULL;
-                    free(sInterpBlendVerts); sInterpBlendVerts = NULL;
-                    free(sInterpPrevPrims); sInterpPrevPrims = NULL;
-                    free(sInterpPrims); sInterpPrims = NULL;
-                    free(sInterpPrimUsed); sInterpPrimUsed = NULL;
-                    gsInterp = 0;
-                }
+        }
+        /* Smooth-motion storage is optional and allocated on demand. This also
+           covers enabling interpolation later through the F9 runtime toggle. */
+        if (gsInterp > 0 && sInterpPrev == NULL) {
+            sInterpPrev = malloc(MAX_VU_UNIFORMS * sizeof(Vu0Uniform));
+            sInterpBlend = malloc(MAX_VU_UNIFORMS * sizeof(Vu0Uniform));
+            sInterpPrevSig = malloc(MAX_VU_UNIFORMS * sizeof(uint32_t));
+            sInterpSig = malloc(MAX_VU_UNIFORMS * sizeof(uint32_t));
+            sInterpPrevVerts = malloc(MAX_VERTS * sizeof(Vtx));
+            sInterpBlendVerts = malloc(MAX_VERTS * sizeof(Vtx));
+            sInterpPrevPrims = malloc(INTERP_MAX_PRIMS * sizeof(InterpPrim));
+            sInterpPrims = malloc(INTERP_MAX_PRIMS * sizeof(InterpPrim));
+            sInterpPrimUsed = malloc(INTERP_MAX_PRIMS);
+            if (sInterpPrev == NULL || sInterpBlend == NULL || sInterpPrevSig == NULL ||
+                sInterpSig == NULL || sInterpPrevVerts == NULL || sInterpBlendVerts == NULL ||
+                sInterpPrevPrims == NULL || sInterpPrims == NULL || sInterpPrimUsed == NULL) {
+                free(sInterpPrev); sInterpPrev = NULL;
+                free(sInterpBlend); sInterpBlend = NULL;
+                free(sInterpPrevSig); sInterpPrevSig = NULL;
+                free(sInterpSig); sInterpSig = NULL;
+                free(sInterpPrevVerts); sInterpPrevVerts = NULL;
+                free(sInterpBlendVerts); sInterpBlendVerts = NULL;
+                free(sInterpPrevPrims); sInterpPrevPrims = NULL;
+                free(sInterpPrims); sInterpPrims = NULL;
+                free(sInterpPrimUsed); sInterpPrimUsed = NULL;
+                gsInterp = 0;
             }
         }
         {
