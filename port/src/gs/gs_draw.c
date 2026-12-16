@@ -5925,8 +5925,9 @@ static void interp_build_verts(float t) {
     int staticKind = 0;
     static unsigned forFrame = ~0u;
 
+    memcpy(sInterpBlendVerts, gsVerts, gsVertCount * sizeof(Vtx));
     if (!interp_prim_used_reserve(sInterpPrevPrimCount)) {
-        return; /* Vertex matching is optional; keep the current picture unchanged. */
+        return; /* Keep the current geometry; only the optional vertex matching is skipped. */
     }
     if (forFrame != gGsFrame) {
         forFrame = gGsFrame;
@@ -5934,7 +5935,6 @@ static void interp_build_verts(float t) {
         interp_static_kinds();
     }
 
-    memcpy(sInterpBlendVerts, gsVerts, gsVertCount * sizeof(Vtx));
     memset(sInterpPrimUsed, 0, sInterpPrevPrimCount);
     for (i = 0; i < sInterpPrimCount;) {
         uint32_t sig = sInterpPrims[i].sig, end = i, pEnd, r;
