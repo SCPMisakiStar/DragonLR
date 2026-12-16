@@ -2,7 +2,7 @@
 
 ## Android mobile-engine proposal
 
-The proposed Android-specialized architecture, design constraints, migration phases and acceptance gates are documented in [android_mobile_engine_architecture.md](android_mobile_engine_architecture.md). This is a design proposal; it does not authorize implementation changes by itself.
+The proposed Android-specialized architecture, design constraints, migration phases and acceptance gates are documented in [android_mobile_engine_architecture.md](android_mobile_engine_architecture.md). The current-state findings, thread/memory characterization and Phase 0 measurement plan are in [android_mobile_engine_audit.md](android_mobile_engine_audit.md). Both are documentation only; the audit has not changed runtime behavior.
 
 This repository is the PC port. It was cloned from the matching decompilation at tag
 `port-base-2026-10-05`; the decompilation stays a separate repository and is the remote
