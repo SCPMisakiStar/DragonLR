@@ -14,7 +14,7 @@
  *
  * A program built with a build key (net_sign.c) signs every request to the Worker: three headers, X-BT3-Release,
  * X-BT3-Time and X-BT3-Sign. One built without sends none of them. The request to GitHub (the update check,
- * gs/net_update.c) is never signed.
+ * The matchmaking request itself is never signed.
  */
 #include <SDL3/SDL.h>
 #include <stdint.h>
@@ -568,7 +568,7 @@ again:
             goto joined;
         }
         if (SDL_strstr(answer, "\"role\":\"host\"") == NULL) {
-            set_state(-1, SDL_strstr(answer, "\"old\"") != NULL ? "Update available. Online servers are unreachable until you update." :
+            set_state(-1, SDL_strstr(answer, "\"old\"") != NULL ? "This version is too old for online servers." :
                           KEY_REFUSED(answer) ? key_refused(answer, "Quick match needs an official release of the game.") :
                           SDL_strstr(answer, "busy") != NULL ? "Too many searches from this address; try again in a few minutes." :
                           SDL_strstr(answer, "bad request") != NULL || SDL_strstr(answer, "error") != NULL ? "The matchmaking service does not know quick match yet." :
@@ -595,7 +595,7 @@ again:
         }
         if (!json_str(answer, "code", sM.code, sizeof(sM.code)) || !json_str(answer, "key", key, sizeof(key))) {
             set_state(-1, SDL_strstr(answer, "no lobbies") != NULL ? "The matchmaking service does not take lobbies yet. A lobby by address (a port) still works." :
-                          SDL_strstr(answer, "\"old\"") != NULL ? "Update available. Online servers are unreachable until you update." :
+                          SDL_strstr(answer, "\"old\"") != NULL ? "This version is too old for online servers." :
                           KEY_REFUSED(answer) ? key_refused(answer, "Room codes need an official release of the game. Playing by address still works.") :
                           SDL_strstr(answer, "busy") != NULL ? "Too many rooms from this address; try again in a few minutes." : "The matchmaking service gave no room.");
             return 0;
@@ -767,7 +767,7 @@ again:
         }
         SDL_memset(&st, 0, sizeof(st));
         if (!json_peer(answer, &st)) {
-            set_state(-1, SDL_strstr(answer, "\"old\"") != NULL ? "Update available. Online servers are unreachable until you update." :
+            set_state(-1, SDL_strstr(answer, "\"old\"") != NULL ? "This version is too old for online servers." :
                           KEY_REFUSED(answer) ? key_refused(answer, "Room codes need an official release of the game. Watching by address still works.") :
                           SDL_strstr(answer, "version") != NULL ? "The host's game is a different version: watching needs the same release as the host's." :
                           SDL_strstr(answer, "full") != NULL ? "Too many have asked to watch that room in the last two minutes; try again soon." :
@@ -803,7 +803,7 @@ again:
         (void)you;
         SDL_memset(&st, 0, sizeof(st));
         if (!json_peer(answer, &st)) {
-            set_state(-1, SDL_strstr(answer, "\"old\"") != NULL ? "Update available. Online servers are unreachable until you update." :
+            set_state(-1, SDL_strstr(answer, "\"old\"") != NULL ? "This version is too old for online servers." :
                           KEY_REFUSED(answer) ? key_refused(answer, "Room codes need an official release of the game. Playing by address still works.") :
                           SDL_strstr(answer, "version") != NULL ? "The host's game is a different version: both players need the same release." :
                           SDL_strstr(answer, "full") != NULL ? "Someone has already joined that room." :
