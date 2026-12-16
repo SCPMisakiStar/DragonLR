@@ -36,7 +36,7 @@ extern int Port_AspectMilli(void);
 static uint8_t *sGlShotPixels, *sGlReadPixels;
 static size_t sGlShotPixelsSize, sGlReadPixelsSize;
 /* Framebuffer/movie conversion is synchronous in GL; reuse one renderer-thread buffer. */
-static uint32_t *sGlFbPixels;
+static uint8_t *sGlFbPixels;
 static size_t sGlFbPixelsSize;
 /* Target readback can be requested outside the renderer thread. The Android
    trim runs on the renderer thread, so protect only this shared CPU buffer. */
@@ -1187,11 +1187,11 @@ static void frame_end(void) {
         if (!(gGsFbUploads & (1u << i))) { continue; }
         /* glTexSubImage2D consumes client memory before returning, so this
            renderer-thread buffer can be reused for either display buffer. */
-        if (!gl_pixels_ensure((uint8_t **)&sGlFbPixels, &sGlFbPixelsSize,
+        if (!gl_pixels_ensure(&sGlFbPixels, &sGlFbPixelsSize,
                               (size_t)GS_W * GS_H * 4u)) {
             continue;
         }
-        px = sGlFbPixels;
+        px = (uint32_t *)sGlFbPixels;
         if (sFbTex[i] == 0) {
             glGenTextures(1, &sFbTex[i]);
             glBindTexture(GL_TEXTURE_2D, sFbTex[i]);
