@@ -35,6 +35,7 @@ public class GameActivity extends SDLActivity {
     static native boolean nativeSettingsOpen();
     static native void nativeButton(int button, boolean down);
     static native void nativeAxis(int axis, int value);
+    static native void nativeTrimCaches();
 
     @Override
     protected String[] getLibraries() {
@@ -92,6 +93,14 @@ public class GameActivity extends SDLActivity {
     public void setRequestedOrientation(int requestedOrientation) {
         // SDL can request an orientation after its native window starts. Keep the game locked to landscape.
         super.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            nativeTrimCaches();
+        }
     }
 
     @Override
