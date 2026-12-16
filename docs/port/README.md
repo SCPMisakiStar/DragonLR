@@ -2,7 +2,7 @@
 
 ## Android mobile-engine proposal
 
-The proposed Android-specialized architecture, design constraints, migration phases and acceptance gates are documented in [android_mobile_engine_architecture.md](android_mobile_engine_architecture.md). The current-state findings, thread/memory characterization and Phase 0 measurement plan are in [android_mobile_engine_audit.md](android_mobile_engine_audit.md). Both are documentation only; the audit has not changed runtime behavior.
+The proposed Android-specialized architecture, design constraints, migration phases and acceptance gates are documented in [android_mobile_engine_architecture.md](android_mobile_engine_architecture.md). The current-state findings and runtime characterization are in [android_mobile_engine_audit.md](android_mobile_engine_audit.md). The repeat-run, PSS and Perfetto capture procedure is in [android_mobile_engine_perfetto_guide.md](android_mobile_engine_perfetto_guide.md). The audit and capture guide are documentation; the new PSS line is low-frequency diagnostic instrumentation only.
 
 This repository is the PC port. It was cloned from the matching decompilation at tag
 `port-base-2026-10-05`; the decompilation stays a separate repository and is the remote
