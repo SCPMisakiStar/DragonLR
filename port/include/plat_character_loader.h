@@ -17,6 +17,18 @@ typedef struct PortCharacterResourceData {
     size_t transfer_size;
 } PortCharacterResourceData;
 
+/* Generic package asset staging for future resource kinds (effects, transforms,
+   techniques, and extensions). The path must be declared in assets[]; no new
+   manifest role or schema version is required. */
+#define PORT_CHARACTER_ASSET_PATH_MAX 512u
+typedef struct PortCharacterAssetData {
+    uint32_t runtime_id;
+    char relative_path[PORT_CHARACTER_ASSET_PATH_MAX];
+    void *bytes;
+    size_t size;
+    size_t transfer_size;
+} PortCharacterAssetData;
+
 int PortCharacterLoader_Load(uint32_t runtime_id, PortCharacterResource role,
                              PortCharacterResourceData *out);
 int PortCharacterLoader_LoadPortrait(uint32_t runtime_id, PortCharacterResourceData *out);
@@ -25,6 +37,12 @@ int PortCharacterLoader_LoadAnimationA(uint32_t runtime_id, PortCharacterResourc
 int PortCharacterLoader_LoadAnimationB(uint32_t runtime_id, PortCharacterResourceData *out);
 int PortCharacterLoader_LoadVoice(uint32_t runtime_id, PortCharacterResourceData *out);
 int PortCharacterLoader_LoadSideData(uint32_t runtime_id, PortCharacterResourceData *out);
+
+/* Loads any allow-listed package asset, independent of the six legacy typed roles.
+   Assets are sector-rounded and limited to the registry's 128 MiB per-file ceiling. */
+int PortCharacterLoader_LoadAsset(uint32_t runtime_id, const char *relative_path,
+                                  PortCharacterAssetData *out);
+void PortCharacterLoader_ReleaseAsset(PortCharacterAssetData *asset);
 
 /* Loads and decodes a package portrait into the caller's 0x20800-byte SpriteRes buffer. */
 int PortCharacterLoader_DecodePortrait(uint32_t runtime_id, void *decoded,
