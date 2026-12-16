@@ -1,5 +1,9 @@
 # PC port: working notes
 
+## Android mobile-engine proposal
+
+The proposed Android-specialized architecture, design constraints, migration phases and acceptance gates are documented in [android_mobile_engine_architecture.md](android_mobile_engine_architecture.md). This is a design proposal; it does not authorize implementation changes by itself.
+
 This repository is the PC port. It was cloned from the matching decompilation at tag
 `port-base-2026-10-05`; the decompilation stays a separate repository and is the remote
 `decomp` here. `git fetch decomp && git merge decomp/master` brings in later matching work.
