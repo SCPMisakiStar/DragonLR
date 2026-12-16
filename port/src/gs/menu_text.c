@@ -1291,6 +1291,7 @@ static int menu_text_row(Face *font, const MenuLabel *label, int resolution, Row
     float *distance = NULL, *rowDistance = NULL, *bounds = NULL, *bevelDistance = NULL;
     float *faceDistance = NULL;
     int *sites = NULL;
+    void *scratch = NULL;
     Ink *ink;
     /* (the font asked for: the Menu font for the menus' labels, the PC screens' own for their headings; drawing
        those from sFont, which is empty while the Menu font is "Original", read outside the font's file) */
@@ -1398,23 +1399,35 @@ static int menu_text_row(Face *font, const MenuLabel *label, int resolution, Row
     fh = (by1 + grow + (depthPixels > 3 * resolution ? depthPixels : 3 * resolution) > h ? h :
           by1 + grow + (depthPixels > 3 * resolution ? depthPixels : 3 * resolution)) - fy0;
     count = fw * fh;
-    fill = calloc((size_t)count, 1);
-    body = malloc((size_t)count);
-    if (label->outerMilli) { outer = malloc((size_t)count); }
-    blur = malloc((size_t)count);
-    distance = malloc((size_t)count * sizeof(float));
-    rowDistance = malloc((size_t)count * sizeof(float));
-    sites = malloc((size_t)(fw > fh ? fw : fh) * sizeof(int));
-    bounds = malloc((size_t)((fw > fh ? fw : fh) + 1) * sizeof(float));
-    if (label->bevelMilli) { bevelDistance = malloc((size_t)count * sizeof(float)); }
-    if (label->fontFace && (label->bevelMilli || label->depthMilli)) {
-        faceDistance = malloc((size_t)count * sizeof(float));
+    {
+        size_t bytes = (size_t)count * (3u + (label->outerMilli ? 1u : 0u));
+        size_t floats = 2u + (label->bevelMilli ? 1u : 0u) +
+                        (label->fontFace && (label->bevelMilli || label->depthMilli) ? 1u : 0u);
+        size_t span = (size_t)(fw > fh ? fw : fh);
+        size_t floatOffset = (bytes + sizeof(float) - 1u) / sizeof(float) * sizeof(float);
+        size_t intOffset = floatOffset + (size_t)count * floats * sizeof(float);
+        intOffset = (intOffset + sizeof(int) - 1u) / sizeof(int) * sizeof(int);
+        scratch = malloc(intOffset + span * sizeof(int) + (span + 1u) * sizeof(float));
+        if (scratch != NULL) {
+            unsigned char *p = (unsigned char *)scratch;
+            fill = p;
+            body = fill + count;
+            if (label->outerMilli) { outer = body + count; }
+            blur = body + count + (label->outerMilli ? count : 0u);
+            p = (unsigned char *)scratch + floatOffset;
+            distance = (float *)p;
+            rowDistance = distance + count;
+            if (label->bevelMilli) { bevelDistance = rowDistance + count; }
+            if (label->fontFace && (label->bevelMilli || label->depthMilli)) {
+                faceDistance = rowDistance + count * (1u + (label->bevelMilli ? 1u : 0u));
+            }
+            sites = (int *)((unsigned char *)scratch + intOffset);
+            bounds = (float *)(sites + span);
+            memset(fill, 0, (size_t)count);
+        }
     }
     out->px = malloc((size_t)count * 4);
-    if (fill == NULL || body == NULL || blur == NULL || distance == NULL || rowDistance == NULL ||
-        sites == NULL || bounds == NULL || out->px == NULL || (label->outerMilli && outer == NULL) ||
-        (label->bevelMilli && bevelDistance == NULL) ||
-        (label->fontFace && (label->bevelMilli || label->depthMilli) && faceDistance == NULL)) {
+    if (scratch == NULL || out->px == NULL) {
         free(out->px);
         out->px = NULL;
         goto done;
@@ -1697,8 +1710,8 @@ static int menu_text_row(Face *font, const MenuLabel *label, int resolution, Row
     ok = 1;
 done:
     for (i = 0; i < len; i++) { free(ink[i].bitmap); }
-    free(ink); free(fill); free(body); free(outer); free(blur); free(distance);
-    free(rowDistance); free(sites); free(bounds); free(bevelDistance); free(faceDistance);
+    free(ink);
+    free(scratch);
     return ok;
 }
 
