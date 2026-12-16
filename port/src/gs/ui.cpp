@@ -9,10 +9,6 @@
 #include <stdint.h>
 #include <string>
 #include <vector>
-#if defined(__ANDROID__)
-#include <SDL3/SDL_system.h>
-#include <jni.h>
-#endif
 #include "imgui.h"
 #include "imgui_internal.h" // ImGui::ClearActiveID (the menu's finger scrolling takes the finger off the control it was on)
 // Settings uses a custom in-game navigation layout rather than desktop tab chrome.
@@ -20,6 +16,7 @@
 #include "imgui_impl_sdlgpu3.h"
 #include "imgui_impl_opengl3.h"
 #include "ui.h"
+#include "ui_android.h"
 #include "namefont.h"
 #include "../port_release.h"
 #include "menu_text.h"
@@ -1312,23 +1309,9 @@ static const char *pad_source_name(int src) {
     return other;
 }
 
-// (Android: the activity's own screens, called from the menu)
+// Android activity integration lives behind a platform boundary; settings UI calls only this adapter.
 #if defined(__ANDROID__)
-static void menu_call_activity(const char *method) {
-    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
-    jobject activity = (jobject)SDL_GetAndroidActivity();
-    if (env == NULL || activity == NULL) return;
-    jclass activityClass = env->GetObjectClass(activity);
-    jmethodID id = activityClass != NULL ? env->GetMethodID(activityClass, method, "()V") : NULL;
-    if (id != NULL) env->CallVoidMethod(activity, id);
-    if (env->ExceptionCheck()) {
-        env->ExceptionDescribe();
-        env->ExceptionClear();
-    }
-    if (activityClass != NULL) env->DeleteLocalRef(activityClass);
-    env->DeleteLocalRef(activity);
-}
-static void menu_open_touch_editor(void) { menu_call_activity("openTouchEditor"); }
+static void menu_open_touch_editor(void) { PortAndroidUi_OpenTouchEditor(); }
 #endif
 
 // The settings window: each of the ten sections is split into pages ("apartados"); the left list picks the page and the
