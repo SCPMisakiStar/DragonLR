@@ -1376,6 +1376,13 @@ static void *render_thread(void *arg) {
             pthread_mutex_unlock(&sLock);
             GsGpu_AndroidTrimTransientMemory();
             pthread_mutex_lock(&sLock);
+        } else if (sJob == 4) {
+            extern void GsGpu_Quit(void);
+            pthread_mutex_unlock(&sLock);
+            GsGpu_Quit();
+            pthread_mutex_lock(&sLock);
+            sGpu = 0;
+            sStopping = 1;
         } else {
             uint32_t tadr = sJobTadr;
             int tte = sJobTte;
@@ -1454,14 +1461,22 @@ static void render_wait(void) {
    its loop and is waited for, so that nothing it uses (the window, the device) is taken down under it. From the
    render thread itself (Esc in the window, the settings window's Quit) there is nothing to wait for. */
 static void render_stop(void) {
-    if (!sThreaded || pthread_equal(pthread_self(), sThread)) {
+    extern void GsGpu_Quit(void);
+    if (!sThreaded) {
+        return;
+    }
+    if (pthread_equal(pthread_self(), sThread)) {
+        /* Exit can originate in the renderer (the settings window's Quit). Keep
+           destruction on the thread that owns the Vulkan device and UI. */
+        GsGpu_Quit();
+        sGpu = 0;
+        sStopping = 1;
         return;
     }
     render_wait();
-    pthread_mutex_lock(&sLock);
-    sStopping = 1;
-    pthread_cond_broadcast(&sWake);
-    pthread_mutex_unlock(&sLock);
+    /* Job 4 performs backend/UI teardown on the renderer thread before it exits. */
+    render_post(4, 0, 0);
+    render_wait();
     pthread_join(sThread, NULL);
 }
 
@@ -1629,6 +1644,10 @@ static int gs_on(void) {
                 }
             } else {
                 sGpu = GsGpu_Init();
+                if (sGpu) {
+                    extern void GsGpu_Quit(void);
+                    atexit(GsGpu_Quit);
+                }
             }
         }
     }
