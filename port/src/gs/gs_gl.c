@@ -952,7 +952,7 @@ static int gl_init(void) {
 /* A failed GL initialization is rolled back while its context is still owned by this thread.
    Destroying the context releases every GL object created during the incomplete setup. */
 static void gl_destroy(void) {
-    GsGl_AndroidTrimTransientMemory();
+    /* Destroying the context releases every GL object, including partial init state. */
     free(sVuIdx16);
     sVuIdx16 = NULL;
 
