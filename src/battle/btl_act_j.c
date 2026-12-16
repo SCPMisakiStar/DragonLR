@@ -249,6 +249,18 @@ s32 BtlAct_GetFreezerFinalSlot(BtlActJChr *chr) {
  * Synthetic return slots for the two redirected SSJ4 routes. The origin tag
  * distinguishes the redirected SSJ4 from the stock SSJ4 character.
  */
+/* The portrait target for the synthetic return slot, derived from the live battle form. */
+s32 BtlAct_GetReturnTransformChara(BtlActJChr *chr) {
+    s32 activeChara = BtlMember_GetActive(chr)->chara;
+
+    if (activeChara == 0x15 && chr->form.unk30 == BTL_FORM_ORIGIN_GOHAN_ULTIMATE) return 0x11;
+    if ((activeChara == 0x24) ||
+        (activeChara == 0x26 && chr->form.unk30 == BTL_FORM_ORIGIN_VEGETA_SSJ2)) return 0x22;
+    if ((activeChara == 0x06) ||
+        (activeChara == 0x0A && chr->form.unk30 == BTL_FORM_ORIGIN_GOKU_END_SSJ3)) return 0x03;
+    return -1;
+}
+
 s32 BtlAct_GetReturnTransformSlot(BtlActJChr *chr) {
     if (!BTL_LINKED_TRANSFORMATIONS_ENABLED()) return -1;
     s32 activeChara = BtlMember_GetActive(chr)->chara;
