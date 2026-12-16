@@ -1,6 +1,7 @@
 # DragonLR Mobile Engine — architecture proposal
 
 **Status:** proposal for review; no implementation authorized by this document alone  
+**Current-state audit:** [android_mobile_engine_audit.md](android_mobile_engine_audit.md)  
 **Target branch:** `Optimization`  
 **Primary target:** Android devices with constrained CPU, memory bandwidth and GPU resources  
 **Reference device:** Infinix Note 8 / X692, Android 10, Mali-G52 MC2, approximately 5.67 GB RAM  
