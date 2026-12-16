@@ -1562,7 +1562,7 @@ local function draw_side(hud, side, right, f, an, now)
 end
 
 return {
-    name = "Infinite World HUD",
+    name = "Hud Infinite World",
     version = "2.6.0",
     author = "Dragon LR",
     description = "El HUD de Dragon Ball Z: Infinite World: placas de acero hasta el borde de la pantalla, retrato, barra de vida verde, "
