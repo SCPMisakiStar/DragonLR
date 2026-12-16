@@ -47,6 +47,7 @@ static SDL_GPUShader *sFsAny; /* gs.frag with depth_any: used for every pipeline
 static int sUseFsAny;
 static SDL_GPUShader *sVs, *sFs, *sFsNz, *sFsWb; /* (Nz: gs.frag without its depth output, key bit 23; Wb: and with the glow chain's sampling, bit 25) */
 static SDL_GPUBuffer *sVbuf;
+static Uint32 sVbufCapacity;
 /* One mapped upload buffer for the three geometry streams; offsets keep their regions independent. */
 static SDL_GPUTransferBuffer *sGeomXfer;
 static Uint32 sGeomXferSize;
@@ -70,6 +71,12 @@ static SDL_GPUTexture *sAuxCopy;  /* the alpha bytes, copied so that a pass can 
 static SDL_GPUTexture *sTgCol[MAX_TARGETS], *sTgAux[MAX_TARGETS], *sTgDep[MAX_TARGETS];
 static SDL_GPUBuffer *sVuVbuf;
 static SDL_GPUBuffer *sVuIbuf;          /* gsVuIdx */
+static Uint32 sVuVbufCapacity, sVuIbufCapacity;
+static Uint32 sVuUniformCapacity;
+#define GS_GEOM_VERT_MIN 4096u
+#define GS_GEOM_VU_VERT_MIN 4096u
+#define GS_GEOM_VU_IDX_MIN 8192u
+#define GS_GEOM_UNIFORM_MIN 128u
 static SDL_GPUShader *sVu0Vs, *sVu4Vs, *sVu6Vs; /* original UBO path, kept as fallback */
 static SDL_GPUShader *sVu0SsboVs, *sVu4SsboVs, *sVu6SsboVs;
 static SDL_GPUBuffer *sVuUniformBuf[3], *sVuIndexVbuf;
@@ -179,6 +186,64 @@ static int geom_xfer_resize(Uint32 wanted) {
     sGeomXfer = next;
     sGeomXferSize = capacity;
     return 1;
+}
+
+static int geom_gpu_buffer_ensure(SDL_GPUBuffer **buffer, Uint32 *capacity, Uint32 wanted,
+                                  Uint32 minimum, Uint32 maximum, SDL_GPUBufferUsageFlags usage) {
+    SDL_GPUBufferCreateInfo bi;
+    SDL_GPUBuffer *next;
+    Uint32 target = minimum;
+    if (wanted > maximum) return 0;
+    if (wanted < minimum) wanted = minimum;
+    while (target < wanted && target <= 0x7FFFFFFFu) target <<= 1;
+    if (target < wanted || target > maximum) target = maximum;
+    if (*buffer != NULL && *capacity >= wanted) return 1;
+    SDL_zero(bi);
+    bi.usage = usage;
+    bi.size = target;
+    next = SDL_CreateGPUBuffer(sDev, &bi);
+    if (next == NULL) return 0;
+    present_flush();
+    SDL_WaitForGPUIdle(sDev);
+    if (*buffer != NULL) SDL_ReleaseGPUBuffer(sDev, *buffer);
+    *buffer = next;
+    *capacity = target;
+    return 1;
+}
+
+static int geom_gpu_buffers_ensure(uint32_t verts, uint32_t vuVerts, uint32_t vuIndices, uint32_t uniforms) {
+    int ok = 1, i;
+    if (!geom_gpu_buffer_ensure(&sVbuf, &sVbufCapacity, verts * (Uint32)sizeof(Vtx),
+        GS_GEOM_VERT_MIN * (Uint32)sizeof(Vtx), MAX_VERTS * (Uint32)sizeof(Vtx), SDL_GPU_BUFFERUSAGE_VERTEX)) ok = 0;
+    if (!geom_gpu_buffer_ensure(&sVuVbuf, &sVuVbufCapacity, vuVerts * 48u,
+        GS_GEOM_VU_VERT_MIN * 48u, MAX_VU_VERTS * 48u, SDL_GPU_BUFFERUSAGE_VERTEX)) ok = 0;
+    if (!geom_gpu_buffer_ensure(&sVuIbuf, &sVuIbufCapacity, vuIndices * (Uint32)sizeof(uint32_t),
+        GS_GEOM_VU_IDX_MIN * (Uint32)sizeof(uint32_t), MAX_VU_IDX * (Uint32)sizeof(uint32_t), SDL_GPU_BUFFERUSAGE_INDEX)) ok = 0;
+    if (sVuStorageOn) {
+        for (i = 0; i < 3; i++) {
+            if (!geom_gpu_buffer_ensure(&sVuUniformBuf[i], &sVuUniformCapacity,
+                uniforms * (Uint32)sizeof(Vu0Uniform), GS_GEOM_UNIFORM_MIN * (Uint32)sizeof(Vu0Uniform),
+                MAX_VU_UNIFORMS * (Uint32)sizeof(Vu0Uniform), SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ)) ok = 0;
+        }
+    }
+    return ok;
+}
+
+static void geom_gpu_buffers_trim(void) {
+    int i;
+    (void)geom_gpu_buffer_ensure(&sVbuf, &sVbufCapacity, 0,
+        GS_GEOM_VERT_MIN * (Uint32)sizeof(Vtx), MAX_VERTS * (Uint32)sizeof(Vtx), SDL_GPU_BUFFERUSAGE_VERTEX);
+    (void)geom_gpu_buffer_ensure(&sVuVbuf, &sVuVbufCapacity, 0,
+        GS_GEOM_VU_VERT_MIN * 48u, MAX_VU_VERTS * 48u, SDL_GPU_BUFFERUSAGE_VERTEX);
+    (void)geom_gpu_buffer_ensure(&sVuIbuf, &sVuIbufCapacity, 0,
+        GS_GEOM_VU_IDX_MIN * (Uint32)sizeof(uint32_t), MAX_VU_IDX * (Uint32)sizeof(uint32_t), SDL_GPU_BUFFERUSAGE_INDEX);
+    if (sVuStorageOn) {
+        for (i = 0; i < 3; i++) {
+            (void)geom_gpu_buffer_ensure(&sVuUniformBuf[i], &sVuUniformCapacity, 0,
+                GS_GEOM_UNIFORM_MIN * (Uint32)sizeof(Vu0Uniform),
+                MAX_VU_UNIFORMS * (Uint32)sizeof(Vu0Uniform), SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ);
+        }
+    }
 }
 
 static uint64_t upload_now(int enabled) { return enabled ? gpu_now() : 0; }
@@ -513,6 +578,8 @@ void GsGpu_AndroidTrimTransientMemory(void) {
         sPool[i].demandQ8 = 0;
     }
     sPoolBytes = 0;
+    /* Return transient geometry destinations to their small mobile baseline after GPU idle. */
+    geom_gpu_buffers_trim();
     /* Return the large, burst-grown staging allocation to its mobile baseline. */
     if (sGeomXfer != NULL && sGeomXferSize > GS_GEOM_XFER_MIN) {
         (void)geom_xfer_resize(GS_GEOM_XFER_MIN);
@@ -1189,8 +1256,9 @@ static int vk_init(void) {
     }
     SDL_zero(bi);
     bi.usage = SDL_GPU_BUFFERUSAGE_VERTEX;
-    bi.size = MAX_VERTS * sizeof(Vtx);
+    bi.size = GS_GEOM_VERT_MIN * sizeof(Vtx);
     sVbuf = SDL_CreateGPUBuffer(sDev, &bi);
+    sVbufCapacity = sVbuf != NULL ? bi.size : 0;
     SDL_zero(ti);
     ti.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
     ti.size = GS_GEOM_XFER_MIN;
@@ -1217,14 +1285,17 @@ static int vk_init(void) {
     sVu0SsboVs = shader_storage(SHADER_CODE(kVu0_ssboVert), SDL_GPU_SHADERSTAGE_VERTEX, 1);
     sVu4SsboVs = shader_storage(SHADER_CODE(kVu4_ssboVert), SDL_GPU_SHADERSTAGE_VERTEX, 1);
     sVu6SsboVs = shader_storage(SHADER_CODE(kVu6_ssboVert), SDL_GPU_SHADERSTAGE_VERTEX, 1);
-    bi.size = MAX_VU_VERTS * 48;
+    bi.size = GS_GEOM_VU_VERT_MIN * 48u;
     sVuVbuf = SDL_CreateGPUBuffer(sDev, &bi);
+    sVuVbufCapacity = sVuVbuf != NULL ? bi.size : 0;
     bi.usage = SDL_GPU_BUFFERUSAGE_INDEX;
-    bi.size = MAX_VU_IDX * sizeof(uint32_t);
+    bi.size = GS_GEOM_VU_IDX_MIN * sizeof(uint32_t);
     sVuIbuf = SDL_CreateGPUBuffer(sDev, &bi);
+    sVuIbufCapacity = sVuIbuf != NULL ? bi.size : 0;
     bi.usage = SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ;
-    bi.size = MAX_VU_UNIFORMS * sizeof(Vu0Uniform);
+    bi.size = GS_GEOM_UNIFORM_MIN * sizeof(Vu0Uniform);
     for (i = 0; i < 3; i++) { sVuUniformBuf[i] = SDL_CreateGPUBuffer(sDev, &bi); }
+    sVuUniformCapacity = sVuUniformBuf[0] != NULL ? bi.size : 0;
     bi.usage = SDL_GPU_BUFFERUSAGE_VERTEX;
     bi.size = MAX_VU_UNIFORMS * sizeof(uint32_t);
     sVuIndexVbuf = SDL_CreateGPUBuffer(sDev, &bi);
@@ -2199,6 +2270,7 @@ static void vk_frame_end(void) {
         gsVuIdxCount * (sVuIndex16 ? (uint32_t)sizeof(uint16_t) : (uint32_t)sizeof(uint32_t)) + 15u) & ~15u;
     geomVuIndexOffset = (geomVuUniformOffset + gsVuUniCount * (uint32_t)sizeof(Vu0Uniform) + 15u) & ~15u;
     geomRequired = geomVuIndexOffset;
+    (void)geom_gpu_buffers_ensure(gsVertCount, gsVuVertCount, gsVuIdxCount, gsVuUniCount);
     if (sVuStorageOn && gsVuUniCount != 0 && !sVuIndexUploaded) {
         geomRequired += MAX_VU_UNIFORMS * (uint32_t)sizeof(uint32_t);
     }
