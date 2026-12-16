@@ -2,6 +2,7 @@
 /* Android game-thread entry point. Memory mapping and fixed-address ownership remain in plat_mem.c. */
 #include "port_host.h"
 #include "port_addr.h"
+#include "plat_characters.h"
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -23,7 +24,7 @@ extern int main(int argc, char **argv);
 PORT_HOST static int sArgc = 0, sResult = 0;
 PORT_HOST static char **sArgv = NULL;
 
-/* fn() with the stack pointer at `top` (gs/state.c: the copy back of a saved state). */
+/* fn() with the stack pointer at top (gs/state.c: the copy back of a saved state). */
 __asm__(".text\n.globl Port_CallOnStack\n.hidden Port_CallOnStack\n.p2align 2\nPort_CallOnStack:\n"
         "    stp x29, x30, [sp, #-16]!\n    mov x29, sp\n    mov sp, x1\n    blr x0\n"
         "    mov sp, x29\n    ldp x29, x30, [sp], #16\n    ret\n");
@@ -31,6 +32,12 @@ __asm__(".text\n.globl Port_CallOnStack\n.hidden Port_CallOnStack\n.p2align 2\nP
 static void *game_thread(void *arg) {
     (void)arg;
     Port_MemorySetGameStackTop((uint8_t *)__builtin_frame_address(0));
+
+    /* loader.cpp establishes BT3_MODS before entering the game. Scan custom-character
+       package metadata once on the game thread, outside battle loading and before main()
+       can start gameplay work. Resource reads remain explicit and caller-owned. */
+    PortCharacters_Init();
+
     sResult = main(sArgc, sArgv);
     return NULL;
 }
