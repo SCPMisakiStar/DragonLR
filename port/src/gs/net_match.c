@@ -13,8 +13,7 @@
  * BT3_MATCH_URL=<address> names another Worker (one's own; see port/matchmaking/README.md).
  *
  * A program built with a build key (net_sign.c) signs every request to the Worker: three headers, X-BT3-Release,
- * X-BT3-Time and X-BT3-Sign. One built without sends none of them. The request to GitHub (the update check,
- * The matchmaking request itself is never signed.
+ * X-BT3-Time and X-BT3-Sign. One built without sends none of them.
  */
 #include <SDL3/SDL.h>
 #include <stdint.h>
