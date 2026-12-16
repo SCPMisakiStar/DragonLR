@@ -4021,16 +4021,16 @@ int GsGpu_Init(void) {
  * would jump far on screen (a camera cut, a teleport) is not blended, and when most are like that no in-between
  * picture is shown at all. */
 int gsInterp = -1;
-static uint32_t sInterpBlkView[MAX_VU_UNIFORMS], sInterpPrevBlkView[MAX_VU_UNIFORMS]; /* the view each block is drawn in (a number made of its draws' scissor rectangle) */
-static float sInterpPrevRep[MAX_VU_UNIFORMS][3];
-static uint8_t sInterpFollow[MAX_VU_UNIFORMS]; /* the block is scenery that goes with the camera (the far backdrop) */
+static uint32_t *sInterpBlkView, *sInterpPrevBlkView; /* the view each block is drawn in (a number made of its draws' scissor rectangle) */
+static float (*sInterpPrevRep)[3];
+static uint8_t *sInterpFollow; /* the block is scenery that goes with the camera (the far backdrop) */
 static double sInterpCamNow[3], sInterpCamWas[3]; /* where the camera stands, this picture and the previous one */
 static double sInterpSceneWas[16];                /* the scenery's screen matrix of the previous picture */
 static int sInterpHaveCam;
-static uint16_t sInterpKind[MAX_VU_UNIFORMS], sInterpPrevKind[MAX_VU_UNIFORMS]; /* which vertex program and layer each block is drawn with */
-static uint16_t sInterpBucket2[4096], sInterpChain2[MAX_VU_UNIFORMS];
+static uint16_t *sInterpKind, *sInterpPrevKind; /* which vertex program and layer each block is drawn with */
+static uint16_t sInterpBucket2[4096], *sInterpChain2;
 static float sInterpCamMove; /* GS pixels the camera alone moved the scenery in view this tick (the middle value) */
-static float sInterpRep[MAX_VU_UNIFORMS][3]; /* the first vertex of each block's mesh (model space) */
+static float (*sInterpRep)[3]; /* the first vertex of each block's mesh (model space) */
 /* The camera's change of this picture (interp_build): previous clip position = sInterpD * this clip position, for
    anything that stands still in the world; and the numbers that turn GS pixels into that clip space. */
 static float sInterpD[16], sInterpOffX, sInterpOffY, sInterpZMax;
@@ -4080,6 +4080,66 @@ static int interp_uniform_reserve(uint32_t count) {
     sInterpPrevSig = prevSig;
     sInterpSig = sig;
     sInterpUniformCapacity = count;
+    return 1;
+}
+
+static uint32_t sInterpAuxCapacity;
+
+/* Per-uniform interpolation metadata follows the live scene size. The previous-picture
+   metadata is copied before replacing the old storage; current-picture scratch is rebuilt. */
+static int interp_aux_reserve(uint32_t count) {
+    uint32_t *blkView, *prevBlkView;
+    float (*prevRep)[3], (*rep)[3];
+    uint8_t *follow, *used;
+    uint16_t *kind, *prevKind, *chain, *chain2;
+    int16_t *pair;
+    size_t u32bytes, repbytes, u16bytes, i16bytes;
+
+    if (count == 0) {
+        count = 1;
+    }
+    if (count <= sInterpAuxCapacity) {
+        return 1;
+    }
+    u32bytes = (size_t)count * sizeof(uint32_t);
+    repbytes = (size_t)count * sizeof(float[3]);
+    u16bytes = (size_t)count * sizeof(uint16_t);
+    i16bytes = (size_t)count * sizeof(int16_t);
+    blkView = (uint32_t *)malloc(u32bytes);
+    prevBlkView = (uint32_t *)malloc(u32bytes);
+    prevRep = (float (*)[3])malloc(repbytes);
+    rep = (float (*)[3])malloc(repbytes);
+    follow = (uint8_t *)malloc((size_t)count);
+    used = (uint8_t *)malloc((size_t)count);
+    kind = (uint16_t *)malloc(u16bytes);
+    prevKind = (uint16_t *)malloc(u16bytes);
+    chain = (uint16_t *)malloc(u16bytes);
+    chain2 = (uint16_t *)malloc(u16bytes);
+    pair = (int16_t *)malloc(i16bytes);
+    if (blkView == NULL || prevBlkView == NULL || prevRep == NULL || rep == NULL ||
+        follow == NULL || used == NULL || kind == NULL || prevKind == NULL ||
+        chain == NULL || chain2 == NULL || pair == NULL) {
+        free(blkView); free(prevBlkView); free(prevRep); free(rep);
+        free(follow); free(used); free(kind); free(prevKind);
+        free(chain); free(chain2); free(pair);
+        return 0;
+    }
+    if (sInterpPrevCount != 0 && sInterpPrevCount <= sInterpAuxCapacity &&
+        sInterpPrevBlkView != NULL && sInterpPrevRep != NULL && sInterpPrevKind != NULL) {
+        memcpy(prevBlkView, sInterpPrevBlkView, (size_t)sInterpPrevCount * sizeof(uint32_t));
+        memcpy(prevRep, sInterpPrevRep, (size_t)sInterpPrevCount * sizeof(float[3]));
+        memcpy(prevKind, sInterpPrevKind, (size_t)sInterpPrevCount * sizeof(uint16_t));
+    }
+    free(sInterpBlkView); free(sInterpPrevBlkView);
+    free(sInterpPrevRep); free(sInterpRep); free(sInterpFollow);
+    free(sInterpKind); free(sInterpPrevKind);
+    free(sInterpChain); free(sInterpChain2); free(sInterpUsed); free(sInterpPair);
+    sInterpBlkView = blkView; sInterpPrevBlkView = prevBlkView;
+    sInterpPrevRep = prevRep; sInterpRep = rep; sInterpFollow = follow;
+    sInterpKind = kind; sInterpPrevKind = prevKind;
+    sInterpChain = chain; sInterpChain2 = chain2;
+    sInterpUsed = used; sInterpPair = pair;
+    sInterpAuxCapacity = count;
     return 1;
 }
 
@@ -4210,9 +4270,9 @@ static int interp_inverse(const float *m, float *o) {
    Each block of this picture is paired with the block of the previous picture that draws the same mesh; of several
    that do (a piece of scenery used more than once) the one whose matrices are nearest. */
 static uint16_t sInterpBucket[4096];
-static uint16_t sInterpChain[MAX_VU_UNIFORMS];
-static uint8_t sInterpUsed[MAX_VU_UNIFORMS];
-static int16_t sInterpPair[MAX_VU_UNIFORMS]; /* the previous picture's block each of this picture's was paired with, -1 none */
+static uint16_t *sInterpChain;
+static uint8_t *sInterpUsed;
+static int16_t *sInterpPair; /* the previous picture's block each of this picture's was paired with, -1 none */
 
 /* A point of the block's mesh (model space) in clip space: screen matrix * bone * (point - pivot). (A real point of
    the mesh, not the pivot or the origin: for scenery and for the sky's dome those can be beside or behind the eye,
@@ -6612,7 +6672,7 @@ void GsGpu_FrameEnd(void) {
            Uniform snapshots grow with the larger live picture, not the global maximum. */
         if (gsInterp > 0) {
             uint32_t needed = gsVuUniCount > sInterpPrevCount ? gsVuUniCount : sInterpPrevCount;
-            if (!interp_uniform_reserve(needed)) {
+            if (!interp_uniform_reserve(needed) || !interp_aux_reserve(needed)) {
                 gsInterp = 0;
             }
             if (gsInterp > 0 && sInterpPrevVerts == NULL) {
