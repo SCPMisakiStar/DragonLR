@@ -277,7 +277,7 @@ int TexPack_Lookup(uint32_t tbp, uint32_t tbw, uint32_t psm, uint32_t tw, uint32
 /* A PNG: decoded by SDL, and its smaller copies (mip levels) made here, each the average of 2 x 2 pixels of the one
    before. */
 static int load_png(const char *path, TexPackImage *img) {
-    SDL_Surface *png = SDL_LoadPNG(path), *rgba;
+    SDL_Surface *png = SDL_LoadPNG(path), *pixels;
     uint32_t w, h, total = 0, lw, lh, at = 0, x, y, c;
     int level, levels = 0;
     uint8_t *f;
@@ -285,14 +285,22 @@ static int load_png(const char *path, TexPackImage *img) {
     if (png == NULL) {
         return 0;
     }
-    rgba = SDL_ConvertSurface(png, SDL_PIXELFORMAT_RGBA32);
-    SDL_DestroySurface(png);
-    if (rgba == NULL || rgba->w <= 0 || rgba->h <= 0 || rgba->w > 8192 || rgba->h > 8192) {
-        SDL_DestroySurface(rgba);
+    /* PNG decoders commonly produce RGBA32 already. Reuse that surface instead
+       of allocating a second full-size converted surface before building mips. */
+    if (png->format == SDL_PIXELFORMAT_RGBA32) {
+        pixels = png;
+    } else {
+        pixels = SDL_ConvertSurface(png, SDL_PIXELFORMAT_RGBA32);
+        SDL_DestroySurface(png);
+    }
+    if (pixels == NULL || pixels->w <= 0 || pixels->h <= 0 ||
+        pixels->w > 8192 || pixels->h > 8192 ||
+        pixels->pitch < pixels->w * 4) {
+        SDL_DestroySurface(pixels);
         return 0;
     }
-    w = (uint32_t)rgba->w;
-    h = (uint32_t)rgba->h;
+    w = (uint32_t)pixels->w;
+    h = (uint32_t)pixels->h;
     for (lw = w, lh = h; levels < TEXPACK_MAX_LEVELS; lw = lw > 1 ? lw / 2 : 1, lh = lh > 1 ? lh / 2 : 1) {
         total += lw * lh * 4;
         levels++;
@@ -302,13 +310,13 @@ static int load_png(const char *path, TexPackImage *img) {
     }
     f = SDL_malloc(total);
     if (f == NULL) {
-        SDL_DestroySurface(rgba);
+        SDL_DestroySurface(pixels);
         return 0;
     }
     for (y = 0; y < h; y++) {
-        memcpy(f + y * w * 4, (const uint8_t *)rgba->pixels + y * (uint32_t)rgba->pitch, w * 4);
+        memcpy(f + y * w * 4, (const uint8_t *)pixels->pixels + y * (uint32_t)pixels->pitch, w * 4);
     }
-    SDL_DestroySurface(rgba);
+    SDL_DestroySurface(pixels);
     img->file = f;
     img->w = w;
     img->h = h;
