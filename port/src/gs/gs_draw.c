@@ -1186,7 +1186,7 @@ static uint32_t *toon_sharpen(const uint32_t *px, uint32_t w, uint32_t h, int sh
    only in alpha, came out the same with teen Gohan's third costume on Namek, and the glow of the fighters was drawn
    through the glare's ramp, every pixel of the stage as if it glowed: a white picture, seen by a player.) */
 static struct { uint32_t hash, last, cbp, gen0, gen1; GsTex tex; } sCluts[MAX_CLUTS];
-static uint32_t sClutPx[MAX_CLUTS][256]; /* (apart: the slots the lookup goes through stay together) */
+static uint32_t *sClutPx[MAX_CLUTS]; /* Allocate the 1 KiB exact-match snapshot only for occupied slots. */
 
 static uint32_t tex_bucket(uint64_t t0, uint64_t texa, uint32_t gen) {
     uint64_t h = (t0 ^ (texa * 0x9E3779B97F4A7C15ull) ^ ((uint64_t)gen << 17)) * 0xD6E8FEB86659FD93ull;
@@ -1234,8 +1234,9 @@ static void gs_clut_cache_trim_idle(void) {
     for (i = 0; i < MAX_CLUTS; i++) {
         if (sCluts[i].tex == 0 || sCluts[i].last >= keep) continue;
         sBackend->texDestroy(sCluts[i].tex);
+        free(sClutPx[i]);
+        sClutPx[i] = NULL;
         memset(&sCluts[i], 0, sizeof(sCluts[i]));
-        memset(sClutPx[i], 0, sizeof(sClutPx[i]));
     }
 }
 
@@ -2311,7 +2312,8 @@ static GsTex clut_texture(uint32_t cbp) {
         hash = (hash ^ px[i] ^ (px[i] >> 16)) * 16777619u; /* (the top bits folded in: the alpha is there) */
     }
     for (k = 0; k < MAX_CLUTS; k++) {
-        if (sCluts[k].tex != 0 && sCluts[k].hash == hash && memcmp(sClutPx[k], px, sizeof(px)) == 0) {
+        if (sCluts[k].tex != 0 && sClutPx[k] != NULL &&
+            sCluts[k].hash == hash && memcmp(sClutPx[k], px, sizeof(px)) == 0) {
             sCluts[k].cbp = cbp;
             sCluts[k].gen0 = gen0;
             sCluts[k].gen1 = gen1;
@@ -2328,6 +2330,8 @@ static GsTex clut_texture(uint32_t cbp) {
     if (sCluts[old].tex != 0) {
         sBackend->texDestroy(sCluts[old].tex);
     }
+    free(sClutPx[old]);
+    sClutPx[old] = NULL;
     upload = malloc(sizeof(px));
     memcpy(upload, px, sizeof(px));
     tex = backend_tex_create(256, 1, GS_TEXFMT_RGBA8, 1, 1);
@@ -2341,7 +2345,10 @@ static GsTex clut_texture(uint32_t cbp) {
     sCluts[old].cbp = cbp;
     sCluts[old].gen0 = gen0;
     sCluts[old].gen1 = gen1;
-    memcpy(sClutPx[old], px, sizeof(px));
+    sClutPx[old] = malloc(sizeof(px));
+    if (sClutPx[old] != NULL) {
+        memcpy(sClutPx[old], px, sizeof(px));
+    }
     sCluts[old].last = gGsFrame;
     return tex;
 }
@@ -4238,8 +4245,11 @@ void GsGpu_Quit(void) {
     memset(sTexBucket, 0, sizeof(sTexBucket));
     gsTexCount = 0;
     sLast = NULL;
+    for (int i = 0; i < MAX_CLUTS; i++) {
+        free(sClutPx[i]);
+        sClutPx[i] = NULL;
+    }
     memset(sCluts, 0, sizeof(sCluts));
-    memset(sClutPx, 0, sizeof(sClutPx));
     memset(sTboTex, 0, sizeof(sTboTex));
     memset(sTboMissing, 0, sizeof(sTboMissing));
     memset(sLangTex, 0, sizeof(sLangTex));
