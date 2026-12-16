@@ -1,6 +1,14 @@
 /* Texture packs (gs_texpack.c): replacement textures found by PCSX2's file names. */
 #ifndef PORT_GS_TEXPACK_H
 #define PORT_GS_TEXPACK_H
+
+typedef struct TexPackDebugInfo {
+    int stageId, stageStatus, lookupStatus, decodeStatus;
+    uint32_t entries, activeEntries, bits, usedLow, usedHigh, imageW, imageH;
+    uint64_t textureHash, paletteHash, fullPaletteHash;
+    char path[512];
+} TexPackDebugInfo;
+void TexPack_DebugInfo(TexPackDebugInfo *out);
 #include <stdint.h>
 
 #define TEXPACK_MAX_LEVELS 14
