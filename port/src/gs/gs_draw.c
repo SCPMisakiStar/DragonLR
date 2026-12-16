@@ -5314,11 +5314,61 @@ typedef struct InterpPrim {
 #define INTERP_FAR 90.0f      /* GS pixels a vertex may move in a tick and still be blended */
 #define INTERP_FAR_2D 5.0f    /* the same for 2D art (HUD, text) */
 static Vtx *sInterpPrevVerts, *sInterpBlendVerts;
+static uint32_t sInterpPrevVertsCapacity, sInterpBlendVertsCapacity;
 static InterpPrim *sInterpPrevPrims, *sInterpPrims;
 static uint32_t sInterpPrevPrimCount, sInterpPrimCount, sInterpPrevVertCount;
 static uint8_t *sInterpPrimUsed;
 static uint32_t sInterpPrimUsedCapacity;
 static unsigned gInterpTris, gInterpTrisBlended, gInterpTrisCamera;
+
+/* The previous picture only needs its actual vertex count. The working picture
+   also needs room for the wall geometry appended by interp_wall_into_locked(). */
+static int interp_vertex_reserve(Vtx **buffer, uint32_t *capacity, uint32_t count) {
+    Vtx *p;
+    if (count == 0) {
+        count = 1;
+    }
+    if (count > MAX_VERTS) {
+        return 0;
+    }
+    if (count <= *capacity) {
+        return 1;
+    }
+    p = (Vtx *)realloc(*buffer, (size_t)count * sizeof(Vtx));
+    if (p == NULL) {
+        return 0;
+    }
+    *buffer = p;
+    *capacity = count;
+    return 1;
+}
+
+/* A clipped source triangle can become an eight-corner polygon after the five
+   wall clipping planes, hence at most six output triangles (18 vertices).
+   Each wall quad is submitted as two source triangles. Count every retained
+   ring entry conservatively; this may over-reserve, but cannot under-size the
+   destination used by interp_wall_into_locked(). */
+static uint32_t interp_wall_vertex_reserve(void) {
+    uint32_t available, first, i;
+    uint64_t extra = 0;
+    pthread_mutex_lock(&sWallLock);
+    available = sWallSeq < WALL_RING ? sWallSeq : WALL_RING;
+    first = sWallSeq - available;
+    for (i = 0; i < available; i++) {
+        const WallMesh *m = &sWallRing[(first + i) % WALL_RING];
+        if (m->nq > 0 && m->nq <= 15) {
+            extra += (uint64_t)(uint32_t)m->nq * 36u;
+        }
+    }
+    pthread_mutex_unlock(&sWallLock);
+    if (gsVertCount >= MAX_VERTS) {
+        return 0;
+    }
+    if (extra > (uint64_t)(MAX_VERTS - gsVertCount)) {
+        extra = MAX_VERTS - gsVertCount;
+    }
+    return (uint32_t)extra;
+}
 
 /* Where a vertex the game transformed itself was one picture earlier if the thing it belongs to stood still: back to
    clip space (its q is 1 / w), through the camera's change, and to pixels again. 0 = it cannot be said. */
@@ -6678,15 +6728,22 @@ void GsGpu_FrameEnd(void) {
             if (!interp_uniform_reserve(needed) || !interp_aux_reserve(needed)) {
                 gsInterp = 0;
             }
-            if (gsInterp > 0 && sInterpPrevVerts == NULL) {
-                sInterpPrevVerts = malloc(MAX_VERTS * sizeof(Vtx));
-                sInterpBlendVerts = malloc(MAX_VERTS * sizeof(Vtx));
-                sInterpPrevPrims = malloc(INTERP_MAX_PRIMS * sizeof(InterpPrim));
-                sInterpPrims = malloc(INTERP_MAX_PRIMS * sizeof(InterpPrim));
-                if (sInterpPrevVerts == NULL || sInterpBlendVerts == NULL ||
-                    sInterpPrevPrims == NULL || sInterpPrims == NULL) {
-                    free(sInterpPrevVerts); sInterpPrevVerts = NULL;
-                    free(sInterpBlendVerts); sInterpBlendVerts = NULL;
+            if (gsInterp > 0) {
+                uint32_t prevNeeded = gsVertCount > sInterpPrevVertCount ? gsVertCount : sInterpPrevVertCount;
+                uint32_t blendNeeded = gsVertCount + interp_wall_vertex_reserve();
+                if (!interp_vertex_reserve(&sInterpPrevVerts, &sInterpPrevVertsCapacity, prevNeeded) ||
+                    !interp_vertex_reserve(&sInterpBlendVerts, &sInterpBlendVertsCapacity, blendNeeded)) {
+                    gsInterp = 0;
+                }
+            }
+            if (gsInterp > 0 && (sInterpPrevPrims == NULL || sInterpPrims == NULL)) {
+                if (sInterpPrevPrims == NULL) {
+                    sInterpPrevPrims = malloc(INTERP_MAX_PRIMS * sizeof(InterpPrim));
+                }
+                if (sInterpPrims == NULL) {
+                    sInterpPrims = malloc(INTERP_MAX_PRIMS * sizeof(InterpPrim));
+                }
+                if (sInterpPrevPrims == NULL || sInterpPrims == NULL) {
                     free(sInterpPrevPrims); sInterpPrevPrims = NULL;
                     free(sInterpPrims); sInterpPrims = NULL;
                     free(sInterpPrimUsed); sInterpPrimUsed = NULL;
