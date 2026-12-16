@@ -9,7 +9,13 @@ typedef struct GsDebugTransfer {
     uint32_t sbp, sbw, spsm, dbp, dbw, dpsm;
     uint32_t sx, sy, dx, dy, width, height, bytes, frame;
 } GsDebugTransfer;
+#ifdef __cplusplus
+extern "C" {
+#endif
 uint32_t Gs_DebugTransfers(GsDebugTransfer *out, uint32_t capacity);
+#ifdef __cplusplus
+}
+#endif
 
 typedef struct GsVertex {
     float x, y;       /* frame-buffer pixels */
