@@ -1190,6 +1190,37 @@ static uint32_t tex_bucket(uint64_t t0, uint64_t texa, uint32_t gen) {
     return (uint32_t)(h >> 40) & (TEX_BUCKETS - 1);
 }
 
+/* The Vulkan Android trim has waited for GPU idle. Drop only cache entries
+   older than the normal two-second eviction window, then rebuild the open-
+   addressing table so surviving textures remain reachable. */
+static void gs_tex_cache_trim_idle(void) {
+    unsigned keep = gGsFrame > 120u ? gGsFrame - 120u : 0u;
+    int i, n = 0;
+    if (sBackend == NULL || sBackend == &sGlBackend || gsTexCount <= 0) return;
+
+    for (i = 0; i < gsTexCount; i++) {
+        if (sTex[i].last >= keep) {
+            if (n != i) sTex[n] = sTex[i];
+            n++;
+        } else {
+            sBackend->texDestroy(sTex[i].tex);
+        }
+    }
+    if (n == gsTexCount) return;
+
+    gsTexCount = n;
+    sLast = NULL;
+    sLastPageValid = 0;
+    memset(sTexBucket, 0, sizeof(sTexBucket));
+    for (i = 0; i < gsTexCount; i++) {
+        uint32_t h = tex_bucket(sTex[i].tex0, sTex[i].texa, sTex[i].gen);
+        while (sTexBucket[h] != 0) {
+            h = (h + 1) & (TEX_BUCKETS - 1);
+        }
+        sTexBucket[h] = (uint16_t)(i + 1);
+    }
+}
+
 /* A hash of the palette entries a texture uses (16 or 256 at `cbp`), remembered until one of the palette's pages is
    written again. The page hashes are too coarse here: a page holds up to 32 palettes, and the game rewrites some
    of them every frame (lit palettes, the fighters' palettes painted for the see-through pass), which made every
@@ -6777,6 +6808,11 @@ void GsGpu_AndroidTrimTransientMemory(void) {
     } else {
         extern void GsVk_AndroidTrimTransientMemory(void);
         GsVk_AndroidTrimTransientMemory();
+    }
+    /* Vulkan's trim above flushes presentation and waits for GPU idle.
+       OpenGL's trim does not provide that guarantee, so keep its cache intact. */
+    if (sBackend != &sGlBackend) {
+        gs_tex_cache_trim_idle();
     }
     /* A prior trim may have run before the renderer consumed borrowed texture-pack
        uploads. Once the backend is idle, release those pins and the decoded CPU cache. */
