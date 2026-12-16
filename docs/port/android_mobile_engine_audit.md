@@ -1,6 +1,6 @@
 # DragonLR Mobile Engine — audit and current-state characterization
 
-**Audit status:** static code audit completed; runtime measurements are historical and not a controlled A/B baseline  
+**Audit status:** static code audit completed; first runtime characterization captured on the reference device; repeated baseline and Perfetto trace still pending  
 **Audited branch:** `Optimization`  
 **Audited HEAD:** `63867caeb5789ac107b40edf4e9daf3272e03c58`  
 **Reference device:** Infinix Note 8 / X692, Android 10, Mali-G52 MC2, 8 logical CPUs, approximately 5.67 GB RAM  
@@ -351,8 +351,108 @@ Do not start a broad refactor until the following artifacts exist:
 
 ## 15. Audit decision
 
-**Phase 0 static audit is complete. Initial in-engine runtime telemetry is implemented; device capture and Perfetto characterization are still pending.**
+**Phase 0 static audit and first device capture are complete. Repeated same-scene runs and a Perfetto trace are still pending.**
 
-The first engineering task should be instrumentation of thread scheduling, frozen-list handoff and memory high-water usage. The first likely low-risk code change is lazy allocation of interpolation buffers when the feature is enabled, but it should be implemented only after a small targeted test confirms allocation failure and setting-transition behavior.
+The first capture confirms that the new telemetry is active and provides a usable initial baseline. It does not yet satisfy the three-run baseline gate. Before structural refactoring, repeat the same scenario and add system-level scheduling and memory attribution.
 
 No game/render behavior was changed by this audit. Do not merge this proposal into `main` or begin a ground-up rewrite from these findings alone.
+
+
+## 16. First runtime characterization — build 1291
+
+**Capture:** `diagnostics/session_20261216_072602_1291.txt`  
+**Build:** `0.1.39.6-android.1291`  
+**Device:** Infinix X692, Android 10 / API 29, 5.67 GB RAM  
+**Backend:** SDL GPU / Vulkan, ARM Mali-G52 MC2, driver 20.0.0  
+**Internal resolution:** 512 × 448 (1.00×)  
+**Session window:** 07:26:02–07:32:06, 6 minutes  
+**GPU timestamps:** unavailable (valid bits 0, period 0 ns).
+
+### 16.1 Frame pacing
+
+The log contains 131 blocks of 60 backend intervals:
+
+| Metric | Result |
+|---|---:|
+| Arithmetic mean of block FPS | 25.67 FPS |
+| Median block FPS | 26.3 FPS |
+| 10th percentile block FPS | 20.8 FPS |
+| 90th percentile block FPS | 29.9 FPS |
+| Lowest / highest block | 19.8 / 30.7 FPS |
+| Mean block interval | 39.50 ms |
+
+The first 30 blocks averaged about 26.81 FPS, the middle 70 about 26.33 FPS, and the final 31 about 23.09 FPS. This shows meaningful variation and a weaker final segment, but the log does not contain thermal-state or CPU-frequency data. It is therefore not enough to attribute the decline to thermal throttling. The capture is one run, not a controlled comparison against an earlier build.
+
+### 16.2 Render thread and game-thread synchronization
+
+- Render queue delay: average **0.054 ms**, 95th percentile about **0.089 ms**, maximum **3.103 ms**.
+- Render-list replay elapsed time: average **27.07 ms**, median **33.10 ms**, 90th percentile **40.80 ms**, maximum **82.08 ms**.
+- The game thread reported 104 groups of 60 blocking waits. The mean of the group averages was **22.13 ms**; median group average **21.65 ms** and 90th percentile **25.35 ms**. One maximum wait of **3.92 seconds** is an outlier and must not be treated as normal combat-frame cost.
+
+**Interpretation:** the queue itself is not showing sustained backlog; jobs generally begin quickly. The expensive part is the work performed after the render thread receives a list, and the game thread frequently has to wait for that work to finish. This makes render-list replay, draw preparation and backend calls a higher-priority investigation than queue data structure changes. Replay elapsed time is CPU-side wall time and may include driver blocking; it is not pure CPU compute or GPU execution time.
+
+### 16.3 DMA snapshot / frozen-list handoff
+
+Across 174 telemetry windows:
+
+- Average snapshot traversal/copy elapsed time: **2.02 ms**.
+- 90th percentile: **3.07 ms**; maximum: **5.79 ms**.
+- Average latest snapshot size: about **3.54 MiB**.
+- Maximum observed snapshot size: **7.64 MiB**.
+- Frozen buffer capacity reached **8 MiB**.
+- No reallocations were reported inside the sampled 60-list windows.
+
+**Interpretation:** the snapshot is measurable work, but this capture does not identify it as the dominant recurring cost. Keep the ownership-safe copy for now. Any ring/double-buffer replacement must preserve the producer/consumer lifetime contract and should be justified by repeated measurements.
+
+### 16.4 Texture decode workers
+
+Three workers were configured. Most 60-frame windows contained no decode jobs; occasional bursts occurred during resource loading. The largest observed window reported 11 decode jobs, with worker elapsed-time sum below 1 ms in the sampled records.
+
+**Interpretation:** texture decoding is not a persistent bottleneck in the measured combat portion. Do not reduce or increase worker count based on this single capture. The current counters measure elapsed work, not per-thread CPU utilization.
+
+### 16.5 Process memory
+
+The process-wide `/proc/self/status` readings show:
+
+| Metric | Beginning of capture | Peak / end |
+|---|---:|---:|
+| RSS | 694,656 KiB (~678 MiB) | Peak 1,398,288 KiB (~1,366 MiB); end 1,391,176 KiB |
+| HWM | 698,512 KiB | 1,398,320 KiB |
+| Game heap bump usage | 27,890 KiB | 27,890 KiB |
+| Low-arena high-water | 672 KiB | 697 KiB |
+
+RSS rose progressively through the session. The game heap and low arena remained nearly constant, so the growth is not explained by those two counters. RSS is process-wide and is neither PSS nor graphics-only memory; it can include native allocations and mapped driver/GPU-related memory. A single run cannot establish a leak.
+
+**Priority follow-up:** add or collect `/proc/self/smaps_rollup` PSS/private/shared breakdown and Android `dumpsys meminfo` for the game process, then repeat the same route after a clean process restart. Check whether RSS reaches a plateau, continues growing, or falls after returning to menus. Do not change pool caps or allocator behavior based on RSS alone.
+
+### 16.6 Draw preparation and presentation observations
+
+Across 223 sampled `draw:` records, arithmetic averages were approximately:
+
+- Draw-list preparation: **18.85 ms**.
+- VU vertex-program path: **10.92 ms**.
+- GS IMAGE transfers: **2.80 ms**.
+- Texture lookups: **5.23 ms**.
+- Issuing draws: **10.47 ms**.
+- Waiting for previous present: **5.43 ms**.
+
+These categories are nested/overlapping and must not be summed. The sample set also includes loading and resource-creation periods. In the final samples, list preparation ranged about 8.3–16.9 ms, VU work 4.9–11.1 ms, and issuing draws 5.7–9.9 ms.
+
+The present-thread timings vary substantially over the full capture and are lower in the final samples (about 2.1–2.8 ms per frame). They are CPU-side elapsed times and may include driver waits. With Vulkan timestamp queries unavailable, they cannot be interpreted as GPU execution time.
+
+### 16.7 Characterization conclusions
+
+1. **Primary investigation target:** render-list replay and the work it performs. Queue delay is very low while replay time and game-thread waits are substantial.
+2. **Secondary investigation target:** process memory growth. RSS increases by roughly 700 MiB during this session while the instrumented game heap and low arena remain almost unchanged. Attribute this before making allocator or resource-pool changes.
+3. **Not currently primary:** DMA snapshot copy (about 2 ms average), texture decode workers (mostly idle), and GS IMAGE transfer in the final combat samples.
+4. **Still unknown:** actual GPU execution time, per-thread CPU utilization, PSS/private memory attribution, thermal state and CPU frequency.
+5. **No optimization is authorized by this capture alone.** Keep rendering semantics, thread count, pool limits and buffer ownership unchanged until the follow-up measurements distinguish the causes.
+
+### 16.8 Next characterization gate
+
+- Repeat the same demanding map and combat route twice more after clean process restarts.
+- Keep the same build, resolution, settings and diagnostic configuration.
+- Record whether the scene and test duration match; avoid comparing a loading segment with steady combat.
+- Capture a Perfetto/System Trace covering game, render, present, texture workers and audio threads.
+- Capture PSS/private/shared memory attribution and a post-session memory reading.
+- Only then select the first structural change. The current evidence points first to render scheduling/replay and memory attribution, not a ground-up engine rewrite.
