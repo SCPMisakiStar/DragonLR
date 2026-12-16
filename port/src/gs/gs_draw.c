@@ -6778,6 +6778,15 @@ void GsGpu_AndroidTrimTransientMemory(void) {
         extern void GsVk_AndroidTrimTransientMemory(void);
         GsVk_AndroidTrimTransientMemory();
     }
+    /* A prior trim may have run before the renderer consumed borrowed texture-pack
+       uploads. Once the backend is idle, release those pins and the decoded CPU cache. */
+    if (sBackend->texUploadsPending() == 0) {
+        pack_pins_release();
+        TexPack_TrimUnpinned();
+        free(sPackPins);
+        sPackPins = NULL;
+        sPackPinCap = 0;
+    }
     gs_frame_stores_trim();
 }
 
