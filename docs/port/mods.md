@@ -156,6 +156,7 @@ Each fighter:
 | `combo_hits`, `combo_damage` | the combo this side is landing on the other |
 | `chara`, `costume` | character id (the table of `port/src/gs/fight_panels_ui.cpp`) and costume |
 | `active`, `count`, `next` | the member fighting (1 = first), members in the team, the one a switch would bring in |
+| `switch_gauge` | native member-switch charge, from 0 to 100000 (the actual Tag / 5VS5 relay meter) |
 | `members[i]` | each member: `present`, `chara`, `costume`, `hp`, `hp_max` |
 | `pos` (`x`, `y`, `z`), `yaw` | world position (+Y is down) and facing, in radians |
 | `height` | estimated fighter height in world units, used for scale-relative camera thresholds |
