@@ -2213,7 +2213,8 @@ static void vk_frame_end(void) {
     copy = SDL_BeginGPUCopyPass(cmd);
     uploadDetail[1] = upload_now(uploadTiming) - uploadMark;
     uploadMark = upload_now(uploadTiming);
-    if (gsVertCount != 0 || gsVuVertCount != 0 || gsVuIdxCount != 0 || (sVuStorageOn && gsVuUniCount != 0)) {
+    if ((gsVertCount != 0 || gsVuVertCount != 0 || gsVuIdxCount != 0 || (sVuStorageOn && gsVuUniCount != 0)) &&
+        geomRequired <= sGeomXferSize && sGeomXfer != NULL) {
         const uint32_t vuVertOffset = geomVuVertOffset;
         const uint32_t vuIdxOffset = geomVuIdxOffset;
         const uint32_t vuUniformOffset = geomVuUniformOffset;
