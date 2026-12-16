@@ -1253,7 +1253,8 @@ static void run_chain(uint32_t tadr, int tte);
 static void run_frozen(void);
 static void walk_chain(uint32_t tadr, int tte, void (*block)(const uint32_t *tag, const uint32_t *data, uint32_t qwc, int tte));
 static void freeze_block(const uint32_t *tag, const uint32_t *data, uint32_t qwc, int tte);
-static size_t sFrozenUsed; /* (the copy of a frame's list for the render thread: freeze_block) */
+static uint32_t *sFrozen;
+static size_t sFrozenSize, sFrozenUsed; /* (the copy of a frame's list for the render thread: freeze_block) */
 static uint64_t sJobPostedNs;
 static uint64_t sMobileQueueNs, sMobileReplayNs;
 static uint64_t sMobileQueueMaxNs, sMobileReplayMaxNs;
@@ -1764,9 +1765,6 @@ static void chain_end(void);
    are drawn with: a jumping camera), so every block the list takes, its tag included, is copied on the game's
    thread at the hand-over, and the render thread works from the copy: what it sees is what the list was at that
    moment, as without the thread. Each block in sFrozen: qwc, tte, the tag's four words, then the data. */
-static uint32_t *sFrozen;
-static size_t sFrozenSize;
-
 static void freeze_block(const uint32_t *tag, const uint32_t *data, uint32_t qwc, int tte) {
     size_t need = 6 + (size_t)qwc * 4;
     uint32_t *o;
