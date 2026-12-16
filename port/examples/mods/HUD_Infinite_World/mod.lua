@@ -888,9 +888,11 @@ end
 local ACC = {
     -- Bandeja compacta en una sola línea: relevo a la izquierda y retratos a su derecha.
     -- Se mantiene bajo el borde del marco, pero reduce notablemente la altura del panel.
-    x0 = 13, x1 = 134, x1b = 131, top = 62, yl = 85, yr = 81,
-    cx = 88, cy = 67, cs = 7, gap = 1.6,
-    mx0 = 18, mx1 = 80, my0 = 66, my1 = 82, lean = 1.8,
+    -- La bandeja verde queda reservada a los retratos/vida de los miembros.
+    -- El medidor de Tag se separa y sube a la franja roja, junto a las barras de ki.
+    x0 = 13, x1 = 86, x1b = 83, top = 62, yl = 85, yr = 81,
+    cx = 20, cy = 67, cs = 7, gap = 1.6,
+    mx0 = 94, mx1 = 174, my0 = 45, my1 = 64, lean = 1.8,
 }
 local RELAY = { -- barra de relevo (cian) y su "listo"
     top = { 132, 236, 255 }, bot = { 38, 138, 255 }, fullTop = { 255, 250, 205 }, fullBot = { 255, 205, 60 },
@@ -1097,8 +1099,8 @@ local function draw_team_tray(hud, V, side, right, f, now, exploding)
     tray_path(hud, v, { A.x1, A.top, A.x1b, A.yr, A.x0, A.yl, A.x0, 70 }, rgba(24, 40, 50, 0.9), 1.0)
     tray_path(hud, v, { A.x1 - 1.2, 64, A.x1b - 1.2, A.yr - 1.4 }, rgba(190, 206, 220, 0.28), 0.6) -- canto iluminado
     if not exploding then tray_shadow(hud, V) end
-    tray_rivet(hud, v, 126, 65)
-    tray_rivet(hud, v, 126, 80)
+    tray_rivet(hud, v, 78, 65)
+    tray_rivet(hud, v, 78, 80)
     tray_rivet(hud, v, 17, 80)
     draw_relay(hud, v, right, f, now)
     draw_members(hud, v, side, right, f, now)
@@ -1564,7 +1566,7 @@ end
 
 return {
     name = "Hud Infinite World",
-    version = "2.9.2",
+    version = "3.0.0",
     author = "Dragon LR",
     description = "El HUD de Dragon Ball Z: Infinite World: placas de acero hasta el borde de la pantalla, retrato, barra de vida verde, "
         .. "10 celdas de ki: cinco amarillas normales y cinco azules pequeñas que se cargan de abajo arriba, barras de vida verdes con la penúltima amarilla y la última roja (explotan al vaciarse), barra de blast en la curva bajo el retrato y el emblema central con el infinito (o el tiempo).",
@@ -1596,11 +1598,11 @@ return {
         { id = "extras", label = "Modificadores de estado", type = "toggle", default = true,
           tip = "Ataque, velocidad, defensa y ki (A, S, D, K) bajo la barra de vida, junto al emblema: flecha verde si suben, roja si bajan." },
         { id = "team", label = "Equipo (Tag / 5VS5)", type = "toggle", default = true,
-          tip = "En los modos por equipos: bandeja compacta bajo el marco, con la barra de relevo a la izquierda y los retratos de los miembros en fila a su derecha. Tapa el panel del juego." },
+          tip = "En los modos por equipos: los retratos y la vida de los miembros van en la bandeja metálica inferior; el medidor de carga Tag se muestra separado, en la franja superior junto a las barras de ki." },
         { id = "team_x", label = "Bandeja Tag: posición horizontal", type = "slider", min = -100, max = 100, step = 1, default = 0,
-          tip = "Desplaza toda la bandeja Tag, incluidos el medidor de relevo, los retratos, el marco y los remaches. Positivo: hacia el centro; negativo: hacia el borde." },
+          tip = "Desplaza el conjunto de equipo: bandeja de miembros y medidor Tag superior. Positivo: hacia el centro; negativo: hacia el borde." },
         { id = "team_y", label = "Bandeja Tag: posición vertical", type = "slider", min = -80, max = 80, step = 1, default = 0,
-          tip = "Desplaza toda la bandeja Tag, incluidos el medidor de relevo, los retratos, el marco y los remaches. Positivo: hacia abajo; negativo: hacia arriba." },
+          tip = "Desplaza el conjunto de equipo: bandeja de miembros y medidor Tag superior. Positivo: hacia abajo; negativo: hacia arriba." },
     },
 
     on_hud = function(hud, game)
