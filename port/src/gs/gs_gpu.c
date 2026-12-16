@@ -162,7 +162,7 @@ static int pipelines_write_keys(const uint32_t *keys, int count) {
         return 0;
     }
     for (i = 0; i < count; i++) {
-        if (fprintf(f, "%08x\\n", keys[i]) < 0) { ok = 0; break; }
+        if (fprintf(f, "%08x\n", keys[i]) < 0) { ok = 0; break; }
     }
     if (fclose(f) != 0) ok = 0;
     if (ok && rename(tmp, path) == 0) {
@@ -1482,7 +1482,7 @@ static void pipelines_preload(void) {
         pipeline_create(keys[i], 0);
         n++;
     }
-    fprintf(stderr, "bt3: %d recent pipelines of earlier runs created in %.0f ms (%s)\\n",
+    fprintf(stderr, "bt3: %d recent pipelines of earlier runs created in %.0f ms (%s)\n",
             n, (double)(gpu_now() - t0) / 1e6, pipeline_file());
 }
 
