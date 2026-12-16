@@ -2309,7 +2309,7 @@ static void vk_frame_end(void) {
     /* Prepare any larger texture staging allocation before acquiring this frame's command buffer. */
     texUploadReady = tex_upload_xfer_ensure();
     if (!texUploadReady && sPendingCount != 0) {
-        fprintf(stderr, "bt3: texture staging growth failed; pending texture uploads will be skipped this frame\\n");
+        fprintf(stderr, "bt3: texture staging growth failed; pending texture uploads remain queued\\n");
     }
     /* A frame-wide 16-bit index stream is valid only when every VU vertex index fits. */
     sVuIndex16 = gsVuVertCount <= 65536u && !sForce32BitVuIndices;
