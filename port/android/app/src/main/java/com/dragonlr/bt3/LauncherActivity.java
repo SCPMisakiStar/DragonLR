@@ -78,9 +78,9 @@ public class LauncherActivity extends Activity {
     private static native void nativeJoinExtraction();
 
     // BT3 parchment-and-teal launcher palette.
-    private static final int NORMAL_COLOR = Color.rgb(242, 230, 195);
+    private static final int NORMAL_COLOR = Color.WHITE;
     private static final int HIGHLIGHT_COLOR = Color.rgb(255, 218, 126);
-    private static final int DISABLED_COLOR = Color.rgb(145, 151, 139);
+    private static final int DISABLED_COLOR = Color.WHITE;
     private static final int PANEL_INK = Color.rgb(20, 43, 48);
     private static final int PANEL_TEAL = Color.rgb(23, 76, 83);
     private static final int PANEL_GOLD = Color.rgb(190, 151, 79);
@@ -134,11 +134,14 @@ public class LauncherActivity extends Activity {
         TextView option = new TextView(this);
         option.setText(label);
         option.setTextColor(NORMAL_COLOR);
-        option.setTextSize(15);
+        option.setTextSize(13);
         option.setTypeface(launcherTypeface);
-        option.setLetterSpacing(0.035f);
+        option.setLetterSpacing(0.015f);
         option.setGravity(Gravity.CENTER_VERTICAL);
-        option.setPadding(dp(12), dp(6), dp(14), dp(6));
+        option.setPadding(dp(8), dp(5), dp(8), dp(5));
+        option.setSingleLine(false);
+        option.setMaxLines(2);
+        option.setHorizontallyScrolling(false);
         option.setBackgroundColor(Color.TRANSPARENT);
         option.setMinHeight(dp(40));
         option.setShadowLayer(dp(1), 0, dp(1), Color.argb(100, 0, 0, 0));
@@ -201,7 +204,7 @@ public class LauncherActivity extends Activity {
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
         column.setGravity(Gravity.TOP);
-        column.setPadding(dp(28), dp(25), dp(20), dp(24));
+        column.setPadding(dp(14), dp(16), dp(14), dp(18));
         menuScroll.addView(column, new ScrollView.LayoutParams(
                 ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
         currentMenuColumn = column;
@@ -209,7 +212,7 @@ public class LauncherActivity extends Activity {
         if (showBack) {
             TextView back = new TextView(this);
             back.setText("‹  VOLVER");
-            back.setTextColor(Color.rgb(255, 229, 174));
+            back.setTextColor(Color.WHITE);
             back.setTextSize(12);
             back.setTypeface(launcherTypeface);
             back.setLetterSpacing(0.035f);
@@ -282,7 +285,7 @@ public class LauncherActivity extends Activity {
         if (!enabled) option.setTextColor(DISABLED_COLOR);
 
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);
         if (column.getChildCount() > 0) params.topMargin = dp(1);
         column.addView(option, params);
