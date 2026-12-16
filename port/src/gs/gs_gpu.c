@@ -43,6 +43,7 @@ static uint32_t sPassMergeCapacity;
 
 static SDL_Window *sWindow; /* the shared window (GsDraw_WindowCreate) */
 static SDL_GPUDevice *sDev;
+static int sWindowClaimed;
 /* The present thread submits a command buffer while the render thread acquires and begins others from the same pools;
    the Vulkan spec wants a pool externally synchronised there. Mali tolerates it; the Adreno driver crashed in it
    (SIGSEGV in vkBeginCommandBuffer, SIGABRT in vkEndCommandBuffer), so only Mali gets the thread. */
@@ -1619,6 +1620,7 @@ static int vk_init(void) {
         fprintf(stderr, "bt3: Vulkan could not claim window: %s\n", SDL_GetError());
         return 0;
     }
+    sWindowClaimed = 1;
     fprintf(stderr, "bt3: Vulkan window claimed successfully\n");
     /* The game paces itself at 30 frames per second; waiting for the display's own refresh on top of that
        (VSYNC) costs up to a refresh period per frame. Prefer MAILBOX (no tearing, no wait), then IMMEDIATE. */
@@ -1708,8 +1710,11 @@ static int vk_init(void) {
         sPending[sPendingCount].bytes = sPending[sPendingCount].level = 0;
         sPending[sPendingCount].w = sPending[sPendingCount].h = 1;
         sPending[sPendingCount].px = malloc(4);
-        memcpy(sPending[sPendingCount].px, &white, 4);
-        sPendingCount++;
+        sPending[sPendingCount].owns = 1;
+        if (sPending[sPendingCount].px != NULL) {
+            memcpy(sPending[sPendingCount].px, &white, 4);
+            sPendingCount++;
+        }
     }
     {   /* native outline: destination minus source on the colour channels */
         SDL_GPUShader *vs = sFxVs = shader(SHADER_CODE(kFxVert), SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
@@ -4109,9 +4114,92 @@ static void vk_target_copy(int src, int dst) {
     SDL_SubmitGPUCommandBuffer(cmd); { extern void Port_LagMark(int what); Port_LagMark('S'); }
 }
 
+/* Failed initialization has not started the frame/present or lag-waiter threads. SDL_DestroyGPUDevice
+   owns teardown of its child GPU objects, including partially-created shaders, buffers and targets. */
+static void vk_destroy(void) {
+    int i;
+
+    if (sPresentThread != NULL) {
+        present_flush();
+        SDL_LockMutex(sPresentMu);
+        sPresentQuit = 1;
+        SDL_BroadcastCondition(sPresentCv);
+        SDL_UnlockMutex(sPresentMu);
+        SDL_WaitThread(sPresentThread, NULL);
+        sPresentThread = NULL;
+    }
+    if (sPresentCv != NULL) {
+        SDL_DestroyCondition(sPresentCv);
+        sPresentCv = NULL;
+    }
+    if (sPresentMu != NULL) {
+        SDL_DestroyMutex(sPresentMu);
+        sPresentMu = NULL;
+    }
+    sPresentCmd = NULL;
+    sPresentBusy = sPresentQuit = 0;
+
+    for (i = 0; i < sPendingCount; i++) {
+        if (sPending[i].owns) free(sPending[i].px);
+        sPending[i].px = NULL;
+        sPending[i].tex = NULL;
+        sPending[i].owns = 0;
+    }
+    sPendingCount = 0;
+
+    free(sPassMergeTmp); sPassMergeTmp = NULL;
+    free(sPassMergeReads); sPassMergeReads = NULL;
+    free(sPassMergeDone); sPassMergeDone = NULL;
+    sPassMergeCapacity = 0;
+
+    if (sDev != NULL) {
+        if (sWindowClaimed && sWindow != NULL) {
+            SDL_ReleaseWindowFromGPUDevice(sDev, sWindow);
+        }
+        SDL_DestroyGPUDevice(sDev);
+        sDev = NULL;
+    }
+    sWindowClaimed = 0;
+    if (sWindow != NULL) {
+        GsDraw_WindowDestroy();
+        sWindow = NULL;
+    }
+
+    memset(sSamplers, 0, sizeof(sSamplers));
+    memset(sTgCol, 0, sizeof(sTgCol));
+    memset(sTgAux, 0, sizeof(sTgAux));
+    memset(sTgDep, 0, sizeof(sTgDep));
+    memset(sSpareCol, 0, sizeof(sSpareCol));
+    memset(sSpareAux, 0, sizeof(sSpareAux));
+    memset(sSpareDep, 0, sizeof(sSpareDep));
+    memset(sFbTex, 0, sizeof(sFbTex));
+    memset(sFbXfer, 0, sizeof(sFbXfer));
+    memset(sVuUniformBuf, 0, sizeof(sVuUniformBuf));
+    sVs = sFs = sFsNz = sFsWb = sFsAny = NULL;
+    sVu0Vs = sVu4Vs = sVu6Vs = NULL;
+    sVu0SsboVs = sVu4SsboVs = sVu6SsboVs = NULL;
+    sFxVs = sDclutFs = NULL;
+    sWhite = NULL;
+    sOutlinePipe = sKeyPipe = sGradePipe = sAvgPipe = NULL;
+    sGradeCopy = sBalance = sDateCopy = sAuxCopy = NULL;
+    sGradeSampler = NULL;
+    sVbuf = sVuVbuf = sVuIbuf = sVuIndexVbuf = NULL;
+    sGeomXfer = sTexUploadXfer = sReadbackXfer = sShotXfer = NULL;
+    sGeomXferSize = sTexUploadXferSize = sReadbackXferSize = sShotXferSize = 0;
+    sVbufCapacity = sVuVbufCapacity = sVuIbufCapacity = 0;
+    memset(sVuUniformCapacity, 0, sizeof(sVuUniformCapacity));
+    sTargetSpareBytes = sPoolBytes = 0;
+    sSpareCount = sPoolCount = 0;
+    sPipeCount = sPipeKeysPendingCount = 0;
+    memset(sPipes, 0, sizeof(sPipes));
+    memset(sPipeHash, 0, sizeof(sPipeHash));
+    sPresentAllowed = 0;
+}
+
 GsBackend sVulkanBackend = {
     "vulkan",
     vk_init,
+    vk_destroy,
     vk_frame_end,
     scale_changed,
     white_tex,
