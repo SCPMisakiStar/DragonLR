@@ -20,6 +20,7 @@
 #include "imgui_impl_sdlgpu3.h"
 #include "imgui_impl_opengl3.h"
 #include "ui.h"
+#include "gs_texpack.h"
 #include "namefont.h"
 #include "../port_release.h"
 #include "menu_text.h"
@@ -3386,6 +3387,52 @@ static void chat_draw(void) {
 
 // Builds this frame's picture of the overlay (the settings or the online window, the line over the picture).
 // false: there is nothing to draw. The same for both back ends; each then draws ImGui's data its own way.
+
+static void stage_hd_debug_draw(void) {
+    TexPackDebugInfo d;
+    TexPack_DebugInfo(&d);
+    ImGuiIO &io = ImGui::GetIO();
+    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(io.DisplaySize.x * 0.92f, io.DisplaySize.y * 0.88f), ImGuiCond_Always);
+    ImGui::SetNextWindowBgAlpha(0.97f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 12.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(24.0f, 20.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(7, 12, 24, 250));
+    ImGui::PushStyleColor(ImGuiCol_Border, IM_COL32(70, 155, 235, 255));
+    if (ImGui::Begin("DIAGNOSTICO DE TEXTURAS HD", NULL, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) {
+        ImGui::SetWindowFontScale(io.DisplaySize.y >= 800.0f ? 1.55f : 1.25f);
+        ImGui::TextColored(ImVec4(0.35f, 0.78f, 1.0f, 1.0f), "DRAGONLR  |  PANEL TEMPORAL DE PRUEBA");
+        ImGui::Separator();
+        ImGui::Text("STAGE ID: %d", d.stageId);
+        const char *stageText[] = {"Esperando mapa", "No se encontro la ruta del mapa", "No se pudo leer el archivo", "Firma/version BT3HD01 invalida", "Rangos del footer invalidos", "Tabla fuera de rango", "CRC de tabla incorrecto", "Entrada de textura invalida", "TRAILER LEIDO CORRECTAMENTE"};
+        int st = d.stageStatus >= 0 && d.stageStatus <= 8 ? d.stageStatus : 0;
+        ImGui::TextColored(st == 8 ? ImVec4(0.25f, 1.0f, 0.48f, 1.0f) : ImVec4(1.0f, 0.68f, 0.25f, 1.0f), "ARCHIVO: %s", stageText[st]);
+        ImGui::TextWrapped("RUTA: %s", d.path[0] ? d.path : "(todavia no asignada)");
+        ImGui::Text("ENTRADAS: %u   |   ACTIVAS: %u", d.entries, d.activeEntries);
+        ImGui::Separator();
+        ImGui::TextColored(ImVec4(0.35f, 0.78f, 1.0f, 1.0f), "BUSQUEDA DE LA TEXTURA 512 x 512");
+        const char *lookup = d.lookupStatus < 0 ? "ESPERANDO BUSQUEDA" : d.lookupStatus == 1 ? "MATCH - COINCIDENCIA ENCONTRADA" : "MISS - NO COINCIDEN LOS HASHES";
+        ImGui::TextColored(d.lookupStatus == 1 ? ImVec4(0.25f, 1.0f, 0.48f, 1.0f) : d.lookupStatus == 0 ? ImVec4(1.0f, 0.32f, 0.28f, 1.0f) : ImVec4(1.0f, 0.78f, 0.30f, 1.0f), "%s", lookup);
+        ImGui::Text("TEXTURE HASH: %016llX", (unsigned long long)d.textureHash);
+        ImGui::Text("PALETTE HASH: %016llX", (unsigned long long)d.paletteHash);
+        ImGui::Text("FULL PALETTE: %016llX", (unsigned long long)d.fullPaletteHash);
+        ImGui::Text("BITS: %08X    |    INDICES USADOS: %u - %u", d.bits, d.usedLow, d.usedHigh);
+        ImGui::Separator();
+        ImGui::TextColored(ImVec4(0.35f, 0.78f, 1.0f, 1.0f), "DECODIFICACION DE LA IMAGEN");
+        const char *decode = d.decodeStatus < 0 ? "Todavia no se solicito" : d.decodeStatus == 0 ? "Pendiente..." : d.decodeStatus == 1 ? "IMAGEN DECODIFICADA" : "ERROR AL DECODIFICAR";
+        ImGui::TextColored(d.decodeStatus == 1 ? ImVec4(0.25f, 1.0f, 0.48f, 1.0f) : d.decodeStatus == 2 ? ImVec4(1.0f, 0.32f, 0.28f, 1.0f) : ImVec4(1.0f, 0.78f, 0.30f, 1.0f), "%s", decode);
+        ImGui::Text("IMAGEN: %u x %u", d.imageW, d.imageH);
+        ImGui::Separator();
+        ImGui::TextWrapped("Saca una captura de esta pantalla cuando estes dentro del mapa Freezer y mandamela. Con estos datos sabremos si falla la ruta, el trailer, los hashes o la decodificacion.");
+        ImGui::SetWindowFontScale(1.0f);
+    }
+    ImGui::End();
+    ImGui::PopStyleVar(3);
+    ImGui::PopStyleColor(2);
+}
+
+
 static bool frame_build(void) {
     PortInput_TboClipboard();
     { // a keypad of Tenkaichi Budokai Online takes text: the system's text input is on for it (letters as typed)
@@ -3454,11 +3501,12 @@ static bool frame_build(void) {
     bool mods = sReady && Mods_HudActive();                      // the script mods drew over the picture (gs/mods.c)
     bool skills = sReady && SkillPanel_Active();                 // the skill panel is shown or sliding out
     bool modernHud = sReady && ModernHud_Active();
+    bool hdDebug = sReady && getenv("BT3_STAGE_HD_DEBUG") != NULL;
     meter_count();
     sBuilt = false;
     bool upd = updLine[0] != '\0';
     UiA11y_Frame(sReady && sOpen && !sQuit, !sQuit); // (the screen reader in the windows: ui_a11y.cpp)
-    if (!sReady || (!sOpen && !sQuit && !notice && !overlay && !meter && !names && !bars && !chat && !banner && !saving && !watched && !upd && !mods && !skills && !modernHud)) {
+    if (!sReady || (!sOpen && !sQuit && !notice && !overlay && !meter && !names && !bars && !chat && !banner && !saving && !watched && !upd && !mods && !skills && !modernHud && !hdDebug)) {
         return false;
     }
     if (sPadHold && sCapKind != 2) { // a binding was taken: the controller works the window again once nothing is held
@@ -3493,6 +3541,7 @@ static bool frame_build(void) {
     SkillPanel_FontWarm(); // (the skill panel's font sizes, baked here: the atlas is not locked between frames)
     ModernHud_FontWarm();
     ImGui::NewFrame();
+    if (hdDebug) { stage_hd_debug_draw(); }
     // The mouse pointer is hidden over the game's picture and shown with a window of this file that takes the mouse:
     // the settings, the online windows, the question before the game closes, a chat line being typed (setting
     // hide_pointer, on unless 0). The SDL back end hides it for this cursor at the next frame.
