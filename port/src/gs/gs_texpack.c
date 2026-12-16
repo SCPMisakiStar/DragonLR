@@ -68,6 +68,11 @@ static uint8_t *sEmbeddedFile;
 static int sEmbeddedStage = -999;
 static uint32_t sEmbeddedGeneration = 1;
 static size_t sEmbeddedHeldBytes;
+static TexPackDebugInfo sDebug;
+
+void TexPack_DebugInfo(TexPackDebugInfo *out) {
+    if (out != NULL) { *out = sDebug; out->activeEntries = sEmbeddedActiveCount; }
+}
 
 static void image_free(TexPackImage *img);
 static int load_memory(const uint8_t *data, size_t size, TexPackImage *img);
@@ -354,6 +359,9 @@ int TexPack_Lookup(uint32_t tbp, uint32_t tbw, uint32_t psm, uint32_t tw, uint32
                 embedded = embedded_find(tex, fullPaletteHash, bits, 1);
             }
             if (psm == 0x13 && tw == 512 && th == 512) {
+                sDebug.lookupStatus = embedded >= 0 ? 1 : 0;
+                sDebug.textureHash = tex; sDebug.paletteHash = paletteHash; sDebug.fullPaletteHash = fullPaletteHash;
+                sDebug.bits = bits; sDebug.usedLow = lo; sDebug.usedHigh = hi;
                 static int stageHdLookupLogged;
                 if (!stageHdLookupLogged) {
                 stageHdLookupLogged = 1;
@@ -603,6 +611,8 @@ void TexPack_SetStage(int stage_id) {
     uint64_t base, trailer, tableOffset;
     uint32_t count, tableCrc, i;
     if (stage_id == sEmbeddedStage) return;
+    memset(&sDebug, 0, sizeof(sDebug));
+    sDebug.stageId = stage_id; sDebug.lookupStatus = -1; sDebug.decodeStatus = -1;
     sEmbeddedStage = stage_id;
     sEmbeddedGeneration++;
     if (sEmbeddedGeneration == 0) sEmbeddedGeneration = 1;
@@ -618,17 +628,21 @@ void TexPack_SetStage(int stage_id) {
     sEmbeddedFile = NULL;
     if (stage_id < PORT_STAGE_FIRST) return;
     if (!PortStages_Path(stage_id, path, sizeof(path))) {
+        sDebug.stageStatus = 1;
         SDL_Log("bt3: stage HD: no path for stage %d", stage_id);
         return;
     }
+    SDL_strlcpy(sDebug.path, path, sizeof(sDebug.path));
     file = SDL_LoadFile(path, &size);
     if (file == NULL || size < STAGE_HD_FOOTER_SIZE) {
+        sDebug.stageStatus = 2;
         SDL_Log("bt3: stage HD: cannot read %s (size=%zu)", path, size);
         SDL_free(file); return;
     }
     footer = file + size - STAGE_HD_FOOTER_SIZE;
     if (memcmp(footer, "BT3HD01\0", 8) != 0 || stage_hd_u32(footer + 8) != 1 ||
         stage_hd_u32(footer + 12) != STAGE_HD_FOOTER_SIZE) {
+        sDebug.stageStatus = 3;
         SDL_Log("bt3: stage HD: footer magic/version invalid in %s", path);
         SDL_free(file); return;
     }
@@ -636,6 +650,7 @@ void TexPack_SetStage(int stage_id) {
     tableOffset = stage_hd_u64(footer + 32); count = stage_hd_u32(footer + 40); tableCrc = stage_hd_u32(footer + 44);
     if (base == 0 || base > size - STAGE_HD_FOOTER_SIZE || trailer != size - base ||
         count == 0 || count > STAGE_HD_MAX_ENTRIES) {
+        sDebug.stageStatus = 4;
         SDL_Log("bt3: stage HD: invalid footer ranges base=%llu trailer=%llu count=%u size=%zu",
                 (unsigned long long)base, (unsigned long long)trailer, count, size);
         SDL_free(file); return;
@@ -643,12 +658,14 @@ void TexPack_SetStage(int stage_id) {
     tableSize = (size_t)count * STAGE_HD_ENTRY_SIZE;
     if (tableOffset < base || tableOffset > size - STAGE_HD_FOOTER_SIZE ||
         tableSize > size - STAGE_HD_FOOTER_SIZE - tableOffset) {
+        sDebug.stageStatus = 5;
         SDL_Log("bt3: stage HD: invalid table range offset=%llu bytes=%zu base=%llu size=%zu",
                 (unsigned long long)tableOffset, tableSize, (unsigned long long)base, size);
         SDL_free(file); return;
     }
     table = file + tableOffset;
     if (stage_hd_crc32(table, tableSize) != tableCrc) {
+        sDebug.stageStatus = 6;
         SDL_Log("bt3: stage HD: table CRC invalid in %s", path);
         SDL_free(file); return;
     }
@@ -657,12 +674,14 @@ void TexPack_SetStage(int stage_id) {
         uint64_t off = stage_hd_u64(e + 24), bytes = stage_hd_u64(e + 32);
         uint32_t flags = stage_hd_u32(e + 20);
         if (flags > 1 || bytes == 0 || off < base || off > tableOffset || bytes > tableOffset - off) {
+            sDebug.stageStatus = 7;
             SDL_Log("bt3: stage HD: invalid entry %u flags=%u offset=%llu bytes=%llu", i, flags,
                     (unsigned long long)off, (unsigned long long)bytes);
             SDL_free(file); return;
         }
     }
     sEmbeddedFile = file;
+    sDebug.stageStatus = 8; sDebug.entries = count;
     for (i = 0; i < count; i++) {
         const uint8_t *e = table + (size_t)i * STAGE_HD_ENTRY_SIZE;
         int slot = embedded_slot();
@@ -676,6 +695,7 @@ void TexPack_SetStage(int stage_id) {
         sEmbeddedActiveCount++;
     }
     {
+        sDebug.activeEntries = sEmbeddedActiveCount;
         SDL_Log("bt3: stage HD: loaded stage=%d path=%s entries=%u active=%u bytes=%zu",
                 stage_id, path, count, sEmbeddedActiveCount, size);
         for (i = 0; i < count; i++) {
@@ -984,7 +1004,9 @@ static int embedded_get(int id, TexPackImage *img, int pin) {
     if (!e->active && e->state != 2) return -1;
     if (e->state == 0) {
         size_t held;
+        sDebug.decodeStatus = 0;
         if (!e->active || e->source == NULL || !load_memory(e->source, e->sourceSize, &e->img)) {
+            sDebug.decodeStatus = 2;
             {
                 SDL_Log("bt3: stage HD: payload decode failed index=%u active=%d source=%p bytes=%zu",
                         index, e->active, (const void *)e->source, e->sourceSize);
@@ -992,6 +1014,7 @@ static int embedded_get(int id, TexPackImage *img, int pin) {
             e->state = 3; return -1;
         }
         {
+            sDebug.decodeStatus = 1; sDebug.imageW = e->img.w; sDebug.imageH = e->img.h;
             SDL_Log("bt3: stage HD: payload decoded index=%u image=%ux%u levels=%d",
                     index, e->img.w, e->img.h, e->img.levels);
         }
