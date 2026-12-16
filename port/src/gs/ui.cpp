@@ -3425,7 +3425,11 @@ static void stage_hd_debug_draw(void) {
         ImGui::Text("BITS: %08X    |    INDICES USADOS: %u - %u", d.bits, d.usedLow, d.usedHigh);
         ImGui::Text("CANDIDATAS 512x512 PSMT8: %u llamadas | %u direcciones unicas guardadas", d.candidateTotal, d.candidateStored);
         if (d.vramScanStatus == 1) ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.2f, 1.0f), "BUSQUEDA GLOBAL VRAM: EN CURSO");
-        else if (d.vramScanStatus == 2) ImGui::TextColored(ImVec4(0.2f, 1.0f, 0.4f, 1.0f), "TEXTURA ENCONTRADA: ENTRY %d EN TBP=%04X", d.vramScanEntry, d.vramScanTbp);
+        else if (d.vramScanStatus == 2) {
+            ImGui::TextColored(ImVec4(0.2f, 1.0f, 0.4f, 1.0f), "TEXTURA ENCONTRADA: ENTRY %d EN TBP=%04X", d.vramScanEntry, d.vramScanTbp);
+            if (d.vramScanPaletteStatus == 2) ImGui::TextColored(ImVec4(0.2f, 1.0f, 0.4f, 1.0f), "PALETA ENCONTRADA EN CBP=%04X", d.vramScanCbp);
+            else ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.2f, 1.0f), "TEXTURA ENCONTRADA, PERO NO SE LOCALIZO SU PALETA");
+        }
         else if (d.vramScanStatus == 3) ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f), "TEXTURA ESPERADA NO ESTA EN VRAM (TBP alineados a pagina)");
         else ImGui::Text("BUSQUEDA GLOBAL VRAM: PENDIENTE");
         ImGui::Separator();
