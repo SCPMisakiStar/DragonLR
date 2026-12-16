@@ -4148,6 +4148,7 @@ static void vk_destroy(void) {
         sPending[i].owns = 0;
     }
     sPendingCount = 0;
+    memset(sPending, 0, sizeof(sPending));
 
     free(sPassMergeTmp); sPassMergeTmp = NULL;
     free(sPassMergeReads); sPassMergeReads = NULL;
@@ -4191,7 +4192,11 @@ static void vk_destroy(void) {
     sVbufCapacity = sVuVbufCapacity = sVuIbufCapacity = 0;
     memset(sVuUniformCapacity, 0, sizeof(sVuUniformCapacity));
     sTargetSpareBytes = sPoolBytes = 0;
+    sTargetRefillDemand = 0;
+    sTargetPeak = -1;
     sSpareCount = sPoolCount = 0;
+    sPoolNext = 0;
+    memset(sPool, 0, sizeof(sPool));
     sPipeCount = sPipeKeysPendingCount = 0;
     memset(sPipes, 0, sizeof(sPipes));
     memset(sPipeHash, 0, sizeof(sPipeHash));
