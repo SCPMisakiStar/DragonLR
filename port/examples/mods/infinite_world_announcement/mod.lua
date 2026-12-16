@@ -117,9 +117,12 @@ local function draw_banner(hud, banner, now)
     local panel_offset = (326 - 142) * scale
     local group_w = math.max(capsule_size, panel_offset + panel_w)
     local group_h = math.max(capsule_size, panel_y_offset + panel_h)
-    local x = (hud.w - group_w) * setting("x") / 100
-    local y = (hud.h - group_h) * setting("y") / 100
     local mirrored = banner.side == 2
+    -- Player 1 uses the configured left-side anchor. Player 2 uses the
+    -- complementary anchor so the entire mirrored group moves to the right.
+    local x_percent = setting("x") / 100
+    local x = (hud.w - group_w) * (mirrored and (1 - x_percent) or x_percent)
+    local y = (hud.h - group_h) * setting("y") / 100
 
     local function with_alpha(colour)
         local r = (colour >> 24) & 255
