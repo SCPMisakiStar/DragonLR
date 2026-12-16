@@ -59,9 +59,8 @@ int Port_DeviceInfoGet(PortDeviceInfo *out_info);
 enum PortDeviceProfile Port_DeviceProfileGet(const PortDeviceInfo *info);
 
 /*
- * Derives an advisory process-memory budget from the startup snapshot.
- * The result is a planning ceiling, not a reservation or a guarantee:
- * Android may reclaim/change available memory after the snapshot.
+ * Derives an advisory process-memory budget from the supplied snapshot.
+ * The result is a planning ceiling, not a reservation or a guarantee.
  * Returns zero if total or available memory is unknown.
  */
 int Port_MemoryBudgetGet(const PortDeviceInfo *info, PortMemoryBudget *out_budget);
@@ -69,6 +68,8 @@ int Port_MemoryBudgetGet(const PortDeviceInfo *info, PortMemoryBudget *out_budge
 #if defined(BT3_ANDROID)
 /* Called by libmain.so before Port_AndroidMain creates engine threads. */
 void Port_AndroidSetDeviceInfo(const PortDeviceInfo *info);
+/* Updates only available memory; safe to call from Android's memory callback. */
+void Port_AndroidUpdateAvailableMemory(uint64_t available_bytes);
 #endif
 
 #ifdef __cplusplus
