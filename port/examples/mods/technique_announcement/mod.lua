@@ -45,8 +45,12 @@ local function inspect_side(f, side, now)
         local id, kind = f.move_id or -1, f.move_kind or -1
         if id >= 0 then
             if kind == 3 then
+                local form_name = f.form_name
+                -- El motor puede devolver "0" como nombre de forma: no mostrar ese ID junto a la cápsula.
+                if form_name ~= nil then form_name = tostring(form_name) end
+                if form_name == "" or (form_name and form_name:match("^%d+$")) then form_name = nil end
                 start_banner(side, {
-                    name = (f.form_name and f.form_name ~= "" and f.form_name) or ("FORMA #" .. tostring(id)),
+                    name = form_name or "",
                     kind = "transformation",
                 }, now, id)
             else
@@ -133,14 +137,16 @@ local function draw_banner(hud, b, now)
     local prefix = b.side == 1 and "JUGADOR 1" or "JUGADOR 2"
     hud.text(tx, y + 10, prefix .. "  /  " .. label, sub, 12, align,
              { font = "ui", fit = w - 32 })
-    hud.text(tx, y + 31, b.name, title, setting("text_size"), align,
-             { font = "game", fit = w - 32, outline = fade(0x000000D0), outline_size = 1.5 })
+    if b.name and b.name ~= "" then
+        hud.text(tx, y + 31, b.name, title, setting("text_size"), align,
+                 { font = "game", fit = w - 32, outline = fade(0x000000D0), outline_size = 1.5 })
+    end
     return true
 end
 
 return {
     name = "Anuncios de técnicas y transformaciones",
-    version = "1.1",
+    version = "1.2",
     author = "Demo DragonLR",
     description = "Sustituye visualmente el nombre nativo por un anuncio configurable con animación.",
     settings = {
