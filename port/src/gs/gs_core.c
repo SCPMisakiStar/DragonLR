@@ -1371,6 +1371,11 @@ static void *render_thread(void *arg) {
         }
         if (sJob == 1) {
             sInitResult = GsGpu_Init();
+        } else if (sJob == 3) {
+            extern void GsGpu_AndroidTrimTransientMemory(void);
+            pthread_mutex_unlock(&sLock);
+            GsGpu_AndroidTrimTransientMemory();
+            pthread_mutex_lock(&sLock);
         } else {
             uint32_t tadr = sJobTadr;
             int tte = sJobTte;
@@ -1501,6 +1506,16 @@ void Gs_AndroidTrimTransientMemory(void) {
     pthread_mutex_lock(&sFrozenLock);
     Gs_RenderIdle();
     TexPack_TrimUnpinned();
+    /* GPU objects must be released by the renderer thread. If that dedicated
+       thread is disabled, leave GPU reservations intact rather than touching a
+       possibly thread-affine backend from Android's UI/memory callback. */
+    if (sThreaded && !pthread_equal(pthread_self(), sThread)) {
+        render_post(3, 0, 0);
+        render_wait();
+    } else if (sThreaded) {
+        extern void GsGpu_AndroidTrimTransientMemory(void);
+        GsGpu_AndroidTrimTransientMemory();
+    }
     sFrozenUsed = 0;
     if (sFrozen != NULL && sFrozenSize > keep) {
         smaller = (uint32_t *)realloc(sFrozen, keep * sizeof(uint32_t));
