@@ -4,5 +4,6 @@
 #include "plat_device.h"
 
 bool Android_DeviceInfoQuery(PortDeviceInfo *out_info);
+bool Android_DeviceMemoryAvailableQuery(uint64_t *out_available_bytes);
 
 #endif
