@@ -35,6 +35,9 @@ extern int Port_AspectMilli(void);
    renderer-thread screenshots and target reads, which may be requested elsewhere. */
 static uint8_t *sGlShotPixels, *sGlReadPixels;
 static size_t sGlShotPixelsSize, sGlReadPixelsSize;
+/* Framebuffer/movie conversion is synchronous in GL; reuse one renderer-thread buffer. */
+static uint32_t *sGlFbPixels;
+static size_t sGlFbPixelsSize;
 /* Target readback can be requested outside the renderer thread. The Android
    trim runs on the renderer thread, so protect only this shared CPU buffer. */
 static pthread_mutex_t sGlReadPixelsLock = PTHREAD_MUTEX_INITIALIZER;
@@ -45,6 +48,9 @@ void GsGl_AndroidTrimTransientMemory(void) {
     free(sGlShotPixels);
     sGlShotPixels = NULL;
     sGlShotPixelsSize = 0;
+    free(sGlFbPixels);
+    sGlFbPixels = NULL;
+    sGlFbPixelsSize = 0;
     pthread_mutex_lock(&sGlReadPixelsLock);
     free(sGlReadPixels);
     sGlReadPixels = NULL;
@@ -955,6 +961,9 @@ static void gl_destroy(void) {
     /* Destroying the context releases every GL object, including partial init state. */
     free(sVuIdx16);
     sVuIdx16 = NULL;
+    free(sGlFbPixels);
+    sGlFbPixels = NULL;
+    sGlFbPixelsSize = 0;
 
     if (sCtx != NULL && sWindow != NULL) SDL_GL_MakeCurrent(sWindow, sCtx);
     /* ImGui's GL objects must be released while this context is current. */
@@ -1176,6 +1185,13 @@ static void frame_end(void) {
     for (i = 0; i < 2; i++) {
         uint32_t *px, x, y, fbp = i ? 0x70 : 0;
         if (!(gGsFbUploads & (1u << i))) { continue; }
+        /* glTexSubImage2D consumes client memory before returning, so this
+           renderer-thread buffer can be reused for either display buffer. */
+        if (!gl_pixels_ensure((uint8_t **)&sGlFbPixels, &sGlFbPixelsSize,
+                              (size_t)GS_W * GS_H * 4u)) {
+            continue;
+        }
+        px = sGlFbPixels;
         if (sFbTex[i] == 0) {
             glGenTextures(1, &sFbTex[i]);
             glBindTexture(GL_TEXTURE_2D, sFbTex[i]);
@@ -1184,7 +1200,6 @@ static void frame_end(void) {
             glBindFramebuffer(GL_FRAMEBUFFER, sFbFbo[i]);
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sFbTex[i], 0);
         }
-        px = malloc((size_t)GS_W * GS_H * 4);
         for (y = 0; y < GS_H; y++) {
             for (x = 0; x < GS_W; x++) {
                 px[y * GS_W + x] = Gs_VramRead(fbp * 32, 8, 0, x, y) | 0xFF000000u;
@@ -1192,7 +1207,6 @@ static void frame_end(void) {
         }
         glBindTexture(GL_TEXTURE_2D, sFbTex[i]);
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, GS_W, GS_H, GL_RGBA, GL_UNSIGNED_BYTE, px);
-        free(px);
     }
     gGsFbUploads = 0;
 
