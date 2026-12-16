@@ -15,6 +15,9 @@ typedef struct TexPackImage {
 } TexPackImage;
 
 void TexPack_Init(void);  /* looks through the folder once */
+/* Selects the active added stage's embedded texture trailer; original stages clear the embedded scope. */
+void TexPack_SetStage(int stage_id);
+uint32_t TexPack_StageKey(void);
 int TexPack_Count(void);
 /* The replacement for the texture the GS registers describe (as it lies in GS memory now), or -1. *maxAlpha: the largest
    alpha byte the original texture has. The game uses bit 7 of the alpha it writes into the picture as a mask for

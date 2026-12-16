@@ -31,6 +31,7 @@
 #include "../../third_party/xxhash/xxhash.h"
 #include "gs_internal.h"
 #include "gs_texpack.h"
+#include "plat_stages.h"
 
 typedef struct Entry {
     uint64_t tex, clut;
@@ -43,6 +44,78 @@ typedef struct Entry {
     size_t held;      /* the bytes img holds */
     TexPackImage img;
 } Entry;
+
+/* Embedded entries are a separate, stage-scoped lookup domain. Their positive IDs occupy a range the
+   external directory index cannot reach, so the renderer's existing pending-upload/pin path works unchanged. */
+typedef struct EmbeddedEntry {
+    uint64_t tex, clut;
+    uint32_t bits;
+    int pal, active, state;
+    unsigned pins;
+    const uint8_t *source;
+    size_t sourceSize;
+    TexPackImage img;
+} EmbeddedEntry;
+
+#define TEXPACK_EMBED_ID_BASE 0x40000000
+#define STAGE_HD_FOOTER_SIZE 48
+#define STAGE_HD_ENTRY_SIZE 40
+#define STAGE_HD_MAX_ENTRIES 256
+static EmbeddedEntry *sEmbedded;
+static uint32_t sEmbeddedCount, sEmbeddedCap, sEmbeddedActiveCount;
+static uint8_t *sEmbeddedFile;
+static int sEmbeddedStage = -999;
+static uint32_t sEmbeddedGeneration = 1;
+
+static void image_free(TexPackImage *img);
+static int load_memory(const uint8_t *data, size_t size, TexPackImage *img);
+
+static uint32_t stage_hd_u32(const uint8_t *p) {
+    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+static uint64_t stage_hd_u64(const uint8_t *p) {
+    return (uint64_t)stage_hd_u32(p) | (uint64_t)stage_hd_u32(p + 4) << 32;
+}
+static uint32_t stage_hd_crc32(const uint8_t *p, size_t n) {
+    uint32_t crc = 0xFFFFFFFFu;
+    size_t i;
+    for (i = 0; i < n; i++) {
+        unsigned k;
+        crc ^= p[i];
+        for (k = 0; k < 8; k++) crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
+    }
+    return ~crc;
+}
+static int embedded_find(uint64_t tex, uint64_t clut, uint32_t bits, int pal) {
+    uint32_t i;
+    for (i = 0; i < sEmbeddedCount; i++) {
+        const EmbeddedEntry *e = &sEmbedded[i];
+        if (e->active && e->tex == tex && e->clut == clut && e->bits == bits && e->pal == pal) return (int)i;
+    }
+    return -1;
+}
+static int embedded_slot(void) {
+    uint32_t i;
+    for (i = 0; i < sEmbeddedCount; i++) {
+        if (!sEmbedded[i].active && sEmbedded[i].pins == 0) {
+            image_free(&sEmbedded[i].img);
+            memset(&sEmbedded[i], 0, sizeof(sEmbedded[i]));
+            return (int)i;
+        }
+    }
+    if (sEmbeddedCount == sEmbeddedCap) {
+        uint32_t cap = sEmbeddedCap ? sEmbeddedCap * 2 : 32;
+        EmbeddedEntry *p;
+        if (cap > 8192) return -1;
+        p = SDL_realloc(sEmbedded, (size_t)cap * sizeof(*p));
+        if (p == NULL) return -1;
+        sEmbedded = p;
+        memset(sEmbedded + sEmbeddedCap, 0, (size_t)(cap - sEmbeddedCap) * sizeof(*p));
+        sEmbeddedCap = cap;
+    }
+    return (int)sEmbeddedCount++;
+}
+
 
 static Entry *sEntries;
 static uint32_t sCount, sCap, *sBucket, sBuckets;
@@ -188,7 +261,11 @@ void TexPack_Init(void) {
 }
 
 int TexPack_Count(void) {
-    return (int)sCount;
+    return (int)(sCount + sEmbeddedActiveCount);
+}
+
+uint32_t TexPack_StageKey(void) {
+    return sEmbeddedGeneration;
 }
 
 const char *TexPack_Path(int id) {
@@ -238,7 +315,8 @@ int TexPack_Lookup(uint32_t tbp, uint32_t tbw, uint32_t psm, uint32_t tw, uint32
     while ((1u << hl) < th) { hl++; }
     bits = psm | wl << 6 | hl << 10 | (tcc & 1) << 14;
     if (!pal) {
-        return find(tex, 0, bits, 0);
+        int embedded = embedded_find(tex, 0, bits, 0);
+        return embedded >= 0 ? TEXPACK_EMBED_ID_BASE + embedded : find(tex, 0, bits, 0);
     }
     if (cpsm != 0) {
         return -1; /* 16-bit palettes are expanded with TEXA there: not seen in this game */
@@ -260,10 +338,18 @@ int TexPack_Lookup(uint32_t tbp, uint32_t tbw, uint32_t psm, uint32_t tw, uint32
                 if (alpha == 255) break; /* No later palette entry can raise the maximum. */
             }
         }
-        id = find(tex, XXH3_64bits(&clut[lo], (hi - lo + 1) * 4), bits, 1);
-        /* When the texture uses the complete palette, the range hash above IS the full hash. */
-        if (id < 0 && (lo != 0 || hi + 1 != count)) {
-            id = find(tex, XXH3_64bits(clut, count * 4), bits, 1);
+        {
+            uint64_t paletteHash = XXH3_64bits(&clut[lo], (hi - lo + 1) * 4);
+            int embedded = embedded_find(tex, paletteHash, bits, 1);
+            if (embedded < 0 && (lo != 0 || hi + 1 != count)) {
+                embedded = embedded_find(tex, XXH3_64bits(clut, count * 4), bits, 1);
+            }
+            if (embedded >= 0) return TEXPACK_EMBED_ID_BASE + embedded;
+            id = find(tex, paletteHash, bits, 1);
+            /* When the texture uses the complete palette, the range hash above IS the full hash. */
+            if (id < 0 && (lo != 0 || hi + 1 != count)) {
+                id = find(tex, XXH3_64bits(clut, count * 4), bits, 1);
+            }
         }
         if (getenv("BT3_TEX_LOG") != NULL) { /* which textures a pack has and which it has not, by the name it would need */
             fprintf(stderr, "texpack: %s %ux%u %u-bit %llx-%llx-%08x%s%s\n", id >= 0 ? "found  " : "missing", tw, th, psm == 0x13 ? 8u : 4u,
@@ -411,6 +497,143 @@ static void image_free(TexPackImage *img) {
     SDL_free(img->file);
     img->file = NULL;
 }
+/* Decode a payload directly from the .unk trailer. No temporary file is created. */
+static int load_memory(const uint8_t *data, size_t size, TexPackImage *img) {
+    uint8_t *f;
+    uint32_t w, h, mips, flags, fourcc, bpp, blk, at = 128, level;
+    memset(img, 0, sizeof(*img));
+    if (size >= 8 && memcmp(data, "\\x89PNG\\r\\n\\x1a\\n", 8) == 0) {
+        SDL_IOStream *io = SDL_IOFromConstMem(data, size);
+        SDL_Surface *png = io != NULL ? SDL_LoadPNG_IO(io, true) : NULL;
+        SDL_Surface *rgba;
+        uint32_t total = 0, lw, lh, pos = 0, x, y, c;
+        int l, levels = 0;
+        if (png == NULL) return 0;
+        rgba = SDL_ConvertSurface(png, SDL_PIXELFORMAT_RGBA32);
+        SDL_DestroySurface(png);
+        if (rgba == NULL || rgba->w <= 0 || rgba->h <= 0 || rgba->w > 8192 || rgba->h > 8192) {
+            SDL_DestroySurface(rgba);
+            return 0;
+        }
+        w = (uint32_t)rgba->w; h = (uint32_t)rgba->h;
+        for (lw = w, lh = h; levels < TEXPACK_MAX_LEVELS; lw = lw > 1 ? lw / 2 : 1, lh = lh > 1 ? lh / 2 : 1) {
+            total += lw * lh * 4; levels++;
+            if (lw == 1 && lh == 1) break;
+        }
+        f = SDL_malloc(total);
+        if (f == NULL) { SDL_DestroySurface(rgba); return 0; }
+        for (y = 0; y < h; y++) memcpy(f + y * w * 4, (const uint8_t *)rgba->pixels + y * (uint32_t)rgba->pitch, w * 4);
+        SDL_DestroySurface(rgba);
+        img->file = f; img->w = w; img->h = h; img->format = 0; img->levels = levels;
+        for (l = 0, lw = w, lh = h; l < levels; l++) {
+            img->data[l] = f + pos; img->bytes[l] = lw * lh * 4;
+            if (l + 1 < levels) {
+                const uint8_t *src = f + pos;
+                uint32_t nw = lw > 1 ? lw / 2 : 1, nh = lh > 1 ? lh / 2 : 1;
+                uint8_t *dst = f + pos + lw * lh * 4;
+                for (y = 0; y < nh; y++) for (x = 0; x < nw; x++) {
+                    uint32_t x0 = x * 2 < lw ? x * 2 : lw - 1, x1 = x * 2 + 1 < lw ? x * 2 + 1 : lw - 1;
+                    uint32_t y0 = y * 2 < lh ? y * 2 : lh - 1, y1 = y * 2 + 1 < lh ? y * 2 + 1 : lh - 1;
+                    for (c = 0; c < 4; c++) dst[(y * nw + x) * 4 + c] =
+                        (uint8_t)((src[(y0 * lw + x0) * 4 + c] + src[(y0 * lw + x1) * 4 + c] +
+                                   src[(y1 * lw + x0) * 4 + c] + src[(y1 * lw + x1) * 4 + c] + 2) / 4);
+                }
+                pos += lw * lh * 4; lw = nw; lh = nh;
+            }
+        }
+        return 1;
+    }
+    if (size < 128 || memcmp(data, "DDS ", 4) != 0) return 0;
+    f = SDL_malloc(size);
+    if (f == NULL) return 0;
+    memcpy(f, data, size);
+    memcpy(&h, f + 12, 4); memcpy(&w, f + 16, 4); memcpy(&mips, f + 28, 4);
+    memcpy(&flags, f + 80, 4); memcpy(&fourcc, f + 84, 4); memcpy(&bpp, f + 88, 4);
+    if (w == 0 || h == 0 || w > 8192 || h > 8192) { SDL_free(f); return 0; }
+    if (mips == 0) mips = 1;
+    if ((flags & 4) && fourcc == 0x31545844) { img->format = 1; blk = 8; }
+    else if ((flags & 4) && fourcc == 0x33545844) { img->format = 2; blk = 16; }
+    else if ((flags & 4) && fourcc == 0x35545844) { img->format = 3; blk = 16; }
+    else if (!(flags & 4) && bpp == 32) { img->format = 0; blk = 0; }
+    else { SDL_free(f); return 0; }
+    img->file = f; img->w = w; img->h = h;
+    for (level = 0; level < mips && level < TEXPACK_MAX_LEVELS; level++) {
+        uint32_t lw = w >> level ? w >> level : 1, lh = h >> level ? h >> level : 1;
+        uint32_t bytes = blk ? ((lw + 3) / 4) * ((lh + 3) / 4) * blk : lw * lh * 4;
+        if ((size_t)at + bytes > size) break;
+        if (blk == 0) {
+            uint32_t rmask, i; memcpy(&rmask, f + 92, 4);
+            if (rmask != 0x000000FF) for (i = 0; i < lw * lh; i++) {
+                uint8_t t = f[at + i * 4]; f[at + i * 4] = f[at + i * 4 + 2]; f[at + i * 4 + 2] = t;
+            }
+        }
+        img->data[level] = f + at; img->bytes[level] = bytes; at += bytes;
+        if (lw == 1 && lh == 1) { level++; break; }
+    }
+    img->levels = (int)level;
+    if (img->levels == 0) { SDL_free(f); memset(img, 0, sizeof(*img)); return 0; }
+    return 1;
+}
+
+void TexPack_SetStage(int stage_id) {
+    char path[512];
+    size_t size = 0, tableSize;
+    uint8_t *file = NULL;
+    const uint8_t *footer, *table;
+    uint64_t base, trailer, tableOffset;
+    uint32_t count, tableCrc, i;
+    if (stage_id == sEmbeddedStage) return;
+    sEmbeddedStage = stage_id;
+    sEmbeddedGeneration++;
+    if (sEmbeddedGeneration == 0) sEmbeddedGeneration = 1;
+    for (i = 0; i < sEmbeddedCount; i++) {
+        EmbeddedEntry *e = &sEmbedded[i];
+        if (e->active) {
+            e->active = 0;
+            if (sEmbeddedActiveCount) sEmbeddedActiveCount--;
+            if (e->pins == 0) { image_free(&e->img); e->state = 0; e->source = NULL; e->sourceSize = 0; }
+        }
+    }
+    SDL_free(sEmbeddedFile);
+    sEmbeddedFile = NULL;
+    if (stage_id < PORT_STAGE_FIRST || !PortStages_Path(stage_id, path, sizeof(path))) return;
+    file = SDL_LoadFile(path, &size);
+    if (file == NULL || size < STAGE_HD_FOOTER_SIZE) { SDL_free(file); return; }
+    footer = file + size - STAGE_HD_FOOTER_SIZE;
+    if (memcmp(footer, "BT3HD01\\0", 8) != 0 || stage_hd_u32(footer + 8) != 1 ||
+        stage_hd_u32(footer + 12) != STAGE_HD_FOOTER_SIZE) { SDL_free(file); return; }
+    base = stage_hd_u64(footer + 16); trailer = stage_hd_u64(footer + 24);
+    tableOffset = stage_hd_u64(footer + 32); count = stage_hd_u32(footer + 40); tableCrc = stage_hd_u32(footer + 44);
+    if (base == 0 || base > size - STAGE_HD_FOOTER_SIZE || trailer != size - base ||
+        count == 0 || count > STAGE_HD_MAX_ENTRIES) { SDL_free(file); return; }
+    tableSize = (size_t)count * STAGE_HD_ENTRY_SIZE;
+    if (tableOffset < base || tableOffset > size - STAGE_HD_FOOTER_SIZE ||
+        tableSize > size - STAGE_HD_FOOTER_SIZE - tableOffset) { SDL_free(file); return; }
+    table = file + tableOffset;
+    if (stage_hd_crc32(table, tableSize) != tableCrc) { SDL_free(file); return; }
+    for (i = 0; i < count; i++) {
+        const uint8_t *e = table + (size_t)i * STAGE_HD_ENTRY_SIZE;
+        uint64_t off = stage_hd_u64(e + 24), bytes = stage_hd_u64(e + 32);
+        uint32_t flags = stage_hd_u32(e + 20);
+        if (flags > 1 || bytes == 0 || off < base || off > tableOffset || bytes > tableOffset - off) {
+            SDL_free(file); return;
+        }
+    }
+    sEmbeddedFile = file;
+    for (i = 0; i < count; i++) {
+        const uint8_t *e = table + (size_t)i * STAGE_HD_ENTRY_SIZE;
+        int slot = embedded_slot();
+        EmbeddedEntry *dst;
+        if (slot < 0) break;
+        dst = &sEmbedded[slot];
+        dst->tex = stage_hd_u64(e); dst->clut = stage_hd_u64(e + 8);
+        dst->bits = stage_hd_u32(e + 16); dst->pal = (stage_hd_u32(e + 20) & 1) != 0;
+        dst->source = file + stage_hd_u64(e + 24); dst->sourceSize = (size_t)stage_hd_u64(e + 32);
+        dst->active = 1; dst->state = 0; dst->pins = 0;
+        sEmbeddedActiveCount++;
+    }
+}
+
 
 static size_t image_bytes(const TexPackImage *img) {
     size_t n = 0;
@@ -699,21 +922,44 @@ static int get(int id, TexPackImage *img, int pin) {
 }
 
 
+static int embedded_get(int id, TexPackImage *img, int pin) {
+    uint32_t index = (uint32_t)(id - TEXPACK_EMBED_ID_BASE);
+    EmbeddedEntry *e;
+    if (index >= sEmbeddedCount) return -1;
+    e = &sEmbedded[index];
+    if (!e->active && e->state != 2) return -1;
+    if (e->state == 0) {
+        if (!e->active || e->source == NULL || !load_memory(e->source, e->sourceSize, &e->img)) {
+            e->state = 3; return -1;
+        }
+        e->state = 2;
+    }
+    if (e->state != 2) return -1;
+    if (pin) e->pins++;
+    *img = e->img;
+    return 1;
+}
+
 int TexPack_Get(int id, TexPackImage *img) {
-    return get(id, img, 0);
+    return id >= TEXPACK_EMBED_ID_BASE ? embedded_get(id, img, 0) : get(id, img, 0);
 }
 
 int TexPack_GetPinned(int id, TexPackImage *img) {
-    return get(id, img, 1);
+    return id >= TEXPACK_EMBED_ID_BASE ? embedded_get(id, img, 1) : get(id, img, 1);
 }
 
 void TexPack_Release(int id) {
-    if (id < 0 || (uint32_t)id >= sCount || sLock == NULL) {
+    if (id >= TEXPACK_EMBED_ID_BASE) {
+        uint32_t index = (uint32_t)(id - TEXPACK_EMBED_ID_BASE);
+        if (index < sEmbeddedCount && sEmbedded[index].pins != 0) {
+            EmbeddedEntry *e = &sEmbedded[index];
+            e->pins--;
+            if (!e->active && e->pins == 0) { image_free(&e->img); e->state = 0; e->source = NULL; e->sourceSize = 0; }
+        }
         return;
     }
+    if (id < 0 || (uint32_t)id >= sCount || sLock == NULL) return;
     SDL_LockMutex(sLock);
-    if (sEntries[id].pins != 0) {
-        sEntries[id].pins--;
-    }
+    if (sEntries[id].pins != 0) sEntries[id].pins--;
     SDL_UnlockMutex(sLock);
 }

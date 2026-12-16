@@ -1636,6 +1636,10 @@ void BattleSetup_SetRule(s32 screenMode, s32 mode, s32 bgm, s32 timeLimit, s32 a
 #endif
     rule->stage = stage;
     rule->curStage = stage;
+#ifdef PORT
+    extern void TexPack_SetStage(int stage_id);
+    TexPack_SetStage(stage);
+#endif
 }
 
 /* Sets one side: who controls it, pad, team size, options, lead member and usable characters. */
@@ -1908,6 +1912,10 @@ s32 Battle_GetStage(void) {
 /* Sets the current stage. */
 void Battle_SetStage(s32 stage) {
     SETUP()->rule.curStage = stage;
+#ifdef PORT
+    extern void TexPack_SetStage(int stage_id);
+    TexPack_SetStage(stage);
+#endif
 }
 
 /* 1 when the current stage is not the starting one. */
@@ -1920,6 +1928,10 @@ void Battle_ResetStage(void) {
     BattleRule *rule = &SETUP()->rule;
 
     rule->curStage = SETUP()->rule.stage;
+#ifdef PORT
+    extern void TexPack_SetStage(int stage_id);
+    TexPack_SetStage(rule->curStage);
+#endif
 }
 
 /* Returns rule word 0x10 (setup + 0x18). */

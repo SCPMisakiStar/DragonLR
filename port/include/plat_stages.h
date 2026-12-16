@@ -20,6 +20,8 @@ int PortStages_Alias(const char *rel, char *out, unsigned n);
 /* Returns the byte length of the original game-readable .unk prefix. A valid BT3HD01 trailer is excluded;
    ordinary files and malformed/unknown trailers retain their physical size. The FILE position is restored. */
 long PortStages_GameSize(FILE *fp, long physical_size);
+/* Resolves an added stage id to its .unk file path. Returns 1 only for manifest-backed stages. */
+int PortStages_Path(int stage_id, char *out, unsigned n);
 
 /* The game reads these (small data, a low address: see the note in menu_c_e.c). */
 extern char gPortStageNames[PORT_STAGE_MAX][64];

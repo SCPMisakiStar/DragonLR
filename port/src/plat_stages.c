@@ -267,6 +267,16 @@ int PortStages_Alias(const char *rel, char *out, unsigned n) {
     return 0;
 }
 
+int PortStages_Path(int stage_id, char *out, unsigned n) {
+    int index = stage_id - PORT_STAGE_FIRST;
+    PortStages_Init();
+    if (index < 0 || index >= gPortExtraStageCount || sDir[0] == '\\0' || sFiles[index][0] == '\\0') {
+        return 0;
+    }
+    snprintf(out, n, "%s/%s", sDir, sFiles[index]);
+    return 1;
+}
+
 int Port_StageBufSize(void) {
     extern int Port_NetSession(void); /* gs/net.c */
     const char *e = getenv("BT3_STAGE_BUF");
