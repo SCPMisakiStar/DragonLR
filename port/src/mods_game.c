@@ -69,6 +69,7 @@ static void wra(uint32_t addr, const float *in, int n) {
 
 void PortMods_GameTick(void) {
     int side;
+    float target[3];
     uint8_t GAME_PTR chr;
 
     if (gPortResim) {
@@ -82,6 +83,11 @@ void PortMods_GameTick(void) {
                 sGame.f[side].found = 1;
                 rdf(sGame.f[side].pos, chr, CHR_POSE, 3);
                 rdf(&sGame.f[side].yaw, chr, CHR_POSE + POSE_YAW, 1);
+                rdf(target, chr, CHR_CAM_TARGET, 3);
+                sGame.f[side].height = target[1] > sGame.f[side].pos[1]
+                    ? (target[1] - sGame.f[side].pos[1]) / 0.7f
+                    : (sGame.f[side].pos[1] - target[1]) / 0.7f;
+                if (sGame.f[side].height < 1.0f) sGame.f[side].height = 1.0f;
             }
         }
         sGame.battle = sGame.f[0].found && sGame.f[1].found;
