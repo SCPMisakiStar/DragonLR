@@ -86,7 +86,7 @@ long PortStages_GameSize(FILE *fp, long physical_size) {
     restore = ftell(fp);
     if (fseek(fp, physical_size - STAGE_HD_FOOTER_SIZE, SEEK_SET) != 0 ||
         fread(footer, 1, sizeof(footer), fp) != sizeof(footer)) goto invalid;
-    if (memcmp(footer, "BT3HD01\\0", 8) != 0 || stage_hd_u32(footer + 8) != 1 ||
+    if (memcmp(footer, "BT3HD01\0", 8) != 0 || stage_hd_u32(footer + 8) != 1 ||
         stage_hd_u32(footer + 12) != STAGE_HD_FOOTER_SIZE) goto invalid;
     base = stage_hd_u64(footer + 16);
     trailer = stage_hd_u64(footer + 24);
