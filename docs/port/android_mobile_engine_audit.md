@@ -412,7 +412,7 @@ Three workers were configured. Most 60-frame windows contained no decode jobs; o
 
 ### 16.5 Process memory
 
-The process-wide `/proc/self/status` readings show:
+The process-wide `/proc/self/status` readings from build #1291 show:
 
 | Metric | Beginning of capture | Peak / end |
 |---|---:|---:|
@@ -456,3 +456,12 @@ The present-thread timings vary substantially over the full capture and are lowe
 - Capture a Perfetto/System Trace covering game, render, present, texture workers and audio threads.
 - Capture PSS/private/shared memory attribution and a post-session memory reading.
 - Only then select the first structural change. The current evidence points first to render scheduling/replay and memory attribution, not a ground-up engine rewrite.
+
+
+### 16.9 PSS instrumentation and trace collection
+
+A follow-up instrumentation change now samples `/proc/self/smaps_rollup` every 600 GS frames (approximately every 10 seconds at 60 GS frames per second). It emits a separate `mobile-memory-pss:` record with PSS total, anonymous/file/shared-memory PSS, private clean+dirty, shared clean+dirty, SwapPss and an availability flag.
+
+This is intentionally less frequent than the existing `mobile-memory:` status sample because `smaps_rollup` walks the process mappings and can cost more. If the kernel does not expose the file, the record reports `available 0`; no failure is raised and normal logging continues.
+
+A companion capture procedure is documented in [android_mobile_engine_perfetto_guide.md](android_mobile_engine_perfetto_guide.md). It defines two more clean-process runs on the same build, a scheduler-focused Perfetto/System Trace, and memory observations after returning to menus. This is the remaining evidence gate before changing thread policy, resource pools, buffer capacities or renderer ownership.
