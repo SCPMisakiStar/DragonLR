@@ -1958,6 +1958,7 @@ void MenuLabels_ItemPixels(const unsigned char *pic, const unsigned char *table,
             if (bestD < 0 || d < bestD) {
                 bestD = d;
                 best = j;
+                if (d == 0) { break; } /* no palette entry can be closer; keep the first exact match */
             }
         }
         out[i] = (unsigned char)((best & 0xE7) | ((best & 8) << 1) | ((best & 0x10) >> 1)); /* (the table's order: 8..15 and 16..23 of every 32 change places) */
