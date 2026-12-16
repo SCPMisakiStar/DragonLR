@@ -27,16 +27,16 @@ local sides = { {}, {} }
 -- Lo que las dos cámaras (la del lado 1 y la del lado 2) tienen que decidir IGUAL: de qué lado de la pantalla queda cada
 -- luchador. El juego construye las dos vistas y enseña la que tiene la prioridad (cambia según quién ataca); si cada una
 -- eligiera por su cuenta, J1 saldría a un lado en una y al otro en la otra.
-local shared = { yaw = nil, baseYaw = nil, avoid = 0 }
+local shared = { yaw = nil, baseYaw = nil, avoid = false }
 
 local function reset_all()
     sides[1], sides[2] = {}, {}
-    shared.yaw, shared.baseYaw, shared.avoid = nil, nil, 0
+    shared.yaw, shared.baseYaw, shared.avoid = nil, nil, false
 end
 
 return {
     name = "Cámara 2D",
-    version = "1.0",
+    version = "1.1",
     author = "",
     description = "Cámara lateral como la de Dragon Ball Z: Infinite World: los luchadores de perfil, uno a cada "
         .. "lado de la pantalla, y la cámara se aleja cuando se separan. Los controles siguen yendo según la "
@@ -110,11 +110,11 @@ return {
             -- Cambia al lado opuesto si la colisión obliga a acercar la cámara y los luchadores están cerca.
             -- obstacle es el trazado del frame anterior: 1 = libre; cerca de 0 = obstáculo junto al personaje.
             if sep < H * 2.4 and (cam.obstacle or 1) < 0.58 then
-                shared.avoid = 24
-            elseif shared.avoid > 0 then
-                shared.avoid = shared.avoid - 1
+                shared.avoid = true
+            elseif sep > H * 3.0 then
+                shared.avoid = false
             end
-            local goalYaw = wrap(base + (shared.avoid > 0 and pi or 0))
+            local goalYaw = wrap(base + (shared.avoid and pi or 0))
             c.goalYaw = goalYaw
             shared.baseYaw = base
             shared.yaw = goalYaw
