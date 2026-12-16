@@ -584,7 +584,7 @@ static void pool_refill(uint64_t drawn) {
 /* Android memory pressure: called only on the renderer thread. Wait for the
    present worker and the GPU before releasing resources that may have been referenced
    by an earlier command buffer. Active targets and in-flight uploads are untouched. */
-void GsGpu_AndroidTrimTransientMemory(void) {
+void GsVk_AndroidTrimTransientMemory(void) {
     int i;
     if (sDev == NULL) {
         return;
