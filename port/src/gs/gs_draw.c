@@ -7010,7 +7010,6 @@ void GsGpu_FrameEnd(void) {
                     gsInterp = 0;
                 }
             }
-remove eager
         }
         {
             /* A scene the game shows at 60 a second (one vertical blank per picture: menus, the character select) has
