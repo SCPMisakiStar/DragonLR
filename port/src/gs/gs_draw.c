@@ -4322,6 +4322,91 @@ static int interp_aux_reserve(uint32_t count) {
     return 1;
 }
 
+
+/* Shrink the interpolation metadata as a transaction: all arrays in each group
+   share one capacity, and the previous-picture snapshot must survive the trim. */
+static void interp_uniform_trim(void) {
+    uint32_t capacity = sInterpPrevCount != 0 ? sInterpPrevCount : 1u;
+    Vu0Uniform *prev, *blend;
+    uint32_t *prevSig, *sig;
+    size_t uniformBytes, signatureBytes;
+
+    if (capacity >= sInterpUniformCapacity) return;
+    if (sInterpPrevCount > sInterpUniformCapacity ||
+        (sInterpPrevCount != 0 && (sInterpPrev == NULL || sInterpPrevSig == NULL))) return;
+    uniformBytes = (size_t)capacity * sizeof(Vu0Uniform);
+    signatureBytes = (size_t)capacity * sizeof(uint32_t);
+    prev = (Vu0Uniform *)malloc(uniformBytes);
+    blend = (Vu0Uniform *)malloc(uniformBytes);
+    prevSig = (uint32_t *)malloc(signatureBytes);
+    sig = (uint32_t *)malloc(signatureBytes);
+    if (prev == NULL || blend == NULL || prevSig == NULL || sig == NULL) {
+        free(prev); free(blend); free(prevSig); free(sig);
+        return;
+    }
+    if (sInterpPrevCount != 0) {
+        memcpy(prev, sInterpPrev, (size_t)sInterpPrevCount * sizeof(Vu0Uniform));
+        memcpy(prevSig, sInterpPrevSig, (size_t)sInterpPrevCount * sizeof(uint32_t));
+    }
+    free(sInterpPrev); free(sInterpBlend); free(sInterpPrevSig); free(sInterpSig);
+    sInterpPrev = prev; sInterpBlend = blend;
+    sInterpPrevSig = prevSig; sInterpSig = sig;
+    sInterpUniformCapacity = capacity;
+}
+
+static void interp_aux_trim(void) {
+    uint32_t capacity = sInterpPrevCount != 0 ? sInterpPrevCount : 1u;
+    uint32_t *blkView, *prevBlkView;
+    float (*prevRep)[3], (*rep)[3];
+    uint8_t *follow, *used;
+    uint16_t *kind, *prevKind, *chain, *chain2;
+    int16_t *pair;
+    size_t u32bytes, repbytes, u16bytes, i16bytes;
+
+    if (capacity >= sInterpAuxCapacity) return;
+    if (sInterpPrevCount > sInterpAuxCapacity ||
+        (sInterpPrevCount != 0 &&
+         (sInterpPrevBlkView == NULL || sInterpPrevRep == NULL || sInterpPrevKind == NULL))) return;
+    u32bytes = (size_t)capacity * sizeof(uint32_t);
+    repbytes = (size_t)capacity * sizeof(float[3]);
+    u16bytes = (size_t)capacity * sizeof(uint16_t);
+    i16bytes = (size_t)capacity * sizeof(int16_t);
+    blkView = (uint32_t *)malloc(u32bytes);
+    prevBlkView = (uint32_t *)malloc(u32bytes);
+    prevRep = (float (*)[3])malloc(repbytes);
+    rep = (float (*)[3])malloc(repbytes);
+    follow = (uint8_t *)malloc((size_t)capacity);
+    used = (uint8_t *)malloc((size_t)capacity);
+    kind = (uint16_t *)malloc(u16bytes);
+    prevKind = (uint16_t *)malloc(u16bytes);
+    chain = (uint16_t *)malloc(u16bytes);
+    chain2 = (uint16_t *)malloc(u16bytes);
+    pair = (int16_t *)malloc(i16bytes);
+    if (blkView == NULL || prevBlkView == NULL || prevRep == NULL || rep == NULL ||
+        follow == NULL || used == NULL || kind == NULL || prevKind == NULL ||
+        chain == NULL || chain2 == NULL || pair == NULL) {
+        free(blkView); free(prevBlkView); free(prevRep); free(rep);
+        free(follow); free(used); free(kind); free(prevKind);
+        free(chain); free(chain2); free(pair);
+        return;
+    }
+    if (sInterpPrevCount != 0) {
+        memcpy(prevBlkView, sInterpPrevBlkView, (size_t)sInterpPrevCount * sizeof(uint32_t));
+        memcpy(prevRep, sInterpPrevRep, (size_t)sInterpPrevCount * sizeof(float[3]));
+        memcpy(prevKind, sInterpPrevKind, (size_t)sInterpPrevCount * sizeof(uint16_t));
+    }
+    free(sInterpBlkView); free(sInterpPrevBlkView);
+    free(sInterpPrevRep); free(sInterpRep); free(sInterpFollow);
+    free(sInterpKind); free(sInterpPrevKind);
+    free(sInterpChain); free(sInterpChain2); free(sInterpUsed); free(sInterpPair);
+    sInterpBlkView = blkView; sInterpPrevBlkView = prevBlkView;
+    sInterpPrevRep = prevRep; sInterpRep = rep; sInterpFollow = follow;
+    sInterpKind = kind; sInterpPrevKind = prevKind;
+    sInterpChain = chain; sInterpChain2 = chain2;
+    sInterpUsed = used; sInterpPair = pair;
+    sInterpAuxCapacity = capacity;
+}
+
 static int sInterpNext;  /* the tick's next picture still to be shown (2..sInterpSteps), 0 = none */
 static int sInterpRepeat; /* the tick could not be blended (a camera cut): its pictures are its own, shown again */
 static int sInterpSteps = 2;
@@ -6908,6 +6993,9 @@ static void gs_frame_stores_trim(void) {
     sInterpPrims = (InterpPrim *)interp_buffer_shrink(sInterpPrims, &sInterpPrimCapacity, 1u, sizeof(InterpPrim));
     sInterpPrimUsed = (uint8_t *)interp_buffer_shrink(sInterpPrimUsed, &sInterpPrimUsedCapacity, sInterpPrevPrimCount, sizeof(uint8_t));
     sInterpPrevByKind = (uint32_t *)interp_buffer_shrink(sInterpPrevByKind, &sInterpPrevByKindCapacity, sInterpPrevPrimCount, sizeof(uint32_t));
+    /* Metadata snapshots remain valid; scratch arrays are rebuilt on the next tick. */
+    interp_uniform_trim();
+    interp_aux_trim();
 }
 
 int GsGpu_BackendIsGl(void) {
