@@ -639,7 +639,11 @@ static int read_package_manifest(const PortCharacterInfo *info,
     fp = fopen(manifest, "rb");
     if (fp == NULL) return 0;
     got = fread(data, 1, (size_t)st.st_size, fp);
-    if (ferror(fp) || fclose(fp) != 0 || got != (size_t)st.st_size) return 0;
+    {
+        int read_error = ferror(fp);
+        int close_error = fclose(fp);
+        if (read_error || close_error != 0 || got != (size_t)st.st_size) return 0;
+    }
     data[got] = '\0';
     *size_out = got;
     return 1;
@@ -664,6 +668,7 @@ int PortCharacters_GetAsset(uint32_t runtime_id, int index, PortCharacterAssetIn
     int i, count;
     long bytes;
     if (out == NULL) return 0;
+    memset(&verified, 0, sizeof(verified));
     memset(out, 0, sizeof(*out));
     info = PortCharacters_Find(runtime_id);
     count = PortCharacters_AssetCount(runtime_id);
