@@ -2616,22 +2616,6 @@ static int session_can(void) { /* a lobby's matches begin without a start again 
     return 0;
 }
 
-/* No lobby is made or joined while an update is being downloaded or waits to be installed (gs/net_update.c, net.c's
-   Port_OnlineBlocked): the others would soon be on another version. A lobby that is on goes on. */
-static int online_ok(void) {
-    extern const char *Port_OnlineBlocked(void);
-    const char *off = Port_OnlineBlocked();
-    if (off == NULL) {
-        return 1;
-    }
-    memset(&sL, 0, sizeof(sL));
-    SDL_strlcpy(sL.error, off, sizeof(sL.error));
-    sL.state = 3;
-    fprintf(stderr, "bt3: lobby: %s\n", off);
-    view_update(1);
-    return 0;
-}
-
 static void queue_run(void) {
     Cmd c[16];
     int n, i;
@@ -2658,11 +2642,11 @@ static void queue_run(void) {
     SDL_UnlockSpinlock(&sLock);
     for (i = 0; i < n; i++) {
         if (c[i].kind == CMD_CREATE) {
-            if (sL.on == 0 && NetIo_SessionMode() == 0 && session_can() && online_ok()) {
+            if (sL.on == 0 && NetIo_SessionMode() == 0 && session_can()) {
                 owner_start(c[i].a, c[i].b, c[i].text);
             }
         } else if (c[i].kind == CMD_JOIN_ADDR) {
-            if (sL.on == 0 && NetIo_SessionMode() == 0 && session_can() && online_ok()) {
+            if (sL.on == 0 && NetIo_SessionMode() == 0 && session_can()) {
                 if (c[i].a < 0) {
                     join_address_found(&c[i].owner);
                 } else {
@@ -2670,7 +2654,7 @@ static void queue_run(void) {
                 }
             }
         } else if (c[i].kind == CMD_JOIN_FOUND) {
-            if (sL.on == 0 && NetIo_SessionMode() == 0 && session_can() && online_ok()) {
+            if (sL.on == 0 && NetIo_SessionMode() == 0 && session_can()) {
                 join_found((const char (*)[64])c[i].addrs, c[i].count, c[i].text, c[i].self);
             }
         } else {
