@@ -124,8 +124,61 @@ static GsBackend *sBackend;
 
 /* Pool request origin: 0 GS cache, 1 CLUT, 2 texture pack, 3 other. */
 unsigned gDrawPoolCreateKind;
+
+/* Android drivers can become unstable when hundreds of new GPU images are allocated in one frame.
+   Spread first-use texture creation across frames; a skipped texture is not cached and is retried next frame. */
+static int mobile_texture_create_budget(uint32_t w, uint32_t h, int format, int levels, unsigned kind) {
+#ifdef BT3_ANDROID
+    static unsigned frame = ~0u, made;
+    static uint64_t used;
+    static unsigned limitCount, limitMB;
+    uint64_t bytes = 0;
+    uint32_t lw = w, lh = h;
+    int level;
+    if (kind != 0 && kind != 2) return 1; /* leave tiny CLUT and auxiliary textures alone */
+    if (frame != gGsFrame) {
+        const char *countEnv = getenv("BT3_TEX_CREATE_FRAME_COUNT");
+        const char *mbEnv = getenv("BT3_TEX_CREATE_FRAME_MB");
+        frame = gGsFrame;
+        made = 0;
+        used = 0;
+        if (limitCount == 0) {
+            int n = countEnv != NULL ? atoi(countEnv) : 32;
+            limitCount = (unsigned)(n < 1 ? 1 : n > 256 ? 256 : n);
+        }
+        if (limitMB == 0) {
+            int n = mbEnv != NULL ? atoi(mbEnv) : 16;
+            limitMB = (unsigned)(n < 1 ? 1 : n > 256 ? 256 : n);
+        }
+    }
+    for (level = 0; level < (levels > 0 ? levels : 1); level++) {
+        uint64_t levelBytes;
+        if (format == 1) {
+            levelBytes = (uint64_t)((lw + 3) / 4) * ((lh + 3) / 4) * 8;
+        } else if (format == 2 || format == 3) {
+            levelBytes = (uint64_t)((lw + 3) / 4) * ((lh + 3) / 4) * 16;
+        } else {
+            levelBytes = (uint64_t)lw * lh * 4;
+        }
+        if (bytes > UINT64_MAX - levelBytes) return 0;
+        bytes += levelBytes;
+        lw = lw > 1 ? lw / 2 : 1;
+        lh = lh > 1 ? lh / 2 : 1;
+    }
+    if (made != 0 && (made >= limitCount || used + bytes > (uint64_t)limitMB * 1024 * 1024)) {
+        return 0;
+    }
+    made++;
+    used += bytes;
+#else
+    (void)w; (void)h; (void)format; (void)levels; (void)kind;
+#endif
+    return 1;
+}
+
 static GsTex backend_tex_create(uint32_t w, uint32_t h, int format, int levels, unsigned kind) {
     GsTex tex;
+    if (!mobile_texture_create_budget(w, h, format, levels, kind)) return 0;
     gDrawPoolCreateKind = kind;
     tex = sBackend->texCreate(w, h, format, levels);
     gDrawPoolCreateKind = 0;
