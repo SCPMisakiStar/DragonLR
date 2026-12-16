@@ -4151,7 +4151,6 @@ int GsGpu_Init(void) {
     if (!sb->init()) {
         /* Roll back partial backend state before another renderer tries to create the shared window. */
         GsBackend *other = sb == &sVulkanBackend ? &sGlBackend : &sVulkanBackend;
-        Ui_Quit();
         sb->destroy();
         sBackend = NULL;
         if (api != NULL) {
@@ -4164,7 +4163,6 @@ int GsGpu_Init(void) {
         sBackend = sb;
         usedFallback = 1;
         if (!sb->init()) {
-            Ui_Quit();
             sb->destroy();
             sBackend = NULL;
             gs_gpu_recording_stores_destroy();
@@ -4212,7 +4210,6 @@ int GsGpu_Init(void) {
 void GsGpu_Quit(void) {
     GsBackend *backend = sBackend;
     if (backend != NULL) {
-        Ui_Quit();
         sBackend = NULL;
         backend->destroy();
     }
