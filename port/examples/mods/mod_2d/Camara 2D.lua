@@ -36,7 +36,7 @@ end
 
 return {
     name = "Cámara 2D",
-    version = "1.3",
+    version = "1.4",
     author = "",
     description = "Cámara lateral 2D: encuadra a ambos luchadores en una vista compartida y divide la pantalla "
         .. "automáticamente cuando se alejan; cada mitad sigue a su jugador. Los controles siguen yendo según la "
@@ -113,7 +113,17 @@ return {
     on_camera = function(cam, game)
         if game.battle == false then reset_all() end
         local c = sides[cam.side]
-        if cam.cut then
+        -- El juego solicita cámaras especiales durante los agarres y lanzamientos.
+        -- action_id ya distingue la secuencia completa: 0xB4..0xBC (agarre/lanzamiento)
+        -- y 0xBE..0xBF (llevar al rival). Solo anulamos esos cortes; los de técnicas,
+        -- transformaciones y cámaras guionadas siguen usando la cámara original.
+        local fighters = game.fighters
+        local function is_grab_action(f)
+            local id = f and f.action_id or -1
+            return id >= 0xB4 and id <= 0xBC or id == 0xBE or id == 0xBF
+        end
+        local grab_active = is_grab_action(fighters and fighters[1]) or is_grab_action(fighters and fighters[2])
+        if cam.cut and not grab_active then
             c.have = false
             return
         end
