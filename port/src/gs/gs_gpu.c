@@ -475,7 +475,7 @@ static void copies_create(void) {
 static SDL_GPUTexture *sSpareCol[TARGET_SPARES], *sSpareAux[TARGET_SPARES], *sSpareDep[TARGET_SPARES];
 static int sSpareCount, sTargetPeak = -1, sSpareOn = -1;
 static int sTargetRefillDemand;
-static uint64_t sTargetSpareBytes;
+static uint64_t sTargetSpareBytes, sPoolBytes;
 
 /* Conservative estimate for a spare target: RGBA8 colour (4 B/px), R8 auxiliary
    (1 B/px), and up to 32-bit depth (4 B/px). Active targets are not part of this
@@ -604,7 +604,6 @@ static struct { uint32_t w, h; SDL_GPUTexture *spare[POOL_MAX]; int count, want;
     unsigned listGs, listClut, listPack, listOther, listHits, listMisses, listMade; } sPool[POOL_SIZES];
 static int sPoolCount, sPoolOn = -1;
 static unsigned sPoolNext;
-static uint64_t sPoolBytes;
 
 void GsGpu_PoolListStart(void) {
     int i;
