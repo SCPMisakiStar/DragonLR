@@ -40,6 +40,7 @@ int main(void) {
     CHECK(DlcCore_Disable("addon.pack"));
     CHECK(DlcCore_Disable("base.pack"));
     unlink(path);
+    snprintf(path, sizeof(path), "%s/dlc.json", app); unlink(path);
     snprintf(path, sizeof(path), "%s/dlc.json", dep); unlink(path);
     snprintf(path, sizeof(path), "%s/asset.bin", app); unlink(path);
     rmdir(dep); rmdir(app); rmdir(root);
