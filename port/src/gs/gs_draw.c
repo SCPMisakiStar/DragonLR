@@ -5348,10 +5348,9 @@ static int interp_vertex_reserve(Vtx **buffer, uint32_t *capacity, uint32_t coun
    Each wall quad is submitted as two source triangles. Count every retained
    ring entry conservatively; this may over-reserve, but cannot under-size the
    destination used by interp_wall_into_locked(). */
-static uint32_t interp_wall_vertex_reserve(void) {
+static uint32_t interp_wall_vertex_reserve_locked(void) {
     uint32_t available, first, i;
     uint64_t extra = 0;
-    pthread_mutex_lock(&sWallLock);
     available = sWallSeq < WALL_RING ? sWallSeq : WALL_RING;
     first = sWallSeq - available;
     for (i = 0; i < available; i++) {
@@ -5360,7 +5359,6 @@ static uint32_t interp_wall_vertex_reserve(void) {
             extra += (uint64_t)(uint32_t)m->nq * 36u;
         }
     }
-    pthread_mutex_unlock(&sWallLock);
     if (gsVertCount >= MAX_VERTS) {
         return 0;
     }
@@ -5368,6 +5366,14 @@ static uint32_t interp_wall_vertex_reserve(void) {
         extra = MAX_VERTS - gsVertCount;
     }
     return (uint32_t)extra;
+}
+
+static uint32_t interp_wall_vertex_reserve(void) {
+    uint32_t extra;
+    pthread_mutex_lock(&sWallLock);
+    extra = interp_wall_vertex_reserve_locked();
+    pthread_mutex_unlock(&sWallLock);
+    return extra;
 }
 
 /* Where a vertex the game transformed itself was one picture earlier if the thing it belongs to stood still: back to
@@ -5869,6 +5875,15 @@ static void interp_wall_real(void) {
 static void interp_wall_into_locked(float t, Vtx *buf, int test);
 static void interp_wall_into(float t, Vtx *buf, int test) {
     pthread_mutex_lock(&sWallLock);
+    if (buf == sInterpBlendVerts) {
+        uint32_t extra = interp_wall_vertex_reserve_locked();
+        uint32_t needed = gsVertCount + extra;
+        if (!interp_vertex_reserve(&sInterpBlendVerts, &sInterpBlendVertsCapacity, needed)) {
+            pthread_mutex_unlock(&sWallLock);
+            return; /* Keep the already-built scene; wall interpolation is optional. */
+        }
+        buf = sInterpBlendVerts; /* realloc may have moved the working buffer. */
+    }
     interp_wall_into_locked(t, buf, test);
     pthread_mutex_unlock(&sWallLock);
 }
