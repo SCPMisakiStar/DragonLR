@@ -301,6 +301,10 @@ static int load_png(const char *path, TexPackImage *img) {
         }
     }
     f = SDL_malloc(total);
+    if (f == NULL) {
+        SDL_DestroySurface(rgba);
+        return 0;
+    }
     for (y = 0; y < h; y++) {
         memcpy(f + y * w * 4, (const uint8_t *)rgba->pixels + y * (uint32_t)rgba->pitch, w * 4);
     }
