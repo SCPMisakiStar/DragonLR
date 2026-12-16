@@ -788,8 +788,8 @@ local TRAY = { l = 6, r = 146, a0 = 66, a1 = 77, b1 = 85, win0 = 76, win1 = 120,
 local TEAM_HEAD = 1.0 -- zoom del recorte de la cabeza en hud.portrait (1: el tamaño propio de la cabeza)
 
 local function tray_map(hud, right)
-    local sh = bt3.setting("team_x") + (right and TRAY.rshift or 0)
-    local oy = bt3.setting("team_y")
+    local sh = bt3.setting("team_data_x") + (right and TRAY.rshift or 0)
+    local oy = bt3.setting("team_data_y")
     return function(x)
         x = x + sh
         return right and (hud.w - x) or x
@@ -1097,7 +1097,7 @@ local function draw_team_tray(hud, V, side, right, f, now, exploding)
     local vr = acc_view(hud, right, "team_tag_x", "team_tag_y")
     local A = ACC
     tray_poly(hud, v, { A.x0, A.top, A.x1, A.top, A.x1b, A.yr, A.x0, A.yl })
-    tray_path(hud, v, { A.x1, A.top, A.x1b, A.yr, A.x0, A.yl, A.x0, 70 }, rgba(24, 40, 50, 0.9), 1.0)
+    tray_path(hud, v, { A.x1, A.top, A.x1b, A.yr, A.x0, A.yl, A.x0, A.top }, rgba(24, 40, 50, 0.9), 1.0)
     tray_path(hud, v, { A.x1 - 1.2, 64, A.x1b - 1.2, A.yr - 1.4 }, rgba(190, 206, 220, 0.28), 0.6) -- canto iluminado
     if not exploding then tray_shadow(hud, V) end
     tray_rivet(hud, v, 264, 56)
@@ -1567,7 +1567,7 @@ end
 
 return {
     name = "Hud Infinite World",
-    version = "3.0.2",
+    version = "3.0.3",
     author = "Dragon LR",
     description = "El HUD de Dragon Ball Z: Infinite World: placas de acero hasta el borde de la pantalla, retrato, barra de vida verde, "
         .. "10 celdas de ki: cinco amarillas normales y cinco azules pequeñas que se cargan de abajo arriba, barras de vida verdes con la penúltima amarilla y la última roja (explotan al vaciarse), barra de blast en la curva bajo el retrato y el emblema central con el infinito (o el tiempo).",
