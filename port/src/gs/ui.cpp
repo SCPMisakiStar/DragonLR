@@ -21,6 +21,7 @@
 #include "imgui_impl_opengl3.h"
 #include "ui.h"
 #include "gs_texpack.h"
+#include "gs_internal.h"
 #include "namefont.h"
 #include "../port_release.h"
 #include "menu_text.h"
@@ -3434,9 +3435,23 @@ static void stage_hd_debug_draw(void) {
             ImGui::Text("  PAL=%016llX  [%s]", (unsigned long long)c.paletteHash, c.paletteHash == d.expectedPaletteHash ? "COINCIDE" : "DIFERENTE");
             ImGui::Text("  FULL=%016llX  [%s]", (unsigned long long)c.fullPaletteHash, c.fullPaletteHash == d.expectedPaletteHash ? "COINCIDE" : "DIFERENTE");
             ImGui::Text("  BITS: %s  |  PAL FLAG: %s", c.bits == d.expectedBits ? "COINCIDE" : "DIFERENTE", d.expectedPal == 1 ? "1 (PAL)" : "0 (NO PAL)");
+            ImGui::Text("  MUESTRA VRAM: %u bytes | NO CERO: %u | PRIMEROS 16: %08X %08X %08X %08X", c.sampledBytes, c.nonZeroBytes, c.sampleFirst16[0], c.sampleFirst16[1], c.sampleFirst16[2], c.sampleFirst16[3]);
             ImGui::Separator();
         }
         if (d.candidateStored == 0) ImGui::Text("Todavia no se encontro ninguna candidata.");
+        ImGui::EndChild();
+        ImGui::Separator();
+        ImGui::TextColored(ImVec4(0.35f, 0.78f, 1.0f, 1.0f), "ULTIMAS TRANSFERENCIAS HOST -> VRAM");
+        GsDebugTransfer transfers[GS_DEBUG_TRANSFER_COUNT];
+        uint32_t transferCount = Gs_DebugTransfers(transfers, GS_DEBUG_TRANSFER_COUNT);
+        ImGui::BeginChild("##hd_transfers", ImVec2(0, 210.0f), true, ImGuiWindowFlags_HorizontalScrollbar);
+        ImGui::Text("REGISTROS: %u (ultimos %u)", transferCount, GS_DEBUG_TRANSFER_COUNT);
+        for (uint32_t ti = 0; ti < transferCount; ti++) {
+            const GsDebugTransfer &r = transfers[ti];
+            ImGui::Text("F%u DBP=%04X DBW=%u PSM=%02X DEST=%u,%u %ux%u BYTES=%u", r.frame, r.dbp, r.dbw, r.dpsm, r.dx, r.dy, r.width, r.height, r.bytes);
+            ImGui::Text("   SBP=%04X SBW=%u SPSM=%02X SRC=%u,%u", r.sbp, r.sbw, r.spsm, r.sx, r.sy);
+        }
+        if (transferCount == 0) ImGui::Text("No se registraron transferencias.");
         ImGui::EndChild();
         ImGui::Separator();
         ImGui::TextColored(ImVec4(0.35f, 0.78f, 1.0f, 1.0f), "DECODIFICACION DE LA IMAGEN");
