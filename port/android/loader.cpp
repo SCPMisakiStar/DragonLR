@@ -34,6 +34,11 @@ namespace {
 
 std::atomic<bool> sGameRunning(false);
 
+/* Route SDL's log callback into the same redirected stderr used by the session log. */
+void SDLCALL session_log_output(void *, int category, SDL_LogPriority priority, const char *message) {
+    fprintf(stderr, "SDL[%d][%d]: %s\\n", category, (int)priority, message != NULL ? message : "");
+}
+
 const char *signal_name(int value) {
     switch (value) {
         case SIGSEGV: return "SIGSEGV";
@@ -395,6 +400,8 @@ int main(int, char **) {
     }
     setvbuf(stderr, NULL, _IONBF, 0);
     setvbuf(stdout, NULL, _IONBF, 0);
+    SDL_SetLogOutputFunction(session_log_output, NULL);
+    SDL_Log("bt3: SDL log redirection active; SDL messages are routed to the session log");
     install_crash_handlers();
     fprintf(stderr, "\n=== MOTOR NATIVO / PROCESO :game ===\n");
     fprintf(stderr, "bt3: Android, data in %s\n", root.c_str());
