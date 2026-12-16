@@ -1497,8 +1497,10 @@ void Gs_RenderIdle(void) {
 void Gs_AndroidTrimTransientMemory(void) {
     const size_t keep = (size_t)1 << 20;
     uint32_t *smaller;
+    extern void TexPack_TrimUnpinned(void); /* gs_texpack.c */
     pthread_mutex_lock(&sFrozenLock);
     Gs_RenderIdle();
+    TexPack_TrimUnpinned();
     sFrozenUsed = 0;
     if (sFrozen != NULL && sFrozenSize > keep) {
         smaller = (uint32_t *)realloc(sFrozen, keep * sizeof(uint32_t));
