@@ -755,6 +755,10 @@ static int mobile_profile_on(void) {
     return on;
 }
 
+/* Opt-in scheduler telemetry. Worker elapsed time is summed across workers and may overlap. */
+static uint64_t sDecWorkerNs, sDecCallerNs, sDecWaitNs;
+static unsigned sDecWorkerJobs, sDecJobs;
+
 void GsGpu_ListStart(void) {
     extern void GsGpu_PoolListStart(void);
     sMenuFree = 0;
@@ -1612,10 +1616,6 @@ static pthread_cond_t sDecWake = PTHREAD_COND_INITIALIZER, sDecDone = PTHREAD_CO
 static const TexDecode *sDecJob;
 static unsigned sDecGen, sDecNext, sDecBusy;
 static int sDecWorkers = -1;
-/* Opt-in scheduler telemetry. Worker elapsed time is summed across workers and may overlap. */
-static uint64_t sDecWorkerNs, sDecCallerNs, sDecWaitNs;
-static unsigned sDecWorkerJobs, sDecJobs;
-
 static void tex_decode_share(const TexDecode *d) { /* takes chunks of rows until there are none left */
     for (;;) {
         uint32_t y0 = __atomic_fetch_add(&sDecNext, TEX_DECODE_CHUNK, __ATOMIC_RELAXED);
