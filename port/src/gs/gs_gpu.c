@@ -243,8 +243,9 @@ static int geom_gpu_buffers_ensure(uint32_t verts, uint32_t vuVerts, uint32_t vu
         GS_GEOM_VERT_MIN * (Uint32)sizeof(Vtx), MAX_VERTS * (Uint32)sizeof(Vtx), SDL_GPU_BUFFERUSAGE_VERTEX, 0)) ok = 0;
     if (!geom_gpu_buffer_ensure(&sVuVbuf, &sVuVbufCapacity, vuVerts * 48u,
         GS_GEOM_VU_VERT_MIN * 48u, MAX_VU_VERTS * 48u, SDL_GPU_BUFFERUSAGE_VERTEX, 0)) ok = 0;
-    if (!geom_gpu_buffer_ensure(&sVuIbuf, &sVuIbufCapacity, vuIndices * (Uint32)sizeof(uint32_t),
-        GS_GEOM_VU_IDX_MIN * (Uint32)sizeof(uint32_t), MAX_VU_IDX * (Uint32)sizeof(uint32_t), SDL_GPU_BUFFERUSAGE_INDEX, 0)) ok = 0;
+    const Uint32 vuIndexSize = sVuIndex16 ? (Uint32)sizeof(uint16_t) : (Uint32)sizeof(uint32_t);
+    if (!geom_gpu_buffer_ensure(&sVuIbuf, &sVuIbufCapacity, vuIndices * vuIndexSize,
+        GS_GEOM_VU_IDX_MIN * vuIndexSize, MAX_VU_IDX * (Uint32)sizeof(uint32_t), SDL_GPU_BUFFERUSAGE_INDEX, 0)) ok = 0;
     if (sVuStorageOn) {
         for (i = 0; i < 3; i++) {
             if (!geom_gpu_buffer_ensure(&sVuUniformBuf[i], &sVuUniformCapacity[i],
@@ -2806,7 +2807,7 @@ static void vk_frame_end(void) {
         if (lab_frame() == 9 && (d->native == 1 || d->native == 2 || d->native == 4 || d->native == 6)) { continue; }
         if (d->native == 0 && ((!d->vu && gsVertCount * (uint32_t)sizeof(Vtx) > sVbufCapacity) ||
             (d->vu && (gsVuVertCount * 48u > sVuVbufCapacity ||
-                       gsVuIdxCount * (uint32_t)sizeof(uint32_t) > sVuIbufCapacity ||
+                       gsVuIdxCount * (sVuIndex16 ? (uint32_t)sizeof(uint16_t) : (uint32_t)sizeof(uint32_t)) > sVuIbufCapacity ||
                        (sVuStorageOn && gsVuUniCount * (uint32_t)sizeof(Vu0Uniform) >
                         sVuUniformCapacity[sVuUniformSlot]))))) {
             continue; /* This stream could not be grown safely; never draw from an undersized GPU buffer. */
