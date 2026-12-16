@@ -628,20 +628,23 @@ static int ml_texture_palette(MlCtx *c, MlBuf d, uint32_t index, uint32_t palett
     if (out->rgba == NULL) {
         return -1;
     }
+    out->hash = UINT64_C(14695981039346656037);
     for (i = 0; i < (uint32_t)(w * h); i++) {
         uint64_t at = pixels + (c->map[i] >> 3);
+        uint8_t *dst = out->rgba + (size_t)i * 4;
+        const uint8_t *color;
         if (at >= d.n) {
             return ml_fail(c, "a texture's pixels in a menu archive lie outside its file") - 1;
         }
-        memcpy(out->rgba + (size_t)i * 4, colors[(d.p[at] >> (c->map[i] & 7)) & (count - 1)], 4);
+        color = colors[(d.p[at] >> (c->map[i] & 7)) & (count - 1)];
+        memcpy(dst, color, 4);
+        out->hash = (out->hash ^ dst[0]) * UINT64_C(1099511628211);
+        out->hash = (out->hash ^ dst[1]) * UINT64_C(1099511628211);
+        out->hash = (out->hash ^ dst[2]) * UINT64_C(1099511628211);
+        out->hash = (out->hash ^ dst[3]) * UINT64_C(1099511628211);
     }
     out->w = w;
     out->h = h;
-    /* FNV-1a, 64 bits, over the decoded pixels: what menu_text.c looks a texture up by */
-    out->hash = UINT64_C(14695981039346656037);
-    for (i = 0; i < (uint32_t)(w * h * 4); i++) {
-        out->hash = (out->hash ^ out->rgba[i]) * UINT64_C(1099511628211);
-    }
     return 1;
 }
 
