@@ -1799,11 +1799,15 @@ static void battle_art_fit(uint8_t *dst, int stride, const uint8_t *original, in
     tx0 = sx0 * scale; ty0 = sy0 * scale;
     tw = (sx1 - sx0 + 1) * scale; th = (sy1 - sy0 + 1) * scale;
     dw = dx1 - dx0 + 1; dh = dy1 - dy0 + 1;
-    copy = malloc((size_t)cellW * cellH * 4);
+    /* Only pixels inside the sampled visible bounds are read after the cell is cleared. */
+    copy = malloc((size_t)dw * dh * 4);
     if (copy == NULL) { return; }
+    for (y = 0; y < dh; y++) {
+        memcpy(copy + (size_t)y * dw * 4,
+               dst + ((size_t)(label->y * scale + dy0 + y) * stride + label->x * scale + dx0) * 4,
+               (size_t)dw * 4);
+    }
     for (y = 0; y < cellH; y++) {
-        memcpy(copy + (size_t)y * cellW * 4,
-               dst + ((size_t)(label->y * scale + y) * stride + label->x * scale) * 4, (size_t)cellW * 4);
         for (x = 0; x < cellW; x++) {
             memcpy(dst + ((size_t)(label->y * scale + y) * stride + label->x * scale + x) * 4, &empty, 4);
         }
@@ -1812,7 +1816,7 @@ static void battle_art_fit(uint8_t *dst, int stride, const uint8_t *original, in
         int ox = dx0 + (tw == 1 ? 0 : x * (dw - 1) / (tw - 1));
         int oy = dy0 + (th == 1 ? 0 : y * (dh - 1) / (th - 1));
         memcpy(dst + ((size_t)(label->y * scale + ty0 + y) * stride + label->x * scale + tx0 + x) * 4,
-               copy + ((size_t)oy * cellW + ox) * 4, 4);
+               copy + ((size_t)(oy - dy0) * dw + (ox - dx0)) * 4, 4);
     }
     free(copy);
 }
