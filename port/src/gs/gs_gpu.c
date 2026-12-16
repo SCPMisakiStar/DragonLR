@@ -2459,7 +2459,7 @@ static void vk_frame_end(void) {
                 uploadDetail[5] += upload_now(uploadTiming) - uploadStep;
                 at += (bytes + 15) & ~15u;
             }
-            if (sPending[i].owns) { free(sPending[i].px); }
+            if (p != NULL && sPending[i].owns) { free(sPending[i].px); }
         }
         if (p != NULL) {
             uploadMark = upload_now(uploadTiming);
@@ -2467,7 +2467,7 @@ static void vk_frame_end(void) {
             uploadDetail[6] = upload_now(uploadTiming) - uploadMark;
         }
     }
-    sPendingCount = 0;
+    if (sPendingCount == 0 || p != NULL) sPendingCount = 0;
     uploadMark = upload_now(uploadTiming);
     /* A picture the game uploaded straight into a display buffer (a movie frame): from GS memory into a 512 x 448
        texture here, then scaled into that buffer's texture before the frame's draws (a fade goes on top). */
