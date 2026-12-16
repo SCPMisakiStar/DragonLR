@@ -27,11 +27,11 @@ local sides = { {}, {} }
 -- Lo que las dos cámaras (la del lado 1 y la del lado 2) tienen que decidir IGUAL: de qué lado de la pantalla queda cada
 -- luchador. El juego construye las dos vistas y enseña la que tiene la prioridad (cambia según quién ataca); si cada una
 -- eligiera por su cuenta, J1 saldría a un lado en una y al otro en la otra.
-local shared = { yaw = nil, baseYaw = nil, avoid = false }
+local shared = { yaw = nil, baseYaw = nil, avoid = false, splitYaw = nil }
 
 local function reset_all()
     sides[1], sides[2] = {}, {}
-    shared.yaw, shared.baseYaw, shared.avoid = nil, nil, false
+    shared.yaw, shared.baseYaw, shared.avoid, shared.splitYaw = nil, nil, false, nil
 end
 
 return {
@@ -83,7 +83,17 @@ return {
                 wantSplit = game.split and sep > h * near / 100 or (not game.split and sep > h * far / 100)
             end
         end
-        bt3.split_screen(wantSplit)
+                local leftSide = 1
+                local splitYaw = shared.splitYaw or shared.yaw
+                if splitYaw then
+                    -- La izquierda/derecha se mide sobre el eje horizontal de la cámara 2D.
+                    -- Al cruzarse, se intercambian las mitades para que cada jugador siga estando junto a su cámara.
+                    local rx, rz = cos(splitYaw), -sin(splitYaw)
+                    local x1 = f1.pos.x * rx + f1.pos.z * rz
+                    local x2 = f2.pos.x * rx + f2.pos.z * rz
+                    leftSide = x1 <= x2 and 1 or 2
+                end
+                bt3.split_screen(wantSplit, leftSide)
     end,
 
     on_hud = function(hud, game)
@@ -135,16 +145,25 @@ return {
                 if abs(wrap(base + pi - shared.baseYaw)) < abs(wrap(base - shared.baseYaw)) then base = base + pi end
             end
             base = wrap(base)
-            -- Cambia al lado opuesto si la colisión obliga a acercar la cámara y los luchadores están cerca.
-            -- obstacle es el trazado del frame anterior: 1 = libre; cerca de 0 = obstáculo junto al personaje.
-            if sep < H * 2.4 and (cam.obstacle or 1) < 0.58 then
-                shared.avoid = true
-            elseif sep > H * 3.0 then
-                shared.avoid = false
+            local goalYaw
+            if game.split then
+                -- Congela el eje 2D al dividir: los luchadores pueden cruzarse y sus mitades intercambiarse
+                -- sin que la cámara gire para volver a colocar siempre al mismo jugador a la izquierda.
+                if not shared.splitYaw then shared.splitYaw = shared.yaw or base end
+                goalYaw = shared.splitYaw
+            else
+                shared.splitYaw = nil
+                -- Cambia al lado opuesto si la colisión obliga a acercar la cámara y los luchadores están cerca.
+                -- obstacle es el trazado del frame anterior: 1 = libre; cerca de 0 = obstáculo junto al personaje.
+                if sep < H * 2.4 and (cam.obstacle or 1) < 0.58 then
+                    shared.avoid = true
+                elseif sep > H * 3.0 then
+                    shared.avoid = false
+                end
+                goalYaw = wrap(base + (shared.avoid and pi or 0))
+                shared.baseYaw = base
             end
-            local goalYaw = wrap(base + (shared.avoid and pi or 0))
             c.goalYaw = goalYaw
-            shared.baseYaw = base
             shared.yaw = goalYaw
         end
         if not c.goalYaw then return end
