@@ -982,43 +982,55 @@ local function draw_relay(hud, v, right, f, now)
     local pulse = full and (0.78 + 0.22 * sin(now * 7)) or 1
     local x0, x1, y0, y1, ln = A.mx0, A.mx1, A.my0, A.my1, A.lean
 
-    -- hueco en el acero (más oscuro, con el borde de abajo iluminado)
-    tray_fill(hud, v, { x0 + ln, y0, x1 + ln, y0, x1, y1, x0, y1 }, rgba(14, 26, 36, 0.95))
-    tray_path(hud, v, { x0 + ln, y0, x1 + ln, y0, x1, y1, x0, y1 }, rgba(8, 16, 24, 0.95), 0.9, true)
-    tray_path(hud, v, { x0, y1 + 0.6, x1, y1 + 0.6, x1 + 0.9, y1 - 2.4 }, rgba(150, 176, 192, 0.45), 0.6)
+    -- Placa de acero independiente, con el mismo sombreado y bisel que la cuña principal.
+    local outer = { x0 + ln, y0, x1 + ln, y0, x1, y1, x0, y1 }
+    tray_poly(hud, v, outer)
+    tray_path(hud, v, outer, rgba(18, 31, 42, 0.98), 0.9, true)
+    tray_path(hud, v, { x0 + ln + 1.2, y0 + 1.0, x1 + ln - 1.5, y0 + 1.0 }, rgba(218, 229, 238, 0.62), 0.65)
+    tray_path(hud, v, { x0 + 1.0, y1 - 1.0, x1 - 1.0, y1 - 1.0 }, rgba(12, 24, 34, 0.9), 0.75)
 
-    -- rótulo
+    -- Rebaje mecanizado: el medidor queda hundido en la placa, no flotando sobre ella.
+    local bx0, bx1, by0, by1 = x0 + 4.0, x1 - 14.0, y0 + 10.0, y1 - 3.0
+    local bl = 1.45
+    local slot = { bx0 + bl, by0, bx1 + bl, by0, bx1, by1, bx0, by1 }
+    tray_fill(hud, v, slot, rgba(8, 17, 27, 1))
+    tray_path(hud, v, slot, rgba(5, 12, 20, 1), 0.75, true)
+    tray_path(hud, v, { bx0 + bl, by0 + 0.7, bx1 + bl, by0 + 0.7 }, rgba(94, 122, 142, 0.55), 0.5)
+
+    -- Rótulo grabado en la franja superior de metal.
     local loc = bt3.locale()
     local label = (loc == "es") and "RELEVO" or (loc == "pt") and "REVEZAMENTO" or "TAG"
-    local lc = full and rgba(255, 226, 96, 1) or rgba(150, 190, 214, 0.95)
-    hud.text(v.X(x0 + 3.6), v.Y(y0 + 7.4), label, lc, 7.4, right and "right" or "left", { baseline = true, font = "ui" })
+    local lc = full and rgba(255, 226, 96, 1) or rgba(190, 211, 225, 0.98)
+    hud.text(v.X(x0 + 4.2), v.Y(y0 + 7.2), label, lc, 7.1, right and "right" or "left",
+             { baseline = true, font = "ui", outline = rgba(12, 22, 30, 0.95), outline_size = 0.45 })
 
-    -- la barra
-    local bx0, bx1, by0, by1 = x0 + 3.2, x1 - 14, y0 + 10, y1 - 3.2
-    local bl = 1.6
-    slant_bar(hud, v, bx0, bx1, by0, by1, bl, rgba(5, 14, 26, 1), rgba(10, 26, 44, 1))
+    -- Carga auténtica del motor (0..100000), con cinco divisiones grabadas en el canal.
+    slant_bar(hud, v, bx0, bx1, by0, by1, bl, rgba(4, 12, 22, 1), rgba(12, 27, 40, 1))
     if g > 0.004 then
         local xf = lerp(bx0, bx1, g)
         local ct = full and RELAY.fullTop or RELAY.top
         local cb = full and RELAY.fullBot or RELAY.bot
-        slant_bar(hud, v, bx0, xf, by0, by1, bl, rgba(ct[1] * pulse, ct[2] * pulse, ct[3] * pulse, 1),
+        slant_bar(hud, v, bx0, xf, by0, by1, bl,
+                  rgba(ct[1] * pulse, ct[2] * pulse, ct[3] * pulse, 1),
                   rgba(cb[1] * pulse, cb[2] * pulse, cb[3] * pulse, 1))
-        if not full then -- borde brillante en el frente de la carga
-            tray_path(hud, v, { xf + bl, by0, xf, by1 }, rgba(235, 250, 255, 0.9), 0.9)
+        if not full then
+            tray_path(hud, v, { xf + bl, by0, xf, by1 }, rgba(235, 250, 255, 0.95), 0.9)
         end
     end
-    for k = 1, 4 do -- 5 tramos
+    for k = 1, 4 do
         local xm = lerp(bx0, bx1, k / 5)
-        tray_path(hud, v, { xm + bl, by0, xm, by1 }, rgba(3, 12, 24, 0.75), 0.6)
+        tray_path(hud, v, { xm + bl, by0 + 0.2, xm, by1 - 0.2 }, rgba(3, 10, 18, 0.78), 0.65)
     end
-    tray_path(hud, v, { bx0 + bl, by0, bx1 + bl, by0, bx1, by1, bx0, by1 }, rgba(2, 8, 16, 0.9), 0.7, true)
-    if full then -- lista: resplandor
-        hud.glow((v.X(bx0) + v.X(bx1)) / 2, v.Y((by0 + by1) / 2), 30, rgba(255, 220, 90, 0.26 * pulse), rgba(255, 200, 60, 0.1 * pulse))
-    end
+    tray_path(hud, v, { bx0 + bl, by0, bx1 + bl, by0, bx1, by1, bx0, by1 },
+              rgba(2, 8, 16, 0.95), 0.65, true)
 
-    -- flechas
-    local ic = full and rgba(255, 226, 96, pulse) or rgba(120, 190, 235, 0.85)
+    -- Indicador grabado de dirección del relevo; cambia a dorado cuando está disponible.
+    local ic = full and rgba(255, 226, 96, pulse) or rgba(150, 196, 222, 0.95)
     relay_icon(hud, v, x1 - 6.2, (by0 + by1) / 2, ic)
+    if full then
+        hud.glow((v.X(bx0) + v.X(bx1)) / 2, v.Y((by0 + by1) / 2), 24,
+                 rgba(255, 220, 90, 0.22 * pulse), rgba(255, 200, 60, 0.08 * pulse))
+    end
 end
 
 -- la fila de miembros: cara, borde según su estado y barra de vida (verde, amarilla la penúltima barra, roja la última)
@@ -1550,7 +1562,7 @@ end
 
 return {
     name = "Hud Infinite World",
-    version = "2.7.0",
+    version = "2.8.0",
     author = "Dragon LR",
     description = "El HUD de Dragon Ball Z: Infinite World: placas de acero hasta el borde de la pantalla, retrato, barra de vida verde, "
         .. "10 celdas de ki: cinco amarillas normales y cinco azules pequeñas que se cargan de abajo arriba, barras de vida verdes con la penúltima amarilla y la última roja (explotan al vaciarse), barra de blast en la curva bajo el retrato y el emblema central con el infinito (o el tiempo).",
