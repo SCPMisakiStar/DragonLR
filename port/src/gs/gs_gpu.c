@@ -2009,19 +2009,36 @@ static void pass_merge(void) {
     int last = -1;
     if (gsDrawCount < 2) { return; }
     if (cap < gsDrawCount) {
-        GsDraw *g = (GsDraw *)realloc(tmp, sizeof(GsDraw) * (size_t)gsDrawCount);
-        signed char *r2;
-        uint8_t *d2;
-        if (g == NULL) { return; }
-        tmp = g;
+        GsDraw *newTmp;
+        signed char *newReads;
+        uint8_t *newDone;
+        size_t drawCount = (size_t)gsDrawCount;
+
+        /* Grow the three scratch arrays as one transaction. A partial growth
+           must not leave the cached capacity out of sync with its buffers. */
+        if (drawCount > SIZE_MAX / sizeof(*newTmp)) { return; }
+        newTmp = (GsDraw *)malloc(drawCount * sizeof(*newTmp));
+        if (newTmp == NULL) { return; }
+        newReads = (signed char *)malloc(drawCount * sizeof(*newReads));
+        if (newReads == NULL) {
+            free(newTmp);
+            return;
+        }
+        newDone = (uint8_t *)malloc(drawCount * sizeof(*newDone));
+        if (newDone == NULL) {
+            free(newReads);
+            free(newTmp);
+            return;
+        }
+
+        free(tmp);
+        free(rd);
+        free(done);
+        tmp = newTmp;
+        rd = newReads;
+        done = newDone;
         sPassMergeTmp = tmp;
-        r2 = (signed char *)realloc(rd, gsDrawCount);
-        if (r2 == NULL) { return; }
-        rd = r2;
         sPassMergeReads = rd;
-        d2 = (uint8_t *)realloc(done, gsDrawCount);
-        if (d2 == NULL) { return; }
-        done = d2;
         sPassMergeDone = done;
         cap = gsDrawCount;
         sPassMergeCapacity = cap;
