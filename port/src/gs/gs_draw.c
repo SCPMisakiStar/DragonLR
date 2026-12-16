@@ -1221,6 +1221,21 @@ static void gs_tex_cache_trim_idle(void) {
     }
 }
 
+/* CLUT textures are cache-only resources. The Vulkan Android trim waits for
+   GPU idle, so stale palettes can be released and their CPU snapshots cleared. */
+static void gs_clut_cache_trim_idle(void) {
+    unsigned keep = gGsFrame > 120u ? gGsFrame - 120u : 0u;
+    int i;
+    if (sBackend == NULL || sBackend == &sGlBackend) return;
+
+    for (i = 0; i < MAX_CLUTS; i++) {
+        if (sCluts[i].tex == 0 || sCluts[i].last >= keep) continue;
+        sBackend->texDestroy(sCluts[i].tex);
+        memset(&sCluts[i], 0, sizeof(sCluts[i]));
+        memset(sClutPx[i], 0, sizeof(sClutPx[i]));
+    }
+}
+
 /* A hash of the palette entries a texture uses (16 or 256 at `cbp`), remembered until one of the palette's pages is
    written again. The page hashes are too coarse here: a page holds up to 32 palettes, and the game rewrites some
    of them every frame (lit palettes, the fighters' palettes painted for the see-through pass), which made every
@@ -6813,6 +6828,7 @@ void GsGpu_AndroidTrimTransientMemory(void) {
        OpenGL's trim does not provide that guarantee, so keep its cache intact. */
     if (sBackend != &sGlBackend) {
         gs_tex_cache_trim_idle();
+        gs_clut_cache_trim_idle();
     }
     /* A prior trim may have run before the renderer consumed borrowed texture-pack
        uploads. Once the backend is idle, release those pins and the decoded CPU cache. */
