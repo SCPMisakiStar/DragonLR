@@ -9,7 +9,13 @@ typedef struct TexPackDebugInfo {
     uint64_t textureHash, paletteHash, fullPaletteHash;
     char path[512];
 } TexPackDebugInfo;
+#ifdef __cplusplus
+extern "C" {
+#endif
 void TexPack_DebugInfo(TexPackDebugInfo *out);
+#ifdef __cplusplus
+}
+#endif
 #include <stdint.h>
 
 #define TEXPACK_MAX_LEVELS 14
