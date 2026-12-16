@@ -619,6 +619,86 @@ int PortCharacters_ResolveAsset(uint32_t runtime_id, const char *relative, char 
     return 1;
 }
 
+/* Read the current manifest again for metadata enumeration. The registry remains a
+   startup snapshot, but files may be changed or removed while the process is alive. */
+static int read_package_manifest(const PortCharacterInfo *info,
+                                 char data[PORT_CHAR_MANIFEST_MAX + 1],
+                                 size_t *size_out) {
+    char manifest[1024];
+    struct stat package_st, st;
+    FILE *fp;
+    size_t got;
+    if (info == NULL || size_out == NULL ||
+        lstat(info->directory, &package_st) != 0 ||
+        !S_ISDIR(package_st.st_mode) || S_ISLNK(package_st.st_mode) ||
+        snprintf(manifest, sizeof(manifest), "%s/%s",
+                 info->directory, PORT_CHAR_MANIFEST) >= (int)sizeof(manifest) ||
+        lstat(manifest, &st) != 0 || !S_ISREG(st.st_mode) ||
+        S_ISLNK(st.st_mode) || st.st_size <= 0 ||
+        st.st_size > PORT_CHAR_MANIFEST_MAX) return 0;
+    fp = fopen(manifest, "rb");
+    if (fp == NULL) return 0;
+    got = fread(data, 1, (size_t)st.st_size, fp);
+    if (ferror(fp) || fclose(fp) != 0 || got != (size_t)st.st_size) return 0;
+    data[got] = '\0';
+    *size_out = got;
+    return 1;
+}
+
+int PortCharacters_AssetCount(uint32_t runtime_id) {
+    int i;
+    if (PortCharacters_Find(runtime_id) == NULL) return 0;
+    for (i = 0; i < sCount; i++) {
+        if (sPackages[i].info.runtime_id == runtime_id) return sPackages[i].asset_count;
+    }
+    return 0;
+}
+
+int PortCharacters_GetAsset(uint32_t runtime_id, int index, PortCharacterAssetInfo *out) {
+    const PortCharacterInfo *info;
+    char data[PORT_CHAR_MANIFEST_MAX + 1];
+    const char *b, *e;
+    Json j;
+    CharPackage verified;
+    size_t size;
+    int i, count;
+    long bytes;
+    if (out == NULL) return 0;
+    memset(out, 0, sizeof(*out));
+    info = PortCharacters_Find(runtime_id);
+    count = PortCharacters_AssetCount(runtime_id);
+    if (info == NULL || index < 0 || index >= count ||
+        !read_package_manifest(info, data, &size) ||
+        !read_assets(data, size, &verified, info->directory) ||
+        verified.asset_count != count ||
+        !field_span(data, size, "assets", &b, &e)) return 0;
+
+    j.p = b;
+    j.end = e;
+    j.depth = 0;
+    ws(&j);
+    if (j.p >= j.end || *j.p++ != '[') return 0;
+    ws(&j);
+    for (i = 0; i <= index; i++) {
+        char relative[PORT_CHAR_PATH_MAX];
+        if (!string_value(&j, relative, sizeof(relative))) return 0;
+        if (i == index) {
+            if (!validate_asset(info->directory, relative, &bytes) ||
+                snprintf(out->relative_path, sizeof(out->relative_path), "%s", relative) >=
+                    (int)sizeof(out->relative_path)) {
+                memset(out, 0, sizeof(*out));
+                return 0;
+            }
+            out->size_bytes = (uint64_t)bytes;
+            return 1;
+        }
+        ws(&j);
+        if (j.p >= j.end || *j.p++ != ',') return 0;
+        ws(&j);
+    }
+    return 0;
+}
+
 void PortCharacters_Init(void) {
     if (sDone) return;
     sDone = 1;

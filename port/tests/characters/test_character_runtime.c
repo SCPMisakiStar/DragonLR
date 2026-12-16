@@ -33,6 +33,7 @@ int main(void) {
     int base = -1;
     PortCharacterResourceData resource;
     PortCharacterAssetData asset;
+    PortCharacterAssetInfo asset_info;
     const char *files[] = {"portrait.bpe","model.bin","anim_a.bin","anim_b.bin","voice.bin","side.bin"};
     unsigned i;
 
@@ -75,6 +76,18 @@ int main(void) {
     CHECK(PortCharacterRuntime_GetInfo(0) != NULL);
     CHECK(strcmp(PortCharacterRuntime_GetInfo(0)->package_id, "runtime.test") == 0);
     CHECK(PortCharacterRuntime_GetInfo(2) == NULL);
+    CHECK(PortCharacters_AssetCount(id) == 7);
+    CHECK(PortCharacters_AssetCount(0x80000001u) == 0);
+    CHECK(PortCharacters_GetAsset(id, 0, &asset_info));
+    CHECK(strcmp(asset_info.relative_path, "portrait.bpe") == 0);
+    CHECK(asset_info.size_bytes == 1);
+    CHECK(PortCharacters_GetAsset(id, 6, &asset_info));
+    CHECK(strcmp(asset_info.relative_path, "effects/test.bin") == 0);
+    CHECK(asset_info.size_bytes == strlen("effect-payload"));
+    CHECK(!PortCharacters_GetAsset(id, 7, &asset_info));
+    CHECK(asset_info.relative_path[0] == 0 && asset_info.size_bytes == 0);
+    CHECK(!PortCharacters_GetAsset(0x80000001u, 0, &asset_info));
+
     CHECK(PortCharacterRuntime_Get(0, &got_id, &base));
     CHECK(got_id == id && base == 9);
     CHECK(PortCharacterRuntime_Load(0, PORT_CHAR_RESOURCE_MODEL, &resource));
