@@ -4,8 +4,6 @@
 name: Android APK (BT3)
 on:
   workflow_dispatch:
-  push:
-    branches: [main, Optimization, SZ-vaina-del-diablo]
 
 permissions:
   contents: read
