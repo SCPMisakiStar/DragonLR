@@ -1758,7 +1758,6 @@ void Port_GsVif1Chain(uint32_t tadr, int tte) {
             sFrozenMaxBytes = sFrozenUsed * sizeof(uint32_t);
         }
         render_post(2, tadr, tte);
-        pthread_mutex_unlock(&sFrozenLock);
         if (mobile_profile_on() && ++sMobileFreezeLists == 60) {
             fprintf(stderr, "mobile-freeze: frame %u; 60 lists; latest bytes %zu capacity %zu; max bytes %llu; blocks %u; reallocs %u realloc elapsed %.3f ms; snapshot elapsed %.3f ms\n",
                     sFrame, sFrozenUsed * sizeof(uint32_t), sFrozenSize * sizeof(uint32_t),
@@ -1766,6 +1765,7 @@ void Port_GsVif1Chain(uint32_t tadr, int tte) {
                     (double)sFrozenReallocNs / 1e6, (double)sFrozenCopyNs / 1e6);
             sMobileFreezeLists = 0;
         }
+        pthread_mutex_unlock(&sFrozenLock);
     }
     if (mobile_profile_on() && sFrame != 0 && sFrame % 120 == 0) {
         extern void Port_MobileMemoryLog(unsigned frame);
