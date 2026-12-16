@@ -2081,14 +2081,10 @@ static int ml_art_decode(MlCtx *t, MlBuf d, uint32_t index, uint32_t palette, Ml
 
 /* Texture `index` drawn with the table of texture `palette`, in the USA and the European file: 1 (and `out` filled)
    when the pictures differ, 0 when they are the same, -1 when it is no such texture in both. */
-static int ml_art_one(MlBuf usa, MlBuf eu, uint32_t file, uint32_t index, uint32_t palette, MlArt *out) {
-    MlCtx *t = calloc(1, sizeof(*t));
+static int ml_art_one(MlCtx *t, MlBuf usa, MlBuf eu, uint32_t file, uint32_t index, uint32_t palette, MlArt *out) {
     MlTex a, b;
-    int r = -1;
+    int r = -1, firstAlloc = t->nAllocs;
 
-    if (t == NULL) {
-        return -1;
-    }
     memset(&a, 0, sizeof(a));
     memset(&b, 0, sizeof(b));
     if (ml_art_decode(t, usa, index, palette, &a) > 0 && ml_art_decode(t, eu, index, palette, &b) > 0 && a.w == b.w && a.h == b.h) {
@@ -2114,8 +2110,10 @@ static int ml_art_one(MlBuf usa, MlBuf eu, uint32_t file, uint32_t index, uint32
             }
         }
     }
-    ml_free(t);
-    free(t);
+    while (t->nAllocs > firstAlloc) {
+        free(t->allocs[--t->nAllocs]);
+    }
+    t->why[0] = '\0';
     return r;
 }
 
@@ -2123,23 +2121,26 @@ static int ml_art_one(MlBuf usa, MlBuf eu, uint32_t file, uint32_t index, uint32
    own colour table and, then, with each other table of the file (labels drawn normal and chosen can be one picture
    in two tables). */
 static int ml_art_pair(MlBuf usa, MlBuf eu, uint32_t file, int itemSheets, MlArt *out, int room) {
+    MlCtx *t;
     uint32_t count, i, j;
     int n = 0;
 
-    if (!ml_get32(usa, 0, &count) || count == 0 || count > 64) {
+    if (!ml_get32(usa, 0, &count) || count == 0 || count > 64 || (t = calloc(1, sizeof(*t))) == NULL) {
         return 0;
     }
     for (i = 0; i < count && n + 1 < room; i++) {
-        if (ml_art_one(usa, eu, file, i, i, out + n) <= 0) {
+        if (ml_art_one(t, usa, eu, file, i, i, out + n) <= 0) {
             continue;
         }
         n += itemSheets && out[n].w == SHEET_W && out[n].h == 128 ? 2 : 1;
         for (j = 0; j < count && n + 1 < room; j++) {
-            if (j != i && ml_art_one(usa, eu, file, i, j, out + n) > 0) {
+            if (j != i && ml_art_one(t, usa, eu, file, i, j, out + n) > 0) {
                 n += itemSheets && out[n].w == SHEET_W && out[n].h == 128 ? 2 : 1;
             }
         }
     }
+    ml_free(t);
+    free(t);
     return n;
 }
 
