@@ -55,6 +55,8 @@ static SDL_Thread *sReader;
 static uint32_t sQueue[QUEUE], sHead, sTail; /* the reader takes from sTail */
 static uint32_t *sHeld, sHeldCount;          /* the entries in memory (state 2) */
 static size_t sHeldBytes, sBudget;
+static size_t sRuntimeBudget;
+static int sRuntimeBudgetValid, sBudgetExplicit;
 static unsigned sTick;
 static int sSync = -1;
 static int sStopping;
@@ -698,8 +700,11 @@ static int get(int id, TexPackImage *img, int pin) {
     }
     if (sSync < 0) {
         const char *mb = getenv("BT3_PACK_MB");
+        int configuredMB = mb != NULL ? atoi(mb) : 0;
         sSync = getenv("BT3_PACK_SYNC") != NULL && atoi(getenv("BT3_PACK_SYNC")) != 0;
-        sBudget = mb != NULL && atoi(mb) > 0 ? (size_t)atoi(mb) << 20 : default_budget();
+        sBudgetExplicit = configuredMB > 0;
+        sBudget = sBudgetExplicit ? (size_t)configuredMB << 20 :
+                  sRuntimeBudgetValid ? sRuntimeBudget : default_budget();
         sHeld = malloc(sCount * sizeof(uint32_t));
         sLock = SDL_CreateMutex();
         sWake = SDL_CreateCondition();
@@ -748,6 +753,24 @@ void TexPack_Release(int id) {
     SDL_LockMutex(sLock);
     if (sEntries[id].pins != 0) {
         sEntries[id].pins--;
+    }
+    SDL_UnlockMutex(sLock);
+}
+
+/* Update the advisory decoded-image cache budget. BT3_PACK_MB remains an
+   explicit override; callers apply runtime changes only at a renderer-safe point. */
+void TexPack_SetBudget(size_t budget) {
+    if (budget == 0) {
+        return;
+    }
+    sRuntimeBudget = budget;
+    sRuntimeBudgetValid = 1;
+    if (sLock == NULL || sSync < 0) {
+        return;
+    }
+    SDL_LockMutex(sLock);
+    if (!sBudgetExplicit) {
+        sBudget = budget;
     }
     SDL_UnlockMutex(sLock);
 }
@@ -804,7 +827,8 @@ void TexPack_Quit(void) {
     free(sBucket); sBucket = NULL;
     free(sHeld); sHeld = NULL;
     sCount = sCap = sBuckets = sHeldCount = 0;
-    sHeldBytes = sBudget = 0;
+    sHeldBytes = sBudget = sRuntimeBudget = 0;
+    sRuntimeBudgetValid = sBudgetExplicit = 0;
     sHead = sTail = sTick = 0;
     if (sLock != NULL) SDL_UnlockMutex(sLock);
     if (sWake != NULL) SDL_DestroyCondition(sWake);
