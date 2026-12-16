@@ -35,6 +35,12 @@
 extern int Port_Setting(const char *name, int def); /* plat_settings.c: the saved settings */
 extern int Port_AspectMilli(void);
 
+/* CPU scratch for pass merging; released by Android transient-memory trim. */
+static GsDraw *sPassMergeTmp;
+static signed char *sPassMergeReads;
+static uint8_t *sPassMergeDone;
+static uint32_t sPassMergeCapacity;
+
 static SDL_Window *sWindow; /* the shared window (GsDraw_WindowCreate) */
 static SDL_GPUDevice *sDev;
 /* The present thread submits a command buffer while the render thread acquires and begins others from the same pools;
@@ -641,6 +647,15 @@ void GsVk_AndroidTrimTransientMemory(void) {
         sPool[i].demandQ8 = 0;
     }
     sPoolBytes = 0;
+    /* Pass-merge scratch is CPU-only and is not in use once the render thread reaches trim. */
+    free(sPassMergeTmp);
+    sPassMergeTmp = NULL;
+    free(sPassMergeReads);
+    sPassMergeReads = NULL;
+    free(sPassMergeDone);
+    sPassMergeDone = NULL;
+    sPassMergeCapacity = 0;
+
     /* Return transient geometry destinations to their small mobile baseline after GPU idle. */
     geom_gpu_buffers_trim();
     /* Return the large, burst-grown staging allocation to its mobile baseline. */
@@ -1860,10 +1875,10 @@ static int merge_reads(const GsDraw *d) {
     return -2;
 }
 static void pass_merge(void) {
-    static GsDraw *tmp;
-    static signed char *rd;
-    static uint8_t *done;
-    static uint32_t cap;
+    GsDraw *tmp = sPassMergeTmp;
+    signed char *rd = sPassMergeReads;
+    uint8_t *done = sPassMergeDone;
+    uint32_t cap = sPassMergeCapacity;
     uint32_t i = 0, o = 0, before = 0, after = 0;
     int last = -1;
     if (gsDrawCount < 2) { return; }
@@ -1880,6 +1895,10 @@ static void pass_merge(void) {
         if (d2 == NULL) { return; }
         done = d2;
         cap = gsDrawCount;
+        sPassMergeTmp = tmp;
+        sPassMergeReads = rd;
+        sPassMergeDone = done;
+        sPassMergeCapacity = cap;
     }
     while (i < gsDrawCount) {
         const GsDraw *d = &gsDraws[i];
