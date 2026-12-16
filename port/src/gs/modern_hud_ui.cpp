@@ -531,20 +531,18 @@ static void draw_transform_selector(ImDrawList *dl, const FpState &state, float 
             ImVec2(cx, cy + spread), ImVec2(cx - spread, cy)
         };
 
+        // The solid-blue centre sits behind the four transformation tokens.
+        // Its dark outer rim and bright inner line match the tokens' circular frames.
+        const ImVec2 centerCircle(cx, cy);
+        const float centerRadius = 36.0f * u;
+        dl->AddCircleFilled(centerCircle, centerRadius, IM_COL32(18, 105, 220, 255), 64);
+        dl->AddCircle(centerCircle, centerRadius + 1.5f * u, IM_COL32(8, 24, 48, 255), 64, 6.0f * u);
+        dl->AddCircle(centerCircle, centerRadius + 1.0f * u, IM_COL32(65, 175, 255, 255), 64, 3.5f * u);
+
         for (int slot = 0; slot < 4; slot++) {
             const FpTransform *form = side.selectorMode ? &side.fusions[slot] : &side.transforms[slot];
             transform_slot(dl, form, positions[slot], u, viewSide == 1);
         }
-
-        // Centro azul ampliado un 50 %, con degradado vertical inspirado en los marcos de personajes.
-        const ImVec2 centerCircle(cx, cy);
-        const float centerRadius = 25.5f * u;
-        const int centerVtxStart = dl->VtxBuffer.Size;
-        dl->AddCircleFilled(centerCircle, centerRadius, IM_COL32(255, 255, 255, 255), 64);
-        ImGui::ShadeVertsLinearColorGradientKeepAlpha(dl, centerVtxStart, dl->VtxBuffer.Size,
-                                                       ImVec2(cx, cy - centerRadius), ImVec2(cx, cy + centerRadius),
-                                                       IM_COL32(115, 200, 255, 255), IM_COL32(15, 75, 175, 255));
-        dl->AddCircle(centerCircle, centerRadius, IM_COL32(155, 220, 255, 235), 64, 1.5f * u);
     }
 }
 static void draw_team_selector(ImDrawList *dl, const FpState &state, float x, float y, float w, float u, bool swap) {
