@@ -704,6 +704,8 @@ uint32_t gsVuUniCount;
 #define GS_DRAWS_INITIAL 1024u
 static uint32_t sGsVertsCapacity, sGsVuVertsCapacity, sGsVuIdxCapacity;
 static uint32_t sGsVuUniCapacity, sGsDrawsCapacity;
+static Vu0Uniform *sGsVuUniStore;
+static uint32_t sInterpUniformCapacity; /* interpolation's separate uniform store */
 
 static int gs_store_reserve(void **store, uint32_t *capacity, uint32_t needed,
                             uint32_t maximum, size_t elementSize) {
@@ -737,6 +739,10 @@ static int gs_vu_idx_reserve(uint32_t needed) {
     return gs_store_reserve((void **)&gsVuIdx, &sGsVuIdxCapacity, needed, MAX_VU_IDX, sizeof(uint32_t));
 }
 static int gs_vu_uni_reserve(uint32_t needed) {
+    if (gsVuUniStore != NULL && gsVuUni != sGsVuUniStore) {
+        /* During interpolation gsVuUni points at the independently managed blend snapshot. */
+        return needed <= sInterpUniformCapacity;
+    }
     return gs_store_reserve((void **)&gsVuUni, &sGsVuUniCapacity, needed, MAX_VU_UNIFORMS, sizeof(Vu0Uniform));
 }
 static int gs_draws_reserve(uint32_t needed) {
@@ -4027,6 +4033,7 @@ int GsGpu_Init(void) {
         free(gsDraws); gsDraws = NULL; sGsDrawsCapacity = 0;
         return 0; /* Do not start either backend with an incomplete frame-recording store. */
     }
+    sGsVuUniStore = gsVuUni;
     /* BT3_GPU_API=vulkan|gl|auto picks the back end. Both are complete renderers of the same list, so a
        picture from either should be the same (see the frame-by-frame compare in the port's docs). */
     if (api == NULL || strcmp(api, "auto") == 0) {
@@ -4131,8 +4138,6 @@ static int sInterpHaveD;
 static Vu0Uniform *sInterpPrev, *sInterpBlend;
 static uint32_t *sInterpPrevSig, *sInterpSig;
 static uint32_t sInterpPrevCount;
-static uint32_t sInterpUniformCapacity;
-
 /* The two pictures and their signatures only need room for the larger of
    the current and previous uniform lists. Grow them together so their
    capacities cannot diverge; keep the previous picture if allocation fails. */
@@ -6831,6 +6836,8 @@ void GsGpu_FrameEnd(void) {
            Uniform snapshots grow with the larger live picture, not the global maximum. */
         if (gsInterp > 0) {
             uint32_t needed = gsVuUniCount > sInterpPrevCount ? gsVuUniCount : sInterpPrevCount;
+            if (needed <= MAX_VU_UNIFORMS - ENV_RIPPLE_VIEWS) needed += ENV_RIPPLE_VIEWS;
+            else needed = MAX_VU_UNIFORMS;
             if (!interp_uniform_reserve(needed) || !interp_aux_reserve(needed)) {
                 gsInterp = 0;
             }
