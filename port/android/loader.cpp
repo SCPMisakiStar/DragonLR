@@ -423,6 +423,7 @@ int main(int, char **) {
     fprintf(stderr, "bt3: game data in %s\n", dataRoot.c_str());
     setenv("BT3_DATA", dataRoot.c_str(), 1);
     setenv("BT3_GS", "gpu", 1);
+    setenv("BT3_STAGE_HD_DEBUG", "1", 1); // temporary full-screen ImGui diagnostics for embedded stage textures
     // Keep every user-added resource in the same shared folders shown by the Launcher.
     // Lua scripts and disc-file replacements both use the shared gamedata/mods directory.
     const std::string modsDir = root + "gamedata/mods";
