@@ -11,20 +11,11 @@ import android.content.pm.ActivityInfo;
 import android.database.Cursor;
 import android.media.AudioFormat;
 import android.media.MediaCodec;
-import android.media.MediaPlayer;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
 import android.net.Uri;
 import android.provider.DocumentsContract;
 import android.graphics.Color;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
-import android.graphics.RectF;
-import android.graphics.Canvas;
-import android.graphics.Paint;
-import android.graphics.Path;
-import android.graphics.LinearGradient;
-import android.graphics.Shader;
 import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -78,13 +69,9 @@ public class LauncherActivity extends Activity {
     private static native boolean nativeExtractionRunning();
     private static native void nativeJoinExtraction();
 
-    // BT3 parchment-and-teal launcher palette.
     private static final int NORMAL_COLOR = Color.WHITE;
-    private static final int HIGHLIGHT_COLOR = Color.rgb(255, 218, 126);
-    private static final int DISABLED_COLOR = Color.WHITE;
-    private static final int PANEL_INK = Color.rgb(20, 43, 48);
-    private static final int PANEL_TEAL = Color.rgb(23, 76, 83);
-    private static final int PANEL_GOLD = Color.rgb(190, 151, 79);
+    private static final int HIGHLIGHT_COLOR = Color.rgb(255, 207, 80);
+    private static final int DISABLED_COLOR = Color.rgb(195, 195, 195);
     private static final long TRANSITION_OUT_DURATION = 220;
     private static final long TRANSITION_IN_DURATION = 260;
 
@@ -92,7 +79,6 @@ public class LauncherActivity extends Activity {
     private FrameLayout currentMenuRoot;
     private LinearLayout currentMenuColumn;
     private Typeface launcherTypeface;
-    private MediaPlayer launcherMusic;
     private boolean transitioning;
     private int menuScreen = 0;
     private int activePanel = 0;
@@ -136,63 +122,24 @@ public class LauncherActivity extends Activity {
         TextView option = new TextView(this);
         option.setText(label);
         option.setTextColor(NORMAL_COLOR);
-        option.setTextSize(12);
+        option.setTextSize(15);
         option.setTypeface(launcherTypeface);
-        option.setLetterSpacing(0.015f);
-        option.setGravity(Gravity.CENTER);
-        option.setPadding(dp(6), dp(4), dp(6), dp(4));
-        option.setSingleLine(false);
-        option.setMaxLines(2);
-        option.setHorizontallyScrolling(false);
+        option.setLetterSpacing(0.035f);
+        option.setGravity(Gravity.CENTER_VERTICAL);
+        option.setPadding(dp(2), dp(6), dp(12), dp(6));
         option.setBackgroundColor(Color.TRANSPARENT);
-        option.setMinHeight(dp(38));
-        option.setShadowLayer(dp(1), 0, dp(1), Color.argb(100, 0, 0, 0));
+        option.setMinHeight(dp(40));
         option.setFocusable(true);
         option.setClickable(false);
         return option;
     }
 
-    private Drawable menuPanelBackground() {
-        GradientDrawable panel = new GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                new int[] { Color.rgb(29, 91, 98), Color.rgb(13, 52, 62), Color.rgb(20, 62, 67) });
-        panel.setCornerRadius(dp(5));
-        panel.setStroke(dp(2), PANEL_GOLD);
-        return panel;
-    }
-
-    private TextView createLauncherWordmark(String text, int size, int color) {
-        TextView label = new TextView(this);
-        label.setText(text);
-        label.setTextColor(color);
-        label.setTextSize(size);
-        label.setTypeface(launcherTypeface);
-        label.setLetterSpacing(0.055f);
-        label.setShadowLayer(dp(2), dp(1), dp(2), Color.rgb(65, 43, 25));
-        return label;
-    }
-
     private FrameLayout createMenuRoot(boolean showBack) {
         FrameLayout frame = new FrameLayout(this);
-        frame.setBackgroundColor(Color.rgb(215, 190, 143));
-
-        // Original 2712x1220 PNG layers share one canvas and are drawn without
-        // individual offsets, preserving the author's exact alignment.
-        frame.addView(new LauncherArtworkView(), new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-
-        int screenWidth = getResources().getDisplayMetrics().widthPixels;
-        int screenHeight = getResources().getDisplayMetrics().heightPixels;
-        FrameLayout panel = new FrameLayout(this);
-        panel.setBackgroundColor(Color.TRANSPARENT);
-        FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(
-                (int) (screenWidth * 0.49f), (int) (screenHeight * 0.55f),
-                Gravity.START | Gravity.TOP);
-        panelParams.setMargins((int) (screenWidth * 0.035f), (int) (screenHeight * 0.405f), 0, 0);
-        frame.addView(panel, panelParams);
+        frame.setBackgroundColor(Color.BLACK);
 
         ScrollView menuScroll = new ScrollView(this);
-        menuScroll.setFillViewport(true);
+        menuScroll.setFillViewport(false);
         menuScroll.setClipToPadding(false);
         menuScroll.setVerticalScrollBarEnabled(false);
         menuScroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
@@ -201,26 +148,26 @@ public class LauncherActivity extends Activity {
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 Gravity.START | Gravity.TOP);
-        panel.addView(menuScroll, scrollParams);
+        frame.addView(menuScroll, scrollParams);
 
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
-        column.setGravity(Gravity.CENTER);
-        column.setPadding(dp(10), dp(10), dp(10), dp(10));
+        column.setGravity(Gravity.TOP);
+        column.setPadding(dp(38), dp(96), dp(20), dp(28));
         menuScroll.addView(column, new ScrollView.LayoutParams(
-                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.MATCH_PARENT));
+                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
         currentMenuColumn = column;
 
         if (showBack) {
             TextView back = new TextView(this);
             back.setText("‹  VOLVER");
             back.setTextColor(Color.WHITE);
-            back.setTextSize(12);
+            back.setTextSize(13);
             back.setTypeface(launcherTypeface);
-            back.setLetterSpacing(0.035f);
+            back.setLetterSpacing(0.025f);
             back.setGravity(Gravity.CENTER);
             back.setPadding(dp(10), dp(5), dp(14), dp(5));
-            back.setMinHeight(dp(36));
+            back.setMinHeight(dp(38));
             back.setBackgroundColor(Color.TRANSPARENT);
             back.setClickable(true);
             back.setFocusable(true);
@@ -229,55 +176,11 @@ public class LauncherActivity extends Activity {
                     FrameLayout.LayoutParams.WRAP_CONTENT,
                     FrameLayout.LayoutParams.WRAP_CONTENT,
                     Gravity.TOP | Gravity.START);
-            backParams.leftMargin = dp(16);
-            backParams.topMargin = dp(5);
+            backParams.leftMargin = dp(12);
+            backParams.topMargin = dp(8);
             frame.addView(back, backParams);
         }
         return frame;
-    }
-
-    /** Draws the four original launcher layers on their shared 2712x1220 canvas. */
-    private final class LauncherArtworkView extends View {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        private final Bitmap[] layers = new Bitmap[4];
-
-        LauncherArtworkView() {
-            super(LauncherActivity.this);
-            setLayerType(View.LAYER_TYPE_HARDWARE, null);
-            String[] files = { "background.png", "goku.png", "logo.png", "menu_frame.png" };
-            for (int i = 0; i < files.length; i++) {
-                try (InputStream input = getAssets().open("launcher/" + files[i])) {
-                    layers[i] = BitmapFactory.decodeStream(input);
-                } catch (Exception error) {
-                    DiagnosticsManager.record("No se pudo cargar capa del Launcher "
-                            + files[i] + ": " + error.getMessage());
-                }
-            }
-        }
-
-        @Override
-        protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            float sourceRatio = 2712f / 1220f;
-            float viewRatio = getWidth() / (float) Math.max(1, getHeight());
-            float drawWidth = getWidth();
-            float drawHeight = getHeight();
-            float left = 0f;
-            float top = 0f;
-            if (viewRatio > sourceRatio) {
-                drawWidth = drawHeight * sourceRatio;
-                left = (getWidth() - drawWidth) * 0.5f;
-            } else {
-                drawHeight = drawWidth / sourceRatio;
-                top = (getHeight() - drawHeight) * 0.5f;
-            }
-            RectF destination = new RectF(left, top, left + drawWidth, top + drawHeight);
-            for (Bitmap layer : layers) {
-                if (layer != null && !layer.isRecycled()) {
-                    canvas.drawBitmap(layer, null, destination, paint);
-                }
-            }
-        }
     }
 
     private void addMenuOption(LinearLayout column, String label, boolean enabled) {
@@ -287,7 +190,7 @@ public class LauncherActivity extends Activity {
         if (!enabled) option.setTextColor(DISABLED_COLOR);
 
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);
         if (column.getChildCount() > 0) params.topMargin = dp(1);
         column.addView(option, params);
@@ -1949,6 +1852,16 @@ public class LauncherActivity extends Activity {
         });
     }
 
+    private void addTouchStyleChoice(LinearLayout content) {
+        android.content.SharedPreferences prefs = getSharedPreferences(PREFS_GAME_SETTINGS, MODE_PRIVATE);
+        int saved = prefs.getInt("touch_style", TouchControls.STYLE_CLASSIC);
+        int style = saved >= 0 && saved < TouchControls.STYLE_NAMES.length ? saved : TouchControls.STYLE_CLASSIC;
+        addPanelAction(content, "Estilo de controles · " + TouchControls.STYLE_NAMES[style], true, () -> {
+            prefs.edit().putInt("touch_style", (style + 1) % TouchControls.STYLE_NAMES.length).apply();
+            showSettingsPanel(activePanel);
+        });
+    }
+
     private void addPreferenceSlider(LinearLayout content, String label, String key,
                                      int fallback, int min, int max, String suffix) {
         android.content.SharedPreferences prefs = getSharedPreferences(PREFS_GAME_SETTINGS, MODE_PRIVATE);
@@ -2096,6 +2009,7 @@ public class LauncherActivity extends Activity {
             addSettingNote(content, "Los niveles usan la misma escala de 0 a 200% que el menú interno, apartado Audio.");
         } else if (category == 4) {
             addPreferenceToggle(content, "Mostrar controles táctiles", "touch_visible", true);
+            addTouchStyleChoice(content);
             addPreferenceSlider(content, "Tamaño de botones", "touch_size", 100, 80, 120, "%");
             addPreferenceSlider(content, "Opacidad", "touch_opacity", 48, 20, 90, "%");
             addSettingNote(content, "Estos ajustes son exclusivos de la pantalla táctil. Las asignaciones del mando físico y la vibración se configuran en el menú interno, apartado Controls.");
@@ -2104,11 +2018,17 @@ public class LauncherActivity extends Activity {
             addEngineToggle(content, "Salto de fotogramas", "frame_skip", 1);
             addEngineChoice(content, "Renderizador", "gpu_api", 0,
                     new int[] {0, 1}, new String[] {"Vulkan (recomendado)", "OpenGL ES"});
+            addEngineToggle(content, "Omitir comparación de profundidad redundante (experimental)", "gpu_skip_always_depth", 0);
+            addSettingNote(content, "Solo Vulkan. Omite la comparación de profundidad cuando el estado es ALWAYS, el dibujo no escribe profundidad y no usa stencil. Es una operación redundante por definición; no modifica la profundidad almacenada ni el orden de dibujo. Puede no aportar FPS en GPU móviles basadas en tiles. Desactivado por defecto y requiere reiniciar.");
+            addEngineToggle(content, "Índices VU de 16 bits (experimental)", "gpu_vu_index16", 0);
+            addSettingNote(content, "Solo funciona con Vulkan. Reduce a la mitad el tamaño de los índices transferidos cuando el frame tiene como máximo 65.536 vértices VU; requiere una conversión en CPU y podría no mejorar el rendimiento en todos los equipos. Si se supera ese límite, el motor vuelve automáticamente a índices de 32 bits. Desactivado por defecto y requiere reiniciar el juego.");
             addEngineChoice(content, "Hilo de renderizado", "render_thread", 1,
                     new int[] {1, 0}, new String[] {"Activado (recomendado)", "Desactivado"});
             addSettingNote(content, "En Vulkan y equipos con más de 2 núcleos lógicos, separa el envío gráfico del hilo del juego para solapar trabajo de CPU. Requiere reiniciar. OpenGL y equipos de 2 núcleos o menos lo desactivan automáticamente.");
             addEngineToggle(content, "Medir el tiempo de GPU (diagnóstico)", "gpu_time_probe", 0);
             addSettingNote(content, "Un frame de cada 30 espera a que la GPU esté libre y mide su tiempo a solas, y lo escribe en el registro (gpu-alone). Provoca un tirón pequeño cada segundo; úsalo solo para enviar registros. En Vulkan, 10 frames después se mide otro con todos los recortes a 1 píxel (gpu-lab) para separar el coste de relleno del coste por draw, y otro sin ningún draw (gpu-lab-nodraw) para medir solo los pases, otro sin cargar ni guardar adjuntos (gpu-lab-nopass) otro sin repetir nada, solo las subidas (gpu-lab-uploads) y otro sin copias ni efectos (gpu-lab-nonative): esos frames se ven mal a propósito. Con OpenGL ES no hay tirón: se mide un frame de cada 4 con una consulta asíncrona de la GPU (gpu-gl), si el driver la ofrece.");
+            addEngineToggle(content, "Compartir la copia de alfa por frame (experimental)", "gpu_date_share", 0);
+            addSettingNote(content, "Hace una sola copia de los bytes alfa por frame en vez de una por cada tanda de capas que los consultan. Cada copia corta el pase de render y en la Mali de un combate pesado cuestan unos 12 ms. Solo comparte entre tandas de capas del escenario (las de la interfaz, como las barras de vida, siguen con su copia propia). Puede cambiar el aspecto de alguna capa del escenario: si lo ves, déjalo desactivado. Requiere reiniciar.");
             addEngineChoice(content, "Movimiento fluido", "interp", 0,
                     new int[] {0, 1, 2, 3},
                     new String[] {"Desactivado · 30 imágenes", "60 imágenes", "120 imágenes", "240 imágenes"});
@@ -3147,43 +3067,6 @@ public class LauncherActivity extends Activity {
         // On the first launcher screen, keep the app open instead of exiting.
     }
 
-    private void startLauncherMusic() {
-        try {
-            if (launcherMusic == null) {
-                try (android.content.res.AssetFileDescriptor music =
-                             getAssets().openFd("Dragon Ball Z Infinite World - Capsule Corp [8sYsv5du1do].mp3")) {
-                    launcherMusic = new MediaPlayer();
-                    launcherMusic.setDataSource(music.getFileDescriptor(),
-                            music.getStartOffset(), music.getLength());
-                }
-                launcherMusic.setLooping(true);
-                launcherMusic.setVolume(0.32f, 0.32f);
-                launcherMusic.prepare();
-            }
-            if (!launcherMusic.isPlaying()) launcherMusic.start();
-        } catch (Exception error) {
-            DiagnosticsManager.record("No se pudo iniciar la música del Launcher: "
-                    + error.getMessage());
-            releaseLauncherMusic();
-        }
-    }
-
-    private void pauseLauncherMusic() {
-        if (launcherMusic != null && launcherMusic.isPlaying()) {
-            launcherMusic.pause();
-        }
-    }
-
-    private void releaseLauncherMusic() {
-        if (launcherMusic != null) {
-            try {
-                if (launcherMusic.isPlaying()) launcherMusic.stop();
-            } catch (IllegalStateException ignored) { }
-            launcherMusic.release();
-            launcherMusic = null;
-        }
-    }
-
     private int dp(float value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
@@ -3191,7 +3074,6 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        startLauncherMusic();
         DiagnosticsManager.record("Launcher en primer plano.");
         DiagnosticsManager.importNativeLog(this);
         if (menuScreen == 3 && activePanel == 5 && activeSidePanel != null) {
@@ -3215,14 +3097,7 @@ public class LauncherActivity extends Activity {
     }
 
     @Override
-    protected void onPause() {
-        pauseLauncherMusic();
-        super.onPause();
-    }
-
-    @Override
     protected void onDestroy() {
-        releaseLauncherMusic();
         DiagnosticsManager.record("Launcher Activity destruida; el registro unificado permanece abierto.");
         super.onDestroy();
     }

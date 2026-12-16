@@ -30,7 +30,7 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q llvm-20 llvm-20-dev clang-20 lld-20 glslang-tools ninja-build
-          python3 -m pip install --break-system-packages libclang
+          python3 -m pip install --break-system-packages libclang pillow
 
       - name: Character package native tests
         run: |
