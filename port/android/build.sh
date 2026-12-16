@@ -50,7 +50,7 @@ python3 port/tools/link.py
 
 echo "== loader (libmain.so)"
 "$BT3_LINKER" -shared -fPIC -O2 -std=c++17 -DBT3_ANDROID=1 -Iport/setup -I"$SDL_OUT/include" \
-    port/android/loader.cpp port/android/loader_game.cpp port/setup/native.cpp -L"$SDL_OUT/lib" -lSDL3 -llog -landroid -static-libstdc++ \
+    port/android/loader.cpp port/android/loader_game.cpp port/android/loader_input.cpp port/setup/native.cpp -L"$SDL_OUT/lib" -lSDL3 -llog -landroid -static-libstdc++ \
     -Wl,-z,max-page-size=16384 -Wl,--no-undefined -o "$LIBS/libmain.so"
 
 cp "$SDL_OUT/lib/libSDL3.so" "$LIBS/"
