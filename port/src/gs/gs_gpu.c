@@ -57,7 +57,7 @@ static Uint32 sVbufCapacity;
 /* One mapped upload buffer for the three geometry streams; offsets keep their regions independent. */
 static SDL_GPUTransferBuffer *sGeomXfer;
 static Uint32 sGeomXferSize;
-#define GS_GEOM_XFER_MIN (4u << 20)
+#define GS_GEOM_XFER_MIN (1u << 20)
 /* Staging for decoded texture levels; grows only before acquiring the frame command buffer. */
 static SDL_GPUTransferBuffer *sTexUploadXfer;
 static Uint32 sTexUploadXferSize;
@@ -1270,7 +1270,6 @@ static void vsync_apply(int on) {
 
 static int vk_init(void) {
     SDL_GPUBufferCreateInfo bi;
-    SDL_GPUTransferBufferCreateInfo ti;
     static uint32_t white = 0xFFFFFFFFu;
     const char *gpuName = NULL, *gpuDriverName = NULL, *gpuDriverVersion = NULL, *gpuDriverInfo = NULL;
     int i;
@@ -1371,11 +1370,6 @@ static int vk_init(void) {
     bi.size = GS_GEOM_VERT_MIN * sizeof(Vtx);
     sVbuf = SDL_CreateGPUBuffer(sDev, &bi);
     sVbufCapacity = sVbuf != NULL ? bi.size : 0;
-    SDL_zero(ti);
-    ti.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
-    ti.size = GS_GEOM_XFER_MIN;
-    sGeomXfer = SDL_CreateGPUTransferBuffer(sDev, &ti);
-    sGeomXferSize = sGeomXfer != NULL ? ti.size : 0;
     for (i = 0; i < 16; i++) {
         SDL_GPUSamplerCreateInfo si;
         SDL_zero(si);
