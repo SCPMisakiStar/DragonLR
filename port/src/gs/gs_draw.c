@@ -5493,6 +5493,7 @@ typedef struct InterpPrim {
 static Vtx *sInterpPrevVerts, *sInterpBlendVerts;
 static uint32_t sInterpPrevVertsCapacity, sInterpBlendVertsCapacity;
 static InterpPrim *sInterpPrevPrims, *sInterpPrims;
+static uint32_t sInterpPrevPrimCapacity, sInterpPrimCapacity;
 static uint32_t sInterpPrevPrimCount, sInterpPrimCount, sInterpPrevVertCount;
 static uint8_t *sInterpPrimUsed;
 static uint32_t sInterpPrimUsedCapacity;
@@ -5500,6 +5501,33 @@ static unsigned gInterpTris, gInterpTrisBlended, gInterpTrisCamera;
 
 /* The previous picture only needs its actual vertex count. The working picture
    also needs room for the wall geometry appended by interp_wall_into_locked(). */
+static int interp_prim_reserve(InterpPrim **buffer, uint32_t *capacity, uint32_t count) {
+    InterpPrim *p;
+    uint32_t next;
+    if (count > INTERP_MAX_PRIMS) return 0;
+    if (count <= *capacity) return 1;
+    next = *capacity ? *capacity : 64u;
+    while (next < count) {
+        if (next > INTERP_MAX_PRIMS / 2u) { next = INTERP_MAX_PRIMS; break; }
+        next *= 2u;
+    }
+    p = (InterpPrim *)realloc(*buffer, (size_t)next * sizeof(InterpPrim));
+    if (p == NULL) return 0;
+    *buffer = p;
+    *capacity = next;
+    return 1;
+}
+
+static void *interp_buffer_shrink(void *buffer, uint32_t *capacity, uint32_t needed, size_t itemSize) {
+    void *p;
+    if (buffer == NULL) return NULL;
+    if (needed == 0) needed = 1;
+    if (needed >= *capacity) return buffer;
+    p = realloc(buffer, (size_t)needed * itemSize);
+    if (p != NULL) *capacity = needed;
+    return p != NULL ? p : buffer;
+}
+
 static int interp_vertex_reserve(Vtx **buffer, uint32_t *capacity, uint32_t count) {
     Vtx *p;
     if (count == 0) {
@@ -5684,7 +5712,7 @@ static int interp_prim_cmp(const void *a, const void *b) {
 }
 
 /* The triangles of the recorded frame's own-transformed draws, sorted by how they are drawn and then by order. */
-static uint32_t interp_prims(InterpPrim *out) {
+static int interp_prims(InterpPrim **out, uint32_t *capacity, uint32_t *result) {
     uint32_t n, k, count = 0;
 
     for (n = 0; n < gsDrawCount; n++) {
@@ -5722,19 +5750,21 @@ static uint32_t interp_prims(InterpPrim *out) {
                 }
                 tris++;
             }
-            out[count].view = INTERP_SCISSOR_ID(d);
-            out[count].sig = ((uint32_t)d->tex * 2654435761u) ^ ((uint32_t)d->pipeline * 40503u) ^ (role * 0x9E3779B1u) ^ (tris * 0x85EBCA6Bu) ^ (out[count].view * 0xC2B2AE35u);
-            out[count].kind = ((uint32_t)d->tex * 2654435761u) ^ ((uint32_t)d->pipeline * 40503u) ^ (role * 0x9E3779B1u) ^ (out[count].view * 0xC2B2AE35u);
-            out[count].base = ((uint32_t)d->pipeline * 40503u) ^ (role * 0x9E3779B1u) ^ (out[count].view * 0xC2B2AE35u);
-            out[count].first = d->first + k;
-            out[count].flat2d = d->misc[3] != 0.0f;
-            out[count].tris = (uint8_t)tris;
+            if (!interp_prim_reserve(out, capacity, count + 1u)) return 0;
+            (*out)[count].view = INTERP_SCISSOR_ID(d);
+            (*out)[count].sig = ((uint32_t)d->tex * 2654435761u) ^ ((uint32_t)d->pipeline * 40503u) ^ (role * 0x9E3779B1u) ^ (tris * 0x85EBCA6Bu) ^ ((*out)[count].view * 0xC2B2AE35u);
+            (*out)[count].kind = ((uint32_t)d->tex * 2654435761u) ^ ((uint32_t)d->pipeline * 40503u) ^ (role * 0x9E3779B1u) ^ ((*out)[count].view * 0xC2B2AE35u);
+            (*out)[count].base = ((uint32_t)d->pipeline * 40503u) ^ (role * 0x9E3779B1u) ^ ((*out)[count].view * 0xC2B2AE35u);
+            (*out)[count].first = d->first + k;
+            (*out)[count].flat2d = d->misc[3] != 0.0f;
+            (*out)[count].tris = (uint8_t)tris;
             count++;
             k += tris * 3;
         }
     }
-    qsort(out, count, sizeof(InterpPrim), interp_prim_cmp);
-    return count;
+    qsort(*out, count, sizeof(InterpPrim), interp_prim_cmp);
+    *result = count;
+    return 1;
 }
 
 /* Which kinds of piece stand still in the world, asked corner by corner and once a tick: a kind does if most of a
@@ -6548,8 +6578,11 @@ static void interp_build_verts(float t) {
 static void interp_remember(void) {
     {
         InterpPrim *swap = sInterpPrevPrims;
+        uint32_t capacity = sInterpPrevPrimCapacity;
         sInterpPrevPrims = sInterpPrims;
+        sInterpPrevPrimCapacity = sInterpPrimCapacity;
         sInterpPrims = swap;
+        sInterpPrimCapacity = capacity;
         sInterpPrevPrimCount = sInterpPrimCount;
         memcpy(sInterpPrevVerts, gsVerts, gsVertCount * sizeof(Vtx));
         sInterpPrevVertCount = gsVertCount;
@@ -6864,6 +6897,11 @@ static void gs_frame_stores_trim(void) {
     sGsVuUniStore = gsVuUni;
     gsDraws = (GsDraw *)gs_store_shrink(gsDraws, &sGsDrawsCapacity, gsDrawCount,
                                         GS_DRAWS_INITIAL, sizeof(GsDraw));
+    /* Preserve the previous snapshot; the work buffer is rebuilt next tick. */
+    sInterpPrevPrims = (InterpPrim *)interp_buffer_shrink(sInterpPrevPrims, &sInterpPrevPrimCapacity, sInterpPrevPrimCount, sizeof(InterpPrim));
+    sInterpPrims = (InterpPrim *)interp_buffer_shrink(sInterpPrims, &sInterpPrimCapacity, 1u, sizeof(InterpPrim));
+    sInterpPrimUsed = (uint8_t *)interp_buffer_shrink(sInterpPrimUsed, &sInterpPrimUsedCapacity, sInterpPrevPrimCount, sizeof(uint8_t));
+    sInterpPrevByKind = (uint32_t *)interp_buffer_shrink(sInterpPrevByKind, &sInterpPrevByKindCapacity, sInterpPrevPrimCount, sizeof(uint32_t));
 }
 
 int GsGpu_BackendIsGl(void) {
@@ -6972,21 +7010,7 @@ void GsGpu_FrameEnd(void) {
                     gsInterp = 0;
                 }
             }
-            if (gsInterp > 0 && (sInterpPrevPrims == NULL || sInterpPrims == NULL)) {
-                if (sInterpPrevPrims == NULL) {
-                    sInterpPrevPrims = malloc(INTERP_MAX_PRIMS * sizeof(InterpPrim));
-                }
-                if (sInterpPrims == NULL) {
-                    sInterpPrims = malloc(INTERP_MAX_PRIMS * sizeof(InterpPrim));
-                }
-                if (sInterpPrevPrims == NULL || sInterpPrims == NULL) {
-                    free(sInterpPrevPrims); sInterpPrevPrims = NULL;
-                    free(sInterpPrims); sInterpPrims = NULL;
-                    free(sInterpPrimUsed); sInterpPrimUsed = NULL;
-                    sInterpPrimUsedCapacity = 0;
-                    gsInterp = 0;
-                }
-            }
+remove eager
         }
         {
             /* A scene the game shows at 60 a second (one vertical blank per picture: menus, the character select) has
@@ -7001,7 +7025,10 @@ void GsGpu_FrameEnd(void) {
         }
         if (gsInterp > 0) {
             interp_signatures(sInterpSig);
-            sInterpPrimCount = interp_prims(sInterpPrims);
+            if (!interp_prims(&sInterpPrims, &sInterpPrimCapacity, &sInterpPrimCount)) {
+                gsInterp = 0;
+                sInterpPrimCount = 0;
+            }
         }
         if (gsInterp > 0 && sInterpSteps > 1 && interp_build(getenv("BT3_INTERP_T") != NULL ? (float)atof(getenv("BT3_INTERP_T")) : 1.0f / (float)sInterpSteps, 1)) {
             uint64_t before;
