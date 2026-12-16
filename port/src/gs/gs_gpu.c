@@ -2093,6 +2093,7 @@ static void vk_frame_end(void) {
     static int uploadTiming = -1;
     uint32_t uploadBytes = 0;
     int uploadItems = 0;
+    int texUploadReady = 1;
     int lastPipe = -1, lastUni = -1, lastSampler = -1, haveFu = 0, haveScissor = 0, haveDateSampler = 0, haveIndexBuffer = 0, haveVuStorage = 0, pipe, split; /* what the pass has set (the replay loop) */
     uint32_t frameVuDraws = 0, frameVuIndices = 0;
     uint32_t geomVuVertOffset = 0, geomVuIdxOffset = 0, geomVuUniformOffset = 0, geomVuIndexOffset = 0;
@@ -2306,7 +2307,8 @@ static void vk_frame_end(void) {
     sEndT[0] = gpu_now();
     uploadItems = sPendingCount;
     /* Prepare any larger texture staging allocation before acquiring this frame's command buffer. */
-    if (!tex_upload_xfer_ensure() && sPendingCount != 0) {
+    texUploadReady = tex_upload_xfer_ensure();
+    if (!texUploadReady && sPendingCount != 0) {
         fprintf(stderr, "bt3: texture staging growth failed; pending texture uploads will be skipped this frame\\n");
     }
     /* A frame-wide 16-bit index stream is valid only when every VU vertex index fits. */
@@ -2433,7 +2435,7 @@ static void vk_frame_end(void) {
         }
         uploadDetail[2] = upload_now(uploadTiming) - uploadMark;
         uploadMark = upload_now(uploadTiming);
-        p = tb != NULL && sTexUploadXferSize != 0 ? SDL_MapGPUTransferBuffer(sDev, tb, true) : NULL;
+        p = texUploadReady && tb != NULL && sTexUploadXferSize != 0 ? SDL_MapGPUTransferBuffer(sDev, tb, true) : NULL;
         uploadDetail[3] = upload_now(uploadTiming) - uploadMark;
         for (i = 0; i < sPendingCount; i++) {
             uint32_t bytes = sPending[i].bytes ? sPending[i].bytes : sPending[i].w * sPending[i].h * 4;
