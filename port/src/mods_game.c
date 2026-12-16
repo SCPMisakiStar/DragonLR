@@ -46,6 +46,7 @@ extern int Battle_GetStage(void);
 static ModsGame sGame;
 static ModsCam sCam;
 static int sCamOut;
+static float sCamObstacle[2] = {1.0f, 1.0f};
 
 static void rdf(float *out, uint8_t GAME_PTR p, int off, int n) {
     int i;
@@ -86,6 +87,9 @@ void PortMods_GameTick(void) {
         sGame.stage = sGame.battle ? Battle_GetStage() : -1;
         sGame.split = sGame.battle && Battle_IsSplitScreen();
     }
+    if (!sGame.battle) {
+        sCamObstacle[0] = sCamObstacle[1] = 1.0f;
+    }
     Mods_Tick();
 }
 
@@ -103,6 +107,12 @@ void PortMods_CamSet(const ModsCam *cam) {
     memcpy(sCam.pos, cam->pos, sizeof(sCam.pos));
     memcpy(sCam.rot, cam->rot, sizeof(sCam.rot));
     sCamOut = 1;
+}
+
+void PortMods_CamObstacleSet(int side, float fraction) {
+    if (side >= 0 && side < 2) {
+        sCamObstacle[side] = fraction < 0.0f ? 0.0f : fraction > 1.0f ? 1.0f : fraction;
+    }
 }
 
 /* From BtlCam_UpdateView (src/battle/btl_cam.c): `pos` and `rot` are the addresses of the view's pose in game
@@ -145,6 +155,7 @@ void Port_ModsCamera(int side, int objId, int pos, int rot) {
     rdf(sCam.target, chr, CHR_CAM_TARGET, 3);
     sCam.zoom = 1.0f;
     sCam.collide = 1;
+    sCam.obstacle = sCamObstacle[side];
     sCamOut = 0;
     Mods_Camera();
     if (sCamOut) {
