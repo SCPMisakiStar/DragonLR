@@ -2644,11 +2644,6 @@ static char sNotice[256];
 static Uint64 sNoticeUntil;
 static volatile int sNoticeNew;
 
-static void set_notice(const char *text, Uint64 ms) { // (from this thread: shown at once, for `ms`)
-    SDL_strlcpy(sNotice, text, sizeof(sNotice));
-    sNoticeUntil = SDL_GetTicks() + ms;
-}
-
 extern "C" void Port_UiNotice(const char *text) {
     SDL_strlcpy(sNotice, text != NULL ? text : "", sizeof(sNotice));
     sNoticeNew = 1;
