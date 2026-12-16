@@ -285,7 +285,7 @@ const char *TexPack_Path(int id) {
     return id >= 0 && (uint32_t)id < sCount ? sEntries[id].path : NULL;
 }
 
-/* One-shot forensic scan: look for an embedded 512x512 PSMT8 texture at every GS page-aligned TBP.
+/* One-shot forensic scan: look for an embedded 512x512 PSMT8 texture at every 256-byte GS TBP address.
    This distinguishes a bad TEX0 address from texture data that was never uploaded to GS memory. */
 static void debug_scan_vram_texture(void) {
     uint32_t base, x, y, i, lo, hi;
@@ -293,7 +293,7 @@ static void debug_scan_vram_texture(void) {
     if (sDebug.vramScanStatus != 0 || sEmbeddedActiveCount == 0) return;
     sDebug.vramScanStatus = 1;
     sDebug.vramScanEntry = -1;
-    for (base = 0; base < 0x4000; base += 32) {
+    for (base = 0; base < 0x4000; base++) {
         XXH3_64bits_reset(&st);
         lo = 255; hi = 0;
         for (y = 0; y < 512; y += 16) {
@@ -336,7 +336,7 @@ static void debug_scan_vram_texture(void) {
         }
     }
     sDebug.vramScanStatus = 3;
-    SDL_Log("bt3: stage HD VRAM scan: expected 512x512 PSMT8 texture not found in page-aligned VRAM");
+    SDL_Log("bt3: stage HD VRAM scan: expected 512x512 PSMT8 texture not found at any 256-byte TBP address in VRAM");
 }
 
 int TexPack_Lookup(uint32_t tbp, uint32_t tbw, uint32_t psm, uint32_t tw, uint32_t th, uint32_t tcc, uint32_t cbp, uint32_t cpsm, uint32_t *maxAlpha) {
