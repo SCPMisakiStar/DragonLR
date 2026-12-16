@@ -1384,10 +1384,31 @@ public class LauncherActivity extends Activity {
         FrameLayout root = createMenuRoot(true);
         addMenuOption(currentMenuColumn, "Jugar", true);
         addMenuOption(currentMenuColumn, "Biblioteca", true);
+        addMenuOption(currentMenuColumn, "DLC's (Pruebas)", true);
         addMenuOption(currentMenuColumn, "Gameplay", true);
         addMenuOption(currentMenuColumn, "Misc", true);
         currentMenuRoot = root;
         menuScreen = 2;
+        activePanel = 0;
+        activeSidePanel = null;
+        setContentView(root);
+        applyImmersiveMode();
+    }
+
+    private void showDlcTestsMenu() {
+        FrameLayout root = createMenuRoot(true);
+        TextView heading = createPanelText("DLC's (PRUEBAS)", 23, HIGHLIGHT_COLOR);
+        currentMenuColumn.addView(heading, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(42)));
+        TextView note = createPanelText(
+                "Área experimental del framework DLC. La integración de personajes y contenido jugable todavía está en desarrollo.",
+                13, Color.LTGRAY);
+        note.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        note.setPadding(0, dp(8), dp(18), dp(8));
+        currentMenuColumn.addView(note, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        currentMenuRoot = root;
+        menuScreen = 6;
         activePanel = 0;
         activeSidePanel = null;
         setContentView(root);
@@ -2474,6 +2495,9 @@ public class LauncherActivity extends Activity {
                 && "Biblioteca".contentEquals(option.getText())) {
             showSidePanel(2);
         } else if (menuScreen == 2
+                && "DLC's (Pruebas)".contentEquals(option.getText())) {
+            showDlcTestsMenu();
+        } else if (menuScreen == 2
                 && "Gameplay".contentEquals(option.getText())) {
             showSettingsPanel(8);
         } else if (menuScreen == 2
@@ -2575,7 +2599,7 @@ public class LauncherActivity extends Activity {
                 .alpha(0f)
                 .setDuration(TRANSITION_OUT_DURATION)
                 .withEndAction(() -> {
-                    if (menuScreen == 2 || menuScreen == 3 || menuScreen == 4 || menuScreen == 5) {
+                    if (menuScreen == 2 || menuScreen == 3 || menuScreen == 4 || menuScreen == 5 || menuScreen == 6) {
                         showBudokaiTenkaichi3Menu();
                     } else {
                         showMainMenu();
