@@ -6421,6 +6421,21 @@ void GsGpu_InterpPump(int ahead_ms, int all) {
     }
 }
 
+/* Route Android memory trimming to the active renderer. The back end owns the
+   thread-affine resources and performs the trim on the renderer thread. */
+void GsGpu_AndroidTrimTransientMemory(void) {
+    if (sBackend == NULL) {
+        return;
+    }
+    if (sBackend == &sGlBackend) {
+        extern void GsGl_AndroidTrimTransientMemory(void);
+        GsGl_AndroidTrimTransientMemory();
+    } else {
+        extern void GsVk_AndroidTrimTransientMemory(void);
+        GsVk_AndroidTrimTransientMemory();
+    }
+}
+
 int GsGpu_BackendIsGl(void) {
     return sBackend == &sGlBackend;
 }
