@@ -2093,7 +2093,7 @@ static void vk_frame_end(void) {
     static int uploadTiming = -1;
     uint32_t uploadBytes = 0;
     int uploadItems = 0;
-    int texUploadReady = 1;
+    int texUploadReady = 1, textureUploadsMapped = 0;
     int lastPipe = -1, lastUni = -1, lastSampler = -1, haveFu = 0, haveScissor = 0, haveDateSampler = 0, haveIndexBuffer = 0, haveVuStorage = 0, pipe, split; /* what the pass has set (the replay loop) */
     uint32_t frameVuDraws = 0, frameVuIndices = 0;
     uint32_t geomVuVertOffset = 0, geomVuIdxOffset = 0, geomVuUniformOffset = 0, geomVuIndexOffset = 0;
@@ -2436,6 +2436,7 @@ static void vk_frame_end(void) {
         uploadDetail[2] = upload_now(uploadTiming) - uploadMark;
         uploadMark = upload_now(uploadTiming);
         p = texUploadReady && tb != NULL && sTexUploadXferSize != 0 ? SDL_MapGPUTransferBuffer(sDev, tb, true) : NULL;
+        if (p != NULL) textureUploadsMapped = 1;
         uploadDetail[3] = upload_now(uploadTiming) - uploadMark;
         for (i = 0; i < sPendingCount; i++) {
             uint32_t bytes = sPending[i].bytes ? sPending[i].bytes : sPending[i].w * sPending[i].h * 4;
@@ -2467,7 +2468,7 @@ static void vk_frame_end(void) {
             uploadDetail[6] = upload_now(uploadTiming) - uploadMark;
         }
     }
-    if (sPendingCount == 0 || p != NULL) sPendingCount = 0;
+    if (sPendingCount == 0 || textureUploadsMapped) sPendingCount = 0;
     uploadMark = upload_now(uploadTiming);
     /* A picture the game uploaded straight into a display buffer (a movie frame): from GS memory into a 512 x 448
        texture here, then scaled into that buffer's texture before the frame's draws (a fade goes on top). */
