@@ -504,6 +504,43 @@ static void transform_slot(ImDrawList *dl, const FpTransform *form, ImVec2 cente
         }
         dl->AddCircle(mc, radius, IM_COL32(8, 24, 48, 255), 64, 2.0f * u);
         dl->AddCircle(mc, radius - 1.0f * u, IM_COL32(92, 178, 255, 235), 64, 1.0f * u);
+
+        // Transformation cost, shown in Blast stocks on a compact dark plate at the portrait's lower edge.
+        // 100000 game units equal one stock. Keep the number slightly larger for readability.
+        if (form->cost > 0) {
+            char costText[16];
+            const float stocks = (float)form->cost / 100000.0f;
+            if (form->cost % 100000 == 0) {
+                snprintf(costText, sizeof(costText), "%d", form->cost / 100000);
+            } else {
+                snprintf(costText, sizeof(costText), "%.1f", stocks);
+            }
+            const float desiredSize = 18.0f * u;
+            ImFont *font = game_font();
+            if (font != NULL && sWarm && desiredSize > 0.0f) {
+                const float base = 24.0f;
+                const float scale = desiredSize / base;
+                const ImVec2 measured = font->CalcTextSizeA(base, FLT_MAX, 0.0f, costText);
+                const float textW = measured.x * scale;
+                const float textH = measured.y * scale;
+                const float plateW = fmaxf(27.0f * u, textW + 10.0f * u);
+                const float plateH = 22.0f * u;
+                const ImVec2 plateMin(mc.x - plateW * 0.5f, mc.y + radius * 0.53f);
+                const ImVec2 plateMax(plateMin.x + plateW, plateMin.y + plateH);
+                dl->AddRectFilled(plateMin, plateMax, IM_COL32(2, 8, 19, 225), 5.0f * u);
+                dl->AddRect(plateMin, plateMax,
+                            form->affordable ? IM_COL32(90, 175, 235, 220) : IM_COL32(210, 75, 75, 230),
+                            5.0f * u, 0, 1.0f * u);
+                const ImVec2 textAt(mc.x - measured.x * scale * 0.5f, plateMin.y + (plateH - textH) * 0.5f);
+                const int v0 = dl->VtxBuffer.Size;
+                dl->AddText(font, base, textAt, form->affordable ? IM_COL32(255, 255, 255, 255)
+                                                                  : IM_COL32(255, 145, 145, 255), costText);
+                for (int i = v0; i < dl->VtxBuffer.Size; i++) {
+                    dl->VtxBuffer[i].pos.x = textAt.x + (dl->VtxBuffer[i].pos.x - textAt.x) * scale;
+                    dl->VtxBuffer[i].pos.y = textAt.y + (dl->VtxBuffer[i].pos.y - textAt.y) * scale;
+                }
+            }
+        }
     } else {
         dl->AddCircleFilled(mc, radius * 0.82f, IM_COL32(9, 16, 29, 255), 64);
         dl->AddCircle(mc, radius * 0.70f, IM_COL32(112, 120, 134, 225), 64, radius * 0.19f);
