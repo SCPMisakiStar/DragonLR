@@ -3627,7 +3627,6 @@ static void vk_frame_end(void) {
 /* Target i's picture, reduced to the GS's 512 x 448 (the nearest pixel of each: the cross-fade it is for is a
    half-second blend). A copy from the card, waited for: a few times in a fight's intro. */
 static int vk_target_read(int i, uint8_t *rgba) {
-    SDL_GPUTransferBufferCreateInfo ti;
     SDL_GPUTransferBuffer *tb;
     SDL_GPUTextureRegion src;
     SDL_GPUTextureTransferInfo dst;
@@ -3636,17 +3635,13 @@ static int vk_target_read(int i, uint8_t *rgba) {
     SDL_GPUFence *fence;
     Uint32 w = 512 * SCALE, h = 448 * SCALE, x, y; /* (the picture's part of the target, as the screenshot's) */
     const uint8_t *px;
+    uint64_t required = (uint64_t)w * h * 4u;
 
-    if (sDev == NULL || sTgCol[i] == NULL) {
+    if (sDev == NULL || sTgCol[i] == NULL || required > UINT32_MAX ||
+        !readback_xfer_ensure((Uint32)required)) {
         return 0;
     }
-    SDL_zero(ti);
-    ti.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
-    ti.size = w * h * 4;
-    tb = SDL_CreateGPUTransferBuffer(sDev, &ti);
-    if (tb == NULL) {
-        return 0;
-    }
+    tb = sReadbackXfer;
     present_flush();
     cmd = SDL_AcquireGPUCommandBuffer(sDev);
     cp = SDL_BeginGPUCopyPass(cmd);
@@ -3671,7 +3666,6 @@ static int vk_target_read(int i, uint8_t *rgba) {
         }
         SDL_UnmapGPUTransferBuffer(sDev, tb);
     }
-    SDL_ReleaseGPUTransferBuffer(sDev, tb);
     return px != NULL;
 }
 
