@@ -158,6 +158,7 @@ Each fighter:
 | `active`, `count`, `next` | the member fighting (1 = first), members in the team, the one a switch would bring in |
 | `members[i]` | each member: `present`, `chara`, `costume`, `hp`, `hp_max` |
 | `pos` (`x`, `y`, `z`), `yaw` | world position (+Y is down) and facing, in radians |
+| `height` | estimated fighter height in world units, used for scale-relative camera thresholds |
 | `status` | `attack`, `speed`, `defence`, `ki`: 1 raised, -1 lowered, 0 as it was (the game's status icons) |
 | `hud_hits`, `hud_damage` | what the game's combo counter shows (below 2 / negative: nothing shown) |
 | `charging`, `charge_held` | the fighter is charging ki; the charge button is held |
@@ -289,6 +290,7 @@ Example: `mods/modern_look`.
 | `bt3.input.bind(action, button_or_chord)` | replace a native battle action with a physical button or button/direction chord (Battle input) |
 | `bt3.folder` | the mod's folder name |
 | `bt3.setting(id)` | a setting's value |
+| `bt3.split_screen(enabled)` | request the native two-view layout for the next battle update; online sessions always reject enabling it |
 | `bt3.rgba(r, g, b [, a])` | a colour |
 | `bt3.image(file)` | a PNG of the mod's folder for `hud.image`: its number, width and height (nil and why if it cannot be read) |
 | `bt3.label(id)`, `bt3.locale()` | one of the game's labels in the menus' language (`"combo-hits/0/0"`, see `port/translations/labels`), and that language |
