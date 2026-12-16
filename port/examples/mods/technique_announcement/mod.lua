@@ -1,192 +1,266 @@
--- Cartel personalizado de técnicas.
--- Usa el ID real de la técnica activa y la secuencia de inicio que expone el motor.
--- Ajusta posición, tamaño, aspecto y animaciones desde F1 > Mods.
+-- Infinite World-style technique announcement.
+-- Player 1 uses the configured anchor; Player 2 is mirrored to the opposite side.
+-- The native technique label is hidden while this mod is active.
 
-local clamp = function(v, lo, hi) return math.max(lo, math.min(hi, v)) end
-local smooth = function(t) t = clamp(t, 0, 1); return t * t * (3 - 2 * t) end
+local capsule_atlas = bt3.image("capsules.png")
+local gold_ribbon_image = bt3.image("gold_ribbon.png")
+local black_panel_image = bt3.image("black_panel.png")
 
 local state = {
     sides = { { seq = nil }, { seq = nil } },
-    banner = nil,
+    banners = { nil, nil },
 }
 
-local palettes = {
-    { bg = 0x101827F0, edge = 0x63B9F0FF, title = 0xF4F8FFFF, sub = 0x9DCDF5FF },
-    { bg = 0x24120FF0, edge = 0xFF9A55FF, title = 0xFFF5EFFF, sub = 0xFFD0A0FF },
-    { bg = 0x17142AF0, edge = 0xB99BFFFF, title = 0xFFFFFFFF, sub = 0xD5C7FFFF },
-    { bg = 0x0D211CF0, edge = 0x72E0B0FF, title = 0xF1FFF8FF, sub = 0xA7EFD0FF },
-}
+local function clamp(v, lo, hi)
+    return math.max(lo, math.min(hi, v))
+end
 
 local function setting(id)
     return bt3.setting(id)
 end
 
-local function start_banner(side, move, now, id)
-    state.banner = {
+local function move_cost(fighter, kind, slot)
+    if kind == 0 then
+        -- Skill slots are zero-based; their Lua move entries are 1 and 2.
+        local move = (fighter.moves or {})[slot + 1]
+        return move and (move.cost or 0) or 0, 100000
+    elseif kind == 1 or kind == 2 then
+        -- Special / Ultimate slots are 2..4; Lua move entries are 3..5.
+        local move = (fighter.moves or {})[slot + 1]
+        return move and (move.cost or 0) or 0, 20000
+    end
+    return 0, 1
+end
+
+local function start_banner(side, fighter, now)
+    local id = fighter.move_id or -1
+    local kind = fighter.move_kind or -1
+    if id < 0 then return end
+
+    local name
+    for _, move in ipairs(fighter.moves or {}) do
+        if move.id == id and move.name and move.name ~= "" then
+            name = move.name
+            break
+        end
+    end
+
+    if kind == 3 then
+        name = (fighter.form_name and fighter.form_name ~= "") and fighter.form_name
+               or ("FORMA #" .. tostring(id))
+    elseif not name then
+        name = (kind == 0 and "HABILIDAD #" or "TÉCNICA #") .. tostring(id)
+    end
+
+    local cost, unit = move_cost(fighter, kind, fighter.move_slot or -1)
+    local amount = kind == 3 and 0 or (cost > 0 and math.ceil(cost / unit) or 0)
+
+    state.banners[side] = {
         side = side,
-        name = move.name,
-        kind = move.kind,
-        id = id,
+        name = name,
+        amount = amount,
+        kind = kind,
         at = now,
         duration = setting("duration") / 10,
     }
 end
 
-local function inspect_side(f, side, now)
-    if not f then return end
-    local s = state.sides[side]
-    if s.seq == nil then
-        s.seq = f.move_seq or 0
+local function inspect_side(fighter, side, now)
+    if not fighter then return end
+    local side_state = state.sides[side]
+    local seq = fighter.move_seq or 0
+
+    if side_state.seq == nil then
+        side_state.seq = seq
         return
     end
-    local seq = f.move_seq or s.seq
-    if seq ~= s.seq then
-        s.seq = seq
-        local id, kind = f.move_id or -1, f.move_kind or -1
-        if id >= 0 then
-            if kind == 3 then
-                local form_name = f.form_name
-                -- El motor puede devolver "0" como nombre de forma: no mostrar ese ID junto a la cápsula.
-                if form_name ~= nil then form_name = tostring(form_name) end
-                if form_name == "" or (form_name and form_name:match("^%d+$")) then form_name = nil end
-                start_banner(side, {
-                    name = form_name or "",
-                    kind = "transformation",
-                }, now, id)
-            else
-                local found
-                for _, move in ipairs(f.moves or {}) do
-                    if move.id == id then found = move; break end
-                end
-                if found and found.name and found.name ~= "" then
-                    start_banner(side, found, now, id)
-                else
-                    local label = kind == 0 and "HABILIDAD #" or "TÉCNICA #"
-                    start_banner(side, { name = label .. tostring(id),
-                        kind = kind == 0 and "skill" or (kind == 2 and "ultimate" or "special") }, now, id)
-                end
-            end
-        end
+
+    if seq ~= side_state.seq then
+        side_state.seq = seq
+        start_banner(side, fighter, now)
     end
 end
 
-local function draw_banner(hud, b, now)
-    local enter = setting("enter_time") / 100
-    local leave = setting("exit_time") / 100
-    local elapsed = now - b.at
-    local total = b.duration
-    if elapsed >= total then return false end
+-- Draw a horizontal nine-slice: preserve both end caps and stretch only
+-- the middle strip, so rounded/beveled artwork never gets wider or squashed.
+local function draw_horizontal_sliced(hud, image, x, y, width, height,
+                                      source_width, cap_width, scale, mirrored, tint)
+    if not image then return end
+    local cap = cap_width * scale
+    local middle = math.max(0, width - cap * 2)
+    local cap_uv = cap_width / source_width
+    local left_u0, left_u1 = mirrored and (1 - cap_uv) or 0,
+                             mirrored and 1 or cap_uv
+    local right_u0, right_u1 = mirrored and 0 or (1 - cap_uv),
+                               mirrored and cap_uv or 1
+    local flip = mirrored
 
-    local inT = enter > 0 and clamp(elapsed / enter, 0, 1) or 1
-    local outStart = math.max(enter, total - leave)
-    local outT = leave > 0 and clamp((elapsed - outStart) / leave, 0, 1) or 0
-    local alpha = (1 - outT) * (0.35 + 0.65 * smooth(inT))
+    hud.image(image, x, y, cap, height,
+              { u0 = left_u0, v0 = 0, u1 = left_u1, v1 = 1,
+                tint = tint, flip = flip })
+    hud.image(image, x + cap, y, middle, height,
+              { u0 = cap_uv, v0 = 0, u1 = 1 - cap_uv, v1 = 1,
+                tint = tint, flip = flip })
+    hud.image(image, x + cap + middle, y, cap, height,
+              { u0 = right_u0, v0 = 0, u1 = right_u1, v1 = 1,
+                tint = tint, flip = flip })
+end
 
-    local w = setting("width")
-    local h = setting("height")
-    local baseW, baseH = w, h
-    local y = setting("y")
-    local x = (hud.w - w) * setting("x") / 100
-    local motion = setting("motion")
-    local inTravel = (1 - smooth(inT)) * math.min(110, w * 0.35)
-    local outTravel = smooth(outT) * math.min(90, w * 0.28)
-    if motion == 1 then x = x - inTravel - outTravel
-    elseif motion == 2 then x = x + inTravel + outTravel
-    elseif motion == 3 then y = y - inTravel * 0.55 + outTravel * 0.55
-    elseif motion == 4 then
-        local scale = (0.72 + 0.28 * smooth(inT)) * (1 - 0.28 * smooth(outT))
-        w, h = w * scale, h * scale
-        x, y = x + (baseW - w) * 0.5, y + (baseH - h) * 0.5
+local function draw_banner(hud, banner, now)
+    local elapsed = now - banner.at
+    local duration = banner.duration
+    if elapsed >= duration then return false end
+
+    local fade_in = setting("fade_in") / 100
+    local fade_out = setting("fade_out") / 100
+    local alpha = 1
+    if fade_in > 0 and elapsed < fade_in then
+        alpha = clamp(elapsed / fade_in, 0, 1)
+    end
+    local fade_start = math.max(fade_in, duration - fade_out)
+    if fade_out > 0 and elapsed > fade_start then
+        alpha = alpha * (1 - clamp((elapsed - fade_start) / fade_out, 0, 1))
     end
 
-    local p = palettes[setting("palette")]
-    local function fade(c)
-        local r = (c >> 24) & 255
-        local g = (c >> 16) & 255
-        local bl = (c >> 8) & 255
-        local a = c & 255
-        return (r << 24) | (g << 16) | (bl << 8) | math.floor(a * alpha)
+    -- The supplied layers share a 1480x1080 source canvas. Their alpha bounds
+    -- are placed using those original canvas coordinates, so the user's layout
+    -- is preserved exactly. The yellow capsule is only the placement reference;
+    -- the coloured capsule is selected from capsules.png.
+    local scale = (236 / 927) * (setting("scale") / 100)
+    local capsule_size = 298 * scale
+    local panel_y_offset = (662 - 557) * scale
+    local panel_h = 145 * scale
+    local ribbon_h = 84 * scale
+    local text_size = setting("text_size")
+
+    -- Keep glyph size fixed. Expand the panel and ribbon to fit the actual
+    -- move-name length instead of using hud.text's fit option (which shrinks text).
+    local name_chars = utf8 and utf8.len and (utf8.len(banner.name) or #banner.name) or #banner.name
+    local text_width = name_chars * text_size * 0.62
+    local panel_w = math.max(927 * scale, text_width + 70 * scale)
+    local ribbon_w = panel_w + 7 * scale
+    local panel_offset = (326 - 142) * scale
+    local group_w = math.max(capsule_size, panel_offset + panel_w)
+    local group_h = math.max(capsule_size, panel_y_offset + panel_h)
+    local mirrored = banner.side == 2
+    -- Player 1 uses the configured left-side anchor. Player 2 uses the
+    -- complementary anchor so the entire mirrored group moves to the right.
+    local x_percent = setting("x") / 100
+    local x = (hud.w - group_w) * (mirrored and (1 - x_percent) or x_percent)
+    local y = (hud.h - group_h) * setting("y") / 100
+
+    local function with_alpha(colour)
+        local r = (colour >> 24) & 255
+        local g = (colour >> 16) & 255
+        local b = (colour >> 8) & 255
+        local a = colour & 255
+        return (r << 24) | (g << 16) | (b << 8) | math.floor(a * alpha)
     end
 
-    local right = setting("align") == 2
-    local align = right and "right" or "left"
-    local tx = right and x + w - 16 or x + 16
-    local style = setting("style")
-    local bg = fade(p.bg)
-    local edge = fade(p.edge)
-    local title = fade(p.title)
-    local sub = fade(p.sub)
+    local white = with_alpha(0xFFFFFFFF)
+    local shadow = with_alpha(0x000000E8)
 
-    if style == 1 then
-        hud.gradient(x, y, w, h, bg, bg, 0x05091400, 0x05091400)
-        hud.fill(x, y + h - 4, w, 4, edge)
-        hud.rect(x, y, w, h, edge, 1.5)
-    elseif style == 2 then
-        hud.fill(x, y, w, h, bg, 7)
-        hud.rect(x, y, w, h, edge, 3)
-        hud.fill(x, y, 5, h, edge, 2)
-    else
-        hud.fill(x, y + 5, w, h - 10, bg)
-        hud.poly({ { x, y + 5 }, { x + 14, y }, { x + w, y }, { x + w - 14, y + 5 } }, edge)
-        hud.fill(x + 10, y + h - 4, w - 20, 3, edge)
+    -- The supplied PNGs are stretched horizontally only; their height and
+    -- original artwork remain unchanged. The capsule stays at its reference size.
+    local capsule_x = x + (mirrored and (group_w - capsule_size) or 0)
+    local panel_x = x + (mirrored and (group_w - panel_offset - panel_w) or panel_offset)
+    local panel_y = y + panel_y_offset
+    local ribbon_x = panel_x + (mirrored and (panel_w - ribbon_w) or 0)
+    local ribbon_y = y + (726 - 557) * scale
+
+    -- Back to front: panel, ribbon, coloured capsule.
+    -- Original end artwork is kept at its native proportions; only the
+    -- transparent/flat centre strip absorbs the extra width.
+    draw_horizontal_sliced(hud, black_panel_image, panel_x, panel_y,
+                           panel_w, panel_h, 927, 112, scale, mirrored, white)
+    draw_horizontal_sliced(hud, gold_ribbon_image, ribbon_x, ribbon_y,
+                           ribbon_w, ribbon_h, 934, 112, scale, mirrored, white)
+
+    local u0, v0, u1, v1 = 0, 0, 0.5, 0.5
+    if banner.kind == 0 then
+        u0, v0, u1, v1 = 0, 0.5, 0.5, 1
+    elseif banner.kind == 1 then
+        u0, v0, u1, v1 = 0.5, 0, 1, 0.5
+    elseif banner.kind == 2 then
+        u0, v0, u1, v1 = 0, 0, 0.5, 0.5
+    elseif banner.kind == 3 then
+        u0, v0, u1, v1 = 0.5, 0.5, 1, 1
+    end
+    if capsule_atlas then
+        hud.image(capsule_atlas, capsule_x, y, capsule_size, capsule_size,
+                  { u0 = u0, v0 = v0, u1 = u1, v1 = v1,
+                    tint = white, flip = mirrored })
     end
 
-    local label = b.kind == "transformation" and "TRANSFORMACIÓN" or
-                  b.kind == "ultimate" and "TÉCNICA DEFINITIVA" or
-                  b.kind == "special" and "TÉCNICA ESPECIAL" or "HABILIDAD"
-    local prefix = b.side == 1 and "JUGADOR 1" or "JUGADOR 2"
-    hud.text(tx, y + 10, prefix .. "  /  " .. label, sub, 12, align,
-             { font = "ui", fit = w - 32 })
-    if b.name and b.name ~= "" then
-        hud.text(tx, y + 31, b.name, title, setting("text_size"), align,
-                 { font = "game", fit = w - 32, outline = fade(0x000000D0), outline_size = 1.5 })
-    end
+    local number = tostring(banner.amount or 0)
+    local number_x = mirrored and (panel_x + panel_w - 8) or (panel_x + 8)
+    local name_x = mirrored and (panel_x + panel_w - 31) or (panel_x + 31)
+    local align = mirrored and "right" or "left"
+    local text_y = panel_y + 2
+
+    hud.text(number_x + (mirrored and 1 or -1), text_y, number, shadow, 21, align,
+             { font = "game", outline = shadow, outline_size = 2 })
+    hud.text(number_x, text_y - 1, number, white, 21, align,
+             { font = "game", outline = shadow, outline_size = 2 })
+
+    hud.text(name_x + (mirrored and 1 or -1), text_y + 1, banner.name, shadow, setting("text_size"), align,
+             { font = "game", outline = shadow, outline_size = 2 })
+    hud.text(name_x, text_y, banner.name, white, setting("text_size"), align,
+             { font = "game", outline = shadow, outline_size = 1.5 })
+
     return true
 end
 
 return {
-    name = "Anuncios de técnicas y transformaciones",
-    version = "1.2",
-    author = "Demo DragonLR",
-    description = "Sustituye visualmente el nombre nativo por un anuncio configurable con animación.",
+    name = "Anuncio de técnica · Infinite World",
+    version = "1.9",
+    author = "DragonLR",
+    description = "HUD estilo Infinite World con capas PNG originales; panel negro y cinta dorada se adaptan al nombre con extremos sin deformar.",
     settings = {
-        { id = "x", label = "Posición X (%)", type = "slider", min = 0, max = 100, step = 2, default = 50 },
-        { id = "y", label = "Posición Y", type = "slider", min = 0, max = 420, step = 4, default = 130 },
-        { id = "width", label = "Ancho", type = "slider", min = 180, max = 560, step = 10, default = 360 },
-        { id = "height", label = "Alto", type = "slider", min = 48, max = 120, step = 4, default = 76 },
-        { id = "text_size", label = "Tamaño del texto", type = "slider", min = 14, max = 34, step = 1, default = 24 },
-        { id = "duration", label = "Duración (décimas)", type = "slider", min = 8, max = 35, step = 1, default = 18 },
-        { id = "enter_time", label = "Entrada (centésimas)", type = "slider", min = 5, max = 60, step = 5, default = 25 },
-        { id = "exit_time", label = "Salida (centésimas)", type = "slider", min = 5, max = 60, step = 5, default = 20 },
-        { id = "motion", label = "Animación", type = "choice", choices = { "Deslizar izquierda", "Deslizar derecha", "Caer desde arriba", "Zoom" }, default = 1 },
-        { id = "palette", label = "Paleta", type = "choice", choices = { "Azul", "Naranja", "Violeta", "Verde" }, default = 1 },
-        { id = "style", label = "Diseño", type = "choice", choices = { "Banda angular", "Panel redondeado", "Placa de combate" }, default = 2 },
-        { id = "align", label = "Alineación", type = "choice", choices = { "Izquierda", "Derecha" }, default = 1 },
+        { id = "x", label = "Posición horizontal (%)", type = "slider",
+          min = 0, max = 100, step = 1, default = 9,
+          tip = "Ancla del Jugador 1; el Jugador 2 se coloca en espejo al lado opuesto." },
+        { id = "y", label = "Posición vertical (%)", type = "slider",
+          min = 0, max = 100, step = 1, default = 100,
+          tip = "0 = arriba; 100 = abajo." },
+        { id = "scale", label = "Escala del cartel (%)", type = "slider",
+          min = 30, max = 100, step = 1, default = 60,
+          tip = "Escala todas las capas del cartel manteniendo sus proporciones." },
+        { id = "text_size", label = "Tamaño del nombre", type = "slider",
+          min = 14, max = 25, step = 1, default = 20 },
+        { id = "duration", label = "Duración (décimas)", type = "slider",
+          min = 8, max = 35, step = 1, default = 18 },
+        { id = "fade_in", label = "Entrada (centésimas)", type = "slider",
+          min = 0, max = 40, step = 5, default = 10 },
+        { id = "fade_out", label = "Salida (centésimas)", type = "slider",
+          min = 0, max = 60, step = 5, default = 20 },
     },
 
     on_hud = function(hud, game)
-        local now = game.time
-        if game.battle then
-            local fighters = game.fighters or {}
-            inspect_side(fighters[1], 1, now)
-            inspect_side(fighters[2], 2, now)
-            if not game.hud_shown then
-                -- Keep the event pending through native camera cuts where the HUD is hidden.
-                if state.banner then state.banner.at = now end
-                return
-            end
-        else
+        if not game.battle then
             state.sides = { { seq = nil }, { seq = nil } }
-            state.banner = nil
+            state.banners = { nil, nil }
             return
         end
 
-        if state.banner then
-            if draw_banner(hud, state.banner, now) then
-                -- Oculta únicamente el nombre de técnica instrumentado por el port.
-                hud.hide_game("technique")
-            else
-                state.banner = nil
+        -- Hide the native name every blank, even while the HUD is in a camera cut.
+        hud.hide_game("technique")
+
+        local fighters = game.fighters or {}
+        inspect_side(fighters[1], 1, game.time)
+        inspect_side(fighters[2], 2, game.time)
+
+        if not game.hud_shown then
+            for side = 1, 2 do
+                if state.banners[side] then state.banners[side].at = game.time end
+            end
+            return
+        end
+
+        for side = 1, 2 do
+            local banner = state.banners[side]
+            if banner and not draw_banner(hud, banner, game.time) then
+                state.banners[side] = nil
             end
         end
     end,
