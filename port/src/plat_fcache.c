@@ -15,6 +15,7 @@
 extern void Port_StateTouch(void *p, unsigned long n); /* gs/state.c */
 
 extern const char *Port_FileRoot(void); /* plat_file.c: BT3_DATA or "gamedata" */
+extern long PortStages_GameSize(FILE *fp, long physical_size); /* plat_stages.c */
 
 enum { SLOTS = 32 };
 static struct { char rel[128]; FILE *fp; long size; unsigned long used; } sSlot[SLOTS];
@@ -83,7 +84,7 @@ static int slot_of(const char *rel) {
     snprintf(sSlot[old].rel, sizeof(sSlot[old].rel), "%s", rel);
     sSlot[old].fp = fp;
     fseek(fp, 0, SEEK_END);
-    sSlot[old].size = ftell(fp);
+    sSlot[old].size = PortStages_GameSize(fp, ftell(fp));
     {
         extern int Port_StageFits(const char *rel, long size); /* plat_stages.c */
         extern int Port_StageBufSize(void);

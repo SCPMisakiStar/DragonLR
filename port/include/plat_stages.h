@@ -5,15 +5,21 @@
 #ifndef PORT_PLAT_STAGES_H
 #define PORT_PLAT_STAGES_H
 
+#include <stdio.h>
+
 #define PORT_STAGE_FIRST 0x24 /* first added stage id: the disc's stages are 0x00..0x23 */
 #define PORT_STAGE_MAX 26     /* ids 0x24..0x3D (the stage-list bit field is 64 bits) */
 
 void PortStages_Init(void); /* reads the manifest (or the BT3_EXTRA_STAGES fallback); once */
 int PortStages_Count(void);
-const char *PortStages_Name(int index); /* the display name of the index-th added map */
+const char *PortStages_Name(int index); /* the display name of the index-th added stage */
 /* 1 if the file the game asks for (its path under the data root, e.g. "pzs3us1/00404.bin") is served from
    somewhere else; `out` gets the replacement path (under the data root, or absolute). */
 int PortStages_Alias(const char *rel, char *out, unsigned n);
+
+/* Returns the byte length of the original game-readable .unk prefix. A valid BT3HD01 trailer is excluded;
+   ordinary files and malformed/unknown trailers retain their physical size. The FILE position is restored. */
+long PortStages_GameSize(FILE *fp, long physical_size);
 
 /* The game reads these (small data, a low address: see the note in menu_c_e.c). */
 extern char gPortStageNames[PORT_STAGE_MAX][64];
