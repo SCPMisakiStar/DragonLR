@@ -886,9 +886,11 @@ end
 -- Medidas en unidades del HUD desde el borde de la pantalla; el lado derecho es el espejo exacto del izquierdo (el panel del
 -- juego queda 10 más hacia dentro a la derecha, pero la cuña ya lo cubre de sobra).
 local ACC = {
-    x0 = 3, x1 = 160, x1b = 157, top = 58, yl = 101, yr = 90, -- la cuña (su borde de arriba queda bajo el marco)
-    cx = 8, cy = 82.5, cs = 9, gap = 2.6,                        -- la fila de miembros
-    mx0 = 96, mx1 = 152, my0 = 67.5, my1 = 86, lean = 2.2,       -- el módulo de la barra de relevo
+    -- Bandeja compacta en una sola línea: relevo a la izquierda y retratos a su derecha.
+    -- Se mantiene bajo el borde del marco, pero reduce notablemente la altura del panel.
+    x0 = 3, x1 = 124, x1b = 121, top = 59, yl = 82, yr = 78,
+    cx = 78, cy = 64, cs = 7, gap = 1.6,
+    mx0 = 8, mx1 = 70, my0 = 63, my1 = 79, lean = 1.8,
 }
 local RELAY = { -- barra de relevo (cian) y su "listo"
     top = { 132, 236, 255 }, bot = { 38, 138, 255 }, fullTop = { 255, 250, 205 }, fullBot = { 255, 205, 60 },
@@ -1095,9 +1097,9 @@ local function draw_team_tray(hud, V, side, right, f, now, exploding)
     tray_path(hud, v, { A.x1, A.top, A.x1b, A.yr, A.x0, A.yl, A.x0, 70 }, rgba(24, 40, 50, 0.9), 1.0)
     tray_path(hud, v, { A.x1 - 1.2, 64, A.x1b - 1.2, A.yr - 1.4 }, rgba(190, 206, 220, 0.28), 0.6) -- canto iluminado
     if not exploding then tray_shadow(hud, V) end
-    tray_rivet(hud, v, 150, 66)
-    tray_rivet(hud, v, 150, 88)
-    tray_rivet(hud, v, 7, 96)
+    tray_rivet(hud, v, 116, 62)
+    tray_rivet(hud, v, 116, 77)
+    tray_rivet(hud, v, 7, 77)
     draw_relay(hud, v, right, f, now)
     draw_members(hud, v, side, right, f, now)
 end
@@ -1562,7 +1564,7 @@ end
 
 return {
     name = "Hud Infinite World",
-    version = "2.8.0",
+    version = "2.9.0",
     author = "Dragon LR",
     description = "El HUD de Dragon Ball Z: Infinite World: placas de acero hasta el borde de la pantalla, retrato, barra de vida verde, "
         .. "10 celdas de ki: cinco amarillas normales y cinco azules pequeñas que se cargan de abajo arriba, barras de vida verdes con la penúltima amarilla y la última roja (explotan al vaciarse), barra de blast en la curva bajo el retrato y el emblema central con el infinito (o el tiempo).",
@@ -1594,9 +1596,9 @@ return {
         { id = "extras", label = "Modificadores de estado", type = "toggle", default = true,
           tip = "Ataque, velocidad, defensa y ki (A, S, D, K) bajo la barra de vida, junto al emblema: flecha verde si suben, roja si bajan." },
         { id = "team", label = "Equipo (Tag / 5VS5)", type = "toggle", default = true,
-          tip = "En los modos por equipos: una bandeja bajo el marco, como accesorio, con todos los miembros (cara y vida) y la barra de relevo propia. Tapa el panel del juego." },
+          tip = "En los modos por equipos: bandeja compacta bajo el marco, con la barra de relevo a la izquierda y los retratos de los miembros en fila a su derecha. Tapa el panel del juego." },
         { id = "team_x", label = "Equipo: ajuste horizontal", type = "slider", min = -30, max = 30, step = 1, default = 0,
-          tip = "Mueve el panel de equipo: positivo, hacia el centro de la pantalla; negativo, hacia el borde." },
+          tip = "Mueve la bandeja compacta de equipo: positivo, hacia el centro de la pantalla; negativo, hacia el borde." },
         { id = "team_y", label = "Equipo: ajuste vertical", type = "slider", min = -20, max = 20, step = 1, default = 0,
           tip = "Positivo: hacia abajo; negativo: hacia arriba." },
     },
