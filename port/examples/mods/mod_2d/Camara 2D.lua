@@ -70,6 +70,7 @@ return {
 
     on_frame = function(game)
         local wantSplit = false
+        local leftSide = 1
         if game.battle and not game.online then
             local fighters = game.fighters
             local f1, f2 = fighters and fighters[1], fighters and fighters[2]
@@ -81,9 +82,6 @@ return {
                 local near = min(bt3.setting("split_near"), far - 100)
                 -- Umbral doble: evita alternar entre una y dos vistas justo en el límite.
                 wantSplit = game.split and sep > h * near / 100 or (not game.split and sep > h * far / 100)
-            end
-        end
-                local leftSide = 1
                 local splitYaw = shared.splitYaw or shared.yaw
                 if splitYaw then
                     -- La izquierda/derecha se mide sobre el eje horizontal de la cámara 2D.
@@ -93,7 +91,9 @@ return {
                     local x2 = f2.pos.x * rx + f2.pos.z * rz
                     leftSide = x1 <= x2 and 1 or 2
                 end
-                bt3.split_screen(wantSplit, leftSide)
+            end
+        end
+        bt3.split_screen(wantSplit, leftSide)
     end,
 
     on_hud = function(hud, game)
