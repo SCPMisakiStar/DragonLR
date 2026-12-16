@@ -2179,6 +2179,7 @@ void Mods_Camera(void) {
         set_vec(L, "target", cam.target);
         set_num(L, "zoom", cam.zoom);
         set_bool(L, "collide", cam.collide);
+        set_num(L, "obstacle", cam.obstacle);
         push_fn(i, "on_camera");
         lua_pushvalue(L, t);
         push_last_game(i);
