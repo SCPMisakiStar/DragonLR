@@ -38,7 +38,7 @@ void Match_Area(const char *area); /* a quick match: where to look ("auto", "any
 int Match_Watchers(char out[][64], int max, int *gen); /* the spectators' addresses ("seen=" too); *gen: changes */
 void Match_QueuesAsk(int version);
 void Match_HelloAsk(void);
-int Match_Release(int *min, int *latest);
+int Match_Release(int *min);
 int Match_QueueWaiting(int queue);
 void Match_Poll(MatchStatus *out);
 void Match_Cancel(void);
