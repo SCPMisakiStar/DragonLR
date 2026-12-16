@@ -2326,7 +2326,7 @@ static void vk_frame_end(void) {
             SDL_UnmapGPUTransferBuffer(sDev, sGeomXfer);
             uploadDetail[11] = upload_now(uploadTiming) - geomStep;
             geomStep = upload_now(uploadTiming);
-            if (gsVertCount != 0) {
+            if (gsVertCount != 0 && gsVertCount * (uint32_t)sizeof(Vtx) <= sVbufCapacity) {
                 src.transfer_buffer = sGeomXfer;
                 src.offset = 0;
                 dst.buffer = sVbuf;
@@ -2334,7 +2334,7 @@ static void vk_frame_end(void) {
                 dst.size = gsVertCount * sizeof(Vtx);
                 SDL_UploadToGPUBuffer(copy, &src, &dst, true);
             }
-            if (gsVuVertCount != 0) {
+            if (gsVuVertCount != 0 && gsVuVertCount * 48u <= sVuVbufCapacity) {
                 src.transfer_buffer = sGeomXfer;
                 src.offset = vuVertOffset;
                 dst.buffer = sVuVbuf;
@@ -2342,7 +2342,7 @@ static void vk_frame_end(void) {
                 dst.size = gsVuVertCount * 48;
                 SDL_UploadToGPUBuffer(copy, &src, &dst, true);
             }
-            if (gsVuIdxCount != 0) {
+            if (gsVuIdxCount != 0 && gsVuIdxCount * (uint32_t)sizeof(uint32_t) <= sVuIbufCapacity) {
                 src.transfer_buffer = sGeomXfer;
                 src.offset = vuIdxOffset;
                 dst.buffer = sVuIbuf;
@@ -2350,7 +2350,8 @@ static void vk_frame_end(void) {
                 dst.size = gsVuIdxCount * (sVuIndex16 ? sizeof(uint16_t) : sizeof(uint32_t));
                 SDL_UploadToGPUBuffer(copy, &src, &dst, true);
             }
-            if (sVuStorageOn && gsVuUniCount != 0) {
+            if (sVuStorageOn && gsVuUniCount != 0 &&
+                gsVuUniCount * (uint32_t)sizeof(Vu0Uniform) <= sVuUniformCapacity[sVuUniformSlot]) {
                 src.transfer_buffer = sGeomXfer;
                 src.offset = vuUniformOffset;
                 dst.buffer = sVuUniformBuf[sVuUniformSlot];
@@ -2534,6 +2535,13 @@ static void vk_frame_end(void) {
         if (lab_frame() == 7 && d->native == 5) { continue; }
         if (lab_frame() == 8 && d->native == 3) { continue; }
         if (lab_frame() == 9 && (d->native == 1 || d->native == 2 || d->native == 4 || d->native == 6)) { continue; }
+        if (d->native == 0 && ((!d->vu && gsVertCount * (uint32_t)sizeof(Vtx) > sVbufCapacity) ||
+            (d->vu && (gsVuVertCount * 48u > sVuVbufCapacity ||
+                       gsVuIdxCount * (uint32_t)sizeof(uint32_t) > sVuIbufCapacity ||
+                       (sVuStorageOn && gsVuUniCount * (uint32_t)sizeof(Vu0Uniform) >
+                        sVuUniformCapacity[sVuUniformSlot]))))) {
+            continue; /* This stream could not be grown safely; never draw from an undersized GPU buffer. */
+        }
         if (d->target >= 0 && d->target < MAX_TARGETS) {
             if (d->native == 0 ? ((sPipes[d->pipeline].key >> 16) & 8u) != 0 : (d->native != 4 && d->native != 5)) { auxDirty[d->target] = 1; }
         }
