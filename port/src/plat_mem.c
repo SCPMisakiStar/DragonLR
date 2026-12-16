@@ -850,12 +850,22 @@ void *Port_LowAlloc(size_t size) {
        The addresses end up in the game's memory (file handles, sound buffers); with the system choosing them they
        differed from run to run, and so did the game's state. This way they depend only on the order of the
        requests. */
-    size_t total = (size + 16 + 255) & ~(size_t)255;
+    size_t total;
     uint64_t *p = NULL;
     int i;
 
-    if (total > 4096) {
-        total = (total + 4095) & ~(size_t)4095;
+    /* Keep the alignment arithmetic from wrapping into a much smaller allocation. */
+    if (size > SIZE_MAX - 271u) {
+        fprintf(stderr, "bt3: low allocation size %zu overflows alignment\n", size);
+        exit(2);
+    }
+    total = (size + 16u + 255u) & ~(size_t)255u;
+    if (total > 4096u) {
+        if (total > SIZE_MAX - 4095u) {
+            fprintf(stderr, "bt3: low allocation size %zu overflows page alignment\n", size);
+            exit(2);
+        }
+        total = (total + 4095u) & ~(size_t)4095u;
     }
     while (__sync_lock_test_and_set(&sLowLock, 1)) {
     }
