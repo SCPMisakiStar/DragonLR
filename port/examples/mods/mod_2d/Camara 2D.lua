@@ -1,7 +1,7 @@
 -- Cámara 2D: cámara lateral al estilo Dragon Ball Z: Infinite World.
--- Los dos luchadores se ven siempre de perfil, uno a cada lado de la pantalla (cerca de las esquinas cuando están
--- lejos), con la cámara fija en el plano perpendicular a la línea que los une. Cuando se separan, la cámara se aleja
--- para que quepan los dos; cuando se acercan, vuelve a su distancia normal. Sin inclinación ni giro vertical.
+-- En cámara compartida, los dos luchadores se ven de perfil a cada lado y la cámara se aleja para encuadrarlos.
+-- Si se separan demasiado, la pantalla se divide y cada mitad sigue a su propio luchador, siempre en 2D.
+-- Al acercarse, las vistas se reúnen. Sin inclinación ni giro vertical.
 --
 -- Cómo funciona (docs/port/mods.md, "cam"): solo cambia la cámara que se DIBUJA (pos, rot, zoom). Los controles del
 -- juego siguen yendo según SU cámara (arriba = hacia el rival), no según esta. Los cortes de técnicas, transformaciones
@@ -38,8 +38,8 @@ return {
     name = "Cámara 2D",
     version = "1.2",
     author = "",
-    description = "Cámara lateral como la de Dragon Ball Z: Infinite World: los luchadores de perfil, uno a cada "
-        .. "lado de la pantalla, y la cámara se aleja cuando se separan. Los controles siguen yendo según la "
+    description = "Cámara lateral 2D: encuadra a ambos luchadores en una vista compartida y divide la pantalla "
+        .. "automáticamente cuando se alejan; cada mitad sigue a su jugador. Los controles siguen yendo según la "
         .. "cámara del juego.",
     settings = {
         { id = "fill", label = "Separación en pantalla", type = "slider", min = 40, max = 95, step = 1, default = 78,
