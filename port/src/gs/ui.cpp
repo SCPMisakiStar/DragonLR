@@ -3424,6 +3424,10 @@ static void stage_hd_debug_draw(void) {
         ImGui::Text("RUNTIME FULL PALETTE: %016llX", (unsigned long long)d.fullPaletteHash);
         ImGui::Text("BITS: %08X    |    INDICES USADOS: %u - %u", d.bits, d.usedLow, d.usedHigh);
         ImGui::Text("CANDIDATAS 512x512 PSMT8: %u llamadas | %u direcciones unicas guardadas", d.candidateTotal, d.candidateStored);
+        if (d.vramScanStatus == 1) ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.2f, 1.0f), "BUSQUEDA GLOBAL VRAM: EN CURSO");
+        else if (d.vramScanStatus == 2) ImGui::TextColored(ImVec4(0.2f, 1.0f, 0.4f, 1.0f), "TEXTURA ENCONTRADA: ENTRY %d EN TBP=%04X", d.vramScanEntry, d.vramScanTbp);
+        else if (d.vramScanStatus == 3) ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f), "TEXTURA ESPERADA NO ESTA EN VRAM (TBP alineados a pagina)");
+        else ImGui::Text("BUSQUEDA GLOBAL VRAM: PENDIENTE");
         ImGui::Separator();
         ImGui::TextColored(ImVec4(0.35f, 0.78f, 1.0f, 1.0f), "DIRECCIONES Y DATOS DE CADA CANDIDATA");
         ImGui::BeginChild("##hd_candidates", ImVec2(0, 250.0f), true, ImGuiWindowFlags_HorizontalScrollbar);
