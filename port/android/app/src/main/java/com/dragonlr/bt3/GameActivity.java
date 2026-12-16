@@ -98,9 +98,15 @@ public class GameActivity extends SDLActivity {
     @Override
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
-        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) {
             nativeTrimCaches();
         }
+    }
+
+    @Override
+    public void onLowMemory() {
+        super.onLowMemory();
+        nativeTrimCaches();
     }
 
     @Override
