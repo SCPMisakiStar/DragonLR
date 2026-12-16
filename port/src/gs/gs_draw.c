@@ -6503,7 +6503,7 @@ void GsGpu_FrameEnd(void) {
     }
     gGpuEndNs += gpu_now() - t0;
     if (mobile_profile_on() && gGsFrame != 0 && gGsFrame % 60u == 0) {
-        fprintf(stderr, "mobile-decode: frame %u; configured workers %d; decode jobs %u; worker jobs %u; worker elapsed sum %.2f ms (overlap possible); caller elapsed %.2f ms; caller wait for workers %.2f ms\\n",
+        fprintf(stderr, "mobile-decode: frame %u; configured workers %d; decode jobs %u; worker jobs %u; worker elapsed sum %.2f ms (overlap possible); caller elapsed %.2f ms; caller wait for workers %.2f ms\n",
                 gGsFrame, sDecWorkers, __atomic_load_n(&sDecJobs, __ATOMIC_RELAXED),
                 __atomic_load_n(&sDecWorkerJobs, __ATOMIC_RELAXED),
                 (double)__atomic_load_n(&sDecWorkerNs, __ATOMIC_RELAXED) / 1e6,
