@@ -3944,6 +3944,14 @@ int GsGpu_Init(void) {
     gsVuIdx = malloc(MAX_VU_IDX * sizeof(uint32_t));
     gsVuUni = malloc(MAX_VU_UNIFORMS * sizeof(Vu0Uniform));
     gsDraws = malloc(MAX_DRAWS * sizeof(GsDraw));
+    if (gsVerts == NULL || gsVuVerts == NULL || gsVuIdx == NULL || gsVuUni == NULL || gsDraws == NULL) {
+        free(gsVerts); gsVerts = NULL;
+        free(gsVuVerts); gsVuVerts = NULL;
+        free(gsVuIdx); gsVuIdx = NULL;
+        free(gsVuUni); gsVuUni = NULL;
+        free(gsDraws); gsDraws = NULL;
+        return 0; /* Do not start either backend with an incomplete frame-recording store. */
+    }
     /* BT3_GPU_API=vulkan|gl|auto picks the back end. Both are complete renderers of the same list, so a
        picture from either should be the same (see the frame-by-frame compare in the port's docs). */
     if (api == NULL || strcmp(api, "auto") == 0) {
