@@ -29,5 +29,7 @@ int TexPack_Get(int id, TexPackImage *img);
 /* As above, but pins the image until TexPack_Release; safe for asynchronous backend uploads. */
 int TexPack_GetPinned(int id, TexPackImage *img);
 void TexPack_Release(int id);
+/* Drops decoded replacement pixels that are not pinned by an in-flight GPU upload. */
+void TexPack_TrimUnpinned(void);
 
 #endif
