@@ -30,6 +30,22 @@
 
 extern int Port_AspectMilli(void);
 
+/* glReadPixels is synchronous here. Keep independent reusable CPU buffers for
+   renderer-thread screenshots and target reads, which may be requested elsewhere. */
+static uint8_t *sGlShotPixels, *sGlReadPixels;
+static size_t sGlShotPixelsSize, sGlReadPixelsSize;
+
+static int gl_pixels_ensure(uint8_t **pixels, size_t *capacity, size_t required) {
+    uint8_t *next;
+    if (pixels == NULL || capacity == NULL || required == 0) return 0;
+    if (*pixels != NULL && *capacity >= required) return 1;
+    next = (uint8_t *)realloc(*pixels, required);
+    if (next == NULL) return 0;
+    *pixels = next;
+    *capacity = required;
+    return 1;
+}
+
 /* ---- GL 3.3 core entry points (loaded through SDL_GL_GetProcAddress) ------------------------------ */
 typedef unsigned int GLenum; typedef unsigned int GLuint; typedef int GLint; typedef int GLsizei;
 typedef unsigned char GLboolean; typedef char GLchar; typedef float GLfloat; typedef unsigned int GLbitfield;
@@ -1322,22 +1338,24 @@ static void frame_end(void) {
         char nm[64];
         FILE *wf;
         SDL_GetWindowSize(sWindow, &sw, &sh);
-        wp = malloc((size_t)sw * sh * 4);
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-        glReadBuffer(GL_BACK);
-        glPixelStorei(GL_PACK_ALIGNMENT, 1);
-        glReadPixels(0, 0, sw, sh, GL_RGBA, GL_UNSIGNED_BYTE, wp);
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-        snprintf(nm, sizeof(nm), "port/build/shots/window_%05u.ppm", gGsFrame);
-        wf = fopen(nm, "wb");
-        if (wf != NULL) {
-            fprintf(wf, "P6\n%d %d\n255\n", sw, sh);
-            for (y = sh - 1; y >= 0; y--) {
-                for (x = 0; x < sw; x++) { fwrite(&wp[(y * sw + x) * 4], 1, 3, wf); }
+        if (sw > 0 && sh > 0 && (size_t)sw <= SIZE_MAX / (size_t)sh / 4u &&
+            gl_pixels_ensure(&sGlShotPixels, &sGlShotPixelsSize, (size_t)sw * (size_t)sh * 4u)) {
+            wp = sGlShotPixels;
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+            glReadBuffer(GL_BACK);
+            glPixelStorei(GL_PACK_ALIGNMENT, 1);
+            glReadPixels(0, 0, sw, sh, GL_RGBA, GL_UNSIGNED_BYTE, wp);
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+            snprintf(nm, sizeof(nm), "port/build/shots/window_%05u.ppm", gGsFrame);
+            wf = fopen(nm, "wb");
+            if (wf != NULL) {
+                fprintf(wf, "P6\n%d %d\n255\n", sw, sh);
+                for (y = sh - 1; y >= 0; y--) {
+                    for (x = 0; x < sw; x++) { fwrite(&wp[((size_t)y * (size_t)sw + (size_t)x) * 4u], 1, 3, wf); }
+                }
+                fclose(wf);
             }
-            fclose(wf);
         }
-        free(wp);
     }
     /* Apply the menu request only after the game's OpenGL scene has been presented.
        This keeps UI state changes out of the event-polling / scene-render portion of the frame. */
@@ -1364,32 +1382,35 @@ static void frame_end(void) {
             (getenv("BT3_SHOT_TO") == NULL || (int)gGsFrame <= atoi(getenv("BT3_SHOT_TO")))) {
             GLsizei w = 512 * SCALE, h = 448 * SCALE;
             int aux = getenv("BT3_SHOT_AUX") != NULL;
-            uint8_t *px = malloc((size_t)w * h * 4);
+            size_t pixelBytes = (size_t)w * (size_t)h * (aux ? 1u : 4u);
+            uint8_t *px;
             char name[64];
             FILE *fp;
-            glBindFramebuffer(GL_READ_FRAMEBUFFER, sTgFbo[best]);
-            glReadBuffer(aux ? GL_COLOR_ATTACHMENT1 : GL_COLOR_ATTACHMENT0);
-            glPixelStorei(GL_PACK_ALIGNMENT, 1);
-            glReadPixels(0, 0, w, h, aux ? GL_RED : GL_RGBA, GL_UNSIGNED_BYTE, px);
-            glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-            snprintf(name, sizeof(name), "port/build/shots/gpu_%05u.ppm", gGsFrame);
-            fp = fopen(name, "wb");
-            if (fp != NULL) {
-                fprintf(fp, "P6\n%d %d\n255\n", w, h);
-                for (i = 0; i < h; i++) {
-                    uint32_t x;
-                    for (x = 0; x < (uint32_t)w; x++) {
-                        if (aux) {
-                            uint8_t v = px[i * w + x], t[3] = {(uint8_t)(v * 16), (uint8_t)(v * 16), v};
-                            fwrite(t, 1, 3, fp);
-                        } else {
-                            fwrite(&px[(i * w + x) * 4], 1, 3, fp);
+            if (w > 0 && h > 0 && gl_pixels_ensure(&sGlShotPixels, &sGlShotPixelsSize, pixelBytes)) {
+                px = sGlShotPixels;
+                glBindFramebuffer(GL_READ_FRAMEBUFFER, sTgFbo[best]);
+                glReadBuffer(aux ? GL_COLOR_ATTACHMENT1 : GL_COLOR_ATTACHMENT0);
+                glPixelStorei(GL_PACK_ALIGNMENT, 1);
+                glReadPixels(0, 0, w, h, aux ? GL_RED : GL_RGBA, GL_UNSIGNED_BYTE, px);
+                glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+                snprintf(name, sizeof(name), "port/build/shots/gpu_%05u.ppm", gGsFrame);
+                fp = fopen(name, "wb");
+                if (fp != NULL) {
+                    fprintf(fp, "P6\n%d %d\n255\n", w, h);
+                    for (i = 0; i < h; i++) {
+                        uint32_t x;
+                        for (x = 0; x < (uint32_t)w; x++) {
+                            if (aux) {
+                                uint8_t v = px[(size_t)i * (size_t)w + x], t[3] = {(uint8_t)(v * 16), (uint8_t)(v * 16), v};
+                                fwrite(t, 1, 3, fp);
+                            } else {
+                                fwrite(&px[((size_t)i * (size_t)w + x) * 4u], 1, 3, fp);
+                            }
                         }
                     }
+                    fclose(fp);
                 }
-                fclose(fp);
             }
-            free(px);
         }
     }
 
@@ -1409,10 +1430,13 @@ static int gl_target_read(int i, uint8_t *rgba) {
     GLsizei w = 512 * SCALE, h = 448 * SCALE; /* (the picture's part of the target, as the screenshot's) */
     uint8_t *px;
     int x, y;
+    size_t required = (size_t)w * (size_t)h * 4u;
 
-    if (sTgFbo[i] == 0 || (px = malloc((size_t)w * h * 4)) == NULL) {
+    if (sTgFbo[i] == 0 || w <= 0 || h <= 0 ||
+        !gl_pixels_ensure(&sGlReadPixels, &sGlReadPixelsSize, required)) {
         return 0;
     }
+    px = sGlReadPixels;
     glBindFramebuffer(GL_READ_FRAMEBUFFER, sTgFbo[i]);
     glReadBuffer(GL_COLOR_ATTACHMENT0);
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
@@ -1423,7 +1447,6 @@ static int gl_target_read(int i, uint8_t *rgba) {
             memcpy(rgba + (y * 512 + x) * 4, px + ((size_t)((y + 0.5f) * SCALE) * w + (size_t)((x + 0.5f) * SCALE)) * 4, 4);
         }
     }
-    free(px);
     return 1;
 }
 
