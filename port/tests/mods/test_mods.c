@@ -362,7 +362,7 @@ int main(void) {
     }
     CHECK(moved >= 90);
     }
-    CHECK(Mods_Count() == 9); /* all nine example mods */
+    CHECK(Mods_Count() == 10); /* all ten remaining example mods */
     CHECK(Mods_Look()->shading == 100 && Mods_Look()->energy_light == 0); /* (modern_look at its defaults) */
     for (i = 0; i < Mods_Count(); i++) {
         CHECK(Mods_Info(i)->error[0] == '\0');
