@@ -1385,7 +1385,7 @@ static void *render_thread(void *arg) {
                 if (queueNs > sMobileQueueMaxNs) { sMobileQueueMaxNs = queueNs; }
                 if (replayNs > sMobileReplayMaxNs) { sMobileReplayMaxNs = replayNs; }
                 if (++sMobileRenderJobs == 60) {
-                    fprintf(stderr, "mobile-render: frame %u; 60 lists; queue avg %.3f ms max %.3f; replay elapsed avg %.3f ms max %.3f; idle timeouts %u; idle wait total %.1f ms\n",
+                    fprintf(stderr, "mobile-render: frame %u; 60 lists; queue avg %.3f ms max %.3f; replay elapsed avg %.3f ms max %.3f; idle timeout wakeups %u\n",
                             sFrame, (double)sMobileQueueNs / 60e6, (double)sMobileQueueMaxNs / 1e6,
                             (double)sMobileReplayNs / 60e6, (double)sMobileReplayMaxNs / 1e6,
                             sMobileIdleTimeouts);
