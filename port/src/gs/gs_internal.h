@@ -4,9 +4,9 @@
 #define GS_INTERNAL_H
 #include <stdint.h>
 
-#define GS_DEBUG_TRANSFER_COUNT 16
+#define GS_DEBUG_TRANSFER_COUNT 64
 typedef struct GsDebugTransfer {
-    uint32_t sbp, sbw, spsm, dbp, dbw, dpsm;
+    uint32_t direction, sbp, sbw, spsm, dbp, dbw, dpsm;
     uint32_t sx, sy, dx, dy, width, height, bytes, frame;
 } GsDebugTransfer;
 #ifdef __cplusplus
