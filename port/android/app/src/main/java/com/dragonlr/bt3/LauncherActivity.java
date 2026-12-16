@@ -1384,6 +1384,7 @@ public class LauncherActivity extends Activity {
         FrameLayout root = createMenuRoot(true);
         addMenuOption(currentMenuColumn, "Jugar", true);
         addMenuOption(currentMenuColumn, "Biblioteca", true);
+        addMenuOption(currentMenuColumn, "Gameplay", true);
         addMenuOption(currentMenuColumn, "Misc", true);
         currentMenuRoot = root;
         menuScreen = 2;
@@ -1938,7 +1939,8 @@ public class LauncherActivity extends Activity {
     }
 
     private void showSettingsPanel(int category) {
-        if (menuScreen != 4 || category < 1 || category > 8 || currentMenuRoot == null) return;
+        if ((menuScreen != 4 && !(menuScreen == 2 && category == 8))
+                || category < 1 || category > 8 || currentMenuRoot == null) return;
         if (activeSidePanel != null) currentMenuRoot.removeView(activeSidePanel);
         activePanel = category;
         FrameLayout panelRoot = new FrameLayout(this);
@@ -2094,7 +2096,6 @@ public class LauncherActivity extends Activity {
         addMenuOption(currentMenuColumn, "Controles", true);
         addMenuOption(currentMenuColumn, "Rendimiento", true);
         addMenuOption(currentMenuColumn, "Interfaz", true);
-        addMenuOption(currentMenuColumn, "Gameplay", true);
         addMenuOption(currentMenuColumn, "Idioma", true);
         currentMenuRoot = root;
         menuScreen = 4;
@@ -2473,6 +2474,9 @@ public class LauncherActivity extends Activity {
                 && "Biblioteca".contentEquals(option.getText())) {
             showSidePanel(2);
         } else if (menuScreen == 2
+                && "Gameplay".contentEquals(option.getText())) {
+            showSettingsPanel(8);
+        } else if (menuScreen == 2
                 && "Misc".contentEquals(option.getText())) {
             showSidePanel(6);
         } else if (menuScreen == 1
@@ -2498,7 +2502,6 @@ public class LauncherActivity extends Activity {
             else if ("Controles".contentEquals(option.getText())) showSettingsPanel(4);
             else if ("Rendimiento".contentEquals(option.getText())) showSettingsPanel(5);
             else if ("Interfaz".contentEquals(option.getText())) showSettingsPanel(6);
-            else if ("Gameplay".contentEquals(option.getText())) showSettingsPanel(8);
             else if ("Idioma".contentEquals(option.getText())) showSettingsPanel(7);
         } else if (menuScreen == 3) {
             if ("Info".contentEquals(option.getText())) showSidePanel(3);
