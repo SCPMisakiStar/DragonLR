@@ -36,7 +36,7 @@ end
 
 return {
     name = "Cámara 2D",
-    version = "1.1",
+    version = "1.2",
     author = "",
     description = "Cámara lateral como la de Dragon Ball Z: Infinite World: los luchadores de perfil, uno a cada "
         .. "lado de la pantalla, y la cámara se aleja cuando se separan. Los controles siguen yendo según la "
@@ -56,11 +56,33 @@ return {
           choices = { "Libre (se cruzan en pantalla)", "Jugador 1 a la izquierda", "Jugador 1 a la derecha" }, default = 1,
           tip = "Libre: cada luchador se queda en el lado donde está y cambian si se cruzan, como en un juego 2D. "
               .. "Las otras dos: lado fijo; si se cruzan la cámara da la vuelta." },
+        { id = "split_far", label = "Separar pantalla", type = "slider", min = 500, max = 1600, step = 50, default = 850,
+          tip = "La pantalla se divide cuando la distancia supera este porcentaje de la altura de un luchador." },
+        { id = "split_near", label = "Unir pantalla", type = "slider", min = 300, max = 1500, step = 50, default = 600,
+          tip = "La pantalla vuelve a ser compartida al acercarse por debajo de este porcentaje. Debe ser menor que Separar pantalla." },
         { id = "flip", label = "Invertir izquierda y derecha", type = "toggle", default = false,
           tip = "Por si en tu pantalla los lados salen al revés." },
         { id = "collide", label = "Evitar el escenario", type = "toggle", default = false,
           tip = "Mantiene la cámara fuera de las paredes y relieves, pero puede acercarla y dejar a un luchador fuera de la imagen." },
     },
+
+    on_frame = function(game)
+        local wantSplit = false
+        if game.battle and not game.online then
+            local fighters = game.fighters
+            local f1, f2 = fighters and fighters[1], fighters and fighters[2]
+            if f1 and f2 and f1.pos and f2.pos then
+                local dx, dz = f2.pos.x - f1.pos.x, f2.pos.z - f1.pos.z
+                local sep = sqrt(dx * dx + dz * dz)
+                local h = max(((f1.height or 1) + (f2.height or 1)) * 0.5, 1)
+                local far = bt3.setting("split_far")
+                local near = min(bt3.setting("split_near"), far - 100)
+                -- Umbral doble: evita alternar entre una y dos vistas justo en el límite.
+                wantSplit = game.split and sep > h * near / 100 or (not game.split and sep > h * far / 100)
+            end
+        end
+        bt3.split_screen(wantSplit)
+    end,
 
     on_hud = function(hud, game)
         if hud.w and hud.h and hud.h > 0 then aspect = hud.w / hud.h end
@@ -77,9 +99,13 @@ return {
         end
         local f1, f2 = game.fighters and game.fighters[1], game.fighters and game.fighters[2]
         local own = game.fighters and game.fighters[cam.side]
-        if game.split or not (f1 and f2 and own and f1.pos and f2.pos and own.pos) then
+        if not (f1 and f2 and own and f1.pos and f2.pos and own.pos) then
             c.have = false
             return
+        end
+        if c.split ~= game.split then
+            c.have = false
+            c.split = game.split
         end
 
         local p1, p2 = f1.pos, f2.pos
@@ -141,6 +167,34 @@ return {
         end
 
         -- punto al que mira: entre los dos
+        if game.split then
+            -- En pantalla dividida cada vista sigue a su propio luchador, con el mismo ángulo lateral 2D.
+            local look = {
+                own.pos.x,
+                own.pos.y + oy - bt3.setting("height") / 100 * H,
+                own.pos.z,
+            }
+            local dmin = gameDist * bt3.setting("near") / 100
+            local k = 1 - bt3.setting("smooth") / 100 * 0.9
+            if not c.have then
+                c.look, c.dist, c.yaw, c.zoom = { look[1], look[2], look[3] }, dmin, yaw, 1
+                c.have = true
+            else
+                for i = 1, 3 do c.look[i] = c.look[i] + (look[i] - c.look[i]) * k end
+                c.dist = c.dist + (dmin - c.dist) * k
+                c.yaw = wrap(c.yaw + wrap(yaw - c.yaw) * k)
+            end
+            c.dist = max(c.dist, dmin)
+            local fx, fz = sin(c.yaw), cos(c.yaw)
+            cam.pos.x = c.look[1] - fx * c.dist
+            cam.pos.y = c.look[2]
+            cam.pos.z = c.look[3] - fz * c.dist
+            cam.zoom = 1
+            cam.rot.x, cam.rot.y, cam.rot.z = 0, c.yaw, 0
+            cam.collide = bt3.setting("collide")
+            return
+        end
+
         local look = {
             (p1.x + p2.x) / 2,
             (p1.y + p2.y) / 2 + oy - bt3.setting("height") / 100 * H,
