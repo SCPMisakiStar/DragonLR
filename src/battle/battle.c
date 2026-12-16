@@ -69,6 +69,10 @@ extern void BtlChar_ResetAll(void);
 
 extern void BtlCam_Init(void);
 extern void BtlCam_Term(void);
+#ifdef PORT
+extern void BtlCam_InitViews(void);
+extern int Mods_SplitScreenRequest(void);
+#endif
 extern void BtlCam_SelectView(s32 view);
 extern void BtlCam_ApplyView(s32 setScissor);
 extern void BtlCam_UpdateView(s32 view);
@@ -186,6 +190,16 @@ s32 Battle_Term(void) {
 s32 Battle_Update(void) {
     s32 i;
     s32 singleView;
+#ifdef PORT
+    {
+        s32 split = Mods_SplitScreenRequest();
+        BattleSetup *setup = Battle_GetSetup();
+        if (setup != NULL && setup->rule.screenMode != (split != 0)) {
+            setup->rule.screenMode = split != 0;
+            BtlCam_InitViews(); /* rebuild both projections and scissors before either camera is updated */
+        }
+    }
+#endif
 
     BtlChars_UpdateInput();
     BtlChars_UpdateMain();
