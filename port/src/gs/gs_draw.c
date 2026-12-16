@@ -2317,22 +2317,26 @@ static int lowres_now(int t) {
 /* The shared target table's entry for a frame-buffer address. The attachments are the back end's: a new
    slot asks it to make them (GsBackend.targetEnsure), an evicted one to release them (targetDrop). */
 int GsDraw_TargetGet(uint32_t fbp, int create) {
-    int i, slot;
+    int i, slot = -1;
 
     for (i = 0; i < gsTargetCount; i++) {
         if (gsTargets[i].fbp == fbp) {
             gsTargets[i].last = gGsFrame;
             return i;
         }
+        if (create && slot < 0 && gsTargets[i].fbp == UINT32_MAX) {
+            slot = i; /* A previous allocation failed; reuse the empty slot. */
+        }
     }
     if (!create) {
         return -1;
     }
-    slot = gsTargetCount;
-    if (gsTargetCount == MAX_TARGETS) {
+    if (slot < 0 && gsTargetCount < MAX_TARGETS) {
+        slot = gsTargetCount;
+    }
+    if (slot < 0) {
         /* Every buffer address the game has ever drawn to holds three large textures. The menus and each stage
            use their own set, so one that has not been touched for two seconds gives its slot to the new one. */
-        slot = -1;
         for (i = 0; i < gsTargetCount; i++) {
             if (gsTargets[i].last + 120 < gGsFrame && (slot < 0 || gsTargets[i].last < gsTargets[slot].last)) {
                 slot = i;
@@ -2342,8 +2346,12 @@ int GsDraw_TargetGet(uint32_t fbp, int create) {
             return -1;
         }
         sBackend->targetDrop(slot);
+        gsTargets[slot].fbp = UINT32_MAX;
     }
-    sBackend->targetEnsure(slot);
+    if (!sBackend->targetEnsure(slot)) {
+        gsTargets[slot].fbp = UINT32_MAX;
+        return -1;
+    }
     gsTargets[slot].fbp = fbp;
     gsTargets[slot].cleared = 0;
     gsTargets[slot].draws = 0;
