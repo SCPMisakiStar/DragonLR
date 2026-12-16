@@ -444,18 +444,20 @@ static int sPipeCount;
 /* Stores pipeline index + 1; zero marks an unused slot. */
 static uint16_t sPipeHash[PIPE_HASH_SIZE];
 
-static void target_ensure(int i);
+static int target_ensure(int i);
 static void target_drop(int i);
 static void set_pipe(int pipe);
 static void bind_target(int i, int clear);
 
 /* ---- the attachments of the shared targets ------------------------------------------------------ */
-static void target_ensure(int i) {
+static int target_ensure(int i) {
     GLenum bufs[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
+    GLenum status;
+    while (glGetError() != GL_NO_ERROR) { /* Ignore errors left by earlier GL work. */ }
     if (sDepth24 < 0) {
         const char *e = getenv("BT3_GL_D24S8");
         sDepth24 = e != NULL && atoi(e) != 0;
-        if (sDepth24) { fprintf(stderr, "bt3: gl: using opt-in D24S8 targets (24-bit depth)\n"); }
+        if (sDepth24) { fprintf(stderr, "bt3: gl: using opt-in D24S8 targets (24-bit depth)\\n"); }
     }
     glGenTextures(1, &sTgCol[i]);
     glBindTexture(GL_TEXTURE_2D, sTgCol[i]);
@@ -475,9 +477,14 @@ static void target_ensure(int i) {
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, sTgAux[i], 0);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D, sTgDep[i], 0);
     glDrawBuffers(2, bufs);
-    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
-        fprintf(stderr, "bt3: gl: target %d framebuffer incomplete\n", i);
+    status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    if (sTgCol[i] == 0 || sTgAux[i] == 0 || sTgDep[i] == 0 || sTgFbo[i] == 0 ||
+        status != GL_FRAMEBUFFER_COMPLETE || glGetError() != GL_NO_ERROR) {
+        target_drop(i);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        return 0;
     }
+    return 1;
 }
 
 static void target_drop(int i) {
