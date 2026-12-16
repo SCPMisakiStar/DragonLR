@@ -3414,9 +3414,13 @@ static void stage_hd_debug_draw(void) {
         ImGui::TextColored(ImVec4(0.35f, 0.78f, 1.0f, 1.0f), "BUSQUEDA DE LA TEXTURA 512 x 512");
         const char *lookup = d.lookupStatus < 0 ? "ESPERANDO BUSQUEDA" : d.lookupStatus == 1 ? "MATCH - COINCIDENCIA ENCONTRADA" : "MISS - NO COINCIDEN LOS HASHES";
         ImGui::TextColored(d.lookupStatus == 1 ? ImVec4(0.25f, 1.0f, 0.48f, 1.0f) : d.lookupStatus == 0 ? ImVec4(1.0f, 0.32f, 0.28f, 1.0f) : ImVec4(1.0f, 0.78f, 0.30f, 1.0f), "%s", lookup);
-        ImGui::Text("TEXTURE HASH: %016llX", (unsigned long long)d.textureHash);
-        ImGui::Text("PALETTE HASH: %016llX", (unsigned long long)d.paletteHash);
-        ImGui::Text("FULL PALETTE: %016llX", (unsigned long long)d.fullPaletteHash);
+        ImGui::Text("ENTRY TEXTURE HASH: %016llX", (unsigned long long)d.expectedTextureHash);
+        ImGui::Text("ENTRY PALETTE HASH: %016llX", (unsigned long long)d.expectedPaletteHash);
+        ImGui::Text("ENTRY BITS: %08X   |   PAL: %u", d.expectedBits, d.expectedPal);
+        ImGui::Separator();
+        ImGui::Text("RUNTIME TEXTURE HASH: %016llX", (unsigned long long)d.textureHash);
+        ImGui::Text("RUNTIME PALETTE HASH: %016llX", (unsigned long long)d.paletteHash);
+        ImGui::Text("RUNTIME FULL PALETTE: %016llX", (unsigned long long)d.fullPaletteHash);
         ImGui::Text("BITS: %08X    |    INDICES USADOS: %u - %u", d.bits, d.usedLow, d.usedHigh);
         ImGui::Separator();
         ImGui::TextColored(ImVec4(0.35f, 0.78f, 1.0f, 1.0f), "DECODIFICACION DE LA IMAGEN");
