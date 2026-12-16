@@ -36,7 +36,7 @@ end
 
 return {
     name = "Cámara 2D",
-    version = "1.2",
+    version = "1.3",
     author = "",
     description = "Cámara lateral 2D: encuadra a ambos luchadores en una vista compartida y divide la pantalla "
         .. "automáticamente cuando se alejan; cada mitad sigue a su jugador. Los controles siguen yendo según la "
@@ -56,10 +56,12 @@ return {
           choices = { "Libre (se cruzan en pantalla)", "Jugador 1 a la izquierda", "Jugador 1 a la derecha" }, default = 1,
           tip = "Libre: cada luchador se queda en el lado donde está y cambian si se cruzan, como en un juego 2D. "
               .. "Las otras dos: lado fijo; si se cruzan la cámara da la vuelta." },
-        { id = "split_far", label = "Separar pantalla", type = "slider", min = 500, max = 1600, step = 50, default = 850,
+        { id = "split_far", label = "Separar pantalla", type = "slider", min = 500, max = 10000, step = 100, default = 3000,
           tip = "La pantalla se divide cuando la distancia supera este porcentaje de la altura de un luchador." },
-        { id = "split_near", label = "Unir pantalla", type = "slider", min = 300, max = 1500, step = 50, default = 600,
+        { id = "split_near", label = "Unir pantalla", type = "slider", min = 300, max = 9500, step = 100, default = 2000,
           tip = "La pantalla vuelve a ser compartida al acercarse por debajo de este porcentaje. Debe ser menor que Separar pantalla." },
+        { id = "split_zoom", label = "Zoom de cámaras divididas", type = "slider", min = 25, max = 100, step = 5, default = 100,
+          tip = "25: imagen mucho más alejada; 100: zoom normal. Solo afecta a las cámaras divididas." },
         { id = "flip", label = "Invertir izquierda y derecha", type = "toggle", default = false,
           tip = "Por si en tu pantalla los lados salen al revés." },
         { id = "collide", label = "Evitar el escenario", type = "toggle", default = false,
@@ -189,7 +191,7 @@ return {
             cam.pos.x = c.look[1] - fx * c.dist
             cam.pos.y = c.look[2]
             cam.pos.z = c.look[3] - fz * c.dist
-            cam.zoom = 1
+            cam.zoom = bt3.setting("split_zoom") / 100
             cam.rot.x, cam.rot.y, cam.rot.z = 0, c.yaw, 0
             cam.collide = bt3.setting("collide")
             return
