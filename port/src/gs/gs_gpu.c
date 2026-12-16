@@ -52,6 +52,10 @@ static Uint32 sVbufCapacity;
 static SDL_GPUTransferBuffer *sGeomXfer;
 static Uint32 sGeomXferSize;
 #define GS_GEOM_XFER_MIN (4u << 20)
+/* Staging for decoded texture levels; grows only before acquiring the frame command buffer. */
+static SDL_GPUTransferBuffer *sTexUploadXfer;
+static Uint32 sTexUploadXferSize;
+#define GS_TEX_XFER_MIN (1u << 20)
 static SDL_GPUSampler *sSamplers[16]; /* bit 0 filtered, bit 1 / 2 clamped in u / v, bit 3 with the smaller copies (mip levels) */
 static SDL_GPUTexture *sWhite;
 static SDL_GPUGraphicsPipeline *sOutlinePipe, *sKeyPipe;
@@ -244,6 +248,35 @@ static void geom_gpu_buffers_trim(void) {
                 MAX_VU_UNIFORMS * (Uint32)sizeof(Vu0Uniform), SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ, 1);
         }
     }
+}
+
+static int tex_upload_xfer_ensure(void) {
+    SDL_GPUTransferBufferCreateInfo ti;
+    SDL_GPUTransferBuffer *next;
+    Uint32 total = 0, capacity = GS_TEX_XFER_MIN;
+    int i;
+    if (sPendingCount == 0) return 1;
+    for (i = 0; i < sPendingCount; i++) {
+        uint32_t bytes = sPending[i].bytes ? sPending[i].bytes : sPending[i].w * sPending[i].h * 4u;
+        uint32_t aligned = (bytes + 15u) & ~15u;
+        if (aligned < bytes || total > UINT32_MAX - aligned) return 0;
+        total += aligned;
+    }
+    if (sTexUploadXfer != NULL && total <= sTexUploadXferSize) return 1;
+    while (capacity < total && capacity <= 0x7FFFFFFFu) capacity <<= 1;
+    if (capacity < total) return 0;
+    SDL_zero(ti);
+    ti.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+    ti.size = capacity;
+    next = SDL_CreateGPUTransferBuffer(sDev, &ti);
+    if (next == NULL) return 0;
+    /* No frame command buffer has been acquired yet: drain old users before retiring the old staging buffer. */
+    present_flush();
+    SDL_WaitForGPUIdle(sDev);
+    if (sTexUploadXfer != NULL) SDL_ReleaseGPUTransferBuffer(sDev, sTexUploadXfer);
+    sTexUploadXfer = next;
+    sTexUploadXferSize = capacity;
+    return 1;
 }
 
 static uint64_t upload_now(int enabled) { return enabled ? gpu_now() : 0; }
@@ -564,6 +597,17 @@ void GsGpu_AndroidTrimTransientMemory(void) {
         if (sSpareDep[sSpareCount] != NULL) {
             SDL_ReleaseGPUTexture(sDev, sSpareDep[sSpareCount]);
             sSpareDep[sSpareCount] = NULL;
+        }
+    }
+    if (sTexUploadXfer != NULL) {
+        SDL_ReleaseGPUTransferBuffer(sDev, sTexUploadXfer);
+        sTexUploadXfer = NULL;
+        sTexUploadXferSize = 0;
+    }
+    for (i = 0; i < 2; i++) {
+        if (sFbXfer[i] != NULL) {
+            SDL_ReleaseGPUTransferBuffer(sDev, sFbXfer[i]);
+            sFbXfer[i] = NULL;
         }
     }
     for (i = 0; i < sPoolCount; i++) {
@@ -2261,6 +2305,10 @@ static void vk_frame_end(void) {
     }
     sEndT[0] = gpu_now();
     uploadItems = sPendingCount;
+    /* Prepare any larger texture staging allocation before acquiring this frame's command buffer. */
+    if (!tex_upload_xfer_ensure() && sPendingCount != 0) {
+        fprintf(stderr, "bt3: texture staging growth failed; pending texture uploads will be skipped this frame\\n");
+    }
     /* A frame-wide 16-bit index stream is valid only when every VU vertex index fits. */
     sVuIndex16 = gsVuVertCount <= 65536u && !sForce32BitVuIndices;
     /* Pack only the streams used by this frame. Keep each region 16-byte aligned for GPU copies. */
@@ -2375,32 +2423,17 @@ static void vk_frame_end(void) {
     uploadDetail[13] = upload_now(uploadTiming) - uploadMark;
     uploadMark = upload_now(uploadTiming); /* (the textures' own parts from here) */
     if (sPendingCount != 0) {
-        /* The frame's textures through one upload buffer, each level at its own offset (16-byte aligned), mapped
-           once: a buffer made, mapped and let go for every level (a pack's picture has up to 11) cost the frame
-           and the driver's hand-over after it most of a large pack's time. The buffer stays and grows; SDL hands a
-           fresh one (cycle) while the last frame's is still being read. */
-        static SDL_GPUTransferBuffer *tb;
-        static uint32_t tbSize;
-        uint32_t total = 0, at = 0;
+        /* Texture levels share one frame staging buffer, mapped once with cycle=true. */
+        uint32_t at = 0;
+        SDL_GPUTransferBuffer *tb = sTexUploadXfer;
         uint8_t *p;
         for (i = 0; i < sPendingCount; i++) {
-            uint32_t bytes = sPending[i].bytes ? sPending[i].bytes : sPending[i].w * sPending[i].h * 4;
-            total += (bytes + 15) & ~15u;
+            uint32_t bytes = sPending[i].bytes ? sPending[i].bytes : sPending[i].w * sPending[i].h * 4u;
             uploadBytes += bytes;
-        }
-        if (tb == NULL || total > tbSize) {
-            SDL_GPUTransferBufferCreateInfo ti;
-            if (tb != NULL) {
-                SDL_ReleaseGPUTransferBuffer(sDev, tb);
-            }
-            SDL_zero(ti);
-            ti.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
-            ti.size = tbSize = total > (4u << 20) ? (total + 0xFFFFF) & ~0xFFFFFu : 4u << 20;
-            tb = SDL_CreateGPUTransferBuffer(sDev, &ti);
         }
         uploadDetail[2] = upload_now(uploadTiming) - uploadMark;
         uploadMark = upload_now(uploadTiming);
-        p = tb != NULL ? SDL_MapGPUTransferBuffer(sDev, tb, true) : NULL;
+        p = tb != NULL && sTexUploadXferSize != 0 ? SDL_MapGPUTransferBuffer(sDev, tb, true) : NULL;
         uploadDetail[3] = upload_now(uploadTiming) - uploadMark;
         for (i = 0; i < sPendingCount; i++) {
             uint32_t bytes = sPending[i].bytes ? sPending[i].bytes : sPending[i].w * sPending[i].h * 4;
