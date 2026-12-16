@@ -1752,6 +1752,18 @@ static GsTex pack_texture(const TexPackImage *pack, int id, int *held, int budge
     }
     tex = budgetReserved ? backend_tex_create_raw(pack->w, pack->h, pack->format & 3, pack->levels, 2) : backend_tex_create(pack->w, pack->h, pack->format & 3, pack->levels, 2);
     if (tex == 0) return 0;
+
+    /* OpenGL consumes client pixels before texUploadBorrowed returns. It needs neither the
+       Vulkan frame pin nor emergency copies if pin bookkeeping is out of memory. The caller's
+       TexPack_GetPinned reference remains held throughout these synchronous uploads. */
+    if (GsGpu_BackendIsGl()) {
+        for (level = 0; level < pack->levels; level++) {
+            uint32_t lw = pack->w >> level ? pack->w >> level : 1, lh = pack->h >> level ? pack->h >> level : 1;
+            (void)sBackend->texUploadBorrowed(tex, level, lw, lh, pack->format & 3, pack->data[level], pack->bytes[level]);
+        }
+        return tex;
+    }
+
     *held = pack_pin_hold(id);
     if (!*held) {
         /* Allocate every fallback copy before queueing any level: a partial OOM must not leave
