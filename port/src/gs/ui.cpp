@@ -3430,8 +3430,10 @@ static void stage_hd_debug_draw(void) {
             const TexPackDebugCandidate &c = d.candidates[ci];
             ImGui::Text("CANDIDATA %u  TBP=%08X TBW=%u PSM=%X %ux%u TCC=%u", ci + 1, c.tbp, c.tbw, c.psm, c.tw, c.th, c.tcc);
             ImGui::Text("  CBP=%08X CPSM=%X BITS=%08X ALPHA=%u INDICES=%u..%u", c.cbp, c.cpsm, c.bits, c.maxAlpha, c.usedLow, c.usedHigh);
-            ImGui::Text("  TEX=%016llX", (unsigned long long)c.textureHash);
-            ImGui::Text("  PAL=%016llX FULL=%016llX", (unsigned long long)c.paletteHash, (unsigned long long)c.fullPaletteHash);
+            ImGui::Text("  TEX=%016llX  [%s]", (unsigned long long)c.textureHash, c.textureHash == d.expectedTextureHash ? "COINCIDE" : "DIFERENTE");
+            ImGui::Text("  PAL=%016llX  [%s]", (unsigned long long)c.paletteHash, c.paletteHash == d.expectedPaletteHash ? "COINCIDE" : "DIFERENTE");
+            ImGui::Text("  FULL=%016llX  [%s]", (unsigned long long)c.fullPaletteHash, c.fullPaletteHash == d.expectedPaletteHash ? "COINCIDE" : "DIFERENTE");
+            ImGui::Text("  BITS: %s  |  PAL FLAG: %s", c.bits == d.expectedBits ? "COINCIDE" : "DIFERENTE", d.expectedPal == 1 ? "1 (PAL)" : "0 (NO PAL)");
             ImGui::Separator();
         }
         if (d.candidateStored == 0) ImGui::Text("Todavia no se encontro ninguna candidata.");
