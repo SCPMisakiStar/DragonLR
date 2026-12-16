@@ -1502,8 +1502,6 @@ static void render_post(int job, uint32_t tadr, int tte);
 /* Android memory-pressure path. Wait for the renderer and exclude the game thread
    while the frozen DMA-list buffer is resized. */
 void Gs_AndroidTrimTransientMemory(void) {
-    const size_t keep = (size_t)1 << 20;
-    uint32_t *smaller;
     extern void TexPack_TrimUnpinned(void); /* gs_texpack.c */
     pthread_mutex_lock(&sFrozenLock);
     Gs_RenderIdle();
@@ -1519,13 +1517,11 @@ void Gs_AndroidTrimTransientMemory(void) {
         GsGpu_AndroidTrimTransientMemory();
     }
     sFrozenUsed = 0;
-    if (sFrozen != NULL && sFrozenSize > keep) {
-        smaller = (uint32_t *)realloc(sFrozen, keep * sizeof(uint32_t));
-        if (smaller != NULL) {
-            sFrozen = smaller;
-            sFrozenSize = keep;
-        }
-    }
+    /* The frozen DMA snapshot is empty after the renderer has gone idle.
+       Release it entirely; the append path lazily recreates its initial block. */
+    free(sFrozen);
+    sFrozen = NULL;
+    sFrozenSize = 0;
     pthread_mutex_unlock(&sFrozenLock);
 }
 
