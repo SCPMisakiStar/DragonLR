@@ -49,6 +49,8 @@ static SDL_GPUShader *sVs, *sFs, *sFsNz, *sFsWb; /* (Nz: gs.frag without its dep
 static SDL_GPUBuffer *sVbuf;
 /* One mapped upload buffer for the three geometry streams; offsets keep their regions independent. */
 static SDL_GPUTransferBuffer *sGeomXfer;
+static Uint32 sGeomXferSize;
+#define GS_GEOM_XFER_MIN (4u << 20)
 static SDL_GPUSampler *sSamplers[16]; /* bit 0 filtered, bit 1 / 2 clamped in u / v, bit 3 with the smaller copies (mip levels) */
 static SDL_GPUTexture *sWhite;
 static SDL_GPUGraphicsPipeline *sOutlinePipe, *sKeyPipe;
@@ -154,6 +156,31 @@ static const char *gpu_family_name(const char *name, const char *driver, const c
 
 /* Per-upload clock reads are diagnostic only; keep them out of the normal frame path. */
 static void present_flush(void); /* (the present thread, below) */
+
+/* Geometry staging is sized to the current frame, not to every hard-limit maximum.
+   Replacements happen only at a frame boundary or after the Android trim path has idled the GPU. */
+static int geom_xfer_resize(Uint32 wanted) {
+    SDL_GPUTransferBufferCreateInfo ti;
+    SDL_GPUTransferBuffer *next;
+    Uint32 capacity = GS_GEOM_XFER_MIN;
+    if (wanted < GS_GEOM_XFER_MIN) wanted = GS_GEOM_XFER_MIN;
+    while (capacity < wanted && capacity <= 0x7FFFFFFFu) capacity <<= 1;
+    if (capacity < wanted) return 0;
+    if (sGeomXfer != NULL && capacity == sGeomXferSize) return 1;
+    SDL_zero(ti);
+    ti.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+    ti.size = capacity;
+    next = SDL_CreateGPUTransferBuffer(sDev, &ti);
+    if (next == NULL) return 0;
+    /* The old transfer buffer may still be referenced by a submitted copy command. */
+    present_flush();
+    SDL_WaitForGPUIdle(sDev);
+    if (sGeomXfer != NULL) SDL_ReleaseGPUTransferBuffer(sDev, sGeomXfer);
+    sGeomXfer = next;
+    sGeomXferSize = capacity;
+    return 1;
+}
+
 static uint64_t upload_now(int enabled) { return enabled ? gpu_now() : 0; }
 
 #ifdef __APPLE__ /* Metal: the shaders as MSL (undefined.py translates the SPIR-V with spirv-cross, entry point main0) */
@@ -486,6 +513,10 @@ void GsGpu_AndroidTrimTransientMemory(void) {
         sPool[i].demandQ8 = 0;
     }
     sPoolBytes = 0;
+    /* Return the large, burst-grown staging allocation to its mobile baseline. */
+    if (sGeomXfer != NULL && sGeomXferSize > GS_GEOM_XFER_MIN) {
+        (void)geom_xfer_resize(GS_GEOM_XFER_MIN);
+    }
 }
 
 static GsTex tex_create(uint32_t w, uint32_t h, int format, int levels) {
@@ -1162,9 +1193,9 @@ static int vk_init(void) {
     sVbuf = SDL_CreateGPUBuffer(sDev, &bi);
     SDL_zero(ti);
     ti.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
-    ti.size = MAX_VERTS * sizeof(Vtx) + MAX_VU_VERTS * 48 + MAX_VU_IDX * sizeof(uint32_t) +
-              MAX_VU_UNIFORMS * (sizeof(Vu0Uniform) + sizeof(uint32_t));
+    ti.size = GS_GEOM_XFER_MIN;
     sGeomXfer = SDL_CreateGPUTransferBuffer(sDev, &ti);
+    sGeomXferSize = sGeomXfer != NULL ? ti.size : 0;
     for (i = 0; i < 16; i++) {
         SDL_GPUSamplerCreateInfo si;
         SDL_zero(si);
@@ -1949,6 +1980,8 @@ static void vk_frame_end(void) {
     int uploadItems = 0;
     int lastPipe = -1, lastUni = -1, lastSampler = -1, haveFu = 0, haveScissor = 0, haveDateSampler = 0, haveIndexBuffer = 0, haveVuStorage = 0, pipe, split; /* what the pass has set (the replay loop) */
     uint32_t frameVuDraws = 0, frameVuIndices = 0;
+    uint32_t geomVuVertOffset = 0, geomVuIdxOffset = 0, geomVuUniformOffset = 0, geomVuIndexOffset = 0;
+    uint32_t geomRequired = 0;
     SDL_GPUTexture *lastTex = NULL;
     struct { int32_t mode[4]; float misc[4]; float rect[4]; float orig[4]; float extra[4]; } lastFu;
     int lastScissor[4];
@@ -2157,21 +2190,34 @@ static void vk_frame_end(void) {
     }
     sEndT[0] = gpu_now();
     uploadItems = sPendingCount;
+    /* A frame-wide 16-bit index stream is valid only when every VU vertex index fits. */
+    sVuIndex16 = gsVuVertCount <= 65536u && !sForce32BitVuIndices;
+    /* Pack only the streams used by this frame. Keep each region 16-byte aligned for GPU copies. */
+    geomVuVertOffset = (gsVertCount * (uint32_t)sizeof(Vtx) + 15u) & ~15u;
+    geomVuIdxOffset = (geomVuVertOffset + gsVuVertCount * 48u + 15u) & ~15u;
+    geomVuUniformOffset = (geomVuIdxOffset +
+        gsVuIdxCount * (sVuIndex16 ? (uint32_t)sizeof(uint16_t) : (uint32_t)sizeof(uint32_t)) + 15u) & ~15u;
+    geomVuIndexOffset = (geomVuUniformOffset + gsVuUniCount * (uint32_t)sizeof(Vu0Uniform) + 15u) & ~15u;
+    geomRequired = geomVuIndexOffset;
+    if (sVuStorageOn && gsVuUniCount != 0 && !sVuIndexUploaded) {
+        geomRequired += MAX_VU_UNIFORMS * (uint32_t)sizeof(uint32_t);
+    }
+    if (geomRequired != 0 && !geom_xfer_resize(geomRequired)) {
+        fprintf(stderr, "bt3: geometry staging buffer growth failed (%u bytes); this frame's geometry upload is skipped\\n", geomRequired);
+    }
     uploadMark = upload_now(uploadTiming);
     cmd = SDL_AcquireGPUCommandBuffer(sDev);
     uploadDetail[0] = upload_now(uploadTiming) - uploadMark;
     uploadMark = upload_now(uploadTiming);
-    /* A frame-wide 16-bit index stream is valid only when every VU vertex index fits. */
-    sVuIndex16 = gsVuVertCount <= 65536u && !sForce32BitVuIndices;
     /* uploads: this frame's vertices and the textures decoded for it */
     copy = SDL_BeginGPUCopyPass(cmd);
     uploadDetail[1] = upload_now(uploadTiming) - uploadMark;
     uploadMark = upload_now(uploadTiming);
     if (gsVertCount != 0 || gsVuVertCount != 0 || gsVuIdxCount != 0 || (sVuStorageOn && gsVuUniCount != 0)) {
-        const uint32_t vuVertOffset = MAX_VERTS * sizeof(Vtx);
-        const uint32_t vuIdxOffset = vuVertOffset + MAX_VU_VERTS * 48;
-        const uint32_t vuUniformOffset = vuIdxOffset + MAX_VU_IDX * sizeof(uint32_t);
-        const uint32_t vuIndexOffset = vuUniformOffset + MAX_VU_UNIFORMS * sizeof(Vu0Uniform);
+        const uint32_t vuVertOffset = geomVuVertOffset;
+        const uint32_t vuIdxOffset = geomVuIdxOffset;
+        const uint32_t vuUniformOffset = geomVuUniformOffset;
+        const uint32_t vuIndexOffset = geomVuIndexOffset;
         SDL_GPUTransferBufferLocation src;
         SDL_GPUBufferRegion dst;
         uint64_t geomStep = upload_now(uploadTiming);
