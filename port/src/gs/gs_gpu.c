@@ -120,7 +120,11 @@ static int mobile_profile_on(void) {
     static int on = -1;
     if (on < 0) {
         const char *e = getenv("BT3_MOBILE_PROFILE");
+#ifdef BT3_ANDROID
+        on = e == NULL || atoi(e) != 0;
+#else
         on = e != NULL && atoi(e) != 0;
+#endif
     }
     return on;
 }
