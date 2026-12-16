@@ -250,7 +250,7 @@ static void geom_gpu_buffers_trim(void) {
     int i;
     /* Called only after present_flush() and GPU idle. Drop the buffers instead of
        allocating minimum-size replacements while the system is under memory pressure.
-       geom_gpu_buffers_ensure() recreates only the streams needed by the next frame. */
+       geom_gpu_buffers_ensure() recreates the baseline buffers during the next frame setup. */
     if (sVbuf != NULL) {
         SDL_ReleaseGPUBuffer(sDev, sVbuf);
         sVbuf = NULL;
