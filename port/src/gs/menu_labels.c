@@ -1861,7 +1861,14 @@ static int ml_cutter_sheets(MlCtx *c, MlBuf screen, int part, int s, int want) {
         if (!ml_entry_width(d, i, &width) || width != SHEET_W || ml_texture(c, d, i, &t) <= 0 || t.h > SHEET_H) {
             continue;
         }
-        if ((sSheet[s][n] = (uint8_t *)calloc((size_t)SHEET_W * SHEET_H, 4)) == NULL) {
+        if (t.h == SHEET_H) {
+            /* Every pixel is replaced below: do not zero a full sheet before copying it. */
+            sSheet[s][n] = (uint8_t *)malloc((size_t)SHEET_W * SHEET_H * 4);
+        } else {
+            /* Short sheets keep the zero-filled rows below their source image. */
+            sSheet[s][n] = (uint8_t *)calloc((size_t)SHEET_W * SHEET_H, 4);
+        }
+        if (sSheet[s][n] == NULL) {
             return 0;
         }
         memcpy(sSheet[s][n++], t.rgba, (size_t)SHEET_W * t.h * 4);
