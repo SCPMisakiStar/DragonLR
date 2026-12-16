@@ -84,7 +84,15 @@ static int slot_of(const char *rel) {
     snprintf(sSlot[old].rel, sizeof(sSlot[old].rel), "%s", rel);
     sSlot[old].fp = fp;
     fseek(fp, 0, SEEK_END);
-    sSlot[old].size = PortStages_GameSize(fp, ftell(fp));
+    sSlot[old].size = ftell(fp);
+    /* Only manifest-added stage models may carry BT3HD01. Disc stages and ordinary files keep their
+       physical size and their existing reader path, even if their tail happens to resemble the marker. */
+    if (strncmp(rel, "pzs3us2/", 8) == 0) {
+        int fileIndex = -1;
+        if (sscanf(rel + 8, "%d", &fileIndex) == 1 && fileIndex >= 70000) {
+            sSlot[old].size = PortStages_GameSize(fp, sSlot[old].size);
+        }
+    }
     {
         extern int Port_StageFits(const char *rel, long size); /* plat_stages.c */
         extern int Port_StageBufSize(void);
