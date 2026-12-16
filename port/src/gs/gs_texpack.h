@@ -31,5 +31,7 @@ int TexPack_GetPinned(int id, TexPackImage *img);
 void TexPack_Release(int id);
 /* Drops decoded replacement pixels that are not pinned by an in-flight GPU upload. */
 void TexPack_TrimUnpinned(void);
+/* Stops the reader and releases the pack index and decoded CPU images. */
+void TexPack_Quit(void);
 
 #endif
