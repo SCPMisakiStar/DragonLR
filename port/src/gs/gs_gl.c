@@ -949,6 +949,40 @@ static int gl_init(void) {
     return 1;
 }
 
+/* A failed GL initialization is rolled back while its context is still owned by this thread.
+   Destroying the context releases every GL object created during the incomplete setup. */
+static void gl_destroy(void) {
+    GsGl_AndroidTrimTransientMemory();
+    free(sVuIdx16);
+    sVuIdx16 = NULL;
+
+    if (sCtx != NULL) {
+        if (sWindow != NULL) SDL_GL_MakeCurrent(sWindow, sCtx);
+        SDL_GL_DestroyContext(sCtx);
+        sCtx = NULL;
+    }
+    if (sWindow != NULL) {
+        GsDraw_WindowDestroy();
+        sWindow = NULL;
+    }
+
+    memset(sMainProg, 0, sizeof(sMainProg));
+    sOutlineProg = sKeyProg = sDclutProg = sPresentProg = 0;
+    sVaoGs = sVaoVu = sVboGs = sVboVu = sIboVu = 0;
+    memset(sSamplers, 0, sizeof(sSamplers));
+    sWhite = sUboU = sUboParams = 0;
+    memset(sTgCol, 0, sizeof(sTgCol));
+    memset(sTgAux, 0, sizeof(sTgAux));
+    memset(sTgDep, 0, sizeof(sTgDep));
+    memset(sTgFbo, 0, sizeof(sTgFbo));
+    sDateCopy = sAuxCopy = sScratchRead = sScratchDraw = 0;
+    memset(sFbTex, 0, sizeof(sFbTex));
+    memset(sFbFbo, 0, sizeof(sFbFbo));
+    sPipeCount = 0;
+    memset(sPipes, 0, sizeof(sPipes));
+    memset(sPipeHash, 0, sizeof(sPipeHash));
+}
+
 /* A strip of pre-rendered names (the added stages / songs) as a texture for the overlay (ui.cpp). */
 unsigned GsGl_StripTexture(const void *rgba, int w, int h) {
     GLuint id = 0;
@@ -1499,6 +1533,7 @@ static void gl_target_copy(int src, int dst) {
 GsBackend sGlBackend = {
     "opengl",
     gl_init,
+    gl_destroy,
     frame_end,
     scale_changed,
     white_tex,
