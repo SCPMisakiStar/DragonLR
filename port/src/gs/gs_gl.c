@@ -956,8 +956,10 @@ static void gl_destroy(void) {
     free(sVuIdx16);
     sVuIdx16 = NULL;
 
+    if (sCtx != NULL && sWindow != NULL) SDL_GL_MakeCurrent(sWindow, sCtx);
+    /* ImGui's GL objects must be released while this context is current. */
+    Ui_Quit();
     if (sCtx != NULL) {
-        if (sWindow != NULL) SDL_GL_MakeCurrent(sWindow, sCtx);
         SDL_GL_DestroyContext(sCtx);
         sCtx = NULL;
     }
