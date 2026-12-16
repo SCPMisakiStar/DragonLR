@@ -69,6 +69,7 @@ static int sEmbeddedStage = -999;
 static uint32_t sEmbeddedGeneration = 1;
 static size_t sEmbeddedHeldBytes;
 static TexPackDebugInfo sDebug;
+static int sStageHdLookupLogged;
 
 void TexPack_DebugInfo(TexPackDebugInfo *out) {
     if (out != NULL) { *out = sDebug; out->activeEntries = sEmbeddedActiveCount; }
@@ -397,13 +398,15 @@ int TexPack_Lookup(uint32_t tbp, uint32_t tbw, uint32_t psm, uint32_t tw, uint32
                 sDebug.lookupStatus = embedded >= 0 ? 1 : 0;
                 sDebug.textureHash = tex; sDebug.paletteHash = paletteHash; sDebug.fullPaletteHash = fullPaletteHash;
                 sDebug.bits = bits; sDebug.usedLow = lo; sDebug.usedHigh = hi;
-                static int stageHdLookupLogged;
-                if (!stageHdLookupLogged) {
-                stageHdLookupLogged = 1;
-                SDL_Log("bt3: stage HD lookup: %s tex=%016llx pal=%016llx fullpal=%016llx bits=%08x used=%u..%u embedded=%d active=%u",
-                        embedded >= 0 ? "MATCH" : "MISS", (unsigned long long)tex,
-                        (unsigned long long)paletteHash, (unsigned long long)fullPaletteHash,
-                        bits, lo, hi, embedded, sEmbeddedActiveCount);
+                if (!sStageHdLookupLogged) {
+                    sStageHdLookupLogged = 1;
+                    SDL_Log("bt3: stage HD lookup stage=%d: %s actual tex=%016llx pal=%016llx fullpal=%016llx bits=%08x used=%u..%u tbp=%x tbw=%u cbp=%x tcc=%u; expected tex=%016llx pal=%016llx bits=%08x palflag=%u; embedded=%d active=%u",
+                            sEmbeddedStage, embedded >= 0 ? "MATCH" : "MISS",
+                            (unsigned long long)tex, (unsigned long long)paletteHash,
+                            (unsigned long long)fullPaletteHash, bits, lo, hi, tbp, tbw, cbp, tcc,
+                            (unsigned long long)sDebug.expectedTextureHash,
+                            (unsigned long long)sDebug.expectedPaletteHash,
+                            sDebug.expectedBits, sDebug.expectedPal, embedded, sEmbeddedActiveCount);
                 }
             }
             if (embedded >= 0) return TEXPACK_EMBED_ID_BASE + embedded;
@@ -647,6 +650,7 @@ void TexPack_SetStage(int stage_id) {
     uint32_t count, tableCrc, i;
     if (stage_id == sEmbeddedStage) return;
     memset(&sDebug, 0, sizeof(sDebug));
+    sStageHdLookupLogged = 0;
     sDebug.stageId = stage_id; sDebug.lookupStatus = -1; sDebug.decodeStatus = -1;
     sEmbeddedStage = stage_id;
     sEmbeddedGeneration++;
