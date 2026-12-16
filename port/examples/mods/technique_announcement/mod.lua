@@ -192,16 +192,19 @@ local function draw_banner(hud, banner, now)
                     tint = white, flip = mirrored })
     end
 
+    local show_cost = banner.kind ~= 3
     local number = tostring(banner.amount or 0)
     local number_x = mirrored and (panel_x + panel_w - 8) or (panel_x + 8)
     local name_x = mirrored and (panel_x + panel_w - 31) or (panel_x + 31)
     local align = mirrored and "right" or "left"
     local text_y = panel_y + 2
 
-    hud.text(number_x + (mirrored and 1 or -1), text_y, number, shadow, 21, align,
-             { font = "game", outline = shadow, outline_size = 2 })
-    hud.text(number_x, text_y - 1, number, white, 21, align,
-             { font = "game", outline = shadow, outline_size = 2 })
+    if show_cost then
+        hud.text(number_x + (mirrored and 1 or -1), text_y, number, shadow, 21, align,
+                 { font = "game", outline = shadow, outline_size = 2 })
+        hud.text(number_x, text_y - 1, number, white, 21, align,
+                 { font = "game", outline = shadow, outline_size = 2 })
+    end
 
     hud.text(name_x + (mirrored and 1 or -1), text_y + 1, banner.name, shadow, setting("text_size"), align,
              { font = "game", outline = shadow, outline_size = 2 })
@@ -213,7 +216,7 @@ end
 
 return {
     name = "Anuncio de técnica · Infinite World",
-    version = "1.9",
+    version = "1.10",
     author = "DragonLR",
     description = "HUD estilo Infinite World con capas PNG originales; panel negro y cinta dorada se adaptan al nombre con extremos sin deformar.",
     settings = {
