@@ -3540,7 +3540,7 @@ int Port_LobbyWiden(void) {
 
 void Port_LobbyQueuesAsk(void) { Match_QueuesAsk(NET_VERSION); }
 void Port_LobbyHelloAsk(void) { Match_HelloAsk(); }
-int Port_LobbyRelease(int *min, int *latest) { return Match_Release(min, latest); }
+int Port_LobbyRelease(int *min) { return Match_Release(min); }
 int Port_LobbyQueueWaiting(int queue) { return Match_QueueWaiting(queue); }
 
 void Port_LobbyCancel(void) {
