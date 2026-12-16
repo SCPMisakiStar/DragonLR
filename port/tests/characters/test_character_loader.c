@@ -90,12 +90,15 @@ int main(void) {
     CHECK(strcmp(asset.relative_path, "effects/test.bin") == 0);
     CHECK(asset.size == 2050 && asset.transfer_size == 4096);
     if (asset.bytes != NULL) {
+        for (i = 0; i < asset.size; i++) {
+            CHECK(((unsigned char *)asset.bytes)[i] == (unsigned char)(i & 0xFFu));
+        }
         for (i = 2050; i < asset.transfer_size; i++) {
             CHECK(((unsigned char *)asset.bytes)[i] == 0);
         }
     }
     PortCharacterLoader_ReleaseAsset(&asset);
-    CHECK(asset.bytes == NULL && asset.relative_path[0] == '\\0');
+    CHECK(asset.bytes == NULL && asset.relative_path[0] == 0);
     CHECK(!PortCharacterLoader_LoadAsset(0x80000001u, "../outside.bin", &asset));
     CHECK(asset.bytes == NULL);
 
