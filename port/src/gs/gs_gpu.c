@@ -360,9 +360,11 @@ static SDL_GPUShader *shader_storage(const unsigned char *code, size_t size, SDL
 
 static void pipelines_preload(void);
 
-/* The two helper textures of the alpha bytes, as large as a render target. */
-static void copies_create(void) {
+/* Alpha-copy images are sized to the current render target. Keep the DATE image resident because
+   ordinary draws bind it; the less common auxiliary image can be recreated only when its effects need it. */
+static int copy_texture_ensure(SDL_GPUTexture **texture) {
     SDL_GPUTextureCreateInfo ci;
+    if (*texture != NULL) return 1;
     SDL_zero(ci);
     ci.type = SDL_GPU_TEXTURETYPE_2D;
     ci.format = SDL_GPU_TEXTUREFORMAT_R8_UNORM;
@@ -371,8 +373,14 @@ static void copies_create(void) {
     ci.height = GS_H * SCALE;
     ci.layer_count_or_depth = 1;
     ci.num_levels = 1;
-    sAuxCopy = SDL_CreateGPUTexture(sDev, &ci);
-    sDateCopy = SDL_CreateGPUTexture(sDev, &ci);
+    *texture = SDL_CreateGPUTexture(sDev, &ci);
+    return *texture != NULL;
+}
+
+static void copies_create(void) {
+    /* Allocate independently: failure of one optional helper must not hide the other's status. */
+    (void)copy_texture_ensure(&sDateCopy);
+    (void)copy_texture_ensure(&sAuxCopy);
 }
 
 /* --- the attachments of the shared targets ------------------------------------------------------------ */
@@ -719,6 +727,18 @@ void GsVk_AndroidTrimTransientMemory(void) {
     sPassMergeDone = NULL;
     sPassMergeCapacity = 0;
 
+    /* These images are not needed to resume ordinary rendering: DATE stays resident because it is
+       bound by the normal draw path; the auxiliary and grading copies are rebuilt only if their effects recur. */
+    if (sAuxCopy != NULL) {
+        SDL_ReleaseGPUTexture(sDev, sAuxCopy);
+        sAuxCopy = NULL;
+    }
+    if (sGradeCopy != NULL) {
+        SDL_ReleaseGPUTexture(sDev, sGradeCopy);
+        sGradeCopy = NULL;
+        sGradeW = sGradeH = sGradeLevels = 0;
+    }
+
     /* Return transient geometry destinations to their small mobile baseline after GPU idle. */
     geom_gpu_buffers_trim();
     /* Geometry staging is recreated lazily by geom_xfer_resize() before the next non-empty upload.
@@ -839,8 +859,14 @@ static void scale_changed(void) {
         SDL_ReleaseGPUTexture(sDev, sSpareAux[sSpareCount]);
         SDL_ReleaseGPUTexture(sDev, sSpareDep[sSpareCount]);
     }
-    SDL_ReleaseGPUTexture(sDev, sAuxCopy);
-    SDL_ReleaseGPUTexture(sDev, sDateCopy);
+    if (sAuxCopy != NULL) {
+        SDL_ReleaseGPUTexture(sDev, sAuxCopy);
+        sAuxCopy = NULL;
+    }
+    if (sDateCopy != NULL) {
+        SDL_ReleaseGPUTexture(sDev, sDateCopy);
+        sDateCopy = NULL;
+    }
     copies_create();
 }
 
@@ -2799,10 +2825,13 @@ static void vk_frame_end(void) {
                 pass = NULL;
             }
             cur = -1;
-            if (!gsTargets[d->target].cleared) {
+            if (!gsTargets[d->target].cleared || !copy_texture_ensure(&sAuxCopy)) {
                 continue;
             }
             cp = SDL_BeginGPUCopyPass(cmd);
+            if (cp == NULL) {
+                continue;
+            }
             SDL_zero(from);
             SDL_zero(to);
             from.texture = sTgAux[d->target];
@@ -2831,7 +2860,7 @@ static void vk_frame_end(void) {
                 pass = NULL;
             }
             cur = -1;
-            if (!gsTargets[d->target].cleared) {
+            if (!gsTargets[d->target].cleared || !copy_texture_ensure(&sAuxCopy)) {
                 continue;
             }
             SDL_zero(cts);
@@ -2881,8 +2910,12 @@ static void vk_frame_end(void) {
                     tci.layer_count_or_depth = 1;
                     tci.num_levels = sGradeLevels; /* (the blur of the energy light and the scene's average) */
                     sGradeCopy = SDL_CreateGPUTexture(sDev, &tci);
-                    sGradeW = w;
-                    sGradeH = h;
+                    if (sGradeCopy != NULL) {
+                        sGradeW = w;
+                        sGradeH = h;
+                    } else {
+                        sGradeW = sGradeH = sGradeLevels = 0;
+                    }
                 }
                 if (sGradeCopy != NULL) {
                     SDL_GPUCopyPass *cp = SDL_BeginGPUCopyPass(cmd);
