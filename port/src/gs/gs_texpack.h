@@ -30,6 +30,7 @@ int TexPack_Get(int id, TexPackImage *img);
 int TexPack_GetPinned(int id, TexPackImage *img);
 void TexPack_Release(int id);
 /* Drops decoded replacement pixels that are not pinned by an in-flight GPU upload. */
+void TexPack_SetBudget(size_t budget); /* advisory CPU cache limit; explicit BT3_PACK_MB takes precedence */
 void TexPack_TrimUnpinned(void);
 /* Stops the reader and releases the pack index and decoded CPU images. */
 void TexPack_Quit(void);
