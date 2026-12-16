@@ -522,3 +522,77 @@ Next memory test: capture PSS/RSS after leaving the demanding scene and remainin
 5. GPU timestamp queries remain unavailable. No actual GPU execution-time conclusion can be drawn from present, acquire, submit or replay wall-clock measurements.
 
 **Next required artifact:** one Perfetto/System Trace captured during the demanding scene, using the procedure in [android_mobile_engine_perfetto_guide.md](android_mobile_engine_perfetto_guide.md). It must include scheduler activity and CPU frequency/idle tracks so game, render, present and decoder threads can be classified as running, runnable or blocked. Until that trace and the post-scene memory samples are available, do not change thread count, queue policy, buffer capacities, texture-pool limits or renderer ownership based on these logs alone.
+
+
+## 18. Runtime characterization — build 1350
+
+**Capture:** `diagnostics/session_20261216_094927_1350.txt`  
+**Build:** `0.1.39.6-android.1350`  
+**Device:** Infinix X692, Android 10 / API 29, 5.67 GB RAM  
+**Backend:** SDL GPU / Vulkan, ARM Mali-G52 MC2, driver 20.0.0  
+**Internal resolution:** 512 × 448 (1.00×)  
+**Session:** 09:49:27–09:52:17 (about 2 min 50 s); 5,044 GS frames  
+**GPU timestamps:** unavailable (valid bits 0, period 0 ns).
+
+### 18.1 Frame pacing
+
+The log contains 63 blocks of 60 backend intervals marked `frame-pacing: 3D`:
+
+| Metric | Result |
+|---|---:|
+| Arithmetic mean of block FPS | 27.86 FPS |
+| Median block FPS | 28.5 FPS |
+| 10th–90th percentile block FPS | approximately 22.1–30.0 FPS |
+| Lowest / highest block FPS | 22.1 / 30.7 FPS |
+| Mean block interval | 36.19 ms |
+| Worst block maximum interval | 121.88 ms |
+
+This is a better measured average than the three build-1301 sessions (~21.31 FPS), but it is **not a controlled build-to-build improvement claim**: the log spans startup/menu transitions and a single gameplay capture, and the scene identity is not machine-verifiable. The final gameplay windows vary around the 24–30 FPS range, with occasional long intervals.
+
+### 18.2 Render queue, replay and game-thread waits
+
+Across 84 `mobile-render` windows:
+
+- Queue delay average: **0.050 ms** (maximum window average 0.133 ms).
+- Replay elapsed average across windows: **24.64 ms**; median **26.54 ms**, P90 **36.89 ms**.
+- Maximum replay-window maximum: **136.01 ms**.
+- Game-thread blocking waits: 43 groups; mean of group averages **21.51 ms**, median **20.50 ms**. One 4.11-second maximum is an outlier and should not be treated as normal frame cost.
+
+The queue remains negligible. The work after dequeue and the associated game-thread synchronization remain important. Replay is elapsed wall time and may include driver blocking; it is not pure CPU execution time or GPU time.
+
+### 18.3 Vulkan presentation and draw preparation
+
+Across 84 `bt3-vk-present` samples, `vkQueuePresentKHR` averaged **20.91 ms** (median 24.35 ms; P90 33.03 ms), with a maximum sample of **51.97 ms**. In the later heavy-scene windows, presentation commonly averaged roughly **26–30 ms** per 60-frame sample. Corresponding `bt3-vk` records explicitly state that GPU timestamps are unavailable. The CPU duration of `vkQueuePresentKHR` can include driver/queue pacing or blocking and must not be labelled GPU execution time.
+
+Sampled `draw:` records near the end show draw-list preparation around 9–27 ms, issue-draw time around 8–19 ms, and variable wait-for-previous-present time (including samples above 10 ms). These fields overlap and are not additive. The evidence points to a pipeline where CPU draw preparation and Vulkan presentation/back-pressure both matter; it does not isolate the physical GPU as the sole bottleneck.
+
+### 18.4 Snapshot and texture decode
+
+- Snapshot traversal/copy elapsed average across 84 windows: **1.62 ms**; maximum **2.97 ms**.
+- Snapshot capacity reached **8 MiB**; maximum observed payload **7.61 MiB**; no reallocations in the sampled windows.
+- Three decode workers were configured during gameplay. Most 60-frame windows had zero decode jobs; the largest shown burst was 10 decode jobs. Caller wait remained small in the sampled windows.
+
+These measurements do not justify changing worker count or removing the ownership-safe frozen-list snapshot.
+
+### 18.5 Process memory and PSS
+
+RSS rose from approximately **653 MiB** at the first 120-frame sample to approximately **1,098 MiB** at frame 4,920 and **1,099 MiB** at frame 5,040. The instrumented game heap remained at **27,890 KiB** and low-arena high-water moved only from **672 to 697 KiB**.
+
+Eight PSS samples rose from **117,534 KiB** at frame 600 to **184,893 KiB** at frame 4,800 (increase **67,359 KiB**, about **65.8 MiB**). Reported private clean+dirty rose from **111,832 to 178,944 KiB**. The `anon`, `file` and `shmem` breakdown fields were all zero in every sample; treat those subfields as unavailable/unreliable on this device/kernel, not proof that the categories are absent.
+
+This is a repeatable-in-session resident/attributed-memory increase, not proof of a leak. The stable custom game heap and low arena do not explain it. Resource residency, allocator retention, mappings and graphics-driver allocations still need attribution. The RSS and PSS figures are different accounting measures and must not be compared as if interchangeable.
+
+### 18.6 Thread naming limitation
+
+The build contains the Android thread-name changes, but this session log does **not** record OS scheduler events or print the names `bt3-render`, `bt3-tex-*`, `bt3-present` or `bt3-lag-wait`. Therefore it cannot provide per-thread CPU running/runnable/blocked time or context-switch attribution. Those names are intended to make the threads identifiable in a Perfetto/System Trace; they are not themselves a replacement for that trace.
+
+### 18.7 Conclusions and next gate
+
+1. Render queue delay remains negligible; render replay and game-thread waits remain substantial.
+2. Vulkan present elapsed time is also substantial in heavy-scene windows, but it is CPU-side driver/pacing time, not GPU execution time.
+3. Snapshot copying and texture decode workers are not supported as the dominant sustained costs in this capture.
+4. RSS/PSS increase merits attribution, but no leak has been established.
+5. The 27.86 FPS arithmetic mean is descriptive of this single session, not a controlled comparison against build 1301.
+6. Do not change worker count, synchronization, snapshot ownership, resource-pool limits or presentation policy from this log alone.
+
+**Next evidence:** obtain a scheduler trace covering the heavy scene so the named render/present/decode threads can be measured for running, runnable and blocked time, and repeat the memory observation after leaving the scene and returning to it. Until then, retain the current thread and resource policies.
