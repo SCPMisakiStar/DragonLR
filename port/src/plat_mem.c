@@ -708,7 +708,7 @@ void Port_MobileMemoryLog(unsigned frame) {
         }
         fclose(f);
     }
-    fprintf(stderr, "mobile-memory: frame %u; RSS %lu KB HWM %lu KB virtual %lu KB data %lu KB; game heap used %u/%u KB; low-arena high-water %zu/%u KB\\n",
+    fprintf(stderr, "mobile-memory: frame %u; RSS %lu KB HWM %lu KB virtual %lu KB data %lu KB; game heap used %u/%u KB; low-arena high-water %zu/%u KB\n",
             frame, vmRss, vmHwm, vmSize, vmData,
             (unsigned)((sHeapNext - HEAP_FIRST) / 1024u), (unsigned)((sHeapEnd - HEAP_FIRST) / 1024u),
             lowUsed / 1024u, (unsigned)(LOW_ARENA_SIZE / 1024u));
@@ -732,7 +732,7 @@ void Port_MobileMemoryLog(unsigned frame) {
             }
             fclose(rollup);
         }
-        fprintf(stderr, "mobile-memory-pss: frame %u; available %d; PSS %lu KB anon %lu file %lu shmem %lu; private %lu KB shared %lu KB; swap-pss %lu KB\\n",
+        fprintf(stderr, "mobile-memory-pss: frame %u; available %d; PSS %lu KB anon %lu file %lu shmem %lu; private %lu KB shared %lu KB; swap-pss %lu KB\n",
                 frame, available, pss, pssAnon, pssFile, pssShmem,
                 privateClean + privateDirty, sharedClean + sharedDirty, swapPss);
     }
