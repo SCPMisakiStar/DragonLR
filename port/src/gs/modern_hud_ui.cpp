@@ -531,13 +531,11 @@ static void draw_transform_selector(ImDrawList *dl, const FpState &state, float 
             ImVec2(cx, cy + spread), ImVec2(cx - spread, cy)
         };
 
-        // The solid-blue centre sits behind the four transformation tokens.
-        // Its dark outer rim and bright inner line match the tokens' circular frames.
+        // Solid-blue centre with the same breathing blue edge glow as the transformation tokens.
         const ImVec2 centerCircle(cx, cy);
         const float centerRadius = 36.0f * u;
+        blue_circle_edge_glow(dl, centerCircle, centerRadius + 1.5f * u, ImGui::GetTime(), u);
         dl->AddCircleFilled(centerCircle, centerRadius, IM_COL32(18, 105, 220, 255), 64);
-        dl->AddCircle(centerCircle, centerRadius + 1.5f * u, IM_COL32(8, 24, 48, 255), 64, 6.0f * u);
-        dl->AddCircle(centerCircle, centerRadius + 1.0f * u, IM_COL32(65, 175, 255, 255), 64, 3.5f * u);
 
         for (int slot = 0; slot < 4; slot++) {
             const FpTransform *form = side.selectorMode ? &side.fusions[slot] : &side.transforms[slot];
