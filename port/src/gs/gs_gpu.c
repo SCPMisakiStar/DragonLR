@@ -248,18 +248,30 @@ static int geom_gpu_buffers_ensure(uint32_t verts, uint32_t vuVerts, uint32_t vu
 
 static void geom_gpu_buffers_trim(void) {
     int i;
-    (void)geom_gpu_buffer_ensure(&sVbuf, &sVbufCapacity, 0,
-        GS_GEOM_VERT_MIN * (Uint32)sizeof(Vtx), MAX_VERTS * (Uint32)sizeof(Vtx), SDL_GPU_BUFFERUSAGE_VERTEX, 1);
-    (void)geom_gpu_buffer_ensure(&sVuVbuf, &sVuVbufCapacity, 0,
-        GS_GEOM_VU_VERT_MIN * 48u, MAX_VU_VERTS * 48u, SDL_GPU_BUFFERUSAGE_VERTEX, 1);
-    (void)geom_gpu_buffer_ensure(&sVuIbuf, &sVuIbufCapacity, 0,
-        GS_GEOM_VU_IDX_MIN * (Uint32)sizeof(uint32_t), MAX_VU_IDX * (Uint32)sizeof(uint32_t), SDL_GPU_BUFFERUSAGE_INDEX, 1);
-    if (sVuStorageOn) {
-        for (i = 0; i < 3; i++) {
-            (void)geom_gpu_buffer_ensure(&sVuUniformBuf[i], &sVuUniformCapacity[i], 0,
-                GS_GEOM_UNIFORM_MIN * (Uint32)sizeof(Vu0Uniform),
-                MAX_VU_UNIFORMS * (Uint32)sizeof(Vu0Uniform), SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ, 1);
+    /* Called only after present_flush() and GPU idle. Drop the buffers instead of
+       allocating minimum-size replacements while the system is under memory pressure.
+       geom_gpu_buffers_ensure() recreates only the streams needed by the next frame. */
+    if (sVbuf != NULL) {
+        SDL_ReleaseGPUBuffer(sDev, sVbuf);
+        sVbuf = NULL;
+    }
+    sVbufCapacity = 0;
+    if (sVuVbuf != NULL) {
+        SDL_ReleaseGPUBuffer(sDev, sVuVbuf);
+        sVuVbuf = NULL;
+    }
+    sVuVbufCapacity = 0;
+    if (sVuIbuf != NULL) {
+        SDL_ReleaseGPUBuffer(sDev, sVuIbuf);
+        sVuIbuf = NULL;
+    }
+    sVuIbufCapacity = 0;
+    for (i = 0; i < 3; i++) {
+        if (sVuUniformBuf[i] != NULL) {
+            SDL_ReleaseGPUBuffer(sDev, sVuUniformBuf[i]);
+            sVuUniformBuf[i] = NULL;
         }
+        sVuUniformCapacity[i] = 0;
     }
 }
 
