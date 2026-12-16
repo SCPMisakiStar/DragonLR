@@ -1497,6 +1497,8 @@ void Gs_RenderIdle(void) {
     }
 }
 
+static void render_post(int job, uint32_t tadr, int tte);
+
 /* Android memory-pressure path. Wait for the renderer and exclude the game thread
    while the frozen DMA-list buffer is resized. */
 void Gs_AndroidTrimTransientMemory(void) {
