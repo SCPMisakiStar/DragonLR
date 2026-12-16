@@ -1,6 +1,7 @@
 /* The manifest of stages added from outside the disc (see plat_stages.h). Runs before the game's menus: the ids,
    the display names and the file aliases the game and the file layer use all come from here. */
 #include <stdio.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include "plat_stages.h"
