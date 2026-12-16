@@ -1669,7 +1669,6 @@ static int gs_on(void) {
                 render_post(1, 0, 0);
                 render_wait();
                 sGpu = sInitResult;
-                atexit(gs_shutdown);
                 if (sGpu && GsGpu_BackendIsGl()) {
                     fprintf(stderr, "bt3: render thread: the Vulkan renderer did not start; OpenGL on the thread (the game's own reads of the picture are left out)\n");
                 }
