@@ -109,30 +109,91 @@ typedef struct Pipe {
     SDL_GPUGraphicsPipeline *p;
     int noAux; /* 1 + the index of the same pipeline without the alpha byte (key bit 26), 0 = not looked up yet */
 } Pipe;
-static Pipe sPipes[1024];
+#define PIPE_CACHE_CAPACITY 1024
+/* Leave one quarter of the runtime cache available for combinations first seen this run.
+   The persisted set is a rolling window, so frequently used recent pipelines remain warm. */
+#define PIPE_PRELOAD_LIMIT 768
+static Pipe sPipes[PIPE_CACHE_CAPACITY];
 static int sPipeCount;
 /* Pipeline keys are looked up for every recorded draw. Keep a 2x open-addressed index so
    the hot path does not scan the whole pipeline array on every draw. */
 #define PIPE_HASH_SIZE 2048u
 static uint16_t sPipeHash[PIPE_HASH_SIZE]; /* pipeline index + 1; zero means empty */
-static uint32_t sPipeKeysPending[1024];
+static uint32_t sPipeKeysPending[PIPE_CACHE_CAPACITY];
 static int sPipeKeysPendingCount;
 static const char *pipeline_file(void);
 uint64_t gPipeCacheHits, gPipeCacheMisses;
 uint64_t gPipeLinearChecks, gPipeBackendHits, gPipeBackendMisses;
 
-/* Persist newly discovered keys in one append operation per frame, not one open/close per pipeline. */
-static void pipelines_save_pending(void) {
-    FILE *f;
+/* Keep only the most recently used distinct keys. Moving duplicates to the end makes
+   the bounded file a rolling history rather than permanently favoring old entries. */
+static void pipeline_key_remember(uint32_t *keys, int *count, int limit, uint32_t key) {
     int i;
-    if (sPipeKeysPendingCount == 0) { return; }
-    f = fopen(pipeline_file(), "a");
-    if (f == NULL) { return; }
-    for (i = 0; i < sPipeKeysPendingCount; i++) {
-        fprintf(f, "%08x\n", sPipeKeysPending[i]);
+    for (i = 0; i < *count; i++) {
+        if (keys[i] == key) {
+            if (i + 1 < *count) {
+                memmove(&keys[i], &keys[i + 1], (size_t)(*count - i - 1) * sizeof(*keys));
+            }
+            (*count)--;
+            break;
+        }
     }
-    fclose(f);
-    sPipeKeysPendingCount = 0;
+    if (*count == limit) {
+        memmove(keys, keys + 1, (size_t)(limit - 1) * sizeof(*keys));
+        (*count)--;
+    }
+    keys[(*count)++] = key;
+}
+
+/* Replace the cache file atomically; on failure the previous file remains intact. */
+static int pipelines_write_keys(const uint32_t *keys, int count) {
+    const char *path = pipeline_file();
+    size_t n = strlen(path);
+    char *tmp;
+    FILE *f;
+    int i, ok = 1;
+    if (n > SIZE_MAX - 5) return 0;
+    tmp = malloc(n + 5);
+    if (tmp == NULL) return 0;
+    snprintf(tmp, n + 5, "%s.tmp", path);
+    f = fopen(tmp, "w");
+    if (f == NULL) {
+        free(tmp);
+        return 0;
+    }
+    for (i = 0; i < count; i++) {
+        if (fprintf(f, "%08x\\n", keys[i]) < 0) { ok = 0; break; }
+    }
+    if (fclose(f) != 0) ok = 0;
+    if (ok && rename(tmp, path) == 0) {
+        free(tmp);
+        return 1;
+    }
+    remove(tmp);
+    free(tmp);
+    return 0;
+}
+
+/* Persist newly discovered keys as a bounded, deduplicated rolling set. */
+static void pipelines_save_pending(void) {
+    uint32_t keys[PIPE_PRELOAD_LIMIT];
+    FILE *f;
+    unsigned key;
+    int count = 0, i;
+    if (sPipeKeysPendingCount == 0) return;
+    f = fopen(pipeline_file(), "r");
+    if (f != NULL) {
+        while (fscanf(f, "%x", &key) == 1) {
+            if ((key & ~0x7FF7FFFu) == 0) {
+                pipeline_key_remember(keys, &count, PIPE_PRELOAD_LIMIT, key);
+            }
+        }
+        fclose(f);
+    }
+    for (i = 0; i < sPipeKeysPendingCount; i++) {
+        pipeline_key_remember(keys, &count, PIPE_PRELOAD_LIMIT, sPipeKeysPending[i]);
+    }
+    if (pipelines_write_keys(keys, count)) sPipeKeysPendingCount = 0;
 }
 
 /* textures created this frame, to upload in the copy pass */
@@ -1256,7 +1317,7 @@ static int pipeline_create(uint32_t key, int remember) {
     SDL_GPUVertexAttribute at[4];
     uint64_t t0;
 
-    if (sPipeCount == 1024) {
+    if (sPipeCount == PIPE_CACHE_CAPACITY) {
         return 0;
     }
     SDL_zero(ci);
@@ -1385,7 +1446,7 @@ static int pipeline_create(uint32_t key, int remember) {
         sPipeStandIn = sPipes[sPipeCount].p;
     }
     if (remember) { /* first seen in this run: queued for one batched append at frame end */
-        if (sPipeKeysPendingCount < (int)(sizeof(sPipeKeysPending) / sizeof(sPipeKeysPending[0]))) {
+        if (sPipeKeysPendingCount < PIPE_CACHE_CAPACITY) {
             sPipeKeysPending[sPipeKeysPendingCount++] = key;
         }
         gGpuNewPipes++;
@@ -1397,27 +1458,32 @@ static int pipeline_create(uint32_t key, int remember) {
     }
 }
 
-/* Creates every pipeline an earlier run used. */
+/* Preload only the recent rolling window, preserving room for new runtime states. */
 static void pipelines_preload(void) {
+    uint32_t keys[PIPE_PRELOAD_LIMIT];
     FILE *f = fopen(pipeline_file(), "r");
     unsigned key;
-    int i, n = 0;
+    int i, n = 0, count = 0, records = 0;
     uint64_t t0 = gpu_now();
 
-    if (f == NULL) {
-        return;
-    }
+    if (f == NULL) return;
     while (fscanf(f, "%x", &key) == 1) {
-        if (!sShadowStencil) { key &= ~(1u << 24); }
-        for (i = 0; i < sPipeCount && sPipes[i].key != key; i++) {
-        }
-        if (i == sPipeCount && (key & ~0x7FF7FFFu) == 0) {
-            pipeline_create(key, 0);
-            n++;
+        records++;
+        if ((key & ~0x7FF7FFFu) == 0) {
+            if (!sShadowStencil) key &= ~(1u << 24);
+            pipeline_key_remember(keys, &count, PIPE_PRELOAD_LIMIT, key);
         }
     }
     fclose(f);
-    fprintf(stderr, "bt3: %d pipelines of earlier runs created in %.0f ms (%s)\n", n, (double)(gpu_now() - t0) / 1e6, pipeline_file());
+    /* Compact oversized/duplicated legacy files once; a failed rewrite is harmless. */
+    if (records != count) pipelines_write_keys(keys, count);
+    for (i = 0; i < count; i++) {
+        if (sPipeCount == PIPE_PRELOAD_LIMIT) break;
+        pipeline_create(keys[i], 0);
+        n++;
+    }
+    fprintf(stderr, "bt3: %d recent pipelines of earlier runs created in %.0f ms (%s)\\n",
+            n, (double)(gpu_now() - t0) / 1e6, pipeline_file());
 }
 
 /* The pipeline of a key gs_draw.c derived from GS state: cached here, created on first sight. */
