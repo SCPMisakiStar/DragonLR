@@ -683,6 +683,40 @@ void Port_HeapRegion(uint8_t **base, uint32_t *size) {
     *size = HEAP_END - HEAP_BASE;
 }
 
+/* Opt-in Android memory snapshot for BT3_MOBILE_PROFILE. RSS is resident process memory; VmHWM is its
+   observed high-water mark. The low arena number is an allocation high-water mark, not live bytes. */
+void Port_MobileMemoryLog(unsigned frame) {
+#if defined(BT3_ANDROID)
+    FILE *f = fopen("/proc/self/status", "r");
+    char line[256];
+    unsigned long vmRss = 0, vmHwm = 0, vmSize = 0, vmData = 0;
+    size_t lowUsed = 0;
+#if PORT_LOW_REGION
+    while (__sync_lock_test_and_set(&sLowLock, 1)) {
+    }
+    if (sLowArena != NULL) {
+        lowUsed = (size_t)(sLowNext - sLowArena);
+    }
+    __sync_lock_release(&sLowLock);
+#endif
+    if (f != NULL) {
+        while (fgets(line, sizeof(line), f) != NULL) {
+            if (strncmp(line, "VmRSS:", 6) == 0) { sscanf(line + 6, "%lu", &vmRss); }
+            else if (strncmp(line, "VmHWM:", 6) == 0) { sscanf(line + 6, "%lu", &vmHwm); }
+            else if (strncmp(line, "VmSize:", 7) == 0) { sscanf(line + 7, "%lu", &vmSize); }
+            else if (strncmp(line, "VmData:", 7) == 0) { sscanf(line + 7, "%lu", &vmData); }
+        }
+        fclose(f);
+    }
+    fprintf(stderr, "mobile-memory: frame %u; RSS %lu KB HWM %lu KB virtual %lu KB data %lu KB; game heap used %u/%u KB; low-arena high-water %zu/%u KB\\n",
+            frame, vmRss, vmHwm, vmSize, vmData,
+            (unsigned)((sHeapNext - HEAP_FIRST) / 1024u), (unsigned)((sHeapEnd - HEAP_FIRST) / 1024u),
+            lowUsed / 1024u, (unsigned)(LOW_ARENA_SIZE / 1024u));
+#else
+    (void)frame;
+#endif
+}
+
 #if PORT_LOW_REGION
 static void low_region_take(void);
 #endif
