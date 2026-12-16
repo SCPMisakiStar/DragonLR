@@ -1255,7 +1255,7 @@ static void walk_chain(uint32_t tadr, int tte, void (*block)(const uint32_t *tag
 static void freeze_block(const uint32_t *tag, const uint32_t *data, uint32_t qwc, int tte);
 static size_t sFrozenUsed; /* (the copy of a frame's list for the render thread: freeze_block) */
 static uint64_t sJobPostedNs;
-static uint64_t sMobileIdleWaitNs, sMobileQueueNs, sMobileReplayNs;
+static uint64_t sMobileQueueNs, sMobileReplayNs;
 static uint64_t sMobileQueueMaxNs, sMobileReplayMaxNs;
 static unsigned sMobileIdleTimeouts, sMobileRenderJobs;
 static uint64_t sMobileGameWaitNs, sMobileGameWaitMaxNs;
@@ -1266,7 +1266,11 @@ static int mobile_profile_on(void) {
     static int on = -1;
     if (on < 0) {
         const char *e = getenv("BT3_MOBILE_PROFILE");
+#ifdef BT3_ANDROID
+        on = e == NULL || atoi(e) != 0;
+#else
         on = e != NULL && atoi(e) != 0;
+#endif
     }
     return on;
 }
@@ -1345,11 +1349,7 @@ static void *render_thread(void *arg) {
                 until.tv_sec++;
             }
             {
-                uint64_t waitStart = mobile_profile_on() ? now_ns() : 0;
                 int waitResult = pthread_cond_timedwait(&sWake, &sLock, &until);
-                if (waitStart != 0) {
-                    sMobileIdleWaitNs += now_ns() - waitStart;
-                }
                 if (waitResult != 0 && sJob == 0 && !sStopping && sGpu) {
                     if (mobile_profile_on()) {
                         sMobileIdleTimeouts++;
@@ -1388,10 +1388,10 @@ static void *render_thread(void *arg) {
                     fprintf(stderr, "mobile-render: frame %u; 60 lists; queue avg %.3f ms max %.3f; replay elapsed avg %.3f ms max %.3f; idle timeouts %u; idle wait total %.1f ms\n",
                             sFrame, (double)sMobileQueueNs / 60e6, (double)sMobileQueueMaxNs / 1e6,
                             (double)sMobileReplayNs / 60e6, (double)sMobileReplayMaxNs / 1e6,
-                            sMobileIdleTimeouts, (double)sMobileIdleWaitNs / 1e6);
+                            sMobileIdleTimeouts);
                     sMobileRenderJobs = sMobileIdleTimeouts = 0;
                     sMobileQueueNs = sMobileReplayNs = sMobileQueueMaxNs = sMobileReplayMaxNs = 0;
-                    sMobileIdleWaitNs = 0;
+                    
                 }
             }
             pthread_mutex_lock(&sLock);
