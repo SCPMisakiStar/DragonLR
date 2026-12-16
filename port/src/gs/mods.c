@@ -553,6 +553,8 @@ static int l_input_clear(lua_State *L) {
     return 0;
 }
 
+static int sSplitLeftSide; /* which fighter's view belongs on the left: 0 or 1 */
+
 static int l_split_screen(lua_State *L) {
     int enabled;
     if (lua_type(L, 1) != LUA_TBOOLEAN) {
@@ -560,11 +562,19 @@ static int l_split_screen(lua_State *L) {
     }
     enabled = lua_toboolean(L, 1);
     if (enabled && (Port_NetSession() || Port_NetActive())) enabled = 0;
+    if (!lua_isnoneornil(L, 2)) {
+        lua_Integer side = luaL_checkinteger(L, 2);
+        if (side != 1 && side != 2) {
+            return luaL_error(L, "bt3.split_screen left side must be 1 or 2");
+        }
+        sSplitLeftSide = (int)side - 1;
+    }
     sSplitRequest = enabled;
     return 0;
 }
 
 int Mods_SplitScreenRequest(void) { return sSplitRequest; }
+int Mods_SplitScreenLeftSide(void) { return sSplitLeftSide; }
 
 static int l_setting(lua_State *L) {
     const char *id = luaL_checkstring(L, 1);
