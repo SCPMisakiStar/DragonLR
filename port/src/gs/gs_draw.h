@@ -109,18 +109,18 @@ typedef struct GsDraw {
 
 /* The frame being recorded. A back end's frameEnd reads these, uploads the vertices, replays the list and
    clears the counters for the next frame. */
-extern GsDraw *gsDraws;
+extern GsDraw *gsDraws;        /* grows on demand up to MAX_DRAWS */
 extern uint32_t gsDrawCount;
-extern Vtx *gsVerts;            /* MAX_VERTS of them, malloc'd in GsGpu_Init */
+extern Vtx *gsVerts;            /* grows on demand up to MAX_VERTS */
 extern uint32_t gsVertCount;
-extern float *gsVuVerts;        /* 12 floats per vertex, as the vertex programs get them */
+extern float *gsVuVerts;        /* 12 floats per vertex; grows on demand up to MAX_VU_VERTS */
 extern uint32_t gsVuVertCount;
 /* The triangles of the vertex programs' draws: three indices into gsVuVerts each. A draw's `first` and `count`
    are a range of these. (A strip's vertices are stored once; as a list of whole triangles they were stored three
    times, 11 MB a frame in a two-player fight, built here and copied to the graphics card.) */
-extern uint32_t *gsVuIdx;
+extern uint32_t *gsVuIdx;       /* grows on demand up to MAX_VU_IDX */
 extern uint32_t gsVuIdxCount;
-extern Vu0Uniform *gsVuUni;
+extern Vu0Uniform *gsVuUni;     /* grows on demand up to MAX_VU_UNIFORMS */
 extern uint32_t gsVuUniCount;
 extern GsTarget gsTargets[MAX_TARGETS];
 extern int gsTargetCount;
