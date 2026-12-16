@@ -183,6 +183,11 @@ void BtlLoad_BeginStageSwap(void) {
 /* Brings them back up on the new stage. */
 void BtlLoad_EndStageSwap(void) {
     StgModel_InitStage();
+#ifdef PORT
+    /* Activate the new stage's embedded texture scope only after its model has replaced the previous stage. */
+    extern void TexPack_SetStage(int stage_id);
+    TexPack_SetStage(Battle_GetStage());
+#endif
     BtlChars_OnStageLoaded();
     StgNav_Rebind();
     EftStage_Recreate();
@@ -1912,10 +1917,6 @@ s32 Battle_GetStage(void) {
 /* Sets the current stage. */
 void Battle_SetStage(s32 stage) {
     SETUP()->rule.curStage = stage;
-#ifdef PORT
-    extern void TexPack_SetStage(int stage_id);
-    TexPack_SetStage(stage);
-#endif
 }
 
 /* 1 when the current stage is not the starting one. */
@@ -1928,10 +1929,6 @@ void Battle_ResetStage(void) {
     BattleRule *rule = &SETUP()->rule;
 
     rule->curStage = SETUP()->rule.stage;
-#ifdef PORT
-    extern void TexPack_SetStage(int stage_id);
-    TexPack_SetStage(rule->curStage);
-#endif
 }
 
 /* Returns rule word 0x10 (setup + 0x18). */
