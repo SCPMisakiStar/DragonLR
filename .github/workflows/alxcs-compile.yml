@@ -1,4 +1,4 @@
-# Branch-local verification workflow; does not publish releases or touch main.
+# Branch-local verification workflow; builds a signed release APK and never touches main.
 name: Alxcs compile check
 
 on:
@@ -13,6 +13,9 @@ concurrency:
   group: alxcs-compile-check
   cancel-in-progress: true
 
+env:
+  PRIVATE_REPO: SCPMisakiStar/DragonLR-private
+
 jobs:
   compile:
     if: github.repository == 'SCPMisakiStar/DragonLR'
@@ -25,7 +28,7 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q llvm-20 llvm-20-dev clang-20 lld-20 glslang-tools ninja-build
-          python3 -m pip install --break-system-packages libclang
+          python3 -m pip install --break-system-packages libclang pillow
 
       - name: Character package native tests
         run: |
@@ -77,13 +80,25 @@ jobs:
       - name: Native libraries
         run: bash port/android/build.sh
 
-      - name: Android debug APK
-        run: gradle -p port/android assembleDebug --no-daemon --max-workers=2
+      - name: Signing key
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.PRIVATE_REPO }}
+          token: ${{ secrets.PRIVATE_REPO_TOKEN }}
+          path: private
+          persist-credentials: false
 
-      - name: Upload debug APK
+      - name: Android release APK
+        shell: bash
+        run: |
+          export BT3_KEYSTORE="$GITHUB_WORKSPACE/private/bt3/signing.keystore"
+          export BT3_KEYSTORE_PASSWORD="$(cat private/bt3/signing.password)"
+          gradle -p port/android assembleRelease --no-daemon --max-workers=2
+
+      - name: Upload release APK
         uses: actions/upload-artifact@v4
         with:
-          name: dragonlr-alxcs-debug
-          path: port/android/app/build/outputs/apk/debug/app-debug.apk
+          name: dragonlr-alxcs-release
+          path: port/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 7
