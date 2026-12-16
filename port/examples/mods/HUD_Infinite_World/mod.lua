@@ -890,9 +890,12 @@ local ACC = {
     -- Se mantiene bajo el borde del marco, pero reduce notablemente la altura del panel.
     -- La bandeja verde queda reservada a los retratos/vida de los miembros.
     -- El medidor de Tag se separa y sube a la franja roja, junto a las barras de ki.
-    x0 = 13, x1 = 134, x1b = 131, top = 62, yl = 85, yr = 81,
-    cx = 88, cy = 67, cs = 7, gap = 1.6,
-    mx0 = 139, mx1 = 214, my0 = 45, my1 = 62, lean = 1.8,
+    -- Bandeja verde: ocupa el rectángulo completo marcado (238..575 x 164..229).
+    x0 = 238, x1 = 575, x1b = 570, top = 164, yl = 229, yr = 223,
+    -- Cinco retratos distribuidos a lo ancho de la bandeja, con sus barras de vida debajo.
+    cx = 267, cy = 177, cs = 38, gap = 18,
+    -- El medidor Tag conserva exactamente su tamaño y proporciones; solo cambia de posición.
+    mx0 = 656, mx1 = 731, my0 = 133, my1 = 150, lean = 1.8,
 }
 local RELAY = { -- barra de relevo (cian) y su "listo"
     top = { 132, 236, 255 }, bot = { 38, 138, 255 }, fullTop = { 255, 250, 205 }, fullBot = { 255, 205, 60 },
@@ -1099,9 +1102,9 @@ local function draw_team_tray(hud, V, side, right, f, now, exploding)
     tray_path(hud, v, { A.x1, A.top, A.x1b, A.yr, A.x0, A.yl, A.x0, 70 }, rgba(24, 40, 50, 0.9), 1.0)
     tray_path(hud, v, { A.x1 - 1.2, 64, A.x1b - 1.2, A.yr - 1.4 }, rgba(190, 206, 220, 0.28), 0.6) -- canto iluminado
     if not exploding then tray_shadow(hud, V) end
-    tray_rivet(hud, v, 78, 65)
-    tray_rivet(hud, v, 78, 80)
-    tray_rivet(hud, v, 17, 80)
+    tray_rivet(hud, v, 558, 169)
+    tray_rivet(hud, v, 558, 222)
+    tray_rivet(hud, v, 250, 222)
     draw_relay(hud, v, right, f, now)
     draw_members(hud, v, side, right, f, now)
 end
@@ -1566,7 +1569,7 @@ end
 
 return {
     name = "Hud Infinite World",
-    version = "3.0.1",
+    version = "3.0.2",
     author = "Dragon LR",
     description = "El HUD de Dragon Ball Z: Infinite World: placas de acero hasta el borde de la pantalla, retrato, barra de vida verde, "
         .. "10 celdas de ki: cinco amarillas normales y cinco azules pequeñas que se cargan de abajo arriba, barras de vida verdes con la penúltima amarilla y la última roja (explotan al vaciarse), barra de blast en la curva bajo el retrato y el emblema central con el infinito (o el tiempo).",
