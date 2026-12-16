@@ -309,7 +309,7 @@ typedef struct MlCtx {
     MlBuf file[ML_FILES];
     struct { int file, outer; MlBuf data; } screen[32];
     int nScreens;
-    int32_t *gs;       /* for each byte of GS memory: the byte of the upload that lands there, or -1 */
+    int32_t *gs;       /* for each GS word: the first byte of its upload, or -1 */
     uint32_t gsW, gsH, gsBw; /* the upload `gs` was made for (0: none) */
     MlGroup *groups;
     int nGroups;
@@ -565,14 +565,14 @@ static int ml_texture_palette(MlCtx *c, MlBuf d, uint32_t index, uint32_t palett
     dbw = blt & 63;
     tbw = (uint32_t)((tex0 >> 14) & 63);
     if (c->gs == NULL) {
-        c->gs = ml_alloc(c, ML_GS_BYTES * sizeof(*c->gs));
+        c->gs = ml_alloc(c, (ML_GS_BYTES / 4) * sizeof(*c->gs));
         if (c->gs == NULL) {
             return -1;
         }
     }
     if (c->gsW != uw || c->gsH != uh || c->gsBw != dbw || c->gsW == 0) { /* the upload: 32-bit pixels, buffer `dbw` wide */
         c->gsW = 0;
-        for (i = 0; i < ML_GS_BYTES; i++) {
+        for (i = 0; i < ML_GS_BYTES / 4; i++) {
             c->gs[i] = -1;
         }
         for (y = 0; y < uh; y++) {
@@ -582,10 +582,7 @@ static int ml_texture_palette(MlCtx *c, MlBuf d, uint32_t index, uint32_t palett
                 if (a >= ML_GS_BYTES / 4) {
                     return ml_fail(c, "a texture in a menu archive is uploaded outside the memory menus use") - 1;
                 }
-                c->gs[a * 4] = at;
-                c->gs[a * 4 + 1] = at + 1;
-                c->gs[a * 4 + 2] = at + 2;
-                c->gs[a * 4 + 3] = at + 3;
+                c->gs[a] = at;
             }
         }
         c->gsW = uw;
@@ -625,11 +622,11 @@ static int ml_texture_palette(MlCtx *c, MlBuf d, uint32_t index, uint32_t palett
             if (address >= ML_GS_BYTES) {
                 return ml_fail(c, "a texture in a menu archive is read from outside the memory menus use") - 1;
             }
-            source = c->gs[address];
+            source = c->gs[address >> 2];
             if (source < 0) {
                 return 0; /* its size is outside what was uploaded */
             }
-            at = pixels + (uint32_t)source;
+            at = pixels + (uint32_t)source + (address & 3);
             if (at >= d.n) {
                 return ml_fail(c, "a texture's pixels in a menu archive lie outside its file") - 1;
             }
