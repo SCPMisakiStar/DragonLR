@@ -294,9 +294,8 @@ bool ModernHud_Active(void) {
     if (!PortPanels_Read(&sSt)) {
         return false;
     }
-    if (!sSt.battle || !sSt.gauges || sSt.mode == 7) {
-        // The sequence can retain its fighters during intro, restart/loading and results.
-        // Only the actual fight may draw the native overlay or keep its animation state.
+    if (!sSt.battle || sSt.mode == 7) {
+        // Mode 7 is caption-only in the original HUD. Never carry combat UI into that scene.
         sHud.wasOn = false;
         sHud.haveLast = false;
         return false;
@@ -657,12 +656,10 @@ void ModernHud_Draw(void) {
     load();
     const int hudVisibility = Hud_GetModernVisibility();
     if (!Port_GameplayModern() || hudVisibility == 0 || gUiPresentW <= 0 || gUiPresentH <= 0 ||
-        !PortPanels_Read(&sSt) || !sSt.battle || !sSt.gauges || sSt.mode == 7) {
-        sFullSince[0] = sFullSince[1] = -1.0;
+        !PortPanels_Read(&sSt) || !sSt.battle || sSt.mode == 7) {
         return;
     }
     // Use only the current fight snapshot. The original HUD does not retain combat elements in mode 7
-    // or after the battle state has ended.
     const FpState *drawState = &sSt;
     art_load();
     ImSink s;
