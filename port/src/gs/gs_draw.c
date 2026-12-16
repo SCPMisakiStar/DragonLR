@@ -6897,6 +6897,12 @@ static void gs_frame_stores_trim(void) {
     sGsVuUniStore = gsVuUni;
     gsDraws = (GsDraw *)gs_store_shrink(gsDraws, &sGsDrawsCapacity, gsDrawCount,
                                         GS_DRAWS_INITIAL, sizeof(GsDraw));
+    /* Keep the previous vertex snapshot for the next tick, but release excess
+       capacity. The blend buffer is scratch and is rebuilt before use. */
+    sInterpPrevVerts = (Vtx *)interp_buffer_shrink(
+        sInterpPrevVerts, &sInterpPrevVertsCapacity, sInterpPrevVertCount, sizeof(Vtx));
+    sInterpBlendVerts = (Vtx *)interp_buffer_shrink(
+        sInterpBlendVerts, &sInterpBlendVertsCapacity, 1u, sizeof(Vtx));
     /* Preserve the previous snapshot; the work buffer is rebuilt next tick. */
     sInterpPrevPrims = (InterpPrim *)interp_buffer_shrink(sInterpPrevPrims, &sInterpPrevPrimCapacity, sInterpPrevPrimCount, sizeof(InterpPrim));
     sInterpPrims = (InterpPrim *)interp_buffer_shrink(sInterpPrims, &sInterpPrimCapacity, 1u, sizeof(InterpPrim));
