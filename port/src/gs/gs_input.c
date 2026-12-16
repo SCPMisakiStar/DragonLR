@@ -21,6 +21,7 @@
 #include "gs_internal.h"
 #include "ui.h"
 #include "gs_input_stick.h"
+#include "gs_input_physical.h"
 
 int gPortOverlayOpen, gPortInputCapture, gPortChatTyping;
 extern int Port_Setting(const char *name, int def); /* plat_settings.c */
@@ -683,29 +684,33 @@ void Port_ClashLog(int player, const char *what, int fromInput, int total, int f
  * between the zone's edge and full tilt, in every direction. It is done to the pad's bytes, before they reach the
  * game or the other player of an online match (as the Square option above).
  */
-/* For the settings window: the sticks and triggers of a player's controller now, and what the game would get. */
-void PortInput_StickView(int player, PortStickView *out) {
+/* For the settings window: the sticks and triggers of a player's controller now, avoid PortInput_StickView(int player, PortStickView *out) {
     static const SDL_GamepadAxis axes[2][2] = {{SDL_GAMEPAD_AXIS_LEFTX, SDL_GAMEPAD_AXIS_LEFTY}, {SDL_GAMEPAD_AXIS_RIGHTX, SDL_GAMEPAD_AXIS_RIGHTY}};
     SDL_Gamepad *g;
+    PortPhysicalState physical;
     int s, i;
 
     pthread_once(&sLoadOnce, load);
     memset(out, 0, sizeof(*out));
     g = pad_of(player);
-    out->connected = g != NULL;
-    out->canVibrate = g != NULL && SDL_GetBooleanProperty(SDL_GetGamepadProperties(g), SDL_PROP_GAMEPAD_CAP_RUMBLE_BOOLEAN, false);
+    PortPhysical_ReadGamepad(g, &physical);
+    out->connected = physical.connected;
+    out->canVibrate = physical.canVibrate;
     for (s = 0; s < 2; s++) {
         int v[2] = {0, 0};
-        for (i = 0; i < 2 && g != NULL; i++) {
-            v[i] = SDL_GetGamepadAxis(g, axes[s][i]);
+        for (i = 0; i < 2 && physical.connected; i++) {
+            v[i] = physical.axes[axes[s][i]];
             out->raw[s][i] = v[i] < -32767 ? -1.0f : (float)v[i] / 32767.0f;
         }
         PortInput_StickBytes(sDeadzone[player][s], v[0], v[1], &out->bytes[s][0], &out->bytes[s][1]);
         PortInput_GameStick(out->bytes[s], out->game[s], &out->dir[s]);
-        if (g != NULL) {
-            int t = SDL_GetGamepadAxis(g, s == 0 ? SDL_GAMEPAD_AXIS_LEFT_TRIGGER : SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
+        if (physical.connected) {
+            int t = physical.axes[s == 0 ? SDL_GAMEPAD_AXIS_LEFT_TRIGGER : SDL_GAMEPAD_AXIS_RIGHT_TRIGGER];
             out->trigger[s] = (float)t / 32767.0f;
             out->triggerHeld[s] = t > PORT_TRIGGER_AT;
+        }
+    }
+}T_TRIGGER_AT;
         }
     }
 }
@@ -945,6 +950,7 @@ int Port_PadRead(int socket, unsigned char *data) {
     unsigned btn = 0;
     unsigned char rx = 0x80, ry = 0x80, lx = 0x80, ly = 0x80;
     SDL_Gamepad *g;
+    PortPhysicalState physical;
     int a;
 
     if (!GsGpu_Enabled() || socket < 0 || socket > 1) {
@@ -972,17 +978,18 @@ int Port_PadRead(int socket, unsigned char *data) {
     }
     /* (the settings window is worked with the controller too while it is open: nothing of it for the game) */
     g = gPortInputCapture || gPortOverlayOpen || sSwallow ? NULL : pad_of(socket);
-    if (g != NULL) {
+    PortPhysical_ReadGamepad(g, &physical);
+    if (physical.connected) {
         for (a = 0; a < PORT_PAD_BUTTONS; a++) {
             int src = sPadBtn[socket][a];
-            if (src == PORT_PAD_LT ? SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > PORT_TRIGGER_AT :
-                src == PORT_PAD_RT ? SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > PORT_TRIGGER_AT :
-                src >= 0 && SDL_GetGamepadButton(g, (SDL_GamepadButton)src)) {
+            if (src == PORT_PAD_LT ? physical.axes[SDL_GAMEPAD_AXIS_LEFT_TRIGGER] > PORT_TRIGGER_AT :
+                src == PORT_PAD_RT ? physical.axes[SDL_GAMEPAD_AXIS_RIGHT_TRIGGER] > PORT_TRIGGER_AT :
+                src >= 0 && (src < SDL_GAMEPAD_BUTTON_COUNT && physical.buttons[src])) {
                 btn |= kActions[a].bit;
             }
         }
-        PortInput_StickBytes(sDeadzone[socket][0], SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTX), SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTY), &lx, &ly);
-        PortInput_StickBytes(sDeadzone[socket][1], SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHTX), SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHTY), &rx, &ry);
+        PortInput_StickBytes(sDeadzone[socket][0], physical.axes[SDL_GAMEPAD_AXIS_LEFTX], physical.axes[SDL_GAMEPAD_AXIS_LEFTY], &lx, &ly);
+        PortInput_StickBytes(sDeadzone[socket][1], physical.axes[SDL_GAMEPAD_AXIS_RIGHTX], physical.axes[SDL_GAMEPAD_AXIS_RIGHTY], &rx, &ry);
     }
     if (sKeySwallow) {
         const bool *ks = SDL_GetKeyboardState(NULL);
@@ -1022,14 +1029,14 @@ int Port_PadRead(int socket, unsigned char *data) {
         static const char *const dirs[5] = {"-", "up", "down", "left", "right"};
         extern unsigned char gPad[]; /* the game's (include/sys/pad.h): 0x130 left x, y, 0x138 right x, y, 0x148 held */
         static int reads;
-        if (++reads == 40 && g != NULL) {
+        if (++reads == 40 && physical.connected) {
             PortStickView v;
             int s;
             PortInput_StickView(0, &v);
             for (s = 0; s < 2; s++) {
                 fprintf(stderr, "sticks: %s: raw %6d %6d (%+.3f %+.3f), deadzone %d -> bytes %3u %3u -> game %+.4f %+.4f, direction %s\n",
-                        s == 0 ? "left " : "right", SDL_GetGamepadAxis(g, s == 0 ? SDL_GAMEPAD_AXIS_LEFTX : SDL_GAMEPAD_AXIS_RIGHTX),
-                        SDL_GetGamepadAxis(g, s == 0 ? SDL_GAMEPAD_AXIS_LEFTY : SDL_GAMEPAD_AXIS_RIGHTY), v.raw[s][0], v.raw[s][1],
+                        s == 0 ? "left " : "right", physical.axes[s == 0 ? SDL_GAMEPAD_AXIS_LEFTX : SDL_GAMEPAD_AXIS_RIGHTX],
+                        physical.axes[s == 0 ? SDL_GAMEPAD_AXIS_LEFTY : SDL_GAMEPAD_AXIS_RIGHTY], v.raw[s][0], v.raw[s][1],
                         sDeadzone[0][s], v.bytes[s][0], v.bytes[s][1], v.game[s][0], v.game[s][1], dirs[v.dir[s]]);
             }
         } else if (reads == 44) {
