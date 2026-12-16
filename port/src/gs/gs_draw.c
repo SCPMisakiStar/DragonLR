@@ -1930,7 +1930,6 @@ static GsTex texture_get(int ctx) {
         if (got > 0 && sBackend->texSlotsLeft() >= pack.levels && pack_budget_take(&pack)) {
             replaced = 1;
             packId = id;
-            gGpuTexReplaced++;
             rw = pack.w;
             rh = pack.h;
         } else {
@@ -1941,6 +1940,20 @@ static GsTex texture_get(int ctx) {
             }
         }
     }
+    /* Reserve the GPU allocation budget before decoding or allocating CPU pixels. If a pack replacement
+       cannot fit this frame, keep its ID pending and try the original texture under the same budget. */
+    if (replaced && !mobile_texture_create_budget(rw, rh, pack.format & 3, pack.levels, 2)) {
+        TexPack_Release(packId);
+        packWait = packId;
+        replaced = 0;
+        packId = -1;
+        rw = tw;
+        rh = th;
+    }
+    if (!replaced && !mobile_texture_create_budget(rw, rh, GS_TEXFMT_RGBA8, 1, 0)) {
+        return gsWhite;
+    }
+    if (replaced) gGpuTexReplaced++;
     /* A texture pack still uses the game's source pixels to identify Battle text for widescreen geometry. */
     px = !replaced || MenuText_MayHaveBattleTexture((int)tw, (int)th, bits <= 8) ?
          malloc((size_t)tw * th * 4) : NULL;
