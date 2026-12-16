@@ -26,6 +26,9 @@
 #include "gs_draw.h"
 #include "ui.h"         /* PortVideo and the window helpers */
 #include "gs_texpack.h" /* texture packs (replacement textures) */
+#if defined(BT3_ANDROID)
+#include "../../include/plat_device.h"
+#endif
 #include "menu_text.h"  /* editable labels in the original menu texture slots */
 #include "menu_labels.h"      /* European menu art and native language selector pictures */
 #include "mods.h"             /* the look script mods ask for (bt3.look) */
@@ -7018,6 +7021,17 @@ void GsGpu_AndroidTrimTransientMemory(void) {
     if (sBackend->texUploadsPending() == 0) {
         pack_pins_release();
         TexPack_TrimUnpinned();
+#if defined(BT3_ANDROID)
+        {
+            PortDeviceInfo deviceInfo;
+            PortMemoryBudget memoryBudget;
+            if (Port_DeviceInfoGet(&deviceInfo) &&
+                Port_MemoryBudgetGet(&deviceInfo, &memoryBudget) &&
+                memoryBudget.cache_bytes <= (uint64_t)(size_t)-1) {
+                TexPack_SetBudget((size_t)memoryBudget.cache_bytes);
+            }
+        }
+#endif
         free(sPackPins);
         sPackPins = NULL;
         sPackPinCap = 0;
