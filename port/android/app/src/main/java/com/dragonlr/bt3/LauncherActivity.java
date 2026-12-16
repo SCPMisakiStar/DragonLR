@@ -134,16 +134,16 @@ public class LauncherActivity extends Activity {
         TextView option = new TextView(this);
         option.setText(label);
         option.setTextColor(NORMAL_COLOR);
-        option.setTextSize(13);
+        option.setTextSize(12);
         option.setTypeface(launcherTypeface);
         option.setLetterSpacing(0.015f);
-        option.setGravity(Gravity.CENTER_VERTICAL);
-        option.setPadding(dp(8), dp(5), dp(8), dp(5));
+        option.setGravity(Gravity.CENTER);
+        option.setPadding(dp(6), dp(4), dp(6), dp(4));
         option.setSingleLine(false);
         option.setMaxLines(2);
         option.setHorizontallyScrolling(false);
         option.setBackgroundColor(Color.TRANSPARENT);
-        option.setMinHeight(dp(40));
+        option.setMinHeight(dp(38));
         option.setShadowLayer(dp(1), 0, dp(1), Color.argb(100, 0, 0, 0));
         option.setFocusable(true);
         option.setClickable(false);
@@ -190,7 +190,7 @@ public class LauncherActivity extends Activity {
         frame.addView(panel, panelParams);
 
         ScrollView menuScroll = new ScrollView(this);
-        menuScroll.setFillViewport(false);
+        menuScroll.setFillViewport(true);
         menuScroll.setClipToPadding(false);
         menuScroll.setVerticalScrollBarEnabled(false);
         menuScroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
@@ -203,10 +203,10 @@ public class LauncherActivity extends Activity {
 
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
-        column.setGravity(Gravity.TOP);
-        column.setPadding(dp(14), dp(16), dp(14), dp(18));
+        column.setGravity(Gravity.CENTER);
+        column.setPadding(dp(10), dp(10), dp(10), dp(10));
         menuScroll.addView(column, new ScrollView.LayoutParams(
-                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
+                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.MATCH_PARENT));
         currentMenuColumn = column;
 
         if (showBack) {
