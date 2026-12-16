@@ -95,18 +95,18 @@ local HEAD = { 27, 22, 55, 22, 70, 50, 63, 53.5, 54, 57.8, 44, 60.2, 36, 60.8, 2
                7, 50.5, 8.5, 46.5, 13, 38, 19, 30, 24, 25.3 } -- cuerpo de la cabeza (convexo)
 local WIN = { 29, 25.5, 54, 25.5, 50, 46, 40, 50, 22, 50.5, 13, 45.5 }                       -- ventana del retrato (convexa)
 local BAR = { x0 = 53.5, x1 = 161.5, y0 = 27.3, ym = 30.2, y1 = 33.2 }                       -- barra de vida
--- celdas de ki (5). Las 5 caben dentro del marco morado: de x0 a x0 + 4*pitch + w + lean (62 .. 105 en px de captura).
--- Para moverlas o estrecharlas cambia solo x0 / pitch / w.
-local KI = { x0 = 62, pitch = 8.9, w = 7.0, lean = 2.4, y0 = 34.3, y1 = 46.8, n = 5,
-             big = 2, small_h = 0.57, small_w = 5.8, small_gap = 1.8 }
--- Como en el original: las primeras celdas (KI.big) son de tamaño normal y las demás más bajas (KI.small_h de la altura) y un
--- poco más estrechas, con la misma inclinación y alineadas por arriba. Cada celda: x = esquina inferior izquierda, y0 arriba,
--- y1 abajo, w ancho, lean cuánto se desplaza hacia la derecha al subir.
+-- Diez celdas de ki en una sola fila: cinco amarillas normales y cinco azules más pequeñas.
+-- Las azules continúan a la derecha de las amarillas, sin superponerse.
+local KI = { x0 = 62, pitch = 8.9, w = 7.0, lean = 2.4, y0 = 34.3, y1 = 46.8, n = 10,
+             yellow = 5, small_h = 0.57, small_w = 5.8, small_pitch = 6.7, small_gap = 1.8 }
 local KI_CELL = {}
 for i = 0, KI.n - 1 do
-    local big = i < KI.big
-    local h = (KI.y1 - KI.y0) * (big and 1 or KI.small_h)
-    KI_CELL[i] = { x = KI.x0 + i * KI.pitch + (i >= KI.big and KI.small_gap or 0), y0 = KI.y0, y1 = KI.y0 + h, w = big and KI.w or KI.small_w,
+    local yellow = i < KI.yellow
+    local j = yellow and i or (i - KI.yellow)
+    local h = (KI.y1 - KI.y0) * (yellow and 1 or KI.small_h)
+    local x = yellow and (KI.x0 + j * KI.pitch)
+        or (KI.x0 + KI.yellow * KI.pitch + KI.small_gap + j * KI.small_pitch)
+    KI_CELL[i] = { x = x, y0 = KI.y0, y1 = KI.y0 + h, w = yellow and KI.w or KI.small_w,
                    lean = KI.lean * h / (KI.y1 - KI.y0) }
 end
 local CELL = { x0 = 132.6, pitch = 4.55, w = 3.0, y0 = 23.1, h = 2.5, n = 7 }                -- celdas pequeñas
@@ -341,10 +341,10 @@ end
 -- placa inferior (la del ki): mismo acero que lo que tiene alrededor; solo se marca su canto (derecha y abajo)
 local function draw_plate_ki(hud, V)
     local v = V.out
-    steel_poly(hud, v, { 52.5, 33, 111, 33, 108.5, 42.5, 106.5, 48.2, 102, 50, 72, 50, 49, 50 })
+    steel_poly(hud, v, { 52.5, 33, 146, 33, 143.5, 42.5, 141.5, 48.2, 137, 50, 72, 50, 49, 50 })
     -- canto exterior biselado: caída oblicua y remate inferior, como la placa de Infinite World
-    path(hud, v, { 111, 33, 108.5, 42.5, 106.5, 48.2, 102, 50, 72, 50 }, OUTLINE, 0.85, false)
-    path(hud, v, { 109.8, 35.5, 106.1, 47.8, 102, 49.1, 76, 49.1 }, rgba(206, 214, 222, 0.38), 0.55, false)
+    path(hud, v, { 146, 33, 143.5, 42.5, 141.5, 48.2, 137, 50, 72, 50 }, OUTLINE, 0.85, false)
+    path(hud, v, { 144.8, 35.5, 141.1, 47.8, 137, 49.1, 76, 49.1 }, rgba(206, 214, 222, 0.38), 0.55, false)
     -- el tramo de abajo se funde con la cabeza (aparece del todo al salir de ella)
     local a1, a2 = rgba(24, 40, 50, 0), rgba(24, 40, 50, 0.9)
     ribbon(hud, v, { 64, 49.65, 72, 49.65 }, { 64, 50.35, 72, 50.35 }, { a1, a2 }, { a1, a2 })
@@ -589,31 +589,24 @@ local function draw_cells(hud, v, left)
     end
 end
 
--- Ki: 5 celdas. Cada una se carga verticalmente (de abajo hacia arriba) y se pasa a la siguiente cuando está llena;
--- la celda que se está llenando parpadea; con el ki lleno todas laten; el ki gastado queda un momento en rojo y baja;
--- en el modo potenciado el tiempo va en azul.
--- Cargando (con el ki lleno o no): una franja de luz sube por cada celda llena y el marco se ilumina.
--- Cargando con el ki lleno: el azul (max_power, 0..30000) se va metiendo sobre las celdas amarillas, de abajo arriba,
--- hasta llenarlas y activar el modo potenciado.
--- pick(i) (opcional) da el hud de la celda i, o nil si ya no existe.
+-- Ki: cinco celdas amarillas normales y cinco azules pequeñas independientes.
+-- Las amarillas representan el ki normal; las azules, el poder máximo. Ambas conservan su animación.
 local function draw_ki(hud, v, an, f, now, pick)
     local kiMax = (f.ki_max or 0) > 0 and f.ki_max or 100000
     local powered = f.powered_up and true or false
-    local fillAll = (powered and clamp01((f.max_power or 0) / 30000) or clamp01((f.ki or 0) / kiMax)) * KI.n
-    local mpAll = (not powered) and clamp01((f.max_power or 0) / 30000) * KI.n or 0 -- azul que sube sobre el ki lleno
-    local trailAll = powered and 0 or clamp01((an.kiTrail or 0) / kiMax) * KI.n
-    local full = not powered and (f.ki or 0) > 99999 and fillAll >= KI.n - 0.001
+    local yellowAll = (powered and KI.yellow or clamp01((f.ki or 0) / kiMax) * KI.yellow)
+    local blueAll = clamp01((f.max_power or 0) / 30000) * KI.yellow
+    local trailAll = powered and 0 or clamp01((an.kiTrail or 0) / kiMax) * KI.yellow
+    local full = (f.ki or 0) >= kiMax - 1
     local pulse = full and (0.9 + 0.1 * sin(now * 9)) or 1
     local charging = f.charging and true or false
 
-    -- trozo de la celda c desde abajo hasta la fracción fr de su altura (la celda se inclina hacia la derecha)
     local function level(h, c, fr, c0, c1)
         local ty = c.y1 - (c.y1 - c.y0) * fr
-        local lx = c.x + c.lean * fr -- esquina izquierda a esa altura
+        local lx = c.x + c.lean * fr
         quad(h, v, lx, ty, lx + c.w, ty, c.x + c.w, c.y1, c.x, c.y1, c0, c0, c1, c1)
         return lx, ty
     end
-    -- franja de luz entre las fracciones fa y fb de la altura
     local function band(h, c, fa, fb, colour)
         local H = c.y1 - c.y0
         local ya, yb = c.y1 - H * fa, c.y1 - H * fb
@@ -623,50 +616,43 @@ local function draw_ki(hud, v, an, f, now, pick)
 
     for i = 0, KI.n - 1 do
         local h = hud
-        if pick then h = pick(i) end -- (con pick, nil = la celda ya desapareció: no se dibuja nada)
+        if pick then h = pick(i) end
         if h then
+            local blue = i >= KI.yellow
+            local j = blue and (i - KI.yellow) or i
             local c = KI_CELL[i]
             quad(h, v, c.x + c.lean, c.y0, c.x + c.lean + c.w, c.y0, c.x + c.w, c.y1, c.x, c.y1, rgba(6, 8, 16, 1))
-            local lost = clamp01(trailAll - i)
-            if lost > 0.001 and lost > clamp01(fillAll - i) + 0.001 then
+            local fillAll = blue and blueAll or yellowAll
+            local lost = (not blue) and clamp01(trailAll - j) or 0
+            if lost > 0.001 and lost > clamp01(fillAll - j) + 0.001 then
                 level(h, c, lost, rgba(230, 40, 30, 1), rgba(230, 40, 30, 1))
             end
-            local fill = clamp01(fillAll - i)
+            local fill = clamp01(fillAll - j)
             if fill > 0.001 then
                 local k = pulse
-                if charging and not full and not powered and fill < 0.999 then k = 0.75 + 0.25 * sin(now * 16) end -- la celda que se está llenando
+                if charging and not full and not powered and not blue and fill < 0.999 then
+                    k = 0.75 + 0.25 * sin(now * 16)
+                end
                 local t0, t1
-                if powered then
-                    t0, t1 = rgba(120, 215, 255, 1), rgba(40, 125, 255, 1)
+                if blue or powered then
+                    t0, t1 = rgba(120 * k, 215 * k, 255 * k, 1), rgba(40 * k, 125 * k, 255 * k, 1)
                 else
                     t0, t1 = rgba(255 * k, 252 * k, 40 * k, 1), rgba(240 * k, 232 * k, 10 * k, 1)
                 end
                 local lx, ty = level(h, c, fill, t0, t1)
-                if fill < 0.999 then -- borde brillante en el nivel, para que se vea subir
+                if fill < 0.999 then
                     h.line(v.X(lx), v.Y(ty), v.X(lx + c.w), v.Y(ty),
-                           powered and rgba(220, 245, 255, 0.9) or rgba(255, 255, 210, 0.9), 0.7 * S)
+                           (blue or powered) and rgba(220, 245, 255, 0.9) or rgba(255, 255, 210, 0.9), 0.7 * S)
                 end
             end
-            -- carga del poder máximo: el azul sube sobre el ki lleno
-            local mfill = clamp01(mpAll - i)
-            if mfill > 0.001 then
-                local k = 0.8 + 0.2 * sin(now * 14 - i * 0.9)
-                local lx, ty = level(h, c, mfill, rgba(150 * k, 230 * k, 255 * k, 1), rgba(50 * k, 140 * k, 255 * k, 1))
-                if mfill < 0.999 then
-                    h.line(v.X(lx), v.Y(ty), v.X(lx + c.w), v.Y(ty), rgba(235, 250, 255, 0.95), 0.8 * S)
-                end
-            end
-            -- animación de carga: franja de luz que sube por cada celda llena, una detrás de otra
-            if charging and (fill > 0.05 or mfill > 0.05) then
-                local top = max(fill, mfill)
-                local ph = (now * 1.7 - i * 0.13) % 1
-                local fa = ph * top
-                local fb = min(top, fa + 0.22)
+            if charging and fill > 0.05 then
+                local ph = (now * 1.7 - j * 0.13 - (blue and 0.65 or 0)) % 1
+                local fa = ph * fill
+                local fb = min(fill, fa + 0.22)
                 if fb > fa then
                     band(h, c, fa, fb, rgba(255, 255, 255, 0.55 * sin(ph * pi)))
                 end
             end
-            -- el borde oscuro de la celda, como en el original (encima de lo que la llena)
             path(h, v, { c.x + c.lean, c.y0, c.x + c.lean + c.w, c.y0, c.x + c.w, c.y1, c.x, c.y1 }, rgba(4, 6, 10, 1), 0.9, true)
         end
     end
@@ -1563,10 +1549,10 @@ end
 
 return {
     name = "Hud Infinite World",
-    version = "2.6.0",
+    version = "2.7.0",
     author = "Dragon LR",
     description = "El HUD de Dragon Ball Z: Infinite World: placas de acero hasta el borde de la pantalla, retrato, barra de vida verde, "
-        .. "5 celdas de ki que se cargan de abajo arriba, barras de vida verdes con la penúltima amarilla y la última roja (explotan al vaciarse), barra de blast en la curva bajo el retrato y el emblema central con el infinito (o el tiempo).",
+        .. "10 celdas de ki: cinco amarillas normales y cinco azules pequeñas que se cargan de abajo arriba, barras de vida verdes con la penúltima amarilla y la última roja (explotan al vaciarse), barra de blast en la curva bajo el retrato y el emblema central con el infinito (o el tiempo).",
     settings = {
         { id = "opacity", label = "Opacidad", type = "slider", min = 30, max = 100, step = 5, default = 100 },
         { id = "lift", label = "Subir el HUD", type = "slider", min = 0, max = 16, step = 1, default = 11,
