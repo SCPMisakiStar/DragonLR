@@ -3,6 +3,7 @@
 #include <android/api-level.h>
 
 #include <limits.h>
+#include <stdio.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -23,6 +24,36 @@ uint32_t positive_count(long value) {
 
 } // namespace
 
+bool Android_DeviceMemoryAvailableQuery(uint64_t *out_available_bytes) {
+    if (out_available_bytes == nullptr) {
+        return false;
+    }
+    *out_available_bytes = 0;
+
+    FILE *meminfo = fopen("/proc/meminfo", "r");
+    if (meminfo != nullptr) {
+        char line[256];
+        while (fgets(line, sizeof(line), meminfo) != nullptr) {
+            unsigned long long availableKiB = 0;
+            if (sscanf(line, "MemAvailable: %llu kB", &availableKiB) == 1) {
+                *out_available_bytes = availableKiB > UINT64_MAX / 1024u
+                        ? UINT64_MAX : static_cast<uint64_t>(availableKiB) * 1024u;
+                break;
+            }
+        }
+        fclose(meminfo);
+    }
+
+    if (*out_available_bytes == 0) {
+#if defined(_SC_AVPHYS_PAGES)
+        const long pageSize = sysconf(_SC_PAGESIZE);
+        const long availablePages = sysconf(_SC_AVPHYS_PAGES);
+        *out_available_bytes = pages_to_bytes(availablePages, pageSize);
+#endif
+    }
+    return *out_available_bytes != 0;
+}
+
 bool Android_DeviceInfoQuery(PortDeviceInfo *out_info) {
     if (out_info == nullptr) {
         return false;
@@ -34,11 +65,6 @@ bool Android_DeviceInfoQuery(PortDeviceInfo *out_info) {
 
     const long pageSize = sysconf(_SC_PAGESIZE);
     const long totalPages = sysconf(_SC_PHYS_PAGES);
-#if defined(_SC_AVPHYS_PAGES)
-    const long availablePages = sysconf(_SC_AVPHYS_PAGES);
-#else
-    const long availablePages = -1;
-#endif
 #if defined(_SC_NPROCESSORS_ONLN)
     out_info->cpu_cores_online = positive_count(sysconf(_SC_NPROCESSORS_ONLN));
 #endif
@@ -48,7 +74,7 @@ bool Android_DeviceInfoQuery(PortDeviceInfo *out_info) {
 
     out_info->page_size_bytes = pageSize > 0 ? positive_count(pageSize) : 0;
     out_info->total_system_memory_bytes = pages_to_bytes(totalPages, pageSize);
-    out_info->available_system_memory_bytes = pages_to_bytes(availablePages, pageSize);
+    (void)Android_DeviceMemoryAvailableQuery(&out_info->available_system_memory_bytes);
 
     const int apiLevel = android_get_device_api_level();
     out_info->android_api_level = apiLevel > 0 ? static_cast<uint32_t>(apiLevel) : 0;
