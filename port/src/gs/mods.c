@@ -71,7 +71,8 @@ static int sCount;
 static int sLoaded;
 static pthread_mutex_t sLock = PTHREAD_MUTEX_INITIALIZER;
 static volatile int sReload, sDirty;
-static int sCurrent = -1;           /* the mod whose script is running (its HUD calls, its log lines) */
+static int sCurrent = -1;
+static int sSplitRequest;           /* the mod whose script is running (its HUD calls, its log lines) */
 
 /* Declarative battle-input bindings. A binding replaces one native action with a physical button,
    optionally qualified by a direction. Mods are resolved in folder order; the last enabled mod wins. */
@@ -551,6 +552,19 @@ static int l_input_clear(lua_State *L) {
     }
     return 0;
 }
+
+static int l_split_screen(lua_State *L) {
+    int enabled;
+    if (lua_type(L, 1) != LUA_TBOOLEAN) {
+        return luaL_error(L, "bt3.split_screen expects true or false");
+    }
+    enabled = lua_toboolean(L, 1);
+    if (enabled && (Port_NetSession() || Port_NetActive())) enabled = 0;
+    sSplitRequest = enabled;
+    return 0;
+}
+
+int Mods_SplitScreenRequest(void) { return sSplitRequest; }
 
 static int l_setting(lua_State *L) {
     const char *id = luaL_checkstring(L, 1);
@@ -1791,6 +1805,8 @@ static void open_libs(lua_State *L, int i) {
     lua_pushinteger(L, i);
     lua_pushcclosure(L, l_setting, 1);
     lua_setfield(L, -2, "setting");
+    lua_pushcfunction(L, l_split_screen);
+    lua_setfield(L, -2, "split_screen");
     lua_pushcfunction(L, l_rgba);
     lua_setfield(L, -2, "rgba");
     lua_pushinteger(L, i);
@@ -2067,6 +2083,7 @@ static void mods_tick_body(void) {
     ModsGame g;
     int i;
 
+    sSplitRequest = 0; /* the active mod must request split-screen again on each blank */
     PortEnvironment_Reset(); /* each blank starts neutral; active mods publish from on_frame */
     if (sReload || !sLoaded) {
         sReload = 0;
