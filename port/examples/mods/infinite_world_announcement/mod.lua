@@ -81,6 +81,31 @@ local function inspect_side(fighter, side, now)
     end
 end
 
+-- Draw a horizontal nine-slice: preserve both end caps and stretch only
+-- the middle strip, so rounded/beveled artwork never gets wider or squashed.
+local function draw_horizontal_sliced(hud, image, x, y, width, height,
+                                      source_width, cap_width, scale, mirrored, tint)
+    if not image then return end
+    local cap = cap_width * scale
+    local middle = math.max(0, width - cap * 2)
+    local cap_uv = cap_width / source_width
+    local left_u0, left_u1 = mirrored and (1 - cap_uv) or 0,
+                             mirrored and 1 or cap_uv
+    local right_u0, right_u1 = mirrored and 0 or (1 - cap_uv),
+                               mirrored and cap_uv or 1
+    local flip = mirrored
+
+    hud.image(image, x, y, cap, height,
+              { u0 = left_u0, v0 = 0, u1 = left_u1, v1 = 1,
+                tint = tint, flip = flip })
+    hud.image(image, x + cap, y, middle, height,
+              { u0 = cap_uv, v0 = 0, u1 = 1 - cap_uv, v1 = 1,
+                tint = tint, flip = flip })
+    hud.image(image, x + cap + middle, y, cap, height,
+              { u0 = right_u0, v0 = 0, u1 = right_u1, v1 = 1,
+                tint = tint, flip = flip })
+end
+
 local function draw_banner(hud, banner, now)
     local elapsed = now - banner.at
     local duration = banner.duration
@@ -144,14 +169,12 @@ local function draw_banner(hud, banner, now)
     local ribbon_y = y + (726 - 557) * scale
 
     -- Back to front: panel, ribbon, coloured capsule.
-    if black_panel_image then
-        hud.image(black_panel_image, panel_x, panel_y, panel_w, panel_h,
-                  { tint = white, flip = mirrored })
-    end
-    if gold_ribbon_image then
-        hud.image(gold_ribbon_image, ribbon_x, ribbon_y, ribbon_w, ribbon_h,
-                  { tint = white, flip = mirrored })
-    end
+    -- Original end artwork is kept at its native proportions; only the
+    -- transparent/flat centre strip absorbs the extra width.
+    draw_horizontal_sliced(hud, black_panel_image, panel_x, panel_y,
+                           panel_w, panel_h, 927, 112, scale, mirrored, white)
+    draw_horizontal_sliced(hud, gold_ribbon_image, ribbon_x, ribbon_y,
+                           ribbon_w, ribbon_h, 934, 112, scale, mirrored, white)
 
     local u0, v0, u1, v1 = 0, 0, 0.5, 0.5
     if banner.kind == 0 then
@@ -190,9 +213,9 @@ end
 
 return {
     name = "Anuncio de técnica · Infinite World",
-    version = "1.8",
+    version = "1.9",
     author = "DragonLR",
-    description = "HUD estilo Infinite World con capas PNG originales; panel negro y cinta dorada se adaptan al nombre sin reducir el tamaño de letra.",
+    description = "HUD estilo Infinite World con capas PNG originales; panel negro y cinta dorada se adaptan al nombre con extremos sin deformar.",
     settings = {
         { id = "x", label = "Posición horizontal (%)", type = "slider",
           min = 0, max = 100, step = 1, default = 9,
