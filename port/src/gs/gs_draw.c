@@ -616,7 +616,11 @@ static void pack_pins_release(void) {
 
 static void backend_frame_end(void) {
     sBackend->frameEnd();
-    pack_pins_release();
+    /* Vulkan may retain borrowed pack pixels when its transfer buffer cannot be mapped.
+       Keep their cache pins until a later frame has actually consumed the queued uploads. */
+    if (sBackend->texUploadsPending() == 0) {
+        pack_pins_release();
+    }
 }
 
 /* The last picture again, with the overlay on it (Port_UiBanner, ui.cpp), and the window's events taken: for the
