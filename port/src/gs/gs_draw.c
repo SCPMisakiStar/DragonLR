@@ -1578,7 +1578,7 @@ static int pack_budget_take(const TexPackImage *pack) {
 /* Upload a pack's mip levels. Vulkan borrows the cache bytes until frameEnd copies them to
    its transfer buffer; OpenGL consumes them synchronously. On bookkeeping OOM, retain the
    original owned-copy path rather than risking a dangling cache pointer. */
-static GsTex pack_texture(const TexPackImage *pack, int id, int *held) {
+static GsTex pack_texture(const TexPackImage *pack, int id, int *held, int budgetReserved) {
     uint8_t *copies[TEXPACK_MAX_LEVELS] = {0};
     GsTex tex;
     int level;
@@ -1587,7 +1587,7 @@ static GsTex pack_texture(const TexPackImage *pack, int id, int *held) {
         sBackend->texSlotsLeft() < pack->levels) {
         return 0;
     }
-    tex = backend_tex_create(pack->w, pack->h, pack->format & 3, pack->levels, 2);
+    tex = budgetReserved ? backend_tex_create_raw(pack->w, pack->h, pack->format & 3, pack->levels, 2) : backend_tex_create(pack->w, pack->h, pack->format & 3, pack->levels, 2);
     if (tex == 0) return 0;
     *held = pack_pin_hold(id);
     if (!*held) {
@@ -1640,7 +1640,7 @@ static void pack_arrived(Tex *c) {
     }
     {
         int held = 0;
-        tex = pack_texture(&pack, c->pack, &held);
+        tex = pack_texture(&pack, c->pack, &held, 0);
         if (!held) { TexPack_Release(c->pack); }
     }
     if (tex == 0) {
@@ -2051,10 +2051,10 @@ static GsTex texture_get(int ctx) {
     t = &sTex[gsTexCount];
     if (gDrawTexProfileActive) {
         uint64_t createStart = gpu_now();
-        t->tex = replaced ? pack_texture(&pack, packId, &packHeld) : backend_tex_create(rw, rh, GS_TEXFMT_RGBA8, 1, 0);
+        t->tex = replaced ? pack_texture(&pack, packId, &packHeld, 1) : backend_tex_create_raw(rw, rh, GS_TEXFMT_RGBA8, 1, 0);
         gDrawTexCreateNs += gpu_now() - createStart;
     } else {
-        t->tex = replaced ? pack_texture(&pack, packId, &packHeld) : backend_tex_create(rw, rh, GS_TEXFMT_RGBA8, 1, 0);
+        t->tex = replaced ? pack_texture(&pack, packId, &packHeld, 1) : backend_tex_create_raw(rw, rh, GS_TEXFMT_RGBA8, 1, 0);
     }
     if (replaced && !packHeld) { TexPack_Release(packId); }
     if (t->tex == 0) {
