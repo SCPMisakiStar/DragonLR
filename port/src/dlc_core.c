@@ -233,7 +233,7 @@ static int parse_manifest(const char *data, size_t size, DlcPackage *pkg) {
     JsonCursor j;
     char key[DLC_JSON_KEY_MAX], value[DLC_PACKAGE_NAME_MAX];
     int have_schema = 0, have_id = 0, have_name = 0, have_version = 0;
-    int have_dependencies = 0;
+    int have_dependencies = 0, closed = 0;
     j.p = data; j.end = data + size; j.depth = 0;
     ws(&j);
     if (j.p >= j.end || *j.p++ != '{') return 0;
@@ -269,12 +269,13 @@ static int parse_manifest(const char *data, size_t size, DlcPackage *pkg) {
         }
         ws(&j);
         if (j.p >= j.end) return 0;
-        if (*j.p == '}') { j.p++; break; }
+        if (*j.p == '}') { j.p++; closed = 1; break; }
         if (*j.p++ != ',') return 0;
         ws(&j);
+        if (j.p < j.end && *j.p == '}') return 0;
     }
     ws(&j);
-    if (j.p != j.end || !have_schema || !have_id || !have_name || !have_version ||
+    if (!closed || j.p != j.end || !have_schema || !have_id || !have_name || !have_version ||
         !valid_id(pkg->info.id)) return 0;
     (void)value;
     return 1;
