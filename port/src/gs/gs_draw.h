@@ -160,6 +160,7 @@ typedef struct GsBackend {
     int (*texUploadBorrowed)(GsTex tex, int level, uint32_t w, uint32_t h, int format, const void *px, uint32_t bytes); /* does not take ownership; data valid through frameEnd */
     void (*texDestroy)(GsTex tex);
     int (*texSlotsLeft)(void);            /* how many more textures it can take this frame */
+    int (*texUploadsPending)(void);        /* uploads retained for a later frame if staging could not be mapped */
     void (*targetEnsure)(int i);          /* create the attachments of shared target i */
     void (*targetDrop)(int i);            /* release them */
     GsTex (*targetColor)(int i);
