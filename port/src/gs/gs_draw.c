@@ -707,12 +707,12 @@ static uint32_t sGsVuUniCapacity, sGsDrawsCapacity;
 static Vu0Uniform *sGsVuUniStore;
 static uint32_t sInterpUniformCapacity; /* interpolation's separate uniform store */
 
-static int gs_store_reserve(void **store, uint32_t *capacity, uint32_t needed,
-                            uint32_t maximum, size_t elementSize) {
+static void *gs_store_reserve(void *store, uint32_t *capacity, uint32_t needed,
+                               uint32_t maximum, size_t elementSize) {
     uint32_t next;
     void *p;
-    if (needed > maximum) return 0;
-    if (needed <= *capacity) return 1;
+    if (needed > maximum) return NULL;
+    if (needed <= *capacity) return store;
     next = *capacity != 0 ? *capacity : 1u;
     while (next < needed) {
         if (next > maximum / 2u) {
@@ -721,35 +721,48 @@ static int gs_store_reserve(void **store, uint32_t *capacity, uint32_t needed,
         }
         next *= 2u;
     }
-    if ((size_t)next > SIZE_MAX / elementSize) return 0;
-    p = realloc(*store, (size_t)next * elementSize);
-    if (p == NULL) return 0;
-    *store = p;
+    if ((size_t)next > SIZE_MAX / elementSize) return NULL;
+    p = realloc(store, (size_t)next * elementSize);
+    if (p == NULL) return NULL;
     *capacity = next;
-    return 1;
+    return p;
 }
 
 static int gs_verts_reserve(uint32_t needed) {
-    return gs_store_reserve((void **)&gsVerts, &sGsVertsCapacity, needed, MAX_VERTS, sizeof(Vtx));
+    Vtx *p = (Vtx *)gs_store_reserve(gsVerts, &sGsVertsCapacity, needed, MAX_VERTS, sizeof(Vtx));
+    if (p == NULL) return 0;
+    gsVerts = p;
+    return 1;
 }
 static int gs_vu_verts_reserve(uint32_t needed) {
-    return gs_store_reserve((void **)&gsVuVerts, &sGsVuVertsCapacity, needed, MAX_VU_VERTS, 12u * sizeof(float));
+    float *p = (float *)gs_store_reserve(gsVuVerts, &sGsVuVertsCapacity, needed, MAX_VU_VERTS, 12u * sizeof(float));
+    if (p == NULL) return 0;
+    gsVuVerts = p;
+    return 1;
 }
 static int gs_vu_idx_reserve(uint32_t needed) {
-    return gs_store_reserve((void **)&gsVuIdx, &sGsVuIdxCapacity, needed, MAX_VU_IDX, sizeof(uint32_t));
+    uint32_t *p = (uint32_t *)gs_store_reserve(gsVuIdx, &sGsVuIdxCapacity, needed, MAX_VU_IDX, sizeof(uint32_t));
+    if (p == NULL) return 0;
+    gsVuIdx = p;
+    return 1;
 }
 static int gs_vu_uni_reserve(uint32_t needed) {
-    int ok;
+    Vu0Uniform *p;
     if (sGsVuUniStore != NULL && gsVuUni != sGsVuUniStore) {
         /* During interpolation gsVuUni points at the independently managed blend snapshot. */
         return needed <= sInterpUniformCapacity;
     }
-    ok = gs_store_reserve((void **)&gsVuUni, &sGsVuUniCapacity, needed, MAX_VU_UNIFORMS, sizeof(Vu0Uniform));
-    if (ok) sGsVuUniStore = gsVuUni;
-    return ok;
+    p = (Vu0Uniform *)gs_store_reserve(gsVuUni, &sGsVuUniCapacity, needed, MAX_VU_UNIFORMS, sizeof(Vu0Uniform));
+    if (p == NULL) return 0;
+    gsVuUni = p;
+    sGsVuUniStore = p;
+    return 1;
 }
 static int gs_draws_reserve(uint32_t needed) {
-    return gs_store_reserve((void **)&gsDraws, &sGsDrawsCapacity, needed, MAX_DRAWS, sizeof(GsDraw));
+    GsDraw *p = (GsDraw *)gs_store_reserve(gsDraws, &sGsDrawsCapacity, needed, MAX_DRAWS, sizeof(GsDraw));
+    if (p == NULL) return 0;
+    gsDraws = p;
+    return 1;
 }
 
 GsTarget gsTargets[MAX_TARGETS];
