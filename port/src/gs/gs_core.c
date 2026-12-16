@@ -841,8 +841,9 @@ static void transfer_begin(void) {
     gs.tw = gs.trxreg & 0xFFF;
     gs.th = (gs.trxreg >> 32) & 0xFFF;
     gs.tpos = 0;
-    if ((gs.trxdir & 3) == 0 && gs.tw && gs.th) {
+    if ((gs.trxdir & 3) <= 2 && gs.tw && gs.th) {
         GsDebugTransfer *r = &sDebugTransfers[sDebugTransferHead];
+        r->direction = (uint32_t)(gs.trxdir & 3);
         r->sbp = (uint32_t)(gs.bitbltbuf & 0x3FFF);
         r->sbw = (uint32_t)((gs.bitbltbuf >> 16) & 0x3F);
         r->spsm = (uint32_t)((gs.bitbltbuf >> 24) & 0x3F);
