@@ -66,6 +66,7 @@ static uint32_t sEmbeddedCount, sEmbeddedCap, sEmbeddedActiveCount;
 static uint8_t *sEmbeddedFile;
 static int sEmbeddedStage = -999;
 static uint32_t sEmbeddedGeneration = 1;
+static size_t sEmbeddedHeldBytes;
 
 static void image_free(TexPackImage *img);
 static int load_memory(const uint8_t *data, size_t size, TexPackImage *img);
@@ -86,6 +87,12 @@ static uint32_t stage_hd_crc32(const uint8_t *p, size_t n) {
     }
     return ~crc;
 }
+static void embedded_image_free(EmbeddedEntry *e) {
+    if (e->held <= sEmbeddedHeldBytes) sEmbeddedHeldBytes -= e->held;
+    else sEmbeddedHeldBytes = 0;
+    e->held = 0;
+    image_free(&e->img);
+}
 static int embedded_find(uint64_t tex, uint64_t clut, uint32_t bits, int pal) {
     uint32_t i;
     for (i = 0; i < sEmbeddedCount; i++) {
@@ -98,7 +105,7 @@ static int embedded_slot(void) {
     uint32_t i;
     for (i = 0; i < sEmbeddedCount; i++) {
         if (!sEmbedded[i].active && sEmbedded[i].pins == 0) {
-            image_free(&sEmbedded[i].img);
+            embedded_image_free(&sEmbedded[i]);
             memset(&sEmbedded[i], 0, sizeof(sEmbedded[i]));
             return (int)i;
         }
@@ -279,7 +286,7 @@ int TexPack_Lookup(uint32_t tbp, uint32_t tbw, uint32_t psm, uint32_t tw, uint32
     int pal = psm == 0x13 || psm == 0x14;
 
     *maxAlpha = 255;
-    if (sCount == 0) {
+    if (sCount == 0 && sEmbeddedActiveCount == 0) {
         return -1;
     }
     if (psm == 0x13) { bw = 16; bh = 16; }
@@ -316,7 +323,7 @@ int TexPack_Lookup(uint32_t tbp, uint32_t tbw, uint32_t psm, uint32_t tw, uint32
     bits = psm | wl << 6 | hl << 10 | (tcc & 1) << 14;
     if (!pal) {
         int embedded = embedded_find(tex, 0, bits, 0);
-        return embedded >= 0 ? TEXPACK_EMBED_ID_BASE + embedded : find(tex, 0, bits, 0);
+        return embedded >= 0 ? TEXPACK_EMBED_ID_BASE + embedded : (sCount != 0 ? find(tex, 0, bits, 0) : -1);
     }
     if (cpsm != 0) {
         return -1; /* 16-bit palettes are expanded with TEXA there: not seen in this game */
@@ -345,6 +352,7 @@ int TexPack_Lookup(uint32_t tbp, uint32_t tbw, uint32_t psm, uint32_t tw, uint32
                 embedded = embedded_find(tex, XXH3_64bits(clut, count * 4), bits, 1);
             }
             if (embedded >= 0) return TEXPACK_EMBED_ID_BASE + embedded;
+            if (sCount == 0) return -1;
             id = find(tex, paletteHash, bits, 1);
             /* When the texture uses the complete palette, the range hash above IS the full hash. */
             if (id < 0 && (lo != 0 || hi + 1 != count)) {
@@ -591,7 +599,7 @@ void TexPack_SetStage(int stage_id) {
         if (e->active) {
             e->active = 0;
             if (sEmbeddedActiveCount) sEmbeddedActiveCount--;
-            if (e->pins == 0) { image_free(&e->img); e->state = 0; e->source = NULL; e->sourceSize = 0; }
+            if (e->pins == 0) { embedded_image_free(e); e->state = 0; e->source = NULL; e->sourceSize = 0; }
         }
     }
     SDL_free(sEmbeddedFile);
@@ -929,9 +937,16 @@ static int embedded_get(int id, TexPackImage *img, int pin) {
     e = &sEmbedded[index];
     if (!e->active && e->state != 2) return -1;
     if (e->state == 0) {
+        size_t held;
         if (!e->active || e->source == NULL || !load_memory(e->source, e->sourceSize, &e->img)) {
             e->state = 3; return -1;
         }
+        held = image_bytes(&e->img);
+        if (held > default_budget() || sEmbeddedHeldBytes > default_budget() - held) {
+            image_free(&e->img); e->state = 3; return -1;
+        }
+        e->held = held;
+        sEmbeddedHeldBytes += held;
         e->state = 2;
     }
     if (e->state != 2) return -1;
@@ -954,7 +969,7 @@ void TexPack_Release(int id) {
         if (index < sEmbeddedCount && sEmbedded[index].pins != 0) {
             EmbeddedEntry *e = &sEmbedded[index];
             e->pins--;
-            if (!e->active && e->pins == 0) { image_free(&e->img); e->state = 0; e->source = NULL; e->sourceSize = 0; }
+            if (!e->active && e->pins == 0) { embedded_image_free(e); e->state = 0; e->source = NULL; e->sourceSize = 0; }
         }
         return;
     }
