@@ -116,6 +116,15 @@ static int sPendingCount;
 
 static uint64_t gpu_now(void) { return SDL_GetTicksNS(); }
 
+static int mobile_profile_on(void) {
+    static int on = -1;
+    if (on < 0) {
+        const char *e = getenv("BT3_MOBILE_PROFILE");
+        on = e != NULL && atoi(e) != 0;
+    }
+    return on;
+}
+
 /* Classify only from the device/driver strings supplied by SDL. Unknown stays unknown. */
 static int gpu_text_has_ci(const char *text, const char *needle) {
     const unsigned char *p, *q;
@@ -3254,7 +3263,7 @@ static void vk_frame_end(void) {
                         (unsigned long long)gPipeBackendHits / 30, (unsigned long long)gPipeBackendMisses / 30,
                         (unsigned long long)gPipeLinearChecks / 30);
             }
-            if (GS_VERBOSE_ENABLED && sPresentThread != NULL) {
+            if ((GS_VERBOSE_ENABLED || mobile_profile_on()) && sPresentThread != NULL) {
                 unsigned n = sPresentFrames != 0 ? sPresentFrames : 1;
                 fprintf(stderr, "present-thread: avg/30f: submit+present in the thread %.2f ms a frame, this thread waited for it %.2f ms a frame\n",
                         (double)sPresentSubmitNs / n / 1e6, (double)sPresentFlushNs / 30 / 1e6);
