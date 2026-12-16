@@ -708,10 +708,34 @@ void Port_MobileMemoryLog(unsigned frame) {
         }
         fclose(f);
     }
-    fprintf(stderr, "mobile-memory: frame %u; RSS %lu KB HWM %lu KB virtual %lu KB data %lu KB; game heap used %u/%u KB; low-arena high-water %zu/%u KB\n",
+    fprintf(stderr, "mobile-memory: frame %u; RSS %lu KB HWM %lu KB virtual %lu KB data %lu KB; game heap used %u/%u KB; low-arena high-water %zu/%u KB\\n",
             frame, vmRss, vmHwm, vmSize, vmData,
             (unsigned)((sHeapNext - HEAP_FIRST) / 1024u), (unsigned)((sHeapEnd - HEAP_FIRST) / 1024u),
             lowUsed / 1024u, (unsigned)(LOW_ARENA_SIZE / 1024u));
+    /* smaps_rollup walks process mappings, so sample it less often than the lightweight status counters. */
+    if (frame % 600u == 0) {
+        FILE *rollup = fopen("/proc/self/smaps_rollup", "r");
+        unsigned long pss = 0, pssAnon = 0, pssFile = 0, pssShmem = 0;
+        unsigned long privateClean = 0, privateDirty = 0, sharedClean = 0, sharedDirty = 0, swapPss = 0;
+        int available = rollup != NULL;
+        if (rollup != NULL) {
+            while (fgets(line, sizeof(line), rollup) != NULL) {
+                if (strncmp(line, "Pss:", 4) == 0) { sscanf(line + 4, "%lu", &pss); }
+                else if (strncmp(line, "Pss_Anon:", 9) == 0) { sscanf(line + 9, "%lu", &pssAnon); }
+                else if (strncmp(line, "Pss_File:", 9) == 0) { sscanf(line + 9, "%lu", &pssFile); }
+                else if (strncmp(line, "Pss_Shmem:", 10) == 0) { sscanf(line + 10, "%lu", &pssShmem); }
+                else if (strncmp(line, "Private_Clean:", 14) == 0) { sscanf(line + 14, "%lu", &privateClean); }
+                else if (strncmp(line, "Private_Dirty:", 14) == 0) { sscanf(line + 14, "%lu", &privateDirty); }
+                else if (strncmp(line, "Shared_Clean:", 13) == 0) { sscanf(line + 13, "%lu", &sharedClean); }
+                else if (strncmp(line, "Shared_Dirty:", 13) == 0) { sscanf(line + 13, "%lu", &sharedDirty); }
+                else if (strncmp(line, "SwapPss:", 8) == 0) { sscanf(line + 8, "%lu", &swapPss); }
+            }
+            fclose(rollup);
+        }
+        fprintf(stderr, "mobile-memory-pss: frame %u; available %d; PSS %lu KB anon %lu file %lu shmem %lu; private %lu KB shared %lu KB; swap-pss %lu KB\\n",
+                frame, available, pss, pssAnon, pssFile, pssShmem,
+                privateClean + privateDirty, sharedClean + sharedDirty, swapPss);
+    }
 #else
     (void)frame;
 #endif
