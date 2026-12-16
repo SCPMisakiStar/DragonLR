@@ -122,6 +122,12 @@ int Port_FxAllowSpawn(void) {
 
 static GsBackend *sBackend;
 
+static int gs_verts_reserve(uint32_t needed);
+static int gs_vu_verts_reserve(uint32_t needed);
+static int gs_vu_idx_reserve(uint32_t needed);
+static int gs_vu_uni_reserve(uint32_t needed);
+static int gs_draws_reserve(uint32_t needed);
+
 /* Pool request origin: 0 GS cache, 1 CLUT, 2 texture pack, 3 other. */
 unsigned gDrawPoolCreateKind;
 
