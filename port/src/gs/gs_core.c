@@ -1254,6 +1254,23 @@ static void run_frozen(void);
 static void walk_chain(uint32_t tadr, int tte, void (*block)(const uint32_t *tag, const uint32_t *data, uint32_t qwc, int tte));
 static void freeze_block(const uint32_t *tag, const uint32_t *data, uint32_t qwc, int tte);
 static size_t sFrozenUsed; /* (the copy of a frame's list for the render thread: freeze_block) */
+static uint64_t sJobPostedNs;
+static uint64_t sMobileIdleWaitNs, sMobileQueueNs, sMobileReplayNs;
+static uint64_t sMobileQueueMaxNs, sMobileReplayMaxNs;
+static unsigned sMobileIdleTimeouts, sMobileRenderJobs;
+static uint64_t sMobileGameWaitNs, sMobileGameWaitMaxNs;
+static unsigned sMobileGameWaitCalls;
+static unsigned sFrozenBlocks, sFrozenReallocs, sMobileFreezeLists;
+static uint64_t sFrozenReallocNs, sFrozenCopyNs, sFrozenMaxBytes;
+static int mobile_profile_on(void) {
+    static int on = -1;
+    if (on < 0) {
+        const char *e = getenv("BT3_MOBILE_PROFILE");
+        on = e != NULL && atoi(e) != 0;
+    }
+    return on;
+}
+static uint64_t now_ns(void);
 
 /* BT3_GS_RACE=1 (with the render thread): finds data of a frame's list that the game changes while the list is
    being drawn. The list's blocks are hashed when the game hands the list over and again when the drawing is
@@ -1327,10 +1344,20 @@ static void *render_thread(void *arg) {
                 until.tv_nsec -= 1000000000;
                 until.tv_sec++;
             }
-            if (pthread_cond_timedwait(&sWake, &sLock, &until) != 0 && sJob == 0 && !sStopping && sGpu) {
-                pthread_mutex_unlock(&sLock);
-                PortInput_Pump();
-                pthread_mutex_lock(&sLock);
+            {
+                uint64_t waitStart = mobile_profile_on() ? now_ns() : 0;
+                int waitResult = pthread_cond_timedwait(&sWake, &sLock, &until);
+                if (waitStart != 0) {
+                    sMobileIdleWaitNs += now_ns() - waitStart;
+                }
+                if (waitResult != 0 && sJob == 0 && !sStopping && sGpu) {
+                    if (mobile_profile_on()) {
+                        sMobileIdleTimeouts++;
+                    }
+                    pthread_mutex_unlock(&sLock);
+                    PortInput_Pump();
+                    pthread_mutex_lock(&sLock);
+                }
             }
         }
         if (sStopping && sJob == 0) {
@@ -1342,12 +1369,31 @@ static void *render_thread(void *arg) {
         } else {
             uint32_t tadr = sJobTadr;
             int tte = sJobTte;
+            uint64_t queueNs = mobile_profile_on() && sJobPostedNs != 0 ? now_ns() - sJobPostedNs : 0;
+            uint64_t replayStart = mobile_profile_on() ? now_ns() : 0;
+            uint64_t replayNs = 0;
             pthread_mutex_unlock(&sLock);
             {
                 extern void GsGpu_InterpHurry(int on);
                 GsGpu_InterpHurry(0);
             }
             run_frozen();
+            if (replayStart != 0) {
+                replayNs = now_ns() - replayStart;
+                sMobileQueueNs += queueNs;
+                sMobileReplayNs += replayNs;
+                if (queueNs > sMobileQueueMaxNs) { sMobileQueueMaxNs = queueNs; }
+                if (replayNs > sMobileReplayMaxNs) { sMobileReplayMaxNs = replayNs; }
+                if (++sMobileRenderJobs == 60) {
+                    fprintf(stderr, "mobile-render: frame %u; 60 lists; queue avg %.3f ms max %.3f; replay elapsed avg %.3f ms max %.3f; idle timeouts %u; idle wait total %.1f ms\\n",
+                            sFrame, (double)sMobileQueueNs / 60e6, (double)sMobileQueueMaxNs / 1e6,
+                            (double)sMobileReplayNs / 60e6, (double)sMobileReplayMaxNs / 1e6,
+                            sMobileIdleTimeouts, (double)sMobileIdleWaitNs / 1e6);
+                    sMobileRenderJobs = sMobileIdleTimeouts = 0;
+                    sMobileQueueNs = sMobileReplayNs = sMobileQueueMaxNs = sMobileReplayMaxNs = 0;
+                    sMobileIdleWaitNs = 0;
+                }
+            }
             pthread_mutex_lock(&sLock);
             sListDone = 1;
             pthread_cond_broadcast(&sDone);
@@ -1372,11 +1418,26 @@ static void *render_thread(void *arg) {
 
 /* Blocks until the render thread has nothing to do. */
 static void render_wait(void) {
+    uint64_t waitStart = mobile_profile_on() ? now_ns() : 0;
+    int waited = 0;
     pthread_mutex_lock(&sLock);
     while (sJob != 0) {
+        waited = 1;
         pthread_cond_wait(&sDone, &sLock);
     }
     pthread_mutex_unlock(&sLock);
+    if (waited && waitStart != 0) {
+        uint64_t elapsed = now_ns() - waitStart;
+        sMobileGameWaitNs += elapsed;
+        if (elapsed > sMobileGameWaitMaxNs) { sMobileGameWaitMaxNs = elapsed; }
+        if (++sMobileGameWaitCalls == 60) {
+            fprintf(stderr, "mobile-render-wait: 60 waits; total %.1f ms avg %.3f ms max %.3f ms\\n",
+                    (double)sMobileGameWaitNs / 1e6, (double)sMobileGameWaitNs / 60e6,
+                    (double)sMobileGameWaitMaxNs / 1e6);
+            sMobileGameWaitNs = sMobileGameWaitMaxNs = 0;
+            sMobileGameWaitCalls = 0;
+        }
+    }
 }
 
 /* At the program's end (atexit), from the game's thread: the list being drawn is finished, then the thread leaves
@@ -1428,6 +1489,7 @@ void Gs_RenderIdle(void) {
 
 static void render_post(int job, uint32_t tadr, int tte) {
     pthread_mutex_lock(&sLock);
+    sJobPostedNs = mobile_profile_on() ? now_ns() : 0;
     sJob = job;
     sListDone = 0;
     sJobTadr = tadr;
@@ -1659,8 +1721,30 @@ void Port_GsVif1Chain(uint32_t tadr, int tte) {
             race_walk(tadr, 0);
         }
         sFrozenUsed = 0;
-        walk_chain(tadr, tte, freeze_block);
+        sFrozenBlocks = sFrozenReallocs = 0;
+        sFrozenReallocNs = 0;
+        {
+            uint64_t freezeStart = mobile_profile_on() ? now_ns() : 0;
+            walk_chain(tadr, tte, freeze_block);
+            if (freezeStart != 0) {
+                sFrozenCopyNs = now_ns() - freezeStart;
+            }
+        }
+        if (sFrozenUsed * sizeof(uint32_t) > sFrozenMaxBytes) {
+            sFrozenMaxBytes = sFrozenUsed * sizeof(uint32_t);
+        }
         render_post(2, tadr, tte);
+        if (mobile_profile_on() && ++sMobileFreezeLists == 60) {
+            fprintf(stderr, "mobile-freeze: frame %u; 60 lists; latest bytes %zu capacity %zu; max bytes %llu; blocks %u; reallocs %u realloc elapsed %.3f ms; snapshot elapsed %.3f ms\\n",
+                    sFrame, sFrozenUsed * sizeof(uint32_t), sFrozenSize * sizeof(uint32_t),
+                    (unsigned long long)sFrozenMaxBytes, sFrozenBlocks, sFrozenReallocs,
+                    (double)sFrozenReallocNs / 1e6, (double)sFrozenCopyNs / 1e6);
+            sMobileFreezeLists = 0;
+        }
+    }
+    if (mobile_profile_on() && sFrame != 0 && sFrame % 120 == 0) {
+        extern void Port_MobileMemoryLog(unsigned frame);
+        Port_MobileMemoryLog(sFrame);
     }
 }
 
@@ -1687,13 +1771,19 @@ static void freeze_block(const uint32_t *tag, const uint32_t *data, uint32_t qwc
     size_t need = 6 + (size_t)qwc * 4;
     uint32_t *o;
 
+    if (mobile_profile_on()) { sFrozenBlocks++; }
     if (sFrozenUsed + need > sFrozenSize) {
         size_t size = sFrozenSize ? sFrozenSize * 2 : (size_t)1 << 20;
+        uint64_t reallocStart = mobile_profile_on() ? now_ns() : 0;
         while (size < sFrozenUsed + need) {
             size *= 2;
         }
         sFrozen = realloc(sFrozen, size * sizeof(uint32_t));
         sFrozenSize = size;
+        if (reallocStart != 0) {
+            sFrozenReallocNs += now_ns() - reallocStart;
+            sFrozenReallocs++;
+        }
     }
     o = sFrozen + sFrozenUsed;
     o[0] = qwc;
