@@ -1254,7 +1254,8 @@ static void run_frozen(void);
 static void walk_chain(uint32_t tadr, int tte, void (*block)(const uint32_t *tag, const uint32_t *data, uint32_t qwc, int tte));
 static void freeze_block(const uint32_t *tag, const uint32_t *data, uint32_t qwc, int tte);
 static uint32_t *sFrozen;
-static size_t sFrozenSize, sFrozenUsed; /* (the copy of a frame's list for the render thread: freeze_block) */
+static size_t sFrozenSize, sFrozenUsed;
+static pthread_mutex_t sFrozenLock = PTHREAD_MUTEX_INITIALIZER; /* (the copy of a frame's list for the render thread: freeze_block) */
 static uint64_t sJobPostedNs;
 static uint64_t sMobileQueueNs, sMobileReplayNs;
 static uint64_t sMobileQueueMaxNs, sMobileReplayMaxNs;
@@ -1491,6 +1492,24 @@ void Gs_RenderIdle(void) {
     }
 }
 
+/* Android memory-pressure path. Wait for the renderer and exclude the game thread
+   while the frozen DMA-list buffer is resized. */
+void Gs_AndroidTrimTransientMemory(void) {
+    const size_t keep = (size_t)1 << 20;
+    uint32_t *smaller;
+    pthread_mutex_lock(&sFrozenLock);
+    Gs_RenderIdle();
+    sFrozenUsed = 0;
+    if (sFrozen != NULL && sFrozenSize > keep) {
+        smaller = (uint32_t *)realloc(sFrozen, keep * sizeof(uint32_t));
+        if (smaller != NULL) {
+            sFrozen = smaller;
+            sFrozenSize = keep;
+        }
+    }
+    pthread_mutex_unlock(&sFrozenLock);
+}
+
 static void render_post(int job, uint32_t tadr, int tte) {
     pthread_mutex_lock(&sLock);
     sJobPostedNs = mobile_profile_on() ? now_ns() : 0;
@@ -1721,6 +1740,7 @@ void Port_GsVif1Chain(uint32_t tadr, int tte) {
     }
     start = t;
     if (sThreaded) {
+        pthread_mutex_lock(&sFrozenLock);
         if (getenv("BT3_GS_RACE") != NULL) {
             race_walk(tadr, 0);
         }
@@ -1738,6 +1758,7 @@ void Port_GsVif1Chain(uint32_t tadr, int tte) {
             sFrozenMaxBytes = sFrozenUsed * sizeof(uint32_t);
         }
         render_post(2, tadr, tte);
+        pthread_mutex_unlock(&sFrozenLock);
         if (mobile_profile_on() && ++sMobileFreezeLists == 60) {
             fprintf(stderr, "mobile-freeze: frame %u; 60 lists; latest bytes %zu capacity %zu; max bytes %llu; blocks %u; reallocs %u realloc elapsed %.3f ms; snapshot elapsed %.3f ms\n",
                     sFrame, sFrozenUsed * sizeof(uint32_t), sFrozenSize * sizeof(uint32_t),
