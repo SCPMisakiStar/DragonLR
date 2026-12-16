@@ -195,6 +195,15 @@ static int geom_xfer_resize(Uint32 wanted) {
     ti.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
     ti.size = capacity;
     next = SDL_CreateGPUTransferBuffer(sDev, &ti);
+    if (next == NULL && sGeomXfer != NULL) {
+        /* Under memory pressure, avoid requiring old + new staging allocations at once. */
+        present_flush();
+        SDL_WaitForGPUIdle(sDev);
+        SDL_ReleaseGPUTransferBuffer(sDev, sGeomXfer);
+        sGeomXfer = NULL;
+        sGeomXferSize = 0;
+        next = SDL_CreateGPUTransferBuffer(sDev, &ti);
+    }
     if (next == NULL) return 0;
     /* The old transfer buffer may still be referenced by a submitted copy command. */
     present_flush();
@@ -294,6 +303,15 @@ static int tex_upload_xfer_ensure(void) {
     ti.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
     ti.size = capacity;
     next = SDL_CreateGPUTransferBuffer(sDev, &ti);
+    if (next == NULL && sTexUploadXfer != NULL) {
+        /* Under memory pressure, retry without retaining both staging allocations. */
+        present_flush();
+        SDL_WaitForGPUIdle(sDev);
+        SDL_ReleaseGPUTransferBuffer(sDev, sTexUploadXfer);
+        sTexUploadXfer = NULL;
+        sTexUploadXferSize = 0;
+        next = SDL_CreateGPUTransferBuffer(sDev, &ti);
+    }
     if (next == NULL) return 0;
     /* No frame command buffer has been acquired yet: drain old users before retiring the old staging buffer. */
     present_flush();
