@@ -125,9 +125,13 @@ size_t Port_FileReadAt(const char *rel, long offset, void *buf, size_t bytes) {
     while (__sync_lock_test_and_set(&sLock, 1)) {
     }
     i = slot_of(rel);
-    if (i >= 0 && fseek(sSlot[i].fp, offset, SEEK_SET) == 0) {
+    if (i >= 0 && offset >= 0 && offset < sSlot[i].size && fseek(sSlot[i].fp, offset, SEEK_SET) == 0) {
+        size_t readable = bytes;
+        if (readable > (size_t)(sSlot[i].size - offset)) {
+            readable = (size_t)(sSlot[i].size - offset);
+        }
         Port_StateTouch(buf, bytes); /* (gs/state.c: file data straight into watched memory) */
-        got = fread(buf, 1, bytes, sSlot[i].fp);
+        got = fread(buf, 1, readable, sSlot[i].fp);
     }
     __sync_lock_release(&sLock);
     return got;
