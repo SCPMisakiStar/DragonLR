@@ -717,3 +717,27 @@ void TexPack_Release(int id) {
     }
     SDL_UnlockMutex(sLock);
 }
+
+/* Called only after the render backend has reached frameEnd. Entries pinned by a
+   pending upload are deliberately retained; queued reads are not in sHeld yet. */
+void TexPack_TrimUnpinned(void) {
+    uint32_t i = 0;
+    if (sLock == NULL) {
+        return;
+    }
+    SDL_LockMutex(sLock);
+    while (i < sHeldCount) {
+        uint32_t id = sHeld[i];
+        Entry *e = &sEntries[id];
+        if (e->pins != 0) {
+            i++;
+            continue;
+        }
+        image_free(&e->img);
+        sHeldBytes -= e->held;
+        e->held = 0;
+        e->state = 0;
+        sHeld[i] = sHeld[--sHeldCount];
+    }
+    SDL_UnlockMutex(sLock);
+}
