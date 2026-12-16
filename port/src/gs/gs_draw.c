@@ -2213,24 +2213,25 @@ static GsTex texture_get(int ctx) {
         /* opt-in (default off): textures of 512 px and over are halved with a 2x2 average (a quarter of the memory and upload);
            the shader reads textureSize, so the size change is transparent, at the cost of some sharpness */
         uint32_t hw = rw / 2, hh = rh / 2, x, y;
-        uint32_t *half = malloc((size_t)hw * hh * 4);
-        if (half != NULL) {
-            for (y = 0; y < hh; y++) {
-                for (x = 0; x < hw; x++) {
-                    const uint8_t *a = (const uint8_t *)&px[(2 * y) * rw + 2 * x];
-                    const uint8_t *b = (const uint8_t *)&px[(2 * y + 1) * rw + 2 * x];
-                    uint8_t *o = (uint8_t *)&half[y * hw + x];
-                    int k;
-                    for (k = 0; k < 4; k++) {
-                        o[k] = (uint8_t)((a[k] + a[k + 4] + b[k] + b[k + 4] + 2) >> 2);
-                    }
-                }
+        /* Compact into the existing allocation. Ascending rows and columns ensure each output
+           pixel only overwrites source pixels already consumed by this 2x2 average. */
+        for (y = 0; y < hh; y++) {
+            for (x = 0; x < hw; x++) {
+                const uint8_t *a = (const uint8_t *)&px[(2 * y) * rw + 2 * x];
+                const uint8_t *b = (const uint8_t *)&px[(2 * y + 1) * rw + 2 * x];
+                uint8_t *o = (uint8_t *)&px[y * hw + x];
+                uint8_t c0 = (uint8_t)((a[0] + a[4] + b[0] + b[4] + 2) >> 2);
+                uint8_t c1 = (uint8_t)((a[1] + a[5] + b[1] + b[5] + 2) >> 2);
+                uint8_t c2 = (uint8_t)((a[2] + a[6] + b[2] + b[6] + 2) >> 2);
+                uint8_t c3 = (uint8_t)((a[3] + a[7] + b[3] + b[7] + 2) >> 2);
+                o[0] = c0;
+                o[1] = c1;
+                o[2] = c2;
+                o[3] = c3;
             }
-            free(px);
-            px = half;
-            rw = hw;
-            rh = hh;
         }
+        rw = hw;
+        rh = hh;
     }
     gGpuTexNs += gpu_now() - tex_t0;
     gDrawTexNs += gpu_now() - tex_t0;
