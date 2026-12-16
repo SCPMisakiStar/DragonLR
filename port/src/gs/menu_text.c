@@ -1767,7 +1767,7 @@ static void row_paste(uint8_t *dst, int stride, int x, int y, int rowWidth, int 
         uint32_t *line = (uint32_t *)(void *)(dst + ((size_t)(y + i) * stride + x) * 4);
         uint32_t empty;
         memcpy(&empty, &row->empty, 4); /* (the bytes r, g, b, 0 in memory order) */
-        for (k = 0; k < rowWidth; k++) { memcpy(&line[k], &empty, 4); }
+        for (k = 0; k < rowWidth; k++) { line[k] = empty; }
         if (i >= row->y && i < row->y + row->h) {
             memcpy(dst + ((size_t)(y + i) * stride + x + row->x) * 4, row->px + (size_t)(i - row->y) * row->w * 4, (size_t)row->w * 4);
         }
