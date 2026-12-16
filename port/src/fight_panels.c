@@ -66,6 +66,7 @@ extern int Port_FilePath(int ptid, int flid, const char *fname, char *out, int s
    HudPrompt_DrawNames gives BtlMenu_SetScript2; entry n of it is technique slot n, as BtlCtrl_GetTechPromptPad1's
    index), parsed as BtlText_FindEntry does but without its shared state (the menu's script pointer). */
 extern int BtlAct_GetCurrent(void GAME_PTR chr);
+extern int BtlAct_GetTransformCost(void GAME_PTR chr, int index);
 extern int BtlAct_CanTransform(void GAME_PTR chr, unsigned index, int needBlast, int needAllowed);
 extern int BtlAct_CanFuse(void GAME_PTR chr, int index, int needBlast, int needAllowed, int *partner);
 extern int BtlMember_HasBlast(void GAME_PTR chr, int amount);
