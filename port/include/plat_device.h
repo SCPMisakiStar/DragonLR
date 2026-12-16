@@ -14,6 +14,13 @@ enum PortDeviceAbi {
     PORT_DEVICE_ABI_ARM64 = 1
 };
 
+enum PortDeviceProfile {
+    PORT_DEVICE_PROFILE_UNKNOWN = 0,
+    PORT_DEVICE_PROFILE_CONSTRAINED = 1,
+    PORT_DEVICE_PROFILE_STANDARD = 2,
+    PORT_DEVICE_PROFILE_HIGH = 3
+};
+
 /*
  * Read-only snapshot of Android hardware/runtime properties.
  * Zero means that a field could not be queried. Append fields only;
@@ -33,6 +40,13 @@ typedef struct PortDeviceInfo {
 
 /* Returns nonzero when the Android loader supplied a valid snapshot. */
 int Port_DeviceInfoGet(PortDeviceInfo *out_info);
+
+/*
+ * Coarse CPU/RAM classification only; it says nothing about GPU limits.
+ * Returns UNKNOWN unless both total RAM and online CPU count are known.
+ * This classification never changes user settings or renderer behavior.
+ */
+enum PortDeviceProfile Port_DeviceProfileGet(const PortDeviceInfo *info);
 
 #if defined(BT3_ANDROID)
 /* Called by libmain.so before Port_AndroidMain creates engine threads. */
