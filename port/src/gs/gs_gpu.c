@@ -58,6 +58,9 @@ static Uint32 sTexUploadXferSize;
 #define GS_TEX_XFER_MIN (1u << 20)
 static SDL_GPUTransferBuffer *sReadbackXfer;
 static Uint32 sReadbackXferSize;
+/* Dedicated to render-thread diagnostic screenshots; never shared with game-thread target reads. */
+static SDL_GPUTransferBuffer *sShotXfer;
+static Uint32 sShotXferSize;
 static SDL_GPUSampler *sSamplers[16]; /* bit 0 filtered, bit 1 / 2 clamped in u / v, bit 3 with the smaller copies (mip levels) */
 static SDL_GPUTexture *sWhite;
 static SDL_GPUGraphicsPipeline *sOutlinePipe, *sKeyPipe;
@@ -610,6 +613,11 @@ void GsGpu_AndroidTrimTransientMemory(void) {
         SDL_ReleaseGPUTransferBuffer(sDev, sReadbackXfer);
         sReadbackXfer = NULL;
         sReadbackXferSize = 0;
+    }
+    if (sShotXfer != NULL) {
+        SDL_ReleaseGPUTransferBuffer(sDev, sShotXfer);
+        sShotXfer = NULL;
+        sShotXferSize = 0;
     }
     for (i = 0; i < 2; i++) {
         if (sFbXfer[i] != NULL) {
@@ -2071,6 +2079,27 @@ static int readback_xfer_ensure(Uint32 required) {
     if (sReadbackXfer != NULL) SDL_ReleaseGPUTransferBuffer(sDev, sReadbackXfer);
     sReadbackXfer = next;
     sReadbackXferSize = capacity;
+    return 1;
+}
+
+static int shot_xfer_ensure(Uint32 required) {
+    SDL_GPUTransferBufferCreateInfo ti;
+    SDL_GPUTransferBuffer *next;
+    Uint32 capacity = 1u << 20;
+    if (required == 0) return 0;
+    if (sShotXfer != NULL && required <= sShotXferSize) return 1;
+    while (capacity < required && capacity <= 0x7FFFFFFFu) capacity <<= 1;
+    if (capacity < required) return 0;
+    SDL_zero(ti);
+    ti.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
+    ti.size = capacity;
+    next = SDL_CreateGPUTransferBuffer(sDev, &ti);
+    if (next == NULL) return 0;
+    present_flush();
+    SDL_WaitForGPUIdle(sDev);
+    if (sShotXfer != NULL) SDL_ReleaseGPUTransferBuffer(sDev, sShotXfer);
+    sShotXfer = next;
+    sShotXferSize = capacity;
     return 1;
 }
 
