@@ -3279,23 +3279,19 @@ static void vk_frame_end(void) {
                                     SDL_WaitForGPUIdle(sDev);
                                 }
                                 px = SDL_MapGPUTransferBuffer(sDev, tb, false);
-                                fp = fopen(file, "wb");
+                                fp = px != NULL ? fopen(file, "wb") : NULL;
                                 if (fp != NULL) {
-                                    if (px != NULL) {
-                                        fprintf(fp, "P6\n%u %u\n255\n", sw, sh);
-                                        for (y = 0; y < sh; y++) {
-                                            for (x = 0; x < sw; x++) {
-                                                const uint8_t *q = &px[(y * sw + x) * 4];
-                                                uint8_t rgb[3] = {q[bgr ? 2 : 0], q[1], q[bgr ? 0 : 2]};
-                                                fwrite(rgb, 1, 3, fp);
-                                            }
+                                    fprintf(fp, "P6\n%u %u\n255\n", sw, sh);
+                                    for (y = 0; y < sh; y++) {
+                                        for (x = 0; x < sw; x++) {
+                                            const uint8_t *q = &px[(y * sw + x) * 4];
+                                            uint8_t rgb[3] = {q[bgr ? 2 : 0], q[1], q[bgr ? 0 : 2]};
+                                            fwrite(rgb, 1, 3, fp);
                                         }
-                                        SDL_UnmapGPUTransferBuffer(sDev, tb);
                                     }
                                     fclose(fp);
-                                } else if (px != NULL) {
-                                    SDL_UnmapGPUTransferBuffer(sDev, tb);
                                 }
+                                if (px != NULL) SDL_UnmapGPUTransferBuffer(sDev, tb);
                             }
                         }
                         SDL_ReleaseGPUTexture(sDev, tex);
@@ -3637,26 +3633,22 @@ static void vk_frame_end(void) {
                             } else {
                                 snprintf(name, sizeof(name), "port/build/shots/gpu_%05u.ppm", gGsFrame);
                             }
-                            fp = fopen(name, "wb");
+                            fp = px != NULL ? fopen(name, "wb") : NULL;
                             if (fp != NULL) {
-                                if (px != NULL) {
-                                    fprintf(fp, "P6\n%u %u\n255\n", w, h);
-                                    for (y = 0; y < h; y++) {
-                                        for (x = 0; x < w; x++) {
-                                            if (getenv("BT3_SHOT_AUX") != NULL) {
-                                                uint8_t g = (uint8_t)(px[y * w + x] * 16), t[3] = {g, g, px[y * w + x]};
-                                                fwrite(t, 1, 3, fp);
-                                            } else {
-                                                fwrite(&px[(y * w + x) * 4], 1, 3, fp);
-                                            }
+                                fprintf(fp, "P6\n%u %u\n255\n", w, h);
+                                for (y = 0; y < h; y++) {
+                                    for (x = 0; x < w; x++) {
+                                        if (getenv("BT3_SHOT_AUX") != NULL) {
+                                            uint8_t g = (uint8_t)(px[y * w + x] * 16), t[3] = {g, g, px[y * w + x]};
+                                            fwrite(t, 1, 3, fp);
+                                        } else {
+                                            fwrite(&px[(y * w + x) * 4], 1, 3, fp);
                                         }
                                     }
-                                    SDL_UnmapGPUTransferBuffer(sDev, tb);
                                 }
                                 fclose(fp);
-                            } else if (px != NULL) {
-                                SDL_UnmapGPUTransferBuffer(sDev, tb);
                             }
+                            if (px != NULL) SDL_UnmapGPUTransferBuffer(sDev, tb);
                         }
                     }
                 }
