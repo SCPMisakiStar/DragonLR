@@ -735,6 +735,7 @@ static void tex_destroy(GsTex tex) {
 }
 
 static int tex_slots_left(void) { return MAX_PENDING - sPendingCount; }
+static int tex_uploads_pending(void) { return sPendingCount; }
 
 static GsTex white_tex(void) { return (GsTex)(uintptr_t)sWhite; }
 
