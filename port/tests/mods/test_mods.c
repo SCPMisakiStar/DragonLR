@@ -150,6 +150,7 @@ int main(void) {
         "  local f = game.fighters[1]\n"
         "  assert(f.status.attack == 1 and f.status.speed == -1 and f.status.ki == 0, 'status')\n"
         "  assert(f.hud_hits == 7 and f.message == 2, 'combo feed')\n"
+        "  assert(f.switch_gauge == 54321, 'native switch gauge')\n"
         "  hud.hide_game('gauges', 'combo')\n"
         "  hud.poly({ 0, 0, 10, 0, 10, 10 }, 0x11223344)\n"
         "  hud.path({ { 0, 0 }, { 5, 5 }, { 9, 1 } }, 0xFFFFFFFF, 2, true)\n"
@@ -180,6 +181,7 @@ int main(void) {
     sFp.battle = 1;
     sG.battle = 1;
     sFp.side[0].count = 1;
+    sFp.side[0].switchGauge = 54321;
     sFp.side[0].m[0].hp = 12345;
     sFp.side[1].count = 1;
     sG.f[1].pos[0] = 3.0f;
