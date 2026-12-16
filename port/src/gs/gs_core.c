@@ -1338,6 +1338,9 @@ static void race_compare(void) {
 static void *render_thread(void *arg) {
     extern void PortInput_Pump(void); /* gs_input.c */
     (void)arg;
+#ifdef __ANDROID__
+    pthread_setname_np(pthread_self(), "bt3-render");
+#endif
     pthread_mutex_lock(&sLock);
     for (;;) {
         while (sJob == 0 && !sStopping) {
