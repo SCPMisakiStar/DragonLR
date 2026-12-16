@@ -283,7 +283,7 @@ static void read_transforms(FpSide *s, uint8_t GAME_PTR chr, int side) {
         t->kind = BtlParam_GetSlotA4(chr, i);
         /* Match the original input path: flag 0x10F bypasses form.allowed. */
         t->usable = BtlAct_CanTransform(chr, (unsigned)i, 0, !bypassAllowed) != 0;
-        t->affordable = BtlMember_HasBlast(chr, t->cost) != 0;
+        t->affordable = s->ki >= t->cost;
         t->selectable = BtlAct_CanTransform(chr, (unsigned)i, 1, !bypassAllowed) != 0;
     }
 }

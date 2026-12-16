@@ -505,15 +505,15 @@ static void transform_slot(ImDrawList *dl, const FpTransform *form, ImVec2 cente
         dl->AddCircle(mc, radius, IM_COL32(8, 24, 48, 255), 64, 2.0f * u);
         dl->AddCircle(mc, radius - 1.0f * u, IM_COL32(92, 178, 255, 235), 64, 1.0f * u);
 
-        // Transformation cost in Ki, displayed on a compact dark plate at the portrait's lower edge.
-        // The game stores the gauge cost in 100000-unit Ki stocks.
+        // Transformation cost, shown in Blast stocks on a compact dark plate at the portrait's lower edge.
+        // 100000 game units equal one stock. Keep the number slightly larger for readability.
         if (form->cost > 0) {
             char costText[16];
-            const float ki = (float)form->cost / 100000.0f;
+            const float stocks = (float)form->cost / 100000.0f;
             if (form->cost % 100000 == 0) {
-                snprintf(costText, sizeof(costText), "%d Ki", form->cost / 100000);
+                snprintf(costText, sizeof(costText), "%d", form->cost / 100000);
             } else {
-                snprintf(costText, sizeof(costText), "%.1f Ki", ki);
+                snprintf(costText, sizeof(costText), "%.1f", stocks);
             }
             const float desiredSize = 18.0f * u;
             ImFont *font = game_font();
