@@ -13,8 +13,8 @@ typedef struct TexPackDebugCandidate {
 
 typedef struct TexPackDebugInfo {
     int stageId, stageStatus, lookupStatus, decodeStatus;
-    int vramScanStatus, vramScanEntry;
-    uint32_t vramScanTbp;
+    int vramScanStatus, vramScanEntry, vramScanPaletteStatus;
+    uint32_t vramScanTbp, vramScanCbp;
     uint32_t entries, activeEntries, bits, usedLow, usedHigh, imageW, imageH;
     uint64_t textureHash, paletteHash, fullPaletteHash;
     uint64_t expectedTextureHash, expectedPaletteHash;
