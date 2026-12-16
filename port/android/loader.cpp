@@ -12,7 +12,6 @@
 #include <SDL3/SDL_system.h>
 
 #include <android/dlext.h>
-#include <dlfcn.h>
 #include <jni.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -31,6 +30,7 @@
 #include "native.h"
 #include "loader_game.h"
 #include "loader_input.h"
+#include "loader_api.h"
 
 namespace {
 
@@ -90,10 +90,6 @@ void install_crash_handlers() {
     action.sa_flags = SA_SIGINFO | SA_RESETHAND;
     for (int value : signals) sigaction(value, &action, NULL);
 }
-using UiOpenFunction = int (*)(void);
-std::atomic<UiOpenFunction> sUiOpenFunction(nullptr);
-using CacheTrimFunction = void (*)(void);
-std::atomic<CacheTrimFunction> sCacheTrimFunction(nullptr);
 
 bool is_directory(const std::string &path) {
     struct stat info;
@@ -315,15 +311,13 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_dragonlr_bt3_GameActivity_nativeR
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_dragonlr_bt3_GameActivity_nativeTrimCaches(JNIEnv *, jclass) {
-    CacheTrimFunction trim = sCacheTrimFunction.load(std::memory_order_acquire);
-    if (Android_InputIsGameRunning() && trim != nullptr) {
-        trim();
+    if (Android_InputIsGameRunning()) {
+        Android_GameApiTrimCaches();
     }
 }
 
 extern "C" JNIEXPORT jboolean JNICALL Java_com_dragonlr_bt3_GameActivity_nativeSettingsOpen(JNIEnv *, jclass) {
-    UiOpenFunction isOpen = sUiOpenFunction.load(std::memory_order_acquire);
-    return isOpen != nullptr && isOpen() ? JNI_TRUE : JNI_FALSE;
+    return Android_GameApiSettingsOpen() ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_dragonlr_bt3_GameActivity_nativeButton(JNIEnv *, jclass, jint button, jboolean down) {
@@ -438,20 +432,16 @@ int main(int, char **) {
     if (game == NULL) {
         return fail(why.c_str());
     }
-    sUiOpenFunction.store((UiOpenFunction)dlsym(game, "Port_AndroidUiOpen"), std::memory_order_release);
-    sCacheTrimFunction.store((CacheTrimFunction)dlsym(game, "Port_AndroidTrimCaches"), std::memory_order_release);
-    int (*run)(int, char **) = (int (*)(int, char **))dlsym(game, "Port_AndroidMain");
-    if (run == NULL) {
+    if (!Android_GameApiResolve(game)) {
         return fail("La biblioteca del juego no tiene su punto de entrada.");
     }
     static char name[] = "bt3";
     static char *argv[] = {name, NULL};
     Android_InputSetGameRunning(true);
     fprintf(stderr, "bt3: entrando en Port_AndroidMain\n");
-    int result = run(1, argv);
+    int result = Android_GameApiRun(1, argv);
     Android_InputSetGameRunning(false);
-    sUiOpenFunction.store(nullptr, std::memory_order_release);
-    sCacheTrimFunction.store(nullptr, std::memory_order_release);
+    Android_GameApiReset();
     fprintf(stderr, "bt3: Port_AndroidMain retorno con codigo %d\n", result);
     fprintf(stderr, "=== FIN NORMAL DEL MOTOR NATIVO ===\n");
     _exit(result); // the library cannot be started a second time in the same process
