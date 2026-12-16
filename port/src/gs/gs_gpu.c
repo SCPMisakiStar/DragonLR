@@ -3582,62 +3582,69 @@ static void vk_frame_end(void) {
         if (every > 0 && gGsFrame % (unsigned)every == 0 && best >= 0 && gsTargets[best].cleared &&
             (getenv("BT3_SHOT_FROM") == NULL || (int)gGsFrame >= atoi(getenv("BT3_SHOT_FROM"))) &&
             (getenv("BT3_SHOT_TO") == NULL || (int)gGsFrame <= atoi(getenv("BT3_SHOT_TO")))) {
-            SDL_GPUTransferBufferCreateInfo ti;
             SDL_GPUTransferBuffer *tb;
             SDL_GPUTextureRegion src;
             SDL_GPUTextureTransferInfo dst;
             SDL_GPUCommandBuffer *c2;
-            present_flush();
-            c2 = SDL_AcquireGPUCommandBuffer(sDev);
-            SDL_GPUCopyPass *cp = SDL_BeginGPUCopyPass(c2);
+            SDL_GPUCopyPass *cp;
             SDL_GPUFence *fence;
             Uint32 w = 512 * SCALE, h = 448 * SCALE, x, y;
+            uint64_t required = (uint64_t)w * h * 4u;
             uint8_t *px;
             char name[600];
             FILE *fp;
-
-            SDL_zero(ti);
-            ti.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
-            ti.size = w * h * 4;
-            tb = SDL_CreateGPUTransferBuffer(sDev, &ti);
             SDL_zero(src);
             src.texture = getenv("BT3_SHOT_AUX") != NULL ? sTgAux[best] : sTgCol[best];
-            src.w = w;
-            src.h = h;
-            src.d = 1;
-            SDL_zero(dst);
-            dst.transfer_buffer = tb;
-            SDL_DownloadFromGPUTexture(cp, &src, &dst);
-            SDL_EndGPUCopyPass(cp);
-            fence = SDL_SubmitGPUCommandBufferAndAcquireFence(c2);
-            SDL_WaitForGPUFences(sDev, true, &fence, 1);
-            SDL_ReleaseGPUFence(sDev, fence);
-            px = SDL_MapGPUTransferBuffer(sDev, tb, false);
-            if (getenv("BT3_SHOT_DIR") != NULL) {
-                /* BT3_SHOT_DIR=<folder>: there instead, the vertical blank in the name too (several copies at once;
-                   two copies' pictures of the same blank compared) */
-                extern unsigned gPortVBlanks;
-                snprintf(name, sizeof(name), "%s/gpu_%05u_v%06u.ppm", getenv("BT3_SHOT_DIR"), gGsFrame, gPortVBlanks);
-            } else {
-                snprintf(name, sizeof(name), "port/build/shots/gpu_%05u.ppm", gGsFrame);
-            }
-            fp = fopen(name, "wb");
-            if (fp != NULL && px != NULL) {
-                fprintf(fp, "P6\n%u %u\n255\n", w, h);
-                for (y = 0; y < h; y++) {
-                    for (x = 0; x < w; x++) {
-                        if (getenv("BT3_SHOT_AUX") != NULL) { /* one byte per pixel: show it as grey, times 16 to see small ids */
-                            uint8_t g = (uint8_t)(px[y * w + x] * 16), t[3] = {g, g, px[y * w + x]};
-                            fwrite(t, 1, 3, fp);
-                        } else {
-                            fwrite(&px[(y * w + x) * 4], 1, 3, fp);
+            if (required <= UINT32_MAX && src.texture != NULL && shot_xfer_ensure((Uint32)required)) {
+                tb = sShotXfer;
+                present_flush();
+                c2 = SDL_AcquireGPUCommandBuffer(sDev);
+                if (c2 != NULL) {
+                    cp = SDL_BeginGPUCopyPass(c2);
+                    if (cp != NULL) {
+                        src.w = w;
+                        src.h = h;
+                        src.d = 1;
+                        SDL_zero(dst);
+                        dst.transfer_buffer = tb;
+                        SDL_DownloadFromGPUTexture(cp, &src, &dst);
+                        SDL_EndGPUCopyPass(cp);
+                        fence = SDL_SubmitGPUCommandBufferAndAcquireFence(c2);
+                        if (fence != NULL) {
+                            SDL_WaitForGPUFences(sDev, true, &fence, 1);
+                            SDL_ReleaseGPUFence(sDev, fence);
+                            px = SDL_MapGPUTransferBuffer(sDev, tb, false);
+                            if (getenv("BT3_SHOT_DIR") != NULL) {
+                                /* BT3_SHOT_DIR=<folder>: include the vertical blank for paired captures. */
+                                extern unsigned gPortVBlanks;
+                                snprintf(name, sizeof(name), "%s/gpu_%05u_v%06u.ppm", getenv("BT3_SHOT_DIR"), gGsFrame, gPortVBlanks);
+                            } else {
+                                snprintf(name, sizeof(name), "port/build/shots/gpu_%05u.ppm", gGsFrame);
+                            }
+                            fp = fopen(name, "wb");
+                            if (fp != NULL) {
+                                if (px != NULL) {
+                                    fprintf(fp, "P6\n%u %u\n255\n", w, h);
+                                    for (y = 0; y < h; y++) {
+                                        for (x = 0; x < w; x++) {
+                                            if (getenv("BT3_SHOT_AUX") != NULL) {
+                                                uint8_t g = (uint8_t)(px[y * w + x] * 16), t[3] = {g, g, px[y * w + x]};
+                                                fwrite(t, 1, 3, fp);
+                                            } else {
+                                                fwrite(&px[(y * w + x) * 4], 1, 3, fp);
+                                            }
+                                        }
+                                    }
+                                    SDL_UnmapGPUTransferBuffer(sDev, tb);
+                                }
+                                fclose(fp);
+                            } else if (px != NULL) {
+                                SDL_UnmapGPUTransferBuffer(sDev, tb);
+                            }
                         }
                     }
                 }
-                fclose(fp);
             }
-            SDL_UnmapGPUTransferBuffer(sDev, tb);
-            SDL_ReleaseGPUTransferBuffer(sDev, tb);
         }
     }
     for (i = 0; i < gsTargetCount; i++) {
