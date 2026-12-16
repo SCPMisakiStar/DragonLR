@@ -426,7 +426,7 @@ static int target_make(SDL_GPUTexture **col, SDL_GPUTexture **aux, SDL_GPUTextur
     return 1;
 }
 
-static void target_ensure(int i) {
+static int target_ensure(int i) {
     extern int Port_Setting(const char *name, int def);
     extern void Port_SettingSave(const char *name, int value);
     if (sSpareCount > 0) {
@@ -434,8 +434,11 @@ static void target_ensure(int i) {
         sTgCol[i] = sSpareCol[sSpareCount];
         sTgAux[i] = sSpareAux[sSpareCount];
         sTgDep[i] = sSpareDep[sSpareCount];
-    } else {
-        (void)target_make(&sTgCol[i], &sTgAux[i], &sTgDep[i]);
+        sSpareCol[sSpareCount] = NULL;
+        sSpareAux[sSpareCount] = NULL;
+        sSpareDep[sSpareCount] = NULL;
+    } else if (!target_make(&sTgCol[i], &sTgAux[i], &sTgDep[i])) {
+        return 0;
     }
     if (sTargetPeak < 0) {
         sTargetPeak = Port_Setting("gpu_targets_peak", 0);
@@ -446,6 +449,7 @@ static void target_ensure(int i) {
         Port_SettingSave("gpu_targets_peak", sTargetPeak);
         Port_SettingsWrite();
     }
+    return 1;
 }
 
 static void targets_refill(uint64_t drawn) {
