@@ -1128,7 +1128,9 @@ static void light_add(float x0, float y0, float x1, float y1, float z, float r, 
 static uint32_t *toon_sharpen(const uint32_t *px, uint32_t w, uint32_t h, int sharp, uint32_t *ow, uint32_t *oh) {
     static const float kCool[3] = {0.84f, 0.84f, 1.10f};
     const uint32_t W = w < 256 ? 256 : w;
-    uint32_t *out = (uint32_t *)malloc((size_t)W * h * 4), x, y;
+    /* At widths of 256 or more, the output has the same dimensions. In that case
+       each source texel maps to itself, so transform the existing row in place. */
+    uint32_t *out = W == w ? (uint32_t *)px : (uint32_t *)malloc((size_t)W * h * 4), x, y;
     const float k = sharp / 100.0f;
     if (out == NULL) {
         return NULL;
@@ -1156,11 +1158,18 @@ static uint32_t *toon_sharpen(const uint32_t *px, uint32_t w, uint32_t h, int sh
             float sx = ((float)x + 0.5f) * w / W - 0.5f, f, l, t, e;
             int x0 = (int)floorf(sx), x1 = x0 + 1;
             uint8_t o[4], *dst = (uint8_t *)(out + (size_t)y * W + x);
-            f = sx - (float)x0;
-            x0 = x0 < 0 ? 0 : x0 > (int)w - 1 ? (int)w - 1 : x0;
-            x1 = x1 < 0 ? 0 : x1 > (int)w - 1 ? (int)w - 1 : x1;
-            for (ch = 0; ch < 4; ch++) {
-                o[ch] = (uint8_t)(row[x0 * 4 + ch] + (row[x1 * 4 + ch] - row[x0 * 4 + ch]) * f + 0.5f);
+            if (W == w) {
+                o[0] = row[x * 4 + 0];
+                o[1] = row[x * 4 + 1];
+                o[2] = row[x * 4 + 2];
+                o[3] = row[x * 4 + 3];
+            } else {
+                f = sx - (float)x0;
+                x0 = x0 < 0 ? 0 : x0 > (int)w - 1 ? (int)w - 1 : x0;
+                x1 = x1 < 0 ? 0 : x1 > (int)w - 1 ? (int)w - 1 : x1;
+                for (ch = 0; ch < 4; ch++) {
+                    o[ch] = (uint8_t)(row[x0 * 4 + ch] + (row[x1 * 4 + ch] - row[x0 * 4 + ch]) * f + 0.5f);
+                }
             }
             l = o[0] * 0.3f + o[1] * 0.59f + o[2] * 0.11f;
             t = lmax - lmin > 4.0f ? (l - lmin) / (lmax - lmin) : 0.5f;
@@ -2202,7 +2211,7 @@ static GsTex texture_get(int ctx) {
         uint32_t sw = 0, sh = 0;
         uint32_t *sharp = toon_sharpen(px, tw, th, toonSharp, &sw, &sh);
         if (sharp != NULL) {
-            free(px);
+            if (sharp != px) { free(px); }
             px = sharp;
             rw = sw;
             rh = sh;
