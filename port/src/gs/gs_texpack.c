@@ -542,7 +542,8 @@ static void cache_write(const char *cachePath, const TexPackImage *img) {
     h.format = (uint32_t)img->format;
     h.levels = (uint32_t)img->levels;
     for (level = 0; level < h.levels; level++) {
-        if (img->data[level] == NULL || img->bytes[level] > total - at) return;
+        if (img->data[level] == NULL || img->data[level] != img->data[0] + at ||
+            img->bytes[level] > total - at) return;
         h.bytes[level] = img->bytes[level];
         at += img->bytes[level];
     }
