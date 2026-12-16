@@ -285,60 +285,6 @@ const char *TexPack_Path(int id) {
     return id >= 0 && (uint32_t)id < sCount ? sEntries[id].path : NULL;
 }
 
-/* One-shot forensic scan: look for an embedded 512x512 PSMT8 texture at every 256-byte GS TBP address.
-   This distinguishes a bad TEX0 address from texture data that was never uploaded to GS memory. */
-static void debug_scan_vram_texture(void) {
-    uint32_t base, x, y, i, lo, hi;
-    XXH3_state_t st;
-    if (sDebug.vramScanStatus != 0 || sEmbeddedActiveCount == 0) return;
-    sDebug.vramScanStatus = 1;
-    sDebug.vramScanEntry = -1;
-    for (base = 0; base < 0x4000; base++) {
-        XXH3_64bits_reset(&st);
-        lo = 255; hi = 0;
-        for (y = 0; y < 512; y += 16) {
-            for (x = 0; x < 512; x += 16) {
-                const uint8_t *block = Gs_BlockPtr(base, 8, 0x13, x, y);
-                uint32_t z;
-                XXH3_64bits_update(&st, block, 256);
-                for (z = 0; z < 256; z++) {
-                    if (block[z] < lo) lo = block[z];
-                    if (block[z] > hi) hi = block[z];
-                }
-            }
-        }
-        {
-            uint64_t hash = XXH3_64bits_digest(&st);
-            for (i = 0; i < sEmbeddedCount; i++) {
-                EmbeddedEntry *e = &sEmbedded[i];
-                if (e->active && e->bits == (0x13u | (9u << 6) | (9u << 10) | (1u << 14)) && e->tex == hash) {
-                    uint32_t cbp, k;
-                    uint64_t expectedPalette = e->clut;
-                    sDebug.vramScanStatus = 2; sDebug.vramScanEntry = (int)i; sDebug.vramScanTbp = base;
-                    sDebug.vramScanPaletteStatus = 3;
-                    for (cbp = 0; cbp < 0x4000; cbp++) {
-                        uint32_t clut[256];
-                        for (k = 0; k < 256; k++) {
-                            uint32_t index = (k & 0xE7) | ((k & 8) << 1) | ((k & 0x10) >> 1);
-                            clut[k] = Gs_VramRead(cbp, 1, 0, index & 15, index >> 4);
-                        }
-                        if (XXH3_64bits(&clut[lo], (hi - lo + 1) * 4) == expectedPalette ||
-                            XXH3_64bits(clut, sizeof(clut)) == expectedPalette) {
-                            sDebug.vramScanPaletteStatus = 2; sDebug.vramScanCbp = cbp; break;
-                        }
-                    }
-                    SDL_Log("bt3: stage HD VRAM scan: FOUND entry=%u tbp=%04x palette=%s cbp=%04x hash=%016llx",
-                            i, base, sDebug.vramScanPaletteStatus == 2 ? "FOUND" : "MISS",
-                            sDebug.vramScanCbp, (unsigned long long)hash);
-                    return;
-                }
-            }
-        }
-    }
-    sDebug.vramScanStatus = 3;
-    SDL_Log("bt3: stage HD VRAM scan: expected 512x512 PSMT8 texture not found at any 256-byte TBP address in VRAM");
-}
-
 int TexPack_Lookup(uint32_t tbp, uint32_t tbw, uint32_t psm, uint32_t tw, uint32_t th, uint32_t tcc, uint32_t cbp, uint32_t cpsm, uint32_t *maxAlpha) {
     uint32_t bw, bh, x, y, i, lo = 255, hi = 0, bits, wl = 0, hl = 0;
     XXH3_state_t st;
@@ -378,15 +324,6 @@ int TexPack_Lookup(uint32_t tbp, uint32_t tbw, uint32_t psm, uint32_t tw, uint32
         }
     }
     tex = XXH3_64bits_digest(&st);
-    if (psm == 0x13 && tw == 512 && th == 512 && sEmbeddedActiveCount != 0) {
-        int expectedFound = 0;
-        for (i = 0; i < sEmbeddedCount; i++) {
-            if (sEmbedded[i].active && sEmbedded[i].bits == (0x13u | (9u << 6) | (9u << 10) | ((tcc & 1u) << 14))) {
-                expectedFound = 1; break;
-            }
-        }
-        if (expectedFound && sDebug.candidateTotal > 0) debug_scan_vram_texture();
-    }
     while ((1u << wl) < tw) { wl++; }
     while ((1u << hl) < th) { hl++; }
     bits = psm | wl << 6 | hl << 10 | (tcc & 1) << 14;
