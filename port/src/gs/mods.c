@@ -1441,6 +1441,7 @@ static void push_fighters(lua_State *L, const FpState *fp, const ModsGame *g) {
         set_int(L, "side", side + 1);
         set_int(L, "active", s->active + 1);
         set_int(L, "count", s->count);
+        set_int(L, "switch_gauge", s->switchGauge); /* native member-switch charge: 0..100000 */
         if (s->next >= 0) {
             set_int(L, "next", s->next + 1);
         }
