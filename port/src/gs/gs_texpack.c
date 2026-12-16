@@ -580,10 +580,29 @@ static void cache_write(const char *cachePath, const TexPackImage *img) {
     }
 }
 
+/* Hash source files incrementally: cache validation should not allocate a second
+   full-file buffer just to calculate the key. The streaming digest matches XXH3_64bits. */
+static int hash_file(const char *path, uint64_t *hash) {
+    FILE *fp = fopen(path, "rb");
+    XXH3_state_t state;
+    uint8_t buffer[16 * 1024];
+    size_t n;
+    int ok = 1;
+
+    if (fp == NULL) return 0;
+    XXH3_64bits_reset(&state);
+    while ((n = fread(buffer, 1, sizeof(buffer), fp)) != 0) {
+        XXH3_64bits_update(&state, buffer, n);
+    }
+    if (ferror(fp)) ok = 0;
+    if (fclose(fp) != 0) ok = 0;
+    if (!ok) return 0;
+    *hash = XXH3_64bits_digest(&state);
+    return 1;
+}
+
 static int load_cached(const char *path, TexPackImage *img) {
     static int enabled = -1;
-    void *source;
-    size_t sourceSize = 0;
     uint64_t pathHash, sourceHash, key;
     char cachePath[1024];
     int ok;
@@ -591,12 +610,9 @@ static int load_cached(const char *path, TexPackImage *img) {
     if (!enabled) return load(path, img);
 
     /* Hash the actual source bytes so changed/replaced pack files cannot reuse stale pixels. */
-    source = SDL_LoadFile(path, &sourceSize);
-    if (source == NULL) return load(path, img);
+    if (!hash_file(path, &sourceHash)) return load(path, img);
     pathHash = XXH3_64bits(path, strlen(path));
-    sourceHash = XXH3_64bits(source, sourceSize);
     key = pathHash ^ (sourceHash + 0x9E3779B97F4A7C15ull + (pathHash << 6) + (pathHash >> 2));
-    SDL_free(source);
     if (snprintf(cachePath, sizeof(cachePath), "texture_cache/%016llx.tpc",
                  (unsigned long long)key) >= (int)sizeof(cachePath)) {
         return load(path, img);
