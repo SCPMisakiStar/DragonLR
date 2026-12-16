@@ -5345,9 +5345,9 @@ static int interp_vertex_reserve(Vtx **buffer, uint32_t *capacity, uint32_t coun
 
 /* A clipped source triangle can become an eight-corner polygon after the five
    wall clipping planes, hence at most six output triangles (18 vertices).
-   Each wall quad is submitted as two source triangles. Count every retained
-   ring entry conservatively; this may over-reserve, but cannot under-size the
-   destination used by interp_wall_into_locked(). */
+   Each wall quad is submitted as two source triangles. The wall path can emit
+   a ring entry in up to four distinct views, so account for all four. Count
+   every retained entry conservatively to keep the destination safely sized. */
 static uint32_t interp_wall_vertex_reserve_locked(void) {
     uint32_t available, first, i;
     uint64_t extra = 0;
@@ -5356,7 +5356,7 @@ static uint32_t interp_wall_vertex_reserve_locked(void) {
     for (i = 0; i < available; i++) {
         const WallMesh *m = &sWallRing[(first + i) % WALL_RING];
         if (m->nq > 0 && m->nq <= 15) {
-            extra += (uint64_t)(uint32_t)m->nq * 36u;
+            extra += (uint64_t)(uint32_t)m->nq * 144u;
         }
     }
     if (gsVertCount >= MAX_VERTS) {
