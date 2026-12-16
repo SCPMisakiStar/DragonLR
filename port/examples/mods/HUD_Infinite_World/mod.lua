@@ -1528,7 +1528,7 @@ local function draw_side(hud, side, right, f, an, now)
             if bt3.setting("boom") then bt3.audio("boom" .. side, "explosion.wav", false, bt3.setting("boom_vol") / 100) end
         end
         if tf < FRAME_LIFE + 0.35 then
-            V.tray = acc_view(hud, right) -- (la vista de la bandeja, para la pieza "tray")
+            V.tray = acc_view(hud, right, "team_data_x", "team_data_y") -- (la vista de la bandeja, para la pieza "tray")
             draw_frame_explosion(hud, V, right, side, f, an, tf, now)
         end
         return
@@ -1567,7 +1567,7 @@ end
 
 return {
     name = "Hud Infinite World",
-    version = "3.0.3",
+    version = "3.0.4",
     author = "Dragon LR",
     description = "El HUD de Dragon Ball Z: Infinite World: placas de acero hasta el borde de la pantalla, retrato, barra de vida verde, "
         .. "10 celdas de ki: cinco amarillas normales y cinco azules pequeñas que se cargan de abajo arriba, barras de vida verdes con la penúltima amarilla y la última roja (explotan al vaciarse), barra de blast en la curva bajo el retrato y el emblema central con el infinito (o el tiempo).",
