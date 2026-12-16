@@ -3755,6 +3755,7 @@ GsBackend sVulkanBackend = {
     tex_upload_borrowed,
     tex_destroy,
     tex_slots_left,
+    tex_uploads_pending,
     target_ensure,
     target_drop,
     target_color,
