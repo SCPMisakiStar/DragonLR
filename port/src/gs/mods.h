@@ -13,6 +13,7 @@ typedef struct ModsFighter {
     int found;
     float pos[3];  /* world position (the pose block, chr + 0x10); +Y is down */
     float yaw;     /* facing (radians) */
+    float height;  /* estimated fighter height from its camera target offset */
 } ModsFighter;
 
 typedef struct ModsGame {
