@@ -1457,6 +1457,8 @@ static void render_wait(void) {
     }
 }
 
+static void render_post(int job, uint32_t tadr, int tte);
+
 /* At the program's end (atexit), from the game's thread: the list being drawn is finished, then the thread leaves
    its loop and is waited for, so that nothing it uses (the window, the device) is taken down under it. From the
    render thread itself (Esc in the window, the settings window's Quit) there is nothing to wait for. */
@@ -1549,8 +1551,6 @@ void Gs_RenderIdle(void) {
         render_wait();
     }
 }
-
-static void render_post(int job, uint32_t tadr, int tte);
 
 /* Android memory-pressure path. Wait for the renderer and exclude the game thread
    while the frozen DMA-list buffer is resized. */
