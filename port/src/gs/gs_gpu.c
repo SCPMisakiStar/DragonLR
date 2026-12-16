@@ -3228,7 +3228,6 @@ static void vk_frame_end(void) {
             }
             if (frame > 0 && gGsFrame >= (unsigned)frame) {
                 SDL_GPUTextureCreateInfo ci;
-                SDL_GPUTransferBufferCreateInfo ti;
                 SDL_GPUTransferBuffer *tb;
                 SDL_GPUTextureRegion src;
                 SDL_GPUTextureTransferInfo dst;
@@ -3238,57 +3237,70 @@ static void vk_frame_end(void) {
                 SDL_GPUTexture *tex;
                 SDL_GPUTextureFormat fmt = SDL_GetGPUSwapchainTextureFormat(sDev, sWindow);
                 int bgr = fmt == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM || fmt == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM_SRGB;
+                uint64_t required = (uint64_t)sw * sh * 4u;
                 uint8_t *px;
                 FILE *fp;
                 Uint32 x, y;
 
                 frame = 0;
-                SDL_zero(ci);
-                ci.type = SDL_GPU_TEXTURETYPE_2D;
-                ci.format = fmt;
-                ci.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
-                ci.width = sw;
-                ci.height = sh;
-                ci.layer_count_or_depth = 1;
-                ci.num_levels = 1;
-                tex = SDL_CreateGPUTexture(sDev, &ci);
-                c2 = SDL_AcquireGPUCommandBuffer(sDev);
-                bl.destination.texture = tex;
-                SDL_BlitGPUTexture(c2, &bl);
-                Ui_DrawAgain(c2, tex);
-                SDL_zero(ti);
-                ti.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
-                ti.size = sw * sh * 4;
-                tb = SDL_CreateGPUTransferBuffer(sDev, &ti);
-                SDL_zero(src);
-                src.texture = tex;
-                src.w = sw;
-                src.h = sh;
-                src.d = 1;
-                SDL_zero(dst);
-                dst.transfer_buffer = tb;
-                cp = SDL_BeginGPUCopyPass(c2);
-                SDL_DownloadFromGPUTexture(cp, &src, &dst);
-                SDL_EndGPUCopyPass(cp);
-                fence = SDL_SubmitGPUCommandBufferAndAcquireFence(c2);
-                SDL_WaitForGPUFences(sDev, true, &fence, 1);
-                SDL_ReleaseGPUFence(sDev, fence);
-                px = SDL_MapGPUTransferBuffer(sDev, tb, false);
-                fp = fopen(file, "wb");
-                if (fp != NULL && px != NULL) {
-                    fprintf(fp, "P6\n%u %u\n255\n", sw, sh);
-                    for (y = 0; y < sh; y++) {
-                        for (x = 0; x < sw; x++) {
-                            const uint8_t *q = &px[(y * sw + x) * 4];
-                            uint8_t rgb[3] = {q[bgr ? 2 : 0], q[1], q[bgr ? 0 : 2]};
-                            fwrite(rgb, 1, 3, fp);
+                if (required <= UINT32_MAX && shot_xfer_ensure((Uint32)required)) {
+                    tb = sShotXfer;
+                    SDL_zero(ci);
+                    ci.type = SDL_GPU_TEXTURETYPE_2D;
+                    ci.format = fmt;
+                    ci.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+                    ci.width = sw;
+                    ci.height = sh;
+                    ci.layer_count_or_depth = 1;
+                    ci.num_levels = 1;
+                    tex = SDL_CreateGPUTexture(sDev, &ci);
+                    if (tex != NULL) {
+                        c2 = SDL_AcquireGPUCommandBuffer(sDev);
+                        if (c2 != NULL) {
+                            bl.destination.texture = tex;
+                            SDL_BlitGPUTexture(c2, &bl);
+                            Ui_DrawAgain(c2, tex);
+                            SDL_zero(src);
+                            src.texture = tex;
+                            src.w = sw;
+                            src.h = sh;
+                            src.d = 1;
+                            SDL_zero(dst);
+                            dst.transfer_buffer = tb;
+                            cp = SDL_BeginGPUCopyPass(c2);
+                            if (cp != NULL) {
+                                SDL_DownloadFromGPUTexture(cp, &src, &dst);
+                                SDL_EndGPUCopyPass(cp);
+                                fence = SDL_SubmitGPUCommandBufferAndAcquireFence(c2);
+                                if (fence != NULL) {
+                                    SDL_WaitForGPUFences(sDev, true, &fence, 1);
+                                    SDL_ReleaseGPUFence(sDev, fence);
+                                } else {
+                                    SDL_WaitForGPUIdle(sDev);
+                                }
+                                px = SDL_MapGPUTransferBuffer(sDev, tb, false);
+                                fp = fopen(file, "wb");
+                                if (fp != NULL) {
+                                    if (px != NULL) {
+                                        fprintf(fp, "P6\n%u %u\n255\n", sw, sh);
+                                        for (y = 0; y < sh; y++) {
+                                            for (x = 0; x < sw; x++) {
+                                                const uint8_t *q = &px[(y * sw + x) * 4];
+                                                uint8_t rgb[3] = {q[bgr ? 2 : 0], q[1], q[bgr ? 0 : 2]};
+                                                fwrite(rgb, 1, 3, fp);
+                                            }
+                                        }
+                                        SDL_UnmapGPUTransferBuffer(sDev, tb);
+                                    }
+                                    fclose(fp);
+                                } else if (px != NULL) {
+                                    SDL_UnmapGPUTransferBuffer(sDev, tb);
+                                }
+                            }
                         }
+                        SDL_ReleaseGPUTexture(sDev, tex);
                     }
-                    fclose(fp);
                 }
-                SDL_UnmapGPUTransferBuffer(sDev, tb);
-                SDL_ReleaseGPUTransferBuffer(sDev, tb);
-                SDL_ReleaseGPUTexture(sDev, tex);
             }
         }
     }
