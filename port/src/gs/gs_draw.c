@@ -5209,6 +5209,7 @@ static Vtx *sInterpPrevVerts, *sInterpBlendVerts;
 static InterpPrim *sInterpPrevPrims, *sInterpPrims;
 static uint32_t sInterpPrevPrimCount, sInterpPrimCount, sInterpPrevVertCount;
 static uint8_t *sInterpPrimUsed;
+static uint32_t sInterpPrimUsedCapacity;
 static unsigned gInterpTris, gInterpTrisBlended, gInterpTrisCamera;
 
 /* Where a vertex the game transformed itself was one picture earlier if the thing it belongs to stood still: back to
@@ -5902,11 +5903,28 @@ static void interp_wall_into_locked(float t, Vtx *buf, int test) {
     }
 }
 
+static int interp_prim_used_reserve(uint32_t count) {
+    uint8_t *p;
+    if (count <= sInterpPrimUsedCapacity) {
+        return 1;
+    }
+    p = (uint8_t *)realloc(sInterpPrimUsed, (size_t)count);
+    if (p == NULL) {
+        return 0;
+    }
+    sInterpPrimUsed = p;
+    sInterpPrimUsedCapacity = count;
+    return 1;
+}
+
 static void interp_build_verts(float t) {
     uint32_t i, lo = 0;
     int staticKind = 0;
     static unsigned forFrame = ~0u;
 
+    if (!interp_prim_used_reserve(sInterpPrevPrimCount)) {
+        return; /* Vertex matching is optional; keep the current picture unchanged. */
+    }
     if (forFrame != gGsFrame) {
         forFrame = gGsFrame;
         interp_kinds_follow();
@@ -6552,10 +6570,9 @@ void GsGpu_FrameEnd(void) {
             sInterpBlendVerts = malloc(MAX_VERTS * sizeof(Vtx));
             sInterpPrevPrims = malloc(INTERP_MAX_PRIMS * sizeof(InterpPrim));
             sInterpPrims = malloc(INTERP_MAX_PRIMS * sizeof(InterpPrim));
-            sInterpPrimUsed = malloc(INTERP_MAX_PRIMS);
             if (sInterpPrev == NULL || sInterpBlend == NULL || sInterpPrevSig == NULL ||
                 sInterpSig == NULL || sInterpPrevVerts == NULL || sInterpBlendVerts == NULL ||
-                sInterpPrevPrims == NULL || sInterpPrims == NULL || sInterpPrimUsed == NULL) {
+                sInterpPrevPrims == NULL || sInterpPrims == NULL) {
                 free(sInterpPrev); sInterpPrev = NULL;
                 free(sInterpBlend); sInterpBlend = NULL;
                 free(sInterpPrevSig); sInterpPrevSig = NULL;
@@ -6565,6 +6582,7 @@ void GsGpu_FrameEnd(void) {
                 free(sInterpPrevPrims); sInterpPrevPrims = NULL;
                 free(sInterpPrims); sInterpPrims = NULL;
                 free(sInterpPrimUsed); sInterpPrimUsed = NULL;
+                sInterpPrimUsedCapacity = 0;
                 gsInterp = 0;
             }
         }
