@@ -739,11 +739,14 @@ static int gs_vu_idx_reserve(uint32_t needed) {
     return gs_store_reserve((void **)&gsVuIdx, &sGsVuIdxCapacity, needed, MAX_VU_IDX, sizeof(uint32_t));
 }
 static int gs_vu_uni_reserve(uint32_t needed) {
+    int ok;
     if (sGsVuUniStore != NULL && gsVuUni != sGsVuUniStore) {
         /* During interpolation gsVuUni points at the independently managed blend snapshot. */
         return needed <= sInterpUniformCapacity;
     }
-    return gs_store_reserve((void **)&gsVuUni, &sGsVuUniCapacity, needed, MAX_VU_UNIFORMS, sizeof(Vu0Uniform));
+    ok = gs_store_reserve((void **)&gsVuUni, &sGsVuUniCapacity, needed, MAX_VU_UNIFORMS, sizeof(Vu0Uniform));
+    if (ok) sGsVuUniStore = gsVuUni;
+    return ok;
 }
 static int gs_draws_reserve(uint32_t needed) {
     return gs_store_reserve((void **)&gsDraws, &sGsDrawsCapacity, needed, MAX_DRAWS, sizeof(GsDraw));
