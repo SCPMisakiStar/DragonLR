@@ -1736,6 +1736,10 @@ static int vk_init(void) {
         ci.target_info.color_target_descriptions = &cd;
         ci.target_info.num_color_targets = 1;
         sOutlinePipe = vs && fs ? SDL_CreateGPUGraphicsPipeline(sDev, &ci) : NULL;
+        if (fs != NULL) {
+            SDL_ReleaseGPUShader(sDev, fs);
+            fs = NULL;
+        }
         if (sOutlinePipe == NULL) {
             fprintf(stderr, "bt3: outline pipeline: %s\n", SDL_GetError());
             return 0;
@@ -1747,6 +1751,10 @@ static int vk_init(void) {
         cd.blend_state.color_blend_op = SDL_GPU_BLENDOP_ADD;
         ci.fragment_shader = fs;
         sKeyPipe = fs ? SDL_CreateGPUGraphicsPipeline(sDev, &ci) : NULL;
+        if (fs != NULL) {
+            SDL_ReleaseGPUShader(sDev, fs);
+            fs = NULL;
+        }
         if (sKeyPipe == NULL) {
             fprintf(stderr, "bt3: alpha key pipeline: %s\n", SDL_GetError());
             return 0;
