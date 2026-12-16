@@ -6,7 +6,7 @@
 #include <unistd.h>
 #include "plat_character_runtime.h"
 
-#define CHECK(x) do { if (!(x)) { fprintf(stderr, "FAILED %s:%d: %s\\n", __FILE__, __LINE__, #x); return 1; } } while (0)
+#define CHECK(x) do { if (!(x)) { fprintf(stderr, "FAILED %s:%d: %s\n", __FILE__, __LINE__, #x); return 1; } } while (0)
 
 static uint32_t package_hash(const char *id) {
     uint32_t h = 2166136261u;
@@ -51,12 +51,12 @@ int main(void) {
     snprintf(manifest, sizeof(manifest), "%s/character.json", pkg);
     fp = fopen(manifest, "wb");
     CHECK(fp != NULL);
-    fputs("{\\"schema\\":2,\\"package_type\\":\\"fighter\\",\\"id\\":\\"runtime.test\\","
-          "\\"name\\":\\"Runtime Test\\",\\"version\\":\\"1\\",\\"base_character_id\\":9,"
-          "\\"assets\\":[\\"portrait.bpe\\",\\"model.bin\\",\\"anim_a.bin\\",\\"anim_b.bin\\",\\"voice.bin\\",\\"side.bin\\",\\"effects/test.bin\\"],"
-          "\\"resources\\":{\\"portrait\\":\\"portrait.bpe\\",\\"model\\":\\"model.bin\\","
-          "\\"animation_a\\":\\"anim_a.bin\\",\\"animation_b\\":\\"anim_b.bin\\","
-          "\\"voice\\":\\"voice.bin\\",\\"side_data\\":\\"side.bin\\"}}", fp);
+    fputs("{\"schema\":2,\"package_type\":\"fighter\",\"id\":\"runtime.test\","
+          "\"name\":\"Runtime Test\",\"version\":\"1\",\"base_character_id\":9,"
+          "\"assets\":[\"portrait.bpe\",\"model.bin\",\"anim_a.bin\",\"anim_b.bin\",\"voice.bin\",\"side.bin\",\"effects/test.bin\"],"
+          "\"resources\":{\"portrait\":\"portrait.bpe\",\"model\":\"model.bin\","
+          "\"animation_a\":\"anim_a.bin\",\"animation_b\":\"anim_b.bin\","
+          "\"voice\":\"voice.bin\",\"side_data\":\"side.bin\"}}", fp);
     CHECK(fclose(fp) == 0);
     CHECK(setenv("BT3_CHARACTERS", root, 1) == 0);
     PortCharacters_Init();
