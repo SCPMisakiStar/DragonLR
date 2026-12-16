@@ -32,6 +32,7 @@
 #include "loader_input.h"
 #include "loader_api.h"
 #include "loader_installer.h"
+#include "loader_device_info.h"
 
 namespace {
 
@@ -314,6 +315,10 @@ int main(int, char **) {
     }
     if (!Android_GameApiResolve(game)) {
         return fail("La biblioteca del juego no tiene su punto de entrada.");
+    }
+    PortDeviceInfo deviceInfo;
+    if (Android_DeviceInfoQuery(&deviceInfo)) {
+        Android_GameApiSetDeviceInfo(&deviceInfo);
     }
     static char name[] = "bt3";
     static char *argv[] = {name, NULL};
