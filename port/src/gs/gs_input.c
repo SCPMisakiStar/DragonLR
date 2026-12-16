@@ -20,6 +20,7 @@
 #include <string.h>
 #include "gs_internal.h"
 #include "ui.h"
+#include "gs_input_stick.h"
 
 int gPortOverlayOpen, gPortInputCapture, gPortChatTyping;
 extern int Port_Setting(const char *name, int def); /* plat_settings.c */
@@ -682,73 +683,6 @@ void Port_ClashLog(int player, const char *what, int fromInput, int total, int f
  * between the zone's edge and full tilt, in every direction. It is done to the pad's bytes, before they reach the
  * game or the other player of an online match (as the Square option above).
  */
-static unsigned char game_byte(double v) {
-    double a = fabs(v) * 77.5;
-    int k;
-
-    if (a < 0.25) { /* (nearer to nothing than to the first step, 0.5) */
-        return 0x80;
-    }
-    k = range((int)a, 0, 77); /* the steps are at k + 0.5 */
-    return (unsigned char)(v > 0.0 ? 178 + k : 77 - k);
-}
-
-static void stick_bytes(int deadzone, int x, int y, unsigned char *bx, unsigned char *by) {
-    double fx = x < -32767 ? -1.0 : x / 32767.0, fy = y < -32767 ? -1.0 : y / 32767.0;
-    double m = sqrt(fx * fx + fy * fy), d = deadzone / 100.0, out;
-
-    if (deadzone < 0) {
-        *bx = (unsigned char)((x + 32768) >> 8);
-        *by = (unsigned char)((y + 32768) >> 8);
-        return;
-    }
-    if (m <= d || m <= 0.0) {
-        *bx = *by = 0x80;
-        return;
-    }
-    out = ((m > 1.0 ? 1.0 : m) - d) / (1.0 - d);
-    *bx = game_byte(fx / m * out);
-    *by = game_byte(fy / m * out);
-}
-
-/* What the game makes of a stick's two bytes: Pad_StickToFloat and Pad_Update's steps (src/sys/pad.c), done again
-   here in the same single-precision arithmetic. (The game's own function cannot be called from this side: its
-   floats are not passed as the host's are. BT3_STICK_TEST prints this beside what the game itself then has.) */
-static float game_axis(unsigned char raw) {
-    float value = (float)raw - 127.5f;
-
-    if (0.0f < value) {
-        value -= 50.0f;
-        if (value < 0.0f) {
-            value = 0.0f;
-        }
-    } else {
-        value += 50.0f;
-        if (0.0f < value) {
-            value = 0.0f;
-        }
-    }
-    return value / (127.5f - 50.0f);
-}
-
-static void game_stick(const unsigned char b[2], float out[2], int *dir) {
-    float len;
-
-    out[0] = game_axis(b[0]);
-    out[1] = game_axis(b[1]);
-    len = out[0] * out[0] + out[1] * out[1];
-    if (len > 1.0f) {
-        len = 1.0f / sqrtf(len);
-        out[0] *= len;
-        out[1] *= len;
-    }
-    if (fabsf(out[0]) > fabsf(out[1])) {
-        *dir = out[0] > 0.5f ? 4 : out[0] < -0.5f ? 3 : 0;
-    } else {
-        *dir = out[1] > 0.5f ? 2 : out[1] < -0.5f ? 1 : 0;
-    }
-}
-
 /* For the settings window: the sticks and triggers of a player's controller now, and what the game would get. */
 void PortInput_StickView(int player, PortStickView *out) {
     static const SDL_GamepadAxis axes[2][2] = {{SDL_GAMEPAD_AXIS_LEFTX, SDL_GAMEPAD_AXIS_LEFTY}, {SDL_GAMEPAD_AXIS_RIGHTX, SDL_GAMEPAD_AXIS_RIGHTY}};
@@ -766,8 +700,8 @@ void PortInput_StickView(int player, PortStickView *out) {
             v[i] = SDL_GetGamepadAxis(g, axes[s][i]);
             out->raw[s][i] = v[i] < -32767 ? -1.0f : (float)v[i] / 32767.0f;
         }
-        stick_bytes(sDeadzone[player][s], v[0], v[1], &out->bytes[s][0], &out->bytes[s][1]);
-        game_stick(out->bytes[s], out->game[s], &out->dir[s]);
+        PortInput_StickBytes(sDeadzone[player][s], v[0], v[1], &out->bytes[s][0], &out->bytes[s][1]);
+        PortInput_GameStick(out->bytes[s], out->game[s], &out->dir[s]);
         if (g != NULL) {
             int t = SDL_GetGamepadAxis(g, s == 0 ? SDL_GAMEPAD_AXIS_LEFT_TRIGGER : SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
             out->trigger[s] = (float)t / 32767.0f;
@@ -1047,8 +981,8 @@ int Port_PadRead(int socket, unsigned char *data) {
                 btn |= kActions[a].bit;
             }
         }
-        stick_bytes(sDeadzone[socket][0], SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTX), SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTY), &lx, &ly);
-        stick_bytes(sDeadzone[socket][1], SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHTX), SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHTY), &rx, &ry);
+        PortInput_StickBytes(sDeadzone[socket][0], SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTX), SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTY), &lx, &ly);
+        PortInput_StickBytes(sDeadzone[socket][1], SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHTX), SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHTY), &rx, &ry);
     }
     if (sKeySwallow) {
         const bool *ks = SDL_GetKeyboardState(NULL);

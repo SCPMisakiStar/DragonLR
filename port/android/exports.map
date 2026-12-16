@@ -1,6 +1,0 @@
-{
-  global: Port_AndroidMain;
-          Port_AndroidUiOpen;
-          Port_AndroidTrimCaches;
-  local: *;
-};
