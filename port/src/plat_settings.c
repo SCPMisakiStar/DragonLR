@@ -44,7 +44,7 @@ static void load(void) {
                 strcpy(sText[sTextCount].name, name);
                 strcpy(sText[sTextCount++].value, text);
             }
-        } else if (sscanf(line, " %23[a-z0-9_]=%d", name, &value) == 2) {
+        } else if (sscanf(line, " %63[a-z0-9_]=%d", name, &value) == 2) {
             strcpy(sSet[sCount].name, name);
             sSet[sCount++].value = value;
         }
