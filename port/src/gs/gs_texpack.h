@@ -3,12 +3,21 @@
 #define PORT_GS_TEXPACK_H
 #include <stdint.h>
 
+#define TEXPACK_DEBUG_CANDIDATES 24
+typedef struct TexPackDebugCandidate {
+    uint32_t tbp, tbw, psm, tw, th, tcc, cbp, cpsm;
+    uint32_t bits, usedLow, usedHigh, maxAlpha;
+    uint64_t textureHash, paletteHash, fullPaletteHash;
+} TexPackDebugCandidate;
+
 typedef struct TexPackDebugInfo {
     int stageId, stageStatus, lookupStatus, decodeStatus;
     uint32_t entries, activeEntries, bits, usedLow, usedHigh, imageW, imageH;
     uint64_t textureHash, paletteHash, fullPaletteHash;
     uint64_t expectedTextureHash, expectedPaletteHash;
     uint32_t expectedBits, expectedPal;
+    uint32_t candidateTotal, candidateStored;
+    TexPackDebugCandidate candidates[TEXPACK_DEBUG_CANDIDATES];
     char path[512];
 } TexPackDebugInfo;
 #ifdef __cplusplus
