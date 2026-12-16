@@ -71,8 +71,8 @@ static int sCount;
 static int sLoaded;
 static pthread_mutex_t sLock = PTHREAD_MUTEX_INITIALIZER;
 static volatile int sReload, sDirty;
-static int sCurrent = -1;
-static int sSplitRequest;           /* the mod whose script is running (its HUD calls, its log lines) */
+static int sCurrent = -1;          /* the mod whose script is running (its HUD calls, its log lines) */
+static int sSplitRequest;           /* the split-screen layout requested by the active mods */
 
 /* Declarative battle-input bindings. A binding replaces one native action with a physical button,
    optionally qualified by a direction. Mods are resolved in folder order; the last enabled mod wins. */
