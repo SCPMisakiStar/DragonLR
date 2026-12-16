@@ -8,6 +8,7 @@ extern "C" {
 #endif
 
 #define PORT_DEVICE_INFO_VERSION 1u
+#define PORT_MEMORY_BUDGET_VERSION 1u
 
 enum PortDeviceAbi {
     PORT_DEVICE_ABI_UNKNOWN = 0,
@@ -38,6 +39,15 @@ typedef struct PortDeviceInfo {
     uint32_t abi;
 } PortDeviceInfo;
 
+typedef struct PortMemoryBudget {
+    uint32_t version;
+    uint32_t struct_size;
+    uint64_t recommended_total_bytes;
+    uint64_t cache_bytes;
+    uint64_t preload_bytes;
+    uint64_t transient_bytes;
+} PortMemoryBudget;
+
 /* Returns nonzero when the Android loader supplied a valid snapshot. */
 int Port_DeviceInfoGet(PortDeviceInfo *out_info);
 
@@ -47,6 +57,14 @@ int Port_DeviceInfoGet(PortDeviceInfo *out_info);
  * This classification never changes user settings or renderer behavior.
  */
 enum PortDeviceProfile Port_DeviceProfileGet(const PortDeviceInfo *info);
+
+/*
+ * Derives an advisory process-memory budget from the startup snapshot.
+ * The result is a planning ceiling, not a reservation or a guarantee:
+ * Android may reclaim/change available memory after the snapshot.
+ * Returns zero if total or available memory is unknown.
+ */
+int Port_MemoryBudgetGet(const PortDeviceInfo *info, PortMemoryBudget *out_budget);
 
 #if defined(BT3_ANDROID)
 /* Called by libmain.so before Port_AndroidMain creates engine threads. */
