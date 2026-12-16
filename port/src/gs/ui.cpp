@@ -2308,7 +2308,7 @@ static int menu_rows(MenuRow *rows) {
 static void menu_leave(void) { // SALIR: back to the launcher (on a computer: the exit question)
 #if defined(__ANDROID__)
     set_open(false);
-    menu_call_activity("returnToLauncher");
+    PortAndroidUi_ReturnToLauncher();
 #else
     Ui_QuitAsk();
 #endif

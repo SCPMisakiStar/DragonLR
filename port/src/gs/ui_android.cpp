@@ -19,7 +19,26 @@ extern "C" void PortAndroidUi_OpenTouchEditor(void) {
     if (activityClass != NULL) env->DeleteLocalRef(activityClass);
     env->DeleteLocalRef(activity);
 }
+
+extern "C" void PortAndroidUi_ReturnToLauncher(void) {
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    jobject activity = (jobject)SDL_GetAndroidActivity();
+    if (env == NULL || activity == NULL) return;
+
+    jclass activityClass = env->GetObjectClass(activity);
+    jmethodID method = activityClass != NULL ? env->GetMethodID(activityClass, "returnToLauncher", "()V") : NULL;
+    if (method != NULL) env->CallVoidMethod(activity, method);
+    if (env->ExceptionCheck()) {
+        env->ExceptionDescribe();
+        env->ExceptionClear();
+    }
+    if (activityClass != NULL) env->DeleteLocalRef(activityClass);
+    env->DeleteLocalRef(activity);
+}
+
 #else
 extern "C" void PortAndroidUi_OpenTouchEditor(void) {
+}
+extern "C" void PortAndroidUi_ReturnToLauncher(void) {
 }
 #endif
