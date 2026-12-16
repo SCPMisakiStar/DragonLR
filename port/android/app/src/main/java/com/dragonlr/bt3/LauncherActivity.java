@@ -11,6 +11,7 @@ import android.content.pm.ActivityInfo;
 import android.database.Cursor;
 import android.media.AudioFormat;
 import android.media.MediaCodec;
+import android.media.MediaPlayer;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
 import android.net.Uri;
@@ -91,6 +92,7 @@ public class LauncherActivity extends Activity {
     private FrameLayout currentMenuRoot;
     private LinearLayout currentMenuColumn;
     private Typeface launcherTypeface;
+    private MediaPlayer launcherMusic;
     private boolean transitioning;
     private int menuScreen = 0;
     private int activePanel = 0;
@@ -3145,6 +3147,43 @@ public class LauncherActivity extends Activity {
         // On the first launcher screen, keep the app open instead of exiting.
     }
 
+    private void startLauncherMusic() {
+        try {
+            if (launcherMusic == null) {
+                try (android.content.res.AssetFileDescriptor music =
+                             getAssets().openFd("Dragon Ball Z Infinite World - Capsule Corp [8sYsv5du1do].mp3")) {
+                    launcherMusic = new MediaPlayer();
+                    launcherMusic.setDataSource(music.getFileDescriptor(),
+                            music.getStartOffset(), music.getLength());
+                }
+                launcherMusic.setLooping(true);
+                launcherMusic.setVolume(0.32f, 0.32f);
+                launcherMusic.prepare();
+            }
+            if (!launcherMusic.isPlaying()) launcherMusic.start();
+        } catch (Exception error) {
+            DiagnosticsManager.record("No se pudo iniciar la música del Launcher: "
+                    + error.getMessage());
+            releaseLauncherMusic();
+        }
+    }
+
+    private void pauseLauncherMusic() {
+        if (launcherMusic != null && launcherMusic.isPlaying()) {
+            launcherMusic.pause();
+        }
+    }
+
+    private void releaseLauncherMusic() {
+        if (launcherMusic != null) {
+            try {
+                if (launcherMusic.isPlaying()) launcherMusic.stop();
+            } catch (IllegalStateException ignored) { }
+            launcherMusic.release();
+            launcherMusic = null;
+        }
+    }
+
     private int dp(float value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
@@ -3152,6 +3191,7 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        startLauncherMusic();
         DiagnosticsManager.record("Launcher en primer plano.");
         DiagnosticsManager.importNativeLog(this);
         if (menuScreen == 3 && activePanel == 5 && activeSidePanel != null) {
@@ -3175,7 +3215,14 @@ public class LauncherActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        pauseLauncherMusic();
+        super.onPause();
+    }
+
+    @Override
     protected void onDestroy() {
+        releaseLauncherMusic();
         DiagnosticsManager.record("Launcher Activity destruida; el registro unificado permanece abierto.");
         super.onDestroy();
     }
