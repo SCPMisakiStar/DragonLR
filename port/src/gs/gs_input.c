@@ -684,7 +684,8 @@ void Port_ClashLog(int player, const char *what, int fromInput, int total, int f
  * between the zone's edge and full tilt, in every direction. It is done to the pad's bytes, before they reach the
  * game or the other player of an online match (as the Square option above).
  */
-/* For the settings window: the sticks and triggers of a player's controller now, avoid PortInput_StickView(int player, PortStickView *out) {
+/* For the settings window: the sticks and triggers of a player's controller now, and what the game would get. */
+void PortInput_StickView(int player, PortStickView *out) {
     static const SDL_GamepadAxis axes[2][2] = {{SDL_GAMEPAD_AXIS_LEFTX, SDL_GAMEPAD_AXIS_LEFTY}, {SDL_GAMEPAD_AXIS_RIGHTX, SDL_GAMEPAD_AXIS_RIGHTY}};
     SDL_Gamepad *g;
     PortPhysicalState physical;
@@ -710,11 +711,7 @@ void Port_ClashLog(int player, const char *what, int fromInput, int total, int f
             out->triggerHeld[s] = t > PORT_TRIGGER_AT;
         }
     }
-}T_TRIGGER_AT;
-        }
-    }
 }
-
 /* Vibration.
  *
  * The game drives the DualShock 2's two motors itself: every frame Pad_Update (src/sys/pad.c) ends with
@@ -984,7 +981,7 @@ int Port_PadRead(int socket, unsigned char *data) {
             int src = sPadBtn[socket][a];
             if (src == PORT_PAD_LT ? physical.axes[SDL_GAMEPAD_AXIS_LEFT_TRIGGER] > PORT_TRIGGER_AT :
                 src == PORT_PAD_RT ? physical.axes[SDL_GAMEPAD_AXIS_RIGHT_TRIGGER] > PORT_TRIGGER_AT :
-                src >= 0 && (src < SDL_GAMEPAD_BUTTON_COUNT && physical.buttons[src])) {
+                src >= 0 && src < SDL_GAMEPAD_BUTTON_COUNT && physical.buttons[src]) {
                 btn |= kActions[a].bit;
             }
         }
