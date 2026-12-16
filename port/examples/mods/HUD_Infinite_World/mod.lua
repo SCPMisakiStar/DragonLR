@@ -886,23 +886,20 @@ end
 -- Medidas en unidades del HUD desde el borde de la pantalla; el lado derecho es el espejo exacto del izquierdo (el panel del
 -- juego queda 10 más hacia dentro a la derecha, pero la cuña ya lo cubre de sobra).
 local ACC = {
-    -- Bandeja compacta en una sola línea: relevo a la izquierda y retratos a su derecha.
-    -- Se mantiene bajo el borde del marco, pero reduce notablemente la altura del panel.
-    -- La bandeja verde queda reservada a los retratos/vida de los miembros.
-    -- El medidor de Tag se separa y sube a la franja roja, junto a las barras de ki.
-    -- Bandeja verde: ocupa el rectángulo completo marcado (238..575 x 164..229).
-    x0 = 238, x1 = 575, x1b = 570, top = 164, yl = 229, yr = 223,
-    -- Cinco retratos distribuidos a lo ancho de la bandeja, con sus barras de vida debajo.
-    cx = 267, cy = 177, cs = 38, gap = 18,
-    -- El medidor Tag conserva exactamente su tamaño y proporciones; solo cambia de posición.
-    mx0 = 656, mx1 = 731, my0 = 133, my1 = 150, lean = 1.8,
+    -- Coordenadas en el HUD (960x432): corresponden al marco verde y al rojo de la captura.
+    -- Bandeja de personajes: x=350..580, y=113..156 en la imagen de referencia.
+    x0 = 164, x1 = 272, x1b = 269, top = 53, yl = 73, yr = 71,
+    -- Cinco retratos compactos, distribuidos horizontalmente con su barra de vida debajo.
+    cx = 171, cy = 56, cs = 13, gap = 6.5,
+    -- Barra Tag: x=590..732, y=81..112; conserva su tamaño y proporción.
+    mx0 = 277, mx1 = 343, my0 = 38, my1 = 52, lean = 1.8,
 }
 local RELAY = { -- barra de relevo (cian) y su "listo"
     top = { 132, 236, 255 }, bot = { 38, 138, 255 }, fullTop = { 255, 250, 205 }, fullBot = { 255, 205, 60 },
 }
 
-local function acc_view(hud, right)
-    local sh, oy = bt3.setting("team_x"), bt3.setting("team_y")
+local function acc_view(hud, right, x_setting, y_setting)
+    local sh, oy = bt3.setting(x_setting), bt3.setting(y_setting)
     return {
         X = function(x) x = x + sh; return right and (hud.w - x) or x end,
         Y = function(y) return y + oy end,
@@ -1096,16 +1093,17 @@ end
 -- la bandeja entera (cuña + remaches + sombra del marco + relevo + miembros). exploding: sin la sombra del marco
 local function draw_team_tray(hud, V, side, right, f, now, exploding)
     if min(f.count or 1, 5) < 2 then return end
-    local v = acc_view(hud, right)
+    local v = acc_view(hud, right, "team_data_x", "team_data_y")
+    local vr = acc_view(hud, right, "team_tag_x", "team_tag_y")
     local A = ACC
     tray_poly(hud, v, { A.x0, A.top, A.x1, A.top, A.x1b, A.yr, A.x0, A.yl })
     tray_path(hud, v, { A.x1, A.top, A.x1b, A.yr, A.x0, A.yl, A.x0, 70 }, rgba(24, 40, 50, 0.9), 1.0)
     tray_path(hud, v, { A.x1 - 1.2, 64, A.x1b - 1.2, A.yr - 1.4 }, rgba(190, 206, 220, 0.28), 0.6) -- canto iluminado
     if not exploding then tray_shadow(hud, V) end
-    tray_rivet(hud, v, 558, 169)
-    tray_rivet(hud, v, 558, 222)
-    tray_rivet(hud, v, 250, 222)
-    draw_relay(hud, v, right, f, now)
+    tray_rivet(hud, v, 264, 56)
+    tray_rivet(hud, v, 264, 70)
+    tray_rivet(hud, v, 168, 70)
+    draw_relay(hud, vr, right, f, now)
     draw_members(hud, v, side, right, f, now)
 end
 
@@ -1602,10 +1600,14 @@ return {
           tip = "Ataque, velocidad, defensa y ki (A, S, D, K) bajo la barra de vida, junto al emblema: flecha verde si suben, roja si bajan." },
         { id = "team", label = "Equipo (Tag / 5VS5)", type = "toggle", default = true,
           tip = "En los modos por equipos: los retratos y la vida de los miembros van en la bandeja metálica inferior; el medidor de carga Tag se muestra separado, en la franja superior junto a las barras de ki." },
-        { id = "team_x", label = "Bandeja Tag: posición horizontal", type = "slider", min = -100, max = 100, step = 1, default = 0,
-          tip = "Desplaza el conjunto de equipo: bandeja de miembros y medidor Tag superior. Positivo: hacia el centro; negativo: hacia el borde." },
-        { id = "team_y", label = "Bandeja Tag: posición vertical", type = "slider", min = -80, max = 80, step = 1, default = 0,
-          tip = "Desplaza el conjunto de equipo: bandeja de miembros y medidor Tag superior. Positivo: hacia abajo; negativo: hacia arriba." },
+        { id = "team_data_x", label = "Personajes: posición horizontal", type = "slider", min = -100, max = 100, step = 1, default = 0,
+          tip = "Mueve solo la bandeja y los datos de los personajes. Positivo: hacia el centro; negativo: hacia el borde." },
+        { id = "team_data_y", label = "Personajes: posición vertical", type = "slider", min = -80, max = 80, step = 1, default = 0,
+          tip = "Mueve solo la bandeja y los datos de los personajes. Positivo: hacia abajo; negativo: hacia arriba." },
+        { id = "team_tag_x", label = "Barra Tag: posición horizontal", type = "slider", min = -100, max = 100, step = 1, default = 0,
+          tip = "Mueve solo la barra Tag superior. Positivo: hacia el centro; negativo: hacia el borde." },
+        { id = "team_tag_y", label = "Barra Tag: posición vertical", type = "slider", min = -80, max = 80, step = 1, default = 0,
+          tip = "Mueve solo la barra Tag superior. Positivo: hacia abajo; negativo: hacia arriba." },
     },
 
     on_hud = function(hud, game)
