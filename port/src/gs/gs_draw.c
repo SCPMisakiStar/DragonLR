@@ -746,6 +746,15 @@ static int menu_piece_moving(const Vtx *v, const Vtx *last, float x0, float x1, 
     return m->moved != 0 && gGsFrame - m->moved <= 1; /* (as soon as it stops it is cut: parked off the screen) */
 }
 
+static int mobile_profile_on(void) {
+    static int on = -1;
+    if (on < 0) {
+        const char *e = getenv("BT3_MOBILE_PROFILE");
+        on = e != NULL && atoi(e) != 0;
+    }
+    return on;
+}
+
 void GsGpu_ListStart(void) {
     extern void GsGpu_PoolListStart(void);
     sMenuFree = 0;
@@ -777,6 +786,11 @@ void GsGpu_ListStart(void) {
     gDrawTexBucketLookups = gDrawTexBucketHits = gDrawTexBucketMisses = 0;
     gDrawTexBucketProbes = gDrawTexBucketMaxProbes = 0;
     gDrawLogged = 0;
+    __atomic_store_n(&sDecWorkerNs, 0, __ATOMIC_RELAXED);
+    __atomic_store_n(&sDecCallerNs, 0, __ATOMIC_RELAXED);
+    __atomic_store_n(&sDecWaitNs, 0, __ATOMIC_RELAXED);
+    __atomic_store_n(&sDecWorkerJobs, 0, __ATOMIC_RELAXED);
+    __atomic_store_n(&sDecJobs, 0, __ATOMIC_RELAXED);
 }
 
 static uint64_t gpu_now(void) {
@@ -1598,6 +1612,9 @@ static pthread_cond_t sDecWake = PTHREAD_COND_INITIALIZER, sDecDone = PTHREAD_CO
 static const TexDecode *sDecJob;
 static unsigned sDecGen, sDecNext, sDecBusy;
 static int sDecWorkers = -1;
+/* Opt-in scheduler telemetry. Worker elapsed time is summed across workers and may overlap. */
+static uint64_t sDecWorkerNs, sDecCallerNs, sDecWaitNs;
+static unsigned sDecWorkerJobs, sDecJobs;
 
 static void tex_decode_share(const TexDecode *d) { /* takes chunks of rows until there are none left */
     for (;;) {
@@ -1621,7 +1638,14 @@ static void *tex_decode_worker(void *unused) {
         seen = sDecGen;
         d = sDecJob;
         pthread_mutex_unlock(&sDecLock);
-        tex_decode_share(d);
+        {
+            uint64_t t0 = mobile_profile_on() ? gpu_now() : 0;
+            tex_decode_share(d);
+            if (t0 != 0) {
+                __atomic_fetch_add(&sDecWorkerNs, gpu_now() - t0, __ATOMIC_RELAXED);
+                __atomic_fetch_add(&sDecWorkerJobs, 1u, __ATOMIC_RELAXED);
+            }
+        }
         pthread_mutex_lock(&sDecLock);
         if (--sDecBusy == 0) {
             pthread_cond_signal(&sDecDone);
@@ -1632,6 +1656,9 @@ static void *tex_decode_worker(void *unused) {
 }
 
 static void tex_decode(const TexDecode *d) {
+    if (mobile_profile_on()) {
+        __atomic_fetch_add(&sDecJobs, 1u, __ATOMIC_RELAXED);
+    }
     if (sDecWorkers < 0) {
         const char *e = getenv("BT3_TEX_THREADS");
         int n = e != NULL ? atoi(e) : SDL_GetNumLogicalCPUCores() - 2, i;
@@ -1650,7 +1677,11 @@ static void tex_decode(const TexDecode *d) {
         }
     }
     if (sDecWorkers == 0 || d->tw * d->th < 16384) { /* (a small one: waking the workers would cost more) */
+        uint64_t t0 = mobile_profile_on() ? gpu_now() : 0;
         tex_decode_rows(d, 0, d->th);
+        if (t0 != 0) {
+            __atomic_fetch_add(&sDecCallerNs, gpu_now() - t0, __ATOMIC_RELAXED);
+        }
         return;
     }
     pthread_mutex_lock(&sDecLock);
@@ -1660,10 +1691,22 @@ static void tex_decode(const TexDecode *d) {
     sDecGen++;
     pthread_cond_broadcast(&sDecWake);
     pthread_mutex_unlock(&sDecLock);
-    tex_decode_share(d);
+    {
+        uint64_t t0 = mobile_profile_on() ? gpu_now() : 0;
+        tex_decode_share(d);
+        if (t0 != 0) {
+            __atomic_fetch_add(&sDecCallerNs, gpu_now() - t0, __ATOMIC_RELAXED);
+        }
+    }
     pthread_mutex_lock(&sDecLock);
-    while (sDecBusy != 0) {
-        pthread_cond_wait(&sDecDone, &sDecLock);
+    {
+        uint64_t waitStart = mobile_profile_on() ? gpu_now() : 0;
+        while (sDecBusy != 0) {
+            pthread_cond_wait(&sDecDone, &sDecLock);
+        }
+        if (waitStart != 0) {
+            __atomic_fetch_add(&sDecWaitNs, gpu_now() - waitStart, __ATOMIC_RELAXED);
+        }
     }
     pthread_mutex_unlock(&sDecLock);
 }
@@ -6459,5 +6502,13 @@ void GsGpu_FrameEnd(void) {
         }
     }
     gGpuEndNs += gpu_now() - t0;
+    if (mobile_profile_on() && gGsFrame != 0 && gGsFrame % 60u == 0) {
+        fprintf(stderr, "mobile-decode: frame %u; configured workers %d; decode jobs %u; worker jobs %u; worker elapsed sum %.2f ms (overlap possible); caller elapsed %.2f ms; caller wait for workers %.2f ms\\n",
+                gGsFrame, sDecWorkers, __atomic_load_n(&sDecJobs, __ATOMIC_RELAXED),
+                __atomic_load_n(&sDecWorkerJobs, __ATOMIC_RELAXED),
+                (double)__atomic_load_n(&sDecWorkerNs, __ATOMIC_RELAXED) / 1e6,
+                (double)__atomic_load_n(&sDecCallerNs, __ATOMIC_RELAXED) / 1e6,
+                (double)__atomic_load_n(&sDecWaitNs, __ATOMIC_RELAXED) / 1e6);
+    }
     skip_decide();
 }
