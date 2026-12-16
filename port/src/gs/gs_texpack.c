@@ -270,7 +270,8 @@ void TexPack_Init(void) {
         }
         sBucket[h] = i + 1;
     }
-    fprintf(stderr, "bt3: texture pack: %u replacement textures in %s (%u more with a name already seen)\n", sCount - dup, root, dup);
+    fprintf(stderr, "bt3: texture pack: %u replacement textures in %s (%u more with a name already seen)
+", sCount - dup, root, dup);
 }
 
 int TexPack_Count(void) {
@@ -380,7 +381,8 @@ int TexPack_Lookup(uint32_t tbp, uint32_t tbw, uint32_t psm, uint32_t tw, uint32
             }
         }
         if (getenv("BT3_TEX_LOG") != NULL) { /* which textures a pack has and which it has not, by the name it would need */
-            fprintf(stderr, "texpack: %s %ux%u %u-bit %llx-%llx-%08x%s%s\n", id >= 0 ? "found  " : "missing", tw, th, psm == 0x13 ? 8u : 4u,
+            fprintf(stderr, "texpack: %s %ux%u %u-bit %llx-%llx-%08x%s%s
+", id >= 0 ? "found  " : "missing", tw, th, psm == 0x13 ? 8u : 4u,
                     (unsigned long long)tex, (unsigned long long)XXH3_64bits(&clut[lo], (hi - lo + 1) * 4), bits, id >= 0 ? " " : "",
                     id >= 0 ? sEntries[id].path : "");
         }
@@ -530,7 +532,9 @@ static int load_memory(const uint8_t *data, size_t size, TexPackImage *img) {
     uint8_t *f;
     uint32_t w, h, mips, flags, fourcc, bpp, blk, at = 128, level;
     memset(img, 0, sizeof(*img));
-    if (size >= 8 && memcmp(data, "\x89PNG\r\n\x1a\n", 8) == 0) {
+    if (size >= 8 && memcmp(data, "\x89PNG\r
+\x1a
+", 8) == 0) {
         SDL_IOStream *io = SDL_IOFromConstMem(data, size);
         SDL_Surface *png = io != NULL ? SDL_LoadPNG_IO(io, true) : NULL;
         SDL_Surface *rgba;
@@ -681,7 +685,11 @@ void TexPack_SetStage(int stage_id) {
         }
     }
     sEmbeddedFile = file;
-    sDebug.stageStatus = 8; sDebug.entries = count;\n    sDebug.expectedTextureHash = stage_hd_u64(table);\n    sDebug.expectedPaletteHash = stage_hd_u64(table + 8);\n    sDebug.expectedBits = stage_hd_u32(table + 16);\n    sDebug.expectedPal = stage_hd_u32(table + 20) & 1u;
+    sDebug.stageStatus = 8; sDebug.entries = count;
+    sDebug.expectedTextureHash = stage_hd_u64(table);
+    sDebug.expectedPaletteHash = stage_hd_u64(table + 8);
+    sDebug.expectedBits = stage_hd_u32(table + 16);
+    sDebug.expectedPal = stage_hd_u32(table + 20) & 1u;
     for (i = 0; i < count; i++) {
         const uint8_t *e = table + (size_t)i * STAGE_HD_ENTRY_SIZE;
         int slot = embedded_slot();
