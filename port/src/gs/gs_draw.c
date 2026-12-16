@@ -3964,6 +3964,14 @@ SDL_Window *GsDraw_WindowCreate(int opengl) {
 
 SDL_Window *GsDraw_Window(void) { return sWindow; }
 
+void GsDraw_WindowDestroy(void) {
+    if (sWindow != NULL) {
+        SDL_DestroyWindow(sWindow);
+        sWindow = NULL;
+    }
+    sFullscreen = 0;
+}
+
 void GsDraw_WindowShape(void) {
     float want = (float)Port_AspectMilli() / 1000.0f;
     int w, h;
@@ -4087,6 +4095,17 @@ void GsGpu_SetSettings(const PortVideo *v) {
     Port_SettingsWrite();
 }
 
+static void gs_gpu_recording_stores_destroy(void) {
+    free(gsVerts); gsVerts = NULL; sGsVertsCapacity = 0;
+    free(gsVuVerts); gsVuVerts = NULL; sGsVuVertsCapacity = 0;
+    free(gsVuIdx); gsVuIdx = NULL; sGsVuIdxCapacity = 0;
+    free(gsVuUni); gsVuUni = NULL; sGsVuUniCapacity = 0;
+    free(gsDraws); gsDraws = NULL; sGsDrawsCapacity = 0;
+    sGsVuUniStore = NULL;
+    gsVertCount = gsVuVertCount = gsVuIdxCount = gsVuUniCount = gsDrawCount = 0;
+    gsWhite = 0;
+}
+
 int GsGpu_Init(void) {
     const char *api = getenv("BT3_GPU_API");
     GsBackend *sb;
@@ -4107,11 +4126,7 @@ int GsGpu_Init(void) {
         !gs_vu_idx_reserve(GS_VU_IDX_INITIAL) ||
         !gs_vu_uni_reserve(GS_VU_UNIFORMS_INITIAL) ||
         !gs_draws_reserve(GS_DRAWS_INITIAL)) {
-        free(gsVerts); gsVerts = NULL; sGsVertsCapacity = 0;
-        free(gsVuVerts); gsVuVerts = NULL; sGsVuVertsCapacity = 0;
-        free(gsVuIdx); gsVuIdx = NULL; sGsVuIdxCapacity = 0;
-        free(gsVuUni); gsVuUni = NULL; sGsVuUniCapacity = 0;
-        free(gsDraws); gsDraws = NULL; sGsDrawsCapacity = 0;
+        gs_gpu_recording_stores_destroy();
         return 0; /* Do not start either backend with an incomplete frame-recording store. */
     }
     sGsVuUniStore = gsVuUni;
@@ -4129,15 +4144,17 @@ int GsGpu_Init(void) {
         sb = &sGlBackend;
     } else {
         fprintf(stderr, "bt3: unknown BT3_GPU_API=%s (try vulkan, gl or auto)\n", api);
+        gs_gpu_recording_stores_destroy();
         return 0;
     }
     sBackend = sb;
     if (!sb->init()) {
-        /* The chosen renderer cannot start (no Vulkan driver, an old graphics card): the other one is tried,
-           unless one was asked for by name. */
+        /* Roll back partial backend state before another renderer tries to create the shared window. */
         GsBackend *other = sb == &sVulkanBackend ? &sGlBackend : &sVulkanBackend;
+        sb->destroy();
         sBackend = NULL;
         if (api != NULL) {
+            gs_gpu_recording_stores_destroy();
             return 0;
         }
         fprintf(stderr, "bt3: the %s renderer could not start; trying %s\n", sb == &sVulkanBackend ? "Vulkan" : "OpenGL",
@@ -4146,7 +4163,9 @@ int GsGpu_Init(void) {
         sBackend = sb;
         usedFallback = 1;
         if (!sb->init()) {
+            sb->destroy();
             sBackend = NULL;
+            gs_gpu_recording_stores_destroy();
             return 0;
         }
     }
