@@ -16,6 +16,7 @@
  * frame-buffer masks, 16-bit targets' precision.
  */
 #include <pthread.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1630,9 +1631,15 @@ static void tex_decode_share(const TexDecode *d) { /* takes chunks of rows until
     }
 }
 
-static void *tex_decode_worker(void *unused) {
+static void *tex_decode_worker(void *arg) {
     unsigned seen = 0;
-    (void)unused;
+#ifdef __ANDROID__
+    char name[16];
+    snprintf(name, sizeof(name), "bt3-tex-%u", (unsigned)(uintptr_t)arg);
+    pthread_setname_np(pthread_self(), name);
+#else
+    (void)arg;
+#endif
     for (;;) {
         const TexDecode *d;
         pthread_mutex_lock(&sDecLock);
@@ -1673,7 +1680,7 @@ static void tex_decode(const TexDecode *d) {
         sDecWorkers = n < 0 ? 0 : n > 7 ? 7 : n;
         for (i = 0; i < sDecWorkers; i++) {
             pthread_t t;
-            if (pthread_create(&t, NULL, tex_decode_worker, NULL) != 0) {
+            if (pthread_create(&t, NULL, tex_decode_worker, (void *)(uintptr_t)i) != 0) {
                 sDecWorkers = i;
                 break;
             }
