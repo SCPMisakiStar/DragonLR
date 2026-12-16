@@ -402,7 +402,8 @@ f32 Port_CamCull(void) {
    nearer limit is taken at once (eased), a farther one only after the way has been clear for 15 frames, then eased
    out; the game's camera sways, and a limit that came and went with it made the view wobble. The trace only reads
    the stage; the collision's query mode it sets (which the game's effect queries also use) is put back. */
-static void BtlCam_PortCollide(BtlCamView *view, s32 objId) {
+static void BtlCam_PortCollide(BtlCamView *view, s32 objId, s32 apply) {
+    extern void PortMods_CamObstacleSet(s32 side, f32 fraction);
     extern void *BtlChar_FindByObjId(s32 objId);
     extern s32 gStgColMode;
     static f32 sHeld[2] = {1.0f, 1.0f};
@@ -413,6 +414,7 @@ static void BtlCam_PortCollide(BtlCamView *view, s32 objId) {
     f32 f = 1.0f, len = 0.0f, got = 0.0f;
 
     if (chr == NULL) {
+        PortMods_CamObstacleSet(v, 1.0f);
         return;
     }
     target = *(Vec4 *)(chr + 0x450); /* (ChrCam.target, include/battle/btl_char_cam.h) */
@@ -429,15 +431,20 @@ static void BtlCam_PortCollide(BtlCamView *view, s32 objId) {
         f = len > 0.0001f ? (__builtin_sqrtf(got) - 4.0f) / __builtin_sqrtf(len) : 0.0f;
         f = f < 0.0f ? 0.0f : f > 1.0f ? 1.0f : f;
     }
-    if (f < sHeld[v]) {
-        sHeld[v] += (f - sHeld[v]) * 0.5f;
-        sClear[v] = 0;
-    } else if (++sClear[v] >= 15) {
-        sHeld[v] += (f - sHeld[v]) * 0.1f;
+    if (apply) {
+        if (f < sHeld[v]) {
+            sHeld[v] += (f - sHeld[v]) * 0.5f;
+            sClear[v] = 0;
+        } else if (++sClear[v] >= 15) {
+            sHeld[v] += (f - sHeld[v]) * 0.1f;
+        }
+        f = sHeld[v];
     }
-    f = sHeld[v];
-    for (i = 0; i < 3; i++) {
-        ((f32 *)&view->pos)[i] = ((f32 *)&target)[i] + f * (((f32 *)&view->pos)[i] - ((f32 *)&target)[i]);
+    PortMods_CamObstacleSet(v, f);
+    if (apply) {
+        for (i = 0; i < 3; i++) {
+            ((f32 *)&view->pos)[i] = ((f32 *)&target)[i] + f * (((f32 *)&view->pos)[i] - ((f32 *)&target)[i]);
+        }
     }
 }
 #endif
@@ -499,10 +506,13 @@ void BtlCam_UpdateView(s32 side) {
         extern void Port_ModsCamera(s32 side, s32 objId, s32 pos, s32 rot); /* (addresses in game memory) */
         extern s32 Port_ModsCamZoom(s32 side);
         extern s32 Port_ModsCamCollide(s32 side);
+        extern s32 Mods_WantCamera(void);
+        s32 collide;
         Port_ModsCamera(side, objId, (s32)(u32)&view->pos, (s32)(u32)&view->rot);
         sPortZoomView[view->index & 1] = Port_ModsCamZoom(side); /* (the zoom, the stage: what they also asked) */
-        if (Port_ModsCamCollide(side)) {
-            BtlCam_PortCollide(view, objId);
+        collide = Port_ModsCamCollide(side);
+        if (collide || Mods_WantCamera()) {
+            BtlCam_PortCollide(view, objId, collide);
         }
     }
 #endif
