@@ -349,8 +349,15 @@ int TexPack_Lookup(uint32_t tbp, uint32_t tbw, uint32_t psm, uint32_t tw, uint32
         {
             uint64_t paletteHash = XXH3_64bits(&clut[lo], (hi - lo + 1) * 4);
             int embedded = embedded_find(tex, paletteHash, bits, 1);
+            uint64_t fullPaletteHash = XXH3_64bits(clut, count * 4);
             if (embedded < 0 && (lo != 0 || hi + 1 != count)) {
-                embedded = embedded_find(tex, XXH3_64bits(clut, count * 4), bits, 1);
+                embedded = embedded_find(tex, fullPaletteHash, bits, 1);
+            }
+            if (getenv("BT3_STAGE_HD_LOG") != NULL && psm == 0x13 && tw == 512 && th == 512) {
+                fprintf(stderr, "bt3: stage HD lookup: %s tex=%016llx pal=%016llx fullpal=%016llx bits=%08x used=%u..%u embedded=%d active=%u\\n",
+                        embedded >= 0 ? "MATCH" : "MISS", (unsigned long long)tex,
+                        (unsigned long long)paletteHash, (unsigned long long)fullPaletteHash,
+                        bits, lo, hi, embedded, sEmbeddedActiveCount);
             }
             if (embedded >= 0) return TEXPACK_EMBED_ID_BASE + embedded;
             if (sCount == 0) return -1;
@@ -605,12 +612,22 @@ void TexPack_SetStage(int stage_id) {
     }
     SDL_free(sEmbeddedFile);
     sEmbeddedFile = NULL;
-    if (stage_id < PORT_STAGE_FIRST || !PortStages_Path(stage_id, path, sizeof(path))) return;
+    if (stage_id < PORT_STAGE_FIRST) return;
+    if (!PortStages_Path(stage_id, path, sizeof(path))) {
+        if (getenv("BT3_STAGE_HD_LOG") != NULL) fprintf(stderr, "bt3: stage HD: no path for stage %d\\n", stage_id);
+        return;
+    }
     file = SDL_LoadFile(path, &size);
-    if (file == NULL || size < STAGE_HD_FOOTER_SIZE) { SDL_free(file); return; }
+    if (file == NULL || size < STAGE_HD_FOOTER_SIZE) {
+        if (getenv("BT3_STAGE_HD_LOG") != NULL) fprintf(stderr, "bt3: stage HD: cannot read %s (size=%zu)\\n", path, size);
+        SDL_free(file); return;
+    }
     footer = file + size - STAGE_HD_FOOTER_SIZE;
     if (memcmp(footer, "BT3HD01\0", 8) != 0 || stage_hd_u32(footer + 8) != 1 ||
-        stage_hd_u32(footer + 12) != STAGE_HD_FOOTER_SIZE) { SDL_free(file); return; }
+        stage_hd_u32(footer + 12) != STAGE_HD_FOOTER_SIZE) {
+        if (getenv("BT3_STAGE_HD_LOG") != NULL) fprintf(stderr, "bt3: stage HD: footer magic/version invalid in %s\\n", path);
+        SDL_free(file); return;
+    }
     base = stage_hd_u64(footer + 16); trailer = stage_hd_u64(footer + 24);
     tableOffset = stage_hd_u64(footer + 32); count = stage_hd_u32(footer + 40); tableCrc = stage_hd_u32(footer + 44);
     if (base == 0 || base > size - STAGE_HD_FOOTER_SIZE || trailer != size - base ||
@@ -619,7 +636,10 @@ void TexPack_SetStage(int stage_id) {
     if (tableOffset < base || tableOffset > size - STAGE_HD_FOOTER_SIZE ||
         tableSize > size - STAGE_HD_FOOTER_SIZE - tableOffset) { SDL_free(file); return; }
     table = file + tableOffset;
-    if (stage_hd_crc32(table, tableSize) != tableCrc) { SDL_free(file); return; }
+    if (stage_hd_crc32(table, tableSize) != tableCrc) {
+        if (getenv("BT3_STAGE_HD_LOG") != NULL) fprintf(stderr, "bt3: stage HD: table CRC invalid in %s\\n", path);
+        SDL_free(file); return;
+    }
     for (i = 0; i < count; i++) {
         const uint8_t *e = table + (size_t)i * STAGE_HD_ENTRY_SIZE;
         uint64_t off = stage_hd_u64(e + 24), bytes = stage_hd_u64(e + 32);
@@ -640,6 +660,17 @@ void TexPack_SetStage(int stage_id) {
         dst->source = file + stage_hd_u64(e + 24); dst->sourceSize = (size_t)stage_hd_u64(e + 32);
         dst->active = 1; dst->state = 0; dst->pins = 0;
         sEmbeddedActiveCount++;
+    }
+    if (getenv("BT3_STAGE_HD_LOG") != NULL) {
+        fprintf(stderr, "bt3: stage HD: loaded stage=%d path=%s entries=%u active=%u bytes=%zu\\n",
+                stage_id, path, count, sEmbeddedActiveCount, size);
+        for (i = 0; i < count; i++) {
+            const uint8_t *e = table + (size_t)i * STAGE_HD_ENTRY_SIZE;
+            fprintf(stderr, "bt3: stage HD entry[%u]: tex=%016llx clut=%016llx bits=%08x pal=%u payload=%llu\\n",
+                    i, (unsigned long long)stage_hd_u64(e), (unsigned long long)stage_hd_u64(e + 8),
+                    stage_hd_u32(e + 16), stage_hd_u32(e + 20) & 1u,
+                    (unsigned long long)stage_hd_u64(e + 32));
+        }
     }
 }
 
@@ -940,7 +971,15 @@ static int embedded_get(int id, TexPackImage *img, int pin) {
     if (e->state == 0) {
         size_t held;
         if (!e->active || e->source == NULL || !load_memory(e->source, e->sourceSize, &e->img)) {
+            if (getenv("BT3_STAGE_HD_LOG") != NULL) {
+                fprintf(stderr, "bt3: stage HD: payload decode failed index=%u active=%d source=%p bytes=%zu\\n",
+                        index, e->active, (const void *)e->source, e->sourceSize);
+            }
             e->state = 3; return -1;
+        }
+        if (getenv("BT3_STAGE_HD_LOG") != NULL) {
+            fprintf(stderr, "bt3: stage HD: payload decoded index=%u image=%ux%u levels=%d\\n",
+                    index, e->img.w, e->img.h, e->img.levels);
         }
         held = image_bytes(&e->img);
         if (held > default_budget() || sEmbeddedHeldBytes > default_budget() - held) {
