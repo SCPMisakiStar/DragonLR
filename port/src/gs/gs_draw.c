@@ -4095,13 +4095,18 @@ void GsGpu_SetSettings(const PortVideo *v) {
     Port_SettingsWrite();
 }
 
+static void gs_interp_stores_destroy(void);
+
 static void gs_gpu_recording_stores_destroy(void) {
     free(gsVerts); gsVerts = NULL; sGsVertsCapacity = 0;
     free(gsVuVerts); gsVuVerts = NULL; sGsVuVertsCapacity = 0;
     free(gsVuIdx); gsVuIdx = NULL; sGsVuIdxCapacity = 0;
-    free(gsVuUni); gsVuUni = NULL; sGsVuUniCapacity = 0;
+    /* gsVuUni may temporarily point at the interpolation blend buffer.
+       The original allocation is owned exclusively by sGsVuUniStore. */
+    free(sGsVuUniStore); sGsVuUniStore = NULL;
+    gsVuUni = NULL; sGsVuUniCapacity = 0;
     free(gsDraws); gsDraws = NULL; sGsDrawsCapacity = 0;
-    sGsVuUniStore = NULL;
+    sInterpUniformCapacity = 0;
     gsVertCount = gsVuVertCount = gsVuIdxCount = gsVuUniCount = gsDrawCount = 0;
     gsWhite = 0;
 }
@@ -4213,6 +4218,15 @@ void GsGpu_Quit(void) {
         sBackend = NULL;
         backend->destroy();
     }
+    /* The backend is idle and gone: borrowed pack pixels are no longer in flight. */
+    pack_pins_release();
+    free(sPackPins);
+    sPackPins = NULL;
+    sPackPinCount = sPackPinCap = 0;
+    TexPack_TrimUnpinned();
+    gs_interp_stores_destroy();
+    sEnvRippleTexture = 0;
+    sEnvRippleBackend = NULL;
     gs_gpu_recording_stores_destroy();
 }
 
@@ -7026,6 +7040,44 @@ static void gs_frame_stores_trim(void) {
     /* Metadata snapshots remain valid; scratch arrays are rebuilt on the next tick. */
     interp_uniform_trim();
     interp_aux_trim();
+}
+
+/* All interpolation allocations belong to gs_draw.c. Called only after the
+   render thread has completed its final list and the backend is idle. */
+static void gs_interp_stores_destroy(void) {
+    free(sInterpPrev); sInterpPrev = NULL;
+    free(sInterpBlend); sInterpBlend = NULL;
+    free(sInterpPrevSig); sInterpPrevSig = NULL;
+    free(sInterpSig); sInterpSig = NULL;
+    sInterpUniformCapacity = 0;
+
+    free(sInterpBlkView); sInterpBlkView = NULL;
+    free(sInterpPrevBlkView); sInterpPrevBlkView = NULL;
+    free(sInterpPrevRep); sInterpPrevRep = NULL;
+    free(sInterpRep); sInterpRep = NULL;
+    free(sInterpFollow); sInterpFollow = NULL;
+    free(sInterpKind); sInterpKind = NULL;
+    free(sInterpPrevKind); sInterpPrevKind = NULL;
+    free(sInterpChain); sInterpChain = NULL;
+    free(sInterpChain2); sInterpChain2 = NULL;
+    free(sInterpUsed); sInterpUsed = NULL;
+    free(sInterpPair); sInterpPair = NULL;
+    sInterpAuxCapacity = 0;
+
+    free(sInterpPrevVerts); sInterpPrevVerts = NULL;
+    free(sInterpBlendVerts); sInterpBlendVerts = NULL;
+    sInterpPrevVertsCapacity = sInterpBlendVertsCapacity = 0;
+    free(sInterpPrevPrims); sInterpPrevPrims = NULL;
+    free(sInterpPrims); sInterpPrims = NULL;
+    sInterpPrevPrimCapacity = sInterpPrimCapacity = 0;
+    free(sInterpPrimUsed); sInterpPrimUsed = NULL;
+    sInterpPrimUsedCapacity = 0;
+    free(sInterpPrevByKind); sInterpPrevByKind = NULL;
+    sInterpPrevByKindCapacity = 0;
+
+    sInterpPrevCount = sInterpPrevVertCount = 0;
+    sInterpPrevPrimCount = sInterpPrimCount = 0;
+    sInterpNext = sInterpRepeat = sInterpHaveCam = sInterpHaveD = 0;
 }
 
 int GsGpu_BackendIsGl(void) {
