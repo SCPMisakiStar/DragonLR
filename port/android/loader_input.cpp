@@ -4,6 +4,7 @@
 
 #include <atomic>
 #include <mutex>
+#include <stdio.h>
 
 namespace {
 
@@ -36,6 +37,10 @@ SDL_Joystick *touch_pad(void) {
 
 void Android_InputSetGameRunning(bool running) {
     sGameRunning.store(running, std::memory_order_release);
+}
+
+bool Android_InputIsGameRunning(void) {
+    return sGameRunning.load(std::memory_order_acquire);
 }
 
 void Android_InputButton(jint button, jboolean down) {
