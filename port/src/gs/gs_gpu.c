@@ -4123,12 +4123,16 @@ static void vk_destroy(void) {
 
     if (sPresentThread != NULL) {
         present_flush();
+        if (sDev != NULL) SDL_WaitForGPUIdle(sDev);
         SDL_LockMutex(sPresentMu);
         sPresentQuit = 1;
         SDL_BroadcastCondition(sPresentCv);
         SDL_UnlockMutex(sPresentMu);
         SDL_WaitThread(sPresentThread, NULL);
         sPresentThread = NULL;
+    }
+    if (sPresentThread == NULL && sDev != NULL) {
+        SDL_WaitForGPUIdle(sDev);
     }
     if (sPresentCv != NULL) {
         SDL_DestroyCondition(sPresentCv);
