@@ -4028,7 +4028,9 @@ static double sInterpCamNow[3], sInterpCamWas[3]; /* where the camera stands, th
 static double sInterpSceneWas[16];                /* the scenery's screen matrix of the previous picture */
 static int sInterpHaveCam;
 static uint16_t *sInterpKind, *sInterpPrevKind; /* which vertex program and layer each block is drawn with */
-static uint16_t sInterpBucket2[4096], *sInterpChain2;
+static uint16_t sInterpBucket2[4096], *sInterpChain2, *sInterpChain;
+static uint8_t *sInterpUsed;
+static int16_t *sInterpPair;
 static float sInterpCamMove; /* GS pixels the camera alone moved the scenery in view this tick (the middle value) */
 static float (*sInterpRep)[3]; /* the first vertex of each block's mesh (model space) */
 /* The camera's change of this picture (interp_build): previous clip position = sInterpD * this clip position, for
@@ -4270,9 +4272,7 @@ static int interp_inverse(const float *m, float *o) {
    Each block of this picture is paired with the block of the previous picture that draws the same mesh; of several
    that do (a piece of scenery used more than once) the one whose matrices are nearest. */
 static uint16_t sInterpBucket[4096];
-static uint16_t *sInterpChain;
-static uint8_t *sInterpUsed;
-static int16_t *sInterpPair; /* the previous picture's block each of this picture's was paired with, -1 none */
+/* The previous picture's block each of this picture's was paired with, -1 none. */
 
 /* A point of the block's mesh (model space) in clip space: screen matrix * bone * (point - pivot). (A real point of
    the mesh, not the pivot or the origin: for scenery and for the sky's dome those can be beside or behind the eye,
