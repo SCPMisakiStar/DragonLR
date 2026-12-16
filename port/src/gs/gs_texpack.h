@@ -6,7 +6,9 @@
 typedef struct TexPackDebugInfo {
     int stageId, stageStatus, lookupStatus, decodeStatus;
     uint32_t entries, activeEntries, bits, usedLow, usedHigh, imageW, imageH;
-    uint64_t textureHash, paletteHash, fullPaletteHash;\n    uint64_t expectedTextureHash, expectedPaletteHash;\n    uint32_t expectedBits, expectedPal;
+    uint64_t textureHash, paletteHash, fullPaletteHash;
+    uint64_t expectedTextureHash, expectedPaletteHash;
+    uint32_t expectedBits, expectedPal;
     char path[512];
 } TexPackDebugInfo;
 #ifdef __cplusplus
