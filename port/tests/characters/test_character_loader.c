@@ -29,6 +29,15 @@ int PortCharacters_ResolveResource(uint32_t id, PortCharacterResource role,
     return n > 0 && (unsigned)n < capacity;
 }
 
+int PortCharacters_ResolveAsset(uint32_t id, const char *relative,
+                                char *out, unsigned capacity) {
+    int n;
+    if (id != 0x80000001u || relative == NULL ||
+        strcmp(relative, "effects/test.bin") != 0) return 0;
+    n = snprintf(out, capacity, "%s", sPath);
+    return n > 0 && (unsigned)n < capacity;
+}
+
 static int write_bytes(size_t count) {
     FILE *fp = fopen(sPath, "wb");
     size_t i;
@@ -45,6 +54,7 @@ static int write_bytes(size_t count) {
 int main(void) {
     char dir[] = "/tmp/bt3_character_loader_XXXXXX";
     PortCharacterResourceData resource;
+    PortCharacterAssetData asset;
     size_t i;
 
     if (mkdtemp(dir) == NULL) return 2;
@@ -72,6 +82,22 @@ int main(void) {
     CHECK(PortCharacterLoader_LoadAnimationA(0x80000001u, &resource));
     CHECK(resource.role == PORT_CHAR_RESOURCE_ANIMATION_A);
     PortCharacterLoader_Release(&resource);
+
+    /* Generic assets are loaded through the manifest allow-list, without a legacy role. */
+    CHECK(write_bytes(2050));
+    CHECK(PortCharacterLoader_LoadAsset(0x80000001u, "effects/test.bin", &asset));
+    CHECK(asset.runtime_id == 0x80000001u);
+    CHECK(strcmp(asset.relative_path, "effects/test.bin") == 0);
+    CHECK(asset.size == 2050 && asset.transfer_size == 4096);
+    if (asset.bytes != NULL) {
+        for (i = 2050; i < asset.transfer_size; i++) {
+            CHECK(((unsigned char *)asset.bytes)[i] == 0);
+        }
+    }
+    PortCharacterLoader_ReleaseAsset(&asset);
+    CHECK(asset.bytes == NULL && asset.relative_path[0] == '\\0');
+    CHECK(!PortCharacterLoader_LoadAsset(0x80000001u, "../outside.bin", &asset));
+    CHECK(asset.bytes == NULL);
 
     /* The loader rejects sector-rounded transfers larger than the role capacity. */
     CHECK(write_bytes(4097));
