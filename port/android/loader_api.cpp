@@ -6,10 +6,12 @@
 namespace {
 
 using GameMainFunction = int (*)(int, char **);
+using DeviceInfoSetFunction = void (*)(const PortDeviceInfo *);
 using UiOpenFunction = int (*)(void);
 using CacheTrimFunction = void (*)(void);
 
 std::atomic<GameMainFunction> sGameMain(nullptr);
+std::atomic<DeviceInfoSetFunction> sDeviceInfoSet(nullptr);
 std::atomic<UiOpenFunction> sUiOpen(nullptr);
 std::atomic<CacheTrimFunction> sCacheTrim(nullptr);
 
@@ -28,11 +30,14 @@ bool Android_GameApiResolve(void *library) {
         return false;
     }
 
+    DeviceInfoSetFunction deviceInfoSet = reinterpret_cast<DeviceInfoSetFunction>(
+            dlsym(library, "Port_AndroidSetDeviceInfo"));
     UiOpenFunction uiOpen = reinterpret_cast<UiOpenFunction>(
             dlsym(library, "Port_AndroidUiOpen"));
     CacheTrimFunction cacheTrim = reinterpret_cast<CacheTrimFunction>(
             dlsym(library, "Port_AndroidTrimCaches"));
 
+    sDeviceInfoSet.store(deviceInfoSet, std::memory_order_release);
     sUiOpen.store(uiOpen, std::memory_order_release);
     sCacheTrim.store(cacheTrim, std::memory_order_release);
     sGameMain.store(run, std::memory_order_release);
@@ -42,6 +47,13 @@ bool Android_GameApiResolve(void *library) {
 int Android_GameApiRun(int argc, char **argv) {
     GameMainFunction run = sGameMain.load(std::memory_order_acquire);
     return run != nullptr ? run(argc, argv) : 1;
+}
+
+void Android_GameApiSetDeviceInfo(const PortDeviceInfo *info) {
+    DeviceInfoSetFunction setInfo = sDeviceInfoSet.load(std::memory_order_acquire);
+    if (setInfo != nullptr && info != nullptr) {
+        setInfo(info);
+    }
 }
 
 bool Android_GameApiSettingsOpen(void) {
@@ -58,6 +70,7 @@ void Android_GameApiTrimCaches(void) {
 
 void Android_GameApiReset(void) {
     sGameMain.store(nullptr, std::memory_order_release);
+    sDeviceInfoSet.store(nullptr, std::memory_order_release);
     sUiOpen.store(nullptr, std::memory_order_release);
     sCacheTrim.store(nullptr, std::memory_order_release);
 }
