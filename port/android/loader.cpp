@@ -30,10 +30,9 @@
 
 #include "native.h"
 #include "loader_game.h"
+#include "loader_input.h"
 
 namespace {
-
-std::atomic<bool> sGameRunning(false);
 
 const char *signal_name(int value) {
     switch (value) {
@@ -308,39 +307,16 @@ bool copy_asset(const char *name, const std::string &to) {
     return ok;
 }
 
-// ---------------------------------------------------------------------------------------------- on-screen buttons
-std::mutex sPadLock;
-SDL_Joystick *sPad = NULL;
-
-SDL_Joystick *touch_pad(void) {
-    if (sPad == NULL && sGameRunning && SDL_WasInit(SDL_INIT_GAMEPAD)) {
-        SDL_VirtualJoystickDesc desc;
-        SDL_INIT_INTERFACE(&desc);
-        desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
-        desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
-        desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
-        desc.name = "Touch controls";
-        SDL_JoystickID id = SDL_AttachVirtualJoystick(&desc);
-        sPad = id != 0 ? SDL_OpenJoystick(id) : NULL;
-        if (sPad != NULL) { // triggers at rest
-            SDL_SetJoystickVirtualAxis(sPad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER, SDL_JOYSTICK_AXIS_MIN);
-            SDL_SetJoystickVirtualAxis(sPad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, SDL_JOYSTICK_AXIS_MIN);
-        } else {
-            fprintf(stderr, "bt3: no touch controller: %s\n", SDL_GetError());
-        }
-    }
-    return sPad;
-}
 
 } // namespace
 
 extern "C" JNIEXPORT jboolean JNICALL Java_com_dragonlr_bt3_GameActivity_nativeRunning(JNIEnv *, jclass) {
-    return sGameRunning ? JNI_TRUE : JNI_FALSE;
+    return Android_GameRunning() ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_dragonlr_bt3_GameActivity_nativeTrimCaches(JNIEnv *, jclass) {
     CacheTrimFunction trim = sCacheTrimFunction.load(std::memory_order_acquire);
-    if (sGameRunning.load(std::memory_order_acquire) && trim != nullptr) {
+    if (Android_GameRunning() && trim != nullptr) {
         trim();
     }
 }
@@ -351,17 +327,11 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_dragonlr_bt3_GameActivity_nativeS
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_dragonlr_bt3_GameActivity_nativeButton(JNIEnv *, jclass, jint button, jboolean down) {
-    std::lock_guard<std::mutex> lock(sPadLock);
-    if (SDL_Joystick *pad = touch_pad()) {
-        SDL_SetJoystickVirtualButton(pad, button, down == JNI_TRUE);
-    }
+    Android_InputButton(button, down);
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_dragonlr_bt3_GameActivity_nativeAxis(JNIEnv *, jclass, jint axis, jint value) {
-    std::lock_guard<std::mutex> lock(sPadLock);
-    if (SDL_Joystick *pad = touch_pad()) {
-        SDL_SetJoystickVirtualAxis(pad, axis, (Sint16)value);
-    }
+    Android_InputAxis(axis, value);
 }
 
 // The launcher performs the one-time extraction before adding an ISO to its library.
@@ -476,10 +446,10 @@ int main(int, char **) {
     }
     static char name[] = "bt3";
     static char *argv[] = {name, NULL};
-    sGameRunning = true;
+    Android_InputSetGameRunning(true);
     fprintf(stderr, "bt3: entrando en Port_AndroidMain\n");
     int result = run(1, argv);
-    sGameRunning = false;
+    Android_InputSetGameRunning(false);
     sUiOpenFunction.store(nullptr, std::memory_order_release);
     sCacheTrimFunction.store(nullptr, std::memory_order_release);
     fprintf(stderr, "bt3: Port_AndroidMain retorno con codigo %d\n", result);
