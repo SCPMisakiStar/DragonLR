@@ -3625,6 +3625,10 @@ static void vk_frame_end(void) {
                         if (fence != NULL) {
                             SDL_WaitForGPUFences(sDev, true, &fence, 1);
                             SDL_ReleaseGPUFence(sDev, fence);
+                        } else {
+                            SDL_WaitForGPUIdle(sDev);
+                        }
+                        {
                             px = SDL_MapGPUTransferBuffer(sDev, tb, false);
                             if (getenv("BT3_SHOT_DIR") != NULL) {
                                 /* BT3_SHOT_DIR=<folder>: include the vertical blank for paired captures. */
@@ -3692,7 +3696,12 @@ static int vk_target_read(int i, uint8_t *rgba) {
     tb = sReadbackXfer;
     present_flush();
     cmd = SDL_AcquireGPUCommandBuffer(sDev);
+    if (cmd == NULL) return 0;
     cp = SDL_BeginGPUCopyPass(cmd);
+    if (cp == NULL) {
+        SDL_SubmitGPUCommandBuffer(cmd);
+        return 0;
+    }
     SDL_zero(src);
     src.texture = sTgCol[i];
     src.w = w;
@@ -3703,6 +3712,10 @@ static int vk_target_read(int i, uint8_t *rgba) {
     SDL_DownloadFromGPUTexture(cp, &src, &dst);
     SDL_EndGPUCopyPass(cp);
     fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd); { extern void Port_LagMark(int what); Port_LagMark('S'); }
+    if (fence == NULL) {
+        SDL_WaitForGPUIdle(sDev);
+        return 0;
+    }
     SDL_WaitForGPUFences(sDev, true, &fence, 1);
     SDL_ReleaseGPUFence(sDev, fence);
     px = SDL_MapGPUTransferBuffer(sDev, tb, false);
