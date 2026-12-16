@@ -5905,6 +5905,9 @@ static void interp_wall_into_locked(float t, Vtx *buf, int test) {
 
 static int interp_prim_used_reserve(uint32_t count) {
     uint8_t *p;
+    if (count == 0) {
+        count = 1; /* Keep memset's destination valid even for an empty previous picture. */
+    }
     if (count <= sInterpPrimUsedCapacity) {
         return 1;
     }
