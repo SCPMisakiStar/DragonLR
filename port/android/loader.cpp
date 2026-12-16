@@ -311,12 +311,12 @@ bool copy_asset(const char *name, const std::string &to) {
 } // namespace
 
 extern "C" JNIEXPORT jboolean JNICALL Java_com_dragonlr_bt3_GameActivity_nativeRunning(JNIEnv *, jclass) {
-    return Android_GameRunning() ? JNI_TRUE : JNI_FALSE;
+    return Android_InputIsGameRunning() ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_dragonlr_bt3_GameActivity_nativeTrimCaches(JNIEnv *, jclass) {
     CacheTrimFunction trim = sCacheTrimFunction.load(std::memory_order_acquire);
-    if (Android_GameRunning() && trim != nullptr) {
+    if (Android_InputIsGameRunning() && trim != nullptr) {
         trim();
     }
 }
