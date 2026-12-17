@@ -233,9 +233,12 @@ final class DragonEnvironmentDownloader {
             deleteRecursively(backup);
             listener.onComplete(version);
         } catch (Exception error) {
-            deleteRecursively(staging);
             String message = error.getMessage();
             listener.onError(message == null ? "Error al descargar Dragon Environment." : message);
+        } finally {
+            // Keep the previous installation available even when an Error escapes the download.
+            if (!target.exists() && backup.exists()) backup.renameTo(target);
+            deleteRecursively(staging);
         }
     }
 
