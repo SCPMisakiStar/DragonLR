@@ -846,14 +846,8 @@ public class LauncherActivity extends Activity {
                                 final String problem = baselineFailureMessage;
                                 final String snapshot = current.toString();
                                 final String prefKey = CharacterIntegrityService.characterBaselineKey(packageDirectory, packageId, version);
-                                SharedPreferences preferences = getSharedPreferences(
-                                        "dragonlr_character_integrity", MODE_PRIVATE);
-                                String saved = preferences.getString(prefKey, null);
-                                JSONObject previous = null;
-                                if (problem == null && saved != null) {
-                                    try { previous = new JSONObject(saved); }
-                                    catch (org.json.JSONException ignored) { previous = null; }
-                                }
+                                JSONObject previous = CharacterIntegrityStore.loadBaseline(
+                                        getSharedPreferences("dragonlr_character_integrity", MODE_PRIVATE), prefKey);
                                 final JSONObject oldBaseline = previous;
                                 runOnUiThread(() -> {
                                     if (isFinishing() || isDestroyed() || menuScreen != 5 || activePanel != 7
@@ -873,38 +867,25 @@ public class LauncherActivity extends Activity {
                                                 .setNegativeButton("Cancelar", (dialog, which) ->
                                                         hashStatus.setText("No se guardó ninguna referencia."))
                                                 .setPositiveButton("Guardar", (dialog, which) -> {
-                                                    getSharedPreferences("dragonlr_character_integrity", MODE_PRIVATE)
-                                                            .edit().putString(prefKey, snapshot).apply();
+                                                    CharacterIntegrityStore.saveBaseline(
+                                                            getSharedPreferences("dragonlr_character_integrity", MODE_PRIVATE),
+                                                            prefKey, snapshot);
                                                     hashStatus.setText("Referencia local guardada para la versión " + version + ".");
                                                 }).show();
                                         return;
                                     }
-                                    JSONArray oldEntries = oldBaseline.optJSONArray("assets");
-                                    JSONArray newEntries = null;
-                                    try { newEntries = new JSONObject(snapshot).optJSONArray("assets"); }
-                                    catch (org.json.JSONException ignored) { }
-                                    if (oldBaseline.optInt("schema", -1) != 1
-                                            || !packageId.equals(oldBaseline.optString("package_id", ""))
-                                            || !version.equals(oldBaseline.optString("package_version", ""))
-                                            || oldEntries == null || newEntries == null
-                                            || oldEntries.length() != newEntries.length()) {
+                                    int changed = CharacterIntegrityStore.compareBaseline(
+                                            oldBaseline, snapshot, packageId, version);
+                                    if (changed < 0) {
                                         hashStatus.setText("La referencia guardada no coincide con esta versión o estructura. No se comparó.");
                                         return;
-                                    }
-                                    int changed = 0;
-                                    for (int index = 0; index < newEntries.length(); index++) {
-                                        JSONObject now = newEntries.optJSONObject(index);
-                                        JSONObject before = oldEntries.optJSONObject(index);
-                                        if (now == null || before == null
-                                                || !now.optString("path", "").equals(before.optString("path", ""))
-                                                || now.optLong("size_bytes", -1L) != before.optLong("size_bytes", -2L)
-                                                || !now.optString("sha256", "").equals(before.optString("sha256", "!"))) {
-                                            changed++;
-                                        }
                                     }
                                     hashStatus.setText(changed == 0
                                             ? "Sin diferencias respecto a la referencia local guardada."
                                             : changed + " recurso(s) difieren de la referencia local. Revisa el paquete antes de aceptarlo.");
+                                });
+                            }, "DragonLR-Character-Integrity").start();
+                        });
                                 });
                             }, "DragonLR-Character-Integrity").start();
                         });
