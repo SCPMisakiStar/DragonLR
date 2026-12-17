@@ -737,8 +737,17 @@ int ADXT_GetStat(void *adxt) {
     }
     if (adxt != NULL) {
         Player *p = adxt;
+        int stat;
         if (p->ma != NULL && p->stat == ADXT_STAT_PLAYING && PortMa_AtEnd(p->ma)) {
             p->stat = ADXT_STAT_PLAYEND; /* a native file that is not looped has reached its end */
+        }
+        if (p->stream != NULL) {
+            /* feed() changes stat on SDL's audio thread while the stream is locked.
+               Read under the same lock to avoid racing the callback at end-of-stream. */
+            SDL_LockAudioStream(p->stream);
+            stat = p->stat;
+            SDL_UnlockAudioStream(p->stream);
+            return stat;
         }
         return p->stat;
     }
