@@ -92,7 +92,8 @@ static PortFile *open_rel(const char *rel) {
     long size = Port_FileSize(rel); /* (says so itself when the file is missing) */
     uint64_t sectors;
 
-    if (size < 0) {
+    /* PortFile has a fixed path field; never silently redirect a long request to a truncated path. */
+    if (size < 0 || strlen(rel) >= sizeof(f->rel)) {
         return NULL;
     }
     /* File_GetSize and the game's sector-byte calculations use signed 32-bit byte counts. */
