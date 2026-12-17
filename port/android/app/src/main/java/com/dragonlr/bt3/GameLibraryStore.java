@@ -31,7 +31,8 @@ final class GameLibraryStore {
     }
 
     String selectedFolder() {
-        return preferences.getString(SELECTED_FOLDER_KEY, "");
+        String folder = preferences.getString(SELECTED_FOLDER_KEY, "");
+        return folder == null ? "" : folder;
     }
 
     void saveEntries(JSONArray entries) {
@@ -52,7 +53,7 @@ final class GameLibraryStore {
     void removeFolder(JSONArray remainingEntries, String removedFolder) {
         SharedPreferences.Editor editor = preferences.edit()
                 .putString(ENTRIES_KEY, remainingEntries.toString());
-        if (removedFolder.equals(selectedFolder())) {
+        if (removedFolder != null && removedFolder.equals(selectedFolder())) {
             editor.remove(SELECTED_FOLDER_KEY);
         }
         editor.apply();
