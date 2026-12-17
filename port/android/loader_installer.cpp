@@ -63,7 +63,10 @@ bool install(const std::string &root, const std::string &requestedIso, const std
     if (!requestedIso.empty()) {
         working = true;
         status = "Abriendo la ISO seleccionada...";
-        Native_Start(root, requestedIso, "", installName);
+        if (!Native_Start(root, requestedIso, "", installName)) {
+            working = false;
+            error = "No se pudo iniciar el proceso de instalación.";
+        }
     }
     while (!done && !quit) {
         SDL_Event e;
