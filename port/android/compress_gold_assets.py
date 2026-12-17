@@ -18,7 +18,6 @@ def main() -> int:
         return 0
 
     if Image is None:
-        print("Pillow is unavailable; keeping the original PNG assets without compression.")
         return 0
 
     total_before = 0
