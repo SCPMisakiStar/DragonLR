@@ -70,6 +70,17 @@ final class ModSafImportService {
         }
     }
 
+    private static String safeChildName(String name) throws IOException {
+        if (name == null || name.isEmpty() || name.indexOf(0) >= 0) {
+            throw new IOException("La carpeta contiene un nombre de recurso no válido.");
+        }
+        String leaf = new File(name).getName();
+        if (leaf.isEmpty() || leaf.equals(".") || leaf.equals("..")) {
+            throw new IOException("La carpeta contiene un nombre de recurso no válido.");
+        }
+        return leaf;
+    }
+
     private static void copyDirectory(ContentResolver resolver, Uri treeUri, String documentId,
                                       File destination, int section, int depth, int[] imported,
                                       NameNormalizer normalizer, SongImporter songImporter,
@@ -87,28 +98,28 @@ final class ModSafImportService {
                 String childId = cursor.getString(0);
                 String name = cursor.getString(1);
                 String mime = cursor.getString(2);
-                if (name == null || name.isEmpty() || name.equals(".") || name.equals("..")) continue;
-                File child = new File(destination, new File(name).getName());
                 if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
+                    String childName = safeChildName(name);
+                    File child = new File(destination, childName);
                     if (child.exists()) {
-                        child = ModFileStore.uniqueDestination(destination, child.getName());
+                        child = ModFileStore.uniqueDestination(destination, childName);
                     }
-                    if (!child.mkdirs()) throw new IOException("No se pudo crear " + name);
+                    if (!child.mkdirs()) throw new IOException("No se pudo crear " + childName);
                     copyDirectory(resolver, treeUri, childId, child, section, depth + 1,
                             imported, normalizer, songImporter, copyBuffer);
                 } else {
-                    // Do not filter extensions: mod folders may contain manifests and auxiliary resources.
                     Uri fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childId);
-                    name = normalizer.normalize(fileUri, name, section);
-                    child = new File(destination, new File(name).getName());
-                    if (section == 6 && name.toLowerCase(java.util.Locale.ROOT).endsWith(".m4a")) {
-                        songImporter.importSong(fileUri, name, destination);
+                    String normalizedName = normalizer.normalize(fileUri, name, section);
+                    String childName = safeChildName(normalizedName);
+                    File child = new File(destination, childName);
+                    if (section == 6 && childName.toLowerCase(java.util.Locale.ROOT).endsWith(".m4a")) {
+                        songImporter.importSong(fileUri, childName, destination);
                         imported[0]++;
                         continue;
                     }
-                    if (child.exists()) child = ModFileStore.uniqueDestination(destination, name);
+                    if (child.exists()) child = ModFileStore.uniqueDestination(destination, childName);
                     try (InputStream input = resolver.openInputStream(fileUri)) {
-                        if (input == null) throw new IOException("No se pudo leer " + name);
+                        if (input == null) throw new IOException("No se pudo leer " + childName);
                         ModFileStore.copyStream(input, child, copyBuffer);
                     }
                     imported[0]++;
