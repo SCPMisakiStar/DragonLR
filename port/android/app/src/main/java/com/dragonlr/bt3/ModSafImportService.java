@@ -65,7 +65,7 @@ final class ModSafImportService {
                 return imported[0];
             } catch (Exception error) {
                 throw new ImportException(error.getMessage() == null
-                        ? "Error al leer la carpeta." : error.getMessage(), imported[0], error);
+                        ? "Error al leer la carpeta." : error.getMessage(), 0, error);
             } finally {
                 // Only the private staging directory is removed; a published target is never traversed.
                 ModFileStore.deleteRecursively(staging);
