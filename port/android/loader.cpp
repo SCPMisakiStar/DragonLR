@@ -216,34 +216,34 @@ std::string character_catalog_json(const char *directory) {
     int count = PortCharacters_EnumerateDirectory(directory, packages, PORT_CHARACTER_MAX);
     std::string json;
     json.reserve(4096);
-    json += "{\\"schema\\":1,\\"packages\\":[";
+    json += "{\"schema\":1,\"packages\":[";
     if (count < 0) count = 0;
     for (int i = 0; i < count; ++i) {
         if (i != 0) json += ',';
         const PortCharacterInfo &info = packages[i];
-        json += "{\\"runtime_id\\":";
+        json += "{\"runtime_id\":";
         json += std::to_string((unsigned long long)info.runtime_id);
-        json += ",\\"base_character_id\\":";
+        json += ",\"base_character_id\":";
         json += std::to_string(info.base_character_id);
-        json += ",\\"id\\":";
+        json += ",\"id\":";
         append_json_string(json, info.package_id);
-        json += ",\\"name\\":";
+        json += ",\"name\":";
         append_json_string(json, info.name);
-        json += ",\\"version\\":";
+        json += ",\"version\":";
         append_json_string(json, info.version);
-        json += ",\\"directory\\":";
+        json += ",\"directory\":";
         append_json_string(json, info.directory);
         int asset_count = PortCharacters_GetPackageAssets(
                 &info, assets.data(), (int)assets.size());
         if (asset_count < 0) asset_count = 0;
-        json += ",\\"assets_count\\":";
+        json += ",\"assets_count\":";
         json += std::to_string(asset_count);
-        json += ",\\"assets\\":[";
+        json += ",\"assets\":[";
         for (int a = 0; a < asset_count; ++a) {
             if (a != 0) json += ',';
-            json += "{\\"path\\":";
+            json += "{\"path\":";
             append_json_string(json, assets[a].relative_path);
-            json += ",\\"size_bytes\\":";
+            json += ",\"size_bytes\":";
             json += std::to_string((unsigned long long)assets[a].size_bytes);
             json += '}';
         }
