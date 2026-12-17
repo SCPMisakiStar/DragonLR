@@ -275,9 +275,9 @@ end
 
 local function handleSwipe(dx, dy, distance, durationMs)
     -- Ignore slow drags and ambiguous diagonals; only deliberate flicks count.
-    if distance < 0.10 or durationMs > 550 then return end
+    if distance < 0.045 or durationMs > 900 then return end
     local ax, ay = math.abs(dx), math.abs(dy)
-    if math.max(ax, ay) < math.min(ax, ay) * 1.20 then return end
+    if math.max(ax, ay) < math.min(ax, ay) * 1.12 then return end
 
     local direction
     if ax > ay then
@@ -299,6 +299,15 @@ local function handleSwipe(dx, dy, distance, durationMs)
     else
         lastSwipeDir, lastSwipeFrame = direction, frame
     end
+end
+
+local function isKiCounter(x, y)
+    -- HUD ring center in normalized portrait coordinates:
+    -- cx = 1 - 38/(448*0.45), cy = 1 - 135/448.
+    -- Use an ellipse approximating the visible circular gauge, not its whole panel.
+    local dx = (x - 0.8115) / 0.112
+    local dy = (y - 0.6987) / 0.058
+    return dx * dx + dy * dy <= 1.0
 end
 
 local function stopKiCharge(pointer)
@@ -348,16 +357,21 @@ bt3.touch.create({
 -- activate charging. It also guarantees a matching release/cancel path.
 bt3.touch.create({
     id = "legends_ki_charge",
-    area = { x = 0.72, y = 0.62, width = 0.26, height = 0.16 },
+    area = { x = 0.695, y = 0.635, width = 0.233, height = 0.128 },
     gesture = "hold",
     priority = 20,
     on_begin = function(x, y, dx, dy, pointer)
         kiPointer = pointer
     end,
     on_hold = function(x, y, dx, dy, pointer)
-        if kiPointer == pointer then
+        if kiPointer == pointer and isKiCounter(x, y) then
             kiCharging = true
             updateL2()
+        end
+    end,
+    on_move = function(x, y, dx, dy, pointer)
+        if kiPointer == pointer and kiCharging and not isKiCounter(x, y) then
+            stopKiCharge(pointer)
         end
     end,
     on_end = function(x, y, dx, dy, pointer)
