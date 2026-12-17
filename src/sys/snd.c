@@ -15,7 +15,7 @@
  *     0x0  INIT        4 bytes, unused             once, from Snd_RpcInit
  *     0x1  TERM        4 bytes, unused             Snd_Term (never called)
  *     0x2  RESET       4 bytes, unused             Snd_Reset: stop everything
- *     0x3  SET_BANK    mask, spuAddr, hdIopAddr, seqIopAddr      a bank's data is in place
+ *     0x3  SET_BANK    mask, spuAddr, hdIopAddr, seqIopAddr, hdSize, seqSize      a bank's data is in place
  *     0x4  FREE_BANK   mask
  *     0x5  SET_MONO    0 = stereo, 1 = mono
  *     0x6  SET_PAUSE   mask, on                    pause / resume the voices of those banks
@@ -549,7 +549,7 @@ void Snd_ReloadBank(u32 mask, SndBankFile *file, s32 sync) {
         Snd_StopBank(mask);
         Snd_SetupBank(bank, mask, file, 0);
         Snd_SendBank(bank, sync);
-        Snd_RpcSetBank(mask, bank->spuAddr, bank->hdIop, bank->seqIop);
+        Snd_RpcSetBank(mask, bank->spuAddr, bank->hdIop, bank->seqIop, bank->hdSize, bank->seqSize);
     }
 }
 
