@@ -225,96 +225,40 @@ local function draw_player(hud, side, f, W, H, S, now)
     end
 end
 
--- Simplified Legends touch controls.
--- Native controls/cards are filtered by Android; the blue Ki gauge keeps
--- its own higher-priority press-and-hold zone.
-local frame = 0
-local kiCharging = false
+-- The blue Ki gauge is the only remaining touch action.
+-- All screen-wide tap/hold/swipe actions (Square/Triangle/Dragon Dash) are removed.
 local kiButtonPointer = nil
-local gesturePointer = nil
-local gestureStartX, gestureStartY = 0, 0
-local gestureHeld = false
-local gestureDirection = nil
-local pulseFrames = 0
-local pulseUsesL2 = false
 
-local function updateL2()
-    bt3.input.axis("l2", (pulseUsesL2 or kiCharging) and 1 or 0)
+local function updateKiButton()
+    -- Never keep L2 asserted unless a finger currently owns the Ki button.
+    bt3.input.axis("l2", kiButtonPointer ~= nil and 1 or 0)
 end
 
-local function clearGestureButtons()
-    bt3.input.set("square", false)
-    bt3.input.set("triangle", false)
-    bt3.input.set("dpad_up", false)
-    bt3.input.set("dpad_down", false)
-end
-
-local function releaseGesture()
-    clearGestureButtons()
-    gestureHeld = false
-    gestureDirection = nil
-    gesturePointer = nil
-    updateL2()
-end
-
-local function pulseSquare()
-    clearGestureButtons()
-    pulseFrames = 8
-    pulseUsesL2 = false
-    bt3.input.set("square", true)
-    updateL2()
-end
-
-local function pulseDragonDash()
-    clearGestureButtons()
-    pulseFrames = 8
-    pulseUsesL2 = true
-    bt3.input.set("triangle", true)
-    updateL2()
+local function isKiCounter(x, y)
+    -- Match the visible circular gauge, not its old undersized rectangular hitbox.
+    local dx = (x - 0.8115) / 0.114
+    local dy = (y - 0.6987) / 0.052
+    return dx * dx + dy * dy <= 1.0
 end
 
 local function stopKiButton(pointer)
     if kiButtonPointer == pointer then
         kiButtonPointer = nil
-        kiCharging = false
-        updateL2()
+        updateKiButton()
     end
 end
 
-local function isKiCounter(x, y)
-    -- Tight ellipse around the visible blue ring. A hold must START here.
-    local dx = (x - 0.8115) / 0.082
-    local dy = (y - 0.6987) / 0.043
-    return dx * dx + dy * dy <= 1.0
-end
-
-local function updateHeldDirection(x, y)
-    if not gestureHeld then return end
-    local dx, dy = x - gestureStartX, y - gestureStartY
-    local ax, ay = math.abs(dx), math.abs(dy)
-    local direction = nil
-    if math.abs(dy) >= 0.035 and ay > ax * 1.10 then
-        direction = dy < 0 and "up" or "down"
-    end
-
-    if direction ~= gestureDirection then
-        bt3.input.set("dpad_up", direction == "up")
-        bt3.input.set("dpad_down", direction == "down")
-        gestureDirection = direction
-    end
-end
-
--- The Ki ring remains a dedicated press-and-hold button.
+-- A finger must begin inside the visible blue circle to charge Ki.
+-- Moving out, lifting, cancelling, or leaving battle always releases L2.
 bt3.touch.create({
     id = "legends_ki_button",
-    area = { x = 0.7295, y = 0.6557, width = 0.164, height = 0.086 },
-    gesture = "hold",
+    area = { x = 0.6975, y = 0.6467, width = 0.228, height = 0.104 },
+    gesture = "drag",
     priority = 30,
     on_begin = function(x, y, dx, dy, pointer)
-        if isKiCounter(x, y) and kiButtonPointer == nil then
+        if kiButtonPointer == nil and isKiCounter(x, y) then
             kiButtonPointer = pointer
-            kiCharging = true
-            updateL2()
+            updateKiButton()
         end
     end,
     on_move = function(x, y, dx, dy, pointer)
@@ -327,62 +271,6 @@ bt3.touch.create({
     end,
     on_cancel = function(x, y, dx, dy, pointer)
         stopKiButton(pointer)
-    end,
-})
-
-bt3.touch.create({
-    id = "legends_fullscreen_gestures",
-    area = { x = 0, y = 0, width = 1, height = 1 },
-    gesture = "swipe",
-    priority = 1,
-    on_begin = function(x, y, dx, dy, pointer)
-        if not isKiCounter(x, y) and gesturePointer == nil then
-            gesturePointer = pointer
-            gestureStartX, gestureStartY = x, y
-            gestureHeld = false
-            gestureDirection = nil
-        end
-    end,
-    on_hold = function(x, y, dx, dy, pointer)
-        if gesturePointer == pointer then
-            gestureHeld = true
-            pulseFrames = 0
-            pulseUsesL2 = false
-            bt3.input.set("square", false)
-            bt3.input.set("triangle", true)
-            updateL2()
-            updateHeldDirection(x, y)
-        end
-    end,
-    on_move = function(x, y, dx, dy, pointer)
-        if gesturePointer == pointer then
-            updateHeldDirection(x, y)
-        end
-    end,
-    on_end = function(x, y, dx, dy, pointer)
-        if gesturePointer ~= pointer then return end
-        local dx, dy = x - gestureStartX, y - gestureStartY
-        local distance = math.sqrt(dx * dx + dy * dy)
-
-        if gestureHeld then
-            releaseGesture()
-        else
-            -- A quick upward flick performs Dragon Dash (L2 + Triangle).
-            -- A stationary short press performs Square.
-            if dy <= -0.065 and math.abs(dy) > math.abs(dx) * 1.10 then
-                pulseDragonDash()
-            elseif distance <= 0.045 then
-                pulseSquare()
-            end
-            gesturePointer = nil
-            gestureDirection = nil
-            gestureHeld = false
-        end
-    end,
-    on_cancel = function(x, y, dx, dy, pointer)
-        if gesturePointer == pointer then
-            releaseGesture()
-        end
     end,
 })
 
@@ -402,24 +290,10 @@ return {
         -- This HUD is designed for portrait battles. Request portrait every frame so
         -- Android's touch overlay remains active even when the decorative gamepad is hidden.
         bt3.portrait(game.battle == true)
-        frame = frame + 1
         if not game.battle then
-            pulseFrames = 0
-            pulseUsesL2 = false
-            kiCharging = false
-            kiButtonPointer, gesturePointer = nil, nil
-            gestureHeld, gestureDirection = false, nil
-            clearGestureButtons()
-            updateL2()
+            kiButtonPointer = nil
         end
-        if pulseFrames > 0 then
-            pulseFrames = pulseFrames - 1
-            if pulseFrames == 0 then
-                clearGestureButtons()
-                pulseUsesL2 = false
-                updateL2()
-            end
-        end
+        updateKiButton()
     end,
     on_hud = function(hud, game)
         if not game.battle or not game.hud_shown then return end
