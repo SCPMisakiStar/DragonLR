@@ -305,10 +305,34 @@ static int validate_asset(const char *package_dir, const char *relative, long *s
     return 0;
 }
 
+/* Check earlier entries in-place so manifest validation does not reserve a
+   64 KiB path matrix on the caller's stack. The allow-list is capped at 128 items. */
+static int asset_seen_before(const char *array_begin, const char *current,
+                             const char *array_end, const char *wanted) {
+    Json previous;
+    char asset[PORT_CHAR_PATH_MAX];
+
+    previous.p = array_begin;
+    previous.end = array_end;
+    previous.depth = 0;
+    ws(&previous);
+    if (previous.p >= previous.end || *previous.p++ != '[') return -1;
+    ws(&previous);
+    while (previous.p < current) {
+        if (!string_value(&previous, asset, sizeof(asset))) return -1;
+        if (strcmp(asset, wanted) == 0) return 1;
+        ws(&previous);
+        if (previous.p < current) {
+            if (previous.p >= previous.end || *previous.p++ != ',') return -1;
+            ws(&previous);
+        }
+    }
+    return previous.p == current ? 0 : -1;
+}
+
 static int read_assets(const char *data, size_t size, CharPackage *pkg, const char *dir) {
     const char *b, *e;
     Json j;
-    char seen[PORT_CHAR_MAX_ASSETS][PORT_CHAR_PATH_MAX];
     long total = 0;
     if (!field_span(data, size, "assets", &b, &e)) return 0;
     j.p = b; j.end = e; j.depth = 0;
@@ -316,14 +340,16 @@ static int read_assets(const char *data, size_t size, CharPackage *pkg, const ch
     if (j.p >= j.end || *j.p++ != '[') return 0;
     ws(&j);
     while (j.p < j.end && *j.p != ']') {
+        const char *asset_begin = j.p;
         char asset[PORT_CHAR_PATH_MAX];
         long bytes;
-        int i;
+        int duplicate;
         if (pkg->asset_count >= PORT_CHAR_MAX_ASSETS || !string_value(&j, asset, sizeof(asset))) return 0;
-        for (i = 0; i < pkg->asset_count; i++) if (strcmp(seen[i], asset) == 0) return 0;
+        duplicate = asset_seen_before(b, asset_begin, e, asset);
+        if (duplicate != 0) return 0;
         if (!validate_asset(dir, asset, &bytes) || total > PORT_CHAR_TOTAL_MAX - bytes) return 0;
         total += bytes;
-        snprintf(seen[pkg->asset_count++], sizeof(seen[0]), "%s", asset);
+        pkg->asset_count++;
         ws(&j);
         if (j.p < j.end && *j.p == ',') {
             j.p++; ws(&j);
