@@ -170,7 +170,7 @@ extern int Port_FilePath(int ptid, int flid, const char *fname, char *out, int s
 /* gs/snd_ma.c: a song or sound mod from outside the disc in mp3/wav/flac, played as it is by miniaudio. */
 extern int PortMa_Format(const char *path);
 extern int PortMa_Blanks(const char *path);
-extern void *PortMa_Start(const char *path, int loop);
+extern void *PortMa_Start(const char *path, int loop, int paused);
 extern void PortMa_Stop(void *handle);
 extern void PortMa_SetPan(void *handle, int pan0, int pan1);
 extern void PortMa_Pause(void *handle, int paused);
@@ -534,7 +534,7 @@ static void start(Player *p, const char *path) {
                2..5) is one-shot and reports its end, as the game waits for those. */
             int loop = PortSongs_IsFile(path) || (p - sPlayers) <= 1;
             fclose(fp);
-            p->ma = PortMa_Start(path, loop);
+            p->ma = PortMa_Start(path, loop, p->paused);
             if (p->ma == NULL) {
                 return; /* (PortMa_Start said why) */
             }
