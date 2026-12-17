@@ -30,7 +30,14 @@ final class IsoImportService {
 
         String safeName = originalName.replaceAll("[^A-Za-z0-9._-]", "_");
         if (!safeName.toLowerCase().endsWith(".iso")) safeName += ".iso";
-        File destination = new File(library, System.currentTimeMillis() + "_" + safeName);
+        String prefix = System.currentTimeMillis() + "_";
+        File destination = new File(library, prefix + safeName);
+        int suffix = 1;
+        while (!destination.createNewFile()) {
+            destination = new File(library, prefix + suffix + "_" + safeName);
+            suffix++;
+        }
+
         try {
             try (InputStream input = resolver.openInputStream(source);
                  FileOutputStream output = new FileOutputStream(destination)) {
