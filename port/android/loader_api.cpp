@@ -134,6 +134,12 @@ bool Android_GameApiResolve(void *library) {
 }
 
 int Android_GameApiRun(int argc, char **argv) {
+    // The main entry point borrows code from libbt3.so just like the auxiliary
+    // callbacks. Keep it inside the same lifetime barrier so reset cannot clear
+    // the API or allow the library to be unloaded while the game is still running.
+    ApiCallGuard call;
+    if (!call) return 1;
+
     GameMainFunction run = sGameMain.load(std::memory_order_acquire);
     return run != nullptr ? run(argc, argv) : 1;
 }
