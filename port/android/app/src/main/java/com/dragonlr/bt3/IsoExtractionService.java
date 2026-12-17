@@ -24,7 +24,7 @@ final class IsoExtractionService {
         }
     }
 
-    private static native void nativeStartExtraction(
+    private static native boolean nativeStartExtraction(
             String root, String iso, String installName, String diagnosticPath);
     private static native String nativePollExtraction();
     private static native boolean nativeExtractionRunning();
