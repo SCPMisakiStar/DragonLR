@@ -126,6 +126,45 @@ relative to the fighter's facing on the camera plane, not as a fixed screen-left
 native technique channels correspond to the game's existing Blast / skill command paths; each character's move
 availability and animation still come from BT3.
 
+## Lua touch controls (Android)
+
+Android mods can register normalized touch zones. Each zone belongs to its Lua mod, supports multitouch, and is
+removed when its mod is disabled, stopped, or scripts are reloaded. Coordinates use the full touch overlay:
+(0,0) is top-left and (1,1) is bottom-right.
+
+```lua
+bt3.touch.create({
+    id = "movement",
+    area = { x = 0.02, y = 0.60, width = 0.31, height = 0.23 },
+    gesture = "joystick", -- tap, hold, drag, swipe, vertical_drag, horizontal_drag, joystick
+    deadzone = 0.12,
+    priority = 10,
+    on_begin = function(x, y, dx, dy, pointer) end,
+    on_move = function(x, y, dx, dy, pointer) end,
+    on_end = function(x, y, dx, dy, pointer) end,
+    on_cancel = function(x, y, dx, dy, pointer) end,
+    on_hold = function(x, y, dx, dy, pointer) end,
+    on_swipe = function(dx, dy, distance, unused, pointer) end,
+    on_joystick = function(x, y, dx, dy, pointer)
+        bt3.input.axis("left_x", x)
+        bt3.input.axis("left_y", y)
+    end,
+})
+bt3.input.set("cross", true)       -- buttons: cross, circle, square, triangle, l1, r1, dpad_*
+bt3.input.axis("left_y", -0.75)    -- axes: left_x, left_y, right_x, right_y, l2, r2; values -1..1
+bt3.input.set("cross", false)
+bt3.input.axis("left_y", 0)
+bt3.touch.remove("movement")
+bt3.touch.clear()
+```
+
+A finger is captured by the highest-priority zone it first touches; other fingers may control other zones.
+`on_move` receives screen position and per-event delta. `on_joystick` receives normalized -1..1 values after
+the deadzone for joystick and directional-drag gestures. `on_hold` fires once after 450 ms. `bt3.input.set` and
+`bt3.input.axis` feed the same virtual SDL gamepad as the on-screen controls. Button presses from multiple mods
+are combined; axis output uses the last nonzero mod value. A mod's outputs are released when it is disabled or
+unloaded. This touch bridge is Android-only; desktop platforms retain their existing controller behavior.
+
 ## `game`
 
 What every function is given about the game, read at the last blank:

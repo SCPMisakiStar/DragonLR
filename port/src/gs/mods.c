@@ -77,6 +77,218 @@ static int sSplitRequest;
 static int sPortraitRequest; /* portrait orientation requested by an enabled mod this blank */
 static int sPortraitLandscapeAspect = -1; /* preserve the player's landscape shape across battle rotation */
 
+static int runs(int i, int hook);
+/* Android touch zones are registered by Lua and fed from the UI thread through a bounded queue. */
+#define MODS_TOUCH_ZONES 32
+#define MODS_TOUCH_QUEUE 256
+#define MODS_TOUCH_POINTERS 16
+#define MODS_TOUCH_BUTTONS 16
+#define MODS_TOUCH_AXES 6
+enum { TOUCH_TAP, TOUCH_HOLD, TOUCH_DRAG, TOUCH_SWIPE, TOUCH_VERTICAL, TOUCH_HORIZONTAL, TOUCH_JOYSTICK };
+typedef struct TouchZone {
+    int used, owner, gesture, priority;
+    char id[48];
+    float x, y, w, h, deadzone;
+    int begin_ref, move_ref, end_ref, cancel_ref, swipe_ref, joystick_ref, hold_ref;
+} TouchZone;
+typedef struct TouchEvent { int action, pointer; float x, y; unsigned long long ms; } TouchEvent;
+typedef struct TouchPointer { int used, pointer, zone, held; float sx, sy, x, y; unsigned long long ms; } TouchPointer;
+static TouchZone sTouchZones[MODS_TOUCH_ZONES];
+static TouchEvent sTouchQueue[MODS_TOUCH_QUEUE];
+static TouchPointer sTouchPointers[MODS_TOUCH_POINTERS];
+static unsigned sTouchRead, sTouchWrite;
+static pthread_mutex_t sTouchLock = PTHREAD_MUTEX_INITIALIZER;
+static void (*sTouchOutput)(int, int, int);
+static unsigned char sTouchButtons[MODS_MAX][MODS_TOUCH_BUTTONS];
+static int sTouchAxes[MODS_MAX][MODS_TOUCH_AXES];
+static unsigned char sTouchAxisSet[MODS_MAX][MODS_TOUCH_AXES];
+
+void Mods_TouchSetOutput(void (*output)(int, int, int)) { sTouchOutput = output; }
+static int touch_button(const char *n) {
+    static const char *names[] = {"cross","circle","square","triangle","back","guide","start","left_stick","right_stick","l1","r1","dpad_up","dpad_down","dpad_left","dpad_right","misc"};
+    int i; for(i=0;i<MODS_TOUCH_BUTTONS;i++) if(!strcmp(n,names[i])) return i; return -1;
+}
+static int touch_axis(const char *n) {
+    static const char *names[] = {"left_x","left_y","right_x","right_y","l2","r2"};
+    int i; for(i=0;i<MODS_TOUCH_AXES;i++) if(!strcmp(n,names[i])) return i; return -1;
+}
+static void touch_emit(int kind, int index) {
+    int i, value=0;
+    if(kind==0) { for(i=0;i<sCount;i++) value |= sTouchButtons[i][index]!=0; }
+    else { int set=0; for(i=0;i<sCount;i++) if(sTouchAxisSet[i][index]) { value=sTouchAxes[i][index]; set=1; }
+        if(sTouchOutput) sTouchOutput(set ? 1 : 2,index,value); return; }
+    if(sTouchOutput) sTouchOutput(kind,index,value);
+}
+static void touch_release_owner(int owner) {
+    int i;
+    for(i=0;i<MODS_TOUCH_BUTTONS;i++) if(sTouchButtons[owner][i]) { sTouchButtons[owner][i]=0; touch_emit(0,i); }
+    for(i=0;i<MODS_TOUCH_AXES;i++) if(sTouchAxisSet[owner][i]) { sTouchAxes[owner][i]=0; sTouchAxisSet[owner][i]=0; touch_emit(1,i); }
+    pthread_mutex_lock(&sTouchLock);
+    for(i=0;i<MODS_TOUCH_POINTERS;i++) if(sTouchPointers[i].used && sTouchPointers[i].zone<MODS_TOUCH_ZONES &&
+        sTouchZones[sTouchPointers[i].zone].used && sTouchZones[sTouchPointers[i].zone].owner==owner)
+        memset(&sTouchPointers[i],0,sizeof(sTouchPointers[i]));
+    pthread_mutex_unlock(&sTouchLock);
+}
+static void touch_remove_owner_zones(int owner) {
+    int i,k,refs[7];
+    pthread_mutex_lock(&sTouchLock);
+    for(i=0;i<MODS_TOUCH_ZONES;i++) if(sTouchZones[i].used && sTouchZones[i].owner==owner) {
+        TouchZone *z=&sTouchZones[i];
+        refs[0]=z->begin_ref;refs[1]=z->move_ref;refs[2]=z->end_ref;refs[3]=z->cancel_ref;
+        refs[4]=z->swipe_ref;refs[5]=z->joystick_ref;refs[6]=z->hold_ref;
+        if(sMod[owner].L) for(k=0;k<7;k++) if(refs[k]!=LUA_NOREF) luaL_unref(sMod[owner].L,LUA_REGISTRYINDEX,refs[k]);
+        memset(z,0,sizeof(*z));
+    }
+    pthread_mutex_unlock(&sTouchLock);
+}
+static int l_touch_input_set(lua_State *L) {
+    int owner=(int)lua_tointeger(L,lua_upvalueindex(1)), b=touch_button(luaL_checkstring(L,1));
+    if(b<0) return luaL_error(L,"input.set: unknown gamepad button");
+    sTouchButtons[owner][b]=(unsigned char)lua_toboolean(L,2); touch_emit(0,b); return 0;
+}
+static int l_touch_input_axis(lua_State *L) {
+    int owner=(int)lua_tointeger(L,lua_upvalueindex(1)), a=touch_axis(luaL_checkstring(L,1));
+    double v=luaL_checknumber(L,2);
+    if(a<0 || !isfinite(v)) return luaL_error(L,"input.axis: invalid axis or value");
+    if(v < -1) v=-1; if(v > 1) v=1;
+    sTouchAxes[owner][a]=(int)(v*32767.0); sTouchAxisSet[owner][a]=1; touch_emit(1,a); return 0;
+}
+static int l_touch_create(lua_State *L) {
+    int owner=(int)lua_tointeger(L,lua_upvalueindex(1)), i, slot=-1;
+    TouchZone z; const char *id,*g;
+    memset(&z,0,sizeof(z)); z.owner=owner;
+    z.begin_ref=z.move_ref=z.end_ref=z.cancel_ref=z.swipe_ref=z.joystick_ref=z.hold_ref=LUA_NOREF;
+    lua_getfield(L,1,"id"); id=luaL_checkstring(L,-1);
+    if(!*id || strlen(id)>=sizeof(z.id)) return luaL_error(L,"touch zone id must be 1..47 characters");
+    snprintf(z.id,sizeof(z.id),"%s",id); lua_pop(L,1);
+    lua_getfield(L,1,"area");
+    if(!lua_istable(L,-1)) return luaL_error(L,"touch.create needs area={x,y,width,height}");
+    lua_getfield(L,-1,"x"); z.x=(float)luaL_checknumber(L,-1); lua_pop(L,1);
+    lua_getfield(L,-1,"y"); z.y=(float)luaL_checknumber(L,-1); lua_pop(L,1);
+    lua_getfield(L,-1,"width"); z.w=(float)luaL_checknumber(L,-1); lua_pop(L,1);
+    lua_getfield(L,-1,"height"); z.h=(float)luaL_checknumber(L,-1); lua_pop(L,2);
+    if(!isfinite(z.x)||!isfinite(z.y)||!isfinite(z.w)||!isfinite(z.h)||z.x<0||z.y<0||z.w<=0||z.h<=0||z.x+z.w>1||z.y+z.h>1)
+        return luaL_error(L,"touch area must fit normalized coordinates 0..1");
+    lua_getfield(L,1,"gesture"); g=lua_isstring(L,-1)?lua_tostring(L,-1):"drag";
+    if(!strcmp(g,"tap")) z.gesture=TOUCH_TAP; else if(!strcmp(g,"hold")) z.gesture=TOUCH_HOLD;
+    else if(!strcmp(g,"drag")) z.gesture=TOUCH_DRAG; else if(!strcmp(g,"swipe")) z.gesture=TOUCH_SWIPE;
+    else if(!strcmp(g,"vertical_drag")) z.gesture=TOUCH_VERTICAL; else if(!strcmp(g,"horizontal_drag")) z.gesture=TOUCH_HORIZONTAL;
+    else if(!strcmp(g,"joystick")) z.gesture=TOUCH_JOYSTICK; else return luaL_error(L,"unknown touch gesture");
+    lua_pop(L,1);
+    lua_getfield(L,1,"deadzone"); z.deadzone=lua_isnumber(L,-1)?(float)lua_tonumber(L,-1):0.12f; lua_pop(L,1);
+    lua_getfield(L,1,"priority"); z.priority=(int)luaL_optinteger(L,-1,0); lua_pop(L,1);
+    if(!isfinite(z.deadzone)||z.deadzone<0||z.deadzone>=1) return luaL_error(L,"deadzone must be 0..1");
+#define GET_TOUCH_REF(field,key) do { lua_getfield(L,1,key); if(lua_isfunction(L,-1)) z.field=luaL_ref(L,LUA_REGISTRYINDEX); else lua_pop(L,1); } while(0)
+    GET_TOUCH_REF(begin_ref,"on_begin"); GET_TOUCH_REF(move_ref,"on_move"); GET_TOUCH_REF(end_ref,"on_end");
+    GET_TOUCH_REF(cancel_ref,"on_cancel"); GET_TOUCH_REF(swipe_ref,"on_swipe"); GET_TOUCH_REF(joystick_ref,"on_joystick");
+    GET_TOUCH_REF(hold_ref,"on_hold");
+#undef GET_TOUCH_REF
+    z.used=1; pthread_mutex_lock(&sTouchLock);
+    for(i=0;i<MODS_TOUCH_ZONES;i++) {
+        if(sTouchZones[i].used && sTouchZones[i].owner==owner && !strcmp(sTouchZones[i].id,z.id)) { slot=i; break; }
+        if(!sTouchZones[i].used && slot<0) slot=i;
+    }
+    if(slot>=0) sTouchZones[slot]=z;
+    pthread_mutex_unlock(&sTouchLock);
+    if(slot<0) return luaL_error(L,"maximum number of touch zones reached");
+    lua_pushboolean(L,1); return 1;
+}
+static int l_touch_remove(lua_State *L) {
+    int owner=(int)lua_tointeger(L,lua_upvalueindex(1)),i,k,refs[7]; const char *id=luaL_checkstring(L,1);
+    pthread_mutex_lock(&sTouchLock);
+    for(i=0;i<MODS_TOUCH_ZONES;i++) if(sTouchZones[i].used && sTouchZones[i].owner==owner && !strcmp(sTouchZones[i].id,id)) {
+        TouchZone *z=&sTouchZones[i];
+        refs[0]=z->begin_ref;refs[1]=z->move_ref;refs[2]=z->end_ref;refs[3]=z->cancel_ref;refs[4]=z->swipe_ref;refs[5]=z->joystick_ref;refs[6]=z->hold_ref;
+        for(k=0;k<7;k++) if(refs[k]!=LUA_NOREF) luaL_unref(L,LUA_REGISTRYINDEX,refs[k]);
+        { int p; for(p=0;p<MODS_TOUCH_POINTERS;p++) if(sTouchPointers[p].used && sTouchPointers[p].zone==i) memset(&sTouchPointers[p],0,sizeof(sTouchPointers[p])); }
+        memset(z,0,sizeof(*z));
+    }
+    pthread_mutex_unlock(&sTouchLock); return 0;
+}
+static int l_touch_clear(lua_State *L) { int owner=(int)lua_tointeger(L,lua_upvalueindex(1)); touch_release_owner(owner); touch_remove_owner_zones(owner); return 0; }
+int Mods_TouchShouldCapture(int pointer,float x,float y) {
+    int i,yes=0; pthread_mutex_lock(&sTouchLock);
+    for(i=0;i<MODS_TOUCH_POINTERS;i++) if(sTouchPointers[i].used && sTouchPointers[i].pointer==pointer) { yes=1; break; }
+    if(!yes) {
+        unsigned q=sTouchRead;
+        int pending=0;
+        while(q!=sTouchWrite) {
+            TouchEvent *queued=&sTouchQueue[q];
+            if(queued->pointer==pointer) {
+                if(queued->action==0) pending=1;
+                else if(queued->action==1 || queued->action==3) pending=0;
+            }
+            q=(q+1u)%MODS_TOUCH_QUEUE;
+        }
+        yes=pending;
+    }
+    if(!yes) for(i=0;i<MODS_TOUCH_ZONES;i++) { TouchZone *z=&sTouchZones[i];
+        if(z->used && z->owner<sCount && sInfo[z->owner].enabled && !sMod[z->owner].dead &&
+           x>=z->x && y>=z->y && x<=z->x+z->w && y<=z->y+z->h) { yes=1; break; }
+    }
+    pthread_mutex_unlock(&sTouchLock); return yes;
+}
+void Mods_TouchEvent(int action,int pointer,float x,float y,unsigned long long ms) {
+    unsigned next; pthread_mutex_lock(&sTouchLock); next=(sTouchWrite+1u)%MODS_TOUCH_QUEUE;
+    if(next!=sTouchRead) { TouchEvent *e=&sTouchQueue[sTouchWrite]; e->action=action;e->pointer=pointer;e->x=x;e->y=y;e->ms=ms;sTouchWrite=next; }
+    pthread_mutex_unlock(&sTouchLock);
+}
+static void touch_call(int owner,int ref,int n,float a,float b,float c,float d,int pointer) {
+    lua_State *L; if(ref==LUA_NOREF || owner>=sCount || sMod[owner].dead || !sInfo[owner].enabled || (L=sMod[owner].L)==NULL) return;
+    lua_rawgeti(L,LUA_REGISTRYINDEX,ref);
+    if(n>0) lua_pushnumber(L,a); if(n>1) lua_pushnumber(L,b); if(n>2) lua_pushnumber(L,c); if(n>3) lua_pushnumber(L,d); if(n>4) lua_pushinteger(L,pointer);
+    call(owner,n,0); lua_settop(L,0);
+}
+static void touch_dispatch(void) {
+    TouchEvent e;
+    for(;;) {
+        TouchPointer *p=NULL; TouchZone *z=NULL; int i,slot=-1;
+        pthread_mutex_lock(&sTouchLock);
+        if(sTouchRead==sTouchWrite) { pthread_mutex_unlock(&sTouchLock); break; }
+        e=sTouchQueue[sTouchRead];sTouchRead=(sTouchRead+1u)%MODS_TOUCH_QUEUE;
+        for(i=0;i<MODS_TOUCH_POINTERS;i++) if(sTouchPointers[i].used && sTouchPointers[i].pointer==e.pointer) {p=&sTouchPointers[i];break;}
+        if(e.action==0 && !p) {
+            int best=-2147483647;
+            for(i=0;i<MODS_TOUCH_ZONES;i++) { TouchZone *c=&sTouchZones[i];
+                if(c->used && c->owner<sCount && sInfo[c->owner].enabled && !sMod[c->owner].dead &&
+                   e.x>=c->x && e.y>=c->y && e.x<=c->x+c->w && e.y<=c->y+c->h && c->priority>=best) {best=c->priority;slot=i;}
+            }
+            if(slot>=0) for(i=0;i<MODS_TOUCH_POINTERS;i++) if(!sTouchPointers[i].used) {p=&sTouchPointers[i];break;}
+            if(p && slot>=0) {memset(p,0,sizeof(*p));p->used=1;p->pointer=e.pointer;p->zone=slot;p->sx=p->x=e.x;p->sy=p->y=e.y;p->ms=e.ms;}
+        }
+        if(p && p->zone<MODS_TOUCH_ZONES && sTouchZones[p->zone].used) z=&sTouchZones[p->zone];
+        pthread_mutex_unlock(&sTouchLock);
+        if(!p||!z||z->owner>=sCount||!sInfo[z->owner].enabled||sMod[z->owner].dead) continue;
+        if(e.action==0) touch_call(z->owner,z->begin_ref,5,e.x,e.y,0,0,e.pointer);
+        else if(e.action==2) {
+            float dx=e.x-p->x,dy=e.y-p->y;
+            touch_call(z->owner,z->move_ref,5,e.x,e.y,dx,dy,e.pointer);
+            if(z->gesture==TOUCH_JOYSTICK||z->gesture==TOUCH_VERTICAL||z->gesture==TOUCH_HORIZONTAL) {
+                float vx=e.x-p->sx,vy=e.y-p->sy,mag=sqrtf(vx*vx+vy*vy);
+                if(mag<z->deadzone) vx=vy=0;
+                else if(z->gesture==TOUCH_VERTICAL) {vx=0;vy=(vy>0?1:-1)*fminf(1,(fabsf(vy)-z->deadzone)/(1-z->deadzone));}
+                else if(z->gesture==TOUCH_HORIZONTAL) {vy=0;vx=(vx>0?1:-1)*fminf(1,(fabsf(vx)-z->deadzone)/(1-z->deadzone));}
+                else {float scale=fminf(1,(mag-z->deadzone)/(1-z->deadzone))/mag;vx*=scale;vy*=scale;}
+                touch_call(z->owner,z->joystick_ref,5,vx,vy,0,0,e.pointer);
+            }
+            p->x=e.x;p->y=e.y;
+        } else if(e.action==1) {
+            float dx=e.x-p->sx,dy=e.y-p->sy,dist=sqrtf(dx*dx+dy*dy);
+            touch_call(z->owner,z->end_ref,5,e.x,e.y,0,0,e.pointer);
+            if(z->gesture==TOUCH_SWIPE && dist>=0.08f) touch_call(z->owner,z->swipe_ref,5,dx,dy,dist,0,e.pointer);
+            pthread_mutex_lock(&sTouchLock); memset(p,0,sizeof(*p)); pthread_mutex_unlock(&sTouchLock);
+        } else if(e.action==3) { touch_call(z->owner,z->cancel_ref,5,p->x,p->y,0,0,e.pointer); pthread_mutex_lock(&sTouchLock); memset(p,0,sizeof(*p)); pthread_mutex_unlock(&sTouchLock); }
+    }
+}
+static void touch_holds(unsigned long long now) {
+    int i; for(i=0;i<MODS_TOUCH_POINTERS;i++) {TouchPointer *p=&sTouchPointers[i];
+        if(p->used&&!p->held&&now>=p->ms+450&&p->zone<MODS_TOUCH_ZONES) {TouchZone *z=&sTouchZones[p->zone];
+            if(z->used&&z->gesture==TOUCH_HOLD) {p->held=1;touch_call(z->owner,z->hold_ref,5,p->x,p->y,0,0,p->pointer);}
+        }
+    }
+}
+
+
 /* Portrait uses the same very tall aspect for the 3D projection and the presentation rectangle.
    Remember the original aspect once so leaving a battle restores the exact landscape layout. */
 static void mods_portrait_apply(int portrait) {
@@ -1877,7 +2089,16 @@ static void open_libs(lua_State *L, int i) {
         lua_pushinteger(L, i);
         lua_pushcclosure(L, l_input_clear, 1);
         lua_setfield(L, -2, "clear");
+        lua_pushinteger(L, i); lua_pushcclosure(L, l_touch_input_set, 1); lua_setfield(L, -2, "set");
+        lua_pushinteger(L, i); lua_pushcclosure(L, l_touch_input_axis, 1); lua_setfield(L, -2, "axis");
         lua_setfield(L, -2, "input");
+    }
+    {
+        lua_createtable(L, 0, 3);
+        lua_pushinteger(L, i); lua_pushcclosure(L, l_touch_create, 1); lua_setfield(L, -2, "create");
+        lua_pushinteger(L, i); lua_pushcclosure(L, l_touch_remove, 1); lua_setfield(L, -2, "remove");
+        lua_pushinteger(L, i); lua_pushcclosure(L, l_touch_clear, 1); lua_setfield(L, -2, "clear");
+        lua_setfield(L, -2, "touch");
     }
     lua_setglobal(L, "bt3");
 }
@@ -1969,6 +2190,8 @@ static void unload_all(void) {
 
     for (i = 0; i < sCount; i++) {
         audio_stop_all(i);
+        touch_release_owner(i);
+        touch_remove_owner_zones(i);
         if (sMod[i].L != NULL) {
             lua_close(sMod[i].L);
         }
@@ -2117,6 +2340,8 @@ static void mods_tick_body(void) {
 
     sSplitRequest = 0; /* the active mod must request split-screen again on each blank */
     sPortraitRequest = 0; /* opt-in each blank: a disabled mod restores landscape */
+    touch_dispatch();
+    { struct timespec now; clock_gettime(CLOCK_MONOTONIC, &now); touch_holds((unsigned long long)now.tv_sec * 1000ULL + (unsigned long long)now.tv_nsec / 1000000ULL); }
     PortEnvironment_Reset(); /* each blank starts neutral; active mods publish from on_frame */
     if (sReload || !sLoaded) {
         sReload = 0;
@@ -2149,6 +2374,7 @@ static void mods_tick_body(void) {
         lua_State *L = sMod[i].L;
         if (L == NULL || sMod[i].dead || !sInfo[i].enabled) {
             audio_stop_all(i);
+            touch_release_owner(i);
             continue;
         }
         audio_tick(i);

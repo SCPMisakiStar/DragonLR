@@ -10,6 +10,8 @@ import android.view.View;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * A PS2 controller on the screen. Shown once the game runs; the small button at the top hides and shows it.
@@ -51,6 +53,7 @@ final class TouchControls extends View {
     }
 
     private final List<Control> controls = new ArrayList<>();
+    private final Set<Integer> luaTouchPointers = new HashSet<>();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private boolean running, hidden, controlsEnabled = true, settingsOpen, editorMode;
     private float sizeScale = 1.0f;
@@ -1059,6 +1062,35 @@ final class TouchControls extends View {
         }
     }
 
+    private void dispatchLuaTouch(MotionEvent e, int action, int index, boolean lifted, boolean cancel) {
+        GameActivity activity=(GameActivity)getContext();
+        long now=SystemClock.uptimeMillis();
+        if(action==MotionEvent.ACTION_DOWN || action==MotionEvent.ACTION_POINTER_DOWN) {
+            int id=e.getPointerId(index);
+            if(activity.nativeTouch(0,id,e.getX(index)/Math.max(1,getWidth()),e.getY(index)/Math.max(1,getHeight()),now))
+                luaTouchPointers.add(id);
+        } else if(action==MotionEvent.ACTION_MOVE) {
+            for(int i=0;i<e.getPointerCount();i++) { int id=e.getPointerId(i);
+                if(luaTouchPointers.contains(id)) activity.nativeTouch(2,id,e.getX(i)/Math.max(1,getWidth()),e.getY(i)/Math.max(1,getHeight()),now);
+            }
+        } else if(lifted) {
+            int id=e.getPointerId(index);
+            if(luaTouchPointers.contains(id)) {
+                activity.nativeTouch(1,id,e.getX(index)/Math.max(1,getWidth()),e.getY(index)/Math.max(1,getHeight()),now);
+                luaTouchPointers.remove(id);
+            }
+        } else if(cancel) {
+            for(Integer id:new ArrayList<>(luaTouchPointers)) {
+                int at=e.findPointerIndex(id);
+                float x=at>=0?e.getX(at)/Math.max(1,getWidth()):0;
+                float y=at>=0?e.getY(at)/Math.max(1,getHeight()):0;
+                activity.nativeTouch(3,id,x,y,now);
+            }
+            luaTouchPointers.clear();
+        }
+    }
+    private boolean isLuaTouchPointer(int id) { return luaTouchPointers.contains(id); }
+
     @Override
     public boolean onTouchEvent(MotionEvent e) {
         if (editorMode) {
@@ -1107,6 +1139,7 @@ final class TouchControls extends View {
         int action = e.getActionMasked(), index = e.getActionIndex();
         boolean lifted = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP;
         boolean cancel = action == MotionEvent.ACTION_CANCEL;
+        dispatchLuaTouch(e, action, index, lifted, cancel);
         updateLegendCardTouches(e, action, index, lifted, cancel);
         updateLegendMovementTouch(e, action, index, lifted, cancel);
         if (!controlsEnabled && style != STYLE_HYBRID) {
@@ -1115,7 +1148,7 @@ final class TouchControls extends View {
         }
         if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
             float x = e.getX(index), y = e.getY(index);
-            if (isLegendPointer(e.getPointerId(index))) {
+            if (isLegendPointer(e.getPointerId(index)) || isLuaTouchPointer(e.getPointerId(index))) {
                 // This finger belongs to a HUD card; don't also press a gamepad control.
             } else if (inside(toggle, x, y, 1.5f)) {
                 if (style == STYLE_HYBRID) {
@@ -1127,7 +1160,7 @@ final class TouchControls extends View {
             } else if (!hidden && controlsEnabled) {
                 boolean taken = false;
                 for (Control c : controls) {
-                    if (!isLegendPointer(e.getPointerId(index)) && c.active && c.stick && c.pointer < 0
+                    if (!isLegendPointer(e.getPointerId(index)) && !isLuaTouchPointer(e.getPointerId(index)) && c.active && c.stick && c.pointer < 0
                             && inside(c, x, y, selectedStyle(c) == STYLE_GOLD ? 1.40f : 1.25f)) {
                         c.pointer = e.getPointerId(index);
                         taken = true;
@@ -1180,7 +1213,7 @@ final class TouchControls extends View {
             boolean pressed = false;
             for (int i = 0; i < e.getPointerCount() && !cancel && !hidden; i++) {
                 int id = e.getPointerId(i);
-                if ((lifted && i == index) || isLegendPointer(id)
+                if ((lifted && i == index) || isLegendPointer(id) || isLuaTouchPointer(id)
                         || id == leftStick.pointer || id == rightStick.pointer || id == legendMovePointer) {
                     continue;
                 }

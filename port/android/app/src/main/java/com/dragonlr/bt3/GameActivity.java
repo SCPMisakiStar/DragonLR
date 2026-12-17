@@ -36,6 +36,7 @@ public class GameActivity extends SDLActivity {
     static native boolean nativeSettingsOpen();
     static native void nativeButton(int button, boolean down);
     static native void nativeAxis(int axis, int value);
+    static native boolean nativeTouch(int action, int pointer, float x, float y, long timeMs);
 
     @Override
     protected String[] getLibraries() {

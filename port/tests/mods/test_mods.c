@@ -94,7 +94,7 @@ int main(void) {
     fputs("other.x=5\nhud.size=70\n", fp); /* (a line of a mod not installed is kept when the file is written) */
     /* (a mod starts switched off until the player switches it on: the test mods switched on) */
     fputs("bad_return=1\ncamera=1\ncamera_nan=1\nerr=1\nhud=1\nlook_a=1\nlook_b=1\nloop=1\nmemory=1\nnot_a_mod=1\n"
-          "sandbox=1\nshapes=1\nsyntax=1\ninput_test=1\n", fp);
+          "sandbox=1\nshapes=1\nsyntax=1\ninput_test=1\ntouch_test=1\n", fp);
     fclose(fp);
 
     put("hud", "mod.lua",
@@ -123,6 +123,9 @@ int main(void) {
         "assert(load == nil and loadfile == nil and dofile == nil and string.dump == nil, 'loaders')\n"
         "assert(not pcall(require, '../escape'), 'require outside')\n"
         "return { on_frame = function(game) assert(game.battle and game.fighters[2].pos.x == 3) end }\n");
+    put("touch_test", "mod.lua",
+        "bt3.touch.create({ id='zone', area={x=0.1,y=0.1,width=0.4,height=0.4}, gesture='joystick', on_begin=function() end, on_joystick=function(x,y) bt3.input.axis('left_x',x) end })\n"
+        "return {}\n");
     put("input_test", "mod.lua",
         "bt3.input.bind('forward', 'forward')\n"
         "bt3.input.bind('charge', 'dpad_down')\n"
@@ -199,7 +202,7 @@ int main(void) {
     sFp.side[0].msg = 2;
 
     Mods_Tick();
-    CHECK(Mods_Count() == 13); /* (every folder with a mod.lua; not not_a_mod) */
+    CHECK(Mods_Count() == 14); /* (every folder with a mod.lua; not not_a_mod) */
     {
         unsigned mapped = BTLB_RUSH | BTLB_GUARD | BTLB_CHARGE | BTLB_BLAST | BTLB_LEFT | BTLB_RIGHT | BTLB_RS_UP | BTLB_RS_UP2;
         unsigned expected = BTLB_RUSH | BTLB_GUARD | BTLB_LEFT | BTLB_CHARGE | BTLB_BLAST | BTLB_ANY_FACE | BTLB_BLAST2 | BTLB_RS_UP | BTLB_RS_UP2;
@@ -274,6 +277,7 @@ int main(void) {
     CHECK(sRead.cmd[1].kind == MODS_CMD_TEXT && sRead.cmd[1].align == 1 && sRead.cmd[1].n == 8 &&
           memcmp(sRead.text + sRead.cmd[1].at, "P1 12345", 8) == 0);
     CHECK(fabsf(sRead.w - 640.0f) < 0.01f); /* (448 * 1280 / 896) */
+    CHECK(mod("touch_test") != NULL && mod("touch_test")->error[0] == '\0');
     CHECK(mod("sandbox") != NULL && mod("sandbox")->error[0] == '\0');
     CHECK(mod("err") != NULL && strstr(mod("err")->error, "attempt to index") != NULL);
     CHECK(mod("loop") != NULL && strstr(mod("loop")->error, "too long") != NULL);
@@ -322,7 +326,7 @@ int main(void) {
     /* loaded again: the choices come back from the file, the stopped scripts run again (and stop again) */
     Mods_ReloadAsk();
     Mods_Tick();
-    CHECK(Mods_Count() == 13 && mod("hud")->enabled == 0 && mod("hud")->set[0].value == 33.0);
+    CHECK(Mods_Count() == 14 && mod("hud")->enabled == 0 && mod("hud")->set[0].value == 33.0);
     CHECK(strstr(mod("loop")->error, "too long") != NULL);
 
     /* a long run of blanks: nothing grows */
