@@ -2003,15 +2003,25 @@ void EftSurf_BuildPalettes(void) {
 /* Once per update: light direction in the surface's frame, and the normal map animation advances by
    animSpeed / animCount of a frame. */
 void EftSurf_StepAnim(void) {
-    EftSurf *w = gEftSurf;
-    EftSurfRt *rt = &w->rt;
-    Mtx44 *frame = &w->rt.frame;
-    f32 step = (f32)rt->param.animSpeed / (f32)rt->animCount;
+    EftSurf *w;
+    EftSurfRt *rt;
+    Mtx44 *frame;
+    f32 step;
     EftFVec a[3] = { { 0.0f, 0.0f, 0.0f, 1.0f }, { 10.0f, 0.0f, 0.0f, 1.0f }, { 0.0f, 0.0f, 10.0f, 1.0f } };
     EftFVec b[3] = { { 0.0f, 0.0f, 0.0f, 1.0f }, { 10.0f, 0.0f, 0.0f, 1.0f }, { 0.0f, 10.0f, 0.0f, 1.0f } };
     EftFVec dir;
     EftFVec tmp;
 
+    w = gEftSurf;
+    if (w == NULL) {
+        return;
+    }
+    rt = &w->rt;
+    if (!(rt->flags & EFT_SURF_RT_ON) || rt->animCount <= 0) {
+        return;
+    }
+    frame = &rt->frame;
+    step = (f32)rt->param.animSpeed / (f32)rt->animCount;
     tmp[0] = rt->param.lightDir.x;
     tmp[1] = rt->param.lightDir.y;
     tmp[2] = rt->param.lightDir.z;
