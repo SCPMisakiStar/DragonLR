@@ -338,10 +338,14 @@ static int asset_seen_before(const char *array_begin, const char *current,
 static int read_assets(const char *data, size_t size, CharPackage *pkg, const char *dir,
                        int target_index, char *target_path, size_t target_capacity,
                        long *target_size, PortCharacterAssetInfo *assets_out,
-                       int assets_capacity) {
+                       int assets_capacity, const char *resource_paths[PORT_CHAR_RESOURCE_COUNT],
+                       long resource_sizes[PORT_CHAR_RESOURCE_COUNT]) {
     const char *b, *e;
     Json j;
     long total = 0;
+    int resource_found[PORT_CHAR_RESOURCE_COUNT] = {0};
+    int i;
+    if ((resource_paths == NULL) != (resource_sizes == NULL)) return 0;
     if (target_index >= 0 &&
         (target_path == NULL || target_capacity == 0 || target_size == NULL)) return 0;
     if (assets_out != NULL && assets_capacity <= 0) return 0;
@@ -360,6 +364,14 @@ static int read_assets(const char *data, size_t size, CharPackage *pkg, const ch
         if (duplicate != 0) return 0;
         if (!validate_asset(dir, asset, &bytes) || total > PORT_CHAR_TOTAL_MAX - bytes) return 0;
         total += bytes;
+        if (resource_paths != NULL) {
+            for (i = 0; i < PORT_CHAR_RESOURCE_COUNT; i++) {
+                if (strcmp(asset, resource_paths[i]) == 0) {
+                    resource_found[i] = 1;
+                    resource_sizes[i] = bytes;
+                }
+            }
+        }
         if (pkg->asset_count == target_index) {
             size_t path_size = strlen(asset) + 1u;
             if (path_size > target_capacity) return 0;
@@ -492,51 +504,12 @@ static int resource_field_spans(const char *data, size_t size,
     return 1;
 }
 
-/* Match all required resource paths while traversing assets[] only once.
-   The complete array is parsed even after every match has been found. */
-static int resource_assets_declared(const char *data, size_t size,
-                                    char paths[PORT_CHAR_RESOURCE_COUNT][PORT_CHAR_PATH_MAX]) {
-    const char *b, *e;
-    int found[PORT_CHAR_RESOURCE_COUNT] = {0};
-    int i;
-    Json j;
-
-    if (!field_span(data, size, "assets", &b, &e)) return 0;
-    j.p = b;
-    j.end = e;
-    j.depth = 0;
-    ws(&j);
-    if (j.p >= j.end || *j.p++ != '[') return 0;
-    ws(&j);
-    while (j.p < j.end && *j.p != ']') {
-        char asset[PORT_CHAR_PATH_MAX];
-        if (!string_value(&j, asset, sizeof(asset))) return 0;
-        for (i = 0; i < PORT_CHAR_RESOURCE_COUNT; i++) {
-            if (strcmp(asset, paths[i]) == 0) found[i] = 1;
-        }
-        ws(&j);
-        if (j.p < j.end && *j.p == ',') {
-            j.p++;
-            ws(&j);
-            if (j.p < j.end && *j.p == ']') return 0;
-        } else {
-            break;
-        }
-    }
-    if (j.p >= j.end || *j.p++ != ']') return 0;
-    ws(&j);
-    if (j.p != e) return 0;
-    for (i = 0; i < PORT_CHAR_RESOURCE_COUNT; i++) {
-        if (!found[i]) return 0;
-    }
-    return 1;
-}
-
-static int validate_resource_roles(const char *data, size_t size, const char *package_dir) {
+/* Extract and validate the typed resource paths before validating assets. */
+static int read_resource_paths(const char *data, size_t size,
+                               char paths[PORT_CHAR_RESOURCE_COUNT][PORT_CHAR_PATH_MAX]) {
     const char *rb, *re;
     const char *begins[PORT_CHAR_RESOURCE_COUNT];
     const char *ends[PORT_CHAR_RESOURCE_COUNT];
-    char paths[PORT_CHAR_RESOURCE_COUNT][PORT_CHAR_PATH_MAX];
     int i;
     if (!field_span(data, size, "resources", &rb, &re) ||
         !resource_field_spans(rb, (size_t)(re - rb), begins, ends)) return 0;
@@ -548,11 +521,16 @@ static int validate_resource_roles(const char *data, size_t size, const char *pa
         if (!string_value(&value, paths[i], sizeof(paths[i])) || value.p != value.end ||
             !safe_relative_path(paths[i])) return 0;
     }
-    if (!resource_assets_declared(data, size, paths)) return 0;
+    return 1;
+}
+
+/* Sizes come from read_assets(), which already performed the filesystem checks. */
+static int validate_resource_roles(
+        const char paths[PORT_CHAR_RESOURCE_COUNT][PORT_CHAR_PATH_MAX],
+        const long sizes[PORT_CHAR_RESOURCE_COUNT]) {
+    int i;
     for (i = 0; i < PORT_CHAR_RESOURCE_COUNT; i++) {
-        long bytes;
-        if (!validate_asset(package_dir, paths[i], &bytes) ||
-            !resource_fits_buffer((PortCharacterResource)i, bytes)) return 0;
+        if (!resource_fits_buffer((PortCharacterResource)i, sizes[i])) return 0;
     }
     return 1;
 }
@@ -560,6 +538,8 @@ static int validate_resource_roles(const char *data, size_t size, const char *pa
 static int load_package(const char *dir, const char *folder, CharPackage *pkg, int diagnostics) {
     char manifest[1024], package_dir[1024], data[PORT_CHAR_MANIFEST_MAX + 1];
     char type[32];
+    char resource_paths[PORT_CHAR_RESOURCE_COUNT][PORT_CHAR_PATH_MAX];
+    long resource_sizes[PORT_CHAR_RESOURCE_COUNT] = {0};
     struct stat st;
     FILE *fp;
     size_t got;
@@ -597,10 +577,12 @@ static int load_package(const char *dir, const char *folder, CharPackage *pkg, i
     if (!read_int_field(data, got, "base_character_id", &base) || base > 0xA0) {
         if (diagnostics) fprintf(stderr, "bt3: characters: %s: invalid base_character_id\\n", folder); return 0;
     }
-    if (!read_assets(data, got, pkg, package_dir, -1, NULL, 0, NULL, NULL, 0)) {
+    if (!read_resource_paths(data, got, resource_paths) ||
+        !read_assets(data, got, pkg, package_dir, -1, NULL, 0, NULL, NULL, 0,
+                     (const char **)resource_paths, resource_sizes)) {
         if (diagnostics) fprintf(stderr, "bt3: characters: %s: invalid assets list or file\\n", folder); return 0;
     }
-    if (!validate_resource_roles(data, got, package_dir)) {
+    if (!validate_resource_roles(resource_paths, resource_sizes)) {
         if (diagnostics) fprintf(stderr, "bt3: characters: %s: invalid resources map or file capacity\\n", folder); return 0;
     }
     pkg->info.base_character_id = base;
@@ -839,7 +821,7 @@ static int package_asset_count(const PortCharacterInfo *info) {
     if (info == NULL) return 0;
     memset(&verified, 0, sizeof(verified));
     if (!read_package_manifest(info, data, &size) ||
-        !read_assets(data, size, &verified, info->directory, -1, NULL, 0, NULL, NULL, 0)) return 0;
+        !read_assets(data, size, &verified, info->directory, -1, NULL, 0, NULL, NULL, 0, NULL, NULL)) return 0;
     return verified.asset_count;
 }
 
@@ -860,7 +842,7 @@ static int package_get_asset(const PortCharacterInfo *info, int expected_count,
     if (info == NULL || index < 0 ||
         !read_package_manifest(info, data, &size)) return 0;
     if (!read_assets(data, size, &verified, info->directory, index,
-                     out->relative_path, sizeof(out->relative_path), &bytes, NULL, 0)) {
+                     out->relative_path, sizeof(out->relative_path), &bytes, NULL, 0, NULL, NULL)) {
         memset(out, 0, sizeof(*out));
         return 0;
     }
@@ -890,7 +872,7 @@ int PortCharacters_GetPackageAssets(const PortCharacterInfo *info,
     memset(&verified, 0, sizeof(verified));
     if (info == NULL || !read_package_manifest(info, data, &size) ||
         !read_assets(data, size, &verified, info->directory, -1, NULL, 0, NULL,
-                     out, capacity)) {
+                     out, capacity, NULL, NULL)) {
         memset(out, 0, (size_t)capacity * sizeof(*out));
         return 0;
     }
