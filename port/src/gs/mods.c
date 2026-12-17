@@ -83,7 +83,7 @@ static void mods_portrait_apply(int portrait) {
     if (sPortraitLandscapeAspect < 0) {
         sPortraitLandscapeAspect = Port_AspectMilli();
     }
-    Port_SetAspectMilli(portrait ? 400 : sPortraitLandscapeAspect); /* 400:1000 = 2:5, like the phone capture */
+    Port_SetAspectMilli(portrait ? 450 : sPortraitLandscapeAspect); /* 450:1000 = 9:20 portrait (20:9 phone display rotated) */
     PortMods_AndroidOrientation(portrait);
 }
 
