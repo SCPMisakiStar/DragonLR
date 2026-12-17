@@ -1647,7 +1647,7 @@ static int vk_init(void) {
         const int hasR8 = SDL_GPUTextureSupportsFormat(sDev, SDL_GPU_TEXTUREFORMAT_R8_UNORM,
             SDL_GPU_TEXTURETYPE_2D, usage);
         if (!hasRgba8 || !hasR8) {
-            fprintf(stderr, "bt3: Vulkan: required render-target formats unavailable (RGBA8: %d, R8: %d)\\n",
+            fprintf(stderr, "bt3: Vulkan: required render-target formats unavailable (RGBA8: %d, R8: %d)\n",
                     hasRgba8, hasR8);
             return 0;
         }
