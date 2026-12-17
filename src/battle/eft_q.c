@@ -311,44 +311,96 @@ void EftGlowTask_Draw(EftQTask *task) {
 /* Manager init: the 0x700-byte work, 70 particles per character, the two texture sets and the settings. */
 void EftGlowMgr_Init(EftQTask *task) {
     s32 i;
+    s32 partBytes;
+    s32 taskBytes;
+    s32 pool = BtlPool_GetCurrent();
 
-    gEftGlow = BtlPool_Alloc(BtlPool_GetCurrent(), sizeof(EftGlowMgr));
+    gEftGlow = NULL;
+    gEftGlowCfg = NULL;
+    gEftGlowCfg2 = NULL;
+    gEftGlowList = NULL;
+
+    i = BtlScene_GetCharCount();
+    if (i <= 0 || i > 0x7FFFFFFF / 70 || i * 70 > 0x7FFFFFFF / 0xC0 ||
+        i > 0x7FFFFFFF / 4) {
+        BtlTask_SetDead(task);
+        return;
+    }
+
+    gEftGlow = BtlPool_Alloc(pool, sizeof(EftGlowMgr));
+    if (gEftGlow == NULL) {
+        BtlTask_SetDead(task);
+        return;
+    }
     memset(gEftGlow, 0, sizeof(EftGlowMgr));
-    gEftGlow->charCount = BtlScene_GetCharCount();
-    gEftGlow->partMax = gEftGlow->charCount * 70;
-    gEftGlow->unkC = 0;
-    gEftGlow->unk10 = 0;
-    gEftGlow->unk14 = 0;
-    gEftGlow->parts = BtlPool_Alloc(BtlPool_GetCurrent(), gEftGlow->partMax * 0xC0);
-    memset(gEftGlow->parts, 0, gEftGlow->partMax * 0xC0);
-    gEftGlow->tasks = BtlPool_Alloc(BtlPool_GetCurrent(), gEftGlow->charCount * 4);
-    memset(gEftGlow->tasks, 0, gEftGlow->charCount * 4);
+    gEftGlow->charCount = i;
+    gEftGlow->partMax = i * 70;
+    partBytes = gEftGlow->partMax * 0xC0;
+    taskBytes = gEftGlow->charCount * 4;
+
+    gEftGlow->parts = BtlPool_Alloc(pool, partBytes);
+    if (gEftGlow->parts == NULL) {
+        goto fail;
+    }
+    memset(gEftGlow->parts, 0, partBytes);
+
+    gEftGlow->tasks = BtlPool_Alloc(pool, taskBytes);
+    if (gEftGlow->tasks == NULL) {
+        goto fail;
+    }
+    memset(gEftGlow->tasks, 0, taskBytes);
+
     gEftGlow->res[0].entry = BtlScene_GetCommonEntry(9);
     gEftGlow->res[1].entry = BtlScene_GetCommonEntry(8);
+    gEftGlow->cfg = BtlScene_GetCommonEntry(7);
+    if (gEftGlow->res[0].entry == NULL || gEftGlow->res[1].entry == NULL ||
+        gEftGlow->cfg == NULL) {
+        goto fail;
+    }
+
     for (i = 0; i < 2; i++) {
         EftTexSet_Load32(&gEftGlow->res[i].tex, gEftGlow->res[i].entry);
     }
-    gEftGlow->cfg = BtlScene_GetCommonEntry(7);
     gEftGlowCfg2 = gEftGlowCfg = (EftGlowCfg *)gEftGlow->cfg; /* 0x2FEA40 is stored first */
-    for (i = 0; i < gEftGlow->charCount; i++) {
-        gEftGlow->tasks[i] = NULL;
-    }
     EftGlow_BuildTables();
+
     gEftGlowList = BtlTask_CreateChildList(task, gEftGlow->charCount, sizeof(EftGlow));
+    if (gEftGlowList == NULL) {
+        goto fail;
+    }
+    return;
+
+fail:
+    BtlPool_Free(pool, gEftGlow->tasks);
+    BtlPool_Free(pool, gEftGlow->parts);
+    BtlPool_Free(pool, gEftGlow);
+    gEftGlow = NULL;
+    gEftGlowCfg = NULL;
+    gEftGlowCfg2 = NULL;
+    gEftGlowList = NULL;
+    BtlTask_SetDead(task);
 }
 
 /* Manager term. */
 void EftGlowMgr_Term(EftQTask *task) {
-    BtlPool_Free(BtlPool_GetCurrent(), gEftGlow->tasks);
-    BtlPool_Free(BtlPool_GetCurrent(), gEftGlow->parts);
-    BtlPool_Free(BtlPool_GetCurrent(), gEftGlow);
-    gEftGlow = NULL;
+    if (gEftGlow != NULL) {
+        BtlPool_Free(BtlPool_GetCurrent(), gEftGlow->tasks);
+        BtlPool_Free(BtlPool_GetCurrent(), gEftGlow->parts);
+        BtlPool_Free(BtlPool_GetCurrent(), gEftGlow);
+        gEftGlow = NULL;
+    }
+    gEftGlowCfg = NULL;
+    gEftGlowCfg2 = NULL;
+    gEftGlowList = NULL;
 }
 
 /* Manager update: the textures have to be renewed this frame. */
 void EftGlowMgr_Update(EftQTask *task) {
     s32 i;
 
+    if (gEftGlow == NULL) {
+        return;
+    }
     for (i = 0; i < 2; i++) {
         gEftGlow->res[i].ready = 0;
     }
@@ -359,6 +411,10 @@ s32 EftGlow_Start(s32 objId) {
     s32 arg[4];
     EftQTask *task;
 
+    if (gEftGlow == NULL || objId < 0 || objId >= gEftGlow->charCount ||
+        gEftGlow->tasks == NULL || gEftGlowList == NULL) {
+        return 0;
+    }
     if (gEftGlow->tasks[objId] == NULL) {
         arg[0] = objId;
         task = BtlTaskList_AddTail(gEftGlowList, gEftGlowClass, arg);
@@ -376,7 +432,13 @@ s32 EftGlow_Start(s32 objId) {
 
 /* Starts the fade-out of the fighter's glow. Returns 0 when it is not active or already fading. */
 s32 EftGlow_FadeOut(s32 objId) {
-    EftQTask *task = gEftGlow->tasks[objId];
+    EftQTask *task;
+
+    if (gEftGlow == NULL || objId < 0 || objId >= gEftGlow->charCount ||
+        gEftGlow->tasks == NULL) {
+        return 0;
+    }
+    task = gEftGlow->tasks[objId];
 
     if (task != NULL) {
         EftGlow *w = task->work;
@@ -398,7 +460,13 @@ s32 EftGlow_FadeOut(s32 objId) {
 
 /* Removes the fighter's glow at its next update. */
 s32 EftGlow_Kill(s32 objId) {
-    EftQTask *task = gEftGlow->tasks[objId];
+    EftQTask *task;
+
+    if (gEftGlow == NULL || objId < 0 || objId >= gEftGlow->charCount ||
+        gEftGlow->tasks == NULL) {
+        return 0;
+    }
+    task = gEftGlow->tasks[objId];
 
     if (task != NULL) {
         EftGlow *w = task->work;
@@ -436,6 +504,9 @@ s32 EftGlow_IsActive(s32 objId) {
     EftQTask *task;
 
     if (gEftGlow == NULL) {
+        return 0;
+    }
+    if (objId < 0 || objId >= gEftGlow->charCount || gEftGlow->tasks == NULL) {
         return 0;
     }
     task = gEftGlow->tasks[objId];
