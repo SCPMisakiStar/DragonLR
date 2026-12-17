@@ -1062,17 +1062,7 @@ public class LauncherActivity extends Activity {
     }
 
     private File uniqueDestination(File directory, String name) throws java.io.IOException {
-        String safe = new File(name).getName();
-        if (safe.isEmpty() || safe.equals(".") || safe.equals("..")) throw new java.io.IOException("Nombre de archivo no válido.");
-        File candidate = new File(directory, safe);
-        if (!candidate.exists()) return candidate;
-        int dot = safe.lastIndexOf('.');
-        String base = dot > 0 ? safe.substring(0, dot) : safe;
-        String extension = dot > 0 ? safe.substring(dot) : "";
-        int suffix = 2;
-        do { candidate = new File(directory, base + " (" + suffix++ + ")" + extension); }
-        while (candidate.exists());
-        return candidate;
+        return ModFileStore.uniqueDestination(directory, name);
     }
 
     private void importSelectedModFiles(List<Uri> uris, int section) {
@@ -1109,13 +1099,9 @@ public class LauncherActivity extends Activity {
                     } else {
                         outputFile = uniqueDestination(destination, name);
                     }
-                    try (InputStream input = getContentResolver().openInputStream(uri);
-                         FileOutputStream output = new FileOutputStream(outputFile)) {
+                    try (InputStream input = getContentResolver().openInputStream(uri)) {
                         if (input == null) throw new java.io.IOException("No se pudo leer " + name);
-                        byte[] buffer = new byte[65536];
-                        int count;
-                        while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-                        output.getFD().sync();
+                        ModFileStore.copyStream(input, outputFile);
                     }
                     imported++;
                 }
@@ -1297,13 +1283,9 @@ public class LauncherActivity extends Activity {
                         continue;
                     }
                     if (child.exists()) child = uniqueDestination(destination, name);
-                    try (InputStream input = getContentResolver().openInputStream(fileUri);
-                         FileOutputStream output = new FileOutputStream(child)) {
+                    try (InputStream input = getContentResolver().openInputStream(fileUri)) {
                         if (input == null) throw new java.io.IOException("No se pudo leer " + name);
-                        byte[] buffer = new byte[65536];
-                        int count;
-                        while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-                        output.getFD().sync();
+                        ModFileStore.copyStream(input, child);
                     }
                     imported[0]++;
                 }
@@ -1668,13 +1650,9 @@ public class LauncherActivity extends Activity {
         String lower = name.toLowerCase(java.util.Locale.ROOT);
         if (!lower.endsWith(".m4a")) {
             File output = uniqueDestination(destination, name);
-            try (InputStream input = getContentResolver().openInputStream(uri);
-                 FileOutputStream stream = new FileOutputStream(output)) {
+            try (InputStream input = getContentResolver().openInputStream(uri)) {
                 if (input == null) throw new java.io.IOException("No se pudo leer " + name);
-                byte[] buffer = new byte[65536];
-                int count;
-                while ((count = input.read(buffer)) != -1) stream.write(buffer, 0, count);
-                stream.getFD().sync();
+                ModFileStore.copyStream(input, output);
             }
             return;
         }
@@ -3347,14 +3325,7 @@ public class LauncherActivity extends Activity {
     }
 
     private void deleteRecursively(File file) {
-        if (file == null || !file.exists()) return;
-        if (file.isDirectory()) {
-            File[] children = file.listFiles();
-            if (children != null) {
-                for (File child : children) deleteRecursively(child);
-            }
-        }
-        file.delete();
+        ModFileStore.deleteRecursively(file);
     }
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {

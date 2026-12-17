@@ -1,0 +1,48 @@
+package com.dragonlr.bt3;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+
+/** File-system operations shared by Android mod and resource imports. */
+final class ModFileStore {
+    private ModFileStore() { }
+
+    static File uniqueDestination(File directory, String name) throws IOException {
+        String safe = new File(name).getName();
+        if (safe.isEmpty() || safe.equals(".") || safe.equals("..")) {
+            throw new IOException("Nombre de archivo no válido.");
+        }
+        File candidate = new File(directory, safe);
+        if (!candidate.exists()) return candidate;
+        int dot = safe.lastIndexOf('.');
+        String base = dot > 0 ? safe.substring(0, dot) : safe;
+        String extension = dot > 0 ? safe.substring(dot) : "";
+        int suffix = 2;
+        do {
+            candidate = new File(directory, base + " (" + suffix++ + ")" + extension);
+        } while (candidate.exists());
+        return candidate;
+    }
+
+    static void copyStream(InputStream input, File destination) throws IOException {
+        try (FileOutputStream output = new FileOutputStream(destination)) {
+            byte[] buffer = new byte[65536];
+            int count;
+            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+            output.getFD().sync();
+        }
+    }
+
+    static void deleteRecursively(File file) {
+        if (file == null || !file.exists()) return;
+        if (file.isDirectory()) {
+            File[] children = file.listFiles();
+            if (children != null) {
+                for (File child : children) deleteRecursively(child);
+            }
+        }
+        file.delete();
+    }
+}
