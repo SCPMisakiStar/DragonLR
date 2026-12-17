@@ -58,6 +58,7 @@ final class TouchControls extends View {
     private int style = STYLE_CLASSIC;
     private final TouchSkins skins;
     private long lastFrame;
+    private final Runnable pollTask = this::poll;
     private Control selected, colorTarget;
     private int colorBefore;
     private int editorPointer = -1;
@@ -88,7 +89,20 @@ final class TouchControls extends View {
             c.visualStyle = validVisualStyle(settings.getInt(visualKey(c), STYLE_CLASSIC));
             c.active = c == toggle || c == menu || style != STYLE_HYBRID || settings.getBoolean(activeKey(c), false);
         }
-        poll();
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        removeCallbacks(pollTask);
+        post(pollTask);
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        removeCallbacks(pollTask);
+        releaseControls();
+        super.onDetachedFromWindow();
     }
 
     private Control add(Control c) {
@@ -111,7 +125,9 @@ final class TouchControls extends View {
             settingsOpen = menu;
             invalidate();
         }
-        postDelayed(this::poll, 150);
+        if (isAttachedToWindow()) {
+            postDelayed(pollTask, 150);
+        }
     }
 
     private void releaseControls() {
