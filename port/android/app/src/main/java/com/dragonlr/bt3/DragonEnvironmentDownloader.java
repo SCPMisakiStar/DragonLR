@@ -132,6 +132,13 @@ final class DragonEnvironmentDownloader {
         File staging = new File(parent, ".DragonEnvironment.download");
         File backup = new File(parent, ".DragonEnvironment.backup");
         try {
+            if (!target.exists() && backup.exists()) {
+                if (!backup.isDirectory() || !backup.renameTo(target)) {
+                    throw new Exception("No se pudo recuperar la instalación anterior.");
+                }
+            } else if (target.exists()) {
+                deleteRecursively(backup);
+            }
             deleteRecursively(staging);
             if (!staging.mkdirs()) throw new Exception("No se pudo crear la carpeta temporal.");
 
