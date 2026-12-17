@@ -124,7 +124,6 @@ static void BattleMusic_Update(void) {
         return;
     }
     if (BattleResult_GetFlags() != 0) {
-        sBattleMusicEnabled = 0;
         return;
     }
     if (!sBattleMusicStarted) {
