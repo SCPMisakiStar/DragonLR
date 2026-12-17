@@ -1292,6 +1292,9 @@ s32 EftBlade_IsClipped(EftAaScr *p) {
 /* Init callback. */
 void EftBlind_Init(void) {
     gEftBlind = BtlPool_Alloc(BtlPool_GetCurrent(), sizeof(EftBlind));
+    if (gEftBlind == NULL) {
+        return;
+    }
     memset(gEftBlind, 0, sizeof(EftBlind));
     gEftBlind->flags |= EFT_BLIND_ACTIVE;
 }
@@ -1299,7 +1302,7 @@ void EftBlind_Init(void) {
 /* Update callback: reads each fighter's blind level (fighter +0xFFC / 90) into an alpha. Object 1 is read only in
    split screen. Skipped while time is stopped. */
 void EftBlind_Update(void) {
-    if (BtlScene_IsTimeStopped()) {
+    if (gEftBlind == NULL || BtlScene_IsTimeStopped()) {
         return;
     }
     gEftBlind->alpha[0] = EFT_BLIND_CLAMP(BtlCharApi_GetBlindRatio(0) * 255.0f);
@@ -1320,7 +1323,7 @@ void EftBlind_Update(void) {
 
 /* Draw callback: object 0's overlay over the whole screen, or each object's over its half in split screen. */
 void EftBlind_Draw(void) {
-    if (BattleReplay_IsActive()) {
+    if (gEftBlind == NULL || BattleReplay_IsActive()) {
         return;
     }
     if (Battle_IsSplitScreen()) {
@@ -1351,8 +1354,10 @@ void EftBlind_Draw(void) {
 
 /* Term callback. */
 void EftBlind_Term(void) {
-    BtlPool_Free(BtlPool_GetCurrent(), gEftBlind);
-    gEftBlind = NULL;
+    if (gEftBlind != NULL) {
+        BtlPool_Free(BtlPool_GetCurrent(), gEftBlind);
+        gEftBlind = NULL;
+    }
 }
 
 /* Fills the two corners of the overlay sprite: z = 0xFFFFFF, fog 0xFF. */
