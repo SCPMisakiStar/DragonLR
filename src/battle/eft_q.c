@@ -745,16 +745,35 @@ void EftChar_CreateKind(s32 chr, s32 kind, s32 mode);
 void EftCharRoot_Init(EftQTask *task) {
     s32 i;
     s32 size;
+    s32 count;
 
+    gEftChar = NULL;
     BtlPool_SetCurrent(6);
+    count = BtlScene_GetCharCount();
+    if (count <= 0 || count > 0xFFFF || count > 0x7FFFFFFF / sizeof(EftCharEntry)) {
+        BtlTask_SetDead(task);
+        return;
+    }
     gEftChar = BtlPool_Alloc(BtlPool_GetCurrent(), sizeof(EftCharRoot));
+    if (gEftChar == NULL) {
+        BtlTask_SetDead(task);
+        return;
+    }
     memset(gEftChar, 0, sizeof(EftCharRoot));
-    gEftChar->count = BtlScene_GetCharCount();
-    size = gEftChar->count * sizeof(EftCharEntry);
+    gEftChar->count = count;
+    size = count * sizeof(EftCharEntry);
     gEftChar->chars = BtlPool_Alloc(BtlPool_GetCurrent(), size);
+    if (gEftChar->chars == NULL) {
+        BtlTask_SetDead(task);
+        return;
+    }
     memset(gEftChar->chars, 0, size);
-    gEftChar->list = BtlTask_CreateChildList(task, gEftChar->count, 0);
-    for (i = 0; i < gEftChar->count; i++) {
+    gEftChar->list = BtlTask_CreateChildList(task, count, 0);
+    if (gEftChar->list == NULL) {
+        BtlTask_SetDead(task);
+        return;
+    }
+    for (i = 0; i < count; i++) {
         EftCharEntry *c = &gEftChar->chars[i];
 
         c->task = BtlTaskList_AddTail(gEftChar->list, gEftCharClass, (void *)i);
@@ -764,9 +783,11 @@ void EftCharRoot_Init(EftQTask *task) {
 /* Root term: frees its work and empties pools 6, 7 and 8. */
 void EftCharRoot_Term(EftQTask *task) {
     BtlPool_SetCurrent(6);
-    BtlPool_Free(BtlPool_GetCurrent(), gEftChar->chars);
-    BtlPool_Free(BtlPool_GetCurrent(), gEftChar);
-    gEftChar = NULL;
+    if (gEftChar != NULL) {
+        BtlPool_Free(BtlPool_GetCurrent(), gEftChar->chars);
+        BtlPool_Free(BtlPool_GetCurrent(), gEftChar);
+        gEftChar = NULL;
+    }
     BtlPool_Reset(6);
     BtlPool_Reset(7);
     BtlPool_Reset(8);
