@@ -16,7 +16,8 @@ typedef struct Job {
 extern Queue *gJobQueue;
 
 void Job_Clear(void);
-void Job_Init(void);
+/* Returns 1 when the scheduler queue is ready, or 0 when its allocations fail. */
+s32 Job_Init(void);
 void Job_Destroy(void);
 s32 Job_Run(void);
 /* Returns 1 if stepped immediately, 0 if queued behind another job, or -1 if insertion failed. */
