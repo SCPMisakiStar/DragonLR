@@ -17,7 +17,7 @@ void *Android_LoadGame(std::string &why) {
             }
             continue;
         }
-        fprintf(stderr, "bt3: window at %p\\n", p);
+        fprintf(stderr, "bt3: window at %p\n", p);
         android_dlextinfo info = {};
         info.flags = ANDROID_DLEXT_RESERVED_ADDRESS;
         info.reserved_addr = (void *)(w + kGameAt);
