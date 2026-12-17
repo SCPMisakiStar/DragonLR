@@ -569,6 +569,13 @@ void Snd_UnloadBank(u32 mask) {
 
     if (Snd_IsBankLoaded(mask)) {
         bank = &gSndMgr->bank[idx];
+        if (bank->pending) {
+            if (bank->uploading) {
+                Snd_SpuTransferWait();
+            }
+            bank->pending = 0;
+            bank->uploading = 0;
+        }
         SpuHeap_Free(bank->spuAddr);
         bank->spuAddr = 0;
         IopHeap_Free(bank->hdIop);
