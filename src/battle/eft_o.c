@@ -225,13 +225,23 @@ void EftBoltMgr_Init(EftOTask *task) {
     EftOBoltTex *t;
     s32 i;
 
+    gEftBoltList = NULL;
     gEftBoltPool = BtlPool_Alloc(BtlPool_GetCurrent(), sizeof(EftOBoltPool));
+    if (gEftBoltPool == NULL) {
+        return;
+    }
     memset(gEftBoltPool, 0, sizeof(EftOBoltPool));
     gEftBoltPool->count = BtlScene_GetCharCount();
     gEftBoltPool->max = gEftBoltPool->count * 100;
     gEftBoltPool->pool = BtlPool_Alloc(BtlPool_GetCurrent(), gEftBoltPool->max << 6);
+    if (gEftBoltPool->pool == NULL) {
+        return;
+    }
     memset(gEftBoltPool->pool, 0, gEftBoltPool->max << 6);
     gEftBoltPool->tasks = BtlPool_Alloc(BtlPool_GetCurrent(), gEftBoltPool->count * 4);
+    if (gEftBoltPool->tasks == NULL) {
+        return;
+    }
     memset(gEftBoltPool->tasks, 0, gEftBoltPool->count * 4);
     t = &gEftBoltPool->tex[0];
     t->pack = BtlScene_GetCommonEntry(5);
@@ -249,16 +259,22 @@ void EftBoltMgr_Init(EftOTask *task) {
 
 /* Term callback of the manager. */
 void EftBoltMgr_Term(void) {
-    BtlPool_Free(BtlPool_GetCurrent(), gEftBoltPool->tasks);
-    BtlPool_Free(BtlPool_GetCurrent(), gEftBoltPool->pool);
-    BtlPool_Free(BtlPool_GetCurrent(), gEftBoltPool);
-    gEftBoltPool = NULL;
+    if (gEftBoltPool != NULL) {
+        BtlPool_Free(BtlPool_GetCurrent(), gEftBoltPool->tasks);
+        BtlPool_Free(BtlPool_GetCurrent(), gEftBoltPool->pool);
+        BtlPool_Free(BtlPool_GetCurrent(), gEftBoltPool);
+        gEftBoltPool = NULL;
+    }
+    gEftBoltList = NULL;
 }
 
 /* Update callback of the manager: the textures have not been advanced this frame. */
 void EftBoltMgr_Update(void) {
     s32 i;
 
+    if (gEftBoltPool == NULL) {
+        return;
+    }
     for (i = 0; i < 2; i++) {
         gEftBoltPool->tex[i].ready = 0;
     }
@@ -273,6 +289,9 @@ s32 EftBolt_Enable(s32 objId) {
     s32 arg[4];
     EftOTask *t;
 
+    if (gEftBoltPool == NULL || gEftBoltPool->tasks == NULL || gEftBoltList == NULL) {
+        return 0;
+    }
     if (gEftBoltPool->tasks[objId] == NULL) {
         arg[0] = objId;
         t = BtlTaskList_AddTail(gEftBoltList, gEftBoltTaskClass, arg);
@@ -285,8 +304,13 @@ s32 EftBolt_Enable(s32 objId) {
 }
 
 /* Asks the fighter's lightning task to stop: no new bolts, and it dies when the live ones are gone. */
-s32 EftBolt_Disable(s32 objId) {
-    EftOTask *t = gEftBoltPool->tasks[objId];
+ s32 EftBolt_Disable(s32 objId) {
+    EftOTask *t;
+
+    if (gEftBoltPool == NULL || gEftBoltPool->tasks == NULL) {
+        return 1;
+    }
+    t = gEftBoltPool->tasks[objId];
 
     if (t != NULL) {
         EftOBoltWork *w = t->work;
