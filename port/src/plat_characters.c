@@ -515,16 +515,24 @@ static int scan_directory(const char *directory, CharPackage *packages,
     DIR *d;
     struct dirent *de;
     int n = 0, i, count = 0;
+    size_t directory_len;
     if (directory == NULL || packages == NULL || capacity <= 0) return 0;
+    directory_len = strlen(directory);
     d = opendir(directory);
     if (d == NULL) return 0;
     while ((de = readdir(d)) != NULL && n < PORT_CHARACTER_MAX * 2) {
         char path[1024];
         struct stat st;
-        if (de->d_name[0] == '.' || strlen(de->d_name) >= sizeof(folders[0])) continue;
-        if (snprintf(path, sizeof(path), "%s/%s", directory, de->d_name) >= (int)sizeof(path)) continue;
+        size_t name_len;
+        if (de->d_name[0] == '.') continue;
+        name_len = strlen(de->d_name);
+        if (name_len >= sizeof(folders[0]) ||
+            directory_len + name_len + 2u >= sizeof(path)) continue;
+        memcpy(path, directory, directory_len);
+        path[directory_len] = '/';
+        memcpy(path + directory_len + 1u, de->d_name, name_len + 1u);
         if (lstat(path, &st) == 0 && S_ISDIR(st.st_mode) && !S_ISLNK(st.st_mode))
-            snprintf(folders[n++], sizeof(folders[0]), "%s", de->d_name);
+            memcpy(folders[n++], de->d_name, name_len + 1u);
     }
     closedir(d);
     qsort(folders, (size_t)n, sizeof(folders[0]), folder_cmp);
