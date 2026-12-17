@@ -98,6 +98,7 @@ final class ModSafImportService {
                 String childId = cursor.getString(0);
                 String name = cursor.getString(1);
                 String mime = cursor.getString(2);
+                if (name == null || name.isEmpty() || name.equals(".") || name.equals("..")) continue;
                 if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
                     String childName = safeChildName(name);
                     File child = new File(destination, childName);
