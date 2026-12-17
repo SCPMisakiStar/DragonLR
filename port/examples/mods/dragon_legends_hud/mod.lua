@@ -225,13 +225,53 @@ local function draw_player(hud, side, f, W, H, S, now)
     end
 end
 
--- The blue Ki gauge is the only remaining touch action.
--- All screen-wide tap/hold/swipe actions (Square/Triangle/Dragon Dash) are removed.
+-- Touch controls: directional movement, double-tap Dragon Dash, and the
+-- independent blue Ki button. No standalone Square or Triangle gestures.
+local frame = 0
 local kiButtonPointer = nil
+local gesturePointer = nil
+local gestureStartX, gestureStartY = 0, 0
+local dashFrames = 0
 
-local function updateKiButton()
-    -- Never keep L2 asserted unless a finger currently owns the Ki button.
-    bt3.input.axis("l2", kiButtonPointer ~= nil and 1 or 0)
+local function updateL2()
+    bt3.input.axis("l2", (kiButtonPointer ~= nil or dashFrames > 0) and 1 or 0)
+end
+
+local function clearGestureMovement()
+    bt3.input.axis("left_x", 0)
+    bt3.input.axis("left_y", 0)
+end
+
+local function startDragonDash()
+    -- Dragon Dash: L2 + Triangle, triggered only by a double tap.
+    dashFrames = 9
+    bt3.input.set("triangle", true)
+    updateL2()
+end
+
+local function updateGestureMovement(x, y)
+    if gesturePointer == nil then return end
+    local dx, dy = x - gestureStartX, y - gestureStartY
+    local ax, ay = math.abs(dx), math.abs(dy)
+    local distance = math.sqrt(dx * dx + dy * dy)
+    if distance < 0.028 then
+        clearGestureMovement()
+        return
+    end
+
+    -- Choose the dominant cardinal direction and scale movement with drag distance.
+    local intensity = clamp((distance - 0.028) / 0.16, 0.20, 1.0)
+    if ax > ay * 1.10 then
+        bt3.input.axis("left_x", dx < 0 and -intensity or intensity)
+        bt3.input.axis("left_y", 0)
+    elseif ay > ax * 1.10 then
+        bt3.input.axis("left_x", 0)
+        bt3.input.axis("left_y", dy < 0 and -intensity or intensity)
+    else
+        local scale = intensity / math.sqrt(2)
+        bt3.input.axis("left_x", (dx < 0 and -1 or 1) * scale)
+        bt3.input.axis("left_y", (dy < 0 and -1 or 1) * scale)
+    end
 end
 
 local function isKiCounter(x, y)
@@ -244,7 +284,7 @@ end
 local function stopKiButton(pointer)
     if kiButtonPointer == pointer then
         kiButtonPointer = nil
-        updateKiButton()
+        updateL2()
     end
 end
 
@@ -258,7 +298,7 @@ bt3.touch.create({
     on_begin = function(x, y, dx, dy, pointer)
         if kiButtonPointer == nil and isKiCounter(x, y) then
             kiButtonPointer = pointer
-            updateKiButton()
+            updateL2()
         end
     end,
     on_move = function(x, y, dx, dy, pointer)
@@ -271,6 +311,42 @@ bt3.touch.create({
     end,
     on_cancel = function(x, y, dx, dy, pointer)
         stopKiButton(pointer)
+    end,
+})
+
+-- Full-screen gesture zone. Android gives native controls/cards and the Ki
+-- button priority, so this zone receives only otherwise-unclaimed touches.
+bt3.touch.create({
+    id = "legends_movement_and_dash",
+    area = { x = 0, y = 0, width = 1, height = 1 },
+    gesture = "swipe",
+    priority = 1,
+    on_begin = function(x, y, dx, dy, pointer)
+        if not isKiCounter(x, y) and gesturePointer == nil then
+            gesturePointer = pointer
+            gestureStartX, gestureStartY = x, y
+            clearGestureMovement()
+        end
+    end,
+    on_move = function(x, y, dx, dy, pointer)
+        if gesturePointer == pointer then
+            updateGestureMovement(x, y)
+        end
+    end,
+    on_end = function(x, y, dx, dy, pointer)
+        if gesturePointer == pointer then
+            clearGestureMovement()
+            gesturePointer = nil
+        end
+    end,
+    on_cancel = function(x, y, dx, dy, pointer)
+        if gesturePointer == pointer then
+            clearGestureMovement()
+            gesturePointer = nil
+        end
+    end,
+    on_double_tap = function()
+        startDragonDash()
     end,
 })
 
@@ -287,13 +363,23 @@ return {
         { id = "scale", label = "Tamaño del HUD", type = "slider", min = 80, max = 120, step = 5, default = 100 },
     },
     on_frame = function(game)
-        -- This HUD is designed for portrait battles. Request portrait every frame so
-        -- Android's touch overlay remains active even when the decorative gamepad is hidden.
+        -- Keep the gesture overlay active in portrait battles.
         bt3.portrait(game.battle == true)
+        frame = frame + 1
+
         if not game.battle then
             kiButtonPointer = nil
+            gesturePointer = nil
+            dashFrames = 0
+            clearGestureMovement()
+            bt3.input.set("triangle", false)
+        elseif dashFrames > 0 then
+            dashFrames = dashFrames - 1
+            if dashFrames == 0 then
+                bt3.input.set("triangle", false)
+            end
         end
-        updateKiButton()
+        updateL2()
     end,
     on_hud = function(hud, game)
         if not game.battle or not game.hud_shown then return end
