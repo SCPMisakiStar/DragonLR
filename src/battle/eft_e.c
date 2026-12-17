@@ -1006,7 +1006,9 @@ void EftWater_Term(void) {
 
 /* Water task update: the wakes, then every particle list. */
 void EftWater_Update(void) {
-    if (gEftDust == NULL) {
+    if (gEftDust == NULL || gEftDust->wake == NULL || gEftDust->splash == NULL ||
+        gEftDust->trailPool == NULL || gEftDust->dropPool == NULL || gEftDust->ringPool == NULL ||
+        gEftDust->sprayPool == NULL || gEftDust->mistPool == NULL) {
         return;
     }
     if (!BtlCharApi_IsInTechnique(0)) {
