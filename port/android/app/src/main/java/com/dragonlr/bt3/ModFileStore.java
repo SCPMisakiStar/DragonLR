@@ -32,10 +32,19 @@ final class ModFileStore {
 
     static void copyStream(InputStream input, File destination, byte[] buffer) throws IOException {
         if (buffer == null || buffer.length == 0) throw new IllegalArgumentException("Búfer de copia no válido.");
-        try (FileOutputStream output = new FileOutputStream(destination)) {
-            int count;
-            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-            output.getFD().sync();
+        if (!destination.createNewFile()) {
+            throw new IOException("El archivo de destino ya existe.");
+        }
+        boolean complete = false;
+        try {
+            try (FileOutputStream output = new FileOutputStream(destination)) {
+                int count;
+                while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+                output.getFD().sync();
+            }
+            complete = true;
+        } finally {
+            if (!complete) destination.delete();
         }
     }
 
