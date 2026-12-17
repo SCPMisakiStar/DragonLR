@@ -200,8 +200,14 @@ local function draw_player(hud, side, f, W, H, S, now)
 
     -- Blue circular energy gauge, shown as 0..100 like Legends.
     if bt3.setting("show_ki") then
-        draw_ki(hud, f, W - 38 * S, H - 135 * S, 23 * S, S)
-        hud.text(W - 38 * S, H - 104 * S, "KI", C.blue, 7 * S, "center", {
+        local kiX, kiY, kiRadius = W - 38 * S, H - 135 * S, 23 * S
+        -- Keep the hit target synchronized with the gauge's actual rendered
+        -- position and size, including the user's HUD scale setting.
+        kiCenterX, kiCenterY = kiX / W, kiY / H
+        kiRadiusX, kiRadiusY = (kiRadius * 1.08) / W, (kiRadius * 1.08) / H
+        kiButtonVisible = true
+        draw_ki(hud, f, kiX, kiY, kiRadius, S)
+        hud.text(kiX, kiY + 31 * S, "KI", C.blue, 7 * S, "center", {
             outline = rgba(0, 0, 0, 255), outline_size = 1 * S
         })
     end
@@ -232,6 +238,9 @@ local kiButtonPointer = nil
 local gesturePointer = nil
 local gestureStartX, gestureStartY = 0, 0
 local dashFrames = 0
+local kiButtonVisible = false
+local kiCenterX, kiCenterY = 0.8115, 0.6987
+local kiRadiusX, kiRadiusY = 0.114, 0.052
 
 local function updateL2()
     bt3.input.axis("l2", (kiButtonPointer ~= nil or dashFrames > 0) and 1 or 0)
@@ -275,9 +284,10 @@ local function updateGestureMovement(x, y)
 end
 
 local function isKiCounter(x, y)
-    -- Match the visible circular gauge, not its old undersized rectangular hitbox.
-    local dx = (x - 0.8115) / 0.114
-    local dy = (y - 0.6987) / 0.052
+    -- Match the currently rendered blue circle exactly, including HUD scaling.
+    if not kiButtonVisible then return false end
+    local dx = (x - kiCenterX) / kiRadiusX
+    local dy = (y - kiCenterY) / kiRadiusY
     return dx * dx + dy * dy <= 1.0
 end
 
@@ -288,65 +298,52 @@ local function stopKiButton(pointer)
     end
 end
 
--- A finger must begin inside the visible blue circle to charge Ki.
--- Moving out, lifting, cancelling, or leaving battle always releases L2.
-bt3.touch.create({
-    id = "legends_ki_button",
-    area = { x = 0.6975, y = 0.6467, width = 0.228, height = 0.104 },
-    gesture = "drag",
-    priority = 30,
-    on_begin = function(x, y, dx, dy, pointer)
-        if kiButtonPointer == nil and isKiCounter(x, y) then
-            kiButtonPointer = pointer
-            updateL2()
-        end
-    end,
-    on_move = function(x, y, dx, dy, pointer)
-        if kiButtonPointer == pointer and not isKiCounter(x, y) then
-            stopKiButton(pointer)
-        end
-    end,
-    on_end = function(x, y, dx, dy, pointer)
-        stopKiButton(pointer)
-    end,
-    on_cancel = function(x, y, dx, dy, pointer)
-        stopKiButton(pointer)
-    end,
-})
-
--- Full-screen gesture zone. Android gives native controls/cards and the Ki
--- button priority, so this zone receives only otherwise-unclaimed touches.
+-- One full-screen zone separates the visible Ki circle from movement input.
+-- Ki only starts when the finger begins inside the rendered blue circle.
+-- Lifting, leaving the circle, cancelling, or leaving battle releases L2.
 bt3.touch.create({
     id = "legends_movement_and_dash",
     area = { x = 0, y = 0, width = 1, height = 1 },
     gesture = "swipe",
     priority = 1,
     on_begin = function(x, y, dx, dy, pointer)
-        if not isKiCounter(x, y) and gesturePointer == nil then
+        if isKiCounter(x, y) then
+            if kiButtonPointer == nil then
+                kiButtonPointer = pointer
+                updateL2()
+            end
+        elseif gesturePointer == nil then
             gesturePointer = pointer
             gestureStartX, gestureStartY = x, y
             clearGestureMovement()
         end
     end,
     on_move = function(x, y, dx, dy, pointer)
-        if gesturePointer == pointer then
+        if kiButtonPointer == pointer then
+            if not isKiCounter(x, y) then stopKiButton(pointer) end
+        elseif gesturePointer == pointer then
             updateGestureMovement(x, y)
         end
     end,
     on_end = function(x, y, dx, dy, pointer)
-        if gesturePointer == pointer then
+        if kiButtonPointer == pointer then
+            stopKiButton(pointer)
+        elseif gesturePointer == pointer then
             clearGestureMovement()
             gesturePointer = nil
         end
     end,
     on_cancel = function(x, y, dx, dy, pointer)
-        if gesturePointer == pointer then
+        if kiButtonPointer == pointer then
+            stopKiButton(pointer)
+        elseif gesturePointer == pointer then
             clearGestureMovement()
             gesturePointer = nil
         end
     end,
-    on_double_tap = function()
-        startDragonDash()
+    on_double_tap = function(x, y)
+        -- A double tap on the Ki button must never trigger Dragon Dash.
+        if not isKiCounter(x, y) then startDragonDash() end
     end,
 })
 
@@ -382,6 +379,7 @@ return {
         updateL2()
     end,
     on_hud = function(hud, game)
+        kiButtonVisible = false
         if not game.battle or not game.hud_shown then return end
 
         hud.hide_game("gauges", "timer", "combo", "prompt", "skill_panel")
