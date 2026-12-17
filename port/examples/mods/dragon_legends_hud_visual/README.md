@@ -1,10 +1,12 @@
-# Dragon Ball Legends HUD (visual-only)
+# Dragon Ball Legends HUD (original asset layers)
 
-Separate HUD mod based on the supplied reference.
-- Player 1 portrait and life bar at the bottom; Player 2 at the top.
-- Four cards, left to right: Blast 2, Blast 1, Skill, Ultimate.
-- Cyan tabs show Ki-bar costs for techniques; Ultimate is fixed at 10.
-- The blue ring displays the native blast/skill-stock gauge; the adjacent black plate repeats available stock.
-- Uses the supplied card-art PNG from the three `272...` assets.
+This HUD composes the three PNGs supplied in `port/assets` whose names begin with `272`.
+They are copied byte-for-byte into this mod and drawn at the same full-screen bounds, one over another, preserving their original transparent alignment.
 
-This mod has no `bt3.input` calls, touch zones, camera hook, or gameplay overrides. Enable it alongside `dragon_legends_camera` for the portrait camera. Copy the folder to the game's `mods/` directory, enable it under F1 > Mods, and reload scripts.
+- No newly illustrated card art, frames, tabs, portraits, or decorative HUD assets.
+- The four cards and their labels come from the supplied image layer; Lua only places live cost values over their existing cyan tabs.
+- Player portraits use the game's portrait renderer inside the existing portrait openings.
+- Health fills, Ki/skill values, and the live technique name are dynamic text/indicators only.
+- No input hooks, touch zones, camera hooks, or gameplay overrides.
+
+Enable alongside the Dragon Ball Legends camera mod if desired.
