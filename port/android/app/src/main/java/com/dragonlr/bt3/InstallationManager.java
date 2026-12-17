@@ -35,7 +35,7 @@ final class InstallationManager {
         File internal = new File(paths.internalGameDataDirectory(), folder);
         if (new File(internal, ".installed").isFile()) return internal;
         File external = paths.externalFilesDirectory();
-        return external == null ? null : new File(paths.externalGameDataDirectory(), folder);
+        return external == null ? null : new File(new File(external, "gamedata"), folder);
     }
 
     File internalInstallDirectory(String folder) {
