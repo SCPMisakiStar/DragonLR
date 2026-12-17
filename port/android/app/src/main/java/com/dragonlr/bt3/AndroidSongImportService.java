@@ -153,15 +153,26 @@ final class AndroidSongImportService {
             channel.force(true);
             success = true;
         } finally {
-            if (decoder != null) {
-                if (decoderStarted) {
-                    try { decoder.stop(); } catch (Exception ignored) { }
+            try {
+                if (decoder != null) {
+                    if (decoderStarted) {
+                        try { decoder.stop(); } catch (Exception ignored) { }
+                    }
+                    try { decoder.release(); } catch (Exception ignored) { }
                 }
-                decoder.release();
+            } finally {
+                try {
+                    extractor.release();
+                } catch (Exception ignored) {
+                } finally {
+                    try {
+                        if (wav != null) wav.close();
+                    } catch (IOException ignored) {
+                    } finally {
+                        if (!success) output.delete();
+                    }
+                }
             }
-            extractor.release();
-            if (wav != null) wav.close();
-            if (!success) output.delete();
         }
     }
 
