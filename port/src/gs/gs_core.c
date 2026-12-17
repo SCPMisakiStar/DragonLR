@@ -27,6 +27,7 @@
 #include <time.h>
 #include "gs_internal.h"
 #include "../port_addr.h"
+#include "../../include/plat_device.h"
 
 #define SURF_W 1024
 #define SURF_H 1024
@@ -1555,9 +1556,18 @@ void Gs_RenderIdle(void) {
 /* Android memory-pressure path. Wait for the renderer and exclude the game thread
    while the frozen DMA-list buffer is resized. */
 void Gs_AndroidTrimTransientMemory(void) {
+    extern void TexPack_SetBudget(size_t budget); /* gs_texpack.c */
     extern void TexPack_TrimUnpinned(void); /* gs_texpack.c */
+    PortDeviceInfo info;
+    PortMemoryBudget budget;
     pthread_mutex_lock(&sFrozenLock);
     Gs_RenderIdle();
+    /* Recalculate after Android refreshes available memory, at the same renderer-safe
+       point used for eviction. Explicit BT3_PACK_MB settings retain precedence. */
+    if (Port_DeviceInfoGet(&info) && Port_MemoryBudgetGet(&info, &budget) &&
+            budget.cache_bytes != 0 && budget.cache_bytes <= (uint64_t)SIZE_MAX) {
+        TexPack_SetBudget((size_t)budget.cache_bytes);
+    }
     TexPack_TrimUnpinned();
     /* GPU objects must be released by the renderer thread. If that dedicated
        thread is disabled, leave GPU reservations intact rather than touching a
