@@ -623,6 +623,10 @@ static uint32_t dirty_collect(void) {
         int t;
         if (addr == NULL) {
             addr = malloc(sizeof(void *) * sTrackPages);
+            if (addr == NULL) {
+                fprintf(stderr, "bt3: state: no memory for the copy of the game's memory\n");
+                exit(2);
+            }
         }
         for (t = 0; t < sTracks; t++) {
             ULONG_PTR count = sTrackPages;
@@ -635,6 +639,7 @@ static uint32_t dirty_collect(void) {
                 if (!said++) {
                     fprintf(stderr, "bt3: state: the system does not list the written pages of %p + %u MB (error %lu)\n", (void *)sTrack[t].base,
                             (unsigned)(len >> 20), (unsigned long)GetLastError());
+                exit(2);
                 }
             }
             if (len != 0 && rc == 0) {
