@@ -574,39 +574,25 @@ public class LauncherActivity extends Activity {
                     return;
                 }
                 try {
-                    JSONObject root = new JSONObject(result);
-                    if (root.optInt("schema", -1) != 1) {
-                        throw new org.json.JSONException("Unsupported catalog schema");
-                    }
-                    JSONArray packages = root.optJSONArray("packages");
-                    if (packages == null) throw new org.json.JSONException("Missing package list");
-                    status.setText("PAQUETES VALIDADOS · " + packages.length());
+                    java.util.List<CharacterCatalogValidator.PackageEntry> packages =
+                            CharacterCatalogValidator.parse(result);
+                    status.setText("PAQUETES VALIDADOS · " + packages.size());
                     final Typeface catalogRegularTypeface =
                             Typeface.create("sans-serif", Typeface.NORMAL);
-                    if (packages.length() == 0) {
+                    if (packages.isEmpty()) {
                         addSettingNote(results, "No se encontraron paquetes válidos. Comprueba que cada carpeta incluya un character.json compatible.");
                         return;
                     }
-                    for (int i = 0; i < packages.length(); i++) {
-                        JSONObject item = packages.optJSONObject(i);
-                        if (item == null) continue;
-                        String name = item.optString("name", "Paquete sin nombre");
-                        String packageId = item.optString("id", "sin-id");
-                        String version = item.optString("version", "sin versión");
-                        long runtimeId = item.optLong("runtime_id", 0L);
-                        int baseId = item.optInt("base_character_id", -1);
-                        int declaredAssetCount = item.optInt("assets_count", 0);
-                        JSONArray assets = item.optJSONArray("assets");
-                        if (assets == null) assets = new JSONArray();
-                        int validAssetCount = 0;
-                        for (int assetIndex = 0; assetIndex < assets.length(); assetIndex++) {
-                            JSONObject asset = assets.optJSONObject(assetIndex);
-                            if (asset != null && !asset.optString("path", "").isEmpty()
-                                    && asset.optLong("size_bytes", -1L) >= 0L) {
-                                validAssetCount++;
-                            }
-                        }
-                        String packageDirectory = item.optString("directory", "");
+                    for (CharacterCatalogValidator.PackageEntry item : packages) {
+                        String name = item.name;
+                        String packageId = item.packageId;
+                        String version = item.version;
+                        long runtimeId = item.runtimeId;
+                        int baseId = item.baseCharacterId;
+                        int declaredAssetCount = item.assetCount;
+                        JSONArray assets = item.assets;
+                        int validAssetCount = assets.length();
+                        String packageDirectory = item.directory;
 
                         // Stable aliases for the callbacks created below.
                         final JSONArray packageAssets = assets;
