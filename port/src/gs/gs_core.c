@@ -1665,6 +1665,7 @@ static int render_thread_wanted(void) {
 
 static int gs_on(void) {
     static int on = -1;
+    int threadResult;
 
     if (on < 0) {
         on = gs_mode() != NULL;
@@ -1682,12 +1683,20 @@ static int gs_on(void) {
                on macOS (a window there is the main thread's), not with two logical processors or fewer. */
             sThreaded = render_thread_wanted();
             if (sThreaded) {
-                pthread_create(&sThread, NULL, render_thread, NULL);
-                render_post(1, 0, 0);
-                render_wait();
-                sGpu = sInitResult;
-                if (sGpu && GsGpu_BackendIsGl()) {
-                    fprintf(stderr, "bt3: render thread: the Vulkan renderer did not start; OpenGL on the thread (the game's own reads of the picture are left out)\n");
+                threadResult = pthread_create(&sThread, NULL, render_thread, NULL);
+                if (threadResult == 0) {
+                    render_post(1, 0, 0);
+                    render_wait();
+                    sGpu = sInitResult;
+                    if (sGpu && GsGpu_BackendIsGl()) {
+                        fprintf(stderr, "bt3: render thread: the Vulkan renderer did not start; OpenGL on the thread (the game's own reads of the picture are left out)\n");
+                    }
+                } else {
+                    /* Resource-constrained Android devices may reject a new thread.
+                       Fall back to the existing single-thread renderer instead of
+                       posting jobs to a worker that was never created. */
+                    sThreaded = 0;
+                    sGpu = GsGpu_Init();
                 }
             } else {
                 sGpu = GsGpu_Init();
