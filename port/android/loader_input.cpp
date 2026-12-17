@@ -39,6 +39,8 @@ SDL_Joystick *touch_pad(void) {
 } // namespace
 
 void Android_InputSetGameRunning(bool running) {
+    /* Drain any in-flight JNI input call before the native game begins teardown. */
+    std::lock_guard<std::mutex> lock(sPadLock);
     sGameRunning.store(running, std::memory_order_release);
 }
 
