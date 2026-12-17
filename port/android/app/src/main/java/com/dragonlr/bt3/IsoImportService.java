@@ -52,6 +52,7 @@ final class IsoImportService {
             throw new java.io.IOException("No se pudo reservar un nombre temporal para la ISO.");
         }
 
+        boolean published = false;
         try {
             try (InputStream input = resolver.openInputStream(source);
                  FileOutputStream output = new FileOutputStream(temporary)) {
@@ -64,10 +65,11 @@ final class IsoImportService {
             if (destination.exists() || !temporary.renameTo(destination)) {
                 throw new java.io.IOException("No se pudo finalizar la copia de la ISO.");
             }
+            published = true;
             return destination;
-        } catch (Exception error) {
-            temporary.delete();
-            throw error;
+        } finally {
+            // Also clean up if allocation or another Error aborts the copy.
+            if (!published) temporary.delete();
         }
     }
     private static void removeAbandonedCopies(File library) {
