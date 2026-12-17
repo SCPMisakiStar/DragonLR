@@ -8,6 +8,7 @@
 void PortDevices_Lock(void);
 void PortDevices_Unlock(void);
 void PortDevices_Init(void);
+void PortDevices_Shutdown(void);
 int PortDevices_Initialized(void);
 int PortDevices_RefreshPending(void);
 void PortDevices_Refresh(int virtualOnly);
