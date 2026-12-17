@@ -88,7 +88,10 @@ bool install(const std::string &root, const std::string &requestedIso, const std
                     working = true;
                     status = "Abriendo la ISO...";
                     SDL_DisableScreenSaver();
-                    Native_Start(root, sPicked, "", installName);
+                    if (!Native_Start(root, sPicked, "", installName)) {
+                        working = false;
+                        error = "No se pudo iniciar el proceso de instalación.";
+                    }
                 }
             }
         }
