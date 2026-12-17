@@ -32,12 +32,16 @@ final class GameLibraryCatalog {
     }
 
     void addInstalledEntry(String name, String folder) throws JSONException {
-        JSONArray entries = store.readEntries();
         JSONObject entry = new JSONObject();
         entry.put("name", name);
         entry.put("folder", folder);
-        entries.put(entry);
-        store.saveEntriesAndSelect(entries, folder);
+        synchronized (GameLibraryStore.LOCK) {
+            JSONArray entries = store.readEntries();
+            entries.put(entry);
+            if (!store.saveEntriesAndSelect(entries, folder)) {
+                throw new IllegalStateException("No se pudo guardar la biblioteca.");
+            }
+        }
     }
 
     JSONArray withoutFolder(String folder) {

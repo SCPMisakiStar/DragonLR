@@ -16,6 +16,9 @@ final class GameLibraryStore {
     private static final String ENTRIES_KEY = "entries";
     private static final String SELECTED_FOLDER_KEY = "selected_folder";
 
+    /** Held across every read-modify-write of the entries, which more than one thread performs. */
+    static final Object LOCK = new Object();
+
     private final SharedPreferences preferences;
 
     GameLibraryStore(Context context) {
@@ -43,11 +46,12 @@ final class GameLibraryStore {
         preferences.edit().putString(SELECTED_FOLDER_KEY, folder).apply();
     }
 
-    void saveEntriesAndSelect(JSONArray entries, String folder) {
-        preferences.edit()
+    /** Writes synchronously; call from a worker thread. */
+    boolean saveEntriesAndSelect(JSONArray entries, String folder) {
+        return preferences.edit()
                 .putString(ENTRIES_KEY, entries.toString())
                 .putString(SELECTED_FOLDER_KEY, folder)
-                .apply();
+                .commit();
     }
 
     void removeFolder(JSONArray remainingEntries, String removedFolder) {

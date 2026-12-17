@@ -2740,55 +2740,57 @@ public class LauncherActivity extends Activity {
     private void cleanupRedundantIsoCopies() {
         File libraryDir = storagePaths().externalLibraryDirectory();
         if (libraryDir == null) return;
-        JSONArray entries = libraryCatalog().readEntries();
-        boolean changed = false;
-        for (int i = 0; i < entries.length(); i++) {
-            JSONObject entry = entries.optJSONObject(i);
-            if (entry == null) continue;
-            String folder = entry.optString("folder", "");
-            if (folder.isEmpty()) continue;
-            File internalInstalled = new File(
-                    new File(storagePaths().internalGameDataDirectory(), folder), ".installed");
-            File externalGameData = storagePaths().externalGameDataDirectory();
-            File externalInstalled = externalGameData == null ? null
-                    : new File(new File(externalGameData, folder), ".installed");
-            if (!internalInstalled.isFile() && (externalInstalled == null || !externalInstalled.isFile())) continue;
-            String sourcePath = entry.optString("path", "");
-            if (!sourcePath.isEmpty()) {
-                boolean removePath = false;
-                try {
-                    File source = new File(sourcePath).getCanonicalFile();
-                    File allowedDir = libraryDir.getCanonicalFile();
-                    if (source.getParentFile() != null
-                            && source.getParentFile().equals(allowedDir)) {
-                        if (!source.exists()) {
-                            removePath = true;
-                        } else if (source.isFile()) {
-                            if (source.delete()) {
+        synchronized (GameLibraryStore.LOCK) {
+            JSONArray entries = libraryCatalog().readEntries();
+            boolean changed = false;
+            for (int i = 0; i < entries.length(); i++) {
+                JSONObject entry = entries.optJSONObject(i);
+                if (entry == null) continue;
+                String folder = entry.optString("folder", "");
+                if (folder.isEmpty()) continue;
+                File internalInstalled = new File(
+                        new File(storagePaths().internalGameDataDirectory(), folder), ".installed");
+                File externalGameData = storagePaths().externalGameDataDirectory();
+                File externalInstalled = externalGameData == null ? null
+                        : new File(new File(externalGameData, folder), ".installed");
+                if (!internalInstalled.isFile() && (externalInstalled == null || !externalInstalled.isFile())) continue;
+                String sourcePath = entry.optString("path", "");
+                if (!sourcePath.isEmpty()) {
+                    boolean removePath = false;
+                    try {
+                        File source = new File(sourcePath).getCanonicalFile();
+                        File allowedDir = libraryDir.getCanonicalFile();
+                        if (source.getParentFile() != null
+                                && source.getParentFile().equals(allowedDir)) {
+                            if (!source.exists()) {
                                 removePath = true;
-                                DiagnosticsManager.record("ISO original eliminada tras verificar la instalación: "
-                                        + source.getName());
-                            } else {
-                                DiagnosticsManager.record("No se pudo eliminar la ISO original redundante: "
-                                        + source.getName());
+                            } else if (source.isFile()) {
+                                if (source.delete()) {
+                                    removePath = true;
+                                    DiagnosticsManager.record("ISO original eliminada tras verificar la instalación: "
+                                            + source.getName());
+                                } else {
+                                    DiagnosticsManager.record("No se pudo eliminar la ISO original redundante: "
+                                            + source.getName());
+                                }
                             }
+                        } else {
+                            // The launcher does not own files outside its ISO library.
+                            removePath = true;
                         }
-                    } else {
-                        // The launcher does not own files outside its ISO library.
-                        removePath = true;
+                    } catch (Exception error) {
+                        DiagnosticsManager.record("No se pudo verificar la ruta de una ISO antigua: "
+                                + error.getMessage());
                     }
-                } catch (Exception error) {
-                    DiagnosticsManager.record("No se pudo verificar la ruta de una ISO antigua: "
-                            + error.getMessage());
-                }
-                if (removePath) {
-                    entry.remove("path");
-                    changed = true;
+                    if (removePath) {
+                        entry.remove("path");
+                        changed = true;
+                    }
                 }
             }
-        }
-        if (changed) {
-            libraryStore().saveEntries(entries);
+            if (changed) {
+                libraryStore().saveEntries(entries);
+            }
         }
     }
 
@@ -2816,8 +2818,10 @@ public class LauncherActivity extends Activity {
                             return;
                         }
 
-                        libraryStore().removeFolder(
-                                libraryCatalog().withoutFolder(folder), folder);
+                        synchronized (GameLibraryStore.LOCK) {
+                            libraryStore().removeFolder(
+                                    libraryCatalog().withoutFolder(folder), folder);
+                        }
                         Toast.makeText(this, "ISO eliminada de la biblioteca.", Toast.LENGTH_SHORT).show();
                         refreshLibraryPanel();
                     } catch (Exception error) {
@@ -2920,7 +2924,8 @@ public class LauncherActivity extends Activity {
                     }
                     current.beginIsoExtraction(copiedIso, originalName);
                 });
-            } catch (Exception error) {
+            } catch (Throwable error) {
+                // Errors must release the request too, or imports stay blocked until the process dies.
                 IsoExtractionService.endRequest();
                 final String message = error.getMessage() != null ? error.getMessage() : "error de lectura";
                 LauncherActivity activity = activityRef.get();
@@ -2977,12 +2982,13 @@ public class LauncherActivity extends Activity {
                         ? "Extracción ISO completada."
                         : "Extracción ISO detenida: " + result.error);
                 if (result.success) {
+                    // Persist the entry first: the ISO copy is kept unless the install is registered.
+                    new GameLibraryCatalog(new GameLibraryStore(appContext))
+                            .addInstalledEntry(originalName, result.installFolder);
                     if (iso.isFile() && !iso.delete()) {
                         DiagnosticsManager.record("No se pudo eliminar la ISO temporal tras extraer: "
                                 + iso.getName());
                     }
-                    new GameLibraryCatalog(new GameLibraryStore(appContext))
-                            .addInstalledEntry(originalName, result.installFolder);
                 }
             } catch (Throwable error) {
                 // Preserve the source ISO: native extraction may still be using it after an unexpected Java failure.
@@ -2993,7 +2999,7 @@ public class LauncherActivity extends Activity {
                         if (current == null || current.isFinishing() || current.isDestroyed()) return;
                         current.isoExtracting = false;
                         current.hideExtractionProgress();
-                        Toast.makeText(current, "No se pudo iniciar la extracción: "
+                        Toast.makeText(current, "La instalación de la ISO falló: "
                                 + error.getMessage(), Toast.LENGTH_LONG).show();
                     });
                 }
