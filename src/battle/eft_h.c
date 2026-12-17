@@ -878,6 +878,10 @@ void EftVolleyGroup_Init(EftHTask *task, EftHSlot *slot) {
     EftShot_Nop(sizeof(EftSet));
     memset(set, 0, sizeof(EftSet));
     EftEmit_LoadSet(slot, set, NULL, slot->pack, 0, 4);
+    if (set->head == NULL) {
+        BtlTask_SetDead(task);
+        return;
+    }
     BtlTask_CreateChildList(task, 2, sizeof(EftVolleyWork));
     if (slot->param->flags & 0x20000) {
         set->extra = BtlScene_GetPackEntry(slot->pack, 1);
@@ -949,6 +953,10 @@ void EftEmit_LoadSet(void *owner, EftSet *set, EftSetHead *given, s32 *base, s32
     } else {
         head = (EftSetHead *)BtlScene_GetPackEntry(base, idx);
     }
+    if (head == NULL) {
+        set->head = NULL;
+        return;
+    }
     off = sizeof(EftSetHead);
     set->head = head;
     defs = (EftSetGroupDef *)((u8 *)head + off);
@@ -990,15 +998,31 @@ void EftEmit_LoadSet(void *owner, EftSet *set, EftSetHead *given, s32 *base, s32
     next = idx + 1;
     if (set->count[0] > 0) {
         set->array[0] = BtlPool_Alloc(BtlPool_GetCurrent(), set->count[0] * 0x208);
+        if (set->array[0] == NULL) {
+            set->head = NULL;
+            return;
+        }
     }
     if (set->count[1] > 0) {
         set->array[1] = BtlPool_Alloc(BtlPool_GetCurrent(), set->count[1] * 0x108);
+        if (set->array[1] == NULL) {
+            set->head = NULL;
+            return;
+        }
     }
     if (set->count[2] > 0) {
         set->array[2] = BtlPool_Alloc(BtlPool_GetCurrent(), set->count[2] * 0x88);
+        if (set->array[2] == NULL) {
+            set->head = NULL;
+            return;
+        }
     }
     if (set->count[3] > 0) {
         set->array[3] = BtlPool_Alloc(BtlPool_GetCurrent(), set->count[3] * 0x48);
+        if (set->array[3] == NULL) {
+            set->head = NULL;
+            return;
+        }
     }
     for (i = 0; i < head->nGroups; i++) {
         EftSetGroupDef *def = &defs[i];
@@ -1073,6 +1097,8 @@ void EftEmit_FreeSet(EftSet *set) {
     if (set->count[3] > 0) {
         BtlPool_Free(BtlPool_GetCurrent(), set->array[3]);
     }
+    memset(set->array, 0, sizeof(set->array));
+    memset(set->count, 0, sizeof(set->count));
 }
 
 /* Clears the last word of every resource object of the set (its per-frame state). */
