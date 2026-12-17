@@ -1,6 +1,6 @@
 package com.dragonlr.bt3;
 
-import org.json.JSONArray;
+import java.util.List;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -18,8 +18,8 @@ final class CharacterIntegritySnapshot {
 
     private CharacterIntegritySnapshot() { }
 
-    static Result create(String packageId, String version, JSONArray packageAssets,
-                         String[] assetHashes) {
+    static Result create(String packageId, String version,
+                         List<CharacterAssetMetadata> packageAssets, String[] assetHashes) {
         JSONObject current = new JSONObject();
         JSONArray entries = new JSONArray();
         String failure = null;
@@ -28,12 +28,8 @@ final class CharacterIntegritySnapshot {
             current.put("package_id", packageId);
             current.put("package_version", version);
             current.put("assets", entries);
-            for (int index = 0; index < packageAssets.length(); index++) {
-                JSONObject asset = packageAssets.optJSONObject(index);
-                if (asset == null) {
-                    failure = "Metadatos incompletos; no se creó ninguna referencia.";
-                    break;
-                }
+            for (int index = 0; index < packageAssets.size(); index++) {
+                CharacterAssetMetadata asset = packageAssets.get(index);
                 String digest = assetHashes != null && index < assetHashes.length
                         ? assetHashes[index] : null;
                 if (digest == null) {
@@ -41,8 +37,8 @@ final class CharacterIntegritySnapshot {
                     break;
                 }
                 JSONObject entry = new JSONObject();
-                entry.put("path", asset.optString("path", ""));
-                entry.put("size_bytes", asset.optLong("size_bytes", -1L));
+                entry.put("path", asset.path);
+                entry.put("size_bytes", asset.sizeBytes);
                 entry.put("sha256", digest);
                 entries.put(entry);
             }

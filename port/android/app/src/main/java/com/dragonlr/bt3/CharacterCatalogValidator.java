@@ -5,6 +5,8 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -18,9 +20,9 @@ final class CharacterCatalogValidator {
 
     static final class PackageEntry {
         final CharacterPackageMetadata metadata;
-        final JSONArray assets;
+        final List<CharacterAssetMetadata> assets;
 
-        PackageEntry(CharacterPackageMetadata metadata, JSONArray assets) {
+        PackageEntry(CharacterPackageMetadata metadata, List<CharacterAssetMetadata> assets) {
             this.metadata = metadata;
             this.assets = assets;
         }
@@ -45,8 +47,8 @@ final class CharacterCatalogValidator {
             JSONObject item = source.optJSONObject(index);
             if (item == null) continue;
             PackageEntry entry = parsePackage(item);
-            if (entry == null || !packageIds.add(entry.packageId)
-                    || !runtimeIds.add(entry.runtimeId)) continue;
+            if (entry == null || !packageIds.add(entry.metadata.packageId)
+                    || !runtimeIds.add(entry.metadata.runtimeId)) continue;
             result.add(entry);
         }
         return result;
@@ -70,16 +72,18 @@ final class CharacterCatalogValidator {
                 || declaredCount != assets.length()) return null;
 
         Set<String> paths = new HashSet<>();
+        List<CharacterAssetMetadata> assetEntries = new ArrayList<>(assets.length());
         for (int index = 0; index < assets.length(); index++) {
             JSONObject asset = assets.optJSONObject(index);
             if (asset == null) return null;
             String path = asset.optString("path", "");
             long size = asset.optLong("size_bytes", -1L);
             if (!validRelativePath(path) || size <= 0L || !paths.add(path)) return null;
+            assetEntries.add(new CharacterAssetMetadata(path, size));
         }
         CharacterPackageMetadata metadata = new CharacterPackageMetadata(
-                name, id, version, directory, runtimeId, baseId, assets.length());
-        return new PackageEntry(metadata, assets);
+                name, id, version, directory, runtimeId, baseId, assetEntries.size());
+        return new PackageEntry(metadata, assetEntries);
     }
 
     private static boolean validPackageId(String id) {

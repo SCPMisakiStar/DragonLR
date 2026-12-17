@@ -591,12 +591,12 @@ public class LauncherActivity extends Activity {
                         long runtimeId = metadata.runtimeId;
                         int baseId = metadata.baseCharacterId;
                         int declaredAssetCount = metadata.assetCount;
-                        JSONArray assets = item.assets;
-                        int validAssetCount = assets.length();
+                        java.util.List<CharacterAssetMetadata> assets = item.assets;
+                        int validAssetCount = assets.size();
                         String packageDirectory = metadata.directory;
 
                         // Stable aliases for the callbacks created below.
-                        final JSONArray packageAssets = assets;
+                        final java.util.List<CharacterAssetMetadata> packageAssets = assets;
                         final int validAssetTotal = validAssetCount;
 
                         LinearLayout card = new LinearLayout(this);
@@ -622,7 +622,7 @@ public class LauncherActivity extends Activity {
                                 + "\nID runtime: " + runtimeLabel
                                 + "\nPersonaje base: " + baseLabel
                                 + "\nRecursos declarados: " + declaredAssetCount
-                                + "\nRecursos revalidados: " + packageAssets.length(),
+                                + "\nRecursos revalidados: " + packageAssets.size(),
                                 11, Color.LTGRAY);
                         details.setTypeface(catalogRegularTypeface);
                         details.setLetterSpacing(0.01f);
@@ -666,11 +666,10 @@ public class LauncherActivity extends Activity {
                         assetToggle.setOnClickListener(v -> {
                             boolean expanded = assetList.getVisibility() != View.VISIBLE;
                             if (expanded && !assetsRendered[0]) {
-                                for (int assetIndex = 0; assetIndex < packageAssets.length(); assetIndex++) {
-                                    JSONObject asset = packageAssets.optJSONObject(assetIndex);
-                                    if (asset == null) continue;
-                                    String relativePath = asset.optString("path", "");
-                                    long sizeBytes = asset.optLong("size_bytes", -1L);
+                                for (int assetIndex = 0; assetIndex < packageAssets.size(); assetIndex++) {
+                                    CharacterAssetMetadata asset = packageAssets.get(assetIndex);
+                                    String relativePath = asset.path;
+                                    long sizeBytes = asset.sizeBytes;
                                     if (relativePath.isEmpty() || sizeBytes < 0L) continue;
                                     String digest = calculatedHashes[0] != null
                                             && assetIndex < calculatedHashes[0].length
@@ -722,17 +721,13 @@ public class LauncherActivity extends Activity {
                             hashStatus.setText("Leyendo recursos en segundo plano. Los archivos no se modifican.");
                             new Thread(() -> {
                                 byte[] readBuffer = new byte[64 * 1024];
-                                String[] hashes = new String[packageAssets.length()];
+                                String[] hashes = new String[packageAssets.size()];
                                 String hashFailureMessage = null;
-                                for (int assetIndex = 0; assetIndex < packageAssets.length(); assetIndex++) {
-                                    JSONObject asset = packageAssets.optJSONObject(assetIndex);
+                                for (int assetIndex = 0; assetIndex < packageAssets.size(); assetIndex++) {
+                                    CharacterAssetMetadata asset = packageAssets.get(assetIndex);
                                     if (integrityCancelled.get()) return;
-                                    if (asset == null) {
-                                        hashFailureMessage = "Metadatos de recurso no válidos.";
-                                        continue;
-                                    }
                                     hashes[assetIndex] = CharacterIntegrityService.sha256PackageAsset(packageDirectory,
-                                            asset.optString("path", ""), asset.optLong("size_bytes", -1L),
+                                            asset.path, asset.sizeBytes,
                                             integrityCancelled, readBuffer);
                                     if (integrityCancelled.get()) return;
                                     if (hashes[assetIndex] == null) {
@@ -752,12 +747,10 @@ public class LauncherActivity extends Activity {
                                     calculatedHashes[0] = hashes;
                                     if (assetsRendered[0]) {
                                         int childIndex = 0;
-                                        for (int assetIndex = 0; assetIndex < packageAssets.length(); assetIndex++) {
-                                            JSONObject asset = packageAssets.optJSONObject(assetIndex);
-                                            if (asset == null) continue;
-                                            String path = asset.optString("path", "");
-                                            long bytes = asset.optLong("size_bytes", -1L);
-                                            if (path.isEmpty() || bytes < 0L) continue;
+                                        for (int assetIndex = 0; assetIndex < packageAssets.size(); assetIndex++) {
+                                            CharacterAssetMetadata asset = packageAssets.get(assetIndex);
+                                            String path = asset.path;
+                                            long bytes = asset.sizeBytes;
                                             TextView assetText = (TextView) assetList.getChildAt(childIndex++);
                                             String digest = assetIndex < hashes.length ? hashes[assetIndex] : null;
                                             assetText.setText(path + "\n" + bytes + " bytes"
@@ -785,7 +778,7 @@ public class LauncherActivity extends Activity {
                         card.addView(baselineButton, baselineParams);
                         baselineButtonRef[0] = baselineButton;
                         baselineButton.setOnClickListener(v -> {
-                            if (packageDirectory.isEmpty() || packageAssets.length() != declaredAssetCount) {
+                            if (packageDirectory.isEmpty() || packageAssets.size() != declaredAssetCount) {
                                 hashStatus.setText("No se puede crear una referencia con recursos incompletos.");
                                 return;
                             }
@@ -796,17 +789,13 @@ public class LauncherActivity extends Activity {
                             baselineButton.setText("COMPROBANDO ARCHIVOS...");
                             new Thread(() -> {
                                 byte[] readBuffer = new byte[64 * 1024];
-                                String[] assetHashes = new String[packageAssets.length()];
+                                String[] assetHashes = new String[packageAssets.size()];
                                 String baselineFailureMessage = null;
-                                for (int assetIndex = 0; assetIndex < packageAssets.length(); assetIndex++) {
-                                    JSONObject asset = packageAssets.optJSONObject(assetIndex);
+                                for (int assetIndex = 0; assetIndex < packageAssets.size(); assetIndex++) {
+                                    CharacterAssetMetadata asset = packageAssets.get(assetIndex);
                                     if (integrityCancelled.get()) return;
-                                    if (asset == null) {
-                                        baselineFailureMessage = "Metadatos incompletos; no se creó ninguna referencia.";
-                                        break;
-                                    }
-                                    String relativePath = asset.optString("path", "");
-                                    long sizeBytes = asset.optLong("size_bytes", -1L);
+                                    String relativePath = asset.path;
+                                    long sizeBytes = asset.sizeBytes;
                                     String digest = CharacterIntegrityService.sha256PackageAsset(packageDirectory,
                                             relativePath, sizeBytes, integrityCancelled, readBuffer);
                                     if (integrityCancelled.get()) return;
@@ -864,7 +853,7 @@ public class LauncherActivity extends Activity {
                             }, "DragonLR-Character-Integrity").start();
                         });
 
-                        if (packageAssets.length() != declaredAssetCount) {
+                        if (packageAssets.size() != declaredAssetCount) {
                             addSettingNote(card, "Aviso: no todos los recursos declarados pudieron revalidarse. Actualiza el catálogo y revisa el paquete.");
                         }
                     }
