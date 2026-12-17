@@ -940,10 +940,21 @@ void EftCharNullMgr_Init(EftQTask *task, s32 *arg) {
     void **mgr = task->work;
     void *list;
 
-    *mgr = NULL;
     *mgr = BtlPool_Alloc(BtlPool_GetCurrent(), 4);
+    if (*mgr == NULL) {
+        EftChar_SetList(arg[0], arg[1], NULL);
+        BtlTask_SetDead(task);
+        return;
+    }
     memset(*mgr, 0, 4);
     list = BtlTask_CreateChildList(task, 1, 4);
+    if (list == NULL) {
+        BtlPool_Free(BtlPool_GetCurrent(), *mgr);
+        *mgr = NULL;
+        EftChar_SetList(arg[0], arg[1], NULL);
+        BtlTask_SetDead(task);
+        return;
+    }
     EftChar_SetList(arg[0], arg[1], list);
 }
 
@@ -1001,6 +1012,9 @@ s32 EftFlash_GetRushState(void);
 
 /* Starts a flash that belongs to nobody (the owner in the argument is overwritten). Technique modules call it. */
 EftQTask *EftFlash_Start(EftFlashArg *arg) {
+    if (gEftFlash == NULL || gEftFlash->list == NULL) {
+        return NULL;
+    }
     arg->objId = -1;
     return BtlTaskList_AddTail(gEftFlash->list, gEftFlashClass, arg);
 }
@@ -1040,15 +1054,27 @@ void EftFlash_SetPause(EftQTask *task, s32 pause) {
 
 /* Manager init. */
 void EftFlashMgr_Init(EftQTask *task) {
+    gEftFlash = NULL;
     gEftFlash = BtlPool_Alloc(BtlPool_GetCurrent(), sizeof(EftFlashMgr));
+    if (gEftFlash == NULL) {
+        BtlTask_SetDead(task);
+        return;
+    }
     memset(gEftFlash, 0, sizeof(EftFlashMgr));
     gEftFlash->list = BtlTask_CreateChildList(task, 1, sizeof(EftFlash));
+    if (gEftFlash->list == NULL) {
+        BtlPool_Free(BtlPool_GetCurrent(), gEftFlash);
+        gEftFlash = NULL;
+        BtlTask_SetDead(task);
+    }
 }
 
 /* Manager term. */
 void EftFlashMgr_Term(EftQTask *task) {
-    BtlPool_Free(BtlPool_GetCurrent(), gEftFlash);
-    gEftFlash = NULL;
+    if (gEftFlash != NULL) {
+        BtlPool_Free(BtlPool_GetCurrent(), gEftFlash);
+        gEftFlash = NULL;
+    }
 }
 
 /* Manager update: starts the white flash of a fighter in action 0x104 with object flag 8 (one flash at a time),
