@@ -157,6 +157,7 @@ typedef struct GsBackend {
     void (*scaleChanged)(void);           /* gsScale just changed: wait idle, drop and rebuild what is sized */
     GsTex (*whiteTex)(void);              /* the 1x1 white texture made in init */
     GsTex (*texCreate)(uint32_t w, uint32_t h, int format, int levels); /* 0 = at capacity / unsupported */
+    int (*texFormatSupported)(int format); /* replacement texture format; false keeps the original GS texture */
     int (*texUpload)(GsTex tex, int level, uint32_t w, uint32_t h, int format, const void *px, uint32_t bytes); /* takes ownership of px; 0 = dropped */
     int (*texUploadBorrowed)(GsTex tex, int level, uint32_t w, uint32_t h, int format, const void *px, uint32_t bytes); /* does not take ownership; data valid through frameEnd */
     void (*texDestroy)(GsTex tex);
