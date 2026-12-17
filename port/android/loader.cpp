@@ -156,9 +156,19 @@ std::string activity_extra(const char *name) {
         if (value == NULL) break;
 
         const char *utf = env->GetStringUTFChars(value, NULL);
-        if (env->ExceptionCheck()) { env->ExceptionClear(); break; }
+        if (env->ExceptionCheck()) {
+            if (utf != NULL) env->ReleaseStringUTFChars(value, utf);
+            env->ExceptionClear();
+            break;
+        }
         if (utf != NULL) {
-            result.assign(utf);
+            try {
+                result.assign(utf);
+            } catch (...) {
+                env->ReleaseStringUTFChars(value, utf);
+                result.clear();
+                break;
+            }
             env->ReleaseStringUTFChars(value, utf);
         }
     } while (false);
