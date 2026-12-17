@@ -3086,9 +3086,8 @@ public class LauncherActivity extends Activity {
     // Once an installation is complete, its source ISO is no longer needed by the game.
     // Older versions retained a second 3-4 GB copy in files/library.
     private void cleanupRedundantIsoCopies() {
-        File external = storagePaths().externalFilesDirectory();
-        if (external == null) return;
-        File libraryDir = new File(external, "library");
+        File libraryDir = storagePaths().externalLibraryDirectory();
+        if (libraryDir == null) return;
         JSONArray entries = libraryCatalog().readEntries();
         boolean changed = false;
         for (int i = 0; i < entries.length(); i++) {
@@ -3098,9 +3097,10 @@ public class LauncherActivity extends Activity {
             if (folder.isEmpty()) continue;
             File internalInstalled = new File(
                     new File(storagePaths().internalGameDataDirectory(), folder), ".installed");
-            File externalInstalled = new File(
-                    new File(new File(external, "gamedata"), folder), ".installed");
-            if (!internalInstalled.isFile() && !externalInstalled.isFile()) continue;
+            File externalGameData = storagePaths().externalGameDataDirectory();
+            File externalInstalled = externalGameData == null ? null
+                    : new File(new File(externalGameData, folder), ".installed");
+            if (!internalInstalled.isFile() && (externalInstalled == null || !externalInstalled.isFile())) continue;
             String sourcePath = entry.optString("path", "");
             if (!sourcePath.isEmpty()) {
                 try {
@@ -3144,8 +3144,7 @@ public class LauncherActivity extends Activity {
                     if (isoExtracting) return;
                     try {
                         File internalRoot = storagePaths().internalGameDataDirectory();
-                        File externalBase = storagePaths().externalFilesDirectory();
-                        File externalRoot = externalBase == null ? null : storagePaths().externalGameDataDirectory();
+                        File externalRoot = storagePaths().externalGameDataDirectory();
                         File internalInstall = new File(internalRoot, folder);
                         File externalInstall = externalRoot == null ? null : new File(externalRoot, folder);
                         if (!installationManager().deleteLibraryInstallDirectory(internalRoot, internalInstall)
