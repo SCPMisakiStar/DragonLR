@@ -81,7 +81,10 @@ final class ModSafImportService {
                 if (name == null || name.isEmpty() || name.equals(".") || name.equals("..")) continue;
                 File child = new File(destination, new File(name).getName());
                 if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
-                    if (!child.exists() && !child.mkdirs()) throw new IOException("No se pudo crear " + name);
+                    if (child.exists()) {
+                        child = ModFileStore.uniqueDestination(destination, child.getName());
+                    }
+                    if (!child.mkdirs()) throw new IOException("No se pudo crear " + name);
                     copyDirectory(resolver, treeUri, childId, child, section, depth + 1,
                             imported, normalizer, songImporter, copyBuffer);
                 } else {
