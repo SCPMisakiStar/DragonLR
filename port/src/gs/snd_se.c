@@ -650,6 +650,11 @@ int sceSifCallRpc(void *client, int fno, int mode, void *send, int sendSize, voi
         for (i = 0; i < 8; i++) {
             if (w[0] & (1 << i)) {
                 sBanks[i].set = 0;
+                free(sOwnTables[i]);
+                sOwnTables[i] = NULL;
+                sBanks[i].hd = NULL;
+                sBanks[i].sq = NULL;
+                sBanks[i].spu = 0;
             }
         }
         for (i = 0; i < VOICES; i++) {
