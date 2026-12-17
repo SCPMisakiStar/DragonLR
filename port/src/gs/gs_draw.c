@@ -7103,7 +7103,7 @@ void GsGpu_AndroidTrimTransientMemory(void) {
 /* Called only by the renderer thread's Android trim job, after the backend
    has waited for GPU idle and GsGpu_InterpRun has completed the kept list. */
 static void gs_frame_stores_trim(void) {
-    if (!Gs_OnRenderThread() || sInterpNext != 0 ||
+    if ((Gs_RenderThreaded() && !Gs_OnRenderThread()) || sInterpNext != 0 ||
         gsVertCount != 0 || gsVuVertCount != 0 || gsVuIdxCount != 0 ||
         gsVuUniCount != 0 || gsDrawCount != 0 ||
         (sInterpBlendVerts != NULL && gsVerts == sInterpBlendVerts) ||
@@ -7391,4 +7391,14 @@ void GsGpu_FrameEnd(void) {
                 (double)__atomic_load_n(&sDecWaitNs, __ATOMIC_RELAXED) / 1e6);
     }
     skip_decide();
+#if defined(BT3_ANDROID)
+    /* On devices without a dedicated renderer thread, consume memory-pressure work
+       only after this frame has finished and the game thread owns the backend. */
+    {
+        extern int Gs_AndroidTakeTransientMemoryTrimRequest(void);
+        if (Gs_AndroidTakeTransientMemoryTrimRequest()) {
+            GsGpu_AndroidTrimTransientMemory();
+        }
+    }
+#endif
 }

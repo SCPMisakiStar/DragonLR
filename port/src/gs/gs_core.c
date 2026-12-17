@@ -1258,6 +1258,10 @@ static void freeze_block(const uint32_t *tag, const uint32_t *data, uint32_t qwc
 static uint32_t *sFrozen;
 static size_t sFrozenSize, sFrozenUsed;
 static pthread_mutex_t sFrozenLock = PTHREAD_MUTEX_INITIALIZER; /* (the copy of a frame's list for the render thread: freeze_block) */
+#if defined(BT3_ANDROID)
+/* Single-threaded renderers defer backend trimming until the game thread reaches frame end. */
+static int sAndroidTrimPending;
+#endif
 static uint64_t sJobPostedNs;
 static uint64_t sMobileQueueNs, sMobileReplayNs;
 static uint64_t sMobileQueueMaxNs, sMobileReplayMaxNs;
@@ -1583,6 +1587,12 @@ void Gs_AndroidTrimTransientMemory(void) {
     } else if (sThreaded) {
         extern void GsGpu_AndroidTrimTransientMemory(void);
         GsGpu_AndroidTrimTransientMemory();
+#if defined(BT3_ANDROID)
+    } else {
+        /* The Android callback is not the owner of a single-threaded GPU context.
+           Defer backend work to the next completed game-thread frame. */
+        __atomic_store_n(&sAndroidTrimPending, 1, __ATOMIC_RELEASE);
+#endif
     }
     sFrozenUsed = 0;
     /* The frozen DMA snapshot is empty after the renderer has gone idle.
@@ -1592,6 +1602,12 @@ void Gs_AndroidTrimTransientMemory(void) {
     sFrozenSize = 0;
     pthread_mutex_unlock(&sFrozenLock);
 }
+
+#if defined(BT3_ANDROID)
+int Gs_AndroidTakeTransientMemoryTrimRequest(void) {
+    return __atomic_exchange_n(&sAndroidTrimPending, 0, __ATOMIC_ACQ_REL);
+}
+#endif
 
 static void render_post(int job, uint32_t tadr, int tte) {
     pthread_mutex_lock(&sLock);
