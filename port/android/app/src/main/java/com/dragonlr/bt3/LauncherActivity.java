@@ -2797,16 +2797,38 @@ public class LauncherActivity extends Activity {
     private void importIso(Uri uri) {
         final String originalName = displayName(uri);
         final File libraryDirectory = storagePaths().externalLibraryDirectory();
+        final android.content.ContentResolver resolver = getContentResolver();
+        final WeakReference<LauncherActivity> activityRef = new WeakReference<>(this);
         Toast.makeText(this, "Copiando ISO a la biblioteca...", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             try {
                 final File copiedIso = IsoImportService.copy(
-                        getContentResolver(), libraryDirectory, uri, originalName);
-                runOnUiThread(() -> beginIsoExtraction(copiedIso, originalName));
+                        resolver, libraryDirectory, uri, originalName);
+                LauncherActivity activity = activityRef.get();
+                if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+                    copiedIso.delete();
+                    return;
+                }
+                activity.runOnUiThread(() -> {
+                    LauncherActivity current = activityRef.get();
+                    if (current == null || current.isFinishing() || current.isDestroyed()) {
+                        copiedIso.delete();
+                        return;
+                    }
+                    current.beginIsoExtraction(copiedIso, originalName);
+                });
             } catch (Exception error) {
                 final String message = error.getMessage() != null ? error.getMessage() : "error de lectura";
-                runOnUiThread(() -> Toast.makeText(this,
-                        "No se pudo importar la ISO: " + message, Toast.LENGTH_LONG).show());
+                LauncherActivity activity = activityRef.get();
+                if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
+                    activity.runOnUiThread(() -> {
+                        LauncherActivity current = activityRef.get();
+                        if (current != null && !current.isFinishing() && !current.isDestroyed()) {
+                            Toast.makeText(current, "No se pudo importar la ISO: "
+                                    + message, Toast.LENGTH_LONG).show();
+                        }
+                    });
+                }
             }
         }, "DragonLR-ISO-Import").start();
     }
@@ -2818,55 +2840,73 @@ public class LauncherActivity extends Activity {
         }
         isoExtracting = true;
         showExtractionProgress();
-        final File nativeRoot = storagePaths().internalFilesDirectory();
+        final android.content.Context appContext = getApplicationContext();
+        final File nativeRoot = new AndroidStoragePaths(appContext).internalFilesDirectory();
+        final WeakReference<LauncherActivity> activityRef = new WeakReference<>(this);
 
         new Thread(() -> {
             final IsoExtractionService.Result result;
             try {
-                File installerLog = DiagnosticsManager.createInstallerLog(this);
+                File installerLog = DiagnosticsManager.createInstallerLog(appContext);
                 DiagnosticsManager.record("Inicio de diagnóstico de instalación ISO: " + originalName);
-                result = IsoExtractionService.extractNext(installationManager(),
-                        libraryCatalog().readEntries(), nativeRoot, iso,
-                        installerLog.getAbsolutePath(), percent ->
-                                runOnUiThread(() -> updateExtractionProgress(percent)));
-            } catch (Throwable error) {
-                iso.delete();
-                runOnUiThread(() -> {
-                    isoExtracting = false;
-                    hideExtractionProgress();
-                    Toast.makeText(this, "No se pudo iniciar la extracción: " + error.getMessage(),
-                            Toast.LENGTH_LONG).show();
-                });
-                return;
-            }
-
-            runOnUiThread(() -> {
+                result = IsoExtractionService.extractNext(new InstallationManager(appContext),
+                        new GameLibraryCatalog(new GameLibraryStore(appContext)).readEntries(),
+                        nativeRoot, iso, installerLog.getAbsolutePath(), percent -> {
+                            LauncherActivity activity = activityRef.get();
+                            if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
+                                activity.runOnUiThread(() -> {
+                                    LauncherActivity current = activityRef.get();
+                                    if (current != null && !current.isFinishing() && !current.isDestroyed()) {
+                                        current.updateExtractionProgress(percent);
+                                    }
+                                });
+                            }
+                        });
                 DiagnosticsManager.record(result.success
                         ? "Extracción ISO completada."
                         : "Extracción ISO detenida: " + result.error);
-                isoExtracting = false;
-                hideExtractionProgress();
                 if (result.success) {
-                    try {
+                    if (iso.isFile() && !iso.delete()) {
+                        DiagnosticsManager.record("No se pudo eliminar la ISO temporal tras extraer: "
+                                + iso.getName());
+                    }
+                    new GameLibraryCatalog(new GameLibraryStore(appContext))
+                            .addInstalledEntry(originalName, result.installFolder);
+                }
+            } catch (Throwable error) {
+                iso.delete();
+                LauncherActivity activity = activityRef.get();
+                if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
+                    activity.runOnUiThread(() -> {
+                        LauncherActivity current = activityRef.get();
+                        if (current == null || current.isFinishing() || current.isDestroyed()) return;
+                        current.isoExtracting = false;
+                        current.hideExtractionProgress();
+                        Toast.makeText(current, "No se pudo iniciar la extracción: "
+                                + error.getMessage(), Toast.LENGTH_LONG).show();
+                    });
+                }
+                return;
+            }
 
-                        // The extracted game data is the installed copy; keep no second ISO-sized copy.
-                        if (iso.isFile() && !iso.delete()) {
-                            DiagnosticsManager.record("No se pudo eliminar la ISO temporal tras extraer: "
-                                    + iso.getName());
-                        }
-                        libraryCatalog().addInstalledEntry(originalName, result.installFolder);
-                        Toast.makeText(this, "ISO extraída y añadida a la biblioteca.", Toast.LENGTH_LONG).show();
-                        if (activePanel == 2) refreshLibraryPanel();
-                    } catch (Exception error) {
-                        Toast.makeText(this, "La ISO se extrajo, pero no se pudo guardar en la biblioteca.",
+            LauncherActivity activity = activityRef.get();
+            if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
+                activity.runOnUiThread(() -> {
+                    LauncherActivity current = activityRef.get();
+                    if (current == null || current.isFinishing() || current.isDestroyed()) return;
+                    current.isoExtracting = false;
+                    current.hideExtractionProgress();
+                    if (result.success) {
+                        Toast.makeText(current, "ISO extraída y añadida a la biblioteca.",
+                                Toast.LENGTH_LONG).show();
+                        if (current.activePanel == 2) current.refreshLibraryPanel();
+                    } else {
+                        Toast.makeText(current, "No se pudo extraer la ISO: "
+                                + (result.error.isEmpty() ? "error desconocido" : result.error),
                                 Toast.LENGTH_LONG).show();
                     }
-                } else {
-                    Toast.makeText(this, "No se pudo extraer la ISO: "
-                            + (result.error.isEmpty() ? "error desconocido" : result.error),
-                            Toast.LENGTH_LONG).show();
-                }
-            });
+                });
+            }
         }, "DragonLR-ISO-Extract").start();
     }
 
