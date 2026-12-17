@@ -11,7 +11,7 @@ QueueNode *Queue_AllocNode(Queue *queue) {
     if (queue->freeList != NULL) {
         node = queue->freeList;
         queue->freeList = node->next;
-    } else if (queue->used < queue->capacity - 1) {
+    } else if (queue->used < queue->capacity) {
         node = &queue->nodes[queue->used++];
     } else {
         return NULL;
