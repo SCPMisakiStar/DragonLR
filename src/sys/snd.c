@@ -138,14 +138,15 @@ void Snd_RpcReset(void) {
 }
 
 /* RPC 3: tells the driver where a bank's sample data (SPU), header and third section (IOP) are. */
-void Snd_RpcSetBank(s32 mask, s32 spuAddr, void *hdIop, void *seqIop, s32 hdSize, s32 seqSize) {
+void Snd_RpcSetBank(s32 mask, s32 spuAddr, void *hdIop, void *seqIop, s32 hdSize, s32 seqSize, s32 spuSize) {
     gSndRpcBuf.w[0] = mask;
     gSndRpcBuf.w[1] = spuAddr;
     gSndRpcBuf.w[2] = (s32)hdIop;
     gSndRpcBuf.w[3] = (s32)seqIop;
     gSndRpcBuf.w[4] = hdSize;
     gSndRpcBuf.w[5] = seqSize;
-    Snd_RpcCall(SND_RPC_SET_BANK, &gSndRpcBuf, 0x18);
+    gSndRpcBuf.w[6] = spuSize;
+    Snd_RpcCall(SND_RPC_SET_BANK, &gSndRpcBuf, 0x1C);
 }
 
 /* RPC 4: the bank is gone. */
@@ -516,7 +517,7 @@ void Snd_LoadBank(u32 mask, SndBankFile *file, s32 sync) {
         }
         Snd_SetupBank(bank, mask, file, 1);
         Snd_SendBank(bank, sync);
-        Snd_RpcSetBank(mask, bank->spuAddr, bank->hdIop, bank->seqIop, bank->hdSize, bank->seqSize);
+        Snd_RpcSetBank(mask, bank->spuAddr, bank->hdIop, bank->seqIop, bank->hdSize, bank->seqSize, bank->bodySize);
     }
 }
 
