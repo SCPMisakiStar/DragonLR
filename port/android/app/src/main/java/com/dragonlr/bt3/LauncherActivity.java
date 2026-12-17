@@ -986,41 +986,76 @@ public class LauncherActivity extends Activity {
         return ModFileStore.uniqueDestination(directory, name);
     }
 
+    private void postModImportResult(WeakReference<LauncherActivity> activityRef, int section,
+                                     int importedCount, String errorText, boolean folderImport) {
+        LauncherActivity activity = activityRef.get();
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+        activity.runOnUiThread(() -> {
+            LauncherActivity current = activityRef.get();
+            if (current == null || current.isFinishing() || current.isDestroyed()) return;
+            if (importedCount > 0) {
+                String source = folderImport ? " desde la carpeta." : ".";
+                Toast.makeText(current, importedCount + " archivo(s) importado(s)" + source,
+                        Toast.LENGTH_LONG).show();
+            } else {
+                String message = errorText;
+                if (message == null || message.isEmpty()) {
+                    message = folderImport ? "No se pudo importar la carpeta."
+                            : "No se encontraron archivos compatibles para esta sección.";
+                } else if (!folderImport) {
+                    message = "Error al importar: " + message;
+                }
+                Toast.makeText(current, message, Toast.LENGTH_LONG).show();
+            }
+            if (current.menuScreen == 5) current.showModsPanel(section);
+        });
+    }
+
     private void importSelectedModFiles(List<Uri> uris, int section) {
         File destination = modImportDirectory(section);
         if (destination == null) {
             Toast.makeText(this, "No se pudo determinar la carpeta de destino.", Toast.LENGTH_LONG).show();
             return;
         }
+        final List<Uri> selectedUris = new ArrayList<>(uris);
+        final android.content.Context appContext = getApplicationContext();
+        final android.content.ContentResolver resolver = appContext.getContentResolver();
+        final File cacheDirectory = appContext.getCacheDir();
+        final WeakReference<LauncherActivity> activityRef = new WeakReference<>(this);
         Toast.makeText(this, "Importando " + modSectionName(section) + "...", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             int imported = 0;
             String failure = null;
             try {
-                if (!destination.exists() && !destination.mkdirs()) throw new java.io.IOException("No se pudo crear la carpeta de destino.");
-                for (Uri uri : uris) {
-                    String name = AndroidSongImportService.normalizeName(getContentResolver(), uri, displayName(uri), section);
+                if (!destination.exists() && !destination.mkdirs()) {
+                    throw new java.io.IOException("No se pudo crear la carpeta de destino.");
+                }
+                for (Uri uri : selectedUris) {
+                    String sourceName = queryDisplayName(resolver, uri);
+                    String name = AndroidSongImportService.normalizeName(resolver, uri, sourceName, section);
                     if (section == 7 && name.toLowerCase(java.util.Locale.ROOT).endsWith(".pak")) {
-                        ModPakImportService.importCharacter(getContentResolver(), uri, name, destination);
+                        ModPakImportService.importCharacter(resolver, uri, name, destination);
                         imported++;
                         continue;
                     }
                     if (!isAllowedModFile(name, section)) continue;
                     if (section == 6) {
-                        AndroidSongImportService.importSong(getContentResolver(), getCacheDir(), uri, name, destination);
+                        AndroidSongImportService.importSong(resolver, cacheDirectory, uri, name, destination);
                         imported++;
                         continue;
                     }
                     File outputFile;
                     if (section == 1) {
                         String modName = name.substring(0, name.length() - 4);
-                        File modFolder = uniqueDestination(destination, modName);
-                        if (!modFolder.mkdirs()) throw new java.io.IOException("No se pudo crear la carpeta del Mod Lua.");
+                        File modFolder = ModFileStore.uniqueDestination(destination, modName);
+                        if (!modFolder.mkdirs()) {
+                            throw new java.io.IOException("No se pudo crear la carpeta del Mod Lua.");
+                        }
                         outputFile = new File(modFolder, "mod.lua");
                     } else {
-                        outputFile = uniqueDestination(destination, name);
+                        outputFile = ModFileStore.uniqueDestination(destination, name);
                     }
-                    try (InputStream input = getContentResolver().openInputStream(uri)) {
+                    try (InputStream input = resolver.openInputStream(uri)) {
                         if (input == null) throw new java.io.IOException("No se pudo leer " + name);
                         ModFileStore.copyStream(input, outputFile);
                     }
@@ -1029,14 +1064,20 @@ public class LauncherActivity extends Activity {
             } catch (Exception error) {
                 failure = error.getMessage() == null ? "Error de lectura." : error.getMessage();
             }
-            final int count = imported;
-            final String errorText = failure;
-            runOnUiThread(() -> {
-                if (count > 0) Toast.makeText(this, count + " archivo(s) importado(s).", Toast.LENGTH_LONG).show();
-                else Toast.makeText(this, errorText == null ? "No se encontraron archivos compatibles para esta sección." : "Error al importar: " + errorText, Toast.LENGTH_LONG).show();
-                if (menuScreen == 5) showModsPanel(section);
-            });
+            postModImportResult(activityRef, section, imported, failure, false);
         }, "DragonLR-Mod-File-Import").start();
+    }
+
+    private static String queryDisplayName(android.content.ContentResolver resolver, Uri uri) {
+        String name = null;
+        try (Cursor cursor = resolver.query(uri,
+                new String[] { android.provider.OpenableColumns.DISPLAY_NAME }, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
+                if (index >= 0) name = cursor.getString(index);
+            }
+        } catch (Exception ignored) { }
+        return name == null || name.trim().isEmpty() ? "mod-importado" : name;
     }
 
     private void importModFolder(Uri treeUri, int section) {
@@ -1045,27 +1086,27 @@ public class LauncherActivity extends Activity {
             Toast.makeText(this, "No se pudo determinar la carpeta de destino.", Toast.LENGTH_LONG).show();
             return;
         }
+        final android.content.Context appContext = getApplicationContext();
+        final android.content.ContentResolver resolver = appContext.getContentResolver();
+        final File cacheDirectory = appContext.getCacheDir();
+        final WeakReference<LauncherActivity> activityRef = new WeakReference<>(this);
         Toast.makeText(this, "Importando carpeta de " + modSectionName(section) + "...", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             int count = 0;
             String failure = null;
             try {
-                count = ModSafImportService.importFolder(getContentResolver(), treeUri, destination, section,
-                        (uri, name, selectedSection) -> AndroidSongImportService.normalizeName(getContentResolver(), uri, name, selectedSection),
-                        (uri, name, target) -> AndroidSongImportService.importSong(getContentResolver(), getCacheDir(), uri, name, target));
+                count = ModSafImportService.importFolder(resolver, treeUri, destination, section,
+                        (uri, name, selectedSection) ->
+                                AndroidSongImportService.normalizeName(resolver, uri, name, selectedSection),
+                        (uri, name, target) ->
+                                AndroidSongImportService.importSong(resolver, cacheDirectory, uri, name, target));
             } catch (ModSafImportService.ImportException error) {
                 count = error.importedCount;
                 failure = error.getMessage();
             } catch (Exception error) {
                 failure = error.getMessage() == null ? "Error al leer la carpeta." : error.getMessage();
             }
-            final int importedCount = count;
-            final String errorText = failure;
-            runOnUiThread(() -> {
-                if (importedCount > 0) Toast.makeText(this, importedCount + " archivo(s) importado(s) desde la carpeta.", Toast.LENGTH_LONG).show();
-                else Toast.makeText(this, "No se pudo importar la carpeta: " + errorText, Toast.LENGTH_LONG).show();
-                if (menuScreen == 5) showModsPanel(section);
-            });
+            postModImportResult(activityRef, section, count, failure, true);
         }, "DragonLR-Mod-Folder-Import").start();
     }
 
