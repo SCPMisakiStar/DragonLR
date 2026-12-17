@@ -303,6 +303,9 @@ s32 EftBolt_Disable(s32 objId) {
 
 /* Creates a part. */
 void *EftRays_Create(EftRaysArg *arg) {
+    if (gEftRays == NULL || gEftRays->list == NULL) {
+        return NULL;
+    }
     return BtlTaskList_AddTail(gEftRays->list, gEftRaysClass, arg);
 }
 
@@ -376,6 +379,9 @@ void EftRaysMgr_Init(EftOTask *task) {
     s32 i;
 
     gEftRays = BtlPool_Alloc(BtlPool_GetCurrent(), sizeof(EftRaysMgr));
+    if (gEftRays == NULL) {
+        return;
+    }
     memset(gEftRays, 0, sizeof(EftRaysMgr));
     List_Init(&gEftRays->free);
     for (i = 0; i < 20; i++) {
