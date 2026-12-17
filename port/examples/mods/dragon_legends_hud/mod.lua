@@ -102,14 +102,16 @@ local function dragon_orbs(hud, x, y, count, size, spacing)
     end
 end
 
-local function draw_enemy(hud, side, f, W, S)
+local function draw_enemy(hud, side, f, W, S, showPortrait)
     local x, y = 8 * S, 8 * S
     local w = W - 16 * S
     panel(hud, x, y, w, 45 * S, C.red)
     local portraitW, portraitH = 34 * S, 36 * S
-    hud.portrait(side, x + w - portraitW - 5 * S, y + 4 * S, portraitW, portraitH, {
-        member = f.active or 1, head = 1.15, flip = true
-    })
+    if showPortrait then
+        hud.portrait(side, x + w - portraitW - 5 * S, y + 4 * S, portraitW, portraitH, {
+            member = f.active or 1, head = 1.15, flip = true
+        })
+    end
     local barX, barY = x + 9 * S, y + 22 * S
     local barW = w - portraitW - 24 * S
     health_bar(hud, barX, barY, barW, 10 * S, f, true)
@@ -178,7 +180,9 @@ local function draw_player(hud, side, f, W, H, S, now)
     local margin = 8 * S
     local portraitSize = 47 * S
     local px, py = margin, H - 169 * S
-    draw_portrait(hud, side, f, px, py, portraitSize, S)
+    if bt3.setting("show_portrait") then
+        draw_portrait(hud, side, f, px, py, portraitSize, S)
+    end
 
     -- Health plate and exact current HP.
     local barX, barY = margin, H - 190 * S
@@ -188,30 +192,36 @@ local function draw_player(hud, side, f, W, H, S, now)
     })
 
     -- Seven Dragon Balls represent the remaining health bars across the team.
-    local orbX = 77 * S
-    local orbY = H - 150 * S
-    dragon_orbs(hud, orbX, orbY, total_life_bars(f), 4.2 * S, 10.2 * S)
+    if bt3.setting("show_orbs") then
+        local orbX = 77 * S
+        local orbY = H - 150 * S
+        dragon_orbs(hud, orbX, orbY, total_life_bars(f), 4.2 * S, 10.2 * S)
+    end
 
     -- Blue circular energy gauge, shown as 0..100 like Legends.
-    draw_ki(hud, f, W - 38 * S, H - 135 * S, 23 * S, S)
-    hud.text(W - 38 * S, H - 104 * S, "KI", C.blue, 7 * S, "center", {
-        outline = rgba(0, 0, 0, 255), outline_size = 1 * S
-    })
+    if bt3.setting("show_ki") then
+        draw_ki(hud, f, W - 38 * S, H - 135 * S, 23 * S, S)
+        hud.text(W - 38 * S, H - 104 * S, "KI", C.blue, 7 * S, "center", {
+            outline = rgba(0, 0, 0, 255), outline_size = 1 * S
+        })
+    end
 
     -- Four cards in the same order requested: melee, ki blast, guard, Blast 1.
-    local gap = 3 * S
-    local cardW = (W - 2 * margin - 3 * gap) / 4
-    local cardH = 49 * S
-    local cardY = H - cardH - 7 * S
-    local cards = {
-        { "GOLPE", "拳", rgba(196, 55, 48, 255), "□" },
-        { "KI", "気", rgba(222, 164, 40, 255), "△" },
-        { "GUARDIA", "盾", rgba(45, 146, 104, 255), "×" },
-        { "BLAST 1", "爆", rgba(62, 126, 212, 255), "○→" },
-    }
-    for i, card in ipairs(cards) do
-        local x = margin + (i - 1) * (cardW + gap)
-        draw_card(hud, x, cardY, cardW, cardH, card[1], card[2], card[3], card[4], S)
+    if bt3.setting("show_cards") then
+        local gap = 3 * S
+        local cardW = (W - 2 * margin - 3 * gap) / 4
+        local cardH = 49 * S
+        local cardY = H - cardH - 7 * S
+        local cards = {
+            { "GOLPE", "F", rgba(196, 55, 48, 255), "□" },
+            { "KI", "K", rgba(222, 164, 40, 255), "△" },
+            { "GUARDIA", "G", rgba(45, 146, 104, 255), "×" },
+            { "BLAST 1", "B1", rgba(62, 126, 212, 255), "○→" },
+        }
+        for i, card in ipairs(cards) do
+            local x = margin + (i - 1) * (cardW + gap)
+            draw_card(hud, x, cardY, cardW, cardH, card[1], card[2], card[3], card[4], S)
+        end
     end
 end
 
@@ -246,15 +256,11 @@ return {
         local rival = own == 1 and 2 or 1
         local player = game.fighters[own]
         local enemy = game.fighters[rival]
-        if bt3.setting("show_enemy") and enemy then draw_enemy(hud, rival, enemy, W, S) end
+        if bt3.setting("show_enemy") and enemy then
+            draw_enemy(hud, rival, enemy, W, S, bt3.setting("show_portrait"))
+        end
         if player then
             draw_player(hud, own, player, W, H, S, game.time or 0)
-            if not bt3.setting("show_orbs") then
-                -- Redraw only the numeric life-bar count when the orbs are disabled.
-                hud.text(78 * S, H - 140 * S, "HP x" .. tostring(total_life_bars(player)), C.white, 9 * S, "left", {
-                    outline = rgba(0, 0, 0, 255), outline_size = 1.5 * S
-                })
-            end
         end
     end,
 }
