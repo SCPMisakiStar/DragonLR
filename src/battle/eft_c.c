@@ -1111,7 +1111,6 @@ void EftStage_DrawSprite(Vec4 *pos) {
 
 /* Validates the version-4 surface file's top-level arrays and per-mesh triangle spans before relocation. */
 static s32 EftSurf_ValidateFile(EftSurfFile *file, s32 size) {
-    EftSurfTex *tex;
     EftSurfMesh *mesh;
     u32 texOffset;
     u32 meshOffset;
@@ -1137,14 +1136,6 @@ static s32 EftSurf_ValidateFile(EftSurfFile *file, s32 size) {
             || (u32)file->meshCount > ((u32)size - meshOffset) / sizeof(EftSurfMesh)))) {
         return 0;
     }
-    tex = file->texCount != 0 ? (EftSurfTex *)((u8 *)file + texOffset) : NULL;
-    for (i = 0; i < file->texCount; i++, tex++) {
-        if (tex->ofs0 < 0 || tex->ofs4 < 0
-            || (u32)tex->ofs0 >= (u32)size || (u32)tex->ofs4 >= (u32)size) {
-            return 0;
-        }
-    }
-
     mesh = file->meshCount != 0 ? (EftSurfMesh *)((u8 *)file + meshOffset) : NULL;
     for (i = 0; i < file->meshCount; i++, mesh++) {
         u32 triOffset = (u32)mesh->tris;
