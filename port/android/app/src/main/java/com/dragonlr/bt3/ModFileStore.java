@@ -26,6 +26,23 @@ final class ModFileStore {
         return candidate;
     }
 
+    static File createUniqueDirectory(File parent, String prefix) throws IOException {
+        if (parent == null || prefix == null || prefix.isEmpty()
+                || !new File(prefix).getName().equals(prefix)
+                || prefix.equals(".") || prefix.equals("..")) {
+            throw new IOException("Nombre de carpeta temporal no válido.");
+        }
+        String base = prefix + System.nanoTime();
+        for (int suffix = 1; suffix <= 10000; suffix++) {
+            File candidate = new File(parent, suffix == 1 ? base : base + "-" + suffix);
+            if (candidate.mkdir()) return candidate;
+            if (!candidate.exists()) {
+                throw new IOException("No se pudo reservar la carpeta temporal.");
+            }
+        }
+        throw new IOException("No se pudo reservar un nombre temporal único.");
+    }
+
     static void copyStream(InputStream input, File destination) throws IOException {
         copyStream(input, destination, new byte[65536]);
     }
