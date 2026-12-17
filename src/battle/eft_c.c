@@ -1264,10 +1264,14 @@ void EftSurf_Unrelocate(EftSurfFile *file) {
 
 /* Gets this frame's TEX0 of every texture of the file; allows the palettes to be built again. */
 void EftSurf_UpdateTextures(EftSurfFile *file) {
-    EftSurfRt *rt = &gEftSurf->rt;
+    EftSurfRt *rt;
     EftSurfTex *tex;
     s32 i;
 
+    if (gEftSurf == NULL || file == NULL || file->texCount < 0 || file->texCount > 34) {
+        return;
+    }
+    rt = &gEftSurf->rt;
     tex = file->texs;
     for (i = 0; i < file->texCount; i++) {
         gEftSurf->u.slot[i + 1].def = tex;
