@@ -120,62 +120,78 @@ struct IsoFile { std::string path; Uint64 offset, size; };
 
 struct Iso {
     SDL_IOStream *io = NULL;
+    Uint64 imageSize = 0;
     std::vector<IsoFile> files;
 
     void read(Uint64 offset, void *buf, size_t n) {
-        if (SDL_SeekIO(io, (Sint64)offset, SDL_IO_SEEK_SET) < 0 || SDL_ReadIO(io, buf, n) != n) {
+        if (io == NULL || offset > imageSize || (Uint64)n > imageSize - offset ||
+            offset > (Uint64)INT64_MAX ||
+            SDL_SeekIO(io, (Sint64)offset, SDL_IO_SEEK_SET) < 0 || SDL_ReadIO(io, buf, n) != n) {
             throw Stop{"The disc image could not be read to its end. It may be incomplete."};
         }
     }
     void walk(Uint32 lba, Uint32 size, const std::string &dir, int depth) {
-        std::vector<Uint8> d(size);
-        read((Uint64)lba * 2048, d.data(), size);
-        for (size_t pos = 0; pos + 34 <= size;) {
-            Uint8 len = d[pos];
-            if (len == 0) { // records do not cross sectors: the rest of this one is empty
-                pos = (pos / 2048 + 1) * 2048;
-                continue;
-            }
-            if (pos + len > size) {
-                break;
-            }
-            Uint32 ext, bytes;
-            memcpy(&ext, &d[pos + 2], 4);
-            memcpy(&bytes, &d[pos + 10], 4);
-            Uint8 flags = d[pos + 25], nameLen = d[pos + 32];
-            std::string name((const char *)&d[pos + 33], nameLen);
-            pos += len;
-            if (nameLen == 1 && (name[0] == 0 || name[0] == 1)) {
-                continue; // this directory and its parent
-            }
-            size_t semi = name.find(';');
-            if (semi != std::string::npos) {
-                name.resize(semi);
-            }
-            if (!name.empty() && name.back() == '.') {
-                name.pop_back();
-            }
-            if (flags & 2) {
-                if (depth < 8) {
-                    walk(ext, bytes, dir + name + "/", depth + 1);
+        const Uint64 base = (Uint64)lba * 2048;
+        if (base > imageSize || (Uint64)size > imageSize - base) {
+            throw Stop{"The disc image contains an invalid directory extent."};
+        }
+        Uint8 sector[2048];
+        for (Uint64 sectorOffset = 0; sectorOffset < size;) {
+            const size_t sectorBytes = size - sectorOffset < sizeof(sector)
+                ? (size_t)(size - sectorOffset) : sizeof(sector);
+            read(base + sectorOffset, sector, sectorBytes);
+            for (size_t pos = 0; pos < sectorBytes;) {
+                Uint8 len = sector[pos];
+                if (len == 0) break; // Directory records do not cross sector boundaries.
+                if (len < 34 || (size_t)len > sectorBytes - pos) {
+                    throw Stop{"The disc image contains a damaged directory record."};
                 }
-            } else if (!files.empty() && files.back().path == dir + name) {
-                files.back().size += bytes; // a file in several extents: they follow each other
-            } else {
-                files.push_back({dir + name, (Uint64)ext * 2048, bytes});
+                Uint8 nameLen = sector[pos + 32];
+                if ((size_t)nameLen > (size_t)len - 33) {
+                    throw Stop{"The disc image contains a damaged directory name."};
+                }
+                Uint32 ext, bytes;
+                memcpy(&ext, sector + pos + 2, 4);
+                memcpy(&bytes, sector + pos + 10, 4);
+                Uint8 flags = sector[pos + 25];
+                std::string name((const char *)&sector[pos + 33], nameLen);
+                pos += len;
+                if (nameLen == 1 && (name[0] == 0 || name[0] == 1)) continue;
+                size_t semi = name.find(';');
+                if (semi != std::string::npos) name.resize(semi);
+                if (!name.empty() && name.back() == '.') name.pop_back();
+                const Uint64 extent = (Uint64)ext * 2048;
+                if (extent > imageSize || (Uint64)bytes > imageSize - extent) {
+                    throw Stop{"The disc image contains an invalid file extent."};
+                }
+                if (flags & 2) {
+                    if (depth < 8) walk(ext, bytes, dir + name + "/", depth + 1);
+                } else if (!files.empty() && files.back().path == dir + name) {
+                    if (files.back().size > UINT64_MAX - bytes) {
+                        throw Stop{"The disc image contains an oversized file."};
+                    }
+                    files.back().size += bytes; // A file in several extents: they follow each other.
+                } else {
+                    files.push_back({dir + name, extent, bytes});
+                }
             }
+            sectorOffset += sectorBytes;
         }
     }
     void open(const std::string &path) {
         Uint8 pvd[2048];
         Uint32 lba, size;
         io = SDL_IOFromFile(path.c_str(), "rb");
-        if (io == NULL) {
-            throw Stop{"The disc image could not be opened: " + path};
-        }
-        if (SDL_SeekIO(io, 16 * 2048, SDL_IO_SEEK_SET) < 0 || SDL_ReadIO(io, pvd, sizeof(pvd)) != sizeof(pvd) || pvd[0] != 1 ||
-            memcmp(pvd + 1, "CD001", 5) != 0) {
-            throw Stop{"This file is not a disc image (.iso). Compressed images (.chd, .cso, .gz) have to be converted to .iso first."};
+        if (io == NULL) throw Stop{"The disc image could not be opened: " + path};
+        const Sint64 length = SDL_GetIOSize(io);
+        if (length < 0) throw Stop{"The disc image size could not be determined."};
+        imageSize = (Uint64)length;
+        if (imageSize < 17ull * 2048 ||
+            SDL_SeekIO(io, 16 * 2048, SDL_IO_SEEK_SET) < 0 ||
+            SDL_ReadIO(io, pvd, sizeof(pvd)) != sizeof(pvd) || pvd[0] != 1 ||
+            memcmp(pvd + 1, "CD001", 5) != 0 ||
+            pvd[156] < 34 || pvd[156] > sizeof(pvd) - 156) {
+            throw Stop{"This file is not a valid disc image (.iso). Compressed images (.chd, .cso, .gz) have to be converted to .iso first."};
         }
         memcpy(&lba, pvd + 156 + 2, 4);
         memcpy(&size, pvd + 156 + 10, 4);
@@ -183,16 +199,12 @@ struct Iso {
     }
     const IsoFile *find(const char *path) {
         for (auto &f : files) {
-            if (SDL_strcasecmp(f.path.c_str(), path) == 0) {
-                return &f;
-            }
+            if (SDL_strcasecmp(f.path.c_str(), path) == 0) return &f;
         }
         return NULL;
     }
     ~Iso() {
-        if (io != NULL) {
-            SDL_CloseIO(io);
-        }
+        if (io != NULL) SDL_CloseIO(io);
     }
 };
 
