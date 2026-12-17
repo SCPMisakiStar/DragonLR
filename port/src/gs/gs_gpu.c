@@ -953,6 +953,12 @@ void GsVk_AndroidTrimTransientMemory(void) {
     }
 }
 
+static int tex_format_supported(int format) {
+    if (format < GS_TEXFMT_RGBA8 || format > GS_TEXFMT_BC3) return 0;
+    return SDL_GPUTextureSupportsFormat(sDev, kTexFormat[format], SDL_GPU_TEXTURETYPE_2D,
+                                        SDL_GPU_TEXTUREUSAGE_SAMPLER);
+}
+
 static GsTex tex_create(uint32_t w, uint32_t h, int format, int levels) {
     SDL_GPUTextureCreateInfo ci;
     SDL_GPUTexture *tex;
@@ -4303,6 +4309,7 @@ GsBackend sVulkanBackend = {
     scale_changed,
     white_tex,
     tex_create,
+    tex_format_supported,
     tex_upload,
     tex_upload_borrowed,
     tex_destroy,
