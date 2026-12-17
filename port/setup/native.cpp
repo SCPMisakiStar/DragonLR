@@ -332,11 +332,11 @@ void check_android_space(const std::string &root, const std::string &data, Iso &
         if (!afs) {
             std::string out = data + "disc/" + u;
             if (!file_matches(out, f->size)) {
-                bytes += f->size;
+                if (!checked_add(bytes, f->size) || !checked_add(files, 1)) {
+                    throw Stop{"The game data size exceeds Android's supported storage accounting range."};
+                }
                 if (f->size > largest) largest = f->size;
-                files++;
-            }
-            continue;
+
         }
         say(std::string("[diag] Preflight reading AFS header: ") + f->path);
         Uint8 head[8];
@@ -354,22 +354,20 @@ void check_android_space(const std::string &root, const std::string &data, Iso &
             char name[32];
             snprintf(name, sizeof(name), "%05u.bin", i);
             if (!file_matches(dir + name, size)) {
-                bytes += size;
+                if (!checked_add(bytes, size) || !checked_add(files, 1)) {
+                    throw Stop{"The game data size exceeds Android's supported storage accounting range."};
+                }
                 if (size > largest) largest = size;
-                files++;
-            }
-        }
-    }
-    struct statvfs space;
+ space;
     if (statvfs(root.c_str(), &space) != 0) {
         throw Stop{"Android could not check the available storage. Check the app's storage permission and try again."};
     }
     Uint64 available;
     if (!checked_mul((Uint64)space.f_bavail, (Uint64)space.f_frsize, available)) {
-        available = UINT64_MAX;
+        throw Stop{"Android reported an invalid available-storage value."};
     }
     // Reserve one 4 KiB filesystem block per output file, 5% safety margin and 16 MiB for metadata/temp files.
-    Uint64 required = bytes, blockReserve, margin;
+    Uint64 required = bytes, blockReserve;
     if (!checked_mul(files, 4096, blockReserve) || !checked_add(required, blockReserve) ||
         !checked_add(required, bytes / 20) || !checked_add(required, largest) ||
         !checked_add(required, 16ull << 20)) {
@@ -680,7 +678,6 @@ void step_data(Iso &iso, const std::string &root, const std::string &installName
         say("[perf] shared app storage (this log): " +
             filesystem_of(sDiagnosticPath.substr(0, sDiagnosticPath.rfind('/'))));
     }
-    std::vector<std::pair<std::string, Uint64>> expected; // every output file and its size, checked at the end
     const Uint64 started = SDL_GetTicksNS();
     perf_reset();
 #endif
@@ -707,7 +704,6 @@ void step_data(Iso &iso, const std::string &root, const std::string &installName
             SDL_CreateDirectory(out.substr(0, out.rfind('/')).c_str());
             copy_out_atomic(iso, f->offset, f->size, out, buf);
 #ifdef BT3_ANDROID
-            expected.emplace_back(out, f->size);
 #endif
             files++;
             progress(f->size);
@@ -746,7 +742,6 @@ void step_data(Iso &iso, const std::string &root, const std::string &installName
             read_afs_entry(iso, *f, i, count, entryOffset, entrySize);
             copy_out_atomic(iso, f->offset + entryOffset, entrySize, dir + name, buf);
 #ifdef BT3_ANDROID
-            expected.emplace_back(dir + name, entrySize);
 #endif
             files++;
             inArchive += entrySize;
