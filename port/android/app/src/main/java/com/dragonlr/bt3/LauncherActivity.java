@@ -986,7 +986,7 @@ public class LauncherActivity extends Activity {
         return ModFileStore.uniqueDestination(directory, name);
     }
 
-    private void postModImportResult(WeakReference<LauncherActivity> activityRef, int section,
+    private static void postModImportResult(WeakReference<LauncherActivity> activityRef, int section,
                                      int importedCount, String errorText, boolean folderImport) {
         LauncherActivity activity = activityRef.get();
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
@@ -1077,7 +1077,7 @@ public class LauncherActivity extends Activity {
                 if (index >= 0) name = cursor.getString(index);
             }
         } catch (Exception ignored) { }
-        return name == null || name.trim().isEmpty() ? "mod-importado" : name;
+        return name == null || name.trim().isEmpty() ? "Budokai Tenkaichi 3.iso" : name;
     }
 
     private void importModFolder(Uri treeUri, int section) {
