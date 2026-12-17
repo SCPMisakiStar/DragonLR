@@ -1234,6 +1234,9 @@ public class LauncherActivity extends Activity {
                 count = ModSafImportService.importFolder(getContentResolver(), treeUri, destination, section,
                         (uri, name, selectedSection) -> normalizeSongImportName(uri, name, selectedSection),
                         (uri, name, target) -> importSongUri(uri, name, target));
+            } catch (ModSafImportService.ImportException error) {
+                count = error.importedCount;
+                failure = error.getMessage();
             } catch (Exception error) {
                 failure = error.getMessage() == null ? "Error al leer la carpeta." : error.getMessage();
             }

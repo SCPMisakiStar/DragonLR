@@ -19,6 +19,15 @@ final class ModSafImportService {
         void importSong(Uri documentUri, String displayName, File destination) throws Exception;
     }
 
+    static final class ImportException extends IOException {
+        final int importedCount;
+
+        ImportException(String message, int importedCount, Exception cause) {
+            super(message, cause);
+            this.importedCount = importedCount;
+        }
+    }
+
     private ModSafImportService() { }
 
     static int importFolder(ContentResolver resolver, Uri treeUri, File destination, int section,
@@ -46,8 +55,8 @@ final class ModSafImportService {
             }
             return imported[0];
         } catch (Exception error) {
-            // Preserve the previous partial-import behavior: already copied files remain available.
-            throw error;
+            throw new ImportException(error.getMessage() == null
+                    ? "Error al leer la carpeta." : error.getMessage(), imported[0], error);
         }
     }
 
