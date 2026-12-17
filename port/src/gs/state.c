@@ -768,7 +768,7 @@ static int __attribute__((noinline)) roll_save(void) {
     sRoll[sRolls++] = r;
     r->n = 0;
     if (sRollId == UINT64_MAX) {
-        fprintf(stderr, "bt3: state: rollback snapshot identifier space exhausted\\n");
+        fprintf(stderr, "bt3: state: rollback snapshot identifier space exhausted\n");
         exit(2);
     }
     r->id = ++sRollId;
