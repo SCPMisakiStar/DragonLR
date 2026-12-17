@@ -922,17 +922,24 @@ void Native_SetDiagnosticPath(const std::string &path) {
     sDiagnosticPath = path;
 }
 
-void Native_Start(const std::string &root, const std::string &iso, const std::string &eu, const std::string &installName) {
-    if (sThread.joinable()) {
-        sThread.join();
+bool Native_Start(const std::string &root, const std::string &iso, const std::string &eu, const std::string &installName) {
+    try {
+        if (sThread.joinable()) {
+            sThread.join();
+        }
+        {
+            std::lock_guard<std::mutex> lock(sLock);
+            sLines.clear();
+        }
+        sCancel = false;
+        sRunning = true;
+        sThread = std::thread(work, root, iso, eu, installName);
+        return true;
+    } catch (...) {
+        sCancel = true;
+        sRunning = false;
+        return false;
     }
-    {
-        std::lock_guard<std::mutex> lock(sLock);
-        sLines.clear();
-    }
-    sCancel = false;
-    sRunning = true;
-    sThread = std::thread(work, root, iso, eu, installName);
 }
 
 bool Native_Poll(std::string &line) {
