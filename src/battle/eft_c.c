@@ -1163,6 +1163,8 @@ void EftSurf_Init(void) {
     EftSurfMesh *mesh;
     StgSurfRec *rec;
     s32 count;
+    s32 texPackSize;
+    s32 *texPack;
     s32 i;
 
     if (pack == NULL) {
@@ -1194,7 +1196,19 @@ void EftSurf_Init(void) {
     for (i = 0; i < count; i++, mesh++) {
         if (mesh->flags & EFT_SURF_REFLECT) {
             if (!(rt->flags & EFT_SURF_RT_READY)) {
-                EftTexSet_Load34(&rt->tex, (s32 *)((u8 *)pack + ((u32)pack[0xA] >> 2 << 2)));
+                texPackSize = BtlScene_GetPackEntrySize(pack, 0xA);
+                if (texPackSize <= 0) {
+                    continue;
+                }
+                texPack = BtlScene_GetPackEntry(pack, 0xA);
+                if (texPack == NULL) {
+                    continue;
+                }
+                EftTexSet_Load34(&rt->tex, texPack);
+                if (rt->tex.count < 5 || rt->tex.count > 34) {
+                    memset(&rt->tex, 0, sizeof(rt->tex));
+                    continue;
+                }
                 GfxClut_InitPacket(&rt->buf[0], 0x3E80);
                 GfxClut_InitPacket(&rt->buf[1], 0x3E84);
                 GfxClut_InitPacket(&rt->buf[2], 0x3E88);
