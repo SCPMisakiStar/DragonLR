@@ -199,8 +199,16 @@ extern const struct Fix __start_bt3_fix[] __attribute__((visibility("hidden")));
 extern const struct Fix __stop_bt3_fix[] __attribute__((visibility("hidden")));
 
 static void *map_at(uint32_t addr, uint32_t size) {
-    uintptr_t page = (uintptr_t)getpagesize(), at = (PORT_WINDOW + addr) & ~(page - 1);
-    size_t n = (size_t)((PORT_WINDOW + addr + size - at + page - 1) & ~(page - 1));
+    uintptr_t page, at;
+    size_t n;
+
+    /* MAP_FIXED is safe only for ranges wholly inside the loader's reserved 4 GB window. */
+    if (size == 0 || (uint64_t)addr + (uint64_t)size > (1ull << 32)) {
+        return NULL;
+    }
+    page = (uintptr_t)getpagesize();
+    at = (PORT_WINDOW + addr) & ~(page - 1);
+    n = (size_t)((PORT_WINDOW + addr + size - at + page - 1) & ~(page - 1));
     void *p = mmap((void *)at, n, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
 
     return p == (void *)at ? p : NULL;
