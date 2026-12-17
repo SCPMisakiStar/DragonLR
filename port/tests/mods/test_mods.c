@@ -18,6 +18,8 @@ volatile int gUiPresentW = 1280, gUiPresentH = 896; /* (448 high in HUD units, 6
 int Port_NetSession(void) { return 0; }
 int Port_NetActive(void) { return 0; }
 int Port_HudSwap(void) { return 0; }
+int Port_AspectMilli(void) { return 1333; }
+int Port_SetAspectMilli(int milli) { (void)milli; return 0; }
 const char *MenuTranslation_Text(const char *id) { return strcmp(id, "combo-hits/0/0") == 0 ? "Golpes" : NULL; }
 const char *MenuTranslation_Locale(void) { return "es"; }
 
