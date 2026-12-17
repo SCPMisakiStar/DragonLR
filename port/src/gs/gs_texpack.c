@@ -125,22 +125,59 @@ static void add(const char *dir, const char *name) {
     e.pins = 0;
     e.held = 0;
     memset(&e.img, 0, sizeof(e.img));
-    e.path = malloc(strlen(dir) + n + 1);
-    strcpy(e.path, dir);
-    strcat(e.path, name);
-    if (sCount == sCap) {
-        sCap = sCap ? sCap * 2 : 4096;
-        sEntries = realloc(sEntries, sCap * sizeof(Entry));
+    {
+        size_t dirLen = strlen(dir);
+        Entry *entries;
+        uint32_t newCap;
+        if (dirLen > SIZE_MAX - n - 1) {
+            return;
+        }
+        e.path = malloc(dirLen + n + 1);
+        if (e.path == NULL) {
+            return;
+        }
+        memcpy(e.path, dir, dirLen);
+        memcpy(e.path + dirLen, name, n + 1);
+        if (sCount == sCap) {
+            if (sCap == 0) {
+                newCap = 4096;
+            } else {
+                if (sCap > UINT32_MAX / 2) {
+                    free(e.path);
+                    return;
+                }
+                newCap = sCap * 2;
+            }
+            if ((size_t)newCap > SIZE_MAX / sizeof(*entries)) {
+                free(e.path);
+                return;
+            }
+            entries = realloc(sEntries, (size_t)newCap * sizeof(*entries));
+            if (entries == NULL) {
+                free(e.path);
+                return;
+            }
+            sEntries = entries;
+            sCap = newCap;
+        }
     }
     sEntries[sCount++] = e;
 }
 
 static SDL_EnumerationResult SDLCALL walk(void *userdata, const char *dir, const char *name) {
-    size_t n = strlen(dir) + strlen(name) + 2;
-    char *path = malloc(n);
+    size_t dirLen = strlen(dir), nameLen = strlen(name), n;
+    char *path;
     SDL_PathInfo info;
 
     (void)userdata;
+    if (dirLen > SIZE_MAX - nameLen - 2) {
+        return SDL_ENUM_CONTINUE;
+    }
+    n = dirLen + nameLen + 2;
+    path = malloc(n);
+    if (path == NULL) {
+        return SDL_ENUM_CONTINUE;
+    }
     snprintf(path, n, "%s%s", dir, name);
     if (SDL_GetPathInfo(path, &info) && info.type == SDL_PATHTYPE_DIRECTORY) {
         strcat(path, "/");
@@ -152,14 +189,33 @@ static SDL_EnumerationResult SDLCALL walk(void *userdata, const char *dir, const
     return SDL_ENUM_CONTINUE;
 }
 
+static void discard_index(void) {
+    uint32_t i;
+    for (i = 0; i < sCount; i++) {
+        free(sEntries[i].path);
+    }
+    free(sEntries);
+    free(sBucket);
+    sEntries = NULL;
+    sBucket = NULL;
+    sCount = sCap = sBuckets = 0;
+}
+
 void TexPack_Init(void) {
     const char *root = getenv("BT3_TEXTURES") != NULL ? getenv("BT3_TEXTURES") : "textures";
     size_t n = strlen(root);
-    char *dir = malloc(n + 2);
+    char *dir;
     uint32_t i, dup = 0;
     SDL_PathInfo info;
 
-    if (root[0] == '\0' || !SDL_GetPathInfo(root, &info) || info.type != SDL_PATHTYPE_DIRECTORY) {
+    if (root[0] == '\0' || n > SIZE_MAX - 2) {
+        return;
+    }
+    dir = malloc(n + 2);
+    if (dir == NULL) {
+        return;
+    }
+    if (!SDL_GetPathInfo(root, &info) || info.type != SDL_PATHTYPE_DIRECTORY) {
         free(dir);
         return;
     }
@@ -172,9 +228,22 @@ void TexPack_Init(void) {
     if (sCount == 0) {
         return;
     }
-    for (sBuckets = 1024; sBuckets < sCount * 2; sBuckets *= 2) {
+    if (sCount > UINT32_MAX / 2) {
+        discard_index();
+        return;
+    }
+    for (sBuckets = 1024; sBuckets < sCount * 2;) {
+        if (sBuckets > UINT32_MAX / 2) {
+            discard_index();
+            return;
+        }
+        sBuckets *= 2;
     }
     sBucket = calloc(sBuckets, sizeof(uint32_t));
+    if (sBucket == NULL) {
+        discard_index();
+        return;
+    }
     for (i = 0; i < sCount; i++) {
         const Entry *e = &sEntries[i];
         uint32_t h = bucket_of(e->tex, e->clut, e->bits) & (sBuckets - 1);
