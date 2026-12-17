@@ -226,12 +226,13 @@ local function draw_player(hud, side, f, W, H, S, now)
 end
 
 -- Lua gesture controls.
--- The main zone handles swipes and double taps everywhere except native controls.
--- Ki charging has its own small, high-priority zone directly over the visible gauge.
-local frame, comboFrames, movePulseFrames = 0, 0, 0
+-- Movement is applied continuously while the finger moves; native controls/cards
+-- are filtered by Android before events reach this full-screen zone.
+local frame, comboFrames = 0, 0
 local comboUsesL2, kiCharging = false, false
-local kiPointer = nil
-local gesturePointer = nil
+local kiCandidatePointer, gesturePointer = nil, nil
+local gestureStartX, gestureStartY = 0, 0
+local gestureDirection, gestureComboTriggered = nil, false
 local lastSwipeDir, lastSwipeFrame = nil, -1000
 
 local function updateL2()
@@ -243,20 +244,9 @@ local function clearMovement()
     bt3.input.axis("left_y", 0)
 end
 
-local function releaseMovement()
-    if comboFrames == 0 and movePulseFrames == 0 then clearMovement() end
-end
-
-local function pulseMovement(x, y)
-    if comboFrames > 0 then return end
-    bt3.input.axis("left_x", x)
-    bt3.input.axis("left_y", y)
-    movePulseFrames = 10
-end
-
 local function startDirectionalCombo(direction)
-    comboFrames, movePulseFrames = 9, 0
-    bt3.input.axis("left_x", 0)
+    comboFrames = 9
+    clearMovement()
     bt3.input.axis("left_y", direction == "up" and -1 or 1)
     bt3.input.set("cross", true)
     bt3.input.set("circle", false)
@@ -265,7 +255,7 @@ local function startDirectionalCombo(direction)
 end
 
 local function startGrab()
-    comboFrames, movePulseFrames = 9, 0
+    comboFrames = 9
     clearMovement()
     bt3.input.set("cross", true)
     bt3.input.set("circle", true)
@@ -273,74 +263,123 @@ local function startGrab()
     updateL2()
 end
 
-local function handleSwipe(dx, dy, distance, durationMs)
-    -- Ignore slow drags and ambiguous diagonals; only deliberate flicks count.
-    if distance < 0.045 or durationMs > 900 then return end
-    local ax, ay = math.abs(dx), math.abs(dy)
-    if math.max(ax, ay) < math.min(ax, ay) * 1.12 then return end
-
-    local direction
-    if ax > ay then
-        direction = dx < 0 and "left" or "right"
-    else
-        direction = dy < 0 and "up" or "down"
-    end
-
-    if direction == "left" then pulseMovement(-1, 0)
-    elseif direction == "right" then pulseMovement(1, 0)
-    elseif direction == "up" then pulseMovement(0, -1)
-    else pulseMovement(0, 1) end
-
-    -- A second deliberate vertical flick in the same direction triggers its combo.
-    if (direction == "up" or direction == "down")
-            and lastSwipeDir == direction and frame - lastSwipeFrame <= 24 then
-        startDirectionalCombo(direction)
-        lastSwipeDir, lastSwipeFrame = nil, -1000
-    else
-        lastSwipeDir, lastSwipeFrame = direction, frame
-    end
-end
-
 local function isKiCounter(x, y)
-    -- HUD ring center in normalized portrait coordinates:
-    -- cx = 1 - 38/(448*0.45), cy = 1 - 135/448.
-    -- Use an ellipse approximating the visible circular gauge, not its whole panel.
-    local dx = (x - 0.8115) / 0.112
-    local dy = (y - 0.6987) / 0.058
+    -- Tight ellipse around the visible blue ring. A hold must START here.
+    local dx = (x - 0.8115) / 0.082
+    local dy = (y - 0.6987) / 0.043
     return dx * dx + dy * dy <= 1.0
 end
 
 local function stopKiCharge(pointer)
-    if kiPointer == pointer then
-        kiPointer = nil
-        kiCharging = false
-        updateL2()
+    if kiCandidatePointer == pointer then
+        kiCandidatePointer = nil
+        if kiCharging then
+            kiCharging = false
+            updateL2()
+        end
     end
 end
 
--- Full-screen gesture zone. Native controls/cards are filtered by Android first.
+local function directionFromDelta(dx, dy)
+    local ax, ay = math.abs(dx), math.abs(dy)
+    if math.sqrt(dx * dx + dy * dy) < 0.028 then return nil end
+    if math.max(ax, ay) < math.min(ax, ay) * 1.12 then return nil end
+    if ax > ay then return dx < 0 and "left" or "right" end
+    return dy < 0 and "up" or "down"
+end
+
+local function registerDirectionalSwipe(direction)
+    if direction ~= "up" and direction ~= "down" then
+        lastSwipeDir, lastSwipeFrame = direction, frame
+        return false
+    end
+    if lastSwipeDir == direction and frame - lastSwipeFrame <= 24 then
+        startDirectionalCombo(direction)
+        lastSwipeDir, lastSwipeFrame = nil, -1000
+        return true
+    end
+    lastSwipeDir, lastSwipeFrame = direction, frame
+    return false
+end
+
+local function updateGestureMovement(x, y)
+    if gesturePointer == nil or gestureComboTriggered then return end
+    local dx, dy = x - gestureStartX, y - gestureStartY
+    local direction = directionFromDelta(dx, dy)
+    if not direction then
+        clearMovement()
+        gestureDirection = nil
+        return
+    end
+
+    if gestureDirection == nil then
+        gestureDirection = direction
+        gestureComboTriggered = registerDirectionalSwipe(direction)
+        if gestureComboTriggered then return end
+    end
+
+    local distance = math.sqrt(dx * dx + dy * dy)
+    local intensity = clamp((distance - 0.028) / 0.16, 0.20, 1.0)
+    if gestureDirection == "left" then
+        bt3.input.axis("left_x", -intensity)
+        bt3.input.axis("left_y", 0)
+    elseif gestureDirection == "right" then
+        bt3.input.axis("left_x", intensity)
+        bt3.input.axis("left_y", 0)
+    elseif gestureDirection == "up" then
+        bt3.input.axis("left_x", 0)
+        bt3.input.axis("left_y", -intensity)
+    else
+        bt3.input.axis("left_x", 0)
+        bt3.input.axis("left_y", intensity)
+    end
+end
+
 bt3.touch.create({
     id = "legends_fullscreen_gestures",
     area = { x = 0, y = 0, width = 1, height = 1 },
     gesture = "swipe",
     priority = 1,
     on_begin = function(x, y, dx, dy, pointer)
-        if gesturePointer == nil then gesturePointer = pointer end
+        -- The Ki ring is the ONLY place that can arm charging. A finger held
+        -- elsewhere can never become a charge gesture later.
+        if isKiCounter(x, y) then
+            kiCandidatePointer = pointer
+            gesturePointer = nil
+        elseif gesturePointer == nil then
+            gesturePointer = pointer
+            gestureStartX, gestureStartY = x, y
+            gestureDirection, gestureComboTriggered = nil, false
+        end
+    end,
+    on_move = function(x, y, dx, dy, pointer)
+        if kiCandidatePointer == pointer then
+            if kiCharging and not isKiCounter(x, y) then stopKiCharge(pointer) end
+        elseif gesturePointer == pointer then
+            updateGestureMovement(x, y)
+        end
+    end,
+    on_hold = function(x, y, dx, dy, pointer)
+        if kiCandidatePointer == pointer and isKiCounter(x, y) and not kiCharging then
+            kiCharging = true
+            updateL2()
+        end
     end,
     on_end = function(x, y, dx, dy, pointer)
-        if gesturePointer == pointer then
-            releaseMovement()
-            -- Read the completed displacement here instead of relying on the
-            -- native on_swipe threshold, which is intentionally more restrictive.
-            local distance = math.sqrt(dx * dx + dy * dy)
-            handleSwipe(dx, dy, distance, 0)
+        if kiCandidatePointer == pointer then
+            stopKiCharge(pointer)
+        elseif gesturePointer == pointer then
+            clearMovement()
             gesturePointer = nil
+            gestureDirection, gestureComboTriggered = nil, false
         end
     end,
     on_cancel = function(x, y, dx, dy, pointer)
+        if kiCandidatePointer == pointer then stopKiCharge(pointer) end
         if gesturePointer == pointer then
+            clearMovement()
             gesturePointer = nil
-            releaseMovement()
+            gestureDirection, gestureComboTriggered = nil, false
         end
     end,
     on_double_tap = function()
@@ -348,35 +387,6 @@ bt3.touch.create({
     end,
 })
 
--- The KI meter is drawn at (W - 38*S, H - 135*S). This dedicated hitbox
--- wins over the full-screen zone by priority, so a hold elsewhere can NEVER
--- activate charging. It also guarantees a matching release/cancel path.
-bt3.touch.create({
-    id = "legends_ki_charge",
-    area = { x = 0.695, y = 0.635, width = 0.233, height = 0.128 },
-    gesture = "hold",
-    priority = 20,
-    on_begin = function(x, y, dx, dy, pointer)
-        kiPointer = pointer
-    end,
-    on_hold = function(x, y, dx, dy, pointer)
-        if kiPointer == pointer and isKiCounter(x, y) then
-            kiCharging = true
-            updateL2()
-        end
-    end,
-    on_move = function(x, y, dx, dy, pointer)
-        if kiPointer == pointer and kiCharging and not isKiCounter(x, y) then
-            stopKiCharge(pointer)
-        end
-    end,
-    on_end = function(x, y, dx, dy, pointer)
-        stopKiCharge(pointer)
-    end,
-    on_cancel = function(x, y, dx, dy, pointer)
-        stopKiCharge(pointer)
-    end,
-})
 
 return {
     name = "Dragon Ball Legends HUD",
@@ -396,9 +406,10 @@ return {
         bt3.portrait(game.battle == true)
         frame = frame + 1
         if not game.battle then
-            comboFrames, movePulseFrames = 0, 0
+            comboFrames = 0
             comboUsesL2, kiCharging = false, false
-            kiPointer, gesturePointer = nil, nil
+            kiCandidatePointer, gesturePointer = nil, nil
+            gestureDirection, gestureComboTriggered = nil, false
             lastSwipeDir, lastSwipeFrame = nil, -1000
             bt3.input.set("cross", false)
             bt3.input.set("circle", false)
@@ -413,12 +424,6 @@ return {
                 bt3.input.axis("left_y", 0)
                 comboUsesL2 = false
                 updateL2()
-            end
-        elseif movePulseFrames > 0 then
-            movePulseFrames = movePulseFrames - 1
-            if movePulseFrames == 0 then
-                bt3.input.axis("left_x", 0)
-                bt3.input.axis("left_y", 0)
             end
         end
     end,
