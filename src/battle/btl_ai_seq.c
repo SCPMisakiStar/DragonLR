@@ -1134,12 +1134,22 @@ s32 BtlAiStep_FacingOpponent(BtlAiWork *ai) {
     return 0;
 }
 
-/* Step handler 13: finished when the fighter's switch target is the member pick 10 chose. */
+/* Step handler 13: request the selected member switch, then finish once accepted. */
 s32 BtlAiStep_SwitchQueued(BtlAiWork *ai) {
     BtlAiSeqA *seq = SEQA(ai);
     s32 target = BtlCharApi_GetSwitchTarget(ai->objId);
     s32 want = seq->timer;
 
+#ifdef PORT
+    /*
+     * Modern gameplay replaces the physical switch chord with a teammate panel.
+     * CPU input is injected and cannot use that panel, so request the same native
+     * switch action directly after the AI has chosen its member.
+     */
+    if (Port_GameplayModern()) {
+        return BtlCharApi_RequestSwitch(ai->objId, want);
+    }
+#endif
     return want == target;
 }
 
