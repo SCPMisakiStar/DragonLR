@@ -13,7 +13,7 @@ import java.util.zip.ZipInputStream;
 final class ModPakImportService {
     private ModPakImportService() { }
 
-    static void importCharacter(ContentResolver resolver, Uri uri, String archiveName, File destination) throws Exception {
+    static synchronized void importCharacter(ContentResolver resolver, Uri uri, String archiveName, File destination) throws Exception {
         File staging = new File(destination, ".pak-import-" + System.nanoTime());
         if (!staging.mkdirs()) throw new java.io.IOException("No se pudo crear el área temporal del paquete.");
         try {
