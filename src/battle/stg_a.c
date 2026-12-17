@@ -384,14 +384,10 @@ void StgFrustum_Build(StgView *view, StgFrustum *fr) {
         STG_FRUSTUM_PLANES(896.0f / 3.0f);
     }
 #ifdef PORT
-    /* Match culling to the projection in both directions. Portrait narrows the horizontal
-       frustum (Port_WideFactor < 1) and opens the vertical one by the reciprocal amount.
-       Without this, stage geometry is culled against the old landscape-height planes, leaving
-       a rectangular patch of scenery in the middle of the portrait picture. */
-    fr->plane[0].z *= Port_WideFactor() * Port_CamCull();
+    fr->plane[0].z *= Port_WideFactor() * Port_CamCull(); /* the side planes of a 16:9 view: a third more half width */
     fr->plane[1].z *= Port_WideFactor() * Port_CamCull();
-    fr->plane[2].z *= Port_CamCull() / Port_WideFactor();
-    fr->plane[3].z *= Port_CamCull() / Port_WideFactor();
+    fr->plane[2].z *= Port_CamCull(); /* (and a camera mod's wider view, in both directions) */
+    fr->plane[3].z *= Port_CamCull();
 #endif
     for (i = 0; i < 4; i++) {
         Vec3_Normalize(&fr->plane[i], &fr->plane[i]);
@@ -409,8 +405,8 @@ void StgFrustum_Build(StgView *view, StgFrustum *fr) {
 #ifdef PORT
     right *= Port_WideFactor() * Port_CamCull();
     left *= Port_WideFactor() * Port_CamCull();
-    top *= Port_CamCull() / Port_WideFactor();
-    bottom *= Port_CamCull() / Port_WideFactor();
+    top *= Port_CamCull();
+    bottom *= Port_CamCull();
 #endif
     k = 1.0f / (right - left);
     fr->proj.m[0][0] = (view->nearZ + view->nearZ) * k;

@@ -1383,9 +1383,13 @@ void EftGfx_UpdateClipPlanes(void) {
     EftVec eye;
     f32 angle = 30.0f * 3.14159265f / 180.0f;
 #ifdef PORT
-    f32 aspect = 0.75f / Port_WideFactor(); /* the side planes of a 16:9 view */
+    f32 wide = Port_WideFactor();
+    f32 aspect = 0.75f / wide; /* narrow the side planes as the picture grows taller */
     extern f32 Port_CamCull(void); /* a camera mod's wider view (btl_cam.c): its half angle widened as much */
     extern f32 tanf(f32 x);
+    /* Portrait opens the vertical field by the reciprocal of its horizontal pixel factor.
+       Effects use their own clip planes, so they need the same portrait expansion as the stage. */
+    angle = atanf(tanf(angle) / wide);
     if (Port_CamCull() != 1.0f) {
         angle = atanf(tanf(angle) * Port_CamCull());
     }
