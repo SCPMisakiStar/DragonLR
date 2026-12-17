@@ -247,7 +247,12 @@ static int stream_ready(void) {
         sStream = SDL_CreateAudioStream(&spec, NULL);
         if (sStream != NULL) {
             SDL_SetAudioStreamGetCallback(sStream, mix, NULL);
-            SDL_BindAudioStream(dev, sStream);
+            if (!SDL_BindAudioStream(dev, sStream)) {
+                /* Do not report the effects mixer as ready when its stream is not connected to the device. */
+                SDL_SetAudioStreamGetCallback(sStream, NULL, NULL);
+                SDL_DestroyAudioStream(sStream);
+                sStream = NULL;
+            }
         }
     }
     return sStream != NULL;
