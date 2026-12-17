@@ -2796,8 +2796,9 @@ public class LauncherActivity extends Activity {
 
     private void importIso(Uri uri) {
         final String originalName = displayName(uri);
-        final File libraryDirectory = storagePaths().externalLibraryDirectory();
-        final android.content.ContentResolver resolver = getContentResolver();
+        final android.content.Context appContext = getApplicationContext();
+        final File libraryDirectory = new AndroidStoragePaths(appContext).externalLibraryDirectory();
+        final android.content.ContentResolver resolver = appContext.getContentResolver();
         final WeakReference<LauncherActivity> activityRef = new WeakReference<>(this);
         Toast.makeText(this, "Copiando ISO a la biblioteca...", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
