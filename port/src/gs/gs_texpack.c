@@ -565,6 +565,10 @@ static int cache_image_valid(const TexPackCacheHeader *h, size_t *total) {
         uint32_t w = h->w >> level ? h->w >> level : 1;
         uint32_t height = h->h >> level ? h->h >> level : 1;
         size_t expected;
+        /* A mip chain may be partial, but it cannot continue after reaching 1x1. */
+        if (level > 0 && (h->w >> (level - 1) <= 1) && (h->h >> (level - 1) <= 1)) {
+            return 0;
+        }
         if (h->format == 0) {
             expected = (size_t)w * height * 4;
         } else {
@@ -655,6 +659,10 @@ static void cache_write(const char *cachePath, const TexPackImage *img) {
         at += img->bytes[level];
     }
     if (at != total) return;
+    {
+        size_t validatedTotal;
+        if (!cache_image_valid(&h, &validatedTotal) || validatedTotal != total) return;
+    }
     /* The decoded levels already occupy one contiguous allocation. Hash them in
        place and write each level directly, avoiding a second full-size pixel copy. */
     h.checksum = XXH3_64bits(img->data[0], total);
