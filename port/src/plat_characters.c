@@ -536,6 +536,28 @@ static int validate_resource_roles(
     return 1;
 }
 
+/* Read one bounded regular-file manifest and verify both read and close results. */
+static int read_manifest_file(const char *manifest,
+                              char data[PORT_CHAR_MANIFEST_MAX + 1],
+                              size_t *size_out) {
+    struct stat st;
+    FILE *fp;
+    size_t got;
+    int read_error, close_error;
+    if (manifest == NULL || size_out == NULL ||
+        lstat(manifest, &st) != 0 || !S_ISREG(st.st_mode) || S_ISLNK(st.st_mode) ||
+        st.st_size <= 0 || st.st_size > PORT_CHAR_MANIFEST_MAX) return 0;
+    fp = fopen(manifest, "rb");
+    if (fp == NULL) return 0;
+    got = fread(data, 1, (size_t)st.st_size, fp);
+    read_error = ferror(fp);
+    close_error = fclose(fp);
+    if (read_error || close_error != 0 || got != (size_t)st.st_size) return 0;
+    data[got] = '\0';
+    *size_out = got;
+    return 1;
+}
+
 static int load_package(const char *dir, const char *folder, CharPackage *pkg, int diagnostics) {
     char manifest[1024], package_dir[1024], data[PORT_CHAR_MANIFEST_MAX + 1];
     char type[32];
@@ -543,22 +565,13 @@ static int load_package(const char *dir, const char *folder, CharPackage *pkg, i
     long resource_sizes[PORT_CHAR_RESOURCE_COUNT] = {0};
     const char *resource_path_refs[PORT_CHAR_RESOURCE_COUNT];
     int resource_index;
-    struct stat st;
-    FILE *fp;
     size_t got;
     int schema, base;
     long name_len;
     memset(pkg, 0, sizeof(*pkg));
     if (snprintf(package_dir, sizeof(package_dir), "%s/%s", dir, folder) >= (int)sizeof(package_dir) ||
         snprintf(manifest, sizeof(manifest), "%s/%s", package_dir, PORT_CHAR_MANIFEST) >= (int)sizeof(manifest)) return 0;
-    if (lstat(manifest, &st) != 0 || !S_ISREG(st.st_mode) || S_ISLNK(st.st_mode) ||
-        st.st_size <= 0 || st.st_size > PORT_CHAR_MANIFEST_MAX) return 0;
-    fp = fopen(manifest, "rb");
-    if (fp == NULL) return 0;
-    got = fread(data, 1, (size_t)st.st_size, fp);
-    fclose(fp);
-    if (got != (size_t)st.st_size) return 0;
-    data[got] = '\0';
+    if (!read_manifest_file(manifest, data, &got)) return 0;
     if (!read_int_field(data, got, "schema", &schema) || schema != 2) {
         if (diagnostics) fprintf(stderr, "bt3: characters: %s: invalid schema\\n", folder); return 0;
     }
@@ -778,28 +791,13 @@ static int read_package_manifest(const PortCharacterInfo *info,
                                  char data[PORT_CHAR_MANIFEST_MAX + 1],
                                  size_t *size_out) {
     char manifest[1024];
-    struct stat package_st, st;
-    FILE *fp;
-    size_t got;
+    struct stat package_st;
     if (info == NULL || size_out == NULL ||
         lstat(info->directory, &package_st) != 0 ||
         !S_ISDIR(package_st.st_mode) || S_ISLNK(package_st.st_mode) ||
         snprintf(manifest, sizeof(manifest), "%s/%s",
-                 info->directory, PORT_CHAR_MANIFEST) >= (int)sizeof(manifest) ||
-        lstat(manifest, &st) != 0 || !S_ISREG(st.st_mode) ||
-        S_ISLNK(st.st_mode) || st.st_size <= 0 ||
-        st.st_size > PORT_CHAR_MANIFEST_MAX) return 0;
-    fp = fopen(manifest, "rb");
-    if (fp == NULL) return 0;
-    got = fread(data, 1, (size_t)st.st_size, fp);
-    {
-        int read_error = ferror(fp);
-        int close_error = fclose(fp);
-        if (read_error || close_error != 0 || got != (size_t)st.st_size) return 0;
-    }
-    data[got] = '\0';
-    *size_out = got;
-    return 1;
+                 info->directory, PORT_CHAR_MANIFEST) >= (int)sizeof(manifest)) return 0;
+    return read_manifest_file(manifest, data, size_out);
 }
 
 static int package_asset_count(const PortCharacterInfo *info) {
