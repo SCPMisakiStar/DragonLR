@@ -225,9 +225,9 @@ std::string character_catalog_json(const char *directory) {
         json += ",\"name\":" + json_string(info.name);
         json += ",\"version\":" + json_string(info.version);
         json += ",\"directory\":" + json_string(info.directory);
-        PortCharacterAssetInfo assets[PORT_CHARACTER_MAX_ASSETS];
+        std::vector<PortCharacterAssetInfo> assets(PORT_CHARACTER_MAX_ASSETS);
         int asset_count = PortCharacters_GetPackageAssets(
-                &info, assets, PORT_CHARACTER_MAX_ASSETS);
+                &info, assets.data(), (int)assets.size());
         if (asset_count < 0) asset_count = 0;
         json += ",\"assets_count\":" + std::to_string(asset_count) + ",\"assets\":[";
         for (int a = 0; a < asset_count; ++a) {
