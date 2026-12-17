@@ -434,17 +434,78 @@ static int asset_is_declared(const char *data, size_t size, const char *wanted) 
     return j.p == e && found;
 }
 
+/* Resolve all required resource-role spans in one traversal of resources{}.
+   Unknown properties remain accepted for forward-compatible manifest extensions. */
+static int resource_field_spans(const char *data, size_t size,
+                                const char **begins, const char **ends) {
+    Json j;
+    int found[PORT_CHAR_RESOURCE_COUNT] = {0};
+    char key[256];
+    int i;
+
+    j.p = data;
+    j.end = data + size;
+    j.depth = 0;
+    ws(&j);
+    if (j.p >= j.end || *j.p++ != '{') return 0;
+    ws(&j);
+    while (j.p < j.end && *j.p != '}') {
+        const char *value_begin;
+        Json value;
+        int role = -1;
+
+        if (!string_value(&j, key, sizeof(key))) return 0;
+        for (i = 0; i < PORT_CHAR_RESOURCE_COUNT; i++) {
+            if (strcmp(key, sResourceKeys[i]) == 0) {
+                role = i;
+                break;
+            }
+        }
+        ws(&j);
+        if (j.p >= j.end || *j.p++ != ':') return 0;
+        ws(&j);
+        value_begin = j.p;
+        value = j;
+        if (!skip_value(&value)) return 0;
+        if (role >= 0) {
+            if (found[role]) return 0;
+            found[role] = 1;
+            begins[role] = value_begin;
+            ends[role] = value.p;
+        }
+        j = value;
+        ws(&j);
+        if (j.p < j.end && *j.p == ',') {
+            j.p++;
+            ws(&j);
+            if (j.p < j.end && *j.p == '}') return 0;
+        } else {
+            break;
+        }
+    }
+    if (j.p >= j.end || *j.p++ != '}') return 0;
+    ws(&j);
+    if (j.p != j.end) return 0;
+    for (i = 0; i < PORT_CHAR_RESOURCE_COUNT; i++) {
+        if (!found[i]) return 0;
+    }
+    return 1;
+}
+
 static int validate_resource_roles(const char *data, size_t size, const char *package_dir) {
     const char *rb, *re;
+    const char *begins[PORT_CHAR_RESOURCE_COUNT];
+    const char *ends[PORT_CHAR_RESOURCE_COUNT];
     int i;
-    if (!field_span(data, size, "resources", &rb, &re)) return 0;
+    if (!field_span(data, size, "resources", &rb, &re) ||
+        !resource_field_spans(rb, (size_t)(re - rb), begins, ends)) return 0;
     for (i = 0; i < PORT_CHAR_RESOURCE_COUNT; i++) {
-        const char *b, *e;
         char path[PORT_CHAR_PATH_MAX];
         long bytes;
         Json value;
-        if (!field_span(rb, (size_t)(re - rb), sResourceKeys[i], &b, &e)) return 0;
-        value.p = b; value.end = e; value.depth = 0;
+        value.p = begins[i];
+        value.end = ends[i];
+        value.depth = 0;
         if (!string_value(&value, path, sizeof(path)) || value.p != value.end ||
             !safe_relative_path(path) || !asset_is_declared(data, size, path) ||
             !validate_asset(package_dir, path, &bytes) ||
