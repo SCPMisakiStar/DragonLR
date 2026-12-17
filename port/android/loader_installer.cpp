@@ -46,12 +46,16 @@ void draw(SDL_Renderer *r, const std::vector<std::string> &lines) {
 bool install(const std::string &root, const std::string &requestedIso, const std::string &installName) {
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         fprintf(stderr, "bt3: SDL: %s\n", SDL_GetError());
+        SDL_Quit();
         return false;
     }
     SDL_Window *window = NULL;
     SDL_Renderer *renderer = NULL;
     if (!SDL_CreateWindowAndRenderer("Tenkaichi 3", 1280, 720, SDL_WINDOW_FULLSCREEN, &window, &renderer)) {
         fprintf(stderr, "bt3: window: %s\n", SDL_GetError());
+        if (renderer != NULL) SDL_DestroyRenderer(renderer);
+        if (window != NULL) SDL_DestroyWindow(window);
+        SDL_Quit();
         return false;
     }
     std::string status, error;
