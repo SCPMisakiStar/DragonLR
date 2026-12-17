@@ -2802,8 +2802,7 @@ public class LauncherActivity extends Activity {
             try {
                 final File copiedIso = IsoImportService.copy(
                         getContentResolver(), libraryDirectory, uri, originalName);
-                final String folder = installationManager().nextInstallFolder(libraryCatalog().readEntries());
-                runOnUiThread(() -> beginIsoExtraction(copiedIso, folder, originalName));
+                runOnUiThread(() -> beginIsoExtraction(copiedIso, originalName));
             } catch (Exception error) {
                 final String message = error.getMessage() != null ? error.getMessage() : "error de lectura";
                 runOnUiThread(() -> Toast.makeText(this,
@@ -2812,7 +2811,7 @@ public class LauncherActivity extends Activity {
         }, "DragonLR-ISO-Import").start();
     }
 
-    private void beginIsoExtraction(File iso, String folder, String originalName) {
+    private void beginIsoExtraction(File iso, String originalName) {
         if (isoExtracting || IsoExtractionService.isRunning()) {
             iso.delete();
             return;
@@ -2820,15 +2819,14 @@ public class LauncherActivity extends Activity {
         isoExtracting = true;
         showExtractionProgress();
         final File nativeRoot = storagePaths().internalFilesDirectory();
-        final File installDirectory = installationManager().internalInstallDirectory(folder);
 
         new Thread(() -> {
             final IsoExtractionService.Result result;
             try {
-                installationManager().deleteUnfinishedInstalls();
                 File installerLog = DiagnosticsManager.createInstallerLog(this);
                 DiagnosticsManager.record("Inicio de diagnóstico de instalación ISO: " + originalName);
-                result = IsoExtractionService.extract(nativeRoot, installDirectory, iso, folder,
+                result = IsoExtractionService.extractNext(installationManager(),
+                        libraryCatalog().readEntries(), nativeRoot, iso,
                         installerLog.getAbsolutePath(), percent ->
                                 runOnUiThread(() -> updateExtractionProgress(percent)));
             } catch (Throwable error) {
@@ -2856,7 +2854,7 @@ public class LauncherActivity extends Activity {
                             DiagnosticsManager.record("No se pudo eliminar la ISO temporal tras extraer: "
                                     + iso.getName());
                         }
-                        libraryCatalog().addInstalledEntry(originalName, folder);
+                        libraryCatalog().addInstalledEntry(originalName, result.installFolder);
                         Toast.makeText(this, "ISO extraída y añadida a la biblioteca.", Toast.LENGTH_LONG).show();
                         if (activePanel == 2) refreshLibraryPanel();
                     } catch (Exception error) {
