@@ -593,7 +593,9 @@ public class LauncherActivity extends Activity {
                         String version = item.optString("version", "sin versión");
                         long runtimeId = item.optLong("runtime_id", 0L);
                         int baseId = item.optInt("base_character_id", -1);
-                        int assetCount = item.optInt("assets_count", 0);
+                        int declaredAssetCount = item.optInt("assets_count", 0);
+                        JSONArray assets = item.optJSONArray("assets");
+                        if (assets == null) assets = new JSONArray();
 
                         LinearLayout card = new LinearLayout(this);
                         card.setOrientation(LinearLayout.VERTICAL);
@@ -617,7 +619,8 @@ public class LauncherActivity extends Activity {
                                 + "\nVersión: " + version
                                 + "\nID runtime: " + runtimeLabel
                                 + "\nPersonaje base: " + baseLabel
-                                + "\nRecursos declarados: " + assetCount,
+                                + "\nRecursos declarados: " + declaredAssetCount
+                                + "\nRecursos revalidados: " + assets.length(),
                                 11, Color.LTGRAY);
                         details.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
                         details.setLetterSpacing(0.01f);
@@ -626,6 +629,53 @@ public class LauncherActivity extends Activity {
                                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
                         detailParams.topMargin = dp(5);
                         card.addView(details, detailParams);
+
+                        LinearLayout assetList = new LinearLayout(this);
+                        assetList.setOrientation(LinearLayout.VERTICAL);
+                        assetList.setVisibility(View.GONE);
+                        LinearLayout.LayoutParams assetListParams = new LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                        assetListParams.topMargin = dp(5);
+                        card.addView(assetList, assetListParams);
+
+                        for (int a = 0; a < assets.length(); a++) {
+                            JSONObject asset = assets.optJSONObject(a);
+                            if (asset == null) continue;
+                            String relativePath = asset.optString("path", "");
+                            long sizeBytes = asset.optLong("size_bytes", -1L);
+                            if (relativePath.isEmpty() || sizeBytes < 0L) continue;
+                            TextView assetText = createPanelText(
+                                    relativePath + "\n" + sizeBytes + " bytes · ruta y tamaño revalidados",
+                                    10, Color.LTGRAY);
+                            assetText.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+                            assetText.setGravity(Gravity.TOP);
+                            assetText.setPadding(dp(8), dp(5), dp(8), dp(5));
+                            assetList.addView(assetText, new LinearLayout.LayoutParams(
+                                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+                        }
+
+                        TextView assetToggle = createPanelText(
+                                "VER RECURSOS (" + assetList.getChildCount() + ")  ▾",
+                                11, HIGHLIGHT_COLOR);
+                        assetToggle.setGravity(Gravity.CENTER);
+                        assetToggle.setPadding(dp(8), dp(8), dp(8), dp(8));
+                        assetToggle.setFocusable(true);
+                        assetToggle.setClickable(true);
+                        LinearLayout.LayoutParams toggleParams = new LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.MATCH_PARENT, dp(38));
+                        toggleParams.topMargin = dp(5);
+                        card.addView(assetToggle, toggleParams);
+                        assetToggle.setOnClickListener(v -> {
+                            boolean expanded = assetList.getVisibility() != View.VISIBLE;
+                            assetList.setVisibility(expanded ? View.VISIBLE : View.GONE);
+                            assetToggle.setText(expanded
+                                    ? "OCULTAR RECURSOS  ▴"
+                                    : "VER RECURSOS (" + assetList.getChildCount() + ")  ▾");
+                        });
+
+                        if (assets.length() != declaredAssetCount) {
+                            addSettingNote(card, "Aviso: no todos los recursos declarados pudieron revalidarse. Actualiza el catálogo y revisa el paquete.");
+                        }
                     }
                 } catch (org.json.JSONException error) {
                     status.setText("El catálogo recibido no tiene un formato válido.");
