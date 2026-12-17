@@ -28,7 +28,7 @@ final class IsoExtractionService {
             String root, String iso, String installName, String diagnosticPath);
     private static native String nativePollExtraction();
     private static native boolean nativeExtractionRunning();
-    private static native void nativeJoinExtraction();
+    private static native boolean nativeJoinExtraction();
 
     private static volatile boolean requestActive;
 
@@ -64,8 +64,7 @@ final class IsoExtractionService {
     private static Result extract(File nativeRoot, File installDirectory, File iso, String folder,
             String diagnosticPath, ProgressListener listener) {
         if (!nativeStartExtraction(nativeRoot.getAbsolutePath(), iso.getAbsolutePath(), folder, diagnosticPath)) {
-            deleteRecursively(installDirectory);
-            iso.delete();
+            // A failed start does not transfer ownership of the imported ISO or prove the install directory is safe to remove.
             return new Result(false, "No se pudo iniciar el proceso nativo de extracción.", folder);
         }
 
@@ -106,7 +105,10 @@ final class IsoExtractionService {
             if (line.startsWith("@done")) success = true;
             else if (line.startsWith("@stopped ")) failure = line.substring(9).replace("\\n", " ");
         }
-        nativeJoinExtraction();
+        if (!nativeJoinExtraction()) {
+            // The worker's termination could not be confirmed; preserve its files and source ISO.
+            return new Result(false, "No se pudo confirmar la finalización del proceso nativo.", folder);
+        }
 
         if (!success) {
             // Keep potentially large recursive cleanup off the UI thread.
