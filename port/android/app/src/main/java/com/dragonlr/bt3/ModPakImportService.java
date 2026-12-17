@@ -15,8 +15,7 @@ final class ModPakImportService {
 
     static void importCharacter(ContentResolver resolver, Uri uri, String archiveName, File destination) throws Exception {
         synchronized (ModFileStore.class) {
-        File staging = new File(destination, ".pak-import-" + System.nanoTime());
-        if (!staging.mkdirs()) throw new java.io.IOException("No se pudo crear el área temporal del paquete.");
+        File staging = ModFileStore.createUniqueDirectory(destination, ".pak-import-");
         try {
             int entries = 0;
             long totalBytes = 0L;
