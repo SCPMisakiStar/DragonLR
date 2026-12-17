@@ -294,7 +294,7 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_com_dragonlr_bt3_LauncherActivity_n
     return result;
 }
 
-extern "C" JNIEXPORT void JNICALL Java_com_dragonlr_bt3_LauncherActivity_nativeStartExtraction(
+extern "C" JNIEXPORT void JNICALL Java_com_dragonlr_bt3_IsoExtractionService_nativeStartExtraction(
         JNIEnv *env, jclass, jstring root, jstring iso, jstring installName, jstring diagnosticPath) {
     if (root == NULL || iso == NULL || installName == NULL || diagnosticPath == NULL) return;
     const char *r = env->GetStringUTFChars(root, NULL);
@@ -313,18 +313,18 @@ extern "C" JNIEXPORT void JNICALL Java_com_dragonlr_bt3_LauncherActivity_nativeS
     if (d != NULL) env->ReleaseStringUTFChars(diagnosticPath, d);
 }
 
-extern "C" JNIEXPORT jstring JNICALL Java_com_dragonlr_bt3_LauncherActivity_nativePollExtraction(
+extern "C" JNIEXPORT jstring JNICALL Java_com_dragonlr_bt3_IsoExtractionService_nativePollExtraction(
         JNIEnv *env, jclass) {
     std::string line;
     return Native_Poll(line) ? env->NewStringUTF(line.c_str()) : NULL;
 }
 
-extern "C" JNIEXPORT jboolean JNICALL Java_com_dragonlr_bt3_LauncherActivity_nativeExtractionRunning(
+extern "C" JNIEXPORT jboolean JNICALL Java_com_dragonlr_bt3_IsoExtractionService_nativeExtractionRunning(
         JNIEnv *, jclass) {
     return Native_Running() ? JNI_TRUE : JNI_FALSE;
 }
 
-extern "C" JNIEXPORT void JNICALL Java_com_dragonlr_bt3_LauncherActivity_nativeJoinExtraction(
+extern "C" JNIEXPORT void JNICALL Java_com_dragonlr_bt3_IsoExtractionService_nativeJoinExtraction(
         JNIEnv *, jclass) {
     Native_Join();
 }

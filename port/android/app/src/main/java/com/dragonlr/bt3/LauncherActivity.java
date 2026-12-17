@@ -67,10 +67,6 @@ public class LauncherActivity extends Activity {
     }
 
     private static native byte[] nativeGetCharacterCatalog(String charactersDirectory);
-    private static native void nativeStartExtraction(String root, String iso, String installName, String diagnosticPath);
-    private static native String nativePollExtraction();
-    private static native boolean nativeExtractionRunning();
-    private static native void nativeJoinExtraction();
 
     private static final int NORMAL_COLOR = Color.WHITE;
     private static final int HIGHLIGHT_COLOR = Color.rgb(255, 207, 80);
@@ -3308,7 +3304,7 @@ public class LauncherActivity extends Activity {
     }
 
     private void beginIsoExtraction(File iso, String folder, String originalName) {
-        if (isoExtracting || nativeExtractionRunning()) {
+        if (isoExtracting || IsoExtractionService.isRunning()) {
             iso.delete();
             return;
         }
@@ -3317,12 +3313,14 @@ public class LauncherActivity extends Activity {
         final File base = getFilesDir();
 
         new Thread(() -> {
+            final IsoExtractionService.Result result;
             try {
                 deleteUnfinishedInstalls();
                 File installerLog = DiagnosticsManager.createInstallerLog(this);
                 DiagnosticsManager.record("Inicio de diagnóstico de instalación ISO: " + originalName);
-                nativeStartExtraction(base.getAbsolutePath(), iso.getAbsolutePath(), folder,
-                        installerLog.getAbsolutePath());
+                result = IsoExtractionService.extract(base, iso, folder,
+                        installerLog.getAbsolutePath(), percent ->
+                                runOnUiThread(() -> updateExtractionProgress(percent)));
             } catch (Throwable error) {
                 iso.delete();
                 runOnUiThread(() -> {
@@ -3333,49 +3331,14 @@ public class LauncherActivity extends Activity {
                 });
                 return;
             }
-            boolean success = false;
-            String failure = "";
-            while (nativeExtractionRunning()) {
-                String line;
-                while ((line = nativePollExtraction()) != null) {
-                    if (line.startsWith("@note ")) {
-                        int percentAt = line.indexOf('%');
-                        if (percentAt > 0) {
-                            int start = percentAt - 1;
-                            while (start >= 0 && Character.isDigit(line.charAt(start))) start--;
-                            try {
-                                int percent = Integer.parseInt(line.substring(start + 1, percentAt));
-                                final int value = Math.max(0, Math.min(100, percent));
-                                runOnUiThread(() -> updateExtractionProgress(value));
-                            } catch (NumberFormatException ignored) { }
-                        }
-                    } else if (line.startsWith("@done")) {
-                        success = true;
-                    } else if (line.startsWith("@stopped ")) {
-                        failure = line.substring(9).replace("\\n", " ");
-                    }
-                }
-                try { Thread.sleep(60); }
-                catch (InterruptedException ignored) { Thread.currentThread().interrupt(); break; }
-            }
-            String line;
-            while ((line = nativePollExtraction()) != null) {
-                if (line.startsWith("@done")) success = true;
-                else if (line.startsWith("@stopped ")) failure = line.substring(9).replace("\\n", " ");
-            }
-            nativeJoinExtraction();
-            final boolean extracted = success;
-            final String errorText = failure;
-            if (!extracted) {
-                // (here, not on the UI thread: there can be tens of thousands of files)
-                deleteRecursively(new File(new File(base, "gamedata"), folder));
-                iso.delete();
-            }
+
             runOnUiThread(() -> {
-                DiagnosticsManager.record(extracted ? "Extracción ISO completada." : "Extracción ISO detenida: " + errorText);
+                DiagnosticsManager.record(result.success
+                        ? "Extracción ISO completada."
+                        : "Extracción ISO detenida: " + result.error);
                 isoExtracting = false;
                 hideExtractionProgress();
-                if (extracted) {
+                if (result.success) {
                     try {
                         JSONArray entries = readLibrary();
                         JSONObject entry = new JSONObject();
@@ -3396,7 +3359,8 @@ public class LauncherActivity extends Activity {
                     }
                 } else {
                     Toast.makeText(this, "No se pudo extraer la ISO: "
-                            + (errorText.isEmpty() ? "error desconocido" : errorText), Toast.LENGTH_LONG).show();
+                            + (result.error.isEmpty() ? "error desconocido" : result.error),
+                            Toast.LENGTH_LONG).show();
                 }
             });
         }, "DragonLR-ISO-Extract").start();
