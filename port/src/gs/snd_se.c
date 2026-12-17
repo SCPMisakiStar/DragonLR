@@ -666,9 +666,16 @@ int func_002967C0(int block, int cmd, int core, int mode, void *iopAddr, uint32_
 /* sceSifCallRpc to SOUNDS.IRX (the only server the game calls this way): one command, answered at once. */
 int sceSifCallRpc(void *client, int fno, int mode, void *send, int sendSize, void *recv, int recvSize, void *cb, void *arg) {
     const int32_t *w = send;
+    VoiceBankPrepared prepared = {0};
     int ready = stream_ready(), i;
 
-    (void)client; (void)mode; (void)sendSize; (void)cb; (void)arg;
+    (void)client; (void)mode; (void)cb; (void)arg;
+    if (fno == 0x3 && send != NULL && sendSize >= 0x18 && w[4] > 0 && w[5] > 0) {
+        int slot = slot_of(w[0]);
+        if (slot >= 0) {
+            voice_own_bank_prepare(slot, (const uint8_t *)Port_Ptr((uint32_t)w[2]), (uint32_t)w[4], &prepared);
+        }
+    }
     if (recv != NULL && recvSize >= 4) {
         memset(recv, 0, 4); /* the result word */
     }
@@ -689,7 +696,7 @@ int sceSifCallRpc(void *client, int fno, int mode, void *send, int sendSize, voi
             sBanks[slot].sqSize = (uint32_t)w[5];
             sBanks[slot].paused = 0;
             if (sBanks[slot].volume == 0.0f) { sBanks[slot].volume = 1.0f; }
-            voice_own_bank(slot);
+            voice_own_bank_commit(slot, &prepared);
         }
         break;
     }
@@ -740,5 +747,6 @@ int sceSifCallRpc(void *client, int fno, int mode, void *send, int sendSize, voi
     default: break; /* TICK, FIGHTERS and the commands the game never sends */
     }
     if (sStream != NULL) { SDL_UnlockAudioStream(sStream); }
+    free(prepared.allocation);
     return 0;
 }
