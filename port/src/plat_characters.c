@@ -492,23 +492,66 @@ static int resource_field_spans(const char *data, size_t size,
     return 1;
 }
 
+/* Match all required resource paths while traversing assets[] only once.
+   The complete array is parsed even after every match has been found. */
+static int resource_assets_declared(const char *data, size_t size,
+                                    char paths[PORT_CHAR_RESOURCE_COUNT][PORT_CHAR_PATH_MAX]) {
+    const char *b, *e;
+    int found[PORT_CHAR_RESOURCE_COUNT] = {0};
+    int i;
+    Json j;
+
+    if (!field_span(data, size, "assets", &b, &e)) return 0;
+    j.p = b;
+    j.end = e;
+    j.depth = 0;
+    ws(&j);
+    if (j.p >= j.end || *j.p++ != '[') return 0;
+    ws(&j);
+    while (j.p < j.end && *j.p != ']') {
+        char asset[PORT_CHAR_PATH_MAX];
+        if (!string_value(&j, asset, sizeof(asset))) return 0;
+        for (i = 0; i < PORT_CHAR_RESOURCE_COUNT; i++) {
+            if (strcmp(asset, paths[i]) == 0) found[i] = 1;
+        }
+        ws(&j);
+        if (j.p < j.end && *j.p == ',') {
+            j.p++;
+            ws(&j);
+            if (j.p < j.end && *j.p == ']') return 0;
+        } else {
+            break;
+        }
+    }
+    if (j.p >= j.end || *j.p++ != ']') return 0;
+    ws(&j);
+    if (j.p != e) return 0;
+    for (i = 0; i < PORT_CHAR_RESOURCE_COUNT; i++) {
+        if (!found[i]) return 0;
+    }
+    return 1;
+}
+
 static int validate_resource_roles(const char *data, size_t size, const char *package_dir) {
     const char *rb, *re;
     const char *begins[PORT_CHAR_RESOURCE_COUNT];
     const char *ends[PORT_CHAR_RESOURCE_COUNT];
+    char paths[PORT_CHAR_RESOURCE_COUNT][PORT_CHAR_PATH_MAX];
     int i;
     if (!field_span(data, size, "resources", &rb, &re) ||
         !resource_field_spans(rb, (size_t)(re - rb), begins, ends)) return 0;
     for (i = 0; i < PORT_CHAR_RESOURCE_COUNT; i++) {
-        char path[PORT_CHAR_PATH_MAX];
-        long bytes;
         Json value;
         value.p = begins[i];
         value.end = ends[i];
         value.depth = 0;
-        if (!string_value(&value, path, sizeof(path)) || value.p != value.end ||
-            !safe_relative_path(path) || !asset_is_declared(data, size, path) ||
-            !validate_asset(package_dir, path, &bytes) ||
+        if (!string_value(&value, paths[i], sizeof(paths[i])) || value.p != value.end ||
+            !safe_relative_path(paths[i])) return 0;
+    }
+    if (!resource_assets_declared(data, size, paths)) return 0;
+    for (i = 0; i < PORT_CHAR_RESOURCE_COUNT; i++) {
+        long bytes;
+        if (!validate_asset(package_dir, paths[i], &bytes) ||
             !resource_fits_buffer((PortCharacterResource)i, bytes)) return 0;
     }
     return 1;
