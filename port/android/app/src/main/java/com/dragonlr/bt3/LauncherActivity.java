@@ -96,6 +96,7 @@ public class LauncherActivity extends Activity {
     private String pendingLogText = "";
     private GameLibraryStore libraryStore;
     private InstallationManager installationManager;
+    private GameLibraryCatalog libraryCatalog;
     private static final String EXTRA_INSTALL_FOLDER = "dragonlr.iso.install";
 
     private void applyImmersiveMode() {
@@ -1988,7 +1989,7 @@ public class LauncherActivity extends Activity {
             sectionParams.topMargin = dp(18);
             content.addView(section, sectionParams);
 
-            JSONArray entries = readLibrary();
+            JSONArray entries = libraryCatalog().readEntries();
             if (entries.length() == 0) {
                 TextView empty = createPanelText("Todavía no hay ISO en la biblioteca.", 12, Color.LTGRAY);
                 empty.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
@@ -3061,8 +3062,9 @@ public class LauncherActivity extends Activity {
         return installationManager;
     }
 
-    private JSONArray readLibrary() {
-        return libraryStore().readEntries();
+    private GameLibraryCatalog libraryCatalog() {
+        if (libraryCatalog == null) libraryCatalog = new GameLibraryCatalog(libraryStore());
+        return libraryCatalog;
     }
 
     private void refreshLibraryPanel() {
@@ -3081,7 +3083,7 @@ public class LauncherActivity extends Activity {
         File external = getExternalFilesDir(null);
         if (external == null) return;
         File libraryDir = new File(external, "library");
-        JSONArray entries = readLibrary();
+        JSONArray entries = libraryCatalog().readEntries();
         boolean changed = false;
         for (int i = 0; i < entries.length(); i++) {
             JSONObject entry = entries.optJSONObject(i);
@@ -3147,15 +3149,8 @@ public class LauncherActivity extends Activity {
                             return;
                         }
 
-                        JSONArray entries = readLibrary();
-                        JSONArray remaining = new JSONArray();
-                        for (int i = 0; i < entries.length(); i++) {
-                            JSONObject entry = entries.optJSONObject(i);
-                            if (entry == null || !folder.equals(entry.optString("folder", ""))) {
-                                if (entry != null) remaining.put(entry);
-                            }
-                        }
-                        libraryStore().removeFolder(remaining, folder);
+                        libraryStore().removeFolder(
+                                libraryCatalog().withoutFolder(folder), folder);
                         Toast.makeText(this, "ISO eliminada de la biblioteca.", Toast.LENGTH_SHORT).show();
                         refreshLibraryPanel();
                     } catch (Exception error) {
@@ -3176,13 +3171,7 @@ public class LauncherActivity extends Activity {
     }
 
     private JSONObject selectedLibraryEntry() {
-        String selected = libraryStore().selectedFolder();
-        JSONArray entries = readLibrary();
-        for (int i = 0; i < entries.length(); i++) {
-            JSONObject entry = entries.optJSONObject(i);
-            if (entry != null && selected.equals(entry.optString("folder", ""))) return entry;
-        }
-        return null;
+        return libraryCatalog().selectedEntry();
     }
 
     private void launchSelectedGame() {
@@ -3241,7 +3230,7 @@ public class LauncherActivity extends Activity {
             try {
                 final File copiedIso = IsoImportService.copy(
                         getContentResolver(), getExternalFilesDir(null), uri, originalName);
-                final String folder = installationManager().nextInstallFolder(readLibrary());
+                final String folder = installationManager().nextInstallFolder(libraryCatalog().readEntries());
                 runOnUiThread(() -> beginIsoExtraction(copiedIso, folder, originalName));
             } catch (Exception error) {
                 final String message = error.getMessage() != null ? error.getMessage() : "error de lectura";
@@ -3288,17 +3277,13 @@ public class LauncherActivity extends Activity {
                 hideExtractionProgress();
                 if (result.success) {
                     try {
-                        JSONArray entries = readLibrary();
-                        JSONObject entry = new JSONObject();
-                        entry.put("name", originalName);
-                        entry.put("folder", folder);
-                        entries.put(entry);
+
                         // The extracted game data is the installed copy; keep no second ISO-sized copy.
                         if (iso.isFile() && !iso.delete()) {
                             DiagnosticsManager.record("No se pudo eliminar la ISO temporal tras extraer: "
                                     + iso.getName());
                         }
-                        libraryStore().saveEntriesAndSelect(entries, folder);
+                        libraryCatalog().addInstalledEntry(originalName, folder);
                         Toast.makeText(this, "ISO extraída y añadida a la biblioteca.", Toast.LENGTH_LONG).show();
                         if (activePanel == 2) refreshLibraryPanel();
                     } catch (Exception error) {
