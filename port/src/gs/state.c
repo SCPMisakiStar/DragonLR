@@ -457,7 +457,9 @@ static void on_write_fault(int sig, siginfo_t *si, void *uc) {
         if (a >= b && a < b + (uintptr_t)sTrack[t].pages * PG) {
             uint32_t page = (uint32_t)((a - b) / PG);
             dirty_note(sTrack[t].first + page);
-            mprotect((void *)(b + (uintptr_t)page * PG), PG, PROT_READ | PROT_WRITE);
+            if (mprotect((void *)(b + (uintptr_t)page * PG), PG, PROT_READ | PROT_WRITE) != 0) {
+                _exit(2); /* the page must be writable before the faulting instruction is retried */
+            }
             return;
         }
     }
@@ -575,13 +577,24 @@ static void track_start(void) {
         sa.sa_sigaction = on_write_fault;
         sa.sa_flags = SA_SIGINFO | SA_NODEFER;
         sigemptyset(&sa.sa_mask);
-        sigaction(SIGSEGV, &sa, &sOldSegv);
+        if (sigaction(SIGSEGV, &sa, &sOldSegv) != 0) {
+            fprintf(stderr, "bt3: state: cannot install page tracking handler\\n");
+            exit(2);
+        }
 #ifdef __APPLE__
-        sigaction(SIGBUS, &sa, &sOldBus);
+        if (sigaction(SIGBUS, &sa, &sOldBus) != 0) {
+            fprintf(stderr, "bt3: state: cannot install page tracking handler\\n");
+            exit(2);
+        }
 #endif
-        mprotect(sTrack[0].base, (size_t)sTrack[0].pages * PG, PROT_READ);
-        if (sTracks > 1 && sArenaPages != 0) {
-            mprotect(sTrack[1].base, (size_t)sArenaPages * PG, PROT_READ);
+        if (mprotect(sTrack[0].base, (size_t)sTrack[0].pages * PG, PROT_READ) != 0) {
+            fprintf(stderr, "bt3: state: cannot protect pages for rollback\\n");
+            exit(2);
+        }
+        if (sTracks > 1 && sArenaPages != 0 &&
+            mprotect(sTrack[1].base, (size_t)sArenaPages * PG, PROT_READ) != 0) {
+            fprintf(stderr, "bt3: state: cannot protect pages for rollback\\n");
+            exit(2);
         }
     }
 #else
@@ -653,7 +666,10 @@ static void dirty_rearm(void) {
         int second = sDirty[i] >= sTrack[1].first && sTracks > 1;
         for (j = i + 1; j < n && sDirty[j] == sDirty[j - 1] + 1 && (sDirty[j] >= sTrack[1].first && sTracks > 1) == second; j++) {
         }
-        mprotect(m, (size_t)(j - i) * PG, PROT_READ);
+        if (mprotect(m, (size_t)(j - i) * PG, PROT_READ) != 0) {
+            fprintf(stderr, "bt3: state: cannot rearm pages for rollback\\n");
+            exit(2);
+        }
     }
 #endif
     for (i = 0; i < n; i++) {
