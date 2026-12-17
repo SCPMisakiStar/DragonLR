@@ -1,5 +1,7 @@
 #include "gs_input_devices.h"
 
+#include <pthread.h>
+
 typedef struct PortOpenDevice {
     SDL_JoystickID id;
     SDL_Gamepad *pad;
@@ -10,6 +12,28 @@ static PortOpenDevice sOpen[PORT_DEVICES_CAPACITY];
    Empty slots remain empty when another controller disconnects. */
 static SDL_JoystickID sIds[PORT_DEVICES_CAPACITY];
 static int sInitialized;
+static pthread_mutex_t sDeviceLock = PTHREAD_MUTEX_INITIALIZER;
+static int sRefreshPending = 1;
+
+void PortDevices_Lock(void) {
+    pthread_mutex_lock(&sDeviceLock);
+}
+
+void PortDevices_Unlock(void) {
+    pthread_mutex_unlock(&sDeviceLock);
+}
+
+static bool SDLCALL device_event_watch(void *userdata, SDL_Event *event) {
+    (void)userdata;
+    if (event->type == SDL_EVENT_GAMEPAD_ADDED || event->type == SDL_EVENT_GAMEPAD_REMOVED) {
+        __atomic_store_n(&sRefreshPending, 1, __ATOMIC_RELEASE);
+    }
+    return true;
+}
+
+int PortDevices_RefreshPending(void) {
+    return __atomic_load_n(&sRefreshPending, __ATOMIC_ACQUIRE) != 0;
+}
 
 static int id_in_list(SDL_JoystickID id, const SDL_JoystickID *ids, int count) {
     int i;
@@ -35,12 +59,15 @@ void PortDevices_Init(void) {
     if (sInitialized) {
         return;
     }
-    SDL_InitSubSystem(SDL_INIT_GAMEPAD);
-    sInitialized = 1;
+    if (SDL_InitSubSystem(SDL_INIT_GAMEPAD)) {
+        SDL_AddEventWatch(device_event_watch, NULL);
+        __atomic_store_n(&sRefreshPending, 1, __ATOMIC_RELEASE);
+        sInitialized = 1;
+    }
 }
 
 int PortDevices_Initialized(void) {
-    return sInitialized;
+    return __atomic_load_n(&sInitialized, __ATOMIC_ACQUIRE);
 }
 
 void PortDevices_Refresh(int virtualOnly) {
@@ -51,6 +78,7 @@ void PortDevices_Refresh(int virtualOnly) {
     if (!sInitialized) {
         PortDevices_Init();
     }
+    __atomic_exchange_n(&sRefreshPending, 0, __ATOMIC_ACQ_REL);
     listed = SDL_GetGamepads(&n);
     for (i = 0; listed != NULL && i < n && count < PORT_DEVICES_CAPACITY; i++) {
         if (virtualOnly && !SDL_IsJoystickVirtual(listed[i])) {
