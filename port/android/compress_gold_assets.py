@@ -20,6 +20,12 @@ def main() -> int:
         before = source.stat().st_size
         total_before += before
 
+        # Never replace or delete an independently supplied WebP asset.
+        if target.exists():
+            total_after += before
+            print(f"{source.name}: kept PNG (matching WebP asset already exists)")
+            continue
+
         with Image.open(source) as image:
             image.save(
                 target,
