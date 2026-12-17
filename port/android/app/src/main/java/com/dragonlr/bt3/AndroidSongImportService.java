@@ -168,6 +168,7 @@ final class AndroidSongImportService {
                     try {
                         if (wav != null) wav.close();
                     } catch (IOException ignored) {
+                        success = false;
                     } finally {
                         if (!success) output.delete();
                     }
