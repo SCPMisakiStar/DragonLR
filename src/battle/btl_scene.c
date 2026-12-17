@@ -147,6 +147,9 @@ void BtlScene_Init(s32 layerMask) {
 
 /* Resets every task, destroys the tree and frees everything BtlScene_Init created. */
 void BtlScene_Term(void) {
+    if (gBtlScene == NULL) {
+        return;
+    }
     BtlScene_Reset(0);
     BtlTaskList_Destroy(gBtlScene->root);
     EftHit_Term();
