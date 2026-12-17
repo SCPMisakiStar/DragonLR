@@ -91,12 +91,12 @@ return {
         h.hide_game("gauges", "timer", "combo", "prompt", "skill_panel")
 
         -- Health fills aligned to the visible green tracks in the supplied composition.
-        draw_health(h, W*0.045, H*0.022, W*0.74, H*0.012, p2)
-        draw_health(h, W*0.045, H*0.795, W*0.62, H*0.012, p1)
+        draw_health(h, W*0.255, H*0.022, W*0.665, H*0.012, p2)
+        draw_health(h, W*0.080, H*0.905, W*0.775, H*0.012, p1)
 
         -- Portrait centers match the two circular positions in the reference HUD.
-        draw_portrait(h, 2, p2, W*0.855, H*0.105, 18*S, true)
-        draw_portrait(h, 1, p1, W*0.125, H*0.785, 19*S, false)
+        draw_portrait(h, 2, p2, W*0.855, H*0.070, 18*S, true)
+        draw_portrait(h, 1, p1, W*0.125, H*0.775, 19*S, false)
 
         -- Native move slots: 3/4 Blast 2, 1/2 Blast 1, 1/2 skill, 5 ultimate.
         local moves = p1.moves or {}
@@ -114,8 +114,8 @@ return {
             "10",
         }
         -- Center each cost on its own card, not on the old, mismatched coordinates.
-        local card_centers = {W*0.36, W*0.50, W*0.62, W*0.79}
-        local cost_y = H*0.585
+        local card_centers = {W*0.405, W*0.555, W*0.690, W*0.855}
+        local cost_y = H*0.705
         for i=1,4 do
             h.text(card_centers[i], cost_y, costs[i], white, 8*S, "center",
                 {outline=black, outline_size=1.5*S, baseline=true})
@@ -123,11 +123,6 @@ return {
 
         draw_skill_gauge(h, p1, W*0.285, H*0.615, 17*S, S)
 
-        local shown = blast2 or blast1
-        if shown and shown.name and shown.name ~= "" then
-            h.text(W/2, H*0.575, shown.name, white, 7*S, "center",
-                {outline=black, outline_size=1.2*S, fit=W*0.72})
-        end
         h.text(W*0.86, H*0.012, tostring(floor(max(0,p2.hp or 0)+0.5)),
             white, 9*S, "right", {outline=black, outline_size=1.5*S, baseline=true})
     end
