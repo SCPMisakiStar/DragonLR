@@ -1822,6 +1822,11 @@ static void pack_arrived(Tex *c) {
         c->pack = -1;
         return;
     }
+    if (got > 0 && !sBackend->texFormatSupported(pack.format & 3)) {
+        TexPack_Release(c->pack);
+        c->pack = -1; /* this backend cannot sample the pack format; keep the original GS texture */
+        return;
+    }
     if (got == 0 || oldHead - oldTail == 256 || sBackend->texSlotsLeft() < pack.levels || !pack_budget_take(&pack)) {
         if (got > 0) { TexPack_Release(c->pack); }
         return; /* (not yet: asked again at the next frame's first use) */
