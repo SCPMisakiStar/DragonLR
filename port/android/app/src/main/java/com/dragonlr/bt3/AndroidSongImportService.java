@@ -35,7 +35,8 @@ final class AndroidSongImportService {
     private static boolean isSupportedSong(String name) {
         String lower = name.toLowerCase(java.util.Locale.ROOT);
         return lower.endsWith(".mp3") || lower.endsWith(".wav")
-                || lower.endsWith(".flac") || lower.endsWith(".adx");
+                || lower.endsWith(".flac") || lower.endsWith(".adx")
+                || lower.endsWith(".m4a");
     }
 
     static void importSong(ContentResolver resolver, File cacheDirectory, Uri uri,
