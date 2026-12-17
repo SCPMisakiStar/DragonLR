@@ -254,12 +254,15 @@ local function startDirectionalCombo(direction)
     updateL2()
 end
 
-local function startGrab()
+local function startDragonDash()
+    -- Dragon Dash: the original game's L2 + Triangle chord.
+    -- Keep both inputs held for the same short pulse used by other gesture combos.
     comboFrames = 9
     clearMovement()
-    bt3.input.set("cross", true)
-    bt3.input.set("circle", true)
-    comboUsesL2 = false
+    bt3.input.set("cross", false)
+    bt3.input.set("circle", false)
+    bt3.input.set("triangle", true)
+    comboUsesL2 = true
     updateL2()
 end
 
@@ -393,7 +396,7 @@ bt3.touch.create({
         end
     end,
     on_double_tap = function()
-        startGrab()
+        startDragonDash()
     end,
 })
 
@@ -423,6 +426,7 @@ return {
             lastSwipeDir, lastSwipeFrame = nil, -1000
             bt3.input.set("cross", false)
             bt3.input.set("circle", false)
+            bt3.input.set("triangle", false)
             clearMovement()
             updateL2()
         end
@@ -431,6 +435,7 @@ return {
             if comboFrames == 0 then
                 bt3.input.set("cross", false)
                 bt3.input.set("circle", false)
+                bt3.input.set("triangle", false)
                 bt3.input.axis("left_y", 0)
                 comboUsesL2 = false
                 updateL2()
