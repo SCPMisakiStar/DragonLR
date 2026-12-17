@@ -5,6 +5,7 @@
 #include <condition_variable>
 #include <dlfcn.h>
 #include <mutex>
+#include <thread>
 
 namespace {
 
@@ -20,12 +21,18 @@ std::atomic<DeviceMemoryUpdateFunction> sDeviceMemoryUpdate(nullptr);
 std::atomic<UiOpenFunction> sUiOpen(nullptr);
 std::atomic<CacheTrimFunction> sCacheTrim(nullptr);
 
-// A callback may arrive on Android's main thread while the game library is
-// returning. Keep every borrowed function pointer alive until its call ends.
+// Keep borrowed library entry points alive until every call has returned.
 std::mutex sApiCallMutex;
 std::condition_variable sApiCallDone;
 bool sApiCallsAccepted = false;
 unsigned sActiveApiCalls = 0;
+
+// Android can report memory pressure repeatedly. Keep at most one pending trim;
+// the worker performs the expensive renderer/GPU coordination off the UI thread.
+std::condition_variable sTrimWake;
+std::thread sTrimWorker;
+bool sTrimPending = false;
+bool sTrimStop = false;
 
 class ApiCallGuard {
 public:
@@ -53,6 +60,40 @@ public:
 private:
     bool mActive = false;
 };
+
+void trim_caches_now(void) {
+    uint64_t availableBytes = 0;
+    DeviceMemoryUpdateFunction updateMemory = sDeviceMemoryUpdate.load(std::memory_order_acquire);
+    if (updateMemory != nullptr && Android_DeviceMemoryAvailableQuery(&availableBytes)) {
+        updateMemory(availableBytes);
+    }
+
+    CacheTrimFunction trim = sCacheTrim.load(std::memory_order_acquire);
+    if (trim != nullptr) {
+        trim();
+    }
+}
+
+void trim_worker_main(void) {
+    std::unique_lock<std::mutex> lock(sApiCallMutex);
+    for (;;) {
+        sTrimWake.wait(lock, [] { return sTrimStop || sTrimPending; });
+        if (sTrimStop) {
+            return;
+        }
+
+        // Clearing the flag here coalesces any burst into at most one follow-up.
+        sTrimPending = false;
+        lock.unlock();
+        {
+            ApiCallGuard call;
+            if (call) {
+                trim_caches_now();
+            }
+        }
+        lock.lock();
+    }
+}
 
 } // namespace
 
@@ -85,6 +126,8 @@ bool Android_GameApiResolve(void *library) {
         sUiOpen.store(uiOpen, std::memory_order_release);
         sCacheTrim.store(cacheTrim, std::memory_order_release);
         sGameMain.store(run, std::memory_order_release);
+        sTrimPending = false;
+        sTrimStop = false;
         sApiCallsAccepted = true;
     }
     return true;
@@ -114,24 +157,57 @@ bool Android_GameApiSettingsOpen(void) {
 }
 
 void Android_GameApiTrimCaches(void) {
-    ApiCallGuard call;
-    if (!call) return;
+    bool runSynchronously = false;
+    {
+        std::lock_guard<std::mutex> lock(sApiCallMutex);
+        if (!sApiCallsAccepted || sTrimStop) {
+            return;
+        }
 
-    uint64_t availableBytes = 0;
-    DeviceMemoryUpdateFunction updateMemory = sDeviceMemoryUpdate.load(std::memory_order_acquire);
-    if (updateMemory != nullptr && Android_DeviceMemoryAvailableQuery(&availableBytes)) {
-        updateMemory(availableBytes);
+        if (!sTrimWorker.joinable()) {
+            // Thread creation can fail on memory-constrained devices. Preserve the
+            // old synchronous behavior as a safe fallback rather than dropping trim.
+            try {
+                sTrimWorker = std::thread(trim_worker_main);
+            } catch (...) {
+                runSynchronously = true;
+            }
+        }
+
+        if (runSynchronously) {
+            // The guard is acquired after releasing this mutex below.
+        } else {
+            sTrimPending = true;
+            sTrimWake.notify_one();
+        }
     }
 
-    CacheTrimFunction trim = sCacheTrim.load(std::memory_order_acquire);
-    if (trim != nullptr) {
-        trim();
+    if (runSynchronously) {
+        ApiCallGuard call;
+        if (call) {
+            trim_caches_now();
+        }
     }
 }
 
 void Android_GameApiReset(void) {
+    std::thread worker;
+    {
+        std::lock_guard<std::mutex> lock(sApiCallMutex);
+        sApiCallsAccepted = false;
+        sTrimStop = true;
+        sTrimPending = false;
+        if (sTrimWorker.joinable()) {
+            worker = std::move(sTrimWorker);
+        }
+    }
+
+    sTrimWake.notify_all();
+    if (worker.joinable()) {
+        worker.join();
+    }
+
     std::unique_lock<std::mutex> lock(sApiCallMutex);
-    sApiCallsAccepted = false;
     sApiCallDone.wait(lock, [] { return sActiveApiCalls == 0; });
 
     sGameMain.store(nullptr, std::memory_order_release);
