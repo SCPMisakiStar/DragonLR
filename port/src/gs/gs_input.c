@@ -819,6 +819,7 @@ void Port_PadVibrate(int socket, int small, int large) {
     if (Port_NetActive()) {
         extern int Port_NetSpectating(void);
         if (socket != Port_NetMe() || Port_NetSpectating()) { /* (a spectator's controller plays nobody) */
+            PortDevices_Unlock();
             return;
         }
         player = 0;
