@@ -134,7 +134,10 @@ bool install(const std::string &root, const std::string &requestedIso, const std
         draw(renderer, lines);
         SDL_Delay(30);
     }
-    Native_Join();
+    if (!Native_Join()) {
+        // Keep SDL alive if the installer worker could not be confirmed stopped.
+        return false;
+    }
     SDL_EnableScreenSaver();
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
