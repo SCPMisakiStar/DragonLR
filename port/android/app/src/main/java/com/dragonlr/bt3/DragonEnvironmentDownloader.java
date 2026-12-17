@@ -36,13 +36,13 @@ final class DragonEnvironmentDownloader {
 
     private DragonEnvironmentDownloader() { }
 
-    static boolean isInstalled(Context context) {
+    static synchronized boolean isInstalled(Context context) {
         File target = targetDirectory(context);
         return target != null && (new File(target, "mod.lua").isFile()
                 || new File(target, "mod.lua.disabled").isFile());
     }
 
-    static String installedVersion(Context context) {
+    static synchronized String installedVersion(Context context) {
         File target = targetDirectory(context);
         if (target == null) return "";
         File marker = new File(target, ".dragonlr-version");
@@ -91,7 +91,7 @@ final class DragonEnvironmentDownloader {
         return "main".equals(ref) ? "v" + version + " (actual)" : ref + "  ·  v" + version;
     }
 
-    static boolean uninstall(Context context) {
+    static synchronized boolean uninstall(Context context) {
         File target = targetDirectory(context);
         if (target == null || !target.exists()) return true;
         deleteRecursively(target);
@@ -102,7 +102,7 @@ final class DragonEnvironmentDownloader {
         downloadAndInstall(context, "main", listener);
     }
 
-    static void downloadAndInstall(Context context, String ref, Listener listener) {
+    static synchronized void downloadAndInstall(Context context, String ref, Listener listener) {
         File target = targetDirectory(context);
         if (target == null) {
             listener.onError("Android no pudo acceder al almacenamiento de la aplicación.");
