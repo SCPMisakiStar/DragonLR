@@ -18,6 +18,7 @@ void Job_Clear(void);
 void Job_Init(void);
 void Job_Destroy(void);
 s32 Job_Run(void);
+/* Returns 1 if stepped immediately, 0 if queued behind another job, or -1 if insertion failed. */
 s32 Job_Push(Job *job);
 s32 Job_GetCount(void);
 
