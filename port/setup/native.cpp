@@ -43,6 +43,7 @@ const char *kGame = "Tenkaichi3Decomp";
 #endif
 
 std::mutex sLock;
+std::mutex sThreadLock;
 std::vector<std::string> sLines;
 std::thread sThread;
 std::atomic<bool> sRunning(false), sCancel(false);
@@ -924,8 +925,14 @@ void Native_SetDiagnosticPath(const std::string &path) {
 
 bool Native_Start(const std::string &root, const std::string &iso, const std::string &eu, const std::string &installName) {
     try {
+        std::lock_guard<std::mutex> lifecycle(sThreadLock);
         if (sThread.joinable()) {
-            sThread.join();
+            try {
+                sThread.join();
+            } catch (...) {
+                // Do not change the running state when the previous worker could not be joined.
+                return false;
+            }
         }
         {
             std::lock_guard<std::mutex> lock(sLock);
@@ -933,11 +940,15 @@ bool Native_Start(const std::string &root, const std::string &iso, const std::st
         }
         sCancel = false;
         sRunning = true;
-        sThread = std::thread(work, root, iso, eu, installName);
+        try {
+            sThread = std::thread(work, root, iso, eu, installName);
+        } catch (...) {
+            sCancel = true;
+            sRunning = false;
+            return false;
+        }
         return true;
     } catch (...) {
-        sCancel = true;
-        sRunning = false;
         return false;
     }
 }
@@ -956,10 +967,20 @@ bool Native_Running() { return sRunning; }
 
 void Native_Cancel() { sCancel = true; }
 
-void Native_Join() {
-    sCancel = true;
-    if (sThread.joinable()) {
-        sThread.join();
+bool Native_Join() {
+    try {
+        std::lock_guard<std::mutex> lifecycle(sThreadLock);
+        sCancel = true;
+        if (sThread.joinable()) {
+            try {
+                sThread.join();
+            } catch (...) {
+                return false;
+            }
+        }
+        return true;
+    } catch (...) {
+        return false;
     }
 }
 
