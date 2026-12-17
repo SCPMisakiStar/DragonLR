@@ -1,6 +1,7 @@
 package com.dragonlr.bt3;
 
 import java.io.File;
+import org.json.JSONArray;
 
 /**
  * Owns the native ISO extraction lifecycle and its progress protocol.
@@ -14,10 +15,12 @@ final class IsoExtractionService {
     static final class Result {
         final boolean success;
         final String error;
+        final String installFolder;
 
-        Result(boolean success, String error) {
+        Result(boolean success, String error, String installFolder) {
             this.success = success;
             this.error = error;
+            this.installFolder = installFolder;
         }
     }
 
@@ -34,7 +37,19 @@ final class IsoExtractionService {
         return nativeExtractionRunning();
     }
 
-    static Result extract(File nativeRoot, File installDirectory, File iso, String folder,
+    static synchronized Result extractNext(InstallationManager installations, JSONArray entries,
+            File nativeRoot, File iso, String diagnosticPath, ProgressListener listener) {
+        if (nativeExtractionRunning()) {
+            throw new IllegalStateException("Ya hay una extracción ISO en ejecución.");
+        }
+        installations.deleteUnfinishedInstalls();
+        String folder = installations.nextInstallFolder(entries);
+        File installDirectory = installations.internalInstallDirectory(folder);
+        Result result = extract(nativeRoot, installDirectory, iso, folder, diagnosticPath, listener);
+        return new Result(result.success, result.error, folder);
+    }
+
+    private static Result extract(File nativeRoot, File installDirectory, File iso, String folder,
             String diagnosticPath, ProgressListener listener) {
         nativeStartExtraction(nativeRoot.getAbsolutePath(), iso.getAbsolutePath(), folder, diagnosticPath);
 
@@ -82,7 +97,7 @@ final class IsoExtractionService {
             deleteRecursively(installDirectory);
             iso.delete();
         }
-        return new Result(success, failure);
+        return new Result(success, failure, folder);
     }
 
     private static void deleteRecursively(File file) {
