@@ -728,6 +728,9 @@ void EftHitArena_Init(void) {
 
 /* Frees the arena buffer and header. */
 void EftHitArena_Term(void) {
+    if (gEftHitArena == NULL) {
+        return;
+    }
     if (gEftHitArena->base != NULL) {
         BtlPool_Free(BtlPool_GetCurrent(), gEftHitArena->base);
         gEftHitArena->base = NULL;
@@ -983,6 +986,9 @@ void EftCam_Init(void) {
 
 /* Frees the camera cut state. */
 void EftCam_Term(void) {
+    if (gEftCam == NULL) {
+        return;
+    }
     BtlPool_Free(BtlPool_GetCurrent(), gEftCam);
     gEftCam = NULL;
 }
