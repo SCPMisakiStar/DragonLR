@@ -131,7 +131,7 @@ static int lookup(const Bank *b, int id, uint32_t *start, uint32_t *rate) {
     }
     vag = timbre;
     if (setb != NULL && setbSize >= 0x24 && timbre <= setb[0x22]) {
-        recordSize = le16(setb + 0x20);
+        recordSize = setb[0x20];
         if (recordSize >= 2 && (uint64_t)0x24 + (uint64_t)timbre * recordSize <= setbSize - 2) {
             vag = le16(setb + 0x24 + timbre * recordSize);
         }
