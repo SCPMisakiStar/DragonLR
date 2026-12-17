@@ -57,6 +57,118 @@ All three functions are optional. Code outside them runs once, when the mod is l
 A fight frame is two blanks: the game's logic runs at 30 frames a second, `on_frame` and `on_hud` at 60.
 
 
+## Battle input
+
+A mod may replace native battle actions with physical controller inputs. Bindings are declarative: call
+`bt3.input.bind` while the mod loads, outside the hooks. They take effect only while that mod is enabled in
+F1 > Mods. If more than one enabled mod binds the same action, the last mod in folder-name order wins. Disabling,
+stopping or reloading the mod restores the previous binding; with no input bindings enabled, BT3's normal controls
+and key configuration are unchanged. Binding is done before the game's normal input/command builder, so its native
+pressed/held/released detection, character-specific move data and animation logic remain in charge.
+
+```lua
+-- Advance toward the opponent with the d-pad direction on that side.
+bt3.input.bind("forward", "forward")
+bt3.input.bind("ki_charge", "dpad_down")
+bt3.input.bind("ki_blast", "circle")
+
+-- A native technique command can be a button + direction chord.
+bt3.input.bind("blast1", { button = "circle", direction = "forward" })
+
+-- A chord may require several physical buttons at once.
+bt3.input.bind("guard", { buttons = { "l1", "square" } })
+
+-- Remove one binding, or all bindings declared by this mod.
+bt3.input.unbind("guard")
+bt3.input.clear()
+
+-- Low-level: override a native BtlInput_TestAction query by its engine ID.
+-- IDs 1..114 are available; 108 is the native charged Blast 1 query.
+bt3.input.bind_action(108, { button = "circle", direction = "forward" })
+bt3.input.unbind_action(108)
+```
+
+A binding table accepts `button` (one physical button), `buttons` (an array that must all be held), and
+`direction` (an optional direction qualifier). For example, Circle + forward is a native Blast 1 command; it
+does not hard-code a Kamehameha. The selected character's technique slot determines which move actually comes out.
+Multiple actions may share a chord; their native command bits are composed together rather than clearing each other.
+
+For actions that are not covered by the named channels, `bt3.input.bind_action(id, binding)` overrides the
+corresponding native `BtlInput_TestAction` query (IDs 1 through 114). This is an advanced, low-level escape hatch:
+the ID is an internal engine query, not a named move or a guarantee that every character has that move. It preserves
+the game's query inversion and frame-bit bookkeeping, but deliberately replaces that query's normal input test while
+the mod is enabled. Use `unbind_action(id)` to restore that one query, or `clear()` to remove both named and
+low-level bindings.
+
+The first argument names a native action:
+
+- `rush` / `rush_attack`, `blast` / `ki_blast`, `guard`, `dash`, `charge` / `ki_charge`,
+  `ascend`, `descend`, `lockon`, `r3`, `select`, `team_switch`.
+- `up`, `down`, `left`, `right`, `forward` / `move_forward`, `back` / `move_back`.
+- `right_stick_up`, `right_stick_down`, `right_stick_left`, `right_stick_right`.
+- Physical face-button flags: `circle`, `cross`, `triangle`, `square`.
+- Native technique command channels: `blast1`, `blast2`, `ultimate`, `skill1`, `skill2`. These invoke the
+  character's existing technique slots; they do not hard-code a named move such as Kamehameha.
+
+The second argument is a physical button name (`circle`, `cross`, `square`, `triangle`, `l1`, `l2`, `r1`,
+`r2`, `dpad_up/down/left/right`, `left_stick_up/down/left/right`, `right_stick_up/down/left/right`,
+`l3`, `r3`, `start`, or `select`). Or pass a table with `button`, `buttons` (all listed buttons are required),
+and an optional `direction` qualifier:
+
+```lua
+bt3.input.bind("blast1", { button = "circle", direction = "forward" })
+bt3.input.bind("ultimate", { button = "circle", direction = "up" })
+bt3.input.bind("guard", { button = "square", direction = "back" })
+```
+
+Direction qualifiers are `up`, `down`, `left`, `right`, `forward` and `back`. Forward/back are resolved
+relative to the fighter's facing on the camera plane, not as a fixed screen-left or screen-right direction. The
+native technique channels correspond to the game's existing Blast / skill command paths; each character's move
+availability and animation still come from BT3.
+
+## Lua touch controls (Android)
+
+Android mods can register normalized touch zones. Each zone belongs to its Lua mod, supports multitouch, and is
+removed when its mod is disabled, stopped, or scripts are reloaded. Coordinates use the full touch overlay:
+(0,0) is top-left and (1,1) is bottom-right.
+
+```lua
+bt3.touch.create({
+    id = "movement",
+    area = { x = 0.02, y = 0.60, width = 0.31, height = 0.23 },
+    gesture = "joystick", -- tap, hold, drag, swipe, vertical_drag, horizontal_drag, joystick
+    deadzone = 0.12,
+    priority = 10,
+    on_begin = function(x, y, dx, dy, pointer) end,
+    on_move = function(x, y, dx, dy, pointer) end,
+    on_end = function(x, y, dx, dy, pointer) end,
+    on_cancel = function(x, y, dx, dy, pointer) end,
+    on_hold = function(x, y, dx, dy, pointer) end,
+    on_swipe = function(dx, dy, distance, duration_ms, pointer) end,
+    on_double_tap = function(x, y, distance, duration_ms, pointer) end,
+    on_joystick = function(x, y, dx, dy, pointer)
+        bt3.input.axis("left_x", x)
+        bt3.input.axis("left_y", y)
+    end,
+})
+bt3.input.set("cross", true)       -- buttons: cross, circle, square, triangle, l1, r1, dpad_*
+bt3.input.axis("left_y", -0.75)    -- axes: left_x, left_y, right_x, right_y, l2, r2; values -1..1
+bt3.input.set("cross", false)
+bt3.input.axis("left_y", 0)
+bt3.touch.remove("movement")
+bt3.touch.clear()
+```
+
+A finger is captured by the highest-priority zone it first touches; other fingers may control other zones.
+`on_move` receives screen position and per-event delta. `on_joystick` receives normalized -1..1 values after
+the deadzone for joystick and directional-drag gestures. `on_swipe` also fires alongside other gesture callbacks
+for completed movements of at least 8% of the screen; its fourth argument is duration in milliseconds.
+`on_double_tap` fires for two short taps within 360 ms and within 8% of each other. If a zone defines
+`on_hold`, it fires once after 450 ms regardless of the zone's primary gesture type. `bt3.input.set` and
+`bt3.input.axis` feed the same virtual SDL gamepad as the on-screen controls. Button presses from multiple mods
+are combined; axis output uses the last nonzero mod value. A mod's outputs are released when it is disabled or
+unloaded. This touch bridge is Android-only; desktop platforms retain their existing controller behavior.
+
 ## `game`
 
 What every function is given about the game, read at the last blank:
@@ -87,13 +199,21 @@ Each fighter:
 | `combo_hits`, `combo_damage` | the combo this side is landing on the other |
 | `chara`, `costume` | character id (the table of `port/src/gs/fight_panels_ui.cpp`) and costume |
 | `active`, `count`, `next` | the member fighting (1 = first), members in the team, the one a switch would bring in |
+| `switch_gauge` | native member-switch charge, from 0 to 100000 (the actual Tag / 5VS5 relay meter) |
 | `members[i]` | each member: `present`, `chara`, `costume`, `hp`, `hp_max` |
 | `pos` (`x`, `y`, `z`), `yaw` | world position (+Y is down) and facing, in radians |
+| `height` | estimated fighter height in world units, used for scale-relative camera thresholds |
 | `status` | `attack`, `speed`, `defence`, `ki`: 1 raised, -1 lowered, 0 as it was (the game's status icons) |
 | `hud_hits`, `hud_damage` | what the game's combo counter shows (below 2 / negative: nothing shown) |
 | `charging`, `charge_held` | the fighter is charging ki; the charge button is held |
+| `action_id` | the active native action ID |
+| `technique_id` | the exact internal ID of the active Blast 2 / Ultimate technique; `-1` outside a technique action |
+| `technique_slot` | active technique slot (`2`, `3`, or `4`); `-1` outside a technique action |
+| `technique_seq` | counter incremented when a Blast 2 / Ultimate action starts |
+| `move_id`, `move_slot`, `move_kind`, `move_seq` | skill, technique or transformation event; kinds: 0 skill, 1 special, 2 ultimate, 3 transformation; compare `move_seq` to detect a new event |
+| `form_name` | English name of the destination character during a transformation |
 | `cpu` | the side is played by the computer |
-| `moves[1..5]` | the fighter's moves: 1, 2 skills (Blast 1), 3, 4 specials (Blast 2), 5 the ultimate. Each: `name` (as the game shows it, `""` for none), `kind` (`"skill"`, `"special"`, `"ultimate"`), `button` (`"circle"`, `"triangle"`) and `direction` (`""`, `"up"`, `"down"`) with the charge button held, `cost` (skills: blast gauge, 100000 a stock; the others: ki, 20000 a bar), `usable` (it can be paid for now) |
+| `moves[1..5]` | the fighter's moves: 1, 2 skills (Blast 1), 3, 4 specials (Blast 2), 5 the ultimate. Each: `name` (as the game shows it, `""` for none), `kind` (`"skill"`, `"special"`, `"ultimate"`), `button` (`"circle"`, `"triangle"`) and `direction` (`""`, `"up"`, `"down"`) with the charge button held, `cost` (skills: blast gauge, 100000 a stock; the others: ki, 20000 a bar), `usable` (it can be paid for now), `id` (internal move ID) |
 | `hit_seq`, `message`, `message_seq` | a count that grows with each new hit count given; the last event message (0 Counter, 1 MAX POWER, 2 Lock on, 3 First Attack, 4 BOOST) and a count of messages |
 
 
@@ -120,7 +240,14 @@ under the settings window. Only what was drawn at the last blank is shown: draw 
 | `hud.image(image, x, y, w, h [, options])` | a PNG of the mod (`bt3.image`); options `u0 v0 u1 v1` (the part, 0..1), `tint`, `flip` |
 | `hud.portrait(side, x, y, w, h [, options])` | the fighter's character-select portrait (below) |
 | `hud.clip(x, y, w, h)`, `hud.unclip()` | what is drawn between them is cut to the rectangle |
-| `hud.hide_game("gauges", "timer", "combo")` | the game's own pieces are left out of the picture this blank, for a mod that draws its own (ask every blank) |
+| `hud.hide_game("gauges", "timer", "combo")` | hide native gauges, timer or combo (ask every blank) |
+| `hud.hide_game("team")` | hide the 5VS5 team/switch overlay |
+| `hud.hide_game("prompt")` | hide native button prompts and command-row graphics |
+| `hud.hide_game("notice")` | hide announcer/event notice graphics |
+| `hud.hide_game("caption")` | hide native caption panels |
+| `hud.hide_game("technique")` | hide technique-name text in combo and command prompts |
+| `hud.hide_game("skill_panel")` | hide the native skill-list panel |
+| `hud.hide_game("all")` | hide all currently instrumented native HUD scopes; updates and input remain active |
 
 Text options: `outline` (a colour), `outline_size`, `shadow` (a colour), `shadow_x`, `shadow_y`, `bottom` (a colour:
 the fill shaded from `colour` at the top to it), `lean` (0.16 leans the letters forward), `baseline` (y is the
@@ -150,6 +277,7 @@ split screen) and may change it: change `cam.pos` / `cam.rot` in place, or retur
 | `cam.cut` | `true` during the game's own camera work (technique and transformation cuts, fixed and scripted cameras). Change it then only if you mean to. |
 | `cam.zoom` | the picture's zoom: 1 the game's, below 1 wider (0.25..4). The stage's and the effects' culling widen with it, and the ground shadows follow it. |
 | `cam.collide` | `true` (the default): the pose given is kept out of the stage, traced from what the fighter camera looks at as the game traces its own camera, stopped a little before what it hits, held so that it does not wobble. `false` leaves it where the mod puts it. |
+| `cam.obstacle` | A read-only value from the previous frame's stage trace: `1` means clear; values near `0` mean the obstacle forced the camera close to its target. It is measured even when `cam.collide` is `false`. |
 
 With several camera mods, each is given the pose the one before it returned. A pose that is not a number (NaN, too
 large) is not used.
@@ -203,8 +331,10 @@ Example: `mods/modern_look`.
 | | |
 | --- | --- |
 | `bt3.api` | the version of this interface (1) |
+| `bt3.input.bind(action, button_or_chord)` | replace a native battle action with a physical button or button/direction chord (Battle input) |
 | `bt3.folder` | the mod's folder name |
 | `bt3.setting(id)` | a setting's value |
+| `bt3.split_screen(enabled [, left_side])` | request the native two-view layout for the next battle update; `left_side` is fighter 1 or 2, whose view occupies the left half; online sessions always reject enabling it |
 | `bt3.rgba(r, g, b [, a])` | a colour |
 | `bt3.image(file)` | a PNG of the mod's folder for `hud.image`: its number, width and height (nil and why if it cannot be read) |
 | `bt3.label(id)`, `bt3.locale()` | one of the game's labels in the menus' language (`"combo-hits/0/0"`, see `port/translations/labels`), and that language |
@@ -227,13 +357,13 @@ run compiled Lua.
 
 ## Mods and online play, replays, saves
 
-A script cannot change a fight: it only reads, draws its own shapes, changes how the picture is drawn and changes the
-camera pose that is **drawn**.
+A script can read the fight, draw its own shapes, change how the picture is drawn, change the camera pose that is **drawn**,
+and declare native battle-input bindings (Battle input). Input bindings are consumed by the battle-input sampler; they do not write arbitrary game memory.
 That pose is the view's copy, which the game builds again from the fighter camera at the start of the next frame;
 the fight does not read it back (`include/battle/btl_char_cam.h`: only `BtlCharApi_GetCamPose` reads the fighter
 camera's pose; movement goes by its yaw). So:
 
-- An online match stays in step whether one player, both or neither has mods, and with different ones.
+- Battle-input bindings are local control changes and are not designed to keep different players’ online control layouts in sync.
 - Replays play the same. Nothing is written to the saves.
 - Blanks that are run again after a rollback are not given to the scripts (no picture is made of them), and the
   camera hook is off in self-check runs (`BT3_SYNCTEST`), which compare the game's whole state.

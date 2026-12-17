@@ -24,7 +24,7 @@ android {
         main {
             java.srcDirs += "sdl-java" // SDL's own Java sources, of the version libSDL3.so is built from
             // Package a generated copy so compression never modifies the original source assets.
-            assets.srcDirs = ["$buildDir/generated/compressedAssets"]
+            assets.srcDirs = ["$buildDir/generated/compressedAssets", "../../assets"]
         }
     }
     signingConfigs {

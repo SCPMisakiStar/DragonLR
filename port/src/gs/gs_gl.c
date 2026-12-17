@@ -1282,7 +1282,13 @@ static void frame_end(void) {
             extern int Port_PageAspectMilli(void); /* plat_stub.c: 4:3 while the menus run, if asked for */
             float want = (float)Port_PageAspectMilli() / 1000.0f;
             int w = sw, h = sh, dx, dy;
-            if ((float)sw > (float)sh * want) { w = (int)((float)sh * want + 0.5f); } else { h = (int)((float)sw / want + 0.5f); }
+            /* The portrait battle projection is already compensated in View_SetProjection.
+               Do not letterbox that frame: use the whole Android surface, or it appears as a
+               small portrait rectangle over the previous full-screen picture. */
+            if (want >= 1.0f) {
+                if ((float)sw > (float)sh * want) { w = (int)((float)sh * want + 0.5f); }
+                else { h = (int)((float)sw / want + 0.5f); }
+            }
             dx = (sw - w) / 2;
             dy = (sh - h) / 2;
             if (getenv("BT3_GS_VERBOSE") != NULL) {

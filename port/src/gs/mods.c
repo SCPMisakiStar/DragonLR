@@ -11,10 +11,12 @@
  *     }
  *
  * What a script can do is what this file gives it: read the fight (port/src/fight_panels.c, port/src/mods_game.c),
- * draw shapes and text over the picture (gs/mods_ui.cpp draws them), and change the pose of the camera that is
- * drawn. It cannot write the game's memory, draw the game's random numbers or reach a file: its Lua has no io, os,
- * package or debug library (gs/mods_lua.c). So mods change nothing of a fight: an online session stays in step with a
- * player who has none, and a replay plays the same. Blanks run again after a rollback are not given to the scripts.
+ * draw shapes and text over the picture (gs/mods_ui.cpp draws them), change the camera pose, and remap physical
+ * controller input onto the game's native battle actions. Input remapping is a narrow, declarative path; scripts
+ * cannot write arbitrary game memory, draw the game's random numbers or reach a file: Lua has no io, os, package
+ * or debug library (gs/mods_lua.c). Input bindings are evaluated by the native battle-input path, not by script
+ * callbacks, so they remain deterministic for a given sampled controller state. Blanks rolled back by netplay are
+ * still not delivered to script callbacks.
  *
  * A script that fails (an error, more than its share of time or memory) is stopped and the reason shown in the
  * settings window's Mods tab, where each mod is switched on and off and its settings are changed. Those are kept in
@@ -37,9 +39,12 @@
 #include "environment.h"
 #include "fight_panels.h"
 #include "battle/eft_c.h"
+#include "battle/btl_input.h"
+#include "sys/pad.h"
 #include "mods.h"
 
 extern unsigned gPortVBlanks;                     /* plat_stub.c */
+extern int Port_AspectMilli(void), Port_SetAspectMilli(int); /* plat_stub.c */
 extern volatile int gUiPresentW, gUiPresentH;     /* gs_draw.c: the game's picture in the window */
 extern int Port_NetSession(void), Port_NetActive(void); /* gs/net.c */
 extern int Port_HudSwap(void);                    /* gs/net.c: this copy shows the HUD's sides swapped */
@@ -67,7 +72,448 @@ static int sCount;
 static int sLoaded;
 static pthread_mutex_t sLock = PTHREAD_MUTEX_INITIALIZER;
 static volatile int sReload, sDirty;
-static int sCurrent = -1;           /* the mod whose script is running (its HUD calls, its log lines) */
+static int sCurrent = -1;          /* the mod whose script is running (its HUD calls, its log lines) */
+static int sSplitRequest;
+static int sPortraitRequest; /* portrait orientation requested by an enabled mod this blank */
+static int sPortraitLandscapeAspect = -1; /* preserve the player's landscape shape across battle rotation */
+
+static int runs(int i, int hook);
+static int call(int i, int nargs, int nres);
+/* Android touch zones are registered by Lua and fed from the UI thread through a bounded queue. */
+#define MODS_TOUCH_ZONES 32
+#define MODS_TOUCH_QUEUE 256
+#define MODS_TOUCH_POINTERS 16
+#define MODS_TOUCH_BUTTONS 16
+#define MODS_TOUCH_AXES 6
+enum { TOUCH_TAP, TOUCH_HOLD, TOUCH_DRAG, TOUCH_SWIPE, TOUCH_VERTICAL, TOUCH_HORIZONTAL, TOUCH_JOYSTICK };
+typedef struct TouchZone {
+    int used, owner, gesture, priority;
+    char id[48];
+    float x, y, w, h, deadzone;
+    int begin_ref, move_ref, end_ref, cancel_ref, swipe_ref, joystick_ref, hold_ref, double_tap_ref;
+    unsigned long long tap_ms;
+    float tap_x, tap_y;
+} TouchZone;
+typedef struct TouchEvent { int action, pointer; float x, y; unsigned long long ms; } TouchEvent;
+typedef struct TouchPointer { int used, pointer, zone, held; float sx, sy, x, y; unsigned long long ms; } TouchPointer;
+static TouchZone sTouchZones[MODS_TOUCH_ZONES];
+static TouchEvent sTouchQueue[MODS_TOUCH_QUEUE];
+static TouchPointer sTouchPointers[MODS_TOUCH_POINTERS];
+static unsigned sTouchRead, sTouchWrite;
+static pthread_mutex_t sTouchLock = PTHREAD_MUTEX_INITIALIZER;
+static void (*sTouchOutput)(int, int, int);
+static unsigned char sTouchButtons[MODS_MAX][MODS_TOUCH_BUTTONS];
+static int sTouchAxes[MODS_MAX][MODS_TOUCH_AXES];
+static unsigned char sTouchAxisSet[MODS_MAX][MODS_TOUCH_AXES];
+
+void Mods_TouchSetOutput(void (*output)(int, int, int)) { sTouchOutput = output; }
+static int touch_button(const char *n) {
+    static const char *names[] = {"cross","circle","square","triangle","back","guide","start","left_stick","right_stick","l1","r1","dpad_up","dpad_down","dpad_left","dpad_right","misc"};
+    int i; for(i=0;i<MODS_TOUCH_BUTTONS;i++) if(!strcmp(n,names[i])) return i; return -1;
+}
+static int touch_axis(const char *n) {
+    static const char *names[] = {"left_x","left_y","right_x","right_y","l2","r2"};
+    int i; for(i=0;i<MODS_TOUCH_AXES;i++) if(!strcmp(n,names[i])) return i; return -1;
+}
+static void touch_emit(int kind, int index) {
+    int i, value=0;
+    if(kind==0) { for(i=0;i<sCount;i++) value |= sTouchButtons[i][index]!=0; }
+    else { int set=0; for(i=0;i<sCount;i++) if(sTouchAxisSet[i][index]) { value=sTouchAxes[i][index]; set=1; }
+        if(sTouchOutput) sTouchOutput(set ? 1 : 2,index,value); return; }
+    if(sTouchOutput) sTouchOutput(kind,index,value);
+}
+static void touch_release_owner(int owner) {
+    int i;
+    for(i=0;i<MODS_TOUCH_BUTTONS;i++) if(sTouchButtons[owner][i]) { sTouchButtons[owner][i]=0; touch_emit(0,i); }
+    for(i=0;i<MODS_TOUCH_AXES;i++) if(sTouchAxisSet[owner][i]) { sTouchAxes[owner][i]=0; sTouchAxisSet[owner][i]=0; touch_emit(1,i); }
+    pthread_mutex_lock(&sTouchLock);
+    for(i=0;i<MODS_TOUCH_POINTERS;i++) if(sTouchPointers[i].used && sTouchPointers[i].zone<MODS_TOUCH_ZONES &&
+        sTouchZones[sTouchPointers[i].zone].used && sTouchZones[sTouchPointers[i].zone].owner==owner)
+        memset(&sTouchPointers[i],0,sizeof(sTouchPointers[i]));
+    pthread_mutex_unlock(&sTouchLock);
+}
+static void touch_remove_owner_zones(int owner) {
+    int i,k,refs[8];
+    pthread_mutex_lock(&sTouchLock);
+    for(i=0;i<MODS_TOUCH_ZONES;i++) if(sTouchZones[i].used && sTouchZones[i].owner==owner) {
+        TouchZone *z=&sTouchZones[i];
+        refs[0]=z->begin_ref;refs[1]=z->move_ref;refs[2]=z->end_ref;refs[3]=z->cancel_ref;
+        refs[4]=z->swipe_ref;refs[5]=z->joystick_ref;refs[6]=z->hold_ref;refs[7]=z->double_tap_ref;
+        if(sMod[owner].L) for(k=0;k<8;k++) if(refs[k]!=LUA_NOREF) luaL_unref(sMod[owner].L,LUA_REGISTRYINDEX,refs[k]);
+        memset(z,0,sizeof(*z));
+    }
+    pthread_mutex_unlock(&sTouchLock);
+}
+static int l_touch_input_set(lua_State *L) {
+    int owner=(int)lua_tointeger(L,lua_upvalueindex(1)), b=touch_button(luaL_checkstring(L,1));
+    if(b<0) return luaL_error(L,"input.set: unknown gamepad button");
+    sTouchButtons[owner][b]=(unsigned char)lua_toboolean(L,2); touch_emit(0,b); return 0;
+}
+static int l_touch_input_axis(lua_State *L) {
+    int owner=(int)lua_tointeger(L,lua_upvalueindex(1)), a=touch_axis(luaL_checkstring(L,1));
+    double v=luaL_checknumber(L,2);
+    if(a<0 || !isfinite(v)) return luaL_error(L,"input.axis: invalid axis or value");
+    if(v < -1) v=-1; if(v > 1) v=1;
+    sTouchAxes[owner][a]=(int)(v*32767.0); sTouchAxisSet[owner][a]=1; touch_emit(1,a); return 0;
+}
+static int l_touch_create(lua_State *L) {
+    int owner=(int)lua_tointeger(L,lua_upvalueindex(1)), i, slot=-1;
+    TouchZone z; const char *id,*g;
+    memset(&z,0,sizeof(z)); z.owner=owner;
+    z.begin_ref=z.move_ref=z.end_ref=z.cancel_ref=z.swipe_ref=z.joystick_ref=z.hold_ref=z.double_tap_ref=LUA_NOREF;
+    lua_getfield(L,1,"id"); id=luaL_checkstring(L,-1);
+    if(!*id || strlen(id)>=sizeof(z.id)) return luaL_error(L,"touch zone id must be 1..47 characters");
+    snprintf(z.id,sizeof(z.id),"%s",id); lua_pop(L,1);
+    lua_getfield(L,1,"area");
+    if(!lua_istable(L,-1)) return luaL_error(L,"touch.create needs area={x,y,width,height}");
+    lua_getfield(L,-1,"x"); z.x=(float)luaL_checknumber(L,-1); lua_pop(L,1);
+    lua_getfield(L,-1,"y"); z.y=(float)luaL_checknumber(L,-1); lua_pop(L,1);
+    lua_getfield(L,-1,"width"); z.w=(float)luaL_checknumber(L,-1); lua_pop(L,1);
+    lua_getfield(L,-1,"height"); z.h=(float)luaL_checknumber(L,-1); lua_pop(L,2);
+    if(!isfinite(z.x)||!isfinite(z.y)||!isfinite(z.w)||!isfinite(z.h)||z.x<0||z.y<0||z.w<=0||z.h<=0||z.x+z.w>1||z.y+z.h>1)
+        return luaL_error(L,"touch area must fit normalized coordinates 0..1");
+    lua_getfield(L,1,"gesture"); g=lua_isstring(L,-1)?lua_tostring(L,-1):"drag";
+    if(!strcmp(g,"tap")) z.gesture=TOUCH_TAP; else if(!strcmp(g,"hold")) z.gesture=TOUCH_HOLD;
+    else if(!strcmp(g,"drag")) z.gesture=TOUCH_DRAG; else if(!strcmp(g,"swipe")) z.gesture=TOUCH_SWIPE;
+    else if(!strcmp(g,"vertical_drag")) z.gesture=TOUCH_VERTICAL; else if(!strcmp(g,"horizontal_drag")) z.gesture=TOUCH_HORIZONTAL;
+    else if(!strcmp(g,"joystick")) z.gesture=TOUCH_JOYSTICK; else return luaL_error(L,"unknown touch gesture");
+    lua_pop(L,1);
+    lua_getfield(L,1,"deadzone"); z.deadzone=lua_isnumber(L,-1)?(float)lua_tonumber(L,-1):0.12f; lua_pop(L,1);
+    lua_getfield(L,1,"priority"); z.priority=(int)luaL_optinteger(L,-1,0); lua_pop(L,1);
+    if(!isfinite(z.deadzone)||z.deadzone<0||z.deadzone>=1) return luaL_error(L,"deadzone must be 0..1");
+#define GET_TOUCH_REF(field,key) do { lua_getfield(L,1,key); if(lua_isfunction(L,-1)) z.field=luaL_ref(L,LUA_REGISTRYINDEX); else lua_pop(L,1); } while(0)
+    GET_TOUCH_REF(begin_ref,"on_begin"); GET_TOUCH_REF(move_ref,"on_move"); GET_TOUCH_REF(end_ref,"on_end");
+    GET_TOUCH_REF(cancel_ref,"on_cancel"); GET_TOUCH_REF(swipe_ref,"on_swipe"); GET_TOUCH_REF(joystick_ref,"on_joystick");
+    GET_TOUCH_REF(hold_ref,"on_hold"); GET_TOUCH_REF(double_tap_ref,"on_double_tap");
+#undef GET_TOUCH_REF
+    z.used=1; pthread_mutex_lock(&sTouchLock);
+    for(i=0;i<MODS_TOUCH_ZONES;i++) {
+        if(sTouchZones[i].used && sTouchZones[i].owner==owner && !strcmp(sTouchZones[i].id,z.id)) { slot=i; break; }
+        if(!sTouchZones[i].used && slot<0) slot=i;
+    }
+    if(slot>=0) sTouchZones[slot]=z;
+    pthread_mutex_unlock(&sTouchLock);
+    if(slot<0) return luaL_error(L,"maximum number of touch zones reached");
+    lua_pushboolean(L,1); return 1;
+}
+static int l_touch_remove(lua_State *L) {
+    int owner=(int)lua_tointeger(L,lua_upvalueindex(1)),i,k,refs[8]; const char *id=luaL_checkstring(L,1);
+    pthread_mutex_lock(&sTouchLock);
+    for(i=0;i<MODS_TOUCH_ZONES;i++) if(sTouchZones[i].used && sTouchZones[i].owner==owner && !strcmp(sTouchZones[i].id,id)) {
+        TouchZone *z=&sTouchZones[i];
+        refs[0]=z->begin_ref;refs[1]=z->move_ref;refs[2]=z->end_ref;refs[3]=z->cancel_ref;refs[4]=z->swipe_ref;refs[5]=z->joystick_ref;refs[6]=z->hold_ref;refs[7]=z->double_tap_ref;
+        for(k=0;k<8;k++) if(refs[k]!=LUA_NOREF) luaL_unref(L,LUA_REGISTRYINDEX,refs[k]);
+        { int p; for(p=0;p<MODS_TOUCH_POINTERS;p++) if(sTouchPointers[p].used && sTouchPointers[p].zone==i) memset(&sTouchPointers[p],0,sizeof(sTouchPointers[p])); }
+        memset(z,0,sizeof(*z));
+    }
+    pthread_mutex_unlock(&sTouchLock); return 0;
+}
+static int l_touch_clear(lua_State *L) { int owner=(int)lua_tointeger(L,lua_upvalueindex(1)); touch_release_owner(owner); touch_remove_owner_zones(owner); return 0; }
+int Mods_TouchShouldCapture(int pointer,float x,float y) {
+    int i,yes=0; pthread_mutex_lock(&sTouchLock);
+    for(i=0;i<MODS_TOUCH_POINTERS;i++) if(sTouchPointers[i].used && sTouchPointers[i].pointer==pointer) { yes=1; break; }
+    if(!yes) {
+        unsigned q=sTouchRead;
+        int pending=0;
+        while(q!=sTouchWrite) {
+            TouchEvent *queued=&sTouchQueue[q];
+            if(queued->pointer==pointer) {
+                if(queued->action==0) pending=1;
+                else if(queued->action==1 || queued->action==3) pending=0;
+            }
+            q=(q+1u)%MODS_TOUCH_QUEUE;
+        }
+        yes=pending;
+    }
+    if(!yes) for(i=0;i<MODS_TOUCH_ZONES;i++) { TouchZone *z=&sTouchZones[i];
+        if(z->used && z->owner<sCount && sInfo[z->owner].enabled && !sMod[z->owner].dead &&
+           x>=z->x && y>=z->y && x<=z->x+z->w && y<=z->y+z->h) { yes=1; break; }
+    }
+    pthread_mutex_unlock(&sTouchLock); return yes;
+}
+void Mods_TouchEvent(int action,int pointer,float x,float y,unsigned long long ms) {
+    unsigned next; pthread_mutex_lock(&sTouchLock); next=(sTouchWrite+1u)%MODS_TOUCH_QUEUE;
+    if(next!=sTouchRead) { TouchEvent *e=&sTouchQueue[sTouchWrite]; e->action=action;e->pointer=pointer;e->x=x;e->y=y;e->ms=ms;sTouchWrite=next; }
+    pthread_mutex_unlock(&sTouchLock);
+}
+static void touch_call(int owner,int ref,int n,float a,float b,float c,float d,int pointer) {
+    lua_State *L; if(ref==LUA_NOREF || owner>=sCount || sMod[owner].dead || !sInfo[owner].enabled || (L=sMod[owner].L)==NULL) return;
+    lua_rawgeti(L,LUA_REGISTRYINDEX,ref);
+    if(n>0) lua_pushnumber(L,a); if(n>1) lua_pushnumber(L,b); if(n>2) lua_pushnumber(L,c); if(n>3) lua_pushnumber(L,d); if(n>4) lua_pushinteger(L,pointer);
+    call(owner,n,0); lua_settop(L,0);
+}
+static void touch_dispatch(void) {
+    TouchEvent e;
+    for(;;) {
+        TouchPointer *p=NULL; TouchZone *z=NULL; int i,slot=-1;
+        pthread_mutex_lock(&sTouchLock);
+        if(sTouchRead==sTouchWrite) { pthread_mutex_unlock(&sTouchLock); break; }
+        e=sTouchQueue[sTouchRead];sTouchRead=(sTouchRead+1u)%MODS_TOUCH_QUEUE;
+        for(i=0;i<MODS_TOUCH_POINTERS;i++) if(sTouchPointers[i].used && sTouchPointers[i].pointer==e.pointer) {p=&sTouchPointers[i];break;}
+        if(e.action==0 && !p) {
+            int best=-2147483647;
+            for(i=0;i<MODS_TOUCH_ZONES;i++) { TouchZone *c=&sTouchZones[i];
+                if(c->used && c->owner<sCount && sInfo[c->owner].enabled && !sMod[c->owner].dead &&
+                   e.x>=c->x && e.y>=c->y && e.x<=c->x+c->w && e.y<=c->y+c->h && c->priority>=best) {best=c->priority;slot=i;}
+            }
+            if(slot>=0) for(i=0;i<MODS_TOUCH_POINTERS;i++) if(!sTouchPointers[i].used) {p=&sTouchPointers[i];break;}
+            if(p && slot>=0) {memset(p,0,sizeof(*p));p->used=1;p->pointer=e.pointer;p->zone=slot;p->sx=p->x=e.x;p->sy=p->y=e.y;p->ms=e.ms;}
+        }
+        if(p && p->zone<MODS_TOUCH_ZONES && sTouchZones[p->zone].used) z=&sTouchZones[p->zone];
+        pthread_mutex_unlock(&sTouchLock);
+        if(!p||!z||z->owner>=sCount||!sInfo[z->owner].enabled||sMod[z->owner].dead) continue;
+        if(e.action==0) touch_call(z->owner,z->begin_ref,5,e.x,e.y,0,0,e.pointer);
+        else if(e.action==2) {
+            float dx=e.x-p->x,dy=e.y-p->y;
+            touch_call(z->owner,z->move_ref,5,e.x,e.y,dx,dy,e.pointer);
+            if(z->gesture==TOUCH_JOYSTICK||z->gesture==TOUCH_VERTICAL||z->gesture==TOUCH_HORIZONTAL) {
+                float vx=e.x-p->sx,vy=e.y-p->sy,mag=sqrtf(vx*vx+vy*vy);
+                if(mag<z->deadzone) vx=vy=0;
+                else if(z->gesture==TOUCH_VERTICAL) {vx=0;vy=(vy>0?1:-1)*fminf(1,(fabsf(vy)-z->deadzone)/(1-z->deadzone));}
+                else if(z->gesture==TOUCH_HORIZONTAL) {vy=0;vx=(vx>0?1:-1)*fminf(1,(fabsf(vx)-z->deadzone)/(1-z->deadzone));}
+                else {float scale=fminf(1,(mag-z->deadzone)/(1-z->deadzone))/mag;vx*=scale;vy*=scale;}
+                touch_call(z->owner,z->joystick_ref,5,vx,vy,0,0,e.pointer);
+            }
+            p->x=e.x;p->y=e.y;
+        } else if(e.action==1) {
+            float dx=e.x-p->sx,dy=e.y-p->sy,dist=sqrtf(dx*dx+dy*dy);
+            unsigned long long duration=e.ms>=p->ms?e.ms-p->ms:0;
+            touch_call(z->owner,z->end_ref,5,e.x,e.y,dx,dy,e.pointer);
+            /* on_swipe is available alongside joystick/drag callbacks, so quick flicks retain direction. */
+            if(z->swipe_ref!=LUA_NOREF && dist>=0.08f)
+                touch_call(z->owner,z->swipe_ref,5,dx,dy,dist,(float)duration,e.pointer);
+            /* Two short taps in the same part of a zone become one double-tap callback. */
+            if(z->double_tap_ref!=LUA_NOREF) {
+                if(dist<=0.035f && duration<=300) {
+                    float tx=e.x-z->tap_x,ty=e.y-z->tap_y;
+                    if(z->tap_ms && e.ms>=z->tap_ms && e.ms-z->tap_ms<=360 &&
+                       tx*tx+ty*ty<=0.0064f) {
+                        touch_call(z->owner,z->double_tap_ref,5,e.x,e.y,dist,(float)duration,e.pointer);
+                        z->tap_ms=0;
+                    } else {
+                        z->tap_ms=e.ms; z->tap_x=e.x; z->tap_y=e.y;
+                    }
+                } else if(dist>0.035f) z->tap_ms=0;
+            }
+            pthread_mutex_lock(&sTouchLock); memset(p,0,sizeof(*p)); pthread_mutex_unlock(&sTouchLock);
+        } else if(e.action==3) { touch_call(z->owner,z->cancel_ref,5,p->x,p->y,0,0,e.pointer); pthread_mutex_lock(&sTouchLock); memset(p,0,sizeof(*p)); pthread_mutex_unlock(&sTouchLock); }
+    }
+}
+static void touch_holds(unsigned long long now) {
+    int i; for(i=0;i<MODS_TOUCH_POINTERS;i++) {TouchPointer *p=&sTouchPointers[i];
+        if(p->used&&!p->held&&now>=p->ms+450&&p->zone<MODS_TOUCH_ZONES) {TouchZone *z=&sTouchZones[p->zone];
+            if(z->used&&z->hold_ref!=LUA_NOREF) {p->held=1;touch_call(z->owner,z->hold_ref,5,p->x,p->y,0,0,p->pointer);}
+        }
+    }
+}
+
+
+/* Portrait uses the same very tall aspect for the 3D projection and the presentation rectangle.
+   Remember the original aspect once so leaving a battle restores the exact landscape layout. */
+static void mods_portrait_apply(int portrait) {
+    if (sPortraitLandscapeAspect < 0) {
+        sPortraitLandscapeAspect = Port_AspectMilli();
+    }
+    Port_SetAspectMilli(portrait ? 450 : sPortraitLandscapeAspect); /* 450:1000 = 9:20 portrait (20:9 phone display rotated) */
+    PortMods_AndroidOrientation(portrait);
+}
+
+/* Declarative battle-input bindings. A binding replaces one native action with a physical button,
+   optionally qualified by a direction. Mods are resolved in folder order; the last enabled mod wins. */
+#define MODS_INPUT_ACTIONS 30
+#define MODS_INPUT_NATIVE_ACTIONS 115 /* BtlInput_TestAction IDs 0..114 */
+typedef struct ModsInputBinding {
+    unsigned button;
+    int direction;
+    int set;
+} ModsInputBinding;
+static ModsInputBinding sInputBinding[MODS_MAX][MODS_INPUT_ACTIONS];
+static ModsInputBinding sNativeInputBinding[MODS_MAX][MODS_INPUT_NATIVE_ACTIONS];
+
+enum {
+    MODS_DIR_NONE, MODS_DIR_UP, MODS_DIR_DOWN, MODS_DIR_LEFT, MODS_DIR_RIGHT,
+    MODS_DIR_FORWARD, MODS_DIR_BACK
+};
+static const char *const sInputActionName[MODS_INPUT_ACTIONS] = {
+    "rush", "dash", "guard", "blast", "charge", "ascend", "descend", "lockon",
+    "up", "down", "left", "right", "forward", "back",
+    "right_stick_up", "right_stick_down", "right_stick_left", "right_stick_right",
+    "circle", "cross", "triangle", "square", "blast1", "blast2", "ultimate", "skill1", "skill2",
+    "r3", "select", "team_switch"
+};
+static const unsigned sInputActionMask[MODS_INPUT_ACTIONS] = {
+    BTLB_RUSH, BTLB_DASH, BTLB_GUARD, BTLB_BLAST, BTLB_CHARGE, BTLB_ASCEND, BTLB_DESCEND, BTLB_LOCKON,
+    BTLB_UP, BTLB_DOWN, BTLB_LEFT, BTLB_RIGHT, BTLB_LEFT | BTLB_RIGHT, BTLB_LEFT | BTLB_RIGHT,
+    BTLB_RS_UP, BTLB_RS_DOWN, BTLB_RS_LEFT, BTLB_RS_RIGHT,
+    BTLB_CIRCLE, BTLB_CROSS, BTLB_TRIANGLE, BTLB_SQUARE,
+    BTLB_CHARGE | BTLB_BLAST,
+    BTLB_CHARGE | BTLB_BLAST | BTLB_UP,
+    BTLB_CHARGE | BTLB_BLAST | BTLB_DOWN,
+    BTLB_CHARGE | BTLB_GUARD,
+    BTLB_CHARGE | BTLB_GUARD | BTLB_UP,
+    BTLB_R3, BTLB_SELECT, BTLB_TEAM_SWITCH
+};
+
+static int input_action(const char *name) {
+    int i;
+    if (strcmp(name, "move_forward") == 0) return 12;
+    if (strcmp(name, "move_back") == 0) return 13;
+    if (strcmp(name, "ki_blast") == 0) return 3;
+    if (strcmp(name, "ki_charge") == 0) return 4;
+    if (strcmp(name, "rush_attack") == 0) return 0;
+    for (i = 0; i < MODS_INPUT_ACTIONS; i++) {
+        if (strcmp(name, sInputActionName[i]) == 0) return i;
+    }
+    return -1;
+}
+
+static unsigned input_button(const char *name) {
+    static const struct { const char *name; unsigned mask; } map[] = {
+        {"circle", PAD_CIRCLE}, {"cross", PAD_CROSS}, {"triangle", PAD_TRIANGLE}, {"square", PAD_SQUARE},
+        {"l1", PAD_L1}, {"l2", PAD_L2}, {"r1", PAD_R1}, {"r2", PAD_R2},
+        {"dpad_up", PAD_UP}, {"dpad_down", PAD_DOWN}, {"dpad_left", PAD_LEFT}, {"dpad_right", PAD_RIGHT},
+        {"left_stick_up", PAD_LSTICK_UP}, {"left_stick_down", PAD_LSTICK_DOWN},
+        {"left_stick_left", PAD_LSTICK_LEFT}, {"left_stick_right", PAD_LSTICK_RIGHT},
+        {"right_stick_up", PAD_RSTICK_UP}, {"right_stick_down", PAD_RSTICK_DOWN},
+        {"right_stick_left", PAD_RSTICK_LEFT}, {"right_stick_right", PAD_RSTICK_RIGHT},
+        {"l3", PAD_L3}, {"r3", PAD_R3}, {"start", PAD_START}, {"select", PAD_SELECT}
+    };
+    unsigned i;
+    for (i = 0; i < sizeof(map) / sizeof(map[0]); i++) {
+        if (strcmp(name, map[i].name) == 0) return map[i].mask;
+    }
+    return 0;
+}
+
+static int input_direction(const char *name) {
+    if (name == NULL || name[0] == '\0' || strcmp(name, "none") == 0) return MODS_DIR_NONE;
+    if (strcmp(name, "up") == 0) return MODS_DIR_UP;
+    if (strcmp(name, "down") == 0) return MODS_DIR_DOWN;
+    if (strcmp(name, "left") == 0) return MODS_DIR_LEFT;
+    if (strcmp(name, "right") == 0) return MODS_DIR_RIGHT;
+    if (strcmp(name, "forward") == 0) return MODS_DIR_FORWARD;
+    if (strcmp(name, "back") == 0) return MODS_DIR_BACK;
+    return -1;
+}
+
+static int input_direction_down(unsigned raw, int direction, int leftForward) {
+    unsigned left = PAD_LEFT | PAD_LSTICK_LEFT;
+    unsigned right = PAD_RIGHT | PAD_LSTICK_RIGHT;
+    switch (direction) {
+        case MODS_DIR_NONE: return 1;
+        case MODS_DIR_UP: return (raw & (PAD_UP | PAD_LSTICK_UP)) != 0;
+        case MODS_DIR_DOWN: return (raw & (PAD_DOWN | PAD_LSTICK_DOWN)) != 0;
+        case MODS_DIR_LEFT: return (raw & left) != 0;
+        case MODS_DIR_RIGHT: return (raw & right) != 0;
+        case MODS_DIR_FORWARD: return leftForward ? (raw & left) != 0 : (raw & right) != 0;
+        case MODS_DIR_BACK: return leftForward ? (raw & right) != 0 : (raw & left) != 0;
+    }
+    return 0;
+}
+
+static unsigned input_action_value(int action, int leftForward) {
+    if (action == 12) return leftForward ? BTLB_LEFT : BTLB_RIGHT;
+    if (action == 13) return leftForward ? BTLB_RIGHT : BTLB_LEFT;
+    return sInputActionMask[action];
+}
+
+/* Composite technique channels share their modifier bits with ordinary actions.
+   Overriding Blast 1/2 or a skill replaces only its face-button trigger; CHARGE
+   and direction remain available to their own bindings and to normal gameplay. */
+static unsigned input_action_clear_value(int action, int leftForward) {
+    if (action == 12 || action == 13) return BTLB_LEFT | BTLB_RIGHT;
+    if (action >= 22 && action <= 24) return BTLB_BLAST;
+    if (action >= 25 && action <= 26) return BTLB_GUARD;
+    return input_action_value(action, leftForward);
+}
+
+static unsigned input_apply_bindings(unsigned raw, int leftForward, unsigned buttons) {
+    ModsInputBinding *active[MODS_INPUT_ACTIONS] = { NULL };
+    unsigned clearMask = 0;
+    int action, mod;
+
+    /* Resolve every action first. Clear all overridden native bits together, then
+       compose the new actions. This matters when two commands share CHARGE/BLAST
+       bits (for example Blast 1 and Ultimate) or deliberately use one physical chord. */
+    for (action = 0; action < MODS_INPUT_ACTIONS; action++) {
+        for (mod = 0; mod < sCount; mod++) {
+            if (sMod[mod].L != NULL && !sMod[mod].dead && sInfo[mod].enabled &&
+                sInputBinding[mod][action].set) {
+                active[action] = &sInputBinding[mod][action];
+            }
+        }
+        if (active[action] != NULL) {
+            clearMask |= input_action_clear_value(action, leftForward);
+        }
+    }
+    buttons &= ~clearMask;
+
+    for (action = 0; action < MODS_INPUT_ACTIONS; action++) {
+        ModsInputBinding *binding = active[action];
+        if (binding != NULL && (raw & binding->button) == binding->button &&
+            input_direction_down(raw, binding->direction, leftForward)) {
+            buttons |= input_action_value(action, leftForward);
+        }
+    }
+
+    /* Keep the game's duplicated/derived record bits in sync with remapped
+       logical actions. The stock mask table derives these from the same raw key. */
+    if (clearMask & (BTLB_GUARD | BTLB_DASH | BTLB_BLAST | BTLB_RUSH)) {
+        const unsigned face = BTLB_GUARD | BTLB_DASH | BTLB_BLAST | BTLB_RUSH;
+        buttons &= ~BTLB_ANY_FACE;
+        if (buttons & face) buttons |= BTLB_ANY_FACE;
+    }
+    if (clearMask & BTLB_BLAST) {
+        buttons &= ~BTLB_BLAST2;
+        if (buttons & BTLB_BLAST) buttons |= BTLB_BLAST2;
+    }
+    if (clearMask & BTLB_RS_UP) {
+        buttons &= ~BTLB_RS_UP2;
+        if (buttons & BTLB_RS_UP) buttons |= BTLB_RS_UP2;
+    }
+    if (clearMask & BTLB_RS_DOWN) {
+        buttons &= ~BTLB_RS_DOWN2;
+        if (buttons & BTLB_RS_DOWN) buttons |= BTLB_RS_DOWN2;
+    }
+    return buttons;
+}
+
+/* Override one of the engine's native BtlInput_TestAction queries. This is the
+   low-level escape hatch for actions not covered by the named logical channels. */
+int Mods_InputTestAction(unsigned rawHeld, int leftForward, int action, int *result) {
+    ModsInputBinding *binding = NULL;
+    int mod;
+    if (result == NULL || action <= 0 || action >= MODS_INPUT_NATIVE_ACTIONS) return 0;
+    Mods_Lock();
+    for (mod = 0; mod < sCount; mod++) {
+        if (sMod[mod].L != NULL && !sMod[mod].dead && sInfo[mod].enabled &&
+            sNativeInputBinding[mod][action].set) {
+            binding = &sNativeInputBinding[mod][action];
+        }
+    }
+    if (binding != NULL) {
+        *result = (rawHeld & binding->button) == binding->button &&
+                  input_direction_down(rawHeld, binding->direction, leftForward);
+    }
+    Mods_Unlock();
+    return binding != NULL;
+}
+
+/* Called by the native battle-input sampler. The previous record already contains last
+   frame's translated logical actions, so the game's normal edge detection stays authoritative. */
+void Mods_InputRemap(unsigned rawHeld, int leftForward, unsigned *buttons) {
+    int any = 0, i, a;
+    if (buttons == NULL) return;
+    Mods_Lock();
+    for (i = 0; i < sCount && !any; i++) {
+        if (sMod[i].L == NULL || sMod[i].dead || !sInfo[i].enabled) continue;
+        for (a = 0; a < MODS_INPUT_ACTIONS; a++) {
+            if (sInputBinding[i][a].set) { any = 1; break; }
+        }
+    }
+    if (any) *buttons = input_apply_bindings(rawHeld, leftForward, *buttons);
+    Mods_Unlock();
+}
 
 extern void *PortMa_Start(const char *path, int loop);
 extern void PortMa_Stop(void *handle);
@@ -217,6 +663,169 @@ static ModsSetting *find_setting(int i, const char *id) {
 }
 
 /* bt3.setting(id): a toggle's boolean, a slider's number, a choice's position (1 = the first) */
+/* bt3.input.bind(action, button) or bt3.input.bind(action, {button=..., direction=...}).
+   The declaration is recorded for this mod and takes effect only while the mod is enabled. */
+static unsigned input_button_list(lua_State *L, int index) {
+    unsigned result = 0;
+    int n, k;
+    if (lua_isstring(L, index)) {
+        return input_button(lua_tostring(L, index));
+    }
+    luaL_checktype(L, index, LUA_TTABLE);
+    n = (int)lua_rawlen(L, index);
+    for (k = 1; k <= n; k++) {
+        const char *name;
+        unsigned bit;
+        lua_rawgeti(L, index, k);
+        name = luaL_checkstring(L, -1);
+        bit = input_button(name);
+        if (bit == 0) {
+            luaL_error(L, "input.bind: unknown physical button '%s'", name);
+            return 0;
+        }
+        lua_pop(L, 1);
+        result |= bit;
+    }
+    return result;
+}
+
+/* bt3.input.bind(action, button | {button=..., buttons={...}, direction=...}).
+   Bindings belong to the declaring mod and disappear when it is disabled or unloaded. */
+static int l_input_bind(lua_State *L) {
+    int i = (int)lua_tointeger(L, lua_upvalueindex(1));
+    const char *actionName = luaL_checkstring(L, 1);
+    int action = input_action(actionName);
+    unsigned button = 0;
+    int direction = MODS_DIR_NONE;
+
+    if (i < 0 || i >= MODS_MAX || action < 0) {
+        return luaL_error(L, "input.bind: unknown action '%s'", actionName);
+    }
+    if (lua_type(L, 2) == LUA_TSTRING) {
+        const char *source = lua_tostring(L, 2);
+        button = input_button(source);
+        if (button == 0) direction = input_direction(source);
+    } else if (lua_istable(L, 2)) {
+        lua_getfield(L, 2, "buttons");
+        if (!lua_isnil(L, -1)) {
+            button = input_button_list(L, -1);
+        } else {
+            lua_pop(L, 1);
+            lua_getfield(L, 2, "button");
+            if (!lua_isnil(L, -1)) button = input_button_list(L, -1);
+        }
+        lua_pop(L, 1);
+        lua_getfield(L, 2, "direction");
+        if (lua_isstring(L, -1)) direction = input_direction(lua_tostring(L, -1));
+        lua_pop(L, 1);
+    } else {
+        return luaL_error(L, "input.bind: expected a button name or binding table");
+    }
+    if ((button == 0 && direction == MODS_DIR_NONE) || direction < 0) {
+        return luaL_error(L, "input.bind: use a valid button, buttons list, or direction");
+    }
+    sInputBinding[i][action].button = button;
+    sInputBinding[i][action].direction = direction;
+    sInputBinding[i][action].set = 1;
+    return 0;
+}
+
+static int l_input_unbind(lua_State *L) {
+    int i = (int)lua_tointeger(L, lua_upvalueindex(1));
+    const char *name = luaL_checkstring(L, 1);
+    int action = input_action(name);
+    if (i < 0 || i >= MODS_MAX || action < 0) {
+        return luaL_error(L, "input.unbind: unknown action '%s'", name);
+    }
+    memset(&sInputBinding[i][action], 0, sizeof(sInputBinding[i][action]));
+    return 0;
+}
+
+static int l_input_bind_action(lua_State *L) {
+    int i = (int)lua_tointeger(L, lua_upvalueindex(1));
+    int action = (int)luaL_checkinteger(L, 1);
+    unsigned button = 0;
+    int direction = MODS_DIR_NONE;
+    if (i < 0 || i >= MODS_MAX || action <= 0 || action >= MODS_INPUT_NATIVE_ACTIONS) {
+        return luaL_error(L, "input.bind_action: native action id must be 1..114");
+    }
+    if (lua_type(L, 2) == LUA_TSTRING) {
+        const char *source = lua_tostring(L, 2);
+        button = input_button(source);
+        if (button == 0) direction = input_direction(source);
+    } else if (lua_istable(L, 2)) {
+        lua_getfield(L, 2, "buttons");
+        if (!lua_isnil(L, -1)) {
+            button = input_button_list(L, -1);
+        } else {
+            lua_pop(L, 1);
+            lua_getfield(L, 2, "button");
+            if (!lua_isnil(L, -1)) button = input_button_list(L, -1);
+        }
+        lua_pop(L, 1);
+        lua_getfield(L, 2, "direction");
+        if (lua_isstring(L, -1)) direction = input_direction(lua_tostring(L, -1));
+        lua_pop(L, 1);
+    } else {
+        return luaL_error(L, "input.bind_action: expected a button name or binding table");
+    }
+    if ((button == 0 && direction == MODS_DIR_NONE) || direction < 0) {
+        return luaL_error(L, "input.bind_action: use a valid button, buttons list, or direction");
+    }
+    sNativeInputBinding[i][action].button = button;
+    sNativeInputBinding[i][action].direction = direction;
+    sNativeInputBinding[i][action].set = 1;
+    return 0;
+}
+
+static int l_input_unbind_action(lua_State *L) {
+    int i = (int)lua_tointeger(L, lua_upvalueindex(1));
+    int action = (int)luaL_checkinteger(L, 1);
+    if (i < 0 || i >= MODS_MAX || action <= 0 || action >= MODS_INPUT_NATIVE_ACTIONS) {
+        return luaL_error(L, "input.unbind_action: native action id must be 1..114");
+    }
+    memset(&sNativeInputBinding[i][action], 0, sizeof(sNativeInputBinding[i][action]));
+    return 0;
+}
+
+static int l_input_clear(lua_State *L) {
+    int i = (int)lua_tointeger(L, lua_upvalueindex(1));
+    if (i >= 0 && i < MODS_MAX) {
+        memset(sInputBinding[i], 0, sizeof(sInputBinding[i]));
+        memset(sNativeInputBinding[i], 0, sizeof(sNativeInputBinding[i]));
+    }
+    return 0;
+}
+
+static int sSplitLeftSide; /* which fighter's view belongs on the left: 0 or 1 */
+
+static int l_portrait(lua_State *L) {
+    if (lua_type(L, 1) != LUA_TBOOLEAN) return luaL_error(L, "bt3.portrait expects true or false");
+    sPortraitRequest = lua_toboolean(L, 1);
+    return 0;
+}
+
+static int l_split_screen(lua_State *L) {
+    int enabled;
+    if (lua_type(L, 1) != LUA_TBOOLEAN) {
+        return luaL_error(L, "bt3.split_screen expects true or false");
+    }
+    enabled = lua_toboolean(L, 1);
+    if (enabled && (Port_NetSession() || Port_NetActive())) enabled = 0;
+    if (!lua_isnoneornil(L, 2)) {
+        lua_Integer side = luaL_checkinteger(L, 2);
+        if (side != 1 && side != 2) {
+            return luaL_error(L, "bt3.split_screen left side must be 1 or 2");
+        }
+        sSplitLeftSide = (int)side - 1;
+    }
+    sSplitRequest = enabled;
+    return 0;
+}
+
+int Mods_SplitScreenRequest(void) { return sSplitRequest; }
+int Mods_SplitScreenLeftSide(void) { return sSplitLeftSide; }
+
 static int l_setting(lua_State *L) {
     const char *id = luaL_checkstring(L, 1);
     int i = (int)lua_tointeger(L, lua_upvalueindex(1));
@@ -841,13 +1450,12 @@ static int l_hud_unclip(lua_State *L) {
     return 0;
 }
 
-/* hud.hide_game("gauges", "timer", "combo"): the game's own pieces are left out of the picture this blank (the mod
-   draws its own in their place). Asked again every blank, like the shapes. */
+/* hud.hide_game(...): leave selected native HUD scopes out of the picture this blank. Asked every blank. */
 static int l_hud_hide_game(lua_State *L) {
     int n = lua_gettop(L), k;
     for (k = 1; k <= n; k++) {
         const char *s = luaL_checkstring(L, k);
-        sHideBuild |= strcmp(s, "gauges") == 0 ? 1 : strcmp(s, "timer") == 0 ? 2 : strcmp(s, "combo") == 0 ? 4 : 0;
+        sHideBuild |= strcmp(s, "gauges") == 0 ? 1 : strcmp(s, "timer") == 0 ? 2 : strcmp(s, "combo") == 0 ? 4 : strcmp(s, "team") == 0 ? 8 : strcmp(s, "prompt") == 0 ? 16 : strcmp(s, "notice") == 0 ? 32 : strcmp(s, "caption") == 0 ? 64 : strcmp(s, "skill_panel") == 0 ? 128 : strcmp(s, "technique") == 0 ? 256 : strcmp(s, "all") == 0 ? 511 : 0;
     }
     return 0;
 }
@@ -1083,6 +1691,7 @@ static void push_fighters(lua_State *L, const FpState *fp, const ModsGame *g) {
         set_int(L, "side", side + 1);
         set_int(L, "active", s->active + 1);
         set_int(L, "count", s->count);
+        set_int(L, "switch_gauge", s->switchGauge); /* native member-switch charge: 0..100000 */
         if (s->next >= 0) {
             set_int(L, "next", s->next + 1);
         }
@@ -1105,6 +1714,16 @@ static void push_fighters(lua_State *L, const FpState *fp, const ModsGame *g) {
         set_int(L, "hit_seq", s->hitSeq);
         set_int(L, "message", s->msg);
         set_int(L, "message_seq", s->msgSeq);
+        set_int(L, "action_id", s->action);
+        set_int(L, "technique_id", s->techniqueId);
+        set_int(L, "technique_slot", s->techniqueSlot);
+        set_int(L, "technique_seq", s->techniqueSeq);
+        set_int(L, "move_id", s->moveId);
+        set_int(L, "move_slot", s->moveSlot);
+        set_int(L, "move_kind", s->moveKind);
+        set_int(L, "move_seq", s->moveSeq);
+        lua_pushstring(L, s->formName);
+        lua_setfield(L, -2, "form_name");
         set_bool(L, "charging", s->action == 0x37);   /* (ki charge: action 0x37) */
         set_bool(L, "charge_held", s->chargeHeld);    /* (the charge button held) */
         set_bool(L, "cpu", s->cpu);                   /* (played by the computer) */
@@ -1126,6 +1745,7 @@ static void push_fighters(lua_State *L, const FpState *fp, const ModsGame *g) {
                 lua_pushstring(L, dir[k]);
                 lua_setfield(L, -2, "direction");
                 set_int(L, "cost", mv->cost); /* (skills: 100000 a stock; techniques: 20000 a ki bar) */
+                set_int(L, "id", mv->id);
                 set_bool(L, "usable", mv->name[0] != '\0' && (k < 2 ? s->blast >= mv->cost : s->ki >= mv->cost));
                 lua_rawseti(L, -2, k + 1);
             }
@@ -1141,6 +1761,7 @@ static void push_fighters(lua_State *L, const FpState *fp, const ModsGame *g) {
         lua_setfield(L, -2, "status");
         set_vec(L, "pos", f->pos);
         set_num(L, "yaw", f->yaw);
+        set_num(L, "height", f->height);
         lua_createtable(L, s->count, 0);
         for (k = 0; k < s->count && k < FP_MEMBERS; k++) {
             lua_createtable(L, 0, 5);
@@ -1445,6 +2066,10 @@ static void open_libs(lua_State *L, int i) {
     lua_pushinteger(L, i);
     lua_pushcclosure(L, l_setting, 1);
     lua_setfield(L, -2, "setting");
+    lua_pushcfunction(L, l_split_screen);
+    lua_setfield(L, -2, "split_screen");
+    lua_pushcfunction(L, l_portrait);
+    lua_setfield(L, -2, "portrait");
     lua_pushcfunction(L, l_rgba);
     lua_setfield(L, -2, "rgba");
     lua_pushinteger(L, i);
@@ -1466,6 +2091,34 @@ static void open_libs(lua_State *L, int i) {
     lua_setfield(L, -2, "look");
     lua_pushcfunction(L, l_environment);
     lua_setfield(L, -2, "environment");
+    {
+        lua_createtable(L, 0, 5);
+        lua_pushinteger(L, i);
+        lua_pushcclosure(L, l_input_bind, 1);
+        lua_setfield(L, -2, "bind");
+        lua_pushinteger(L, i);
+        lua_pushcclosure(L, l_input_unbind, 1);
+        lua_setfield(L, -2, "unbind");
+        lua_pushinteger(L, i);
+        lua_pushcclosure(L, l_input_bind_action, 1);
+        lua_setfield(L, -2, "bind_action");
+        lua_pushinteger(L, i);
+        lua_pushcclosure(L, l_input_unbind_action, 1);
+        lua_setfield(L, -2, "unbind_action");
+        lua_pushinteger(L, i);
+        lua_pushcclosure(L, l_input_clear, 1);
+        lua_setfield(L, -2, "clear");
+        lua_pushinteger(L, i); lua_pushcclosure(L, l_touch_input_set, 1); lua_setfield(L, -2, "set");
+        lua_pushinteger(L, i); lua_pushcclosure(L, l_touch_input_axis, 1); lua_setfield(L, -2, "axis");
+        lua_setfield(L, -2, "input");
+    }
+    {
+        lua_createtable(L, 0, 3);
+        lua_pushinteger(L, i); lua_pushcclosure(L, l_touch_create, 1); lua_setfield(L, -2, "create");
+        lua_pushinteger(L, i); lua_pushcclosure(L, l_touch_remove, 1); lua_setfield(L, -2, "remove");
+        lua_pushinteger(L, i); lua_pushcclosure(L, l_touch_clear, 1); lua_setfield(L, -2, "clear");
+        lua_setfield(L, -2, "touch");
+    }
     lua_setglobal(L, "bt3");
 }
 
@@ -1489,6 +2142,8 @@ static int load_one(const char *folder) {
 
     memset(m, 0, sizeof(*m));
     memset(in, 0, sizeof(*in));
+    memset(sInputBinding[i], 0, sizeof(sInputBinding[i]));
+    memset(sNativeInputBinding[i], 0, sizeof(sNativeInputBinding[i]));
     snprintf(in->folder, sizeof(in->folder), "%s", folder);
     snprintf(in->name, sizeof(in->name), "%s", folder);
     in->enabled = 0; /* (off until the player switches it on in F1 > Mods: a mod dropped in the folder does nothing by itself) */
@@ -1554,11 +2209,15 @@ static void unload_all(void) {
 
     for (i = 0; i < sCount; i++) {
         audio_stop_all(i);
+        touch_release_owner(i);
+        touch_remove_owner_zones(i);
         if (sMod[i].L != NULL) {
             lua_close(sMod[i].L);
         }
     }
     memset(sMod, 0, sizeof(sMod));
+    memset(sInputBinding, 0, sizeof(sInputBinding));
+    memset(sNativeInputBinding, 0, sizeof(sNativeInputBinding));
     sCount = 0;
 }
 
@@ -1698,6 +2357,10 @@ static void mods_tick_body(void) {
     ModsGame g;
     int i;
 
+    sSplitRequest = 0; /* the active mod must request split-screen again on each blank */
+    sPortraitRequest = 0; /* opt-in each blank: a disabled mod restores landscape */
+    touch_dispatch();
+    { struct timespec now; clock_gettime(CLOCK_MONOTONIC, &now); touch_holds((unsigned long long)now.tv_sec * 1000ULL + (unsigned long long)now.tv_nsec / 1000000ULL); }
     PortEnvironment_Reset(); /* each blank starts neutral; active mods publish from on_frame */
     if (sReload || !sLoaded) {
         sReload = 0;
@@ -1711,6 +2374,7 @@ static void mods_tick_body(void) {
         if (PortMods_Read(&g)) {
             native_weather_tick(&g);
         }
+        mods_portrait_apply(0);
         if (sHud.count != 0 || sHide != 0 || memcmp(&sLook, &kLookNone, sizeof(sLook)) != 0) { /* (the last mod gone: its shapes and look too) */
             hud_begin();
             hud_publish();
@@ -1729,6 +2393,7 @@ static void mods_tick_body(void) {
         lua_State *L = sMod[i].L;
         if (L == NULL || sMod[i].dead || !sInfo[i].enabled) {
             audio_stop_all(i);
+            touch_release_owner(i);
             continue;
         }
         audio_tick(i);
@@ -1749,6 +2414,7 @@ static void mods_tick_body(void) {
     }
     hud_publish();
     native_weather_tick(&g);
+    mods_portrait_apply(sPortraitRequest && g.battle);
 }
 
 int Mods_WantCamera(void) {
@@ -1811,6 +2477,7 @@ void Mods_Camera(void) {
         set_vec(L, "target", cam.target);
         set_num(L, "zoom", cam.zoom);
         set_bool(L, "collide", cam.collide);
+        set_num(L, "obstacle", cam.obstacle);
         push_fn(i, "on_camera");
         lua_pushvalue(L, t);
         push_last_game(i);
@@ -1830,7 +2497,9 @@ void Mods_Camera(void) {
             lua_pop(L, 1);
             lua_getfield(L, r, "collide");
             if (lua_isboolean(L, -1)) {
-                cam.collide = lua_toboolean(L, -1);
+                int collide = lua_toboolean(L, -1);
+                if (cam.collide != collide) changed = 1;
+                cam.collide = collide;
             }
             lua_pop(L, 1);
         }

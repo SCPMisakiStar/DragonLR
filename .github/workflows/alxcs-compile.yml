@@ -1,0 +1,104 @@
+# Branch-local verification workflow; builds a signed release APK and never touches main.
+name: Alxcs compile check
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [Alxcs]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: alxcs-compile-check
+  cancel-in-progress: true
+
+env:
+  PRIVATE_REPO: SCPMisakiStar/DragonLR-private
+
+jobs:
+  compile:
+    if: github.repository == 'SCPMisakiStar/DragonLR'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q llvm-20 llvm-20-dev clang-20 lld-20 glslang-tools ninja-build
+          python3 -m pip install --break-system-packages libclang pillow
+
+      - name: Character package native tests
+        run: |
+          cc -std=gnu99 -Wall -Wextra -fsanitize=address,undefined -Iport/include \
+            port/tests/characters/test_character_loader.c \
+            port/src/plat_character_loader.c port/src/plat_character_decode.c \
+            -o /tmp/character_loader_test
+          /tmp/character_loader_test
+          cc -std=gnu99 -Wall -Wextra -fsanitize=address,undefined -Iport/include \
+            port/tests/characters/test_character_decode.c port/src/plat_character_decode.c \
+            -o /tmp/character_decode_test
+          /tmp/character_decode_test
+          cc -std=gnu99 -Wall -Wextra -fsanitize=address,undefined -Iport/include \
+            port/tests/characters/test_character_identity.c port/src/plat_characters.c \
+            -o /tmp/character_identity_test
+          /tmp/character_identity_test
+          cc -std=gnu99 -Wall -Wextra -fsanitize=address,undefined -Iport/include \
+            port/tests/characters/test_character_runtime.c \
+            port/src/plat_characters.c port/src/plat_character_loader.c \
+            port/src/plat_character_decode.c port/src/plat_character_runtime.c \
+            -o /tmp/character_runtime_test
+          /tmp/character_runtime_test
+          cc -std=gnu99 -Wall -Wextra -fsanitize=address,undefined -Iport/include \
+            port/tests/characters/test_pak_inspector.c port/src/plat_pak_inspector.c \
+            -o /tmp/pak_inspector_test
+          /tmp/pak_inspector_test
+
+      - name: Lua script mods and battle input tests
+        run: |
+          cc -g -O1 -std=gnu99 -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=all \
+            -Iinclude -Iport/include port/tests/mods/test_mods.c port/src/gs/mods_lua.c \
+            -lm -lpthread -o /tmp/mods_test
+          /tmp/mods_test
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Android NDK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Native libraries
+        run: bash port/android/build.sh
+
+      - name: Signing key
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.PRIVATE_REPO }}
+          token: ${{ secrets.PRIVATE_REPO_TOKEN }}
+          path: private
+          persist-credentials: false
+
+      - name: Android release APK
+        shell: bash
+        run: |
+          export BT3_KEYSTORE="$GITHUB_WORKSPACE/private/bt3/signing.keystore"
+          export BT3_KEYSTORE_PASSWORD="$(cat private/bt3/signing.password)"
+          gradle -p port/android assembleRelease --no-daemon --max-workers=2
+
+      - name: Upload release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: dragonlr-alxcs-release
+          path: port/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 7

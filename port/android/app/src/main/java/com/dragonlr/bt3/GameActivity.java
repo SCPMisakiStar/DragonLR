@@ -30,11 +30,13 @@ public class GameActivity extends SDLActivity {
     private View touchEditorActions;
     private View touchColorPanel;
     private View touchAddPanel;
+    private volatile boolean battlePortrait;
 
     static native boolean nativeRunning();
     static native boolean nativeSettingsOpen();
     static native void nativeButton(int button, boolean down);
     static native void nativeAxis(int axis, int value);
+    static native boolean nativeTouch(int action, int pointer, float x, float y, long timeMs);
 
     @Override
     protected String[] getLibraries() {
@@ -61,10 +63,24 @@ public class GameActivity extends SDLActivity {
         }
     }
 
-    // SDL may request portrait again after creating its window; keep the game in landscape.
+    // SDL may request an orientation after creating its window. Follow the battle-only mode.
     @Override
     public void setOrientationBis(int w, int h, boolean resizable, String hint) {
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+        setRequestedOrientation(battlePortrait ? ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                : ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+    }
+
+    /** Called by the native mod bridge; menus remain landscape. */
+    boolean isBattlePortrait() {
+        return battlePortrait;
+    }
+
+    public void requestBattlePortrait(boolean portrait) {
+        if (battlePortrait == portrait) return;
+        battlePortrait = portrait;
+        runOnUiThread(() -> super.setRequestedOrientation(battlePortrait
+                ? ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                : ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE));
     }
 
     @Override
@@ -90,14 +106,16 @@ public class GameActivity extends SDLActivity {
 
     @Override
     public void setRequestedOrientation(int requestedOrientation) {
-        // SDL can request an orientation after its native window starts. Keep the game locked to landscape.
-        super.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+        // SDL requests are constrained by the battle-only orientation mode.
+        super.setRequestedOrientation(battlePortrait ? ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                : ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        super.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+        super.setRequestedOrientation(battlePortrait ? ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                : ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
         applyImmersiveMode();
     }
 

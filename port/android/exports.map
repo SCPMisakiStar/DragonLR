@@ -1,5 +1,8 @@
 {
   global: Port_AndroidMain;
           Port_AndroidUiOpen;
+          Mods_TouchShouldCapture;
+          Mods_TouchEvent;
+          Mods_TouchSetOutput;
   local: *;
 };

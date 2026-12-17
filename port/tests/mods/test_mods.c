@@ -18,6 +18,8 @@ volatile int gUiPresentW = 1280, gUiPresentH = 896; /* (448 high in HUD units, 6
 int Port_NetSession(void) { return 0; }
 int Port_NetActive(void) { return 0; }
 int Port_HudSwap(void) { return 0; }
+int Port_AspectMilli(void) { return 1333; }
+int Port_SetAspectMilli(int milli) { (void)milli; return 0; }
 const char *MenuTranslation_Text(const char *id) { return strcmp(id, "combo-hits/0/0") == 0 ? "Golpes" : NULL; }
 const char *MenuTranslation_Locale(void) { return "es"; }
 
@@ -29,8 +31,30 @@ static ModsCam sIn, sOut;
 static int sSet;
 int PortMods_CamGet(ModsCam *out) { *out = sIn; return 1; }
 void PortMods_CamSet(const ModsCam *cam) { sOut = *cam; sSet = 1; }
+/* Android orientation is outside this host-side unit harness. */
+void PortMods_AndroidOrientation(int portrait) { (void)portrait; }
+
+/* The unit harness exercises input bindings, not the renderer's weather or audio backends. */
+void PortEnvironment_Reset(void) {}
+int PortEnvironment_Set(const PortEnvironmentState *state) { return state != NULL; }
+int PortEnvironment_Read(PortEnvironmentState *out) {
+    if (out == NULL) return 0;
+    memset(out, 0, sizeof(*out));
+    return 1;
+}
+void EftWeather_SetRainIntensity(f32 intensity) { (void)intensity; }
+void *PortMa_Start(const char *path, int loop) { (void)path; (void)loop; return NULL; }
+void PortMa_Stop(void *handle) { (void)handle; }
+void PortMa_SetModVolume(void *handle, float gain) { (void)handle; (void)gain; }
+int PortMa_AtEnd(void *handle) { (void)handle; return 1; }
 
 static int sFailed;
+static int sTouchSawAxis, sTouchSawSquarePress, sTouchSawCrossPress;
+static void test_touch_output(int kind, int index, int value) {
+    if (kind == 1 && index == 0 && value != 0) sTouchSawAxis = 1;
+    if (kind == 0 && index == 2 && value) sTouchSawSquarePress = 1;
+    if (kind == 0 && index == 0 && value) sTouchSawCrossPress = 1;
+}
 #define CHECK(c) do { if (!(c)) { fprintf(stderr, "FAILED %s:%d: %s\n", __FILE__, __LINE__, #c); sFailed = 1; } } while (0)
 
 static char sDir[256];
@@ -76,7 +100,7 @@ int main(void) {
     fputs("other.x=5\nhud.size=70\n", fp); /* (a line of a mod not installed is kept when the file is written) */
     /* (a mod starts switched off until the player switches it on: the test mods switched on) */
     fputs("bad_return=1\ncamera=1\ncamera_nan=1\nerr=1\nhud=1\nlook_a=1\nlook_b=1\nloop=1\nmemory=1\nnot_a_mod=1\n"
-          "sandbox=1\nshapes=1\nsyntax=1\n", fp);
+          "sandbox=1\nshapes=1\nsyntax=1\ninput_test=1\ntouch_test=1\n", fp);
     fclose(fp);
 
     put("hud", "mod.lua",
@@ -105,6 +129,25 @@ int main(void) {
         "assert(load == nil and loadfile == nil and dofile == nil and string.dump == nil, 'loaders')\n"
         "assert(not pcall(require, '../escape'), 'require outside')\n"
         "return { on_frame = function(game) assert(game.battle and game.fighters[2].pos.x == 3) end }\n");
+    put("touch_test", "mod.lua",
+        "bt3.touch.create({ id='zone', area={x=0.1,y=0.1,width=0.4,height=0.4}, gesture='joystick', on_begin=function() end, on_joystick=function(x,y) bt3.input.axis('left_x',x) end, on_swipe=function() bt3.input.set('square',true); bt3.input.set('square',false) end, on_double_tap=function() bt3.input.set('cross',true); bt3.input.set('cross',false) end })\n"
+        "return {}\n");
+    put("input_test", "mod.lua",
+        "bt3.input.bind('forward', 'forward')\n"
+        "bt3.input.bind('charge', 'dpad_down')\n"
+        "bt3.input.bind('blast1', { button = 'circle', direction = 'forward' })\n"
+        "bt3.input.bind('guard', { buttons = { 'l1', 'square' } })\n"
+        "bt3.input.unbind('guard')\n"
+        "bt3.input.bind('dash', 'r1')\n"
+        "bt3.input.clear()\n"
+        "bt3.input.bind('forward', 'forward')\n"
+        "bt3.input.bind('charge', 'dpad_down')\n"
+        "bt3.input.bind('right_stick_up', 'right_stick_up')\n"
+        "bt3.input.bind('blast1', { button = 'circle', direction = 'forward' })\n"
+        "bt3.input.bind_action(108, { button = 'circle', direction = 'forward' })\n"
+        "bt3.input.unbind_action(108)\n"
+        "bt3.input.bind_action(108, { button = 'circle', direction = 'forward' })\n"
+        "return {}\n");
     put("bad_return", "mod.lua", "x = 1\n");
     put("syntax", "mod.lua", "return { on_frame = function( }\n");
     put("not_a_mod", "readme.txt", "no script here\n");
@@ -120,6 +163,7 @@ int main(void) {
         "  local f = game.fighters[1]\n"
         "  assert(f.status.attack == 1 and f.status.speed == -1 and f.status.ki == 0, 'status')\n"
         "  assert(f.hud_hits == 7 and f.message == 2, 'combo feed')\n"
+        "  assert(f.switch_gauge == 54321, 'native switch gauge')\n"
         "  hud.hide_game('gauges', 'combo')\n"
         "  hud.poly({ 0, 0, 10, 0, 10, 10 }, 0x11223344)\n"
         "  hud.path({ { 0, 0 }, { 5, 5 }, { 9, 1 } }, 0xFFFFFFFF, 2, true)\n"
@@ -150,6 +194,7 @@ int main(void) {
     sFp.battle = 1;
     sG.battle = 1;
     sFp.side[0].count = 1;
+    sFp.side[0].switchGauge = 54321;
     sFp.side[0].m[0].hp = 12345;
     sFp.side[1].count = 1;
     sG.f[1].pos[0] = 3.0f;
@@ -162,8 +207,53 @@ int main(void) {
     sFp.side[0].hudHits = 7;
     sFp.side[0].msg = 2;
 
+    Mods_TouchSetOutput(test_touch_output);
     Mods_Tick();
-    CHECK(Mods_Count() == 12); /* (every folder with a mod.lua; not not_a_mod) */
+    /* The Lua touch bridge dispatches a joystick drag, a swipe callback and a double tap. */
+    Mods_TouchEvent(0, 77, 0.20f, 0.20f, 1000); gPortVBlanks++; Mods_Tick();
+    Mods_TouchEvent(2, 77, 0.40f, 0.20f, 1050); gPortVBlanks++; Mods_Tick();
+    CHECK(sTouchSawAxis);
+    Mods_TouchEvent(1, 77, 0.40f, 0.20f, 1100); gPortVBlanks++; Mods_Tick();
+    CHECK(sTouchSawSquarePress);
+    Mods_TouchEvent(0, 78, 0.20f, 0.20f, 1200); gPortVBlanks++; Mods_Tick();
+    Mods_TouchEvent(1, 78, 0.20f, 0.20f, 1250); gPortVBlanks++; Mods_Tick();
+    Mods_TouchEvent(0, 79, 0.21f, 0.20f, 1400); gPortVBlanks++; Mods_Tick();
+    Mods_TouchEvent(1, 79, 0.21f, 0.20f, 1450); gPortVBlanks++; Mods_Tick();
+    CHECK(sTouchSawCrossPress);
+    CHECK(Mods_Count() == 14); /* (every folder with a mod.lua; not not_a_mod) */
+    {
+        unsigned mapped = BTLB_RUSH | BTLB_GUARD | BTLB_CHARGE | BTLB_BLAST | BTLB_LEFT | BTLB_RIGHT | BTLB_RS_UP | BTLB_RS_UP2;
+        unsigned expected = BTLB_RUSH | BTLB_GUARD | BTLB_LEFT | BTLB_CHARGE | BTLB_BLAST | BTLB_ANY_FACE | BTLB_BLAST2 | BTLB_RS_UP | BTLB_RS_UP2;
+        Mods_InputRemap(PAD_LEFT | PAD_DOWN | PAD_CIRCLE | PAD_RSTICK_UP, 1, &mapped);
+        CHECK(mapped == expected); /* forward follows the fighter; shared Blast 1 bits compose */
+        mapped = BTLB_RUSH | BTLB_GUARD | BTLB_CHARGE | BTLB_BLAST | BTLB_LEFT | BTLB_RIGHT | BTLB_RS_UP | BTLB_RS_UP2;
+        expected = BTLB_RUSH | BTLB_GUARD | BTLB_RIGHT | BTLB_CHARGE | BTLB_BLAST | BTLB_ANY_FACE | BTLB_BLAST2 | BTLB_RS_UP | BTLB_RS_UP2;
+        Mods_InputRemap(PAD_RIGHT | PAD_DOWN | PAD_CIRCLE | PAD_RSTICK_UP, 0, &mapped);
+        CHECK(mapped == expected); /* the same forward binding mirrors with the fighter's facing */
+        mapped = BTLB_CHARGE | BTLB_BLAST;
+        Mods_InputRemap(PAD_DOWN | PAD_CIRCLE, 1, &mapped);
+        CHECK(mapped == BTLB_CHARGE); /* Blast 1's chord does not steal standalone Ki charge */
+        {
+            int native = 0;
+            CHECK(Mods_InputTestAction(PAD_LEFT | PAD_CIRCLE, 1, 108, &native) && native == 1);
+            native = 1;
+            CHECK(Mods_InputTestAction(PAD_CIRCLE, 1, 108, &native) && native == 0);
+        }
+        Mods_Lock();
+        mod("input_test")->enabled = 0;
+        Mods_Unlock();
+        mapped = BTLB_RUSH | BTLB_GUARD | BTLB_CHARGE | BTLB_BLAST | BTLB_LEFT | BTLB_RIGHT;
+        expected = mapped;
+        Mods_InputRemap(PAD_LEFT | PAD_DOWN | PAD_CIRCLE, 1, &mapped);
+        CHECK(mapped == expected); /* disabling the mod restores native input */
+        {
+            int native = 1;
+            CHECK(!Mods_InputTestAction(PAD_LEFT | PAD_CIRCLE, 1, 108, &native) && native == 1);
+        }
+        Mods_Lock();
+        mod("input_test")->enabled = 1;
+        Mods_Unlock();
+    }
     {   /* the look: the strongest each mod asked for, within 0..100 (NaN: 0) */
         const ModsLook *lk = Mods_Look();
         CHECK(mod("look_a")->error[0] == '\0' && mod("look_b")->error[0] == '\0');
@@ -205,6 +295,7 @@ int main(void) {
     CHECK(sRead.cmd[1].kind == MODS_CMD_TEXT && sRead.cmd[1].align == 1 && sRead.cmd[1].n == 8 &&
           memcmp(sRead.text + sRead.cmd[1].at, "P1 12345", 8) == 0);
     CHECK(fabsf(sRead.w - 640.0f) < 0.01f); /* (448 * 1280 / 896) */
+    CHECK(mod("touch_test") != NULL && mod("touch_test")->error[0] == '\0');
     CHECK(mod("sandbox") != NULL && mod("sandbox")->error[0] == '\0');
     CHECK(mod("err") != NULL && strstr(mod("err")->error, "attempt to index") != NULL);
     CHECK(mod("loop") != NULL && strstr(mod("loop")->error, "too long") != NULL);
@@ -253,7 +344,7 @@ int main(void) {
     /* loaded again: the choices come back from the file, the stopped scripts run again (and stop again) */
     Mods_ReloadAsk();
     Mods_Tick();
-    CHECK(Mods_Count() == 12 && mod("hud")->enabled == 0 && mod("hud")->set[0].value == 33.0);
+    CHECK(Mods_Count() == 14 && mod("hud")->enabled == 0 && mod("hud")->set[0].value == 33.0);
     CHECK(strstr(mod("loop")->error, "too long") != NULL);
 
     /* a long run of blanks: nothing grows */
@@ -299,7 +390,7 @@ int main(void) {
     }
     CHECK(moved >= 90);
     }
-    CHECK(Mods_Count() == 6); /* (example_camera, example_hud, modern_camera, modern_hud, modern_look, skill_list) */
+    CHECK(Mods_Count() == 12); /* the twelve shipped example mods, including Dragon Legends Camera and HUD */
     CHECK(Mods_Look()->shading == 100 && Mods_Look()->energy_light == 0); /* (modern_look at its defaults) */
     for (i = 0; i < Mods_Count(); i++) {
         CHECK(Mods_Info(i)->error[0] == '\0');

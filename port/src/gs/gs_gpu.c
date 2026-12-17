@@ -2837,10 +2837,15 @@ static void vk_frame_end(void) {
             extern int Port_PageAspectMilli(void); /* plat_stub.c: 4:3 while the menus run, if asked for */
             float want = (float)Port_PageAspectMilli() / 1000.0f;
             Uint32 w = sw, h = sh;
-            if ((float)sw > (float)sh * want) {
-                w = (Uint32)((float)sh * want + 0.5f);
-            } else {
-                h = (Uint32)((float)sw / want + 0.5f);
+            /* Portrait battle projection is already compensated in View_SetProjection: stretch the
+               512x448 GS buffer over the complete portrait surface. Fitting it as a 4:3 image here
+               leaves a small centred rectangle and exposes the wrong underlying frame around it. */
+            if (want >= 1.0f) {
+                if ((float)sw > (float)sh * want) {
+                    w = (Uint32)((float)sh * want + 0.5f);
+                } else {
+                    h = (Uint32)((float)sw / want + 0.5f);
+                }
             }
             bl.destination.x = (sw - w) / 2;
             bl.destination.y = (sh - h) / 2;

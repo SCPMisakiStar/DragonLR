@@ -20,6 +20,11 @@
 #include <string.h>
 
 
+#ifdef __ANDROID__
+#include <jni.h>
+#include <SDL3/SDL_system.h>
+#endif
+
 #include "gs/mods.h"
 #include "plat_settings.h"
 #include "port_addr.h"
@@ -49,6 +54,8 @@ extern int Battle_GetStage(void);
 static ModsGame sGame;
 static ModsCam sCam;
 static int sCamOut;
+static float sCamObstacle[2] = {1.0f, 1.0f};
+static float sCamObstacleFrame = 1.0f;
 
 static void rdf(float *out, uint8_t GAME_PTR p, int off, int n) {
     int i;
@@ -70,6 +77,7 @@ static void wra(uint32_t addr, const float *in, int n) {
 
 void PortMods_GameTick(void) {
     int side;
+    float target[3];
     uint8_t GAME_PTR chr;
 
     if (gPortResim) {
@@ -83,12 +91,22 @@ void PortMods_GameTick(void) {
                 sGame.f[side].found = 1;
                 rdf(sGame.f[side].pos, chr, CHR_POSE, 3);
                 rdf(&sGame.f[side].yaw, chr, CHR_POSE + POSE_YAW, 1);
+                rdf(target, chr, CHR_CAM_TARGET, 3);
+                sGame.f[side].height = target[1] > sGame.f[side].pos[1]
+                    ? (target[1] - sGame.f[side].pos[1]) / 0.7f
+                    : (sGame.f[side].pos[1] - target[1]) / 0.7f;
+                if (sGame.f[side].height < 1.0f) sGame.f[side].height = 1.0f;
             }
         }
         sGame.battle = sGame.f[0].found && sGame.f[1].found;
         sGame.stage = sGame.battle ? Battle_GetStage() : -1;
         sGame.split = sGame.battle && Battle_IsSplitScreen();
     }
+    if (!sGame.battle) {
+        sCamObstacle[0] = sCamObstacle[1] = 1.0f;
+    }
+    /* Both camera callbacks in this frame receive the same previous-frame obstruction decision. */
+    sCamObstacleFrame = sCamObstacle[0] < sCamObstacle[1] ? sCamObstacle[0] : sCamObstacle[1];
     Mods_Tick();
 }
 
@@ -105,7 +123,15 @@ int PortMods_CamGet(ModsCam *out) {
 void PortMods_CamSet(const ModsCam *cam) {
     memcpy(sCam.pos, cam->pos, sizeof(sCam.pos));
     memcpy(sCam.rot, cam->rot, sizeof(sCam.rot));
+    sCam.zoom = cam->zoom;
+    sCam.collide = cam->collide;
     sCamOut = 1;
+}
+
+void PortMods_CamObstacleSet(int side, float fraction) {
+    if (side >= 0 && side < 2) {
+        sCamObstacle[side] = fraction < 0.0f ? 0.0f : fraction > 1.0f ? 1.0f : fraction;
+    }
 }
 
 /* From BtlCam_UpdateView (src/battle/btl_cam.c): `pos` and `rot` are the addresses of the view's pose in game
@@ -349,6 +375,7 @@ void Port_ModsCamera(int side, int objId, int pos, int rot) {
     }
 
     /* Optional Lua camera mods remain available and receive the native pose as their starting point. */
+    sCam.obstacle = sCamObstacleFrame;
     sCamOut = 0;
     if (Mods_WantCamera()) {
         Mods_Camera();
@@ -359,4 +386,32 @@ void Port_ModsCamera(int side, int objId, int pos, int rot) {
         sZoom[side] = (int)(sCam.zoom * 1000.0f + 0.5f);
         sCollide[side] = sCam.collide;
     }
+}
+
+/* Apply the mod's battle-only portrait request on Android's UI thread. */
+void PortMods_AndroidOrientation(int portrait) {
+#ifdef __ANDROID__
+    static int previous = -1;
+    JNIEnv *env;
+    jobject activity;
+    jclass cls;
+    jmethodID method;
+    if (portrait != 0) portrait = 1;
+    if (previous == portrait) return;
+    env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    activity = (jobject)SDL_GetAndroidActivity();
+    if (env == NULL || activity == NULL) return;
+    cls = (*env)->GetObjectClass(env, activity);
+    method = cls != NULL ? (*env)->GetMethodID(env, cls, "requestBattlePortrait", "(Z)V") : NULL;
+    if (method != NULL) {
+        (*env)->CallVoidMethod(env, activity, method, portrait ? JNI_TRUE : JNI_FALSE);
+        if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+        else previous = portrait;
+    } else if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+    }
+    if (cls != NULL) (*env)->DeleteLocalRef(env, cls);
+#else
+    (void)portrait;
+#endif
 }

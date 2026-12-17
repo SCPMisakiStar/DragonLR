@@ -1,6 +1,6 @@
 /* Script mods (port/src/gs/mods.c, docs/port/mods.md): Lua scripts in mods/<name>/mod.lua that read the fight,
-   draw over the picture and dress the camera as it is shown. What the game's thread and the render thread share.
-   C and C++. */
+   draw over the picture, dress the camera and remap native battle input. What the game's thread and render thread
+   share. C and C++. */
 #ifndef PORT_MODS_H
 #define PORT_MODS_H
 #ifdef __cplusplus
@@ -13,6 +13,7 @@ typedef struct ModsFighter {
     int found;
     float pos[3];  /* world position (the pose block, chr + 0x10); +Y is down */
     float yaw;     /* facing (radians) */
+    float height;  /* estimated fighter height from its camera target offset */
 } ModsFighter;
 
 typedef struct ModsGame {
@@ -31,17 +32,25 @@ typedef struct ModsCam {
     float target[3]; /* the point the fighter camera looks at (ChrCam target, fighter + 0x450) */
     float zoom;    /* the picture's zoom: 1 the game's, below 1 wider (src/battle/btl_cam.c BtlCam_PortZoom) */
     int collide;   /* the pose given kept out of the stage (btl_cam.c BtlCam_PortCollide); 1 unless a mod says no */
+    float obstacle; /* previous trace: 1 clear, near 0 when the stage forces the camera close to its target */
 } ModsCam;
 
 /* port/src/mods_game.c (the game's side) */
-void PortMods_GameTick(void);                 /* once per blank from Port_VBlank (plat_stub.c) */
+void PortMods_GameTick(void);
+void PortMods_AndroidOrientation(int portrait); /* Android activity orientation; no-op elsewhere */                 /* once per blank from Port_VBlank (plat_stub.c) */
 int PortMods_Read(ModsGame *out);             /* the last blank's reading */
 int PortMods_CamGet(ModsCam *out);            /* during Mods_Camera: the camera being built */
 void PortMods_CamSet(const ModsCam *cam);     /* ... and its new pose */
+void PortMods_CamObstacleSet(int side, float fraction); /* stage trace result, for the next on_camera */
 
 /* port/src/gs/mods.c (the scripts; all on the game's thread) */
 void Mods_Tick(void);                         /* on_frame and on_hud, once per shown blank */
+int Mods_TouchShouldCapture(int pointer_id, float x, float y);
+void Mods_TouchEvent(int action, int pointer_id, float x, float y, unsigned long long time_ms);
+void Mods_TouchSetOutput(void (*output)(int kind, int index, int value));
 int Mods_WantCamera(void);                    /* some enabled mod has on_camera */
+int Mods_SplitScreenRequest(void);             /* requested split-screen mode from the last on_frame */
+int Mods_SplitScreenLeftSide(void);             /* fighter side (0 or 1) whose split view is on the left */
 void Mods_Camera(void);                       /* on_camera for the camera PortMods_CamGet gives */
 
 /* The picture drawn by the mods' on_hud, for the render thread (gs/mods_ui.cpp). Coordinates are in HUD units:

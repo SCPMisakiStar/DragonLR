@@ -10,6 +10,8 @@ import android.view.View;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * A PS2 controller on the screen. Shown once the game runs; the small button at the top hides and shows it.
@@ -51,6 +53,7 @@ final class TouchControls extends View {
     }
 
     private final List<Control> controls = new ArrayList<>();
+    private final Set<Integer> luaTouchPointers = new HashSet<>();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private boolean running, hidden, controlsEnabled = true, settingsOpen, editorMode;
     private float sizeScale = 1.0f;
@@ -65,6 +68,14 @@ final class TouchControls extends View {
     private android.content.SharedPreferences settings;
     private long goldCreditUntil;
     private static final long GOLD_CREDIT_DURATION_MS = 2600L;
+
+    // Legends HUD cards are independent touch targets in battle portrait mode.
+    // SDL Gamepad button IDs: Cross=0, Circle=1, Square=2, Triangle=3, L1=9.
+    private final int[] legendCardPointers = {-1, -1, -1, -1};
+    private final boolean[] legendCardDown = new boolean[4];
+    private final int[] legendButtonRefs = new int[16];
+    private int legendL2Refs;
+    // In portrait battles Lua owns every touch except the four dedicated HUD cards.
 
     private final Control cross = button("X", 0), circle = button("O", 1), square = button("[]", 2), triangle = button("/\\", 3);
     private final Control select = button("SEL", 4), start = button("START", 6), l3 = button("L3", 7), r3 = button("R3", 8);
@@ -114,6 +125,7 @@ final class TouchControls extends View {
     }
 
     private void releaseControls() {
+        releaseLegendCards();
         for (Control c : controls) {
             c.press = 0;
             if (c.stick) {
@@ -798,6 +810,95 @@ final class TouchControls extends View {
         return dx * dx + dy * dy <= r * r;
     }
 
+    private boolean legendCardsEnabled() {
+        return !editorMode && !GameActivity.nativeSettingsOpen()
+                && ((GameActivity) getContext()).isBattlePortrait();
+    }
+
+    /** Card row matches the four equal-width cards drawn by dragon_legends_hud/mod.lua. */
+    private int legendCardAt(float x, float y) {
+        float left = getWidth() * 0.02f;
+        float right = getWidth() * 0.98f;
+        float top = getHeight() * 0.875f;
+        if (x < left || x >= right || y < top || y > getHeight()) return -1;
+        return Math.max(0, Math.min(3, (int) ((x - left) * 4f / (right - left))));
+    }
+
+    private boolean isLegendPointer(int pointerId) {
+        for (int id : legendCardPointers) if (id == pointerId) return true;
+        return false;
+    }
+
+    private void setLegendButton(int button, boolean down) {
+        if (button < 0 || button >= legendButtonRefs.length) return;
+        if (down) {
+            if (legendButtonRefs[button]++ == 0) GameActivity.nativeButton(button, true);
+        } else if (legendButtonRefs[button] > 0) {
+            if (--legendButtonRefs[button] == 0) GameActivity.nativeButton(button, false);
+        }
+    }
+
+    /** L2 is an SDL trigger axis, not a gamepad button. Keep it held while either source requests it. */
+    private void setLegendL2(boolean down) {
+        if (down) {
+            legendL2Refs++;
+        } else if (legendL2Refs > 0) {
+            legendL2Refs--;
+        }
+        GameActivity.nativeAxis(AXIS_L2, (legendL2Refs > 0 || l2.down) ? 32767 : -32768);
+    }
+
+    private void setLegendCard(int card, boolean down) {
+        if (card < 0 || card >= legendCardDown.length || legendCardDown[card] == down) return;
+        legendCardDown[card] = down;
+        switch (card) {
+            case 0: // Golpe: Square -> BTLB_RUSH
+                setLegendButton(2, down);
+                break;
+            case 1: // Ki / Súper ataque 1: L2 + Triangle
+                setLegendL2(down);
+                setLegendButton(3, down);
+                break;
+            case 2: // Guardia: Circle -> BTLB_GUARD
+                setLegendButton(1, down);
+                break;
+            case 3: // Blast 1: L1 modifier + Triangle
+                setLegendButton(9, down);
+                setLegendButton(3, down);
+                break;
+        }
+    }
+
+    private void releaseLegendCards() {
+        for (int i = 0; i < legendCardPointers.length; i++) {
+            legendCardPointers[i] = -1;
+            setLegendCard(i, false);
+        }
+    }
+
+    private void updateLegendCardTouches(MotionEvent e, int action, int index, boolean lifted, boolean cancel) {
+        if (!legendCardsEnabled() || cancel) {
+            releaseLegendCards();
+            return;
+        }
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
+            int card = legendCardAt(e.getX(index), e.getY(index));
+            if (card >= 0 && legendCardPointers[card] < 0) {
+                legendCardPointers[card] = e.getPointerId(index);
+                setLegendCard(card, true);
+            }
+        }
+        if (lifted) {
+            int liftedId = e.getPointerId(index);
+            for (int i = 0; i < legendCardPointers.length; i++) {
+                if (legendCardPointers[i] == liftedId) {
+                    legendCardPointers[i] = -1;
+                    setLegendCard(i, false);
+                }
+            }
+        }
+    }
+
     private boolean hits(Control c, float x, float y) {
         int visualStyle = selectedStyle(c);
         if (visualStyle == STYLE_AURA) {
@@ -882,6 +983,80 @@ final class TouchControls extends View {
         }
     }
 
+    /**
+     * Native virtual controls own their visible hit areas. Lua gestures receive
+     * touches everywhere else, preventing the full-screen gesture zone from
+     * stealing button/stick presses.
+     */
+    private boolean isNativeControlTouch(float x, float y) {
+        if (legendCardsEnabled() && legendCardAt(x, y) >= 0) return true;
+        if (toggle != null && toggle.active && inside(toggle, x, y, 1.5f)) return true;
+        if (!controlsEnabled || hidden) return false;
+
+        for (Control c : controls) {
+            if (c == toggle || !c.active) continue;
+            if (c.stick) {
+                float slack = selectedStyle(c) == STYLE_GOLD ? 1.40f : 1.25f;
+                if (inside(c, x, y, slack)) return true;
+            } else if (hits(c, x, y) || padDirections(x, y) != null) {
+                return true;
+            }
+        }
+
+        // Aura's floating stick is placed by touching the lower-left play area.
+        // Reserve that placement area so it remains usable alongside Lua gestures.
+        boolean floatingStyle = style == STYLE_AURA || style == STYLE_GOLD
+                || (style == STYLE_HYBRID
+                && (leftStick.visualStyle == STYLE_AURA || leftStick.visualStyle == STYLE_GOLD));
+        if (floatingStyle && leftStick.active && leftStick.pointer < 0
+                && x <= getWidth() * 0.42f && y >= getHeight() * 0.35f) {
+            if (selectedStyle(leftStick) != STYLE_GOLD) return true;
+            float dx = x - leftStick.x, dy = y - leftStick.y;
+            return dx * dx + dy * dy <= leftStick.r * leftStick.r * 1.10f * 1.10f;
+        }
+        return false;
+    }
+
+    private void dispatchLuaTouch(MotionEvent e, int action, int index, boolean lifted, boolean cancel) {
+        GameActivity activity=(GameActivity)getContext();
+        long now=SystemClock.uptimeMillis();
+        if(action==MotionEvent.ACTION_DOWN || action==MotionEvent.ACTION_POINTER_DOWN) {
+            int id=e.getPointerId(index);
+            float x=e.getX(index), y=e.getY(index);
+            // Native controls and cards have first refusal. The Lua gesture zone
+            // captures only touches that begin outside their hit areas.
+            if(!isNativeControlTouch(x, y)
+                    && activity.nativeTouch(0,id,x/Math.max(1,getWidth()),y/Math.max(1,getHeight()),now))
+                luaTouchPointers.add(id);
+        } else if(action==MotionEvent.ACTION_MOVE) {
+            for(int i=0;i<e.getPointerCount();i++) { int id=e.getPointerId(i);
+                if(luaTouchPointers.contains(id)) activity.nativeTouch(2,id,e.getX(i)/Math.max(1,getWidth()),e.getY(i)/Math.max(1,getHeight()),now);
+            }
+        } else if(lifted) {
+            int id=e.getPointerId(index);
+            if(luaTouchPointers.contains(id)) {
+                activity.nativeTouch(1,id,e.getX(index)/Math.max(1,getWidth()),e.getY(index)/Math.max(1,getHeight()),now);
+                luaTouchPointers.remove(id);
+            }
+        } else if(cancel) {
+            for(Integer id:new ArrayList<>(luaTouchPointers)) {
+                int at=e.findPointerIndex(id);
+                float x=at>=0?e.getX(at)/Math.max(1,getWidth()):0;
+                float y=at>=0?e.getY(at)/Math.max(1,getHeight()):0;
+                activity.nativeTouch(3,id,x,y,now);
+            }
+            luaTouchPointers.clear();
+        }
+    }
+    private boolean isLuaTouchPointer(int id) { return luaTouchPointers.contains(id); }
+
+    private boolean hasLuaTouchPointer(MotionEvent e) {
+        for (int i = 0; i < e.getPointerCount(); i++) {
+            if (luaTouchPointers.contains(e.getPointerId(i))) return true;
+        }
+        return false;
+    }
+
     @Override
     public boolean onTouchEvent(MotionEvent e) {
         if (editorMode) {
@@ -923,15 +1098,32 @@ final class TouchControls extends View {
             }
             return true;
         }
-        if (!running || (!controlsEnabled && style != STYLE_HYBRID) || GameActivity.nativeSettingsOpen()) {
+        if (!running || GameActivity.nativeSettingsOpen()) {
             return false; // Settings owns the touch; let SDL/ImGui receive it.
         }
         int action = e.getActionMasked(), index = e.getActionIndex();
         boolean lifted = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP;
         boolean cancel = action == MotionEvent.ACTION_CANCEL;
+        // Remember ownership before dispatch too: ACTION_UP removes the pointer from
+        // luaTouchPointers, but this final event must still be consumed by this view.
+        boolean hadLuaPointer = hasLuaTouchPointer(e);
+        dispatchLuaTouch(e, action, index, lifted, cancel);
+        updateLegendCardTouches(e, action, index, lifted, cancel);
+        boolean hasLuaPointer = hasLuaTouchPointer(e);
+        if (!controlsEnabled && style != STYLE_HYBRID
+                && !((GameActivity) getContext()).isBattlePortrait()
+                && !hadLuaPointer && !hasLuaPointer) {
+            return false; // No Lua zone owns this touch; let SDL/ImGui receive it.
+        }
+        if (!controlsEnabled && style != STYLE_HYBRID) {
+            invalidate();
+            return true; // HUD cards remain active even when the decorative gamepad is hidden.
+        }
         if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
             float x = e.getX(index), y = e.getY(index);
-            if (inside(toggle, x, y, 1.5f)) {
+            if (isLegendPointer(e.getPointerId(index)) || isLuaTouchPointer(e.getPointerId(index))) {
+                // This finger belongs to a HUD card; don't also press a gamepad control.
+            } else if (inside(toggle, x, y, 1.5f)) {
                 if (style == STYLE_HYBRID) {
                     ((GameActivity) getContext()).openTouchEditor();
                     return true;
@@ -941,7 +1133,7 @@ final class TouchControls extends View {
             } else if (!hidden && controlsEnabled) {
                 boolean taken = false;
                 for (Control c : controls) {
-                    if (c.active && c.stick && c.pointer < 0
+                    if (!isLegendPointer(e.getPointerId(index)) && !isLuaTouchPointer(e.getPointerId(index)) && c.active && c.stick && c.pointer < 0
                             && inside(c, x, y, selectedStyle(c) == STYLE_GOLD ? 1.40f : 1.25f)) {
                         c.pointer = e.getPointerId(index);
                         taken = true;
@@ -993,7 +1185,8 @@ final class TouchControls extends View {
             boolean pressed = false;
             for (int i = 0; i < e.getPointerCount() && !cancel && !hidden; i++) {
                 int id = e.getPointerId(i);
-                if ((lifted && i == index) || id == leftStick.pointer || id == rightStick.pointer) {
+                if ((lifted && i == index) || isLegendPointer(id) || isLuaTouchPointer(id)
+                        || id == leftStick.pointer || id == rightStick.pointer) {
                     continue;
                 }
                 int direction = c == up ? 0 : c == down ? 1 : c == left ? 2 : c == right ? 3 : -1;
@@ -1005,7 +1198,7 @@ final class TouchControls extends View {
                 if (c.button >= 0) {
                     GameActivity.nativeButton(c.button, pressed);
                 } else {
-                    GameActivity.nativeAxis(c.axis, pressed ? 32767 : -32768);
+                    GameActivity.nativeAxis(c.axis, (c == l2 && legendL2Refs > 0) || pressed ? 32767 : -32768);
                 }
             }
         }

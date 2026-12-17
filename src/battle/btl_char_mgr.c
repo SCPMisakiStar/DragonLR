@@ -131,6 +131,7 @@ extern void BtlInput_Sample(BtlMgrChr *chr);
 extern void BtlInput_Update(BtlMgrChr *chr);
 extern void BtlInput_Stub(BtlMgrChr *chr);
 extern s32 BtlInput_IsPressed(BtlMgrChr *chr, u32 mask);
+extern s32 BtlInput_IsHeld(BtlMgrChr *chr, u32 mask);
 extern s32 BtlCtrl_CanAct(s32 side);
 
 extern void Vec4_SetZero(void *vec);

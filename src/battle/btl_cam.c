@@ -136,6 +136,8 @@ void View_BuildProjection(View *view) {
 
 #ifdef PORT
 extern f32 Port_WideFactor(void); /* widescreen on PC (port/src/plat_stub.c) */
+extern int Mods_SplitScreenLeftSide(void); /* script-selected fighter view on the left */
+static s32 sPortSplitLeftSide; /* 0 or 1: the fighter whose view occupies the left half */
 #endif
 
 /* Stores the projection parameters (the larger aspect factor becomes 1) and rebuilds the projection. */
@@ -317,10 +319,24 @@ void BtlCam_InitViews(void) {
     View_InitLayout(&gBtlCam->layouts[0], VIEW_LAYOUT_FULL);
     View_InitLayout(&gBtlCam->layouts[1], VIEW_LAYOUT_LEFT);
     View_InitLayout(&gBtlCam->layouts[2], VIEW_LAYOUT_RIGHT);
+#ifdef PORT
+    {
+        s32 leftSide = Mods_SplitScreenLeftSide();
+        if (leftSide >= 0 && leftSide <= 1) sPortSplitLeftSide = leftSide;
+    }
+#endif
     if (Battle_IsSplitScreen()) {
+#ifdef PORT
+        s32 leftSide = sPortSplitLeftSide;
+        if (leftSide < 0 || leftSide > 1) leftSide = 0;
+#endif
         for (i = 0; i < 2; i++) {
             gBtlCam->views[i].index = i;
+#ifdef PORT
+            BtlCam_SetViewLayout(&gBtlCam->views[i], i == leftSide ? VIEW_LAYOUT_LEFT : VIEW_LAYOUT_RIGHT);
+#else
             BtlCam_SetViewLayout(&gBtlCam->views[i], i == 0 ? VIEW_LAYOUT_LEFT : VIEW_LAYOUT_RIGHT);
+#endif
         }
     } else {
         for (i = 0; i < 2; i++) {
@@ -396,13 +412,13 @@ f32 Port_CamCull(void) {
     return zoom > 0 && zoom < 1000 ? 1000.0f / (f32)zoom : 1.0f;
 }
 
-/* A pose the script mods gave (view->pos) kept out of the stage: traced from what the fighter's camera looks at
-   (the fighter) to it, as the game traces its own camera (btl_char_cam_modes.c), and a hit stops it a clearance
-   (4: a fifth of a fighter) before the stage: on the surface its face filled the picture. Held (hysteresis): a
-   nearer limit is taken at once (eased), a farther one only after the way has been clear for 15 frames, then eased
-   out; the game's camera sways, and a limit that came and went with it made the view wobble. The trace only reads
-   the stage; the collision's query mode it sets (which the game's effect queries also use) is put back. */
-static void BtlCam_PortCollide(BtlCamView *view, s32 objId) {
+/* Traces the script's camera pose from the fighter's target to the stage. The result is also reported to Lua so
+   a camera mod can choose another viewing side when an obstacle is too close. When apply is true, a hit stops the
+   camera a clearance (4: a fifth of a fighter) before the stage; the held limit eases in and only eases out after
+   15 clear frames, avoiding wobble from the game's camera sway. The trace restores the collision query mode used
+   by effects. With apply false it only measures the obstruction and leaves the camera pose untouched. */
+static void BtlCam_PortCollide(BtlCamView *view, s32 objId, s32 apply) {
+    extern void PortMods_CamObstacleSet(s32 side, f32 fraction);
     extern void *BtlChar_FindByObjId(s32 objId);
     extern s32 gStgColMode;
     static f32 sHeld[2] = {1.0f, 1.0f};
@@ -413,6 +429,7 @@ static void BtlCam_PortCollide(BtlCamView *view, s32 objId) {
     f32 f = 1.0f, len = 0.0f, got = 0.0f;
 
     if (chr == NULL) {
+        PortMods_CamObstacleSet(v, 1.0f);
         return;
     }
     target = *(Vec4 *)(chr + 0x450); /* (ChrCam.target, include/battle/btl_char_cam.h) */
@@ -429,15 +446,20 @@ static void BtlCam_PortCollide(BtlCamView *view, s32 objId) {
         f = len > 0.0001f ? (__builtin_sqrtf(got) - 4.0f) / __builtin_sqrtf(len) : 0.0f;
         f = f < 0.0f ? 0.0f : f > 1.0f ? 1.0f : f;
     }
-    if (f < sHeld[v]) {
-        sHeld[v] += (f - sHeld[v]) * 0.5f;
-        sClear[v] = 0;
-    } else if (++sClear[v] >= 15) {
-        sHeld[v] += (f - sHeld[v]) * 0.1f;
+    if (apply) {
+        if (f < sHeld[v]) {
+            sHeld[v] += (f - sHeld[v]) * 0.5f;
+            sClear[v] = 0;
+        } else if (++sClear[v] >= 15) {
+            sHeld[v] += (f - sHeld[v]) * 0.1f;
+        }
+        f = sHeld[v];
     }
-    f = sHeld[v];
-    for (i = 0; i < 3; i++) {
-        ((f32 *)&view->pos)[i] = ((f32 *)&target)[i] + f * (((f32 *)&view->pos)[i] - ((f32 *)&target)[i]);
+    PortMods_CamObstacleSet(v, f);
+    if (apply) {
+        for (i = 0; i < 3; i++) {
+            ((f32 *)&view->pos)[i] = ((f32 *)&target)[i] + f * (((f32 *)&view->pos)[i] - ((f32 *)&target)[i]);
+        }
     }
 }
 #endif
@@ -489,6 +511,15 @@ void BtlCam_UpdateView(s32 side) {
     BtlCamView *view = gBtlCam->cur;
     s32 objId = BattleSide_GetObjId(side);
 
+#ifdef PORT
+    if (Battle_IsSplitScreen()) {
+        s32 leftSide = Mods_SplitScreenLeftSide();
+        if (leftSide >= 0 && leftSide <= 1 && leftSide != sPortSplitLeftSide) {
+            sPortSplitLeftSide = leftSide;
+            BtlCam_InitViews(); /* both scissors/projections follow the players as they cross */
+        }
+    }
+#endif
     if (Battle_IsSplitScreen()) {
         BtlCam_SetLayout(1, 0);
     }
@@ -499,10 +530,13 @@ void BtlCam_UpdateView(s32 side) {
         extern void Port_ModsCamera(s32 side, s32 objId, s32 pos, s32 rot); /* (addresses in game memory) */
         extern s32 Port_ModsCamZoom(s32 side);
         extern s32 Port_ModsCamCollide(s32 side);
+        extern s32 Mods_WantCamera(void);
+        s32 collide;
         Port_ModsCamera(side, objId, (s32)(u32)&view->pos, (s32)(u32)&view->rot);
         sPortZoomView[view->index & 1] = Port_ModsCamZoom(side); /* (the zoom, the stage: what they also asked) */
-        if (Port_ModsCamCollide(side)) {
-            BtlCam_PortCollide(view, objId);
+        collide = Port_ModsCamCollide(side);
+        if (collide || Mods_WantCamera()) {
+            BtlCam_PortCollide(view, objId, collide);
         }
     }
 #endif
@@ -601,7 +635,11 @@ void BtlCam_SetLayout(s32 split, s32 apply) {
 
         if (split != view->split) {
             if (split == 1) {
+#ifdef PORT
+                BtlCam_SetViewLayout(view, view->index == sPortSplitLeftSide ? VIEW_LAYOUT_LEFT : VIEW_LAYOUT_RIGHT);
+#else
                 BtlCam_SetViewLayout(view, view->index == 0 ? VIEW_LAYOUT_LEFT : VIEW_LAYOUT_RIGHT);
+#endif
             } else {
                 BtlCam_SetViewLayout(view, VIEW_LAYOUT_FULL);
             }

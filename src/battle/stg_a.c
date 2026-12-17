@@ -384,10 +384,18 @@ void StgFrustum_Build(StgView *view, StgFrustum *fr) {
         STG_FRUSTUM_PLANES(896.0f / 3.0f);
     }
 #ifdef PORT
-    fr->plane[0].z *= Port_WideFactor() * Port_CamCull(); /* the side planes of a 16:9 view: a third more half width */
-    fr->plane[1].z *= Port_WideFactor() * Port_CamCull();
-    fr->plane[2].z *= Port_CamCull(); /* (and a camera mod's wider view, in both directions) */
-    fr->plane[3].z *= Port_CamCull();
+    {
+        f32 wide = Port_WideFactor();
+        f32 tall = wide > 0.0001f ? 1.0f / wide : 1.0f;
+        f32 cam = Port_CamCull();
+        /* Portrait narrows the horizontal field but reveals more vertically. The first
+           two planes are top/bottom; the last two are left/right. Keep their culling
+           in step with the projection or distant stage pieces vanish at the screen edges. */
+        fr->plane[0].z *= tall * cam;
+        fr->plane[1].z *= tall * cam;
+        fr->plane[2].z *= cam;
+        fr->plane[3].z *= cam;
+    }
 #endif
     for (i = 0; i < 4; i++) {
         Vec3_Normalize(&fr->plane[i], &fr->plane[i]);
@@ -403,10 +411,15 @@ void StgFrustum_Build(StgView *view, StgFrustum *fr) {
         left = k * -256.0f * 1.1666667f;
     }
 #ifdef PORT
-    right *= Port_WideFactor() * Port_CamCull();
-    left *= Port_WideFactor() * Port_CamCull();
-    top *= Port_CamCull();
-    bottom *= Port_CamCull();
+    {
+        f32 wide = Port_WideFactor();
+        f32 tall = wide > 0.0001f ? 1.0f / wide : 1.0f;
+        f32 cam = Port_CamCull();
+        right *= wide * cam;
+        left *= wide * cam;
+        top *= tall * cam;
+        bottom *= tall * cam;
+    }
 #endif
     k = 1.0f / (right - left);
     fr->proj.m[0][0] = (view->nearZ + view->nearZ) * k;

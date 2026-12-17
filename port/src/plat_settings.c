@@ -170,3 +170,4 @@ int Port_GameplayModernControls(void) {
 int Port_GameplayClassicControls(void) {
     return Port_GameplayModern() && Port_Setting("gameplay_controls", 1) == 0;
 }
+

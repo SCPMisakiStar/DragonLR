@@ -33,6 +33,12 @@
 namespace {
 
 std::atomic<bool> sGameRunning(false);
+using TouchCaptureFunction = int (*)(int, float, float);
+using TouchEventFunction = void (*)(int, int, float, float, unsigned long long);
+using TouchOutputSetter = void (*)(void (*)(int, int, int));
+std::atomic<TouchCaptureFunction> sTouchCapture(nullptr);
+std::atomic<TouchEventFunction> sTouchEvent(nullptr);
+void touch_output(int kind, int index, int value);
 
 /* Route SDL's log callback into the same redirected stderr used by the session log. */
 void SDLCALL session_log_output(void *, int category, SDL_LogPriority priority, const char *message) {
@@ -299,7 +305,26 @@ bool copy_asset(const char *name, const std::string &to) {
 // ---------------------------------------------------------------------------------------------- on-screen buttons
 std::mutex sPadLock;
 SDL_Joystick *sPad = NULL;
+bool sNativeButtons[SDL_GAMEPAD_BUTTON_COUNT] = {};
+bool sModButtons[SDL_GAMEPAD_BUTTON_COUNT] = {};
+Sint16 sNativeAxes[SDL_GAMEPAD_AXIS_COUNT] = {};
+Sint16 sModAxes[SDL_GAMEPAD_AXIS_COUNT] = {};
+bool sModAxisSet[SDL_GAMEPAD_AXIS_COUNT] = {};
+SDL_Joystick *touch_pad(void);
 
+void touch_output(int kind, int index, int value) {
+    std::lock_guard<std::mutex> lock(sPadLock);
+    if (SDL_Joystick *pad = touch_pad()) {
+        if (kind == 0 && index >= 0 && index < SDL_GAMEPAD_BUTTON_COUNT) {
+            sModButtons[index] = value != 0;
+            SDL_SetJoystickVirtualButton(pad, index, sModButtons[index] || sNativeButtons[index]);
+        } else if ((kind == 1 || kind == 2) && index >= 0 && index < SDL_GAMEPAD_AXIS_COUNT) {
+            if (kind == 2) sModAxisSet[index] = false;
+            else { sModAxisSet[index] = true; sModAxes[index] = (Sint16)value; }
+            SDL_SetJoystickVirtualAxis(pad, index, sModAxisSet[index] ? sModAxes[index] : sNativeAxes[index]);
+        }
+    }
+}
 SDL_Joystick *touch_pad(void) {
     if (sPad == NULL && sGameRunning && SDL_WasInit(SDL_INIT_GAMEPAD)) {
         SDL_VirtualJoystickDesc desc;
@@ -311,6 +336,8 @@ SDL_Joystick *touch_pad(void) {
         SDL_JoystickID id = SDL_AttachVirtualJoystick(&desc);
         sPad = id != 0 ? SDL_OpenJoystick(id) : NULL;
         if (sPad != NULL) { // triggers at rest
+            sNativeAxes[SDL_GAMEPAD_AXIS_LEFT_TRIGGER] = SDL_JOYSTICK_AXIS_MIN;
+            sNativeAxes[SDL_GAMEPAD_AXIS_RIGHT_TRIGGER] = SDL_JOYSTICK_AXIS_MIN;
             SDL_SetJoystickVirtualAxis(sPad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER, SDL_JOYSTICK_AXIS_MIN);
             SDL_SetJoystickVirtualAxis(sPad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, SDL_JOYSTICK_AXIS_MIN);
         } else {
@@ -334,15 +361,29 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_dragonlr_bt3_GameActivity_nativeS
 extern "C" JNIEXPORT void JNICALL Java_com_dragonlr_bt3_GameActivity_nativeButton(JNIEnv *, jclass, jint button, jboolean down) {
     std::lock_guard<std::mutex> lock(sPadLock);
     if (SDL_Joystick *pad = touch_pad()) {
-        SDL_SetJoystickVirtualButton(pad, button, down == JNI_TRUE);
+        if (button >= 0 && button < SDL_GAMEPAD_BUTTON_COUNT) {
+            sNativeButtons[button] = down == JNI_TRUE;
+            SDL_SetJoystickVirtualButton(pad, button, sNativeButtons[button] || sModButtons[button]);
+        }
     }
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_dragonlr_bt3_GameActivity_nativeAxis(JNIEnv *, jclass, jint axis, jint value) {
     std::lock_guard<std::mutex> lock(sPadLock);
     if (SDL_Joystick *pad = touch_pad()) {
-        SDL_SetJoystickVirtualAxis(pad, axis, (Sint16)value);
+        if (axis >= 0 && axis < SDL_GAMEPAD_AXIS_COUNT) {
+            sNativeAxes[axis] = (Sint16)value;
+            SDL_SetJoystickVirtualAxis(pad, axis, sModAxisSet[axis] ? sModAxes[axis] : sNativeAxes[axis]);
+        }
     }
+}
+extern "C" JNIEXPORT jboolean JNICALL Java_com_dragonlr_bt3_GameActivity_nativeTouch(
+        JNIEnv *, jclass, jint action, jint pointer, jfloat x, jfloat y, jlong timeMs) {
+    TouchCaptureFunction capture=sTouchCapture.load(std::memory_order_acquire);
+    TouchEventFunction event=sTouchEvent.load(std::memory_order_acquire);
+    if(!capture || !event || !capture(pointer,x,y)) return JNI_FALSE;
+    event(action,pointer,x,y,(unsigned long long)timeMs);
+    return JNI_TRUE;
 }
 
 // The launcher performs the one-time extraction before adding an ISO to its library.
@@ -456,6 +497,12 @@ int main(int, char **) {
         return fail(why.c_str());
     }
     sUiOpenFunction.store((UiOpenFunction)dlsym(game, "Port_AndroidUiOpen"), std::memory_order_release);
+    sTouchCapture.store((TouchCaptureFunction)dlsym(game, "Mods_TouchShouldCapture"), std::memory_order_release);
+    sTouchEvent.store((TouchEventFunction)dlsym(game, "Mods_TouchEvent"), std::memory_order_release);
+    TouchOutputSetter setTouchOutput=(TouchOutputSetter)dlsym(game,"Mods_TouchSetOutput");
+    if(setTouchOutput) setTouchOutput(touch_output);
+    if(!sTouchCapture.load() || !sTouchEvent.load() || !setTouchOutput)
+        fprintf(stderr,"bt3: Lua touch bridge unavailable; touch zones disabled.\n");
     int (*run)(int, char **) = (int (*)(int, char **))dlsym(game, "Port_AndroidMain");
     if (run == NULL) {
         return fail("La biblioteca del juego no tiene su punto de entrada.");
@@ -467,6 +514,8 @@ int main(int, char **) {
     int result = run(1, argv);
     sGameRunning = false;
     sUiOpenFunction.store(nullptr, std::memory_order_release);
+    sTouchCapture.store(nullptr, std::memory_order_release);
+    sTouchEvent.store(nullptr, std::memory_order_release);
     fprintf(stderr, "bt3: Port_AndroidMain retorno con codigo %d\n", result);
     fprintf(stderr, "=== FIN NORMAL DEL MOTOR NATIVO ===\n");
     _exit(result); // the library cannot be started a second time in the same process
