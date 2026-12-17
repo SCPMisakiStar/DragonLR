@@ -207,7 +207,7 @@ local function draw_player(hud, side, f, W, H, S, now)
     end
 
     -- Four cards in the same order requested: melee, ki blast, guard, Blast 1.
-    if bt3.setting("show_cards") then
+    do
         local gap = 3 * S
         local cardW = (W - 2 * margin - 3 * gap) / 4
         local cardH = 49 * S
@@ -225,12 +225,9 @@ local function draw_player(hud, side, f, W, H, S, now)
     end
 end
 
--- Map the four visible cards to real native BT3 actions.
--- The Android virtual pad/controller feeds these same physical button names.
-bt3.input.bind("rush", "square")
-bt3.input.bind("blast", "triangle")
-bt3.input.bind("guard", "cross")
-bt3.input.bind("blast1", { button = "circle", direction = "forward" })
+-- Touch hitboxes are implemented by Android TouchControls in portrait battles.
+-- Cards inject native SDL buttons: Square=Rush, Triangle=Blast, Circle=Guard,
+-- and L1+Triangle for Blast 1. No synthetic Lua input binding is used.
 
 return {
     name = "Dragon Ball Legends HUD",
@@ -241,7 +238,6 @@ return {
         { id = "show_enemy", label = "Mostrar HUD del rival", type = "toggle", default = true },
         { id = "show_orbs", label = "Esferas = barras de vida", type = "toggle", default = true },
         { id = "show_ki", label = "Círculo de energía", type = "toggle", default = true },
-        { id = "show_cards", label = "Cartas de combate", type = "toggle", default = true },
         { id = "show_portrait", label = "Retrato del jugador", type = "toggle", default = true },
         { id = "scale", label = "Tamaño del HUD", type = "slider", min = 80, max = 120, step = 5, default = 100 },
     },

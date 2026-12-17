@@ -70,6 +70,10 @@ public class GameActivity extends SDLActivity {
     }
 
     /** Called by the native mod bridge; menus remain landscape. */
+    boolean isBattlePortrait() {
+        return battlePortrait;
+    }
+
     public void requestBattlePortrait(boolean portrait) {
         if (battlePortrait == portrait) return;
         battlePortrait = portrait;

@@ -66,6 +66,12 @@ final class TouchControls extends View {
     private long goldCreditUntil;
     private static final long GOLD_CREDIT_DURATION_MS = 2600L;
 
+    // Legends HUD cards are independent touch targets in battle portrait mode.
+    // SDL Gamepad button IDs: Cross=0, Circle=1, Square=2, Triangle=3, L1=9.
+    private final int[] legendCardPointers = {-1, -1, -1, -1};
+    private final boolean[] legendCardDown = new boolean[4];
+    private final int[] legendButtonRefs = new int[16];
+
     private final Control cross = button("X", 0), circle = button("O", 1), square = button("[]", 2), triangle = button("/\\", 3);
     private final Control select = button("SEL", 4), start = button("START", 6), l3 = button("L3", 7), r3 = button("R3", 8);
     private final Control l1 = button("L1", 9), r1 = button("R1", 10);
@@ -114,6 +120,7 @@ final class TouchControls extends View {
     }
 
     private void releaseControls() {
+        releaseLegendCards();
         for (Control c : controls) {
             c.press = 0;
             if (c.stick) {
@@ -798,6 +805,84 @@ final class TouchControls extends View {
         return dx * dx + dy * dy <= r * r;
     }
 
+    private boolean legendCardsEnabled() {
+        return !editorMode && !GameActivity.nativeSettingsOpen()
+                && ((GameActivity) getContext()).isBattlePortrait();
+    }
+
+    /** Card row matches the four equal-width cards drawn by dragon_legends_hud/mod.lua. */
+    private int legendCardAt(float x, float y) {
+        float left = getWidth() * 0.02f;
+        float right = getWidth() * 0.98f;
+        float top = getHeight() * 0.875f;
+        if (x < left || x >= right || y < top || y > getHeight()) return -1;
+        return Math.max(0, Math.min(3, (int) ((x - left) * 4f / (right - left))));
+    }
+
+    private boolean isLegendPointer(int pointerId) {
+        for (int id : legendCardPointers) if (id == pointerId) return true;
+        return false;
+    }
+
+    private void setLegendButton(int button, boolean down) {
+        if (button < 0 || button >= legendButtonRefs.length) return;
+        if (down) {
+            if (legendButtonRefs[button]++ == 0) GameActivity.nativeButton(button, true);
+        } else if (legendButtonRefs[button] > 0) {
+            if (--legendButtonRefs[button] == 0) GameActivity.nativeButton(button, false);
+        }
+    }
+
+    private void setLegendCard(int card, boolean down) {
+        if (card < 0 || card >= legendCardDown.length || legendCardDown[card] == down) return;
+        legendCardDown[card] = down;
+        switch (card) {
+            case 0: // Golpe: Square -> BTLB_RUSH
+                setLegendButton(2, down);
+                break;
+            case 1: // Lanzar Ki: Triangle -> BTLB_BLAST
+                setLegendButton(3, down);
+                break;
+            case 2: // Guardia: Circle -> BTLB_GUARD
+                setLegendButton(1, down);
+                break;
+            case 3: // Blast 1: L1 modifier + Triangle
+                setLegendButton(9, down);
+                setLegendButton(3, down);
+                break;
+        }
+    }
+
+    private void releaseLegendCards() {
+        for (int i = 0; i < legendCardPointers.length; i++) {
+            legendCardPointers[i] = -1;
+            setLegendCard(i, false);
+        }
+    }
+
+    private void updateLegendCardTouches(MotionEvent e, int action, int index, boolean lifted, boolean cancel) {
+        if (!legendCardsEnabled() || cancel) {
+            releaseLegendCards();
+            return;
+        }
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
+            int card = legendCardAt(e.getX(index), e.getY(index));
+            if (card >= 0 && legendCardPointers[card] < 0) {
+                legendCardPointers[card] = e.getPointerId(index);
+                setLegendCard(card, true);
+            }
+        }
+        if (lifted) {
+            int liftedId = e.getPointerId(index);
+            for (int i = 0; i < legendCardPointers.length; i++) {
+                if (legendCardPointers[i] == liftedId) {
+                    legendCardPointers[i] = -1;
+                    setLegendCard(i, false);
+                }
+            }
+        }
+    }
+
     private boolean hits(Control c, float x, float y) {
         int visualStyle = selectedStyle(c);
         if (visualStyle == STYLE_AURA) {
@@ -923,15 +1008,23 @@ final class TouchControls extends View {
             }
             return true;
         }
-        if (!running || (!controlsEnabled && style != STYLE_HYBRID) || GameActivity.nativeSettingsOpen()) {
+        if (!running || GameActivity.nativeSettingsOpen()
+                || (!controlsEnabled && style != STYLE_HYBRID && !((GameActivity) getContext()).isBattlePortrait())) {
             return false; // Settings owns the touch; let SDL/ImGui receive it.
         }
         int action = e.getActionMasked(), index = e.getActionIndex();
         boolean lifted = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP;
         boolean cancel = action == MotionEvent.ACTION_CANCEL;
+        updateLegendCardTouches(e, action, index, lifted, cancel);
+        if (!controlsEnabled && style != STYLE_HYBRID) {
+            invalidate();
+            return true; // HUD cards remain active even when the decorative gamepad is hidden.
+        }
         if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
             float x = e.getX(index), y = e.getY(index);
-            if (inside(toggle, x, y, 1.5f)) {
+            if (isLegendPointer(e.getPointerId(index))) {
+                // This finger belongs to a HUD card; don't also press a gamepad control.
+            } else if (inside(toggle, x, y, 1.5f)) {
                 if (style == STYLE_HYBRID) {
                     ((GameActivity) getContext()).openTouchEditor();
                     return true;
@@ -941,7 +1034,7 @@ final class TouchControls extends View {
             } else if (!hidden && controlsEnabled) {
                 boolean taken = false;
                 for (Control c : controls) {
-                    if (c.active && c.stick && c.pointer < 0
+                    if (!isLegendPointer(e.getPointerId(index)) && c.active && c.stick && c.pointer < 0
                             && inside(c, x, y, selectedStyle(c) == STYLE_GOLD ? 1.40f : 1.25f)) {
                         c.pointer = e.getPointerId(index);
                         taken = true;
@@ -993,7 +1086,8 @@ final class TouchControls extends View {
             boolean pressed = false;
             for (int i = 0; i < e.getPointerCount() && !cancel && !hidden; i++) {
                 int id = e.getPointerId(i);
-                if ((lifted && i == index) || id == leftStick.pointer || id == rightStick.pointer) {
+                if ((lifted && i == index) || isLegendPointer(id)
+                        || id == leftStick.pointer || id == rightStick.pointer) {
                     continue;
                 }
                 int direction = c == up ? 0 : c == down ? 1 : c == left ? 2 : c == right ? 3 : -1;
