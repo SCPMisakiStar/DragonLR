@@ -2936,7 +2936,7 @@ public class LauncherActivity extends Activity {
                             .addInstalledEntry(originalName, result.installFolder);
                 }
             } catch (Throwable error) {
-                iso.delete();
+                // Preserve the source ISO: native extraction may still be using it after an unexpected Java failure.
                 LauncherActivity activity = activityRef.get();
                 if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
                     activity.runOnUiThread(() -> {
