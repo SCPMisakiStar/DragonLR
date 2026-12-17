@@ -27,10 +27,7 @@ extern s32 BtlChar_IsStage4Or27(void);
 extern s32 BtlUtil_Clamp(s32 v, s32 lo, s32 hi);
 extern s32 BtlOpp_GetPlayer(BtlCapiBChr *chr);             /* player index of the opponent */
 
-extern s32 BtlAct_GetCurrent(BtlCapiBChr *chr);            /* action id (+0x948) */
 extern s32 BtlAct_IsTechniqueId(s32 action);                  /* action in 0x105..0x132: a technique */
-extern s32 BtlAct_GetCurrentClass(BtlCapiBChr *chr);       /* technique class of the current action, 0..4 */
-extern s32 BtlAct_TestPoweredSkill(BtlCapiBChr *chr, u32 mask);
 extern s32 BtlAnim_GetId(BtlCapiBChr *chr);
 extern s32 BtlAnim_GetFlags(s32 anim);
 
@@ -121,7 +118,7 @@ s32 BtlCharApi_GetAction(s32 objId) {
     BtlCapiBChr *chr = BtlChar_FindByObjId(objId);
 
     if (chr != NULL) {
-        return BtlAct_GetCurrent(chr);
+        return BtlAct_GetCurrent((BtlActChr *)chr);
     }
     return 0;
 }
@@ -697,7 +694,7 @@ s32 BtlCharApi_IsChangingForm(s32 objId) {
     s32 action;
 
     if (chr != NULL) {
-        action = BtlAct_GetCurrent(chr);
+        action = BtlAct_GetCurrent((BtlActChr *)chr);
         switch (action) {
         case 0xEC:
         case 0xED:
@@ -822,10 +819,10 @@ s32 BtlCharApi_GetOppSkillKind(s32 objId) {
         return -1;
     }
     opp = BtlChar_Get(BtlOpp_GetPlayer(chr));
-    if (!BtlAct_IsTechniqueId(BtlAct_GetCurrent(opp))) {
+    if (!BtlAct_IsTechniqueId(BtlAct_GetCurrent((BtlActChr *)opp))) {
         return -1;
     }
-    return BtlSuper_GetUnk165(opp, BtlAct_GetCurrentClass(opp));
+    return BtlSuper_GetUnk165(opp, BtlAct_GetCurrentClass((BtlActChr *)opp));
 }
 
 /* Bit 4 of the flag word of the technique the opponent is performing. */
@@ -835,8 +832,8 @@ s32 BtlCharApi_IsOppSkillFlag4(s32 objId) {
 
     if (chr != NULL) {
         opp = BtlChar_Get(BtlOpp_GetPlayer(chr));
-        if (BtlAct_IsTechniqueId(BtlAct_GetCurrent(opp))) {
-            return (BtlSuper_GetFlags(opp, BtlAct_GetCurrentClass(opp)) >> 2) & 1;
+        if (BtlAct_IsTechniqueId(BtlAct_GetCurrent((BtlActChr *)opp))) {
+            return (BtlSuper_GetFlags(opp, BtlAct_GetCurrentClass((BtlActChr *)opp)) >> 2) & 1;
         }
         return 0;
     }
@@ -854,8 +851,8 @@ s32 BtlCharApi_TestOppSkillFlags(s32 objId) {
 
     if (chr != NULL) {
         opp = BtlChar_Get(BtlOpp_GetPlayer(chr));
-        if (BtlAct_IsTechniqueId(BtlAct_GetCurrent(opp))) {
-            cls = BtlAct_GetCurrentClass(opp);
+        if (BtlAct_IsTechniqueId(BtlAct_GetCurrent((BtlActChr *)opp))) {
+            cls = BtlAct_GetCurrentClass((BtlActChr *)opp);
             flags = BtlSuper_GetFlags(opp, cls);
             unk = BtlSuper_GetType(opp, cls);
             if (flags & 1) {
@@ -880,10 +877,10 @@ s32 BtlCharApi_GetOppSkillClass(s32 objId) {
         return -1;
     }
     opp = BtlChar_Get(BtlOpp_GetPlayer(chr));
-    if (!BtlAct_IsTechniqueId(BtlAct_GetCurrent(opp))) {
+    if (!BtlAct_IsTechniqueId(BtlAct_GetCurrent((BtlActChr *)opp))) {
         return -1;
     }
-    return BtlAct_GetCurrentClass(opp);
+    return BtlAct_GetCurrentClass((BtlActChr *)opp);
 }
 
 /* Kind byte of the move the opponent is performing (action 0xFD..0x102), -1 if none. */
@@ -895,10 +892,10 @@ s32 BtlCharApi_GetOppMoveKind(s32 objId) {
         return -1;
     }
     opp = BtlChar_Get(BtlOpp_GetPlayer(chr));
-    if ((u32)(BtlAct_GetCurrent(opp) - 0xFD) >= 6) {
+    if ((u32)(BtlAct_GetCurrent((BtlActChr *)opp) - 0xFD) >= 6) {
         return -1;
     }
-    return BtlSkill_GetUnk9E(opp, BtlAct_GetCurrentClass(opp));
+    return BtlSkill_GetUnk9E(opp, BtlAct_GetCurrentClass((BtlActChr *)opp));
 }
 
 /* Fighter word +0xE50 (button presses counted in clashes B and C). */
@@ -1049,14 +1046,14 @@ s32 BtlCharApi_GetArmorBreakLevel(s32 objId) {
     if (BtlParam_GetFlags(chr) & 8) {
         level++;
     }
-    if (BtlAct_TestPoweredSkill(opp, 0x40)) {
+    if (BtlAct_TestPoweredSkill((BtlActChr *)opp, 0x40)) {
         level++;
     }
     level += opp->unkE14 > 0;
     if (BtlMember_HasAbility(opp, 0x46)) {
         level++;
     }
-    if (BtlAct_TestPoweredSkill(chr, 0x100)) {
+    if (BtlAct_TestPoweredSkill((BtlActChr *)chr, 0x100)) {
         level--;
     }
     if (BtlMember_HasAbility(chr, 0x47)) {
@@ -1303,7 +1300,7 @@ s32 BtlCtrl_IsAction4(s32 player) {
     BtlCapiBChr *chr = BtlChar_Get(player);
 
     if (chr != NULL) {
-        return BtlAct_GetCurrent(chr) == 4;
+        return BtlAct_GetCurrent((BtlActChr *)chr) == 4;
     }
     return 0;
 }
@@ -1799,7 +1796,7 @@ s32 BtlCtrl_IsInterruptible(s32 player) {
     s32 action;
 
     if (chr != NULL) {
-        action = BtlAct_GetCurrent(chr);
+        action = BtlAct_GetCurrent((BtlActChr *)chr);
         switch (action) {
         case 0xB7:
         case 0xB8:
@@ -1857,7 +1854,7 @@ s32 BtlCtrl_CanAct(s32 player) {
     if (BtlChar_TestFlag(chr, 0xB9)) {
         return 0;
     }
-    action = BtlAct_GetCurrent(chr);
+    action = BtlAct_GetCurrent((BtlActChr *)chr);
     switch (action) {
     case 0xB:
     case 0xD:
