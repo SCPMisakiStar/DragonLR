@@ -59,6 +59,7 @@ typedef struct Bank {
     int set;
     uint32_t spu;          /* where the sample data is in sSpu */
     const uint8_t *hd, *sq;
+    uint32_t hdSize, sqSize;
     int paused;
     float volume;
 } Bank;
@@ -94,12 +95,13 @@ static uint32_t le32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] 
 static uint32_t le16(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8; }
 
 /* The chunk "SCEI<name>" inside a table (searched over at most `limit` bytes). */
-static const uint8_t *chunk(const uint8_t *p, const char *name, uint32_t limit) {
+static const uint8_t *chunk(const uint8_t *p, const char *name, uint32_t limit, uint32_t *available) {
     char tag[8] = {'I', 'E', 'C', 'S', name[3], name[2], name[1], name[0]};
     uint32_t o;
 
     for (o = 0; p != NULL && o + 16 <= limit; o += 4) {
         if (memcmp(p + o, tag, 8) == 0) {
+            if (available != NULL) { *available = limit - o; }
             return p + o;
         }
     }
@@ -108,29 +110,42 @@ static const uint8_t *chunk(const uint8_t *p, const char *name, uint32_t limit) 
 
 /* Sequence number -> where its sample starts, its rate. 0 = no such effect. */
 static int lookup(const Bank *b, int id, uint32_t *start, uint32_t *rate) {
-    const uint8_t *sesq = chunk(b->sq, "Sesq", 0x4000), *setb = chunk(b->hd, "Setb", 0x8000), *vagi = chunk(b->hd, "Vagi", 0x8000);
-    uint32_t timbre = (uint32_t)id, vag, o;
+    uint32_t sesqSize = 0, setbSize = 0, vagiSize = 0;
+    const uint8_t *sesq = chunk(b->sq, "Sesq", b->sqSize, &sesqSize);
+    const uint8_t *setb = chunk(b->hd, "Setb", b->hdSize, &setbSize);
+    const uint8_t *vagi = chunk(b->hd, "Vagi", b->hdSize, &vagiSize);
+    uint32_t timbre, vag, o, recordSize;
 
-    if (vagi == NULL) {
+    if (id < 0 || id >= 0x100 || vagi == NULL || vagiSize < 0x14) {
         return 0;
     }
-    if (sesq != NULL) {
-        const uint8_t *seq = sesq + le32(sesq + 0x34 + 4 * (uint32_t)id);
-        if (seq[0x11] == 0x90) { /* note on: 90, 00, timbre, velocity */
-            timbre = seq[0x13];
+    timbre = (uint32_t)id;
+    if (sesq != NULL && sesqSize >= 0x38 && (uint32_t)id <= (sesqSize - 0x38) / 4) {
+        uint32_t seqOffset = le32(sesq + 0x34 + 4 * (uint32_t)id);
+        if (seqOffset <= sesqSize - 0x14) {
+            const uint8_t *seq = sesq + seqOffset;
+            if (seq[0x11] == 0x90) { /* note on: 90, 00, timbre, velocity */
+                timbre = seq[0x13];
+            }
         }
     }
     vag = timbre;
-    if (setb != NULL && timbre <= setb[0x22]) {
-        vag = le16(setb + 0x24 + timbre * setb[0x20]);
+    if (setb != NULL && setbSize >= 0x24 && timbre <= setb[0x22]) {
+        recordSize = le16(setb + 0x20);
+        if (recordSize >= 2 && (uint64_t)0x24 + (uint64_t)timbre * recordSize <= setbSize - 2) {
+            vag = le16(setb + 0x24 + timbre * recordSize);
+        }
     }
-    if (vag > le32(vagi + 0x0C)) {
+    if (vag > le32(vagi + 0x0C) || (uint64_t)0x10 + (uint64_t)vag * 4 > vagiSize - 4) {
         return 0;
     }
     o = le32(vagi + 0x10 + 4 * vag);
+    if (o > vagiSize - 6) {
+        return 0;
+    }
     {
         uint32_t offset = le32(vagi + o);
-        /* Check by subtraction: adding an untrusted bank offset first could wrap uint32_t. */
+        /* Check both the table record and the destination SPU range before using an untrusted offset. */
         if (b->spu > SPU_TOTAL - 16 || offset > SPU_TOTAL - b->spu - 16) {
             return 0;
         }
@@ -494,9 +509,9 @@ static int bank_parts(const uint8_t *b, long size, uint32_t *hd, uint32_t *hdSiz
         if (o >= e || e > (uint32_t)size) {
             return 0;
         }
-        if (chunk(b + o, "Vagi", e - o < 0x8000 ? e - o : 0x8000) != NULL) {
+        if (chunk(b + o, "Vagi", e - o < 0x8000 ? e - o : 0x8000, NULL) != NULL) {
             *hd = o; *hdSize = e - o; have |= 1;
-        } else if (chunk(b + o, "Sesq", e - o < 0x4000 ? e - o : 0x4000) != NULL) {
+        } else if (chunk(b + o, "Sesq", e - o < 0x4000 ? e - o : 0x4000, NULL) != NULL) {
             *sq = o; *sqSize = e - o; have |= 2;
         } else {
             *smp = o; *smpSize = e - o; have |= 4;
@@ -541,7 +556,7 @@ static void voice_own_bank(int slot) {
     }
     for (c = 0; sig != NULL && c < VOICE_BANKS && found < 0; c++) {
         /* (the first 64 bytes first: the game's table may be a shorter one, of another bank) */
-        if (sig[c].hd != NULL && memcmp(sig[c].hd, bk->hd, 64) == 0 && memcmp(sig[c].hd, bk->hd, sig[c].size) == 0) {
+        if (sig[c].hd != NULL && bk->hdSize == sig[c].size && bk->hdSize >= 64 && memcmp(sig[c].hd, bk->hd, 64) == 0 && memcmp(sig[c].hd, bk->hd, sig[c].size) == 0) {
             found = c;
         }
     }
@@ -559,6 +574,8 @@ static void voice_own_bank(int slot) {
         bk->spu = SPU_SIZE + (uint32_t)slot * OWN_SLOT;
         bk->hd = sOwnTables[slot];
         bk->sq = sOwnTables[slot] + hdSize;
+        bk->hdSize = hdSize;
+        bk->sqSize = sqSize;
         if (getenv("BT3_SND_VERBOSE") != NULL) {
             fprintf(stderr, "se: bank slot %d is fighter %d's voices: playing the other voice set's bank\n", slot, found);
         }
@@ -638,11 +655,13 @@ int sceSifCallRpc(void *client, int fno, int mode, void *send, int sendSize, voi
         break;
     case 0x3: { /* SET_BANK: mask, where the samples are, the header table, the sequence table */
         int slot = slot_of(w[0]);
-        if (slot >= 0) {
+        if (slot >= 0 && sendSize >= 0x18 && w[4] > 0 && w[5] > 0) {
             sBanks[slot].set = 1;
             sBanks[slot].spu = (uint32_t)w[1];
             sBanks[slot].hd = (const uint8_t *)Port_Ptr((uint32_t)w[2]);
             sBanks[slot].sq = (const uint8_t *)Port_Ptr((uint32_t)w[3]);
+            sBanks[slot].hdSize = (uint32_t)w[4];
+            sBanks[slot].sqSize = (uint32_t)w[5];
             sBanks[slot].paused = 0;
             if (sBanks[slot].volume == 0.0f) { sBanks[slot].volume = 1.0f; }
             voice_own_bank(slot);
@@ -657,6 +676,8 @@ int sceSifCallRpc(void *client, int fno, int mode, void *send, int sendSize, voi
                 sOwnTables[i] = NULL;
                 sBanks[i].hd = NULL;
                 sBanks[i].sq = NULL;
+                sBanks[i].hdSize = 0;
+                sBanks[i].sqSize = 0;
                 sBanks[i].spu = 0;
             }
         }
