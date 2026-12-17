@@ -13,7 +13,6 @@ import java.util.Set;
 final class CharacterCatalogValidator {
     private static final int SCHEMA = 1;
     private static final int MAX_PACKAGES = 32;
-    private static final int MAX_ASSETS = 128;
     private static final long CUSTOM_ID_MASK = 0x80000000L;
 
     static final class PackageEntry {
@@ -69,16 +68,15 @@ final class CharacterCatalogValidator {
                 || assets == null || assets.length() == 0 || assets.length() > MAX_ASSETS
                 || declaredCount != assets.length()) return null;
 
-        Set<String> paths = new HashSet<>();
         List<CharacterAssetMetadata> assetEntries = new ArrayList<>(assets.length());
         for (int index = 0; index < assets.length(); index++) {
             JSONObject asset = assets.optJSONObject(index);
             if (asset == null) return null;
             String path = asset.optString("path", "");
             long size = asset.optLong("size_bytes", -1L);
-            if (!validRelativePath(path) || size <= 0L || !paths.add(path)) return null;
             assetEntries.add(new CharacterAssetMetadata(path, size));
         }
+        if (!CharacterAssetValidator.isValid(assetEntries)) return null;
         CharacterPackageMetadata metadata = new CharacterPackageMetadata(
                 name, id, version, directory, runtimeId, baseId, assetEntries.size());
         return new PackageEntry(metadata, assetEntries);
@@ -98,13 +96,4 @@ final class CharacterCatalogValidator {
         return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
     }
 
-    private static boolean validRelativePath(String path) {
-        if (path.isEmpty() || path.startsWith("/") || path.indexOf('\\') >= 0
-                || path.indexOf(':') >= 0) return false;
-        String[] parts = path.split("/", -1);
-        for (String part : parts) {
-            if (part.isEmpty() || ".".equals(part) || "..".equals(part)) return false;
-        }
-        return true;
-    }
 }
