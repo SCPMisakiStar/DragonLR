@@ -114,25 +114,56 @@ std::string activity_extra(const char *name) {
     JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
     jobject activity = (jobject)SDL_GetAndroidActivity();
     if (env == NULL || activity == NULL) return "";
-    jclass activityClass = env->GetObjectClass(activity);
-    jmethodID getIntent = activityClass != NULL
-            ? env->GetMethodID(activityClass, "getIntent", "()Landroid/content/Intent;") : NULL;
-    jobject intent = getIntent != NULL ? env->CallObjectMethod(activity, getIntent) : NULL;
-    jclass intentClass = intent != NULL ? env->GetObjectClass(intent) : NULL;
-    jmethodID getStringExtra = intentClass != NULL
-            ? env->GetMethodID(intentClass, "getStringExtra", "(Ljava/lang/String;)Ljava/lang/String;") : NULL;
-    jstring key = env->NewStringUTF(name);
-    jstring value = getStringExtra != NULL && key != NULL
-            ? (jstring)env->CallObjectMethod(intent, getStringExtra, key) : NULL;
+
+    jclass activityClass = NULL;
+    jobject intent = NULL;
+    jclass intentClass = NULL;
+    jstring key = NULL;
+    jstring value = NULL;
     std::string result;
-    if (value != NULL) {
+
+    // Stop using JNI as soon as one of these operations leaves an exception pending.
+    // Clear only exceptions raised while reading this optional launch argument.
+    do {
+        activityClass = env->GetObjectClass(activity);
+        if (env->ExceptionCheck()) { env->ExceptionClear(); break; }
+        if (activityClass == NULL) break;
+
+        jmethodID getIntent = env->GetMethodID(
+                activityClass, "getIntent", "()Landroid/content/Intent;");
+        if (env->ExceptionCheck()) { env->ExceptionClear(); break; }
+        if (getIntent == NULL) break;
+
+        intent = env->CallObjectMethod(activity, getIntent);
+        if (env->ExceptionCheck()) { env->ExceptionClear(); break; }
+        if (intent == NULL) break;
+
+        intentClass = env->GetObjectClass(intent);
+        if (env->ExceptionCheck()) { env->ExceptionClear(); break; }
+        if (intentClass == NULL) break;
+
+        jmethodID getStringExtra = env->GetMethodID(
+                intentClass, "getStringExtra", "(Ljava/lang/String;)Ljava/lang/String;");
+        if (env->ExceptionCheck()) { env->ExceptionClear(); break; }
+        if (getStringExtra == NULL) break;
+
+        key = env->NewStringUTF(name);
+        if (env->ExceptionCheck()) { env->ExceptionClear(); break; }
+        if (key == NULL) break;
+
+        value = (jstring)env->CallObjectMethod(intent, getStringExtra, key);
+        if (env->ExceptionCheck()) { env->ExceptionClear(); break; }
+        if (value == NULL) break;
+
         const char *utf = env->GetStringUTFChars(value, NULL);
+        if (env->ExceptionCheck()) { env->ExceptionClear(); break; }
         if (utf != NULL) {
             result.assign(utf);
             env->ReleaseStringUTFChars(value, utf);
         }
-        env->DeleteLocalRef(value);
-    }
+    } while (false);
+
+    if (value != NULL) env->DeleteLocalRef(value);
     if (key != NULL) env->DeleteLocalRef(key);
     if (intentClass != NULL) env->DeleteLocalRef(intentClass);
     if (intent != NULL) env->DeleteLocalRef(intent);
