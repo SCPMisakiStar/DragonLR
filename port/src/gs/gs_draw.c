@@ -2115,16 +2115,18 @@ static GsTex texture_get(int ctx) {
     if (sTexPackOn && TexPack_Count() != 0) {
         int id = TexPack_Lookup(tbp, tbw, psm, tw, th, (uint32_t)((t0 >> 34) & 1), cbp, cpsm, &packMaxAlpha);
         int got = id >= 0 ? TexPack_GetPinned(id, &pack) : -1;
-        if (got > 0 && sBackend->texSlotsLeft() >= pack.levels && pack_budget_take(&pack)) {
+        int formatSupported = got > 0 ? sBackend->texFormatSupported(pack.format & 3) : 0;
+        if (got > 0 && formatSupported && sBackend->texSlotsLeft() >= pack.levels && pack_budget_take(&pack)) {
             replaced = 1;
             packId = id;
             rw = pack.w;
             rh = pack.h;
         } else {
             if (got > 0) { TexPack_Release(id); }
-            if (got >= 0) {
-                packWait = id; /* still being read, or this frame's share of the pack is taken: the original until it comes
-                                  in (pack_arrived) */
+            /* Keep retrying while the file is loading or this frame lacks capacity. An unsupported
+               compressed format is permanent for this backend: use the original GS texture instead. */
+            if (got == 0 || (got > 0 && formatSupported)) {
+                packWait = id;
             }
         }
     }
