@@ -1386,7 +1386,7 @@ void EftStageScroll_Load(void) {
 
 /* Creates one column task from its parameters. */
 void *EftGeyser_Create(EftGeyserParam *param) {
-    if (gEftGeyserMgr == NULL) {
+    if (gEftGeyserMgr == NULL || gEftGeyserMgr->list == NULL) {
         return NULL;
     }
     return BtlTaskList_AddTail(gEftGeyserMgr->list, gEftGeyserClass, param);
@@ -1430,8 +1430,16 @@ void EftGeyser_MgrInit(EftBTask *task) {
     s32 i;
 
     gEftGeyserMgr = BtlPool_Alloc(BtlPool_GetCurrent(), sizeof(EftGeyserMgr));
+    if (gEftGeyserMgr == NULL) {
+        return;
+    }
     memset(gEftGeyserMgr, 0, sizeof(EftGeyserMgr));
     gEftGeyserMgr->list = BtlTask_CreateChildList(task, count + 1, sizeof(EftGeyser));
+    if (gEftGeyserMgr->list == NULL) {
+        BtlPool_Free(BtlPool_GetCurrent(), gEftGeyserMgr);
+        gEftGeyserMgr = NULL;
+        return;
+    }
     EftTexSet_Load32(&gEftGeyserMgr->tex, BtlScene_GetPackEntry(stage, 0x12));
     res = BtlStage_GetFxResA2();
     if (res != NULL) {
@@ -1462,12 +1470,17 @@ void EftGeyser_MgrInit(EftBTask *task) {
 
 /* Manager term. */
 void EftGeyser_MgrTerm(void) {
-    BtlPool_Free(BtlPool_GetCurrent(), gEftGeyserMgr);
-    gEftGeyserMgr = NULL;
+    if (gEftGeyserMgr != NULL) {
+        BtlPool_Free(BtlPool_GetCurrent(), gEftGeyserMgr);
+        gEftGeyserMgr = NULL;
+    }
 }
 
 /* Manager update: refreshes the TEX0 of texture 1 while any column exists. */
 void EftGeyser_MgrUpdate(void) {
+    if (gEftGeyserMgr == NULL || gEftGeyserMgr->list == NULL) {
+        return;
+    }
     if (((s32 *)gEftGeyserMgr->list)[1] != 0) {
         gEftGeyserMgr->tex.tex[1].tex0 = EftVram_AddTex(&gEftGeyserMgr->tex.tex[1], 1, 0);
     }
@@ -1477,6 +1490,9 @@ void EftGeyser_MgrUpdate(void) {
 void EftGeyser_Init(EftBTask *task, EftGeyserParam *param) {
     EftGeyser *w = task->work;
 
+    if (task == NULL || w == NULL || param == NULL || gEftGeyserMgr == NULL) {
+        return;
+    }
     memset(w, 0, sizeof(EftGeyser));
     w->init = *param;
     w->cur = *param;
