@@ -207,19 +207,41 @@ struct Iso {
         if (io != NULL) SDL_CloseIO(io);
     }
 };
-void read_afs_entry(Iso &iso, const IsoFile &archive, Uint32 index, Uint32 count,
-                    Uint32 &offset, Uint32 &size) {
-    if (index >= count || (Uint64)count * 8 + 8 > archive.size) {
-        throw Stop{"An archive on the disc (" + archive.path + ") is damaged."};
+class AfsTableReader {
+    Iso &iso;
+    const IsoFile &archive;
+    Uint32 count;
+    Uint32 values[8192];
+    Uint32 first = 0, loaded = 0;
+    bool ready = false;
+
+public:
+    AfsTableReader(Iso &source, const IsoFile &file, Uint32 entries)
+        : iso(source), archive(file), count(entries) {
+        if ((Uint64)count * 8 + 8 > archive.size) {
+            throw Stop{"An archive on the disc (" + archive.path + ") is damaged."};
+        }
     }
-    Uint32 entry[2];
-    iso.read(archive.offset + 8 + (Uint64)index * 8, entry, sizeof(entry));
-    offset = entry[0];
-    size = entry[1];
-    if ((Uint64)offset + size > archive.size) {
-        throw Stop{"An archive on the disc (" + archive.path + ") is damaged."};
+
+    void read(Uint32 index, Uint32 &offset, Uint32 &size) {
+        if (index >= count) {
+            throw Stop{"An archive on the disc (" + archive.path + ") is damaged."};
+        }
+        if (!ready || index < first || index >= first + loaded) {
+            first = (index / 4096) * 4096;
+            loaded = count - first;
+            if (loaded > 4096) loaded = 4096;
+            iso.read(archive.offset + 8 + (Uint64)first * 8, values, (size_t)loaded * 8);
+            ready = true;
+        }
+        const Uint32 slot = (index - first) * 2;
+        offset = values[slot];
+        size = values[slot + 1];
+        if ((Uint64)offset + size > archive.size) {
+            throw Stop{"An archive on the disc (" + archive.path + ") is damaged."};
+        }
     }
-}
+};
 
 
 std::string lower(std::string s) {
@@ -307,9 +329,10 @@ void verify_android_outputs(const std::string &data, Iso &iso, const std::vector
         }
         const std::string stem = lower(u.substr(5, u.size() - 9));
         const std::string dir = data + stem + "/";
+        AfsTableReader table(iso, *f, count);
         for (Uint32 i = 0; i < count; ++i) {
             Uint32 offset, size;
-            read_afs_entry(iso, *f, i, count, offset, size);
+            table.read(i, offset, size);
             char name[32];
             snprintf(name, sizeof(name), "%05u.bin", i);
             const std::string out = dir + name;
@@ -349,9 +372,10 @@ void check_android_space(const std::string &root, const std::string &data, Iso &
         }
         say(std::string("[diag] Preflight scanning AFS entries with bounded reads: ") + f->path + " entries=" + std::to_string(count));
         std::string stem = lower(u.substr(5, u.size() - 9)), dir = data + stem + "/";
+        AfsTableReader table(iso, *f, count);
         for (Uint32 i = 0; i < count; i++) {
             Uint32 offset, size;
-            read_afs_entry(iso, *f, i, count, offset, size);
+            table.read(i, offset, size);
             char name[32];
             snprintf(name, sizeof(name), "%05u.bin", i);
             if (!file_matches(dir + name, size)) {
@@ -736,6 +760,7 @@ void step_data(Iso &iso, const std::string &root, const std::string &installName
 #ifdef BT3_ANDROID
         perf_reset();
 #endif
+        AfsTableReader table(iso, *f, count);
         for (Uint32 i = 0; i < count; i++) {
 #ifdef BT3_ANDROID
             if (i != 0 && (i % 500) == 0) perf_report(f->path, i, count, dir);
@@ -743,7 +768,7 @@ void step_data(Iso &iso, const std::string &root, const std::string &installName
             char name[32];
             snprintf(name, sizeof(name), "%05u.bin", i);
             Uint32 entryOffset, entrySize;
-            read_afs_entry(iso, *f, i, count, entryOffset, entrySize);
+            table.read(i, entryOffset, entrySize);
             copy_out_atomic(iso, f->offset + entryOffset, entrySize, dir + name, buf);
 #ifdef BT3_ANDROID
 #endif
@@ -907,13 +932,14 @@ void step_eu(const std::string &root, const std::string &path) {
     std::vector<Uint32> want = eu_entries();
     SDL_CreateDirectory(dir.c_str());
     int done = 0;
+    AfsTableReader table(iso, *afs, count);
     for (Uint32 e : want) {
         char name[32], line[64];
         Uint32 entryOffset, entrySize;
         if (e >= count) {
             throw Stop{"An archive on the European disc image (DATA/PZS3EU1.AFS) is damaged or not the European release's."};
         }
-        read_afs_entry(iso, *afs, e, count, entryOffset, entrySize);
+        table.read(e, entryOffset, entrySize);
         snprintf(name, sizeof(name), "%05u", e);
         copy_out(iso, afs->offset + entryOffset, entrySize, dir + name + ".part", buf);
         if (!SDL_RenamePath((dir + name + ".part").c_str(), (dir + name + ".bin").c_str())) {
