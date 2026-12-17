@@ -730,9 +730,12 @@ static int package_get_asset(const PortCharacterInfo *info, int expected_count,
     memset(out, 0, sizeof(*out));
     memset(&verified, 0, sizeof(verified));
     if (info == NULL || index < 0 ||
-        !read_package_manifest(info, data, &size) ||
-        !read_assets(data, size, &verified, info->directory, index,
-                     out->relative_path, sizeof(out->relative_path), &bytes)) return 0;
+        !read_package_manifest(info, data, &size)) return 0;
+    if (!read_assets(data, size, &verified, info->directory, index,
+                     out->relative_path, sizeof(out->relative_path), &bytes)) {
+        memset(out, 0, sizeof(*out));
+        return 0;
+    }
     count = verified.asset_count;
     if ((expected_count >= 0 && count != expected_count) || index >= count) {
         memset(out, 0, sizeof(*out));
