@@ -1763,8 +1763,15 @@ void EftOrbTailMgr_Init(EftAaTask *task) {
     s32 i;
 
     gEftOrbTail = BtlPool_Alloc(BtlPool_GetCurrent(), sizeof(EftAaOrbTailMgr));
-    gEftOrbTail->w = NULL;
+    if (gEftOrbTail == NULL) {
+        return;
+    }
     gEftOrbTail->w = BtlPool_Alloc(BtlPool_GetCurrent(), sizeof(EftAaOrbTailWork));
+    if (gEftOrbTail->w == NULL) {
+        BtlPool_Free(BtlPool_GetCurrent(), gEftOrbTail);
+        gEftOrbTail = NULL;
+        return;
+    }
     memset(gEftOrbTail->w, 0, sizeof(EftAaOrbTailWork));
     EftTexSet_Load16(gEftOrbTail->w->res0, BtlScene_GetCommonEntry(0x259));
     gEftOrbTail->w->unk0 = BtlScene_GetCommonEntry(0x25B);
