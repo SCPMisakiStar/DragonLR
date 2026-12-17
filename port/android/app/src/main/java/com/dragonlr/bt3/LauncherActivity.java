@@ -315,7 +315,7 @@ public class LauncherActivity extends Activity {
         WeakReference<TextView> statusRef = new WeakReference<>(status);
         WeakReference<ProgressBar> progressRef = new WeakReference<>(progress);
 
-        new Thread(() -> DragonEnvironmentDownloader.downloadAndInstall(appContext, ref,
+        Thread worker = new Thread(() -> DragonEnvironmentDownloader.downloadAndInstall(appContext, ref,
                 new DragonEnvironmentDownloader.Listener() {
             private void postToLauncher(Runnable action) {
                 LauncherActivity activity = activityRef.get();
@@ -365,7 +365,15 @@ public class LauncherActivity extends Activity {
                             Toast.LENGTH_LONG).show();
                 });
             }
-        }), "DragonLR-Environment-Download").start();
+        }), "DragonLR-Environment-Download");
+        try {
+            worker.start();
+        } catch (RuntimeException error) {
+            dragonEnvironmentDownloadRunning = false;
+            progress.setVisibility(View.GONE);
+            status.setText("No se pudo iniciar la descarga.");
+            Toast.makeText(this, "No se pudo iniciar la descarga del entorno.", Toast.LENGTH_LONG).show();
+        }
     }
 
     private File songsDirectory() {
