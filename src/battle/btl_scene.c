@@ -136,6 +136,11 @@ void BtlScene_Init(s32 layerMask) {
         BtlScene_SetSingleView(1);
     }
     BtlPool_Init(0);
+    if (BtlPool_GetCurrent() < 0) {
+        Heap_Free(gBtlScene);
+        gBtlScene = NULL;
+        return;
+    }
     EftVram_Init();
     EftHit_Init();
     EftCam_Init();
