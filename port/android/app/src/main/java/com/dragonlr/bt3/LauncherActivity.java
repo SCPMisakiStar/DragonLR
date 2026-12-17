@@ -737,6 +737,118 @@ public class LauncherActivity extends Activity {
                             }, "DragonLR-Character-SHA256").start();
                         });
 
+                        TextView baselineButton = createPanelText(
+                                "CREAR / COMPARAR REFERENCIA LOCAL", 11, HIGHLIGHT_COLOR);
+                        baselineButton.setGravity(Gravity.CENTER);
+                        baselineButton.setPadding(dp(8), dp(8), dp(8), dp(8));
+                        baselineButton.setFocusable(true);
+                        baselineButton.setClickable(true);
+                        LinearLayout.LayoutParams baselineParams = new LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.MATCH_PARENT, dp(38));
+                        baselineParams.topMargin = dp(4);
+                        card.addView(baselineButton, baselineParams);
+                        baselineButton.setOnClickListener(v -> {
+                            if (packageDirectory.isEmpty() || assets.length() != declaredAssetCount) {
+                                hashStatus.setText("No se puede crear una referencia con recursos incompletos.");
+                                return;
+                            }
+                            baselineButton.setEnabled(false);
+                            baselineButton.setText("COMPROBANDO ARCHIVOS...");
+                            new Thread(() -> {
+                                JSONObject current = new JSONObject();
+                                JSONArray entries = new JSONArray();
+                                String failure = null;
+                                try {
+                                    current.put("schema", 1);
+                                    current.put("package_id", packageId);
+                                    current.put("package_version", version);
+                                    current.put("assets", entries);
+                                    for (int assetIndex = 0; assetIndex < assets.length(); assetIndex++) {
+                                        JSONObject asset = assets.optJSONObject(assetIndex);
+                                        if (asset == null) {
+                                            failure = "Metadatos incompletos; no se creó ninguna referencia.";
+                                            break;
+                                        }
+                                        String relativePath = asset.optString("path", "");
+                                        long sizeBytes = asset.optLong("size_bytes", -1L);
+                                        String digest = sha256PackageAsset(packageDirectory, relativePath, sizeBytes);
+                                        if (digest == null) {
+                                            failure = "Un recurso falta, cambió de tamaño o no pudo leerse.";
+                                            break;
+                                        }
+                                        JSONObject entry = new JSONObject();
+                                        entry.put("path", relativePath);
+                                        entry.put("size_bytes", sizeBytes);
+                                        entry.put("sha256", digest);
+                                        entries.put(entry);
+                                    }
+                                } catch (org.json.JSONException error) {
+                                    failure = "No se pudo preparar la referencia local.";
+                                }
+                                final String problem = failure;
+                                final String snapshot = current.toString();
+                                final String prefKey = characterBaselineKey(packageDirectory, packageId, version);
+                                SharedPreferences preferences = getSharedPreferences(
+                                        "dragonlr_character_integrity", MODE_PRIVATE);
+                                String saved = preferences.getString(prefKey, null);
+                                JSONObject previous = null;
+                                if (problem == null && saved != null) {
+                                    try { previous = new JSONObject(saved); }
+                                    catch (org.json.JSONException ignored) { previous = null; }
+                                }
+                                final JSONObject oldBaseline = previous;
+                                runOnUiThread(() -> {
+                                    if (isFinishing() || isDestroyed() || menuScreen != 5 || activePanel != 7
+                                            || activeSidePanel != panelRoot || card.getParent() != results) return;
+                                    baselineButton.setEnabled(true);
+                                    baselineButton.setText("CREAR / COMPARAR REFERENCIA LOCAL");
+                                    if (problem != null) {
+                                        hashStatus.setText(problem);
+                                        return;
+                                    }
+                                    if (oldBaseline == null) {
+                                        new AlertDialog.Builder(LauncherActivity.this)
+                                                .setTitle("Crear referencia local")
+                                                .setMessage("Se guardarán las huellas actuales de este paquete en los datos privados de la aplicación. Esta referencia representa tu aceptación local; no es una firma oficial ni demuestra el origen del paquete.")
+                                                .setNegativeButton("Cancelar", (dialog, which) ->
+                                                        hashStatus.setText("No se guardó ninguna referencia."))
+                                                .setPositiveButton("Guardar", (dialog, which) -> {
+                                                    getSharedPreferences("dragonlr_character_integrity", MODE_PRIVATE)
+                                                            .edit().putString(prefKey, snapshot).apply();
+                                                    hashStatus.setText("Referencia local guardada para la versión " + version + ".");
+                                                }).show();
+                                        return;
+                                    }
+                                    JSONArray oldEntries = oldBaseline.optJSONArray("assets");
+                                    JSONArray newEntries = null;
+                                    try { newEntries = new JSONObject(snapshot).optJSONArray("assets"); }
+                                    catch (org.json.JSONException ignored) { }
+                                    if (oldBaseline.optInt("schema", -1) != 1
+                                            || !packageId.equals(oldBaseline.optString("package_id", ""))
+                                            || !version.equals(oldBaseline.optString("package_version", ""))
+                                            || oldEntries == null || newEntries == null
+                                            || oldEntries.length() != newEntries.length()) {
+                                        hashStatus.setText("La referencia guardada no coincide con esta versión o estructura. No se comparó.");
+                                        return;
+                                    }
+                                    int changed = 0;
+                                    for (int index = 0; index < newEntries.length(); index++) {
+                                        JSONObject now = newEntries.optJSONObject(index);
+                                        JSONObject before = oldEntries.optJSONObject(index);
+                                        if (now == null || before == null
+                                                || !now.optString("path", "").equals(before.optString("path", ""))
+                                                || now.optLong("size_bytes", -1L) != before.optLong("size_bytes", -2L)
+                                                || !now.optString("sha256", "").equals(before.optString("sha256", "!"))) {
+                                            changed++;
+                                        }
+                                    }
+                                    hashStatus.setText(changed == 0
+                                            ? "Sin diferencias respecto a la referencia local guardada."
+                                            : changed + " recurso(s) difieren de la referencia local. Revisa el paquete antes de aceptarlo.");
+                                });
+                            }, "DragonLR-Character-Integrity").start();
+                        });
+
                         if (assets.length() != declaredAssetCount) {
                             addSettingNote(card, "Aviso: no todos los recursos declarados pudieron revalidarse. Actualiza el catálogo y revisa el paquete.");
                         }
@@ -779,6 +891,24 @@ public class LauncherActivity extends Activity {
             return result.toString();
         } catch (Exception ignored) {
             return null;
+        }
+    }
+
+    private String characterBaselineKey(String packageDirectory, String packageId, String version) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            String identity = new File(packageDirectory).getCanonicalPath()
+                    + "\n" + packageId + "\n" + version;
+            byte[] bytes = digest.digest(identity.getBytes(StandardCharsets.UTF_8));
+            StringBuilder key = new StringBuilder("package_");
+            char[] hex = "0123456789abcdef".toCharArray();
+            for (byte value : bytes) {
+                int v = value & 0xff;
+                key.append(hex[v >>> 4]).append(hex[v & 0x0f]);
+            }
+            return key.toString();
+        } catch (Exception error) {
+            return "package_invalid_identity";
         }
     }
 
