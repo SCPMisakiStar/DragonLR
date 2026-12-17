@@ -225,8 +225,8 @@ local function draw_player(hud, side, f, W, H, S, now)
     end
 end
 
--- Lua gesture controls. The card row stays outside the movement zone so its four
--- Android hitboxes remain independent. The Ki circle has a higher-priority hold zone.
+-- Lua gesture controls. The movement zone covers the entire screen so swipes and
+-- double taps can begin anywhere. The Ki circle has a higher-priority hold zone.
 local frame, comboFrames, movePulseFrames = 0, 0, 0
 local comboUsesL2, kiCharging = false, false
 local lastSwipeDir, lastSwipeFrame = nil, -1000
@@ -294,7 +294,7 @@ end
 
 bt3.touch.create({
     id = "legends_movement",
-    area = { x = 0, y = 0, width = 1, height = 0.875 },
+    area = { x = 0, y = 0, width = 1, height = 1 },
     gesture = "joystick",
     deadzone = 0.045,
     priority = 1,
