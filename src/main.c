@@ -1,6 +1,7 @@
 #include "common.h"
 #include "main.h"
 #include "sys/heap.h"
+#include "sys/job.h"
 #include "sys/file.h"
 #include "sys/dma.h"
 
@@ -39,7 +40,6 @@ extern void Common_LoadBoot(void);
 extern void Common_Reload(void);
 extern void Progress_Init(void);
 extern void Save_Init(void);
-extern void Job_Init(void);
 extern void Vu0_Init(void);
 extern void Dbg_Init(void);
 extern void Pad_Init(void);
@@ -143,7 +143,9 @@ s32 Game_Main(void) {
     Common_Reload();
     Progress_Init();
     Save_Init();
-    Job_Init();
+    if (!Job_Init()) {
+        return 1;
+    }
     Vu0_Init();
     Dma_InitBuffers();
     Dbg_Init();
