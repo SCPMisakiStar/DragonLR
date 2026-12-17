@@ -634,32 +634,16 @@ public class LauncherActivity extends Activity {
 
                         LinearLayout assetList = new LinearLayout(this);
                         assetList.setOrientation(LinearLayout.VERTICAL);
-                        ArrayList<TextView> assetViews = new ArrayList<>();
+                        final boolean[] assetsRendered = {false};
+                        final String[][] calculatedHashes = {null};
                         assetList.setVisibility(View.GONE);
                         LinearLayout.LayoutParams assetListParams = new LinearLayout.LayoutParams(
                                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
                         assetListParams.topMargin = dp(5);
                         card.addView(assetList, assetListParams);
 
-                        for (int a = 0; a < assets.length(); a++) {
-                            JSONObject asset = assets.optJSONObject(a);
-                            if (asset == null) continue;
-                            String relativePath = asset.optString("path", "");
-                            long sizeBytes = asset.optLong("size_bytes", -1L);
-                            if (relativePath.isEmpty() || sizeBytes < 0L) continue;
-                            TextView assetText = createPanelText(
-                                    relativePath + "\n" + sizeBytes + " bytes · ruta y tamaño revalidados",
-                                    10, Color.LTGRAY);
-                            assetText.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-                            assetText.setGravity(Gravity.TOP);
-                            assetText.setPadding(dp(8), dp(5), dp(8), dp(5));
-                            assetList.addView(assetText, new LinearLayout.LayoutParams(
-                                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-                            assetViews.add(assetText);
-                        }
-
                         TextView assetToggle = createPanelText(
-                                "VER RECURSOS (" + assetList.getChildCount() + ")  ▾",
+                                "VER RECURSOS (" + assets.length() + ")  ▾",
                                 11, HIGHLIGHT_COLOR);
                         assetToggle.setGravity(Gravity.CENTER);
                         assetToggle.setPadding(dp(8), dp(8), dp(8), dp(8));
@@ -671,10 +655,34 @@ public class LauncherActivity extends Activity {
                         card.addView(assetToggle, toggleParams);
                         assetToggle.setOnClickListener(v -> {
                             boolean expanded = assetList.getVisibility() != View.VISIBLE;
+                            if (expanded && !assetsRendered[0]) {
+                                for (int assetIndex = 0; assetIndex < assets.length(); assetIndex++) {
+                                    JSONObject asset = assets.optJSONObject(assetIndex);
+                                    if (asset == null) continue;
+                                    String relativePath = asset.optString("path", "");
+                                    long sizeBytes = asset.optLong("size_bytes", -1L);
+                                    if (relativePath.isEmpty() || sizeBytes < 0L) continue;
+                                    String digest = calculatedHashes[0] != null
+                                            && assetIndex < calculatedHashes[0].length
+                                            ? calculatedHashes[0][assetIndex] : null;
+                                    TextView assetText = createPanelText(
+                                            relativePath + "\n" + sizeBytes + " bytes"
+                                            + (digest == null ? " · ruta y tamaño revalidados"
+                                                    : "\nSHA-256: " + digest),
+                                            10, Color.LTGRAY);
+                                    assetText.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+                                    assetText.setGravity(Gravity.TOP);
+                                    assetText.setPadding(dp(8), dp(5), dp(8), dp(5));
+                                    assetList.addView(assetText, new LinearLayout.LayoutParams(
+                                            LinearLayout.LayoutParams.MATCH_PARENT,
+                                            LinearLayout.LayoutParams.WRAP_CONTENT));
+                                }
+                                assetsRendered[0] = true;
+                            }
                             assetList.setVisibility(expanded ? View.VISIBLE : View.GONE);
                             assetToggle.setText(expanded
                                     ? "OCULTAR RECURSOS  ▴"
-                                    : "VER RECURSOS (" + assetList.getChildCount() + ")  ▾");
+                                    : "VER RECURSOS (" + assets.length() + ")  ▾");
                         });
 
                         TextView hashStatus = createPanelText(
@@ -718,15 +726,21 @@ public class LauncherActivity extends Activity {
                                 runOnUiThread(() -> {
                                     if (isFinishing() || isDestroyed() || menuScreen != 5 || activePanel != 7
                                             || activeSidePanel != panelRoot || card.getParent() != results) return;
-                                    for (int assetIndex = 0; assetIndex < assetViews.size(); assetIndex++) {
-                                        TextView assetText = assetViews.get(assetIndex);
-                                        JSONObject asset = assets.optJSONObject(assetIndex);
-                                        String path = asset == null ? "Recurso no válido" : asset.optString("path", "");
-                                        long bytes = asset == null ? -1L : asset.optLong("size_bytes", -1L);
-                                        String digest = assetIndex < hashes.length ? hashes[assetIndex] : null;
-                                        assetText.setText(path + "\n" + bytes + " bytes"
-                                                + (digest == null ? " · SHA-256 no disponible"
-                                                : "\nSHA-256: " + digest));
+                                    calculatedHashes[0] = hashes;
+                                    if (assetsRendered[0]) {
+                                        int childIndex = 0;
+                                        for (int assetIndex = 0; assetIndex < assets.length(); assetIndex++) {
+                                            JSONObject asset = assets.optJSONObject(assetIndex);
+                                            if (asset == null) continue;
+                                            String path = asset.optString("path", "");
+                                            long bytes = asset.optLong("size_bytes", -1L);
+                                            if (path.isEmpty() || bytes < 0L) continue;
+                                            TextView assetText = (TextView) assetList.getChildAt(childIndex++);
+                                            String digest = assetIndex < hashes.length ? hashes[assetIndex] : null;
+                                            assetText.setText(path + "\n" + bytes + " bytes"
+                                                    + (digest == null ? " · SHA-256 no disponible"
+                                                            : "\nSHA-256: " + digest));
+                                        }
                                     }
                                     hashStatus.setText(hashFailure == null
                                             ? "Huellas calculadas. Compáralas con una referencia confiable para detectar cambios."
