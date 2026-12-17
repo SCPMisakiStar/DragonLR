@@ -9,6 +9,22 @@ Related documents:
 - [Mobile engine architecture](android_mobile_engine_architecture.md) — current proposed runtime/render/resource architecture.
 - [Mobile engine audit](android_mobile_engine_audit.md) — current-state findings and constraints.
 
+## 0. Android-only direction (2026-12-17)
+
+The `Optimization` branch targets Android phones only. The desktop engine is being rebuilt as an Android engine, not
+kept alongside it. `main` keeps the desktop port. Low-resource phones remain the reference hardware.
+
+Removal order, one verified CI build per step:
+
+1. Desktop installer and release packaging (done: `install.py`, `port/release`, the setup window, `port/run.sh`).
+2. Windows, macOS and desktop Linux branches of the build tools (`port/tools`).
+3. `_WIN32` and `__APPLE__` branches of the engine sources. `__linux__` branches need review: Android defines it too.
+4. Desktop behaviour: settings passed through environment variables, restart by re-running the program,
+   keyboard/mouse-first settings window, desktop audio and file assumptions.
+
+Not desktop legacy, and kept: the recompiled game code, its software-float arithmetic and fixed-address memory
+window, online determinism, and every mod format.
+
 ## 1. Product and architectural direction
 
 DragonLR is to evolve from a PC-oriented engine port with mobile adaptations into an **Android-first, low-resource engine architecture**. This is a staged reconstruction, not a blind rewrite.
