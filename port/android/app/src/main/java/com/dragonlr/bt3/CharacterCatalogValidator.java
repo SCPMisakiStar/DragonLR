@@ -65,7 +65,7 @@ final class CharacterCatalogValidator {
                 || !validPackageId(id) || runtimeId < 0L
                 || (runtimeId & CUSTOM_ID_MASK) == 0L
                 || baseId < 0 || baseId > 0xA0
-                || assets == null || assets.length() == 0 || assets.length() > MAX_ASSETS
+                || assets == null || !CharacterAssetValidator.isValidCount(assets.length())
                 || declaredCount != assets.length()) return null;
 
         List<CharacterAssetMetadata> assetEntries = new ArrayList<>(assets.length());

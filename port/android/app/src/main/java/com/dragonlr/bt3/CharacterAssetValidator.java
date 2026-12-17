@@ -10,8 +10,12 @@ final class CharacterAssetValidator {
 
     private CharacterAssetValidator() { }
 
+    static boolean isValidCount(int count) {
+        return count > 0 && count <= MAX_ASSETS;
+    }
+
     static boolean isValid(List<CharacterAssetMetadata> assets) {
-        if (assets == null || assets.isEmpty() || assets.size() > MAX_ASSETS) return false;
+        if (assets == null || !isValidCount(assets.size())) return false;
 
         Set<String> paths = new HashSet<>();
         for (CharacterAssetMetadata asset : assets) {
