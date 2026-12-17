@@ -526,7 +526,13 @@ static void image_free(TexPackImage *img) {
 static size_t image_bytes(const TexPackImage *img) {
     size_t n = 0;
     int level;
+    if (img == NULL || img->levels <= 0 || img->levels > TEXPACK_MAX_LEVELS) {
+        return 0;
+    }
     for (level = 0; level < img->levels; level++) {
+        if ((size_t)img->bytes[level] > SIZE_MAX - n) {
+            return 0;
+        }
         n += img->bytes[level];
     }
     return n;
@@ -596,7 +602,7 @@ static int cache_read(const char *cachePath, TexPackImage *img) {
     if (fp == NULL) return 0;
     memset(&h, 0, sizeof(h));
     if (fread(&h, 1, sizeof(h), fp) != sizeof(h) ||
-        memcmp(h.magic, "BT3TC01", 7) != 0 || !cache_image_valid(&h, &total)) {
+        memcmp(h.magic, "BT3TC01", 7) != 0 || h.magic[7] != 0 || !cache_image_valid(&h, &total)) {
         goto done;
     }
     pixels = SDL_malloc(total);
@@ -608,7 +614,8 @@ static int cache_read(const char *cachePath, TexPackImage *img) {
         }
         at += h.bytes[level];
     }
-    if (fgetc(fp) != EOF || XXH3_64bits(pixels, total) != h.checksum) {
+    if (fgetc(fp) != EOF || ferror(fp) || !feof(fp) ||
+        XXH3_64bits(pixels, total) != h.checksum) {
         SDL_free(pixels);
         goto done;
     }
