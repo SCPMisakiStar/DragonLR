@@ -894,6 +894,10 @@ void TexPack_SetBudget(size_t budget) {
     if (lock != NULL) {
         if (sSync >= 0 && !sBudgetExplicit) {
             sBudget = budget;
+            /* Apply a reduced runtime budget immediately at this renderer-safe
+               call site; trim() retains pinned uploads and the least-recent
+               unpinned image only when it is the sole remaining entry. */
+            trim(UINT32_MAX);
         }
         SDL_UnlockMutex(lock);
     }
