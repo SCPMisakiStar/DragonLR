@@ -1307,6 +1307,9 @@ void EftTrail_Start(Vec4 *pos, Vec4 *dir, s32 life, Vec4 *target, f32 speed, f32
     EftTrail init;
     s32 i;
 
+    if (gEftTrail == NULL || gEftTrail->list == NULL) {
+        return;
+    }
     memset(&init, 0, sizeof(EftTrail));
     init.count = EFT_TRAIL_POINTS;
     if (Battle_IsSplitScreen()) {
@@ -1432,20 +1435,34 @@ void EftTrail_SetWidth(EftQTask *task, f32 width) {
 
 /* Manager init: room for 15 trails. */
 void EftTrailMgr_Init(EftQTask *task) {
+    gEftTrail = NULL;
     gEftTrail = BtlPool_Alloc(BtlPool_GetCurrent(), sizeof(EftTrailMgr));
+    if (gEftTrail == NULL) {
+        BtlTask_SetDead(task);
+        return;
+    }
     memset(gEftTrail, 0, sizeof(EftTrailMgr));
     gEftTrail->list = BtlTask_CreateChildList(task, 15, sizeof(EftTrail));
+    if (gEftTrail->list == NULL) {
+        BtlPool_Free(BtlPool_GetCurrent(), gEftTrail);
+        gEftTrail = NULL;
+        BtlTask_SetDead(task);
+    }
 }
 
 /* Manager term. */
 void EftTrailMgr_Term(EftQTask *task) {
-    BtlPool_Free(BtlPool_GetCurrent(), gEftTrail);
-    gEftTrail = NULL;
+    if (gEftTrail != NULL) {
+        BtlPool_Free(BtlPool_GetCurrent(), gEftTrail);
+        gEftTrail = NULL;
+    }
 }
 
 /* Manager update: the shared texture words have to be renewed this frame. */
 void EftTrailMgr_Update(EftQTask *task) {
-    gEftTrail->tbl.loaded = 0;
+    if (gEftTrail != NULL) {
+        gEftTrail->tbl.loaded = 0;
+    }
 }
 
 /* Task init: the argument is the whole work. */
