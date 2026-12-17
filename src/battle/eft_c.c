@@ -1995,7 +1995,7 @@ void EftSurf_BuildPalettes(void) {
     if (gEftSurf != NULL) {
         rt = &gEftSurf->rt;
         if (rt->flags & EFT_SURF_RT_ON) {
-            if (!(rt->flags & EFT_SURF_RT_BUILT)) {
+            if (!(rt->flags & EFT_SURF_RT_BUILT) && EftSurfRt_CanRenderPalettes(rt)) {
                 rt->flip = (rt->flip + 1) & 1;
                 EftSurf_RenderPalettes();
                 rt->flags |= EFT_SURF_RT_BUILT;
@@ -2046,6 +2046,37 @@ void EftSurf_StepAnim(void) {
     }
 }
 
+/* Checks palette resources and all texture-table indices before touching palette or GPU data. */
+static s32 EftSurfRt_CanRenderPalettes(EftSurfRt *rt) {
+    EftTexEntry *src;
+    EftTexEntry *dst;
+    EftTexEntry *dst2;
+
+    if (rt == NULL || !(rt->flags & EFT_SURF_RT_ON) || rt->texTbl == NULL) {
+        return 0;
+    }
+    if (rt->tex.count < 5 || rt->tex.count > 34 || rt->animCount != rt->tex.count - 4
+        || rt->animFrame < 0 || rt->animFrame >= rt->animCount || rt->flip < 0 || rt->flip > 1) {
+        return 0;
+    }
+    if (rt->texA != rt->tex.count - 4 || rt->texB != rt->tex.count - 2) {
+        return 0;
+    }
+    if (rt->buf[0].clut == NULL || rt->buf[1].clut == NULL || rt->buf[2].clut == NULL) {
+        return 0;
+    }
+    if (!Battle_IsSplitScreen() && gBtlCamView == NULL) {
+        return 0;
+    }
+
+    src = EftSurfRt_GetTex(rt, rt->animFrame);
+    dst = EftSurfRt_GetTex(rt, rt->texA + rt->flip);
+    dst2 = EftSurfRt_GetTex(rt, rt->texB + rt->flip);
+    return src->def != NULL && src->def->data != NULL
+        && dst->def != NULL && dst->def->data != NULL
+        && dst2->def != NULL && dst2->def->data != NULL;
+}
+
 /* Lights the 256 palette entries of the current normal map frame: one palette from the light direction, one
    from the view (identity with a fixed tilt in split-screen), and gives them to the two result textures. */
 void EftSurf_RenderPalettes(void) {
@@ -2059,7 +2090,7 @@ void EftSurf_RenderPalettes(void) {
         return;
     }
     rt = &gEftSurf->rt;
-    if (!(rt->flags & EFT_SURF_RT_ON)) {
+    if (!EftSurfRt_CanRenderPalettes(rt)) {
         return;
     }
     src = EftSurfRt_GetTex(rt, rt->animFrame);
