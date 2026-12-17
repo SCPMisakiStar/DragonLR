@@ -1058,20 +1058,27 @@ public class LauncherActivity extends Activity {
                         imported++;
                         continue;
                     }
-                    File outputFile;
                     if (section == 1) {
                         String modName = name.substring(0, name.length() - 4);
                         File modFolder = ModFileStore.uniqueDestination(destination, modName);
-                        if (!modFolder.mkdirs()) {
-                            throw new java.io.IOException("No se pudo crear la carpeta del Mod Lua.");
+                        File staging = ModFileStore.createUniqueDirectory(destination, ".lua-import-");
+                        try {
+                            try (InputStream input = resolver.openInputStream(uri)) {
+                                if (input == null) throw new java.io.IOException("No se pudo leer " + name);
+                                ModFileStore.copyStream(input, new File(staging, "mod.lua"));
+                            }
+                            if (modFolder.exists() || !staging.renameTo(modFolder)) {
+                                throw new java.io.IOException("No se pudo publicar el Mod Lua importado.");
+                            }
+                        } finally {
+                            ModFileStore.deleteRecursively(staging);
                         }
-                        outputFile = new File(modFolder, "mod.lua");
                     } else {
-                        outputFile = ModFileStore.uniqueDestination(destination, name);
-                    }
-                    try (InputStream input = resolver.openInputStream(uri)) {
-                        if (input == null) throw new java.io.IOException("No se pudo leer " + name);
-                        ModFileStore.copyStream(input, outputFile);
+                        File outputFile = ModFileStore.uniqueDestination(destination, name);
+                        try (InputStream input = resolver.openInputStream(uri)) {
+                            if (input == null) throw new java.io.IOException("No se pudo leer " + name);
+                            ModFileStore.copyStream(input, outputFile);
+                        }
                     }
                     imported++;
                 }
