@@ -651,7 +651,7 @@ public class LauncherActivity extends Activity {
                         card.addView(assetList, assetListParams);
 
                         TextView assetToggle = createPanelText(
-                                "VER RECURSOS (" + assets.length() + ")  ▾",
+                                "VER RECURSOS (" + validAssetCount + ")  ▾",
                                 11, HIGHLIGHT_COLOR);
                         assetToggle.setGravity(Gravity.CENTER);
                         assetToggle.setPadding(dp(8), dp(8), dp(8), dp(8));
@@ -690,7 +690,7 @@ public class LauncherActivity extends Activity {
                             assetList.setVisibility(expanded ? View.VISIBLE : View.GONE);
                             assetToggle.setText(expanded
                                     ? "OCULTAR RECURSOS  ▴"
-                                    : "VER RECURSOS (" + assets.length() + ")  ▾");
+                                    : "VER RECURSOS (" + validAssetCount + ")  ▾");
                         });
 
                         TextView hashStatus = createPanelText(
