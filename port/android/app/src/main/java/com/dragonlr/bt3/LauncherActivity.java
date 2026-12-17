@@ -809,42 +809,32 @@ public class LauncherActivity extends Activity {
                             baselineButton.setText("COMPROBANDO ARCHIVOS...");
                             new Thread(() -> {
                                 byte[] readBuffer = new byte[64 * 1024];
-                                JSONObject current = new JSONObject();
-                                JSONArray entries = new JSONArray();
+                                String[] assetHashes = new String[packageAssets.length()];
                                 String baselineFailureMessage = null;
-                                try {
-                                    current.put("schema", 1);
-                                    current.put("package_id", packageId);
-                                    current.put("package_version", version);
-                                    current.put("assets", entries);
-                                    for (int assetIndex = 0; assetIndex < packageAssets.length(); assetIndex++) {
-                                        JSONObject asset = packageAssets.optJSONObject(assetIndex);
-                                        if (integrityCancelled.get()) return;
-                                        if (asset == null) {
-                                            baselineFailureMessage = "Metadatos incompletos; no se creó ninguna referencia.";
-                                            break;
-                                        }
-                                        String relativePath = asset.optString("path", "");
-                                        long sizeBytes = asset.optLong("size_bytes", -1L);
-                                        String digest = sha256PackageAsset(packageDirectory, relativePath, sizeBytes,
-                                                integrityCancelled, readBuffer);
-                                        if (integrityCancelled.get()) return;
-                                        if (digest == null) {
-                                            baselineFailureMessage = "Un recurso falta, cambió de tamaño o no pudo leerse.";
-                                            break;
-                                        }
-                                        JSONObject entry = new JSONObject();
-                                        entry.put("path", relativePath);
-                                        entry.put("size_bytes", sizeBytes);
-                                        entry.put("sha256", digest);
-                                        entries.put(entry);
+                                for (int assetIndex = 0; assetIndex < packageAssets.length(); assetIndex++) {
+                                    JSONObject asset = packageAssets.optJSONObject(assetIndex);
+                                    if (integrityCancelled.get()) return;
+                                    if (asset == null) {
+                                        baselineFailureMessage = "Metadatos incompletos; no se creó ninguna referencia.";
+                                        break;
                                     }
-                                } catch (org.json.JSONException error) {
-                                    baselineFailureMessage = "No se pudo preparar la referencia local.";
+                                    String relativePath = asset.optString("path", "");
+                                    long sizeBytes = asset.optLong("size_bytes", -1L);
+                                    String digest = CharacterIntegrityService.sha256PackageAsset(packageDirectory,
+                                            relativePath, sizeBytes, integrityCancelled, readBuffer);
+                                    if (integrityCancelled.get()) return;
+                                    if (digest == null) {
+                                        baselineFailureMessage = "Un recurso falta, cambió de tamaño o no pudo leerse.";
+                                        break;
+                                    }
+                                    assetHashes[assetIndex] = digest;
                                 }
                                 if (integrityCancelled.get()) return;
+                                CharacterIntegritySnapshot.Result builtSnapshot =
+                                        CharacterIntegritySnapshot.create(packageId, version, packageAssets, assetHashes);
+                                if (baselineFailureMessage == null) baselineFailureMessage = builtSnapshot.error;
                                 final String problem = baselineFailureMessage;
-                                final String snapshot = current.toString();
+                                final String snapshot = builtSnapshot.json;
                                 final String prefKey = CharacterIntegrityService.characterBaselineKey(packageDirectory, packageId, version);
                                 JSONObject previous = CharacterIntegrityStore.loadBaseline(
                                         getSharedPreferences("dragonlr_character_integrity", MODE_PRIVATE), prefKey);
