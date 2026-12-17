@@ -497,6 +497,7 @@ int write_entry(Iso &iso, Uint64 offset, Uint64 size, const std::string &path, c
     while (remaining > 0) {
         size_t n = remaining < buf.size() ? (size_t)remaining : buf.size();
         try {
+            check_cancel();
             Timed t(sPerf.read);
             iso.read(offset, buf.data(), n);
         } catch (...) {
