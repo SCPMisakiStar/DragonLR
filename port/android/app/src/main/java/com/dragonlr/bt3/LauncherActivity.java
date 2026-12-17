@@ -735,6 +735,7 @@ public class LauncherActivity extends Activity {
                             hashButton.setText("CALCULANDO SHA-256...");
                             hashStatus.setText("Leyendo recursos en segundo plano. Los archivos no se modifican.");
                             new Thread(() -> {
+                                byte[] readBuffer = new byte[64 * 1024];
                                 String[] hashes = new String[packageAssets.length()];
                                 String hashFailureMessage = null;
                                 for (int assetIndex = 0; assetIndex < packageAssets.length(); assetIndex++) {
@@ -746,7 +747,7 @@ public class LauncherActivity extends Activity {
                                     }
                                     hashes[assetIndex] = sha256PackageAsset(packageDirectory,
                                             asset.optString("path", ""), asset.optLong("size_bytes", -1L),
-                                            integrityCancelled);
+                                            integrityCancelled, readBuffer);
                                     if (integrityCancelled.get()) return;
                                     if (hashes[assetIndex] == null) {
                                         hashFailureMessage = "Uno o más recursos cambiaron, faltan o no pudieron leerse.";
@@ -808,6 +809,7 @@ public class LauncherActivity extends Activity {
                             hashButton.setEnabled(false);
                             baselineButton.setText("COMPROBANDO ARCHIVOS...");
                             new Thread(() -> {
+                                byte[] readBuffer = new byte[64 * 1024];
                                 JSONObject current = new JSONObject();
                                 JSONArray entries = new JSONArray();
                                 String baselineFailureMessage = null;
@@ -826,7 +828,7 @@ public class LauncherActivity extends Activity {
                                         String relativePath = asset.optString("path", "");
                                         long sizeBytes = asset.optLong("size_bytes", -1L);
                                         String digest = sha256PackageAsset(packageDirectory, relativePath, sizeBytes,
-                                                integrityCancelled);
+                                                integrityCancelled, readBuffer);
                                         if (integrityCancelled.get()) return;
                                         if (digest == null) {
                                             baselineFailureMessage = "Un recurso falta, cambió de tamaño o no pudo leerse.";
@@ -920,8 +922,9 @@ public class LauncherActivity extends Activity {
     }
 
     private String sha256PackageAsset(String packageDirectory, String relativePath, long expectedSize,
-                                       java.util.concurrent.atomic.AtomicBoolean cancelled) {
-        if (cancelled.get() || relativePath == null || relativePath.isEmpty() || expectedSize < 0L) return null;
+                                       java.util.concurrent.atomic.AtomicBoolean cancelled, byte[] buffer) {
+        if (cancelled.get() || relativePath == null || relativePath.isEmpty()
+                || expectedSize < 0L || buffer == null || buffer.length == 0) return null;
         try {
             File root = new File(packageDirectory).getCanonicalFile();
             File target = new File(root, relativePath).getCanonicalFile();
@@ -931,7 +934,6 @@ public class LauncherActivity extends Activity {
                     || !target.isFile() || target.length() != expectedSize) return null;
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             long total = 0L;
-            byte[] buffer = new byte[64 * 1024];
             try (InputStream input = new FileInputStream(target)) {
                 int count;
                 while (!cancelled.get() && (count = input.read(buffer)) != -1) {
