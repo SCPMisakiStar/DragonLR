@@ -224,7 +224,7 @@ static int decode(Player *p, int16_t *out, int frames) {
 
     for (ch = 0; ch < 2; ch++) { /* pan per input channel */
         int pan = p->pan[ch] != PAN_AUTO ? p->pan[ch] : p->channels == 1 ? 0 : ch == 0 ? -15 : 15;
-        if (sMono) { pan = 0; }
+        if (__atomic_load_n(&sMono, __ATOMIC_RELAXED)) { pan = 0; }
         gl[ch] = pan <= 0 ? 1.0f : (float)(15 - pan) / 15.0f;
         gr[ch] = pan >= 0 ? 1.0f : (float)(15 + pan) / 15.0f;
     }
@@ -365,7 +365,7 @@ static void SDLCALL feed(void *user, SDL_AudioStream *stream, int additional, in
     Player *p = user;
     int16_t buf[32 * 2 * 16];
 
-    sFeedCalls++;
+    __atomic_add_fetch(&sFeedCalls, 1, __ATOMIC_RELAXED);
 
     (void)total;
     while (additional > 0 && p->stat == ADXT_STAT_PLAYING && !p->paused) {
@@ -435,7 +435,7 @@ static void apply_volume(Player *p) {
 static void stop(Player *p) {
     if (getenv("BT3_SND_VERBOSE") != NULL && (p->stream != NULL || p->ma != NULL)) {
         if (p->stream != NULL) {
-            fprintf(stderr, "adx: stop player %d at %.1f s, status %d, volume %d; %u callbacks so far\n", (int)(p - sPlayers), (double)p->pos / (double)p->rate, p->stat, p->vol, sFeedCalls);
+            fprintf(stderr, "adx: stop player %d at %.1f s, status %d, volume %d; %u callbacks so far\n", (int)(p - sPlayers), (double)p->pos / (double)p->rate, p->stat, p->vol, __atomic_load_n(&sFeedCalls, __ATOMIC_RELAXED));
         }
         else {
             fprintf(stderr, "adx: stop player %d (miniaudio), status %d, volume %d\n", (int)(p - sPlayers), p->stat, p->vol);
@@ -731,7 +731,7 @@ void ADXT_SetOutPan(void *adxt, int chan, int pan) {
 }
 
 void ADXT_SetOutputMono(int flag) {
-    sMono = flag != 0;
+    __atomic_store_n(&sMono, flag != 0, __ATOMIC_RELAXED);
     PortMa_SetMono(flag); /* taken over by a native stream the next time it starts */
 }
 
