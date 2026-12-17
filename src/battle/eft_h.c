@@ -944,6 +944,7 @@ void EftEmit_LoadSet(void *owner, EftSet *set, EftSetHead *given, s32 *base, s32
     s32 next;
     s32 *tbl;
     s32 j;
+    u32 seenMask = 0;
 
     set->owner = owner;
     if (given != NULL) {
@@ -953,13 +954,36 @@ void EftEmit_LoadSet(void *owner, EftSet *set, EftSetHead *given, s32 *base, s32
     } else {
         head = (EftSetHead *)BtlScene_GetPackEntry(base, idx);
     }
-    if (head == NULL) {
+    if (head == NULL || (given == NULL && common != 1 && base == NULL) ||
+            head->nGroups > EFT_SET_KIND_COUNT) {
         set->head = NULL;
         return;
     }
     off = sizeof(EftSetHead);
     set->head = head;
     defs = (EftSetGroupDef *)((u8 *)head + off);
+    for (i = 0; i < head->nGroups; i++) {
+        EftSetGroupDef *def = &defs[i];
+
+        if (def->kind >= EFT_SET_KIND_COUNT || (seenMask & (1U << def->kind)) ||
+                nPart + def->nParts > 40) {
+            set->head = NULL;
+            return;
+        }
+        seenMask |= 1U << def->kind;
+        nPart += def->nParts;
+        if (def->kind != 0) {
+            if (nPair + def->nParts > 40 || nRes + def->nRes > 32) {
+                set->head = NULL;
+                return;
+            }
+            nPair += def->nParts;
+            nRes += def->nRes;
+        }
+    }
+    nPart = 0;
+    nPair = 0;
+    nRes = 0;
     set->entries = defs;
     off = head->nGroups * sizeof(EftSetGroupDef) + off;
     parts = (EftSetDef *)((u8 *)head + off);
@@ -1045,6 +1069,10 @@ void EftEmit_LoadSet(void *owner, EftSet *set, EftSetHead *given, s32 *base, s32
             } else {
                 set->resAt[EFT_SET_RES + n] = BtlScene_GetPackEntry(base, next++);
             }
+            if (set->resAt[EFT_SET_RES + n] == NULL) {
+                set->head = NULL;
+                return;
+            }
             m = g->catFirst + j;
             switch (g->cat) {
             case 0:
@@ -1069,11 +1097,19 @@ void EftEmit_LoadSet(void *owner, EftSet *set, EftSetHead *given, s32 *base, s32
             } else {
                 set->pairAt[EFT_SET_PAIR + n].a = BtlScene_GetPackEntry(base, next++);
             }
+            if (set->pairAt[EFT_SET_PAIR + n].a == NULL) {
+                set->head = NULL;
+                return;
+            }
             if (two) {
                 if (common == 1) {
                     set->pairAt[EFT_SET_PAIR + n].b = BtlScene_GetCommonEntry(next++);
                 } else {
                     set->pairAt[EFT_SET_PAIR + n].b = BtlScene_GetPackEntry(base, next++);
+                }
+                if (set->pairAt[EFT_SET_PAIR + n].b == NULL) {
+                    set->head = NULL;
+                    return;
                 }
             }
         }
