@@ -294,9 +294,9 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_com_dragonlr_bt3_LauncherActivity_n
     return result;
 }
 
-extern "C" JNIEXPORT void JNICALL Java_com_dragonlr_bt3_IsoExtractionService_nativeStartExtraction(
+extern "C" JNIEXPORT jboolean JNICALL Java_com_dragonlr_bt3_IsoExtractionService_nativeStartExtraction(
         JNIEnv *env, jclass, jstring root, jstring iso, jstring installName, jstring diagnosticPath) {
-    if (root == NULL || iso == NULL || installName == NULL || diagnosticPath == NULL) return;
+    if (root == NULL || iso == NULL || installName == NULL || diagnosticPath == NULL) return JNI_FALSE;
     const char *r = env->GetStringUTFChars(root, NULL);
     const char *i = env->GetStringUTFChars(iso, NULL);
     const char *n = env->GetStringUTFChars(installName, NULL);
