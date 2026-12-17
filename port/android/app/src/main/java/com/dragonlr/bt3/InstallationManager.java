@@ -19,9 +19,19 @@ final class InstallationManager {
         this.paths = new AndroidStoragePaths(context);
     }
 
+    private static boolean isValidInstallFolder(String folder) {
+        if (folder == null || !folder.startsWith("iso ") || folder.length() <= 4) return false;
+        for (int i = 4; i < folder.length(); i++) {
+            char value = folder.charAt(i);
+            if (value < '0' || value > '9') return false;
+        }
+        return true;
+    }
+
     File gameDataDirectory(JSONObject entry) {
         if (entry == null) return null;
         String folder = entry.optString("folder", "");
+        if (!isValidInstallFolder(folder)) return null;
         File internal = new File(paths.internalGameDataDirectory(), folder);
         if (new File(internal, ".installed").isFile()) return internal;
         File external = paths.externalFilesDirectory();
@@ -29,10 +39,14 @@ final class InstallationManager {
     }
 
     File internalInstallDirectory(String folder) {
+        if (!isValidInstallFolder(folder)) {
+            throw new IllegalArgumentException("Nombre de instalación no válido.");
+        }
         return new File(paths.internalGameDataDirectory(), folder);
     }
 
     boolean isInstalled(String folder) {
+        if (!isValidInstallFolder(folder)) return false;
         if (new File(new File(paths.internalGameDataDirectory(), folder),
                 ".installed").isFile()) return true;
         File shared = paths.externalGameDataDirectory();
@@ -46,9 +60,10 @@ final class InstallationManager {
             JSONObject entry = entries.optJSONObject(i);
             if (entry == null) continue;
             String folder = entry.optString("folder", "");
-            if (folder.startsWith("iso ")) {
+            if (isValidInstallFolder(folder)) {
                 try {
-                    next = Math.max(next, Integer.parseInt(folder.substring(4)) + 1);
+                    int number = Integer.parseInt(folder.substring(4));
+                    if (number < Integer.MAX_VALUE) next = Math.max(next, number + 1);
                 } catch (NumberFormatException ignored) {
                 }
             }
@@ -57,6 +72,9 @@ final class InstallationManager {
         File shared = paths.externalGameDataDirectory();
         while (new File(internal, "iso " + next).exists()
                 || (shared != null && new File(shared, "iso " + next).exists())) {
+            if (next == Integer.MAX_VALUE) {
+                throw new IllegalStateException("No quedan nombres de instalación disponibles.");
+            }
             next++;
         }
         return "iso " + next;
@@ -67,7 +85,7 @@ final class InstallationManager {
         File[] folders = paths.internalGameDataDirectory().listFiles();
         if (folders == null) return;
         for (File folder : folders) {
-            if (folder.isDirectory() && folder.getName().startsWith("iso ")
+            if (folder.isDirectory() && isValidInstallFolder(folder.getName())
                     && !new File(folder, ".installed").isFile()) {
                 deleteRecursively(folder);
             }
@@ -80,6 +98,9 @@ final class InstallationManager {
         File canonicalTarget = target.getCanonicalFile();
         if (!canonicalRoot.equals(canonicalTarget.getParentFile())) {
             throw new IOException("La ruta de instalación no pertenece a gamedata.");
+        }
+        if (!isValidInstallFolder(canonicalTarget.getName())) {
+            throw new IOException("El nombre de la instalación no es válido.");
         }
         return deleteRecursivelyChecked(canonicalTarget);
     }
