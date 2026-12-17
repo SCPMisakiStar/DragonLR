@@ -44,6 +44,7 @@
 #include "mods.h"
 
 extern unsigned gPortVBlanks;                     /* plat_stub.c */
+extern int Port_AspectMilli(void), Port_SetAspectMilli(int); /* plat_stub.c */
 extern volatile int gUiPresentW, gUiPresentH;     /* gs_draw.c: the game's picture in the window */
 extern int Port_NetSession(void), Port_NetActive(void); /* gs/net.c */
 extern int Port_HudSwap(void);                    /* gs/net.c: this copy shows the HUD's sides swapped */
@@ -73,7 +74,18 @@ static pthread_mutex_t sLock = PTHREAD_MUTEX_INITIALIZER;
 static volatile int sReload, sDirty;
 static int sCurrent = -1;          /* the mod whose script is running (its HUD calls, its log lines) */
 static int sSplitRequest;
-static int sPortraitRequest; /* portrait orientation requested by an enabled mod this blank */           /* the split-screen layout requested by the active mods */
+static int sPortraitRequest; /* portrait orientation requested by an enabled mod this blank */
+static int sPortraitLandscapeAspect = -1; /* preserve the player's landscape shape across battle rotation */
+
+/* Portrait uses the same very tall aspect for the 3D projection and the presentation rectangle.
+   Remember the original aspect once so leaving a battle restores the exact landscape layout. */
+static void mods_portrait_apply(int portrait) {
+    if (sPortraitLandscapeAspect < 0) {
+        sPortraitLandscapeAspect = Port_AspectMilli();
+    }
+    Port_SetAspectMilli(portrait ? 400 : sPortraitLandscapeAspect); /* 400:1000 = 2:5, like the phone capture */
+    PortMods_AndroidOrientation(portrait);
+}
 
 /* Declarative battle-input bindings. A binding replaces one native action with a physical button,
    optionally qualified by a direction. Mods are resolved in folder order; the last enabled mod wins. */
@@ -2118,7 +2130,7 @@ static void mods_tick_body(void) {
         if (PortMods_Read(&g)) {
             native_weather_tick(&g);
         }
-        PortMods_AndroidOrientation(0);
+        mods_portrait_apply(0);
         if (sHud.count != 0 || sHide != 0 || memcmp(&sLook, &kLookNone, sizeof(sLook)) != 0) { /* (the last mod gone: its shapes and look too) */
             hud_begin();
             hud_publish();
@@ -2157,7 +2169,7 @@ static void mods_tick_body(void) {
     }
     hud_publish();
     native_weather_tick(&g);
-    PortMods_AndroidOrientation(sPortraitRequest && g.battle);
+    mods_portrait_apply(sPortraitRequest && g.battle);
 }
 
 int Mods_WantCamera(void) {

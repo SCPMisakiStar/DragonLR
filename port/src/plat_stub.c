@@ -590,7 +590,7 @@ int Port_AspectMilli(void) {
         } else if (getenv("BT3_WINDOW") != NULL && sscanf(getenv("BT3_WINDOW"), "%dx%d", &w, &h) == 2 && h > 0 && w * 2 > h * 3) {
             sAspectMilli = w * 1000 / h;
         }
-        if (sAspectMilli < 1333) { sAspectMilli = 1333; }
+        if (sAspectMilli < 400) { sAspectMilli = 400; }
         if (sAspectMilli > 4000) { sAspectMilli = 4000; }
     }
     {
@@ -608,14 +608,14 @@ int Port_AspectMilli(void) {
             }
         }
         if (at >= 0 && (int)gGsFrame >= at) {
-            return to < 1333 ? 1333 : to > 4000 ? 4000 : to;
+            return to < 400 ? 400 : to > 4000 ? 4000 : to;
         }
     }
     return sAspectMilli;
 }
 /* The settings overlay changes the shape while the game runs: the game asks every frame. */
 void Port_SetAspectMilli(int milli) {
-    sAspectMilli = milli < 1333 ? 1333 : milli > 4000 ? 4000 : milli;
+    sAspectMilli = milli < 400 ? 400 : milli > 4000 ? 4000 : milli;
 }
 int Port_IsWide(void) {
     return Port_AspectMilli() > 1340;
@@ -625,7 +625,11 @@ int Port_IsWide(void) {
    each other), so they are shown as they are, stretched to the picture's width (the user's choice). */
 extern int gPortMenuMode; /* headless.c */
 float Port_WideFactor(void) {
-    return Port_IsWide() && !gPortMenuMode ? (float)Port_AspectMilli() * 3.0f / 4000.0f : 1.0f;
+    int aspect = Port_AspectMilli();
+    /* The projection factor applies on either side of 4:3: values below 1333 narrow
+       the visible horizontal field for portrait; values above it reveal more width. */
+    return !gPortMenuMode && (aspect < 1320 || aspect > 1340) ?
+           (float)aspect * 3.0f / 4000.0f : 1.0f;
 }
 /* "Menus in 4:3" (F1, UI; setting menus_43): the menus' pages are shown at the shape they were composed for, in the
    middle with black at the sides, instead of stretched to the picture's width. A fight is not changed.
