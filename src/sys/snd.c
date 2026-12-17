@@ -516,7 +516,7 @@ void Snd_LoadBank(u32 mask, SndBankFile *file, s32 sync) {
         }
         Snd_SetupBank(bank, mask, file, 1);
         Snd_SendBank(bank, sync);
-        Snd_RpcSetBank(mask, bank->spuAddr, bank->hdIop, bank->seqIop, bank->hdIopSize, bank->seqIopSize);
+        Snd_RpcSetBank(mask, bank->spuAddr, bank->hdIop, bank->seqIop, bank->hdSize, bank->seqSize);
     }
 }
 
