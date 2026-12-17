@@ -97,7 +97,13 @@ public class LauncherActivity extends Activity {
     private GameLibraryStore libraryStore;
     private InstallationManager installationManager;
     private GameLibraryCatalog libraryCatalog;
+    private AndroidStoragePaths androidStoragePaths;
     private static final String EXTRA_INSTALL_FOLDER = "dragonlr.iso.install";
+
+    private AndroidStoragePaths storagePaths() {
+        if (androidStoragePaths == null) androidStoragePaths = new AndroidStoragePaths(this);
+        return androidStoragePaths;
+    }
 
     private void applyImmersiveMode() {
         Window window = getWindow();
@@ -3139,7 +3145,7 @@ public class LauncherActivity extends Activity {
                     try {
                         File internalRoot = new File(getFilesDir(), "gamedata");
                         File externalBase = getExternalFilesDir(null);
-                        File externalRoot = externalBase == null ? null : new File(externalBase, "gamedata");
+                        File externalRoot = externalBase == null ? null : storagePaths().externalGameDataDirectory();
                         File internalInstall = new File(internalRoot, folder);
                         File externalInstall = externalRoot == null ? null : new File(externalRoot, folder);
                         if (!installationManager().deleteLibraryInstallDirectory(internalRoot, internalInstall)

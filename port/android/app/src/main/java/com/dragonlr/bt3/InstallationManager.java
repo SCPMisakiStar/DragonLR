@@ -13,27 +13,27 @@ import java.io.IOException;
  * Existing internal and legacy app-external installation locations remain supported.
  */
 final class InstallationManager {
-    private final Context context;
+    private final AndroidStoragePaths paths;
 
     InstallationManager(Context context) {
-        this.context = context.getApplicationContext();
+        this.paths = new AndroidStoragePaths(context);
     }
 
     File gameDataDirectory(JSONObject entry) {
         if (entry == null) return null;
         String folder = entry.optString("folder", "");
-        File internal = new File(new File(context.getFilesDir(), "gamedata"), folder);
+        File internal = new File(paths.internalGameDataDirectory(), folder);
         if (new File(internal, ".installed").isFile()) return internal;
-        File external = context.getExternalFilesDir(null);
-        return external == null ? null : new File(new File(external, "gamedata"), folder);
+        File external = paths.externalFilesDirectory();
+        return external == null ? null : new File(paths.externalGameDataDirectory(), folder);
     }
 
     boolean isInstalled(String folder) {
-        if (new File(new File(new File(context.getFilesDir(), "gamedata"), folder),
+        if (new File(new File(paths.internalGameDataDirectory(), folder),
                 ".installed").isFile()) return true;
-        File shared = context.getExternalFilesDir(null);
+        File shared = paths.externalGameDataDirectory();
         return shared != null
-                && new File(new File(new File(shared, "gamedata"), folder), ".installed").isFile();
+                && new File(new File(shared, folder), ".installed").isFile();
     }
 
     String nextInstallFolder(JSONArray entries) {
@@ -49,9 +49,8 @@ final class InstallationManager {
                 }
             }
         }
-        File internal = new File(context.getFilesDir(), "gamedata");
-        File externalBase = context.getExternalFilesDir(null);
-        File shared = externalBase == null ? null : new File(externalBase, "gamedata");
+        File internal = paths.internalGameDataDirectory();
+        File shared = paths.externalGameDataDirectory();
         while (new File(internal, "iso " + next).exists()
                 || (shared != null && new File(shared, "iso " + next).exists())) {
             next++;
@@ -61,7 +60,7 @@ final class InstallationManager {
 
     // Call only while no native extraction is running.
     void deleteUnfinishedInstalls() {
-        File[] folders = new File(context.getFilesDir(), "gamedata").listFiles();
+        File[] folders = paths.internalGameDataDirectory().listFiles();
         if (folders == null) return;
         for (File folder : folders) {
             if (folder.isDirectory() && folder.getName().startsWith("iso ")

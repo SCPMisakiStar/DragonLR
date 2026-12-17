@@ -217,8 +217,8 @@ final class DragonEnvironmentDownloader {
     }
 
     private static File targetDirectory(Context context) {
-        File root = context.getExternalFilesDir(null);
-        return root == null ? null : new File(new File(new File(root, "gamedata"), "mods"),
+        File gameData = new AndroidStoragePaths(context).externalGameDataDirectory();
+        return gameData == null ? null : new File(new File(gameData, "mods"),
                 "Extra/DragonEnvironment");
     }
 
