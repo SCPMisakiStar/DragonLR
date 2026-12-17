@@ -147,7 +147,9 @@ bool copy_asset(const char *name, const std::string &to) {
         return false;
     }
 
-    SDL_IOStream *dst = SDL_IOFromFile(to.c_str(), "wb");
+    // Stage beside the destination so the final rename stays on the same filesystem.
+    const std::string partPath = to + ".part";
+    SDL_IOStream *dst = SDL_IOFromFile(partPath.c_str(), "wb");
     if (dst == NULL) {
         SDL_CloseIO(src);
         return false;
@@ -184,6 +186,12 @@ bool copy_asset(const char *name, const std::string &to) {
     }
     if (!SDL_CloseIO(dst)) {
         ok = false;
+    }
+    if (ok && rename(partPath.c_str(), to.c_str()) != 0) {
+        ok = false;
+    }
+    if (!ok) {
+        unlink(partPath.c_str());
     }
     return ok;
 }
