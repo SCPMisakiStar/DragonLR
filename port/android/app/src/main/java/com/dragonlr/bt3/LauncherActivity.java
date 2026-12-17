@@ -582,6 +582,8 @@ public class LauncherActivity extends Activity {
                     JSONArray packages = root.optJSONArray("packages");
                     if (packages == null) throw new org.json.JSONException("Missing package list");
                     status.setText("PAQUETES VALIDADOS · " + packages.length());
+                    final Typeface catalogRegularTypeface =
+                            Typeface.create("sans-serif", Typeface.NORMAL);
                     if (packages.length() == 0) {
                         addSettingNote(results, "No se encontraron paquetes válidos. Comprueba que cada carpeta incluya un character.json compatible.");
                         return;
@@ -632,7 +634,7 @@ public class LauncherActivity extends Activity {
                                 + "\nRecursos declarados: " + declaredAssetCount
                                 + "\nRecursos revalidados: " + assets.length(),
                                 11, Color.LTGRAY);
-                        details.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+                        details.setTypeface(catalogRegularTypeface);
                         details.setLetterSpacing(0.01f);
                         details.setGravity(Gravity.TOP);
                         LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(
@@ -678,7 +680,7 @@ public class LauncherActivity extends Activity {
                                             + (digest == null ? " · ruta y tamaño revalidados"
                                                     : "\nSHA-256: " + digest),
                                             10, Color.LTGRAY);
-                                    assetText.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+                                    assetText.setTypeface(catalogRegularTypeface);
                                     assetText.setGravity(Gravity.TOP);
                                     assetText.setPadding(dp(8), dp(5), dp(8), dp(5));
                                     assetList.addView(assetText, new LinearLayout.LayoutParams(
@@ -696,7 +698,7 @@ public class LauncherActivity extends Activity {
                         TextView hashStatus = createPanelText(
                                 "Las huellas SHA-256 son fingerprints locales; no existe un hash de origen firmado para compararlas.",
                                 9, Color.LTGRAY);
-                        hashStatus.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+                        hashStatus.setTypeface(catalogRegularTypeface);
                         hashStatus.setPadding(dp(2), dp(5), dp(2), dp(2));
                         card.addView(hashStatus, new LinearLayout.LayoutParams(
                                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
