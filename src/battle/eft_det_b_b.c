@@ -93,8 +93,7 @@ void StgNav_Rebind(void) {
     }
 }
 
-/* Allocates the manager and binds the graph. Declared with a result it never sets (the call to StgNav_Bind is
-   not a tail call). */
+/* Allocates the manager and work lists, then binds the graph. Returns -1 if a required allocation fails. */
 s32 StgNav_Init(void) {
     if (gStgNav == NULL) {
         gStgNav = Heap_Alloc(sizeof(StgNav), 0x20, 0, 2);
