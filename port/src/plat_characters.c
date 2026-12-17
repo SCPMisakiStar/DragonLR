@@ -581,7 +581,7 @@ static int load_package(const char *dir, const char *folder, CharPackage *pkg, i
         if (diagnostics) fprintf(stderr, "bt3: characters: %s: invalid base_character_id\\n", folder); return 0;
     }
     if (!read_resource_paths(data, got, resource_paths)) {
-        if (diagnostics) fprintf(stderr, "bt3: characters: %s: invalid resources map\\n", folder); return 0;
+        if (diagnostics) fprintf(stderr, "bt3: characters: %s: invalid resources map or file capacity\\n", folder); return 0;
     }
     for (resource_index = 0; resource_index < PORT_CHAR_RESOURCE_COUNT; resource_index++)
         resource_path_refs[resource_index] = resource_paths[resource_index];
