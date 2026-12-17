@@ -1016,6 +1016,13 @@ final class TouchControls extends View {
     }
     private boolean isLuaTouchPointer(int id) { return luaTouchPointers.contains(id); }
 
+    private boolean hasLuaTouchPointer(MotionEvent e) {
+        for (int i = 0; i < e.getPointerCount(); i++) {
+            if (luaTouchPointers.contains(e.getPointerId(i))) return true;
+        }
+        return false;
+    }
+
     @Override
     public boolean onTouchEvent(MotionEvent e) {
         if (editorMode) {
@@ -1057,15 +1064,23 @@ final class TouchControls extends View {
             }
             return true;
         }
-        if (!running || GameActivity.nativeSettingsOpen()
-                || (!controlsEnabled && style != STYLE_HYBRID && !((GameActivity) getContext()).isBattlePortrait())) {
+        if (!running || GameActivity.nativeSettingsOpen()) {
             return false; // Settings owns the touch; let SDL/ImGui receive it.
         }
         int action = e.getActionMasked(), index = e.getActionIndex();
         boolean lifted = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP;
         boolean cancel = action == MotionEvent.ACTION_CANCEL;
+        // Remember ownership before dispatch too: ACTION_UP removes the pointer from
+        // luaTouchPointers, but this final event must still be consumed by this view.
+        boolean hadLuaPointer = hasLuaTouchPointer(e);
         dispatchLuaTouch(e, action, index, lifted, cancel);
         updateLegendCardTouches(e, action, index, lifted, cancel);
+        boolean hasLuaPointer = hasLuaTouchPointer(e);
+        if (!controlsEnabled && style != STYLE_HYBRID
+                && !((GameActivity) getContext()).isBattlePortrait()
+                && !hadLuaPointer && !hasLuaPointer) {
+            return false; // No Lua zone owns this touch; let SDL/ImGui receive it.
+        }
         if (!controlsEnabled && style != STYLE_HYBRID) {
             invalidate();
             return true; // HUD cards remain active even when the decorative gamepad is hidden.
