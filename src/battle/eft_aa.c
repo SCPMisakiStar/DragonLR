@@ -609,6 +609,9 @@ void EftDelaySe_Start(s32 objId, EftDelaySeDef *def, s32 count) {
     EftDelaySeArg arg;
     s32 i;
 
+    if (gEftDelaySe == NULL || gEftDelaySe->list == NULL) {
+        return;
+    }
     for (i = 0; i < count; i++) {
         memset(&arg.s, 0, sizeof(arg.s));
         arg.objId = objId;
@@ -620,6 +623,9 @@ void EftDelaySe_Start(s32 objId, EftDelaySeDef *def, s32 count) {
 /* Manager init: a list of five tasks. */
 void EftDelaySeMgr_Init(EftAaTask *task) {
     gEftDelaySe = BtlPool_Alloc(BtlPool_GetCurrent(), sizeof(EftDelaySeMgr));
+    if (gEftDelaySe == NULL) {
+        return;
+    }
     gEftDelaySe->list = NULL;
     gEftDelaySe->list = BtlTask_CreateChildList(task, 5, sizeof(EftDelaySe));
 }
