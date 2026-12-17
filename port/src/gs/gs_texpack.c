@@ -730,6 +730,9 @@ static int load_cached(const char *path, TexPackImage *img) {
     return ok;
 }
 
+/* Called with sLock held. */
+static void trim(uint32_t keep);
+
 /* Called with sLock held: a file read, into its entry */
 static void store(uint32_t id, int ok, const TexPackImage *img) {
     Entry *e = &sEntries[id];
@@ -764,6 +767,9 @@ static int SDLCALL reader(void *unused) {
         ok = load_cached(sEntries[id].path, &img);
         SDL_LockMutex(sLock);
         store(id, ok, &img);
+        /* Async completions must participate in the cache budget immediately;
+           otherwise a burst can accumulate decoded images until the next Get. */
+        trim(UINT32_MAX);
         SDL_UnlockMutex(sLock);
     }
     return 0;
