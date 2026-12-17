@@ -225,52 +225,52 @@ local function draw_player(hud, side, f, W, H, S, now)
     end
 end
 
--- Lua gesture controls.
--- Movement is applied continuously while the finger moves; native controls/cards
--- are filtered by Android before events reach this full-screen zone.
-local frame, comboFrames = 0, 0
-local comboUsesL2, kiCharging = false, false
-local kiButtonPointer, gesturePointer = nil, nil
+-- Simplified Legends touch controls.
+-- Native controls/cards are filtered by Android; the blue Ki gauge keeps
+-- its own higher-priority press-and-hold zone.
+local frame = 0
+local kiCharging = false
+local kiButtonPointer = nil
+local gesturePointer = nil
 local gestureStartX, gestureStartY = 0, 0
-local gestureDirection, gestureComboTriggered = nil, false
-local lastSwipeDir, lastSwipeFrame = nil, -1000
+local gestureHeld = false
+local gestureDirection = nil
+local pulseFrames = 0
+local pulseUsesL2 = false
 
 local function updateL2()
-    bt3.input.axis("l2", (comboUsesL2 or kiCharging) and 1 or 0)
+    bt3.input.axis("l2", (pulseUsesL2 or kiCharging) and 1 or 0)
 end
 
-local function clearMovement()
-    bt3.input.axis("left_x", 0)
-    bt3.input.axis("left_y", 0)
+local function clearGestureButtons()
+    bt3.input.set("square", false)
+    bt3.input.set("triangle", false)
+    bt3.input.set("dpad_up", false)
+    bt3.input.set("dpad_down", false)
 end
 
-local function startDirectionalCombo(direction)
-    comboFrames = 9
-    clearMovement()
-    bt3.input.axis("left_y", direction == "up" and -1 or 1)
-    bt3.input.set("cross", true)
-    bt3.input.set("circle", false)
-    comboUsesL2 = direction == "up"
+local function releaseGesture()
+    clearGestureButtons()
+    gestureHeld = false
+    gestureDirection = nil
+    gesturePointer = nil
     updateL2()
 end
 
-local function startDragonDash()
-    -- Dragon Dash: the original game's L2 + Triangle chord.
-    -- Keep both inputs held for the same short pulse used by other gesture combos.
-    comboFrames = 9
-    clearMovement()
-    bt3.input.set("cross", false)
-    bt3.input.set("circle", false)
+local function pulseSquare()
+    clearGestureButtons()
+    pulseFrames = 8
+    pulseUsesL2 = false
+    bt3.input.set("square", true)
+    updateL2()
+end
+
+local function pulseDragonDash()
+    clearGestureButtons()
+    pulseFrames = 8
+    pulseUsesL2 = true
     bt3.input.set("triangle", true)
-    comboUsesL2 = true
     updateL2()
-end
-
-local function isKiCounter(x, y)
-    -- Tight ellipse around the visible blue ring. A hold must START here.
-    local dx = (x - 0.8115) / 0.082
-    local dy = (y - 0.6987) / 0.043
-    return dx * dx + dy * dy <= 1.0
 end
 
 local function stopKiButton(pointer)
@@ -281,65 +281,30 @@ local function stopKiButton(pointer)
     end
 end
 
-local function directionFromDelta(dx, dy)
-    local ax, ay = math.abs(dx), math.abs(dy)
-    if math.sqrt(dx * dx + dy * dy) < 0.028 then return nil end
-    if math.max(ax, ay) < math.min(ax, ay) * 1.12 then return nil end
-    if ax > ay then return dx < 0 and "left" or "right" end
-    return dy < 0 and "up" or "down"
+local function isKiCounter(x, y)
+    -- Tight ellipse around the visible blue ring. A hold must START here.
+    local dx = (x - 0.8115) / 0.082
+    local dy = (y - 0.6987) / 0.043
+    return dx * dx + dy * dy <= 1.0
 end
 
-local function registerDirectionalSwipe(direction)
-    if direction ~= "up" and direction ~= "down" then
-        lastSwipeDir, lastSwipeFrame = direction, frame
-        return false
-    end
-    if lastSwipeDir == direction and frame - lastSwipeFrame <= 24 then
-        startDirectionalCombo(direction)
-        lastSwipeDir, lastSwipeFrame = nil, -1000
-        return true
-    end
-    lastSwipeDir, lastSwipeFrame = direction, frame
-    return false
-end
-
-local function updateGestureMovement(x, y)
-    if gesturePointer == nil or gestureComboTriggered then return end
+local function updateHeldDirection(x, y)
+    if not gestureHeld then return end
     local dx, dy = x - gestureStartX, y - gestureStartY
-    local direction = directionFromDelta(dx, dy)
-    if not direction then
-        clearMovement()
-        gestureDirection = nil
-        return
+    local ax, ay = math.abs(dx), math.abs(dy)
+    local direction = nil
+    if math.abs(dy) >= 0.035 and ay > ax * 1.10 then
+        direction = dy < 0 and "up" or "down"
     end
 
-    if gestureDirection == nil then
+    if direction ~= gestureDirection then
+        bt3.input.set("dpad_up", direction == "up")
+        bt3.input.set("dpad_down", direction == "down")
         gestureDirection = direction
-        gestureComboTriggered = registerDirectionalSwipe(direction)
-        if gestureComboTriggered then return end
-    end
-
-    local distance = math.sqrt(dx * dx + dy * dy)
-    local intensity = clamp((distance - 0.028) / 0.16, 0.20, 1.0)
-    if gestureDirection == "left" then
-        bt3.input.axis("left_x", -intensity)
-        bt3.input.axis("left_y", 0)
-    elseif gestureDirection == "right" then
-        bt3.input.axis("left_x", intensity)
-        bt3.input.axis("left_y", 0)
-    elseif gestureDirection == "up" then
-        bt3.input.axis("left_x", 0)
-        bt3.input.axis("left_y", -intensity)
-    else
-        bt3.input.axis("left_x", 0)
-        bt3.input.axis("left_y", intensity)
     end
 end
 
-
--- The blue Ki ring is a dedicated press-and-hold button, not a gesture.
--- Pressing inside the circular hit area starts charging immediately; releasing
--- or cancelling the pointer releases L2.
+-- The Ki ring remains a dedicated press-and-hold button.
 bt3.touch.create({
     id = "legends_ki_button",
     area = { x = 0.7295, y = 0.6557, width = 0.164, height = 0.086 },
@@ -371,35 +336,55 @@ bt3.touch.create({
     gesture = "swipe",
     priority = 1,
     on_begin = function(x, y, dx, dy, pointer)
-        -- The dedicated Ki button owns its own hitbox and is not a swipe.
         if not isKiCounter(x, y) and gesturePointer == nil then
             gesturePointer = pointer
             gestureStartX, gestureStartY = x, y
-            gestureDirection, gestureComboTriggered = nil, false
+            gestureHeld = false
+            gestureDirection = nil
+        end
+    end,
+    on_hold = function(x, y, dx, dy, pointer)
+        if gesturePointer == pointer then
+            gestureHeld = true
+            pulseFrames = 0
+            pulseUsesL2 = false
+            bt3.input.set("square", false)
+            bt3.input.set("triangle", true)
+            updateL2()
+            updateHeldDirection(x, y)
         end
     end,
     on_move = function(x, y, dx, dy, pointer)
-        if gesturePointer == pointer then updateGestureMovement(x, y) end
+        if gesturePointer == pointer then
+            updateHeldDirection(x, y)
+        end
     end,
     on_end = function(x, y, dx, dy, pointer)
-        if gesturePointer == pointer then
-            if not gestureComboTriggered then clearMovement() end
+        if gesturePointer ~= pointer then return end
+        local dx, dy = x - gestureStartX, y - gestureStartY
+        local distance = math.sqrt(dx * dx + dy * dy)
+
+        if gestureHeld then
+            releaseGesture()
+        else
+            -- A quick upward flick performs Dragon Dash (L2 + Triangle).
+            -- A stationary short press performs Square.
+            if dy <= -0.065 and math.abs(dy) > math.abs(dx) * 1.10 then
+                pulseDragonDash()
+            elseif distance <= 0.045 then
+                pulseSquare()
+            end
             gesturePointer = nil
-            gestureDirection, gestureComboTriggered = nil, false
+            gestureDirection = nil
+            gestureHeld = false
         end
     end,
     on_cancel = function(x, y, dx, dy, pointer)
         if gesturePointer == pointer then
-            if not gestureComboTriggered then clearMovement() end
-            gesturePointer = nil
-            gestureDirection, gestureComboTriggered = nil, false
+            releaseGesture()
         end
     end,
-    on_double_tap = function()
-        startDragonDash()
-    end,
 })
-
 
 return {
     name = "Dragon Ball Legends HUD",
@@ -419,25 +404,19 @@ return {
         bt3.portrait(game.battle == true)
         frame = frame + 1
         if not game.battle then
-            comboFrames = 0
-            comboUsesL2, kiCharging = false, false
+            pulseFrames = 0
+            pulseUsesL2 = false
+            kiCharging = false
             kiButtonPointer, gesturePointer = nil, nil
-            gestureDirection, gestureComboTriggered = nil, false
-            lastSwipeDir, lastSwipeFrame = nil, -1000
-            bt3.input.set("cross", false)
-            bt3.input.set("circle", false)
-            bt3.input.set("triangle", false)
-            clearMovement()
+            gestureHeld, gestureDirection = false, nil
+            clearGestureButtons()
             updateL2()
         end
-        if comboFrames > 0 then
-            comboFrames = comboFrames - 1
-            if comboFrames == 0 then
-                bt3.input.set("cross", false)
-                bt3.input.set("circle", false)
-                bt3.input.set("triangle", false)
-                bt3.input.axis("left_y", 0)
-                comboUsesL2 = false
+        if pulseFrames > 0 then
+            pulseFrames = pulseFrames - 1
+            if pulseFrames == 0 then
+                clearGestureButtons()
+                pulseUsesL2 = false
                 updateL2()
             end
         end
