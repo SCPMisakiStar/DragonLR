@@ -249,6 +249,9 @@ int Port_NetSideOptions(int *camera, int *shake) {
 #define CAP_MARK 0x43410000u
 #define NET_SPEED_STANDARD 114
 static int sWantSpeed = NET_SPEED_STANDARD;
+static int sAudioSpeedMilli; /* 0 offline; otherwise the match's pace, published for audio callbacks */
+
+static void net_audio_speed_publish(void);
 
 static uint32_t speed_bits(int percent) {
     return (uint32_t)percent << RULE_SPEED_SHIFT | (percent == 120 ? RULE_FAST : 0);
@@ -257,11 +260,13 @@ static uint32_t speed_bits(int percent) {
 void Port_NetRulesSet(int type, int dp, int time) {
     sRules = (uint32_t)(type < 0 || type > 2 ? 0 : type) | (uint32_t)(dp < 0 || dp > 2 ? 0 : dp) << 4 | (uint32_t)(time < 0 || time > 4 ? 3 : time) << 8 |
              speed_bits(sWantSpeed);
+    net_audio_speed_publish();
 }
 
 void Port_NetSpeedSet(int percent) {
     sWantSpeed = percent < 100 ? 100 : percent > 200 ? 200 : percent;
     sRules = (sRules & ~(RULE_FAST | 0xFFu << RULE_SPEED_SHIFT)) | speed_bits(sWantSpeed);
+    net_audio_speed_publish();
 }
 
 int Port_NetSpeedStandard(void) {
@@ -277,6 +282,11 @@ int Port_NetSession(void);
 /* 1000 = the game's own pace; only ever the match's, never the player's own setting. */
 int Port_NetSpeedMilli(void) {
     return Port_NetSession() || Port_NetActive() ? rules_speed() * 10 : 1000;
+}
+
+/* Audio callbacks must not initialize or inspect the network session's mutable state. */
+int Port_NetAudioSpeedMilli(void) {
+    return __atomic_load_n(&sAudioSpeedMilli, __ATOMIC_RELAXED);
 }
 
 void Port_NetRules(int *type, int *dp, int *time) {
@@ -303,6 +313,11 @@ static int auto_delay(int rttMs) {
 }
 
 static int sMode = -1; /* 0 off, 1 host, 2 join */
+
+static void net_audio_speed_publish(void) {
+    int speed = sMode > 0 ? rules_speed() * 10 : 0;
+    __atomic_store_n(&sAudioSpeedMilli, speed, __ATOMIC_RELAXED);
+}
 static int sSock = -1, sMe, sDelay = 2, sConnected, sLoss, sLagMs;
 static struct sockaddr_in sPeer;
 static uint8_t sIn[2][RING][PAD]; /* [player][blank % RING] */
@@ -1429,6 +1444,7 @@ static int spec_packet(const uint8_t *pkt, int n, const struct sockaddr_in *from
             }
             sDelay = (int)s[2] < 0 || (int)s[2] > 30 ? 2 : (int)s[2];
             sRules = s[3];
+            net_audio_speed_publish();
             sSeed = s[4];
             sOpts[0] = s[5];
             sOpts[1] = s[6];
@@ -1673,6 +1689,7 @@ static int receive(void) {
                 if (!(cap & 1)) {
                     sRules &= ~RULE_FAST;
                 }
+                net_audio_speed_publish();
                 ack[5] = sRules;
             }
             memcpy(sNames[0], sMyName, NAME_LEN);
@@ -1834,6 +1851,7 @@ static void net_start(int role, const char *host, const char *join) {
 
     fp_wait();
     sMode = role;
+    net_audio_speed_publish();
     sConnected = 0;
     sTick = 0;
     memset(sIn, 0, sizeof(sIn));
@@ -1910,6 +1928,7 @@ static void net_start(int role, const char *host, const char *join) {
     }
     if (getenv("BT3_NET_RULES") != NULL) { /* (the host's, across the restart into the session, or for a test) */
         sRules = (uint32_t)strtoul(getenv("BT3_NET_RULES"), NULL, 0);
+        net_audio_speed_publish();
     }
     if (getenv("BT3_NET_SPEED") != NULL) { /* testing: 120 or 100 */
         Port_NetSpeedSet(atoi(getenv("BT3_NET_SPEED")));
@@ -3182,6 +3201,7 @@ void Port_NetSessionEnd(void) {
     if (Lobby_SessionEnded()) { /* a lobby's match: the lobby goes on, with its socket, its relay and its room code */
         sMode = 0;
         sSession = 0;
+        net_audio_speed_publish();
         sConnected = 0;
         PortChat_Reset();
         put_env("BT3_SAVES", sSavesWasSet ? sSavesBefore : NULL);
@@ -3195,6 +3215,7 @@ void Port_NetSessionEnd(void) {
     }
     sMode = 0;
     sSession = 0;
+    net_audio_speed_publish();
     PortChat_Reset();
     put_env("BT3_SAVES", sSavesWasSet ? sSavesBefore : NULL);
 }
@@ -4174,6 +4195,7 @@ void NetIo_Go(int role, const struct sockaddr_in *target, const struct sockaddr_
         Port_NetOptions(-1, -1); /* (the host's choices come with its answer) */
         sRules = rules;
     }
+    net_audio_speed_publish();
     memset(&sCodePunch2, 0, sizeof(sCodePunch2));
     memset(&sJoinAlt, 0, sizeof(sJoinAlt));
     sCodePunchSet = knock != NULL && knock->sin_port != 0;
