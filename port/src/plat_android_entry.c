@@ -3,6 +3,8 @@
 #include "port_host.h"
 #include "port_addr.h"
 #include "plat_characters.h"
+#include "plat_device.h"
+#include "gs/gs_texpack.h"
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -29,9 +31,22 @@ __asm__(".text\n.globl Port_CallOnStack\n.hidden Port_CallOnStack\n.p2align 2\nP
         "    stp x29, x30, [sp, #-16]!\n    mov x29, sp\n    mov sp, x1\n    blr x0\n"
         "    mov sp, x29\n    ldp x29, x30, [sp], #16\n    ret\n");
 
+/* Apply the loader's conservative device budget before the game can request replacement textures.
+   This only bounds the reclaimable decoded CPU cache; it does not resize the game's fixed-address
+   arena, alter GPU resources, or change texture-pack formats. */
+static void apply_android_memory_budget(void) {
+    PortDeviceInfo info;
+    PortMemoryBudget budget;
+    if (Port_DeviceInfoGet(&info) && Port_MemoryBudgetGet(&info, &budget) &&
+            budget.cache_bytes != 0 && budget.cache_bytes <= (uint64_t)SIZE_MAX) {
+        TexPack_SetBudget((size_t)budget.cache_bytes);
+    }
+}
+
 static void *game_thread(void *arg) {
     (void)arg;
     Port_MemorySetGameStackTop((uint8_t *)__builtin_frame_address(0));
+    apply_android_memory_budget();
 
     /* loader.cpp establishes BT3_MODS before entering the game. Scan custom-character
        package metadata once on the game thread, outside battle loading and before main()
