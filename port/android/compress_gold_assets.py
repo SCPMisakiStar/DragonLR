@@ -11,6 +11,9 @@ except ModuleNotFoundError as error:
     Image = None
 
 
+MAX_SIDE = 512
+
+
 def main() -> int:
     folder = Path(sys.argv[1])
     if not folder.is_dir():
@@ -35,6 +38,10 @@ def main() -> int:
             continue
 
         with Image.open(source) as image:
+            # TouchSkins never keeps more than 512 px, so larger sources only cost APK size and decode time.
+            if max(image.size) > MAX_SIDE:
+                image = image.convert("RGBA")
+                image.thumbnail((MAX_SIDE, MAX_SIDE), Image.LANCZOS)
             image.save(
                 target,
                 format="WEBP",
