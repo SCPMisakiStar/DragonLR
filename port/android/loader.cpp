@@ -301,16 +301,18 @@ extern "C" JNIEXPORT void JNICALL Java_com_dragonlr_bt3_IsoExtractionService_nat
     const char *i = env->GetStringUTFChars(iso, NULL);
     const char *n = env->GetStringUTFChars(installName, NULL);
     const char *d = env->GetStringUTFChars(diagnosticPath, NULL);
+    bool started = false;
     if (r != NULL && i != NULL && n != NULL && d != NULL) {
         std::string rootPath(r);
         if (rootPath.empty() || rootPath.back() != '/') rootPath += '/';
         Native_SetDiagnosticPath(d);
-        Native_Start(rootPath, i, "", n);
+        started = Native_Start(rootPath, i, "", n);
     }
     if (r != NULL) env->ReleaseStringUTFChars(root, r);
     if (i != NULL) env->ReleaseStringUTFChars(iso, i);
     if (n != NULL) env->ReleaseStringUTFChars(installName, n);
     if (d != NULL) env->ReleaseStringUTFChars(diagnosticPath, d);
+    return started ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT jstring JNICALL Java_com_dragonlr_bt3_IsoExtractionService_nativePollExtraction(
