@@ -55,6 +55,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.ArrayList;
 import java.util.List;
+import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
 
 public class LauncherActivity extends Activity {
@@ -306,35 +307,60 @@ public class LauncherActivity extends Activity {
         progress.setProgress(0);
         progress.setVisibility(View.VISIBLE);
         status.setText("Descargando " + ref + "...");
-        new Thread(() -> DragonEnvironmentDownloader.downloadAndInstall(this, ref,
+
+        // The worker owns only the application context and weak UI references.
+        // A destroyed launcher must not be retained or receive stale view updates.
+        android.content.Context appContext = getApplicationContext();
+        WeakReference<LauncherActivity> activityRef = new WeakReference<>(this);
+        WeakReference<TextView> statusRef = new WeakReference<>(status);
+        WeakReference<ProgressBar> progressRef = new WeakReference<>(progress);
+
+        new Thread(() -> DragonEnvironmentDownloader.downloadAndInstall(appContext, ref,
                 new DragonEnvironmentDownloader.Listener() {
+            private void postToLauncher(Runnable action) {
+                LauncherActivity activity = activityRef.get();
+                if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+                activity.runOnUiThread(() -> {
+                    LauncherActivity current = activityRef.get();
+                    if (current == null || current.isFinishing() || current.isDestroyed()) return;
+                    action.run();
+                });
+            }
+
             @Override
             public void onProgress(String fileName, long downloaded, long total) {
-                runOnUiThread(() -> {
+                postToLauncher(() -> {
+                    TextView currentStatus = statusRef.get();
+                    ProgressBar currentProgress = progressRef.get();
+                    if (currentStatus == null || currentProgress == null) return;
                     int percent = total <= 0 ? 0 : (int) Math.min(100L, downloaded * 100L / total);
-                    progress.setProgress(percent);
-                    status.setText(fileName + " — " + percent + "%");
+                    currentProgress.setProgress(percent);
+                    currentStatus.setText(fileName + " — " + percent + "%");
                 });
             }
 
             @Override
             public void onComplete(String version) {
-                runOnUiThread(() -> {
-                    dragonEnvironmentDownloadRunning = false;
-                    Toast.makeText(LauncherActivity.this,
+                postToLauncher(() -> {
+                    LauncherActivity current = activityRef.get();
+                    current.dragonEnvironmentDownloadRunning = false;
+                    Toast.makeText(current,
                             "Dragon Environment " + version + " instalado y verificado.",
                             Toast.LENGTH_LONG).show();
-                    if (menuScreen == 5 && activePanel == 9) showModsPanel(9);
+                    if (current.menuScreen == 5 && current.activePanel == 9) current.showModsPanel(9);
                 });
             }
 
             @Override
             public void onError(String message) {
-                runOnUiThread(() -> {
-                    dragonEnvironmentDownloadRunning = false;
-                    status.setText("No se pudo completar la descarga.");
-                    progress.setVisibility(View.GONE);
-                    Toast.makeText(LauncherActivity.this,
+                postToLauncher(() -> {
+                    LauncherActivity current = activityRef.get();
+                    current.dragonEnvironmentDownloadRunning = false;
+                    TextView currentStatus = statusRef.get();
+                    ProgressBar currentProgress = progressRef.get();
+                    if (currentStatus != null) currentStatus.setText("No se pudo completar la descarga.");
+                    if (currentProgress != null) currentProgress.setVisibility(View.GONE);
+                    Toast.makeText(current,
                             "Error al descargar Dragon Environment: " + message,
                             Toast.LENGTH_LONG).show();
                 });
