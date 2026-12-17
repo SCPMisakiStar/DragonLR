@@ -1027,6 +1027,7 @@ public class LauncherActivity extends Activity {
             int imported = 0;
             String failure = null;
             try {
+                synchronized (ModFileStore.class) {
                 if (!destination.exists() && !destination.mkdirs()) {
                     throw new java.io.IOException("No se pudo crear la carpeta de destino.");
                 }
@@ -1060,6 +1061,7 @@ public class LauncherActivity extends Activity {
                         ModFileStore.copyStream(input, outputFile);
                     }
                     imported++;
+                }
                 }
             } catch (Exception error) {
                 failure = error.getMessage() == null ? "Error de lectura." : error.getMessage();
