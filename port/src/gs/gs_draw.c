@@ -4209,10 +4209,6 @@ int GsGpu_Init(void) {
         GsBackend *other = sb == &sVulkanBackend ? &sGlBackend : &sVulkanBackend;
         sb->destroy();
         sBackend = NULL;
-        if (api != NULL) {
-            gs_gpu_recording_stores_destroy();
-            return 0;
-        }
         fprintf(stderr, "bt3: the %s renderer could not start; trying %s\n", sb == &sVulkanBackend ? "Vulkan" : "OpenGL",
                 other == &sVulkanBackend ? "Vulkan" : "OpenGL");
         sb = other;
