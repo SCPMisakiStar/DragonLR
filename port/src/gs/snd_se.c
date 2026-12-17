@@ -659,7 +659,30 @@ int func_002967C0(int block, int cmd, int core, int mode, void *iopAddr, uint32_
     (void)block; (void)core; (void)mode;
     if (cmd == 0x80D0) {
         if (iopAddr != NULL && spuAddr < SPU_SIZE && size <= SPU_SIZE - spuAddr) {
+            uint64_t transferEnd = (uint64_t)spuAddr + size;
+            int slot, voice;
+
             if (sStream != NULL) { SDL_LockAudioStream(sStream); }
+            /* A fixed bank reload uploads into its existing SPU range after STOP_BANK. The port's stop command
+               fades voices, but the upload must not replace samples that those voices can still read. Retire
+               voices belonging to every bank whose sample range overlaps this transfer. */
+            for (slot = 0; slot < 8; slot++) {
+                Bank *bank = &sBanks[slot];
+                uint64_t bankEnd;
+
+                if (!bank->set || bank->spuSize == 0) {
+                    continue;
+                }
+                bankEnd = (uint64_t)bank->spu + bank->spuSize;
+                if ((uint64_t)spuAddr >= bankEnd || (uint64_t)bank->spu >= transferEnd) {
+                    continue;
+                }
+                for (voice = 0; voice < VOICES; voice++) {
+                    if (sVoices[voice].on && sVoices[voice].bank == slot) {
+                        sVoices[voice].on = 0;
+                    }
+                }
+            }
             memcpy(&sSpu[spuAddr], iopAddr, size);
             if (sStream != NULL) { SDL_UnlockAudioStream(sStream); }
         }
