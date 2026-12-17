@@ -280,17 +280,22 @@ static int validate_asset(const char *package_dir, const char *relative, long *s
     char walk[PORT_CHAR_PATH_MAX + 512];
     struct stat st;
     const char *p;
-    size_t n;
+    size_t n, walk_len, package_len, relative_len;
     if (!safe_relative_path(relative)) return 0;
-    if (strlen(package_dir) + strlen(relative) + 2 >= sizeof(walk)) return 0;
-    snprintf(walk, sizeof(walk), "%s", package_dir);
+    package_len = strlen(package_dir);
+    relative_len = strlen(relative);
+    if (package_len + relative_len + 2 >= sizeof(walk)) return 0;
+    memcpy(walk, package_dir, package_len + 1u);
+    walk_len = package_len;
     p = relative;
     while (*p != '\0') {
         const char *slash = strchr(p, '/');
         n = slash != NULL ? (size_t)(slash - p) : strlen(p);
-        if (strlen(walk) + n + 2 >= sizeof(walk)) return 0;
-        strcat(walk, "/");
-        strncat(walk, p, n);
+        if (walk_len + n + 2 >= sizeof(walk)) return 0;
+        walk[walk_len++] = '/';
+        memcpy(walk + walk_len, p, n);
+        walk_len += n;
+        walk[walk_len] = '\0';
         if (lstat(walk, &st) != 0) return 0;
         if (slash != NULL) {
             if (!S_ISDIR(st.st_mode) || S_ISLNK(st.st_mode)) return 0;
