@@ -110,6 +110,15 @@ public class GameActivity extends SDLActivity {
     }
 
     @Override
+    protected void onPause() {
+        /* Release synthetic buttons and axes while the native SDL bridge is still alive. */
+        if (touchControls != null) {
+            touchControls.releaseForPause();
+        }
+        super.onPause();
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         super.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
