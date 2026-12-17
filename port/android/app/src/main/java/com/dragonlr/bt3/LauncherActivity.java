@@ -1011,6 +1011,19 @@ public class LauncherActivity extends Activity {
         });
     }
 
+
+    private static void startModImportWorker(Runnable task, String threadName,
+                                             WeakReference<LauncherActivity> activityRef,
+                                             int section, boolean folderImport) {
+        try {
+            Thread worker = new Thread(task, threadName);
+            worker.start();
+        } catch (RuntimeException error) {
+            postModImportResult(activityRef, section, 0,
+                    "No se pudo iniciar la importación. Inténtalo de nuevo.", folderImport);
+        }
+    }
+
     private void importSelectedModFiles(List<Uri> uris, int section) {
         File destination = modImportDirectory(section);
         if (destination == null) {
@@ -1023,7 +1036,7 @@ public class LauncherActivity extends Activity {
         final File cacheDirectory = appContext.getCacheDir();
         final WeakReference<LauncherActivity> activityRef = new WeakReference<>(this);
         Toast.makeText(this, "Importando " + modSectionName(section) + "...", Toast.LENGTH_SHORT).show();
-        new Thread(() -> {
+        startModImportWorker(() -> {
             int imported = 0;
             String failure = null;
             try {
@@ -1067,7 +1080,7 @@ public class LauncherActivity extends Activity {
                 failure = error.getMessage() == null ? "Error de lectura." : error.getMessage();
             }
             postModImportResult(activityRef, section, imported, failure, false);
-        }, "DragonLR-Mod-File-Import").start();
+        }, "DragonLR-Mod-File-Import", activityRef, section, false);
     }
 
     private static String queryDisplayName(android.content.ContentResolver resolver, Uri uri) {
@@ -1093,7 +1106,7 @@ public class LauncherActivity extends Activity {
         final File cacheDirectory = appContext.getCacheDir();
         final WeakReference<LauncherActivity> activityRef = new WeakReference<>(this);
         Toast.makeText(this, "Importando carpeta de " + modSectionName(section) + "...", Toast.LENGTH_SHORT).show();
-        new Thread(() -> {
+        startModImportWorker(() -> {
             int count = 0;
             String failure = null;
             try {
@@ -1109,7 +1122,7 @@ public class LauncherActivity extends Activity {
                 failure = error.getMessage() == null ? "Error al leer la carpeta." : error.getMessage();
             }
             postModImportResult(activityRef, section, count, failure, true);
-        }, "DragonLR-Mod-Folder-Import").start();
+        }, "DragonLR-Mod-Folder-Import", activityRef, section, true);
     }
 
     private File stagesDirectory() {
