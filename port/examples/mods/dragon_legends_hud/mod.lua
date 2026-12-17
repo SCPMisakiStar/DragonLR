@@ -231,6 +231,7 @@ end
 local frame, comboFrames, movePulseFrames = 0, 0, 0
 local comboUsesL2, kiCharging = false, false
 local kiPointers = {}
+local gesturePointer = nil
 local lastSwipeDir, lastSwipeFrame = nil, -1000
 
 local function updateL2()
@@ -311,26 +312,31 @@ end
 bt3.touch.create({
     id = "legends_fullscreen_gestures",
     area = { x = 0, y = 0, width = 1, height = 1 },
-    gesture = "joystick",
-    deadzone = 0.045,
+    -- Swipes are discrete commands, not a continuous virtual joystick.
+    -- This avoids the analog callback fighting with the directional swipe pulses.
+    gesture = "swipe",
     priority = 1,
-    on_joystick = function(x, y)
-        if comboFrames == 0 then
-            movePulseFrames = 0
-            bt3.input.axis("left_x", x)
-            bt3.input.axis("left_y", y)
-        end
+    on_begin = function(x, y, dx, dy, pointer)
+        if gesturePointer == nil then gesturePointer = pointer end
     end,
     on_end = function(x, y, dx, dy, pointer)
         endKiCharge(pointer)
-        releaseMovement()
+        if gesturePointer == pointer then
+            gesturePointer = nil
+            releaseMovement()
+        end
     end,
     on_cancel = function(x, y, dx, dy, pointer)
         endKiCharge(pointer)
-        releaseMovement()
+        if gesturePointer == pointer then
+            gesturePointer = nil
+            releaseMovement()
+        end
     end,
-    on_swipe = function(dx, dy, distance, duration_ms)
-        handleSwipe(dx, dy)
+    on_swipe = function(dx, dy, distance, duration_ms, pointer)
+        if gesturePointer == pointer then
+            handleSwipe(dx, dy)
+        end
     end,
     on_double_tap = function()
         startGrab()

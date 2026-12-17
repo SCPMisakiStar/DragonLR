@@ -983,16 +983,50 @@ final class TouchControls extends View {
         }
     }
 
+    /**
+     * Native virtual controls own their visible hit areas. Lua gestures receive
+     * touches everywhere else, preventing the full-screen gesture zone from
+     * stealing button/stick presses.
+     */
+    private boolean isNativeControlTouch(float x, float y) {
+        if (legendCardsEnabled() && legendCardAt(x, y) >= 0) return true;
+        if (toggle != null && toggle.active && inside(toggle, x, y, 1.5f)) return true;
+        if (!controlsEnabled || hidden) return false;
+
+        for (Control c : controls) {
+            if (c == toggle || !c.active) continue;
+            if (c.stick) {
+                float slack = selectedStyle(c) == STYLE_GOLD ? 1.40f : 1.25f;
+                if (inside(c, x, y, slack)) return true;
+            } else if (hits(c, x, y) || padDirections(x, y) != null) {
+                return true;
+            }
+        }
+
+        // Aura's floating stick is placed by touching the lower-left play area.
+        // Reserve that placement area so it remains usable alongside Lua gestures.
+        boolean floatingStyle = style == STYLE_AURA || style == STYLE_GOLD
+                || (style == STYLE_HYBRID
+                && (leftStick.visualStyle == STYLE_AURA || leftStick.visualStyle == STYLE_GOLD));
+        if (floatingStyle && leftStick.active && leftStick.pointer < 0
+                && x <= getWidth() * 0.42f && y >= getHeight() * 0.35f) {
+            if (selectedStyle(leftStick) != STYLE_GOLD) return true;
+            float dx = x - leftStick.x, dy = y - leftStick.y;
+            return dx * dx + dy * dy <= leftStick.r * leftStick.r * 1.10f * 1.10f;
+        }
+        return false;
+    }
+
     private void dispatchLuaTouch(MotionEvent e, int action, int index, boolean lifted, boolean cancel) {
         GameActivity activity=(GameActivity)getContext();
         long now=SystemClock.uptimeMillis();
         if(action==MotionEvent.ACTION_DOWN || action==MotionEvent.ACTION_POINTER_DOWN) {
             int id=e.getPointerId(index);
             float x=e.getX(index), y=e.getY(index);
-            // The four Legends cards are reserved for their native card actions; never
-            // let the full-screen Lua gesture zone capture a finger that starts on a card.
-            boolean onLegendCard = legendCardsEnabled() && legendCardAt(x, y) >= 0;
-            if(!onLegendCard && activity.nativeTouch(0,id,x/Math.max(1,getWidth()),y/Math.max(1,getHeight()),now))
+            // Native controls and cards have first refusal. The Lua gesture zone
+            // captures only touches that begin outside their hit areas.
+            if(!isNativeControlTouch(x, y)
+                    && activity.nativeTouch(0,id,x/Math.max(1,getWidth()),y/Math.max(1,getHeight()),now))
                 luaTouchPointers.add(id);
         } else if(action==MotionEvent.ACTION_MOVE) {
             for(int i=0;i<e.getPointerCount();i++) { int id=e.getPointerId(i);
