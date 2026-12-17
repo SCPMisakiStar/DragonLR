@@ -265,9 +265,60 @@ void copy_out(Iso &iso, Uint64 offset, Uint64 size, const std::string &path, std
 
 // Android storage preflight and resumable, atomic writes for the main game-data extraction.
 #ifdef BT3_ANDROID
-bool file_matches(const std::string &path, Uint64 size) {
+Uint64 sVerifiedOutputCount = 0;\n\nbool file_matches(const std::string &path, Uint64 size) {
     struct stat info;
     return stat(path.c_str(), &info) == 0 && S_ISREG(info.st_mode) && (Uint64)info.st_size == size;
+}
+
+bool checked_add(Uint64 &value, Uint64 amount) {
+    if (amount > UINT64_MAX - value) return false;
+    value += amount;
+    return true;
+}
+
+bool checked_mul(Uint64 a, Uint64 b, Uint64 &result) {
+    if (a != 0 && b > UINT64_MAX / a) return false;
+    result = a * b;
+    return true;
+}
+
+void verify_android_outputs(const std::string &data, Iso &iso, const std::vector<const IsoFile *> &take) {
+    Uint64 verified = 0;
+    for (const IsoFile *f : take) {
+        std::string u = upper(f->path);
+        bool afs = u.rfind("DATA/", 0) == 0 && u.size() > 4 && u.compare(u.size() - 4, 4, ".AFS") == 0;
+        if (!afs) {
+            const std::string out = data + "disc/" + u;
+            if (!file_matches(out, f->size)) {
+                throw Stop{"Verification failed: " + out + " is missing or has the wrong size."};
+            }
+            ++verified;
+            check_cancel();
+            continue;
+        }
+        Uint8 head[8];
+        Uint32 count;
+        iso.read(f->offset, head, sizeof(head));
+        memcpy(&count, head + 4, 4);
+        if (memcmp(head, "AFS\\0", 4) != 0 || (Uint64)count * 8 + 8 > f->size) {
+            throw Stop{"An archive on the disc (" + f->path + ") is damaged."};
+        }
+        const std::string stem = lower(u.substr(5, u.size() - 9));
+        const std::string dir = data + stem + "/";
+        for (Uint32 i = 0; i < count; ++i) {
+            Uint32 offset, size;
+            read_afs_entry(iso, *f, i, count, offset, size);
+            char name[32];
+            snprintf(name, sizeof(name), "%05u.bin", i);
+            const std::string out = dir + name;
+            if (!file_matches(out, size)) {
+                throw Stop{"Verification failed: " + out + " is missing or has the wrong size."};
+            }
+            ++verified;
+            check_cancel();
+        }
+    }
+    sVerifiedOutputCount = verified;
 }
 
 void check_android_space(const std::string &root, const std::string &data, Iso &iso, const std::vector<const IsoFile *> &take) {
@@ -311,9 +362,17 @@ void check_android_space(const std::string &root, const std::string &data, Iso &
     if (statvfs(root.c_str(), &space) != 0) {
         throw Stop{"Android could not check the available storage. Check the app's storage permission and try again."};
     }
-    Uint64 available = (Uint64)space.f_bavail * (Uint64)space.f_frsize;
+    Uint64 available;
+    if (!checked_mul((Uint64)space.f_bavail, (Uint64)space.f_frsize, available)) {
+        available = UINT64_MAX;
+    }
     // Reserve one 4 KiB filesystem block per output file, 5% safety margin and 16 MiB for metadata/temp files.
-    Uint64 required = bytes + files * 4096 + bytes / 20 + largest + (16ull << 20);
+    Uint64 required = bytes, blockReserve, margin;
+    if (!checked_mul(files, 4096, blockReserve) || !checked_add(required, blockReserve) ||
+        !checked_add(required, bytes / 20) || !checked_add(required, largest) ||
+        !checked_add(required, 16ull << 20)) {
+        required = UINT64_MAX;
+    }
     if (available < required) {
         char msg[256];
         snprintf(msg, sizeof(msg),
@@ -697,19 +756,15 @@ void step_data(Iso &iso, const std::string &root, const std::string &installName
         progress(f->size > inArchive ? f->size - inArchive : 0); // the archive's table and padding
     }
 #ifdef BT3_ANDROID
-    // The installation is marked complete only if every file is there with its full size.
-    say("[diag] Verifying " + std::to_string(expected.size()) + " extracted files.");
+    // Re-scan the source directory tables instead of retaining one path string per output.
+    say("[diag] Verifying extracted files.");
     const Uint64 verifying = SDL_GetTicksNS();
-    for (const auto &file : expected) {
-        if (!file_matches(file.first, file.second)) {
-            throw Stop{"Verification failed: " + file.first + " is missing or has the wrong size."};
-        }
-        check_cancel();
-    }
+    sVerifiedOutputCount = 0;
+    verify_android_outputs(data, iso, take);
     const Uint64 finished = SDL_GetTicksNS();
     char summary[160];
-    snprintf(summary, sizeof(summary), "[perf] total: %u files verified in %.1f s; extraction and verification %.1f s",
-             (unsigned)expected.size(), (finished - verifying) / 1e9, (finished - started) / 1e9);
+    snprintf(summary, sizeof(summary), "[perf] total: %llu files verified in %.1f s; extraction and verification %.1f s",
+             (unsigned long long)sVerifiedOutputCount, (finished - verifying) / 1e9, (finished - started) / 1e9);
     say(summary);
 #endif
 #ifdef BT3_ANDROID
