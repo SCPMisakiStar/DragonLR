@@ -47,9 +47,10 @@ final class ModSafImportService {
             File staging = ModFileStore.createUniqueDirectory(destination, ".saf-import-");
 
             int[] imported = {0};
+            int[] visited = {0};
             byte[] copyBuffer = new byte[65536];
             try {
-                copyDirectory(resolver, treeUri, rootId, staging, section, 0, imported,
+                copyDirectory(resolver, treeUri, rootId, staging, section, 0, imported, visited,
                         normalizer, songImporter, copyBuffer);
                 if (imported[0] == 0) {
                     throw new IOException("La carpeta no contiene archivos compatibles para esta sección.");
@@ -82,10 +83,10 @@ final class ModSafImportService {
     }
 
     private static void copyDirectory(ContentResolver resolver, Uri treeUri, String documentId,
-                                      File destination, int section, int depth, int[] imported,
+                                      File destination, int section, int depth, int[] imported, int[] visited,
                                       NameNormalizer normalizer, SongImporter songImporter,
                                       byte[] copyBuffer) throws Exception {
-        if (depth > 20 || imported[0] >= 5000) {
+        if (depth > 20) {
             throw new IOException("La carpeta supera el límite de seguridad de importación.");
         }
         Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, documentId);
@@ -99,6 +100,9 @@ final class ModSafImportService {
                 String name = cursor.getString(1);
                 String mime = cursor.getString(2);
                 if (name == null || name.isEmpty() || name.equals(".") || name.equals("..")) continue;
+                if (++visited[0] > 5000) {
+                    throw new IOException("La carpeta supera el límite de seguridad de importación.");
+                }
                 if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
                     String childName = safeChildName(name);
                     File child = new File(destination, childName);
@@ -107,7 +111,7 @@ final class ModSafImportService {
                     }
                     if (!child.mkdirs()) throw new IOException("No se pudo crear " + childName);
                     copyDirectory(resolver, treeUri, childId, child, section, depth + 1,
-                            imported, normalizer, songImporter, copyBuffer);
+                            imported, visited, normalizer, songImporter, copyBuffer);
                 } else {
                     Uri fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childId);
                     String normalizedName = normalizer.normalize(fileUri, name, section);
