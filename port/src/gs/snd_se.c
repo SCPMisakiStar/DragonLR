@@ -68,6 +68,7 @@ typedef struct Bank {
 typedef struct Voice {
     int on, bank, id, handle;
     uint32_t pos, loopPos;     /* next block / loop start, addresses in sSpu */
+    uint32_t endPos;           /* exclusive end of this bank's sample data */
     int h1, h2;                /* decoder history */
     int16_t buf[28];
     int have;                  /* samples of buf decoded; 0 = decode the next block first */
@@ -163,7 +164,7 @@ static void decode_block(Voice *v) {
     const uint8_t *p;
     int shift, filter, flags, i;
 
-    if (v->last || v->pos > SPU_TOTAL - 16) {
+    if (v->last || v->endPos < 16 || v->pos > v->endPos - 16 || v->pos > SPU_TOTAL - 16) {
         v->ended = 1;
         v->have = 0;
         return;
@@ -436,6 +437,7 @@ static void play(int mask, int id, int volume, int pan, int pitch, int handle) {
     v->id = id;
     v->handle = handle;
     v->pos = start;
+    v->endPos = sBanks[slot].spu + sBanks[slot].spuSize;
     v->step = (double)rate * pow(2.0, (double)pitch / 1200.0) / (double)OUT_RATE;
     v->frac = 0.0;
     v->fade = 1.0f;
