@@ -22,6 +22,7 @@
 #include <mach-o/dyld.h> /* _NSGetExecutablePath */
 #endif
 #include <stdio.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #ifdef _WIN32
