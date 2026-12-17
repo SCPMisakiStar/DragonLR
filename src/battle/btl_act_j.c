@@ -1,5 +1,6 @@
 #include "common.h"
 #include "battle/btl_act_j.h"
+#include "battle/btl_char_mgr.h"
 
 #define BTLB_TEAM_SWITCH 0x80000000u /* modern radial team selector request */
 
@@ -17,6 +18,15 @@
 
 extern s32 Battle_GetMode(void);
 extern s32 BattleSide_IsCharaUsable(s32 side, s32 chara);
+#ifdef PORT
+extern s32 Port_GameplayModern(void);
+extern s32 Port_GameplayLinkedTransformations(void);
+#define BTL_VEGETA_SSJ4_REMASTER_ENABLED() Port_GameplayModern()
+#define BTL_LINKED_TRANSFORMATIONS_ENABLED() Port_GameplayLinkedTransformations()
+#else
+#define BTL_VEGETA_SSJ4_REMASTER_ENABLED() 1
+#define BTL_LINKED_TRANSFORMATIONS_ENABLED() 1
+#endif
 extern void BtlEvent_Raise(s32 player, s32 event);
 extern s32 BtlStage_HasMoon(void); /* the stage's flag word has bit 0x10 */
 
@@ -192,16 +202,154 @@ s32 BtlAct_QueueComboFinish(BtlActJChr *chr) {
 }
 
 /*
+ * Vegeta (second form) SSJ2 normally has a native slot pointing to base
+ * (0x22). If a costume lacks that slot, reserve an empty slot for SSJ4.
+ */
+s32 BtlAct_GetVegetaSsj4Slot(BtlActJChr *chr) {
+    s32 i;
+    if (!BTL_LINKED_TRANSFORMATIONS_ENABLED() || !BTL_VEGETA_SSJ4_REMASTER_ENABLED() || BtlMember_GetActive(chr)->chara != 0x24) {
+        return -1;
+    }
+    for (i = 0; i < 4; i++) {
+        if (BtlParam_GetSlotId(chr, i) == 0x22) return i;
+    }
+    for (i = 0; i < 4; i++) {
+        if (BtlParam_GetSlotId(chr, i) == 0xFF) return i;
+    }
+    return -1;
+}
+
+
+/* Gohan base keeps its three native routes and uses the remaining slot for Ultimate Gohan. */
+s32 BtlAct_GetGohanUltimateSlot(BtlActJChr *chr) {
+    s32 i;
+    if (!BTL_LINKED_TRANSFORMATIONS_ENABLED() || !BTL_VEGETA_SSJ4_REMASTER_ENABLED() || BtlMember_GetActive(chr)->chara != 0x11 ||
+        BtlParam_CountSlots(chr) != 3) {
+        return -1;
+    }
+    for (i = 0; i < 4; i++) {
+        if (BtlParam_GetSlotId(chr, i) == 0xFF) return i;
+    }
+    return -1;
+}
+
+/* Freezer first form keeps its native second-form slot and gets one synthetic direct route to final form. */
+s32 BtlAct_GetFreezerFinalSlot(BtlActJChr *chr) {
+    s32 i;
+    if (!BTL_LINKED_TRANSFORMATIONS_ENABLED() || !BTL_VEGETA_SSJ4_REMASTER_ENABLED() || BtlMember_GetActive(chr)->chara != 0x5B) {
+        return -1;
+    }
+    for (i = 1; i < 4; i++) {
+        if (BtlParam_GetSlotId(chr, i) == 0xFF) return i;
+    }
+    return -1;
+}
+
+/*
+ * Synthetic return slots for the two redirected SSJ4 routes. The origin tag
+ * distinguishes the redirected SSJ4 from the stock SSJ4 character.
+ */
+/* The portrait target for the synthetic return slot, derived from the live battle form. */
+s32 BtlAct_GetReturnTransformChara(BtlActJChr *chr) {
+    s32 activeChara = BtlMember_GetActive(chr)->chara;
+
+    if (activeChara == 0x15 && chr->form.unk30 == BTL_FORM_ORIGIN_GOHAN_ULTIMATE) return 0x11;
+    if ((activeChara == 0x24) ||
+        (activeChara == 0x26 && chr->form.unk30 == BTL_FORM_ORIGIN_VEGETA_SSJ2)) return 0x22;
+    if ((activeChara == 0x06) ||
+        (activeChara == 0x0A && chr->form.unk30 == BTL_FORM_ORIGIN_GOKU_END_SSJ3)) return 0x03;
+    return -1;
+}
+
+s32 BtlAct_GetReturnTransformSlot(BtlActJChr *chr) {
+    if (!BTL_LINKED_TRANSFORMATIONS_ENABLED()) return -1;
+    s32 activeChara = BtlMember_GetActive(chr)->chara;
+    s32 isEndSsj3 = activeChara == 0x06;
+    s32 isTaggedGokuSsj4 = activeChara == 0x0A &&
+                          chr->form.unk30 == BTL_FORM_ORIGIN_GOKU_END_SSJ3;
+    s32 isVegetaSsj2 = BTL_VEGETA_SSJ4_REMASTER_ENABLED() && activeChara == 0x24;
+    s32 isTaggedVegetaSsj4 = activeChara == 0x26 &&
+                             chr->form.unk30 == BTL_FORM_ORIGIN_VEGETA_SSJ2;
+    s32 isTaggedGohanUltimate = BTL_VEGETA_SSJ4_REMASTER_ENABLED() &&
+                               activeChara == 0x15 &&
+                               chr->form.unk30 == BTL_FORM_ORIGIN_GOHAN_ULTIMATE;
+    s32 baseChara = isTaggedGohanUltimate ? 0x11 :
+                    ((isVegetaSsj2 || isTaggedVegetaSsj4) ? 0x22 : 0x03);
+    s32 forwardSlot = isVegetaSsj2 ? BtlAct_GetVegetaSsj4Slot(chr) : -1;
+    s32 i;
+
+    if ((!isEndSsj3 && !isTaggedGokuSsj4 && !isVegetaSsj2 && !isTaggedVegetaSsj4 &&
+         !isTaggedGohanUltimate) ||
+        !BattleSide_IsCharaUsable(chr->player, baseChara)) return -1;
+    for (i = 0; i < 4; i++) {
+        if (BtlParam_GetSlotId(chr, i) == 0xFF && i != forwardSlot) return i;
+    }
+    return -1;
+}
+
+/*
+ * Keep only the intended route on redirected SSJ4 forms: the native slot
+ * that points to base (redirected to SSJ4), plus the synthetic return slot.
+ * Stock Goku GT SSJ4 and stock Vegeta SSJ4 retain their original behavior.
+ */
+s32 BtlAct_IsSpecialTransformSlot(BtlActJChr *chr, s32 index) {
+    if (!BTL_LINKED_TRANSFORMATIONS_ENABLED()) return 1;
+    s32 activeChara = BtlMember_GetActive(chr)->chara;
+    s32 returnSlot = BtlAct_GetReturnTransformSlot(chr);
+
+    if (activeChara == 0x06) {
+        return index == returnSlot || BtlParam_GetSlotId(chr, index) == 0x03;
+    }
+    if (activeChara == 0x0A && chr->form.unk30 == BTL_FORM_ORIGIN_GOKU_END_SSJ3) {
+        return index == returnSlot;
+    }
+    if (activeChara == 0x24) {
+        if (!BTL_VEGETA_SSJ4_REMASTER_ENABLED()) return 1;
+        return index == returnSlot || index == BtlAct_GetVegetaSsj4Slot(chr);
+    }
+    if (activeChara == 0x26 && chr->form.unk30 == BTL_FORM_ORIGIN_VEGETA_SSJ2) {
+        return index == returnSlot;
+    }
+    if (activeChara == 0x15 && chr->form.unk30 == BTL_FORM_ORIGIN_GOHAN_ULTIMATE) {
+        return index == returnSlot;
+    }
+    if (activeChara == 0x11) {
+        return BtlParam_GetSlotId(chr, index) != 0xFF || index == BtlAct_GetGohanUltimateSlot(chr);
+    }
+    if (activeChara == 0x5B) {
+        return index == 0 || index == BtlAct_GetFreezerFinalSlot(chr);
+    }
+    return 1;
+}
+
+/*
  * Can the fighter take transformation `index` (0..3)? Refused with ability 0x5E, flag 0xAF, the member's unk70
  * state, no target, a target the side may not use, kind 3 on a stage without flag 0x10, or (needBlast) not enough
  * blast gauge; needAllowed also requires form.allowed.
  */
+/* In Remaster, each paid step in a native transformation ladder costs 3 Ki subdivisions.
+ * Synthetic special transformations keep their separately defined 5-subdivision price. */
+static s32 BtlAct_GetTransformKiCost(s32 blastCost) {
+    if (blastCost <= 0) return 0;
+    return blastCost <= 100000 ? 60000 : 100000;
+}
+
+static s32 BtlAct_HasTransformResource(BtlActJChr *chr, s32 blastCost) {
+    if (BTL_VEGETA_SSJ4_REMASTER_ENABLED()) {
+        return BtlMember_HasKi(chr, BtlAct_GetTransformKiCost(blastCost));
+    }
+    return BtlMember_HasBlast(chr, blastCost);
+}
+
 s32 BtlAct_CanTransform(BtlActJChr *chr, u32 index, s32 needBlast, s32 needAllowed) {
     s32 chara;
     s32 cost;
     s32 kind;
 
     if (index >= 4) {
+        return 0;
+    }
+    if (!BtlAct_IsSpecialTransformSlot(chr, (s32)index)) {
         return 0;
     }
     if (needAllowed && chr->form.allowed == 0) {
@@ -216,8 +364,35 @@ s32 BtlAct_CanTransform(BtlActJChr *chr, u32 index, s32 needBlast, s32 needAllow
     if (BtlChar_TestMemberUnk70(chr)) {
         return 0;
     }
+    if (BtlAct_GetReturnTransformSlot(chr) == (s32)index) {
+        return !needBlast || BtlMember_HasBlast(chr, 0);
+    }
+    if (BtlMember_GetActive(chr)->chara == 0x11 &&
+        BtlAct_GetGohanUltimateSlot(chr) == (s32)index &&
+        BtlParam_GetSlotId(chr, index) == 0xFF) {
+        if (!BattleSide_IsCharaUsable(chr->player, 0x15)) return 0;
+        return !needBlast || BtlAct_HasTransformResource(chr, 300000);
+    }
+    if (BtlMember_GetActive(chr)->chara == 0x5B &&
+        BtlAct_GetFreezerFinalSlot(chr) == (s32)index &&
+        BtlParam_GetSlotId(chr, index) == 0xFF) {
+        if (!BattleSide_IsCharaUsable(chr->player, 0x5E)) return 0;
+        return !needBlast || BtlAct_HasTransformResource(chr, 300000);
+    }
+    if (BtlMember_GetActive(chr)->chara == 0x24 &&
+        BtlAct_GetVegetaSsj4Slot(chr) == (s32)index) {
+        if (!BattleSide_IsCharaUsable(chr->player, 0x26)) return 0;
+        return !needBlast || BtlAct_HasTransformResource(chr, 100000);
+    }
     chara = BtlParam_GetSlotId(chr, index);
     cost = BtlParam_GetSlotCost(chr, index);
+    if (BtlMember_GetActive(chr)->chara == 0x06 && chara == 0x03) {
+        cost = 100000;
+    }
+    /* Multi-form characters use a flat 3 Ki price for each paid native ladder option. */
+    if (BTL_VEGETA_SSJ4_REMASTER_ENABLED() && BtlParam_CountSlots(chr) > 1 && cost > 0) {
+        cost = 100000;
+    }
     kind = BtlParam_GetSlotA4(chr, index);
     if (chara == 0xFF) {
         return 0;
@@ -228,7 +403,7 @@ s32 BtlAct_CanTransform(BtlActJChr *chr, u32 index, s32 needBlast, s32 needAllow
     if (kind == 3 && !BtlStage_HasMoon()) {
         return 0;
     }
-    if (needBlast && !BtlMember_HasBlast(chr, cost)) {
+    if (needBlast && !BtlAct_HasTransformResource(chr, cost)) {
         return 0;
     }
     return 1;
@@ -238,9 +413,46 @@ s32 BtlAct_CanTransform(BtlActJChr *chr, u32 index, s32 needBlast, s32 needAllow
  * Transformation inputs: 99 (R3 tapped, no direction) = the character's default index, 100..103 (R3 tapped with
  * left / up / right / down) = index 0..3. A character with a single transformation always uses its default.
  */
+#ifdef PORT
+extern s32 Port_TransformSelectorTakeSelection(s32 pad);
+extern s32 Port_FusionSelectorTakeSelection(s32 pad);
+extern s32 Port_TransformSelectorOpen(s32 pad);
+#endif
+
 s32 BtlAct_CheckTransformInput(BtlActJChr *chr) {
     s32 index = -1;
     s32 def = BtlParam_GetUnkAC(chr);
+
+#ifdef PORT
+    /*
+     * Gameplay modern replaces the original R3 + direction transform shortcut with
+     * the explicit selector. The selected slot still goes through the game's
+     * original validation and queue builder below.
+     */
+    if (Port_GameplayModern()) {
+        index = Port_TransformSelectorTakeSelection(chr->pad);
+        if (index < 0) {
+            return 0;
+        }
+        /*
+         * The native decision path only accepts a new action while the fighter
+         * is free. The modern selector bypasses that path, so mirror its gate:
+         * reject hit/stun lockout and action 4, whose handler sets holdAction
+         * every frame (used by taunt/custom held animations). The selection has
+         * already been consumed above, so it cannot fire later when the lockout ends.
+         */
+        if (!BtlChar_IsFree(chr) || BtlAct_GetCurrent(chr) == 4) {
+            return 0;
+        }
+        if (BtlParam_CountSlots(chr) == 1 && def >= 0 && BtlParam_GetSlotId(chr, index) != 0xFF) {
+            index = def;
+        }
+        if (BtlAct_CanTransform(chr, (u32)index, 1, !BtlChar_TestFlag(chr, 0x10F))) {
+            return BtlAct_QueueTransform(chr, index);
+        }
+        return 0;
+    }
+#endif
 
     if (BtlInput_TestAction(chr, 0x63, 1)) {
         index = def;
@@ -260,7 +472,7 @@ s32 BtlAct_CheckTransformInput(BtlActJChr *chr) {
     if (index < 0) {
         return 0;
     }
-    if (BtlParam_CountSlots(chr) == 1 && def >= 0) {
+    if (BtlParam_CountSlots(chr) == 1 && def >= 0 && BtlParam_GetSlotId(chr, index) != 0xFF) {
         index = def;
     }
     if (BtlAct_CanTransform(chr, index, 1, !BtlChar_TestFlag(chr, 0x10F))) {
@@ -269,18 +481,103 @@ s32 BtlAct_CheckTransformInput(BtlActJChr *chr) {
     return 0;
 }
 
+/* Return the exact resource amount that QueueTransform will charge, in Ki gauge units. */
+s32 BtlAct_GetTransformCost(BtlActJChr *chr, s32 index) {
+    s32 sourceChara = BtlMember_GetActive(chr)->chara;
+    s32 returnSlot = BtlAct_GetReturnTransformSlot(chr);
+    s32 returnToSpecialBase = returnSlot == index &&
+        (sourceChara == 0x06 ||
+         (sourceChara == 0x0A && chr->form.unk30 == BTL_FORM_ORIGIN_GOKU_END_SSJ3) ||
+         sourceChara == 0x24 ||
+         (sourceChara == 0x26 && chr->form.unk30 == BTL_FORM_ORIGIN_VEGETA_SSJ2) ||
+         (sourceChara == 0x15 && chr->form.unk30 == BTL_FORM_ORIGIN_GOHAN_ULTIMATE));
+    s32 vegetaForwardSlot = sourceChara == 0x24 ? BtlAct_GetVegetaSsj4Slot(chr) : -1;
+    s32 gohanUltimateSlot = sourceChara == 0x11 ? BtlAct_GetGohanUltimateSlot(chr) : -1;
+    s32 syntheticGohanUltimate = sourceChara == 0x11 && index == gohanUltimateSlot &&
+                                 BtlParam_GetSlotId(chr, index) == 0xFF;
+    s32 freezerFinalSlot = sourceChara == 0x5B ? BtlAct_GetFreezerFinalSlot(chr) : -1;
+    s32 syntheticFreezerFinal = sourceChara == 0x5B && index == freezerFinalSlot &&
+                                BtlParam_GetSlotId(chr, index) == 0xFF;
+    s32 syntheticVegetaForward = sourceChara == 0x24 && index == vegetaForwardSlot &&
+                                 BtlParam_GetSlotId(chr, index) == 0xFF;
+    s32 redirectSsj3ToSsj4 = BTL_LINKED_TRANSFORMATIONS_ENABLED() &&
+        sourceChara == 0x06 && BtlParam_GetSlotId(chr, index) == 0x03 && !returnToSpecialBase;
+    s32 redirectVegetaSsj2ToSsj4 = sourceChara == 0x24 && index == vegetaForwardSlot && !returnToSpecialBase;
+    s32 cost = returnToSpecialBase ? 0 :
+        (redirectVegetaSsj2ToSsj4 ? 100000 :
+         ((syntheticFreezerFinal || syntheticGohanUltimate) ? 300000 :
+          (redirectSsj3ToSsj4 ? 100000 : BtlParam_GetSlotCost(chr, index))));
+    if (BTL_VEGETA_SSJ4_REMASTER_ENABLED()) {
+        if (!returnToSpecialBase && !syntheticFreezerFinal && !syntheticGohanUltimate &&
+            !syntheticVegetaForward && BtlParam_CountSlots(chr) > 1 && cost > 0) {
+            cost = 100000;
+        }
+        cost = BtlAct_GetTransformKiCost(cost);
+    }
+    return cost;
+}
+
 /* Fills the form-change request for transformation `index` and queues its action (0xEC..0xF0 by sequence). */
 s32 BtlAct_QueueTransform(BtlActJChr *chr, s32 index) {
-    s32 chara = BtlParam_GetSlotId(chr, index);
-    s32 cost = BtlParam_GetSlotCost(chr, index);
-    s32 seq = BtlParam_GetSlotA0(chr, index);
-    s32 kind = BtlParam_GetSlotA4(chr, index);
-    s32 unk24 = BtlParam_GetSlotA8(chr, index);
+    s32 sourceChara = BtlMember_GetActive(chr)->chara;
+    s32 returnSlot = BtlAct_GetReturnTransformSlot(chr);
+    s32 returnToGokuEndBase = returnSlot == index &&
+        (sourceChara == 0x06 || (sourceChara == 0x0A && chr->form.unk30 == BTL_FORM_ORIGIN_GOKU_END_SSJ3));
+    s32 returnToVegetaBase = returnSlot == index &&
+        (sourceChara == 0x24 || (sourceChara == 0x26 && chr->form.unk30 == BTL_FORM_ORIGIN_VEGETA_SSJ2));
+    s32 returnToGohanBase = returnSlot == index && sourceChara == 0x15 &&
+        chr->form.unk30 == BTL_FORM_ORIGIN_GOHAN_ULTIMATE;
+    s32 returnToSpecialBase = returnToGokuEndBase || returnToVegetaBase || returnToGohanBase;
+    s32 vegetaForwardSlot = sourceChara == 0x24 ? BtlAct_GetVegetaSsj4Slot(chr) : -1;
+    s32 gohanUltimateSlot = sourceChara == 0x11 ? BtlAct_GetGohanUltimateSlot(chr) : -1;
+    s32 syntheticGohanUltimate = sourceChara == 0x11 && index == gohanUltimateSlot &&
+                                 BtlParam_GetSlotId(chr, index) == 0xFF;
+    s32 freezerFinalSlot = sourceChara == 0x5B ? BtlAct_GetFreezerFinalSlot(chr) : -1;
+    s32 syntheticFreezerFinal = sourceChara == 0x5B && index == freezerFinalSlot &&
+                                BtlParam_GetSlotId(chr, index) == 0xFF;
+    s32 syntheticVegetaForward = sourceChara == 0x24 && index == vegetaForwardSlot &&
+                                 BtlParam_GetSlotId(chr, index) == 0xFF;
+    s32 baseChara = returnToGohanBase ? 0x11 : (returnToVegetaBase ? 0x22 : 0x03);
+    s32 chara = returnToSpecialBase ? baseChara :
+                (syntheticGohanUltimate ? 0x15 :
+                 (syntheticFreezerFinal ? 0x5E : (syntheticVegetaForward ? 0x22 : BtlParam_GetSlotId(chr, index))));
+    s32 redirectSsj3ToSsj4 = (BTL_LINKED_TRANSFORMATIONS_ENABLED() && sourceChara == 0x06 && chara == 0x03 && !returnToSpecialBase);
+    s32 redirectVegetaSsj2ToSsj4 = (sourceChara == 0x24 && index == vegetaForwardSlot && !returnToSpecialBase);
+    s32 redirectToSsj4 = redirectSsj3ToSsj4 || redirectVegetaSsj2ToSsj4;
+    s32 cost = BtlAct_GetTransformCost(chr, index);
+    /* Reverse-form native slots use the standard forward transform sequence when redirected to SSJ4. */
+    s32 seq = (redirectToSsj4 || returnToSpecialBase || syntheticVegetaForward || syntheticFreezerFinal || syntheticGohanUltimate) ? 0 : BtlParam_GetSlotA0(chr, index);
+    s32 kind = syntheticGohanUltimate ? 1 :
+                (syntheticFreezerFinal ? BtlParam_GetSlotA4(chr, 0) :
+                 ((returnToSpecialBase || syntheticVegetaForward) ? 0 : BtlParam_GetSlotA4(chr, index)));
+    s32 unk24 = (returnToSpecialBase || syntheticVegetaForward || syntheticFreezerFinal || syntheticGohanUltimate) ? 0 : BtlParam_GetSlotA8(chr, index);
     s32 action;
+
+    /* Runtime-only redirects: Goku (End) SSJ3 -> Goku SSJ4, Vegeta (second form) SSJ2 -> Vegeta SSJ4. */
+    if (redirectSsj3ToSsj4) {
+        chara = 0x0A;
+    } else if (redirectVegetaSsj2ToSsj4) {
+        chara = 0x26;
+    }
 
     chr->form.index = index;
     chr->form.chara = chara;
-    chr->form.costume = BtlMember_GetActive(chr)->costume;
+    chr->form.costume = (redirectToSsj4 || returnToSpecialBase || syntheticFreezerFinal || syntheticGohanUltimate) ? 0 : BtlMember_GetActive(chr)->costume;
+    if (redirectSsj3ToSsj4) {
+        chr->form.unk30 = BTL_FORM_ORIGIN_GOKU_END_SSJ3;
+    } else if (redirectVegetaSsj2ToSsj4) {
+        chr->form.unk30 = BTL_FORM_ORIGIN_VEGETA_SSJ2;
+    } else if (syntheticGohanUltimate) {
+        chr->form.unk30 = BTL_FORM_ORIGIN_GOHAN_ULTIMATE;
+    } else if (syntheticFreezerFinal) {
+        chr->form.unk30 = BTL_FORM_ORIGIN_FREEZER_FINAL;
+    } else if (chr->form.unk30 == BTL_FORM_ORIGIN_GOKU_END_SSJ3 ||
+               chr->form.unk30 == BTL_FORM_ORIGIN_VEGETA_SSJ2 ||
+               chr->form.unk30 == BTL_FORM_ORIGIN_GOHAN_ULTIMATE ||
+               chr->form.unk30 == BTL_FORM_ORIGIN_FREEZER_FINAL) {
+        /* Do not let an origin tag leak into a different transformation route. */
+        chr->form.unk30 = 0;
+    }
     chr->form.cost = cost;
     chr->form.partner = -1;
     chr->form.kind = kind;
@@ -293,7 +590,7 @@ s32 BtlAct_QueueTransform(BtlActJChr *chr, s32 index) {
     if (BtlMember_GetActive(chr)->chara == 0x6A) {
         chr->form.unk28 = 2;
     }
-    if (BtlParam_TestUnkADBit(chr, index)) {
+    if (!returnToSpecialBase && !syntheticVegetaForward && !syntheticFreezerFinal && !syntheticGohanUltimate && BtlParam_TestUnkADBit(chr, index)) {
         chr->form.variant = 0;
     }
     switch (seq) {
@@ -382,6 +679,15 @@ s32 BtlAct_CheckFusionInput(BtlActJChr *chr) {
     s32 partner;
     s32 index = -1;
 
+#ifdef PORT
+    if (Port_GameplayModern()) {
+        index = Port_FusionSelectorTakeSelection(chr->pad);
+        if (index < 0) return 0;
+        if (BtlAct_CanFuse(chr, index, 1, !BtlChar_TestFlag(chr, 0x10F), &partner))
+            return BtlAct_QueueFusion(chr, index, partner);
+        return 0;
+    }
+#endif
     if (BtlInput_TestAction(chr, 0x68, 1)) {
         index = 0;
     }
@@ -436,6 +742,9 @@ s32 BtlAct_QueueFusion(BtlActJChr *chr, s32 index, s32 partner) {
     chr->form.animChara = chara;
     chr->form.unk1C = chara;
     chr->form.voiceChara = chara;
+    if (chr->form.unk30 == BTL_FORM_ORIGIN_GOKU_END_SSJ3) {
+        chr->form.unk30 = 0;
+    }
     switch (seq) {
         case 1:
             action = 0xF1;
@@ -470,9 +779,20 @@ s32 BtlAct_CanSwitch(BtlActJChr *chr, s32 needGauge, s32 needAllowed) {
 
 /* Member switch input: 107 (L3 + R3 pressed). */
 s32 BtlAct_CheckSwitchInput(BtlActJChr *chr) {
-    /* The modern radial selector supplies its own one-frame request bit. */
-    if (!BtlInput_TestAction(chr, 0x6B, 1) && !BtlInput_IsPressed(chr, BTLB_TEAM_SWITCH)) {
-        return 0;
+#ifdef PORT
+    if (Port_GameplayModern()) {
+        /* The transform/fusion selector and teammate selector are mutually exclusive. */
+        if (Port_TransformSelectorOpen(chr->pad)) return 0;
+        /* Sparking Zero uses L1+R1; the original L3+R3 shortcut is disabled. */
+        if (!BtlInput_IsPressed(chr, BTLB_TEAM_SWITCH)) {
+            return 0;
+        }
+    } else
+#endif
+    {
+        if (!BtlInput_TestAction(chr, 0x6B, 1) && !BtlInput_IsPressed(chr, BTLB_TEAM_SWITCH)) {
+            return 0;
+        }
     }
     if (!BtlAct_CanSwitch(chr, 1, !BtlChar_TestFlag(chr, 0x10F))) {
         return 0;
@@ -482,6 +802,7 @@ s32 BtlAct_CheckSwitchInput(BtlActJChr *chr) {
 
 /* Picks the member to switch to and queues the switch action 0xF3. */
 s32 BtlAct_QueueSwitch(BtlActJChr *chr) {
+    /* Keep the Goku (End) SSJ3 -> SSJ4 origin marker across team-member switches. */
     BtlAct_PrepareSwitch(chr);
     BtlAct_SetQueue(chr, 0, 0xF3);
     return 1;

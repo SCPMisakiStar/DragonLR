@@ -5,6 +5,13 @@
 #include "bt3_gameplay_rules.h"
 #endif
 
+#ifdef PORT
+extern s32 Port_GameplayModern(void);
+#endif
+extern void BtlMember_SubBlast(BtlActHChr *chr, s32 amount);
+
+static void BtlAct_TransformSpendCost(BtlActHChr *chr, s32 amount);
+
 /*
  * Fighter action handlers, second file: 0x1FC598..0x203168 (see btl_act_h.c for the overview and for how a
  * character change runs). Two parts: to 0x1FFAC0, and from there the member switch tail, the skills and the
@@ -689,7 +696,7 @@ s32 BtlAct_TransformA(BtlActHChr *chr, s32 phase) {
             BtlActChange_PushBack(chr);
             if (BtlChange_IsLoadedFor(chr->player)) {
                 BtlAnim_Request(chr, 0x179, 0.0f);
-                BtlMember_SubBlast(chr, chr->form.cost);
+                BtlAct_TransformSpendCost(chr, chr->form.cost);
                 BtlChange_SetReady(chr->player);
             }
             break;
@@ -773,7 +780,7 @@ s32 BtlAct_TransformB(BtlActHChr *chr, s32 phase) {
             BtlAnim_AdvanceLoop(chr, 0);
             if (BtlChange_IsLoadedFor(chr->player)) {
                 BtlAnim_Request(chr, 0x191, 0.0f);
-                BtlMember_SubBlast(chr, chr->form.cost);
+                BtlAct_TransformSpendCost(chr, chr->form.cost);
                 BtlChange_SetReady(chr->player);
             }
             break;
@@ -838,7 +845,7 @@ s32 BtlAct_TransformC(BtlActHChr *chr, s32 phase) {
             if (BtlAnim_Advance(chr, 0)) {
                 if (BtlChange_IsLoadedFor(chr->player)) {
                     BtlAnim_Request(chr, 0x179, 0.0f);
-                    BtlMember_SubBlast(chr, chr->form.cost);
+                    BtlAct_TransformSpendCost(chr, chr->form.cost);
                     BtlChange_SetReady(chr->player);
                 }
             }
@@ -949,7 +956,7 @@ s32 BtlAct_TransformD(BtlActHChr *chr, s32 phase) {
             }
             if (BtlAnim_Advance(chr, 0) && BtlChange_IsLoadedFor(chr->player)) {
                 BtlAnim_Request(chr, 0x179, 0.0f);
-                BtlMember_SubBlast(chr, chr->form.cost);
+                BtlAct_TransformSpendCost(chr, chr->form.cost);
                 BtlChange_SetReady(chr->player);
             }
             BtlPartner_StepAnim(chr);
@@ -1050,7 +1057,7 @@ s32 BtlAct_TransformE(BtlActHChr *chr, s32 phase) {
             waiting = 1;
             if (BtlChange_IsLoadedFor(chr->player)) {
                 BtlAnim_Request(chr, 0x179, 0.0f);
-                BtlMember_SubBlast(chr, chr->form.cost);
+                BtlAct_TransformSpendCost(chr, chr->form.cost);
                 BtlChange_SetReady(chr->player);
             }
             break;
@@ -1429,6 +1436,17 @@ extern void BtlMember_AddHealth(BtlActIChr *chr, s32 amount);
 #define BtlMember_Damage ((void (*)(BtlActIChr *chr, s32 damage, s32 flags))BtlMember_Damage)
 extern s32 BtlMember_AddKi(BtlActIChr *chr, s32 amount);
 extern s32 BtlMember_SpendKi(BtlActIChr *chr, s32 amount, s32 force);
+
+static void BtlAct_TransformSpendCost(BtlActHChr *chr, s32 amount) {
+    if (amount <= 0) return;
+#ifdef PORT
+    if (Port_GameplayModern()) {
+        BtlMember_SpendKi((BtlActIChr *)chr, amount, 0);
+        return;
+    }
+#endif
+    BtlMember_SubBlast(chr, amount);
+}
 #define BtlMember_SubBlast ((void (*)(BtlActIChr *chr, s32 amount))BtlMember_SubBlast)
 extern void BtlStat_SetBase(BtlActIChr *chr, s32 stat, s32 slot, s32 val, s32 add);
 extern void BtlStat_SetTimed(BtlActIChr *chr, s32 stat, s32 slot, s32 val, s32 add, s32 time);

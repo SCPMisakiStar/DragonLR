@@ -183,6 +183,11 @@ void BtlLoad_BeginStageSwap(void) {
 /* Brings them back up on the new stage. */
 void BtlLoad_EndStageSwap(void) {
     StgModel_InitStage();
+#ifdef PORT
+    /* Activate the new stage's embedded texture scope only after its model has replaced the previous stage. */
+    extern void TexPack_SetStage(int stage_id);
+    TexPack_SetStage(Battle_GetStage());
+#endif
     BtlChars_OnStageLoaded();
     StgNav_Rebind();
     EftStage_Recreate();
@@ -1636,6 +1641,10 @@ void BattleSetup_SetRule(s32 screenMode, s32 mode, s32 bgm, s32 timeLimit, s32 a
 #endif
     rule->stage = stage;
     rule->curStage = stage;
+#ifdef PORT
+    extern void TexPack_SetStage(int stage_id);
+    TexPack_SetStage(stage);
+#endif
 }
 
 /* Sets one side: who controls it, pad, team size, options, lead member and usable characters. */

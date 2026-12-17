@@ -24,6 +24,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include "gs_internal.h"
 
 enum { ADXT_STAT_STOP = 0, ADXT_STAT_PLAYING = 3, ADXT_STAT_PLAYEND = 5 };
@@ -65,6 +66,10 @@ extern int gPortAdxCount;
 extern PortAdxView gPortAdxView[MAX_PLAYERS];
 
 extern int Port_NetActive(void); /* net.c */
+extern int Port_GameplayModern(void);
+extern int Port_Setting(const char *name, int def);
+extern void Port_SettingSave(const char *name, int value);
+extern void Port_SettingsWrite(void);
 static int by_ticks(void) {
     extern int Port_NetSession(void); /* net.c */
     static int on = -1;
@@ -406,6 +411,7 @@ static void SDLCALL feed(void *user, SDL_AudioStream *stream, int additional, in
      voices  the two voice players and the two fighters' effect banks (slots 4 and 5)
      effects the rest: the two effect players, the common banks */
 int gPortMusicPercent = 100, gPortSePercent = 100, gPortVoicePercent = 100, gPortStagePercent = 100;
+static float sPortGameAudioGain = 1.0f;
 /* "Music follows game speed" (Audio tab, setting music_follows_speed, off by default). Off: music and a stage's
    background that loop are played as they are at any game speed: the game never waits for the end of a loop, so
    nothing has to fit, and the songs are heard untouched. What plays once (a jingle, a spoken line) is always
@@ -420,7 +426,7 @@ static float player_gain(Player *p) {
     int ch = (int)(p - sPlayers); /* (the game makes its six players in the order of include/sys/adx.h) */
     int percent = ch == 0 ? gPortMusicPercent : ch == 1 ? gPortStagePercent : ch == 4 || ch == 5 ? gPortVoicePercent : gPortSePercent;
 
-    return p->vol <= -960 ? 0.0f : (float)pow(10.0, (double)p->vol / 200.0) * (float)percent / 100.0f * PortA11y_StreamGain(p);
+    return p->vol <= -960 ? 0.0f : (float)pow(10.0, (double)p->vol / 200.0) * (float)percent / 100.0f * PortA11y_StreamGain(p) * sPortGameAudioGain;
 }
 
 static void apply_volume(Player *p) {
@@ -758,6 +764,101 @@ void Port_AudioRefresh(void) {
     int i;
     for (i = 0; i < MAX_PLAYERS; i++) {
         apply_volume(&sPlayers[i]);
+    }
+}
+
+
+/* A temporary master gain for the GAME's audio only. The creepy clip is a separate
+   miniaudio stream, so it remains audible while the game is muted. */
+extern void PortSe_SetGameGain(float gain);
+void Port_AudioSetGameGain(float gain) {
+    int i;
+    if (gain < 0.0f) gain = 0.0f;
+    if (gain > 1.0f) gain = 1.0f;
+    sPortGameAudioGain = gain;
+    for (i = 0; i < MAX_PLAYERS; i++) apply_volume(&sPlayers[i]);
+    PortSe_SetGameGain(gain);
+}
+
+/* Remaster-only late-night sound. Checked once per 10-minute local-time block; 0.8% per check,
+   at most once per local calendar day. State: 0 idle, 1 one-second silence,
+   2 clip playing, 3 gradual restoration. */
+enum { EGG_IDLE, EGG_SILENCE, EGG_PLAYING, EGG_RESTORE };
+static int sEggState, sEggCheckedDate = -1, sEggCheckedMinute = -1;
+static uint64_t sEggDeadlineNs, sEggFadeStartNs;
+static void *sEggAudio;
+static uint32_t sEggRandomState;
+
+static uint32_t egg_random(void) {
+    if (sEggRandomState == 0) {
+        sEggRandomState = (uint32_t)time(NULL) ^ (uint32_t)SDL_GetPerformanceCounter() ^ 0xA53C9E17u;
+        if (sEggRandomState == 0) sEggRandomState = 1;
+    }
+    sEggRandomState ^= sEggRandomState << 13;
+    sEggRandomState ^= sEggRandomState >> 17;
+    sEggRandomState ^= sEggRandomState << 5;
+    return sEggRandomState;
+}
+
+static int egg_local_time(struct tm *out) {
+    time_t wall = time(NULL);
+#if defined(_WIN32)
+    return localtime_s(out, &wall) == 0;
+#else
+    return localtime_r(&wall, out) != NULL;
+#endif
+}
+
+void Port_CreepyEgg_Update(void) {
+    uint64_t now = SDL_GetTicksNS();
+
+    if (sEggState == EGG_SILENCE && now >= sEggDeadlineNs) {
+        sEggAudio = PortMa_Start("sys_01.mp3", 0);
+        if (sEggAudio != NULL) {
+            sEggState = EGG_PLAYING;
+        } else {
+            sEggState = EGG_RESTORE;
+            sEggFadeStartNs = now;
+        }
+    }
+    if (sEggState == EGG_PLAYING && PortMa_AtEnd(sEggAudio)) {
+        PortMa_Stop(sEggAudio);
+        sEggAudio = NULL;
+        sEggState = EGG_RESTORE;
+        sEggFadeStartNs = now;
+    }
+    if (sEggState == EGG_RESTORE) {
+        float gain = (float)(now - sEggFadeStartNs) / 3000000000.0f;
+        if (gain >= 1.0f) {
+            Port_AudioSetGameGain(1.0f);
+            sEggState = EGG_IDLE;
+        } else {
+            Port_AudioSetGameGain(gain);
+        }
+        return;
+    }
+    if (sEggState != EGG_IDLE || !Port_GameplayModern()) return;
+
+    {
+        struct tm local;
+        int date, minute;
+        if (!egg_local_time(&local) || local.tm_hour < 0 || local.tm_hour >= 3) return;
+        date = (local.tm_year + 1900) * 10000 + (local.tm_mon + 1) * 100 + local.tm_mday;
+        minute = (local.tm_hour * 60 + local.tm_min) / 10;
+        if (date != sEggCheckedDate) {
+            sEggCheckedDate = date;
+            sEggCheckedMinute = -1;
+        }
+        if (minute == sEggCheckedMinute) return;
+        sEggCheckedMinute = minute;
+        if (Port_Setting("creepy_egg_date", 0) == date) return;
+        if (egg_random() % 1000u >= 8u) return;
+
+        Port_SettingSave("creepy_egg_date", date);
+        Port_SettingsWrite();
+        Port_AudioSetGameGain(0.0f);
+        sEggDeadlineNs = now + 1000000000ull;
+        sEggState = EGG_SILENCE;
     }
 }
 

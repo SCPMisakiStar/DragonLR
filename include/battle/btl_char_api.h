@@ -63,7 +63,9 @@ typedef struct BtlCharApiChr {
     /* 0x1280 */ f32 injectStickX;
     /* 0x1284 */ f32 injectStickY;
     /* 0x1288 */ u64 unk1288;
-    /* 0x1290 */ u8 unk1290[0x1320 - 0x1290];
+    /* 0x1290 */ u8 unk1290[0x12FC - 0x1290];
+    /* 0x12FC */ s32 formOrigin;   /* BtlActJForm.unk30: tagged Goku (End) SSJ3 -> SSJ4 route */
+    /* 0x1300 */ u8 unk1300[0x1320 - 0x1300];
     /* 0x1320 */ s32 unk1320;       /* > 0: no camera shake from BtlCharApi_ShakeCamsNear (BtlChar_IsFrozen) */
     /* 0x1324 */ u8 unk1324[0x15D0 - 0x1324];
     /* 0x15D0 */ s32 rumbleOn;      /* pad vibration block, written by BtlChar_SetVibration / BtlChar_SetSmallVibration, run by BtlChar_UpdateVibration */

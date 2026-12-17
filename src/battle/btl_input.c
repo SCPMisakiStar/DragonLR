@@ -39,6 +39,8 @@ extern f32 fabsf(f32 x);
 
 /* Declared here and not taken from other modules' headers. */
 extern s32 BtlChar_TestFlag(BtlInputChr *chr, s32 bit);
+extern s32 BattleReplay_IsActive(void);
+extern s32 BtlChars_IsTimeStopped(void);
 
 /*
  * Modern L1 modifier session.
@@ -51,6 +53,180 @@ extern s32 BtlChar_TestFlag(BtlInputChr *chr, s32 bit);
  * using the real lock-on flag and its separate HUD lockout.
  */
 static s32 sModernPanelSession[2];
+
+#ifdef PORT
+/* Sparking Zero transformation selector: independent state for each physical pad. */
+static s32 sTransformSelectorOpen[2];
+static s32 sTransformSelectorBlockR3[2];
+static s32 sTransformSelectorSelection[2] = { -1, -1 };
+static s32 sFusionSelectorSelection[2] = { -1, -1 };
+static s32 sTransformSelectorMode[2];
+static s32 sTransformShoulderWasHeld[2];
+static s32 sTransformR3WasHeld[2];
+static s32 sTransformR3Frames[2];
+static s32 sTransformR3HadDirection[2];
+
+extern s32 BtlAct_CanTransform(void *chr, u32 index, s32 needBlast, s32 needAllowed);
+extern s32 BtlAct_GetReturnTransformSlot(void *chr);
+extern s32 BtlAct_CanFuse(void *chr, s32 index, s32 needBlast, s32 needAllowed, s32 *partner);
+extern s32 BtlParam_CountSlots(void *chr);
+extern s32 BtlParam_GetSlotId(void *chr, s32 index);
+extern s32 BtlParam_GetUnkAC(void *chr);
+extern s32 BtlParam_GetUnkB4(void *chr, s32 index);
+extern s32 BtlParam_GetUnkB1(void *chr, s32 index);
+extern s32 Port_ModernTeamSelectorOpen(s32 pad);
+
+s32 Port_TransformSelectorOpen(s32 pad) {
+    return pad >= 0 && pad < 2 ? sTransformSelectorOpen[pad] : 0;
+}
+
+/* Drop the selector at scene boundaries and when the pause menu takes control.
+ * Treat R3 as already held so a button held across the transition cannot reopen it. */
+void Port_TransformSelectorReset(void) {
+    s32 pad;
+    for (pad = 0; pad < 2; pad++) {
+        sTransformSelectorOpen[pad] = 0;
+        sTransformSelectorBlockR3[pad] = 1;
+        sTransformSelectorSelection[pad] = -1;
+        sFusionSelectorSelection[pad] = -1;
+        sTransformSelectorMode[pad] = 0;
+        sTransformShoulderWasHeld[pad] = 0;
+        sTransformR3WasHeld[pad] = 1;
+        sTransformR3Frames[pad] = 13;
+        sTransformR3HadDirection[pad] = 1;
+    }
+}
+
+s32 Port_TransformSelectorTakeSelection(s32 pad) {
+    s32 selected;
+    if (pad < 0 || pad >= 2) {
+        return -1;
+    }
+    selected = sTransformSelectorSelection[pad];
+    sTransformSelectorSelection[pad] = -1;
+    return selected;
+}
+
+static s32 BtlInput_TransformSelectorBlocksR3(BtlInputChr *chr) {
+    s32 pad = chr->pad;
+    return pad >= 0 && pad < 2 ? sTransformSelectorBlockR3[pad] : 0;
+}
+s32 Port_TransformSelectorMode(s32 pad) { return pad >= 0 && pad < 2 ? sTransformSelectorMode[pad] : 0; }
+s32 Port_FusionSelectorTakeSelection(s32 pad) {
+    s32 selected;
+    if (pad < 0 || pad >= 2) return -1;
+    selected = sFusionSelectorSelection[pad];
+    sFusionSelectorSelection[pad] = -1;
+    return selected;
+}
+static s32 BtlInput_HasFusion(BtlInputChr *chr) {
+    s32 i, result, sequence;
+    for (i = 0; i < 3; i++) {
+        result = BtlParam_GetUnkB4(chr, i);
+        sequence = BtlParam_GetUnkB1(chr, i);
+        if (result != 0xFF && (sequence == 1 || sequence == 2)) return 1;
+    }
+    return 0;
+}
+static s32 BtlInput_HasSelectorOptions(BtlInputChr *chr) {
+    return BtlParam_CountSlots(chr) > 0 || BtlAct_GetReturnTransformSlot(chr) >= 0 ||
+           BtlInput_HasFusion(chr);
+}
+
+/* R3 toggles one shared selector. L1 or R1 swaps its contents between transformations and fusions. */
+static void BtlInput_HandleModernTransformSelector(BtlInputChr *chr, u32 rawHeld, u32 *buttons, u32 *prevButtons) {
+    s32 pad = chr->pad, r3Held, r3Pressed, r3Released, selected = -1, panelWasOpen;
+    s32 shoulderHeld, shoulderPressed, i;
+    u32 physicalPressed, selectorMask, shoulderMask = 0, faceActionMask = 0;
+    if (pad < 0 || pad >= 2) return;
+    r3Held = (rawHeld & PAD_R3) != 0;
+    shoulderHeld = rawHeld & (PAD_L1 | PAD_R1);
+    if (!Port_GameplayModern() || chr->injectOn || BattleReplay_IsActive() || BtlChars_IsTimeStopped() ||
+        BtlChar_TestFlag(chr, 0x136)) {
+        sTransformSelectorOpen[pad] = 0; sTransformSelectorBlockR3[pad] = 0;
+        sTransformSelectorSelection[pad] = -1; sFusionSelectorSelection[pad] = -1;
+        sTransformSelectorMode[pad] = 0; sTransformR3WasHeld[pad] = r3Held;
+        sTransformShoulderWasHeld[pad] = shoulderHeld; sTransformR3Frames[pad] = 0;
+        sTransformR3HadDirection[pad] = 0; return;
+    }
+    if (!(BtlChar_TestFlag(chr, 2) || BtlChar_TestFlag(chr, 3))) return;
+    /* The teammate selector has priority and owns L1+R1 and its face-button selection. */
+    if (Port_ModernTeamSelectorOpen(pad)) {
+        sTransformSelectorOpen[pad] = 0; sTransformSelectorBlockR3[pad] = 0;
+        sTransformSelectorSelection[pad] = -1; sFusionSelectorSelection[pad] = -1;
+        sTransformR3WasHeld[pad] = r3Held; sTransformShoulderWasHeld[pad] = shoulderHeld;
+        sTransformR3Frames[pad] = r3Held ? 13 : 0;
+        sTransformR3HadDirection[pad] = r3Held;
+        *buttons &= ~(BTLB_R3 | BTLB_L3R3); *prevButtons &= ~(BTLB_R3 | BTLB_L3R3);
+        return;
+    }
+    r3Pressed = r3Held && !sTransformR3WasHeld[pad];
+    r3Released = !r3Held && sTransformR3WasHeld[pad];
+    panelWasOpen = sTransformSelectorOpen[pad];
+    shoulderPressed = (shoulderHeld & ~sTransformShoulderWasHeld[pad]) != 0;
+    if (r3Pressed) { sTransformR3Frames[pad] = 0; sTransformR3HadDirection[pad] = 0; }
+    if (r3Held) {
+        sTransformR3Frames[pad]++;
+        if (*buttons & BTLB_DIR_MASK) sTransformR3HadDirection[pad] = 1;
+    }
+    sTransformR3WasHeld[pad] = r3Held; sTransformShoulderWasHeld[pad] = shoulderHeld;
+    if (r3Released) {
+        if (panelWasOpen) {
+            sTransformSelectorOpen[pad] = 0; sTransformSelectorSelection[pad] = -1;
+            sFusionSelectorSelection[pad] = -1; sTransformSelectorBlockR3[pad] = 1;
+        } else if (!sTransformR3HadDirection[pad] && sTransformR3Frames[pad] <= 12 &&
+                   BtlInput_HasSelectorOptions(chr)) {
+            sTransformSelectorOpen[pad] = 1;
+            sTransformSelectorMode[pad] = (BtlParam_CountSlots(chr) > 0 || BtlAct_GetReturnTransformSlot(chr) >= 0) ? 0 : 1;
+            sTransformSelectorSelection[pad] = -1; sFusionSelectorSelection[pad] = -1;
+            sTransformSelectorBlockR3[pad] = 1;
+        }
+        sTransformR3Frames[pad] = 0; sTransformR3HadDirection[pad] = 0;
+    }
+    selectorMask = BTLB_R3 | BTLB_L3R3;
+    if (sTransformSelectorOpen[pad] || panelWasOpen) {
+        /* Do not switch to an empty tab: only allow the change when the other category exists. */
+        if (shoulderPressed && (sTransformSelectorMode[pad] ?
+            (BtlParam_CountSlots(chr) > 0 || BtlAct_GetReturnTransformSlot(chr) >= 0) : BtlInput_HasFusion(chr))) {
+            sTransformSelectorMode[pad] = !sTransformSelectorMode[pad];
+        }
+        for (i = 0; i < BTL_BUTTON_BITS; i++) {
+            const u32 mappedPadButtons = chr->input.mask[i];
+            if (mappedPadButtons & (PAD_L1 | PAD_R1)) shoulderMask |= 1u << i;
+            /*
+             * The physical face-button bits select a transformation, but the
+             * same physical buttons may also produce remapped gameplay actions
+             * (for example Cross -> DASH and Circle -> GUARD). Consume those
+             * logical actions too while the selector owns the controller.
+             */
+            if (mappedPadButtons & (PAD_CROSS | PAD_CIRCLE)) faceActionMask |= 1u << i;
+        }
+        selectorMask |= shoulderMask | faceActionMask |
+                        BTLB_CIRCLE | BTLB_CROSS | BTLB_TRIANGLE | BTLB_SQUARE;
+        physicalPressed = *buttons & ~*prevButtons;
+        if (physicalPressed & BTLB_TRIANGLE) selected = 0;
+        else if (physicalPressed & BTLB_CIRCLE) selected = 1;
+        else if (physicalPressed & BTLB_CROSS) selected = 2;
+        else if (physicalPressed & BTLB_SQUARE) selected = 3;
+        if (selected >= 0) {
+            if (!sTransformSelectorMode[pad]) {
+                s32 count = BtlParam_CountSlots(chr), index = selected, def = BtlParam_GetUnkAC(chr);
+                if (count == 1 && def >= 0 && BtlParam_GetSlotId(chr, index) != 0xFF) index = def;
+                if (BtlAct_CanTransform(chr, (u32)index, 1, !BtlChar_TestFlag(chr, 0x10F))) {
+                    sTransformSelectorSelection[pad] = index; sTransformSelectorOpen[pad] = 0;
+                }
+            } else if (selected < 3) {
+                s32 partner = -1;
+                if (BtlAct_CanFuse(chr, selected, 1, !BtlChar_TestFlag(chr, 0x10F), &partner)) {
+                    sFusionSelectorSelection[pad] = selected; sTransformSelectorOpen[pad] = 0;
+                }
+            }
+        }
+    }
+    *buttons &= ~selectorMask; *prevButtons &= ~selectorMask;
+    sTransformSelectorBlockR3[pad] = r3Held || sTransformSelectorOpen[pad];
+}
+#endif
 
 /* Update the session from raw sampled buttons, before battle input filters run. */
 static void BtlInput_UpdateModernPanelSession(BtlInputChr *chr, u32 held) {
@@ -544,7 +720,15 @@ static void BtlInput_HandleClassicTeamSelector(BtlInputChr *chr, u32 rawHeld, u3
     s32 i;
 
     if (pad >= 0 && pad < 2) {
-        open = Port_GameplayClassicControls() && member->memberCount >= 2 &&
+        s32 hasReserve = 0;
+        for (i = 0; i < member->memberCount && i < BTL_MEMBER_SLOTS; i++) {
+            BtlMember *candidate = &member->members[i];
+            if (i != member->active && candidate->present) {
+                hasReserve = 1;
+                break;
+            }
+        }
+        open = Port_GameplayClassicControls() && hasReserve &&
                (rawHeld & (PAD_L1 | PAD_R1)) == (PAD_L1 | PAD_R1) &&
                !chr->injectOn && !BattleReplay_IsActive() && !BtlChars_IsTimeStopped() &&
                !BtlChar_TestFlag(chr, 0x136) &&
@@ -592,8 +776,17 @@ static void BtlInput_HandleModernTeamSelector(BtlInputChr *chr, u32 rawHeld, u32
     }
 
     if (pad >= 0 && pad < 2) {
+        s32 hasReserve = 0;
+        for (i = 0; i < member->memberCount && i < BTL_MEMBER_SLOTS; i++) {
+            BtlMember *candidate = &member->members[i];
+            if (i != member->active && candidate->present) {
+                hasReserve = 1;
+                break;
+            }
+        }
         sModernTeamSelectorOpen[pad] =
-            Port_GameplayModernControls() &&
+            Port_GameplayModernControls() && hasReserve &&
+            !Port_TransformSelectorOpen(pad) &&
             (rawHeld & (PAD_L1 | PAD_R1)) == (PAD_L1 | PAD_R1) &&
             !chr->injectOn && !BattleReplay_IsActive() && !BtlChars_IsTimeStopped() &&
             !BtlChar_TestFlag(chr, 0x136) &&
@@ -709,6 +902,7 @@ void BtlInput_BuildRecord(BtlInputChr *chr) {
             }
             BtlInput_HandleClassicTeamSelector(chr, raw->rawHeld, &buttons, &prevButtons);
             BtlInput_HandleModernTeamSelector(chr, raw->rawHeld, &buttons, &prevButtons);
+            BtlInput_HandleModernTransformSelector(chr, raw->rawHeld, &buttons, &prevButtons);
             commands = BtlInput_BuildCommands(chr, buttons, prevButtons);
 #else
             commands = BtlInput_BuildCommands(chr, buttons, prevButtons);
@@ -1118,14 +1312,36 @@ s32 BtlInput_TestAction(BtlInputChr *chr, s32 id, s32 want) {
     s32 result;
     s32 modernPanel = BtlInput_IsModernPanelInput(
         chr, BtlInput_IsHeld(chr, BTLB_LOCKON) ? BTLB_LOCKON : 0);
+#ifdef PORT
+    /* While the Sparking Zero transform/fusion selector is open, face buttons
+       must select a slot only; suppress their ordinary battle actions exactly
+       like the modern skill panel does. */
+    s32 modernTransformSelector = Port_GameplayModern() &&
+                                  Port_TransformSelectorOpen(chr->pad);
+#endif
 
+#ifdef PORT
+    if (Port_GameplayModern() && BtlInput_TransformSelectorBlocksR3(chr)) {
+        switch (id) {
+        /* Keep legacy direct R3 transformations and R3 fusion shortcuts disabled,
+           but allow R3-related movement actions to continue working. */
+        case 99: case 100: case 101: case 102: case 103:
+        case 104: case 105: case 106:
+            return invert;
+        }
+    }
+#endif
     BtlInput_SetFrameBit(chr, id, want);
     /*
      * While the modern skill panel is held, prevent the mapped buttons from
      * also triggering their normal movement / melee / guard actions. The
      * five technique action IDs (108..110, 113..114) remain available.
      */
+#ifdef PORT
+    if (modernPanel || modernTransformSelector) {
+#else
     if (modernPanel) {
+#endif
         switch (id) {
         /* R1 / ASCEND movement and double-tap actions. */
         case 8: case 9: case 10: case 15:

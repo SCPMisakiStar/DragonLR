@@ -354,6 +354,7 @@ void BtlChar_Reset(BtlMgrChr *chr) {
     BtlObjAnim_SamplePose(obj);
     BtlObjPose_CalcMatrices(obj);
     chr->memberCount = BattleSide_GetMemberCount(side);
+    chr->formOrigin = 0;
     chr->unk1300 = BattleSide_GetUnk1FC(side);
     chr->unkCF4 = BattleSide_GetUnk200(side);
     BtlChar_CopyAllBonus(chr);
@@ -361,6 +362,7 @@ void BtlChar_Reset(BtlMgrChr *chr) {
     for (i = 0; i < chr->memberCount; i++) {
         mem = &chr->members[i];
         mem->present = 1;
+        mem->transformOrigin = 0;
         mem->chara = BattleSide_GetMemberChara(side, i);
         mem->costume = BattleSide_GetMemberCostume(side, i);
         mem->cpuLevel = BattleSide_GetMember(side, i)->cpuLevel;
@@ -457,6 +459,7 @@ void BtlChar_OnModelLoaded(BtlMgrChr *chr) {
         /* transformation: keep the health ratio */
         m = BtlMember_GetActive(chr);
         m->chara = chr->newChara;
+        m->transformOrigin = chr->formOrigin;
         g = &m->gauge;
         m->costume = chr->newCostume;
         g->unk20 = chr->new20;
@@ -483,6 +486,7 @@ void BtlChar_OnModelLoaded(BtlMgrChr *chr) {
     case 0xF8:
         /* switch to another team member */
         BtlMember_SetActiveIndex(chr, chr->nextMember);
+        chr->formOrigin = BtlMember_GetActive(chr)->transformOrigin;
         BtlMember_GetSwitchTarget(chr);
         chr->unk99C = 0;
         g = &BtlMember_GetActive(chr)->gauge;

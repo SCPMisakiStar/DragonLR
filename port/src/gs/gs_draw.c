@@ -1645,6 +1645,9 @@ static GsTex texture_get(int ctx) {
     if (sTexPackOn && TexPack_Count() != 0) {
         gen ^= 0x5BD1E995u; /* with the pack and without it are different textures: switching it takes effect at once */
     }
+    if (sTexPackOn) {
+        gen ^= TexPack_StageKey() * 0x9E3779B1u; /* stage-scoped embedded packs cannot reuse another map's cached texture */
+    }
     if (sLast != NULL && sLast->tex0 == t0 && sLast->texa == texa && sLast->gen == gen) {
         if (sLast->pack >= 0 && sLast->last != gGsFrame) {
             pack_arrived(sLast);

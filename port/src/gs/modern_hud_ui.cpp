@@ -40,6 +40,9 @@ extern "C" void Port_SettingsWrite(void);
 extern "C" void Port_ModernHudChanged(void);               // fight_panels.c: the mask is worked out again at the next blank
 extern "C" const char *MenuTranslation_Text(const char *id); // gs/menu_translation.c: a label in the menus' language
 extern "C" const char *MenuTranslation_Locale(void);
+extern "C" int MenuText_FontCount(void);
+extern "C" const char *MenuText_FontName(int choice);
+extern "C" int MenuText_FontFile(int choice, char *out, int size);
 ImFont *Ui_FontBold(void);                                  // ui.cpp: the game's lettering (NULL: the window's own)
 SDL_GPUTexture *Ui_Texture(uint8_t *pix, uint32_t w, uint32_t h); // ui.cpp: a texture of the port's own, on either back end (takes the pixels over)
 bool FightPanels_Art(const char *path, int chara, int costume, SDL_GPUTexture **tex, float *hx, float *hy, float *hs, float *fx,
@@ -51,12 +54,15 @@ void ModsUi_PortraitFace(ImDrawList *dl, SDL_GPUTexture *tex, float fx, float fy
                          const float *win, const float *fade, int band, ImU32 tint);
 void ModsUi_PortraitFaceDiamond(ImDrawList *dl, SDL_GPUTexture *tex, float fx, float fy, float faceX, float faceY, float pw, bool flip,
                                 const float *win, const float *fade, int band, ImU32 tint, const float *diamond);
+void ModsUi_PortraitFaceCircle(ImDrawList *dl, SDL_GPUTexture *tex, float fx, float fy, float faceX, float faceY, float pw, bool flip,
+                               const float *win, const float *fade, int band, ImU32 tint, const float *circle);
 
 using namespace modernhud;
 using namespace hudart;
 
 static const float kBases[] = {16.0f, 24.0f, 32.0f, 48.0f, 64.0f, 96.0f, 128.0f};
 static bool sWarm;
+static ImFont *sModernHudFont;
 
 // Gameplay modern owns the Modern HUD; the remaining settings only customize its appearance: opacity (30..100), timer (1),
 // modern_hud_combo (1), modern_hud_portraits (1).
@@ -73,13 +79,35 @@ static void load(void) {
 }
 
 static ImFont *game_font(void) {
+    if (sModernHudFont != NULL) {
+        return sModernHudFont;
+    }
     ImFont *f = Ui_FontBold();
     ImGuiIO &io = ImGui::GetIO();
     return f != NULL ? f : (io.Fonts->Fonts.Size > 0 ? io.Fonts->Fonts[0] : NULL);
 }
 
-// Called by ui.cpp between two frames, before ImGui::NewFrame (the atlas is not locked there): bakes the sizes.
+// Called by ui.cpp between two frames, before ImGui::NewFrame (the atlas is not locked there): loads Anton
+// independently of the game's menu/panel fonts, then bakes the sizes used by the Modern HUD.
 void ModernHud_FontWarm(void) {
+    // Retry until Anton is actually added to ImGui's atlas. The font catalog can still be
+    // initializing on the first frames; a failed first lookup must not permanently disable it.
+    if (sModernHudFont == NULL) {
+        char path[1400];
+        const int count = MenuText_FontCount();
+        for (int choice = 1; choice < count; choice++) {
+            const char *name = MenuText_FontName(choice);
+            if (name == NULL || strcmp(name, "Anton") != 0 ||
+                !MenuText_FontFile(choice, path, sizeof(path))) {
+                continue;
+            }
+            sModernHudFont = ImGui::GetIO().Fonts->AddFontFromFileTTF(path, 48.0f);
+            if (sModernHudFont != NULL) {
+                fprintf(stderr, "bt3: Modern HUD font: Anton loaded from %s\n", path);
+            }
+            break;
+        }
+    }
     ImFont *f = game_font();
     sWarm = false;
     if (f == NULL) {
@@ -254,16 +282,23 @@ static void labels(Labels *lb) {
 bool ModernHud_Active(void) {
     load();
     const int hudVisibility = Hud_GetModernVisibility();
-    if (!Port_GameplayModern() || hudVisibility == 0) {
+    if (!Port_GameplayModern()) {
         return false;
     }
-    // The native HUD can remain visible through a story victory scene after the fighters stop being readable.
-    // Keep the last valid modern HUD state while the game's gauge visibility flag is still on.
-    if ((hudVisibility & 1) != 0 && sHud.haveLast) {
-        return true;
+    if (hudVisibility == 0) {
+        // Hud_Reset hides every native HUD part; discard the old animation state as well.
+        sHud.wasOn = false;
+        sHud.haveLast = false;
+        return false;
     }
     if (!PortPanels_Read(&sSt)) {
-        return sHud.wasOn;
+        return false;
+    }
+    if (!sSt.battle || sSt.mode == 7) {
+        // Mode 7 is caption-only in the original HUD. Never carry combat UI into that scene.
+        sHud.wasOn = false;
+        sHud.haveLast = false;
+        return false;
     }
     return visible(sHud, sSt, ImGui::GetTime());
 }
@@ -358,15 +393,15 @@ static void team_capsule(ImDrawList *dl, const Spr &sp, float fraction, bool def
         const float filledLength = thickness * 0.82f + (innerLength - thickness * 0.82f) * fraction;
         const ImVec2 start(center.x - cosf(angle) * innerLength * 0.5f, center.y - sinf(angle) * innerLength * 0.5f);
         const ImVec2 filledCenter(start.x + cosf(angle) * (filledLength * 0.5f), start.y + sinf(angle) * (filledLength * 0.5f));
-        team_pill_shape(dl, filledCenter, filledLength, thickness * 0.70f, angle, IM_COL32(255, 255, 255, 255));
+        team_pill_shape(dl, filledCenter, filledLength, thickness * 0.70f, angle, IM_COL32(65, 220, 105, 255));
     }
 }
 
-// A reusable golden edge shimmer. It breathes continuously; it does not depend on a gauge or a trigger.
-static void gold_edge_glow(ImDrawList *dl, const ImVec2 *shape, int count, double now, float u) {
+// A reusable layered edge halo. Both selectors use the same expansion and breathing animation; only the colours differ.
+static void edge_glow(ImDrawList *dl, const ImVec2 *shape, int count, double now, float u,
+                      int r, int g, int b, int outlineR, int outlineG, int outlineB) {
     const float pulse = 0.5f + 0.5f * sinf((float)(now * 5.0265482));
-    // Match the switch emblem's 12 expanding gold layers and its breathing opacity.
-    ImVec2 expanded[4];
+    ImVec2 expanded[64];
     ImVec2 center(0.0f, 0.0f);
     for (int i = 0; i < count; i++) {
         center.x += shape[i].x / (float)count;
@@ -379,15 +414,15 @@ static void gold_edge_glow(ImDrawList *dl, const ImVec2 *shape, int count, doubl
             expanded[i] = ImVec2(center.x + (shape[i].x - center.x) * grow,
                                  center.y + (shape[i].y - center.y) * grow);
         }
-        dl->AddConvexPolyFilled(expanded, count, IM_COL32(255, 205, 60, alpha));
+        dl->AddConvexPolyFilled(expanded, count, IM_COL32(r, g, b, alpha));
     }
-    dl->AddPolyline(shape, count, IM_COL32(255, 215, 105, 190), ImDrawFlags_Closed, 1.25f * u);
+    dl->AddPolyline(shape, count, IM_COL32(outlineR, outlineG, outlineB, 190), ImDrawFlags_Closed, 1.25f * u);
 }
 
 // One character diamond: a dark ground and the portrait (clipped to a diamond that covers the frame's opening; the ring hides
 // what is past it), the life capsule, and over them the frame's texture.
 static void team_slot(ImDrawList *dl, const FpSide &side, int memberIndex, ImVec2 center, float u, bool flip) {
-    const float s = 2.0f * kSelHalf * u / kDiaSilW;
+    const float s = 2.25f * kSelHalf * u / kDiaSilW; // slightly larger transformation portraits (+12.5%)
     const Spr sp = {ImVec2(center.x - kDiaSilX * s, center.y - kDiaSilY * s), s};
     const ImVec2 mc = sp.P(kDiaMaskX, kDiaMaskY);
     const float mh = kDiaMaskHalf * s;
@@ -400,7 +435,7 @@ static void team_slot(ImDrawList *dl, const FpSide &side, int memberIndex, ImVec
     };
     /* The gold shimmer is a background accent: draw it before the fighter portrait and the diamond frame,
        so it never washes their colours yellow. */
-    gold_edge_glow(dl, diamondEdge, 4, ImGui::GetTime(), u);
+    edge_glow(dl, diamondEdge, 4, ImGui::GetTime(), u, 255, 205, 60, 255, 215, 105);
     dl->AddConvexPolyFilled(diamond, 4, IM_COL32(3, 5, 9, 250));
 
     bool defeated = false;
@@ -426,6 +461,124 @@ static void team_slot(ImDrawList *dl, const FpSide &side, int memberIndex, ImVec
     art_image(dl, sTexDiamond, sp.P(0.0f, 0.0f), sp.P(kDiaTex, kDiaTex));
 }
 
+
+// The transformation selector uses the very same halo as the team selector, recoloured blue.
+static void blue_circle_edge_glow(ImDrawList *dl, ImVec2 center, float radius, double now, float u) {
+    ImVec2 shape[64];
+    for (int i = 0; i < 64; i++) {
+        const float a = (float)i * 6.283185307f / 64.0f;
+        shape[i] = ImVec2(center.x + cosf(a) * radius, center.y + sinf(a) * radius);
+    }
+    edge_glow(dl, shape, 64, now, u, 20, 125, 255, 95, 195, 255);
+}
+
+// One Sparking Zero-style transformation slot: independent circular portrait or unavailable marker.
+static void transform_slot(ImDrawList *dl, const FpTransform *form, ImVec2 center, float u, bool flip) {
+    const float s = 2.0f * kSelHalf * u / kDiaSilW;
+    const Spr sp = {ImVec2(center.x - kDiaSilX * s, center.y - kDiaSilY * s), s};
+    const ImVec2 mc = sp.P(kDiaMaskX, kDiaMaskY);
+    const float radius = kDiaMaskHalf * s;
+    const bool available = form != NULL && form->present && form->path[0] != '\0';
+
+    // The breathing blue edge is drawn behind the dark circular token, matching the switch panel's shimmer.
+    if (available) {
+        blue_circle_edge_glow(dl, mc, radius + 1.5f * u, ImGui::GetTime(), u);
+    }
+    dl->AddCircleFilled(mc, radius + 2.0f * u, IM_COL32(3, 7, 17, 245), 64);
+    if (available) {
+        const float pulse = 0.5f + 0.5f * sinf((float)(ImGui::GetTime() * 5.0265482));
+        dl->AddCircle(mc, radius + 1.5f * u, IM_COL32(20, 75, 135, 245), 64, 6.0f * u);
+        dl->AddCircle(mc, radius + 1.0f * u,
+                      IM_COL32(65, 175, 255, (int)(205.0f + 50.0f * pulse)), 64, 3.5f * u);
+        SDL_GPUTexture *tex = NULL;
+        float hx, hy, hs, fx, fy;
+        if (FightPanels_Art(form->path, form->chara, form->costume, &tex, &hx, &hy, &hs, &fx, &fy)) {
+            const ImVec2 face = sp.P(kDiaOpenX, kDiaOpenY);
+            const float win[4] = {mc.x - radius + 2.0f * s, mc.y - radius + 2.0f * s,
+                                  mc.x + radius - 2.0f * s, mc.y + radius - 2.0f * s};
+            const float fade[4] = {mc.x, mc.y, radius * 0.34f, radius * 0.92f};
+            const float mask[3] = {mc.x, mc.y, radius};
+            const ImU32 tint = form->selectable ? IM_COL32(255, 255, 255, 255) : IM_COL32(145, 150, 160, 220);
+            ModsUi_PortraitFaceCircle(dl, tex, fx, fy, face.x, face.y, radius * 2.0f * 0.96f,
+                                      flip, win, fade, 0, tint, mask);
+        }
+        dl->AddCircle(mc, radius, IM_COL32(8, 24, 48, 255), 64, 2.0f * u);
+        dl->AddCircle(mc, radius - 1.0f * u, IM_COL32(92, 178, 255, 235), 64, 1.0f * u);
+
+        // Transformation cost in Ki units (the live gauge uses 20000 units per Ki).
+        // Make the value prominent enough to read without obscuring the portrait.
+        if (form->cost > 0) {
+            char costText[20];
+            if (form->cost % 20000 == 0) {
+                snprintf(costText, sizeof(costText), "%d Ki", form->cost / 20000);
+            } else {
+                snprintf(costText, sizeof(costText), "%.1f Ki", (float)form->cost / 20000.0f);
+            }
+            const float desiredSize = 30.0f * u;
+            ImFont *font = game_font();
+            if (font != NULL && sWarm && desiredSize > 0.0f) {
+                const float base = 32.0f;
+                const float scale = desiredSize / base;
+                const ImVec2 measured = font->CalcTextSizeA(base, FLT_MAX, 0.0f, costText);
+                const float textW = measured.x * scale;
+                const float textH = measured.y * scale;
+                const float plateW = fmaxf(52.0f * u, textW + 18.0f * u);
+                const float plateH = 36.0f * u;
+                const ImVec2 plateMin(mc.x - plateW * 0.5f, mc.y + radius * 0.43f);
+                const ImVec2 plateMax(plateMin.x + plateW, plateMin.y + plateH);
+                dl->AddRectFilled(plateMin, plateMax, IM_COL32(2, 8, 19, 245), 7.0f * u);
+                dl->AddRect(plateMin, plateMax,
+                            form->affordable ? IM_COL32(90, 175, 235, 240) : IM_COL32(210, 75, 75, 245),
+                            7.0f * u, 0, 1.5f * u);
+                const ImVec2 textAt(mc.x - measured.x * scale * 0.5f, plateMin.y + (plateH - textH) * 0.5f);
+                const int v0 = dl->VtxBuffer.Size;
+                dl->AddText(font, base, textAt, form->affordable ? IM_COL32(255, 255, 255, 255)
+                                                                  : IM_COL32(255, 145, 145, 255), costText);
+                for (int i = v0; i < dl->VtxBuffer.Size; i++) {
+                    dl->VtxBuffer[i].pos.x = textAt.x + (dl->VtxBuffer[i].pos.x - textAt.x) * scale;
+                    dl->VtxBuffer[i].pos.y = textAt.y + (dl->VtxBuffer[i].pos.y - textAt.y) * scale;
+                }
+            }
+        }
+    } else {
+        dl->AddCircleFilled(mc, radius * 0.82f, IM_COL32(9, 16, 29, 255), 64);
+        dl->AddCircle(mc, radius * 0.70f, IM_COL32(112, 120, 134, 225), 64, radius * 0.19f);
+        dl->AddLine(ImVec2(mc.x - radius * 0.50f, mc.y - radius * 0.50f),
+                    ImVec2(mc.x + radius * 0.50f, mc.y + radius * 0.50f),
+                    IM_COL32(112, 120, 134, 235), radius * 0.19f);
+        dl->AddCircle(mc, radius, IM_COL32(55, 67, 86, 245), 64, 2.0f * u);
+    }
+}
+
+static void draw_transform_selector(ImDrawList *dl, const FpState &state, float x, float y, float w, float u, bool swap) {
+    for (int viewSide = 0; viewSide < 2; viewSide++) {
+        const int sideIndex = swap ? (viewSide ^ 1) : viewSide;
+        const FpSide &side = state.side[sideIndex];
+        if (!side.found || !side.transformSelectorOpen) {
+            continue;
+        }
+
+        // Sparking Zero's compact four-position cross: portrait tokens sit close around a small button-prompt cluster.
+        const float cx = viewSide == 0 ? x + kSelX * u : x + w - kSelX * u;
+        const float cy = y + kSelY * u;
+        const float spread = kSelSpread * u;
+        const ImVec2 positions[4] = {
+            ImVec2(cx, cy - spread), ImVec2(cx + spread, cy),
+            ImVec2(cx, cy + spread), ImVec2(cx - spread, cy)
+        };
+
+        // Solid-blue centre with the same breathing blue edge glow as the transformation tokens.
+        const ImVec2 centerCircle(cx, cy);
+        const float centerRadius = 36.0f * u;
+        blue_circle_edge_glow(dl, centerCircle, centerRadius + 1.5f * u, ImGui::GetTime(), u);
+        dl->AddCircleFilled(centerCircle, centerRadius, IM_COL32(18, 105, 220, 255), 64);
+
+        for (int slot = 0; slot < 4; slot++) {
+            const FpTransform *form = side.selectorMode ? &side.fusions[slot] : &side.transforms[slot];
+            transform_slot(dl, form, positions[slot], u, viewSide == 1);
+        }
+    }
+}
 static void draw_team_selector(ImDrawList *dl, const FpState &state, float x, float y, float w, float u, bool swap) {
     for (int viewSide = 0; viewSide < 2; viewSide++) {
         const int sideIndex = swap ? (viewSide ^ 1) : viewSide;
@@ -486,12 +639,12 @@ static void draw_switch_emblem(ImDrawList *dl, const FpSide &side, ImVec2 center
 
     if (full) {
         // The glow: the frame's outline grown in steps, each a little gold; a slow pulse and, when it has just filled, a flash.
-        const float pulse = 0.5f + 0.5f * sinf((float)(now * 5.0265482)); // (a period of 1.25 s; a wider brightness swing)
-        const float flash = 1.0f + 1.2f * clamp01(1.0f - (float)(now - *fullSince) / 0.45f);
-        for (int k = 12; k >= 1; k--) { // (the glow breathes in both brightness and size)
-            const float grow = 1.0f + (0.018f + 0.012f * pulse) * (float)k;
+        const float pulse = 0.5f + 0.5f * sinf((float)(now * 7.5398224)); // (a quicker 0.83 s pulse with a stronger brightness swing)
+        const float flash = 1.0f + 1.5f * clamp01(1.0f - (float)(now - *fullSince) / 0.60f);
+        for (int k = 12; k >= 1; k--) { // (a brighter, broader glow that pulses in both brightness and size)
+            const float grow = 1.0f + (0.025f + 0.020f * pulse) * (float)k;
             emblem_outline(pts, kEmbOuter, sp, grow);
-            dl->AddConvexPolyFilled(pts, kEmbPoints, IM_COL32(255, 205, 60, (int)fminf(255.0f, (15.0f + 14.0f * pulse) * flash)));
+            dl->AddConvexPolyFilled(pts, kEmbPoints, IM_COL32(255, 205, 60, (int)fminf(255.0f, (28.0f + 32.0f * pulse) * flash)));
         }
         // The inside: a dark warm glass, warmer towards the middle, so the gold arrows stand out.
         for (int k = 0; k <= 12; k++) {
@@ -534,15 +687,12 @@ static void draw_switch_emblem(ImDrawList *dl, const FpSide &side, ImVec2 center
 void ModernHud_Draw(void) {
     load();
     const int hudVisibility = Hud_GetModernVisibility();
-    if (!Port_GameplayModern() || hudVisibility == 0 || gUiPresentW <= 0 || gUiPresentH <= 0 || !PortPanels_Read(&sSt)) {
+    if (!Port_GameplayModern() || hudVisibility == 0 || gUiPresentW <= 0 || gUiPresentH <= 0 ||
+        !PortPanels_Read(&sSt) || !sSt.battle || sSt.mode == 7) {
         return;
     }
-    // During story victory, the classic HUD may remain on-screen while the fighter data
-    // temporarily disappears. Reuse the last complete state instead of fading the modern HUD out.
+    // Use only the current fight snapshot. The original HUD does not retain combat elements in mode 7
     const FpState *drawState = &sSt;
-    if ((!sSt.battle || !sSt.gauges) && (hudVisibility & 1) != 0 && sHud.haveLast) {
-        drawState = &sHud.last;
-    }
     art_load();
     ImSink s;
     s.dl = ImGui::GetBackgroundDrawList();
@@ -578,7 +728,10 @@ void ModernHud_Draw(void) {
     } else {
         sFullSince[0] = sFullSince[1] = -1.0;
     }
-    draw_team_selector(s.dl, *drawState, c0.x, c0.y, (float)gUiPresentW, u, Port_HudSwap() != 0);
+    if (drawState->gauges) {
+        draw_team_selector(s.dl, *drawState, c0.x, c0.y, (float)gUiPresentW, u, Port_HudSwap() != 0);
+        draw_transform_selector(s.dl, *drawState, c0.x, c0.y, (float)gUiPresentW, u, Port_HudSwap() != 0);
+    }
     s.dl->PopClipRect();
 }
 

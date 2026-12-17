@@ -1,6 +1,7 @@
 /* The manifest of stages added from outside the disc (see plat_stages.h). Runs before the game's menus: the ids,
    the display names and the file aliases the game and the file layer use all come from here. */
 #include <stdio.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include "plat_stages.h"
@@ -50,6 +51,67 @@ static const char *data_root(void) {
     return r != NULL ? r : "gamedata";
 }
 
+/* BT3HD01: optional texture payloads appended to a custom .unk. The game must see only the original prefix.
+   The table CRC and every payload range are checked before accepting the trailer; unknown/corrupt trailers are
+   treated as ordinary file bytes rather than changing the behaviour of existing maps. */
+#define STAGE_HD_FOOTER_SIZE 48
+#define STAGE_HD_ENTRY_SIZE 40
+#define STAGE_HD_MAX_ENTRIES 256
+
+static uint32_t stage_hd_u32(const unsigned char *p) {
+    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+static uint64_t stage_hd_u64(const unsigned char *p) {
+    return (uint64_t)stage_hd_u32(p) | (uint64_t)stage_hd_u32(p + 4) << 32;
+}
+static uint32_t stage_hd_crc32(const unsigned char *p, size_t n) {
+    uint32_t crc = 0xFFFFFFFFu;
+    size_t i;
+    for (i = 0; i < n; i++) {
+        unsigned k;
+        crc ^= p[i];
+        for (k = 0; k < 8; k++) crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
+    }
+    return ~crc;
+}
+
+long PortStages_GameSize(FILE *fp, long physical_size) {
+    unsigned char footer[STAGE_HD_FOOTER_SIZE];
+    unsigned char table[STAGE_HD_MAX_ENTRIES * STAGE_HD_ENTRY_SIZE];
+    uint64_t base, trailer, table_offset;
+    uint32_t count, table_crc, i;
+    long restore;
+    size_t table_size;
+    if (fp == NULL || physical_size < STAGE_HD_FOOTER_SIZE) return physical_size;
+    restore = ftell(fp);
+    if (fseek(fp, physical_size - STAGE_HD_FOOTER_SIZE, SEEK_SET) != 0 ||
+        fread(footer, 1, sizeof(footer), fp) != sizeof(footer)) goto invalid;
+    if (memcmp(footer, "BT3HD01\0", 8) != 0 || stage_hd_u32(footer + 8) != 1 ||
+        stage_hd_u32(footer + 12) != STAGE_HD_FOOTER_SIZE) goto invalid;
+    base = stage_hd_u64(footer + 16);
+    trailer = stage_hd_u64(footer + 24);
+    table_offset = stage_hd_u64(footer + 32);
+    count = stage_hd_u32(footer + 40);
+    table_crc = stage_hd_u32(footer + 44);
+    if (base == 0 || base > (uint64_t)(physical_size - STAGE_HD_FOOTER_SIZE) ||
+        trailer != (uint64_t)physical_size - base || count == 0 || count > STAGE_HD_MAX_ENTRIES) goto invalid;
+    table_size = (size_t)count * STAGE_HD_ENTRY_SIZE;
+    if (table_offset < base || table_offset > (uint64_t)(physical_size - STAGE_HD_FOOTER_SIZE) ||
+        table_size > (uint64_t)(physical_size - STAGE_HD_FOOTER_SIZE) - table_offset) goto invalid;
+    if (fseek(fp, (long)table_offset, SEEK_SET) != 0 || fread(table, 1, table_size, fp) != table_size ||
+        stage_hd_crc32(table, table_size) != table_crc) goto invalid;
+    for (i = 0; i < count; i++) {
+        const unsigned char *e = table + (size_t)i * STAGE_HD_ENTRY_SIZE;
+        uint64_t offset = stage_hd_u64(e + 24), bytes = stage_hd_u64(e + 32);
+        if (bytes == 0 || offset < base || offset > table_offset || bytes > table_offset - offset) goto invalid;
+    }
+    if (restore >= 0) fseek(fp, restore, SEEK_SET);
+    return (long)base;
+invalid:
+    if (restore >= 0) fseek(fp, restore, SEEK_SET);
+    return physical_size;
+}
+
 static char *trim(char *s) {
     char *e;
     while (*s == ' ' || *s == '\t') {
@@ -84,7 +146,7 @@ static void add_stage(const char *file, const char *name) {
         fp = fopen(path, "rb");
         if (fp != NULL) {
             fseek(fp, 0, SEEK_END);
-            size = ftell(fp);
+            size = PortStages_GameSize(fp, ftell(fp));
             fclose(fp);
         }
         if (size > PORT_STAGE_BUF_MAX) {
@@ -203,6 +265,16 @@ int PortStages_Alias(const char *rel, char *out, unsigned n) {
         }
     }
     return 0;
+}
+
+int PortStages_Path(int stage_id, char *out, unsigned n) {
+    int index = stage_id - PORT_STAGE_FIRST;
+    PortStages_Init();
+    if (index < 0 || index >= gPortExtraStageCount || sDir[0] == '\0' || sFiles[index][0] == '\0') {
+        return 0;
+    }
+    snprintf(out, n, "%s/%s", sDir, sFiles[index]);
+    return 1;
 }
 
 int Port_StageBufSize(void) {

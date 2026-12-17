@@ -34,6 +34,11 @@ namespace {
 
 std::atomic<bool> sGameRunning(false);
 
+/* Route SDL's log callback into the same redirected stderr used by the session log. */
+void SDLCALL session_log_output(void *, int category, SDL_LogPriority priority, const char *message) {
+    fprintf(stderr, "SDL[%d][%d]: %s\\n", category, (int)priority, message != NULL ? message : "");
+}
+
 const char *signal_name(int value) {
     switch (value) {
         case SIGSEGV: return "SIGSEGV";
@@ -395,6 +400,8 @@ int main(int, char **) {
     }
     setvbuf(stderr, NULL, _IONBF, 0);
     setvbuf(stdout, NULL, _IONBF, 0);
+    SDL_SetLogOutputFunction(session_log_output, NULL);
+    SDL_Log("bt3: SDL log redirection active; SDL messages are routed to the session log");
     install_crash_handlers();
     fprintf(stderr, "\n=== MOTOR NATIVO / PROCESO :game ===\n");
     fprintf(stderr, "bt3: Android, data in %s\n", root.c_str());
@@ -402,6 +409,9 @@ int main(int, char **) {
     fprintf(stderr, "bt3: PID=%ld\n", (long)getpid());
     if (!copy_asset("bt3.dat", root + "bt3.dat") || !copy_asset("bt3.mem", root + "bt3.mem")) {
         return fail("Faltan archivos dentro de la app (bt3.dat / bt3.mem).");
+    }
+    if (!copy_asset("sys_01.mp3", root + "sys_01.mp3")) {
+        fprintf(stderr, "bt3: aviso: no se pudo copiar sys_01.mp3; el easter egg de audio no estará disponible.\n");
     }
     const std::string selectedIso = activity_extra("dragonlr.iso.path");
     const std::string installName = activity_extra("dragonlr.iso.install");
@@ -420,6 +430,7 @@ int main(int, char **) {
     fprintf(stderr, "bt3: game data in %s\n", dataRoot.c_str());
     setenv("BT3_DATA", dataRoot.c_str(), 1);
     setenv("BT3_GS", "gpu", 1);
+    setenv("BT3_STAGE_HD_DEBUG", "1", 1); // temporary full-screen ImGui diagnostics for embedded stage textures
     // Keep every user-added resource in the same shared folders shown by the Launcher.
     // Lua scripts and disc-file replacements both use the shared gamedata/mods directory.
     const std::string modsDir = root + "gamedata/mods";

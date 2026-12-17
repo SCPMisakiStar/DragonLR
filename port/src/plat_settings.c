@@ -16,11 +16,11 @@
 #include "plat_settings.h"
 
 #define MAX_SETTINGS 200
-static struct { char name[24]; int value; } sSet[MAX_SETTINGS];
+static struct { char name[64]; int value; } sSet[MAX_SETTINGS];
 /* The few settings that are text (online name, menu language): `name="text"` in the file, after the numbers. A
    release from before these reads past such a line. */
 #define MAX_TEXTS 8
-static struct { char name[24]; char value[64]; } sText[MAX_TEXTS];
+static struct { char name[64]; char value[64]; } sText[MAX_TEXTS];
 static int sTextCount;
 static int sDirty;
 static int sCount;
@@ -33,18 +33,18 @@ static const char *path(void) {
 }
 
 static void load(void) {
-    char line[128], name[24];
+    char line[128], name[64];
     int value;
     FILE *fp = path() != NULL ? fopen(path(), "r") : NULL;
 
     while (fp != NULL && fgets(line, sizeof(line), fp) != NULL && sCount < MAX_SETTINGS) {
         char text[64];
-        if (sscanf(line, " %23[a-z0-9_]=\"%63[^\"\n]", name, text) == 2) {
+        if (sscanf(line, " %63[a-z0-9_]=\"%63[^\"\n]", name, text) == 2) {
             if (sTextCount < MAX_TEXTS) {
                 strcpy(sText[sTextCount].name, name);
                 strcpy(sText[sTextCount++].value, text);
             }
-        } else if (sscanf(line, " %23[a-z0-9_]=%d", name, &value) == 2) {
+        } else if (sscanf(line, " %63[a-z0-9_]=%d", name, &value) == 2) {
             strcpy(sSet[sCount].name, name);
             sSet[sCount++].value = value;
         }
@@ -135,26 +135,31 @@ void Port_SettingTextSave(const char *name, const char *value) {
 
 void Port_SettingsWrite(void) {
     FILE *fp;
-    int i;
+    int i, ok = 1;
 
     pthread_mutex_lock(&sLock);
     fp = sDirty && path() != NULL ? fopen(path(), "w") : NULL;
     if (fp != NULL) {
         for (i = 0; i < sCount; i++) {
-            fprintf(fp, "%s=%d\n", sSet[i].name, sSet[i].value);
+            if (fprintf(fp, "%s=%d\n", sSet[i].name, sSet[i].value) < 0) ok = 0;
         }
         for (i = 0; i < sTextCount; i++) {
-            fprintf(fp, "%s=\"%s\"\n", sText[i].name, sText[i].value);
+            if (fprintf(fp, "%s=\"%s\"\n", sText[i].name, sText[i].value) < 0) ok = 0;
         }
-        fclose(fp);
+        if (fclose(fp) != 0) ok = 0;
+        if (ok) sDirty = 0;
     }
-    sDirty = 0;
     pthread_mutex_unlock(&sLock);
 }
 
 /* Returns nonzero when the launcher has enabled the optional modern gameplay mode. */
 int Port_GameplayModern(void) {
     return Port_Setting("gameplay_modern", 0) != 0;
+}
+
+/* The linked special-form routes stay enabled by default to preserve existing behavior. */
+int Port_GameplayLinkedTransformations(void) {
+    return Port_Setting("gameplay_linked_transformations", 1) != 0;
 }
 
 /* The selected control profile only applies while modern gameplay is enabled. */

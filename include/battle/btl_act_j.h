@@ -106,6 +106,7 @@ s32 BtlAct_QueueComboFinish(BtlActJChr *chr);
 s32 BtlAct_CanTransform(BtlActJChr *chr, u32 index, s32 needBlast, s32 needAllowed);
 s32 BtlAct_CheckTransformInput(BtlActJChr *chr);
 s32 BtlAct_QueueTransform(BtlActJChr *chr, s32 index);
+s32 BtlAct_GetTransformCost(BtlActJChr *chr, s32 index);
 s32 BtlAct_CanFuse(BtlActJChr *chr, s32 index, s32 needBlast, s32 needAllowed, s32 *partner);
 s32 BtlAct_CheckFusionInput(BtlActJChr *chr);
 s32 BtlAct_QueueFusion(BtlActJChr *chr, s32 index, s32 partner);

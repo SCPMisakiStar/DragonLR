@@ -15,6 +15,7 @@
 extern void Port_StateTouch(void *p, unsigned long n); /* gs/state.c */
 
 extern const char *Port_FileRoot(void); /* plat_file.c: BT3_DATA or "gamedata" */
+extern long PortStages_GameSize(FILE *fp, long physical_size); /* plat_stages.c */
 
 enum { SLOTS = 32 };
 static struct { char rel[128]; FILE *fp; long size; unsigned long used; } sSlot[SLOTS];
@@ -84,6 +85,14 @@ static int slot_of(const char *rel) {
     sSlot[old].fp = fp;
     fseek(fp, 0, SEEK_END);
     sSlot[old].size = ftell(fp);
+    /* Only manifest-added stage models may carry BT3HD01. Disc stages and ordinary files keep their
+       physical size and their existing reader path, even if their tail happens to resemble the marker. */
+    if (strncmp(rel, "pzs3us2/", 8) == 0) {
+        int fileIndex = -1;
+        if (sscanf(rel + 8, "%d", &fileIndex) == 1 && fileIndex >= 70000) {
+            sSlot[old].size = PortStages_GameSize(fp, sSlot[old].size);
+        }
+    }
     {
         extern int Port_StageFits(const char *rel, long size); /* plat_stages.c */
         extern int Port_StageBufSize(void);
@@ -116,9 +125,13 @@ size_t Port_FileReadAt(const char *rel, long offset, void *buf, size_t bytes) {
     while (__sync_lock_test_and_set(&sLock, 1)) {
     }
     i = slot_of(rel);
-    if (i >= 0 && fseek(sSlot[i].fp, offset, SEEK_SET) == 0) {
+    if (i >= 0 && offset >= 0 && offset < sSlot[i].size && fseek(sSlot[i].fp, offset, SEEK_SET) == 0) {
+        size_t readable = bytes;
+        if (readable > (size_t)(sSlot[i].size - offset)) {
+            readable = (size_t)(sSlot[i].size - offset);
+        }
         Port_StateTouch(buf, bytes); /* (gs/state.c: file data straight into watched memory) */
-        got = fread(buf, 1, bytes, sSlot[i].fp);
+        got = fread(buf, 1, readable, sSlot[i].fp);
     }
     __sync_lock_release(&sLock);
     return got;

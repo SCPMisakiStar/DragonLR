@@ -66,13 +66,37 @@ extern int Port_FilePath(int ptid, int flid, const char *fname, char *out, int s
    HudPrompt_DrawNames gives BtlMenu_SetScript2; entry n of it is technique slot n, as BtlCtrl_GetTechPromptPad1's
    index), parsed as BtlText_FindEntry does but without its shared state (the menu's script pointer). */
 extern int BtlAct_GetCurrent(void GAME_PTR chr);
+extern int BtlAct_GetTransformCost(void GAME_PTR chr, int index);
+extern int BtlAct_CanTransform(void GAME_PTR chr, unsigned index, int needBlast, int needAllowed);
+extern int BtlAct_CanFuse(void GAME_PTR chr, int index, int needBlast, int needAllowed, int *partner);
+extern int BtlMember_HasBlast(void GAME_PTR chr, int amount);
+extern int BtlParam_GetUnkAC(void GAME_PTR chr);
+extern int BtlParam_GetSlotId(void GAME_PTR chr, int index);
+extern int BtlAct_GetReturnTransformSlot(void GAME_PTR chr);
+extern int BtlAct_GetReturnTransformChara(void GAME_PTR chr);
+extern int BtlAct_GetVegetaSsj4Slot(void GAME_PTR chr);
+extern int BtlAct_GetFreezerFinalSlot(void GAME_PTR chr);
+extern int BtlAct_GetGohanUltimateSlot(void GAME_PTR chr);
+extern int BtlAct_IsSpecialTransformSlot(void GAME_PTR chr, int index);
+extern int BtlParam_GetSlotCost(void GAME_PTR chr, int index);
+extern int BtlParam_GetSlotA0(void GAME_PTR chr, int index);
+extern int BtlParam_GetSlotA4(void GAME_PTR chr, int index);
+extern int BtlParam_CountSlots(void GAME_PTR chr);
+extern int BtlParam_GetUnkB4(void GAME_PTR chr, int index);
+extern int BtlParam_GetCostAE(void GAME_PTR chr, int index);
+extern int BtlParam_GetUnkB1(void GAME_PTR chr, int index);
+extern int BtlParam_GetUnkB7(void GAME_PTR chr, int index);
+extern int Battle_GetMode(void);
 extern int BtlInput_IsHeld(void GAME_PTR chr, unsigned mask);
 extern int BattleSide_IsCpu(int side); /* (a side's control word: 2 the computer; read only) */
 extern int Port_GameplayModern(void); /* plat_settings.c: optional modern gameplay mode */
+extern int Port_GameplayLinkedTransformations(void); /* plat_settings.c: linked SSJ4 routes */
 extern int Port_GameplayModernControls(void);
 extern int Port_GameplayClassicControls(void);
 extern int Port_ClassicTeamSelectorOpen(int pad);
 extern int Port_ModernTeamSelectorOpen(int pad); /* battle input: physical L1 + R2 chord */
+extern int Port_TransformSelectorOpen(int pad); /* battle input: R3 shared transformation/fusion panel */
+extern int Port_TransformSelectorMode(int pad);
 extern int BtlSuper_GetKiCost(void GAME_PTR chr, int slot);
 extern int BtlSkill_GetBlastCost(void GAME_PTR chr, int slot);
 extern void GAME_PTR BtlChar_GetObj(void GAME_PTR chr);
@@ -143,6 +167,9 @@ static int sWritten;
 /* Which portrait each slot's path is for, so the files are looked up only when a member changes. */
 static int sPathKey[2][FP_MEMBERS];
 static char sPath[2][FP_MEMBERS][FP_PATH];
+/* Transformation targets have their own portrait cache: up to four targets per side. */
+static int sTransformPathKey[2][7];
+static char sTransformPath[2][7][FP_PATH];
 
 static int rd(uint8_t GAME_PTR p, int off) {
     return *(int GAME_PTR)(p + off);
@@ -165,6 +192,130 @@ static void portrait_path(int side, int slot, int chara, int costume) {
     }
 }
 
+/* Resolve a transformation target's portrait on the game thread, not the render thread. */
+static void transform_portrait_path(int side, int slot, int chara, int costume, char *out) {
+    int key = (chara << 8 | (costume & 0xFF)) + 1, id;
+
+    if (sTransformPathKey[side][slot] != key) {
+        sTransformPathKey[side][slot] = key;
+        sTransformPath[side][slot][0] = '\0';
+        if (chara >= 0 && chara < CHARA_MAX) {
+            id = FACE_FILE + chara;
+            if (!Port_FilePath(1, id - 1, NULL, sTransformPath[side][slot], FP_PATH)) {
+                sTransformPath[side][slot][0] = '\0';
+            }
+        }
+    }
+    memcpy(out, sTransformPath[side][slot], FP_PATH);
+}
+
+/* Read-only transformation metadata. This runs on the game thread alongside the rest of the HUD snapshot.
+   Gameplay modern is the master switch for every Sparking Zero-style addition: when it is off, the published
+   transform fields remain zero and consumers have nothing to display. */
+static void read_transforms(FpSide *s, uint8_t GAME_PTR chr, int side) {
+    int i;
+    int bypassAllowed;
+    const int costume = s->active >= 0 && s->active < FP_MEMBERS ? s->m[s->active].costume : 0;
+
+    if (!Port_GameplayModern()) {
+        return;
+    }
+    s->transformDefault = BtlParam_GetUnkAC(chr);
+    s->transformCount = 0;
+    s->formAllowed = rd(chr, 0x1300) != 0;
+    s->transformOverride = BtlChar_TestFlag(chr, 0x10F) != 0;
+    bypassAllowed = s->transformOverride;
+
+    for (i = 0; i < 4; i++) {
+        FpTransform *t = &s->transforms[i];
+        int sourceChara = s->active >= 0 && s->active < FP_MEMBERS ? s->m[s->active].chara : -1;
+        int returnSlot = BtlAct_GetReturnTransformSlot(chr);
+        int vegetaForwardSlot = sourceChara == 0x24 ? BtlAct_GetVegetaSsj4Slot(chr) : -1;
+        int freezerFinalSlot = sourceChara == 0x5B ? BtlAct_GetFreezerFinalSlot(chr) : -1;
+        int gohanUltimateSlot = sourceChara == 0x11 ? BtlAct_GetGohanUltimateSlot(chr) : -1;
+        t->chara = BtlParam_GetSlotId(chr, i);
+        if (!BtlAct_IsSpecialTransformSlot(chr, i)) {
+            continue;
+        }
+        if (t->chara == 0xFF) {
+            if (i == returnSlot) {
+                /* Resolve the base portrait from the battle form/origin, not the HUD's member snapshot. */
+                t->chara = BtlAct_GetReturnTransformChara(chr);
+            } else if (sourceChara == 0x24 && i == vegetaForwardSlot) {
+                /* Costume without a native base-form slot: synthesize the SSJ4 destination. */
+                t->chara = 0x26;
+            } else if (sourceChara == 0x5B && i == freezerFinalSlot) {
+                /* Freezer first form's alternate direct route to final form. */
+                t->chara = 0x5E;
+            } else if (sourceChara == 0x11 && i == gohanUltimateSlot) {
+                /* Gohan base's additional route to Ultimate Gohan; native slots remain untouched. */
+                t->chara = 0x15;
+            } else {
+                continue;
+            }
+            t->present = 1;
+            t->costume = 0;
+            transform_portrait_path(side, i, t->chara, t->costume, t->path);
+            t->cost = 0;
+            t->sequence = 0;
+            t->kind = 0;
+            t->usable = BtlAct_CanTransform(chr, (unsigned)i, 0, !bypassAllowed) != 0;
+            t->affordable = 1;
+            t->selectable = BtlAct_CanTransform(chr, (unsigned)i, 1, !bypassAllowed) != 0;
+            s->transformCount++;
+            continue;
+        }
+        t->present = 1;
+        s->transformCount++;
+        t->costume = costume;
+        /* When linked transformations are enabled, show the actual SSJ4 destination
+           for the two native slots redirected by BtlAct_QueueTransform. Otherwise
+           retain the original base-form target shown by the game's slot table. */
+        if (Port_GameplayLinkedTransformations()) {
+            if (sourceChara == 0x06 && t->chara == 0x03) {
+                t->chara = 0x0A;
+                t->costume = 0;
+            } else if (sourceChara == 0x24 && t->chara == 0x22) {
+                t->chara = 0x26;
+                t->costume = 0;
+            }
+        }
+        transform_portrait_path(side, i, t->chara, t->costume, t->path);
+        t->cost = BtlAct_GetTransformCost(chr, i);
+        t->sequence = BtlParam_GetSlotA0(chr, i);
+        t->kind = BtlParam_GetSlotA4(chr, i);
+        /* Match the original input path: flag 0x10F bypasses form.allowed. */
+        t->usable = BtlAct_CanTransform(chr, (unsigned)i, 0, !bypassAllowed) != 0;
+        t->affordable = s->ki >= t->cost;
+        t->selectable = BtlAct_CanTransform(chr, (unsigned)i, 1, !bypassAllowed) != 0;
+    }
+}
+
+/* Read the native three fusion slots and apply the same eligibility checks as the battle action code. */
+static void read_fusions(FpSide *s, uint8_t GAME_PTR chr, int side) {
+    int i, partner, bypassAllowed;
+    if (!Port_GameplayModern()) return;
+    bypassAllowed = s->transformOverride;
+    for (i = 0; i < 3; i++) {
+        FpTransform *f = &s->fusions[i];
+        f->chara = BtlParam_GetUnkB4(chr, i);
+        if (f->chara == 0xFF) continue;
+        f->present = 1; f->costume = 0;
+        transform_portrait_path(side, i + 4, f->chara, 0, f->path);
+        f->cost = BtlParam_GetCostAE(chr, i);
+        f->sequence = BtlParam_GetUnkB1(chr, i);
+        f->kind = BtlParam_GetUnkB7(chr, i);
+        partner = -1;
+        f->usable = (f->sequence == 1 || f->sequence == 2) &&
+                    BtlAct_CanFuse(chr, i, 0, !bypassAllowed, &partner) != 0;
+        f->affordable = BtlMember_HasBlast(chr, f->cost) != 0;
+        partner = -1;
+        f->selectable = (f->sequence == 1 || f->sequence == 2) &&
+                        BtlAct_CanFuse(chr, i, 1, !bypassAllowed, &partner) != 0;
+        s->fusionCount++;
+    }
+}
+
 static void read_side(FpState *st, int side) {
     FpSide *s = &st->side[side];
     uint8_t GAME_PTR chr = (uint8_t GAME_PTR)BtlChar_FindBySide(side);
@@ -180,9 +331,8 @@ static void read_side(FpState *st, int side) {
     s->active = rd(chr, CHR_ACTIVE);
     s->count = rd(chr, CHR_MEMBER_COUNT);
     s->switchGauge = rd(chr, CHR_SWITCH_GAUGE);
-    /* Keep the existing modern selector visible, and add the classic L1 + R1 panel chord. */
-    s->selectorOpen = Port_ModernTeamSelectorOpen(rd(chr, CHR_PAD)) ||
-                      (Port_GameplayClassicControls() && Port_ClassicTeamSelectorOpen(rd(chr, CHR_PAD)));
+    s->transformSelectorOpen = Port_TransformSelectorOpen(rd(chr, CHR_PAD));
+    s->selectorMode = Port_TransformSelectorMode(rd(chr, CHR_PAD));
     if (s->count < 1 || s->count > FP_MEMBERS || s->active < 0 || s->active >= s->count) {
         return;
     }
@@ -201,6 +351,19 @@ static void read_side(FpState *st, int side) {
             memcpy(o->path, sPath[side][i], FP_PATH);
         }
     }
+    /* Show the switch selector when another team member exists, even if defeated. */
+    {
+        int hasReserve = 0;
+        for (i = 0; i < s->count; i++) {
+            if (i != s->active && s->m[i].present) {
+                hasReserve = 1;
+                break;
+            }
+        }
+        s->selectorOpen = hasReserve &&
+            (Port_ModernTeamSelectorOpen(rd(chr, CHR_PAD)) ||
+             (Port_GameplayClassicControls() && Port_ClassicTeamSelectorOpen(rd(chr, CHR_PAD))));
+    }
     m = chr + CHR_MEMBERS + s->active * MEMBER_SIZE;
     s->ki = rd(m, MEMBER_GAUGE + 0x0C);
     s->kiMax = rd(m, MEMBER_GAUGE + 0x10);
@@ -216,6 +379,8 @@ static void read_side(FpState *st, int side) {
     s->cpu = BattleSide_IsCpu(side) != 0;
     s->chargeHeld = BtlInput_IsHeld(chr, BTLB_CHARGE) != 0;
     /* Preserve the existing techniques-panel trigger: modern gameplay uses L1 while locked on. */
+    read_transforms(s, chr, side);
+    read_fusions(s, chr, side);
     s->panelHeld = Port_GameplayModern() && !s->cpu
                        ? (BtlInput_IsHeld(chr, BTLB_LOCKON) && BtlChar_TestFlag(chr, 5)) != 0
                        : BtlInput_IsHeld(chr, BTLB_CHARGE) != 0;
@@ -280,14 +445,17 @@ void PortPanels_GameTick(void) {
     }
     memset(&st, 0, sizeof(st));
     if (gBtlChars != NULL && gBtlSeq != NULL) {
+        st.mode = Battle_GetMode();
         read_side(&st, 0);
         read_side(&st, 1);
         st.battle = st.side[0].found && st.side[1].found;
         h = gHud;
-        st.gauges = st.battle && h != NULL && (h->flags & HUD_SHOW_GAUGES) != 0;
+        // The original HUD draws captions only in mode 7, regardless of stale show flags.
+        st.gauges = st.battle && st.mode != 7 && h != NULL && (h->flags & HUD_SHOW_GAUGES) != 0;
     }
     if (!st.battle) {
         memset(sPathKey, 0, sizeof(sPathKey)); /* (a mod switched between fights is looked up again) */
+        memset(sTransformPathKey, 0, sizeof(sTransformPathKey));
         sFeed.timerSet = 0;
         sFeed.statMask[0] = sFeed.statMask[1] = 0;
         sFeed.hits[0] = sFeed.hits[1] = 0;

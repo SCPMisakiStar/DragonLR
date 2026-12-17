@@ -157,8 +157,8 @@ large) is not used.
 `collide` only knows what the stage's collision knows. Some scenery is drawn without any (on the grassland, slopes
 beside the fighting ground): a camera moved far to the side can still end up inside it. Keep sideways moves modest.
 
-Examples: `mods/modern_camera` (its Zoom setting), `mods/skill_list` (the moves with their buttons and costs while
-charge is held).
+Examples: `mods/modern_camera` (its Zoom setting) and `mods/skill_list` (the moves with their buttons and costs
+while charge is held). The blue Ki charge zoom is built into Gameplay → Estilo Sparking Zero and does not need a Lua mod.
 
 
 ## Settings

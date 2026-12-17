@@ -1,5 +1,6 @@
 #include "common.h"
 #include "battle/eft_n.h"
+#include "battle/btl_char_api.h"
 #include "sys/gfx_ot.h"
 
 /*

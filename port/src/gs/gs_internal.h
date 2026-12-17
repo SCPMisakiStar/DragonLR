@@ -4,6 +4,19 @@
 #define GS_INTERNAL_H
 #include <stdint.h>
 
+#define GS_DEBUG_TRANSFER_COUNT 64
+typedef struct GsDebugTransfer {
+    uint32_t direction, sbp, sbw, spsm, dbp, dbw, dpsm;
+    uint32_t sx, sy, dx, dy, width, height, bytes, frame;
+} GsDebugTransfer;
+#ifdef __cplusplus
+extern "C" {
+#endif
+uint32_t Gs_DebugTransfers(GsDebugTransfer *out, uint32_t capacity);
+#ifdef __cplusplus
+}
+#endif
+
 typedef struct GsVertex {
     float x, y;       /* frame-buffer pixels */
     uint32_t z;
@@ -96,7 +109,13 @@ int GsGpu_BackendIsGl(void);  /* gs_draw.c: the OpenGL back end is the one runni
    renderer's files getenv is this instead: the answer for a name is looked up once and remembered. (Nothing here
    changes the environment while the game runs.) */
 #include <stdlib.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 const char *Port_GetEnv(const char *name);
+#ifdef __cplusplus
+}
+#endif
 /* Each place a variable is asked for remembers its answer (the names are literals; the environment does not
    change while the game runs). Asked in the middle of drawing, the search in Port_GetEnv was 3% of a frame. */
 #define getenv(name) (__extension__({ static const char *v_; static int k_; if (!k_) { v_ = Port_GetEnv(name); k_ = 1; } v_; }))

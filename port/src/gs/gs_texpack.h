@@ -3,6 +3,34 @@
 #define PORT_GS_TEXPACK_H
 #include <stdint.h>
 
+#define TEXPACK_DEBUG_CANDIDATES 24
+typedef struct TexPackDebugCandidate {
+    uint32_t tbp, tbw, psm, tw, th, tcc, cbp, cpsm;
+    uint32_t bits, usedLow, usedHigh, maxAlpha;
+    uint64_t textureHash, paletteHash, fullPaletteHash;
+    uint32_t sampledBytes, nonZeroBytes, sampleFirst16[4];
+} TexPackDebugCandidate;
+
+typedef struct TexPackDebugInfo {
+    int stageId, stageStatus, lookupStatus, decodeStatus;
+    int vramScanStatus, vramScanEntry, vramScanPaletteStatus;
+    uint32_t vramScanTbp, vramScanCbp;
+    uint32_t entries, activeEntries, bits, usedLow, usedHigh, imageW, imageH;
+    uint64_t textureHash, paletteHash, fullPaletteHash;
+    uint64_t expectedTextureHash, expectedPaletteHash;
+    uint32_t expectedBits, expectedPal;
+    uint32_t candidateTotal, candidateStored;
+    TexPackDebugCandidate candidates[TEXPACK_DEBUG_CANDIDATES];
+    char path[512];
+} TexPackDebugInfo;
+#ifdef __cplusplus
+extern "C" {
+#endif
+void TexPack_DebugInfo(TexPackDebugInfo *out);
+#ifdef __cplusplus
+}
+#endif
+
 #define TEXPACK_MAX_LEVELS 14
 
 typedef struct TexPackImage {
@@ -15,6 +43,9 @@ typedef struct TexPackImage {
 } TexPackImage;
 
 void TexPack_Init(void);  /* looks through the folder once */
+/* Selects the active added stage's embedded texture trailer; original stages clear the embedded scope. */
+void TexPack_SetStage(int stage_id);
+uint32_t TexPack_StageKey(void);
 int TexPack_Count(void);
 /* The replacement for the texture the GS registers describe (as it lies in GS memory now), or -1. *maxAlpha: the largest
    alpha byte the original texture has. The game uses bit 7 of the alpha it writes into the picture as a mask for

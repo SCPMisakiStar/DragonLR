@@ -15,6 +15,12 @@
 
 #define BTL_CHR_MEMBER_MAX 5
 
+/* Persistent origin tags for transformations whose source character must survive team switches. */
+#define BTL_FORM_ORIGIN_GOKU_END_SSJ3 0x4753464Eu /* "GSFN" */
+#define BTL_FORM_ORIGIN_VEGETA_SSJ2  0x56533234u /* "VS24" */
+#define BTL_FORM_ORIGIN_GOHAN_ULTIMATE 0x4748554Cu /* "GHUL" */
+#define BTL_FORM_ORIGIN_FREEZER_FINAL  0x4652464Eu /* "FRFN" */
+
 /* Marker stored in action work[4] while a Ginyu body-swap model request is being applied. */
 #define BTL_GINYU_BODY_SWAP_MARKER 0x47595357
 
@@ -61,7 +67,8 @@ typedef struct BtlMgrMember {
     /* 0x38 */ s32 cpuLevel;   /* BattleMember.cpuLevel */
     /* 0x3C */ s32 aiType;     /* BattleMember.aiType */
     /* 0x40 */ BtlMgrGauge gauge;
-    /* 0x78 */ u8 unk78[0xA4 - 0x78];
+    /* 0x78 */ s32 transformOrigin; /* persistent origin tag restored when this member returns from a team switch */
+    /* 0x7C */ u8 unk7C[0xA4 - 0x7C];
 } BtlMgrMember; /* 0xA4 */
 
 /* The pose block at fighter + 0x10 (BtlChar_GetPos); copied whole to fighter + 0x100 at the start of a frame. */
@@ -161,7 +168,7 @@ typedef struct BtlMgrChr {
     /* 0x12E0 */ s32 new20;
     /* 0x12E4 */ u8 unk12E4[0x12F8 - 0x12E4];
     /* 0x12F8 */ s32 fusionMember; /* member index of the fusion partner */
-    /* 0x12FC */ s32 unk12FC;
+    /* 0x12FC */ s32 formOrigin; /* transformation origin tag, mirrored by BtlActJForm.unk30 */
     /* 0x1300 */ s32 unk1300;    /* BattleSide.unk1FC */
     /* 0x1304 */ u8 unk1304[0x1310 - 0x1304];
     /* 0x1310 */ u64 unk1310[2]; /* passed to BtlObjBody_Warp with flag 0x55 */

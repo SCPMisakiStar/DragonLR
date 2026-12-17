@@ -631,9 +631,7 @@ struct Anim {
     double swapAt;  // the fighter changed (a switch, a transformation)
 };
 static Anim sAnim[2];
-static FpState sLast; // the last fight read (drawn while it fades out)
 static bool sWasBattle;
-static double sEndAt = -10.0;
 
 struct Panel {
     float x0, x1, y0, y1; // the panel's rectangle, without the trim
@@ -870,24 +868,20 @@ static void draw_panel(ImDrawList *dl, const Panel &p, const FpState &st, int si
 bool FightPanels_Draw(ImDrawList *dl, float lx, float rx, float y0, float y1, float bar, float trim) {
     FpState st;
     double now = ImGui::GetTime();
-    bool battle = PortPanels_Read(&st) && st.battle;
-    if (battle && !sWasBattle) {
+    bool battle = PortPanels_Read(&st) && st.battle && st.gauges && st.mode != 7;
+    if (!battle) {
+        // The native HUD hides the team/gauge layer immediately on reset and in caption-only mode 7.
+        // Do not fade a stale fighter-panel snapshot over loading screens or story scenes.
+        sWasBattle = false;
+        sAlpha = 1.0f;
+        return false;
+    }
+    if (!sWasBattle) {
         memset(sAnim, 0, sizeof(sAnim));
         sAnim[0].enterAt = sAnim[1].enterAt = now;
     }
-    if (!battle && sWasBattle) {
-        sEndAt = now;
-    }
-    sWasBattle = battle;
-    if (battle) {
-        sLast = st;
-        sAlpha = clamp01((float)(now - sAnim[0].enterAt) / 0.35f);
-    } else if (now - sEndAt < 0.45) {
-        st = sLast; // (fading out with the last fight read)
-        sAlpha = 1.0f - (float)(now - sEndAt) / 0.45f;
-    } else {
-        return false;
-    }
+    sWasBattle = true;
+    sAlpha = clamp01((float)(now - sAnim[0].enterAt) / 0.35f);
     if (bar - trim < 8.0f) {
         sAlpha = 1.0f;
         return false;

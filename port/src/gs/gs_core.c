@@ -55,7 +55,9 @@ static unsigned sPix[5]; /* per frame: outside scissor, failed alpha test, faile
 static int sDrawFrom;       /* BT3_GS_FROM=<frame>: draw only from this frame on (the reference is slow) */
 static int sProbeX = -1, sProbeY = -1;
 static int sDumpFrame = -1; /* BT3_GS_DUMP=<frame>: list that frame's primitives */
-static unsigned sStat[8]; /* per frame: DMA tags, VIF codes, DIRECT quadwords, GIF tags, register writes, vertices, image quadwords, unknown VIF */
+static unsigned sStat[8];
+static GsDebugTransfer sDebugTransfers[GS_DEBUG_TRANSFER_COUNT];
+static uint32_t sDebugTransferHead, sDebugTransferCount; /* per frame: DMA tags, VIF codes, DIRECT quadwords, GIF tags, register writes, vertices, image quadwords, unknown VIF */
 
 /* ---- GS local memory: 4 MB. A buffer pointer counts 256-byte blocks, a buffer width counts 64 pixels. Where a
    pixel lives depends on its format: pages of 32 blocks, blocks in a format-specific order inside the page,
@@ -814,6 +816,15 @@ static void vertex(uint32_t x, uint32_t y, uint32_t z, int kick) {
 
 /* ------------------------------------------------------------------------------------------------ registers */
 
+uint32_t Gs_DebugTransfers(GsDebugTransfer *out, uint32_t capacity) {
+    uint32_t n = sDebugTransferCount < capacity ? sDebugTransferCount : capacity, i;
+    for (i = 0; i < n; i++) {
+        uint32_t idx = (sDebugTransferHead + GS_DEBUG_TRANSFER_COUNT - sDebugTransferCount + i) % GS_DEBUG_TRANSFER_COUNT;
+        out[i] = sDebugTransfers[idx];
+    }
+    return n;
+}
+
 static void transfer_begin(void) {
     if (sDumpFrame == (int)sFrame && (gs.trxdir & 3) != 0) {
         fprintf(stderr, "  transfer dir %u: sbp %04x sbw %u spsm %02x -> dbp %04x dbw %u dpsm %02x, from %u,%u to %u,%u size %ux%u\n",
@@ -824,11 +835,27 @@ static void transfer_begin(void) {
                 (unsigned)((gs.trxreg >> 32) & 0xFFF));
     }
     gs.transfer = (gs.trxdir & 3) == 0; /* only host -> GS */
+
     gs.tx = (gs.trxpos >> 32) & 0x7FF;
     gs.ty = (gs.trxpos >> 48) & 0x7FF;
     gs.tw = gs.trxreg & 0xFFF;
     gs.th = (gs.trxreg >> 32) & 0xFFF;
     gs.tpos = 0;
+    if ((gs.trxdir & 3) <= 2 && gs.tw && gs.th) {
+        GsDebugTransfer *r = &sDebugTransfers[sDebugTransferHead];
+        r->direction = (uint32_t)(gs.trxdir & 3);
+        r->sbp = (uint32_t)(gs.bitbltbuf & 0x3FFF);
+        r->sbw = (uint32_t)((gs.bitbltbuf >> 16) & 0x3F);
+        r->spsm = (uint32_t)((gs.bitbltbuf >> 24) & 0x3F);
+        r->dbp = (uint32_t)((gs.bitbltbuf >> 32) & 0x3FFF);
+        r->dbw = (uint32_t)((gs.bitbltbuf >> 48) & 0x3F);
+        r->dpsm = (uint32_t)((gs.bitbltbuf >> 56) & 0x3F);
+        r->sx = (uint32_t)(gs.trxpos & 0x7FF); r->sy = (uint32_t)((gs.trxpos >> 16) & 0x7FF);
+        r->dx = (uint32_t)((gs.trxpos >> 32) & 0x7FF); r->dy = (uint32_t)((gs.trxpos >> 48) & 0x7FF);
+        r->width = gs.tw; r->height = gs.th; r->bytes = 0; r->frame = sFrame;
+        sDebugTransferHead = (sDebugTransferHead + 1) % GS_DEBUG_TRANSFER_COUNT;
+        if (sDebugTransferCount < GS_DEBUG_TRANSFER_COUNT) sDebugTransferCount++;
+    }
     if (sDumpFrame == (int)sFrame) {
         fprintf(stderr, "  upload dbp %04x dbw %u psm %02x at %u,%u size %ux%u\n", (unsigned)((gs.bitbltbuf >> 32) & 0x3FFF),
                 (unsigned)((gs.bitbltbuf >> 48) & 0x3F), (unsigned)((gs.bitbltbuf >> 56) & 0x3F), gs.tx, gs.ty, gs.tw, gs.th);
@@ -843,6 +870,10 @@ static void transfer_data(const uint8_t *p, uint32_t bytes) {
 
     if (!gs.transfer || gs.tw == 0) {
         return;
+    }
+    if (sDebugTransferCount) {
+        uint32_t idx = (sDebugTransferHead + GS_DEBUG_TRANSFER_COUNT - 1) % GS_DEBUG_TRANSFER_COUNT;
+        sDebugTransfers[idx].bytes += bytes;
     }
     /* A picture uploaded straight into a display buffer (the movies: page 0, 512 wide, the second buffer 448 lines
        down): the GPU back end has to copy it from GS memory into that buffer's texture at the end of the frame. */
