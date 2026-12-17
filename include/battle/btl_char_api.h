@@ -175,5 +175,6 @@ s32 BtlCharApi_GetParamByte8D(s32 objId);
 u64 BtlCharApi_GetUnk1288(s32 objId);
 s32 BtlCharApi_CheckUnkCAC(s32 objId);
 s32 BtlCharApi_TestFlag60(s32 objId);
+s32 BtlCharApi_RequestSwitch(s32 objId, s32 member);
 
 #endif
