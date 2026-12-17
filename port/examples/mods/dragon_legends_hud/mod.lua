@@ -230,7 +230,7 @@ end
 -- are filtered by Android before events reach this full-screen zone.
 local frame, comboFrames = 0, 0
 local comboUsesL2, kiCharging = false, false
-local kiCandidatePointer, gesturePointer = nil, nil
+local kiButtonPointer, gesturePointer = nil, nil
 local gestureStartX, gestureStartY = 0, 0
 local gestureDirection, gestureComboTriggered = nil, false
 local lastSwipeDir, lastSwipeFrame = nil, -1000
@@ -270,13 +270,11 @@ local function isKiCounter(x, y)
     return dx * dx + dy * dy <= 1.0
 end
 
-local function stopKiCharge(pointer)
-    if kiCandidatePointer == pointer then
-        kiCandidatePointer = nil
-        if kiCharging then
-            kiCharging = false
-            updateL2()
-        end
+local function stopKiButton(pointer)
+    if kiButtonPointer == pointer then
+        kiButtonPointer = nil
+        kiCharging = false
+        updateL2()
     end
 end
 
@@ -335,47 +333,59 @@ local function updateGestureMovement(x, y)
     end
 end
 
+
+-- The blue Ki ring is a dedicated press-and-hold button, not a gesture.
+-- Pressing inside the circular hit area starts charging immediately; releasing
+-- or cancelling the pointer releases L2.
+bt3.touch.create({
+    id = "legends_ki_button",
+    area = { x = 0.7295, y = 0.6557, width = 0.164, height = 0.086 },
+    gesture = "hold",
+    priority = 30,
+    on_begin = function(x, y, dx, dy, pointer)
+        if isKiCounter(x, y) and kiButtonPointer == nil then
+            kiButtonPointer = pointer
+            kiCharging = true
+            updateL2()
+        end
+    end,
+    on_move = function(x, y, dx, dy, pointer)
+        if kiButtonPointer == pointer and not isKiCounter(x, y) then
+            stopKiButton(pointer)
+        end
+    end,
+    on_end = function(x, y, dx, dy, pointer)
+        stopKiButton(pointer)
+    end,
+    on_cancel = function(x, y, dx, dy, pointer)
+        stopKiButton(pointer)
+    end,
+})
+
 bt3.touch.create({
     id = "legends_fullscreen_gestures",
     area = { x = 0, y = 0, width = 1, height = 1 },
     gesture = "swipe",
     priority = 1,
     on_begin = function(x, y, dx, dy, pointer)
-        -- The Ki ring is the ONLY place that can arm charging. A finger held
-        -- elsewhere can never become a charge gesture later.
-        if isKiCounter(x, y) then
-            kiCandidatePointer = pointer
-            gesturePointer = nil
-        elseif gesturePointer == nil then
+        -- The dedicated Ki button owns its own hitbox and is not a swipe.
+        if not isKiCounter(x, y) and gesturePointer == nil then
             gesturePointer = pointer
             gestureStartX, gestureStartY = x, y
             gestureDirection, gestureComboTriggered = nil, false
         end
     end,
     on_move = function(x, y, dx, dy, pointer)
-        if kiCandidatePointer == pointer then
-            if kiCharging and not isKiCounter(x, y) then stopKiCharge(pointer) end
-        elseif gesturePointer == pointer then
-            updateGestureMovement(x, y)
-        end
-    end,
-    on_hold = function(x, y, dx, dy, pointer)
-        if kiCandidatePointer == pointer and isKiCounter(x, y) and not kiCharging then
-            kiCharging = true
-            updateL2()
-        end
+        if gesturePointer == pointer then updateGestureMovement(x, y) end
     end,
     on_end = function(x, y, dx, dy, pointer)
-        if kiCandidatePointer == pointer then
-            stopKiCharge(pointer)
-        elseif gesturePointer == pointer then
+        if gesturePointer == pointer then
             if not gestureComboTriggered then clearMovement() end
             gesturePointer = nil
             gestureDirection, gestureComboTriggered = nil, false
         end
     end,
     on_cancel = function(x, y, dx, dy, pointer)
-        if kiCandidatePointer == pointer then stopKiCharge(pointer) end
         if gesturePointer == pointer then
             if not gestureComboTriggered then clearMovement() end
             gesturePointer = nil
@@ -408,7 +418,7 @@ return {
         if not game.battle then
             comboFrames = 0
             comboUsesL2, kiCharging = false, false
-            kiCandidatePointer, gesturePointer = nil, nil
+            kiButtonPointer, gesturePointer = nil, nil
             gestureDirection, gestureComboTriggered = nil, false
             lastSwipeDir, lastSwipeFrame = nil, -1000
             bt3.input.set("cross", false)
