@@ -67,6 +67,7 @@ extern PortAdxView gPortAdxView[MAX_PLAYERS];
 
 extern int Port_NetActive(void); /* net.c */
 extern int Port_RandomMusicEnabled(void); /* plat_settings.c */
+extern int PortSongs_IsFile(const char *path); /* plat_songs.c */
 extern int Port_GameplayModern(void);
 extern int Port_Setting(const char *name, int def);
 extern void Port_SettingSave(const char *name, int value);
