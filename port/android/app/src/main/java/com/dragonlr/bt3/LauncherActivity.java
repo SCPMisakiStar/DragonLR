@@ -1077,7 +1077,7 @@ public class LauncherActivity extends Activity {
                 if (index >= 0) name = cursor.getString(index);
             }
         } catch (Exception ignored) { }
-        return name == null || name.trim().isEmpty() ? "Budokai Tenkaichi 3.iso" : name;
+        return name == null || name.trim().isEmpty() ? "mod-importado" : name;
     }
 
     private void importModFolder(Uri treeUri, int section) {
