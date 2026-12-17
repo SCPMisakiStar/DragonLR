@@ -46,9 +46,10 @@ final class ModSafImportService {
         if (!target.mkdirs()) throw new IOException("No se pudo crear la carpeta del mod.");
 
         int[] imported = {0};
+        byte[] copyBuffer = new byte[65536];
         try {
             copyDirectory(resolver, treeUri, rootId, target, section, 0, imported,
-                    normalizer, songImporter);
+                    normalizer, songImporter, copyBuffer);
             if (imported[0] == 0) {
                 ModFileStore.deleteRecursively(target);
                 throw new IOException("La carpeta no contiene archivos compatibles para esta sección.");
@@ -62,7 +63,8 @@ final class ModSafImportService {
 
     private static void copyDirectory(ContentResolver resolver, Uri treeUri, String documentId,
                                       File destination, int section, int depth, int[] imported,
-                                      NameNormalizer normalizer, SongImporter songImporter) throws Exception {
+                                      NameNormalizer normalizer, SongImporter songImporter,
+                                      byte[] copyBuffer) throws Exception {
         if (depth > 20 || imported[0] >= 5000) {
             throw new IOException("La carpeta supera el límite de seguridad de importación.");
         }
@@ -81,7 +83,7 @@ final class ModSafImportService {
                 if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
                     if (!child.exists() && !child.mkdirs()) throw new IOException("No se pudo crear " + name);
                     copyDirectory(resolver, treeUri, childId, child, section, depth + 1,
-                            imported, normalizer, songImporter);
+                            imported, normalizer, songImporter, copyBuffer);
                 } else {
                     // Do not filter extensions: mod folders may contain manifests and auxiliary resources.
                     Uri fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childId);
@@ -95,7 +97,7 @@ final class ModSafImportService {
                     if (child.exists()) child = ModFileStore.uniqueDestination(destination, name);
                     try (InputStream input = resolver.openInputStream(fileUri)) {
                         if (input == null) throw new IOException("No se pudo leer " + name);
-                        ModFileStore.copyStream(input, child);
+                        ModFileStore.copyStream(input, child, copyBuffer);
                     }
                     imported[0]++;
                 }

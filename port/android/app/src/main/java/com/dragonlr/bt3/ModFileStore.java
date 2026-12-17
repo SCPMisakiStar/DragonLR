@@ -27,8 +27,12 @@ final class ModFileStore {
     }
 
     static void copyStream(InputStream input, File destination) throws IOException {
+        copyStream(input, destination, new byte[65536]);
+    }
+
+    static void copyStream(InputStream input, File destination, byte[] buffer) throws IOException {
+        if (buffer == null || buffer.length == 0) throw new IllegalArgumentException("Búfer de copia no válido.");
         try (FileOutputStream output = new FileOutputStream(destination)) {
-            byte[] buffer = new byte[65536];
             int count;
             while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
             output.getFD().sync();
