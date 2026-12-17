@@ -1109,18 +1109,87 @@ void EftStage_DrawSprite(Vec4 *pos) {
     }
 }
 
+/* Validates the version-4 surface file's top-level arrays and per-mesh triangle spans before relocation. */
+static s32 EftSurf_ValidateFile(EftSurfFile *file, s32 size) {
+    EftSurfTex *tex;
+    EftSurfMesh *mesh;
+    u32 texOffset;
+    u32 meshOffset;
+    s32 i;
+
+    if (file == NULL || size < (s32)sizeof(EftSurfFile)) {
+        return 0;
+    }
+    if (file->version != 4) {
+        return 1;
+    }
+    if (file->texCount < 0 || file->meshCount < 0
+        || (u32)file->texCount > (u32)size / sizeof(EftSurfTex)
+        || (u32)file->meshCount > (u32)size / sizeof(EftSurfMesh)) {
+        return 0;
+    }
+
+    texOffset = (u32)file->texs;
+    meshOffset = (u32)file->meshes;
+    if ((file->texCount != 0 && (texOffset > (u32)size
+            || (u32)file->texCount > ((u32)size - texOffset) / sizeof(EftSurfTex)))
+        || (file->meshCount != 0 && (meshOffset > (u32)size
+            || (u32)file->meshCount > ((u32)size - meshOffset) / sizeof(EftSurfMesh)))) {
+        return 0;
+    }
+    if ((u32)file->unkC >= (u32)size) {
+        return 0;
+    }
+
+    tex = file->texCount != 0 ? (EftSurfTex *)((u8 *)file + texOffset) : NULL;
+    for (i = 0; i < file->texCount; i++, tex++) {
+        if (tex->ofs0 < 0 || tex->ofs4 < 0
+            || (u32)tex->ofs0 >= (u32)size || (u32)tex->ofs4 >= (u32)size) {
+            return 0;
+        }
+    }
+
+    mesh = file->meshCount != 0 ? (EftSurfMesh *)((u8 *)file + meshOffset) : NULL;
+    for (i = 0; i < file->meshCount; i++, mesh++) {
+        u32 triOffset = (u32)mesh->tris;
+
+        if (mesh->triCount < 0 || (u32)mesh->triCount > (u32)size / sizeof(EftSurfTri)) {
+            return 0;
+        }
+        if (mesh->triCount != 0 && (triOffset > (u32)size
+            || (u32)mesh->triCount > ((u32)size - triOffset) / sizeof(EftSurfTri))) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 /* Surface task init: locates the surface file in the stage pack and, when a mesh uses the reflection, sets up
    the palette renderer. */
 void EftSurf_Init(void) {
     s32 *pack = STAGE_PACK();
-    EftSurfParam *param = (EftSurfParam *)((u8 *)pack + ((u32)pack[0xD] >> 2 << 2));
-    s32 size = pack[0xE] - pack[0xD];
+    EftSurfParam *param;
+    EftSurfFile *surfaceFile;
+    s32 size;
     EftSurfRt *rt;
     EftSurfFile *file;
     EftSurfMesh *mesh;
     StgSurfRec *rec;
     s32 count;
     s32 i;
+
+    if (pack == NULL) {
+        return;
+    }
+    size = BtlScene_GetPackEntrySize(pack, 0xD);
+    if (size < (s32)(sizeof(EftSurfParam) + sizeof(EftSurfFile))) {
+        return;
+    }
+    param = (EftSurfParam *)BtlScene_GetPackEntry(pack, 0xD);
+    surfaceFile = (EftSurfFile *)(param + 1);
+    if (!EftSurf_ValidateFile(surfaceFile, size - sizeof(EftSurfParam))) {
+        return;
+    }
 
     gEftSurf = BtlPool_Alloc(BtlPool_GetCurrent(), sizeof(EftSurf));
     if (gEftSurf == NULL) {
