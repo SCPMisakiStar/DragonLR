@@ -81,6 +81,8 @@ public class LauncherActivity extends Activity {
     private int activePanel = 0;
     private FrameLayout activeSidePanel;
     private boolean isoExtracting;
+    private static final java.util.concurrent.atomic.AtomicBoolean DRAGON_ENVIRONMENT_DOWNLOAD_ACTIVE =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
     private boolean dragonEnvironmentDownloadRunning;
     private LinearLayout extractionProgressView;
     private ProgressBar extractionProgressBar;
@@ -302,7 +304,7 @@ public class LauncherActivity extends Activity {
                 : new String(data, StandardCharsets.UTF_8);
     }
     private void startDragonEnvironmentDownload(TextView status, ProgressBar progress, String ref) {
-        if (dragonEnvironmentDownloadRunning) return;
+        if (!DRAGON_ENVIRONMENT_DOWNLOAD_ACTIVE.compareAndSet(false, true)) return;
         dragonEnvironmentDownloadRunning = true;
         progress.setProgress(0);
         progress.setVisibility(View.VISIBLE);
@@ -315,7 +317,9 @@ public class LauncherActivity extends Activity {
         WeakReference<TextView> statusRef = new WeakReference<>(status);
         WeakReference<ProgressBar> progressRef = new WeakReference<>(progress);
 
-        Thread worker = new Thread(() -> DragonEnvironmentDownloader.downloadAndInstall(appContext, ref,
+        Thread worker = new Thread(() -> {
+            try {
+                DragonEnvironmentDownloader.downloadAndInstall(appContext, ref,
                 new DragonEnvironmentDownloader.Listener() {
             private void postToLauncher(Runnable action) {
                 LauncherActivity activity = activityRef.get();
@@ -365,10 +369,15 @@ public class LauncherActivity extends Activity {
                             Toast.LENGTH_LONG).show();
                 });
             }
-        }), "DragonLR-Environment-Download");
+                });
+            } finally {
+                DRAGON_ENVIRONMENT_DOWNLOAD_ACTIVE.set(false);
+            }
+        }, "DragonLR-Environment-Download");
         try {
             worker.start();
         } catch (RuntimeException error) {
+            DRAGON_ENVIRONMENT_DOWNLOAD_ACTIVE.set(false);
             dragonEnvironmentDownloadRunning = false;
             progress.setVisibility(View.GONE);
             status.setText("No se pudo iniciar la descarga.");
