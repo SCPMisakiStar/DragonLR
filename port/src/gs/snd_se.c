@@ -518,6 +518,7 @@ static void voice_own_bank(int slot) {
     long size;
     uint8_t *b;
     uint32_t hd, hdSize, sq, sqSize, smp, smpSize;
+    size_t tablesSize;
 
     free(sOwnTables[slot]);
     sOwnTables[slot] = NULL;
@@ -548,7 +549,9 @@ static void voice_own_bank(int slot) {
         return; /* not a fighter's voice bank (the common effects, a stage's), or the other set has none */
     }
     if (bank_parts(b, size, &hd, &hdSize, &sq, &sqSize, &smp, &smpSize) && smpSize <= OWN_SLOT &&
-        (sOwnTables[slot] = malloc(hdSize + sqSize)) != NULL) {
+        (size_t)hdSize <= SIZE_MAX - (size_t)sqSize &&
+        (tablesSize = (size_t)hdSize + (size_t)sqSize) != 0 &&
+        (sOwnTables[slot] = malloc(tablesSize)) != NULL) {
         memcpy(sOwnTables[slot], b + hd, hdSize);
         memcpy(sOwnTables[slot] + hdSize, b + sq, sqSize);
         memcpy(&sSpu[SPU_SIZE + (uint32_t)slot * OWN_SLOT], b + smp, smpSize);
