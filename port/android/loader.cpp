@@ -226,16 +226,7 @@ std::string character_catalog_json(const char *directory) {
         json += ",\"version\":" + json_string(info.version);
         json += ",\"assets\":[";
         int asset_count = PortCharacters_GetPackageAssetCount(&info);
-        bool first_asset = true;
-        for (int a = 0; a < asset_count; ++a) {
-            PortCharacterAssetInfo asset;
-            if (!PortCharacters_GetPackageAsset(&info, a, &asset)) continue;
-            if (!first_asset) json += ',';
-            first_asset = false;
-            json += "{\"path\":" + json_string(asset.relative_path);
-            json += ",\"size_bytes\":" + std::to_string((unsigned long long)asset.size_bytes) + "}";
-        }
-        json += "]}";
+        json += ",\"assets_count\":" + std::to_string(asset_count) + "}";
     }
     json += "]}";
     return json;

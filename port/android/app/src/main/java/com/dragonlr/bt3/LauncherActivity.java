@@ -95,6 +95,7 @@ public class LauncherActivity extends Activity {
     private static final int REQUEST_MOD_FILES = 1403;
     private static final int REQUEST_MOD_FOLDER = 1404;
     private int pendingModSection = 0;
+    private int characterCatalogRequestId;
     private String pendingLogText = "";
     private static final String PREFS_LIBRARY = "dragonlr_iso_library";
     private static final String PREF_LIBRARY_JSON = "entries";
@@ -259,6 +260,7 @@ public class LauncherActivity extends Activity {
         addMenuOption(currentMenuColumn, "Voces", true);
         addMenuOption(currentMenuColumn, "Escenarios", true);
         addMenuOption(currentMenuColumn, "Musicas", true);
+        addMenuOption(currentMenuColumn, "Personajes", true);
         addMenuOption(currentMenuColumn, "Extra", true);
         currentMenuRoot = root;
         menuScreen = 5;
@@ -505,10 +507,10 @@ public class LauncherActivity extends Activity {
             addSettingNote(content, "Formatos: .mp3, .wav, .flac y .adx; también .m4a, que se convierte a WAV durante la importación. Las canciones nuevas se detectan al iniciar el juego.");
             addSettingNote(content, "Ruta: songs");
             addExistingFiles(content, songsDirectory(), section);
-        } else {
-            addSettingNote(content, "Formatos aceptados: paquetes .pak basados en ZIP que incluyan character.json, o una carpeta raíz de personaje con ese manifiesto. Los .pak propietarios y los formatos nativos de BT3 todavía no se extraen ni convierten aquí.");
+        } else if (section == 7) {
+            addSettingNote(content, "Catálogo de paquetes validados mediante el mismo verificador nativo del motor. Esta vista es informativa: no selecciona personajes ni modifica partidas.");
             addSettingNote(content, "Ruta: gamedata/mods/characters");
-            addCharacterPackages(content);
+            showCharacterCatalog(content, panelRoot);
         }
         currentMenuRoot.addView(panelRoot);
         activeSidePanel = panelRoot;
@@ -517,6 +519,114 @@ public class LauncherActivity extends Activity {
         panelRoot.animate().translationX(0f).alpha(1f).setDuration(TRANSITION_IN_DURATION).start();
     }
 
+
+    private void showCharacterCatalog(LinearLayout content, FrameLayout panelRoot) {
+        TextView status = createPanelText("Preparando catálogo...", 11, Color.LTGRAY);
+        status.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        status.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        statusParams.topMargin = dp(8);
+        statusParams.bottomMargin = dp(6);
+        content.addView(status, statusParams);
+
+        ProgressBar progress = new ProgressBar(this);
+        progress.setIndeterminate(true);
+        LinearLayout.LayoutParams progressParams = new LinearLayout.LayoutParams(dp(24), dp(24));
+        progressParams.bottomMargin = dp(8);
+        content.addView(progress, progressParams);
+
+        addImportAction(content, "ACTUALIZAR CATÁLOGO", () ->
+                loadCharacterCatalog(content, panelRoot, status, progress));
+        loadCharacterCatalog(content, panelRoot, status, progress);
+    }
+
+    private void loadCharacterCatalog(LinearLayout content, FrameLayout panelRoot,
+                                      TextView status, ProgressBar progress) {
+        final int requestId = ++characterCatalogRequestId;
+        status.setText("Validando paquetes y recursos...");
+        progress.setVisibility(View.VISIBLE);
+        new Thread(() -> {
+            String catalog = null;
+            String failure = null;
+            try {
+                catalog = getCustomCharacterCatalogJson();
+            } catch (Exception error) {
+                failure = "No se pudo consultar el catálogo.";
+            } catch (LinkageError error) {
+                failure = "El componente nativo del catálogo no está disponible.";
+            }
+            final String result = catalog;
+            final String errorMessage = failure;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed() || menuScreen != 5 || activePanel != 7
+                        || activeSidePanel != panelRoot || content.getParent() == null
+                        || requestId != characterCatalogRequestId) return;
+                progress.setVisibility(View.GONE);
+                if (errorMessage != null || result == null) {
+                    status.setText(errorMessage != null ? errorMessage : "No se recibió el catálogo.");
+                    return;
+                }
+                try {
+                    JSONObject root = new JSONObject(result);
+                    if (root.optInt("schema", -1) != 1) {
+                        throw new org.json.JSONException("Unsupported catalog schema");
+                    }
+                    JSONArray packages = root.optJSONArray("packages");
+                    if (packages == null) throw new org.json.JSONException("Missing package list");
+                    status.setText("PAQUETES VALIDADOS · " + packages.length());
+                    if (packages.length() == 0) {
+                        addSettingNote(content, "No se encontraron paquetes válidos. Comprueba que cada carpeta incluya un character.json compatible.");
+                        return;
+                    }
+                    for (int i = 0; i < packages.length(); i++) {
+                        JSONObject item = packages.optJSONObject(i);
+                        if (item == null) continue;
+                        String name = item.optString("name", "Paquete sin nombre");
+                        String packageId = item.optString("id", "sin-id");
+                        String version = item.optString("version", "sin versión");
+                        long runtimeId = item.optLong("runtime_id", 0L);
+                        int baseId = item.optInt("base_character_id", -1);
+                        int assetCount = item.optInt("assets_count", 0);
+
+                        LinearLayout card = new LinearLayout(this);
+                        card.setOrientation(LinearLayout.VERTICAL);
+                        card.setPadding(dp(14), dp(10), dp(14), dp(10));
+                        card.setBackground(panelBackground(Color.argb(170, 28, 31, 40), 7));
+                        LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                        cardParams.topMargin = dp(8);
+                        content.addView(card, cardParams);
+
+                        TextView title = createPanelText(name, 15, HIGHLIGHT_COLOR);
+                        title.setGravity(Gravity.CENTER_VERTICAL);
+                        card.addView(title, new LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+                        String runtimeLabel = String.format(java.util.Locale.US, "0x%08X", runtimeId);
+                        String baseLabel = baseId >= 0
+                                ? String.format(java.util.Locale.US, "0x%02X", baseId) : "no disponible";
+                        TextView details = createPanelText(
+                                "ID: " + packageId
+                                + "\nVersión: " + version
+                                + "\nID runtime: " + runtimeLabel
+                                + "\nPersonaje base: " + baseLabel
+                                + "\nRecursos declarados: " + assetCount,
+                                11, Color.LTGRAY);
+                        details.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+                        details.setLetterSpacing(0.01f);
+                        details.setGravity(Gravity.TOP);
+                        LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                        detailParams.topMargin = dp(5);
+                        card.addView(details, detailParams);
+                    }
+                } catch (org.json.JSONException error) {
+                    status.setText("El catálogo recibido no tiene un formato válido.");
+                }
+            });
+        }, "DragonLR-Character-Catalog").start();
+    }
 
     private void addModImportActions(LinearLayout content, int section) {
         // Ambas modalidades están disponibles en todas las categorías:
@@ -1113,31 +1223,6 @@ public class LauncherActivity extends Activity {
         else if (count >= 100) addSettingNote(content, "Se muestran los primeros 100 mods.");
     }
 
-    private void addCharacterPackages(LinearLayout content) {
-        File mods = sharedModsDirectory();
-        File directory = mods == null ? null : new File(mods, "characters");
-        if (directory == null || !directory.isDirectory()) {
-            addSettingNote(content, "Todavía no hay paquetes de personajes instalados.");
-            return;
-        }
-        File[] entries = directory.listFiles();
-        if (entries == null) {
-            addSettingNote(content, "No se pudo leer la carpeta de personajes.");
-            return;
-        }
-        java.util.Arrays.sort(entries, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
-        int shown = 0;
-        for (File entry : entries) {
-            if (!entry.isDirectory() || entry.getName().startsWith(".")) continue;
-            File manifest = new File(entry, "character.json");
-            addSettingNote(content, entry.getName() + (manifest.isFile()
-                    ? " — manifiesto detectado; pendiente de validación nativa."
-                    : " — falta character.json."));
-            if (++shown >= 100) break;
-        }
-        if (shown == 0) addSettingNote(content, "No se encontraron carpetas de paquetes.");
-        else if (shown >= 100) addSettingNote(content, "Se muestran los primeros 100 paquetes.");
-    }
 
     private void addStageFiles(LinearLayout content, File directory) {
         addSettingNote(content, "ACTIVOS");
@@ -2530,6 +2615,7 @@ public class LauncherActivity extends Activity {
             else if ("Voces".contentEquals(option.getText())) showModsPanel(4);
             else if ("Escenarios".contentEquals(option.getText())) showModsPanel(5);
             else if ("Musicas".contentEquals(option.getText())) showModsPanel(6);
+            else if ("Personajes".contentEquals(option.getText())) showModsPanel(7);
         } else if (menuScreen == 4) {
             if ("Pantalla".contentEquals(option.getText())) showSettingsPanel(1);
             else if ("Efectos".contentEquals(option.getText())) showSettingsPanel(2);
