@@ -640,6 +640,10 @@ void EftRushBurstMgr_Init(EftQTask *task, s32 *arg) {
     void *list;
 
     mgr->set = BtlPool_Alloc(BtlPool_GetCurrent(), sizeof(EftQEmitSet));
+    if (mgr->set == NULL) {
+        EftChar_SetList(arg[0], arg[1], NULL);
+        return;
+    }
     memset(mgr->set, 0, sizeof(EftQEmitSet));
     set = mgr->set;
     pack = BtlScene_GetCharPackEntry(arg[0], 7);
@@ -655,11 +659,12 @@ void EftRushBurstMgr_Init(EftQTask *task, s32 *arg) {
 void EftRushBurstMgr_Term(EftQTask *task) {
     EftQSetMgr *mgr = task->work;
 
-    if (mgr->set->pack != NULL) {
-        EftEmit_FreeSet(mgr->set);
-    }
     if (mgr->set != NULL) {
+        if (mgr->set->pack != NULL) {
+            EftEmit_FreeSet(mgr->set);
+        }
         BtlPool_Free(BtlPool_GetCurrent(), mgr->set);
+        mgr->set = NULL;
     }
 }
 
@@ -667,7 +672,7 @@ void EftRushBurstMgr_Term(EftQTask *task) {
 void EftRushBurstMgr_Update(EftQTask *task) {
     EftQSetMgr *mgr = task->work;
 
-    if (mgr->set->pack != NULL) {
+    if (mgr->set != NULL && mgr->set->pack != NULL) {
         EftEmit_BeginFrame(mgr->set);
     }
 }
