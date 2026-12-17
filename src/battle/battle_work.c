@@ -1,6 +1,7 @@
 #include "common.h"
 #ifdef PORT
 #include "plat_songs.h"
+#include "plat_settings.h"
 #endif
 #include "battle/battle_work.h"
 #include "battle/battle_setup.h"
@@ -32,6 +33,123 @@ extern void BtlScript_Init(void);
 extern void BtlScript_Restart(void);
 extern void BtlScript_Free(void);
 
+#ifdef PORT
+#define BATTLE_MUSIC_MAX 72
+
+static s32 sBattleMusicIds[BATTLE_MUSIC_MAX];
+static s32 sBattleMusicOrder[BATTLE_MUSIC_MAX];
+static s32 sBattleMusicCount;
+static s32 sBattleMusicRemaining;
+static s32 sBattleMusicCurrent;
+static s32 sBattleMusicInitial;
+static s32 sBattleMusicEnabled;
+static s32 sBattleMusicStarted;
+
+extern s32 Rand_Range(s32 range);
+
+static s32 BattleMusic_IsExternal(s32 id) {
+    return id >= PORT_SONG_FIRST_OFFSET && id < PORT_SONG_FIRST_OFFSET + PORT_SONG_MAX;
+}
+
+void BattleMusic_Clear(void) {
+    sBattleMusicCount = 0;
+    sBattleMusicRemaining = 0;
+    sBattleMusicCurrent = 0;
+    sBattleMusicInitial = 0;
+    sBattleMusicEnabled = 0;
+    sBattleMusicStarted = 0;
+}
+
+void BattleMusic_SetPlaylist(const s32 *ids, s32 count, s32 selected) {
+    s32 i;
+    s32 selectedGroup = BattleMusic_IsExternal(selected);
+
+    BattleMusic_Clear();
+    if (!Port_RandomMusicEnabled() || ids == NULL || count <= 0) {
+        return;
+    }
+    if (count > BATTLE_MUSIC_MAX) {
+        count = BATTLE_MUSIC_MAX;
+    }
+    for (i = 0; i < count; i++) {
+        if (BattleMusic_IsExternal(ids[i]) == selectedGroup) {
+            sBattleMusicIds[sBattleMusicCount++] = ids[i];
+        }
+    }
+    if (sBattleMusicCount == 0) {
+        return;
+    }
+    sBattleMusicCurrent = selected;
+    sBattleMusicInitial = selected;
+    sBattleMusicEnabled = sBattleMusicCount > 1;
+}
+
+static void BattleMusic_Shuffle(void) {
+    s32 i, j, value;
+    sBattleMusicRemaining = 0;
+    for (i = 0; i < sBattleMusicCount; i++) {
+        if (sBattleMusicIds[i] != sBattleMusicCurrent) {
+            sBattleMusicOrder[sBattleMusicRemaining++] = i;
+        }
+    }
+    if (sBattleMusicRemaining == 0) {
+        sBattleMusicOrder[sBattleMusicRemaining++] = 0;
+    }
+    for (i = sBattleMusicRemaining - 1; i > 0; i--) {
+        j = Rand_Range(i + 1);
+        value = sBattleMusicOrder[i];
+        sBattleMusicOrder[i] = sBattleMusicOrder[j];
+        sBattleMusicOrder[j] = value;
+    }
+}
+
+static s32 BattleMusic_Next(void) {
+    if (sBattleMusicRemaining == 0) {
+        BattleMusic_Shuffle();
+    }
+    return sBattleMusicIds[sBattleMusicOrder[--sBattleMusicRemaining]];
+}
+
+static void BattleMusic_Reset(void) {
+    if (!sBattleMusicEnabled) {
+        return;
+    }
+    sBattleMusicCurrent = sBattleMusicInitial;
+    sBattleMusicRemaining = 0;
+    sBattleMusicStarted = 0;
+}
+
+static void BattleMusic_Update(void) {
+    if (!sBattleMusicEnabled) {
+        return;
+    }
+    if (BattleResult_GetFlags() != 0) {
+        sBattleMusicEnabled = 0;
+        return;
+    }
+    if (!sBattleMusicStarted) {
+        if (!Bgm_IsStopped()) {
+            sBattleMusicStarted = 1;
+        }
+        return;
+    }
+    if (Bgm_IsStopped()) {
+        sBattleMusicCurrent = BattleMusic_Next();
+        Bgm_Play(PORT_BGM_FILE(sBattleMusicCurrent));
+        sBattleMusicStarted = 0;
+    }
+}
+#else
+void BattleMusic_Clear(void) { }
+void BattleMusic_SetPlaylist(const s32 *ids, s32 count, s32 selected) {
+    (void)ids;
+    (void)count;
+    (void)selected;
+}
+static void BattleMusic_Reset(void) { }
+static void BattleMusic_Update(void) { }
+#endif
+
 /* Returns the battle's shared state. */
 BattleWork *Battle_GetWork(void) {
     return &gBattleWork;
@@ -39,6 +157,7 @@ BattleWork *Battle_GetWork(void) {
 
 /* Zeroes the whole work, then puts the setup, result and event blocks in their empty state. */
 void Battle_ClearWork(void) {
+    BattleMusic_Clear();
     memset(Battle_GetWork(), 0, sizeof(BattleWork));
     BattleSetup_Clear();
     BattleResult_Clear();
@@ -55,6 +174,7 @@ void Battle_ResetWork(void) {
     BattleReplay_ClearDataFlag();
     BattleResult_Clear();
     BtlEvent_Reset();
+    BattleMusic_Reset();
 #ifdef PORT
     Bgm_Play(PORT_BGM_FILE(Battle_GetBgm())); /* (a song added from outside the disc has a file id of its own) */
 #else
@@ -74,6 +194,7 @@ void Battle_UpdateWork(void) {
     }
     BattleResult_CountFrame();
     BtlEvent_Update();
+    BattleMusic_Update();
 }
 
 /* Returns the same block as Battle_GetWork (the setup lives at its start). */
