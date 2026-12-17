@@ -1641,6 +1641,18 @@ static int vk_init(void) {
     }
     fprintf(stderr, "bt3: Vulkan GPU device created successfully (driver: %s)\n", SDL_GetGPUDeviceDriver(sDev));
     {
+        const SDL_GPUTextureUsageFlags usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+        const int hasRgba8 = SDL_GPUTextureSupportsFormat(sDev, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
+            SDL_GPU_TEXTURETYPE_2D, usage);
+        const int hasR8 = SDL_GPUTextureSupportsFormat(sDev, SDL_GPU_TEXTUREFORMAT_R8_UNORM,
+            SDL_GPU_TEXTURETYPE_2D, usage);
+        if (!hasRgba8 || !hasR8) {
+            fprintf(stderr, "bt3: Vulkan: required render-target formats unavailable (RGBA8: %d, R8: %d)\\n",
+                    hasRgba8, hasR8);
+            return 0;
+        }
+    }
+    {
         const SDL_GPUTextureUsageFlags usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
         const int wantD24 = getenv("BT3_VK_D24S8") != NULL && atoi(getenv("BT3_VK_D24S8")) != 0;
         const int hasD32S8 = SDL_GPUTextureSupportsFormat(sDev, SDL_GPU_TEXTUREFORMAT_D32_FLOAT_S8_UINT,
