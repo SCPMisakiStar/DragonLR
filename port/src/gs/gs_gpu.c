@@ -1189,6 +1189,9 @@ static SDL_GPUFence *sLagFences[16];
 static unsigned sLagHead, sLagTail;
 static pthread_mutex_t sLagLock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t sLagWake = PTHREAD_COND_INITIALIZER;
+static pthread_t sLagThread;
+static int sLagStarted, sLagStop;
+
 static void *lag_waiter(void *unused) {
     extern void Port_LagMark(int what);
     (void)unused;
@@ -1198,8 +1201,12 @@ static void *lag_waiter(void *unused) {
     for (;;) {
         SDL_GPUFence *f;
         pthread_mutex_lock(&sLagLock);
-        while (sLagHead == sLagTail) {
+        while (sLagHead == sLagTail && !sLagStop) {
             pthread_cond_wait(&sLagWake, &sLagLock);
+        }
+        if (sLagHead == sLagTail && sLagStop) {
+            pthread_mutex_unlock(&sLagLock);
+            break;
         }
         f = sLagFences[sLagTail++ % 16];
         pthread_mutex_unlock(&sLagLock);
@@ -1211,21 +1218,60 @@ static void *lag_waiter(void *unused) {
     }
     return NULL;
 }
+
 static void lag_fence(SDL_GPUFence *f) {
-    static int started;
+    int wait_here = 0;
     pthread_mutex_lock(&sLagLock);
-    if (!started) {
-        pthread_t t;
-        started = 1;
-        pthread_create(&t, NULL, lag_waiter, NULL);
+    if (!sLagStarted && !sLagStop) {
+        if (pthread_create(&sLagThread, NULL, lag_waiter, NULL) == 0) {
+            sLagStarted = 1;
+        } else {
+            /* Diagnostics must remain usable even if the optional worker cannot be created. */
+            wait_here = 1;
+        }
     }
-    if (sLagHead - sLagTail < 16) {
-        sLagFences[sLagHead++ % 16] = f;
-        pthread_cond_signal(&sLagWake);
-    } else {
-        SDL_ReleaseGPUFence(sDev, f); /* (the waiter is behind: this one is not timed) */
+    if (sLagStarted && !sLagStop) {
+        if (sLagHead - sLagTail < 16) {
+            sLagFences[sLagHead++ % 16] = f;
+            pthread_cond_signal(&sLagWake);
+        } else {
+            SDL_ReleaseGPUFence(sDev, f); /* (the waiter is behind: this one is not timed) */
+        }
+    } else if (!wait_here) {
+        wait_here = 1;
     }
     pthread_mutex_unlock(&sLagLock);
+
+    if (wait_here && f != NULL) {
+        SDL_WaitForGPUFences(sDev, true, &f, 1);
+        Port_LagMark('G');
+        SDL_ReleaseGPUFence(sDev, f);
+    }
+}
+
+static void lag_waiter_stop(void) {
+    pthread_t thread;
+    int join = 0;
+
+    pthread_mutex_lock(&sLagLock);
+    if (sLagStarted) {
+        sLagStop = 1;
+        thread = sLagThread;
+        join = 1;
+        pthread_cond_broadcast(&sLagWake);
+    }
+    pthread_mutex_unlock(&sLagLock);
+
+    if (join) {
+        /* Drain queued fences before the GPU device is destroyed. */
+        pthread_join(thread, NULL);
+        pthread_mutex_lock(&sLagLock);
+        memset(sLagFences, 0, sizeof(sLagFences));
+        sLagHead = sLagTail = 0;
+        sLagStarted = 0;
+        sLagStop = 0;
+        pthread_mutex_unlock(&sLagLock);
+    }
 }
 
 /* --- pipelines ---------------------------------------------------------------------------------- */
@@ -4120,6 +4166,9 @@ static void vk_target_copy(int src, int dst) {
    owns teardown of its child GPU objects, including partially-created shaders, buffers and targets. */
 static void vk_destroy(void) {
     int i;
+
+    /* Keep sDev alive until the diagnostic worker has consumed and released every queued fence. */
+    lag_waiter_stop();
 
     if (sPresentThread != NULL) {
         present_flush();
