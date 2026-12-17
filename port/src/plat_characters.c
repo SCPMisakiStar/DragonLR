@@ -338,7 +338,8 @@ static int asset_seen_before(const char *array_begin, const char *current,
 static int read_assets(const char *data, size_t size, CharPackage *pkg, const char *dir,
                        int target_index, char *target_path, size_t target_capacity,
                        long *target_size, PortCharacterAssetInfo *assets_out,
-                       int assets_capacity, const char *resource_paths[PORT_CHAR_RESOURCE_COUNT],
+                       int assets_capacity,
+                       const char resource_paths[PORT_CHAR_RESOURCE_COUNT][PORT_CHAR_PATH_MAX],
                        long resource_sizes[PORT_CHAR_RESOURCE_COUNT]) {
     const char *b, *e;
     Json j;
@@ -579,7 +580,7 @@ static int load_package(const char *dir, const char *folder, CharPackage *pkg, i
     }
     if (!read_resource_paths(data, got, resource_paths) ||
         !read_assets(data, got, pkg, package_dir, -1, NULL, 0, NULL, NULL, 0,
-                     (const char **)resource_paths, resource_sizes)) {
+                     resource_paths, resource_sizes)) {
         if (diagnostics) fprintf(stderr, "bt3: characters: %s: invalid assets list or file\\n", folder); return 0;
     }
     if (!validate_resource_roles(resource_paths, resource_sizes)) {
