@@ -69,7 +69,7 @@ static ModsInfo sInfo[MODS_MAX];
 static int sCount;
 static int sLoaded;
 static pthread_mutex_t sLock = PTHREAD_MUTEX_INITIALIZER;
-static volatile int sReload, sDirty;
+static int sReload, sDirty; /* accessed atomically: UI requests are consumed by the game thread */
 static int sCurrent = -1;           /* the mod whose script is running (its HUD calls, its log lines) */
 
 extern void *PortMa_Start(const char *path, int loop);
@@ -110,8 +110,8 @@ void Mods_Lock(void) { pthread_mutex_lock(&sLock); }
 void Mods_Unlock(void) { pthread_mutex_unlock(&sLock); }
 int Mods_Count(void) { return sCount; }
 ModsInfo *Mods_Info(int i) { return i >= 0 && i < sCount ? &sInfo[i] : NULL; }
-void Mods_SettingChanged(void) { sDirty = 1; }
-void Mods_ReloadAsk(void) { sReload = 1; }
+void Mods_SettingChanged(void) { __atomic_store_n(&sDirty, 1, __ATOMIC_RELEASE); }
+void Mods_ReloadAsk(void) { __atomic_store_n(&sReload, 1, __ATOMIC_RELEASE); }
 
 const char *Mods_Folder(void) {
     const char *p = getenv("BT3_MODS");
@@ -1742,12 +1742,10 @@ static void mods_tick_body(void) {
     int i;
 
     PortEnvironment_Reset(); /* each blank starts neutral; active mods publish from on_frame */
-    if (sReload || !sLoaded) {
-        sReload = 0;
+    if (__atomic_exchange_n(&sReload, 0, __ATOMIC_ACQ_REL) || !sLoaded) {
         load_all();
     }
-    if (sDirty) {
-        sDirty = 0;
+    if (__atomic_exchange_n(&sDirty, 0, __ATOMIC_ACQ_REL)) {
         settings_save();
     }
     if (sCount == 0) {
