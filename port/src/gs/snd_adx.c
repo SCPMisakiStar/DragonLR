@@ -610,6 +610,10 @@ static void start(Player *p, const char *path) {
     SDL_SetAudioStreamGetCallback(p->stream, feed, p);
     if (!SDL_BindAudioStream(sDevice, p->stream)) {
         fprintf(stderr, "bt3: sound stream: %s\n", SDL_GetError());
+        /* A failed bind leaves no playable stream: release the callback, stream and decoded file. */
+        SDL_SetAudioStreamGetCallback(p->stream, NULL, NULL);
+        stop(p);
+        return;
     }
 }
 
