@@ -47,21 +47,36 @@ final class ModFileStore {
         copyStream(input, destination, new byte[65536]);
     }
 
+    /**
+     * Publishes imported files only after the complete contents have been synced.
+     * The temporary sibling keeps the final path absent while the copy is in progress.
+     */
     static void copyStream(InputStream input, File destination, byte[] buffer) throws IOException {
+        if (input == null) throw new IllegalArgumentException("Flujo de entrada no válido.");
+        if (destination == null) throw new IllegalArgumentException("Destino no válido.");
         if (buffer == null || buffer.length == 0) throw new IllegalArgumentException("Búfer de copia no válido.");
-        if (!destination.createNewFile()) {
+        File parent = destination.getParentFile();
+        if (parent == null || !parent.isDirectory()) {
+            throw new IOException("La carpeta de destino no existe.");
+        }
+        if (destination.exists()) {
             throw new IOException("El archivo de destino ya existe.");
         }
-        boolean complete = false;
+
+        File staged = File.createTempFile(".dragonlr-", ".part", parent);
+        boolean published = false;
         try {
-            try (FileOutputStream output = new FileOutputStream(destination)) {
+            try (FileOutputStream output = new FileOutputStream(staged)) {
                 int count;
                 while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
                 output.getFD().sync();
             }
-            complete = true;
+            if (destination.exists() || !staged.renameTo(destination)) {
+                throw new IOException("No se pudo publicar el archivo importado.");
+            }
+            published = true;
         } finally {
-            if (!complete) destination.delete();
+            if (!published) staged.delete();
         }
     }
 
