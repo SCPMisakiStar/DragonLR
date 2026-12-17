@@ -2,11 +2,13 @@
 #ifndef PORT_GS_TEXPACK_H
 #define PORT_GS_TEXPACK_H
 #include <stdint.h>
+#include <stddef.h>
 
 #define TEXPACK_MAX_LEVELS 14
 
 typedef struct TexPackImage {
-    uint8_t *file;                            /* the whole file */
+    uint8_t *file;                            /* backing allocation */
+    size_t allocation_bytes;                  /* requested allocation size, including unused DDS bytes */
     uint32_t w, h;
     int format;                               /* 0: 8-bit R, G, B, A; 1, 2, 3: DXT1, DXT3, DXT5 */
     int levels;
