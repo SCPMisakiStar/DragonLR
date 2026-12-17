@@ -30,11 +30,23 @@ final class IsoExtractionService {
     private static native boolean nativeExtractionRunning();
     private static native void nativeJoinExtraction();
 
+    private static volatile boolean requestActive;
+
     private IsoExtractionService() {
     }
 
+    static synchronized boolean tryBeginRequest() {
+        if (requestActive || nativeExtractionRunning()) return false;
+        requestActive = true;
+        return true;
+    }
+
+    static synchronized void endRequest() {
+        requestActive = false;
+    }
+
     static boolean isRunning() {
-        return nativeExtractionRunning();
+        return requestActive || nativeExtractionRunning();
     }
 
     static synchronized Result extractNext(InstallationManager installations, JSONArray entries,
