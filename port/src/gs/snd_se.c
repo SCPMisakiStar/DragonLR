@@ -128,9 +128,16 @@ static int lookup(const Bank *b, int id, uint32_t *start, uint32_t *rate) {
         return 0;
     }
     o = le32(vagi + 0x10 + 4 * vag);
-    *start = b->spu + le32(vagi + o);
+    {
+        uint32_t offset = le32(vagi + o);
+        /* Check by subtraction: adding an untrusted bank offset first could wrap uint32_t. */
+        if (b->spu > SPU_TOTAL - 16 || offset > SPU_TOTAL - b->spu - 16) {
+            return 0;
+        }
+        *start = b->spu + offset;
+    }
     *rate = le16(vagi + o + 4);
-    return *start + 16 <= SPU_TOTAL && *rate != 0;
+    return *rate != 0;
 }
 
 /* Decodes the voice's next 16-byte block into v->buf. */
@@ -139,7 +146,7 @@ static void decode_block(Voice *v) {
     const uint8_t *p;
     int shift, filter, flags, i;
 
-    if (v->last || v->pos + 16 > SPU_TOTAL) {
+    if (v->last || v->pos > SPU_TOTAL - 16) {
         v->ended = 1;
         v->have = 0;
         return;
