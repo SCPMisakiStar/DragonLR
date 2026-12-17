@@ -695,7 +695,7 @@ static int get(int id, TexPackImage *img, int pin) {
     Entry *e;
     int r;
 
-    if (id < 0 || (uint32_t)id >= sCount) {
+    if (img == NULL || id < 0 || (uint32_t)id >= sCount) {
         return -1;
     }
     if (sSync < 0) {
@@ -705,15 +705,34 @@ static int get(int id, TexPackImage *img, int pin) {
         sBudgetExplicit = configuredMB > 0;
         sBudget = sBudgetExplicit ? (size_t)configuredMB << 20 :
                   sRuntimeBudgetValid ? sRuntimeBudget : default_budget();
-        sHeld = malloc(sCount * sizeof(uint32_t));
+        if ((size_t)sCount > SIZE_MAX / sizeof(*sHeld)) {
+            sSync = 1;
+            return -1;
+        }
+        sHeld = malloc((size_t)sCount * sizeof(*sHeld));
+        if (sHeld == NULL) {
+            /* Keep the original game texture when the optional pack index cannot fit. */
+            sSync = 1;
+            return -1;
+        }
         sLock = SDL_CreateMutex();
+        if (sLock == NULL) {
+            free(sHeld);
+            sHeld = NULL;
+            sSync = 1;
+            return -1;
+        }
         sWake = SDL_CreateCondition();
-        if (!sSync && sLock != NULL && sWake != NULL) {
+        if (!sSync && sWake != NULL) {
             sReader = SDL_CreateThread(reader, "bt3-texpack", NULL);
         }
         if (sReader == NULL) {
+            /* Missing worker/condition: load synchronously using the valid mutex. */
             sSync = 1;
         }
+    }
+    if (sLock == NULL || sHeld == NULL) {
+        return -1;
     }
     e = &sEntries[id];
     SDL_LockMutex(sLock);
