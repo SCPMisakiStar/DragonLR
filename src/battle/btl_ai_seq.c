@@ -2,6 +2,10 @@
 #include "battle/btl_ai_int.h"
 #include "battle/btl_ai_seq_a.h"
 
+#ifdef PORT
+extern s32 Port_GameplayModern(void);
+#endif
+
 /*
  * CPU player, first object: 0x1B4140..0x1B6D50 (the former btl_ai_seq_a.c, 0x1B4140..0x1B6008, merged at
  * integration in front of the code that was here before: step handlers 14..23 and BtlAi_RunSeq, see the separator
