@@ -895,34 +895,66 @@ void EftWater_Init(void *task) {
 
     if (gEftDust == NULL) {
         gEftDust = BtlPool_Alloc(BtlPool_GetCurrent(), sizeof(EftWater));
+        if (gEftDust == NULL) {
+            BtlTask_SetDead(task);
+            return;
+        }
         memset(gEftDust, 0, sizeof(EftWater));
     }
     if (gEftDust->wake == NULL) {
         gEftDust->wake = BtlPool_Alloc(BtlPool_GetCurrent(), 0x18);
+        if (gEftDust->wake == NULL) {
+            BtlTask_SetDead(task);
+            return;
+        }
         memset(gEftDust->wake, 0, 0x18);
     }
     if (gEftDust->splash == NULL) {
         gEftDust->splash = BtlPool_Alloc(BtlPool_GetCurrent(), 0x280);
+        if (gEftDust->splash == NULL) {
+            BtlTask_SetDead(task);
+            return;
+        }
         memset(gEftDust->splash, 0, 0x280);
     }
     if (gEftDust->trailPool == NULL) {
         gEftDust->trailPool = BtlPool_Alloc(BtlPool_GetCurrent(), 0x21C);
+        if (gEftDust->trailPool == NULL) {
+            BtlTask_SetDead(task);
+            return;
+        }
         memset(gEftDust->trailPool, 0, 0x21C);
     }
     if (gEftDust->dropPool == NULL) {
         gEftDust->dropPool = BtlPool_Alloc(BtlPool_GetCurrent(), 0x1A40);
+        if (gEftDust->dropPool == NULL) {
+            BtlTask_SetDead(task);
+            return;
+        }
         memset(gEftDust->dropPool, 0, 0x1A40);
     }
     if (gEftDust->ringPool == NULL) {
         gEftDust->ringPool = BtlPool_Alloc(BtlPool_GetCurrent(), 0x960);
+        if (gEftDust->ringPool == NULL) {
+            BtlTask_SetDead(task);
+            return;
+        }
         memset(gEftDust->ringPool, 0, 0x960);
     }
     if (gEftDust->sprayPool == NULL) {
         gEftDust->sprayPool = BtlPool_Alloc(BtlPool_GetCurrent(), 0x10E0);
+        if (gEftDust->sprayPool == NULL) {
+            BtlTask_SetDead(task);
+            return;
+        }
         memset(gEftDust->sprayPool, 0, 0x10E0);
     }
     if (gEftDust->mistPool == NULL) {
         gEftDust->mistPool = BtlPool_Alloc(BtlPool_GetCurrent(), 0x14A0);
+        if (gEftDust->mistPool == NULL) {
+            BtlTask_SetDead(task);
+            return;
+        }
         memset(gEftDust->mistPool, 0, 0x14A0);
     }
     stage = (s32 *)BtlScene_GetStageData();
@@ -935,6 +967,9 @@ void EftWater_Init(void *task) {
 
 /* Water task term: frees the pools and the state. */
 void EftWater_Term(void) {
+    if (gEftDust == NULL) {
+        return;
+    }
     if (gEftDust->mistPool != NULL) {
         BtlPool_Free(BtlPool_GetCurrent(), gEftDust->mistPool);
         gEftDust->mistPool = NULL;
@@ -971,6 +1006,9 @@ void EftWater_Term(void) {
 
 /* Water task update: the wakes, then every particle list. */
 void EftWater_Update(void) {
+    if (gEftDust == NULL) {
+        return;
+    }
     if (!BtlCharApi_IsInTechnique(0)) {
         gEftDust->blastWait[0] = 0;
     }
