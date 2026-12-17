@@ -1010,6 +1010,11 @@ public class LauncherActivity extends Activity {
 
     private static void postModImportResult(WeakReference<LauncherActivity> activityRef, int section,
                                      int importedCount, String errorText, boolean folderImport) {
+        boolean failed = errorText != null && !errorText.isEmpty();
+        if (failed) {
+            DiagnosticsManager.record("Error al importar mods (sección " + section + ", "
+                    + importedCount + " archivo(s) importado(s)): " + errorText);
+        }
         LauncherActivity activity = activityRef.get();
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
         activity.runOnUiThread(() -> {
@@ -1017,6 +1022,7 @@ public class LauncherActivity extends Activity {
             if (current == null || current.isFinishing() || current.isDestroyed()) return;
             if (importedCount > 0) {
                 String source = folderImport ? " desde la carpeta." : ".";
+                if (failed) source += " La importación se detuvo: " + errorText;
                 Toast.makeText(current, importedCount + " archivo(s) importado(s)" + source,
                         Toast.LENGTH_LONG).show();
             } else {
@@ -1066,6 +1072,7 @@ public class LauncherActivity extends Activity {
                 if (!destination.exists() && !destination.mkdirs()) {
                     throw new java.io.IOException("No se pudo crear la carpeta de destino.");
                 }
+                ModFileStore.removeAbandonedStaging(destination);
                 for (Uri uri : selectedUris) {
                     String sourceName = queryDisplayName(resolver, uri);
                     String name = AndroidSongImportService.normalizeName(resolver, uri, sourceName, section);

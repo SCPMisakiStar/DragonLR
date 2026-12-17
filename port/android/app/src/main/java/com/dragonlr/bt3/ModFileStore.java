@@ -43,6 +43,22 @@ final class ModFileStore {
         throw new IOException("No se pudo reservar un nombre temporal único.");
     }
 
+    /**
+     * Removes staging directories left in an import destination by a process that died mid-import.
+     * Call only while holding the ModFileStore class lock, which every creator of them holds.
+     */
+    static void removeAbandonedStaging(File destination) {
+        File[] children = destination == null ? null : destination.listFiles();
+        if (children == null) return;
+        for (File child : children) {
+            String name = child.getName();
+            if (child.isDirectory() && (name.startsWith(".saf-import-")
+                    || name.startsWith(".pak-import-") || name.startsWith(".lua-import-"))) {
+                deleteRecursively(child);
+            }
+        }
+    }
+
     static void copyStream(InputStream input, File destination) throws IOException {
         copyStream(input, destination, new byte[65536]);
     }

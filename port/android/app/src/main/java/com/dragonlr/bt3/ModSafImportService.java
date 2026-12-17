@@ -41,6 +41,8 @@ final class ModSafImportService {
                 throw new IOException("No se pudo crear la carpeta de destino.");
             }
 
+            ModFileStore.removeAbandonedStaging(destination);
+
             String rootId = DocumentsContract.getTreeDocumentId(treeUri);
             Uri rootDocument = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootId);
             String targetName = queryDocumentName(resolver, rootDocument);
