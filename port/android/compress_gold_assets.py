@@ -3,13 +3,22 @@
 from pathlib import Path
 import sys
 
-from PIL import Image
+try:
+    from PIL import Image
+except ModuleNotFoundError as error:
+    if error.name != "PIL":
+        raise
+    Image = None
 
 
 def main() -> int:
     folder = Path(sys.argv[1])
     if not folder.is_dir():
         print(f"Gold Shock assets directory not found; skipping: {folder}")
+        return 0
+
+    if Image is None:
+        print("Pillow is unavailable; keeping the original PNG assets without compression.")
         return 0
 
     total_before = 0
