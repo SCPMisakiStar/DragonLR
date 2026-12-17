@@ -15,8 +15,9 @@ void Job_Clear(void) {
 /* Allocates the job queue (room for JOB_MAX jobs) and empties it. */
 s32 Job_Init(void) {
     Queue *queue;
+    Queue *oldQueue;
 
-    Job_Destroy();
+    oldQueue = gJobQueue;
     queue = Heap_Alloc(sizeof(Queue), 0x20, 0, HEAP_ANY);
     if (queue == NULL) {
         return 0;
@@ -28,7 +29,10 @@ s32 Job_Init(void) {
         return 0;
     }
     gJobQueue = queue;
-    Job_Clear();
+    if (oldQueue != NULL) {
+        Queue_Destroy(oldQueue);
+        Heap_Free(oldQueue);
+    }
     return 1;
 }
 
