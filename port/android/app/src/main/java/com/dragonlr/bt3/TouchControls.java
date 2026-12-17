@@ -72,6 +72,13 @@ final class TouchControls extends View {
     private final boolean[] legendCardDown = new boolean[4];
     private final int[] legendButtonRefs = new int[16];
     private int legendL2Refs;
+    // Vertical movement gesture for the Legends HUD portrait layout.
+    private int legendMovePointer = -1;
+    private static final float LEGEND_MOVE_ZONE_RIGHT = 0.32f;
+    private static final float LEGEND_MOVE_ZONE_TOP = 0.30f;
+    private static final float LEGEND_MOVE_ZONE_BOTTOM = 0.70f;
+    private static final float LEGEND_MOVE_CENTER_Y = 0.505f;
+    private static final float LEGEND_MOVE_MAX_TRAVEL = 0.165f;
 
     private final Control cross = button("X", 0), circle = button("O", 1), square = button("[]", 2), triangle = button("/\\", 3);
     private final Control select = button("SEL", 4), start = button("START", 6), l3 = button("L3", 7), r3 = button("R3", 8);
@@ -122,6 +129,7 @@ final class TouchControls extends View {
 
     private void releaseControls() {
         releaseLegendCards();
+        releaseLegendMovement();
         for (Control c : controls) {
             c.press = 0;
             if (c.stick) {
@@ -825,6 +833,65 @@ final class TouchControls extends View {
         return false;
     }
 
+    /** The marked left-side area acts as a vertical, pressure-by-distance movement stick. */
+    private boolean inLegendMoveZone(float x, float y) {
+        return legendCardsEnabled()
+                && x >= 0f && x <= getWidth() * LEGEND_MOVE_ZONE_RIGHT
+                && y >= getHeight() * LEGEND_MOVE_ZONE_TOP
+                && y <= getHeight() * LEGEND_MOVE_ZONE_BOTTOM;
+    }
+
+    private void updateLegendMovement(float y) {
+        float center = getHeight() * LEGEND_MOVE_CENTER_Y;
+        float delta = y - center;
+        float neutral = Math.min(getWidth() * 0.087f, getHeight() * 0.040f);
+        float max = getHeight() * LEGEND_MOVE_MAX_TRAVEL;
+        float distance = Math.abs(delta);
+        float magnitude = distance <= neutral ? 0f
+                : Math.min(1f, (distance - neutral) / Math.max(1f, max - neutral));
+        // SDL stick Y is negative for up/forward and positive for down/back.
+        GameActivity.nativeAxis(0, 0);
+        GameActivity.nativeAxis(1, Math.round(Math.signum(delta) * magnitude * 32767f));
+    }
+
+    private void releaseLegendMovement() {
+        if (legendMovePointer >= 0) {
+            legendMovePointer = -1;
+            GameActivity.nativeAxis(0, 0);
+            GameActivity.nativeAxis(1, 0);
+        }
+    }
+
+    private void updateLegendMovementTouch(MotionEvent e, int action, int index,
+            boolean lifted, boolean cancel) {
+        if (!legendCardsEnabled()) {
+            releaseLegendMovement();
+            return;
+        }
+        if (cancel) {
+            releaseLegendMovement();
+            return;
+        }
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
+            int id = e.getPointerId(index);
+            float x = e.getX(index), y = e.getY(index);
+            if (legendMovePointer < 0 && !isLegendPointer(id)
+                    && leftStick.pointer < 0 && rightStick.pointer < 0
+                    && inLegendMoveZone(x, y)) {
+                legendMovePointer = id;
+                updateLegendMovement(y);
+            }
+        }
+        if (legendMovePointer >= 0) {
+            if (lifted && e.getPointerId(index) == legendMovePointer) {
+                releaseLegendMovement();
+            } else {
+                int at = e.findPointerIndex(legendMovePointer);
+                if (at >= 0) updateLegendMovement(e.getY(at));
+            }
+        }
+    }
+
     private void setLegendButton(int button, boolean down) {
         if (button < 0 || button >= legendButtonRefs.length) return;
         if (down) {
@@ -1028,6 +1095,7 @@ final class TouchControls extends View {
         boolean lifted = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP;
         boolean cancel = action == MotionEvent.ACTION_CANCEL;
         updateLegendCardTouches(e, action, index, lifted, cancel);
+        updateLegendMovementTouch(e, action, index, lifted, cancel);
         if (!controlsEnabled && style != STYLE_HYBRID) {
             invalidate();
             return true; // HUD cards remain active even when the decorative gamepad is hidden.
@@ -1069,6 +1137,7 @@ final class TouchControls extends View {
                 continue;
             }
             if (c.stick) {
+                if (c == leftStick && legendMovePointer >= 0) continue;
                 float kx = 0, ky = 0;
                 int at = c.pointer < 0 ? -1 : e.findPointerIndex(c.pointer);
                 if (at < 0 || cancel || hidden || (lifted && at == index)) {
@@ -1099,7 +1168,7 @@ final class TouchControls extends View {
             for (int i = 0; i < e.getPointerCount() && !cancel && !hidden; i++) {
                 int id = e.getPointerId(i);
                 if ((lifted && i == index) || isLegendPointer(id)
-                        || id == leftStick.pointer || id == rightStick.pointer) {
+                        || id == leftStick.pointer || id == rightStick.pointer || id == legendMovePointer) {
                     continue;
                 }
                 int direction = c == up ? 0 : c == down ? 1 : c == left ? 2 : c == right ? 3 : -1;
