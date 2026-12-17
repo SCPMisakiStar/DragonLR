@@ -44,10 +44,7 @@ final class ModSafImportService {
             String rootId = DocumentsContract.getTreeDocumentId(treeUri);
             Uri rootDocument = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootId);
             String targetName = queryDocumentName(resolver, rootDocument);
-            File staging = new File(destination, ".saf-import-" + System.nanoTime());
-            if (!staging.mkdirs()) {
-                throw new IOException("No se pudo crear el área temporal de la carpeta.");
-            }
+            File staging = ModFileStore.createUniqueDirectory(destination, ".saf-import-");
 
             int[] imported = {0};
             byte[] copyBuffer = new byte[65536];
