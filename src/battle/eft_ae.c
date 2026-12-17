@@ -1476,7 +1476,7 @@ BtlTask *BtlTask_AddBefore(BtlTask *task, BtlTaskCls *cls, void *arg) {
     }
     list = task->list;
     add = list->free;
-    if (add == NULL) {}
+    if (add == NULL) {
         return NULL;
     }
     if (list->head == NULL) {
