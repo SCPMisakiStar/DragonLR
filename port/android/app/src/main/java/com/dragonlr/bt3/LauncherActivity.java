@@ -648,6 +648,14 @@ public class LauncherActivity extends Activity {
                         final String[][] calculatedHashes = {null};
                         final boolean[] integrityOperationRunning = {false};
                         final TextView[] baselineButtonRef = {null};
+                        final java.util.concurrent.atomic.AtomicBoolean integrityCancelled =
+                                new java.util.concurrent.atomic.AtomicBoolean(false);
+                        card.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                            @Override public void onViewAttachedToWindow(View view) { }
+                            @Override public void onViewDetachedFromWindow(View view) {
+                                integrityCancelled.set(true);
+                            }
+                        });
                         assetList.setVisibility(View.GONE);
                         LinearLayout.LayoutParams assetListParams = new LinearLayout.LayoutParams(
                                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -727,12 +735,15 @@ public class LauncherActivity extends Activity {
                                 String failure = null;
                                 for (int assetIndex = 0; assetIndex < assets.length(); assetIndex++) {
                                     JSONObject asset = assets.optJSONObject(assetIndex);
+                                    if (integrityCancelled.get()) return;
                                     if (asset == null) {
                                         failure = "Metadatos de recurso no válidos.";
                                         continue;
                                     }
                                     hashes[assetIndex] = sha256PackageAsset(packageDirectory,
-                                            asset.optString("path", ""), asset.optLong("size_bytes", -1L));
+                                            asset.optString("path", ""), asset.optLong("size_bytes", -1L),
+                                            integrityCancelled);
+                                    if (integrityCancelled.get()) return;
                                     if (hashes[assetIndex] == null) {
                                         failure = "Uno o más recursos cambiaron, faltan o no pudieron leerse.";
                                     }
@@ -803,13 +814,16 @@ public class LauncherActivity extends Activity {
                                     current.put("assets", entries);
                                     for (int assetIndex = 0; assetIndex < assets.length(); assetIndex++) {
                                         JSONObject asset = assets.optJSONObject(assetIndex);
+                                        if (integrityCancelled.get()) return;
                                         if (asset == null) {
                                             failure = "Metadatos incompletos; no se creó ninguna referencia.";
                                             break;
                                         }
                                         String relativePath = asset.optString("path", "");
                                         long sizeBytes = asset.optLong("size_bytes", -1L);
-                                        String digest = sha256PackageAsset(packageDirectory, relativePath, sizeBytes);
+                                        String digest = sha256PackageAsset(packageDirectory, relativePath, sizeBytes,
+                                                integrityCancelled);
+                                        if (integrityCancelled.get()) return;
                                         if (digest == null) {
                                             failure = "Un recurso falta, cambió de tamaño o no pudo leerse.";
                                             break;
@@ -823,6 +837,7 @@ public class LauncherActivity extends Activity {
                                 } catch (org.json.JSONException error) {
                                     failure = "No se pudo preparar la referencia local.";
                                 }
+                                if (integrityCancelled.get()) return;
                                 final String problem = failure;
                                 final String snapshot = current.toString();
                                 final String prefKey = characterBaselineKey(packageDirectory, packageId, version);
@@ -900,8 +915,9 @@ public class LauncherActivity extends Activity {
         }, "DragonLR-Character-Catalog").start();
     }
 
-    private String sha256PackageAsset(String packageDirectory, String relativePath, long expectedSize) {
-        if (relativePath == null || relativePath.isEmpty() || expectedSize < 0L) return null;
+    private String sha256PackageAsset(String packageDirectory, String relativePath, long expectedSize,
+                                       java.util.concurrent.atomic.AtomicBoolean cancelled) {
+        if (cancelled.get() || relativePath == null || relativePath.isEmpty() || expectedSize < 0L) return null;
         try {
             File root = new File(packageDirectory).getCanonicalFile();
             File target = new File(root, relativePath).getCanonicalFile();
@@ -914,13 +930,13 @@ public class LauncherActivity extends Activity {
             byte[] buffer = new byte[64 * 1024];
             try (InputStream input = new FileInputStream(target)) {
                 int count;
-                while ((count = input.read(buffer)) != -1) {
+                while (!cancelled.get() && (count = input.read(buffer)) != -1) {
                     total += count;
                     if (total > expectedSize) return null;
                     digest.update(buffer, 0, count);
                 }
             }
-            if (total != expectedSize || target.length() != expectedSize) return null;
+            if (cancelled.get() || total != expectedSize || target.length() != expectedSize) return null;
             byte[] bytes = digest.digest();
             char[] hex = "0123456789abcdef".toCharArray();
             StringBuilder result = new StringBuilder(bytes.length * 2);
