@@ -5,7 +5,8 @@
 
 #ifdef PORT
 extern int Port_Setting(const char *name, int def);
-#define BTL_GINYU_BODY_SWAP_ENABLED() (Port_Setting("ginyu_body_swap", 0) != 0)
+extern int Port_GameplayModern(void);
+#define BTL_GINYU_BODY_SWAP_ENABLED() (Port_GameplayModern() && Port_Setting("ginyu_body_swap", 0) != 0)
 #else
 #define BTL_GINYU_BODY_SWAP_ENABLED() 0
 #endif

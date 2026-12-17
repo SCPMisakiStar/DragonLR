@@ -1793,8 +1793,12 @@ public class LauncherActivity extends Activity {
     }
 
     private void addEngineToggle(LinearLayout content, String label, String key, int fallback) {
+        addEngineToggle(content, label, key, fallback, true);
+    }
+
+    private void addEngineToggle(LinearLayout content, String label, String key, int fallback, boolean enabled) {
         boolean initial = engineSetting(key, fallback) != 0;
-        addPanelAction(content, label + " · " + (initial ? "ACTIVADO" : "DESACTIVADO"), true, () -> {
+        addPanelAction(content, label + " · " + (initial ? "ACTIVADO" : "DESACTIVADO"), enabled, () -> {
             int next = engineSetting(key, fallback) == 0 ? 1 : 0;
             saveEngineSetting(key, next);
             showSettingsPanel(activePanel);
@@ -2052,10 +2056,11 @@ public class LauncherActivity extends Activity {
                     new String[] {"Controles clásicos", "Controles modernos"});
             addSettingNote(content, "Controles clásicos: respetan los comandos originales ahora ejecutándose con L1 y su comando correspondiente.");
             addSettingNote(content, "Controles modernos: los controles estándar de Sparking Zero ejecutándose con L1 presionado.");
-            addEngineToggle(content, "Intercambio de cuerpos de Ginyu", "ginyu_body_swap", 0);
-            addSettingNote(content, "Cuando la Ultimate de Ginyu impacta correctamente, intercambia su cuerpo con el del rival alcanzado. Esta opción es independiente y está desactivada por defecto.");
-            addEngineToggle(content, "Transformaciones vinculadas", "gameplay_linked_transformations", 1);
-            addSettingNote(content, "Permite las rutas especiales: Goku SSJ3 a SSJ4, Vegeta SSJ2 a SSJ4, Gohan a Ultimate y Freezer de primera forma a forma final. Desactivala para conservar las rutas normales.");
+            boolean modernGameplayEnabled = engineSetting("gameplay_modern", 0) != 0;
+            addEngineToggle(content, "Intercambio de cuerpos de Ginyu", "ginyu_body_swap", 0, modernGameplayEnabled);
+            addSettingNote(content, "Cuando la Ultimate de Ginyu impacta correctamente, intercambia su cuerpo con el del rival alcanzado. Esta opción requiere Remaster (Gameplay Modern).");
+            addEngineToggle(content, "Transformaciones vinculadas", "gameplay_linked_transformations", 1, modernGameplayEnabled);
+            addSettingNote(content, "Permite las rutas especiales: Goku SSJ3 a SSJ4, Vegeta SSJ2 a SSJ4, Gohan a Ultimate y Freezer de primera forma a forma final. Desactivala para conservar las rutas normales. Requiere Remaster (Gameplay Modern).");
         } else {
             String current = readEngineSettings().get("menu_lang");
             if (current == null) current = "en";

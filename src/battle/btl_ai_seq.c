@@ -2,6 +2,10 @@
 #include "battle/btl_ai_int.h"
 #include "battle/btl_ai_seq_a.h"
 
+#ifdef PORT
+extern s32 Port_GameplayModern(void);
+#endif
+
 /*
  * CPU player, first object: 0x1B4140..0x1B6D50 (the former btl_ai_seq_a.c, 0x1B4140..0x1B6008, merged at
  * integration in front of the code that was here before: step handlers 14..23 and BtlAi_RunSeq, see the separator
@@ -63,6 +67,7 @@ extern s32 BtlCharApi_GetMemberCount(s32 objId);
 extern s32 BtlCharApi_GetMemberHpPercent(s32 objId, s32 member);
 extern s32 BtlCharApi_GetMemberKiPercent(s32 objId, s32 member);
 extern s32 BtlCharApi_GetSwitchTarget(s32 objId);
+extern s32 BtlCharApi_RequestSwitch(s32 objId, s32 member);
 extern s32 BtlCharApi_IsBlockedByOpponent(s32 objId);
 extern u64 BtlCharApi_GetUnk1288(s32 objId);
 extern s32 BtlCharApi_CheckUnkCAC(s32 objId);
@@ -1134,12 +1139,22 @@ s32 BtlAiStep_FacingOpponent(BtlAiWork *ai) {
     return 0;
 }
 
-/* Step handler 13: finished when the fighter's switch target is the member pick 10 chose. */
+/* Step handler 13: request the selected member switch, then finish once accepted. */
 s32 BtlAiStep_SwitchQueued(BtlAiWork *ai) {
     BtlAiSeqA *seq = SEQA(ai);
     s32 target = BtlCharApi_GetSwitchTarget(ai->objId);
     s32 want = seq->timer;
 
+#ifdef PORT
+    /*
+     * Modern gameplay replaces the physical switch chord with a teammate panel.
+     * CPU input is injected and cannot use that panel, so request the same native
+     * switch action directly after the AI has chosen its member.
+     */
+    if (Port_GameplayModern()) {
+        return BtlCharApi_RequestSwitch(ai->objId, want);
+    }
+#endif
     return want == target;
 }
 

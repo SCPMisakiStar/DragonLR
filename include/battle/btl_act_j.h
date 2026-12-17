@@ -97,7 +97,9 @@ typedef struct BtlActJChr {
     /* 0x0FF8 */ u8 unkFF8[0x1004 - 0xFF8];
     /* 0x1004 */ s8 reactCount[0x32]; /* per reaction id: times it was taken, saturating at 100 */
     /* 0x1036 */ s8 reactTimer[0x32]; /* per reaction id: zeroed when the reaction is taken */
-    /* 0x1068 */ u8 unk1068[0x12CC - 0x1068];
+    /* 0x1068 */ u8 unk1068[0x1278 - 0x1068];
+    /* 0x1278 */ s32 injectOn;      /* non-zero for CPU-controlled fighters using injected AI input */
+    /* 0x127C */ u8 unk127C[0x12CC - 0x127C];
     /* 0x12CC */ BtlActJForm form;
     /* 0x1304 */ u8 unk1304[0x1600 - 0x1304];
 } BtlActJChr; /* size 0x1600 */
