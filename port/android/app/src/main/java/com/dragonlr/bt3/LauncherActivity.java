@@ -516,8 +516,12 @@ public class LauncherActivity extends Activity {
                         }
                     });
                 } catch (Exception error) {
-                    runOnUiThread(() -> versionStatus.setText(
-                            "No se pudieron consultar las versiones. Comprueba tu conexión e inténtalo de nuevo."));
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed() || menuScreen != 5 || activePanel != 9
+                                || content.getParent() == null || versionStatus.getParent() != content) return;
+                        versionStatus.setText(
+                                "No se pudieron consultar las versiones. Comprueba tu conexión e inténtalo de nuevo.");
+                    });
                 }
             }, "DragonLR-Environment-Versions").start();
         } else {
