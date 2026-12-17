@@ -402,18 +402,19 @@ static uint32_t sTrackPages;       /* global page numbers in use */
 static uint32_t *sDirty;           /* global page numbers written since the last collect */
 static volatile uint32_t sDirtyCount;
 static volatile uint8_t *sDirtyMark; /* per global page: in sDirty already */
-static uint32_t *sStamp;           /* per global page: the save whose list holds it already */
+static uint64_t *sStamp;           /* per global page: the save whose list holds it already */
 static uint32_t sArenaPages;       /* pages of the block region in use at the last collect */
 
 typedef struct Roll {
     Snapshot small;
     uint32_t *pg;
     uint8_t *data;
-    uint32_t n, cap, id;
+    uint32_t n, cap;
+    uint64_t id;
 } Roll;
 static Roll *sRoll[ROLL_MAX];
 static int sRolls;
-static uint32_t sRollId;
+static uint64_t sRollId;
 
 static int tracked_part(const uint8_t *p) {
     int t;
@@ -559,7 +560,7 @@ static void track_start(void) {
     }
     sDirty = malloc(sizeof(uint32_t) * sTrackPages);
     sDirtyMark = calloc(1, sTrackPages);
-    sStamp = calloc(sizeof(uint32_t), sTrackPages);
+    sStamp = calloc(sizeof(uint64_t), sTrackPages);
     if (sDirty == NULL || sDirtyMark == NULL || sStamp == NULL) {
         fprintf(stderr, "bt3: state: no memory for the copy of the game's memory\n");
         exit(2);
