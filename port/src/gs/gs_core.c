@@ -26,6 +26,7 @@
 #include <string.h>
 #include <time.h>
 #include "gs_internal.h"
+#include "gs_input_devices.h"
 #include "../port_addr.h"
 #include "../../include/plat_device.h"
 
@@ -1495,6 +1496,10 @@ static void gs_shutdown(void) {
         GsGpu_Quit();
     }
     sGpu = 0;
+
+    /* No input reader remains after the render/game shutdown barrier. Retire the
+       SDL event watch and physical gamepads without quitting SDL's shared subsystem. */
+    PortDevices_Shutdown();
 
     /* The render backend and all upload pins are gone; the pack reader can now
        be stopped and its index, paths and decoded CPU images safely released. */
