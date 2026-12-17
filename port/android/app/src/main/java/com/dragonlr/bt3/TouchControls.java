@@ -130,6 +130,12 @@ final class TouchControls extends View {
         }
     }
 
+    /* Clear every synthetic touch input before Android/SDL suspends the activity. */
+    void releaseForPause() {
+        releaseControls();
+        invalidate();
+    }
+
     private void releaseControls() {
         for (Control c : controls) {
             c.press = 0;
