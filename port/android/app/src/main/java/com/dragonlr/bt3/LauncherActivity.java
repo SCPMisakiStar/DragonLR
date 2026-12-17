@@ -95,6 +95,7 @@ public class LauncherActivity extends Activity {
     private int characterCatalogRequestId;
     private String pendingLogText = "";
     private GameLibraryStore libraryStore;
+    private InstallationManager installationManager;
     private static final String EXTRA_INSTALL_FOLDER = "dragonlr.iso.install";
 
     private void applyImmersiveMode() {
@@ -2351,12 +2352,7 @@ public class LauncherActivity extends Activity {
 
     private File selectedGameDataDirectory() {
         JSONObject selected = selectedLibraryEntry();
-        if (selected == null) return null;
-        String folder = selected.optString("folder", "");
-        File internal = new File(new File(getFilesDir(), "gamedata"), folder);
-        if (new File(internal, ".installed").isFile()) return internal;
-        File external = getExternalFilesDir(null);
-        return external == null ? null : new File(new File(external, "gamedata"), folder);
+        return selected == null ? null : installationManager().gameDataDirectory(selected);
     }
 
     private List<String[]> availableUiLanguages() {
@@ -3060,6 +3056,11 @@ public class LauncherActivity extends Activity {
         return libraryStore;
     }
 
+    private InstallationManager installationManager() {
+        if (installationManager == null) installationManager = new InstallationManager(this);
+        return installationManager;
+    }
+
     private JSONArray readLibrary() {
         return libraryStore().readEntries();
     }
@@ -3139,9 +3140,9 @@ public class LauncherActivity extends Activity {
                         File externalRoot = externalBase == null ? null : new File(externalBase, "gamedata");
                         File internalInstall = new File(internalRoot, folder);
                         File externalInstall = externalRoot == null ? null : new File(externalRoot, folder);
-                        if (!deleteLibraryInstallDirectory(internalRoot, internalInstall)
+                        if (!installationManager().deleteLibraryInstallDirectory(internalRoot, internalInstall)
                                 || (externalInstall != null
-                                && !deleteLibraryInstallDirectory(externalRoot, externalInstall))) {
+                                && !installationManager().deleteLibraryInstallDirectory(externalRoot, externalInstall))) {
                             Toast.makeText(this, "No se pudo eliminar completamente la instalación.", Toast.LENGTH_LONG).show();
                             return;
                         }
@@ -3165,27 +3166,7 @@ public class LauncherActivity extends Activity {
                 }).show();
     }
 
-    private boolean deleteLibraryInstallDirectory(File root, File target) throws java.io.IOException {
-        if (root == null || target == null || !target.exists()) return true;
-        File canonicalRoot = root.getCanonicalFile();
-        File canonicalTarget = target.getCanonicalFile();
-        if (!canonicalRoot.equals(canonicalTarget.getParentFile())) {
-            throw new java.io.IOException("La ruta de instalación no pertenece a gamedata.");
-        }
-        return deleteRecursivelyChecked(canonicalTarget);
-    }
 
-    private boolean deleteRecursivelyChecked(File file) {
-        if (file == null || !file.exists()) return true;
-        if (file.isDirectory()) {
-            File[] children = file.listFiles();
-            if (children == null) return false;
-            for (File child : children) {
-                if (!deleteRecursivelyChecked(child)) return false;
-            }
-        }
-        return file.delete();
-    }
 
     private void selectLibraryEntry(String folder) {
         if (isoExtracting) return;
@@ -3212,7 +3193,7 @@ public class LauncherActivity extends Activity {
             return;
         }
         String folder = entry.optString("folder", "");
-        if (folder.isEmpty() || !isInstalled(folder)) {
+        if (folder.isEmpty() || !installationManager().isInstalled(folder)) {
             Toast.makeText(this, "Esta ISO todavía no está extraída. Vuelve a importarla desde Biblioteca.", Toast.LENGTH_LONG).show();
             return;
         }
@@ -3224,25 +3205,7 @@ public class LauncherActivity extends Activity {
         startActivity(game);
     }
 
-    // Game data is unpacked into internal storage; earlier versions used the app's shared storage.
-    private boolean isInstalled(String folder) {
-        if (new File(new File(new File(getFilesDir(), "gamedata"), folder), ".installed").isFile()) return true;
-        File shared = getExternalFilesDir(null);
-        return shared != null
-                && new File(new File(new File(shared, "gamedata"), folder), ".installed").isFile();
-    }
 
-    // Folders of extractions that never finished (the app was closed). Only call while none is running.
-    private void deleteUnfinishedInstalls() {
-        File[] folders = new File(getFilesDir(), "gamedata").listFiles();
-        if (folders == null) return;
-        for (File folder : folders) {
-            if (folder.isDirectory() && folder.getName().startsWith("iso ")
-                    && !new File(folder, ".installed").isFile()) {
-                deleteRecursively(folder);
-            }
-        }
-    }
 
     private void openIsoPicker() {
         if (isoExtracting) return;
@@ -3269,22 +3232,7 @@ public class LauncherActivity extends Activity {
         return name;
     }
 
-    private String nextInstallFolder(JSONArray entries) {
-        int next = 1;
-        for (int i = 0; i < entries.length(); i++) {
-            JSONObject entry = entries.optJSONObject(i);
-            if (entry == null) continue;
-            String folder = entry.optString("folder", "");
-            if (folder.startsWith("iso ")) {
-                try { next = Math.max(next, Integer.parseInt(folder.substring(4)) + 1); }
-                catch (NumberFormatException ignored) { }
-            }
-        }
-        File internal = new File(getFilesDir(), "gamedata");
-        File shared = new File(getExternalFilesDir(null), "gamedata");
-        while (new File(internal, "iso " + next).exists() || new File(shared, "iso " + next).exists()) next++;
-        return "iso " + next;
-    }
+
 
     private void importIso(Uri uri) {
         final String originalName = displayName(uri);
@@ -3293,7 +3241,7 @@ public class LauncherActivity extends Activity {
             try {
                 final File copiedIso = IsoImportService.copy(
                         getContentResolver(), getExternalFilesDir(null), uri, originalName);
-                final String folder = nextInstallFolder(readLibrary());
+                final String folder = installationManager().nextInstallFolder(readLibrary());
                 runOnUiThread(() -> beginIsoExtraction(copiedIso, folder, originalName));
             } catch (Exception error) {
                 final String message = error.getMessage() != null ? error.getMessage() : "error de lectura";
@@ -3315,7 +3263,7 @@ public class LauncherActivity extends Activity {
         new Thread(() -> {
             final IsoExtractionService.Result result;
             try {
-                deleteUnfinishedInstalls();
+                installationManager().deleteUnfinishedInstalls();
                 File installerLog = DiagnosticsManager.createInstallerLog(this);
                 DiagnosticsManager.record("Inicio de diagnóstico de instalación ISO: " + originalName);
                 result = IsoExtractionService.extract(base, iso, folder,
