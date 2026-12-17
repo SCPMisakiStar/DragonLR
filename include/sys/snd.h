@@ -27,7 +27,7 @@ enum {
     SND_RPC_INIT = 0x0,        /* size 4, no arguments */
     SND_RPC_TERM = 0x1,        /* size 4, no arguments */
     SND_RPC_RESET = 0x2,       /* size 4, no arguments (the queue is dropped first) */
-    SND_RPC_SET_BANK = 0x3,    /* size 0x18: mask, spuAddr, hdIopAddr, seqIopAddr, hdSize, seqSize */
+    SND_RPC_SET_BANK = 0x3,    /* size 0x1C: mask, spuAddr, hdIopAddr, seqIopAddr, hdSize, seqSize, spuSize */
     SND_RPC_FREE_BANK = 0x4,   /* size 4: s32 mask */
     SND_RPC_SET_MONO = 0x5,    /* size 4: s32 mono (0 stereo, 1 mono) */
     SND_RPC_SET_PAUSE = 0x6,   /* size 8: s32 mask, s32 on */
@@ -159,7 +159,7 @@ s32 Snd_RpcIsBusy(void);
 void Snd_RpcInit(void);
 void Snd_RpcTerm(void);
 void Snd_RpcReset(void);
-void Snd_RpcSetBank(s32 mask, s32 spuAddr, void *hdIop, void *seqIop, s32 hdSize, s32 seqSize);
+void Snd_RpcSetBank(s32 mask, s32 spuAddr, void *hdIop, void *seqIop, s32 hdSize, s32 seqSize, s32 spuSize);
 void Snd_RpcFreeBank(s32 mask);
 s32 Snd_QueuePlay(s32 mask, u32 id, u32 volume, u32 pan, s32 pitch, s32 loop);
 void Snd_QueueStopId(s32 mask, u32 id);
