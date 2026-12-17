@@ -2196,6 +2196,7 @@ void CharSel_Input(s32 *running) {
 /* ---- the frame loop (0x348710) ---- */
 
 extern void Battle_ClearWork(void);
+extern void BattleMusic_SetPlaylist(const s32 *ids, s32 count, s32 selected);
 extern void BattleSetup_SetRule(s32 screenMode, s32 mode, s32 bgm, s32 timeLimit, s32 announcer, s32 stage, s32 unk10);
 extern void BattleSetup_SetSide(s32 sideNo, s32 control, s32 pad, s32 memberCount, s32 unk1FC, s32 unk200, s32 lead,
                                 void *bits);
@@ -2336,6 +2337,7 @@ s32 CharSel_Run(s32 section) {
             flag[1] = gSaveData->rule[4] ^ 1;
         }
         Battle_ClearWork();
+        BattleMusic_SetPlaylist(gCharSel->bgmIds, gCharSel->bgmCount - 1, bgm);
         BattleSetup_SetRule(screenMode, mode, bgm, timeLimit, announcer, stage, unk10);
         switch (gCharSel->players) {
         case 0:
