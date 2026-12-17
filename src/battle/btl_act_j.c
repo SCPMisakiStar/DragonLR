@@ -429,7 +429,9 @@ s32 BtlAct_CheckTransformInput(BtlActJChr *chr) {
      * the explicit selector. The selected slot still goes through the game's
      * original validation and queue builder below.
      */
-    if (Port_GameplayModern()) {
+    /* The selector is a physical-player interface. CPU fighters keep the game's
+       injected-input transformation path, even while modern gameplay is enabled. */
+    if (Port_GameplayModern() && !chr->injectOn) {
         index = Port_TransformSelectorTakeSelection(chr->pad);
         if (index < 0) {
             return 0;
