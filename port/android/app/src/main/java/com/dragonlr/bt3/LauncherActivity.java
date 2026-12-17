@@ -1228,80 +1228,23 @@ public class LauncherActivity extends Activity {
         }
         Toast.makeText(this, "Importando carpeta de " + modSectionName(section) + "...", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
-            int[] imported = {0};
+            int count = 0;
             String failure = null;
             try {
-                if (!destination.exists() && !destination.mkdirs()) throw new java.io.IOException("No se pudo crear la carpeta de destino.");
-                String rootId = DocumentsContract.getTreeDocumentId(treeUri);
-                Uri rootDocument = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootId);
-                File target = uniqueDestination(destination, queryDocumentName(rootDocument));
-                if (!target.mkdirs()) throw new java.io.IOException("No se pudo crear la carpeta del mod.");
-                copySafDirectory(treeUri, rootId, target, section, 0, imported);
-                if (imported[0] == 0) {
-                    deleteRecursively(target);
-                    throw new java.io.IOException("La carpeta no contiene archivos compatibles para esta sección.");
-                }
+                count = ModSafImportService.importFolder(getContentResolver(), treeUri, destination, section,
+                        (uri, name, selectedSection) -> normalizeSongImportName(uri, name, selectedSection),
+                        (uri, name, target) -> importSongUri(uri, name, target));
             } catch (Exception error) {
                 failure = error.getMessage() == null ? "Error al leer la carpeta." : error.getMessage();
             }
-            final int count = imported[0];
+            final int importedCount = count;
             final String errorText = failure;
             runOnUiThread(() -> {
-                if (count > 0) Toast.makeText(this, count + " archivo(s) importado(s) desde la carpeta.", Toast.LENGTH_LONG).show();
+                if (importedCount > 0) Toast.makeText(this, importedCount + " archivo(s) importado(s) desde la carpeta.", Toast.LENGTH_LONG).show();
                 else Toast.makeText(this, "No se pudo importar la carpeta: " + errorText, Toast.LENGTH_LONG).show();
                 if (menuScreen == 5) showModsPanel(section);
             });
         }, "DragonLR-Mod-Folder-Import").start();
-    }
-
-    private void copySafDirectory(Uri treeUri, String documentId, File destination,
-                                  int section, int depth, int[] imported) throws Exception {
-        if (depth > 20 || imported[0] >= 5000) throw new java.io.IOException("La carpeta supera el límite de seguridad de importación.");
-        Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, documentId);
-        try (Cursor cursor = getContentResolver().query(childrenUri,
-                new String[] { DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                        DocumentsContract.Document.COLUMN_MIME_TYPE }, null, null, null)) {
-            if (cursor == null) throw new java.io.IOException("No se pudo leer el contenido de la carpeta.");
-            while (cursor.moveToNext()) {
-                String childId = cursor.getString(0);
-                String name = cursor.getString(1);
-                String mime = cursor.getString(2);
-                if (name == null || name.isEmpty() || name.equals(".") || name.equals("..")) continue;
-                File child = new File(destination, new File(name).getName());
-                if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
-                    if (!child.exists() && !child.mkdirs()) throw new java.io.IOException("No se pudo crear " + name);
-                    copySafDirectory(treeUri, childId, child, section, depth + 1, imported);
-                } else {
-                    // No filtrar por extensión: las carpetas de mods pueden incluir manifiestos y recursos auxiliares.
-                    Uri fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childId);
-                    name = normalizeSongImportName(fileUri, name, section);
-                    child = new File(destination, new File(name).getName());
-                    if (section == 6 && name.toLowerCase(java.util.Locale.ROOT).endsWith(".m4a")) {
-                        importSongUri(fileUri, name, destination);
-                        imported[0]++;
-                        continue;
-                    }
-                    if (child.exists()) child = uniqueDestination(destination, name);
-                    try (InputStream input = getContentResolver().openInputStream(fileUri)) {
-                        if (input == null) throw new java.io.IOException("No se pudo leer " + name);
-                        ModFileStore.copyStream(input, child);
-                    }
-                    imported[0]++;
-                }
-            }
-        }
-    }
-
-    private String queryDocumentName(Uri documentUri) {
-        try (Cursor cursor = getContentResolver().query(documentUri,
-                new String[] { DocumentsContract.Document.COLUMN_DISPLAY_NAME }, null, null, null)) {
-            if (cursor != null && cursor.moveToFirst()) {
-                String name = cursor.getString(0);
-                if (name != null && !name.trim().isEmpty()) return new File(name).getName();
-            }
-        } catch (Exception ignored) { }
-        return "Mod importado";
     }
 
     private File stagesDirectory() {
