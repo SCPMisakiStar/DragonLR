@@ -57,8 +57,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 
 public class LauncherActivity extends Activity {
     static {
@@ -1080,7 +1078,7 @@ public class LauncherActivity extends Activity {
                 for (Uri uri : uris) {
                     String name = AndroidSongImportService.normalizeName(getContentResolver(), uri, displayName(uri), section);
                     if (section == 7 && name.toLowerCase(java.util.Locale.ROOT).endsWith(".pak")) {
-                        importPakCharacter(uri, name, destination);
+                        ModPakImportService.importCharacter(getContentResolver(), uri, name, destination);
                         imported++;
                         continue;
                     }
@@ -1116,108 +1114,6 @@ public class LauncherActivity extends Activity {
                 if (menuScreen == 5) showModsPanel(section);
             });
         }, "DragonLR-Mod-File-Import").start();
-    }
-
-    /*
-     * .pak support is intentionally limited to ZIP-container packages. The extension
-     * alone does not identify a format: proprietary Unreal/game PAK variants are rejected
-     * until their specific index/compression/encryption format is implemented.
-     */
-    private void importPakCharacter(Uri uri, String archiveName, File destination) throws Exception {
-        File staging = new File(destination, ".pak-import-" + System.nanoTime());
-        if (!staging.mkdirs()) throw new java.io.IOException("No se pudo crear el área temporal del paquete.");
-        try {
-            int entries = 0;
-            long totalBytes = 0L;
-            byte[] buffer = new byte[65536];
-            InputStream raw = getContentResolver().openInputStream(uri);
-            if (raw == null) throw new java.io.IOException("No se pudo abrir " + archiveName);
-            try (ZipInputStream zip = new ZipInputStream(raw)) {
-                ZipEntry entry;
-                while ((entry = zip.getNextEntry()) != null) {
-                    if (++entries > 4096) throw new java.io.IOException("El .pak supera el límite de 4096 elementos.");
-                    String entryName = entry.getName();
-                    if (entryName == null || entryName.isEmpty()
-                            || entryName.indexOf(0) >= 0) {
-                        throw new java.io.IOException("El .pak contiene una ruta vacía o no válida.");
-                    }
-                    String normalized = entryName.replace('\\', '/');
-                    if (normalized.startsWith("/") || normalized.matches("^[A-Za-z]:.*")) {
-                        throw new java.io.IOException("El .pak contiene una ruta absoluta.");
-                    }
-                    String[] parts = normalized.split("/");
-                    for (String part : parts) {
-                        if (part.equals("..") || part.equals(".")) {
-                            throw new java.io.IOException("El .pak intenta salir de su carpeta.");
-                        }
-                    }
-                    File output = new File(staging, normalized);
-                    if (output.exists() && !entry.isDirectory()) {
-                        throw new java.io.IOException("El .pak contiene rutas duplicadas.");
-                    }
-                    String rootPath = staging.getCanonicalPath() + File.separator;
-                    String outputPath = output.getCanonicalPath();
-                    if (!outputPath.startsWith(rootPath) && !outputPath.equals(staging.getCanonicalPath())) {
-                        throw new java.io.IOException("Ruta insegura dentro del .pak.");
-                    }
-                    if (entry.isDirectory()) {
-                        if (!output.isDirectory() && !output.mkdirs()) {
-                            throw new java.io.IOException("No se pudo crear una carpeta del .pak.");
-                        }
-                    } else {
-                        File parent = output.getParentFile();
-                        if (parent == null || (!parent.isDirectory() && !parent.mkdirs())) {
-                            throw new java.io.IOException("No se pudo crear la carpeta de un recurso.");
-                        }
-                        long fileBytes = 0L;
-                        try (FileOutputStream stream = new FileOutputStream(output)) {
-                            int read;
-                            while ((read = zip.read(buffer)) != -1) {
-                                fileBytes += read;
-                                totalBytes += read;
-                                if (fileBytes > 128L * 1024L * 1024L
-                                        || totalBytes > 512L * 1024L * 1024L) {
-                                    throw new java.io.IOException("El .pak supera los límites de extracción (128 MB por archivo / 512 MB total).");
-                                }
-                                stream.write(buffer, 0, read);
-                            }
-                            stream.getFD().sync();
-                        }
-                    }
-                    zip.closeEntry();
-                }
-            } catch (java.util.zip.ZipException invalidArchive) {
-                throw new java.io.IOException("Este .pak no es un contenedor ZIP compatible. Su formato requiere un extractor específico.");
-            }
-
-            File packageRoot = null;
-            if (new File(staging, "character.json").isFile()) {
-                packageRoot = staging;
-            } else {
-                File[] children = staging.listFiles();
-                if (children != null) {
-                    for (File child : children) {
-                        if (child.isDirectory() && new File(child, "character.json").isFile()) {
-                            if (packageRoot != null) {
-                                throw new java.io.IOException("El .pak contiene más de un paquete de personaje.");
-                            }
-                            packageRoot = child;
-                        }
-                    }
-                }
-            }
-            if (packageRoot == null) {
-                throw new java.io.IOException("El .pak no contiene character.json en la raíz ni en una única carpeta raíz.");
-            }
-
-            String baseName = archiveName.replaceFirst("(?i)\\.pak$", "");
-            File target = uniqueDestination(destination, baseName);
-            if (!packageRoot.renameTo(target)) {
-                throw new java.io.IOException("No se pudo instalar el paquete extraído.");
-            }
-        } finally {
-            deleteRecursively(staging);
-        }
     }
 
     private void importModFolder(Uri treeUri, int section) {
