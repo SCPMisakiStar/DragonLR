@@ -549,11 +549,18 @@ static void start(Player *p, const char *path) {
     }
     fseek(fp, 0, SEEK_END);
     size = ftell(fp);
-    fseek(fp, 0, SEEK_SET);
+    if (size <= 0 || (uint64_t)size > UINT32_MAX || fseek(fp, 0, SEEK_SET) != 0) {
+        fclose(fp);
+        return;
+    }
     p->file = malloc((size_t)size);
+    if (p->file == NULL) {
+        fclose(fp);
+        return;
+    }
     p->size = (uint32_t)fread(p->file, 1, (size_t)size, fp);
     fclose(fp);
-    if (p->size < 0x40 || be16(p->file) != 0x8000 || p->file[4] != 3 || p->file[5] != FRAME || p->file[6] != 4 ||
+    if (p->size != (uint32_t)size || p->size < 0x40 || be16(p->file) != 0x8000 || p->file[4] != 3 || p->file[5] != FRAME || p->file[6] != 4 ||
         p->file[7] < 1 || p->file[7] > 2 || (p->file[0x13] & 8)) {
         fprintf(stderr, "bt3: %s is not an ADX file of the kind the game uses\n", path);
         free(p->file);
@@ -561,9 +568,15 @@ static void start(Player *p, const char *path) {
         return;
     }
     header = be16(p->file + 2) + 4;
-    p->data = header;
     p->channels = p->file[7];
     p->rate = be32(p->file + 8);
+    if (header < 0x40 || header > p->size || p->rate == 0) {
+        free(p->file);
+        p->file = NULL;
+        p->size = 0;
+        return;
+    }
+    p->data = header;
     p->total = be32(p->file + 12);
     highpass = be16(p->file + 16);
     p->loop = 0;
@@ -592,6 +605,9 @@ static void start(Player *p, const char *path) {
     p->stream = SDL_CreateAudioStream(&spec, NULL);
     if (p->stream == NULL) {
         fprintf(stderr, "bt3: sound stream: %s\n", SDL_GetError());
+        free(p->file);
+        p->file = NULL;
+        p->size = 0;
         return;
     }
     p->stN = 0;
