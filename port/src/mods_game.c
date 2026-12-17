@@ -18,6 +18,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef __ANDROID__
+#include <jni.h>
+#include <SDL3/SDL_system.h>
+#endif
+
 #include "gs/mods.h"
 #include "port_addr.h"
 
@@ -175,4 +180,31 @@ void Port_ModsCamera(int side, int objId, int pos, int rot) {
         sZoom[side] = (int)(sCam.zoom * 1000.0f + 0.5f);
         sCollide[side] = sCam.collide;
     }
+}
+
+
+/* Apply the mod's battle-only portrait request on Android's UI thread. */
+void PortMods_AndroidOrientation(int portrait) {
+#ifdef __ANDROID__
+    static int previous = -1;
+    JNIEnv *env;
+    jobject activity;
+    jclass cls;
+    jmethodID method;
+    if (portrait != 0) portrait = 1;
+    if (previous == portrait) return;
+    env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    activity = (jobject)SDL_GetAndroidActivity();
+    if (env == NULL || activity == NULL) return;
+    cls = env->GetObjectClass(activity);
+    method = cls != NULL ? env->GetMethodID(cls, "requestBattlePortrait", "(Z)V") : NULL;
+    if (method != NULL) {
+        env->CallVoidMethod(activity, method, portrait ? JNI_TRUE : JNI_FALSE);
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        else previous = portrait;
+    } else if (env->ExceptionCheck()) env->ExceptionClear();
+    if (cls != NULL) env->DeleteLocalRef(cls);
+#else
+    (void)portrait;
+#endif
 }

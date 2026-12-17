@@ -36,7 +36,8 @@ typedef struct ModsCam {
 } ModsCam;
 
 /* port/src/mods_game.c (the game's side) */
-void PortMods_GameTick(void);                 /* once per blank from Port_VBlank (plat_stub.c) */
+void PortMods_GameTick(void);
+void PortMods_AndroidOrientation(int portrait); /* Android activity orientation; no-op elsewhere */                 /* once per blank from Port_VBlank (plat_stub.c) */
 int PortMods_Read(ModsGame *out);             /* the last blank's reading */
 int PortMods_CamGet(ModsCam *out);            /* during Mods_Camera: the camera being built */
 void PortMods_CamSet(const ModsCam *cam);     /* ... and its new pose */

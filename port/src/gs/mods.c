@@ -72,7 +72,8 @@ static int sLoaded;
 static pthread_mutex_t sLock = PTHREAD_MUTEX_INITIALIZER;
 static volatile int sReload, sDirty;
 static int sCurrent = -1;          /* the mod whose script is running (its HUD calls, its log lines) */
-static int sSplitRequest;           /* the split-screen layout requested by the active mods */
+static int sSplitRequest;
+static int sPortraitRequest; /* portrait orientation requested by an enabled mod this blank */           /* the split-screen layout requested by the active mods */
 
 /* Declarative battle-input bindings. A binding replaces one native action with a physical button,
    optionally qualified by a direction. Mods are resolved in folder order; the last enabled mod wins. */
@@ -554,6 +555,12 @@ static int l_input_clear(lua_State *L) {
 }
 
 static int sSplitLeftSide; /* which fighter's view belongs on the left: 0 or 1 */
+
+static int l_portrait(lua_State *L) {
+    if (lua_type(L, 1) != LUA_TBOOLEAN) return luaL_error(L, "bt3.portrait expects true or false");
+    sPortraitRequest = lua_toboolean(L, 1);
+    return 0;
+}
 
 static int l_split_screen(lua_State *L) {
     int enabled;
@@ -1818,6 +1825,8 @@ static void open_libs(lua_State *L, int i) {
     lua_setfield(L, -2, "setting");
     lua_pushcfunction(L, l_split_screen);
     lua_setfield(L, -2, "split_screen");
+    lua_pushcfunction(L, l_portrait);
+    lua_setfield(L, -2, "portrait");
     lua_pushcfunction(L, l_rgba);
     lua_setfield(L, -2, "rgba");
     lua_pushinteger(L, i);
@@ -2095,6 +2104,7 @@ static void mods_tick_body(void) {
     int i;
 
     sSplitRequest = 0; /* the active mod must request split-screen again on each blank */
+    sPortraitRequest = 0; /* opt-in each blank: a disabled mod restores landscape */
     PortEnvironment_Reset(); /* each blank starts neutral; active mods publish from on_frame */
     if (sReload || !sLoaded) {
         sReload = 0;
@@ -2108,6 +2118,7 @@ static void mods_tick_body(void) {
         if (PortMods_Read(&g)) {
             native_weather_tick(&g);
         }
+        PortMods_AndroidOrientation(0);
         if (sHud.count != 0 || sHide != 0 || memcmp(&sLook, &kLookNone, sizeof(sLook)) != 0) { /* (the last mod gone: its shapes and look too) */
             hud_begin();
             hud_publish();
@@ -2146,6 +2157,7 @@ static void mods_tick_body(void) {
     }
     hud_publish();
     native_weather_tick(&g);
+    PortMods_AndroidOrientation(sPortraitRequest && g.battle);
 }
 
 int Mods_WantCamera(void) {
