@@ -398,6 +398,7 @@ static int load_png(const char *path, TexPackImage *img) {
     }
     SDL_DestroySurface(pixels);
     img->file = f;
+    img->allocation_bytes = total;
     img->w = w;
     img->h = h;
     img->format = 0;
@@ -483,6 +484,7 @@ static int load(const char *path, TexPackImage *img) {
         return 0;
     }
     img->file = f;
+    img->allocation_bytes = size;
     img->w = w;
     img->h = h;
     for (level = 0; level < mips && level < TEXPACK_MAX_LEVELS; level++) {
@@ -521,9 +523,10 @@ static int load(const char *path, TexPackImage *img) {
 static void image_free(TexPackImage *img) {
     SDL_free(img->file);
     img->file = NULL;
+    img->allocation_bytes = 0;
 }
 
-static size_t image_bytes(const TexPackImage *img) {
+static size_t image_payload_bytes(const TexPackImage *img) {
     size_t n = 0;
     int level;
     if (img == NULL || img->levels <= 0 || img->levels > TEXPACK_MAX_LEVELS) {
@@ -536,6 +539,12 @@ static size_t image_bytes(const TexPackImage *img) {
         n += img->bytes[level];
     }
     return n;
+}
+
+
+/* Bytes retained by the backing allocation, including DDS headers and unused trailing data. */
+static size_t image_allocation_bytes(const TexPackImage *img) {
+    return img != NULL && img->allocation_bytes != 0 ? img->allocation_bytes : image_payload_bytes(img);
 }
 
 
@@ -620,6 +629,7 @@ static int cache_read(const char *cachePath, TexPackImage *img) {
         goto done;
     }
     img->file = pixels;
+    img->allocation_bytes = total;
     img->w = h.w;
     img->h = h.h;
     img->format = (int)h.format;
@@ -639,7 +649,7 @@ done:
 static void cache_write(const char *cachePath, const TexPackImage *img) {
     TexPackCacheHeader h;
     char tempPath[1024];
-    size_t total = image_bytes(img), at = 0;
+    size_t total = image_payload_bytes(img), at = 0;
     uint32_t level;
     FILE *fp;
     if (total == 0 || total > TEXPACK_CACHE_LIMIT ||
@@ -741,7 +751,7 @@ static void store(uint32_t id, int ok, const TexPackImage *img) {
         return;
     }
     e->img = *img;
-    e->held = image_bytes(img);
+    e->held = image_allocation_bytes(img);
     e->state = 2;
     sHeld[sHeldCount++] = id;
     sHeldBytes += e->held;
