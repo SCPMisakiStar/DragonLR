@@ -415,17 +415,8 @@ public class LauncherActivity extends Activity {
         panelRoot.addView(scroll, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
-        String heading;
-        switch (section) {
-            case 1: heading = "MODS LUA"; break;
-            case 2: heading = "TEXTURAS"; break;
-            case 3: heading = "MODELOS"; break;
-            case 4: heading = "VOCES"; break;
-            case 5: heading = "ESCENARIOS"; break;
-            case 6: heading = "MÚSICAS"; break;
-            case 7: heading = "PERSONAJES"; break;
-            default: heading = "EXTRAS"; break;
-        }
+        ModType type = ModType.of(section);
+        String heading = type != null ? type.heading : "EXTRAS"; // 9 is a page inside Extras
         content.addView(createPanelText(heading, 23, HIGHLIGHT_COLOR),
                 new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)));
 
@@ -967,41 +958,27 @@ public class LauncherActivity extends Activity {
     }
 
     private File modImportDirectory(int section) {
-        if (section >= 1 && section <= 4) return sharedModsDirectory();
-        if (section == 5) return stagesDirectory();
-        if (section == 6) return songsDirectory();
-        if (section == 7) {
-            File mods = sharedModsDirectory();
-            return mods == null ? null : new File(mods, "characters");
+        ModType type = ModType.of(section);
+        if (type == null) return null;
+        switch (type.root) {
+            case STAGES: return stagesDirectory();
+            case SONGS: return songsDirectory();
+            case MODS: return sharedModsDirectory();
+            default:
+                File mods = sharedModsDirectory();
+                if (mods == null) return null;
+                return new File(mods, type.root == ModType.Root.CHARACTERS ? "characters" : "Extra");
         }
-        if (section == 8) {
-            File mods = sharedModsDirectory();
-            return mods == null ? null : new File(mods, "Extra");
-        }
-        return null;
     }
 
     private String modSectionName(int section) {
-        switch (section) {
-            case 1: return "Mods Lua";
-            case 2: return "Texturas";
-            case 3: return "Modelos";
-            case 4: return "Voces";
-            case 5: return "Escenarios";
-            case 6: return "Músicas";
-            case 7: return "Personajes";
-            case 8: return "Extra";
-            default: return "Mods";
-        }
+        ModType type = ModType.of(section);
+        return type != null ? type.label : "Mods";
     }
 
     private static boolean isAllowedModFile(String name, int section) {
-        String lower = name.toLowerCase(java.util.Locale.ROOT);
-        if (section == 1) return lower.endsWith(".lua");
-        if (section == 5) return lower.endsWith(".unk") || lower.equals("maps.txt");
-        if (section == 6) return isSupportedSong(lower) || lower.endsWith(".m4a");
-        if (section == 7) return lower.endsWith(".pak");
-        return section >= 2 && section <= 4;
+        ModType type = ModType.of(section);
+        return type != null && type.accepts(name);
     }
 
     private File uniqueDestination(File directory, String name) throws java.io.IOException {
@@ -1170,10 +1147,9 @@ public class LauncherActivity extends Activity {
     private File disabledModsDirectory(int section) {
         File root = storagePaths().externalFilesDirectory();
         if (root == null) return null;
-        String folder = section == 1 ? "lua"
-                : section >= 2 && section <= 4 ? "replacements"
-                : section == 5 ? "stages" : "songs";
-        return new File(new File(root, ".dragonlr-disabled"), folder);
+        ModType type = ModType.of(section);
+        if (type == null || type.disabledFolder == null) return null;
+        return new File(new File(root, ".dragonlr-disabled"), type.disabledFolder);
     }
 
     private boolean isLuaModEnabled(String folder) {
@@ -1287,8 +1263,7 @@ public class LauncherActivity extends Activity {
     }
 
     private void toggleManagedFile(int section, String relative, boolean currentlyActive) {
-        File activeRoot = section >= 1 && section <= 4 ? sharedModsDirectory()
-                : section == 5 ? stagesDirectory() : songsDirectory();
+        File activeRoot = modImportDirectory(section);
         File disabledRoot = disabledModsDirectory(section);
         try {
             File from = resolveManagedPath(currentlyActive ? activeRoot : disabledRoot, relative);
@@ -1316,9 +1291,7 @@ public class LauncherActivity extends Activity {
                 .setNegativeButton("CANCELAR", null)
                 .setPositiveButton("ELIMINAR", (dialog, which) -> {
                     try {
-                        File allowedRoot = section == 1 ? sharedModsDirectory()
-                                : section >= 2 && section <= 4 ? sharedModsDirectory()
-                                : section == 5 ? stagesDirectory() : songsDirectory();
+                        File allowedRoot = modImportDirectory(section);
                         File disabledRoot = disabledModsDirectory(section);
                         String allowed = target.getCanonicalPath();
                         if (allowedRoot == null || disabledRoot == null) {
