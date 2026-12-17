@@ -505,6 +505,24 @@ static GsTex target_color(int i) { return (GsTex)sTgCol[i]; }
 static GsTex target_aux(int i) { return (GsTex)sTgAux[i]; }
 static GsTex target_depth(int i) { return (GsTex)sTgDep[i]; }
 
+/* Check the actual GLES extension before choosing a compressed replacement. */
+static int tex_format_supported(int format) {
+    if (format == GS_TEXFMT_RGBA8) return 1;
+    if (format == GS_TEXFMT_BC1) {
+        return SDL_GL_ExtensionSupported("GL_EXT_texture_compression_s3tc") ||
+               SDL_GL_ExtensionSupported("GL_EXT_texture_compression_dxt1");
+    }
+    if (format == GS_TEXFMT_BC2) {
+        return SDL_GL_ExtensionSupported("GL_EXT_texture_compression_s3tc") ||
+               SDL_GL_ExtensionSupported("GL_ANGLE_texture_compression_dxt3");
+    }
+    if (format == GS_TEXFMT_BC3) {
+        return SDL_GL_ExtensionSupported("GL_EXT_texture_compression_s3tc") ||
+               SDL_GL_ExtensionSupported("GL_ANGLE_texture_compression_dxt5");
+    }
+    return 0;
+}
+
 /* Makes a texture; its levels come with tex_upload. GL_TEXTURE_MAX_LEVEL bounds the chain so that a mipmapped
    replacement is complete even if the pack's chain stops short of 1x1. */
 static GsTex tex_create(uint32_t w, uint32_t h, int format, int levels) {
@@ -1554,6 +1572,7 @@ GsBackend sGlBackend = {
     scale_changed,
     white_tex,
     tex_create,
+    tex_format_supported,
     tex_upload,
     tex_upload_borrowed,
     tex_destroy,
