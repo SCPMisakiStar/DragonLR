@@ -134,40 +134,36 @@ int *PortInput_OverlayPad(void) { pthread_once(&sLoadOnce, load); return &sOverl
 
 /* 1 = settings window; 2 = the independent Start + Select menu. */
 int PortInput_Hotkey(const SDL_Event *ev) {
+    int result = 0;
     pthread_once(&sLoadOnce, load);
+
+    /* The event thread may race the game's periodic device refresh. Keep the
+       SDL_Gamepad pointer valid until its button state has been consumed. */
+    PortDevices_Lock();
     if (ev->type == SDL_EVENT_GAMEPAD_BUTTON_UP &&
         (ev->gbutton.button == SDL_GAMEPAD_BUTTON_START || ev->gbutton.button == SDL_GAMEPAD_BUTTON_BACK)) {
         sComboLatch = 0;
-        return 0;
-    }
-    if (gPortInputCapture) { /* (a binding is being taken, or the online screen is up) */
-        return 0;
-    }
-    if (ev->type == SDL_EVENT_KEY_DOWN && !ev->key.repeat) {
-        return sOverlayKey > 0 && (int)ev->key.scancode == sOverlayKey;
-    }
-    if (ev->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+    } else if (!gPortInputCapture && ev->type == SDL_EVENT_KEY_DOWN && !ev->key.repeat) {
+        result = sOverlayKey > 0 && (int)ev->key.scancode == sOverlayKey;
+    } else if (!gPortInputCapture && ev->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
         SDL_Gamepad *g = SDL_GetGamepadFromID(ev->gbutton.which);
         int b = (int)ev->gbutton.button;
         if (sOverlayPad >= 0 && b == sOverlayPad) {
             sSwallow = 1;
-            return 1;
-        }
-        /* START + SELECT counts once per press of the two (sComboLatch, cleared when either is let go). Pressed
-           in the same moment, both "down" events come in one round and each already finds the other held:
-           without the latch the window opened and closed again at once, and only "hold one, press the other"
-           worked. */
-        if (g != NULL && (b == SDL_GAMEPAD_BUTTON_START || b == SDL_GAMEPAD_BUTTON_BACK) &&
-            SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_START) && SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_BACK)) {
+            result = 1;
+        } else if (g != NULL && (b == SDL_GAMEPAD_BUTTON_START || b == SDL_GAMEPAD_BUTTON_BACK) &&
+                   SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_START) &&
+                   SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_BACK)) {
+            /* START + SELECT is latched once per press, including simultaneous down events. */
             sSwallow = 1;
-            if (sComboLatch) {
-                return 0;
+            if (!sComboLatch) {
+                sComboLatch = 1;
+                result = 2;
             }
-            sComboLatch = 1;
-            return 2;
         }
     }
-    return 0;
+    PortDevices_Unlock();
+    return result;
 }
 /* The settings window closed, or its exit question was answered, with a controller button: that press is not the game's. */
 void PortInput_Swallow(void) { sSwallow = 2; }
