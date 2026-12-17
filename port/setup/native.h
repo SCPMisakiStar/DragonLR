@@ -11,7 +11,7 @@ bool Native_Start(const std::string &root, const std::string &iso, const std::st
 bool Native_Poll(std::string &line);                               // the next event line, if there is one
 bool Native_Running(void);
 void Native_Cancel(void);
-void Native_Join(void);                                            // at exit: cancel and wait
+bool Native_Join(void);                                            // at exit: cancel and wait
 bool Native_Installed(const std::string &root, const std::string &installName = "");                    // the game data is unpacked already
 bool Native_EuInstalled(const std::string &root);                  // the European disc's entries are there
 
