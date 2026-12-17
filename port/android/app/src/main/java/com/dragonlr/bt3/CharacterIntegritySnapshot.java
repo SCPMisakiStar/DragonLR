@@ -1,8 +1,9 @@
 package com.dragonlr.bt3;
 
-import java.util.List;
 import org.json.JSONException;
 import org.json.JSONObject;
+
+import java.util.List;
 
 /** Builds the existing schema-1 local integrity snapshot from validated asset hashes. */
 final class CharacterIntegritySnapshot {
