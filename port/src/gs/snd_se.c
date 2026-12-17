@@ -122,7 +122,7 @@ static int lookup(const Bank *b, int id, uint32_t *start, uint32_t *rate) {
     timbre = (uint32_t)id;
     if (sesq != NULL && sesqSize >= 0x38 && (uint32_t)id <= (sesqSize - 0x38) / 4) {
         uint32_t seqOffset = le32(sesq + 0x34 + 4 * (uint32_t)id);
-        if (seqOffset <= sesqSize - 0x14) {
+        if (seqOffset >= 0x10 && seqOffset <= sesqSize - 0x14) {
             const uint8_t *seq = sesq + seqOffset;
             if (seq[0x11] == 0x90) { /* note on: 90, 00, timbre, velocity */
                 timbre = seq[0x13];
@@ -140,7 +140,7 @@ static int lookup(const Bank *b, int id, uint32_t *start, uint32_t *rate) {
         return 0;
     }
     o = le32(vagi + 0x10 + 4 * vag);
-    if (o > vagiSize - 6) {
+    if (o < 0x10 || o > vagiSize - 6) {
         return 0;
     }
     {
