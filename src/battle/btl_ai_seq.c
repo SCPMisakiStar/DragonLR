@@ -63,6 +63,7 @@ extern s32 BtlCharApi_GetMemberCount(s32 objId);
 extern s32 BtlCharApi_GetMemberHpPercent(s32 objId, s32 member);
 extern s32 BtlCharApi_GetMemberKiPercent(s32 objId, s32 member);
 extern s32 BtlCharApi_GetSwitchTarget(s32 objId);
+extern s32 BtlCharApi_RequestSwitch(s32 objId, s32 member);
 extern s32 BtlCharApi_IsBlockedByOpponent(s32 objId);
 extern u64 BtlCharApi_GetUnk1288(s32 objId);
 extern s32 BtlCharApi_CheckUnkCAC(s32 objId);
