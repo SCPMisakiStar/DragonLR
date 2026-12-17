@@ -60,18 +60,27 @@ final class ModPakImportService {
                             throw new java.io.IOException("No se pudo crear la carpeta de un recurso.");
                         }
                         long fileBytes = 0L;
-                        try (FileOutputStream stream = new FileOutputStream(output)) {
-                            int read;
-                            while ((read = zip.read(buffer)) != -1) {
-                                fileBytes += read;
-                                totalBytes += read;
-                                if (fileBytes > 128L * 1024L * 1024L
-                                        || totalBytes > 512L * 1024L * 1024L) {
-                                    throw new java.io.IOException("El .pak supera los límites de extracción (128 MB por archivo / 512 MB total).");
+                        if (!output.createNewFile()) {
+                            throw new java.io.IOException("El .pak intenta sobrescribir un recurso existente.");
+                        }
+                        boolean complete = false;
+                        try {
+                            try (FileOutputStream stream = new FileOutputStream(output)) {
+                                int read;
+                                while ((read = zip.read(buffer)) != -1) {
+                                    fileBytes += read;
+                                    totalBytes += read;
+                                    if (fileBytes > 128L * 1024L * 1024L
+                                            || totalBytes > 512L * 1024L * 1024L) {
+                                        throw new java.io.IOException("El .pak supera los límites de extracción (128 MB por archivo / 512 MB total).");
+                                    }
+                                    stream.write(buffer, 0, read);
                                 }
-                                stream.write(buffer, 0, read);
+                                stream.getFD().sync();
                             }
-                            stream.getFD().sync();
+                            complete = true;
+                        } finally {
+                            if (!complete) output.delete();
                         }
                     }
                     zip.closeEntry();
