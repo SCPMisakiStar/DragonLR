@@ -443,7 +443,7 @@ static void test_pad(void) {
     }
 }
 
-/* SDL device ownership is isolated in gs_input_devices.c; player slots retain SDL's enumeration order. */
+/* SDL device ownership is isolated in gs_input_devices.c; player slots retain stable device assignments. */
 static void pads_refresh(void) {
     static unsigned calls;
     int refresh = 0;
@@ -453,7 +453,7 @@ static void pads_refresh(void) {
         test_pad();
         refresh = 1;
     } else {
-        refresh = calls++ % 120 == 0;
+        refresh = PortDevices_RefreshPending() || calls++ % 120 == 0;
     }
     if (refresh) {
         PortDevices_Refresh(sTestPad != NULL);
@@ -645,7 +645,7 @@ void Port_ClashLog(int player, const char *what, int fromInput, int total, int f
  * game or the other player of an online match (as the Square option above).
  */
 /* For the settings window: the sticks and triggers of a player's controller now, and what the game would get. */
-void PortInput_StickView(int player, PortStickView *out) {
+static void stick_view_locked(int player, PortStickView *out) {
     static const SDL_GamepadAxis axes[2][2] = {{SDL_GAMEPAD_AXIS_LEFTX, SDL_GAMEPAD_AXIS_LEFTY}, {SDL_GAMEPAD_AXIS_RIGHTX, SDL_GAMEPAD_AXIS_RIGHTY}};
     SDL_Gamepad *g;
     PortPhysicalState physical;
@@ -671,6 +671,13 @@ void PortInput_StickView(int player, PortStickView *out) {
             out->triggerHeld[s] = t > PORT_TRIGGER_AT;
         }
     }
+}
+
+void PortInput_StickView(int player, PortStickView *out) {
+    pthread_once(&sLoadOnce, load);
+    PortDevices_Lock();
+    stick_view_locked(player, out);
+    PortDevices_Unlock();
 }
 /* Vibration.
  *
@@ -783,11 +790,13 @@ static void rumble_send(int player, SDL_Gamepad *g, Uint16 low, Uint16 high, int
 
 static void rumble_stop(void) {
     int k;
+    PortDevices_Lock();
     for (k = 0; k < PORT_DEVICES_CAPACITY; k++) {
         if (PortDevices_PadAt(k) != NULL) {
             SDL_RumbleGamepad(PortDevices_PadAt(k), 0, 0, 0);
         }
     }
+    PortDevices_Unlock();
 }
 
 /* The game's motor command for a port: `small` 0 / 1, `large` 0..127. Once per port and frame. */
@@ -799,7 +808,12 @@ void Port_PadVibrate(int socket, int small, int large) {
     int player = socket, why = 0;
     unsigned low, high;
 
-    if (!PortDevices_Initialized() || gPortResim || socket < 0 || socket > 1) {
+    if (gPortResim || socket < 0 || socket > 1) {
+        return;
+    }
+    PortDevices_Lock();
+    if (!PortDevices_Initialized()) {
+        PortDevices_Unlock();
         return;
     }
     if (Port_NetActive()) {
@@ -829,6 +843,7 @@ void Port_PadVibrate(int socket, int small, int large) {
         low = high = 0;
     }
     rumble_send(player, pad_of(player), (Uint16)low, (Uint16)high, why);
+    PortDevices_Unlock();
 }
 
 /* 1 with BT3_RUMBLE_TEST set: the game's rule "no vibration in a replay" is lifted (src/battle/btl_char_get.c). */
@@ -843,7 +858,9 @@ int Port_RumbleTest(void) {
 /* The settings window's "Test": half a second of both motors at the player's strength (the one thing that is felt
    while that window is open). */
 void PortInput_VibrationTest(int player) {
-    SDL_Gamepad *g = pad_of(player);
+    SDL_Gamepad *g;
+    PortDevices_Lock();
+    g = pad_of(player);
     Uint16 s = (Uint16)(65535u * (unsigned)sVib[player][1] / 100u);
 
     if (getenv("BT3_RUMBLE_LOG") != NULL) {
@@ -852,6 +869,7 @@ void PortInput_VibrationTest(int player) {
     if (g != NULL) {
         SDL_RumbleGamepad(g, s, s, 500);
     }
+    PortDevices_Unlock();
 }
 
 /* The controllers' and the keyboard's state as it is at this moment (plat_stub.c, "Low input lag": the pads are
@@ -914,6 +932,7 @@ int Port_PadRead(int socket, unsigned char *data) {
         return 0;
     }
     pthread_once(&sLoadOnce, load);
+    PortDevices_Lock();
     pads_refresh();
     if (sSwallow) { /* the buttons that opened or closed the settings window are not the game's (START would pause) */
         int k, b, held = 0;
@@ -989,7 +1008,7 @@ int Port_PadRead(int socket, unsigned char *data) {
         if (++reads == 40 && physical.connected) {
             PortStickView v;
             int s;
-            PortInput_StickView(0, &v);
+            stick_view_locked(0, &v);
             for (s = 0; s < 2; s++) {
                 fprintf(stderr, "sticks: %s: raw %6d %6d (%+.3f %+.3f), deadzone %d -> bytes %3u %3u -> game %+.4f %+.4f, direction %s\n",
                         s == 0 ? "left " : "right", physical.axes[s == 0 ? SDL_GAMEPAD_AXIS_LEFTX : SDL_GAMEPAD_AXIS_RIGHTX],
@@ -1010,5 +1029,6 @@ int Port_PadRead(int socket, unsigned char *data) {
     data[0] = (unsigned char)(~btn & 0xFF);       /* active low */
     data[1] = (unsigned char)(~(btn >> 8) & 0xFF);
     data[2] = rx; data[3] = ry; data[4] = lx; data[5] = ly;
+    PortDevices_Unlock();
     return 18;
 }
