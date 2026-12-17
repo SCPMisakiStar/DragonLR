@@ -1,5 +1,6 @@
 #include "common.h"
 #include "battle/btl_capi_b.h"
+#include "battle/btl_char_action.h"
 
 /*
  * Fighter interface, second part, 0x208430..0x20BA80. See include/battle/btl_capi_b.h for the groups.
@@ -1652,6 +1653,30 @@ s32 BtlCtrl_Fuse(s32 player, s32 id) {
         return 1;
     }
     return 0;
+}
+
+/*
+ * Requests a native team-member switch for an object-controlled fighter.
+ * Unlike BtlCtrl_ChangeMember, this queues the action directly and therefore
+ * also works outside story mode.
+ */
+s32 BtlCharApi_RequestSwitch(s32 objId, s32 member) {
+    BtlCapiBChr *chr = BtlChar_FindByObjId(objId);
+    BtlActChr *actChr;
+
+    if (chr == NULL) {
+        return 0;
+    }
+    if (!BtlAct_CanSwitch(chr, 1, 1)) {
+        return 0;
+    }
+    if (!BtlMember_SetSwitchTarget(chr, member)) {
+        return 0;
+    }
+    actChr = (BtlActChr *)chr;
+    BtlAct_PrepareSwitch(actChr);
+    BtlAct_Request(actChr, 0xF3);
+    return 1;
 }
 
 /* Makes the side switch to team member `member`: fills the switch gauge and holds flag 0x11D, or for a fighter
