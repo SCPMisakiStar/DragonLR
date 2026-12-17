@@ -53,7 +53,8 @@ extern void BtlChar_SetFlag(HitChr *chr, s32 flag);
 extern void BtlChar_SetHeldFlag(HitChr *chr, s32 flag);
 extern void BtlChar_ClearFlag(HitChr *chr, s32 flag);
 extern void BtlChar_SetFxBit(HitChr *chr, s32 bit);              /* one-frame effect / sound request bit */
-extern s32 BtlChar_FrameMod(s32 n);                              /* frame counter % n */
+extern s32 BtlChar_FrameMod(s32 n);
+extern u32 BtlChar_Rand(void);                              /* frame counter % n */
 extern void BtlChar_PlayVoice(HitChr *chr, s32 kind);
 extern void BtlChar_Vibrate(HitChr *chr, f32 power, f32 seconds);
 extern void BtlChar_AddStageTimer(f32 seconds);
