@@ -292,8 +292,7 @@ public class LauncherActivity extends Activity {
     }
 
     private File sharedModsDirectory() {
-        File root = storagePaths().externalFilesDirectory();
-        return root == null ? null : new File(new File(root, "gamedata"), "mods");
+        return storagePaths().externalModsDirectory();
     }
 
     /** Read-only validated custom-character catalog. Call from a worker thread. */
@@ -347,8 +346,7 @@ public class LauncherActivity extends Activity {
     }
 
     private File songsDirectory() {
-        File root = storagePaths().externalFilesDirectory();
-        return root == null ? null : new File(root, "songs");
+        return storagePaths().externalSongsDirectory();
     }
 
     private void showModsPanel(int section) {
@@ -400,11 +398,13 @@ public class LauncherActivity extends Activity {
             addSettingNote(content, "Ciclo de día y noche, clima dinámico, niebla de profundidad, iluminación solar direccional, partículas 3D y tormentas.");
             addSettingNote(content, "Las versiones se obtienen del repositorio DragonLR-Content. Si todavía no hay etiquetas publicadas, se ofrece la versión actual de desarrollo.");
 
-            File extraDir = new File(new File(sharedModsDirectory(), "Extra"), "DragonEnvironment");
-            File activeLua = new File(extraDir, "mod.lua");
-            File disabledLua = new File(extraDir, "mod.lua.disabled");
-            boolean installed = activeLua.isFile() || disabledLua.isFile();
-            boolean extraEnabled = activeLua.isFile();
+            File modsDirectory = sharedModsDirectory();
+            File extraDir = modsDirectory == null ? null
+                    : new File(new File(modsDirectory, "Extra"), "DragonEnvironment");
+            File activeLua = extraDir == null ? null : new File(extraDir, "mod.lua");
+            File disabledLua = extraDir == null ? null : new File(extraDir, "mod.lua.disabled");
+            boolean installed = activeLua != null && (activeLua.isFile() || disabledLua.isFile());
+            boolean extraEnabled = activeLua != null && activeLua.isFile();
             String installedVersion = installed ? DragonEnvironmentDownloader.installedVersion(this) : "";
             addSettingNote(content, installed
                     ? "INSTALADO · " + installedVersion + (extraEnabled ? " · ACTIVADO" : " · DESACTIVADO")
@@ -1323,11 +1323,9 @@ public class LauncherActivity extends Activity {
     }
 
     private File stagesDirectory() {
-        File root = storagePaths().externalFilesDirectory();
-        if (root == null) return null;
-        File nearby = new File(root, "stages");
-        if (nearby.isDirectory()) return nearby;
-        return new File(new File(root, "gamedata"), "stages");
+        File nearby = storagePaths().externalStagesDirectory();
+        if (nearby != null && nearby.isDirectory()) return nearby;
+        return storagePaths().legacyExternalStagesDirectory();
     }
 
     private File disabledModsDirectory(int section) {

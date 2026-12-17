@@ -33,4 +33,24 @@ final class AndroidStoragePaths {
         File external = externalFilesDirectory();
         return external == null ? null : new File(external, "library");
     }
+
+    File externalModsDirectory() {
+        File gameData = externalGameDataDirectory();
+        return gameData == null ? null : new File(gameData, "mods");
+    }
+
+    File externalSongsDirectory() {
+        File external = externalFilesDirectory();
+        return external == null ? null : new File(external, "songs");
+    }
+
+    File externalStagesDirectory() {
+        File external = externalFilesDirectory();
+        return external == null ? null : new File(external, "stages");
+    }
+
+    File legacyExternalStagesDirectory() {
+        File gameData = externalGameDataDirectory();
+        return gameData == null ? null : new File(gameData, "stages");
+    }
 }
