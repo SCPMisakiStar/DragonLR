@@ -1294,6 +1294,14 @@ BtlTaskList *BtlTaskList_Create(BtlTask *parent, u32 count, u32 workSize) {
     u8 *work;
     u16 i;
 
+    if (count == 0 || count > 0xFFFF || workSize > 0x7FFFFFFC) {
+        return NULL;
+    }
+    workSize = (workSize + 3) & ~3;
+    if (count > 0x7FFFFFFF / sizeof(BtlTask) ||
+        (workSize != 0 && count > 0x7FFFFFFF / workSize)) {
+        return NULL;
+    }
     if (parent != NULL && parent->child != NULL) {
         return NULL;
     }
@@ -1309,7 +1317,6 @@ BtlTaskList *BtlTaskList_Create(BtlTask *parent, u32 count, u32 workSize) {
         BtlPool_Free(BtlPool_GetCurrent(), list);
         return NULL;
     }
-    workSize = (workSize + 3) / 4 * 4;
     work = NULL;
     if (workSize != 0) {
         work = BtlPool_Alloc(BtlPool_GetCurrent(), workSize * count);
