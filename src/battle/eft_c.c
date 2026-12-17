@@ -428,7 +428,11 @@ void EftWeather_Init(EftTask *task) {
         sEftWeatherRainIntensity = cachedRain ? 0.0f : 1.0f;
         gEftWeather->list = BtlTask_CreateChildList(task, 1, EFT_WEATHER_PTCL_MAX * sizeof(EftWeatherPtcl));
         gEftWeather->enabled = cachedRain ? 0 : 1;
-        BtlTaskList_AddTail(gEftWeather->list, &gEftWeatherPtclClass, NULL);
+        if (gEftWeather->list != NULL) {
+            BtlTaskList_AddTail(gEftWeather->list, &gEftWeatherPtclClass, NULL);
+        } else {
+            gEftWeather->enabled = 0;
+        }
     }
 }
 
