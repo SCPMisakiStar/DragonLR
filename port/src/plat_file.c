@@ -95,9 +95,9 @@ static PortFile *open_rel(const char *rel) {
     if (size < 0) {
         return NULL;
     }
-    /* PortFile stores sector counts in signed 32 bits; divide before rounding to avoid size + SECTOR overflow. */
+    /* File_GetSize and the game's sector-byte calculations use signed 32-bit byte counts. */
     sectors = (uint64_t)size / SECTOR + ((uint64_t)size % SECTOR != 0);
-    if (sectors > 0x7FFFFFFFULL) {
+    if (sectors > 0x7FFFFFFFULL / SECTOR) {
         return NULL;
     }
     f = Port_LowAlloc(sizeof(PortFile)); /* the game keeps the handle in a 4-byte pointer */
