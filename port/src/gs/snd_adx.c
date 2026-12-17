@@ -361,7 +361,7 @@ static int stretch_feed(Player *p, SDL_AudioStream *stream, int speedMilli) {
 
 /* SDL's audio thread wants `additional` more bytes from this player (the stream is locked while this runs). */
 static void SDLCALL feed(void *user, SDL_AudioStream *stream, int additional, int total) {
-    extern int Port_SpeedMilli(void); /* plat_stub.c: the match's speed online, else the player's own; 1000 = the game's */
+    extern int Port_AudioSpeedMilli(void); /* plat_stub.c: published speed; safe to read from the audio callback */
     Player *p = user;
     int16_t buf[32 * 2 * 16];
 
@@ -369,7 +369,7 @@ static void SDLCALL feed(void *user, SDL_AudioStream *stream, int additional, in
 
     (void)total;
     while (additional > 0 && p->stat == ADXT_STAT_PLAYING && !p->paused) {
-        int speed = Port_SpeedMilli();
+        int speed = Port_AudioSpeedMilli();
         if (p->loop && p - sPlayers <= 1 && gPortMusicFollows <= 0) {
             speed = 1000;
         }
