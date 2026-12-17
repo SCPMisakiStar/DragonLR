@@ -56,7 +56,6 @@ import java.util.Map;
 import java.util.ArrayList;
 import java.util.List;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 
 public class LauncherActivity extends Activity {
     static {
@@ -745,7 +744,7 @@ public class LauncherActivity extends Activity {
                                         hashFailureMessage = "Metadatos de recurso no válidos.";
                                         continue;
                                     }
-                                    hashes[assetIndex] = sha256PackageAsset(packageDirectory,
+                                    hashes[assetIndex] = CharacterIntegrityService.sha256PackageAsset(packageDirectory,
                                             asset.optString("path", ""), asset.optLong("size_bytes", -1L),
                                             integrityCancelled, readBuffer);
                                     if (integrityCancelled.get()) return;
@@ -846,7 +845,7 @@ public class LauncherActivity extends Activity {
                                 if (integrityCancelled.get()) return;
                                 final String problem = baselineFailureMessage;
                                 final String snapshot = current.toString();
-                                final String prefKey = characterBaselineKey(packageDirectory, packageId, version);
+                                final String prefKey = CharacterIntegrityService.characterBaselineKey(packageDirectory, packageId, version);
                                 SharedPreferences preferences = getSharedPreferences(
                                         "dragonlr_character_integrity", MODE_PRIVATE);
                                 String saved = preferences.getString(prefKey, null);
@@ -919,59 +918,6 @@ public class LauncherActivity extends Activity {
                 }
             });
         }, "DragonLR-Character-Catalog").start();
-    }
-
-    private String sha256PackageAsset(String packageDirectory, String relativePath, long expectedSize,
-                                       java.util.concurrent.atomic.AtomicBoolean cancelled, byte[] buffer) {
-        if (cancelled.get() || relativePath == null || relativePath.isEmpty()
-                || expectedSize < 0L || buffer == null || buffer.length == 0) return null;
-        try {
-            File root = new File(packageDirectory).getCanonicalFile();
-            File target = new File(root, relativePath).getCanonicalFile();
-            String rootPath = root.getPath();
-            String targetPath = target.getPath();
-            if (!targetPath.startsWith(rootPath + File.separator)
-                    || !target.isFile() || target.length() != expectedSize) return null;
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            long total = 0L;
-            try (InputStream input = new FileInputStream(target)) {
-                int count;
-                while (!cancelled.get() && (count = input.read(buffer)) != -1) {
-                    total += count;
-                    if (total > expectedSize) return null;
-                    digest.update(buffer, 0, count);
-                }
-            }
-            if (cancelled.get() || total != expectedSize || target.length() != expectedSize) return null;
-            byte[] bytes = digest.digest();
-            char[] hex = "0123456789abcdef".toCharArray();
-            StringBuilder result = new StringBuilder(bytes.length * 2);
-            for (byte value : bytes) {
-                int v = value & 0xff;
-                result.append(hex[v >>> 4]).append(hex[v & 0x0f]);
-            }
-            return result.toString();
-        } catch (Exception ignored) {
-            return null;
-        }
-    }
-
-    private String characterBaselineKey(String packageDirectory, String packageId, String version) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            String identity = new File(packageDirectory).getCanonicalPath()
-                    + "\n" + packageId + "\n" + version;
-            byte[] bytes = digest.digest(identity.getBytes(StandardCharsets.UTF_8));
-            StringBuilder key = new StringBuilder("package_");
-            char[] hex = "0123456789abcdef".toCharArray();
-            for (byte value : bytes) {
-                int v = value & 0xff;
-                key.append(hex[v >>> 4]).append(hex[v & 0x0f]);
-            }
-            return key.toString();
-        } catch (Exception error) {
-            return "package_invalid_identity";
-        }
     }
 
     private void addModImportActions(LinearLayout content, int section) {
