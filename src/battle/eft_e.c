@@ -274,16 +274,41 @@ void EftSteamMgr_Init(void *task) {
     EftSteamArg arg;
     s32 *stage;
     s32 count;
+    s32 extra;
+    s32 capacity;
+    void *pack;
     EftStageMarker *base;
     EftStageMarker *marker;
     s32 i;
 
+    gEftSteam = NULL;
     stage = (s32 *)BtlScene_GetStageData();
     count = BtlStage_GetFxResC();
+    extra = BtlStage_GetFxResA();
+    if (count < 0 || extra < 0 || count > 0xFFFF - extra) {
+        BtlTask_SetDead(task);
+        return;
+    }
+    capacity = count + extra;
+    if (capacity <= 0) {
+        BtlTask_SetDead(task);
+        return;
+    }
     gEftSteam = BtlPool_Alloc(BtlPool_GetCurrent(), sizeof(EftSteamShared));
+    if (gEftSteam == NULL) {
+        BtlTask_SetDead(task);
+        return;
+    }
     memset(gEftSteam, 0, sizeof(EftSteamShared));
-    gEftSteam->list = BtlTask_CreateChildList(task, count + BtlStage_GetFxResA(), sizeof(EftSteamWork));
-    EftTexSet_Load8(&gEftSteam->tex, BtlScene_GetPackEntry(stage, 0x12));
+    gEftSteam->list = BtlTask_CreateChildList(task, capacity, sizeof(EftSteamWork));
+    if (gEftSteam->list == NULL || stage == NULL) {
+        goto fail;
+    }
+    pack = BtlScene_GetPackEntry(stage, 0x12);
+    if (pack == NULL) {
+        goto fail;
+    }
+    EftTexSet_Load8(&gEftSteam->tex, pack);
     base = BtlStage_GetFxResC2();
     if (base != NULL) {
         for (i = 0; i < count; i++) {
@@ -313,17 +338,25 @@ void EftSteamMgr_Init(void *task) {
             EftSteam_Create(&arg);
         }
     }
+    return;
+
+fail:
+    BtlPool_Free(BtlPool_GetCurrent(), gEftSteam);
+    gEftSteam = NULL;
+    BtlTask_SetDead(task);
 }
 
 /* Emitter manager term. */
 void EftSteamMgr_Term(void) {
-    BtlPool_Free(BtlPool_GetCurrent(), gEftSteam);
-    gEftSteam = NULL;
+    if (gEftSteam != NULL) {
+        BtlPool_Free(BtlPool_GetCurrent(), gEftSteam);
+        gEftSteam = NULL;
+    }
 }
 
 /* Emitter manager update: renews the TEX0 of the texture while any emitter exists. */
 void EftSteamMgr_Update(void) {
-    if (((void **)gEftSteam->list)[1] != NULL) {
+    if (gEftSteam != NULL && gEftSteam->list != NULL && ((void **)gEftSteam->list)[1] != NULL) {
         gEftSteam->tex.tex0 = EftVram_AddTex(&gEftSteam->tex.tex0, 1, 0);
     }
 }
