@@ -82,7 +82,7 @@ static int slot_of(const char *rel) {
     FILE *fp;
     long size;
 
-    path[0] = '\\0';
+    path[0] = '\0';
     for (i = 0; i < SLOTS; i++) {
         if (sSlot[i].fp != NULL && strcmp(sSlot[i].rel, rel) == 0) {
             sSlot[i].used = ++sClock;
