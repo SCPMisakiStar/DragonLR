@@ -157,9 +157,9 @@ int Port_GameplayModern(void) {
     return Port_Setting("gameplay_modern", 0) != 0;
 }
 
-/* The linked special-form routes stay enabled by default to preserve existing behavior. */
+/* Linked transformations are a Gameplay Modern feature; their saved toggle cannot bypass the master option. */
 int Port_GameplayLinkedTransformations(void) {
-    return Port_Setting("gameplay_linked_transformations", 1) != 0;
+    return Port_GameplayModern() && Port_Setting("gameplay_linked_transformations", 1) != 0;
 }
 
 /* The selected control profile only applies while modern gameplay is enabled. */
