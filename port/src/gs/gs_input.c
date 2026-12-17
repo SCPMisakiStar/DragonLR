@@ -955,6 +955,7 @@ int Port_PadRead(int socket, unsigned char *data) {
     /* (the settings window is worked with the controller too while it is open: nothing of it for the game) */
     g = gPortInputCapture || gPortOverlayOpen || sSwallow ? NULL : pad_of(socket);
     PortPhysical_ReadGamepad(g, &physical);
+    PortDevices_Unlock();
     if (physical.connected) {
         for (a = 0; a < PORT_PAD_BUTTONS; a++) {
             int src = sPadBtn[socket][a];
@@ -1008,7 +1009,7 @@ int Port_PadRead(int socket, unsigned char *data) {
         if (++reads == 40 && physical.connected) {
             PortStickView v;
             int s;
-            stick_view_locked(0, &v);
+            PortInput_StickView(0, &v);
             for (s = 0; s < 2; s++) {
                 fprintf(stderr, "sticks: %s: raw %6d %6d (%+.3f %+.3f), deadzone %d -> bytes %3u %3u -> game %+.4f %+.4f, direction %s\n",
                         s == 0 ? "left " : "right", physical.axes[s == 0 ? SDL_GAMEPAD_AXIS_LEFTX : SDL_GAMEPAD_AXIS_RIGHTX],
