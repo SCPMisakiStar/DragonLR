@@ -21,6 +21,23 @@ static struct { char rel[128]; FILE *fp; long size; unsigned long used; } sSlot[
 static unsigned long sClock;
 static volatile int sLock;
 
+/* A candidate path is usable only when its complete spelling fits the destination. */
+static int path_set(char *path, size_t n, const char *root, const char *rel, int kind) {
+    int written;
+
+    if (path == NULL || n == 0) {
+        return 0;
+    }
+    if (kind == 0) {
+        written = snprintf(path, n, "%s", rel);
+    } else if (kind == 1) {
+        written = snprintf(path, n, "%s/%s", root, rel);
+    } else {
+        written = snprintf(path, n, "%s/mods/%s", root, rel);
+    }
+    return written >= 0 && (size_t)written < n;
+}
+
 /* Opens the host file the game gets for `rel` (its path under the data root) and says which it is: a stage or a
    song added from outside the disc (the stage / song list names the file), else the file under mods/, else the
    original. NULL if there is none; `path` then holds the last place looked at. This is the ONE place that
@@ -28,26 +45,33 @@ static volatile int sLock;
 FILE *Port_FileOpenHost(const char *rel, char *path, size_t n) {
     extern int PortStages_Alias(const char *rel, char *out, unsigned n); /* plat_stages.c */
     extern int PortSongs_Alias(const char *rel, char *out, unsigned n);  /* plat_songs.c: the same for a song */
+    const char *root = Port_FileRoot();
     char target[256];
     FILE *fp = NULL;
+
+    if (path == NULL || n == 0 || rel == NULL) {
+        return NULL;
+    }
 
     /* a stage added from outside the disc: the game asks for a file id past the disc's own, and the file is
        the one the stage list names (plat_stages.c), under the data folder */
     if (PortStages_Alias(rel, target, (unsigned)sizeof(target)) || PortSongs_Alias(rel, target, (unsigned)sizeof(target))) {
-        snprintf(path, n, "%s", target); /* as it is (the stages / songs folder), or in the data */
-        fp = fopen(path, "rb");
-        if (fp == NULL) {
-            snprintf(path, n, "%s/%s", Port_FileRoot(), target);
+        if (path_set(path, n, NULL, target, 0)) {
+            fp = fopen(path, "rb");
+        }
+        if (fp == NULL && path_set(path, n, root, target, 1)) {
             fp = fopen(path, "rb");
         }
     }
     if (fp == NULL) { /* a file under mods/ wins over the original */
-        snprintf(path, n, "%s/mods/%s", Port_FileRoot(), rel);
-        fp = fopen(path, "rb");
+        if (path_set(path, n, root, rel, 2)) {
+            fp = fopen(path, "rb");
+        }
     }
     if (fp == NULL) {
-        snprintf(path, n, "%s/%s", Port_FileRoot(), rel);
-        fp = fopen(path, "rb");
+        if (path_set(path, n, root, rel, 1)) {
+            fp = fopen(path, "rb");
+        }
     }
     return fp;
 }
