@@ -972,6 +972,9 @@ void EftStage_CreateKinds(void) {
 
     if (gEftStage->list == NULL) {
         gEftStage->list = BtlTask_CreateChildList(gEftStage->task, 10, 0);
+        if (gEftStage->list == NULL) {
+            return;
+        }
         kind = gEftStageKinds;
         for (i = 9; i >= 0; i--) {
             if (kind->cls != NULL) {
