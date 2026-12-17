@@ -7,28 +7,46 @@ extern void *memset(void *dst, s32 value, u32 size);
 
 /* Drops every queued job. */
 void Job_Clear(void) {
-    Queue_Clear(gJobQueue);
+    if (gJobQueue != NULL) {
+        Queue_Clear(gJobQueue);
+    }
 }
 
 /* Allocates the job queue (room for JOB_MAX jobs) and empties it. */
 void Job_Init(void) {
-    gJobQueue = Heap_Alloc(sizeof(Queue), 0x20, 0, HEAP_ANY);
-    memset(gJobQueue, 0, sizeof(Queue));
-    Queue_Init(gJobQueue, JOB_MAX);
+    Queue *queue = Heap_Alloc(sizeof(Queue), 0x20, 0, HEAP_ANY);
+
+    gJobQueue = NULL;
+    if (queue == NULL) {
+        return;
+    }
+    memset(queue, 0, sizeof(Queue));
+    Queue_Init(queue, JOB_MAX);
+    if (queue->nodes == NULL) {
+        Heap_Free(queue);
+        return;
+    }
+    gJobQueue = queue;
     Job_Clear();
 }
 
-/* Frees the job queue. No callers. */
+/* Frees the job queue. */
 void Job_Destroy(void) {
-    Queue_Destroy(gJobQueue);
-    Heap_Free(gJobQueue);
-    gJobQueue = NULL;
+    if (gJobQueue != NULL) {
+        Queue_Destroy(gJobQueue);
+        Heap_Free(gJobQueue);
+        gJobQueue = NULL;
+    }
 }
 
 /* Steps the oldest job and removes it when it reports 1; returns 0 when the queue was empty, 1 otherwise. */
 s32 Job_Run(void) {
-    Job *job = Queue_Peek(gJobQueue);
+    Job *job;
 
+    if (gJobQueue == NULL) {
+        return 0;
+    }
+    job = Queue_Peek(gJobQueue);
     if (job == NULL) {
         return 0;
     }
@@ -40,7 +58,7 @@ s32 Job_Run(void) {
 
 /* Queues a job; if nothing was ahead of it, steps it once right away and returns 1. */
 s32 Job_Push(Job *job) {
-    if (Queue_Push(gJobQueue, job) == NULL) {
+    if (gJobQueue == NULL || job == NULL || Queue_Push(gJobQueue, job) == NULL) {
         return -1;
     }
     if (Queue_Count(gJobQueue) != 1) {
