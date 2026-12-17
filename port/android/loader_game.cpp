@@ -17,7 +17,7 @@ void *Android_LoadGame(std::string &why) {
             }
             continue;
         }
-        fprintf(stderr, "bt3: window at %p\n", p);
+        fprintf(stderr, "bt3: window at %p\\n", p);
         android_dlextinfo info = {};
         info.flags = ANDROID_DLEXT_RESERVED_ADDRESS;
         info.reserved_addr = (void *)(w + kGameAt);
@@ -26,6 +26,10 @@ void *Android_LoadGame(std::string &why) {
         if (h == NULL) {
             const char *e = dlerror();
             why = std::string("No se pudo cargar el juego: ") + (e != NULL ? e : "?");
+            // The reservation belongs to the loader until the linker successfully
+            // places the game library in it. On failure, release the whole window;
+            // otherwise a failed launch leaves 4 GB of address space reserved in :game.
+            munmap(p, kSize);
         }
         return h;
     }
