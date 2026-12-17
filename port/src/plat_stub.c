@@ -137,7 +137,11 @@ int Port_SpeedMilli(void) {
 }
 int Port_AudioSpeedMilli(void) {
     int speed = Port_NetAudioSpeedMilli();
-    return speed != 0 ? speed : Port_GameSpeed() * 10;
+    if (speed != 0) {
+        return speed;
+    }
+    speed = __atomic_load_n(&sSpeedPercent, __ATOMIC_RELAXED);
+    return (speed < 0 ? 100 : speed) * 10;
 }
 /* BT3_LAG_LOG=1: when things happen in a tick, in microseconds since the start: V a vertical blank (after its wait),
    R a pad read, E the window's events taken (which is when a controller's state is renewed), S a picture handed to
