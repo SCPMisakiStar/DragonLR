@@ -4,7 +4,8 @@
 #include "types.h"
 #include "sys/queue.h"
 
-#define JOB_MAX 8
+/* Eight battle jobs plus the old queue entry while a running job replaces itself. */
+#define JOB_MAX 9
 
 /* A queued job: any object whose second word is its step function. */
 typedef struct Job {
