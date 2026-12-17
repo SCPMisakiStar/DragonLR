@@ -7,8 +7,8 @@
  *      joins: "join room <code>");
  *   3. ends with the other player's addresses, which the lobby sends its greetings to (both sides at once: that is
  *      what lets the two routers pass each other's packets).
- * The Worker is spoken to over HTTPS with what the system has: WinHTTP on Windows, the curl library on Linux, and
- * failing those the `curl` program (BT3_MATCH_CURL=1 asks for the program). No game data goes that way.
+ * The Worker is spoken to over HTTPS with what the system has: WinHTTP on Windows, HttpURLConnection on Android,
+ * the curl library on Linux, and failing those the `curl` program (BT3_MATCH_CURL=1 asks for the program). No game data goes that way.
  *
  * BT3_MATCH_URL=<address> names another Worker (one's own; see port/matchmaking/README.md).
  *
@@ -184,6 +184,13 @@ static int http_post_native(const char *url, const char *json, const char *const
     if (con != NULL) { WinHttpCloseHandle(con); }
     if (ses != NULL) { WinHttpCloseHandle(ses); }
     return ok;
+}
+#elif defined(BT3_ANDROID)
+/* Android: an app has no libcurl and no curl program to use, so the request goes through Java (net_android.cpp). */
+#include "net_android.h"
+
+static int http_post_native(const char *url, const char *json, const char *const *headers, char *out, size_t size) {
+    return PortAndroidNet_Http(url, json, headers, out, size);
 }
 #else
 /* Linux: the system's curl library, if it is there (it nearly always is), loaded when first needed. */

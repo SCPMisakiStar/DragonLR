@@ -577,6 +577,11 @@ public class GameActivity extends SDLActivity {
         Toast.makeText(this, "Distribución de controles guardada.", Toast.LENGTH_SHORT).show();
     }
 
+    /** Called by the native matchmaking thread (port/src/gs/net_android.cpp). */
+    public byte[] httpRequest(String url, byte[] body, String[] headers) {
+        return NetHttp.request(url, body, headers);
+    }
+
     /** Called by the native Start + Select menu to return to the app's launcher. */
     public void returnToLauncher() {
         runOnUiThread(() -> {
