@@ -98,7 +98,9 @@ public class GameActivity extends SDLActivity {
     @Override
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
-        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) {
+        // Release unpinned renderer caches as soon as Android reports foreground
+        // memory pressure; waiting for CRITICAL leaves no room for recovery.
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
             nativeTrimCaches();
         }
     }
