@@ -34,6 +34,9 @@ void BtlPool_Init(s32 arg) {
 
 /* Frees the arena memory and the pool manager. */
 void BtlPool_Term(void) {
+    if (gBtlPool == NULL) {
+        return;
+    }
     if (ARENA_MEM != NULL) {
         Heap_Free(ARENA_MEM);
         ARENA_MEM = NULL;
