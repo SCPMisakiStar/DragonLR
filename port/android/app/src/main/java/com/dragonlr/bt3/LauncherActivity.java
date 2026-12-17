@@ -3230,11 +3230,12 @@ public class LauncherActivity extends Activity {
 
     private void importIso(Uri uri) {
         final String originalName = displayName(uri);
+        final File libraryDirectory = storagePaths().externalLibraryDirectory();
         Toast.makeText(this, "Copiando ISO a la biblioteca...", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             try {
                 final File copiedIso = IsoImportService.copy(
-                        getContentResolver(), storagePaths().externalFilesDirectory(), uri, originalName);
+                        getContentResolver(), libraryDirectory, uri, originalName);
                 final String folder = installationManager().nextInstallFolder(libraryCatalog().readEntries());
                 runOnUiThread(() -> beginIsoExtraction(copiedIso, folder, originalName));
             } catch (Exception error) {
@@ -3252,7 +3253,8 @@ public class LauncherActivity extends Activity {
         }
         isoExtracting = true;
         showExtractionProgress();
-        final File base = storagePaths().internalFilesDirectory();
+        final File nativeRoot = storagePaths().internalFilesDirectory();
+        final File installDirectory = installationManager().internalInstallDirectory(folder);
 
         new Thread(() -> {
             final IsoExtractionService.Result result;
@@ -3260,7 +3262,7 @@ public class LauncherActivity extends Activity {
                 installationManager().deleteUnfinishedInstalls();
                 File installerLog = DiagnosticsManager.createInstallerLog(this);
                 DiagnosticsManager.record("Inicio de diagnóstico de instalación ISO: " + originalName);
-                result = IsoExtractionService.extract(base, iso, folder,
+                result = IsoExtractionService.extract(nativeRoot, installDirectory, iso, folder,
                         installerLog.getAbsolutePath(), percent ->
                                 runOnUiThread(() -> updateExtractionProgress(percent)));
             } catch (Throwable error) {

@@ -17,14 +17,14 @@ final class IsoImportService {
     private IsoImportService() {
     }
 
-    static File copy(ContentResolver resolver, File externalFilesDirectory,
+    static File copy(ContentResolver resolver, File libraryDirectory,
             Uri source, String originalName) throws Exception {
-        if (externalFilesDirectory == null) {
+        if (libraryDirectory == null) {
             throw new java.io.IOException("No se pudo acceder al almacenamiento de la aplicación.");
         }
 
-        File library = new File(externalFilesDirectory, "library");
-        if (!library.exists() && !library.mkdirs()) {
+        File library = libraryDirectory;
+        if (!library.isDirectory() && !library.mkdirs()) {
             throw new java.io.IOException("No se pudo crear la biblioteca.");
         }
 

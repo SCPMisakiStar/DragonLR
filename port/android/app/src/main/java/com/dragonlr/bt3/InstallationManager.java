@@ -28,6 +28,10 @@ final class InstallationManager {
         return external == null ? null : new File(paths.externalGameDataDirectory(), folder);
     }
 
+    File internalInstallDirectory(String folder) {
+        return new File(paths.internalGameDataDirectory(), folder);
+    }
+
     boolean isInstalled(String folder) {
         if (new File(new File(paths.internalGameDataDirectory(), folder),
                 ".installed").isFile()) return true;

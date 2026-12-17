@@ -34,9 +34,9 @@ final class IsoExtractionService {
         return nativeExtractionRunning();
     }
 
-    static Result extract(File base, File iso, String folder, String diagnosticPath,
-            ProgressListener listener) {
-        nativeStartExtraction(base.getAbsolutePath(), iso.getAbsolutePath(), folder, diagnosticPath);
+    static Result extract(File nativeRoot, File installDirectory, File iso, String folder,
+            String diagnosticPath, ProgressListener listener) {
+        nativeStartExtraction(nativeRoot.getAbsolutePath(), iso.getAbsolutePath(), folder, diagnosticPath);
 
         boolean success = false;
         String failure = "";
@@ -79,7 +79,7 @@ final class IsoExtractionService {
 
         if (!success) {
             // Keep potentially large recursive cleanup off the UI thread.
-            deleteRecursively(new File(new File(base, "gamedata"), folder));
+            deleteRecursively(installDirectory);
             iso.delete();
         }
         return new Result(success, failure);
