@@ -691,6 +691,9 @@ void step_data(Iso &iso, const std::string &root, const std::string &installName
         std::string u = upper(f.path);
         if (u == "SLUS_216.78" || u.rfind("BIN/", 0) == 0 || u.rfind("DATA/", 0) == 0) {
             take.push_back(&f);
+            if (f.size > UINT64_MAX - total) {
+                throw Stop{"The selected game data exceeds the installer's supported size range."};
+            }
             total += f.size;
         }
     }
@@ -714,6 +717,9 @@ void step_data(Iso &iso, const std::string &root, const std::string &installName
     say("[diag] Extraction buffer ready.");
     int files = 0, lastPercent = -1;
     auto progress = [&](Uint64 n) {
+        if (n > UINT64_MAX - done) {
+            throw Stop{"The extraction progress exceeds the installer's supported size range."};
+        }
         done += n;
         int percent = total ? (int)(done * 100 / total) : 0;
         if (percent != lastPercent) {
