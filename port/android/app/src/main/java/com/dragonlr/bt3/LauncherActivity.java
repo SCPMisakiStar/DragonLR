@@ -2858,7 +2858,7 @@ public class LauncherActivity extends Activity {
         final android.content.ContentResolver resolver = appContext.getContentResolver();
         final WeakReference<LauncherActivity> activityRef = new WeakReference<>(this);
         Toast.makeText(this, "Copiando ISO a la biblioteca...", Toast.LENGTH_SHORT).show();
-        new Thread(() -> {
+        Thread importWorker = new Thread(() -> {
             try {
                 final File copiedIso = IsoImportService.copy(
                         resolver, libraryDirectory, uri, originalName);
@@ -2891,7 +2891,13 @@ public class LauncherActivity extends Activity {
                     });
                 }
             }
-        }, "DragonLR-ISO-Import").start();
+        }, "DragonLR-ISO-Import");
+        try {
+            importWorker.start();
+        } catch (RuntimeException error) {
+            IsoExtractionService.endRequest();
+            Toast.makeText(this, "No se pudo iniciar la importación ISO.", Toast.LENGTH_LONG).show();
+        }
     }
 
     private void beginIsoExtraction(File iso, String originalName) {
@@ -2906,7 +2912,7 @@ public class LauncherActivity extends Activity {
         final File nativeRoot = new AndroidStoragePaths(appContext).internalFilesDirectory();
         final WeakReference<LauncherActivity> activityRef = new WeakReference<>(this);
 
-        new Thread(() -> {
+        Thread extractionWorker = new Thread(() -> {
             final IsoExtractionService.Result result;
             try {
                 File installerLog = DiagnosticsManager.createInstallerLog(appContext);
@@ -2971,7 +2977,15 @@ public class LauncherActivity extends Activity {
                     }
                 });
             }
-        }, "DragonLR-ISO-Extract").start();
+        }, "DragonLR-ISO-Extract");
+        try {
+            extractionWorker.start();
+        } catch (RuntimeException error) {
+            isoExtracting = false;
+            IsoExtractionService.endRequest();
+            hideExtractionProgress();
+            Toast.makeText(this, "No se pudo iniciar el proceso de extracción.", Toast.LENGTH_LONG).show();
+        }
     }
 
     private void showExtractionProgress() {
