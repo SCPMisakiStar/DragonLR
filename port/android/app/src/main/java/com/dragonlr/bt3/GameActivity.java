@@ -597,6 +597,11 @@ public class GameActivity extends SDLActivity {
     @Override
     protected void onDestroy() {
         closeAddControlPicker();
+        closeColorPicker(false);
+        if (touchEditorToolbar != null && mLayout != null) {
+            mLayout.removeView(touchEditorToolbar);
+            touchEditorToolbar = null;
+        }
         if (touchControls != null) touchControls.endEditor();
         DiagnosticsManager.recordToPath(getIntent() != null ? getIntent().getStringExtra("dragonlr.diagnostic.path") : null, "Actividad del juego cerrada.");
         super.onDestroy();
