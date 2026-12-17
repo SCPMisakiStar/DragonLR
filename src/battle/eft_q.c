@@ -522,18 +522,14 @@ s32 EftGlow_IsActive(s32 objId) {
 
 /* Changes the type of a running glow (characters 0 and 1 only). No caller. */
 void EftGlow_ChangeType(s32 objId, s32 type, s32 paramFlags) {
-    if (objId < 2) {
-        if (gEftGlow == NULL) {
-            return;
-        }
-        if (type < 0) {
-            return;
-        }
-        if (gEftGlow->tasks[objId] == NULL) {
-            return;
-        }
-        EftGlow_SetType(gEftGlow->tasks[objId]->work, objId, type, paramFlags);
+    if (gEftGlow == NULL || objId < 0 || objId >= gEftGlow->charCount ||
+        gEftGlow->tasks == NULL || type < 0) {
+        return;
     }
+    if (gEftGlow->tasks[objId] == NULL) {
+        return;
+    }
+    EftGlow_SetType(gEftGlow->tasks[objId]->work, objId, type, paramFlags);
 }
 
 /* The colour row of an aura type. No caller. */
