@@ -33,33 +33,43 @@ final class ModSafImportService {
     static int importFolder(ContentResolver resolver, Uri treeUri, File destination, int section,
                             NameNormalizer normalizer, SongImporter songImporter) throws Exception {
         synchronized (ModFileStore.class) {
-        if (resolver == null || treeUri == null || destination == null
-                || normalizer == null || songImporter == null) {
-            throw new IOException("No se pudo preparar la importación de la carpeta.");
-        }
-        if (!destination.exists() && !destination.mkdirs()) {
-            throw new IOException("No se pudo crear la carpeta de destino.");
-        }
-
-        String rootId = DocumentsContract.getTreeDocumentId(treeUri);
-        Uri rootDocument = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootId);
-        File target = ModFileStore.uniqueDestination(destination, queryDocumentName(resolver, rootDocument));
-        if (!target.mkdirs()) throw new IOException("No se pudo crear la carpeta del mod.");
-
-        int[] imported = {0};
-        byte[] copyBuffer = new byte[65536];
-        try {
-            copyDirectory(resolver, treeUri, rootId, target, section, 0, imported,
-                    normalizer, songImporter, copyBuffer);
-            if (imported[0] == 0) {
-                ModFileStore.deleteRecursively(target);
-                throw new IOException("La carpeta no contiene archivos compatibles para esta sección.");
+            if (resolver == null || treeUri == null || destination == null
+                    || normalizer == null || songImporter == null) {
+                throw new IOException("No se pudo preparar la importación de la carpeta.");
             }
-            return imported[0];
-        } catch (Exception error) {
-            throw new ImportException(error.getMessage() == null
-                    ? "Error al leer la carpeta." : error.getMessage(), imported[0], error);
-        }
+            if (!destination.exists() && !destination.mkdirs()) {
+                throw new IOException("No se pudo crear la carpeta de destino.");
+            }
+
+            String rootId = DocumentsContract.getTreeDocumentId(treeUri);
+            Uri rootDocument = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootId);
+            String targetName = queryDocumentName(resolver, rootDocument);
+            File staging = new File(destination, ".saf-import-" + System.nanoTime());
+            if (!staging.mkdirs()) {
+                throw new IOException("No se pudo crear el área temporal de la carpeta.");
+            }
+
+            int[] imported = {0};
+            byte[] copyBuffer = new byte[65536];
+            try {
+                copyDirectory(resolver, treeUri, rootId, staging, section, 0, imported,
+                        normalizer, songImporter, copyBuffer);
+                if (imported[0] == 0) {
+                    throw new IOException("La carpeta no contiene archivos compatibles para esta sección.");
+                }
+
+                File target = ModFileStore.uniqueDestination(destination, targetName);
+                if (!staging.renameTo(target)) {
+                    throw new IOException("No se pudo instalar la carpeta del mod.");
+                }
+                return imported[0];
+            } catch (Exception error) {
+                throw new ImportException(error.getMessage() == null
+                        ? "Error al leer la carpeta." : error.getMessage(), imported[0], error);
+            } finally {
+                // Only the private staging directory is removed; a published target is never traversed.
+                ModFileStore.deleteRecursively(staging);
+            }
         }
     }
 
