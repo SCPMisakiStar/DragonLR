@@ -113,7 +113,7 @@ public class GameActivity extends SDLActivity {
     protected void onPause() {
         /* Release synthetic buttons and axes while the native SDL bridge is still alive. */
         if (touchControls != null) {
-            touchControls.releaseForPause();
+            touchControls.releaseForInactiveWindow();
         }
         super.onPause();
     }
@@ -130,6 +130,9 @@ public class GameActivity extends SDLActivity {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) {
             applyImmersiveMode();
+        } else if (touchControls != null) {
+            /* Do not leave synthetic inputs held while Android has taken window focus. */
+            touchControls.releaseForInactiveWindow();
         }
     }
 
