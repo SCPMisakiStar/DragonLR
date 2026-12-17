@@ -1947,15 +1947,30 @@ void EftCharaFxMgr_Init(EftQTask *task, s32 *arg) {
     s32 *pack;
     void *list;
 
-    mgr->set = BtlPool_Alloc(BtlPool_GetCurrent(), sizeof(EftQEmitSet));
-    memset(mgr->set, 0, sizeof(EftQEmitSet));
-    set = mgr->set;
+    mgr->set = NULL;
+    set = BtlPool_Alloc(BtlPool_GetCurrent(), sizeof(EftQEmitSet));
+    if (set == NULL) {
+        EftChar_SetList(arg[0], arg[1], NULL);
+        BtlTask_SetDead(task);
+        return;
+    }
+    memset(set, 0, sizeof(EftQEmitSet));
+    mgr->set = set;
+
+    list = BtlTask_CreateChildList(task, 4, sizeof(EftCharaFx));
+    if (list == NULL) {
+        BtlPool_Free(BtlPool_GetCurrent(), set);
+        mgr->set = NULL;
+        EftChar_SetList(arg[0], arg[1], NULL);
+        BtlTask_SetDead(task);
+        return;
+    }
+
     pack = BtlScene_GetCharPackEntry(arg[0], 9);
     set->pack = pack;
     if (pack != NULL) {
         EftEmit_LoadSet(NULL, set, 0, pack, 2, 1);
     }
-    list = BtlTask_CreateChildList(task, 4, sizeof(EftCharaFx));
     EftChar_SetList(arg[0], arg[1], list);
 }
 
@@ -1963,11 +1978,12 @@ void EftCharaFxMgr_Init(EftQTask *task, s32 *arg) {
 void EftCharaFxMgr_Term(EftQTask *task) {
     EftQSetMgr *mgr = task->work;
 
-    if (mgr->set->pack != NULL) {
-        EftEmit_FreeSet(mgr->set);
-    }
     if (mgr->set != NULL) {
+        if (mgr->set->pack != NULL) {
+            EftEmit_FreeSet(mgr->set);
+        }
         BtlPool_Free(BtlPool_GetCurrent(), mgr->set);
+        mgr->set = NULL;
     }
 }
 
@@ -1975,7 +1991,7 @@ void EftCharaFxMgr_Term(EftQTask *task) {
 void EftCharaFxMgr_Update(EftQTask *task) {
     EftQSetMgr *mgr = task->work;
 
-    if (mgr->set->pack != NULL) {
+    if (mgr->set != NULL && mgr->set->pack != NULL) {
         EftEmit_BeginFrame(mgr->set);
     }
 }
