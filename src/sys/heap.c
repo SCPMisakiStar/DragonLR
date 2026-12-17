@@ -69,16 +69,26 @@ HeapBlock *Heap_NextBlock(HeapBlock *block) {
     return next;
 }
 
-void Heap_Create(void) {
+s32 Heap_Create(void) {
     s32 size = 0x1EFB000 - (u32)D_3BE71C;
     HeapBlock *start;
 
     size += Mem_Align4Pad(size);
+    if (size <= (s32)(sizeof(HeapBlock) + sizeof(s32))) {
+        return 0;
+    }
     start = malloc(size);
+    if (start == NULL) {
+        gHeapStart[0] = NULL;
+        gHeapEnd[0] = NULL;
+        gHeapSize[0] = 0;
+        return 0;
+    }
     gHeapSize[0] = size;
     gHeapEnd[0] = (HeapBlock *)((u8 *)start + size);
     gHeapStart[0] = start;
     Heap_InitFreeBlock(start, size);
+    return 1;
 }
 
 HeapBlock *Heap_FindBlock(u32 data) {
@@ -232,11 +242,11 @@ void Heap_FreeBlock(HeapBlock *block) {
     }
 }
 
-void Heap_Init(void) {
+s32 Heap_Init(void) {
     gHeapDebugValue = 0;
     gHeapDebugFlag = 0;
     gHeapDebugUnused = 0;
-    Heap_Create();
+    return Heap_Create();
 }
 
 void *Heap_Alloc(s32 size, u32 align, s32 fromTail, s32 heap) {
