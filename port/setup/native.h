@@ -7,7 +7,7 @@
 // root: the folder with bt3 and bt3.dat, ends in '/'. iso: the USA disc image (empty: the game is set up already);
 // eu: the European one for Spanish, German, French and Italian (empty: none). Either may be left out, not both.
 void Native_SetDiagnosticPath(const std::string &path);
-void Native_Start(const std::string &root, const std::string &iso, const std::string &eu, const std::string &installName = "");
+bool Native_Start(const std::string &root, const std::string &iso, const std::string &eu, const std::string &installName = "");
 bool Native_Poll(std::string &line);                               // the next event line, if there is one
 bool Native_Running(void);
 void Native_Cancel(void);
