@@ -9,7 +9,7 @@ local lerp = function(a, b, t) return a + (b - a) * t end
 local state = {}
 return {
     name = "Dragon Ball Legends Camera",
-    version = "1.4",
+    version = "1.5",
     author = "Alxcs",
     description = "Portrait battles with a low rear-follow camera and Legends-style left/right fighter framing.",
     settings = {
@@ -17,8 +17,8 @@ return {
           tip = "Rotate the game to portrait only during battles." },
         { id = "framing", label = "Camera zoom", type = "slider", min = 90, max = 125, step = 5, default = 110,
           tip = "Higher values reduce the field of view; lower values show more of the arena." },
-        { id = "sideOffset", label = "Legends side framing", type = "slider", min = 0, max = 60, step = 5, default = 50,
-          tip = "Offsets the camera farther to Player 1's right so Player 1 sits left and the opponent right, like Legends." },
+        { id = "sideOffset", label = "Legends side framing", type = "slider", min = 0, max = 70, step = 5, default = 60,
+          tip = "Moves the camera around Player 1's right shoulder to separate the opponent on the right, like Legends." },
         { id = "follow", label = "Camera follow", type = "slider", min = 10, max = 100, step = 5, default = 65,
           tip = "How quickly the camera follows Player 1." },
         { id = "height", label = "Camera height", type = "slider", min = -30, max = 30, step = 5, default = 0,
@@ -28,9 +28,10 @@ return {
         bt3.portrait(bt3.setting("vertical") and game.battle == true)
     end,
     on_camera = function(cam, game)
-        -- Camera sides are one-based in Lua (1 = Player 1, 2 = Player 2).
-        -- The old check for side 0 meant this callback never changed either view.
-        if cam.side ~= 1 then return end
+        -- ModsCam.side is the native BT3 side index: 0 = Player 1, 1 = Player 2.
+        -- Drive only Player 1's camera; changing side 1 would attach this framing
+        -- to the opponent and put Player 1 in the wrong place.
+        if cam.side ~= 0 then return end
         if not game.battle or not game.fighters or not game.fighters[1] or not game.fighters[2] then
             state[1] = nil
             return
@@ -47,11 +48,11 @@ return {
         local bodyHeight = math.max(1, a.height or 18)
         local distance = clamp(10.5 + math.max(0, separation - 8) * 0.035, 10.5, 14.0)
         local lift = bt3.setting("height") * 0.035
-        local side = bt3.setting("sideOffset") * 0.12
+        local side = bt3.setting("sideOffset") * 0.14
 
-        -- +Y points down. Keep the eye low and behind Player 1, but move it
-        -- modestly to the fighter's right: parallax places Player 1 on screen-left
-        -- and the opponent on screen-right, like Dragon Ball Legends.
+        -- +Y points down. Keep the eye low and behind Player 1, orbiting around
+        -- the fighter's right shoulder. This moves Player 1 toward screen-left and
+        -- opens a clear lane for the opponent on screen-right.
         local want = {
             x = ap.x - sin(yaw) * distance + cos(yaw) * side,
             y = ap.y - bodyHeight * 0.56 - lift,
