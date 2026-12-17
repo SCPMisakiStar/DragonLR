@@ -775,14 +775,15 @@ static int __attribute__((noinline)) roll_save(void) {
 
 /* Back to the state of k saves ago (1: the newest). Does not return: roll_save of that save returns 1. */
 static void roll_back(int k) {
-    int target = sRolls - k, j;
+    int target, j;
     uint32_t i, n;
     Roll *r;
 
-    if (target < 0) {
+    if (k < 1 || k > sRolls) {
         fprintf(stderr, "bt3: state: asked to go back %d saves, the ring holds %d\n", k, sRolls);
         exit(2);
     }
+    target = sRolls - k;
     /* what was written since the newest save: back from the shadow (the pages stay noted as written) */
     n = dirty_collect();
     for (i = 0; i < n; i++) {
