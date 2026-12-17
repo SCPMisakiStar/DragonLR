@@ -95,13 +95,13 @@ static uint32_t le32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] 
 static uint32_t le16(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8; }
 
 /* The chunk "SCEI<name>" inside a table (searched over at most `limit` bytes). */
-static const uint8_t *chunk(const uint8_t *p, const char *name, uint32_t limit, uint32_t *available) {
+static const uint8_t *chunk(const uint8_t *p, const char *name, uint32_t limit, uint32_t size, uint32_t *available) {
     char tag[8] = {'I', 'E', 'C', 'S', name[3], name[2], name[1], name[0]};
     uint32_t o;
 
     for (o = 0; p != NULL && o + 16 <= limit; o += 4) {
         if (memcmp(p + o, tag, 8) == 0) {
-            if (available != NULL) { *available = limit - o; }
+            if (available != NULL && size >= o) { *available = size - o; }
             return p + o;
         }
     }
@@ -111,9 +111,9 @@ static const uint8_t *chunk(const uint8_t *p, const char *name, uint32_t limit, 
 /* Sequence number -> where its sample starts, its rate. 0 = no such effect. */
 static int lookup(const Bank *b, int id, uint32_t *start, uint32_t *rate) {
     uint32_t sesqSize = 0, setbSize = 0, vagiSize = 0;
-    const uint8_t *sesq = chunk(b->sq, "Sesq", b->sqSize, &sesqSize);
-    const uint8_t *setb = chunk(b->hd, "Setb", b->hdSize, &setbSize);
-    const uint8_t *vagi = chunk(b->hd, "Vagi", b->hdSize, &vagiSize);
+    const uint8_t *sesq = chunk(b->sq, "Sesq", b->sqSize < 0x4000 ? b->sqSize : 0x4000, b->sqSize, &sesqSize);
+    const uint8_t *setb = chunk(b->hd, "Setb", b->hdSize < 0x8000 ? b->hdSize : 0x8000, b->hdSize, &setbSize);
+    const uint8_t *vagi = chunk(b->hd, "Vagi", b->hdSize < 0x8000 ? b->hdSize : 0x8000, b->hdSize, &vagiSize);
     uint32_t timbre, vag, o, recordSize;
 
     if (id < 0 || id >= 0x100 || vagi == NULL || vagiSize < 0x14) {
@@ -509,9 +509,9 @@ static int bank_parts(const uint8_t *b, long size, uint32_t *hd, uint32_t *hdSiz
         if (o >= e || e > (uint32_t)size) {
             return 0;
         }
-        if (chunk(b + o, "Vagi", e - o < 0x8000 ? e - o : 0x8000, NULL) != NULL) {
+        if (chunk(b + o, "Vagi", e - o < 0x8000 ? e - o : 0x8000, e - o, NULL) != NULL) {
             *hd = o; *hdSize = e - o; have |= 1;
-        } else if (chunk(b + o, "Sesq", e - o < 0x4000 ? e - o : 0x4000, NULL) != NULL) {
+        } else if (chunk(b + o, "Sesq", e - o < 0x4000 ? e - o : 0x4000, e - o, NULL) != NULL) {
             *sq = o; *sqSize = e - o; have |= 2;
         } else {
             *smp = o; *smpSize = e - o; have |= 4;
