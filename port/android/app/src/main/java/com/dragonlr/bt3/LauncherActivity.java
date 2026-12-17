@@ -833,6 +833,13 @@ public class LauncherActivity extends Activity {
                                                 .setNegativeButton("Cancelar", (dialog, which) ->
                                                         hashStatus.setText("No se guardó ninguna referencia."))
                                                 .setPositiveButton("Guardar", (dialog, which) -> {
+                                                    // The dialog can outlive the catalog card that created it.
+                                                    // Never persist a baseline after that card's work was cancelled.
+                                                    if (integrityCancelled.get() || isFinishing() || isDestroyed()
+                                                            || menuScreen != 5 || activePanel != 7
+                                                            || activeSidePanel != panelRoot || card.getParent() != results) {
+                                                        return;
+                                                    }
                                                     CharacterIntegrityStore.saveBaseline(
                                                             getSharedPreferences("dragonlr_character_integrity", MODE_PRIVATE),
                                                             prefKey, snapshot);
