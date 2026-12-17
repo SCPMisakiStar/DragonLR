@@ -529,7 +529,7 @@ typedef struct VoiceBankPrepared {
 } VoiceBankPrepared;
 
 /* Read and stage the alternate bank before pausing the audio callback. */
-static void voice_own_bank_prepare(int slot, const uint8_t *header, uint32_t headerSize, VoiceBankPrepared *prepared) {
+static void voice_own_bank_prepare(const uint8_t *header, uint32_t headerSize, VoiceBankPrepared *prepared) {
     extern int Port_NetVoiceAlt(void); /* net.c */
     /* The first 64 bytes alone are the same for two fighters' banks (3 and 122), so compare the whole table. */
     static struct { uint8_t *hd; uint32_t size; } *sig;
@@ -673,7 +673,7 @@ int sceSifCallRpc(void *client, int fno, int mode, void *send, int sendSize, voi
     if (fno == 0x3 && send != NULL && sendSize >= 0x18 && w[4] > 0 && w[5] > 0) {
         int slot = slot_of(w[0]);
         if (slot >= 0) {
-            voice_own_bank_prepare(slot, (const uint8_t *)Port_Ptr((uint32_t)w[2]), (uint32_t)w[4], &prepared);
+            voice_own_bank_prepare((const uint8_t *)Port_Ptr((uint32_t)w[2]), (uint32_t)w[4], &prepared);
         }
     }
     if (recv != NULL && recvSize >= 4) {
