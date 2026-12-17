@@ -674,24 +674,39 @@ void EftAuraTask_Draw(EftNTask *task) {
    (common entries 3 and 2), the parameter file (common entry 1) and the list the aura tasks live in. */
 void EftAuraMgr_Init(EftNTask *task) {
     s32 i;
+    s32 count;
 
+    gEftAuraPool = NULL;
+    gEftAuraTaskList = NULL;
+    gEftAuraCfg = NULL;
+    gEftAuraPrm = NULL;
     gEftAuraPool = BtlPool_Alloc(BtlPool_GetCurrent(), sizeof(EftAuraMgr));
+    if (gEftAuraPool == NULL) {
+        return;
+    }
     memset(gEftAuraPool, 0, sizeof(EftAuraMgr));
-    gPool->count = BtlScene_GetCharCount();
-    gPool->flameMax = gPool->count * 50;
-    gPool->sparkMax = gPool->count * 18;
-    gPool->flameFree = NULL;
-    gPool->flameUsed = NULL;
-    gPool->flameNext = 0;
+    count = BtlScene_GetCharCount();
+    if (count <= 0 || count > 2) {
+        goto fail;
+    }
+    gPool->count = count;
+    gPool->flameMax = count * 50;
+    gPool->sparkMax = count * 18;
     gPool->flames = BtlPool_Alloc(BtlPool_GetCurrent(), gPool->flameMax * sizeof(EftAuraFlame));
+    if (gPool->flames == NULL) {
+        goto fail;
+    }
     memset(gPool->flames, 0, gPool->flameMax * sizeof(EftAuraFlame));
-    gPool->sparkFree = NULL;
-    gPool->sparkUsed = NULL;
-    gPool->sparkNext = 0;
     gPool->sparks = BtlPool_Alloc(BtlPool_GetCurrent(), gPool->sparkMax * sizeof(EftAuraSpark));
+    if (gPool->sparks == NULL) {
+        goto fail;
+    }
     memset(gPool->sparks, 0, gPool->sparkMax * sizeof(EftAuraSpark));
-    gPool->tasks = BtlPool_Alloc(BtlPool_GetCurrent(), gPool->count * 4);
-    memset(gPool->tasks, 0, gPool->count * 4);
+    gPool->tasks = BtlPool_Alloc(BtlPool_GetCurrent(), count * 4);
+    if (gPool->tasks == NULL) {
+        goto fail;
+    }
+    memset(gPool->tasks, 0, count * 4);
     gPool->grp[0].data = BtlScene_GetCommonEntry(3);
     gPool->grp[1].data = BtlScene_GetCommonEntry(2);
     for (i = 0; i < 2; i++) {
@@ -699,19 +714,38 @@ void EftAuraMgr_Init(EftNTask *task) {
     }
     gPool->data = BtlScene_GetCommonEntry(1);
     gEftAuraPrm = (EftAuraPrm *)(gEftAuraCfg = gPool->data); /* 0x2FEA08 is stored first */
-    for (i = 0; i < gPool->count; i++) {
+    for (i = 0; i < count; i++) {
         gPool->tasks[i] = NULL;
     }
-    gEftAuraTaskList = BtlTask_CreateChildList(task, gPool->count, sizeof(EftAuraWork));
-}
+    gEftAuraTaskList = BtlTask_CreateChildList(task, count, sizeof(EftAuraWork));
+    if (gEftAuraTaskList == NULL) {
+        goto fail;
+    }
+    return;
 
-/* Manager term: frees everything the init allocated. */
-void EftAuraMgr_Term(void) {
+fail:
     BtlPool_Free(BtlPool_GetCurrent(), gPool->tasks);
     BtlPool_Free(BtlPool_GetCurrent(), gPool->flames);
     BtlPool_Free(BtlPool_GetCurrent(), gPool->sparks);
     BtlPool_Free(BtlPool_GetCurrent(), gEftAuraPool);
     gEftAuraPool = NULL;
+    gEftAuraTaskList = NULL;
+    gEftAuraCfg = NULL;
+    gEftAuraPrm = NULL;
+}
+
+/* Manager term: frees everything the init allocated. */
+void EftAuraMgr_Term(void) {
+    if (gEftAuraPool != NULL) {
+        BtlPool_Free(BtlPool_GetCurrent(), gPool->tasks);
+        BtlPool_Free(BtlPool_GetCurrent(), gPool->flames);
+        BtlPool_Free(BtlPool_GetCurrent(), gPool->sparks);
+        BtlPool_Free(BtlPool_GetCurrent(), gEftAuraPool);
+        gEftAuraPool = NULL;
+    }
+    gEftAuraTaskList = NULL;
+    gEftAuraCfg = NULL;
+    gEftAuraPrm = NULL;
 }
 
 /* Manager update: marks the texture sets stale, and starts or stops each character's body lightning on the first
@@ -719,6 +753,9 @@ void EftAuraMgr_Term(void) {
 void EftAuraMgr_Update(void) {
     s32 i;
 
+    if (gEftAuraPool == NULL || gEftAuraTaskList == NULL) {
+        return;
+    }
     for (i = 0; i < 2; i++) {
         gPool->grp[i].ready = 0;
     }
