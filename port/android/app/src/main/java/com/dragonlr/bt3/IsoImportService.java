@@ -24,18 +24,27 @@ final class IsoImportService {
         }
 
         File library = libraryDirectory;
-        if (!library.isDirectory() && !library.mkdirs()) {
+        if (!library.isDirectory() && !library.mkdirs() && !library.isDirectory()) {
             throw new java.io.IOException("No se pudo crear la biblioteca.");
         }
 
+        if (originalName == null || originalName.trim().isEmpty()) {
+            throw new java.io.IOException("El nombre del archivo ISO no es válido.");
+        }
         String safeName = originalName.replaceAll("[^A-Za-z0-9._-]", "_");
-        if (!safeName.toLowerCase().endsWith(".iso")) safeName += ".iso";
+        if (!safeName.toLowerCase(java.util.Locale.ROOT).endsWith(".iso")) safeName += ".iso";
         String prefix = System.currentTimeMillis() + "_";
-        File destination = new File(library, prefix + safeName);
-        int suffix = 1;
-        while (!destination.createNewFile()) {
-            destination = new File(library, prefix + suffix + "_" + safeName);
-            suffix++;
+        File destination = null;
+        for (int suffix = 0; suffix < 10000; suffix++) {
+            String candidateName = prefix + (suffix == 0 ? "" : suffix + "_") + safeName;
+            File candidate = new File(library, candidateName);
+            if (candidate.createNewFile()) {
+                destination = candidate;
+                break;
+            }
+        }
+        if (destination == null) {
+            throw new java.io.IOException("No se pudo reservar un nombre temporal para la ISO.");
         }
 
         try {
