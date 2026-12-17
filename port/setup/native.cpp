@@ -294,6 +294,11 @@ bool file_matches(const std::string &path, Uint64 size) {
     return stat(path.c_str(), &info) == 0 && S_ISREG(info.st_mode) && (Uint64)info.st_size == size;
 }
 
+bool regular_file_exists(const std::string &path) {
+    struct stat info;
+    return stat(path.c_str(), &info) == 0 && S_ISREG(info.st_mode);
+}
+
 bool checked_add(Uint64 &value, Uint64 amount) {
     if (amount > UINT64_MAX - value) return false;
     value += amount;
@@ -1119,21 +1124,32 @@ bool Native_Join() {
 }
 
 bool Native_Installed(const std::string &root, const std::string &installName) {
-    SDL_PathInfo info;
     std::string data = root + "gamedata/" + (installName.empty() ? "" : installName + "/");
+#ifdef BT3_ANDROID
+    return regular_file_exists(data + ".installed");
+#else
+    SDL_PathInfo info;
     return SDL_GetPathInfo((data + ".installed").c_str(), &info);
+#endif
 }
 
 bool Native_EuInstalled(const std::string &root) {
+#ifdef BT3_ANDROID
+    if (!regular_file_exists(root + "gamedata/pzs3eu0/00001.bin")) return false;
+    if (!regular_file_exists(root + "gamedata/disc/DATA/ZS3EUOP.ADX")) return false;
+#else
     SDL_PathInfo info;
     if (!SDL_GetPathInfo((root + "gamedata/pzs3eu0/00001.bin").c_str(), &info)) return false;
     if (!SDL_GetPathInfo((root + "gamedata/disc/DATA/ZS3EUOP.ADX").c_str(), &info)) return false;
+#endif
     for (Uint32 e : eu_entries()) {
         char name[48];
         snprintf(name, sizeof(name), "gamedata/pzs3eu1/%05u.bin", e);
-        if (!SDL_GetPathInfo((root + name).c_str(), &info)) {
-            return false;
-        }
+#ifdef BT3_ANDROID
+        if (!regular_file_exists(root + name)) return false;
+#else
+        if (!SDL_GetPathInfo((root + name).c_str(), &info)) return false;
+#endif
     }
     return true;
 }
