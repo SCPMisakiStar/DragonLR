@@ -584,6 +584,9 @@ static void start(Player *p, const char *path) {
         p->loopEnd = be32(p->file + 0x30);
         p->loop = p->loopEnd > p->loopStart && p->loopEnd <= p->total;
     }
+    if (p->loop && PortSongs_IsFile(path) && Port_RandomMusicEnabled()) {
+        p->loop = 0; /* random battle music must be able to observe the end, even if this ADX has loop points */
+    }
     if (!p->loop && p->total >= 64) {
         /* A song added from outside the disc: the disc's music has its loop in the file and goes on for as long as
            the fight does; a file made from an mp3 has none and stopped after one play, leaving the rest of the fight
