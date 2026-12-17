@@ -1854,7 +1854,9 @@ static int vk_init(void) {
         if (sGradePipe == NULL) {
             fprintf(stderr, "bt3: look pipeline: %s (the colours stay as they are)\n", SDL_GetError());
         }
-        {   /* the scene's average, followed slowly: new * k + old * (1 - k), k the blend constant */
+        if (SDL_GPUTextureSupportsFormat(sDev, SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT,
+                SDL_GPU_TEXTURETYPE_2D, SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET)) {
+            {   /* the scene's average, followed slowly: new * k + old * (1 - k), k the blend constant */
             SDL_GPUColorTargetDescription ad = cd;
             SDL_GPUGraphicsPipelineCreateInfo ai = ci;
             SDL_GPUSamplerCreateInfo si;
@@ -1892,6 +1894,9 @@ static int vk_init(void) {
                 fprintf(stderr, "bt3: look balance: %s (the colours stay as they are)\n", SDL_GetError());
                 if (sGradePipe) { SDL_ReleaseGPUGraphicsPipeline(sDev, sGradePipe); sGradePipe = NULL; }
             }
+            }
+        } else {
+            fprintf(stderr, "bt3: look balance: RGBA16F render target unavailable (the colours stay as they are)\\n");
         }
         cd.blend_state.enable_blend = true;
     }
