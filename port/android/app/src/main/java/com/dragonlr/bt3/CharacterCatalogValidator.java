@@ -5,6 +5,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -21,7 +22,7 @@ final class CharacterCatalogValidator {
 
         PackageEntry(CharacterPackageMetadata metadata, List<CharacterAssetMetadata> assets) {
             this.metadata = metadata;
-            this.assets = assets;
+            this.assets = Collections.unmodifiableList(new ArrayList<>(assets));
         }
     }
 
