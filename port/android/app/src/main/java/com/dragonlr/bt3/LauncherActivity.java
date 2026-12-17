@@ -2915,7 +2915,8 @@ public class LauncherActivity extends Activity {
         Thread importWorker = new Thread(() -> {
             try {
                 final File copiedIso = IsoImportService.copy(
-                        resolver, libraryDirectory, uri, originalName);
+                        resolver, libraryDirectory, uri, originalName,
+                        new GameLibraryCatalog(new GameLibraryStore(appContext)).referencedIsoNames());
                 LauncherActivity activity = activityRef.get();
                 if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
                     copiedIso.delete();

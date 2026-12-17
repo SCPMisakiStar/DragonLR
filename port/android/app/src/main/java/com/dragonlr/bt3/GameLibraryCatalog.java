@@ -19,6 +19,18 @@ final class GameLibraryCatalog {
         return store.readEntries();
     }
 
+    /** File names of the ISO copies that legacy entries still point at. */
+    java.util.Set<String> referencedIsoNames() {
+        java.util.Set<String> names = new java.util.HashSet<>();
+        JSONArray entries = store.readEntries();
+        for (int i = 0; i < entries.length(); i++) {
+            JSONObject entry = entries.optJSONObject(i);
+            String path = entry == null ? "" : entry.optString("path", "");
+            if (!path.isEmpty()) names.add(new java.io.File(path).getName());
+        }
+        return names;
+    }
+
     JSONObject selectedEntry() {
         String selectedFolder = store.selectedFolder();
         JSONArray entries = store.readEntries();
