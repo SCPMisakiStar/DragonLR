@@ -162,12 +162,22 @@ void Port_AndroidTrimCaches(void) {
 size_t Port_FileReadAt(const char *rel, long offset, void *buf, size_t bytes) {
     size_t got = 0;
     int i;
+
+    if (rel == NULL || offset < 0 || (bytes != 0 && buf == NULL)) {
+        return 0;
+    }
     while (__sync_lock_test_and_set(&sLock, 1)) {
     }
     i = slot_of(rel);
-    if (i >= 0 && fseek(sSlot[i].fp, offset, SEEK_SET) == 0) {
+    if (i >= 0 && offset <= sSlot[i].size && bytes != 0) {
+        unsigned long remaining = (unsigned long)(sSlot[i].size - offset);
+        if (bytes > remaining) {
+            bytes = (size_t)remaining;
+        }
         Port_StateTouch(buf, bytes); /* (gs/state.c: file data straight into watched memory) */
-        got = fread(buf, 1, bytes, sSlot[i].fp);
+        if (bytes != 0 && fseek(sSlot[i].fp, offset, SEEK_SET) == 0) {
+            got = fread(buf, 1, bytes, sSlot[i].fp);
+        }
     }
     __sync_lock_release(&sLock);
     return got;
