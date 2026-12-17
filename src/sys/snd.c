@@ -576,13 +576,15 @@ void Snd_UnloadBank(u32 mask) {
             bank->pending = 0;
             bank->uploading = 0;
         }
+        /* Detach the bank from the audio backend before releasing memory it may reference. The RPC is
+           synchronous, so its voice shutdown and pointer invalidation complete before these frees. */
+        Snd_RpcFreeBank(mask);
         SpuHeap_Free(bank->spuAddr);
         bank->spuAddr = 0;
         IopHeap_Free(bank->hdIop);
         bank->hdIop = NULL;
         IopHeap_Free(bank->seqIop);
         bank->seqIop = NULL;
-        Snd_RpcFreeBank(mask);
     }
 }
 
