@@ -2795,6 +2795,10 @@ public class LauncherActivity extends Activity {
 
 
     private void importIso(Uri uri) {
+        if (!IsoExtractionService.tryBeginRequest()) {
+            Toast.makeText(this, "Ya hay una importación ISO en curso.", Toast.LENGTH_SHORT).show();
+            return;
+        }
         final String originalName = displayName(uri);
         final android.content.Context appContext = getApplicationContext();
         final File libraryDirectory = new AndroidStoragePaths(appContext).externalLibraryDirectory();
@@ -2808,17 +2812,20 @@ public class LauncherActivity extends Activity {
                 LauncherActivity activity = activityRef.get();
                 if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
                     copiedIso.delete();
+                    IsoExtractionService.endRequest();
                     return;
                 }
                 activity.runOnUiThread(() -> {
                     LauncherActivity current = activityRef.get();
                     if (current == null || current.isFinishing() || current.isDestroyed()) {
                         copiedIso.delete();
+                        IsoExtractionService.endRequest();
                         return;
                     }
                     current.beginIsoExtraction(copiedIso, originalName);
                 });
             } catch (Exception error) {
+                IsoExtractionService.endRequest();
                 final String message = error.getMessage() != null ? error.getMessage() : "error de lectura";
                 LauncherActivity activity = activityRef.get();
                 if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
@@ -2835,8 +2842,9 @@ public class LauncherActivity extends Activity {
     }
 
     private void beginIsoExtraction(File iso, String originalName) {
-        if (isoExtracting || IsoExtractionService.isRunning()) {
+        if (isoExtracting) {
             iso.delete();
+            IsoExtractionService.endRequest();
             return;
         }
         isoExtracting = true;
@@ -2888,6 +2896,8 @@ public class LauncherActivity extends Activity {
                     });
                 }
                 return;
+            } finally {
+                IsoExtractionService.endRequest();
             }
 
             LauncherActivity activity = activityRef.get();
