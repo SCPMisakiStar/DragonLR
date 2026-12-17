@@ -275,6 +275,7 @@ void Heap_Free(void *ptr) {
 
     if (block == NULL) {
         Heap_ReportBadFree();
+        return;
     }
     Heap_FreeBlock(block);
 }
