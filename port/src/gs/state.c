@@ -639,8 +639,8 @@ static uint32_t dirty_collect(void) {
                 if (!said++) {
                     fprintf(stderr, "bt3: state: the system does not list the written pages of %p + %u MB (error %lu)\n", (void *)sTrack[t].base,
                             (unsigned)(len >> 20), (unsigned long)GetLastError());
-                exit(2);
                 }
+                exit(2);
             }
             if (len != 0 && rc == 0) {
                 for (i = 0; i < count; i++) {
