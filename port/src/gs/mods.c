@@ -302,7 +302,7 @@ static void touch_dispatch(void) {
 static void touch_holds(unsigned long long now) {
     int i; for(i=0;i<MODS_TOUCH_POINTERS;i++) {TouchPointer *p=&sTouchPointers[i];
         if(p->used&&!p->held&&now>=p->ms+450&&p->zone<MODS_TOUCH_ZONES) {TouchZone *z=&sTouchZones[p->zone];
-            if(z->used&&z->gesture==TOUCH_HOLD) {p->held=1;touch_call(z->owner,z->hold_ref,5,p->x,p->y,0,0,p->pointer);}
+            if(z->used&&z->hold_ref!=LUA_NOREF) {p->held=1;touch_call(z->owner,z->hold_ref,5,p->x,p->y,0,0,p->pointer);}
         }
     }
 }

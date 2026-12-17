@@ -163,8 +163,8 @@ A finger is captured by the highest-priority zone it first touches; other finger
 `on_move` receives screen position and per-event delta. `on_joystick` receives normalized -1..1 values after
 the deadzone for joystick and directional-drag gestures. `on_swipe` also fires alongside other gesture callbacks
 for completed movements of at least 8% of the screen; its fourth argument is duration in milliseconds.
-`on_double_tap` fires for two short taps within 360 ms and within 8% of each other. `on_hold` fires once
-after 450 ms. `bt3.input.set` and
+`on_double_tap` fires for two short taps within 360 ms and within 8% of each other. If a zone defines
+`on_hold`, it fires once after 450 ms regardless of the zone's primary gesture type. `bt3.input.set` and
 `bt3.input.axis` feed the same virtual SDL gamepad as the on-screen controls. Button presses from multiple mods
 are combined; axis output uses the last nonzero mod value. A mod's outputs are released when it is disabled or
 unloaded. This touch bridge is Android-only; desktop platforms retain their existing controller behavior.

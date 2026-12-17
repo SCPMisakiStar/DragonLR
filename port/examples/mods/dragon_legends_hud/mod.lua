@@ -225,10 +225,12 @@ local function draw_player(hud, side, f, W, H, S, now)
     end
 end
 
--- Lua gesture controls. The movement zone covers the entire screen so swipes and
--- double taps can begin anywhere. The Ki circle has a higher-priority hold zone.
+-- Lua gesture controls. A single full-screen zone handles movement, swipes,
+-- double taps and long-press Ki charging. Android reserves the four cards before
+-- forwarding touch pointers to Lua, so gestures work everywhere else.
 local frame, comboFrames, movePulseFrames = 0, 0, 0
 local comboUsesL2, kiCharging = false, false
+local kiPointers = {}
 local lastSwipeDir, lastSwipeFrame = nil, -1000
 
 local function updateL2()
@@ -292,8 +294,20 @@ local function handleSwipe(dx, dy)
     end
 end
 
+local function isKiCounter(x, y)
+    return x >= 0.72 and x <= 0.94 and y >= 0.62 and y <= 0.80
+end
+
+local function endKiCharge(pointer)
+    if kiPointers[pointer] then
+        kiPointers[pointer] = nil
+        kiCharging = next(kiPointers) ~= nil
+        updateL2()
+    end
+end
+
 bt3.touch.create({
-    id = "legends_movement",
+    id = "legends_fullscreen_gestures",
     area = { x = 0, y = 0, width = 1, height = 1 },
     gesture = "joystick",
     deadzone = 0.045,
@@ -305,33 +319,28 @@ bt3.touch.create({
             bt3.input.axis("left_y", y)
         end
     end,
-    on_end = releaseMovement,
-    on_cancel = releaseMovement,
+    on_end = function(x, y, dx, dy, pointer)
+        endKiCharge(pointer)
+        releaseMovement()
+    end,
+    on_cancel = function(x, y, dx, dy, pointer)
+        endKiCharge(pointer)
+        releaseMovement()
+    end,
     on_swipe = function(dx, dy, distance, duration_ms)
         handleSwipe(dx, dy)
     end,
     on_double_tap = function()
         startGrab()
     end,
-})
-
-bt3.touch.create({
-    id = "legends_ki_charge",
-    area = { x = 0.72, y = 0.62, width = 0.22, height = 0.16 },
-    gesture = "hold",
-    deadzone = 0,
-    priority = 20,
-    on_hold = function()
-        kiCharging = true
-        updateL2()
-    end,
-    on_end = function()
-        kiCharging = false
-        updateL2()
-    end,
-    on_cancel = function()
-        kiCharging = false
-        updateL2()
+    -- Long-press is available on this same full-screen zone. Only a hold that
+    -- remains over the displayed Ki counter activates charging.
+    on_hold = function(x, y, dx, dy, pointer)
+        if isKiCounter(x, y) then
+            kiPointers[pointer] = true
+            kiCharging = true
+            updateL2()
+        end
     end,
 })
 
