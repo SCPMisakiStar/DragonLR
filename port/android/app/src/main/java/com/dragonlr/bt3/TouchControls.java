@@ -74,11 +74,13 @@ final class TouchControls extends View {
     private int legendL2Refs;
     // Vertical movement gesture for the Legends HUD portrait layout.
     private int legendMovePointer = -1;
-    private static final float LEGEND_MOVE_ZONE_RIGHT = 0.32f;
-    private static final float LEGEND_MOVE_ZONE_TOP = 0.30f;
-    private static final float LEGEND_MOVE_ZONE_BOTTOM = 0.70f;
-    private static final float LEGEND_MOVE_CENTER_Y = 0.505f;
-    private static final float LEGEND_MOVE_MAX_TRAVEL = 0.165f;
+    private boolean legendMoveXDown;
+    // Hitbox follows the green frame in the reference image (left portrait card area).
+    private static final float LEGEND_MOVE_ZONE_RIGHT = 0.33f;
+    private static final float LEGEND_MOVE_ZONE_TOP = 0.60f;
+    private static final float LEGEND_MOVE_ZONE_BOTTOM = 0.83f;
+    private static final float LEGEND_MOVE_CENTER_Y = 0.715f;
+    private static final float LEGEND_MOVE_MAX_TRAVEL = 0.105f;
 
     private final Control cross = button("X", 0), circle = button("O", 1), square = button("[]", 2), triangle = button("/\\", 3);
     private final Control select = button("SEL", 4), start = button("START", 6), l3 = button("L3", 7), r3 = button("R3", 8);
@@ -852,6 +854,12 @@ final class TouchControls extends View {
         // SDL stick Y is negative for up/forward and positive for down/back.
         GameActivity.nativeAxis(0, 0);
         GameActivity.nativeAxis(1, Math.round(Math.signum(delta) * magnitude * 32767f));
+        // Hold Cross (X) together with either forward or backward movement, but not in neutral.
+        boolean pressX = magnitude > 0f;
+        if (pressX != legendMoveXDown) {
+            legendMoveXDown = pressX;
+            setLegendButton(0, pressX);
+        }
     }
 
     private void releaseLegendMovement() {
@@ -859,6 +867,10 @@ final class TouchControls extends View {
             legendMovePointer = -1;
             GameActivity.nativeAxis(0, 0);
             GameActivity.nativeAxis(1, 0);
+        }
+        if (legendMoveXDown) {
+            legendMoveXDown = false;
+            setLegendButton(0, false);
         }
     }
 
@@ -888,6 +900,7 @@ final class TouchControls extends View {
             } else {
                 int at = e.findPointerIndex(legendMovePointer);
                 if (at >= 0) updateLegendMovement(e.getY(at));
+                else releaseLegendMovement();
             }
         }
     }
