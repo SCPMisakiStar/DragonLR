@@ -80,15 +80,18 @@ void Queue_Clear(Queue *queue) {
 
 /* Appends a value; returns it, or NULL when the queue is full or unavailable. */
 void *Queue_Push(Queue *queue, void *value) {
-    QueueNode *node = Queue_AllocNode(queue);
+    QueueNode *node;
     QueueNode *tail;
 
+    /* NULL is the empty/failure sentinel used by Queue_Peek and Queue_Pop. */
+    if (value == NULL) {
+        return NULL;
+    }
+    node = Queue_AllocNode(queue);
     if (node == NULL) {
         return NULL;
     }
-    if (value != NULL) {
-        node->value = value;
-    }
+    node->value = value;
     tail = Queue_GetTail(queue);
     if (tail == NULL) {
         queue->head = node;
