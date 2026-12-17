@@ -72,6 +72,7 @@ final class AndroidSongImportService {
         MediaCodec decoder = null;
         boolean decoderStarted = false;
         boolean success = false;
+        boolean ownsOutput = false;
         long dataBytes = 0;
         int sampleRate = 0;
         int channels = 0;
@@ -97,6 +98,10 @@ final class AndroidSongImportService {
             decoder.start();
             decoderStarted = true;
 
+            if (!output.createNewFile()) {
+                throw new IOException("El archivo WAV de destino ya existe.");
+            }
+            ownsOutput = true;
             wav = new FileOutputStream(output);
             FileChannel channel = wav.getChannel();
             writeWavHeader(channel, 0, 0, 0);
@@ -170,7 +175,7 @@ final class AndroidSongImportService {
                     } catch (IOException ignored) {
                         success = false;
                     } finally {
-                        if (!success) output.delete();
+                        if (ownsOutput && !success) output.delete();
                     }
                 }
             }
