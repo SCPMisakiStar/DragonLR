@@ -699,31 +699,24 @@ int PortCharacters_GetBaseCharacterId(uint32_t runtime_id, int *base_character_i
     return 1;
 }
 
+/* Shared manifest reader: validates the package directory and checks read/close errors. */
+static int read_package_manifest(const PortCharacterInfo *info,
+                                 char data[PORT_CHAR_MANIFEST_MAX + 1],
+                                 size_t *size_out);
+
 /* Resolve one typed resource role. Both the role map and assets allow-list are checked. */
 int PortCharacters_ResolveResource(uint32_t runtime_id, PortCharacterResource role,
                                    char *out, unsigned capacity) {
     const PortCharacterInfo *info = PortCharacters_Find(runtime_id);
-    char manifest[1024], data[PORT_CHAR_MANIFEST_MAX + 1], relative[PORT_CHAR_PATH_MAX];
-    struct stat st, package_st;
-    FILE *fp;
+    char data[PORT_CHAR_MANIFEST_MAX + 1], relative[PORT_CHAR_PATH_MAX];
     size_t got;
     const char *rb, *re, *b, *e;
     Json value;
     long ignored_size;
 
     if (info == NULL || role < 0 || role >= PORT_CHAR_RESOURCE_COUNT ||
-        out == NULL || capacity == 0 || lstat(info->directory, &package_st) != 0 ||
-        !S_ISDIR(package_st.st_mode) || S_ISLNK(package_st.st_mode)) return 0;
-    if (snprintf(manifest, sizeof(manifest), "%s/%s", info->directory,
-                 PORT_CHAR_MANIFEST) >= (int)sizeof(manifest)) return 0;
-    if (lstat(manifest, &st) != 0 || !S_ISREG(st.st_mode) || S_ISLNK(st.st_mode) ||
-        st.st_size <= 0 || st.st_size > PORT_CHAR_MANIFEST_MAX) return 0;
-    fp = fopen(manifest, "rb");
-    if (fp == NULL) return 0;
-    got = fread(data, 1, (size_t)st.st_size, fp);
-    fclose(fp);
-    if (got != (size_t)st.st_size) return 0;
-    data[got] = '\0';
+        out == NULL || capacity == 0 ||
+        !read_package_manifest(info, data, &got)) return 0;
 
     if (!field_span(data, got, "resources", &rb, &re) ||
         !field_span(rb, (size_t)(re - rb), sResourceKeys[role], &b, &e)) return 0;
@@ -743,9 +736,7 @@ int PortCharacters_ResolveResource(uint32_t runtime_id, PortCharacterResource ro
    This is a package-level resolver, not yet connected to stock character file IDs. */
 int PortCharacters_ResolveAsset(uint32_t runtime_id, const char *relative, char *out, unsigned capacity) {
     const PortCharacterInfo *info = PortCharacters_Find(runtime_id);
-    char manifest[1024], data[PORT_CHAR_MANIFEST_MAX + 1];
-    struct stat st, package_st;
-    FILE *fp;
+    char data[PORT_CHAR_MANIFEST_MAX + 1];
     size_t got;
     const char *b, *e;
     Json j;
@@ -753,18 +744,8 @@ int PortCharacters_ResolveAsset(uint32_t runtime_id, const char *relative, char 
     long ignored_size;
 
     if (info == NULL || relative == NULL || out == NULL || capacity == 0 ||
-        !safe_relative_path(relative) || lstat(info->directory, &package_st) != 0 ||
-        !S_ISDIR(package_st.st_mode) || S_ISLNK(package_st.st_mode)) return 0;
-    if (snprintf(manifest, sizeof(manifest), "%s/%s", info->directory,
-                 PORT_CHAR_MANIFEST) >= (int)sizeof(manifest)) return 0;
-    if (lstat(manifest, &st) != 0 || !S_ISREG(st.st_mode) || S_ISLNK(st.st_mode) ||
-        st.st_size <= 0 || st.st_size > PORT_CHAR_MANIFEST_MAX) return 0;
-    fp = fopen(manifest, "rb");
-    if (fp == NULL) return 0;
-    got = fread(data, 1, (size_t)st.st_size, fp);
-    fclose(fp);
-    if (got != (size_t)st.st_size) return 0;
-    data[got] = '\0';
+        !safe_relative_path(relative) ||
+        !read_package_manifest(info, data, &got)) return 0;
 
     if (!field_span(data, got, "assets", &b, &e)) return 0;
     j.p = b; j.end = e; j.depth = 0;
