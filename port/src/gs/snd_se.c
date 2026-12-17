@@ -520,24 +520,28 @@ static int bank_parts(const uint8_t *b, long size, uint32_t *hd, uint32_t *hdSiz
     return have == 7;
 }
 
-/* Bank slot `slot` was just set by the game: if it is a fighter's default voice bank and this player chose the other
-   voice set, the slot plays that set's bank. */
-static void voice_own_bank(int slot) {
+/* Staged alternate voice bank, prepared without holding the audio stream lock. */
+typedef struct VoiceBankPrepared {
+    uint8_t *allocation;
+    uint8_t *samples;
+    uint32_t hdSize, sqSize, smpSize;
+    int fighter;
+} VoiceBankPrepared;
+
+/* Read and stage the alternate bank before pausing the audio callback. */
+static void voice_own_bank_prepare(int slot, const uint8_t *header, uint32_t headerSize, VoiceBankPrepared *prepared) {
     extern int Port_NetVoiceAlt(void); /* net.c */
-    /* each default bank's header table, whole: the first 64 bytes alone are the same for two fighters' banks (3 and
-       122: Goku (End) and Turles Great Ape), and the first of them was taken for both until 0.1.38 */
+    /* The first 64 bytes alone are the same for two fighters' banks (3 and 122), so compare the whole table. */
     static struct { uint8_t *hd; uint32_t size; } *sig;
     static int tried;
-    Bank *bk = &sBanks[slot];
     int c, found = -1;
     long size;
     uint8_t *b;
     uint32_t hd, hdSize, sq, sqSize, smp, smpSize;
-    size_t tablesSize;
+    size_t tablesSize, allocationSize;
 
-    free(sOwnTables[slot]);
-    sOwnTables[slot] = NULL;
-    if (!Port_NetVoiceAlt() || bk->hd == NULL) {
+    memset(prepared, 0, sizeof(*prepared));
+    if (!Port_NetVoiceAlt() || header == NULL || headerSize < 64) {
         return;
     }
     if (!tried) {
@@ -555,32 +559,53 @@ static void voice_own_bank(int slot) {
         }
     }
     for (c = 0; sig != NULL && c < VOICE_BANKS && found < 0; c++) {
-        /* (the first 64 bytes first: the game's table may be a shorter one, of another bank) */
-        if (sig[c].hd != NULL && bk->hdSize == sig[c].size && bk->hdSize >= 64 && memcmp(sig[c].hd, bk->hd, 64) == 0 && memcmp(sig[c].hd, bk->hd, sig[c].size) == 0) {
+        if (sig[c].hd != NULL && headerSize == sig[c].size && headerSize >= 64 &&
+            memcmp(sig[c].hd, header, 64) == 0 && memcmp(sig[c].hd, header, sig[c].size) == 0) {
             found = c;
         }
     }
     if (found < 0 || (b = bank_file(VOICE_BANK_OTHER + found, &size)) == NULL) {
-        return; /* not a fighter's voice bank (the common effects, a stage's), or the other set has none */
+        return;
     }
     if (bank_parts(b, size, &hd, &hdSize, &sq, &sqSize, &smp, &smpSize) && smpSize <= OWN_SLOT &&
         (size_t)hdSize <= SIZE_MAX - (size_t)sqSize &&
         (tablesSize = (size_t)hdSize + (size_t)sqSize) != 0 &&
-        (sOwnTables[slot] = malloc(tablesSize)) != NULL) {
-        memcpy(sOwnTables[slot], b + hd, hdSize);
-        memcpy(sOwnTables[slot] + hdSize, b + sq, sqSize);
-        memcpy(&sSpu[SPU_SIZE + (uint32_t)slot * OWN_SLOT], b + smp, smpSize);
-        memset(&sSpu[SPU_SIZE + (uint32_t)slot * OWN_SLOT] + smpSize, 0, OWN_SLOT - smpSize);
-        bk->spu = SPU_SIZE + (uint32_t)slot * OWN_SLOT;
-        bk->hd = sOwnTables[slot];
-        bk->sq = sOwnTables[slot] + hdSize;
-        bk->hdSize = hdSize;
-        bk->sqSize = sqSize;
-        if (getenv("BT3_SND_VERBOSE") != NULL) {
-            fprintf(stderr, "se: bank slot %d is fighter %d's voices: playing the other voice set's bank\n", slot, found);
-        }
+        tablesSize <= SIZE_MAX - (size_t)smpSize &&
+        (allocationSize = tablesSize + (size_t)smpSize) != 0 &&
+        (prepared->allocation = malloc(allocationSize)) != NULL) {
+        prepared->samples = prepared->allocation + tablesSize;
+        memcpy(prepared->allocation, b + hd, hdSize);
+        memcpy(prepared->allocation + hdSize, b + sq, sqSize);
+        memcpy(prepared->samples, b + smp, smpSize);
+        prepared->hdSize = hdSize;
+        prepared->sqSize = sqSize;
+        prepared->smpSize = smpSize;
+        prepared->fighter = found;
     }
     free(b);
+}
+
+/* Commit staged data while the audio stream is locked; no file I/O or allocation occurs here. */
+static void voice_own_bank_commit(int slot, VoiceBankPrepared *prepared) {
+    Bank *bk = &sBanks[slot];
+
+    free(sOwnTables[slot]);
+    sOwnTables[slot] = prepared->allocation;
+    if (prepared->allocation != NULL) {
+        uint8_t *samples = &sSpu[SPU_SIZE + (uint32_t)slot * OWN_SLOT];
+        memcpy(samples, prepared->samples, prepared->smpSize);
+        memset(samples + prepared->smpSize, 0, OWN_SLOT - prepared->smpSize);
+        bk->spu = SPU_SIZE + (uint32_t)slot * OWN_SLOT;
+        bk->hd = sOwnTables[slot];
+        bk->sq = sOwnTables[slot] + prepared->hdSize;
+        bk->hdSize = prepared->hdSize;
+        bk->sqSize = prepared->sqSize;
+        if (getenv("BT3_SND_VERBOSE") != NULL) {
+            fprintf(stderr, "se: bank slot %d is fighter %d's voices: playing the other voice set's bank\n", slot, prepared->fighter);
+        }
+    }
+    prepared->allocation = NULL;
+    prepared->samples = NULL;
 }
 
 /* the game's structure: its two pointers are 4 bytes wide in every build (PS2 layout) */
