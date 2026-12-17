@@ -245,7 +245,7 @@ end
 local function startDragonDash()
     -- Dragon Dash: L2 + Triangle, triggered only by a double tap.
     dashFrames = 9
-    bt3.input.set("triangle", true)
+    bt3.input.set("cross", true)
     updateL2()
 end
 
@@ -372,11 +372,11 @@ return {
             gesturePointer = nil
             dashFrames = 0
             clearGestureMovement()
-            bt3.input.set("triangle", false)
+            bt3.input.set("cross", false)
         elseif dashFrames > 0 then
             dashFrames = dashFrames - 1
             if dashFrames == 0 then
-                bt3.input.set("triangle", false)
+                bt3.input.set("cross", false)
             end
         end
         updateL2()
