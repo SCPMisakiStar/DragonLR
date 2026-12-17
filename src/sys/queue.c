@@ -55,11 +55,17 @@ void Queue_Init(Queue *queue, s32 capacity) {
     memset(queue->nodes, 0, (u32)capacity * sizeof(QueueNode));
 }
 
-/* Frees the node pool. */
+/* Frees the node pool and leaves the queue in an empty, unavailable state. */
 void Queue_Destroy(Queue *queue) {
-    if (queue != NULL && queue->nodes != NULL) {
-        Heap_Free(queue->nodes);
+    if (queue != NULL) {
+        if (queue->nodes != NULL) {
+            Heap_Free(queue->nodes);
+        }
+        queue->capacity = 0;
         queue->nodes = NULL;
+        queue->freeList = NULL;
+        queue->head = NULL;
+        queue->used = 0;
     }
 }
 
