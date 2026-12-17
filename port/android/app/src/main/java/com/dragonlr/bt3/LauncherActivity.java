@@ -504,7 +504,8 @@ public class LauncherActivity extends Activity {
                         catch (Exception ignored) { labels.add(ref); }
                     }
                     runOnUiThread(() -> {
-                        if (menuScreen != 5 || activePanel != 9 || content.getParent() == null) return;
+                        if (isFinishing() || isDestroyed() || menuScreen != 5 || activePanel != 9
+                                || content.getParent() == null || versionStatus.getParent() != content) return;
                         versionStatus.setText("VERSIONES DISPONIBLES");
                         for (int i = 0; i < versions.size(); i++) {
                             final String ref = versions.get(i);
