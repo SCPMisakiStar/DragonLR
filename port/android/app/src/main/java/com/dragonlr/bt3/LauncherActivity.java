@@ -2712,26 +2712,36 @@ public class LauncherActivity extends Activity {
             if (!internalInstalled.isFile() && (externalInstalled == null || !externalInstalled.isFile())) continue;
             String sourcePath = entry.optString("path", "");
             if (!sourcePath.isEmpty()) {
+                boolean removePath = false;
                 try {
                     File source = new File(sourcePath).getCanonicalFile();
                     File allowedDir = libraryDir.getCanonicalFile();
                     if (source.getParentFile() != null
-                            && source.getParentFile().equals(allowedDir)
-                            && source.isFile()) {
-                        if (source.delete()) {
-                            DiagnosticsManager.record("ISO original eliminada tras verificar la instalación: "
-                                    + source.getName());
-                        } else {
-                            DiagnosticsManager.record("No se pudo eliminar la ISO original redundante: "
-                                    + source.getName());
+                            && source.getParentFile().equals(allowedDir)) {
+                        if (!source.exists()) {
+                            removePath = true;
+                        } else if (source.isFile()) {
+                            if (source.delete()) {
+                                removePath = true;
+                                DiagnosticsManager.record("ISO original eliminada tras verificar la instalación: "
+                                        + source.getName());
+                            } else {
+                                DiagnosticsManager.record("No se pudo eliminar la ISO original redundante: "
+                                        + source.getName());
+                            }
                         }
+                    } else {
+                        // The launcher does not own files outside its ISO library.
+                        removePath = true;
                     }
                 } catch (Exception error) {
                     DiagnosticsManager.record("No se pudo verificar la ruta de una ISO antigua: "
                             + error.getMessage());
                 }
-                entry.remove("path");
-                changed = true;
+                if (removePath) {
+                    entry.remove("path");
+                    changed = true;
+                }
             }
         }
         if (changed) {
