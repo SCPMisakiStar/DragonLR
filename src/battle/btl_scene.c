@@ -124,6 +124,9 @@ extern u8 *StgTint_GetWork(void);
 /* Allocates the scene, the pool arenas and the effect subsystems, then creates the root task (0 = every layer). */
 void BtlScene_Init(s32 layerMask) {
     gBtlScene = Heap_Alloc(sizeof(BtlScene), 0x20, 0, HEAP_ANY);
+    if (gBtlScene == NULL) {
+        return;
+    }
     memset(gBtlScene, 0, sizeof(BtlScene));
     gBtlScene->layerMask = layerMask;
     if (layerMask == 0) {
