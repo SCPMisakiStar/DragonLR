@@ -25,11 +25,10 @@ void *Android_LoadGame(std::string &why) {
         void *h = android_dlopen_ext("libbt3.so", RTLD_NOW, &info);
         if (h == NULL) {
             const char *e = dlerror();
-            why = std::string("No se pudo cargar el juego: ") + (e != NULL ? e : "?");
-            // The reservation belongs to the loader until the linker successfully
-            // places the game library in it. On failure, release the whole window;
-            // otherwise a failed launch leaves 4 GB of address space reserved in :game.
+            // Release the reservation before allocating the error message, so even
+            // an allocation failure cannot leave the 4 GB address-space window mapped.
             munmap(p, kSize);
+            why = std::string("No se pudo cargar el juego: ") + (e != NULL ? e : "?");
         }
         return h;
     }
