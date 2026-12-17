@@ -539,6 +539,10 @@ static void track_start(void) {
     sDirty = malloc(sizeof(uint32_t) * sTrackPages);
     sDirtyMark = calloc(1, sTrackPages);
     sStamp = calloc(sizeof(uint32_t), sTrackPages);
+    if (sDirty == NULL || sDirtyMark == NULL || sStamp == NULL) {
+        fprintf(stderr, "bt3: state: no memory for the copy of the game's memory\n");
+        exit(2);
+    }
     for (t = 0; t < sTracks; t++) {
         size_t used = (size_t)(t == 0 ? sTrack[t].pages : sArenaPages) * PG;
         sTrack[t].shadow = shadow_alloc((size_t)sTrack[t].pages * PG);
