@@ -90,13 +90,22 @@ static const char *alias_target(const char *rel) {
 static PortFile *open_rel(const char *rel) {
     PortFile *f;
     long size = Port_FileSize(rel); /* (says so itself when the file is missing) */
+    uint64_t sectors;
 
     if (size < 0) {
         return NULL;
     }
+    /* PortFile stores sector counts in signed 32 bits; divide before rounding to avoid size + SECTOR overflow. */
+    sectors = (uint64_t)size / SECTOR + ((uint64_t)size % SECTOR != 0);
+    if (sectors > 0x7FFFFFFFULL) {
+        return NULL;
+    }
     f = Port_LowAlloc(sizeof(PortFile)); /* the game keeps the handle in a 4-byte pointer */
+    if (f == NULL) {
+        return NULL;
+    }
     snprintf(f->rel, sizeof(f->rel), "%s", rel);
-    f->sizeSct = (int32_t)((size + SECTOR - 1) / SECTOR);
+    f->sizeSct = (int32_t)sectors;
     f->stat = STAT_STOP;
     return f;
 }
