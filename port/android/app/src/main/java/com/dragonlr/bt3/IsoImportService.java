@@ -35,7 +35,7 @@ final class IsoImportService {
             try (InputStream input = resolver.openInputStream(source);
                  FileOutputStream output = new FileOutputStream(destination)) {
                 if (input == null) throw new java.io.IOException("No se pudo abrir el archivo.");
-                byte[] buffer = new byte[1024 * 1024];
+                byte[] buffer = new byte[65536];
                 int count;
                 while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
                 output.getFD().sync();
