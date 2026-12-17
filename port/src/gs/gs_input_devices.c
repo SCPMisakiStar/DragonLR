@@ -14,6 +14,7 @@ static SDL_JoystickID sIds[PORT_DEVICES_CAPACITY];
 static int sInitialized;
 static pthread_mutex_t sDeviceLock = PTHREAD_MUTEX_INITIALIZER;
 static int sRefreshPending = 1;
+static int sWatchInstalled;
 
 void PortDevices_Lock(void) {
     pthread_mutex_lock(&sDeviceLock);
@@ -60,7 +61,7 @@ void PortDevices_Init(void) {
         return;
     }
     if (SDL_InitSubSystem(SDL_INIT_GAMEPAD)) {
-        SDL_AddEventWatch(device_event_watch, NULL);
+        sWatchInstalled = SDL_AddEventWatch(device_event_watch, NULL);
         __atomic_store_n(&sRefreshPending, 1, __ATOMIC_RELEASE);
         __atomic_store_n(&sInitialized, 1, __ATOMIC_RELEASE);
     }
@@ -153,4 +154,28 @@ SDL_Gamepad *PortDevices_PadForSlot(int slot) {
 
 SDL_Gamepad *PortDevices_PadAt(int index) {
     return index >= 0 && index < PORT_DEVICES_CAPACITY ? sOpen[index].pad : NULL;
+}
+
+/* Stop observing and close owned physical gamepads after the renderer has stopped.
+   The SDL gamepad subsystem is shared with Android's virtual touch controller, so
+   this module deliberately does not call SDL_QuitSubSystem(). */
+void PortDevices_Shutdown(void) {
+    int i;
+
+    PortDevices_Lock();
+    if (sWatchInstalled) {
+        SDL_RemoveEventWatch(device_event_watch, NULL);
+        sWatchInstalled = 0;
+    }
+    for (i = 0; i < PORT_DEVICES_CAPACITY; i++) {
+        if (sOpen[i].pad != NULL) {
+            SDL_CloseGamepad(sOpen[i].pad);
+            sOpen[i].pad = NULL;
+        }
+        sOpen[i].id = 0;
+        sIds[i] = 0;
+    }
+    __atomic_store_n(&sInitialized, 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&sRefreshPending, 1, __ATOMIC_RELEASE);
+    PortDevices_Unlock();
 }
