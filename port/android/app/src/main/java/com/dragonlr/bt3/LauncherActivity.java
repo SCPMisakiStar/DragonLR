@@ -1778,8 +1778,9 @@ public class LauncherActivity extends Activity {
                 output.write(data.toString().getBytes("UTF-8"));
                 output.getFD().sync();
             }
-            if (file.exists() && !file.delete()) throw new java.io.IOException("No se pudo reemplazar el archivo");
-            if (!temp.renameTo(file)) throw new java.io.IOException("No se pudo guardar el archivo");
+            // POSIX rename replaces the destination atomically on the same filesystem.
+            // If publication fails, the previous settings file remains untouched.
+            android.system.Os.rename(temp.getAbsolutePath(), file.getAbsolutePath());
             Toast.makeText(this, "Ajuste guardado. Se aplicará al iniciar el juego.", Toast.LENGTH_SHORT).show();
         } catch (Exception error) {
             temp.delete();
