@@ -404,24 +404,36 @@ int __wrap_main(int argc, char **argv) {
 volatile uint32_t gPortDataStripped = 2;
 
 static uint8_t *read_file(const char *path, size_t *size) {
-    FILE *fp = fopen(path, "rb");
+    FILE *fp;
     uint8_t *buf;
     long n;
+    size_t bytes;
 
+    if (path == NULL || size == NULL) {
+        return NULL;
+    }
+    fp = fopen(path, "rb");
     if (fp == NULL) {
         return NULL;
     }
-    fseek(fp, 0, SEEK_END);
-    n = ftell(fp);
-    fseek(fp, 0, SEEK_SET);
-    buf = malloc((size_t)n + 1);
-    if (buf == NULL || fread(buf, 1, (size_t)n, fp) != (size_t)n) {
+    if (fseek(fp, 0, SEEK_END) != 0 || (n = ftell(fp)) < 0 ||
+        (uintmax_t)n >= (uintmax_t)SIZE_MAX || fseek(fp, 0, SEEK_SET) != 0) {
+        fclose(fp);
+        return NULL;
+    }
+    bytes = (size_t)n;
+    buf = malloc(bytes + 1);
+    if (buf == NULL) {
+        fclose(fp);
+        return NULL;
+    }
+    if (fread(buf, 1, bytes, fp) != bytes) {
         fclose(fp);
         free(buf);
         return NULL;
     }
     fclose(fp);
-    *size = (size_t)n;
+    *size = bytes;
     return buf;
 }
 
