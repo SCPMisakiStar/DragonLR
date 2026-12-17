@@ -947,10 +947,14 @@ void step_eu(const std::string &root, const std::string &path) {
         }
         table.read(e, entryOffset, entrySize);
         snprintf(name, sizeof(name), "%05u", e);
+#ifdef BT3_ANDROID
+        copy_out_atomic(iso, afs->offset + entryOffset, entrySize, dir + name + ".bin", buf);
+#else
         copy_out(iso, afs->offset + entryOffset, entrySize, dir + name + ".part", buf);
         if (!SDL_RenamePath((dir + name + ".part").c_str(), (dir + name + ".bin").c_str())) {
             throw Stop{"Could not write " + dir + name + ".bin."};
         }
+#endif
         snprintf(line, sizeof(line), "@note %d of %d", ++done, (int)want.size());
         say(line);
         check_cancel();
@@ -968,10 +972,14 @@ void step_eu(const std::string &root, const std::string &path) {
     }
     std::string selectorDir = root + "gamedata/pzs3eu0/";
     SDL_CreateDirectory(selectorDir.c_str());
+#ifdef BT3_ANDROID
+    copy_out_atomic(iso, selector->offset + selectorEntry[0], selectorEntry[1], selectorDir + "00001.bin", buf);
+#else
     copy_out(iso, selector->offset + selectorEntry[0], selectorEntry[1], selectorDir + "00001.part", buf);
     if (!SDL_RenamePath((selectorDir + "00001.part").c_str(), (selectorDir + "00001.bin").c_str())) {
         throw Stop{"Could not write " + selectorDir + "00001.bin."};
     }
+#endif
     std::string movieDir = root + "gamedata/disc/DATA/";
     SDL_CreateDirectory((root + "gamedata/disc/").c_str());
     SDL_CreateDirectory(movieDir.c_str());
@@ -984,10 +992,14 @@ void step_eu(const std::string &root, const std::string &path) {
         throw Stop{"The European opening soundtrack has an invalid header."};
     }
     std::string dest = movieDir + "ZS3EUOP.ADX";
+#ifdef BT3_ANDROID
+    copy_out_atomic(iso, openingAudio->offset, openingAudio->size, dest, buf);
+#else
     copy_out(iso, openingAudio->offset, openingAudio->size, dest + ".part", buf);
     if (!SDL_RenamePath((dest + ".part").c_str(), dest.c_str())) {
         throw Stop{"Could not write " + dest + "."};
     }
+#endif
     say("@ok European languages and opening soundtrack: the game makes the languages at its next start");
 }
 
