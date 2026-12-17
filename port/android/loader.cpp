@@ -224,6 +224,7 @@ std::string character_catalog_json(const char *directory) {
         json += ",\"id\":" + json_string(info.package_id);
         json += ",\"name\":" + json_string(info.name);
         json += ",\"version\":" + json_string(info.version);
+        json += ",\"directory\":" + json_string(info.directory);
         int asset_count = PortCharacters_GetPackageAssetCount(&info);
         if (asset_count < 0) asset_count = 0;
         json += ",\"assets_count\":" + std::to_string(asset_count) + ",\"assets\":[";

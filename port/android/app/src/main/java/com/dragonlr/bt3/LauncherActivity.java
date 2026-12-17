@@ -56,6 +56,7 @@ import java.util.Map;
 import java.util.ArrayList;
 import java.util.List;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -596,6 +597,7 @@ public class LauncherActivity extends Activity {
                         int declaredAssetCount = item.optInt("assets_count", 0);
                         JSONArray assets = item.optJSONArray("assets");
                         if (assets == null) assets = new JSONArray();
+                        String packageDirectory = item.optString("directory", "");
 
                         LinearLayout card = new LinearLayout(this);
                         card.setOrientation(LinearLayout.VERTICAL);
@@ -632,6 +634,7 @@ public class LauncherActivity extends Activity {
 
                         LinearLayout assetList = new LinearLayout(this);
                         assetList.setOrientation(LinearLayout.VERTICAL);
+                        ArrayList<TextView> assetViews = new ArrayList<>();
                         assetList.setVisibility(View.GONE);
                         LinearLayout.LayoutParams assetListParams = new LinearLayout.LayoutParams(
                                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -652,6 +655,7 @@ public class LauncherActivity extends Activity {
                             assetText.setPadding(dp(8), dp(5), dp(8), dp(5));
                             assetList.addView(assetText, new LinearLayout.LayoutParams(
                                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+                            assetViews.add(assetText);
                         }
 
                         TextView assetToggle = createPanelText(
@@ -673,6 +677,66 @@ public class LauncherActivity extends Activity {
                                     : "VER RECURSOS (" + assetList.getChildCount() + ")  ▾");
                         });
 
+                        TextView hashStatus = createPanelText(
+                                "Las huellas SHA-256 son fingerprints locales; no existe un hash de origen firmado para compararlas.",
+                                9, Color.LTGRAY);
+                        hashStatus.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+                        hashStatus.setPadding(dp(2), dp(5), dp(2), dp(2));
+                        card.addView(hashStatus, new LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+                        TextView hashButton = createPanelText("CALCULAR HUELLAS SHA-256", 11, HIGHLIGHT_COLOR);
+                        hashButton.setGravity(Gravity.CENTER);
+                        hashButton.setPadding(dp(8), dp(8), dp(8), dp(8));
+                        hashButton.setFocusable(true);
+                        hashButton.setClickable(true);
+                        card.addView(hashButton, new LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.MATCH_PARENT, dp(38)));
+                        hashButton.setOnClickListener(v -> {
+                            if (packageDirectory.isEmpty()) {
+                                hashStatus.setText("No se recibió la ruta del paquete.");
+                                return;
+                            }
+                            hashButton.setEnabled(false);
+                            hashButton.setText("CALCULANDO SHA-256...");
+                            hashStatus.setText("Leyendo recursos en segundo plano. Los archivos no se modifican.");
+                            new Thread(() -> {
+                                String[] hashes = new String[assets.length()];
+                                String failure = null;
+                                for (int assetIndex = 0; assetIndex < assets.length(); assetIndex++) {
+                                    JSONObject asset = assets.optJSONObject(assetIndex);
+                                    if (asset == null) {
+                                        failure = "Metadatos de recurso no válidos.";
+                                        continue;
+                                    }
+                                    hashes[assetIndex] = sha256PackageAsset(packageDirectory,
+                                            asset.optString("path", ""), asset.optLong("size_bytes", -1L));
+                                    if (hashes[assetIndex] == null) {
+                                        failure = "Uno o más recursos cambiaron, faltan o no pudieron leerse.";
+                                    }
+                                }
+                                final String hashFailure = failure;
+                                runOnUiThread(() -> {
+                                    if (isFinishing() || isDestroyed() || menuScreen != 5 || activePanel != 7
+                                            || activeSidePanel != panelRoot || card.getParent() != results) return;
+                                    for (int assetIndex = 0; assetIndex < assetViews.size(); assetIndex++) {
+                                        TextView assetText = assetViews.get(assetIndex);
+                                        JSONObject asset = assets.optJSONObject(assetIndex);
+                                        String path = asset == null ? "Recurso no válido" : asset.optString("path", "");
+                                        long bytes = asset == null ? -1L : asset.optLong("size_bytes", -1L);
+                                        String digest = assetIndex < hashes.length ? hashes[assetIndex] : null;
+                                        assetText.setText(path + "\n" + bytes + " bytes"
+                                                + (digest == null ? " · SHA-256 no disponible"
+                                                : "\nSHA-256: " + digest));
+                                    }
+                                    hashStatus.setText(hashFailure == null
+                                            ? "Huellas calculadas. Compáralas con una referencia confiable para detectar cambios."
+                                            : hashFailure);
+                                    hashButton.setEnabled(true);
+                                    hashButton.setText("RECALCULAR HUELLAS SHA-256");
+                                });
+                            }, "DragonLR-Character-SHA256").start();
+                        });
+
                         if (assets.length() != declaredAssetCount) {
                             addSettingNote(card, "Aviso: no todos los recursos declarados pudieron revalidarse. Actualiza el catálogo y revisa el paquete.");
                         }
@@ -682,6 +746,40 @@ public class LauncherActivity extends Activity {
                 }
             });
         }, "DragonLR-Character-Catalog").start();
+    }
+
+    private String sha256PackageAsset(String packageDirectory, String relativePath, long expectedSize) {
+        if (relativePath == null || relativePath.isEmpty() || expectedSize < 0L) return null;
+        try {
+            File root = new File(packageDirectory).getCanonicalFile();
+            File target = new File(root, relativePath).getCanonicalFile();
+            String rootPath = root.getPath();
+            String targetPath = target.getPath();
+            if (!targetPath.startsWith(rootPath + File.separator)
+                    || !target.isFile() || target.length() != expectedSize) return null;
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            long total = 0L;
+            byte[] buffer = new byte[64 * 1024];
+            try (InputStream input = new FileInputStream(target)) {
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    total += count;
+                    if (total > expectedSize) return null;
+                    digest.update(buffer, 0, count);
+                }
+            }
+            if (total != expectedSize || target.length() != expectedSize) return null;
+            byte[] bytes = digest.digest();
+            char[] hex = "0123456789abcdef".toCharArray();
+            StringBuilder result = new StringBuilder(bytes.length * 2);
+            for (byte value : bytes) {
+                int v = value & 0xff;
+                result.append(hex[v >>> 4]).append(hex[v & 0x0f]);
+            }
+            return result.toString();
+        } catch (Exception ignored) {
+            return null;
+        }
     }
 
     private void addModImportActions(LinearLayout content, int section) {
