@@ -17,7 +17,7 @@ final class IsoImportService {
     private IsoImportService() {
     }
 
-    static File copy(ContentResolver resolver, File libraryDirectory,
+    static synchronized File copy(ContentResolver resolver, File libraryDirectory,
             Uri source, String originalName) throws Exception {
         if (libraryDirectory == null) {
             throw new java.io.IOException("No se pudo acceder al almacenamiento de la aplicación.");
