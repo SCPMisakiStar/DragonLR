@@ -1277,11 +1277,17 @@ void BtlTaskList_CreateRoot(u32 count, u32 workSize) {
 
 /* Gives a task a child list of `count` tasks with `workSize` bytes of work each. */
 BtlTaskList *BtlTask_CreateChildList(BtlTask *task, u32 count, u32 workSize) {
+    if (task == NULL) {
+        return NULL;
+    }
     return task->child = BtlTaskList_Create(task, count, workSize);
 }
 
 /* The same for the task being updated; returns the list. No caller. */
 BtlTaskList *BtlTask_CreateChildListCur(u32 count, u32 workSize) {
+    if (gBtlTaskCur == NULL) {
+        return NULL;
+    }
     gBtlTaskCur->child = BtlTaskList_Create(gBtlTaskCur, count, workSize);
     return gBtlTaskCur->child;
 }
@@ -1372,8 +1378,12 @@ void BtlTaskList_Destroy(BtlTaskList *list) {
 
 /* Adds a task to an empty list. Does not check that a free task exists. */
 BtlTask *BtlTaskList_AddFirst(BtlTaskList *list, BtlTaskCls *cls, void *arg) {
-    BtlTask *task = list->free;
+    BtlTask *task;
 
+    if (list == NULL || cls == NULL || list->free == NULL) {
+        return NULL;
+    }
+    task = list->free;
     list->tail = task;
     list->head = task;
     task->prev = NULL;
@@ -1388,6 +1398,9 @@ BtlTask *BtlTaskList_AddFirst(BtlTaskList *list, BtlTaskCls *cls, void *arg) {
 BtlTask *BtlTaskList_AddHead(BtlTaskList *list, BtlTaskCls *cls, void *arg) {
     BtlTask *task;
 
+    if (list == NULL || cls == NULL) {
+        return NULL;
+    }
     if (list->head == NULL) {
         task = BtlTaskList_AddFirst(list, cls, arg);
     } else {
@@ -1400,6 +1413,9 @@ BtlTask *BtlTaskList_AddHead(BtlTaskList *list, BtlTaskCls *cls, void *arg) {
 BtlTask *BtlTaskList_AddTail(BtlTaskList *list, BtlTaskCls *cls, void *arg) {
     BtlTask *task;
 
+    if (list == NULL || cls == NULL) {
+        return NULL;
+    }
     if (list->tail == NULL) {
         task = BtlTaskList_AddFirst(list, cls, arg);
     } else {
@@ -1415,10 +1431,15 @@ BtlTask *BtlTask_AddAfterCur(BtlTaskCls *cls, void *arg) {
 
 /* Adds a task right after another, in the same list. NULL when the list is full. */
 BtlTask *BtlTask_AddAfter(BtlTask *task, BtlTaskCls *cls, void *arg) {
-    BtlTaskList *list = task->list;
-    BtlTask *add = list->free;
+    BtlTaskList *list;
+    BtlTask *add;
     BtlTask *next;
 
+    if (task == NULL || task->list == NULL || cls == NULL) {
+        return NULL;
+    }
+    list = task->list;
+    add = list->free;
     if (add == NULL) {
         return NULL;
     }
@@ -1447,10 +1468,15 @@ BtlTask *BtlTask_AddBeforeCur(BtlTaskCls *cls, void *arg) {
 
 /* Adds a task right before another, in the same list. NULL when the list is full. */
 BtlTask *BtlTask_AddBefore(BtlTask *task, BtlTaskCls *cls, void *arg) {
-    BtlTaskList *list = task->list;
-    BtlTask *add = list->free;
+    BtlTaskList *list;
+    BtlTask *add;
 
-    if (add == NULL) {
+    if (task == NULL || task->list == NULL || cls == NULL) {
+        return NULL;
+    }
+    list = task->list;
+    add = list->free;
+    if (add == NULL) {}
         return NULL;
     }
     if (list->head == NULL) {
