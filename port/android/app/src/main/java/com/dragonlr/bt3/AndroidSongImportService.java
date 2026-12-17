@@ -73,12 +73,11 @@ final class AndroidSongImportService {
         if (parent == null || !parent.isDirectory()) {
             throw new IOException("La carpeta de destino no existe.");
         }
-        File stagedOutput = File.createTempFile(".dragonlr-song-", ".part", parent);
         MediaExtractor extractor = new MediaExtractor();
+        File stagedOutput = File.createTempFile(".dragonlr-song-", ".part", parent);
         MediaCodec decoder = null;
         boolean decoderStarted = false;
         boolean success = false;
-        boolean ownsOutput = false;
         long dataBytes = 0;
         int sampleRate = 0;
         int channels = 0;
@@ -104,7 +103,6 @@ final class AndroidSongImportService {
             decoder.start();
             decoderStarted = true;
 
-            ownsOutput = true;
             wav = new FileOutputStream(stagedOutput);
             FileChannel channel = wav.getChannel();
             writeWavHeader(channel, 0, 0, 0);
@@ -178,7 +176,7 @@ final class AndroidSongImportService {
                     } catch (IOException ignored) {
                         success = false;
                     } finally {
-                        if (ownsOutput && !success) stagedOutput.delete();
+                        if (!success) stagedOutput.delete();
                     }
                 }
             }
