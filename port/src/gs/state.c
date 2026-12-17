@@ -246,8 +246,18 @@ typedef struct Snapshot {
 static void part_save(Snapshot *s, uint8_t *at, size_t n) {
     int k = s->parts++;
     if (s->part[k].cap < n) {
+        uint8_t *copy;
+        if (n > SIZE_MAX - 4096) {
+            fprintf(stderr, "bt3: state: no memory for the copy of the game's memory\n");
+            exit(2);
+        }
+        copy = malloc(n + 4096);
+        if (copy == NULL) {
+            fprintf(stderr, "bt3: state: no memory for the copy of the game's memory\n");
+            exit(2);
+        }
         free(s->part[k].copy);
-        s->part[k].copy = malloc(n + 4096);
+        s->part[k].copy = copy;
         s->part[k].cap = n + 4096;
     }
     s->part[k].at = at;
@@ -327,6 +337,10 @@ static void state_load(Snapshot *s) {
     static uint8_t *stack;
     if (stack == NULL) {
         stack = malloc(1 << 20);
+        if (stack == NULL) {
+            fprintf(stderr, "bt3: state: no memory for the copy of the game's memory\n");
+            exit(2);
+        }
     }
     roll_forget();
     sLoading = s;
@@ -677,9 +691,31 @@ static int __attribute__((noinline)) roll_save(void) {
         uint8_t *sh, *m = page_at(g, &sh);
         if (prev != NULL && sStamp[g] != prev->id) { /* as the page was at the save before: into that save's list */
             if (prev->n == prev->cap) {
-                prev->cap = prev->cap != 0 ? prev->cap * 2 : 256;
-                prev->pg = realloc(prev->pg, sizeof(uint32_t) * prev->cap);
-                prev->data = realloc(prev->data, (size_t)prev->cap * PG);
+                uint32_t cap;
+                uint32_t *pg;
+                uint8_t *data;
+                if (prev->cap > UINT32_MAX / 2) {
+                    fprintf(stderr, "bt3: state: no memory for the copy of the game's memory\n");
+                    exit(2);
+                }
+                cap = prev->cap != 0 ? prev->cap * 2 : 256;
+                if ((size_t)cap > SIZE_MAX / sizeof(uint32_t) || (size_t)cap > SIZE_MAX / PG) {
+                    fprintf(stderr, "bt3: state: no memory for the copy of the game's memory\n");
+                    exit(2);
+                }
+                pg = realloc(prev->pg, sizeof(uint32_t) * (size_t)cap);
+                if (pg == NULL) {
+                    fprintf(stderr, "bt3: state: no memory for the copy of the game's memory\n");
+                    exit(2);
+                }
+                prev->pg = pg;
+                data = realloc(prev->data, (size_t)cap * PG);
+                if (data == NULL) {
+                    fprintf(stderr, "bt3: state: no memory for the copy of the game's memory\n");
+                    exit(2);
+                }
+                prev->data = data;
+                prev->cap = cap;
             }
             prev->pg[prev->n] = g;
             memcpy(prev->data + (size_t)prev->n * PG, sh, PG);
@@ -697,6 +733,10 @@ static int __attribute__((noinline)) roll_save(void) {
         r = sRoll[sRolls];
     } else {
         r = calloc(1, sizeof(*r));
+        if (r == NULL) {
+            fprintf(stderr, "bt3: state: no memory for the copy of the game's memory\n");
+            exit(2);
+        }
     }
     sRoll[sRolls++] = r;
     r->n = 0;
