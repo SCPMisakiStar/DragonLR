@@ -176,10 +176,12 @@ HeapBlock *Heap_AllocBlock(s32 size, u32 align, s32 fromTail, s32 heap) {
     HeapBlock *free;
     s32 need;
 
-    if (size <= 0) {
+    if (size <= 0 || align == 0 || align > 0x7FFFFFDBU ||
+            (u32)size > 0x7FFFFFDBU - align ||
+            (heap != HEAP_ANY && (heap < 0 || heap >= HEAP_COUNT))) {
         return NULL;
     }
-    need = size + align + 0x24;
+    need = size + (s32)align + 0x24;
     if (fromTail == 0) {
         block = Heap_SearchFromHead(need, heap);
     } else {
