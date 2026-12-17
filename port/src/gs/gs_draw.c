@@ -57,6 +57,10 @@ extern int Port_MenusWide(void); /* plat_stub.c: the menu layout "Widescreen" */
 extern int Port_PageAspectMilli(void); /* plat_stub.c: the shape of the page shown now (4:3 in the menus if asked for) */
 extern int gPortMusicPercent, gPortSePercent, gPortVoicePercent, gPortStagePercent;
 
+#if defined(BT3_ANDROID)
+static void gs_texpack_apply_device_budget(void);
+#endif
+
 /* One coherent environment snapshot per emulated frame. The lock is not taken for every primitive. */
 static PortEnvironmentState sEnvironmentFrameState;
 static unsigned sEnvironmentFrame = ~0u;
@@ -4253,6 +4257,10 @@ int GsGpu_Init(void) {
     sHudLayout = sHudLayout < 0 || sHudLayout > 2 ? 0 : sHudLayout;
     gPortVoicePercent = Port_Setting("voices", gPortSePercent); /* (one slider before 0.1.30: what it was set to) */
     gPortStagePercent = Port_Setting("stage_sounds", gPortSePercent);
+#if defined(BT3_ANDROID)
+    /* Apply the phone budget before the first replacement texture can be decoded. */
+    gs_texpack_apply_device_budget();
+#endif
     TexPack_Init();
     return 1;
 }
@@ -7043,6 +7051,18 @@ void GsGpu_InterpPump(int ahead_ms, int all) {
 
 static void gs_frame_stores_trim(void);
 
+#if defined(BT3_ANDROID)
+static void gs_texpack_apply_device_budget(void) {
+    PortDeviceInfo deviceInfo;
+    PortMemoryBudget memoryBudget;
+    if (Port_DeviceInfoGet(&deviceInfo) &&
+        Port_MemoryBudgetGet(&deviceInfo, &memoryBudget) &&
+        memoryBudget.cache_bytes <= (uint64_t)(size_t)-1) {
+        TexPack_SetBudget((size_t)memoryBudget.cache_bytes);
+    }
+}
+#endif
+
 /* Route Android memory trimming to the active renderer. The back end owns the
    thread-affine resources and performs the trim on the renderer thread. */
 void GsGpu_AndroidTrimTransientMemory(void) {
@@ -7068,15 +7088,7 @@ void GsGpu_AndroidTrimTransientMemory(void) {
         pack_pins_release();
         TexPack_TrimUnpinned();
 #if defined(BT3_ANDROID)
-        {
-            PortDeviceInfo deviceInfo;
-            PortMemoryBudget memoryBudget;
-            if (Port_DeviceInfoGet(&deviceInfo) &&
-                Port_MemoryBudgetGet(&deviceInfo, &memoryBudget) &&
-                memoryBudget.cache_bytes <= (uint64_t)(size_t)-1) {
-                TexPack_SetBudget((size_t)memoryBudget.cache_bytes);
-            }
-        }
+        gs_texpack_apply_device_budget();
 #endif
         free(sPackPins);
         sPackPins = NULL;
