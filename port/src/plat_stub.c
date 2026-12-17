@@ -111,16 +111,23 @@ extern int Port_Setting(const char *name, int def); /* plat_settings.c */
 extern void Port_SettingSave(const char *name, int value);
 PORT_HOST static int sSpeedPercent = -1;
 int Port_GameSpeed(void) {
-    if (sSpeedPercent < 0) {
-        int v = Port_Setting("game_speed", 100);
-        sSpeedPercent = v < 50 ? 50 : v > 200 ? 200 : v;
+    int speed = __atomic_load_n(&sSpeedPercent, __ATOMIC_RELAXED);
+    if (speed < 0) {
+        int value = Port_Setting("game_speed", 100);
+        int expected = -1;
+        value = value < 50 ? 50 : value > 200 ? 200 : value;
+        if (!__atomic_compare_exchange_n(&sSpeedPercent, &expected, value, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {
+            speed = expected;
+        } else {
+            speed = value;
+        }
     }
-    return sSpeedPercent;
+    return speed;
 }
 void Port_GameSpeedSet(int percent) {
     percent = percent < 50 ? 50 : percent > 200 ? 200 : percent;
     if (percent != Port_GameSpeed()) {
-        sSpeedPercent = percent;
+        __atomic_store_n(&sSpeedPercent, percent, __ATOMIC_RELAXED);
         Port_SettingSave("game_speed", percent);
     }
 }
