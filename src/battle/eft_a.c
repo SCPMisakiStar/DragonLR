@@ -92,8 +92,15 @@ extern void DemoCam_Stop(void);
 /* Allocates and clears the record list, then the shape arena. */
 void EftHit_Init(void) {
     gEftHitList = BtlPool_Alloc(BtlPool_GetCurrent(), sizeof(EftHitList));
+    if (gEftHitList == NULL) {
+        return;
+    }
     memset(gEftHitList, 0, sizeof(EftHitList));
     EftHitArena_Init();
+    if (gEftHitArena == NULL) {
+        BtlPool_Free(BtlPool_GetCurrent(), gEftHitList);
+        gEftHitList = NULL;
+    }
 }
 
 /* Frees the shape arena and the record list. */
@@ -107,6 +114,9 @@ void EftHit_Term(void) {
 
 /* Returns the free slot of the list, zeroed, for the caller to fill before EftHit_Add. */
 EftHitRec *EftHit_GetNew(void) {
+    if (gEftHitList == NULL) {
+        return NULL;
+    }
     if (gEftHitList->count >= EFT_HIT_MAX) {
         gEftHitList->count = 0;
     }
@@ -118,7 +128,7 @@ EftHitRec *EftHit_GetNew(void) {
 
 /* Completes a record from its source (technique) or attack (blast) and appends it; nothing while time is stopped. */
 void EftHit_Add(EftHitRec *rec) {
-    if (BtlScene_IsTimeStopped()) {
+    if (gEftHitList == NULL || rec == NULL || BtlScene_IsTimeStopped()) {
         return;
     }
     if (gEftHitList->count >= EFT_HIT_MAX) {
@@ -156,7 +166,7 @@ void EftHit_Add(EftHitRec *rec) {
 
 /* Start of a frame: empties the list and rewinds the arena, unless time is stopped. */
 void EftHit_BeginFrame(void) {
-    if (!BtlScene_IsTimeStopped()) {
+    if (gEftHitList != NULL && !BtlScene_IsTimeStopped()) {
         EftHitArena_Reset();
         gEftHitList->count = 0;
     }
@@ -164,8 +174,10 @@ void EftHit_BeginFrame(void) {
 
 /* Empties the list and rewinds the arena. */
 void EftHit_Clear(void) {
-    EftHitArena_Reset();
-    gEftHitList->count = 0;
+    if (gEftHitList != NULL) {
+        EftHitArena_Reset();
+        gEftHitList->count = 0;
+    }
 }
 
 /* Returns the record list. */
@@ -178,7 +190,7 @@ s32 EftHit_GetTaskFlags(u32 idx) {
     EftHitList *list = gEftHitList;
     EftHitRec *rec;
 
-    if (idx >= (u32)list->count) {
+    if (list == NULL || idx >= (u32)list->count) {
         return 0;
     }
     rec = &list->rec[idx];
@@ -194,7 +206,7 @@ s32 EftHit_GetTaskFlags(u32 idx) {
 void EftHit_SetTaskFlag(u32 idx, s32 bits, EftVec pos) {
     EftHitRec *rec;
 
-    if (idx < (u32)gEftHitList->count) {
+    if (gEftHitList != NULL && idx < (u32)gEftHitList->count) {
         rec = &gEftHitList->rec[idx];
         if (rec->task != NULL) {
             BtlTask_SetTagBits(rec->task, bits);
@@ -719,9 +731,17 @@ s32 EftHit_CalcResult(EftHitRec *rec) {
 /* Allocates the arena header and its 0x1800-byte buffer. */
 void EftHitArena_Init(void) {
     gEftHitArena = BtlPool_Alloc(BtlPool_GetCurrent(), sizeof(EftHitArena));
+    if (gEftHitArena == NULL) {
+        return;
+    }
     memset(gEftHitArena, 0, sizeof(EftHitArena));
     gEftHitArena->size = 0x1800;
     gEftHitArena->base = BtlPool_Alloc(BtlPool_GetCurrent(), gEftHitArena->size);
+    if (gEftHitArena->base == NULL) {
+        BtlPool_Free(BtlPool_GetCurrent(), gEftHitArena);
+        gEftHitArena = NULL;
+        return;
+    }
     memset(gEftHitArena->base, 0, gEftHitArena->size);
     gEftHitArena->cur = gEftHitArena->base;
 }
@@ -743,11 +763,35 @@ void EftHitArena_Term(void) {
 
 /* Rewinds the arena. */
 void EftHitArena_Reset(void) {
-    gEftHitArena->cur = gEftHitArena->base;
+    if (gEftHitArena != NULL && gEftHitArena->base != NULL) {
+        gEftHitArena->cur = gEftHitArena->base;
+    }
 }
 
-/* Takes n bytes of the arena: a post-increment of the cursor seen as a pointer to an n-byte object. */
-#define EFT_ARENA_ALLOC(n) ((void *)(*(u8 (**)[n])&gEftHitArena->cur)++)
+/* Bounded arena allocation; a failed request leaves the cursor unchanged. */
+static void *EftHitArena_AllocBytes(u32 size) {
+    u8 *base;
+    u8 *cur;
+    u32 used;
+
+    if (gEftHitArena == NULL || gEftHitArena->base == NULL ||
+            gEftHitArena->cur == NULL || size == 0) {
+        return NULL;
+    }
+    base = (u8 *)gEftHitArena->base;
+    cur = (u8 *)gEftHitArena->cur;
+    if (cur < base) {
+        return NULL;
+    }
+    used = (u32)(cur - base);
+    if (used > (u32)gEftHitArena->size || size > (u32)gEftHitArena->size - used) {
+        return NULL;
+    }
+    gEftHitArena->cur = cur + size;
+    return cur;
+}
+
+#define EFT_ARENA_ALLOC(n) EftHitArena_AllocBytes(n)
 
 /* Takes 0x20 bytes of the arena (no caller). */
 void *EftHitArena_Alloc20A(void) {
@@ -981,6 +1025,9 @@ void EftHit_SpawnTechImpact(EftHitRec *rec) {
 /* Allocates and clears the camera cut state. */
 void EftCam_Init(void) {
     gEftCam = BtlPool_Alloc(BtlPool_GetCurrent(), sizeof(EftCam));
+    if (gEftCam == NULL) {
+        return;
+    }
     memset(gEftCam, 0, sizeof(EftCam));
 }
 
@@ -1002,6 +1049,9 @@ void EftCam_Clear(void) {
 
 /* Starts a camera cut: plays arg->anim on the demo camera, timed by fighter arg->objId's technique timer if any. */
 void EftCam_Start(EftCamArg *arg) {
+    if (gEftCam == NULL || arg == NULL) {
+        return;
+    }
     gEftCam->arg = *arg;
     DemoCam_SetAnim(arg->anim);
     if (arg->objId != -1) {
@@ -1018,29 +1068,31 @@ void EftCam_Start(EftCamArg *arg) {
 
 /* Sets whether the cut holds its last frame instead of ending. */
 void EftCam_SetHold(s32 hold) {
-    gEftCam->hold = hold;
+    if (gEftCam != NULL) {
+        gEftCam->hold = hold;
+    }
 }
 
 /* Pauses or resumes an active cut. */
 void EftCam_SetPaused(s32 paused) {
-    if (gEftCam->active) {
+    if (gEftCam != NULL && gEftCam->active) {
         gEftCam->paused = paused;
     }
 }
 
 /* Returns the pause state of the cut. */
 s32 EftCam_IsPaused(void) {
-    return gEftCam->paused;
+    return gEftCam != NULL ? gEftCam->paused : 0;
 }
 
 /* Returns 1 while a cut is playing. */
 s32 EftCam_IsActive(void) {
-    return gEftCam->active;
+    return gEftCam != NULL ? gEftCam->active : 0;
 }
 
 /* Ends the cut and releases the demo camera. */
 void EftCam_Stop(void) {
-    if (gEftCam->active) {
+    if (gEftCam != NULL && gEftCam->active) {
         DemoCam_Stop();
         gEftCam->active = 0;
     }
@@ -1050,7 +1102,7 @@ void EftCam_Stop(void) {
 void EftCam_Update(void) {
     f32 time;
 
-    if (!gEftCam->active) {
+    if (gEftCam == NULL || !gEftCam->active) {
         return;
     }
     if (gEftCam->paused) {
