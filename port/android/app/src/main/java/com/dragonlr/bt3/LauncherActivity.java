@@ -292,7 +292,7 @@ public class LauncherActivity extends Activity {
     }
 
     private File sharedModsDirectory() {
-        File root = getExternalFilesDir(null);
+        File root = storagePaths().externalFilesDirectory();
         return root == null ? null : new File(new File(root, "gamedata"), "mods");
     }
 
@@ -347,7 +347,7 @@ public class LauncherActivity extends Activity {
     }
 
     private File songsDirectory() {
-        File root = getExternalFilesDir(null);
+        File root = storagePaths().externalFilesDirectory();
         return root == null ? null : new File(root, "songs");
     }
 
@@ -1323,7 +1323,7 @@ public class LauncherActivity extends Activity {
     }
 
     private File stagesDirectory() {
-        File root = getExternalFilesDir(null);
+        File root = storagePaths().externalFilesDirectory();
         if (root == null) return null;
         File nearby = new File(root, "stages");
         if (nearby.isDirectory()) return nearby;
@@ -1331,7 +1331,7 @@ public class LauncherActivity extends Activity {
     }
 
     private File disabledModsDirectory(int section) {
-        File root = getExternalFilesDir(null);
+        File root = storagePaths().externalFilesDirectory();
         if (root == null) return null;
         String folder = section == 1 ? "lua"
                 : section >= 2 && section <= 4 ? "replacements"
@@ -1340,7 +1340,7 @@ public class LauncherActivity extends Activity {
     }
 
     private boolean isLuaModEnabled(String folder) {
-        File root = getExternalFilesDir(null);
+        File root = storagePaths().externalFilesDirectory();
         if (root == null) return false;
         File settings = new File(root, "bt3_mods.txt");
         if (!settings.isFile()) return false;
@@ -1364,7 +1364,7 @@ public class LauncherActivity extends Activity {
                 || folder.indexOf('\n') >= 0 || folder.indexOf('\r') >= 0) {
             throw new java.io.IOException("El nombre de este Mod Lua no es compatible con la configuración del motor.");
         }
-        File root = getExternalFilesDir(null);
+        File root = storagePaths().externalFilesDirectory();
         if (root == null) throw new java.io.IOException("No se puede acceder al almacenamiento de la app.");
         File settings = new File(root, "bt3_mods.txt");
         List<String> lines = new ArrayList<>();
@@ -1404,7 +1404,7 @@ public class LauncherActivity extends Activity {
     }
 
     private void removeLuaModSettings(String folder) {
-        File root = getExternalFilesDir(null);
+        File root = storagePaths().externalFilesDirectory();
         if (root == null) return;
         File settings = new File(root, "bt3_mods.txt");
         if (!settings.isFile()) return;
@@ -2084,7 +2084,7 @@ public class LauncherActivity extends Activity {
     private static final String PREFS_GAME_SETTINGS = "dragonlr_game_settings";
 
     private File engineSettingsFile() {
-        File root = getExternalFilesDir(null);
+        File root = storagePaths().externalFilesDirectory();
         return root == null ? null : new File(root, "bt3_settings.txt");
     }
 
@@ -3086,7 +3086,7 @@ public class LauncherActivity extends Activity {
     // Once an installation is complete, its source ISO is no longer needed by the game.
     // Older versions retained a second 3-4 GB copy in files/library.
     private void cleanupRedundantIsoCopies() {
-        File external = getExternalFilesDir(null);
+        File external = storagePaths().externalFilesDirectory();
         if (external == null) return;
         File libraryDir = new File(external, "library");
         JSONArray entries = libraryCatalog().readEntries();
@@ -3097,7 +3097,7 @@ public class LauncherActivity extends Activity {
             String folder = entry.optString("folder", "");
             if (folder.isEmpty()) continue;
             File internalInstalled = new File(
-                    new File(new File(getFilesDir(), "gamedata"), folder), ".installed");
+                    new File(storagePaths().internalGameDataDirectory(), folder), ".installed");
             File externalInstalled = new File(
                     new File(new File(external, "gamedata"), folder), ".installed");
             if (!internalInstalled.isFile() && !externalInstalled.isFile()) continue;
@@ -3143,8 +3143,8 @@ public class LauncherActivity extends Activity {
                 .setPositiveButton("ELIMINAR", (dialog, which) -> {
                     if (isoExtracting) return;
                     try {
-                        File internalRoot = new File(getFilesDir(), "gamedata");
-                        File externalBase = getExternalFilesDir(null);
+                        File internalRoot = storagePaths().internalGameDataDirectory();
+                        File externalBase = storagePaths().externalFilesDirectory();
                         File externalRoot = externalBase == null ? null : storagePaths().externalGameDataDirectory();
                         File internalInstall = new File(internalRoot, folder);
                         File externalInstall = externalRoot == null ? null : new File(externalRoot, folder);
@@ -3235,7 +3235,7 @@ public class LauncherActivity extends Activity {
         new Thread(() -> {
             try {
                 final File copiedIso = IsoImportService.copy(
-                        getContentResolver(), getExternalFilesDir(null), uri, originalName);
+                        getContentResolver(), storagePaths().externalFilesDirectory(), uri, originalName);
                 final String folder = installationManager().nextInstallFolder(libraryCatalog().readEntries());
                 runOnUiThread(() -> beginIsoExtraction(copiedIso, folder, originalName));
             } catch (Exception error) {
@@ -3253,7 +3253,7 @@ public class LauncherActivity extends Activity {
         }
         isoExtracting = true;
         showExtractionProgress();
-        final File base = getFilesDir();
+        final File base = storagePaths().internalFilesDirectory();
 
         new Thread(() -> {
             final IsoExtractionService.Result result;
