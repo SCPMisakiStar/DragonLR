@@ -190,9 +190,9 @@ bool copy_asset(const char *name, const std::string &to) {
 
 
 
-std::string json_string(const char *value) {
-    std::string out("\"");
+void append_json_string(std::string &out, const char *value) {
     static const char hex[] = "0123456789abcdef";
+    out += '"';
     if (value != NULL) {
         for (const unsigned char *p = (const unsigned char *)value; *p != 0; ++p) {
             if (*p == '"' || *p == '\\') {
@@ -208,32 +208,44 @@ std::string json_string(const char *value) {
         }
     }
     out += '"';
-    return out;
 }
 
 std::string character_catalog_json(const char *directory) {
     PortCharacterInfo packages[PORT_CHARACTER_MAX];
+    std::vector<PortCharacterAssetInfo> assets(PORT_CHARACTER_MAX_ASSETS);
     int count = PortCharacters_EnumerateDirectory(directory, packages, PORT_CHARACTER_MAX);
-    std::string json = "{\"schema\":1,\"packages\":[";
+    std::string json;
+    json.reserve(4096);
+    json += "{\\\"schema\\\":1,\\\"packages\\\":[";
     if (count < 0) count = 0;
     for (int i = 0; i < count; ++i) {
         if (i != 0) json += ',';
         const PortCharacterInfo &info = packages[i];
-        json += "{\"runtime_id\":" + std::to_string((unsigned long long)info.runtime_id);
-        json += ",\"base_character_id\":" + std::to_string(info.base_character_id);
-        json += ",\"id\":" + json_string(info.package_id);
-        json += ",\"name\":" + json_string(info.name);
-        json += ",\"version\":" + json_string(info.version);
-        json += ",\"directory\":" + json_string(info.directory);
-        std::vector<PortCharacterAssetInfo> assets(PORT_CHARACTER_MAX_ASSETS);
+        json += "{\\\"runtime_id\\\":";
+        json += std::to_string((unsigned long long)info.runtime_id);
+        json += ",\\\"base_character_id\\\":";
+        json += std::to_string(info.base_character_id);
+        json += ",\\\"id\\\":";
+        append_json_string(json, info.package_id);
+        json += ",\\\"name\\\":";
+        append_json_string(json, info.name);
+        json += ",\\\"version\\\":";
+        append_json_string(json, info.version);
+        json += ",\\\"directory\\\":";
+        append_json_string(json, info.directory);
         int asset_count = PortCharacters_GetPackageAssets(
                 &info, assets.data(), (int)assets.size());
         if (asset_count < 0) asset_count = 0;
-        json += ",\"assets_count\":" + std::to_string(asset_count) + ",\"assets\":[";
+        json += ",\\\"assets_count\\\":";
+        json += std::to_string(asset_count);
+        json += ",\\\"assets\\\":[";
         for (int a = 0; a < asset_count; ++a) {
             if (a != 0) json += ',';
-            json += "{\"path\":" + json_string(assets[a].relative_path);
-            json += ",\"size_bytes\":" + std::to_string((unsigned long long)assets[a].size_bytes) + "}";
+            json += "{\\\"path\\\":";
+            append_json_string(json, assets[a].relative_path);
+            json += ",\\\"size_bytes\\\":";
+            json += std::to_string((unsigned long long)assets[a].size_bytes);
+            json += '}';
         }
         json += "]}";
     }
