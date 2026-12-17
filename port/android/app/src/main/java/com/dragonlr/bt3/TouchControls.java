@@ -71,6 +71,7 @@ final class TouchControls extends View {
     private final int[] legendCardPointers = {-1, -1, -1, -1};
     private final boolean[] legendCardDown = new boolean[4];
     private final int[] legendButtonRefs = new int[16];
+    private int legendL2Refs;
 
     private final Control cross = button("X", 0), circle = button("O", 1), square = button("[]", 2), triangle = button("/\\", 3);
     private final Control select = button("SEL", 4), start = button("START", 6), l3 = button("L3", 7), r3 = button("R3", 8);
@@ -833,6 +834,16 @@ final class TouchControls extends View {
         }
     }
 
+    /** L2 is an SDL trigger axis, not a gamepad button. Keep it held while either source requests it. */
+    private void setLegendL2(boolean down) {
+        if (down) {
+            legendL2Refs++;
+        } else if (legendL2Refs > 0) {
+            legendL2Refs--;
+        }
+        GameActivity.nativeAxis(AXIS_L2, (legendL2Refs > 0 || l2.down) ? 32767 : -32768);
+    }
+
     private void setLegendCard(int card, boolean down) {
         if (card < 0 || card >= legendCardDown.length || legendCardDown[card] == down) return;
         legendCardDown[card] = down;
@@ -840,7 +851,8 @@ final class TouchControls extends View {
             case 0: // Golpe: Square -> BTLB_RUSH
                 setLegendButton(2, down);
                 break;
-            case 1: // Lanzar Ki: Triangle -> BTLB_BLAST
+            case 1: // Ki / Súper ataque 1: L2 + Triangle
+                setLegendL2(down);
                 setLegendButton(3, down);
                 break;
             case 2: // Guardia: Circle -> BTLB_GUARD
@@ -1099,7 +1111,7 @@ final class TouchControls extends View {
                 if (c.button >= 0) {
                     GameActivity.nativeButton(c.button, pressed);
                 } else {
-                    GameActivity.nativeAxis(c.axis, pressed ? 32767 : -32768);
+                    GameActivity.nativeAxis(c.axis, (c == l2 && legendL2Refs > 0) || pressed ? 32767 : -32768);
                 }
             }
         }

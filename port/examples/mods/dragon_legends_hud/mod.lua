@@ -226,8 +226,8 @@ local function draw_player(hud, side, f, W, H, S, now)
 end
 
 -- Touch hitboxes are implemented by Android TouchControls in portrait battles.
--- Cards inject native SDL buttons: Square=Rush, Triangle=Blast, Circle=Guard,
--- and L1+Triangle for Blast 1. No synthetic Lua input binding is used.
+-- Cards inject native SDL controls: Square=Rush, L2+Triangle=Súper ataque 1,
+-- Circle=Guard, and L1+Triangle for Blast 1. No synthetic Lua input binding is used.
 
 return {
     name = "Dragon Ball Legends HUD",
