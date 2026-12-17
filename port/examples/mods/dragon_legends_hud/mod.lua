@@ -330,21 +330,17 @@ bt3.touch.create({
     on_end = function(x, y, dx, dy, pointer)
         if gesturePointer == pointer then
             releaseMovement()
-            -- A swipe callback follows this callback for movement >= 8% of the screen.
-            -- Short taps have no swipe callback, so release their pointer here.
-            if dx * dx + dy * dy < 0.0064 then gesturePointer = nil end
+            -- Read the completed displacement here instead of relying on the
+            -- native on_swipe threshold, which is intentionally more restrictive.
+            local distance = math.sqrt(dx * dx + dy * dy)
+            handleSwipe(dx, dy, distance, 0)
+            gesturePointer = nil
         end
     end,
     on_cancel = function(x, y, dx, dy, pointer)
         if gesturePointer == pointer then
             gesturePointer = nil
             releaseMovement()
-        end
-    end,
-    on_swipe = function(dx, dy, distance, durationMs, pointer)
-        if gesturePointer == pointer then
-            handleSwipe(dx, dy, distance, durationMs)
-            gesturePointer = nil
         end
     end,
     on_double_tap = function()
