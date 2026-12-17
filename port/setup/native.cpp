@@ -265,7 +265,9 @@ void copy_out(Iso &iso, Uint64 offset, Uint64 size, const std::string &path, std
 
 // Android storage preflight and resumable, atomic writes for the main game-data extraction.
 #ifdef BT3_ANDROID
-Uint64 sVerifiedOutputCount = 0;\n\nbool file_matches(const std::string &path, Uint64 size) {
+Uint64 sVerifiedOutputCount = 0;
+
+bool file_matches(const std::string &path, Uint64 size) {
     struct stat info;
     return stat(path.c_str(), &info) == 0 && S_ISREG(info.st_mode) && (Uint64)info.st_size == size;
 }
@@ -300,7 +302,7 @@ void verify_android_outputs(const std::string &data, Iso &iso, const std::vector
         Uint32 count;
         iso.read(f->offset, head, sizeof(head));
         memcpy(&count, head + 4, 4);
-        if (memcmp(head, "AFS\\0", 4) != 0 || (Uint64)count * 8 + 8 > f->size) {
+        if (memcmp(head, "AFS\0", 4) != 0 || (Uint64)count * 8 + 8 > f->size) {
             throw Stop{"An archive on the disc (" + f->path + ") is damaged."};
         }
         const std::string stem = lower(u.substr(5, u.size() - 9));
