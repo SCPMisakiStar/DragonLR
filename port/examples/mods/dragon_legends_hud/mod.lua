@@ -294,8 +294,10 @@ local function handleSwipe(dx, dy)
     end
 end
 
+-- The Ki gauge is drawn at (W - 38*S, H - 135*S), just above the card row.
+-- Keep the hold target aligned with that visible gauge in normalized screen space.
 local function isKiCounter(x, y)
-    return x >= 0.72 and x <= 0.94 and y >= 0.62 and y <= 0.80
+    return x >= 0.855 and x <= 0.985 and y >= 0.815 and y <= 0.875
 end
 
 local function endKiCharge(pointer)
@@ -357,6 +359,9 @@ return {
         { id = "scale", label = "Tamaño del HUD", type = "slider", min = 80, max = 120, step = 5, default = 100 },
     },
     on_frame = function(game)
+        -- This HUD is designed for portrait battles. Request portrait every frame so
+        -- Android's touch overlay remains active even when the decorative gamepad is hidden.
+        bt3.portrait(game.battle == true)
         frame = frame + 1
         if comboFrames > 0 then
             comboFrames = comboFrames - 1
