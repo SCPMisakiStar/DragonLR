@@ -846,25 +846,21 @@ s32 BtlHit_CheckClash(void) {
                 mixed = 1;
             }
             if ((same || mixed) && (BtlMove_IsBlockedByOpponent(a) || BtlMove_IsBlockedByOpponent(b))) {
-                if (same) {
-                    BtlChar_SetFlag(a, 0x61);
-                    BtlChar_SetFlag(b, 0x61);
-                    a->stopLen = 6;
-                    b->stopLen = 6;
+                {
+                    /* One shared 50/50 roll selects the clash type for both fighters. */
+                    s32 clashFlag = ((BtlChar_Rand() >> 2) & 1) ? 0x61 : 0x62;
+
+                    BtlChar_SetFlag(a, clashFlag);
+                    BtlChar_SetFlag(b, clashFlag);
+                    a->stopLen = clashFlag == 0x61 ? 6 : 2;
+                    b->stopLen = a->stopLen;
                     a->stopDelay = 0;
                     b->stopDelay = 0;
                     BtlCharSnd_PlayCommon(a, 0x4F);
                     BtlCharSnd_PlayCommon(b, 0x4B);
-                } else {
-                    BtlChar_SetFlag(a, 0x62);
-                    BtlChar_SetFlag(b, 0x62);
-                    a->stopLen = 2;
-                    b->stopLen = 2;
-                    a->stopDelay = 0;
-                    b->stopDelay = 0;
-                    BtlCharSnd_PlayCommon(a, 0x4F);
-                    BtlCharSnd_PlayCommon(b, 0x4B);
-                    BtlChar_SetFxBit(a, 0x2C);
+                    if (clashFlag == 0x62) {
+                        BtlChar_SetFxBit(a, 0x2C);
+                    }
                 }
                 BtlChar_SetFlag(a, 0x44);
                 BtlChar_SetFlag(a, 0x45);
