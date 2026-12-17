@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #define PORT_CHARACTER_MAX 32
+#define PORT_CHARACTER_MAX_ASSETS 128
 #define PORT_CHARACTER_ID_CUSTOM 0x80000000u
 
 typedef struct PortCharacterInfo {
@@ -41,6 +42,9 @@ int PortCharacters_GetAsset(uint32_t runtime_id, int index, PortCharacterAssetIn
 int PortCharacters_EnumerateDirectory(const char *directory, PortCharacterInfo *out, int capacity);
 int PortCharacters_GetPackageAssetCount(const PortCharacterInfo *info);
 int PortCharacters_GetPackageAsset(const PortCharacterInfo *info, int index, PortCharacterAssetInfo *out);
+/* Reads and validates the manifest once, returning all declared assets atomically. */
+int PortCharacters_GetPackageAssets(const PortCharacterInfo *info,
+                                    PortCharacterAssetInfo *out, int capacity);
 const PortCharacterInfo *PortCharacters_Get(int index);
 const PortCharacterInfo *PortCharacters_Find(uint32_t runtime_id);
 /* Resolve the package's independent runtime identity to its base gameplay-table identity.

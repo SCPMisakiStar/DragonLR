@@ -332,12 +332,14 @@ static int asset_seen_before(const char *array_begin, const char *current,
 
 static int read_assets(const char *data, size_t size, CharPackage *pkg, const char *dir,
                        int target_index, char *target_path, size_t target_capacity,
-                       long *target_size) {
+                       long *target_size, PortCharacterAssetInfo *assets_out,
+                       int assets_capacity) {
     const char *b, *e;
     Json j;
     long total = 0;
     if (target_index >= 0 &&
         (target_path == NULL || target_capacity == 0 || target_size == NULL)) return 0;
+    if (assets_out != NULL && assets_capacity <= 0) return 0;
     if (!field_span(data, size, "assets", &b, &e)) return 0;
     j.p = b; j.end = e; j.depth = 0;
     ws(&j);
@@ -358,6 +360,15 @@ static int read_assets(const char *data, size_t size, CharPackage *pkg, const ch
             if (path_size > target_capacity) return 0;
             memcpy(target_path, asset, path_size);
             *target_size = bytes;
+        }
+        if (assets_out != NULL) {
+            PortCharacterAssetInfo *item;
+            size_t path_size = strlen(asset) + 1u;
+            if (pkg->asset_count >= assets_capacity ||
+                path_size > sizeof(assets_out[0].relative_path)) return 0;
+            item = &assets_out[pkg->asset_count];
+            memcpy(item->relative_path, asset, path_size);
+            item->size_bytes = (uint64_t)bytes;
         }
         pkg->asset_count++;
         ws(&j);
@@ -477,7 +488,7 @@ static int load_package(const char *dir, const char *folder, CharPackage *pkg, i
     if (!read_int_field(data, got, "base_character_id", &base) || base > 0xA0) {
         if (diagnostics) fprintf(stderr, "bt3: characters: %s: invalid base_character_id\\n", folder); return 0;
     }
-    if (!read_assets(data, got, pkg, package_dir, -1, NULL, 0, NULL)) {
+    if (!read_assets(data, got, pkg, package_dir, -1, NULL, 0, NULL, NULL, 0)) {
         if (diagnostics) fprintf(stderr, "bt3: characters: %s: invalid assets list or file\\n", folder); return 0;
     }
     if (!validate_resource_roles(data, got, package_dir)) {
@@ -711,7 +722,7 @@ static int package_asset_count(const PortCharacterInfo *info) {
     if (info == NULL) return 0;
     memset(&verified, 0, sizeof(verified));
     if (!read_package_manifest(info, data, &size) ||
-        !read_assets(data, size, &verified, info->directory, -1, NULL, 0, NULL)) return 0;
+        !read_assets(data, size, &verified, info->directory, -1, NULL, 0, NULL, NULL, 0)) return 0;
     return verified.asset_count;
 }
 
@@ -732,7 +743,7 @@ static int package_get_asset(const PortCharacterInfo *info, int expected_count,
     if (info == NULL || index < 0 ||
         !read_package_manifest(info, data, &size)) return 0;
     if (!read_assets(data, size, &verified, info->directory, index,
-                     out->relative_path, sizeof(out->relative_path), &bytes)) {
+                     out->relative_path, sizeof(out->relative_path), &bytes, NULL, 0)) {
         memset(out, 0, sizeof(*out));
         return 0;
     }
@@ -748,6 +759,26 @@ static int package_get_asset(const PortCharacterInfo *info, int expected_count,
 int PortCharacters_GetPackageAsset(const PortCharacterInfo *info, int index,
                                    PortCharacterAssetInfo *out) {
     return package_get_asset(info, -1, index, out);
+}
+
+/* Validate and enumerate the complete allow-list with one manifest read per package. */
+int PortCharacters_GetPackageAssets(const PortCharacterInfo *info,
+                                    PortCharacterAssetInfo *out, int capacity) {
+    char data[PORT_CHAR_MANIFEST_MAX + 1];
+    CharPackage verified;
+    size_t size;
+    int count;
+    if (out == NULL || capacity <= 0 || capacity > PORT_CHARACTER_MAX_ASSETS) return 0;
+    memset(out, 0, (size_t)capacity * sizeof(*out));
+    memset(&verified, 0, sizeof(verified));
+    if (info == NULL || !read_package_manifest(info, data, &size) ||
+        !read_assets(data, size, &verified, info->directory, -1, NULL, 0, NULL,
+                     out, capacity)) {
+        memset(out, 0, (size_t)capacity * sizeof(*out));
+        return 0;
+    }
+    count = verified.asset_count;
+    return count;
 }
 
 int PortCharacters_AssetCount(uint32_t runtime_id) {
