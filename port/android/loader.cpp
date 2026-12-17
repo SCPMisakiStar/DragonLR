@@ -291,14 +291,23 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_com_dragonlr_bt3_LauncherActivity_n
     if (charactersDirectory == NULL) return NULL;
     const char *directory = env->GetStringUTFChars(charactersDirectory, NULL);
     if (directory == NULL) return NULL;
-    std::string json = character_catalog_json(directory);
-    env->ReleaseStringUTFChars(charactersDirectory, directory);
-    if (json.size() > (size_t)INT_MAX) return NULL;
-    jbyteArray result = env->NewByteArray((jsize)json.size());
-    if (result != NULL && !json.empty()) {
-        env->SetByteArrayRegion(result, 0, (jsize)json.size(),
-                                reinterpret_cast<const jbyte *>(json.data()));
+
+    jbyteArray result = NULL;
+    try {
+        std::string json = character_catalog_json(directory);
+        if (json.size() <= (size_t)INT_MAX) {
+            result = env->NewByteArray((jsize)json.size());
+            if (result != NULL && !json.empty()) {
+                env->SetByteArrayRegion(result, 0, (jsize)json.size(),
+                                        reinterpret_cast<const jbyte *>(json.data()));
+            }
+        }
+    } catch (...) {
+        // Do not allow native allocation/serialization failures to unwind through JNI.
+        result = NULL;
     }
+
+    env->ReleaseStringUTFChars(charactersDirectory, directory);
     return result;
 }
 
