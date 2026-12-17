@@ -17,25 +17,12 @@ final class CharacterCatalogValidator {
     private static final long CUSTOM_ID_MASK = 0x80000000L;
 
     static final class PackageEntry {
-        final String name;
-        final String packageId;
-        final String version;
-        final String directory;
-        final long runtimeId;
-        final int baseCharacterId;
-        final int assetCount;
+        final CharacterPackageMetadata metadata;
         final JSONArray assets;
 
-        PackageEntry(String name, String packageId, String version, String directory,
-                     long runtimeId, int baseCharacterId, JSONArray assets) {
-            this.name = name;
-            this.packageId = packageId;
-            this.version = version;
-            this.directory = directory;
-            this.runtimeId = runtimeId;
-            this.baseCharacterId = baseCharacterId;
+        PackageEntry(CharacterPackageMetadata metadata, JSONArray assets) {
+            this.metadata = metadata;
             this.assets = assets;
-            this.assetCount = assets.length();
         }
     }
 
@@ -90,7 +77,9 @@ final class CharacterCatalogValidator {
             long size = asset.optLong("size_bytes", -1L);
             if (!validRelativePath(path) || size <= 0L || !paths.add(path)) return null;
         }
-        return new PackageEntry(name, id, version, directory, runtimeId, baseId, assets);
+        CharacterPackageMetadata metadata = new CharacterPackageMetadata(
+                name, id, version, directory, runtimeId, baseId, assets.length());
+        return new PackageEntry(metadata, assets);
     }
 
     private static boolean validPackageId(String id) {

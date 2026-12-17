@@ -584,15 +584,16 @@ public class LauncherActivity extends Activity {
                         return;
                     }
                     for (CharacterCatalogValidator.PackageEntry item : packages) {
-                        String name = item.name;
-                        String packageId = item.packageId;
-                        String version = item.version;
-                        long runtimeId = item.runtimeId;
-                        int baseId = item.baseCharacterId;
-                        int declaredAssetCount = item.assetCount;
+                        CharacterPackageMetadata metadata = item.metadata;
+                        String name = metadata.name;
+                        String packageId = metadata.packageId;
+                        String version = metadata.version;
+                        long runtimeId = metadata.runtimeId;
+                        int baseId = metadata.baseCharacterId;
+                        int declaredAssetCount = metadata.assetCount;
                         JSONArray assets = item.assets;
                         int validAssetCount = assets.length();
-                        String packageDirectory = item.directory;
+                        String packageDirectory = metadata.directory;
 
                         // Stable aliases for the callbacks created below.
                         final JSONArray packageAssets = assets;
