@@ -9,14 +9,16 @@ local lerp = function(a, b, t) return a + (b - a) * t end
 local state = {}
 return {
     name = "Dragon Ball Legends Camera",
-    version = "1.2",
+    version = "1.3",
     author = "Alxcs",
-    description = "Portrait battles with a low rear-follow camera locked to Player 1. Menus remain landscape.",
+    description = "Portrait battles with a low rear-follow camera and Legends-style left/right fighter framing.",
     settings = {
         { id = "vertical", label = "Vertical battles", type = "toggle", default = true,
           tip = "Rotate the game to portrait only during battles." },
-        { id = "framing", label = "Fighter framing", type = "slider", min = 70, max = 130, step = 5, default = 100,
-          tip = "Lower values show more of the arena and keep the opponent visible at greater distances." },
+        { id = "framing", label = "Camera zoom", type = "slider", min = 90, max = 125, step = 5, default = 110,
+          tip = "Higher values reduce the field of view; lower values show more of the arena." },
+        { id = "sideOffset", label = "Legends side framing", type = "slider", min = 0, max = 35, step = 5, default = 20,
+          tip = "Moves the camera slightly right so Player 1 sits left and the opponent right." },
         { id = "follow", label = "Camera follow", type = "slider", min = 10, max = 100, step = 5, default = 65,
           tip = "How quickly the camera follows Player 1." },
         { id = "height", label = "Camera height", type = "slider", min = -30, max = 30, step = 5, default = 0,
@@ -43,22 +45,24 @@ return {
         local dx, dy, dz = bp.x - ap.x, bp.y - ap.y, bp.z - ap.z
         local separation = sqrt(dx * dx + dy * dy + dz * dz)
         local bodyHeight = math.max(1, a.height or 18)
-        local distance = clamp(10.5 + math.max(0, separation - 8) * 0.045, 10.5, 15.0)
+        local distance = clamp(10.5 + math.max(0, separation - 8) * 0.035, 10.5, 14.0)
         local lift = bt3.setting("height") * 0.035
+        local side = bt3.setting("sideOffset") * 0.10
 
-        -- In the game's axes +Y points down. Put the eye just below the fighter's
-        -- shoulder/head line, directly behind his facing direction (not above him).
+        -- +Y points down. Keep the eye low and behind Player 1, but move it
+        -- modestly to the fighter's right: parallax places Player 1 on screen-left
+        -- and the opponent on screen-right, like Dragon Ball Legends.
         local want = {
-            x = ap.x - sin(yaw) * distance,
+            x = ap.x - sin(yaw) * distance + cos(yaw) * side,
             y = ap.y - bodyHeight * 0.56 - lift,
-            z = ap.z - cos(yaw) * distance,
+            z = ap.z - cos(yaw) * distance - sin(yaw) * side,
         }
 
-        -- Zoom out to retain the opponent in the narrow portrait frame, without
-        -- moving the camera toward the midpoint or losing Player 1.
-        local distanceZoom = 1.0 / (1.0 + math.max(0, separation - 7.0) * 0.055)
+        -- Values near 1 keep the game's field of view. Avoid the old strong
+        -- distance-based zoom-out, which made the arena and fighters look tiny.
+        local distanceZoom = 1.0 / (1.0 + math.max(0, separation - 7.0) * 0.010)
         local framing = bt3.setting("framing") / 100
-        local zoom = clamp(distanceZoom * framing, 0.38, 1.30)
+        local zoom = clamp(distanceZoom * framing, 0.82, 1.18)
 
         local s = state[1]
         local k = 0.08 + bt3.setting("follow") / 100 * 0.42
