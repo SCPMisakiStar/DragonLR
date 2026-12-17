@@ -886,9 +886,6 @@ public class LauncherActivity extends Activity {
                                 });
                             }, "DragonLR-Character-Integrity").start();
                         });
-                                });
-                            }, "DragonLR-Character-Integrity").start();
-                        });
 
                         if (packageAssets.length() != declaredAssetCount) {
                             addSettingNote(card, "Aviso: no todos los recursos declarados pudieron revalidarse. Actualiza el catálogo y revisa el paquete.");
