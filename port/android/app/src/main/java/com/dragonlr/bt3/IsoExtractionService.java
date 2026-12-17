@@ -63,7 +63,11 @@ final class IsoExtractionService {
 
     private static Result extract(File nativeRoot, File installDirectory, File iso, String folder,
             String diagnosticPath, ProgressListener listener) {
-        nativeStartExtraction(nativeRoot.getAbsolutePath(), iso.getAbsolutePath(), folder, diagnosticPath);
+        if (!nativeStartExtraction(nativeRoot.getAbsolutePath(), iso.getAbsolutePath(), folder, diagnosticPath)) {
+            deleteRecursively(installDirectory);
+            iso.delete();
+            return new Result(false, "No se pudo iniciar el proceso nativo de extracción.", folder);
+        }
 
         boolean success = false;
         String failure = "";
