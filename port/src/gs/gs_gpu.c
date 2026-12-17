@@ -1220,6 +1220,7 @@ static void *lag_waiter(void *unused) {
 }
 
 static void lag_fence(SDL_GPUFence *f) {
+    extern void Port_LagMark(int what);
     int wait_here = 0;
     pthread_mutex_lock(&sLagLock);
     if (!sLagStarted && !sLagStop) {
