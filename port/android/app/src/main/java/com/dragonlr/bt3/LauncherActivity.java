@@ -597,6 +597,14 @@ public class LauncherActivity extends Activity {
                         int declaredAssetCount = item.optInt("assets_count", 0);
                         JSONArray assets = item.optJSONArray("assets");
                         if (assets == null) assets = new JSONArray();
+                        int validAssetCount = 0;
+                        for (int assetIndex = 0; assetIndex < assets.length(); assetIndex++) {
+                            JSONObject asset = assets.optJSONObject(assetIndex);
+                            if (asset != null && !asset.optString("path", "").isEmpty()
+                                    && asset.optLong("size_bytes", -1L) >= 0L) {
+                                validAssetCount++;
+                            }
+                        }
                         String packageDirectory = item.optString("directory", "");
 
                         LinearLayout card = new LinearLayout(this);
