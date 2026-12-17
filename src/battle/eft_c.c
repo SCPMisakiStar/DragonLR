@@ -1123,6 +1123,9 @@ void EftSurf_Init(void) {
     s32 i;
 
     gEftSurf = BtlPool_Alloc(BtlPool_GetCurrent(), sizeof(EftSurf));
+    if (gEftSurf == NULL) {
+        return;
+    }
     memset(gEftSurf, 0, sizeof(EftSurf));
     gEftSurf->param = param;
     gEftSurf->file = (EftSurfFile *)(param + 1);
@@ -1173,6 +1176,9 @@ void EftSurf_Init(void) {
 
 /* Surface task term: turns the file's pointers back into offsets and frees the state. */
 void EftSurf_Term(void) {
+    if (gEftSurf == NULL) {
+        return;
+    }
     EftSurf_Unrelocate(gEftSurf->file);
     BtlPool_Free(BtlPool_GetCurrent(), gEftSurf);
     gEftSurf = NULL;
@@ -1180,7 +1186,7 @@ void EftSurf_Term(void) {
 
 /* Surface task update: scrolls the meshes (unless paused) and refreshes the textures. */
 void EftSurf_Update(void) {
-    if (BtlStage_IsReady()) {
+    if (gEftSurf != NULL && BtlStage_IsReady()) {
         if (!(Battle_GetWork()->flags & 0x100)) {
             EftSurf_Animate(gEftSurf->file);
         }
@@ -1190,7 +1196,7 @@ void EftSurf_Update(void) {
 
 /* Surface task draw. */
 void EftSurf_Draw(void) {
-    if (!(gBtlStage->flags & 1) && BtlStage_IsReady() && EftStage_IsDrawOn()) {
+    if (gEftSurf != NULL && !(gBtlStage->flags & 1) && BtlStage_IsReady() && EftStage_IsDrawOn()) {
         EftSurf_DrawMeshes();
     }
 }
