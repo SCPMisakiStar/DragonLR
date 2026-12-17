@@ -15,7 +15,7 @@ env:
 
 jobs:
   apk:
-    if: github.repository == 'SCPMisakiStar/DragonLR'
+    if: github.repository == 'SCPMisakiStar/DragonLR' && github.ref == 'refs/heads/Optimization'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
