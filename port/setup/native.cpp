@@ -695,6 +695,21 @@ void step_data(Iso &iso, const std::string &root, const std::string &installName
              (unsigned)expected.size(), (finished - verifying) / 1e9, (finished - started) / 1e9);
     say(summary);
 #endif
+#ifdef BT3_ANDROID
+    const std::string markerPart = marker + ".part";
+    SDL_IOStream *m = SDL_IOFromFile(markerPart.c_str(), "wb");
+    if (m == NULL) {
+        throw Stop{"Could not create the installation marker in " + data + ". Check available storage and permissions."};
+    }
+    if (!SDL_CloseIO(m)) {
+        SDL_RemovePath(markerPart.c_str());
+        throw Stop{"Could not finish the installation marker in " + data + "."};
+    }
+    if (!SDL_RenamePath(markerPart.c_str(), marker.c_str())) {
+        SDL_RemovePath(markerPart.c_str());
+        throw Stop{"Could not publish the installation marker in " + data + "."};
+    }
+#else
     SDL_IOStream *m = SDL_IOFromFile(marker.c_str(), "wb");
     if (m == NULL) {
         throw Stop{"Could not create the installation marker in " + data + ". Check available storage and permissions."};
@@ -702,6 +717,7 @@ void step_data(Iso &iso, const std::string &root, const std::string &installName
     if (!SDL_CloseIO(m)) {
         throw Stop{"Could not finish the installation marker in " + data + "."};
     }
+#endif
     char line[64];
     snprintf(line, sizeof(line), "@ok %d files in gamedata/", files);
     say(line);
