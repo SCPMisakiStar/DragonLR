@@ -2,6 +2,7 @@
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
 #include <atomic>
 #include <mutex>
 #include <stdio.h>
@@ -13,8 +14,10 @@ std::mutex sPadLock;
 SDL_Joystick *sPad = NULL;
 
 SDL_Joystick *touch_pad(void) {
-    if (sPad == NULL && sGameRunning.load(std::memory_order_acquire)
-            && SDL_WasInit(SDL_INIT_GAMEPAD)) {
+    if (!sGameRunning.load(std::memory_order_acquire)) {
+        return NULL;
+    }
+    if (sPad == NULL && SDL_WasInit(SDL_INIT_GAMEPAD)) {
         SDL_VirtualJoystickDesc desc;
         SDL_INIT_INTERFACE(&desc);
         desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
@@ -44,6 +47,9 @@ bool Android_InputIsGameRunning(void) {
 }
 
 void Android_InputButton(jint button, jboolean down) {
+    if (button < 0 || button >= SDL_GAMEPAD_BUTTON_COUNT) {
+        return;
+    }
     std::lock_guard<std::mutex> lock(sPadLock);
     if (SDL_Joystick *pad = touch_pad()) {
         SDL_SetJoystickVirtualButton(pad, button, down == JNI_TRUE);
@@ -51,8 +57,13 @@ void Android_InputButton(jint button, jboolean down) {
 }
 
 void Android_InputAxis(jint axis, jint value) {
+    if (axis < 0 || axis >= SDL_GAMEPAD_AXIS_COUNT) {
+        return;
+    }
+    const Sint16 axisValue = (Sint16)std::clamp(value, (jint)SDL_JOYSTICK_AXIS_MIN,
+            (jint)SDL_JOYSTICK_AXIS_MAX);
     std::lock_guard<std::mutex> lock(sPadLock);
     if (SDL_Joystick *pad = touch_pad()) {
-        SDL_SetJoystickVirtualAxis(pad, axis, (Sint16)value);
+        SDL_SetJoystickVirtualAxis(pad, axis, axisValue);
     }
 }
