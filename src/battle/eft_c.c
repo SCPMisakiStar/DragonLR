@@ -1318,13 +1318,54 @@ void EftSurf_Unrelocate(EftSurfFile *file) {
     }
 }
 
+/* Validates relocated surface arrays and mesh references against the original stage-pack entry. */
+static s32 EftSurf_CanUseFile(EftSurf *surf, EftSurfFile *file) {
+    u32 base;
+    u32 end;
+    u32 texAddr;
+    u32 meshAddr;
+    EftSurfMesh *mesh;
+    s32 i;
+
+    if (surf == NULL || file == NULL || file != surf->file || file->version != 4
+        || surf->u.s.size < (s32)(sizeof(EftSurfParam) + sizeof(EftSurfFile))) {
+        return 0;
+    }
+    base = (u32)file;
+    end = base + (u32)surf->u.s.size - sizeof(EftSurfParam);
+    if (end < base || file->texCount < 0 || file->texCount > 34 || file->meshCount < 0) {
+        return 0;
+    }
+    texAddr = (u32)file->texs;
+    meshAddr = (u32)file->meshes;
+    if ((file->texCount != 0 && (texAddr < base || texAddr > end
+            || (u32)file->texCount > (end - texAddr) / sizeof(EftSurfTex)))
+        || (file->meshCount != 0 && (meshAddr < base || meshAddr > end
+            || (u32)file->meshCount > (end - meshAddr) / sizeof(EftSurfMesh)))) {
+        return 0;
+    }
+    mesh = file->meshes;
+    for (i = 0; i < file->meshCount; i++, mesh++) {
+        u32 triAddr = (u32)mesh->tris;
+
+        if (mesh->tex < 0 || mesh->tex >= file->texCount || mesh->triCount < 0) {
+            return 0;
+        }
+        if (mesh->triCount != 0 && (triAddr < base || triAddr > end
+            || (u32)mesh->triCount > (end - triAddr) / sizeof(EftSurfTri))) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 /* Gets this frame's TEX0 of every texture of the file; allows the palettes to be built again. */
 void EftSurf_UpdateTextures(EftSurfFile *file) {
     EftSurfRt *rt;
     EftSurfTex *tex;
     s32 i;
 
-    if (gEftSurf == NULL || file == NULL || file->texCount < 0 || file->texCount > 34) {
+    if (!EftSurf_CanUseFile(gEftSurf, file)) {
         return;
     }
     rt = &gEftSurf->rt;
