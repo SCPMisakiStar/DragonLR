@@ -68,6 +68,12 @@ final class AndroidSongImportService {
     }
 
     private static void decodeM4aToWav(File input, File output) throws Exception {
+        if (output.exists()) throw new IOException("El archivo WAV de destino ya existe.");
+        File parent = output.getParentFile();
+        if (parent == null || !parent.isDirectory()) {
+            throw new IOException("La carpeta de destino no existe.");
+        }
+        File stagedOutput = File.createTempFile(".dragonlr-song-", ".part", parent);
         MediaExtractor extractor = new MediaExtractor();
         MediaCodec decoder = null;
         boolean decoderStarted = false;
@@ -98,11 +104,8 @@ final class AndroidSongImportService {
             decoder.start();
             decoderStarted = true;
 
-            if (!output.createNewFile()) {
-                throw new IOException("El archivo WAV de destino ya existe.");
-            }
             ownsOutput = true;
-            wav = new FileOutputStream(output);
+            wav = new FileOutputStream(stagedOutput);
             FileChannel channel = wav.getChannel();
             writeWavHeader(channel, 0, 0, 0);
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
@@ -175,10 +178,18 @@ final class AndroidSongImportService {
                     } catch (IOException ignored) {
                         success = false;
                     } finally {
-                        if (ownsOutput && !success) output.delete();
+                        if (ownsOutput && !success) stagedOutput.delete();
                     }
                 }
             }
+        }
+        if (success) {
+            if (output.exists() || !stagedOutput.renameTo(output)) {
+                stagedOutput.delete();
+                throw new IOException("No se pudo publicar el archivo WAV importado.");
+            }
+        } else {
+            stagedOutput.delete();
         }
     }
 
