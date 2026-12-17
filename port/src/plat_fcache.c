@@ -56,6 +56,7 @@ static int slot_of(const char *rel) {
     char path[512];
     int i, old = 0;
     FILE *fp;
+    long size;
 
     for (i = 0; i < SLOTS; i++) {
         if (sSlot[i].fp != NULL && strcmp(sSlot[i].rel, rel) == 0) {
@@ -66,6 +67,11 @@ static int slot_of(const char *rel) {
     fp = Port_FileOpenHost(rel, path, sizeof(path));
     if (fp == NULL) {
         fprintf(stderr, "bt3: file not found: %s\n", path);
+        return -1;
+    }
+    /* Validate the stream before evicting a usable cache entry. */
+    if (fseek(fp, 0, SEEK_END) != 0 || (size = ftell(fp)) < 0) {
+        fclose(fp);
         return -1;
     }
     for (i = 0; i < SLOTS; i++) {
@@ -82,8 +88,7 @@ static int slot_of(const char *rel) {
     }
     snprintf(sSlot[old].rel, sizeof(sSlot[old].rel), "%s", rel);
     sSlot[old].fp = fp;
-    fseek(fp, 0, SEEK_END);
-    sSlot[old].size = ftell(fp);
+    sSlot[old].size = size;
     {
         extern int Port_StageFits(const char *rel, long size); /* plat_stages.c */
         extern int Port_StageBufSize(void);
