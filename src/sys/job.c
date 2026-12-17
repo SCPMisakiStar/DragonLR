@@ -13,21 +13,23 @@ void Job_Clear(void) {
 }
 
 /* Allocates the job queue (room for JOB_MAX jobs) and empties it. */
-void Job_Init(void) {
-    Queue *queue = Heap_Alloc(sizeof(Queue), 0x20, 0, HEAP_ANY);
+s32 Job_Init(void) {
+    Queue *queue;
 
-    gJobQueue = NULL;
+    Job_Destroy();
+    queue = Heap_Alloc(sizeof(Queue), 0x20, 0, HEAP_ANY);
     if (queue == NULL) {
-        return;
+        return 0;
     }
     memset(queue, 0, sizeof(Queue));
     Queue_Init(queue, JOB_MAX);
     if (queue->nodes == NULL) {
         Heap_Free(queue);
-        return;
+        return 0;
     }
     gJobQueue = queue;
     Job_Clear();
+    return 1;
 }
 
 /* Frees the job queue. */
