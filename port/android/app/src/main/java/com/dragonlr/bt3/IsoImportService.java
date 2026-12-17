@@ -10,8 +10,8 @@ import java.io.InputStream;
 /**
  * Owns the temporary ISO copy created before native extraction.
  *
- * The destination remains in the app's existing external-files/library directory;
- * the copy is synced before it is handed to the extraction flow.
+ * The destination remains in the app's existing external-files/library directory.
+ * A completed, synced copy is atomically renamed to its visible ISO filename.
  */
 final class IsoImportService {
     private IsoImportService() {
@@ -35,30 +35,36 @@ final class IsoImportService {
         if (!safeName.toLowerCase(java.util.Locale.ROOT).endsWith(".iso")) safeName += ".iso";
         String prefix = System.currentTimeMillis() + "_";
         File destination = null;
+        File temporary = null;
         for (int suffix = 0; suffix < 10000; suffix++) {
             String candidateName = prefix + (suffix == 0 ? "" : suffix + "_") + safeName;
             File candidate = new File(library, candidateName);
-            if (candidate.createNewFile()) {
+            File part = new File(library, candidateName + ".part");
+            if (!candidate.exists() && part.createNewFile()) {
                 destination = candidate;
+                temporary = part;
                 break;
             }
         }
-        if (destination == null) {
+        if (destination == null || temporary == null) {
             throw new java.io.IOException("No se pudo reservar un nombre temporal para la ISO.");
         }
 
         try {
             try (InputStream input = resolver.openInputStream(source);
-                 FileOutputStream output = new FileOutputStream(destination)) {
+                 FileOutputStream output = new FileOutputStream(temporary)) {
                 if (input == null) throw new java.io.IOException("No se pudo abrir el archivo.");
                 byte[] buffer = new byte[65536];
                 int count;
                 while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
                 output.getFD().sync();
             }
+            if (destination.exists() || !temporary.renameTo(destination)) {
+                throw new java.io.IOException("No se pudo finalizar la copia de la ISO.");
+            }
             return destination;
         } catch (Exception error) {
-            destination.delete();
+            temporary.delete();
             throw error;
         }
     }
