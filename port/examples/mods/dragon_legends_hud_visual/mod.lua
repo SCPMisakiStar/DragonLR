@@ -1,105 +1,134 @@
--- Dragon Ball Legends HUD: compose only the three supplied 272 assets.
--- The PNGs are drawn as full-screen transparent layers; no card art or frames are recreated.
-local floor,ceil,max,min=math.floor,math.ceil,math.max,math.min
-local function clamp(v,a,b) return v<a and a or (v>b and b or v) end
+-- Dragon Ball Legends HUD: use only the three supplied 272 PNG layers.
+-- The original images are full-screen transparent overlays; keep their shared canvas/alignment.
+-- Dynamic shapes below are limited to live values and circular portrait masks/frames.
+local floor, ceil, max, min = math.floor, math.ceil, math.max, math.min
 local function rgba(r,g,b,a) return bt3.rgba(r,g,b,a or 255) end
-local white=rgba(255,255,255,255)
-local black=rgba(0,0,0,255)
-local cyan=rgba(45,245,245,255)
-local blue=rgba(0,170,255,255)
+local white = rgba(255,255,255,255)
+local black = rgba(0,0,0,255)
+local cyan = rgba(45,235,245,255)
+local blue = rgba(0,170,255,255)
+local green1 = rgba(55,235,70,255)
+local green2 = rgba(12,120,28,255)
 
-local layers={}
 local function load(name)
- local ok,img=pcall(function() return bt3.image(name) end)
- if ok then return img end
- return nil
+    local ok, image = pcall(function() return bt3.image(name) end)
+    if ok then return image end
+    return nil
 end
--- These are byte-for-byte copies of the user's original files in port/assets.
-layers[1]=load("272_83943.png")
-layers[2]=load("cards.png") -- original 272_84008.png, retained under the copied mod filename
-layers[3]=load("272_84018.png")
 
-local function move(f,a,b,kind,button)
- for i=a,b do
-  local m=f.moves and f.moves[i]
-  if m and m.name and m.name~="" and (not kind or m.kind==kind) and (not button or m.button==button) then return m end
- end
+-- These files are exact copies of the user's original assets from port/assets.
+local layers = {
+    load("272_83943.png"),
+    load("cards.png"), -- original 272_84008.png
+    load("272_84018.png"),
+}
+
+local function clamp(v,a,b) return v < a and a or (v > b and b or v) end
+
+local function draw_portrait(h, side, fighter, cx, cy, radius, flip)
+    -- Dark circular backing, circular fade on the game portrait, and cyan outline.
+    h.disc(cx, cy, radius, black)
+    h.portrait(side, cx-radius, cy-radius, radius*2, radius*2, {
+        member = fighter.active or 1,
+        head = 1.25,
+        flip = flip == true,
+        fade = { x=cx, y=cy, r0=radius*0.72, r1=radius*0.98 },
+    })
+    h.circle(cx, cy, radius, cyan, 1.7)
+    h.circle(cx, cy, radius-2, black, 0.6)
 end
-local function ki_cost(m)
- return m and tostring(ceil(max(0,m.cost or 0)/20000)) or "—"
+
+local function draw_health(h, x, y, w, height, fighter)
+    local ratio = clamp((fighter.hp or 0) / max(1, fighter.hp_max or 10000), 0, 1)
+    if ratio > 0 then
+        h.gradient(x, y, w*ratio, height, green1, green1, green2, green2)
+    end
 end
-local function draw_portrait(h,side,f,cx,cy,size,flip)
- h.portrait(side,cx-size/2,cy-size/2,size,size,{
-  member=f.active or 1,head=1.25,flip=flip==true,
-  window={x0=cx-size/2,y0=cy-size/2,x1=cx+size/2,y1=cy+size/2}
- })
+
+local function get_cost(m, divisor)
+    if not m then return "—" end
+    return tostring(ceil(max(0, m.cost or 0) / divisor))
 end
-local function draw_health_fill(h,x,y,w,hh,f,S)
- local ratio=clamp((f.hp or 0)/max(1,f.hp_max or 10000),0,1)
- if ratio>0 then
-  h.gradient(x,y,w*ratio,hh,rgba(55,235,70,255),rgba(55,235,70,255),rgba(12,120,28,255),rgba(12,120,28,255))
- end
-end
-local function draw_skill_gauge(h,f,cx,cy,r,S)
- local n=max(0,f.blast or 0)
- local ratio=clamp(n/max(1,f.blast_max or 100000),0,1)
- local pts={}
- for i=0,48 do
-  local a=-math.pi/2+2*math.pi*ratio*i/48
-  pts[#pts+1]={cx+math.cos(a)*(r-1*S),cy+math.sin(a)*(r-1*S)}
- end
- if #pts>1 then h.path(pts,blue,3*S) end
- local stock=floor(n/100000)
- h.text(cx,cy+4*S,tostring(stock),white,13*S,"center",{outline=black,outline_size=2*S,baseline=true})
- h.text(cx+r+16*S,cy+3*S,tostring(stock),white,10*S,"center",{outline=black,outline_size=S,baseline=true})
+
+local function draw_skill_gauge(h, fighter, cx, cy, radius, scale)
+    local value = max(0, fighter.blast or 0)
+    local ratio = clamp(value / max(1, fighter.blast_max or 100000), 0, 1)
+    h.disc(cx, cy, radius, rgba(5,13,25,245))
+    h.circle(cx, cy, radius, black, 2*scale)
+    local points = {}
+    for i=0,48 do
+        local a = -math.pi/2 + (2*math.pi*ratio*i/48)
+        points[#points+1] = {cx+math.cos(a)*(radius-2*scale), cy+math.sin(a)*(radius-2*scale)}
+    end
+    if #points > 1 then h.path(points, blue, 3*scale) end
+    local stocks = floor(value/100000)
+    h.text(cx, cy+4*scale, tostring(stocks), white, 13*scale, "center",
+        {outline=black, outline_size=2*scale, baseline=true})
+    -- The adjacent black plate is part of the supplied artwork; only its value is drawn.
+    h.text(cx+radius+11*scale, cy+3*scale, tostring(stocks), white, 10*scale, "center",
+        {outline=black, outline_size=1.2*scale, baseline=true})
 end
 
 return {
- name="Dragon Ball Legends HUD (original asset layers)",version="1.1",author="Alxcs",
- description="HUD visual de Legends compuesto con los tres PNG originales 272, superpuestos a pantalla completa. Sin cambios de gameplay.",
- settings={{id="scale",label="Escala del HUD",type="slider",min=80,max=120,step=5,default=100}},
- on_hud=function(h,game)
-  if not game.battle or not game.hud_shown then return end
-  local W,H=h.w,h.h
-  local S=(H/448)*(bt3.setting("scale")/100)
-  local p1,p2=game.fighters[1],game.fighters[2]
-  if not p1 or not p2 then return end
+    name = "Dragon Ball Legends HUD (original asset layers)",
+    version = "1.2",
+    author = "Alxcs",
+    description = "HUD visual con los tres PNG originales 272 superpuestos. No modifica controles ni gameplay.",
+    settings = {
+        {id="scale", label="Escala del HUD", type="slider", min=85, max=115, step=5, default=100},
+    },
+    on_hud = function(h, game)
+        if not game.battle or not game.hud_shown then return end
+        local W, H = h.w, h.h
+        local S = (H/448) * (bt3.setting("scale")/100)
+        local p1, p2 = game.fighters[1], game.fighters[2]
+        if not p1 or not p2 then return end
 
-  -- Compose the original transparent PNG layers at identical full-screen bounds.
-  for i=1,3 do if layers[i] then h.image(layers[i],0,0,W,H) end end
+        -- Draw all original transparent layers on the same full-screen canvas.
+        for i=1,3 do
+            if layers[i] then h.image(layers[i], 0, 0, W, H) end
+        end
+        h.hide_game("gauges", "timer", "combo", "prompt", "skill_panel")
 
-  h.hide_game("gauges","timer","combo","prompt","skill_panel")
+        -- Health fills aligned to the visible green tracks in the supplied composition.
+        draw_health(h, W*0.045, H*0.022, W*0.74, H*0.012, p2)
+        draw_health(h, W*0.045, H*0.795, W*0.62, H*0.012, p1)
 
-  -- Dynamic life fills occupy the empty interiors already present in the supplied art.
-  draw_health_fill(h,10*S,11*S,W-20*S,5*S,p2,S)
-  draw_health_fill(h,10*S,H-53*S,W-20*S,5*S,p1,S)
+        -- Portrait centers match the two circular positions in the reference HUD.
+        draw_portrait(h, 2, p2, W*0.855, H*0.105, 18*S, true)
+        draw_portrait(h, 1, p1, W*0.125, H*0.785, 19*S, false)
 
-  -- Character portraits are rendered by the game's portrait API inside the supplied rings.
-  draw_portrait(h,2,p2,W-42*S,43*S,34*S,true)
-  draw_portrait(h,1,p1,23*S,H-101*S,34*S,false)
+        -- Native move slots: 3/4 Blast 2, 1/2 Blast 1, 1/2 skill, 5 ultimate.
+        local moves = p1.moves or {}
+        local blast2 = moves[3] or moves[4]
+        local blast1 = moves[1] or moves[2]
+        local skill
+        for i=1,2 do
+            if moves[i] and moves[i].kind == "skill" then skill = moves[i]; break end
+        end
+        local ultimate = moves[5]
+        local costs = {
+            get_cost(blast2, 20000),
+            get_cost(blast1, 20000),
+            get_cost(skill, 100000),
+            "10",
+        }
+        -- Center each cost on its own card, not on the old, mismatched coordinates.
+        local card_centers = {W*0.36, W*0.50, W*0.62, W*0.79}
+        local cost_y = H*0.585
+        for i=1,4 do
+            h.text(card_centers[i], cost_y, costs[i], white, 8*S, "center",
+                {outline=black, outline_size=1.5*S, baseline=true})
+        end
 
-  local blast2=move(p1,3,4,"special","triangle")
-  local blast1=move(p1,1,2,nil,"triangle")
-  local skill=move(p1,1,2,"skill","circle")
-  local ultimate=move(p1,5,5,"ultimate",nil)
-  local costs={
-   {ki_cost(blast2),blast2~=nil},
-   {ki_cost(blast1),blast1~=nil},
-   {skill and tostring(ceil(max(0,skill.cost or 0)/100000)) or "—",skill~=nil},
-   {"10",ultimate~=nil}
-  }
-  local card_x={43,87,132,178}
-  local card_y=294*S
-  for i,d in ipairs(costs) do
-   h.text(card_x[i]*S,card_y,d[1],white,8*S,"center",{outline=black,outline_size=1.2*S,baseline=true})
-  end
+        draw_skill_gauge(h, p1, W*0.285, H*0.615, 17*S, S)
 
-  draw_skill_gauge(h,p1,34*S,H-203*S,16*S,S)
-
-  local shown=blast2 or blast1
-  if shown and shown.name and shown.name~="" then
-   h.text(W/2,H-163*S,shown.name,white,7*S,"center",{outline=black,outline_size=1.2*S,fit=W-18*S})
-  end
-  h.text(W-12*S,7*S,tostring(floor(max(0,p2.hp or 0)+.5)),white,9*S,"right",{outline=black,outline_size=1.5*S,baseline=true})
- end
+        local shown = blast2 or blast1
+        if shown and shown.name and shown.name ~= "" then
+            h.text(W/2, H*0.575, shown.name, white, 7*S, "center",
+                {outline=black, outline_size=1.2*S, fit=W*0.72})
+        end
+        h.text(W*0.86, H*0.012, tostring(floor(max(0,p2.hp or 0)+0.5)),
+            white, 9*S, "right", {outline=black, outline_size=1.5*S, baseline=true})
+    end
 }
