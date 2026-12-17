@@ -872,6 +872,9 @@ void *EftCharSlot_GetAbsorb(s32 objId) {
 void EftBlade_Create(s32 objId) {
     EftBladeTrail arg;
 
+    if (gEftBlade == NULL || gEftBlade->list == NULL) {
+        return;
+    }
     memset(&arg, 0, sizeof(arg));
     arg.objId = objId;
     arg.unk1284 = rand() % 30 + 60;
@@ -923,9 +926,15 @@ void EftBladeMgr_Init(EftAaTask *task) {
     d[7].layer = 0;
     d[7].chara = 0x61;
     gEftBlade = BtlPool_Alloc(BtlPool_GetCurrent(), sizeof(EftBladeMgr));
+    if (gEftBlade == NULL) {
+        return;
+    }
     memset(gEftBlade, 0, sizeof(EftBladeMgr));
     gEftBlade->color = gEftBladeColor;
     gEftBlade->list = BtlTask_CreateChildList(task, 2, sizeof(EftBlade));
+    if (gEftBlade->list == NULL) {
+        return;
+    }
     gEftBlade->chara[0] = BtlCharApi_GetChara(0);
     gEftBlade->chara[1] = BtlCharApi_GetChara(1);
     EftBlade_Create(0);
