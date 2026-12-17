@@ -28,6 +28,8 @@ final class IsoImportService {
             throw new java.io.IOException("No se pudo crear la biblioteca.");
         }
 
+        removeAbandonedCopies(library);
+
         if (originalName == null || originalName.trim().isEmpty()) {
             throw new java.io.IOException("El nombre del archivo ISO no es válido.");
         }
@@ -68,4 +70,14 @@ final class IsoImportService {
             throw error;
         }
     }
+    private static void removeAbandonedCopies(File library) {
+        File[] files = library.listFiles();
+        if (files == null) return;
+        for (File file : files) {
+            if (file.isFile() && file.getName().endsWith(".iso.part")) {
+                file.delete();
+            }
+        }
+    }
+
 }
