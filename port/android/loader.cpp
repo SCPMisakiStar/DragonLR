@@ -297,16 +297,21 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_com_dragonlr_bt3_LauncherActivity_n
 extern "C" JNIEXPORT jboolean JNICALL Java_com_dragonlr_bt3_IsoExtractionService_nativeStartExtraction(
         JNIEnv *env, jclass, jstring root, jstring iso, jstring installName, jstring diagnosticPath) {
     if (root == NULL || iso == NULL || installName == NULL || diagnosticPath == NULL) return JNI_FALSE;
-    const char *r = env->GetStringUTFChars(root, NULL);
-    const char *i = env->GetStringUTFChars(iso, NULL);
-    const char *n = env->GetStringUTFChars(installName, NULL);
-    const char *d = env->GetStringUTFChars(diagnosticPath, NULL);
+    const char *r = NULL, *i = NULL, *n = NULL, *d = NULL;
     bool started = false;
-    if (r != NULL && i != NULL && n != NULL && d != NULL) {
-        std::string rootPath(r);
-        if (rootPath.empty() || rootPath.back() != '/') rootPath += '/';
-        Native_SetDiagnosticPath(d);
-        started = Native_Start(rootPath, i, "", n);
+    try {
+        r = env->GetStringUTFChars(root, NULL);
+        if (r != NULL) i = env->GetStringUTFChars(iso, NULL);
+        if (i != NULL) n = env->GetStringUTFChars(installName, NULL);
+        if (n != NULL) d = env->GetStringUTFChars(diagnosticPath, NULL);
+        if (r != NULL && i != NULL && n != NULL && d != NULL) {
+            std::string rootPath(r);
+            if (rootPath.empty() || rootPath.back() != '/') rootPath += '/';
+            Native_SetDiagnosticPath(d);
+            started = Native_Start(rootPath, i, "", n);
+        }
+    } catch (...) {
+        started = false;
     }
     if (r != NULL) env->ReleaseStringUTFChars(root, r);
     if (i != NULL) env->ReleaseStringUTFChars(iso, i);
@@ -326,9 +331,13 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_dragonlr_bt3_IsoExtractionService
     return Native_Running() ? JNI_TRUE : JNI_FALSE;
 }
 
-extern "C" JNIEXPORT void JNICALL Java_com_dragonlr_bt3_IsoExtractionService_nativeJoinExtraction(
+extern "C" JNIEXPORT jboolean JNICALL Java_com_dragonlr_bt3_IsoExtractionService_nativeJoinExtraction(
         JNIEnv *, jclass) {
-    Native_Join();
+    try {
+        return Native_Join() ? JNI_TRUE : JNI_FALSE;
+    } catch (...) {
+        return JNI_FALSE;
+    }
 }
 
 int main(int, char **) {
