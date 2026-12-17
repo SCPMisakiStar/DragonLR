@@ -1383,11 +1383,17 @@ void EftSurf_UpdateTextures(EftSurfFile *file) {
 
 /* Advances the texture scroll of every mesh by its per-frame step. */
 void EftSurf_Animate(EftSurfFile *file) {
-    EftSurfRt *rt = &gEftSurf->rt;
-    s32 count = file->meshCount;
-    EftSurfMesh *mesh = file->meshes;
+    EftSurfRt *rt;
+    s32 count;
+    EftSurfMesh *mesh;
     s32 i;
 
+    if (!EftSurf_CanUseFile(gEftSurf, file)) {
+        return;
+    }
+    rt = &gEftSurf->rt;
+    count = file->meshCount;
+    mesh = file->meshes;
     rt->flags &= ~EFT_SURF_RT_STEPPED;
     for (i = 0; i < count; i++, mesh++) {
         if (mesh->flags & EFT_SURF_PULSE) {
@@ -2132,7 +2138,8 @@ void EftSurf_StepAnim(void) {
         return;
     }
     rt = &w->rt;
-    if (!(rt->flags & EFT_SURF_RT_ON) || rt->animCount <= 0) {
+    if (!(rt->flags & EFT_SURF_RT_ON) || rt->tex.count < 5 || rt->tex.count > 34
+        || rt->animCount != rt->tex.count - 4 || rt->animFrame < 0 || rt->animFrame >= rt->animCount) {
         return;
     }
     frame = &rt->frame;
