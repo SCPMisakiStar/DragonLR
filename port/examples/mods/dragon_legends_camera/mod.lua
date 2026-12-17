@@ -65,8 +65,10 @@ return {
         local framing = bt3.setting("framing") / 100
         local zoom = clamp(distanceZoom * framing, 0.82, 1.18)
 
-        local anchorX = ap.x * 0.30 + bp.x * 0.70
-        local anchorZ = ap.z * 0.30 + bp.z * 0.70
+        -- Keep the look target closer to Player 1 than the opponent.
+        -- This deliberately places the rival to the right of center in frame.
+        local anchorX = ap.x * 0.70 + bp.x * 0.30
+        local anchorZ = ap.z * 0.70 + bp.z * 0.30
         local aimYaw = math.atan2(anchorX - want.x, anchorZ - want.z)
 
         local s = state[1]
