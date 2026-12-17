@@ -1137,10 +1137,6 @@ static s32 EftSurf_ValidateFile(EftSurfFile *file, s32 size) {
             || (u32)file->meshCount > ((u32)size - meshOffset) / sizeof(EftSurfMesh)))) {
         return 0;
     }
-    if ((u32)file->unkC >= (u32)size) {
-        return 0;
-    }
-
     tex = file->texCount != 0 ? (EftSurfTex *)((u8 *)file + texOffset) : NULL;
     for (i = 0; i < file->texCount; i++, tex++) {
         if (tex->ofs0 < 0 || tex->ofs4 < 0
