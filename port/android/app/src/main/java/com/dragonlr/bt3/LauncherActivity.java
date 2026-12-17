@@ -732,12 +732,12 @@ public class LauncherActivity extends Activity {
                             hashStatus.setText("Leyendo recursos en segundo plano. Los archivos no se modifican.");
                             new Thread(() -> {
                                 String[] hashes = new String[assets.length()];
-                                String failure = null;
+                                String hashFailureMessage = null;
                                 for (int assetIndex = 0; assetIndex < assets.length(); assetIndex++) {
                                     JSONObject asset = assets.optJSONObject(assetIndex);
                                     if (integrityCancelled.get()) return;
                                     if (asset == null) {
-                                        failure = "Metadatos de recurso no válidos.";
+                                        hashFailureMessage = "Metadatos de recurso no válidos.";
                                         continue;
                                     }
                                     hashes[assetIndex] = sha256PackageAsset(packageDirectory,
@@ -745,10 +745,10 @@ public class LauncherActivity extends Activity {
                                             integrityCancelled);
                                     if (integrityCancelled.get()) return;
                                     if (hashes[assetIndex] == null) {
-                                        failure = "Uno o más recursos cambiaron, faltan o no pudieron leerse.";
+                                        hashFailureMessage = "Uno o más recursos cambiaron, faltan o no pudieron leerse.";
                                     }
                                 }
-                                final String hashFailure = failure;
+                                final String hashFailure = hashFailureMessage;
                                 runOnUiThread(() -> {
                                     if (isFinishing() || isDestroyed() || menuScreen != 5 || activePanel != 7
                                             || activeSidePanel != panelRoot || card.getParent() != results) return;
@@ -806,7 +806,7 @@ public class LauncherActivity extends Activity {
                             new Thread(() -> {
                                 JSONObject current = new JSONObject();
                                 JSONArray entries = new JSONArray();
-                                String failure = null;
+                                String baselineFailureMessage = null;
                                 try {
                                     current.put("schema", 1);
                                     current.put("package_id", packageId);
@@ -816,7 +816,7 @@ public class LauncherActivity extends Activity {
                                         JSONObject asset = assets.optJSONObject(assetIndex);
                                         if (integrityCancelled.get()) return;
                                         if (asset == null) {
-                                            failure = "Metadatos incompletos; no se creó ninguna referencia.";
+                                            baselineFailureMessage = "Metadatos incompletos; no se creó ninguna referencia.";
                                             break;
                                         }
                                         String relativePath = asset.optString("path", "");
@@ -825,7 +825,7 @@ public class LauncherActivity extends Activity {
                                                 integrityCancelled);
                                         if (integrityCancelled.get()) return;
                                         if (digest == null) {
-                                            failure = "Un recurso falta, cambió de tamaño o no pudo leerse.";
+                                            baselineFailureMessage = "Un recurso falta, cambió de tamaño o no pudo leerse.";
                                             break;
                                         }
                                         JSONObject entry = new JSONObject();
@@ -835,10 +835,10 @@ public class LauncherActivity extends Activity {
                                         entries.put(entry);
                                     }
                                 } catch (org.json.JSONException error) {
-                                    failure = "No se pudo preparar la referencia local.";
+                                    baselineFailureMessage = "No se pudo preparar la referencia local.";
                                 }
                                 if (integrityCancelled.get()) return;
-                                final String problem = failure;
+                                final String problem = baselineFailureMessage;
                                 final String snapshot = current.toString();
                                 final String prefKey = characterBaselineKey(packageDirectory, packageId, version);
                                 SharedPreferences preferences = getSharedPreferences(
