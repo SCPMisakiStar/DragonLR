@@ -339,7 +339,7 @@ static int read_assets(const char *data, size_t size, CharPackage *pkg, const ch
                        int target_index, char *target_path, size_t target_capacity,
                        long *target_size, PortCharacterAssetInfo *assets_out,
                        int assets_capacity,
-                       const char resource_paths[PORT_CHAR_RESOURCE_COUNT][PORT_CHAR_PATH_MAX],
+                       const char *const resource_paths[PORT_CHAR_RESOURCE_COUNT],
                        long resource_sizes[PORT_CHAR_RESOURCE_COUNT]) {
     const char *b, *e;
     Json j;
@@ -541,6 +541,8 @@ static int load_package(const char *dir, const char *folder, CharPackage *pkg, i
     char type[32];
     char resource_paths[PORT_CHAR_RESOURCE_COUNT][PORT_CHAR_PATH_MAX];
     long resource_sizes[PORT_CHAR_RESOURCE_COUNT] = {0};
+    const char *resource_path_refs[PORT_CHAR_RESOURCE_COUNT];
+    int resource_index;
     struct stat st;
     FILE *fp;
     size_t got;
@@ -578,9 +580,13 @@ static int load_package(const char *dir, const char *folder, CharPackage *pkg, i
     if (!read_int_field(data, got, "base_character_id", &base) || base > 0xA0) {
         if (diagnostics) fprintf(stderr, "bt3: characters: %s: invalid base_character_id\\n", folder); return 0;
     }
-    if (!read_resource_paths(data, got, resource_paths) ||
-        !read_assets(data, got, pkg, package_dir, -1, NULL, 0, NULL, NULL, 0,
-                     resource_paths, resource_sizes)) {
+    if (!read_resource_paths(data, got, resource_paths)) {
+        if (diagnostics) fprintf(stderr, "bt3: characters: %s: invalid resources map\\n", folder); return 0;
+    }
+    for (resource_index = 0; resource_index < PORT_CHAR_RESOURCE_COUNT; resource_index++)
+        resource_path_refs[resource_index] = resource_paths[resource_index];
+    if (!read_assets(data, got, pkg, package_dir, -1, NULL, 0, NULL, NULL, 0,
+                     resource_path_refs, resource_sizes)) {
         if (diagnostics) fprintf(stderr, "bt3: characters: %s: invalid assets list or file\\n", folder); return 0;
     }
     if (!validate_resource_roles(resource_paths, resource_sizes)) {
