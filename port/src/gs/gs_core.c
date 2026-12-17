@@ -1578,9 +1578,8 @@ void Gs_AndroidTrimTransientMemory(void) {
         TexPack_SetBudget((size_t)budget.cache_bytes);
     }
     TexPack_TrimUnpinned();
-    /* GPU objects must be released by the renderer thread. If that dedicated
-       thread is disabled, leave GPU reservations intact rather than touching a
-       possibly thread-affine backend from Android's UI/memory callback. */
+    /* Release GPU objects only on their owner: the dedicated renderer when enabled,
+       or the game thread at its next completed frame when rendering is single-threaded. */
     if (sThreaded && !pthread_equal(pthread_self(), sThread)) {
         render_post(3, 0, 0);
         render_wait();

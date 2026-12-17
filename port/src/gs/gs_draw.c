@@ -7100,8 +7100,8 @@ void GsGpu_AndroidTrimTransientMemory(void) {
     gs_frame_stores_trim();
 }
 
-/* Called only by the renderer thread's Android trim job, after the backend
-   has waited for GPU idle and GsGpu_InterpRun has completed the kept list. */
+/* Called on the backend owner after GPU idle. In single-threaded Android mode,
+   the request is deferred until the game thread completes its current frame. */
 static void gs_frame_stores_trim(void) {
     if ((Gs_RenderThreaded() && !Gs_OnRenderThread()) || sInterpNext != 0 ||
         gsVertCount != 0 || gsVuVertCount != 0 || gsVuIdxCount != 0 ||
