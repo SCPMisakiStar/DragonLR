@@ -973,7 +973,7 @@ public class LauncherActivity extends Activity {
         }
     }
 
-    private boolean isAllowedModFile(String name, int section) {
+    private static boolean isAllowedModFile(String name, int section) {
         String lower = name.toLowerCase(java.util.Locale.ROOT);
         if (section == 1) return lower.endsWith(".lua");
         if (section == 5) return lower.endsWith(".unk") || lower.equals("maps.txt");
@@ -1425,7 +1425,7 @@ public class LauncherActivity extends Activity {
         }
     }
 
-    private boolean isSupportedSong(String name) {
+    private static boolean isSupportedSong(String name) {
         String lower = name.toLowerCase(java.util.Locale.ROOT);
         return lower.endsWith(".mp3") || lower.endsWith(".wav")
                 || lower.endsWith(".flac") || lower.endsWith(".adx");
