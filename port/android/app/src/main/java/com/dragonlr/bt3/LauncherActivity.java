@@ -646,6 +646,8 @@ public class LauncherActivity extends Activity {
                         assetList.setOrientation(LinearLayout.VERTICAL);
                         final boolean[] assetsRendered = {false};
                         final String[][] calculatedHashes = {null};
+                        final boolean[] integrityOperationRunning = {false};
+                        final TextView[] baselineButtonRef = {null};
                         assetList.setVisibility(View.GONE);
                         LinearLayout.LayoutParams assetListParams = new LinearLayout.LayoutParams(
                                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -714,7 +716,10 @@ public class LauncherActivity extends Activity {
                                 hashStatus.setText("No se recibió la ruta del paquete.");
                                 return;
                             }
+                            if (integrityOperationRunning[0]) return;
+                            integrityOperationRunning[0] = true;
                             hashButton.setEnabled(false);
+                            if (baselineButtonRef[0] != null) baselineButtonRef[0].setEnabled(false);
                             hashButton.setText("CALCULANDO SHA-256...");
                             hashStatus.setText("Leyendo recursos en segundo plano. Los archivos no se modifican.");
                             new Thread(() -> {
@@ -736,6 +741,12 @@ public class LauncherActivity extends Activity {
                                 runOnUiThread(() -> {
                                     if (isFinishing() || isDestroyed() || menuScreen != 5 || activePanel != 7
                                             || activeSidePanel != panelRoot || card.getParent() != results) return;
+                                    integrityOperationRunning[0] = false;
+                                    hashButton.setEnabled(true);
+                                    if (baselineButtonRef[0] != null) {
+                                        baselineButtonRef[0].setEnabled(true);
+                                        baselineButtonRef[0].setText("CREAR / COMPARAR REFERENCIA LOCAL");
+                                    }
                                     calculatedHashes[0] = hashes;
                                     if (assetsRendered[0]) {
                                         int childIndex = 0;
@@ -755,7 +766,6 @@ public class LauncherActivity extends Activity {
                                     hashStatus.setText(hashFailure == null
                                             ? "Huellas calculadas. Compáralas con una referencia confiable para detectar cambios."
                                             : hashFailure);
-                                    hashButton.setEnabled(true);
                                     hashButton.setText("RECALCULAR HUELLAS SHA-256");
                                 });
                             }, "DragonLR-Character-SHA256").start();
@@ -771,12 +781,16 @@ public class LauncherActivity extends Activity {
                                 LinearLayout.LayoutParams.MATCH_PARENT, dp(38));
                         baselineParams.topMargin = dp(4);
                         card.addView(baselineButton, baselineParams);
+                        baselineButtonRef[0] = baselineButton;
                         baselineButton.setOnClickListener(v -> {
                             if (packageDirectory.isEmpty() || assets.length() != declaredAssetCount) {
                                 hashStatus.setText("No se puede crear una referencia con recursos incompletos.");
                                 return;
                             }
+                            if (integrityOperationRunning[0]) return;
+                            integrityOperationRunning[0] = true;
                             baselineButton.setEnabled(false);
+                            hashButton.setEnabled(false);
                             baselineButton.setText("COMPROBANDO ARCHIVOS...");
                             new Thread(() -> {
                                 JSONObject current = new JSONObject();
@@ -824,7 +838,9 @@ public class LauncherActivity extends Activity {
                                 runOnUiThread(() -> {
                                     if (isFinishing() || isDestroyed() || menuScreen != 5 || activePanel != 7
                                             || activeSidePanel != panelRoot || card.getParent() != results) return;
+                                    integrityOperationRunning[0] = false;
                                     baselineButton.setEnabled(true);
+                                    hashButton.setEnabled(true);
                                     baselineButton.setText("CREAR / COMPARAR REFERENCIA LOCAL");
                                     if (problem != null) {
                                         hashStatus.setText(problem);
