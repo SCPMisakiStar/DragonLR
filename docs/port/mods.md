@@ -144,7 +144,8 @@ bt3.touch.create({
     on_end = function(x, y, dx, dy, pointer) end,
     on_cancel = function(x, y, dx, dy, pointer) end,
     on_hold = function(x, y, dx, dy, pointer) end,
-    on_swipe = function(dx, dy, distance, unused, pointer) end,
+    on_swipe = function(dx, dy, distance, duration_ms, pointer) end,
+    on_double_tap = function(x, y, distance, duration_ms, pointer) end,
     on_joystick = function(x, y, dx, dy, pointer)
         bt3.input.axis("left_x", x)
         bt3.input.axis("left_y", y)
@@ -160,7 +161,10 @@ bt3.touch.clear()
 
 A finger is captured by the highest-priority zone it first touches; other fingers may control other zones.
 `on_move` receives screen position and per-event delta. `on_joystick` receives normalized -1..1 values after
-the deadzone for joystick and directional-drag gestures. `on_hold` fires once after 450 ms. `bt3.input.set` and
+the deadzone for joystick and directional-drag gestures. `on_swipe` also fires alongside other gesture callbacks
+for completed movements of at least 8% of the screen; its fourth argument is duration in milliseconds.
+`on_double_tap` fires for two short taps within 360 ms and within 8% of each other. `on_hold` fires once
+after 450 ms. `bt3.input.set` and
 `bt3.input.axis` feed the same virtual SDL gamepad as the on-screen controls. Button presses from multiple mods
 are combined; axis output uses the last nonzero mod value. A mod's outputs are released when it is disabled or
 unloaded. This touch bridge is Android-only; desktop platforms retain their existing controller behavior.

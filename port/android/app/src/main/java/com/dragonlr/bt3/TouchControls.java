@@ -890,7 +890,7 @@ final class TouchControls extends View {
         if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
             int id = e.getPointerId(index);
             float x = e.getX(index), y = e.getY(index);
-            if (legendMovePointer < 0 && !isLegendPointer(id)
+            if (legendMovePointer < 0 && !isLegendPointer(id) && !isLuaTouchPointer(id)
                     && leftStick.pointer < 0 && rightStick.pointer < 0
                     && inLegendMoveZone(x, y)) {
                 legendMovePointer = id;

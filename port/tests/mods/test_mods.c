@@ -49,6 +49,12 @@ void PortMa_SetModVolume(void *handle, float gain) { (void)handle; (void)gain; }
 int PortMa_AtEnd(void *handle) { (void)handle; return 1; }
 
 static int sFailed;
+static int sTouchSawAxis, sTouchSawSquarePress, sTouchSawCrossPress;
+static void test_touch_output(int kind, int index, int value) {
+    if (kind == 1 && index == 0 && value != 0) sTouchSawAxis = 1;
+    if (kind == 0 && index == 2 && value) sTouchSawSquarePress = 1;
+    if (kind == 0 && index == 0 && value) sTouchSawCrossPress = 1;
+}
 #define CHECK(c) do { if (!(c)) { fprintf(stderr, "FAILED %s:%d: %s\n", __FILE__, __LINE__, #c); sFailed = 1; } } while (0)
 
 static char sDir[256];
@@ -124,7 +130,7 @@ int main(void) {
         "assert(not pcall(require, '../escape'), 'require outside')\n"
         "return { on_frame = function(game) assert(game.battle and game.fighters[2].pos.x == 3) end }\n");
     put("touch_test", "mod.lua",
-        "bt3.touch.create({ id='zone', area={x=0.1,y=0.1,width=0.4,height=0.4}, gesture='joystick', on_begin=function() end, on_joystick=function(x,y) bt3.input.axis('left_x',x) end })\n"
+        "bt3.touch.create({ id='zone', area={x=0.1,y=0.1,width=0.4,height=0.4}, gesture='joystick', on_begin=function() end, on_joystick=function(x,y) bt3.input.axis('left_x',x) end, on_swipe=function() bt3.input.set('square',true); bt3.input.set('square',false) end, on_double_tap=function() bt3.input.set('cross',true); bt3.input.set('cross',false) end })\n"
         "return {}\n");
     put("input_test", "mod.lua",
         "bt3.input.bind('forward', 'forward')\n"
@@ -201,7 +207,19 @@ int main(void) {
     sFp.side[0].hudHits = 7;
     sFp.side[0].msg = 2;
 
+    Mods_TouchSetOutput(test_touch_output);
     Mods_Tick();
+    /* The Lua touch bridge dispatches a joystick drag, a swipe callback and a double tap. */
+    Mods_TouchEvent(0, 77, 0.20f, 0.20f, 1000); gPortVBlanks++; Mods_Tick();
+    Mods_TouchEvent(2, 77, 0.40f, 0.20f, 1050); gPortVBlanks++; Mods_Tick();
+    CHECK(sTouchSawAxis);
+    Mods_TouchEvent(1, 77, 0.40f, 0.20f, 1100); gPortVBlanks++; Mods_Tick();
+    CHECK(sTouchSawSquarePress);
+    Mods_TouchEvent(0, 78, 0.20f, 0.20f, 1200); gPortVBlanks++; Mods_Tick();
+    Mods_TouchEvent(1, 78, 0.20f, 0.20f, 1250); gPortVBlanks++; Mods_Tick();
+    Mods_TouchEvent(0, 79, 0.21f, 0.20f, 1400); gPortVBlanks++; Mods_Tick();
+    Mods_TouchEvent(1, 79, 0.21f, 0.20f, 1450); gPortVBlanks++; Mods_Tick();
+    CHECK(sTouchSawCrossPress);
     CHECK(Mods_Count() == 14); /* (every folder with a mod.lua; not not_a_mod) */
     {
         unsigned mapped = BTLB_RUSH | BTLB_GUARD | BTLB_CHARGE | BTLB_BLAST | BTLB_LEFT | BTLB_RIGHT | BTLB_RS_UP | BTLB_RS_UP2;

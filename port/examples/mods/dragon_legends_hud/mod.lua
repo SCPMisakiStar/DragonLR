@@ -225,9 +225,115 @@ local function draw_player(hud, side, f, W, H, S, now)
     end
 end
 
--- Touch hitboxes are implemented by Android TouchControls in portrait battles.
--- Cards inject native SDL controls: Square=Rush, L2+Triangle=Súper ataque 1,
--- Circle=Guard, and L1+Triangle for Blast 1. No synthetic Lua input binding is used.
+-- Lua gesture controls. The card row stays outside the movement zone so its four
+-- Android hitboxes remain independent. The Ki circle has a higher-priority hold zone.
+local frame, comboFrames, movePulseFrames = 0, 0, 0
+local comboUsesL2, kiCharging = false, false
+local lastSwipeDir, lastSwipeFrame = nil, -1000
+
+local function updateL2()
+    bt3.input.axis("l2", (comboUsesL2 or kiCharging) and 1 or 0)
+end
+
+local function releaseMovement()
+    if comboFrames == 0 and movePulseFrames == 0 then
+        bt3.input.axis("left_x", 0)
+        bt3.input.axis("left_y", 0)
+    end
+end
+
+local function pulseMovement(x, y)
+    if comboFrames > 0 then return end
+    bt3.input.axis("left_x", x)
+    bt3.input.axis("left_y", y)
+    movePulseFrames = 7
+end
+
+local function startDirectionalCombo(direction)
+    comboFrames, movePulseFrames = 8, 0
+    bt3.input.axis("left_x", 0)
+    bt3.input.axis("left_y", direction == "up" and -1 or 1)
+    bt3.input.set("cross", true)
+    bt3.input.set("circle", false)
+    comboUsesL2 = direction == "up"
+    updateL2()
+end
+
+local function startGrab()
+    comboFrames, movePulseFrames = 8, 0
+    bt3.input.axis("left_x", 0)
+    bt3.input.axis("left_y", 0)
+    bt3.input.set("cross", true)
+    bt3.input.set("circle", true)
+    comboUsesL2 = false
+    updateL2()
+end
+
+local function handleSwipe(dx, dy)
+    local direction
+    if math.abs(dx) > math.abs(dy) then
+        direction = dx < 0 and "left" or "right"
+    else
+        direction = dy < 0 and "up" or "down"
+    end
+
+    if direction == "left" then pulseMovement(-1, 0)
+    elseif direction == "right" then pulseMovement(1, 0)
+    elseif direction == "up" then pulseMovement(0, -1)
+    else pulseMovement(0, 1) end
+
+    if lastSwipeDir == direction and frame - lastSwipeFrame <= 18 then
+        if direction == "up" or direction == "down" then
+            startDirectionalCombo(direction)
+        end
+        lastSwipeDir = nil
+    else
+        lastSwipeDir, lastSwipeFrame = direction, frame
+    end
+end
+
+bt3.touch.create({
+    id = "legends_movement",
+    area = { x = 0, y = 0, width = 1, height = 0.875 },
+    gesture = "joystick",
+    deadzone = 0.045,
+    priority = 1,
+    on_joystick = function(x, y)
+        if comboFrames == 0 then
+            movePulseFrames = 0
+            bt3.input.axis("left_x", x)
+            bt3.input.axis("left_y", y)
+        end
+    end,
+    on_end = releaseMovement,
+    on_cancel = releaseMovement,
+    on_swipe = function(dx, dy, distance, duration_ms)
+        handleSwipe(dx, dy)
+    end,
+    on_double_tap = function()
+        startGrab()
+    end,
+})
+
+bt3.touch.create({
+    id = "legends_ki_charge",
+    area = { x = 0.72, y = 0.62, width = 0.22, height = 0.16 },
+    gesture = "hold",
+    deadzone = 0,
+    priority = 20,
+    on_hold = function()
+        kiCharging = true
+        updateL2()
+    end,
+    on_end = function()
+        kiCharging = false
+        updateL2()
+    end,
+    on_cancel = function()
+        kiCharging = false
+        updateL2()
+    end,
+})
 
 return {
     name = "Dragon Ball Legends HUD",
@@ -241,6 +347,25 @@ return {
         { id = "show_portrait", label = "Retrato del jugador", type = "toggle", default = true },
         { id = "scale", label = "Tamaño del HUD", type = "slider", min = 80, max = 120, step = 5, default = 100 },
     },
+    on_frame = function(game)
+        frame = frame + 1
+        if comboFrames > 0 then
+            comboFrames = comboFrames - 1
+            if comboFrames == 0 then
+                bt3.input.set("cross", false)
+                bt3.input.set("circle", false)
+                bt3.input.axis("left_y", 0)
+                comboUsesL2 = false
+                updateL2()
+            end
+        elseif movePulseFrames > 0 then
+            movePulseFrames = movePulseFrames - 1
+            if movePulseFrames == 0 then
+                bt3.input.axis("left_x", 0)
+                bt3.input.axis("left_y", 0)
+            end
+        end
+    end,
     on_hud = function(hud, game)
         if not game.battle or not game.hud_shown then return end
 

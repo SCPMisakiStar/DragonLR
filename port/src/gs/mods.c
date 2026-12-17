@@ -78,6 +78,7 @@ static int sPortraitRequest; /* portrait orientation requested by an enabled mod
 static int sPortraitLandscapeAspect = -1; /* preserve the player's landscape shape across battle rotation */
 
 static int runs(int i, int hook);
+static int call(int i, int nargs, int nres);
 /* Android touch zones are registered by Lua and fed from the UI thread through a bounded queue. */
 #define MODS_TOUCH_ZONES 32
 #define MODS_TOUCH_QUEUE 256
@@ -89,7 +90,9 @@ typedef struct TouchZone {
     int used, owner, gesture, priority;
     char id[48];
     float x, y, w, h, deadzone;
-    int begin_ref, move_ref, end_ref, cancel_ref, swipe_ref, joystick_ref, hold_ref;
+    int begin_ref, move_ref, end_ref, cancel_ref, swipe_ref, joystick_ref, hold_ref, double_tap_ref;
+    unsigned long long tap_ms;
+    float tap_x, tap_y;
 } TouchZone;
 typedef struct TouchEvent { int action, pointer; float x, y; unsigned long long ms; } TouchEvent;
 typedef struct TouchPointer { int used, pointer, zone, held; float sx, sy, x, y; unsigned long long ms; } TouchPointer;
@@ -130,13 +133,13 @@ static void touch_release_owner(int owner) {
     pthread_mutex_unlock(&sTouchLock);
 }
 static void touch_remove_owner_zones(int owner) {
-    int i,k,refs[7];
+    int i,k,refs[8];
     pthread_mutex_lock(&sTouchLock);
     for(i=0;i<MODS_TOUCH_ZONES;i++) if(sTouchZones[i].used && sTouchZones[i].owner==owner) {
         TouchZone *z=&sTouchZones[i];
         refs[0]=z->begin_ref;refs[1]=z->move_ref;refs[2]=z->end_ref;refs[3]=z->cancel_ref;
-        refs[4]=z->swipe_ref;refs[5]=z->joystick_ref;refs[6]=z->hold_ref;
-        if(sMod[owner].L) for(k=0;k<7;k++) if(refs[k]!=LUA_NOREF) luaL_unref(sMod[owner].L,LUA_REGISTRYINDEX,refs[k]);
+        refs[4]=z->swipe_ref;refs[5]=z->joystick_ref;refs[6]=z->hold_ref;refs[7]=z->double_tap_ref;
+        if(sMod[owner].L) for(k=0;k<8;k++) if(refs[k]!=LUA_NOREF) luaL_unref(sMod[owner].L,LUA_REGISTRYINDEX,refs[k]);
         memset(z,0,sizeof(*z));
     }
     pthread_mutex_unlock(&sTouchLock);
@@ -157,7 +160,7 @@ static int l_touch_create(lua_State *L) {
     int owner=(int)lua_tointeger(L,lua_upvalueindex(1)), i, slot=-1;
     TouchZone z; const char *id,*g;
     memset(&z,0,sizeof(z)); z.owner=owner;
-    z.begin_ref=z.move_ref=z.end_ref=z.cancel_ref=z.swipe_ref=z.joystick_ref=z.hold_ref=LUA_NOREF;
+    z.begin_ref=z.move_ref=z.end_ref=z.cancel_ref=z.swipe_ref=z.joystick_ref=z.hold_ref=z.double_tap_ref=LUA_NOREF;
     lua_getfield(L,1,"id"); id=luaL_checkstring(L,-1);
     if(!*id || strlen(id)>=sizeof(z.id)) return luaL_error(L,"touch zone id must be 1..47 characters");
     snprintf(z.id,sizeof(z.id),"%s",id); lua_pop(L,1);
@@ -181,7 +184,7 @@ static int l_touch_create(lua_State *L) {
 #define GET_TOUCH_REF(field,key) do { lua_getfield(L,1,key); if(lua_isfunction(L,-1)) z.field=luaL_ref(L,LUA_REGISTRYINDEX); else lua_pop(L,1); } while(0)
     GET_TOUCH_REF(begin_ref,"on_begin"); GET_TOUCH_REF(move_ref,"on_move"); GET_TOUCH_REF(end_ref,"on_end");
     GET_TOUCH_REF(cancel_ref,"on_cancel"); GET_TOUCH_REF(swipe_ref,"on_swipe"); GET_TOUCH_REF(joystick_ref,"on_joystick");
-    GET_TOUCH_REF(hold_ref,"on_hold");
+    GET_TOUCH_REF(hold_ref,"on_hold"); GET_TOUCH_REF(double_tap_ref,"on_double_tap");
 #undef GET_TOUCH_REF
     z.used=1; pthread_mutex_lock(&sTouchLock);
     for(i=0;i<MODS_TOUCH_ZONES;i++) {
@@ -194,12 +197,12 @@ static int l_touch_create(lua_State *L) {
     lua_pushboolean(L,1); return 1;
 }
 static int l_touch_remove(lua_State *L) {
-    int owner=(int)lua_tointeger(L,lua_upvalueindex(1)),i,k,refs[7]; const char *id=luaL_checkstring(L,1);
+    int owner=(int)lua_tointeger(L,lua_upvalueindex(1)),i,k,refs[8]; const char *id=luaL_checkstring(L,1);
     pthread_mutex_lock(&sTouchLock);
     for(i=0;i<MODS_TOUCH_ZONES;i++) if(sTouchZones[i].used && sTouchZones[i].owner==owner && !strcmp(sTouchZones[i].id,id)) {
         TouchZone *z=&sTouchZones[i];
-        refs[0]=z->begin_ref;refs[1]=z->move_ref;refs[2]=z->end_ref;refs[3]=z->cancel_ref;refs[4]=z->swipe_ref;refs[5]=z->joystick_ref;refs[6]=z->hold_ref;
-        for(k=0;k<7;k++) if(refs[k]!=LUA_NOREF) luaL_unref(L,LUA_REGISTRYINDEX,refs[k]);
+        refs[0]=z->begin_ref;refs[1]=z->move_ref;refs[2]=z->end_ref;refs[3]=z->cancel_ref;refs[4]=z->swipe_ref;refs[5]=z->joystick_ref;refs[6]=z->hold_ref;refs[7]=z->double_tap_ref;
+        for(k=0;k<8;k++) if(refs[k]!=LUA_NOREF) luaL_unref(L,LUA_REGISTRYINDEX,refs[k]);
         { int p; for(p=0;p<MODS_TOUCH_POINTERS;p++) if(sTouchPointers[p].used && sTouchPointers[p].zone==i) memset(&sTouchPointers[p],0,sizeof(sTouchPointers[p])); }
         memset(z,0,sizeof(*z));
     }
@@ -274,8 +277,24 @@ static void touch_dispatch(void) {
             p->x=e.x;p->y=e.y;
         } else if(e.action==1) {
             float dx=e.x-p->sx,dy=e.y-p->sy,dist=sqrtf(dx*dx+dy*dy);
-            touch_call(z->owner,z->end_ref,5,e.x,e.y,0,0,e.pointer);
-            if(z->gesture==TOUCH_SWIPE && dist>=0.08f) touch_call(z->owner,z->swipe_ref,5,dx,dy,dist,0,e.pointer);
+            unsigned long long duration=e.ms>=p->ms?e.ms-p->ms:0;
+            touch_call(z->owner,z->end_ref,5,e.x,e.y,dx,dy,e.pointer);
+            /* on_swipe is available alongside joystick/drag callbacks, so quick flicks retain direction. */
+            if(z->swipe_ref!=LUA_NOREF && dist>=0.08f)
+                touch_call(z->owner,z->swipe_ref,5,dx,dy,dist,(float)duration,e.pointer);
+            /* Two short taps in the same part of a zone become one double-tap callback. */
+            if(z->double_tap_ref!=LUA_NOREF) {
+                if(dist<=0.035f && duration<=300) {
+                    float tx=e.x-z->tap_x,ty=e.y-z->tap_y;
+                    if(z->tap_ms && e.ms>=z->tap_ms && e.ms-z->tap_ms<=360 &&
+                       tx*tx+ty*ty<=0.0064f) {
+                        touch_call(z->owner,z->double_tap_ref,5,e.x,e.y,dist,(float)duration,e.pointer);
+                        z->tap_ms=0;
+                    } else {
+                        z->tap_ms=e.ms; z->tap_x=e.x; z->tap_y=e.y;
+                    }
+                } else if(dist>0.035f) z->tap_ms=0;
+            }
             pthread_mutex_lock(&sTouchLock); memset(p,0,sizeof(*p)); pthread_mutex_unlock(&sTouchLock);
         } else if(e.action==3) { touch_call(z->owner,z->cancel_ref,5,p->x,p->y,0,0,e.pointer); pthread_mutex_lock(&sTouchLock); memset(p,0,sizeof(*p)); pthread_mutex_unlock(&sTouchLock); }
     }
