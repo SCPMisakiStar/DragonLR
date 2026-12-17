@@ -368,7 +368,7 @@ int main(void) {
     }
     CHECK(moved >= 90);
     }
-    CHECK(Mods_Count() == 11); /* the eleven shipped example mods, including Dragon Legends Camera */
+    CHECK(Mods_Count() == 12); /* the twelve shipped example mods, including Dragon Legends Camera and HUD */
     CHECK(Mods_Look()->shading == 100 && Mods_Look()->energy_light == 0); /* (modern_look at its defaults) */
     for (i = 0; i < Mods_Count(); i++) {
         CHECK(Mods_Info(i)->error[0] == '\0');

@@ -155,7 +155,7 @@ static unsigned input_button(const char *name) {
 }
 
 static int input_direction(const char *name) {
-    if (name == NULL || name[0] == '\\0' || strcmp(name, "none") == 0) return MODS_DIR_NONE;
+    if (name == NULL || name[0] == '\0' || strcmp(name, "none") == 0) return MODS_DIR_NONE;
     if (strcmp(name, "up") == 0) return MODS_DIR_UP;
     if (strcmp(name, "down") == 0) return MODS_DIR_DOWN;
     if (strcmp(name, "left") == 0) return MODS_DIR_LEFT;
