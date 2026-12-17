@@ -58,6 +58,7 @@ extern int gPortSePercent, gPortVoicePercent, gPortStagePercent;
 typedef struct Bank {
     int set;
     uint32_t spu;          /* where the sample data is in sSpu */
+    uint32_t spuSize;      /* valid sample-data extent for this bank */
     const uint8_t *hd, *sq;
     uint32_t hdSize, sqSize;
     int paused;
@@ -146,7 +147,8 @@ static int lookup(const Bank *b, int id, uint32_t *start, uint32_t *rate) {
     {
         uint32_t offset = le32(vagi + o);
         /* Check both the table record and the destination SPU range before using an untrusted offset. */
-        if (b->spu > SPU_TOTAL - 16 || offset > SPU_TOTAL - b->spu - 16) {
+        if (b->spuSize < 16 || b->spuSize > SPU_TOTAL || b->spu > SPU_TOTAL - b->spuSize ||
+            offset > b->spuSize - 16) {
             return 0;
         }
         *start = b->spu + offset;
@@ -596,6 +598,7 @@ static void voice_own_bank_commit(int slot, VoiceBankPrepared *prepared) {
         memcpy(samples, prepared->samples, prepared->smpSize);
         memset(samples + prepared->smpSize, 0, OWN_SLOT - prepared->smpSize);
         bk->spu = SPU_SIZE + (uint32_t)slot * OWN_SLOT;
+        bk->spuSize = prepared->smpSize;
         bk->hd = sOwnTables[slot];
         bk->sq = sOwnTables[slot] + prepared->hdSize;
         bk->hdSize = prepared->hdSize;
@@ -670,7 +673,7 @@ int sceSifCallRpc(void *client, int fno, int mode, void *send, int sendSize, voi
     int ready = stream_ready(), i;
 
     (void)client; (void)mode; (void)cb; (void)arg;
-    if (fno == 0x3 && send != NULL && sendSize >= 0x18 && w[4] > 0 && w[5] > 0) {
+    if (fno == 0x3 && send != NULL && sendSize >= 0x1C && w[4] > 0 && w[5] > 0 && w[6] > 0) {
         int slot = slot_of(w[0]);
         if (slot >= 0) {
             voice_own_bank_prepare((const uint8_t *)Port_Ptr((uint32_t)w[2]), (uint32_t)w[4], &prepared);
@@ -687,9 +690,10 @@ int sceSifCallRpc(void *client, int fno, int mode, void *send, int sendSize, voi
         break;
     case 0x3: { /* SET_BANK: mask, where the samples are, the header table, the sequence table */
         int slot = slot_of(w[0]);
-        if (slot >= 0 && sendSize >= 0x18 && w[4] > 0 && w[5] > 0) {
+        if (slot >= 0 && sendSize >= 0x1C && w[4] > 0 && w[5] > 0 && w[6] > 0) {
             sBanks[slot].set = 1;
             sBanks[slot].spu = (uint32_t)w[1];
+            sBanks[slot].spuSize = (uint32_t)w[6];
             sBanks[slot].hd = (const uint8_t *)Port_Ptr((uint32_t)w[2]);
             sBanks[slot].sq = (const uint8_t *)Port_Ptr((uint32_t)w[3]);
             sBanks[slot].hdSize = (uint32_t)w[4];
@@ -711,6 +715,7 @@ int sceSifCallRpc(void *client, int fno, int mode, void *send, int sendSize, voi
                 sBanks[i].hdSize = 0;
                 sBanks[i].sqSize = 0;
                 sBanks[i].spu = 0;
+                sBanks[i].spuSize = 0;
             }
         }
         for (i = 0; i < VOICES; i++) {
