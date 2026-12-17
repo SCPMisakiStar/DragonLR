@@ -32,6 +32,7 @@ final class ModSafImportService {
 
     static int importFolder(ContentResolver resolver, Uri treeUri, File destination, int section,
                             NameNormalizer normalizer, SongImporter songImporter) throws Exception {
+        synchronized (ModFileStore.class) {
         if (resolver == null || treeUri == null || destination == null
                 || normalizer == null || songImporter == null) {
             throw new IOException("No se pudo preparar la importación de la carpeta.");
@@ -58,6 +59,7 @@ final class ModSafImportService {
         } catch (Exception error) {
             throw new ImportException(error.getMessage() == null
                     ? "Error al leer la carpeta." : error.getMessage(), imported[0], error);
+        }
         }
     }
 
