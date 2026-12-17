@@ -105,6 +105,7 @@ int Port_PaceBehindUs(void) {
    which an online match never reads. Like the match's speed it is the vertical blanks' pace and the pitch of what
    is heard: every step of the game is computed as always. (PORT_HOST: not the game's state.) */
 extern int Port_NetSpeedMilli(void);
+extern int Port_NetAudioSpeedMilli(void);
 extern int Port_NetSession(void);
 extern int Port_NetActive(void);
 extern int Port_Setting(const char *name, int def); /* plat_settings.c */
@@ -133,6 +134,10 @@ void Port_GameSpeedSet(int percent) {
 }
 int Port_SpeedMilli(void) {
     return Port_NetSession() || Port_NetActive() ? Port_NetSpeedMilli() : Port_GameSpeed() * 10;
+}
+int Port_AudioSpeedMilli(void) {
+    int speed = Port_NetAudioSpeedMilli();
+    return speed != 0 ? speed : Port_GameSpeed() * 10;
 }
 /* BT3_LAG_LOG=1: when things happen in a tick, in microseconds since the start: V a vertical blank (after its wait),
    R a pad read, E the window's events taken (which is when a controller's state is renewed), S a picture handed to
