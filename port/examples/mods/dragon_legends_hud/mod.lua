@@ -369,7 +369,7 @@ bt3.touch.create({
         if kiCandidatePointer == pointer then
             stopKiCharge(pointer)
         elseif gesturePointer == pointer then
-            clearMovement()
+            if not gestureComboTriggered then clearMovement() end
             gesturePointer = nil
             gestureDirection, gestureComboTriggered = nil, false
         end
@@ -377,7 +377,7 @@ bt3.touch.create({
     on_cancel = function(x, y, dx, dy, pointer)
         if kiCandidatePointer == pointer then stopKiCharge(pointer) end
         if gesturePointer == pointer then
-            clearMovement()
+            if not gestureComboTriggered then clearMovement() end
             gesturePointer = nil
             gestureDirection, gestureComboTriggered = nil, false
         end
