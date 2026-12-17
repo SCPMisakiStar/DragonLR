@@ -578,22 +578,22 @@ static void track_start(void) {
         sa.sa_flags = SA_SIGINFO | SA_NODEFER;
         sigemptyset(&sa.sa_mask);
         if (sigaction(SIGSEGV, &sa, &sOldSegv) != 0) {
-            fprintf(stderr, "bt3: state: cannot install page tracking handler\\n");
+            fprintf(stderr, "bt3: state: cannot install page tracking handler\n");
             exit(2);
         }
 #ifdef __APPLE__
         if (sigaction(SIGBUS, &sa, &sOldBus) != 0) {
-            fprintf(stderr, "bt3: state: cannot install page tracking handler\\n");
+            fprintf(stderr, "bt3: state: cannot install page tracking handler\n");
             exit(2);
         }
 #endif
         if (mprotect(sTrack[0].base, (size_t)sTrack[0].pages * PG, PROT_READ) != 0) {
-            fprintf(stderr, "bt3: state: cannot protect pages for rollback\\n");
+            fprintf(stderr, "bt3: state: cannot protect pages for rollback\n");
             exit(2);
         }
         if (sTracks > 1 && sArenaPages != 0 &&
             mprotect(sTrack[1].base, (size_t)sArenaPages * PG, PROT_READ) != 0) {
-            fprintf(stderr, "bt3: state: cannot protect pages for rollback\\n");
+            fprintf(stderr, "bt3: state: cannot protect pages for rollback\n");
             exit(2);
         }
     }
@@ -667,7 +667,7 @@ static void dirty_rearm(void) {
         for (j = i + 1; j < n && sDirty[j] == sDirty[j - 1] + 1 && (sDirty[j] >= sTrack[1].first && sTracks > 1) == second; j++) {
         }
         if (mprotect(m, (size_t)(j - i) * PG, PROT_READ) != 0) {
-            fprintf(stderr, "bt3: state: cannot rearm pages for rollback\\n");
+            fprintf(stderr, "bt3: state: cannot rearm pages for rollback\n");
             exit(2);
         }
     }
