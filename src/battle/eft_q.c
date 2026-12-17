@@ -358,16 +358,16 @@ void EftGlowMgr_Init(EftQTask *task) {
         goto fail;
     }
 
+    gEftGlowList = BtlTask_CreateChildList(task, gEftGlow->charCount, sizeof(EftGlow));
+    if (gEftGlowList == NULL) {
+        goto fail;
+    }
+
     for (i = 0; i < 2; i++) {
         EftTexSet_Load32(&gEftGlow->res[i].tex, gEftGlow->res[i].entry);
     }
     gEftGlowCfg2 = gEftGlowCfg = (EftGlowCfg *)gEftGlow->cfg; /* 0x2FEA40 is stored first */
     EftGlow_BuildTables();
-
-    gEftGlowList = BtlTask_CreateChildList(task, gEftGlow->charCount, sizeof(EftGlow));
-    if (gEftGlowList == NULL) {
-        goto fail;
-    }
     return;
 
 fail:
