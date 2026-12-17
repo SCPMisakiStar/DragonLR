@@ -59,8 +59,7 @@ extern u8 MainMenu_StartBallLoops[]; /* overlay load address */
 /* Program entry called by crt0: runs the game, which never returns. (The compiler adds the call to __main, the static
  * constructor runner, by itself.) */
 s32 main(void) {
-    Game_Main();
-    return 0;
+    return Game_Main();
 }
 
 /* Reads overlay `idx` from disc to its fixed address, retrying until the open and the read succeed. */
@@ -128,11 +127,13 @@ void Sys_LoadIopModules(void) {
 }
 
 /* Initialises every subsystem in order, then alternates forever between the menu overlay and a battle. */
-void Game_Main(void) {
+s32 Game_Main(void) {
     Sys_RebootIop();
     Sys_LoadIopModules();
     ChangeThreadPriority(GetThreadId(), 2);
-    Heap_Init();
+    if (!Heap_Init()) {
+        return 1;
+    }
     Gfx_Init();
     Snd_Init();
     File_Init();
