@@ -431,6 +431,7 @@ static int load(const char *path, TexPackImage *img) {
     size_t size = 0;
     uint8_t *f;
     uint32_t w, h, mips, flags, fourcc, bpp, blk, at = 128, level;
+    uint32_t headerSize, pfSize, caps, pfFlags, rmask, gmask, bmask, amask;
 
     memset(img, 0, sizeof(*img));
     if (strlen(path) > 4 && SDL_strcasecmp(path + strlen(path) - 4, ".png") == 0) {
@@ -441,23 +442,42 @@ static int load(const char *path, TexPackImage *img) {
         SDL_free(f);
         return 0;
     }
+    memcpy(&headerSize, f + 4, 4);
+    memcpy(&flags, f + 8, 4);
     memcpy(&h, f + 12, 4);
     memcpy(&w, f + 16, 4);
     memcpy(&mips, f + 28, 4);
-    memcpy(&flags, f + 80, 4);
+    memcpy(&pfSize, f + 76, 4);
+    memcpy(&pfFlags, f + 80, 4);
     memcpy(&fourcc, f + 84, 4);
     memcpy(&bpp, f + 88, 4);
-    if (w == 0 || h == 0 || w > 8192 || h > 8192) {
+    memcpy(&rmask, f + 92, 4);
+    memcpy(&gmask, f + 96, 4);
+    memcpy(&bmask, f + 100, 4);
+    memcpy(&amask, f + 104, 4);
+    memcpy(&caps, f + 108, 4);
+    /* Only accept a standard 124-byte DDS header and a 32-byte pixel-format
+       descriptor. Require the fields this loader consumes to be present. */
+    if (headerSize != 124 || pfSize != 32 ||
+        (flags & 0x1007u) != 0x1007u || (caps & 0x1000u) == 0 ||
+        w == 0 || h == 0 || w > 8192 || h > 8192) {
         SDL_free(f);
         return 0;
     }
     if (mips == 0) {
         mips = 1;
     }
-    if ((flags & 4) && fourcc == 0x31545844) { img->format = 1; blk = 8; }        /* DXT1 */
-    else if ((flags & 4) && fourcc == 0x33545844) { img->format = 2; blk = 16; }  /* DXT3 */
-    else if ((flags & 4) && fourcc == 0x35545844) { img->format = 3; blk = 16; }  /* DXT5 */
-    else if (!(flags & 4) && bpp == 32) { img->format = 0; blk = 0; }
+    if ((pfFlags & 4u) && fourcc == 0x31545844) { img->format = 1; blk = 8; }        /* DXT1 */
+    else if ((pfFlags & 4u) && fourcc == 0x33545844) { img->format = 2; blk = 16; }  /* DXT3 */
+    else if ((pfFlags & 4u) && fourcc == 0x35545844) { img->format = 3; blk = 16; }  /* DXT5 */
+    else if ((pfFlags & 0x40u) && !(pfFlags & 4u) && bpp == 32 &&
+             gmask == 0x0000FF00u &&
+             ((rmask == 0x00FF0000u && bmask == 0x000000FFu) ||
+              (rmask == 0x000000FFu && bmask == 0x00FF0000u)) &&
+             (amask == 0u || amask == 0xFF000000u)) {
+        img->format = 0;
+        blk = 0;
+    }
     else {
         SDL_free(f);
         return 0;
@@ -468,13 +488,12 @@ static int load(const char *path, TexPackImage *img) {
     for (level = 0; level < mips && level < TEXPACK_MAX_LEVELS; level++) {
         uint32_t lw = w >> level ? w >> level : 1, lh = h >> level ? h >> level : 1;
         uint32_t bytes = blk ? ((lw + 3) / 4) * ((lh + 3) / 4) * blk : lw * lh * 4;
-        if (at + bytes > size) {
+        if ((size_t)bytes > size - at) {
             break;
         }
         if (blk == 0) { /* plain pixels: B, G, R, A in the file unless the red mask says otherwise */
-            uint32_t rmask, i;
-            memcpy(&rmask, f + 92, 4);
-            if (rmask != 0x000000FF) {
+            uint32_t i;
+            if (rmask == 0x00FF0000u) {
                 for (i = 0; i < lw * lh; i++) {
                     uint8_t t = f[at + i * 4];
                     f[at + i * 4] = f[at + i * 4 + 2];
