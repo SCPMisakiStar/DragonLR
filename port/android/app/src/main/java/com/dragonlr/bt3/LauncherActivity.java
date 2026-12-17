@@ -98,9 +98,7 @@ public class LauncherActivity extends Activity {
     private int pendingModSection = 0;
     private int characterCatalogRequestId;
     private String pendingLogText = "";
-    private static final String PREFS_LIBRARY = "dragonlr_iso_library";
-    private static final String PREF_LIBRARY_JSON = "entries";
-    private static final String PREF_SELECTED_FOLDER = "selected_folder";
+    private GameLibraryStore libraryStore;
     private static final String EXTRA_INSTALL_FOLDER = "dragonlr.iso.install";
 
     private void applyImmersiveMode() {
@@ -2003,7 +2001,7 @@ public class LauncherActivity extends Activity {
                 content.addView(empty, new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, dp(76)));
             } else {
-                String selectedFolder = libraryPrefs().getString(PREF_SELECTED_FOLDER, "");
+                String selectedFolder = libraryStore().selectedFolder();
                 for (int i = 0; i < entries.length(); i++) {
                     JSONObject entry = entries.optJSONObject(i);
                     if (entry == null) continue;
@@ -3061,16 +3059,13 @@ public class LauncherActivity extends Activity {
     }
 
 
-    private SharedPreferences libraryPrefs() {
-        return getSharedPreferences(PREFS_LIBRARY, MODE_PRIVATE);
+    private GameLibraryStore libraryStore() {
+        if (libraryStore == null) libraryStore = new GameLibraryStore(this);
+        return libraryStore;
     }
 
     private JSONArray readLibrary() {
-        try {
-            return new JSONArray(libraryPrefs().getString(PREF_LIBRARY_JSON, "[]"));
-        } catch (Exception ignored) {
-            return new JSONArray();
-        }
+        return libraryStore().readEntries();
     }
 
     private void refreshLibraryPanel() {
@@ -3126,7 +3121,7 @@ public class LauncherActivity extends Activity {
             }
         }
         if (changed) {
-            libraryPrefs().edit().putString(PREF_LIBRARY_JSON, entries.toString()).apply();
+            libraryStore().saveEntries(entries);
         }
     }
 
@@ -3163,12 +3158,7 @@ public class LauncherActivity extends Activity {
                                 if (entry != null) remaining.put(entry);
                             }
                         }
-                        SharedPreferences.Editor editor = libraryPrefs().edit()
-                                .putString(PREF_LIBRARY_JSON, remaining.toString());
-                        if (folder.equals(libraryPrefs().getString(PREF_SELECTED_FOLDER, ""))) {
-                            editor.remove(PREF_SELECTED_FOLDER);
-                        }
-                        editor.apply();
+                        libraryStore().removeFolder(remaining, folder);
                         Toast.makeText(this, "ISO eliminada de la biblioteca.", Toast.LENGTH_SHORT).show();
                         refreshLibraryPanel();
                     } catch (Exception error) {
@@ -3203,13 +3193,13 @@ public class LauncherActivity extends Activity {
 
     private void selectLibraryEntry(String folder) {
         if (isoExtracting) return;
-        libraryPrefs().edit().putString(PREF_SELECTED_FOLDER, folder).apply();
+        libraryStore().selectFolder(folder);
         refreshLibraryPanel();
         Toast.makeText(this, "ISO seleccionada.", Toast.LENGTH_SHORT).show();
     }
 
     private JSONObject selectedLibraryEntry() {
-        String selected = libraryPrefs().getString(PREF_SELECTED_FOLDER, "");
+        String selected = libraryStore().selectedFolder();
         JSONArray entries = readLibrary();
         for (int i = 0; i < entries.length(); i++) {
             JSONObject entry = entries.optJSONObject(i);
@@ -3415,10 +3405,7 @@ public class LauncherActivity extends Activity {
                             DiagnosticsManager.record("No se pudo eliminar la ISO temporal tras extraer: "
                                     + iso.getName());
                         }
-                        libraryPrefs().edit()
-                                .putString(PREF_LIBRARY_JSON, entries.toString())
-                                .putString(PREF_SELECTED_FOLDER, folder)
-                                .apply();
+                        libraryStore().saveEntriesAndSelect(entries, folder);
                         Toast.makeText(this, "ISO extraída y añadida a la biblioteca.", Toast.LENGTH_LONG).show();
                         if (activePanel == 2) refreshLibraryPanel();
                     } catch (Exception error) {
