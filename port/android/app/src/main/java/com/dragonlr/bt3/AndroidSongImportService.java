@@ -90,6 +90,7 @@ final class AndroidSongImportService {
                 }
             }
             if (audioTrack < 0 || sourceFormat == null) throw new IOException("El M4A no contiene una pista de audio compatible.");
+            extractor.selectTrack(audioTrack);
             String mime = sourceFormat.getString(MediaFormat.KEY_MIME);
             decoder = MediaCodec.createDecoderByType(mime);
             decoder.configure(sourceFormat, null, null, 0);
