@@ -336,7 +336,8 @@ void check_android_space(const std::string &root, const std::string &data, Iso &
                     throw Stop{"The game data size exceeds Android's supported storage accounting range."};
                 }
                 if (f->size > largest) largest = f->size;
-
+            }
+            continue;
         }
         say(std::string("[diag] Preflight reading AFS header: ") + f->path);
         Uint8 head[8];
@@ -358,7 +359,10 @@ void check_android_space(const std::string &root, const std::string &data, Iso &
                     throw Stop{"The game data size exceeds Android's supported storage accounting range."};
                 }
                 if (size > largest) largest = size;
- space;
+            }
+        }
+    }
+    struct statvfs space;
     if (statvfs(root.c_str(), &space) != 0) {
         throw Stop{"Android could not check the available storage. Check the app's storage permission and try again."};
     }
