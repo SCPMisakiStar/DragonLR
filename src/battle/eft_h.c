@@ -947,6 +947,10 @@ void EftEmit_LoadSet(void *owner, EftSet *set, EftSetHead *given, s32 *base, s32
     u32 seenMask = 0;
 
     set->owner = owner;
+    if (given == NULL && common != 1 && base == NULL) {
+        set->head = NULL;
+        return;
+    }
     if (given != NULL) {
         head = given;
     } else if (common == 1) {
@@ -954,8 +958,7 @@ void EftEmit_LoadSet(void *owner, EftSet *set, EftSetHead *given, s32 *base, s32
     } else {
         head = (EftSetHead *)BtlScene_GetPackEntry(base, idx);
     }
-    if (head == NULL || (given == NULL && common != 1 && base == NULL) ||
-            head->nGroups > EFT_SET_KIND_COUNT) {
+    if (head == NULL || head->nGroups > EFT_SET_KIND_COUNT) {
         set->head = NULL;
         return;
     }
