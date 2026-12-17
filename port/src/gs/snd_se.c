@@ -466,10 +466,13 @@ static uint8_t *bank_file(int flid, long *size) {
     if (!Port_FilePath(1, flid, NULL, path, sizeof(path)) || (fp = fopen(path, "rb")) == NULL) {
         return NULL;
     }
-    fseek(fp, 0, SEEK_END);
-    *size = ftell(fp);
-    fseek(fp, 0, SEEK_SET);
-    if (*size > 0x50 && (b = malloc((size_t)*size)) != NULL && fread(b, 1, (size_t)*size, fp) != (size_t)*size) {
+    if (fseek(fp, 0, SEEK_END) != 0 || (*size = ftell(fp)) <= 0x50 ||
+        (uint64_t)*size > UINT32_MAX || fseek(fp, 0, SEEK_SET) != 0) {
+        fclose(fp);
+        return NULL;
+    }
+    b = malloc((size_t)*size);
+    if (b != NULL && fread(b, 1, (size_t)*size, fp) != (size_t)*size) {
         free(b);
         b = NULL;
     }
