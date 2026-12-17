@@ -500,7 +500,7 @@ static void touch_page(uint32_t g) {
 #ifndef _WIN32
         uint8_t *sh, *m = page_at(g, &sh);
         if (mprotect(m, PG, PROT_READ | PROT_WRITE) != 0) {
-            fprintf(stderr, "bt3: state: cannot open page for rollback tracking\\n");
+            fprintf(stderr, "bt3: state: cannot open page for rollback tracking\n");
             exit(2);
         }
 #endif
