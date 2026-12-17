@@ -56,13 +56,13 @@ static int id_in_slots(SDL_JoystickID id) {
 }
 
 void PortDevices_Init(void) {
-    if (sInitialized) {
+    if (__atomic_load_n(&sInitialized, __ATOMIC_ACQUIRE)) {
         return;
     }
     if (SDL_InitSubSystem(SDL_INIT_GAMEPAD)) {
         SDL_AddEventWatch(device_event_watch, NULL);
         __atomic_store_n(&sRefreshPending, 1, __ATOMIC_RELEASE);
-        sInitialized = 1;
+        __atomic_store_n(&sInitialized, 1, __ATOMIC_RELEASE);
     }
 }
 
