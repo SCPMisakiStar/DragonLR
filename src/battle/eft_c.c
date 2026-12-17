@@ -1510,13 +1510,13 @@ void EftSurf_DrawMeshes(void) {
     EftFVec fog[3];
     EftFVec light;
     f32 height;
-    EftSurf *w = gEftSurf;
-    EftSurfRt *rt = &w->rt;
-    f32 distSq = rt->param.fadeDist * rt->param.fadeDist;
-    f32 invDist = 1.0f / distSq;
-    EftSurfTex *texs = w->file->texs;
-    EftSurfMesh *mesh = w->file->meshes;
-    s32 meshCount = w->file->meshCount;
+    EftSurf *w;
+    EftSurfRt *rt;
+    f32 distSq;
+    f32 invDist;
+    EftSurfTex *texs;
+    EftSurfMesh *mesh;
+    s32 meshCount;
     f32 bright;
     s32 i;
     s32 j;
@@ -1524,6 +1524,20 @@ void EftSurf_DrawMeshes(void) {
     s32 zBias;
     s32 near;
     s32 layer;
+
+    if (gEftSurf == NULL || gBtlCamView == NULL) {
+        return;
+    }
+    w = gEftSurf;
+    if (!EftSurf_CanUseFile(w, w->file)) {
+        return;
+    }
+    rt = &w->rt;
+    distSq = rt->param.fadeDist * rt->param.fadeDist;
+    invDist = 1.0f / distSq;
+    texs = w->file->texs;
+    mesh = w->file->meshes;
+    meshCount = w->file->meshCount;
 
     memset(tex, 0, sizeof(tex));
     EftGfx_UpdateClipPlanes();
