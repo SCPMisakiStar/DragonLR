@@ -3294,30 +3294,12 @@ public class LauncherActivity extends Activity {
         final String originalName = displayName(uri);
         Toast.makeText(this, "Copiando ISO a la biblioteca...", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
-            File base = getExternalFilesDir(null);
-            File destination = null;
             try {
-                if (base == null) throw new java.io.IOException("No se pudo acceder al almacenamiento de la aplicación.");
-                File library = new File(base, "library");
-                if (!library.exists() && !library.mkdirs()) {
-                    throw new java.io.IOException("No se pudo crear la biblioteca.");
-                }
-                String safeName = originalName.replaceAll("[^A-Za-z0-9._-]", "_");
-                if (!safeName.toLowerCase().endsWith(".iso")) safeName += ".iso";
-                destination = new File(library, System.currentTimeMillis() + "_" + safeName);
-                try (InputStream input = getContentResolver().openInputStream(uri);
-                     FileOutputStream output = new FileOutputStream(destination)) {
-                    if (input == null) throw new java.io.IOException("No se pudo abrir el archivo.");
-                    byte[] buffer = new byte[1024 * 1024];
-                    int count;
-                    while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-                    output.getFD().sync();
-                }
-                final File copiedIso = destination;
+                final File copiedIso = IsoImportService.copy(
+                        getContentResolver(), getExternalFilesDir(null), uri, originalName);
                 final String folder = nextInstallFolder(readLibrary());
                 runOnUiThread(() -> beginIsoExtraction(copiedIso, folder, originalName));
             } catch (Exception error) {
-                if (destination != null) destination.delete();
                 final String message = error.getMessage() != null ? error.getMessage() : "error de lectura";
                 runOnUiThread(() -> Toast.makeText(this,
                         "No se pudo importar la ISO: " + message, Toast.LENGTH_LONG).show());
