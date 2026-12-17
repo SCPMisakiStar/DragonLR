@@ -503,15 +503,16 @@ static void touch_page(uint32_t g) {
 }
 
 void Port_StateTouch(void *p, unsigned long n) {
-    uintptr_t a = (uintptr_t)p;
+    uintptr_t a = (uintptr_t)p, end;
     int t;
-    if (!sTracking || n == 0) {
+    if (!sTracking || n == 0 || (uintmax_t)n > (uintmax_t)(UINTPTR_MAX - a)) {
         return;
     }
+    end = a + (uintptr_t)n;
     for (t = 0; t < sTracks; t++) {
         uintptr_t b = (uintptr_t)sTrack[t].base, e = b + (uintptr_t)sTrack[t].pages * PG;
-        if (a + n > b && a < e) {
-            uintptr_t lo = a < b ? b : a, hi = a + n > e ? e : a + n, q;
+        if (end > b && a < e) {
+            uintptr_t lo = a < b ? b : a, hi = end > e ? e : end, q;
             for (q = (lo - b) / PG; q <= (hi - 1 - b) / PG; q++) {
                 touch_page(sTrack[t].first + (uint32_t)q);
             }
