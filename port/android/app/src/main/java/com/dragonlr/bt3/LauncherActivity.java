@@ -1078,7 +1078,7 @@ public class LauncherActivity extends Activity {
             try {
                 if (!destination.exists() && !destination.mkdirs()) throw new java.io.IOException("No se pudo crear la carpeta de destino.");
                 for (Uri uri : uris) {
-                    String name = normalizeSongImportName(uri, displayName(uri), section);
+                    String name = AndroidSongImportService.normalizeName(getContentResolver(), uri, displayName(uri), section);
                     if (section == 7 && name.toLowerCase(java.util.Locale.ROOT).endsWith(".pak")) {
                         importPakCharacter(uri, name, destination);
                         imported++;
@@ -1086,7 +1086,7 @@ public class LauncherActivity extends Activity {
                     }
                     if (!isAllowedModFile(name, section)) continue;
                     if (section == 6) {
-                        importSongUri(uri, name, destination);
+                        AndroidSongImportService.importSong(getContentResolver(), getCacheDir(), uri, name, destination);
                         imported++;
                         continue;
                     }
@@ -1232,8 +1232,8 @@ public class LauncherActivity extends Activity {
             String failure = null;
             try {
                 count = ModSafImportService.importFolder(getContentResolver(), treeUri, destination, section,
-                        (uri, name, selectedSection) -> normalizeSongImportName(uri, name, selectedSection),
-                        (uri, name, target) -> importSongUri(uri, name, target));
+                        (uri, name, selectedSection) -> AndroidSongImportService.normalizeName(getContentResolver(), uri, name, selectedSection),
+                        (uri, name, target) -> AndroidSongImportService.importSong(getContentResolver(), getCacheDir(), uri, name, target));
             } catch (ModSafImportService.ImportException error) {
                 count = error.importedCount;
                 failure = error.getMessage();
@@ -1569,181 +1569,6 @@ public class LauncherActivity extends Activity {
         String lower = name.toLowerCase(java.util.Locale.ROOT);
         return lower.endsWith(".mp3") || lower.endsWith(".wav")
                 || lower.endsWith(".flac") || lower.endsWith(".adx");
-    }
-
-    /*
-     * Some Android document providers expose a MIME type but omit the filename extension.
-     * Keep the import filter reliable by deriving a known song suffix from that MIME type.
-     */
-    private String normalizeSongImportName(Uri uri, String name, int section) {
-        if (section != 6 || isSupportedSong(name)) return name;
-        String mime = getContentResolver().getType(uri);
-        if (mime == null) return name;
-        String lower = mime.toLowerCase(java.util.Locale.ROOT);
-        if ("audio/mpeg".equals(lower) || "audio/mp3".equals(lower)) return name + ".mp3";
-        if ("audio/mp4".equals(lower) || "audio/x-m4a".equals(lower)) return name + ".m4a";
-        if ("audio/wav".equals(lower) || "audio/x-wav".equals(lower)) return name + ".wav";
-        if ("audio/flac".equals(lower) || "audio/x-flac".equals(lower)) return name + ".flac";
-        if ("audio/vnd.dlna.adts".equals(lower)) return name + ".aac";
-        return name;
-    }
-
-    /*
-     * M4A is a container, not a codec. Decode its audio track with Android's platform decoder
-     * and store PCM16 WAV, which the existing miniaudio path already supports.
-     */
-    private void importSongUri(Uri uri, String name, File destination) throws Exception {
-        String lower = name.toLowerCase(java.util.Locale.ROOT);
-        if (!lower.endsWith(".m4a")) {
-            File output = uniqueDestination(destination, name);
-            try (InputStream input = getContentResolver().openInputStream(uri)) {
-                if (input == null) throw new java.io.IOException("No se pudo leer " + name);
-                ModFileStore.copyStream(input, output);
-            }
-            return;
-        }
-
-        File staged = File.createTempFile("dragonlr-song-", ".m4a", getCacheDir());
-        try {
-            try (InputStream input = getContentResolver().openInputStream(uri);
-                 FileOutputStream stream = new FileOutputStream(staged)) {
-                if (input == null) throw new java.io.IOException("No se pudo leer " + name);
-                byte[] buffer = new byte[65536];
-                int count;
-                while ((count = input.read(buffer)) != -1) stream.write(buffer, 0, count);
-                stream.getFD().sync();
-            }
-            String base = name.substring(0, name.length() - 4);
-            File wav = uniqueDestination(destination, base + ".wav");
-            decodeM4aToWav(staged, wav);
-        } finally {
-            staged.delete();
-        }
-    }
-
-    private void decodeM4aToWav(File input, File output) throws Exception {
-        MediaExtractor extractor = new MediaExtractor();
-        MediaCodec decoder = null;
-        boolean decoderStarted = false;
-        boolean success = false;
-        long dataBytes = 0;
-        int sampleRate = 0;
-        int channels = 0;
-        FileOutputStream wav = null;
-        try {
-            extractor.setDataSource(input.getAbsolutePath());
-            int audioTrack = -1;
-            MediaFormat sourceFormat = null;
-            for (int i = 0; i < extractor.getTrackCount(); i++) {
-                MediaFormat candidate = extractor.getTrackFormat(i);
-                String mime = candidate.getString(MediaFormat.KEY_MIME);
-                if (mime != null && mime.startsWith("audio/")) {
-                    audioTrack = i;
-                    sourceFormat = candidate;
-                    break;
-                }
-            }
-            if (audioTrack < 0 || sourceFormat == null) {
-                throw new java.io.IOException("El M4A no contiene una pista de audio compatible.");
-            }
-            String mime = sourceFormat.getString(MediaFormat.KEY_MIME);
-            decoder = MediaCodec.createDecoderByType(mime);
-            decoder.configure(sourceFormat, null, null, 0);
-            decoder.start();
-            decoderStarted = true;
-
-            wav = new FileOutputStream(output);
-            FileChannel channel = wav.getChannel();
-            writeWavHeader(channel, 0, 0, 0);
-
-            MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
-            boolean inputDone = false;
-            boolean outputDone = false;
-            while (!outputDone) {
-                if (!inputDone) {
-                    int inputIndex = decoder.dequeueInputBuffer(10000);
-                    if (inputIndex >= 0) {
-                        ByteBuffer inputBuffer = decoder.getInputBuffer(inputIndex);
-                        if (inputBuffer == null) throw new java.io.IOException("No se pudo acceder al búfer del decodificador.");
-                        inputBuffer.clear();
-                        int size = extractor.readSampleData(inputBuffer, 0);
-                        if (size < 0) {
-                            decoder.queueInputBuffer(inputIndex, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
-                            inputDone = true;
-                        } else {
-                            long presentationTime = extractor.getSampleTime();
-                            decoder.queueInputBuffer(inputIndex, 0, size, presentationTime, 0);
-                            extractor.advance();
-                        }
-                    }
-                }
-
-                int outputIndex = decoder.dequeueOutputBuffer(info, 10000);
-                if (outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                    MediaFormat decoded = decoder.getOutputFormat();
-                    sampleRate = decoded.getInteger(MediaFormat.KEY_SAMPLE_RATE);
-                    channels = decoded.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
-                    int encoding = decoded.containsKey(MediaFormat.KEY_PCM_ENCODING)
-                            ? decoded.getInteger(MediaFormat.KEY_PCM_ENCODING)
-                            : AudioFormat.ENCODING_PCM_16BIT;
-                    if (encoding != AudioFormat.ENCODING_PCM_16BIT || sampleRate <= 0 || channels < 1 || channels > 2) {
-                        throw new java.io.IOException("El M4A usa una salida PCM no compatible (se requiere PCM16 mono o estéreo).");
-                    }
-                } else if (outputIndex >= 0) {
-                    ByteBuffer outputBuffer = decoder.getOutputBuffer(outputIndex);
-                    if (info.size > 0) {
-                        if (outputBuffer == null || sampleRate <= 0 || channels <= 0) {
-                            throw new java.io.IOException("El decodificador M4A no entregó un formato PCM válido.");
-                        }
-                        if (dataBytes + info.size > 0xFFFFFFFFL - 36L) {
-                            throw new java.io.IOException("El M4A convertido supera el límite del formato WAV.");
-                        }
-                        outputBuffer.position(info.offset);
-                        outputBuffer.limit(info.offset + info.size);
-                        while (outputBuffer.hasRemaining()) dataBytes += channel.write(outputBuffer);
-                    }
-                    boolean end = (info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0;
-                    decoder.releaseOutputBuffer(outputIndex, false);
-                    if (end) outputDone = true;
-                }
-            }
-            if (dataBytes == 0 || sampleRate == 0 || channels == 0) {
-                throw new java.io.IOException("No se pudo decodificar la pista de audio del M4A.");
-            }
-            writeWavHeader(channel, sampleRate, channels, dataBytes);
-            channel.force(true);
-            success = true;
-        } finally {
-            if (decoder != null) {
-                if (decoderStarted) {
-                    try { decoder.stop(); } catch (Exception ignored) { }
-                }
-                decoder.release();
-            }
-            extractor.release();
-            if (wav != null) wav.close();
-            if (!success) output.delete();
-        }
-    }
-
-    private void writeWavHeader(FileChannel channel, int sampleRate, int channels, long dataBytes)
-            throws java.io.IOException {
-        ByteBuffer header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN);
-        header.put(new byte[] {'R','I','F','F'});
-        header.putInt((int) (36 + dataBytes));
-        header.put(new byte[] {'W','A','V','E','f','m','t',' '});
-        header.putInt(16);
-        header.putShort((short) 1);
-        header.putShort((short) channels);
-        header.putInt(sampleRate);
-        header.putInt(sampleRate * channels * 2);
-        header.putShort((short) (channels * 2));
-        header.putShort((short) 16);
-        header.put(new byte[] {'d','a','t','a'});
-        header.putInt((int) dataBytes);
-        header.flip();
-        channel.position(0);
-        while (header.hasRemaining()) channel.write(header);
     }
 
     private void showEmpezarMenu() {
