@@ -63,6 +63,7 @@ static int stage_file(const PortCharacterStorage *storage, const char *path,
     size_t file_size, transfer_size;
     int regular_file = 0;
     int read_ok, close_ok;
+    size_t bytes_read = 0;
 
     if (!storage_is_valid(storage) || path == NULL || bytes_out == NULL ||
         size_out == NULL || transfer_size_out == NULL) return 0;
@@ -98,7 +99,18 @@ static int stage_file(const PortCharacterStorage *storage, const char *path,
         return 0;
     }
 
-    read_ok = storage->read(storage->context, handle, buffer, file_size) == file_size;
+    read_ok = 1;
+    while (bytes_read < file_size) {
+        size_t remaining = file_size - bytes_read;
+        size_t chunk = storage->read(storage->context, handle,
+                                     (unsigned char *)buffer + bytes_read,
+                                     remaining);
+        if (chunk == 0 || chunk > remaining) {
+            read_ok = 0;
+            break;
+        }
+        bytes_read += chunk;
+    }
     close_ok = storage->close(storage->context, handle);
     if (!read_ok || !close_ok) {
         free(buffer);

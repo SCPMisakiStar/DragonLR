@@ -11,7 +11,9 @@
  *
  * get_info() must report whether the opened object is a regular file. This
  * preserves the POSIX backend's fstat check and lets non-POSIX providers enforce
- * an equivalent object-type guarantee.
+ * an equivalent object-type guarantee. read() may return fewer bytes than
+ * requested; it must return zero only at end-of-stream and never return more
+ * than the requested byte count. The loader retries short reads until complete.
  */
 typedef struct PortCharacterStorage {
     void *context;
