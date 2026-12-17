@@ -196,14 +196,16 @@ void PortMods_AndroidOrientation(int portrait) {
     env = (JNIEnv *)SDL_GetAndroidJNIEnv();
     activity = (jobject)SDL_GetAndroidActivity();
     if (env == NULL || activity == NULL) return;
-    cls = env->GetObjectClass(activity);
-    method = cls != NULL ? env->GetMethodID(cls, "requestBattlePortrait", "(Z)V") : NULL;
+    cls = (*env)->GetObjectClass(env, activity);
+    method = cls != NULL ? (*env)->GetMethodID(env, cls, "requestBattlePortrait", "(Z)V") : NULL;
     if (method != NULL) {
-        env->CallVoidMethod(activity, method, portrait ? JNI_TRUE : JNI_FALSE);
-        if (env->ExceptionCheck()) env->ExceptionClear();
+        (*env)->CallVoidMethod(env, activity, method, portrait ? JNI_TRUE : JNI_FALSE);
+        if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
         else previous = portrait;
-    } else if (env->ExceptionCheck()) env->ExceptionClear();
-    if (cls != NULL) env->DeleteLocalRef(cls);
+    } else if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+    }
+    if (cls != NULL) (*env)->DeleteLocalRef(env, cls);
 #else
     (void)portrait;
 #endif

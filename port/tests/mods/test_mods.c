@@ -29,6 +29,8 @@ static ModsCam sIn, sOut;
 static int sSet;
 int PortMods_CamGet(ModsCam *out) { *out = sIn; return 1; }
 void PortMods_CamSet(const ModsCam *cam) { sOut = *cam; sSet = 1; }
+/* Android orientation is outside this host-side unit harness. */
+void PortMods_AndroidOrientation(int portrait) { (void)portrait; }
 
 /* The unit harness exercises input bindings, not the renderer's weather or audio backends. */
 void PortEnvironment_Reset(void) {}
