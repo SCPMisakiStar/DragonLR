@@ -536,14 +536,20 @@ public class LauncherActivity extends Activity {
         progressParams.bottomMargin = dp(8);
         content.addView(progress, progressParams);
 
+        LinearLayout results = new LinearLayout(this);
+        results.setOrientation(LinearLayout.VERTICAL);
+        content.addView(results, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
         addImportAction(content, "ACTUALIZAR CATÁLOGO", () ->
-                loadCharacterCatalog(content, panelRoot, status, progress));
-        loadCharacterCatalog(content, panelRoot, status, progress);
+                loadCharacterCatalog(results, content, panelRoot, status, progress));
+        loadCharacterCatalog(results, content, panelRoot, status, progress);
     }
 
-    private void loadCharacterCatalog(LinearLayout content, FrameLayout panelRoot,
-                                      TextView status, ProgressBar progress) {
+    private void loadCharacterCatalog(LinearLayout results, LinearLayout content,
+                                      FrameLayout panelRoot, TextView status, ProgressBar progress) {
         final int requestId = ++characterCatalogRequestId;
+        results.removeAllViews();
         status.setText("Validando paquetes y recursos...");
         progress.setVisibility(View.VISIBLE);
         new Thread(() -> {
@@ -561,7 +567,7 @@ public class LauncherActivity extends Activity {
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed() || menuScreen != 5 || activePanel != 7
                         || activeSidePanel != panelRoot || content.getParent() == null
-                        || requestId != characterCatalogRequestId) return;
+                        || results.getParent() != content || requestId != characterCatalogRequestId) return;
                 progress.setVisibility(View.GONE);
                 if (errorMessage != null || result == null) {
                     status.setText(errorMessage != null ? errorMessage : "No se recibió el catálogo.");
@@ -576,7 +582,7 @@ public class LauncherActivity extends Activity {
                     if (packages == null) throw new org.json.JSONException("Missing package list");
                     status.setText("PAQUETES VALIDADOS · " + packages.length());
                     if (packages.length() == 0) {
-                        addSettingNote(content, "No se encontraron paquetes válidos. Comprueba que cada carpeta incluya un character.json compatible.");
+                        addSettingNote(results, "No se encontraron paquetes válidos. Comprueba que cada carpeta incluya un character.json compatible.");
                         return;
                     }
                     for (int i = 0; i < packages.length(); i++) {
@@ -596,7 +602,7 @@ public class LauncherActivity extends Activity {
                         LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(
                                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
                         cardParams.topMargin = dp(8);
-                        content.addView(card, cardParams);
+                        results.addView(card, cardParams);
 
                         TextView title = createPanelText(name, 15, HIGHLIGHT_COLOR);
                         title.setGravity(Gravity.CENTER_VERTICAL);
