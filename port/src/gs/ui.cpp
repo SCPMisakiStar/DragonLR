@@ -1473,6 +1473,12 @@ static void video_tab(PortVideo &v) {
         }
         ImGui::SetItemTooltip("Reduces the visual detail of stages progressively. It does not change collisions or combat logic.");
     }
+#ifdef BT3_ANDROID
+    if (ImGui::Button(v.aspectAuto ? "Aspect ratio: Auto (screen) [ON]" : "Aspect ratio: Auto (screen)")) {
+        v.aspectAuto = 1;
+    }
+    ImGui::SetItemTooltip("Uses the actual Android landscape display ratio. Selecting a manual ratio disables Auto.");
+#endif
     for (int i = 1; i < (int)(sizeof(aspects) / sizeof(aspects[0])); i++) {
         if (abs(aspects[i].milli - v.aspectMilli) < abs(aspects[best].milli - v.aspectMilli)) { best = i; }
     }
@@ -1481,6 +1487,7 @@ static void video_tab(PortVideo &v) {
         for (int i = 0; i < (int)(sizeof(aspects) / sizeof(aspects[0])); i++) choices[i] = aspects[i].name;
         if (choice_control("Aspect ratio", choices, (int)(sizeof(aspects) / sizeof(aspects[0])), &best)) {
             v.aspectMilli = aspects[best].milli;
+            v.aspectAuto = 0;
         }
     }
     ImGui::SetItemTooltip("Wider than 4:3 shows more of the fight to the sides. Menus are stretched.");

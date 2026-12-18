@@ -9,6 +9,7 @@ extern "C" {
 typedef struct PortVideo {
     int scale;       /* internal resolution in quarter steps: 4..16 (1x..4x) */
     int aspectMilli; /* width / height of the picture * 1000 */
+    int aspectAuto;  /* Android: follow the physical landscape display ratio */
     int fullscreen;
     int fxOff;       /* bits: 1 outline, 2 see-through tint, 4 depth tint, 8 glare and glow, 16 distance blur, 32 movement blur, 64 weather,
                         128 weather light (half of it) */

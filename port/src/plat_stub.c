@@ -578,19 +578,33 @@ int sceVibSetActParam(int socket, int profileSize, unsigned char *profile, int d
    settings window during the run went back to what it was at start, 4:3 on a first run. Reported as "joining a
    match resets the screen to 4:3".) */
 PORT_HOST static int sAspectMilli = -1;
+PORT_HOST static int sAspectAuto = -1;
+PORT_HOST static int sAspectPixelW, sAspectPixelH;
 extern int Port_Setting(const char *name, int def); /* plat_settings.c */
+extern void Port_SettingSave(const char *name, int value);
 int Port_AspectMilli(void) {
     if (sAspectMilli < 0) {
         int a = 0, b = 0, w = 0, h = 0;
-        sAspectMilli = Port_Setting("aspect_milli", 1333); /* the saved choice; the variables below win */
+        int saved = Port_Setting("aspect_milli", 0);
+#ifdef BT3_ANDROID
+        /* Older Android installs saved the implicit 4:3 default. Treat that legacy value as Auto. */
+        sAspectAuto = Port_Setting("aspect_auto", saved == 0 || saved == 1333) != 0;
+#else
+        sAspectAuto = Port_Setting("aspect_auto", 0) != 0;
+#endif
+        sAspectMilli = saved > 0 ? saved : 1333;
         if (getenv("BT3_WIDE") != NULL && atoi(getenv("BT3_WIDE")) == 0) {
-            sAspectMilli = 1333; /* 4:3 */
+            sAspectMilli = 1333;
+            sAspectAuto = 0;
         } else if (getenv("BT3_ASPECT") != NULL && sscanf(getenv("BT3_ASPECT"), "%d:%d", &a, &b) == 2 && a > 0 && b > 0) {
             sAspectMilli = a * 1000 / b;
+            sAspectAuto = 0;
         } else if (getenv("BT3_WIDE") != NULL) {
             sAspectMilli = 1778;
+            sAspectAuto = 0;
         } else if (getenv("BT3_WINDOW") != NULL && sscanf(getenv("BT3_WINDOW"), "%dx%d", &w, &h) == 2 && h > 0 && w * 2 > h * 3) {
             sAspectMilli = w * 1000 / h;
+            sAspectAuto = 0;
         }
         if (sAspectMilli < 400) { sAspectMilli = 400; }
         if (sAspectMilli > 4000) { sAspectMilli = 4000; }
@@ -616,7 +630,34 @@ int Port_AspectMilli(void) {
     return sAspectMilli;
 }
 /* The settings overlay changes the shape while the game runs: the game asks every frame. */
+int Port_AspectAuto(void) {
+    (void)Port_AspectMilli();
+    return sAspectAuto != 0;
+}
+void Port_SetAspectAuto(int on) {
+    (void)Port_AspectMilli();
+    sAspectAuto = on != 0;
+    if (sAspectAuto && sAspectPixelW > sAspectPixelH && sAspectPixelH > 0) {
+        sAspectMilli = sAspectPixelW * 1000 / sAspectPixelH;
+        if (sAspectMilli < 400) sAspectMilli = 400;
+        if (sAspectMilli > 4000) sAspectMilli = 4000;
+    }
+}
+void Port_AspectDetect(int pixelW, int pixelH) {
+    (void)Port_AspectMilli();
+    if (pixelW > 0 && pixelH > 0) {
+        sAspectPixelW = pixelW;
+        sAspectPixelH = pixelH;
+        if (sAspectAuto && pixelW > pixelH) {
+            sAspectMilli = pixelW * 1000 / pixelH;
+            if (sAspectMilli < 400) sAspectMilli = 400;
+            if (sAspectMilli > 4000) sAspectMilli = 4000;
+        }
+    }
+}
 void Port_SetAspectMilli(int milli) {
+    (void)Port_AspectMilli();
+    sAspectAuto = 0;
     sAspectMilli = milli < 400 ? 400 : milli > 4000 ? 4000 : milli;
 }
 int Port_IsWide(void) {
