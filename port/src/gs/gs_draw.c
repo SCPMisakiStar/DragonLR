@@ -3019,9 +3019,9 @@ void GsGpu_Draw(int type, int ctx, const GsVertex *v) {
             if (tv > maxt) maxt = tv;
         }
         fprintf(stderr,
-                "bt3: PORTRAIT_TRACE geom_post frame=%u dst=%03X tex=%u first=%u count=%u "
+                "bt3: PORTRAIT_TRACE geom_post frame=%u dst=%03X tex=%llu first=%u count=%u "
                 "xy=%g,%g-%g,%g stq=%g,%g-%g,%g scissor=%d,%d,%d,%d scale=%u\n",
-                gGsFrame, gsTargets[d.target].fbp, d.tex, d.first, d.count,
+                gGsFrame, gsTargets[d.target].fbp, (unsigned long long)d.tex, d.first, d.count,
                 minx, miny, maxx, maxy, mins, mint, maxs, maxt,
                 d.scissor[0], d.scissor[1], d.scissor[2], d.scissor[3], SCALE);
         for (i = d.first; i < gsVertCount && i < d.first + 6; i++) {
