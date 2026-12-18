@@ -36,6 +36,8 @@ return {
         if cam.side ~= 0 then return end
         if not game.battle or not game.fighters or not game.fighters[1] or not game.fighters[2] then
             state[1] = nil
+            activeMember = nil
+            nativeCameraUntil = -1
             return
         end
         if cam.cut then state[1] = nil; return end
