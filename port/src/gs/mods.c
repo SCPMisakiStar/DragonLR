@@ -45,6 +45,7 @@
 
 extern unsigned gPortVBlanks;                     /* plat_stub.c */
 extern int Port_AspectMilli(void), Port_SetAspectMilli(int); /* plat_stub.c */
+extern int Port_Setting(const char *name, int def); /* plat_settings.c */
 extern volatile int gUiPresentW, gUiPresentH;     /* gs_draw.c: the game's picture in the window */
 extern int Port_NetSession(void), Port_NetActive(void); /* gs/net.c */
 extern int Port_HudSwap(void);                    /* gs/net.c: this copy shows the HUD's sides swapped */
@@ -310,7 +311,22 @@ static void touch_holds(unsigned long long now) {
 
 /* Portrait uses the same very tall aspect for the 3D projection and the presentation rectangle.
    Remember the original aspect once so leaving a battle restores the exact landscape layout. */
+static int render_mode_is_main(void) {
+    return Port_Setting("render_mode", 1) == 0;
+}
+
+/* These bundled modules are built around the portrait camera/HUD presentation.
+   Keep them dormant in Main mode without changing the player's saved mod toggles. */
+static int portrait_only_mod(const char *folder) {
+    return strcmp(folder, "dragon_legends_camera") == 0 ||
+           strcmp(folder, "dragon_legends_hud") == 0 ||
+           strcmp(folder, "dragon_legends_hud_visual") == 0;
+}
+
 static void mods_portrait_apply(int portrait) {
+    if (render_mode_is_main()) {
+        portrait = 0; /* Main always keeps the native landscape presentation. */
+    }
     if (sPortraitLandscapeAspect < 0) {
         sPortraitLandscapeAspect = Port_AspectMilli();
     }
@@ -2279,6 +2295,9 @@ static void load_all(void) {
 /* ----------------------------------------------------------------------------------------------- the hooks */
 
 static int runs(int i, int hook) {
+    if (render_mode_is_main() && portrait_only_mod(sInfo[i].folder)) {
+        return 0;
+    }
     return sMod[i].L != NULL && !sMod[i].dead && sInfo[i].enabled && (sInfo[i].hooks & hook) != 0;
 }
 
