@@ -37,9 +37,6 @@ static bool meter_on(void);
 static int sGL; // 1: the OpenGL back end draws the window (ImGui's OpenGL3 backend, no SDL GPU device)
 static char sGpuName[256];
 
-// Runtime-only transformation-effect test selector. The game thread reads these atomics.
-static std::atomic<int> sTransformFxTestEnabled(0);
-static std::atomic<int> sTransformFxTestKind(8);
 
 extern "C" {
 extern volatile int gPortNetMenuRequest;
@@ -2243,23 +2240,6 @@ extern "C" void Port_AudioRefresh(void);
 // off, read when a fight starts (src/battle/btl_char_mgr.c). Off, the game's own code runs, unchanged. Never online
 // (both players would have to agree on them) and never in a replay (it was recorded with the game's own rules).
 static void tech_tab(void) {
-    group_head("PRUEBA DE EFECTOS DE TRANSFORMACIÓN");
-    bool fxTest = Port_TransformFxTestEnabled() != 0;
-    int fxKind = Port_TransformFxTestKind();
-    if (ImGui::Checkbox("Forzar efecto en SSJ4", &fxTest)) {
-        sTransformFxTestEnabled.store(fxTest ? 1 : 0, std::memory_order_relaxed);
-    }
-    ImGui::SetItemTooltip("Al activarlo, el efecto seleccionado se aplica únicamente a las transformaciones vinculadas de Goku SSJ4 y Vegeta SSJ4.");
-    if (ImGui::SliderInt("Efecto de transformación", &fxKind, 1, 11, "%d", ImGuiSliderFlags_AlwaysClamp)) {
-        sTransformFxTestKind.store(fxKind, std::memory_order_relaxed);
-    }
-    static const int kCommonPacks[11] = {
-        0x1AA, 0x192, 0x1C0, 0x1C1, 0x1AA, 0x1AA, 0x1AA, 0x1CB, 0x1E6, 0x1FC, 0x217
-    };
-    ImGui::TextDisabled("Paquete common: 0x%03X", kCommonPacks[fxKind - 1]);
-    ImGui::TextWrapped("Selecciona un efecto, cierra el menú y realiza una transformación SSJ4 normal durante el combate. La selección solo dura esta ejecución y no se guarda.");
-    ImGui::Separator();
-
     bool gpuProbe = Port_Setting("gpu_time_probe", 0) != 0;
     if (ImGui::Checkbox("Measure GPU time (diagnostic)", &gpuProbe)) {
         Port_SettingSave("gpu_time_probe", gpuProbe ? 1 : 0);
