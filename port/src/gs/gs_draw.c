@@ -89,11 +89,14 @@ static void portrait_trace_meta(const char *kind, unsigned frame, unsigned a, un
             kind, frame, a, b, c, d, x, y, z, w);
     sPortraitMetaLines++;
 }
-static void portrait_trace_vu(int program, int layer, const GsDraw *d, const float *vertices,
+static void portrait_trace_vu(int program, int layer, int ctx, const GsDraw *d, const float *vertices,
                               uint32_t count, unsigned stride, const Vu0Uniform *u) {
     uint32_t i, samples = count < 4 ? count : 4;
     float minx = 1.0e30f, miny = 1.0e30f, maxx = -1.0e30f, maxy = -1.0e30f;
-    if (d->target < 0 || !gsTargets[d->target].portrait || sPortraitMetaLines >= PORTRAIT_META_LIMIT) return;
+    uint32_t srcFbp = (uint32_t)((gGs.tex0[ctx] & 0x3FFF) / 32);
+    int srcPortrait = d->tex_is_target && ModsOrientation_IsPortrait() && GsSony_IsMainFbp(srcFbp);
+    if (d->target < 0 || (!gsTargets[d->target].portrait && !srcPortrait) ||
+        sPortraitMetaLines >= PORTRAIT_META_LIMIT) return;
     for (i = 0; i < count; i++) {
         float x = vertices[i * stride], y = vertices[i * stride + 1];
         if (x < minx) minx = x;
@@ -102,8 +105,8 @@ static void portrait_trace_vu(int program, int layer, const GsDraw *d, const flo
         if (y > maxy) maxy = y;
     }
     fprintf(stderr, "bt3: PORTRAIT_TRACE vu frame=%u program=%d layer=%d dst=%03X count=%u "
-                    "bounds=%g,%g-%g,%g target=%g,%g,%g,%g screen00=%g,%g,%g,%g\n",
-            gGsFrame, program, layer, gsTargets[d->target].fbp, count, minx, miny, maxx, maxy,
+                    "src=%03X src_portrait=%d bounds=%g,%g-%g,%g target=%g,%g,%g,%g screen00=%g,%g,%g,%g\n",
+            gGsFrame, program, layer, gsTargets[d->target].fbp, count, srcFbp, srcPortrait, minx, miny, maxx, maxy,
             u->target[0], u->target[1], u->target[2], u->target[3],
             u->screen[0], u->screen[1], u->screen[2], u->screen[3]);
     sPortraitMetaLines++;
@@ -3170,7 +3173,7 @@ void GsGpu_DrawVu6(int ctx, const float *vertices, uint32_t count, const float *
     u.target[1] = gsTargets[d.target].portrait ? GS_PORTRAIT_SX : 0.0f; /* (portrait part of a main buffer: vu*.vert) */
     u.target[2] = gsTargets[d.target].portrait ? GS_PORTRAIT_SY : 0.0f;
     u.target[3] = 0.0f;
-    portrait_trace_vu(6, 0, &d, vertices, count, 16, &u);
+    portrait_trace_vu(6, 0, ctx, &d, vertices, count, 16, &u);
     last = gsDrawCount ? &gsDraws[gsDrawCount - 1] : NULL;
     if (last != NULL && same_state(last, &d) && memcmp(&gsVuUni[last->uniform], &u, sizeof(u)) == 0) {
         last->count += d.count;
@@ -3219,7 +3222,7 @@ void GsGpu_DrawVu4(int ctx, const float *vertices, uint32_t count, const float *
     u.target[1] = gsTargets[d.target].portrait ? GS_PORTRAIT_SX : 0.0f; /* (portrait part of a main buffer: vu*.vert) */
     u.target[2] = gsTargets[d.target].portrait ? GS_PORTRAIT_SY : 0.0f;
     u.target[3] = 0.0f;
-    portrait_trace_vu(4, 0, &d, vertices, count, 12, &u);
+    portrait_trace_vu(4, 0, ctx, &d, vertices, count, 12, &u);
     gDrawVu4Strips++;
     gDrawVu4IndicesAvoided += (uint64_t)(count - 2u) * 3u;
     last = gsDrawCount ? &gsDraws[gsDrawCount - 1] : NULL;
@@ -3355,7 +3358,7 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     u.target[1] = gsTargets[d.target].portrait ? GS_PORTRAIT_SX : 0.0f; /* (portrait part of a main buffer: vu*.vert) */
     u.target[2] = gsTargets[d.target].portrait ? GS_PORTRAIT_SY : 0.0f;
     u.target[3] = 0.0f;
-    portrait_trace_vu(0, layer, &d, vertices, count, 12, &u);
+    portrait_trace_vu(0, layer, ctx, &d, vertices, count, 12, &u);
     last = gsDrawCount ? &gsDraws[gsDrawCount - 1] : NULL;
     if (last != NULL && last->vu == 1 && same_state(last, &d)) {
         if (memcmp(&gsVuUni[last->uniform], &u, sizeof(u)) == 0) {
