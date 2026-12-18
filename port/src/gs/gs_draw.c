@@ -590,6 +590,7 @@ void GsGpu_TitlePoll(void) {
 static int sFullscreen;
 static float sWantAspect;
 static int sDisplaySetting;
+static int sScaleAuto;
 
 int gsScale = 8;
 int gsPendingScale;
@@ -3451,6 +3452,31 @@ void GsGpu_Native(int effect) {
     gsDraws[gsDrawCount++] = d;
 }
 
+/* Both presentation back ends report the actual drawable size here. The logical GS
+   canvas stays 512x448; only its internal sampling density follows the visible image.
+   The 4x cap limits the three full-size attachments on mobile GPUs. */
+void GsGpu_DisplaySize(int pixelW, int pixelH) {
+    int aspect, contentW, contentH, q;
+    if (pixelW <= 0 || pixelH <= 0) return;
+#ifdef BT3_ANDROID
+    Port_AspectDetect(pixelW, pixelH);
+#endif
+    if (!sScaleAuto || pixelW <= pixelH) return;
+    aspect = Port_PageAspectMilli();
+    contentW = pixelW;
+    contentH = pixelH;
+    if (aspect >= 1000) {
+        if ((float)pixelW > (float)pixelH * (float)aspect / 1000.0f)
+            contentW = (int)((float)pixelH * (float)aspect / 1000.0f + 0.5f);
+        else
+            contentH = (int)((float)pixelW * 1000.0f / (float)aspect + 0.5f);
+    }
+    q = (int)floorf(fminf((float)contentW / 512.0f, (float)contentH / 448.0f) * 4.0f);
+    if (q < 4) q = 4;
+    if (q > 16) q = 16;
+    if (q != (gsPendingScale ? gsPendingScale : gsScale)) gsPendingScale = q;
+}
+
 /* A new resolution multiplier: every render target is dropped and made again at the new size when the game next
    draws to it. Buffers that carry something over from the previous frame start empty for one frame. */
 static void scale_apply(void) {
@@ -3589,6 +3615,7 @@ int Port_FxOff(int bit) {
 
 void GsGpu_GetSettings(PortVideo *v) {
     v->scale = gsPendingScale ? gsPendingScale : gsScale;
+    v->scaleAuto = sScaleAuto;
     v->aspectMilli = Port_AspectMilli();
     v->aspectAuto = Port_AspectAuto();
     v->fullscreen = sFullscreen;
@@ -3616,8 +3643,10 @@ void GsGpu_GetSettings(PortVideo *v) {
 void GsGpu_SetSettings(const PortVideo *v) {
     PortVideo now;
     GsGpu_GetSettings(&now);
+    if (v->scaleAuto != now.scaleAuto) sScaleAuto = v->scaleAuto != 0;
     if (v->scale != now.scale) {
         gsPendingScale = v->scale < 1 ? 1 : v->scale > 32 ? 32 : v->scale; /* quarter steps through 4x, then original 5x..8x */
+        sScaleAuto = 0;
     }
     if (v->aspectAuto != now.aspectAuto) {
         Port_SetAspectAuto(v->aspectAuto);
@@ -3663,6 +3692,7 @@ void GsGpu_SetSettings(const PortVideo *v) {
     sSmooth2d = v->smooth2d != 0;
     Port_SettingSave("smooth_2d", sSmooth2d);
     Port_SettingSave("texture_pack", sTexPackOn);
+    Port_SettingSave("scale_auto", sScaleAuto);
     Port_SettingSave("scale_q", gsPendingScale ? gsPendingScale : gsScale);
     Port_SettingSave("scale", (gsPendingScale ? gsPendingScale : gsScale) / 4);
     Port_SettingSave("aspect_auto", Port_AspectAuto());
@@ -3695,6 +3725,11 @@ int GsGpu_Init(void) {
         gsScale = savedQuarterScale != 0 ? savedQuarterScale : Port_Setting("scale", 1) * 4;
     }
     gsScale = gsScale < 1 ? 1 : gsScale > 32 ? 32 : gsScale;
+#ifdef BT3_ANDROID
+    sScaleAuto = Port_Setting("scale_auto", 1) != 0;
+#else
+    sScaleAuto = Port_Setting("scale_auto", 0) != 0;
+#endif
     gsPendingScale = 0;
     gsVerts = malloc(MAX_VERTS * sizeof(Vtx));
     gsVuVerts = malloc(MAX_VU_VERTS * 48);

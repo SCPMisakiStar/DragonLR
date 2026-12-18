@@ -1273,6 +1273,7 @@ static void frame_end(void) {
         int sw, sh;
         SDL_GetWindowSize(sWindow, &sw, &sh);
         SDL_GetWindowSizeInPixels(sWindow, &sw, &sh); /* the drawable's real pixels (differs from the window on HiDPI / fullscreen) */
+        GsGpu_DisplaySize(sw, sh);
         glViewport(0, 0, sw, sh);
         glDisable(GL_SCISSOR_TEST);
         glClearColor(0.0f, 0.0f, 0.0f, 1.0f);

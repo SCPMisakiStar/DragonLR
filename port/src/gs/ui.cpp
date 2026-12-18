@@ -1441,6 +1441,7 @@ static void video_tab(PortVideo &v) {
         ImGui::SetNextItemWidth(-FLT_MIN);
         if (ImGui::SliderInt("Internal resolution", &step, 0, 19, label, ImGuiSliderFlags_AlwaysClamp)) {
             v.scale = internal_scale_from_step(step);
+            v.scaleAuto = 0;
         }
     } else {
         char scaleLabels[20][24];
@@ -1452,9 +1453,19 @@ static void video_tab(PortVideo &v) {
             else snprintf(scaleLabels[i], sizeof(scaleLabels[i]), "%.2fx", (float)scale / 4.0f);
             scaleChoices[i] = scaleLabels[i];
         }
-        if (choice_control("Internal resolution", scaleChoices, 20, &step)) v.scale = internal_scale_from_step(step);
+        if (choice_control("Internal resolution", scaleChoices, 20, &step)) {
+            v.scale = internal_scale_from_step(step);
+            v.scaleAuto = 0;
+        }
     }
     ImGui::SetItemTooltip("How finely the game is drawn. 1x is the PlayStation 2's own resolution.\nQuarter-step scales from 0.25x to 4x are available, followed by the original 5x to 8x options. Below 1x uses less video memory but looks less sharp.");
+#ifdef BT3_ANDROID
+    {
+        bool automatic = v.scaleAuto != 0;
+        if (ImGui::Checkbox("Automatic buffer resolution", &automatic)) v.scaleAuto = automatic ? 1 : 0;
+        ImGui::SetItemTooltip("Fits the internal render buffer to the actual landscape image area and updates when the display size changes. Moving the slider selects a manual scale.");
+    }
+#endif
     {
         // Keep the value while the slider is being dragged. Reloading it from the
         // settings file every frame would reset ImGui's temporary edit.

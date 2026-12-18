@@ -8,6 +8,7 @@ extern "C" {
 
 typedef struct PortVideo {
     int scale;       /* internal resolution in quarter steps: 4..16 (1x..4x) */
+    int scaleAuto;   /* fit the internal buffer to the current landscape drawable */
     int aspectMilli; /* width / height of the picture * 1000 */
     int aspectAuto;  /* Android: follow the physical landscape display ratio */
     int fullscreen;

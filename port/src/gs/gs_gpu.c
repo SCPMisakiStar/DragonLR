@@ -2823,6 +2823,7 @@ static void vk_frame_end(void) {
     waitMark = gpu_now();
     acquired = SDL_WaitAndAcquireGPUSwapchainTexture(cmd, sWindow, &swap, &sw, &sh);
     swapchainAcquireNs = gpu_now() - waitMark;
+    if (acquired && sw > 0 && sh > 0) GsGpu_DisplaySize((int)sw, (int)sh);
     sEndT[3] = gpu_now();
     if (acquired && swap != NULL && best >= 0 && gsTargets[best].cleared) {
         SDL_GPUBlitInfo bl;
