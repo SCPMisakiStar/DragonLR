@@ -1477,7 +1477,8 @@ static s32 StgGround_HasCenterNoSolid(void) {
         return 0;
     }
     StgCol_SetModeAll();
-    return StgCol_QueryZone(&result, BtlStage_GetZone(zone), &box, &ctx, StgGround_CenterNoSolidCb) != 0;
+    StgCol_QueryZone(&result, BtlStage_GetZone(zone), &box, &ctx, StgGround_CenterNoSolidCb);
+    return result.ground != 0;
 }
 
 /* The switch state is scoped to one entrant; no other fighter gets the temporary ground exception. */
