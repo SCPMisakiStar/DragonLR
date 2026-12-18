@@ -66,8 +66,6 @@ extern int gPortAdxCount;
 extern PortAdxView gPortAdxView[MAX_PLAYERS];
 
 extern int Port_NetActive(void); /* net.c */
-extern int Port_RandomMusicEnabled(void); /* plat_settings.c */
-extern int PortSongs_IsFile(const char *path); /* plat_songs.c */
 extern int Port_GameplayModern(void);
 extern int Port_Setting(const char *name, int def);
 extern void Port_SettingSave(const char *name, int value);
@@ -95,7 +93,7 @@ static int adx_blanks(const char *path) {
         extern int PortMa_Blanks(const char *path);
         extern int PortSongs_IsFile(const char *path); /* plat_songs.c */
         if (PortMa_Format(path)) {
-            return PortSongs_IsFile(path) && !Port_RandomMusicEnabled() ? -1 : PortMa_Blanks(path);
+            return PortSongs_IsFile(path) ? -1 : PortMa_Blanks(path);
         }
     }
     if (fp == NULL) {
@@ -109,13 +107,12 @@ static int adx_blanks(const char *path) {
     header = ((uint32_t)h[2] << 8 | h[3]) + 4;
     rate = (uint32_t)h[8] << 24 | (uint32_t)h[9] << 16 | (uint32_t)h[10] << 8 | h[11];
     total = (uint32_t)h[12] << 24 | (uint32_t)h[13] << 16 | (uint32_t)h[14] << 8 | h[15];
-    if (h[0x12] == 4 && header >= 0x38 && (h[0x24] | h[0x25] | h[0x26] | h[0x27]) != 0 &&
-        !(PortSongs_IsFile(path) && Port_RandomMusicEnabled())) {
+    if (h[0x12] == 4 && header >= 0x38 && (h[0x24] | h[0x25] | h[0x26] | h[0x27]) != 0) {
         return -1;
     }
     {
         extern int PortSongs_IsFile(const char *path); /* plat_songs.c: an added song is played round and round (start()) */
-        if (PortSongs_IsFile(path) && !Port_RandomMusicEnabled()) {
+        if (PortSongs_IsFile(path)) {
             return -1;
         }
     }
@@ -541,11 +538,7 @@ static void start(Player *p, const char *path) {
             /* Played round and round: an added song, or a mod that replaced a disc track of one of the two music
                players (0 BGM, 1 MAP), whose original looped in the file. A voice line or a streaming effect (players
                2..5) is one-shot and reports its end, as the game waits for those. */
-            int added = PortSongs_IsFile(path);
-            int loop = added || (p - sPlayers) <= 1;
-            if (added && Port_RandomMusicEnabled()) {
-                loop = 0;
-            }
+            int loop = PortSongs_IsFile(path) || (p - sPlayers) <= 1;
             fclose(fp);
             p->ma = PortMa_Start(path, loop);
             if (p->ma == NULL) {
@@ -585,15 +578,12 @@ static void start(Player *p, const char *path) {
         p->loopEnd = be32(p->file + 0x30);
         p->loop = p->loopEnd > p->loopStart && p->loopEnd <= p->total;
     }
-    if (p->loop && PortSongs_IsFile(path) && Port_RandomMusicEnabled()) {
-        p->loop = 0; /* random battle music must be able to observe the end, even if this ADX has loop points */
-    }
     if (!p->loop && p->total >= 64) {
         /* A song added from outside the disc: the disc's music has its loop in the file and goes on for as long as
            the fight does; a file made from an mp3 has none and stopped after one play, leaving the rest of the fight
            silent. It is played again from its start. (A file that has loop points keeps them.) */
         extern int PortSongs_IsFile(const char *path); /* plat_songs.c */
-        if (PortSongs_IsFile(path) && !Port_RandomMusicEnabled()) {
+        if (PortSongs_IsFile(path)) {
             p->loopStart = 0;
             p->loopEnd = p->total & ~31u; /* (whole frames) */
             p->loop = 1;
