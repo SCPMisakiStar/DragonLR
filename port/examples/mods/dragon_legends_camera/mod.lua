@@ -7,6 +7,8 @@ local pi = math.pi
 local clamp = function(v, lo, hi) return v < lo and lo or v > hi and hi or v end
 local lerp = function(a, b, t) return a + (b - a) * t end
 local state = {}
+local activeMember = nil
+local nativeCameraUntil = -1
 return {
     name = "Dragon Ball Legends Camera",
     version = "1.5",
@@ -39,6 +41,25 @@ return {
         if cam.cut then state[1] = nil; return end
 
         local a, b = game.fighters[1], game.fighters[2]
+
+        -- A team relay changes the active member while the incoming fighter is
+        -- being placed/animated by the game. Do not keep applying the old
+        -- fighter's custom follow pose through that transition: give the native
+        -- camera 90 blanks (about 1.5 s), then start a fresh follow state.
+        local frame = game.frame or 0
+        local currentMember = a.active or 1
+        if activeMember == nil then
+            activeMember = currentMember
+        elseif currentMember ~= activeMember then
+            activeMember = currentMember
+            state[1] = nil
+            nativeCameraUntil = frame + 90
+            return
+        end
+        if frame < nativeCameraUntil then
+            return
+        end
+
         local ap, bp = a.pos, b.pos
         if not ap or not bp then return end
 
