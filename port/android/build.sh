@@ -54,7 +54,7 @@ copy_render_sources() {
     cp "$src/plat_settings.c" "$ROOT/port/src/plat_settings.c"
     # Battle, camera, projection, effects, and native HUD code also differs between
     # the two implementations. Keep every changed battle source in the same variant.
-    for file in battle.c btl_cam.c btl_char_mgr.c btl_input.c eft_a.c hud_a.c hud_c_b.c hud_e_b.c stg_a.c; do
+    for file in battle.c btl_cam.c eft_a.c hud_a.c hud_c_b.c hud_e_b.c stg_a.c; do
         cp "$src/game/battle/$file" "$ROOT/src/battle/$file"
     done
 }

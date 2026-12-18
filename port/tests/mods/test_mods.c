@@ -10,6 +10,9 @@
  * Ends with "mods OK"; a failed check prints it and exits with 1. */
 #include "../../src/gs/mods.c"
 
+/* The host unit test has no persistent settings file; keep the renderer default. */
+int Port_Setting(const char *name, int def) { (void)name; return def; }
+
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -31,8 +34,6 @@ static ModsCam sIn, sOut;
 static int sSet;
 int PortMods_CamGet(ModsCam *out) { *out = sIn; return 1; }
 void PortMods_CamSet(const ModsCam *cam) { sOut = *cam; sSet = 1; }
-/* Android orientation is outside this host-side unit harness. */
-void PortMods_AndroidOrientation(int portrait) { (void)portrait; }
 
 /* The unit harness exercises input bindings, not the renderer's weather or audio backends. */
 void PortEnvironment_Reset(void) {}
