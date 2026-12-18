@@ -2050,7 +2050,7 @@ static int target_lowres(uint32_t fbp) {
     /* The native-resolution glow pages are small GS work buffers. In portrait their fixed
        4:3-sized footprint can appear as a rectangle over the expanded view. Keep the effect
        chain at the internal resolution in portrait; landscape retains the existing fast path. */
-    return on && SCALE > 1 && !portrait_active() &&
+    return on && SCALE > 1 &&
            (fbp == 0x150 || fbp == 0x170 || fbp == 0x1F6 || fbp == 0x1F8);
 }
 /* Only while the glow chain runs: GfxPost_DrawGlow marks its start and end in the display list (markers 0x20 and
