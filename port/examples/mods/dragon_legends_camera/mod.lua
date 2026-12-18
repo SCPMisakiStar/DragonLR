@@ -26,7 +26,7 @@ return {
           tip = "Raise or lower the camera behind Player 1." },
     },
     on_frame = function(game)
-        bt3.portrait(bt3.setting("vertical") and game.battle == true)
+        bt3.orientation(bt3.setting("vertical") and game.battle == true and "portrait" or "landscape")
     end,
     on_camera = function(cam, game)
         -- ModsCam.side is the native BT3 side index: 0 = Player 1, 1 = Player 2.

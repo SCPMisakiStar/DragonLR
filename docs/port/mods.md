@@ -293,7 +293,6 @@ Example: `mods/modern_look`.
 | `bt3.setting(id)` | a setting's value |
 | `bt3.split_screen(enabled [, left_side])` | request the native two-view layout for the next battle update; `left_side` is fighter 1 or 2, whose view occupies the left half; online sessions always reject enabling it |
 | `bt3.orientation("portrait" or "landscape")` | request display orientation while this mod is enabled |
-| `bt3.portrait()` | compatibility shorthand for `bt3.orientation("portrait")` |
 | `bt3.rgba(r, g, b [, a])` | a colour |
 | `bt3.image(file)` | a PNG of the mod's folder for `hud.image`: its number, width and height (nil and why if it cannot be read) |
 | `bt3.label(id)`, `bt3.locale()` | one of the game's labels in the menus' language (`"combo-hits/0/0"`, see `port/translations/labels`), and that language |

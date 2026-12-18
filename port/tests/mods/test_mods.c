@@ -120,8 +120,8 @@ int main(void) {
         "assert(not pcall(require, '../escape'), 'require outside')\n"
         "return { on_frame = function(game) assert(game.battle and game.fighters[2].pos.x == 3) end }\n");
     put("orientation", "mod.lua",
-        "bt3.portrait(true)\n"
-        "return { on_frame = function() bt3.portrait(false) end }\n");
+        "bt3.orientation('portrait')\n"
+        "return { on_frame = function() bt3.orientation('landscape') end }\n");
     put("input_test", "mod.lua",
         "bt3.input.bind('forward', 'forward')\n"
         "bt3.input.bind('charge', 'dpad_down')\n"
@@ -367,7 +367,7 @@ int main(void) {
     }
     CHECK(moved >= 90);
     }
-    CHECK(Mods_Count() == 10); /* all ten remaining example mods */
+    CHECK(Mods_Count() == 11); /* all eleven remaining example mods */
     CHECK(Mods_Look()->shading == 100 && Mods_Look()->energy_light == 0); /* (modern_look at its defaults) */
     for (i = 0; i < Mods_Count(); i++) {
         CHECK(Mods_Info(i)->error[0] == '\0');
