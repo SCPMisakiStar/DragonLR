@@ -32,10 +32,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#if defined(__ANDROID__)
-#include <jni.h>
-#include <SDL3/SDL_system.h>
-#endif
 
 #include "../../third_party/lua/lua.h"
 #include "../../third_party/lua/lauxlib.h"
@@ -325,26 +321,6 @@ static int portrait_only_mod(const char *folder) {
     return strcmp(folder, "dragon_legends_camera") == 0 ||
            strcmp(folder, "dragon_legends_hud") == 0 ||
            strcmp(folder, "dragon_legends_hud_visual") == 0;
-}
-
-/* Bridge Lua's portrait request to GameActivity; Java changes orientation on the UI thread. */
-void PortMods_AndroidOrientation(int portrait) {
-#if defined(__ANDROID__)
-    JNIEnv *env = SDL_GetAndroidJNIEnv();
-    jobject activity = (jobject)SDL_GetAndroidActivity();
-    jclass cls;
-    jmethodID method;
-    if (env == NULL || activity == NULL) return;
-    cls = (*env)->GetObjectClass(env, activity);
-    method = cls != NULL ? (*env)->GetMethodID(env, cls, "requestBattlePortrait", "(Z)V") : NULL;
-    if (method != NULL) {
-        (*env)->CallVoidMethod(env, activity, method, portrait ? JNI_TRUE : JNI_FALSE);
-    }
-    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
-    if (cls != NULL) (*env)->DeleteLocalRef(env, cls);
-#else
-    (void)portrait;
-#endif
 }
 
 static void mods_portrait_apply(int portrait) {
