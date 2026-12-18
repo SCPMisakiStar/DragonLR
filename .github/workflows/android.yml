@@ -1,11 +1,11 @@
-# Build the Android APK from the Alxcs branch and publish it as a private pre-release.
+# Builds the Android APK from the repository alone (no disc image, no game data) and puts it, as a pre-release,
+# in the private repository: PRIVATE_REPO_TOKEN must be able to write its contents. The signing key lives there too
+# (bt3/signing.keystore, bt3/signing.password), so that each APK installs over the one before.
 name: Android APK (BT3)
-
 on:
   workflow_dispatch:
   push:
-    branches:
-      - Alxcs
+    branches: [main, Optimization, Alxcs]
 
 permissions:
   contents: read
@@ -98,15 +98,20 @@ jobs:
         run: |
           export BT3_KEYSTORE="$GITHUB_WORKSPACE/private/bt3/signing.keystore"
           export BT3_KEYSTORE_PASSWORD="$(cat private/bt3/signing.password)"
+
+          # Maven Central may temporarily return HTTP 429 to CI dependency requests.
+          # Reduce request concurrency and retry with backoff while reusing Gradle's cache.
           for attempt in 1 2 3 4; do
             echo "Android APK build attempt $attempt/4"
             if gradle -p port/android assembleRelease --no-daemon --max-workers=2; then
               exit 0
             fi
+
             if [ "$attempt" -eq 4 ]; then
               echo "::error::Android APK build failed after 4 attempts."
               exit 1
             fi
+
             delay=$((attempt * 30))
             echo "Build failed; retrying in ${delay}s."
             sleep "$delay"
