@@ -28,6 +28,7 @@
 #include "menu_text.h"  /* editable labels in the original menu texture slots */
 #include "menu_labels.h"      /* European menu art and native language selector pictures */
 #include "mods.h"             /* the look script mods ask for (bt3.look) */
+#include "mods_orientation.h" /* portrait renderer state */
 #include "environment.h"      /* native environment state published by Lua mods */
 #include <math.h>
 
@@ -2042,7 +2043,11 @@ static int pipeline_get(int ctx, int topo, int vu, int shadow) {
 static int target_lowres(uint32_t fbp) {
     static int on = -1;
     if (on < 0) { on = getenv("BT3_GLOW_NATIVE") != NULL ? atoi(getenv("BT3_GLOW_NATIVE")) : 1; }
-    return on && SCALE > 1 && (fbp == 0x150 || fbp == 0x170 || fbp == 0x1F6 || fbp == 0x1F8);
+    /* The native-resolution glow pages are small GS work buffers. In portrait their fixed
+       4:3-sized footprint can appear as a rectangle over the expanded view. Keep the effect
+       chain at the internal resolution in portrait; landscape retains the existing fast path. */
+    return on && SCALE > 1 && !ModsOrientation_IsPortrait() &&
+           (fbp == 0x150 || fbp == 0x170 || fbp == 0x1F6 || fbp == 0x1F8);
 }
 /* Only while the glow chain runs: GfxPost_DrawGlow marks its start and end in the display list (markers 0x20 and
    0x21, GsGpu_Native). The same pages hold other things between two glows, at the internal resolution as ever:
