@@ -2847,6 +2847,23 @@ static void vk_frame_end(void) {
             bl.destination.y = (sh - h) / 2;
             bl.destination.w = w;
             bl.destination.h = h;
+            /* Log only when the Vulkan presentation geometry changes: this separates a
+               camera/projection problem from a swapchain rectangle or source-buffer problem. */
+            {
+                static int lastW, lastH, lastAspect = -1;
+                static Uint32 lastX = (Uint32)-1, lastY = (Uint32)-1, lastDestW, lastDestH;
+                if (lastW != (int)sw || lastH != (int)sh || lastAspect != (int)(want * 1000.0f + 0.5f) ||
+                    lastX != bl.destination.x || lastY != bl.destination.y ||
+                    lastDestW != bl.destination.w || lastDestH != bl.destination.h) {
+                    fprintf(stderr, "bt3: vk present swap=%ux%u page=%d rect=%u,%u %ux%u source=%dx%d scale=%.2f\\n",
+                            sw, sh, (int)(want * 1000.0f + 0.5f),
+                            bl.destination.x, bl.destination.y, bl.destination.w, bl.destination.h,
+                            512 * SCALE, 448 * SCALE, SCALE);
+                    lastW = (int)sw; lastH = (int)sh; lastAspect = (int)(want * 1000.0f + 0.5f);
+                    lastX = bl.destination.x; lastY = bl.destination.y;
+                    lastDestW = bl.destination.w; lastDestH = bl.destination.h;
+                }
+            }
         }
         bl.clear_color.a = 1.0f;
         bl.load_op = SDL_GPU_LOADOP_CLEAR;

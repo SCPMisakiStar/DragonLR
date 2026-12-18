@@ -648,10 +648,21 @@ int Port_IsWide(void) {
 extern int gPortMenuMode; /* headless.c */
 float Port_WideFactor(void) {
     int aspect = Port_AspectMilli();
-    /* The projection factor applies on either side of 4:3: values below 1333 narrow
-       the visible horizontal field for portrait; values above it reveal more width. */
-    return !gPortMenuMode && (aspect < 1320 || aspect > 1340) ?
-           (float)aspect * 3.0f / 4000.0f : 1.0f;
+    float factor = !gPortMenuMode && (aspect < 1320 || aspect > 1340) ?
+                   (float)aspect * 3.0f / 4000.0f : 1.0f;
+    /* Report projection input only when it changes; the renderer reports its own
+       destination rectangle so both sides can be compared from one Android log. */
+    {
+        static int lastAspect = -1, lastMenu = -1;
+        static float lastFactor = -1.0f;
+        if (lastAspect != aspect || lastMenu != gPortMenuMode || lastFactor != factor) {
+            fprintf(stderr, "bt3: camera aspect=%d menu=%d wide_factor=%.6f\\n", aspect, gPortMenuMode, factor);
+            lastAspect = aspect;
+            lastMenu = gPortMenuMode;
+            lastFactor = factor;
+        }
+    }
+    return factor;
 }
 /* "Menus in 4:3" (F1, UI; setting menus_43): the menus' pages are shown at the shape they were composed for, in the
    middle with black at the sides, instead of stretched to the picture's width. A fight is not changed.
