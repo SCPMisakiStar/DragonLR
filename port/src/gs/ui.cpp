@@ -1499,6 +1499,7 @@ static void video_tab(PortVideo &v) {
         if (choice_control("Aspect ratio", choices, (int)(sizeof(aspects) / sizeof(aspects[0])), &best)) {
             v.aspectMilli = aspects[best].milli;
             v.aspectAuto = 0;
+            fprintf(stderr, "bt3: aspect UI selected %s (%d), auto=0\\n", aspects[best].name, v.aspectMilli);
         }
     }
     ImGui::SetItemTooltip("Wider than 4:3 shows more of the fight to the sides. Menus are stretched.");

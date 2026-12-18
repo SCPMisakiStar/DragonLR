@@ -630,6 +630,11 @@ static int aspect_milli_locked(void) {
             }
         }
         if (at >= 0 && (int)gGsFrame >= at) {
+            static int logged = 0;
+            if (!logged) {
+                fprintf(stderr, "bt3: BT3_ASPECT_AT override active frame=%u forced=%d\\n", gGsFrame, to);
+                logged = 1;
+            }
             return to < 400 ? 400 : to > 4000 ? 4000 : to;
         }
     }
@@ -668,7 +673,14 @@ void Port_AspectDetect(int pixelW, int pixelH) {
         sAspectPixelW = pixelW;
         sAspectPixelH = pixelH;
         if (sAspectAuto && pixelW > pixelH) {
-            sAspectMilli = pixelW * 1000 / pixelH;
+            const int detected = pixelW * 1000 / pixelH;
+            static int loggedW = 0, loggedH = 0;
+            if (loggedW != pixelW || loggedH != pixelH) {
+                fprintf(stderr, "bt3: aspect auto detect %dx%d => %d\\n", pixelW, pixelH, detected);
+                loggedW = pixelW;
+                loggedH = pixelH;
+            }
+            sAspectMilli = detected;
             if (sAspectMilli < 400) sAspectMilli = 400;
             if (sAspectMilli > 4000) sAspectMilli = 4000;
         }

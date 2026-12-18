@@ -3643,6 +3643,10 @@ void GsGpu_GetSettings(PortVideo *v) {
 void GsGpu_SetSettings(const PortVideo *v) {
     PortVideo now;
     GsGpu_GetSettings(&now);
+    if (v->aspectMilli != now.aspectMilli || v->aspectAuto != now.aspectAuto) {
+        fprintf(stderr, "bt3: aspect apply request=%d auto=%d current=%d auto=%d frame=%u\\n",
+                v->aspectMilli, v->aspectAuto, now.aspectMilli, now.aspectAuto, gGsFrame);
+    }
     if (v->scaleAuto != now.scaleAuto) sScaleAuto = v->scaleAuto != 0;
     if (v->scale != now.scale) {
         gsPendingScale = v->scale < 1 ? 1 : v->scale > 32 ? 32 : v->scale; /* quarter steps through 4x, then original 5x..8x */
@@ -3655,6 +3659,10 @@ void GsGpu_SetSettings(const PortVideo *v) {
     if (!v->aspectAuto && (v->aspectMilli != now.aspectMilli || now.aspectAuto)) {
         Port_SetAspectMilli(v->aspectMilli);
         GsDraw_WindowShape();
+    }
+    if (v->aspectMilli != now.aspectMilli || v->aspectAuto != now.aspectAuto) {
+        fprintf(stderr, "bt3: aspect applied result=%d auto=%d page=%d\\n",
+                Port_AspectMilli(), Port_AspectAuto(), Port_PageAspectMilli());
     }
     if (v->fullscreen != now.fullscreen) {
         GsDraw_FullscreenSet(v->fullscreen);
