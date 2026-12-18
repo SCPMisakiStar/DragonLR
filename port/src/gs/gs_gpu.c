@@ -242,9 +242,9 @@ static void target_ensure(int i) {
         gsTargets[i].fbp == 0x1F6 || gsTargets[i].fbp == 0x1F8)) {
         static unsigned traceTargets;
         if (traceTargets++ < 128) {
-            fprintf(stderr, "bt3: PORTRAIT_TRACE vk_target_alloc frame=%u slot=%d fbp=%03X portrait=%d lowres=%d "
-                            "alloc=%ux%u logical=%gx%g color=%p aux=%p depth=%p spare=%d\\n",
-                    gGsFrame, i, gsTargets[i].fbp, gsTargets[i].portrait, gsTargets[i].lowres,
+            fprintf(stderr, "bt3: PORTRAIT_TRACE vk_target_alloc frame=%u slot=%d fbp=%03X portrait=%d "
+                            "alloc=%ux%u logical=%gx%g color=%p aux=%p depth=%p spare=%d\n",
+                    gGsFrame, i, gsTargets[i].fbp, gsTargets[i].portrait,
                     GS_W * SCALE, GS_H * SCALE, GS_PIC_W(i), GS_PIC_H(i),
                     (void *)sTgCol[i], (void *)sTgAux[i], (void *)sTgDep[i], sSpareCount);
         }
@@ -2861,7 +2861,7 @@ static void vk_frame_end(void) {
                 static unsigned tracePresent;
                 if (gsTargets[best].portrait && tracePresent++ < 120) {
                     fprintf(stderr, "bt3: PORTRAIT_TRACE vk_present frame=%u slot=%d fbp=%03X src=%ux%u alloc=%ux%u "
-                                    "swap=%ux%u dst=%u,%u,%u,%u aspect=%d\\n",
+                                    "swap=%ux%u dst=%u,%u,%u,%u aspect=%d\n",
                             gGsFrame, best, gsTargets[best].fbp,
                             (unsigned)bl.source.w, (unsigned)bl.source.h, GS_W * SCALE, GS_H * SCALE,
                             (unsigned)sw, (unsigned)sh, (unsigned)bl.destination.x, (unsigned)bl.destination.y,
