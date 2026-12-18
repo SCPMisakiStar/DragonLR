@@ -63,6 +63,7 @@ typedef struct GsTarget {
     unsigned last;  /* frame it was last asked for */
     int lowres;     /* drawn at the PS2's own resolution, one texel per GS pixel in the corner of its texture (the glow's
                        work buffers: gs_draw.c target_lowres) */
+    int portrait;   /* one of the two libgraph main framebuffers while the mod requests portrait; auxiliaries stay legacy */
 } GsTarget;
 
 /* One recorded primitive. Everything inside is GS state or a handle a back end made (`tex`, `pipeline`); a
@@ -176,6 +177,7 @@ extern GsBackend sGlBackend;     /* gs_gl.c */
 /* gs_draw.c: the shared target table's entry for a frame-buffer address (create: one is made if absent,
    with the back end's attachments through GsBackend.targetEnsure). */
 int GsDraw_TargetGet(uint32_t fbp, int create);
+int GsSony_IsMainFbp(uint32_t fbp); /* gs_sony.c: either half of the active libgraph double buffer */
 int GsDraw_DateRegion(uint32_t k, int *x, int *y, int *w, int *h); /* what the snapshot at draw k has to cover (0: nothing) */
 
 void GsGpu_TitlePoll(void); /* gs_draw.c */

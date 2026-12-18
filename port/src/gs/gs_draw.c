@@ -2091,8 +2091,11 @@ int GsDraw_TargetGet(uint32_t fbp, int create) {
         }
         sBackend->targetDrop(slot);
     }
-    sBackend->targetEnsure(slot);
+    /* Publish the target identity before allocation: back ends can now distinguish the two main
+       portrait destinations from the game's unchanged auxiliary GS pages. */
     gsTargets[slot].fbp = fbp;
+    gsTargets[slot].portrait = ModsOrientation_IsPortrait() && GsSony_IsMainFbp(fbp);
+    sBackend->targetEnsure(slot);
     gsTargets[slot].cleared = 0;
     gsTargets[slot].draws = 0;
     gsTargets[slot].stale = 0;

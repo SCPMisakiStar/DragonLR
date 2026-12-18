@@ -13,6 +13,15 @@
 extern void Port_GsGifChannel(uint32_t addr, uint32_t qwc, int chain);
 int gGsMainFbp = -1; /* frame-buffer address of the frame being drawn (from sceGsSwapDBuff); -1 before the first swap */
 
+/* Both alternating colour buffers are registered when libgraph creates the double buffer.
+   Keeping both addresses avoids classifying only the currently active half of the pair. */
+static uint32_t sMainFbp[2];
+static int sMainFbpValid;
+
+int GsSony_IsMainFbp(uint32_t fbp) {
+    return sMainFbpValid && ((fbp & 0x1FFu) == sMainFbp[0] || (fbp & 0x1FFu) == sMainFbp[1]);
+}
+
 typedef struct { uint64_t v, addr; } Reg;                      /* one A+D register write */
 typedef struct { Reg frame, zbuf, xyoffset, scissor, prmodecont, colclamp, dthe, test; } DrawEnv;
 typedef struct { Reg testa, prim, rgbaq, xyz2a, xyz2b, testb; } Clear;
@@ -57,6 +66,9 @@ int sceGsSetDefDBuff(void *p, int psm, int w, int h, int ztest, int zpsm, int cl
     uint32_t bytes = (psm & 2) ? 2 : 4, pages = ((uint32_t)w * (uint32_t)h * bytes + 8191) / 8192;
 
     memset(db, 0, sizeof(*db));
+    sMainFbp[0] = (pages * 2u) & 0x1FFu;
+    sMainFbp[1] = pages & 0x1FFu;
+    sMainFbpValid = 1;
     fill(db->giftag0, &db->draw0, &db->clear0, 0, pages * 2, psm, w, h, ztest, zpsm, clear);
     fill(db->giftag1, &db->draw1, &db->clear1, pages, pages * 2, psm, w, h, ztest, zpsm, clear);
     return 0;
