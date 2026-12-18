@@ -5,7 +5,7 @@
  * that a script cannot reach outside (no io, os, load, string.dump) and is stopped by an error, an endless loop or
  * taking too much memory, without stopping the others. Built with the address and undefined-behaviour sanitizers.
  *
- *   cc -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all port/tests/mods/test_mods.c port/src/gs/mods_lua.c -lm -lpthread -o mods_test && ./mods_test
+ *   cc -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all port/tests/mods/test_mods.c port/src/gs/mods_lua.c port/src/gs/mods_orientation.c -lm -lpthread -o mods_test && ./mods_test
  *
  * Ends with "mods OK"; a failed check prints it and exits with 1. */
 #include "../../src/gs/mods.c"
@@ -90,7 +90,7 @@ int main(void) {
     fputs("other.x=5\nhud.size=70\n", fp); /* (a line of a mod not installed is kept when the file is written) */
     /* (a mod starts switched off until the player switches it on: the test mods switched on) */
     fputs("bad_return=1\ncamera=1\ncamera_nan=1\nerr=1\nhud=1\nlook_a=1\nlook_b=1\nloop=1\nmemory=1\nnot_a_mod=1\n"
-          "sandbox=1\nshapes=1\nsyntax=1\ninput_test=1\n", fp);
+          "sandbox=1\nshapes=1\nsyntax=1\ninput_test=1\norientation=1\n", fp);
     fclose(fp);
 
     put("hud", "mod.lua",
@@ -119,6 +119,9 @@ int main(void) {
         "assert(load == nil and loadfile == nil and dofile == nil and string.dump == nil, 'loaders')\n"
         "assert(not pcall(require, '../escape'), 'require outside')\n"
         "return { on_frame = function(game) assert(game.battle and game.fighters[2].pos.x == 3) end }\n");
+    put("orientation", "mod.lua",
+        "bt3.orientation('portrait')\\n"
+        "return { on_frame = function() bt3.orientation('landscape') end }\\n");
     put("input_test", "mod.lua",
         "bt3.input.bind('forward', 'forward')\n"
         "bt3.input.bind('charge', 'dpad_down')\n"

@@ -59,7 +59,7 @@ jobs:
       - name: Lua script mods and battle input tests
         run: |
           cc -g -O1 -std=gnu99 -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=all \
-            -Iinclude -Iport/include port/tests/mods/test_mods.c port/src/gs/mods_lua.c \
+            -Iinclude -Iport/include port/tests/mods/test_mods.c port/src/gs/mods_lua.c port/src/gs/mods_orientation.c \
             -lm -lpthread -o /tmp/mods_test
           /tmp/mods_test
 
