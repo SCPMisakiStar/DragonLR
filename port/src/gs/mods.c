@@ -574,7 +574,8 @@ static int l_orientation(lua_State *L) {
 /* Backwards-compatible shorthand used by the Dragon Legends camera mod. */
 static int l_portrait(lua_State *L) {
     int i = (int)lua_tointeger(L, lua_upvalueindex(1));
-    ModsOrientation_Request(i, 1);
+    int portrait = lua_isnoneornil(L, 1) ? 1 : lua_toboolean(L, 1);
+    ModsOrientation_Request(i, portrait);
     return 0;
 }
 

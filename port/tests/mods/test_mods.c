@@ -120,8 +120,8 @@ int main(void) {
         "assert(not pcall(require, '../escape'), 'require outside')\n"
         "return { on_frame = function(game) assert(game.battle and game.fighters[2].pos.x == 3) end }\n");
     put("orientation", "mod.lua",
-        "bt3.orientation('portrait')\\n"
-        "return { on_frame = function() bt3.orientation('landscape') end }\\n");
+        "bt3.portrait(true)\n"
+        "return { on_frame = function() bt3.portrait(false) end }\n");
     put("input_test", "mod.lua",
         "bt3.input.bind('forward', 'forward')\n"
         "bt3.input.bind('charge', 'dpad_down')\n"
@@ -198,7 +198,7 @@ int main(void) {
     sFp.side[0].msg = 2;
 
     Mods_Tick();
-    CHECK(Mods_Count() == 13); /* (every folder with a mod.lua; not not_a_mod) */
+    CHECK(Mods_Count() == 14); /* (every folder with a mod.lua; not not_a_mod) */
     {
         unsigned mapped = BTLB_RUSH | BTLB_GUARD | BTLB_CHARGE | BTLB_BLAST | BTLB_LEFT | BTLB_RIGHT | BTLB_RS_UP | BTLB_RS_UP2;
         unsigned expected = BTLB_RUSH | BTLB_GUARD | BTLB_LEFT | BTLB_CHARGE | BTLB_BLAST | BTLB_ANY_FACE | BTLB_BLAST2 | BTLB_RS_UP | BTLB_RS_UP2;
@@ -321,7 +321,7 @@ int main(void) {
     /* loaded again: the choices come back from the file, the stopped scripts run again (and stop again) */
     Mods_ReloadAsk();
     Mods_Tick();
-    CHECK(Mods_Count() == 13 && mod("hud")->enabled == 0 && mod("hud")->set[0].value == 33.0);
+    CHECK(Mods_Count() == 14 && mod("hud")->enabled == 0 && mod("hud")->set[0].value == 33.0);
     CHECK(strstr(mod("loop")->error, "too long") != NULL);
 
     /* a long run of blanks: nothing grows */
