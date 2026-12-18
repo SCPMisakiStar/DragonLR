@@ -349,13 +349,13 @@ ImFont *Ui_FontForm(void) { return sPanelFont[1].font; }
 static ImFont *panel_font_load(int choice) {
     char path[1400];
     ImGuiIO &io = ImGui::GetIO();
-    for (int i = choice > 0 ? choice : 1; i < MenuText_FontCount(); i++) {
-        if (MenuText_FontFile(i, path, sizeof(path))) {
-            return io.Fonts->AddFontFromFileTTF(path, 48.0f);
-        }
-        if (choice > 0) {
-            break;
-        }
+    // "Default" (0) is the built-in pixel face the fight and side panels have always had on Android; the game's
+    // TrueType fonts (packaged with the app, fonts/ in its folder) are used only when one is chosen in F1 > UI.
+    if (choice <= 0 || choice >= MenuText_FontCount()) {
+        return NULL;
+    }
+    if (MenuText_FontFile(choice, path, sizeof(path))) {
+        return io.Fonts->AddFontFromFileTTF(path, 48.0f);
     }
     return NULL;
 }

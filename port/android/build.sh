@@ -60,4 +60,7 @@ cp "$SDL_OUT/lib/libSDL3.so" "$LIBS/"
 "$TC/bin/llvm-strip" --strip-debug -o "$LIBS/libbt3.so" port/build/libbt3.so
 cp port/build/libbt3.so.dat "$APP/src/main/assets/bt3.dat"
 cp port/build/libbt3.so.mem "$APP/src/main/assets/bt3.mem"
+# The engine's TrueType fonts (menu_text.c reads fonts/ in the app folder: the loader copies these there at start)
+rm -rf "$APP/src/main/assets/engine_fonts"
+cp -r port/third_party/fonts "$APP/src/main/assets/engine_fonts"
 ls -l "$LIBS" "$APP/src/main/assets"

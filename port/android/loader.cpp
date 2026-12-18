@@ -239,6 +239,66 @@ bool copy_asset(const char *name, const std::string &to) {
 
 
 
+// The size of an asset, or -1.
+int64_t asset_size(const char *name) {
+    SDL_IOStream *io = SDL_IOFromFile(name, "rb");
+    if (io == NULL) {
+        return -1;
+    }
+    const Sint64 size = SDL_GetIOSize(io);
+    SDL_CloseIO(io);
+    return size;
+}
+
+// The engine's TrueType fonts. menu_text.c (the main menu's headings, the fight panels, the online screens' letters)
+// reads fonts/fonts.tsv and the fonts it lists from the app folder; build.sh packages port/third_party/fonts as the
+// asset folder engine_fonts. Copied when missing or of another size, so that a replaced font is renewed.
+void install_fonts(const std::string &root) {
+    size_t listSize = 0;
+    void *list = SDL_LoadFile("engine_fonts/fonts.tsv", &listSize);
+    if (list == NULL) {
+        fprintf(stderr, "bt3: the app has no engine_fonts (the engine's own letters will be missing)\n");
+        return;
+    }
+    std::vector<std::string> files;
+    files.push_back("fonts.tsv");
+    const std::string text((const char *)list, listSize);
+    SDL_free(list);
+    size_t at = 0;
+    while (at < text.size()) {
+        size_t end = text.find('\n', at);
+        if (end == std::string::npos) end = text.size();
+        std::string line = text.substr(at, end - at);
+        at = end + 1;
+        if (line.empty() || line[0] == '#') continue;
+        const size_t tab = line.find('\t');
+        files.push_back(tab == std::string::npos ? line : line.substr(0, tab));
+    }
+    int copied = 0, failed = 0;
+    for (const std::string &file : files) {
+        const std::string from = "engine_fonts/" + file;
+        const std::string to = root + "fonts/" + file;
+        const int64_t want = asset_size(from.c_str());
+        if (want < 0) {
+            fprintf(stderr, "bt3: font %s is not in the app\n", file.c_str());
+            failed++;
+            continue;
+        }
+        struct stat st;
+        if (stat(to.c_str(), &st) == 0 && (int64_t)st.st_size == want) continue;
+        for (size_t slash = to.find('/', root.size()); slash != std::string::npos; slash = to.find('/', slash + 1)) {
+            mkdir(to.substr(0, slash).c_str(), 0755);
+        }
+        if (copy_asset(from.c_str(), to)) {
+            copied++;
+        } else {
+            fprintf(stderr, "bt3: font %s could not be copied\n", file.c_str());
+            failed++;
+        }
+    }
+    fprintf(stderr, "bt3: fonts: %zu listed, %d copied, %d failed\n", files.size(), copied, failed);
+}
+
 void append_json_string(std::string &out, const char *value) {
     static const char hex[] = "0123456789abcdef";
     out += '"';
@@ -425,6 +485,7 @@ int main(int, char **) {
     if (!copy_asset("bt3.dat", root + "bt3.dat") || !copy_asset("bt3.mem", root + "bt3.mem")) {
         return fail("Faltan archivos dentro de la app (bt3.dat / bt3.mem).");
     }
+    install_fonts(root);
     const std::string selectedIso = activity_extra("dragonlr.iso.path");
     const std::string installName = activity_extra("dragonlr.iso.install");
     const char *internal = SDL_GetAndroidInternalStoragePath();
