@@ -778,13 +778,23 @@ public class LauncherActivity extends Activity {
             try {
                 if (!destination.exists() && !destination.mkdirs()) throw new java.io.IOException("No se pudo crear la carpeta de destino.");
                 String rootId = DocumentsContract.getTreeDocumentId(treeUri);
-                Uri rootDocument = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootId);
-                File target = uniqueDestination(destination, queryDocumentName(rootDocument));
-                if (!target.mkdirs()) throw new java.io.IOException("No se pudo crear la carpeta del mod.");
-                copySafDirectory(treeUri, rootId, target, section, 0, imported);
-                if (imported[0] == 0) {
-                    deleteRecursively(target);
-                    throw new java.io.IOException("La carpeta no contiene archivos compatibles para esta sección.");
+                if (section == 5) {
+                    // El cargador de escenarios solo escanea archivos .unk directamente en stages/.
+                    // Por eso, al importar una carpeta de escenarios, se aplanan sus subdirectorios
+                    // y se copian los .unk a la carpeta raíz, igual que en la importación individual.
+                    copyStageFolder(treeUri, rootId, destination, 0, imported);
+                    if (imported[0] == 0) {
+                        throw new java.io.IOException("La carpeta no contiene archivos .unk.");
+                    }
+                } else {
+                    Uri rootDocument = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootId);
+                    File target = uniqueDestination(destination, queryDocumentName(rootDocument));
+                    if (!target.mkdirs()) throw new java.io.IOException("No se pudo crear la carpeta del mod.");
+                    copySafDirectory(treeUri, rootId, target, section, 0, imported);
+                    if (imported[0] == 0) {
+                        deleteRecursively(target);
+                        throw new java.io.IOException("La carpeta no contiene archivos compatibles para esta sección.");
+                    }
                 }
             } catch (Exception error) {
                 failure = error.getMessage() == null ? "Error al leer la carpeta." : error.getMessage();
@@ -797,6 +807,42 @@ public class LauncherActivity extends Activity {
                 if (menuScreen == 5) showModsPanel(section);
             });
         }, "DragonLR-Mod-Folder-Import").start();
+    }
+
+    private void copyStageFolder(Uri treeUri, String documentId, File destination,
+                                  int depth, int[] imported) throws Exception {
+        if (depth > 20 || imported[0] >= 5000) {
+            throw new java.io.IOException("La carpeta supera el límite de seguridad de importación.");
+        }
+        Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, documentId);
+        try (Cursor cursor = getContentResolver().query(childrenUri,
+                new String[] { DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                        DocumentsContract.Document.COLUMN_MIME_TYPE }, null, null, null)) {
+            if (cursor == null) throw new java.io.IOException("No se pudo leer el contenido de la carpeta.");
+            while (cursor.moveToNext()) {
+                String childId = cursor.getString(0);
+                String name = cursor.getString(1);
+                String mime = cursor.getString(2);
+                if (name == null || name.isEmpty() || name.equals(".") || name.equals("..")) continue;
+                if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
+                    copyStageFolder(treeUri, childId, destination, depth + 1, imported);
+                    continue;
+                }
+                if (!name.toLowerCase(java.util.Locale.ROOT).endsWith(".unk")) continue;
+                Uri fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childId);
+                File outputFile = uniqueDestination(destination, name);
+                try (InputStream input = getContentResolver().openInputStream(fileUri);
+                     FileOutputStream output = new FileOutputStream(outputFile)) {
+                    if (input == null) throw new java.io.IOException("No se pudo leer " + name);
+                    byte[] buffer = new byte[65536];
+                    int count;
+                    while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+                    output.getFD().sync();
+                }
+                imported[0]++;
+            }
+        }
     }
 
     private void copySafDirectory(Uri treeUri, String documentId, File destination,
