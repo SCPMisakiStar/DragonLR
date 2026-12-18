@@ -16,6 +16,7 @@
 static signed char sRequest[MODS_ORIENTATION_MAX];
 static int sInitialized;
 static int sApplied = -1;
+static volatile int sPortrait;
 
 static void initialize(void) {
     int i;
@@ -57,6 +58,7 @@ static void apply_effective(void) {
     int next = effective_orientation();
     if (next == sApplied) return;
     sApplied = next;
+    sPortrait = next != 0;
     android_apply(next);
 }
 
@@ -72,6 +74,10 @@ void ModsOrientation_Clear(int mod) {
     if (mod < 0 || mod >= MODS_ORIENTATION_MAX || sRequest[mod] < 0) return;
     sRequest[mod] = -1;
     apply_effective();
+}
+
+int ModsOrientation_IsPortrait(void) {
+    return sPortrait;
 }
 
 void ModsOrientation_Reset(void) {

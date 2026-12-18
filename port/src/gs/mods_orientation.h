@@ -9,6 +9,8 @@ extern "C" {
 void ModsOrientation_Request(int mod, int portrait);
 void ModsOrientation_Clear(int mod);
 void ModsOrientation_Reset(void);
+/* Read-only snapshot for the renderer; nonzero while a mod requests portrait. */
+int ModsOrientation_IsPortrait(void);
 
 #ifdef __cplusplus
 }

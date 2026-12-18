@@ -108,6 +108,7 @@ extern int Port_NetSpeedMilli(void);
 extern int Port_NetSession(void);
 extern int Port_NetActive(void);
 extern int Port_Setting(const char *name, int def); /* plat_settings.c */
+extern int ModsOrientation_IsPortrait(void); /* gs/mods_orientation.c: active Lua mod request */
 extern void Port_SettingSave(const char *name, int value);
 PORT_HOST static int sSpeedPercent = -1;
 int Port_GameSpeed(void) {
@@ -625,6 +626,10 @@ int Port_IsWide(void) {
    each other), so they are shown as they are, stretched to the picture's width (the user's choice). */
 extern int gPortMenuMode; /* headless.c */
 float Port_WideFactor(void) {
+    /* Portrait uses the same camera projection path as widescreen, but in the other direction:
+       9:20 is 0.3375 of the console's 4:3 aspect. A smaller Y projection scale shows more
+       vertical world space; the landscape path remains byte-for-byte unchanged. */
+    if (!gPortMenuMode && ModsOrientation_IsPortrait()) return 450.0f * 3.0f / 4000.0f;
     return Port_IsWide() && !gPortMenuMode ? (float)Port_AspectMilli() * 3.0f / 4000.0f : 1.0f;
 }
 /* "Menus in 4:3" (F1, UI; setting menus_43): the menus' pages are shown at the shape they were composed for, in the
@@ -663,5 +668,8 @@ float Port_MenuTextNarrow(void) {
     return Port_MenusWide() && Port_IsWide() ? 1333.333f / (float)Port_AspectMilli() : 1.0f;
 }
 int Port_PageAspectMilli(void) {
+    /* The renderer's final blit uses this ratio for both Vulkan and OpenGL. Portrait is
+       enabled only while the Lua mod requests it; menus keep their original layout. */
+    if (!gPortMenuMode && ModsOrientation_IsPortrait()) return 450; /* 9:20 */
     return gPortMenuMode && Port_Menus43() ? 1333 : Port_AspectMilli();
 }
