@@ -66,7 +66,7 @@ int sceGsSetDefDBuff(void *p, int psm, int w, int h, int ztest, int zpsm, int cl
     uint32_t bytes = (psm & 2) ? 2 : 4, pages = ((uint32_t)w * (uint32_t)h * bytes + 8191) / 8192;
 
     memset(db, 0, sizeof(*db));
-    sMainFbp[0] = (pages * 2u) & 0x1FFu;
+    sMainFbp[0] = 0; /* fill(db->giftag0, ...): the first colour buffer starts at GS page zero. */
     sMainFbp[1] = pages & 0x1FFu;
     sMainFbpValid = 1;
     fill(db->giftag0, &db->draw0, &db->clear0, 0, pages * 2, psm, w, h, ztest, zpsm, clear);
