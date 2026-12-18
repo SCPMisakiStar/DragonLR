@@ -38,7 +38,9 @@ void main() {
     vShadowPass = 0;
     vec4 s = u.screen * inPos;
     float tx = u.target.x > 0.0 ? 512.0 * u.target.x : 512.0; // (a work buffer at the PS2's resolution: its corner)
-    gl_Position = vec4((s.x - u.misc.x * s.w) / tx - s.w, s.w - (s.y - u.misc.y * s.w) / tx, s.z / abs(u.misc.z), s.w);
+    // portrait part of a main frame buffer (gs_draw.h GS_PORTRAIT_*): u.target.yz = the x, y scale of the picture in the target; 0 = off
+    float px = u.target.y > 0.0 ? u.target.y : 1.0, py = u.target.z > 0.0 ? u.target.z : 1.0;
+    gl_Position = vec4((s.x - u.misc.x * s.w) * px / tx - s.w, s.w - (s.y - u.misc.y * s.w) * py / tx, s.z / abs(u.misc.z), s.w);
     // The vertex program hands the GS a whole-number depth (it converts s.z / s.w to an integer), and the GS
     // compares whole numbers at every pixel (gs.frag). Here: that whole number plus a half, so that what is
     // interpolated between vertices never sits on the edge between two whole numbers.

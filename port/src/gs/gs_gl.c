@@ -348,6 +348,7 @@ static GLuint make_program(const unsigned char *vsrc, const unsigned char *fsrc,
 /* The present: one textured full-screen triangle sampling the shown buffer's colour, drawn with the viewport
    set to the letterboxed rectangle. (A textured quad, as the OpenGL framebuffer guide does it, instead of a
    scaled/flipped blit.) */
+static GLint sPresentUvScale = -1; /* the present program's uvScale: the picture's part of the target (portrait changes it) */
 static GLuint make_present_program(void) {
 #ifdef BT3_ANDROID
     static const char *vs = "#version 320 es\nprecision highp float;\nout vec2 vUv;\nvoid main() {\n"
@@ -379,7 +380,8 @@ static GLuint make_present_program(void) {
     glDeleteShader(f);
     glUseProgram(p);
     glUniform1i(glGetUniformLocation(p, "tex"), 0);
-    glUniform2f(glGetUniformLocation(p, "uvScale"), 512.0f / (float)GS_W, 448.0f / (float)GS_H);
+    sPresentUvScale = glGetUniformLocation(p, "uvScale");
+    glUniform2f(sPresentUvScale, 512.0f / (float)GS_W, 448.0f / (float)GS_H);
     return p;
 }
 
@@ -1194,7 +1196,7 @@ static void frame_end(void) {
             set_native(d->native);
             set_textures(sAuxCopy, 6, 0, 6, 0, 6);
             extern int Port_PageAspectMilli(void); /* plat_stub.c: the shape of the page shown now */
-            params[0] = 1333.333f / (float)Port_PageAspectMilli() / (float)GS_W; /* one PS2 pixel across, as wide as at 4:3 (outline.frag) */
+            params[0] = (gsTargets[d->target].portrait ? 1.0f : 1333.333f / (float)Port_PageAspectMilli()) / (float)GS_W; /* one PS2 pixel across, as wide as at 4:3 (outline.frag); a portrait target has square pixels */
             params[1] = 1.0f / (float)GS_H;
             params[2] = 100.0f / 255.0f;
             params[3] = getenv("BT3_FX_DEBUG") != NULL ? 1.0f : 0.0f;
@@ -1306,6 +1308,7 @@ static void frame_end(void) {
             sCurBlendKey = -1;
             sCurMaskKey = -1;
             glUseProgram(sPresentProg);
+            glUniform2f(sPresentUvScale, GS_PIC_W(best) / (float)GS_W, GS_PIC_H(best) / (float)GS_H); /* (512 x 448; portrait: GS_PORTRAIT_*) */
             glBindVertexArray(sVaoGs); /* core profile needs a bound VAO to draw (the present uses no attributes) */
             glActiveTexture(GL_TEXTURE0);
             glBindTexture(GL_TEXTURE_2D, sTgCol[best]);
@@ -1405,7 +1408,8 @@ static void frame_end(void) {
 
 /* Target i's picture, reduced to the GS's 512 x 448 (as the Vulkan back end's). */
 static int gl_target_read(int i, uint8_t *rgba) {
-    GLsizei w = 512 * SCALE, h = 448 * SCALE; /* (the picture's part of the target, as the screenshot's) */
+    GLsizei w = (GLsizei)(GS_PIC_W(i) * SCALE), h = (GLsizei)(GS_PIC_H(i) * SCALE); /* (the picture's part of the target, as the screenshot's) */
+    const float fx = gsTargets[i].portrait ? GS_PORTRAIT_SX : 1.0f, fy = gsTargets[i].portrait ? GS_PORTRAIT_SY : 1.0f;
     uint8_t *px;
     int x, y;
 
@@ -1419,7 +1423,7 @@ static int gl_target_read(int i, uint8_t *rgba) {
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
     for (y = 0; y < 448; y++) { /* (rows come back in texture order: the first is the scene's top) */
         for (x = 0; x < 512; x++) {
-            memcpy(rgba + (y * 512 + x) * 4, px + ((size_t)((y + 0.5f) * SCALE) * w + (size_t)((x + 0.5f) * SCALE)) * 4, 4);
+            memcpy(rgba + (y * 512 + x) * 4, px + ((size_t)((y + 0.5f) * fy * SCALE) * w + (size_t)((x + 0.5f) * fx * SCALE)) * 4, 4);
         }
     }
     free(px);

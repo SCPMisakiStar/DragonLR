@@ -2040,13 +2040,17 @@ static int pipeline_get(int ctx, int topo, int vu, int shadow) {
    texture coordinates scaled down), the filter is the GS's own, and those passes have SCALE x SCALE fewer pixels
    than at the internal resolution. The picture they come from and go back to stays at it. BT3_GLOW_NATIVE=0: at
    the internal resolution, as before (the glow's sampling in gswb.frag then). */
+/* Portrait is only for the fight: the menus keep their landscape page (plat_stub.c Port_PageAspectMilli). */
+static int portrait_active(void) {
+    return ModsOrientation_IsPortrait() && !gPortMenuMode;
+}
 static int target_lowres(uint32_t fbp) {
     static int on = -1;
     if (on < 0) { on = getenv("BT3_GLOW_NATIVE") != NULL ? atoi(getenv("BT3_GLOW_NATIVE")) : 1; }
     /* The native-resolution glow pages are small GS work buffers. In portrait their fixed
        4:3-sized footprint can appear as a rectangle over the expanded view. Keep the effect
        chain at the internal resolution in portrait; landscape retains the existing fast path. */
-    return on && SCALE > 1 && !ModsOrientation_IsPortrait() &&
+    return on && SCALE > 1 && !portrait_active() &&
            (fbp == 0x150 || fbp == 0x170 || fbp == 0x1F6 || fbp == 0x1F8);
 }
 /* Only while the glow chain runs: GfxPost_DrawGlow marks its start and end in the display list (markers 0x20 and
@@ -2062,6 +2066,21 @@ static int lowres_now(int t) {
     return sInGlowChain && t >= 0 && target_lowres(gsTargets[t].fbp);
 }
 
+/* A scissor (x, y, w, h at SCALE, as the game set it in 512 x 448) into the portrait part of a portrait target. */
+static void portrait_scissor(int t, int *s) {
+    int x0, y0, x1, y1;
+    if (t < 0 || !gsTargets[t].portrait) { return; }
+    /* (whole numbers: 448 / 512 and 996 / 448 as floats would put the edge of the whole picture a pixel off) */
+    x0 = s[0] * 448 / 512;
+    y0 = s[1] * 996 / 448;
+    x1 = ((s[0] + s[2]) * 448 + 511) / 512;
+    y1 = ((s[1] + s[3]) * 996 + 447) / 448;
+    s[0] = x0;
+    s[1] = y0;
+    s[2] = x1 - x0;
+    s[3] = y1 - y0;
+}
+
 /* The shared target table's entry for a frame-buffer address. The attachments are the back end's: a new
    slot asks it to make them (GsBackend.targetEnsure), an evicted one to release them (targetDrop). */
 int GsDraw_TargetGet(uint32_t fbp, int create) {
@@ -2070,6 +2089,7 @@ int GsDraw_TargetGet(uint32_t fbp, int create) {
     for (i = 0; i < gsTargetCount; i++) {
         if (gsTargets[i].fbp == fbp) {
             gsTargets[i].last = gGsFrame;
+            gsTargets[i].portrait = portrait_active() && GsSony_IsMainFbp(fbp);
             return i;
         }
     }
@@ -2094,7 +2114,7 @@ int GsDraw_TargetGet(uint32_t fbp, int create) {
     /* Publish the target identity before allocation: back ends can now distinguish the two main
        portrait destinations from the game's unchanged auxiliary GS pages. */
     gsTargets[slot].fbp = fbp;
-    gsTargets[slot].portrait = ModsOrientation_IsPortrait() && GsSony_IsMainFbp(fbp);
+    gsTargets[slot].portrait = portrait_active() && GsSony_IsMainFbp(fbp);
     sBackend->targetEnsure(slot);
     gsTargets[slot].cleared = 0;
     gsTargets[slot].draws = 0;
@@ -2146,6 +2166,8 @@ static void depth_clut(int ctx) {
     d.scissor[1] = (int)floorf((float)((sc >> 32) & 0x7FF) * SCALE);
     d.scissor[2] = (int)ceilf((float)(((sc >> 16) & 0x7FF) + 1) * SCALE) - d.scissor[0];
     d.scissor[3] = (int)ceilf((float)(((sc >> 48) & 0x7FF) + 1) * SCALE) - d.scissor[1];
+    portrait_scissor(d.target, d.scissor);
+    portrait_scissor(d.target, d.scissor);
     if (last != NULL && last->native == 3 && last->tex == d.tex && last->target == d.target && last->pipeline == d.pipeline && last->src == d.src) {
         return; /* the next strip of the same pass */
     }
@@ -2312,6 +2334,14 @@ static int draw_state(int ctx, int topo, int sprite, int vu, GsDraw *d, float *u
             }
             *us = tw / (float)GS_W;
             *vs = th / (float)GS_H;
+            if (gsTargets[src].portrait) { /* (the picture is in the portrait part of the target: GS_PORTRAIT_*) */
+                d->rect[0] *= GS_PORTRAIT_SX;
+                d->rect[2] *= GS_PORTRAIT_SX;
+                d->rect[1] *= GS_PORTRAIT_SY;
+                d->rect[3] *= GS_PORTRAIT_SY;
+                *us *= GS_PORTRAIT_SX;
+                *vs *= GS_PORTRAIT_SY;
+            }
             if (lowres_now(src)) { /* (its picture is in the corner: one texel per GS pixel) */
                 int k;
                 for (k = 0; k < 4; k++) {
@@ -2357,6 +2387,7 @@ static int draw_state(int ctx, int topo, int sprite, int vu, GsDraw *d, float *u
         d->scissor[1] = (int)floorf((float)((sc >> 32) & 0x7FF) * ts);
         d->scissor[2] = (int)ceilf((float)(((sc >> 16) & 0x7FF) + 1) * ts) - d->scissor[0];
         d->scissor[3] = (int)ceilf((float)(((sc >> 48) & 0x7FF) + 1) * ts) - d->scissor[1];
+        portrait_scissor(d->target, d->scissor);
     }
     return 1;
 }
@@ -2936,6 +2967,13 @@ void GsGpu_Draw(int type, int ctx, const GsVertex *v) {
         }
     }
     d.count = gsVertCount - d.first;
+    if (gsTargets[d.target].portrait) { /* into the portrait part of a main frame buffer (GS_PORTRAIT_*) */
+        uint32_t k;
+        for (k = d.first; k < gsVertCount; k++) {
+            gsVerts[k].x = gsVerts[k].x * 448.0f / 512.0f;
+            gsVerts[k].y = gsVerts[k].y * 996.0f / 448.0f; /* (multiplied first: 448 comes out as exactly 996) */
+        }
+    }
     if (lowres_now(d.target)) { /* into a work buffer at the PS2's resolution: its corner (target_lowres) */
         uint32_t k;
         for (k = d.first; k < gsVertCount; k++) {
@@ -3017,6 +3055,9 @@ void GsGpu_DrawVu6(int ctx, const float *vertices, uint32_t count, const float *
     gsTargets[d.target].draws++;
     gsTargets[d.target].gen = gGsPageGen[gsTargets[d.target].fbp & 511];
     u.target[0] = lowres_now(d.target) ? (float)SCALE : 1.0f; /* (a work buffer at the PS2's resolution: target_lowres) */
+    u.target[1] = gsTargets[d.target].portrait ? GS_PORTRAIT_SX : 0.0f; /* (portrait part of a main buffer: vu*.vert) */
+    u.target[2] = gsTargets[d.target].portrait ? GS_PORTRAIT_SY : 0.0f;
+    u.target[3] = 0.0f;
     last = gsDrawCount ? &gsDraws[gsDrawCount - 1] : NULL;
     if (last != NULL && same_state(last, &d) && memcmp(&gsVuUni[last->uniform], &u, sizeof(u)) == 0) {
         last->count += d.count;
@@ -3062,6 +3103,9 @@ void GsGpu_DrawVu4(int ctx, const float *vertices, uint32_t count, const float *
     gsTargets[d.target].draws++;
     gsTargets[d.target].gen = gGsPageGen[gsTargets[d.target].fbp & 511];
     u.target[0] = lowres_now(d.target) ? (float)SCALE : 1.0f; /* (a work buffer at the PS2's resolution: target_lowres) */
+    u.target[1] = gsTargets[d.target].portrait ? GS_PORTRAIT_SX : 0.0f; /* (portrait part of a main buffer: vu*.vert) */
+    u.target[2] = gsTargets[d.target].portrait ? GS_PORTRAIT_SY : 0.0f;
+    u.target[3] = 0.0f;
     gDrawVu4Strips++;
     gDrawVu4IndicesAvoided += (uint64_t)(count - 2u) * 3u;
     last = gsDrawCount ? &gsDraws[gsDrawCount - 1] : NULL;
@@ -3194,6 +3238,9 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     gsTargets[d.target].gen = gGsPageGen[gsTargets[d.target].fbp & 511];
     u.target[1] = u.target[2] = u.target[3] = 0.0f; /* (was uninitialised: the merge compare below read it) */
     u.target[0] = lowres_now(d.target) ? (float)SCALE : 1.0f; /* (a work buffer at the PS2's resolution: target_lowres) */
+    u.target[1] = gsTargets[d.target].portrait ? GS_PORTRAIT_SX : 0.0f; /* (portrait part of a main buffer: vu*.vert) */
+    u.target[2] = gsTargets[d.target].portrait ? GS_PORTRAIT_SY : 0.0f;
+    u.target[3] = 0.0f;
     last = gsDrawCount ? &gsDraws[gsDrawCount - 1] : NULL;
     if (last != NULL && last->vu == 1 && same_state(last, &d)) {
         if (memcmp(&gsVuUni[last->uniform], &u, sizeof(u)) == 0) {
@@ -3452,6 +3499,7 @@ void GsGpu_Native(int effect) {
     d.scissor[1] = (int)floorf((float)((sc >> 32) & 0x7FF) * SCALE);
     d.scissor[2] = (int)ceilf((float)(((sc >> 16) & 0x7FF) + 1) * SCALE) - d.scissor[0];
     d.scissor[3] = (int)ceilf((float)(((sc >> 48) & 0x7FF) + 1) * SCALE) - d.scissor[1];
+    portrait_scissor(d.target, d.scissor);
     gsDraws[gsDrawCount++] = d;
 }
 

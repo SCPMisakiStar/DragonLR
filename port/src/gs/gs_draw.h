@@ -124,6 +124,20 @@ extern uint32_t gsVuIdxCount;
 extern Vu0Uniform *gsVuUni;
 extern uint32_t gsVuUniCount;
 extern GsTarget gsTargets[MAX_TARGETS];
+
+/* Portrait picture (a script mod's bt3.orientation("portrait"), outside the menus). The game keeps drawing the picture in
+   its own 512 x 448 GS space, with the 3D projection already squeezed for 9:20 (plat_stub.c Port_WideFactor). On a
+   target flagged `portrait` (the two main frame buffers) every GS position is remapped, linearly and in one place, into
+   a GS_PORTRAIT_W x GS_PORTRAIT_H part of the 1024 x 1024 target: x by GS_PORTRAIT_SX, y by GS_PORTRAIT_SY. The picture
+   is the same, but it is rasterised with square pixels at 9:20 instead of 512 x 448 stretched. Landscape targets are
+   never flagged, and none of this is touched for them. */
+#define GS_PORTRAIT_W 448.0f
+#define GS_PORTRAIT_H 996.0f
+#define GS_PORTRAIT_SX (GS_PORTRAIT_W / 512.0f)
+#define GS_PORTRAIT_SY (GS_PORTRAIT_H / 448.0f)
+/* The size of the picture's part of target t, in GS pixels (512 x 448 unless the target is a portrait one). */
+#define GS_PIC_W(t) ((t) >= 0 && gsTargets[(t)].portrait ? GS_PORTRAIT_W : 512.0f)
+#define GS_PIC_H(t) ((t) >= 0 && gsTargets[(t)].portrait ? GS_PORTRAIT_H : 448.0f)
 extern int gsTargetCount;
 extern int gsTexCount;          /* textures in the shared decode cache */
 extern GsTex gsWhite;           /* the back end's 1x1 white texture */

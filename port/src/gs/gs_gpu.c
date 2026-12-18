@@ -1263,7 +1263,7 @@ static int clear_draw(const GsDraw *d, float *depth) {
     }
     /* the two triangles of the rectangle (0,0)..(x1,y1), and that rectangle is the scissor and the whole screen at
        least (a view of the split screen clears its half: a clear of the texture would take the other half too) */
-    if (x0 != 0.0f || y0 != 0.0f || x1 < 512.0f || y1 < 448.0f ||
+    if (x0 != 0.0f || y0 != 0.0f || x1 < GS_PIC_W(d->target) || y1 < GS_PIC_H(d->target) ||
         x1 * (float)SCALE != (float)d->scissor[2] || y1 * (float)SCALE != (float)d->scissor[3] ||
         !(v[0].x != v[1].x || v[0].y != v[1].y) || (v[0].x == v[1].x && v[1].x == v[2].x) || (v[3].x == v[4].x && v[4].x == v[5].x)) {
         return 0;
@@ -2452,7 +2452,7 @@ static void vk_frame_end(void) {
                         SDL_GPUTextureSamplerBinding bs;
                         SDL_FColor k;
                         /* a level where the picture (512 x 448 GS pixels of the 1024 x 1024 buffer) is ~8 texels across */
-                        float lod[4] = {6.0f, 512.0f / (float)GS_W, 448.0f / (float)GS_H, 0.0f};
+                        float lod[4] = {6.0f, GS_PIC_W(d->target) / (float)GS_W, GS_PIC_H(d->target) / (float)GS_H, 0.0f}; /* (portrait: GS_PORTRAIT_*) */
                         for (float sc3 = SCALE; sc3 > 1.0f; sc3 *= 0.5f) { lod[0] += 1.0f; }
                         SDL_zero(bt);
                         bt.texture = sBalance;
@@ -2532,7 +2532,7 @@ static void vk_frame_end(void) {
             fs.sampler = sSamplers[6]; /* nearest, clamped */
             BT3_API_CALL(1, SDL_BindGPUFragmentSamplers(pass, 0, &fs, 1));
             extern int Port_PageAspectMilli(void); /* plat_stub.c: the shape of the page shown now */
-            params[0] = 1333.333f / (float)Port_PageAspectMilli() / (float)GS_W; /* one PS2 pixel across, as wide as at 4:3 (outline.frag) */
+            params[0] = (gsTargets[d->target].portrait ? 1.0f : 1333.333f / (float)Port_PageAspectMilli()) / (float)GS_W; /* one PS2 pixel across, as wide as at 4:3 (outline.frag); a portrait target has square pixels */
             params[1] = 1.0f / (float)GS_H;
             params[2] = 100.0f / 255.0f; /* the dark rectangle's 0x64 */
             params[3] = getenv("BT3_FX_DEBUG") != NULL ? 1.0f : 0.0f;
@@ -2828,8 +2828,8 @@ static void vk_frame_end(void) {
         SDL_GPUBlitInfo bl;
         SDL_zero(bl);
         bl.source.texture = sTgCol[best];
-        bl.source.w = 512 * SCALE;
-        bl.source.h = 448 * SCALE;
+        bl.source.w = (Uint32)(GS_PIC_W(best) * SCALE); /* (512 x 448; a portrait target: GS_PORTRAIT_*) */
+        bl.source.h = (Uint32)(GS_PIC_H(best) * SCALE);
         bl.destination.texture = swap;
         {
             /* The picture keeps its shape whatever the window's: 4:3, or 16:9 in widescreen, centred, the rest
@@ -3253,7 +3253,8 @@ static int vk_target_read(int i, uint8_t *rgba) {
     SDL_GPUCommandBuffer *cmd;
     SDL_GPUCopyPass *cp;
     SDL_GPUFence *fence;
-    Uint32 w = 512 * SCALE, h = 448 * SCALE, x, y; /* (the picture's part of the target, as the screenshot's) */
+    Uint32 w = (Uint32)(GS_PIC_W(i) * SCALE), h = (Uint32)(GS_PIC_H(i) * SCALE), x, y; /* (the picture's part of the target, as the screenshot's) */
+    const float fx = gsTargets[i].portrait ? GS_PORTRAIT_SX : 1.0f, fy = gsTargets[i].portrait ? GS_PORTRAIT_SY : 1.0f;
     const uint8_t *px;
 
     if (sDev == NULL || sTgCol[i] == NULL) {
@@ -3285,7 +3286,7 @@ static int vk_target_read(int i, uint8_t *rgba) {
     if (px != NULL) {
         for (y = 0; y < 448; y++) {
             for (x = 0; x < 512; x++) {
-                memcpy(rgba + (y * 512 + x) * 4, px + ((size_t)((y + 0.5f) * SCALE) * w + (size_t)((x + 0.5f) * SCALE)) * 4, 4);
+                memcpy(rgba + (y * 512 + x) * 4, px + ((size_t)((y + 0.5f) * fy * SCALE) * w + (size_t)((x + 0.5f) * fx * SCALE)) * 4, 4);
             }
         }
         SDL_UnmapGPUTransferBuffer(sDev, tb);
