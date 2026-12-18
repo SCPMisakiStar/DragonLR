@@ -148,10 +148,7 @@ extern void ColCapsule_Set(EftDetCapsule *cap, void *from, void *to, f32 radius)
 extern void ColSweep_FromCapsule(EftDetStageCtx *sweep, EftDetCapsule *cap);
 extern void ColSphere_Set(EftDetSphere *sphere, void *center, f32 radius);
 
-/* Stage (stg_a.c, eft_det_b.c). */
-extern s32 BtlStage_IsReady(void);
-extern s32 BtlStage_FindZoneNear(s32 zone, void *pos);
-extern void *BtlStage_GetZone(s32 zone);
+/* Stage functions are declared in battle/stg_a.h. */
 extern s32 BtlStage_DestroyObj(s32 objId, s32 idx, EftDetVec *hitPos);
 extern s32 BtlStage_DamageObj(s32 idx, s32 damage);
 extern void StgCol_SetModeAll(void);
