@@ -5,6 +5,7 @@
  */
 #include <stdint.h>
 #include "port_host.h"
+#include <SDL3/SDL.h>
 #include <stdio.h>
 #include <string.h>
 #ifdef _WIN32
@@ -580,9 +581,15 @@ int sceVibSetActParam(int socket, int profileSize, unsigned char *profile, int d
 PORT_HOST static int sAspectMilli = -1;
 PORT_HOST static int sAspectAuto = -1;
 PORT_HOST static int sAspectPixelW, sAspectPixelH;
+/* The settings UI and the presentation thread both touch this state. Keep the
+   aspect and its auto-detection cache coherent: a late display-detect must not
+   overwrite a manual choice made by the UI. */
+static SDL_SpinLock sAspectLock;
 extern int Port_Setting(const char *name, int def); /* plat_settings.c */
 extern void Port_SettingSave(const char *name, int value);
-int Port_AspectMilli(void) {
+
+/* Called only with sAspectLock held. */
+static int aspect_milli_locked(void) {
     if (sAspectMilli < 0) {
         int a = 0, b = 0, w = 0, h = 0;
         int saved = Port_Setting("aspect_milli", 0);
@@ -606,14 +613,13 @@ int Port_AspectMilli(void) {
             sAspectMilli = w * 1000 / h;
             sAspectAuto = 0;
         }
-        if (sAspectMilli < 400) { sAspectMilli = 400; }
-        if (sAspectMilli > 4000) { sAspectMilli = 4000; }
+        if (sAspectMilli < 400) sAspectMilli = 400;
+        if (sAspectMilli > 4000) sAspectMilli = 4000;
     }
     {
-        /* BT3_ASPECT_AT=<frame>:<w>:<h> (testing): from that frame on the shape is w:h, as if it had been changed in
-           the settings window at that moment (a run without a window can then show a change made during a fight). */
+        /* BT3_ASPECT_AT=<frame>:<w>:<h> (testing): from that frame on the shape is w:h. */
         static int at = -2, to;
-        extern unsigned gGsFrame; /* gs_core.c */
+        extern unsigned gGsFrame;
         if (at == -2) {
             int f = 0, w = 0, h = 0;
             const char *e = getenv("BT3_ASPECT_AT");
@@ -629,22 +635,35 @@ int Port_AspectMilli(void) {
     }
     return sAspectMilli;
 }
-/* The settings overlay changes the shape while the game runs: the game asks every frame. */
+int Port_AspectMilli(void) {
+    int value;
+    SDL_LockSpinlock(&sAspectLock);
+    value = aspect_milli_locked();
+    SDL_UnlockSpinlock(&sAspectLock);
+    return value;
+}
 int Port_AspectAuto(void) {
-    (void)Port_AspectMilli();
-    return sAspectAuto != 0;
+    int automatic;
+    SDL_LockSpinlock(&sAspectLock);
+    (void)aspect_milli_locked();
+    automatic = sAspectAuto != 0;
+    SDL_UnlockSpinlock(&sAspectLock);
+    return automatic;
 }
 void Port_SetAspectAuto(int on) {
-    (void)Port_AspectMilli();
+    SDL_LockSpinlock(&sAspectLock);
+    (void)aspect_milli_locked();
     sAspectAuto = on != 0;
     if (sAspectAuto && sAspectPixelW > sAspectPixelH && sAspectPixelH > 0) {
         sAspectMilli = sAspectPixelW * 1000 / sAspectPixelH;
         if (sAspectMilli < 400) sAspectMilli = 400;
         if (sAspectMilli > 4000) sAspectMilli = 4000;
     }
+    SDL_UnlockSpinlock(&sAspectLock);
 }
 void Port_AspectDetect(int pixelW, int pixelH) {
-    (void)Port_AspectMilli();
+    SDL_LockSpinlock(&sAspectLock);
+    (void)aspect_milli_locked();
     if (pixelW > 0 && pixelH > 0) {
         sAspectPixelW = pixelW;
         sAspectPixelH = pixelH;
@@ -654,11 +673,14 @@ void Port_AspectDetect(int pixelW, int pixelH) {
             if (sAspectMilli > 4000) sAspectMilli = 4000;
         }
     }
+    SDL_UnlockSpinlock(&sAspectLock);
 }
 void Port_SetAspectMilli(int milli) {
-    (void)Port_AspectMilli();
+    SDL_LockSpinlock(&sAspectLock);
+    (void)aspect_milli_locked();
     sAspectAuto = 0;
     sAspectMilli = milli < 400 ? 400 : milli > 4000 ? 4000 : milli;
+    SDL_UnlockSpinlock(&sAspectLock);
 }
 int Port_IsWide(void) {
     return Port_AspectMilli() > 1340;
