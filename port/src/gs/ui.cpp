@@ -2250,21 +2250,21 @@ extern "C" void Port_AudioRefresh(void);
 // off, read when a fight starts (src/battle/btl_char_mgr.c). Off, the game's own code runs, unchanged. Never online
 // (both players would have to agree on them) and never in a replay (it was recorded with the game's own rules).
 static void tech_tab(void) {
-    group_head("TRANSFORMATION FX TEST");
+    group_head("PRUEBA DE EFECTOS DE TRANSFORMACIÓN");
     bool fxTest = Port_TransformFxTestEnabled() != 0;
     int fxKind = Port_TransformFxTestKind();
-    if (ImGui::Checkbox("Enable SSJ4 effect override", &fxTest)) {
+    if (ImGui::Checkbox("Forzar efecto en SSJ4", &fxTest)) {
         sTransformFxTestEnabled.store(fxTest ? 1 : 0, std::memory_order_relaxed);
     }
-    ImGui::SetItemTooltip("When enabled, the selected effect is used by the linked Goku SSJ4 and Vegeta SSJ4 transformations only.");
-    if (ImGui::SliderInt("Transformation effect", &fxKind, 1, 11, "%d", ImGuiSliderFlags_AlwaysClamp)) {
+    ImGui::SetItemTooltip("Al activarlo, el efecto seleccionado se aplica únicamente a las transformaciones vinculadas de Goku SSJ4 y Vegeta SSJ4.");
+    if (ImGui::SliderInt("Efecto de transformación", &fxKind, 1, 11, "%d", ImGuiSliderFlags_AlwaysClamp)) {
         sTransformFxTestKind.store(fxKind, std::memory_order_relaxed);
     }
     static const int kCommonPacks[11] = {
         0x1AA, 0x192, 0x1C0, 0x1C1, 0x1AA, 0x1AA, 0x1AA, 0x1CB, 0x1E6, 0x1FC, 0x217
     };
-    ImGui::TextDisabled("Common pack: 0x%03X", kCommonPacks[fxKind - 1]);
-    ImGui::TextWrapped("Choose an effect here, close the menu, then perform a normal linked SSJ4 transformation in battle. The choice is runtime-only and is not saved.");
+    ImGui::TextDisabled("Paquete common: 0x%03X", kCommonPacks[fxKind - 1]);
+    ImGui::TextWrapped("Selecciona un efecto, cierra el menú y realiza una transformación SSJ4 normal durante el combate. La selección solo dura esta ejecución y no se guarda.");
     ImGui::Separator();
 
     bool gpuProbe = Port_Setting("gpu_time_probe", 0) != 0;
