@@ -1411,8 +1411,21 @@ s32 StgGround_Cb(EftDetNode *node, StgGroundCtx *ctx) {
     EftDetTri tri;
     EftDetPoly *poly = ColMesh_GetPoly(gStgColMesh, node->poly);
 
-    if (poly->flags & 0x8000000) {
-        return 0;
+    /*
+     * The centre landing fans in the original stages use flags 0x0E000001:
+     * NO_SOLID is set, so physical collision must continue to ignore them,
+     * but their upward-facing Y=0 plane is valid ground for placement/landing.
+     * Keep this exception local to the ground probe; StgCol_PushCb and the
+     * other physical-collision callbacks retain their original NO_SOLID test.
+     */
+    if (poly->flags & 0x08000000) {
+        if (poly->flags != 0x0E000001 ||
+            poly->nrm.x < -0.001f || poly->nrm.x > 0.001f ||
+            poly->nrm.y > -0.999f ||
+            poly->nrm.z < -0.001f || poly->nrm.z > 0.001f ||
+            poly->nrm.w < -0.001f || poly->nrm.w > 0.001f) {
+            return 0;
+        }
     }
     if (!(Vec3_Dot(&D_002EC2E0, &poly->nrm) < 0.0f)) {
         return 0;
