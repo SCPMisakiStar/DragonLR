@@ -14,7 +14,7 @@
 import os, pathlib, subprocess, sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-VARIANT = os.environ.get("BT3_CC", "gcc")
+VARIANT = os.environ.get("BT3_CC", "android64")  # Android is the only supported target of this branch
 WIN = VARIANT == "win64"
 MAC = VARIANT == "mac64"
 # BT3_CC=android64: arm64 Android, a shared library (libbt3.so) with the same window memory model as macOS.
