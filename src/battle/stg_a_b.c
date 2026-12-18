@@ -11,6 +11,7 @@
 #include "battle/battle_setup.h"
 #include "battle/battle_work.h"
 #include "battle/stg_a.h"
+#include "battle/eft_det_a.h"
 
 extern void *memset(void *dst, s32 c, u32 n);
 extern s32 rand(void);
@@ -58,9 +59,6 @@ extern void StgAmb_Start(void);
 extern void StgAmb_Stop(void);
 extern s32 BtlStage_GetChangeTarget(void);
 extern void StgFx_Reset(void);
-extern void StgGround_Probe(s32 zone, StgBox *probe, StgGroundHit *out, f32 y);
-extern void StgGround_ProbeSwitch(s32 objId, s32 zone, StgBox *probe, StgGroundHit *out, f32 y);
-extern void StgGround_SetSwitchObjId(s32 objId);
 extern void StgNav_UnblockObj(s32 idx);
 extern void HudTimer_ShowMark(void);
 extern void EftGndDust_SpawnDebris(Vec4 *pos, f32 a, f32 b, f32 scale); /* dust effect */
@@ -804,9 +802,9 @@ static s32 BtlStage_ProbeGroundEx(s32 zone, Vec4 *pos, StgGroundHit *out, s32 sw
     out->z = pos->z;
     ColBox_SetCenterHalf(&box, pos, e);
     if (StgGround_IsSwitchObj(switchObjId)) {
-        StgGround_ProbeSwitch(switchObjId, r, &box, out, box.min[1]);
+        StgGround_ProbeSwitch(switchObjId, r, (EftDetBox *)&box, (StgGroundOut *)out, box.min[1]);
     } else {
-        StgGround_Probe(r, &box, out, box.min[1]);
+        StgGround_Probe(r, (EftDetBox *)&box, (StgGroundOut *)out, box.min[1]);
     }
     return r;
 }
