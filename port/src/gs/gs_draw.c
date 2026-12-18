@@ -49,6 +49,8 @@ static int lowres_now(int t);
 #define PORTRAIT_TRACE_LIMIT 24000u
 static unsigned sGlowTraceLines;
 #define GLOW_TRACE_LIMIT 16000u
+/* Declared here because the early trace helper reads the active glow-chain state. */
+static int sInGlowChain;
 static void portrait_trace_draw_state(int ctx, int src, const GsDraw *d, float tw, float th,
                                       uint64_t t0, uint64_t sc, float us, float vs, int vu,
                                       uint64_t prim) {
@@ -2164,7 +2166,6 @@ static int target_lowres(uint32_t fbp) {
    markers: it is the picture copied at half size into 0x150 and stretched back over it, and with the copy at the
    internal resolution nothing was blurred (at 6x a twelfth of the detail taken out of distant scenery, at 1x more
    than half; reported 2026-10-21). */
-static int sInGlowChain;
 static int lowres_now(int t) {
     return sInGlowChain && t >= 0 && target_lowres(gsTargets[t].fbp);
 }
