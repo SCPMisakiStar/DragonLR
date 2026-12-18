@@ -238,6 +238,17 @@ static void target_ensure(int i) {
     if (sTargetPeak < 0) {
         sTargetPeak = Port_Setting("gpu_targets_peak", 0);
     }
+    if (gsTargets[i].portrait || (gsTargets[i].fbp == 0x150 || gsTargets[i].fbp == 0x170 ||
+        gsTargets[i].fbp == 0x1F6 || gsTargets[i].fbp == 0x1F8)) {
+        static unsigned traceTargets;
+        if (traceTargets++ < 128) {
+            fprintf(stderr, "bt3: PORTRAIT_TRACE vk_target_alloc frame=%u slot=%d fbp=%03X portrait=%d lowres=%d "
+                            "alloc=%ux%u logical=%gx%g color=%p aux=%p depth=%p spare=%d\\n",
+                    gGsFrame, i, gsTargets[i].fbp, gsTargets[i].portrait, gsTargets[i].lowres,
+                    GS_W * SCALE, GS_H * SCALE, GS_PIC_W(i), GS_PIC_H(i),
+                    (void *)sTgCol[i], (void *)sTgAux[i], (void *)sTgDep[i], sSpareCount);
+        }
+    }
     if (i + 1 > sTargetPeak) { /* (a new most, kept for the next run: written now, as nothing writes the settings at the end) */
         extern void Port_SettingsWrite(void);
         sTargetPeak = i + 1;
@@ -2846,6 +2857,17 @@ static void vk_frame_end(void) {
             bl.destination.y = (sh - h) / 2;
             bl.destination.w = w;
             bl.destination.h = h;
+            {
+                static unsigned tracePresent;
+                if (gsTargets[best].portrait && tracePresent++ < 120) {
+                    fprintf(stderr, "bt3: PORTRAIT_TRACE vk_present frame=%u slot=%d fbp=%03X src=%ux%u alloc=%ux%u "
+                                    "swap=%ux%u dst=%u,%u,%u,%u aspect=%d\\n",
+                            gGsFrame, best, gsTargets[best].fbp,
+                            (unsigned)bl.source.w, (unsigned)bl.source.h, GS_W * SCALE, GS_H * SCALE,
+                            (unsigned)sw, (unsigned)sh, (unsigned)bl.destination.x, (unsigned)bl.destination.y,
+                            (unsigned)bl.destination.w, (unsigned)bl.destination.h, Port_PageAspectMilli());
+                }
+            }
             bl.clear_color.a = 1.0f;
         }
         bl.load_op = SDL_GPU_LOADOP_CLEAR;
