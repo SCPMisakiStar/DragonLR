@@ -23,7 +23,6 @@ extern s32 Port_GameplayModern(void);
 extern s32 Port_GameplayLinkedTransformations(void);
 extern s32 Port_TransformFxTestEnabled(void);
 extern s32 Port_TransformFxTestKind(void);
-extern s32 Port_TransformAnimSource(s32 route);
 #define BTL_VEGETA_SSJ4_REMASTER_ENABLED() Port_GameplayModern()
 #define BTL_LINKED_TRANSFORMATIONS_ENABLED() Port_GameplayLinkedTransformations()
 #else
@@ -600,24 +599,6 @@ s32 BtlAct_QueueTransform(BtlActJChr *chr, s32 index) {
     chr->form.animChara = chara;
     chr->form.unk1C = chara;
     chr->form.voiceChara = chara;
-#ifdef PORT
-    /*
-     * A selects the complete animation package for the resulting character. The
-     * model and voice remain those of the requested transformation; only the
-     * animation resource origins (files 8 and 9) are redirected.
-     */
-    {
-        s32 route = redirectSsj3ToSsj4 ? 0 :
-                    (redirectVegetaSsj2ToSsj4 ? 1 :
-                     (syntheticGohanUltimate ? 2 : (syntheticFreezerFinal ? 3 : -1)));
-        s32 source = Port_TransformAnimSource(route);
-        static const s32 kAnimSourceChara[4] = {0x0A, 0x26, 0x15, 0x5E};
-        if (source > 0 && source <= 4) {
-            chr->form.animChara = kAnimSourceChara[source - 1];
-            chr->form.unk1C = kAnimSourceChara[source - 1];
-        }
-    }
-#endif
     if (BtlMember_GetActive(chr)->chara == 0x6A) {
         chr->form.unk28 = 2;
     }
