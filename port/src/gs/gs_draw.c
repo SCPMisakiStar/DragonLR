@@ -3073,10 +3073,10 @@ void GsGpu_Draw(int type, int ctx, const GsVertex *v) {
             if (tv > maxt) maxt = tv;
         }
         fprintf(stderr,
-                "bt3: PORTRAIT_TRACE geom_post frame=%u dst=%03X src=%03X src_portrait=%d tex=%llu first=%u count=%u "
+                "bt3: PORTRAIT_TRACE geom_post frame=%u dst=%03X src_hint=%03X tex_target=%d src_portrait=%d tex=%llu first=%u count=%u "
                 "xy=%g,%g-%g,%g stq=%g,%g-%g,%g scissor=%d,%d,%d,%d scale=%g\n",
-                gGsFrame, gsTargets[d.target].fbp, (unsigned)((t0 & 0x3FFF) / 32),
-                (ModsOrientation_IsPortrait() && !gPortMenuMode &&
+                gGsFrame, gsTargets[d.target].fbp, (unsigned)((t0 & 0x3FFF) / 32), d.tex_is_target,
+                (d.tex_is_target && ModsOrientation_IsPortrait() && !gPortMenuMode &&
                  GsSony_IsMainFbp((uint32_t)((t0 & 0x3FFF) / 32))) ? 1 : 0,
                 (unsigned long long)d.tex, d.first, d.count,
                 minx, miny, maxx, maxy, mins, mint, maxs, maxt,
