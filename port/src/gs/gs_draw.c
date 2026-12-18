@@ -3644,6 +3644,14 @@ void GsGpu_GetSettings(PortVideo *v) {
 void GsGpu_SetSettings(const PortVideo *v) {
     PortVideo now;
     GsGpu_GetSettings(&now);
+    /* Match main: a manual resolution change is queued and applied between frames,
+       where scale_apply rebuilds the backend's render targets safely. */
+    if (v->scale != now.scale) {
+        gsPendingScale = v->scale < 1 ? 1 : v->scale > 32 ? 32 : v->scale;
+    }
+    if (v->scaleAuto != now.scaleAuto) {
+        sScaleAuto = v->scaleAuto != 0;
+    }
     if (v->aspectMilli != now.aspectMilli) {
         Port_SetAspectMilli(v->aspectMilli);
         GsDraw_WindowShape();

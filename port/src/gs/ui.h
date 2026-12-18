@@ -7,7 +7,7 @@ extern "C" {
 #endif
 
 typedef struct PortVideo {
-    int scale;       /* internal resolution in quarter steps: 4..16 (1x..4x) */
+    int scale;       /* internal resolution in quarter steps: 1..32 (0.25x..8x) */
     int scaleAuto;   /* fit the internal buffer to the current landscape drawable */
     int aspectMilli; /* width / height of the picture * 1000 */
     int fullscreen;
