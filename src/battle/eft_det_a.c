@@ -149,8 +149,6 @@ extern void ColSweep_FromCapsule(EftDetStageCtx *sweep, EftDetCapsule *cap);
 extern void ColSphere_Set(EftDetSphere *sphere, void *center, f32 radius);
 
 /* Stage functions are declared in battle/stg_a.h. */
-extern s32 BtlStage_DestroyObj(s32 objId, s32 idx, EftDetVec *hitPos);
-extern s32 BtlStage_DamageObj(s32 idx, s32 damage);
 extern void StgCol_SetModeAll(void);
 extern void StgCol_SetModeObjects(void);
 extern s32 StgCol_QueryZone(EftDetResult *result, void *zone, EftDetBox *box, void *ctx, void *callback);
@@ -1298,7 +1296,7 @@ s32 EftDet_TestStage(EftDetShape *shape, s32 isBlast, s32 objectsOnly) {
         idx = StgCol_FirstBit(result.objMask);
         if (idx >= 0) {
             if (BtlStage_DamageObj(idx, isBlast == 1 ? 1 : 999999)) {
-                BtlStage_DestroyObj(-1, idx, &ctx.unk50);
+                BtlStage_DestroyObj(-1, idx, (Vec4 *)&ctx.unk50);
                 return 0;
             }
         }
