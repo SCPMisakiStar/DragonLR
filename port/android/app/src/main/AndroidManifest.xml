@@ -23,7 +23,7 @@
             android:exported="false"
             android:launchMode="singleInstance"
             android:preferMinimalPostProcessing="true"
-            android:screenOrientation="landscape" />
+            android:screenOrientation="unspecified" />
         <activity
             android:name=".LauncherActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden"

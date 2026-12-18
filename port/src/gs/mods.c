@@ -42,6 +42,7 @@
 #include "battle/btl_input.h"
 #include "sys/pad.h"
 #include "mods.h"
+#include "mods_orientation.h"
 
 extern unsigned gPortVBlanks;                     /* plat_stub.c */
 extern volatile int gUiPresentW, gUiPresentH;     /* gs_draw.c: the game's picture in the window */
@@ -334,6 +335,7 @@ static void say(int i, const char *fmt, ...) {
 
 /* A script stopped: why, in the window and in the log. */
 static void fail(int i, const char *why) {
+    ModsOrientation_Clear(i);
     Mods_Lock();
     snprintf(sInfo[i].error, sizeof(sInfo[i].error), "%s", why != NULL ? why : "error");
     Mods_Unlock();
@@ -554,6 +556,20 @@ static int l_input_clear(lua_State *L) {
 }
 
 static int sSplitLeftSide; /* which fighter's view belongs on the left: 0 or 1 */
+
+/* bt3.orientation("portrait"|"landscape"): request the display orientation for this mod. */
+static int l_orientation(lua_State *L) {
+    int i = (int)lua_tointeger(L, lua_upvalueindex(1));
+    const char *value = luaL_checkstring(L, 1);
+    if (strcmp(value, "portrait") == 0) {
+        ModsOrientation_Request(i, 1);
+    } else if (strcmp(value, "landscape") == 0) {
+        ModsOrientation_Request(i, 0);
+    } else {
+        return luaL_error(L, "bt3.orientation expects \"portrait\" or \"landscape\"");
+    }
+    return 0;
+}
 
 static int l_split_screen(lua_State *L) {
     int enabled;
@@ -1818,6 +1834,9 @@ static void open_libs(lua_State *L, int i) {
     lua_setfield(L, -2, "setting");
     lua_pushcfunction(L, l_split_screen);
     lua_setfield(L, -2, "split_screen");
+    lua_pushinteger(L, i);
+    lua_pushcclosure(L, l_orientation, 1);
+    lua_setfield(L, -2, "orientation");
     lua_pushcfunction(L, l_rgba);
     lua_setfield(L, -2, "rgba");
     lua_pushinteger(L, i);
@@ -1946,6 +1965,7 @@ static int by_name(const void *a, const void *b) {
 static void unload_all(void) {
     int i;
 
+    ModsOrientation_Reset();
     for (i = 0; i < sCount; i++) {
         audio_stop_all(i);
         if (sMod[i].L != NULL) {
@@ -2125,6 +2145,7 @@ static void mods_tick_body(void) {
     for (i = 0; i < sCount; i++) {
         lua_State *L = sMod[i].L;
         if (L == NULL || sMod[i].dead || !sInfo[i].enabled) {
+            ModsOrientation_Clear(i);
             audio_stop_all(i);
             continue;
         }

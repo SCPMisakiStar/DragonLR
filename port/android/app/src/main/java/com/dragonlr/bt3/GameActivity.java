@@ -61,10 +61,16 @@ public class GameActivity extends SDLActivity {
         }
     }
 
-    // SDL may request portrait again after creating its window; keep the game in landscape.
+    // Let SDL perform its normal orientation negotiation, then reapply the active mod request.
     @Override
     public void setOrientationBis(int w, int h, boolean resizable, String hint) {
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+        super.setOrientationBis(w, h, resizable, hint);
+        ScreenOrientationController.reapply(this);
+    }
+
+    /** Called by the native Lua-mod bridge. 0 = portrait, 1 = landscape. */
+    public void setModOrientation(int orientation) {
+        ScreenOrientationController.apply(this, orientation);
     }
 
     @Override
@@ -73,8 +79,8 @@ public class GameActivity extends SDLActivity {
         // GameActivity runs in :game, so install a Java crash handler in this process too.
         DiagnosticsManager.installCrashHandler(this);
         DiagnosticsManager.attachSession(this, getIntent() != null ? getIntent().getStringExtra("dragonlr.diagnostic.path") : null);
-        // Enforce landscape at runtime as well as in AndroidManifest.xml.
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+        // Horizontal remains the default until an enabled Lua mod requests portrait.
+        ScreenOrientationController.apply(this, 1);
         applyImmersiveMode();
         getWindow().getDecorView().setOnSystemUiVisibilityChangeListener(
                 visibility -> applyImmersiveMode());
@@ -89,15 +95,9 @@ public class GameActivity extends SDLActivity {
     }
 
     @Override
-    public void setRequestedOrientation(int requestedOrientation) {
-        // SDL can request an orientation after its native window starts. Keep the game locked to landscape.
-        super.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
-    }
-
-    @Override
     protected void onResume() {
         super.onResume();
-        super.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+        ScreenOrientationController.reapply(this);
         applyImmersiveMode();
     }
 
