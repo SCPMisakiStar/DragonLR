@@ -2832,13 +2832,22 @@ static void vk_frame_end(void) {
         bl.source.w = 512 * SCALE;
         bl.source.h = 448 * SCALE;
         bl.destination.texture = swap;
-        /* The GS page uses non-square pixels: its selected aspect is already accounted for
-           by the game's projection and 2D layout. Present the completed render target over
-           the entire physical surface; internal render scale must never create screen margins. */
-        bl.destination.x = 0;
-        bl.destination.y = 0;
-        bl.destination.w = sw;
-        bl.destination.h = sh;
+        /* Keep the swapchain at physical screen size, but fit the game image to the
+           selected aspect. This preserves the user's aspect choice and leaves bars only
+           where the physical display has unused space. */
+        {
+            extern int Port_PageAspectMilli(void);
+            float want = (float)Port_PageAspectMilli() / 1000.0f;
+            Uint32 w = sw, h = sh;
+            if (want >= 1.0f) {
+                if ((float)sw > (float)sh * want) w = (Uint32)((float)sh * want + 0.5f);
+                else h = (Uint32)((float)sw / want + 0.5f);
+            }
+            bl.destination.x = (sw - w) / 2;
+            bl.destination.y = (sh - h) / 2;
+            bl.destination.w = w;
+            bl.destination.h = h;
+        }
         bl.clear_color.a = 1.0f;
         bl.load_op = SDL_GPU_LOADOP_CLEAR;
         bl.filter = SDL_GPU_FILTER_LINEAR;

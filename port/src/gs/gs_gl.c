@@ -1280,22 +1280,30 @@ static void frame_end(void) {
         glClear(GL_COLOR_BUFFER_BIT);
         glEnable(GL_SCISSOR_TEST);
         if (best >= 0 && gsTargets[best].cleared) {
-            /* The selected GS aspect is represented by the game's non-square-pixel projection.
-               Do not add a second aspect-fit here: it would shrink the finished image and leave
-               unused strips. The final presentation always covers the physical drawable. */
-            if (getenv("BT3_GS_VERBOSE") != NULL) {
-                int ww, wh;
-                SDL_GetWindowSize(sWindow, &ww, &wh);
-                fprintf(stderr, "gl: present window %dx%d pixels %dx%d -> full surface\n", ww, wh, sw, sh);
+            /* Fit the final image to the selected aspect inside the full-size drawable.
+               The swapchain remains screen-sized; only the active image rectangle changes. */
+            {
+                extern int Port_PageAspectMilli(void);
+                float want = (float)Port_PageAspectMilli() / 1000.0f;
+                int x = 0, y = 0, w = sw, h = sh;
+                if (want >= 1.0f) {
+                    if ((float)sw > (float)sh * want) w = (int)((float)sh * want + 0.5f);
+                    else h = (int)((float)sw / want + 0.5f);
+                }
+                x = (sw - w) / 2;
+                y = (sh - h) / 2;
+                if (getenv("BT3_GS_VERBOSE") != NULL) {
+                    int ww, wh;
+                    SDL_GetWindowSize(sWindow, &ww, &wh);
+                    fprintf(stderr, "gl: present window %dx%d pixels %dx%d -> aspect %d,%d %dx%d\\n",
+                            ww, wh, sw, sh, x, y, w, h);
+                }
+                {
+                    extern volatile int gUiPresentX, gUiPresentY, gUiPresentW, gUiPresentH;
+                    gUiPresentX = x; gUiPresentY = y; gUiPresentW = w; gUiPresentH = h;
+                }
+                glViewport(x, sh - y - h, w, h);
             }
-            {   /* full drawable, in top-origin coordinates for the UI overlays */
-                extern volatile int gUiPresentX, gUiPresentY, gUiPresentW, gUiPresentH;
-                gUiPresentX = 0;
-                gUiPresentY = 0;
-                gUiPresentW = sw;
-                gUiPresentH = sh;
-            }
-            glViewport(0, 0, sw, sh);
             glDisable(GL_SCISSOR_TEST);
             glDisable(GL_DEPTH_TEST);
             glDisable(GL_BLEND);
