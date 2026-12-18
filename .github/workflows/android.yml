@@ -4,6 +4,9 @@
 name: Android APK (BT3)
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - Current-Branch-Alesus
 
 permissions:
   contents: read
