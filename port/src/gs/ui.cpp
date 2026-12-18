@@ -40,22 +40,6 @@ static char sGpuName[256];
 // Runtime-only transformation-effect test selector. The game thread reads these atomics.
 static std::atomic<int> sTransformFxTestEnabled(0);
 static std::atomic<int> sTransformFxTestKind(8);
-// Runtime-only animation-package source for the four linked transformations; 0 keeps the target's own package.
-static std::atomic<int> sTransformAnimSource[4] = {0, 0, 0, 0};
-extern "C" int Port_TransformFxTestEnabled(void) {
-    return sTransformFxTestEnabled.load(std::memory_order_relaxed);
-}
-extern "C" int Port_TransformFxTestKind(void) {
-    int kind = sTransformFxTestKind.load(std::memory_order_relaxed);
-    return kind < 1 ? 1 : kind > 11 ? 11 : kind;
-}
-extern "C" int Port_TransformAnimSource(int route) {
-    if (route < 0 || route >= 4) {
-        return 0;
-    }
-    int source = sTransformAnimSource[route].load(std::memory_order_relaxed);
-    return source < 0 ? 0 : source > 4 ? 4 : source;
-}
 
 extern "C" {
 extern volatile int gPortNetMenuRequest;
@@ -2274,22 +2258,6 @@ static void tech_tab(void) {
     };
     ImGui::TextDisabled("Paquete common: 0x%03X", kCommonPacks[fxKind - 1]);
     ImGui::TextWrapped("Selecciona un efecto, cierra el menú y realiza una transformación SSJ4 normal durante el combate. La selección solo dura esta ejecución y no se guarda.");
-    ImGui::Separator();
-
-    group_head("PAQUETES DE ANIMACIÓN DE TRANSFORMACIÓN");
-    static const char *kTransformAnimSources[] = {
-        "Original del personaje", "Goku SSJ4", "Vegeta SSJ4", "Gohan definitivo", "Freezer final"
-    };
-    static const char *kTransformAnimLabels[] = {
-        "Goku SSJ4", "Vegeta SSJ4", "Gohan definitivo", "Freezer final"
-    };
-    ImGui::TextWrapped("Cambia el paquete completo de animaciones del personaje resultante. No cambia el modelo, la voz ni el gesto inicial de transformación. Los cambios son temporales.");
-    for (int route = 0; route < 4; route++) {
-        int source = Port_TransformAnimSource(route);
-        if (ImGui::Combo(kTransformAnimLabels[route], &source, kTransformAnimSources, IM_ARRAYSIZE(kTransformAnimSources))) {
-            sTransformAnimSource[route].store(source, std::memory_order_relaxed);
-        }
-    }
     ImGui::Separator();
 
     bool gpuProbe = Port_Setting("gpu_time_probe", 0) != 0;
