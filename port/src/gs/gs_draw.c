@@ -43,25 +43,35 @@ volatile int gUiSongIdx = -1;
 volatile int gUiSongReady;
 volatile int gUiSongLit; /* the added song's name is the one of the open music list (the game's second name style) */
 
-/* Temporary portrait-render diagnostics, bounded to 6000 records per process. */
+/* Temporary portrait-render diagnostics. Bounded so a long session cannot fill logcat. */
 static unsigned sPortraitTraceLines;
+#define PORTRAIT_TRACE_LIMIT 12000u
 static void portrait_trace_draw_state(int ctx, int src, const GsDraw *d, float tw, float th,
-                                      uint64_t t0, uint64_t sc, float us, float vs) {
-    if (!gsTargets[d->target].portrait || !d->tex_is_target || sPortraitTraceLines >= 6000) return;
+                                      uint64_t t0, uint64_t sc, float us, float vs, int vu,
+                                      uint64_t prim) {
+    if (!gsTargets[d->target].portrait ||
+        (!d->tex_is_target && vu == 0) || sPortraitTraceLines >= PORTRAIT_TRACE_LIMIT) return;
     fprintf(stderr,
-            "bt3: PORTRAIT_TRACE state frame=%u ctx=%d dst=%03X src=%03X src_lowres=%d src_portrait=%d "
-            "tex=%gx%g uv=%g,%g rect=%g,%g,%g,%g scissor_gs=%u,%u,%u,%u scissor_out=%d,%d,%d,%d "
-            "t0=%016llX orig=%g,%g,%g,%g\n",
-            gGsFrame, ctx, gsTargets[d->target].fbp, src >= 0 ? gsTargets[src].fbp : 0xFFFFFFFFu,
+            "bt3: PORTRAIT_TRACE state frame=%u ctx=%d vu=%d dst=%03X dst_lowres=%d src=%03X src_lowres=%d src_portrait=%d "
+            "tex=%gx%g uvscale=%g,%g rect=%g,%g,%g,%g scissor_gs=%u,%u,%u,%u scissor_out=%d,%d,%d,%d "
+            "prim=%016llX frame_reg=%016llX tex0=%016llX tex1=%016llX clamp=%016llX alpha=%016llX test=%016llX "
+            "mode=%d,%d,%d,%d sampler=%d blend=%g pipeline=%d orig=%g,%g,%g,%g\n",
+            gGsFrame, ctx, vu, gsTargets[d->target].fbp, gsTargets[d->target].lowres,
+            src >= 0 ? gsTargets[src].fbp : 0xFFFFFFFFu,
             src >= 0 ? gsTargets[src].lowres : 0, src >= 0 ? gsTargets[src].portrait : 0,
             tw, th, us, vs, d->rect[0], d->rect[1], d->rect[2], d->rect[3],
             (unsigned)(sc & 0x7FF), (unsigned)((sc >> 32) & 0x7FF),
             (unsigned)(((sc >> 16) & 0x7FF) + 1), (unsigned)(((sc >> 48) & 0x7FF) + 1),
             d->scissor[0], d->scissor[1], d->scissor[2], d->scissor[3],
-            (unsigned long long)t0, d->orig[0], d->orig[1], d->orig[2], d->orig[3]);
+            (unsigned long long)prim, (unsigned long long)gGs.frame[ctx],
+            (unsigned long long)t0, (unsigned long long)gGs.tex1[ctx],
+            (unsigned long long)gGs.clamp[ctx], (unsigned long long)gGs.alpha[ctx],
+            (unsigned long long)gGs.test[ctx],
+            d->mode[0], d->mode[1], d->mode[2], d->mode[3],
+            d->sampler, d->blendc, d->pipeline,
+            d->orig[0], d->orig[1], d->orig[2], d->orig[3]);
     sPortraitTraceLines++;
 }
-
 extern int Port_Setting(const char *name, int def); /* plat_settings.c: the saved settings */
 extern void Port_SettingSave(const char *name, int value);
 extern int Port_IsWide(void);   /* plat_stub.c */
@@ -2407,7 +2417,7 @@ static int draw_state(int ctx, int topo, int sprite, int vu, GsDraw *d, float *u
         d->scissor[3] = (int)ceilf((float)(((sc >> 48) & 0x7FF) + 1) * ts) - d->scissor[1];
         portrait_scissor(d->target, d->scissor);
     }
-    portrait_trace_draw_state(ctx, src, d, tw, th, t0, sc, *us, *vs);
+    portrait_trace_draw_state(ctx, src, d, tw, th, t0, sc, *us, *vs, vu, prim);
     return 1;
 }
 
@@ -2986,25 +2996,41 @@ void GsGpu_Draw(int type, int ctx, const GsVertex *v) {
         }
     }
     d.count = gsVertCount - d.first;
-    if (gsTargets[d.target].portrait && d.tex_is_target && sPortraitTraceLines < 6000) {
-        float minx = 1.0e30f, miny = 1.0e30f, maxx = -1.0e30f, maxy = -1.0e30f;
-        for (i = d.first; i < gsVertCount; i++) {
-            if (gsVerts[i].x < minx) minx = gsVerts[i].x;
-            if (gsVerts[i].y < miny) miny = gsVerts[i].y;
-            if (gsVerts[i].x > maxx) maxx = gsVerts[i].x;
-            if (gsVerts[i].y > maxy) maxy = gsVerts[i].y;
-        }
-        fprintf(stderr, "bt3: PORTRAIT_TRACE geom frame=%u dst=%03X first=%u count=%u bounds=%g,%g-%g,%g scissor=%d,%d,%d,%d lowres=%d\n",
-                gGsFrame, gsTargets[d.target].fbp, d.first, d.count, minx, miny, maxx, maxy,
-                d.scissor[0], d.scissor[1], d.scissor[2], d.scissor[3], lowres_now(d.target));
-        sPortraitTraceLines++;
-    }
     if (gsTargets[d.target].portrait) { /* into the portrait part of a main frame buffer (GS_PORTRAIT_*) */
         uint32_t k;
         for (k = d.first; k < gsVertCount; k++) {
             gsVerts[k].x = gsVerts[k].x * 448.0f / 512.0f;
             gsVerts[k].y = gsVerts[k].y * 996.0f / 448.0f; /* (multiplied first: 448 comes out as exactly 996) */
         }
+    }
+    if (gsTargets[d.target].portrait && d.tex_is_target && sPortraitTraceLines < PORTRAIT_TRACE_LIMIT) {
+        float minx = 1.0e30f, miny = 1.0e30f, maxx = -1.0e30f, maxy = -1.0e30f;
+        float mins = 1.0e30f, mint = 1.0e30f, maxs = -1.0e30f, maxt = -1.0e30f;
+        for (i = d.first; i < gsVertCount; i++) {
+            float qv = gsVerts[i].q != 0.0f ? gsVerts[i].q : 1.0f;
+            float su = gsVerts[i].s / qv, tv = gsVerts[i].t / qv;
+            if (gsVerts[i].x < minx) minx = gsVerts[i].x;
+            if (gsVerts[i].y < miny) miny = gsVerts[i].y;
+            if (gsVerts[i].x > maxx) maxx = gsVerts[i].x;
+            if (gsVerts[i].y > maxy) maxy = gsVerts[i].y;
+            if (su < mins) mins = su;
+            if (tv < mint) mint = tv;
+            if (su > maxs) maxs = su;
+            if (tv > maxt) maxt = tv;
+        }
+        fprintf(stderr,
+                "bt3: PORTRAIT_TRACE geom_post frame=%u dst=%03X tex=%u first=%u count=%u "
+                "xy=%g,%g-%g,%g stq=%g,%g-%g,%g scissor=%d,%d,%d,%d scale=%u\n",
+                gGsFrame, gsTargets[d.target].fbp, d.tex, d.first, d.count,
+                minx, miny, maxx, maxy, mins, mint, maxs, maxt,
+                d.scissor[0], d.scissor[1], d.scissor[2], d.scissor[3], SCALE);
+        for (i = d.first; i < gsVertCount && i < d.first + 6; i++) {
+            fprintf(stderr, "bt3: PORTRAIT_TRACE vertex frame=%u dst=%03X n=%u xy=%g,%g stq=%g,%g,%g rgba=%u,%u,%u,%u\n",
+                    gGsFrame, gsTargets[d.target].fbp, i - d.first,
+                    gsVerts[i].x, gsVerts[i].y, gsVerts[i].s, gsVerts[i].t, gsVerts[i].q,
+                    gsVerts[i].r, gsVerts[i].g, gsVerts[i].b, gsVerts[i].a);
+        }
+        sPortraitTraceLines += 1 + (gsVertCount - d.first < 6 ? gsVertCount - d.first : 6);
     }
     if (lowres_now(d.target)) { /* into a work buffer at the PS2's resolution: its corner (target_lowres) */
         uint32_t k;
