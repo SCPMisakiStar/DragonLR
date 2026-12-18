@@ -2853,6 +2853,20 @@ static void vk_frame_end(void) {
             bl.destination.w = w;
             bl.destination.h = h;
             bl.clear_color.a = 1.0f;
+            {
+                static int lastSW, lastSH, lastAspect = -1, lastX = -1, lastY = -1, lastW, lastH;
+                int page = Port_PageAspectMilli();
+                if (lastSW != (int)sw || lastSH != (int)sh || lastAspect != page ||
+                    lastX != (int)bl.destination.x || lastY != (int)bl.destination.y ||
+                    lastW != (int)bl.destination.w || lastH != (int)bl.destination.h) {
+                    fprintf(stderr, "bt3: vk present swap=%ux%u page=%d src=%dx%d dst=%ux%u at %d,%d\\n",
+                            sw, sh, page, 512 * SCALE, 448 * SCALE,
+                            bl.destination.w, bl.destination.h, bl.destination.x, bl.destination.y);
+                    lastSW = (int)sw; lastSH = (int)sh; lastAspect = page;
+                    lastX = (int)bl.destination.x; lastY = (int)bl.destination.y;
+                    lastW = (int)bl.destination.w; lastH = (int)bl.destination.h;
+                }
+            }
         }
         bl.load_op = SDL_GPU_LOADOP_CLEAR;
         bl.filter = SDL_GPU_FILTER_LINEAR;

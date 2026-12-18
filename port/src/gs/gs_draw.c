@@ -3457,11 +3457,11 @@ void GsGpu_Native(int effect) {
    The 4x cap limits the three full-size attachments on mobile GPUs. */
 void GsGpu_DisplaySize(int pixelW, int pixelH) {
     int aspect, contentW, contentH, q;
+    static int loggedW, loggedH, loggedAspect = -1, loggedAuto = -1, loggedQ = -1;
     if (pixelW <= 0 || pixelH <= 0) return;
 #ifdef BT3_ANDROID
     Port_AspectDetect(pixelW, pixelH);
 #endif
-    if (!sScaleAuto || pixelW <= pixelH) return;
     aspect = Port_PageAspectMilli();
     contentW = pixelW;
     contentH = pixelH;
@@ -3471,10 +3471,20 @@ void GsGpu_DisplaySize(int pixelW, int pixelH) {
         else
             contentH = (int)((float)pixelW * 1000.0f / (float)aspect + 0.5f);
     }
-    q = (int)floorf(fminf((float)contentW / 512.0f, (float)contentH / 448.0f) * 4.0f);
-    if (q < 4) q = 4;
-    if (q > 16) q = 16;
-    if (q != (gsPendingScale ? gsPendingScale : gsScale)) gsPendingScale = q;
+    q = gsPendingScale ? gsPendingScale : gsScale;
+    if (sScaleAuto && pixelW > pixelH) {
+        q = (int)floorf(fminf((float)contentW / 512.0f, (float)contentH / 448.0f) * 4.0f);
+        if (q < 4) q = 4;
+        if (q > 16) q = 16;
+        if (q != (gsPendingScale ? gsPendingScale : gsScale)) gsPendingScale = q;
+    }
+    if (loggedW != pixelW || loggedH != pixelH || loggedAspect != aspect ||
+        loggedAuto != sScaleAuto || loggedQ != q) {
+        fprintf(stderr, "bt3: display sizing swap=%dx%d page=%d content=%dx%d scale_auto=%d scale_q=%d pending_q=%d\\n",
+                pixelW, pixelH, aspect, contentW, contentH, sScaleAuto, q, gsPendingScale);
+        loggedW = pixelW; loggedH = pixelH; loggedAspect = aspect;
+        loggedAuto = sScaleAuto; loggedQ = q;
+    }
 }
 
 /* A new resolution multiplier: every render target is dropped and made again at the new size when the game next
