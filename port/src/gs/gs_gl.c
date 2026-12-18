@@ -1280,32 +1280,22 @@ static void frame_end(void) {
         glClear(GL_COLOR_BUFFER_BIT);
         glEnable(GL_SCISSOR_TEST);
         if (best >= 0 && gsTargets[best].cleared) {
-            extern int Port_PageAspectMilli(void); /* plat_stub.c: 4:3 while the menus run, if asked for */
-            float want = (float)Port_PageAspectMilli() / 1000.0f;
-            int w = sw, h = sh, dx, dy;
-            /* The portrait battle projection is already compensated in View_SetProjection.
-               Do not letterbox that frame: use the whole Android surface, or it appears as a
-               small portrait rectangle over the previous full-screen picture. */
-            if (want >= 1.0f) {
-                if ((float)sw > (float)sh * want) { w = (int)((float)sh * want + 0.5f); }
-                else { h = (int)((float)sw / want + 0.5f); }
-            }
-            dx = (sw - w) / 2;
-            dy = (sh - h) / 2;
+            /* The selected GS aspect is represented by the game's non-square-pixel projection.
+               Do not add a second aspect-fit here: it would shrink the finished image and leave
+               unused strips. The final presentation always covers the physical drawable. */
             if (getenv("BT3_GS_VERBOSE") != NULL) {
                 int ww, wh;
                 SDL_GetWindowSize(sWindow, &ww, &wh);
-                fprintf(stderr, "gl: present window %dx%d pixels %dx%d aspect %d -> picture %dx%d at (%d,%d)\n", ww, wh, sw, sh, Port_AspectMilli(), w, h, dx, dy);
+                fprintf(stderr, "gl: present window %dx%d pixels %dx%d -> full surface\\n", ww, wh, sw, sh);
             }
-            {   /* where the picture is in the window, for the overlay's stage and song names (ui.cpp), counted from
-                   the top as the overlay does */
+            {   /* full drawable, in top-origin coordinates for the UI overlays */
                 extern volatile int gUiPresentX, gUiPresentY, gUiPresentW, gUiPresentH;
-                gUiPresentX = dx;
-                gUiPresentY = sh - dy - h;
-                gUiPresentW = w;
-                gUiPresentH = h;
+                gUiPresentX = 0;
+                gUiPresentY = 0;
+                gUiPresentW = sw;
+                gUiPresentH = sh;
             }
-            glViewport(dx, dy, w, h);
+            glViewport(0, 0, sw, sh);
             glDisable(GL_SCISSOR_TEST);
             glDisable(GL_DEPTH_TEST);
             glDisable(GL_BLEND);

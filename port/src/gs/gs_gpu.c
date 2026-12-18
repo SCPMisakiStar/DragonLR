@@ -2832,42 +2832,14 @@ static void vk_frame_end(void) {
         bl.source.w = 512 * SCALE;
         bl.source.h = 448 * SCALE;
         bl.destination.texture = swap;
-        {
-            /* The picture keeps its shape whatever the window's: 4:3, or 16:9 in widescreen, centred, the rest
-               black. (The 512 x 448 buffer is not square-pixelled: it always fills a 4:3 or 16:9 screen.) */
-            extern int Port_PageAspectMilli(void); /* plat_stub.c: 4:3 while the menus run, if asked for */
-            float want = (float)Port_PageAspectMilli() / 1000.0f;
-            Uint32 w = sw, h = sh;
-            /* Portrait battle projection is already compensated in View_SetProjection: stretch the
-               512x448 GS buffer over the complete portrait surface. Fitting it as a 4:3 image here
-               leaves a small centred rectangle and exposes the wrong underlying frame around it. */
-            if (want >= 1.0f) {
-                if ((float)sw > (float)sh * want) {
-                    w = (Uint32)((float)sh * want + 0.5f);
-                } else {
-                    h = (Uint32)((float)sw / want + 0.5f);
-                }
-            }
-            bl.destination.x = (sw - w) / 2;
-            bl.destination.y = (sh - h) / 2;
-            bl.destination.w = w;
-            bl.destination.h = h;
-            bl.clear_color.a = 1.0f;
-            {
-                static int lastSW, lastSH, lastAspect = -1, lastX = -1, lastY = -1, lastW, lastH;
-                int page = Port_PageAspectMilli();
-                if (lastSW != (int)sw || lastSH != (int)sh || lastAspect != page ||
-                    lastX != (int)bl.destination.x || lastY != (int)bl.destination.y ||
-                    lastW != (int)bl.destination.w || lastH != (int)bl.destination.h) {
-                    fprintf(stderr, "bt3: vk present swap=%ux%u page=%d src=%dx%d dst=%ux%u at %d,%d\\n",
-                            sw, sh, page, 512 * SCALE, 448 * SCALE,
-                            bl.destination.w, bl.destination.h, bl.destination.x, bl.destination.y);
-                    lastSW = (int)sw; lastSH = (int)sh; lastAspect = page;
-                    lastX = (int)bl.destination.x; lastY = (int)bl.destination.y;
-                    lastW = (int)bl.destination.w; lastH = (int)bl.destination.h;
-                }
-            }
-        }
+        /* The GS page uses non-square pixels: its selected aspect is already accounted for
+           by the game's projection and 2D layout. Present the completed render target over
+           the entire physical surface; internal render scale must never create screen margins. */
+        bl.destination.x = 0;
+        bl.destination.y = 0;
+        bl.destination.w = sw;
+        bl.destination.h = sh;
+        bl.clear_color.a = 1.0f;
         bl.load_op = SDL_GPU_LOADOP_CLEAR;
         bl.filter = SDL_GPU_FILTER_LINEAR;
         SDL_BlitGPUTexture(cmd, &bl);
