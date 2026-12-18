@@ -1,0 +1,22 @@
+name: Optimization environment API test
+
+on:
+  push:
+    branches: [Optimization]
+  pull_request:
+    branches: [Optimization]
+
+permissions:
+  contents: read
+
+jobs:
+  environment-api:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test environment state validation and thread-safe API
+        run: |
+          cc -std=gnu99 -Wall -Wextra -Werror -fsanitize=address,undefined \
+            -Iport/src/gs port/tests/mods/test_environment.c port/src/gs/environment.c \
+            -lpthread -lm -o /tmp/environment_test
+          /tmp/environment_test

@@ -1,0 +1,598 @@
+/* The Modern HUD's design and animation, free of any drawing library (port/src/gs/modern_hud_ui.cpp draws it with ImGui;
+   port/tests/modern_hud/ tests it with a recording sink). It is the layout and the animation of the script mod
+   Efecto/modern_hud.lua (the BT4decomp port's "HUD Style: Modern"), written natively: the same numbers, the same
+   order of drawing, the same animation, from what fight_panels.c reads of the fight (FpState). It reads no game memory
+   and draws no random number.
+   Coordinates: the layout is in units of the picture's height / 940 ("design units"), from the side's own edge toward
+   the middle; View maps them to window pixels (u pixels a unit), mirrored on the right side. Colours: 0xRRGGBBAA. */
+#ifndef PORT_MODERN_HUD_LAYOUT_H
+#define PORT_MODERN_HUD_LAYOUT_H
+
+#include <ctype.h>
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+#include "fight_panels.h"
+
+namespace modernhud {
+
+typedef unsigned Rgba;
+const float kRefH = 940.0f;
+const float kPi = 3.14159265f;
+
+inline float clamp01(float v) { return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v; }
+inline float fmin2(float a, float b) { return a < b ? a : b; }
+inline float fmax2(float a, float b) { return a > b ? a : b; }
+
+/* ------------------------------------------------------------------------------------------------- the layout */
+const float kBarX0 = 206, kBarX1 = 606;
+const float kPipX = 214, kPipStep = 22, kPipW = 17;
+const float kKiX = 196, kKiStep = 70, kKiW = 67;
+const float kFaceX = 100, kFaceY = 92, kArtW = 236;
+
+/* each health bar's colour by how many are left counting the one being spent (1 = the last): dark, light */
+const float kBar[7][2][3] = {
+    {{232, 52, 40}, {255, 128, 92}},   {{245, 132, 20}, {255, 196, 90}},  {{236, 202, 30}, {255, 240, 130}},
+    {{40, 200, 70}, {170, 255, 130}},  {{30, 196, 180}, {150, 255, 236}}, {{40, 140, 245}, {150, 210, 255}},
+    {{150, 90, 245}, {214, 180, 255}},
+};
+const float kOutline[4] = {0, 0, 0, 0.9f};   /* every part's outline */
+const float kLost[4] = {228, 28, 28, 0.95f}; /* health and ki just lost, before it runs down */
+const float kMp[2][3] = {{130, 210, 255}, {40, 110, 255}};              /* the max power gauge */
+const float kKi[2][2][3] = {{{255, 222, 84}, {240, 168, 10}}, {{255, 170, 60}, {255, 96, 30}}}; /* [powered up][dark/light] */
+const float kStatColour[4][3] = {{232, 70, 52}, {70, 200, 255}, {120, 150, 255}, {255, 210, 60}};
+const char *const kStatShort[4] = {"ATK", "SPD", "DEF", "KI"};
+const char *const kMsgLabel[5] = {"combo-counter/0/0", "combo-max-power/0/0", "combo-lock-on/0/0", "combo-first-attack/0/0", "combo-boost/0/0"};
+const char *const kMsgEnglish[5] = {"Counter!", "MAX POWER!", "Lock on", "First Attack!", "BOOST!"};
+const float kMsgColour[5][3] = {{255, 120, 30}, {40, 160, 255}, {255, 170, 30}, {235, 70, 40}, {255, 140, 20}};
+
+/* the stroke every row follows: a gentle curve falling toward the middle of the screen */
+inline float curve(float x) { return 20.0f + 0.000105f * (x - 150.0f) * (x - 150.0f); }
+
+/* ------------------------------------------------------------------------------------------------- the view */
+struct View {
+    bool right;
+    float u, ox, oy, W; /* pixels a design unit; the picture's corner and width in pixels */
+    float dx, dy;       /* a shake, pixels */
+    float X(float x) const { return ox + (right ? W - x * u : x * u) + dx; }
+    float Y(float y) const { return oy + y * u + dy; }
+};
+
+/* ------------------------------------------------------------------------------------------------- the animation */
+struct Anim {
+    bool init;
+    int key;
+    double frameAt, hitAt, kiAt;
+    float trail, lastHp, ki, kiTrail, lastKi, blast, mp;
+    float stat[4];
+    bool up[4];
+    bool hitSeqSet, comboOn, dmgToSet, msgSeqSet, msgOn;
+    unsigned hitSeq, msgSeq;
+    double comboAt, comboOutAt, popAt, dmgAt, msgAt;
+    int hits, msg;
+    float dmgFrom, dmgTo, dmgFor;
+    Anim() { reset(); }
+    void reset() {
+        memset(this, 0, sizeof(*this));
+        frameAt = -1.0; hitAt = kiAt = -1e9; comboAt = comboOutAt = popAt = dmgAt = msgAt = -1e9;
+    }
+};
+
+/* what one side's drawing is given (from FpSide) */
+struct SideIn {
+    int active, chara, hp, hpMax, ki, kiMax, blast, blastMax, maxPower;
+    bool poweredUp;
+    int status[4];        /* 1 raised, -1 lowered, 0 as it was: attack, speed, defence, ki */
+    int hudHits, hudDamage;
+    unsigned hitSeq, msgSeq;
+    int msg;
+};
+inline SideIn side_in(const FpSide &f) {
+    SideIn in;
+    memset(&in, 0, sizeof(in));
+    in.active = f.active;
+    in.ki = f.ki; in.kiMax = f.kiMax; in.blast = f.blast; in.blastMax = f.blastMax; in.maxPower = f.maxPower;
+    in.poweredUp = f.poweredUp != 0;
+    if (f.active >= 0 && f.active < FP_MEMBERS) {
+        in.chara = f.m[f.active].chara; in.hp = f.m[f.active].hp; in.hpMax = f.m[f.active].hpMax;
+    }
+    for (int k = 0; k < 4; k++) {
+        in.status[k] = (f.statMask >> k & 1) ? ((f.statUp >> k & 1) ? 1 : -1) : 0; /* (as mods.c gives them) */
+    }
+    in.hudHits = f.hudHits; in.hudDamage = f.hudDamage; in.hitSeq = f.hitSeq; in.msg = f.msg; in.msgSeq = f.msgSeq;
+    return in;
+}
+
+/* the damage the plate shows: counting from the old value to the new */
+inline float shown_damage(const Anim &an, double now) {
+    const float t = an.dmgFor > 0.0f ? clamp01((float)((now - an.dmgAt) / an.dmgFor)) : 1.0f;
+    return an.dmgFrom + (an.dmgTo - an.dmgFrom) * t;
+}
+/* "12,345" ("12.345" with a dot), or the plain number below 1000 */
+inline void damage_text(char *out, int size, int dmg, bool dot) {
+    if (dmg >= 1000) {
+        snprintf(out, (size_t)size, "%d%c%03d", dmg / 1000, dot ? '.' : ',', dmg % 1000);
+    } else {
+        snprintf(out, (size_t)size, "%d", dmg);
+    }
+}
+
+struct Timer { bool set; int value; bool clock; };
+
+struct Strip { float top[2 * 100], bot[2 * 100]; Rgba ct[100], cb[100]; int n; };
+
+/* a Sink draws, in window pixels:
+     band(top, bot, ct, cb, n)   two lines of n points (x, y pairs) and a colour at each: a strip, smooth edges
+     path(pts, n, c, th, closed), poly(pts, n, c) (convex, filled), disc(x, y, r, c), glow(x, y, r, inner, mid)
+     portrait(side, x, y, w, flip, window[4], fade[4], tint)  the fighter's portrait placed by its face
+     text(x, y, s, size, c, align, TextOpts)  align 0 left, 1 centre, 2 right; y is the top, or the baseline */
+struct TextOpts {
+    bool grad; Rgba bottom;    /* the fill shaded from the colour to this */
+    Rgba outline; float outlineSize; /* alpha 0: none; pixels */
+    float lean; bool baseline;
+    int follow;                /* 1: x is a gap after the end of the text drawn before; -1: before its start */
+    float fit;                 /* a width in pixels to fit in (0: any) */
+    TextOpts() : grad(false), bottom(0), outline(0), outlineSize(0), lean(0), baseline(false), follow(0), fit(0) {}
+};
+
+template <class Sink>
+struct Painter {
+    Sink &s;
+    float u, ox, oy, W;
+    float A;      /* the whole HUD's alpha: its fade times the setting */
+    double now;
+    Painter(Sink &sink, float u_, float ox_, float oy_, float W_, float A_, double now_) : s(sink), u(u_), ox(ox_), oy(oy_), W(W_), A(A_), now(now_) {}
+
+    View view(bool right, float dx = 0.0f, float dy = 0.0f) const { View v; v.right = right; v.u = u; v.ox = ox; v.oy = oy; v.W = W; v.dx = dx; v.dy = dy; return v; }
+
+    Rgba rgba(float r, float g, float b, float a) const {
+        int al = (int)floorf(255.0f * a * A + 0.5f);
+        al = al < 0 ? 0 : al > 255 ? 255 : al;
+        return ((unsigned)floorf(r) << 24) | ((unsigned)floorf(g) << 16) | ((unsigned)floorf(b) << 8) | (unsigned)al;
+    }
+    Rgba col(const float *c, float k, float a) const { return rgba(fmin2(255.0f, c[0] * k), fmin2(255.0f, c[1] * k), fmin2(255.0f, c[2] * k), a); }
+    static Rgba mix(Rgba a, Rgba b, float t) {
+        unsigned r = 0;
+        for (int sh = 0; sh < 32; sh += 8) {
+            const float x = (float)((a >> sh) & 255u), y = (float)((b >> sh) & 255u);
+            r |= ((unsigned)floorf(x + (y - x) * t + 0.5f) & 255u) << sh;
+        }
+        return r;
+    }
+    Rgba outlineC() const { return rgba(kOutline[0], kOutline[1], kOutline[2], kOutline[3]); }
+    Rgba lostC() const { return rgba(kLost[0], kLost[1], kLost[2], kLost[3]); }
+
+    /* A strip along the curve from x0 to x1: its top `off` under the curve, th0 thick at x0 and th1 at x1, the top edge
+       running cutL / cutR further than the bottom at the ends (their slant). Colours c0 -> c1 across (along x from gx0
+       to gx1) when `across`, else top c0, bottom c1. */
+    void strip(Strip &st, const View &v, float x0, float x1, float off, float th0, float th1, float cutL, float cutR, Rgba c0, Rgba c1,
+               bool across = false, float gx0 = 0.0f, float gx1 = 0.0f, bool draw = true) {
+        int n = (int)ceilf((x1 - x0) / 10.0f);
+        n = n < 1 ? 1 : n > 95 ? 95 : n;
+        for (int i = 0; i <= n; i++) {
+            const float t = (float)i / (float)n;
+            const float xb = x0 + (x1 - x0) * t, xt = x0 + cutL + (x1 + cutR - x0 - cutL) * t, th = th0 + (th1 - th0) * t;
+            st.top[2 * i] = v.X(xt); st.top[2 * i + 1] = v.Y(curve(xt) + off);
+            st.bot[2 * i] = v.X(xb); st.bot[2 * i + 1] = v.Y(curve(xb) + off + th);
+            if (across) {
+                const float g = gx1 > gx0 ? clamp01((xb - gx0) / (gx1 - gx0)) : 0.0f;
+                st.ct[i] = st.cb[i] = mix(c0, c1, g);
+            } else {
+                st.ct[i] = c0; st.cb[i] = c1;
+            }
+        }
+        st.n = n + 1;
+        if (draw) {
+            s.band(st.top, st.bot, st.ct, st.cb, st.n);
+        }
+    }
+    void outline(const Strip &st, Rgba c, float th) {
+        float pts[2 * 200];
+        int k = 0;
+        for (int i = 0; i < st.n; i++) { pts[k++] = st.top[2 * i]; pts[k++] = st.top[2 * i + 1]; }
+        for (int i = st.n - 1; i >= 0; i--) { pts[k++] = st.bot[2 * i]; pts[k++] = st.bot[2 * i + 1]; }
+        s.path(pts, k / 2, c, th * u, true);
+    }
+    /* a four-cornered plate (clockwise from top left) with a colour at each corner; points in pixels */
+    void plate(const float *a, const float *b, const float *c, const float *d, Rgba ca, Rgba cb, Rgba cc, Rgba cd) {
+        const float top[4] = {a[0], a[1], b[0], b[1]}, bot[4] = {d[0], d[1], c[0], c[1]};
+        const Rgba ct[2] = {ca, cb}, cbt[2] = {cd, cc};
+        s.band(top, bot, ct, cbt, 2);
+    }
+
+    /* text leaning forward, outlined, its fill shaded top to bottom; x is where it starts on the side (it runs toward the
+       middle of the screen: right-aligned on the right side) */
+    void text_fx(const View &v, const char *t, float x, float baseY, float size, Rgba top, Rgba bot, Rgba line, float lineK, bool follow) {
+        TextOpts o;
+        o.grad = true; o.bottom = bot; o.outline = line; o.outlineSize = size * u * (lineK > 0.0f ? lineK : 0.08f);
+        o.lean = 0.16f; o.baseline = true; o.follow = follow ? (v.right ? -1 : 1) : 0;
+        s.text(follow ? x * u : v.X(x), v.Y(baseY), t, size * u, top, v.right ? 2 : 0, o);
+    }
+    void number(const View &v, const char *t, float x, float y, float size) {
+        TextOpts o;
+        o.grad = true; o.bottom = rgba(169, 226, 255, 1); o.outline = rgba(4, 10, 28, 0.95f); o.outlineSize = size * u * 0.06f;
+        o.lean = 0.16f; o.baseline = true;
+        s.text(v.X(x), v.Y(y), t, size * u, rgba(255, 255, 255, 1), 1, o);
+    }
+
+    /* the blade round the blast number: an arc, lit up to t */
+    template <class F>
+    void blade(Strip &st, const View &v, float t, F colours) {
+        const float cx = 60, cy = 236, r = 64, a0 = -kPi / 2 - 0.25f, a1 = 0.15f;
+        const int n = 36;
+        for (int i = 0; i <= n; i++) {
+            const float k = (float)i / n * t, a = a0 + (a1 - a0) * k, w = 1.2f + 8.0f * sinf(kPi * fmin2(1.0f, k * 1.1f));
+            st.top[2 * i] = v.X(cx + cosf(a) * r); st.top[2 * i + 1] = v.Y(cy + sinf(a) * r);
+            st.bot[2 * i] = v.X(cx + cosf(a) * (r - w)); st.bot[2 * i + 1] = v.Y(cy + sinf(a) * (r - w));
+            st.ct[i] = st.cb[i] = colours((float)i / n * t);
+        }
+        st.n = n + 1;
+        s.band(st.top, st.bot, st.ct, st.cb, st.n);
+    }
+
+    void draw_stats(const View &v, const SideIn &f, Anim &an, float dt) {
+        int n = 0;
+        for (int k = 0; k < 4; k++) {
+            const int st = f.status[k];
+            const bool on = st != 0;
+            an.stat[k] += ((on ? 1.0f : 0.0f) - an.stat[k]) * clamp01(dt * 10.0f);
+            if (an.stat[k] < 0.02f) {
+                continue;
+            }
+            if (on) {
+                an.up[k] = st > 0; /* (while it fades out: the way it was) */
+            }
+            const bool up = an.up[k];
+            const float a = an.stat[k];
+            const float x = 204.0f + (float)n * 40.0f, sz = 30.0f;
+            const float y = curve(x + 15.0f) + 64.0f;
+            n++;
+            const float keep = A;
+            A = A * a;
+            const float p0[2] = {v.X(x + 6), v.Y(y)}, p1[2] = {v.X(x + sz + 6), v.Y(y)}, p2[2] = {v.X(x + sz), v.Y(y + sz)}, p3[2] = {v.X(x), v.Y(y + sz)};
+            const Rgba back = rgba(6, 14, 34, 0.8f);
+            plate(p0, p1, p2, p3, back, back, back, back);
+            const float quad[8] = {p0[0], p0[1], p1[0], p1[1], p2[0], p2[1], p3[0], p3[1]};
+            s.path(quad, 4, col(kStatColour[k], 1, up ? 0.9f : 0.45f), 1.4f * u, true);
+            const float ts = 20.0f * u;
+            TextOpts o;
+            o.outline = rgba(4, 10, 28, 0.9f); o.outlineSize = 1.2f * u; o.fit = (sz - 6) * u;
+            s.text(v.X(x + 3 + sz / 2), v.Y(y + sz / 2) - ts * 0.5f, kStatShort[k], ts, up ? rgba(255, 255, 255, 1) : rgba(150, 150, 160, 0.9f), 1, o);
+            /* the arrow at the chip's corner: up green, down red */
+            const float ax = v.X(x + sz + 2), ay = v.Y(y + (up ? 5 : sz - 5)), ar = 6 * u;
+            const float tri[6] = {ax, up ? ay - ar : ay + ar, ax + ar, up ? ay + ar * 0.7f : ay - ar * 0.7f, ax - ar, up ? ay + ar * 0.7f : ay - ar * 0.7f};
+            s.poly(tri, 3, up ? rgba(92, 255, 122, 1) : rgba(255, 75, 58, 1));
+            s.path(tri, 3, rgba(4, 10, 28, 0.9f), 1.5f * u, true);
+            A = keep;
+        }
+    }
+
+    void draw_combo(const View &v, const SideIn &f, Anim &an, const char *wordHits, const char *wordDamage, const char *const *msgs, bool dot) {
+        if (!an.hitSeqSet || f.hitSeq != an.hitSeq) {
+            an.hitSeq = f.hitSeq; an.hitSeqSet = true;
+            if (f.hudHits >= 2) {
+                if (!an.comboOn) { an.comboAt = now; }
+                an.comboOn = true; an.hits = f.hudHits; an.popAt = now;
+            } else if (an.comboOn) {
+                an.comboOn = false; an.comboOutAt = now;
+            }
+        }
+        if (f.hudDamage >= 0 && (!an.dmgToSet || (float)f.hudDamage != an.dmgTo)) {
+            const float shown = shown_damage(an, now);
+            an.dmgFrom = (an.comboOn && (float)f.hudDamage > an.dmgTo) ? shown : 0.0f; /* (as the game: a new combo counts from 0) */
+            an.dmgTo = (float)f.hudDamage; an.dmgToSet = true; an.dmgAt = now;
+            const float diff = an.dmgTo - an.dmgFrom;
+            an.dmgFor = diff > 6000.0f ? fmin2(1.5f, diff / 9500.0f) : 0.6f;
+        }
+        if (!an.msgSeqSet || f.msgSeq != an.msgSeq) {
+            if (an.msgSeqSet) {
+                an.msg = (f.msg >= 0 && f.msg < 5) ? f.msg : 0;
+                an.msgAt = now; an.msgOn = true;
+            }
+            an.msgSeq = f.msgSeq; an.msgSeqSet = true;
+        }
+        const float inK = an.comboOn ? clamp01((float)((now - an.comboAt) / 0.15)) : 1.0f - clamp01((float)((now - an.comboOutAt) / 0.25));
+        const float msgT = (float)(now - an.msgAt);
+        const bool msgOn = an.msgOn && msgT < 1.4f;
+        if (inK <= 0.0f && !msgOn) {
+            return;
+        }
+        const float x0 = 214, y0 = 188;
+        const float keep = A;
+        if (inK > 0.0f) {
+            A = keep * inK;
+            const float slide = (1.0f - inK) * -40.0f; /* (slides in from its edge, and out back to it) */
+            const Rgba d0 = rgba(5, 12, 32, 0.7f), d1 = rgba(5, 12, 32, 0);
+            const float a[2] = {v.X(x0 + 14 + slide), v.Y(y0)}, b[2] = {v.X(x0 + 236 + slide), v.Y(y0)}, c[2] = {v.X(x0 + 222 + slide), v.Y(y0 + 86)}, d[2] = {v.X(x0 + slide), v.Y(y0 + 86)};
+            plate(a, b, c, d, d0, d1, d1, d0);
+            const Rgba cy = rgba(150, 235, 255, 0.95f);
+            const float e[2] = {v.X(x0 + 20 + slide), v.Y(y0)}, f2[2] = {v.X(x0 + 6 + slide), v.Y(y0 + 86)};
+            plate(a, e, f2, d, cy, cy, cy, cy);
+            const float pop = 1.0f + 0.22f * (1.0f - clamp01((float)((now - an.popAt) / 0.18)));
+            char num[16];
+            snprintf(num, sizeof(num), "%d", an.hits > 999 ? 999 : an.hits);
+            text_fx(v, num, x0 + 26 + slide, y0 + 54, 62.0f * pop, rgba(255, 246, 200, 1), rgba(255, 178, 30, 1), rgba(40, 14, 4, 0.95f), 0.07f, false);
+            text_fx(v, wordHits, 8, y0 + 52, 22.0f, rgba(255, 255, 255, 1), rgba(255, 210, 122, 1), rgba(40, 14, 4, 0.95f), 0.0f, true);
+            if (an.dmgTo > 0.0f) {
+                int dmg = (int)floorf(shown_damage(an, now) + 0.5f);
+                dmg = dmg > 99999 ? 99999 : dmg;
+                char t[24];
+                damage_text(t, sizeof(t), dmg, dot);
+                text_fx(v, t, x0 + 30 + slide, y0 + 80, 24.0f, rgba(255, 255, 255, 1), rgba(169, 226, 255, 1), rgba(4, 10, 28, 0.95f), 0.0f, false);
+                text_fx(v, wordDamage, 8, y0 + 79, 15.0f, rgba(207, 232, 255, 1), rgba(143, 184, 232, 1), rgba(4, 10, 28, 0.95f), 0.0f, true);
+            }
+        }
+        if (msgOn) { /* the event banner: in 0.1 s, held 1.2 s, out 0.1 s (as the game's) */
+            const float a = msgT < 0.1f ? msgT / 0.1f : msgT > 1.3f ? (1.4f - msgT) / 0.1f : 1.0f;
+            A = keep * clamp01(a);
+            const float slide = (1.0f - clamp01(msgT / 0.1f)) * -30.0f;
+            const float by = y0 + 98, bw = 250;
+            const float *c = kMsgColour[an.msg];
+            const float p0[2] = {v.X(x0 + 10 + slide), v.Y(by)}, p1[2] = {v.X(x0 + bw + slide), v.Y(by)}, p2[2] = {v.X(x0 + bw - 10 + slide), v.Y(by + 34)}, p3[2] = {v.X(x0 + slide), v.Y(by + 34)};
+            plate(p0, p1, p2, p3, col(c, 1, 0.95f), col(c, 1, 0), col(c, 1, 0), col(c, 1, 0.95f));
+            text_fx(v, msgs[an.msg], x0 + 18 + slide, by + 26, 25.0f, rgba(255, 255, 255, 1), rgba(255, 241, 200, 1), rgba(30, 8, 4, 0.9f), 0.0f, false);
+        }
+        A = keep;
+    }
+
+    void draw_timer(const Timer &timer, float cxPx) {
+        if (!timer.set) {
+            return;
+        }
+        /* (the Lua draws at hud.w / 2 and 6 / 62 units from the top: here pixels from the picture's centre line) */
+        const float cx = cxPx, w = 132 * u, h = 62 * u, sl = 14 * u, top = oy + 6 * u;
+        const float a[2] = {cx - w / 2, top}, b[2] = {cx + w / 2, top}, c[2] = {cx + w / 2 - sl, top + h}, d[2] = {cx - w / 2 + sl, top + h};
+        const float dn = 4 * u;
+        const float sa[2] = {a[0], a[1] + dn}, sb[2] = {b[0], b[1] + dn}, sc2[2] = {c[0], c[1] + dn}, sd[2] = {d[0], d[1] + dn};
+        const Rgba sh = rgba(0, 0, 0, 0.35f);
+        plate(sa, sb, sc2, sd, sh, sh, sh, sh);
+        plate(a, b, c, d, rgba(30, 60, 118, 0.95f), rgba(30, 60, 118, 0.95f), rgba(7, 16, 38, 0.95f), rgba(7, 16, 38, 0.95f));
+        const float quad[8] = {a[0], a[1], b[0], b[1], c[0], c[1], d[0], d[1]};
+        s.path(quad, 4, rgba(140, 190, 255, 0.7f), 1.4f * u, true);
+        const float ln[4] = {cx - w / 2 + sl + 6 * u, top + h + 5 * u, cx + w / 2 - sl - 6 * u, top + h + 5 * u};
+        s.path(ln, 2, rgba(150, 235, 255, 0.9f), 2.5f * u, false);
+        if (timer.clock && timer.value < 0) { /* no limit: a lemniscate, leaning as the numbers do */
+            float pts[2 * 64];
+            const float r = 34 * u;
+            for (int i = 0; i < 64; i++) {
+                const float t = 2 * kPi * (float)i / 64.0f, dd = 1.0f + sinf(t) * sinf(t);
+                const float x = r * cosf(t) / dd, y = r * sinf(t) * cosf(t) / dd * 1.25f;
+                pts[2 * i] = cx + x - 0.16f * y; pts[2 * i + 1] = top + h * 0.5f + y;
+            }
+            s.path(pts, 64, rgba(4, 10, 28, 0.95f), 12 * u, true);
+            s.path(pts, 64, rgba(225, 245, 255, 1), 5 * u, true);
+            return;
+        }
+        const int t = timer.value > 999 ? 999 : timer.value < 0 ? 0 : timer.value;
+        const bool low = timer.clock && t < 10;
+        const float pulse = low ? 0.75f + 0.25f * sinf((float)fmod(now, 6.2831853 / 9.0) * 9.0f) : 1.0f;
+        char num[16];
+        snprintf(num, sizeof(num), "%d", t);
+        TextOpts o;
+        o.grad = true; o.bottom = low ? rgba(255, 90, 60, pulse) : rgba(169, 226, 255, 1); o.outline = rgba(4, 10, 28, 0.95f);
+        o.outlineSize = 52 * u * 0.08f; o.lean = 0.16f; o.baseline = true;
+        s.text(cx, oy + 56 * u, num, 52 * u, low ? rgba(255, 210, 200, pulse) : rgba(255, 255, 255, 1), 1, o);
+    }
+
+    void draw_side(int side, bool right, const SideIn &f, Anim &an, bool portraits, bool gauges, bool combo, const char *wordHits, const char *wordDamage,
+                   const char *const *msgs, bool dot) {
+        (void)side;
+        View v = view(right);
+        if (!gauges) {
+            if (combo) { draw_combo(v, f, an, wordHits, wordDamage, msgs, dot); }
+            return;
+        }
+        const float hpMax = f.hpMax > 0 ? (float)f.hpMax : 10000.0f;
+        const float hp = fmin2(fmax2((float)f.hp, 0.0f), hpMax);
+        int bars = ((int)hpMax + 9999) / 10000;
+        bars = bars < 1 ? 1 : bars > 7 ? 7 : bars;
+        int left = 0;
+        if (hp > 0) { left = ((int)hp + 9999) / 10000; left = left > 7 ? 7 : left; }
+        const float dt = an.frameAt >= 0.0 ? fmin2((float)(now - an.frameAt), 0.25f) : 0.0f;
+        an.frameAt = now;
+        const int key = (f.active << 16) | (f.chara + 1);
+        if (!an.init || key != an.key) {
+            an.init = true; an.key = key; an.trail = hp; an.lastHp = hp; an.ki = (float)f.ki; an.blast = (float)f.blast;
+            an.kiTrail = (float)f.ki; an.lastKi = (float)f.ki; an.mp = (float)f.maxPower / 30000.0f;
+        }
+        if (hp < an.lastHp) { an.hitAt = now; } /* (each hit of a combo keeps the white standing while it goes on) */
+        an.lastHp = hp;
+        if (hp < an.trail - 0.5f) {
+            if (now - an.hitAt > 0.45) { /* then it runs down to the health */
+                an.trail = fmax2(an.trail - fmax2(2500.0f, (an.trail - hp) * 3.0f) * dt, hp);
+            }
+        } else {
+            an.trail = hp;
+        }
+        an.ki = an.ki + ((float)f.ki - an.ki) * clamp01(dt * 14.0f);
+        /* ki spent: as health, the part just lost stands in red, then runs down to the ki. It stands as long as ki keeps
+           going: a charged attack spends it in steps. */
+        if ((float)f.ki < an.lastKi) { an.kiAt = now; }
+        an.lastKi = (float)f.ki;
+        if ((float)f.ki < an.kiTrail - 0.5f) {
+            if (now - an.kiAt > 0.9) {
+                an.kiTrail = fmax2(an.kiTrail - fmax2(15000.0f, (an.kiTrail - (float)f.ki) * 3.0f) * dt, (float)f.ki);
+            }
+        } else {
+            an.kiTrail = (float)f.ki;
+        }
+        an.blast = an.blast + ((float)f.blast - an.blast) * clamp01(dt * 10.0f);
+        an.mp = an.mp + (clamp01((float)f.maxPower / 30000.0f) - an.mp) * clamp01(dt * 14.0f);
+
+        /* the corner's shade, so that the parts read over a bright sky */
+        s.glow(v.X(80), v.Y(40), 620 * u, rgba(5, 12, 32, 0.55f), rgba(5, 12, 32, 0.22f));
+
+        /* the fighter */
+        if (portraits) {
+            const float wx0 = v.X(0), wx1 = v.X(230);
+            const float win[4] = {fmin2(wx0, wx1), v.Y(0), fmax2(wx0, wx1), v.Y(210)};
+            const float fade[4] = {v.X(kFaceX + 8), v.Y(kFaceY - 10), 52 * u, 116 * u};
+            s.portrait(side, v.X(kFaceX), v.Y(kFaceY), kArtW * u, right, win, fade, rgba(255, 255, 255, 1));
+        }
+
+        /* blast stock: the number under the fighter, the blade round it lit as the next stock fills */
+        const float stock = an.blast / 100000.0f;
+        const int count = (int)floorf(stock + 0.001f), most = f.blastMax / 100000;
+        const float part = (count >= most && most > 0) ? 1.0f : stock - (float)count;
+        Strip st;
+        const Rgba dark = rgba(6, 16, 40, 0.85f);
+        blade(st, v, 1.0f, [dark](float) { return dark; });
+        outline(st, outlineC(), 1 * u);
+        if (part > 0.01f) {
+            const Rgba c0 = rgba(70, 170, 255, 1), c1 = rgba(215, 250, 255, 1);
+            blade(st, v, part, [c0, c1](float t) { return mix(c0, c1, t); });
+        }
+        char num[8];
+        snprintf(num, sizeof(num), "%d", count < 0 ? 0 : count > 99 ? 99 : count);
+        number(v, num, 58, 258, 66);
+
+        /* health shakes for a moment after a hit */
+        const float shake = (now - an.hitAt) < 0.25 ? (1.0f - (float)(now - an.hitAt) / 0.25f) * 3.0f : 0.0f;
+        View w = v;
+        if (shake > 0.0f) {
+            w = view(right, cosf((float)fmod(now, 6.2831853 / 70.0) * 70.0f) * shake * u * 0.4f * (right ? -1.0f : 1.0f),
+                     sinf((float)fmod(now, 6.2831853 / 90.0) * 90.0f) * shake * u * 0.6f);
+        }
+
+        /* the reserve bars: one pip per bar after the one being spent, each in its bar's colour */
+        for (int i = 0; i <= bars - 2; i++) {
+            const float x = kPipX + (float)i * kPipStep;
+            const int n = i + 1;
+            if (n < left) {
+                strip(st, w, x, x + kPipW, 4, 8, 8, 4, 4, col(kBar[n - 1][1], 1, 1), col(kBar[n - 1][0], 1, 1));
+            } else {
+                strip(st, w, x, x + kPipW, 4, 8, 8, 4, 4, rgba(8, 18, 40, 0.85f), rgba(8, 18, 40, 0.85f));
+            }
+            outline(st, outlineC(), 1 * u);
+        }
+
+        /* the health bar: the bar being spent over the next one's colour, the damage just taken in red */
+        const float x0 = kBarX0, x1 = kBarX1, len = x1 - x0;
+        #define MH_THICK(x) (16.0f - 6.0f * ((x) - x0) / len)
+        strip(st, w, x0 - 3, x1 + 3, 15, 22, 16, 10, 14, rgba(4, 10, 26, 0.9f), rgba(4, 10, 26, 0.9f));
+        outline(st, outlineC(), 1.2f * u);
+        const float barPart = left > 0 ? clamp01((hp - (float)(left - 1) * 10000.0f) / 10000.0f) : 0.0f;
+        if (left > 1) {
+            strip(st, w, x0, x1, 18, MH_THICK(x0), MH_THICK(x1), 8, 12, col(kBar[left - 2][0], 0.72f, 1), col(kBar[left - 2][1], 0.8f, 1), true, x0, x1);
+        }
+        const float trailPart = left > 0 ? clamp01((an.trail - (float)(left - 1) * 10000.0f) / 10000.0f) : 0.0f;
+        if (trailPart > barPart + 0.002f) {
+            const float xe = x0 + len * trailPart;
+            strip(st, w, x0, xe, 18, MH_THICK(x0), MH_THICK(xe), 8, 8, lostC(), lostC());
+        }
+        if (barPart > 0.002f && left > 0) {
+            const float xe = x0 + len * barPart;
+            strip(st, w, x0, xe, 18, MH_THICK(x0), MH_THICK(xe), 8, 8, col(kBar[left - 1][0], 1, 1), col(kBar[left - 1][1], 1, 1), true, x0, x1);
+            /* the shine along its top: its ends on the bar's own slanted ends */
+            const float s0 = 5, s1 = 4, c0 = 8 * s0 / MH_THICK(x0), c1 = 8 * s1 / MH_THICK(xe);
+            strip(st, w, x0 + 8 - c0, xe + 8 - c1, 18, s0, s1, c0, c1, rgba(255, 255, 255, 0.35f), rgba(255, 255, 255, 0.35f));
+        }
+        #undef MH_THICK
+
+        /* ki: one cell per bar, close together, along the same stroke. Then the max power gauge: charging on with full ki
+           fills it, shown as blue spreading over the full cells; when it is full the powered-up mode begins and the same
+           gauge is its time, running down in blue. */
+        int kiBars = f.kiMax > 0 ? (f.kiMax + 19999) / 20000 : 5;
+        kiBars = kiBars < 1 ? 1 : kiBars > 8 ? 8 : kiBars;
+        const float ki = an.ki / 20000.0f, mpCells = an.mp * (float)kiBars;
+        const bool mp = f.poweredUp; /* the powered-up state itself (FpSide::poweredUp), not "ki is full" */
+        const float pulse = mp ? 0.85f + 0.15f * sinf((float)fmod(now, 6.2831853 / 8.0) * 8.0f) : 1.0f;
+        const float charge = (!mp && an.mp > 0.004f) ? 0.8f + 0.2f * sinf((float)fmod(now, 6.2831853 / 14.0) * 14.0f) : 1.0f; /* (a quicker flicker while it fills) */
+        const float *m0 = kMp[0], *m1 = kMp[1];
+        const float *k0 = kKi[0][0], *k1 = kKi[0][1];
+        if (mp) { k0 = m0; k1 = m1; }
+        for (int i = 0; i < kiBars; i++) {
+            const float x = kKiX + (float)i * kKiStep;
+            const float fill = mp ? clamp01(mpCells - (float)i) : clamp01(ki - (float)i);
+            const float g = mp ? 0.0f : clamp01(mpCells - (float)i); /* (the max power filling, over the ki) */
+            const bool on = fill >= 0.999f;
+            strip(st, w, x, x + kKiW, 44, 12, 12, 6, 6, rgba(6, 14, 34, 0.85f), rgba(6, 14, 34, 0.85f));
+            outline(st, outlineC(), ((on || g > 0.0f) ? 2.0f : 1.2f) * u);
+            const float lost = mp ? 0.0f : clamp01(an.kiTrail / 20000.0f - (float)i); /* (the ki just spent, under what is left) */
+            if (lost > fill + 0.01f) {
+                strip(st, w, x + 2.5f, x + 2.5f + (kKiW - 5) * lost, 46.5f, 7, 7, 5, 5, lostC(), lostC());
+            }
+            if (fill > 0.01f) {
+                strip(st, w, x + 2.5f, x + 2.5f + (kKiW - 5) * fill, 46.5f, 7, 7, 5, 5, col(k0, pulse, 1), col(k1, pulse, 1));
+            }
+            if (g > 0.01f) {
+                strip(st, w, x + 2.5f, x + 2.5f + (kKiW - 5) * g, 46.5f, 7, 7, 5, 5, col(m0, charge, 1), col(m1, charge, 1));
+            }
+        }
+
+        draw_stats(v, f, an, dt);
+        if (combo) { draw_combo(v, f, an, wordHits, wordDamage, msgs, dot); }
+    }
+};
+
+/* ------------------------------------------------------------------------------------------------- the HUD */
+struct Labels {
+    const char *hits, *damage;       /* HITS / DAMAGE (translated) */
+    const char *msg[5];              /* the five event messages */
+    bool dot;                        /* thousands with a dot (es, pt) */
+};
+struct Options { float opacity; bool gauges, timer, combo, portraits; };
+
+struct Hud {
+    Anim an[2];
+    double enterAt, leaveAt;
+    bool wasOn, haveLast;
+    FpState last;
+    Hud() : enterAt(0), leaveAt(-10), wasOn(false), haveLast(false) { memset(&last, 0, sizeof(last)); }
+};
+
+/* is there something to draw: the fight on with its gauges, or the last 0.2 s fading out */
+inline bool visible(const Hud &h, const FpState &st, double now) {
+    return (st.battle && st.gauges) || h.wasOn || (h.haveLast && now - h.leaveAt < 0.2); /* (wasOn: it has not drawn the leaving yet) */
+}
+
+/* Draws the HUD for the state given; true if it drew. cx: the picture's centre line in pixels (the timer's). */
+template <class Sink>
+bool draw_hud(Sink &s, Hud &h, const FpState &st, double now, float u, float ox, float oy, float W, const Options &o, const Labels &lb,
+              bool swapped) {
+    const bool on = st.battle && st.gauges;
+    if (on && !h.wasOn) {
+        h.enterAt = now;
+        h.an[0].reset(); h.an[1].reset();
+    }
+    if (!on && h.wasOn) {
+        h.leaveAt = now;
+    }
+    h.wasOn = on;
+    const FpState *g = &st;
+    float fade;
+    if (on) {
+        h.last = st; h.haveLast = true;
+        fade = clamp01((float)((now - h.enterAt) / 0.25));
+    } else if (now - h.leaveAt < 0.2 && h.haveLast) {
+        g = &h.last;
+        fade = 1.0f - (float)((now - h.leaveAt) / 0.2);
+    } else {
+        return false;
+    }
+    Painter<Sink> p(s, u, ox, oy, W, fade * clamp01(o.opacity), now);
+    for (int place = 0; place < 2; place++) {
+        const int side = place ^ (swapped ? 1 : 0);
+        const FpSide &fs = g->side[side];
+        if (!fs.found) {
+            continue;
+        }
+        SideIn in = side_in(fs);
+        if (!o.combo) { /* the game's counter stays: nothing of it is drawn, and no event is taken from it */
+            in.hudHits = 0; in.hudDamage = -1; in.hitSeq = h.an[side].hitSeq; in.msgSeq = h.an[side].msgSeq;
+        }
+        if (o.gauges || o.combo) {
+            p.draw_side(side, place == 1, in, h.an[side], o.portraits, o.gauges, o.combo, lb.hits, lb.damage, lb.msg, lb.dot);
+        }
+    }
+    // In Gameplay modern, an unlimited fight has no timer indicator at all (not even its frame).
+    if (o.timer && !(g->timerClock != 0 && g->timer < 0)) {
+        Timer t; t.set = g->battle && g->timerSet; t.value = g->timer; t.clock = g->timerClock != 0;
+        p.draw_timer(t, ox + W * 0.5f);
+    }
+    return true;
+}
+
+} /* namespace modernhud */
+
+#endif
