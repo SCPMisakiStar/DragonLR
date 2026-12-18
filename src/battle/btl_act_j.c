@@ -559,7 +559,7 @@ s32 BtlAct_QueueTransform(BtlActJChr *chr, s32 index) {
 #endif
                 (redirectSsj3ToSsj4 ? 8 :
                  (redirectVegetaSsj2ToSsj4 ? 8 :
-                  (syntheticGohanUltimate ? 1 :
+                  (syntheticGohanUltimate ? 10 :
                    (syntheticFreezerFinal ? BtlParam_GetSlotA4(chr, 0) :
                     ((returnToSpecialBase || syntheticVegetaForward) ? 0 : BtlParam_GetSlotA4(chr, index))))));
     s32 unk24 = (returnToSpecialBase || syntheticVegetaForward || syntheticFreezerFinal || syntheticGohanUltimate) ? 0 : BtlParam_GetSlotA8(chr, index);
