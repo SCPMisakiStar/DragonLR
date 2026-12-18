@@ -1396,7 +1396,6 @@ extern void StgGrid_MoveLeft(s32 *ids, s32 *col, s32 row);
 extern void StgGrid_MoveDown(s32 *ids, s32 *col, s32 *row, s32 rows);
 extern void StgGrid_MoveUp(s32 *ids, s32 *col, s32 *row, s32 rows);
 extern void Battle_ClearWork(void);
-extern void BattleMusic_SetPlaylist(const s32 *ids, s32 count, s32 selected);
 extern void BattleSetup_SetRule(s32 screenMode, s32 mode, s32 bgm, s32 timeLimit, s32 announcer, s32 stage, s32 unk10);
 extern void BattleSetup_SetSide(s32 sideNo, s32 control, s32 pad, s32 memberCount, s32 unk1FC, s32 unk200, s32 lead,
                                 void *bits);
@@ -2324,7 +2323,6 @@ s32 TeamSel_Run(s32 section) {
         handicap[1] = gSaveData->rule[4] ^ 1;
         cpuLevel = CpuLevel_FromSetting(gSaveData->rule[1]);
         Battle_ClearWork();
-        BattleMusic_SetPlaylist(gTeamSel->bgmIds, gTeamSel->bgmCount - 1, bgm);
         BattleSetup_SetRule(gTeamSel->players == TEAMSEL_PLAYERS_TWO, 0, bgm, timeLimit, gSaveData->rule[2],
                             gTeamSel->stage->stage, gSaveData->rule[5] ^ 1);
         switch (gTeamSel->players) {
