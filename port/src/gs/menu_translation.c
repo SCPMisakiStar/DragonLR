@@ -3,11 +3,7 @@
 #include "menu_text.h"
 #include "ui_text_extract.h"
 #include "ui_text_translate.h"
-#ifndef _WIN32
 #include <dirent.h>
-#else
-#include <io.h>
-#endif
 #include <pthread.h>
 #include <stdint.h>
 #include <limits.h>
@@ -16,12 +12,6 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#ifdef _WIN32
-#include <direct.h>
-#include <windows.h> /* GetModuleFileNameA */
-#elif defined(__APPLE__)
-#include <mach-o/dyld.h> /* _NSGetExecutablePath */
-#endif
 
 enum { TR_MAX_FILE = 1024 * 1024, TR_MAX_ROWS = 640, TR_MAX_GROUPS = 160 };
 enum { TR_PORT_TEXT_COUNT = 13, TR_PORT_TEXT_MAX = 1024, TR_PORT_MAX_FILE = 1024 * 1024 };
@@ -559,22 +549,6 @@ static int tr_copy_one(const char *source, const char *destination) {
 static void tr_copy_catalogs(const char *root, const char *kind, const char *destinationDir) {
     char source[1200], destination[1200], sourceDir[1200], locale[16];
     if (snprintf(sourceDir, sizeof(sourceDir), "%s/%s", root, kind) >= (int)sizeof(sourceDir)) return;
-#ifdef _WIN32
-    {
-        struct _finddata_t entry;
-        intptr_t handle;
-        if (snprintf(source, sizeof(source), "%s/*.json", sourceDir) >= (int)sizeof(source)) return;
-        handle = _findfirst(source, &entry);
-        if (handle == -1) return;
-        do {
-            if (!tr_locale_name(entry.name, locale, sizeof(locale))) continue;
-            if (snprintf(source, sizeof(source), "%s/%s", sourceDir, entry.name) >= (int)sizeof(source) ||
-                snprintf(destination, sizeof(destination), "%s/%s", destinationDir, entry.name) >= (int)sizeof(destination)) continue;
-            tr_copy_one(source, destination);
-        } while (_findnext(handle, &entry) == 0);
-        _findclose(handle);
-    }
-#else
     {
         DIR *dir = opendir(sourceDir);
         struct dirent *entry;
@@ -587,7 +561,6 @@ static void tr_copy_catalogs(const char *root, const char *kind, const char *des
         }
         closedir(dir);
     }
-#endif
 }
 /* The folder of the bundled catalogs: from the working folder (a source checkout's port/translations, a release's
    translations), or else from the program's own folder (a release started from elsewhere: a shortcut, a terminal in
@@ -602,21 +575,14 @@ static int tr_bundled_dir(char *out, size_t size) {
         snprintf(path, sizeof(path), "%s/labels/en.json", kHere[i]);
         if (access(path, 0) == 0) { snprintf(out, size, "%s", kHere[i]); return 1; }
     }
-#ifdef _WIN32
-    n = (long)GetModuleFileNameA(NULL, exe, sizeof(exe) - 1);
-#elif defined(BT3_ANDROID) /* (files "next to the program" are in the app's folder) */
+#if   defined(BT3_ANDROID) /* (files "next to the program" are in the app's folder) */
     n = (long)snprintf(exe, sizeof(exe), "%s", getenv("BT3_PROGRAM") != NULL ? getenv("BT3_PROGRAM") : "bt3");
-#elif defined(__APPLE__)
-    { uint32_t cap = sizeof(exe) - 1; n = _NSGetExecutablePath(exe, &cap) == 0 ? (long)strlen(exe) : -1; }
 #else
     n = (long)readlink("/proc/self/exe", exe, sizeof(exe) - 1);
 #endif
     if (n <= 0 || n >= (long)sizeof(exe) - 1) return 0;
     exe[n] = 0;
     slash = strrchr(exe, '/');
-#ifdef _WIN32
-    if (strrchr(exe, '\\') > slash) slash = strrchr(exe, '\\');
-#endif
     if (slash == NULL) return 0;
     slash[1] = 0;
     for (i = 0; i < 2; i++) {
@@ -635,11 +601,7 @@ static void tr_copy_all(const char *outDir, const char *labelsDir) {
     tr_copy_catalogs(src, "labels", labelsDir);
     for (i = 0; i < (int)(sizeof(extraCatalogs) / sizeof(extraCatalogs[0])); i++) {
         if (snprintf(catalogDir, sizeof(catalogDir), "%s/translations/%s", outDir, extraCatalogs[i]) >= (int)sizeof(catalogDir)) continue;
-#ifdef _WIN32
-        _mkdir(catalogDir);
-#else
         mkdir(catalogDir, 0755);
-#endif
         tr_copy_catalogs(src, extraCatalogs[i], catalogDir);
     }
 }
@@ -647,34 +609,14 @@ static int tr_translation_dir(const char *outDir, char *dir, size_t size) {
     char parent[1200];
     if (snprintf(parent, sizeof(parent), "%s/translations", outDir) >= (int)sizeof(parent) ||
         snprintf(dir, size, "%s/labels", parent) >= (int)size) return 0;
-#ifdef _WIN32
-    _mkdir(outDir);
-    _mkdir(parent);
-    _mkdir(dir);
-#else
     mkdir(outDir, 0755);
     mkdir(parent, 0755);
     mkdir(dir, 0755);
-#endif
     return 1;
 }
 /* Move catalogs from an older folder without replacing user edits in translations/labels. */
 static void tr_migrate(const char *outDir, const char *dir) {
     char oldPath[1200], newPath[1200], locale[16];
-#ifdef _WIN32
-    struct _finddata_t entry;
-    intptr_t handle;
-    if (snprintf(oldPath, sizeof(oldPath), "%s/*.json", outDir) >= (int)sizeof(oldPath)) return;
-    handle = _findfirst(oldPath, &entry);
-    if (handle == -1) return;
-    do {
-        if (!tr_locale_name(entry.name, locale, sizeof(locale))) continue;
-        if (snprintf(oldPath, sizeof(oldPath), "%s/%s", outDir, entry.name) >= (int)sizeof(oldPath) ||
-            snprintf(newPath, sizeof(newPath), "%s/%s", dir, entry.name) >= (int)sizeof(newPath)) continue;
-        if (access(newPath, 0) != 0) rename(oldPath, newPath);
-    } while (_findnext(handle, &entry) == 0);
-    _findclose(handle);
-#else
     DIR *folder = opendir(outDir);
     struct dirent *entry;
     if (folder == NULL) return;
@@ -685,7 +627,6 @@ static void tr_migrate(const char *outDir, const char *dir) {
         if (access(newPath, 0) != 0) rename(oldPath, newPath);
     }
     closedir(folder);
-#endif
 }
 static void tr_migrate_all(const char *outDir, const char *labelsDir) {
     char oldDir[1200];
@@ -798,21 +739,6 @@ static int tr_ui_option(const char *dir, const char *name, MenuTranslationOption
     return 1;
 }
 static void tr_list_extra(const char *dirPath, MenuTranslationOption *out, int capacity, int *count, int large) {
-#ifdef _WIN32
-    struct _finddata_t entry;
-    intptr_t handle;
-    char pattern[1200];
-    if (snprintf(pattern, sizeof(pattern), "%s/*.json", dirPath) >= (int)sizeof(pattern) ||
-        (handle = _findfirst(pattern, &entry)) == -1) return;
-    do {
-        MenuTranslationOption option;
-        int i;
-        if (!(large ? tr_ui_option(dirPath, entry.name, &option) : tr_option(dirPath, entry.name, &option))) continue;
-        for (i = 0; i < *count && strcmp(out[i].locale, option.locale) != 0; i++) {}
-        if (i == *count && *count < capacity) out[(*count)++] = option;
-    } while (_findnext(handle, &entry) == 0);
-    _findclose(handle);
-#else
     DIR *dir = opendir(dirPath);
     struct dirent *entry;
     if (!dir) return;
@@ -824,7 +750,6 @@ static void tr_list_extra(const char *dirPath, MenuTranslationOption *out, int c
         if (i == *count && *count < capacity) out[(*count)++] = option;
     }
     closedir(dir);
-#endif
 }
 int MenuTranslation_List(const char *outDir, MenuTranslationOption *out, int capacity) {
     char dirPath[1200], extraDir[1200];
@@ -834,20 +759,6 @@ int MenuTranslation_List(const char *outDir, MenuTranslationOption *out, int cap
     tr_migrate_all(outDir, dirPath);
     tr_copy_all(outDir, dirPath);
     UiText_ExtractOnStartup(outDir);
-#ifdef _WIN32
-    {
-        struct _finddata_t entry;
-        intptr_t handle;
-        char pattern[1200];
-        snprintf(pattern, sizeof(pattern), "%s/*.json", dirPath);
-        handle = _findfirst(pattern, &entry);
-        if (handle != -1) {
-            do { if (count < capacity && tr_option(dirPath, entry.name, &out[count])) count++; }
-            while (_findnext(handle, &entry) == 0);
-            _findclose(handle);
-        }
-    }
-#else
     {
         DIR *dir = opendir(dirPath);
         struct dirent *entry;
@@ -856,7 +767,6 @@ int MenuTranslation_List(const char *outDir, MenuTranslationOption *out, int cap
             closedir(dir);
         }
     }
-#endif
     if (snprintf(extraDir, sizeof(extraDir), "%s/translations/ui", outDir) < (int)sizeof(extraDir))
         tr_list_extra(extraDir, out, capacity, &count, 1);
     if (snprintf(extraDir, sizeof(extraDir), "%s/translations/port", outDir) < (int)sizeof(extraDir))

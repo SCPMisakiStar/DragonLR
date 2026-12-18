@@ -28,7 +28,7 @@
 /* The game's layouts. On Apple arm64 only where its pointers are 4 bytes (not in ptr32.py's libclang 18 parse there,
    which ignores __ptr32; the compile after it checks them); everywhere else always, so that a build whose game
    pointers are not 4 bytes stops here instead of reading the game's structures wrongly */
-#if (defined(__APPLE__) || defined(BT3_ANDROID)) && defined(__aarch64__)
+#if defined(BT3_ANDROID) && defined(__aarch64__)
 #define LAYOUT_ASSERT(c, m) _Static_assert(sizeof(void GAME_PTR) != 4 || (c), m)
 #else
 #define LAYOUT_ASSERT(c, m) _Static_assert(c, m)

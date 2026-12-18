@@ -33,11 +33,6 @@
 #include <pthread.h>
 #include <time.h>
 #include <unistd.h>
-#ifdef _WIN32
-#include <windows.h> /* GetModuleFileNameA */
-#elif defined(__APPLE__)
-#include <mach-o/dyld.h> /* _NSGetExecutablePath */
-#endif
 extern int Port_Setting(const char *name, int def);
 #define STBTT_assert(x) ((void)0) /* never stops the game over a font; face_open has checked what it relies on */
 #define STBTT_STATIC
@@ -403,22 +398,14 @@ static int font_dir_by_program(char *out, size_t size) {
     char exe[1024], path[1200];
     size_t i;
     char *slash;
-#ifdef _WIN32
-    long n = (long)GetModuleFileNameA(NULL, exe, sizeof(exe) - 1);
-#elif defined(BT3_ANDROID)
+#if   defined(BT3_ANDROID)
     long n = (long)snprintf(exe, sizeof(exe), "%s", getenv("BT3_PROGRAM") != NULL ? getenv("BT3_PROGRAM") : "bt3");
-#elif defined(__APPLE__)
-    uint32_t cap = sizeof(exe) - 1;
-    long n = _NSGetExecutablePath(exe, &cap) == 0 ? (long)strlen(exe) : -1;
 #else
     long n = (long)readlink("/proc/self/exe", exe, sizeof(exe) - 1);
 #endif
     if (n <= 0 || n >= (long)sizeof(exe) - 1) { return 0; }
     exe[n] = '\0';
     slash = strrchr(exe, '/');
-#ifdef _WIN32
-    if (strrchr(exe, '\\') > slash) { slash = strrchr(exe, '\\'); }
-#endif
     if (slash == NULL) { return 0; }
     slash[1] = '\0';
     for (i = 0; i < sizeof(kTry) / sizeof(kTry[0]); i++) {

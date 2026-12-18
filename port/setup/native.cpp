@@ -36,11 +36,7 @@ namespace {
 const char *kRomSha1 = "caee6c2269bba89fc51eea9e7beac3adbec9dc52";
 const char *kDbzpSha1 = "4f910969e05d9b25c83af7642b60da9949a4348b";
 const Uint32 kRomBase = 0x100000, kRomEnd = 0x2FF180;
-#ifdef _WIN32
-const char *kGame = "Tenkaichi3Decomp.exe";
-#else
 const char *kGame = "Tenkaichi3Decomp";
-#endif
 
 std::mutex sLock;
 std::mutex sThreadLock;
@@ -858,12 +854,7 @@ void step_test(const std::string &root) {
     SDL_DestroyProperties(props);
     SDL_DestroyEnvironment(env);
     if (proc == NULL) {
-#ifdef __APPLE__
-        throw Stop{std::string("The game could not be started: ") + SDL_GetError() +
-                   " (macOS may still be blocking it: see step 0 of README.txt)"};
-#else
         throw Stop{std::string("The game could not be started: ") + SDL_GetError()};
-#endif
     }
     size_t size = 0;
     int code = -1;

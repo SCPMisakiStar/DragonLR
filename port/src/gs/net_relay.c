@@ -31,15 +31,10 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
-#ifdef _WIN32
-#include <winsock2.h>
-#include <ws2tcpip.h>
-#else
 #include <arpa/inet.h>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
-#endif
 #include "net_relay.h"
 
 /* ---- MD5 and SHA-1 (for the login's key and the messages' integrity; small textbook versions) ---- */

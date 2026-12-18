@@ -26,11 +26,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <SDL3/SDL.h>
-#ifdef _WIN32
-#include <winsock2.h>
-#include <ws2tcpip.h>
-typedef int socklen_t;
-#else
 #include <arpa/inet.h>
 #include <fcntl.h>
 #include <netdb.h>
@@ -38,7 +33,6 @@ typedef int socklen_t;
 #include <sys/socket.h>
 #include <unistd.h>
 #define closesocket close
-#endif
 #include "gs_internal.h"
 
 extern int Port_PadRead(int socket, unsigned char *data); /* gs_input.c: the keyboard and the controllers */
@@ -1888,16 +1882,8 @@ static void net_start(int role, const char *host, const char *join) {
         sSock = sHandSock;
         sHandSock = -1;
     } else {
-#ifdef _WIN32
-        WSADATA w;
-        u_long on = 1;
-        WSAStartup(MAKEWORD(2, 2), &w);
-        sSock = (int)socket(AF_INET, SOCK_DGRAM, 0);
-        ioctlsocket(sSock, FIONBIO, &on);
-#else
         sSock = socket(AF_INET, SOCK_DGRAM, 0);
         fcntl(sSock, F_SETFL, fcntl(sSock, F_GETFL, 0) | O_NONBLOCK);
-#endif
     }
     sMe = sMode == 3 ? 0 : sMode - 1; /* (a spectator sees the match as the host does) */
     if (getenv("BT3_NET_LOCALPORT") != NULL && sCodeLocalPort == 0) { /* (across the restart into the session) */
@@ -2982,9 +2968,7 @@ int Port_NetView(void) {
  *   4. leaving the versus mode for the main menu ends the session: each side starts the program once more, as
  *      it normally is, with its own save.
  * ------------------------------------------------------------------------------------------------------------- */
-#ifndef _WIN32
 #include <unistd.h>
-#endif
 
 /* The session's own save folder: net_session beside the program's data (BT3_NET_SAVES=<folder>, testing: another,
    for several copies started in one folder). */
@@ -3005,17 +2989,7 @@ static void session_saves_empty(void) {
 
 static void relaunch(int role, const char *join, int port) {
     char value[160];
-#ifdef _WIN32
-    char exe[1024];
-    STARTUPINFOA si;
-    PROCESS_INFORMATION pi;
-#define SETENV(n, v) SetEnvironmentVariableA(n, v)
-#else
-#ifdef __APPLE__
-    char exe[1024];
-#endif
 #define SETENV(n, v) ((v) != NULL ? setenv(n, v, 1) : unsetenv(n))
-#endif
     SETENV("BT3_NET_HOST", NULL);
     SETENV("BT3_NET_JOIN", NULL);
     SETENV("BT3_NET_SPECTATE", NULL);
@@ -3064,24 +3038,8 @@ static void relaunch(int role, const char *join, int port) {
         SETENV("BT3_NOMOVIE", "1");
     }
     fflush(NULL);
-#ifdef _WIN32
-    GetModuleFileNameA(NULL, exe, sizeof(exe) - 1);
-    memset(&si, 0, sizeof(si));
-    si.cb = sizeof(si);
-    if (CreateProcessA(exe, NULL, NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi)) {
-        ExitProcess(0);
-    }
-#elif defined(BT3_ANDROID) /* (an app cannot start itself again: it closes, and the player opens it) */
+#if   defined(BT3_ANDROID) /* (an app cannot start itself again: it closes, and the player opens it) */
     _exit(0);
-#elif defined(__APPLE__)
-    {
-        extern int _NSGetExecutablePath(char *buf, uint32_t *size); /* <mach-o/dyld.h> */
-        uint32_t cap = sizeof(exe) - 1;
-        if (_NSGetExecutablePath(exe, &cap) == 0) {
-            char *argv[2] = {exe, NULL};
-            execv(exe, argv);
-        }
-    }
 #else
     {
         char *argv[2] = {(char *)"/proc/self/exe", NULL};
@@ -3097,29 +3055,11 @@ void Port_Restart(const char *language) {
     const char *settings = getenv("BT3_SETTINGS");
     /* With settings disabled, carry this run's choice through the restart. */
     if (settings != NULL && settings[0] == '\0' && language != NULL) {
-#ifdef _WIN32
-        SetEnvironmentVariableA("BT3_MENU_LANG", language);
-        _putenv_s("BT3_MENU_LANG", language);
-#else
         setenv("BT3_MENU_LANG", language, 1);
-#endif
     }
     fflush(NULL);
-#ifdef _WIN32
-    char exe[1024];
-    STARTUPINFOA si;
-    PROCESS_INFORMATION pi;
-    GetModuleFileNameA(NULL, exe, sizeof(exe) - 1);
-    memset(&si, 0, sizeof(si));
-    si.cb = sizeof(si);
-    if (CreateProcessA(exe, NULL, NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi)) ExitProcess(0);
-#elif defined(BT3_ANDROID) /* (an app cannot start itself again: it closes, and the player opens it) */
+#if   defined(BT3_ANDROID) /* (an app cannot start itself again: it closes, and the player opens it) */
     _exit(0);
-#elif defined(__APPLE__)
-    char exe[1024];
-    uint32_t cap = sizeof(exe) - 1;
-    extern int _NSGetExecutablePath(char *buf, uint32_t *size);
-    if (_NSGetExecutablePath(exe, &cap) == 0) { char *argv[2] = {exe, NULL}; execv(exe, argv); }
 #else
     char *argv[2] = {(char *)"/proc/self/exe", NULL};
     execv("/proc/self/exe", argv);
@@ -3150,12 +3090,7 @@ static char sSavesBefore[512];
 static int sSavesWasSet;
 
 static void put_env(const char *name, const char *value) {
-#ifdef _WIN32
-    SetEnvironmentVariableA(name, value);
-    _putenv_s(name, value != NULL ? value : "");
-#else
     if (value != NULL) { setenv(name, value, 1); } else { unsetenv(name); }
-#endif
 }
 
 void Port_NetSessionBegin(int role, const char *address, int port) {
@@ -3358,18 +3293,8 @@ int Port_LobbyStart(int host, const char *address, int port) {
     if (sSock >= 0) {
         closesocket(sSock);
     }
-#ifdef _WIN32
-    {
-        WSADATA w;
-        u_long on = 1;
-        WSAStartup(MAKEWORD(2, 2), &w);
-        sSock = (int)socket(AF_INET, SOCK_DGRAM, 0);
-        ioctlsocket(sSock, FIONBIO, &on);
-    }
-#else
     sSock = socket(AF_INET, SOCK_DGRAM, 0);
     fcntl(sSock, F_SETFL, fcntl(sSock, F_GETFL, 0) | O_NONBLOCK);
-#endif
     sCodeMode = 0;
     sCodeVia = 0;
     sCodeLocalPort = 0;
@@ -3465,12 +3390,6 @@ const char *Port_NetLanAddress(void) {
     }
     asked = now;
     text[0] = '\0';
-#ifdef _WIN32
-    {
-        WSADATA w;
-        WSAStartup(MAKEWORD(2, 2), &w);
-    }
-#endif
     s = (int)socket(AF_INET, SOCK_DGRAM, 0);
     if (s < 0) {
         return text;
@@ -4108,18 +4027,8 @@ int NetIo_Open(int port) {
     if (sSock >= 0) {
         closesocket(sSock);
     }
-#ifdef _WIN32
-    {
-        WSADATA w;
-        u_long on = 1;
-        WSAStartup(MAKEWORD(2, 2), &w);
-        sSock = (int)socket(AF_INET, SOCK_DGRAM, 0);
-        ioctlsocket(sSock, FIONBIO, &on);
-    }
-#else
     sSock = socket(AF_INET, SOCK_DGRAM, 0);
     fcntl(sSock, F_SETFL, fcntl(sSock, F_GETFL, 0) | O_NONBLOCK);
-#endif
     memset(&local, 0, sizeof(local));
     local.sin_family = AF_INET;
     local.sin_addr.s_addr = htonl(INADDR_ANY);

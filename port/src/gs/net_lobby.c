@@ -67,24 +67,16 @@
  * side as the winner. The lobby's
  * changes are written to the log.
  */
-#ifdef _WIN32
-#define _CRT_RAND_S /* (rand_s: the system's random numbers, RtlGenRandom) */
-#endif
 #include <SDL3/SDL.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#ifdef _WIN32
-#include <winsock2.h>
-#include <ws2tcpip.h>
-#else
 #include <arpa/inet.h>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
-#endif
 #include "net_lobby.h"
 #include "net_match.h"
 #include "net_relay.h"
@@ -295,12 +287,6 @@ static void log_push(const char *name, const char *text);
 /* A number nobody can guess, from the system (a member's nonce: the owner's first answer is known by it). */
 static uint32_t os_random32(void) {
     uint32_t v = 0;
-#ifdef _WIN32
-    unsigned int r;
-    if (rand_s(&r) == 0) {
-        return (uint32_t)r;
-    }
-#else
     FILE *f = fopen("/dev/urandom", "rb");
     if (f != NULL) {
         size_t got = fread(&v, 1, sizeof(v), f);
@@ -309,7 +295,6 @@ static uint32_t os_random32(void) {
             return v;
         }
     }
-#endif
     v = (uint32_t)SDL_rand_bits() ^ (uint32_t)SDL_GetPerformanceCounter(); /* (only if the system had none to give) */
     return v;
 }
@@ -1574,11 +1559,6 @@ static const char *tok_path(void) {
         return "lobby_rejoin.txt";
     }
     slash = strrchr(set, '/');
-#ifdef _WIN32
-    if (strrchr(set, '\\') != NULL && (slash == NULL || strrchr(set, '\\') > slash)) {
-        slash = strrchr(set, '\\');
-    }
-#endif
     n = slash != NULL ? (size_t)(slash - set + 1) : 0;
     if (n + 20 > sizeof(path)) {
         return NULL;

@@ -467,15 +467,9 @@ static int tex_upload_xfer_ensure(void) {
 
 static uint64_t upload_now(int enabled) { return enabled ? gpu_now() : 0; }
 
-#ifdef __APPLE__ /* Metal: the shaders as MSL (undefined.py translates the SPIR-V with spirv-cross, entry point main0) */
-#define SHADER_FORMAT SDL_GPU_SHADERFORMAT_MSL
-#define SHADER_ENTRY "main0"
-#define SHADER_CODE(name) name##Msl, sizeof(name##Msl) - 1
-#else
 #define SHADER_FORMAT SDL_GPU_SHADERFORMAT_SPIRV
 #define SHADER_ENTRY "main"
 #define SHADER_CODE(name) name##Spv, sizeof(name##Spv)
-#endif
 static SDL_GPUShader *shader(const unsigned char *code, size_t size, SDL_GPUShaderStage stage, int samplers, int ubos) {
     SDL_GPUShaderCreateInfo ci;
     SDL_zero(ci);

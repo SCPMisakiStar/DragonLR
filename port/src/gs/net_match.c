@@ -21,16 +21,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#ifdef _WIN32
-#include <winsock2.h>
-#include <ws2tcpip.h>
-#else
 #include <arpa/inet.h>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <unistd.h>
-#endif
 
 #define MATCH_URL_DEFAULT "https://odd-surf-0af7.bt3decomp.workers.dev"
 #include "net_match.h"
@@ -129,63 +124,7 @@ static void set_state(int state, const char *error) {
 /* (http_post_native: `json` NULL makes it a GET of `url`. `headers`: lines
    "Name: value" to send as well, ended by a NULL, or NULL for none.) */
 
-#ifdef _WIN32
-/* Windows: its own HTTPS (WinHTTP), so nothing has to be installed and no other program is started. */
-#include <winhttp.h>
-
-static int http_post_native(const char *url, const char *json, const char *const *headers, char *out, size_t size) {
-    wchar_t wurl[512], host[256], path[256], whead[512];
-    char head[512];
-    URL_COMPONENTS uc;
-    HINTERNET ses = NULL, con = NULL, req = NULL;
-    DWORD got = 0, used = 0, status = 0, len = sizeof(status);
-    int ok = 0;
-
-    if (MultiByteToWideChar(CP_UTF8, 0, url, -1, wurl, 512) == 0) {
-        return 0;
-    }
-    SDL_strlcpy(head, "Content-Type: application/json\r\n", sizeof(head));
-    for (; headers != NULL && *headers != NULL; headers++) {
-        SDL_strlcat(head, *headers, sizeof(head));
-        SDL_strlcat(head, "\r\n", sizeof(head));
-    }
-    if (MultiByteToWideChar(CP_UTF8, 0, head, -1, whead, 512) == 0) {
-        return 0;
-    }
-    memset(&uc, 0, sizeof(uc));
-    uc.dwStructSize = sizeof(uc);
-    uc.lpszHostName = host;
-    uc.dwHostNameLength = 256;
-    uc.lpszUrlPath = path;
-    uc.dwUrlPathLength = 256;
-    if (!WinHttpCrackUrl(wurl, 0, 0, &uc)) {
-        return 0;
-    }
-    ses = WinHttpOpen(L"Tenkaichi3Decomp", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-    if (ses != NULL) {
-        WinHttpSetTimeouts(ses, 8000, 8000, 8000, 12000);
-        con = WinHttpConnect(ses, host, uc.nPort, 0);
-    }
-    if (con != NULL) {
-        req = WinHttpOpenRequest(con, json != NULL ? L"POST" : L"GET", path, NULL, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, uc.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0);
-    }
-    if (req != NULL &&
-        (json != NULL ? WinHttpSendRequest(req, whead, (DWORD)-1, (LPVOID)json, (DWORD)strlen(json), (DWORD)strlen(json), 0)
-                      : WinHttpSendRequest(req, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0)) &&
-        WinHttpReceiveResponse(req, NULL)) {
-        WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &status, &len, WINHTTP_NO_HEADER_INDEX);
-        while (used + 1 < size && WinHttpReadData(req, out + used, (DWORD)(size - 1 - used), &got) && got != 0) {
-            used += got;
-        }
-        out[used] = '\0';
-        ok = used > 0;
-    }
-    if (req != NULL) { WinHttpCloseHandle(req); }
-    if (con != NULL) { WinHttpCloseHandle(con); }
-    if (ses != NULL) { WinHttpCloseHandle(ses); }
-    return ok;
-}
-#elif defined(BT3_ANDROID)
+#if   defined(BT3_ANDROID)
 /* Android: an app has no libcurl and no curl program to use, so the request goes through Java (net_android.cpp). */
 #include "net_android.h"
 
@@ -310,11 +249,7 @@ static int http_post_once(const char *what, const char *json, char *out, size_t 
     if (SDL_getenv("BT3_MATCH_CURL") == NULL && http_post_native(url, json, headers[0] != NULL ? headers : NULL, out, size)) {
         return 1;
     }
-#ifdef _WIN32
-    args[n++] = "curl.exe";
-#else
     args[n++] = "curl";
-#endif
     args[n++] = "-s";
     args[n++] = "-m";
     args[n++] = "12";
@@ -499,11 +434,7 @@ static int lan_address(int localPort, char *out, size_t size) {
         SDL_snprintf(out, size, "%s:%d", text, localPort);
         ok = 1;
     }
-#ifdef _WIN32
-    closesocket(s);
-#else
     close(s);
-#endif
     return ok;
 }
 

@@ -31,10 +31,6 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <pthread.h>
-#ifdef _WIN32
-#include <direct.h>
-#include <windows.h>
-#endif
 #include "menu_labels.h"
 #include "../../../include/menu/tbo_art.h"
 
@@ -1688,11 +1684,7 @@ static int ml_write(MlCtx *c, const char *dir, const char *name, const MlText *t
     }
     ok = fwrite(t->p, 1, t->n, fp) == t->n;
     ok = fclose(fp) == 0 && ok;
-#ifdef _WIN32
-    ok = ok && MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING); /* (rename does not replace a file on Windows) */
-#else
     ok = ok && rename(tmp, path) == 0;
-#endif
     if (!ok) {
         remove(tmp);
         return ml_fail(c, "%s cannot be written to", dir);
@@ -1796,11 +1788,7 @@ int MenuLabels_Make(const char *dataDir, const char *outDir, int anyDisc, char *
         c->rows = ml_alloc(c, ML_ROWS * 2 * sizeof(*c->rows));
         if (c->groups != NULL && c->rows != NULL && ml_catalog(c) && ml_measure_strips(c) && ml_rows(c) && ml_tsv(c, &labels, &styles, &count) &&
             ml_json(c, &json)) {
-#ifdef _WIN32
-            _mkdir(outDir);
-#else
             mkdir(outDir, 0755);
-#endif
             /* labels.json is the player's to edit: one that is there stays. labels.tsv goes last: it is the file
                whose being there says the list is made. */
             snprintf(path, sizeof(path), "%s/labels.json", outDir);

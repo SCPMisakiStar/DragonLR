@@ -13,11 +13,7 @@
 #define PORT_ADDR_H
 #include <stdint.h>
 
-#if defined(__APPLE__) || defined(BT3_ANDROID)
-#ifdef __APPLE__
-#include <mach-o/ldsyms.h> /* _mh_execute_header: the program's first byte */
-#define PORT_WINDOW ((uintptr_t)&_mh_execute_header - 0x20000000u)
-#else /* Android: the shared library is loaded 0x20000000 into the window (port/android/loader.c) */
+#if defined(BT3_ANDROID)
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -26,7 +22,6 @@ extern const char __ehdr_start[] __attribute__((visibility("hidden")));
 }
 #endif
 #define PORT_WINDOW ((uintptr_t)__ehdr_start - 0x20000000u)
-#endif
 static inline void *Port_Ptr(uint32_t addr) {
     return addr != 0 ? (void *)(PORT_WINDOW + addr) : (void *)0;
 }
