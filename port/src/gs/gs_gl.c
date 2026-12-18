@@ -444,6 +444,17 @@ static void target_ensure(int i) {
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, sTgAux[i], 0);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D, sTgDep[i], 0);
     glDrawBuffers(2, bufs);
+    {
+        static unsigned traceTargets;
+        if ((gsTargets[i].portrait || gsTargets[i].fbp == 0x150 || gsTargets[i].fbp == 0x170 ||
+             gsTargets[i].fbp == 0x1F6 || gsTargets[i].fbp == 0x1F8) && traceTargets++ < 128) {
+            fprintf(stderr, "bt3: PORTRAIT_TRACE gl_target_alloc frame=%u slot=%d fbp=%03X portrait=%d lowres=%d "
+                            "alloc=%ux%u logical=%gx%g color=%u aux=%u depth=%u fbo=%u\\n",
+                    gGsFrame, i, gsTargets[i].fbp, gsTargets[i].portrait, gsTargets[i].lowres,
+                    GS_W * SCALE, GS_H * SCALE, GS_PIC_W(i), GS_PIC_H(i),
+                    sTgCol[i], sTgAux[i], sTgDep[i], sTgFbo[i]);
+        }
+    }
     if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
         fprintf(stderr, "bt3: gl: target %d framebuffer incomplete\n", i);
     }
@@ -1299,6 +1310,16 @@ static void frame_end(void) {
                 gUiPresentY = sh - dy - h;
                 gUiPresentW = w;
                 gUiPresentH = h;
+            }
+            if (gsTargets[best].portrait) {
+                static unsigned tracePresent;
+                if (tracePresent++ < 120) {
+                    fprintf(stderr, "bt3: PORTRAIT_TRACE gl_present frame=%u slot=%d fbp=%03X src=%gx%g alloc=%dx%d "
+                                    "window=%dx%d viewport=%d,%d,%d,%d aspect=%d uv=%g,%g\\n",
+                            gGsFrame, best, gsTargets[best].fbp, GS_PIC_W(best), GS_PIC_H(best),
+                            GS_W * SCALE, GS_H * SCALE, sw, sh, dx, dy, w, h, Port_PageAspectMilli(),
+                            GS_PIC_W(best) / (float)GS_W, GS_PIC_H(best) / (float)GS_H);
+                }
             }
             glViewport(dx, dy, w, h);
             glDisable(GL_SCISSOR_TEST);
