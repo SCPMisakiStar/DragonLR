@@ -545,10 +545,8 @@ static void language_choose(int choice) {
 }
 
 int Ui_Init(SDL_Window *window, SDL_GPUDevice *device, void *gl_context, const char *gpu_name) {
-    static const char *fonts[] = { // a proportional system font if there is one; else the library's built-in font
-        "/usr/share/fonts/TTF/DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        "/usr/share/fonts/noto/NotoSans-Regular.ttf", "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
-        "/usr/share/fonts/liberation/LiberationSans-Regular.ttf", "C:\\Windows\\Fonts\\segoeui.ttf",
+    static const char *fonts[] = { // Android's own proportional fonts, in order of preference; else the library's built-in font
+        "/system/fonts/Roboto-Regular.ttf", "/system/fonts/NotoSans-Regular.ttf", "/system/fonts/DroidSans.ttf",
     };
     ImGui_ImplSDLGPU3_InitInfo info;
 
@@ -1400,7 +1398,7 @@ static int internal_scale_to_step(int scale) {
 static void video_tab(PortVideo &v) {
     static const struct { const char *name; int milli; } aspects[] = {{"4:3 (original)", 1333}, {"16:10", 1600}, {"16:9", 1778}, {"21:9", 2389}, {"32:9", 3556}};
     char label[64];
-    int best = 0, count = 0;
+    int best = 0;
 
     if (sPage == 0) {
     if (v.scale % 4 == 0) {
@@ -1469,10 +1467,6 @@ static void video_tab(PortVideo &v) {
     ImGui::SetItemTooltip("How the display of a fight, the menus and text are drawn above 1x internal resolution.\n"
                           "Sharp: each of the PlayStation 2's pixels is a block. Smooth: as an emulator shows them.\n"
                           "No difference at 1x.");
-    bool full = v.fullscreen != 0;
-    if (ImGui::Checkbox("Full screen", &full)) { v.fullscreen = full; }
-    ImGui::SameLine();
-    ImGui::TextDisabled("(F11)");
     }
     if (sPage == 1) {
     {
@@ -1516,27 +1510,6 @@ static void video_tab(PortVideo &v) {
     }
     }
     if (sPage == 2) {
-    SDL_DisplayID *displays = SDL_GetDisplays(&count);
-    if (v.display > count) { v.display = 0; }
-    {
-        const int displayCount = count > 0 ? count : 0;
-        std::vector<std::string> displayLabels;
-        std::vector<const char *> choices;
-        displayLabels.reserve((size_t)displayCount + 1);
-        choices.reserve((size_t)displayCount + 1);
-        displayLabels.push_back("Chosen by the desktop");
-        for (int i = 0; i < displayCount; i++) {
-            char displayName[256];
-            snprintf(displayName, sizeof(displayName), "%d: %s", i + 1, SDL_GetDisplayName(displays[i]));
-            displayLabels.push_back(displayName);
-        }
-        for (const std::string &name : displayLabels) choices.push_back(name.c_str());
-        int selectedDisplay = v.display;
-        if (selectedDisplay < 0 || selectedDisplay > displayCount) selectedDisplay = 0;
-        if (choice_control("Display", choices.data(), (int)choices.size(), &selectedDisplay)) v.display = selectedDisplay;
-    }
-    ImGui::SetItemTooltip("Takes effect the next time the game starts.");
-    SDL_free(displays);
     {   // Auto prefers Vulkan and falls back to OpenGL if Vulkan cannot initialize on this device.
         static const char *const kApi[] = {"Automatic", "Vulkan", "OpenGL"};
         static int api = -1; // UI index: 0 automatic, 1 Vulkan, 2 OpenGL
