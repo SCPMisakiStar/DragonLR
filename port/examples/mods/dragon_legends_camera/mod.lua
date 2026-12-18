@@ -4,13 +4,26 @@ local sqrt = math.sqrt
 local sin = math.sin
 local cos = math.cos
 local pi = math.pi
+local atan = math.atan
+local atan2 = function(y, x)
+    -- Lua builds differ: some expose math.atan2, others only math.atan.
+    -- This quadrant-aware fallback uses only the one-argument math.atan.
+    if x > 0 then return atan(y / x) end
+    if x < 0 then
+        if y >= 0 then return atan(y / x) + pi end
+        return atan(y / x) - pi
+    end
+    if y > 0 then return pi * 0.5 end
+    if y < 0 then return -pi * 0.5 end
+    return 0
+end
 local clamp = function(v, lo, hi) return v < lo and lo or v > hi and hi or v end
 local lerp = function(a, b, t) return a + (b - a) * t end
 local state = {}
 local activeMember = nil
 return {
     name = "Dragon Ball Legends Camera",
-    version = "1.6",
+    version = "1.7",
     author = "Alxcs",
     description = "Portrait battles with a low rear-follow camera and Legends-style left/right fighter framing.",
     settings = {
@@ -102,7 +115,7 @@ return {
         -- This deliberately places the rival to the right of center in frame.
         local anchorX = focus.x * 0.70 + bp.x * 0.30
         local anchorZ = focus.z * 0.70 + bp.z * 0.30
-        local aimYaw = math.atan2(anchorX - want.x, anchorZ - want.z)
+        local aimYaw = atan2(anchorX - want.x, anchorZ - want.z)
 
         local s = state[1]
         local k = 0.08 + bt3.setting("follow") / 100 * 0.42
