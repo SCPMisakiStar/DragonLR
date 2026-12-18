@@ -3,7 +3,6 @@
  * is linked without PIE and with its symbols) to the terminal and to bt3_crash.txt in the current directory, then
  * lets the default action happen. So a crash someone else hits can be diagnosed from one file.
  */
-#ifdef BT3_ANDROID
 /* Android: no execinfo before API 33. The unwinder lists the frames; each is printed as library + offset (the
    offsets can be looked up in the unstripped library of the same build). */
 #include <dlfcn.h>
@@ -34,9 +33,6 @@ static void hex_text(char b[19], unsigned long long v) {
     }
     b[18] = '\0';
 }
-#else
-#include <execinfo.h>
-#endif
 #include <fcntl.h>
 #include <signal.h>
 #include <string.h>
@@ -50,7 +46,6 @@ static void put(int fd, const char *s) {
 }
 
 
-#ifdef BT3_ANDROID
 static void backtrace_symbols_fd(void *const *at, int n, int fd) {
     int i;
     for (i = 0; i < n; i++) {
@@ -71,7 +66,6 @@ static void backtrace_symbols_fd(void *const *at, int n, int fd) {
 }
 static void *sFault;
 static uintptr_t sPc, sLr;
-#endif
 
 static void on_crash(int sig) {
     void *frames[48];
@@ -90,7 +84,6 @@ static void on_crash(int sig) {
             put(out, "\n");
             put(out, Port_DataSummary());
         }
-#ifdef BT3_ANDROID
         {
             char b[19];
             put(out, "\naddress ");
@@ -105,7 +98,6 @@ static void on_crash(int sig) {
                 backtrace_symbols_fd(where, 2, out);
             }
         }
-#endif
         put(out, "\nbacktrace (innermost first):\n");
         backtrace_symbols_fd(frames, n, out);
     }
@@ -118,7 +110,6 @@ static void on_crash(int sig) {
 }
 
 
-#ifdef BT3_ANDROID
 static void on_crash_info(int sig, siginfo_t *si, void *ctx) {
     ucontext_t *u = (ucontext_t *)ctx;
     sFault = si->si_addr;
@@ -126,21 +117,16 @@ static void on_crash_info(int sig, siginfo_t *si, void *ctx) {
     sLr = (uintptr_t)u->uc_mcontext.regs[30];
     on_crash(sig);
 }
-#endif
 
 __attribute__((constructor)) static void crash_init(void) {
     static const int sigs[] = {SIGSEGV, SIGFPE, SIGILL, SIGBUS, SIGABRT};
     unsigned i;
 
     for (i = 0; i < sizeof(sigs) / sizeof(sigs[0]); i++) {
-#if defined(BT3_ANDROID)
         struct sigaction sa;
         memset(&sa, 0, sizeof(sa));
         sa.sa_sigaction = on_crash_info;
         sa.sa_flags = SA_SIGINFO;
         sigaction(sigs[i], &sa, NULL);
-#else
-        signal(sigs[i], on_crash);
-#endif
     }
 }

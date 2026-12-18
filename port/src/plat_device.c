@@ -3,10 +3,8 @@
 #include <stddef.h>
 #include <string.h>
 
-#if defined(BT3_ANDROID)
 #include <pthread.h>
 static pthread_mutex_t sPortDeviceInfoLock = PTHREAD_MUTEX_INITIALIZER;
-#endif
 
 static PortDeviceInfo sPortDeviceInfo;
 static int sPortDeviceInfoReady;
@@ -16,19 +14,13 @@ int Port_DeviceInfoGet(PortDeviceInfo *out_info) {
         return 0;
     }
 
-#if defined(BT3_ANDROID)
     pthread_mutex_lock(&sPortDeviceInfoLock);
-#endif
     if (!sPortDeviceInfoReady) {
-#if defined(BT3_ANDROID)
         pthread_mutex_unlock(&sPortDeviceInfoLock);
-#endif
         return 0;
     }
     *out_info = sPortDeviceInfo;
-#if defined(BT3_ANDROID)
     pthread_mutex_unlock(&sPortDeviceInfoLock);
-#endif
     return 1;
 }
 
@@ -98,7 +90,6 @@ int Port_MemoryBudgetGet(const PortDeviceInfo *info, PortMemoryBudget *out_budge
     return 1;
 }
 
-#if defined(BT3_ANDROID)
 void Port_AndroidSetDeviceInfo(const PortDeviceInfo *info) {
     if (info == NULL || info->version != PORT_DEVICE_INFO_VERSION ||
             info->struct_size < offsetof(PortDeviceInfo, abi) + sizeof(info->abi)) {
@@ -129,4 +120,3 @@ void Port_AndroidUpdateAvailableMemory(uint64_t available_bytes) {
     }
     pthread_mutex_unlock(&sPortDeviceInfoLock);
 }
-#endif

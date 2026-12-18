@@ -21,13 +21,9 @@
 #include "gs/mods.h"
 #include "port_addr.h"
 
-#if (defined(__x86_64__) || defined(__aarch64__)) && defined(__clang__)
 #undef __ptr32 /* the Windows headers of mingw define these two away */
 #undef __uptr
 #define GAME_PTR *__ptr32 __uptr
-#else
-#define GAME_PTR *
-#endif
 
 extern int gPortResim; /* gs/state.c: blanks being run again */
 extern void GAME_PTR gBtlChars;

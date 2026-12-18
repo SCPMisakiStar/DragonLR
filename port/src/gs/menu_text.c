@@ -398,11 +398,7 @@ static int font_dir_by_program(char *out, size_t size) {
     char exe[1024], path[1200];
     size_t i;
     char *slash;
-#if   defined(BT3_ANDROID)
     long n = (long)snprintf(exe, sizeof(exe), "%s", getenv("BT3_PROGRAM") != NULL ? getenv("BT3_PROGRAM") : "bt3");
-#else
-    long n = (long)readlink("/proc/self/exe", exe, sizeof(exe) - 1);
-#endif
     if (n <= 0 || n >= (long)sizeof(exe) - 1) { return 0; }
     exe[n] = '\0';
     slash = strrchr(exe, '/');

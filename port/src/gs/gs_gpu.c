@@ -26,11 +26,7 @@
 #include "shaders.h" /* generated: kGsVertSpv, kGsFragSpv */
 #include "ui.h"
 
-#if defined(BT3_ANDROID)
 #define GS_VERBOSE_ENABLED 1
-#else
-#define GS_VERBOSE_ENABLED (getenv("BT3_GS_VERBOSE") != NULL)
-#endif
 
 extern int Port_Setting(const char *name, int def); /* plat_settings.c: the saved settings */
 extern int Port_AspectMilli(void);
@@ -208,11 +204,7 @@ static int mobile_profile_on(void) {
     static int on = -1;
     if (on < 0) {
         const char *e = getenv("BT3_MOBILE_PROFILE");
-#ifdef BT3_ANDROID
         on = e == NULL || atoi(e) != 0;
-#else
-        on = e != NULL && atoi(e) != 0;
-#endif
     }
     return on;
 }
@@ -1195,9 +1187,7 @@ static int sLagStarted, sLagStop;
 static void *lag_waiter(void *unused) {
     extern void Port_LagMark(int what);
     (void)unused;
-#ifdef __ANDROID__
     pthread_setname_np(pthread_self(), "bt3-lag-wait");
-#endif
     for (;;) {
         SDL_GPUFence *f;
         pthread_mutex_lock(&sLagLock);
@@ -1344,14 +1334,10 @@ static void pipe_hash_insert(uint32_t key, int index) {
    Keep it opt-in and exclude stencil pipelines; some tile GPUs may gain little from skipping it. */
 static int skip_always_depth_on(void) {
     static int on = -1;
-#ifdef BT3_ANDROID
     if (on < 0) {
         extern int Port_Setting(const char *name, int def);
         on = Port_Setting("gpu_skip_always_depth", 0) != 0;
     }
-#else
-    if (on < 0) { on = 0; }
-#endif
     return on;
 }
 
@@ -1600,7 +1586,6 @@ static int vk_init(void) {
             fprintf(stderr, "bt3: SDL GPU driver %d: %s\n", i, SDL_GetGPUDriver(i));
         }
     }
-#ifdef BT3_ANDROID
     /* "bt3-vk:" every 60 frames: the GPU's own time (timestamps) and the parts of handing a frame to the driver
        (port/android/patches). Setting gpu_frame_log=0 turns it off. */
     if (Port_Setting("gpu_frame_log", 1) != 0) {
@@ -1630,9 +1615,6 @@ static int vk_init(void) {
             SDL_DestroyProperties(props);
         }
     }
-#else
-    sDev = SDL_CreateGPUDevice(SHADER_FORMAT, getenv("BT3_GPU_DEBUG") != NULL, NULL);
-#endif
     if (sDev == NULL) {
         /* Keep this separate from window claiming: passing a NULL device to
            SDL_ClaimWindowForGPUDevice only reports the secondary "Invalid GPU device". */
@@ -1762,15 +1744,9 @@ static int vk_init(void) {
     } else {
         fprintf(stderr, "bt3: VU SSBO unavailable; keeping the original UBO path (%s)\n", SDL_GetError());
     }
-#ifdef BT3_ANDROID
     /* Keep the proven 32-bit path by default; opt in to 16-bit when this frame fits. */
     sForce32BitVuIndices = Port_Setting("gpu_vu_index16", 0) == 0;
-#else
-    sForce32BitVuIndices = Port_Setting("gpu_vu_index32", 0) != 0;
-#endif
-#ifdef BT3_ANDROID
     fprintf(stderr, "bt3: Vulkan-only optimizations on: render area, clear area, depth discard, pass merge, 32-bit VU indices (present thread: Mali only)\n");
-#endif
     fprintf(stderr, "bt3: VU index format: %s%s\n",
             sForce32BitVuIndices ? "32-bit" : "16-bit when possible",
             sForce32BitVuIndices ? " (experimental CPU-conversion bypass)" : "");
@@ -2051,12 +2027,8 @@ static uint8_t sAuxBegan[MAX_TARGETS]; /* the previous frame of the buffer began
 static int aux_plan_on(void) {
     static int on = -1;
     if (on < 0) {
-#ifdef BT3_ANDROID
         extern int Port_Setting(const char *name, int def);
         on = getenv("BT3_AUX_ALL") == NULL && Port_Setting("gpu_aux_plan", 0) != 0;
-#else
-        on = getenv("BT3_AUX_ALL") == NULL;
-#endif
     }
     return on;
 }
@@ -2146,11 +2118,7 @@ static int pipe_no_aux(int p) {
 static int render_area_on(void) {
     static int on = -1;
     if (on < 0) {
-#ifdef BT3_ANDROID
         on = 1; /* always on (the launcher no longer has a switch for it) */
-#else
-        on = 0;
-#endif
     }
     return on;
 }
@@ -2162,14 +2130,10 @@ static int render_area_on(void) {
                        frame that loads that depth without clearing it first (a target the game keeps) sees garbage.
      gpu_time_probe    diagnostic: one frame in 30 waits for the chip to be idle and times that frame alone (stalls). */
 static int opt_setting(const char *name, const char *env) {
-#ifdef BT3_ANDROID
     extern int Port_Setting(const char *name, int def);
     /* the options that cut work without a visible trace are always on; only the diagnostic one stays a switch */
     if (strcmp(name, "gpu_time_probe") != 0) { return 1; }
     return (getenv(env) != NULL ? atoi(getenv(env)) : Port_Setting(name, 0)) != 0;
-#else
-    return getenv(env) != NULL && atoi(getenv(env)) != 0;
-#endif
 }
 /* Experimental, off by default (setting gpu_date_share, Ajustes > Rendimiento): one copy of the alpha bytes per target and
    frame for the runs of draws that test them (TEST.DATE), not one per run. The copy of every run ends the render pass,
@@ -2177,12 +2141,8 @@ static int opt_setting(const char *name, const char *env) {
    at the first copy, not as the draws between had left them: the stage layers that test them can differ in places. */
 static int date_share_on(void) {
     static int on = -1;
-#ifdef BT3_ANDROID
     extern int Port_Setting(const char *name, int def);
     if (on < 0) { on = (getenv("BT3_DATE_SHARE") != NULL ? atoi(getenv("BT3_DATE_SHARE")) : Port_Setting("gpu_date_share", 0)) != 0; }
-#else
-    if (on < 0) { on = getenv("BT3_DATE_SHARE") != NULL && atoi(getenv("BT3_DATE_SHARE")) != 0; }
-#endif
     return on;
 }
 static int clear_area_on(void) {
@@ -2459,7 +2419,6 @@ static int present_thread_on(void) {
     static int on = -1;
     if (on < 0) {
         on = 0;
-#ifdef BT3_ANDROID
         {
             extern int Port_Setting(const char *name, int def);
             if (sPresentAllowed) { /* on for Mali only (see sPresentAllowed) */
@@ -2472,7 +2431,6 @@ static int present_thread_on(void) {
                 fprintf(stderr, "bt3: present thread %s\n", on ? "on" : "could not be started");
             }
         }
-#endif
     }
     return on;
 }
@@ -2680,11 +2638,7 @@ static void vk_frame_end(void) {
         const char *drawEnv = getenv("BT3_DRAW_LOG");
         apiLog = (apiEnv != NULL && atoi(apiEnv) != 0) ||
                  (drawEnv != NULL ? atoi(drawEnv) > 0 :
-#if defined(BT3_ANDROID)
                   1); /* Android emits slow-frame draw diagnostics by default. */
-#else
-                  0);
-#endif
     }
 #define BT3_API_CALL(slot, ...) do { \
         if (apiLog) { \
@@ -3831,23 +3785,17 @@ static void vk_frame_end(void) {
         extern int gDrawLogged;
         if (limit < 0) {
             limit = getenv("BT3_DRAW_LOG") != NULL ? atoi(getenv("BT3_DRAW_LOG")) :
-#if defined(BT3_ANDROID)
                     25; /* report only slow frames by default on Android */
-#else
-                    0;
-#endif
         }
         if (limit > 0 && !gDrawLogged && gDrawStartNs != 0) {
             uint64_t now = gpu_now(), total = sEndT[5] - gDrawStartNs;
             int sample = !GS_VERBOSE_ENABLED || gGsFrame % 30 == 0, report = sample && total >= (uint64_t)limit * 1000000ull;
-#ifdef BT3_ANDROID
             /* a stutter between two samples: 80 ms or more, at most one line a second */
             static uint64_t lastHitch;
             if (!sample && total >= 80000000ull && now - lastHitch >= 1000000000ull) {
                 lastHitch = now;
                 report = 1;
             }
-#endif
             gDrawLogged = 1;
             if (report) {
                 uint64_t walk = sEndT[0] > gDrawStartNs ? sEndT[0] - gDrawStartNs : 0;

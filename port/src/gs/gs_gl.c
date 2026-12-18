@@ -23,11 +23,7 @@
 #include "shaders.h"
 #include "ui.h"
 
-#if defined(BT3_ANDROID)
 #define GS_VERBOSE_ENABLED 1
-#else
-#define GS_VERBOSE_ENABLED (getenv("BT3_GS_VERBOSE") != NULL)
-#endif
 
 extern int Port_AspectMilli(void);
 
@@ -276,11 +272,7 @@ static char *translate(const char *src, int is_vertex) {
     const char *p = src;
     while (*p) {
         if (!strncmp(p, "#version 450", 12)) {
-#ifdef BT3_ANDROID
             PUSH("#version 320 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;");
-#else
-            PUSH("#version 330 core");
-#endif
             p += 12; continue;
         }
         if (!strncmp(p, "gl_VertexIndex", 14)) { PUSH("gl_VertexID"); p += 14; continue; }
@@ -388,21 +380,12 @@ static GLuint make_program(const unsigned char *vsrc, const unsigned char *fsrc,
    set to the letterboxed rectangle. (A textured quad, as the OpenGL framebuffer guide does it, instead of a
    scaled/flipped blit.) */
 static GLuint make_present_program(void) {
-#ifdef BT3_ANDROID
     static const char *vs = "#version 320 es\nprecision highp float;\nout vec2 vUv;\nvoid main() {\n"
         "    vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);\n"
         "    vUv = vec2((p.x + 1.0) * 0.5, (1.0 - p.y) * 0.5);\n"
         "    gl_Position = vec4(p, 0.0, 1.0);\n}\n";
     static const char *fs = "#version 320 es\nprecision highp float;\nin vec2 vUv;\nout vec4 o;\nuniform sampler2D tex;\nuniform vec2 uvScale;\n"
         "void main() { o = texture(tex, vUv * uvScale); }\n";
-#else
-    static const char *vs = "#version 330 core\nout vec2 vUv;\nvoid main() {\n"
-        "    vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);\n"
-        "    vUv = vec2((p.x + 1.0) * 0.5, (1.0 - p.y) * 0.5);\n"
-        "    gl_Position = vec4(p, 0.0, 1.0);\n}\n";
-    static const char *fs = "#version 330 core\nin vec2 vUv;\nout vec4 o;\nuniform sampler2D tex;\nuniform vec2 uvScale;\n"
-        "void main() { o = texture(tex, vUv * uvScale); }\n";
-#endif
     GLuint v = compile(GL_VERTEX_SHADER, vs, "present.vs"), f = compile(GL_FRAGMENT_SHADER, fs, "present.fs"), p;
     GLint ok = 0;
     p = glCreateProgram();
@@ -838,26 +821,16 @@ static int gl_init(void) {
     sWindow = GsDraw_WindowCreate(1);
     if (sWindow == NULL) { return 0; }
     if (getenv("BT3_GL_TRACE") != NULL) { fprintf(stderr, "gl: the window is there\n"); }
-#ifdef BT3_ANDROID
     /* Android exposes OpenGL ES through EGL, not a desktop OpenGL core profile. */
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 2);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
-#else
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
-#endif
     if (getenv("BT3_GPU_DEBUG") != NULL) { SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_DEBUG_FLAG); }
     if (getenv("BT3_GL_TRACE") != NULL) { fprintf(stderr, "gl: window made, creating the context\n"); }
     sCtx = SDL_GL_CreateContext(sWindow);
     if (getenv("BT3_GL_TRACE") != NULL) { fprintf(stderr, "gl: context %p (%s)\n", (void *)sCtx, sCtx == NULL ? SDL_GetError() : "ok"); }
     if (sCtx == NULL || !SDL_GL_MakeCurrent(sWindow, sCtx)) {
-#ifdef BT3_ANDROID
         fprintf(stderr, "bt3: gl: no OpenGL ES 3.2 context: %s\n", SDL_GetError());
-#else
-        fprintf(stderr, "bt3: gl: no GL 3.3 core context: %s\n", SDL_GetError());
-#endif
         return 0;
     }
     SDL_GL_SetSwapInterval(Port_Setting("vsync", 0) != 0);
@@ -867,15 +840,9 @@ static int gl_init(void) {
         const char *vendor = (const char *)glGetString(GL_VENDOR);
         const char *renderer = (const char *)glGetString(GL_RENDERER);
         const char *version = (const char *)glGetString(GL_VERSION);
-#ifdef BT3_ANDROID
         fprintf(stderr, "bt3: GPU adapter: API=OpenGL ES; family=%s; vendor=%s; device=%s; version=%s\n",
                 gl_gpu_family(vendor, renderer), vendor != NULL ? vendor : "(not reported)",
                 renderer != NULL ? renderer : "(not reported)", version != NULL ? version : "(not reported)");
-#else
-        fprintf(stderr, "bt3: GPU adapter: API=OpenGL; family=%s; vendor=%s; device=%s; version=%s\n",
-                gl_gpu_family(vendor, renderer), vendor != NULL ? vendor : "(not reported)",
-                renderer != NULL ? renderer : "(not reported)", version != NULL ? version : "(not reported)");
-#endif
     }
     sHasIndexed = glEnablei != NULL && glColorMaski != NULL;
     /* Depth as the Vulkan back end has it: clip-space z in 0..w stored as z / w, and (SDL GPU's default, depth
@@ -885,10 +852,6 @@ static int gl_init(void) {
     }
     sHasClipControl = glClipControl != NULL;
     if (sHasClipControl) { glClipControl(GL_LOWER_LEFT, GL_ZERO_TO_ONE); }
-#ifndef BT3_ANDROID
-    /* Desktop GL can clamp depth; GLES uses the normal -w..w clip range instead. */
-    glEnable(GL_DEPTH_CLAMP);
-#endif
     if (!sHasIndexed) { fprintf(stderr, "bt3: gl: no per-attachment blend/mask (GL 3.0 indexed): the aux byte may be wrong\n"); }
 
     sMainProg[0] = make_program(kGsVertGlsl, kGsFragGlsl, "gs", sGsSamplers, 2);
@@ -1036,7 +999,6 @@ void GsGl_StripTextureFree(unsigned id) {
    Off unless the setting gpu_time_probe (Rendimiento) or BT3_GL_TIMER is on. One frame in four is timed from the draw
    uploads to just before the swap; the answer is read a few frames later, only once the driver says it is ready, so
    nothing waits and the frame is not changed. A disjoint result (clock change, throttling) is dropped. */
-#ifdef BT3_ANDROID
 #define GLT_SLOTS 4
 static void (*sGltGenFn)(int, unsigned *), (*sGltBeginFn)(unsigned, unsigned), (*sGltEndFn)(unsigned), (*sGltGetFn)(unsigned, unsigned, uint64_t *);
 static unsigned sGltQ[GLT_SLOTS];
@@ -1116,11 +1078,6 @@ static void glt_poll(void) {
         sGltSum = 0; sGltMax = 0; sGltN = 0;
     }
 }
-#else
-static void glt_begin(void) {}
-static void glt_end(void) {}
-static void glt_poll(void) {}
-#endif
 
 static void frame_end(void) {
     SDL_Event ev;

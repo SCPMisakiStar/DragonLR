@@ -42,11 +42,7 @@ static void regions_init(void) {
     uint8_t *heap;
     uint32_t heapSize;
     FILE *fp;
-#if   defined(BT3_ANDROID) /* the library lies inside the APK: the loader names the files that came with it */
     long n = (long)snprintf(exe, sizeof(exe), "%s", getenv("BT3_PROGRAM") != NULL ? getenv("BT3_PROGRAM") : "bt3");
-#else
-    long n = (long)readlink("/proc/self/exe", exe, sizeof(exe) - 1);
-#endif
 
     sRegions = 0;
     if (n > 0 && n < (long)sizeof(exe) - 1) {
@@ -65,18 +61,10 @@ static void regions_init(void) {
             int marks = 0;
             while (sRegions < MAX_REGIONS - 2 && fscanf(fp, "%llx %llx", &a, &size) == 2) {
                 if (a < 2) {
-#if defined(BT3_ANDROID) /* (the list holds game addresses: offsets in the window, port_addr.h) */
                     marks += size == Port_Addr(a == 0 ? (const void *)&gPortResim : (const void *)&gPortVBlanks);
-#else
-                    marks += (uintptr_t)size == (a == 0 ? (uintptr_t)&gPortResim : (uintptr_t)&gPortVBlanks);
-#endif
                     continue;
                 }
-#if defined(BT3_ANDROID)
                 sRegion[sRegions].p = (const uint8_t *)Port_Ptr((uint32_t)a);
-#else
-                sRegion[sRegions].p = (const uint8_t *)(uintptr_t)a;
-#endif
                 sRegion[sRegions].n = (size_t)size;
                 sRegion[sRegions].what = "globals";
                 sRegions++;
@@ -197,15 +185,10 @@ void Port_StateLog(unsigned vblank, const void *fight, unsigned fightSize) {
  *                    one's checksum, restore, run the n again and compare each. What online play does when an
  *                    input arrives late: several frames are undone and replayed.
  * ------------------------------------------------------------------------------------------------------------- */
-#if defined(__x86_64__) || defined(BT3_ANDROID)
-#if defined(BT3_ANDROID)
 /* macOS: as on Windows, the registers are kept with a setjmp (the C library's, without the signal mask: macOS has
    no ucontext functions on arm64) and the copy back runs on another stack through the port's stack switch. */
 #include <setjmp.h>
 extern void Port_CallOnStack(void (*fn)(void), void *top);
-#else
-#include <ucontext.h>
-#endif
 
 extern int Port_StateExtra(void **p, size_t *n, int max); /* plat_mem.c */
 extern uint8_t *Port_GameStackTop(void);
@@ -216,11 +199,7 @@ extern void Port_PadPlaySeek(long pos);
 typedef struct Snapshot {
     struct { uint8_t *at; size_t n; uint8_t *copy; size_t cap; } part[MAX_PARTS];
     int parts;
-#if defined(BT3_ANDROID)
     jmp_buf jb;
-#else
-    ucontext_t ctx;
-#endif
     long padPos;
     volatile int loaded;
 } Snapshot;
@@ -275,21 +254,13 @@ static int __attribute__((noinline)) state_save(Snapshot *s) {
     s->padPos = Port_PadPlayPos();
     s->loaded = 0;
     part_save(s, sp, (size_t)(top - sp)); /* the stack last: this frame's own contents as they are now */
-#if defined(BT3_ANDROID)
     if (_setjmp(s->jb) != 0) {
         return 1;
     }
     return 0;
-#else
-    getcontext(&s->ctx);
-    return s->loaded;
-#endif
 }
 
 static Snapshot *sLoading;
-#if !defined(BT3_ANDROID)
-static ucontext_t sLoaderCtx;
-#endif
 
 static void loader(void) {
     Snapshot *s = sLoading;
@@ -299,11 +270,7 @@ static void loader(void) {
     }
     Port_PadPlaySeek(s->padPos);
     s->loaded = 1;
-#if defined(BT3_ANDROID)
     _longjmp(s->jb, 1);
-#else
-    setcontext(&s->ctx);
-#endif
 }
 
 static void roll_forget(void);
@@ -319,16 +286,7 @@ static void state_load(Snapshot *s) {
     }
     roll_forget();
     sLoading = s;
-#if defined(BT3_ANDROID)
     Port_CallOnStack(loader, stack + (1 << 20) - 64); /* (does not come back: the loader continues at the save) */
-#else
-    getcontext(&sLoaderCtx);
-    sLoaderCtx.uc_stack.ss_sp = stack;
-    sLoaderCtx.uc_stack.ss_size = 1 << 20;
-    sLoaderCtx.uc_link = NULL;
-    makecontext(&sLoaderCtx, loader, 0);
-    setcontext(&sLoaderCtx);
-#endif
 }
 
 /* a checksum of a snapshot's memory, the stack left out (the last part) */
@@ -362,11 +320,7 @@ static uint64_t parts_hash(void) {
  * A read() into a read-only page does not fault, it fails: whatever lets the system write file data straight
  * into the game's memory calls Port_StateTouch first.
  * ------------------------------------------------------------------------------------------------------------- */
-#if defined(BT3_ANDROID)
 #define PG 16384u /* the page size of Apple Silicon: what mprotect works in */
-#else
-#define PG 4096u
-#endif
 #define ROLL_MAX 64
 
 typedef struct Track { uint8_t *base, *shadow; uint32_t pages, first; } Track; /* first: its first global page number */
@@ -393,11 +347,7 @@ static uint64_t sRollId;
 static int tracked_part(const uint8_t *p) {
     int t;
     for (t = 0; t < sTracks; t++) {
-#if defined(BT3_ANDROID)
         if (p >= sTrack[t].base && p < sTrack[t].base + PG) { /* (the heap starts inside its first tracked page) */
-#else
-        if (p == sTrack[t].base) {
-#endif
             return 1;
         }
     }
@@ -490,11 +440,9 @@ static void track_start(void) {
         regions_init();
     }
     Port_HeapRegion(&heap, &heapSize);
-#if defined(BT3_ANDROID)
     /* the heap starts inside a 16 KB page (0x003BE000); the mapping starts on that page, and so does the tracking */
     heapSize += (uint32_t)((uintptr_t)heap & (PG - 1));
     heap -= (uintptr_t)heap & (PG - 1);
-#endif
     sTrack[0].base = heap;
     sTrack[0].pages = heapSize / PG;
     sTrack[0].first = 0;
@@ -977,16 +925,3 @@ void Port_SessionReturn(void) {
     Port_NetSessionEnd();
     state_load(&sOwn);
 }
-#else
-int Port_RollCan(void) { return 0; }
-int Port_RollSave(void) { return 0; }
-void Port_RollBack(int k) { (void)k; }
-void Port_StateTouch(void *p, unsigned long n) { (void)p; (void)n; }
-volatile int gPortNetWindowClose;
-void Port_SyncTest(unsigned vblank) { (void)vblank; }
-int Port_SessionCan(void) { return 0; }
-void Port_SessionRequest(int role, const char *address, int port) { (void)role; (void)address; (void)port; }
-void Port_SessionPoll(void) {}
-void Port_SessionReturn(void) {}
-int Port_SessionAsked(void) { return 0; }
-#endif

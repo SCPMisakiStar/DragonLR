@@ -1,4 +1,3 @@
-#if defined(BT3_ANDROID)
 /* Android game-thread entry point. Memory mapping and fixed-address ownership remain in plat_mem.c. */
 #include "port_host.h"
 #include "port_addr.h"
@@ -105,4 +104,3 @@ __attribute__((visibility("default"))) int Port_AndroidMain(int argc, char **arg
     return sResult;
 }
 
-#endif /* BT3_ANDROID */

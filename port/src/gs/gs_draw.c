@@ -26,9 +26,7 @@
 #include "gs_draw.h"
 #include "ui.h"         /* PortVideo and the window helpers */
 #include "gs_texpack.h" /* texture packs (replacement textures) */
-#if defined(BT3_ANDROID)
 #include "../../include/plat_device.h"
-#endif
 #include "menu_text.h"  /* editable labels in the original menu texture slots */
 #include "menu_labels.h"      /* European menu art and native language selector pictures */
 #include "mods.h"             /* the look script mods ask for (bt3.look) */
@@ -57,9 +55,7 @@ extern int Port_MenusWide(void); /* plat_stub.c: the menu layout "Widescreen" */
 extern int Port_PageAspectMilli(void); /* plat_stub.c: the shape of the page shown now (4:3 in the menus if asked for) */
 extern int gPortMusicPercent, gPortSePercent, gPortVoicePercent, gPortStagePercent;
 
-#if defined(BT3_ANDROID)
 static void gs_texpack_apply_device_budget(void);
-#endif
 
 /* One coherent environment snapshot per emulated frame. The lock is not taken for every primitive. */
 static PortEnvironmentState sEnvironmentFrameState;
@@ -141,7 +137,6 @@ unsigned gDrawPoolCreateKind;
 /* Android drivers can become unstable when hundreds of new GPU images are allocated in one frame.
    Spread first-use texture creation across frames; a skipped texture is not cached and is retried next frame. */
 static int mobile_texture_create_budget(uint32_t w, uint32_t h, int format, int levels, unsigned kind) {
-#ifdef BT3_ANDROID
     static unsigned frame = ~0u, made, deferred;
     static uint64_t used;
     static unsigned limitCount, limitMB;
@@ -189,9 +184,6 @@ static int mobile_texture_create_budget(uint32_t w, uint32_t h, int format, int 
     }
     made++;
     used += bytes;
-#else
-    (void)w; (void)h; (void)format; (void)levels; (void)kind;
-#endif
     return 1;
 }
 
@@ -927,11 +919,7 @@ static int mobile_profile_on(void) {
     static int on = -1;
     if (on < 0) {
         const char *e = getenv("BT3_MOBILE_PROFILE");
-#ifdef BT3_ANDROID
         on = e == NULL || atoi(e) != 0;
-#else
-        on = e != NULL && atoi(e) != 0;
-#endif
     }
     return on;
 }
@@ -1069,11 +1057,7 @@ static int vu_state_timing_enabled(void) {
     if (sVuStateTiming < 0) {
         const char *drawLog = getenv("BT3_DRAW_LOG");
         sVuStateTiming = drawLog != NULL ? atoi(drawLog) > 0 :
-#if defined(BT3_ANDROID)
                          1;
-#else
-                         0;
-#endif
     }
     return sVuStateTiming;
 }
@@ -1292,11 +1276,7 @@ static uint32_t clut_hash(uint32_t cbp, uint32_t cpsm, uint32_t count) {
    game's own order. */
 #include "../../../include/menu/tbo_art.h"
 static int tex_reduce_on(void) { /* large textures halved: always on in the Android build */
-#ifdef BT3_ANDROID
     return 1;
-#else
-    return 0;
-#endif
 }
 #define TBO_NAME(id, name) name,
 static const char *const kTboNames[TBO_ART_COUNT] = {TBO_ART_LIST(TBO_NAME)};
@@ -1905,13 +1885,9 @@ static void tex_decode_share(const TexDecode *d) { /* takes chunks of rows until
 
 static void *tex_decode_worker(void *arg) {
     unsigned seen = 0;
-#ifdef __ANDROID__
     char name[16];
     snprintf(name, sizeof(name), "bt3-tex-%u", (unsigned)(uintptr_t)arg);
     pthread_setname_np(pthread_self(), name);
-#else
-    (void)arg;
-#endif
     for (;;) {
         const TexDecode *d;
         pthread_mutex_lock(&sDecLock);
@@ -1945,10 +1921,8 @@ static void tex_decode(const TexDecode *d) {
     if (sDecWorkers < 0) {
         const char *e = getenv("BT3_TEX_THREADS");
         int n = e != NULL ? atoi(e) : SDL_GetNumLogicalCPUCores() - 2, i;
-#ifdef __ANDROID__
         /* Leave CPU headroom for the game and render threads on mobile SoCs. The caller also decodes rows. */
         if (e == NULL && n > 3) { n = 3; }
-#endif
         sDecWorkers = n < 0 ? 0 : n > 7 ? 7 : n;
         for (i = 0; i < sDecWorkers; i++) {
             pthread_t t;
@@ -3990,10 +3964,8 @@ SDL_Window *GsDraw_WindowCreate(int opengl) {
     sDisplaySetting = Port_Setting("display", 0);
     pick = getenv("BT3_DISPLAY") != NULL ? atoi(getenv("BT3_DISPLAY")) : sDisplaySetting;
     sFullscreen = (getenv("BT3_FULLSCREEN") != NULL ? atoi(getenv("BT3_FULLSCREEN")) : Port_Setting("fullscreen", 0)) != 0;
-#ifdef BT3_ANDROID
     /* Android's game surface must occupy the full display; system bars are hidden by GameActivity. */
     sFullscreen = 1;
-#endif
     sWantAspect = want;
     SDL_SetStringProperty(props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, "Tenkaichi3Decomp");
     SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, w);
@@ -4260,10 +4232,8 @@ int GsGpu_Init(void) {
     sHudLayout = sHudLayout < 0 || sHudLayout > 2 ? 0 : sHudLayout;
     gPortVoicePercent = Port_Setting("voices", gPortSePercent); /* (one slider before 0.1.30: what it was set to) */
     gPortStagePercent = Port_Setting("stage_sounds", gPortSePercent);
-#if defined(BT3_ANDROID)
     /* Apply the phone budget before the first replacement texture can be decoded. */
     gs_texpack_apply_device_budget();
-#endif
     TexPack_Init();
     return 1;
 }
@@ -7054,7 +7024,6 @@ void GsGpu_InterpPump(int ahead_ms, int all) {
 
 static void gs_frame_stores_trim(void);
 
-#if defined(BT3_ANDROID)
 static void gs_texpack_apply_device_budget(void) {
     PortDeviceInfo deviceInfo;
     PortMemoryBudget memoryBudget;
@@ -7064,7 +7033,6 @@ static void gs_texpack_apply_device_budget(void) {
         TexPack_SetBudget((size_t)memoryBudget.cache_bytes);
     }
 }
-#endif
 
 /* Route Android memory trimming to the active renderer. The back end owns the
    thread-affine resources and performs the trim on the renderer thread. */
@@ -7090,9 +7058,7 @@ void GsGpu_AndroidTrimTransientMemory(void) {
     if (sBackend->texUploadsPending() == 0) {
         pack_pins_release();
         TexPack_TrimUnpinned();
-#if defined(BT3_ANDROID)
         gs_texpack_apply_device_budget();
-#endif
         free(sPackPins);
         sPackPins = NULL;
         sPackPinCap = 0;
@@ -7391,7 +7357,6 @@ void GsGpu_FrameEnd(void) {
                 (double)__atomic_load_n(&sDecWaitNs, __ATOMIC_RELAXED) / 1e6);
     }
     skip_decide();
-#if defined(BT3_ANDROID)
     /* On devices without a dedicated renderer thread, consume memory-pressure work
        only after this frame has finished and the game thread owns the backend. */
     {
@@ -7400,5 +7365,4 @@ void GsGpu_FrameEnd(void) {
             GsGpu_AndroidTrimTransientMemory();
         }
     }
-#endif
 }

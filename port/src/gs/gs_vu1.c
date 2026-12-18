@@ -845,9 +845,7 @@ void GsVu1_FrameEnd(void) {
     int k, i;
     int detailed = getenv("BT3_GS_VERBOSE") != NULL;
     int report = detailed;
-#if defined(BT3_ANDROID)
     report = 1;
-#endif
 
     /* Android always records a compact VU1 summary every 60 frames. The detailed
        per-program breakdown remains opt-in to avoid flooding the session log. */

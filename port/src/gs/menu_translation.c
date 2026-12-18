@@ -575,11 +575,7 @@ static int tr_bundled_dir(char *out, size_t size) {
         snprintf(path, sizeof(path), "%s/labels/en.json", kHere[i]);
         if (access(path, 0) == 0) { snprintf(out, size, "%s", kHere[i]); return 1; }
     }
-#if   defined(BT3_ANDROID) /* (files "next to the program" are in the app's folder) */
     n = (long)snprintf(exe, sizeof(exe), "%s", getenv("BT3_PROGRAM") != NULL ? getenv("BT3_PROGRAM") : "bt3");
-#else
-    n = (long)readlink("/proc/self/exe", exe, sizeof(exe) - 1);
-#endif
     if (n <= 0 || n >= (long)sizeof(exe) - 1) return 0;
     exe[n] = 0;
     slash = strrchr(exe, '/');

@@ -28,13 +28,9 @@ extern void Demo_SetupBattle(void);
 static int sBattles;
 static int sFromMenu;
 
-#if (defined(__x86_64__) || defined(__aarch64__)) && defined(__clang__) /* (the 64-bit builds: game pointers are 4 bytes) */
 #undef __ptr32 /* the Windows headers of mingw define these two away */
 #undef __uptr
 #define GAME_PTR *__ptr32 __uptr
-#else
-#define GAME_PTR *
-#endif
 
 /* Linked with --wrap=Progress_Main: the game's call in Game_Main comes here. BT3_REPLAY or BT3_DEMO: the battle is
    set up without menus (below); otherwise the real menus run (the overlay's Progress_Main, src/menu/menu_a_b.c). */
@@ -431,21 +427,6 @@ void Port_Trace(unsigned vblanks) {
                         fwrite(Port_Ptr(0x3BE730), 1, 0x1EFB014 - 0x3BE730, fp);
                         fclose(fp);
                     }
-#if !defined(BT3_ANDROID) /* the linker symbols of an ELF program */
-                    {   /* the game's global variables too: [__data_start, _end), base address first */
-                        extern char __data_start[], _end[];
-                        uint32_t base = (uint32_t)(uintptr_t)__data_start;
-
-                        snprintf(name, sizeof(name), "port/build/glob_%u.bin", now);
-                        fp = fopen(name, "wb");
-                        if (fp != NULL) {
-                            fwrite(&base, 4, 1, fp);
-                            fwrite(__data_start, 1, (size_t)(_end - __data_start), fp);
-                            fclose(fp);
-                        }
-                        snprintf(name, sizeof(name), "port/build/heap_%u.bin", now);
-                    }
-#endif
                     printf("bt3: tick %u (vblank %u, seq %d): hp %d %d; %s\n", now, vblanks, gBtlSeq->state,
                            BtlCharApi_GetHp(0), BtlCharApi_GetHp(1), name);
                     fflush(stdout);

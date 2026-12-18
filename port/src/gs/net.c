@@ -3038,14 +3038,7 @@ static void relaunch(int role, const char *join, int port) {
         SETENV("BT3_NOMOVIE", "1");
     }
     fflush(NULL);
-#if   defined(BT3_ANDROID) /* (an app cannot start itself again: it closes, and the player opens it) */
     _exit(0);
-#else
-    {
-        char *argv[2] = {(char *)"/proc/self/exe", NULL};
-        execv("/proc/self/exe", argv);
-    }
-#endif
     fprintf(stderr, "bt3: net: could not start the program again\n");
     exit(2);
 }
@@ -3058,12 +3051,7 @@ void Port_Restart(const char *language) {
         setenv("BT3_MENU_LANG", language, 1);
     }
     fflush(NULL);
-#if   defined(BT3_ANDROID) /* (an app cannot start itself again: it closes, and the player opens it) */
     _exit(0);
-#else
-    char *argv[2] = {(char *)"/proc/self/exe", NULL};
-    execv("/proc/self/exe", argv);
-#endif
     fprintf(stderr, "bt3: language: could not restart the program\n");
     exit(2);
 }

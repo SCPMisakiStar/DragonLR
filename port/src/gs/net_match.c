@@ -124,92 +124,12 @@ static void set_state(int state, const char *error) {
 /* (http_post_native: `json` NULL makes it a GET of `url`. `headers`: lines
    "Name: value" to send as well, ended by a NULL, or NULL for none.) */
 
-#if   defined(BT3_ANDROID)
 /* Android: an app has no libcurl and no curl program to use, so the request goes through Java (net_android.cpp). */
 #include "net_android.h"
 
 static int http_post_native(const char *url, const char *json, const char *const *headers, char *out, size_t size) {
     return PortAndroidNet_Http(url, json, headers, out, size);
 }
-#else
-/* Linux: the system's curl library, if it is there (it nearly always is), loaded when first needed. */
-static int http_post_native(const char *url, const char *json, const char *const *headers, char *out, size_t size) {
-    typedef void *(*init_fn)(void);
-    typedef void *(*append_fn)(void *, const char *);
-    typedef void (*freeall_fn)(void *);
-    typedef int (*setopt_fn)(void *, int, ...);
-    typedef int (*perform_fn)(void *);
-    typedef void (*cleanup_fn)(void *);
-    static SDL_SharedObject *lib;
-    static int tried;
-    static init_fn init;
-    static setopt_fn setopt;
-    static perform_fn perform;
-    static cleanup_fn cleanup;
-    static append_fn append;
-    static freeall_fn freeall;
-    void *h, *list = NULL;
-    SDL_IOStream *mem;
-    FILE *fp;
-    int rc;
-    long n;
-
-    if (!tried) {
-        static const char *const names[] = {"libcurl.so.4", "libcurl-gnutls.so.4", "libcurl.so"};
-        size_t i;
-        tried = 1;
-        for (i = 0; lib == NULL && i < sizeof(names) / sizeof(names[0]); i++) {
-            lib = SDL_LoadObject(names[i]);
-        }
-        if (lib != NULL) {
-            init = (init_fn)SDL_LoadFunction(lib, "curl_easy_init");
-            setopt = (setopt_fn)SDL_LoadFunction(lib, "curl_easy_setopt");
-            perform = (perform_fn)SDL_LoadFunction(lib, "curl_easy_perform");
-            cleanup = (cleanup_fn)SDL_LoadFunction(lib, "curl_easy_cleanup");
-            append = (append_fn)SDL_LoadFunction(lib, "curl_slist_append");
-            freeall = (freeall_fn)SDL_LoadFunction(lib, "curl_slist_free_all");
-        }
-    }
-    (void)mem;
-    if (init == NULL || setopt == NULL || perform == NULL || cleanup == NULL || (headers != NULL && (append == NULL || freeall == NULL)) || (h = init()) == NULL) {
-        return 0;
-    }
-    fp = tmpfile(); /* (the library writes the answer with fwrite by default: into a file that is never on disk by name) */
-    if (fp == NULL) {
-        cleanup(h);
-        return 0;
-    }
-    setopt(h, 10002 /* CURLOPT_URL */, url);
-    if (json != NULL) {
-        setopt(h, 10015 /* CURLOPT_POSTFIELDS */, json);
-    } else { /* a GET (the update check): GitHub answers nothing without a name, and sends on to another address */
-        setopt(h, 10018 /* CURLOPT_USERAGENT */, "Tenkaichi3Decomp");
-        setopt(h, 52 /* CURLOPT_FOLLOWLOCATION */, 1L);
-    }
-    for (; headers != NULL && *headers != NULL; headers++) {
-        list = append(list, *headers);
-    }
-    if (list != NULL) {
-        setopt(h, 10023 /* CURLOPT_HTTPHEADER */, list);
-    }
-    setopt(h, 10001 /* CURLOPT_WRITEDATA */, fp);
-    setopt(h, 13 /* CURLOPT_TIMEOUT */, 12L);
-    setopt(h, 99 /* CURLOPT_NOSIGNAL */, 1L);
-    rc = perform(h);
-    cleanup(h);
-    if (list != NULL) {
-        freeall(list);
-    }
-    n = 0;
-    if (rc == 0) {
-        rewind(fp);
-        n = (long)fread(out, 1, size - 1, fp);
-        out[n > 0 ? n : 0] = '\0';
-    }
-    fclose(fp);
-    return rc == 0 && n > 0;
-}
-#endif
 
 /* The build key (net_sign.c). The service checks the time a request is signed for against its own clock (five
    minutes either way), and a player's clock can be wrong by more: so the game keeps how far the service's clock is
