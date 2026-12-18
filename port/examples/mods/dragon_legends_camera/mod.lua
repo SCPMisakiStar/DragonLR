@@ -44,6 +44,18 @@ return {
 
         local a, b = game.fighters[1], game.fighters[2]
 
+        -- Team/relay battles use native camera choreography for tag-ins.
+        -- The custom Legends follow camera can keep tracking the outgoing/
+        -- incoming member during the relay and strand the view at the arena edge.
+        -- Keep portrait orientation (on_frame) but never override camera motion
+        -- when either side has multiple team members.
+        if (a.count or 1) > 1 or (b.count or 1) > 1 then
+            state[1] = nil
+            activeMember = nil
+            nativeCameraUntil = -1
+            return
+        end
+
         -- A team relay changes the active member while the incoming fighter is
         -- being placed/animated by the game. Do not keep applying the old
         -- fighter's custom follow pose through that transition: give the native
