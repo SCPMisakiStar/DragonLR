@@ -2061,8 +2061,6 @@ public class LauncherActivity extends Activity {
             addSettingNote(content, "Cuando la Ultimate de Ginyu impacta correctamente, intercambia su cuerpo con el del rival alcanzado. Esta opción requiere Remaster (Gameplay Modern).");
             addEngineToggle(content, "Transformaciones vinculadas", "gameplay_linked_transformations", 1, modernGameplayEnabled);
             addSettingNote(content, "Permite las rutas especiales: Goku SSJ3 a SSJ4, Vegeta SSJ2 a SSJ4, Gohan a Ultimate y Freezer de primera forma a forma final. Desactivala para conservar las rutas normales. Requiere Remaster (Gameplay Modern).");
-            addEngineToggle(content, "Música aleatoria", "random_music", 0);
-            addSettingNote(content, "Al terminar cada canción durante un combate con selección musical, reproduce otra del mismo grupo: música original o música externa del port.");
         } else {
             String current = readEngineSettings().get("menu_lang");
             if (current == null) current = "en";
