@@ -75,6 +75,41 @@ static void portrait_trace_draw_state(int ctx, int src, const GsDraw *d, float t
             d->orig[0], d->orig[1], d->orig[2], d->orig[3]);
     sPortraitTraceLines++;
 }
+
+/* Independent metadata budget: draw-state traffic can be dense, but must not hide the
+   target lifecycle, VU paths, native post effects or presentation diagnostics. */
+static unsigned sPortraitMetaLines;
+#define PORTRAIT_META_LIMIT 4000u
+static void portrait_trace_meta(const char *kind, unsigned frame, unsigned a, unsigned b,
+                                unsigned c, unsigned d, double x, double y, double z, double w) {
+    if (sPortraitMetaLines >= PORTRAIT_META_LIMIT) return;
+    fprintf(stderr, "bt3: PORTRAIT_TRACE %s frame=%u a=%u b=%u c=%u d=%u v=%g,%g,%g,%g\\n",
+            kind, frame, a, b, c, d, x, y, z, w);
+    sPortraitMetaLines++;
+}
+static void portrait_trace_vu(int program, int layer, const GsDraw *d, const float *vertices,
+                              uint32_t count, unsigned stride, const Vu0Uniform *u) {
+    uint32_t i, samples = count < 4 ? count : 4;
+    float minx = 1.0e30f, miny = 1.0e30f, maxx = -1.0e30f, maxy = -1.0e30f;
+    if (d->target < 0 || !gsTargets[d->target].portrait || sPortraitMetaLines >= PORTRAIT_META_LIMIT) return;
+    for (i = 0; i < count; i++) {
+        float x = vertices[i * stride], y = vertices[i * stride + 1];
+        if (x < minx) minx = x; if (x > maxx) maxx = x;
+        if (y < miny) miny = y; if (y > maxy) maxy = y;
+    }
+    fprintf(stderr, "bt3: PORTRAIT_TRACE vu frame=%u program=%d layer=%d dst=%03X count=%u "
+                    "bounds=%g,%g-%g,%g target=%g,%g,%g,%g screen00=%g,%g,%g,%g\\n",
+            gGsFrame, program, layer, gsTargets[d->target].fbp, count, minx, miny, maxx, maxy,
+            u->target[0], u->target[1], u->target[2], u->target[3],
+            u->screen[0], u->screen[1], u->screen[2], u->screen[3]);
+    sPortraitMetaLines++;
+    for (i = 0; i < samples && sPortraitMetaLines < PORTRAIT_META_LIMIT; i++) {
+        fprintf(stderr, "bt3: PORTRAIT_TRACE vu_vertex frame=%u program=%d n=%u raw=%g,%g,%g,%g\\n",
+                gGsFrame, program, i, vertices[i * stride], vertices[i * stride + 1],
+                vertices[i * stride + 2], vertices[i * stride + 3]);
+        sPortraitMetaLines++;
+    }
+}
 extern int Port_Setting(const char *name, int def); /* plat_settings.c: the saved settings */
 extern void Port_SettingSave(const char *name, int value);
 extern int Port_IsWide(void);   /* plat_stub.c */
@@ -2147,6 +2182,11 @@ int GsDraw_TargetGet(uint32_t fbp, int create) {
        portrait destinations from the game's unchanged auxiliary GS pages. */
     gsTargets[slot].fbp = fbp;
     gsTargets[slot].portrait = portrait_active() && GsSony_IsMainFbp(fbp);
+    if (gsTargets[slot].portrait || (ModsOrientation_IsPortrait() &&
+        (fbp == 0x150 || fbp == 0x170 || fbp == 0x1F6 || fbp == 0x1F8))) {
+        portrait_trace_meta("target_create", gGsFrame, slot, fbp, gsTargets[slot].portrait,
+                            gsTargets[slot].lowres, GS_W, GS_H, SCALE, gsTargets[slot].gen);
+    }
     sBackend->targetEnsure(slot);
     gsTargets[slot].cleared = 0;
     gsTargets[slot].draws = 0;
@@ -3126,6 +3166,7 @@ void GsGpu_DrawVu6(int ctx, const float *vertices, uint32_t count, const float *
     u.target[1] = gsTargets[d.target].portrait ? GS_PORTRAIT_SX : 0.0f; /* (portrait part of a main buffer: vu*.vert) */
     u.target[2] = gsTargets[d.target].portrait ? GS_PORTRAIT_SY : 0.0f;
     u.target[3] = 0.0f;
+    portrait_trace_vu(6, 0, &d, vertices, count, 16, &u);
     last = gsDrawCount ? &gsDraws[gsDrawCount - 1] : NULL;
     if (last != NULL && same_state(last, &d) && memcmp(&gsVuUni[last->uniform], &u, sizeof(u)) == 0) {
         last->count += d.count;
@@ -3174,6 +3215,7 @@ void GsGpu_DrawVu4(int ctx, const float *vertices, uint32_t count, const float *
     u.target[1] = gsTargets[d.target].portrait ? GS_PORTRAIT_SX : 0.0f; /* (portrait part of a main buffer: vu*.vert) */
     u.target[2] = gsTargets[d.target].portrait ? GS_PORTRAIT_SY : 0.0f;
     u.target[3] = 0.0f;
+    portrait_trace_vu(4, 0, &d, vertices, count, 12, &u);
     gDrawVu4Strips++;
     gDrawVu4IndicesAvoided += (uint64_t)(count - 2u) * 3u;
     last = gsDrawCount ? &gsDraws[gsDrawCount - 1] : NULL;
@@ -3309,6 +3351,7 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     u.target[1] = gsTargets[d.target].portrait ? GS_PORTRAIT_SX : 0.0f; /* (portrait part of a main buffer: vu*.vert) */
     u.target[2] = gsTargets[d.target].portrait ? GS_PORTRAIT_SY : 0.0f;
     u.target[3] = 0.0f;
+    portrait_trace_vu(0, layer, &d, vertices, count, 12, &u);
     last = gsDrawCount ? &gsDraws[gsDrawCount - 1] : NULL;
     if (last != NULL && last->vu == 1 && same_state(last, &d)) {
         if (memcmp(&gsVuUni[last->uniform], &u, sizeof(u)) == 0) {
@@ -3520,8 +3563,17 @@ void GsGpu_Native(int effect) {
         return;
     }
     if (effect == 0x20 || effect == 0x21) { /* the glow chain begins / ends (target_lowres) */
+        if (ModsOrientation_IsPortrait()) {
+            portrait_trace_meta("glow_marker", gGsFrame, effect, sInGlowChain, gGsMainFbp < 0 ? 0xFFFFFFFFu : (unsigned)gGsMainFbp,
+                                gsDrawCount, gsVertCount, gsVuVertCount, gsVuIdxCount, gsTargetCount);
+        }
         sInGlowChain = effect == 0x20;
         return;
+    }
+    if (ModsOrientation_IsPortrait()) {
+        portrait_trace_meta("native_marker", gGsFrame, effect, sInGlowChain,
+                            gGsMainFbp < 0 ? 0xFFFFFFFFu : (unsigned)gGsMainFbp,
+                            gsDrawCount, gsVertCount, gsVuVertCount, gsVuIdxCount, gsTargetCount);
     }
     if (effect == 0x2F) { /* widescreen menus: a split page (gs_marker.c, PORT_MENU_SPLIT) */
         gsAnchor = 21;
