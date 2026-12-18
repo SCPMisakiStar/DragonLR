@@ -46,7 +46,7 @@ volatile int gUiSongLit; /* the added song's name is the one of the open music l
 /* Temporary portrait-render diagnostics. Bounded so a long session cannot fill logcat. */
 static unsigned sPortraitTraceLines;
 static int lowres_now(int t);
-#define PORTRAIT_TRACE_LIMIT 12000u
+#define PORTRAIT_TRACE_LIMIT 24000u
 static void portrait_trace_draw_state(int ctx, int src, const GsDraw *d, float tw, float th,
                                       uint64_t t0, uint64_t sc, float us, float vs, int vu,
                                       uint64_t prim) {
@@ -81,7 +81,7 @@ static void portrait_trace_draw_state(int ctx, int src, const GsDraw *d, float t
 /* Independent metadata budget: draw-state traffic can be dense, but must not hide the
    target lifecycle, VU paths, native post effects or presentation diagnostics. */
 static unsigned sPortraitMetaLines;
-#define PORTRAIT_META_LIMIT 4000u
+#define PORTRAIT_META_LIMIT 12000u
 static void portrait_trace_meta(const char *kind, unsigned frame, unsigned a, unsigned b,
                                 unsigned c, unsigned d, double x, double y, double z, double w) {
     if (sPortraitMetaLines >= PORTRAIT_META_LIMIT) return;
@@ -3054,10 +3054,14 @@ void GsGpu_Draw(int type, int ctx, const GsVertex *v) {
             gsVerts[k].y = gsVerts[k].y * 996.0f / 448.0f; /* (multiplied first: 448 comes out as exactly 996) */
         }
     }
-    if ((gsTargets[d.target].portrait ||
-         (d.tex_is_target && ModsOrientation_IsPortrait() && !gPortMenuMode &&
-          GsSony_IsMainFbp((uint32_t)((t0 & 0x3FFF) / 32))) &&
-        sPortraitTraceLines < PORTRAIT_TRACE_LIMIT) {
+    /* Keep the destination and sampled framebuffer tests separate. The previous nested
+       expression was missing a closing parenthesis and stopped both Android builds. */
+    {
+        int traceDstPortrait = gsTargets[d.target].portrait != 0;
+        int traceSrcPortrait = d.tex_is_target && ModsOrientation_IsPortrait() && !gPortMenuMode &&
+                               GsSony_IsMainFbp((uint32_t)((t0 & 0x3FFF) / 32));
+        if ((traceDstPortrait || traceSrcPortrait) &&
+            sPortraitTraceLines < PORTRAIT_TRACE_LIMIT) {
         float minx = 1.0e30f, miny = 1.0e30f, maxx = -1.0e30f, maxy = -1.0e30f;
         float mins = 1.0e30f, mint = 1.0e30f, maxs = -1.0e30f, maxt = -1.0e30f;
         for (i = d.first; i < gsVertCount; i++) {
@@ -3088,6 +3092,7 @@ void GsGpu_Draw(int type, int ctx, const GsVertex *v) {
                     gsVerts[i].r, gsVerts[i].g, gsVerts[i].b, gsVerts[i].a);
         }
         sPortraitTraceLines += 1 + (gsVertCount - d.first < 6 ? gsVertCount - d.first : 6);
+        }
     }
     if (lowres_now(d.target)) { /* into a work buffer at the PS2's resolution: its corner (target_lowres) */
         uint32_t k;
