@@ -2250,7 +2250,6 @@ extern "C" void Port_AudioRefresh(void);
 // off, read when a fight starts (src/battle/btl_char_mgr.c). Off, the game's own code runs, unchanged. Never online
 // (both players would have to agree on them) and never in a replay (it was recorded with the game's own rules).
 static void tech_tab(void) {
-static void tech_tab(void) {
     group_head("TRANSFORMATION FX TEST");
     bool fxTest = Port_TransformFxTestEnabled() != 0;
     int fxKind = Port_TransformFxTestKind();
