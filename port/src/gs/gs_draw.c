@@ -47,20 +47,48 @@ volatile int gUiSongLit; /* the added song's name is the one of the open music l
 static unsigned sPortraitTraceLines;
 static int lowres_now(int t);
 #define PORTRAIT_TRACE_LIMIT 24000u
+static unsigned sGlowTraceLines;
+#define GLOW_TRACE_LIMIT 16000u
 static void portrait_trace_draw_state(int ctx, int src, const GsDraw *d, float tw, float th,
                                       uint64_t t0, uint64_t sc, float us, float vs, int vu,
                                       uint64_t prim) {
-    /* Trace framebuffer-texture passes in either direction: portrait -> work buffer is just as important
-       as work buffer -> portrait when following the glow and blur chains. */
-    /* Include ordinary GS-memory textures too: an energy overlay can be a regular texture,
-       not a framebuffer copy. Trace every draw into the portrait target and every read from it. */
-    if ((!gsTargets[d->target].portrait && !(src >= 0 && gsTargets[src].portrait)) ||
-        sPortraitTraceLines >= PORTRAIT_TRACE_LIMIT) return;
+    int dstPortrait = gsTargets[d->target].portrait != 0;
+    int srcPortrait = src >= 0 && gsTargets[src].portrait;
+    /* While GfxPost_DrawGlow is active, trace every intermediate pass, including
+       work-buffer -> work-buffer and ordinary texture -> work-buffer operations. */
+    if (ModsOrientation_IsPortrait() && sInGlowChain && sGlowTraceLines < GLOW_TRACE_LIMIT) {
+        fprintf(stderr,
+                "bt3: PORTRAIT_TRACE glow_state frame=%u ctx=%d vu=%d glow=1 "
+                "dst=%03X dst_lowres=%d dst_wh=%gx%g dst_gen=%u dst_stale=%d dst_cleared=%d "
+                "src=%03X src_lowres=%d src_portrait=%d src_wh=%gx%g src_gen=%u src_stale=%d src_cleared=%d "
+                "tex=%gx%g uvscale=%g,%g rect=%g,%g,%g,%g scissor=%d,%d,%d,%d "
+                "prim=%016llX frame_reg=%016llX tex0=%016llX tex1=%016llX clamp=%016llX alpha=%016llX test=%016llX "
+                "mode=%d,%d,%d,%d sampler=%d blend=%g pipeline=%d orig=%g,%g,%g,%g\\n",
+                gGsFrame, ctx, vu, gsTargets[d->target].fbp, lowres_now(d->target),
+                GS_PIC_W(d->target), GS_PIC_H(d->target), gsTargets[d->target].gen,
+                gsTargets[d->target].stale, gsTargets[d->target].cleared,
+                src >= 0 ? gsTargets[src].fbp : 0xFFFFFFFFu,
+                src >= 0 ? lowres_now(src) : 0, srcPortrait,
+                src >= 0 ? GS_PIC_W(src) : 0.0, src >= 0 ? GS_PIC_H(src) : 0.0,
+                src >= 0 ? gsTargets[src].gen : 0, src >= 0 ? gsTargets[src].stale : 0,
+                src >= 0 ? gsTargets[src].cleared : 0,
+                tw, th, us, vs, d->rect[0], d->rect[1], d->rect[2], d->rect[3],
+                d->scissor[0], d->scissor[1], d->scissor[2], d->scissor[3],
+                (unsigned long long)prim, (unsigned long long)gGs.frame[ctx],
+                (unsigned long long)t0, (unsigned long long)gGs.tex1[ctx],
+                (unsigned long long)gGs.clamp[ctx], (unsigned long long)gGs.alpha[ctx],
+                (unsigned long long)gGs.test[ctx],
+                d->mode[0], d->mode[1], d->mode[2], d->mode[3],
+                d->sampler, d->blendc, d->pipeline,
+                d->orig[0], d->orig[1], d->orig[2], d->orig[3]);
+        sGlowTraceLines++;
+    }
+    if ((!dstPortrait && !srcPortrait) || sPortraitTraceLines >= PORTRAIT_TRACE_LIMIT) return;
     fprintf(stderr,
             "bt3: PORTRAIT_TRACE state frame=%u ctx=%d vu=%d dst=%03X dst_lowres=%d src=%03X src_lowres=%d src_portrait=%d "
             "tex=%gx%g uvscale=%g,%g rect=%g,%g,%g,%g scissor_gs=%u,%u,%u,%u scissor_out=%d,%d,%d,%d "
             "prim=%016llX frame_reg=%016llX tex0=%016llX tex1=%016llX clamp=%016llX alpha=%016llX test=%016llX "
-            "mode=%d,%d,%d,%d sampler=%d blend=%g pipeline=%d orig=%g,%g,%g,%g\n",
+            "mode=%d,%d,%d,%d sampler=%d blend=%g pipeline=%d orig=%g,%g,%g,%g\\n",
             gGsFrame, ctx, vu, gsTargets[d->target].fbp, lowres_now(d->target),
             src >= 0 ? gsTargets[src].fbp : 0xFFFFFFFFu,
             src >= 0 ? lowres_now(src) : 0, src >= 0 ? gsTargets[src].portrait : 0,
@@ -3060,7 +3088,7 @@ void GsGpu_Draw(int type, int ctx, const GsVertex *v) {
         int traceDstPortrait = gsTargets[d.target].portrait != 0;
         int traceSrcPortrait = d.tex_is_target && ModsOrientation_IsPortrait() && !gPortMenuMode &&
                                GsSony_IsMainFbp((uint32_t)((t0 & 0x3FFF) / 32));
-        if ((traceDstPortrait || traceSrcPortrait) &&
+        if ((traceDstPortrait || traceSrcPortrait || (ModsOrientation_IsPortrait() && sInGlowChain)) &&
             sPortraitTraceLines < PORTRAIT_TRACE_LIMIT) {
         float minx = 1.0e30f, miny = 1.0e30f, maxx = -1.0e30f, maxy = -1.0e30f;
         float mins = 1.0e30f, mint = 1.0e30f, maxs = -1.0e30f, maxt = -1.0e30f;
