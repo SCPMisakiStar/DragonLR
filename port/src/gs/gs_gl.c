@@ -1286,7 +1286,7 @@ static void frame_end(void) {
             if (getenv("BT3_GS_VERBOSE") != NULL) {
                 int ww, wh;
                 SDL_GetWindowSize(sWindow, &ww, &wh);
-                fprintf(stderr, "gl: present window %dx%d pixels %dx%d -> full surface\\n", ww, wh, sw, sh);
+                fprintf(stderr, "gl: present window %dx%d pixels %dx%d -> full surface\n", ww, wh, sw, sh);
             }
             {   /* full drawable, in top-origin coordinates for the UI overlays */
                 extern volatile int gUiPresentX, gUiPresentY, gUiPresentW, gUiPresentH;
