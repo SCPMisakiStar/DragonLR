@@ -1,5 +1,5 @@
-// The settings window of the PC build: Dear ImGui over the finished picture. F1 opens and closes it, or START + SELECT
-// of a controller, or the key and button of its Controls list (gs_input.c: PortInput_Hotkey).
+// The in-game settings menu: START + SELECT or L3 opens and closes it; F1 and the configured overlay binding remain legacy
+// hotkeys. Controller handling is in gs_input.c (PortInput_Hotkey).
 // Everything it shows lives elsewhere (ui.h): the renderer's settings in gs_gpu.c, the bindings in gs_input.c.
 // It runs on the render thread, which owns the window and its events.
 #include <math.h>
@@ -1153,7 +1153,7 @@ static void build_net(void) {
     }
 }
 
-void Ui_StartSelectToggle(void) { // SELECT + START: the menu opens, or closes
+void Ui_StartSelectToggle(void) { // START + SELECT or L3: the menu opens, or closes
     if (!sReady || sQuit) return;
     if (!sOpen) { sView = VIEW_PAGE; sItem = 2; }
     set_open(!sOpen);
