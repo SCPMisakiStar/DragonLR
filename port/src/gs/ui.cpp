@@ -545,9 +545,6 @@ static void language_choose(int choice) {
 }
 
 int Ui_Init(SDL_Window *window, SDL_GPUDevice *device, void *gl_context, const char *gpu_name) {
-    static const char *fonts[] = { // Android's own proportional fonts, in order of preference; else the library's built-in font
-        "/system/fonts/Roboto-Regular.ttf", "/system/fonts/NotoSans-Regular.ttf", "/system/fonts/DroidSans.ttf",
-    };
     ImGui_ImplSDLGPU3_InitInfo info;
 
     snprintf(sGpuName, sizeof(sGpuName), "%s", gpu_name && gpu_name[0] ? gpu_name : "Unavailable");
@@ -560,14 +557,8 @@ int Ui_Init(SDL_Window *window, SDL_GPUDevice *device, void *gl_context, const c
     io.IniFilename = NULL; // no window-layout file next to the game
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad; // (a controller opens it too: START + SELECT)
     style();
-    for (size_t i = 0; i < sizeof(fonts) / sizeof(fonts[0]); i++) {
-        FILE *fp = fopen(fonts[i], "rb");
-        if (fp != NULL) {
-            fclose(fp);
-            io.Fonts->AddFontFromFileTTF(fonts[i], 18.0f);
-            break;
-        }
-    }
+    // No system font is loaded for the window: the library's built-in font must be the first one (AddFontDefault,
+    // below): the fight panels and side panels draw with it where the game's own faces are not used.
     { // the fight panels' faces: the two chosen ones (sPanelFont), and the list's first where one cannot be had
         if (io.Fonts->Fonts.Size == 0) {
             io.Fonts->AddFontDefault(); // (the window's font stays the first)
