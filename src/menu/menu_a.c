@@ -3,6 +3,7 @@
 #ifdef PORT
 extern void Port_NetMenuOpen(void);
 extern int Port_NetMenuListed(void);
+extern int Port_TboMenuListed(void);
 extern int Port_NetSession(void);
 extern void Port_NetLeave(void);
 #endif
@@ -228,7 +229,7 @@ void MainMenu_Init(s32 section) {
         }
         gMainMenu->items[gMainMenu->itemCount++] = i;
 #ifdef PORT
-        if (i == (Port_NetMenuListed() ? 4 : 3)) {
+        if (i == (Port_NetMenuListed() ? 4 : 3) && Port_TboMenuListed()) {
             gMainMenu->items[gMainMenu->itemCount++] = MAINMENU_TBO;
         }
 #endif

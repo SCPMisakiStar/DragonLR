@@ -1770,6 +1770,13 @@ static void online_tab(void) {
             set_open(false);
         }
         ImGui::EndDisabled();
+        bool tbo = Port_Setting("tbo_menu", 0) != 0;
+        if (ImGui::Checkbox("List Tenkaichi Budokai Online in the main menu (experimental)", &tbo)) {
+            Port_SettingSave("tbo_menu", tbo ? 1 : 0);
+            Port_SettingsWrite();
+        }
+        ImGui::SetItemTooltip("Off while its screens are being repaired: online play is not offered in the main menu.\n"
+                              "Shows the entry the next time the main menu is opened.");
         bool listed = Port_Setting("net_dnb_menu", 0) != 0;
         if (ImGui::Checkbox("List Dragon Net Battle in the main menu", &listed)) {
             Port_SettingSave("net_dnb_menu", listed ? 1 : 0);

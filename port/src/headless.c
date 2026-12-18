@@ -301,6 +301,13 @@ int Port_SpecLineShown(void) {
    Dragon Net Battle is listed only when the player asks for it: F1 > Online > Advanced, "List Dragon Net Battle in the
    main menu" (setting net_dnb_menu, off by default; Tenkaichi Budokai Online's screens do everything it does).
    BT3_MENU_ITEM4=0 / 1 (testing) hides or lists it whatever the setting says. */
+/* Whether "Tenkaichi Budokai Online" is listed in the main menu. Off by default for now (its screens draw blank on
+   some devices): the player turns it on in the settings window, F1 > Online > Advanced ("tbo_menu"). */
+int Port_TboMenuListed(void) {
+    extern int Port_Setting(const char *name, int def);
+    return Port_Setting("tbo_menu", 0) != 0;
+}
+
 int Port_NetMenuListed(void) {
     extern int Port_Setting(const char *name, int def);
     const char *e = getenv("BT3_MENU_ITEM4");
