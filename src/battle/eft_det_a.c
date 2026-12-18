@@ -1,5 +1,6 @@
 #include "common.h"
 #include "battle/eft_det_a.h"
+#include "battle/stg_a.h"
 
 /*
  * 0x1AE2A8..0x1B16F0: effect texture tail, volley aim, fighter-against-fighter volumes, the hit detection over
@@ -1472,13 +1473,15 @@ static s32 StgGround_HasCenterNoSolid(void) {
     ctx.minY = -0.001f;
     ctx.allowNoSolid = 1;
     ColBox_SetCenterHalf(&box, &center, &extent);
-    zone = BtlStage_FindZoneNear(-1, &center);
-    if (zone < 0) {
-        return 0;
+    /* The centre can sit on a zone boundary, so inspect every static zone mesh once at switch entry. */
+    for (zone = 0; zone < (s32)gBtlStage->zoneCount; zone++) {
+        StgCol_SetModeAll();
+        StgCol_QueryZone(&result, BtlStage_GetZone(zone), &box, &ctx, StgGround_CenterNoSolidCb);
+        if (result.ground) {
+            return 1;
+        }
     }
-    StgCol_SetModeAll();
-    StgCol_QueryZone(&result, BtlStage_GetZone(zone), &box, &ctx, StgGround_CenterNoSolidCb);
-    return result.ground != 0;
+    return 0;
 }
 
 /* The switch state is scoped to one entrant; no other fighter gets the temporary ground exception. */
