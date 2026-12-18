@@ -202,7 +202,7 @@ Example: `mods/modern_look`.
 
 | | |
 | --- | --- |
-| `bt3.api` | the version of this interface (1) |
+| `bt3.api` | the version of this interface (1); see Versions of the interface |
 | `bt3.folder` | the mod's folder name |
 | `bt3.setting(id)` | a setting's value |
 | `bt3.rgba(r, g, b [, a])` | a colour |
@@ -241,3 +241,23 @@ camera's pose; movement goes by its yaw). So:
 
 The scripts run on the game's thread, between frames: a slow script slows the game. Keep `on_frame` and `on_hud`
 light (a few hundred shapes are nothing; building large tables every blank adds up).
+
+
+## Versions of the interface
+
+`bt3.api` is the version of what scripts can use. It grows when something is added (a hook, a `bt3` function, a new
+kind of mod) and never when something is changed or taken away: a script that worked keeps working.
+
+A mod that needs something newer says so in its table:
+
+```lua
+return { name = "Needs more", api = 2, on_frame = function(game) end }
+```
+
+A game with an older interface does not load it and shows "needs mod API 2; this version of the game has API 1" in
+F1 > Mods, instead of loading it half working. Without `api` a mod asks for 1. A function called `on_...` that the
+game does not know is named in the log and ignored.
+
+Adding a new way of modifying the engine means: raise `MODS_API_VERSION` in `port/src/gs/mods.c`, add the hook or
+function, keep it out of anything an online match or a replay depends on (a mod must not change a fight), document it
+here, and add its kind to `ModType.java` if the launcher imports its files.

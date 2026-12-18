@@ -123,6 +123,11 @@ static const char *settings_path(void) {
     return p == NULL ? "bt3_mods.txt" : p[0] == '\0' ? NULL : p;
 }
 
+/* The version of the script interface (bt3.api). It grows when something is added that a script can use: a new hook, a
+   new bt3 function, a new kind of mod. A mod that needs a newer one says so with `api = N` in its table. Without it a mod
+   asks for 1, so every mod written so far loads as before. */
+#define MODS_API_VERSION 1
+
 static void say(int i, const char *fmt, ...) {
     va_list ap;
 
@@ -1482,7 +1487,7 @@ static void open_libs(lua_State *L, int i) {
     lua_setfield(L, LUA_REGISTRYINDEX, "bt3_modules");
 
     lua_createtable(L, 0, 6);
-    set_int(L, "api", 1);
+    set_int(L, "api", MODS_API_VERSION);
     lua_pushstring(L, sInfo[i].folder);
     lua_setfield(L, -2, "folder");
     lua_pushinteger(L, i);
@@ -1578,6 +1583,38 @@ static int load_one(const char *folder) {
     copy_field(m->L, t, "version", in->version, sizeof(in->version));
     copy_field(m->L, t, "author", in->author, sizeof(in->author));
     copy_field(m->L, t, "description", in->about, sizeof(in->about));
+    {
+        double needs = num_field(m->L, t, "api", 1);
+        if (needs > MODS_API_VERSION) {
+            char why[96];
+            snprintf(why, sizeof(why), "needs mod API %d; this version of the game has API %d", (int)needs, MODS_API_VERSION);
+            fail(i, why);
+            lua_settop(m->L, 0);
+            return 1;
+        }
+    }
+    {
+        /* A function named on_... that this version does not call: said in the log, so that a mod written for a newer
+           interface does not just seem to do nothing. */
+        static const char *const known[] = {"on_frame", "on_hud", "on_camera"};
+        lua_pushnil(m->L);
+        while (lua_next(m->L, t) != 0) {
+            if (lua_type(m->L, -2) == LUA_TSTRING && lua_isfunction(m->L, -1)) {
+                const char *key = lua_tostring(m->L, -2);
+                if (strncmp(key, "on_", 3) == 0) {
+                    size_t k;
+                    int ok = 0;
+                    for (k = 0; k < sizeof(known) / sizeof(known[0]); k++) {
+                        ok |= strcmp(key, known[k]) == 0;
+                    }
+                    if (!ok) {
+                        say(i, "ignored: %s is not a hook of API %d", key, MODS_API_VERSION);
+                    }
+                }
+            }
+            lua_pop(m->L, 1);
+        }
+    }
     read_settings(i, m->L, t);
     in->hooks = (has_fn(m->L, t, "on_frame") ? MODS_HOOK_FRAME : 0) | (has_fn(m->L, t, "on_hud") ? MODS_HOOK_HUD : 0) |
                 (has_fn(m->L, t, "on_camera") ? MODS_HOOK_CAMERA : 0);
