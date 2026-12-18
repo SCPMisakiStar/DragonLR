@@ -51,8 +51,9 @@ static void portrait_trace_draw_state(int ctx, int src, const GsDraw *d, float t
                                       uint64_t prim) {
     /* Trace framebuffer-texture passes in either direction: portrait -> work buffer is just as important
        as work buffer -> portrait when following the glow and blur chains. */
-    if (!d->tex_is_target ||
-        (!gsTargets[d->target].portrait && !(src >= 0 && gsTargets[src].portrait)) ||
+    /* Include ordinary GS-memory textures too: an energy overlay can be a regular texture,
+       not a framebuffer copy. Trace every draw into the portrait target and every read from it. */
+    if ((!gsTargets[d->target].portrait && !(src >= 0 && gsTargets[src].portrait)) ||
         sPortraitTraceLines >= PORTRAIT_TRACE_LIMIT) return;
     fprintf(stderr,
             "bt3: PORTRAIT_TRACE state frame=%u ctx=%d vu=%d dst=%03X dst_lowres=%d src=%03X src_lowres=%d src_portrait=%d "
@@ -3046,9 +3047,8 @@ void GsGpu_Draw(int type, int ctx, const GsVertex *v) {
             gsVerts[k].y = gsVerts[k].y * 996.0f / 448.0f; /* (multiplied first: 448 comes out as exactly 996) */
         }
     }
-    if (d.tex_is_target &&
-        (gsTargets[d.target].portrait ||
-         (ModsOrientation_IsPortrait() && !gPortMenuMode &&
+    if ((gsTargets[d.target].portrait ||
+         (d.tex_is_target && ModsOrientation_IsPortrait() && !gPortMenuMode &&
           GsSony_IsMainFbp((uint32_t)((t0 & 0x3FFF) / 32))) &&
         sPortraitTraceLines < PORTRAIT_TRACE_LIMIT) {
         float minx = 1.0e30f, miny = 1.0e30f, maxx = -1.0e30f, maxy = -1.0e30f;
