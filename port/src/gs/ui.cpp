@@ -9,6 +9,7 @@
 #include <stdint.h>
 #include <string>
 #include <vector>
+#include <atomic>
 #if defined(__ANDROID__)
 #include <SDL3/SDL_system.h>
 #include <jni.h>
@@ -35,6 +36,17 @@ static int sMeter = -1; // the meter (frame rate, connection): -1 not read yet
 static bool meter_on(void);
 static int sGL; // 1: the OpenGL back end draws the window (ImGui's OpenGL3 backend, no SDL GPU device)
 static char sGpuName[256];
+
+// Runtime-only transformation-effect test selector. The game thread reads these atomics.
+static std::atomic<int> sTransformFxTestEnabled(0);
+static std::atomic<int> sTransformFxTestKind(8);
+extern "C" int Port_TransformFxTestEnabled(void) {
+    return sTransformFxTestEnabled.load(std::memory_order_relaxed);
+}
+extern "C" int Port_TransformFxTestKind(void) {
+    int kind = sTransformFxTestKind.load(std::memory_order_relaxed);
+    return kind < 1 ? 1 : kind > 11 ? 11 : kind;
+}
 
 extern "C" {
 extern volatile int gPortNetMenuRequest;
@@ -2238,6 +2250,24 @@ extern "C" void Port_AudioRefresh(void);
 // off, read when a fight starts (src/battle/btl_char_mgr.c). Off, the game's own code runs, unchanged. Never online
 // (both players would have to agree on them) and never in a replay (it was recorded with the game's own rules).
 static void tech_tab(void) {
+static void tech_tab(void) {
+    group_head("TRANSFORMATION FX TEST");
+    bool fxTest = Port_TransformFxTestEnabled() != 0;
+    int fxKind = Port_TransformFxTestKind();
+    if (ImGui::Checkbox("Enable SSJ4 effect override", &fxTest)) {
+        sTransformFxTestEnabled.store(fxTest ? 1 : 0, std::memory_order_relaxed);
+    }
+    ImGui::SetItemTooltip("When enabled, the selected effect is used by the linked Goku SSJ4 and Vegeta SSJ4 transformations only.");
+    if (ImGui::SliderInt("Transformation effect", &fxKind, 1, 11, "%d", ImGuiSliderFlags_AlwaysClamp)) {
+        sTransformFxTestKind.store(fxKind, std::memory_order_relaxed);
+    }
+    static const int kCommonPacks[11] = {
+        0x1AA, 0x192, 0x1C0, 0x1C1, 0x1AA, 0x1AA, 0x1AA, 0x1CB, 0x1E6, 0x1FC, 0x217
+    };
+    ImGui::TextDisabled("Common pack: 0x%03X", kCommonPacks[fxKind - 1]);
+    ImGui::TextWrapped("Choose an effect here, close the menu, then perform a normal linked SSJ4 transformation in battle. The choice is runtime-only and is not saved.");
+    ImGui::Separator();
+
     bool gpuProbe = Port_Setting("gpu_time_probe", 0) != 0;
     if (ImGui::Checkbox("Measure GPU time (diagnostic)", &gpuProbe)) {
         Port_SettingSave("gpu_time_probe", gpuProbe ? 1 : 0);
