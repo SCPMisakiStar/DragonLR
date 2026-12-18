@@ -10,7 +10,7 @@ local state = {}
 local activeMember = nil
 return {
     name = "Dragon Ball Legends Camera",
-    version = "1.5",
+    version = "1.6",
     author = "Alxcs",
     description = "Portrait battles with a low rear-follow camera and Legends-style left/right fighter framing.",
     settings = {
@@ -29,10 +29,10 @@ return {
         bt3.orientation(bt3.setting("vertical") and game.battle == true and "portrait" or "landscape")
     end,
     on_camera = function(cam, game)
-        -- ModsCam.side is the native BT3 side index: 0 = Player 1, 1 = Player 2.
-        -- Drive only Player 1's camera; changing side 1 would attach this framing
+        -- The Lua camera API exposes sides as 1 = Player 1, 2 = Player 2.
+        -- Drive only Player 1's camera; changing side 2 would attach this framing
         -- to the opponent and put Player 1 in the wrong place.
-        if cam.side ~= 0 then return end
+        if cam.side ~= 1 then return end
         if not game.battle or not game.fighters or not game.fighters[1] or not game.fighters[2] then
             state[1] = nil
             activeMember = nil
