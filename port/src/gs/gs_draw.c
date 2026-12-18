@@ -3454,7 +3454,7 @@ void GsGpu_Native(int effect) {
 
 /* Both presentation back ends report the actual drawable size here. The logical GS
    canvas stays 512x448; only its internal sampling density follows the visible image.
-   The 4x cap limits the three full-size attachments on mobile GPUs. */
+   Keep the original 8x maximum available to automatic scaling as well as manual scaling. */
 void GsGpu_DisplaySize(int pixelW, int pixelH) {
     int aspect, contentW, contentH, q;
     static int loggedW, loggedH, loggedAspect = -1, loggedQ = -1;
@@ -3472,7 +3472,7 @@ void GsGpu_DisplaySize(int pixelW, int pixelH) {
     if (sScaleAuto && pixelW > pixelH) {
         q = (int)floorf(fmaxf((float)contentW / 512.0f, (float)contentH / 448.0f) * 4.0f);
         if (q < 4) q = 4;
-        if (q > 16) q = 16;
+        if (q > 32) q = 32;
         if (q != (gsPendingScale ? gsPendingScale : gsScale)) gsPendingScale = q;
     }
     if (loggedW != pixelW || loggedH != pixelH || loggedAspect != aspect || loggedQ != q) {
