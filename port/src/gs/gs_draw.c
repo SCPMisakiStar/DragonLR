@@ -3473,7 +3473,7 @@ void GsGpu_DisplaySize(int pixelW, int pixelH) {
     }
     q = gsPendingScale ? gsPendingScale : gsScale;
     if (sScaleAuto && pixelW > pixelH) {
-        q = (int)floorf(fminf((float)contentW / 512.0f, (float)contentH / 448.0f) * 4.0f);
+        q = (int)floorf(fmaxf((float)contentW / 512.0f, (float)contentH / 448.0f) * 4.0f);
         if (q < 4) q = 4;
         if (q > 16) q = 16;
         if (q != (gsPendingScale ? gsPendingScale : gsScale)) gsPendingScale = q;
