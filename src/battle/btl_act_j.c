@@ -21,8 +21,6 @@ extern s32 BattleSide_IsCharaUsable(s32 side, s32 chara);
 #ifdef PORT
 extern s32 Port_GameplayModern(void);
 extern s32 Port_GameplayLinkedTransformations(void);
-extern s32 Port_TransformFxTestEnabled(void);
-extern s32 Port_TransformFxTestKind(void);
 #define BTL_VEGETA_SSJ4_REMASTER_ENABLED() Port_GameplayModern()
 #define BTL_LINKED_TRANSFORMATIONS_ENABLED() Port_GameplayLinkedTransformations()
 #else
@@ -551,17 +549,12 @@ s32 BtlAct_QueueTransform(BtlActJChr *chr, s32 index) {
     s32 cost = BtlAct_GetTransformCost(chr, index);
     /* Reverse-form native slots use the standard forward transform sequence when redirected to SSJ4. */
     s32 seq = (redirectToSsj4 || returnToSpecialBase || syntheticVegetaForward || syntheticFreezerFinal || syntheticGohanUltimate) ? 0 : BtlParam_GetSlotA0(chr, index);
-    /* The optional port debug selector overrides only the two linked SSJ4 transformations. */
-    s32 kind =
-#ifdef PORT
-                ((redirectSsj3ToSsj4 || redirectVegetaSsj2ToSsj4) && Port_TransformFxTestEnabled()) ?
-                    Port_TransformFxTestKind() :
-#endif
-                (redirectSsj3ToSsj4 ? 8 :
-                 (redirectVegetaSsj2ToSsj4 ? 8 :
-                  (syntheticGohanUltimate ? 10 :
-                   (syntheticFreezerFinal ? BtlParam_GetSlotA4(chr, 0) :
-                    ((returnToSpecialBase || syntheticVegetaForward) ? 0 : BtlParam_GetSlotA4(chr, index))))));
+    /* Fixed transformation effects: Goku and Vegeta SSJ4 use kind 8; Gohan Ultimate uses kind 10. */
+    s32 kind = (redirectSsj3ToSsj4 ? 8 :
+                (redirectVegetaSsj2ToSsj4 ? 8 :
+                 (syntheticGohanUltimate ? 10 :
+                  (syntheticFreezerFinal ? BtlParam_GetSlotA4(chr, 0) :
+                   ((returnToSpecialBase || syntheticVegetaForward) ? 0 : BtlParam_GetSlotA4(chr, index))))));
     s32 unk24 = (returnToSpecialBase || syntheticVegetaForward || syntheticFreezerFinal || syntheticGohanUltimate) ? 0 : BtlParam_GetSlotA8(chr, index);
     s32 action;
 
