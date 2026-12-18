@@ -49,8 +49,11 @@ static unsigned sPortraitTraceLines;
 static void portrait_trace_draw_state(int ctx, int src, const GsDraw *d, float tw, float th,
                                       uint64_t t0, uint64_t sc, float us, float vs, int vu,
                                       uint64_t prim) {
-    if (!gsTargets[d->target].portrait ||
-        (!d->tex_is_target && vu == 0) || sPortraitTraceLines >= PORTRAIT_TRACE_LIMIT) return;
+    /* Trace framebuffer-texture passes in either direction: portrait -> work buffer is just as important
+       as work buffer -> portrait when following the glow and blur chains. */
+    if (!d->tex_is_target ||
+        (!gsTargets[d->target].portrait && !(src >= 0 && gsTargets[src].portrait)) ||
+        sPortraitTraceLines >= PORTRAIT_TRACE_LIMIT) return;
     fprintf(stderr,
             "bt3: PORTRAIT_TRACE state frame=%u ctx=%d vu=%d dst=%03X dst_lowres=%d src=%03X src_lowres=%d src_portrait=%d "
             "tex=%gx%g uvscale=%g,%g rect=%g,%g,%g,%g scissor_gs=%u,%u,%u,%u scissor_out=%d,%d,%d,%d "
@@ -3003,7 +3006,11 @@ void GsGpu_Draw(int type, int ctx, const GsVertex *v) {
             gsVerts[k].y = gsVerts[k].y * 996.0f / 448.0f; /* (multiplied first: 448 comes out as exactly 996) */
         }
     }
-    if (gsTargets[d.target].portrait && d.tex_is_target && sPortraitTraceLines < PORTRAIT_TRACE_LIMIT) {
+    if (d.tex_is_target &&
+        (gsTargets[d.target].portrait ||
+         (ModsOrientation_IsPortrait() && !gPortMenuMode &&
+          GsSony_IsMainFbp((uint32_t)((t0 & 0x3FFF) / 32))) &&
+        sPortraitTraceLines < PORTRAIT_TRACE_LIMIT) {
         float minx = 1.0e30f, miny = 1.0e30f, maxx = -1.0e30f, maxy = -1.0e30f;
         float mins = 1.0e30f, mint = 1.0e30f, maxs = -1.0e30f, maxt = -1.0e30f;
         for (i = d.first; i < gsVertCount; i++) {
@@ -3019,11 +3026,14 @@ void GsGpu_Draw(int type, int ctx, const GsVertex *v) {
             if (tv > maxt) maxt = tv;
         }
         fprintf(stderr,
-                "bt3: PORTRAIT_TRACE geom_post frame=%u dst=%03X tex=%llu first=%u count=%u "
-                "xy=%g,%g-%g,%g stq=%g,%g-%g,%g scissor=%d,%d,%d,%d scale=%u\n",
-                gGsFrame, gsTargets[d.target].fbp, (unsigned long long)d.tex, d.first, d.count,
+                "bt3: PORTRAIT_TRACE geom_post frame=%u dst=%03X src=%03X src_portrait=%d tex=%llu first=%u count=%u "
+                "xy=%g,%g-%g,%g stq=%g,%g-%g,%g scissor=%d,%d,%d,%d scale=%g\n",
+                gGsFrame, gsTargets[d.target].fbp, (unsigned)((t0 & 0x3FFF) / 32),
+                (ModsOrientation_IsPortrait() && !gPortMenuMode &&
+                 GsSony_IsMainFbp((uint32_t)((t0 & 0x3FFF) / 32))) ? 1 : 0,
+                (unsigned long long)d.tex, d.first, d.count,
                 minx, miny, maxx, maxy, mins, mint, maxs, maxt,
-                d.scissor[0], d.scissor[1], d.scissor[2], d.scissor[3], SCALE);
+                d.scissor[0], d.scissor[1], d.scissor[2], d.scissor[3], (double)SCALE);
         for (i = d.first; i < gsVertCount && i < d.first + 6; i++) {
             fprintf(stderr, "bt3: PORTRAIT_TRACE vertex frame=%u dst=%03X n=%u xy=%g,%g stq=%g,%g,%g rgba=%u,%u,%u,%u\n",
                     gGsFrame, gsTargets[d.target].fbp, i - d.first,
