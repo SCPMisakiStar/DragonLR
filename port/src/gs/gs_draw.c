@@ -3469,8 +3469,10 @@ void GsGpu_DisplaySize(int pixelW, int pixelH) {
             contentH = (int)((float)pixelW * 1000.0f / (float)aspect + 0.5f);
     }
     q = gsPendingScale ? gsPendingScale : gsScale;
-    if (sScaleAuto && pixelW > pixelH) {
-        q = (int)floorf(fmaxf((float)contentW / 512.0f, (float)contentH / 448.0f) * 4.0f);
+    if (sScaleAuto) {
+        /* Round up: rounding down leaves the internal target smaller than the drawable
+           content area (for example 2169 px needs 4.24x, not 4.00x). Apply in portrait too. */
+        q = (int)ceilf(fmaxf((float)contentW / 512.0f, (float)contentH / 448.0f) * 4.0f);
         if (q < 4) q = 4;
         if (q > 32) q = 32;
         if (q != (gsPendingScale ? gsPendingScale : gsScale)) gsPendingScale = q;
