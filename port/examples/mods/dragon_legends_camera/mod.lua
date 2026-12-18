@@ -8,7 +8,6 @@ local clamp = function(v, lo, hi) return v < lo and lo or v > hi and hi or v end
 local lerp = function(a, b, t) return a + (b - a) * t end
 local state = {}
 local activeMember = nil
-local nativeCameraUntil = -1
 return {
     name = "Dragon Ball Legends Camera",
     version = "1.5",
@@ -37,41 +36,24 @@ return {
         if not game.battle or not game.fighters or not game.fighters[1] or not game.fighters[2] then
             state[1] = nil
             activeMember = nil
-            nativeCameraUntil = -1
             return
         end
         if cam.cut then state[1] = nil; return end
 
         local a, b = game.fighters[1], game.fighters[2]
 
-        -- Team/relay battles use native camera choreography for tag-ins.
-        -- The custom Legends follow camera can keep tracking the outgoing/
-        -- incoming member during the relay and strand the view at the arena edge.
-        -- Keep portrait orientation (on_frame) but never override camera motion
-        -- when either side has multiple team members.
-        if (a.count or 1) > 1 or (b.count or 1) > 1 then
-            state[1] = nil
-            activeMember = nil
-            nativeCameraUntil = -1
-            return
-        end
-
-        -- A team relay changes the active member while the incoming fighter is
-        -- being placed/animated by the game. Do not keep applying the old
-        -- fighter's custom follow pose through that transition: give the native
-        -- camera 90 blanks (about 1.5 s), then start a fresh follow state.
-        local frame = game.frame or 0
+        -- Keep the Legends camera active through team relays. On a tag-in,
+        -- seed the smoothing state from the current native view instead of
+        -- snapping to the incoming fighter's temporary spawn position.
         local currentMember = a.active or 1
         if activeMember == nil then
             activeMember = currentMember
         elseif currentMember ~= activeMember then
             activeMember = currentMember
-            state[1] = nil
-            nativeCameraUntil = frame + 90
-            return
-        end
-        if frame < nativeCameraUntil then
-            return
+            state[1] = {
+                x = cam.pos.x, y = cam.pos.y, z = cam.pos.z,
+                yaw = cam.rot.y, aimYaw = cam.rot.y,
+            }
         end
 
         local ap, bp = a.pos, b.pos
@@ -81,6 +63,22 @@ return {
         local dx, dy, dz = bp.x - ap.x, bp.y - ap.y, bp.z - ap.z
         local separation = sqrt(dx * dx + dy * dy + dz * dz)
         local bodyHeight = math.max(1, a.height or 18)
+        -- During team relays the incoming member can briefly be placed high or
+        -- far away while its entrance action finishes. Keep the Legends framing
+        -- anchored to the active fight: limit the camera's focus height and
+        -- horizontal reach relative to the opponent, without touching fighter
+        -- position, movement, collision or input.
+        local focus = { x = ap.x, y = ap.y, z = ap.z }
+        if (math.max(a.count or 1, b.count or 1) > 1) then
+            focus.y = clamp(focus.y, bp.y - 5.0, bp.y + 5.0)
+            local fx, fz = focus.x - bp.x, focus.z - bp.z
+            local flat = sqrt(fx * fx + fz * fz)
+            if flat > 18.0 then
+                local scale = 18.0 / flat
+                focus.x = bp.x + fx * scale
+                focus.z = bp.z + fz * scale
+            end
+        end
         local distance = clamp(10.5 + math.max(0, separation - 8) * 0.035, 10.5, 14.0)
         local lift = bt3.setting("height") * 0.035
         local side = bt3.setting("sideOffset") * 0.14
@@ -89,9 +87,9 @@ return {
         -- the fighter's right shoulder. This moves Player 1 toward screen-left and
         -- opens a clear lane for the opponent on screen-right.
         local want = {
-            x = ap.x - sin(yaw) * distance + cos(yaw) * side,
-            y = ap.y - bodyHeight * 0.56 - lift,
-            z = ap.z - cos(yaw) * distance - sin(yaw) * side,
+            x = focus.x - sin(yaw) * distance + cos(yaw) * side,
+            y = focus.y - bodyHeight * 0.56 - lift,
+            z = focus.z - cos(yaw) * distance - sin(yaw) * side,
         }
 
         -- Values near 1 keep the game's field of view. Avoid the old strong
@@ -102,8 +100,8 @@ return {
 
         -- Keep the look target closer to Player 1 than the opponent.
         -- This deliberately places the rival to the right of center in frame.
-        local anchorX = ap.x * 0.70 + bp.x * 0.30
-        local anchorZ = ap.z * 0.70 + bp.z * 0.30
+        local anchorX = focus.x * 0.70 + bp.x * 0.30
+        local anchorZ = focus.z * 0.70 + bp.z * 0.30
         local aimYaw = math.atan2(anchorX - want.x, anchorZ - want.z)
 
         local s = state[1]
