@@ -400,14 +400,14 @@ int __wrap_main(int argc, char **argv) {
 #endif
 
 /* ---- The game's own data, fetched from the user's disc (release builds).
-   A program made by port/tools/strip_data.py has the data tables of the game's two programs and the VU1
+   A program made by former strip_data.py (now make_dat.py) has the data tables of the game's two programs and the VU1
    microprograms set to zero, and a list next to it (<program>.dat) of where each run of bytes comes from: the
    user's SLUS_216.78 (as a flat image from 0x100000) or BIN/DBZP.BIN. This copies them in before anything else
    runs. A program without that list still has the data linked in (the developer's build) and nothing happens. */
 #define ROM_BASE 0x100000u
 #define ROM_END 0x2FF180u
 
-/* Set to 1 in the file by strip_data.py: this program does not work without its list. (2, not 0: it has to be in
+/* Set to 1 in the file by make_dat.py: this program does not work without its list. (2, not 0: it has to be in
    the file, not in the zero-filled part of memory.) */
 volatile uint32_t gPortDataStripped = 2;
 

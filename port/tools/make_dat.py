@@ -7,7 +7,7 @@ where every value of those tables comes from on the user's disc, which the progr
            (address in the program, source file, offset in it, length) for every `.space` run of port/data/*.s,
            and the checksum of port/data/index.txt. link.py runs this by itself after linking such a program.
 
-No disc is needed for this: the addresses come from the linker's map, the rest from port/data. (strip_data.py does
+No disc is needed for this: the addresses come from the linker's map, the rest from port/data. (the former strip_data.py did
 the same for a program that was built WITH the tables' values, by comparing it with the disc.)"""
 import argparse, pathlib, re, struct, subprocess, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))

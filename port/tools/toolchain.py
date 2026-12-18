@@ -1,4 +1,4 @@
-"""Which build this is and which tools it uses; shared by undefined.py, link.py and strip_data.py.
+"""Which build this is and which tools it uses; shared by undefined.py and link.py.
 
     BT3_CC=gcc       (default) 32-bit, gcc                      -> port/build/bt3
     BT3_CC=clang     32-bit, the game code through clang        -> port/build/bt3_clang
@@ -10,7 +10,7 @@
     BT3_CC=mac64     64-bit macOS on Apple Silicon (arm64)      -> port/build/bt3_mac
                      Homebrew's LLVM (`brew install llvm`; BT3_LLVM names another bin/ folder): Apple's clang drops
                      the 4-byte pointers on arm64. The game's addresses are offsets in a 4 GB window instead of
-                     low addresses (macOS keeps the low 4 GB unmapped): see docs/port/macos_plan.md."""
+                     low addresses (macOS keeps the low 4 GB unmapped)."""
 import os, pathlib, subprocess, sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]

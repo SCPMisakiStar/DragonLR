@@ -168,12 +168,6 @@ def main():
                 m.write_text(elfwin.asm(f.read_text()))
                 r = subprocess.run([llvm("clang")] + CLANG_TARGET + ["-c", "-x", "assembler", str(m), "-o", str(DATA / (f.name[:-2] + ".o"))],
                                    cwd=ROOT, capture_output=True, text=True)
-            elif MAC:  # Mach-O names and window offsets for the tables' pointers (macho.py)
-                import macho
-                m = DATA / f.name
-                m.write_text(macho.asm(f.read_text()))
-                r = subprocess.run([llvm("clang")] + CLANG_TARGET + ["-c", "-x", "assembler", str(m), "-o", str(DATA / (f.name[:-2] + ".o"))],
-                                   cwd=ROOT, capture_output=True, text=True)
             else:
                 r = subprocess.run([PREFIX + "as"] + ([] if WIN else ["--64"]) + [str(f), "-o", str(DATA / (f.name[:-2] + ".o"))], capture_output=True, text=True)
             if r.returncode:
