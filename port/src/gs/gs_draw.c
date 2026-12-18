@@ -2167,7 +2167,6 @@ static void depth_clut(int ctx) {
     d.scissor[2] = (int)ceilf((float)(((sc >> 16) & 0x7FF) + 1) * SCALE) - d.scissor[0];
     d.scissor[3] = (int)ceilf((float)(((sc >> 48) & 0x7FF) + 1) * SCALE) - d.scissor[1];
     portrait_scissor(d.target, d.scissor);
-    portrait_scissor(d.target, d.scissor);
     if (last != NULL && last->native == 3 && last->tex == d.tex && last->target == d.target && last->pipeline == d.pipeline && last->src == d.src) {
         return; /* the next strip of the same pass */
     }
