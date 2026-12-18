@@ -46,8 +46,8 @@ extern int Port_Setting(const char *name, int def); /* plat_settings.c: the save
 extern void Port_SettingSave(const char *name, int value);
 extern int Port_IsWide(void);   /* plat_stub.c */
 extern unsigned long long Port_BlankNs(void); /* plat_stub.c: 16.68 ms, less in an online session at 120% */
-extern int Port_AspectMilli(void), Port_AspectAuto(void);
-extern void Port_SetAspectMilli(int milli), Port_SetAspectAuto(int on), Port_AspectDetect(int pixelW, int pixelH);
+extern int Port_AspectMilli(void);
+extern void Port_SetAspectMilli(int milli);
 extern void Port_AudioRefresh(void), Port_SettingsWrite(void);
 extern int gPortMenuMode;       /* headless.c: the menus are running */
 extern int Port_MenusWide(void); /* plat_stub.c: the menu layout "Widescreen" */
@@ -3457,11 +3457,8 @@ void GsGpu_Native(int effect) {
    The 4x cap limits the three full-size attachments on mobile GPUs. */
 void GsGpu_DisplaySize(int pixelW, int pixelH) {
     int aspect, contentW, contentH, q;
-    static int loggedW, loggedH, loggedAspect = -1, loggedAuto = -1, loggedQ = -1;
+    static int loggedW, loggedH, loggedAspect = -1, loggedQ = -1;
     if (pixelW <= 0 || pixelH <= 0) return;
-#ifdef BT3_ANDROID
-    Port_AspectDetect(pixelW, pixelH);
-#endif
     aspect = Port_PageAspectMilli();
     contentW = pixelW;
     contentH = pixelH;
@@ -3478,12 +3475,10 @@ void GsGpu_DisplaySize(int pixelW, int pixelH) {
         if (q > 16) q = 16;
         if (q != (gsPendingScale ? gsPendingScale : gsScale)) gsPendingScale = q;
     }
-    if (loggedW != pixelW || loggedH != pixelH || loggedAspect != aspect ||
-        loggedAuto != sScaleAuto || loggedQ != q) {
+    if (loggedW != pixelW || loggedH != pixelH || loggedAspect != aspect || loggedQ != q) {
         fprintf(stderr, "bt3: display sizing swap=%dx%d page=%d content=%dx%d scale_auto=%d scale_q=%d pending_q=%d\\n",
                 pixelW, pixelH, aspect, contentW, contentH, sScaleAuto, q, gsPendingScale);
-        loggedW = pixelW; loggedH = pixelH; loggedAspect = aspect;
-        loggedAuto = sScaleAuto; loggedQ = q;
+        loggedW = pixelW; loggedH = pixelH; loggedAspect = aspect; loggedQ = q;
     }
 }
 
@@ -3575,11 +3570,8 @@ SDL_Window *GsDraw_WindowCreate(int opengl) {
         if (!SDL_GetWindowSizeInPixels(sWindow, &pixelW, &pixelH)) {
             SDL_GetWindowSize(sWindow, &pixelW, &pixelH);
         }
-        Port_AspectDetect(pixelW, pixelH);
-        want = (float)Port_AspectMilli() / 1000.0f;
-        sWantAspect = want;
-        fprintf(stderr, "bt3: Android display %d x %d, aspect %.3f (%s)\n", pixelW, pixelH, want,
-                Port_AspectAuto() ? "auto" : "manual");
+        fprintf(stderr, "bt3: Android display %d x %d, selected aspect %.3f\\n",
+                pixelW, pixelH, (float)Port_AspectMilli() / 1000.0f);
     }
 #endif
     fprintf(stderr, "bt3: internal resolution %.2fx (%d x %d)\n", SCALE, (int)(512 * SCALE), (int)(448 * SCALE));
@@ -3627,7 +3619,6 @@ void GsGpu_GetSettings(PortVideo *v) {
     v->scale = gsPendingScale ? gsPendingScale : gsScale;
     v->scaleAuto = sScaleAuto;
     v->aspectMilli = Port_AspectMilli();
-    v->aspectAuto = Port_AspectAuto();
     v->fullscreen = sFullscreen;
     v->fxOff = (int)gsFxOff;
     v->glow = gsGlowPercent;
@@ -3653,26 +3644,9 @@ void GsGpu_GetSettings(PortVideo *v) {
 void GsGpu_SetSettings(const PortVideo *v) {
     PortVideo now;
     GsGpu_GetSettings(&now);
-    if (v->aspectMilli != now.aspectMilli || v->aspectAuto != now.aspectAuto) {
-        fprintf(stderr, "bt3: aspect apply request=%d auto=%d current=%d auto=%d frame=%u\\n",
-                v->aspectMilli, v->aspectAuto, now.aspectMilli, now.aspectAuto, gGsFrame);
-    }
-    if (v->scaleAuto != now.scaleAuto) sScaleAuto = v->scaleAuto != 0;
-    if (v->scale != now.scale) {
-        gsPendingScale = v->scale < 1 ? 1 : v->scale > 32 ? 32 : v->scale; /* quarter steps through 4x, then original 5x..8x */
-        sScaleAuto = 0;
-    }
-    if (v->aspectAuto != now.aspectAuto) {
-        Port_SetAspectAuto(v->aspectAuto);
-        GsDraw_WindowShape();
-    }
-    if (!v->aspectAuto && (v->aspectMilli != now.aspectMilli || now.aspectAuto)) {
+    if (v->aspectMilli != now.aspectMilli) {
         Port_SetAspectMilli(v->aspectMilli);
         GsDraw_WindowShape();
-    }
-    if (v->aspectMilli != now.aspectMilli || v->aspectAuto != now.aspectAuto) {
-        fprintf(stderr, "bt3: aspect applied result=%d auto=%d page=%d\\n",
-                Port_AspectMilli(), Port_AspectAuto(), Port_PageAspectMilli());
     }
     if (v->fullscreen != now.fullscreen) {
         GsDraw_FullscreenSet(v->fullscreen);
@@ -3713,8 +3687,7 @@ void GsGpu_SetSettings(const PortVideo *v) {
     Port_SettingSave("scale_auto", sScaleAuto);
     Port_SettingSave("scale_q", gsPendingScale ? gsPendingScale : gsScale);
     Port_SettingSave("scale", (gsPendingScale ? gsPendingScale : gsScale) / 4);
-    Port_SettingSave("aspect_auto", Port_AspectAuto());
-    if (!Port_AspectAuto()) Port_SettingSave("aspect_milli", Port_AspectMilli());
+    Port_SettingSave("aspect_milli", Port_AspectMilli());
     Port_SettingSave("fullscreen", sFullscreen);
     Port_SettingSave("fx_off", (int)gsFxOff);
     Port_SettingSave("glow", gsGlowPercent);

@@ -579,39 +579,25 @@ int sceVibSetActParam(int socket, int profileSize, unsigned char *profile, int d
    settings window during the run went back to what it was at start, 4:3 on a first run. Reported as "joining a
    match resets the screen to 4:3".) */
 PORT_HOST static int sAspectMilli = -1;
-PORT_HOST static int sAspectAuto = -1;
-PORT_HOST static int sAspectPixelW, sAspectPixelH;
-/* The settings UI and the presentation thread both touch this state. Keep the
-   aspect and its auto-detection cache coherent: a late display-detect must not
-   overwrite a manual choice made by the UI. */
 static SDL_SpinLock sAspectLock;
 extern int Port_Setting(const char *name, int def); /* plat_settings.c */
 extern void Port_SettingSave(const char *name, int value);
 
-/* Called only with sAspectLock held. */
+/* Called only with sAspectLock held. Aspect ratio is an explicit user choice;
+   display-size changes must never override it. */
 static int aspect_milli_locked(void) {
     if (sAspectMilli < 0) {
         int a = 0, b = 0, w = 0, h = 0;
         int saved = Port_Setting("aspect_milli", 0);
-#ifdef BT3_ANDROID
-        /* Older Android installs saved the implicit 4:3 default. Treat that legacy value as Auto. */
-        sAspectAuto = Port_Setting("aspect_auto", saved == 0 || saved == 1333) != 0;
-#else
-        sAspectAuto = Port_Setting("aspect_auto", 0) != 0;
-#endif
         sAspectMilli = saved > 0 ? saved : 1333;
         if (getenv("BT3_WIDE") != NULL && atoi(getenv("BT3_WIDE")) == 0) {
             sAspectMilli = 1333;
-            sAspectAuto = 0;
         } else if (getenv("BT3_ASPECT") != NULL && sscanf(getenv("BT3_ASPECT"), "%d:%d", &a, &b) == 2 && a > 0 && b > 0) {
             sAspectMilli = a * 1000 / b;
-            sAspectAuto = 0;
         } else if (getenv("BT3_WIDE") != NULL) {
             sAspectMilli = 1778;
-            sAspectAuto = 0;
         } else if (getenv("BT3_WINDOW") != NULL && sscanf(getenv("BT3_WINDOW"), "%dx%d", &w, &h) == 2 && h > 0 && w * 2 > h * 3) {
             sAspectMilli = w * 1000 / h;
-            sAspectAuto = 0;
         }
         if (sAspectMilli < 400) sAspectMilli = 400;
         if (sAspectMilli > 4000) sAspectMilli = 4000;
@@ -647,50 +633,9 @@ int Port_AspectMilli(void) {
     SDL_UnlockSpinlock(&sAspectLock);
     return value;
 }
-int Port_AspectAuto(void) {
-    int automatic;
-    SDL_LockSpinlock(&sAspectLock);
-    (void)aspect_milli_locked();
-    automatic = sAspectAuto != 0;
-    SDL_UnlockSpinlock(&sAspectLock);
-    return automatic;
-}
-void Port_SetAspectAuto(int on) {
-    SDL_LockSpinlock(&sAspectLock);
-    (void)aspect_milli_locked();
-    sAspectAuto = on != 0;
-    if (sAspectAuto && sAspectPixelW > sAspectPixelH && sAspectPixelH > 0) {
-        sAspectMilli = sAspectPixelW * 1000 / sAspectPixelH;
-        if (sAspectMilli < 400) sAspectMilli = 400;
-        if (sAspectMilli > 4000) sAspectMilli = 4000;
-    }
-    SDL_UnlockSpinlock(&sAspectLock);
-}
-void Port_AspectDetect(int pixelW, int pixelH) {
-    SDL_LockSpinlock(&sAspectLock);
-    (void)aspect_milli_locked();
-    if (pixelW > 0 && pixelH > 0) {
-        sAspectPixelW = pixelW;
-        sAspectPixelH = pixelH;
-        if (sAspectAuto && pixelW > pixelH) {
-            const int detected = pixelW * 1000 / pixelH;
-            static int loggedW = 0, loggedH = 0;
-            if (loggedW != pixelW || loggedH != pixelH) {
-                fprintf(stderr, "bt3: aspect auto detect %dx%d => %d\\n", pixelW, pixelH, detected);
-                loggedW = pixelW;
-                loggedH = pixelH;
-            }
-            sAspectMilli = detected;
-            if (sAspectMilli < 400) sAspectMilli = 400;
-            if (sAspectMilli > 4000) sAspectMilli = 4000;
-        }
-    }
-    SDL_UnlockSpinlock(&sAspectLock);
-}
 void Port_SetAspectMilli(int milli) {
     SDL_LockSpinlock(&sAspectLock);
     (void)aspect_milli_locked();
-    sAspectAuto = 0;
     sAspectMilli = milli < 400 ? 400 : milli > 4000 ? 4000 : milli;
     SDL_UnlockSpinlock(&sAspectLock);
 }
