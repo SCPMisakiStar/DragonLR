@@ -40,13 +40,50 @@ fi
 rm -rf "$APP/sdl-java"
 cp -r "$SDL_SRC/android-project/app/src/main/java" "$APP/sdl-java"
 
-echo "== the game (libbt3.so)"
+echo "== the game (two isolated render variants)"
 export BT3_CC=android64 BT3_SKELETON=1 BT3_TARGET=aarch64-linux-android29 BT3_SYSROOT=$TC/sysroot BT3_SDL3=$SDL_OUT
 export BT3_LINKER=$TC/bin/aarch64-linux-android29-clang++ BT3_LLVM=${BT3_LLVM:-/usr/lib/llvm-20/bin}
-if ! python3 port/tools/undefined.py > port/build/compile_android.txt 2>&1; then tail -40 port/build/compile_android.txt; exit 1; fi
-tail -6 port/build/compile_android.txt
-if grep -q '^FAILED' port/build/compile_android.txt; then grep '^FAILED' port/build/compile_android.txt | head -60; exit 1; fi
-python3 port/tools/link.py
+
+copy_render_sources() {
+    local variant="$1"
+    local src="$ROOT/port/render/$variant"
+    for file in gs_draw.c gs_draw.h gs_gpu.c gs_gl.c ui.cpp ui.h; do
+        cp "$src/gs/$file" "$ROOT/port/src/gs/$file"
+    done
+    cp "$src/plat_stub.c" "$ROOT/port/src/plat_stub.c"
+    cp "$src/plat_settings.c" "$ROOT/port/src/plat_settings.c"
+    cp "$src/game/battle/btl_cam.c" "$ROOT/src/battle/btl_cam.c"
+}
+
+build_render_variant() {
+    local variant="$1"
+    echo "== compiling render variant: $variant"
+    copy_render_sources "$variant"
+    # Object names are shared by the existing build scripts. Never let objects from the other
+    # renderer variant leak into this link.
+    rm -rf "$ROOT/port/build/obj_android64" "$ROOT/port/build/gen/src"
+    if ! python3 port/tools/undefined.py > "port/build/compile_android_$variant.txt" 2>&1; then
+        tail -40 "port/build/compile_android_$variant.txt"
+        return 1
+    fi
+    tail -6 "port/build/compile_android_$variant.txt"
+    if grep -q '^FAILED' "port/build/compile_android_$variant.txt"; then
+        grep '^FAILED' "port/build/compile_android_$variant.txt" | head -60
+        return 1
+    fi
+    python3 port/tools/link.py
+    cp port/build/libbt3.so "port/build/libbt3_$variant.so"
+    cp port/build/libbt3.so.map "port/build/libbt3_$variant.so.map"
+    cp port/build/libbt3.so.dat "port/build/libbt3_$variant.dat"
+    cp port/build/libbt3.so.mem "port/build/libbt3_$variant.mem"
+}
+
+# The CI workspace is disposable. Restore Alxcs sources even if either variant fails to compile.
+trap 'copy_render_sources alxcs' EXIT
+build_render_variant main
+build_render_variant alxcs
+copy_render_sources alxcs
+trap - EXIT
 
 echo "== loader (libmain.so)"
 "$BT3_LINKER" -shared -fPIC -O2 -std=c++17 -DBT3_ANDROID=1 -Iport/setup -I"$SDL_OUT/include" \
@@ -54,7 +91,11 @@ echo "== loader (libmain.so)"
     -Wl,-z,max-page-size=16384 -Wl,--no-undefined -o "$LIBS/libmain.so"
 
 cp "$SDL_OUT/lib/libSDL3.so" "$LIBS/"
-"$TC/bin/llvm-strip" --strip-debug -o "$LIBS/libbt3.so" port/build/libbt3.so
-cp port/build/libbt3.so.dat "$APP/src/main/assets/bt3.dat"
-cp port/build/libbt3.so.mem "$APP/src/main/assets/bt3.mem"
+rm -f "$LIBS/libbt3.so" "$APP/src/main/assets/bt3.dat" "$APP/src/main/assets/bt3.mem"
+"$TC/bin/llvm-strip" --strip-debug -o "$LIBS/libbt3_main.so" port/build/libbt3_main.so
+"$TC/bin/llvm-strip" --strip-debug -o "$LIBS/libbt3_alxcs.so" port/build/libbt3_alxcs.so
+cp port/build/libbt3_main.dat "$APP/src/main/assets/bt3_main.dat"
+cp port/build/libbt3_main.mem "$APP/src/main/assets/bt3_main.mem"
+cp port/build/libbt3_alxcs.dat "$APP/src/main/assets/bt3_alxcs.dat"
+cp port/build/libbt3_alxcs.mem "$APP/src/main/assets/bt3_alxcs.mem"
 ls -l "$LIBS" "$APP/src/main/assets"

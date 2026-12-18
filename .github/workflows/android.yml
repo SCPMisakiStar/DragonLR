@@ -17,7 +17,7 @@ jobs:
   apk:
     if: github.repository == 'SCPMisakiStar/DragonLR'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
 
@@ -79,8 +79,10 @@ jobs:
         with:
           name: native-crash-symbols-${{ github.run_number }}
           path: |
-            port/build/libbt3.so
-            port/build/libbt3.so.map
+            port/build/libbt3_main.so
+            port/build/libbt3_main.so.map
+            port/build/libbt3_alxcs.so
+            port/build/libbt3_alxcs.so.map
             port/build/link.rsp
           if-no-files-found: error
           retention-days: 7

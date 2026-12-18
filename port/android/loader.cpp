@@ -3,7 +3,7 @@
 //      into the app's internal files/gamedata/iso n before it appears in the library. Tens of thousands of files
 //      go in one folder, and the shared storage (Android/data) searches the whole folder for every new name.
 //      Installations that earlier versions made in Android/data/com.dragonlr.bt3/files still work from there.
-//   2. Reserves the game's 4 GB window, loads the game (libbt3.so) 0x20000000 into it and runs it
+//   2. Reads render_mode from bt3_settings.txt, then loads exactly one isolated renderer library
 //      (port/src/plat_mem.c, "Android").
 //   3. Feeds the on-screen buttons (GameActivity.java) to the game as a controller.
 // The game's messages go to bt3.log in the same folder.
@@ -237,7 +237,23 @@ int fail(const char *text) {
     return 1;
 }
 
-void *load_game(std::string &why) {
+int read_render_mode(void) {
+    FILE *fp = fopen("bt3_settings.txt", "r");
+    char line[128];
+    int mode = 1; // default to Alxcs: keeps existing installs on their current implementation
+    if (fp != NULL) {
+        while (fgets(line, sizeof(line), fp) != NULL) {
+            int value;
+            if (sscanf(line, " render_mode=%d", &value) == 1) {
+                mode = value;
+            }
+        }
+        fclose(fp);
+    }
+    return mode == 0 ? 0 : 1;
+}
+
+void *load_game(const char *library, std::string &why) {
     const uint64_t kSize = 1ull << 32, kGameAt = 0x20000000ull, kGameMax = 0x40000000ull;
     for (uint64_t w = 0x2000000000ull; w < 0x7000000000ull; w += kSize) {
         void *p = mmap((void *)w, kSize, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
@@ -252,7 +268,7 @@ void *load_game(std::string &why) {
         info.flags = ANDROID_DLEXT_RESERVED_ADDRESS;
         info.reserved_addr = (void *)(w + kGameAt);
         info.reserved_size = (size_t)kGameMax;
-        void *h = android_dlopen_ext("libbt3.so", RTLD_NOW, &info);
+        void *h = android_dlopen_ext(library, RTLD_NOW, &info);
         if (h == NULL) {
             const char *e = dlerror();
             why = std::string("No se pudo cargar el juego: ") + (e != NULL ? e : "?");
@@ -448,8 +464,14 @@ int main(int, char **) {
     fprintf(stderr, "bt3: Android, data in %s\n", root.c_str());
     fprintf(stderr, "bt3: registro unificado: %s\n", logPath.c_str());
     fprintf(stderr, "bt3: PID=%ld\n", (long)getpid());
-    if (!copy_asset("bt3.dat", root + "bt3.dat") || !copy_asset("bt3.mem", root + "bt3.mem")) {
-        return fail("Faltan archivos dentro de la app (bt3.dat / bt3.mem).");
+    const int renderMode = read_render_mode();
+    const char *renderName = renderMode == 0 ? "Horizontal (main)" : "Vertical (Alxcs)";
+    const char *gameLibrary = renderMode == 0 ? "libbt3_main.so" : "libbt3_alxcs.so";
+    const char *dataAsset = renderMode == 0 ? "bt3_main.dat" : "bt3_alxcs.dat";
+    const char *memoryAsset = renderMode == 0 ? "bt3_main.mem" : "bt3_alxcs.mem";
+    fprintf(stderr, "bt3: render implementation: %s (%s)\\n", renderName, gameLibrary);
+    if (!copy_asset(dataAsset, root + "bt3.dat") || !copy_asset(memoryAsset, root + "bt3.mem")) {
+        return fail("Faltan los archivos de datos de la implementacion de render seleccionada.");
     }
     if (!copy_asset("sys_01.mp3", root + "sys_01.mp3")) {
         fprintf(stderr, "bt3: aviso: no se pudo copiar sys_01.mp3; el easter egg de audio no estará disponible.\n");
@@ -492,7 +514,7 @@ int main(int, char **) {
     fprintf(stderr, "bt3: shared stages in %s\n", selectedStagesDir.c_str());
 
     std::string why;
-    void *game = load_game(why);
+    void *game = load_game(gameLibrary, why);
     if (game == NULL) {
         return fail(why.c_str());
     }

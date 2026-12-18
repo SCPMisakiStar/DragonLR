@@ -1484,6 +1484,23 @@ static void video_tab(PortVideo &v) {
         }
     }
     ImGui::SetItemTooltip("Wider than 4:3 shows more of the fight to the sides. Menus are stretched.");
+#ifdef BT3_ANDROID
+    {
+        static int renderMode = -1;
+        if (renderMode < 0) {
+            renderMode = Port_Setting("render_mode", 1); /* preserve the current Alxcs behaviour on first start */
+            if (renderMode < 0 || renderMode > 1) renderMode = 1;
+        }
+        const char *renderModes[] = {"Horizontal (main)", "Vertical (Alxcs)"};
+        if (choice_control("Render implementation", renderModes, 2, &renderMode)) {
+            Port_SettingSave("render_mode", renderMode);
+            Port_SettingsWrite();
+            fprintf(stderr, "bt3: render implementation set to %s; restart the game to apply\\n",
+                    renderModes[renderMode]);
+        }
+        ImGui::SetItemTooltip("Selects which independent screen implementation starts with the game. The change applies after restarting.");
+    }
+#endif
     {
         const char *choices[] = {"Sharp (console)", "Smooth"};
         int filter = v.smooth2d != 0;
