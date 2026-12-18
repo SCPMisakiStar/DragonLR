@@ -549,9 +549,12 @@ s32 BtlAct_QueueTransform(BtlActJChr *chr, s32 index) {
     s32 cost = BtlAct_GetTransformCost(chr, index);
     /* Reverse-form native slots use the standard forward transform sequence when redirected to SSJ4. */
     s32 seq = (redirectToSsj4 || returnToSpecialBase || syntheticVegetaForward || syntheticFreezerFinal || syntheticGohanUltimate) ? 0 : BtlParam_GetSlotA0(chr, index);
-    s32 kind = syntheticGohanUltimate ? 1 :
-                (syntheticFreezerFinal ? BtlParam_GetSlotA4(chr, 0) :
-                 ((returnToSpecialBase || syntheticVegetaForward) ? 0 : BtlParam_GetSlotA4(chr, index)));
+    /* Temporary SSJ4 transformation FX test: Goku uses kind 8, Vegeta kind 9. */
+    s32 kind = redirectSsj3ToSsj4 ? 8 :
+                (redirectVegetaSsj2ToSsj4 ? 9 :
+                 (syntheticGohanUltimate ? 1 :
+                  (syntheticFreezerFinal ? BtlParam_GetSlotA4(chr, 0) :
+                   ((returnToSpecialBase || syntheticVegetaForward) ? 0 : BtlParam_GetSlotA4(chr, index)))));
     s32 unk24 = (returnToSpecialBase || syntheticVegetaForward || syntheticFreezerFinal || syntheticGohanUltimate) ? 0 : BtlParam_GetSlotA8(chr, index);
     s32 action;
 
