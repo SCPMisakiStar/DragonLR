@@ -45,6 +45,7 @@ volatile int gUiSongLit; /* the added song's name is the one of the open music l
 
 /* Temporary portrait-render diagnostics. Bounded so a long session cannot fill logcat. */
 static unsigned sPortraitTraceLines;
+static int lowres_now(int t);
 #define PORTRAIT_TRACE_LIMIT 12000u
 static void portrait_trace_draw_state(int ctx, int src, const GsDraw *d, float tw, float th,
                                       uint64_t t0, uint64_t sc, float us, float vs, int vu,
@@ -60,9 +61,9 @@ static void portrait_trace_draw_state(int ctx, int src, const GsDraw *d, float t
             "tex=%gx%g uvscale=%g,%g rect=%g,%g,%g,%g scissor_gs=%u,%u,%u,%u scissor_out=%d,%d,%d,%d "
             "prim=%016llX frame_reg=%016llX tex0=%016llX tex1=%016llX clamp=%016llX alpha=%016llX test=%016llX "
             "mode=%d,%d,%d,%d sampler=%d blend=%g pipeline=%d orig=%g,%g,%g,%g\n",
-            gGsFrame, ctx, vu, gsTargets[d->target].fbp, gsTargets[d->target].lowres,
+            gGsFrame, ctx, vu, gsTargets[d->target].fbp, lowres_now(d->target),
             src >= 0 ? gsTargets[src].fbp : 0xFFFFFFFFu,
-            src >= 0 ? gsTargets[src].lowres : 0, src >= 0 ? gsTargets[src].portrait : 0,
+            src >= 0 ? lowres_now(src) : 0, src >= 0 ? gsTargets[src].portrait : 0,
             tw, th, us, vs, d->rect[0], d->rect[1], d->rect[2], d->rect[3],
             (unsigned)(sc & 0x7FF), (unsigned)((sc >> 32) & 0x7FF),
             (unsigned)(((sc >> 16) & 0x7FF) + 1), (unsigned)(((sc >> 48) & 0x7FF) + 1),
@@ -84,7 +85,7 @@ static unsigned sPortraitMetaLines;
 static void portrait_trace_meta(const char *kind, unsigned frame, unsigned a, unsigned b,
                                 unsigned c, unsigned d, double x, double y, double z, double w) {
     if (sPortraitMetaLines >= PORTRAIT_META_LIMIT) return;
-    fprintf(stderr, "bt3: PORTRAIT_TRACE %s frame=%u a=%u b=%u c=%u d=%u v=%g,%g,%g,%g\\n",
+    fprintf(stderr, "bt3: PORTRAIT_TRACE %s frame=%u a=%u b=%u c=%u d=%u v=%g,%g,%g,%g\n",
             kind, frame, a, b, c, d, x, y, z, w);
     sPortraitMetaLines++;
 }
@@ -95,17 +96,19 @@ static void portrait_trace_vu(int program, int layer, const GsDraw *d, const flo
     if (d->target < 0 || !gsTargets[d->target].portrait || sPortraitMetaLines >= PORTRAIT_META_LIMIT) return;
     for (i = 0; i < count; i++) {
         float x = vertices[i * stride], y = vertices[i * stride + 1];
-        if (x < minx) minx = x; if (x > maxx) maxx = x;
-        if (y < miny) miny = y; if (y > maxy) maxy = y;
+        if (x < minx) minx = x;
+        if (x > maxx) maxx = x;
+        if (y < miny) miny = y;
+        if (y > maxy) maxy = y;
     }
     fprintf(stderr, "bt3: PORTRAIT_TRACE vu frame=%u program=%d layer=%d dst=%03X count=%u "
-                    "bounds=%g,%g-%g,%g target=%g,%g,%g,%g screen00=%g,%g,%g,%g\\n",
+                    "bounds=%g,%g-%g,%g target=%g,%g,%g,%g screen00=%g,%g,%g,%g\n",
             gGsFrame, program, layer, gsTargets[d->target].fbp, count, minx, miny, maxx, maxy,
             u->target[0], u->target[1], u->target[2], u->target[3],
             u->screen[0], u->screen[1], u->screen[2], u->screen[3]);
     sPortraitMetaLines++;
     for (i = 0; i < samples && sPortraitMetaLines < PORTRAIT_META_LIMIT; i++) {
-        fprintf(stderr, "bt3: PORTRAIT_TRACE vu_vertex frame=%u program=%d n=%u raw=%g,%g,%g,%g\\n",
+        fprintf(stderr, "bt3: PORTRAIT_TRACE vu_vertex frame=%u program=%d n=%u raw=%g,%g,%g,%g\n",
                 gGsFrame, program, i, vertices[i * stride], vertices[i * stride + 1],
                 vertices[i * stride + 2], vertices[i * stride + 3]);
         sPortraitMetaLines++;
@@ -2109,6 +2112,7 @@ static int pipeline_get(int ctx, int topo, int vu, int shadow) {
    than at the internal resolution. The picture they come from and go back to stays at it. BT3_GLOW_NATIVE=0: at
    the internal resolution, as before (the glow's sampling in gswb.frag then). */
 /* Portrait is only for the fight: the menus keep their landscape page (plat_stub.c Port_PageAspectMilli). */
+static int target_lowres(uint32_t fbp);
 static int portrait_active(void) {
     return ModsOrientation_IsPortrait() && !gPortMenuMode;
 }
@@ -2186,7 +2190,7 @@ int GsDraw_TargetGet(uint32_t fbp, int create) {
     if (gsTargets[slot].portrait || (ModsOrientation_IsPortrait() &&
         (fbp == 0x150 || fbp == 0x170 || fbp == 0x1F6 || fbp == 0x1F8))) {
         portrait_trace_meta("target_create", gGsFrame, slot, fbp, gsTargets[slot].portrait,
-                            gsTargets[slot].lowres, GS_W, GS_H, SCALE, gsTargets[slot].gen);
+                            sInGlowChain && target_lowres(fbp), GS_W, GS_H, SCALE, gsTargets[slot].gen);
     }
     sBackend->targetEnsure(slot);
     gsTargets[slot].cleared = 0;
