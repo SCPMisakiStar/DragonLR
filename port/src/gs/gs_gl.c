@@ -451,7 +451,7 @@ static void target_ensure(int i) {
             fprintf(stderr, "bt3: PORTRAIT_TRACE gl_target_alloc frame=%u slot=%d fbp=%03X portrait=%d "
                             "alloc=%ux%u logical=%gx%g color=%u aux=%u depth=%u fbo=%u\n",
                     gGsFrame, i, gsTargets[i].fbp, gsTargets[i].portrait,
-                    GS_W * SCALE, GS_H * SCALE, GS_PIC_W(i), GS_PIC_H(i),
+                    (unsigned)(GS_W * SCALE), (unsigned)(GS_H * SCALE), GS_PIC_W(i), GS_PIC_H(i),
                     sTgCol[i], sTgAux[i], sTgDep[i], sTgFbo[i]);
         }
     }
@@ -1317,7 +1317,7 @@ static void frame_end(void) {
                     fprintf(stderr, "bt3: PORTRAIT_TRACE gl_present frame=%u slot=%d fbp=%03X src=%gx%g alloc=%dx%d "
                                     "window=%dx%d viewport=%d,%d,%d,%d aspect=%d uv=%g,%g\n",
                             gGsFrame, best, gsTargets[best].fbp, GS_PIC_W(best), GS_PIC_H(best),
-                            GS_W * SCALE, GS_H * SCALE, sw, sh, dx, dy, w, h, Port_PageAspectMilli(),
+                            (int)(GS_W * SCALE), (int)(GS_H * SCALE), sw, sh, dx, dy, w, h, Port_PageAspectMilli(),
                             GS_PIC_W(best) / (float)GS_W, GS_PIC_H(best) / (float)GS_H);
                 }
             }
