@@ -1476,6 +1476,26 @@ static void video_tab(PortVideo &v) {
     }
     ImGui::SetItemTooltip("How finely the game is drawn. 1x is the PlayStation 2's own resolution.\nQuarter-step scales from 0.25x to 4x are available, followed by the original 5x to 8x options. Below 1x uses less video memory but looks less sharp.");
     {
+        static const int values[] = {50, 75, 100, 125, 150, 175, 200};
+        static const char *choices[] = {"50%", "75%", "100%", "125%", "150%", "175%", "200%"};
+        int selected = 0;
+        for (int i = 1; i < 7; i++) {
+            if (abs(values[i] - v.bufferScalePercent) < abs(values[selected] - v.bufferScalePercent)) selected = i;
+        }
+        if (sTouchSettingsUi) {
+            char bufferLabel[16];
+            int step = selected;
+            snprintf(bufferLabel, sizeof(bufferLabel), "%d%%", values[step]);
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            if (ImGui::SliderInt("Buffer scale", &step, 0, 6, bufferLabel, ImGuiSliderFlags_AlwaysClamp)) {
+                v.bufferScalePercent = values[step];
+            }
+        } else if (choice_control("Buffer scale", choices, 7, &selected)) {
+            v.bufferScalePercent = values[selected];
+        }
+        ImGui::SetItemTooltip("Scales the internal render targets independently of the final screen size. 100% is unchanged; lower values use less memory and higher values increase internal detail. The final image still fills the selected aspect-ratio area.");
+    }
+    {
         // Keep the value while the slider is being dragged. Reloading it from the
         // settings file every frame would reset ImGui's temporary edit.
         static int stageQuality = -1;

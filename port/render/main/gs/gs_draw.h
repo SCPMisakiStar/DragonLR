@@ -10,7 +10,8 @@
 /* Internal resolution in quarter steps through 4x, then whole-number steps: 1=0.25x, 4=1x, 16=4x, 20=5x, 32=8x.
    BT3_SCALE keeps its legacy integer meaning; BT3_SCALE_Q accepts quarter-step units. */
 extern int gsScale;
-#define SCALE ((float)gsScale / 4.0f)
+extern int gsBufferScalePercent; /* 50..200: additional render-target scale */
+#define SCALE (((float)gsScale / 4.0f) * ((float)gsBufferScalePercent / 100.0f))
 #define GS_W 1024
 #define GS_H 1024
 

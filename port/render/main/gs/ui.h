@@ -7,7 +7,8 @@ extern "C" {
 #endif
 
 typedef struct PortVideo {
-    int scale;       /* internal resolution in quarter steps: 4..16 (1x..4x) */
+    int scale;       /* internal resolution in quarter steps */
+    int bufferScalePercent; /* additional render-target scale: 50..200, 100 = unchanged */
     int aspectMilli; /* width / height of the picture * 1000 */
     int fullscreen;
     int fxOff;       /* bits: 1 outline, 2 see-through tint, 4 depth tint, 8 glare and glow, 16 distance blur, 32 movement blur, 64 weather,

@@ -592,6 +592,32 @@ static int sDisplaySetting;
 
 int gsScale = 8;
 int gsPendingScale;
+int gsBufferScalePercent = 100;
+static int sPendingBufferScalePercent;
+
+/* The additional buffer scale is separate from internal resolution. Keep the
+   combined target size at or below the renderer's existing 8x ceiling. */
+static int scale_buffer_percent(int value) {
+    if (value < 50) value = 50;
+    if (value > 200) value = 200;
+    return 50 + ((value - 50 + 12) / 25) * 25;
+}
+
+static int scale_max_for_buffer(int percent) {
+    int maximum;
+    percent = scale_buffer_percent(percent);
+    maximum = 32 * 100 / percent;
+    if (maximum > 32) maximum = 32;
+    if (maximum < 1) maximum = 1;
+    return maximum;
+}
+
+static int scale_clamp_for_buffer(int scale, int percent) {
+    int maximum = scale_max_for_buffer(percent);
+    if (scale < 1) scale = 1;
+    if (scale > maximum) scale = maximum;
+    return scale;
+}
 GsTex gsWhite;
 GsDraw *gsDraws;
 uint32_t gsDrawCount;
@@ -3450,15 +3476,23 @@ void GsGpu_Native(int effect) {
 /* A new resolution multiplier: every render target is dropped and made again at the new size when the game next
    draws to it. Buffers that carry something over from the previous frame start empty for one frame. */
 static void scale_apply(void) {
-    if (gsPendingScale == 0 || gsPendingScale == gsScale) {
+    int scaleChanged = gsPendingScale != 0 && gsPendingScale != gsScale;
+    int bufferChanged = sPendingBufferScalePercent != 0 &&
+                        sPendingBufferScalePercent != gsBufferScalePercent;
+    if (!scaleChanged && !bufferChanged) {
         gsPendingScale = 0;
+        sPendingBufferScalePercent = 0;
         return;
     }
-    gsScale = gsPendingScale; /* the back end's attachments and copies are rebuilt to this size */
+    if (scaleChanged) gsScale = gsPendingScale;
+    if (bufferChanged) gsBufferScalePercent = sPendingBufferScalePercent;
     gsPendingScale = 0;
+    sPendingBufferScalePercent = 0;
+    /* Recreate all attachments together: colour, auxiliary alpha and depth must always match. */
     sBackend->scaleChanged();
     gsTargetCount = 0;
-    fprintf(stderr, "bt3: internal resolution %.2fx (%d x %d)\n", SCALE, (int)(512 * SCALE), (int)(448 * SCALE));
+    fprintf(stderr, "bt3: render buffer scale %.2fx (%d x %d; internal=%d/4, buffer=%d%%)\n",
+            SCALE, (int)(512 * SCALE), (int)(448 * SCALE), gsScale, gsBufferScalePercent);
 }
 
 /* The list of menu labels is made in a thread at start when it is not there (menu_labels.c, menu_text.c). What it
@@ -3572,6 +3606,7 @@ int Port_FxOff(int bit) {
 
 void GsGpu_GetSettings(PortVideo *v) {
     v->scale = gsPendingScale ? gsPendingScale : gsScale;
+    v->bufferScalePercent = sPendingBufferScalePercent ? sPendingBufferScalePercent : gsBufferScalePercent;
     v->aspectMilli = Port_AspectMilli();
     v->fullscreen = sFullscreen;
     v->fxOff = (int)gsFxOff;
@@ -3598,8 +3633,11 @@ void GsGpu_GetSettings(PortVideo *v) {
 void GsGpu_SetSettings(const PortVideo *v) {
     PortVideo now;
     GsGpu_GetSettings(&now);
-    if (v->scale != now.scale) {
-        gsPendingScale = v->scale < 1 ? 1 : v->scale > 32 ? 32 : v->scale; /* quarter steps through 4x, then original 5x..8x */
+    {
+        int bufferPercent = scale_buffer_percent(v->bufferScalePercent);
+        int desiredScale = scale_clamp_for_buffer(v->scale, bufferPercent);
+        if (desiredScale != now.scale) gsPendingScale = desiredScale;
+        if (bufferPercent != now.bufferScalePercent) sPendingBufferScalePercent = bufferPercent;
     }
     if (v->aspectMilli != now.aspectMilli) {
         Port_SetAspectMilli(v->aspectMilli);
@@ -3642,6 +3680,7 @@ void GsGpu_SetSettings(const PortVideo *v) {
     Port_SettingSave("smooth_2d", sSmooth2d);
     Port_SettingSave("texture_pack", sTexPackOn);
     Port_SettingSave("scale_q", gsPendingScale ? gsPendingScale : gsScale);
+    Port_SettingSave("buffer_scale", sPendingBufferScalePercent ? sPendingBufferScalePercent : gsBufferScalePercent);
     Port_SettingSave("scale", (gsPendingScale ? gsPendingScale : gsScale) / 4);
     Port_SettingSave("aspect_milli", Port_AspectMilli());
     Port_SettingSave("fullscreen", sFullscreen);
@@ -3672,6 +3711,9 @@ int GsGpu_Init(void) {
         gsScale = savedQuarterScale != 0 ? savedQuarterScale : Port_Setting("scale", 1) * 4;
     }
     gsScale = gsScale < 1 ? 1 : gsScale > 32 ? 32 : gsScale;
+    gsBufferScalePercent = scale_buffer_percent(Port_Setting("buffer_scale", 100));
+    sPendingBufferScalePercent = 0;
+    gsScale = scale_clamp_for_buffer(gsScale, gsBufferScalePercent);
     gsPendingScale = 0;
     gsVerts = malloc(MAX_VERTS * sizeof(Vtx));
     gsVuVerts = malloc(MAX_VU_VERTS * 48);
