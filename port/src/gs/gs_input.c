@@ -129,7 +129,7 @@ int *PortInput_Vibration(int player) { pthread_once(&sLoadOnce, load); return sV
 int *PortInput_OverlayKey(void) { pthread_once(&sLoadOnce, load); return &sOverlayKey; }
 int *PortInput_OverlayPad(void) { pthread_once(&sLoadOnce, load); return &sOverlayPad; }
 
-/* 1 = settings window; 2 = the independent Start + Select menu. */
+/* 1 = settings window; 2 = the independent menu (START + SELECT, or L3). */
 int PortInput_Hotkey(const SDL_Event *ev) {
     pthread_once(&sLoadOnce, load);
     if (ev->type == SDL_EVENT_GAMEPAD_BUTTON_UP &&
@@ -146,6 +146,12 @@ int PortInput_Hotkey(const SDL_Event *ev) {
     if (ev->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
         SDL_Gamepad *g = SDL_GetGamepadFromID(ev->gbutton.which);
         int b = (int)ev->gbutton.button;
+        /* L3 opens the independent menu. Swallow all held pad buttons until released so the same
+           press cannot also reach the game as its B_L3 action. */
+        if (g != NULL && b == SDL_GAMEPAD_BUTTON_LEFT_STICK) {
+            sSwallow = 2;
+            return 2;
+        }
         if (sOverlayPad >= 0 && b == sOverlayPad) {
             sSwallow = 1;
             return 1;
