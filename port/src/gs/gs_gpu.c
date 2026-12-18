@@ -245,7 +245,7 @@ static void target_ensure(int i) {
             fprintf(stderr, "bt3: PORTRAIT_TRACE vk_target_alloc frame=%u slot=%d fbp=%03X portrait=%d "
                             "alloc=%ux%u logical=%gx%g color=%p aux=%p depth=%p spare=%d\n",
                     gGsFrame, i, gsTargets[i].fbp, gsTargets[i].portrait,
-                    GS_W * SCALE, GS_H * SCALE, GS_PIC_W(i), GS_PIC_H(i),
+                    (unsigned)(GS_W * SCALE), (unsigned)(GS_H * SCALE), GS_PIC_W(i), GS_PIC_H(i),
                     (void *)sTgCol[i], (void *)sTgAux[i], (void *)sTgDep[i], sSpareCount);
         }
     }
