@@ -67,9 +67,7 @@ jobs:
           gradle-version: '8.9'
 
       - name: Android NDK
-        run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" > /dev/null
-          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+        run: bash port/android/ci/install-ndk.sh
 
       - name: Native libraries
         run: bash port/android/build.sh
