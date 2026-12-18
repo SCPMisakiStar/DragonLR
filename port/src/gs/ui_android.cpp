@@ -20,6 +20,22 @@ extern "C" void PortAndroidUi_OpenTouchEditor(void) {
     env->DeleteLocalRef(activity);
 }
 
+extern "C" void PortAndroidUi_RestartGame(void) {
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    jobject activity = (jobject)SDL_GetAndroidActivity();
+    if (env == NULL || activity == NULL) return;
+
+    jclass activityClass = env->GetObjectClass(activity);
+    jmethodID method = activityClass != NULL ? env->GetMethodID(activityClass, "restartGame", "()V") : NULL;
+    if (method != NULL) env->CallVoidMethod(activity, method);
+    if (env->ExceptionCheck()) {
+        env->ExceptionDescribe();
+        env->ExceptionClear();
+    }
+    if (activityClass != NULL) env->DeleteLocalRef(activityClass);
+    env->DeleteLocalRef(activity);
+}
+
 extern "C" void PortAndroidUi_ReturnToLauncher(void) {
     JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
     jobject activity = (jobject)SDL_GetAndroidActivity();
@@ -38,6 +54,8 @@ extern "C" void PortAndroidUi_ReturnToLauncher(void) {
 
 #else
 extern "C" void PortAndroidUi_OpenTouchEditor(void) {
+}
+extern "C" void PortAndroidUi_RestartGame(void) {
 }
 extern "C" void PortAndroidUi_ReturnToLauncher(void) {
 }

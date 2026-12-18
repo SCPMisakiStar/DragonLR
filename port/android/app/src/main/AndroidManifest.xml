@@ -25,6 +25,13 @@
             android:preferMinimalPostProcessing="true"
             android:screenOrientation="landscape" />
         <activity
+            android:name=".RelaunchActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:screenOrientation="landscape"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity
             android:name=".LauncherActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden"
             android:exported="true"

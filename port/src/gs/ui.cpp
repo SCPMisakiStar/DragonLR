@@ -1352,6 +1352,21 @@ static void group_head(const char *title) {
 
 static bool sTouchSettingsUi; // set by build(): the same controls work with either graphics backend
 
+// Settings that the engine reads only at start (renderer, render thread, language). The window says so and offers
+// "Apply now", which ends this game process and starts the same game again (PortAndroidUi_RestartGame).
+static bool sRestartNeeded;
+static void restart_notice(bool needed, const char *what) {
+    if (!needed) return;
+    ImGui::TextColored(ImVec4(1.0f, 0.86f, 0.35f, 1.0f), "%s", what);
+    ImGui::BeginDisabled(Port_NetActive());
+    if (ImGui::Button("Apply now (restarts the game)", ImVec2(sTouchSettingsUi ? -FLT_MIN : U(320.0f), 0.0f))) {
+        Port_SettingsWrite();
+        PortAndroidUi_RestartGame();
+    }
+    ImGui::EndDisabled();
+    if (Port_NetActive()) ImGui::TextDisabled("Not during an online match.");
+}
+
 // Choice controls replace drop-downs: up to five choices stay visible as buttons;
 // longer lists use a slider whose label always shows the selected option.
 static bool choice_control(const char *label, const char *const *options, int count, int *selected) {
@@ -1490,13 +1505,15 @@ static void video_tab(PortVideo &v) {
         }
         {
             bool thr = Port_Setting("render_thread", 1) != 0;
-            if (ImGui::Checkbox("Render on a second processor core (experimental, after a restart)", &thr)) {
+            if (ImGui::Checkbox("Render on a second processor core (experimental)", &thr)) {
                 Port_SettingSave("render_thread", thr ? 1 : 0);
                 Port_SettingsWrite();
+                sRestartNeeded = true;
             }
+            restart_notice(sRestartNeeded, "Renderer / render thread changed. Needs the game to start again.");
             ImGui::SetItemTooltip("The picture is prepared and shown on a core of its own while the game computes the next\n"
                                   "moment: faster where the processor is the slow part (older or low-power machines).\n"
-                                  "The same picture and the same game. Takes effect when the game is started again.\n"
+                                  "The same picture and the same game. Press \"Apply now\" below to start the game again with it.\n"
                                   "Not with the OpenGL renderer, and not on machines with two cores or fewer.");
         }
     }
@@ -1514,15 +1531,17 @@ static void video_tab(PortVideo &v) {
             saved = api == 1 ? 0 : api == 2 ? 1 : 2;
             Port_SettingSave("gpu_api", saved);
             Port_SettingsWrite();
+            sRestartNeeded = true;
         }
         ImGui::SetItemTooltip("Automatic detects which renderer can run on this device: it tries Vulkan first, then OpenGL if needed.\n"
-                              "You can also choose Vulkan or OpenGL as the preferred renderer. Takes effect the next time the game starts.");
+                              "You can also choose Vulkan or OpenGL as the preferred renderer. Press \"Apply now\" to start the game again with the choice.");
         if (api == 0) {
             ImGui::TextDisabled("Automatic selection. Running now: %s.", sGL ? "OpenGL" : "Vulkan");
         } else if (api != (sGL ? 2 : 1)) {
             ImGui::TextDisabled("Running now: %s. %s from the next start.", sGL ? "OpenGL" : "Vulkan", kApi[api]);
         }
         ImGui::TextWrapped("Active GPU: %s", sGpuName);
+        restart_notice(sRestartNeeded, "Renderer / render thread changed. Needs the game to start again.");
     }
     }
     if (sPage == 3) {
@@ -1792,7 +1811,7 @@ static void ui_tab(PortVideo &v) {
         }
         ImGui::SetItemTooltip("Show the language list at every normal startup when more than one language is available.");
         if (sLanguageRestartPending) {
-            ImGui::TextColored(ImVec4(1.0f, 0.86f, 0.35f, 1.0f), "Language saved. It will apply on the next launch.");
+            restart_notice(true, "Language saved. Needs the game to start again.");
         }
         ImGui::Separator();
     }

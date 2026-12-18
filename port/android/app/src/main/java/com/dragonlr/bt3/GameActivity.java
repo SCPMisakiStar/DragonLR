@@ -582,6 +582,25 @@ public class GameActivity extends SDLActivity {
         return NetHttp.request(url, body, headers);
     }
 
+    /**
+     * Called by the native settings window ("Apply now"): the game library cannot be started a second time in one
+     * process (loader.cpp ends the process when the game ends), so this process is left and RelaunchActivity, in
+     * the app's main process, starts the same game again as soon as this process is gone.
+     */
+    public void restartGame() {
+        runOnUiThread(() -> {
+            if (isFinishing()) return;
+            Intent current = getIntent();
+            String diagnosticPath = current != null ? current.getStringExtra("dragonlr.diagnostic.path") : null;
+            DiagnosticsManager.recordToPath(diagnosticPath, "Reiniciando el motor para aplicar ajustes.");
+            Intent relaunch = new Intent(GameActivity.this, RelaunchActivity.class);
+            relaunch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+            if (current != null && current.getExtras() != null) relaunch.putExtras(current.getExtras());
+            startActivity(relaunch);
+            finish();
+        });
+    }
+
     /** Called by the native Start + Select menu to return to the app's launcher. */
     public void returnToLauncher() {
         runOnUiThread(() -> {
