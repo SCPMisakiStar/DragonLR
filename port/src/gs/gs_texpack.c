@@ -718,12 +718,11 @@ static int hash_file(const char *path, uint64_t *hash) {
 }
 
 static int load_cached(const char *path, TexPackImage *img) {
-    static int enabled = -1;
     uint64_t pathHash, sourceHash, key;
     char cachePath[1024];
     int ok;
-    if (enabled < 0) enabled = Port_Setting("tex_cache", 0) != 0;
-    if (!enabled) return load(path, img);
+    /* Read at each load, not once: the settings window's switch applies to the next texture at once. */
+    if (Port_Setting("tex_cache", 0) == 0) return load(path, img);
 
     /* Hash the actual source bytes so changed/replaced pack files cannot reuse stale pixels. */
     if (!hash_file(path, &sourceHash)) return load(path, img);
