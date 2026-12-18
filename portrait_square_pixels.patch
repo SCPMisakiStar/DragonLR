@@ -1,0 +1,359 @@
+--- a/port/src/gs/gs_draw.h	2026-12-18 20:03:30.331961318 +0000
++++ b/port/src/gs/gs_draw.h	2026-12-18 20:03:53.803710335 +0000
+@@ -124,6 +124,20 @@
+ extern Vu0Uniform *gsVuUni;
+ extern uint32_t gsVuUniCount;
+ extern GsTarget gsTargets[MAX_TARGETS];
++
++/* Portrait picture (a script mod's bt3.orientation("portrait"), outside the menus). The game keeps drawing the picture in
++   its own 512 x 448 GS space, with the 3D projection already squeezed for 9:20 (plat_stub.c Port_WideFactor). On a
++   target flagged `portrait` (the two main frame buffers) every GS position is remapped, linearly and in one place, into
++   a GS_PORTRAIT_W x GS_PORTRAIT_H part of the 1024 x 1024 target: x by GS_PORTRAIT_SX, y by GS_PORTRAIT_SY. The picture
++   is the same, but it is rasterised with square pixels at 9:20 instead of 512 x 448 stretched. Landscape targets are
++   never flagged, and none of this is touched for them. */
++#define GS_PORTRAIT_W 448.0f
++#define GS_PORTRAIT_H 996.0f
++#define GS_PORTRAIT_SX (GS_PORTRAIT_W / 512.0f)
++#define GS_PORTRAIT_SY (GS_PORTRAIT_H / 448.0f)
++/* The size of the picture's part of target t, in GS pixels (512 x 448 unless the target is a portrait one). */
++#define GS_PIC_W(t) ((t) >= 0 && gsTargets[(t)].portrait ? GS_PORTRAIT_W : 512.0f)
++#define GS_PIC_H(t) ((t) >= 0 && gsTargets[(t)].portrait ? GS_PORTRAIT_H : 448.0f)
+ extern int gsTargetCount;
+ extern int gsTexCount;          /* textures in the shared decode cache */
+ extern GsTex gsWhite;           /* the back end's 1x1 white texture */
+--- a/port/src/gs/gs_draw.c	2026-12-18 20:03:30.331987722 +0000
++++ b/port/src/gs/gs_draw.c	2026-12-18 20:05:10.629483034 +0000
+@@ -2040,13 +2040,17 @@
+    texture coordinates scaled down), the filter is the GS's own, and those passes have SCALE x SCALE fewer pixels
+    than at the internal resolution. The picture they come from and go back to stays at it. BT3_GLOW_NATIVE=0: at
+    the internal resolution, as before (the glow's sampling in gswb.frag then). */
++/* Portrait is only for the fight: the menus keep their landscape page (plat_stub.c Port_PageAspectMilli). */
++static int portrait_active(void) {
++    return ModsOrientation_IsPortrait() && !gPortMenuMode;
++}
+ static int target_lowres(uint32_t fbp) {
+     static int on = -1;
+     if (on < 0) { on = getenv("BT3_GLOW_NATIVE") != NULL ? atoi(getenv("BT3_GLOW_NATIVE")) : 1; }
+     /* The native-resolution glow pages are small GS work buffers. In portrait their fixed
+        4:3-sized footprint can appear as a rectangle over the expanded view. Keep the effect
+        chain at the internal resolution in portrait; landscape retains the existing fast path. */
+-    return on && SCALE > 1 && !ModsOrientation_IsPortrait() &&
++    return on && SCALE > 1 && !portrait_active() &&
+            (fbp == 0x150 || fbp == 0x170 || fbp == 0x1F6 || fbp == 0x1F8);
+ }
+ /* Only while the glow chain runs: GfxPost_DrawGlow marks its start and end in the display list (markers 0x20 and
+@@ -2062,6 +2066,21 @@
+     return sInGlowChain && t >= 0 && target_lowres(gsTargets[t].fbp);
+ }
+ 
++/* A scissor (x, y, w, h at SCALE, as the game set it in 512 x 448) into the portrait part of a portrait target. */
++static void portrait_scissor(int t, int *s) {
++    int x0, y0, x1, y1;
++    if (t < 0 || !gsTargets[t].portrait) { return; }
++    /* (whole numbers: 448 / 512 and 996 / 448 as floats would put the edge of the whole picture a pixel off) */
++    x0 = s[0] * 448 / 512;
++    y0 = s[1] * 996 / 448;
++    x1 = ((s[0] + s[2]) * 448 + 511) / 512;
++    y1 = ((s[1] + s[3]) * 996 + 447) / 448;
++    s[0] = x0;
++    s[1] = y0;
++    s[2] = x1 - x0;
++    s[3] = y1 - y0;
++}
++
+ /* The shared target table's entry for a frame-buffer address. The attachments are the back end's: a new
+    slot asks it to make them (GsBackend.targetEnsure), an evicted one to release them (targetDrop). */
+ int GsDraw_TargetGet(uint32_t fbp, int create) {
+@@ -2070,6 +2089,7 @@
+     for (i = 0; i < gsTargetCount; i++) {
+         if (gsTargets[i].fbp == fbp) {
+             gsTargets[i].last = gGsFrame;
++            gsTargets[i].portrait = portrait_active() && GsSony_IsMainFbp(fbp);
+             return i;
+         }
+     }
+@@ -2094,7 +2114,7 @@
+     /* Publish the target identity before allocation: back ends can now distinguish the two main
+        portrait destinations from the game's unchanged auxiliary GS pages. */
+     gsTargets[slot].fbp = fbp;
+-    gsTargets[slot].portrait = ModsOrientation_IsPortrait() && GsSony_IsMainFbp(fbp);
++    gsTargets[slot].portrait = portrait_active() && GsSony_IsMainFbp(fbp);
+     sBackend->targetEnsure(slot);
+     gsTargets[slot].cleared = 0;
+     gsTargets[slot].draws = 0;
+@@ -2146,6 +2166,7 @@
+     d.scissor[1] = (int)floorf((float)((sc >> 32) & 0x7FF) * SCALE);
+     d.scissor[2] = (int)ceilf((float)(((sc >> 16) & 0x7FF) + 1) * SCALE) - d.scissor[0];
+     d.scissor[3] = (int)ceilf((float)(((sc >> 48) & 0x7FF) + 1) * SCALE) - d.scissor[1];
++    portrait_scissor(d.target, d.scissor);
+     if (last != NULL && last->native == 3 && last->tex == d.tex && last->target == d.target && last->pipeline == d.pipeline && last->src == d.src) {
+         return; /* the next strip of the same pass */
+     }
+@@ -2312,6 +2333,14 @@
+             }
+             *us = tw / (float)GS_W;
+             *vs = th / (float)GS_H;
++            if (gsTargets[src].portrait) { /* (the picture is in the portrait part of the target: GS_PORTRAIT_*) */
++                d->rect[0] *= GS_PORTRAIT_SX;
++                d->rect[2] *= GS_PORTRAIT_SX;
++                d->rect[1] *= GS_PORTRAIT_SY;
++                d->rect[3] *= GS_PORTRAIT_SY;
++                *us *= GS_PORTRAIT_SX;
++                *vs *= GS_PORTRAIT_SY;
++            }
+             if (lowres_now(src)) { /* (its picture is in the corner: one texel per GS pixel) */
+                 int k;
+                 for (k = 0; k < 4; k++) {
+@@ -2357,6 +2386,7 @@
+         d->scissor[1] = (int)floorf((float)((sc >> 32) & 0x7FF) * ts);
+         d->scissor[2] = (int)ceilf((float)(((sc >> 16) & 0x7FF) + 1) * ts) - d->scissor[0];
+         d->scissor[3] = (int)ceilf((float)(((sc >> 48) & 0x7FF) + 1) * ts) - d->scissor[1];
++        portrait_scissor(d->target, d->scissor);
+     }
+     return 1;
+ }
+@@ -2936,6 +2966,13 @@
+         }
+     }
+     d.count = gsVertCount - d.first;
++    if (gsTargets[d.target].portrait) { /* into the portrait part of a main frame buffer (GS_PORTRAIT_*) */
++        uint32_t k;
++        for (k = d.first; k < gsVertCount; k++) {
++            gsVerts[k].x = gsVerts[k].x * 448.0f / 512.0f;
++            gsVerts[k].y = gsVerts[k].y * 996.0f / 448.0f; /* (multiplied first: 448 comes out as exactly 996) */
++        }
++    }
+     if (lowres_now(d.target)) { /* into a work buffer at the PS2's resolution: its corner (target_lowres) */
+         uint32_t k;
+         for (k = d.first; k < gsVertCount; k++) {
+@@ -3017,6 +3054,9 @@
+     gsTargets[d.target].draws++;
+     gsTargets[d.target].gen = gGsPageGen[gsTargets[d.target].fbp & 511];
+     u.target[0] = lowres_now(d.target) ? (float)SCALE : 1.0f; /* (a work buffer at the PS2's resolution: target_lowres) */
++    u.target[1] = gsTargets[d.target].portrait ? GS_PORTRAIT_SX : 0.0f; /* (portrait part of a main buffer: vu*.vert) */
++    u.target[2] = gsTargets[d.target].portrait ? GS_PORTRAIT_SY : 0.0f;
++    u.target[3] = 0.0f;
+     last = gsDrawCount ? &gsDraws[gsDrawCount - 1] : NULL;
+     if (last != NULL && same_state(last, &d) && memcmp(&gsVuUni[last->uniform], &u, sizeof(u)) == 0) {
+         last->count += d.count;
+@@ -3062,6 +3102,9 @@
+     gsTargets[d.target].draws++;
+     gsTargets[d.target].gen = gGsPageGen[gsTargets[d.target].fbp & 511];
+     u.target[0] = lowres_now(d.target) ? (float)SCALE : 1.0f; /* (a work buffer at the PS2's resolution: target_lowres) */
++    u.target[1] = gsTargets[d.target].portrait ? GS_PORTRAIT_SX : 0.0f; /* (portrait part of a main buffer: vu*.vert) */
++    u.target[2] = gsTargets[d.target].portrait ? GS_PORTRAIT_SY : 0.0f;
++    u.target[3] = 0.0f;
+     gDrawVu4Strips++;
+     gDrawVu4IndicesAvoided += (uint64_t)(count - 2u) * 3u;
+     last = gsDrawCount ? &gsDraws[gsDrawCount - 1] : NULL;
+@@ -3194,6 +3237,9 @@
+     gsTargets[d.target].gen = gGsPageGen[gsTargets[d.target].fbp & 511];
+     u.target[1] = u.target[2] = u.target[3] = 0.0f; /* (was uninitialised: the merge compare below read it) */
+     u.target[0] = lowres_now(d.target) ? (float)SCALE : 1.0f; /* (a work buffer at the PS2's resolution: target_lowres) */
++    u.target[1] = gsTargets[d.target].portrait ? GS_PORTRAIT_SX : 0.0f; /* (portrait part of a main buffer: vu*.vert) */
++    u.target[2] = gsTargets[d.target].portrait ? GS_PORTRAIT_SY : 0.0f;
++    u.target[3] = 0.0f;
+     last = gsDrawCount ? &gsDraws[gsDrawCount - 1] : NULL;
+     if (last != NULL && last->vu == 1 && same_state(last, &d)) {
+         if (memcmp(&gsVuUni[last->uniform], &u, sizeof(u)) == 0) {
+@@ -3452,6 +3498,7 @@
+     d.scissor[1] = (int)floorf((float)((sc >> 32) & 0x7FF) * SCALE);
+     d.scissor[2] = (int)ceilf((float)(((sc >> 16) & 0x7FF) + 1) * SCALE) - d.scissor[0];
+     d.scissor[3] = (int)ceilf((float)(((sc >> 48) & 0x7FF) + 1) * SCALE) - d.scissor[1];
++    portrait_scissor(d.target, d.scissor);
+     gsDraws[gsDrawCount++] = d;
+ }
+ 
+--- a/port/src/gs/gs_gpu.c	2026-12-18 20:03:30.332553358 +0000
++++ b/port/src/gs/gs_gpu.c	2026-12-18 20:04:28.581989472 +0000
+@@ -1263,7 +1263,7 @@
+     }
+     /* the two triangles of the rectangle (0,0)..(x1,y1), and that rectangle is the scissor and the whole screen at
+        least (a view of the split screen clears its half: a clear of the texture would take the other half too) */
+-    if (x0 != 0.0f || y0 != 0.0f || x1 < 512.0f || y1 < 448.0f ||
++    if (x0 != 0.0f || y0 != 0.0f || x1 < GS_PIC_W(d->target) || y1 < GS_PIC_H(d->target) ||
+         x1 * (float)SCALE != (float)d->scissor[2] || y1 * (float)SCALE != (float)d->scissor[3] ||
+         !(v[0].x != v[1].x || v[0].y != v[1].y) || (v[0].x == v[1].x && v[1].x == v[2].x) || (v[3].x == v[4].x && v[4].x == v[5].x)) {
+         return 0;
+@@ -2452,7 +2452,7 @@
+                         SDL_GPUTextureSamplerBinding bs;
+                         SDL_FColor k;
+                         /* a level where the picture (512 x 448 GS pixels of the 1024 x 1024 buffer) is ~8 texels across */
+-                        float lod[4] = {6.0f, 512.0f / (float)GS_W, 448.0f / (float)GS_H, 0.0f};
++                        float lod[4] = {6.0f, GS_PIC_W(d->target) / (float)GS_W, GS_PIC_H(d->target) / (float)GS_H, 0.0f}; /* (portrait: GS_PORTRAIT_*) */
+                         for (float sc3 = SCALE; sc3 > 1.0f; sc3 *= 0.5f) { lod[0] += 1.0f; }
+                         SDL_zero(bt);
+                         bt.texture = sBalance;
+@@ -2532,7 +2532,7 @@
+             fs.sampler = sSamplers[6]; /* nearest, clamped */
+             BT3_API_CALL(1, SDL_BindGPUFragmentSamplers(pass, 0, &fs, 1));
+             extern int Port_PageAspectMilli(void); /* plat_stub.c: the shape of the page shown now */
+-            params[0] = 1333.333f / (float)Port_PageAspectMilli() / (float)GS_W; /* one PS2 pixel across, as wide as at 4:3 (outline.frag) */
++            params[0] = (gsTargets[d->target].portrait ? 1.0f : 1333.333f / (float)Port_PageAspectMilli()) / (float)GS_W; /* one PS2 pixel across, as wide as at 4:3 (outline.frag); a portrait target has square pixels */
+             params[1] = 1.0f / (float)GS_H;
+             params[2] = 100.0f / 255.0f; /* the dark rectangle's 0x64 */
+             params[3] = getenv("BT3_FX_DEBUG") != NULL ? 1.0f : 0.0f;
+@@ -2828,8 +2828,8 @@
+         SDL_GPUBlitInfo bl;
+         SDL_zero(bl);
+         bl.source.texture = sTgCol[best];
+-        bl.source.w = 512 * SCALE;
+-        bl.source.h = 448 * SCALE;
++        bl.source.w = (Uint32)(GS_PIC_W(best) * SCALE); /* (512 x 448; a portrait target: GS_PORTRAIT_*) */
++        bl.source.h = (Uint32)(GS_PIC_H(best) * SCALE);
+         bl.destination.texture = swap;
+         {
+             /* The picture keeps its shape whatever the window's: 4:3, or 16:9 in widescreen, centred, the rest
+@@ -3253,7 +3253,8 @@
+     SDL_GPUCommandBuffer *cmd;
+     SDL_GPUCopyPass *cp;
+     SDL_GPUFence *fence;
+-    Uint32 w = 512 * SCALE, h = 448 * SCALE, x, y; /* (the picture's part of the target, as the screenshot's) */
++    Uint32 w = (Uint32)(GS_PIC_W(i) * SCALE), h = (Uint32)(GS_PIC_H(i) * SCALE), x, y; /* (the picture's part of the target, as the screenshot's) */
++    const float fx = gsTargets[i].portrait ? GS_PORTRAIT_SX : 1.0f, fy = gsTargets[i].portrait ? GS_PORTRAIT_SY : 1.0f;
+     const uint8_t *px;
+ 
+     if (sDev == NULL || sTgCol[i] == NULL) {
+@@ -3285,7 +3286,7 @@
+     if (px != NULL) {
+         for (y = 0; y < 448; y++) {
+             for (x = 0; x < 512; x++) {
+-                memcpy(rgba + (y * 512 + x) * 4, px + ((size_t)((y + 0.5f) * SCALE) * w + (size_t)((x + 0.5f) * SCALE)) * 4, 4);
++                memcpy(rgba + (y * 512 + x) * 4, px + ((size_t)((y + 0.5f) * fy * SCALE) * w + (size_t)((x + 0.5f) * fx * SCALE)) * 4, 4);
+             }
+         }
+         SDL_UnmapGPUTransferBuffer(sDev, tb);
+--- a/port/src/gs/gs_gl.c	2026-12-18 20:03:30.332631172 +0000
++++ b/port/src/gs/gs_gl.c	2026-12-18 20:04:28.583644049 +0000
+@@ -379,7 +379,8 @@
+     glDeleteShader(f);
+     glUseProgram(p);
+     glUniform1i(glGetUniformLocation(p, "tex"), 0);
+-    glUniform2f(glGetUniformLocation(p, "uvScale"), 512.0f / (float)GS_W, 448.0f / (float)GS_H);
++    sPresentUvScale = glGetUniformLocation(p, "uvScale");
++    glUniform2f(sPresentUvScale, 512.0f / (float)GS_W, 448.0f / (float)GS_H);
+     return p;
+ }
+ 
+@@ -388,6 +389,7 @@
+ static SDL_GLContext sCtx;
+ static GLuint sMainProg[9]; /* gs.vert / vu0 / vu4 / vu6 + gs.frag; 4..7: the same with gsnz.frag (key bit 23); 8: gs.vert + gswb.frag (bit 25) */
+ static GLuint sOutlineProg, sKeyProg, sDclutProg, sPresentProg;
++static GLint sPresentUvScale = -1; /* the present program's uvScale: the picture's part of the target (portrait changes it) */
+ static GLuint sVaoGs, sVaoVu, sVboGs, sVboVu, sIboVu;
+ static uint16_t *sVuIdx16; /* compact per-frame index stream when all VU vertices fit */
+ static int sVuIndex16;
+@@ -1194,7 +1196,7 @@
+             set_native(d->native);
+             set_textures(sAuxCopy, 6, 0, 6, 0, 6);
+             extern int Port_PageAspectMilli(void); /* plat_stub.c: the shape of the page shown now */
+-            params[0] = 1333.333f / (float)Port_PageAspectMilli() / (float)GS_W; /* one PS2 pixel across, as wide as at 4:3 (outline.frag) */
++            params[0] = (gsTargets[d->target].portrait ? 1.0f : 1333.333f / (float)Port_PageAspectMilli()) / (float)GS_W; /* one PS2 pixel across, as wide as at 4:3 (outline.frag); a portrait target has square pixels */
+             params[1] = 1.0f / (float)GS_H;
+             params[2] = 100.0f / 255.0f;
+             params[3] = getenv("BT3_FX_DEBUG") != NULL ? 1.0f : 0.0f;
+@@ -1306,6 +1308,7 @@
+             sCurBlendKey = -1;
+             sCurMaskKey = -1;
+             glUseProgram(sPresentProg);
++            glUniform2f(sPresentUvScale, GS_PIC_W(best) / (float)GS_W, GS_PIC_H(best) / (float)GS_H); /* (512 x 448; portrait: GS_PORTRAIT_*) */
+             glBindVertexArray(sVaoGs); /* core profile needs a bound VAO to draw (the present uses no attributes) */
+             glActiveTexture(GL_TEXTURE0);
+             glBindTexture(GL_TEXTURE_2D, sTgCol[best]);
+@@ -1405,7 +1408,8 @@
+ 
+ /* Target i's picture, reduced to the GS's 512 x 448 (as the Vulkan back end's). */
+ static int gl_target_read(int i, uint8_t *rgba) {
+-    GLsizei w = 512 * SCALE, h = 448 * SCALE; /* (the picture's part of the target, as the screenshot's) */
++    GLsizei w = (GLsizei)(GS_PIC_W(i) * SCALE), h = (GLsizei)(GS_PIC_H(i) * SCALE); /* (the picture's part of the target, as the screenshot's) */
++    const float fx = gsTargets[i].portrait ? GS_PORTRAIT_SX : 1.0f, fy = gsTargets[i].portrait ? GS_PORTRAIT_SY : 1.0f;
+     uint8_t *px;
+     int x, y;
+ 
+@@ -1419,7 +1423,7 @@
+     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+     for (y = 0; y < 448; y++) { /* (rows come back in texture order: the first is the scene's top) */
+         for (x = 0; x < 512; x++) {
+-            memcpy(rgba + (y * 512 + x) * 4, px + ((size_t)((y + 0.5f) * SCALE) * w + (size_t)((x + 0.5f) * SCALE)) * 4, 4);
++            memcpy(rgba + (y * 512 + x) * 4, px + ((size_t)((y + 0.5f) * fy * SCALE) * w + (size_t)((x + 0.5f) * fx * SCALE)) * 4, 4);
+         }
+     }
+     free(px);
+--- a/port/src/gs/shaders/vu0.vert	2026-12-18 20:03:30.334574680 +0000
++++ b/port/src/gs/shaders/vu0.vert	2026-12-18 20:04:02.790424659 +0000
+@@ -45,7 +45,9 @@
+     // The PS2 only divides by it; a GPU would clip everything as "behind the eye". The same point with w > 0:
+     if (u.misc.w == 2.0 && s.w < 0.0) s = -s;
+     float tx = u.target.x > 0.0 ? 512.0 * u.target.x : 512.0; // (a work buffer at the PS2's resolution: its corner)
+-    gl_Position = vec4((s.x - u.misc.x * s.w) / tx - s.w, s.w - (s.y - u.misc.y * s.w) / tx, s.z / abs(u.misc.z), s.w);
++    // portrait part of a main frame buffer (gs_draw.h GS_PORTRAIT_*): u.target.yz = the x, y scale of the picture in the target; 0 = off
++    float px = u.target.y > 0.0 ? u.target.y : 1.0, py = u.target.z > 0.0 ? u.target.z : 1.0;
++    gl_Position = vec4((s.x - u.misc.x * s.w) * px / tx - s.w, s.w - (s.y - u.misc.y * s.w) * py / tx, s.z / abs(u.misc.z), s.w);
+     // The vertex program hands the GS a whole-number depth (it converts s.z / s.w to an integer), and the GS
+     // compares whole numbers at every pixel (gs.frag). Here: that whole number plus a half, so that what is
+     // interpolated between vertices never sits on the edge between two whole numbers.
+--- a/port/src/gs/shaders/vu0_ssbo.vert	2026-12-18 20:03:30.334596829 +0000
++++ b/port/src/gs/shaders/vu0_ssbo.vert	2026-12-18 20:04:02.790756199 +0000
+@@ -48,7 +48,9 @@
+     // The PS2 only divides by it; a GPU would clip everything as "behind the eye". The same point with w > 0:
+     if (u.misc.w == 2.0 && s.w < 0.0) s = -s;
+     float tx = u.target.x > 0.0 ? 512.0 * u.target.x : 512.0; // (a work buffer at the PS2's resolution: its corner)
+-    gl_Position = vec4((s.x - u.misc.x * s.w) / tx - s.w, s.w - (s.y - u.misc.y * s.w) / tx, s.z / abs(u.misc.z), s.w);
++    // portrait part of a main frame buffer (gs_draw.h GS_PORTRAIT_*): u.target.yz = the x, y scale of the picture in the target; 0 = off
++    float px = u.target.y > 0.0 ? u.target.y : 1.0, py = u.target.z > 0.0 ? u.target.z : 1.0;
++    gl_Position = vec4((s.x - u.misc.x * s.w) * px / tx - s.w, s.w - (s.y - u.misc.y * s.w) * py / tx, s.z / abs(u.misc.z), s.w);
+     // The vertex program hands the GS a whole-number depth (it converts s.z / s.w to an integer), and the GS
+     // compares whole numbers at every pixel (gs.frag). Here: that whole number plus a half, so that what is
+     // interpolated between vertices never sits on the edge between two whole numbers.
+--- a/port/src/gs/shaders/vu4.vert	2026-12-18 20:03:30.334608808 +0000
++++ b/port/src/gs/shaders/vu4.vert	2026-12-18 20:04:02.791032786 +0000
+@@ -38,7 +38,9 @@
+     vShadowPass = 0;
+     vec4 s = u.screen * inPos;
+     float tx = u.target.x > 0.0 ? 512.0 * u.target.x : 512.0; // (a work buffer at the PS2's resolution: its corner)
+-    gl_Position = vec4((s.x - u.misc.x * s.w) / tx - s.w, s.w - (s.y - u.misc.y * s.w) / tx, s.z / abs(u.misc.z), s.w);
++    // portrait part of a main frame buffer (gs_draw.h GS_PORTRAIT_*): u.target.yz = the x, y scale of the picture in the target; 0 = off
++    float px = u.target.y > 0.0 ? u.target.y : 1.0, py = u.target.z > 0.0 ? u.target.z : 1.0;
++    gl_Position = vec4((s.x - u.misc.x * s.w) * px / tx - s.w, s.w - (s.y - u.misc.y * s.w) * py / tx, s.z / abs(u.misc.z), s.w);
+     // The vertex program hands the GS a whole-number depth (it converts s.z / s.w to an integer), and the GS
+     // compares whole numbers at every pixel (gs.frag). Here: that whole number plus a half, so that what is
+     // interpolated between vertices never sits on the edge between two whole numbers.
+--- a/port/src/gs/shaders/vu4_ssbo.vert	2026-12-18 20:03:30.334618979 +0000
++++ b/port/src/gs/shaders/vu4_ssbo.vert	2026-12-18 20:04:02.791354986 +0000
+@@ -41,7 +41,9 @@
+     vShadowPass = 0;
+     vec4 s = u.screen * inPos;
+     float tx = u.target.x > 0.0 ? 512.0 * u.target.x : 512.0; // (a work buffer at the PS2's resolution: its corner)
+-    gl_Position = vec4((s.x - u.misc.x * s.w) / tx - s.w, s.w - (s.y - u.misc.y * s.w) / tx, s.z / abs(u.misc.z), s.w);
++    // portrait part of a main frame buffer (gs_draw.h GS_PORTRAIT_*): u.target.yz = the x, y scale of the picture in the target; 0 = off
++    float px = u.target.y > 0.0 ? u.target.y : 1.0, py = u.target.z > 0.0 ? u.target.z : 1.0;
++    gl_Position = vec4((s.x - u.misc.x * s.w) * px / tx - s.w, s.w - (s.y - u.misc.y * s.w) * py / tx, s.z / abs(u.misc.z), s.w);
+     // The vertex program hands the GS a whole-number depth (it converts s.z / s.w to an integer), and the GS
+     // compares whole numbers at every pixel (gs.frag). Here: that whole number plus a half, so that what is
+     // interpolated between vertices never sits on the edge between two whole numbers.
+--- a/port/src/gs/shaders/vu6.vert	2026-12-18 20:03:30.334627612 +0000
++++ b/port/src/gs/shaders/vu6.vert	2026-12-18 20:04:02.791574981 +0000
+@@ -41,7 +41,9 @@
+     vec4 s = u.screen * p;
+     vec2 st = ((u.shadowCam * p).xy * u.scale.x + 1.0) * 0.5;
+     float tx = u.target.x > 0.0 ? 512.0 * u.target.x : 512.0; // (a work buffer at the PS2's resolution: its corner)
+-    gl_Position = vec4((s.x - u.misc.x * s.w) / tx - s.w, s.w - (s.y - u.misc.y * s.w) / tx, s.z / abs(u.misc.z), s.w);
++    // portrait part of a main frame buffer (gs_draw.h GS_PORTRAIT_*): u.target.yz = the x, y scale of the picture in the target; 0 = off
++    float px = u.target.y > 0.0 ? u.target.y : 1.0, py = u.target.z > 0.0 ? u.target.z : 1.0;
++    gl_Position = vec4((s.x - u.misc.x * s.w) * px / tx - s.w, s.w - (s.y - u.misc.y * s.w) * py / tx, s.z / abs(u.misc.z), s.w);
+     // The vertex program hands the GS a whole-number depth (it converts s.z / s.w to an integer), and the GS
+     // compares whole numbers at every pixel (gs.frag). Here: that whole number plus a half, so that what is
+     // interpolated between vertices never sits on the edge between two whole numbers.
+--- a/port/src/gs/shaders/vu6_ssbo.vert	2026-12-18 20:03:30.334637262 +0000
++++ b/port/src/gs/shaders/vu6_ssbo.vert	2026-12-18 20:04:02.791827589 +0000
+@@ -44,7 +44,9 @@
+     vec4 s = u.screen * p;
+     vec2 st = ((u.shadowCam * p).xy * u.scale.x + 1.0) * 0.5;
+     float tx = u.target.x > 0.0 ? 512.0 * u.target.x : 512.0; // (a work buffer at the PS2's resolution: its corner)
+-    gl_Position = vec4((s.x - u.misc.x * s.w) / tx - s.w, s.w - (s.y - u.misc.y * s.w) / tx, s.z / abs(u.misc.z), s.w);
++    // portrait part of a main frame buffer (gs_draw.h GS_PORTRAIT_*): u.target.yz = the x, y scale of the picture in the target; 0 = off
++    float px = u.target.y > 0.0 ? u.target.y : 1.0, py = u.target.z > 0.0 ? u.target.z : 1.0;
++    gl_Position = vec4((s.x - u.misc.x * s.w) * px / tx - s.w, s.w - (s.y - u.misc.y * s.w) * py / tx, s.z / abs(u.misc.z), s.w);
+     // The vertex program hands the GS a whole-number depth (it converts s.z / s.w to an integer), and the GS
+     // compares whole numbers at every pixel (gs.frag). Here: that whole number plus a half, so that what is
+     // interpolated between vertices never sits on the edge between two whole numbers.
