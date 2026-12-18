@@ -1385,11 +1385,10 @@ void EftGfx_UpdateClipPlanes(void) {
 #ifdef PORT
     f32 wide = Port_WideFactor();
     f32 aspect = 0.75f / wide; /* narrow the side planes as the picture grows taller */
-    extern f32 Port_CamCull(void); /* a camera mod's wider view (btl_cam.c): its half angle widened as much */
+    extern f32 Port_CamCull(void); /* a camera mod's wider view (btl_cam.c) */
     extern f32 tanf(f32 x);
-    /* Match the portrait vertical projection: the tall viewport exposes more
-       vertical world space, so effects must widen their top/bottom clip planes too.
-       Apply camera-mod culling after the portrait expansion. */
+    /* A portrait viewport reveals more vertical world space; widen the top/bottom
+       effect clip planes by the same amount, then apply any camera-mod zoom. */
     angle = atanf(tanf(angle) / wide);
     if (Port_CamCull() != 1.0f) {
         angle = atanf(tanf(angle) * Port_CamCull());

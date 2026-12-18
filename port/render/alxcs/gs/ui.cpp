@@ -1461,7 +1461,6 @@ static void video_tab(PortVideo &v) {
         ImGui::SetNextItemWidth(-FLT_MIN);
         if (ImGui::SliderInt("Internal resolution", &step, 0, 19, label, ImGuiSliderFlags_AlwaysClamp)) {
             v.scale = internal_scale_from_step(step);
-            v.scaleAuto = 0;
         }
     } else {
         char scaleLabels[20][24];
@@ -1473,19 +1472,9 @@ static void video_tab(PortVideo &v) {
             else snprintf(scaleLabels[i], sizeof(scaleLabels[i]), "%.2fx", (float)scale / 4.0f);
             scaleChoices[i] = scaleLabels[i];
         }
-        if (choice_control("Internal resolution", scaleChoices, 20, &step)) {
-            v.scale = internal_scale_from_step(step);
-            v.scaleAuto = 0;
-        }
+        if (choice_control("Internal resolution", scaleChoices, 20, &step)) v.scale = internal_scale_from_step(step);
     }
     ImGui::SetItemTooltip("How finely the game is drawn. 1x is the PlayStation 2's own resolution.\nQuarter-step scales from 0.25x to 4x are available, followed by the original 5x to 8x options. Below 1x uses less video memory but looks less sharp.");
-#ifdef BT3_ANDROID
-    {
-        bool automatic = v.scaleAuto != 0;
-        if (ImGui::Checkbox("Automatic buffer resolution", &automatic)) v.scaleAuto = automatic ? 1 : 0;
-        ImGui::SetItemTooltip("Fits the internal render buffer to the actual landscape image area and updates when the display size changes. Moving the slider selects a manual scale.");
-    }
-#endif
     {
         static const int values[] = {50, 75, 100, 125, 150, 175, 200};
         static const char *choices[] = {"50%", "75%", "100%", "125%", "150%", "175%", "200%"};
@@ -1532,7 +1521,6 @@ static void video_tab(PortVideo &v) {
         for (int i = 0; i < (int)(sizeof(aspects) / sizeof(aspects[0])); i++) choices[i] = aspects[i].name;
         if (choice_control("Aspect ratio", choices, (int)(sizeof(aspects) / sizeof(aspects[0])), &best)) {
             v.aspectMilli = aspects[best].milli;
-            fprintf(stderr, "bt3: aspect UI selected %s (%d)\\n", aspects[best].name, v.aspectMilli);
         }
     }
     ImGui::SetItemTooltip("Wider than 4:3 shows more of the fight to the sides. Menus are stretched.");
@@ -2500,39 +2488,6 @@ static void controls_tab(void) {
     }
     ImGui::Separator();
 #endif
-
-    /*
-     * Battle-control profile. Keep the original game as the default and keep
-     * the existing classic / modern profiles distinct from Infinite World.
-     * The latter is explicitly marked experimental until its full command
-     * translation has been implemented and tested.
-     */
-    {
-        const bool alternate = Port_Setting("gameplay_modern", 0) != 0;
-        int profile = alternate ? Port_Setting("gameplay_controls", 1) + 1 : 0;
-        if (profile < 0 || profile > 3) profile = 0;
-        ImGui::TextUnformatted("Battle controls");
-        if (ImGui::RadioButton("BT3 original", &profile, 0)) {
-            Port_SettingSave("gameplay_modern", 0);
-            Port_SettingsWrite();
-        }
-        UiA11y_Radio(profile == 0);
-        ImGui::SameLine();
-        if (ImGui::RadioButton("Classic", &profile, 1)) {
-            Port_SettingSave("gameplay_modern", 1);
-            Port_SettingSave("gameplay_controls", 0);
-            Port_SettingsWrite();
-        }
-        UiA11y_Radio(profile == 1);
-        ImGui::SameLine();
-        if (ImGui::RadioButton("Modern", &profile, 2)) {
-            Port_SettingSave("gameplay_modern", 1);
-            Port_SettingSave("gameplay_controls", 1);
-            Port_SettingsWrite();
-        }
-        UiA11y_Radio(profile == 2);
-        ImGui::Separator();
-    }
 
     ImGui::RadioButton("Player 1", &player, 0);
     UiA11y_Radio(player == 0);

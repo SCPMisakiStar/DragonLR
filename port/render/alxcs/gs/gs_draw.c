@@ -47,8 +47,7 @@ extern void Port_SettingSave(const char *name, int value);
 extern int Port_IsWide(void);   /* plat_stub.c */
 extern unsigned long long Port_BlankNs(void); /* plat_stub.c: 16.68 ms, less in an online session at 120% */
 extern int Port_AspectMilli(void);
-extern void Port_SetAspectMilli(int milli);
-extern void Port_AudioRefresh(void), Port_SettingsWrite(void);
+extern void Port_SetAspectMilli(int milli), Port_AudioRefresh(void), Port_SettingsWrite(void);
 extern int gPortMenuMode;       /* headless.c: the menus are running */
 extern int Port_MenusWide(void); /* plat_stub.c: the menu layout "Widescreen" */
 extern int Port_PageAspectMilli(void); /* plat_stub.c: the shape of the page shown now (4:3 in the menus if asked for) */
@@ -590,7 +589,6 @@ void GsGpu_TitlePoll(void) {
 static int sFullscreen;
 static float sWantAspect;
 static int sDisplaySetting;
-static int sScaleAuto;
 
 int gsScale = 8;
 int gsPendingScale;
@@ -2578,8 +2576,9 @@ void GsGpu_PagesMoved(uint32_t delta) {
     }
 }
 
-/* Native HUD scopes (markers in src/battle/hud_a.c): bits 0..2 gauges, timer, combo; bits 3..7 team,
-   prompts, notices, captions and skill panel; bit 8 technique-name text. Hiding is presentation-only. */
+/* The game's HUD pieces being drawn (markers 0x72 .. 0x77, src/battle/hud_a.c): bit 0 the gauges with the faces,
+   1 the timer, 2 the combo counter. The ones a script mod stands in for (hud.hide_game, gs/mods.c Mods_HudHidden) are
+   left out of the picture; the game builds and runs its HUD as ever. */
 /* BT3_TEX_2D / BT3_TEX_GRID, read once (they were looked up on every 2D draw). */
 static int sEnvTexInit, sEnvTex2dOff, sEnvTexGrid;
 static int sHudScope;
@@ -3478,37 +3477,6 @@ void GsGpu_Native(int effect) {
     gsDraws[gsDrawCount++] = d;
 }
 
-/* Both presentation back ends report the actual drawable size here. The logical GS
-   canvas stays 512x448; only its internal sampling density follows the visible image.
-   Keep the original 8x maximum available to automatic scaling as well as manual scaling. */
-void GsGpu_DisplaySize(int pixelW, int pixelH) {
-    int aspect, contentW, contentH, q;
-    static int loggedW, loggedH, loggedAspect = -1, loggedQ = -1;
-    if (pixelW <= 0 || pixelH <= 0) return;
-    aspect = Port_PageAspectMilli();
-    contentW = pixelW;
-    contentH = pixelH;
-    if (aspect >= 1000) {
-        if ((float)pixelW > (float)pixelH * (float)aspect / 1000.0f)
-            contentW = (int)((float)pixelH * (float)aspect / 1000.0f + 0.5f);
-        else
-            contentH = (int)((float)pixelW * 1000.0f / (float)aspect + 0.5f);
-    }
-    q = gsPendingScale ? gsPendingScale : gsScale;
-    if (sScaleAuto) {
-        /* Round up to fit the visible image area, then apply the independent buffer-scale ceiling. */
-        q = (int)ceilf(fmaxf((float)contentW / 512.0f, (float)contentH / 448.0f) * 4.0f);
-        if (q < 4) q = 4;
-    }
-    q = scale_clamp_for_buffer(q, sPendingBufferScalePercent ? sPendingBufferScalePercent : gsBufferScalePercent);
-    if (sScaleAuto && q != (gsPendingScale ? gsPendingScale : gsScale)) gsPendingScale = q;
-    if (loggedW != pixelW || loggedH != pixelH || loggedAspect != aspect || loggedQ != q) {
-        fprintf(stderr, "bt3: display sizing swap=%dx%d page=%d content=%dx%d scale_auto=%d scale_q=%d pending_q=%d\\n",
-                pixelW, pixelH, aspect, contentW, contentH, sScaleAuto, q, gsPendingScale);
-        loggedW = pixelW; loggedH = pixelH; loggedAspect = aspect; loggedQ = q;
-    }
-}
-
 /* A new resolution multiplier: every render target is dropped and made again at the new size when the game next
    draws to it. Buffers that carry something over from the previous frame start empty for one frame. */
 static void scale_apply(void) {
@@ -3599,16 +3567,6 @@ SDL_Window *GsDraw_WindowCreate(int opengl) {
     if (sWindow != NULL && !sFullscreen) {
         SDL_SetWindowSize(sWindow, (int)((float)h * want + 0.5f), h); /* (the height BT3_WINDOW asked for, at the picture's shape) */
     }
-#ifdef BT3_ANDROID
-    if (sWindow != NULL) {
-        int pixelW = 0, pixelH = 0;
-        if (!SDL_GetWindowSizeInPixels(sWindow, &pixelW, &pixelH)) {
-            SDL_GetWindowSize(sWindow, &pixelW, &pixelH);
-        }
-        fprintf(stderr, "bt3: Android display %d x %d, selected aspect %.3f\\n",
-                pixelW, pixelH, (float)Port_AspectMilli() / 1000.0f);
-    }
-#endif
     fprintf(stderr, "bt3: internal resolution %.2fx (%d x %d)\n", SCALE, (int)(512 * SCALE), (int)(448 * SCALE));
     return sWindow;
 }
@@ -3653,7 +3611,6 @@ int Port_FxOff(int bit) {
 void GsGpu_GetSettings(PortVideo *v) {
     v->scale = gsPendingScale ? gsPendingScale : gsScale;
     v->bufferScalePercent = sPendingBufferScalePercent ? sPendingBufferScalePercent : gsBufferScalePercent;
-    v->scaleAuto = sScaleAuto;
     v->aspectMilli = Port_AspectMilli();
     v->fullscreen = sFullscreen;
     v->fxOff = (int)gsFxOff;
@@ -3680,16 +3637,11 @@ void GsGpu_GetSettings(PortVideo *v) {
 void GsGpu_SetSettings(const PortVideo *v) {
     PortVideo now;
     GsGpu_GetSettings(&now);
-    /* Match main: a manual resolution change is queued and applied between frames,
-       where scale_apply rebuilds the backend's render targets safely. */
     {
         int bufferPercent = scale_buffer_percent(v->bufferScalePercent);
         int desiredScale = scale_clamp_for_buffer(v->scale, bufferPercent);
         if (desiredScale != now.scale) gsPendingScale = desiredScale;
         if (bufferPercent != now.bufferScalePercent) sPendingBufferScalePercent = bufferPercent;
-    }
-    if (v->scaleAuto != now.scaleAuto) {
-        sScaleAuto = v->scaleAuto != 0;
     }
     if (v->aspectMilli != now.aspectMilli) {
         Port_SetAspectMilli(v->aspectMilli);
@@ -3731,7 +3683,6 @@ void GsGpu_SetSettings(const PortVideo *v) {
     sSmooth2d = v->smooth2d != 0;
     Port_SettingSave("smooth_2d", sSmooth2d);
     Port_SettingSave("texture_pack", sTexPackOn);
-    Port_SettingSave("scale_auto", sScaleAuto);
     Port_SettingSave("scale_q", gsPendingScale ? gsPendingScale : gsScale);
     Port_SettingSave("buffer_scale", sPendingBufferScalePercent ? sPendingBufferScalePercent : gsBufferScalePercent);
     Port_SettingSave("scale", (gsPendingScale ? gsPendingScale : gsScale) / 4);
@@ -3767,11 +3718,6 @@ int GsGpu_Init(void) {
     gsBufferScalePercent = scale_buffer_percent(Port_Setting("buffer_scale", 100));
     sPendingBufferScalePercent = 0;
     gsScale = scale_clamp_for_buffer(gsScale, gsBufferScalePercent);
-#ifdef BT3_ANDROID
-    sScaleAuto = Port_Setting("scale_auto", 1) != 0;
-#else
-    sScaleAuto = Port_Setting("scale_auto", 0) != 0;
-#endif
     gsPendingScale = 0;
     gsVerts = malloc(MAX_VERTS * sizeof(Vtx));
     gsVuVerts = malloc(MAX_VU_VERTS * 48);

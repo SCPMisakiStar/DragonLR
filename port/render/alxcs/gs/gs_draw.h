@@ -11,7 +11,6 @@
    BT3_SCALE keeps its legacy integer meaning; BT3_SCALE_Q accepts quarter-step units. */
 extern int gsScale;
 extern int gsBufferScalePercent; /* 50..200: additional render-target scale */
-void GsGpu_DisplaySize(int pixelW, int pixelH);
 #define SCALE (((float)gsScale / 4.0f) * ((float)gsBufferScalePercent / 100.0f))
 #define GS_W 1024
 #define GS_H 1024

@@ -388,9 +388,8 @@ void StgFrustum_Build(StgView *view, StgFrustum *fr) {
         f32 wide = Port_WideFactor();
         f32 tall = wide > 0.0001f ? 1.0f / wide : 1.0f;
         f32 cam = Port_CamCull();
-        /* Portrait narrows the horizontal field but reveals more vertically. The first
-           two planes are top/bottom; the last two are left/right. Keep their culling
-           in step with the projection or distant stage pieces vanish at the screen edges. */
+        /* Portrait narrows the horizontal field but reveals more vertically. Keep stage culling
+           aligned with the projection so distant geometry remains visible at the screen edges. */
         fr->plane[0].z *= tall * cam;
         fr->plane[1].z *= tall * cam;
         fr->plane[2].z *= cam;

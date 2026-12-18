@@ -2823,7 +2823,6 @@ static void vk_frame_end(void) {
     waitMark = gpu_now();
     acquired = SDL_WaitAndAcquireGPUSwapchainTexture(cmd, sWindow, &swap, &sw, &sh);
     swapchainAcquireNs = gpu_now() - waitMark;
-    if (acquired && sw > 0 && sh > 0) GsGpu_DisplaySize((int)sw, (int)sh);
     sEndT[3] = gpu_now();
     if (acquired && swap != NULL && best >= 0 && gsTargets[best].cleared) {
         SDL_GPUBlitInfo bl;
@@ -2832,40 +2831,23 @@ static void vk_frame_end(void) {
         bl.source.w = 512 * SCALE;
         bl.source.h = 448 * SCALE;
         bl.destination.texture = swap;
-        /* Keep the swapchain at physical screen size, but fit the game image to the
-           selected aspect. This preserves the user's aspect choice and leaves bars only
-           where the physical display has unused space. */
         {
-            extern int Port_PageAspectMilli(void);
+            /* The picture keeps its shape whatever the window's: 4:3, or 16:9 in widescreen, centred, the rest
+               black. (The 512 x 448 buffer is not square-pixelled: it always fills a 4:3 or 16:9 screen.) */
+            extern int Port_PageAspectMilli(void); /* plat_stub.c: 4:3 while the menus run, if asked for */
             float want = (float)Port_PageAspectMilli() / 1000.0f;
             Uint32 w = sw, h = sh;
-            if (want >= 1.0f) {
-                if ((float)sw > (float)sh * want) w = (Uint32)((float)sh * want + 0.5f);
-                else h = (Uint32)((float)sw / want + 0.5f);
+            if ((float)sw > (float)sh * want) {
+                w = (Uint32)((float)sh * want + 0.5f);
+            } else {
+                h = (Uint32)((float)sw / want + 0.5f);
             }
             bl.destination.x = (sw - w) / 2;
             bl.destination.y = (sh - h) / 2;
             bl.destination.w = w;
             bl.destination.h = h;
-            /* Log only when the Vulkan presentation geometry changes: this separates a
-               camera/projection problem from a swapchain rectangle or source-buffer problem. */
-            {
-                static int lastW, lastH, lastAspect = -1;
-                static Uint32 lastX = (Uint32)-1, lastY = (Uint32)-1, lastDestW, lastDestH;
-                if (lastW != (int)sw || lastH != (int)sh || lastAspect != (int)(want * 1000.0f + 0.5f) ||
-                    lastX != bl.destination.x || lastY != bl.destination.y ||
-                    lastDestW != bl.destination.w || lastDestH != bl.destination.h) {
-                    fprintf(stderr, "bt3: vk present swap=%ux%u page=%d rect=%u,%u %ux%u source=%dx%d scale=%.2f\\n",
-                            sw, sh, (int)(want * 1000.0f + 0.5f),
-                            bl.destination.x, bl.destination.y, bl.destination.w, bl.destination.h,
-                            512 * SCALE, 448 * SCALE, SCALE);
-                    lastW = (int)sw; lastH = (int)sh; lastAspect = (int)(want * 1000.0f + 0.5f);
-                    lastX = bl.destination.x; lastY = bl.destination.y;
-                    lastDestW = bl.destination.w; lastDestH = bl.destination.h;
-                }
-            }
+            bl.clear_color.a = 1.0f;
         }
-        bl.clear_color.a = 1.0f;
         bl.load_op = SDL_GPU_LOADOP_CLEAR;
         bl.filter = SDL_GPU_FILTER_LINEAR;
         SDL_BlitGPUTexture(cmd, &bl);

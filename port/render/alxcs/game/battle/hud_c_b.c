@@ -747,15 +747,12 @@ void HudCombo_DrawText(void) {
                trees, so the marker was still side 2's: player 1's technique name was narrowed about the right
                edge and stood where it stands in 4:3, away from its panel (seen by the user). */
             Port_GsMarker(HUD_SCR(side) ? PORT_2D_RIGHT : PORT_2D_LEFT);
-#endif
-#ifdef PORT
             Port_GsMarker(0x80);
 #endif
             BtlMenu_SetScript2(BtlCtrl_GetObj(side)->skillScript);
-            BtlText_DrawEntryName(pos[0], pos[1], gHudCombo->text[side], HUD_SCR(side), alpha); /* (the 4th: left or right aligned) */
+            BtlText_DrawEntryName(pos[0], pos[1], gHudCombo->text[side], HUD_SCR(side), alpha);
 #ifdef PORT
-            Port_GsMarker(0x81);
-#endif
+            Port_GsMarker(0x81); /* (the 4th: left or right aligned) */
         }
     }
 }

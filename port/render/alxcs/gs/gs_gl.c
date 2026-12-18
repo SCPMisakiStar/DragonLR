@@ -1273,37 +1273,32 @@ static void frame_end(void) {
         int sw, sh;
         SDL_GetWindowSize(sWindow, &sw, &sh);
         SDL_GetWindowSizeInPixels(sWindow, &sw, &sh); /* the drawable's real pixels (differs from the window on HiDPI / fullscreen) */
-        GsGpu_DisplaySize(sw, sh);
         glViewport(0, 0, sw, sh);
         glDisable(GL_SCISSOR_TEST);
         glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
         glEnable(GL_SCISSOR_TEST);
         if (best >= 0 && gsTargets[best].cleared) {
-            /* Fit the final image to the selected aspect inside the full-size drawable.
-               The swapchain remains screen-sized; only the active image rectangle changes. */
-            {
-                extern int Port_PageAspectMilli(void);
-                float want = (float)Port_PageAspectMilli() / 1000.0f;
-                int x = 0, y = 0, w = sw, h = sh;
-                if (want >= 1.0f) {
-                    if ((float)sw > (float)sh * want) w = (int)((float)sh * want + 0.5f);
-                    else h = (int)((float)sw / want + 0.5f);
-                }
-                x = (sw - w) / 2;
-                y = (sh - h) / 2;
-                if (getenv("BT3_GS_VERBOSE") != NULL) {
-                    int ww, wh;
-                    SDL_GetWindowSize(sWindow, &ww, &wh);
-                    fprintf(stderr, "gl: present window %dx%d pixels %dx%d -> aspect %d,%d %dx%d\\n",
-                            ww, wh, sw, sh, x, y, w, h);
-                }
-                {
-                    extern volatile int gUiPresentX, gUiPresentY, gUiPresentW, gUiPresentH;
-                    gUiPresentX = x; gUiPresentY = y; gUiPresentW = w; gUiPresentH = h;
-                }
-                glViewport(x, sh - y - h, w, h);
+            extern int Port_PageAspectMilli(void); /* plat_stub.c: 4:3 while the menus run, if asked for */
+            float want = (float)Port_PageAspectMilli() / 1000.0f;
+            int w = sw, h = sh, dx, dy;
+            if ((float)sw > (float)sh * want) { w = (int)((float)sh * want + 0.5f); } else { h = (int)((float)sw / want + 0.5f); }
+            dx = (sw - w) / 2;
+            dy = (sh - h) / 2;
+            if (getenv("BT3_GS_VERBOSE") != NULL) {
+                int ww, wh;
+                SDL_GetWindowSize(sWindow, &ww, &wh);
+                fprintf(stderr, "gl: present window %dx%d pixels %dx%d aspect %d -> picture %dx%d at (%d,%d)\n", ww, wh, sw, sh, Port_AspectMilli(), w, h, dx, dy);
             }
+            {   /* where the picture is in the window, for the overlay's stage and song names (ui.cpp), counted from
+                   the top as the overlay does */
+                extern volatile int gUiPresentX, gUiPresentY, gUiPresentW, gUiPresentH;
+                gUiPresentX = dx;
+                gUiPresentY = sh - dy - h;
+                gUiPresentW = w;
+                gUiPresentH = h;
+            }
+            glViewport(dx, dy, w, h);
             glDisable(GL_SCISSOR_TEST);
             glDisable(GL_DEPTH_TEST);
             glDisable(GL_BLEND);

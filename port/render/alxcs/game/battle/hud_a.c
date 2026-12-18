@@ -198,8 +198,6 @@ void HudNode_Update(HudNode *node) {
 #define PORT_HUD_NOTICE_END 0x7D
 #define PORT_HUD_CAPTION_BEGIN 0x7E
 #define PORT_HUD_CAPTION_END 0x7F
-#define PORT_HUD_SKILL_BEGIN 0x82
-#define PORT_HUD_SKILL_END 0x83
 extern void Port_GsMarker(s32 effect);
 #endif
 
@@ -835,12 +833,6 @@ void Hud_Draw(void) {
         PortTbo_SparSign();
     }
 #endif
-#ifdef PORT
-    Port_GsMarker(PORT_HUD_SKILL_BEGIN);
-#endif
     HudSkillPanel_Draw();
-#ifdef PORT
-    Port_GsMarker(PORT_HUD_SKILL_END);
-#endif
     Hud_ClearTexMarks();
 }

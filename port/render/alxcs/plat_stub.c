@@ -5,7 +5,6 @@
  */
 #include <stdint.h>
 #include "port_host.h"
-#include <SDL3/SDL.h>
 #include <stdio.h>
 #include <string.h>
 #ifdef _WIN32
@@ -579,19 +578,13 @@ int sceVibSetActParam(int socket, int profileSize, unsigned char *profile, int d
    settings window during the run went back to what it was at start, 4:3 on a first run. Reported as "joining a
    match resets the screen to 4:3".) */
 PORT_HOST static int sAspectMilli = -1;
-static SDL_SpinLock sAspectLock;
 extern int Port_Setting(const char *name, int def); /* plat_settings.c */
-extern void Port_SettingSave(const char *name, int value);
-
-/* Called only with sAspectLock held. Aspect ratio is an explicit user choice;
-   display-size changes must never override it. */
-static int aspect_milli_locked(void) {
+int Port_AspectMilli(void) {
     if (sAspectMilli < 0) {
         int a = 0, b = 0, w = 0, h = 0;
-        int saved = Port_Setting("aspect_milli", 0);
-        sAspectMilli = saved > 0 ? saved : 1333;
+        sAspectMilli = Port_Setting("aspect_milli", 1333); /* the saved choice; the variables below win */
         if (getenv("BT3_WIDE") != NULL && atoi(getenv("BT3_WIDE")) == 0) {
-            sAspectMilli = 1333;
+            sAspectMilli = 1333; /* 4:3 */
         } else if (getenv("BT3_ASPECT") != NULL && sscanf(getenv("BT3_ASPECT"), "%d:%d", &a, &b) == 2 && a > 0 && b > 0) {
             sAspectMilli = a * 1000 / b;
         } else if (getenv("BT3_WIDE") != NULL) {
@@ -599,13 +592,14 @@ static int aspect_milli_locked(void) {
         } else if (getenv("BT3_WINDOW") != NULL && sscanf(getenv("BT3_WINDOW"), "%dx%d", &w, &h) == 2 && h > 0 && w * 2 > h * 3) {
             sAspectMilli = w * 1000 / h;
         }
-        if (sAspectMilli < 400) sAspectMilli = 400;
-        if (sAspectMilli > 4000) sAspectMilli = 4000;
+        if (sAspectMilli < 400) { sAspectMilli = 400; }
+        if (sAspectMilli > 4000) { sAspectMilli = 4000; }
     }
     {
-        /* BT3_ASPECT_AT=<frame>:<w>:<h> (testing): from that frame on the shape is w:h. */
+        /* BT3_ASPECT_AT=<frame>:<w>:<h> (testing): from that frame on the shape is w:h, as if it had been changed in
+           the settings window at that moment (a run without a window can then show a change made during a fight). */
         static int at = -2, to;
-        extern unsigned gGsFrame;
+        extern unsigned gGsFrame; /* gs_core.c */
         if (at == -2) {
             int f = 0, w = 0, h = 0;
             const char *e = getenv("BT3_ASPECT_AT");
@@ -616,28 +610,14 @@ static int aspect_milli_locked(void) {
             }
         }
         if (at >= 0 && (int)gGsFrame >= at) {
-            static int logged = 0;
-            if (!logged) {
-                fprintf(stderr, "bt3: BT3_ASPECT_AT override active frame=%u forced=%d\\n", gGsFrame, to);
-                logged = 1;
-            }
             return to < 400 ? 400 : to > 4000 ? 4000 : to;
         }
     }
     return sAspectMilli;
 }
-int Port_AspectMilli(void) {
-    int value;
-    SDL_LockSpinlock(&sAspectLock);
-    value = aspect_milli_locked();
-    SDL_UnlockSpinlock(&sAspectLock);
-    return value;
-}
+/* The settings overlay changes the shape while the game runs: the game asks every frame. */
 void Port_SetAspectMilli(int milli) {
-    SDL_LockSpinlock(&sAspectLock);
-    (void)aspect_milli_locked();
     sAspectMilli = milli < 400 ? 400 : milli > 4000 ? 4000 : milli;
-    SDL_UnlockSpinlock(&sAspectLock);
 }
 int Port_IsWide(void) {
     return Port_AspectMilli() > 1340;
@@ -648,21 +628,9 @@ int Port_IsWide(void) {
 extern int gPortMenuMode; /* headless.c */
 float Port_WideFactor(void) {
     int aspect = Port_AspectMilli();
-    float factor = !gPortMenuMode && (aspect < 1320 || aspect > 1340) ?
-                   (float)aspect * 3.0f / 4000.0f : 1.0f;
-    /* Report projection input only when it changes; the renderer reports its own
-       destination rectangle so both sides can be compared from one Android log. */
-    {
-        static int lastAspect = -1, lastMenu = -1;
-        static float lastFactor = -1.0f;
-        if (lastAspect != aspect || lastMenu != gPortMenuMode || lastFactor != factor) {
-            fprintf(stderr, "bt3: camera aspect=%d menu=%d wide_factor=%.6f\\n", aspect, gPortMenuMode, factor);
-            lastAspect = aspect;
-            lastMenu = gPortMenuMode;
-            lastFactor = factor;
-        }
-    }
-    return factor;
+    /* The same projection factor supports landscape expansion and portrait narrowing. */
+    return !gPortMenuMode && (aspect < 1320 || aspect > 1340) ?
+           (float)aspect * 3.0f / 4000.0f : 1.0f;
 }
 /* "Menus in 4:3" (F1, UI; setting menus_43): the menus' pages are shown at the shape they were composed for, in the
    middle with black at the sides, instead of stretched to the picture's width. A fight is not changed.
