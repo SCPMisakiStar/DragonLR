@@ -18,7 +18,7 @@ no files. A seam is listed only if a file implements or calls it now.
 ## Dependency check (grep, 2026-12-19)
 
 - JNI / `<jni.h>` / `android/` headers: none in `port/src` (only the loader, `port/android/`, uses them).
-- `SDL_GPU` / Vulkan names: only in `gs_gpu.c` and `plat_mem.c` (a memory-range comment/probe); `gs_draw.c` mentions them in comments only.
+- `SDL_GPU` API calls: only in `gs_gpu.c`. `gs_draw.c` names Vulkan only in comments and diagnostics about the backend's texture pool. `plat_mem.c` matched the `android/` pattern only in a stale comment about a macOS window (it points at `port/android/loader.c`, which is now `loader.cpp`); the comment needs rewriting.
 - Android-specific functions called from `gs_draw.c`: one, `Port_AndroidThermal` (it is defined there; the caller is the Java side through the loader). It is a capability input, so it is allowed by the rule "Platform services expose events, Core decides".
 
 ## Known gaps (not changed)
