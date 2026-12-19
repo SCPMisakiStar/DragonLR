@@ -33,7 +33,6 @@ static void hex_text(char b[19], unsigned long long v) {
     }
     b[18] = '\0';
 }
-#include <fcntl.h>
 #include <signal.h>
 #include <string.h>
 #include <unistd.h>
@@ -104,7 +103,7 @@ static void on_crash(int sig, siginfo_t *si, ucontext_t *u) {
     put(2, "\n");
     put_uint_field(2, "PID: ", (unsigned int)getpid());
     put_uint_field(2, "TID: ", tid);
-    if (si != NULL) put_uint_field(2, "si_code: ", (unsigned int)si->si_code);
+    if (si != NULL) put_hex_field(2, "si_code: ", (unsigned int)si->si_code);
     put_hex_field(2, "si_addr: ", (uintptr_t)sFault);
     put_hex_field(2, "PORT_WINDOW: ", PORT_WINDOW);
     put_hex_field(2, "PC: ", sPc);
