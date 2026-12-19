@@ -2,7 +2,7 @@
 
 > **2026-12-19 (Android-only branch):** the environment-variable overrides of user-facing settings were removed:
 > `BT3_LATE_INPUT`, `BT3_METER`, `BT3_CLASH_SQUARE(_X)`, `BT3_FX_OFF`, `BT3_GLOW`, `BT3_GLARE`, `BT3_SHARP_BLUR`,
-> `BT3_2D_SMOOTH`, `BT3_HUD`, `BT3_FRAME_SKIP`, `BT3_INTERP`, `BT3_DATE_SHARE`. They are settings, edited in the in-game
+> `BT3_2D_SMOOTH`, `BT3_HUD`, `BT3_FRAME_SKIP`, `BT3_INTERP`, `BT3_DATE_SHARE`, `BT3_GS_THREAD`, `BT3_MENU_WIDE`. They are settings, edited in the in-game
 > window (or `bt3_settings.txt`); older notes below that mention them describe the desktop port. Diagnostic and test hooks
 > (`BT3_SHOT`, `BT3_TRACE`, `BT3_HASH_AT`, `BT3_GS_*`, ...) are kept.
 

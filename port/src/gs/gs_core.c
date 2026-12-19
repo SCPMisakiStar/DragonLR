@@ -1659,8 +1659,7 @@ static const char *gs_mode(void) {
 static int render_thread_wanted(void) {
     extern int Port_Setting(const char *name, int def);
     extern int SDL_GetNumLogicalCPUCores(void);
-    const char *e = getenv("BT3_GS_THREAD");
-    int want = e != NULL ? atoi(e) != 0 : Port_Setting("render_thread", 1) != 0;
+    int want = Port_Setting("render_thread", 1) != 0;
     /* This renderer thread is intended for Vulkan on devices with spare CPU cores.
        OpenGL uses a thread-affine context, and small CPUs lose more to synchronization than they gain. */
     if (want && (Port_Setting("gpu_api", 2) == 1 || SDL_GetNumLogicalCPUCores() <= 2)) {
@@ -1683,7 +1682,7 @@ static int gs_on(void) {
             sscanf(getenv("BT3_GS_PROBE"), "%d,%d", &sProbeX, &sProbeY);
         }
         if (on && strcmp(gs_mode(), "gpu") == 0) {
-            /* The render thread (setting "render_thread", F1 > Video; BT3_GS_THREAD=0/1 over it): the back end, the
+            /* The render thread (setting "render_thread", F1 > Video): the back end, the
                window and the list run on a thread of their own while the game computes the next tick. Not with
                OpenGL (its context is one thread's, and the game's thread asks the back end for a few things), not
                on macOS (a window there is the main thread's), not with two logical processors or fewer. */
