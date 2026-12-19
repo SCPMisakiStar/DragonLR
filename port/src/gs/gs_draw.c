@@ -3104,7 +3104,13 @@ void GsGpu_Draw(int type, int ctx, const GsVertex *v) {
             d.scissor[0] = left;
             d.scissor[2] = right - left;
         }
-        if (d.tex_is_target && portrait_glow_page(srcFbp)) {
+        /* A GS work page may be exposed by draw_state as a decoded/copy texture
+           rather than a direct render-target binding (d.tex_is_target == 0).
+           The TEX0 TBP0 still identifies the same Glow page, and its active
+           portrait content occupies only gx of the texture width. Remap its
+           coordinates in both paths; otherwise each later blur/upsample pass
+           samples the unused horizontal remainder and squeezes the effect. */
+        if (portrait_glow_page(srcFbp)) {
             uint32_t k;
             for (k = d.first; k < gsVertCount; k++) {
                 gsVerts[k].s *= gx;
