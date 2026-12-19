@@ -1361,7 +1361,7 @@ static const struct { int count; const char *names[5]; } kSetPages[11] = {
     {2, {"PARTIDA ONLINE", "DRAGON NET"}},
     {1, {"MODS INSTALADOS"}},
     {1, {"CORRECCIONES"}},
-    {1, {"CÁMARA"}},
+    {2, {"CÁMARA", "HUD MODERNO"}},
 };
 
 // A heading inside a section: a green wedge and the title, with a line under it, then the controls it names.
@@ -2705,7 +2705,7 @@ static void menu_page(int tab, int page, PortVideo &v) {
     case 7: online_tab(); break;
     case 8: ModsUi_Tab(); break;
     case 9: tech_tab(); break;
-    case 10: if (page == 0) camera_tab(); break;
+    case 10: if (page == 0) camera_tab(); else if (page == 1) ModernHud_Settings(); break;
     }
 }
 
