@@ -63,4 +63,7 @@ cp port/build/libbt3.so.mem "$APP/src/main/assets/bt3.mem"
 # The engine's TrueType fonts (menu_text.c reads fonts/ in the app folder: the loader copies these there at start)
 rm -rf "$APP/src/main/assets/engine_fonts"
 cp -r port/third_party/fonts "$APP/src/main/assets/engine_fonts"
+# Bundled menu-label and port text catalogs; the Android loader installs them only when absent.
+rm -rf "$APP/src/main/assets/engine_translations"
+cp -r port/translations "$APP/src/main/assets/engine_translations"
 ls -l "$LIBS" "$APP/src/main/assets"
