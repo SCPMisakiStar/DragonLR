@@ -135,6 +135,11 @@ struct TextOpts {
     TextOpts() : grad(false), bottom(0), outline(0), outlineSize(0), lean(0), baseline(false), follow(0), fit(0) {}
 };
 
+struct Offsets {
+    float portraitX, portraitY, stocksX, stocksY, healthX, healthY, kiX, kiY, statsX, statsY, comboX, comboY, timerX, timerY;
+    Offsets() : portraitX(0), portraitY(0), stocksX(0), stocksY(0), healthX(0), healthY(0), kiX(0), kiY(0), statsX(0), statsY(0), comboX(0), comboY(0), timerX(0), timerY(0) {}
+};
+
 template <class Sink>
 struct Painter {
     Sink &s;
@@ -335,12 +340,12 @@ struct Painter {
         A = keep;
     }
 
-    void draw_timer(const Timer &timer, float cxPx) {
+    void draw_timer(const Timer &timer, float cxPx, float dyPx) {
         if (!timer.set) {
             return;
         }
         /* (the Lua draws at hud.w / 2 and 6 / 62 units from the top: here pixels from the picture's centre line) */
-        const float cx = cxPx, w = 132 * u, h = 62 * u, sl = 14 * u, top = oy + 6 * u;
+        const float cx = cxPx, w = 132 * u, h = 62 * u, sl = 14 * u, top = oy + dyPx + 6 * u;
         const float a[2] = {cx - w / 2, top}, b[2] = {cx + w / 2, top}, c[2] = {cx + w / 2 - sl, top + h}, d[2] = {cx - w / 2 + sl, top + h};
         const float dn = 4 * u;
         const float sa[2] = {a[0], a[1] + dn}, sb[2] = {b[0], b[1] + dn}, sc2[2] = {c[0], c[1] + dn}, sd[2] = {d[0], d[1] + dn};
@@ -371,15 +376,16 @@ struct Painter {
         TextOpts o;
         o.grad = true; o.bottom = low ? rgba(255, 90, 60, pulse) : rgba(169, 226, 255, 1); o.outline = rgba(4, 10, 28, 0.95f);
         o.outlineSize = 52 * u * 0.08f; o.lean = 0.16f; o.baseline = true;
-        s.text(cx, oy + 56 * u, num, 52 * u, low ? rgba(255, 210, 200, pulse) : rgba(255, 255, 255, 1), 1, o);
+        s.text(cx, oy + dyPx + 56 * u, num, 52 * u, low ? rgba(255, 210, 200, pulse) : rgba(255, 255, 255, 1), 1, o);
     }
 
-    void draw_side(int side, bool right, const SideIn &f, Anim &an, bool portraits, bool gauges, bool health, bool kiGauge, bool stocks, bool stats, bool combo, const char *wordHits, const char *wordDamage,
+    void draw_side(int side, bool right, const SideIn &f, Anim &an, const Offsets &offsets, bool portraits, bool gauges, bool health, bool kiGauge, bool stocks, bool stats, bool combo, const char *wordHits, const char *wordDamage,
                    const char *const *msgs, bool dot) {
         (void)side;
         View v = view(right);
+        View comboV = view(right, offsets.comboX * u, offsets.comboY * u);
         if (!gauges) {
-            if (combo) { draw_combo(v, f, an, wordHits, wordDamage, msgs, dot); }
+            if (combo) { draw_combo(comboV, f, an, wordHits, wordDamage, msgs, dot); }
             return;
         }
         const float hpMax = f.hpMax > 0 ? (float)f.hpMax : 10000.0f;
@@ -424,28 +430,30 @@ struct Painter {
 
         /* the fighter */
         if (portraits) {
-            const float wx0 = v.X(0), wx1 = v.X(230);
-            const float win[4] = {fmin2(wx0, wx1), v.Y(0), fmax2(wx0, wx1), v.Y(210)};
-            const float fade[4] = {v.X(kFaceX + 8), v.Y(kFaceY - 10), 52 * u, 116 * u};
-            s.portrait(side, v.X(kFaceX), v.Y(kFaceY), kArtW * u, right, win, fade, rgba(255, 255, 255, 1));
+            View portraitV = view(right, offsets.portraitX * u, offsets.portraitY * u);
+            const float wx0 = portraitV.X(0), wx1 = portraitV.X(230);
+            const float win[4] = {fmin2(wx0, wx1), portraitV.Y(0), fmax2(wx0, wx1), portraitV.Y(210)};
+            const float fade[4] = {portraitV.X(kFaceX + 8), portraitV.Y(kFaceY - 10), 52 * u, 116 * u};
+            s.portrait(side, portraitV.X(kFaceX), portraitV.Y(kFaceY), kArtW * u, right, win, fade, rgba(255, 255, 255, 1));
         }
 
-        Strip st; /* shared scratch geometry for the independently drawn gauges */
+        Strip st;
+        View stockV = view(right, offsets.stocksX * u, offsets.stocksY * u); /* shared scratch geometry for the independently drawn gauges */
         if (stocks) {
         /* blast stock: the number under the fighter, the blade round it lit as the next stock fills */
         const float stock = an.blast / 100000.0f;
         const int count = (int)floorf(stock + 0.001f), most = f.blastMax / 100000;
         const float part = (count >= most && most > 0) ? 1.0f : stock - (float)count;
         const Rgba dark = rgba(6, 16, 40, 0.85f);
-        blade(st, v, 1.0f, [dark](float) { return dark; });
+        blade(st, stockV, 1.0f, [dark](float) { return dark; });
         outline(st, outlineC(), 1 * u);
         if (part > 0.01f) {
             const Rgba c0 = rgba(70, 170, 255, 1), c1 = rgba(215, 250, 255, 1);
-            blade(st, v, part, [c0, c1](float t) { return mix(c0, c1, t); });
+            blade(st, stockV, part, [c0, c1](float t) { return mix(c0, c1, t); });
         }
         char num[8];
         snprintf(num, sizeof(num), "%d", count < 0 ? 0 : count > 99 ? 99 : count);
-        number(v, num, 58, 258, 66);
+        number(stockV, num, 58, 258, 66);
 
         }
 
@@ -453,8 +461,8 @@ struct Painter {
         const float shake = (now - an.hitAt) < 0.25 ? (1.0f - (float)(now - an.hitAt) / 0.25f) * 3.0f : 0.0f;
         View w = v;
         if (shake > 0.0f) {
-            w = view(right, cosf((float)fmod(now, 6.2831853 / 70.0) * 70.0f) * shake * u * 0.4f * (right ? -1.0f : 1.0f),
-                     sinf((float)fmod(now, 6.2831853 / 90.0) * 90.0f) * shake * u * 0.6f);
+            w = view(right, cosf((float)fmod(now, 6.2831853 / 70.0) * 70.0f) * shake * u * 0.4f * (right ? -1.0f : 1.0f) + offsets.healthX * u,
+                     sinf((float)fmod(now, 6.2831853 / 90.0f) * 90.0f) * shake * u * 0.6f + offsets.healthY * u);
         }
 
         if (health) {
@@ -495,6 +503,7 @@ struct Painter {
         }
 
         if (kiGauge) {
+        View kiView = view(right, offsets.kiX * u, offsets.kiY * u);
         /* ki: one cell per bar, close together, along the same stroke. Then the max power gauge: charging on with full ki
            fills it, shown as blue spreading over the full cells; when it is full the powered-up mode begins and the same
            gauge is its time, running down in blue. */
@@ -512,23 +521,23 @@ struct Painter {
             const float fill = mp ? clamp01(mpCells - (float)i) : clamp01(ki - (float)i);
             const float g = mp ? 0.0f : clamp01(mpCells - (float)i); /* (the max power filling, over the ki) */
             const bool on = fill >= 0.999f;
-            strip(st, w, x, x + kKiW, 44, 12, 12, 6, 6, rgba(6, 14, 34, 0.85f), rgba(6, 14, 34, 0.85f));
+            strip(st, kiView, x, x + kKiW, 44, 12, 12, 6, 6, rgba(6, 14, 34, 0.85f), rgba(6, 14, 34, 0.85f));
             outline(st, outlineC(), ((on || g > 0.0f) ? 2.0f : 1.2f) * u);
             const float lost = mp ? 0.0f : clamp01(an.kiTrail / 20000.0f - (float)i); /* (the ki just spent, under what is left) */
             if (lost > fill + 0.01f) {
-                strip(st, w, x + 2.5f, x + 2.5f + (kKiW - 5) * lost, 46.5f, 7, 7, 5, 5, lostC(), lostC());
+                strip(st, kiView, x + 2.5f, x + 2.5f + (kKiW - 5) * lost, 46.5f, 7, 7, 5, 5, lostC(), lostC());
             }
             if (fill > 0.01f) {
-                strip(st, w, x + 2.5f, x + 2.5f + (kKiW - 5) * fill, 46.5f, 7, 7, 5, 5, col(k0, pulse, 1), col(k1, pulse, 1));
+                strip(st, kiView, x + 2.5f, x + 2.5f + (kKiW - 5) * fill, 46.5f, 7, 7, 5, 5, col(k0, pulse, 1), col(k1, pulse, 1));
             }
             if (g > 0.01f) {
-                strip(st, w, x + 2.5f, x + 2.5f + (kKiW - 5) * g, 46.5f, 7, 7, 5, 5, col(m0, charge, 1), col(m1, charge, 1));
+                strip(st, kiView, x + 2.5f, x + 2.5f + (kKiW - 5) * g, 46.5f, 7, 7, 5, 5, col(m0, charge, 1), col(m1, charge, 1));
             }
         }
 
         }
-        if (stats) { draw_stats(v, f, an, dt); }
-        if (combo) { draw_combo(v, f, an, wordHits, wordDamage, msgs, dot); }
+        if (stats) { draw_stats(view(right, offsets.statsX * u, offsets.statsY * u), f, an, dt); }
+        if (combo) { draw_combo(comboV, f, an, wordHits, wordDamage, msgs, dot); }
     }
 };
 
@@ -538,7 +547,7 @@ struct Labels {
     const char *msg[5];              /* the five event messages */
     bool dot;                        /* thousands with a dot (es, pt) */
 };
-struct Options { float opacity; bool gauges, timer, combo, portraits, health, ki, stocks, stats; };
+struct Options { float opacity; bool gauges, timer, combo, portraits, health, ki, stocks, stats; Offsets offsets; };
 
 struct Hud {
     Anim an[2];
@@ -589,13 +598,13 @@ bool draw_hud(Sink &s, Hud &h, const FpState &st, double now, float u, float ox,
             in.hudHits = 0; in.hudDamage = -1; in.hitSeq = h.an[side].hitSeq; in.msgSeq = h.an[side].msgSeq;
         }
         if (o.gauges || o.combo) {
-            p.draw_side(side, place == 1, in, h.an[side], o.portraits, o.gauges, o.health, o.ki, o.stocks, o.stats, o.combo, lb.hits, lb.damage, lb.msg, lb.dot);
+            p.draw_side(side, place == 1, in, h.an[side], o.offsets, o.portraits, o.gauges, o.health, o.ki, o.stocks, o.stats, o.combo, lb.hits, lb.damage, lb.msg, lb.dot);
         }
     }
     // In Gameplay modern, an unlimited fight has no timer indicator at all (not even its frame).
     if (o.timer && !(g->timerClock != 0 && g->timer < 0)) {
         Timer t; t.set = g->battle && g->timerSet; t.value = g->timer; t.clock = g->timerClock != 0;
-        p.draw_timer(t, ox + W * 0.5f);
+        p.draw_timer(t, ox + W * 0.5f + o.offsets.timerX * u, o.offsets.timerY * u);
     }
     return true;
 }
