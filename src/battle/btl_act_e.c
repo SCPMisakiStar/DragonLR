@@ -72,6 +72,7 @@ extern s32 BtlAct_GetRequested(BtlActEChr *chr);
 
 extern BtlActERoster *gBtlChars;
 extern s32 BtlOpp_GetClashCountB(BtlActEChr *chr);
+extern s32 BtlClash_IsIntro(void);
 extern void BtlChar_ClearFlagRange(BtlActEChr *chr, u32 a, u32 b);
 extern s32 BtlMember_HasAbility(BtlActEChr *chr, s32 n);
 extern s32 BtlMember_AddKi(BtlActEChr *chr, s32 amount);
@@ -1610,7 +1611,9 @@ s32 BtlAct_ClashExchangeHandler(BtlActEChr *chr, s32 phase) {
                     BtlAct_Request(chr, 0xD5);
                 }
                 if (BtlAnim_PassedRatio(chr, 0.5f)) {
-                    BtlMember_Damage(chr, BtlOpp_GetClashCountB(chr) * 600, 8);
+                    if (!BtlClash_IsIntro()) {
+                        BtlMember_Damage(chr, BtlOpp_GetClashCountB(chr) * 600, 8);
+                    }
                     BtlChar_PlayVoice(chr, 0x1A);
                 }
                 BtlChar_SetFlag(chr, 0x95);

@@ -5,6 +5,7 @@ extern void Port_TransformSelectorReset(void);
 #endif
 #include "battle/battle_setup.h"
 #include "battle/battle_work.h"
+#include "battle/btl_char_flag.h"
 #include "sys/heap.h"
 #include "sys/adx.h"
 
@@ -1415,20 +1416,34 @@ s32 BtlSeqReady_PreUpdate(BtlSeqWaitCtx *ctx) {
     return 2;
 }
 
-/* State 2 update: after 0.8 s shows announcement 0 and releases the fighters; 2 s later goes to state 3. */
+/* State 2 update: normal READY countdown, with an optional native Clash C presentation before FIGHT. */
 s32 BtlSeqReady_Update(BtlSeqWaitCtx *ctx) {
     switch (ctx->step) {
     case 0:
         if (Ramp_Step(&ctx->timer)) {
             HudNotice_Show(0);
-            Battle_GetWork()->flags &= ~BATTLE_FLAG_DEMO;
             Battle_GetWork()->flags |= BATTLE_FLAG_READY;
-            Ramp_Start(&ctx->timer, 2.0f, 0.0f, 1.0f);
-            ctx->step++;
+#ifdef PORT
+            if (Battle_GetMode() != 1 && Battle_GetMode() != 7 && !BattleReplay_IsActive() && !Port_NetActive()) {
+#else
+            if (Battle_GetMode() != 1 && Battle_GetMode() != 7 && !BattleReplay_IsActive()) {
+#endif
+                BtlClash_StartIntro();
+                ctx->step = 2;
+            } else {
+                Battle_GetWork()->flags &= ~BATTLE_FLAG_DEMO;
+                Ramp_Start(&ctx->timer, 2.0f, 0.0f, 1.0f);
+                ctx->step = 1;
+            }
         }
         break;
     case 1:
         if (Ramp_Step(&ctx->timer)) {
+            return 3;
+        }
+        break;
+    case 2:
+        if (BtlClash_IsIntroDone()) {
             return 3;
         }
         break;

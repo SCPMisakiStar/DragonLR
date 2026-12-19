@@ -1,5 +1,6 @@
 #include "common.h"
 #include "battle/btl_char_flag.h"
+#include "battle/btl_char_action.h"
 
 /*
  * Clash sequences between the two fighters: 0x1D8750..0x1D9A20.
@@ -26,6 +27,29 @@ extern s32 BtlChar_FrameMod(s32 n);
 extern u32 BtlChar_Rand(void);
 extern void BtlChar_PlayVoice(BtlFlagChr *chr, s32 kind);
 extern s32 Battle_GetMode(void);
+
+/* The intro is active only between READY and the end of both Clash C exit animations. */
+static s32 sIntroClashActive;
+static s32 sIntroClashDone;
+
+s32 BtlClash_IsIntro(void) {
+    return sIntroClashActive;
+}
+
+s32 BtlClash_IsIntroDone(void) {
+    return sIntroClashDone;
+}
+
+void BtlClash_StartIntro(void) {
+    BtlFlagChr *chr0 = BtlChar_Get(0);
+    BtlFlagChr *chr1 = BtlChar_Get(1);
+
+    sIntroClashActive = 1;
+    sIntroClashDone = 0;
+    gBtlChars->clashState = 0;
+    BtlAct_Request((BtlActChr *)chr0, 0xFB);
+    BtlAct_Request((BtlActChr *)chr1, 0xFB);
+}
 extern void ChrCam_SetCut(BtlFlagChr *chr, Vec4 *vecA, Vec4 *vecADelta, Vec4 *vecB, Vec4 *vecBDelta, Vec4 *vecC,
                           Vec4 *vecCDelta, s32 unk88, f32 valA, f32 valADelta, f32 valB, f32 valBDelta, f32 valC,
                           f32 valCDelta, s32 unk8C, s32 unk90, s32 unk94, s32 time, s32 flags);
@@ -486,7 +510,13 @@ s32 BtlClash_UpdateC(s32 state) {
                 BtlAct_CountAndMarkOpponent(chr1);
             }
             c->count++;
-            if (c->count >= 7 && chr0->clashCountB != chr1->clashCountB) {
+            if (sIntroClashActive) {
+                winner = (BtlChar_Rand() & 1) ? chr1 : chr0;
+                loser = winner == chr0 ? chr1 : chr0;
+                BtlChar_SetFlag(winner, 0xC7);
+                BtlChar_SetFlag(loser, 0xC8);
+                state++;
+            } else if (c->count >= 7 && chr0->clashCountB != chr1->clashCountB) {
                 if (chr1->clashCountB < chr0->clashCountB) {
                     winner = chr0;
                     loser = chr1;
@@ -537,8 +567,14 @@ s32 BtlClash_UpdateC(s32 state) {
         }
         break;
     case 11:
-        if (!BtlClash_BothInActionFC()) {
+        /* Wait for both victory/defeat animations to leave action 0xFC, not merely for the pair
+           to stop being in 0xFC together (one fighter can finish before the other). */
+        if (BtlAct_GetCurrent(chr0) != 0xFC && BtlAct_GetCurrent(chr1) != 0xFC) {
             state = 0;
+            if (sIntroClashActive) {
+                sIntroClashActive = 0;
+                sIntroClashDone = 1;
+            }
         }
         break;
     }
