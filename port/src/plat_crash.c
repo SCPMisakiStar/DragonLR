@@ -37,6 +37,7 @@ static void hex_text(char b[19], unsigned long long v) {
 #include <signal.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/syscall.h>
 
 extern const char *Port_DataSummary(void); /* plat_verify.c */
 
@@ -67,55 +68,81 @@ static void backtrace_symbols_fd(void *const *at, int n, int fd) {
 static void *sFault;
 static uintptr_t sPc, sLr;
 
-static void on_crash(int sig) {
+static void put_hex_field(int fd, const char *label, unsigned long long value) {
+    char b[19];
+    put(fd, label);
+    hex_text(b, value);
+    put(fd, b);
+    put(fd, "\n");
+}
+
+static void put_uint_field(int fd, const char *label, unsigned int value) {
+    char b[11];
+    int n = 0;
+    put(fd, label);
+    do {
+        b[n++] = (char)('0' + value % 10u);
+        value /= 10u;
+    } while (value != 0u && n < (int)sizeof(b));
+    while (n > 0) {
+        char c[2] = {b[--n], '\0'};
+        put(fd, c);
+    }
+    put(fd, "\n");
+}
+
+static void on_crash(int sig, siginfo_t *si, ucontext_t *u) {
     void *frames[48];
-    int n = backtrace(frames, 48), fd = open("bt3_crash.txt", O_WRONLY | O_CREAT | O_TRUNC, 0644), k;
+    int n = backtrace(frames, 48);
     const char *name = sig == SIGSEGV ? "SIGSEGV (bad memory access)" : sig == SIGFPE ? "SIGFPE (arithmetic)" :
                        sig == SIGILL ? "SIGILL (bad instruction)" : sig == SIGBUS ? "SIGBUS" : "SIGABRT";
+    unsigned int tid = (unsigned int)syscall(__NR_gettid);
 
-    for (k = 0; k < 2; k++) {
-        int out = k == 0 ? 2 : fd;
-        if (out < 0) {
-            continue;
+    /* stderr is redirected by the Android launcher to the active session log. */
+    put(2, "\n=== NATIVE CRASH ===\nSignal: ");
+    put(2, name);
+    put(2, "\n");
+    put_uint_field(2, "PID: ", (unsigned int)getpid());
+    put_uint_field(2, "TID: ", tid);
+    if (si != NULL) put_uint_field(2, "si_code: ", (unsigned int)si->si_code);
+    put_hex_field(2, "si_addr: ", (uintptr_t)sFault);
+    put_hex_field(2, "PORT_WINDOW: ", PORT_WINDOW);
+    put_hex_field(2, "PC: ", sPc);
+    put_hex_field(2, "LR: ", sLr);
+#if defined(__aarch64__)
+    if (u != NULL) {
+        int i;
+        for (i = 0; i < 8; ++i) {
+            char label[5] = {'x', (char)('0' + i), ':', ' ', '\0'};
+            put_hex_field(2, label, u->uc_mcontext.regs[i]);
         }
-        put(out, "bt3: crashed: ");
-        put(out, name);
-        if (Port_DataSummary()[0] != '\0') { /* (plat_verify.c: not the original disc's data) */
-            put(out, "\n");
-            put(out, Port_DataSummary());
-        }
-        {
-            char b[19];
-            put(out, "\naddress ");
-            hex_text(b, (uintptr_t)sFault);
-            put(out, b);
-            put(out, " window ");
-            hex_text(b, PORT_WINDOW);
-            put(out, b);
-            put(out, "\nat ");
-            {
-                void *where[2] = {(void *)sPc, (void *)sLr};
-                backtrace_symbols_fd(where, 2, out);
-            }
-        }
-        put(out, "\nbacktrace (innermost first):\n");
-        backtrace_symbols_fd(frames, n, out);
+        put_hex_field(2, "FP(x29): ", u->uc_mcontext.regs[29]);
+        put_hex_field(2, "SP: ", u->uc_mcontext.sp);
+        put_hex_field(2, "PSTATE: ", u->uc_mcontext.pstate);
     }
-    if (fd >= 0) {
-        close(fd);
-        put(2, "bt3: the same report is in bt3_crash.txt\n");
+#endif
+    if (Port_DataSummary()[0] != '\0') {
+        put(2, "\n=== DATA STATE ===\n");
+        put(2, Port_DataSummary());
     }
+    {
+        void *where[2] = {(void *)sPc, (void *)sLr};
+        put(2, "\n=== PC / LR ===\n");
+        backtrace_symbols_fd(where, 2, 2);
+    }
+    put(2, "\n=== BACKTRACE (innermost first) ===\n");
+    backtrace_symbols_fd(frames, n, 2);
+    put(2, "=== END NATIVE CRASH ===\n");
     signal(sig, SIG_DFL);
     raise(sig);
 }
 
-
 static void on_crash_info(int sig, siginfo_t *si, void *ctx) {
     ucontext_t *u = (ucontext_t *)ctx;
-    sFault = si->si_addr;
-    sPc = (uintptr_t)u->uc_mcontext.pc;
-    sLr = (uintptr_t)u->uc_mcontext.regs[30];
-    on_crash(sig);
+    sFault = si != NULL ? si->si_addr : NULL;
+    sPc = u != NULL ? (uintptr_t)u->uc_mcontext.pc : 0;
+    sLr = u != NULL ? (uintptr_t)u->uc_mcontext.regs[30] : 0;
+    on_crash(sig, si, u);
 }
 
 __attribute__((constructor)) static void crash_init(void) {
