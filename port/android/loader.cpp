@@ -300,7 +300,7 @@ void install_fonts(const std::string &root) {
 }
 
 // Install the bundled English catalogs into the shared app folder. Existing files are user data:
- // never replace a user's translated or edited catalog during an application update.
+// never replace a user's translated or edited catalog during an application update.
 void install_translations(const std::string &root) {
     static const char *const files[] = {
             "labels/en.json",
