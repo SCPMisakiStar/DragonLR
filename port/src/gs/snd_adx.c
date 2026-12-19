@@ -100,7 +100,7 @@ static int adx_blanks(const char *path) {
         return 0;
     }
     header = ((uint32_t)h[2] << 8 | h[3]) + 4;
-    if (header < 0x18 || header > got) {
+    if (header < 0x18) {
         return 0;
     }
     rate = (uint32_t)h[8] << 24 | (uint32_t)h[9] << 16 | (uint32_t)h[10] << 8 | h[11];
