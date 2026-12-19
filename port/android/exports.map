@@ -3,6 +3,7 @@
           Port_AndroidSetDeviceInfo;
           Port_AndroidUpdateAvailableMemory;
           Port_AndroidUiOpen;
+          Port_AndroidMenuTouch;
           Port_AndroidTrimCaches;
   local: *;
 };

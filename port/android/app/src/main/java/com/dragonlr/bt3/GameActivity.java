@@ -33,6 +33,7 @@ public class GameActivity extends SDLActivity {
 
     static native boolean nativeRunning();
     static native boolean nativeSettingsOpen();
+    static native boolean nativeMenuTouch();
     static native void nativeButton(int button, boolean down);
     static native void nativeAxis(int axis, int value);
     static native void nativeTrimCaches();

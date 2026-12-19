@@ -591,6 +591,13 @@ extern "C" int Port_AndroidUiOpen(void) {
     return gPortOverlayOpen != 0;
 }
 
+// Set by the game's own menus while they take touch gestures (swipe = move the cursor, tap = confirm); the overlay
+// reads it to turn finger drags that miss every button into those pad presses.
+extern "C" int gPortMenuTouch;
+extern "C" int Port_AndroidMenuTouch(void) {
+    return gPortMenuTouch != 0 && gPortOverlayOpen == 0;
+}
+
 
 static void capture(int kind, int player, int action) {
     sCapKind = kind; sCapPlayer = player; sCapAction = action; gPortInputCapture = 1;

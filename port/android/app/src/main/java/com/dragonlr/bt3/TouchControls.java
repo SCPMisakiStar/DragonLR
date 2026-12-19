@@ -956,6 +956,78 @@ final class TouchControls extends View {
         }
     }
 
+    // ---- Game menus by touch: a finger that starts off every button drives the menu (swipe = cursor, tap = confirm) ----
+    private int menuPointer = -1;
+    private float menuAnchorY, menuStartX, menuStartY;
+    private long menuStartMs;
+    private boolean menuDragged;
+
+    /** Presses a pad button for a moment (long enough for one game frame to see it, short enough not to repeat). */
+    private void pulse(final int button) {
+        GameActivity.nativeButton(button, true);
+        postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                GameActivity.nativeButton(button, false);
+            }
+        }, 70);
+    }
+
+    private boolean onAnyControl(float x, float y) {
+        for (Control c : controls) {
+            if (c.active && inside(c, x, y, 1.4f)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Returns true when the finger at pointer index belongs to the menu gesture (so no floating stick should take it). */
+    private boolean menuGesture(MotionEvent e) {
+        int action = e.getActionMasked(), index = e.getActionIndex();
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
+            if (menuPointer < 0 && GameActivity.nativeMenuTouch()
+                    && !onAnyControl(e.getX(index), e.getY(index))) {
+                menuPointer = e.getPointerId(index);
+                menuStartX = e.getX(index);
+                menuStartY = menuAnchorY = e.getY(index);
+                menuStartMs = SystemClock.uptimeMillis();
+                menuDragged = false;
+                return true;
+            }
+            return false;
+        }
+        if (menuPointer < 0) {
+            return false;
+        }
+        int at = e.findPointerIndex(menuPointer);
+        if (action == MotionEvent.ACTION_CANCEL || at < 0) {
+            menuPointer = -1;
+            return false;
+        }
+        if (action == MotionEvent.ACTION_MOVE) {
+            float step = Math.max(getHeight() * 0.085f, 40f);
+            float dy = e.getY(at) - menuAnchorY;
+            if (Math.abs(dy) >= step) {
+                menuDragged = true;
+                menuAnchorY += dy > 0 ? step : -step;
+                pulse(dy > 0 ? 11 : 12); // finger up -> list scrolls up -> next entry (down), like a phone list
+            }
+        } else if ((action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP)
+                && e.getPointerId(index) == menuPointer) {
+            float dx = e.getX(at) - menuStartX, dy = e.getY(at) - menuStartY;
+            long held = SystemClock.uptimeMillis() - menuStartMs;
+            float slop = Math.max(getHeight() * 0.03f, 18f);
+            if (!menuDragged && Math.abs(dx) < slop && Math.abs(dy) < slop && held < 450) {
+                pulse(0); // tap: confirm
+            } else if (!menuDragged && dx > getWidth() * 0.22f && Math.abs(dy) < getHeight() * 0.12f) {
+                pulse(1); // swipe right: back / cancel
+            }
+            menuPointer = -1;
+        }
+        return false;
+    }
+
     @Override
     public boolean onTouchEvent(MotionEvent e) {
         if (editorMode) {
@@ -1000,6 +1072,7 @@ final class TouchControls extends View {
         if (!running || (!controlsEnabled && style != STYLE_HYBRID) || GameActivity.nativeSettingsOpen()) {
             return false; // Settings owns the touch; let SDL/ImGui receive it.
         }
+        boolean menuFinger = menuGesture(e);
         int action = e.getActionMasked(), index = e.getActionIndex();
         boolean lifted = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP;
         boolean cancel = action == MotionEvent.ACTION_CANCEL;
@@ -1022,7 +1095,7 @@ final class TouchControls extends View {
                         break;
                     }
                 }
-                if (!taken && (style == STYLE_AURA || style == STYLE_GOLD
+                if (!taken && !menuFinger && (style == STYLE_AURA || style == STYLE_GOLD
                         || (style == STYLE_HYBRID && leftStick.active
                         && (leftStick.visualStyle == STYLE_AURA || leftStick.visualStyle == STYLE_GOLD)))) {
                     floatStick(e.getPointerId(index), x, y);
