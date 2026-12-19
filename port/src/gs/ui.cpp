@@ -2590,6 +2590,22 @@ static int menu_rows(MenuRow *rows) {
     return n;
 }
 
+void Ui_ModernHudToggle(void) { // L3: open the editor page, or close the menu if it is already open
+    if (!sReady || sQuit) return;
+    if (!sOpen) {
+        MenuRow rows[48];
+        const int count = menu_rows(rows);
+        sView = VIEW_PAGE;
+        for (int i = 0; i < count; i++) {
+            if (rows[i].tab == 10 && rows[i].page == 1) {
+                sItem = i;
+                break;
+            }
+        }
+    }
+    set_open(!sOpen);
+}
+
 
 static void menu_leave(void) { // SALIR: back to the launcher (on a computer: the exit question)
 #if defined(__ANDROID__)
