@@ -3932,61 +3932,32 @@ static void menu_labels_apply(void) {
 }
 
 /* ------------------------------------------------------------------------------------------- the one window */
-/* Created (with SDL's video subsystem) before the device / the GL context: everything the user can choose
-   about it (BT3_WINDOW, BT3_DISPLAY, BT3_FULLSCREEN, the saved settings, the aspect ratio) is decided here,
-   so both back ends show the same window. `opengl` requests a window a GL context can be made current on. */
+/* Created (with SDL's video subsystem) before the device / the GL context, so both back ends show the same window.
+   On Android the window is the whole display (GameActivity hides the system bars); what stays the user's choice
+   is the aspect ratio of the picture inside it. `opengl` requests a window a GL context can be made current on. */
 SDL_Window *GsDraw_WindowCreate(int opengl) {
     extern int Port_AspectMilli(void);
     float want = (float)Port_AspectMilli() / 1000.0f;
-    int h = 896, w = (int)((float)h * want + 0.5f), count = 0, pick = 0;
-    SDL_DisplayID *displays;
     SDL_PropertiesID props;
 
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         fprintf(stderr, "bt3: SDL_Init: %s\n", SDL_GetError());
         return NULL;
     }
-    displays = SDL_GetDisplays(&count);
     props = SDL_CreateProperties();
-    /* The window has the picture's shape: 896 lines high, 4:3 or 16:9 wide (1195 x 896 or 1593 x 896), and
-       keeps that shape when it is resized. BT3_WINDOW=WxH gives another start size. */
-    if (getenv("BT3_WINDOW") != NULL) {
-        sscanf(getenv("BT3_WINDOW"), "%dx%d", &w, &h);
-    }
-    /* BT3_DISPLAY=n: the n-th display (1 = first) for the window or the full screen; without it the desktop
-       places the window. Some desktops (Wayland) ignore a window's position but honour the display of a
-       full-screen window. BT3_FULLSCREEN=1 starts in borderless full screen; F11 switches. */
-    for (pick = 0; pick < count; pick++) {
-        SDL_Rect r;
-        SDL_GetDisplayBounds(displays[pick], &r);
-        fprintf(stderr, "bt3: display %d: %s, %d x %d\n", pick + 1, SDL_GetDisplayName(displays[pick]), r.w, r.h);
-    }
-    sDisplaySetting = Port_Setting("display", 0);
-    pick = getenv("BT3_DISPLAY") != NULL ? atoi(getenv("BT3_DISPLAY")) : sDisplaySetting;
-    sFullscreen = (getenv("BT3_FULLSCREEN") != NULL ? atoi(getenv("BT3_FULLSCREEN")) : Port_Setting("fullscreen", 0)) != 0;
-    /* Android's game surface must occupy the full display; system bars are hidden by GameActivity. */
+    sDisplaySetting = 0; /* one display: the phone's */
     sFullscreen = 1;
     sWantAspect = want;
     SDL_SetStringProperty(props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, "Tenkaichi3Decomp");
-    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, w);
-    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, h);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, 1280);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, 720); /* (ignored: fullscreen takes the display's size) */
     SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_RESIZABLE_BOOLEAN, true);
     if (opengl) {
         SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_OPENGL_BOOLEAN, true);
     }
-    if (pick >= 1 && pick <= count) {
-        SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_X_NUMBER, SDL_WINDOWPOS_CENTERED_DISPLAY(displays[pick - 1]));
-        SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_Y_NUMBER, SDL_WINDOWPOS_CENTERED_DISPLAY(displays[pick - 1]));
-    } else if (pick != 0) {
-        fprintf(stderr, "bt3: BT3_DISPLAY=%d: there are %d displays\n", pick, count);
-    }
-    SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_FULLSCREEN_BOOLEAN, sFullscreen);
+    SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_FULLSCREEN_BOOLEAN, true);
     sWindow = SDL_CreateWindowWithProperties(props);
     SDL_DestroyProperties(props);
-    SDL_free(displays);
-    if (sWindow != NULL && !sFullscreen) {
-        SDL_SetWindowSize(sWindow, (int)((float)h * want + 0.5f), h); /* (the height BT3_WINDOW asked for, at the picture's shape) */
-    }
     fprintf(stderr, "bt3: internal resolution %.2fx (%d x %d)\n", SCALE, (int)(512 * SCALE), (int)(448 * SCALE));
     return sWindow;
 }
