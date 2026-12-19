@@ -91,6 +91,10 @@ Each fighter:
 | `pos` (`x`, `y`, `z`), `yaw` | world position (+Y is down) and facing, in radians |
 | `status` | `attack`, `speed`, `defence`, `ki`: 1 raised, -1 lowered, 0 as it was (the game's status icons) |
 | `hud_hits`, `hud_damage` | what the game's combo counter shows (below 2 / negative: nothing shown) |
+| `action_id` | current native action id |
+| `technique_id`, `technique_slot`, `technique_seq` | active technique identifier, slot (2–4), and an event counter that advances when a technique begins |
+| `move_id`, `move_slot`, `move_kind`, `move_seq` | current or queued move identifier, slot, kind (0 skill, 1 special, 2 ultimate, 3 transformation), and event counter |
+| `form_name` | transformation name when available (otherwise an empty string) |
 | `charging`, `charge_held` | the fighter is charging ki; the charge button is held |
 | `cpu` | the side is played by the computer |
 | `moves[1..5]` | the fighter's moves: 1, 2 skills (Blast 1), 3, 4 specials (Blast 2), 5 the ultimate. Each: `name` (as the game shows it, `""` for none), `kind` (`"skill"`, `"special"`, `"ultimate"`), `button` (`"circle"`, `"triangle"`) and `direction` (`""`, `"up"`, `"down"`) with the charge button held, `cost` (skills: blast gauge, 100000 a stock; the others: ki, 20000 a bar), `usable` (it can be paid for now) |
