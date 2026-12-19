@@ -156,7 +156,7 @@ int Port_FilePath(int ptid, int flid, const char *fname, char *out, int size) {
     }
     if (fp == NULL) {
         if (fname != NULL) {
-            fprintf(stderr, "[media][file] loose resource missing name=%s relative=%s attempted=%s\n", fname, rel, out);
+            fprintf(stderr, "[media][file] loose resource missing relative=%s attempted=%s\n", rel, out);
         }
         return 0;
     }
