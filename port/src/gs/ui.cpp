@@ -2632,7 +2632,23 @@ static void clash_block(void) {
         Port_SettingSave("clash_c_intro", intro ? 1 : 0);
         Port_SettingsWrite();
     }
-    ImGui::SetItemTooltip("Muestra una secuencia Clash C con un ganador aleatorio antes de FIGHT. Desactivalo para empezar con READY y FIGHT normalmente.");
+    ImGui::SetItemTooltip("Muestra una secuencia Clash C antes de FIGHT. Desactivalo para empezar con READY y FIGHT normalmente.");
+
+    int introCount = Port_Setting("clash_c_intro_count", 1);
+    if (introCount < 1) introCount = 1;
+    if (introCount > 5) introCount = 5;
+    if (ImGui::SliderInt("Cantidad de Clashes", &introCount, 1, 5)) {
+        Port_SettingSave("clash_c_intro_count", introCount);
+        Port_SettingsWrite();
+    }
+    ImGui::SetItemTooltip("Cantidad de secuencias Clash C consecutivas antes de FIGHT (de 1 a 5).");
+
+    bool introRandom = Port_Setting("clash_c_intro_random", 0) != 0;
+    if (ImGui::Checkbox("Cantidad aleatoria", &introRandom)) {
+        Port_SettingSave("clash_c_intro_random", introRandom ? 1 : 0);
+        Port_SettingsWrite();
+    }
+    ImGui::SetItemTooltip("Elige al azar entre 1 y 5 secuencias en cada combate. Si esta activado, ignora la cantidad fija.");
 
     bool cs = Port_ClashSquare() != 0;
     if (ImGui::Checkbox("Clashes: Square counts as a direction", &cs)) Port_ClashSquareSet(cs);
