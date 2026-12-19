@@ -1,5 +1,11 @@
 # PC port: working notes
 
+> **2026-12-19 (Android-only branch):** the environment-variable overrides of user-facing settings were removed:
+> `BT3_LATE_INPUT`, `BT3_METER`, `BT3_CLASH_SQUARE(_X)`, `BT3_FX_OFF`, `BT3_GLOW`, `BT3_GLARE`, `BT3_SHARP_BLUR`,
+> `BT3_2D_SMOOTH`, `BT3_HUD`, `BT3_FRAME_SKIP`, `BT3_INTERP`, `BT3_DATE_SHARE`. They are settings, edited in the in-game
+> window (or `bt3_settings.txt`); older notes below that mention them describe the desktop port. Diagnostic and test hooks
+> (`BT3_SHOT`, `BT3_TRACE`, `BT3_HASH_AT`, `BT3_GS_*`, ...) are kept.
+
 ## Android mobile-engine proposal
 
 The proposed Android-specialized architecture, design constraints, migration phases and acceptance gates are documented in [android_mobile_engine_architecture.md](android_mobile_engine_architecture.md). The current-state findings and runtime characterization are in [android_mobile_engine_audit.md](android_mobile_engine_audit.md). The repeat-run, PSS and Perfetto capture procedure is in [android_mobile_engine_perfetto_guide.md](android_mobile_engine_perfetto_guide.md). The audit and capture guide are documentation; the new PSS line is low-frequency diagnostic instrumentation only.

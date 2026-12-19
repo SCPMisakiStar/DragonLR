@@ -2164,7 +2164,7 @@ static int opt_setting(const char *name, const char *env) {
 static int date_share_on(void) {
     static int on = -1;
     extern int Port_Setting(const char *name, int def);
-    if (on < 0) { on = (getenv("BT3_DATE_SHARE") != NULL ? atoi(getenv("BT3_DATE_SHARE")) : Port_Setting("gpu_date_share", 0)) != 0; }
+    if (on < 0) { on = (Port_Setting("gpu_date_share", 0)) != 0; }
     return on;
 }
 static int clear_area_on(void) {

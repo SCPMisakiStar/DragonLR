@@ -2110,7 +2110,7 @@ static void save_icon_draw(Uint64 now) {
 // The meter: frames shown and the game's speed, and in an online match the connection. A setting (Video tab).
 static bool meter_on(void) {
     if (sMeter < 0) {
-        sMeter = getenv("BT3_METER") != NULL ? atoi(getenv("BT3_METER")) != 0 : Port_Setting("meter", 0) != 0;
+        sMeter = Port_Setting("meter", 0) != 0;
     }
     return sMeter != 0;
 }

@@ -531,7 +531,7 @@ static int sClashSquare = -1;
 
 int Port_ClashSquare(void) {
     if (sClashSquare < 0) {
-        sClashSquare = getenv("BT3_CLASH_SQUARE") != NULL ? atoi(getenv("BT3_CLASH_SQUARE")) != 0 : Port_Setting("clash_square", 0) != 0;
+        sClashSquare = Port_Setting("clash_square", 0) != 0;
     }
     return sClashSquare;
 }
@@ -541,7 +541,7 @@ static int sClashSquareX = -1;
 
 int Port_ClashSquareX(void) {
     if (sClashSquareX < 0) {
-        int x = getenv("BT3_CLASH_SQUARE_X") != NULL ? atoi(getenv("BT3_CLASH_SQUARE_X")) : Port_Setting("clash_square_x", 9);
+        int x = Port_Setting("clash_square_x", 9);
         sClashSquareX = x == 4 || x == 6 || x == 7 || x == 8 || x == 9 ? x : 9;
     }
     return sClashSquareX;

@@ -265,7 +265,7 @@ PORT_HOST static int sLateOwed = 0, sLateOn = -1;
 
 int Port_LateInput(void) {
     if (sLateOn < 0) {
-        sLateOn = getenv("BT3_LATE_INPUT") != NULL ? atoi(getenv("BT3_LATE_INPUT")) != 0 : Port_Setting("late_input", 0) != 0;
+        sLateOn = Port_Setting("late_input", 0) != 0;
     }
     return sLateOn;
 }

@@ -4225,7 +4225,7 @@ int GsGpu_Init(void) {
             strcmp(sb->name, "opengl") == 0 ? "OpenGL" : strcmp(sb->name, "vulkan") == 0 ? "Vulkan" : sb->name,
             usedFallback ? "fallback after requested backend failed" : "requested/default backend");
     gsWhite = sb->whiteTex();
-    gsFxOff = (unsigned)(getenv("BT3_FX_OFF") != NULL ? atoi(getenv("BT3_FX_OFF")) : Port_Setting("fx_off", 0)) & 255;
+    gsFxOff = (unsigned)(Port_Setting("fx_off", 0)) & 255;
     /* Launcher reduction presets progressively disable optional renderer filter categories.
        This is not a global particle-emitter throttle. */
     if (getenv("BT3_FX_OFF") == NULL) {
@@ -4237,19 +4237,19 @@ int GsGpu_Init(void) {
         else if (reduction <= 50) gsFxOff |= 0x38;
         else if (reduction <= 75) gsFxOff |= 0x10;
     }
-    gsGlowPercent = getenv("BT3_GLOW") != NULL ? atoi(getenv("BT3_GLOW")) : Port_Setting("glow", GLOW_DEFAULT);
+    gsGlowPercent = Port_Setting("glow", GLOW_DEFAULT);
     /* (one strength for both until 2026-10-21: a saved "glow" is the glare's too until it has its own) */
-    gsGlarePercent = getenv("BT3_GLARE") != NULL ? atoi(getenv("BT3_GLARE")) : Port_Setting("glare", gsGlowPercent);
-    gsSharpBlur = (getenv("BT3_SHARP_BLUR") != NULL ? atoi(getenv("BT3_SHARP_BLUR")) : Port_Setting("sharp_blur", 1)) != 0;
+    gsGlarePercent = Port_Setting("glare", gsGlowPercent);
+    gsSharpBlur = (Port_Setting("sharp_blur", 1)) != 0;
     MenuText_SetFontId(Port_Setting("menu_font_id", 0));
     MenuText_SetBattleFontId(Port_Setting("battle_font_id", 0));
     MenuText_SetSharedFontId(Port_Setting("text_font_id", 0));
     sTexPackOn = Port_Setting("texture_pack", 1) != 0;
-    sSmooth2d = getenv("BT3_2D_SMOOTH") != NULL ? atoi(getenv("BT3_2D_SMOOTH")) != 0 : Port_Setting("smooth_2d", 1) != 0;
+    sSmooth2d = Port_Setting("smooth_2d", 1) != 0;
     gPortMusicPercent = Port_Setting("music", 100);
     gPortSePercent = Port_Setting("effects", 100);
 
-    sHudLayout = getenv("BT3_HUD") != NULL ? atoi(getenv("BT3_HUD")) : Port_Setting("hud_layout", 0);
+    sHudLayout = Port_Setting("hud_layout", 0);
     sHudLayout = sHudLayout < 0 || sHudLayout > 2 ? 0 : sHudLayout;
     gPortVoicePercent = Port_Setting("voices", gPortSePercent); /* (one slider before 0.1.30: what it was set to) */
     gPortStagePercent = Port_Setting("stage_sounds", gPortSePercent);
@@ -7195,7 +7195,7 @@ int GsDraw_FrameSkip(void) {
 #else
         const int defaultSkip = 1;
 #endif
-        sSkipOn = getenv("BT3_FRAME_SKIP") != NULL ? atoi(getenv("BT3_FRAME_SKIP")) != 0 : Port_Setting("frame_skip", defaultSkip) != 0;
+        sSkipOn = Port_Setting("frame_skip", defaultSkip) != 0;
     }
     return sSkipOn;
 }
@@ -7258,7 +7258,7 @@ void GsGpu_FrameEnd(void) {
             }
         }
         if (gsInterp < 0) {
-            gsInterp = getenv("BT3_INTERP") != NULL ? atoi(getenv("BT3_INTERP")) : Port_Setting("interp", 0);
+            gsInterp = Port_Setting("interp", 0);
             gsInterp = gsInterp < 0 ? 0 : gsInterp > 3 ? 3 : gsInterp;
         }
         /* Smooth-motion storage is optional and allocated on demand. This also
