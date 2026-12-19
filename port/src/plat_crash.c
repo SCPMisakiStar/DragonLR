@@ -1,7 +1,7 @@
 /*
  * Crash report for the PC build: on a fatal signal, writes the signal and a backtrace (function names; the build
- * is linked without PIE and with its symbols) to the terminal and to bt3_crash.txt in the current directory, then
- * lets the default action happen. So a crash someone else hits can be diagnosed from one file.
+ * is linked without PIE and with its symbols) to the active session log, then lets the default action happen.
+ * Android stderr is already redirected to the same unified log by the launcher.
  */
 /* Android: no execinfo before API 33. The unwinder lists the frames; each is printed as library + offset (the
    offsets can be looked up in the unstripped library of the same build). */
