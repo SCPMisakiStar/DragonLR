@@ -2283,6 +2283,14 @@ static GsTex texture_get(int ctx) {
     }
     gsTexCount++;
     {
+        static unsigned sMediaDecodedTextures;
+        unsigned n = ++sMediaDecodedTextures;
+        if (n <= 24 || (n % 120u) == 0) {
+            fprintf(stderr, "[media][texture] decoded count=%u frame=%u tex0=%016llx size=%ux%u bits=%u psm=%u replaced=%d menu_text=%d battle_text=%d\n",
+                    n, gGsFrame, (unsigned long long)t0, rw, rh, bits, psm, replaced, menuText, battleText);
+        }
+    }
+    {
         uint32_t h = tex_bucket(t0, texa, gen);
         while (sTexBucket[h] != 0) {
             h = (h + 1) & (TEX_BUCKETS - 1);
