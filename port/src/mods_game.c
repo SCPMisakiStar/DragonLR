@@ -107,7 +107,12 @@ int PortMods_Read(ModsGame *out) {
 
 int PortMods_CamGet(ModsCam *out) {
     memcpy(out, &sCam, sizeof(*out));
+    out->obstacle = sCam.side >= 0 && sCam.side < 2 ? sObstacle[sCam.side] : 0;
     return 1;
+}
+
+void Port_ModsCamObstacle(int side, int hit) {
+    if (side >= 0 && side < 2) sObstacle[side] = hit != 0;
 }
 
 void PortMods_CamSet(const ModsCam *cam) {
@@ -120,7 +125,7 @@ void PortMods_CamSet(const ModsCam *cam) {
    memory, just copied from the side's fighter camera. */
 /* What the scripts asked of this side's camera besides its pose, for src/battle/btl_cam.c: the zoom (thousandths,
    1000 the game's) and whether the pose is to be kept out of the stage. The game's values when no mod changed it. */
-static int sZoom[2] = {1000, 1000}, sCollide[2];
+static int sZoom[2] = {1000, 1000}, sCollide[2], sObstacle[2];
 int Port_ModsCamZoom(int side) {
     return side >= 0 && side < 2 ? sZoom[side] : 1000;
 }
