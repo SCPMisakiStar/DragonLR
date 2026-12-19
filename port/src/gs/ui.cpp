@@ -2788,10 +2788,10 @@ static void build(void) {
         ImDrawList *dl = ImGui::GetWindowDrawList();
         ImFont *font = ImGui::GetFont();
         // the picture stays visible under a green veil; the black line is the frame's limit
-        dl->AddRectFilled(ImVec2(0.0f, 0.0f), io.DisplaySize, IM_COL32(15, 92, 30, 72));
+        dl->AddRectFilled(ImVec2(0.0f, 0.0f), io.DisplaySize, IM_COL32(15, 92, 30, 22)); // keep the fight clearly visible while editing
         dl->AddRectFilled(ImVec2(0.0f, 0.0f), ImVec2(w * 0.083f, h), IM_COL32(14, 70, 24, 150));
         const ImVec2 frame[4] = {ImVec2(w * 0.085f, h * 0.145f), ImVec2(w * 0.985f, h * 0.145f), ImVec2(w * 0.955f, h * 0.965f), ImVec2(w * 0.085f, h * 0.965f)};
-        dl->AddConvexPolyFilled(frame, 4, IM_COL32(50, 132, 54, 128));
+        dl->AddConvexPolyFilled(frame, 4, IM_COL32(50, 132, 54, 62)); // translucent frame: the HUD remains readable underneath
         dl->AddPolyline(frame, 4, IM_COL32(0, 0, 0, 235), ImDrawFlags_Closed, size * 0.004f);
         dl->AddText(font, size * 0.043f, ImVec2(w * 0.105f, h * 0.035f), pale, "MENU");
 
