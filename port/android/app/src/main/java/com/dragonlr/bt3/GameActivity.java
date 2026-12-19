@@ -36,6 +36,8 @@ public class GameActivity extends SDLActivity {
     static native boolean nativeMenuTouch();
     /** The app left (true) or came back to (false) the screen: the game stops at its next vertical blank / goes on. */
     static native void nativeAppPause(boolean paused);
+    /** Android's thermal status (PowerManager.THERMAL_STATUS_*: 0 none .. 3 severe .. 6 shutdown). */
+    static native void nativeThermal(int status);
     /** 0: is the MISC button on screen? 1: the player tapped it (opens the short settings list). */
     static native boolean nativeMiscButton(int click);
     static native void nativeButton(int button, boolean down);
@@ -82,6 +84,7 @@ public class GameActivity extends SDLActivity {
         // Enforce landscape at runtime as well as in AndroidManifest.xml.
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
         applyImmersiveMode();
+        watchThermal();
         getWindow().getDecorView().setOnSystemUiVisibilityChangeListener(
                 visibility -> applyImmersiveMode());
         String diagnosticPath = getIntent() != null ? getIntent().getStringExtra("dragonlr.diagnostic.path") : null;
@@ -91,6 +94,29 @@ public class GameActivity extends SDLActivity {
             touchControls = new TouchControls(this);
             mLayout.addView(touchControls, new ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+    }
+
+    /** Tells the game how hot the phone is (API 29+), so it can spend less before Android throttles it. */
+    private void watchThermal() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return;
+        }
+        android.os.PowerManager power = (android.os.PowerManager) getSystemService(android.content.Context.POWER_SERVICE);
+        if (power == null) {
+            return;
+        }
+        try {
+            nativeThermal(power.getCurrentThermalStatus());
+            power.addThermalStatusListener(getMainExecutor(), status -> {
+                try {
+                    nativeThermal(status);
+                } catch (UnsatisfiedLinkError ignored) {
+                    // the game library is not loaded (yet)
+                }
+            });
+        } catch (RuntimeException | UnsatisfiedLinkError ignored) {
+            // a device without thermal reporting: the game just keeps its settings
         }
     }
 

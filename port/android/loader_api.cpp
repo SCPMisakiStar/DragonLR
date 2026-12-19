@@ -23,6 +23,7 @@ std::atomic<UiOpenFunction> sMenuTouch(nullptr);
 typedef int (*MiscFunction)(int);
 std::atomic<MiscFunction> sMisc(nullptr);
 std::atomic<MiscFunction> sAppPause(nullptr);
+std::atomic<MiscFunction> sThermal(nullptr);
 std::atomic<CacheTrimFunction> sCacheTrim(nullptr);
 
 // Keep borrowed library entry points alive until every call has returned.
@@ -126,6 +127,8 @@ bool Android_GameApiResolve(void *library) {
             dlsym(library, "Port_AndroidMiscButton"));
     MiscFunction appPause = reinterpret_cast<MiscFunction>(
             dlsym(library, "Port_AndroidAppPause"));
+    MiscFunction thermal = reinterpret_cast<MiscFunction>(
+            dlsym(library, "Port_AndroidThermal"));
     CacheTrimFunction cacheTrim = reinterpret_cast<CacheTrimFunction>(
             dlsym(library, "Port_AndroidTrimCaches"));
 
@@ -137,6 +140,7 @@ bool Android_GameApiResolve(void *library) {
         sMenuTouch.store(menuTouch, std::memory_order_release);
         sMisc.store(misc, std::memory_order_release);
         sAppPause.store(appPause, std::memory_order_release);
+        sThermal.store(thermal, std::memory_order_release);
         sCacheTrim.store(cacheTrim, std::memory_order_release);
         sGameMain.store(run, std::memory_order_release);
         sTrimPending = false;
@@ -197,6 +201,14 @@ void Android_GameApiAppPause(bool paused) {
 
     MiscFunction active = sAppPause.load(std::memory_order_acquire);
     if (active != nullptr) active(paused ? 1 : 0);
+}
+
+void Android_GameApiThermal(int status) {
+    ApiCallGuard call;
+    if (!call) return;
+
+    MiscFunction active = sThermal.load(std::memory_order_acquire);
+    if (active != nullptr) active(status);
 }
 
 void Android_GameApiTrimCaches(void) {
@@ -260,5 +272,6 @@ void Android_GameApiReset(void) {
     sMenuTouch.store(nullptr, std::memory_order_release);
     sMisc.store(nullptr, std::memory_order_release);
     sAppPause.store(nullptr, std::memory_order_release);
+    sThermal.store(nullptr, std::memory_order_release);
     sCacheTrim.store(nullptr, std::memory_order_release);
 }

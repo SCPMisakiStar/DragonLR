@@ -6823,6 +6823,25 @@ static void interp_counts_restore(void) {
    takes, smoothed; sInterpCap: the most pictures a 33 ms tick may have now (8, 4, 2 or 1). */
 static uint64_t sInterpCostNs;
 static int sInterpCap = 8;
+/* The phone's thermal state (Android's PowerManager: 0 none .. 3 severe .. 6 shutdown), told through
+   Port_AndroidThermal. With the setting thermal_guard (default on) "Smooth motion" gives way before the phone throttles
+   the whole game: at 2 (moderate) at most 2 in-between pictures a tick, from 3 (severe) none. The setting itself is not
+   changed, and the pictures come back as the phone cools. */
+static volatile int sThermalStatus;
+int Port_AndroidThermal(int status) {
+    if (status != sThermalStatus) {
+        fprintf(stderr, "bt3: thermal status %d -> %d\n", sThermalStatus, status);
+    }
+    sThermalStatus = status;
+    return 1;
+}
+static int thermal_cap(void) {
+    int s = sThermalStatus;
+    if (s <= 1 || Port_Setting("thermal_guard", 1) == 0) {
+        return 8;
+    }
+    return s == 2 ? 2 : 1;
+}
 
 static void interp_cost(uint64_t ns) {
     static int said;
@@ -7267,7 +7286,10 @@ void GsGpu_FrameEnd(void) {
             unsigned blanks = gPortVBlanks - sInterpLastBlank;
             sInterpLastBlank = gPortVBlanks;
             blanks = blanks < 1 ? 1 : blanks > 2 ? 2 : blanks;
-            sInterpSteps = (interp_steps() < sInterpCap ? interp_steps() : sInterpCap) * (int)blanks / 2;
+            {
+                int cap = sInterpCap < thermal_cap() ? sInterpCap : thermal_cap();
+                sInterpSteps = (interp_steps() < cap ? interp_steps() : cap) * (int)blanks / 2;
+            }
             sInterpTickNs = (uint64_t)blanks * Port_BlankNs();
         }
         if (gsInterp > 0) {

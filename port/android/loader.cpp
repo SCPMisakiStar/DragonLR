@@ -390,6 +390,10 @@ extern "C" JNIEXPORT void JNICALL Java_com_dragonlr_bt3_GameActivity_nativeAppPa
     Android_GameApiAppPause(paused == JNI_TRUE);
 }
 
+extern "C" JNIEXPORT void JNICALL Java_com_dragonlr_bt3_GameActivity_nativeThermal(JNIEnv *, jclass, jint status) {
+    Android_GameApiThermal((int)status);
+}
+
 extern "C" JNIEXPORT void JNICALL Java_com_dragonlr_bt3_GameActivity_nativeButton(JNIEnv *, jclass, jint button, jboolean down) {
     Android_InputButton(button, down);
 }

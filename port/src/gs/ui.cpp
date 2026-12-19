@@ -1070,6 +1070,16 @@ static void video_tab(PortVideo &v) {
                               "Choose what your screen can show. F9 switches it off and on.");
     }
     {
+        bool guard = Port_Setting("thermal_guard", 1) != 0;
+        if (ImGui::Checkbox("Reduce smooth motion when the phone gets hot", &guard)) {
+            Port_SettingSave("thermal_guard", guard);
+            Port_SettingsWrite();
+        }
+        ImGui::SetItemTooltip("When Android reports the phone as warm the in-between pictures are cut to two a tick, and when\n"
+                              "it reports it as hot they stop, so the game does not get throttled as a whole. Your choice\n"
+                              "above is not changed; the pictures come back as the phone cools. Applies at once.");
+    }
+    {
         // The size of these windows, the chat and the notices: larger with a taller picture by itself (sUiScale)
         static int steps = 20; // (in fives of a percent; while it is dragged)
         char shown[16];
