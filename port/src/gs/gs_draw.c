@@ -179,7 +179,7 @@ static int mobile_texture_create_budget(uint32_t w, uint32_t h, int format, int 
         deferred++;
 #if defined(__ANDROID__)
         if (deferred == 1 || (deferred & 15u) == 0) {
-            fprintf(stderr, "[media][texture-budget] defer frame=%u count=%u kind=%u size=%ux%u format=%d levels=%d made=%u/%u used=%llu request=%llu limit=%llu deferred=%u\\n",
+            fprintf(stderr, "[media][texture-budget] defer frame=%u count=%u kind=%u size=%ux%u format=%d levels=%d made=%u/%u used=%llu request=%llu limit=%llu deferred=%u\n",
                     gGsFrame, deferred, kind, w, h, format, levels, made, limitCount,
                     (unsigned long long)used, (unsigned long long)bytes,
                     (unsigned long long)((uint64_t)limitMB * 1024 * 1024), deferred);
@@ -217,7 +217,7 @@ static void texture_fallback_log(const char *reason, uint64_t tex0, uint32_t w, 
     static unsigned count;
     count++;
     if (count <= 64 || (count & 127u) == 0) {
-        fprintf(stderr, "[media][texture] fallback=white reason=%s frame=%u tex0=%016llX size=%ux%u bits=%u count=%u\\n",
+        fprintf(stderr, "[media][texture] fallback=white reason=%s frame=%u tex0=%016llX size=%ux%u bits=%u count=%u\n",
                 reason, gGsFrame, (unsigned long long)tex0, w, h, bits, count);
     }
 }
