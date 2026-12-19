@@ -1,4 +1,4 @@
-// The in-game settings menu: START + SELECT or L3 opens and closes it; F1 and the configured overlay binding remain legacy
+// START + SELECT opens the independent settings menu; L3 opens the Modern HUD editor directly. F1 and the configured overlay binding remain legacy
 // hotkeys. Controller handling is in gs_input.c (PortInput_Hotkey).
 // Everything it shows lives elsewhere (ui.h): the renderer's settings in gs_gpu.c, the bindings in gs_input.c.
 // It runs on the render thread, which owns the window and its events.
