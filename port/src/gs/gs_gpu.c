@@ -2552,6 +2552,11 @@ static void probe_ask(const char *where) {
     }
 }
 
+static void frame_discard(void) {
+    int i;
+    frame_discard();
+}
+
 static void vk_frame_end(void) {
     sVuUniformSlot = gGsFrame % 3; /* separate SSBO destinations for up to three frames in flight */
     probe_ask("at the next frame's start");
@@ -2801,9 +2806,18 @@ static void vk_frame_end(void) {
     uploadMark = upload_now(uploadTiming);
     cmd = SDL_AcquireGPUCommandBuffer(sDev);
     uploadDetail[0] = upload_now(uploadTiming) - uploadMark;
+    if (cmd == NULL) {
+        frame_discard();
+        return;
+    }
     uploadMark = upload_now(uploadTiming);
     /* uploads: this frame's vertices and the textures decoded for it */
     copy = SDL_BeginGPUCopyPass(cmd);
+    if (copy == NULL) {
+        SDL_SubmitGPUCommandBuffer(cmd);
+        frame_discard();
+        return;
+    }
     uploadDetail[1] = upload_now(uploadTiming) - uploadMark;
     uploadMark = upload_now(uploadTiming);
     if ((gsVertCount != 0 || gsVuVertCount != 0 || gsVuIdxCount != 0 || (sVuStorageOn && gsVuUniCount != 0)) &&
@@ -4168,6 +4182,9 @@ static void vk_target_copy(int src, int dst) {
     }
     present_flush();
     cmd = SDL_AcquireGPUCommandBuffer(sDev);
+    if (cmd == NULL) {
+        return;
+    }
     SDL_zero(bl);
     bl.source.texture = sTgCol[src];
     bl.source.w = GS_W * SCALE;
