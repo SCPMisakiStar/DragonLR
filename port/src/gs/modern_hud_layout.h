@@ -459,7 +459,7 @@ struct Painter {
 
         /* health shakes for a moment after a hit */
         const float shake = (now - an.hitAt) < 0.25 ? (1.0f - (float)(now - an.hitAt) / 0.25f) * 3.0f : 0.0f;
-        View w = v;
+        View w = view(right, offsets.healthX * u, offsets.healthY * u);
         if (shake > 0.0f) {
             w = view(right, cosf((float)fmod(now, 6.2831853 / 70.0) * 70.0f) * shake * u * 0.4f * (right ? -1.0f : 1.0f) + offsets.healthX * u,
                      sinf((float)fmod(now, 6.2831853 / 90.0f) * 90.0f) * shake * u * 0.6f + offsets.healthY * u);
