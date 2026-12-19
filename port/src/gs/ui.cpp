@@ -2627,7 +2627,7 @@ static void menu_drag_scroll(MenuDrag &d) {
 }
 
 static void clash_block(void) {
-    bool intro = Port_Setting("clash_c_intro", 1) != 0;
+    bool intro = Port_Setting("clash_c_intro", 0) != 0;
     if (ImGui::Checkbox("Clash C automatico antes de cada combate", &intro)) {
         Port_SettingSave("clash_c_intro", intro ? 1 : 0);
         Port_SettingsWrite();
