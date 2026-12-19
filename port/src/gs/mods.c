@@ -1152,6 +1152,7 @@ static void push_fighters(lua_State *L, const FpState *fp, const ModsGame *g) {
         }
         lua_setfield(L, -2, "status");
         set_vec(L, "pos", f->pos);
+        set_num(L, "height", f->height);
         set_num(L, "yaw", f->yaw);
         lua_createtable(L, s->count, 0);
         for (k = 0; k < s->count && k < FP_MEMBERS; k++) {
