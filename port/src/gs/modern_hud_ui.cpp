@@ -892,11 +892,22 @@ void ModernHud_Settings(void) {
     }
     if (ImGui::Button("Restaurar valores visuales")) {
         sHudScale = 100; sHudX = 0; sHudY = 0;
+        sPortraitX = sPortraitY = sStocksX = sStocksY = 0;
+        sHealthX = sHealthY = sKiX = sKiY = 0;
+        sStatsX = sStatsY = sComboX = sComboY = 0;
+        sTimerX = sTimerY = 0;
         sSelectorX = 146; sSelectorY = 420; sSelectorScale = 100; sSelectorVisible = 1;
         sEmblemX = 226; sEmblemY = 130; sEmblemScale = 100; sEmblemVisible = 1;
         Port_SettingSave("modern_hud_scale", sHudScale);
         Port_SettingSave("modern_hud_x", sHudX);
         Port_SettingSave("modern_hud_y", sHudY);
+        Port_SettingSave("modern_hud_portrait_x", 0); Port_SettingSave("modern_hud_portrait_y", 0);
+        Port_SettingSave("modern_hud_stocks_x", 0); Port_SettingSave("modern_hud_stocks_y", 0);
+        Port_SettingSave("modern_hud_health_x", 0); Port_SettingSave("modern_hud_health_y", 0);
+        Port_SettingSave("modern_hud_ki_x", 0); Port_SettingSave("modern_hud_ki_y", 0);
+        Port_SettingSave("modern_hud_stats_x", 0); Port_SettingSave("modern_hud_stats_y", 0);
+        Port_SettingSave("modern_hud_combo_x", 0); Port_SettingSave("modern_hud_combo_y", 0);
+        Port_SettingSave("modern_hud_timer_x", 0); Port_SettingSave("modern_hud_timer_y", 0);
         Port_SettingSave("modern_hud_selector_x", sSelectorX);
         Port_SettingSave("modern_hud_selector_y", sSelectorY);
         Port_SettingSave("modern_hud_selector_scale", sSelectorScale);
@@ -908,14 +919,20 @@ void ModernHud_Settings(void) {
         Port_SettingsWrite();
     }
     if (ImGui::Button("Copiar valores del HUD")) {
-        char values[512];
+        char values[1024];
         snprintf(values, sizeof(values),
                  "modern_hud_opacity=%d\nmodern_hud_timer=%d\nmodern_hud_combo=%d\nmodern_hud_portraits=%d\n"
                  "modern_hud_health=%d\nmodern_hud_ki=%d\nmodern_hud_stocks=%d\nmodern_hud_stats=%d\n"
                  "modern_hud_scale=%d\nmodern_hud_x=%d\nmodern_hud_y=%d\n"
+                 "modern_hud_portrait_x=%d\nmodern_hud_portrait_y=%d\nmodern_hud_health_x=%d\nmodern_hud_health_y=%d\n"
+                 "modern_hud_ki_x=%d\nmodern_hud_ki_y=%d\nmodern_hud_stocks_x=%d\nmodern_hud_stocks_y=%d\n"
+                 "modern_hud_stats_x=%d\nmodern_hud_stats_y=%d\nmodern_hud_combo_x=%d\nmodern_hud_combo_y=%d\n"
+                 "modern_hud_timer_x=%d\nmodern_hud_timer_y=%d\n"
                  "modern_hud_selector_visible=%d\nmodern_hud_selector_x=%d\nmodern_hud_selector_y=%d\nmodern_hud_selector_scale=%d\n"
                  "modern_hud_emblem_visible=%d\nmodern_hud_emblem_x=%d\nmodern_hud_emblem_y=%d\nmodern_hud_emblem_scale=%d",
                  sOpacity, sTimer, sCombo, sPortraits, sHealth, sKi, sStocks, sStats, sHudScale, sHudX, sHudY,
+                 sPortraitX, sPortraitY, sHealthX, sHealthY, sKiX, sKiY, sStocksX, sStocksY,
+                 sStatsX, sStatsY, sComboX, sComboY, sTimerX, sTimerY,
                  sSelectorVisible, sSelectorX, sSelectorY, sSelectorScale,
                  sEmblemVisible, sEmblemX, sEmblemY, sEmblemScale);
         SDL_SetClipboardText(values);
