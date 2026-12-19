@@ -2,6 +2,7 @@
 #include "battle/btl_seq.h"
 #ifdef PORT
 extern void Port_TransformSelectorReset(void);
+extern int Port_Setting(const char *name, int def);
 #endif
 #include "battle/battle_setup.h"
 #include "battle/battle_work.h"
@@ -1424,7 +1425,8 @@ s32 BtlSeqReady_Update(BtlSeqWaitCtx *ctx) {
             HudNotice_Show(0);
             Battle_GetWork()->flags |= BATTLE_FLAG_READY;
 #ifdef PORT
-            if (Battle_GetMode() != 1 && Battle_GetMode() != 7 && !BattleReplay_IsActive() && !Port_NetActive()) {
+            if (Battle_GetMode() != 1 && Battle_GetMode() != 7 && !BattleReplay_IsActive() && !Port_NetActive() &&
+                Port_Setting("clash_c_intro", 1)) {
 #else
             if (Battle_GetMode() != 1 && Battle_GetMode() != 7 && !BattleReplay_IsActive()) {
 #endif

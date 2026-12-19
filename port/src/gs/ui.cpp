@@ -2627,6 +2627,13 @@ static void menu_drag_scroll(MenuDrag &d) {
 }
 
 static void clash_block(void) {
+    bool intro = Port_Setting("clash_c_intro", 1) != 0;
+    if (ImGui::Checkbox("Clash C automatico antes de cada combate", &intro)) {
+        Port_SettingSave("clash_c_intro", intro ? 1 : 0);
+        Port_SettingsWrite();
+    }
+    ImGui::SetItemTooltip("Muestra una secuencia Clash C con un ganador aleatorio antes de FIGHT. Desactivalo para empezar con READY y FIGHT normalmente.");
+
     bool cs = Port_ClashSquare() != 0;
     if (ImGui::Checkbox("Clashes: Square counts as a direction", &cs)) Port_ClashSquareSet(cs);
     ImGui::SetItemTooltip("In a clash of two beams or two rushes the game counts newly pressed directions:\n"
