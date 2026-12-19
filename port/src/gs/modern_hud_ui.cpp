@@ -71,6 +71,9 @@ static int sHealth = 1, sKi = 1, sStocks = 1, sStats = 1;
 static int sHudScale = 100, sHudX = 0, sHudY = 0;
 static int sPortraitX, sPortraitY, sStocksX, sStocksY, sHealthX, sHealthY;
 static int sKiX, sKiY, sStatsX, sStatsY, sComboX, sComboY, sTimerX, sTimerY;
+static int sPortraitScale = 100, sStocksScale = 100, sHealthScale = 100, sKiScale = 100, sStatsScale = 100, sComboScale = 100, sTimerScale = 100;
+static int sPortraitAlpha = 100, sStocksAlpha = 100, sHealthAlpha = 100, sKiAlpha = 100, sStatsAlpha = 100, sComboAlpha = 100, sTimerAlpha = 100;
+static int hud_percent(const char *name, int fallback) { int v = Port_Setting(name, fallback); return v < 20 ? 20 : v > 150 ? 150 : v; }
 static int sSelectorX = 146, sSelectorY = 420, sSelectorScale = 100, sSelectorVisible = 1;
 static int sEmblemX = 226, sEmblemY = 130, sEmblemScale = 100, sEmblemVisible = 1;
 static int hud_offset(const char *name) {
@@ -100,6 +103,13 @@ static void load(void) {
         sStatsX = hud_offset("modern_hud_stats_x"); sStatsY = hud_offset("modern_hud_stats_y");
         sComboX = hud_offset("modern_hud_combo_x"); sComboY = hud_offset("modern_hud_combo_y");
         sTimerX = hud_offset("modern_hud_timer_x"); sTimerY = hud_offset("modern_hud_timer_y");
+        sPortraitScale = hud_percent("modern_hud_portrait_scale", 100); sPortraitAlpha = hud_percent("modern_hud_portrait_opacity", 100);
+        sStocksScale = hud_percent("modern_hud_stocks_scale", 100); sStocksAlpha = hud_percent("modern_hud_stocks_opacity", 100);
+        sHealthScale = hud_percent("modern_hud_health_scale", 100); sHealthAlpha = hud_percent("modern_hud_health_opacity", 100);
+        sKiScale = hud_percent("modern_hud_ki_scale", 100); sKiAlpha = hud_percent("modern_hud_ki_opacity", 100);
+        sStatsScale = hud_percent("modern_hud_stats_scale", 100); sStatsAlpha = hud_percent("modern_hud_stats_opacity", 100);
+        sComboScale = hud_percent("modern_hud_combo_scale", 100); sComboAlpha = hud_percent("modern_hud_combo_opacity", 100);
+        sTimerScale = hud_percent("modern_hud_timer_scale", 100); sTimerAlpha = hud_percent("modern_hud_timer_opacity", 100);
         sHudScale = sHudScale < 50 ? 50 : sHudScale > 150 ? 150 : sHudScale;
         sHudX = sHudX < -200 ? -200 : sHudX > 200 ? 200 : sHudX;
         sHudY = sHudY < -200 ? -200 : sHudY > 200 ? 200 : sHudY;
@@ -760,6 +770,13 @@ void ModernHud_Draw(void) {
     o.offsets.statsX = (float)sStatsX; o.offsets.statsY = (float)sStatsY;
     o.offsets.comboX = (float)sComboX; o.offsets.comboY = (float)sComboY;
     o.offsets.timerX = (float)sTimerX; o.offsets.timerY = (float)sTimerY;
+    o.offsets.portraitScale = (float)sPortraitScale / 100.0f; o.offsets.portraitAlpha = (float)sPortraitAlpha / 100.0f;
+    o.offsets.stocksScale = (float)sStocksScale / 100.0f; o.offsets.stocksAlpha = (float)sStocksAlpha / 100.0f;
+    o.offsets.healthScale = (float)sHealthScale / 100.0f; o.offsets.healthAlpha = (float)sHealthAlpha / 100.0f;
+    o.offsets.kiScale = (float)sKiScale / 100.0f; o.offsets.kiAlpha = (float)sKiAlpha / 100.0f;
+    o.offsets.statsScale = (float)sStatsScale / 100.0f; o.offsets.statsAlpha = (float)sStatsAlpha / 100.0f;
+    o.offsets.comboScale = (float)sComboScale / 100.0f; o.offsets.comboAlpha = (float)sComboAlpha / 100.0f;
+    o.offsets.timerScale = (float)sTimerScale / 100.0f; o.offsets.timerAlpha = (float)sTimerAlpha / 100.0f;
     Labels lb;
     labels(&lb);
     // pixels a design unit: the picture's height / 940, whatever its shape (the layout is in units of its height)
@@ -791,6 +808,14 @@ void ModernHud_Draw(void) {
         draw_transform_selector(s.dl, *drawState, hudX, hudY, (float)gUiPresentW, hudU, Port_HudSwap() != 0);
     }
     s.dl->PopClipRect();
+}
+
+static void hud_component_controls(const char *label, int *scale, int *alpha, const char *keyScale, const char *keyAlpha) {
+    if (ImGui::TreeNode(label)) {
+        if (ImGui::SliderInt("Escala", scale, 50, 150, "%d%%")) { Port_SettingSave(keyScale, *scale); Port_SettingsWrite(); }
+        if (ImGui::SliderInt("Opacidad", alpha, 20, 100, "%d%%")) { Port_SettingSave(keyAlpha, *alpha); Port_SettingsWrite(); }
+        ImGui::TreePop();
+    }
 }
 
 static void hud_offset_controls(const char *label, int *x, int *y, const char *keyX, const char *keyY) {
@@ -859,6 +884,15 @@ void ModernHud_Settings(void) {
     hud_offset_controls("Contador de golpes y mensajes", &sComboX, &sComboY, "modern_hud_combo_x", "modern_hud_combo_y");
     hud_offset_controls("Temporizador", &sTimerX, &sTimerY, "modern_hud_timer_x", "modern_hud_timer_y");
     ImGui::Separator();
+    ImGui::TextUnformatted("Escala y opacidad por componente");
+    hud_component_controls("Retratos", &sPortraitScale, &sPortraitAlpha, "modern_hud_portrait_scale", "modern_hud_portrait_opacity");
+    hud_component_controls("Vida", &sHealthScale, &sHealthAlpha, "modern_hud_health_scale", "modern_hud_health_opacity");
+    hud_component_controls("Ki y MAX / Sparking", &sKiScale, &sKiAlpha, "modern_hud_ki_scale", "modern_hud_ki_opacity");
+    hud_component_controls("Stocks", &sStocksScale, &sStocksAlpha, "modern_hud_stocks_scale", "modern_hud_stocks_opacity");
+    hud_component_controls("Estadisticas", &sStatsScale, &sStatsAlpha, "modern_hud_stats_scale", "modern_hud_stats_opacity");
+    hud_component_controls("Contador de golpes y mensajes", &sComboScale, &sComboAlpha, "modern_hud_combo_scale", "modern_hud_combo_opacity");
+    hud_component_controls("Temporizador", &sTimerScale, &sTimerAlpha, "modern_hud_timer_scale", "modern_hud_timer_opacity");
+    ImGui::Separator();
     ImGui::TextUnformatted("Selector de companeros y transformaciones");
     bool selectorVisible = sSelectorVisible != 0;
     if (ImGui::Checkbox("Mostrar selectores", &selectorVisible)) {
@@ -896,6 +930,8 @@ void ModernHud_Settings(void) {
         sHealthX = sHealthY = sKiX = sKiY = 0;
         sStatsX = sStatsY = sComboX = sComboY = 0;
         sTimerX = sTimerY = 0;
+        sPortraitScale = sStocksScale = sHealthScale = sKiScale = sStatsScale = sComboScale = sTimerScale = 100;
+        sPortraitAlpha = sStocksAlpha = sHealthAlpha = sKiAlpha = sStatsAlpha = sComboAlpha = sTimerAlpha = 100;
         sSelectorX = 146; sSelectorY = 420; sSelectorScale = 100; sSelectorVisible = 1;
         sEmblemX = 226; sEmblemY = 130; sEmblemScale = 100; sEmblemVisible = 1;
         Port_SettingSave("modern_hud_scale", sHudScale);
@@ -908,6 +944,13 @@ void ModernHud_Settings(void) {
         Port_SettingSave("modern_hud_stats_x", 0); Port_SettingSave("modern_hud_stats_y", 0);
         Port_SettingSave("modern_hud_combo_x", 0); Port_SettingSave("modern_hud_combo_y", 0);
         Port_SettingSave("modern_hud_timer_x", 0); Port_SettingSave("modern_hud_timer_y", 0);
+        Port_SettingSave("modern_hud_portrait_scale", 100); Port_SettingSave("modern_hud_portrait_opacity", 100);
+        Port_SettingSave("modern_hud_stocks_scale", 100); Port_SettingSave("modern_hud_stocks_opacity", 100);
+        Port_SettingSave("modern_hud_health_scale", 100); Port_SettingSave("modern_hud_health_opacity", 100);
+        Port_SettingSave("modern_hud_ki_scale", 100); Port_SettingSave("modern_hud_ki_opacity", 100);
+        Port_SettingSave("modern_hud_stats_scale", 100); Port_SettingSave("modern_hud_stats_opacity", 100);
+        Port_SettingSave("modern_hud_combo_scale", 100); Port_SettingSave("modern_hud_combo_opacity", 100);
+        Port_SettingSave("modern_hud_timer_scale", 100); Port_SettingSave("modern_hud_timer_opacity", 100);
         Port_SettingSave("modern_hud_selector_x", sSelectorX);
         Port_SettingSave("modern_hud_selector_y", sSelectorY);
         Port_SettingSave("modern_hud_selector_scale", sSelectorScale);
@@ -919,7 +962,7 @@ void ModernHud_Settings(void) {
         Port_SettingsWrite();
     }
     if (ImGui::Button("Copiar valores del HUD")) {
-        char values[1024];
+        char values[2048];
         snprintf(values, sizeof(values),
                  "modern_hud_opacity=%d\nmodern_hud_timer=%d\nmodern_hud_combo=%d\nmodern_hud_portraits=%d\n"
                  "modern_hud_health=%d\nmodern_hud_ki=%d\nmodern_hud_stocks=%d\nmodern_hud_stats=%d\n"
@@ -928,11 +971,17 @@ void ModernHud_Settings(void) {
                  "modern_hud_ki_x=%d\nmodern_hud_ki_y=%d\nmodern_hud_stocks_x=%d\nmodern_hud_stocks_y=%d\n"
                  "modern_hud_stats_x=%d\nmodern_hud_stats_y=%d\nmodern_hud_combo_x=%d\nmodern_hud_combo_y=%d\n"
                  "modern_hud_timer_x=%d\nmodern_hud_timer_y=%d\n"
+                 "modern_hud_portrait_scale=%d\nmodern_hud_portrait_opacity=%d\nmodern_hud_stocks_scale=%d\nmodern_hud_stocks_opacity=%d\n"
+                 "modern_hud_health_scale=%d\nmodern_hud_health_opacity=%d\nmodern_hud_ki_scale=%d\nmodern_hud_ki_opacity=%d\n"
+                 "modern_hud_stats_scale=%d\nmodern_hud_stats_opacity=%d\nmodern_hud_combo_scale=%d\nmodern_hud_combo_opacity=%d\n"
+                 "modern_hud_timer_scale=%d\nmodern_hud_timer_opacity=%d\n"
                  "modern_hud_selector_visible=%d\nmodern_hud_selector_x=%d\nmodern_hud_selector_y=%d\nmodern_hud_selector_scale=%d\n"
                  "modern_hud_emblem_visible=%d\nmodern_hud_emblem_x=%d\nmodern_hud_emblem_y=%d\nmodern_hud_emblem_scale=%d",
                  sOpacity, sTimer, sCombo, sPortraits, sHealth, sKi, sStocks, sStats, sHudScale, sHudX, sHudY,
                  sPortraitX, sPortraitY, sHealthX, sHealthY, sKiX, sKiY, sStocksX, sStocksY,
                  sStatsX, sStatsY, sComboX, sComboY, sTimerX, sTimerY,
+                 sPortraitScale, sPortraitAlpha, sStocksScale, sStocksAlpha, sHealthScale, sHealthAlpha, sKiScale, sKiAlpha,
+                 sStatsScale, sStatsAlpha, sComboScale, sComboAlpha, sTimerScale, sTimerAlpha,
                  sSelectorVisible, sSelectorX, sSelectorY, sSelectorScale,
                  sEmblemVisible, sEmblemX, sEmblemY, sEmblemScale);
         SDL_SetClipboardText(values);
