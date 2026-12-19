@@ -34,6 +34,8 @@ public class GameActivity extends SDLActivity {
     static native boolean nativeRunning();
     static native boolean nativeSettingsOpen();
     static native boolean nativeMenuTouch();
+    /** 0: is the MISC button on screen? 1: the player tapped it (opens the short settings list). */
+    static native boolean nativeMiscButton(int click);
     static native void nativeButton(int button, boolean down);
     static native void nativeAxis(int axis, int value);
     static native void nativeTrimCaches();

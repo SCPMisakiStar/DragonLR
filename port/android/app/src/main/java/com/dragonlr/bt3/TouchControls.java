@@ -117,6 +117,12 @@ final class TouchControls extends View {
     private void poll() {
         boolean now = GameActivity.nativeRunning();
         boolean menu = now && GameActivity.nativeSettingsOpen();
+        boolean misc = now && !menu && GameActivity.nativeMiscButton(0);
+        if (misc != miscVisible) {
+            miscVisible = misc;
+            miscPointer = -1;
+            invalidate();
+        }
         if (menu && !settingsOpen) {
             releaseControls();
         }
@@ -691,6 +697,9 @@ final class TouchControls extends View {
             return;
         }
         drawControls(canvas, false);
+        if (miscVisible) {
+            drawMisc(canvas);
+        }
     }
 
     private void drawControls(Canvas canvas, boolean editing) {
@@ -956,6 +965,66 @@ final class TouchControls extends View {
         }
     }
 
+    // ---- MISC: a button over the Options screen and the fight's pause menu; it opens the short list of the main settings ----
+    private boolean miscVisible;
+    private int miscPointer = -1;
+
+    private float miscLeft() { return getWidth() - miscWidth() - Math.min(getWidth(), getHeight()) * 0.03f; }
+    private float miscTop() { return Math.min(getWidth(), getHeight()) * 0.03f; }
+    private float miscWidth() { return Math.min(getWidth(), getHeight()) * 0.30f; }
+    private float miscHeight() { return Math.min(getWidth(), getHeight()) * 0.095f; }
+
+    private boolean inMisc(float x, float y) {
+        return miscVisible && x >= miscLeft() && x <= miscLeft() + miscWidth()
+                && y >= miscTop() && y <= miscTop() + miscHeight();
+    }
+
+    private void drawMisc(Canvas canvas) {
+        float l = miscLeft(), t = miscTop(), r = l + miscWidth(), b = t + miscHeight(), rad = miscHeight() * 0.3f;
+        boolean down = miscPointer >= 0;
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(down ? 0xE6AADA76 : 0xD0235F2C);
+        canvas.drawRoundRect(l, t, r, b, rad, rad, paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(Math.max(2f, miscHeight() * 0.045f));
+        paint.setColor(0xF0EEF8DC);
+        canvas.drawRoundRect(l, t, r, b, rad, rad, paint);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(down ? 0xFF123616 : 0xFFEEF8DC);
+        paint.setTextAlign(Paint.Align.CENTER);
+        paint.setTextSize(miscHeight() * 0.52f);
+        canvas.drawText("MISC", (l + r) / 2f, (t + b) / 2f - (paint.ascent() + paint.descent()) / 2f, paint);
+    }
+
+    /** A finger on the MISC button is not a menu gesture and not a stick; lifted on the button it opens the list. */
+    private boolean miscGesture(MotionEvent e) {
+        int action = e.getActionMasked(), index = e.getActionIndex();
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
+            if (miscPointer < 0 && inMisc(e.getX(index), e.getY(index))) {
+                miscPointer = e.getPointerId(index);
+                invalidate();
+                return true;
+            }
+            return false;
+        }
+        if (miscPointer < 0) {
+            return false;
+        }
+        if (action == MotionEvent.ACTION_CANCEL) {
+            miscPointer = -1;
+            invalidate();
+        } else if ((action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP)
+                && e.getPointerId(index) == miscPointer) {
+            boolean open = inMisc(e.getX(index), e.getY(index));
+            miscPointer = -1;
+            invalidate();
+            if (open) {
+                GameActivity.nativeMiscButton(1);
+            }
+        }
+        return false;
+    }
+
     // ---- Game menus by touch: a finger that starts off every button drives the 2D menus like a phone game ----
     // Drag along one axis (locked once it passes the slop): up/down or left/right moves the cursor one step per
     // 8.5% of the screen. Short tap: confirm. Long press, two-finger tap or a tap in the top-left corner: cancel.
@@ -992,7 +1061,7 @@ final class TouchControls extends View {
                 return true;
             }
         }
-        return false;
+        return inMisc(x, y);
     }
 
     private void menuEnd() {
@@ -1104,7 +1173,8 @@ final class TouchControls extends View {
         if (!running || (!controlsEnabled && style != STYLE_HYBRID) || GameActivity.nativeSettingsOpen()) {
             return false; // Settings owns the touch; let SDL/ImGui receive it.
         }
-        boolean menuFinger = menuGesture(e);
+        boolean miscFinger = miscGesture(e);
+        boolean menuFinger = menuGesture(e) || miscFinger;
         int action = e.getActionMasked(), index = e.getActionIndex();
         boolean lifted = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP;
         boolean cancel = action == MotionEvent.ACTION_CANCEL;

@@ -3,6 +3,7 @@
 // Everything it shows lives elsewhere (ui.h): the renderer's settings in gs_gpu.c, the bindings in gs_input.c.
 // It runs on the render thread, which owns the window and its events.
 #include <math.h>
+#include <atomic>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -68,6 +69,7 @@ void Port_SettingsWrite(void);
 int Port_NetSpectating(void);                                // this copy watches a match
 }
 static bool sReady, sOpen;
+static bool sMisc; // the short settings list (MISC) is what the window shows, not the whole menu
 static bool sContextReady, sPlatformReady, sRendererReady;
 static MenuTranslationOption sLanguages[256];
 static int sLanguageCount, sLanguageChoice;
@@ -577,6 +579,7 @@ static void input_owner(void) {
 
 static void set_open(bool open) {
     sOpen = open;
+    if (!open) { sMisc = false; }
     sCapKind = 0;
     gPortInputCapture = 0;
     input_owner();
@@ -590,6 +593,16 @@ extern "C" int Port_AndroidUiOpen(void) {
 // Set by the game's own menus while they take touch gestures (swipe = move the cursor, tap = confirm); the overlay
 // reads it to turn finger drags that miss every button into those pad presses.
 extern "C" int gPortMenuTouch;
+extern "C" int gPortMiscButton;
+static std::atomic<int> sMiscRequest(0); // the launcher's MISC button was tapped (set on its thread, taken by the draw)
+// click 0: is the MISC button wanted on screen (Options screen / the fight's pause menu); click 1: it was tapped.
+extern "C" int Port_AndroidMiscButton(int click) {
+    if (click != 0) {
+        sMiscRequest.store(1);
+        return 1;
+    }
+    return gPortMiscButton != 0 && gPortOverlayOpen == 0;
+}
 extern "C" int Port_AndroidMenuTouch(void) {
     return gPortMenuTouch != 0 && gPortOverlayOpen == 0 && Port_Setting("touch_menu", 1) != 0;
 }
@@ -691,7 +704,7 @@ static void build_quit(void) {
 
 void Ui_StartSelectToggle(void) { // SELECT + START: the menu opens, or closes
     if (!sReady || sQuit) return;
-    if (!sOpen) { sView = VIEW_PAGE; sItem = 2; }
+    if (!sOpen) { sView = VIEW_PAGE; sItem = 2; sMisc = false; }
     set_open(!sOpen);
 }
 
@@ -1732,8 +1745,24 @@ struct MenuRow { const char *label; int tab, page; };     // tab -1: a heading, 
 struct MenuDrag { bool press, drag; float vel; };
 static MenuDrag sDragL, sDragR;
 
+// MISC (the button over the Options screen and the pause menu): the pages most used, under a few headings.
+static int misc_rows(MenuRow *rows) {
+    static const struct { const char *head; int tab, page; } kMisc[] = {
+        {"VIDEO", 0, 0}, {NULL, 0, 1}, {"EFECTOS", 1, 0}, {"AUDIO", 2, 0}, {"CONTROLES", 4, 0},
+        {"ANDROID", 0, 2}, {"JUEGO", 3, 2}, {NULL, 6, 2}, {NULL, 3, 0},
+    };
+    int n = 0;
+    rows[n++] = {"VOLVER", -2, 0};
+    for (const auto &m : kMisc) {
+        if (m.head != NULL) { rows[n++] = {m.head, -1, 0}; }
+        rows[n++] = {kSetPages[m.tab].names[m.page], m.tab, m.page};
+    }
+    return n;
+}
+
 static int menu_rows(MenuRow *rows) {
     int n = 0;
+    if (sMisc) { return misc_rows(rows); }
     rows[n++] = {"REANUDAR", -2, 0};
     for (int s = 0; s < (int)(sizeof(kMenuTabs) / sizeof(kMenuTabs[0])); s++) {
         const int tab = kMenuTabs[s];
@@ -1833,6 +1862,7 @@ static void build(void) {
     }
     MenuRow rows[48];
     const int rowCount = menu_rows(rows);
+    if (sMisc && (sView != VIEW_PAGE || sItem < 2 || sItem >= rowCount)) { sView = VIEW_PAGE; sItem = 2; }
     if (sForceTab >= 0) { // BT3_UI_OPEN (testing): open on a section
         if (sForceTab == 4) { sView = VIEW_CONTROLS; }
         else if (sForceTab == 9) { sView = VIEW_DEBUG; }
@@ -1901,10 +1931,10 @@ static void build(void) {
         const ImVec2 frame[4] = {ImVec2(w * 0.085f, h * 0.145f), ImVec2(w * 0.985f, h * 0.145f), ImVec2(w * 0.955f, h * 0.965f), ImVec2(w * 0.085f, h * 0.965f)};
         dl->AddConvexPolyFilled(frame, 4, IM_COL32(50, 132, 54, 128));
         dl->AddPolyline(frame, 4, IM_COL32(0, 0, 0, 235), ImDrawFlags_Closed, size * 0.004f);
-        dl->AddText(font, size * 0.043f, ImVec2(w * 0.105f, h * 0.035f), pale, "MENU");
+        dl->AddText(font, size * 0.043f, ImVec2(w * 0.105f, h * 0.035f), pale, sMisc ? "MISC" : "MENU");
 
         // the three buttons at the top right
-        {
+        if (!sMisc) {
             static const char *const tools[3] = {"DEBUG", "CONTROLES", "SALIR"};
             static const float x0[3] = {0.50f, 0.66f, 0.84f}, x1[3] = {0.65f, 0.82f, 0.985f};
             for (int i = 0; i < 3; i++) {
@@ -2256,6 +2286,12 @@ static bool frame_build(void) {
     bool modernHud = sReady && ModernHud_Active();
     meter_count();
     sBuilt = false;
+    if (sMiscRequest.exchange(0) != 0 && sReady && !sOpen && !sQuit) { // the launcher's MISC button
+        sMisc = true;
+        sView = VIEW_PAGE;
+        sItem = 2;
+        set_open(true);
+    }
     UiA11y_Frame(sReady && sOpen && !sQuit, !sQuit); // (the screen reader in the windows: ui_a11y.cpp)
     if (!sReady || (!sOpen && !sQuit && !notice && !overlay && !meter && !bars && !banner && !saving && !mods && !skills && !modernHud)) {
         return false;

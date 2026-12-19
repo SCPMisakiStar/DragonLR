@@ -20,6 +20,8 @@ std::atomic<DeviceInfoSetFunction> sDeviceInfoSet(nullptr);
 std::atomic<DeviceMemoryUpdateFunction> sDeviceMemoryUpdate(nullptr);
 std::atomic<UiOpenFunction> sUiOpen(nullptr);
 std::atomic<UiOpenFunction> sMenuTouch(nullptr);
+typedef int (*MiscFunction)(int);
+std::atomic<MiscFunction> sMisc(nullptr);
 std::atomic<CacheTrimFunction> sCacheTrim(nullptr);
 
 // Keep borrowed library entry points alive until every call has returned.
@@ -119,6 +121,8 @@ bool Android_GameApiResolve(void *library) {
             dlsym(library, "Port_AndroidUiOpen"));
     UiOpenFunction menuTouch = reinterpret_cast<UiOpenFunction>(
             dlsym(library, "Port_AndroidMenuTouch"));
+    MiscFunction misc = reinterpret_cast<MiscFunction>(
+            dlsym(library, "Port_AndroidMiscButton"));
     CacheTrimFunction cacheTrim = reinterpret_cast<CacheTrimFunction>(
             dlsym(library, "Port_AndroidTrimCaches"));
 
@@ -128,6 +132,7 @@ bool Android_GameApiResolve(void *library) {
         sDeviceMemoryUpdate.store(deviceMemoryUpdate, std::memory_order_release);
         sUiOpen.store(uiOpen, std::memory_order_release);
         sMenuTouch.store(menuTouch, std::memory_order_release);
+        sMisc.store(misc, std::memory_order_release);
         sCacheTrim.store(cacheTrim, std::memory_order_release);
         sGameMain.store(run, std::memory_order_release);
         sTrimPending = false;
@@ -172,6 +177,14 @@ bool Android_GameApiMenuTouch(void) {
 
     UiOpenFunction active = sMenuTouch.load(std::memory_order_acquire);
     return active != nullptr && active() != 0;
+}
+
+bool Android_GameApiMiscButton(int click) {
+    ApiCallGuard call;
+    if (!call) return false;
+
+    MiscFunction active = sMisc.load(std::memory_order_acquire);
+    return active != nullptr && active(click) != 0;
 }
 
 void Android_GameApiTrimCaches(void) {
@@ -233,5 +246,6 @@ void Android_GameApiReset(void) {
     sDeviceMemoryUpdate.store(nullptr, std::memory_order_release);
     sUiOpen.store(nullptr, std::memory_order_release);
     sMenuTouch.store(nullptr, std::memory_order_release);
+    sMisc.store(nullptr, std::memory_order_release);
     sCacheTrim.store(nullptr, std::memory_order_release);
 }

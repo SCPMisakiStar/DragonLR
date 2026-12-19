@@ -25,6 +25,7 @@
 #include "gs_input_devices.h"
 
 int gPortOverlayOpen, gPortInputCapture, gPortChatTyping;
+int gPortMiscButton; /* 1 while the Options screen or the fight's pause menu is up: the launcher shows its MISC button */
 int gPortMenuTouch; /* 1 while a game menu is on screen that the touch overlay may drive by swipe/tap */
 extern int Port_Setting(const char *name, int def); /* plat_settings.c */
 extern void Port_SettingSave(const char *name, int value), Port_SettingsWrite(void);

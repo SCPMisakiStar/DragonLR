@@ -175,8 +175,15 @@ s32 Option_Init(s32 section) {
 }
 
 /* The screen's frame loop; input is skipped while a memory card flow runs. Returns 0. */
+#ifdef PORT
+extern int gPortMiscButton;
+#endif
+
 s32 Option_Run(s32 section) {
     Option_Init(section);
+#ifdef PORT
+    gPortMiscButton = 1; /* the launcher shows its MISC button over this screen */
+#endif
     ColorFade_StartIn(0, 0, 0, 20);
     while (gOption->mcBusy || Option_Input()) {
         Gfx_BeginFrame();
@@ -188,6 +195,9 @@ s32 Option_Run(s32 section) {
         Gfx_EndFrame(1);
         Dma_Flush();
     }
+#ifdef PORT
+    gPortMiscButton = 0;
+#endif
     Option_Term();
     Dma_ResetBuffers();
     return 0;
