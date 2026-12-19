@@ -130,7 +130,9 @@ int Port_ModsCamZoom(int side) {
     return side >= 0 && side < 2 ? sZoom[side] : 1000;
 }
 int Port_ModsCamCollide(int side) {
-    return side >= 0 && side < 2 ? sCollide[side] : 0;
+    if (side < 0 || side >= 2) return 0;
+    if (!sCollide[side]) sObstacle[side] = 0;
+    return sCollide[side];
 }
 
 
