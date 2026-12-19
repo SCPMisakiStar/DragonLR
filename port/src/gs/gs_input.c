@@ -146,11 +146,11 @@ int PortInput_Hotkey(const SDL_Event *ev) {
     if (ev->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
         SDL_Gamepad *g = SDL_GetGamepadFromID(ev->gbutton.which);
         int b = (int)ev->gbutton.button;
-        /* L3 opens the independent menu. Swallow all held pad buttons until released so the same
-           press cannot also reach the game as its B_L3 action. */
+        /* L3 opens the Modern HUD editor directly. Swallow all held pad buttons until released so
+           the same press cannot also reach the game as its B_L3 action. */
         if (g != NULL && b == SDL_GAMEPAD_BUTTON_LEFT_STICK) {
             sSwallow = 2;
-            return 2;
+            return 3;
         }
         if (sOverlayPad >= 0 && b == sOverlayPad) {
             sSwallow = 1;
