@@ -56,9 +56,9 @@ return {
           choices = { "Libre (se cruzan en pantalla)", "Jugador 1 a la izquierda", "Jugador 1 a la derecha" }, default = 1,
           tip = "Libre: cada luchador se queda en el lado donde está y cambian si se cruzan, como en un juego 2D. "
               .. "Las otras dos: lado fijo; si se cruzan la cámara da la vuelta." },
-        { id = "split_far", label = "Separar pantalla", type = "slider", min = 500, max = 10000, step = 100, default = 3000,
+        { id = "split_far", label = "Separar pantalla", type = "slider", min = 500, max = 10000, step = 100, default = 4100,
           tip = "La pantalla se divide cuando la distancia supera este porcentaje de la altura de un luchador." },
-        { id = "split_near", label = "Unir pantalla", type = "slider", min = 300, max = 9500, step = 100, default = 2000,
+        { id = "split_near", label = "Unir pantalla", type = "slider", min = 300, max = 9500, step = 100, default = 4000,
           tip = "La pantalla vuelve a ser compartida al acercarse por debajo de este porcentaje. Debe ser menor que Separar pantalla." },
         { id = "split_zoom", label = "Zoom de cámaras divididas", type = "slider", min = 25, max = 100, step = 5, default = 100,
           tip = "25: imagen mucho más alejada; 100: zoom normal. Solo afecta a las cámaras divididas." },
