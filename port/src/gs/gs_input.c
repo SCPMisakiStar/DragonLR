@@ -129,7 +129,7 @@ int *PortInput_Vibration(int player) { pthread_once(&sLoadOnce, load); return sV
 int *PortInput_OverlayKey(void) { pthread_once(&sLoadOnce, load); return &sOverlayKey; }
 int *PortInput_OverlayPad(void) { pthread_once(&sLoadOnce, load); return &sOverlayPad; }
 
-/* 1 = settings window; 2 = the independent menu (START + SELECT, or L3). */
+/* 1 = settings window; 2 = START + SELECT menu; 3 = L3, Modern HUD editor directly. */
 int PortInput_Hotkey(const SDL_Event *ev) {
     pthread_once(&sLoadOnce, load);
     if (ev->type == SDL_EVENT_GAMEPAD_BUTTON_UP &&
