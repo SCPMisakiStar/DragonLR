@@ -10,7 +10,7 @@ using namespace modernhud;
 struct Rec {
     struct Band { std::vector<float> top, bot; std::vector<Rgba> ct, cb; };
     struct Txt { float x, y, size; std::string s; Rgba c; int align; TextOpts o; };
-    struct Por { int side; float x, y, w; bool flip; float win[4], fade[4]; };
+    struct Por { int side; float x, y, w, heightScale; bool flip; float win[4], fade[4]; };
     std::vector<Band> bands; std::vector<Txt> texts; std::vector<Por> por;
     int paths = 0, polys = 0, glows = 0;
     void band(const float *t, const float *b, const Rgba *ct, const Rgba *cb, int n) {
@@ -19,8 +19,8 @@ struct Rec {
     void path(const float *, int, Rgba, float, bool) { paths++; }
     void poly(const float *, int, Rgba) { polys++; }
     void glow(float, float, float, Rgba, Rgba) { glows++; }
-    void portrait(int side, float x, float y, float w, bool flip, const float *win, const float *fade, Rgba) {
-        Por p; p.side = side; p.x = x; p.y = y; p.w = w; p.flip = flip; memcpy(p.win, win, 16); memcpy(p.fade, fade, 16); por.push_back(p);
+    void portrait(int side, float x, float y, float w, bool flip, const float *win, const float *fade, Rgba, float heightScale = 1.0f) {
+        Por p; p.side = side; p.x = x; p.y = y; p.w = w; p.heightScale = heightScale; p.flip = flip; memcpy(p.win, win, 16); memcpy(p.fade, fade, 16); por.push_back(p);
     }
     void text(float x, float y, const char *s, float size, Rgba c, int al, const TextOpts &o) { texts.push_back({x, y, size, s, c, al, o}); }
 };
