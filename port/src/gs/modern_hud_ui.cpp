@@ -67,6 +67,7 @@ static ImFont *sModernHudFont;
 // Gameplay modern owns the Modern HUD; the remaining settings only customize its appearance: opacity (30..100), timer (1),
 // modern_hud_combo (1), modern_hud_portraits (1).
 static int sLoaded, sOpacity = 100, sTimer = 1, sCombo = 1, sPortraits = 1;
+static int sHealth = 1, sKi = 1, sStocks = 1, sStats = 1;
 static int sSelectorX = 146, sSelectorY = 420, sSelectorScale = 100, sSelectorVisible = 1;
 static int sEmblemX = 226, sEmblemY = 130, sEmblemScale = 100, sEmblemVisible = 1;
 static void load(void) {
@@ -77,6 +78,10 @@ static void load(void) {
         sTimer = Port_Setting("modern_hud_timer", 1) != 0;
         sCombo = Port_Setting("modern_hud_combo", 1) != 0;
         sPortraits = Port_Setting("modern_hud_portraits", 1) != 0;
+        sHealth = Port_Setting("modern_hud_health", 1) != 0;
+        sKi = Port_Setting("modern_hud_ki", 1) != 0;
+        sStocks = Port_Setting("modern_hud_stocks", 1) != 0;
+        sStats = Port_Setting("modern_hud_stats", 1) != 0;
         sSelectorX = Port_Setting("modern_hud_selector_x", 146);
         sSelectorY = Port_Setting("modern_hud_selector_y", 420);
         sSelectorScale = Port_Setting("modern_hud_selector_scale", 100);
@@ -723,6 +728,10 @@ void ModernHud_Draw(void) {
     o.timer = sTimer != 0 && (hudVisibility & 2) != 0;
     o.combo = sCombo != 0 && (hudVisibility & 4) != 0;
     o.portraits = sPortraits != 0;
+    o.health = sHealth != 0;
+    o.ki = sKi != 0;
+    o.stocks = sStocks != 0;
+    o.stats = sStats != 0;
     Labels lb;
     labels(&lb);
     // pixels a design unit: the picture's height / 940, whatever its shape (the layout is in units of its height)
@@ -766,6 +775,7 @@ void ModernHud_Settings(void) {
         Port_SettingsWrite();
     }
     bool t = sTimer != 0, c = sCombo != 0, p = sPortraits != 0;
+    bool hp = sHealth != 0, ki = sKi != 0, stocks = sStocks != 0, stats = sStats != 0;
     if (ImGui::Checkbox("Draw the timer", &t)) {
         sTimer = t;
         Port_SettingSave("modern_hud_timer", sTimer);
@@ -781,6 +791,12 @@ void ModernHud_Settings(void) {
         Port_SettingSave("modern_hud_portraits", sPortraits);
         Port_SettingsWrite();
     }
+    ImGui::Separator();
+    ImGui::TextUnformatted("Componentes de combate");
+    if (ImGui::Checkbox("Barra de vida y reservas", &hp)) { sHealth = hp; Port_SettingSave("modern_hud_health", sHealth); Port_SettingsWrite(); }
+    if (ImGui::Checkbox("Barras de Ki y MAX / Sparking", &ki)) { sKi = ki; Port_SettingSave("modern_hud_ki", sKi); Port_SettingsWrite(); }
+    if (ImGui::Checkbox("Stocks / reservas", &stocks)) { sStocks = stocks; Port_SettingSave("modern_hud_stocks", sStocks); Port_SettingsWrite(); }
+    if (ImGui::Checkbox("Iconos de estadisticas", &stats)) { sStats = stats; Port_SettingSave("modern_hud_stats", sStats); Port_SettingsWrite(); }
     ImGui::Separator();
     ImGui::TextUnformatted("Selector de companeros y transformaciones");
     bool selectorVisible = sSelectorVisible != 0;
