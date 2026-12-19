@@ -1403,8 +1403,12 @@ s32 BtlSeqFight_Exit(BtlSeqWaitCtx *ctx) {
     return 1;
 }
 
+/* Number of additional Clash C intros still to play in the current pre-fight sequence. */
+static s32 sIntroClashRoundsRemaining;
+
 /* State 2 enter: holds the fighters, starts the 0.8 s wait and shows the HUD. */
 s32 BtlSeqReady_Enter(BtlSeqWaitCtx *ctx) {
+    sIntroClashRoundsRemaining = 0;
     Battle_GetWork()->flags |= BATTLE_FLAG_DEMO;
     ctx->step = 0;
     Ramp_Start(&ctx->timer, 0.8f, 0.0f, 1.0f);
@@ -1427,8 +1431,16 @@ s32 BtlSeqReady_Update(BtlSeqWaitCtx *ctx) {
 #ifdef PORT
             if (Battle_GetMode() != 1 && Battle_GetMode() != 7 && !BattleReplay_IsActive() && !Port_NetActive() &&
                 Port_Setting("clash_c_intro", 1)) {
+                s32 rounds = Port_Setting("clash_c_intro_count", 1);
+                if (rounds < 1) rounds = 1;
+                if (rounds > 5) rounds = 5;
+                if (Port_Setting("clash_c_intro_random", 0)) {
+                    rounds = (rand() % 5) + 1;
+                }
+                sIntroClashRoundsRemaining = rounds - 1;
 #else
             if (Battle_GetMode() != 1 && Battle_GetMode() != 7 && !BattleReplay_IsActive()) {
+                sIntroClashRoundsRemaining = 0;
 #endif
                 BtlClash_StartIntro();
                 ctx->step = 2;
@@ -1446,7 +1458,12 @@ s32 BtlSeqReady_Update(BtlSeqWaitCtx *ctx) {
         break;
     case 2:
         if (BtlClash_IsIntroDone()) {
-            return 3;
+            if (sIntroClashRoundsRemaining > 0) {
+                sIntroClashRoundsRemaining--;
+                BtlClash_StartIntro();
+            } else {
+                return 3;
+            }
         }
         break;
     }
