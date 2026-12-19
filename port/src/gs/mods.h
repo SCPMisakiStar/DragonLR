@@ -43,6 +43,8 @@ void PortMods_CamSet(const ModsCam *cam);     /* ... and its new pose */
 void Mods_Tick(void);                         /* on_frame and on_hud, once per shown blank */
 int Mods_WantCamera(void);                    /* some enabled mod has on_camera */
 void Mods_Camera(void);                       /* on_camera for the camera PortMods_CamGet gives */
+int Mods_SplitScreenRequest(void);              /* requested split-screen mode from the last on_frame */
+int Mods_SplitScreenLeftSide(void);             /* fighter side (0 or 1) whose view is on the left */
 
 /* The picture drawn by the mods' on_hud, for the render thread (gs/mods_ui.cpp). Coordinates are in HUD units:
    the game's picture is MODS_HUD_H high and as wide as its shape makes it (ModsHud.w). */
