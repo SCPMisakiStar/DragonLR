@@ -595,7 +595,7 @@ extern "C" int Port_AndroidUiOpen(void) {
 // reads it to turn finger drags that miss every button into those pad presses.
 extern "C" int gPortMenuTouch;
 extern "C" int Port_AndroidMenuTouch(void) {
-    return gPortMenuTouch != 0 && gPortOverlayOpen == 0;
+    return gPortMenuTouch != 0 && gPortOverlayOpen == 0 && Port_Setting("touch_menu", 1) != 0;
 }
 
 
@@ -1212,6 +1212,14 @@ static void misc_tab(void) {
     }
     ImGui::SetItemTooltip("The pointer is hidden over the game and shown in this window, the online windows, the\n"
                           "question before the game closes and while a chat line is typed.");
+    bool touchMenu = Port_Setting("touch_menu", 1) != 0;
+    if (ImGui::Checkbox("Touch gestures in the game's menus", &touchMenu)) {
+        Port_SettingSave("touch_menu", touchMenu);
+        Port_SettingsWrite();
+    }
+    ImGui::SetItemTooltip("Swipe up/down/left/right to move the cursor, tap to confirm, press and hold, tap with two\n"
+                          "fingers or tap the top-left corner to go back. Applies at once, in every 2D menu and in the\n"
+                          "pause menu. The on-screen buttons, the pad and the keyboard work either way.");
     bool quickSave = Port_Setting("save_quick", 1) != 0;
     if (ImGui::Checkbox("Quick saving", &quickSave)) {
         Port_SettingSave("save_quick", quickSave);
