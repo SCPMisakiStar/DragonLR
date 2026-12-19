@@ -51,6 +51,17 @@ static unsigned sGlowTraceLines;
 #define GLOW_TRACE_LIMIT 16000u
 /* Declared here because the early trace helper reads the active glow-chain state. */
 static int sInGlowChain;
+
+/* GfxPost_DrawGlow keeps its PS2 work-page sizes (256, 128 and 64 square).
+   In portrait, keep the same vertical sampling density but use only the left
+   448/996 of each square page. The work pages remain physically unchanged:
+   only their active X range and the matching texture coordinates are mapped. */
+static int portrait_glow_page(unsigned fbp) {
+    return fbp == 0x150 || fbp == 0x170 || fbp == 0x1F6 || fbp == 0x1F8;
+}
+static float portrait_glow_x(void) {
+    return 448.0f / 996.0f;
+}
 static void portrait_trace_draw_state(int ctx, int src, const GsDraw *d, float tw, float th,
                                       uint64_t t0, uint64_t sc, float us, float vs, int vu,
                                       uint64_t prim) {
@@ -3073,6 +3084,33 @@ void GsGpu_Draw(int type, int ctx, const GsVertex *v) {
                     d.scissor[2] = 0;
                 }
             }
+        }
+    }
+    /* The original glow chain uses square work pages. Keep their physical GS
+       allocation and vertical coordinates, but make the active image region
+       portrait-shaped. Apply the same mapping to destination geometry and to
+       samples from a previous glow page, including the final composite. */
+    if (ModsOrientation_IsPortrait() && sInGlowChain) {
+        float gx = portrait_glow_x();
+        unsigned dstFbp = gsTargets[d.target].fbp;
+        unsigned srcFbp = (unsigned)((t0 & 0x3FFF) / 32);
+        if (portrait_glow_page(dstFbp)) {
+            uint32_t k;
+            int left = (int)floorf((float)d.scissor[0] * gx);
+            int right = (int)ceilf((float)(d.scissor[0] + d.scissor[2]) * gx);
+            for (k = d.first; k < gsVertCount; k++) {
+                gsVerts[k].x *= gx;
+            }
+            d.scissor[0] = left;
+            d.scissor[2] = right - left;
+        }
+        if (d.tex_is_target && portrait_glow_page(srcFbp)) {
+            uint32_t k;
+            for (k = d.first; k < gsVertCount; k++) {
+                gsVerts[k].s *= gx;
+            }
+            d.rect[0] *= gx;
+            d.rect[2] *= gx;
         }
     }
     d.count = gsVertCount - d.first;
