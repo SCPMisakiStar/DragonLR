@@ -291,5 +291,46 @@ int main() {
         Hud h4; Rec d; float w169 = 940.0f * 16.0f / 9.0f; draw_hud(d, h4, s, 10.0, 1.0f, 0, 0, w169, opts(), labels(), false);
         assert(near(d.por[0].x, kFaceX) && near(d.por[1].x, w169 - kFaceX));
     }
+    // ---- independent component scale and opacity (defaults preserve the original geometry)
+    {
+        FpState fs = state(fighter(70000, 70000, 100000), fighter(70000, 70000, 100000));
+        Options base = opts(); base.stocks = base.health = base.ki = base.stats = base.combo = base.timer = false;
+        Hud hp0, hp1; Rec rp0, rp1;
+        draw_hud(rp0, hp0, fs, 10.0, U, 0, 0, W, base, labels(), false);
+        draw_hud(rp1, hp1, fs, 10.0, U, 0, 0, W, base, labels(), false);
+        draw_hud(rp0, hp0, fs, 11.0, U, 0, 0, W, base, labels(), false);
+        Options halfPortrait = base; halfPortrait.offsets.portraitScale = 0.5f;
+        draw_hud(rp1, hp1, fs, 11.0, U, 0, 0, W, halfPortrait, labels(), false);
+        assert(rp0.por.size() == 2 && rp1.por.size() == 2);
+        assert(near(rp1.por[0].w, rp0.por[0].w * 0.5f));
+    }
+    {
+        FpState fs = state(fighter(70000, 70000, 100000), fighter(70000, 70000, 100000));
+        Options base = opts(); base.portraits = base.stocks = base.ki = base.stats = base.combo = base.timer = false;
+        Hud h0, h1; Rec r0, r1;
+        draw_hud(r0, h0, fs, 10.0, U, 0, 0, W, base, labels(), false);
+        draw_hud(r1, h1, fs, 10.0, U, 0, 0, W, base, labels(), false);
+        draw_hud(r0, h0, fs, 11.0, U, 0, 0, W, base, labels(), false);
+        Options half = base; half.offsets.healthScale = 0.5f; half.offsets.healthAlpha = 0.5f;
+        draw_hud(r1, h1, fs, 11.0, U, 0, 0, W, half, labels(), false);
+        assert(!r0.bands.empty() && r0.bands.size() == r1.bands.size());
+        assert(near(r1.bands[0].top[0], r0.bands[0].top[0] * 0.5f));
+        assert(near((float)alpha(r1.bands[0].cb[0]), alpha(r0.bands[0].cb[0]) * 0.5f, 1.01f));
+    }
+    {
+        FpState fs = state(fighter(70000, 70000, 100000), fighter(70000, 70000, 100000));
+        Options base = opts(); base.gauges = base.portraits = base.health = base.ki = base.stocks = base.stats = base.combo = false;
+        Hud h0, h1; Rec r0, r1;
+        draw_hud(r0, h0, fs, 10.0, U, 0, 0, W, base, labels(), false);
+        draw_hud(r1, h1, fs, 10.0, U, 0, 0, W, base, labels(), false);
+        draw_hud(r0, h0, fs, 11.0, U, 0, 0, W, base, labels(), false);
+        Options half = base; half.offsets.timerScale = 0.5f; half.offsets.timerAlpha = 0.5f;
+        draw_hud(r1, h1, fs, 11.0, U, 0, 0, W, half, labels(), false);
+        const Rec::Txt *a = nullptr, *b = nullptr;
+        for (const auto &x : r0.texts) if (x.s == "99") a = &x;
+        for (const auto &x : r1.texts) if (x.s == "99") b = &x;
+        assert(a && b && near(b->size, a->size * 0.5f));
+        assert(near((float)alpha(b->c), alpha(a->c) * 0.5f, 1.01f));
+    }
     puts("all ok");
 }
