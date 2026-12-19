@@ -136,6 +136,8 @@ void View_BuildProjection(View *view) {
 
 #ifdef PORT
 extern f32 Port_WideFactor(void); /* widescreen on PC (port/src/plat_stub.c) */
+extern int Mods_SplitScreenLeftSide(void); /* script-selected fighter view on the left */
+static s32 sPortSplitLeftSide; /* 0 or 1: the fighter whose view occupies the left half */
 #endif
 
 /* Stores the projection parameters (the larger aspect factor becomes 1) and rebuilds the projection. */
@@ -317,10 +319,24 @@ void BtlCam_InitViews(void) {
     View_InitLayout(&gBtlCam->layouts[0], VIEW_LAYOUT_FULL);
     View_InitLayout(&gBtlCam->layouts[1], VIEW_LAYOUT_LEFT);
     View_InitLayout(&gBtlCam->layouts[2], VIEW_LAYOUT_RIGHT);
+#ifdef PORT
+    {
+        s32 leftSide = Mods_SplitScreenLeftSide();
+        if (leftSide >= 0 && leftSide <= 1) sPortSplitLeftSide = leftSide;
+    }
+#endif
     if (Battle_IsSplitScreen()) {
+#ifdef PORT
+        s32 leftSide = sPortSplitLeftSide;
+        if (leftSide < 0 || leftSide > 1) leftSide = 0;
+#endif
         for (i = 0; i < 2; i++) {
             gBtlCam->views[i].index = i;
+#ifdef PORT
+            BtlCam_SetViewLayout(&gBtlCam->views[i], i == leftSide ? VIEW_LAYOUT_LEFT : VIEW_LAYOUT_RIGHT);
+#else
             BtlCam_SetViewLayout(&gBtlCam->views[i], i == 0 ? VIEW_LAYOUT_LEFT : VIEW_LAYOUT_RIGHT);
+#endif
         }
     } else {
         for (i = 0; i < 2; i++) {
@@ -489,6 +505,15 @@ void BtlCam_UpdateView(s32 side) {
     BtlCamView *view = gBtlCam->cur;
     s32 objId = BattleSide_GetObjId(side);
 
+#ifdef PORT
+    if (Battle_IsSplitScreen()) {
+        s32 leftSide = Mods_SplitScreenLeftSide();
+        if (leftSide >= 0 && leftSide <= 1 && leftSide != sPortSplitLeftSide) {
+            sPortSplitLeftSide = leftSide;
+            BtlCam_InitViews(); /* both scissors/projections follow the players as they cross */
+        }
+    }
+#endif
     if (Battle_IsSplitScreen()) {
         BtlCam_SetLayout(1, 0);
     }
