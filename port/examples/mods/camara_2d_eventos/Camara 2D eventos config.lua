@@ -36,7 +36,7 @@ end
 
 return {
     name = "Cámara 2D",
-    version = "1.6",
+    version = "1.7",
     author = "",
     description = "Cámara lateral 2D: encuadra a ambos luchadores en una vista compartida y divide la pantalla "
         .. "automáticamente cuando se alejan; cada mitad sigue a su jugador. Los controles siguen yendo según la "
@@ -81,7 +81,9 @@ return {
             if f1 and f2 and f1.pos and f2.pos then
                 local dx, dz = f2.pos.x - f1.pos.x, f2.pos.z - f1.pos.z
                 local sep = sqrt(dx * dx + dz * dz)
-                local h = max(((f1.height or 1) + (f2.height or 1)) * 0.5, 1)
+                local h1, h2 = tonumber(f1.height), tonumber(f2.height)
+                -- height is read natively from each fighter camera target; retain a conservative fallback for old APIs.
+                local h = max(((h1 and h1 > 0 and h1 or 1) + (h2 and h2 > 0 and h2 or 1)) * 0.5, 1)
                 local far = bt3.setting("split_far")
                 local near = min(bt3.setting("split_near"), far - 100)
                 -- Umbral doble: evita alternar entre una y dos vistas justo en el límite.
