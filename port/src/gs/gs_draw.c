@@ -7283,7 +7283,7 @@ void GsGpu_FrameEnd(void) {
             gsInterp = gsInterp < 0 ? 0 : gsInterp > 3 ? 3 : gsInterp;
         }
         /* Smooth-motion storage is optional and allocated on demand. This also
-           covers enabling interpolation later through the F9 runtime toggle.
+           covers enabling interpolation later from the settings window.
            Uniform snapshots grow with the larger live picture, not the global maximum. */
         if (gsInterp > 0) {
             uint32_t needed = gsVuUniCount > sInterpPrevCount ? gsVuUniCount : sInterpPrevCount;

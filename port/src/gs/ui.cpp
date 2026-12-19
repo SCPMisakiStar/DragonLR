@@ -1065,9 +1065,9 @@ static void video_tab(PortVideo &v) {
             Port_SettingsWrite();
         }
         ImGui::SetItemTooltip("Experimental. The game computes a fight 30 times a second. With this, more pictures are\n"
-                              "drawn between each two. The fight itself does not change, and neither does online play.\n"
+                              "drawn between each two. The fight itself does not change.\n"
                               "The newest picture reaches the screen later: 17 ms at 60, 25 ms at 120, 29 ms at 240.\n"
-                              "Choose what your screen can show. F9 switches it off and on.");
+                              "Choose what your screen can show.");
     }
     {
         bool guard = Port_Setting("thermal_guard", 1) != 0;
