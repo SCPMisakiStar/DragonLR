@@ -724,9 +724,7 @@ void Hud_Draw(void) {
                         HudNode_Draw(gHud->prompt, 0);
                     }
                     Port_GsMarker(PORT_HUD_TECHNIQUE_BEGIN);
-                    Port_GsMarker(PORT_HUD_TECHNIQUE_BEGIN);
-            HudPrompt_DrawNames();
-            Port_GsMarker(PORT_HUD_TECHNIQUE_END);
+                    HudPrompt_DrawNames();
                     Port_GsMarker(PORT_HUD_TECHNIQUE_END);
                 }
                 if (gHud->flags & HUD_SHOW_COMBO) {
@@ -818,7 +816,9 @@ void Hud_Draw(void) {
                 HudNode_Update(gHud->prompt);
                 HudNode_Draw(gHud->prompt, 0);
             }
+            Port_GsMarker(PORT_HUD_TECHNIQUE_BEGIN);
             HudPrompt_DrawNames();
+            Port_GsMarker(PORT_HUD_TECHNIQUE_END);
         }
         if (gHud->flags & HUD_SHOW_COMBO) {
             HudCombo_SelectSide(0);
