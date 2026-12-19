@@ -67,6 +67,8 @@ static ImFont *sModernHudFont;
 // Gameplay modern owns the Modern HUD; the remaining settings only customize its appearance: opacity (30..100), timer (1),
 // modern_hud_combo (1), modern_hud_portraits (1).
 static int sLoaded, sOpacity = 100, sTimer = 1, sCombo = 1, sPortraits = 1;
+static int sSelectorX = 146, sSelectorY = 420, sSelectorScale = 100, sSelectorVisible = 1;
+static int sEmblemX = 226, sEmblemY = 130, sEmblemScale = 100, sEmblemVisible = 1;
 static void load(void) {
     if (!sLoaded) {
         sLoaded = 1;
@@ -75,6 +77,20 @@ static void load(void) {
         sTimer = Port_Setting("modern_hud_timer", 1) != 0;
         sCombo = Port_Setting("modern_hud_combo", 1) != 0;
         sPortraits = Port_Setting("modern_hud_portraits", 1) != 0;
+        sSelectorX = Port_Setting("modern_hud_selector_x", 146);
+        sSelectorY = Port_Setting("modern_hud_selector_y", 420);
+        sSelectorScale = Port_Setting("modern_hud_selector_scale", 100);
+        sSelectorVisible = Port_Setting("modern_hud_selector_visible", 1) != 0;
+        sEmblemX = Port_Setting("modern_hud_emblem_x", 226);
+        sEmblemY = Port_Setting("modern_hud_emblem_y", 130);
+        sEmblemScale = Port_Setting("modern_hud_emblem_scale", 100);
+        sEmblemVisible = Port_Setting("modern_hud_emblem_visible", 1) != 0;
+        sSelectorX = sSelectorX < 0 ? 0 : sSelectorX > 500 ? 500 : sSelectorX;
+        sSelectorY = sSelectorY < 0 ? 0 : sSelectorY > 900 ? 900 : sSelectorY;
+        sSelectorScale = sSelectorScale < 25 ? 25 : sSelectorScale > 200 ? 200 : sSelectorScale;
+        sEmblemX = sEmblemX < 0 ? 0 : sEmblemX > 500 ? 500 : sEmblemX;
+        sEmblemY = sEmblemY < 0 ? 0 : sEmblemY > 900 ? 900 : sEmblemY;
+        sEmblemScale = sEmblemScale < 25 ? 25 : sEmblemScale > 200 ? 200 : sEmblemScale;
     }
 }
 
@@ -308,8 +324,8 @@ bool ModernHud_Active(void) {
 // ---- the team selector and the switch-charge emblem ----
 // Layout, in design units (the picture's height / 940) from the picture's edge on each side: the four character diamonds are 112
 // wide and 80 apart from centre to centre, the cluster's centre 146 across and 420 down; the emblem is 90 wide at 347, 420.
-static const float kSelHalf = 56.0f, kSelSpread = 80.0f, kSelX = 146.0f, kSelY = 420.0f;
-static const float kEmbW = 60.0f, kEmbX = 226.0f, kEmbY = 130.0f;
+static const float kSelHalf = 56.0f, kSelSpread = 80.0f;
+static const float kEmbW = 60.0f;
 static const int kSwitchFull = 100000; // FpSide::switchGauge at a full charge
 
 static SDL_GPUTexture *sTexDiamond, *sTexArrows, *sTexEmbRing, *sTexEmbGold;
@@ -474,7 +490,7 @@ static void blue_circle_edge_glow(ImDrawList *dl, ImVec2 center, float radius, d
 
 // One Sparking Zero-style transformation slot: independent circular portrait or unavailable marker.
 static void transform_slot(ImDrawList *dl, const FpTransform *form, ImVec2 center, float u, bool flip) {
-    const float s = 2.0f * kSelHalf * u / kDiaSilW;
+    const float s = 2.0f * kSelHalf * ((float)sSelectorScale / 100.0f) * u / kDiaSilW;
     const Spr sp = {ImVec2(center.x - kDiaSilX * s, center.y - kDiaSilY * s), s};
     const ImVec2 mc = sp.P(kDiaMaskX, kDiaMaskY);
     const float radius = kDiaMaskHalf * s;
@@ -559,9 +575,9 @@ static void draw_transform_selector(ImDrawList *dl, const FpState &state, float 
         }
 
         // Sparking Zero's compact four-position cross: portrait tokens sit close around a small button-prompt cluster.
-        const float cx = viewSide == 0 ? x + kSelX * u : x + w - kSelX * u;
-        const float cy = y + kSelY * u;
-        const float spread = kSelSpread * u;
+        const float cx = viewSide == 0 ? x + (float)sSelectorX * ((float)sSelectorScale / 100.0f) * u : x + w - kSelX * u;
+        const float cy = y + (float)sSelectorY * ((float)sSelectorScale / 100.0f) * u;
+        const float spread = kSelSpread * ((float)sSelectorScale / 100.0f) * u;
         const ImVec2 positions[4] = {
             ImVec2(cx, cy - spread), ImVec2(cx + spread, cy),
             ImVec2(cx, cy + spread), ImVec2(cx - spread, cy)
@@ -631,7 +647,7 @@ static void draw_switch_emblem(ImDrawList *dl, const FpSide &side, ImVec2 center
     } else if (*fullSince < 0.0) {
         *fullSince = now;
     }
-    const float s = kEmbW * u / kEmbSilW;
+    const float s = kEmbW * ((float)sEmblemScale / 100.0f) * u / kEmbSilW;
     const Spr sp = {ImVec2(center.x - kEmbSilX * s, center.y - kEmbSilY * s), s};
     ImVec2 pts[kEmbPoints];
     const float x0 = sp.P(0.0f, 0.0f).x, x1 = sp.P(kEmbTex, 0.0f).x;
@@ -713,7 +729,7 @@ void ModernHud_Draw(void) {
     s.dl->PushClipRect(c0, c1, true);
     draw_hud(s, sHud, *drawState, ImGui::GetTime(), u, c0.x, c0.y, (float)gUiPresentW, o, lb, Port_HudSwap() != 0);
     // The shared switch charge stays visible, as its own emblem, throughout a modern team fight (the selector open or not).
-    if (drawState->battle && drawState->gauges) {
+    if (sEmblemVisible && drawState->battle && drawState->gauges) {
         const double now = ImGui::GetTime();
         for (int viewSide = 0; viewSide < 2; viewSide++) {
             const int sideIndex = Port_HudSwap() ? (viewSide ^ 1) : viewSide;
@@ -722,13 +738,13 @@ void ModernHud_Draw(void) {
                 sFullSince[viewSide] = -1.0;
                 continue;
             }
-            const float ex = viewSide == 0 ? c0.x + kEmbX * u : c1.x - kEmbX * u;
-            draw_switch_emblem(s.dl, side, ImVec2(ex, c0.y + kEmbY * u), u, now, &sFullSince[viewSide]);
+            const float ex = viewSide == 0 ? c0.x + (float)sEmblemX * ((float)sEmblemScale / 100.0f) * u : c1.x - (float)sEmblemX * ((float)sEmblemScale / 100.0f) * u;
+            draw_switch_emblem(s.dl, side, ImVec2(ex, c0.y + (float)sEmblemY * ((float)sEmblemScale / 100.0f) * u), u, now, &sFullSince[viewSide]);
         }
     } else {
         sFullSince[0] = sFullSince[1] = -1.0;
     }
-    if (drawState->gauges) {
+    if (drawState->gauges && sSelectorVisible) {
         draw_team_selector(s.dl, *drawState, c0.x, c0.y, (float)gUiPresentW, u, Port_HudSwap() != 0);
         draw_transform_selector(s.dl, *drawState, c0.x, c0.y, (float)gUiPresentW, u, Port_HudSwap() != 0);
     }
@@ -762,6 +778,48 @@ void ModernHud_Settings(void) {
         sPortraits = p;
         Port_SettingSave("modern_hud_portraits", sPortraits);
         Port_SettingsWrite();
+    }
+    ImGui::Separator();
+    ImGui::TextUnformatted("Selector de companeros y transformaciones");
+    bool selectorVisible = sSelectorVisible != 0;
+    if (ImGui::Checkbox("Mostrar selectores", &selectorVisible)) {
+        sSelectorVisible = selectorVisible;
+        Port_SettingSave("modern_hud_selector_visible", sSelectorVisible);
+        Port_SettingsWrite();
+    }
+    if (ImGui::SliderInt("Selector X (desde el borde)", &sSelectorX, 0, 500) |
+        ImGui::SliderInt("Selector Y", &sSelectorY, 0, 900) |
+        ImGui::SliderInt("Escala del selector", &sSelectorScale, 25, 200, "%d%%")) {
+        Port_SettingSave("modern_hud_selector_x", sSelectorX);
+        Port_SettingSave("modern_hud_selector_y", sSelectorY);
+        Port_SettingSave("modern_hud_selector_scale", sSelectorScale);
+        Port_SettingsWrite();
+    }
+    ImGui::Separator();
+    ImGui::TextUnformatted("Emblema de cambio");
+    bool emblemVisible = sEmblemVisible != 0;
+    if (ImGui::Checkbox("Mostrar emblema de cambio", &emblemVisible)) {
+        sEmblemVisible = emblemVisible;
+        Port_SettingSave("modern_hud_emblem_visible", sEmblemVisible);
+        Port_SettingsWrite();
+    }
+    if (ImGui::SliderInt("Emblema X (desde el borde)", &sEmblemX, 0, 500) |
+        ImGui::SliderInt("Emblema Y", &sEmblemY, 0, 900) |
+        ImGui::SliderInt("Escala del emblema", &sEmblemScale, 25, 200, "%d%%")) {
+        Port_SettingSave("modern_hud_emblem_x", sEmblemX);
+        Port_SettingSave("modern_hud_emblem_y", sEmblemY);
+        Port_SettingSave("modern_hud_emblem_scale", sEmblemScale);
+        Port_SettingsWrite();
+    }
+    if (ImGui::Button("Copiar valores del HUD")) {
+        char values[512];
+        snprintf(values, sizeof(values),
+                 "modern_hud_opacity=%d\\nmodern_hud_timer=%d\\nmodern_hud_combo=%d\\nmodern_hud_portraits=%d\\n"
+                 "modern_hud_selector_visible=%d\\nmodern_hud_selector_x=%d\\nmodern_hud_selector_y=%d\\nmodern_hud_selector_scale=%d\\n"
+                 "modern_hud_emblem_visible=%d\\nmodern_hud_emblem_x=%d\\nmodern_hud_emblem_y=%d\\nmodern_hud_emblem_scale=%d",
+                 sOpacity, sTimer, sCombo, sPortraits, sSelectorVisible, sSelectorX, sSelectorY, sSelectorScale,
+                 sEmblemVisible, sEmblemX, sEmblemY, sEmblemScale);
+        SDL_SetClipboardText(values);
     }
     ImGui::Unindent();
 }
