@@ -13,7 +13,7 @@ android {
     ndkVersion = System.getenv("BT3_NDK_VERSION") ?: "27.2.12479018"
 
     defaultConfig {
-        applicationId "com.dragonlr.bt3"
+        applicationId "com.tenkaichiduo.team"
         minSdk 29
         targetSdk 35
         versionCode((System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger())

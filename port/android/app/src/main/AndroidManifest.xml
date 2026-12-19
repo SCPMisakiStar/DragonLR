@@ -13,7 +13,7 @@
         android:allowBackup="false"
         android:appCategory="game"
         android:isGame="true"
-        android:label="DragonLR"
+        android:label="Tenkaichi Duo"
         android:hasFragileUserData="true"
         android:theme="@style/GameTheme">
         <activity
