@@ -168,6 +168,7 @@ static void entry_name(const uint16_t *p, int n, char *out, int size) {
 static FpState sState;           /* the copy the render thread reads */
 static volatile unsigned sSeq;   /* odd while it is written */
 static int sWritten;
+static unsigned sReadFailures;
 static int sTechniqueActive[2], sTechniqueId[2] = {-1, -1};
 static unsigned sTechniqueSeq[2];
 static int sMoveActive[2], sMoveId[2] = {-1, -1}, sMoveKind[2] = {-1, -1};
@@ -534,14 +535,16 @@ void PortPanels_GameTick(void) {
     __atomic_add_fetch(&sSeq, 1, __ATOMIC_ACQ_REL);
     memcpy(&sState, &st, sizeof(st));
     __atomic_add_fetch(&sSeq, 1, __ATOMIC_ACQ_REL);
-    sWritten = 1;
+    __atomic_store_n(&sWritten, 1, __ATOMIC_RELEASE);
 }
 
 int PortPanels_Read(FpState *out) {
+    static FpState sLastRead; /* render-thread-owned fallback: never modified by the game thread */
+    static int sHaveLastRead;
     unsigned a, b;
     int tries;
 
-    if (!sWritten) {
+    if (!__atomic_load_n(&sWritten, __ATOMIC_ACQUIRE)) {
         return 0;
     }
     for (tries = 0; tries < 64; tries++) {
@@ -553,8 +556,21 @@ int PortPanels_Read(FpState *out) {
         __atomic_thread_fence(__ATOMIC_ACQUIRE);
         b = __atomic_load_n(&sSeq, __ATOMIC_ACQUIRE);
         if (a == b) {
+            memcpy(&sLastRead, out, sizeof(sLastRead));
+            sHaveLastRead = 1;
             return 1;
         }
     }
+
+    /* A brief writer collision must not make the entire HUD disappear for one frame. */
+    __atomic_add_fetch(&sReadFailures, 1, __ATOMIC_RELAXED);
+    if (sHaveLastRead) {
+        memcpy(out, &sLastRead, sizeof(*out));
+        return 1;
+    }
     return 0;
+}
+
+unsigned PortPanels_ReadFailures(void) {
+    return __atomic_load_n(&sReadFailures, __ATOMIC_RELAXED);
 }
