@@ -1,0 +1,39 @@
+# Temporary: rebuild a given commit's libbt3.so and symbolize crash offsets in the job log.
+name: Symbolize crash
+on:
+  push:
+    branches: [symbolize-2257]
+permissions:
+  contents: read
+jobs:
+  sym:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 55d0e2d
+      - name: Tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q llvm-20 llvm-20-dev clang-20 lld-20 glslang-tools ninja-build
+          python3 -m pip install --break-system-packages libclang pillow
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: Android NDK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+      - name: Native libraries
+        run: bash port/android/build.sh
+      - name: Symbolize
+        run: |
+          TC=$(echo $ANDROID_NDK_HOME/toolchains/llvm/prebuilt/*)
+          file port/build/libbt3.so || true
+          readelf -lW port/build/libbt3.so | grep -E "LOAD|NOTE" || true
+          readelf -nW port/build/libbt3.so | grep -i "build id" || true
+          for a in 0x5030e8 0x502cf8 0x4fbfd0 0x4f9f5c 0x4ea0f0 0x4eb408 0x6adb94; do
+            echo "== $a"
+            "$TC/bin/llvm-symbolizer" --obj=port/build/libbt3.so --functions=linkage --inlining --demangle $a || true
+            "$TC/bin/llvm-nm" -n port/build/libbt3.so | awk -v A=$a 'BEGIN{t=strtonum(A)} {v=strtonum("0x"$1); if (v<=t) l=$0; else {print "nearest:", l; exit}}' || true
+          done
