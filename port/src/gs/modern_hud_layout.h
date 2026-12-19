@@ -137,7 +137,8 @@ struct TextOpts {
 
 struct Offsets {
     float portraitX, portraitY, stocksX, stocksY, healthX, healthY, kiX, kiY, statsX, statsY, comboX, comboY, timerX, timerY;
-    Offsets() : portraitX(0), portraitY(0), stocksX(0), stocksY(0), healthX(0), healthY(0), kiX(0), kiY(0), statsX(0), statsY(0), comboX(0), comboY(0), timerX(0), timerY(0) {}
+    float portraitScale, stocksScale, healthScale, kiScale, statsScale, comboScale, timerScale;
+    Offsets() : portraitX(0), portraitY(0), stocksX(0), stocksY(0), healthX(0), healthY(0), kiX(0), kiY(0), statsX(0), statsY(0), comboX(0), comboY(0), timerX(0), timerY(0), portraitScale(1), stocksScale(1), healthScale(1), kiScale(1), statsScale(1), comboScale(1), timerScale(1) {}
 };
 
 template <class Sink>
