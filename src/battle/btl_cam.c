@@ -626,7 +626,11 @@ void BtlCam_SetLayout(s32 split, s32 apply) {
 
         if (split != view->split) {
             if (split == 1) {
+                #ifdef PORT
+                BtlCam_SetViewLayout(view, view->index == sPortSplitLeftSide ? VIEW_LAYOUT_LEFT : VIEW_LAYOUT_RIGHT);
+#else
                 BtlCam_SetViewLayout(view, view->index == 0 ? VIEW_LAYOUT_LEFT : VIEW_LAYOUT_RIGHT);
+#endif
             } else {
                 BtlCam_SetViewLayout(view, VIEW_LAYOUT_FULL);
             }
