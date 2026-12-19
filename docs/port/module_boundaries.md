@@ -28,7 +28,15 @@ no files. A seam is listed only if a file implements or calls it now.
 3. Per-frame lists (`gsVuIdx`, `gsVuVerts`, `gsDraws`) are shared globals read by the Smooth motion code; reads were unchecked until `544c7e3`. A small accessor layer (like `interp_vu_vertex`) for those lists is the next stable interface to define.
 4. `make_dat.py` / `make_state.py` only mention other platforms in explanatory comments; no code paths remain.
 
+## Done in this step (stage 1 of splitting Smooth motion)
+
+- Smooth motion (about 2,800 lines: pairing, camera change, blended pictures, pacing, `GsGpu_InterpRun/Pump`) now lives in
+  `port/src/gs/gs_interp.inc`, textually included by `gs_draw.c` at the place it came from (`gs_draw.c`: 7.4k -> 4.6k lines).
+- It is a pure move: the preprocessed output of `gs_draw.c` (`gcc -E -P`, blank lines ignored) is identical before and after.
+  It shares `gs_draw.c`'s state and linkage, so it is not yet a separate translation unit and not in the build list.
+- Per-frame list reads in the camera probes go through `interp_vu_vertex()` (bounds-checked, logs bad indices).
+
 ## Next steps (proposals, need approval)
 
-- Accessors for the per-frame lists and use them in `gs_draw.c`'s interpolation code.
-- Move Smooth motion out of `gs_draw.c` into its own file after the accessors exist (pure move, identical object code check).
+- Stage 2: turn `gs_interp.inc` into its own `.c` by exporting the handful of shared statics it uses through a small internal header (needs a compile of every touched file for Android and a check that the object code is equivalent).
+- Accessors for the remaining per-frame list readers outside Smooth motion.
