@@ -57,7 +57,6 @@ extern void ChrCam_SetCut(BtlFlagChr *chr, Vec4 *vecA, Vec4 *vecADelta, Vec4 *ve
 extern void ChrCam_RequestCut(BtlFlagChr *chr, s32 arg1, s32 arg2);
 extern void ChrCam_EndCut(BtlFlagChr *chr);
 extern s32 BtlCharApi_IsInClashA(s32 objId);                                  /* action id in 0x130..0x132 */
-extern void BtlAct_CountAndMarkOpponent(BtlFlagChr *chr);                           /* chr->clashCountB++, opponent +0xD4C = 1 */
 extern f32 BtlCharApi_GetHeight(s32 objId);                                  /* height */
 extern void BtlCharApi_GetNodePos(s32 objId, s32 node, Vec4 *out);            /* world position of a model node */
 extern f32 EftStruggle_GetCamDist(s32 side, s32 type);
@@ -503,9 +502,9 @@ s32 BtlClash_UpdateC(s32 state) {
         }
         if (BtlChar_TestFlag(chr0, 0xC4) && BtlChar_TestFlag(chr1, 0xC4)) {
             if (chr0->unkE58 >= 0) {
-                BtlAct_CountAndMarkOpponent(chr0);
+                BtlAct_CountAndMarkOpponent((BtlActChr *)chr0);
             } else {
-                BtlAct_CountAndMarkOpponent(chr1);
+                BtlAct_CountAndMarkOpponent((BtlActChr *)chr1);
             }
             c->count++;
             if (sIntroClashActive) {
