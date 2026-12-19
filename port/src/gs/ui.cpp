@@ -984,7 +984,13 @@ static void video_tab(PortVideo &v) {
         if (ImGui::Checkbox("Skip pictures instead of slowing down", &fs)) { v.frameSkip = fs; }
         ImGui::SetItemTooltip("When this machine cannot show a picture in time, the game normally runs slower.\n"
                               "With this on it stays at full speed and leaves pictures out instead (choppier,\n"
-                              "not slower). It helps where the graphics chip is the slow part. On by default.");
+                              "not slower). It helps where the graphics chip is the slow part.\n"
+#if defined(__ANDROID__)
+                              "Off by default on Android."
+#else
+                              "On by default."
+#endif
+        );
         {
             bool late = Port_LateInput() != 0;
             if (ImGui::Checkbox("Low input lag (experimental)", &late)) { Port_LateInputSet(late); }
