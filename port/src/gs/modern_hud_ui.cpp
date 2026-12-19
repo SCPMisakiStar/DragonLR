@@ -846,9 +846,11 @@ void ModernHud_Settings(void) {
         char values[512];
         snprintf(values, sizeof(values),
                  "modern_hud_opacity=%d\nmodern_hud_timer=%d\nmodern_hud_combo=%d\nmodern_hud_portraits=%d\n"
+                 "modern_hud_health=%d\nmodern_hud_ki=%d\nmodern_hud_stocks=%d\nmodern_hud_stats=%d\n"
                  "modern_hud_selector_visible=%d\nmodern_hud_selector_x=%d\nmodern_hud_selector_y=%d\nmodern_hud_selector_scale=%d\n"
                  "modern_hud_emblem_visible=%d\nmodern_hud_emblem_x=%d\nmodern_hud_emblem_y=%d\nmodern_hud_emblem_scale=%d",
-                 sOpacity, sTimer, sCombo, sPortraits, sSelectorVisible, sSelectorX, sSelectorY, sSelectorScale,
+                 sOpacity, sTimer, sCombo, sPortraits, sHealth, sKi, sStocks, sStats,
+                 sSelectorVisible, sSelectorX, sSelectorY, sSelectorScale,
                  sEmblemVisible, sEmblemX, sEmblemY, sEmblemScale);
         SDL_SetClipboardText(values);
     }
