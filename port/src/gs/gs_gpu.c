@@ -1802,9 +1802,6 @@ static void probe_ask(const char *where) {
     }
 }
 
-static int vk_target_read(int i, uint8_t *rgba);
-static void vk_glow_readback_trace(int best);
-
 static void vk_frame_end(void) {
     sVuUniformSlot = gGsFrame % 3; /* separate SSBO destinations for up to three frames in flight */
     probe_ask("at the next frame's start");
@@ -3004,7 +3001,6 @@ static void vk_frame_end(void) {
         submitNs = gpu_now() - submitT0;
         { extern void Port_LagMark(int what); Port_LagMark('S'); }
     }
-    vk_glow_readback_trace(best);
     sEndT[5] = gpu_now(); /* before the lines below are written: "handing over" is the submit, not the log */
     if (apiLog && gGsFrame % 30 == 0) {
         static const char *apiNames[8] = {"pipeline", "sampler", "vu-uniform", "fu-uniform", "draw", "dynamic", "vertex-buffer", "render-pass"};
@@ -3319,73 +3315,6 @@ static int vk_target_read(int i, uint8_t *rgba) {
     }
     SDL_ReleaseGPUTransferBuffer(sDev, tb);
     return px != NULL;
-}
-
-
-/* One-shot portrait diagnostic: inspect the actual colour contents of the four glow work pages.
-   Geometry traces already show the final composite covers the portrait target; these pixel bounds tell
-   whether an earlier work page contains only a centred subset. This runs once, after a portrait frame. */
-static void vk_glow_readback_trace(int best) {
-    static int done;
-    static const uint32_t fbps[] = {0x150, 0x170, 0x1F6, 0x1F8};
-    uint8_t *rgba;
-    unsigned n, i, readCount = 0;
-    if (done || best < 0 || best >= gsTargetCount || !gsTargets[best].portrait) {
-        return;
-    }
-    rgba = (uint8_t *)malloc(512u * 448u * 4u);
-    if (rgba == NULL) {
-        return;
-    }
-    for (n = 0; n < sizeof(fbps) / sizeof(fbps[0]); n++) {
-        int target = -1;
-        int minX = 512, minY = 448, maxX = -1, maxY = -1;
-        int minAX = 512, minAY = 448, maxAX = -1, maxAY = -1;
-        unsigned maxC[4] = {0, 0, 0, 0};
-        uint64_t rgbPixels = 0, alphaPixels = 0;
-        for (i = 0; i < gsTargetCount; i++) {
-            if (gsTargets[i].fbp == fbps[n]) {
-                target = (int)i;
-                break;
-            }
-        }
-        if (target < 0 || !gsTargets[target].cleared || !vk_target_read(target, rgba)) {
-            continue;
-        }
-        readCount++;
-        for (i = 0; i < 512u * 448u; i++) {
-            const uint8_t *p = rgba + (size_t)i * 4u;
-            unsigned x = i % 512u, y = i / 512u;
-            unsigned lum = (unsigned)p[0] + p[1] + p[2];
-            unsigned k;
-            for (k = 0; k < 4; k++) {
-                if (p[k] > maxC[k]) maxC[k] = p[k];
-            }
-            if (lum > 24u) {
-                if ((int)x < minX) minX = (int)x;
-                if ((int)y < minY) minY = (int)y;
-                if ((int)x > maxX) maxX = (int)x;
-                if ((int)y > maxY) maxY = (int)y;
-                rgbPixels++;
-            }
-            if (p[3] > 16u) {
-                if ((int)x < minAX) minAX = (int)x;
-                if ((int)y < minAY) minAY = (int)y;
-                if ((int)x > maxAX) maxAX = (int)x;
-                if ((int)y > maxAY) maxAY = (int)y;
-                alphaPixels++;
-            }
-        }
-        fprintf(stderr,
-                "bt3: GLOW_PIX frame=%u fbp=%03X rgb=%d,%d-%d,%d rgb_n=%llu alpha=%d,%d-%d,%d alpha_n=%llu max=%u,%u,%u,%u\n",
-                gGsFrame, (unsigned)fbps[n], minX, minY, maxX, maxY,
-                (unsigned long long)rgbPixels, minAX, minAY, maxAX, maxAY,
-                (unsigned long long)alphaPixels, maxC[0], maxC[1], maxC[2], maxC[3]);
-    }
-    free(rgba);
-    if (readCount == sizeof(fbps) / sizeof(fbps[0])) {
-        done = 1;
-    }
 }
 
 static void vk_target_copy(int src, int dst) {
