@@ -36,7 +36,7 @@ end
 
 return {
     name = "Cámara 2D",
-    version = "1.7",
+    version = "1.8",
     author = "",
     description = "Cámara lateral 2D: encuadra a ambos luchadores en una vista compartida y divide la pantalla "
         .. "automáticamente cuando se alejan; cada mitad sigue a su jugador. Los controles siguen yendo según la "
@@ -65,7 +65,7 @@ return {
         { id = "flip", label = "Invertir izquierda y derecha", type = "toggle", default = false,
           tip = "Por si en tu pantalla los lados salen al revés." },
         { id = "collide", label = "Evitar el escenario", type = "toggle", default = false,
-          tip = "Mantiene la cámara fuera de las paredes y relieves, pero puede acercarla y dejar a un luchador fuera de la imagen." },
+          tip = "Activa la colisión nativa con el escenario. Si una pared bloquea la vista cerca de ambos luchadores, la cámara prueba el lado opuesto (giro de 180°). Solo detecta geometría con colisión." },
         { id = "cinematic_2d", label = "Mantener cámara 2D en eventos cinemáticos", type = "toggle", default = true,
           tip = "Activado: mantiene la cámara lateral 2D durante técnicas, transformaciones y cámaras guionadas. Desactivado: esos eventos usan la cámara original del juego." },
         { id = "grab_2d", label = "Mantener cámara 2D en agarres", type = "toggle", default = true,
@@ -178,8 +178,9 @@ return {
             else
                 shared.splitYaw = nil
                 -- Cambia al lado opuesto si la colisión obliga a acercar la cámara y los luchadores están cerca.
-                -- obstacle es el trazado del frame anterior: 1 = libre; cerca de 0 = obstáculo junto al personaje.
-                if sep < H * 2.4 and (cam.obstacle or 1) < 0.58 then
+                -- obstacle indica si el trazado nativo del frame anterior chocó con la geometría del escenario.
+                -- Al detectar un bloqueo cerca de ambos luchadores, invierte el lado de la cámara 180°.
+                if sep < H * 2.8 and cam.obstacle then
                     shared.avoid = true
                 elseif sep > H * 3.0 then
                     shared.avoid = false
