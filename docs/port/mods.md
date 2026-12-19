@@ -57,6 +57,19 @@ All three functions are optional. Code outside them runs once, when the mod is l
 A fight frame is two blanks: the game's logic runs at 30 frames a second, `on_frame` and `on_hud` at 60.
 
 
+## Split-screen control
+
+A mod can request a local split-screen layout from `on_frame`:
+
+```lua
+bt3.split_screen(true, 1)  -- enable split-screen; fighter 1 on the left
+bt3.split_screen(true, 2)  -- fighter 2 on the left
+bt3.split_screen(false)   -- return to one full-screen view
+```
+
+The request must be made on every frame in which split-screen is wanted; otherwise the game returns to its normal layout. This is disabled during online sessions. The optional side is `1` or `2` and selects which fighter's camera occupies the left half.
+
+
 ## `game`
 
 What every function is given about the game, read at the last blank:
