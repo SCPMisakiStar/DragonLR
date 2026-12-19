@@ -82,6 +82,14 @@ void PortMods_GameTick(void) {
             if (chr != NULL) {
                 sGame.f[side].found = 1;
                 rdf(sGame.f[side].pos, chr, CHR_POSE, 3);
+                {   /* Match the camera mod's own height estimate: target is normally 0.7 fighter-heights above pos. */
+                    float target[3];
+                    rdf(target, chr, CHR_CAM_TARGET, 3);
+                    sGame.f[side].height = fabsf(target[1] - sGame.f[side].pos[1]) / 0.7f;
+                    if (!isfinite(sGame.f[side].height) || sGame.f[side].height < 0.5f || sGame.f[side].height > 100.0f) {
+                        sGame.f[side].height = 1.0f;
+                    }
+                }
                 rdf(&sGame.f[side].yaw, chr, CHR_POSE + POSE_YAW, 1);
             }
         }
