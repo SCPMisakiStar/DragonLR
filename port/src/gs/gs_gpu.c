@@ -2554,7 +2554,17 @@ static void probe_ask(const char *where) {
 
 static void frame_discard(void) {
     int i;
-    frame_discard();
+    for (i = 0; i < gsTargetCount; i++) {
+        gsTargets[i].draws = 0;
+    }
+    gsVertCount = 0;
+    gsVuVertCount = 0;
+    gsVuIdxCount = 0;
+    gsVuUniCount = 0;
+    gsDrawCount = 0;
+    gsAnchor = 0;
+    gsSkipped = 0;
+    gsNative = 0;
 }
 
 static void vk_frame_end(void) {
@@ -4098,17 +4108,7 @@ static void vk_frame_end(void) {
             }
         }
     }
-    for (i = 0; i < gsTargetCount; i++) {
-        gsTargets[i].draws = 0;
-    }
-    gsVertCount = 0;
-    gsVuVertCount = 0;
-    gsVuIdxCount = 0;
-    gsVuUniCount = 0;
-    gsDrawCount = 0;
-    gsAnchor = 0;
-    gsSkipped = 0;
-    gsNative = 0;
+    frame_discard();
 }
 
 /* Target i's picture, reduced to the GS's 512 x 448 (the nearest pixel of each: the cross-fade it is for is a
