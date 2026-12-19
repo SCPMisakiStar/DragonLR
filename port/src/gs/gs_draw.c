@@ -16,6 +16,7 @@
  * frame-buffer masks, 16-bit targets' precision.
  */
 #include <pthread.h>
+#include "port_thread.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1887,7 +1888,7 @@ static void *tex_decode_worker(void *arg) {
     unsigned seen = 0;
     char name[16];
     snprintf(name, sizeof(name), "bt3-tex-%u", (unsigned)(uintptr_t)arg);
-    pthread_setname_np(pthread_self(), name);
+    Port_ThreadName(name);
     for (;;) {
         const TexDecode *d;
         pthread_mutex_lock(&sDecLock);

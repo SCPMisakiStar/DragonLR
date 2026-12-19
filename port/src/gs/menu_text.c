@@ -22,6 +22,7 @@
  * this file keeps is on the renderer's side (not saved by a rollback, not in the desync checksum). Texture-pack
  * replacements take precedence. */
 #include "menu_text.h"
+#include "port_thread.h"
 #include "menu_labels.h"
 #include "ui_text_extract.h" /* UiText_EuropeanOnStartup */
 #include "menu_translation.h"
@@ -502,6 +503,7 @@ static void labels_make(void) {
 }
 
 static void *labels_thread(void *arg) {
+    Port_ThreadName("bt3-mlabels");
     (void)arg;
     labels_make();
     __sync_synchronize();
@@ -1088,6 +1090,7 @@ static unsigned char *sItemPic[2];
 static volatile int sItem; /* 0 not started, 1 being made, 2 done (sItemPic NULL: not made) */
 
 static void *item_thread(void *arg) {
+    Port_ThreadName("bt3-mitem");
     const char *data = getenv("BT3_DATA");
     (void)arg;
     MenuLabels_MainItem(data != NULL ? data : "gamedata", sItemPic);
@@ -1141,6 +1144,7 @@ int Port_MainItemLabel(int entry, int lit, int out) {
    (gamedata/pzs3eu1): paired with the USA textures in a thread of its own, once. */
 static int sArtBank;
 static void *art_thread(void *arg) {
+    Port_ThreadName("bt3-mart");
     char why[240];
     struct timespec a, b;
     int n;

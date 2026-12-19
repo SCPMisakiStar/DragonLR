@@ -1,5 +1,6 @@
 /* Extract the game's UTF-16 menu, mode and story text tables at startup. */
 #include "ui_text_extract.h"
+#include "port_thread.h"
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -236,6 +237,7 @@ static int ut_stale(const char *path) {
            strstr(head, "\"source\": \"" UT_SOURCE "\"") == NULL;
 }
 static void *ut_worker(void *arg) {
+    Port_ThreadName("bt3-uitext");
     UtJob *job = arg;
     char temp[1280], path[1280];
     UtWriter w = {0};

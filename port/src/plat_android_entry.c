@@ -1,5 +1,6 @@
 /* Android game-thread entry point. Memory mapping and fixed-address ownership remain in plat_mem.c. */
 #include "port_host.h"
+#include "port_thread.h"
 #include "port_addr.h"
 #include "plat_characters.h"
 #include "plat_device.h"
@@ -43,6 +44,7 @@ static void apply_android_memory_budget(void) {
 }
 
 static void *game_thread(void *arg) {
+    Port_ThreadName("bt3-game");
     (void)arg;
     Port_MemorySetGameStackTop((uint8_t *)__builtin_frame_address(0));
     apply_android_memory_budget();

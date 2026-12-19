@@ -19,6 +19,7 @@
  * software rasteriser; BT3_GS=gpu sends the primitives to the GPU back end (gs_gpu.c) and opens a window.
  */
 #include <stdint.h>
+#include "port_thread.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <math.h>
@@ -1339,7 +1340,7 @@ static void race_compare(void) {
 static void *render_thread(void *arg) {
     extern void PortInput_Pump(void); /* gs_input.c */
     (void)arg;
-    pthread_setname_np(pthread_self(), "bt3-render");
+    Port_ThreadName("bt3-render");
     pthread_mutex_lock(&sLock);
     for (;;) {
         while (sJob == 0 && !sStopping) {

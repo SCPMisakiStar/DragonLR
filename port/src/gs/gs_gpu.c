@@ -16,6 +16,7 @@
  * frame-buffer masks, 16-bit targets' precision.
  */
 #include <pthread.h>
+#include "port_thread.h"
 #include <SDL3/SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1187,7 +1188,7 @@ static int sLagStarted, sLagStop;
 static void *lag_waiter(void *unused) {
     extern void Port_LagMark(int what);
     (void)unused;
-    pthread_setname_np(pthread_self(), "bt3-lag-wait");
+    Port_ThreadName("bt3-lag-wait");
     for (;;) {
         SDL_GPUFence *f;
         pthread_mutex_lock(&sLagLock);

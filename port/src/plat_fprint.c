@@ -24,6 +24,7 @@
  * (Its variables are not part of the game's saved state: port/tools/make_state.py lists the files that are.)
  */
 #include <stdint.h>
+#include "port_thread.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1271,6 +1272,7 @@ int Port_DataFingerprint(unsigned long long *out) {
 void PortFp_Run(int detail);
 
 static void *need_thread(void *arg) {
+    Port_ThreadName("bt3-fprint");
     (void)arg;
     PortFp_Run(0);
     return NULL;
