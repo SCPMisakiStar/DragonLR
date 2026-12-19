@@ -577,11 +577,6 @@ public class GameActivity extends SDLActivity {
         Toast.makeText(this, "Distribución de controles guardada.", Toast.LENGTH_SHORT).show();
     }
 
-    /** Called by the native matchmaking thread (port/src/gs/net_android.cpp). */
-    public byte[] httpRequest(String url, byte[] body, String[] headers) {
-        return NetHttp.request(url, body, headers);
-    }
-
     /**
      * Called by the native settings window ("Apply now"): the game library cannot be started a second time in one
      * process (loader.cpp ends the process when the game ends), so this process is left and RelaunchActivity, in

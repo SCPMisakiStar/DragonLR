@@ -183,17 +183,6 @@ int __wrap_Progress_Main(int arg) {
                     gProgress->mode = atoi(getenv("BT3_MENU_MODE"));
                 }
             }
-            {   /* BT3_TBO=1 (testing): the first menu is Tenkaichi Budokai Online's (src/menu/port_tbo.c), not the
-                   title: its screens, a lobby's included (BT3_LOBBY), without a button pressed */
-                static int tboEntered;
-                extern int gPortScreen; /* src/menu/port_screen.c */
-
-                if (!tboEntered && getenv("BT3_TBO") != NULL && !Port_NetSession() && gProgress != NULL && gSaveData != NULL) {
-                    tboEntered = 1;
-                    gPortScreen = 1; /* PORT_SCREEN_TBO */
-                    gProgress->mode = 80; /* MPROG_MODE_PORT_SCREEN */
-                }
-            }
             gPortMenuMode = 1; /* the renderer treats all 2D as one centred 4:3 page while the menus run */
             r = __real_Progress_Main(arg);
             gPortMenuMode = 0;
@@ -274,43 +263,6 @@ int Port_BattleOutcome(int *winner) {
         *winner = Battle_GetResult()->winner;
     }
     return gBtlSeq->state;
-}
-
-/* Main-menu item 4, Dragon Net Battle, was confirmed (src/menu/menu_a.c): the settings code opens the online
-   screen when it sees the request (port/src/gs/ui.cpp). Without a window nothing does. */
-volatile int gPortNetMenuRequest;
-void Port_NetMenuOpen(void) {
-    gPortNetMenuRequest = 1;
-}
-/* BT3_SPEC_LINE=0 (testing): a spectator's line over the match is not drawn (src/menu/port_tbo.c). It is drawn with
-   the game's own lists, so a spectator's whole state differs from its host's by what it draws; without it (and with
-   its pause menu shut) the two are the same, blank for blank, as the spectator tests compare them. */
-int Port_SpecLineShown(void) {
-    PORT_HOST static int shown = -1; /* (not the game's state) */
-    if (shown < 0) {
-        shown = getenv("BT3_SPEC_LINE") == NULL || atoi(getenv("BT3_SPEC_LINE")) != 0;
-    }
-    return shown;
-}
-
-/* (asked here and not in the game's file: there a pointer is 4 bytes wide in the 64-bit build, and getenv's is not)
-   Dragon Net Battle is listed only when the player asks for it: F1 > Online > Advanced, "List Dragon Net Battle in the
-   main menu" (setting net_dnb_menu, off by default; Tenkaichi Budokai Online's screens do everything it does).
-   BT3_MENU_ITEM4=0 / 1 (testing) hides or lists it whatever the setting says. */
-/* Whether "Tenkaichi Budokai Online" is listed in the main menu. Off by default for now (its screens draw blank on
-   some devices): the player turns it on in the settings window, F1 > Online > Advanced ("tbo_menu"). */
-int Port_TboMenuListed(void) {
-    extern int Port_Setting(const char *name, int def);
-    return Port_Setting("tbo_menu", 0) != 0;
-}
-
-int Port_NetMenuListed(void) {
-    extern int Port_Setting(const char *name, int def);
-    const char *e = getenv("BT3_MENU_ITEM4");
-    if (e != NULL) {
-        return atoi(e) != 0;
-    }
-    return Port_Setting("net_dnb_menu", 0) != 0;
 }
 
 /* "Unlock everything" on the Cheats tab of the settings window (port/src/gs/ui.cpp): the game's own leftover debug

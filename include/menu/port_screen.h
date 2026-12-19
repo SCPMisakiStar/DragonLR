@@ -9,7 +9,6 @@
 
 enum {
     PORT_SCREEN_NONE,
-    PORT_SCREEN_TBO, /* Tenkaichi Budokai Online (menu/port_tbo.c) */
 };
 
 extern s32 gPortScreen; /* the screen the mode runs next (PORT_SCREEN_*) */
