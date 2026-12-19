@@ -490,7 +490,7 @@ static void blue_circle_edge_glow(ImDrawList *dl, ImVec2 center, float radius, d
 
 // One Sparking Zero-style transformation slot: independent circular portrait or unavailable marker.
 static void transform_slot(ImDrawList *dl, const FpTransform *form, ImVec2 center, float u, bool flip) {
-    const float s = 2.0f * kSelHalf * ((float)sSelectorScale / 100.0f) * u / kDiaSilW;
+    const float s = 2.0f * kSelHalf * u / kDiaSilW;
     const Spr sp = {ImVec2(center.x - kDiaSilX * s, center.y - kDiaSilY * s), s};
     const ImVec2 mc = sp.P(kDiaMaskX, kDiaMaskY);
     const float radius = kDiaMaskHalf * s;
