@@ -198,6 +198,10 @@ void HudNode_Update(HudNode *node) {
 #define PORT_HUD_NOTICE_END 0x7D
 #define PORT_HUD_CAPTION_BEGIN 0x7E
 #define PORT_HUD_CAPTION_END 0x7F
+#define PORT_HUD_TECHNIQUE_BEGIN 0x80
+#define PORT_HUD_TECHNIQUE_END 0x81
+#define PORT_HUD_SKILL_BEGIN 0x82
+#define PORT_HUD_SKILL_END 0x83
 extern void Port_GsMarker(s32 effect);
 #endif
 
@@ -719,7 +723,11 @@ void Hud_Draw(void) {
                         HudNode_Update(gHud->prompt);
                         HudNode_Draw(gHud->prompt, 0);
                     }
-                    HudPrompt_DrawNames();
+                    Port_GsMarker(PORT_HUD_TECHNIQUE_BEGIN);
+                    Port_GsMarker(PORT_HUD_TECHNIQUE_BEGIN);
+            HudPrompt_DrawNames();
+            Port_GsMarker(PORT_HUD_TECHNIQUE_END);
+                    Port_GsMarker(PORT_HUD_TECHNIQUE_END);
                 }
                 if (gHud->flags & HUD_SHOW_COMBO) {
                     HudCombo_SelectSide(0);
@@ -833,6 +841,8 @@ void Hud_Draw(void) {
         PortTbo_SparSign();
     }
 #endif
+    Port_GsMarker(PORT_HUD_SKILL_BEGIN);
     HudSkillPanel_Draw();
+    Port_GsMarker(PORT_HUD_SKILL_END);
     Hud_ClearTexMarks();
 }
