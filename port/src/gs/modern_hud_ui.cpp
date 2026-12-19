@@ -68,6 +68,7 @@ static ImFont *sModernHudFont;
 // modern_hud_combo (1), modern_hud_portraits (1).
 static int sLoaded, sOpacity = 100, sTimer = 1, sCombo = 1, sPortraits = 1;
 static int sHealth = 1, sKi = 1, sStocks = 1, sStats = 1;
+static int sHudScale = 100, sHudX = 0, sHudY = 0;
 static int sSelectorX = 146, sSelectorY = 420, sSelectorScale = 100, sSelectorVisible = 1;
 static int sEmblemX = 226, sEmblemY = 130, sEmblemScale = 100, sEmblemVisible = 1;
 static void load(void) {
@@ -82,6 +83,12 @@ static void load(void) {
         sKi = Port_Setting("modern_hud_ki", 1) != 0;
         sStocks = Port_Setting("modern_hud_stocks", 1) != 0;
         sStats = Port_Setting("modern_hud_stats", 1) != 0;
+        sHudScale = Port_Setting("modern_hud_scale", 100);
+        sHudX = Port_Setting("modern_hud_x", 0);
+        sHudY = Port_Setting("modern_hud_y", 0);
+        sHudScale = sHudScale < 50 ? 50 : sHudScale > 150 ? 150 : sHudScale;
+        sHudX = sHudX < -200 ? -200 : sHudX > 200 ? 200 : sHudX;
+        sHudY = sHudY < -200 ? -200 : sHudY > 200 ? 200 : sHudY;
         sSelectorX = Port_Setting("modern_hud_selector_x", 146);
         sSelectorY = Port_Setting("modern_hud_selector_y", 420);
         sSelectorScale = Port_Setting("modern_hud_selector_scale", 100);
@@ -736,9 +743,12 @@ void ModernHud_Draw(void) {
     labels(&lb);
     // pixels a design unit: the picture's height / 940, whatever its shape (the layout is in units of its height)
     const float u = (float)gUiPresentH / kRefH;
+    const float hudU = u * ((float)sHudScale / 100.0f);
+    const float hudX = c0.x + (float)sHudX * u;
+    const float hudY = c0.y + (float)sHudY * u;
     const ImVec2 c0((float)gUiPresentX, (float)gUiPresentY), c1((float)(gUiPresentX + gUiPresentW), (float)(gUiPresentY + gUiPresentH));
     s.dl->PushClipRect(c0, c1, true);
-    draw_hud(s, sHud, *drawState, ImGui::GetTime(), u, c0.x, c0.y, (float)gUiPresentW, o, lb, Port_HudSwap() != 0);
+    draw_hud(s, sHud, *drawState, ImGui::GetTime(), hudU, hudX, hudY, (float)gUiPresentW, o, lb, Port_HudSwap() != 0);
     // The shared switch charge stays visible, as its own emblem, throughout a modern team fight (the selector open or not).
     if (sEmblemVisible && drawState->battle && drawState->gauges) {
         const double now = ImGui::GetTime();
@@ -749,15 +759,15 @@ void ModernHud_Draw(void) {
                 sFullSince[viewSide] = -1.0;
                 continue;
             }
-            const float ex = viewSide == 0 ? c0.x + (float)sEmblemX * u : c1.x - (float)sEmblemX * u;
-            draw_switch_emblem(s.dl, side, ImVec2(ex, c0.y + (float)sEmblemY * u), u, now, &sFullSince[viewSide]);
+            const float ex = viewSide == 0 ? hudX + (float)sEmblemX * hudU : c1.x - (float)sEmblemX * hudU;
+            draw_switch_emblem(s.dl, side, ImVec2(ex, hudY + (float)sEmblemY * hudU), hudU, now, &sFullSince[viewSide]);
         }
     } else {
         sFullSince[0] = sFullSince[1] = -1.0;
     }
     if (drawState->gauges && sSelectorVisible) {
-        draw_team_selector(s.dl, *drawState, c0.x, c0.y, (float)gUiPresentW, u, Port_HudSwap() != 0);
-        draw_transform_selector(s.dl, *drawState, c0.x, c0.y, (float)gUiPresentW, u, Port_HudSwap() != 0);
+        draw_team_selector(s.dl, *drawState, hudX, hudY, (float)gUiPresentW, hudU, Port_HudSwap() != 0);
+        draw_transform_selector(s.dl, *drawState, hudX, hudY, (float)gUiPresentW, hudU, Port_HudSwap() != 0);
     }
     s.dl->PopClipRect();
 }
@@ -766,6 +776,16 @@ void ModernHud_Draw(void) {
 void ModernHud_Settings(void) {
     load();
     ImGui::TextDisabled("Modern HUD follows Gameplay modern.");
+    ImGui::TextUnformatted("Diseno general");
+    if (ImGui::SliderInt("Escala general", &sHudScale, 50, 150, "%d%%") |
+        ImGui::SliderInt("Desplazamiento X", &sHudX, -200, 200) |
+        ImGui::SliderInt("Desplazamiento Y", &sHudY, -200, 200)) {
+        Port_SettingSave("modern_hud_scale", sHudScale);
+        Port_SettingSave("modern_hud_x", sHudX);
+        Port_SettingSave("modern_hud_y", sHudY);
+        Port_SettingsWrite();
+    }
+    ImGui::SetItemTooltip("Ajusta el conjunto del HUD sin cambiar sus proporciones internas.");
     ImGui::Indent();
     int op = sOpacity;
     if (ImGui::SliderInt("Opacity", &op, 30, 100, "%d%%")) {
@@ -847,9 +867,10 @@ void ModernHud_Settings(void) {
         snprintf(values, sizeof(values),
                  "modern_hud_opacity=%d\nmodern_hud_timer=%d\nmodern_hud_combo=%d\nmodern_hud_portraits=%d\n"
                  "modern_hud_health=%d\nmodern_hud_ki=%d\nmodern_hud_stocks=%d\nmodern_hud_stats=%d\n"
+                 "modern_hud_scale=%d\nmodern_hud_x=%d\nmodern_hud_y=%d\n"
                  "modern_hud_selector_visible=%d\nmodern_hud_selector_x=%d\nmodern_hud_selector_y=%d\nmodern_hud_selector_scale=%d\n"
                  "modern_hud_emblem_visible=%d\nmodern_hud_emblem_x=%d\nmodern_hud_emblem_y=%d\nmodern_hud_emblem_scale=%d",
-                 sOpacity, sTimer, sCombo, sPortraits, sHealth, sKi, sStocks, sStats,
+                 sOpacity, sTimer, sCombo, sPortraits, sHealth, sKi, sStocks, sStats, sHudScale, sHudX, sHudY,
                  sSelectorVisible, sSelectorX, sSelectorY, sSelectorScale,
                  sEmblemVisible, sEmblemX, sEmblemY, sEmblemScale);
         SDL_SetClipboardText(values);
