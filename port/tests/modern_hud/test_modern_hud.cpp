@@ -34,7 +34,7 @@ static FpSide fighter(int hp, int hpMax, int ki) {
 }
 static FpState state(FpSide a, FpSide b) { FpState st; memset(&st, 0, sizeof st); st.battle = 1; st.gauges = 1; st.side[0] = a; st.side[1] = b; st.timerSet = 1; st.timer = 99; st.timerClock = 1; return st; }
 static Labels labels() { Labels l; l.hits = "HITS"; l.damage = "DAMAGE"; l.dot = false; const char *m[5] = {"Counter!", "MAX POWER!", "Lock on", "First Attack!", "BOOST!"}; for (int i = 0; i < 5; i++) l.msg[i] = m[i]; return l; }
-static Options opts() { Options o; o.opacity = 1.0f; o.timer = true; o.combo = true; o.portraits = true; return o; }
+static Options opts() { Options o; o.opacity = 1.0f; o.gauges = true; o.timer = true; o.combo = true; o.portraits = true; o.health = true; o.ki = true; o.stocks = true; o.stats = true; return o; }
 static const float U = 1.0f, W = 640.0f;
 static int count_text(const Rec &r, const char *s) { int n = 0; for (auto &t : r.texts) if (t.s == s) n++; return n; }
 
@@ -53,6 +53,32 @@ int main() {
     // ---- numbers
     { char t[24]; damage_text(t, 24, 999, false); assert(!strcmp(t, "999")); damage_text(t, 24, 12345, false); assert(!strcmp(t, "12,345"));
       damage_text(t, 24, 12345, true); assert(!strcmp(t, "12.345")); damage_text(t, 24, 1005, false); assert(!strcmp(t, "1,005")); }
+    // ---- per-component switches and independent offsets
+    {
+        FpState s = state(fighter(50000, 70000, 60000), fighter(50000, 70000, 60000));
+        Hud baseHud; Rec base; Options baseOptions = opts();
+        draw_hud(base, baseHud, s, 10.0, U, 0, 0, W, baseOptions, labels(), false);
+        assert(!base.bands.empty());
+
+        Options noHealth = opts(); noHealth.health = false;
+        Hud h1; Rec r1; draw_hud(r1, h1, s, 10.0, U, 0, 0, W, noHealth, labels(), false);
+        Options noKi = opts(); noKi.ki = false;
+        Hud h2; Rec r2; draw_hud(r2, h2, s, 10.0, U, 0, 0, W, noKi, labels(), false);
+        Options noStocks = opts(); noStocks.stocks = false;
+        Hud h3; Rec r3; draw_hud(r3, h3, s, 10.0, U, 0, 0, W, noStocks, labels(), false);
+        assert(r1.bands.size() < base.bands.size());
+        assert(r2.bands.size() < base.bands.size());
+        assert(r3.bands.size() < base.bands.size());
+
+        Options moved = opts(); moved.stocks = false; moved.ki = false; moved.stats = false; moved.combo = false;
+        moved.offsets.healthX = 35.0f; moved.offsets.healthY = 12.0f;
+        Hud hm; Rec rm; draw_hud(rm, hm, s, 10.0, U, 0, 0, W, moved, labels(), false);
+        Options fixed = moved; fixed.offsets.healthX = 0.0f; fixed.offsets.healthY = 0.0f;
+        Hud hf; Rec rf; draw_hud(rf, hf, s, 10.0, U, 0, 0, W, fixed, labels(), false);
+        assert(!rm.bands.empty() && !rf.bands.empty());
+        assert(near(rm.bands[0].top[0] - rf.bands[0].top[0], 35.0f));
+        assert(near(rm.bands[0].top[1] - rf.bands[0].top[1], 12.0f));
+    }
     // ---- the strip's geometry, left and right
     {
         Rec r; Painter<Rec> p(r, U, 0, 0, W, 1.0f, 0.0);
