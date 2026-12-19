@@ -4024,26 +4024,8 @@ void GsDraw_WindowDestroy(void) {
 
 void GsDraw_WindowShape(void) {
     float want = (float)Port_AspectMilli() / 1000.0f;
-    int w, h;
     sWantAspect = want;
-    if (!sFullscreen && sWindow != NULL) {
-        SDL_GetWindowSize(sWindow, &w, &h);
-        SDL_SetWindowSize(sWindow, (int)((float)h * want + 0.5f), h);
-    }
-}
-
-void GsDraw_FullscreenSet(int on) {
-    if (sWindow == NULL) {
-        return;
-    }
-    sFullscreen = on;
-    SDL_SetWindowFullscreen(sWindow, on);
-}
-
-void GsDraw_FullscreenToggle(void) {
-    GsDraw_FullscreenSet(!sFullscreen);
-    Port_SettingSave("fullscreen", sFullscreen);
-    Port_SettingsWrite();
+    /* (the window is always the whole display on Android: only the picture's shape inside it changes) */
 }
 
 /* ------------------------------------------------------------------------------------------- the settings window
@@ -4091,9 +4073,6 @@ void GsGpu_SetSettings(const PortVideo *v) {
     if (v->aspectMilli != now.aspectMilli) {
         Port_SetAspectMilli(v->aspectMilli);
         GsDraw_WindowShape();
-    }
-    if (v->fullscreen != now.fullscreen) {
-        GsDraw_FullscreenSet(v->fullscreen);
     }
     gsFxOff = (unsigned)v->fxOff & 255;
     gsGlowPercent = v->glow;
