@@ -299,6 +299,30 @@ void install_fonts(const std::string &root) {
     fprintf(stderr, "bt3: fonts: %zu listed, %d copied, %d failed\n", files.size(), copied, failed);
 }
 
+// Install the bundled English catalogs into the shared app folder. Existing files are user data:
+ // never replace a user's translated or edited catalog during an application update.
+void install_translations(const std::string &root) {
+    static const char *const files[] = {
+            "labels/en.json",
+            "port/en.json"
+    };
+    for (const char *file : files) {
+        const std::string from = std::string("engine_translations/") + file;
+        const std::string to = root + "translations/" + file;
+        struct stat st;
+        if (stat(to.c_str(), &st) == 0) {
+            continue;
+        }
+        if (asset_size(from.c_str()) < 0) {
+            continue;
+        }
+        for (size_t slash = to.find('/', root.size()); slash != std::string::npos; slash = to.find('/', slash + 1)) {
+            mkdir(to.substr(0, slash).c_str(), 0755);
+        }
+        copy_asset(from.c_str(), to);
+    }
+}
+
 void append_json_string(std::string &out, const char *value) {
     static const char hex[] = "0123456789abcdef";
     out += '"';
@@ -502,6 +526,7 @@ int main(int, char **) {
         return fail("Faltan archivos dentro de la app (bt3.dat / bt3.mem).");
     }
     install_fonts(root);
+    install_translations(root);
     const std::string selectedIso = activity_extra("dragonlr.iso.path");
     const std::string installName = activity_extra("dragonlr.iso.install");
     const char *internal = SDL_GetAndroidInternalStoragePath();
