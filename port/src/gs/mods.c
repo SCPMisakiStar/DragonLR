@@ -68,6 +68,8 @@ static int sLoaded;
 static pthread_mutex_t sLock = PTHREAD_MUTEX_INITIALIZER;
 static volatile int sReload, sDirty;
 static int sCurrent = -1;           /* the mod whose script is running (its HUD calls, its log lines) */
+static int sSplitRequest;           /* split-screen requested by enabled mods for the current blank */
+static int sSplitLeftSide;          /* fighter side (0 or 1) whose view occupies the left half */
 
 extern void *PortMa_Start(const char *path, int loop);
 extern void PortMa_Stop(void *handle);
@@ -1421,6 +1423,29 @@ static void settings_save(void) {
     fclose(fp);
 }
 
+/* bt3.split_screen(enabled, leftSide): request a split view for this blank. leftSide is 1 or 2. */
+static int l_split_screen(lua_State *L) {
+    int enabled;
+    if (lua_type(L, 1) != LUA_TBOOLEAN) {
+        return luaL_error(L, "bt3.split_screen expects true or false");
+    }
+    enabled = lua_toboolean(L, 1);
+    /* Split-screen is local presentation and is not allowed during network play. */
+    if (enabled && (Port_NetSession() || Port_NetActive())) enabled = 0;
+    if (!lua_isnoneornil(L, 2)) {
+        lua_Integer side = luaL_checkinteger(L, 2);
+        if (side != 1 && side != 2) {
+            return luaL_error(L, "bt3.split_screen left side must be 1 or 2");
+        }
+        sSplitLeftSide = (int)side - 1;
+    }
+    sSplitRequest = enabled;
+    return 0;
+}
+
+int Mods_SplitScreenRequest(void) { return sSplitRequest; }
+int Mods_SplitScreenLeftSide(void) { return sSplitLeftSide; }
+
 static void open_libs(lua_State *L, int i) {
     static const char *const drop[] = {"dofile", "loadfile", "load", NULL};
     int k;
@@ -1448,13 +1473,15 @@ static void open_libs(lua_State *L, int i) {
     lua_newtable(L);
     lua_setfield(L, LUA_REGISTRYINDEX, "bt3_modules");
 
-    lua_createtable(L, 0, 6);
+    lua_createtable(L, 0, 7);
     set_int(L, "api", 1);
     lua_pushstring(L, sInfo[i].folder);
     lua_setfield(L, -2, "folder");
     lua_pushinteger(L, i);
     lua_pushcclosure(L, l_setting, 1);
     lua_setfield(L, -2, "setting");
+    lua_pushcfunction(L, l_split_screen);
+    lua_setfield(L, -2, "split_screen");
     lua_pushcfunction(L, l_rgba);
     lua_setfield(L, -2, "rgba");
     lua_pushinteger(L, i);
@@ -1708,6 +1735,7 @@ static void mods_tick_body(void) {
     ModsGame g;
     int i;
 
+    sSplitRequest = 0; /* mods must request split-screen again from on_frame each blank */
     PortEnvironment_Reset(); /* each blank starts neutral; active mods publish from on_frame */
     if (sReload || !sLoaded) {
         sReload = 0;
