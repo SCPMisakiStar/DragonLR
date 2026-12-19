@@ -49,6 +49,7 @@ extern int Battle_GetStage(void);
 static ModsGame sGame;
 static ModsCam sCam;
 static int sCamOut;
+static int sObstacle[2];
 
 static void rdf(float *out, uint8_t GAME_PTR p, int off, int n) {
     int i;
@@ -125,7 +126,7 @@ void PortMods_CamSet(const ModsCam *cam) {
    memory, just copied from the side's fighter camera. */
 /* What the scripts asked of this side's camera besides its pose, for src/battle/btl_cam.c: the zoom (thousandths,
    1000 the game's) and whether the pose is to be kept out of the stage. The game's values when no mod changed it. */
-static int sZoom[2] = {1000, 1000}, sCollide[2], sObstacle[2];
+static int sZoom[2] = {1000, 1000}, sCollide[2];
 int Port_ModsCamZoom(int side) {
     return side >= 0 && side < 2 ? sZoom[side] : 1000;
 }
