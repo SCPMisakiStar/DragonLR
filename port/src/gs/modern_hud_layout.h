@@ -374,7 +374,7 @@ struct Painter {
         s.text(cx, oy + 56 * u, num, 52 * u, low ? rgba(255, 210, 200, pulse) : rgba(255, 255, 255, 1), 1, o);
     }
 
-    void draw_side(int side, bool right, const SideIn &f, Anim &an, bool portraits, bool gauges, bool combo, const char *wordHits, const char *wordDamage,
+    void draw_side(int side, bool right, const SideIn &f, Anim &an, bool portraits, bool gauges, bool health, bool kiGauge, bool stocks, bool stats, bool combo, const char *wordHits, const char *wordDamage,
                    const char *const *msgs, bool dot) {
         (void)side;
         View v = view(right);
@@ -430,11 +430,12 @@ struct Painter {
             s.portrait(side, v.X(kFaceX), v.Y(kFaceY), kArtW * u, right, win, fade, rgba(255, 255, 255, 1));
         }
 
+        Strip st; /* shared scratch geometry for the independently drawn gauges */
+        if (stocks) {
         /* blast stock: the number under the fighter, the blade round it lit as the next stock fills */
         const float stock = an.blast / 100000.0f;
         const int count = (int)floorf(stock + 0.001f), most = f.blastMax / 100000;
         const float part = (count >= most && most > 0) ? 1.0f : stock - (float)count;
-        Strip st;
         const Rgba dark = rgba(6, 16, 40, 0.85f);
         blade(st, v, 1.0f, [dark](float) { return dark; });
         outline(st, outlineC(), 1 * u);
@@ -446,6 +447,8 @@ struct Painter {
         snprintf(num, sizeof(num), "%d", count < 0 ? 0 : count > 99 ? 99 : count);
         number(v, num, 58, 258, 66);
 
+        }
+
         /* health shakes for a moment after a hit */
         const float shake = (now - an.hitAt) < 0.25 ? (1.0f - (float)(now - an.hitAt) / 0.25f) * 3.0f : 0.0f;
         View w = v;
@@ -454,6 +457,7 @@ struct Painter {
                      sinf((float)fmod(now, 6.2831853 / 90.0) * 90.0f) * shake * u * 0.6f);
         }
 
+        if (health) {
         /* the reserve bars: one pip per bar after the one being spent, each in its bar's colour */
         for (int i = 0; i <= bars - 2; i++) {
             const float x = kPipX + (float)i * kPipStep;
@@ -488,7 +492,9 @@ struct Painter {
             strip(st, w, x0 + 8 - c0, xe + 8 - c1, 18, s0, s1, c0, c1, rgba(255, 255, 255, 0.35f), rgba(255, 255, 255, 0.35f));
         }
         #undef MH_THICK
+        }
 
+        if (kiGauge) {
         /* ki: one cell per bar, close together, along the same stroke. Then the max power gauge: charging on with full ki
            fills it, shown as blue spreading over the full cells; when it is full the powered-up mode begins and the same
            gauge is its time, running down in blue. */
@@ -520,7 +526,8 @@ struct Painter {
             }
         }
 
-        draw_stats(v, f, an, dt);
+        }
+        if (stats) { draw_stats(v, f, an, dt); }
         if (combo) { draw_combo(v, f, an, wordHits, wordDamage, msgs, dot); }
     }
 };
@@ -531,7 +538,7 @@ struct Labels {
     const char *msg[5];              /* the five event messages */
     bool dot;                        /* thousands with a dot (es, pt) */
 };
-struct Options { float opacity; bool gauges, timer, combo, portraits; };
+struct Options { float opacity; bool gauges, timer, combo, portraits, health, ki, stocks, stats; };
 
 struct Hud {
     Anim an[2];
@@ -582,7 +589,7 @@ bool draw_hud(Sink &s, Hud &h, const FpState &st, double now, float u, float ox,
             in.hudHits = 0; in.hudDamage = -1; in.hitSeq = h.an[side].hitSeq; in.msgSeq = h.an[side].msgSeq;
         }
         if (o.gauges || o.combo) {
-            p.draw_side(side, place == 1, in, h.an[side], o.portraits, o.gauges, o.combo, lb.hits, lb.damage, lb.msg, lb.dot);
+            p.draw_side(side, place == 1, in, h.an[side], o.portraits, o.gauges, o.health, o.ki, o.stocks, o.stats, o.combo, lb.hits, lb.damage, lb.msg, lb.dot);
         }
     }
     // In Gameplay modern, an unlimited fight has no timer indicator at all (not even its frame).
