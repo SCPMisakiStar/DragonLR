@@ -279,6 +279,9 @@ static void labels(Labels *lb) {
     }
 }
 
+// Shared between the visibility check and draw call within the same ImGui frame.
+static bool sFrameSnapshotReady;
+
 // Does it have something to show (ui.cpp builds a frame for it: without this it would never be drawn).
 bool ModernHud_Active(void) {
     static int sVerbose = -1;
@@ -304,7 +307,7 @@ bool ModernHud_Active(void) {
     if (sVerbose) {
         const unsigned failures = PortPanels_ReadFailures();
         if (failures != sLoggedFailures) {
-            fprintf(stderr, "[HUD] fight snapshot read failures: %u\\n", failures);
+            fprintf(stderr, "[HUD] fight snapshot read failures: %u\n", failures);
             sLoggedFailures = failures;
         }
     }
@@ -698,8 +701,6 @@ static void draw_switch_emblem(ImDrawList *dl, const FpSide &side, ImVec2 center
         art_image(dl, sTexArrows, ImVec2(c.x - aw * 0.5f, c.y - ah * 0.5f), ImVec2(c.x + aw * 0.5f, c.y + ah * 0.5f));
     }
 }
-
-static bool sFrameSnapshotReady;
 
 void ModernHud_Draw(void) {
     load();
