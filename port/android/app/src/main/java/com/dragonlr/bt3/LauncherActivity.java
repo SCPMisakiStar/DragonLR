@@ -236,7 +236,7 @@ public class LauncherActivity extends Activity {
     private void showMainMenu() {
         FrameLayout root = createMenuRoot(false);
         addMenuOption(currentMenuColumn, "Budokai Tenkaichi 3", true);
-        addMenuOption(currentMenuColumn, "Budokai 3 HD (Beta)", false);
+        addMenuOption(currentMenuColumn, "Tenkaichi Tag Team [Beta]", false);
         currentMenuRoot = root;
         menuScreen = 0;
         setContentView(root);
