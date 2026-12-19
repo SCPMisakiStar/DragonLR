@@ -69,8 +69,15 @@ static ImFont *sModernHudFont;
 static int sLoaded, sOpacity = 100, sTimer = 1, sCombo = 1, sPortraits = 1;
 static int sHealth = 1, sKi = 1, sStocks = 1, sStats = 1;
 static int sHudScale = 100, sHudX = 0, sHudY = 0;
+static int sPortraitX, sPortraitY, sStocksX, sStocksY, sHealthX, sHealthY;
+static int sKiX, sKiY, sStatsX, sStatsY, sComboX, sComboY, sTimerX, sTimerY;
 static int sSelectorX = 146, sSelectorY = 420, sSelectorScale = 100, sSelectorVisible = 1;
 static int sEmblemX = 226, sEmblemY = 130, sEmblemScale = 100, sEmblemVisible = 1;
+static int hud_offset(const char *name) {
+    const int value = Port_Setting(name, 0);
+    return value < -200 ? -200 : value > 200 ? 200 : value;
+}
+
 static void load(void) {
     if (!sLoaded) {
         sLoaded = 1;
@@ -86,6 +93,13 @@ static void load(void) {
         sHudScale = Port_Setting("modern_hud_scale", 100);
         sHudX = Port_Setting("modern_hud_x", 0);
         sHudY = Port_Setting("modern_hud_y", 0);
+        sPortraitX = hud_offset("modern_hud_portrait_x"); sPortraitY = hud_offset("modern_hud_portrait_y");
+        sStocksX = hud_offset("modern_hud_stocks_x"); sStocksY = hud_offset("modern_hud_stocks_y");
+        sHealthX = hud_offset("modern_hud_health_x"); sHealthY = hud_offset("modern_hud_health_y");
+        sKiX = hud_offset("modern_hud_ki_x"); sKiY = hud_offset("modern_hud_ki_y");
+        sStatsX = hud_offset("modern_hud_stats_x"); sStatsY = hud_offset("modern_hud_stats_y");
+        sComboX = hud_offset("modern_hud_combo_x"); sComboY = hud_offset("modern_hud_combo_y");
+        sTimerX = hud_offset("modern_hud_timer_x"); sTimerY = hud_offset("modern_hud_timer_y");
         sHudScale = sHudScale < 50 ? 50 : sHudScale > 150 ? 150 : sHudScale;
         sHudX = sHudX < -200 ? -200 : sHudX > 200 ? 200 : sHudX;
         sHudY = sHudY < -200 ? -200 : sHudY > 200 ? 200 : sHudY;
@@ -739,6 +753,13 @@ void ModernHud_Draw(void) {
     o.ki = sKi != 0;
     o.stocks = sStocks != 0;
     o.stats = sStats != 0;
+    o.offsets.portraitX = (float)sPortraitX; o.offsets.portraitY = (float)sPortraitY;
+    o.offsets.stocksX = (float)sStocksX; o.offsets.stocksY = (float)sStocksY;
+    o.offsets.healthX = (float)sHealthX; o.offsets.healthY = (float)sHealthY;
+    o.offsets.kiX = (float)sKiX; o.offsets.kiY = (float)sKiY;
+    o.offsets.statsX = (float)sStatsX; o.offsets.statsY = (float)sStatsY;
+    o.offsets.comboX = (float)sComboX; o.offsets.comboY = (float)sComboY;
+    o.offsets.timerX = (float)sTimerX; o.offsets.timerY = (float)sTimerY;
     Labels lb;
     labels(&lb);
     // pixels a design unit: the picture's height / 940, whatever its shape (the layout is in units of its height)
@@ -770,6 +791,17 @@ void ModernHud_Draw(void) {
         draw_transform_selector(s.dl, *drawState, hudX, hudY, (float)gUiPresentW, hudU, Port_HudSwap() != 0);
     }
     s.dl->PopClipRect();
+}
+
+static void hud_offset_controls(const char *label, int *x, int *y, const char *keyX, const char *keyY) {
+    if (ImGui::TreeNode(label)) {
+        if (ImGui::SliderInt("Posicion X", x, -200, 200) | ImGui::SliderInt("Posicion Y", y, -200, 200)) {
+            Port_SettingSave(keyX, *x);
+            Port_SettingSave(keyY, *y);
+            Port_SettingsWrite();
+        }
+        ImGui::TreePop();
+    }
 }
 
 // Gameplay modern enables the Modern HUD; these settings only customize its appearance.
@@ -817,6 +849,15 @@ void ModernHud_Settings(void) {
     if (ImGui::Checkbox("Barras de Ki y MAX / Sparking", &ki)) { sKi = ki; Port_SettingSave("modern_hud_ki", sKi); Port_SettingsWrite(); }
     if (ImGui::Checkbox("Stocks / reservas", &stocks)) { sStocks = stocks; Port_SettingSave("modern_hud_stocks", sStocks); Port_SettingsWrite(); }
     if (ImGui::Checkbox("Iconos de estadisticas", &stats)) { sStats = stats; Port_SettingSave("modern_hud_stats", sStats); Port_SettingsWrite(); }
+    ImGui::Separator();
+    ImGui::TextUnformatted("Posicion independiente de componentes");
+    hud_offset_controls("Retratos", &sPortraitX, &sPortraitY, "modern_hud_portrait_x", "modern_hud_portrait_y");
+    hud_offset_controls("Vida", &sHealthX, &sHealthY, "modern_hud_health_x", "modern_hud_health_y");
+    hud_offset_controls("Ki y MAX / Sparking", &sKiX, &sKiY, "modern_hud_ki_x", "modern_hud_ki_y");
+    hud_offset_controls("Stocks", &sStocksX, &sStocksY, "modern_hud_stocks_x", "modern_hud_stocks_y");
+    hud_offset_controls("Estadisticas", &sStatsX, &sStatsY, "modern_hud_stats_x", "modern_hud_stats_y");
+    hud_offset_controls("Contador de golpes y mensajes", &sComboX, &sComboY, "modern_hud_combo_x", "modern_hud_combo_y");
+    hud_offset_controls("Temporizador", &sTimerX, &sTimerY, "modern_hud_timer_x", "modern_hud_timer_y");
     ImGui::Separator();
     ImGui::TextUnformatted("Selector de companeros y transformaciones");
     bool selectorVisible = sSelectorVisible != 0;
