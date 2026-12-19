@@ -42,7 +42,7 @@ return {
         .. "automáticamente cuando se alejan; cada mitad sigue a su jugador. Los controles siguen yendo según la "
         .. "cámara del juego.",
     settings = {
-        { id = "fill", label = "Separación en pantalla", type = "slider", min = 40, max = 95, step = 1, default = 78,
+        { id = "fill", label = "Separación en pantalla", type = "slider", min = 40, max = 95, step = 1, default = 70,
           tip = "Cuánto del ancho de la pantalla ocupa la distancia entre los luchadores (95: casi en las esquinas)." },
         { id = "near", label = "Distancia mínima", type = "slider", min = 40, max = 160, step = 1, default = 100,
           tip = "Lo cerca que puede llegar la cámara, respecto a la distancia normal del juego (100 %)." },
