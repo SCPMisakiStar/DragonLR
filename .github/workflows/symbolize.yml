@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 55d0e2d
+          ref: 55d0e2d80d8e7b257e37b7420a230266047f506b
       - name: Tools
         run: |
           sudo apt-get update -q
