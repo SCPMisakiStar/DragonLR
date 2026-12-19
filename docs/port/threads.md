@@ -10,7 +10,7 @@ none of this was measured on a device yet (see "To measure").
 | `bt3-render` | `gs/gs_core.c` (`render_thread`) | at GPU back-end start, if the setting `render_thread` is on and the device has more than 2 logical cores; not with OpenGL | process | Runs the back end, the window and the draw list while the game computes the next tick. Toggled by "Render on a second processor core" (needs "Apply now"). |
 | `bt3-present` | `gs/gs_gpu.c` (SDL thread) | at back-end start, only on devices where `sPresentAllowed` (Mali) | process | Hands finished frames to the swapchain so the render thread is not blocked by present. |
 | `bt3-lag-wait` | `gs/gs_gpu.c` (`lag_waiter`) | first low-input-lag fence | process | Waits on GPU fences for the "Low input lag (experimental)" option. |
-| texture decode workers (`bt3-texdec`-style, one per index) | `gs/gs_draw.c` (`tex_decode_worker`) | first texture decode job | process | Count = logical cores - 2, capped at 3 on mobile (7 max); `BT3_TEX_THREADS` overrides. The calling thread also decodes rows. |
+| `bt3-tex-0` .. `bt3-tex-6` (texture decode workers) | `gs/gs_draw.c` (`tex_decode_worker`) | first texture decode job | process | Count = logical cores - 2, capped at 3 on mobile (7 max); `BT3_TEX_THREADS` overrides. The calling thread also decodes rows. |
 | `bt3-texpack` | `gs/gs_texpack.c` (SDL thread) | when a texture pack is opened and not in synchronous mode | until the pack closes | Reads replacement textures ahead of use. |
 | `a11y` | `gs/a11y.c` (SDL thread) | when screen-reader speech is enabled | process | Speaks text through the Android TTS bridge. |
 | `bt3-mlabels`, `bt3-mitem`, `bt3-mart` | `gs/menu_text.c` | when the menu text system starts | until done (detached) | Prepare menu labels, item text and art from the engine fonts. |
@@ -29,4 +29,4 @@ none of this was measured on a device yet (see "To measure").
 - Texture decode workers are created lazily on first use; on weak devices the first texture burst pays the creation cost.
 
 ## To measure on a device
-Capture a Perfetto trace of a fight and the menus and check: the thread list matches this table; `bt3-game` and `bt3-render` utilisation and their frame pacing; whether `bt3-texdec` workers contend with the game thread on 4-core devices; the memory each thread's stack adds.
+Capture a Perfetto trace of a fight and the menus and check: the thread list matches this table; `bt3-game` and `bt3-render` utilisation and their frame pacing; whether the `bt3-tex-N` workers contend with the game thread on 4-core devices; the memory each thread's stack adds.
