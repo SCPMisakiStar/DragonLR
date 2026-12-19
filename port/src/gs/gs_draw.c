@@ -16,7 +16,7 @@
  * frame-buffer masks, 16-bit targets' precision.
  */
 #include <pthread.h>
-#include "port_thread.h"
+#include "../port_thread.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>

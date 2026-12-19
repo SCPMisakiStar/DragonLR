@@ -22,7 +22,7 @@
  * this file keeps is on the renderer's side (not saved by a rollback, not in the desync checksum). Texture-pack
  * replacements take precedence. */
 #include "menu_text.h"
-#include "port_thread.h"
+#include "../port_thread.h"
 #include "menu_labels.h"
 #include "ui_text_extract.h" /* UiText_EuropeanOnStartup */
 #include "menu_translation.h"

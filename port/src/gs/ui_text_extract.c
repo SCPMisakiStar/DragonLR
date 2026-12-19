@@ -1,6 +1,6 @@
 /* Extract the game's UTF-16 menu, mode and story text tables at startup. */
 #include "ui_text_extract.h"
-#include "port_thread.h"
+#include "../port_thread.h"
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>

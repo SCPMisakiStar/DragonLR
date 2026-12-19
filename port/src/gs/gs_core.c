@@ -19,7 +19,7 @@
  * software rasteriser; BT3_GS=gpu sends the primitives to the GPU back end (gs_gpu.c) and opens a window.
  */
 #include <stdint.h>
-#include "port_thread.h"
+#include "../port_thread.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <math.h>
