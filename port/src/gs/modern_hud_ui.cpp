@@ -228,7 +228,7 @@ struct ImSink {
         dl->AddConvexPolyFilled(p, n, c32(c));
     }
     void glow(float x, float y, float r, Rgba inner, Rgba mid) { ModsUi_Glow(dl, ImVec2(x, y), r, c32(inner), c32(mid)); }
-    void portrait(int side, float x, float y, float w, bool flip, const float *win, const float *fade, Rgba tint) {
+    void portrait(int side, float x, float y, float w, bool flip, const float *win, const float *fade, Rgba tint, float heightScale = 1.0f) {
         const FpSide &s = fp->side[side];
         const int m = s.active;
         SDL_GPUTexture *tex;
@@ -237,7 +237,13 @@ struct ImSink {
             !FightPanels_Art(s.m[m].path, s.m[m].chara, s.m[m].costume, &tex, &hx, &hy, &hs, &fx, &fy)) {
             return;
         }
+        const int vtxStart = dl->VtxBuffer.Size;
         ModsUi_PortraitFace(dl, tex, fx, fy, x, y, w, flip, win, fade, 0, c32(tint));
+        if (heightScale != 1.0f) {
+            for (int i = vtxStart; i < dl->VtxBuffer.Size; i++) {
+                dl->VtxBuffer[i].pos.y = y + (dl->VtxBuffer[i].pos.y - y) * heightScale;
+            }
+        }
     }
 
     // One string at a baked size, scaled about `at` to its size.
