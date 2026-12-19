@@ -30,9 +30,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#if defined(BT3_ANDROID)
 #include <unistd.h>
-#endif
 
 #include "../../third_party/lua/lua.h"
 #include "../../third_party/lua/lauxlib.h"
@@ -1379,10 +1377,8 @@ static void settings_save(void) {
     const char *path = settings_path();
     FILE *fp;
     char *old = NULL, *line, *next, key[160];
-#if defined(BT3_ANDROID)
     char tempPath[1024];
     int tempFd;
-#endif
     long size = 0;
     int i, k;
 
@@ -1390,7 +1386,6 @@ static void settings_save(void) {
         return;
     }
     old = read_file(path, &size);
-#if defined(BT3_ANDROID)
     /* Keep the previous settings intact if the process is interrupted or storage fills
        while writing. The temporary file is a sibling so rename stays on one filesystem. */
     if (snprintf(tempPath, sizeof(tempPath), "%s.tmp.XXXXXX", path) >= (int)sizeof(tempPath)) {
@@ -1409,13 +1404,6 @@ static void settings_save(void) {
         free(old);
         return;
     }
-#else
-    fp = fopen(path, "w");
-    if (fp == NULL) {
-        free(old);
-        return;
-    }
-#endif
     for (line = old; line != NULL && *line != '\0'; line = next) {
         int ours = 0;
         next = strchr(line, '\n');
@@ -1441,7 +1429,6 @@ static void settings_save(void) {
         }
     }
     Mods_Unlock();
-#if defined(BT3_ANDROID)
     if (fflush(fp) != 0 || fsync(fileno(fp)) != 0) {
         fclose(fp);
         unlink(tempPath);
@@ -1454,9 +1441,6 @@ static void settings_save(void) {
     if (rename(tempPath, path) != 0) {
         unlink(tempPath);
     }
-#else
-    fclose(fp);
-#endif
 }
 
 static void open_libs(lua_State *L, int i) {

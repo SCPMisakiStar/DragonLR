@@ -7,13 +7,12 @@
 
    Port_Ptr: a game address (a 4-byte value read from the game's memory, a PS2 address) -> a pointer to use here.
    Port_Addr: a pointer to memory the game can reach -> the game address to hand it or to store in its memory.
-   Both keep 0 / NULL. On Linux and Windows they are plain casts. Pointers the game passes to a port function, and
+   Both keep 0 / NULL. Pointers the game passes to a port function, and
    those a port function returns, need neither: they cross calls as ordinary pointers on every system. */
 #ifndef PORT_ADDR_H
 #define PORT_ADDR_H
 #include <stdint.h>
 
-#if defined(BT3_ANDROID)
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -28,10 +27,4 @@ static inline void *Port_Ptr(uint32_t addr) {
 static inline uint32_t Port_Addr(const volatile void *p) {
     return p != 0 ? (uint32_t)((uintptr_t)p - PORT_WINDOW) : 0;
 }
-#else
-/* Linux and Windows: the casts themselves, as the code had them before these names existed (macros, not functions:
-   the compiler sees what it saw then, whatever its options). */
-#define Port_Ptr(addr) ((void *)(uintptr_t)(uint32_t)(addr))
-#define Port_Addr(p) ((uint32_t)(uintptr_t)(p))
-#endif
 #endif

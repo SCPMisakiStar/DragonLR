@@ -519,13 +519,9 @@ int Ui_Init(SDL_Window *window, SDL_GPUDevice *device, void *gl_context, const c
     }
     if (device == NULL) { // the OpenGL back end (gs_gl.c), with its context current
         sGL = 1;
-#ifdef BT3_ANDROID
         // OpenGL ES: the desktop's "330 core" does not compile there, and Dear ImGui asserts (the program ends) on
         // the first frame this window draws anything.
         const char *glsl = "#version 300 es";
-#else
-        const char *glsl = "#version 330 core";
-#endif
         if (!ImGui_ImplSDL3_InitForOpenGL(window, (SDL_GLContext)gl_context)) {
             return 0;
         }

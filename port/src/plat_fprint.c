@@ -1090,11 +1090,7 @@ static void list_build(void) {
 }
 
 static uint64_t mtime_of(const struct stat *st) {
-#if defined(__linux__)
-    return (uint64_t)st->st_mtim.tv_sec * 1000000000ull + (uint64_t)st->st_mtim.tv_nsec;
-#else
-    return (uint64_t)st->st_mtime;
-#endif
+    return (uint64_t)st->st_mtim.tv_sec * 1000000000ull + (uint64_t)st->st_mtim.tv_nsec; /* nanoseconds (Android's bionic) */
 }
 
 static uint32_t str_hash(const char *s) {
