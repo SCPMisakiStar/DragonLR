@@ -638,8 +638,10 @@ static void start(Player *p, const char *path) {
         stop(p);
         return;
     }
-    fprintf(stderr, "[media][adx] started player=%d backend=adx path=%s channels=%u rate=%u samples=%u loop=%d volume=%d paused=%d\n",
-            player, path, p->channels, p->rate, p->total, p->loop, p->vol, p->paused);
+    if (player < 2 || player >= 4) {
+        fprintf(stderr, "[media][adx] started player=%d backend=adx path=%s channels=%u rate=%u samples=%u loop=%d volume=%d paused=%d\n",
+                player, path, p->channels, p->rate, p->total, p->loop, p->vol, p->paused);
+    }
 }
 
 /* ------------------------------------------------------------------------------- the library's functions */
