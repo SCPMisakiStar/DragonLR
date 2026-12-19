@@ -743,10 +743,10 @@ void ModernHud_Draw(void) {
     labels(&lb);
     // pixels a design unit: the picture's height / 940, whatever its shape (the layout is in units of its height)
     const float u = (float)gUiPresentH / kRefH;
+    const ImVec2 c0((float)gUiPresentX, (float)gUiPresentY), c1((float)(gUiPresentX + gUiPresentW), (float)(gUiPresentY + gUiPresentH));
     const float hudU = u * ((float)sHudScale / 100.0f);
     const float hudX = c0.x + (float)sHudX * u;
     const float hudY = c0.y + (float)sHudY * u;
-    const ImVec2 c0((float)gUiPresentX, (float)gUiPresentY), c1((float)(gUiPresentX + gUiPresentW), (float)(gUiPresentY + gUiPresentH));
     s.dl->PushClipRect(c0, c1, true);
     draw_hud(s, sHud, *drawState, ImGui::GetTime(), hudU, hudX, hudY, (float)gUiPresentW, o, lb, Port_HudSwap() != 0);
     // The shared switch charge stays visible, as its own emblem, throughout a modern team fight (the selector open or not).
@@ -759,7 +759,7 @@ void ModernHud_Draw(void) {
                 sFullSince[viewSide] = -1.0;
                 continue;
             }
-            const float ex = viewSide == 0 ? hudX + (float)sEmblemX * hudU : c1.x - (float)sEmblemX * hudU;
+            const float ex = viewSide == 0 ? hudX + (float)sEmblemX * hudU : c1.x + (float)sHudX * u - (float)sEmblemX * hudU;
             draw_switch_emblem(s.dl, side, ImVec2(ex, hudY + (float)sEmblemY * hudU), hudU, now, &sFullSince[viewSide]);
         }
     } else {
@@ -775,7 +775,7 @@ void ModernHud_Draw(void) {
 // Gameplay modern enables the Modern HUD; these settings only customize its appearance.
 void ModernHud_Settings(void) {
     load();
-    ImGui::TextDisabled("Modern HUD follows Gameplay modern.");
+    ImGui::TextDisabled("El HUD moderno sigue la opcion Gameplay moderno.");
     ImGui::TextUnformatted("Diseno general");
     if (ImGui::SliderInt("Escala general", &sHudScale, 50, 150, "%d%%") |
         ImGui::SliderInt("Desplazamiento X", &sHudX, -200, 200) |
@@ -788,7 +788,7 @@ void ModernHud_Settings(void) {
     ImGui::SetItemTooltip("Ajusta el conjunto del HUD sin cambiar sus proporciones internas.");
     ImGui::Indent();
     int op = sOpacity;
-    if (ImGui::SliderInt("Opacity", &op, 30, 100, "%d%%")) {
+    if (ImGui::SliderInt("Opacidad", &op, 30, 100, "%d%%")) {
         sOpacity = (op + 2) / 5 * 5;
         sOpacity = sOpacity < 30 ? 30 : sOpacity > 100 ? 100 : sOpacity;
         Port_SettingSave("modern_hud_opacity", sOpacity);
@@ -796,17 +796,17 @@ void ModernHud_Settings(void) {
     }
     bool t = sTimer != 0, c = sCombo != 0, p = sPortraits != 0;
     bool hp = sHealth != 0, ki = sKi != 0, stocks = sStocks != 0, stats = sStats != 0;
-    if (ImGui::Checkbox("Draw the timer", &t)) {
+    if (ImGui::Checkbox("Mostrar temporizador", &t)) {
         sTimer = t;
         Port_SettingSave("modern_hud_timer", sTimer);
         Port_SettingsWrite();
     }
-    if (ImGui::Checkbox("Draw the combo counter", &c)) {
+    if (ImGui::Checkbox("Mostrar contador de golpes", &c)) {
         sCombo = c;
         Port_SettingSave("modern_hud_combo", sCombo);
         Port_SettingsWrite();
     }
-    if (ImGui::Checkbox("Draw the portraits", &p)) {
+    if (ImGui::Checkbox("Mostrar retratos", &p)) {
         sPortraits = p;
         Port_SettingSave("modern_hud_portraits", sPortraits);
         Port_SettingsWrite();
@@ -849,9 +849,13 @@ void ModernHud_Settings(void) {
         Port_SettingSave("modern_hud_emblem_scale", sEmblemScale);
         Port_SettingsWrite();
     }
-    if (ImGui::Button("Restaurar posiciones y escalas")) {
+    if (ImGui::Button("Restaurar valores visuales")) {
+        sHudScale = 100; sHudX = 0; sHudY = 0;
         sSelectorX = 146; sSelectorY = 420; sSelectorScale = 100; sSelectorVisible = 1;
         sEmblemX = 226; sEmblemY = 130; sEmblemScale = 100; sEmblemVisible = 1;
+        Port_SettingSave("modern_hud_scale", sHudScale);
+        Port_SettingSave("modern_hud_x", sHudX);
+        Port_SettingSave("modern_hud_y", sHudY);
         Port_SettingSave("modern_hud_selector_x", sSelectorX);
         Port_SettingSave("modern_hud_selector_y", sSelectorY);
         Port_SettingSave("modern_hud_selector_scale", sSelectorScale);
