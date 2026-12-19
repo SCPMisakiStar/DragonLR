@@ -22,6 +22,7 @@ std::atomic<UiOpenFunction> sUiOpen(nullptr);
 std::atomic<UiOpenFunction> sMenuTouch(nullptr);
 typedef int (*MiscFunction)(int);
 std::atomic<MiscFunction> sMisc(nullptr);
+std::atomic<MiscFunction> sAppPause(nullptr);
 std::atomic<CacheTrimFunction> sCacheTrim(nullptr);
 
 // Keep borrowed library entry points alive until every call has returned.
@@ -123,6 +124,8 @@ bool Android_GameApiResolve(void *library) {
             dlsym(library, "Port_AndroidMenuTouch"));
     MiscFunction misc = reinterpret_cast<MiscFunction>(
             dlsym(library, "Port_AndroidMiscButton"));
+    MiscFunction appPause = reinterpret_cast<MiscFunction>(
+            dlsym(library, "Port_AndroidAppPause"));
     CacheTrimFunction cacheTrim = reinterpret_cast<CacheTrimFunction>(
             dlsym(library, "Port_AndroidTrimCaches"));
 
@@ -133,6 +136,7 @@ bool Android_GameApiResolve(void *library) {
         sUiOpen.store(uiOpen, std::memory_order_release);
         sMenuTouch.store(menuTouch, std::memory_order_release);
         sMisc.store(misc, std::memory_order_release);
+        sAppPause.store(appPause, std::memory_order_release);
         sCacheTrim.store(cacheTrim, std::memory_order_release);
         sGameMain.store(run, std::memory_order_release);
         sTrimPending = false;
@@ -185,6 +189,14 @@ bool Android_GameApiMiscButton(int click) {
 
     MiscFunction active = sMisc.load(std::memory_order_acquire);
     return active != nullptr && active(click) != 0;
+}
+
+void Android_GameApiAppPause(bool paused) {
+    ApiCallGuard call;
+    if (!call) return;
+
+    MiscFunction active = sAppPause.load(std::memory_order_acquire);
+    if (active != nullptr) active(paused ? 1 : 0);
 }
 
 void Android_GameApiTrimCaches(void) {
@@ -247,5 +259,6 @@ void Android_GameApiReset(void) {
     sUiOpen.store(nullptr, std::memory_order_release);
     sMenuTouch.store(nullptr, std::memory_order_release);
     sMisc.store(nullptr, std::memory_order_release);
+    sAppPause.store(nullptr, std::memory_order_release);
     sCacheTrim.store(nullptr, std::memory_order_release);
 }

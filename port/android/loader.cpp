@@ -386,6 +386,10 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_dragonlr_bt3_GameActivity_nativeM
     return Android_GameApiMiscButton((int)click) ? JNI_TRUE : JNI_FALSE;
 }
 
+extern "C" JNIEXPORT void JNICALL Java_com_dragonlr_bt3_GameActivity_nativeAppPause(JNIEnv *, jclass, jboolean paused) {
+    Android_GameApiAppPause(paused == JNI_TRUE);
+}
+
 extern "C" JNIEXPORT void JNICALL Java_com_dragonlr_bt3_GameActivity_nativeButton(JNIEnv *, jclass, jint button, jboolean down) {
     Android_InputButton(button, down);
 }

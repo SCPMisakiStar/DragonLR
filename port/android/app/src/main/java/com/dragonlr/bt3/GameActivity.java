@@ -34,6 +34,8 @@ public class GameActivity extends SDLActivity {
     static native boolean nativeRunning();
     static native boolean nativeSettingsOpen();
     static native boolean nativeMenuTouch();
+    /** The app left (true) or came back to (false) the screen: the game stops at its next vertical blank / goes on. */
+    static native void nativeAppPause(boolean paused);
     /** 0: is the MISC button on screen? 1: the player tapped it (opens the short settings list). */
     static native boolean nativeMiscButton(int click);
     static native void nativeButton(int button, boolean down);
@@ -120,12 +122,14 @@ public class GameActivity extends SDLActivity {
         if (touchControls != null) {
             touchControls.releaseForInactiveWindow();
         }
+        nativeAppPause(true);
         super.onPause();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        nativeAppPause(false);
         super.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
         applyImmersiveMode();
     }

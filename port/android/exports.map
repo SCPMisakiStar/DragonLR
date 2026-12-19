@@ -5,6 +5,7 @@
           Port_AndroidUiOpen;
           Port_AndroidMenuTouch;
           Port_AndroidMiscButton;
+          Port_AndroidAppPause;
           Port_AndroidTrimCaches;
   local: *;
 };

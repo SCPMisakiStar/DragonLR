@@ -189,9 +189,47 @@ unsigned long long Port_BlankNs(void) { return BLANK_NS; }
 PORT_HOST static int sPaceSlack;
 
 
+/* ---- The app is not on screen (Android's onPause .. onResume, told by GameActivity through the launcher) ----------
+   The game stops at its next vertical blank and stays stopped: no ticks, no audio ticks, no battery spent, and the pace
+   grid is started again on return so the time spent away is not "caught up". Without this, the game kept running
+   until the stopped render thread finally blocked it, a few frames later and by accident. */
+#include <pthread.h>
+PORT_HOST static pthread_mutex_t sAppLock = PTHREAD_MUTEX_INITIALIZER;
+PORT_HOST static pthread_cond_t sAppCond = PTHREAD_COND_INITIALIZER;
+PORT_HOST static volatile int sAppPaused;
+
+extern void Port_SettingsWrite(void);
+/* paused 1: the app goes to the background; 0: it is back. Called from the Android UI thread. */
+int Port_AndroidAppPause(int paused) {
+    pthread_mutex_lock(&sAppLock);
+    sAppPaused = paused != 0;
+    pthread_cond_broadcast(&sAppCond);
+    pthread_mutex_unlock(&sAppLock);
+    if (paused) {
+        Port_SettingsWrite(); /* the process can be killed while in the background: what was changed is on disk by now */
+    }
+    fprintf(stderr, "bt3: app %s\n", paused ? "in the background: the game waits" : "back on screen");
+    return 1;
+}
+
+static void app_pause_wait(void) {
+    if (!sAppPaused) {
+        return;
+    }
+    pthread_mutex_lock(&sAppLock);
+    while (sAppPaused) {
+        pthread_cond_wait(&sAppCond, &sAppLock);
+    }
+    pthread_mutex_unlock(&sAppLock);
+    next = 0; /* a new pace grid from now */
+}
+
 static void vblank_wait(void) {
     struct timespec ts;
-    unsigned long long t = now_ns(), after;
+    unsigned long long t, after;
+
+    app_pause_wait();
+    t = now_ns();
 
     if (gPortPaceShiftNs != 0) {
         if (next != 0) {

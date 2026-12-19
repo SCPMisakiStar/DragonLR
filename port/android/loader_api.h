@@ -9,6 +9,7 @@ void Android_GameApiSetDeviceInfo(const PortDeviceInfo *info);
 bool Android_GameApiSettingsOpen(void);
 bool Android_GameApiMenuTouch(void);
 bool Android_GameApiMiscButton(int click);
+void Android_GameApiAppPause(bool paused);
 void Android_GameApiTrimCaches(void);
 void Android_GameApiReset(void);
 
