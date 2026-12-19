@@ -1536,10 +1536,10 @@ local function draw_side(hud, side, right, f, an, now)
 
     -- Equipo (Tag / 5VS5): sustituye por completo el panel vanilla por la bandeja metálica
     -- y la barra conectada al medidor real de relevo del motor.
-    local ownTray = f.switch_gauge ~= nil
-    if bt3.setting("team") then
+    local ownTray = f.switch_gauge ~= nil and min(f.count or 1, 5) >= 2
+    if bt3.setting("team") and ownTray then
         hud.hide_game("team")
-        if ownTray then draw_team_tray(hud, V, side, right, f, now, false) end
+        draw_team_tray(hud, V, side, right, f, now, false)
     end
 
     -- de abajo arriba: fondo del personaje > retrato > marco metálico con todas sus piezas
