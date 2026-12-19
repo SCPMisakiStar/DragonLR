@@ -1,7 +1,7 @@
 /*
  * The player's settings, kept between runs in a small text file of `name=number` lines:
  *
- *     bt3_settings.txt in the current directory, or the path in $BT3_SETTINGS (an empty $BT3_SETTINGS: no file)
+ *     bt3_settings.txt in the app folder (the directory the launcher starts the game in; pinned to an absolute path at first use), or the path in $BT3_SETTINGS (an empty $BT3_SETTINGS: no file)
  *
  * The settings overlay (port/src/gs/gs_gpu.c) writes it whenever a setting changes. At start an environment
  * variable (BT3_SCALE, BT3_ASPECT, ...) still wins over the file, so a single run can be started differently.
@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 #include "plat_settings.h"
 
 #define MAX_SETTINGS 200
@@ -27,9 +28,34 @@ static int sCount;
 static pthread_once_t sOnce = PTHREAD_ONCE_INIT;
 static pthread_mutex_t sLock = PTHREAD_MUTEX_INITIALIZER;
 
-static const char *path(void) {
+/* The file is pinned to an absolute path the first time it is needed: the launcher makes the app folder the current
+   directory before the game starts, so a later chdir (a mod, a library) can never move or split the settings. */
+static char sPath[1024];
+static int sPathOn;
+static pthread_once_t sPathOnce = PTHREAD_ONCE_INIT;
+
+static void path_init(void) {
     const char *p = getenv("BT3_SETTINGS");
-    return p == NULL ? "bt3_settings.txt" : p[0] == '\0' ? NULL : p;
+    char cwd[900];
+
+    if (p != NULL) {
+        if (p[0] != '\0' && strlen(p) < sizeof(sPath)) {
+            strcpy(sPath, p);
+            sPathOn = 1;
+        }
+        return;
+    }
+    if (getcwd(cwd, sizeof(cwd)) != NULL && snprintf(sPath, sizeof(sPath), "%s/bt3_settings.txt", cwd) < (int)sizeof(sPath)) {
+        sPathOn = 1;
+    } else {
+        strcpy(sPath, "bt3_settings.txt");
+        sPathOn = 1;
+    }
+}
+
+static const char *path(void) {
+    pthread_once(&sPathOnce, path_init);
+    return sPathOn ? sPath : NULL;
 }
 
 static void load(void) {
@@ -138,7 +164,14 @@ void Port_SettingsWrite(void) {
     int i;
 
     pthread_mutex_lock(&sLock);
-    fp = sDirty && path() != NULL ? fopen(path(), "w") : NULL;
+    /* written to a temporary file and renamed over the real one, so a crash or a full disk mid-write cannot leave a
+       half-written settings file (a torn file would reset every setting) */
+    char tmp[1032];
+    int ok = 0;
+    fp = NULL;
+    if (sDirty && path() != NULL && snprintf(tmp, sizeof(tmp), "%s.tmp", path()) < (int)sizeof(tmp)) {
+        fp = fopen(tmp, "w");
+    }
     if (fp != NULL) {
         for (i = 0; i < sCount; i++) {
             fprintf(fp, "%s=%d\n", sSet[i].name, sSet[i].value);
@@ -146,7 +179,15 @@ void Port_SettingsWrite(void) {
         for (i = 0; i < sTextCount; i++) {
             fprintf(fp, "%s=\"%s\"\n", sText[i].name, sText[i].value);
         }
-        fclose(fp);
+        ok = fflush(fp) == 0 && !ferror(fp);
+        ok = (fclose(fp) == 0) && ok;
+        if (ok) {
+            ok = rename(tmp, path()) == 0;
+        }
+        if (!ok) {
+            remove(tmp);
+            fprintf(stderr, "bt3: could not save the settings to %s\n", path());
+        }
     }
     sDirty = 0;
     pthread_mutex_unlock(&sLock);
