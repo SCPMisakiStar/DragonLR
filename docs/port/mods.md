@@ -101,7 +101,7 @@ Each fighter:
 | `chara`, `costume` | character id (the table of `port/src/gs/fight_panels_ui.cpp`) and costume |
 | `active`, `count`, `next` | the member fighting (1 = first), members in the team, the one a switch would bring in |
 | `members[i]` | each member: `present`, `chara`, `costume`, `hp`, `hp_max` |
-| `pos` (`x`, `y`, `z`), `yaw` | world position (+Y is down) and facing, in radians |
+| `pos` (`x`, `y`, `z`), `height`, `yaw` | world position (+Y is down), estimated fighter height in world units, and facing in radians |
 | `status` | `attack`, `speed`, `defence`, `ki`: 1 raised, -1 lowered, 0 as it was (the game's status icons) |
 | `hud_hits`, `hud_damage` | what the game's combo counter shows (below 2 / negative: nothing shown) |
 | `action_id` | current native action id |
