@@ -813,12 +813,25 @@ void ModernHud_Settings(void) {
         Port_SettingSave("modern_hud_emblem_scale", sEmblemScale);
         Port_SettingsWrite();
     }
+    if (ImGui::Button("Restaurar posiciones y escalas")) {
+        sSelectorX = 146; sSelectorY = 420; sSelectorScale = 100; sSelectorVisible = 1;
+        sEmblemX = 226; sEmblemY = 130; sEmblemScale = 100; sEmblemVisible = 1;
+        Port_SettingSave("modern_hud_selector_x", sSelectorX);
+        Port_SettingSave("modern_hud_selector_y", sSelectorY);
+        Port_SettingSave("modern_hud_selector_scale", sSelectorScale);
+        Port_SettingSave("modern_hud_selector_visible", sSelectorVisible);
+        Port_SettingSave("modern_hud_emblem_x", sEmblemX);
+        Port_SettingSave("modern_hud_emblem_y", sEmblemY);
+        Port_SettingSave("modern_hud_emblem_scale", sEmblemScale);
+        Port_SettingSave("modern_hud_emblem_visible", sEmblemVisible);
+        Port_SettingsWrite();
+    }
     if (ImGui::Button("Copiar valores del HUD")) {
         char values[512];
         snprintf(values, sizeof(values),
-                 "modern_hud_opacity=%d\\nmodern_hud_timer=%d\\nmodern_hud_combo=%d\\nmodern_hud_portraits=%d\\n"
-                 "modern_hud_selector_visible=%d\\nmodern_hud_selector_x=%d\\nmodern_hud_selector_y=%d\\nmodern_hud_selector_scale=%d\\n"
-                 "modern_hud_emblem_visible=%d\\nmodern_hud_emblem_x=%d\\nmodern_hud_emblem_y=%d\\nmodern_hud_emblem_scale=%d",
+                 "modern_hud_opacity=%d\nmodern_hud_timer=%d\nmodern_hud_combo=%d\nmodern_hud_portraits=%d\n"
+                 "modern_hud_selector_visible=%d\nmodern_hud_selector_x=%d\nmodern_hud_selector_y=%d\nmodern_hud_selector_scale=%d\n"
+                 "modern_hud_emblem_visible=%d\nmodern_hud_emblem_x=%d\nmodern_hud_emblem_y=%d\nmodern_hud_emblem_scale=%d",
                  sOpacity, sTimer, sCombo, sPortraits, sSelectorVisible, sSelectorX, sSelectorY, sSelectorScale,
                  sEmblemVisible, sEmblemX, sEmblemY, sEmblemScale);
         SDL_SetClipboardText(values);
