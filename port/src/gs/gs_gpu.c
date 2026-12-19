@@ -1953,6 +1953,10 @@ static void vk_frame_end(void) {
                 Ui_StartSelectToggle();
                 continue;
             }
+            if (hotkey == 3) { /* L3: jump straight to Gameplay > Modern HUD */
+                Ui_ModernHudToggle();
+                continue;
+            }
         }
         if (Ui_Event(&ev)) { /* the settings window is open and used it (Esc closes it) */
             continue;
