@@ -97,6 +97,7 @@ Each fighter:
 | `ki`, `ki_max` | 20000 per bar |
 | `blast`, `blast_max` | blast stocks: 100000 per stock |
 | `max_power`, `powered_up` | the powered-up mode's timer (0..30000) and whether it is on |
+| `switch_gauge` | real team-switch / Tag charge: 0..100000 |
 | `combo_hits`, `combo_damage` | the combo this side is landing on the other |
 | `chara`, `costume` | character id (the table of `port/src/gs/fight_panels_ui.cpp`) and costume |
 | `active`, `count`, `next` | the member fighting (1 = first), members in the team, the one a switch would bring in |
