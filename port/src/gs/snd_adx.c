@@ -96,13 +96,16 @@ static int adx_blanks(const char *path) {
     }
     got = fread(h, 1, sizeof(h), fp);
     fclose(fp);
-    if (got < sizeof(h) || ((uint32_t)h[0] << 8 | h[1]) != 0x8000) {
+    if (got < 0x18 || ((uint32_t)h[0] << 8 | h[1]) != 0x8000) {
         return 0;
     }
     header = ((uint32_t)h[2] << 8 | h[3]) + 4;
+    if (header < 0x18 || header > got) {
+        return 0;
+    }
     rate = (uint32_t)h[8] << 24 | (uint32_t)h[9] << 16 | (uint32_t)h[10] << 8 | h[11];
     total = (uint32_t)h[12] << 24 | (uint32_t)h[13] << 16 | (uint32_t)h[14] << 8 | h[15];
-    if (h[0x12] == 4 && header >= 0x38 && (h[0x24] | h[0x25] | h[0x26] | h[0x27]) != 0) {
+    if (h[0x12] == 4 && header >= 0x38 && got >= 0x38 && (h[0x24] | h[0x25] | h[0x26] | h[0x27]) != 0) {
         return -1;
     }
     {
@@ -566,7 +569,7 @@ static void start(Player *p, const char *path) {
     }
     p->size = (uint32_t)fread(p->file, 1, (size_t)size, fp);
     fclose(fp);
-    if (p->size != (uint32_t)size || p->size < 0x40 || be16(p->file) != 0x8000 || p->file[4] != 3 || p->file[5] != FRAME || p->file[6] != 4 ||
+    if (p->size != (uint32_t)size || p->size < 0x18 || be16(p->file) != 0x8000 || p->file[4] != 3 || p->file[5] != FRAME || p->file[6] != 4 ||
         p->file[7] < 1 || p->file[7] > 2 || (p->file[0x13] & 8)) {
         fprintf(stderr, "[media][adx] invalid ADX format player=%d path=%s bytes=%u\n", player, path, p->size);
         free(p->file);
@@ -576,7 +579,7 @@ static void start(Player *p, const char *path) {
     header = be16(p->file + 2) + 4;
     p->channels = p->file[7];
     p->rate = be32(p->file + 8);
-    if (header < 0x40 || header > p->size || p->rate == 0) {
+    if (header < 0x18 || header > p->size || p->rate == 0) {
         fprintf(stderr, "[media][adx] invalid ADX header player=%d path=%s header=%u bytes=%u rate=%u\n", player, path, header, p->size, p->rate);
         free(p->file);
         p->file = NULL;
