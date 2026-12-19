@@ -2146,7 +2146,7 @@ public class LauncherActivity extends Activity {
                     new String[] {"Controles clásicos", "Controles modernos"});
             addSettingNote(content, "Controles clásicos: respetan los comandos originales ahora ejecutándose con L1 y su comando correspondiente.");
             addSettingNote(content, "Controles modernos: los controles estándar de Sparking Zero ejecutándose con L1 presionado.");
-            addEngineToggle(content, "Navegación táctil", "touch_menu", 1);
+            addEngineToggle(content, "Navegación táctil", "touch_menu", 0);
             addSettingNote(content, "Permite navegar por los menús compatibles tocando para confirmar y deslizando para cambiar de opción. Mantén pulsado o usa dos dedos para volver. No modifica los controles táctiles del combate.");
             addEngineToggle(content, "Intercambio de cuerpos de Ginyu", "ginyu_body_swap", 0);
             addSettingNote(content, "Cuando la Ultimate de Ginyu impacta correctamente, intercambia su cuerpo con el del rival alcanzado. Esta opción es independiente y está desactivada por defecto.");
