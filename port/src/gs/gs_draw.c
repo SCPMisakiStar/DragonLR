@@ -177,10 +177,14 @@ static int mobile_texture_create_budget(uint32_t w, uint32_t h, int format, int 
     }
     if (made != 0 && (made >= limitCount || used + bytes > (uint64_t)limitMB * 1024 * 1024)) {
         deferred++;
-        if (deferred == 1) {
-            fprintf(stderr, "mobile-texture-budget: frame %u; limit %u textures/%u MiB, deferring remaining first-use allocations\n",
-                    gGsFrame, limitCount, limitMB);
+#if defined(__ANDROID__)
+        if (deferred == 1 || (deferred & 15u) == 0) {
+            fprintf(stderr, "[media][texture-budget] defer frame=%u count=%u kind=%u size=%ux%u format=%d levels=%d made=%u/%u used=%llu request=%llu limit=%llu deferred=%u\\n",
+                    gGsFrame, deferred, kind, w, h, format, levels, made, limitCount,
+                    (unsigned long long)used, (unsigned long long)bytes,
+                    (unsigned long long)((uint64_t)limitMB * 1024 * 1024), deferred);
         }
+#endif
         return 0;
     }
     made++;
@@ -207,6 +211,21 @@ static GsTex backend_tex_create(uint32_t w, uint32_t h, int format, int levels, 
     if (!mobile_texture_create_budget(w, h, format, levels, kind)) return 0;
     return backend_tex_create_raw(w, h, format, levels, kind);
 }
+
+#if defined(__ANDROID__)
+static void texture_fallback_log(const char *reason, uint64_t tex0, uint32_t w, uint32_t h, uint32_t bits) {
+    static unsigned count;
+    count++;
+    if (count <= 64 || (count & 127u) == 0) {
+        fprintf(stderr, "[media][texture] fallback=white reason=%s frame=%u tex0=%016llX size=%ux%u bits=%u count=%u\\n",
+                reason, gGsFrame, (unsigned long long)tex0, w, h, bits, count);
+    }
+}
+#else
+static void texture_fallback_log(const char *reason, uint64_t tex0, uint32_t w, uint32_t h, uint32_t bits) {
+    (void)reason; (void)tex0; (void)w; (void)h; (void)bits;
+}
+#endif
 
 /* Camera-relative weather billboards. Their vertices are reconstructed through the inverse
    stage projection, then submitted through the normal VU4 pipeline so the scene depth buffer
@@ -2072,6 +2091,7 @@ static GsTex texture_get(int ctx) {
         }
     }
     if (sBackend->texSlotsLeft() <= 0) {
+        texture_fallback_log("backend_slots", t0, tw, th, bits);
         return gsWhite;
     }
     if (gsTexCount == MAX_TEX) {
@@ -2098,6 +2118,7 @@ static GsTex texture_get(int ctx) {
             sTexBucket[h] = (uint16_t)(i + 1);
         }
         if (gsTexCount == MAX_TEX) {
+            texture_fallback_log("cache_full", t0, tw, th, bits);
             return gsWhite; /* this one frame uses more textures than the cache holds */
         }
     }
@@ -2132,13 +2153,17 @@ static GsTex texture_get(int ctx) {
         rh = th;
     }
     if (!replaced && !mobile_texture_create_budget(rw, rh, GS_TEXFMT_RGBA8, 1, 0)) {
+        texture_fallback_log("create_budget", t0, tw, th, bits);
         return gsWhite;
     }
     if (replaced) gGpuTexReplaced++;
     /* A texture pack still uses the game's source pixels to identify Battle text for widescreen geometry. */
     px = !replaced || MenuText_MayHaveBattleTexture((int)tw, (int)th, bits <= 8) ?
          malloc((size_t)tw * th * 4) : NULL;
-    if (!replaced && px == NULL) { return gsWhite; }
+    if (!replaced && px == NULL) {
+        texture_fallback_log("cpu_alloc", t0, tw, th, bits);
+        return gsWhite;
+    }
     {   /* a palette's colours read and expanded once, by the index as stored (8-bit: the GS's order of the 256 entries
            undone), instead of again for every pixel: most of a fight's effects are 4- and 8-bit */
         uint32_t lut[256];
