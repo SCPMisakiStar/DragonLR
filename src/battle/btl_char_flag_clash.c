@@ -13,6 +13,7 @@
  * The sequences drive the fighter camera, voices and the flags that tell the action code who won.
  */
 
+extern BtlFlagRoster *gBtlChars;
 extern f32 atan2f(f32 y, f32 x);
 extern f32 sinf(f32 x);
 extern f32 cosf(f32 x);
@@ -72,7 +73,6 @@ extern s32 BtlSuper_GetDamage(BtlFlagChr *chr, s32 cls, s32 arg2, s32 arg3); /* 
 extern void BtlColl_StartThrow(BtlFlagChr *chr, BtlFlagChr *target, s32 cls, s32 attr);
 extern void BtlMember_Damage(BtlFlagChr *chr, s32 damage, s32 flags);    /* applies damage */
 
-extern BtlFlagRoster *gBtlChars;
 extern Vec4 D_002EC2A0; /* zero vector */
 
 typedef struct BtlClashProgress {
