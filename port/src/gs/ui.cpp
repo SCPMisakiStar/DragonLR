@@ -1415,6 +1415,22 @@ static void audio_tab(PortVideo &v) {
                               "off, the music plays as it is; on, it is sped up or slowed down with the game,\n"
                               "at its own pitch, as an emulator does. Spoken lines always follow the game.");
     }
+    {
+        static const char *const kBuffer[] = { "Automatic", "Small (256)", "Medium (512)", "Large (1024)" };
+        static bool restart;
+        int choice = Port_Setting("audio_buffer", 0);
+        choice = choice < 0 ? 0 : choice > 3 ? 3 : choice;
+        ImGui::Spacing();
+        if (choice_control("Audio buffer", kBuffer, 4, &choice)) {
+            Port_SettingSave("audio_buffer", choice);
+            Port_SettingsWrite();
+            restart = true;
+        }
+        ImGui::SetItemTooltip("How much sound the phone is given at a time. Small: sounds answer sooner, but a slow phone\n"
+                              "or a busy game may crackle. Large: safest, a little later. Automatic: what Android picks.\n"
+                              "Read when the game starts.");
+        restart_notice(restart, "Audio buffer changed. Needs the game to start again.");
+    }
     }
 }
 

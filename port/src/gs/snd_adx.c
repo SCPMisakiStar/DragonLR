@@ -190,6 +190,16 @@ static int device(void) {
         sTried = 1;
         /* BT3_SOUND=1: sound without a window too (tests, with SDL_AUDIO_DRIVER=dummy for silence) */
         if ((GsGpu_Enabled() || getenv("BT3_SOUND") != NULL) && getenv("BT3_NOSOUND") == NULL && SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+            {   /* the output buffer (setting audio_buffer, read once, here): smaller answers sooner and a slow phone may
+                   crackle; larger is safer. 0 leaves SDL's / the device's own choice. */
+                extern int Port_Setting(const char *name, int def);
+                static const char *const kFrames[] = { NULL, "256", "512", "1024" };
+                int choice = Port_Setting("audio_buffer", 0);
+                if (choice > 0 && choice < 4) {
+                    SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, kFrames[choice]);
+                    fprintf(stderr, "bt3: sound: output buffer %s frames asked for\n", kFrames[choice]);
+                }
+            }
             sDevice = SDL_OpenAudioDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, NULL);
             if (sDevice == 0) {
                 fprintf(stderr, "bt3: no sound device: %s\n", SDL_GetError());
