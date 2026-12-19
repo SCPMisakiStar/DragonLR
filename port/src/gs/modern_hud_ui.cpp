@@ -575,9 +575,10 @@ static void draw_transform_selector(ImDrawList *dl, const FpState &state, float 
         }
 
         // Sparking Zero's compact four-position cross: portrait tokens sit close around a small button-prompt cluster.
-        const float cx = viewSide == 0 ? x + (float)sSelectorX * ((float)sSelectorScale / 100.0f) * u : x + w - kSelX * u;
-        const float cy = y + (float)sSelectorY * ((float)sSelectorScale / 100.0f) * u;
-        const float spread = kSelSpread * ((float)sSelectorScale / 100.0f) * u;
+        const float su = u * ((float)sSelectorScale / 100.0f);
+        const float cx = viewSide == 0 ? x + (float)sSelectorX * u : x + w - (float)sSelectorX * u;
+        const float cy = y + (float)sSelectorY * u;
+        const float spread = kSelSpread * su;
         const ImVec2 positions[4] = {
             ImVec2(cx, cy - spread), ImVec2(cx + spread, cy),
             ImVec2(cx, cy + spread), ImVec2(cx - spread, cy)
@@ -585,13 +586,13 @@ static void draw_transform_selector(ImDrawList *dl, const FpState &state, float 
 
         // Solid-blue centre with the same breathing blue edge glow as the transformation tokens.
         const ImVec2 centerCircle(cx, cy);
-        const float centerRadius = 36.0f * u;
-        blue_circle_edge_glow(dl, centerCircle, centerRadius + 1.5f * u, ImGui::GetTime(), u);
+        const float centerRadius = 36.0f * su;
+        blue_circle_edge_glow(dl, centerCircle, centerRadius + 1.5f * su, ImGui::GetTime(), su);
         dl->AddCircleFilled(centerCircle, centerRadius, IM_COL32(18, 105, 220, 255), 64);
 
         for (int slot = 0; slot < 4; slot++) {
             const FpTransform *form = side.selectorMode ? &side.fusions[slot] : &side.transforms[slot];
-            transform_slot(dl, form, positions[slot], u, viewSide == 1);
+            transform_slot(dl, form, positions[slot], su, viewSide == 1);
         }
     }
 }
@@ -602,9 +603,10 @@ static void draw_team_selector(ImDrawList *dl, const FpState &state, float x, fl
         if (!side.selectorOpen) continue;
 
         // Both players keep their own side even when both selectors are open.
-        const float cx = viewSide == 0 ? x + kSelX * u : x + w - kSelX * u;
-        const float cy = y + kSelY * u;
-        const float spread = kSelSpread * u;
+        const float su = u * ((float)sSelectorScale / 100.0f);
+        const float cx = viewSide == 0 ? x + (float)sSelectorX * u : x + w - (float)sSelectorX * u;
+        const float cy = y + (float)sSelectorY * u;
+        const float spread = kSelSpread * su;
         const ImVec2 positions[4] = {
             ImVec2(cx, cy - spread), ImVec2(cx + spread, cy),
             ImVec2(cx, cy + spread), ImVec2(cx - spread, cy)
@@ -618,11 +620,11 @@ static void draw_team_selector(ImDrawList *dl, const FpState &state, float x, fl
             reserve[n++] = i;
         }
 
-        const float s = 2.0f * kSelHalf * u / kDiaSilW; // (the arrows are drawn at the frames' scale)
+        const float s = 2.0f * kSelHalf * su / kDiaSilW; // (the arrows are drawn at the frames' scale)
         art_image(dl, sTexArrows, ImVec2(cx - kArrowsW * s * 0.5f, cy - kArrowsH * s * 0.5f),
                   ImVec2(cx + kArrowsW * s * 0.5f, cy + kArrowsH * s * 0.5f));
         for (int slot = 0; slot < 4; slot++) {
-            team_slot(dl, side, reserve[slot], positions[slot], u, viewSide == 1);
+            team_slot(dl, side, reserve[slot], positions[slot], su, viewSide == 1);
         }
     }
 }
@@ -738,8 +740,8 @@ void ModernHud_Draw(void) {
                 sFullSince[viewSide] = -1.0;
                 continue;
             }
-            const float ex = viewSide == 0 ? c0.x + (float)sEmblemX * ((float)sEmblemScale / 100.0f) * u : c1.x - (float)sEmblemX * ((float)sEmblemScale / 100.0f) * u;
-            draw_switch_emblem(s.dl, side, ImVec2(ex, c0.y + (float)sEmblemY * ((float)sEmblemScale / 100.0f) * u), u, now, &sFullSince[viewSide]);
+            const float ex = viewSide == 0 ? c0.x + (float)sEmblemX * u : c1.x - (float)sEmblemX * u;
+            draw_switch_emblem(s.dl, side, ImVec2(ex, c0.y + (float)sEmblemY * u), u, now, &sFullSince[viewSide]);
         }
     } else {
         sFullSince[0] = sFullSince[1] = -1.0;
