@@ -462,6 +462,14 @@ static void play(int mask, int id, int volume, int pan, int pitch, int handle) {
     v->on = 1;
     v->serial = ++sSerial;
     heard(slot, id, pick);
+    {
+        static unsigned sDiagPlays;
+        unsigned n = ++sDiagPlays;
+        if (n <= 32 || (n % 128u) == 0) {
+            fprintf(stderr, "[media][se] played count=%u bank=%d effect=%d voice=%d rate=%u volume=%d pan=%d pitch=%d handle=%d\n",
+                    n, slot, id, pick, rate, volume, pan, pitch, handle);
+        }
+    }
     if (getenv("BT3_SND_VERBOSE") != NULL) {
         fprintf(stderr, "se: play bank %d effect %d: %u Hz, volume %d, pan %d, pitch %d, handle %d\n", slot, id, rate, volume, pan, pitch, handle);
     }
