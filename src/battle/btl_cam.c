@@ -425,6 +425,7 @@ static void BtlCam_PortCollide(BtlCamView *view, s32 objId) {
     static s32 sClear[2];
     u8 *chr = BtlChar_FindByObjId(objId);
     s32 v = view->index & 1, mode, hit, i;
+    extern void Port_ModsCamObstacle(s32 side, s32 hit);
     Vec4 target, at;
     f32 f = 1.0f, len = 0.0f, got = 0.0f;
 
@@ -436,6 +437,7 @@ static void BtlCam_PortCollide(BtlCamView *view, s32 objId) {
     gStgColMode = 0;
     hit = BtlCam_TraceStage(&at, &view->pos, &target, NULL, NULL);
     gStgColMode = mode;
+    Port_ModsCamObstacle(v, hit);
     if (hit) {
         for (i = 0; i < 3; i++) {
             f32 a = ((f32 *)&view->pos)[i] - ((f32 *)&target)[i], b = ((f32 *)&at)[i] - ((f32 *)&target)[i];
