@@ -4,6 +4,8 @@
 name: Android APK (BT3)
 on:
   workflow_dispatch:
+  push:
+    branches: [Alxcs-glow-experiment]
 
 permissions:
   contents: read
