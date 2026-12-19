@@ -138,7 +138,8 @@ struct TextOpts {
 struct Offsets {
     float portraitX, portraitY, stocksX, stocksY, healthX, healthY, kiX, kiY, statsX, statsY, comboX, comboY, timerX, timerY;
     float portraitScale, stocksScale, healthScale, kiScale, statsScale, comboScale, timerScale;
-    Offsets() : portraitX(0), portraitY(0), stocksX(0), stocksY(0), healthX(0), healthY(0), kiX(0), kiY(0), statsX(0), statsY(0), comboX(0), comboY(0), timerX(0), timerY(0), portraitScale(1), stocksScale(1), healthScale(1), kiScale(1), statsScale(1), comboScale(1), timerScale(1) {}
+    float portraitAlpha, stocksAlpha, healthAlpha, kiAlpha, statsAlpha, comboAlpha, timerAlpha;
+    Offsets() : portraitX(0), portraitY(0), stocksX(0), stocksY(0), healthX(0), healthY(0), kiX(0), kiY(0), statsX(0), statsY(0), comboX(0), comboY(0), timerX(0), timerY(0), portraitScale(1), stocksScale(1), healthScale(1), kiScale(1), statsScale(1), comboScale(1), timerScale(1), portraitAlpha(1), stocksAlpha(1), healthAlpha(1), kiAlpha(1), statsAlpha(1), comboAlpha(1), timerAlpha(1) {}
 };
 
 template <class Sink>
@@ -341,10 +342,12 @@ struct Painter {
         A = keep;
     }
 
-    void draw_timer(const Timer &timer, float cxPx, float dyPx) {
+    void draw_timer(const Timer &timer, float cxPx, float dyPx, float scale = 1.0f, float alpha = 1.0f) {
         if (!timer.set) {
             return;
         }
+        const float baseU = u, baseA = A;
+        u = baseU * clamp01(scale > 0.0f ? scale : 1.0f); A = baseA * clamp01(alpha);
         /* (the Lua draws at hud.w / 2 and 6 / 62 units from the top: here pixels from the picture's centre line) */
         const float cx = cxPx, w = 132 * u, h = 62 * u, sl = 14 * u, top = oy + dyPx + 6 * u;
         const float a[2] = {cx - w / 2, top}, b[2] = {cx + w / 2, top}, c[2] = {cx + w / 2 - sl, top + h}, d[2] = {cx - w / 2 + sl, top + h};
@@ -367,6 +370,7 @@ struct Painter {
             }
             s.path(pts, 64, rgba(4, 10, 28, 0.95f), 12 * u, true);
             s.path(pts, 64, rgba(225, 245, 255, 1), 5 * u, true);
+            u = baseU; A = baseA;
             return;
         }
         const int t = timer.value > 999 ? 999 : timer.value < 0 ? 0 : timer.value;
@@ -378,15 +382,16 @@ struct Painter {
         o.grad = true; o.bottom = low ? rgba(255, 90, 60, pulse) : rgba(169, 226, 255, 1); o.outline = rgba(4, 10, 28, 0.95f);
         o.outlineSize = 52 * u * 0.08f; o.lean = 0.16f; o.baseline = true;
         s.text(cx, oy + dyPx + 56 * u, num, 52 * u, low ? rgba(255, 210, 200, pulse) : rgba(255, 255, 255, 1), 1, o);
+        u = baseU; A = baseA;
     }
 
     void draw_side(int side, bool right, const SideIn &f, Anim &an, const Offsets &offsets, bool portraits, bool gauges, bool health, bool kiGauge, bool stocks, bool stats, bool combo, const char *wordHits, const char *wordDamage,
                    const char *const *msgs, bool dot) {
         (void)side;
         View v = view(right);
-        View comboV = view(right, offsets.comboX * u, offsets.comboY * u);
+        const float baseU = u;
         if (!gauges) {
-            if (combo) { draw_combo(comboV, f, an, wordHits, wordDamage, msgs, dot); }
+            if (combo) { const float keepA = A; u = baseU * offsets.comboScale; A = keepA * offsets.comboAlpha; draw_combo(view(right, offsets.comboX * baseU, offsets.comboY * baseU), f, an, wordHits, wordDamage, msgs, dot); u = baseU; A = keepA; }
             return;
         }
         const float hpMax = f.hpMax > 0 ? (float)f.hpMax : 10000.0f;
@@ -431,16 +436,19 @@ struct Painter {
 
         /* the fighter */
         if (portraits) {
-            View portraitV = view(right, offsets.portraitX * u, offsets.portraitY * u);
+            const float keepA = A; u = baseU * offsets.portraitScale; A = keepA * offsets.portraitAlpha;
+            View portraitV = view(right, offsets.portraitX * baseU, offsets.portraitY * baseU);
             const float wx0 = portraitV.X(0), wx1 = portraitV.X(230);
             const float win[4] = {fmin2(wx0, wx1), portraitV.Y(0), fmax2(wx0, wx1), portraitV.Y(210)};
             const float fade[4] = {portraitV.X(kFaceX + 8), portraitV.Y(kFaceY - 10), 52 * u, 116 * u};
             s.portrait(side, portraitV.X(kFaceX), portraitV.Y(kFaceY), kArtW * u, right, win, fade, rgba(255, 255, 255, 1));
+            u = baseU; A = keepA;
         }
 
         Strip st;
-        View stockV = view(right, offsets.stocksX * u, offsets.stocksY * u); /* shared scratch geometry for the independently drawn gauges */
         if (stocks) {
+        const float keepA = A; u = baseU * offsets.stocksScale; A = keepA * offsets.stocksAlpha;
+        View stockV = view(right, offsets.stocksX * baseU, offsets.stocksY * baseU); /* independently scaled stock gauge */
         /* blast stock: the number under the fighter, the blade round it lit as the next stock fills */
         const float stock = an.blast / 100000.0f;
         const int count = (int)floorf(stock + 0.001f), most = f.blastMax / 100000;
@@ -455,18 +463,19 @@ struct Painter {
         char num[8];
         snprintf(num, sizeof(num), "%d", count < 0 ? 0 : count > 99 ? 99 : count);
         number(stockV, num, 58, 258, 66);
-
+        u = baseU; A = keepA;
         }
 
         /* health shakes for a moment after a hit */
         const float shake = (now - an.hitAt) < 0.25 ? (1.0f - (float)(now - an.hitAt) / 0.25f) * 3.0f : 0.0f;
-        View w = view(right, offsets.healthX * u, offsets.healthY * u);
+        View w = view(right, offsets.healthX * baseU, offsets.healthY * baseU);
         if (shake > 0.0f) {
-            w = view(right, cosf((float)fmod(now, 6.2831853 / 70.0) * 70.0f) * shake * u * 0.4f * (right ? -1.0f : 1.0f) + offsets.healthX * u,
-                     sinf((float)fmod(now, 6.2831853 / 90.0f) * 90.0f) * shake * u * 0.6f + offsets.healthY * u);
+            w = view(right, cosf((float)fmod(now, 6.2831853 / 70.0) * 70.0f) * shake * baseU * 0.4f * (right ? -1.0f : 1.0f) + offsets.healthX * baseU,
+                     sinf((float)fmod(now, 6.2831853 / 90.0f) * 90.0f) * shake * baseU * 0.6f + offsets.healthY * baseU);
         }
 
         if (health) {
+        const float keepA = A; u = baseU * offsets.healthScale; A = keepA * offsets.healthAlpha; w.u = u;
         /* the reserve bars: one pip per bar after the one being spent, each in its bar's colour */
         for (int i = 0; i <= bars - 2; i++) {
             const float x = kPipX + (float)i * kPipStep;
@@ -501,10 +510,12 @@ struct Painter {
             strip(st, w, x0 + 8 - c0, xe + 8 - c1, 18, s0, s1, c0, c1, rgba(255, 255, 255, 0.35f), rgba(255, 255, 255, 0.35f));
         }
         #undef MH_THICK
+        u = baseU; A = keepA;
         }
 
         if (kiGauge) {
-        View kiView = view(right, offsets.kiX * u, offsets.kiY * u);
+        const float keepA = A; u = baseU * offsets.kiScale; A = keepA * offsets.kiAlpha;
+        View kiView = view(right, offsets.kiX * baseU, offsets.kiY * baseU);
         /* ki: one cell per bar, close together, along the same stroke. Then the max power gauge: charging on with full ki
            fills it, shown as blue spreading over the full cells; when it is full the powered-up mode begins and the same
            gauge is its time, running down in blue. */
@@ -535,10 +546,10 @@ struct Painter {
                 strip(st, kiView, x + 2.5f, x + 2.5f + (kKiW - 5) * g, 46.5f, 7, 7, 5, 5, col(m0, charge, 1), col(m1, charge, 1));
             }
         }
-
+        u = baseU; A = keepA;
         }
-        if (stats) { draw_stats(view(right, offsets.statsX * u, offsets.statsY * u), f, an, dt); }
-        if (combo) { draw_combo(comboV, f, an, wordHits, wordDamage, msgs, dot); }
+        if (stats) { const float keepA = A; u = baseU * offsets.statsScale; A = keepA * offsets.statsAlpha; draw_stats(view(right, offsets.statsX * baseU, offsets.statsY * baseU), f, an, dt); u = baseU; A = keepA; }
+        if (combo) { const float keepA = A; u = baseU * offsets.comboScale; A = keepA * offsets.comboAlpha; draw_combo(view(right, offsets.comboX * baseU, offsets.comboY * baseU), f, an, wordHits, wordDamage, msgs, dot); u = baseU; A = keepA; }
     }
 };
 
@@ -605,7 +616,7 @@ bool draw_hud(Sink &s, Hud &h, const FpState &st, double now, float u, float ox,
     // In Gameplay modern, an unlimited fight has no timer indicator at all (not even its frame).
     if (o.timer && !(g->timerClock != 0 && g->timer < 0)) {
         Timer t; t.set = g->battle && g->timerSet; t.value = g->timer; t.clock = g->timerClock != 0;
-        p.draw_timer(t, ox + W * 0.5f + o.offsets.timerX * u, o.offsets.timerY * u);
+        p.draw_timer(t, ox + W * 0.5f + o.offsets.timerX * u, o.offsets.timerY * u, o.offsets.timerScale, o.offsets.timerAlpha);
     }
     return true;
 }
