@@ -890,7 +890,7 @@ void ModernHud_Settings(void) {
         Port_SettingSave("modern_hud_emblem_scale", sEmblemScale);
         Port_SettingsWrite();
     }
-    if (ImGui::Button("Restaurar valores visuales")) {
+    if (ImGui::Button("Restaurar posiciones y escalas")) {
         sHudScale = 100; sHudX = 0; sHudY = 0;
         sPortraitX = sPortraitY = sStocksX = sStocksY = 0;
         sHealthX = sHealthY = sKiX = sKiY = 0;
