@@ -120,7 +120,7 @@ under the settings window. Only what was drawn at the last blank is shown: draw 
 | `hud.image(image, x, y, w, h [, options])` | a PNG of the mod (`bt3.image`); options `u0 v0 u1 v1` (the part, 0..1), `tint`, `flip` |
 | `hud.portrait(side, x, y, w, h [, options])` | the fighter's character-select portrait (below) |
 | `hud.clip(x, y, w, h)`, `hud.unclip()` | what is drawn between them is cut to the rectangle |
-| `hud.hide_game("gauges", "timer", "combo")` | the game's own pieces are left out of the picture this blank, for a mod that draws its own (ask every blank) |
+| `hud.hide_game("gauges", "timer", "combo", "team", "prompt", "notice", "caption", "skill_panel", "technique", "all")` | the game's own pieces are left out of the picture this blank, for a mod that draws its own (ask every blank) |
 
 Text options: `outline` (a colour), `outline_size`, `shadow` (a colour), `shadow_x`, `shadow_y`, `bottom` (a colour:
 the fill shaded from `colour` at the top to it), `lean` (0.16 leans the letters forward), `baseline` (y is the

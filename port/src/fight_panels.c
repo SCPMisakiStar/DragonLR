@@ -66,6 +66,10 @@ extern int Port_FilePath(int ptid, int flid, const char *fname, char *out, int s
    HudPrompt_DrawNames gives BtlMenu_SetScript2; entry n of it is technique slot n, as BtlCtrl_GetTechPromptPad1's
    index), parsed as BtlText_FindEntry does but without its shared state (the menu's script pointer). */
 extern int BtlAct_GetCurrent(void GAME_PTR chr);
+extern int BtlAct_GetIdClass(void GAME_PTR chr, int id);
+extern int BtlAct_IsTechniqueId(int id);
+extern int BtlSuper_GetId(void GAME_PTR chr, int slot);
+extern int BtlSkill_GetId(void GAME_PTR chr, int slot);
 extern int BtlAct_GetTransformCost(void GAME_PTR chr, int index);
 extern int BtlAct_CanTransform(void GAME_PTR chr, unsigned index, int needBlast, int needAllowed);
 extern int BtlAct_CanFuse(void GAME_PTR chr, int index, int needBlast, int needAllowed, int *partner);
@@ -163,6 +167,10 @@ static void entry_name(const uint16_t *p, int n, char *out, int size) {
 static FpState sState;           /* the copy the render thread reads */
 static volatile unsigned sSeq;   /* odd while it is written */
 static int sWritten;
+static int sTechniqueActive[2], sTechniqueId[2] = {-1, -1};
+static unsigned sTechniqueSeq[2];
+static int sMoveActive[2], sMoveId[2] = {-1, -1}, sMoveKind[2] = {-1, -1};
+static unsigned sMoveSeq[2];
 
 /* Which portrait each slot's path is for, so the files are looked up only when a member changes. */
 static int sPathKey[2][FP_MEMBERS];
@@ -325,6 +333,9 @@ static void read_side(FpState *st, int side) {
 
     memset(s, 0, sizeof(*s));
     s->next = -1;
+    s->techniqueId = s->techniqueSlot = -1;
+    s->moveId = s->moveSlot = s->moveKind = -1;
+    s->formName[0] = 0;
     if (chr == NULL) {
         return;
     }
@@ -376,6 +387,36 @@ static void read_side(FpState *st, int side) {
         s->next = i;
     }
     s->action = BtlAct_GetCurrent(chr);
+    {
+        int action = s->action, queued = rd(chr, 0x954);
+        int id = -1, slot = -1, kind = -1;
+        if (queued == 0x105) queued = rd(chr, 0x958);
+        if (action >= 0xEC && action <= 0xF0) { kind = 3; id = rd(chr, 0x12D0); }
+        else if (queued >= 0xEC && queued <= 0xF0) { kind = 3; id = rd(chr, 0x12D0); }
+        else {
+            int candidate = action, cls;
+            if (!((action >= 0xFD && action <= 0x102) || BtlAct_IsTechniqueId(action))) candidate = queued;
+            cls = BtlAct_GetIdClass(chr, candidate);
+            if (cls >= 0 && cls <= 1) { kind = 0; slot = cls; id = BtlSkill_GetId(chr, cls); }
+            else if (cls >= 2 && cls <= 4 && BtlAct_IsTechniqueId(candidate)) {
+                slot = cls; kind = cls == 4 ? 2 : 1; id = BtlSuper_GetId(chr, cls);
+            }
+        }
+        if (kind >= 0 && id >= 0) {
+            if (!sMoveActive[side] || sMoveId[side] != id || sMoveKind[side] != kind) sMoveSeq[side]++;
+            sMoveActive[side] = 1; sMoveId[side] = id; sMoveKind[side] = kind;
+            s->moveId = id; s->moveSlot = slot; s->moveKind = kind;
+        } else { sMoveActive[side] = 0; sMoveId[side] = sMoveKind[side] = -1; }
+        s->moveSeq = sMoveSeq[side];
+    }
+    if (s->action >= 0x106 && s->action <= 0x132) {
+        int slot = (s->action - 0x106) % 3 + 2;
+        int id = BtlSuper_GetId(chr, slot);
+        s->techniqueId = id; s->techniqueSlot = slot;
+        if (!sTechniqueActive[side] || sTechniqueId[side] != id) sTechniqueSeq[side]++;
+        sTechniqueActive[side] = 1; sTechniqueId[side] = id;
+    } else { sTechniqueActive[side] = 0; sTechniqueId[side] = -1; }
+    s->techniqueSeq = sTechniqueSeq[side];
     s->cpu = BattleSide_IsCpu(side) != 0;
     s->chargeHeld = BtlInput_IsHeld(chr, BTLB_CHARGE) != 0;
     /* Preserve the existing techniques-panel trigger: modern gameplay uses L1 while locked on. */
@@ -391,6 +432,7 @@ static void read_side(FpState *st, int side) {
         for (i = 0; i < FP_MOVES; i++) {
             entry_name(names, i, s->moves[i].name, (int)sizeof(s->moves[i].name));
             s->moves[i].cost = s->moves[i].name[0] == '\0' ? 0 : i < 2 ? BtlSkill_GetBlastCost(chr, i) : BtlSuper_GetKiCost(chr, i);
+            s->moves[i].id = s->moves[i].name[0] == 0 ? -1 : i < 2 ? BtlSkill_GetId(chr, i) : BtlSuper_GetId(chr, i);
         }
     }
     if (foe != NULL) {
@@ -455,6 +497,11 @@ void PortPanels_GameTick(void) {
     }
     if (!st.battle) {
         memset(sPathKey, 0, sizeof(sPathKey)); /* (a mod switched between fights is looked up again) */
+        memset(sTechniqueActive, 0, sizeof(sTechniqueActive));
+        sTechniqueId[0] = sTechniqueId[1] = -1; sTechniqueSeq[0] = sTechniqueSeq[1] = 0;
+        memset(sMoveActive, 0, sizeof(sMoveActive));
+        sMoveId[0] = sMoveId[1] = sMoveKind[0] = sMoveKind[1] = -1;
+        sMoveSeq[0] = sMoveSeq[1] = 0;
         memset(sTransformPathKey, 0, sizeof(sTransformPathKey));
         sFeed.timerSet = 0;
         sFeed.statMask[0] = sFeed.statMask[1] = 0;

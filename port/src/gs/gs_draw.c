@@ -3369,8 +3369,13 @@ void GsGpu_Native(int effect) {
         grade_add();
         return;
     }
-    if (effect >= 0x72 && effect <= 0x77) {
-        int bit = 1 << ((effect - 0x72) >> 1);
+    if (effect >= 0x72 && effect <= 0x7F) {
+        int bit = effect <= 0x77 ? 1 << ((effect - 0x72) >> 1) : 1 << (3 + ((effect - 0x78) >> 1));
+        sHudScope = (effect & 1) == 0 ? sHudScope | bit : sHudScope & ~bit;
+        return;
+    }
+    if (effect >= 0x80 && effect <= 0x83) {
+        int bit = effect <= 0x81 ? 1 << 8 : 1 << 7;
         sHudScope = (effect & 1) == 0 ? sHudScope | bit : sHudScope & ~bit;
         return;
     }

@@ -847,7 +847,7 @@ static int l_hud_hide_game(lua_State *L) {
     int n = lua_gettop(L), k;
     for (k = 1; k <= n; k++) {
         const char *s = luaL_checkstring(L, k);
-        sHideBuild |= strcmp(s, "gauges") == 0 ? 1 : strcmp(s, "timer") == 0 ? 2 : strcmp(s, "combo") == 0 ? 4 : 0;
+        sHideBuild |= strcmp(s, "gauges") == 0 ? 1 : strcmp(s, "timer") == 0 ? 2 : strcmp(s, "combo") == 0 ? 4 : strcmp(s, "team") == 0 ? 8 : strcmp(s, "prompt") == 0 ? 16 : strcmp(s, "notice") == 0 ? 32 : strcmp(s, "caption") == 0 ? 64 : strcmp(s, "skill_panel") == 0 ? 128 : strcmp(s, "technique") == 0 ? 256 : strcmp(s, "all") == 0 ? 511 : 0;
     }
     return 0;
 }
@@ -1105,6 +1105,15 @@ static void push_fighters(lua_State *L, const FpState *fp, const ModsGame *g) {
         set_int(L, "hit_seq", s->hitSeq);
         set_int(L, "message", s->msg);
         set_int(L, "message_seq", s->msgSeq);
+        set_int(L, "action_id", s->action);
+        set_int(L, "technique_id", s->techniqueId);
+        set_int(L, "technique_slot", s->techniqueSlot);
+        set_int(L, "technique_seq", s->techniqueSeq);
+        set_int(L, "move_id", s->moveId);
+        set_int(L, "move_slot", s->moveSlot);
+        set_int(L, "move_kind", s->moveKind);
+        set_int(L, "move_seq", s->moveSeq);
+        lua_pushstring(L, s->formName); lua_setfield(L, -2, "form_name");
         set_bool(L, "charging", s->action == 0x37);   /* (ki charge: action 0x37) */
         set_bool(L, "charge_held", s->chargeHeld);    /* (the charge button held) */
         set_bool(L, "cpu", s->cpu);                   /* (played by the computer) */
@@ -1127,6 +1136,7 @@ static void push_fighters(lua_State *L, const FpState *fp, const ModsGame *g) {
                 lua_setfield(L, -2, "direction");
                 set_int(L, "cost", mv->cost); /* (skills: 100000 a stock; techniques: 20000 a ki bar) */
                 set_bool(L, "usable", mv->name[0] != '\0' && (k < 2 ? s->blast >= mv->cost : s->ki >= mv->cost));
+                set_int(L, "id", mv->id);
                 lua_rawseti(L, -2, k + 1);
             }
             lua_setfield(L, -2, "moves");
