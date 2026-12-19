@@ -203,7 +203,7 @@ The next work should be narrow and evidence-led:
 2. **Thread topology inventory:** include thread creation, lifetime, wakeups, CPU work, waits, and ownership—not just thread count.
 3. **Frame handoff:** quantify frozen DMA-list copy cost, capacity growth, and synchronization before designing a replacement.
 4. **Scheduler policy:** measure whether the current render + decoder + present topology oversubscribes the reference device during asset-heavy scenes.
-5. **Memory audit:** prioritize lazy allocation of disabled interpolation storage and document all compatibility-critical address reservations.
+5. **Memory audit** (done in `docs/port/memory_map.md`, 2026-12-19: interpolation storage is already lazy; reservations documented; device measurements pending).
 6. **Module boundaries:** identify stable interfaces first; defer physical file moves until ownership and tests are established.
 
 No thread-count change, render-thread removal, decoder rewrite, DMA snapshot removal, backend replacement, or broad source reorganization is authorized by this roadmap alone.
