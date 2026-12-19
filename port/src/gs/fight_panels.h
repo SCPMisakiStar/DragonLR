@@ -89,7 +89,8 @@ typedef struct FpState {
 } FpState;
 
 void PortPanels_GameTick(void);      /* the game's thread, once per blank */
-int PortPanels_Read(FpState *out);   /* any thread: a consistent copy; 0 = nothing read yet */
+int PortPanels_Read(FpState *out);   /* any thread: a consistent copy; reuses the last good copy on a transient collision */
+unsigned PortPanels_ReadFailures(void); /* render-thread snapshot retries exhausted; diagnostic counter */
 
 #ifdef __cplusplus
 }
