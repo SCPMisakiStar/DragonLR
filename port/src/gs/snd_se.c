@@ -725,8 +725,13 @@ int sceSifCallRpc(void *client, int fno, int mode, void *send, int sendSize, voi
         } else {
             static unsigned rejectedBanks;
             if (rejectedBanks++ < 12) {
-                fprintf(stderr, "[media][se] bank rejected mask=%08x slot=%d send_bytes=%d header_bytes=%d sequence_bytes=%d sample_bytes=%d\n",
-                        (unsigned)w[0], slot, sendSize, (int)w[4], (int)w[5], (int)w[6]);
+                if (send != NULL && sendSize >= 0x1C) {
+                    fprintf(stderr, "[media][se] bank rejected mask=%08x slot=%d send_bytes=%d header_bytes=%d sequence_bytes=%d sample_bytes=%d\n",
+                            (unsigned)w[0], slot, sendSize, (int)w[4], (int)w[5], (int)w[6]);
+                } else {
+                    fprintf(stderr, "[media][se] bank rejected mask=%08x slot=%d send_bytes=%d (truncated command)\n",
+                            (unsigned)w[0], slot, sendSize);
+                }
             }
         }
         break;
