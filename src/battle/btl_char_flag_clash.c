@@ -57,8 +57,6 @@ extern void ChrCam_SetCut(BtlFlagChr *chr, Vec4 *vecA, Vec4 *vecADelta, Vec4 *ve
 extern void ChrCam_RequestCut(BtlFlagChr *chr, s32 arg1, s32 arg2);
 extern void ChrCam_EndCut(BtlFlagChr *chr);
 extern s32 BtlCharApi_IsInClashA(s32 objId);                                  /* action id in 0x130..0x132 */
-extern s32 BtlAct_GetCurrent(BtlFlagChr *chr);                            /* action id */
-extern s32 BtlAct_GetCurrentClass(BtlFlagChr *chr);                            /* class of the technique in use (0..4), or -1 */
 extern void BtlAct_CountAndMarkOpponent(BtlFlagChr *chr);                           /* chr->clashCountB++, opponent +0xD4C = 1 */
 extern f32 BtlCharApi_GetHeight(s32 objId);                                  /* height */
 extern void BtlCharApi_GetNodePos(s32 objId, s32 node, Vec4 *out);            /* world position of a model node */
@@ -98,48 +96,48 @@ void BtlClash_HoldClashA(s32 player) {
 
 /* 1 while both fighters are in action 0xFA. */
 s32 BtlClash_BothInActionFA(void) {
-    s32 action = BtlAct_GetCurrent(BtlChar_Get(0));
+    s32 action = BtlAct_GetCurrent((BtlActChr *)BtlChar_Get(0));
 
     if (action != 0xFA) {
         return 0;
     }
-    return BtlAct_GetCurrent(BtlChar_Get(1)) == action;
+    return BtlAct_GetCurrent((BtlActChr *)BtlChar_Get(1)) == action;
 }
 
 /* Raises flag 0xBF on a fighter still in action 0xFA (ends it). */
 void BtlClash_EndActionFA(s32 player) {
     BtlFlagChr *chr = BtlChar_Get(player);
 
-    if (BtlAct_GetCurrent(chr) == 0xFA) {
+    if (BtlAct_GetCurrent((BtlActChr *)chr) == 0xFA) {
         BtlChar_SetFlag(chr, 0xBF);
     }
 }
 
 /* 1 while both fighters are in action 0xFB. */
 s32 BtlClash_BothInActionFB(void) {
-    s32 action = BtlAct_GetCurrent(BtlChar_Get(0));
+    s32 action = BtlAct_GetCurrent((BtlActChr *)BtlChar_Get(0));
 
     if (action != 0xFB) {
         return 0;
     }
-    return BtlAct_GetCurrent(BtlChar_Get(1)) == action;
+    return BtlAct_GetCurrent((BtlActChr *)BtlChar_Get(1)) == action;
 }
 
 /* 1 while both fighters are in action 0xFC. */
 s32 BtlClash_BothInActionFC(void) {
-    s32 action = BtlAct_GetCurrent(BtlChar_Get(0));
+    s32 action = BtlAct_GetCurrent((BtlActChr *)BtlChar_Get(0));
 
     if (action != 0xFC) {
         return 0;
     }
-    return BtlAct_GetCurrent(BtlChar_Get(1)) == action;
+    return BtlAct_GetCurrent((BtlActChr *)BtlChar_Get(1)) == action;
 }
 
 /* Raises flag 0xC6 on a fighter still in action 0xFC (ends it). */
 void BtlClash_EndActionFC(s32 player) {
     BtlFlagChr *chr = BtlChar_Get(player);
 
-    if (BtlAct_GetCurrent(chr) == 0xFC) {
+    if (BtlAct_GetCurrent((BtlActChr *)chr) == 0xFC) {
         BtlChar_SetFlag(chr, 0xC6);
     }
 }
@@ -360,8 +358,8 @@ s32 BtlClash_UpdateA(s32 state) {
                     loser = chr0;
                 }
             }
-            cls = BtlAct_GetCurrentClass(winner);
-            loserCls = BtlAct_GetCurrentClass(loser);
+            cls = BtlAct_GetCurrentClass((BtlActChr *)winner);
+            loserCls = BtlAct_GetCurrentClass((BtlActChr *)loser);
             BtlChar_SetHeldFlag(winner, 0xC1);
             BtlChar_SetHeldFlag(winner, 0xC3);
             BtlChar_SetHeldFlag(loser, 0xC2);
