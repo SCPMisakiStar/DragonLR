@@ -70,6 +70,7 @@ extern int BtlAct_GetIdClass(void GAME_PTR chr, int id);
 extern int BtlAct_IsTechniqueId(int id);
 extern int BtlSuper_GetId(void GAME_PTR chr, int slot);
 extern int BtlSkill_GetId(void GAME_PTR chr, int slot);
+extern const char *PortPanels_CharaName(int chara);
 extern int BtlAct_GetTransformCost(void GAME_PTR chr, int index);
 extern int BtlAct_CanTransform(void GAME_PTR chr, unsigned index, int needBlast, int needAllowed);
 extern int BtlAct_CanFuse(void GAME_PTR chr, int index, int needBlast, int needAllowed, int *partner);
@@ -406,7 +407,11 @@ static void read_side(FpState *st, int side) {
             if (!sMoveActive[side] || sMoveId[side] != id || sMoveKind[side] != kind) sMoveSeq[side]++;
             sMoveActive[side] = 1; sMoveId[side] = id; sMoveKind[side] = kind;
             s->moveId = id; s->moveSlot = slot; s->moveKind = kind;
-        } else { sMoveActive[side] = 0; sMoveId[side] = sMoveKind[side] = -1; }
+            if (kind == 3) {
+                const char *name = PortPanels_CharaName(id);
+                snprintf(s->formName, sizeof(s->formName), "%s", name != NULL ? name : "");
+            }
+        } else { sMoveActive[side] = 0; sMoveId[side] = sMoveKind[side] = -1; s->formName[0] = 0; }
         s->moveSeq = sMoveSeq[side];
     }
     if (s->action >= 0x106 && s->action <= 0x132) {
