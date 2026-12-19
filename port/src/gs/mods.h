@@ -12,6 +12,7 @@ extern "C" {
 typedef struct ModsFighter {
     int found;
     float pos[3];  /* world position (the pose block, chr + 0x10); +Y is down */
+    float height;  /* estimated from the fighter camera target's vertical offset (target.y - pos.y) / 0.7 */
     float yaw;     /* facing (radians) */
 } ModsFighter;
 
