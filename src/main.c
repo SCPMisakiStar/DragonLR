@@ -52,6 +52,9 @@ extern void Sys_InitIopHeap(void);
 
 extern void Progress_Main(s32); /* DBZP.BIN entry: menu / mode dispatcher */
 extern void Battle_Main(s32);
+#ifdef PORT
+extern int gPortMenuTouch;
+#endif
 
 extern OverlayEntry gOverlayTbl[];
 extern u8 MainMenu_StartBallLoops[]; /* overlay load address */
@@ -157,7 +160,13 @@ s32 Game_Main(void) {
     PadWatch_Init();
     for (;;) {
         Overlay_Load(0);
+#ifdef PORT
+        gPortMenuTouch = 1; /* every 2D menu takes touch gestures (the overlay turns them into pad presses) */
+#endif
         Progress_Main(0);
+#ifdef PORT
+        gPortMenuTouch = 0; /* a fight is played with the on-screen buttons only */
+#endif
         Battle_Main(0);
     }
 }

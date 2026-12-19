@@ -472,10 +472,6 @@ void MainMenu_Update(void) {
     }
 
 /* Pad 0: up / down move the cursor (the ring scrolls at the ends), confirm enters a mode, cancel leaves. */
-#ifdef PORT
-extern int gPortMenuTouch;
-#endif
-
 void MainMenu_Input(s32 *result) {
     if (!(gMainMenu->flash[0].flags & MFLASH_PAD)) {
         return;
@@ -593,9 +589,6 @@ s32 MainMenu_Run(s32 section) {
     }
 #endif
     MainMenu_Init(section);
-#ifdef PORT
-    gPortMenuTouch = 1; /* swipe / tap from the touch overlay drive this menu */
-#endif
     ColorFade_StartIn(0, 0, 0, 0x14);
     while (1) {
         Gfx_BeginFrame();
@@ -642,9 +635,6 @@ s32 MainMenu_Run(s32 section) {
             MainMenu_Input(&result);
         }
     }
-#ifdef PORT
-    gPortMenuTouch = 0;
-#endif
     sceGsSyncPath(0, 0);
     MainMenu_Term();
     Dma_ResetBuffers();

@@ -956,11 +956,24 @@ final class TouchControls extends View {
         }
     }
 
-    // ---- Game menus by touch: a finger that starts off every button drives the menu (swipe = cursor, tap = confirm) ----
+    // ---- Game menus by touch: a finger that starts off every button drives the 2D menus like a phone game ----
+    // Drag along one axis (locked once it passes the slop): up/down or left/right moves the cursor one step per
+    // 8.5% of the screen. Short tap: confirm. Long press, two-finger tap or a tap in the top-left corner: cancel.
     private int menuPointer = -1;
-    private float menuAnchorY, menuStartX, menuStartY;
+    private float menuAnchorX, menuAnchorY, menuStartX, menuStartY;
     private long menuStartMs;
-    private boolean menuDragged;
+    private boolean menuDragged, menuTwoFinger;
+    private int menuAxis; // 0 = undecided, 1 = horizontal, 2 = vertical
+    private boolean menuLongFired;
+    private final Runnable menuLongPress = new Runnable() {
+        @Override
+        public void run() {
+            if (menuPointer >= 0 && !menuDragged && !menuLongFired) {
+                menuLongFired = true;
+                pulse(1); // long press: cancel / back
+            }
+        }
+    };
 
     /** Presses a pad button for a moment (long enough for one game frame to see it, short enough not to repeat). */
     private void pulse(final int button) {
@@ -982,18 +995,29 @@ final class TouchControls extends View {
         return false;
     }
 
-    /** Returns true when the finger at pointer index belongs to the menu gesture (so no floating stick should take it). */
+    private void menuEnd() {
+        menuPointer = -1;
+        removeCallbacks(menuLongPress);
+    }
+
+    /** Returns true when this event's finger belongs to the menu gesture (so no floating stick should take it). */
     private boolean menuGesture(MotionEvent e) {
         int action = e.getActionMasked(), index = e.getActionIndex();
         if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
             if (menuPointer < 0 && GameActivity.nativeMenuTouch()
                     && !onAnyControl(e.getX(index), e.getY(index))) {
                 menuPointer = e.getPointerId(index);
-                menuStartX = e.getX(index);
+                menuStartX = menuAnchorX = e.getX(index);
                 menuStartY = menuAnchorY = e.getY(index);
                 menuStartMs = SystemClock.uptimeMillis();
-                menuDragged = false;
+                menuDragged = menuTwoFinger = menuLongFired = false;
+                menuAxis = 0;
+                postDelayed(menuLongPress, 650);
                 return true;
+            }
+            if (menuPointer >= 0 && !menuDragged && !menuLongFired
+                    && !onAnyControl(e.getX(index), e.getY(index))) {
+                menuTwoFinger = true; // a second finger while the first is still: cancel on lift
             }
             return false;
         }
@@ -1002,28 +1026,36 @@ final class TouchControls extends View {
         }
         int at = e.findPointerIndex(menuPointer);
         if (action == MotionEvent.ACTION_CANCEL || at < 0) {
-            menuPointer = -1;
+            menuEnd();
             return false;
         }
         if (action == MotionEvent.ACTION_MOVE) {
-            float step = Math.max(getHeight() * 0.085f, 40f);
-            float dy = e.getY(at) - menuAnchorY;
-            if (Math.abs(dy) >= step) {
-                menuDragged = true;
-                menuAnchorY += dy > 0 ? step : -step;
-                pulse(dy > 0 ? 11 : 12); // finger up -> list scrolls up -> next entry (down), like a phone list
+            float stepX = Math.max(getWidth() * 0.085f, 40f), stepY = Math.max(getHeight() * 0.085f, 40f);
+            float dx = e.getX(at) - menuAnchorX, dy = e.getY(at) - menuAnchorY;
+            if (menuAxis == 0) {
+                float slop = Math.max(getHeight() * 0.03f, 18f);
+                float tx = e.getX(at) - menuStartX, ty = e.getY(at) - menuStartY;
+                if (Math.abs(tx) > slop || Math.abs(ty) > slop) {
+                    menuAxis = Math.abs(tx) > Math.abs(ty) ? 1 : 2;
+                    menuDragged = true;
+                    removeCallbacks(menuLongPress);
+                }
+            }
+            if (menuAxis == 2 && Math.abs(dy) >= stepY) {
+                menuAnchorY += dy > 0 ? stepY : -stepY;
+                pulse(dy > 0 ? 11 : 12); // finger up -> next entry (down), like scrolling a phone list
+            } else if (menuAxis == 1 && Math.abs(dx) >= stepX) {
+                menuAnchorX += dx > 0 ? stepX : -stepX;
+                pulse(dx > 0 ? 14 : 13); // finger right -> right
             }
         } else if ((action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP)
-                && e.getPointerId(index) == menuPointer) {
-            float dx = e.getX(at) - menuStartX, dy = e.getY(at) - menuStartY;
+                && (e.getPointerId(index) == menuPointer || menuTwoFinger)) {
             long held = SystemClock.uptimeMillis() - menuStartMs;
-            float slop = Math.max(getHeight() * 0.03f, 18f);
-            if (!menuDragged && Math.abs(dx) < slop && Math.abs(dy) < slop && held < 450) {
-                pulse(0); // tap: confirm
-            } else if (!menuDragged && dx > getWidth() * 0.22f && Math.abs(dy) < getHeight() * 0.12f) {
-                pulse(1); // swipe right: back / cancel
+            if (!menuDragged && !menuLongFired && held < 450) {
+                boolean corner = menuStartX < getWidth() * 0.12f && menuStartY < getHeight() * 0.16f;
+                pulse(menuTwoFinger || corner ? 1 : 0); // tap confirms; two fingers or the top-left corner cancel
             }
-            menuPointer = -1;
+            menuEnd();
         }
         return false;
     }
