@@ -1100,6 +1100,7 @@ static void push_fighters(lua_State *L, const FpState *fp, const ModsGame *g) {
         set_int(L, "blast_max", s->blastMax);
         set_int(L, "max_power", s->maxPower);
         set_bool(L, "powered_up", s->poweredUp);
+        set_int(L, "switch_gauge", s->switchGauge); /* 0..100000: real member-switch charge */
         set_int(L, "combo_hits", s->comboHits);
         set_int(L, "combo_damage", s->comboDamage);
         set_int(L, "hud_hits", s->hudHits);
