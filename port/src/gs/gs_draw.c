@@ -193,6 +193,13 @@ static GsTex backend_tex_create_raw(uint32_t w, uint32_t h, int format, int leve
     gDrawPoolCreateKind = kind;
     tex = sBackend->texCreate(w, h, format, levels);
     gDrawPoolCreateKind = 0;
+    if (tex == 0) {
+        static unsigned failures;
+        if (failures++ < 16 || (failures % 64u) == 0) {
+            fprintf(stderr, "[media][texture] backend create failed size=%ux%u format=%d levels=%d kind=%u frame=%u\n",
+                    w, h, format, levels, kind, gGsFrame);
+        }
+    }
     return tex;
 }
 
@@ -1599,6 +1606,10 @@ static GsTex tbo_text_texture(uint32_t id) {
     px = TboText_Pixels(id, &version, &w, &h);
     tex = px != NULL ? tbo_upload(px, w, h) : 0;
     if (tex == 0) {
+        static unsigned failures;
+        if (failures++ < 12) {
+            fprintf(stderr, "[media][texture] menu text upload failed slot=%d size=%ux%u frame=%u\n", slot, w, h, gGsFrame);
+        }
         return sTboText[slot].tex != 0 ? sTboText[slot].tex : gsWhite;
     }
     if (sTboText[slot].tex != 0) {
@@ -2242,6 +2253,11 @@ static GsTex texture_get(int ctx) {
     }
     if (replaced && !packHeld) { TexPack_Release(packId); }
     if (t->tex == 0) {
+        static unsigned failures;
+        if (failures++ < 16 || (failures % 64u) == 0) {
+            fprintf(stderr, "[media][texture] GS texture creation failed frame=%u tex0=%016llx size=%ux%u psm=%u tbp=%u bits=%u\n",
+                    gGsFrame, (unsigned long long)t0, rw, rh, psm, tbp, bits);
+        }
         free(px);
         return gsWhite;
     }

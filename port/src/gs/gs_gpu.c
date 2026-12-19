@@ -79,6 +79,15 @@ static Uint32 sGradeW, sGradeH, sGradeLevels;
 static int sBalanceFresh = 1;
 static SDL_GPUTexture *sFbTex[2]; /* pictures uploaded into the two display buffers (movies) */
 static SDL_GPUTransferBuffer *sFbXfer[2]; /* reusable upload buffers for movie frames */
+static unsigned sFbUploadFailures[2], sFbUploadFrames[2];
+
+static void fb_upload_failed(int index, const char *stage) {
+    unsigned n = ++sFbUploadFailures[index];
+    if (n <= 8 || (n % 64u) == 0) {
+        fprintf(stderr, "[media][gpu] movie framebuffer upload failed buffer=%d stage=%s failures=%u frame=%u error=%s\n",
+                index, stage, n, gGsFrame, SDL_GetError());
+    }
+}
 static SDL_GPUShader *sFxVs, *sDclutFs;
 static SDL_GPUTexture *sDateCopy; /* the alpha bytes as they were before a run of draws that test them (TEST.DATE) */
 static SDL_GPUTexture *sAuxCopy;  /* the alpha bytes, copied so that a pass can read them while it writes them */
@@ -990,6 +999,12 @@ static GsTex tex_create(uint32_t w, uint32_t h, int format, int levels) {
 static int tex_upload(GsTex handle, int level, uint32_t w, uint32_t h, int format, const void *px, uint32_t bytes) {
     (void)format; /* a Vulkan texture is made with its format; the pixels arrive as they are */
     if (sPendingCount == MAX_PENDING) {
+        static unsigned drops;
+        unsigned n = ++drops;
+        if (n <= 8 || (n % 64u) == 0) {
+            fprintf(stderr, "[media][gpu] texture upload queue full; dropping owned upload count=%u size=%ux%u frame=%u\n",
+                    n, w, h, gGsFrame);
+        }
         free((void *)px);
         return 0;
     }
@@ -1012,6 +1027,12 @@ static int tex_upload(GsTex handle, int level, uint32_t w, uint32_t h, int forma
 static int tex_upload_borrowed(GsTex handle, int level, uint32_t w, uint32_t h, int format, const void *px, uint32_t bytes) {
     (void)format;
     if (sPendingCount == MAX_PENDING) {
+        static unsigned drops;
+        unsigned n = ++drops;
+        if (n <= 8 || (n % 64u) == 0) {
+            fprintf(stderr, "[media][gpu] texture upload queue full; dropping borrowed upload count=%u size=%ux%u frame=%u\n",
+                    n, w, h, gGsFrame);
+        }
         return 0;
     }
     sPending[sPendingCount].tex = (SDL_GPUTexture *)(uintptr_t)handle;
@@ -2890,6 +2911,14 @@ static void vk_frame_end(void) {
         uploadMark = upload_now(uploadTiming);
         p = texUploadReady && tb != NULL && sTexUploadXferSize != 0 ? SDL_MapGPUTransferBuffer(sDev, tb, true) : NULL;
         if (p != NULL) textureUploadsMapped = 1;
+        else if (sPendingCount != 0) {
+            static unsigned mapFailures;
+            unsigned n = ++mapFailures;
+            if (n <= 8 || (n % 64u) == 0) {
+                fprintf(stderr, "[media][gpu] texture staging map failed pending=%u bytes=%u failures=%u frame=%u error=%s\n",
+                        sPendingCount, sTexUploadXferSize, n, gGsFrame, SDL_GetError());
+            }
+        }
         uploadDetail[3] = upload_now(uploadTiming) - uploadMark;
         for (i = 0; i < sPendingCount; i++) {
             uint32_t bytes = sPending[i].bytes ? sPending[i].bytes : sPending[i].w * sPending[i].h * 4;
@@ -2947,6 +2976,7 @@ static void vk_frame_end(void) {
             sFbTex[i] = SDL_CreateGPUTexture(sDev, &ci);
         }
         if (sFbTex[i] == NULL) {
+            fb_upload_failed((int)i, "framebuffer-texture-create");
             continue;
         }
         tb = sFbXfer[i];
@@ -2958,11 +2988,13 @@ static void vk_frame_end(void) {
             sFbXfer[i] = tb;
         }
         if (tb == NULL) {
+            fb_upload_failed((int)i, "transfer-buffer-create");
             continue;
         }
         /* Cycle the persistent transfer buffer instead of allocating and releasing one for every movie frame. */
         px = (uint32_t *)SDL_MapGPUTransferBuffer(sDev, tb, true);
         if (px == NULL) {
+            fb_upload_failed((int)i, "transfer-buffer-map");
             continue;
         }
         for (y = 0; y < GS_H; y++) {
@@ -2979,6 +3011,11 @@ static void vk_frame_end(void) {
         dst.h = GS_H;
         dst.d = 1;
         SDL_UploadToGPUTexture(copy, &src, &dst, false);
+        sFbUploadFrames[i]++;
+        if (sFbUploadFrames[i] == 1 || (sFbUploadFrames[i] % 120u) == 0) {
+            fprintf(stderr, "[media][gpu] movie framebuffer upload queued buffer=%u count=%u frame=%u\n",
+                    i, sFbUploadFrames[i], gGsFrame);
+        }
     }
     uploadDetail[7] = upload_now(uploadTiming) - uploadMark;
     uploadMark = upload_now(uploadTiming);

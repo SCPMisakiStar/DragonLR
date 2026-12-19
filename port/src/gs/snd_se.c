@@ -313,6 +313,8 @@ static struct {
     unsigned serial[HEARD_EACH];
 } sHeard[HEARD_BLANKS];
 static unsigned sSerial;
+static unsigned sDiagPlayFailures;
+static unsigned sDiagNoStream;
 
 /* net.c: blank `tick` of an online match with rollback is about to be run for the first time. */
 void PortSe_BlankBegins(unsigned tick) {
@@ -417,7 +419,20 @@ static void play(int mask, int id, int volume, int pan, int pitch, int handle) {
     double theta;
     Voice *v;
 
-    if (slot < 0 || muted(slot, id, handle) || !sBanks[slot].set || !lookup(&sBanks[slot], id, &start, &rate)) {
+    if (slot < 0 || muted(slot, id, handle)) {
+        return;
+    }
+    if (!sBanks[slot].set) {
+        if (sDiagPlayFailures++ < 16) {
+            fprintf(stderr, "[media][se] play rejected: bank not loaded slot=%d effect=%d handle=%d\n", slot, id, handle);
+        }
+        return;
+    }
+    if (!lookup(&sBanks[slot], id, &start, &rate)) {
+        if (sDiagPlayFailures++ < 16) {
+            fprintf(stderr, "[media][se] play rejected: effect not in bank slot=%d effect=%d handle=%d header_bytes=%u sequence_bytes=%u\n",
+                    slot, id, handle, sBanks[slot].hdSize, sBanks[slot].sqSize);
+        }
         return;
     }
     for (k = 0; k < VOICES; k++) {
@@ -682,6 +697,10 @@ int sceSifCallRpc(void *client, int fno, int mode, void *send, int sendSize, voi
     if (recv != NULL && recvSize >= 4) {
         memset(recv, 0, 4); /* the result word */
     }
+    if (fno == 0xD && !ready && sDiagNoStream++ < 4) {
+        fprintf(stderr, "[media][se] effect queue skipped: audio stream unavailable command_count=%u\n",
+                send != NULL && sendSize >= 4 ? le32((const uint8_t *)send) : 0u);
+    }
     if (sStream != NULL) { SDL_LockAudioStream(sStream); }
     switch (fno) {
     case 0x0: /* INIT */
@@ -701,6 +720,14 @@ int sceSifCallRpc(void *client, int fno, int mode, void *send, int sendSize, voi
             sBanks[slot].paused = 0;
             if (sBanks[slot].volume == 0.0f) { sBanks[slot].volume = 1.0f; }
             voice_own_bank_commit(slot, &prepared);
+            fprintf(stderr, "[media][se] bank loaded slot=%d mask=%08x sample_base=%u sample_bytes=%u header_bytes=%u sequence_bytes=%u\n",
+                    slot, (unsigned)w[0], (unsigned)w[1], (unsigned)w[6], (unsigned)w[4], (unsigned)w[5]);
+        } else {
+            static unsigned rejectedBanks;
+            if (rejectedBanks++ < 12) {
+                fprintf(stderr, "[media][se] bank rejected mask=%08x slot=%d send_bytes=%d header_bytes=%d sequence_bytes=%d sample_bytes=%d\n",
+                        (unsigned)w[0], slot, sendSize, (int)w[4], (int)w[5], (int)w[6]);
+            }
         }
         break;
     }

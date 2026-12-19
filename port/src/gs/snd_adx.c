@@ -507,6 +507,7 @@ static void start(Player *p, const char *path) {
     long size;
     uint32_t header, highpass;
     char own[512];
+    int player = (int)(p - sPlayers);
 
     path = voice_own_path(path, own, sizeof(own));
 
@@ -516,11 +517,12 @@ static void start(Player *p, const char *path) {
     stop(p);
     snprintf(p->path, sizeof(p->path), "%s", path);
     if (!device()) {
+        fprintf(stderr, "[media][adx] no audio device player=%d path=%s\n", player, path);
         return;
     }
     fp = fopen(path, "rb");
     if (fp == NULL) {
-        fprintf(stderr, "bt3: sound file not found: %s\n", path);
+        fprintf(stderr, "[media][adx] file open failed player=%d path=%s\n", player, path);
         return;
     }
     {
@@ -536,13 +538,15 @@ static void start(Player *p, const char *path) {
             fclose(fp);
             p->ma = PortMa_Start(path, loop, p->paused);
             if (p->ma == NULL) {
+                fprintf(stderr, "[media][adx] miniaudio start failed player=%d path=%s\n", player, path);
                 return; /* (PortMa_Start said why) */
             }
             PortMa_SetPan(p->ma, p->pan[0], p->pan[1]);
             p->stat = ADXT_STAT_PLAYING;
             apply_volume(p);
+            fprintf(stderr, "[media][adx] started player=%d backend=miniaudio path=%s loop=%d volume=%d paused=%d\n", player, path, loop, p->vol, p->paused);
             if (getenv("BT3_SND_VERBOSE") != NULL) {
-                fprintf(stderr, "adx: player %d: start (miniaudio) %s, loop %d, volume %d, paused %d\n", (int)(p - sPlayers), path, loop, p->vol, p->paused);
+                fprintf(stderr, "adx: player %d: start (miniaudio) %s, loop %d, volume %d, paused %d\n", player, path, loop, p->vol, p->paused);
             }
             return;
         }
@@ -550,11 +554,13 @@ static void start(Player *p, const char *path) {
     fseek(fp, 0, SEEK_END);
     size = ftell(fp);
     if (size <= 0 || (uint64_t)size > UINT32_MAX || fseek(fp, 0, SEEK_SET) != 0) {
+        fprintf(stderr, "[media][adx] invalid file size player=%d path=%s size=%ld\n", player, path, size);
         fclose(fp);
         return;
     }
     p->file = malloc((size_t)size);
     if (p->file == NULL) {
+        fprintf(stderr, "[media][adx] allocation failed player=%d path=%s bytes=%ld\n", player, path, size);
         fclose(fp);
         return;
     }
@@ -562,7 +568,7 @@ static void start(Player *p, const char *path) {
     fclose(fp);
     if (p->size != (uint32_t)size || p->size < 0x40 || be16(p->file) != 0x8000 || p->file[4] != 3 || p->file[5] != FRAME || p->file[6] != 4 ||
         p->file[7] < 1 || p->file[7] > 2 || (p->file[0x13] & 8)) {
-        fprintf(stderr, "bt3: %s is not an ADX file of the kind the game uses\n", path);
+        fprintf(stderr, "[media][adx] invalid ADX format player=%d path=%s bytes=%u\n", player, path, p->size);
         free(p->file);
         p->file = NULL;
         return;
@@ -571,6 +577,7 @@ static void start(Player *p, const char *path) {
     p->channels = p->file[7];
     p->rate = be32(p->file + 8);
     if (header < 0x40 || header > p->size || p->rate == 0) {
+        fprintf(stderr, "[media][adx] invalid ADX header player=%d path=%s header=%u bytes=%u rate=%u\n", player, path, header, p->size, p->rate);
         free(p->file);
         p->file = NULL;
         p->size = 0;
@@ -604,7 +611,7 @@ static void start(Player *p, const char *path) {
     spec.freq = (int)p->rate;
     p->stream = SDL_CreateAudioStream(&spec, NULL);
     if (p->stream == NULL) {
-        fprintf(stderr, "bt3: sound stream: %s\n", SDL_GetError());
+        fprintf(stderr, "[media][adx] stream create failed player=%d path=%s error=%s\n", player, path, SDL_GetError());
         free(p->file);
         p->file = NULL;
         p->size = 0;
@@ -625,12 +632,14 @@ static void start(Player *p, const char *path) {
     apply_volume(p);
     SDL_SetAudioStreamGetCallback(p->stream, feed, p);
     if (!SDL_BindAudioStream(sDevice, p->stream)) {
-        fprintf(stderr, "bt3: sound stream: %s\n", SDL_GetError());
+        fprintf(stderr, "[media][adx] stream bind failed player=%d path=%s error=%s\n", player, path, SDL_GetError());
         /* A failed bind leaves no playable stream: release the callback, stream and decoded file. */
         SDL_SetAudioStreamGetCallback(p->stream, NULL, NULL);
         stop(p);
         return;
     }
+    fprintf(stderr, "[media][adx] started player=%d backend=adx path=%s channels=%u rate=%u samples=%u loop=%d volume=%d paused=%d\n",
+            player, path, p->channels, p->rate, p->total, p->loop, p->vol, p->paused);
 }
 
 /* ------------------------------------------------------------------------------- the library's functions */
@@ -646,6 +655,7 @@ void *ADXT_Create(int maxnch, void *work, int worksize) {
     p->pan[0] = p->pan[1] = PAN_AUTO;
     memset(&gPortAdxView[p - sPlayers], 0, sizeof(PortAdxView));
     gPortAdxView[p - sPlayers].pan[0] = gPortAdxView[p - sPlayers].pan[1] = PAN_AUTO;
+    fprintf(stderr, "[media][adx] player created index=%d max_channels=%d\n", (int)(p - sPlayers), maxnch);
     return p;
 }
 
@@ -656,7 +666,11 @@ void ADXT_StartAfs(void *adxt, int patid, int fid) {
     char path[512];
 
     if (adxt != NULL) {
+        int player = (int)((Player *)adxt - sPlayers);
         int found = Port_FilePath(patid, fid, NULL, path, sizeof(path));
+        if (player == 0 || player >= 4 || !found) {
+            fprintf(stderr, "[media][adx] request player=%d partition=%d file=%d found=%d path=%s\n", player, patid, fid, found, path);
+        }
         if (found) {
             extern void PortA11y_StreamStart(const char *path); /* a11y_game.c: a voice with its line shown as text */
             start(adxt, path);
@@ -672,7 +686,9 @@ void ADXT_StartFname(void *adxt, char *fname) {
     char path[512];
 
     if (adxt != NULL) {
+        int player = (int)((Player *)adxt - sPlayers);
         int found = Port_FilePath(0, 0, fname, path, sizeof(path));
+        fprintf(stderr, "[media][adx] loose request player=%d name=%s found=%d path=%s\n", player, fname != NULL ? fname : "(null)", found, path);
         if (found) {
             start(adxt, path);
         }
