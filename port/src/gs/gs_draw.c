@@ -4531,11 +4531,11 @@ static void interp_signatures(uint32_t *sig) {
         const GsDraw *d = &gsDraws[n];
         if (d->vu != 0 && d->uniform >= 0 && (uint32_t)d->uniform < gsVuUniCount) {
             uint32_t h = d->count * 2654435761u ^ (uint32_t)d->vu << 28; /* (not its texture or pipeline: a layer's texture can change every frame) */
-            if (sig[d->uniform] == 0 && d->count != 0 && gsVuIdx[d->first] < gsVuVertCount) {
+            if (sig[d->uniform] == 0 && d->count != 0 && d->first < gsVuIdxCount && gsVuIdx[d->first] < gsVuVertCount) {
                 memcpy(sInterpRep[d->uniform], &gsVuVerts[gsVuIdx[d->first] * 12], 3 * sizeof(float)); /* a point of the mesh */
             }
             for (k = 0; k < 4 && k < d->count; k++) {
-                uint32_t v = gsVuIdx[d->first + k];
+                uint32_t v = d->first + k < gsVuIdxCount ? gsVuIdx[d->first + k] : gsVuVertCount;
                 if (v < gsVuVertCount) {
                     const uint32_t *w = (const uint32_t *)&gsVuVerts[v * 12];
                     for (j = 0; j < 12; j++) {
@@ -4805,6 +4805,24 @@ static int agreed, bonesInView;
 static uint32_t sInterpView; /* the view being worked on: the scissor id of its draws */
 static int sInterpWasCut;
 #define INTERP_CUT 300.0f /* GS pixels the scenery may move in a tick by the camera alone; more is a cut */
+
+/* A vertex of a VU draw by its place in the draw's run of indices, or NULL when the run or the index it holds lies
+   outside what was recorded. (The camera-motion probes below read thousands of these on the render thread; a draw
+   whose indices were not valid once ended the app with SIGSEGV at a scene change, so every read is checked and the
+   first few bad ones are logged, never hidden.) */
+static const float *interp_vu_vertex(const GsDraw *d, uint32_t k) {
+    static unsigned bad;
+    uint32_t at = d->first + k, v;
+
+    if (d->first <= gsVuIdxCount && k < gsVuIdxCount - d->first && (v = gsVuIdx[at]) < gsVuVertCount) {
+        return &gsVuVerts[(size_t)v * 12];
+    }
+    if (++bad <= 8 || (bad % 256u) == 0) {
+        fprintf(stderr, "[interp] draw index outside the recorded lists: first %u + %u of %u indices, %u vertices (frame %u, count %u)\n",
+                d->first, k, gsVuIdxCount, gsVuVertCount, gGsFrame, bad);
+    }
+    return NULL;
+}
 
 static int interp_build_view(float t, int first) {
     uint32_t i, paired = 0;
@@ -5115,9 +5133,12 @@ static int interp_build_view(float t, int first) {
                 }
                 c = &gsVuUni[d->uniform];
                 for (k2 = (n2 * 7) % stepV; k2 < d->count; k2 += stepV) {
-                    const float *v = &gsVuVerts[gsVuIdx[d->first + k2] * 12];
+                    const float *v = interp_vu_vertex(d, k2);
                     float sc[4], sp[4], x, y;
                     int k3;
+                    if (v == NULL) {
+                        continue;
+                    }
                     for (k3 = 0; k3 < 4; k3++) {
                         sc[k3] = c->screen[k3] * v[0] + c->screen[4 + k3] * v[1] + c->screen[8 + k3] * v[2] + c->screen[12 + k3];
                     }
@@ -5286,10 +5307,12 @@ static int interp_build_view(float t, int first) {
                 continue;
             }
             for (tri = 0; tri + 3 <= d->count && !hit; tri += 3) {
-                const float *v0 = &gsVuVerts[gsVuIdx[d->first + tri] * 12], *v1 = &gsVuVerts[gsVuIdx[d->first + tri + 1] * 12],
-                            *v2 = &gsVuVerts[gsVuIdx[d->first + tri + 2] * 12];
+                const float *v0 = interp_vu_vertex(d, tri), *v1 = interp_vu_vertex(d, tri + 1), *v2 = interp_vu_vertex(d, tri + 2);
                 float e1[3], e2[3], pv[3], tv[3], qv[3], det, u, v, tt;
                 int out = 0;
+                if (v0 == NULL || v1 == NULL || v2 == NULL) {
+                    continue;
+                }
                 for (k3 = 0; k3 < 3 && !out; k3++) { /* the triangle's box against the way's box */
                     out = (v0[k3] < lo3[k3] && v1[k3] < lo3[k3] && v2[k3] < lo3[k3]) || (v0[k3] > hi3[k3] && v1[k3] > hi3[k3] && v2[k3] > hi3[k3]);
                 }
