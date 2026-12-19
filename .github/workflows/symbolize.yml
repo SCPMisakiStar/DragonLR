@@ -37,3 +37,9 @@ jobs:
             "$TC/bin/llvm-symbolizer" --obj=port/build/libbt3.so --functions=linkage --inlining --demangle $a || true
             "$TC/bin/llvm-nm" -n port/build/libbt3.so | awk -v A=$a 'BEGIN{t=strtonum(A)} {v=strtonum("0x"$1); if (v<=t) l=$0; else {print "nearest:", l; exit}}' || true
           done
+      - name: Disassemble
+        run: |
+          TC=$(echo $ANDROID_NDK_HOME/toolchains/llvm/prebuilt/*)
+          "$TC/bin/llvm-objdump" -d -l --no-show-raw-insn --start-address=0x503040 --stop-address=0x503120 port/build/libbt3.so | cut -c1-200
+          echo ==== struct sizes
+          "$TC/bin/llvm-objdump" -d -l --no-show-raw-insn --start-address=0x502cc0 --stop-address=0x502d00 port/build/libbt3.so | cut -c1-200
