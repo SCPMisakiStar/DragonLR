@@ -19,6 +19,7 @@ SDL_GPUTexture *Ui_Texture(uint8_t *pix, uint32_t w, uint32_t h); // ui.cpp (tak
 void Ui_TextureFree(SDL_GPUTexture *tex);
 extern "C" void Port_SettingSave(const char *name, int value);
 extern "C" void Port_SettingsWrite(void);
+extern "C" void Port_InfiniteWorldHudChanged(void);
 bool FightPanels_Art(const char *path, int chara, int costume, SDL_GPUTexture **tex, float *hx, float *hy, float *hs, float *fx,
                      float *fy); // fight_panels_ui.cpp
 #define ART_W 256.0f
@@ -976,9 +977,54 @@ static void infinite_world_settings(void) {
     if (ImGui::Checkbox("Activar HUD Infinite World", &hudOn)) {
         Port_SettingSave("iw_hud_on", hudOn ? 1 : 0);
         Port_SettingsWrite();
+        Port_InfiniteWorldHudChanged();
     }
-    ImGui::SetItemTooltip("Controla el HUD completo del mod HUD_Infinite_World. Por ahora conserva el renderizador Lua original para mantener sus animaciones, retratos, equipo, contador y efectos sin pérdida de compatibilidad.");
-    ImGui::TextDisabled("El mod HUD_Infinite_World también debe estar habilitado en la lista de mods.");
+    ImGui::SetItemTooltip("Activa o desactiva el HUD Infinite World. El renderizador Lua se conserva como modo compatible.");
+    bool nativeHud = Port_Setting("iw_hud_native_on", 0) != 0;
+    if (ImGui::Checkbox("Usar renderizador nativo (experimental)", &nativeHud)) {
+        Port_SettingSave("iw_hud_native_on", nativeHud ? 1 : 0);
+        Port_SettingsWrite();
+        Port_InfiniteWorldHudChanged();
+    }
+    ImGui::SetItemTooltip("Activa la primera etapa del renderer C++ en lugar del HUD Lua. Todavía no incluye todos los efectos y animaciones del original; desactívalo para volver al HUD Lua completo.");
+    ImGui::TextDisabled("El mod HUD_Infinite_World debe permanecer habilitado para usar el modo compatible Lua.");
+    if (ImGui::TreeNode("Ajustes del HUD Infinite World")) {
+        iw_setting_slider("Opacidad (%)", "iw_hud_opacity", 100, 30, 100);
+        iw_setting_slider("Subir el HUD", "iw_hud_lift", 11, 0, 16);
+        bool timer = Port_Setting("iw_hud_timer", 1) != 0;
+        if (ImGui::Checkbox("Tiempo en el emblema", &timer)) {
+            Port_SettingSave("iw_hud_timer", timer ? 1 : 0);
+            Port_SettingsWrite();
+            Port_InfiniteWorldHudChanged();
+        }
+        bool portraits = Port_Setting("iw_hud_portraits", 1) != 0;
+        if (ImGui::Checkbox("Mostrar retratos", &portraits)) {
+            Port_SettingSave("iw_hud_portraits", portraits ? 1 : 0);
+            Port_SettingsWrite();
+        }
+        iw_setting_slider("Tamaño del retrato (%)", "iw_hud_portrait_zoom", 90, 60, 150);
+        bool combo = Port_Setting("iw_hud_combo", 1) != 0;
+        if (ImGui::Checkbox("Contador de golpes", &combo)) {
+            Port_SettingSave("iw_hud_combo", combo ? 1 : 0);
+            Port_SettingsWrite();
+            Port_InfiniteWorldHudChanged();
+        }
+        iw_setting_slider("Contador: horizontal", "iw_hud_combo_x", 0, -120, 240);
+        iw_setting_slider("Contador: vertical", "iw_hud_combo_y", 0, -150, 250);
+        bool extras = Port_Setting("iw_hud_extras", 1) != 0;
+        if (ImGui::Checkbox("Modificadores de estado", &extras)) {
+            Port_SettingSave("iw_hud_extras", extras ? 1 : 0);
+            Port_SettingsWrite();
+        }
+        bool team = Port_Setting("iw_hud_team", 1) != 0;
+        if (ImGui::Checkbox("Equipo (Tag / 5VS5)", &team)) {
+            Port_SettingSave("iw_hud_team", team ? 1 : 0);
+            Port_SettingsWrite();
+        }
+        iw_setting_slider("Personajes: posición horizontal", "iw_hud_team_x", -62, -100, 100);
+        iw_setting_slider("Personajes: posición vertical", "iw_hud_team_y", 9, -80, 80);
+        ImGui::TreePop();
+    }
     ImGui::Separator();
     ImGui::TextWrapped("Anuncios Infinite World (nativo)");
     bool on = Port_Setting("iw_announcement_on", 1) != 0;
