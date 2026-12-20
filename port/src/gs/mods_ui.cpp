@@ -95,7 +95,7 @@ static void picture(ImDrawList *dl, SDL_GPUTexture *tex, ImVec2 a, ImVec2 b, flo
 
 // ------------------------------------------------------------------------------------------------ Native Infinite World announcement
 // This is the native replacement for examples/mods/infinite_world_announcement/mod.lua.
-// It reads the stable FpState and ModsGame snapshots only; it never accesses game memory from the render thread.
+// It reads the stable FpState snapshot only; it never accesses game memory from the render thread.
 namespace {
 struct IwBanner {
     bool active;
@@ -104,7 +104,6 @@ struct IwBanner {
     char name[64];
 };
 static FpState sIwState;
-static ModsGame sIwGame;
 static IwBanner sIwBanner[2];
 static unsigned sIwSequence[2];
 static bool sIwSeen[2];
@@ -220,9 +219,8 @@ static void iw_reset(void) {
 
 static void iw_update(void) {
     if (!PortPanels_Read(&sIwState)) return;
-    const int gameBattle = PortMods_Read(&sIwGame);
-    // Match game.battle from the Lua API: both the fighter snapshot and game-side snapshot must be in battle.
-    if (!sIwState.battle || !gameBattle || !sIwGame.battle) {
+    // FpState.battle uses the same two BtlChar_FindBySide checks as the Lua API's game.battle.
+    if (!sIwState.battle) {
         iw_reset();
         return;
     }
@@ -421,7 +419,7 @@ void ModsUi_InfiniteWorld_FontWarm(void) {
 
 void ModsUi_InfiniteWorld_Draw(void) {
     if (Port_Setting("iw_announcement_on", 0) == 0 ||
-        !sIwState.battle || !sIwGame.battle || !sIwState.gauges || gUiPresentW <= 0 || gUiPresentH <= 0) {
+        !sIwState.battle || !sIwState.gauges || gUiPresentW <= 0 || gUiPresentH <= 0) {
         return;
     }
     iw_art_load();
