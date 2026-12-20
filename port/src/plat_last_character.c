@@ -8,6 +8,7 @@
 #include <limits.h>
 #include <stdio.h>
 #include <stdint.h>
+#include <string.h>
 #include <unistd.h>
 
 extern const char *Port_FileRoot(void);
@@ -54,4 +55,40 @@ void PortLastCharacter_Save(int chara, int costume, int variant, int transformOr
     sLastCostume = costume;
     sLastVariant = variant;
     sLastOrigin = transformOrigin;
+}
+
+/* Reads the last Player 1 character for the Launcher preview. */
+int PortLastCharacter_Load(int *chara, int *costume, int *variant, int *transformOrigin) {
+    const char *root = Port_FileRoot();
+    char path[1024];
+    char header[64];
+    int c, co, v, origin;
+    FILE *file;
+
+    if (root == NULL || root[0] == '\0' || chara == NULL || costume == NULL ||
+        variant == NULL || transformOrigin == NULL) {
+        return 0;
+    }
+    if (snprintf(path, sizeof(path), "%s/last_player1_character.dat", root) >= (int)sizeof(path)) {
+        return 0;
+    }
+    file = fopen(path, "rb");
+    if (file == NULL) {
+        return 0;
+    }
+    if (fgets(header, sizeof(header), file) == NULL ||
+        strcmp(header, "BT3_LAST_PLAYER1_V1\n") != 0 ||
+        fscanf(file, "%d %d %d %d", &c, &co, &v, &origin) != 4) {
+        fclose(file);
+        return 0;
+    }
+    fclose(file);
+    if (c < 0 || c >= 0xA1 || co < 0 || co >= 10 || v < 0) {
+        return 0;
+    }
+    *chara = c;
+    *costume = co;
+    *variant = v;
+    *transformOrigin = origin;
+    return 1;
 }

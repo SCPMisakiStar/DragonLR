@@ -36,10 +36,14 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.RelativeLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
+
+import org.libsdl.app.SDLActivity;
+import org.libsdl.app.SDLSurface;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -62,16 +66,12 @@ import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
-public class LauncherActivity extends Activity {
-    static {
-        System.loadLibrary("SDL3");
-        System.loadLibrary("main");
-    }
-
+public class LauncherActivity extends SDLActivity {
     private static native void nativeStartExtraction(String root, String iso, String installName, String diagnosticPath);
     private static native String nativePollExtraction();
     private static native boolean nativeExtractionRunning();
     private static native void nativeJoinExtraction();
+    private static native void nativeSetPreviewDataRoot(String path);
 
     private static final int NORMAL_COLOR = Color.WHITE;
     private static final int HIGHLIGHT_COLOR = Color.rgb(255, 207, 80);
@@ -79,6 +79,8 @@ public class LauncherActivity extends Activity {
 
     private TextView highlightedOption;
     private FrameLayout currentMenuRoot;
+    private FrameLayout launcherOverlay;
+    private boolean launcherPreviewAvailable;
     private LinearLayout currentMenuColumn;
     private ImageView submenuArtworkView;
     private Typeface launcherTypeface;
@@ -105,6 +107,93 @@ public class LauncherActivity extends Activity {
     private static final String PREF_LIBRARY_JSON = "entries";
     private static final String PREF_SELECTED_FOLDER = "selected_folder";
     private static final String EXTRA_INSTALL_FOLDER = "dragonlr.iso.install";
+
+    private static final class LauncherPreviewSurface extends SDLSurface {
+        LauncherPreviewSurface(android.content.Context context) {
+            super(context);
+            setZOrderMediaOverlay(true);
+            setVisibility(View.GONE);
+        }
+    }
+
+    @Override
+    protected String[] getLibraries() {
+        return new String[] {"SDL3", "main"};
+    }
+
+    @Override
+    protected SDLSurface createSDLSurface(android.content.Context context) {
+        return new LauncherPreviewSurface(context);
+    }
+
+    @Override
+    public void setOrientationBis(int w, int h, boolean resizable, String hint) {
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+    }
+
+    private void configurePreviewSurface() {
+        if (mLayout == null || mSurface == null) return;
+        int width = getResources().getDisplayMetrics().widthPixels;
+        int previewWidth = Math.round(width * 0.56f);
+        RelativeLayout.LayoutParams params = new RelativeLayout.LayoutParams(
+                previewWidth, ViewGroup.LayoutParams.MATCH_PARENT);
+        params.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
+        mSurface.setLayoutParams(params);
+        mSurface.setVisibility(View.GONE);
+    }
+
+    private void setPreviewSurfaceVisible(boolean visible) {
+        if (mSurface != null) {
+            mSurface.setVisibility(visible && launcherPreviewAvailable ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    private void showLauncherOverlay(FrameLayout root) {
+        if (mLayout == null) {
+            showLauncherOverlay(root);
+            return;
+        }
+        if (launcherOverlay != null && launcherOverlay.getParent() == mLayout) {
+            mLayout.removeView(launcherOverlay);
+        }
+        launcherOverlay = root;
+        RelativeLayout.LayoutParams params = new RelativeLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        mLayout.addView(root, params);
+        setPreviewSurfaceVisible(menuScreen == 0);
+    }
+
+    private File gameDataDirectoryForFolder(String folder) {
+        if (folder == null || folder.isEmpty()) return null;
+        File internal = new File(new File(getFilesDir(), "gamedata"), folder);
+        if (new File(internal, ".installed").isFile()) return internal;
+        File external = getExternalFilesDir(null);
+        if (external == null) return null;
+        File shared = new File(new File(external, "gamedata"), folder);
+        return new File(shared, ".installed").isFile() ? shared : null;
+    }
+
+    private void updateLauncherPreviewInstall(String folder) {
+        File data = gameDataDirectoryForFolder(folder);
+        launcherPreviewAvailable = data != null;
+        Intent launch = getIntent();
+        if (launch != null) {
+            launch.putExtra("dragonlr.launcher.preview", "1");
+            launch.putExtra(EXTRA_INSTALL_FOLDER, launcherPreviewAvailable ? folder : "");
+            launch.putExtra("dragonlr.diagnostic.path", DiagnosticsManager.activeLogPath(this));
+            setIntent(launch);
+        }
+        if (launcherPreviewAvailable) {
+            nativeSetPreviewDataRoot(data.getAbsolutePath());
+        }
+        setPreviewSurfaceVisible(menuScreen == 0);
+    }
+
+    private void prepareLauncherPreview() {
+        JSONObject selected = selectedLibraryEntry();
+        String folder = selected == null ? "" : selected.optString("folder", "");
+        updateLauncherPreviewInstall(folder);
+    }
 
     private void applyImmersiveMode() {
         Window window = getWindow();
@@ -301,7 +390,7 @@ public class LauncherActivity extends Activity {
         addMenuOption(currentMenuColumn, "Música del Launcher", true);
         currentMenuRoot = root;
         menuScreen = 0;
-        setContentView(root);
+        showLauncherOverlay(root);
         applyImmersiveMode();
     }
 
@@ -314,7 +403,7 @@ public class LauncherActivity extends Activity {
         addMenuOption(currentMenuColumn, "Registro de actualización", true);
         currentMenuRoot = root;
         menuScreen = 1;
-        setContentView(root);
+        showLauncherOverlay(root);
         applyImmersiveMode();
     }
 
@@ -330,7 +419,7 @@ public class LauncherActivity extends Activity {
         menuScreen = 5;
         activePanel = 0;
         activeSidePanel = null;
-        setContentView(root);
+        showLauncherOverlay(root);
         applyImmersiveMode();
     }
 
@@ -1447,7 +1536,7 @@ public class LauncherActivity extends Activity {
         menuScreen = 2;
         activePanel = 0;
         activeSidePanel = null;
-        setContentView(root);
+        showLauncherOverlay(root);
         applyImmersiveMode();
     }
 
@@ -2169,7 +2258,7 @@ public class LauncherActivity extends Activity {
         menuScreen = 4;
         activePanel = 0;
         activeSidePanel = null;
-        setContentView(root);
+        showLauncherOverlay(root);
         applyImmersiveMode();
         showSettingsPanel(initialCategory);
     }
@@ -2194,7 +2283,7 @@ public class LauncherActivity extends Activity {
         menuScreen = 3;
         activePanel = 0;
         activeSidePanel = null;
-        setContentView(root);
+        showLauncherOverlay(root);
         applyImmersiveMode();
     }
 
@@ -2803,6 +2892,7 @@ public class LauncherActivity extends Activity {
     private void selectLibraryEntry(String folder) {
         if (isoExtracting) return;
         libraryPrefs().edit().putString(PREF_SELECTED_FOLDER, folder).apply();
+        updateLauncherPreviewInstall(folder);
         refreshLibraryPanel();
         Toast.makeText(this, "ISO seleccionada.", Toast.LENGTH_SHORT).show();
     }
@@ -3017,6 +3107,7 @@ public class LauncherActivity extends Activity {
                                 .putString(PREF_LIBRARY_JSON, entries.toString())
                                 .putString(PREF_SELECTED_FOLDER, folder)
                                 .apply();
+                        updateLauncherPreviewInstall(folder);
                         Toast.makeText(this, "ISO extraída y añadida a la biblioteca.", Toast.LENGTH_LONG).show();
                         if (activePanel == 2) refreshLibraryPanel();
                     } catch (Exception error) {
@@ -3162,11 +3253,13 @@ public class LauncherActivity extends Activity {
         DiagnosticsManager.startSession(this);
         DiagnosticsManager.record("Launcher iniciado.");
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+        configurePreviewSurface();
         launcherTypeface = Typeface.createFromAsset(
                 getAssets(), "fonts/Barge-Black.otf");
         applyImmersiveMode();
         DiagnosticsManager.importNativeLog(this);
         cleanupRedundantIsoCopies();
+        prepareLauncherPreview();
         showMainMenu();
         startLauncherMusic();
     }

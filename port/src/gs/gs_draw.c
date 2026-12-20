@@ -3482,7 +3482,11 @@ static void menu_labels_apply(void) {
    so both back ends show the same window. `opengl` requests a window a GL context can be made current on. */
 SDL_Window *GsDraw_WindowCreate(int opengl) {
     extern int Port_AspectMilli(void);
+    int launcherPreview = 0;
     float want = (float)Port_AspectMilli() / 1000.0f;
+#ifdef BT3_ANDROID
+    launcherPreview = getenv("BT3_LAUNCHER_PREVIEW") != NULL;
+#endif
     int h = 896, w = (int)((float)h * want + 0.5f), count = 0, pick = 0;
     SDL_DisplayID *displays;
     SDL_PropertiesID props;
@@ -3510,8 +3514,8 @@ SDL_Window *GsDraw_WindowCreate(int opengl) {
     pick = getenv("BT3_DISPLAY") != NULL ? atoi(getenv("BT3_DISPLAY")) : sDisplaySetting;
     sFullscreen = (getenv("BT3_FULLSCREEN") != NULL ? atoi(getenv("BT3_FULLSCREEN")) : Port_Setting("fullscreen", 0)) != 0;
 #ifdef BT3_ANDROID
-    /* Android's game surface must occupy the full display; system bars are hidden by GameActivity. */
-    sFullscreen = 1;
+    /* Normal gameplay stays fullscreen; the Launcher preview uses its own embedded SDL surface. */
+    sFullscreen = launcherPreview ? 0 : 1;
 #endif
     sWantAspect = want;
     SDL_SetStringProperty(props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, "Tenkaichi3Decomp");
@@ -3531,7 +3535,7 @@ SDL_Window *GsDraw_WindowCreate(int opengl) {
     sWindow = SDL_CreateWindowWithProperties(props);
     SDL_DestroyProperties(props);
     SDL_free(displays);
-    if (sWindow != NULL && !sFullscreen) {
+    if (sWindow != NULL && !sFullscreen && !launcherPreview) {
         SDL_SetWindowSize(sWindow, (int)((float)h * want + 0.5f), h); /* (the height BT3_WINDOW asked for, at the picture's shape) */
     }
     fprintf(stderr, "bt3: internal resolution %.2fx (%d x %d)\n", SCALE, (int)(512 * SCALE), (int)(448 * SCALE));
