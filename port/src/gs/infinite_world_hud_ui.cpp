@@ -75,11 +75,10 @@ static void draw_side(const FpState &state,int sideIndex,bool right,float ox,flo
     const int lift=setting("iw_hud_lift",11);
     v.oy -= lift*scale;
     const bool portraits=setting("iw_hud_portraits",1)!=0;
-    draw_portrait(v,s,portraits,setting("iw_hud_portrait_zoom",90),
-                  s.active>=0&&s.active<FP_MEMBERS?s.m[s.active].hp:0);
     // Dark portrait aperture and the characteristic steel head plate.
     v.polygon(kHead,16,colour(86,118,132,1,opacity));
-    v.dl->AddPolyline((ImVec2[17]){},0,IM_COL32_WHITE,0,1); // no-op: keep the outline path below explicit
+    draw_portrait(v,s,portraits,setting("iw_hud_portrait_zoom",90),
+                  s.active>=0&&s.active<FP_MEMBERS?s.m[s.active].hp:0);
     for(int i=0;i<16;i++) v.line(kHead[i][0],kHead[i][1],kHead[(i+1)%16][0],kHead[(i+1)%16][1],colour(24,40,50,.95f,opacity),.85f);
     // Metallic top plate and its highlight.
     const float top[4][2]={{54.3f,24},{168.4f,24},{165,37.5f},{51.7f,37.5f}};
