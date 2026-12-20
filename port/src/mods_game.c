@@ -637,14 +637,14 @@ void Port_ModsCamera(int side, int objId, int pos, int rot) {
     } else {
         nc_reset(&sNativeCam[side]);
     }
-    if (s2dEnabled) {
-        changed |= native_2d_camera_apply(&sCam);
-    }
-
     /* Optional Lua camera mods remain available and receive the native pose as their starting point. */
     sCamOut = 0;
     if (Mods_WantCamera()) {
         Mods_Camera();
+    }
+    /* The native Infinite World camera is the final camera layer, replacing its former Lua on_camera hook. */
+    if (s2dEnabled) {
+        changed |= native_2d_camera_apply(&sCam);
     }
     if (changed || sCamOut) {
         wra((uint32_t)pos, sCam.pos, 3);
