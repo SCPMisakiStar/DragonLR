@@ -45,6 +45,7 @@ extern int Port_NetSession(void), Port_NetActive(void); /* gs/net.c */
 extern int Port_HudSwap(void);                    /* gs/net.c: this copy shows the HUD's sides swapped */
 extern const char *MenuTranslation_Text(const char *id); /* gs/menu_translation.c: a label in the menus' language */
 extern const char *MenuTranslation_Locale(void);
+extern int Port_Setting(const char *name, int def); /* plat_settings.c: Infinite World master mode */
 
 #define MOD_MEMORY ((size_t)64 << 20)     /* a script's Lua memory */
 #define MOD_FILE_MAX ((long)4 << 20)      /* the largest script file read */
