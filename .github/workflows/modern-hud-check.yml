@@ -1,8 +1,8 @@
-name: Modern HUD native build check
+name: Native Android build check
 
 on:
   push:
-    branches: [integracion-main-hud]
+    branches: [integracion-main-hud, las-empanadas]
   workflow_dispatch:
 
 permissions:
