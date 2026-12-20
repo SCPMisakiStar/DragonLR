@@ -27,6 +27,7 @@ static const float kRefW = 375.0f, kRefH = 281.0f;
 static const float kHead[][2] = {{27,22},{55,22},{70,50},{63,53.5f},{54,57.8f},{44,60.2f},{36,60.8f},
     {28,60.6f},{20,59.5f},{13,57.2f},{9,54},{7,50.5f},{8.5f,46.5f},{13,38},{19,30},{24,25.3f}};
 static const float kWindow[][2] = {{29,25.5f},{54,25.5f},{50,46},{40,50},{22,50.5f},{13,45.5f}};
+static const float kHealthSlot[][2] = {{53.8f,26.6f},{163,26.6f},{161.8f,33.8f},{52.4f,33.8f}};
 static int setting(const char *key, int def) { return Port_Setting(key, def); }
 static float clamp01(float v) { return v < 0.f ? 0.f : v > 1.f ? 1.f : v; }
 static ImU32 colour(int r, int g, int b, float a, float opacity) {
@@ -265,10 +266,9 @@ static void draw_side(const FpState &state,int sideIndex,bool right,float ox,flo
     const float trailFraction=hp>0?clamp01((anim.hpTrail-(reserves-1)*10000)/10000.f):0.f;
     const bool fromPortrait=setting("iw_hud_drain",1)!=0;
     const float barX=fromPortrait?54.2f:54.2f+108.4f*(1.f-fraction);
-    const float trailX=fromPortrait?54.2f+108.4f*fraction:54.2f+108.4f*(1.f-trailFraction);
     const int leftKind=reserves;
     const ImU32 slot=leftKind==1?colour(52,12,12,1,opacity):leftKind==2?colour(52,44,8,1,opacity):colour(10,45,30,1,opacity);
-    v.polygon((const float (*)[2])((const float[4][2]){{53.8f,26.6f},{163,26.6f},{161.8f,33.8f},{52.4f,33.8f}}),4,slot);
+    v.polygon(kHealthSlot,4,slot);
     if(setting("iw_hud_trail",1)&&trailFraction>fraction+.001f){
         const float tx=fromPortrait?54.2f+108.4f*fraction:54.2f+108.4f*(1.f-trailFraction);
         v.rect(tx,27.0f,108.4f*(trailFraction-fraction),5.8f,colour(230,40,30,.95f,opacity),.35f);
