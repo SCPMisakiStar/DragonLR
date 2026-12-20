@@ -129,11 +129,12 @@ public class LauncherActivity extends Activity {
         TextView option = new TextView(this);
         option.setText(label);
         option.setTextColor(NORMAL_COLOR);
-        option.setTextSize(11.5f);
+        option.setTextSize(14.5f);
         option.setTypeface(launcherTypeface);
-        option.setLetterSpacing(0.035f);
+        option.setLetterSpacing(0f);
+        option.setIncludeFontPadding(false);
         option.setGravity(Gravity.CENTER);
-        option.setPadding(dp(2), dp(1), dp(4), dp(1));
+        option.setPadding(dp(2), 0, dp(4), 0);
         option.setBackgroundColor(Color.TRANSPARENT);
         option.setMinHeight(0);
         option.setFocusable(true);
@@ -223,7 +224,7 @@ public class LauncherActivity extends Activity {
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
         column.setGravity(Gravity.CENTER_VERTICAL);
-        column.setPadding(dp(10), dp(8), dp(10), dp(8));
+        column.setPadding(dp(10), dp(4), dp(10), dp(4));
         menuScroll.addView(column, new ScrollView.LayoutParams(
                 ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.MATCH_PARENT));
         currentMenuColumn = column;
@@ -257,7 +258,7 @@ public class LauncherActivity extends Activity {
         if (!enabled) option.setTextColor(DISABLED_COLOR);
 
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         if (column.getChildCount() > 0) params.topMargin = dp(1);
         column.addView(option, params);
         option.setOnClickListener(v -> {
