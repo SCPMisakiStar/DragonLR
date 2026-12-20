@@ -659,7 +659,7 @@ static void draw_side(const FpState &state,int sideIndex,bool right,float ox,flo
                     const float age=a.damageDuration>0?clamp01((float)((now-a.damageAt)/a.damageDuration)):1.f;
                     const float dmg=a.damageFrom+(a.damageTo-a.damageFrom)*(age*age*(3.f-2.f*age));
                     char raw[24],spaced[48];std::snprintf(raw,sizeof(raw),"%d",(int)std::min(99999.f,dmg+.5f));
-                    size_t n=0;for(size_t i=0;raw[i]&&n+2<sizeof(spaced);i++){spaced[n++]=raw[i];if(raw[i+1])spaced[n++]=' ';}spaced[n]='\\0';
+                    size_t n=0;for(size_t i=0;raw[i]&&n+2<sizeof(spaced);i++){spaced[n++]=raw[i];if(raw[i+1])spaced[n++]=' ';}spaced[n]='\0';
                     const char *damageWord=spanish?"DAÑO":(portuguese?"DANO":"DAMAGE");
                     const float digitsSize=22.f*u,damageWordSize=20.f*u;
                     const float digitsW=text_width(font,digitsSize,spaced),damageWordW=text_width(font,damageWordSize,damageWord);
