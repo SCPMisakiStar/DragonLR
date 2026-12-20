@@ -998,6 +998,8 @@ static void infinite_world_settings(void) {
             Port_SettingsWrite();
             Port_InfiniteWorldHudChanged();
         }
+        iw_setting_slider("Reloj: ajuste vertical", "iw_hud_timer_y", 0, -8, 8);
+
         bool portraits = Port_Setting("iw_hud_portraits", 1) != 0;
         if (ImGui::Checkbox("Mostrar retratos", &portraits)) {
             Port_SettingSave("iw_hud_portraits", portraits ? 1 : 0);
@@ -1015,6 +1017,13 @@ static void infinite_world_settings(void) {
             Port_SettingSave("iw_hud_trail", trail ? 1 : 0);
             Port_SettingsWrite();
         }
+        bool boom = Port_Setting("iw_hud_boom", 1) != 0;
+        if (ImGui::Checkbox("Sonido de explosión del marco", &boom)) {
+            Port_SettingSave("iw_hud_boom", boom ? 1 : 0);
+            Port_SettingsWrite();
+        }
+        iw_setting_slider("Volumen de explosión (%)", "iw_hud_boom_vol", 80, 0, 100);
+
         bool combo = Port_Setting("iw_hud_combo", 1) != 0;
         if (ImGui::Checkbox("Contador de golpes", &combo)) {
             Port_SettingSave("iw_hud_combo", combo ? 1 : 0);
