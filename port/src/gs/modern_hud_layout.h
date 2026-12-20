@@ -27,7 +27,7 @@ inline float fmax2(float a, float b) { return a > b ? a : b; }
 
 /* ------------------------------------------------------------------------------------------------- the layout */
 const float kBarX0 = 341, kBarX1 = 741;
-const float kPipX = 214, kPipStep = 22, kPipW = 17, kPipY = 21;
+const float kPipX = 214, kPipStep = 17, kPipW = 17, kPipH = 17, kPipY = 21;
 const float kKiX = 196, kKiStep = 70, kKiW = 67;
 const float kFaceX = 100, kFaceY = 92, kArtW = 236;
 
@@ -498,9 +498,9 @@ struct Painter {
             const float x = kPipX + (float)i * kPipStep;
             const int n = i + 1;
             if (n < left) {
-                strip(st, w, x, x + kPipW, kPipY, 8, 8, 4, 4, col(kBar[n - 1][1], 1, 1), col(kBar[n - 1][0], 1, 1));
+                strip(st, w, x, x + kPipW, kPipY, kPipH, kPipH, 4, 4, col(kBar[n - 1][1], 1, 1), col(kBar[n - 1][0], 1, 1));
             } else {
-                strip(st, w, x, x + kPipW, kPipY, 8, 8, 4, 4, rgba(8, 18, 40, 0.85f), rgba(8, 18, 40, 0.85f));
+                strip(st, w, x, x + kPipW, kPipY, kPipH, kPipH, 4, 4, rgba(8, 18, 40, 0.85f), rgba(8, 18, 40, 0.85f));
             }
             outline(st, outlineC(), 1 * u);
         }
