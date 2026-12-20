@@ -27,7 +27,7 @@ inline float fmax2(float a, float b) { return a > b ? a : b; }
 
 /* ------------------------------------------------------------------------------------------------- the layout */
 const float kBarX0 = 341, kBarX1 = 741;
-const float kPipX = 214, kPipStep = 22, kPipW = 17, kPipH = 17, kPipY = 21;
+const float kPipX = 214, kPipStep = 17, kPipW = 12, kPipH = 17, kPipY = 21;
 const float kKiX = 196, kKiStep = 70, kKiW = 67;
 const float kFaceX = 100, kFaceY = 92, kArtW = 236;
 
