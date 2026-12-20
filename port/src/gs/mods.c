@@ -345,6 +345,7 @@ static int safe_rel(const char *name) {
 
 static int sHideBuild;              /* the game's HUD pieces the scripts stood in for during this blank */
 static volatile int sHide;          /* ... during the last one (gs_draw.c leaves them out) */
+static volatile int sNativeTechniqueHidden;
 
 /* the pictures scripts asked for (bt3.image): their files, for the render thread */
 #define MODS_IMAGES 256
@@ -352,9 +353,13 @@ static struct { char path[400]; } sImg[MODS_IMAGES];
 static int sImgCount;
 static volatile unsigned sImgGen = 1;
 
+void Mods_NativeTechniqueHiddenSet(int on) {
+    __atomic_store_n(&sNativeTechniqueHidden, on != 0, __ATOMIC_RELEASE);
+}
+
 int Mods_HudHidden(void) {
     /* The native Infinite World announcement replaces the game's technique caption just as its Lua predecessor did. */
-    return sHide | (Port_Setting("iw_announcement_on", 0) != 0 ? 256 : 0);
+    return sHide | (__atomic_load_n(&sNativeTechniqueHidden, __ATOMIC_ACQUIRE) ? 256 : 0);
 }
 /* bt3.look: built during a blank's scripts like the shapes, the last blank's kept for the renderer (game's thread) */
 static const ModsLook kLookNone = {0, 0, 0, 0, 0, 0, 0xFFECD6FFu};
