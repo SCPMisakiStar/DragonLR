@@ -314,7 +314,11 @@ s32 BtlHit_CheckNear(HitChr *a, HitChr *b) {
     Vec4 d;
     f32 range;
 
-    if (BtlChar_TestFlag(b, 0x42)) {
+    if (BtlChar_TestFlag(b, 0x42)
+#ifdef PORT
+        && !BtlTheWorld_IsTarget(b->player)
+#endif
+    ) {
         return 0;
     }
     if (BtlChar_TestFlag(a, 0x4A)) {
@@ -362,7 +366,11 @@ s32 BtlHit_CheckGrab(HitChr *a, HitChr *b) {
     HitGauge *g;
     s32 is800;
 
-    if (BtlChar_TestFlag(b, 0x42)) {
+    if (BtlChar_TestFlag(b, 0x42)
+#ifdef PORT
+        && !BtlTheWorld_IsTarget(b->player)
+#endif
+    ) {
         return 0;
     }
     dir = -1;
@@ -433,7 +441,11 @@ s32 BtlHit_CheckTouch(HitChr *a, HitChr *b) {
     f32 dist;
     HitPose *pb;
 
-    if (BtlChar_TestFlag(b, 0x42)) {
+    if (BtlChar_TestFlag(b, 0x42)
+#ifdef PORT
+        && !BtlTheWorld_IsTarget(b->player)
+#endif
+    ) {
         return 0;
     }
     if (!BtlChar_TestFlag(a, 0x4F)) {
