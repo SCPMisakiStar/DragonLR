@@ -259,7 +259,7 @@ static void draw_health_explosion(const View &v,const HudSideAnim &anim,double t
             colour(255,245,210,.7f*flash,v.opacity),32,2.2f*v.scale);
     }
     const float edge=fromPortrait?0.f:1.f;
-    const float remnant=clamp01(anim.expTrail/10000.f);
+    const float remnant=clamp01(anim.expTrail/70000.f);
     for(int col=0;col<18;col++){
         const float ua=(float)col/18.f,ub=(float)(col+1)/18.f,uc=(ua+ub)*.5f;
         const float delay=std::fabs(uc-edge)*.30f;
