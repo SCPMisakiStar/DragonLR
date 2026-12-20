@@ -1017,6 +1017,11 @@ static void infinite_world_settings(void) {
         }
         iw_setting_slider("Contador: horizontal", "iw_hud_combo_x", 0, -120, 240);
         iw_setting_slider("Contador: vertical", "iw_hud_combo_y", 0, -150, 250);
+        bool lightning = Port_Setting("iw_hud_lightning", 1) != 0;
+        if (ImGui::Checkbox("Rayos con el Ki azul", &lightning)) {
+            Port_SettingSave("iw_hud_lightning", lightning ? 1 : 0);
+            Port_SettingsWrite();
+        }
         bool extras = Port_Setting("iw_hud_extras", 1) != 0;
         if (ImGui::Checkbox("Modificadores de estado", &extras)) {
             Port_SettingSave("iw_hud_extras", extras ? 1 : 0);
