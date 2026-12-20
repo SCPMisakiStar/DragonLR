@@ -28,6 +28,7 @@
 #include <time.h>
 #include "gs_internal.h"
 #include "perf_stats.h"
+void GsDraw_SettingsPoll(void); /* gs_draw.c: the launcher changed the settings file */
 #include "gs_input_devices.h"
 #include "../port_addr.h"
 #include "../../include/plat_device.h"
@@ -1998,6 +1999,7 @@ static void chain_end(void) {
         uint64_t perfT0;
         clock_gettime(CLOCK_MONOTONIC, &perfTs);
         perfT0 = (uint64_t)perfTs.tv_sec * 1000000000ull + (uint64_t)perfTs.tv_nsec;
+        GsDraw_SettingsPoll();
         GsGpu_FrameEnd();
         clock_gettime(CLOCK_MONOTONIC, &perfTs);
         Port_PerfSample(PERF_FRAME_END, (uint64_t)perfTs.tv_sec * 1000000000ull + (uint64_t)perfTs.tv_nsec - perfT0);

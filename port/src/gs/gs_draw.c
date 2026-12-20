@@ -4110,6 +4110,50 @@ void GsGpu_SetSettings(const PortVideo *v) {
     Port_SettingsWrite();
 }
 
+/* The launcher changes the settings file while the game waits in the background (plat_settings.c reads it again and
+   counts a generation): the settings that can change while playing are taken again. What needs a restart (internal
+   resolution, graphics API, the render thread) stays with "Apply now". Called every picture from the render thread,
+   where the settings window applies the same things. */
+void GsDraw_SettingsPoll(void) {
+    static int seen = -1;
+    extern int Port_SettingsGeneration(void); /* plat_settings.c */
+    int gen = Port_SettingsGeneration();
+    int aspect, reduction, hud;
+
+    if (seen < 0) {
+        seen = gen; /* the start: init has read them all */
+        return;
+    }
+    if (gen == seen) {
+        return;
+    }
+    seen = gen;
+    aspect = Port_Setting("aspect_milli", 1333);
+    if (aspect != Port_AspectMilli()) {
+        Port_SetAspectMilli(aspect);
+        GsDraw_WindowShape();
+    }
+    gsFxOff = (unsigned)(Port_Setting("fx_off", 0)) & 255;
+    reduction = Port_Setting("fx_reduction", 100);
+    reduction = reduction < 0 ? 0 : reduction > 100 ? 100 : reduction;
+    if (reduction <= 0) gsFxOff |= 0x7F;
+    else if (reduction <= 25) gsFxOff |= 0x7C;
+    else if (reduction <= 50) gsFxOff |= 0x38;
+    else if (reduction <= 75) gsFxOff |= 0x10;
+    gsGlowPercent = Port_Setting("glow", GLOW_DEFAULT);
+    gsGlarePercent = Port_Setting("glare", gsGlowPercent);
+    gsSharpBlur = Port_Setting("sharp_blur", 1) != 0;
+    sSmooth2d = Port_Setting("smooth_2d", 1) != 0;
+    hud = Port_Setting("hud_layout", 0);
+    sHudLayout = hud < 0 || hud > 2 ? 0 : hud;
+    gPortMusicPercent = Port_Setting("music", 100);
+    gPortSePercent = Port_Setting("effects", 100);
+    gPortVoicePercent = Port_Setting("voices", gPortSePercent);
+    gPortStagePercent = Port_Setting("stage_sounds", gPortSePercent);
+    Port_AudioRefresh();
+    fprintf(stderr, "bt3: settings changed by the launcher: aspect %d, effects, glow, HUD and volumes taken again\n", aspect);
+}
+
 static void gs_interp_stores_destroy(void);
 static void gs_interp_trim_buffers(void);
 
