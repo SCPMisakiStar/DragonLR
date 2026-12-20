@@ -211,7 +211,7 @@ struct Painter {
             s.band(st.top, st.bot, st.ct, st.cb, st.n);
         }
     }
-    /* The same 12-layer breathing gold edge used by the character-change panel, fitted to a ki cell. */
+    /* A steady 12-layer gold edge based on the character-change panel, fitted to a ki cell. */
     void gold_edge_glow(const Strip &st) {
         const int last = st.n - 1;
         float shape[8] = {
