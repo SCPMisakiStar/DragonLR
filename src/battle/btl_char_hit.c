@@ -1,6 +1,9 @@
 #include "common.h"
 #include "battle/btl_char_hit.h"
 #ifdef PORT
+extern s32 BtlTheWorld_IsTarget(s32 player);
+#endif
+#ifdef PORT
 #include "bt3_zcounter2.h"
 #include "bt3_gameplay_rules.h"
 #endif
@@ -1060,6 +1063,11 @@ void BtlHit_TestHit(HitChr *chr) {
         }
         if (ok) {
             BtlChar_SetHeldFlag(chr, 0x60);
+#ifdef PORT
+            if (BtlTheWorld_IsTarget(oppIdx)) {
+                st->target = oppIdx;
+            } else
+#endif
             if (BtlHit_IsVoid(chr, opp) || BtlHit_CheckDodge(chr, opp) || BtlHit_CheckArmor(chr, opp) ||
                 BtlHit_CheckRepel(chr, opp)) {
                 BtlChar_SetHeldFlag(chr, 0x5C);
@@ -1440,6 +1448,36 @@ void BtlColl_Update(void) {
         }
     }
 }
+
+#ifdef PORT
+/* During The World, keep the frozen defender's last HitReact while resolving attacks from active fighters. */
+void BtlColl_UpdateTheWorld(s32 frozenPlayer) {
+    s32 i;
+    HitChr *chr;
+
+    for (i = 0; i < BtlChar_GetCount(); i++) {
+        chr = BtlChar_Get(i);
+        if (i != frozenPlayer) {
+            BtlHit_BeginFrame(chr);
+        } else {
+            BtlColl_UpdateFrozen(chr);
+        }
+    }
+    for (i = 0; i < BtlChar_GetCount(); i++) {
+        chr = BtlChar_Get(i);
+        BtlColl_UpdateFrozen(chr);
+        if (i != frozenPlayer) {
+            BtlHit_TestHit(chr);
+        }
+    }
+    BtlHit_ResolveTrades();
+    for (i = 0; i < BtlChar_GetCount(); i++) {
+        if (i != frozenPlayer) {
+            BtlHit_ApplyHit(BtlChar_Get(i));
+        }
+    }
+}
+#endif
 
 /* All the collision step does for a fighter while somebody is frozen (also run before each hit test): no target. */
 void BtlColl_UpdateFrozen(HitChr *chr) {

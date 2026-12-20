@@ -1,5 +1,8 @@
 #include "common.h"
 #include "battle/btl_char_coll.h"
+#ifdef PORT
+extern s32 BtlTheWorld_IsTarget(s32 player);
+#endif
 
 /*
  * Fighter hit reactions, 0x1CA6D0..0x1CDCA8: what a fighter does when the hit detection (0x1AF740..0x1B10F0)
@@ -1093,8 +1096,18 @@ s32 BtlColl_TryDodge(s32 objId, BtlCollHit *hit) {
         return 0;
     }
     if (BtlChar_IsFrozen(chr)) {
+#ifdef PORT
+        if (BtlTheWorld_IsTarget(chr->side)) {
+            return 0;
+        }
+#endif
         return 1;
     }
+#ifdef PORT
+    if (BtlTheWorld_IsTarget(chr->side)) {
+        return 0;
+    }
+#endif
     if (BtlChar_TestFlag(chr, 0xAA)) {
         return 1;
     }

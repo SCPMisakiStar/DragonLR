@@ -2,6 +2,9 @@
 #include "battle/battle.h"
 #include "battle/battle_setup.h"
 #include "battle/btl_char_mgr.h"
+#ifdef PORT
+#include "battle/btl_input.h"
+#endif
 #include "battle/btl_tech_b.h"
 #include "battle/btl_scene.h"
 #include "battle/btl_seq.h"
@@ -17,6 +20,70 @@ typedef struct BtlBodySwapTechBackup {
 } BtlBodySwapTechBackup;
 
 static BtlBodySwapTechBackup sBtlBodySwapTech[2][BTL_CHR_MEMBER_MAX];
+
+#ifdef PORT
+#define BTL_THE_WORLD_DURATION 600
+static s32 sBtlTheWorldTarget = -1;
+static s32 sBtlTheWorldFrames;
+
+extern void BtlColl_UpdateTheWorld(s32 frozenPlayer);
+
+s32 BtlTheWorld_IsTarget(s32 player) {
+    return sBtlTheWorldFrames > 0 && player == sBtlTheWorldTarget;
+}
+
+static void BtlTheWorld_Update(void) {
+    BtlMgrChr *target;
+
+    if (sBtlTheWorldFrames <= 0) {
+        return;
+    }
+    sBtlTheWorldFrames--;
+    if (sBtlTheWorldFrames == 0) {
+        if (sBtlTheWorldTarget >= 0 && sBtlTheWorldTarget < BtlChar_GetCount()) {
+            target = BtlChar_Get(sBtlTheWorldTarget);
+            target->freeze = 0;
+            target->freezeNext = 0;
+            target->freezeDelay = 0;
+        }
+        sBtlTheWorldTarget = -1;
+        return;
+    }
+    if (sBtlTheWorldTarget >= 0 && sBtlTheWorldTarget < BtlChar_GetCount()) {
+        target = BtlChar_Get(sBtlTheWorldTarget);
+        target->freeze = 1;
+        target->freezeNext = 0;
+        target->freezeDelay = 0;
+    }
+}
+
+static void BtlTheWorld_CheckInput(void) {
+    const u32 chord = BTLB_LOCKON | BTLB_CIRCLE;
+    s32 i;
+
+    if (sBtlTheWorldFrames > 0 || BtlChars_IsTimeStopped() || BtlChar_GetCount() != 2) {
+        return;
+    }
+    for (i = 0; i < 2; i++) {
+        BtlMgrChr *chr = BtlChar_Get(i);
+        BtlMgrChr *target = BtlChar_Get(i ^ 1);
+        BtlInputChr *input = (BtlInputChr *)chr;
+
+        if (chr->injectOn || BtlChar_IsFrozen(chr) || BtlChar_IsFrozen(target)) {
+            continue;
+        }
+        if ((input->input.held & chord) != chord || (input->input.prev & chord) == chord) {
+            continue;
+        }
+        sBtlTheWorldTarget = target->side;
+        sBtlTheWorldFrames = BTL_THE_WORLD_DURATION;
+        target->freeze = 1;
+        target->freezeNext = 0;
+        target->freezeDelay = 0;
+        break;
+    }
+}
+#endif
 
 #ifdef PORT
 #include "bt3_zcounter2.h"
@@ -786,6 +853,11 @@ void BtlChars_UpdateCollision(void) {
             break;
         }
     }
+#ifdef PORT
+    if (sBtlTheWorldFrames > 0 && sBtlTheWorldTarget >= 0) {
+        BtlColl_UpdateTheWorld(sBtlTheWorldTarget);
+    } else
+#endif
     if (nobodyFrozen) {
         BtlBodyHit_Update();
         BtlColl_Update();
@@ -1457,6 +1529,10 @@ void BtlChar_ResetAll(void) {
     memset(gBtlChars->unk138, 0, 0x140);
     memset(gBtlChars->unk40, 0, 0x60);
     memset(sBtlBodySwapTech, 0, sizeof(sBtlBodySwapTech));
+#ifdef PORT
+    sBtlTheWorldTarget = -1;
+    sBtlTheWorldFrames = 0;
+#endif
     gBtlChars->unk130 = 0;
     memset(gBtlChars->chars, 0, BtlChar_GetCount() * 0x1600);
     BtlChange_Reset();
@@ -1539,10 +1615,16 @@ void BtlChars_UpdateInput(void) {
     }
     BtlChars_CheckRoundReset();
     BtlChars_UpdateFreeze();
+#ifdef PORT
+    BtlTheWorld_Update();
+#endif
     BtlCharSnd_ClearRequests();
     for (i = 0; i < BtlChar_GetCount(); i++) {
         BtlChar_BeginFrame(BtlChar_Get(i));
     }
+#ifdef PORT
+    BtlTheWorld_CheckInput();
+#endif
     BtlChars_Snapshot(0);
     BtlChars_UpdateSightFlag();
     for (i = 0; i < BtlChar_GetCount(); i++) {
