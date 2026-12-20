@@ -65,16 +65,25 @@ static void scan_x(const float (*poly)[2],int n,float y,float *lo,float *hi) {
         else if((ya<=y&&yb>=y)||(yb<=y&&ya>=y)){const float xx=xa+(xb-xa)*(y-ya)/(yb-ya);*lo=std::min(*lo,xx);*hi=std::max(*hi,xx);}
     }
 }
+static void steel_rgb(float y,int *r,int *g,int *b) {
+    static const float stops[][4]={{22,206,214,222},{23.8f,184,196,208},{25.5f,128,154,172},
+        {37.5f,92,124,143},{50,82,114,132},{61,68,98,114}};
+    int i=0;while(i<4&&y>stops[i+1][0])++i;
+    const float t=clamp01((y-stops[i][0])/(stops[i+1][0]-stops[i][0]));
+    *r=(int)(stops[i][1]+(stops[i+1][1]-stops[i][1])*t+.5f);
+    *g=(int)(stops[i][2]+(stops[i+1][2]-stops[i][2])*t+.5f);
+    *b=(int)(stops[i][3]+(stops[i+1][3]-stops[i][3])*t+.5f);
+}
+static void draw_steel_poly(const View &v,const float (*poly)[2],int n) {
+    float y0=1e9f,y1=-1e9f;
+    for(int i=0;i<n;i++){y0=std::min(y0,poly[i][1]);y1=std::max(y1,poly[i][1]);}
+    for(float y=y0;y<y1;y+=.65f){float lo,hi;scan_x(poly,n,y,&lo,&hi);if(lo<=hi){int r,g,b;steel_rgb(y,&r,&g,&b);v.rect(lo,y,hi-lo,.72f,colour(r,g,b,1,v.opacity));}}
+}
 static void draw_head_frame(const View &v) {
-    for(float y=22.0f;y<60.8f;y+=.8f){
-        float lo,hi,wl,wh;
-        scan_x(kHead,16,y,&lo,&hi); scan_x(kWindow,6,y,&wl,&wh);
-        const float shade=1.0f-.32f*clamp01((y-22.0f)/39.0f);
-        const ImU32 steel=colour((int)(206*shade),(int)(214*shade),(int)(222*shade),1,v.opacity);
-        if(lo<=hi){
-            if(wl>wh){v.rect(lo,y,hi-lo,.9f,steel);}
-            else {if(wl>lo)v.rect(lo,y,wl-lo,.9f,steel);if(hi>wh)v.rect(wh,y,hi-wh,.9f,steel);}
-        }
+    for(float y=22.0f;y<60.8f;y+=.65f){
+        float lo,hi,wl,wh;scan_x(kHead,16,y,&lo,&hi);scan_x(kWindow,6,y,&wl,&wh);
+        int r,g,b;steel_rgb(y,&r,&g,&b);const ImU32 steel=colour(r,g,b,1,v.opacity);
+        if(lo<=hi){if(wl>wh)v.rect(lo,y,hi-lo,.72f,steel);else{if(wl>lo)v.rect(lo,y,wl-lo,.72f,steel);if(hi>wh)v.rect(wh,y,hi-wh,.72f,steel);}}
     }
     for(int i=0;i<16;i++)v.line(kHead[i][0],kHead[i][1],kHead[(i+1)%16][0],kHead[(i+1)%16][1],colour(24,40,50,.95f,v.opacity),.85f);
     for(int i=0;i<6;i++)v.line(kWindow[i][0],kWindow[i][1],kWindow[(i+1)%6][0],kWindow[(i+1)%6][1],colour(200,208,218,.95f,v.opacity),.8f);
@@ -253,12 +262,12 @@ static void draw_side(const FpState &state,int sideIndex,bool right,float ox,flo
     draw_head_frame(v);
     // Metallic top plate and its highlight.
     const float top[4][2]={{54.3f,24},{168.4f,24},{165,37.5f},{51.7f,37.5f}};
-    v.polygon(top,4,colour(116,146,164,1,opacity));
+    draw_steel_poly(v,top,4);
     v.line(49.7f,22,169,22,colour(214,221,229,1,opacity),3.2f);
     v.line(169,22,165,37.5f,colour(24,40,50,.95f,opacity),.9f);
     v.line(55,24.8f,166.8f,24.8f,colour(238,244,250,.42f,opacity),.55f);
     const float kiPlate[5][2]={{52.5f,33},{146,33},{143.5f,42.5f},{137,50},{49,50}};
-    v.polygon(kiPlate,5,colour(76,108,128,1,opacity));
+    draw_steel_poly(v,kiPlate,5);
     // Health track, trail and seven reserves.
     const float hp=s.active>=0&&s.active<FP_MEMBERS?std::max(0,s.m[s.active].hp):0;
     const int reserves=hp>0?std::min(7,static_cast<int>((hp+9999.f)/10000.f)):0;
@@ -297,16 +306,39 @@ static void draw_side(const FpState &state,int sideIndex,bool right,float ox,flo
     const float blue=clamp01((float)s.maxPower/30000.f);
     for(int i=0;i<10;i++){
         const bool isBlue=i>=5; const int j=isBlue?i-5:i;
-        const float x=isBlue?107.3f+j*6.7f:62.f+j*8.9f;
+        const float x=isBlue?108.3f+j*6.7f:62.f+j*8.9f;
         const float h=isBlue?7.125f:12.5f, w=isBlue?5.8f:7.f;
+        const float lean=2.4f*h/12.5f, y0=34.3f, y1=y0+h;
         const float fill=clamp01((isBlue?blue:normal)*5.f-j);
         const float trailFill=(!isBlue&&!s.poweredUp)?clamp01((anim.kiTrail/kiMax)*5.f-j):fill;
-        const float y=46.8f-h*fill;
-        v.rect(x,34.3f,w,h,colour(6,8,16,1,opacity));
-        if(trailFill>fill+.001f) v.rect(x+0.35f,46.8f-h*trailFill,w-.7f,h*(trailFill-fill),colour(230,40,30,.95f,opacity));
-        if(fill>0) v.rect(x+0.35f,y,w-.7f,(46.8f-y),isBlue||s.poweredUp?
-            colour(40,145,255,1,opacity):colour(245,225,20,1,opacity));
-        v.line(x,34.3f,x+w,34.3f,colour(4,6,10,.9f,opacity),.65f);
+        const float outer[4][2]={{x+lean,y0},{x+w+lean,y0},{x+w,y1},{x,y1}};
+        v.polygon(outer,4,colour(6,8,16,1,opacity));
+        if(trailFill>fill+.001f){
+            const float ty=y1-h*trailFill,tx=x+lean*trailFill;
+            const float trail[4][2]={{tx,ty},{tx+w,ty},{x+w,y1},{x,y1}};
+            v.polygon(trail,4,colour(230,40,30,.95f,opacity));
+        }
+        if(fill>.001f){
+            const float fy=y1-h*fill,fx=x+lean*fill;
+            const float pulse=(!isBlue&&!s.poweredUp&&normal>=.999f)?.9f+.1f*std::sin((float)now*9.f):1.f;
+            const ImU32 topCol=isBlue||s.poweredUp?colour((int)(120*pulse),(int)(215*pulse),255,1,opacity):colour((int)(255*pulse),(int)(252*pulse),(int)(40*pulse),1,opacity);
+            const ImU32 botCol=isBlue||s.poweredUp?colour(40,125,255,1,opacity):colour(240,232,10,1,opacity);
+            const float filled[4][2]={{fx,fy},{fx+w,fy},{x+w,y1},{x,y1}};
+            v.polygon(filled,4,topCol);v.line(fx,fy,fx+w,fy,botCol,.65f);
+            if(s.chargeHeld&&!s.poweredUp&&fill<.999f&&!isBlue){
+                const float phase=std::fmod((float)now*1.7f-j*.13f+10.f,1.f);
+                const float fa=phase*fill,fb=std::min(fill,fa+.22f);
+                if(fb>fa){
+                    const float sy1=y1-h*fb,sy0=y1-h*fa,sx1=x+lean*fb,sx0=x+lean*fa;
+                    const float shimmer[4][2]={{sx1,sy1},{sx1+w,sy1},{sx0+w,sy0},{sx0,sy0}};
+                    v.polygon(shimmer,4,colour(255,255,255,.45f*std::sin(phase*3.14159f),opacity));
+                }
+            }
+        }
+        v.line(x+lean,y0,x+w+lean,y0,colour(4,6,10,.9f,opacity),.65f);
+        v.line(x+w+lean,y0,x+w,y1,colour(4,6,10,.9f,opacity),.65f);
+        v.line(x+w,y1,x,y1,colour(4,6,10,.9f,opacity),.65f);
+        v.line(x,y1,x+lean,y0,colour(4,6,10,.9f,opacity),.65f);
     }
     if(setting("iw_hud_lightning",1)){
         const bool fullKi=s.ki>=kiMax-1;
