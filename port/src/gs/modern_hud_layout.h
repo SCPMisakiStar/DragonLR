@@ -399,7 +399,7 @@ struct Painter {
         View v = view(right);
         const float baseU = u;
         if (!gauges) {
-            if (combo) { const float keepA = A, r = tintR, g = tintG, b = tintB; u = baseU * offsets.comboScale; A = keepA * offsets.comboAlpha; set_tint(offsets.comboColor); draw_combo(view(right, offsets.comboX * baseU, offsets.comboY * baseU, offsets.comboWidth, offsets.comboHeight), f, an, wordHits, wordDamage, msgs, dot); u = baseU; A = keepA; tintR = r; tintG = g; tintB = b; }
+            if (combo) { const float keepA = A, r = tintR, g = tintG, b = tintB; u = baseU * offsets.comboScale; A = keepA * offsets.comboAlpha; set_tint(offsets.comboColor); const float comboX = (right ? -offsets.comboX : offsets.comboX) * baseU; draw_combo(view(right, comboX, offsets.comboY * baseU, offsets.comboWidth, offsets.comboHeight), f, an, wordHits, wordDamage, msgs, dot); u = baseU; A = keepA; tintR = r; tintG = g; tintB = b; }
             return;
         }
         const float hpMax = f.hpMax > 0 ? (float)f.hpMax : 10000.0f;
@@ -557,7 +557,7 @@ struct Painter {
         u = baseU; A = keepA; tintR = r; tintG = g; tintB = b;
         }
         if (stats) { const float keepA = A, r = tintR, g = tintG, b = tintB; u = baseU * offsets.statsScale; A = keepA * offsets.statsAlpha; set_tint(offsets.statsColor); draw_stats(view(right, offsets.statsX * baseU, offsets.statsY * baseU, offsets.statsWidth, offsets.statsHeight), f, an, dt); u = baseU; A = keepA; tintR = r; tintG = g; tintB = b; }
-        if (combo) { const float keepA = A, r = tintR, g = tintG, b = tintB; u = baseU * offsets.comboScale; A = keepA * offsets.comboAlpha; set_tint(offsets.comboColor); draw_combo(view(right, offsets.comboX * baseU, offsets.comboY * baseU, offsets.comboWidth, offsets.comboHeight), f, an, wordHits, wordDamage, msgs, dot); u = baseU; A = keepA; tintR = r; tintG = g; tintB = b; }
+        if (combo) { const float keepA = A, r = tintR, g = tintG, b = tintB; u = baseU * offsets.comboScale; A = keepA * offsets.comboAlpha; set_tint(offsets.comboColor); const float comboX = (right ? -offsets.comboX : offsets.comboX) * baseU; draw_combo(view(right, comboX, offsets.comboY * baseU, offsets.comboWidth, offsets.comboHeight), f, an, wordHits, wordDamage, msgs, dot); u = baseU; A = keepA; tintR = r; tintG = g; tintB = b; }
     }
 };
 
