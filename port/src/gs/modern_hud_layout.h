@@ -76,7 +76,7 @@ struct Anim {
     bool init;
     int key;
     double frameAt, hitAt, kiAt;
-    float trail, lastHp, ki, kiTrail, lastKi, blast, mp;
+    float trail, lastHp, ki, kiTrail, lastKi, blast, mp, mpMode;
     uint8_t kiGlowMask; /* cells that have begun charging keep their halo until emptied */
     float stat[4];
     bool up[4];
@@ -466,6 +466,7 @@ struct Painter {
         if (!an.init || key != an.key) {
             an.init = true; an.key = key; an.trail = hp; an.lastHp = hp; an.ki = (float)f.ki; an.blast = (float)f.blast;
             an.kiTrail = (float)f.ki; an.lastKi = (float)f.ki; an.mp = (float)f.maxPower / 30000.0f;
+            an.mpMode = (f.maxPower > 0 || f.poweredUp) ? 1.0f : 0.0f;
         }
         if (hp < an.lastHp) { an.hitAt = now; } /* (each hit of a combo keeps the white standing while it goes on) */
         an.lastHp = hp;
@@ -492,6 +493,8 @@ struct Painter {
         }
         an.blast = an.blast + ((float)f.blast - an.blast) * clamp01(dt * 10.0f);
         an.mp = an.mp + (clamp01((float)f.maxPower / 30000.0f) - an.mp) * clamp01(dt * 14.0f);
+        const float mpModeTarget = (f.maxPower > 0 || f.poweredUp) ? 1.0f : 0.0f;
+        an.mpMode += (mpModeTarget - an.mpMode) * clamp01(dt * 12.0f);
 
         /* the corner's shade, so that the parts read over a bright sky */
         s.glow(v.X(80), v.Y(40), 620 * u, rgba(5, 12, 32, 0.55f), rgba(5, 12, 32, 0.22f));
@@ -590,6 +593,10 @@ struct Painter {
         const float charge = (!mp && an.mp > 0.004f) ? 0.8f + 0.2f * sinf((float)fmod(now, 6.2831853 / 14.0) * 14.0f) : 1.0f; /* (a quicker flicker while it fills) */
         const bool normalKiStyle = !mp && an.mp <= 0.004f;
         const float *m0 = kMp[0], *m1 = kMp[1];
+        const float kiRowEnd = kKiX + (float)(kiBars - 1) * kKiStep + kKiW;
+        const float kiRowWidth = kiRowEnd - kKiX;
+        const float cellsKeepA = A;
+        A *= (1.0f - an.mpMode);
         const float *oldK0 = kKi[0][0], *oldK1 = kKi[0][1];
         if (mp) { oldK0 = m0; oldK1 = m1; }
         for (int i = 0; i < kiBars; i++) {
@@ -637,7 +644,22 @@ struct Painter {
                       col(m0, charge, 1), col(m1, charge, 1));
             }
         }
-        u = baseU; A = keepA; tintR = r; tintG = g; tintB = b;
+        A = cellsKeepA;
+        if (an.mpMode > 0.001f) {
+            A *= an.mpMode;
+            /* The unified Max Power bar keeps the row's full span, curved stroke and slanted ends. */
+            strip(st, kiView, kKiX, kiRowEnd, 44, 12, 12, 6, 6,
+                  rgba(0, 0, 0, 1), rgba(0, 0, 0, 1));
+            outline(st, rgba(0, 0, 0, 1), 1.0f * u);
+            const float progress = clamp01(an.mp);
+            if (progress > 0.001f) {
+                const float lineStart = kKiX + 4.0f;
+                const float lineEnd = lineStart + (kiRowWidth - 8.0f) * progress;
+                strip(st, kiView, lineStart, lineEnd, 49.0f, 2.0f, 2.0f, 0, 0,
+                      col(kMp[0], 1.0f, 1), col(kMp[1], 1.0f, 1));
+            }
+        }
+        A = keepA; u = baseU; tintR = r; tintG = g; tintB = b;
         }
         if (stats) { const float keepA = A, r = tintR, g = tintG, b = tintB; u = baseU * offsets.statsScale; A = keepA * offsets.statsAlpha; set_tint(offsets.statsColor); draw_stats(view(right, offsets.statsX * baseU, offsets.statsY * baseU, offsets.statsWidth, offsets.statsHeight), f, an, dt); u = baseU; A = keepA; tintR = r; tintG = g; tintB = b; }
         if (combo) { const float keepA = A, r = tintR, g = tintG, b = tintB; u = baseU * offsets.comboScale; A = keepA * offsets.comboAlpha; set_tint(offsets.comboColor); const float comboX = (right ? -offsets.comboX : offsets.comboX) * baseU; draw_combo(view(right, comboX, offsets.comboY * baseU, offsets.comboWidth, offsets.comboHeight), f, an, wordHits, wordDamage, msgs, dot); u = baseU; A = keepA; tintR = r; tintG = g; tintB = b; }
