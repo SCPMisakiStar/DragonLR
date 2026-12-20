@@ -183,7 +183,7 @@ int main() {
         s.side[0].m[0].chara = 4; s.side[0].m[0].hp = 30000; t += 1.0 / 60; draw_hud(r, h, s, t, U, 0, 0, W, opts(), labels(), false);
         assert(near(h.an[0].trail, 30000));                              // no trail from the other fighter's health
     }
-    // ---- ki: dark-gold fill and permanent gold borders; Max Power keeps the same palette
+    // ---- ki: dark-gold styling applies only to normal ki; Max Power remains original
     {
         Hud h; Rec r; FpState s = state(fighter(70000, 70000, 100000), fighter(70000, 70000, 100000));
         double t = 10.0; draw_hud(r, h, s, t, U, 0, 0, W, opts(), labels(), false);
@@ -205,7 +205,7 @@ int main() {
             }
             return c;
         };
-        // Powered Up remains visually distinct, while retaining the gold frame.
+        // Powered Up retains its original blue appearance.
         Hud hp; Rec rp; FpState sp = state(fighter(70000, 70000, 100000), fighter(70000, 70000, 100000)); sp.side[0].poweredUp = 1; sp.side[0].maxPower = 30000;
         { Rec warm; draw_hud(warm, hp, sp, 10.0, U, 0, 0, W, opts(), labels(), false); } draw_hud(rp, hp, sp, 10.5, U, 0, 0, W, opts(), labels(), false);
         Cnt cp = kiFills(rp); assert(cp.blue == 5 && cp.gold == 0);
@@ -213,10 +213,10 @@ int main() {
         Hud hn; Rec rn; FpState sn = state(fighter(70000, 70000, 100000), fighter(70000, 70000, 100000));
         { Rec warm; draw_hud(warm, hn, sn, 10.0, U, 0, 0, W, opts(), labels(), false); } draw_hud(rn, hn, sn, 10.5, U, 0, 0, W, opts(), labels(), false);
         Cnt cn = kiFills(rn); assert(cn.gold == 5 && cn.blue == 0);
-        // Max Power progress also uses the dark-gold palette instead of replacing it with blue.
+        // Max Power charging retains the original yellow ki and blue progress overlay.
         Hud hm; Rec rm; FpState sm = state(fighter(70000, 70000, 100000), fighter(70000, 70000, 100000)); sm.side[0].maxPower = 15000;
         { Rec warm; draw_hud(warm, hm, sm, 10.0, U, 0, 0, W, opts(), labels(), false); } draw_hud(rm, hm, sm, 10.5, U, 0, 0, W, opts(), labels(), false);
-        Cnt cm = kiFills(rm); assert(cm.gold >= 5 && cm.blue == 0);
+        Cnt cm = kiFills(rm); assert(cm.blue >= 1 && cm.gold >= 1);
         // Ki spent still shows its red trail.
         Hud hr; Rec rr; FpState sr = state(fighter(70000, 70000, 100000), fighter(70000, 70000, 100000));
         { Rec warm; draw_hud(warm, hr, sr, 10.0, U, 0, 0, W, opts(), labels(), false); }
