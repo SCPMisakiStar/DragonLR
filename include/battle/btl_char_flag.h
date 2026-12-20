@@ -192,9 +192,6 @@ s32 BtlClash_UpdateA(s32 state);
 s32 BtlClash_UpdateB(s32 state);
 s32 BtlClash_UpdateC(s32 state);
 void BtlClash_Update(void);
-void BtlClash_StartIntro(void);
-s32 BtlClash_IsIntro(void);
-s32 BtlClash_IsIntroDone(void);
 
 /* btl_char_flag_snd.c */
 BtlFlagSoundSet *BtlCharSnd_GetSet(BtlFlagChr *chr);
