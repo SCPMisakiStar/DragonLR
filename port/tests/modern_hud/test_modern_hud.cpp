@@ -336,9 +336,9 @@ int main() {
     {
         FpState fs = state(fighter(70000, 70000, 100000), fighter(70000, 70000, 100000));
         Options base = opts(); base.stocks = base.health = base.ki = base.stats = base.combo = base.timer = false;
-        Hud h0, h1; Rec r0, r1;
-        draw_hud(r0, h0, fs, 10.0, U, 0, 0, W, base, labels(), false);
-        draw_hud(r1, h1, fs, 10.0, U, 0, 0, W, base, labels(), false);
+        Hud h0, h1; Rec init0, init1, r0, r1;
+        draw_hud(init0, h0, fs, 10.0, U, 0, 0, W, base, labels(), false);
+        draw_hud(init1, h1, fs, 10.0, U, 0, 0, W, base, labels(), false);
         Options shaped = base; shaped.offsets.portraitWidth = 0.8f; shaped.offsets.portraitHeight = 1.25f; shaped.offsets.portraitColor = 0x00FF00u;
         draw_hud(r0, h0, fs, 11.0, U, 0, 0, W, base, labels(), false);
         draw_hud(r1, h1, fs, 11.0, U, 0, 0, W, shaped, labels(), false);
