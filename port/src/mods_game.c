@@ -52,6 +52,7 @@ extern volatile int gUiPresentW, gUiPresentH;
 static ModsGame sGame;
 static ModsCam sCam;
 static int sCamOut;
+static float sCamAspect = 16.0f / 9.0f;
 static int sObstacle[2];
 static int s2dEnabled, s2dSplitRequest, s2dSplitLeftSide;
 static void native_2d_split_tick(void);
@@ -72,6 +73,10 @@ static void rda(float *out, uint32_t addr, int n) {
 }
 static void wra(uint32_t addr, const float *in, int n) {
     memcpy(Port_Ptr(addr), in, (size_t)n * 4);
+}
+
+void PortMods_CameraAspect(float aspect) {
+    if (isfinite(aspect) && aspect > 0.5f && aspect < 5.0f) sCamAspect = aspect;
 }
 
 void PortMods_GameTick(void) {
@@ -432,7 +437,7 @@ static void native_2d_needs(const float look[3], float yaw, float fillW, float H
 }
 
 /* Returns 1 when it changed the view pose. */
-static int native_2d_camera_apply(ModsCam *cam) {
+static int native_2d_camera_apply(ModsCam *cam, float projectionAspect) {
     Native2DSideState *c;
     FpState fp;
     const ModsFighter *f1, *f2, *own;
@@ -512,12 +517,18 @@ static int native_2d_camera_apply(ModsCam *cam) {
     if (!c->goalYawValid) return 0;
     yaw = c->goalYaw;
 
+    /* Use the narrower of the drawable picture and the projection's real frustum. This is deliberately
+       conservative: the fit calculation must never assume more horizontal room than the renderer provides. */
     aspect = gUiPresentH > 0 && gUiPresentW > 0 ? (float)gUiPresentW / (float)gUiPresentH : 16.0f / 9.0f;
+    if (isfinite(projectionAspect) && projectionAspect > 0.5f) {
+        aspect = fminf(aspect, projectionAspect);
+    }
+    aspect = nc_clamp(aspect, 0.75f, 4.0f);
     nearPct = (float)nc_clamp((float)Port_Setting("iw_camera_2d_near", 100), 40.0f, 160.0f);
     farPct = (float)nc_clamp((float)Port_Setting("iw_camera_2d_far", 3000), 200.0f, 6000.0f);
     heightPct = (float)nc_clamp((float)Port_Setting("iw_camera_2d_height", 0), -50.0f, 50.0f);
     smooth = (int)nc_clamp((float)Port_Setting("iw_camera_2d_smooth", 60), 0.0f, 100.0f);
-    collide = Port_Setting("iw_camera_2d_collide", 0) != 0;
+    collide = Port_Setting("iw_camera_2d_collide", 1) != 0;
     splitZoom = (float)nc_clamp((float)Port_Setting("iw_camera_2d_split_zoom", 100), 25.0f, 100.0f);
     k = 1.0f - ((float)smooth / 100.0f) * 0.9f;
     dmin = gameDist * nearPct / 100.0f;
@@ -537,7 +548,13 @@ static int native_2d_camera_apply(ModsCam *cam) {
             c->dist += (dmin - c->dist) * k;
             c->yaw = nc_wrap(c->yaw + nc_wrap(yaw - c->yaw) * k);
         }
-        c->dist = fmaxf(c->dist, dmin);
+        /* In a split view each camera must fit its own complete fighter, not merely reuse the
+           original game's distance. This also protects the vertical framing on narrow viewports. */
+        fillW = 0.97f;
+        native_2d_needs(look, yaw, fillW, H, aspect, oy, own->pos, own->pos, needs);
+        goal = dmin;
+        for (i = 0; i < 4; ++i) goal = fmaxf(goal, needs[i].A - needs[i].d);
+        c->dist = fmaxf(c->dist, goal);
         cam->pos[0] = c->look[0] - sinf(c->yaw) * c->dist;
         cam->pos[1] = c->look[1];
         cam->pos[2] = c->look[2] - cosf(c->yaw) * c->dist;
@@ -580,7 +597,9 @@ static int native_2d_camera_apply(ModsCam *cam) {
         for (i = 0; i < 4; ++i) {
             if (needs[i].A > 0.0f) z = fminf(z, (dmax + needs[i].d) / needs[i].A);
         }
-        z = nc_clamp(z, 0.25f, 1.0f);
+        /* Do not stop at 25%: at extreme separation that still crops the fighters.
+           The automatic split-screen is the normal far-distance fallback; this is the safety margin. */
+        z = nc_clamp(z, 0.01f, 1.0f);
     }
     if (z < c->zoom) c->zoom = z;
     else c->zoom += (z - c->zoom) * k;
@@ -644,7 +663,7 @@ void Port_ModsCamera(int side, int objId, int pos, int rot) {
     }
     /* The native Infinite World camera is the final camera layer, replacing its former Lua on_camera hook. */
     if (s2dEnabled) {
-        changed |= native_2d_camera_apply(&sCam);
+        changed |= native_2d_camera_apply(&sCam, sCamAspect);
     }
     if (changed || sCamOut) {
         wra((uint32_t)pos, sCam.pos, 3);
