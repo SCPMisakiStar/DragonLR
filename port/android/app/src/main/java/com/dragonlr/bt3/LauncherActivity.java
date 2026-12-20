@@ -141,20 +141,18 @@ public class LauncherActivity extends Activity {
     }
 
     private void addLauncherArtwork(FrameLayout frame) {
-        String[] files = { "launcher/background.jpg", "launcher/logo.png", "launcher/frame.png" };
-        for (String file : files) {
-            try (InputStream input = getAssets().open(file)) {
-                Bitmap bitmap = BitmapFactory.decodeStream(input);
-                if (bitmap == null) continue;
+        try (InputStream input = getAssets().open("launcher/menu.webp")) {
+            Bitmap bitmap = BitmapFactory.decodeStream(input);
+            if (bitmap != null) {
                 ImageView image = new ImageView(this);
                 image.setImageBitmap(bitmap);
                 image.setScaleType(ImageView.ScaleType.FIT_XY);
                 frame.addView(image, new FrameLayout.LayoutParams(
                         FrameLayout.LayoutParams.MATCH_PARENT,
                         FrameLayout.LayoutParams.MATCH_PARENT));
-            } catch (Exception error) {
-                DiagnosticsManager.record("No se pudo cargar el recurso del Launcher " + file + ": " + error.getMessage());
             }
+        } catch (Exception error) {
+            DiagnosticsManager.record("No se pudo cargar la composición gráfica del Launcher: " + error.getMessage());
         }
     }
 
@@ -516,9 +514,7 @@ public class LauncherActivity extends Activity {
         }
         currentMenuRoot.addView(panelRoot);
         activeSidePanel = panelRoot;
-        panelRoot.setTranslationX(dp(90));
-        panelRoot.setAlpha(0f);
-        panelRoot.animate().translationX(0f).alpha(1f).setDuration(TRANSITION_IN_DURATION).start();
+
     }
 
 
@@ -1472,7 +1468,6 @@ public class LauncherActivity extends Activity {
         if (transitioning || (menuScreen != 2 && menuScreen != 3) || panel < 1 || panel > 6) return;
         if (activePanel == panel && activeSidePanel != null) return;
         if (activeSidePanel != null) {
-            activeSidePanel.animate().cancel();
             currentMenuRoot.removeView(activeSidePanel);
         }
 
@@ -1622,10 +1617,7 @@ public class LauncherActivity extends Activity {
 
         currentMenuRoot.addView(panelRoot);
         activeSidePanel = panelRoot;
-        panelRoot.setTranslationX(dp(90));
-        panelRoot.setAlpha(0f);
-        panelRoot.animate().translationX(0f).alpha(1f)
-                .setDuration(TRANSITION_IN_DURATION).start();
+
     }
 
 
@@ -2247,12 +2239,8 @@ public class LauncherActivity extends Activity {
         FrameLayout panel = activeSidePanel;
         activeSidePanel = null;
         activePanel = 0;
-        panel.animate().translationX(dp(90)).alpha(0f)
-                .setDuration(TRANSITION_OUT_DURATION)
-                .withEndAction(() -> {
-                    if (currentMenuRoot != null) currentMenuRoot.removeView(panel);
-                    if (after != null) after.run();
-                }).start();
+        if (currentMenuRoot != null) currentMenuRoot.removeView(panel);
+        if (after != null) after.run();
     }
 
     private TextView findOptionAt(LinearLayout column, float x, float y) {
@@ -2292,11 +2280,8 @@ public class LauncherActivity extends Activity {
         // El marco fino dorado se reserva exclusivamente para la navegación con mando.
         option.setBackground(gamepadSelection ? createGoldSelectionFrame() : null);
         option.setShadowLayer(0, 0, 0, Color.TRANSPARENT);
-        option.animate().cancel();
         option.setScaleX(1f);
         option.setScaleY(1f);
-        option.animate().scaleX(1.01f).scaleY(1.01f)
-                .setDuration(90).start();
     }
 
     private void updateHighlight(LinearLayout column, float x, float y) {
@@ -2309,8 +2294,8 @@ public class LauncherActivity extends Activity {
                     && !highlightedOption.isEnabled() ? DISABLED_COLOR : NORMAL_COLOR);
             highlightedOption.setShadowLayer(0, 0, 0, Color.TRANSPARENT);
             highlightedOption.setBackgroundColor(Color.TRANSPARENT);
-            highlightedOption.animate().scaleX(1.0f).scaleY(1.0f)
-                    .setDuration(110).start();
+            highlightedOption.setScaleX(1f);
+            highlightedOption.setScaleY(1f);
             highlightedOption = null;
         }
         highlightedByGamepad = false;
