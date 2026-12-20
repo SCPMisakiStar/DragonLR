@@ -968,6 +968,7 @@ static void infinite_world_settings(void) {
     if (ImGui::Checkbox("Activar Modo Infinite World", &modeOn)) {
         Port_SettingSave("iw_mode_on", modeOn ? 1 : 0);
         Port_SettingsWrite();
+        Port_InfiniteWorldHudChanged();
     }
     ImGui::SetItemTooltip("Control maestro de las funciones Infinite World: HUD, anuncios, cartel de técnicas y cámara 2D. Los ajustes individuales se conservan al desactivarlo.");
     ImGui::Separator();
