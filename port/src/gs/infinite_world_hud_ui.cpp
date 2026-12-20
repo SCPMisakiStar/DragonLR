@@ -90,10 +90,56 @@ static void draw_portrait(const View &v, const FpSide &s, bool enabled, int zoom
     ModsUi_PortraitFace(v.dl,tex,fx,fy,center.x,center.y,40.f*v.scale*(float)zoom/100.f,
                         v.right,win,fade,0,colour(255,(int)(255*tint),(int)(255*tint),1,v.opacity));
 }
+static void draw_team_tray_base(const View &v,const FpSide &s,bool right) {
+    if(!setting("iw_hud_team",1)||s.count<2) return;
+    const float dx=(float)setting("iw_hud_team_x",-62)+(right?10.f:0.f);
+    const float dy=(float)setting("iw_hud_team_y",9);
+    const float tray[4][2]={{164+dx,53+dy},{272+dx,53+dy},{269+dx,71+dy},{164+dx,73+dy}};
+    v.polygon(tray,4,colour(58,84,100,1,v.opacity));
+    for(int i=0;i<4;i++) v.line(tray[i][0],tray[i][1],tray[(i+1)%4][0],tray[(i+1)%4][1],colour(24,40,50,.95f,v.opacity),.8f);
+    const float tx=(float)setting("iw_hud_team_tag_x",-50)+(right?10.f:0.f);
+    const float ty=(float)setting("iw_hud_team_tag_y",6);
+    const float x0=277+tx,x1=343+tx,y0=38+ty,y1=52+ty;
+    v.rect(x0,y0,x1-x0,y1-y0,colour(8,17,27,1,v.opacity),1.f);
+    const float charge=clamp01((float)s.switchGauge/100000.f);
+    if(charge>0) v.rect(x0+1,y0+1,(x1-x0-2)*charge,y1-y0-2,
+                        charge>=.999f?colour(255,205,60,1,v.opacity):colour(38,138,255,1,v.opacity),.5f);
+    for(int i=1;i<5;i++) v.line(x0+(x1-x0)*i/5.f,y0+1,x0+(x1-x0)*i/5.f,y1-1,colour(3,10,18,.8f,v.opacity),.6f);
+}
+static void draw_team_cards(const View &v,const FpSide &s) {
+    if(!setting("iw_hud_team",1)||s.count<2) return;
+    const float dx=(float)setting("iw_hud_team_x",-62)+(v.right?10.f:0.f);
+    const float dy=(float)setting("iw_hud_team_y",9);
+    const int count=std::min(FP_MEMBERS,s.count);
+    for(int i=0;i<count;i++){
+        const FpMember &m=s.m[i];
+        const float x=171+dx+i*19.5f,y=56+dy,size=13.f;
+        v.rect(x,y,size,size,colour(8,14,30,.95f,v.opacity),1.f);
+        if(m.present){
+            SDL_GPUTexture *tex=NULL;float hx,hy,hs,fx,fy;
+            if(FightPanels_Art(m.path,m.chara,m.costume,&tex,&hx,&hy,&hs,&fx,&fy)&&tex){
+                ImVec2 a=v.p(x,y),b=v.p(x+size,y+size);
+                const float win[4]={std::min(a.x,b.x),std::min(a.y,b.y),std::max(a.x,b.x),std::max(a.y,b.y)};
+                const float fade[4]={(a.x+b.x)*.5f,(a.y+b.y)*.5f,0.f,size*v.scale};
+                ModsUi_PortraitFace(v.dl,tex,fx,fy,(a.x+b.x)*.5f,(a.y+b.y)*.5f,size*v.scale,
+                                    v.right,win,fade,0,colour(255,255,255,1,v.opacity));
+            }
+        }
+        const bool active=i==s.active,next=i==s.next,dead=m.present&&m.hp<=0;
+        const ImU32 edge=active?colour(110,230,255,1,v.opacity):next?colour(255,220,70,1,v.opacity):
+                         dead?colour(90,96,110,.9f,v.opacity):colour(160,175,195,.85f,v.opacity);
+        ImVec2 a=v.p(x,y),b=v.p(x+size,y+size);
+        v.dl->AddRect(ImVec2(std::min(a.x,b.x),a.y),ImVec2(std::max(a.x,b.x),b.y),edge,0,0,(active||next)?1.3f*v.scale:.8f*v.scale);
+        v.rect(x,y+14,size,2,colour(6,24,20,1,v.opacity));
+        if(m.present&&m.hp>0) v.rect(x,y+14,size*clamp01((float)m.hp/(float)(m.hpMax>0?m.hpMax:10000)),2,colour(40,205,55,1,v.opacity));
+    }
+}
 static void draw_side(const FpState &state,int sideIndex,bool right,float ox,float oy,float scale,float opacity) {
     const FpSide &s=state.side[sideIndex];
     if (!s.found) return;
     View v={ImGui::GetBackgroundDrawList(),ox,oy,scale,opacity,right};
+    View trayView=v;
+    draw_team_tray_base(trayView,s,right);
     const int lift=setting("iw_hud_lift",11);
     v.oy -= lift*scale;
     const bool portraits=setting("iw_hud_portraits",1)!=0;
@@ -162,28 +208,7 @@ static void draw_side(const FpState &state,int sideIndex,bool right,float ox,flo
             if(st) v.line(x+7.f,44.f,x+7.f,st>0?40.f:47.f,colour(st>0?92:255,st>0?255:75,st>0?122:58,1,opacity),1.f);
         }
     }
-    // Team row, rendered only when the game has multiple present members.
-    if(setting("iw_hud_team",1)&&s.count>1){
-        const int count=std::min(FP_MEMBERS,s.count);
-        const float start=setting("iw_hud_team_x",-62), y=86.f+setting("iw_hud_team_y",9);
-        for(int i=0;i<count;i++){
-            const FpMember &m=s.m[i]; const float x=10.f+start+i*19.5f;
-            v.rect(x,y,13,13,colour(8,14,30,.95f,opacity),.8f);
-            if(m.present){
-                SDL_GPUTexture *tex=NULL;float hx,hy,hs,fx,fy;
-                if(FightPanels_Art(m.path,m.chara,m.costume,&tex,&hx,&hy,&hs,&fx,&fy)&&tex){
-                    const ImVec2 a=v.p(x,y),b=v.p(x+13,y+13);
-                    v.dl->AddImage(ImTextureRef((ImTextureID)(intptr_t)tex),a,b,ImVec2(0,0),ImVec2(1,1),colour(255,255,255,1,opacity));
-                }
-            }
-            const bool active=i==s.active, next=i==s.next;
-            const ImU32 border=active?colour(110,230,255,1,opacity):next?colour(255,220,70,1,opacity):colour(145,160,175,.8f,opacity);
-            ImVec2 a=v.p(x,y),b=v.p(x+13,y+13);
-            v.dl->AddRect(ImVec2(std::min(a.x,b.x),a.y),ImVec2(std::max(a.x,b.x),b.y),border,0,0,(active||next)?1.3f*scale:.8f*scale);
-            v.rect(x,y+14,13,2,colour(6,30,22,1,opacity));
-            if(m.present&&m.hp>0) v.rect(x,y+14,13*clamp01((float)m.hp/(float)(m.hpMax>0?m.hpMax:10000)),2,colour(40,205,55,1,opacity));
-        }
-    }
+    draw_team_cards(trayView,s);
     // Combo counter, damage and event notices.
     if(setting("iw_hud_combo",1)){
         ImFont *font=Ui_FontBold();
