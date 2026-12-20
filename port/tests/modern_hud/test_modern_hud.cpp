@@ -43,7 +43,7 @@ static int reserve_pips(const Rec &r, bool right, bool lit) {
         if (b.top.size() < 4 || b.cb.empty()) continue;
         const float x = b.top[0];
         const float y = b.top[1];
-        if (!near(y, curve(x) + 4.0f, 0.1f)) continue;
+        if (!near(y, curve(right ? W - x : x) + 4.0f, 0.1f)) continue;
         if (right ? x < W / 2.0f : x > W / 2.0f) continue;
         const Rgba c = b.cb[0];
         const bool dark = ((c >> 24) & 255u) == 8u && ((c >> 16) & 255u) == 18u && ((c >> 8) & 255u) == 40u;
