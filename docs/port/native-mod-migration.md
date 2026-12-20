@@ -59,7 +59,7 @@ dependa de rutas externas ni de la carpeta de mods.
 
 ### Primer módulo: anuncio de técnicas y transformaciones
 
-**Estado:** Implementado en código fuente. La primera compilación Android de este módulo pasó; la compilación que incluye también el segundo módulo está en curso.
+**Estado:** Implementado en código fuente. La compilación Android que incluye este módulo y el cartel de técnicas disponibles terminó correctamente.
 
 Se añadió una primera implementación nativa de `infinite_world_announcement/mod.lua`:
 
@@ -75,7 +75,7 @@ La implementación sólo lee el snapshot de combate; no modifica memoria del jue
 
 ### Segundo módulo: cartel de técnicas disponibles
 
-**Estado:** Implementado en código fuente; verificación de compilación en curso.
+**Estado:** Implementado en código fuente y compilado correctamente en la verificación Android.
 
 Se migró `technique_banner/mod.lua` a `mods_ui.cpp`:
 
@@ -89,7 +89,7 @@ La opción **Activar cartel de técnicas disponibles** se configura por separado
 
 ### Verificación pendiente
 
-- La compilación Android del primer módulo terminó correctamente. La compilación del commit que incluye también `technique_banner` está en curso.
+- La compilación Android del commit que incluye ambos módulos terminó correctamente.
 - Todavía no se ha realizado una prueba visual dentro del juego ni en un dispositivo Android.
 - Falta comparar el resultado visual con el script original en ambos lados de pantalla, distintos nombres, transformaciones, HUD oculto y cambios de resolución.
 - El archivo Lua original permanece intacto como referencia y opción de reversión.
