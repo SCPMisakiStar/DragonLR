@@ -355,10 +355,13 @@ public class LauncherActivity extends Activity {
         FrameLayout panelRoot = new FrameLayout(this);
         panelRoot.setBackground(sidePanelFrameBackground());
         panelRoot.setElevation(dp(8));
+        int screenWidth = getResources().getDisplayMetrics().widthPixels;
+        int screenHeight = getResources().getDisplayMetrics().heightPixels;
         FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(
-                (int) (getResources().getDisplayMetrics().widthPixels * 0.62f),
-                FrameLayout.LayoutParams.MATCH_PARENT, Gravity.END);
-        panelParams.setMargins(0, dp(22), dp(22), dp(22));
+                Math.round(screenWidth * 0.287f), Math.round(screenHeight * 0.350f),
+                Gravity.TOP | Gravity.START);
+        panelParams.leftMargin = Math.round(screenWidth * 0.041f);
+        panelParams.topMargin = Math.round(screenHeight * 0.576f);
         panelRoot.setLayoutParams(panelParams);
 
         ScrollView scroll = new ScrollView(this);
@@ -368,7 +371,7 @@ public class LauncherActivity extends Activity {
         scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(26), dp(26), dp(26), dp(22));
+        content.setPadding(dp(8), dp(10), dp(8), dp(8));
         scroll.addView(content, new ScrollView.LayoutParams(
                 ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
         panelRoot.addView(scroll, new FrameLayout.LayoutParams(
@@ -1475,10 +1478,13 @@ public class LauncherActivity extends Activity {
         FrameLayout panelRoot = new FrameLayout(this);
         panelRoot.setBackground(sidePanelFrameBackground());
         panelRoot.setElevation(dp(8));
+        int screenWidth = getResources().getDisplayMetrics().widthPixels;
+        int screenHeight = getResources().getDisplayMetrics().heightPixels;
         FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(
-                (int) (getResources().getDisplayMetrics().widthPixels * 0.62f),
-                FrameLayout.LayoutParams.MATCH_PARENT, Gravity.END);
-        panelParams.setMargins(0, dp(22), dp(22), dp(22));
+                Math.round(screenWidth * 0.287f), Math.round(screenHeight * 0.350f),
+                Gravity.TOP | Gravity.START);
+        panelParams.leftMargin = Math.round(screenWidth * 0.041f);
+        panelParams.topMargin = Math.round(screenHeight * 0.576f);
         panelRoot.setLayoutParams(panelParams);
 
         ScrollView panelScroll = new ScrollView(this);
@@ -1490,7 +1496,7 @@ public class LauncherActivity extends Activity {
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setGravity(Gravity.TOP);
-        content.setPadding(dp(26), dp(26), dp(26), dp(22));
+        content.setPadding(dp(8), dp(10), dp(8), dp(8));
         panelScroll.addView(content, new ScrollView.LayoutParams(
                 ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
         panelRoot.addView(panelScroll, new FrameLayout.LayoutParams(
@@ -1955,10 +1961,13 @@ public class LauncherActivity extends Activity {
         FrameLayout panelRoot = new FrameLayout(this);
         panelRoot.setBackground(sidePanelFrameBackground());
         panelRoot.setElevation(dp(8));
+        int screenWidth = getResources().getDisplayMetrics().widthPixels;
+        int screenHeight = getResources().getDisplayMetrics().heightPixels;
         FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(
-                (int) (getResources().getDisplayMetrics().widthPixels * 0.62f),
-                FrameLayout.LayoutParams.MATCH_PARENT, Gravity.END);
-        panelParams.setMargins(0, dp(22), dp(22), dp(22));
+                Math.round(screenWidth * 0.287f), Math.round(screenHeight * 0.350f),
+                Gravity.TOP | Gravity.START);
+        panelParams.leftMargin = Math.round(screenWidth * 0.041f);
+        panelParams.topMargin = Math.round(screenHeight * 0.576f);
         panelRoot.setLayoutParams(panelParams);
 
         ScrollView scroll = new ScrollView(this);
