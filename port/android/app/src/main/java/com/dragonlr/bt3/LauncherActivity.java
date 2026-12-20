@@ -173,17 +173,34 @@ public class LauncherActivity extends Activity {
         }
     }
 
+    private void addSubmenuArtwork(FrameLayout frame) {
+        try (InputStream input = getAssets().open("launcher/252 sin título_20261220175845.png")) {
+            Bitmap bitmap = BitmapFactory.decodeStream(input);
+            if (bitmap == null) throw new java.io.IOException("No se pudo decodificar el fondo de submenús.");
+            ImageView image = new ImageView(this);
+            image.setImageBitmap(bitmap);
+            image.setScaleType(ImageView.ScaleType.FIT_XY);
+            frame.addView(image, 0, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT));
+        } catch (Exception error) {
+            DiagnosticsManager.record("No se pudo cargar el asset compartido de submenús: " + error.getMessage());
+        }
+    }
+
     private FrameLayout createMenuRoot(boolean showBack) {
         FrameLayout frame = new FrameLayout(this);
         frame.setBackgroundColor(Color.BLACK);
         addLauncherArtwork(frame);
+        if (showBack) addSubmenuArtwork(frame);
 
         int screenWidth = getResources().getDisplayMetrics().widthPixels;
         int screenHeight = getResources().getDisplayMetrics().heightPixels;
-        int left = Math.round(screenWidth * 0.041f);
-        int top = Math.round(screenHeight * 0.576f);
-        int width = Math.round(screenWidth * 0.287f);
-        int height = Math.round(screenHeight * 0.350f);
+        // Shared submenu template: usable silver frame on the right.
+        int left = Math.round(screenWidth * 0.487f);
+        int top = Math.round(screenHeight * 0.105f);
+        int width = Math.round(screenWidth * 0.465f);
+        int height = Math.round(screenHeight * 0.765f);
 
         ScrollView menuScroll = new ScrollView(this);
         menuScroll.setFillViewport(true);
@@ -373,15 +390,15 @@ public class LauncherActivity extends Activity {
         if (activeSidePanel != null) currentMenuRoot.removeView(activeSidePanel);
         activePanel = section;
         FrameLayout panelRoot = new FrameLayout(this);
-        panelRoot.setBackground(sidePanelFrameBackground());
+        panelRoot.setBackgroundColor(Color.TRANSPARENT);
         panelRoot.setElevation(dp(8));
         int screenWidth = getResources().getDisplayMetrics().widthPixels;
         int screenHeight = getResources().getDisplayMetrics().heightPixels;
         FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(
-                Math.round(screenWidth * 0.287f), Math.round(screenHeight * 0.350f),
+                Math.round(screenWidth * 0.465f), Math.round(screenHeight * 0.765f),
                 Gravity.TOP | Gravity.START);
-        panelParams.leftMargin = Math.round(screenWidth * 0.041f);
-        panelParams.topMargin = Math.round(screenHeight * 0.576f);
+        panelParams.leftMargin = Math.round(screenWidth * 0.487f);
+        panelParams.topMargin = Math.round(screenHeight * 0.105f);
         panelRoot.setLayoutParams(panelParams);
 
         ScrollView scroll = new ScrollView(this);
@@ -1493,15 +1510,15 @@ public class LauncherActivity extends Activity {
 
         activePanel = panel;
         FrameLayout panelRoot = new FrameLayout(this);
-        panelRoot.setBackground(sidePanelFrameBackground());
+        panelRoot.setBackgroundColor(Color.TRANSPARENT);
         panelRoot.setElevation(dp(8));
         int screenWidth = getResources().getDisplayMetrics().widthPixels;
         int screenHeight = getResources().getDisplayMetrics().heightPixels;
         FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(
-                Math.round(screenWidth * 0.287f), Math.round(screenHeight * 0.350f),
+                Math.round(screenWidth * 0.465f), Math.round(screenHeight * 0.765f),
                 Gravity.TOP | Gravity.START);
-        panelParams.leftMargin = Math.round(screenWidth * 0.041f);
-        panelParams.topMargin = Math.round(screenHeight * 0.576f);
+        panelParams.leftMargin = Math.round(screenWidth * 0.487f);
+        panelParams.topMargin = Math.round(screenHeight * 0.105f);
         panelRoot.setLayoutParams(panelParams);
 
         ScrollView panelScroll = new ScrollView(this);
@@ -1975,15 +1992,15 @@ public class LauncherActivity extends Activity {
         if (activeSidePanel != null) currentMenuRoot.removeView(activeSidePanel);
         activePanel = category;
         FrameLayout panelRoot = new FrameLayout(this);
-        panelRoot.setBackground(sidePanelFrameBackground());
+        panelRoot.setBackgroundColor(Color.TRANSPARENT);
         panelRoot.setElevation(dp(8));
         int screenWidth = getResources().getDisplayMetrics().widthPixels;
         int screenHeight = getResources().getDisplayMetrics().heightPixels;
         FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(
-                Math.round(screenWidth * 0.287f), Math.round(screenHeight * 0.350f),
+                Math.round(screenWidth * 0.465f), Math.round(screenHeight * 0.765f),
                 Gravity.TOP | Gravity.START);
-        panelParams.leftMargin = Math.round(screenWidth * 0.041f);
-        panelParams.topMargin = Math.round(screenHeight * 0.576f);
+        panelParams.leftMargin = Math.round(screenWidth * 0.487f);
+        panelParams.topMargin = Math.round(screenHeight * 0.105f);
         panelRoot.setLayoutParams(panelParams);
 
         ScrollView scroll = new ScrollView(this);
