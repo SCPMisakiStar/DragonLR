@@ -1004,6 +1004,12 @@ static void infinite_world_settings(void) {
             Port_SettingsWrite();
         }
         iw_setting_slider("Tamaño del retrato (%)", "iw_hud_portrait_zoom", 90, 60, 150);
+        int drain = Port_Setting("iw_hud_drain", 1);
+        const char *drainModes[] = {"Desde el centro", "Desde el retrato"};
+        if (ImGui::Combo("La vida se vacía", &drain, drainModes, 2)) {
+            Port_SettingSave("iw_hud_drain", drain);
+            Port_SettingsWrite();
+        }
         bool trail = Port_Setting("iw_hud_trail", 1) != 0;
         if (ImGui::Checkbox("Mostrar rastro del daño", &trail)) {
             Port_SettingSave("iw_hud_trail", trail ? 1 : 0);
