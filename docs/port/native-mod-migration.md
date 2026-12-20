@@ -125,14 +125,14 @@ El archivo `port/src/gs/infinite_world_hud_ui.cpp` se conecta al ciclo de dibujo
 - Retrato con pulso rojo a poca vida y banda gris/sacudida al morir.
 - Explosión posterior del marco con piezas individuales, desplazamiento, rotación, temporización y chispas.
 - Emblema central con temporizador/infinito y ajuste vertical.
-- Modificadores de estado, bandeja de equipo, medidor Tag, retratos de miembros, contador de golpes/daño y mensajes de eventos.
+- Modificadores de estado con celdas inclinadas y flechas direccionales, bandeja de equipo, medidor Tag, retratos de miembros, contador de golpes/daño y mensajes de eventos con contorno, degradado y ligera inclinación tipográfica.
 - Máscara nativa de medidores, temporizador y combo del HUD original, y exclusión mutua con Modern HUD.
 
 El audio se solicita desde el renderer, pero se inicia y administra en `Mods_Tick`, no en el hilo gráfico. Se reutiliza SDL/miniaudio, con control de volumen y limpieza al desactivar el modo. El archivo de ejemplo está en `port/examples/mods/HUD_Infinite_World/explosion.mp3`; para reproducirlo, debe estar también en la carpeta de mods de ejecución descrita en **Recursos adicionales recibidos**.
 
 En **F1 > Mods > Modo Infinite World > HUD Infinite World** están los controles de opacidad, posición, temporizador, retratos, zoom, dirección de vaciado, rastro, sonido/volumen, combo, rayos, modificadores y equipo. El renderer nativo sigue desactivado por defecto. Al activarlo, se omite el callback Lua `HUD_Infinite_World`; al desactivarlo se recupera el renderer Lua. El interruptor maestro `Modo Infinite World` continúa siendo la autoridad para habilitar el conjunto.
 
-**Pendiente para paridad:** acabado y geometría exactos comparados con el Lua, iconografía real de modificadores, tipografía/gradientes/espaciado del combo y sincronización fina de todos los eventos, más comparación en pantalla de ambos lados, modos de equipo y resoluciones. El Lua se conserva como fallback hasta completar estas comprobaciones.
+**Pendiente para paridad:** comparación exacta de geometría, colores y acabado con el Lua; ajuste fino de la sincronización de combos/eventos y comparación en pantalla de ambos lados, modos de equipo y resoluciones. El Lua se conserva como fallback hasta completar estas comprobaciones.
 
 ### Verificación pendiente
 
