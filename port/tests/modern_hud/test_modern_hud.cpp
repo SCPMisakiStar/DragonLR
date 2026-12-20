@@ -238,7 +238,16 @@ int main() {
         draw_hud(steady, hSteady, s, 30.03, U, 0, 0, W, go, labels(), false);
         assert(steady.polyColors == charging.polyColors); // fixed intensity: no pulse or flicker
         draw_hud(settled, h, s, 30.8, U, 0, 0, W, go, labels(), false);
-        assert(settled.polys == idle.polys); // no permanent glow after charging stops
+        assert(settled.polys == idle.polys); // a partially filled cell stops glowing after charging
+
+        // Fully charged ordinary ki keeps its halo after the charging interval ends.
+        Hud hf; Rec fullWarm, fullCharging, fullSettled;
+        FpState sf = state(fighter(70000, 70000, 0), fighter(70000, 70000, 0));
+        draw_hud(fullWarm, hf, sf, 35.0, U, 0, 0, W, go, labels(), false);
+        sf.side[0].ki = 100000;
+        draw_hud(fullCharging, hf, sf, 35.02, U, 0, 0, W, go, labels(), false);
+        draw_hud(fullSettled, hf, sf, 35.8, U, 0, 0, W, go, labels(), false);
+        assert(fullSettled.polys > fullWarm.polys); // full cells retain the steady gold halo
 
         Hud hm; Rec mpWarm, mpCharge;
         FpState sm = state(fighter(70000, 70000, 0), fighter(70000, 70000, 0));
