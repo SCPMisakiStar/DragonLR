@@ -134,7 +134,7 @@ public class LauncherActivity extends SDLActivity {
     private void configurePreviewSurface() {
         if (mLayout == null || mSurface == null) return;
         int width = getResources().getDisplayMetrics().widthPixels;
-        int previewWidth = Math.round(width * 0.56f);
+        int previewWidth = Math.round(width * 0.50f);
         RelativeLayout.LayoutParams params = new RelativeLayout.LayoutParams(
                 previewWidth, ViewGroup.LayoutParams.MATCH_PARENT);
         params.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
@@ -150,7 +150,7 @@ public class LauncherActivity extends SDLActivity {
 
     private void showLauncherOverlay(FrameLayout root) {
         if (mLayout == null) {
-            showLauncherOverlay(root);
+            super.setContentView(root);
             return;
         }
         if (launcherOverlay != null && launcherOverlay.getParent() == mLayout) {

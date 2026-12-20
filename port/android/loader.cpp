@@ -36,7 +36,7 @@ std::atomic<bool> sGameRunning(false);
 
 /* Route SDL's log callback into the same redirected stderr used by the session log. */
 void SDLCALL session_log_output(void *, int category, SDL_LogPriority priority, const char *message) {
-    fprintf(stderr, "SDL[%d][%d]: %s\\n", category, (int)priority, message != NULL ? message : "");
+    fprintf(stderr, "SDL[%d][%d]: %s\n", category, (int)priority, message != NULL ? message : "");
 }
 
 const char *signal_name(int value) {
@@ -204,7 +204,7 @@ bool install(const std::string &root, const std::string &requestedIso, const std
                 // the installer writes line breaks as the two characters \n
                 lines.push_back("");
                 for (size_t a = 0; a <= error.size();) {
-                    size_t b = error.find("\\n", a);
+                    size_t b = error.find("\n", a);
                     lines.push_back(error.substr(a, b == std::string::npos ? b : b - a));
                     if (b == std::string::npos) {
                         break;
@@ -434,7 +434,7 @@ int main(int, char **) {
     }
     if (!Native_Installed(dataBase, installName)) {
         if (launcherPreview) {
-            fprintf(stderr, "bt3: vista previa omitida: no hay una ISO instalada seleccionada\\n");
+            fprintf(stderr, "bt3: vista previa omitida: no hay una ISO instalada seleccionada\n");
             return 0;
         }
         if (!install(dataBase, selectedIso, installName)) return 0;
