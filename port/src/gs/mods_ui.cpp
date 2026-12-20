@@ -968,7 +968,7 @@ static void infinite_world_settings(void) {
         Port_SettingSave("iw_mode_on", modeOn ? 1 : 0);
         Port_SettingsWrite();
     }
-    ImGui::SetItemTooltip("Control maestro de las funciones nativas Infinite World: anuncios, cartel de técnicas y cámara 2D. Los ajustes individuales se conservan al desactivarlo.");
+    ImGui::SetItemTooltip("Control maestro de las funciones Infinite World: HUD, anuncios, cartel de técnicas y cámara 2D. Los ajustes individuales se conservan al desactivarlo.");
     ImGui::Separator();
     ImGui::BeginDisabled(!modeOn);
     ImGui::TextWrapped("HUD Infinite World");
