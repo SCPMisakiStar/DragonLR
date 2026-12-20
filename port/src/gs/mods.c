@@ -1457,8 +1457,7 @@ int Mods_SplitScreenRequest(void) {
     return PortMods_2DCameraEnabled() ? PortMods_2DSplitRequest() : sSplitRequest;
 }
 int Mods_SplitScreenLeftSide(void) {
-    return PortMods_2DCameraEnabled() && PortMods_2DSplitRequest()
-        ? PortMods_2DSplitLeftSide() : sSplitLeftSide;
+    return PortMods_2DCameraEnabled() ? PortMods_2DSplitLeftSide() : sSplitLeftSide;
 }
 
 static void open_libs(lua_State *L, int i) {
