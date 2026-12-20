@@ -43,7 +43,7 @@ static int reserve_pips(const Rec &r, bool right, bool lit) {
         if (b.top.size() < 4 || b.cb.empty()) continue;
         const float x = b.top[0];
         const float y = b.top[1];
-        if (!near(y, curve(right ? W - x : x) + 4.0f, 0.1f)) continue;
+        if (!near(y, curve(right ? W - x : x) + kPipY, 0.1f)) continue;
         if (right ? x < W / 2.0f : x > W / 2.0f) continue;
         const Rgba c = b.cb[0];
         const bool dark = ((c >> 24) & 255u) == 8u && ((c >> 16) & 255u) == 18u && ((c >> 8) & 255u) == 40u;
@@ -98,10 +98,10 @@ int main() {
     {
         Rec r; Painter<Rec> p(r, U, 0, 0, W, 1.0f, 0.0);
         Strip st; View L = p.view(false), R = p.view(true);
-        p.strip(st, L, 206, 606, 18, 16, 10, 8, 12, 0x11223344u, 0x55667788u);
+        p.strip(st, L, kBarX0, kBarX1, 18, 16, 10, 8, 12, 0x11223344u, 0x55667788u);
         assert(st.n == 41 && r.bands.size() == 1);
-        assert(near(st.bot[0], 206) && near(st.top[0], 214) && near(st.top[1], curve(214) + 18) && near(st.bot[1], curve(206) + 18 + 16));
-        Strip sr; p.strip(sr, R, 206, 606, 18, 16, 10, 8, 12, 0x11223344u, 0x55667788u);
+        assert(near(st.bot[0], kBarX0) && near(st.top[0], kBarX0 + 8) && near(st.top[1], curve(214) + 18) && near(st.bot[1], curve(206) + 18 + 16));
+        Strip sr; p.strip(sr, R, kBarX0, kBarX1, 18, 16, 10, 8, 12, 0x11223344u, 0x55667788u);
         for (int i = 0; i < st.n; i++) assert(near(sr.top[2 * i], W - st.top[2 * i]) && near(sr.bot[2 * i], W - st.bot[2 * i]) && near(sr.top[2 * i + 1], st.top[2 * i + 1]));
         // gradient across: left end the first colour, right end the second
         Strip sg; p.strip(sg, L, 206, 606, 18, 16, 10, 8, 12, 0xFF000000u, 0x00FF0000u, true, 206, 606);
@@ -132,6 +132,22 @@ int main() {
         draw_hud(r3, h3, s3, 10.0, U, 0, 0, W, opts(), labels(), false);
         assert(reserve_pips(r3, false, true) == 0 && reserve_pips(r3, false, false) == 6);
         assert(reserve_pips(r3, true, true) == 0 && reserve_pips(r3, true, false) == 6);
+        // Six reserve segments keep their original 17x8 size, sit on the health-bar centreline,
+        // and the main bar begins exactly where the sixth reserve segment ends.
+        const float lastReserveEnd = kPipX + 5.0f * kPipStep + kPipW;
+        assert(near(kBarX0, lastReserveEnd));
+        bool foundReserve = false;
+        for (const auto &band : r.bands) {
+            if (band.top.size() < 4 || band.cb.empty()) continue;
+            const float x = band.top[0];
+            if (near(x, kPipX + 4.0f) && near(band.top[1], curve(x) + kPipY)) {
+                assert(near(band.bot[0] - band.top[0], kPipW - 8.0f));
+                assert(near(band.bot[1] - band.top[1], 8.0f));
+                foundReserve = true;
+                break;
+            }
+        }
+        assert(foundReserve);
     }
     // ---- health trail: the damage stands, then runs down; a hit keeps it standing
     {
