@@ -649,7 +649,7 @@ struct Painter {
             A *= an.mpMode;
             /* The unified Max Power bar keeps the row's full span, curved stroke and slanted ends. */
             strip(st, kiView, kKiX, kiRowEnd, 44, 12, 12, 6, 6,
-                  rgba(0, 0, 0, 1), rgba(0, 0, 0, 1));
+                  rgba(8, 27, 68, 1), rgba(5, 17, 46, 1));
             outline(st, rgba(0, 0, 0, 1), 1.0f * u);
             const float progress = clamp01(an.mp);
             if (progress > 0.001f) {
