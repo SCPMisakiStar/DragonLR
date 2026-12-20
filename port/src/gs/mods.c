@@ -42,6 +42,7 @@
 extern unsigned gPortVBlanks;                     /* plat_stub.c */
 extern volatile int gUiPresentW, gUiPresentH;     /* gs_draw.c: the game's picture in the window */
 extern int Port_NetSession(void), Port_NetActive(void); /* gs/net.c */
+extern int Port_Setting(const char *name, int def); /* plat_settings.c: native HUD settings */
 extern int Port_HudSwap(void);                    /* gs/net.c: this copy shows the HUD's sides swapped */
 extern const char *MenuTranslation_Text(const char *id); /* gs/menu_translation.c: a label in the menus' language */
 extern const char *MenuTranslation_Locale(void);
@@ -351,7 +352,10 @@ static struct { char path[400]; } sImg[MODS_IMAGES];
 static int sImgCount;
 static volatile unsigned sImgGen = 1;
 
-int Mods_HudHidden(void) { return sHide; }
+int Mods_HudHidden(void) {
+    /* The native Infinite World announcement replaces the game's technique caption just as its Lua predecessor did. */
+    return sHide | (Port_Setting("iw_announcement_on", 0) != 0 ? 256 : 0);
+}
 /* bt3.look: built during a blank's scripts like the shapes, the last blank's kept for the renderer (game's thread) */
 static const ModsLook kLookNone = {0, 0, 0, 0, 0, 0, 0xFFECD6FFu};
 static ModsLook sLookBuild = {0, 0, 0, 0, 0, 0, 0xFFECD6FFu}, sLook = {0, 0, 0, 0, 0, 0, 0xFFECD6FFu};
