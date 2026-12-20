@@ -75,7 +75,7 @@ struct View {
 struct Anim {
     bool init;
     int key;
-    double frameAt, hitAt, kiAt, kiGainAt;
+    double frameAt, hitAt, kiAt;
     float trail, lastHp, ki, kiTrail, lastKi, blast, mp;
     float stat[4];
     bool up[4];
@@ -87,7 +87,7 @@ struct Anim {
     Anim() { reset(); }
     void reset() {
         memset(this, 0, sizeof(*this));
-        frameAt = -1.0; hitAt = kiAt = kiGainAt = -1e9; comboAt = comboOutAt = popAt = dmgAt = msgAt = -1e9;
+        frameAt = -1.0; hitAt = kiAt = -1e9; comboAt = comboOutAt = popAt = dmgAt = msgAt = -1e9;
     }
 };
 
@@ -475,11 +475,12 @@ struct Painter {
         } else {
             an.trail = hp;
         }
+        const float kiBefore = an.ki;
         an.ki = an.ki + ((float)f.ki - an.ki) * clamp01(dt * 14.0f);
+        const bool kiRising = an.ki > kiBefore + 0.01f;
         /* ki spent: as health, the part just lost stands in red, then runs down to the ki. It stands as long as ki keeps
            going: a charged attack spends it in steps. */
         if ((float)f.ki < an.lastKi) { an.kiAt = now; }
-        if ((float)f.ki > an.lastKi) { an.kiGainAt = now; }
         an.lastKi = (float)f.ki;
         if ((float)f.ki < an.kiTrail - 0.5f) {
             if (now - an.kiAt > 0.9) {
@@ -593,14 +594,15 @@ struct Painter {
         for (int i = 0; i < kiBars; i++) {
             const float x = kKiX + (float)i * kKiStep;
             const float fill = mp ? clamp01(mpCells - (float)i) : clamp01(ki - (float)i);
+            const float previousFill = mp ? fill : clamp01(kiBefore / 20000.0f - (float)i);
             const float g = mp ? 0.0f : clamp01(mpCells - (float)i);
             const bool on = fill >= 0.999f;
             if (normalKiStyle) {
                 /* Gold styling applies only to ordinary ki, not to Max Power charging or Powered Up. */
                 strip(st, kiView, x, x + kKiW, 44, 12, 12, 6, 6,
                       col(kKiBorder, 1.0f, 1), col(kKiBorder, 1.0f, 1), false);
-                /* Keep the halo during charging and permanently around each fully charged ordinary ki cell. */
-                const bool goldGlow = fill >= 0.999f || now - an.kiGainAt < 0.55;
+                /* Glow only on the cell whose fill is advancing; completed cells keep it permanently. */
+                const bool goldGlow = fill >= 0.999f || (kiRising && fill > previousFill + 0.0001f);
                 if (goldGlow) { gold_edge_glow(st); }
                 s.band(st.top, st.bot, st.ct, st.cb, st.n);
                 outline(st, outlineC(), 1.0f * u);
