@@ -695,8 +695,6 @@ static void draw_side(const FpState &state,int sideIndex,bool right,float ox,flo
             }
         }
     }
-    }
-}
 }
 
 extern "C" void InfiniteWorldHud_FontWarm(void) {
