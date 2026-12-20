@@ -565,18 +565,33 @@ static void draw_side(const FpState &state,int sideIndex,bool right,float ox,flo
         const bool fullKi=s.ki>=kiMax-1;
         if(s.poweredUp||(fullKi&&s.chargeHeld&&s.maxPower>0)) draw_lightning(v,now,true);
     }
-    // Status modifiers.
+    // Status modifiers: four slanted cells with the same directional arrows as the Lua HUD.
     if(setting("iw_hud_extras",1)){
         const int cols[4][3]={{232,70,52},{70,200,255},{120,150,255},{255,210,60}};
         const char *letters[4]={"A","S","D","K"};
         ImFont *font=Ui_FontBold();
         for(int i=0;i<4;i++){
             const int st=(s.statMask&(1<<i))?((s.statUp&(1<<i))?1:-1):0;
-            const float x=122.5f+i*10.9f;
-            v.rect(x,38.8f,9.4f,10.2f,colour(8,16,36,.85f,opacity));
-            v.line(x,38.8f,x+9.4f,38.8f,colour(cols[i][0],cols[i][1],cols[i][2],st?1:.25f,opacity),.8f);
-            if(font) v.dl->AddText(font,7.f*scale,v.p(x+2.7f,41.f),colour(st?255:150,st?255:160,st?255:175,.9f,opacity),letters[i]);
-            if(st) v.line(x+7.f,44.f,x+7.f,st>0?40.f:47.f,colour(st>0?92:255,st>0?255:75,st>0?122:58,1,opacity),1.f);
+            const float x=122.5f+i*10.9f,w=9.4f,y0=38.8f,y1=49.0f;
+            const float cell[4][2]={{x+1.2f,y0},{x+w+1.2f,y0},{x+w,y1},{x,y1}};
+            v.polygon(cell,4,colour(8,16,36,st?.88f:.55f,opacity));
+            const ImU32 border=colour(cols[i][0],cols[i][1],cols[i][2],st?.95f:.25f,opacity);
+            v.line(x+1.2f,y0,x+w+1.2f,y0,border,.8f);
+            v.line(x+w+1.2f,y0,x+w,y1,border,.8f);
+            v.line(x+w,y1,x,y1,border,.8f);
+            v.line(x,y1,x+1.2f,y0,border,.8f);
+            if(font){
+                const float fs=6.6f*scale;
+                const ImVec2 center=v.p(x+w*.5f+.5f,y1-2.2f);
+                const float tw=text_width(font,fs,letters[i]);
+                v.dl->AddText(font,fs,ImVec2(center.x-tw*.5f,center.y-fs),
+                    colour(st?255:150,st?255:160,st?255:175,st?1.f:.55f,opacity),letters[i]);
+            }
+            if(st){
+                const bool up=st>0;const float ax=x+w-1.2f,ay=up?y0+2.2f:y1-2.2f,d=up?-1.f:1.f;
+                const float arrow[3][2]={{ax,ay+d*1.7f},{ax+1.7f,ay-d*1.3f},{ax-1.7f,ay-d*1.3f}};
+                v.polygon(arrow,3,colour(up?92:255,up?255:75,up?122:58,1,opacity));
+            }
         }
     }
     draw_team_cards(trayView,s);
