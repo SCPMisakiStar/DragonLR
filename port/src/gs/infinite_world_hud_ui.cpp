@@ -19,6 +19,7 @@ extern ImFont *Ui_FontBold(void);
 extern "C" const char *MenuTranslation_Locale(void);
 bool FightPanels_Art(const char *path, int chara, int costume, SDL_GPUTexture **tex, float *hx, float *hy,
                      float *hs, float *fx, float *fy);
+void ModsUi_Band(ImDrawList *dl,const ImVec2 *top,const ImVec2 *bottom,const ImU32 *topColours,const ImU32 *bottomColours,int count);
 void ModsUi_PortraitFace(ImDrawList *dl, SDL_GPUTexture *tex, float fx, float fy, float faceX, float faceY, float pw,
                         bool flip, const float *win, const float *fade, int band, ImU32 tint);
 
@@ -97,9 +98,10 @@ static void draw_health_span(const View &v,float a,float b,ImU32 top,ImU32 botto
     if(b-a<.001f)return;
     const float x0=health_slot_x(a,26.6f),x1=health_slot_x(b,26.6f);
     const float x2=health_slot_x(b,33.8f),x3=health_slot_x(a,33.8f);
-    const float poly[4][2]={{x0,26.6f},{x1,26.6f},{x2,33.8f},{x3,33.8f}};
-    v.polygon(poly,4,top);
-    (void)bottom;
+    const ImVec2 upper[2]={v.p(x0,26.6f),v.p(x1,26.6f)};
+    const ImVec2 lower[2]={v.p(x3,33.8f),v.p(x2,33.8f)};
+    const ImU32 upperColours[2]={top,top},lowerColours[2]={bottom,bottom};
+    ModsUi_Band(v.dl,upper,lower,upperColours,lowerColours,2);
 }
 static void draw_portrait(const View &v, const FpSide &s, bool enabled, int zoom, float hp) {
     const FpMember *m = s.active >= 0 && s.active < FP_MEMBERS ? &s.m[s.active] : NULL;
@@ -295,7 +297,6 @@ static void draw_side(const FpState &state,int sideIndex,bool right,float ox,flo
     const float fraction=hp>0?clamp01((hp-(reserves-1)*10000)/10000.f):0.f;
     const float trailFraction=hp>0?clamp01((anim.hpTrail-(reserves-1)*10000)/10000.f):0.f;
     const bool fromPortrait=setting("iw_hud_drain",1)!=0;
-    const float barX=fromPortrait?54.2f:54.2f+108.4f*(1.f-fraction);
     const int leftKind=reserves;
     const ImU32 slot=leftKind==1?colour(52,12,12,1,opacity):leftKind==2?colour(52,44,8,1,opacity):colour(10,45,30,1,opacity);
     v.polygon(kHealthSlot,4,slot);
