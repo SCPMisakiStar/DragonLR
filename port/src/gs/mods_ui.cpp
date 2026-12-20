@@ -281,12 +281,20 @@ static void iw_sliced(ImDrawList *dl, SDL_GPUTexture *tex, float ox, float oy, f
 }
 
 static void iw_text(ImDrawList *dl, ImFont *font, float fontSize, const char *text,
-                    float anchorX, float y, bool right, float shadowOffsetX,
+                    float anchorX, float y, bool right, float shadowOffsetX, float outlineRadius,
                     ImU32 white, ImU32 shadow) {
     if (font == NULL || text == NULL || text[0] == '\0' || fontSize <= 0.0f) return;
     const char *end = text + strlen(text);
     const float width = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, text, end).x;
     const float x = right ? anchorX - width : anchorX;
+    if (outlineRadius > 0.0f) {
+        for (int d = 0; d < 8; ++d) {
+            const float angle = (float)d * 0.785398163f;
+            dl->AddText(font, fontSize,
+                        ImVec2(x + cosf(angle) * outlineRadius, y + sinf(angle) * outlineRadius),
+                        shadow, text, end);
+        }
+    }
     dl->AddText(font, fontSize, ImVec2(x + shadowOffsetX, y + fontSize * 0.035f), shadow, text, end);
     dl->AddText(font, fontSize, ImVec2(x, y), white, text, end);
 }
@@ -370,9 +378,9 @@ static void iw_draw_banner(ImDrawList *dl, ImFont *font, const IwBanner &banner)
     const float textY = panelY + 2.0f;
     const bool right = mirrored;
     iw_text(dl, font, 21.0f * k, number, ox + numberX * k, oy + (textY - 1.0f) * k,
-            right, (mirrored ? 1.0f : -1.0f) * k, white, shadow);
+            right, (mirrored ? 1.0f : -1.0f) * k, 2.0f * k, white, shadow);
     iw_text(dl, font, textSize * k, banner.name, ox + nameX * k, oy + textY * k,
-            right, (mirrored ? 1.0f : -1.0f) * k, white, shadow);
+            right, (mirrored ? 1.0f : -1.0f) * k, 1.5f * k, white, shadow);
 }
 } // namespace
 
