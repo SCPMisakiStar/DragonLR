@@ -647,29 +647,72 @@ struct Painter {
         A = cellsKeepA;
         if (an.mpMode > 0.001f) {
             A *= an.mpMode;
-            /* Five rising sectors share the exact span and curved baseline of the ki rows. */
-            const float sectorGap = 2.0f;
-            const float sectorWidth = (kiRowWidth - sectorGap * 4.0f) / 5.0f;
+            /* Five adjoining sections form one continuous stepped Max Power bar. */
+            const float sectorWidth = kiRowWidth / 5.0f;
             const float progress = clamp01(an.mp);
+            const float heights[5] = {5.0f, 6.75f, 8.5f, 10.25f, 12.0f};
             for (int i = 0; i < 5; i++) {
-                const float x0 = kKiX + (sectorWidth + sectorGap) * (float)i;
+                const float x0 = kKiX + sectorWidth * (float)i;
                 const float x1 = x0 + sectorWidth;
-                const float height = 5.0f + 1.75f * (float)i;
                 const float leftCut = i == 0 ? 5.0f : 0.0f;
                 const float rightCut = i == 4 ? 5.0f : 0.0f;
-                strip(st, kiView, x0, x1, 44, height, height, leftCut, rightCut,
+                strip(st, kiView, x0, x1, 44, heights[i], heights[i], leftCut, rightCut,
                       rgba(48, 24, 82, 1), rgba(30, 14, 55, 1));
-                outline(st, rgba(190, 160, 255, 1), 1.0f * u);
 
-                /* The golden depletion bar advances through the five sectors in order. */
+                /* The golden depletion bar advances through the five sections in order. */
                 const float sectorProgress = clamp01(progress * 5.0f - (float)i);
                 if (sectorProgress > 0.001f) {
                     const float lineStart = x0 + 2.0f;
                     const float lineEnd = lineStart + (sectorWidth - 4.0f) * sectorProgress;
-                    const float lineY = 44.0f + (height - 2.0f) * 0.5f;
+                    const float lineY = 44.0f + (heights[i] - 2.0f) * 0.5f;
                     strip(st, kiView, lineStart, lineEnd, lineY, 2.0f, 2.0f, 0, 0,
                           rgba(255, 205, 65, 1), rgba(220, 145, 20, 1));
                 }
+            }
+
+            /* One violet outline surrounds the complete stepped silhouette. */
+            float border[2 * 40];
+            int borderPoints = 0;
+            const float outerLeft = kKiX;
+            const float outerRight = kKiX + kiRowWidth;
+            const float topLeft = outerLeft + 5.0f;
+            const float topRight = outerRight + 5.0f;
+            for (int i = 0; i <= 20; ++i) {
+                const float x = topLeft + (topRight - topLeft) * ((float)i / 20.0f);
+                border[2 * borderPoints] = kiView.X(x);
+                border[2 * borderPoints + 1] = kiView.Y(curve(x) + 44.0f);
+                ++borderPoints;
+            }
+            border[2 * borderPoints] = kiView.X(outerRight);
+            border[2 * borderPoints + 1] = kiView.Y(curve(outerRight) + 44.0f + heights[4]);
+            ++borderPoints;
+            for (int i = 4; i >= 0; --i) {
+                const float x = kKiX + sectorWidth * (float)i;
+                border[2 * borderPoints] = kiView.X(x);
+                border[2 * borderPoints + 1] = kiView.Y(curve(x) + 44.0f + heights[i]);
+                ++borderPoints;
+                if (i > 0) {
+                    const float nextHeight = heights[i - 1];
+                    border[2 * borderPoints] = kiView.X(x);
+                    border[2 * borderPoints + 1] = kiView.Y(curve(x) + 44.0f + nextHeight);
+                    ++borderPoints;
+                }
+            }
+            border[2 * borderPoints] = kiView.X(topLeft);
+            border[2 * borderPoints + 1] = kiView.Y(curve(topLeft) + 44.0f);
+            ++borderPoints;
+            s.path(border, borderPoints, rgba(190, 160, 255, 1), 1.0f * u, true);
+
+            /* Black separator strokes divide the five sections without gaps. */
+            for (int i = 1; i < 5; ++i) {
+                const float x = kKiX + sectorWidth * (float)i;
+                const float topY = curve(x) + 44.0f;
+                const float bottomY = topY + heights[i - 1];
+                const float divider[4] = {
+                    kiView.X(x), kiView.Y(topY),
+                    kiView.X(x), kiView.Y(bottomY)
+                };
+                s.path(divider, 2, rgba(0, 0, 0, 1), 1.0f * u, false);
             }
         }
         A = keepA; u = baseU; tintR = r; tintG = g; tintB = b;
