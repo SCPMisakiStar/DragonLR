@@ -141,18 +141,35 @@ public class LauncherActivity extends Activity {
     }
 
     private void addLauncherArtwork(FrameLayout frame) {
-        try (InputStream input = getAssets().open("launcher/menu.webp")) {
-            Bitmap bitmap = BitmapFactory.decodeStream(input);
-            if (bitmap != null) {
-                ImageView image = new ImageView(this);
-                image.setImageBitmap(bitmap);
-                image.setScaleType(ImageView.ScaleType.FIT_XY);
-                frame.addView(image, new FrameLayout.LayoutParams(
-                        FrameLayout.LayoutParams.MATCH_PARENT,
-                        FrameLayout.LayoutParams.MATCH_PARENT));
+        Bitmap composite = null;
+        try {
+            composite = Bitmap.createBitmap(2712, 1220, Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas canvas = new android.graphics.Canvas(composite);
+            String[] layers = {
+                    "launcher/264 sin título_20261208184647.png",
+                    "launcher/264 sin título_20261208184655.png",
+                    "launcher/264 sin título_20261208184659.png"
+            };
+            for (String asset : layers) {
+                Bitmap layer;
+                try (InputStream input = getAssets().open(asset)) {
+                    layer = BitmapFactory.decodeStream(input);
+                }
+                if (layer == null) throw new java.io.IOException("No se pudo decodificar " + asset);
+                canvas.drawBitmap(layer, null,
+                        new Rect(0, 0, composite.getWidth(), composite.getHeight()), null);
+                layer.recycle();
             }
+
+            ImageView image = new ImageView(this);
+            image.setImageBitmap(composite);
+            image.setScaleType(ImageView.ScaleType.FIT_XY);
+            frame.addView(image, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT));
         } catch (Exception error) {
-            DiagnosticsManager.record("No se pudo cargar la composición gráfica del Launcher: " + error.getMessage());
+            if (composite != null && !composite.isRecycled()) composite.recycle();
+            DiagnosticsManager.record("No se pudo componer el arte del Launcher: " + error.getMessage());
         }
     }
 
@@ -397,8 +414,7 @@ public class LauncherActivity extends Activity {
         if (section == 8) {
             addSettingNote(content, "Módulos adicionales para ampliar la experiencia de DragonLR.");
             addImportAction(content, "DRAGON ENVIRONMENT   ›", () -> showModsPanel(9));
-        } else if (section == 9) {
-            addImportAction(content, "‹ VOLVER A EXTRAS", () -> showModsPanel(8));
+        } else if (section == 9) {            addImportAction(content, "‹ VOLVER A EXTRAS", () -> showModsPanel(8));
             addSettingNote(content, "Dragon Environment");
             addSettingNote(content, "Ciclo de día y noche, clima dinámico, niebla de profundidad, iluminación solar direccional, partículas 3D y tormentas.");
             addSettingNote(content, "Las versiones se obtienen del repositorio DragonLR-Content. Si todavía no hay etiquetas publicadas, se ofrece la versión actual de desarrollo.");
@@ -797,8 +813,7 @@ public class LauncherActivity extends Activity {
                 String rootId = DocumentsContract.getTreeDocumentId(treeUri);
                 Uri rootDocument = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootId);
                 File target = uniqueDestination(destination, queryDocumentName(rootDocument));
-                if (!target.mkdirs()) throw new java.io.IOException("No se pudo crear la carpeta del mod.");
-                copySafDirectory(treeUri, rootId, target, section, 0, imported);
+                if (!target.mkdirs()) throw new java.io.IOException("No se pudo crear la carpeta del mod.");                copySafDirectory(treeUri, rootId, target, section, 0, imported);
                 if (imported[0] == 0) {
                     deleteRecursively(target);
                     throw new java.io.IOException("La carpeta no contiene archivos compatibles para esta sección.");
@@ -1197,8 +1212,7 @@ public class LauncherActivity extends Activity {
             if (entry.isDirectory()) {
                 if (section >= 2 && section <= 4
                         && new File(entry, "mod.lua").isFile()) continue;
-                if (section == 5) continue; // The stage loader scans .unk files at the root.
-                collectManagedFiles(base, entry, files, section, depth + 1);
+                if (section == 5) continue; // The stage loader scans .unk files at the root.                collectManagedFiles(base, entry, files, section, depth + 1);
             } else if (entry.isFile()) {
                 String lower = entry.getName().toLowerCase(java.util.Locale.ROOT);
                 boolean accepted = section >= 2 && section <= 4
@@ -1597,8 +1611,7 @@ public class LauncherActivity extends Activity {
                     () -> refreshSidePanel(4));
             addPanelAction(content, "ABRIR HISTORIAL", true,
                     () -> showSidePanel(5));
-            TextView debug = createPanelText(buildDebugReport(),
-                    12, Color.LTGRAY);
+            TextView debug = createPanelText(buildDebugReport(),                    12, Color.LTGRAY);
             debug.setTypeface(Typeface.create("monospace", Typeface.NORMAL));
             content.addView(debug, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -1997,8 +2010,7 @@ public class LauncherActivity extends Activity {
                 : category == 7 ? "Selecciona un idioma instalado para los textos del juego."
                 : "Opciones que modifican los controles y la experiencia de juego.";
         content.addView(createPanelText(title, 23, HIGHLIGHT_COLOR),
-                new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)));
-        addSettingNote(content, subtitle);
+                new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)));        addSettingNote(content, subtitle);
 
         if (category == 1) {
             addInternalResolutionSlider(content);
@@ -2397,8 +2409,7 @@ public class LauncherActivity extends Activity {
         int start = current < 0 ? (direction > 0 ? -1 : count) : current;
         for (int step = 1; step <= count; step++) {
             int index = start + direction * step;
-            if (index < 0 || index >= count) break;
-            View child = currentMenuColumn.getChildAt(index);
+            if (index < 0 || index >= count) break;            View child = currentMenuColumn.getChildAt(index);
             if (child instanceof TextView && child.isEnabled() && child.isClickable()) {
                 return (TextView) child;
             }
@@ -2798,7 +2809,6 @@ public class LauncherActivity extends Activity {
         return shared != null
                 && new File(new File(new File(shared, "gamedata"), folder), ".installed").isFile();
     }
-
     // Folders of extractions that never finished (the app was closed). Only call while none is running.
     private void deleteUnfinishedInstalls() {
         File[] folders = new File(getFilesDir(), "gamedata").listFiles();
