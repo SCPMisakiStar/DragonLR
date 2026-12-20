@@ -4,8 +4,11 @@
 #include "sys/pad.h"
 #include "sys/save.h"
 #ifdef PORT
+#include <stdio.h>
 extern void Port_MenuPage(int screen); /* port/src/gs_marker.c: widescreen menus */
 extern void Port_MenuFill(int on);
+extern void Flash_ClipGetPos(MFlash *flash, MFlashRef *ref, s32 *x, s32 *y);
+static int sPlateLogged; /* the plate positions are logged once per visit to the screen */
 #endif
 
 Option *gOption = NULL; /* 0x3BC364 */
@@ -182,6 +185,7 @@ extern int gPortMiscButton;
 s32 Option_Run(s32 section) {
     Option_Init(section);
 #ifdef PORT
+    sPlateLogged = 0;
     gPortMiscButton = 1; /* the launcher shows its MISC button over this screen */
 #endif
     ColorFade_StartIn(0, 0, 0, 20);
@@ -1382,6 +1386,26 @@ void Option_Draw(void) {
                 sprintf(name, "mc_menu_plate_%d", i + 1);
                 Option_SetMenuText(flash, &ref, name, uv);
             }
+#ifdef PORT
+            if (!sPlateLogged) {
+                /* diagnostic for the MISC row: where the Flash movie puts every plate (PS2 pixels) */
+                static const char *const kPlates[] = {"mc_menu_plate_1", "mc_menu_plate_2", "mc_menu_plate_3",
+                                                      "mc_menu_plate_4", "mc_menu_plate_5", "mc_menu_plate_6",
+                                                      "mc_menu_plate_7", "mc_menu_plate_8", "mc_bottom_plate_1",
+                                                      "mc_bottom_plate_2"};
+                s32 px, py;
+                int k;
+
+                sPlateLogged = 1;
+                for (k = 0; k < 10; k++) {
+                    px = py = 0x7FFFFFFF;
+                    Flash_FindLabel(flash, NULL, kPlates[k], &ref);
+                    Flash_ClipGetPos(flash, &ref, &px, &py);
+                    fprintf(stderr, "[options] plate %s index %d pos %d,%d\n", kPlates[k], (int)ref.id, (int)px,
+                            (int)py);
+                }
+            }
+#endif
             if (gOption->fromPage == 1) {
                 for (i = 0; i < 3; i++) {
                     /* The same variable as the picker's base below: with a variable of its own (or the
