@@ -2061,6 +2061,15 @@ public class LauncherActivity extends Activity {
             addSettingNote(content, "Cuando la Ultimate de Ginyu impacta correctamente, intercambia su cuerpo con el del rival alcanzado. Esta opción requiere Remaster (Gameplay Modern).");
             addEngineToggle(content, "Transformaciones vinculadas", "gameplay_linked_transformations", 1, modernGameplayEnabled);
             addSettingNote(content, "Permite las rutas especiales: Goku SSJ3 a SSJ4, Vegeta SSJ2 a SSJ4, Gohan a Ultimate y Freezer de primera forma a forma final. Desactivala para conservar las rutas normales. Requiere Remaster (Gameplay Modern).");
+
+            addSettingNote(content, "MODO INFINITE WORLD");
+            boolean infiniteWorldEnabled = engineSetting("iw_mode_on", 0) != 0;
+            addEngineToggle(content, "Modo Infinite World", "iw_mode_on", 0);
+            addSettingNote(content, "Activa o desactiva en conjunto las funciones Infinite World. Las opciones individuales se conservan al desactivar el modo.");
+            addEngineToggle(content, "Activar HUD Infinite World", "iw_hud_on", 1, infiniteWorldEnabled);
+            addEngineToggle(content, "Activar anuncios de técnicas y transformaciones", "iw_announcement_on", 1, infiniteWorldEnabled);
+            addEngineToggle(content, "Colisión con obstáculos", "iw_camera_2d_collide", 1, infiniteWorldEnabled);
+            addSettingNote(content, "Las tres opciones individuales comienzan activadas. Puedes desactivar cualquiera sin afectar las otras. Los cambios se aplican al iniciar el juego.");
         } else {
             String current = readEngineSettings().get("menu_lang");
             if (current == null) current = "en";
