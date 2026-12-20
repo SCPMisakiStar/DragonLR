@@ -21,6 +21,7 @@
 
 
 #include "gs/mods.h"
+#include "gs/fight_panels.h"
 #include "plat_settings.h"
 #include "port_addr.h"
 
@@ -41,6 +42,8 @@ extern int BtlChar_TestFlag(void GAME_PTR chr, unsigned n);
 extern int ChrCam_IsCutActive(void GAME_PTR chr);
 extern int Battle_IsSplitScreen(void);
 extern int Battle_GetStage(void);
+extern int Port_NetSession(void), Port_NetActive(void);
+extern volatile int gUiPresentW, gUiPresentH;
 
 #define CHR_POSE 0x10        /* include/battle/btl_act_a.h: the pose block; pos at +0x00 */
 #define POSE_YAW 0x94        /* ... heading yaw */
@@ -50,6 +53,8 @@ static ModsGame sGame;
 static ModsCam sCam;
 static int sCamOut;
 static int sObstacle[2];
+static int s2dEnabled, s2dSplitRequest, s2dSplitLeftSide;
+static void native_2d_split_tick(void);
 
 static void rdf(float *out, uint8_t GAME_PTR p, int off, int n) {
     int i;
@@ -76,6 +81,7 @@ void PortMods_GameTick(void) {
     if (gPortResim) {
         return;
     }
+    s2dEnabled = Port_Setting("iw_camera_2d_on", 0) != 0;
     memset(&sGame, 0, sizeof(sGame));
     if (gBtlChars != NULL && gBtlSeq != NULL) {
         for (side = 0; side < 2; side++) {
@@ -99,6 +105,7 @@ void PortMods_GameTick(void) {
         sGame.split = sGame.battle && Battle_IsSplitScreen();
     }
     Mods_Tick();
+    native_2d_split_tick();
 }
 
 int PortMods_Read(ModsGame *out) {
@@ -327,6 +334,272 @@ static int native_camera_apply(ModsCam *cam, uint8_t GAME_PTR chr) {
     return 1;
 }
 
+
+
+/* Native translation of examples/mods/camara_2d_eventos. All state is presentation-only:
+   the game camera pose is copied into BtlCam's view and is never written back to the fighter. */
+typedef struct Native2DSideState {
+    int have, split, goalYawValid;
+    float goalYaw, look[3], dist, yaw, zoom;
+} Native2DSideState;
+
+typedef struct Native2DNeed {
+    float A, d;
+} Native2DNeed;
+
+static Native2DSideState s2dSide[2];
+static float s2dSharedYaw, s2dBaseYaw, s2dSplitYaw;
+static int s2dSharedYawValid, s2dBaseYawValid, s2dSplitYawValid;
+static int s2dAvoid, s2dSharedLeftSide;
+
+#define NATIVE_2D_PI 3.14159265358979323846f
+#define NATIVE_2D_TAN_V (224.0f / 433.0f)
+
+static void native_2d_reset(void) {
+    memset(s2dSide, 0, sizeof(s2dSide));
+    s2dSharedYaw = s2dBaseYaw = s2dSplitYaw = 0.0f;
+    s2dSharedYawValid = s2dBaseYawValid = s2dSplitYawValid = 0;
+    s2dAvoid = 0;
+    s2dSharedLeftSide = s2dSplitLeftSide = 0;
+    s2dSplitRequest = 0;
+}
+
+static void native_2d_split_tick(void) {
+    float dx, dz, sep, h1, h2, h, farPct, nearPct, yaw, rx, rz, x1, x2, margin;
+    int online;
+    if (!s2dEnabled || !sGame.battle || !sGame.f[0].found || !sGame.f[1].found) {
+        native_2d_reset();
+        return;
+    }
+
+    online = Port_NetSession() || Port_NetActive();
+    s2dSplitRequest = 0;
+    s2dSplitLeftSide = 0;
+    if (online) return;
+
+    dx = sGame.f[1].pos[0] - sGame.f[0].pos[0];
+    dz = sGame.f[1].pos[2] - sGame.f[0].pos[2];
+    sep = sqrtf(dx * dx + dz * dz);
+    h1 = sGame.f[0].height > 0.0f ? sGame.f[0].height : 1.0f;
+    h2 = sGame.f[1].height > 0.0f ? sGame.f[1].height : 1.0f;
+    h = fmaxf((h1 + h2) * 0.5f, 1.0f);
+
+    farPct = (float)nc_clamp((float)Port_Setting("iw_camera_2d_split_far", 4100), 500.0f, 10000.0f);
+    nearPct = (float)nc_clamp((float)Port_Setting("iw_camera_2d_split_near", 4000), 300.0f, 9500.0f);
+    nearPct = fminf(nearPct, farPct - 100.0f);
+    s2dSplitRequest = sGame.split ? sep > h * nearPct / 100.0f : sep > h * farPct / 100.0f;
+
+    if (s2dSplitYawValid) {
+        yaw = s2dSplitYaw;
+    } else if (s2dSharedYawValid) {
+        yaw = s2dSharedYaw;
+    } else {
+        return;
+    }
+    rx = cosf(yaw);
+    rz = -sinf(yaw);
+    x1 = sGame.f[0].pos[0] * rx + sGame.f[0].pos[2] * rz;
+    x2 = sGame.f[1].pos[0] * rx + sGame.f[1].pos[2] * rz;
+    margin = h * 0.12f;
+    if (x2 - x1 > margin) {
+        s2dSharedLeftSide = 0;
+    } else if (x1 - x2 > margin) {
+        s2dSharedLeftSide = 1;
+    }
+    s2dSplitLeftSide = s2dSharedLeftSide;
+}
+
+static void native_2d_needs(const float look[3], float yaw, float fillW, float H,
+                            float aspect, float oy, const float p1[3], const float p2[3],
+                            Native2DNeed out[4]) {
+    const float tanH = NATIVE_2D_TAN_V * aspect;
+    const float rx = cosf(yaw), rz = -sinf(yaw);
+    const float fx = sinf(yaw), fz = cosf(yaw);
+    const float marginW = H * 0.55f, marginV = H * 0.85f;
+    const float *p[2] = {p1, p2};
+    int j;
+    for (j = 0; j < 2; ++j) {
+        const float ox = p[j][0] - look[0];
+        const float oz = p[j][2] - look[2];
+        const float lat = ox * rx + oz * rz;
+        const float depth = ox * fx + oz * fz;
+        const float vy = (p[j][1] + oy) - look[1];
+        out[j * 2].A = (fabsf(lat) + marginW) / (tanH * fillW);
+        out[j * 2].d = depth;
+        out[j * 2 + 1].A = (fabsf(vy) + marginV) / (NATIVE_2D_TAN_V * fillW);
+        out[j * 2 + 1].d = depth;
+    }
+}
+
+/* Returns 1 when it changed the view pose. */
+static int native_2d_camera_apply(ModsCam *cam) {
+    Native2DSideState *c;
+    FpState fp;
+    const ModsFighter *f1, *f2, *own;
+    float oy, H, gx, gy, gz, gameDist, dx, dz, sep, flip, base, goalYaw, yaw;
+    float look[3], dmin, dmax, k, aspect, fillW, goal, z;
+    float nearPct, farPct, heightPct, splitZoom;
+    int mode, smooth, collide, grabActive = 0, i;
+    Native2DNeed needs[4];
+
+    if (!s2dEnabled || cam->side < 0 || cam->side > 1 || !sGame.battle) return 0;
+    c = &s2dSide[cam->side];
+    f1 = &sGame.f[0];
+    f2 = &sGame.f[1];
+    own = &sGame.f[cam->side];
+    if (!f1->found || !f2->found || !own->found) {
+        c->have = 0;
+        return 0;
+    }
+
+    if (cam->cut) {
+        if (PortPanels_Read(&fp)) {
+            const int a1 = fp.side[0].action, a2 = fp.side[1].action;
+            grabActive = (a1 >= 0xB4 && a1 <= 0xBC) || a1 == 0xBE || a1 == 0xBF ||
+                         (a2 >= 0xB4 && a2 <= 0xBC) || a2 == 0xBE || a2 == 0xBF;
+        }
+        if ((grabActive && !Port_Setting("iw_camera_2d_grab", 1)) ||
+            (!grabActive && !Port_Setting("iw_camera_2d_cinematic", 1))) {
+            c->have = 0;
+            return 0;
+        }
+    }
+
+    if (c->split != sGame.split) {
+        c->have = 0;
+        c->split = sGame.split;
+    }
+
+    oy = cam->target[1] - own->pos[1];
+    H = fmaxf(fabsf(oy) / 0.7f, 1.0f);
+    gx = cam->pos[0] - cam->target[0];
+    gy = cam->pos[1] - cam->target[1];
+    gz = cam->pos[2] - cam->target[2];
+    gameDist = sqrtf(gx * gx + gy * gy + gz * gz);
+    dx = f2->pos[0] - f1->pos[0];
+    dz = f2->pos[2] - f1->pos[2];
+    sep = sqrtf(dx * dx + dz * dz);
+
+    flip = Port_Setting("iw_camera_2d_flip", 0) ? NATIVE_2D_PI : 0.0f;
+    mode = (int)nc_clamp((float)Port_Setting("iw_camera_2d_sides", 1), 1.0f, 3.0f);
+    if (sep > 1.0f) {
+        base = atan2f(-dz, dx) + flip;
+        if (mode == 3) base += NATIVE_2D_PI;
+        if (mode == 1 && s2dBaseYawValid &&
+            fabsf(nc_wrap(base + NATIVE_2D_PI - s2dBaseYaw)) < fabsf(nc_wrap(base - s2dBaseYaw))) {
+            base += NATIVE_2D_PI;
+        }
+        base = nc_wrap(base);
+        if (sGame.split) {
+            if (!s2dSplitYawValid) {
+                s2dSplitYaw = s2dSharedYawValid ? s2dSharedYaw : base;
+                s2dSplitYawValid = 1;
+            }
+            goalYaw = s2dSplitYaw;
+        } else {
+            s2dSplitYawValid = 0;
+            if (sep < H * 2.8f && cam->obstacle) s2dAvoid = 1;
+            else if (sep > H * 3.0f) s2dAvoid = 0;
+            goalYaw = nc_wrap(base + (s2dAvoid ? NATIVE_2D_PI : 0.0f));
+            s2dBaseYaw = base;
+            s2dBaseYawValid = 1;
+        }
+        c->goalYaw = goalYaw;
+        c->goalYawValid = 1;
+        s2dSharedYaw = goalYaw;
+        s2dSharedYawValid = 1;
+    }
+    if (!c->goalYawValid) return 0;
+    yaw = c->goalYaw;
+
+    aspect = gUiPresentH > 0 && gUiPresentW > 0 ? (float)gUiPresentW / (float)gUiPresentH : 16.0f / 9.0f;
+    nearPct = (float)nc_clamp((float)Port_Setting("iw_camera_2d_near", 100), 40.0f, 160.0f);
+    farPct = (float)nc_clamp((float)Port_Setting("iw_camera_2d_far", 3000), 200.0f, 6000.0f);
+    heightPct = (float)nc_clamp((float)Port_Setting("iw_camera_2d_height", 0), -50.0f, 50.0f);
+    smooth = (int)nc_clamp((float)Port_Setting("iw_camera_2d_smooth", 60), 0.0f, 100.0f);
+    collide = Port_Setting("iw_camera_2d_collide", 0) != 0;
+    splitZoom = (float)nc_clamp((float)Port_Setting("iw_camera_2d_split_zoom", 100), 25.0f, 100.0f);
+    k = 1.0f - ((float)smooth / 100.0f) * 0.9f;
+    dmin = gameDist * nearPct / 100.0f;
+
+    if (sGame.split) {
+        look[0] = own->pos[0];
+        look[1] = own->pos[1] + oy - (heightPct / 100.0f) * H;
+        look[2] = own->pos[2];
+        if (!c->have) {
+            memcpy(c->look, look, sizeof(look));
+            c->dist = dmin;
+            c->yaw = yaw;
+            c->zoom = 1.0f;
+            c->have = 1;
+        } else {
+            for (i = 0; i < 3; ++i) c->look[i] += (look[i] - c->look[i]) * k;
+            c->dist += (dmin - c->dist) * k;
+            c->yaw = nc_wrap(c->yaw + nc_wrap(yaw - c->yaw) * k);
+        }
+        c->dist = fmaxf(c->dist, dmin);
+        cam->pos[0] = c->look[0] - sinf(c->yaw) * c->dist;
+        cam->pos[1] = c->look[1];
+        cam->pos[2] = c->look[2] - cosf(c->yaw) * c->dist;
+        cam->zoom = splitZoom / 100.0f;
+        cam->rot[0] = 0.0f;
+        cam->rot[1] = c->yaw;
+        cam->rot[2] = 0.0f;
+        cam->collide = collide;
+        return 1;
+    }
+
+    look[0] = (f1->pos[0] + f2->pos[0]) * 0.5f;
+    look[1] = (f1->pos[1] + f2->pos[1]) * 0.5f + oy - (heightPct / 100.0f) * H;
+    look[2] = (f1->pos[2] + f2->pos[2]) * 0.5f;
+    dmax = dmin * farPct / 100.0f;
+    fillW = (float)nc_clamp((float)Port_Setting("iw_camera_2d_fill", 70), 40.0f, 95.0f) / 100.0f;
+    native_2d_needs(look, yaw, fillW, H, aspect, oy, f1->pos, f2->pos, needs);
+    goal = dmin;
+    for (i = 0; i < 4; ++i) goal = fmaxf(goal, needs[i].A - needs[i].d);
+
+    if (!c->have) {
+        memcpy(c->look, look, sizeof(look));
+        c->dist = goal;
+        c->yaw = yaw;
+        c->zoom = 1.0f;
+        c->have = 1;
+    } else {
+        for (i = 0; i < 3; ++i) c->look[i] += (look[i] - c->look[i]) * k;
+        c->dist += (goal - c->dist) * k;
+        c->yaw = nc_wrap(c->yaw + nc_wrap(yaw - c->yaw) * k);
+    }
+
+    native_2d_needs(c->look, c->yaw, 0.97f, H, aspect, oy, f1->pos, f2->pos, needs);
+    for (i = 0; i < 4; ++i) c->dist = fmaxf(c->dist, needs[i].A - needs[i].d);
+    c->dist = fmaxf(c->dist, dmin);
+
+    z = 1.0f;
+    if (c->dist > dmax) {
+        c->dist = dmax;
+        for (i = 0; i < 4; ++i) {
+            if (needs[i].A > 0.0f) z = fminf(z, (dmax + needs[i].d) / needs[i].A);
+        }
+        z = nc_clamp(z, 0.25f, 1.0f);
+    }
+    if (z < c->zoom) c->zoom = z;
+    else c->zoom += (z - c->zoom) * k;
+
+    cam->pos[0] = c->look[0] - sinf(c->yaw) * c->dist;
+    cam->pos[1] = c->look[1];
+    cam->pos[2] = c->look[2] - cosf(c->yaw) * c->dist;
+    cam->zoom = c->zoom;
+    cam->rot[0] = 0.0f;
+    cam->rot[1] = c->yaw;
+    cam->rot[2] = 0.0f;
+    cam->collide = collide;
+    return 1;
+}
+
+int PortMods_2DCameraEnabled(void) { return s2dEnabled; }
+int PortMods_2DSplitRequest(void) { return s2dSplitRequest; }
+int PortMods_2DSplitLeftSide(void) { return s2dSplitLeftSide; }
+
 void Port_ModsCamera(int side, int objId, int pos, int rot) {
     static int synctest = -1;
     uint8_t GAME_PTR chr;
@@ -350,6 +623,7 @@ void Port_ModsCamera(int side, int objId, int pos, int rot) {
 
     memset(&sCam, 0, sizeof(sCam));
     sCam.side = side;
+    sCam.obstacle = sObstacle[side];
     sCam.cut = ChrCam_IsCutActive(chr) || BtlChar_TestFlag(chr, 0xCC) || BtlChar_TestFlag(chr, 0xDC) ||
                BtlChar_TestFlag(chr, 0xB8) || BtlChar_TestFlag(chr, 0xCD);
     rda(sCam.pos, (uint32_t)pos, 3);
@@ -362,6 +636,9 @@ void Port_ModsCamera(int side, int objId, int pos, int rot) {
         changed = native_camera_apply(&sCam, chr);
     } else {
         nc_reset(&sNativeCam[side]);
+    }
+    if (s2dEnabled) {
+        changed |= native_2d_camera_apply(&sCam);
     }
 
     /* Optional Lua camera mods remain available and receive the native pose as their starting point. */
