@@ -658,17 +658,17 @@ struct Painter {
                 const float leftCut = i == 0 ? 5.0f : 0.0f;
                 const float rightCut = i == 4 ? 5.0f : 0.0f;
                 strip(st, kiView, x0, x1, 44, height, height, leftCut, rightCut,
-                      rgba(8, 27, 68, 1), rgba(5, 17, 46, 1));
-                outline(st, rgba(0, 0, 0, 1), 1.0f * u);
+                      rgba(48, 24, 82, 1), rgba(30, 14, 55, 1));
+                outline(st, rgba(190, 160, 255, 1), 1.0f * u);
 
-                /* The blue depletion line advances through the five sectors in order. */
+                /* The golden depletion bar advances through the five sectors in order. */
                 const float sectorProgress = clamp01(progress * 5.0f - (float)i);
                 if (sectorProgress > 0.001f) {
                     const float lineStart = x0 + 2.0f;
                     const float lineEnd = lineStart + (sectorWidth - 4.0f) * sectorProgress;
                     const float lineY = 44.0f + (height - 2.0f) * 0.5f;
                     strip(st, kiView, lineStart, lineEnd, lineY, 2.0f, 2.0f, 0, 0,
-                          col(kMp[0], 1.0f, 1), col(kMp[1], 1.0f, 1));
+                          rgba(255, 205, 65, 1), rgba(220, 145, 20, 1));
                 }
             }
         }
