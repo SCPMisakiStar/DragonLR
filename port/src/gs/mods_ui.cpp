@@ -108,6 +108,7 @@ static IwBanner sIwBanner[2];
 static unsigned sIwSequence[2];
 static bool sIwSeen[2];
 static bool sIwWasEnabled;
+static bool sIwEnabled;
 static bool sIwArtTried;
 static SDL_GPUTexture *sIwPanel, *sIwRibbon, *sIwCapsules;
 
@@ -218,6 +219,8 @@ static void iw_reset(void) {
 }
 
 static void iw_update(void) {
+    sIwEnabled = Port_Setting("iw_announcement_on", 0) != 0;
+    Mods_NativeTechniqueHiddenSet(sIwEnabled ? 1 : 0);
     if (!PortPanels_Read(&sIwState)) return;
     // FpState.battle uses the same two BtlChar_FindBySide checks as the Lua API's game.battle.
     if (!sIwState.battle) {
@@ -226,7 +229,7 @@ static void iw_update(void) {
     }
 
     const double now = (double)SDL_GetTicks() / 1000.0;
-    if (Port_Setting("iw_announcement_on", 0) == 0) {
+    if (!sIwEnabled) {
         for (int side = 0; side < 2; ++side) {
             sIwSequence[side] = sIwState.side[side].moveSeq;
             sIwSeen[side] = true;
@@ -403,7 +406,7 @@ bool ModsUi_InfiniteWorldActive(void) {
 }
 
 void ModsUi_InfiniteWorld_FontWarm(void) {
-    if (Port_Setting("iw_announcement_on", 0) == 0 || !iw_any_banner() || gUiPresentH <= 0) return;
+    if (!sIwEnabled || !iw_any_banner() || gUiPresentH <= 0) return;
     ImFont *font = Ui_FontBold();
     if (font == NULL) {
         ImGuiIO &io = ImGui::GetIO();
@@ -418,8 +421,7 @@ void ModsUi_InfiniteWorld_FontWarm(void) {
 }
 
 void ModsUi_InfiniteWorld_Draw(void) {
-    if (Port_Setting("iw_announcement_on", 0) == 0 ||
-        !sIwState.battle || !sIwState.gauges || gUiPresentW <= 0 || gUiPresentH <= 0) {
+    if (!sIwEnabled || !sIwState.battle || !sIwState.gauges || gUiPresentW <= 0 || gUiPresentH <= 0) {
         return;
     }
     iw_art_load();
