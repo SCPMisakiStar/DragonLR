@@ -238,7 +238,7 @@ int main() {
         draw_hud(steady, hSteady, s, 30.03, U, 0, 0, W, go, labels(), false);
         assert(steady.polys - idle.polys == 12); // one cell glows at constant intensity while its fill advances
         draw_hud(settled, h, s, 30.8, U, 0, 0, W, go, labels(), false);
-        assert(settled.polys == idle.polys); // a partially filled cell stops glowing once its fill settles
+        assert(settled.polys - idle.polys == 12); // a partially filled cell keeps glowing after charging stops
 
         // A completed cell keeps its halo while the next cell is the one charging.
         Hud hn; Rec nWarm, nCharging, nSettled;
@@ -251,7 +251,7 @@ int main() {
         assert(nCharging.polys - nWarm.polys == 24); // first cell full + second cell charging
         sn.side[0].ki = 25600; // stop charging at the second cell's current partial fill
         draw_hud(nSettled, hn, sn, 33.8, U, 0, 0, W, go, labels(), false);
-        assert(nSettled.polys - nWarm.polys == 12); // only the completed first cell remains lit
+        assert(nSettled.polys - nWarm.polys == 24); // the interrupted second cell keeps its halo beside the completed first
 
         // Fully charged ordinary ki keeps its halo after the charging interval ends.
         Hud hf; Rec fullWarm, fullCharging, fullSettled;
