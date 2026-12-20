@@ -47,14 +47,15 @@ const char *const kMsgLabel[5] = {"combo-counter/0/0", "combo-max-power/0/0", "c
 const char *const kMsgEnglish[5] = {"Counter!", "MAX POWER!", "Lock on", "First Attack!", "BOOST!"};
 const float kMsgColour[5][3] = {{255, 120, 30}, {40, 160, 255}, {255, 170, 30}, {235, 70, 40}, {255, 140, 20}};
 
-/* Every row follows the health bar's curve. Keep both main-bar endpoints fixed,
-   but invert the bow around the straight line joining them. */
+/* Every row follows the health line's curve. Keep its two outer endpoints fixed,
+   but invert the bow around the straight line joining the first reserve to the bar's end. */
 inline float curve(float x) {
-    const float y0 = 20.0f + 0.000105f * (kBarX0 - 150.0f) * (kBarX0 - 150.0f);
-    const float y1 = 20.0f + 0.000105f * (kBarX1 - 150.0f) * (kBarX1 - 150.0f);
-    const float t = (x - kBarX0) / (kBarX1 - kBarX0);
+    const float x0 = kPipX, x1 = kBarX1;
+    const float y0 = 20.0f + 0.000105f * (x0 - 150.0f) * (x0 - 150.0f);
+    const float y1 = 20.0f + 0.000105f * (x1 - 150.0f) * (x1 - 150.0f);
+    const float t = (x - x0) / (x1 - x0);
     const float chord = y0 + (y1 - y0) * t;
-    return chord + 0.000105f * (x - kBarX0) * (kBarX1 - x);
+    return chord + 0.000105f * (x - x0) * (x1 - x);
 }
 
 /* ------------------------------------------------------------------------------------------------- the view */

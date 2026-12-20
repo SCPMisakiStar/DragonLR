@@ -132,13 +132,13 @@ int main() {
         draw_hud(r3, h3, s3, 10.0, U, 0, 0, W, opts(), labels(), false);
         assert(reserve_pips(r3, false, true) == 0 && reserve_pips(r3, false, false) == 6);
         assert(reserve_pips(r3, true, true) == 0 && reserve_pips(r3, true, false) == 6);
-        // The inverted bow keeps the main bar's endpoint heights and places its midpoint
-        // below the straight chord between them (screen Y grows downward).
-        const float curveMid = (kBarX0 + kBarX1) * 0.5f;
-        const float curveChordMid = (curve(kBarX0) + curve(kBarX1)) * 0.5f;
-        assert(near(curve(kBarX0), 23.830505f, 0.001f));
+        // The inverted bow keeps the health line's outer endpoints fixed and puts its midpoint
+        // below the straight chord (screen Y grows downward).
+        const float curveMid = (kPipX + kBarX1) * 0.5f;
+        const float curveChordMid = (curve(kPipX) + curve(kBarX1)) * 0.5f;
+        assert(near(curve(kPipX), 20.430720f, 0.001f));
         assert(near(curve(kBarX1), 56.674505f, 0.001f));
-        assert(curve(curveMid) > curveChordMid + 4.19f && curve(curveMid) < curveChordMid + 4.21f);
+        assert(curve(curveMid) > curveChordMid + 7.29f && curve(curveMid) < curveChordMid + 7.31f);
         // Six reserve segments keep their original 17x8 size, sit on the health-bar centreline,
         // and the main bar begins exactly where the sixth reserve segment ends.
         const float lastReserveEnd = kPipX + 5.0f * kPipStep + kPipW;
