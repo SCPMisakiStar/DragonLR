@@ -79,6 +79,40 @@ extern int PortMa_AtEnd(void *handle);
 #define MOD_AUDIO_SLOTS 4
 typedef struct ModAudioSlot { void *handle; char id[24]; char path[512]; int loop; } ModAudioSlot;
 static ModAudioSlot sAudio[MODS_MAX][MOD_AUDIO_SLOTS];
+static void *sInfiniteWorldBoom[2];
+static volatile int sInfiniteWorldBoomPending[2];
+static volatile int sInfiniteWorldBoomVolume[2];
+
+void Port_InfiniteWorldHudBoomRequest(int side,int volume) {
+    if(side<0||side>=2)return;
+    if(volume<0)volume=0;if(volume>100)volume=100;
+    __atomic_store_n(&sInfiniteWorldBoomVolume[side],volume,__ATOMIC_RELAXED);
+    __atomic_store_n(&sInfiniteWorldBoomPending[side],1,__ATOMIC_RELEASE);
+}
+static void infinite_world_boom_tick(void) {
+    const int enabled=Port_Setting("iw_mode_on",0)&&Port_Setting("iw_hud_on",1)&&
+        Port_Setting("iw_hud_native_on",0)&&Port_Setting("iw_hud_boom",1);
+    int side;
+    for(side=0;side<2;side++){
+        if(!enabled){
+            __atomic_store_n(&sInfiniteWorldBoomPending[side],0,__ATOMIC_RELEASE);
+            if(sInfiniteWorldBoom[side]){PortMa_Stop(sInfiniteWorldBoom[side]);sInfiniteWorldBoom[side]=NULL;}
+            continue;
+        }
+        if(__atomic_exchange_n(&sInfiniteWorldBoomPending[side],0,__ATOMIC_ACQ_REL)){
+            const int volume=__atomic_load_n(&sInfiniteWorldBoomVolume[side],__ATOMIC_RELAXED);
+            char path[512];
+            if(sInfiniteWorldBoom[side]){PortMa_Stop(sInfiniteWorldBoom[side]);sInfiniteWorldBoom[side]=NULL;}
+            if(volume>0&&snprintf(path,sizeof(path),"%s/HUD_Infinite_World/explosion.wav",Mods_Folder())<(int)sizeof(path)){
+                sInfiniteWorldBoom[side]=PortMa_Start(path,0);
+                if(sInfiniteWorldBoom[side])PortMa_SetModVolume(sInfiniteWorldBoom[side],volume/100.f);
+            }
+        }
+        if(sInfiniteWorldBoom[side]&&PortMa_AtEnd(sInfiniteWorldBoom[side])){
+            PortMa_Stop(sInfiniteWorldBoom[side]);sInfiniteWorldBoom[side]=NULL;
+        }
+    }
+}
 
 static int audio_slot(int mod, const char *id) {
     int k;
@@ -1751,6 +1785,7 @@ static void mods_tick_body(void) {
     int i;
 
     sSplitRequest = 0; /* mods must request split-screen again from on_frame each blank */
+    infinite_world_boom_tick();
     PortEnvironment_Reset(); /* each blank starts neutral; active mods publish from on_frame */
     if (sReload || !sLoaded) {
         sReload = 0;
