@@ -1,6 +1,6 @@
 -- Infinite World-style technique announcement.
 -- Player 1 uses the configured anchor; Player 2 is mirrored to the opposite side.
--- The native technique label is hidden while this mod is active.
+-- The game's native technique caption is hidden while this mod is active.
 
 local capsule_atlas = bt3.image("capsules.png")
 local gold_ribbon_image = bt3.image("gold_ribbon.png")
@@ -213,7 +213,7 @@ end
 
 return {
     name = "Anuncio de técnica · Infinite World",
-    version = "1.9",
+    version = "2.0",
     author = "DragonLR",
     description = "HUD estilo Infinite World con capas PNG originales; panel negro y cinta dorada se adaptan al nombre con extremos sin deformar.",
     settings = {
@@ -243,8 +243,8 @@ return {
             return
         end
 
-        -- Hide the native name every blank, even while the HUD is in a camera cut.
-        hud.hide_game("technique")
+        -- Hide the native technique caption every blank, even during camera cuts.
+        hud.hide_game("caption")
 
         local fighters = game.fighters or {}
         inspect_side(fighters[1], 1, game.time)
