@@ -15,7 +15,7 @@ La rama de trabajo es `las-empanadas`, creada sobre el mismo commit que
 | Mod Lua | Funcionalidad que debe migrarse | Código nativo relacionado |
 |---|---|---|
 | `HUD_Infinite_World/mod.lua` | HUD metálico, retratos, vida, Ki, blast, estados, equipo, emblema/temporizador, combos, animaciones y efectos | `port/src/fight_panels.c`, `port/src/gs/fight_panels.h`, `port/src/gs/modern_hud_ui.cpp`, `modern_hud_layout.h`, `modern_hud_art.h`, `mods_ui.cpp` |
-| `camara_2d_eventos/Camara 2D eventos config.lua` | Cámara lateral compartida, separación/unión de vistas, cámara individual en split-screen, encuadre, suavidad, colisión y excepciones de eventos/agarres | `port/src/mods_game.c`, `src/battle/btl_cam.c`, `port/src/gs/mods.h` |
+| `camara_2d_eventos/Camara 2D eventos config.lua` | Cámara lateral compartida, separación/unión de vistas, cámara individual en split-screen, encuadre, suavidad, colisión y excepciones de eventos/agarres | `port/src/mods_game.c`, `port/src/gs/mods.c`, `port/src/gs/mods.h`, `port/src/gs/mods_ui.cpp`, `src/battle/btl_cam.c` |
 | `infinite_world_announcement/mod.lua` | Avisos de técnicas y transformaciones, temporización, animación, espejo por jugador y paneles con nueve cortes | `port/src/fight_panels.c`, `port/src/gs/fight_panels.h`, `port/src/gs/mods_ui.cpp` |
 | `technique_banner/mod.lua` | Panel con la lista de técnicas disponibles por jugador, categorías, botones y disponibilidad | `FpState.side[].moves`, `port/src/gs/mods_ui.cpp`, `port/src/gs/ui.cpp` |
 
@@ -45,9 +45,10 @@ dependa de rutas externas ni de la carpeta de mods.
   mediante controles del juego. Es distinto del cartel informativo permanente
   de `technique_banner`, que ahora tiene su propia implementación nativa en
   `mods_ui.cpp`.
-- `mods_game.c` ya contiene una cámara nativa Remaster y el punto de entrada
-  `Port_ModsCamera`. También prepara la cámara que actualmente recibe el hook
-  Lua.
+- `mods_game.c` contiene la cámara nativa Remaster y el punto de entrada
+  `Port_ModsCamera`. También incorpora el reemplazo nativo de la cámara 2D:
+  reutiliza los snapshots del juego, conserva el encuadre compartido/individual,
+  la histéresis de split-screen y los ajustes de cinemáticas y agarres.
 - `btl_cam.c` ya consume el zoom, la colisión y la solicitud de split-screen
   del port. La cámara 2D debe integrarse en este flujo y seguir modificando
   únicamente la vista renderizada, no la cámara de control ni el estado del
@@ -87,13 +88,31 @@ Se migró `technique_banner/mod.lua` a `mods_ui.cpp`:
 
 La opción **Activar cartel de técnicas disponibles** se configura por separado en F1 > Mods y está desactivada por defecto. Si se activa, hay que desactivar el mod Lua `technique_banner` para no duplicar el panel. No sustituye ni modifica el panel de habilidades nativo `SkillPanel`; son dos interfaces con disparadores y propósitos diferentes.
 
+
+### Tercer módulo: cámara 2D Infinite World
+
+**Estado:** Implementado en código fuente; compilación y verificación visual pendientes.
+
+Se trasladó el algoritmo de `camara_2d_eventos` a `port/src/mods_game.c`:
+
+- Seguimiento lateral compartido y cámara individual cuando se activa split-screen.
+- Selección de orientación libre/J1 izquierda/J1 derecha, inversión y corrección por obstáculos.
+- Encuadre horizontal y vertical, distancia mínima/máxima, suavidad y zoom.
+- Umbrales separados para dividir y volver a unir la pantalla, con orientación izquierda/derecha coherente.
+- Excepciones configurables para cinemáticas y agarres, identificando las acciones desde el snapshot `FpState`.
+- Split-screen desactivado durante sesiones online, igual que en el script original.
+
+La cámara se aplica como última capa sobre la pose de presentación. No escribe posiciones de luchadores ni altera controles, daño o simulación. Cuando la opción nativa está activa, el host omite los hooks `on_frame` y `on_camera` del script Lua `camara_2d_eventos`; otros mods de cámara siguen pudiendo ejecutarse antes de la capa nativa. Los pedidos de split-screen de otros mods se conservan.
+
+La opción **Activar cámara 2D (nativa)** está en F1 > Mods, desactivada por defecto. Sus ajustes nativos son independientes de los guardados por la configuración Lua original.
+
 ### Verificación pendiente
 
 - La compilación Android del commit que incluye ambos módulos terminó correctamente.
 - Todavía no se ha realizado una prueba visual dentro del juego ni en un dispositivo Android.
 - Falta comparar el resultado visual con el script original en ambos lados de pantalla, distintos nombres, transformaciones, HUD oculto y cambios de resolución.
 - El archivo Lua original permanece intacto como referencia y opción de reversión.
-- La cámara 2D y el HUD Infinite World siguen pendientes de migración.
+- El HUD Infinite World completo sigue pendiente de migración.
 
 ## Orden de implementación
 
@@ -102,8 +121,8 @@ La opción **Activar cartel de técnicas disponibles** se configura por separado
    requiera. Mantener el acceso a memoria del juego en el hilo correcto.
 2. **Anuncios y cartel de técnicas.** Ambos ya tienen reemplazos nativos en
    código fuente. Falta completar su verificación visual y de compilación final.
-3. **Migrar la cámara 2D.** Trasladar el algoritmo de encuadre y split-screen
-   al flujo nativo de cámara, conservando los umbrales y opciones configurables.
+3. **Cámara 2D.** El reemplazo nativo está implementado en código fuente; falta
+   verificar compilación y comportamiento dentro del juego.
 4. **Migrar HUD Infinite World.** Reutilizar las primitivas de dibujo y las
    lecturas existentes; portar sus subsistemas por separado y comparar sus
    resultados visuales.
