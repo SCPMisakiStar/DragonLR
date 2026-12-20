@@ -193,7 +193,10 @@ struct HudSideAnim {
     unsigned hitSeq,msgSeq;
     double comboAt,comboOutAt,popAt,msgAt,damageAt;
     int hits,msg;
-    float damage;
+    float damage,damageFrom,damageTo;
+    double damageDuration;
+    bool boomSent;
+    float expTrail;
 };
 static HudSideAnim sHudAnim[2];
 static void update_anim(HudSideAnim &a,const FpSide &s,double now) {
@@ -204,12 +207,12 @@ static void update_anim(HudSideAnim &a,const FpSide &s,double now) {
     const float dt=a.at>0?std::max(0.f,std::min(.1f,(float)(now-a.at))):0.f;
     if(!a.init||a.key!=key){
         a=HudSideAnim{};a.init=true;a.key=key;a.hpTrail=a.lastHp=hp;a.kiTrail=a.lastKi=ki;
-        a.blast=(float)s.blast;a.at=now;a.hpHitAt=a.kiHitAt=-1000;a.deathAt=-1;return;
+        a.blast=(float)s.blast;a.at=now;a.hpHitAt=a.kiHitAt=-1000;a.deathAt=-1;a.damageFrom=a.damageTo=(float)s.hudDamage;a.damageDuration=.6;return;
     }
     if(hp<a.lastHp)a.hpHitAt=now;
     if(ki<a.lastKi)a.kiHitAt=now;
-    if(hp<=0&&a.lastHp>0)a.deathAt=now;
-    if(hp>0)a.deathAt=-1;
+    if(hp<=0&&a.lastHp>0){a.deathAt=now;a.expTrail=a.hpTrail;a.boomSent=false;}
+    if(hp>0){a.deathAt=-1;a.boomSent=false;}
     if(hp<a.hpTrail-.5f){
         if(now-a.hpHitAt>.45)a.hpTrail=std::max(hp,a.hpTrail-std::max(2500.f,(a.hpTrail-hp)*3.f)*dt);
     }else a.hpTrail=hp;
@@ -225,7 +228,15 @@ static void update_anim(HudSideAnim &a,const FpSide &s,double now) {
     }
     if(!a.msgSeqSet){a.msgSeqSet=true;a.msgSeq=s.msgSeq;}
     else if(a.msgSeq!=s.msgSeq){a.msgSeq=s.msgSeq;a.msg=s.msg>=0&&s.msg<5?s.msg:0;a.msgAt=now;}
-    if(s.hudDamage>=0&&s.hudDamage!=a.damage){a.damage=(float)s.hudDamage;a.damageAt=now;}
+    if(s.hudDamage>=0&&s.hudDamage!=a.damageTo){
+        const float t=a.damageDuration>0?clamp01((float)((now-a.damageAt)/a.damageDuration)):1.f;
+        const float shown=a.damageFrom+(a.damageTo-a.damageFrom)*(t*t*(3.f-2.f*t));
+        a.damageFrom=(a.comboOn&&s.hudDamage>a.damageTo)?shown:0.f;
+        a.damageTo=(float)s.hudDamage;
+        const float diff=a.damageTo-a.damageFrom;
+        a.damageDuration=diff>6000.f?std::min(1.5f,diff/9500.f):.6f;
+        a.damageAt=now;
+    }
     a.lastHp=hp;a.lastKi=ki;a.at=now;
 }
 static void draw_health_explosion(const View &v,double t) {
@@ -559,16 +570,20 @@ static void draw_side(const FpState &state,int sideIndex,bool right,float ox,flo
             const float edge=right?375.f-7.f-sx:7.f+sx;
             const float in= a.comboOn?clamp01((float)((now-a.comboAt)/.15)):1.f-clamp01((float)((now-a.comboOutAt)/.25));
             if(in>.001f){
-                const float slide=(1.f-in)*30.f;
-                char label[64];std::snprintf(label,sizeof(label),"%d HITS",std::min(999,a.hits));
-                const float size=19.5f*u;
-                ImVec2 at=v.p(right?edge+slide:edge-slide, (151.5f+21.3f+sy)*281.f/448.f);
+                const float slide=(1.f-in)*40.f;
+                const float pop=1.f+.22f*(1.f-clamp01((float)((now-a.popAt)/.18)));
+                const char *hitsWord=(MenuTranslation_Locale()&&std::strncmp(MenuTranslation_Locale(),"es",2)==0)?"¡GOLPES!":"HITS!";
+                char label[64];std::snprintf(label,sizeof(label),"%d %s",std::min(999,a.hits),hitsWord);
+                const float size=19.5f*u*pop;
+                ImVec2 at=v.p(right?edge+slide:edge-slide,(151.5f+21.3f+sy)*281.f/448.f);
                 if(right)at.x-=font->CalcTextSizeA(size,FLT_MAX,0,label).x;
                 v.dl->AddText(font,size,at,colour(255,220,125,in,opacity),label);
-                if(a.damage>0){
-                    const float age=clamp01((float)((now-a.damageAt)/.8));
-                    const float dmg= a.damage*(age*age*(3.f-2.f*age));
-                    std::snprintf(label,sizeof(label),"DAMAGE %d",(int)(dmg+.5f));
+                if(a.damageTo>0){
+                    const float age=a.damageDuration>0?clamp01((float)((now-a.damageAt)/a.damageDuration)):1.f;
+                    const float dmg=a.damageFrom+(a.damageTo-a.damageFrom)*(age*age*(3.f-2.f*age));
+                    const char *damageWord=(MenuTranslation_Locale()&&
+                        (std::strncmp(MenuTranslation_Locale(),"es",2)==0||std::strncmp(MenuTranslation_Locale(),"pt",2)==0))?"DAÑO":"DAMAGE";
+                    std::snprintf(label,sizeof(label),"%s %d",damageWord,(int)std::min(99999.f,dmg+.5f));
                     const float ds=15.f*u;
                     ImVec2 da=v.p(right?edge+slide:edge-slide,(151.5f+41.7f+sy)*281.f/448.f);
                     if(right)da.x-=font->CalcTextSizeA(ds,FLT_MAX,0,label).x;
@@ -626,7 +641,7 @@ extern "C" void InfiniteWorldHud_Draw(void) {
     draw_side(state,swap?1:0,false,ox,oy,scale,opacity,now);
     draw_side(state,swap?0:1,true,ox,oy,scale,opacity,now);
     if(setting("iw_hud_timer",1)){
-        const float cx=ox+187.5f*scale,cy=oy+(30.f-setting("iw_hud_lift",11))*scale,r=17.8f*scale;
+        const float cx=ox+187.5f*scale,cy=oy+(30.f-setting("iw_hud_lift",11)+setting("iw_hud_timer_y",0)*.25f)*scale,r=17.8f*scale;
         dl->AddCircleFilled(ImVec2(cx,cy),r,colour(24,40,110,1,opacity),48);
         dl->AddCircle(ImVec2(cx,cy),r*.92f,colour(164,188,230,1,opacity),48,1.2f*scale);
         ImFont *font=Ui_FontBold();
