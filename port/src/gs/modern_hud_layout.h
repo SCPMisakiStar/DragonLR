@@ -39,8 +39,10 @@ const float kBar[7][2][3] = {
 };
 const float kOutline[4] = {0, 0, 0, 0.9f};   /* every part's outline */
 const float kLost[4] = {228, 28, 28, 0.95f}; /* health and ki just lost, before it runs down */
-const float kMp[2][3] = {{130, 210, 255}, {40, 110, 255}};              /* the max power gauge */
-const float kKi[2][2][3] = {{{255, 222, 84}, {240, 168, 10}}, {{255, 170, 60}, {255, 96, 30}}}; /* [powered up][dark/light] */
+const float kMp[2][3] = {{130, 210, 255}, {40, 110, 255}};              /* powered-up fill */
+const float kKiBorder[3] = {226, 174, 55};                                  /* permanent gold frame */
+const float kKiBack[3] = {62, 43, 12};                                      /* dark-gold empty cell */
+const float kKiFill[2][3] = {{150, 100, 20}, {110, 70, 10}};                /* dark-gold ki and charge fill */
 const float kStatColour[4][3] = {{232, 70, 52}, {70, 200, 255}, {120, 150, 255}, {255, 210, 60}};
 const char *const kStatShort[4] = {"ATK", "SPD", "DEF", "KI"};
 const char *const kMsgLabel[5] = {"combo-counter/0/0", "combo-max-power/0/0", "combo-lock-on/0/0", "combo-first-attack/0/0", "combo-boost/0/0"};
@@ -543,24 +545,29 @@ struct Painter {
         const float pulse = mp ? 0.85f + 0.15f * sinf((float)fmod(now, 6.2831853 / 8.0) * 8.0f) : 1.0f;
         const float charge = (!mp && an.mp > 0.004f) ? 0.8f + 0.2f * sinf((float)fmod(now, 6.2831853 / 14.0) * 14.0f) : 1.0f; /* (a quicker flicker while it fills) */
         const float *m0 = kMp[0], *m1 = kMp[1];
-        const float *k0 = kKi[0][0], *k1 = kKi[0][1];
-        if (mp) { k0 = m0; k1 = m1; }
         for (int i = 0; i < kiBars; i++) {
             const float x = kKiX + (float)i * kKiStep;
             const float fill = mp ? clamp01(mpCells - (float)i) : clamp01(ki - (float)i);
             const float g = mp ? 0.0f : clamp01(mpCells - (float)i); /* (the max power filling, over the ki) */
-            const bool on = fill >= 0.999f;
-            strip(st, kiView, x, x + kKiW, 44, 12, 12, 6, 6, rgba(6, 14, 34, 0.85f), rgba(6, 14, 34, 0.85f));
-            outline(st, outlineC(), ((on || g > 0.0f) ? 2.0f : 1.2f) * u);
+            /* The gold frame is permanent. The dark-gold interior is shared by normal ki and Max Power charging;
+               only the active Powered Up state changes the inner fill to blue. */
+            strip(st, kiView, x, x + kKiW, 44, 12, 12, 6, 6,
+                  col(kKiBorder, 1.0f, 1), col(kKiBorder, 1.0f, 1));
+            outline(st, outlineC(), 1.0f * u);
+            strip(st, kiView, x + 2.5f, x + 2.5f + (kKiW - 5), 46.5f, 7, 7, 5, 5,
+                  col(kKiBack, 1.0f, 1), col(kKiBack, 1.0f, 1));
             const float lost = mp ? 0.0f : clamp01(an.kiTrail / 20000.0f - (float)i); /* (the ki just spent, under what is left) */
             if (lost > fill + 0.01f) {
                 strip(st, kiView, x + 2.5f, x + 2.5f + (kKiW - 5) * lost, 46.5f, 7, 7, 5, 5, lostC(), lostC());
             }
             if (fill > 0.01f) {
-                strip(st, kiView, x + 2.5f, x + 2.5f + (kKiW - 5) * fill, 46.5f, 7, 7, 5, 5, col(k0, pulse, 1), col(k1, pulse, 1));
+                const float *f0 = mp ? m0 : kKiFill[0], *f1 = mp ? m1 : kKiFill[1];
+                strip(st, kiView, x + 2.5f, x + 2.5f + (kKiW - 5) * fill, 46.5f, 7, 7, 5, 5,
+                      col(f0, pulse, 1), col(f1, pulse, 1));
             }
             if (g > 0.01f) {
-                strip(st, kiView, x + 2.5f, x + 2.5f + (kKiW - 5) * g, 46.5f, 7, 7, 5, 5, col(m0, charge, 1), col(m1, charge, 1));
+                strip(st, kiView, x + 2.5f, x + 2.5f + (kKiW - 5) * g, 46.5f, 7, 7, 5, 5,
+                      col(kKiFill[0], charge, 1), col(kKiFill[1], charge, 1));
             }
         }
         u = baseU; A = keepA; tintR = r; tintG = g; tintB = b;
