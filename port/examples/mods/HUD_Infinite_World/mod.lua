@@ -1612,7 +1612,7 @@ return {
 
     on_hud = function(hud, game)
         local now = game.time
-        local on = game.battle and game.hud_shown
+        local on = game.battle and game.battle_mode ~= 7
         if on and not wasOn then
             enterAt = now
             anim = { {}, {} }
