@@ -979,21 +979,45 @@ final class TouchControls extends View {
                 && y >= miscTop() && y <= miscTop() + miscHeight();
     }
 
+    private final android.graphics.Path miscBar = new android.graphics.Path();
+
     private void drawMisc(Canvas canvas) {
-        float l = miscLeft(), t = miscTop(), r = l + miscWidth(), b = t + miscHeight(), rad = miscHeight() * 0.3f;
+        // Drawn like one of the Options screen's plates: a rounded bar with a chevron band, blue and see-through while
+        // idle, yellow while pressed (the cursor's colour in the game), the label in cream with a dark outline.
+        float l = miscLeft(), t = miscTop(), r = l + miscWidth(), b = t + miscHeight(), rad = miscHeight() * 0.5f;
         boolean down = miscPointer >= 0;
+        android.graphics.Path bar = miscBar;
+        bar.reset();
+        bar.addRoundRect(l, t, r, b, rad, rad, android.graphics.Path.Direction.CW);
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(down ? 0xE6AADA76 : 0xD0235F2C);
-        canvas.drawRoundRect(l, t, r, b, rad, rad, paint);
+        paint.setColor(down ? 0xF2EAF06A : 0xC63F63C8);
+        canvas.drawPath(bar, paint);
+        canvas.save();
+        canvas.clipPath(bar);
         paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(Math.max(2f, miscHeight() * 0.045f));
-        paint.setColor(0xF0EEF8DC);
-        canvas.drawRoundRect(l, t, r, b, rad, rad, paint);
-        paint.setStyle(Paint.Style.FILL);
-        paint.setColor(down ? 0xFF123616 : 0xFFEEF8DC);
+        paint.setStrokeWidth(Math.max(1.5f, miscHeight() * 0.07f));
+        paint.setColor(down ? 0x40FFFFFF : 0x4A9FC4F0);
+        float step = miscHeight() * 0.42f, mid = (t + b) / 2f, half = miscHeight() * 0.2f;
+        for (float x = l - step; x < r + step; x += step) { // a band of chevrons ">>>" through the middle
+            canvas.drawLine(x, mid - half, x + half, mid, paint);
+            canvas.drawLine(x + half, mid, x, mid + half, paint);
+        }
+        canvas.restore();
+        paint.setStrokeWidth(Math.max(2f, miscHeight() * 0.06f));
+        paint.setColor(down ? 0xFFF6FFB4 : 0xFFA9C8F2);
+        canvas.drawPath(bar, paint);
         paint.setTextAlign(Paint.Align.CENTER);
-        paint.setTextSize(miscHeight() * 0.52f);
-        canvas.drawText("MISC", (l + r) / 2f, (t + b) / 2f - (paint.ascent() + paint.descent()) / 2f, paint);
+        paint.setTextSize(miscHeight() * 0.54f);
+        float x = (l + r) / 2f, y = (t + b) / 2f - (paint.ascent() + paint.descent()) / 2f;
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeJoin(Paint.Join.ROUND);
+        paint.setStrokeWidth(Math.max(3f, miscHeight() * 0.13f));
+        paint.setColor(down ? 0xFF6B4A10 : 0xFF2B2466);
+        canvas.drawText("MISC", x, y, paint);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(down ? 0xFFFFF4C8 : 0xFFF4F1FF);
+        canvas.drawText("MISC", x, y, paint);
+        paint.setStrokeJoin(Paint.Join.MITER);
     }
 
     /** A finger on the MISC button is not a menu gesture and not a stick; lifted on the button it opens the list. */
