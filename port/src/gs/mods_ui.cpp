@@ -220,8 +220,9 @@ static void iw_reset(void) {
 }
 
 static void iw_update(void) {
-    sIwEnabled = Port_Setting("iw_announcement_on", 0) != 0;
-    sIwTechniqueListEnabled = Port_Setting("iw_technique_list_on", 0) != 0;
+    const bool modeOn = Port_Setting("iw_mode_on", 0) != 0;
+    sIwEnabled = modeOn && Port_Setting("iw_announcement_on", 1) != 0;
+    sIwTechniqueListEnabled = modeOn && Port_Setting("iw_technique_list_on", 1) != 0;
     Mods_NativeTechniqueHiddenSet(sIwEnabled ? 1 : 0);
     if (!PortPanels_Read(&sIwState)) return;
     // FpState.battle uses the same two BtlChar_FindBySide checks as the Lua API's game.battle.
@@ -971,12 +972,12 @@ static void infinite_world_settings(void) {
     ImGui::Separator();
     ImGui::BeginDisabled(!modeOn);
     ImGui::TextWrapped("Anuncios Infinite World (nativo)");
-    bool on = Port_Setting("iw_announcement_on", 0) != 0;
+    bool on = Port_Setting("iw_announcement_on", 1) != 0;
     if (ImGui::Checkbox("Activar anuncios de técnicas y transformaciones", &on)) {
         Port_SettingSave("iw_announcement_on", on ? 1 : 0);
         Port_SettingsWrite();
     }
-    ImGui::SetItemTooltip("Reemplaza el anuncio Lua infinite_world_announcement. Está desactivado por defecto.");
+    ImGui::SetItemTooltip("Reemplaza el anuncio Lua infinite_world_announcement. Se controla desde el Modo Infinite World.");
     if (on) {
         ImGui::TextDisabled("Desactiva el mod Lua infinite_world_announcement para evitar dibujar ambos anuncios.");
         iw_setting_slider("Posición horizontal J1 (%)", "iw_announcement_x", 3, 0, 100);
@@ -998,7 +999,7 @@ static void infinite_world_settings(void) {
             Port_SettingsWrite();
         }
     }
-    bool listOn = Port_Setting("iw_technique_list_on", 0) != 0;
+    bool listOn = Port_Setting("iw_technique_list_on", 1) != 0;
     if (ImGui::Checkbox("Activar cartel de técnicas disponibles", &listOn)) {
         Port_SettingSave("iw_technique_list_on", listOn ? 1 : 0);
         Port_SettingsWrite();
@@ -1020,12 +1021,12 @@ static void iw_setting_slider_step(const char *label, const char *key, int def,
 }
 
 static void native_camera_2d_settings(void) {
-    bool on = Port_Setting("iw_camera_2d_on", 0) != 0;
+    bool on = Port_Setting("iw_camera_2d_on", 1) != 0;
     if (ImGui::Checkbox("Activar cámara 2D (nativa)", &on)) {
         Port_SettingSave("iw_camera_2d_on", on ? 1 : 0);
         Port_SettingsWrite();
     }
-    ImGui::SetItemTooltip("Reemplaza la cámara 2D del mod Lua camara_2d_eventos. Está desactivada por defecto.");
+    ImGui::SetItemTooltip("Reemplaza la cámara 2D del mod Lua camara_2d_eventos. Se controla desde el Modo Infinite World.");
     if (on && ImGui::TreeNode("Ajustes de cámara 2D")) {
         ImGui::TextDisabled("El encuadre sólo modifica la cámara de presentación; no altera posiciones ni controles.");
         iw_setting_slider("Ocupación horizontal (%)", "iw_camera_2d_fill", 70, 40, 95);
@@ -1121,7 +1122,7 @@ void ModsUi_Tab(void) {
             ImGui::TextDisabled("Folder: %s/%s   Uses:%s%s%s", Mods_Folder(), m->folder, m->hooks & MODS_HOOK_FRAME ? " frame" : "",
                                 m->hooks & MODS_HOOK_HUD ? " hud" : "", m->hooks & MODS_HOOK_CAMERA ? " camera" : "");
             if (Port_Setting("iw_mode_on", 0) && strcmp(m->folder, "camara_2d_eventos") == 0 &&
-                Port_Setting("iw_camera_2d_on", 0)) {
+                Port_Setting("iw_camera_2d_on", 1)) {
                 ImGui::TextDisabled("Sus hooks Lua están omitidos porque la cámara 2D nativa está activa.");
             }
             ImGui::BeginDisabled(!on);
