@@ -249,6 +249,7 @@ int main() {
         sn.side[0].ki = 40000;
         draw_hud(nCharging, hn, sn, 32.82, U, 0, 0, W, go, labels(), false);
         assert(nCharging.polys - nWarm.polys == 24); // first cell full + second cell charging
+        sn.side[0].ki = 25600; // stop charging at the second cell's current partial fill
         draw_hud(nSettled, hn, sn, 33.8, U, 0, 0, W, go, labels(), false);
         assert(nSettled.polys - nWarm.polys == 12); // only the completed first cell remains lit
 
