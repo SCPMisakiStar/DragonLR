@@ -206,7 +206,16 @@ static void draw_side(const FpState &state,int sideIndex,bool right,float ox,flo
 }
 }
 
-extern "C" void InfiniteWorldHud_FontWarm(void) {}
+extern "C" void InfiniteWorldHud_FontWarm(void) {
+    if (!Port_InfiniteWorldHudNativeActive() || gUiPresentH <= 0) return;
+    ImFont *font = Ui_FontBold();
+    if (!font) return;
+    const float scale = (float)gUiPresentH / kRefH;
+    (void)font->GetFontBaked(7.0f * scale);
+    (void)font->GetFontBaked(15.0f * scale);
+    (void)font->GetFontBaked(16.0f * scale);
+    (void)font->GetFontBaked(21.0f * scale);
+}
 extern "C" int Port_InfiniteWorldHudNativeActive(void) {
     return setting("iw_mode_on",0) && setting("iw_hud_on",1) && setting("iw_hud_native_on",0);
 }
