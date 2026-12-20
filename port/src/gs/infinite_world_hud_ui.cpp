@@ -261,7 +261,7 @@ static void draw_side(const FpState &state,int sideIndex,bool right,float ox,flo
     v.polygon(kiPlate,5,colour(76,108,128,1,opacity));
     // Health track, trail and seven reserves.
     const float hp=s.active>=0&&s.active<FP_MEMBERS?std::max(0,s.m[s.active].hp):0;
-    const int reserves=hp>0?std::min(7,(hp+9999)/10000):0;
+    const int reserves=hp>0?std::min(7,static_cast<int>((hp+9999.f)/10000.f)):0;
     const float fraction=hp>0?clamp01((hp-(reserves-1)*10000)/10000.f):0.f;
     const float trailFraction=hp>0?clamp01((anim.hpTrail-(reserves-1)*10000)/10000.f):0.f;
     const bool fromPortrait=setting("iw_hud_drain",1)!=0;
