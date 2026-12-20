@@ -100,7 +100,7 @@ int main() {
         Strip st; View L = p.view(false), R = p.view(true);
         p.strip(st, L, kBarX0, kBarX1, 18, 16, 10, 8, 12, 0x11223344u, 0x55667788u);
         assert(st.n == 41 && r.bands.size() == 1);
-        assert(near(st.bot[0], kBarX0) && near(st.top[0], kBarX0 + 8) && near(st.top[1], curve(214) + 18) && near(st.bot[1], curve(206) + 18 + 16));
+        assert(near(st.bot[0], kBarX0) && near(st.top[0], kBarX0 + 8) && near(st.top[1], curve(kBarX0 + 8) + 18) && near(st.bot[1], curve(kBarX0) + 18 + 16));
         Strip sr; p.strip(sr, R, kBarX0, kBarX1, 18, 16, 10, 8, 12, 0x11223344u, 0x55667788u);
         for (int i = 0; i < st.n; i++) assert(near(sr.top[2 * i], W - st.top[2 * i]) && near(sr.bot[2 * i], W - st.bot[2 * i]) && near(sr.top[2 * i + 1], st.top[2 * i + 1]));
         // gradient across: left end the first colour, right end the second
@@ -141,7 +141,7 @@ int main() {
             if (band.top.size() < 4 || band.cb.empty()) continue;
             const float x = band.top[0];
             if (near(x, kPipX + 4.0f) && near(band.top[1], curve(x) + kPipY)) {
-                assert(near(band.bot[0] - band.top[0], kPipW - 8.0f));
+                assert(near(band.bot[2 * (band.bot.size() / 2 - 1)] - band.bot[0], kPipW));
                 assert(near(band.bot[1] - band.top[1], 8.0f));
                 foundReserve = true;
                 break;
