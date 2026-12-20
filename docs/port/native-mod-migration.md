@@ -27,9 +27,10 @@ La rama de trabajo es `las-empanadas`, creada sobre el mismo commit que
 - `capsules.png`
 - `gold_ribbon.png`
 
-Estos archivos son recursos de imagen, no código Lua. Se conservarán y se
-integrarán al cargador/renderizador nativo; no se convertirán artificialmente a
-código fuente.
+Estos archivos son recursos de imagen, no código Lua. En la primera migración
+se conservaron sus bytes PNG y se embebieron en
+`port/src/gs/infinite_world_announcement_art.h`, para que el módulo nativo no
+dependa de rutas externas ni de la carpeta de mods.
 
 ### Infraestructura nativa existente
 
