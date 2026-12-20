@@ -36,13 +36,15 @@ static void Option_MiscLayout(MFlash *flash) {
     }
 }
 
-/* After it: the row itself, in the colours of the launcher's MISC button (blue; yellow when it is the selected one). */
+/* After it: the row itself, laid out like the four of the movie (measured on the device: each plate starts about 20
+   units left of the one above, runs to the right edge of the page, its label starts 46 units in and its capitals are
+   about 24 units high); blue, and yellow with a little more size when it is the selected one. */
 static void Option_MiscDraw(void) {
     const char *label = "MISC";
     int on = sOptMisc != 0;
-    f32 cx = 373.0f, cy = OPT_MISC_ROW_Y, hw = 118.0f, hh = 15.0f;
+    f32 left = 16.0f, cy = OPT_MISC_ROW_Y, hh = 16.0f;
     f32 pulse = 0.0f;
-    u32 top, bottom, edge;
+    u32 top, bottom, edge, rim, ltop, lbottom, lline;
 
     if (!Option_MiscRow()) {
         return;
@@ -51,24 +53,31 @@ static void Option_MiscDraw(void) {
         sMiscFrame++;
         pulse = (f32)(sMiscFrame % 40) / 40.0f;
         pulse = pulse < 0.5f ? pulse * 2.0f : 2.0f - pulse * 2.0f;
-        hw += 6.0f;
-        hh += 3.0f;
-        top = Ps_Rgba(255, 244 - (s32)(pulse * 24.0f), 140, 0x80);
-        bottom = Ps_Rgba(222, 190, 60, 0x80);
-        edge = Ps_Rgba(70, 48, 8, 0x80);
+        left -= 8.0f;
+        hh += 2.0f;
+        top = Ps_Rgba(255, 244 - (s32)(pulse * 24.0f), 140, 0x78);
+        bottom = Ps_Rgba(226, 196, 70, 0x78);
+        edge = Ps_Rgba(120, 100, 40, 0x80);
+        rim = Ps_Rgba(255, 252, 200, 0x60);
+        ltop = Ps_Rgba(255, 238, 120, 0x80);
+        lbottom = Ps_Rgba(240, 176, 50, 0x80);
+        lline = Ps_Rgba(100, 52, 12, 0x80);
     } else {
-        top = Ps_Rgba(96, 128, 214, 0x80);
-        bottom = Ps_Rgba(48, 78, 170, 0x80);
-        edge = Ps_Rgba(16, 24, 70, 0x80);
+        top = Ps_Rgba(86, 108, 196, 0x78);
+        bottom = Ps_Rgba(58, 82, 176, 0x78);
+        edge = Ps_Rgba(120, 140, 214, 0x80);
+        rim = Ps_Rgba(170, 190, 240, 0x40);
+        ltop = Ps_Rgba(240, 230, 252, 0x80);
+        lbottom = Ps_Rgba(196, 176, 228, 0x80);
+        lline = Ps_Rgba(70, 40, 112, 0x80);
     }
     Ps_PageSet();
     Ps_SetShift(0.0f);
-    Ps_Rect(cx - hw - 2.0f, cy - hh - 2.0f, cx + hw + 2.0f, cy + hh + 2.0f, edge, edge);
-    Ps_Rect(cx - hw, cy - hh, cx + hw, cy + hh, top, bottom);
-    Ps_Rect(cx - hw, cy - hh, cx + hw, cy - hh * 0.2f, Ps_Rgba(255, 255, 255, 0x30), Ps_Rgba(255, 255, 255, 0x08));
-    Ps_Align(1);
-    Ps_TextEx(cx, Ps_TextTop(cy, 1.0f), (char *)label, 1.0f, hw * 1.6f, Ps_Rgba(255, 250, 230, 0x80),
-              Ps_Rgba(236, 226, 190, 0x80), Ps_Rgba(40, 30, 10, 0x80));
+    Ps_Rect(left - 1.5f, cy - hh - 1.5f, 512.0f, cy + hh + 1.5f, edge, edge);
+    Ps_Rect(left, cy - hh, 512.0f, cy + hh, top, bottom);
+    Ps_Rect(left, cy - hh, 512.0f, cy - hh * 0.3f, rim, Ps_Rgba(255, 255, 255, 0x00));
+    Ps_Align(0);
+    Ps_TextEx(left + 46.0f, Ps_TextTop(cy, 1.75f), (char *)label, 1.75f, 0.0f, ltop, lbottom, lline);
 }
 #endif
 
