@@ -57,7 +57,7 @@ código fuente.
 
 ### Primer módulo: anuncio de técnicas y transformaciones
 
-<badge>Implementado en código fuente; compilación pendiente</badge>
+**Estado:** Implementado en código fuente; compilación pendiente.
 
 Se añadió una primera implementación nativa de `infinite_world_announcement/mod.lua`:
 
