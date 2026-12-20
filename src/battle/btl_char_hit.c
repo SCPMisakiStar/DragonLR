@@ -1466,6 +1466,19 @@ void BtlColl_UpdateTheWorld(s32 frozenPlayer) {
     for (i = 0; i < BtlChar_GetCount(); i++) {
         chr = BtlChar_Get(i);
         BtlColl_UpdateFrozen(chr);
+    }
+    /* The regular collision pass also derives melee contact from proximity.
+     * During The World only the active attacker may run these checks, so the
+     * frozen fighter cannot generate stale attacks against the player. */
+    if (frozenPlayer >= 0 && frozenPlayer < BtlChar_GetCount()) {
+        HitChr *attacker = BtlChar_Get(frozenPlayer ^ 1);
+        HitChr *defender = BtlChar_Get(frozenPlayer);
+        BtlHit_CheckNear(attacker, defender);
+        BtlHit_CheckGrab(attacker, defender);
+        BtlHit_CheckTouch(attacker, defender);
+    }
+    for (i = 0; i < BtlChar_GetCount(); i++) {
+        chr = BtlChar_Get(i);
         if (i != frozenPlayer) {
             BtlHit_TestHit(chr);
         }
