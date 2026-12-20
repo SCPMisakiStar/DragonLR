@@ -103,7 +103,7 @@ static void infinite_world_boom_tick(void) {
             const int volume=__atomic_load_n(&sInfiniteWorldBoomVolume[side],__ATOMIC_RELAXED);
             char path[512];
             if(sInfiniteWorldBoom[side]){PortMa_Stop(sInfiniteWorldBoom[side]);sInfiniteWorldBoom[side]=NULL;}
-            if(volume>0&&snprintf(path,sizeof(path),"%s/HUD_Infinite_World/explosion.mp3",Mods_Folder())<(int)sizeof(path)){
+            if(volume>0&&snprintf(path,sizeof(path),"%s/HUD_Infinite_World/explosion.wav",Mods_Folder())<(int)sizeof(path)){
                 sInfiniteWorldBoom[side]=PortMa_Start(path,0);
                 if(sInfiniteWorldBoom[side])PortMa_SetModVolume(sInfiniteWorldBoom[side],volume/100.f);
             }
