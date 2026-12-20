@@ -65,7 +65,8 @@ static void BtlTheWorld_Update(void) {
 /* Called by an enabled Lua mod while polling its frame hook. Returns 1 or 2 on
  * a fresh L1+Circle press by a human fighter, and 0 otherwise. */
 s32 BtlTheWorld_PollInput(void) {
-    const u32 chord = BTLB_LOCKON | BTLB_CIRCLE;
+    /* Battle-input masks from btl_input.h (kept local to avoid pulling its API into this TU). */
+    const u32 chord = 0x00004000u | 0x08000000u; /* L1 + physical Circle */
     s32 i;
     if (BtlChar_GetCount() != 2 || BtlChars_IsTimeStopped() || sBtlTheWorldFrames > 0) {
         return 0;
