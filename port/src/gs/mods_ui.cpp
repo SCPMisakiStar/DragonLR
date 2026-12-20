@@ -109,6 +109,7 @@ static unsigned sIwSequence[2];
 static bool sIwSeen[2];
 static bool sIwWasEnabled;
 static bool sIwEnabled;
+static bool sIwTechniqueListEnabled;
 static bool sIwArtTried;
 static SDL_GPUTexture *sIwPanel, *sIwRibbon, *sIwCapsules;
 
@@ -220,6 +221,7 @@ static void iw_reset(void) {
 
 static void iw_update(void) {
     sIwEnabled = Port_Setting("iw_announcement_on", 0) != 0;
+    sIwTechniqueListEnabled = Port_Setting("iw_technique_list_on", 0) != 0;
     Mods_NativeTechniqueHiddenSet(sIwEnabled ? 1 : 0);
     if (!PortPanels_Read(&sIwState)) return;
     // FpState.battle uses the same two BtlChar_FindBySide checks as the Lua API's game.battle.
@@ -398,40 +400,125 @@ static void iw_draw_banner(ImDrawList *dl, ImFont *font, const IwBanner &banner)
     iw_text(dl, font, textSize * k, banner.name, ox + nameX * k, oy + textY * k,
             right, (mirrored ? 1.0f : -1.0f) * k, 1.5f * k, white, shadow);
 }
+
+static void iw_text_fit(ImDrawList *dl, ImFont *font, float fontSize, const char *text,
+                        float anchorX, float y, bool right, float maxWidth,
+                        float shadowOffsetX, float outlineRadius, ImU32 colour, ImU32 shadow) {
+    if (font == NULL || text == NULL || text[0] == '\0') return;
+    const char *end = text + strlen(text);
+    const float width = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, text, end).x;
+    if (maxWidth > 0.0f && width > maxWidth && width > 0.0f) {
+        fontSize *= maxWidth / width;
+    }
+    iw_text(dl, font, fontSize, text, anchorX, y, right, shadowOffsetX, outlineRadius, colour, shadow);
+}
+
+static void iw_draw_technique_side(ImDrawList *dl, ImFont *uiFont, ImFont *gameFont,
+                                   const FpSide &fighter, int side, float hudW,
+                                   float ox, float oy, float k) {
+    int count = 0;
+    for (int i = 0; i < FP_MOVES; ++i) {
+        if (fighter.moves[i].name[0] != '\0') ++count;
+    }
+    if (count == 0) return;
+
+    const float margin = 14.0f;
+    const float panelW = fminf(232.0f, hudW * 0.34f);
+    const float rowH = 23.0f;
+    const float panelH = 31.0f + (float)count * rowH + 8.0f;
+    const float x = side == 0 ? margin : hudW - panelW - margin;
+    const float y = 448.0f - panelH - 18.0f;
+    const bool right = side == 1;
+    const float tx = right ? x + panelW - 10.0f : x + 10.0f;
+    auto P = [&](float px, float py) { return ImVec2(ox + px * k, oy + py * k); };
+
+    dl->AddRectFilled(P(x, y), P(x + panelW, y + panelH), iw_alpha(0x101827E8u, 1.0f), 5.0f * k);
+    dl->AddRect(P(x, y), P(x + panelW, y + panelH), iw_alpha(0x63B9F0FFu, 1.0f), 5.0f * k, 0, 1.5f * k);
+    dl->AddRectFilled(P(x, y), P(x + panelW, y + 25.0f), iw_alpha(0x263B58F2u, 1.0f), 5.0f * k);
+
+    char title[32];
+    snprintf(title, sizeof(title), "TÉCNICAS · J%d", side + 1);
+    iw_text_fit(dl, uiFont, 14.0f * k, title, ox + tx * k, oy + (y + 5.0f) * k,
+                right, (panelW - 20.0f) * k, 0.0f, 0.0f,
+                iw_alpha(0xF4F7FFFFu, 1.0f), iw_alpha(0x00000000u, 1.0f));
+
+    int row = 0;
+    for (int i = 0; i < FP_MOVES; ++i) {
+        const FpMove &move = fighter.moves[i];
+        if (move.name[0] == '\0') continue;
+
+        const char *kind = i == 4 ? "ULT" : i >= 2 ? "ESP" : "HAB";
+        const char *button = i >= 2 ? "△" : "○";
+        const unsigned kindColour = i == 4 ? 0xFF8D8DFFu : i >= 2 ? 0xFFD27AFFu : 0x75D6A0FFu;
+        const bool usable = i < 2 ? fighter.blast >= move.cost : fighter.ki >= move.cost;
+        const unsigned nameColour = usable ? 0xF4F7FFFFu : 0x7D8795FFu;
+        char label[160];
+        snprintf(label, sizeof(label), "%s  %s  %s", kind, button, move.name);
+
+        const float rowY = y + 30.0f + (float)row * rowH;
+        iw_text_fit(dl, gameFont, 11.0f * k, label, ox + tx * k, oy + rowY * k,
+                    right, (panelW - 20.0f) * k, 0.0f, 1.0f * k,
+                    iw_alpha(nameColour, 1.0f), iw_alpha(0x000000B0u, 1.0f));
+        const float barX = right ? x + panelW - 4.0f : x + 2.0f;
+        dl->AddRectFilled(P(barX, rowY + 4.0f), P(barX + 2.0f, rowY + 17.0f),
+                          iw_alpha(kindColour, 1.0f));
+        ++row;
+    }
+}
+
+static void iw_draw_technique_list(ImDrawList *dl, ImFont *uiFont, ImFont *gameFont) {
+    const float k = (float)gUiPresentH / 448.0f;
+    const float ox = (float)gUiPresentX, oy = (float)gUiPresentY;
+    const float hudW = 448.0f * (float)gUiPresentW / (float)gUiPresentH;
+    for (int side = 0; side < 2; ++side) {
+        iw_draw_technique_side(dl, uiFont, gameFont, sIwState.side[side], side, hudW, ox, oy, k);
+    }
+}
+
 } // namespace
 
 bool ModsUi_InfiniteWorldActive(void) {
     iw_update();
-    return sIwState.gauges && iw_any_banner();
+    return sIwState.gauges && (iw_any_banner() || sIwTechniqueListEnabled);
 }
 
 void ModsUi_InfiniteWorld_FontWarm(void) {
-    if (!sIwEnabled || !iw_any_banner() || gUiPresentH <= 0) return;
-    ImFont *font = Ui_FontBold();
-    if (font == NULL) {
-        ImGuiIO &io = ImGui::GetIO();
-        font = io.Fonts->Fonts.Size > 0 ? io.Fonts->Fonts[0] : NULL;
-    }
-    if (font == NULL) return;
+    if ((!sIwEnabled || !iw_any_banner()) && !sIwTechniqueListEnabled) return;
+    if (gUiPresentH <= 0) return;
+    ImGuiIO &io = ImGui::GetIO();
+    ImFont *gameFont = Ui_FontBold();
+    if (gameFont == NULL) gameFont = io.Fonts->Fonts.Size > 0 ? io.Fonts->Fonts[0] : NULL;
+    ImFont *uiFont = io.FontDefault != NULL ? io.FontDefault : (io.Fonts->Fonts.Size > 0 ? io.Fonts->Fonts[0] : NULL);
     const float k = (float)gUiPresentH / 448.0f;
-    for (float size = 14.0f; size <= 25.0f; size += 1.0f) {
-        (void)font->GetFontBaked(size * k);
+    if (sIwEnabled && iw_any_banner() && gameFont != NULL) {
+        for (float size = 14.0f; size <= 25.0f; size += 1.0f) {
+            (void)gameFont->GetFontBaked(size * k);
+        }
+        (void)gameFont->GetFontBaked(21.0f * k);
     }
-    (void)font->GetFontBaked(21.0f * k);
+    if (sIwTechniqueListEnabled) {
+        if (gameFont != NULL) (void)gameFont->GetFontBaked(11.0f * k);
+        if (uiFont != NULL) (void)uiFont->GetFontBaked(14.0f * k);
+    }
 }
 
 void ModsUi_InfiniteWorld_Draw(void) {
-    if (!sIwEnabled || !sIwState.battle || !sIwState.gauges || gUiPresentW <= 0 || gUiPresentH <= 0) {
+    if ((!sIwEnabled && !sIwTechniqueListEnabled) ||
+        !sIwState.battle || !sIwState.gauges || gUiPresentW <= 0 || gUiPresentH <= 0) {
         return;
     }
-    iw_art_load();
-    ImFont *font = Ui_FontBold();
-    if (font == NULL) font = ImGui::GetFont();
+    if (sIwEnabled) iw_art_load();
+    ImFont *gameFont = Ui_FontBold();
+    if (gameFont == NULL) gameFont = ImGui::GetFont();
+    ImFont *uiFont = ImGui::GetFont();
     ImDrawList *dl = ImGui::GetBackgroundDrawList();
     dl->PushClipRect(ImVec2((float)gUiPresentX, (float)gUiPresentY),
                      ImVec2((float)(gUiPresentX + gUiPresentW), (float)(gUiPresentY + gUiPresentH)), true);
-    for (int side = 0; side < 2; ++side) {
-        if (sIwBanner[side].active) iw_draw_banner(dl, font, sIwBanner[side]);
+    if (sIwTechniqueListEnabled) iw_draw_technique_list(dl, uiFont, gameFont);
+    if (sIwEnabled) {
+        for (int side = 0; side < 2; ++side) {
+            if (sIwBanner[side].active) iw_draw_banner(dl, gameFont, sIwBanner[side]);
+        }
     }
     dl->PopClipRect();
 }
@@ -876,6 +963,12 @@ static void infinite_world_settings(void) {
             Port_SettingsWrite();
         }
     }
+    bool listOn = Port_Setting("iw_technique_list_on", 0) != 0;
+    if (ImGui::Checkbox("Activar cartel de técnicas disponibles", &listOn)) {
+        Port_SettingSave("iw_technique_list_on", listOn ? 1 : 0);
+        Port_SettingsWrite();
+    }
+    ImGui::SetItemTooltip("Muestra las técnicas y su disponibilidad para ambos luchadores. Desactiva el mod Lua technique_banner para evitar duplicados.");
     ImGui::Separator();
 }
 
