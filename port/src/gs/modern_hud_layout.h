@@ -621,8 +621,8 @@ bool draw_hud(Sink &s, Hud &h, const FpState &st, double now, float u, float ox,
             p.draw_side(side, place == 1, in, h.an[side], o.offsets, o.portraits, o.gauges, o.health, o.ki, o.stocks, o.stats, o.combo, lb.hits, lb.damage, lb.msg, lb.dot);
         }
     }
-    // In Gameplay modern, an unlimited fight has no timer indicator at all (not even its frame).
-    if (o.timer && !(g->timerClock != 0 && g->timer < 0)) {
+    // The timer renderer handles the unlimited clock with its animated infinity mark.
+    if (o.timer) {
         Timer t; t.set = g->battle && g->timerSet; t.value = g->timer; t.clock = g->timerClock != 0;
         p.draw_timer(t, ox + W * 0.5f + o.offsets.timerX * u, o.offsets.timerY * u, o.offsets.timerScale, o.offsets.timerAlpha, o.offsets.timerWidth, o.offsets.timerHeight, o.offsets.timerColor);
     }
