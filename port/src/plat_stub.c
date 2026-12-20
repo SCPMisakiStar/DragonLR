@@ -404,7 +404,7 @@ void Port_VBlank(void) {
         PortPanels_GameTick();
     }
     {
-        extern void PortMods_GameTick(void); /* mods_game.c: the script mods (gs/mods.c), after the fight panels */
+        extern void PortMods_GameTick(void); /* mods_game.c: script mods and native 2D camera, after the fight panels */
         PortMods_GameTick();
     }
     {   /* BT3_PAD_TABLE=<file>: what each pad read during the blank that ends here, 36 bytes per blank (the input
