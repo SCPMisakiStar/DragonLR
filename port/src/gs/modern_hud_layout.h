@@ -233,6 +233,16 @@ struct Painter {
             }
             s.poly(expanded, 4, rgba(255, 205, 60, (float)alpha / 255.0f));
         }
+    }
+
+    void gold_edge_line(const Strip &st) {
+        const int last = st.n - 1;
+        const float shape[8] = {
+            st.top[0], st.top[1],
+            st.top[2 * last], st.top[2 * last + 1],
+            st.bot[2 * last], st.bot[2 * last + 1],
+            st.bot[0], st.bot[1]
+        };
         s.path(shape, 4, rgba(255, 215, 105, 190.0f / 255.0f), 1.25f * u, true);
     }
 
@@ -588,6 +598,7 @@ struct Painter {
                 if (now - an.kiGainAt < 0.55) { gold_edge_glow(st); }
                 s.band(st.top, st.bot, st.ct, st.cb, st.n);
                 outline(st, outlineC(), 1.0f * u);
+                if (now - an.kiGainAt < 0.55) { gold_edge_line(st); }
                 strip(st, kiView, x + 2.5f, x + 2.5f + (kKiW - 5), 46.5f, 7, 7, 5, 5,
                       col(kKiBack, 1.0f, 1), col(kKiBack, 1.0f, 1));
             } else {
