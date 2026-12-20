@@ -174,6 +174,35 @@ static unsigned sTechniqueSeq[2];
 static int sMoveActive[2], sMoveId[2] = {-1, -1}, sMoveKind[2] = {-1, -1};
 static unsigned sMoveSeq[2];
 
+/* The last human-controlled P1 fighter is kept with this ISO installation, not in volatile HUD state. */
+static int sLastP1Chara = -1, sLastP1Costume = -1;
+static char sLastP1Path[FP_PATH];
+extern const char *Port_FileRoot(void); /* plat_file.c: this installation's BT3_DATA directory */
+
+static void save_last_player1_portrait(const FpMember *member) {
+    const char *root = Port_FileRoot();
+    char path[1024], temporary[1040];
+    FILE *fp;
+    int ok;
+    if (member == NULL || root == NULL || root[0] == '\0' || member->chara < 0 ||
+        member->path[0] == '\0') return;
+    if (member->chara == sLastP1Chara && member->costume == sLastP1Costume &&
+        strcmp(member->path, sLastP1Path) == 0) return;
+    if (snprintf(path, sizeof(path), "%s/last_player1_character.txt", root) >= (int)sizeof(path) ||
+        snprintf(temporary, sizeof(temporary), "%s.tmp", path) >= (int)sizeof(temporary)) return;
+    fp = fopen(temporary, "wb");
+    if (fp == NULL) return;
+    ok = fprintf(fp, "%d\n%d\n%s\n", member->chara, member->costume, member->path) >= 0;
+    if (fclose(fp) != 0) ok = 0;
+    if (!ok || rename(temporary, path) != 0) {
+        remove(temporary);
+        return;
+    }
+    sLastP1Chara = member->chara;
+    sLastP1Costume = member->costume;
+    snprintf(sLastP1Path, sizeof(sLastP1Path), "%s", member->path);
+}
+
 /* Which portrait each slot's path is for, so the files are looked up only when a member changes. */
 static int sPathKey[2][FP_MEMBERS];
 static char sPath[2][FP_MEMBERS][FP_PATH];
@@ -527,6 +556,12 @@ void PortPanels_GameTick(void) {
             st.side[s].msg = sFeed.msg[s];
             st.side[s].msgSeq = sFeed.msgSeq[s];
         }
+    }
+    /* Side 0 is P1. Save only a real human fighter and only after its portrait path is resolved. */
+    if (st.battle && st.side[0].found && !st.side[0].cpu &&
+        st.side[0].active >= 0 && st.side[0].active < st.side[0].count) {
+        const FpMember *active = &st.side[0].m[st.side[0].active];
+        if (active->present) save_last_player1_portrait(active);
     }
     if (__atomic_exchange_n(&sMhDirty, 0, __ATOMIC_ACQ_REL)) {
         sMhOn = Port_GameplayModern() != 0;

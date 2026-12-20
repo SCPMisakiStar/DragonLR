@@ -81,6 +81,8 @@ public class LauncherActivity extends Activity {
     private FrameLayout currentMenuRoot;
     private LinearLayout currentMenuColumn;
     private ImageView submenuArtworkView;
+    private ImageView lastCharacterPortraitView;
+    private Bitmap lastCharacterPortraitBitmap;
     private Typeface launcherTypeface;
     private MediaPlayer launcherMusicPlayer;
     private boolean transitioning;
@@ -294,8 +296,45 @@ public class LauncherActivity extends Activity {
         });
     }
 
+    private void addLastCharacterPortrait(FrameLayout root) {
+        lastCharacterPortraitView = new ImageView(this);
+        lastCharacterPortraitView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        lastCharacterPortraitView.setAdjustViewBounds(true);
+        lastCharacterPortraitView.setVisibility(View.GONE);
+        int screenWidth = getResources().getDisplayMetrics().widthPixels;
+        int screenHeight = getResources().getDisplayMetrics().heightPixels;
+        int width = Math.round(screenWidth * 0.19f);
+        int height = Math.round(screenHeight * 0.88f);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(width, height,
+                Gravity.TOP | Gravity.END);
+        params.topMargin = Math.round(screenHeight * 0.04f);
+        params.rightMargin = Math.round(screenWidth * 0.045f);
+        root.addView(lastCharacterPortraitView, params);
+        refreshLastCharacterPortrait();
+    }
+
+    private void refreshLastCharacterPortrait() {
+        if (lastCharacterPortraitView == null) return;
+        Bitmap decoded = null;
+        String folder = libraryPrefs().getString(PREF_SELECTED_FOLDER, "");
+        if (!folder.isEmpty()) {
+            File install = new File(new File(getFilesDir(), "gamedata"), folder);
+            if (!new File(install, "last_player1_character.txt").isFile()) {
+                File shared = getExternalFilesDir(null);
+                if (shared != null) install = new File(new File(shared, "gamedata"), folder);
+            }
+            decoded = LastCharacterPortrait.load(install);
+        }
+        Bitmap previous = lastCharacterPortraitBitmap;
+        lastCharacterPortraitBitmap = decoded;
+        lastCharacterPortraitView.setImageBitmap(decoded);
+        lastCharacterPortraitView.setVisibility(decoded != null ? View.VISIBLE : View.GONE);
+        if (previous != null && previous != decoded && !previous.isRecycled()) previous.recycle();
+    }
+
     private void showMainMenu() {
         FrameLayout root = createMenuRoot(false);
+        addLastCharacterPortrait(root);
         addMenuOption(currentMenuColumn, "Budokai Tenkaichi 3", true);
         addMenuOption(currentMenuColumn, "Budokai 3 HD (Beta)", false);
         addMenuOption(currentMenuColumn, "Música del Launcher", true);
@@ -3150,6 +3189,7 @@ public class LauncherActivity extends Activity {
         DiagnosticsManager.record("Launcher en primer plano.");
         DiagnosticsManager.importNativeLog(this);
         startLauncherMusic();
+        if (menuScreen == 0) refreshLastCharacterPortrait();
         if (menuScreen == 3 && activePanel == 5 && activeSidePanel != null) {
             refreshSidePanel(5);
         }
