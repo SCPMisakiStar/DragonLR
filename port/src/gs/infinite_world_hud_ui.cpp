@@ -383,7 +383,7 @@ static void draw_exploding_side(const View &base,const FpSide &s,bool right,doub
     View window=frame_piece_view(base,38,38,20,-190,0,.02f,t);
     const float aperture[6][2]={{29,25.5f},{54,25.5f},{50,46},{40,50},{22,50.5f},{13,45.5f}};
     window.polygon(aperture,6,colour(14,16,68,1,window.opacity));
-    draw_portrait(window,s,setting("iw_hud_portraits",1)!=0,setting("iw_hud_portrait_zoom",90),0);
+    draw_portrait(window,s,setting("iw_hud_portraits",1)!=0,setting("iw_hud_portrait_zoom",90),0,t+1.25);
     draw_frame_sparks(base,38,38,t-.02,329);
     View blast=frame_piece_view(base,32,55,-90,40,7,.05f,t);
     for(int i=0;i<3;i++){
@@ -461,7 +461,7 @@ static void draw_side(const FpState &state,int sideIndex,bool right,float ox,flo
     const float aperture[6][2]={{29,25.5f},{54,25.5f},{50,46},{40,50},{22,50.5f},{13,45.5f}};
     v.polygon(aperture,6,colour(right?70:14,right?22:16,right?60:68,1,opacity));
     draw_portrait(v,s,portraits,setting("iw_hud_portrait_zoom",90),
-                  s.active>=0&&s.active<FP_MEMBERS?s.m[s.active].hp:0);
+                  s.active>=0&&s.active<FP_MEMBERS?s.m[s.active].hp:0,deathAge);
     draw_head_frame(v);
     // Metallic top plate and its highlight.
     const float top[4][2]={{54.3f,24},{168.4f,24},{165,37.5f},{51.7f,37.5f}};
