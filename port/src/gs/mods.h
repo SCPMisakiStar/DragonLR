@@ -40,6 +40,9 @@ void PortMods_GameTick(void);                 /* once per blank from Port_VBlank
 int PortMods_Read(ModsGame *out);             /* the last blank's reading */
 int PortMods_CamGet(ModsCam *out);            /* during Mods_Camera: the camera being built */
 void PortMods_CamSet(const ModsCam *cam);     /* ... and its new pose */
+int PortMods_2DCameraEnabled(void);            /* native replacement for camara_2d_eventos */
+int PortMods_2DSplitRequest(void);             /* native 2D camera's split-screen request */
+int PortMods_2DSplitLeftSide(void);            /* side (0 or 1) placed on the left */
 
 /* port/src/gs/mods.c (the scripts; all on the game's thread) */
 void Mods_Tick(void);                         /* on_frame and on_hud, once per shown blank */
