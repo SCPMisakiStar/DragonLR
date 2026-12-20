@@ -1242,6 +1242,7 @@ static void push_game(lua_State *L, const FpState *fp, const ModsGame *g) {
         set_num(L, "time", (double)ts.tv_sec + ts.tv_nsec / 1e9);
     }
     set_bool(L, "battle", fp->battle && g->battle);
+    if (fp->battle && g->battle) set_int(L, "battle_mode", fp->mode);
     if (fp->battle && g->battle) set_int(L, "stage", g->stage);
     set_bool(L, "battle_panels", fp->battle);
     set_bool(L, "battle_fighters", g->battle);
