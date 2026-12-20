@@ -407,7 +407,7 @@ struct Painter {
         int bars = ((int)hpMax + 9999) / 10000;
         bars = bars < 1 ? 1 : bars > 7 ? 7 : bars;
         int left = 0;
-        if (hp > 0) { left = ((int)hp + 9999) / 10000; left = left > 7 ? 7 : left; }
+        if (hp > 0) { left = ((int)hp + 9999) / 10000; left = left > bars ? bars : left; }
         const float dt = an.frameAt >= 0.0 ? fmin2((float)(now - an.frameAt), 0.25f) : 0.0f;
         an.frameAt = now;
         const int key = (f.active << 16) | (f.chara + 1);
