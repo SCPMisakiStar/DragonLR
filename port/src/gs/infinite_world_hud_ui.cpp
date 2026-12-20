@@ -37,6 +37,17 @@ static ImU32 colour(int r, int g, int b, float a, float opacity) {
     return IM_COL32(r < 0 ? 0 : r > 255 ? 255 : r, g < 0 ? 0 : g > 255 ? 255 : g,
                     b < 0 ? 0 : b > 255 ? 255 : b, alpha);
 }
+static float text_width(ImFont *font,float size,const char *text) {
+    return font&&text?font->CalcTextSizeA(size,FLT_MAX,0.f,text).x:0.f;
+}
+static void outlined_text(ImDrawList *dl,ImFont *font,float size,ImVec2 at,const char *text,
+                          ImU32 fill,ImU32 outline,float outlineSize) {
+    if(!dl||!font||!text||!text[0])return;
+    const float r=std::max(.65f,outlineSize);
+    static const float dirs[8][2]={{-1,0},{1,0},{0,-1},{0,1},{-.7071f,-.7071f},{.7071f,-.7071f},{-.7071f,.7071f},{.7071f,.7071f}};
+    for(int i=0;i<8;i++)dl->AddText(font,size,ImVec2(at.x+dirs[i][0]*r,at.y+dirs[i][1]*r),outline,text);
+    dl->AddText(font,size,at,fill,text);
+}
 struct View {
     ImDrawList *dl;
     float ox, oy, scale, opacity;
@@ -617,42 +628,73 @@ static void draw_side(const FpState &state,int sideIndex,bool right,float ox,flo
             const float sx=(float)setting("iw_hud_combo_x",0)*281.f/448.f;
             const float sy=(float)setting("iw_hud_combo_y",0)*281.f/448.f;
             const float edge=right?375.f-7.f-sx:7.f+sx;
-            const float in= a.comboOn?clamp01((float)((now-a.comboAt)/.15)):1.f-clamp01((float)((now-a.comboOutAt)/.25));
+            const float in=a.comboOn?clamp01((float)((now-a.comboAt)/.15)):
+                1.f-clamp01((float)((now-a.comboOutAt)/.25));
             if(in>.001f){
                 const float slide=(1.f-in)*40.f;
                 const float pop=1.f+.22f*(1.f-clamp01((float)((now-a.popAt)/.18)));
-                const char *hitsWord=(MenuTranslation_Locale()&&std::strncmp(MenuTranslation_Locale(),"es",2)==0)?"¡GOLPES!":"HITS!";
-                char label[64];std::snprintf(label,sizeof(label),"%d %s",std::min(999,a.hits),hitsWord);
-                const float size=19.5f*u*pop;
-                ImVec2 at=v.p(right?edge+slide:edge-slide,(151.5f+21.3f+sy)*281.f/448.f);
-                if(right)at.x-=font->CalcTextSizeA(size,FLT_MAX,0,label).x;
-                v.dl->AddText(font,size,at,colour(255,220,125,in,opacity),label);
-                if(a.damageTo>0){
+                char hits[16];std::snprintf(hits,sizeof(hits),"%d",std::min(999,a.hits));
+                const char *locale=MenuTranslation_Locale();
+                const bool spanish=locale&&std::strncmp(locale,"es",2)==0;
+                const char *hitsWord=spanish?"¡GOLPES!":"HITS!";
+                const float numberSize=27.f*u*pop,wordSize=19.5f*u;
+                const float numberW=text_width(font,numberSize,hits),wordW=text_width(font,wordSize,hitsWord);
+                const float gap=2.5f*u;
+                const float anchor=v.p(right?edge+slide:edge-slide,(151.5f+21.3f+sy)*281.f/448.f);
+                const float groupW=numberW+gap+wordW;
+                const float left=right?anchor.x-groupW:anchor.x;
+                const float outlineN=numberSize*.09f,outlineW=wordSize*.09f;
+                const ImU32 nFill=colour(255,236,130,in,opacity),nLine=colour(86,34,0,in,opacity);
+                const ImU32 wFill=colour(236,246,255,in,opacity),wLine=colour(10,18,70,in,opacity);
+                if(right){
+                    outlined_text(v.dl,font,wordSize,ImVec2(left,anchor.y),hitsWord,wFill,wLine,outlineW);
+                    outlined_text(v.dl,font,numberSize,ImVec2(left+wordW+gap,anchor.y),hits,nFill,nLine,outlineN);
+                }else{
+                    outlined_text(v.dl,font,numberSize,ImVec2(left,anchor.y),hits,nFill,nLine,outlineN);
+                    outlined_text(v.dl,font,wordSize,ImVec2(left+numberW+gap,anchor.y),hitsWord,wFill,wLine,outlineW);
+                }
+                if(a.damageTo>0.f){
                     const float age=a.damageDuration>0?clamp01((float)((now-a.damageAt)/a.damageDuration)):1.f;
                     const float dmg=a.damageFrom+(a.damageTo-a.damageFrom)*(age*age*(3.f-2.f*age));
-                    const char *damageWord=(MenuTranslation_Locale()&&
-                        (std::strncmp(MenuTranslation_Locale(),"es",2)==0||std::strncmp(MenuTranslation_Locale(),"pt",2)==0))?"DAÑO":"DAMAGE";
-                    std::snprintf(label,sizeof(label),"%s %d",damageWord,(int)std::min(99999.f,dmg+.5f));
-                    const float ds=15.f*u;
-                    ImVec2 da=v.p(right?edge+slide:edge-slide,(151.5f+41.7f+sy)*281.f/448.f);
-                    if(right)da.x-=font->CalcTextSizeA(ds,FLT_MAX,0,label).x;
-                    v.dl->AddText(font,ds,da,colour(255,185,80,in,opacity),label);
+                    char raw[24],spaced[48];std::snprintf(raw,sizeof(raw),"%d",(int)std::min(99999.f,dmg+.5f));
+                    size_t n=0;for(size_t i=0;raw[i]&&n+2<sizeof(spaced);i++){spaced[n++]=raw[i];if(raw[i+1])spaced[n++]=' ';}spaced[n]='\\0';
+                    const bool portuguese=locale&&std::strncmp(locale,"pt",2)==0;
+                    const char *damageWord=(spanish||portuguese)?"DAÑO":"DAMAGE";
+                    const float digitsSize=22.f*u,damageWordSize=20.f*u;
+                    const float digitsW=text_width(font,digitsSize,spaced),damageWordW=text_width(font,damageWordSize,damageWord);
+                    const ImVec2 da=v.p(right?edge+slide:edge-slide,(151.5f+41.7f+sy)*281.f/448.f);
+                    const float total=digitsW+gap+damageWordW,dx=right?da.x-total:da.x;
+                    const ImU32 dFill=colour(255,204,84,in,opacity),dLine=colour(82,30,0,in,opacity);
+                    const ImU32 kFill=colour(206,255,250,in,opacity),kLine=colour(0,40,50,in,opacity);
+                    if(right){
+                        outlined_text(v.dl,font,digitsSize,ImVec2(dx,da.y),spaced,dFill,dLine,digitsSize*.09f);
+                        outlined_text(v.dl,font,damageWordSize,ImVec2(dx+digitsW+gap,da.y),damageWord,kFill,kLine,damageWordSize*.09f);
+                    }else{
+                        outlined_text(v.dl,font,damageWordSize,ImVec2(dx,da.y),damageWord,kFill,kLine,damageWordSize*.09f);
+                        outlined_text(v.dl,font,digitsSize,ImVec2(dx+damageWordW+gap,da.y),spaced,dFill,dLine,digitsSize*.09f);
+                    }
                 }
             }
             const double msgAge=now-a.msgAt;
             if(a.msgAt>0&&msgAge<1.4){
                 const float fade=msgAge<.1?clamp01((float)(msgAge/.1)):msgAge>1.3?clamp01((float)((1.4-msgAge)/.1)):1.f;
                 static const char *es[5]={"¡CONTRAATAQUE!","¡PODER MÁXIMO!","FIJAR OBJETIVO","¡PRIMER ATAQUE!","¡IMPULSO!"};
+                static const char *pt[5]={"CONTRA-ATAQUE!","PODER MÁXIMO!","FIXAR ALVO","PRIMEIRO ATAQUE!","IMPULSO!"};
                 static const char *en[5]={"COUNTER!","MAX POWER!","LOCK ON","FIRST ATTACK!","BOOST!"};
-                const char *msg=es[a.msg];
-                const char *locale=MenuTranslation_Locale();
-                if(locale&&std::strncmp(locale,"es",2)!=0)msg=en[a.msg];
-                const float ms=15.f*u;
-                ImVec2 ma=v.p(right?edge:edge,(151.5f+68.8f+sy)*281.f/448.f);
-                if(right)ma.x-=font->CalcTextSizeA(ms,FLT_MAX,0,msg).x;
-                v.dl->AddText(font,ms,ma,colour(210,230,255,fade,opacity),msg);
+                const int k=a.msg>=0&&a.msg<5?a.msg:0;
+                const char *msg=spanish?es[k]:(locale&&std::strncmp(locale,"pt",2)==0?pt[k]:en[k]);
+                const float ms=21.f*u;
+                const float fit=190.f*u;
+                const float textSize=std::min(ms,ms*fit/std::max(fit,text_width(font,ms,msg)));
+                const float slide=(1.f-clamp01((float)(msgAge/.1)))*30.f;
+                const ImVec2 ma=v.p(right?edge+slide:edge-slide,(151.5f+68.8f+sy)*281.f/448.f);
+                const float width=text_width(font,textSize,msg);
+                const ImVec2 pos(right?ImVec2(ma.x-width,ma.y):ma);
+                outlined_text(v.dl,font,textSize,pos,msg,colour(240,246,255,fade,opacity),
+                              colour(8,16,60,fade,opacity),textSize*.09f);
             }
         }
+    }
     }
 }
 }
