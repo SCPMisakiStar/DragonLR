@@ -223,6 +223,33 @@ int main() {
         Rec rc2; draw_hud(rc2, hc, sc, 30.5, U, 0, 0, W, oc, labels(), false);
         assert(count_text(rc2, "HITS") == 0 && count_text(rc2, "MAX POWER!") == 0 && !hc.an[0].comboOn);
     }
+    // ---- combo position mirrors the Player 1 offset onto Player 2 (hits and event banners)
+    {
+        FpState s = state(fighter(70000, 70000, 100000), fighter(70000, 70000, 100000));
+        s.side[0].hudHits = 5; s.side[0].hitSeq = 1; s.side[0].hudDamage = 8000;
+        s.side[1].hudHits = 7; s.side[1].hitSeq = 1; s.side[1].hudDamage = 9000;
+        Options o = opts(); o.gauges = false; o.offsets.comboX = -174.0f; o.offsets.comboY = 100.0f;
+        Hud h; Rec warm; draw_hud(warm, h, s, 10.0, U, 0, 0, W, o, labels(), false);
+        for (int i = 1; i <= 12; i++) { Rec rr; draw_hud(rr, h, s, 10.0 + i / 60.0, U, 0, 0, W, o, labels(), false); }
+        Rec r; draw_hud(r, h, s, 10.25, U, 0, 0, W, o, labels(), false);
+        const Rec::Txt *p1 = nullptr, *p2 = nullptr;
+        for (const auto &t : r.texts) {
+            if (t.s == "5") p1 = &t;
+            if (t.s == "7") p2 = &t;
+        }
+        assert(p1 && p2 && near(p1->x, 66.0f) && near(p2->x, W - p1->x));
+        // The same mirrored placement must hold for the First Attack event banner.
+        s.side[1].msg = 3; s.side[1].msgSeq = 1;
+        Rec m0; draw_hud(m0, h, s, 10.26, U, 0, 0, W, o, labels(), false);
+        s.side[0].msg = 3; s.side[0].msgSeq = 1;
+        Rec m1; draw_hud(m1, h, s, 10.27, U, 0, 0, W, o, labels(), false);
+        const Rec::Txt *firstLeft = nullptr, *firstRight = nullptr;
+        for (const auto &t : m1.texts) if (t.s == "First Attack!") {
+            if (t.align == 0) firstLeft = &t;
+            if (t.align == 2) firstRight = &t;
+        }
+        assert(firstLeft && firstRight && near(firstLeft->x + firstRight->x, W));
+    }
     // ---- the timer
     {
         Hud h; Rec r; FpState s = state(fighter(70000, 70000, 100000), fighter(70000, 70000, 100000));
