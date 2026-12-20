@@ -11,6 +11,8 @@ extern void Port_MenuFill(int on);
 extern void Flash_ClipGetPos(MFlash *flash, MFlashRef *ref, s32 *x, s32 *y);
 static int sPlateLogged; /* the plate positions are logged once per visit to the screen */
 extern int Port_Setting(const char *name, int def); /* plat_settings.c */
+extern int Port_MenuPart(int part);                 /* gs_marker.c: which side of the picture what follows belongs to */
+#define OPT_PART_RIGHT 3                            /* its PORT_MENU_RIGHT: against the right edge, as the plates */
 extern int Port_AndroidMiscButton(int click);       /* gs/ui.cpp: 1 opens the MISC window */
 static int sOptMisc;                                /* the cursor is on the MISC row below Controller */
 static f32 sMiscSel;                                /* 0..1: how far the row is into its selected look */
@@ -52,7 +54,7 @@ static u32 Option_MiscMix(u32 a, u32 b, f32 t) {
 static void Option_MiscDraw(void) {
     const char *label = "MISC";
     f32 left, cy = OPT_MISC_ROW_Y, hh, t, x, w, band;
-    s32 k, n;
+    s32 k, n, prevPart;
     u32 top, bottom, edge, rim, ltop, lbottom, lline, chev;
 
     if (!Option_MiscRow()) {
@@ -83,8 +85,10 @@ static void Option_MiscDraw(void) {
     lbottom = Option_MiscMix(Ps_Rgba(196, 176, 228, 0x80), Ps_Rgba(240, 176, 50, 0x80), t);
     lline = Option_MiscMix(Ps_Rgba(70, 40, 112, 0x80), Ps_Rgba(100, 52, 12, 0x80), t);
 
-    Ps_PageSet();
-    Ps_SetShift(0.0f);
+    /* in the Flash's own coordinates and, like the plates (port/src/gs_marker.c: Options' mc_menu_plate_), against the
+       right edge: in every picture shape and menu layout the row then goes where they go */
+    Ps_PageGs(1);
+    prevPart = Port_MenuPart(OPT_PART_RIGHT);
     /* the left end is pointed like the movie's plates are rounded: a bevel, then the body */
     Ps_Quad(left - 1.5f + 11.0f, cy - hh - 1.5f, left - 1.5f + 11.0f, cy - hh - 1.5f, left - 1.5f, cy,
             left - 1.5f + 11.0f, cy + hh + 1.5f, edge, edge, edge, edge);
@@ -109,6 +113,8 @@ static void Option_MiscDraw(void) {
     }
     Ps_Align(0);
     Ps_TextEx(left + 46.0f, Ps_TextTop(cy, 1.75f), (char *)label, 1.75f, 0.0f, ltop, lbottom, lline);
+    Port_MenuPart(prevPart);
+    Ps_PageGs(0);
 }
 #endif
 

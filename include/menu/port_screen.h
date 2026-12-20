@@ -37,6 +37,7 @@ s32 Ps_Move(s32 *cur, s32 count);
 s32 Ps_Side(void);
 s32 Ps_Wrap(s32 v, s32 lo, s32 hi);
 void Ps_PageSet(void);
+void Ps_PageGs(s32 on); /* draw in the GS's own 512 x 448 (a Flash screen's coordinates); 0: back to the page */
 void Ps_SetShift(f32 x); /* what is drawn on the page is moved this far right (a page coming in) */
 f32 Ps_X(f32 x);
 f32 Ps_Left(void);
