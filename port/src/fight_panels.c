@@ -484,6 +484,13 @@ static int sMhHide;
 void Port_ModernHudChanged(void) { __atomic_store_n(&sMhDirty, 1, __ATOMIC_RELEASE); }
 int Port_ModernHudHidden(void) { return __atomic_load_n(&sMhHide, __ATOMIC_ACQUIRE); }
 
+/* Native Infinite World HUD replacement mask. The game thread publishes the bits; the GS draw hook
+   only reads this atomic value. Gauges are always replaced; timer/combo follow their own settings. */
+static int sIwHudDirty = 1;
+static int sIwHudHide;
+void Port_InfiniteWorldHudChanged(void) { __atomic_store_n(&sIwHudDirty, 1, __ATOMIC_RELEASE); }
+int Port_InfiniteWorldHudHidden(void) { return __atomic_load_n(&sIwHudHide, __ATOMIC_ACQUIRE); }
+
 void PortPanels_GameTick(void) {
     static FpState st;
     FpHud GAME_PTR h;
@@ -532,6 +539,13 @@ void PortPanels_GameTick(void) {
         sMhOn = Port_GameplayModern() != 0;
     }
     __atomic_store_n(&sMhHide, sMhOn && st.battle && st.gauges ? (1 | 2 | 4) : 0, __ATOMIC_RELEASE);
+    if (__atomic_exchange_n(&sIwHudDirty, 0, __ATOMIC_ACQ_REL)) {
+        const int on = Port_Setting("iw_mode_on", 0) && Port_Setting("iw_hud_on", 1) &&
+                       Port_Setting("iw_hud_native_on", 0);
+        const int hide = on ? (1 | (Port_Setting("iw_hud_timer", 1) ? 2 : 0) |
+                               (Port_Setting("iw_hud_combo", 1) ? 4 : 0)) : 0;
+        __atomic_store_n(&sIwHudHide, hide, __ATOMIC_RELEASE);
+    }
     __atomic_add_fetch(&sSeq, 1, __ATOMIC_ACQ_REL);
     memcpy(&sState, &st, sizeof(st));
     __atomic_add_fetch(&sSeq, 1, __ATOMIC_ACQ_REL);
