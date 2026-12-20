@@ -77,6 +77,7 @@ struct Anim {
     int key;
     double frameAt, hitAt, kiAt;
     float trail, lastHp, ki, kiTrail, lastKi, blast, mp;
+    uint8_t kiGlowMask; /* cells that have begun charging keep their halo until emptied */
     float stat[4];
     bool up[4];
     bool hitSeqSet, comboOn, dmgToSet, msgSeqSet, msgOn;
@@ -601,8 +602,14 @@ struct Painter {
                 /* Gold styling applies only to ordinary ki, not to Max Power charging or Powered Up. */
                 strip(st, kiView, x, x + kKiW, 44, 12, 12, 6, 6,
                       col(kKiBorder, 1.0f, 1), col(kKiBorder, 1.0f, 1), false);
-                /* Glow only on the cell whose fill is advancing; completed cells keep it permanently. */
-                const bool goldGlow = fill >= 0.999f || (kiRising && fill > previousFill + 0.0001f);
+                /* Once a cell starts filling, keep its halo even if charging stops part-way.
+                   Clear it only when that cell is emptied; a full cell therefore stays lit too. */
+                const uint8_t cellBit = (uint8_t)(1u << i);
+                if (fill <= 0.001f) { an.kiGlowMask = (uint8_t)(an.kiGlowMask & (uint8_t)~cellBit); }
+                else if (fill >= 0.999f || (kiRising && fill > previousFill + 0.0001f)) {
+                    an.kiGlowMask = (uint8_t)(an.kiGlowMask | cellBit);
+                }
+                const bool goldGlow = (an.kiGlowMask & cellBit) != 0;
                 if (goldGlow) { gold_edge_glow(st); }
                 s.band(st.top, st.bot, st.ct, st.cb, st.n);
                 outline(st, outlineC(), 1.0f * u);
