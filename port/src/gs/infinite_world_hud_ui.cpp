@@ -705,7 +705,9 @@ extern "C" void InfiniteWorldHud_FontWarm(void) {
     (void)font->GetFontBaked(7.0f * scale);
     (void)font->GetFontBaked(9.5f * scale);
     (void)font->GetFontBaked(12.3f * scale);
+    (void)font->GetFontBaked(14.0f * scale);
     (void)font->GetFontBaked(15.0f * scale);
+    (void)font->GetFontBaked(17.0f * scale);
 }
 extern "C" int Port_InfiniteWorldHudNativeActive(void) {
     return setting("iw_mode_on",0) && setting("iw_hud_on",1) && setting("iw_hud_native_on",0);
