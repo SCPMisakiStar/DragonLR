@@ -421,7 +421,7 @@ void ModsUi_InfiniteWorld_FontWarm(void) {
 
 void ModsUi_InfiniteWorld_Draw(void) {
     if (Port_Setting("iw_announcement_on", 0) == 0 ||
-        !sIwState.battle || !sIwState.gauges || gUiPresentW <= 0 || gUiPresentH <= 0) {
+        !sIwState.battle || !sIwGame.battle || !sIwState.gauges || gUiPresentW <= 0 || gUiPresentH <= 0) {
         return;
     }
     iw_art_load();
