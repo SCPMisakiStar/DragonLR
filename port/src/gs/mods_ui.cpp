@@ -484,7 +484,7 @@ bool ModsUi_InfiniteWorldActive(void) {
 
 void ModsUi_InfiniteWorld_FontWarm(void) {
     if ((!sIwEnabled || !iw_any_banner()) && !sIwTechniqueListEnabled) return;
-    if (gUiPresentH <= 0) return;
+    if (gUiPresentW <= 0 || gUiPresentH <= 0) return;
     ImGuiIO &io = ImGui::GetIO();
     ImFont *fallback = io.FontDefault != NULL ? io.FontDefault : (io.Fonts->Fonts.Size > 0 ? io.Fonts->Fonts[0] : NULL);
     ImFont *gameFont = Ui_FontBold() != NULL ? Ui_FontBold() : fallback;
