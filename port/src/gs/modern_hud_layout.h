@@ -365,7 +365,7 @@ struct Painter {
         plate(a, b, c, d, rgba(30, 60, 118, 0.95f), rgba(30, 60, 118, 0.95f), rgba(7, 16, 38, 0.95f), rgba(7, 16, 38, 0.95f));
         const float quad[8] = {a[0], a[1], b[0], b[1], c[0], c[1], d[0], d[1]};
         s.path(quad, 4, rgba(140, 190, 255, 0.7f), 1.4f * fmin2(ux, uy), true);
-        const float ln[4] = {cx - w / 2 + sl + 6 * ux, top + h + 5 * uy, cx + w / 2 - sl - 6 * u, top + h + 5 * u};
+        const float ln[4] = {cx - w / 2 + sl + 6 * ux, top + h + 5 * uy, cx + w / 2 - sl - 6 * ux, top + h + 5 * uy};
         s.path(ln, 2, rgba(150, 235, 255, 0.9f), 2.5f * fmin2(ux, uy), false);
         if (timer.clock && timer.value < 0) { /* no limit: a lemniscate, leaning as the numbers do */
             float pts[2 * 64];
