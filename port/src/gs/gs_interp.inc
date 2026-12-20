@@ -2785,3 +2785,64 @@ void GsGpu_InterpPump(int ahead_ms, int all) {
         }
     }
 }
+
+/* The interpolation share of gs_frame_stores_trim (gs_draw.c): called with the lists empty and the GPU idle. */
+static void gs_interp_trim_buffers(void) {
+    /* Keep the previous vertex snapshot for the next tick, but release excess
+       capacity. The blend buffer is scratch and is rebuilt before use. */
+    sInterpPrevVerts = (Vtx *)interp_buffer_shrink(
+        sInterpPrevVerts, &sInterpPrevVertsCapacity, sInterpPrevVertCount, sizeof(Vtx));
+    sInterpBlendVerts = (Vtx *)interp_buffer_shrink(
+        sInterpBlendVerts, &sInterpBlendVertsCapacity, 1u, sizeof(Vtx));
+    /* Preserve the previous snapshot; the work buffer is rebuilt next tick. */
+    sInterpPrevPrims = (InterpPrim *)interp_buffer_shrink(sInterpPrevPrims, &sInterpPrevPrimCapacity, sInterpPrevPrimCount, sizeof(InterpPrim));
+    sInterpPrims = (InterpPrim *)interp_buffer_shrink(sInterpPrims, &sInterpPrimCapacity, 1u, sizeof(InterpPrim));
+    sInterpPrimUsed = (uint8_t *)interp_buffer_shrink(sInterpPrimUsed, &sInterpPrimUsedCapacity, sInterpPrevPrimCount, sizeof(uint8_t));
+    sInterpPrevByKind = (uint32_t *)interp_buffer_shrink(sInterpPrevByKind, &sInterpPrevByKindCapacity, sInterpPrevPrimCount, sizeof(uint32_t));
+    /* Metadata snapshots remain valid; scratch arrays are rebuilt on the next tick. */
+    interp_uniform_trim();
+    interp_aux_trim();
+}
+
+/* All interpolation allocations belong to this file. Called only after the
+   render thread has completed its final list and the backend is idle. */
+static void gs_interp_stores_destroy(void) {
+    /* The active vertex pointer can temporarily alias the interpolation workspace. */
+    if (gsVerts == sInterpBlendVerts) {
+        gsVerts = NULL;
+        sGsVertsCapacity = 0;
+    }
+    free(sInterpPrev); sInterpPrev = NULL;
+    free(sInterpBlend); sInterpBlend = NULL;
+    free(sInterpPrevSig); sInterpPrevSig = NULL;
+    free(sInterpSig); sInterpSig = NULL;
+    sInterpUniformCapacity = 0;
+
+    free(sInterpBlkView); sInterpBlkView = NULL;
+    free(sInterpPrevBlkView); sInterpPrevBlkView = NULL;
+    free(sInterpPrevRep); sInterpPrevRep = NULL;
+    free(sInterpRep); sInterpRep = NULL;
+    free(sInterpFollow); sInterpFollow = NULL;
+    free(sInterpKind); sInterpKind = NULL;
+    free(sInterpPrevKind); sInterpPrevKind = NULL;
+    free(sInterpChain); sInterpChain = NULL;
+    free(sInterpChain2); sInterpChain2 = NULL;
+    free(sInterpUsed); sInterpUsed = NULL;
+    free(sInterpPair); sInterpPair = NULL;
+    sInterpAuxCapacity = 0;
+
+    free(sInterpPrevVerts); sInterpPrevVerts = NULL;
+    free(sInterpBlendVerts); sInterpBlendVerts = NULL;
+    sInterpPrevVertsCapacity = sInterpBlendVertsCapacity = 0;
+    free(sInterpPrevPrims); sInterpPrevPrims = NULL;
+    free(sInterpPrims); sInterpPrims = NULL;
+    sInterpPrevPrimCapacity = sInterpPrimCapacity = 0;
+    free(sInterpPrimUsed); sInterpPrimUsed = NULL;
+    sInterpPrimUsedCapacity = 0;
+    free(sInterpPrevByKind); sInterpPrevByKind = NULL;
+    sInterpPrevByKindCapacity = 0;
+
+    sInterpPrevCount = sInterpPrevVertCount = 0;
+    sInterpPrevPrimCount = sInterpPrimCount = 0;
+    sInterpNext = sInterpRepeat = sInterpHaveCam = sInterpHaveD = 0;
+}

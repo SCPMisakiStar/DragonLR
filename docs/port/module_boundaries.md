@@ -34,9 +34,10 @@ no files. A seam is listed only if a file implements or calls it now.
   `port/src/gs/gs_interp.inc`, textually included by `gs_draw.c` at the place it came from (`gs_draw.c`: 7.4k -> 4.6k lines).
 - It is a pure move: the preprocessed output of `gs_draw.c` (`gcc -E -P`, blank lines ignored) is identical before and after.
   It shares `gs_draw.c`'s state and linkage, so it is not yet a separate translation unit and not in the build list.
+- The interpolation share of the memory trim (`gs_interp_trim_buffers`) and `gs_interp_stores_destroy` now live in `gs_interp.inc` too (not byte-identical to before: same statements, moved and called from `gs_frame_stores_trim`; host syntax check only).
 - Per-frame list reads in the camera probes go through `interp_vu_vertex()` (bounds-checked, logs bad indices).
 
 ## Next steps (proposals, need approval)
 
-- Stage 2: turn `gs_interp.inc` into its own `.c` by exporting the handful of shared statics it uses through a small internal header (needs a compile of every touched file for Android and a check that the object code is equivalent).
+- Stage 2 (measured, NOT done): as its own `.c` the file would need about 20 symbols from `gs_draw.c` (wall mesh state `sWall*`/`WallMesh`, `sBackend`, `sInterpUniformCapacity`, `GS_Z_LEAD`, ...), and `GsGpu_FrameEnd` (about 150 lines, `gs_draw.c`) reaches into about 40 Smooth motion statics. It would first need `GsGpu_FrameEnd` split into hooks (prepare / show first picture / remember). That touches the hot render path and cannot be validated without a device, so it waits for a device test plan.
 - Accessors for the remaining per-frame list readers outside Smooth motion.
