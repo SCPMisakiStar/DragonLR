@@ -4121,7 +4121,10 @@ void GsDraw_SettingsPoll(void) {
     int aspect, reduction, hud;
 
     if (seen < 0) {
+        extern int Port_Menus43(void), Port_MenusWide(void); /* plat_stub.c */
         seen = gen; /* the start: init has read them all */
+        fprintf(stderr, "bt3: picture shape %d (x1000), menus: %s\n", Port_AspectMilli(),
+                Port_Menus43() ? "4:3" : Port_MenusWide() ? "widescreen" : "stretched");
         return;
     }
     if (gen == seen) {
@@ -4151,7 +4154,11 @@ void GsDraw_SettingsPoll(void) {
     gPortVoicePercent = Port_Setting("voices", gPortSePercent);
     gPortStagePercent = Port_Setting("stage_sounds", gPortSePercent);
     Port_AudioRefresh();
-    fprintf(stderr, "bt3: settings changed by the launcher: aspect %d, effects, glow, HUD and volumes taken again\n", aspect);
+    {
+        extern int Port_Menus43(void), Port_MenusWide(void); /* plat_stub.c */
+        fprintf(stderr, "bt3: settings changed by the launcher: picture shape %d (x1000), menus: %s; effects, glow, HUD and volumes taken again\n",
+                aspect, Port_Menus43() ? "4:3" : Port_MenusWide() ? "widescreen" : "stretched");
+    }
 }
 
 static void gs_interp_stores_destroy(void);
