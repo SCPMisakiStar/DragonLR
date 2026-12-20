@@ -284,10 +284,11 @@ static void iw_text(ImDrawList *dl, ImFont *font, float fontSize, const char *te
                     float anchorX, float y, bool right, float shadowOffsetX,
                     ImU32 white, ImU32 shadow) {
     if (font == NULL || text == NULL || text[0] == '\0' || fontSize <= 0.0f) return;
-    const float width = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, text).x;
+    const char *end = text + strlen(text);
+    const float width = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, text, end).x;
     const float x = right ? anchorX - width : anchorX;
-    dl->AddText(font, fontSize, ImVec2(x + shadowOffsetX, y + fontSize * 0.035f), shadow, text);
-    dl->AddText(font, fontSize, ImVec2(x, y), white, text);
+    dl->AddText(font, fontSize, ImVec2(x + shadowOffsetX, y + fontSize * 0.035f), shadow, text, end);
+    dl->AddText(font, fontSize, ImVec2(x, y), white, text, end);
 }
 
 static void iw_draw_banner(ImDrawList *dl, ImFont *font, const IwBanner &banner) {
@@ -377,16 +378,22 @@ static void iw_draw_banner(ImDrawList *dl, ImFont *font, const IwBanner &banner)
 
 bool ModsUi_InfiniteWorldActive(void) {
     iw_update();
-    return iw_any_banner();
+    return sIwState.gauges && iw_any_banner();
 }
 
 void ModsUi_InfiniteWorld_FontWarm(void) {
+    if (Port_Setting("iw_announcement_on", 0) == 0 || !iw_any_banner() || gUiPresentH <= 0) return;
     ImFont *font = Ui_FontBold();
-    if (font == NULL) font = ImGui::GetFont();
-    if (font == NULL) return;
-    for (float size = 14.0f; size <= 25.0f; size += 1.0f) {
-        (void)font->GetFontBaked(size);
+    if (font == NULL) {
+        ImGuiIO &io = ImGui::GetIO();
+        font = io.Fonts->Fonts.Size > 0 ? io.Fonts->Fonts[0] : NULL;
     }
+    if (font == NULL) return;
+    const float k = (float)gUiPresentH / 448.0f;
+    for (float size = 14.0f; size <= 25.0f; size += 1.0f) {
+        (void)font->GetFontBaked(size * k);
+    }
+    (void)font->GetFontBaked(21.0f * k);
 }
 
 void ModsUi_InfiniteWorld_Draw(void) {
