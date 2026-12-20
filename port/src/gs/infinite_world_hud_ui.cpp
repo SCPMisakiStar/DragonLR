@@ -134,9 +134,64 @@ static void draw_team_cards(const View &v,const FpSide &s) {
         if(m.present&&m.hp>0) v.rect(x,y+14,size*clamp01((float)m.hp/(float)(m.hpMax>0?m.hpMax:10000)),2,colour(40,205,55,1,v.opacity));
     }
 }
-static void draw_side(const FpState &state,int sideIndex,bool right,float ox,float oy,float scale,float opacity) {
+struct HudSideAnim {
+    bool init;
+    int key;
+    float hpTrail,lastHp,kiTrail,lastKi,blast;
+    double at,hpHitAt,kiHitAt,deathAt;
+};
+static HudSideAnim sHudAnim[2];
+static void update_anim(HudSideAnim &a,const FpSide &s,double now) {
+    const int active=s.active>=0&&s.active<FP_MEMBERS?s.active:0;
+    const int chara=s.m[active].chara;
+    const int key=(active<<16)|(chara+1);
+    const float hp=(float)std::max(0,s.m[active].hp),ki=(float)std::max(0,s.ki);
+    const float dt=a.at>0?std::max(0.f,std::min(.1f,(float)(now-a.at))):0.f;
+    if(!a.init||a.key!=key){
+        a=HudSideAnim{};a.init=true;a.key=key;a.hpTrail=a.lastHp=hp;a.kiTrail=a.lastKi=ki;
+        a.blast=(float)s.blast;a.at=now;a.hpHitAt=a.kiHitAt=-1000;a.deathAt=-1;return;
+    }
+    if(hp<a.lastHp)a.hpHitAt=now;
+    if(ki<a.lastKi)a.kiHitAt=now;
+    if(hp<=0&&a.lastHp>0)a.deathAt=now;
+    if(hp>0)a.deathAt=-1;
+    if(hp<a.hpTrail-.5f){
+        if(now-a.hpHitAt>.45)a.hpTrail=std::max(hp,a.hpTrail-std::max(2500.f,(a.hpTrail-hp)*3.f)*dt);
+    }else a.hpTrail=hp;
+    if(ki<a.kiTrail-.5f){
+        if(now-a.kiHitAt>.5)a.kiTrail=std::max(ki,a.kiTrail-std::max(12000.f,(a.kiTrail-ki)*3.f)*dt);
+    }else a.kiTrail=ki;
+    a.blast+=(float(s.blast)-a.blast)*clamp01(dt*10.f);
+    a.lastHp=hp;a.lastKi=ki;a.at=now;
+}
+static void draw_health_explosion(const View &v,double t) {
+    if(t<0||t>1.25)return;
+    const float flash=clamp01(1.f-(float)t/.22f);
+    if(flash>0){
+        const ImVec2 c=v.p(107.5f,30.f);
+        v.dl->AddCircleFilled(c,(20.f+30.f*(1.f-flash))*v.scale,colour(255,190,90,.35f*flash,v.opacity),32);
+    }
+    for(int i=0;i<36;i++){
+        const float seed=(float)(i+1);
+        const float delay=(float)(i%18)/18.f*.30f;
+        const float age=(float)t-delay;
+        if(age<0||age>.95f)continue;
+        const float angle=seed*2.39996323f;
+        const float speed=35.f+std::fmod(seed*29.7f,115.f);
+        const float px=107.5f+std::cos(angle)*speed*age;
+        const float py=30.f+std::sin(angle)*speed*age+220.f*age*age;
+        const float size=(1.2f+std::fmod(seed*1.7f,3.f))*(1.f-age);
+        v.rect(px-size,py-size,size*2,size*2,colour(255,(int)(180-100*age),45,1.f-age,v.opacity));
+    }
+}
+static void draw_side(const FpState &state,int sideIndex,bool right,float ox,float oy,float scale,float opacity,double now) {
     const FpSide &s=state.side[sideIndex];
     if (!s.found) return;
+    update_anim(sHudAnim[sideIndex],s,now);
+    const HudSideAnim &anim=sHudAnim[sideIndex];
+    const double deathAge=anim.deathAt>=0?now-anim.deathAt:-1;
+    const float frameFade=deathAge>1.25?1.f-clamp01((float)(deathAge-1.25)/1.15):1.f;
+    opacity*=frameFade;
     View v={ImGui::GetBackgroundDrawList(),ox,oy,scale,opacity,right};
     View trayView=v;
     draw_team_tray_base(trayView,s,right);
@@ -162,8 +217,12 @@ static void draw_side(const FpState &state,int sideIndex,bool right,float ox,flo
     const float hp=s.active>=0&&s.active<FP_MEMBERS?std::max(0,s.m[s.active].hp):0;
     const float fraction=clamp01(hp/hpMax);
     v.rect(53.8f,26.6f,109.2f,6.6f,colour(18,28,28,1,opacity),.7f);
+    const float trailFraction=clamp01(anim.hpTrail/hpMax);
+    if(setting("iw_hud_trail",1)&&trailFraction>fraction+.001f)
+        v.rect(54.2f+108.4f*fraction,27.0f,108.4f*(trailFraction-fraction),5.8f,colour(230,40,30,.95f,opacity),.35f);
     v.rect(54.2f,27.0f,108.4f*fraction,5.8f,
            hp<=10000?colour(232,44,32,1,opacity):hp<=20000?colour(245,210,25,1,opacity):colour(20,180,35,1,opacity),.5f);
+    if(deathAge>=0) draw_health_explosion(v,deathAge);
     const int reserves=std::min(7,std::max(0,(int)std::ceil(hp/10000.f)));
     for(int i=0;i<7;i++){
         const float x=132.6f+i*4.55f;
@@ -188,8 +247,10 @@ static void draw_side(const FpState &state,int sideIndex,bool right,float ox,flo
         const float x=isBlue?107.3f+j*6.7f:62.f+j*8.9f;
         const float h=isBlue?7.125f:12.5f, w=isBlue?5.8f:7.f;
         const float fill=clamp01((isBlue?blue:normal)*5.f-j);
+        const float trailFill=(!isBlue&&!s.poweredUp)?clamp01((anim.kiTrail/kiMax)*5.f-j):fill;
         const float y=46.8f-h*fill;
         v.rect(x,34.3f,w,h,colour(6,8,16,1,opacity));
+        if(trailFill>fill+.001f) v.rect(x+0.35f,46.8f-h*trailFill,w-.7f,h*(trailFill-fill),colour(230,40,30,.95f,opacity));
         if(fill>0) v.rect(x+0.35f,y,w-.7f,(46.8f-y),isBlue||s.poweredUp?
             colour(40,145,255,1,opacity):colour(245,225,20,1,opacity));
         v.line(x,34.3f,x+w,34.3f,colour(4,6,10,.9f,opacity),.65f);
@@ -256,8 +317,9 @@ extern "C" void InfiniteWorldHud_Draw(void) {
     ImDrawList *dl=ImGui::GetBackgroundDrawList();
     dl->PushClipRect(ImVec2((float)gUiPresentX,(float)gUiPresentY),
                      ImVec2((float)(gUiPresentX+gUiPresentW),(float)(gUiPresentY+gUiPresentH)),true);
-    draw_side(state,swap?1:0,false,ox,oy,scale,opacity);
-    draw_side(state,swap?0:1,true,ox,oy,scale,opacity);
+    const double now=ImGui::GetTime();
+    draw_side(state,swap?1:0,false,ox,oy,scale,opacity,now);
+    draw_side(state,swap?0:1,true,ox,oy,scale,opacity,now);
     if(setting("iw_hud_timer",1)){
         const float cx=ox+187.5f*scale,cy=oy+(30.f-setting("iw_hud_lift",11))*scale,r=17.8f*scale;
         dl->AddCircleFilled(ImVec2(cx,cy),r,colour(24,40,110,1,opacity),48);
