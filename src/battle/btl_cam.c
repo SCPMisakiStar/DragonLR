@@ -454,6 +454,13 @@ static void BtlCam_PortCollide(BtlCamView *view, s32 objId) {
         sHeld[v] += (f - sHeld[v]) * 0.1f;
     }
     f = sHeld[v];
+    if (f < 1.0f) {
+        extern int PortMods_2DCameraEnabled(void);
+        if (PortMods_2DCameraEnabled()) {
+            s32 zoom = (s32)((f32)sPortZoomView[v] * f + 0.5f);
+            sPortZoomView[v] = zoom < 10 ? 10 : zoom;
+        }
+    }
     for (i = 0; i < 3; i++) {
         ((f32 *)&view->pos)[i] = ((f32 *)&target)[i] + f * (((f32 *)&view->pos)[i] - ((f32 *)&target)[i]);
     }
@@ -524,8 +531,17 @@ void BtlCam_UpdateView(s32 side) {
     {   /* PC only: the script mods' on_camera (port/src/mods_game.c, docs/port/mods.md) may change this view's copy of
            the pose, which is only drawn: nothing of the fight reads it back. */
         extern void Port_ModsCamera(s32 side, s32 objId, s32 pos, s32 rot); /* (addresses in game memory) */
+        extern void PortMods_CameraAspect(f32 aspect);
         extern s32 Port_ModsCamZoom(s32 side);
         extern s32 Port_ModsCamCollide(s32 side);
+        /* Match the camera's framing math to the actual projection for this view (full or split).
+           Use screenSize and the normalised aspect factors from View_SetProjection, not the device
+           window ratio alone. */
+        if (view->view.screenSize.y > 0.0f && view->view.aspectX > 0.0f && view->view.aspectY > 0.0f) {
+            f32 projectionAspect = (view->view.screenSize.x / view->view.screenSize.y) *
+                                   (view->view.aspectY / view->view.aspectX);
+            PortMods_CameraAspect(projectionAspect);
+        }
         Port_ModsCamera(side, objId, (s32)(u32)&view->pos, (s32)(u32)&view->rot);
         sPortZoomView[view->index & 1] = Port_ModsCamZoom(side); /* (the zoom, the stage: what they also asked) */
         if (Port_ModsCamCollide(side)) {
