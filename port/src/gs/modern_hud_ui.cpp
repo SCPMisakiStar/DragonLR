@@ -148,44 +148,44 @@ static void load(void) {
 }
 
 static ImFont *game_font(void) {
-    if (sModernHudFont != NULL) {
-        return sModernHudFont;
-    }
+    if (sHudFontChoice > 0 && sHudFontChoice < 128 && sHudFontCache[sHudFontChoice] != NULL) return sHudFontCache[sHudFontChoice];
+    if (sModernHudFont != NULL) return sModernHudFont;
     ImFont *f = Ui_FontBold();
     ImGuiIO &io = ImGui::GetIO();
     return f != NULL ? f : (io.Fonts->Fonts.Size > 0 ? io.Fonts->Fonts[0] : NULL);
 }
 
-// Called by ui.cpp between two frames, before ImGui::NewFrame (the atlas is not locked there): loads Anton
-// independently of the game's menu/panel fonts, then bakes the sizes used by the Modern HUD.
+// Called by ui.cpp between frames, before ImGui::NewFrame: fonts are added only while the atlas is unlocked.
 void ModernHud_FontWarm(void) {
-    // Retry until Anton is actually added to ImGui's atlas. The font catalog can still be
-    // initializing on the first frames; a failed first lookup must not permanently disable it.
-    if (sModernHudFont == NULL) {
+    const int count = MenuText_FontCount();
+    sHudFontChoice = Port_Setting("modern_hud_font", sHudFontChoice);
+    if (sHudFontChoice < 0 || sHudFontChoice >= count || sHudFontChoice >= 128) sHudFontChoice = 0;
+    if (sHudFontChoice > 0 && sHudFontCache[sHudFontChoice] == NULL) {
         char path[1400];
-        const int count = MenuText_FontCount();
+        if (MenuText_FontFile(sHudFontChoice, path, sizeof(path))) {
+            sHudFontCache[sHudFontChoice] = ImGui::GetIO().Fonts->AddFontFromFileTTF(path, 48.0f);
+            if (sHudFontCache[sHudFontChoice] != NULL) {
+                const char *name = MenuText_FontName(sHudFontChoice);
+                fprintf(stderr, "bt3: Modern HUD font loaded: %s (%s)\\n", name != NULL ? name : "font", path);
+            }
+        }
+    }
+    if (sModernHudFont == NULL) {
         for (int choice = 1; choice < count; choice++) {
             const char *name = MenuText_FontName(choice);
-            if (name == NULL || strcmp(name, "Anton") != 0 ||
-                !MenuText_FontFile(choice, path, sizeof(path))) {
-                continue;
-            }
+            if (name == NULL || strcmp(name, "Anton") != 0) continue;
+            char path[1400];
+            if (!MenuText_FontFile(choice, path, sizeof(path))) continue;
             sModernHudFont = ImGui::GetIO().Fonts->AddFontFromFileTTF(path, 48.0f);
-            if (sModernHudFont != NULL) {
-                fprintf(stderr, "bt3: Modern HUD font: Anton loaded from %s\n", path);
-            }
+            if (sModernHudFont != NULL) fprintf(stderr, "bt3: Modern HUD fallback font: Anton loaded from %s\\n", path);
             break;
         }
     }
     ImFont *f = game_font();
     sWarm = false;
-    if (f == NULL) {
-        return;
-    }
+    if (f == NULL) return;
     sWarm = true;
-    for (float b : kBases) {
-        sWarm = sWarm && f->GetFontBaked(b) != NULL;
-    }
+    for (float b : kBases) sWarm = sWarm && f->GetFontBaked(b) != NULL;
 }
 
 static ImU32 c32(Rgba c) {
@@ -925,7 +925,19 @@ void ModernHud_Settings(void) {
     hud_offset_controls("Contador de golpes y mensajes", &sComboX, &sComboY, "modern_hud_combo_x", "modern_hud_combo_y");
     hud_offset_controls("Temporizador", &sTimerX, &sTimerY, "modern_hud_timer_x", "modern_hud_timer_y");
     ImGui::Separator();
-    ImGui::TextUnformatted("Escala y opacidad por componente");
+    const int fontCount = MenuText_FontCount();
+    const char *fontPreview = sHudFontChoice > 0 ? MenuText_FontName(sHudFontChoice) : "Anton (predeterminada)";
+    if (fontPreview == NULL) fontPreview = "Anton (predeterminada)";
+    if (ImGui::BeginCombo("Tipografia", fontPreview)) {
+        if (ImGui::Selectable("Anton (predeterminada)", sHudFontChoice == 0)) { sHudFontChoice = 0; Port_SettingSave("modern_hud_font", 0); Port_SettingsWrite(); }
+        for (int i = 1; i < fontCount && i < 128; i++) {
+            const char *name = MenuText_FontName(i);
+            if (name != NULL && ImGui::Selectable(name, sHudFontChoice == i)) { sHudFontChoice = i; Port_SettingSave("modern_hud_font", i); Port_SettingsWrite(); }
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::SetItemTooltip("La fuente se carga entre fotogramas para no bloquear el atlas de ImGui.");
+    ImGui::TextUnformatted("Escala, opacidad, dimensiones y color por componente");
     hud_component_controls("Retratos", &sPortraitScale, &sPortraitAlpha, &sPortraitWidth, &sPortraitHeight, &sPortraitColor, "modern_hud_portrait_scale", "modern_hud_portrait_opacity", "modern_hud_portrait_width", "modern_hud_portrait_height", "modern_hud_portrait_color");
     hud_component_controls("Vida", &sHealthScale, &sHealthAlpha, &sHealthWidth, &sHealthHeight, &sHealthColor, "modern_hud_health_scale", "modern_hud_health_opacity", "modern_hud_health_width", "modern_hud_health_height", "modern_hud_health_color");
     hud_component_controls("Ki y MAX / Sparking", &sKiScale, &sKiAlpha, &sKiWidth, &sKiHeight, &sKiColor, "modern_hud_ki_scale", "modern_hud_ki_opacity", "modern_hud_ki_width", "modern_hud_ki_height", "modern_hud_ki_color");
@@ -973,6 +985,9 @@ void ModernHud_Settings(void) {
         sTimerX = sTimerY = 0;
         sPortraitScale = sStocksScale = sHealthScale = sKiScale = sStatsScale = sComboScale = sTimerScale = 100;
         sPortraitAlpha = sStocksAlpha = sHealthAlpha = sKiAlpha = sStatsAlpha = sComboAlpha = sTimerAlpha = 100;
+        sPortraitWidth = sPortraitHeight = sStocksWidth = sStocksHeight = sHealthWidth = sHealthHeight = sKiWidth = sKiHeight = sStatsWidth = sStatsHeight = sComboWidth = sComboHeight = sTimerWidth = sTimerHeight = 100;
+        sPortraitColor = sStocksColor = sHealthColor = sKiColor = sStatsColor = sComboColor = sTimerColor = 0xFFFFFF;
+        sHudFontChoice = 0;
         sSelectorX = 146; sSelectorY = 420; sSelectorScale = 100; sSelectorVisible = 1;
         sEmblemX = 226; sEmblemY = 130; sEmblemScale = 100; sEmblemVisible = 1;
         Port_SettingSave("modern_hud_scale", sHudScale);
@@ -992,6 +1007,14 @@ void ModernHud_Settings(void) {
         Port_SettingSave("modern_hud_stats_scale", 100); Port_SettingSave("modern_hud_stats_opacity", 100);
         Port_SettingSave("modern_hud_combo_scale", 100); Port_SettingSave("modern_hud_combo_opacity", 100);
         Port_SettingSave("modern_hud_timer_scale", 100); Port_SettingSave("modern_hud_timer_opacity", 100);
+        Port_SettingSave("modern_hud_portrait_width", 100); Port_SettingSave("modern_hud_portrait_height", 100); Port_SettingSave("modern_hud_portrait_color", 0xFFFFFF);
+        Port_SettingSave("modern_hud_stocks_width", 100); Port_SettingSave("modern_hud_stocks_height", 100); Port_SettingSave("modern_hud_stocks_color", 0xFFFFFF);
+        Port_SettingSave("modern_hud_health_width", 100); Port_SettingSave("modern_hud_health_height", 100); Port_SettingSave("modern_hud_health_color", 0xFFFFFF);
+        Port_SettingSave("modern_hud_ki_width", 100); Port_SettingSave("modern_hud_ki_height", 100); Port_SettingSave("modern_hud_ki_color", 0xFFFFFF);
+        Port_SettingSave("modern_hud_stats_width", 100); Port_SettingSave("modern_hud_stats_height", 100); Port_SettingSave("modern_hud_stats_color", 0xFFFFFF);
+        Port_SettingSave("modern_hud_combo_width", 100); Port_SettingSave("modern_hud_combo_height", 100); Port_SettingSave("modern_hud_combo_color", 0xFFFFFF);
+        Port_SettingSave("modern_hud_timer_width", 100); Port_SettingSave("modern_hud_timer_height", 100); Port_SettingSave("modern_hud_timer_color", 0xFFFFFF);
+        Port_SettingSave("modern_hud_font", 0);
         Port_SettingSave("modern_hud_selector_x", sSelectorX);
         Port_SettingSave("modern_hud_selector_y", sSelectorY);
         Port_SettingSave("modern_hud_selector_scale", sSelectorScale);
@@ -1016,6 +1039,13 @@ void ModernHud_Settings(void) {
                  "modern_hud_health_scale=%d\nmodern_hud_health_opacity=%d\nmodern_hud_ki_scale=%d\nmodern_hud_ki_opacity=%d\n"
                  "modern_hud_stats_scale=%d\nmodern_hud_stats_opacity=%d\nmodern_hud_combo_scale=%d\nmodern_hud_combo_opacity=%d\n"
                  "modern_hud_timer_scale=%d\nmodern_hud_timer_opacity=%d\n"
+                 "modern_hud_portrait_width=%d\nmodern_hud_portrait_height=%d\nmodern_hud_portrait_color=%d\n"
+                 "modern_hud_stocks_width=%d\nmodern_hud_stocks_height=%d\nmodern_hud_stocks_color=%d\n"
+                 "modern_hud_health_width=%d\nmodern_hud_health_height=%d\nmodern_hud_health_color=%d\n"
+                 "modern_hud_ki_width=%d\nmodern_hud_ki_height=%d\nmodern_hud_ki_color=%d\n"
+                 "modern_hud_stats_width=%d\nmodern_hud_stats_height=%d\nmodern_hud_stats_color=%d\n"
+                 "modern_hud_combo_width=%d\nmodern_hud_combo_height=%d\nmodern_hud_combo_color=%d\n"
+                 "modern_hud_timer_width=%d\nmodern_hud_timer_height=%d\nmodern_hud_timer_color=%d\nmodern_hud_font=%d\n"
                  "modern_hud_selector_visible=%d\nmodern_hud_selector_x=%d\nmodern_hud_selector_y=%d\nmodern_hud_selector_scale=%d\n"
                  "modern_hud_emblem_visible=%d\nmodern_hud_emblem_x=%d\nmodern_hud_emblem_y=%d\nmodern_hud_emblem_scale=%d",
                  sOpacity, sTimer, sCombo, sPortraits, sHealth, sKi, sStocks, sStats, sHudScale, sHudX, sHudY,
@@ -1023,6 +1053,10 @@ void ModernHud_Settings(void) {
                  sStatsX, sStatsY, sComboX, sComboY, sTimerX, sTimerY,
                  sPortraitScale, sPortraitAlpha, sStocksScale, sStocksAlpha, sHealthScale, sHealthAlpha, sKiScale, sKiAlpha,
                  sStatsScale, sStatsAlpha, sComboScale, sComboAlpha, sTimerScale, sTimerAlpha,
+                 sPortraitWidth, sPortraitHeight, sPortraitColor, sStocksWidth, sStocksHeight, sStocksColor,
+                 sHealthWidth, sHealthHeight, sHealthColor, sKiWidth, sKiHeight, sKiColor,
+                 sStatsWidth, sStatsHeight, sStatsColor, sComboWidth, sComboHeight, sComboColor,
+                 sTimerWidth, sTimerHeight, sTimerColor, sHudFontChoice,
                  sSelectorVisible, sSelectorX, sSelectorY, sSelectorScale,
                  sEmblemVisible, sEmblemX, sEmblemY, sEmblemScale);
         SDL_SetClipboardText(values);
