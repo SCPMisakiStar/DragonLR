@@ -53,6 +53,30 @@ código fuente.
 - `ui.cpp` determina el orden de dibujo: HUD nativo, panel de habilidades y,
   actualmente, dibujo de mods Lua.
 
+## Progreso de implementación
+
+### Primer módulo: anuncio de técnicas y transformaciones
+
+<badge>Implementado en código fuente; compilación pendiente</badge>
+
+Se añadió una primera implementación nativa de `infinite_world_announcement/mod.lua`:
+
+- `port/src/gs/mods_ui.cpp`: detección de eventos mediante `FpState.moveSeq`, lectura de nombre/tipo/coste desde `FpSide`, estado independiente por jugador, duración, pausas cuando el HUD del juego no está visible, fundidos, espejo y dibujo nine-slice.
+- `port/src/gs/infinite_world_announcement_art.h`: los tres PNG que ya estaban en el repositorio (`black_panel.png`, `gold_ribbon.png`, `capsules.png`) se incorporaron como datos embebidos. El módulo nativo no necesita leer esos archivos desde la carpeta de mods ni cargarlos desde Lua.
+- `port/src/gs/ui.cpp`: conexión al ciclo de actualización, precarga de tamaños de fuente y renderizado.
+- `port/src/gs/mods.c`: el bit de ocultación de la etiqueta nativa de técnica (256) también se activa cuando está habilitado el anuncio nativo.
+
+La opción aparece en **F1 > Mods > Anuncios Infinite World (nativo)**. Está desactivada por defecto y conserva los valores configurables del script: X, Y, escala, tamaño del texto, duración, entrada y salida. Para evitar dos carteles simultáneos, al habilitar la versión nativa hay que desactivar el script Lua `infinite_world_announcement`.
+
+La implementación sólo lee el snapshot de combate; no modifica memoria del juego, acciones, daño ni reglas de combate.
+
+### Verificación pendiente
+
+- No se ejecutó todavía la compilación Android ni una prueba dentro del juego.
+- Falta comparar el resultado visual con el script original en ambos lados de pantalla, distintos nombres, transformaciones, HUD oculto y cambios de resolución.
+- El archivo Lua original permanece intacto como referencia y opción de reversión.
+- No se migraron todavía `technique_banner`, la cámara 2D ni el HUD Infinite World.
+
 ## Orden de implementación
 
 1. **Consolidar los datos y contratos nativos.** Reutilizar `FpState` y
