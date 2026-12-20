@@ -35,7 +35,8 @@
 extern "C" int Port_HudSwap(void);
 extern "C" int Port_GameplayModern(void);
 extern "C" unsigned PortPanels_ReadFailures(void);
-extern "C" int Hud_GetModernVisibility(void); // battle/hud_a.c: original HUD visibility and replay mode
+extern "C" int Hud_GetModernVisibility(void);
+extern "C" int Port_InfiniteWorldHudNativeActive(void); // battle/hud_a.c: original HUD visibility and replay mode
 extern "C" void Port_SettingSave(const char *name, int value);
 extern "C" void Port_SettingsWrite(void);
 extern "C" void Port_ModernHudChanged(void);               // fight_panels.c: the mask is worked out again at the next blank
@@ -705,7 +706,7 @@ static void draw_switch_emblem(ImDrawList *dl, const FpSide &side, ImVec2 center
 void ModernHud_Draw(void) {
     load();
     const int hudVisibility = Hud_GetModernVisibility();
-    if (!sFrameSnapshotReady || !Port_GameplayModern() || hudVisibility == 0 || gUiPresentW <= 0 || gUiPresentH <= 0 ||
+    if (!sFrameSnapshotReady || !Port_GameplayModern() || Port_InfiniteWorldHudNativeActive() || hudVisibility == 0 || gUiPresentW <= 0 || gUiPresentH <= 0 ||
         !sSt.battle || sSt.mode == 7) {
         return;
     }
