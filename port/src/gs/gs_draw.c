@@ -3562,6 +3562,7 @@ void GsGpu_DrawVu4(int ctx, const float *vertices, uint32_t count, const float *
     u.misc[2] = ((gGs.zbuf[ctx] >> 24) & 15) == 0 ? 4294967295.0f : ((gGs.zbuf[ctx] >> 24) & 15) == 1 ? 16777215.0f : 65535.0f;
     if (depth_frac()) { u.misc[2] = -u.misc[2]; }
     d.vu = 2;
+    d.strip = 1;
     base = gsVuVertCount;
     d.first = base;
     d.count = count;
@@ -3662,6 +3663,7 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     if (measureState) { gDrawVuUniformNs += SDL_GetTicksNS() - phaseStart; }
     if (measureState) { phaseStart = SDL_GetTicksNS(); }
     d.vu = 1;
+    d.strip = strip;
     base = gsVuVertCount;
     if (strip) {
         /* The source is already a triangle strip. Keep its vertices once and let the GPU assemble triangles. */

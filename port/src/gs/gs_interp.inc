@@ -242,6 +242,8 @@ static unsigned gInterpPaired, gInterpUnpaired, gInterpCamera; /* blocks blended
    the first vertices of each (they are in model space: the same mesh has the same numbers every frame, wherever it
    stands in the list; the stage's pieces come and go with what the camera sees, so the place in the list is no
    identity). */
+static const float *interp_vu_vertex(const GsDraw *d, uint32_t k);
+
 static void interp_signatures(uint32_t *sig) {
     uint32_t n, k, j;
 
@@ -253,13 +255,15 @@ static void interp_signatures(uint32_t *sig) {
         const GsDraw *d = &gsDraws[n];
         if (d->vu != 0 && d->uniform >= 0 && (uint32_t)d->uniform < gsVuUniCount) {
             uint32_t h = d->count * 2654435761u ^ (uint32_t)d->vu << 28; /* (not its texture or pipeline: a layer's texture can change every frame) */
-            if (sig[d->uniform] == 0 && d->count != 0 && d->first < gsVuIdxCount && gsVuIdx[d->first] < gsVuVertCount) {
-                memcpy(sInterpRep[d->uniform], &gsVuVerts[gsVuIdx[d->first] * 12], 3 * sizeof(float)); /* a point of the mesh */
+            if (sig[d->uniform] == 0 && d->count != 0) {
+                const float *rep = interp_vu_vertex(d, 0);
+                if (rep != NULL) {
+                    memcpy(sInterpRep[d->uniform], rep, 3 * sizeof(float)); /* a point of the mesh */
+                }
             }
             for (k = 0; k < 4 && k < d->count; k++) {
-                uint32_t v = d->first + k < gsVuIdxCount ? gsVuIdx[d->first + k] : gsVuVertCount;
-                if (v < gsVuVertCount) {
-                    const uint32_t *w = (const uint32_t *)&gsVuVerts[v * 12];
+                const uint32_t *w = (const uint32_t *)interp_vu_vertex(d, k);
+                if (w != NULL) {
                     for (j = 0; j < 12; j++) {
                         h = (h ^ w[j]) * 16777619u;
                     }
@@ -536,12 +540,16 @@ static const float *interp_vu_vertex(const GsDraw *d, uint32_t k) {
     static unsigned bad;
     uint32_t at = d->first + k, v;
 
-    if (d->first <= gsVuIdxCount && k < gsVuIdxCount - d->first && (v = gsVuIdx[at]) < gsVuVertCount) {
+    if (d->strip) { /* a strip: the vertices themselves are the range (there is no index list) */
+        if (k < d->count && d->first <= gsVuVertCount && k < gsVuVertCount - d->first) {
+            return &gsVuVerts[(size_t)at * 12];
+        }
+    } else if (d->first <= gsVuIdxCount && k < gsVuIdxCount - d->first && (v = gsVuIdx[at]) < gsVuVertCount) {
         return &gsVuVerts[(size_t)v * 12];
     }
     if (++bad <= 8 || (bad % 256u) == 0) {
-        fprintf(stderr, "[interp] draw index outside the recorded lists: first %u + %u of %u indices, %u vertices (frame %u, count %u)\n",
-                d->first, k, gsVuIdxCount, gsVuVertCount, gGsFrame, bad);
+        fprintf(stderr, "[interp] draw range outside the recorded lists: %s first %u + %u of %u (%u indices, %u vertices; frame %u, count %u)\n",
+                d->strip ? "strip" : "indexed", d->first, k, d->count, gsVuIdxCount, gsVuVertCount, gGsFrame, bad);
     }
     return NULL;
 }
@@ -1028,7 +1036,7 @@ static int interp_build_view(float t, int first) {
             if (k2 == nscreens) {
                 continue;
             }
-            for (tri = 0; tri + 3 <= d->count && !hit; tri += 3) {
+            for (tri = 0; tri + 3 <= d->count && !hit; tri += d->strip ? 1u : 3u) {
                 const float *v0 = interp_vu_vertex(d, tri), *v1 = interp_vu_vertex(d, tri + 1), *v2 = interp_vu_vertex(d, tri + 2);
                 float e1[3], e2[3], pv[3], tv[3], qv[3], det, u, v, tt;
                 int out = 0;
@@ -1126,7 +1134,10 @@ blend:
             if (q != NULL) { interp_clip_pos(q, sInterpRep[i], sp); }
             for (n2 = 0; n2 < gsDrawCount; n2++) {
                 if (gsDraws[n2].vu != 0 && (uint32_t)gsDraws[n2].uniform == i) {
-                    const float *v0 = &gsVuVerts[gsVuIdx[gsDraws[n2].first] * 12], *v1 = &gsVuVerts[gsVuIdx[gsDraws[n2].first + gsDraws[n2].count - 1] * 12];
+                    const float *v0 = interp_vu_vertex(&gsDraws[n2], 0), *v1 = interp_vu_vertex(&gsDraws[n2], gsDraws[n2].count - 1);
+                    if (v0 == NULL || v1 == NULL) {
+                        break;
+                    }
                     fprintf(stderr, "  block %u draw %u: %u indices, tex %lx target-tex %d sampler %d mode %d %d %d %d misc %.1f %.1f %.1f %.1f blendc %.2f | v0 %.2f %.2f %.2f %.3f col %.0f %.0f %.0f %.0f | vlast %.2f %.2f %.2f %.3f\n", i, n2, gsDraws[n2].count,
                             (unsigned long)gsDraws[n2].tex, gsDraws[n2].tex_is_target, gsDraws[n2].sampler, gsDraws[n2].mode[0], gsDraws[n2].mode[1], gsDraws[n2].mode[2], gsDraws[n2].mode[3],
                             gsDraws[n2].misc[0], gsDraws[n2].misc[1], gsDraws[n2].misc[2], gsDraws[n2].misc[3], gsDraws[n2].blendc, v0[0], v0[1], v0[2], v0[3], v0[4], v0[5], v0[6], v0[7], v1[0], v1[1], v1[2], v1[3]);
