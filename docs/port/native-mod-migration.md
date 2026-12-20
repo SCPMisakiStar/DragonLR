@@ -33,9 +33,9 @@ se conservaron sus bytes PNG y se embebieron en
 dependa de rutas externas ni de la carpeta de mods.
 
 
-### Recursos de HUD todavía no incluidos
+### Recursos adicionales recibidos
 
-`HUD_Infinite_World/` sólo contiene `mod.lua` y un README de carpeta. El script referencia `explosion.wav` para el sonido de destrucción del marco, pero ese archivo no está en el repositorio. No se ha inventado ni sustituido por otro sonido: queda pendiente de los archivos adicionales del mod. Los retratos de personajes se obtienen de los recursos del propio juego.
+El ZIP `Infinite World Mods.zip` fue comparado con los scripts y recursos de la rama. Los tres scripts Lua y los tres PNG de anuncios coinciden byte a byte con los que ya estaban en el repositorio. El único recurso nuevo es `Infinite World HUD/explosion.wav` (WAV PCM mono, 44,1 kHz, 16 bits, aproximadamente 1,9 s). Ya está disponible como fuente para la migración; todavía falta incorporarlo al árbol del repositorio y conectarlo al sistema nativo de audio. Los retratos de personajes se obtienen de los recursos del propio juego.
 
 ### Infraestructura nativa existente
 
@@ -74,7 +74,7 @@ Se añadió una primera implementación nativa de `infinite_world_announcement/m
 - `port/src/gs/ui.cpp`: conexión al ciclo de actualización, precarga de tamaños de fuente y renderizado.
 - `port/src/gs/mods.c`: el bit de ocultación de la etiqueta nativa de técnica (256) también se activa cuando está habilitado el anuncio nativo.
 
-La opción aparece en **F1 > Mods > Anuncios Infinite World (nativo)**. Está desactivada por defecto y conserva los valores configurables del script: X, Y, escala, tamaño del texto, duración, entrada y salida. Para evitar dos carteles simultáneos, al habilitar la versión nativa hay que desactivar el script Lua `infinite_world_announcement`.
+La opción se controla desde **F1 > Mods > Modo Infinite World**. El interruptor maestro `iw_mode_on` habilita o deshabilita los módulos nativos Infinite World; los interruptores de anuncios, cartel de técnicas y cámara 2D conservan sus valores individuales. Cuando el módulo nativo correspondiente está activo, sus callbacks Lua equivalentes se omiten para evitar duplicados.
 
 La implementación sólo lee el snapshot de combate; no modifica memoria del juego, acciones, daño ni reglas de combate.
 
@@ -109,7 +109,7 @@ Se trasladó el algoritmo de `camara_2d_eventos` a `port/src/mods_game.c`:
 
 La cámara se aplica como última capa sobre la pose de presentación. No escribe posiciones de luchadores ni altera controles, daño o simulación. Cuando la opción nativa está activa, el host omite los callbacks del script Lua `camara_2d_eventos`; otros mods de cámara siguen pudiendo ejecutarse antes de la capa nativa. Mientras está activa, la cámara nativa controla la solicitud de split-screen.
 
-La opción **Activar cámara 2D (nativa)** está en F1 > Mods, desactivada por defecto. Sus ajustes nativos son independientes de los guardados por la configuración Lua original.
+La opción **Activar cámara 2D (nativa)** está dentro de F1 > Mods > Modo Infinite World. El interruptor maestro debe estar activo para aplicar la cámara; sus ajustes nativos son independientes de los guardados por la configuración Lua original.
 
 ### Verificación pendiente
 
@@ -127,8 +127,8 @@ La opción **Activar cámara 2D (nativa)** está en F1 > Mods, desactivada por d
    requiera. Mantener el acceso a memoria del juego en el hilo correcto.
 2. **Anuncios y cartel de técnicas.** Ambos ya tienen reemplazos nativos en
    código fuente. Falta completar su verificación visual y de compilación final.
-3. **Cámara 2D.** El reemplazo nativo está implementado en código fuente; falta
-   verificar compilación y comportamiento dentro del juego.
+3. **Cámara 2D.** El reemplazo nativo está implementado en código fuente y ahora depende del interruptor maestro; falta
+   recompilar los últimos cambios y verificar el comportamiento dentro del juego.
 4. **Migrar HUD Infinite World.** Reutilizar las primitivas de dibujo y las
    lecturas existentes; portar sus subsistemas por separado y comparar sus
    resultados visuales.
@@ -145,7 +145,7 @@ La opción **Activar cámara 2D (nativa)** está en F1 > Mods, desactivada por d
   simulación de red para conseguir efectos visuales.
 - Mantener la cámara original en los casos en que las opciones de eventos
   cinemáticos o agarres lo indiquen.
-- Mantener activación y ajustes configurables para cada módulo.
+- Mantener activación y ajustes configurables para cada módulo. El interruptor maestro `iw_mode_on` permite desactivar el conjunto sin borrar las preferencias individuales.
 - No eliminar ni reemplazar los mods Lua originales hasta que el equivalente
   nativo esté integrado y comprobado.
 - Verificar compilación Android y, cuando corresponda, los demás objetivos
@@ -153,7 +153,4 @@ La opción **Activar cámara 2D (nativa)** está en F1 > Mods, desactivada por d
 
 ## Estado actual
 
-Se añadieron reemplazos nativos opcionales para los dos módulos de anuncios y
-se conservaron los scripts Lua originales como referencia y alternativa. No se
-retiró el runtime Lua ni se alteró la simulación del combate. La migración de la
-cámara 2D y del HUD completo todavía no comenzó.
+Se añadieron reemplazos nativos para anuncios y cartel de técnicas, y la cámara 2D nativa está integrada. El interruptor maestro **Modo Infinite World** ya gobierna los anuncios, el cartel de técnicas y la cámara; los callbacks Lua equivalentes se omiten mientras su reemplazo nativo está activo. Los scripts originales siguen en el repositorio. La migración nativa del HUD completo y la integración del WAV recibido siguen pendientes.
