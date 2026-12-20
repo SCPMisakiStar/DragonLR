@@ -486,9 +486,9 @@ void ModsUi_InfiniteWorld_FontWarm(void) {
     if ((!sIwEnabled || !iw_any_banner()) && !sIwTechniqueListEnabled) return;
     if (gUiPresentH <= 0) return;
     ImGuiIO &io = ImGui::GetIO();
-    ImFont *gameFont = Ui_FontBold();
-    if (gameFont == NULL) gameFont = io.Fonts->Fonts.Size > 0 ? io.Fonts->Fonts[0] : NULL;
-    ImFont *uiFont = io.FontDefault != NULL ? io.FontDefault : (io.Fonts->Fonts.Size > 0 ? io.Fonts->Fonts[0] : NULL);
+    ImFont *fallback = io.FontDefault != NULL ? io.FontDefault : (io.Fonts->Fonts.Size > 0 ? io.Fonts->Fonts[0] : NULL);
+    ImFont *gameFont = Ui_FontBold() != NULL ? Ui_FontBold() : fallback;
+    ImFont *uiFont = fallback;
     const float k = (float)gUiPresentH / 448.0f;
     if (sIwEnabled && iw_any_banner() && gameFont != NULL) {
         for (float size = 14.0f; size <= 25.0f; size += 1.0f) {
@@ -497,8 +497,34 @@ void ModsUi_InfiniteWorld_FontWarm(void) {
         (void)gameFont->GetFontBaked(21.0f * k);
     }
     if (sIwTechniqueListEnabled) {
-        if (gameFont != NULL) (void)gameFont->GetFontBaked(11.0f * k);
-        if (uiFont != NULL) (void)uiFont->GetFontBaked(14.0f * k);
+        const float hudW = 448.0f * (float)gUiPresentW / (float)gUiPresentH;
+        const float maxWidth = (fminf(232.0f, hudW * 0.34f) - 20.0f) * k;
+        if (gameFont != NULL) {
+            (void)gameFont->GetFontBaked(11.0f * k);
+            for (int side = 0; side < 2; ++side) {
+                for (int i = 0; i < FP_MOVES; ++i) {
+                    const FpMove &move = sIwState.side[side].moves[i];
+                    if (move.name[0] == '\0') continue;
+                    const char *kind = i == 4 ? "ULT" : i >= 2 ? "ESP" : "HAB";
+                    const char *button = i >= 2 ? "△" : "○";
+                    char label[160];
+                    snprintf(label, sizeof(label), "%s  %s  %s", kind, button, move.name);
+                    const float base = 11.0f * k;
+                    const float width = gameFont->CalcTextSizeA(base, FLT_MAX, 0.0f, label).x;
+                    if (width > maxWidth && width > 0.0f) {
+                        (void)gameFont->GetFontBaked(base * maxWidth / width);
+                    }
+                }
+            }
+        }
+        if (uiFont != NULL) {
+            const float base = 14.0f * k;
+            (void)uiFont->GetFontBaked(base);
+            const float width = uiFont->CalcTextSizeA(base, FLT_MAX, 0.0f, "TÉCNICAS · J1").x;
+            if (width > maxWidth && width > 0.0f) {
+                (void)uiFont->GetFontBaked(base * maxWidth / width);
+            }
+        }
     }
 }
 
@@ -508,9 +534,9 @@ void ModsUi_InfiniteWorld_Draw(void) {
         return;
     }
     if (sIwEnabled) iw_art_load();
-    ImFont *gameFont = Ui_FontBold();
-    if (gameFont == NULL) gameFont = ImGui::GetFont();
-    ImFont *uiFont = ImGui::GetFont();
+    ImGuiIO &io = ImGui::GetIO();
+    ImFont *uiFont = io.FontDefault != NULL ? io.FontDefault : ImGui::GetFont();
+    ImFont *gameFont = Ui_FontBold() != NULL ? Ui_FontBold() : uiFont;
     ImDrawList *dl = ImGui::GetBackgroundDrawList();
     dl->PushClipRect(ImVec2((float)gUiPresentX, (float)gUiPresentY),
                      ImVec2((float)(gUiPresentX + gUiPresentW), (float)(gUiPresentY + gUiPresentH)), true);
