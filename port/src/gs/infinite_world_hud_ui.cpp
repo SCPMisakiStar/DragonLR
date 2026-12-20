@@ -629,15 +629,15 @@ static void draw_side(const FpState &state,int sideIndex,bool right,float ox,flo
             const float sx=(float)setting("iw_hud_combo_x",0)*281.f/448.f;
             const float sy=(float)setting("iw_hud_combo_y",0)*281.f/448.f;
             const float edge=7.f+sx;
+            const char *locale=MenuTranslation_Locale();
+            const bool spanish=locale&&std::strncmp(locale,"es",2)==0;
+            const bool portuguese=locale&&std::strncmp(locale,"pt",2)==0;
             const float in=a.comboOn?clamp01((float)((now-a.comboAt)/.15)):
                 1.f-clamp01((float)((now-a.comboOutAt)/.25));
             if(in>.001f){
                 const float slide=(1.f-in)*40.f;
                 const float pop=1.f+.22f*(1.f-clamp01((float)((now-a.popAt)/.18)));
                 char hits[16];std::snprintf(hits,sizeof(hits),"%d",std::min(999,a.hits));
-                const char *locale=MenuTranslation_Locale();
-                const bool spanish=locale&&std::strncmp(locale,"es",2)==0;
-                const bool portuguese=locale&&std::strncmp(locale,"pt",2)==0;
                 const char *hitsWord=spanish?"¡GOLPES!":(portuguese?"GOLPES!":"HITS!");
                 const float numberSize=27.f*u*pop,wordSize=19.5f*u;
                 const float numberW=text_width(font,numberSize,hits),wordW=text_width(font,wordSize,hitsWord);
@@ -698,6 +698,8 @@ static void draw_side(const FpState &state,int sideIndex,bool right,float ox,flo
         }
     }
 }
+
+} // namespace
 
 extern "C" void InfiniteWorldHud_FontWarm(void) {
     if (!Port_InfiniteWorldHudNativeActive() || gUiPresentH <= 0) return;
