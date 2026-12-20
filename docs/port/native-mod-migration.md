@@ -35,7 +35,9 @@ dependa de rutas externas ni de la carpeta de mods.
 
 ### Recursos adicionales recibidos
 
-El ZIP `Infinite World Mods.zip` fue comparado con los scripts y recursos de la rama. Los tres scripts Lua y los tres PNG de anuncios coinciden byte a byte con los que ya estaban en el repositorio. El único recurso nuevo es `Infinite World HUD/explosion.wav` (WAV PCM mono, 44,1 kHz, 16 bits, aproximadamente 1,9 s). Ya está disponible como fuente para la migración; todavía falta incorporarlo al árbol del repositorio y conectarlo al sistema nativo de audio. Los retratos de personajes se obtienen de los recursos del propio juego.
+El ZIP `Infinite World Mods.zip` se comparó con los scripts y recursos de la rama. Los tres scripts Lua y los tres PNG de anuncios coinciden byte a byte con los que ya estaban en el repositorio. El único recurso nuevo era `Infinite World HUD/explosion.wav` (PCM mono, 44,1 kHz, 16 bits, aproximadamente 1,9 s). Se incorporó una versión MP3 mono de baja tasa, derivada de ese WAV, en `port/examples/mods/HUD_Infinite_World/explosion.mp3` para reducir el tamaño del recurso sin añadir dependencias. El renderer nativo solicita la reproducción al hilo de mods y el mezclador SDL/miniaudio la ejecuta fuera del hilo de renderizado.
+
+**Instalación del recurso para la prueba:** copiar `port/examples/mods/HUD_Infinite_World/explosion.mp3` a `mods/HUD_Infinite_World/explosion.mp3` junto a `mod.lua`, o a la carpeta equivalente indicada por `BT3_MODS`. La carpeta debe llamarse exactamente `HUD_Infinite_World`. Los retratos se obtienen de los recursos del propio juego.
 
 ### Infraestructura nativa existente
 
@@ -111,22 +113,26 @@ La cámara se aplica como última capa sobre la pose de presentación. No escrib
 
 La opción **Activar cámara 2D (nativa)** está dentro de F1 > Mods > Modo Infinite World. El interruptor maestro debe estar activo para aplicar la cámara; sus ajustes nativos son independientes de los guardados por la configuración Lua original.
 
-### Cuarto módulo: HUD Infinite World (primera etapa nativa)
+### Cuarto módulo: HUD Infinite World (renderer nativo experimental)
 
-**Estado:** renderer C++ inicial integrado en modo experimental; la migración completa sigue en curso y la compilación Android de esta etapa está pendiente.
+**Estado:** renderer C++ integrado y ampliado; la paridad visual/funcional con Lua y la validación dentro del juego siguen pendientes.
 
-Se añadió `port/src/gs/infinite_world_hud_ui.cpp`, conectado al ciclo de dibujo de `ui.cpp`. Esta primera etapa dibuja desde el snapshot `FpState`, sin leer memoria del juego en el hilo de renderizado:
+El archivo `port/src/gs/infinite_world_hud_ui.cpp` se conecta al ciclo de dibujo de `ui.cpp` y trabaja sobre el snapshot `FpState`, sin leer memoria del juego desde el hilo de renderizado. Incluye:
 
-- Placas metálicas y ventana del retrato, reutilizando `FightPanels_Art` y `ModsUi_PortraitFace`.
-- Barra de vida segmentada en siete reservas, dirección de vaciado configurable y rastro interpolado del daño; celdas de Ki normales y de poder máximo, y barra de Blast.
-- Destello y fragmentos iniciales al agotarse la barra de vida, además de rayos azules durante el Ki cargado/poder potenciado.
-- Emblema central con temporizador/infinito.
-- Indicadores de modificadores, contador de golpes/daño con mensajes básicos de evento y bandeja de equipo con medidor Tag y retratos de miembros.
-- Máscara nativa de los elementos originales del HUD (medidores, temporizador y combo), con exclusión mutua respecto del Modern HUD.
+- Marco metálico con degradado, placas separadas y ventana de retrato; usa `FightPanels_Art` y `ModsUi_PortraitFace`.
+- Barra de vida trapezoidal, siete reservas, dirección de vaciado, rastro de daño y explosión segmentada de la barra al morir.
+- Celdas inclinadas de Ki, rastro de consumo, brillo de carga y pulso de Ki completo; barra Blast y rayos eléctricos.
+- Retrato con pulso rojo a poca vida y banda gris/sacudida al morir.
+- Explosión posterior del marco con piezas individuales, desplazamiento, rotación, temporización y chispas.
+- Emblema central con temporizador/infinito y ajuste vertical.
+- Modificadores de estado, bandeja de equipo, medidor Tag, retratos de miembros, contador de golpes/daño y mensajes de eventos.
+- Máscara nativa de medidores, temporizador y combo del HUD original, y exclusión mutua con Modern HUD.
 
-En **F1 > Mods > Modo Infinite World > HUD Infinite World** se añadió **Usar renderizador nativo (experimental)**. Está desactivado por defecto: el Lua sigue siendo el modo compatible completo. Al activar el renderer nativo, el callback Lua `HUD_Infinite_World` se omite y se utiliza la implementación C++ inicial. Para volver al comportamiento original basta con desactivar esa opción.
+El audio se solicita desde el renderer, pero se inicia y administra en `Mods_Tick`, no en el hilo gráfico. Se reutiliza SDL/miniaudio, con control de volumen y limpieza al desactivar el modo. El archivo de ejemplo está en `port/examples/mods/HUD_Infinite_World/explosion.mp3`; para reproducirlo, debe estar también en la carpeta de mods de ejecución descrita en **Recursos adicionales recibidos**.
 
-**Aún no hay paridad con Lua.** Faltan la explosión encadenada completa de la barra y la separación/rotación de cada pieza del marco, los efectos de retrato (latido rojo, escala de grises y sacudida), el acabado exacto del acero y las celdas, la temporización idéntica del combo/eventos, el efecto de carga de Ki, los controles restantes y el sonido `explosion.wav`. No debe considerarse una sustitución final ni eliminarse el mod Lua. El WAV recibido tampoco se ha incorporado todavía al árbol ni al sistema nativo de audio.
+En **F1 > Mods > Modo Infinite World > HUD Infinite World** están los controles de opacidad, posición, temporizador, retratos, zoom, dirección de vaciado, rastro, sonido/volumen, combo, rayos, modificadores y equipo. El renderer nativo sigue desactivado por defecto. Al activarlo, se omite el callback Lua `HUD_Infinite_World`; al desactivarlo se recupera el renderer Lua. El interruptor maestro `Modo Infinite World` continúa siendo la autoridad para habilitar el conjunto.
+
+**Pendiente para paridad:** acabado y geometría exactos comparados con el Lua, iconografía real de modificadores, tipografía/gradientes/espaciado del combo y sincronización fina de todos los eventos, más comparación en pantalla de ambos lados, modos de equipo y resoluciones. El Lua se conserva como fallback hasta completar estas comprobaciones.
 
 ### Verificación pendiente
 
@@ -171,4 +177,4 @@ En **F1 > Mods > Modo Infinite World > HUD Infinite World** se añadió **Usar r
 
 ## Estado actual
 
-Se añadieron reemplazos nativos para anuncios y cartel de técnicas, y la cámara 2D nativa está integrada. El interruptor maestro **Modo Infinite World** ya gobierna los anuncios, el cartel de técnicas y la cámara; los callbacks Lua equivalentes se omiten mientras su reemplazo nativo está activo. Los scripts originales siguen en el repositorio. La migración nativa del HUD completo, su inclusión bajo el interruptor maestro y la integración del WAV recibido siguen pendientes.
+Se añadieron reemplazos nativos para anuncios y cartel de técnicas, y la cámara 2D nativa está integrada. El interruptor maestro **Modo Infinite World** ya gobierna los anuncios, el cartel de técnicas y la cámara; los callbacks Lua equivalentes se omiten mientras su reemplazo nativo está activo. Los scripts originales siguen en el repositorio. La migración del HUD ya tiene renderer C++ experimental, efectos de muerte y audio nativo integrado. La paridad visual y las pruebas dentro del juego siguen pendientes.
