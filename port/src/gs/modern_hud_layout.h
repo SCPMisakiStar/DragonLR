@@ -647,16 +647,29 @@ struct Painter {
         A = cellsKeepA;
         if (an.mpMode > 0.001f) {
             A *= an.mpMode;
-            /* The unified Max Power bar keeps the row's full span, curved stroke and slanted ends. */
-            strip(st, kiView, kKiX, kiRowEnd, 44, 12, 12, 6, 6,
-                  rgba(8, 27, 68, 1), rgba(5, 17, 46, 1));
-            outline(st, rgba(0, 0, 0, 1), 1.0f * u);
+            /* Five rising sectors share the exact span and curved baseline of the ki rows. */
+            const float sectorGap = 2.0f;
+            const float sectorWidth = (kiRowWidth - sectorGap * 4.0f) / 5.0f;
             const float progress = clamp01(an.mp);
-            if (progress > 0.001f) {
-                const float lineStart = kKiX + 4.0f;
-                const float lineEnd = lineStart + (kiRowWidth - 8.0f) * progress;
-                strip(st, kiView, lineStart, lineEnd, 49.0f, 2.0f, 2.0f, 0, 0,
-                      col(kMp[0], 1.0f, 1), col(kMp[1], 1.0f, 1));
+            for (int i = 0; i < 5; i++) {
+                const float x0 = kKiX + (sectorWidth + sectorGap) * (float)i;
+                const float x1 = x0 + sectorWidth;
+                const float height = 5.0f + 1.75f * (float)i;
+                const float leftCut = i == 0 ? 5.0f : 0.0f;
+                const float rightCut = i == 4 ? 5.0f : 0.0f;
+                strip(st, kiView, x0, x1, 44, height, height, leftCut, rightCut,
+                      rgba(8, 27, 68, 1), rgba(5, 17, 46, 1));
+                outline(st, rgba(0, 0, 0, 1), 1.0f * u);
+
+                /* The blue depletion line advances through the five sectors in order. */
+                const float sectorProgress = clamp01(progress * 5.0f - (float)i);
+                if (sectorProgress > 0.001f) {
+                    const float lineStart = x0 + 2.0f;
+                    const float lineEnd = lineStart + (sectorWidth - 4.0f) * sectorProgress;
+                    const float lineY = 44.0f + (height - 2.0f) * 0.5f;
+                    strip(st, kiView, lineStart, lineEnd, lineY, 2.0f, 2.0f, 0, 0,
+                          col(kMp[0], 1.0f, 1), col(kMp[1], 1.0f, 1));
+                }
             }
         }
         A = keepA; u = baseU; tintR = r; tintG = g; tintB = b;
