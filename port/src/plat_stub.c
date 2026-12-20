@@ -634,8 +634,12 @@ float Port_WideFactor(void) {
    Port_PageAspectMilli is the shape of the page being shown now: what the present step and the loading screens
    go by. (PORT_HOST: the player's setting, not the game's state.) */
 PORT_HOST static int sMenus43 = -1;
+PORT_HOST static int sMenus43Gen = -1;
+extern int Port_SettingsGeneration(void); /* plat_settings.c: the launcher changed the file */
 int Port_Menus43(void) {
-    if (sMenus43 < 0) {
+    int gen = Port_SettingsGeneration();
+    if (sMenus43 < 0 || gen != sMenus43Gen) {
+        sMenus43Gen = gen;
         sMenus43 = Port_Setting("menus_43", 0) != 0;
     }
     return sMenus43;
@@ -649,8 +653,11 @@ void Port_Menus43Set(int on) {
    layout has it; one who chose Stretched or 4:3 keeps that (the choice saves both settings; an older "Menus in 4:3"
    saved menus_43 alone, which still wins). */
 PORT_HOST static int sMenusWide = -1;
+PORT_HOST static int sMenusWideGen = -1;
 int Port_MenusWide(void) {
-    if (sMenusWide < 0) {
+    int gen = Port_SettingsGeneration();
+    if (sMenusWide < 0 || gen != sMenusWideGen) {
+        sMenusWideGen = gen;
         sMenusWide = Port_Setting("menus_wide", 1) != 0;
     }
     return sMenusWide && !Port_Menus43();

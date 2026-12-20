@@ -1926,9 +1926,9 @@ public class LauncherActivity extends Activity {
 
     private void addMenuLayoutOptions(LinearLayout content) {
         addSettingNote(content, "Presentación de los menús");
-        int wide = engineSetting("menus_wide", 0);
-        int fourThree = engineSetting("menus_43", 0);
-        int current = wide != 0 ? 2 : fourThree != 0 ? 1 : 0;
+        int wide = engineSetting("menus_wide", 1); // the engine's default is Panorámicos
+        int fourThree = engineSetting("menus_43", 0); // wins over wide, as in the engine
+        int current = fourThree != 0 ? 1 : wide != 0 ? 2 : 0;
         String[] names = {"Estirados", "Proporción 4:3", "Panorámicos (beta)"};
         for (int i = 0; i < names.length; i++) {
             final int choice = i;

@@ -14,6 +14,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <time.h>
+#include <sys/stat.h>
 #include "plat_settings.h"
 
 #define MAX_SETTINGS 200
@@ -27,6 +29,12 @@ static int sDirty;
 static int sCount;
 static pthread_once_t sOnce = PTHREAD_ONCE_INIT;
 static pthread_mutex_t sLock = PTHREAD_MUTEX_INITIALIZER;
+/* The launcher (another process) writes the same file while the game waits in the background: the file's time is
+   looked at about twice a second and, when it changed and the game has nothing of its own to write, the file is read
+   again; the generation changes with each read so that cached settings know to look again. */
+static long long sMtimeSec, sMtimeNsec;
+static long long sPollMs;
+static volatile int sGeneration;
 
 /* The file is pinned to an absolute path the first time it is needed: the launcher makes the app folder the current
    directory before the game starts, so a later chdir (a mod, a library) can never move or split the settings. */
@@ -58,7 +66,17 @@ static const char *path(void) {
     return sPathOn ? sPath : NULL;
 }
 
-static void load(void) {
+static void file_time(long long *sec, long long *nsec) {
+    struct stat st;
+
+    *sec = *nsec = 0;
+    if (path() != NULL && stat(path(), &st) == 0) {
+        *sec = (long long)st.st_mtim.tv_sec;
+        *nsec = (long long)st.st_mtim.tv_nsec;
+    }
+}
+
+static void parse_file(void) {
     char line[128], name[24];
     int value;
     FILE *fp = path() != NULL ? fopen(path(), "r") : NULL;
@@ -80,12 +98,50 @@ static void load(void) {
     }
 }
 
+static void load(void) {
+    file_time(&sMtimeSec, &sMtimeNsec);
+    parse_file();
+}
+
+/* With sLock held. */
+static void poll_locked(void) {
+    struct timespec ts;
+    long long now, sec, nsec;
+
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    now = (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+    if (now - sPollMs < 500) {
+        return;
+    }
+    sPollMs = now;
+    file_time(&sec, &nsec);
+    if ((sec != sMtimeSec || nsec != sMtimeNsec) && !sDirty) {
+        sCount = 0;
+        sTextCount = 0;
+        parse_file();
+        sMtimeSec = sec;
+        sMtimeNsec = nsec;
+        sGeneration++;
+        fprintf(stderr, "bt3: settings file changed: read again (generation %d)\n", sGeneration);
+    }
+}
+
+/* Changes whenever the settings were read again from the file (checked here at most twice a second). */
+int Port_SettingsGeneration(void) {
+    pthread_once(&sOnce, load);
+    pthread_mutex_lock(&sLock);
+    poll_locked();
+    pthread_mutex_unlock(&sLock);
+    return sGeneration;
+}
+
 /* The saved value of a setting, or `def` when the file does not have it. */
 int Port_Setting(const char *name, int def) {
     int i, v = def;
 
     pthread_once(&sOnce, load);
     pthread_mutex_lock(&sLock);
+    poll_locked();
     for (i = 0; i < sCount; i++) {
         if (strcmp(sSet[i].name, name) == 0) {
             v = sSet[i].value;
@@ -190,6 +246,7 @@ void Port_SettingsWrite(void) {
         }
     }
     sDirty = 0;
+    file_time(&sMtimeSec, &sMtimeNsec); /* our own write is not a change to read again */
     pthread_mutex_unlock(&sLock);
 }
 
