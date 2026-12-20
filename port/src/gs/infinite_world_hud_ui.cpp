@@ -55,6 +55,28 @@ struct View {
         dl->AddRectFilled(ImVec2(std::min(a.x,b.x),a.y),ImVec2(std::max(a.x,b.x),b.y),c,rounding*scale);
     }
 };
+static void scan_x(const float (*poly)[2],int n,float y,float *lo,float *hi) {
+    *lo=1e9f; *hi=-1e9f;
+    for(int i=0;i<n;i++){
+        const float xa=poly[i][0],ya=poly[i][1],xb=poly[(i+1)%n][0],yb=poly[(i+1)%n][1];
+        if(std::fabs(yb-ya)<1e-5f){if(std::fabs(y-ya)<1e-4f){*lo=std::min(*lo,std::min(xa,xb));*hi=std::max(*hi,std::max(xa,xb));}}
+        else if((ya<=y&&yb>=y)||(yb<=y&&ya>=y)){const float xx=xa+(xb-xa)*(y-ya)/(yb-ya);*lo=std::min(*lo,xx);*hi=std::max(*hi,xx);}
+    }
+}
+static void draw_head_frame(const View &v) {
+    for(float y=22.0f;y<60.8f;y+=.8f){
+        float lo,hi,wl,wh;
+        scan_x(kHead,16,y,&lo,&hi); scan_x(kWindow,6,y,&wl,&wh);
+        const float shade=1.0f-.32f*clamp01((y-22.0f)/39.0f);
+        const ImU32 steel=colour((int)(206*shade),(int)(214*shade),(int)(222*shade),1,v.opacity);
+        if(lo<=hi){
+            if(wl>wh){v.rect(lo,y,hi-lo,.9f,steel);}
+            else {if(wl>lo)v.rect(lo,y,wl-lo,.9f,steel);if(hi>wh)v.rect(wh,y,hi-wh,.9f,steel);}
+        }
+    }
+    for(int i=0;i<16;i++)v.line(kHead[i][0],kHead[i][1],kHead[(i+1)%16][0],kHead[(i+1)%16][1],colour(24,40,50,.95f,v.opacity),.85f);
+    for(int i=0;i<6;i++)v.line(kWindow[i][0],kWindow[i][1],kWindow[(i+1)%6][0],kWindow[(i+1)%6][1],colour(200,208,218,.95f,v.opacity),.8f);
+}
 static void draw_portrait(const View &v, const FpSide &s, bool enabled, int zoom, float hp) {
     const FpMember *m = s.active >= 0 && s.active < FP_MEMBERS ? &s.m[s.active] : NULL;
     if (!enabled || !m || !m->present) return;
@@ -75,11 +97,12 @@ static void draw_side(const FpState &state,int sideIndex,bool right,float ox,flo
     const int lift=setting("iw_hud_lift",11);
     v.oy -= lift*scale;
     const bool portraits=setting("iw_hud_portraits",1)!=0;
-    // Dark portrait aperture and the characteristic steel head plate.
-    v.polygon(kHead,16,colour(86,118,132,1,opacity));
+    // Portrait window first; the steel is scan-filled around its exact polygonal aperture.
+    const float aperture[6][2]={{29,25.5f},{54,25.5f},{50,46},{40,50},{22,50.5f},{13,45.5f}};
+    v.polygon(aperture,6,colour(right?70:14,right?22:16,right?60:68,1,opacity));
     draw_portrait(v,s,portraits,setting("iw_hud_portrait_zoom",90),
                   s.active>=0&&s.active<FP_MEMBERS?s.m[s.active].hp:0);
-    for(int i=0;i<16;i++) v.line(kHead[i][0],kHead[i][1],kHead[(i+1)%16][0],kHead[(i+1)%16][1],colour(24,40,50,.95f,opacity),.85f);
+    draw_head_frame(v);
     // Metallic top plate and its highlight.
     const float top[4][2]={{54.3f,24},{168.4f,24},{165,37.5f},{51.7f,37.5f}};
     v.polygon(top,4,colour(116,146,164,1,opacity));
