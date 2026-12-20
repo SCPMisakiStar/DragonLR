@@ -139,17 +139,17 @@ int main() {
         assert(near(curve(kPipX), 20.430720f, 0.001f));
         assert(near(curve(kBarX1), 56.674505f, 0.001f));
         assert(curve(curveMid) > curveChordMid + 7.29f && curve(curveMid) < curveChordMid + 7.31f);
-        // Six reserve segments keep their original 17x8 size, sit on the health-bar centreline,
-        // and the main bar begins exactly where the sixth reserve segment ends.
+        // Six reserve segments are 12x17, sit on the health-bar centreline,
+        // and leave a 30-unit gap before the main health bar.
         const float lastReserveEnd = kPipX + 5.0f * kPipStep + kPipW;
-        assert(near(kBarX0, lastReserveEnd));
+        assert(near(kBarX0 - lastReserveEnd, 30.0f));
         bool foundReserve = false;
         for (const auto &band : r.bands) {
             if (band.top.size() < 4 || band.cb.empty()) continue;
             const float x = band.top[0];
             if (near(x, kPipX + 4.0f) && near(band.top[1], curve(x) + kPipY)) {
                 assert(near(band.bot[2 * (band.bot.size() / 2 - 1)] - band.bot[0], kPipW));
-                assert(near(band.bot[1], curve(kPipX) + kPipY + 8.0f));
+                assert(near(band.bot[1], curve(kPipX) + kPipY + 17.0f));
                 foundReserve = true;
                 break;
             }
