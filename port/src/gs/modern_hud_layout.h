@@ -41,7 +41,7 @@ const float kOutline[4] = {0, 0, 0, 0.9f};   /* every part's outline */
 const float kLost[4] = {228, 28, 28, 0.95f}; /* health and ki just lost, before it runs down */
 const float kMp[2][3] = {{130, 210, 255}, {40, 110, 255}};              /* powered-up fill */
 const float kKiBorder[3] = {235, 235, 235};                                /* white empty-cell frame */                                  /* permanent gold frame */
-const float kKiBack[3] = {82, 82, 82};                                      /* grey empty-cell interior */                                          /* black empty-cell interior */
+const float kKiBack[3] = {115, 115, 115};                                      /* grey empty-cell interior */                                          /* black empty-cell interior */
 const float kKiFill[2][3] = {{220, 165, 35}, {190, 125, 15}};                /* brighter, more vivid gold normal ki fill */
 const float kKi[2][2][3] = {{{255, 222, 84}, {240, 168, 10}}, {{255, 170, 60}, {255, 96, 30}}}; /* original Max Power/Powered Up palette */
 const float kStatColour[4][3] = {{232, 70, 52}, {70, 200, 255}, {120, 150, 255}, {255, 210, 60}};
@@ -615,7 +615,7 @@ struct Painter {
                 outline(st, outlineC(), 1.0f * u);
                 if (goldGlow) { gold_edge_line(st); }
                 strip(st, kiView, x + 2.5f, x + 2.5f + (kKiW - 5), 46.5f, 7, 7, 5, 5,
-                      col(kKiBack, 1.0f, 1), col(kKiBack, 1.0f, 1));
+                      col(kKiBack, 1.0f, 0.85f), col(kKiBack, 1.0f, 0.85f));
             } else {
                 /* Keep the original appearance for Max Power charging and the active Powered Up state. */
                 strip(st, kiView, x, x + kKiW, 44, 12, 12, 6, 6,
