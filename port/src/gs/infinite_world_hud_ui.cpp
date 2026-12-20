@@ -16,6 +16,7 @@ void Port_InfiniteWorldHudChanged(void);
 int Port_InfiniteWorldHudNativeActive(void);
 }
 extern ImFont *Ui_FontBold(void);
+extern "C" const char *MenuTranslation_Locale(void);
 bool FightPanels_Art(const char *path, int chara, int costume, SDL_GPUTexture **tex, float *hx, float *hy,
                      float *hs, float *fx, float *fy);
 void ModsUi_PortraitFace(ImDrawList *dl, SDL_GPUTexture *tex, float fx, float fy, float faceX, float faceY, float pw,
@@ -139,6 +140,11 @@ struct HudSideAnim {
     int key;
     float hpTrail,lastHp,kiTrail,lastKi,blast;
     double at,hpHitAt,kiHitAt,deathAt;
+    bool hitSeqSet,msgSeqSet,comboOn;
+    unsigned hitSeq,msgSeq;
+    double comboAt,comboOutAt,popAt,msgAt,damageAt;
+    int hits,msg;
+    float damage;
 };
 static HudSideAnim sHudAnim[2];
 static void update_anim(HudSideAnim &a,const FpSide &s,double now) {
@@ -162,6 +168,15 @@ static void update_anim(HudSideAnim &a,const FpSide &s,double now) {
         if(now-a.kiHitAt>.5)a.kiTrail=std::max(ki,a.kiTrail-std::max(12000.f,(a.kiTrail-ki)*3.f)*dt);
     }else a.kiTrail=ki;
     a.blast+=(float(s.blast)-a.blast)*clamp01(dt*10.f);
+    if(!a.hitSeqSet){a.hitSeqSet=true;a.hitSeq=s.hitSeq;}
+    else if(a.hitSeq!=s.hitSeq){
+        a.hitSeq=s.hitSeq;
+        if(s.hudHits>=2){if(!a.comboOn)a.comboAt=now;a.comboOn=true;a.hits=s.hudHits;a.popAt=now;}
+        else if(a.comboOn){a.comboOn=false;a.comboOutAt=now;}
+    }
+    if(!a.msgSeqSet){a.msgSeqSet=true;a.msgSeq=s.msgSeq;}
+    else if(a.msgSeq!=s.msgSeq){a.msgSeq=s.msgSeq;a.msg=s.msg>=0&&s.msg<5?s.msg:0;a.msgAt=now;}
+    if(s.hudDamage>=0&&s.hudDamage!=a.damage){a.damage=(float)s.hudDamage;a.damageAt=now;}
     a.lastHp=hp;a.lastKi=ki;a.at=now;
 }
 static void draw_health_explosion(const View &v,double t) {
@@ -305,22 +320,45 @@ static void draw_side(const FpState &state,int sideIndex,bool right,float ox,flo
         }
     }
     draw_team_cards(trayView,s);
-    // Combo counter, damage and event notices.
+    // Infinite World combo counter, damage and short event notices.
     if(setting("iw_hud_combo",1)){
         ImFont *font=Ui_FontBold();
         if(font){
-            char txt[64];
-            if(s.hudHits>=2){
-                std::snprintf(txt,sizeof(txt),"%d HITS",s.hudHits);
-                ImVec2 at=v.p(24.f+setting("iw_hud_combo_x",0),68.f+setting("iw_hud_combo_y",0));
-                if(right) at.x-=font->CalcTextSizeA(21.f*scale,FLT_MAX,0,txt).x;
-                v.dl->AddText(font,21.f*scale,at,colour(255,255,255,1,opacity),txt);
+            const HudSideAnim &a=anim;
+            const float u=scale*281.f/448.f;
+            const float sx=(float)setting("iw_hud_combo_x",0)*281.f/448.f;
+            const float sy=(float)setting("iw_hud_combo_y",0)*281.f/448.f;
+            const float edge=right?375.f-7.f-sx:7.f+sx;
+            const float in= a.comboOn?clamp01((float)((now-a.comboAt)/.15)):1.f-clamp01((float)((now-a.comboOutAt)/.25));
+            if(in>.001f){
+                const float slide=(1.f-in)*30.f;
+                char label[64];std::snprintf(label,sizeof(label),"%d HITS",std::min(999,a.hits));
+                const float size=19.5f*u;
+                ImVec2 at=v.p(right?edge+slide:edge-slide, (151.5f+21.3f+sy)*281.f/448.f);
+                if(right)at.x-=font->CalcTextSizeA(size,FLT_MAX,0,label).x;
+                v.dl->AddText(font,size,at,colour(255,220,125,in,opacity),label);
+                if(a.damage>0){
+                    const float age=clamp01((float)((now-a.damageAt)/.8));
+                    const float dmg= a.damage*(age*age*(3.f-2.f*age));
+                    std::snprintf(label,sizeof(label),"DAMAGE %d",(int)(dmg+.5f));
+                    const float ds=15.f*u;
+                    ImVec2 da=v.p(right?edge+slide:edge-slide,(151.5f+41.7f+sy)*281.f/448.f);
+                    if(right)da.x-=font->CalcTextSizeA(ds,FLT_MAX,0,label).x;
+                    v.dl->AddText(font,ds,da,colour(255,185,80,in,opacity),label);
+                }
             }
-            if(s.hudDamage>0){
-                std::snprintf(txt,sizeof(txt),"%d",s.hudDamage);
-                ImVec2 at=v.p(24.f+setting("iw_hud_combo_x",0),42.f+setting("iw_hud_combo_y",0));
-                if(right) at.x-=font->CalcTextSizeA(16.f*scale,FLT_MAX,0,txt).x;
-                v.dl->AddText(font,16.f*scale,at,colour(255,204,84,1,opacity),txt);
+            const double msgAge=now-a.msgAt;
+            if(a.msgAt>0&&msgAge<1.4){
+                const float fade=msgAge<.1?clamp01((float)(msgAge/.1)):msgAge>1.3?clamp01((float)((1.4-msgAge)/.1)):1.f;
+                static const char *es[5]={"¡CONTRAATAQUE!","¡PODER MÁXIMO!","FIJAR OBJETIVO","¡PRIMER ATAQUE!","¡IMPULSO!"};
+                static const char *en[5]={"COUNTER!","MAX POWER!","LOCK ON","FIRST ATTACK!","BOOST!"};
+                const char *msg=es[a.msg];
+                const char *locale=MenuTranslation_Locale();
+                if(locale&&std::strncmp(locale,"es",2)!=0)msg=en[a.msg];
+                const float ms=15.f*u;
+                ImVec2 ma=v.p(right?edge:edge,(151.5f+68.8f+sy)*281.f/448.f);
+                if(right)ma.x-=font->CalcTextSizeA(ms,FLT_MAX,0,msg).x;
+                v.dl->AddText(font,ms,ma,colour(210,230,255,fade,opacity),msg);
             }
         }
     }
