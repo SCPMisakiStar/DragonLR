@@ -52,10 +52,11 @@ inline float curve(float x) { return 20.0f + 0.000105f * (x - 150.0f) * (x - 150
 /* ------------------------------------------------------------------------------------------------- the view */
 struct View {
     bool right;
-    float u, ox, oy, W; /* pixels a design unit; the picture's corner and width in pixels */
-    float dx, dy;       /* a shake, pixels */
-    float X(float x) const { return ox + (right ? W - x * u : x * u) + dx; }
-    float Y(float y) const { return oy + y * u + dy; }
+    float u, ox, oy, W;
+    float dx, dy;
+    float sx, sy;
+    float X(float x) const { return ox + (right ? W - x * u * sx : x * u * sx) + dx; }
+    float Y(float y) const { return oy + y * u * sy + dy; }
 };
 
 /* ------------------------------------------------------------------------------------------------- the animation */
@@ -139,20 +140,25 @@ struct Offsets {
     float portraitX, portraitY, stocksX, stocksY, healthX, healthY, kiX, kiY, statsX, statsY, comboX, comboY, timerX, timerY;
     float portraitScale, stocksScale, healthScale, kiScale, statsScale, comboScale, timerScale;
     float portraitAlpha, stocksAlpha, healthAlpha, kiAlpha, statsAlpha, comboAlpha, timerAlpha;
-    Offsets() : portraitX(0), portraitY(0), stocksX(0), stocksY(0), healthX(0), healthY(0), kiX(0), kiY(0), statsX(0), statsY(0), comboX(0), comboY(0), timerX(0), timerY(0), portraitScale(1), stocksScale(1), healthScale(1), kiScale(1), statsScale(1), comboScale(1), timerScale(1), portraitAlpha(1), stocksAlpha(1), healthAlpha(1), kiAlpha(1), statsAlpha(1), comboAlpha(1), timerAlpha(1) {}
+    float portraitWidth, portraitHeight, stocksWidth, stocksHeight, healthWidth, healthHeight, kiWidth, kiHeight, statsWidth, statsHeight, comboWidth, comboHeight, timerWidth, timerHeight;
+    uint32_t portraitColor, stocksColor, healthColor, kiColor, statsColor, comboColor, timerColor;
+    Offsets() : portraitX(0), portraitY(0), stocksX(0), stocksY(0), healthX(0), healthY(0), kiX(0), kiY(0), statsX(0), statsY(0), comboX(0), comboY(0), timerX(0), timerY(0), portraitScale(1), stocksScale(1), healthScale(1), kiScale(1), statsScale(1), comboScale(1), timerScale(1), portraitAlpha(1), stocksAlpha(1), healthAlpha(1), kiAlpha(1), statsAlpha(1), comboAlpha(1), timerAlpha(1), portraitWidth(1), portraitHeight(1), stocksWidth(1), stocksHeight(1), healthWidth(1), healthHeight(1), kiWidth(1), kiHeight(1), statsWidth(1), statsHeight(1), comboWidth(1), comboHeight(1), timerWidth(1), timerHeight(1), portraitColor(0xFFFFFFFFu), stocksColor(0xFFFFFFFFu), healthColor(0xFFFFFFFFu), kiColor(0xFFFFFFFFu), statsColor(0xFFFFFFFFu), comboColor(0xFFFFFFFFu), timerColor(0xFFFFFFFFu) {}
 };
 
 template <class Sink>
 struct Painter {
     Sink &s;
     float u, ox, oy, W;
-    float A;      /* the whole HUD's alpha: its fade times the setting */
+    float A;
+    float tintR, tintG, tintB;
     double now;
-    Painter(Sink &sink, float u_, float ox_, float oy_, float W_, float A_, double now_) : s(sink), u(u_), ox(ox_), oy(oy_), W(W_), A(A_), now(now_) {}
+    Painter(Sink &sink, float u_, float ox_, float oy_, float W_, float A_, double now_) : s(sink), u(u_), ox(ox_), oy(oy_), W(W_), A(A_), tintR(1.0f), tintG(1.0f), tintB(1.0f), now(now_) {}
 
-    View view(bool right, float dx = 0.0f, float dy = 0.0f) const { View v; v.right = right; v.u = u; v.ox = ox; v.oy = oy; v.W = W; v.dx = dx; v.dy = dy; return v; }
+    View view(bool right, float dx = 0.0f, float dy = 0.0f, float sx = 1.0f, float sy = 1.0f) const { View v; v.right = right; v.u = u; v.ox = ox; v.oy = oy; v.W = W; v.dx = dx; v.dy = dy; v.sx = sx; v.sy = sy; return v; }
+    void set_tint(uint32_t c) { tintR = (float)((c >> 16) & 255u) / 255.0f; tintG = (float)((c >> 8) & 255u) / 255.0f; tintB = (float)(c & 255u) / 255.0f; }
 
     Rgba rgba(float r, float g, float b, float a) const {
+        r *= tintR; g *= tintG; b *= tintB;
         int al = (int)floorf(255.0f * a * A + 0.5f);
         al = al < 0 ? 0 : al > 255 ? 255 : al;
         return ((unsigned)floorf(r) << 24) | ((unsigned)floorf(g) << 16) | ((unsigned)floorf(b) << 8) | (unsigned)al;
@@ -342,35 +348,36 @@ struct Painter {
         A = keep;
     }
 
-    void draw_timer(const Timer &timer, float cxPx, float dyPx, float scale = 1.0f, float alpha = 1.0f) {
+    void draw_timer(const Timer &timer, float cxPx, float dyPx, float scale = 1.0f, float alpha = 1.0f, float width = 1.0f, float height = 1.0f, uint32_t color = 0xFFFFFFFFu) {
         if (!timer.set) {
             return;
         }
-        const float baseU = u, baseA = A;
-        u = baseU * clamp01(scale > 0.0f ? scale : 1.0f); A = baseA * clamp01(alpha);
+        const float baseU = u, baseA = A, keepR = tintR, keepG = tintG, keepB = tintB;
+        u = baseU * clamp01(scale > 0.0f ? scale : 1.0f); A = baseA * clamp01(alpha); set_tint(color);
+        const float ux = u * clamp01(width), uy = u * clamp01(height);
         /* (the Lua draws at hud.w / 2 and 6 / 62 units from the top: here pixels from the picture's centre line) */
-        const float cx = cxPx, w = 132 * u, h = 62 * u, sl = 14 * u, top = oy + dyPx + 6 * u;
+        const float cx = cxPx, w = 132 * ux, h = 62 * uy, sl = 14 * ux, top = oy + dyPx + 6 * uy;
         const float a[2] = {cx - w / 2, top}, b[2] = {cx + w / 2, top}, c[2] = {cx + w / 2 - sl, top + h}, d[2] = {cx - w / 2 + sl, top + h};
-        const float dn = 4 * u;
+        const float dn = 4 * uy;
         const float sa[2] = {a[0], a[1] + dn}, sb[2] = {b[0], b[1] + dn}, sc2[2] = {c[0], c[1] + dn}, sd[2] = {d[0], d[1] + dn};
         const Rgba sh = rgba(0, 0, 0, 0.35f);
         plate(sa, sb, sc2, sd, sh, sh, sh, sh);
         plate(a, b, c, d, rgba(30, 60, 118, 0.95f), rgba(30, 60, 118, 0.95f), rgba(7, 16, 38, 0.95f), rgba(7, 16, 38, 0.95f));
         const float quad[8] = {a[0], a[1], b[0], b[1], c[0], c[1], d[0], d[1]};
-        s.path(quad, 4, rgba(140, 190, 255, 0.7f), 1.4f * u, true);
-        const float ln[4] = {cx - w / 2 + sl + 6 * u, top + h + 5 * u, cx + w / 2 - sl - 6 * u, top + h + 5 * u};
-        s.path(ln, 2, rgba(150, 235, 255, 0.9f), 2.5f * u, false);
+        s.path(quad, 4, rgba(140, 190, 255, 0.7f), 1.4f * fmin2(ux, uy), true);
+        const float ln[4] = {cx - w / 2 + sl + 6 * ux, top + h + 5 * uy, cx + w / 2 - sl - 6 * u, top + h + 5 * u};
+        s.path(ln, 2, rgba(150, 235, 255, 0.9f), 2.5f * fmin2(ux, uy), false);
         if (timer.clock && timer.value < 0) { /* no limit: a lemniscate, leaning as the numbers do */
             float pts[2 * 64];
-            const float r = 34 * u;
+            const float r = 34 * fmin2(ux, uy);
             for (int i = 0; i < 64; i++) {
                 const float t = 2 * kPi * (float)i / 64.0f, dd = 1.0f + sinf(t) * sinf(t);
                 const float x = r * cosf(t) / dd, y = r * sinf(t) * cosf(t) / dd * 1.25f;
-                pts[2 * i] = cx + x - 0.16f * y; pts[2 * i + 1] = top + h * 0.5f + y;
+                pts[2 * i] = cx + x - 0.16f * y; pts[2 * i + 1] = top + h * 0.5f + y * (uy / fmax2(ux, 0.001f));
             }
-            s.path(pts, 64, rgba(4, 10, 28, 0.95f), 12 * u, true);
-            s.path(pts, 64, rgba(225, 245, 255, 1), 5 * u, true);
-            u = baseU; A = baseA;
+            s.path(pts, 64, rgba(4, 10, 28, 0.95f), 12 * fmin2(ux, uy), true);
+            s.path(pts, 64, rgba(225, 245, 255, 1), 5 * fmin2(ux, uy), true);
+            u = baseU; A = baseA; tintR = keepR; tintG = keepG; tintB = keepB;
             return;
         }
         const int t = timer.value > 999 ? 999 : timer.value < 0 ? 0 : timer.value;
@@ -380,9 +387,9 @@ struct Painter {
         snprintf(num, sizeof(num), "%d", t);
         TextOpts o;
         o.grad = true; o.bottom = low ? rgba(255, 90, 60, pulse) : rgba(169, 226, 255, 1); o.outline = rgba(4, 10, 28, 0.95f);
-        o.outlineSize = 52 * u * 0.08f; o.lean = 0.16f; o.baseline = true;
-        s.text(cx, oy + dyPx + 56 * u, num, 52 * u, low ? rgba(255, 210, 200, pulse) : rgba(255, 255, 255, 1), 1, o);
-        u = baseU; A = baseA;
+        o.outlineSize = 52 * fmin2(ux, uy) * 0.08f; o.lean = 0.16f; o.baseline = true;
+        s.text(cx, oy + dyPx + 56 * uy, num, 52 * fmin2(ux, uy), low ? rgba(255, 210, 200, pulse) : rgba(255, 255, 255, 1), 1, o);
+        u = baseU; A = baseA; tintR = keepR; tintG = keepG; tintB = keepB;
     }
 
     void draw_side(int side, bool right, const SideIn &f, Anim &an, const Offsets &offsets, bool portraits, bool gauges, bool health, bool kiGauge, bool stocks, bool stats, bool combo, const char *wordHits, const char *wordDamage,
@@ -391,7 +398,7 @@ struct Painter {
         View v = view(right);
         const float baseU = u;
         if (!gauges) {
-            if (combo) { const float keepA = A; u = baseU * offsets.comboScale; A = keepA * offsets.comboAlpha; draw_combo(view(right, offsets.comboX * baseU, offsets.comboY * baseU), f, an, wordHits, wordDamage, msgs, dot); u = baseU; A = keepA; }
+            if (combo) { const float keepA = A, r = tintR, g = tintG, b = tintB; u = baseU * offsets.comboScale; A = keepA * offsets.comboAlpha; set_tint(offsets.comboColor); draw_combo(view(right, offsets.comboX * baseU, offsets.comboY * baseU, offsets.comboWidth, offsets.comboHeight), f, an, wordHits, wordDamage, msgs, dot); u = baseU; A = keepA; tintR = r; tintG = g; tintB = b; }
             return;
         }
         const float hpMax = f.hpMax > 0 ? (float)f.hpMax : 10000.0f;
@@ -436,19 +443,19 @@ struct Painter {
 
         /* the fighter */
         if (portraits) {
-            const float keepA = A; u = baseU * offsets.portraitScale; A = keepA * offsets.portraitAlpha;
-            View portraitV = view(right, offsets.portraitX * baseU, offsets.portraitY * baseU);
+            const float keepA = A, r = tintR, g = tintG, b = tintB; u = baseU * offsets.portraitScale; A = keepA * offsets.portraitAlpha; set_tint(offsets.portraitColor);
+            View portraitV = view(right, offsets.portraitX * baseU, offsets.portraitY * baseU, offsets.portraitWidth, offsets.portraitHeight);
             const float wx0 = portraitV.X(0), wx1 = portraitV.X(230);
             const float win[4] = {fmin2(wx0, wx1), portraitV.Y(0), fmax2(wx0, wx1), portraitV.Y(210)};
             const float fade[4] = {portraitV.X(kFaceX + 8), portraitV.Y(kFaceY - 10), 52 * u, 116 * u};
-            s.portrait(side, portraitV.X(kFaceX), portraitV.Y(kFaceY), kArtW * u, right, win, fade, rgba(255, 255, 255, 1));
-            u = baseU; A = keepA;
+            s.portrait(side, portraitV.X(kFaceX), portraitV.Y(kFaceY), kArtW * u * offsets.portraitWidth, right, win, fade, rgba(255, 255, 255, 1), offsets.portraitHeight);
+            u = baseU; A = keepA; tintR = r; tintG = g; tintB = b;
         }
 
         Strip st;
         if (stocks) {
-        const float keepA = A; u = baseU * offsets.stocksScale; A = keepA * offsets.stocksAlpha;
-        View stockV = view(right, offsets.stocksX * baseU, offsets.stocksY * baseU); /* independently scaled stock gauge */
+        const float keepA = A, r = tintR, g = tintG, b = tintB; u = baseU * offsets.stocksScale; A = keepA * offsets.stocksAlpha; set_tint(offsets.stocksColor);
+        View stockV = view(right, offsets.stocksX * baseU, offsets.stocksY * baseU, offsets.stocksWidth, offsets.stocksHeight); /* independently scaled stock gauge */
         /* blast stock: the number under the fighter, the blade round it lit as the next stock fills */
         const float stock = an.blast / 100000.0f;
         const int count = (int)floorf(stock + 0.001f), most = f.blastMax / 100000;
@@ -463,7 +470,7 @@ struct Painter {
         char num[8];
         snprintf(num, sizeof(num), "%d", count < 0 ? 0 : count > 99 ? 99 : count);
         number(stockV, num, 58, 258, 66);
-        u = baseU; A = keepA;
+        u = baseU; A = keepA; tintR = r; tintG = g; tintB = b;
         }
 
         /* health shakes for a moment after a hit */
@@ -475,7 +482,7 @@ struct Painter {
         }
 
         if (health) {
-        const float keepA = A; u = baseU * offsets.healthScale; A = keepA * offsets.healthAlpha; w.u = u;
+        const float keepA = A, r = tintR, g = tintG, b = tintB; u = baseU * offsets.healthScale; A = keepA * offsets.healthAlpha; set_tint(offsets.healthColor); w.u = u; w.sx = offsets.healthWidth; w.sy = offsets.healthHeight;
         /* the reserve bars: one pip per bar after the one being spent, each in its bar's colour */
         for (int i = 0; i <= bars - 2; i++) {
             const float x = kPipX + (float)i * kPipStep;
@@ -510,12 +517,12 @@ struct Painter {
             strip(st, w, x0 + 8 - c0, xe + 8 - c1, 18, s0, s1, c0, c1, rgba(255, 255, 255, 0.35f), rgba(255, 255, 255, 0.35f));
         }
         #undef MH_THICK
-        u = baseU; A = keepA;
+        u = baseU; A = keepA; tintR = r; tintG = g; tintB = b;
         }
 
         if (kiGauge) {
-        const float keepA = A; u = baseU * offsets.kiScale; A = keepA * offsets.kiAlpha;
-        View kiView = view(right, offsets.kiX * baseU, offsets.kiY * baseU);
+        const float keepA = A, r = tintR, g = tintG, b = tintB; u = baseU * offsets.kiScale; A = keepA * offsets.kiAlpha; set_tint(offsets.kiColor);
+        View kiView = view(right, offsets.kiX * baseU, offsets.kiY * baseU, offsets.kiWidth, offsets.kiHeight);
         /* ki: one cell per bar, close together, along the same stroke. Then the max power gauge: charging on with full ki
            fills it, shown as blue spreading over the full cells; when it is full the powered-up mode begins and the same
            gauge is its time, running down in blue. */
@@ -546,10 +553,10 @@ struct Painter {
                 strip(st, kiView, x + 2.5f, x + 2.5f + (kKiW - 5) * g, 46.5f, 7, 7, 5, 5, col(m0, charge, 1), col(m1, charge, 1));
             }
         }
-        u = baseU; A = keepA;
+        u = baseU; A = keepA; tintR = r; tintG = g; tintB = b;
         }
-        if (stats) { const float keepA = A; u = baseU * offsets.statsScale; A = keepA * offsets.statsAlpha; draw_stats(view(right, offsets.statsX * baseU, offsets.statsY * baseU), f, an, dt); u = baseU; A = keepA; }
-        if (combo) { const float keepA = A; u = baseU * offsets.comboScale; A = keepA * offsets.comboAlpha; draw_combo(view(right, offsets.comboX * baseU, offsets.comboY * baseU), f, an, wordHits, wordDamage, msgs, dot); u = baseU; A = keepA; }
+        if (stats) { const float keepA = A, r = tintR, g = tintG, b = tintB; u = baseU * offsets.statsScale; A = keepA * offsets.statsAlpha; set_tint(offsets.statsColor); draw_stats(view(right, offsets.statsX * baseU, offsets.statsY * baseU, offsets.statsWidth, offsets.statsHeight), f, an, dt); u = baseU; A = keepA; tintR = r; tintG = g; tintB = b; }
+        if (combo) { const float keepA = A, r = tintR, g = tintG, b = tintB; u = baseU * offsets.comboScale; A = keepA * offsets.comboAlpha; set_tint(offsets.comboColor); draw_combo(view(right, offsets.comboX * baseU, offsets.comboY * baseU, offsets.comboWidth, offsets.comboHeight), f, an, wordHits, wordDamage, msgs, dot); u = baseU; A = keepA; tintR = r; tintG = g; tintB = b; }
     }
 };
 
@@ -616,7 +623,7 @@ bool draw_hud(Sink &s, Hud &h, const FpState &st, double now, float u, float ox,
     // In Gameplay modern, an unlimited fight has no timer indicator at all (not even its frame).
     if (o.timer && !(g->timerClock != 0 && g->timer < 0)) {
         Timer t; t.set = g->battle && g->timerSet; t.value = g->timer; t.clock = g->timerClock != 0;
-        p.draw_timer(t, ox + W * 0.5f + o.offsets.timerX * u, o.offsets.timerY * u, o.offsets.timerScale, o.offsets.timerAlpha);
+        p.draw_timer(t, ox + W * 0.5f + o.offsets.timerX * u, o.offsets.timerY * u, o.offsets.timerScale, o.offsets.timerAlpha, o.offsets.timerWidth, o.offsets.timerHeight, o.offsets.timerColor);
     }
     return true;
 }
