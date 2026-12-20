@@ -881,6 +881,10 @@ void BtlChars_UpdateCollision(void) {
     }
 #ifdef PORT
     if (sBtlTheWorldFrames > 0 && sBtlTheWorldTarget >= 0) {
+        /* Keep the normal effect/body-hit pass active so ki blasts and other
+         * effect-driven hits can still reach the frozen target. Its movement
+         * remains stopped; BtlColl_UpdateTheWorld resolves fighter attacks. */
+        BtlBodyHit_Update();
         BtlColl_UpdateTheWorld(sBtlTheWorldTarget);
     } else
 #endif
