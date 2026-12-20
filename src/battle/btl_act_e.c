@@ -72,7 +72,6 @@ extern s32 BtlAct_GetRequested(BtlActEChr *chr);
 
 extern BtlActERoster *gBtlChars;
 extern s32 BtlOpp_GetClashCountB(BtlActEChr *chr);
-extern s32 BtlClash_IsIntro(void);
 extern void BtlChar_ClearFlagRange(BtlActEChr *chr, u32 a, u32 b);
 extern s32 BtlMember_HasAbility(BtlActEChr *chr, s32 n);
 extern s32 BtlMember_AddKi(BtlActEChr *chr, s32 amount);
