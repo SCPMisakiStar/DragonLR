@@ -193,13 +193,14 @@ int main() {
         assert(h.an[0].kiTrail < 100000 && h.an[0].kiTrail > 40000 && near(h.an[0].ki, 40000, 1.0f));
         for (int i = 0; i < 300; i++) { t += 1.0 / 60; draw_hud(r, h, s, t, U, 0, 0, W, opts(), labels(), false); }
         assert(near(h.an[0].kiTrail, 40000, 1.0f));
-        struct Cnt { int gold, blue, red; };
+        struct Cnt { int gold, yellow, blue, red; };
         auto kiFills = [](const Rec &rr) {
-            Cnt c = {0, 0, 0};
+            Cnt c = {0, 0, 0, 0};
             for (auto &b : rr.bands) {
                 if (!near(b.top[1], curve(b.top[0]) + 46.5f, 0.05f)) continue;
                 const Rgba k = b.cb[0]; const int R = (int)(k >> 24 & 255u), G = (int)(k >> 16 & 255u), B = (int)(k >> 8 & 255u);
                 if (R > 90 && G > 45 && G < 150 && B < 45) c.gold++;
+                else if (R > 200 && G > 140 && B < 120) c.yellow++;
                 else if (B > 120 && R < 100) c.blue++;
                 else if (R > 200 && G < 60) c.red++;
             }
@@ -216,7 +217,7 @@ int main() {
         // Max Power charging retains the original yellow ki and blue progress overlay.
         Hud hm; Rec rm; FpState sm = state(fighter(70000, 70000, 100000), fighter(70000, 70000, 100000)); sm.side[0].maxPower = 15000;
         { Rec warm; draw_hud(warm, hm, sm, 10.0, U, 0, 0, W, opts(), labels(), false); } draw_hud(rm, hm, sm, 10.5, U, 0, 0, W, opts(), labels(), false);
-        Cnt cm = kiFills(rm); assert(cm.blue >= 1 && cm.gold >= 1);
+        Cnt cm = kiFills(rm); assert(cm.blue >= 1 && cm.yellow >= 1 && cm.gold == 0);
         // Ki spent still shows its red trail.
         Hud hr; Rec rr; FpState sr = state(fighter(70000, 70000, 100000), fighter(70000, 70000, 100000));
         { Rec warm; draw_hud(warm, hr, sr, 10.0, U, 0, 0, W, opts(), labels(), false); }
