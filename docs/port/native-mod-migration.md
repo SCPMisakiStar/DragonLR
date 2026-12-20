@@ -74,7 +74,7 @@ Se añadió una primera implementación nativa de `infinite_world_announcement/m
 - `port/src/gs/ui.cpp`: conexión al ciclo de actualización, precarga de tamaños de fuente y renderizado.
 - `port/src/gs/mods.c`: el bit de ocultación de la etiqueta nativa de técnica (256) también se activa cuando está habilitado el anuncio nativo.
 
-La opción se controla desde **F1 > Mods > Modo Infinite World**. El interruptor maestro `iw_mode_on` habilita o deshabilita los módulos nativos Infinite World; los interruptores de anuncios, cartel de técnicas y cámara 2D conservan sus valores individuales. Cuando el módulo nativo correspondiente está activo, sus callbacks Lua equivalentes se omiten para evitar duplicados.
+La opción se controla desde **F1 > Mods > Modo Infinite World**. El interruptor maestro `iw_mode_on` habilita o deshabilita los módulos nativos Infinite World; los interruptores de anuncios, cartel de técnicas y cámara 2D conservan sus valores individuales. Los callbacks de los tres scripts ya migrados (`camara_2d_eventos`, `infinite_world_announcement` y `technique_banner`) se omiten siempre: el interruptor maestro es la única vía para activar sus reemplazos nativos, evitando que reaparezcan al apagar el modo.
 
 La implementación sólo lee el snapshot de combate; no modifica memoria del juego, acciones, daño ni reglas de combate.
 
@@ -153,4 +153,4 @@ La opción **Activar cámara 2D (nativa)** está dentro de F1 > Mods > Modo Infi
 
 ## Estado actual
 
-Se añadieron reemplazos nativos para anuncios y cartel de técnicas, y la cámara 2D nativa está integrada. El interruptor maestro **Modo Infinite World** ya gobierna los anuncios, el cartel de técnicas y la cámara; los callbacks Lua equivalentes se omiten mientras su reemplazo nativo está activo. Los scripts originales siguen en el repositorio. La migración nativa del HUD completo y la integración del WAV recibido siguen pendientes.
+Se añadieron reemplazos nativos para anuncios y cartel de técnicas, y la cámara 2D nativa está integrada. El interruptor maestro **Modo Infinite World** ya gobierna los anuncios, el cartel de técnicas y la cámara; los callbacks Lua equivalentes se omiten mientras su reemplazo nativo está activo. Los scripts originales siguen en el repositorio. La migración nativa del HUD completo, su inclusión bajo el interruptor maestro y la integración del WAV recibido siguen pendientes.
