@@ -1453,8 +1453,12 @@ static int l_split_screen(lua_State *L) {
     return 0;
 }
 
-int Mods_SplitScreenRequest(void) { return sSplitRequest; }
-int Mods_SplitScreenLeftSide(void) { return sSplitLeftSide; }
+int Mods_SplitScreenRequest(void) {
+    return PortMods_2DCameraEnabled() ? PortMods_2DSplitRequest() : sSplitRequest;
+}
+int Mods_SplitScreenLeftSide(void) {
+    return PortMods_2DCameraEnabled() ? PortMods_2DSplitLeftSide() : sSplitLeftSide;
+}
 
 static void open_libs(lua_State *L, int i) {
     static const char *const drop[] = {"dofile", "loadfile", "load", NULL};
@@ -1784,7 +1788,8 @@ static void mods_tick_body(void) {
         luaL_unref(L, LUA_REGISTRYINDEX, sMod[i].game);
         lua_pushvalue(L, -1);
         sMod[i].game = luaL_ref(L, LUA_REGISTRYINDEX);
-        if (runs(i, MODS_HOOK_FRAME) && push_fn(i, "on_frame")) {
+        if (!(PortMods_2DCameraEnabled() && strcmp(sInfo[i].folder, "camara_2d_eventos") == 0) &&
+            runs(i, MODS_HOOK_FRAME) && push_fn(i, "on_frame")) {
             lua_pushvalue(L, -2);
             call(i, 1, 0);
         }
@@ -1845,7 +1850,8 @@ void Mods_Camera(void) {
     for (i = 0; i < sCount; i++) {
         lua_State *L = sMod[i].L;
         int t;
-        if (!runs(i, MODS_HOOK_CAMERA) || !push_fn(i, "on_camera")) {
+        if ((PortMods_2DCameraEnabled() && strcmp(sInfo[i].folder, "camara_2d_eventos") == 0) ||
+            !runs(i, MODS_HOOK_CAMERA) || !push_fn(i, "on_camera")) {
             continue;
         }
         lua_pop(L, 1);
