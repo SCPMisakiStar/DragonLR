@@ -40,7 +40,17 @@ struct View {
     ImDrawList *dl;
     float ox, oy, scale, opacity;
     bool right;
+    bool transformed;
+    float cx,cy,dx,dy,angle;
+    View(ImDrawList *list,float x,float y,float s,float a,bool mirror)
+        :dl(list),ox(x),oy(y),scale(s),opacity(a),right(mirror),
+         transformed(false),cx(0),cy(0),dx(0),dy(0),angle(0){}
     ImVec2 p(float x, float y) const {
+        if(transformed){
+            const float rx=x-cx,ry=y-cy,cs=std::cos(angle),sn=std::sin(angle);
+            x=cx+dx+rx*cs-ry*sn;
+            y=cy+dy+rx*sn+ry*cs;
+        }
         return ImVec2(ox + (right ? kRefW - x : x) * scale, oy + y * scale);
     }
     void polygon(const float (*xy)[2], int n, ImU32 c) const {
@@ -302,6 +312,107 @@ static void draw_lightning(const View &v,double now,bool strong) {
         }
     }
 }
+static View frame_piece_view(const View &base,float cx,float cy,float vx,float vy,float spin,float delay,double t) {
+    View out=base;
+    const float age=(float)t-delay;
+    if(age<0.f){out.opacity=base.opacity;return out;}
+    const float k=clamp01(1.f-age/1.15f);
+    out.transformed=true;out.cx=cx;out.cy=cy;
+    out.dx=vx*age;out.dy=vy*age+280.f*age*age;
+    out.angle=spin*age;out.opacity*=age>.6325f?k:1.f;
+    return out;
+}
+static void draw_frame_sparks(const View &v,float x,float y,double age,int seed) {
+    if(age<0.0||age>.6)return;
+    for(int i=0;i<8;i++){
+        const float sd=(float)(seed+i*5);
+        const float life=.4f+noise01(sd)*.45f;
+        if(age>=life)continue;
+        const float a=noise01(sd+1.f)*6.2831853f;
+        const float speed=60.f+noise01(sd+2.f)*170.f;
+        const float vx=std::cos(a)*speed,vy=std::sin(a)*speed;
+        const float px=x+vx*(float)age,py=y+vy*(float)age+180.f*(float)age*(float)age;
+        const float qx=px-vx*.045f,qy=py-(vy+360.f*(float)age)*.045f;
+        const float k=(float)age/life;
+        v.line(qx,qy,px,py,colour(255,(int)(250-180*k),(int)(200-180*k),1-k*k,v.opacity),(2.4f-1.4f*k));
+    }
+}
+static void draw_exploding_side(const View &base,const FpSide &s,bool right,double t,double now) {
+    if(t<0.0||t>1.5)return;
+    const float dir=right?-1.f:1.f;
+    if(t<.3){
+        const float k=1.f-(float)t/.3f;
+        const ImVec2 center=base.p(38,42);
+        base.dl->AddCircleFilled(center,95.f*base.scale*(1.2f-.5f*k),
+            colour(255,250,225,.9f*k,base.opacity),48);
+    }
+    if(t<.7){
+        const float k=(float)t/.7f;
+        base.dl->AddCircle(base.p(38,42),(10.f+150.f*k)*base.scale,
+            colour(255,215,130,1.f-k,base.opacity),48,(4.5f-3.5f*k)*base.scale);
+    }
+    // Each structural piece follows the original Lua FR velocity, spin and delay.
+    View head=frame_piece_view(base,38,42,-70,-150,-5.5f,0,t);
+    draw_head_frame(head);
+    draw_frame_sparks(base,38,42,t,317);
+    View window=frame_piece_view(base,38,38,20,-190,0,.02f,t);
+    const float aperture[6][2]={{29,25.5f},{54,25.5f},{50,46},{40,50},{22,50.5f},{13,45.5f}};
+    window.polygon(aperture,6,colour(14,16,68,1,window.opacity));
+    draw_frame_sparks(base,38,38,t-.02,329);
+    View blast=frame_piece_view(base,32,55,-90,40,7,.05f,t);
+    for(int i=0;i<3;i++){
+        const float x0=13.f+i*18.5f,x1=x0+18.5f;
+        blast.line(x0,54.2f+i*.7f,x1,55.2f+i*.7f,colour(10,52,30,1,blast.opacity),3.f);
+        blast.line(x0,54.2f+i*.7f,x1,55.2f+i*.7f,colour(90,230,120,.9f,blast.opacity),1.5f);
+    }
+    draw_frame_sparks(base,32,55,t-.05,341);
+    View top=frame_piece_view(base,110,30,110,-170,3.5f,.08f,t);
+    const float topPoly[4][2]={{54.3f,24},{168.4f,24},{165,37.5f},{51.7f,37.5f}};
+    draw_steel_poly(top,topPoly,4);
+    top.line(49.7f,22,169,22,colour(214,221,229,1,top.opacity),3.2f);
+    draw_frame_sparks(base,110,30,t-.08,353);
+    View kiPlate=frame_piece_view(base,80,42,50,70,-4.5f,.10f,t);
+    const float kiPoly[5][2]={{52.5f,33},{146,33},{143.5f,42.5f},{137,50},{49,50}};
+    draw_steel_poly(kiPlate,kiPoly,5);
+    draw_frame_sparks(base,80,42,t-.10,365);
+    View cells=frame_piece_view(base,146,25,140,-210,9,.14f,t);
+    const int left=s.m[s.active>=0&&s.active<FP_MEMBERS?s.active:0].hp>0?
+        std::min(7,(s.m[s.active>=0&&s.active<FP_MEMBERS?s.active:0].hp+9999)/10000):0;
+    for(int i=0;i<7;i++)cells.rect(132.6f+i*4.55f,23.1f,3.f,2.5f,
+        colour(i<left?(i==0?235:i==1?245:80):8,i<left?(i==0?60:i==1?215:205):12,
+                i<left?(i==0?45:i==1?40:100):12,1,cells.opacity),.35f);
+    draw_frame_sparks(base,146,25,t-.14,377);
+    for(int i=0;i<10;i++){
+        const bool blue=i>=5;const int j=blue?i-5:i;
+        const float x=blue?108.3f+j*6.7f:62.f+j*8.9f;
+        const float h=blue?7.125f:12.5f,w=blue?5.8f:7.f,lean=2.4f*h/12.5f;
+        const float cx=x+(lean+w)*.5f,cy=34.3f+h*.5f;
+        const float vx=(noise01((float)(i*3+1))-.5f)*220.f;
+        const float vy=-(60.f+noise01((float)(i*3+2))*170.f);
+        const float spin=(noise01((float)(i*3+3))-.5f)*18.f;
+        View cell=frame_piece_view(base,cx,cy,vx,vy,spin,.04f+.025f*i,t);
+        const float poly[4][2]={{x+lean,34.3f},{x+w+lean,34.3f},{x+w,34.3f+h},{x,34.3f+h}};
+        cell.polygon(poly,4,colour(245,225,20,1,cell.opacity));
+        draw_frame_sparks(base,cx,cy,t-(.04+.025*i),390+i*9);
+    }
+    if(setting("iw_hud_extras",1)){
+        View extras=frame_piece_view(base,143.5f,44.3f,0,110,6,.12f,t);
+        const int cols[4][3]={{232,70,52},{70,200,255},{120,150,255},{255,210,60}};
+        for(int i=0;i<4;i++){
+            const int st=(s.statMask&(1<<i))?((s.statUp&(1<<i))?1:-1):0;
+            const float x=122.5f+i*10.9f;
+            extras.rect(x,38.8f,9.4f,10.2f,colour(8,16,36,.85f,extras.opacity));
+            extras.line(x,38.8f,x+9.4f,38.8f,colour(cols[i][0],cols[i][1],cols[i][2],st?1:.25f,extras.opacity),.8f);
+        }
+        draw_frame_sparks(base,143.5f,44.3f,t-.12,455);
+    }
+    if(setting("iw_hud_team",1)&&s.count>=2){
+        View tray=frame_piece_view(base,80,80,-30,130,0,.06f,t);
+        draw_team_tray_base(tray,s,right);
+        draw_team_cards(tray,s);
+        draw_frame_sparks(base,80,80,t-.06,477);
+    }
+}
 static void draw_side(const FpState &state,int sideIndex,bool right,float ox,float oy,float scale,float opacity,double now) {
     const FpSide &s=state.side[sideIndex];
     if (!s.found) return;
@@ -310,7 +421,7 @@ static void draw_side(const FpState &state,int sideIndex,bool right,float ox,flo
     const double deathAge=anim.deathAt>=0?now-anim.deathAt:-1;
     const float frameFade=deathAge>1.25?1.f-clamp01((float)(deathAge-1.25)/1.15):1.f;
     opacity*=frameFade;
-    View v={ImGui::GetBackgroundDrawList(),ox,oy,scale,opacity,right};
+    View v(ImGui::GetBackgroundDrawList(),ox,oy,scale,opacity,right);
     View trayView=v;
     draw_team_tray_base(trayView,s,right);
     const int lift=setting("iw_hud_lift",11);
@@ -353,7 +464,10 @@ static void draw_side(const FpState &state,int sideIndex,bool right,float ox,flo
                          leftKind==2?colour(245,210,25,1,opacity):colour(20,180,35,1,opacity);
     draw_health_span(v,a,b,hpColour,hpColour);
     if(deathAge>=0) draw_health_explosion(v,deathAge);
-    if(deathAge>=1.25) draw_frame_breakup(v,deathAge-1.25);
+    if(deathAge>=1.25){
+        draw_exploding_side(v,s,right,deathAge-1.25,now);
+        return;
+    }
     for(int i=0;i<7;i++){
         const float x=132.6f+i*4.55f;
         v.rect(x,23.1f,3.f,2.5f,colour(i<reserves?(i==0?235:i==1?245:80):8,
