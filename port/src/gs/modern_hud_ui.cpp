@@ -79,7 +79,8 @@ static int sPortraitWidth = 100, sPortraitHeight = 100, sStocksWidth = 100, sSto
 static int sPortraitColor = 0xFFFFFF, sStocksColor = 0xFFFFFF, sHealthColor = 0xFFFFFF, sKiColor = 0xFFFFFF, sStatsColor = 0xFFFFFF, sComboColor = 0xFFFFFF, sTimerColor = 0xFFFFFF;
 static int hud_dimension(const char *name) { int v = Port_Setting(name, 100); return v < 50 ? 50 : v > 150 ? 150 : v; }
 static int hud_color(const char *name) { return Port_Setting(name, 0xFFFFFF) & 0xFFFFFF; }
-static int hud_percent(const char *name, int fallback) { int v = Port_Setting(name, fallback); return v < 20 ? 20 : v > 150 ? 150 : v; }
+static int hud_percent(const char *name, int fallback) { int v = Port_Setting(name, fallback); return v < 50 ? 50 : v > 150 ? 150 : v; }
+static int hud_opacity(const char *name, int fallback) { int v = Port_Setting(name, fallback); return v < 20 ? 20 : v > 100 ? 100 : v; }
 static int sSelectorX = 146, sSelectorY = 420, sSelectorScale = 100, sSelectorVisible = 1;
 static int sEmblemX = 226, sEmblemY = 130, sEmblemScale = 100, sEmblemVisible = 1;
 static int hud_offset(const char *name) {
@@ -109,13 +110,13 @@ static void load(void) {
         sStatsX = hud_offset("modern_hud_stats_x"); sStatsY = hud_offset("modern_hud_stats_y");
         sComboX = hud_offset("modern_hud_combo_x"); sComboY = hud_offset("modern_hud_combo_y");
         sTimerX = hud_offset("modern_hud_timer_x"); sTimerY = hud_offset("modern_hud_timer_y");
-        sPortraitScale = hud_percent("modern_hud_portrait_scale", 100); sPortraitAlpha = hud_percent("modern_hud_portrait_opacity", 100);
-        sStocksScale = hud_percent("modern_hud_stocks_scale", 100); sStocksAlpha = hud_percent("modern_hud_stocks_opacity", 100);
-        sHealthScale = hud_percent("modern_hud_health_scale", 100); sHealthAlpha = hud_percent("modern_hud_health_opacity", 100);
-        sKiScale = hud_percent("modern_hud_ki_scale", 100); sKiAlpha = hud_percent("modern_hud_ki_opacity", 100);
-        sStatsScale = hud_percent("modern_hud_stats_scale", 100); sStatsAlpha = hud_percent("modern_hud_stats_opacity", 100);
-        sComboScale = hud_percent("modern_hud_combo_scale", 100); sComboAlpha = hud_percent("modern_hud_combo_opacity", 100);
-        sTimerScale = hud_percent("modern_hud_timer_scale", 100); sTimerAlpha = hud_percent("modern_hud_timer_opacity", 100);
+        sPortraitScale = hud_percent("modern_hud_portrait_scale", 100); sPortraitAlpha = hud_opacity("modern_hud_portrait_opacity", 100);
+        sStocksScale = hud_percent("modern_hud_stocks_scale", 100); sStocksAlpha = hud_opacity("modern_hud_stocks_opacity", 100);
+        sHealthScale = hud_percent("modern_hud_health_scale", 100); sHealthAlpha = hud_opacity("modern_hud_health_opacity", 100);
+        sKiScale = hud_percent("modern_hud_ki_scale", 100); sKiAlpha = hud_opacity("modern_hud_ki_opacity", 100);
+        sStatsScale = hud_percent("modern_hud_stats_scale", 100); sStatsAlpha = hud_opacity("modern_hud_stats_opacity", 100);
+        sComboScale = hud_percent("modern_hud_combo_scale", 100); sComboAlpha = hud_opacity("modern_hud_combo_opacity", 100);
+        sTimerScale = hud_percent("modern_hud_timer_scale", 100); sTimerAlpha = hud_opacity("modern_hud_timer_opacity", 100);
         sPortraitWidth = hud_dimension("modern_hud_portrait_width"); sPortraitHeight = hud_dimension("modern_hud_portrait_height");
         sStocksWidth = hud_dimension("modern_hud_stocks_width"); sStocksHeight = hud_dimension("modern_hud_stocks_height");
         sHealthWidth = hud_dimension("modern_hud_health_width"); sHealthHeight = hud_dimension("modern_hud_health_height");
@@ -127,6 +128,8 @@ static void load(void) {
         sHealthColor = hud_color("modern_hud_health_color"); sKiColor = hud_color("modern_hud_ki_color");
         sStatsColor = hud_color("modern_hud_stats_color"); sComboColor = hud_color("modern_hud_combo_color"); sTimerColor = hud_color("modern_hud_timer_color");
         sHudFontChoice = Port_Setting("modern_hud_font", 0);
+        const int fontCount = MenuText_FontCount();
+        if (sHudFontChoice < 0 || sHudFontChoice >= fontCount || sHudFontChoice >= 128) sHudFontChoice = 0;
         sHudScale = sHudScale < 50 ? 50 : sHudScale > 150 ? 150 : sHudScale;
         sHudX = sHudX < -200 ? -200 : sHudX > 200 ? 200 : sHudX;
         sHudY = sHudY < -200 ? -200 : sHudY > 200 ? 200 : sHudY;
