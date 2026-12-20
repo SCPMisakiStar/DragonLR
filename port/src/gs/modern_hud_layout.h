@@ -492,7 +492,7 @@ struct Painter {
             if (n < left) {
                 strip(st, w, x, x + kPipW, kPipY, 8, 8, 4, 4, col(kBar[n - 1][1], 1, 1), col(kBar[n - 1][0], 1, 1));
             } else {
-                strip(st, w, x, x + kPipW, 4, 8, 8, 4, 4, rgba(8, 18, 40, 0.85f), rgba(8, 18, 40, 0.85f));
+                strip(st, w, x, x + kPipW, kPipY, 8, 8, 4, 4, rgba(8, 18, 40, 0.85f), rgba(8, 18, 40, 0.85f));
             }
             outline(st, outlineC(), 1 * u);
         }
