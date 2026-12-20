@@ -277,6 +277,39 @@ int main() {
         draw_hud(up, hp, sp, 50.2, U, 0, 0, W, go, labels(), false);
         assert(up.polys == upWarm.polys); // Powered Up remains visually unchanged
     }
+    // ---- Max Power: the segmented ki row fades into one curved black bar with a centred blue progress line
+    {
+        Hud h; Rec normal;
+        FpState s = state(fighter(70000, 70000, 100000), fighter(70000, 70000, 100000));
+        Options o = opts(); o.portraits = o.stocks = o.health = o.stats = o.combo = o.timer = false;
+        draw_hud(normal, h, s, 10.0, U, 0, 0, W, o, labels(), false);
+        assert(near(h.an[0].mpMode, 0.0f));
+        s.side[0].maxPower = 15000;
+        Rec transition; draw_hud(transition, h, s, 10.1, U, 0, 0, W, o, labels(), false);
+        assert(h.an[0].mpMode > 0.0f && h.an[0].mpMode < 1.0f); // both layouts cross-fade
+        Rec unified;
+        for (int i = 1; i <= 60; ++i) {
+            Rec frame; draw_hud(frame, h, s, 10.1 + i / 60.0, U, 0, 0, W, o, labels(), false);
+            if (i == 60) unified = frame;
+        }
+        assert(h.an[0].mpMode > 0.99f);
+        const float expectedEnd = kKiX + 4.0f * kKiStep + kKiW;
+        bool foundUnified = false, foundBlueLine = false;
+        for (const auto &band : unified.bands) {
+            if (band.top.size() < 4 || band.cb.empty()) continue;
+            const float x0 = band.top[0], x1 = band.top[band.top.size() - 2];
+            if (near(x0, kKiX + 6.0f) && near(x1, expectedEnd + 6.0f, 0.1f)) {
+                assert(near(band.top[1], curve(kKiX + 6.0f) + 44.0f, 0.1f));
+                foundUnified = true;
+            }
+            if (((band.cb[0] >> 16) & 255u) > 100u && ((band.cb[0] >> 8) & 255u) > 180u &&
+                band.top[1] > curve(kKiX) + 48.0f && band.top[1] < curve(kKiX) + 50.0f) foundBlueLine = true;
+        }
+        assert(foundUnified && foundBlueLine);
+        s.side[0].poweredUp = 1; s.side[0].maxPower = 0;
+        Rec powered; draw_hud(powered, h, s, 12.0, U, 0, 0, W, o, labels(), false);
+        assert(h.an[0].mpMode > 0.99f); // unified gauge remains while Powered Up is active
+    }
     // ---- blast: the number and its blade
     {
         Hud h; Rec r; FpState s = state(fighter(70000, 70000, 100000), fighter(70000, 70000, 100000));
