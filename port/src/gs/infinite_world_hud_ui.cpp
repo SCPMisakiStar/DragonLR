@@ -13,6 +13,7 @@ extern "C" {
 extern volatile int gUiPresentX, gUiPresentY, gUiPresentW, gUiPresentH;
 int Port_HudSwap(void);
 void Port_InfiniteWorldHudChanged(void);
+void Port_InfiniteWorldHudBoomRequest(int side,int volume);
 int Port_InfiniteWorldHudNativeActive(void);
 }
 extern ImFont *Ui_FontBold(void);
@@ -435,8 +436,12 @@ static void draw_side(const FpState &state,int sideIndex,bool right,float ox,flo
     const FpSide &s=state.side[sideIndex];
     if (!s.found) return;
     update_anim(sHudAnim[sideIndex],s,now);
-    const HudSideAnim &anim=sHudAnim[sideIndex];
+    HudSideAnim &anim=sHudAnim[sideIndex];
     const double deathAge=anim.deathAt>=0?now-anim.deathAt:-1;
+    if(deathAge>=1.25&&!anim.boomSent){
+        anim.boomSent=true;
+        if(setting("iw_hud_boom",1))Port_InfiniteWorldHudBoomRequest(sideIndex,setting("iw_hud_boom_vol",80));
+    }
     const float frameFade=deathAge>1.25?1.f-clamp01((float)(deathAge-1.25)/1.15):1.f;
     opacity*=frameFade;
     View v(ImGui::GetBackgroundDrawList(),ox,oy,scale,opacity,right);
