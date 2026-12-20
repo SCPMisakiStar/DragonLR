@@ -353,8 +353,8 @@ struct Painter {
             return;
         }
         const float baseU = u, baseA = A, keepR = tintR, keepG = tintG, keepB = tintB;
-        u = baseU * clamp01(scale > 0.0f ? scale : 1.0f); A = baseA * clamp01(alpha); set_tint(color);
-        const float ux = u * clamp01(width), uy = u * clamp01(height);
+        u = baseU * (scale > 0.0f ? scale : 1.0f); A = baseA * clamp01(alpha); set_tint(color);
+        const float ux = u * (width > 0.0f ? width : 1.0f), uy = u * (height > 0.0f ? height : 1.0f);
         /* (the Lua draws at hud.w / 2 and 6 / 62 units from the top: here pixels from the picture's centre line) */
         const float cx = cxPx, w = 132 * ux, h = 62 * uy, sl = 14 * ux, top = oy + dyPx + 6 * uy;
         const float a[2] = {cx - w / 2, top}, b[2] = {cx + w / 2, top}, c[2] = {cx + w / 2 - sl, top + h}, d[2] = {cx - w / 2 + sl, top + h};
@@ -447,7 +447,7 @@ struct Painter {
             View portraitV = view(right, offsets.portraitX * baseU, offsets.portraitY * baseU, offsets.portraitWidth, offsets.portraitHeight);
             const float wx0 = portraitV.X(0), wx1 = portraitV.X(230);
             const float win[4] = {fmin2(wx0, wx1), portraitV.Y(0), fmax2(wx0, wx1), portraitV.Y(210)};
-            const float fade[4] = {portraitV.X(kFaceX + 8), portraitV.Y(kFaceY - 10), 52 * u, 116 * u};
+            const float fade[4] = {portraitV.X(kFaceX + 8), portraitV.Y(kFaceY - 10), 52 * u * offsets.portraitWidth, 116 * u * offsets.portraitHeight};
             s.portrait(side, portraitV.X(kFaceX), portraitV.Y(kFaceY), kArtW * u * offsets.portraitWidth, right, win, fade, rgba(255, 255, 255, 1), offsets.portraitHeight);
             u = baseU; A = keepA; tintR = r; tintG = g; tintB = b;
         }
