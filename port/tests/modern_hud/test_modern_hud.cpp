@@ -224,6 +224,32 @@ int main() {
         sr.side[0].ki = 30000; { Rec w2; draw_hud(w2, hr, sr, 10.5, U, 0, 0, W, opts(), labels(), false); } draw_hud(rr, hr, sr, 10.52, U, 0, 0, W, opts(), labels(), false);
         assert(kiFills(rr).red >= 1);
     }
+    // ---- the character-switch gold edge glow is exclusive to actively charging normal ki
+    {
+        Options go = opts(); go.stats = go.stocks = go.combo = go.timer = false;
+        Hud h; Rec idle, charging, settled;
+        FpState s = state(fighter(70000, 70000, 0), fighter(70000, 70000, 0));
+        draw_hud(idle, h, s, 30.0, U, 0, 0, W, go, labels(), false);
+        s.side[0].ki = 20000;
+        draw_hud(charging, h, s, 30.02, U, 0, 0, W, go, labels(), false);
+        assert(charging.polys > idle.polys); // layered halo appears as ordinary ki rises
+        draw_hud(settled, h, s, 30.8, U, 0, 0, W, go, labels(), false);
+        assert(settled.polys == idle.polys); // no permanent glow after charging stops
+
+        Hud hm; Rec mpWarm, mpCharge;
+        FpState sm = state(fighter(70000, 70000, 0), fighter(70000, 70000, 0));
+        draw_hud(mpWarm, hm, sm, 40.0, U, 0, 0, W, go, labels(), false);
+        sm.side[0].maxPower = 15000;
+        draw_hud(mpCharge, hm, sm, 40.2, U, 0, 0, W, go, labels(), false);
+        assert(mpCharge.polys == mpWarm.polys); // Max Power never receives the gold halo
+
+        Hud hp; Rec upWarm, up;
+        FpState sp = state(fighter(70000, 70000, 0), fighter(70000, 70000, 0));
+        sp.side[0].poweredUp = 1;
+        draw_hud(upWarm, hp, sp, 50.0, U, 0, 0, W, go, labels(), false);
+        draw_hud(up, hp, sp, 50.2, U, 0, 0, W, go, labels(), false);
+        assert(up.polys == upWarm.polys); // Powered Up remains visually unchanged
+    }
     // ---- blast: the number and its blade
     {
         Hud h; Rec r; FpState s = state(fighter(70000, 70000, 100000), fighter(70000, 70000, 100000));
