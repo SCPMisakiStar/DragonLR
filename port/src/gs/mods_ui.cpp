@@ -1004,6 +1004,11 @@ static void infinite_world_settings(void) {
             Port_SettingsWrite();
         }
         iw_setting_slider("Tamaño del retrato (%)", "iw_hud_portrait_zoom", 90, 60, 150);
+        bool trail = Port_Setting("iw_hud_trail", 1) != 0;
+        if (ImGui::Checkbox("Mostrar rastro del daño", &trail)) {
+            Port_SettingSave("iw_hud_trail", trail ? 1 : 0);
+            Port_SettingsWrite();
+        }
         bool combo = Port_Setting("iw_hud_combo", 1) != 0;
         if (ImGui::Checkbox("Contador de golpes", &combo)) {
             Port_SettingSave("iw_hud_combo", combo ? 1 : 0);
