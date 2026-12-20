@@ -369,11 +369,11 @@ struct Painter {
         s.path(ln, 2, rgba(150, 235, 255, 0.9f), 2.5f * fmin2(ux, uy), false);
         if (timer.clock && timer.value < 0) { /* no limit: a lemniscate, leaning as the numbers do */
             float pts[2 * 64];
-            const float r = 34 * fmin2(ux, uy);
+            const float rx = 34 * ux, ry = 34 * uy;
             for (int i = 0; i < 64; i++) {
                 const float t = 2 * kPi * (float)i / 64.0f, dd = 1.0f + sinf(t) * sinf(t);
-                const float x = r * cosf(t) / dd, y = r * sinf(t) * cosf(t) / dd * 1.25f;
-                pts[2 * i] = cx + x - 0.16f * y; pts[2 * i + 1] = top + h * 0.5f + y * (uy / fmax2(ux, 0.001f));
+                const float x = rx * cosf(t) / dd, y = ry * sinf(t) * cosf(t) / dd * 1.25f;
+                pts[2 * i] = cx + x - 0.16f * y; pts[2 * i + 1] = top + h * 0.5f + y;
             }
             s.path(pts, 64, rgba(4, 10, 28, 0.95f), 12 * fmin2(ux, uy), true);
             s.path(pts, 64, rgba(225, 245, 255, 1), 5 * fmin2(ux, uy), true);
