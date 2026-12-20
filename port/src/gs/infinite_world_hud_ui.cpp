@@ -120,22 +120,29 @@ static void draw_health_span(const View &v,float a,float b,ImU32 top,ImU32 botto
     const ImU32 upperColours[2]={top,top},lowerColours[2]={bottom,bottom};
     ModsUi_Band(v.dl,upper,lower,upperColours,lowerColours,2);
 }
-static void draw_portrait(const View &v, const FpSide &s, bool enabled, int zoom, float hp) {
-    const FpMember *m = s.active >= 0 && s.active < FP_MEMBERS ? &s.m[s.active] : NULL;
-    if (!enabled || !m || !m->present) return;
-    SDL_GPUTexture *tex=NULL; float hx,hy,hs,fx,fy;
-    if (!FightPanels_Art(m->path,m->chara,m->costume,&tex,&hx,&hy,&hs,&fx,&fy) || !tex) return;
-    const ImVec2 a=v.p(13,25.5f), b=v.p(54,50.5f);
+static void draw_portrait(const View &v,const FpSide &s,bool enabled,int zoom,float hp,double deathAge) {
+    const FpMember *m=s.active>=0&&s.active<FP_MEMBERS?&s.m[s.active]:NULL;
+    if(!enabled||!m||!m->present)return;
+    SDL_GPUTexture *tex=NULL;float hx,hy,hs,fx,fy;
+    if(!FightPanels_Art(m->path,m->chara,m->costume,&tex,&hx,&hy,&hs,&fx,&fy)||!tex)return;
+    const ImVec2 a=v.p(13,25.5f),b=v.p(54,50.5f);
     const float win[4]={std::min(a.x,b.x),std::min(a.y,b.y),std::max(a.x,b.x),std::max(a.y,b.y)};
-    const ImVec2 center=v.p(33,36);
+    float shakeX=0.f,shakeY=0.f;
+    if(hp<=0.f&&deathAge>=0.0&&deathAge<.6){
+        const float fade=1.f-(float)deathAge/.6f;
+        shakeX=std::sin((float)deathAge*75.f)*fade*1.7f;
+        shakeY=std::sin((float)deathAge*57.f+1.f)*fade;
+    }
+    const ImVec2 center=v.p(33.f+shakeX,36.f+shakeY);
     const float fade[4]={center.x,center.y,8.f*v.scale,25.f*v.scale};
     const double now=ImGui::GetTime();
     const float beatPhase=(float)std::fmod(now,1.0);
     const float beat=beatPhase<.09f?std::sin(beatPhase/.09f*1.5707963f):std::exp(-(beatPhase-.09f)/.22f);
-    const float lowPulse=hp<=10000?clamp01(beat):0.f;
-    const float tint=hp<=10000?1.f-.68f*lowPulse:1.f;
+    const float lowPulse=hp>0.f&&hp<=10000.f?clamp01(beat):0.f;
+    const float tint=hp>0.f&&hp<=10000.f?1.f-.686f*lowPulse:1.f;
+    const int bandIndex=hp<=0.f?1:0;
     ModsUi_PortraitFace(v.dl,tex,fx,fy,center.x,center.y,40.f*v.scale*(float)zoom/100.f,
-                        v.right,win,fade,0,colour(255,(int)(255*tint),(int)(255*tint),1,v.opacity));
+                        v.right,win,fade,bandIndex,colour(255,(int)(255*tint),(int)(255*tint),1,v.opacity));
     if(lowPulse>.001f){
         const float red[6][2]={{29,25.5f},{54,25.5f},{50,46},{40,50},{22,50.5f},{13,45.5f}};
         v.polygon(red,6,colour(255,20,10,.26f*lowPulse,v.opacity));
