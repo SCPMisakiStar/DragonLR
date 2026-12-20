@@ -485,7 +485,8 @@ struct Painter {
         if (health) {
         const float keepA = A, r = tintR, g = tintG, b = tintB; u = baseU * offsets.healthScale; A = keepA * offsets.healthAlpha; set_tint(offsets.healthColor); w.u = u; w.sx = offsets.healthWidth; w.sy = offsets.healthHeight;
         /* the reserve bars: one pip per bar after the one being spent, each in its bar's colour */
-        for (int i = 0; i <= bars - 2; i++) {
+        /* Keep all six reserve slots visible, even when this fighter has fewer than seven bars. */
+        for (int i = 0; i < 6; i++) {
             const float x = kPipX + (float)i * kPipStep;
             const int n = i + 1;
             if (n < left) {
