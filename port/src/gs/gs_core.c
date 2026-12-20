@@ -874,7 +874,7 @@ static void transfer_data(const uint8_t *p, uint32_t bytes) {
        textures again and again in every frame: this loop was a quarter of the renderer's time). The same writes
        as vram_rw makes. */
     i = 0;
-    if (dpsm == 0x00 || dpsm == 0x02 || dpsm == 0x0A || dpsm == 0x13 || dpsm == 0x14) {
+    if (dpsm == 0x00 || dpsm == 0x01 || dpsm == 0x02 || dpsm == 0x0A || dpsm == 0x13 || dpsm == 0x14) {
         uint32_t bw = dbw ? dbw : 1, count = bytes * 8 / bits;
         uint8_t *vram8 = (uint8_t *)sVram; /* (little-endian hosts only, as everything here) */
         uint16_t *vram16 = (uint16_t *)sVram;
@@ -897,6 +897,14 @@ static void transfer_data(const uint8_t *p, uint32_t bytes) {
                     uint8_t *b = &vram8[(a >> 1) & 0x3FFFFF];
                     uint32_t c = (p[k >> 1] >> ((k & 1) * 4)) & 15;
                     *b = (a & 1) ? (uint8_t)((*b & 0x0F) | c << 4) : (uint8_t)((*b & 0xF0) | c);
+                }
+            } else if (dpsm == 0x01) { /* 24 bits: the colour of a 32-bit pixel, its top byte stays (vram_rw 0x01); in a fight the game
+                                          sends a 512 x 224 picture like this every frame, 5 ms by the pixel */
+                const uint16_t *in = sIn32[y & 31];
+                uint32_t base = (dbp + (y >> 5) * 32 * bw) << 6;
+                for (j = 0; j < run; j++, x++) {
+                    uint32_t *w = &sVram[(base + ((x >> 6) << 11) + in[x & 63]) & 0xFFFFF];
+                    *w = (*w & 0xFF000000u) | (p[(i + j) * 3] | p[(i + j) * 3 + 1] << 8 | p[(i + j) * 3 + 2] << 16);
                 }
             } else if (dpsm == 0x00) {
                 const uint16_t *in = sIn32[y & 31];
