@@ -1784,11 +1784,20 @@ static void mods_tick_body(void) {
             audio_stop_all(i);
             continue;
         }
-        /* These three Lua mods have native replacements controlled by iw_mode_on.
+        /* These Lua mods have native replacements controlled by iw_mode_on.
            Never run both paths, and keep the master switch authoritative when it is off. */
         if (strcmp(sInfo[i].folder, "camara_2d_eventos") == 0 ||
             strcmp(sInfo[i].folder, "infinite_world_announcement") == 0 ||
             strcmp(sInfo[i].folder, "technique_banner") == 0) {
+            lua_settop(L, 0);
+            continue;
+        }
+        /* The Infinite World HUD still uses its original Lua renderer as the compatibility path.
+           The master switch and its HUD sub-switch gate the whole hook (including hud.hide_game),
+           and stopping its audio here prevents a death/explosion sound from surviving a disable. */
+        if (strcmp(sInfo[i].folder, "HUD_Infinite_World") == 0 &&
+            (!Port_Setting("iw_mode_on", 0) || !Port_Setting("iw_hud_on", 1))) {
+            audio_stop_all(i);
             lua_settop(L, 0);
             continue;
         }
