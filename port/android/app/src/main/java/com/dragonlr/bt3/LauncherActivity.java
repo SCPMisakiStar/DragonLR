@@ -80,6 +80,7 @@ public class LauncherActivity extends Activity {
     private TextView highlightedOption;
     private FrameLayout currentMenuRoot;
     private LinearLayout currentMenuColumn;
+    private ImageView submenuArtworkView;
     private Typeface launcherTypeface;
     private MediaPlayer launcherMusicPlayer;
     private boolean transitioning;
@@ -131,7 +132,7 @@ public class LauncherActivity extends Activity {
         option.setTextSize(11.5f);
         option.setTypeface(launcherTypeface);
         option.setLetterSpacing(0.035f);
-        option.setGravity(Gravity.CENTER_VERTICAL);
+        option.setGravity(Gravity.CENTER);
         option.setPadding(dp(2), dp(1), dp(4), dp(1));
         option.setBackgroundColor(Color.TRANSPARENT);
         option.setMinHeight(0);
@@ -180,6 +181,7 @@ public class LauncherActivity extends Activity {
             ImageView image = new ImageView(this);
             image.setImageBitmap(bitmap);
             image.setScaleType(ImageView.ScaleType.FIT_XY);
+            submenuArtworkView = image;
             frame.addView(image, new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT,
                     FrameLayout.LayoutParams.MATCH_PARENT));
@@ -192,7 +194,10 @@ public class LauncherActivity extends Activity {
         FrameLayout frame = new FrameLayout(this);
         frame.setBackgroundColor(Color.BLACK);
         addLauncherArtwork(frame);
-        if (showBack) addSubmenuArtwork(frame);
+        if (showBack) {
+            addSubmenuArtwork(frame);
+            if (submenuArtworkView != null) submenuArtworkView.setVisibility(View.GONE);
+        }
 
         int screenWidth = getResources().getDisplayMetrics().widthPixels;
         int screenHeight = getResources().getDisplayMetrics().heightPixels;
@@ -551,6 +556,9 @@ public class LauncherActivity extends Activity {
             addSettingNote(content, "Formatos aceptados: paquetes .pak basados en ZIP que incluyan character.json, o una carpeta raíz de personaje con ese manifiesto. Los .pak propietarios y los formatos nativos de BT3 todavía no se extraen ni convierten aquí.");
             addSettingNote(content, "Ruta: gamedata/mods/characters");
             addCharacterPackages(content);
+        }
+        if (content.getChildCount() > 0 && submenuArtworkView != null) {
+            submenuArtworkView.setVisibility(View.VISIBLE);
         }
         currentMenuRoot.addView(panelRoot);
         activeSidePanel = panelRoot;
@@ -1655,6 +1663,9 @@ public class LauncherActivity extends Activity {
             addMiscEngineToggle(content, "Skip Copyright", "skip_copyright");
         }
 
+        if (content.getChildCount() > 0 && submenuArtworkView != null) {
+            submenuArtworkView.setVisibility(View.VISIBLE);
+        }
         currentMenuRoot.addView(panelRoot);
         activeSidePanel = panelRoot;
 
@@ -2131,6 +2142,9 @@ public class LauncherActivity extends Activity {
             addSettingNote(content, "El idioma elegido se guarda en menu_lang, la misma preferencia que utiliza el apartado UI del menú interno. Se aplica al volver a iniciar el juego.");
         }
 
+        if (content.getChildCount() > 0 && submenuArtworkView != null) {
+            submenuArtworkView.setVisibility(View.VISIBLE);
+        }
         currentMenuRoot.addView(panelRoot);
         activeSidePanel = panelRoot;
 
@@ -2279,6 +2293,7 @@ public class LauncherActivity extends Activity {
         activeSidePanel = null;
         activePanel = 0;
         if (currentMenuRoot != null) currentMenuRoot.removeView(panel);
+        if (submenuArtworkView != null) submenuArtworkView.setVisibility(View.GONE);
         if (currentMenuColumn != null) currentMenuColumn.setVisibility(View.VISIBLE);
         if (after != null) after.run();
     }
