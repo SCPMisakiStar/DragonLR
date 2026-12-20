@@ -819,9 +819,7 @@ static const char *pad_source_name(int src) {
 }
 
 // Android activity integration lives behind a platform boundary; settings UI calls only this adapter.
-#if defined(__ANDROID__)
 static void menu_open_touch_editor(void) { PortAndroidUi_OpenTouchEditor(); }
-#endif
 
 // The settings window: each of the ten sections is split into pages ("apartados"); the left list picks the page and the
 // tab function of the section draws only that page's controls (if (sPage == n) { ... }).
@@ -994,11 +992,7 @@ static void video_tab(PortVideo &v) {
         ImGui::SetItemTooltip("When this machine cannot show a picture in time, the game normally runs slower.\n"
                               "With this on it stays at full speed and leaves pictures out instead (choppier,\n"
                               "not slower). It helps where the graphics chip is the slow part.\n"
-#if defined(__ANDROID__)
                               "Off by default on Android."
-#else
-                              "On by default."
-#endif
         );
         {
             bool late = Port_LateInput() != 0;
@@ -1660,14 +1654,12 @@ static void controls_tab(void) {
     char label[96];
     int count = 0;
 
-#if defined(__ANDROID__)
     ImGui::TextColored(ImVec4(0.76f, 0.90f, 0.53f, 1.0f), "CONTROLES TACTILES");
     ImGui::TextWrapped("Ajusta la posicion, el tamaño y la transparencia de los botones que aparecen sobre el juego.");
     if (ImGui::Button("Editar controles tactiles", ImVec2(-FLT_MIN, 0.0f))) {
         menu_open_touch_editor();
     }
     ImGui::Separator();
-#endif
 
     ImGui::RadioButton("Player 1", &player, 0);
     UiA11y_Radio(player == 0);
@@ -1809,13 +1801,9 @@ static int menu_rows(MenuRow *rows) {
 }
 
 
-static void menu_leave(void) { // SALIR: back to the launcher (on a computer: the exit question)
-#if defined(__ANDROID__)
+static void menu_leave(void) { // SALIR: back to the launcher
     set_open(false);
     PortAndroidUi_ReturnToLauncher();
-#else
-    Ui_QuitAsk();
-#endif
 }
 
 // Finger scrolling of the child window being built: a press that moves up or down (more than sideways) scrolls it, and

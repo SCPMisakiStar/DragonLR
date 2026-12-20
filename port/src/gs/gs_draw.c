@@ -177,14 +177,12 @@ static int mobile_texture_create_budget(uint32_t w, uint32_t h, int format, int 
     }
     if (made != 0 && (made >= limitCount || used + bytes > (uint64_t)limitMB * 1024 * 1024)) {
         deferred++;
-#if defined(__ANDROID__)
         if (deferred == 1 || (deferred & 15u) == 0) {
             fprintf(stderr, "[media][texture-budget] defer frame=%u count=%u kind=%u size=%ux%u format=%d levels=%d made=%u/%u used=%llu request=%llu limit=%llu deferred=%u\n",
                     gGsFrame, deferred, kind, w, h, format, levels, made, limitCount,
                     (unsigned long long)used, (unsigned long long)bytes,
                     (unsigned long long)((uint64_t)limitMB * 1024 * 1024), deferred);
         }
-#endif
         return 0;
     }
     made++;
@@ -212,7 +210,6 @@ static GsTex backend_tex_create(uint32_t w, uint32_t h, int format, int levels, 
     return backend_tex_create_raw(w, h, format, levels, kind);
 }
 
-#if defined(__ANDROID__)
 static void texture_fallback_log(const char *reason, uint64_t tex0, uint32_t w, uint32_t h, uint32_t bits) {
     static unsigned count;
     count++;
@@ -221,11 +218,6 @@ static void texture_fallback_log(const char *reason, uint64_t tex0, uint32_t w, 
                 reason, gGsFrame, (unsigned long long)tex0, w, h, bits, count);
     }
 }
-#else
-static void texture_fallback_log(const char *reason, uint64_t tex0, uint32_t w, uint32_t h, uint32_t bits) {
-    (void)reason; (void)tex0; (void)w; (void)h; (void)bits;
-}
-#endif
 
 /* Camera-relative weather billboards. Their vertices are reconstructed through the inverse
    stage projection, then submitted through the normal VU4 pipeline so the scene depth buffer
@@ -4377,11 +4369,7 @@ static unsigned sSkipped; /* (BT3_GS_VERBOSE) */
 
 int GsDraw_FrameSkip(void) {
     if (sSkipOn < 0) {
-#if defined(__ANDROID__)
         const int defaultSkip = 0;
-#else
-        const int defaultSkip = 1;
-#endif
         sSkipOn = Port_Setting("frame_skip", defaultSkip) != 0;
     }
     return sSkipOn;
