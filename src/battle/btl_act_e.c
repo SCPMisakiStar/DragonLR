@@ -1611,9 +1611,7 @@ s32 BtlAct_ClashExchangeHandler(BtlActEChr *chr, s32 phase) {
                     BtlAct_Request(chr, 0xD5);
                 }
                 if (BtlAnim_PassedRatio(chr, 0.5f)) {
-                    if (!BtlClash_IsIntro()) {
-                        BtlMember_Damage(chr, BtlOpp_GetClashCountB(chr) * 600, 8);
-                    }
+                    BtlMember_Damage(chr, BtlOpp_GetClashCountB(chr) * 600, 8);
                     BtlChar_PlayVoice(chr, 0x1A);
                 }
                 BtlChar_SetFlag(chr, 0x95);
