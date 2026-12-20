@@ -5,10 +5,71 @@
 #include "sys/save.h"
 #ifdef PORT
 #include <stdio.h>
+#include "menu/port_screen.h"
 extern void Port_MenuPage(int screen); /* port/src/gs_marker.c: widescreen menus */
 extern void Port_MenuFill(int on);
 extern void Flash_ClipGetPos(MFlash *flash, MFlashRef *ref, s32 *x, s32 *y);
 static int sPlateLogged; /* the plate positions are logged once per visit to the screen */
+extern int Port_Setting(const char *name, int def); /* plat_settings.c */
+extern int Port_AndroidMiscButton(int click);       /* gs/ui.cpp: 1 opens the MISC window */
+static int sOptMisc;                                /* the cursor is on the MISC row below Controller */
+static int sMiscFrame;                              /* frames the MISC row has been the selected one */
+
+/* The MISC row of the Options screen: a plate of the port's own, below Controller (the movie has four rows and
+   EXIT, so it is drawn here, not by the Flash). "misc_item" 0 leaves the screen as the game has it. */
+#define OPT_MISC_ROW_Y 259.0f  /* the row's centre, in the page's units (rows 1..4 are 43 apart) */
+#define OPT_MISC_EXIT_DY 24    /* EXIT moves down by this much to make room */
+static int sExitDy; /* where EXIT has been put (the Flash clip's offset), so it is only touched when it changes */
+static int Option_MiscRow(void) {
+    return gOption != NULL && gOption->page == 0 && Port_Setting("misc_item", 1) != 0;
+}
+
+/* Before the Flash is drawn: EXIT makes room for the row. */
+static void Option_MiscLayout(MFlash *flash) {
+    MFlashRef ref;
+    int dy = Option_MiscRow() ? OPT_MISC_EXIT_DY : 0;
+
+    if (dy != sExitDy) {
+        Flash_FindLabel(flash, NULL, "mc_bottom_plate_1", &ref);
+        Flash_ClipSetOffset(flash, &ref, 0, dy);
+        sExitDy = dy;
+    }
+}
+
+/* After it: the row itself, in the colours of the launcher's MISC button (blue; yellow when it is the selected one). */
+static void Option_MiscDraw(void) {
+    const char *label = "MISC";
+    int on = sOptMisc != 0;
+    f32 cx = 373.0f, cy = OPT_MISC_ROW_Y, hw = 118.0f, hh = 15.0f;
+    f32 pulse = 0.0f;
+    u32 top, bottom, edge;
+
+    if (!Option_MiscRow()) {
+        return;
+    }
+    if (on) {
+        sMiscFrame++;
+        pulse = (f32)(sMiscFrame % 40) / 40.0f;
+        pulse = pulse < 0.5f ? pulse * 2.0f : 2.0f - pulse * 2.0f;
+        hw += 6.0f;
+        hh += 3.0f;
+        top = Ps_Rgba(255, 244 - (s32)(pulse * 24.0f), 140, 0x80);
+        bottom = Ps_Rgba(222, 190, 60, 0x80);
+        edge = Ps_Rgba(70, 48, 8, 0x80);
+    } else {
+        top = Ps_Rgba(96, 128, 214, 0x80);
+        bottom = Ps_Rgba(48, 78, 170, 0x80);
+        edge = Ps_Rgba(16, 24, 70, 0x80);
+    }
+    Ps_PageSet();
+    Ps_SetShift(0.0f);
+    Ps_Rect(cx - hw - 2.0f, cy - hh - 2.0f, cx + hw + 2.0f, cy + hh + 2.0f, edge, edge);
+    Ps_Rect(cx - hw, cy - hh, cx + hw, cy + hh, top, bottom);
+    Ps_Rect(cx - hw, cy - hh, cx + hw, cy - hh * 0.2f, Ps_Rgba(255, 255, 255, 0x30), Ps_Rgba(255, 255, 255, 0x08));
+    Ps_Align(1);
+    Ps_TextEx(cx, Ps_TextTop(cy, 1.0f), (char *)label, 1.0f, hw * 1.6f, Ps_Rgba(255, 250, 230, 0x80),
+              Ps_Rgba(236, 226, 190, 0x80), Ps_Rgba(40, 30, 10, 0x80));
+}
 #endif
 
 Option *gOption = NULL; /* 0x3BC364 */
@@ -186,7 +247,10 @@ s32 Option_Run(s32 section) {
     Option_Init(section);
 #ifdef PORT
     sPlateLogged = 0;
-    gPortMiscButton = 1; /* the launcher shows its MISC button over this screen */
+    sOptMisc = 0;
+    sMiscFrame = 0;
+    sExitDy = 0;
+    gPortMiscButton = Port_Setting("misc_item", 1) == 0; /* the launcher's MISC button over this screen: only when the row is off */
 #endif
     ColorFade_StartIn(0, 0, 0, 20);
     while (gOption->mcBusy || Option_Input()) {
@@ -249,6 +313,49 @@ s32 Option_Input(void) {
                 gOption->greeted = 1;
             }
         }
+#ifdef PORT
+        if (Option_MiscRow()) {
+            if (sOptMisc) {
+                /* the cursor is on the MISC row: Up / Down go back to Controller / EXIT, Cross opens it; Triangle
+                   falls through to the game's own "back to EXIT" */
+                if (gPad[0].gameRepeat & PADG_UP) {
+                    sOptMisc = 0;
+                    gOption->cursor = OPT_ITEM_CTRL;
+                    gOption->voiceLine = gOption->cursor;
+                    OPT_PLATE(OPT_CLIP_ROW, "fl_on_start");
+                    Snd_PlaySe(1, 0);
+                    break;
+                } else if (gPad[0].gameRepeat & PADG_DOWN) {
+                    sOptMisc = 0;
+                    gOption->cursor = OPT_ITEM_EXIT;
+                    gOption->voiceLine = gOption->cursor;
+                    OPT_PLATE(OPT_CLIP_BOTTOM, "fl_on_start");
+                    Snd_PlaySe(1, 0);
+                    break;
+                } else if (gPad[0].gamePressed & PADG_CROSS) {
+                    Snd_PlaySe(1, 1);
+                    Port_AndroidMiscButton(1);
+                    break;
+                } else if (gPad[0].gamePressed & PADG_TRIANGLE) {
+                    sOptMisc = 0;
+                } else {
+                    break;
+                }
+            } else if (gOption->cursor == OPT_ITEM_CTRL && (gPad[0].gameRepeat & PADG_DOWN)) {
+                OPT_PLATE(OPT_CLIP_ROW, "fl_off_start");
+                sOptMisc = 1;
+                sMiscFrame = 0;
+                Snd_PlaySe(1, 0);
+                break;
+            } else if (gOption->cursor == OPT_ITEM_EXIT && (gPad[0].gameRepeat & PADG_UP)) {
+                OPT_PLATE(OPT_CLIP_BOTTOM, "fl_off_start");
+                sOptMisc = 1;
+                sMiscFrame = 0;
+                Snd_PlaySe(1, 0);
+                break;
+            }
+        }
+#endif
         if (gPad[0].gameRepeat & PADG_UP) {
             if (gOption->cursor == OPT_ITEM_EXIT) {
                 OPT_PLATE(OPT_CLIP_BOTTOM, "fl_off_start");
@@ -1990,9 +2097,15 @@ void Option_Draw(void) {
         Flash_ClipSetFlags(flash, &ref, 2, 0);
     }
 
+#ifdef PORT
+    Option_MiscLayout(&gOption->flash[0]);
+#endif
     for (i = 0; i < OPTION_FLASH_NUM; i++) {
         Flash_Draw(&gOption->flash[i]);
     }
+#ifdef PORT
+    Option_MiscDraw();
+#endif
     IconWin_Draw();
     MsgWin_Draw(0, 0, gOption->voiceLine);
     ColorFade_Draw();
