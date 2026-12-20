@@ -1783,7 +1783,11 @@ static void mods_tick_body(void) {
             audio_stop_all(i);
             continue;
         }
-        if (PortMods_2DCameraEnabled() && strcmp(sInfo[i].folder, "camara_2d_eventos") == 0) {
+        if ((Port_Setting("iw_mode_on", 0) && (
+                 (Port_Setting("iw_camera_2d_on", 1) && strcmp(sInfo[i].folder, "camara_2d_eventos") == 0) ||
+                 (Port_Setting("iw_announcement_on", 1) && strcmp(sInfo[i].folder, "infinite_world_announcement") == 0) ||
+                 (Port_Setting("iw_technique_list_on", 1) && strcmp(sInfo[i].folder, "technique_banner") == 0))) ||
+            (PortMods_2DCameraEnabled() && strcmp(sInfo[i].folder, "camara_2d_eventos") == 0)) {
             lua_settop(L, 0);
             continue;
         }
@@ -1814,7 +1818,9 @@ int Mods_WantCamera(void) {
         return 0; /* (the first blank loads them) */
     }
     for (i = 0; i < sCount; i++) {
-        if (PortMods_2DCameraEnabled() && strcmp(sInfo[i].folder, "camara_2d_eventos") == 0) {
+        if ((Port_Setting("iw_mode_on", 0) && Port_Setting("iw_camera_2d_on", 1) &&
+             strcmp(sInfo[i].folder, "camara_2d_eventos") == 0) ||
+            (PortMods_2DCameraEnabled() && strcmp(sInfo[i].folder, "camara_2d_eventos") == 0)) {
             continue;
         }
         if (runs(i, MODS_HOOK_CAMERA)) {
