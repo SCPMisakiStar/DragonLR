@@ -55,6 +55,7 @@ static int sCamOut;
 static float sCamAspect = 16.0f / 9.0f;
 static int sObstacle[2];
 static int s2dEnabled, s2dSplitRequest, s2dSplitLeftSide;
+static int s2dApplied[2];
 static void native_2d_split_tick(void);
 
 static void rdf(float *out, uint8_t GAME_PTR p, int off, int n) {
@@ -623,6 +624,7 @@ static int native_2d_camera_apply(ModsCam *cam, float projectionAspect) {
 }
 
 int PortMods_2DCameraEnabled(void) { return s2dEnabled; }
+int PortMods_2DCameraApplied(int side) { return side >= 0 && side < 2 ? s2dApplied[side] : 0; }
 int PortMods_2DSplitRequest(void) { return s2dSplitRequest; }
 int PortMods_2DSplitLeftSide(void) { return s2dSplitLeftSide; }
 
@@ -634,6 +636,7 @@ void Port_ModsCamera(int side, int objId, int pos, int rot) {
     if (side >= 0 && side < 2) {
         sZoom[side] = 1000;
         sCollide[side] = 0;
+        s2dApplied[side] = 0;
     }
     if (synctest < 0) {
         synctest = getenv("BT3_SYNCTEST") != NULL;
@@ -670,7 +673,8 @@ void Port_ModsCamera(int side, int objId, int pos, int rot) {
     }
     /* The native Infinite World camera is the final camera layer, replacing its former Lua on_camera hook. */
     if (s2dEnabled) {
-        changed |= native_2d_camera_apply(&sCam, sCamAspect);
+        s2dApplied[side] = native_2d_camera_apply(&sCam, sCamAspect);
+        changed |= s2dApplied[side];
     }
     if (changed || sCamOut) {
         wra((uint32_t)pos, sCam.pos, 3);
