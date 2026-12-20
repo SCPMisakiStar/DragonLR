@@ -961,6 +961,15 @@ static void iw_setting_slider(const char *label, const char *key, int def, int l
 
 static void infinite_world_settings(void) {
     ImGui::Separator();
+    ImGui::TextWrapped("Modo Infinite World");
+    bool modeOn = Port_Setting("iw_mode_on", 0) != 0;
+    if (ImGui::Checkbox("Activar Modo Infinite World", &modeOn)) {
+        Port_SettingSave("iw_mode_on", modeOn ? 1 : 0);
+        Port_SettingsWrite();
+    }
+    ImGui::SetItemTooltip("Control maestro de las funciones nativas Infinite World: anuncios, cartel de técnicas y cámara 2D. Los ajustes individuales se conservan al desactivarlo.");
+    ImGui::Separator();
+    ImGui::BeginDisabled(!modeOn);
     ImGui::TextWrapped("Anuncios Infinite World (nativo)");
     bool on = Port_Setting("iw_announcement_on", 0) != 0;
     if (ImGui::Checkbox("Activar anuncios de técnicas y transformaciones", &on)) {
@@ -1080,6 +1089,7 @@ void ModsUi_Tab(void) {
     ImGui::SetItemTooltip("Loads every mod again from its folder (after adding one, or after changing a script).");
     infinite_world_settings();
     native_camera_2d_settings();
+    ImGui::EndDisabled();
     Mods_Lock();
     int n = Mods_Count();
     if (n == 0) {
@@ -1110,7 +1120,8 @@ void ModsUi_Tab(void) {
             }
             ImGui::TextDisabled("Folder: %s/%s   Uses:%s%s%s", Mods_Folder(), m->folder, m->hooks & MODS_HOOK_FRAME ? " frame" : "",
                                 m->hooks & MODS_HOOK_HUD ? " hud" : "", m->hooks & MODS_HOOK_CAMERA ? " camera" : "");
-            if (strcmp(m->folder, "camara_2d_eventos") == 0 && Port_Setting("iw_camera_2d_on", 0)) {
+            if (Port_Setting("iw_mode_on", 0) && strcmp(m->folder, "camara_2d_eventos") == 0 &&
+                Port_Setting("iw_camera_2d_on", 0)) {
                 ImGui::TextDisabled("Sus hooks Lua están omitidos porque la cámara 2D nativa está activa.");
             }
             ImGui::BeginDisabled(!on);
