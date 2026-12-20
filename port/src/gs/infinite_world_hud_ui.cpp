@@ -88,6 +88,19 @@ static void draw_head_frame(const View &v) {
     for(int i=0;i<16;i++)v.line(kHead[i][0],kHead[i][1],kHead[(i+1)%16][0],kHead[(i+1)%16][1],colour(24,40,50,.95f,v.opacity),.85f);
     for(int i=0;i<6;i++)v.line(kWindow[i][0],kWindow[i][1],kWindow[(i+1)%6][0],kWindow[(i+1)%6][1],colour(200,208,218,.95f,v.opacity),.8f);
 }
+static float health_slot_x(float u,float y) {
+    const float t=clamp01((y-26.6f)/7.2f);
+    const float left=53.8f+(52.4f-53.8f)*t,right=163.f+(161.8f-163.f)*t;
+    return left+(right-left)*u;
+}
+static void draw_health_span(const View &v,float a,float b,ImU32 top,ImU32 bottom) {
+    if(b-a<.001f)return;
+    const float x0=health_slot_x(a,26.6f),x1=health_slot_x(b,26.6f);
+    const float x2=health_slot_x(b,33.8f),x3=health_slot_x(a,33.8f);
+    const float poly[4][2]={{x0,26.6f},{x1,26.6f},{x2,33.8f},{x3,33.8f}};
+    v.polygon(poly,4,top);
+    (void)bottom;
+}
 static void draw_portrait(const View &v, const FpSide &s, bool enabled, int zoom, float hp) {
     const FpMember *m = s.active >= 0 && s.active < FP_MEMBERS ? &s.m[s.active] : NULL;
     if (!enabled || !m || !m->present) return;
@@ -97,9 +110,17 @@ static void draw_portrait(const View &v, const FpSide &s, bool enabled, int zoom
     const float win[4]={std::min(a.x,b.x),std::min(a.y,b.y),std::max(a.x,b.x),std::max(a.y,b.y)};
     const ImVec2 center=v.p(33,36);
     const float fade[4]={center.x,center.y,8.f*v.scale,25.f*v.scale};
-    float tint=hp<=10000 ? (0.72f+0.28f*std::fabs(std::sin((float)ImGui::GetTime()*3.14159f))) : 1.f;
+    const double now=ImGui::GetTime();
+    const float beatPhase=(float)std::fmod(now,1.0);
+    const float beat=beatPhase<.09f?std::sin(beatPhase/.09f*1.5707963f):std::exp(-(beatPhase-.09f)/.22f);
+    const float lowPulse=hp<=10000?clamp01(beat):0.f;
+    const float tint=hp<=10000?1.f-.68f*lowPulse:1.f;
     ModsUi_PortraitFace(v.dl,tex,fx,fy,center.x,center.y,40.f*v.scale*(float)zoom/100.f,
                         v.right,win,fade,0,colour(255,(int)(255*tint),(int)(255*tint),1,v.opacity));
+    if(lowPulse>.001f){
+        const float red[6][2]={{29,25.5f},{54,25.5f},{50,46},{40,50},{22,50.5f},{13,45.5f}};
+        v.polygon(red,6,colour(255,20,10,.26f*lowPulse,v.opacity));
+    }
 }
 static void draw_team_tray_base(const View &v,const FpSide &s,bool right) {
     if(!setting("iw_hud_team",1)||s.count<2) return;
@@ -279,12 +300,18 @@ static void draw_side(const FpState &state,int sideIndex,bool right,float ox,flo
     const ImU32 slot=leftKind==1?colour(52,12,12,1,opacity):leftKind==2?colour(52,44,8,1,opacity):colour(10,45,30,1,opacity);
     v.polygon(kHealthSlot,4,slot);
     if(setting("iw_hud_trail",1)&&trailFraction>fraction+.001f){
-        const float tx=fromPortrait?54.2f+108.4f*fraction:54.2f+108.4f*(1.f-trailFraction);
-        v.rect(tx,27.0f,108.4f*(trailFraction-fraction),5.8f,colour(230,40,30,.95f,opacity),.35f);
+        const float a=fromPortrait?fraction:1.f-trailFraction;
+        const float b=fromPortrait?trailFraction:1.f-fraction;
+        const ImU32 trailTop=leftKind==1?colour(255,235,220,.96f,opacity):colour(230,60,30,.96f,opacity);
+        const ImU32 trailBottom=leftKind==1?colour(200,100,80,.96f,opacity):colour(150,20,10,.96f,opacity);
+        draw_health_span(v,a,b,trailTop,trailBottom);
     }
-    const ImU32 hpColour=leftKind==1?colour(232,44,32,.82f+.18f*std::sin((float)now*10),opacity):
+    const float a=fromPortrait?0.f:1.f-fraction;
+    const float b=fromPortrait?fraction:1.f;
+    const float pulse=leftKind==1?.82f+.18f*std::sin((float)now*10):1.f;
+    const ImU32 hpColour=leftKind==1?colour(232,44,32,pulse,opacity):
                          leftKind==2?colour(245,210,25,1,opacity):colour(20,180,35,1,opacity);
-    v.rect(barX,27.0f,108.4f*fraction,5.8f,hpColour,.5f);
+    draw_health_span(v,a,b,hpColour,hpColour);
     if(deathAge>=0) draw_health_explosion(v,deathAge);
     for(int i=0;i<7;i++){
         const float x=132.6f+i*4.55f;
