@@ -180,7 +180,7 @@ public class LauncherActivity extends Activity {
             ImageView image = new ImageView(this);
             image.setImageBitmap(bitmap);
             image.setScaleType(ImageView.ScaleType.FIT_XY);
-            frame.addView(image, 0, new FrameLayout.LayoutParams(
+            frame.addView(image, new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT,
                     FrameLayout.LayoutParams.MATCH_PARENT));
         } catch (Exception error) {
@@ -553,6 +553,7 @@ public class LauncherActivity extends Activity {
         }
         currentMenuRoot.addView(panelRoot);
         activeSidePanel = panelRoot;
+        if (currentMenuColumn != null) currentMenuColumn.setVisibility(View.GONE);
 
     }
 
@@ -1656,6 +1657,7 @@ public class LauncherActivity extends Activity {
 
         currentMenuRoot.addView(panelRoot);
         activeSidePanel = panelRoot;
+        if (currentMenuColumn != null) currentMenuColumn.setVisibility(View.GONE);
 
     }
 
@@ -2132,6 +2134,7 @@ public class LauncherActivity extends Activity {
 
         currentMenuRoot.addView(panelRoot);
         activeSidePanel = panelRoot;
+        if (currentMenuColumn != null) currentMenuColumn.setVisibility(View.GONE);
 
     }
 
@@ -2278,6 +2281,7 @@ public class LauncherActivity extends Activity {
         activeSidePanel = null;
         activePanel = 0;
         if (currentMenuRoot != null) currentMenuRoot.removeView(panel);
+        if (currentMenuColumn != null) currentMenuColumn.setVisibility(View.VISIBLE);
         if (after != null) after.run();
     }
 
