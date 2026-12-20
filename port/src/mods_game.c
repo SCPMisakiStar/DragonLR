@@ -600,6 +600,13 @@ static int native_2d_camera_apply(ModsCam *cam, float projectionAspect) {
         /* Do not stop at 25%: at extreme separation that still crops the fighters.
            The automatic split-screen is the normal far-distance fallback; this is the safety margin. */
         z = nc_clamp(z, 0.01f, 1.0f);
+        if (z <= 0.01001f) {
+            /* If the user chose an unusually short maximum distance, keep the 1% zoom floor and
+               exceed that soft distance cap only as much as required to keep both fighters visible. */
+            for (i = 0; i < 4; ++i) {
+                c->dist = fmaxf(c->dist, z * needs[i].A - needs[i].d);
+            }
+        }
     }
     if (z < c->zoom) c->zoom = z;
     else c->zoom += (z - c->zoom) * k;
