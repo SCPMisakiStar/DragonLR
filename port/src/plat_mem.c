@@ -38,7 +38,7 @@ const char *volatile gPortStage = "starting";
 static uint8_t *sGameStackTop;
 
 /* ------------------------------------------------------------------------------------------------------ Android
-   The window of macOS (port_addr.h), in a shared library. The loader (port/android/loader.c) reserves the whole
+   The 4 GB window (port_addr.h), in a shared library. The loader (port/android/loader.cpp) reserves the whole
    4 GB window, which starts on a 4 GB boundary, and loads this library 0x20000000 into it, so:
      - mapping a region is MAP_FIXED inside our own reservation;
      - the data tables' pointers are written here (section bt3_fix, port/tools/elfwin.py);

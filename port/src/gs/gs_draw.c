@@ -1383,10 +1383,6 @@ static GsTex environment_ripple_texture(void) {
         png = SDL_LoadPNG(path);
     }
     if (png == NULL) png = SDL_LoadPNG(rel);
-    if (png == NULL) {
-        snprintf(path, sizeof(path), "port/android/app/src/main/assets/%s", rel);
-        png = SDL_LoadPNG(path);
-    }
     if (png == NULL) { fprintf(stderr, "bt3: rain ripples: missing %s\n", rel); return 0; }
     rgba = SDL_ConvertSurface(png, SDL_PIXELFORMAT_RGBA32);
     SDL_DestroySurface(png);
@@ -1671,10 +1667,6 @@ static GsTex tbo_texture(uint32_t id) {
         png = SDL_LoadPNG(path);
         if (png == NULL) {
             snprintf(path, sizeof(path), "tbo/ui/%s.png", kTboNames[id]);
-            png = SDL_LoadPNG(path);
-        }
-        if (png == NULL) { /* a source checkout: the pictures where they are kept (port/tbo/ui) */
-            snprintf(path, sizeof(path), "port/tbo/ui/%s.png", kTboNames[id]);
             png = SDL_LoadPNG(path);
         }
     }
