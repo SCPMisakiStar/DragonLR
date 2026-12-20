@@ -219,9 +219,10 @@ static void iw_reset(void) {
 }
 
 static void iw_update(void) {
-    if (!PortPanels_Read(&sIwState) || !PortMods_Read(&sIwGame)) return;
+    if (!PortPanels_Read(&sIwState)) return;
+    const int gameBattle = PortMods_Read(&sIwGame);
     // Match game.battle from the Lua API: both the fighter snapshot and game-side snapshot must be in battle.
-    if (!sIwState.battle || !sIwGame.battle) {
+    if (!sIwState.battle || !gameBattle || !sIwGame.battle) {
         iw_reset();
         return;
     }
