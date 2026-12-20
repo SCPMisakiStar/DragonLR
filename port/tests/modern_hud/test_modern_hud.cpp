@@ -245,7 +245,7 @@ int main() {
         FpState sn = state(fighter(70000, 70000, 0), fighter(70000, 70000, 0));
         draw_hud(nWarm, hn, sn, 32.0, U, 0, 0, W, go, labels(), false);
         sn.side[0].ki = 20000;
-        draw_hud(nCharging, hn, sn, 32.8, U, 0, 0, W, go, labels(), false);
+        Rec nFirst; draw_hud(nFirst, hn, sn, 32.8, U, 0, 0, W, go, labels(), false); // settle the first cell
         sn.side[0].ki = 40000;
         draw_hud(nCharging, hn, sn, 32.82, U, 0, 0, W, go, labels(), false);
         assert(nCharging.polys - nWarm.polys == 24); // first cell full + second cell charging
