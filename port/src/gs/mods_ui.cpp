@@ -1110,6 +1110,9 @@ void ModsUi_Tab(void) {
             }
             ImGui::TextDisabled("Folder: %s/%s   Uses:%s%s%s", Mods_Folder(), m->folder, m->hooks & MODS_HOOK_FRAME ? " frame" : "",
                                 m->hooks & MODS_HOOK_HUD ? " hud" : "", m->hooks & MODS_HOOK_CAMERA ? " camera" : "");
+            if (strcmp(m->folder, "camara_2d_eventos") == 0 && Port_Setting("iw_camera_2d_on", 0)) {
+                ImGui::TextDisabled("Sus hooks Lua están omitidos porque la cámara 2D nativa está activa.");
+            }
             ImGui::BeginDisabled(!on);
             for (int k = 0; k < m->settings; k++) {
                 ImGui::PushID(k);
