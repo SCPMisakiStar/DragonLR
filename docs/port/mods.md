@@ -78,8 +78,10 @@ What every function is given about the game, read at the last blank:
 | --- | --- |
 | `game.frame` | blanks since start |
 | `game.battle` | `true` while a fight's fighters are there |
+| `game.battle_mode` | current battle mode; mode `7` is caption-only and does not draw the full HUD |
+
 | `game.stage` | current stage id (`0x00`–`0x23`) while in a battle; `0x0F` is Ruined Earth |
-| `game.hud_shown` | the fight is on with its gauges shown (not during cut-scenes or menus) |
+| `game.hud_shown` | whether the game's original gauges are shown; custom HUDs can draw independently of this flag |
 | `game.online` | an online session |
 | `game.me` | online: the side this copy plays (1 or 2); not set offline |
 | `game.split` | split-screen layout |
