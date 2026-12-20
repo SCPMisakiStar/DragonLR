@@ -40,13 +40,35 @@ static ImU32 colour(int r, int g, int b, float a, float opacity) {
 static float text_width(ImFont *font,float size,const char *text) {
     return font&&text?font->CalcTextSizeA(size,FLT_MAX,0.f,text).x:0.f;
 }
-static void outlined_text(ImDrawList *dl,ImFont *font,float size,ImVec2 at,const char *text,
-                          ImU32 fill,ImU32 outline,float outlineSize) {
+static void shade_text_vertices(ImDrawList *dl,int first,ImU32 top,ImU32 bottom,float lean) {
+    const int last=dl->VtxBuffer.Size;
+    if(last<=first)return;
+    float y0=1e9f,y1=-1e9f;
+    for(int i=first;i<last;i++){y0=std::min(y0,dl->VtxBuffer[i].pos.y);y1=std::max(y1,dl->VtxBuffer[i].pos.y);}
+    const float inv=1.f/std::max(.001f,y1-y0);
+    const int tr=(top>>IM_COL32_R_SHIFT)&255,tg=(top>>IM_COL32_G_SHIFT)&255,tb=(top>>IM_COL32_B_SHIFT)&255,ta=(top>>IM_COL32_A_SHIFT)&255;
+    const int br=(bottom>>IM_COL32_R_SHIFT)&255,bg=(bottom>>IM_COL32_G_SHIFT)&255,bb=(bottom>>IM_COL32_B_SHIFT)&255,ba=(bottom>>IM_COL32_A_SHIFT)&255;
+    for(int i=first;i<last;i++){
+        ImDrawVert &v=dl->VtxBuffer[i];
+        const float t=clamp01((v.pos.y-y0)*inv);
+        const int r=(int)(tr+(br-tr)*t+.5f),g=(int)(tg+(bg-tg)*t+.5f),b=(int)(tb+(bb-tb)*t+.5f),a=(int)(ta+(ba-ta)*t+.5f);
+        v.col=IM_COL32(r,g,b,a);
+        v.pos.x+=(y1-v.pos.y)*lean;
+    }
+}
+static void outlined_gradient_text(ImDrawList *dl,ImFont *font,float size,ImVec2 at,const char *text,
+                                   ImU32 top,ImU32 bottom,ImU32 outline,float outlineSize,float lean=.16f) {
     if(!dl||!font||!text||!text[0])return;
     const float r=std::max(.65f,outlineSize);
     static const float dirs[8][2]={{-1,0},{1,0},{0,-1},{0,1},{-.7071f,-.7071f},{.7071f,-.7071f},{-.7071f,.7071f},{.7071f,.7071f}};
-    for(int i=0;i<8;i++)dl->AddText(font,size,ImVec2(at.x+dirs[i][0]*r,at.y+dirs[i][1]*r),outline,text);
-    dl->AddText(font,size,at,fill,text);
+    for(int i=0;i<8;i++){
+        const int first=dl->VtxBuffer.Size;
+        dl->AddText(font,size,ImVec2(at.x+dirs[i][0]*r,at.y+dirs[i][1]*r),outline,text);
+        shade_text_vertices(dl,first,outline,outline,lean);
+    }
+    const int first=dl->VtxBuffer.Size;
+    dl->AddText(font,size,at,IM_COL32(255,255,255,255),text);
+    shade_text_vertices(dl,first,top,bottom,lean);
 }
 struct View {
     ImDrawList *dl;
@@ -624,11 +646,11 @@ static void draw_side(const FpState &state,int sideIndex,bool right,float ox,flo
                 const ImU32 nFill=colour(255,236,130,in,opacity),nLine=colour(86,34,0,in,opacity);
                 const ImU32 wFill=colour(236,246,255,in,opacity),wLine=colour(10,18,70,in,opacity);
                 if(right){
-                    outlined_text(v.dl,font,wordSize,ImVec2(left,anchor.y),hitsWord,wFill,wLine,outlineW);
-                    outlined_text(v.dl,font,numberSize,ImVec2(left+wordW+gap,anchor.y),hits,nFill,nLine,outlineN);
+                    outlined_gradient_text(v.dl,font,wordSize,ImVec2(left,anchor.y),hitsWord,colour(236,246,255,in,opacity),colour(104,156,236,in,opacity),wLine,outlineW);
+                    outlined_gradient_text(v.dl,font,numberSize,ImVec2(left+wordW+gap,anchor.y),hits,colour(255,236,130,in,opacity),colour(255,140,18,in,opacity),nLine,outlineN);
                 }else{
-                    outlined_text(v.dl,font,numberSize,ImVec2(left,anchor.y),hits,nFill,nLine,outlineN);
-                    outlined_text(v.dl,font,wordSize,ImVec2(left+numberW+gap,anchor.y),hitsWord,wFill,wLine,outlineW);
+                    outlined_gradient_text(v.dl,font,numberSize,ImVec2(left,anchor.y),hits,colour(255,236,130,in,opacity),colour(255,140,18,in,opacity),nLine,outlineN);
+                    outlined_gradient_text(v.dl,font,wordSize,ImVec2(left+numberW+gap,anchor.y),hitsWord,colour(236,246,255,in,opacity),colour(104,156,236,in,opacity),wLine,outlineW);
                 }
                 if(a.damageTo>0.f){
                     const float age=a.damageDuration>0?clamp01((float)((now-a.damageAt)/a.damageDuration)):1.f;
@@ -643,11 +665,11 @@ static void draw_side(const FpState &state,int sideIndex,bool right,float ox,flo
                     const ImU32 dFill=colour(255,204,84,in,opacity),dLine=colour(82,30,0,in,opacity);
                     const ImU32 kFill=colour(206,255,250,in,opacity),kLine=colour(0,40,50,in,opacity);
                     if(right){
-                        outlined_text(v.dl,font,digitsSize,ImVec2(dx,da.y),spaced,dFill,dLine,digitsSize*.09f);
-                        outlined_text(v.dl,font,damageWordSize,ImVec2(dx+digitsW+gap,da.y),damageWord,kFill,kLine,damageWordSize*.09f);
+                        outlined_gradient_text(v.dl,font,digitsSize,ImVec2(dx,da.y),spaced,colour(255,204,84,in,opacity),colour(238,108,14,in,opacity),dLine,digitsSize*.09f);
+                        outlined_gradient_text(v.dl,font,damageWordSize,ImVec2(dx+digitsW+gap,da.y),damageWord,colour(206,255,250,in,opacity),colour(86,206,198,in,opacity),kLine,damageWordSize*.09f);
                     }else{
-                        outlined_text(v.dl,font,damageWordSize,ImVec2(dx,da.y),damageWord,kFill,kLine,damageWordSize*.09f);
-                        outlined_text(v.dl,font,digitsSize,ImVec2(dx+damageWordW+gap,da.y),spaced,dFill,dLine,digitsSize*.09f);
+                        outlined_gradient_text(v.dl,font,damageWordSize,ImVec2(dx,da.y),damageWord,colour(206,255,250,in,opacity),colour(86,206,198,in,opacity),kLine,damageWordSize*.09f);
+                        outlined_gradient_text(v.dl,font,digitsSize,ImVec2(dx+damageWordW+gap,da.y),spaced,colour(255,204,84,in,opacity),colour(238,108,14,in,opacity),dLine,digitsSize*.09f);
                     }
                 }
             }
@@ -666,8 +688,8 @@ static void draw_side(const FpState &state,int sideIndex,bool right,float ox,flo
                 const ImVec2 ma=v.p(right?edge+slide:edge-slide,(151.5f+68.8f+sy)*281.f/448.f);
                 const float width=text_width(font,textSize,msg);
                 const ImVec2 pos(right?ImVec2(ma.x-width,ma.y):ma);
-                outlined_text(v.dl,font,textSize,pos,msg,colour(240,246,255,fade,opacity),
-                              colour(8,16,60,fade,opacity),textSize*.09f);
+                outlined_gradient_text(v.dl,font,textSize,pos,msg,colour(240,246,255,fade,opacity),
+                              colour(118,160,236,fade,opacity),colour(8,16,60,fade,opacity),textSize*.09f);
             }
         }
     }
