@@ -104,9 +104,11 @@ struct IwBanner {
     char name[64];
 };
 static FpState sIwState;
+static ModsGame sIwGame;
 static IwBanner sIwBanner[2];
 static unsigned sIwSequence[2];
 static bool sIwSeen[2];
+static bool sIwWasEnabled;
 static bool sIwArtTried;
 static SDL_GPUTexture *sIwPanel, *sIwRibbon, *sIwCapsules;
 
@@ -213,11 +215,13 @@ static void iw_reset(void) {
     memset(sIwBanner, 0, sizeof(sIwBanner));
     memset(sIwSequence, 0, sizeof(sIwSequence));
     memset(sIwSeen, 0, sizeof(sIwSeen));
+    sIwWasEnabled = false;
 }
 
 static void iw_update(void) {
-    if (!PortPanels_Read(&sIwState)) return;
-    if (!sIwState.battle) {
+    if (!PortPanels_Read(&sIwState) || !PortMods_Read(&sIwGame)) return;
+    // Match game.battle from the Lua API: both the fighter snapshot and game-side snapshot must be in battle.
+    if (!sIwState.battle || !sIwGame.battle) {
         iw_reset();
         return;
     }
@@ -229,6 +233,17 @@ static void iw_update(void) {
             sIwSeen[side] = true;
             sIwBanner[side].active = false;
         }
+        sIwWasEnabled = false;
+        return;
+    }
+    if (!sIwWasEnabled) {
+        // Like a freshly loaded Lua mod: establish the current sequence without announcing an action already in progress.
+        for (int side = 0; side < 2; ++side) {
+            sIwSequence[side] = sIwState.side[side].moveSeq;
+            sIwSeen[side] = true;
+            sIwBanner[side].active = false;
+        }
+        sIwWasEnabled = true;
         return;
     }
 
