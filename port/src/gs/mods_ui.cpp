@@ -13,10 +13,13 @@
 #include "fight_panels.h"
 #include "mods.h"
 #include "ui.h"
+#include "infinite_world_announcement_art.h"
 
 ImFont *Ui_FontBold(void); // ui.cpp: the first of the game's fonts (NULL: the window's own)
 SDL_GPUTexture *Ui_Texture(uint8_t *pix, uint32_t w, uint32_t h); // ui.cpp (takes pix)
 void Ui_TextureFree(SDL_GPUTexture *tex);
+extern "C" void Port_SettingSave(const char *name, int value);
+extern "C" void Port_SettingsWrite(void);
 bool FightPanels_Art(const char *path, int chara, int costume, SDL_GPUTexture **tex, float *hx, float *hy, float *hs, float *fx,
                      float *fy); // fight_panels_ui.cpp
 #define ART_W 256.0f
@@ -89,6 +92,318 @@ static void picture(ImDrawList *dl, SDL_GPUTexture *tex, ImVec2 a, ImVec2 b, flo
 
 // --------------------------------------------------------------------------------------------------------- drawing
 // The text drawn last (window pixels), for a text placed after or before it (MODS_F_AFTER / MODS_F_BEFORE).
+
+
+// ------------------------------------------------------------------------------------------------ Native Infinite World announcement
+// This is the native replacement for examples/mods/infinite_world_announcement/mod.lua.
+// It reads the stable FpState snapshot only; it never accesses game memory from the render thread.
+namespace {
+struct IwBanner {
+    bool active;
+    int side, kind, amount;
+    double started, lastUpdate, duration;
+    char name[64];
+};
+static FpState sIwState;
+static IwBanner sIwBanner[2];
+static unsigned sIwSequence[2];
+static bool sIwSeen[2];
+static bool sIwArtTried;
+static SDL_GPUTexture *sIwPanel, *sIwRibbon, *sIwCapsules;
+
+static int iw_setting(const char *name, int def, int lo, int hi) {
+    int v = Port_Setting(name, def);
+    return v < lo ? lo : v > hi ? hi : v;
+}
+
+static float iw_clamp(float v, float lo, float hi) {
+    return v < lo ? lo : v > hi ? hi : v;
+}
+
+static unsigned iw_utf8_length(const char *s) {
+    unsigned n = 0;
+    if (s != NULL) {
+        for (const unsigned char *p = (const unsigned char *)s; *p != 0; ++p) {
+            if ((*p & 0xC0u) != 0x80u) ++n;
+        }
+    }
+    return n;
+}
+
+static SDL_GPUTexture *iw_texture(const unsigned char *png, size_t size) {
+    SDL_IOStream *io = SDL_IOFromConstMem(png, size);
+    SDL_Surface *surface = io != NULL ? SDL_LoadPNG_IO(io, true) : NULL;
+    if (surface == NULL) {
+        return NULL;
+    }
+    SDL_Surface *rgba = SDL_ConvertSurface(surface, SDL_PIXELFORMAT_RGBA32);
+    SDL_DestroySurface(surface);
+    if (rgba == NULL) {
+        return NULL;
+    }
+    if (rgba->w <= 0 || rgba->h <= 0 || rgba->w > 4096 || rgba->h > 4096) {
+        SDL_DestroySurface(rgba);
+        return NULL;
+    }
+    const size_t bytes = (size_t)rgba->w * (size_t)rgba->h * 4u;
+    uint8_t *pixels = (uint8_t *)malloc(bytes);
+    for (int y = 0; pixels != NULL && y < rgba->h; ++y) {
+        memcpy(pixels + (size_t)y * (size_t)rgba->w * 4u,
+               (const uint8_t *)rgba->pixels + (size_t)y * (size_t)rgba->pitch,
+               (size_t)rgba->w * 4u);
+    }
+    SDL_GPUTexture *texture = pixels != NULL ? Ui_Texture(pixels, (uint32_t)rgba->w, (uint32_t)rgba->h) : NULL;
+    SDL_DestroySurface(rgba);
+    return texture;
+}
+
+static void iw_art_load(void) {
+    if (sIwArtTried) return;
+    sIwArtTried = true;
+    sIwPanel = iw_texture(kIwBlackPanelPng, kIwBlackPanelPngSize);
+    sIwRibbon = iw_texture(kIwGoldRibbonPng, kIwGoldRibbonPngSize);
+    sIwCapsules = iw_texture(kIwCapsulesPng, kIwCapsulesPngSize);
+}
+
+static void iw_start_banner(int side, const FpSide &fighter, double now) {
+    if (fighter.moveId < 0 || fighter.moveKind < 0 || fighter.moveKind > 3) return;
+
+    IwBanner &b = sIwBanner[side];
+    memset(&b, 0, sizeof(b));
+    b.side = side;
+    b.kind = fighter.moveKind;
+    b.started = b.lastUpdate = now;
+    b.duration = (double)iw_setting("iw_announcement_duration", 18, 8, 35) / 10.0;
+
+    const char *name = NULL;
+    if (b.kind == 3) {
+        name = fighter.formName[0] != '\0' ? fighter.formName : NULL;
+    } else {
+        for (int i = 0; i < FP_MOVES; ++i) {
+            if (fighter.moves[i].id == fighter.moveId && fighter.moves[i].name[0] != '\0') {
+                name = fighter.moves[i].name;
+                break;
+            }
+        }
+    }
+    if (name != NULL && name[0] != '\0') {
+        snprintf(b.name, sizeof(b.name), "%s", name);
+    } else {
+        snprintf(b.name, sizeof(b.name), "%s #%d",
+                 b.kind == 3 ? "FORMA" : b.kind == 0 ? "HABILIDAD" : "TÉCNICA",
+                 fighter.moveId);
+    }
+
+    int cost = 0, unit = 1;
+    if (b.kind == 0 && fighter.moveSlot >= 0 && fighter.moveSlot < 2) {
+        cost = fighter.moves[fighter.moveSlot].cost;
+        unit = 100000;
+    } else if ((b.kind == 1 || b.kind == 2) && fighter.moveSlot >= 2 && fighter.moveSlot < FP_MOVES) {
+        cost = fighter.moves[fighter.moveSlot].cost;
+        unit = 20000;
+    }
+    b.amount = b.kind == 3 || cost <= 0 ? 0 : (cost + unit - 1) / unit;
+    b.active = b.duration > 0.0;
+}
+
+static bool iw_any_banner(void) {
+    return sIwBanner[0].active || sIwBanner[1].active;
+}
+
+static void iw_reset(void) {
+    memset(sIwBanner, 0, sizeof(sIwBanner));
+    memset(sIwSequence, 0, sizeof(sIwSequence));
+    memset(sIwSeen, 0, sizeof(sIwSeen));
+}
+
+static void iw_update(void) {
+    if (!PortPanels_Read(&sIwState)) return;
+    if (!sIwState.battle) {
+        iw_reset();
+        return;
+    }
+
+    const double now = (double)SDL_GetTicks() / 1000.0;
+    if (Port_Setting("iw_announcement_on", 0) == 0) {
+        for (int side = 0; side < 2; ++side) {
+            sIwSequence[side] = sIwState.side[side].moveSeq;
+            sIwSeen[side] = true;
+            sIwBanner[side].active = false;
+        }
+        return;
+    }
+
+    for (int side = 0; side < 2; ++side) {
+        const FpSide &fighter = sIwState.side[side];
+        if (!sIwSeen[side]) {
+            sIwSequence[side] = fighter.moveSeq;
+            sIwSeen[side] = true;
+        } else if (sIwSequence[side] != fighter.moveSeq) {
+            sIwSequence[side] = fighter.moveSeq;
+            iw_start_banner(side, fighter, now);
+        }
+
+        IwBanner &b = sIwBanner[side];
+        if (!b.active) continue;
+        if (!sIwState.gauges) {
+            // Match the Lua mod: pause the banner while the game's HUD is hidden.
+            b.started += now - b.lastUpdate;
+        } else if (now - b.started >= b.duration) {
+            b.active = false;
+        }
+        b.lastUpdate = now;
+    }
+}
+
+static ImU32 iw_alpha(unsigned colour, float alpha) {
+    unsigned a = (unsigned)((colour & 0xFFu) * iw_clamp(alpha, 0.0f, 1.0f));
+    return col((colour & 0xFFFFFF00u) | a);
+}
+
+static void iw_sliced(ImDrawList *dl, SDL_GPUTexture *tex, float ox, float oy, float k,
+                     float x, float y, float width, float height, float sourceWidth,
+                     float capWidth, float scale, bool mirrored, ImU32 tint) {
+    if (tex == NULL || width <= 0.0f || height <= 0.0f) return;
+    const float cap = capWidth * scale;
+    const float middle = fmaxf(0.0f, width - cap * 2.0f);
+    const float capUv = capWidth / sourceWidth;
+    const float leftU0 = mirrored ? 1.0f - capUv : 0.0f;
+    const float leftU1 = mirrored ? 1.0f : capUv;
+    const float rightU0 = mirrored ? 0.0f : 1.0f - capUv;
+    const float rightU1 = mirrored ? capUv : 1.0f;
+    auto P = [&](float px, float py) { return ImVec2(ox + px * k, oy + py * k); };
+
+    picture(dl, tex, P(x, y), P(x + cap, y + height), leftU0, 0.0f, leftU1, 1.0f, mirrored, tint);
+    picture(dl, tex, P(x + cap, y), P(x + cap + middle, y + height),
+            capUv, 0.0f, 1.0f - capUv, 1.0f, mirrored, tint);
+    picture(dl, tex, P(x + cap + middle, y), P(x + width, y + height),
+            rightU0, 0.0f, rightU1, 1.0f, mirrored, tint);
+}
+
+static void iw_text(ImDrawList *dl, ImFont *font, float fontSize, const char *text,
+                    float anchorX, float y, bool right, float shadowOffsetX,
+                    ImU32 white, ImU32 shadow) {
+    if (font == NULL || text == NULL || text[0] == '\0' || fontSize <= 0.0f) return;
+    const float width = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, text).x;
+    const float x = right ? anchorX - width : anchorX;
+    dl->AddText(font, fontSize, ImVec2(x + shadowOffsetX, y + fontSize * 0.035f), shadow, text);
+    dl->AddText(font, fontSize, ImVec2(x, y), white, text);
+}
+
+static void iw_draw_banner(ImDrawList *dl, ImFont *font, const IwBanner &banner) {
+    const double now = (double)SDL_GetTicks() / 1000.0;
+    const double elapsed = now - banner.started;
+    const double duration = banner.duration;
+    if (!banner.active || elapsed < 0.0 || elapsed >= duration) return;
+
+    const float fadeIn = (float)iw_setting("iw_announcement_fade_in", 10, 0, 40) / 100.0f;
+    const float fadeOut = (float)iw_setting("iw_announcement_fade_out", 20, 0, 60) / 100.0f;
+    float alpha = 1.0f;
+    if (fadeIn > 0.0f && elapsed < fadeIn) alpha = iw_clamp((float)(elapsed / fadeIn), 0.0f, 1.0f);
+    const double fadeStart = fmax((double)fadeIn, duration - (double)fadeOut);
+    if (fadeOut > 0.0f && elapsed > fadeStart) {
+        alpha *= 1.0f - iw_clamp((float)((elapsed - fadeStart) / fadeOut), 0.0f, 1.0f);
+    }
+
+    const float k = (float)gUiPresentH / 448.0f;
+    const float ox = (float)gUiPresentX, oy = (float)gUiPresentY;
+    const float hudW = 448.0f * (float)gUiPresentW / (float)gUiPresentH;
+    const float scale = (236.0f / 927.0f) *
+                        ((float)iw_setting("iw_announcement_scale", 60, 30, 100) / 100.0f);
+    const float capsuleSize = 298.0f * scale;
+    const float panelYOffset = 105.0f * scale;
+    const float panelH = 145.0f * scale;
+    const float ribbonH = 84.0f * scale;
+    const float textSize = (float)iw_setting("iw_announcement_text_size", 15, 14, 25);
+
+    const float textWidth = (float)iw_utf8_length(banner.name) * textSize * 0.62f;
+    const float panelW = fmaxf(927.0f * scale, textWidth + 70.0f * scale);
+    const float ribbonW = panelW + 7.0f * scale;
+    const float panelOffset = 184.0f * scale;
+    const float groupW = fmaxf(capsuleSize, panelOffset + panelW);
+    const float groupH = fmaxf(capsuleSize, panelYOffset + panelH);
+    const bool mirrored = banner.side == 1;
+    const float xPercent = (float)iw_setting("iw_announcement_x", 3, 0, 100) / 100.0f;
+    const float yPercent = (float)iw_setting("iw_announcement_y", 85, 0, 100) / 100.0f;
+    const float x = (hudW - groupW) * (mirrored ? 1.0f - xPercent : xPercent);
+    const float y = (448.0f - groupH) * yPercent;
+
+    const ImU32 white = iw_alpha(0xFFFFFFFFu, alpha);
+    const ImU32 shadow = iw_alpha(0x000000E8u, alpha);
+    auto P = [&](float px, float py) { return ImVec2(ox + px * k, oy + py * k); };
+
+    const float capsuleX = x + (mirrored ? groupW - capsuleSize : 0.0f);
+    const float panelX = x + (mirrored ? groupW - panelOffset - panelW : panelOffset);
+    const float panelY = y + panelYOffset;
+    const float ribbonX = panelX + (mirrored ? panelW - ribbonW : 0.0f);
+    const float ribbonY = y + 169.0f * scale;
+
+    // Back to front: dark panel, gold ribbon, then the capsule atlas.
+    if (sIwPanel != NULL) {
+        iw_sliced(dl, sIwPanel, ox, oy, k, panelX, panelY, panelW, panelH,
+                  927.0f, 112.0f, scale, mirrored, white);
+    } else {
+        dl->AddRectFilled(P(panelX, panelY), P(panelX + panelW, panelY + panelH), iw_alpha(0x101010E8u, alpha));
+    }
+    if (sIwRibbon != NULL) {
+        iw_sliced(dl, sIwRibbon, ox, oy, k, ribbonX, ribbonY, ribbonW, ribbonH,
+                  934.0f, 112.0f, scale, mirrored, white);
+    } else {
+        dl->AddRectFilled(P(ribbonX, ribbonY), P(ribbonX + ribbonW, ribbonY + ribbonH), iw_alpha(0xD5A62AFF, alpha));
+    }
+
+    float u0 = 0.0f, v0 = 0.0f, u1 = 0.5f, v1 = 0.5f;
+    if (banner.kind == 0) { u0 = 0.0f; v0 = 0.5f; u1 = 0.5f; v1 = 1.0f; }
+    else if (banner.kind == 1) { u0 = 0.5f; v0 = 0.0f; u1 = 1.0f; v1 = 0.5f; }
+    else if (banner.kind == 2) { u0 = 0.0f; v0 = 0.0f; u1 = 0.5f; v1 = 0.5f; }
+    else if (banner.kind == 3) { u0 = 0.5f; v0 = 0.5f; u1 = 1.0f; v1 = 1.0f; }
+    if (sIwCapsules != NULL) {
+        picture(dl, sIwCapsules, P(capsuleX, y), P(capsuleX + capsuleSize, y + capsuleSize),
+                u0, v0, u1, v1, mirrored, white);
+    }
+
+    char number[16];
+    snprintf(number, sizeof(number), "%d", banner.amount);
+    const float numberX = mirrored ? panelX + panelW - 8.0f : panelX + 8.0f;
+    const float nameX = mirrored ? panelX + panelW - 31.0f : panelX + 31.0f;
+    const float textY = panelY + 2.0f;
+    const bool right = mirrored;
+    iw_text(dl, font, 21.0f * k, number, ox + numberX * k, oy + (textY - 1.0f) * k,
+            right, (mirrored ? 1.0f : -1.0f) * k, white, shadow);
+    iw_text(dl, font, textSize * k, banner.name, ox + nameX * k, oy + textY * k,
+            right, (mirrored ? 1.0f : -1.0f) * k, white, shadow);
+}
+} // namespace
+
+bool ModsUi_InfiniteWorldActive(void) {
+    iw_update();
+    return iw_any_banner();
+}
+
+void ModsUi_InfiniteWorld_FontWarm(void) {
+    ImFont *font = Ui_FontBold();
+    if (font == NULL) font = ImGui::GetFont();
+    if (font == NULL) return;
+    for (float size = 14.0f; size <= 25.0f; size += 1.0f) {
+        (void)font->GetFontBaked(size);
+    }
+}
+
+void ModsUi_InfiniteWorld_Draw(void) {
+    if (Port_Setting("iw_announcement_on", 0) == 0 ||
+        !sIwState.battle || !sIwState.gauges || gUiPresentW <= 0 || gUiPresentH <= 0) {
+        return;
+    }
+    iw_art_load();
+    ImFont *font = Ui_FontBold();
+    if (font == NULL) font = ImGui::GetFont();
+    ImDrawList *dl = ImGui::GetBackgroundDrawList();
+    for (int side = 0; side < 2; ++side) {
+        if (sIwBanner[side].active) iw_draw_banner(dl, font, sIwBanner[side]);
+    }
+}
+
+
 static float sTextL, sTextR;
 
 static void text(ImDrawList *dl, ImFont *font, const ModsCmd &c, float k, float ox, ImVec2 a) {
@@ -489,6 +804,47 @@ static void setting_ui(ModsSetting &s) {
     }
 }
 
+
+static void iw_setting_slider(const char *label, const char *key, int def, int lo, int hi) {
+    int value = iw_setting(key, def, lo, hi);
+    if (ImGui::SliderInt(label, &value, lo, hi)) {
+        Port_SettingSave(key, value);
+        Port_SettingsWrite();
+    }
+}
+
+static void infinite_world_settings(void) {
+    ImGui::Separator();
+    ImGui::TextWrapped("Anuncios Infinite World (nativo)");
+    bool on = Port_Setting("iw_announcement_on", 0) != 0;
+    if (ImGui::Checkbox("Activar anuncios de técnicas y transformaciones", &on)) {
+        Port_SettingSave("iw_announcement_on", on ? 1 : 0);
+        Port_SettingsWrite();
+    }
+    ImGui::SetItemTooltip("Reemplaza el anuncio Lua infinite_world_announcement. Está desactivado por defecto.");
+    if (on) {
+        iw_setting_slider("Posición horizontal J1 (%)", "iw_announcement_x", 3, 0, 100);
+        ImGui::SetItemTooltip("El anuncio del Jugador 2 se coloca en espejo al lado opuesto.");
+        iw_setting_slider("Posición vertical (%)", "iw_announcement_y", 85, 0, 100);
+        iw_setting_slider("Escala (%)", "iw_announcement_scale", 60, 30, 100);
+        iw_setting_slider("Tamaño del texto", "iw_announcement_text_size", 15, 14, 25);
+        iw_setting_slider("Duración (décimas)", "iw_announcement_duration", 18, 8, 35);
+        iw_setting_slider("Entrada (centésimas)", "iw_announcement_fade_in", 10, 0, 40);
+        iw_setting_slider("Salida (centésimas)", "iw_announcement_fade_out", 20, 0, 60);
+        if (ImGui::Button("Restablecer valores")) {
+            Port_SettingSave("iw_announcement_x", 3);
+            Port_SettingSave("iw_announcement_y", 85);
+            Port_SettingSave("iw_announcement_scale", 60);
+            Port_SettingSave("iw_announcement_text_size", 15);
+            Port_SettingSave("iw_announcement_duration", 18);
+            Port_SettingSave("iw_announcement_fade_in", 10);
+            Port_SettingSave("iw_announcement_fade_out", 20);
+            Port_SettingsWrite();
+        }
+    }
+    ImGui::Separator();
+}
+
 void ModsUi_Tab(void) {
     ImGui::TextWrapped("Script mods: Lua scripts in the folder \"%s\" next to the game, one folder per mod with a mod.lua "
                        "in it. They can draw over the picture and change how the fight camera is shown; they cannot "
@@ -497,7 +853,7 @@ void ModsUi_Tab(void) {
         Mods_ReloadAsk();
     }
     ImGui::SetItemTooltip("Loads every mod again from its folder (after adding one, or after changing a script).");
-    ImGui::Separator();
+    infinite_world_settings();
     Mods_Lock();
     int n = Mods_Count();
     if (n == 0) {
