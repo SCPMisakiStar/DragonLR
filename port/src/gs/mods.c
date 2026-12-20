@@ -1815,6 +1815,9 @@ int Mods_WantCamera(void) {
         return 0; /* (the first blank loads them) */
     }
     for (i = 0; i < sCount; i++) {
+        if (PortMods_2DCameraEnabled() && strcmp(sInfo[i].folder, "camara_2d_eventos") == 0) {
+            continue;
+        }
         if (runs(i, MODS_HOOK_CAMERA)) {
             return 1;
         }
