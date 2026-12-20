@@ -36,7 +36,7 @@ std::atomic<bool> sGameRunning(false);
 
 /* Route SDL's log callback into the same redirected stderr used by the session log. */
 void SDLCALL session_log_output(void *, int category, SDL_LogPriority priority, const char *message) {
-    fprintf(stderr, "SDL[%d][%d]: %s\n", category, (int)priority, message != NULL ? message : "");
+    fprintf(stderr, "SDL[%d][%d]: %s\\n", category, (int)priority, message != NULL ? message : "");
 }
 
 const char *signal_name(int value) {
@@ -204,7 +204,7 @@ bool install(const std::string &root, const std::string &requestedIso, const std
                 // the installer writes line breaks as the two characters \n
                 lines.push_back("");
                 for (size_t a = 0; a <= error.size();) {
-                    size_t b = error.find("\n", a);
+                    size_t b = error.find("\\n", a);
                     lines.push_back(error.substr(a, b == std::string::npos ? b : b - a));
                     if (b == std::string::npos) {
                         break;
@@ -381,17 +381,6 @@ extern "C" JNIEXPORT void JNICALL Java_com_dragonlr_bt3_LauncherActivity_nativeJ
     Native_Join();
 }
 
-/* The Launcher can switch the preview to another installed ISO without restarting SDL. */
-extern "C" JNIEXPORT void JNICALL Java_com_dragonlr_bt3_LauncherActivity_nativeSetPreviewDataRoot(
-        JNIEnv *env, jclass, jstring path) {
-    if (path == NULL) return;
-    const char *value = env->GetStringUTFChars(path, NULL);
-    if (value != NULL) {
-        if (value[0] != '\0') setenv("BT3_DATA", value, 1);
-        env->ReleaseStringUTFChars(path, value);
-    }
-}
-
 int main(int, char **) {
     const char *external = SDL_GetAndroidExternalStoragePath();
     if (external == NULL) {
@@ -403,7 +392,6 @@ int main(int, char **) {
     }
     const std::string diagnosticPath = activity_extra("dragonlr.diagnostic.path");
     const std::string logPath = diagnosticPath.empty() ? root + "bt3.log" : diagnosticPath;
-    const bool launcherPreview = activity_extra("dragonlr.launcher.preview") == "1";
     int logFd = open(logPath.c_str(), O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
     if (logFd >= 0) {
         dup2(logFd, STDERR_FILENO);
@@ -432,12 +420,8 @@ int main(int, char **) {
     if (!Native_Installed(dataBase, installName) && Native_Installed(root, installName)) {
         dataBase = root; // unpacked into the shared storage by an earlier version
     }
-    if (!Native_Installed(dataBase, installName)) {
-        if (launcherPreview) {
-            fprintf(stderr, "bt3: vista previa omitida: no hay una ISO instalada seleccionada\n");
-            return 0;
-        }
-        if (!install(dataBase, selectedIso, installName)) return 0;
+    if (!Native_Installed(dataBase, installName) && !install(dataBase, selectedIso, installName)) {
+        return 0;
     }
     setenv("HOME", root.c_str(), 1);
     setenv("TMPDIR", root.c_str(), 1);
@@ -445,8 +429,6 @@ int main(int, char **) {
     const std::string dataRoot = dataBase + "gamedata/" + (installName.empty() ? "" : installName + "/");
     fprintf(stderr, "bt3: game data in %s\n", dataRoot.c_str());
     setenv("BT3_DATA", dataRoot.c_str(), 1);
-    if (launcherPreview) setenv("BT3_LAUNCHER_PREVIEW", "1", 1);
-    else unsetenv("BT3_LAUNCHER_PREVIEW");
     setenv("BT3_GS", "gpu", 1);
     setenv("BT3_STAGE_HD_DEBUG", "1", 1); // temporary full-screen ImGui diagnostics for embedded stage textures
     // Keep every user-added resource in the same shared folders shown by the Launcher.
@@ -487,6 +469,5 @@ int main(int, char **) {
     sUiOpenFunction.store(nullptr, std::memory_order_release);
     fprintf(stderr, "bt3: Port_AndroidMain retorno con codigo %d\n", result);
     fprintf(stderr, "=== FIN NORMAL DEL MOTOR NATIVO ===\n");
-    if (!launcherPreview) _exit(result); // normal gameplay owns its process; the embedded preview returns to SDL
-    return result;
+    _exit(result); // the library cannot be started a second time in the same process
 }

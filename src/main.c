@@ -50,11 +50,6 @@ extern void Fade_Init(void);
 extern void PadWatch_Init(void);
 extern void Sys_InitIopHeap(void);
 
-#ifdef PORT
-extern int Port_LauncherPreviewEnabled(void);
-extern void Port_LauncherPreview_Run(void);
-#endif
-
 extern void Progress_Main(s32); /* DBZP.BIN entry: menu / mode dispatcher */
 extern void Battle_Main(s32);
 
@@ -157,13 +152,6 @@ void Game_Main(void) {
     FontIcon_Init();
     Fade_Init();
     PadWatch_Init();
-#ifdef PORT
-    /* The Launcher runs only the isolated character viewer, never a battle. */
-    if (Port_LauncherPreviewEnabled()) {
-        Port_LauncherPreview_Run();
-        return;
-    }
-#endif
     for (;;) {
         Overlay_Load(0);
         Progress_Main(0);

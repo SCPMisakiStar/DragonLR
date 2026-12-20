@@ -19,10 +19,6 @@ typedef struct BtlBodySwapTechBackup {
 static BtlBodySwapTechBackup sBtlBodySwapTech[2][BTL_CHR_MEMBER_MAX];
 
 #ifdef PORT
-extern void PortLastCharacter_Save(s32 chara, s32 costume, s32 variant, s32 transformOrigin);
-#endif
-
-#ifdef PORT
 /* The native freeze is only entered through the Lua API. The timeout is a safety net
  * in case a mod is disabled or fails while the ending sound is playing. */
 #define BTL_THE_WORLD_FAILSAFE_FRAMES 450
@@ -718,13 +714,6 @@ void BtlChar_OnModelLoaded(BtlMgrChr *chr) {
     } else {
         obj->flags &= ~0x40000000;
     }
-#ifdef PORT
-    /* Persist only the human P1 fighter after a model change; the launcher runs in another process. */
-    if (chr->side == 0 && !chr->injectOn) {
-        BtlMgrMember *active = BtlMember_GetActive(chr);
-        PortLastCharacter_Save(active->chara, active->costume, active->gauge.unk20, active->transformOrigin);
-    }
-#endif
 }
 
 /* Clears the pose block and the per-stage state after a stage change. */
