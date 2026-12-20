@@ -13,6 +13,7 @@ static int sPlateLogged; /* the plate positions are logged once per visit to the
 extern int Port_Setting(const char *name, int def); /* plat_settings.c */
 extern int Port_AndroidMiscButton(int click);       /* gs/ui.cpp: 1 opens the MISC window */
 static int sOptMisc;                                /* the cursor is on the MISC row below Controller */
+static f32 sMiscSel;                                /* 0..1: how far the row is into its selected look */
 static int sMiscFrame;                              /* frames the MISC row has been the selected one */
 
 /* The MISC row of the Options screen: a plate of the port's own, below Controller (the movie has four rows and
@@ -36,46 +37,76 @@ static void Option_MiscLayout(MFlash *flash) {
     }
 }
 
-/* After it: the row itself, laid out like the four of the movie (measured on the device: each plate starts about 20
-   units left of the one above, runs to the right edge of the page, its label starts 46 units in and its capitals are
-   about 24 units high); blue, and yellow with a little more size when it is the selected one. */
+/* A colour between two Ps_Rgba's (alpha included). */
+static u32 Option_MiscMix(u32 a, u32 b, f32 t) {
+    u32 alpha = (u32)((f32)(a >> 24) + ((f32)(b >> 24) - (f32)(a >> 24)) * t);
+
+    return (Ps_Mix(a, b, t) & 0x00FFFFFFu) | (alpha << 24);
+}
+
+/* Before the Flash is drawn, so that Dende and the other plates are in front of it: the row itself, laid out like
+   the four of the movie (measured on the device: each plate starts about 20 units left of the one above, runs to the
+   right edge of the page, its label starts 46 units in and its capitals are about 24 units high). Blue; when it is the
+   selected one it eases (about 8 frames, as the movie's "fl_on_start") to yellow, a little larger and further left,
+   with a light band running along it. */
 static void Option_MiscDraw(void) {
     const char *label = "MISC";
-    int on = sOptMisc != 0;
-    f32 left = 16.0f, cy = OPT_MISC_ROW_Y, hh = 16.0f;
-    f32 pulse = 0.0f;
-    u32 top, bottom, edge, rim, ltop, lbottom, lline;
+    f32 left, cy = OPT_MISC_ROW_Y, hh, t, x, w, band;
+    s32 k, n;
+    u32 top, bottom, edge, rim, ltop, lbottom, lline, chev;
 
     if (!Option_MiscRow()) {
+        sMiscSel = 0.0f;
         return;
     }
-    if (on) {
+    if (sOptMisc) {
         sMiscFrame++;
-        pulse = (f32)(sMiscFrame % 40) / 40.0f;
-        pulse = pulse < 0.5f ? pulse * 2.0f : 2.0f - pulse * 2.0f;
-        left -= 8.0f;
-        hh += 2.0f;
-        top = Ps_Rgba(255, 244 - (s32)(pulse * 24.0f), 140, 0x78);
-        bottom = Ps_Rgba(226, 196, 70, 0x78);
-        edge = Ps_Rgba(120, 100, 40, 0x80);
-        rim = Ps_Rgba(255, 252, 200, 0x60);
-        ltop = Ps_Rgba(255, 238, 120, 0x80);
-        lbottom = Ps_Rgba(240, 176, 50, 0x80);
-        lline = Ps_Rgba(100, 52, 12, 0x80);
+        sMiscSel += 0.18f;
+        if (sMiscSel > 1.0f) {
+            sMiscSel = 1.0f;
+        }
     } else {
-        top = Ps_Rgba(86, 108, 196, 0x78);
-        bottom = Ps_Rgba(58, 82, 176, 0x78);
-        edge = Ps_Rgba(120, 140, 214, 0x80);
-        rim = Ps_Rgba(170, 190, 240, 0x40);
-        ltop = Ps_Rgba(240, 230, 252, 0x80);
-        lbottom = Ps_Rgba(196, 176, 228, 0x80);
-        lline = Ps_Rgba(70, 40, 112, 0x80);
+        sMiscSel -= 0.18f;
+        if (sMiscSel < 0.0f) {
+            sMiscSel = 0.0f;
+        }
     }
+    t = sMiscSel * sMiscSel * (3.0f - 2.0f * sMiscSel); /* smoothstep */
+    left = 16.0f - 8.0f * t;
+    hh = 16.0f + 2.0f * t;
+    top = Option_MiscMix(Ps_Rgba(86, 108, 196, 0x6C), Ps_Rgba(255, 240, 130, 0x74), t);
+    bottom = Option_MiscMix(Ps_Rgba(52, 74, 170, 0x6C), Ps_Rgba(226, 196, 70, 0x74), t);
+    edge = Option_MiscMix(Ps_Rgba(128, 148, 222, 0x80), Ps_Rgba(150, 120, 40, 0x80), t);
+    rim = Option_MiscMix(Ps_Rgba(170, 190, 240, 0x40), Ps_Rgba(255, 252, 200, 0x60), t);
+    chev = Option_MiscMix(Ps_Rgba(120, 140, 220, 0x40), Ps_Rgba(255, 250, 170, 0x50), t);
+    ltop = Option_MiscMix(Ps_Rgba(240, 230, 252, 0x80), Ps_Rgba(255, 238, 120, 0x80), t);
+    lbottom = Option_MiscMix(Ps_Rgba(196, 176, 228, 0x80), Ps_Rgba(240, 176, 50, 0x80), t);
+    lline = Option_MiscMix(Ps_Rgba(70, 40, 112, 0x80), Ps_Rgba(100, 52, 12, 0x80), t);
+
     Ps_PageSet();
     Ps_SetShift(0.0f);
-    Ps_Rect(left - 1.5f, cy - hh - 1.5f, 512.0f, cy + hh + 1.5f, edge, edge);
-    Ps_Rect(left, cy - hh, 512.0f, cy + hh, top, bottom);
-    Ps_Rect(left, cy - hh, 512.0f, cy - hh * 0.3f, rim, Ps_Rgba(255, 255, 255, 0x00));
+    /* the left end is pointed like the movie's plates are rounded: a bevel, then the body */
+    Ps_Quad(left - 1.5f + 11.0f, cy - hh - 1.5f, left - 1.5f + 11.0f, cy - hh - 1.5f, left - 1.5f, cy,
+            left - 1.5f + 11.0f, cy + hh + 1.5f, edge, edge, edge, edge);
+    Ps_Rect(left + 9.5f, cy - hh - 1.5f, 512.0f, cy + hh + 1.5f, edge, edge);
+    Ps_Quad(left + 10.0f, cy - hh, left + 10.0f, cy - hh, left, cy, left + 10.0f, cy + hh, top, top, top, top);
+    Ps_Rect(left + 10.0f, cy - hh, 512.0f, cy + hh, top, bottom);
+    Ps_Rect(left + 10.0f, cy - hh, 512.0f, cy - hh * 0.3f, rim, Ps_Rgba(255, 255, 255, 0x00));
+    /* the movie's zigzag along the plate */
+    n = (s32)((512.0f - (left + 22.0f)) / 14.0f);
+    for (k = 0; k < n; k++) {
+        x = left + 22.0f + (f32)k * 14.0f;
+        Ps_Quad(x + 7.0f, cy - 5.0f, x + 7.0f, cy - 5.0f, x, cy + 5.0f, x + 14.0f, cy + 5.0f, chev, chev, chev, chev);
+    }
+    if (t > 0.0f) {
+        /* a light band sweeping along the selected row */
+        w = 512.0f - left - 52.0f; /* the band stays inside the page */
+        x = left + w * (f32)(sMiscFrame % 60) / 60.0f;
+        band = t * 0x30;
+        Ps_Quad(x, cy - hh, x + 40.0f, cy - hh, x - 12.0f, cy + hh, x + 28.0f, cy + hh,
+                Ps_Rgba(255, 255, 255, 0), Ps_Rgba(255, 255, 255, (s32)band), Ps_Rgba(255, 255, 255, 0),
+                Ps_Rgba(255, 255, 255, (s32)band));
+    }
     Ps_Align(0);
     Ps_TextEx(left + 46.0f, Ps_TextTop(cy, 1.75f), (char *)label, 1.75f, 0.0f, ltop, lbottom, lline);
 }
@@ -258,6 +289,7 @@ s32 Option_Run(s32 section) {
     sPlateLogged = 0;
     sOptMisc = 0;
     sMiscFrame = 0;
+    sMiscSel = 0.0f;
     sExitDy = 0;
     gPortMiscButton = Port_Setting("misc_item", 1) == 0; /* the launcher's MISC button over this screen: only when the row is off */
 #endif
@@ -2109,12 +2141,12 @@ void Option_Draw(void) {
 #ifdef PORT
     Option_MiscLayout(&gOption->flash[0]);
 #endif
+#ifdef PORT
+    Option_MiscDraw(); /* behind the movie: Dende and the other plates are in front of it */
+#endif
     for (i = 0; i < OPTION_FLASH_NUM; i++) {
         Flash_Draw(&gOption->flash[i]);
     }
-#ifdef PORT
-    Option_MiscDraw();
-#endif
     IconWin_Draw();
     MsgWin_Draw(0, 0, gOption->voiceLine);
     ColorFade_Draw();
