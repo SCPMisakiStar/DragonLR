@@ -38,6 +38,8 @@ return {
             if side ~= nil then
                 if bt3.audio(ACTIVATE_ID, "activation.wav", false) then
                     attacker_side = side
+                    -- Start the native taunt on the same frame the activation sound begins.
+                    bt3.the_world_taunt(side)
                     phase = "activation"
                 end
             end
