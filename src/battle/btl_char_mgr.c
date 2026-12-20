@@ -98,6 +98,10 @@ s32 BtlTheWorld_Start(s32 attackerSide) {
     if (attacker->injectOn || BtlChar_IsFrozen(attacker) || BtlChar_IsFrozen(target)) {
         return 0;
     }
+    /* Trigger the game's native taunt event, the same event raised by an R3 press. */
+    if (BtlCtrl_CanAct(attacker->side)) {
+        BtlEvent_Raise(attacker->side, 0x50);
+    }
     sBtlTheWorldTarget = target->side;
     sBtlTheWorldFrames = BTL_THE_WORLD_FAILSAFE_FRAMES;
     target->freeze = 1;
