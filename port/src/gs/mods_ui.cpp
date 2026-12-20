@@ -95,7 +95,7 @@ static void picture(ImDrawList *dl, SDL_GPUTexture *tex, ImVec2 a, ImVec2 b, flo
 
 // ------------------------------------------------------------------------------------------------ Native Infinite World announcement
 // This is the native replacement for examples/mods/infinite_world_announcement/mod.lua.
-// It reads the stable FpState snapshot only; it never accesses game memory from the render thread.
+// It reads the stable FpState and ModsGame snapshots only; it never accesses game memory from the render thread.
 namespace {
 struct IwBanner {
     bool active;
