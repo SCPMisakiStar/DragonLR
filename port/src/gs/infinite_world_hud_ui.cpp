@@ -94,12 +94,12 @@ static void draw_portrait(const View &v, const FpSide &s, bool enabled, int zoom
 }
 static void draw_team_tray_base(const View &v,const FpSide &s,bool right) {
     if(!setting("iw_hud_team",1)||s.count<2) return;
-    const float dx=(float)setting("iw_hud_team_x",-62)+(right?10.f:0.f);
+    const float dx=(float)setting("iw_hud_team_x",-62);
     const float dy=(float)setting("iw_hud_team_y",9);
     const float tray[4][2]={{164+dx,53+dy},{272+dx,53+dy},{269+dx,71+dy},{164+dx,73+dy}};
     v.polygon(tray,4,colour(58,84,100,1,v.opacity));
     for(int i=0;i<4;i++) v.line(tray[i][0],tray[i][1],tray[(i+1)%4][0],tray[(i+1)%4][1],colour(24,40,50,.95f,v.opacity),.8f);
-    const float tx=(float)setting("iw_hud_team_tag_x",-50)+(right?10.f:0.f);
+    const float tx=(float)setting("iw_hud_team_tag_x",-50);
     const float ty=(float)setting("iw_hud_team_tag_y",6);
     const float x0=277+tx,x1=343+tx,y0=38+ty,y1=52+ty;
     v.rect(x0,y0,x1-x0,y1-y0,colour(8,17,27,1,v.opacity),1.f);
@@ -110,7 +110,7 @@ static void draw_team_tray_base(const View &v,const FpSide &s,bool right) {
 }
 static void draw_team_cards(const View &v,const FpSide &s) {
     if(!setting("iw_hud_team",1)||s.count<2) return;
-    const float dx=(float)setting("iw_hud_team_x",-62)+(v.right?10.f:0.f);
+    const float dx=(float)setting("iw_hud_team_x",-62);
     const float dy=(float)setting("iw_hud_team_y",9);
     const int count=std::min(FP_MEMBERS,s.count);
     for(int i=0;i<count;i++){
