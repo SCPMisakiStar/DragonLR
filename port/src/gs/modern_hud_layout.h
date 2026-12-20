@@ -599,11 +599,12 @@ struct Painter {
                 /* Gold styling applies only to ordinary ki, not to Max Power charging or Powered Up. */
                 strip(st, kiView, x, x + kKiW, 44, 12, 12, 6, 6,
                       col(kKiBorder, 1.0f, 1), col(kKiBorder, 1.0f, 1), false);
-                /* Glow only while ordinary gold ki is actively increasing. */
-                if (now - an.kiGainAt < 0.55) { gold_edge_glow(st); }
+                /* Keep the halo during charging and permanently around each fully charged ordinary ki cell. */
+                const bool goldGlow = fill >= 0.999f || now - an.kiGainAt < 0.55;
+                if (goldGlow) { gold_edge_glow(st); }
                 s.band(st.top, st.bot, st.ct, st.cb, st.n);
                 outline(st, outlineC(), 1.0f * u);
-                if (now - an.kiGainAt < 0.55) { gold_edge_line(st); }
+                if (goldGlow) { gold_edge_line(st); }
                 strip(st, kiView, x + 2.5f, x + 2.5f + (kKiW - 5), 46.5f, 7, 7, 5, 5,
                       col(kKiBack, 1.0f, 1), col(kKiBack, 1.0f, 1));
             } else {
