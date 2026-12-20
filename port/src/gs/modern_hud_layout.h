@@ -656,17 +656,21 @@ struct Painter {
                 const float x1 = x0 + sectorWidth;
                 const float leftCut = i == 0 ? 5.0f : 0.0f;
                 const float rightCut = i == 4 ? 5.0f : 0.0f;
+                /* Max Power charging is navy/blue; Powered Up drain stays violet/gold. */
+                const bool draining = mp;
                 strip(st, kiView, x0, x1, 44, heights[i], heights[i], leftCut, rightCut,
-                      rgba(48, 24, 82, 1), rgba(30, 14, 55, 1));
+                      draining ? rgba(48, 24, 82, 1) : rgba(8, 27, 68, 1),
+                      draining ? rgba(30, 14, 55, 1) : rgba(5, 17, 46, 1));
 
-                /* The golden depletion bar advances through the five sections in order. */
+                /* The progress line uses blue while charging and gold while draining. */
                 const float sectorProgress = clamp01(progress * 5.0f - (float)i);
                 if (sectorProgress > 0.001f) {
                     const float lineStart = x0 + 2.0f;
                     const float lineEnd = lineStart + (sectorWidth - 4.0f) * sectorProgress;
                     const float lineY = 44.0f + (heights[i] - 2.0f) * 0.5f;
                     strip(st, kiView, lineStart, lineEnd, lineY, 2.0f, 2.0f, 0, 0,
-                          rgba(255, 205, 65, 1), rgba(220, 145, 20, 1));
+                          draining ? rgba(255, 205, 65, 1) : rgba(130, 210, 255, 1),
+                          draining ? rgba(220, 145, 20, 1) : rgba(40, 110, 255, 1));
                 }
             }
 
