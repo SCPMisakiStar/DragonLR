@@ -2,11 +2,9 @@
 #include "battle/btl_seq.h"
 #ifdef PORT
 extern void Port_TransformSelectorReset(void);
-extern int Port_Setting(const char *name, int def);
 #endif
 #include "battle/battle_setup.h"
 #include "battle/battle_work.h"
-#include "battle/btl_char_flag.h"
 #include "sys/heap.h"
 #include "sys/adx.h"
 
@@ -1403,12 +1401,8 @@ s32 BtlSeqFight_Exit(BtlSeqWaitCtx *ctx) {
     return 1;
 }
 
-/* Number of additional Clash C intros still to play in the current pre-fight sequence. */
-static s32 sIntroClashRoundsRemaining;
-
 /* State 2 enter: holds the fighters, starts the 0.8 s wait and shows the HUD. */
 s32 BtlSeqReady_Enter(BtlSeqWaitCtx *ctx) {
-    sIntroClashRoundsRemaining = 0;
     Battle_GetWork()->flags |= BATTLE_FLAG_DEMO;
     ctx->step = 0;
     Ramp_Start(&ctx->timer, 0.8f, 0.0f, 1.0f);
@@ -1421,49 +1415,21 @@ s32 BtlSeqReady_PreUpdate(BtlSeqWaitCtx *ctx) {
     return 2;
 }
 
-/* State 2 update: normal READY countdown, with an optional native Clash C presentation before FIGHT. */
+/* State 2 update: after 0.8 s shows announcement 0 and releases the fighters; 2 s later goes to state 3. */
 s32 BtlSeqReady_Update(BtlSeqWaitCtx *ctx) {
     switch (ctx->step) {
     case 0:
         if (Ramp_Step(&ctx->timer)) {
             HudNotice_Show(0);
+            Battle_GetWork()->flags &= ~BATTLE_FLAG_DEMO;
             Battle_GetWork()->flags |= BATTLE_FLAG_READY;
-#ifdef PORT
-            if (Battle_GetMode() != 1 && Battle_GetMode() != 7 && !BattleReplay_IsActive() && !Port_NetActive() &&
-                Port_Setting("clash_c_intro", 0)) {
-                s32 rounds = Port_Setting("clash_c_intro_count", 1);
-                if (rounds < 1) rounds = 1;
-                if (rounds > 5) rounds = 5;
-                if (Port_Setting("clash_c_intro_random", 0)) {
-                    rounds = (rand() % 5) + 1;
-                }
-                sIntroClashRoundsRemaining = rounds - 1;
-#else
-            if (Battle_GetMode() != 1 && Battle_GetMode() != 7 && !BattleReplay_IsActive()) {
-                sIntroClashRoundsRemaining = 0;
-#endif
-                BtlClash_StartIntro();
-                ctx->step = 2;
-            } else {
-                Battle_GetWork()->flags &= ~BATTLE_FLAG_DEMO;
-                Ramp_Start(&ctx->timer, 2.0f, 0.0f, 1.0f);
-                ctx->step = 1;
-            }
+            Ramp_Start(&ctx->timer, 2.0f, 0.0f, 1.0f);
+            ctx->step++;
         }
         break;
     case 1:
         if (Ramp_Step(&ctx->timer)) {
             return 3;
-        }
-        break;
-    case 2:
-        if (BtlClash_IsIntroDone()) {
-            if (sIntroClashRoundsRemaining > 0) {
-                sIntroClashRoundsRemaining--;
-                BtlClash_StartIntro();
-            } else {
-                return 3;
-            }
         }
         break;
     }
