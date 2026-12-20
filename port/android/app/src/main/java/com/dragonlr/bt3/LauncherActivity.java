@@ -196,12 +196,12 @@ public class LauncherActivity extends Activity {
 
         int screenWidth = getResources().getDisplayMetrics().widthPixels;
         int screenHeight = getResources().getDisplayMetrics().heightPixels;
-        // Main-screen choices belong in the blue frame on the left.
-        // All navigation/configuration screens use the shared green frame on the right.
-        int left = Math.round(screenWidth * (showBack ? 0.487f : 0.025f));
-        int top = Math.round(screenHeight * (showBack ? 0.105f : 0.540f));
-        int width = Math.round(screenWidth * (showBack ? 0.465f : 0.325f));
-        int height = Math.round(screenHeight * (showBack ? 0.765f : 0.405f));
+        // The blue frame always hosts the normal navigation choices.
+        // The green frame is reserved for the selected category's detail/settings panel.
+        int left = Math.round(screenWidth * 0.025f);
+        int top = Math.round(screenHeight * 0.540f);
+        int width = Math.round(screenWidth * 0.325f);
+        int height = Math.round(screenHeight * 0.405f);
 
         ScrollView menuScroll = new ScrollView(this);
         menuScroll.setFillViewport(true);
@@ -218,7 +218,7 @@ public class LauncherActivity extends Activity {
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
         column.setGravity(Gravity.CENTER_VERTICAL);
-        column.setPadding(dp(10), dp(showBack ? 22 : 8), dp(10), dp(8));
+        column.setPadding(dp(10), dp(8), dp(10), dp(8));
         menuScroll.addView(column, new ScrollView.LayoutParams(
                 ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.MATCH_PARENT));
         currentMenuColumn = column;
@@ -554,7 +554,6 @@ public class LauncherActivity extends Activity {
         }
         currentMenuRoot.addView(panelRoot);
         activeSidePanel = panelRoot;
-        if (currentMenuColumn != null) currentMenuColumn.setVisibility(View.GONE);
 
     }
 
@@ -1658,7 +1657,6 @@ public class LauncherActivity extends Activity {
 
         currentMenuRoot.addView(panelRoot);
         activeSidePanel = panelRoot;
-        if (currentMenuColumn != null) currentMenuColumn.setVisibility(View.GONE);
 
     }
 
@@ -2135,7 +2133,6 @@ public class LauncherActivity extends Activity {
 
         currentMenuRoot.addView(panelRoot);
         activeSidePanel = panelRoot;
-        if (currentMenuColumn != null) currentMenuColumn.setVisibility(View.GONE);
 
     }
 
