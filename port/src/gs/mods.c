@@ -543,7 +543,13 @@ static int l_audio_playing(lua_State *L) {
     return 1;
 }
 
-/* The World: input polling and freeze control are available only to enabled Lua mods. */
+/* The World: input polling, taunt and freeze control are available only to enabled Lua mods. */
+extern int BtlTheWorld_Taunt(int attackerSide);
+static int l_the_world_taunt(lua_State *L) {
+    int side = (int)luaL_checkinteger(L, 1);
+    lua_pushboolean(L, BtlTheWorld_Taunt(side));
+    return 1;
+}
 static int l_the_world_pressed(lua_State *L) {
     int side = BtlTheWorld_PollInput();
     if (side > 0) lua_pushinteger(L, side);
@@ -1539,6 +1545,8 @@ static void open_libs(lua_State *L, int i) {
     lua_pushinteger(L, i);
     lua_pushcclosure(L, l_audio_playing, 1);
     lua_setfield(L, -2, "audio_playing");
+    lua_pushcfunction(L, l_the_world_taunt);
+    lua_setfield(L, -2, "the_world_taunt");
     lua_pushcfunction(L, l_the_world_pressed);
     lua_setfield(L, -2, "the_world_pressed");
     lua_pushcfunction(L, l_the_world_start);
