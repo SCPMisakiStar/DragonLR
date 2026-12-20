@@ -10,17 +10,17 @@ using namespace modernhud;
 struct Rec {
     struct Band { std::vector<float> top, bot; std::vector<Rgba> ct, cb; };
     struct Txt { float x, y, size; std::string s; Rgba c; int align; TextOpts o; };
-    struct Por { int side; float x, y, w, heightScale; bool flip; float win[4], fade[4]; };
-    std::vector<Band> bands; std::vector<Txt> texts; std::vector<Por> por;
+    struct Por { int side; float x, y, w, heightScale; Rgba tint; bool flip; float win[4], fade[4]; };
+    std::vector<Band> bands; std::vector<Txt> texts; std::vector<Por> por; std::vector<std::vector<float>> pathPoints;
     int paths = 0, polys = 0, glows = 0;
     void band(const float *t, const float *b, const Rgba *ct, const Rgba *cb, int n) {
         bands.push_back({std::vector<float>(t, t + 2 * n), std::vector<float>(b, b + 2 * n), std::vector<Rgba>(ct, ct + n), std::vector<Rgba>(cb, cb + n)});
     }
-    void path(const float *, int, Rgba, float, bool) { paths++; }
+    void path(const float *xy, int n, Rgba, float, bool) { paths++; pathPoints.push_back(std::vector<float>(xy, xy + 2 * n)); }
     void poly(const float *, int, Rgba) { polys++; }
     void glow(float, float, float, Rgba, Rgba) { glows++; }
-    void portrait(int side, float x, float y, float w, bool flip, const float *win, const float *fade, Rgba, float heightScale = 1.0f) {
-        Por p; p.side = side; p.x = x; p.y = y; p.w = w; p.heightScale = heightScale; p.flip = flip; memcpy(p.win, win, 16); memcpy(p.fade, fade, 16); por.push_back(p);
+    void portrait(int side, float x, float y, float w, bool flip, const float *win, const float *fade, Rgba tint, float heightScale = 1.0f) {
+        Por p; p.side = side; p.x = x; p.y = y; p.w = w; p.heightScale = heightScale; p.tint = tint; p.flip = flip; memcpy(p.win, win, 16); memcpy(p.fade, fade, 16); por.push_back(p);
     }
     void text(float x, float y, const char *s, float size, Rgba c, int al, const TextOpts &o) { texts.push_back({x, y, size, s, c, al, o}); }
 };
@@ -331,6 +331,52 @@ int main() {
         for (const auto &x : r1.texts) if (x.s == "99") b = &x;
         assert(a && b && near(b->size, a->size * 0.5f));
         assert(near((float)alpha(b->c), alpha(a->c) * 0.5f, 1.01f));
+    }
+    // ---- independent width, height and component tint
+    {
+        FpState fs = state(fighter(70000, 70000, 100000), fighter(70000, 70000, 100000));
+        Options base = opts(); base.stocks = base.health = base.ki = base.stats = base.combo = base.timer = false;
+        Hud h0, h1; Rec r0, r1;
+        draw_hud(r0, h0, fs, 10.0, U, 0, 0, W, base, labels(), false);
+        draw_hud(r1, h1, fs, 10.0, U, 0, 0, W, base, labels(), false);
+        Options shaped = base; shaped.offsets.portraitWidth = 0.8f; shaped.offsets.portraitHeight = 1.25f; shaped.offsets.portraitColor = 0x00FF00u;
+        draw_hud(r0, h0, fs, 11.0, U, 0, 0, W, base, labels(), false);
+        draw_hud(r1, h1, fs, 11.0, U, 0, 0, W, shaped, labels(), false);
+        assert(r0.por.size() == 2 && r1.por.size() == 2);
+        assert(near(r1.por[0].w, r0.por[0].w * 0.8f));
+        assert(near(r1.por[0].heightScale, 1.25f));
+        assert(((r1.por[0].tint >> 24) & 255u) == 0u && ((r1.por[0].tint >> 16) & 255u) > 0u && ((r1.por[0].tint >> 8) & 255u) == 0u);
+    }
+    {
+        FpState fs = state(fighter(8000, 10000, 100000), fighter(8000, 10000, 100000));
+        Options base = opts(); base.portraits = base.stocks = base.ki = base.stats = base.combo = base.timer = false;
+        Hud h0, h1; Rec r0, r1;
+        draw_hud(r0, h0, fs, 10.0, U, 0, 0, W, base, labels(), false);
+        draw_hud(r1, h1, fs, 10.0, U, 0, 0, W, base, labels(), false);
+        draw_hud(r0, h0, fs, 11.0, U, 0, 0, W, base, labels(), false);
+        Options shaped = base; shaped.offsets.healthWidth = 0.5f; shaped.offsets.healthHeight = 1.5f; shaped.offsets.healthColor = 0x00FF00u;
+        draw_hud(r1, h1, fs, 11.0, U, 0, 0, W, shaped, labels(), false);
+        assert(!r0.bands.empty() && r0.bands.size() == r1.bands.size());
+        const float w0 = r0.bands[0].top[2] - r0.bands[0].top[0], w1 = r1.bands[0].top[2] - r1.bands[0].top[0];
+        const float h0v = r0.bands[0].bot[1] - r0.bands[0].top[1], h1v = r1.bands[0].bot[1] - r1.bands[0].top[1];
+        assert(near(w1, w0 * 0.5f));
+        assert(near(h1v, h0v * 1.5f));
+        assert(((r1.bands[0].cb[0] >> 24) & 255u) == 0u && ((r1.bands[0].cb[0] >> 16) & 255u) > 0u && ((r1.bands[0].cb[0] >> 8) & 255u) == 0u);
+    }
+    {
+        FpState fs = state(fighter(70000, 70000, 100000), fighter(70000, 70000, 100000));
+        Options base = opts(); base.gauges = base.portraits = base.health = base.ki = base.stocks = base.stats = base.combo = false;
+        Hud h0, h1; Rec r0, r1;
+        draw_hud(r0, h0, fs, 10.0, U, 0, 0, W, base, labels(), false);
+        draw_hud(r1, h1, fs, 10.0, U, 0, 0, W, base, labels(), false);
+        draw_hud(r0, h0, fs, 11.0, U, 0, 0, W, base, labels(), false);
+        Options shaped = base; shaped.offsets.timerWidth = 0.5f; shaped.offsets.timerHeight = 1.5f; shaped.offsets.timerColor = 0x00FF00u;
+        draw_hud(r1, h1, fs, 11.0, U, 0, 0, W, shaped, labels(), false);
+        assert(!r0.pathPoints.empty() && !r1.pathPoints.empty());
+        const float w0 = r0.pathPoints[0][2] - r0.pathPoints[0][0], w1 = r1.pathPoints[0][2] - r1.pathPoints[0][0];
+        const float h0v = r0.pathPoints[0][5] - r0.pathPoints[0][1], h1v = r1.pathPoints[0][5] - r1.pathPoints[0][1];
+        assert(near(w1, w0 * 0.5f));
+        assert(near(h1v, h0v * 1.5f));
     }
     puts("all ok");
 }
