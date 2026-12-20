@@ -81,7 +81,7 @@ void PortMods_GameTick(void) {
     if (gPortResim) {
         return;
     }
-    s2dEnabled = Port_Setting("iw_camera_2d_on", 0) != 0;
+    s2dEnabled = Port_Setting("iw_mode_on", 0) != 0 && Port_Setting("iw_camera_2d_on", 0) != 0;
     memset(&sGame, 0, sizeof(sGame));
     if (gBtlChars != NULL && gBtlSeq != NULL) {
         for (side = 0; side < 2; side++) {
