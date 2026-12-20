@@ -639,7 +639,7 @@ static void draw_side(const FpState &state,int sideIndex,bool right,float ox,flo
                 const float numberSize=27.f*u*pop,wordSize=19.5f*u;
                 const float numberW=text_width(font,numberSize,hits),wordW=text_width(font,wordSize,hitsWord);
                 const float gap=2.5f*u;
-                const float anchor=v.p(right?edge+slide:edge-slide,(151.5f+21.3f+sy)*281.f/448.f);
+                const ImVec2 anchor=v.p(right?edge+slide:edge-slide,(151.5f+21.3f+sy)*281.f/448.f);
                 const float groupW=numberW+gap+wordW;
                 const float left=right?anchor.x-groupW:anchor.x;
                 const float outlineN=numberSize*.09f,outlineW=wordSize*.09f;
