@@ -721,7 +721,7 @@ extern "C" void InfiniteWorldHud_Draw(void) {
         sHudAnim[0]=HudSideAnim{};sHudAnim[1]=HudSideAnim{};return;
     }
     FpState state;
-    if(!PortPanels_Read(&state)||!state.battle||!state.gauges||state.mode==7) {
+    if(!PortPanels_Read(&state)||!state.battle||state.mode==7) {
         sHudAnim[0]=HudSideAnim{};sHudAnim[1]=HudSideAnim{};return;
     }
     const float scale=(float)gUiPresentH/kRefH;
