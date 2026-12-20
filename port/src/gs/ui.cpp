@@ -132,6 +132,8 @@ void SkillPanel_FontWarm(void);                 // ... its font sizes baked (bet
 void SkillPanel_Draw(void);                     // ... the panel over the picture
 bool ModernHud_Active(void);
 void ModernHud_FontWarm(void);
+void InfiniteWorldHud_FontWarm(void);
+void InfiniteWorldHud_Draw(void);
 void ModernHud_Draw(void);
 void ModernHud_Settings(void);
 static const char *spec_view_name(int view);
@@ -3522,6 +3524,7 @@ static bool frame_build(void) {
     fonts_apply(); // (a face chosen for the fight panels, between two frames)
     SkillPanel_FontWarm(); // (the skill panel's font sizes, baked here: the atlas is not locked between frames)
     ModernHud_FontWarm();
+    InfiniteWorldHud_FontWarm();
     ModsUi_InfiniteWorld_FontWarm();
     ImGui::NewFrame();
     // The mouse pointer is hidden over the game's picture and shown with a window of this file that takes the mouse:
@@ -3536,6 +3539,7 @@ static bool frame_build(void) {
     ModernHud_Draw(); // native HUD, before the skill panel and mods
     SkillPanel_Draw(); // (the skill panel, under the mods' shapes)
     ModsUi_Draw(); // (the script mods' shapes over the picture: gs/mods_ui.cpp)
+    InfiniteWorldHud_Draw(); // native Infinite World HUD (Lua remains fallback unless native mode is selected)
     ModsUi_InfiniteWorld_Draw(); // native replacement for infinite_world_announcement/mod.lua
     if (sOpen) {
         if (sNet) {
