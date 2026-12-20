@@ -111,6 +111,22 @@ La cámara se aplica como última capa sobre la pose de presentación. No escrib
 
 La opción **Activar cámara 2D (nativa)** está dentro de F1 > Mods > Modo Infinite World. El interruptor maestro debe estar activo para aplicar la cámara; sus ajustes nativos son independientes de los guardados por la configuración Lua original.
 
+### Cuarto módulo: HUD Infinite World (primera etapa nativa)
+
+**Estado:** renderer C++ inicial integrado en modo experimental; la migración completa sigue en curso y la compilación Android de esta etapa está pendiente.
+
+Se añadió `port/src/gs/infinite_world_hud_ui.cpp`, conectado al ciclo de dibujo de `ui.cpp`. Esta primera etapa dibuja desde el snapshot `FpState`, sin leer memoria del juego en el hilo de renderizado:
+
+- Placa metálica y ventana del retrato, reutilizando `FightPanels_Art` y `ModsUi_PortraitFace`.
+- Barra de vida y reservas, indicadores de Ki normal y poder máximo, y barra de Blast.
+- Emblema central con temporizador/infinito.
+- Indicadores de modificadores, contador básico y bandeja de equipo con medidor Tag y retratos de miembros.
+- Máscara nativa de los elementos originales del HUD (medidores, temporizador y combo), con exclusión mutua respecto del Modern HUD.
+
+En **F1 > Mods > Modo Infinite World > HUD Infinite World** se añadió **Usar renderizador nativo (experimental)**. Está desactivado por defecto: el Lua sigue siendo el modo compatible completo. Al activar el renderer nativo, el callback Lua `HUD_Infinite_World` se omite y se utiliza la implementación C++ inicial. Para volver al comportamiento original basta con desactivar esa opción.
+
+**Aún no hay paridad con Lua.** Faltan el vaciado interpolado y rastro de daño, animación completa de muerte/explosión por piezas, rayos, efectos de retrato, contador/eventos de combo completo, acabado exacto de la bandeja, controles restantes y el sonido `explosion.wav`. No debe considerarse una sustitución final ni eliminarse el mod Lua. El WAV recibido tampoco se ha incorporado todavía al árbol ni al sistema nativo de audio.
+
 ### Verificación pendiente
 
 - La compilación Android del commit que incluye anuncios y cartel de técnicas terminó correctamente.
@@ -118,7 +134,7 @@ La opción **Activar cámara 2D (nativa)** está dentro de F1 > Mods > Modo Infi
 - Todavía no se ha realizado una prueba visual dentro del juego ni en un dispositivo Android.
 - Falta comparar el resultado visual con el script original en ambos lados de pantalla, distintos nombres, transformaciones, HUD oculto y cambios de resolución.
 - El archivo Lua original permanece intacto como referencia y opción de reversión.
-- El HUD Infinite World completo sigue pendiente de migración.
+- El HUD Infinite World tiene un renderer C++ experimental inicial; faltan paridad visual/funcional, audio y pruebas en dispositivo. El Lua completo sigue disponible como fallback.
 
 ## Orden de implementación
 
@@ -129,9 +145,10 @@ La opción **Activar cámara 2D (nativa)** está dentro de F1 > Mods > Modo Infi
    código fuente. Falta completar su verificación visual y de compilación final.
 3. **Cámara 2D.** El reemplazo nativo está implementado en código fuente y ahora depende del interruptor maestro; falta
    recompilar los últimos cambios y verificar el comportamiento dentro del juego.
-4. **Migrar HUD Infinite World.** Reutilizar las primitivas de dibujo y las
-   lecturas existentes; portar sus subsistemas por separado y comparar sus
-   resultados visuales.
+4. **Completar HUD Infinite World.** El renderer C++ inicial ya está conectado
+   como opción experimental; portar los subsistemas de animación, explosión,
+   rayos, combo y audio que faltan, y comparar sus resultados visuales antes de
+   convertirlo en reemplazo predeterminado.
 5. **Integrar y verificar recursos adicionales.** Incorporar los archivos que
    se entreguen fuera del repositorio, comprobar rutas, formatos, dimensiones,
    licencias y carga en Android.
