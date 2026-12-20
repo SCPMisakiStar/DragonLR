@@ -1784,13 +1784,16 @@ static void mods_tick_body(void) {
             audio_stop_all(i);
             continue;
         }
+        if (PortMods_2DCameraEnabled() && strcmp(sInfo[i].folder, "camara_2d_eventos") == 0) {
+            lua_settop(L, 0);
+            continue;
+        }
         audio_tick(i);
         push_game(L, &fp, &g);
         luaL_unref(L, LUA_REGISTRYINDEX, sMod[i].game);
         lua_pushvalue(L, -1);
         sMod[i].game = luaL_ref(L, LUA_REGISTRYINDEX);
-        if (!(PortMods_2DCameraEnabled() && strcmp(sInfo[i].folder, "camara_2d_eventos") == 0) &&
-            runs(i, MODS_HOOK_FRAME) && push_fn(i, "on_frame")) {
+        if (runs(i, MODS_HOOK_FRAME) && push_fn(i, "on_frame")) {
             lua_pushvalue(L, -2);
             call(i, 1, 0);
         }
