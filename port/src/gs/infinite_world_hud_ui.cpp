@@ -247,24 +247,61 @@ static void update_anim(HudSideAnim &a,const FpSide &s,double now) {
     }
     a.lastHp=hp;a.lastKi=ki;a.at=now;
 }
-static void draw_health_explosion(const View &v,double t) {
-    if(t<0||t>1.25)return;
+static float noise01(float seed);
+static void draw_health_explosion(const View &v,const HudSideAnim &anim,double t,bool fromPortrait) {
+    if(t<0.0||t>1.25)return;
     const float flash=clamp01(1.f-(float)t/.22f);
-    if(flash>0){
-        const ImVec2 c=v.p(107.5f,30.f);
-        v.dl->AddCircleFilled(c,(20.f+30.f*(1.f-flash))*v.scale,colour(255,190,90,.35f*flash,v.opacity),32);
+    const ImVec2 flashCenter=v.p(107.5f,30.f);
+    if(flash>.001f){
+        v.dl->AddCircleFilled(flashCenter,(20.f+30.f*(1.f-flash))*v.scale,
+            colour(255,190,90,.35f*flash,v.opacity),32);
+        v.dl->AddCircle(flashCenter,(9.f+34.f*(1.f-flash))*v.scale,
+            colour(255,245,210,.7f*flash,v.opacity),32,2.2f*v.scale);
     }
-    for(int i=0;i<36;i++){
-        const float seed=(float)(i+1);
-        const float delay=(float)(i%18)/18.f*.30f;
+    const float edge=fromPortrait?0.f:1.f;
+    const float remnant=clamp01(anim.expTrail/10000.f);
+    for(int col=0;col<18;col++){
+        const float ua=(float)col/18.f,ub=(float)(col+1)/18.f,uc=(ua+ub)*.5f;
+        const float delay=std::fabs(uc-edge)*.30f;
         const float age=(float)t-delay;
-        if(age<0||age>.95f)continue;
-        const float angle=seed*2.39996323f;
-        const float speed=35.f+std::fmod(seed*29.7f,115.f);
+        if(age<0.f||age>.95f)continue;
+        for(int row=0;row<2;row++){
+            const float y0=26.6f+row*3.6f,y1=y0+3.6f;
+            const ImVec2 p0=v.p(health_slot_x(ua,y0),y0);
+            const ImVec2 p1=v.p(health_slot_x(ub,y0),y0);
+            const ImVec2 p2=v.p(health_slot_x(ub,y1),y1);
+            const ImVec2 p3=v.p(health_slot_x(ua,y1),y1);
+            const ImVec2 center((p0.x+p1.x+p2.x+p3.x)*.25f,(p0.y+p1.y+p2.y+p3.y)*.25f);
+            const float moveX=(uc-edge)*92.f*age*v.scale*(v.right?-1.f:1.f);
+            const float moveY=-54.f*age*v.scale+245.f*age*age*v.scale;
+            const float angle=(noise01((float)(col*7+row*31+1))-.5f)*4.2f*age;
+            const float cs=std::cos(angle),sn=std::sin(angle);
+            const float fade=age>.62f?clamp01((.95f-age)/.33f):1.f;
+            const bool glowing=fromPortrait?uc<remnant:uc>1.f-remnant;
+            const int red=glowing?255:218;
+            const int green=glowing?218:88+(int)(42.f*noise01((float)(col+row*19)));
+            const int blue=glowing?125:34;
+            const ImVec2 src[4]={p0,p1,p2,p3};ImVec2 q[4];
+            for(int k=0;k<4;k++){
+                const float dx=src[k].x-center.x,dy=src[k].y-center.y;
+                q[k]=ImVec2(center.x+dx*cs-dy*sn+moveX,center.y+dx*sn+dy*cs+moveY);
+            }
+            v.dl->AddConvexPolyFilled(q,4,colour(red,green,blue,fade,v.opacity));
+            if(age<.18f&&glowing){
+                v.dl->AddConvexPolyFilled(q,4,colour(255,250,220,.25f*(1.f-age/.18f),v.opacity));
+            }
+        }
+    }
+    for(int i=0;i<26;i++){
+        const float seed=(float)(i+1),delay=noise01(seed+17.f)*.16f,age=(float)t-delay;
+        if(age<0.f||age>.72f)continue;
+        const float angle=noise01(seed+3.f)*6.2831853f;
+        const float speed=65.f+noise01(seed+5.f)*175.f;
         const float px=107.5f+std::cos(angle)*speed*age;
-        const float py=30.f+std::sin(angle)*speed*age+220.f*age*age;
-        const float size=(1.2f+std::fmod(seed*1.7f,3.f))*(1.f-age);
-        v.rect(px-size,py-size,size*2,size*2,colour(255,(int)(180-100*age),45,1.f-age,v.opacity));
+        const float py=30.f+std::sin(angle)*speed*age+210.f*age*age;
+        const float tail=.035f*(1.f-age/.72f);
+        v.line(px-std::cos(angle)*speed*tail,py-std::sin(angle)*speed*tail,
+               px,py,colour(255,170+(int)(70*noise01(seed+9.f)),105,1.f-age/.72f,v.opacity),1.4f*v.scale);
     }
 }
 static float noise01(float seed) {
@@ -493,7 +530,7 @@ static void draw_side(const FpState &state,int sideIndex,bool right,float ox,flo
     const ImU32 hpColour=leftKind==1?colour(232,44,32,pulse,opacity):
                          leftKind==2?colour(245,210,25,1,opacity):colour(20,180,35,1,opacity);
     draw_health_span(v,a,b,hpColour,hpColour);
-    if(deathAge>=0) draw_health_explosion(v,deathAge);
+    if(deathAge>=0) draw_health_explosion(v,anim,deathAge,setting("iw_hud_drain",1)==1);
     if(deathAge>=1.25){
         draw_exploding_side(v,s,right,deathAge-1.25,now);
         return;
