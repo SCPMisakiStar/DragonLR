@@ -428,9 +428,12 @@ void ModsUi_InfiniteWorld_Draw(void) {
     ImFont *font = Ui_FontBold();
     if (font == NULL) font = ImGui::GetFont();
     ImDrawList *dl = ImGui::GetBackgroundDrawList();
+    dl->PushClipRect(ImVec2((float)gUiPresentX, (float)gUiPresentY),
+                     ImVec2((float)(gUiPresentX + gUiPresentW), (float)(gUiPresentY + gUiPresentH)), true);
     for (int side = 0; side < 2; ++side) {
         if (sIwBanner[side].active) iw_draw_banner(dl, font, sIwBanner[side]);
     }
+    dl->PopClipRect();
 }
 
 
