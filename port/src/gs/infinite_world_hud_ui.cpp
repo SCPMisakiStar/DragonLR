@@ -643,8 +643,7 @@ static void draw_side(const FpState &state,int sideIndex,bool right,float ox,flo
                 const float groupW=numberW+gap+wordW;
                 const float left=right?anchor.x-groupW:anchor.x;
                 const float outlineN=numberSize*.09f,outlineW=wordSize*.09f;
-                const ImU32 nFill=colour(255,236,130,in,opacity),nLine=colour(86,34,0,in,opacity);
-                const ImU32 wFill=colour(236,246,255,in,opacity),wLine=colour(10,18,70,in,opacity);
+                const ImU32 nLine=colour(86,34,0,in,opacity),wLine=colour(10,18,70,in,opacity);
                 if(right){
                     outlined_gradient_text(v.dl,font,wordSize,ImVec2(left,anchor.y),hitsWord,colour(236,246,255,in,opacity),colour(104,156,236,in,opacity),wLine,outlineW);
                     outlined_gradient_text(v.dl,font,numberSize,ImVec2(left+wordW+gap,anchor.y),hits,colour(255,236,130,in,opacity),colour(255,140,18,in,opacity),nLine,outlineN);
@@ -662,8 +661,7 @@ static void draw_side(const FpState &state,int sideIndex,bool right,float ox,flo
                     const float digitsW=text_width(font,digitsSize,spaced),damageWordW=text_width(font,damageWordSize,damageWord);
                     const ImVec2 da=v.p(right?edge+slide:edge-slide,(151.5f+41.7f+sy)*281.f/448.f);
                     const float total=digitsW+gap+damageWordW,dx=right?da.x-total:da.x;
-                    const ImU32 dFill=colour(255,204,84,in,opacity),dLine=colour(82,30,0,in,opacity);
-                    const ImU32 kFill=colour(206,255,250,in,opacity),kLine=colour(0,40,50,in,opacity);
+                    const ImU32 dLine=colour(82,30,0,in,opacity),kLine=colour(0,40,50,in,opacity);
                     if(right){
                         outlined_gradient_text(v.dl,font,digitsSize,ImVec2(dx,da.y),spaced,colour(255,204,84,in,opacity),colour(238,108,14,in,opacity),dLine,digitsSize*.09f);
                         outlined_gradient_text(v.dl,font,damageWordSize,ImVec2(dx+digitsW+gap,da.y),damageWord,colour(206,255,250,in,opacity),colour(86,206,198,in,opacity),kLine,damageWordSize*.09f);
