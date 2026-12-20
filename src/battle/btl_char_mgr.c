@@ -22,31 +22,39 @@ typedef struct BtlBodySwapTechBackup {
 static BtlBodySwapTechBackup sBtlBodySwapTech[2][BTL_CHR_MEMBER_MAX];
 
 #ifdef PORT
-#define BTL_THE_WORLD_DURATION 600
+/* The native freeze is only entered through the Lua API. The timeout is a safety net
+ * in case a mod is disabled or fails while the ending sound is playing. */
+#define BTL_THE_WORLD_FAILSAFE_FRAMES 450
 static s32 sBtlTheWorldTarget = -1;
 static s32 sBtlTheWorldFrames;
+static s32 sBtlTheWorldInputLatched[2];
 
+extern BtlMgrChr *BtlChar_Get(s32 i);
 extern void BtlColl_UpdateTheWorld(s32 frozenPlayer);
 
 s32 BtlTheWorld_IsTarget(s32 player) {
     return sBtlTheWorldFrames > 0 && player == sBtlTheWorldTarget;
 }
 
+static void BtlTheWorld_Clear(void) {
+    BtlMgrChr *target;
+    if (sBtlTheWorldTarget >= 0 && sBtlTheWorldTarget < BtlChar_GetCount()) {
+        target = BtlChar_Get(sBtlTheWorldTarget);
+        target->freeze = 0;
+        target->freezeNext = 0;
+        target->freezeDelay = 0;
+    }
+    sBtlTheWorldTarget = -1;
+    sBtlTheWorldFrames = 0;
+}
+
 static void BtlTheWorld_Update(void) {
     BtlMgrChr *target;
-
     if (sBtlTheWorldFrames <= 0) {
         return;
     }
-    sBtlTheWorldFrames--;
-    if (sBtlTheWorldFrames == 0) {
-        if (sBtlTheWorldTarget >= 0 && sBtlTheWorldTarget < BtlChar_GetCount()) {
-            target = BtlChar_Get(sBtlTheWorldTarget);
-            target->freeze = 0;
-            target->freezeNext = 0;
-            target->freezeDelay = 0;
-        }
-        sBtlTheWorldTarget = -1;
+    if (--sBtlTheWorldFrames <= 0) {
+        BtlTheWorld_Clear();
         return;
     }
     if (sBtlTheWorldTarget >= 0 && sBtlTheWorldTarget < BtlChar_GetCount()) {
@@ -57,31 +65,51 @@ static void BtlTheWorld_Update(void) {
     }
 }
 
-static void BtlTheWorld_CheckInput(void) {
+/* Called by an enabled Lua mod while polling its frame hook. Returns 1 or 2 on
+ * a fresh L1+Circle press by a human fighter, and 0 otherwise. */
+s32 BtlTheWorld_PollInput(void) {
     const u32 chord = BTLB_LOCKON | BTLB_CIRCLE;
     s32 i;
-
-    if (sBtlTheWorldFrames > 0 || BtlChars_IsTimeStopped() || BtlChar_GetCount() != 2) {
-        return;
+    if (BtlChar_GetCount() != 2 || BtlChars_IsTimeStopped() || sBtlTheWorldFrames > 0) {
+        return 0;
     }
     for (i = 0; i < 2; i++) {
         BtlMgrChr *chr = BtlChar_Get(i);
-        BtlMgrChr *target = BtlChar_Get(i ^ 1);
         BtlInputChr *input = (BtlInputChr *)chr;
-
-        if (chr->injectOn || BtlChar_IsFrozen(chr) || BtlChar_IsFrozen(target)) {
-            continue;
+        s32 held = !chr->injectOn && !BtlChar_IsFrozen(chr) &&
+                   (input->input.held & chord) == chord;
+        s32 pressed = held && !sBtlTheWorldInputLatched[i];
+        sBtlTheWorldInputLatched[i] = held;
+        if (pressed) {
+            return i + 1;
         }
-        if ((input->input.held & chord) != chord || (input->input.prev & chord) == chord) {
-            continue;
-        }
-        sBtlTheWorldTarget = target->side;
-        sBtlTheWorldFrames = BTL_THE_WORLD_DURATION;
-        target->freeze = 1;
-        target->freezeNext = 0;
-        target->freezeDelay = 0;
-        break;
     }
+    return 0;
+}
+
+/* attackerSide is 1-based to match the Lua API. */
+s32 BtlTheWorld_Start(s32 attackerSide) {
+    BtlMgrChr *attacker, *target;
+    s32 attackerIndex = attackerSide - 1;
+    if (attackerIndex < 0 || attackerIndex >= 2 || BtlChar_GetCount() != 2 ||
+        sBtlTheWorldFrames > 0 || BtlChars_IsTimeStopped()) {
+        return 0;
+    }
+    attacker = BtlChar_Get(attackerIndex);
+    target = BtlChar_Get(attackerIndex ^ 1);
+    if (attacker->injectOn || BtlChar_IsFrozen(attacker) || BtlChar_IsFrozen(target)) {
+        return 0;
+    }
+    sBtlTheWorldTarget = target->side;
+    sBtlTheWorldFrames = BTL_THE_WORLD_FAILSAFE_FRAMES;
+    target->freeze = 1;
+    target->freezeNext = 0;
+    target->freezeDelay = 0;
+    return 1;
+}
+
+void BtlTheWorld_Stop(void) {
+    BtlTheWorld_Clear();
 }
 #endif
 
@@ -1622,9 +1650,6 @@ void BtlChars_UpdateInput(void) {
     for (i = 0; i < BtlChar_GetCount(); i++) {
         BtlChar_BeginFrame(BtlChar_Get(i));
     }
-#ifdef PORT
-    BtlTheWorld_CheckInput();
-#endif
     BtlChars_Snapshot(0);
     BtlChars_UpdateSightFlag();
     for (i = 0; i < BtlChar_GetCount(); i++) {
