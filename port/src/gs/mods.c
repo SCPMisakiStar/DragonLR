@@ -42,7 +42,6 @@
 extern unsigned gPortVBlanks;                     /* plat_stub.c */
 extern volatile int gUiPresentW, gUiPresentH;     /* gs_draw.c: the game's picture in the window */
 extern int Port_NetSession(void), Port_NetActive(void); /* gs/net.c */
-extern int Port_Setting(const char *name, int def); /* plat_settings.c: native HUD settings */
 extern int Port_HudSwap(void);                    /* gs/net.c: this copy shows the HUD's sides swapped */
 extern const char *MenuTranslation_Text(const char *id); /* gs/menu_translation.c: a label in the menus' language */
 extern const char *MenuTranslation_Locale(void);
