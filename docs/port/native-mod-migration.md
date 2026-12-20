@@ -138,10 +138,11 @@ En **F1 > Mods > Modo Infinite World > HUD Infinite World** están los controles
 
 - La compilación Android del commit que incluye anuncios y cartel de técnicas terminó correctamente.
 - La compilación Android del commit que incluye el algoritmo nativo de cámara 2D también terminó correctamente; una pequeña revisión posterior de callbacks y UI está pendiente de rebuild.
+- La compilación Android de la revisión del HUD con fragmentación de vida, retrato gris/sacudida, audio y tipografía de combo está en ejecución; el resultado debe confirmarse antes de probar el APK.
 - Todavía no se ha realizado una prueba visual dentro del juego ni en un dispositivo Android.
 - Falta comparar el resultado visual con el script original en ambos lados de pantalla, distintos nombres, transformaciones, HUD oculto y cambios de resolución.
 - El archivo Lua original permanece intacto como referencia y opción de reversión.
-- El HUD Infinite World tiene un renderer C++ experimental inicial; faltan paridad visual/funcional, audio y pruebas en dispositivo. El Lua completo sigue disponible como fallback.
+- El HUD Infinite World tiene un renderer C++ experimental ampliado; el audio y los efectos principales de muerte ya están integrados. Faltan paridad visual/funcional y pruebas en dispositivo. El Lua completo sigue disponible como fallback.
 
 ## Orden de implementación
 
@@ -152,10 +153,10 @@ En **F1 > Mods > Modo Infinite World > HUD Infinite World** están los controles
    código fuente. Falta completar su verificación visual y de compilación final.
 3. **Cámara 2D.** El reemplazo nativo está implementado en código fuente y ahora depende del interruptor maestro; falta
    recompilar los últimos cambios y verificar el comportamiento dentro del juego.
-4. **Completar HUD Infinite World.** El renderer C++ inicial ya está conectado
-   como opción experimental; portar los subsistemas de animación, explosión,
-   rayos, combo y audio que faltan, y comparar sus resultados visuales antes de
-   convertirlo en reemplazo predeterminado.
+4. **Completar HUD Infinite World.** El renderer C++ ya incluye animaciones de
+   muerte, explosiones, rayos, audio y combo con tipografía mejorada. Falta
+   ajustar el degradado/lean del texto, temporizaciones finas y validar el
+   resultado visual antes de convertirlo en reemplazo predeterminado.
 5. **Integrar y verificar recursos adicionales.** Incorporar los archivos que
    se entreguen fuera del repositorio, comprobar rutas, formatos, dimensiones,
    licencias y carga en Android.
