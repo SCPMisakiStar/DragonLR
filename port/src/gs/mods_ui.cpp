@@ -971,6 +971,15 @@ static void infinite_world_settings(void) {
     ImGui::SetItemTooltip("Control maestro de las funciones nativas Infinite World: anuncios, cartel de técnicas y cámara 2D. Los ajustes individuales se conservan al desactivarlo.");
     ImGui::Separator();
     ImGui::BeginDisabled(!modeOn);
+    ImGui::TextWrapped("HUD Infinite World");
+    bool hudOn = Port_Setting("iw_hud_on", 1) != 0;
+    if (ImGui::Checkbox("Activar HUD Infinite World", &hudOn)) {
+        Port_SettingSave("iw_hud_on", hudOn ? 1 : 0);
+        Port_SettingsWrite();
+    }
+    ImGui::SetItemTooltip("Controla el HUD completo del mod HUD_Infinite_World. Por ahora conserva el renderizador Lua original para mantener sus animaciones, retratos, equipo, contador y efectos sin pérdida de compatibilidad.");
+    ImGui::TextDisabled("El mod HUD_Infinite_World también debe estar habilitado en la lista de mods.");
+    ImGui::Separator();
     ImGui::TextWrapped("Anuncios Infinite World (nativo)");
     bool on = Port_Setting("iw_announcement_on", 1) != 0;
     if (ImGui::Checkbox("Activar anuncios de técnicas y transformaciones", &on)) {
