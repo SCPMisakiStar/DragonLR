@@ -1430,7 +1430,7 @@ s32 BtlSeqReady_Update(BtlSeqWaitCtx *ctx) {
             Battle_GetWork()->flags |= BATTLE_FLAG_READY;
 #ifdef PORT
             if (Battle_GetMode() != 1 && Battle_GetMode() != 7 && !BattleReplay_IsActive() && !Port_NetActive() &&
-                Port_Setting("clash_c_intro", 1)) {
+                Port_Setting("clash_c_intro", 0)) {
                 s32 rounds = Port_Setting("clash_c_intro_count", 1);
                 if (rounds < 1) rounds = 1;
                 if (rounds > 5) rounds = 5;
