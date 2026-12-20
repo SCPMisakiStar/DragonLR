@@ -37,6 +37,21 @@ static Labels labels() { Labels l; l.hits = "HITS"; l.damage = "DAMAGE"; l.dot =
 static Options opts() { Options o; o.opacity = 1.0f; o.gauges = true; o.timer = true; o.combo = true; o.portraits = true; o.health = true; o.ki = true; o.stocks = true; o.stats = true; return o; }
 static const float U = 1.0f, W = 640.0f;
 static int count_text(const Rec &r, const char *s) { int n = 0; for (auto &t : r.texts) if (t.s == s) n++; return n; }
+static int reserve_pips(const Rec &r, bool right, bool lit) {
+    int count = 0;
+    for (const auto &b : r.bands) {
+        if (b.top.size() < 4 || b.cb.empty()) continue;
+        const float x = b.top[0];
+        const float y = b.top[1];
+        if (!near(y, curve(x) + 4.0f, 0.1f)) continue;
+        if (right ? x < W / 2.0f : x > W / 2.0f) continue;
+        const Rgba c = b.cb[0];
+        const bool dark = ((c >> 24) & 255u) == 8u && ((c >> 16) & 255u) == 18u && ((c >> 8) & 255u) == 40u;
+        if (lit ? !dark : dark) count++;
+    }
+    return count;
+}
+
 
 int main() {
     // ---- data: what each element reads (FpSide -> SideIn)
@@ -102,10 +117,21 @@ int main() {
         Hud h2; Rec r2; FpState s2 = state(fighter(25000, 70000, 100000), fighter(70000, 70000, 100000));
         draw_hud(r2, h2, s2, 10.0, U, 0, 0, W, opts(), labels(), false);
         assert(full > 0 && r2.bands.size() > 0);
-        // 7 bars: 6 pips; 3 left (25000): 2 of them lit, none are dark-navy; the pips in colour use each bar's light colour at the top
-        Hud h3; Rec r3; FpState s3 = state(fighter(0, 70000, 0), fighter(70000, 70000, 0)); // dead: nothing but frames
+        // Always draw six reserve slots per side: seven-bar fighter = six lit; 25000 HP = two lit and four dark.
+        assert(reserve_pips(r, false, true) == 6 && reserve_pips(r, false, false) == 0);
+        assert(reserve_pips(r, true, true) == 6 && reserve_pips(r, true, false) == 0);
+        assert(reserve_pips(r2, false, true) == 2 && reserve_pips(r2, false, false) == 4);
+        assert(reserve_pips(r2, true, true) == 6 && reserve_pips(r2, true, false) == 0);
+        // Five-bar maximum: four reserve pips lit, two permanently visible but inactive.
+        Hud h4; Rec r4; FpState s4 = state(fighter(50000, 50000, 100000), fighter(50000, 50000, 100000));
+        draw_hud(r4, h4, s4, 10.0, U, 0, 0, W, opts(), labels(), false);
+        assert(reserve_pips(r4, false, true) == 4 && reserve_pips(r4, false, false) == 2);
+        assert(reserve_pips(r4, true, true) == 4 && reserve_pips(r4, true, false) == 2);
+        // Dead fighter: all six reserve slots remain visible and inactive.
+        Hud h3; Rec r3; FpState s3 = state(fighter(0, 70000, 0), fighter(0, 70000, 0));
         draw_hud(r3, h3, s3, 10.0, U, 0, 0, W, opts(), labels(), false);
-        assert(r3.bands.size() < full);
+        assert(reserve_pips(r3, false, true) == 0 && reserve_pips(r3, false, false) == 6);
+        assert(reserve_pips(r3, true, true) == 0 && reserve_pips(r3, true, false) == 6);
     }
     // ---- health trail: the damage stands, then runs down; a hit keeps it standing
     {
