@@ -259,17 +259,24 @@ static void draw_side(const FpState &state,int sideIndex,bool right,float ox,flo
     const float kiPlate[5][2]={{52.5f,33},{146,33},{143.5f,42.5f},{137,50},{49,50}};
     v.polygon(kiPlate,5,colour(76,108,128,1,opacity));
     // Health track, trail and seven reserves.
-    const float hpMax=s.active>=0&&s.active<FP_MEMBERS&&s.m[s.active].hpMax>0?(float)s.m[s.active].hpMax:70000.f;
     const float hp=s.active>=0&&s.active<FP_MEMBERS?std::max(0,s.m[s.active].hp):0;
-    const float fraction=clamp01(hp/hpMax);
-    v.rect(53.8f,26.6f,109.2f,6.6f,colour(18,28,28,1,opacity),.7f);
-    const float trailFraction=clamp01(anim.hpTrail/hpMax);
-    if(setting("iw_hud_trail",1)&&trailFraction>fraction+.001f)
-        v.rect(54.2f+108.4f*fraction,27.0f,108.4f*(trailFraction-fraction),5.8f,colour(230,40,30,.95f,opacity),.35f);
-    v.rect(54.2f,27.0f,108.4f*fraction,5.8f,
-           hp<=10000?colour(232,44,32,1,opacity):hp<=20000?colour(245,210,25,1,opacity):colour(20,180,35,1,opacity),.5f);
+    const int reserves=hp>0?std::min(7,(hp+9999)/10000):0;
+    const float fraction=hp>0?clamp01((hp-(reserves-1)*10000)/10000.f):0.f;
+    const float trailFraction=hp>0?clamp01((anim.hpTrail-(reserves-1)*10000)/10000.f):0.f;
+    const bool fromPortrait=setting("iw_hud_drain",1)!=0;
+    const float barX=fromPortrait?54.2f:54.2f+108.4f*(1.f-fraction);
+    const float trailX=fromPortrait?54.2f+108.4f*fraction:54.2f+108.4f*(1.f-trailFraction);
+    const int leftKind=reserves;
+    const ImU32 slot=leftKind==1?colour(52,12,12,1,opacity):leftKind==2?colour(52,44,8,1,opacity):colour(10,45,30,1,opacity);
+    v.polygon((const float (*)[2])((const float[4][2]){{53.8f,26.6f},{163,26.6f},{161.8f,33.8f},{52.4f,33.8f}}),4,slot);
+    if(setting("iw_hud_trail",1)&&trailFraction>fraction+.001f){
+        const float tx=fromPortrait?54.2f+108.4f*fraction:54.2f+108.4f*(1.f-trailFraction);
+        v.rect(tx,27.0f,108.4f*(trailFraction-fraction),5.8f,colour(230,40,30,.95f,opacity),.35f);
+    }
+    const ImU32 hpColour=leftKind==1?colour(232,44,32,.82f+.18f*std::sin((float)now*10),opacity):
+                         leftKind==2?colour(245,210,25,1,opacity):colour(20,180,35,1,opacity);
+    v.rect(barX,27.0f,108.4f*fraction,5.8f,hpColour,.5f);
     if(deathAge>=0) draw_health_explosion(v,deathAge);
-    const int reserves=std::min(7,std::max(0,(int)std::ceil(hp/10000.f)));
     for(int i=0;i<7;i++){
         const float x=132.6f+i*4.55f;
         v.rect(x,23.1f,3.f,2.5f,colour(i<reserves?(i==0?235:i==1?245:80):8,
