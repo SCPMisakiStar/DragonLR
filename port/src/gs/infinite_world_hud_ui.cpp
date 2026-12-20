@@ -236,6 +236,45 @@ static float noise01(float seed) {
     const float v=std::sin(seed*12.9898f+78.233f)*43758.5453f;
     return v-std::floor(v);
 }
+static void draw_frame_breakup(const View &v,double t) {
+    if(t<0.0||t>1.15)return;
+    const float k=clamp01(1.f-(float)t/1.15f);
+    const ImVec2 center=v.p(82.f,42.f);
+    if(t<.30){
+        const float a=1.f-(float)t/.30f;
+        v.dl->AddCircleFilled(center,(24.f+45.f*(1.f-a))*v.scale,colour(255,220,160,.28f*a,v.opacity),32);
+    }
+    if(t<.70){
+        const float a=(float)t/.70f;
+        v.dl->AddCircle(center,(8.f+145.f*a)*v.scale,colour(255,210,130,1.f-a,v.opacity),48,(4.f-2.5f*a)*v.scale);
+    }
+    const float dir=v.right?-1.f:1.f;
+    for(int i=0;i<38;i++){
+        const float seed=(float)(i+41);
+        const float delay=(float)(i%9)*.018f;
+        const float age=(float)t-delay;
+        if(age<0.f)continue;
+        const float rx=noise01(seed),ry=noise01(seed+1.f);
+        const float x=8.f+rx*158.f,y=22.f+ry*39.f;
+        const float vx=((noise01(seed+2.f)-.5f)*210.f+dir*24.f)*dir;
+        const float vy=-(45.f+noise01(seed+3.f)*145.f);
+        const float px=x+vx*age,py=y+vy*age+260.f*age*age;
+        const float w=(2.2f+noise01(seed+4.f)*7.f)*v.scale;
+        const float h=(1.5f+noise01(seed+5.f)*4.5f)*v.scale;
+        const float angle=(noise01(seed+6.f)-.5f)*8.f*age;
+        const float cs=std::cos(angle),sn=std::sin(angle);
+        const ImVec2 p=v.p(px,py);
+        const float dx[4]={-w,w,w,-w},dy[4]={-h,-h,h,h};
+        ImVec2 q[4];
+        for(int j=0;j<4;j++)q[j]=ImVec2(p.x+dx[j]*cs-dy[j]*sn,p.y+dx[j]*sn+dy[j]*cs);
+        const float fade=age>.66f?clamp01((1.15f-age)/.49f):1.f;
+        const bool hot=(i%7)==0;
+        const ImU32 shard=hot?colour(255,145,70,fade,v.opacity):
+            colour((int)(155+75*noise01(seed+7.f)),(int)(170+65*noise01(seed+8.f)),(int)(185+65*noise01(seed+9.f)),fade,v.opacity);
+        v.dl->AddConvexPolyFilled(q,4,shard);
+    }
+    (void)k;
+}
 static void draw_lightning(const View &v,double now,bool strong) {
     const int tick=(int)std::floor(now*20.0);
     const float pulse=.9f+.1f*std::sin((float)now*13.f);
@@ -314,6 +353,7 @@ static void draw_side(const FpState &state,int sideIndex,bool right,float ox,flo
                          leftKind==2?colour(245,210,25,1,opacity):colour(20,180,35,1,opacity);
     draw_health_span(v,a,b,hpColour,hpColour);
     if(deathAge>=0) draw_health_explosion(v,deathAge);
+    if(deathAge>=1.25) draw_frame_breakup(v,deathAge-1.25);
     for(int i=0;i<7;i++){
         const float x=132.6f+i*4.55f;
         v.rect(x,23.1f,3.f,2.5f,colour(i<reserves?(i==0?235:i==1?245:80):8,
