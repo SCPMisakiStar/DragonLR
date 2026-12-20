@@ -196,11 +196,12 @@ public class LauncherActivity extends Activity {
 
         int screenWidth = getResources().getDisplayMetrics().widthPixels;
         int screenHeight = getResources().getDisplayMetrics().heightPixels;
-        // Shared submenu template: usable silver frame on the right.
-        int left = Math.round(screenWidth * 0.487f);
-        int top = Math.round(screenHeight * 0.105f);
-        int width = Math.round(screenWidth * 0.465f);
-        int height = Math.round(screenHeight * 0.765f);
+        // Main-screen choices belong in the blue frame on the left.
+        // All navigation/configuration screens use the shared green frame on the right.
+        int left = Math.round(screenWidth * (showBack ? 0.487f : 0.025f));
+        int top = Math.round(screenHeight * (showBack ? 0.105f : 0.540f));
+        int width = Math.round(screenWidth * (showBack ? 0.465f : 0.325f));
+        int height = Math.round(screenHeight * (showBack ? 0.765f : 0.405f));
 
         ScrollView menuScroll = new ScrollView(this);
         menuScroll.setFillViewport(true);
@@ -217,7 +218,7 @@ public class LauncherActivity extends Activity {
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
         column.setGravity(Gravity.CENTER_VERTICAL);
-        column.setPadding(dp(10), dp(22), dp(10), dp(8));
+        column.setPadding(dp(10), dp(showBack ? 22 : 8), dp(10), dp(8));
         menuScroll.addView(column, new ScrollView.LayoutParams(
                 ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.MATCH_PARENT));
         currentMenuColumn = column;
