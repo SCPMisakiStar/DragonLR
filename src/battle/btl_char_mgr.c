@@ -25,6 +25,7 @@ static BtlBodySwapTechBackup sBtlBodySwapTech[2][BTL_CHR_MEMBER_MAX];
 static s32 sBtlTheWorldTarget = -1;
 static s32 sBtlTheWorldFrames;
 static s32 sBtlTheWorldInputLatched[2];
+static s32 sBtlTheWorldTauntPending[2];
 
 extern BtlMgrChr *BtlChar_Get(s32 i);
 extern void BtlColl_UpdateTheWorld(s32 frozenPlayer);
@@ -35,6 +36,8 @@ s32 BtlTheWorld_IsTarget(s32 player) {
 
 static void BtlTheWorld_Clear(void) {
     BtlMgrChr *target;
+    sBtlTheWorldTauntPending[0] = 0;
+    sBtlTheWorldTauntPending[1] = 0;
     if (sBtlTheWorldTarget >= 0 && sBtlTheWorldTarget < BtlChar_GetCount()) {
         target = BtlChar_Get(sBtlTheWorldTarget);
         target->freeze = 0;
@@ -96,7 +99,8 @@ s32 BtlTheWorld_Taunt(s32 attackerSide) {
     if (attacker->injectOn || BtlChar_IsFrozen(attacker) || !BtlCtrl_CanAct(attacker->side)) {
         return 0;
     }
-    BtlEvent_Raise(attacker->side, 0x50);
+    /* Queue the event: the game consumes Taunt requests during BtlChar_RaiseEvents. */
+    sBtlTheWorldTauntPending[attacker->side] = 1;
     return 1;
 }
 
@@ -1148,6 +1152,14 @@ void BtlChar_RaiseEvents(BtlMgrChr *chr) {
     if (BtlInput_IsPressed(chr, 0x2000) && BtlCtrl_CanAct(chr->side)) {
         BtlEvent_Raise(chr->side, 0x50);
     }
+#ifdef PORT
+    if (chr->side >= 0 && chr->side < 2 && sBtlTheWorldTauntPending[chr->side]) {
+        sBtlTheWorldTauntPending[chr->side] = 0;
+        if (!chr->injectOn && !BtlChar_IsFrozen(chr) && BtlCtrl_CanAct(chr->side)) {
+            BtlEvent_Raise(chr->side, 0x50);
+        }
+    }
+#endif
     if (BtlChar_TestFlag(chr, 7)) {
         BtlEvent_Raise(chr->side, 0x49);
     }
