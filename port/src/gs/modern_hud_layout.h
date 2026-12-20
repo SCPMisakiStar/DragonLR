@@ -545,7 +545,6 @@ struct Painter {
         const bool mp = f.poweredUp; /* the powered-up state itself (FpSide::poweredUp), not "ki is full" */
         const float pulse = mp ? 0.85f + 0.15f * sinf((float)fmod(now, 6.2831853 / 8.0) * 8.0f) : 1.0f;
         const float charge = (!mp && an.mp > 0.004f) ? 0.8f + 0.2f * sinf((float)fmod(now, 6.2831853 / 14.0) * 14.0f) : 1.0f; /* (a quicker flicker while it fills) */
-        const float *m0 = kMp[0], *m1 = kMp[1];
         const bool normalKiStyle = !mp && an.mp <= 0.004f;
         const float *m0 = kMp[0], *m1 = kMp[1];
         const float *oldK0 = kKi[0][0], *oldK1 = kKi[0][1];
