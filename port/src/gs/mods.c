@@ -71,6 +71,9 @@ static int sCurrent = -1;           /* the mod whose script is running (its HUD 
 static int sSplitRequest;           /* split-screen requested by enabled mods for the current blank */
 static int sSplitLeftSide;          /* fighter side (0 or 1) whose view occupies the left half */
 
+extern s32 BtlTheWorld_PollInput(void);
+extern s32 BtlTheWorld_Start(s32 attackerSide);
+extern void BtlTheWorld_Stop(void);
 extern void *PortMa_Start(const char *path, int loop);
 extern void PortMa_Stop(void *handle);
 extern void PortMa_SetModVolume(void *handle, float gain);
@@ -522,6 +525,38 @@ static int l_audio_stop(lua_State *L) {
         for (k = 0; k < MOD_AUDIO_SLOTS; k++)
             if (sAudio[mod][k].handle != NULL && strcmp(sAudio[mod][k].id, id) == 0) audio_stop_slot(mod, k);
     }
+    return 0;
+}
+
+/* True while a named one-shot audio file is still playing in this mod. */
+static int l_audio_playing(lua_State *L) {
+    int mod = (int)lua_tointeger(L, lua_upvalueindex(1)), k;
+    const char *id = luaL_checkstring(L, 1);
+    for (k = 0; k < MOD_AUDIO_SLOTS; k++) {
+        if (sAudio[mod][k].handle != NULL && strcmp(sAudio[mod][k].id, id) == 0 &&
+            (sAudio[mod][k].loop || !PortMa_AtEnd(sAudio[mod][k].handle))) {
+            lua_pushboolean(L, 1);
+            return 1;
+        }
+    }
+    lua_pushboolean(L, 0);
+    return 1;
+}
+
+/* The World: input polling and freeze control are available only to enabled Lua mods. */
+static int l_the_world_pressed(lua_State *L) {
+    int side = BtlTheWorld_PollInput();
+    if (side > 0) lua_pushinteger(L, side);
+    else lua_pushnil(L);
+    return 1;
+}
+static int l_the_world_start(lua_State *L) {
+    int side = (int)luaL_checkinteger(L, 1);
+    lua_pushboolean(L, BtlTheWorld_Start(side));
+    return 1;
+}
+static int l_the_world_stop(lua_State *L) {
+    BtlTheWorld_Stop();
     return 0;
 }
 
@@ -1501,6 +1536,15 @@ static void open_libs(lua_State *L, int i) {
     lua_pushinteger(L, i);
     lua_pushcclosure(L, l_audio_stop, 1);
     lua_setfield(L, -2, "audio_stop");
+    lua_pushinteger(L, i);
+    lua_pushcclosure(L, l_audio_playing, 1);
+    lua_setfield(L, -2, "audio_playing");
+    lua_pushcfunction(L, l_the_world_pressed);
+    lua_setfield(L, -2, "the_world_pressed");
+    lua_pushcfunction(L, l_the_world_start);
+    lua_setfield(L, -2, "the_world_start");
+    lua_pushcfunction(L, l_the_world_stop);
+    lua_setfield(L, -2, "the_world_stop");
     lua_pushcfunction(L, l_look);
     lua_setfield(L, -2, "look");
     lua_pushcfunction(L, l_environment);
