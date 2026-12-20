@@ -85,6 +85,21 @@ s32 BtlTheWorld_PollInput(void) {
     return 0;
 }
 
+/* The Lua mod requests the native taunt at the exact moment its activation sound starts. */
+s32 BtlTheWorld_Taunt(s32 attackerSide) {
+    BtlMgrChr *attacker;
+    s32 attackerIndex = attackerSide - 1;
+    if (attackerIndex < 0 || attackerIndex >= 2 || BtlChar_GetCount() != 2) {
+        return 0;
+    }
+    attacker = BtlChar_Get(attackerIndex);
+    if (attacker->injectOn || BtlChar_IsFrozen(attacker) || !BtlCtrl_CanAct(attacker->side)) {
+        return 0;
+    }
+    BtlEvent_Raise(attacker->side, 0x50);
+    return 1;
+}
+
 /* attackerSide is 1-based to match the Lua API. */
 s32 BtlTheWorld_Start(s32 attackerSide) {
     BtlMgrChr *attacker, *target;
@@ -97,10 +112,6 @@ s32 BtlTheWorld_Start(s32 attackerSide) {
     target = BtlChar_Get(attackerIndex ^ 1);
     if (attacker->injectOn || BtlChar_IsFrozen(attacker) || BtlChar_IsFrozen(target)) {
         return 0;
-    }
-    /* Trigger the game's native taunt event, the same event raised by an R3 press. */
-    if (BtlCtrl_CanAct(attacker->side)) {
-        BtlEvent_Raise(attacker->side, 0x50);
     }
     sBtlTheWorldTarget = target->side;
     sBtlTheWorldFrames = BTL_THE_WORLD_FAILSAFE_FRAMES;
