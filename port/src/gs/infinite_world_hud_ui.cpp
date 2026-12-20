@@ -1,0 +1,221 @@
+// Native first-stage renderer for the Infinite World HUD.
+// It reads only the immutable FpState snapshot; game memory is never touched on the render thread.
+// The original Lua renderer remains the default compatibility path until full visual parity is verified.
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include "imgui.h"
+#include "fight_panels.h"
+#include "ui.h"
+
+extern "C" {
+extern volatile int gUiPresentX, gUiPresentY, gUiPresentW, gUiPresentH;
+int Port_HudSwap(void);
+void Port_InfiniteWorldHudChanged(void);
+int Port_InfiniteWorldHudNativeActive(void);
+}
+extern ImFont *Ui_FontBold(void);
+bool FightPanels_Art(const char *path, int chara, int costume, SDL_GPUTexture **tex, float *hx, float *hy,
+                     float *hs, float *fx, float *fy);
+void ModsUi_PortraitFace(ImDrawList *dl, SDL_GPUTexture *tex, float fx, float fy, float faceX, float faceY, float pw,
+                        bool flip, const float *win, const float *fade, int band, ImU32 tint);
+
+namespace {
+static const float kRefW = 375.0f, kRefH = 281.0f;
+static const float kHead[][2] = {{27,22},{55,22},{70,50},{63,53.5f},{54,57.8f},{44,60.2f},{36,60.8f},
+    {28,60.6f},{20,59.5f},{13,57.2f},{9,54},{7,50.5f},{8.5f,46.5f},{13,38},{19,30},{24,25.3f}};
+static const float kWindow[][2] = {{29,25.5f},{54,25.5f},{50,46},{40,50},{22,50.5f},{13,45.5f}};
+static int setting(const char *key, int def) { return Port_Setting(key, def); }
+static float clamp01(float v) { return v < 0.f ? 0.f : v > 1.f ? 1.f : v; }
+static ImU32 colour(int r, int g, int b, float a, float opacity) {
+    int alpha = (int)(255.f * clamp01(a * opacity) + .5f);
+    return IM_COL32(r < 0 ? 0 : r > 255 ? 255 : r, g < 0 ? 0 : g > 255 ? 255 : g,
+                    b < 0 ? 0 : b > 255 ? 255 : b, alpha);
+}
+struct View {
+    ImDrawList *dl;
+    float ox, oy, scale, opacity;
+    bool right;
+    ImVec2 p(float x, float y) const {
+        return ImVec2(ox + (right ? kRefW - x : x) * scale, oy + y * scale);
+    }
+    void polygon(const float (*xy)[2], int n, ImU32 c) const {
+        ImVec2 points[32];
+        if (n > 32) n = 32;
+        for (int i=0;i<n;i++) points[i]=p(xy[i][0],xy[i][1]);
+        if (right) std::reverse(points, points+n);
+        dl->AddConvexPolyFilled(points,n,c);
+    }
+    void line(float x1,float y1,float x2,float y2,ImU32 c,float w=1.f) const {
+        dl->AddLine(p(x1,y1),p(x2,y2),c,w*scale);
+    }
+    void rect(float x,float y,float w,float h,ImU32 c,float rounding=0.f) const {
+        ImVec2 a=p(x,y),b=p(x+w,y+h);
+        dl->AddRectFilled(ImVec2(std::min(a.x,b.x),a.y),ImVec2(std::max(a.x,b.x),b.y),c,rounding*scale);
+    }
+};
+static void draw_portrait(const View &v, const FpSide &s, bool enabled, int zoom, float hp) {
+    const FpMember *m = s.active >= 0 && s.active < FP_MEMBERS ? &s.m[s.active] : NULL;
+    if (!enabled || !m || !m->present) return;
+    SDL_GPUTexture *tex=NULL; float hx,hy,hs,fx,fy;
+    if (!FightPanels_Art(m->path,m->chara,m->costume,&tex,&hx,&hy,&hs,&fx,&fy) || !tex) return;
+    const ImVec2 a=v.p(13,25.5f), b=v.p(54,50.5f);
+    const float win[4]={std::min(a.x,b.x),std::min(a.y,b.y),std::max(a.x,b.x),std::max(a.y,b.y)};
+    const ImVec2 center=v.p(33,36);
+    const float fade[4]={center.x,center.y,8.f*v.scale,25.f*v.scale};
+    float tint=hp<=10000 ? (0.72f+0.28f*std::fabs(std::sin((float)ImGui::GetTime()*3.14159f))) : 1.f;
+    ModsUi_PortraitFace(v.dl,tex,fx,fy,center.x,center.y,40.f*v.scale*(float)zoom/100.f,
+                        v.right,win,fade,0,colour(255,(int)(255*tint),(int)(255*tint),1,v.opacity));
+}
+static void draw_side(const FpState &state,int sideIndex,bool right,float ox,float oy,float scale,float opacity) {
+    const FpSide &s=state.side[sideIndex];
+    if (!s.found) return;
+    View v={ImGui::GetBackgroundDrawList(),ox,oy,scale,opacity,right};
+    const int lift=setting("iw_hud_lift",11);
+    v.oy -= lift*scale;
+    const bool portraits=setting("iw_hud_portraits",1)!=0;
+    draw_portrait(v,s,portraits,setting("iw_hud_portrait_zoom",90),
+                  s.active>=0&&s.active<FP_MEMBERS?s.m[s.active].hp:0);
+    // Dark portrait aperture and the characteristic steel head plate.
+    v.polygon(kHead,16,colour(86,118,132,1,opacity));
+    v.dl->AddPolyline((ImVec2[17]){},0,IM_COL32_WHITE,0,1); // no-op: keep the outline path below explicit
+    for(int i=0;i<16;i++) v.line(kHead[i][0],kHead[i][1],kHead[(i+1)%16][0],kHead[(i+1)%16][1],colour(24,40,50,.95f,opacity),.85f);
+    // Metallic top plate and its highlight.
+    const float top[4][2]={{54.3f,24},{168.4f,24},{165,37.5f},{51.7f,37.5f}};
+    v.polygon(top,4,colour(116,146,164,1,opacity));
+    v.line(49.7f,22,169,22,colour(214,221,229,1,opacity),3.2f);
+    v.line(169,22,165,37.5f,colour(24,40,50,.95f,opacity),.9f);
+    v.line(55,24.8f,166.8f,24.8f,colour(238,244,250,.42f,opacity),.55f);
+    const float kiPlate[5][2]={{52.5f,33},{146,33},{143.5f,42.5f},{137,50},{49,50}};
+    v.polygon(kiPlate,5,colour(76,108,128,1,opacity));
+    // Health track, trail and seven reserves.
+    const float hpMax=s.active>=0&&s.active<FP_MEMBERS&&s.m[s.active].hpMax>0?(float)s.m[s.active].hpMax:70000.f;
+    const float hp=s.active>=0&&s.active<FP_MEMBERS?std::max(0,s.m[s.active].hp):0;
+    const float fraction=clamp01(hp/hpMax);
+    v.rect(53.8f,26.6f,109.2f,6.6f,colour(18,28,28,1,opacity),.7f);
+    v.rect(54.2f,27.0f,108.4f*fraction,5.8f,
+           hp<=10000?colour(232,44,32,1,opacity):hp<=20000?colour(245,210,25,1,opacity):colour(20,180,35,1,opacity),.5f);
+    const int reserves=std::min(7,std::max(0,(int)std::ceil(hp/10000.f)));
+    for(int i=0;i<7;i++){
+        const float x=132.6f+i*4.55f;
+        v.rect(x,23.1f,3.f,2.5f,colour(i<reserves?(i==0?235:i==1?245:80):8,
+            i<reserves?(i==0?60:i==1?215:205):12,i<reserves?(i==0?45:i==1?40:100):12,1,opacity),.35f);
+    }
+    // Blast stock curve.
+    const float blastMax=s.blastMax>0?(float)s.blastMax:100000.f;
+    const float blast=clamp01((float)s.blast/blastMax);
+    for(int i=0;i<3;i++){
+        float x0=13.f+i*18.5f,x1=x0+18.5f;
+        v.line(x0,54.2f+i*.7f,x1,55.2f+i*.7f,colour(10,52,30,1,opacity),3.f);
+        v.line(x0,54.2f+i*.7f,x0+(x1-x0)*blast,54.2f+i*.7f+(1.f*.7f)*blast,
+               colour(90,230,120,1,opacity),2.f);
+    }
+    // Ten independently filled Ki cells: five yellow, five blue max-power cells.
+    const float kiMax=s.kiMax>0?(float)s.kiMax:100000.f;
+    const float normal=s.poweredUp?1.f:clamp01((float)s.ki/kiMax);
+    const float blue=clamp01((float)s.maxPower/30000.f);
+    for(int i=0;i<10;i++){
+        const bool isBlue=i>=5; const int j=isBlue?i-5:i;
+        const float x=isBlue?107.3f+j*6.7f:62.f+j*8.9f;
+        const float h=isBlue?7.125f:12.5f, w=isBlue?5.8f:7.f;
+        const float fill=clamp01((isBlue?blue:normal)*5.f-j);
+        const float y=46.8f-h*fill;
+        v.rect(x,34.3f,w,h,colour(6,8,16,1,opacity));
+        if(fill>0) v.rect(x+0.35f,y,w-.7f,(46.8f-y),isBlue||s.poweredUp?
+            colour(40,145,255,1,opacity):colour(245,225,20,1,opacity));
+        v.line(x,34.3f,x+w,34.3f,colour(4,6,10,.9f,opacity),.65f);
+    }
+    // Status modifiers.
+    if(setting("iw_hud_extras",1)){
+        const int cols[4][3]={{232,70,52},{70,200,255},{120,150,255},{255,210,60}};
+        const char *letters[4]={"A","S","D","K"};
+        ImFont *font=Ui_FontBold();
+        for(int i=0;i<4;i++){
+            const int st=(s.statMask&(1<<i))?((s.statUp&(1<<i))?1:-1):0;
+            const float x=122.5f+i*10.9f;
+            v.rect(x,38.8f,9.4f,10.2f,colour(8,16,36,.85f,opacity));
+            v.line(x,38.8f,x+9.4f,38.8f,colour(cols[i][0],cols[i][1],cols[i][2],st?1:.25f,opacity),.8f);
+            if(font) v.dl->AddText(font,7.f*scale,v.p(x+2.7f,41.f),colour(st?255:150,st?255:160,st?255:175,.9f,opacity),letters[i]);
+            if(st) v.line(x+7.f,44.f,x+7.f,st>0?40.f:47.f,colour(st>0?92:255,st>0?255:75,st>0?122:58,1,opacity),1.f);
+        }
+    }
+    // Team row, rendered only when the game has multiple present members.
+    if(setting("iw_hud_team",1)&&s.count>1){
+        const int count=std::min(FP_MEMBERS,s.count);
+        const float start=setting("iw_hud_team_x",-62), y=86.f+setting("iw_hud_team_y",9);
+        for(int i=0;i<count;i++){
+            const FpMember &m=s.m[i]; const float x=10.f+start+i*19.5f;
+            v.rect(x,y,13,13,colour(8,14,30,.95f,opacity),.8f);
+            if(m.present){
+                SDL_GPUTexture *tex=NULL;float hx,hy,hs,fx,fy;
+                if(FightPanels_Art(m.path,m.chara,m.costume,&tex,&hx,&hy,&hs,&fx,&fy)&&tex){
+                    const ImVec2 a=v.p(x,y),b=v.p(x+13,y+13);
+                    v.dl->AddImage(ImTextureRef((ImTextureID)(intptr_t)tex),a,b,ImVec2(0,0),ImVec2(1,1),colour(255,255,255,1,opacity));
+                }
+            }
+            const bool active=i==s.active, next=i==s.next;
+            const ImU32 border=active?colour(110,230,255,1,opacity):next?colour(255,220,70,1,opacity):colour(145,160,175,.8f,opacity);
+            ImVec2 a=v.p(x,y),b=v.p(x+13,y+13);
+            v.dl->AddRect(ImVec2(std::min(a.x,b.x),a.y),ImVec2(std::max(a.x,b.x),b.y),border,0,0,(active||next)?1.3f*scale:.8f*scale);
+            v.rect(x,y+14,13,2,colour(6,30,22,1,opacity));
+            if(m.present&&m.hp>0) v.rect(x,y+14,13*clamp01((float)m.hp/(float)(m.hpMax>0?m.hpMax:10000)),2,colour(40,205,55,1,opacity));
+        }
+    }
+    // Combo counter, damage and event notices.
+    if(setting("iw_hud_combo",1)){
+        ImFont *font=Ui_FontBold();
+        if(font){
+            char txt[64];
+            if(s.hudHits>=2){
+                std::snprintf(txt,sizeof(txt),"%d HITS",s.hudHits);
+                ImVec2 at=v.p(24.f+setting("iw_hud_combo_x",0),68.f+setting("iw_hud_combo_y",0));
+                if(right) at.x-=font->CalcTextSizeA(21.f*scale,FLT_MAX,0,txt).x;
+                v.dl->AddText(font,21.f*scale,at,colour(255,255,255,1,opacity),txt);
+            }
+            if(s.hudDamage>0){
+                std::snprintf(txt,sizeof(txt),"%d",s.hudDamage);
+                ImVec2 at=v.p(24.f+setting("iw_hud_combo_x",0),42.f+setting("iw_hud_combo_y",0));
+                if(right) at.x-=font->CalcTextSizeA(16.f*scale,FLT_MAX,0,txt).x;
+                v.dl->AddText(font,16.f*scale,at,colour(255,204,84,1,opacity),txt);
+            }
+        }
+    }
+}
+}
+
+extern "C" void InfiniteWorldHud_FontWarm(void) {}
+extern "C" int Port_InfiniteWorldHudNativeActive(void) {
+    return setting("iw_mode_on",0) && setting("iw_hud_on",1) && setting("iw_hud_native_on",0);
+}
+extern "C" void InfiniteWorldHud_Draw(void) {
+    if(!Port_InfiniteWorldHudNativeActive()||gUiPresentW<=0||gUiPresentH<=0) return;
+    FpState state;
+    if(!PortPanels_Read(&state)||!state.battle||!state.gauges||state.mode==7) return;
+    const float scale=(float)gUiPresentH/kRefH;
+    const float ox=(float)gUiPresentX+((float)gUiPresentW-kRefW*scale)*.5f;
+    const float oy=(float)gUiPresentY;
+    const float opacity=(float)setting("iw_hud_opacity",100)/100.f;
+    const bool swap=Port_HudSwap()!=0;
+    ImDrawList *dl=ImGui::GetBackgroundDrawList();
+    dl->PushClipRect(ImVec2((float)gUiPresentX,(float)gUiPresentY),
+                     ImVec2((float)(gUiPresentX+gUiPresentW),(float)(gUiPresentY+gUiPresentH)),true);
+    draw_side(state,swap?1:0,false,ox,oy,scale,opacity);
+    draw_side(state,swap?0:1,true,ox,oy,scale,opacity);
+    if(setting("iw_hud_timer",1)){
+        const float cx=ox+187.5f*scale,cy=oy+(30.f-setting("iw_hud_lift",11))*scale,r=17.8f*scale;
+        dl->AddCircleFilled(ImVec2(cx,cy),r,colour(24,40,110,1,opacity),48);
+        dl->AddCircle(ImVec2(cx,cy),r*.92f,colour(164,188,230,1,opacity),48,1.2f*scale);
+        ImFont *font=Ui_FontBold();
+        if(font){
+            char time[16];
+            const int value=state.timerSet&&state.timer>=0?state.timer:-1;
+            if(value<0) std::snprintf(time,sizeof(time),"∞");
+            else std::snprintf(time,sizeof(time),"%d",value);
+            const float size=15.f*scale;
+            ImVec2 ts=font->CalcTextSizeA(size,FLT_MAX,0,time);
+            dl->AddText(font,size,ImVec2(cx-ts.x*.5f,cy-ts.y*.5f),colour(106,247,255,1,opacity),time);
+        }
+    }
+    dl->PopClipRect();
+}
