@@ -638,8 +638,12 @@ public class GameActivity extends SDLActivity {
             launcher.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
                     | Intent.FLAG_ACTIVITY_CLEAR_TOP
                     | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            // El launcher vive en el proceso principal; terminar también :game evita dejar
+            // el motor nativo pausado en segundo plano tras abandonar la partida.
+            nativeAppPause(true);
             startActivity(launcher);
             finish();
+            android.os.Process.killProcess(android.os.Process.myPid());
         });
     }
 
