@@ -1,6 +1,5 @@
-// Script mods (gs/mods.c, docs/port/mods.md), the render thread's side: the shapes and text the scripts' on_hud drew
-// during the last blank, drawn over the game's picture into ImGui's background list (ui.cpp, each frame), and the
-// settings window's Mods tab: each mod switched on and off, its settings, why it stopped, and loading them again.
+// Script mods (gs/mods.c) and the native Infinite World announcement, drawn over the game's picture into ImGui's
+// background list (ui.cpp, each frame). Also owns the settings window's Mods tab and its script/native options.
 #include <float.h>
 #include <math.h>
 #include <stdint.h>
@@ -838,6 +837,7 @@ static void infinite_world_settings(void) {
     }
     ImGui::SetItemTooltip("Reemplaza el anuncio Lua infinite_world_announcement. Está desactivado por defecto.");
     if (on) {
+        ImGui::TextDisabled("Desactiva el mod Lua infinite_world_announcement para evitar dibujar ambos anuncios.");
         iw_setting_slider("Posición horizontal J1 (%)", "iw_announcement_x", 3, 0, 100);
         ImGui::SetItemTooltip("El anuncio del Jugador 2 se coloca en espejo al lado opuesto.");
         iw_setting_slider("Posición vertical (%)", "iw_announcement_y", 85, 0, 100);
