@@ -183,40 +183,41 @@ int main() {
         s.side[0].m[0].chara = 4; s.side[0].m[0].hp = 30000; t += 1.0 / 60; draw_hud(r, h, s, t, U, 0, 0, W, opts(), labels(), false);
         assert(near(h.an[0].trail, 30000));                              // no trail from the other fighter's health
     }
-    // ---- ki: spent shows in red for 0.9 s then runs down; MAX power is the blue
+    // ---- ki: dark-gold fill and permanent gold borders; Max Power keeps the same palette
     {
         Hud h; Rec r; FpState s = state(fighter(70000, 70000, 100000), fighter(70000, 70000, 100000));
         double t = 10.0; draw_hud(r, h, s, t, U, 0, 0, W, opts(), labels(), false);
         s.side[0].ki = 40000; for (int i = 0; i < 30; i++) { t += 1.0 / 60; draw_hud(r, h, s, t, U, 0, 0, W, opts(), labels(), false); }
-        assert(near(h.an[0].kiTrail, 100000));                           // 0.5 s: still standing
+        assert(near(h.an[0].kiTrail, 100000));
         for (int i = 0; i < 90; i++) { t += 1.0 / 60; draw_hud(r, h, s, t, U, 0, 0, W, opts(), labels(), false); }
-        assert(h.an[0].kiTrail < 100000 && h.an[0].kiTrail > 40000 && near(h.an[0].ki, 40000, 1.0f)); // running down
+        assert(h.an[0].kiTrail < 100000 && h.an[0].kiTrail > 40000 && near(h.an[0].ki, 40000, 1.0f));
         for (int i = 0; i < 300; i++) { t += 1.0 / 60; draw_hud(r, h, s, t, U, 0, 0, W, opts(), labels(), false); }
-        assert(near(h.an[0].kiTrail, 40000, 1.0f));                      // arrived
-        // the ki cells' fills are the strips 46.5 under the curve on the left side: yellow, blue (max power) or red (spent)
-        struct Cnt { int yellow, blue, red; };
+        assert(near(h.an[0].kiTrail, 40000, 1.0f));
+        struct Cnt { int gold, blue, red; };
         auto kiFills = [](const Rec &rr) {
             Cnt c = {0, 0, 0};
             for (auto &b : rr.bands) {
                 if (!near(b.top[1], curve(b.top[0]) + 46.5f, 0.05f)) continue;
                 const Rgba k = b.cb[0]; const int R = (int)(k >> 24 & 255u), G = (int)(k >> 16 & 255u), B = (int)(k >> 8 & 255u);
-                if (R > 150 && G > 100 && B < 60) c.yellow++; else if (B > 120 && R < 100) c.blue++; else if (R > 200 && G < 60) c.red++;
+                if (R > 90 && G > 45 && G < 150 && B < 45) c.gold++;
+                else if (B > 120 && R < 100) c.blue++;
+                else if (R > 200 && G < 60) c.red++;
             }
             return c;
         };
-        // powered up: the cells are blue, whatever the ki
+        // Powered Up remains visually distinct, while retaining the gold frame.
         Hud hp; Rec rp; FpState sp = state(fighter(70000, 70000, 100000), fighter(70000, 70000, 100000)); sp.side[0].poweredUp = 1; sp.side[0].maxPower = 30000;
         { Rec warm; draw_hud(warm, hp, sp, 10.0, U, 0, 0, W, opts(), labels(), false); } draw_hud(rp, hp, sp, 10.5, U, 0, 0, W, opts(), labels(), false);
-        Cnt cp = kiFills(rp); assert(cp.blue == 5 && cp.yellow == 0);
-        // full ki but not powered up (nothing charged): the ordinary yellow, no blue
+        Cnt cp = kiFills(rp); assert(cp.blue == 5 && cp.gold == 0);
+        // Full ki uses the dark-gold fill.
         Hud hn; Rec rn; FpState sn = state(fighter(70000, 70000, 100000), fighter(70000, 70000, 100000));
         { Rec warm; draw_hud(warm, hn, sn, 10.0, U, 0, 0, W, opts(), labels(), false); } draw_hud(rn, hn, sn, 10.5, U, 0, 0, W, opts(), labels(), false);
-        Cnt cn = kiFills(rn); assert(cn.yellow == 5 && cn.blue == 0);
-        // the max power filling (not powered up): blue spreads over the full cells, the yellow stays under it
+        Cnt cn = kiFills(rn); assert(cn.gold == 5 && cn.blue == 0);
+        // Max Power progress also uses the dark-gold palette instead of replacing it with blue.
         Hud hm; Rec rm; FpState sm = state(fighter(70000, 70000, 100000), fighter(70000, 70000, 100000)); sm.side[0].maxPower = 15000;
         { Rec warm; draw_hud(warm, hm, sm, 10.0, U, 0, 0, W, opts(), labels(), false); } draw_hud(rm, hm, sm, 10.5, U, 0, 0, W, opts(), labels(), false);
-        Cnt cm = kiFills(rm); assert(cm.blue == 3 && cm.yellow == 5);   // 15000 / 30000 of 5 cells = 2.5 cells of blue
-        // ki spent shows its red part
+        Cnt cm = kiFills(rm); assert(cm.gold >= 5 && cm.blue == 0);
+        // Ki spent still shows its red trail.
         Hud hr; Rec rr; FpState sr = state(fighter(70000, 70000, 100000), fighter(70000, 70000, 100000));
         { Rec warm; draw_hud(warm, hr, sr, 10.0, U, 0, 0, W, opts(), labels(), false); }
         sr.side[0].ki = 30000; { Rec w2; draw_hud(w2, hr, sr, 10.5, U, 0, 0, W, opts(), labels(), false); } draw_hud(rr, hr, sr, 10.52, U, 0, 0, W, opts(), labels(), false);
