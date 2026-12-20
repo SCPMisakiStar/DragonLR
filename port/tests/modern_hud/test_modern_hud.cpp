@@ -142,7 +142,7 @@ int main() {
             const float x = band.top[0];
             if (near(x, kPipX + 4.0f) && near(band.top[1], curve(x) + kPipY)) {
                 assert(near(band.bot[2 * (band.bot.size() / 2 - 1)] - band.bot[0], kPipW));
-                assert(near(band.bot[1] - band.top[1], 8.0f));
+                assert(near(band.bot[1], curve(kPipX) + kPipY + 8.0f));
                 foundReserve = true;
                 break;
             }
