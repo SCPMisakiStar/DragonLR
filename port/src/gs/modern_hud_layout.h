@@ -707,7 +707,7 @@ struct Painter {
             for (int i = 1; i < 5; ++i) {
                 const float x = kKiX + sectorWidth * (float)i;
                 const float topY = curve(x) + 44.0f;
-                const float bottomY = topY + heights[i - 1];
+                const float bottomY = topY + heights[i];
                 const float divider[4] = {
                     kiView.X(x), kiView.Y(topY),
                     kiView.X(x), kiView.Y(bottomY)
