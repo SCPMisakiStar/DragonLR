@@ -184,6 +184,37 @@ static void draw_health_explosion(const View &v,double t) {
         v.rect(px-size,py-size,size*2,size*2,colour(255,(int)(180-100*age),45,1.f-age,v.opacity));
     }
 }
+static float noise01(float seed) {
+    const float v=std::sin(seed*12.9898f+78.233f)*43758.5453f;
+    return v-std::floor(v);
+}
+static void draw_lightning(const View &v,double now,bool strong) {
+    const int tick=(int)std::floor(now*20.0);
+    const float pulse=.9f+.1f*std::sin((float)now*13.f);
+    const ImVec2 glow=v.p(80,41);
+    v.dl->AddCircleFilled(glow,(strong?44.f:34.f)*v.scale*pulse,colour(90,190,255,.18f,v.opacity),32);
+    const float paths[3][4][2]={
+        {{49.7f,22},{169,22},{165,37.5f},{109.8f,37.5f}},
+        {{49.7f,22},{27,22},{13,38},{7,50.5f}},
+        {{52.5f,33},{146,33},{137,50},{49,50}}
+    };
+    for(int p=0;p<3;p++){
+        ImVec2 prev=v.p(paths[p][0][0],paths[p][0][1]);
+        for(int i=1;i<=20;i++){
+            const float t=i/20.f;
+            const int seg=(int)(t*3.f);const float local=t*3.f-seg;
+            const int a=std::min(2,seg),b=a+1;
+            float x=paths[p][a][0]+(paths[p][b][0]-paths[p][a][0])*local;
+            float y=paths[p][a][1]+(paths[p][b][1]-paths[p][a][1])*local;
+            const float jitter=(i==20?0.f:(noise01((float)(tick*17+p*1000+i*13))-.5f)*5.f);
+            x+=jitter*.35f;y-=jitter;
+            const ImVec2 next=v.p(x,y);
+            v.dl->AddLine(prev,next,colour(110,205,255,.42f,v.opacity),3.2f*v.scale);
+            v.dl->AddLine(prev,next,colour(255,255,255,.8f,v.opacity),.9f*v.scale);
+            prev=next;
+        }
+    }
+}
 static void draw_side(const FpState &state,int sideIndex,bool right,float ox,float oy,float scale,float opacity,double now) {
     const FpSide &s=state.side[sideIndex];
     if (!s.found) return;
@@ -254,6 +285,10 @@ static void draw_side(const FpState &state,int sideIndex,bool right,float ox,flo
         if(fill>0) v.rect(x+0.35f,y,w-.7f,(46.8f-y),isBlue||s.poweredUp?
             colour(40,145,255,1,opacity):colour(245,225,20,1,opacity));
         v.line(x,34.3f,x+w,34.3f,colour(4,6,10,.9f,opacity),.65f);
+    }
+    if(setting("iw_hud_lightning",1)){
+        const bool fullKi=s.ki>=kiMax-1;
+        if(s.poweredUp||(fullKi&&s.chargeHeld&&s.maxPower>0)) draw_lightning(v,now,true);
     }
     // Status modifiers.
     if(setting("iw_hud_extras",1)){
