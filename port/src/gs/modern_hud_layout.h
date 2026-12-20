@@ -222,16 +222,21 @@ struct Painter {
         };
         float center[2] = {0.0f, 0.0f};
         for (int i = 0; i < 4; i++) { center[0] += shape[2 * i] * 0.25f; center[1] += shape[2 * i + 1] * 0.25f; }
-        const float pulse = 0.5f + 0.5f * sinf((float)(now * 5.0265482));
-        const int alpha = (int)fmin2(255.0f, 15.0f + 14.0f * pulse);
+        const float halfW = (shape[2] - shape[0]) * 0.5f;
+        const float halfH = (shape[7] - shape[1]) * 0.5f;
+        /* Fixed halo: at most 0.9 units outwards per side, leaving room inside the 3-unit gap
+           between neighbouring ki cells. The vertical spread gives it visible thickness. */
         for (int layer = 12; layer >= 1; layer--) {
-            const float grow = 1.0f + (0.018f + 0.012f * pulse) * (float)layer;
+            const float t = (float)layer / 12.0f;
+            const float growX = 1.0f + 0.9f * t / halfW;
+            const float growY = 1.0f + 3.0f * t / halfH;
             float expanded[8];
             for (int i = 0; i < 4; i++) {
-                expanded[2 * i] = center[0] + (shape[2 * i] - center[0]) * grow;
-                expanded[2 * i + 1] = center[1] + (shape[2 * i + 1] - center[1]) * grow;
+                expanded[2 * i] = center[0] + (shape[2 * i] - center[0]) * growX;
+                expanded[2 * i + 1] = center[1] + (shape[2 * i + 1] - center[1]) * growY;
             }
-            s.poly(expanded, 4, rgba(255, 205, 60, (float)alpha / 255.0f));
+            const float alpha = 0.025f + 0.0075f * (float)layer;
+            s.poly(expanded, 4, rgba(255, 205, 60, alpha));
         }
     }
 
