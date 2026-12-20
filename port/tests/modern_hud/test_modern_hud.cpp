@@ -277,7 +277,7 @@ int main() {
         draw_hud(up, hp, sp, 50.2, U, 0, 0, W, go, labels(), false);
         assert(up.polys == upWarm.polys); // Powered Up remains visually unchanged
     }
-    // ---- Max Power: five rising curved sectors retain the ki row's full span, violet backing and golden depletion bar
+    // ---- Max Power: charging is navy/blue; Powered Up drain is violet/gold
     {
         Hud h; Rec normal;
         FpState s = state(fighter(70000, 70000, 100000), fighter(70000, 70000, 100000));
@@ -300,7 +300,7 @@ int main() {
             if (band.top.size() < 4 || band.cb.empty()) continue;
             const Rgba topColour = band.ct[0];
             const int red = (int)(topColour >> 24 & 255u), green = (int)(topColour >> 16 & 255u), blue = (int)(topColour >> 8 & 255u);
-            if (red == 48 && green == 24 && blue == 82) {
+            if (red == 8 && green == 27 && blue == 68) {
                 const float height = band.bot[1] - band.top[1];
                 assert(height > previousHeight); previousHeight = height;
                 minX = minX < band.top[0] ? minX : band.top[0];
@@ -308,13 +308,21 @@ int main() {
                 maxX = maxX > rightX ? maxX : rightX;
                 sectors++;
             }
-            if (red > 200 && green > 130 && green < 230 && blue < 100) goldLines++;
+            if (red > 90 && green > 140 && blue > 180) goldLines++;
         }
-        assert(sectors == 5 && goldLines >= 3); // five rising sectors; half charge reaches the third
+        assert(sectors == 5 && goldLines >= 3); // five navy sectors; half charge reaches the third with a blue line
         assert(near(minX, kKiX + 6.0f, 0.1f) && near(maxX, expectedEnd + 6.0f, 0.1f));
         s.side[0].poweredUp = 1; s.side[0].maxPower = 0;
         Rec powered; draw_hud(powered, h, s, 12.0, U, 0, 0, W, o, labels(), false);
         assert(h.an[0].mpMode > 0.99f); // unified gauge remains while Powered Up is active
+        bool violetBacking = false;
+        for (const auto &band : powered.bands) {
+            if (band.ct.empty()) continue;
+            const Rgba colour = band.ct[0];
+            if (((colour >> 24) & 255u) == 48 && ((colour >> 16) & 255u) == 24 && ((colour >> 8) & 255u) == 82)
+                violetBacking = true;
+        }
+        assert(violetBacking); // the discharge phase keeps the violet backing
     }
     // ---- blast: the number and its blade
     {
