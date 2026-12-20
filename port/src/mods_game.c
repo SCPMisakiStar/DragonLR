@@ -1,15 +1,15 @@
 /*
- * Script mods, the game's side (the scripts themselves: port/src/gs/mods.c; docs/port/mods.md). Once per blank on the
- * game's thread this file reads what the scripts are given of a fight beyond the gauges (fight_panels.c reads those):
- * where each fighter is. And it is where the camera hook in src/battle/btl_cam.c (BtlCam_UpdateView) comes in: the
- * pose the game gives the battle view each frame is handed to the scripts' on_camera and the pose they return is
- * the one built and drawn.
+ * Script mods and native presentation cameras, the game's side (Lua scripts: port/src/gs/mods.c; docs/port/mods.md).
+ * Once per blank on the game's thread this file reads what the scripts and native camera need beyond the gauges
+ * (fight_panels.c reads those): where each fighter is. The camera hook in src/battle/btl_cam.c (BtlCam_UpdateView)
+ * hands the view pose to optional Lua camera hooks and the native Infinite World 2D camera before it is drawn.
  *
  * That pose is only drawn: nothing of the fight reads it back (include/battle/btl_char_cam.h: only
  * BtlCharApi_GetCamPose reads ChrCam.pos / rot; stick movement goes by ChrCam.yaw), and the game builds the view
  * from the fighter camera again at the start of the next frame. The other readers of the view are drawing, effects
  * and sound (include/battle/btl_cam.h). Blanks run again after a rollback, and self-check runs (BT3_SYNCTEST), get
- * the game's pose as it is. Cuts (techniques, transformations), fixed and frozen cameras are not handed over.
+ * the game's pose as it is. Cuts, fixed and frozen cameras are flagged in ModsCam.cut; the native 2D camera follows
+ * its explicit cinematic/grab settings before changing those views.
  *
  * Nothing here draws a game random number or writes anything but that view. This file's variables are not game
  * state (port/tools/make_state.py).
