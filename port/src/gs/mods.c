@@ -1796,7 +1796,7 @@ static void mods_tick_body(void) {
            The master switch and its HUD sub-switch gate the whole hook (including hud.hide_game),
            and stopping its audio here prevents a death/explosion sound from surviving a disable. */
         if (strcmp(sInfo[i].folder, "HUD_Infinite_World") == 0 &&
-            (!Port_Setting("iw_mode_on", 0) || !Port_Setting("iw_hud_on", 1))) {
+            (!Port_Setting("iw_mode_on", 0) || !Port_Setting("iw_hud_on", 1) || Port_Setting("iw_hud_native_on", 0))) {
             audio_stop_all(i);
             lua_settop(L, 0);
             continue;
