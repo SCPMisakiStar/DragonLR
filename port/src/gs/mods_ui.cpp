@@ -1024,6 +1024,8 @@ static void infinite_world_settings(void) {
         }
         iw_setting_slider("Personajes: posición horizontal", "iw_hud_team_x", -62, -100, 100);
         iw_setting_slider("Personajes: posición vertical", "iw_hud_team_y", 9, -80, 80);
+        iw_setting_slider("Barra Tag: posición horizontal", "iw_hud_team_tag_x", -50, -100, 100);
+        iw_setting_slider("Barra Tag: posición vertical", "iw_hud_team_tag_y", 6, -80, 80);
         ImGui::TreePop();
     }
     ImGui::Separator();
