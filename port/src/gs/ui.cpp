@@ -132,8 +132,10 @@ void SkillPanel_FontWarm(void);                 // ... its font sizes baked (bet
 void SkillPanel_Draw(void);                     // ... the panel over the picture
 bool ModernHud_Active(void);
 void ModernHud_FontWarm(void);
+extern "C" {
 void InfiniteWorldHud_FontWarm(void);
 void InfiniteWorldHud_Draw(void);
+}
 void ModernHud_Draw(void);
 void ModernHud_Settings(void);
 static const char *spec_view_name(int view);
