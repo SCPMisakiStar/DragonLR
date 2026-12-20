@@ -2,9 +2,6 @@
 #include "battle/battle.h"
 #include "battle/battle_setup.h"
 #include "battle/btl_char_mgr.h"
-#ifdef PORT
-#include "battle/btl_input.h"
-#endif
 #include "battle/btl_tech_b.h"
 #include "battle/btl_scene.h"
 #include "battle/btl_seq.h"
@@ -75,9 +72,9 @@ s32 BtlTheWorld_PollInput(void) {
     }
     for (i = 0; i < 2; i++) {
         BtlMgrChr *chr = BtlChar_Get(i);
-        BtlInputChr *input = (BtlInputChr *)chr;
+        u32 heldButtons = *(u32 *)((u8 *)chr + 0x73C);
         s32 held = !chr->injectOn && !BtlChar_IsFrozen(chr) &&
-                   (input->input.held & chord) == chord;
+                   (heldButtons & chord) == chord;
         s32 pressed = held && !sBtlTheWorldInputLatched[i];
         sBtlTheWorldInputLatched[i] = held;
         if (pressed) {

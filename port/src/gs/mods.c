@@ -71,8 +71,8 @@ static int sCurrent = -1;           /* the mod whose script is running (its HUD 
 static int sSplitRequest;           /* split-screen requested by enabled mods for the current blank */
 static int sSplitLeftSide;          /* fighter side (0 or 1) whose view occupies the left half */
 
-extern s32 BtlTheWorld_PollInput(void);
-extern s32 BtlTheWorld_Start(s32 attackerSide);
+extern int BtlTheWorld_PollInput(void);
+extern int BtlTheWorld_Start(int attackerSide);
 extern void BtlTheWorld_Stop(void);
 extern void *PortMa_Start(const char *path, int loop);
 extern void PortMa_Stop(void *handle);
