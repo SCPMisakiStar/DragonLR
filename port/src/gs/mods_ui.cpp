@@ -998,6 +998,78 @@ static void infinite_world_settings(void) {
     ImGui::Separator();
 }
 
+
+static void iw_setting_slider_step(const char *label, const char *key, int def,
+                                    int minValue, int maxValue, int step) {
+    int value = iw_setting(key, def, minValue, maxValue);
+    int slider = (value - minValue + step / 2) / step;
+    const int maxSlider = (maxValue - minValue) / step;
+    if (ImGui::SliderInt(label, &slider, 0, maxSlider)) {
+        Port_SettingSave(key, minValue + slider * step);
+        Port_SettingsWrite();
+    }
+}
+
+static void native_camera_2d_settings(void) {
+    bool on = Port_Setting("iw_camera_2d_on", 0) != 0;
+    if (ImGui::Checkbox("Activar cámara 2D (nativa)", &on)) {
+        Port_SettingSave("iw_camera_2d_on", on ? 1 : 0);
+        Port_SettingsWrite();
+    }
+    ImGui::SetItemTooltip("Reemplaza la cámara 2D del mod Lua camara_2d_eventos. Está desactivada por defecto.");
+    if (on && ImGui::TreeNode("Ajustes de cámara 2D")) {
+        ImGui::TextDisabled("El encuadre sólo modifica la cámara de presentación; no altera posiciones ni controles.");
+        iw_setting_slider("Ocupación horizontal (%)", "iw_camera_2d_fill", 70, 40, 95);
+        iw_setting_slider("Distancia mínima (%)", "iw_camera_2d_near", 100, 40, 160);
+        iw_setting_slider_step("Distancia máxima (%)", "iw_camera_2d_far", 3000, 200, 6000, 100);
+        iw_setting_slider("Altura de encuadre (%)", "iw_camera_2d_height", 0, -50, 50);
+        iw_setting_slider("Suavidad (%)", "iw_camera_2d_smooth", 60, 0, 100);
+        iw_setting_slider("Orientación de J1 (1 libre, 2 izquierda, 3 derecha)", "iw_camera_2d_sides", 1, 1, 3);
+        iw_setting_slider_step("Separación para dividir (%)", "iw_camera_2d_split_far", 4100, 500, 10000, 100);
+        iw_setting_slider_step("Separación para unir (%)", "iw_camera_2d_split_near", 4000, 300, 9500, 100);
+        iw_setting_slider_step("Zoom en pantalla dividida (%)", "iw_camera_2d_split_zoom", 100, 25, 100, 5);
+
+        bool flip = Port_Setting("iw_camera_2d_flip", 0) != 0;
+        if (ImGui::Checkbox("Invertir orientación", &flip)) {
+            Port_SettingSave("iw_camera_2d_flip", flip ? 1 : 0);
+            Port_SettingsWrite();
+        }
+        bool collide = Port_Setting("iw_camera_2d_collide", 0) != 0;
+        if (ImGui::Checkbox("Colisión con obstáculos", &collide)) {
+            Port_SettingSave("iw_camera_2d_collide", collide ? 1 : 0);
+            Port_SettingsWrite();
+        }
+        bool cinematic = Port_Setting("iw_camera_2d_cinematic", 1) != 0;
+        if (ImGui::Checkbox("Mantener cámara 2D en cinemáticas", &cinematic)) {
+            Port_SettingSave("iw_camera_2d_cinematic", cinematic ? 1 : 0);
+            Port_SettingsWrite();
+        }
+        bool grab = Port_Setting("iw_camera_2d_grab", 1) != 0;
+        if (ImGui::Checkbox("Mantener cámara 2D en agarres", &grab)) {
+            Port_SettingSave("iw_camera_2d_grab", grab ? 1 : 0);
+            Port_SettingsWrite();
+        }
+        if (ImGui::Button("Restablecer cámara 2D")) {
+            Port_SettingSave("iw_camera_2d_fill", 70);
+            Port_SettingSave("iw_camera_2d_near", 100);
+            Port_SettingSave("iw_camera_2d_far", 3000);
+            Port_SettingSave("iw_camera_2d_height", 0);
+            Port_SettingSave("iw_camera_2d_smooth", 60);
+            Port_SettingSave("iw_camera_2d_sides", 1);
+            Port_SettingSave("iw_camera_2d_split_far", 4100);
+            Port_SettingSave("iw_camera_2d_split_near", 4000);
+            Port_SettingSave("iw_camera_2d_split_zoom", 100);
+            Port_SettingSave("iw_camera_2d_flip", 0);
+            Port_SettingSave("iw_camera_2d_collide", 0);
+            Port_SettingSave("iw_camera_2d_cinematic", 1);
+            Port_SettingSave("iw_camera_2d_grab", 1);
+            Port_SettingsWrite();
+        }
+        ImGui::TreePop();
+    }
+    ImGui::Separator();
+}
+
 void ModsUi_Tab(void) {
     ImGui::TextWrapped("Script mods: Lua scripts in the folder \"%s\" next to the game, one folder per mod with a mod.lua "
                        "in it. They can draw over the picture and change how the fight camera is shown; they cannot "
@@ -1007,6 +1079,7 @@ void ModsUi_Tab(void) {
     }
     ImGui::SetItemTooltip("Loads every mod again from its folder (after adding one, or after changing a script).");
     infinite_world_settings();
+    native_camera_2d_settings();
     Mods_Lock();
     int n = Mods_Count();
     if (n == 0) {
