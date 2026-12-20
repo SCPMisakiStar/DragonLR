@@ -117,15 +117,16 @@ La opción **Activar cámara 2D (nativa)** está dentro de F1 > Mods > Modo Infi
 
 Se añadió `port/src/gs/infinite_world_hud_ui.cpp`, conectado al ciclo de dibujo de `ui.cpp`. Esta primera etapa dibuja desde el snapshot `FpState`, sin leer memoria del juego en el hilo de renderizado:
 
-- Placa metálica y ventana del retrato, reutilizando `FightPanels_Art` y `ModsUi_PortraitFace`.
-- Barra de vida y reservas, indicadores de Ki normal y poder máximo, y barra de Blast.
+- Placas metálicas y ventana del retrato, reutilizando `FightPanels_Art` y `ModsUi_PortraitFace`.
+- Barra de vida segmentada en siete reservas, dirección de vaciado configurable y rastro interpolado del daño; celdas de Ki normales y de poder máximo, y barra de Blast.
+- Destello y fragmentos iniciales al agotarse la barra de vida, además de rayos azules durante el Ki cargado/poder potenciado.
 - Emblema central con temporizador/infinito.
-- Indicadores de modificadores, contador básico y bandeja de equipo con medidor Tag y retratos de miembros.
+- Indicadores de modificadores, contador de golpes/daño con mensajes básicos de evento y bandeja de equipo con medidor Tag y retratos de miembros.
 - Máscara nativa de los elementos originales del HUD (medidores, temporizador y combo), con exclusión mutua respecto del Modern HUD.
 
 En **F1 > Mods > Modo Infinite World > HUD Infinite World** se añadió **Usar renderizador nativo (experimental)**. Está desactivado por defecto: el Lua sigue siendo el modo compatible completo. Al activar el renderer nativo, el callback Lua `HUD_Infinite_World` se omite y se utiliza la implementación C++ inicial. Para volver al comportamiento original basta con desactivar esa opción.
 
-**Aún no hay paridad con Lua.** Faltan el vaciado interpolado y rastro de daño, animación completa de muerte/explosión por piezas, rayos, efectos de retrato, contador/eventos de combo completo, acabado exacto de la bandeja, controles restantes y el sonido `explosion.wav`. No debe considerarse una sustitución final ni eliminarse el mod Lua. El WAV recibido tampoco se ha incorporado todavía al árbol ni al sistema nativo de audio.
+**Aún no hay paridad con Lua.** Faltan la explosión encadenada completa de la barra y la separación/rotación de cada pieza del marco, los efectos de retrato (latido rojo, escala de grises y sacudida), el acabado exacto del acero y las celdas, la temporización idéntica del combo/eventos, el efecto de carga de Ki, los controles restantes y el sonido `explosion.wav`. No debe considerarse una sustitución final ni eliminarse el mod Lua. El WAV recibido tampoco se ha incorporado todavía al árbol ni al sistema nativo de audio.
 
 ### Verificación pendiente
 
