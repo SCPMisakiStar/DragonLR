@@ -102,7 +102,7 @@ Se trasladó el algoritmo de `camara_2d_eventos` a `port/src/mods_game.c`:
 - Excepciones configurables para cinemáticas y agarres, identificando las acciones desde el snapshot `FpState`.
 - Split-screen desactivado durante sesiones online, igual que en el script original.
 
-La cámara se aplica como última capa sobre la pose de presentación. No escribe posiciones de luchadores ni altera controles, daño o simulación. Cuando la opción nativa está activa, el host omite los hooks `on_frame` y `on_camera` del script Lua `camara_2d_eventos`; otros mods de cámara siguen pudiendo ejecutarse antes de la capa nativa. Mientras está activa, la cámara nativa controla la solicitud de split-screen.
+La cámara se aplica como última capa sobre la pose de presentación. No escribe posiciones de luchadores ni altera controles, daño o simulación. Cuando la opción nativa está activa, el host omite los callbacks del script Lua `camara_2d_eventos`; otros mods de cámara siguen pudiendo ejecutarse antes de la capa nativa. Mientras está activa, la cámara nativa controla la solicitud de split-screen.
 
 La opción **Activar cámara 2D (nativa)** está en F1 > Mods, desactivada por defecto. Sus ajustes nativos son independientes de los guardados por la configuración Lua original.
 
