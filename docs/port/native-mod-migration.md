@@ -32,6 +32,11 @@ se conservaron sus bytes PNG y se embebieron en
 `port/src/gs/infinite_world_announcement_art.h`, para que el módulo nativo no
 dependa de rutas externas ni de la carpeta de mods.
 
+
+### Recursos de HUD todavía no incluidos
+
+`HUD_Infinite_World/` sólo contiene `mod.lua` y un README de carpeta. El script referencia `explosion.wav` para el sonido de destrucción del marco, pero ese archivo no está en el repositorio. No se ha inventado ni sustituido por otro sonido: queda pendiente de los archivos adicionales del mod. Los retratos de personajes se obtienen de los recursos del propio juego.
+
 ### Infraestructura nativa existente
 
 - `fight_panels.c` ya captura en el hilo del juego una copia consistente de
@@ -91,7 +96,7 @@ La opción **Activar cartel de técnicas disponibles** se configura por separado
 
 ### Tercer módulo: cámara 2D Infinite World
 
-**Estado:** Implementado en código fuente; compilación y verificación visual pendientes.
+**Estado:** Implementado en código fuente. La compilación Android del commit con el algoritmo nativo pasó; los últimos ajustes de omisión de callbacks Lua y su indicación en la UI esperan la siguiente compilación. La verificación visual sigue pendiente.
 
 Se trasladó el algoritmo de `camara_2d_eventos` a `port/src/mods_game.c`:
 
@@ -108,7 +113,8 @@ La opción **Activar cámara 2D (nativa)** está en F1 > Mods, desactivada por d
 
 ### Verificación pendiente
 
-- La compilación Android del commit que incluye ambos módulos terminó correctamente.
+- La compilación Android del commit que incluye anuncios y cartel de técnicas terminó correctamente.
+- La compilación Android del commit que incluye el algoritmo nativo de cámara 2D también terminó correctamente; una pequeña revisión posterior de callbacks y UI está pendiente de rebuild.
 - Todavía no se ha realizado una prueba visual dentro del juego ni en un dispositivo Android.
 - Falta comparar el resultado visual con el script original en ambos lados de pantalla, distintos nombres, transformaciones, HUD oculto y cambios de resolución.
 - El archivo Lua original permanece intacto como referencia y opción de reversión.
