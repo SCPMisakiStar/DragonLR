@@ -64,8 +64,14 @@ struct View {
         dl->AddLine(p(x1,y1),p(x2,y2),c,w*scale);
     }
     void rect(float x,float y,float w,float h,ImU32 c,float rounding=0.f) const {
-        ImVec2 a=p(x,y),b=p(x+w,y+h);
-        dl->AddRectFilled(ImVec2(std::min(a.x,b.x),a.y),ImVec2(std::max(a.x,b.x),b.y),c,rounding*scale);
+        if(transformed){
+            const float q[4][2]={{x,y},{x+w,y},{x+w,y+h},{x,y+h}};
+            polygon(q,4,c);
+        }else{
+            ImVec2 a=p(x,y),b=p(x+w,y+h);
+            dl->AddRectFilled(ImVec2(std::min(a.x,b.x),std::min(a.y,b.y)),
+                              ImVec2(std::max(a.x,b.x),std::max(a.y,b.y)),c,rounding*scale);
+        }
     }
 };
 static void scan_x(const float (*poly)[2],int n,float y,float *lo,float *hi) {
@@ -319,7 +325,7 @@ static View frame_piece_view(const View &base,float cx,float cy,float vx,float v
     const float k=clamp01(1.f-age/1.15f);
     out.transformed=true;out.cx=cx;out.cy=cy;
     out.dx=vx*age;out.dy=vy*age+280.f*age*age;
-    out.angle=spin*age;out.opacity*=age>.6325f?k:1.f;
+    out.angle=spin*(base.right?-1.f:1.f)*age;out.opacity*=age>.6325f?k:1.f;
     return out;
 }
 static void draw_frame_sparks(const View &v,float x,float y,double age,int seed) {
@@ -358,6 +364,7 @@ static void draw_exploding_side(const View &base,const FpSide &s,bool right,doub
     View window=frame_piece_view(base,38,38,20,-190,0,.02f,t);
     const float aperture[6][2]={{29,25.5f},{54,25.5f},{50,46},{40,50},{22,50.5f},{13,45.5f}};
     window.polygon(aperture,6,colour(14,16,68,1,window.opacity));
+    draw_portrait(window,s,setting("iw_hud_portraits",1)!=0,setting("iw_hud_portrait_zoom",90),0);
     draw_frame_sparks(base,38,38,t-.02,329);
     View blast=frame_piece_view(base,32,55,-90,40,7,.05f,t);
     for(int i=0;i<3;i++){
