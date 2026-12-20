@@ -27,6 +27,7 @@
 #include <string.h>
 #include <time.h>
 #include "gs_internal.h"
+#include "perf_stats.h"
 #include "gs_input_devices.h"
 #include "../port_addr.h"
 #include "../../include/plat_device.h"
@@ -1984,7 +1985,18 @@ static void chain_end(void) {
     memset(sStat, 0, sizeof(sStat));
     GsVu1_FrameEnd();
     if (sGpu) {
+        static uint64_t perfPrevEnd;
+        struct timespec perfTs;
+        uint64_t perfT0;
+        clock_gettime(CLOCK_MONOTONIC, &perfTs);
+        perfT0 = (uint64_t)perfTs.tv_sec * 1000000000ull + (uint64_t)perfTs.tv_nsec;
         GsGpu_FrameEnd();
+        clock_gettime(CLOCK_MONOTONIC, &perfTs);
+        Port_PerfSample(PERF_FRAME_END, (uint64_t)perfTs.tv_sec * 1000000000ull + (uint64_t)perfTs.tv_nsec - perfT0);
+        if (perfPrevEnd != 0) {
+            Port_PerfSample(PERF_PICTURE, perfT0 - perfPrevEnd);
+        }
+        perfPrevEnd = perfT0;
     }
     screenshot();
     if (sMissingTex != 0 && getenv("BT3_GS_VERBOSE") != NULL) {

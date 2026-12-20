@@ -30,3 +30,10 @@ none of this was measured on a device yet (see "To measure").
 
 ## To measure on a device
 Capture a Perfetto trace of a fight and the menus and check: the thread list matches this table; `bt3-game` and `bt3-render` utilisation and their frame pacing; whether the `bt3-tex-N` workers contend with the game thread on 4-core devices; the memory each thread's stack adds.
+
+## Performance statistics (`perf_log`)
+
+Setting `perf_log` (F1 > Misc > Gameplay, off by default, applies at once). Every two seconds each channel logs one line,
+`perf: <channel> n= avg= max= bins(<8,<17,<25,<34,<50,>=50 ms)=...`. Channels: `tick` and `work` (game thread, from
+`vblank_wait` in `plat_stub.c`; a fight tick is two blanks, so 33.4 ms is on time), `frame_end` and `picture` (render thread,
+around `GsGpu_FrameEnd` in `gs_core.c`). Code: `port/src/gs/perf_stats.c`. Use: turn it on, play a fight, send the log.

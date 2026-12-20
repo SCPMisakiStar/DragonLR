@@ -1080,6 +1080,16 @@ static void video_tab(PortVideo &v) {
                               "above is not changed; the pictures come back as the phone cools. Applies at once.");
     }
     {
+        bool perf = Port_Setting("perf_log", 0) != 0;
+        if (ImGui::Checkbox("Write performance statistics to the log", &perf)) {
+            Port_SettingSave("perf_log", perf);
+            Port_SettingsWrite();
+        }
+        ImGui::SetItemTooltip("Every two seconds, one line per measure in the log: how long the game's ticks, its own work, the\n"
+                              "renderer's frames and the gaps between pictures really take on this phone. Search the log for\n"
+                              "\"perf:\". For finding where a fight stutters; costs almost nothing. Applies at once.");
+    }
+    {
         // The size of these windows, the chat and the notices: larger with a taller picture by itself (sUiScale)
         static int steps = 20; // (in fives of a percent; while it is dragged)
         char shown[16];

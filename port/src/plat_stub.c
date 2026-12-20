@@ -11,6 +11,7 @@
 #include <time.h>
 #include <time.h>
 #include "port_addr.h"
+#include "gs/perf_stats.h"
 extern void Port_StateTouch(void *p, unsigned long n); /* gs/state.c */
 
 /* ---- second processor (IOP): heap and remote calls ---- */
@@ -72,6 +73,7 @@ static unsigned long long now_ns(void) {
 
 /* (real time, not game state: PORT_HOST) */
 PORT_HOST static unsigned long long sPacePrev = 0, sPaceMin = ~0ull, sPaceMax = 0;
+PORT_HOST static unsigned long long perfPrev, perfSlept; /* (perf_log) */
 PORT_HOST static unsigned sPaceCount = 0, sPaceOff = 0, sPaceLate = 0, sPaceReset = 0;
 
 /* Online play (gs/net.c): this copy runs ahead of the other one; the coming blanks are to come this much later
@@ -267,6 +269,15 @@ static void vblank_wait(void) {
         if (d < sPaceMin) { sPaceMin = d; }
         if (d > sPaceMax) { sPaceMax = d; }
         if (d > 18000000ull || d < 15400000ull) { sPaceOff++; }
+    }
+    {   /* perf_log (gs/perf_stats.c): the tick, and of it the part that was not waiting */
+        if (perfPrev != 0 && after > perfPrev) {
+            unsigned long long tick = after - perfPrev, slept = gPortSleptNs - perfSlept;
+            Port_PerfSample(PERF_TICK, tick);
+            Port_PerfSample(PERF_WORK, tick > slept ? tick - slept : 0);
+        }
+        perfPrev = after;
+        perfSlept = gPortSleptNs;
     }
     sPacePrev = after;
     if (++sPaceCount == 60) {
