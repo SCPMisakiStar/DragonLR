@@ -75,7 +75,7 @@ struct View {
 struct Anim {
     bool init;
     int key;
-    double frameAt, hitAt, kiAt;
+    double frameAt, hitAt, kiAt, kiGainAt;
     float trail, lastHp, ki, kiTrail, lastKi, blast, mp;
     float stat[4];
     bool up[4];
@@ -87,7 +87,7 @@ struct Anim {
     Anim() { reset(); }
     void reset() {
         memset(this, 0, sizeof(*this));
-        frameAt = -1.0; hitAt = kiAt = -1e9; comboAt = comboOutAt = popAt = dmgAt = msgAt = -1e9;
+        frameAt = -1.0; hitAt = kiAt = kiGainAt = -1e9; comboAt = comboOutAt = popAt = dmgAt = msgAt = -1e9;
     }
 };
 
@@ -211,6 +211,31 @@ struct Painter {
             s.band(st.top, st.bot, st.ct, st.cb, st.n);
         }
     }
+    /* The same 12-layer breathing gold edge used by the character-change panel, fitted to a ki cell. */
+    void gold_edge_glow(const Strip &st) {
+        const int last = st.n - 1;
+        float shape[8] = {
+            st.top[0], st.top[1],
+            st.top[2 * last], st.top[2 * last + 1],
+            st.bot[2 * last], st.bot[2 * last + 1],
+            st.bot[0], st.bot[1]
+        };
+        float center[2] = {0.0f, 0.0f};
+        for (int i = 0; i < 4; i++) { center[0] += shape[2 * i] * 0.25f; center[1] += shape[2 * i + 1] * 0.25f; }
+        const float pulse = 0.5f + 0.5f * sinf((float)(now * 5.0265482));
+        const int alpha = (int)fmin2(255.0f, 15.0f + 14.0f * pulse);
+        for (int layer = 12; layer >= 1; layer--) {
+            const float grow = 1.0f + (0.018f + 0.012f * pulse) * (float)layer;
+            float expanded[8];
+            for (int i = 0; i < 4; i++) {
+                expanded[2 * i] = center[0] + (shape[2 * i] - center[0]) * grow;
+                expanded[2 * i + 1] = center[1] + (shape[2 * i + 1] - center[1]) * grow;
+            }
+            s.poly(expanded, 4, rgba(255, 205, 60, (float)alpha / 255.0f));
+        }
+        s.path(shape, 4, rgba(255, 215, 105, 190.0f / 255.0f), 1.25f * u, true);
+    }
+
     void outline(const Strip &st, Rgba c, float th) {
         float pts[2 * 200];
         int k = 0;
@@ -439,6 +464,7 @@ struct Painter {
         /* ki spent: as health, the part just lost stands in red, then runs down to the ki. It stands as long as ki keeps
            going: a charged attack spends it in steps. */
         if ((float)f.ki < an.lastKi) { an.kiAt = now; }
+        if ((float)f.ki > an.lastKi) { an.kiGainAt = now; }
         an.lastKi = (float)f.ki;
         if ((float)f.ki < an.kiTrail - 0.5f) {
             if (now - an.kiAt > 0.9) {
@@ -557,7 +583,10 @@ struct Painter {
             if (normalKiStyle) {
                 /* Gold styling applies only to ordinary ki, not to Max Power charging or Powered Up. */
                 strip(st, kiView, x, x + kKiW, 44, 12, 12, 6, 6,
-                      col(kKiBorder, 1.0f, 1), col(kKiBorder, 1.0f, 1));
+                      col(kKiBorder, 1.0f, 1), col(kKiBorder, 1.0f, 1), false);
+                /* Glow only while ordinary gold ki is actively increasing. */
+                if (now - an.kiGainAt < 0.55) { gold_edge_glow(st); }
+                s.band(st.top, st.bot, st.ct, st.cb, st.n);
                 outline(st, outlineC(), 1.0f * u);
                 strip(st, kiView, x + 2.5f, x + 2.5f + (kKiW - 5), 46.5f, 7, 7, 5, 5,
                       col(kKiBack, 1.0f, 1), col(kKiBack, 1.0f, 1));
