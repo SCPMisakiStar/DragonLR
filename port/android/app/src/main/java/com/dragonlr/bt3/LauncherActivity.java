@@ -2068,7 +2068,6 @@ public class LauncherActivity extends Activity {
             addSettingNote(content, "Activa o desactiva en conjunto las funciones Infinite World. Las opciones individuales se conservan al desactivar el modo.");
             addEngineToggle(content, "Activar HUD Infinite World", "iw_hud_on", 1, infiniteWorldEnabled);
             addEngineToggle(content, "Activar cámara Infinite World", "iw_camera_2d_on", 1, infiniteWorldEnabled);
-            addEngineToggle(content, "Activar HUD Infinite World", "iw_hud_on", 1, infiniteWorldEnabled);
             addEngineToggle(content, "Activar anuncios de técnicas y transformaciones", "iw_announcement_on", 1, infiniteWorldEnabled);
             addEngineToggle(content, "Colisión con obstáculos", "iw_camera_2d_collide", 1, infiniteWorldEnabled);
             addSettingNote(content, "Las cuatro opciones individuales comienzan activadas. La cámara mantiene a ambos luchadores en pantalla y divide la vista automáticamente cuando se alejan demasiado. Puedes desactivar cualquiera sin afectar las otras. Los cambios se aplican al iniciar el juego.");
