@@ -1127,7 +1127,7 @@ static void native_camera_2d_settings(void) {
             Port_SettingSave("iw_camera_2d_flip", flip ? 1 : 0);
             Port_SettingsWrite();
         }
-        bool collide = Port_Setting("iw_camera_2d_collide", 0) != 0;
+        bool collide = Port_Setting("iw_camera_2d_collide", 1) != 0;
         if (ImGui::Checkbox("Colisión con obstáculos", &collide)) {
             Port_SettingSave("iw_camera_2d_collide", collide ? 1 : 0);
             Port_SettingsWrite();
@@ -1153,7 +1153,7 @@ static void native_camera_2d_settings(void) {
             Port_SettingSave("iw_camera_2d_split_near", 4000);
             Port_SettingSave("iw_camera_2d_split_zoom", 100);
             Port_SettingSave("iw_camera_2d_flip", 0);
-            Port_SettingSave("iw_camera_2d_collide", 0);
+            Port_SettingSave("iw_camera_2d_collide", 1);
             Port_SettingSave("iw_camera_2d_cinematic", 1);
             Port_SettingSave("iw_camera_2d_grab", 1);
             Port_SettingsWrite();
