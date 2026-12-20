@@ -455,8 +455,8 @@ static void BtlCam_PortCollide(BtlCamView *view, s32 objId) {
     }
     f = sHeld[v];
     if (f < 1.0f) {
-        extern int PortMods_2DCameraEnabled(void);
-        if (PortMods_2DCameraEnabled()) {
+        extern int PortMods_2DCameraApplied(s32 side);
+        if (PortMods_2DCameraApplied(v)) {
             s32 zoom = (s32)((f32)sPortZoomView[v] * f + 0.5f);
             sPortZoomView[v] = zoom < 10 ? 10 : zoom;
         }
