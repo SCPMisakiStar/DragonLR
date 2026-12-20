@@ -2126,6 +2126,13 @@ public class LauncherActivity extends Activity {
             addEngineChoice(content, "Movimiento fluido", "interp", 0,
                     new int[] {0, 1, 2, 3},
                     new String[] {"Desactivado · 30 imágenes", "60 imágenes", "120 imágenes", "240 imágenes"});
+            addEngineToggle(content, "Reducir el movimiento fluido si el teléfono se calienta", "thermal_guard", 1);
+            addSettingNote(content, "Cuando Android indica que el teléfono está tibio, las imágenes intermedias bajan a dos por tick; si está caliente, se detienen para que el sistema no limite el rendimiento de todo el juego. Tu elección de Movimiento fluido no se modifica y las imágenes vuelven al enfriarse. Se aplica al instante.");
+            addEngineChoice(content, "Búfer de audio", "audio_buffer", 0,
+                    new int[] {0, 1, 2, 3}, new String[] {"Automático (recomendado)", "256 muestras (menor latencia)", "512 muestras", "1024 muestras (más estable)"});
+            addSettingNote(content, "Tamaño del búfer de salida de audio. Un búfer pequeño reduce el retraso del sonido pero puede cortarse en teléfonos modestos; uno grande es más estable y retrasa un poco el sonido. Requiere reiniciar el juego.");
+            addEngineToggle(content, "Registrar estadísticas de rendimiento (diagnóstico)", "perf_log", 0);
+            addSettingNote(content, "Cada dos segundos escribe en el registro una línea por medida (busca \"perf:\"): duración del tick del juego, su trabajo propio, el fotograma del renderizador y el intervalo entre imágenes, con un pequeño histograma. Sirve para localizar tirones en combate y enviar registros; casi no consume. Se aplica al instante.");
             addEngineToggle(content, "Caché persistente de texturas", "tex_cache", 0);
             addSettingNote(content, "La caché guarda en almacenamiento las texturas de reemplazo ya decodificadas y sus mipmaps para reutilizarlas al iniciar de nuevo. No almacena modelos, animaciones, colisiones ni el estado de destrucción de los escenarios. Los hashes de las texturas del juego se siguen comprobando en tiempo real. Requiere reiniciar el juego y ocupa almacenamiento adicional.");
             addSettingNote(content, "Son opciones del apartado Video del menú interno. El renderizador y el movimiento fluido pueden requerir reiniciar el juego; el movimiento fluido puede aumentar la carga y la latencia.");

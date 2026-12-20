@@ -1,5 +1,5 @@
 /* Performance statistics: how long the game's tick, the render thread's frame and the picture interval really are on
-   this phone. Off by default; the setting "perf_log" (F1 > Misc > Gameplay) turns it on at once. Every two seconds each
+   this phone. Off by default; the setting "perf_log" (launcher: Opciones > Rendimiento) turns it on at once. Every two seconds each
    channel writes one line to the log:
        perf: <channel> n=<samples> avg=<ms> max=<ms> bins(<8,<17,<25,<34,<50,>=50 ms)=a/b/c/d/e/f
    Each channel is written by one thread only (no locks), so it costs a clock read and a few adds per sample.
