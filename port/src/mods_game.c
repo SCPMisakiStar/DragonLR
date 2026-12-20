@@ -551,7 +551,7 @@ static int native_2d_camera_apply(ModsCam *cam, float projectionAspect) {
         /* In a split view each camera must fit its own complete fighter, not merely reuse the
            original game's distance. This also protects the vertical framing on narrow viewports. */
         fillW = 0.97f;
-        native_2d_needs(look, yaw, fillW, H, aspect, oy, own->pos, own->pos, needs);
+        native_2d_needs(c->look, c->yaw, fillW, H, aspect, oy, own->pos, own->pos, needs);
         goal = dmin;
         for (i = 0; i < 4; ++i) goal = fmaxf(goal, needs[i].A - needs[i].d);
         c->dist = fmaxf(c->dist, goal);
