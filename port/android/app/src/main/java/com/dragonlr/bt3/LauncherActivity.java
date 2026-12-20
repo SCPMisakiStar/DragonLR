@@ -1444,12 +1444,12 @@ public class LauncherActivity extends Activity {
                 switch (event.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
                         action.setShadowLayer(dp(9), 0, 0, Color.rgb(255, 183, 35));
-                        view.animate().scaleX(1.015f).scaleY(1.015f).alpha(0.86f).setDuration(90).start();
+
                         break;
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
                         action.setShadowLayer(0, 0, 0, Color.TRANSPARENT);
-                        view.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(90).start();
+
                         break;
                 }
                 return false;
@@ -2091,9 +2091,7 @@ public class LauncherActivity extends Activity {
 
         currentMenuRoot.addView(panelRoot);
         activeSidePanel = panelRoot;
-        panelRoot.setTranslationX(dp(90));
-        panelRoot.setAlpha(0f);
-        panelRoot.animate().translationX(0f).alpha(1f).setDuration(TRANSITION_IN_DURATION).start();
+
     }
 
     private void showSettingsMenu() {
@@ -2192,7 +2190,6 @@ public class LauncherActivity extends Activity {
 
     private void refreshSidePanel(int panel) {
         if (activeSidePanel != null && currentMenuRoot != null) {
-            activeSidePanel.animate().cancel();
             currentMenuRoot.removeView(activeSidePanel);
             activeSidePanel = null;
         }
