@@ -307,11 +307,11 @@ int main() {
     {
         FpState fs = state(fighter(70000, 70000, 100000), fighter(70000, 70000, 100000));
         Options base = opts(); base.portraits = base.stocks = base.ki = base.stats = base.combo = base.timer = false;
-        Hud h0, h1; Rec r0, r1;
-        draw_hud(r0, h0, fs, 10.0, U, 0, 0, W, base, labels(), false);
-        draw_hud(r1, h1, fs, 10.0, U, 0, 0, W, base, labels(), false);
-        draw_hud(r0, h0, fs, 11.0, U, 0, 0, W, base, labels(), false);
+        Hud h0, h1; Rec init0, init1, r0, r1;
+        draw_hud(init0, h0, fs, 10.0, U, 0, 0, W, base, labels(), false);
+        draw_hud(init1, h1, fs, 10.0, U, 0, 0, W, base, labels(), false);
         Options half = base; half.offsets.healthScale = 0.5f; half.offsets.healthAlpha = 0.5f;
+        draw_hud(r0, h0, fs, 11.0, U, 0, 0, W, base, labels(), false);
         draw_hud(r1, h1, fs, 11.0, U, 0, 0, W, half, labels(), false);
         assert(!r0.bands.empty() && r0.bands.size() == r1.bands.size());
         assert(near(r1.bands[0].top[0], r0.bands[0].top[0] * 0.5f));
@@ -320,11 +320,11 @@ int main() {
     {
         FpState fs = state(fighter(70000, 70000, 100000), fighter(70000, 70000, 100000));
         Options base = opts(); base.gauges = base.portraits = base.health = base.ki = base.stocks = base.stats = base.combo = false;
-        Hud h0, h1; Rec r0, r1;
-        draw_hud(r0, h0, fs, 10.0, U, 0, 0, W, base, labels(), false);
-        draw_hud(r1, h1, fs, 10.0, U, 0, 0, W, base, labels(), false);
-        draw_hud(r0, h0, fs, 11.0, U, 0, 0, W, base, labels(), false);
+        Hud h0, h1; Rec init0, init1, r0, r1;
+        draw_hud(init0, h0, fs, 10.0, U, 0, 0, W, base, labels(), false);
+        draw_hud(init1, h1, fs, 10.0, U, 0, 0, W, base, labels(), false);
         Options half = base; half.offsets.timerScale = 0.5f; half.offsets.timerAlpha = 0.5f;
+        draw_hud(r0, h0, fs, 11.0, U, 0, 0, W, base, labels(), false);
         draw_hud(r1, h1, fs, 11.0, U, 0, 0, W, half, labels(), false);
         const Rec::Txt *a = nullptr, *b = nullptr;
         for (const auto &x : r0.texts) if (x.s == "99") a = &x;
