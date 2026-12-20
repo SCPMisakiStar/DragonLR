@@ -128,13 +128,13 @@ public class LauncherActivity extends Activity {
         TextView option = new TextView(this);
         option.setText(label);
         option.setTextColor(NORMAL_COLOR);
-        option.setTextSize(13);
+        option.setTextSize(11.5f);
         option.setTypeface(launcherTypeface);
         option.setLetterSpacing(0.035f);
         option.setGravity(Gravity.CENTER_VERTICAL);
-        option.setPadding(dp(2), dp(6), dp(12), dp(6));
+        option.setPadding(dp(2), dp(1), dp(4), dp(1));
         option.setBackgroundColor(Color.TRANSPARENT);
-        option.setMinHeight(dp(30));
+        option.setMinHeight(0);
         option.setFocusable(true);
         option.setClickable(false);
         return option;
@@ -192,7 +192,7 @@ public class LauncherActivity extends Activity {
             TextView back = new TextView(this);
             back.setText("‹  VOLVER");
             back.setTextColor(Color.WHITE);
-            back.setTextSize(11);
+            back.setTextSize(9);
             back.setTypeface(launcherTypeface);
             back.setLetterSpacing(0.025f);
             back.setGravity(Gravity.CENTER_VERTICAL);
@@ -201,8 +201,11 @@ public class LauncherActivity extends Activity {
             back.setClickable(true);
             back.setFocusable(true);
             back.setOnClickListener(v -> navigateBack());
-            column.addView(back, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, dp(28)));
+            FrameLayout.LayoutParams backParams = new FrameLayout.LayoutParams(
+                    Math.round(screenWidth * 0.08f), dp(18), Gravity.TOP | Gravity.START);
+            backParams.leftMargin = left + dp(8);
+            backParams.topMargin = top + dp(2);
+            frame.addView(back, backParams);
         }
         return frame;
     }
