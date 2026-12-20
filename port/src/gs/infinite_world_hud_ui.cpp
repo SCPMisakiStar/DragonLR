@@ -306,9 +306,13 @@ extern "C" int Port_InfiniteWorldHudNativeActive(void) {
     return setting("iw_mode_on",0) && setting("iw_hud_on",1) && setting("iw_hud_native_on",0);
 }
 extern "C" void InfiniteWorldHud_Draw(void) {
-    if(!Port_InfiniteWorldHudNativeActive()||gUiPresentW<=0||gUiPresentH<=0) return;
+    if(!Port_InfiniteWorldHudNativeActive()||gUiPresentW<=0||gUiPresentH<=0) {
+        sHudAnim[0]=HudSideAnim{};sHudAnim[1]=HudSideAnim{};return;
+    }
     FpState state;
-    if(!PortPanels_Read(&state)||!state.battle||!state.gauges||state.mode==7) return;
+    if(!PortPanels_Read(&state)||!state.battle||!state.gauges||state.mode==7) {
+        sHudAnim[0]=HudSideAnim{};sHudAnim[1]=HudSideAnim{};return;
+    }
     const float scale=(float)gUiPresentH/kRefH;
     const float ox=(float)gUiPresentX+((float)gUiPresentW-kRefW*scale)*.5f;
     const float oy=(float)gUiPresentY;
