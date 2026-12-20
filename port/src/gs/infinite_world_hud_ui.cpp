@@ -627,7 +627,7 @@ static void draw_side(const FpState &state,int sideIndex,bool right,float ox,flo
             const float u=scale*281.f/448.f;
             const float sx=(float)setting("iw_hud_combo_x",0)*281.f/448.f;
             const float sy=(float)setting("iw_hud_combo_y",0)*281.f/448.f;
-            const float edge=right?375.f-7.f-sx:7.f+sx;
+            const float edge=7.f+sx;
             const float in=a.comboOn?clamp01((float)((now-a.comboAt)/.15)):
                 1.f-clamp01((float)((now-a.comboOutAt)/.25));
             if(in>.001f){
@@ -636,7 +636,8 @@ static void draw_side(const FpState &state,int sideIndex,bool right,float ox,flo
                 char hits[16];std::snprintf(hits,sizeof(hits),"%d",std::min(999,a.hits));
                 const char *locale=MenuTranslation_Locale();
                 const bool spanish=locale&&std::strncmp(locale,"es",2)==0;
-                const char *hitsWord=spanish?"¡GOLPES!":"HITS!";
+                const bool portuguese=locale&&std::strncmp(locale,"pt",2)==0;
+                const char *hitsWord=spanish?"¡GOLPES!":(portuguese?"GOLPES!":"HITS!");
                 const float numberSize=27.f*u*pop,wordSize=19.5f*u;
                 const float numberW=text_width(font,numberSize,hits),wordW=text_width(font,wordSize,hitsWord);
                 const float gap=2.5f*u;
@@ -658,8 +659,7 @@ static void draw_side(const FpState &state,int sideIndex,bool right,float ox,flo
                     const float dmg=a.damageFrom+(a.damageTo-a.damageFrom)*(age*age*(3.f-2.f*age));
                     char raw[24],spaced[48];std::snprintf(raw,sizeof(raw),"%d",(int)std::min(99999.f,dmg+.5f));
                     size_t n=0;for(size_t i=0;raw[i]&&n+2<sizeof(spaced);i++){spaced[n++]=raw[i];if(raw[i+1])spaced[n++]=' ';}spaced[n]='\\0';
-                    const bool portuguese=locale&&std::strncmp(locale,"pt",2)==0;
-                    const char *damageWord=(spanish||portuguese)?"DAÑO":"DAMAGE";
+                    const char *damageWord=spanish?"DAÑO":(portuguese?"DANO":"DAMAGE");
                     const float digitsSize=22.f*u,damageWordSize=20.f*u;
                     const float digitsW=text_width(font,digitsSize,spaced),damageWordW=text_width(font,damageWordSize,damageWord);
                     const ImVec2 da=v.p(right?edge+slide:edge-slide,(151.5f+41.7f+sy)*281.f/448.f);
