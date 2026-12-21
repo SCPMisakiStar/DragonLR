@@ -653,7 +653,7 @@ void list(Sink &s, const FpSide &f, bool left, float t, float sc, float W, bool 
                 draw_icon(bx, BTN_TRIANGLE, DIR_NONE);
             } else {
                 /* Classic profile: L1 + the original button and optional direction. */
-                icon(s, SP_X(bx - (m.dir != DIR_NONE ? 46.0f : 23.0f) * sc), by, ir, BTN_L1, DIR_NONE, m.usable);
+                draw_icon(bx - (m.dir != DIR_NONE ? 46.0f : 23.0f) * sc, BTN_L1, DIR_NONE);
                 draw_icon(bx, m.button, DIR_NONE);
                 if (m.dir != DIR_NONE) {
                     draw_icon(bx - 23.0f * sc, -1, m.dir);
