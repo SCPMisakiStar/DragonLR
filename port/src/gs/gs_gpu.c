@@ -3462,7 +3462,7 @@ static void vk_frame_end(void) {
             sPassPrev = d->target;
             if (areaW[d->target] > 0 && areaW[d->target] <= 64 && areaH[d->target] > 0 && areaH[d->target] <= 64) {
                 static unsigned small; /* the first few passes into a target of at most 64 x 64: what do they draw? */
-                if (small < 24 && gGsFrame > 600) {
+                if (small < 40 && gGsFrame > 600) {
                     uint32_t e = n, src = 0;
                     int srcFbp = -1, t2;
 
@@ -3476,6 +3476,17 @@ static void vk_frame_end(void) {
                             (unsigned)gGsFrame, (unsigned)gsTargets[d->target].fbp, areaW[d->target], areaH[d->target], (unsigned)(e - n),
                             d->vu, (unsigned)d->count, src ? "a target:" : "texture", srcFbp, d->mode[0], d->mode[1], d->mode[2], d->mode[3],
                             d->scissor[0], d->scissor[1], d->scissor[2], d->scissor[3]);
+                    if (!d->vu && d->first + d->count <= gsVertCount) { /* the quad itself: where it is on the target and what it reads */
+                        uint32_t vi;
+
+                        fprintf(stderr, "gpu-small-pass:   pipeline key 0x%08x, blend constant %.3f; vertices (x y, s t q, rgba):", (unsigned)sPipes[d->pipeline].key, d->blendc);
+                        for (vi = 0; vi < d->count && vi < 12; vi++) {
+                            const Vtx *v = &gsVerts[d->first + vi];
+
+                            fprintf(stderr, " [%.1f %.1f, %.3f %.3f %.3f, %02x%02x%02x%02x]", v->x, v->y, v->s, v->t, v->q, v->r, v->g, v->b, v->a);
+                        }
+                        fprintf(stderr, "\n");
+                    }
                     small++;
                 }
             }
