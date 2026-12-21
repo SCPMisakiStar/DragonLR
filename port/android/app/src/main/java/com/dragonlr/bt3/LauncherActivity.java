@@ -89,6 +89,7 @@ public class LauncherActivity extends Activity {
     private Typeface launcherTypeface;
     private MediaPlayer launcherMusicPlayer;
     private TextureView launcherVideoTexture;
+    private SurfaceTexture retainedLauncherVideoTexture;
     private MediaPlayer launcherVideoPlayer;
     private Surface launcherVideoSurface;
     private boolean transitioning;
@@ -259,7 +260,6 @@ public class LauncherActivity extends Activity {
     }
 
     private FrameLayout createMenuRoot(boolean showBack) {
-        releaseLauncherVideoPlayback(); launcherVideoTexture = null;
         FrameLayout frame = new FrameLayout(this);
         frame.setBackgroundColor(Color.BLACK);
 
@@ -381,10 +381,19 @@ public class LauncherActivity extends Activity {
         FrameLayout root = createMenuRoot(false);
         addMenuOption(currentMenuColumn, "Budokai Tenkaichi 3", true);
         addMenuOption(currentMenuColumn, "Budokai 3 HD (Beta)", false);
-        addMenuOption(currentMenuColumn, "Música del Launcher", true);
-        addMenuOption(currentMenuColumn, "Vídeo del Launcher", true);
+        addMenuOption(currentMenuColumn, "Personalización", true);
         currentMenuRoot = root;
         menuScreen = 0;
+        setContentView(root);
+        applyImmersiveMode();
+    }
+
+    private void showLauncherPersonalizationMenu() {
+        FrameLayout root = createMenuRoot(true);
+        addMenuOption(currentMenuColumn, "Vídeo del Launcher", true);
+        addMenuOption(currentMenuColumn, "Música del Launcher", true);
+        currentMenuRoot = root;
+        menuScreen = 6;
         setContentView(root);
         applyImmersiveMode();
     }
@@ -2585,9 +2594,12 @@ public class LauncherActivity extends Activity {
     private void onOptionSelected(TextView option) {
         DiagnosticsManager.record("Opción seleccionada: " + option.getText());
         if (menuScreen == 0
+                && "Personalización".contentEquals(option.getText())) {
+            showLauncherPersonalizationMenu();
+        } else if (menuScreen == 6
                 && "Música del Launcher".contentEquals(option.getText())) {
             openLauncherMusicPicker();
-        } else if (menuScreen == 0
+        } else if (menuScreen == 6
                 && "Vídeo del Launcher".contentEquals(option.getText())) {
             openLauncherVideoPicker();
         } else if (menuScreen == 0
@@ -3285,13 +3297,20 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onPause() {
         releaseLauncherMusic();
-        releaseLauncherVideoPlayback();
+        if (launcherVideoPlayer != null) {
+            try { launcherVideoPlayer.pause(); } catch (Exception ignored) { }
+        }
         super.onPause();
     }
 
     @Override
     protected void onDestroy() {
         releaseLauncherMusic();
+        releaseLauncherVideoPlayback();
+        if (retainedLauncherVideoTexture != null) {
+            try { retainedLauncherVideoTexture.release(); } catch (Exception ignored) { }
+            retainedLauncherVideoTexture = null;
+        }
         DiagnosticsManager.record("Launcher Activity destruida; el registro unificado permanece abierto.");
         super.onDestroy();
     }
