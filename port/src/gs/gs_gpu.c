@@ -3460,6 +3460,25 @@ static void vk_frame_end(void) {
             sPassCause[sPassPrev < 0 ? 0 : shadowStart ? 2 : (n > 0 && gsDraws[n - 1].native) ? 1 : 3]++;
             if (sPassPrev >= 0 && sPassPrev < MAX_TARGETS && d->target < MAX_TARGETS) { sPassPair[sPassPrev][d->target]++; }
             sPassPrev = d->target;
+            if (areaW[d->target] > 0 && areaW[d->target] <= 64 && areaH[d->target] > 0 && areaH[d->target] <= 64) {
+                static unsigned small; /* the first few passes into a target of at most 64 x 64: what do they draw? */
+                if (small < 24 && gGsFrame > 600) {
+                    uint32_t e = n, src = 0;
+                    int srcFbp = -1, t2;
+
+                    while (e < gsDrawCount && !gsDraws[e].native && gsDraws[e].target == d->target) { e++; }
+                    if (d->tex_is_target) {
+                        for (t2 = 0; t2 < MAX_TARGETS && t2 < gsTargetCount; t2++) {
+                            if (d->tex == (GsTex)(uintptr_t)sTgCol[t2]) { srcFbp = (int)gsTargets[t2].fbp; src = 1; }
+                        }
+                    }
+                    fprintf(stderr, "gpu-small-pass: frame %u: fbp %u area %dx%d, %u draws, first draw: vu %d, %u vertices, samples %s fbp %d, mode %d %d %d %d, scissor %d,%d %dx%d\n",
+                            (unsigned)gGsFrame, (unsigned)gsTargets[d->target].fbp, areaW[d->target], areaH[d->target], (unsigned)(e - n),
+                            d->vu, (unsigned)d->count, src ? "a target:" : "texture", srcFbp, d->mode[0], d->mode[1], d->mode[2], d->mode[3],
+                            d->scissor[0], d->scissor[1], d->scissor[2], d->scissor[3]);
+                    small++;
+                }
+            }
             SDL_GPUDepthStencilTargetInfo dt;
             if (pass != NULL) {
                 BT3_API_CALL(7, SDL_EndGPURenderPass(pass));
