@@ -72,6 +72,14 @@ void main() {
         float a = clamp(edge * (0.35 + 0.65 * lit) * u.light2.w, 0.0, 1.0);
         vColor = vec4(u.light2.rgb / 255.0, a * 128.0 / 255.0); // (alpha as the GS has it: 0x80 = 1)
         vStq = vec3(0.0, 0.0, 1.0);
+    } else if (u.misc.w == 7.0) {
+        // Powered Up contour only: no directional lighting, just the camera-facing silhouette edge.
+        vec3 n = normalize(mix(mat3(u.boneB) * inNormal.xyz, mat3(u.boneA) * inNormal.xyz, w));
+        vec3 fwd = normalize(vec3(u.screen[0][3], u.screen[1][3], u.screen[2][3]));
+        float edge = pow(clamp(1.0 - abs(dot(n, fwd)), 0.0, 1.0), 2.6);
+        float a = clamp(edge * u.light2.w, 0.0, 1.0);
+        vColor = vec4(u.light2.rgb / 255.0, a * 128.0 / 255.0);
+        vStq = vec3(0.0, 0.0, 1.0);
     } else if (u.misc.w >= 3.0) {
         // programs 8 and 7: the colour of each vertex (0..255 floats in the second quadword); 7 takes the mesh's alpha
         vColor = clamp(floor(vec4(inNormal.rgb, u.misc.w == 4.0 ? u.color0.a : inNormal.a)), 0.0, 255.0) / 255.0;
