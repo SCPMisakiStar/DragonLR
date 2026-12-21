@@ -358,12 +358,14 @@ public class LauncherActivity extends Activity {
             addSubmenuArtwork(backgroundLayer);
             if (submenuArtworkView != null) submenuArtworkView.setVisibility(View.GONE);
         }
-        // El overlay se añade al final del grupo de fondo para que quede por encima
-        // del vídeo y de todas las capas de artwork, nunca debajo de ellas.
-        addLauncherVideoOverlay(backgroundLayer);
+        // El grupo de fondo contiene únicamente el vídeo y el artwork.
         frame.addView(backgroundLayer, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
+
+        // El overlay es una capa hermana e independiente del fondo y del menú.
+        // Queda por encima del vídeo/artwork y debajo de todos los controles.
+        addLauncherVideoOverlay(frame);
 
         int screenWidth = getResources().getDisplayMetrics().widthPixels;
         int screenHeight = getResources().getDisplayMetrics().heightPixels;
