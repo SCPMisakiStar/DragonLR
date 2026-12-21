@@ -165,7 +165,8 @@ int PortOnlineAudio_Write(const float *samples, int frames) {
     uint32_t i;
     uint32_t channels;
 
-    if (samples == NULL || frames <= 0 || !sOnlineAudio.active ||
+    if (samples == NULL || frames <= 0 ||
+        !__atomic_load_n(&sOnlineAudio.active, __ATOMIC_ACQUIRE) ||
         __atomic_load_n(&sOnlineAudio.paused, __ATOMIC_ACQUIRE)) {
         return 0;
     }
@@ -225,7 +226,7 @@ void PortOnlineAudio_Stop(void) {
     SDL_DestroyAudioStream(stream);
     sOnlineAudio.stream = NULL;
     __atomic_store_n(&sOnlineAudio.active, 0, __ATOMIC_RELEASE);
-    sOnlineAudio.paused = 0;
+    __atomic_store_n(&sOnlineAudio.paused, 0, __ATOMIC_RELEASE);
     sOnlineAudio.sample_rate = 0;
     sOnlineAudio.channels = 0;
     sOnlineAudio.read_frame = 0;
