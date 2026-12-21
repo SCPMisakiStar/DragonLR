@@ -694,6 +694,18 @@ struct Painter {
                     }
                     s.path(lower, section.n, rgba(190, 160, 255, 1), 3.0f * u, false);
                 }
+                /* Join the lower edge of each section to the next with a continuous
+                   diagonal violet connector. The black divider is drawn over its centre. */
+                for (int i = 1; i < 5; ++i) {
+                    const Strip &previous = sections[i - 1];
+                    const Strip &next = sections[i];
+                    const int previousLast = previous.n - 1;
+                    const float join[4] = {
+                        previous.bot[2 * previousLast], previous.bot[2 * previousLast + 1],
+                        next.bot[0], next.bot[1]
+                    };
+                    s.path(join, 2, rgba(190, 160, 255, 1), 3.0f * u, false);
+                }
                 const Strip &firstSection = sections[0];
                 const Strip &lastSection = sections[4];
                 const float leftEdge[4] = {
