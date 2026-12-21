@@ -3,9 +3,9 @@ name: Android integration validation
 on:
   workflow_dispatch:
   push:
-    branches: [integration/android-reconstruction]
+    branches: [integration/android-reconstruction, integration/team-te-extraño-bebe-test]
   pull_request:
-    branches: [main, integration/android-reconstruction]
+    branches: [main, integration/android-reconstruction, integration/team-te-extraño-bebe-test]
 
 permissions:
   contents: read
