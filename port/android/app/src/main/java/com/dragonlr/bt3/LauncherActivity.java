@@ -247,6 +247,7 @@ public class LauncherActivity extends Activity {
     private void showBudokaiTenkaichi3Menu() {
         FrameLayout root = createMenuRoot(true);
         addMenuOption(currentMenuColumn, "Empezar", true);
+        addMenuOption(currentMenuColumn, "Music Browser", true);
         addMenuOption(currentMenuColumn, "Mods", true);
         addMenuOption(currentMenuColumn, "Opciones", true);
         addMenuOption(currentMenuColumn, "Avanzado", true);
@@ -497,8 +498,7 @@ public class LauncherActivity extends Activity {
                     }
                     runOnUiThread(() -> {
                         if (isFinishing() || isDestroyed() || menuScreen != 5 || activePanel != 9
-                                || content.getParent() == null || versionStatus.getParent() != content) return;
-                        versionStatus.setText("VERSIONES DISPONIBLES");
+                                || content.getParent() == null || versionStatus.getParent() != content) return;                        versionStatus.setText("VERSIONES DISPONIBLES");
                         for (int i = 0; i < versions.size(); i++) {
                             final String ref = versions.get(i);
                             String label = labels.get(i);
@@ -997,8 +997,7 @@ public class LauncherActivity extends Activity {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
         activity.runOnUiThread(() -> {
             LauncherActivity current = activityRef.get();
-            if (current == null || current.isFinishing() || current.isDestroyed()) return;
-            if (importedCount > 0) {
+            if (current == null || current.isFinishing() || current.isDestroyed()) return;            if (importedCount > 0) {
                 String source = folderImport ? " desde la carpeta." : ".";
                 if (failed) source += " La importación se detuvo: " + errorText;
                 Toast.makeText(current, importedCount + " archivo(s) importado(s)" + source,
@@ -1498,7 +1497,6 @@ public class LauncherActivity extends Activity {
         drawable.setStroke(dp(1), Color.argb(105, 255, 255, 255));
         return drawable;
     }
-
     private GradientDrawable sidePanelFrameBackground() {
         GradientDrawable drawable = new GradientDrawable();
         drawable.setColor(Color.argb(226, 8, 10, 17));
@@ -1997,8 +1995,7 @@ public class LauncherActivity extends Activity {
         android.content.SharedPreferences prefs = getSharedPreferences(PREFS_GAME_SETTINGS, MODE_PRIVATE);
         int saved = prefs.getInt("touch_style", TouchControls.STYLE_CLASSIC);
         int style = saved >= 0 && saved < TouchControls.STYLE_NAMES.length ? saved : TouchControls.STYLE_CLASSIC;
-        addPanelAction(content, "Estilo de controles · " + TouchControls.STYLE_NAMES[style], true, () -> {
-            prefs.edit().putInt("touch_style", (style + 1) % TouchControls.STYLE_NAMES.length).apply();
+        addPanelAction(content, "Estilo de controles · " + TouchControls.STYLE_NAMES[style], true, () -> {            prefs.edit().putInt("touch_style", (style + 1) % TouchControls.STYLE_NAMES.length).apply();
             showSettingsPanel(activePanel);
         });
     }
@@ -2497,8 +2494,7 @@ public class LauncherActivity extends Activity {
     private void attachMenuInput(LinearLayout column) {
         column.setOnTouchListener((view, event) -> {
             if (transitioning) return true;
-            switch (event.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
+            switch (event.getActionMasked()) {                case MotionEvent.ACTION_DOWN:
                 case MotionEvent.ACTION_MOVE:
                 case MotionEvent.ACTION_POINTER_DOWN:
                     updateHighlight(column, event.getX(), event.getY());
@@ -2620,6 +2616,9 @@ public class LauncherActivity extends Activity {
         } else if (menuScreen == 2
                 && "Misc".contentEquals(option.getText())) {
             showSidePanel(6);
+        } else if (menuScreen == 1
+                && "Music Browser".contentEquals(option.getText())) {
+            startActivity(new Intent(this, MusicBrowserActivity.class));
         } else if (menuScreen == 1
                 && "Mods".contentEquals(option.getText())) {
             transitionToModsMenu();
@@ -2997,8 +2996,7 @@ public class LauncherActivity extends Activity {
                 result = IsoExtractionService.extractNext(new InstallationManager(appContext),
                         new GameLibraryCatalog(new GameLibraryStore(appContext)).readEntries(),
                         nativeRoot, iso, installerLog.getAbsolutePath(), percent -> {
-                            LauncherActivity activity = activityRef.get();
-                            if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
+                            LauncherActivity activity = activityRef.get();                            if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
                                 activity.runOnUiThread(() -> {
                                     LauncherActivity current = activityRef.get();
                                     if (current != null && !current.isFinishing() && !current.isDestroyed()) {
