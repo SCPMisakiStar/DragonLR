@@ -414,12 +414,69 @@ local function acc_view(hud, right, x_setting, y_setting, size_setting)
     local scale = size_setting and bt3.setting(size_setting) / 100 or 1
     local cx, cy = 250, 62
     return {
+        scale = scale,
         X = function(x)
             x = cx + (x - cx) * scale + sh
             return right and (hud.w - x) or x
         end,
         Y = function(y) return cy + (y - cy) * scale + oy end,
     }
+end
+
+-- Escala también las dimensiones de los trazos y figuras; transformar solo X/Y
+-- deja retratos, grosores, radios y textos con su tamaño original.
+local function scaled_hud(hud, scale)
+    if abs(scale - 1) < 0.001 then return hud end
+    local h = {}
+    h.fill = function(x, y, w, hh, colour, rounding)
+        return hud.fill(x, y, w * scale, hh * scale, colour, rounding and rounding * scale)
+    end
+    h.rect = function(x, y, w, hh, colour, thickness)
+        return hud.rect(x, y, w * scale, hh * scale, colour, thickness and thickness * scale)
+    end
+    h.line = function(x1, y1, x2, y2, colour, thickness)
+        return hud.line(x1, y1, x2, y2, colour, thickness and thickness * scale)
+    end
+    h.circle = function(x, y, radius, colour, thickness)
+        return hud.circle(x, y, radius * scale, colour, thickness and thickness * scale)
+    end
+    h.disc = function(x, y, radius, colour)
+        return hud.disc(x, y, radius * scale, colour)
+    end
+    h.path = function(points, colour, thickness, closed)
+        return hud.path(points, colour, thickness and thickness * scale, closed)
+    end
+    h.poly = hud.poly
+    h.band = hud.band
+    h.gradient = function(x, y, w, hh, tl, tr, br, bl)
+        return hud.gradient(x, y, w * scale, hh * scale, tl, tr, br, bl)
+    end
+    h.glow = function(x, y, radius, middle, halfWay)
+        return hud.glow(x, y, radius * scale, middle, halfWay)
+    end
+    h.text = function(x, y, value, colour, size, align, options)
+        local opts
+        if options then
+            opts = {}
+            for key, value in pairs(options) do opts[key] = value end
+            if opts.outline_size then opts.outline_size = opts.outline_size * scale end
+            if opts.shadow_x then opts.shadow_x = opts.shadow_x * scale end
+            if opts.shadow_y then opts.shadow_y = opts.shadow_y * scale end
+            if opts.fit then opts.fit = opts.fit * scale end
+        end
+        return hud.text(x, y, value, colour, size and size * scale, align, opts)
+    end
+    h.image = function(id, x, y, w, hh, options)
+        return hud.image(id, x, y, w * scale, hh * scale, options)
+    end
+    h.portrait = function(side, x, y, w, hh, options)
+        return hud.portrait(side, x, y, w * scale, hh * scale, options)
+    end
+    h.clip = function(x, y, w, hh)
+        return hud.clip(x, y, w * scale, hh * scale)
+    end
+    h.unclip = hud.unclip
+    return h
 end
 
 -- el acero de la bandeja: de la sombra del marco a lo más hondo, siempre más oscuro que el marco
@@ -611,16 +668,18 @@ local function draw_team_tray(hud, V, side, right, f, now, exploding)
     if min(f.count or 1, 5) < 2 then return end
     local v = acc_view(hud, right, "team_data_x", "team_data_y", "team_data_size")
     local vr = acc_view(hud, right, "team_tag_x", "team_tag_y", "team_tag_size")
+    local hd = scaled_hud(hud, v.scale)
+    local ht = scaled_hud(hud, vr.scale)
     local A = ACC
-    tray_poly(hud, v, { A.x0, A.top, A.x1, A.top, A.x1b, A.yr, A.x0, A.yl })
-    tray_path(hud, v, { A.x1, A.top, A.x1b, A.yr, A.x0, A.yl, A.x0, A.top }, rgba(24, 40, 50, 0.9), 1.0)
-    tray_path(hud, v, { A.x1 - 1.2, 64, A.x1b - 1.2, A.yr - 1.4 }, rgba(190, 206, 220, 0.28), 0.6) -- canto iluminado
-    if not exploding then tray_shadow(hud, V) end
-    tray_rivet(hud, v, 264, 56)
-    tray_rivet(hud, v, 264, 70)
-    tray_rivet(hud, v, 168, 70)
-    draw_relay(hud, vr, right, f, now)
-    draw_members(hud, v, side, right, f, now)
+    tray_poly(hd, v, { A.x0, A.top, A.x1, A.top, A.x1b, A.yr, A.x0, A.yl })
+    tray_path(hd, v, { A.x1, A.top, A.x1b, A.yr, A.x0, A.yl, A.x0, A.top }, rgba(24, 40, 50, 0.9), 1.0)
+    tray_path(hd, v, { A.x1 - 1.2, 64, A.x1b - 1.2, A.yr - 1.4 }, rgba(190, 206, 220, 0.28), 0.6) -- canto iluminado
+    if not exploding then tray_shadow(hd, V) end
+    tray_rivet(hd, v, 264, 56)
+    tray_rivet(hd, v, 264, 70)
+    tray_rivet(hd, v, 168, 70)
+    draw_relay(ht, vr, right, f, now)
+    draw_members(hd, v, side, right, f, now)
 end
 
 local function draw_team(hud, v, side, f, now)
@@ -922,7 +981,7 @@ local function draw_side(hud, side, right, f, an, now)
         local sv = {
             right = right,
             X = function(x)
-                local xx = 1550 + (x - 1550) * sc + sx
+                local xx = 1550 + (x - 1550) * sc + sx / K
                 return v.X(xx) - (right and 0 or 0)
             end,
             Y = function(y) return v.Y(370 + (y - 370) * sc + sy / K) end,
@@ -969,8 +1028,6 @@ return {
           tip = "Ataque, velocidad, defensa y ki (A, S, D, K) bajo la placa derecha: flecha verde si suben, roja si bajan." },
         { id = "team", label = "Equipo (Tag / 5VS5)", type = "toggle", default = true,
           tip = "En los modos por equipos: los retratos y la vida de los miembros van en la bandeja metálica inferior; el medidor de carga Tag se muestra separado, en la franja superior junto a las barras de ki." },
-        { id = "team", label = "Equipo (Tag / 5VS5)", type = "toggle", default = true,
-          tip = "Retratos, vida de los miembros y barra de relevo bajo la placa derecha." },
         { id = "team_data_x", label = "Equipo: ajuste horizontal", type = "slider", min = -500, max = 500, step = 5, default = 0 },
         { id = "team_data_y", label = "Equipo: ajuste vertical", type = "slider", min = -300, max = 300, step = 5, default = 0 },
         { id = "team_tag_x", label = "Tag: ajuste horizontal", type = "slider", min = -500, max = 500, step = 5, default = 0 },
