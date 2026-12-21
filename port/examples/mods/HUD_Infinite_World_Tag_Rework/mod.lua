@@ -365,12 +365,13 @@ end
 -- En el hueco libre bajo la placa derecha.
 local STAT = { { "attack", "A", 232, 70, 52 }, { "speed", "S", 70, 200, 255 }, { "defence", "D", 120, 150, 255 }, { "ki", "K", 255, 210, 60 } }
 local function draw_status(hud, v, f)
+    local scale = bt3.setting("status_size") / 100
     for k, d in ipairs(STAT) do
         local st = f.status and f.status[d[1]] or 0
         local x, on = 1460 + (k - 1) * 95, st ~= 0
         poly(hud, v, slant_pts(x, x + 76, 335, 405, 405, 0.3), rgba(8, 16, 36, on and 0.9 or 0.5))
-        path(hud, v, slant_pts(x, x + 76, 335, 405, 405, 0.3), rgba(d[3], d[4], d[5], on and 1 or 0.3), 7, true)
-        hud.text(v.X(x + 48), v.Y(392), d[2], rgba(255, 255, 255, on and 1 or 0.45), 58 * K, "center", { baseline = true, font = "ui" })
+        path(hud, v, slant_pts(x, x + 76, 335, 405, 405, 0.3), rgba(d[3], d[4], d[5], on and 1 or 0.3), 7 * scale, true)
+        hud.text(v.X(x + 48), v.Y(392), d[2], rgba(255, 255, 255, on and 1 or 0.45), 58 * K * scale, "center", { baseline = true, font = "ui" })
         if on then
             local y, dir = st > 0 and 350 or 390, st > 0 and -1 or 1
             poly(hud, v, { x + 80, y + 15 * dir, x + 98, y - 12 * dir, x + 62, y - 12 * dir },
@@ -408,11 +409,16 @@ local RELAY = { -- barra de relevo (cian) y su "listo"
     top = { 132, 236, 255 }, bot = { 38, 138, 255 }, fullTop = { 255, 250, 205 }, fullBot = { 255, 205, 60 },
 }
 
-local function acc_view(hud, right, x_setting, y_setting)
+local function acc_view(hud, right, x_setting, y_setting, size_setting)
     local sh, oy = bt3.setting(x_setting), bt3.setting(y_setting)
+    local scale = size_setting and bt3.setting(size_setting) / 100 or 1
+    local cx, cy = 250, 62
     return {
-        X = function(x) x = x + sh; return right and (hud.w - x) or x end,
-        Y = function(y) return y + oy end,
+        X = function(x)
+            x = cx + (x - cx) * scale + sh
+            return right and (hud.w - x) or x
+        end,
+        Y = function(y) return cy + (y - cy) * scale + oy end,
     }
 end
 
@@ -603,8 +609,8 @@ end
 -- la bandeja entera (cuña + remaches + sombra del marco + relevo + miembros). exploding: sin la sombra del marco
 local function draw_team_tray(hud, V, side, right, f, now, exploding)
     if min(f.count or 1, 5) < 2 then return end
-    local v = acc_view(hud, right, "team_data_x", "team_data_y")
-    local vr = acc_view(hud, right, "team_tag_x", "team_tag_y")
+    local v = acc_view(hud, right, "team_data_x", "team_data_y", "team_data_size")
+    local vr = acc_view(hud, right, "team_tag_x", "team_tag_y", "team_tag_size")
     local A = ACC
     tray_poly(hud, v, { A.x0, A.top, A.x1, A.top, A.x1b, A.yr, A.x0, A.yl })
     tray_path(hud, v, { A.x1, A.top, A.x1b, A.yr, A.x0, A.yl, A.x0, A.top }, rgba(24, 40, 50, 0.9), 1.0)
@@ -911,8 +917,18 @@ local function draw_side(hud, side, right, f, an, now)
         local full = (f.ki or 0) >= kiMax - 1
         if f.powered_up or (full and f.charging and (f.max_power or 0) > 0) then draw_lightning(hud, v, now, true, true) end
     end
-    if bt3.setting("extras") then draw_status(hud, v, f) end
-    if bt3.setting("team") then draw_team(hud, v, side, f, now) end
+    if bt3.setting("extras") then
+        local sx, sy, sc = bt3.setting("status_x"), bt3.setting("status_y"), bt3.setting("status_size") / 100
+        local sv = {
+            right = right,
+            X = function(x)
+                local xx = 1550 + (x - 1550) * sc + sx
+                return v.X(xx) - (right and 0 or 0)
+            end,
+            Y = function(y) return v.Y(370 + (y - 370) * sc + sy / K) end,
+        }
+        draw_status(hud, sv, f)
+    end
 end
 
 return {
@@ -955,10 +971,15 @@ return {
           tip = "En los modos por equipos: los retratos y la vida de los miembros van en la bandeja metálica inferior; el medidor de carga Tag se muestra separado, en la franja superior junto a las barras de ki." },
         { id = "team", label = "Equipo (Tag / 5VS5)", type = "toggle", default = true,
           tip = "Retratos, vida de los miembros y barra de relevo bajo la placa derecha." },
-        { id = "team_data_x", label = "Equipo: ajuste horizontal", type = "slider", min = -40, max = 40, step = 1, default = 0 },
-        { id = "team_data_y", label = "Equipo: ajuste vertical", type = "slider", min = -30, max = 30, step = 1, default = 0 },
+        { id = "team_data_x", label = "Equipo: ajuste horizontal", type = "slider", min = -500, max = 500, step = 5, default = 0 },
+        { id = "team_data_y", label = "Equipo: ajuste vertical", type = "slider", min = -300, max = 300, step = 5, default = 0 },
         { id = "team_tag_x", label = "Tag: ajuste horizontal", type = "slider", min = -40, max = 40, step = 1, default = 0 },
         { id = "team_tag_y", label = "Tag: ajuste vertical", type = "slider", min = -30, max = 30, step = 1, default = 0 },
+        { id = "team_data_size", label = "Equipo: tamaño", type = "slider", min = 50, max = 180, step = 5, default = 100 },
+        { id = "team_tag_size", label = "Tag: tamaño", type = "slider", min = 50, max = 180, step = 5, default = 100 },
+        { id = "status_x", label = "Indicadores: ajuste horizontal", type = "slider", min = -500, max = 500, step = 5, default = 0 },
+        { id = "status_y", label = "Indicadores: ajuste vertical", type = "slider", min = -300, max = 300, step = 5, default = 0 },
+        { id = "status_size", label = "Indicadores: tamaño", type = "slider", min = 50, max = 180, step = 5, default = 100 },
     },
 
     on_hud = function(hud, game)
@@ -988,6 +1009,17 @@ return {
         if bt3.setting("combo") then hud.hide_game("combo") end
 
         local swap = game.swapped and 1 or 0
+        -- La bandeja Tag se pinta primero: queda detrás de todo el HUD principal.
+        if bt3.setting("team") then
+            for place = 0, 1 do
+                local side = (place ~ swap) + 1
+                local f = game.fighters[side]
+                if f then
+                    local v = view(hud, place == 1)
+                    draw_team(hud, v, side, f, now)
+                end
+            end
+        end
         for place = 0, 1 do
             local side = (place ~ swap) + 1
             local f = game.fighters[side]
