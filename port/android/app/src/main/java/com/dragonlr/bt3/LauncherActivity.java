@@ -1499,7 +1499,6 @@ public class LauncherActivity extends Activity {
         drawable.setStroke(dp(1), Color.argb(105, 255, 255, 255));
         return drawable;
     }
-
     private GradientDrawable sidePanelFrameBackground() {
         GradientDrawable drawable = new GradientDrawable();
         drawable.setColor(Color.argb(226, 8, 10, 17));
