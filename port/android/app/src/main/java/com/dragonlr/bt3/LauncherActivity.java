@@ -129,7 +129,7 @@ public class LauncherActivity extends Activity {
         TextView option = new TextView(this);
         option.setText(label);
         option.setTextColor(NORMAL_COLOR);
-        option.setTextSize(14.5f);
+        option.setTextSize(17.5f);
         option.setTypeface(launcherTypeface);
         option.setLetterSpacing(0f);
         option.setIncludeFontPadding(false);
@@ -257,8 +257,9 @@ public class LauncherActivity extends Activity {
         option.setFocusable(enabled);
         if (!enabled) option.setTextColor(DISABLED_COLOR);
 
+        // Repartir el alto del marco azul entre todas las opciones para aprovecharlo.
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
         if (column.getChildCount() > 0) params.topMargin = dp(1);
         column.addView(option, params);
         option.setOnClickListener(v -> {
@@ -2336,8 +2337,8 @@ public class LauncherActivity extends Activity {
         // El marco fino dorado se reserva exclusivamente para la navegación con mando.
         option.setBackground(gamepadSelection ? createGoldSelectionFrame() : null);
         option.setShadowLayer(0, 0, 0, Color.TRANSPARENT);
-        option.setScaleX(1f);
-        option.setScaleY(1f);
+        option.animate().cancel();
+        option.animate().setDuration(250L).scaleX(1.035f).scaleY(1.035f).start();
     }
 
     private void updateHighlight(LinearLayout column, float x, float y) {
@@ -2350,8 +2351,8 @@ public class LauncherActivity extends Activity {
                     && !highlightedOption.isEnabled() ? DISABLED_COLOR : NORMAL_COLOR);
             highlightedOption.setShadowLayer(0, 0, 0, Color.TRANSPARENT);
             highlightedOption.setBackgroundColor(Color.TRANSPARENT);
-            highlightedOption.setScaleX(1f);
-            highlightedOption.setScaleY(1f);
+            highlightedOption.animate().cancel();
+            highlightedOption.animate().setDuration(250L).scaleX(1f).scaleY(1f).start();
             highlightedOption = null;
         }
         highlightedByGamepad = false;
