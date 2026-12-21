@@ -203,8 +203,8 @@ void PortOnlineAudio_SetPaused(int paused) {
     SDL_LockAudioStream(stream);
     __atomic_store_n(&sOnlineAudio.paused, paused != 0, __ATOMIC_RELEASE);
     if (paused) {
-        uint32_t write_frame = __atomic_load_n(&sOnlineAudio.write_frame, __ATOMIC_ACQUIRE);
-        __atomic_store_n(&sOnlineAudio.read_frame, write_frame, __ATOMIC_RELEASE);
+        /* Drop only SDL's already-converted queue; retain unread PCM so resume
+           continues at the same position instead of skipping buffered music. */
         SDL_ClearAudioStream(stream);
     }
     SDL_UnlockAudioStream(stream);
