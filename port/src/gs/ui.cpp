@@ -2627,6 +2627,8 @@ static void menu_drag_scroll(MenuDrag &d) {
 }
 
 static void clash_block(void) {
+    // Opt-in only: a fresh settings file starts with the pre-fight Clash C sequence disabled.
+    // The game's normal Clash C interactions during a fight are unaffected.
     bool intro = Port_Setting("clash_c_intro", 0) != 0;
     if (ImGui::Checkbox("Clash C automatico antes de cada combate", &intro)) {
         Port_SettingSave("clash_c_intro", intro ? 1 : 0);
