@@ -49,12 +49,21 @@ if grep -q '^FAILED' port/build/compile_android.txt; then grep '^FAILED' port/bu
 python3 port/tools/link.py
 
 echo "== loader (libmain.so)"
-"$BT3_LINKER" -shared -fPIC -O2 -std=c++17 -DBT3_ANDROID=1 -Iport/setup -I"$SDL_OUT/include" \
-    port/android/loader.cpp port/setup/native.cpp -L"$SDL_OUT/lib" -lSDL3 -llog -landroid -static-libstdc++ \
+"$TC/bin/aarch64-linux-android29-clang" -c -fPIC -O2 -std=c11 -Iport/include \
+    port/src/plat_characters.c -o port/build/android/plat_characters_launcher.o
+
+"$BT3_LINKER" -shared -fPIC -O2 -std=c++17 -DBT3_ANDROID=1 -Iport/setup -Iport/include -I"$SDL_OUT/include" \
+    port/android/loader.cpp port/android/loader_game.cpp port/android/loader_input.cpp port/android/loader_api.cpp port/android/loader_installer.cpp port/android/loader_device_info.cpp port/setup/native.cpp port/build/android/plat_characters_launcher.o -L"$SDL_OUT/lib" -lSDL3 -llog -landroid -static-libstdc++ \
     -Wl,-z,max-page-size=16384 -Wl,--no-undefined -o "$LIBS/libmain.so"
 
 cp "$SDL_OUT/lib/libSDL3.so" "$LIBS/"
 "$TC/bin/llvm-strip" --strip-debug -o "$LIBS/libbt3.so" port/build/libbt3.so
 cp port/build/libbt3.so.dat "$APP/src/main/assets/bt3.dat"
 cp port/build/libbt3.so.mem "$APP/src/main/assets/bt3.mem"
+# The engine's TrueType fonts (menu_text.c reads fonts/ in the app folder: the loader copies these there at start)
+rm -rf "$APP/src/main/assets/engine_fonts"
+cp -r port/third_party/fonts "$APP/src/main/assets/engine_fonts"
+# Bundled menu-label and port text catalogs; the Android loader installs them only when absent.
+rm -rf "$APP/src/main/assets/engine_translations"
+cp -r port/translations "$APP/src/main/assets/engine_translations"
 ls -l "$LIBS" "$APP/src/main/assets"
