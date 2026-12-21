@@ -258,6 +258,7 @@ struct Painter {
     void draw_max_power_particles(const View &v, float x0, float x1, float progress) {
         if (progress <= 0.015f) return;
         const float activeEnd = x0 + (x1 - x0) * progress;
+        if (activeEnd - x0 < 16.0f) return;
         for (int i = 0; i < 3; ++i) {
             const float phase = (float)fmod(now * (0.72 + 0.11 * i) + i * 0.37, 1.0);
             const float span = fmin2(30.0f, fmax2(12.0f, (activeEnd - x0) * 0.22f));
@@ -286,10 +287,16 @@ struct Painter {
 
     /* Powered Up gets its own violet atmosphere and drifting white/violet motes.
        The aura hugs both long edges; sparks orbit the full five-section silhouette. */
-    void draw_powered_up_aura(const View &v, float x0, float x1, float height) {
+    void draw_powered_up_aura(const View &v, float x0, float x1, const float *heights) {
         for (int i = 0; i <= 12; ++i) {
             const float t = (float)i / 12.0f;
             const float x = x0 + (x1 - x0) * t;
+            const float scaled = t * 5.0f;
+            const int section = scaled >= 4.0f ? 4 : (int)scaled;
+            const float local = section == 4 ? 0.0f : scaled - (float)section;
+            const float h0 = heights[section];
+            const float h1 = section < 4 ? heights[section + 1] : heights[section];
+            const float height = h0 + (h1 - h0) * local;
             const float y = curve(x) + 44.0f;
             const float wobble = 1.5f * sinf((float)now * 2.2f + t * 8.0f);
             s.glow(v.X(x), v.Y(y - 2.0f + wobble), 10.0f * u,
@@ -299,11 +306,18 @@ struct Painter {
         }
     }
 
-    void draw_powered_up_sparks(const View &v, float x0, float x1, float height) {
+    void draw_powered_up_sparks(const View &v, float x0, float x1, const float *heights) {
         for (int i = 0; i < 18; ++i) {
             const float phase = (float)fmod(now * (0.10 + 0.012 * (i % 5)) + i * 0.173, 1.0);
             const float x = x0 + 3.0f + (x1 - x0 - 6.0f) * phase;
             const float edge = (i & 1) ? -1.0f : 1.0f;
+            const float t = (x - x0) / (x1 - x0);
+            const float scaled = t * 5.0f;
+            const int section = scaled >= 4.0f ? 4 : (int)scaled;
+            const float local = section == 4 ? 0.0f : scaled - (float)section;
+            const float h0 = heights[section];
+            const float h1 = section < 4 ? heights[section + 1] : heights[section];
+            const float height = h0 + (h1 - h0) * local;
             const float y = curve(x) + 44.0f + (edge > 0.0f ? 0.0f : height)
                           + edge * (2.0f + 2.5f * sinf((float)now * 2.8f + i * 1.7f));
             const float px = v.X(x), py = v.Y(y);
@@ -772,7 +786,7 @@ struct Painter {
                         ++perimeterCount;
                     }
                 }
-                draw_powered_up_aura(kiView, kKiX, kiRowEnd, heights[4]);
+                draw_powered_up_aura(kiView, kKiX, kiRowEnd, heights);
                 s.path(contour, perimeterCount, rgba(190, 160, 255, 1), 3.0f * u, true);
 
                 /* Gold follows the same widening profile and stays inset inside
@@ -825,7 +839,7 @@ struct Painter {
                     };
                     s.poly(divider, 4, rgba(0, 0, 0, 1));
                 }
-                draw_powered_up_sparks(kiView, kKiX, kiRowEnd, heights[4]);
+                draw_powered_up_sparks(kiView, kKiX, kiRowEnd, heights);
             }
         }
         A = keepA; u = baseU; tintR = r; tintG = g; tintB = b;
