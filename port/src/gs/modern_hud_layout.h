@@ -661,70 +661,37 @@ struct Painter {
                           rgba(130, 210, 255, 1), rgba(40, 110, 255, 1));
                 }
             } else {
-                /* Powered Up: one stepped violet silhouette with gold depletion progress. */
+                /* Powered Up: one large, continuous bar split by diagonal separators. */
                 const float sectorWidth = kiRowWidth / 5.0f;
-                /* The five connected sections grow substantially from left to right. */
-                const float heights[5] = {24.0f, 32.0f, 40.0f, 48.0f, 56.0f};
-                for (int i = 0; i < 5; i++) {
+                const float barHeight = 42.0f;
+
+                /* Draw one shared backing so all five sections have a perfectly aligned top and bottom. */
+                strip(st, kiView, kKiX, kiRowEnd, 44, barHeight, barHeight, 5.0f, 5.0f,
+                      rgba(48, 24, 82, 1), rgba(30, 14, 55, 1));
+                outline(st, rgba(190, 160, 255, 1), 1.5f * u);
+
+                /* Gold fills each consecutive fifth of the same bar as the gauge drains. */
+                for (int i = 0; i < 5; ++i) {
                     const float x0 = kKiX + sectorWidth * (float)i;
                     const float x1 = x0 + sectorWidth;
-                    const float leftCut = i == 0 ? 5.0f : 0.0f;
-                    const float rightCut = i == 4 ? 5.0f : 0.0f;
-                    strip(st, kiView, x0, x1, 44, heights[i], heights[i], leftCut, rightCut,
-                          rgba(48, 24, 82, 1), rgba(30, 14, 55, 1));
-
-                    /* Gold fills the whole section and drains from right to left. */
                     const float sectorProgress = clamp01(progress * 5.0f - (float)i);
                     if (sectorProgress > 0.001f) {
                         const float fillStart = x0 + 2.0f;
                         const float fillEnd = fillStart + (sectorWidth - 4.0f) * sectorProgress;
-                        strip(st, kiView, fillStart, fillEnd, 45.0f, heights[i] - 2.0f,
-                              heights[i] - 2.0f, 0, 0,
+                        strip(st, kiView, fillStart, fillEnd, 45.0f, barHeight - 2.0f,
+                              barHeight - 2.0f, 0, 0,
                               rgba(255, 205, 65, 1), rgba(220, 145, 20, 1));
                     }
                 }
 
-                /* A single light-violet contour encloses the complete stepped silhouette. */
-                float border[2 * 40];
-                int borderPoints = 0;
-                const float outerLeft = kKiX;
-                const float outerRight = kKiX + kiRowWidth;
-                const float topLeft = outerLeft + 5.0f;
-                const float topRight = outerRight + 5.0f;
-                for (int i = 0; i <= 20; ++i) {
-                    const float x = topLeft + (topRight - topLeft) * ((float)i / 20.0f);
-                    border[2 * borderPoints] = kiView.X(x);
-                    border[2 * borderPoints + 1] = kiView.Y(curve(x) + 44.0f);
-                    ++borderPoints;
-                }
-                border[2 * borderPoints] = kiView.X(outerRight);
-                border[2 * borderPoints + 1] = kiView.Y(curve(outerRight) + 44.0f + heights[4]);
-                ++borderPoints;
-                for (int i = 4; i >= 0; --i) {
-                    const float x = kKiX + sectorWidth * (float)i;
-                    border[2 * borderPoints] = kiView.X(x);
-                    border[2 * borderPoints + 1] = kiView.Y(curve(x) + 44.0f + heights[i]);
-                    ++borderPoints;
-                    if (i > 0) {
-                        const float nextHeight = heights[i - 1];
-                        border[2 * borderPoints] = kiView.X(x);
-                        border[2 * borderPoints + 1] = kiView.Y(curve(x) + 44.0f + nextHeight);
-                        ++borderPoints;
-                    }
-                }
-                border[2 * borderPoints] = kiView.X(topLeft);
-                border[2 * borderPoints + 1] = kiView.Y(curve(topLeft) + 44.0f);
-                ++borderPoints;
-                s.path(border, borderPoints, rgba(190, 160, 255, 1), 1.5f * u, true);
-
-                /* Four black diagonal separators; no gaps are introduced between sections. */
+                /* Four diagonal black lines divide the bar without changing its silhouette. */
                 for (int i = 1; i < 5; ++i) {
                     const float x = kKiX + sectorWidth * (float)i;
                     const float topY = curve(x) + 44.0f;
-                    const float bottomY = topY + heights[i];
+                    const float bottomY = topY + barHeight;
                     const float divider[4] = {
-                        kiView.X(x + 3.0f), kiView.Y(topY + 1.0f),
-                        kiView.X(x - 3.0f), kiView.Y(bottomY - 1.0f)
+                        kiView.X(x + 4.0f), kiView.Y(topY + 1.0f),
+                        kiView.X(x - 4.0f), kiView.Y(bottomY - 1.0f)
                     };
                     s.path(divider, 2, rgba(0, 0, 0, 1), 1.5f * u, false);
                 }
