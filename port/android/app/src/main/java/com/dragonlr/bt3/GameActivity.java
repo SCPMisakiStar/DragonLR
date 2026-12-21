@@ -24,6 +24,9 @@ import org.libsdl.app.SDLActivity;
 import java.util.Collections;
 import java.util.List;
 import java.nio.charset.StandardCharsets;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -62,7 +65,7 @@ public class GameActivity extends SDLActivity {
         }
     }
 
-    /** Publishes a bounded metadata snapshot for the native game process; no audio or expiring URL is included. */
+    /** Writes the snapshot before SDL starts its native thread. No audio or expiring URL is included. */
     private void publishNativeOnlineMusicSnapshot() {
         JSONArray tracks = new JSONArray();
         try {
@@ -83,13 +86,18 @@ public class GameActivity extends SDLActivity {
             JSONObject snapshot = new JSONObject();
             snapshot.put("schema", 1);
             snapshot.put("tracks", tracks);
-            nativeSetOnlineMusicSnapshot(snapshot.toString().getBytes(StandardCharsets.UTF_8));
-        } catch (JSONException | UnsatisfiedLinkError unavailable) {
+            File destination = new File(getFilesDir(), "dragonlr_online_music_snapshot.json");
+            File temporary = new File(getFilesDir(), "dragonlr_online_music_snapshot.json.tmp");
+            try (FileOutputStream output = new FileOutputStream(temporary, false)) {
+                output.write(snapshot.toString().getBytes(StandardCharsets.UTF_8));
+                output.getFD().sync();
+            }
+            if (!temporary.renameTo(destination)) temporary.delete();
+        } catch (JSONException | IOException unavailable) {
             // The game remains independent of optional music metadata.
         }
     }
 
-    private static native void nativeSetOnlineMusicSnapshot(byte[] snapshot);
     private LinearLayout touchEditorToolbar;
     private TextView touchEditorVisibilityButton;
     private TextView touchEditorCollapseButton;
@@ -143,8 +151,7 @@ public class GameActivity extends SDLActivity {
 
     @Override
     protected void onCreate(Bundle state) {
-        super.onCreate(state);
-        // Open the same private music-library database used by the launcher process.
+        // Prepare the shared metadata snapshot before SDLActivity starts its native thread.
         try {
             musicLibraryStore = new MusicLibraryStore(this);
             musicLibraryStore.open();
@@ -153,6 +160,7 @@ public class GameActivity extends SDLActivity {
             musicLibraryStore = null;
         }
         publishNativeOnlineMusicSnapshot();
+        super.onCreate(state);
         // GameActivity runs in :game, so install a Java crash handler in this process too.
         DiagnosticsManager.installCrashHandler(this);
         DiagnosticsManager.attachSession(this, getIntent() != null ? getIntent().getStringExtra("dragonlr.diagnostic.path") : null);
