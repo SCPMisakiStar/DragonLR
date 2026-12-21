@@ -52,6 +52,33 @@ final class ModSafImportService {
             int[] visited = {0};
             byte[] copyBuffer = new byte[65536];
             try {
+                if (section == 5) {
+                    // Stage archives are discovered directly under stages/, so flatten nested folders
+                    // and publish only .unk files into that directory.
+                    copyStageDirectory(resolver, treeUri, rootId, staging, 0, imported, visited, copyBuffer);
+                    if (imported[0] == 0) {
+                        throw new IOException("La carpeta no contiene archivos .unk.");
+                    }
+                    File[] stagedFiles = staging.listFiles();
+                    if (stagedFiles == null) throw new IOException("No se pudieron preparar los escenarios.");
+                    File[] installedFiles = new File[stagedFiles.length];
+                    int installedCount = 0;
+                    try {
+                        for (File stagedFile : stagedFiles) {
+                            File target = ModFileStore.uniqueDestination(destination, stagedFile.getName());
+                            if (!stagedFile.renameTo(target)) {
+                                throw new IOException("No se pudo instalar " + stagedFile.getName());
+                            }
+                            installedFiles[installedCount++] = target;
+                        }
+                    } catch (Exception error) {
+                        for (int i = 0; i < installedCount; i++) {
+                            ModFileStore.deleteRecursively(installedFiles[i]);
+                        }
+                        throw error;
+                    }
+                    return imported[0];
+                }
                 copyDirectory(resolver, treeUri, rootId, staging, section, 0, imported, visited,
                         normalizer, songImporter, copyBuffer);
                 if (imported[0] == 0) {
@@ -82,6 +109,45 @@ final class ModSafImportService {
             throw new IOException("La carpeta contiene un nombre de recurso no válido.");
         }
         return leaf;
+    }
+
+    private static void copyStageDirectory(ContentResolver resolver, Uri treeUri, String documentId,
+                                           File destination, int depth, int[] imported, int[] visited,
+                                           byte[] copyBuffer) throws Exception {
+        if (depth > 20) {
+            throw new IOException("La carpeta supera el límite de seguridad de importación.");
+        }
+        Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, documentId);
+        try (Cursor cursor = resolver.query(childrenUri,
+                new String[] { DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                        DocumentsContract.Document.COLUMN_MIME_TYPE }, null, null, null)) {
+            if (cursor == null) throw new IOException("No se pudo leer el contenido de la carpeta.");
+            while (cursor.moveToNext()) {
+                String childId = cursor.getString(0);
+                String name = cursor.getString(1);
+                String mime = cursor.getString(2);
+                if (name == null || name.isEmpty() || name.equals(".") || name.equals("..")) continue;
+                if (++visited[0] > 5000) {
+                    throw new IOException("La carpeta supera el límite de seguridad de importación.");
+                }
+                if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
+                    copyStageDirectory(resolver, treeUri, childId, destination, depth + 1,
+                            imported, visited, copyBuffer);
+                    continue;
+                }
+                if (!name.toLowerCase(java.util.Locale.ROOT).endsWith(".unk")) continue;
+                String childName = safeChildName(name);
+                File output = new File(destination, childName);
+                if (output.exists()) output = ModFileStore.uniqueDestination(destination, childName);
+                Uri fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childId);
+                try (InputStream input = resolver.openInputStream(fileUri)) {
+                    if (input == null) throw new IOException("No se pudo leer " + childName);
+                    ModFileStore.copyStream(input, output, copyBuffer);
+                }
+                imported[0]++;
+            }
+        }
     }
 
     private static void copyDirectory(ContentResolver resolver, Uri treeUri, String documentId,
