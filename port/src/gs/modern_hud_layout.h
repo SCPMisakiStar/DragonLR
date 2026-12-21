@@ -663,7 +663,8 @@ struct Painter {
             } else {
                 /* Powered Up: one stepped violet silhouette with gold depletion progress. */
                 const float sectorWidth = kiRowWidth / 5.0f;
-                const float heights[5] = {5.0f, 6.75f, 8.5f, 10.25f, 12.0f};
+                /* The five connected sections grow substantially from left to right. */
+                const float heights[5] = {24.0f, 32.0f, 40.0f, 48.0f, 56.0f};
                 for (int i = 0; i < 5; i++) {
                     const float x0 = kKiX + sectorWidth * (float)i;
                     const float x1 = x0 + sectorWidth;
@@ -672,17 +673,18 @@ struct Painter {
                     strip(st, kiView, x0, x1, 44, heights[i], heights[i], leftCut, rightCut,
                           rgba(48, 24, 82, 1), rgba(30, 14, 55, 1));
 
+                    /* Gold fills the whole section and drains from right to left. */
                     const float sectorProgress = clamp01(progress * 5.0f - (float)i);
                     if (sectorProgress > 0.001f) {
-                        const float lineStart = x0 + 2.0f;
-                        const float lineEnd = lineStart + (sectorWidth - 4.0f) * sectorProgress;
-                        const float lineY = 44.0f + (heights[i] - 2.0f) * 0.5f;
-                        strip(st, kiView, lineStart, lineEnd, lineY, 2.0f, 2.0f, 0, 0,
+                        const float fillStart = x0 + 2.0f;
+                        const float fillEnd = fillStart + (sectorWidth - 4.0f) * sectorProgress;
+                        strip(st, kiView, fillStart, fillEnd, 45.0f, heights[i] - 2.0f,
+                              heights[i] - 2.0f, 0, 0,
                               rgba(255, 205, 65, 1), rgba(220, 145, 20, 1));
                     }
                 }
 
-                /* One violet outline surrounds the complete stepped silhouette. */
+                /* A single light-violet contour encloses the complete stepped silhouette. */
                 float border[2 * 40];
                 int borderPoints = 0;
                 const float outerLeft = kKiX;
@@ -713,18 +715,18 @@ struct Painter {
                 border[2 * borderPoints] = kiView.X(topLeft);
                 border[2 * borderPoints + 1] = kiView.Y(curve(topLeft) + 44.0f);
                 ++borderPoints;
-                s.path(border, borderPoints, rgba(190, 160, 255, 1), 1.0f * u, true);
+                s.path(border, borderPoints, rgba(190, 160, 255, 1), 1.5f * u, true);
 
-                /* Black separator strokes divide the five sections without gaps. */
+                /* Four black diagonal separators; no gaps are introduced between sections. */
                 for (int i = 1; i < 5; ++i) {
                     const float x = kKiX + sectorWidth * (float)i;
                     const float topY = curve(x) + 44.0f;
                     const float bottomY = topY + heights[i];
                     const float divider[4] = {
-                        kiView.X(x), kiView.Y(topY),
-                        kiView.X(x), kiView.Y(bottomY)
+                        kiView.X(x + 3.0f), kiView.Y(topY + 1.0f),
+                        kiView.X(x - 3.0f), kiView.Y(bottomY - 1.0f)
                     };
-                    s.path(divider, 2, rgba(0, 0, 0, 1), 1.0f * u, false);
+                    s.path(divider, 2, rgba(0, 0, 0, 1), 1.5f * u, false);
                 }
             }
         }
