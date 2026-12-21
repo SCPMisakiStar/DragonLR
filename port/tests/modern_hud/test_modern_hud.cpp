@@ -306,19 +306,17 @@ int main() {
         s.side[0].poweredUp = 1; s.side[0].maxPower = 0;
         Rec powered; draw_hud(powered, h, s, 12.0, U, 0, 0, W, o, labels(), false);
         assert(h.an[0].mpMode > 0.99f); // unified gauge remains while Powered Up is active
-        int violetSections = 0;
-        float previousHeight = 0.0f;
+        int violetBackings = 0;
         for (const auto &band : powered.bands) {
             if (band.top.size() < 4 || band.cb.empty() || band.ct.empty()) continue;
             const Rgba colour = band.ct[0];
             if (((colour >> 24) & 255u) == 48 && ((colour >> 16) & 255u) == 24 && ((colour >> 8) & 255u) == 82) {
                 const float height = band.bot[1] - band.top[1];
-                assert(height > previousHeight);
-                previousHeight = height;
-                violetSections++;
+                assert(height > 40.0f && height < 44.0f);
+                violetBackings++;
             }
         }
-        assert(violetSections == 5); // five connected violet sections grow from smallest to largest
+        assert(violetBackings == 1); // one large continuous violet bar, with no stepped sections
     }
     // ---- blast: the number and its blade
     {
