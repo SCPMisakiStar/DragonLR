@@ -662,18 +662,25 @@ struct Painter {
                 }
             } else {
                 /* Powered Up: one large, continuous bar split by diagonal separators. */
-                const float sectorWidth = kiRowWidth / 5.0f;
                 const float barHeight = 42.0f;
+                /* Segment widths follow the reference: 150, 162.5, 175, 187.5, 200. */
+                const float widthUnits[5] = {150.0f, 162.5f, 175.0f, 187.5f, 200.0f};
+                const float totalWidthUnits = 875.0f;
+                float boundaries[6];
+                boundaries[0] = kKiX;
+                for (int i = 0; i < 5; ++i)
+                    boundaries[i + 1] = boundaries[i] + kiRowWidth * (widthUnits[i] / totalWidthUnits);
 
-                /* Draw one shared backing so all five sections have a perfectly aligned top and bottom. */
+                /* One shared backing: all five differently sized divisions remain connected. */
                 strip(st, kiView, kKiX, kiRowEnd, 44, barHeight, barHeight, 5.0f, 5.0f,
                       rgba(48, 24, 82, 1), rgba(30, 14, 55, 1));
                 outline(st, rgba(190, 160, 255, 1), 1.5f * u);
 
-                /* Gold fills each consecutive fifth of the same bar as the gauge drains. */
+                /* Gold advances through the five divisions in order, left to right. */
                 for (int i = 0; i < 5; ++i) {
-                    const float x0 = kKiX + sectorWidth * (float)i;
-                    const float x1 = x0 + sectorWidth;
+                    const float x0 = boundaries[i];
+                    const float x1 = boundaries[i + 1];
+                    const float sectorWidth = x1 - x0;
                     const float sectorProgress = clamp01(progress * 5.0f - (float)i);
                     if (sectorProgress > 0.001f) {
                         const float fillStart = x0 + 2.0f;
@@ -684,9 +691,9 @@ struct Painter {
                     }
                 }
 
-                /* Four diagonal black lines divide the bar without changing its silhouette. */
+                /* Four diagonal black dividers mark the joins; no gaps or height steps. */
                 for (int i = 1; i < 5; ++i) {
-                    const float x = kKiX + sectorWidth * (float)i;
+                    const float x = boundaries[i];
                     const float topY = curve(x) + 44.0f;
                     const float bottomY = topY + barHeight;
                     const float divider[4] = {
