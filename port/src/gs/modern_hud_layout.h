@@ -645,7 +645,7 @@ struct Painter {
         an.blast = an.blast + ((float)f.blast - an.blast) * clamp01(dt * 10.0f);
         an.mp = an.mp + (clamp01((float)f.maxPower / 30000.0f) - an.mp) * clamp01(dt * 14.0f);
         const float mpModeTarget = (f.maxPower > 0 || f.poweredUp) ? 1.0f : 0.0f;
-        an.mpMode += (mpModeTarget - an.mpMode) * clamp01(dt * 12.0f);
+        an.mpMode += (mpModeTarget - an.mpMode) * clamp01(dt * 6.0f);
 
         /* the corner's shade, so that the parts read over a bright sky */
         s.glow(v.X(80), v.Y(40), 620 * u, rgba(5, 12, 32, 0.55f), rgba(5, 12, 32, 0.22f));
