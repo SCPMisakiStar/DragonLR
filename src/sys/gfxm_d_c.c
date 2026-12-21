@@ -508,14 +508,6 @@ void ObjDraw_AddClutPass(ObjDrawObj *obj, ObjDrawState *state, ObjDrawView *view
 /* Queues the VU1 packets of the model's parts. mode 0: lit draw (program 0; the head, node 0x33, last and
    between two frame-mask packets unless `noMask`), 1: fade pass (program 1, parts with flag 1, texture `tex0`),
    2: flat draw (program 2). */
-void ObjDraw_DrawParts(ObjDrawObj *obj, ObjDrawView *view, s32 mode, u64 tex0, u32 fbmsk, s32 noMask) {
-#ifdef PORT
-    f32 outlineData[8] = {0};
-    if (mode == 0) {
-        GsGpu_GetPowerUpOutline(outlineData);
-    }
-#endif
-
     Mtx44 facing;
     Mtx44 rot;
     Mtx44 light;
@@ -527,7 +519,15 @@ void ObjDraw_DrawParts(ObjDrawObj *obj, ObjDrawView *view, s32 mode, u64 tex0, u
     ObjDrawPart *part;
     ObjDrawNode *node;
     f32 k;
+#ifdef PORT
+    f32 outlineData[8] = {0};
+#endif
 
+#ifdef PORT
+    if (mode == 0) {
+        GsGpu_GetPowerUpOutline(outlineData);
+    }
+#endif
     headNode = NULL;
     headPart = NULL;
     if (mode == 1) {
