@@ -89,7 +89,6 @@ public class LauncherActivity extends Activity {
     private Typeface launcherTypeface;
     private MediaPlayer launcherMusicPlayer;
     private TextureView launcherVideoTexture;
-    private SurfaceTexture retainedLauncherVideoTexture;
     private MediaPlayer launcherVideoPlayer;
     private Surface launcherVideoSurface;
     private boolean transitioning;
@@ -182,35 +181,61 @@ public class LauncherActivity extends Activity {
     private void addLauncherVideoBackground(FrameLayout frame) {
         String path = launcherVideoPrefs().getString(PREF_LAUNCHER_VIDEO_PATH, "");
         if (path.isEmpty() || !new File(path).isFile()) return;
+
         TextureView video = new TextureView(this);
         video.setOpaque(false);
         video.setAlpha(1.0f);
         launcherVideoTexture = video;
-        if (retainedLauncherVideoTexture != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            try {
-                video.setSurfaceTexture(retainedLauncherVideoTexture);
-                retainedLauncherVideoTexture = null;
-            } catch (Exception error) {
-                DiagnosticsManager.record("No se pudo reutilizar la superficie del vídeo del Launcher: " + error.getMessage());
-                retainedLauncherVideoTexture = null;
-            }
-        }
         video.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
             @Override public void onSurfaceTextureAvailable(SurfaceTexture surface, int width, int height) {
-                if (launcherVideoTexture == video && launcherVideoPlayer == null) startLauncherVideoPlayback(surface);
+                if (launcherVideoTexture != video) return;
+                if (launcherVideoPlayer == null) {
+                    startLauncherVideoPlayback(surface);
+                } else {
+                    // La navegación reconstruye la vista del menú. Cambiamos
+                    // únicamente la superficie de salida: el MediaPlayer sigue
+                    // reproduciendo el mismo vídeo y conserva su posición.
+                    Surface nextSurface = new Surface(surface);
+                    try {
+                        launcherVideoPlayer.setSurface(nextSurface);
+                        Surface previousSurface = launcherVideoSurface;
+                        launcherVideoSurface = nextSurface;
+                        if (previousSurface != null) {
+                            try { previousSurface.release(); } catch (Exception ignored) { }
+                        }
+                    } catch (Exception error) {
+                        try { nextSurface.release(); } catch (Exception ignored) { }
+                        DiagnosticsManager.record("No se pudo reconectar la superficie del vídeo del Launcher: " + error.getMessage());
+                    }
+                }
             }
             @Override public void onSurfaceTextureSizeChanged(SurfaceTexture surface, int width, int height) { }
             @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture surface) {
-                if (launcherVideoTexture == video) {
-                    retainedLauncherVideoTexture = surface;
-                    launcherVideoTexture = null;
-                }
-                return false;
+                if (launcherVideoTexture == video) launcherVideoTexture = null;
+                // La superficie de salida anterior se libera al conectar la
+                // siguiente; no se destruye ni reinicia el reproductor.
+                return true;
             }
             @Override public void onSurfaceTextureUpdated(SurfaceTexture surface) { }
         });
-        frame.addView(video, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-        if (video.isAvailable() && launcherVideoPlayer == null) startLauncherVideoPlayback(video.getSurfaceTexture());
+        frame.addView(video, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        if (video.isAvailable()) {
+            SurfaceTexture surface = video.getSurfaceTexture();
+            if (launcherVideoPlayer == null) startLauncherVideoPlayback(surface);
+            else {
+                Surface nextSurface = new Surface(surface);
+                try {
+                    launcherVideoPlayer.setSurface(nextSurface);
+                    Surface previousSurface = launcherVideoSurface;
+                    launcherVideoSurface = nextSurface;
+                    if (previousSurface != null) previousSurface.release();
+                } catch (Exception error) {
+                    nextSurface.release();
+                    DiagnosticsManager.record("No se pudo reconectar la superficie del vídeo del Launcher: " + error.getMessage());
+                }
+            }
+        }
     }
 
     private void addLauncherVideoOverlay(FrameLayout frame) {
@@ -3327,10 +3352,6 @@ public class LauncherActivity extends Activity {
     protected void onDestroy() {
         releaseLauncherMusic();
         releaseLauncherVideoPlayback();
-        if (retainedLauncherVideoTexture != null) {
-            try { retainedLauncherVideoTexture.release(); } catch (Exception ignored) { }
-            retainedLauncherVideoTexture = null;
-        }
         DiagnosticsManager.record("Launcher Activity destruida; el registro unificado permanece abierto.");
         super.onDestroy();
     }
