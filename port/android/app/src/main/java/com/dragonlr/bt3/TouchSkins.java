@@ -22,12 +22,16 @@ final class TouchSkins {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final RectF bitmapDestination = new RectF();
     private final Map<String, Bitmap> assets = new HashMap<>();
+    private final Context context;
+
     TouchSkins(Context context) {
-        String[] names={"cross","circle","square","triangle","l1","l2","l3","r1","r2","r3","joystick_base","joystick_knob","dpad_up","dpad_down","dpad_left","dpad_right","select","start"};
-        for (String name : names) {
-            Bitmap bitmap = loadAsset(context, name);
-            if (bitmap != null) assets.put(name, bitmap);
-        }
+        this.context = context.getApplicationContext();
+    }
+
+    /** Decodes an image the first time it is drawn: the other styles never pay for the Gold artwork. */
+    private Bitmap asset(String name) {
+        if (!assets.containsKey(name)) assets.put(name, loadAsset(context, name));
+        return assets.get(name);
     }
 
     /**
@@ -89,7 +93,7 @@ final class TouchSkins {
     /** Render the supplied Gold Shock PNGs while preserving existing logical touch targets. */
     private boolean gold(TouchControls.Control c) {
         if(c.stick){
-            Bitmap base=assets.get("joystick_base"),knob=assets.get("joystick_knob");
+            Bitmap base=asset("joystick_base"),knob=asset("joystick_knob");
             if(base==null||knob==null)return false;
             drawBitmap(base,c.x,c.y,c.r*2.58f,c.r*2.58f);
             float travel=c.r*0.52f;
@@ -104,7 +108,7 @@ final class TouchSkins {
         else if(c.axis==4)name="l2"; else if(c.axis==5)name="r2";
         else if(c.button==11)name="dpad_up"; else if(c.button==12)name="dpad_down";
         else if(c.button==13)name="dpad_left"; else if(c.button==14)name="dpad_right";
-        Bitmap bitmap=name==null?null:assets.get(name); if(bitmap==null)return false;
+        Bitmap bitmap=name==null?null:asset(name); if(bitmap==null)return false;
         // Enlarged Gold Shock artwork while leaving touch targets and saved layout coordinates unchanged.
         float width=c.r*2.65f,height=c.r*2.65f;
         if(name.equals("l1")||name.equals("l2")||name.equals("r1")||name.equals("r2")){
