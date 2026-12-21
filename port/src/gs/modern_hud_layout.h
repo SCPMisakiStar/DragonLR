@@ -676,16 +676,10 @@ struct Painter {
                     strip(sections[i], kiView, x0, x1, 44.0f, heights[i], heights[i],
                           i == 0 ? 5.0f : 0.0f, i == 4 ? 5.0f : 0.0f,
                           rgba(48, 24, 82, 1), rgba(30, 14, 55, 1));
-                    for (int p = 0; p < sections[i].n; ++p) {
-                        if (contourCount == 0 || i == 0) {
-                            contour[2 * contourCount] = sections[i].top[2 * p];
-                            contour[2 * contourCount + 1] = sections[i].top[2 * p + 1];
-                            ++contourCount;
-                        } else if (p == sections[i].n - 1) {
-                            contour[2 * contourCount] = sections[i].top[2 * p];
-                            contour[2 * contourCount + 1] = sections[i].top[2 * p + 1];
-                            ++contourCount;
-                        }
+                    for (int p = (i == 0 ? 0 : 1); p < sections[i].n; ++p) {
+                        contour[2 * contourCount] = sections[i].top[2 * p];
+                        contour[2 * contourCount + 1] = sections[i].top[2 * p + 1];
+                        ++contourCount;
                     }
                 }
                 /* Complete the outside contour along the stepped lower edge, right to left. */
