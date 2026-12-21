@@ -252,60 +252,54 @@ struct Painter {
         s.path(shape, 4, rgba(255, 215, 105, 190.0f / 255.0f), 1.25f * u, true);
     }
 
-    /* Animated energy flames are an additional layer: existing arcs, aura and sparks remain intact. */
-    void draw_flame_edge(const View &v, float x0, float x1, const float *heights,
-                         bool bottom, float strength, Rgba outer, Rgba inner, int seed) {
-        const float step = 14.0f;
-        const int count = (int)((x1 - x0) / step) + 1;
-        for (int i = 0; i <= count; ++i) {
-            const float x = x0 + 4.0f + (float)i * step;
-            if (x >= x1 - 2.0f) continue;
-            const float t = clamp01((x - x0) / (x1 - x0));
+    /* One continuous energy flame follows the complete bar silhouette.
+       It is drawn behind the gauge; the existing arcs, aura and sparks stay separate. */
+    void draw_energy_flames(const View &v, float x0, float x1, const float *heights,
+                            bool poweredUp) {
+        const int samples = 48;
+        float outer[4 * (samples + 1)];
+        float core[4 * (samples + 1)];
+        const float baseY = 44.0f;
+        const float phase = (float)now;
+        const Rgba outerColor = poweredUp
+            ? rgba(145, 95, 235, 0.48f)
+            : rgba(8, 27, 68, 0.68f);
+        const Rgba coreColor = poweredUp
+            ? rgba(190, 160, 255, 0.76f)
+            : rgba(45, 105, 185, 0.72f);
+
+        /* Upper contour runs left-to-right; lower contour returns right-to-left,
+           making each bar's flame a single closed, unbroken silhouette. */
+        for (int i = 0; i <= samples; ++i) {
+            const float t = (float)i / (float)samples;
+            const float x = x0 + (x1 - x0) * t;
             const float scaled = t * 5.0f;
             const int section = scaled >= 4.0f ? 4 : (int)scaled;
             const float local = section == 4 ? 0.0f : scaled - (float)section;
             const float h0 = heights[section];
             const float h1 = section < 4 ? heights[section + 1] : heights[section];
             const float barHeight = h0 + (h1 - h0) * local;
-            const float wave = sinf((float)now * (4.0f + 0.17f * (i % 5)) + (float)i * 1.73f + seed);
-            const float wave2 = sinf((float)now * 2.7f + (float)i * 2.31f + seed * 0.7f);
-            const float tongueH = strength * (5.0f + 5.0f * (0.5f + 0.5f * wave));
-            const float halfW = 4.0f + 2.2f * (0.5f + 0.5f * wave2);
-            const float drift = 2.0f * wave2;
-            /* Keep the existing upward/downward flame shape, but lean each tip
-               slightly toward the screen centre (View mirrors the right side). */
-            const float towardCenter = v.right ? -1.0f : 1.0f;
-            const float edgeY = curve(x) + 44.0f + (bottom ? barHeight : 0.0f);
-            const float direction = bottom ? 1.0f : -1.0f;
-            const float baseY = edgeY;
-            const float midY = edgeY + direction * tongueH * 0.48f;
-            const float tipY = edgeY + direction * tongueH;
-            const float midLean = towardCenter * tongueH * 0.10f;
-            const float tipLean = towardCenter * tongueH * 0.20f;
-            const float pts[10] = {
-                v.X(x - halfW), v.Y(baseY),
-                v.X(x - halfW * 0.48f + midLean), v.Y(midY + direction * 1.5f),
-                v.X(x + drift + tipLean), v.Y(tipY),
-                v.X(x + halfW * 0.48f + midLean), v.Y(midY - direction * 1.0f),
-                v.X(x + halfW), v.Y(baseY)
-            };
-            s.poly(pts, 5, outer);
-            const float core[6] = {
-                v.X(x - halfW * 0.38f), v.Y(baseY),
-                v.X(x + drift * 0.55f + tipLean * 0.72f), v.Y(edgeY + direction * tongueH * 0.68f),
-                v.X(x + halfW * 0.38f), v.Y(baseY)
-            };
-            s.poly(core, 3, inner);
-        }
-    }
+            const float waveA = sinf(phase * (poweredUp ? 3.1f : 2.4f) + t * 37.0f);
+            const float waveB = sinf(phase * (poweredUp ? 4.3f : 3.2f) - t * 23.0f + 1.4f);
+            const float tongues = 0.5f + 0.5f * fabsf(waveA * 0.72f + waveB * 0.28f);
+            const float amplitude = poweredUp ? 7.0f + 8.0f * tongues : 3.5f + 5.5f * tongues;
+            const float coreAmplitude = amplitude * (poweredUp ? 0.62f : 0.58f);
+            const float y = curve(x) + baseY;
+            const int top = i;
+            const int bottom = 2 * samples + 2 - i;
 
-    void draw_energy_flames(const View &v, float x0, float x1, const float *heights,
-                            bool poweredUp) {
-        const Rgba outer = poweredUp ? rgba(190, 160, 255, 0.94f) : rgba(8, 27, 68, 0.98f);
-        const Rgba inner = poweredUp ? rgba(232, 215, 255, 0.82f) : rgba(45, 105, 185, 0.72f);
-        const float strength = poweredUp ? 1.45f : 1.25f;
-        draw_flame_edge(v, x0, x1, heights, false, strength, outer, inner, poweredUp ? 19 : 7);
-        draw_flame_edge(v, x0, x1, heights, true, strength, outer, inner, poweredUp ? 31 : 13);
+            outer[2 * top] = v.X(x);
+            outer[2 * top + 1] = v.Y(y - amplitude);
+            outer[2 * bottom] = v.X(x);
+            outer[2 * bottom + 1] = v.Y(y + barHeight + amplitude);
+
+            core[2 * top] = v.X(x);
+            core[2 * top + 1] = v.Y(y - coreAmplitude);
+            core[2 * bottom] = v.X(x);
+            core[2 * bottom + 1] = v.Y(y + barHeight + coreAmplitude);
+        }
+        s.poly(outer, 2 * (samples + 1), outerColor);
+        s.poly(core, 2 * (samples + 1), coreColor);
     }
 
     /* Blue electrical arcs travel along the portion of Max Power that is charging.
