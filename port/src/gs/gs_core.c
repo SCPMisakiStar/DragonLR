@@ -1163,9 +1163,14 @@ static void vif(const uint32_t *w, uint32_t count) {
         case 0x05: GsVu1_SetMode(imm); break;
         case 0x14: case 0x15: case 0x17: { /* (BT3_DRAW_LOG: the time in vertex programs, their draws in it) */
             extern uint64_t gDrawVuNs;
-            uint64_t t0 = now_ns();
-            GsVu1_Call(cmd == 0x17 ? -1 : (int)imm);
-            gDrawVuNs += now_ns() - t0;
+            static unsigned vuSample;
+            if ((++vuSample & 7u) == 0) { /* (one call in eight timed, and counted eight times: 7,000 clock reads less a picture) */
+                uint64_t t0 = now_ns();
+                GsVu1_Call(cmd == 0x17 ? -1 : (int)imm);
+                gDrawVuNs += (now_ns() - t0) * 8u;
+            } else {
+                GsVu1_Call(cmd == 0x17 ? -1 : (int)imm);
+            }
             break;
         }
         case 0x20: need = 1; break;

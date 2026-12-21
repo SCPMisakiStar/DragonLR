@@ -1080,6 +1080,15 @@ static int vu_state_timing_enabled(void) {
     }
     return sVuStateTiming;
 }
+/* The diagnostic timers around each vertex-program draw cost several clock reads a call (about 3,500 calls a picture
+   in a fight): they now time one call in VU_TIME_SCALE and scale what they add up, so the log's numbers stay what
+   they were, to within sampling, and the picture is not slowed by its own measuring. */
+#define VU_TIME_SCALE 8u
+static int vu_state_timing_sample(void) {
+    static unsigned n;
+
+    return vu_state_timing_enabled() && (++n % VU_TIME_SCALE) == 0;
+}
 static float sTexAvg[3] = {1.0f, 1.0f, 1.0f}; /* (texture_get: the average colour of the texture being made) */
 /* The energy lights of the frame: every additive draw of a fight is a light where it is on the screen, at its depth,
    in its colour (vertex colour times its texture's average); nearby ones merged, the GS_LIGHTS strongest kept. */
@@ -3519,7 +3528,7 @@ void GsGpu_DrawVu4(int ctx, const float *vertices, uint32_t count, const float *
     GsDraw d, *last;
     float us, vs;
     uint32_t base;
-    int measureState = vu_state_timing_enabled();
+    int measureState = vu_state_timing_sample();
     uint64_t phaseStart = measureState ? SDL_GetTicksNS() : 0;
 
     if (count < 3 || (uint64_t)gsVuVertCount + count > MAX_VU_VERTS ||
@@ -3529,12 +3538,12 @@ void GsGpu_DrawVu4(int ctx, const float *vertices, uint32_t count, const float *
     }
     /* Program 4 emits one independent triangle strip per batch (gs_vu1.c: hle_program4).
        Keep that strip topology instead of expanding every triangle into three indices. */
+    gDrawVu4StateCalls++;
     if (!draw_state(ctx, 2, 0, 2, &d, &us, &vs)) {
         return;
     }
     if (measureState) {
-        gDrawVu4StateNs += SDL_GetTicksNS() - phaseStart;
-        gDrawVu4StateCalls++;
+        gDrawVu4StateNs += (SDL_GetTicksNS() - phaseStart) * VU_TIME_SCALE;
         phaseStart = SDL_GetTicksNS();
     }
     date_snapshot(&d);
@@ -3552,7 +3561,7 @@ void GsGpu_DrawVu4(int ctx, const float *vertices, uint32_t count, const float *
     d.count = count;
     u.target[0] = lowres_now(d.target) ? (float)SCALE : 1.0f; /* (a work buffer at the PS2's resolution: target_lowres) */
     if (measureState) {
-        gDrawVu4UniformNs += SDL_GetTicksNS() - phaseStart;
+        gDrawVu4UniformNs += (SDL_GetTicksNS() - phaseStart) * VU_TIME_SCALE;
         phaseStart = SDL_GetTicksNS();
     }
     gsTargets[d.target].draws++;
@@ -3575,7 +3584,7 @@ void GsGpu_DrawVu4(int ctx, const float *vertices, uint32_t count, const float *
             gsVuVertCount += bridge + count - 1u;
             last->count += bridge + count - 1u;
             gDrawVu4Merged++;
-            if (measureState) { gDrawVu4RecordNs += SDL_GetTicksNS() - phaseStart; }
+            if (measureState) { gDrawVu4RecordNs += (SDL_GetTicksNS() - phaseStart) * VU_TIME_SCALE; }
             return;
         }
     }
@@ -3584,7 +3593,7 @@ void GsGpu_DrawVu4(int ctx, const float *vertices, uint32_t count, const float *
     d.uniform = (int)gsVuUniCount;
     gsVuUni[gsVuUniCount++] = u;
     gsDraws[gsDrawCount++] = d;
-    if (measureState) { gDrawVu4RecordNs += SDL_GetTicksNS() - phaseStart; }
+    if (measureState) { gDrawVu4RecordNs += (SDL_GetTicksNS() - phaseStart) * VU_TIME_SCALE; }
 }
 
 /* Vertex program 0 as a shader: ordinary strips can be submitted directly; flagged debris keeps the indexed path. */
@@ -3606,17 +3615,15 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
         !gs_vu_uni_reserve(gsVuUniCount + 2u) || !gs_draws_reserve(gsDrawCount + 3u)) {
         return;
     }
-    measureState = vu_state_timing_enabled();
+    measureState = vu_state_timing_sample();
     sToonWanted = layer == 1; /* (the shading ramp: toon_sharpen) */
     if (measureState) {
         stateStart = SDL_GetTicksNS();
     }
-    if (measureState) {
-        gDrawVuStateCalls++;
-    }
+    gDrawVuStateCalls++;
     stateReady = draw_state(ctx, strip ? 2 : 0, 0, 1, &d, &us, &vs);
     if (measureState) {
-        gDrawVuStateNs += SDL_GetTicksNS() - stateStart;
+        gDrawVuStateNs += (SDL_GetTicksNS() - stateStart) * VU_TIME_SCALE;
     }
     if (!stateReady) {
         sToonWanted = 0;
@@ -3644,7 +3651,7 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     u.misc[3] = (float)layer;
     u.light2[0] = consts[41]; u.light2[1] = consts[45]; u.light2[2] = consts[49]; u.light2[3] = consts[53];
     environment_uniform(&u);
-    if (measureState) { gDrawVuUniformNs += SDL_GetTicksNS() - phaseStart; }
+    if (measureState) { gDrawVuUniformNs += (SDL_GetTicksNS() - phaseStart) * VU_TIME_SCALE; }
     if (measureState) { phaseStart = SDL_GetTicksNS(); }
     d.vu = 1;
     d.strip = strip;
@@ -3681,7 +3688,7 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
             return; /* a debris batch with every triangle flagged: no geometry or alpha snapshot to submit */
         }
     }
-    if (measureState) { gDrawVuIndexNs += SDL_GetTicksNS() - phaseStart; phaseStart = SDL_GetTicksNS(); }
+    if (measureState) { gDrawVuIndexNs += (SDL_GetTicksNS() - phaseStart) * VU_TIME_SCALE; phaseStart = SDL_GetTicksNS(); }
     date_snapshot(&d);
     gsTargets[d.target].draws++;
     gsTargets[d.target].gen = gGsPageGen[gsTargets[d.target].fbp & 511];
@@ -3705,7 +3712,7 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
                         gsVuVertCount += bridge + count - 1u;
                         last->count += bridge + count - 1u;
                         gDrawVuStateSame++;
-                        if (measureState) { gDrawVuRecordNs += SDL_GetTicksNS() - phaseStart; }
+                        if (measureState) { gDrawVuRecordNs += (SDL_GetTicksNS() - phaseStart) * VU_TIME_SCALE; }
                         return;
                     }
                 }
@@ -3714,7 +3721,7 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
                 last->count += d.count;
                 memcpy(&gsVuVerts[gsVuVertCount * 12], vertices, count * 48);
                 gsVuVertCount += count;
-                if (measureState) { gDrawVuRecordNs += SDL_GetTicksNS() - phaseStart; }
+                if (measureState) { gDrawVuRecordNs += (SDL_GetTicksNS() - phaseStart) * VU_TIME_SCALE; }
                 return;
             }
         } else {
@@ -3726,7 +3733,7 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     d.uniform = (int)gsVuUniCount;
     gsVuUni[gsVuUniCount++] = u;
     gsDraws[gsDrawCount++] = d;
-    if (measureState) { gDrawVuRecordNs += SDL_GetTicksNS() - phaseStart; }
+    if (measureState) { gDrawVuRecordNs += (SDL_GetTicksNS() - phaseStart) * VU_TIME_SCALE; }
     /* A script mod's rim light (bt3.look): after a fighter's shading layer, in the picture itself, the same triangles
        again (layer 6 of shaders/vu0.vert): light added along the edges of the silhouette, more on the side facing
        the light, nothing written to depth. */
