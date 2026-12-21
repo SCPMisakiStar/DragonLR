@@ -2,6 +2,7 @@
 #ifndef PORT_GS_TEXPACK_H
 #define PORT_GS_TEXPACK_H
 #include <stdint.h>
+#include <stddef.h>
 
 #define TEXPACK_DEBUG_CANDIDATES 24
 typedef struct TexPackDebugCandidate {
@@ -60,5 +61,6 @@ int TexPack_Get(int id, TexPackImage *img);
 /* As above, but pins the image until TexPack_Release; safe for asynchronous backend uploads. */
 int TexPack_GetPinned(int id, TexPackImage *img);
 void TexPack_Release(int id);
+void TexPack_SetBudget(size_t budget); /* advisory CPU cache limit; explicit BT3_PACK_MB takes precedence */
 
 #endif
