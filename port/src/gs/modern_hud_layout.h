@@ -363,7 +363,7 @@ struct Painter {
             const float pulse = 0.72f + 0.28f * sinf((float)now * 18.0f + i * 2.4f);
             s.path(pts, 5, rgba(125, 55, 220, 0.90f * pulse), 5.2f * u, false);
             s.path(pts, 5, rgba(220, 165, 255, 0.98f * pulse), 2.7f * u, false);
-            s.path(pts, 5, rgba(255, 255, 255, 0.95f * pulse), 1.15f * u, false);
+            s.path(pts, 5, rgba(235, 205, 255, 0.98f * pulse), 1.15f * u, false);
             const float bx = v.X(x), by = v.Y(baseY);
             s.glow(bx, by, 7.0f * u, rgba(235, 195, 255, 0.72f * pulse),
                    rgba(155, 75, 245, 0.38f * pulse));
