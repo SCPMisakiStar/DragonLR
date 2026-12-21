@@ -54,17 +54,11 @@ final class MusicLibraryStore implements AutoCloseable {
         SQLiteDatabase db = helper.getWritableDatabase();
         db.beginTransaction();
         try {
-            long addedAt = now;
-            int enabled = 1;
-            int rightsStatus = RIGHTS_PENDING;
-            try (Cursor cursor = db.query(TABLE, new String[] {COL_ADDED_AT, COL_ENABLED, COL_RIGHTS},
+            boolean exists;
+            try (Cursor cursor = db.query(TABLE, new String[] {COL_ID},
                     COL_PROVIDER + "=? AND " + COL_PROVIDER_TRACK_ID + "=?",
                     new String[] {provider, providerTrackId}, null, null, null)) {
-                if (cursor.moveToFirst()) {
-                    addedAt = cursor.getLong(0);
-                    enabled = cursor.getInt(1);
-                    rightsStatus = cursor.getInt(2);
-                }
+                exists = cursor.moveToFirst();
             }
 
             ContentValues values = new ContentValues();
@@ -78,11 +72,18 @@ final class MusicLibraryStore implements AutoCloseable {
             values.put(COL_DURATION_MS, durationMs);
             values.put(COL_LICENSE_URI, licenseUri);
             values.put(COL_ATTRIBUTION, attribution);
-            values.put(COL_ADDED_AT, addedAt);
             values.put(COL_UPDATED_AT, now);
-            values.put(COL_ENABLED, enabled);
-            values.put(COL_RIGHTS, rightsStatus);
-            db.insertWithOnConflict(TABLE, null, values, SQLiteDatabase.CONFLICT_REPLACE);
+
+            if (exists) {
+                /* Update metadata in place: never REPLACE the row and reset its identity/state. */
+                db.update(TABLE, values, COL_PROVIDER + "=? AND " + COL_PROVIDER_TRACK_ID + "=?",
+                        new String[] {provider, providerTrackId});
+            } else {
+                values.put(COL_ADDED_AT, now);
+                values.put(COL_ENABLED, 1);
+                values.put(COL_RIGHTS, RIGHTS_PENDING);
+                db.insertOrThrow(TABLE, null, values);
+            }
             db.setTransactionSuccessful();
         } finally {
             db.endTransaction();
