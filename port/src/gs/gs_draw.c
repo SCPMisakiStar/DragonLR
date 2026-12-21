@@ -121,6 +121,24 @@ int Port_FxAllowSpawn(void) {
 
 static GsBackend *sBackend;
 
+/* Per-object aura outline state, set only while a Powered Up fighter's model packets are recorded. */
+static int sPowerUpOutlineActive;
+static float sPowerUpOutlineColor[3];
+static float sPowerUpOutlineStrength;
+
+void GsGpu_SetPowerUpOutline(float r, float g, float b, float strength) {
+    sPowerUpOutlineColor[0] = r;
+    sPowerUpOutlineColor[1] = g;
+    sPowerUpOutlineColor[2] = b;
+    sPowerUpOutlineStrength = strength;
+    sPowerUpOutlineActive = strength > 0.0f;
+}
+
+void GsGpu_ClearPowerUpOutline(void) {
+    sPowerUpOutlineActive = 0;
+}
+
+
 /* Camera-relative weather billboards. Their vertices are reconstructed through the inverse
    stage projection, then submitted through the normal VU4 pipeline so the scene depth buffer
    rejects particles hidden by fighters and scenery. */
@@ -3255,6 +3273,33 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
         u.light2[3] = lk->rim / 100.0f * 1.4f;
         r.uniform = (int)gsVuUniCount;
         gsVuUni[gsVuUniCount++] = u;
+        gsDraws[gsDrawCount++] = r;
+    }
+    /* Powered Up: pure silhouette contour in the fighter's own aura colour. Unlike the optional script rim light
+       above, this pass has no directional-light modulation and is enabled only around that object's draw packets. */
+    if (sPowerUpOutlineActive && layer == 1 && gsTargets[d.target].fbp == (uint32_t)gGsMainFbp &&
+        gsDrawCount < MAX_DRAWS && gsVuUniCount < MAX_VU_UNIFORMS) {
+        GsDraw r = d;
+        Vu0Uniform outline = u;
+        uint64_t alpha = gGs.alpha[ctx], prim = gGs.prim, zbuf = gGs.zbuf[ctx];
+        gGs.alpha[ctx] = (alpha & ~0xFFull) | 0x48;
+        gGs.prim = prim | (1ull << 6);
+        gGs.zbuf[ctx] = zbuf | (1ull << 32);
+        r.pipeline = pipeline_get(ctx, strip ? 2 : 0, 1, 0);
+        gGs.alpha[ctx] = alpha;
+        gGs.prim = prim;
+        gGs.zbuf[ctx] = zbuf;
+        r.tex = gsWhite;
+        r.mode[0] = 0;
+        r.mode[3] = 0;
+        r.misc[1] = 0.0f;
+        outline.misc[3] = 7.0f;
+        outline.light2[0] = sPowerUpOutlineColor[0];
+        outline.light2[1] = sPowerUpOutlineColor[1];
+        outline.light2[2] = sPowerUpOutlineColor[2];
+        outline.light2[3] = sPowerUpOutlineStrength;
+        r.uniform = (int)gsVuUniCount;
+        gsVuUni[gsVuUniCount++] = outline;
         gsDraws[gsDrawCount++] = r;
     }
 }
