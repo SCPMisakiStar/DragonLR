@@ -148,6 +148,24 @@ void GsGpu_ClearPowerUpOutline(void) {
     sPowerUpOutlineActive = 0;
 }
 
+/* Copy the active object's outline into its queued VU1 part packets. VU1 runs after
+   BtlObjDraw_DrawModel returns, so the packet must own this state instead of relying
+   on the temporary global being active during GsGpu_DrawVu0. */
+int GsGpu_GetPowerUpOutline(float *out) {
+    if (!sPowerUpOutlineActive || out == NULL) {
+        return 0;
+    }
+    out[0] = sPowerUpOutlineColor[0];
+    out[1] = sPowerUpOutlineColor[1];
+    out[2] = sPowerUpOutlineColor[2];
+    out[3] = sPowerUpOutlineStrength;
+    out[4] = 1.0f;
+    out[5] = sPowerUpOutlineThickness;
+    out[6] = sPowerUpOutlineExpansion;
+    out[7] = 0.0f;
+    return 1;
+}
+
 
 /* Camera-relative weather billboards. Their vertices are reconstructed through the inverse
    stage projection, then submitted through the normal VU4 pipeline so the scene depth buffer
@@ -3124,6 +3142,7 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     uint32_t i, base, out;
     uint64_t stateStart = 0, phaseStart = 0;
     int stateReady, measureState, strip = layer != 4;
+    int packetOutline = consts != NULL && consts[100] > 0.5f;
 
     if (count < 3 || gsVuVertCount + count > MAX_VU_VERTS || (!strip && gsVuIdxCount + (count - 2) * 3 > MAX_VU_IDX) || gsDrawCount == MAX_DRAWS ||
         gsVuUniCount == MAX_VU_UNIFORMS) {
@@ -3287,7 +3306,7 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     }
     /* Powered Up: pure silhouette contour in the fighter's own aura colour. Unlike the optional script rim light
        above, this pass has no directional-light modulation and is enabled only around that object's draw packets. */
-    if (sPowerUpOutlineActive && layer == 1 && gsTargets[d.target].fbp == (uint32_t)gGsMainFbp &&
+    if (packetOutline && layer == 1 && gsTargets[d.target].fbp == (uint32_t)gGsMainFbp &&
         gsDrawCount < MAX_DRAWS && gsVuUniCount < MAX_VU_UNIFORMS) {
         GsDraw r = d;
         Vu0Uniform outline = u;
@@ -3308,12 +3327,12 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
         r.mode[3] = 0;
         r.misc[1] = 0.0f;
         outline.misc[3] = 7.0f;
-        outline.light2[0] = sPowerUpOutlineColor[0];
-        outline.light2[1] = sPowerUpOutlineColor[1];
-        outline.light2[2] = sPowerUpOutlineColor[2];
-        outline.light2[3] = sPowerUpOutlineStrength;
-        outline.target[1] = sPowerUpOutlineThickness;
-        outline.target[2] = sPowerUpOutlineExpansion;
+        outline.light2[0] = consts[96];
+        outline.light2[1] = consts[97];
+        outline.light2[2] = consts[98];
+        outline.light2[3] = consts[99];
+        outline.target[1] = consts[101];
+        outline.target[2] = consts[102];
         r.uniform = (int)gsVuUniCount;
         gsVuUni[gsVuUniCount++] = outline;
         gsDraws[gsDrawCount++] = r;
