@@ -177,6 +177,9 @@ public class LauncherActivity extends Activity {
             ImageView image = new ImageView(this);
             image.setImageBitmap(composite);
             image.setScaleType(ImageView.ScaleType.FIT_XY);
+            // El arte actúa como una capa translúcida: deja ver el vídeo sin atenuar
+            // el overlay ni los controles que se dibujan por encima.
+            image.setAlpha(0.5f);
             frame.addView(image, new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT,
                     FrameLayout.LayoutParams.MATCH_PARENT));
@@ -189,7 +192,7 @@ public class LauncherActivity extends Activity {
     private void addLauncherVideoBackground(FrameLayout frame) {
         String path = launcherVideoPrefs().getString(PREF_LAUNCHER_VIDEO_PATH, "");
         if (path.isEmpty() || !new File(path).isFile()) return;
-        TextureView video = new TextureView(this); video.setOpaque(false); video.setAlpha(0.5f); launcherVideoTexture = video;
+        TextureView video = new TextureView(this); video.setOpaque(false); video.setAlpha(1.0f); launcherVideoTexture = video;
         video.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
             @Override public void onSurfaceTextureAvailable(SurfaceTexture surface, int width, int height) { if (launcherVideoTexture == video) startLauncherVideoPlayback(surface); }
             @Override public void onSurfaceTextureSizeChanged(SurfaceTexture surface, int width, int height) { }
@@ -250,10 +253,10 @@ public class LauncherActivity extends Activity {
     private FrameLayout createMenuRoot(boolean showBack) {
         releaseLauncherVideoPlayback(); launcherVideoTexture = null;
         FrameLayout frame = new FrameLayout(this); frame.setBackgroundColor(Color.BLACK);
-        // Orden de capas: fondo negro < vídeo (50 %) < overlay < arte y controles del Launcher.
+        // Orden de capas: fondo negro < vídeo < arte translúcido (50 %) < overlay < controles.
         addLauncherVideoBackground(frame);
-        addLauncherVideoOverlay(frame);
         addLauncherArtwork(frame);
+        addLauncherVideoOverlay(frame);
         if (showBack) {
             addSubmenuArtwork(frame);
             if (submenuArtworkView != null) submenuArtworkView.setVisibility(View.GONE);
