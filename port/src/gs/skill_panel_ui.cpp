@@ -182,6 +182,11 @@ struct ImSink {
         SDL_GPUTexture *tex = which == ART_SQUARE ? sSkillBtnSquare :
                               which == ART_CIRCLE ? sSkillBtnCircle : sSkillBtnTriangle;
         if (tex != NULL) {
+            const float cx = (x0 + x1) * 0.5f;
+            const float cy = (y0 + y1) * 0.5f;
+            const float innerRadius = (x1 - x0 < y1 - y0 ? x1 - x0 : y1 - y0) * 0.39f;
+            // White backing shows through the transparent center of each modern button icon.
+            dl->AddCircleFilled(P(cx, cy), innerRadius * k, IM_COL32(255, 255, 255, 255), 48);
             const ImU32 tint = usable ? IM_COL32(255, 255, 255, 255) : IM_COL32(148, 148, 148, 255);
             dl->AddImage(ImTextureRef((ImTextureID)(intptr_t)tex), P(x0, y0), P(x1, y1),
                          ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f), tint);
