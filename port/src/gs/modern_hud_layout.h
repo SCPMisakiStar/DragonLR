@@ -329,6 +329,47 @@ struct Painter {
         }
     }
 
+    /* Powered Up: intermittent, clearly visible violet-white lightning bolts
+       appear at changing positions along the whole five-section bar. */
+    void draw_powered_up_lightning(const View &v, float x0, float x1, const float *heights) {
+        if (x1 <= x0) return;
+        const int tick = (int)floor(now * 5.5);
+        for (int i = 0; i < 8; ++i) {
+            /* A stable hash per time slice makes each bolt jump to a new random-looking
+               position and shape without introducing nondeterministic game state. */
+            const float seed = (float)(tick * 17 + i * 31);
+            const float r0 = 0.5f + 0.5f * sinf(seed * 12.9898f + 0.7f);
+            const float r1 = 0.5f + 0.5f * sinf(seed * 7.233f + 2.1f);
+            const float r2 = 0.5f + 0.5f * sinf(seed * 19.731f + 4.3f);
+            const float t = 0.035f + 0.93f * r0;
+            const float x = x0 + (x1 - x0) * t;
+            const float scaled = t * 5.0f;
+            const int section = scaled >= 4.0f ? 4 : (int)scaled;
+            const float local = section == 4 ? 0.0f : scaled - (float)section;
+            const float h0 = heights[section];
+            const float h1 = section < 4 ? heights[section + 1] : heights[section];
+            const float height = h0 + (h1 - h0) * local;
+            const float side = (i & 1) ? -1.0f : 1.0f;
+            const float length = 9.0f + 9.0f * r1;
+            const float sway = (r2 - 0.5f) * 9.0f;
+            const float baseY = curve(x) + 44.0f + (side < 0.0f ? height : 0.0f);
+            const float pts[10] = {
+                v.X(x), v.Y(baseY),
+                v.X(x + sway * 0.22f), v.Y(baseY + side * length * 0.32f),
+                v.X(x - sway * 0.38f), v.Y(baseY + side * length * 0.61f),
+                v.X(x + sway), v.Y(baseY + side * length * 0.82f),
+                v.X(x + sway * 0.72f), v.Y(baseY + side * length)
+            };
+            const float pulse = 0.72f + 0.28f * sinf((float)now * 18.0f + i * 2.4f);
+            s.path(pts, 5, rgba(125, 55, 220, 0.90f * pulse), 5.2f * u, false);
+            s.path(pts, 5, rgba(220, 165, 255, 0.98f * pulse), 2.7f * u, false);
+            s.path(pts, 5, rgba(255, 255, 255, 0.95f * pulse), 1.15f * u, false);
+            const float bx = v.X(x), by = v.Y(baseY);
+            s.glow(bx, by, 7.0f * u, rgba(235, 195, 255, 0.72f * pulse),
+                   rgba(155, 75, 245, 0.38f * pulse));
+        }
+    }
+
     void draw_powered_up_sparks(const View &v, float x0, float x1, const float *heights) {
         for (int i = 0; i < 28; ++i) {
             const float phase = (float)fmod(now * (0.13 + 0.018 * (i % 5)) + i * 0.137, 1.0);
@@ -885,6 +926,7 @@ struct Painter {
                     s.poly(divider, 4, rgba(0, 0, 0, 1));
                 }
                 draw_powered_up_sparks(kiView, kKiX, kiRowEnd, heights);
+                draw_powered_up_lightning(kiView, kKiX, kiRowEnd, heights);
             }
         }
         A = keepA; u = baseU; tintR = r; tintG = g; tintB = b;
