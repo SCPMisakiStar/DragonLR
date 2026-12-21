@@ -858,15 +858,13 @@ s32 EftAura_GetRimColor(s32 objId, f32 *out) {
         return 0;
     }
     aura = task->work;
-    /* Powered Up fades the aura itself out (EftAura_Command(..., 6)), but its
-       configured colour remains valid and must still drive the character contour. */
-    if (!(aura->flags & 1)) {
+    if (!(aura->flags & 1) || aura->alpha <= 0.001f) {
         return 0;
     }
     out[0] = aura->colorStart.x * 255.0f;
     out[1] = aura->colorStart.y * 255.0f;
     out[2] = aura->colorStart.z * 255.0f;
-    out[3] = 1.0f;
+    out[3] = aura->alpha * 1.35f;
     return 1;
 }
 
