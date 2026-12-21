@@ -33,7 +33,7 @@ Capture a Perfetto trace of a fight and the menus and check: the thread list mat
 
 ## Performance statistics (`perf_log`)
 
-Setting `perf_log` (launcher: Opciones > Rendimiento, "Registrar estadísticas de rendimiento (diagnóstico)"; off by default, applies at once). Every two seconds each channel logs one line,
+Setting `perf_log` (launcher: Avanzado > Diagnóstico, "Registrar estadísticas de rendimiento"; off by default, applies at once). Every two seconds each channel logs one line,
 `perf: <channel> n= avg= max= bins(<8,<17,<25,<34,<50,>=50 ms)=...`. Channels: `tick` and `work` (game thread, from
 `vblank_wait` in `plat_stub.c`; a fight tick is two blanks, so 33.4 ms is on time), `frame_end` and `picture` (render thread,
 around `GsGpu_FrameEnd` in `gs_core.c`). Code: `port/src/gs/perf_stats.c`. Use: turn it on, play a fight, send the log.

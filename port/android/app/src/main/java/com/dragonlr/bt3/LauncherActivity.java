@@ -1551,7 +1551,7 @@ public class LauncherActivity extends Activity {
     }
 
     private void showSidePanel(int panel) {
-        if (transitioning || (menuScreen != 2 && menuScreen != 3) || panel < 1 || panel > 6) return;
+        if (transitioning || (menuScreen != 2 && menuScreen != 3) || panel < 1 || panel > 7) return;
         if (activePanel == panel && activeSidePanel != null) return;
         if (activeSidePanel != null) {
             activeSidePanel.animate().cancel();
@@ -1583,7 +1583,7 @@ public class LauncherActivity extends Activity {
         panelRoot.addView(panelScroll, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
-        String panelTitle = panel == 1 ? "JUGAR" : panel == 2 ? "BIBLIOTECA" : panel == 3 ? "INFO" : panel == 4 ? "DEBUG" : panel == 5 ? "HISTORIAL" : "MISC";
+        String panelTitle = panel == 1 ? "JUGAR" : panel == 2 ? "BIBLIOTECA" : panel == 3 ? "INFO" : panel == 4 ? "DEBUG" : panel == 5 ? "HISTORIAL" : panel == 7 ? "DIAGNÓSTICO" : "MISC";
         TextView title = createPanelText(panelTitle, 23, HIGHLIGHT_COLOR);
         content.addView(title, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(42)));
@@ -1599,6 +1599,8 @@ public class LauncherActivity extends Activity {
                         ? "Diagnóstico y métricas disponibles."
                         : panel == 5
                         ? "Registros de sesiones y errores guardados."
+                        : panel == 7
+                        ? "Opciones para hacer pruebas y enviar registros. Escriben en el registro del juego; no cambian cómo se ve ni cómo se juega."
                         : "Ajustes de inicio compartidos con el motor y el menú del juego.",
                 12, Color.rgb(210, 210, 210));
         subtitle.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
@@ -1695,6 +1697,12 @@ public class LauncherActivity extends Activity {
                     addPanelAction(content, label, true, () -> showLogActions(log));
                 }
             }
+        } else if (panel == 7) {
+            addSideEngineToggle(content, "Registrar estadísticas de rendimiento", "perf_log", 0, 7);
+            addSettingNote(content, "Cada dos segundos escribe en el registro una línea por medida (busca \"perf:\"): duración del tick del juego, su trabajo propio, el fotograma del renderizador y el intervalo entre imágenes, con un pequeño histograma. Sirve para localizar tirones en combate y enviar registros; casi no consume. Se aplica al instante.");
+            addSideEngineToggle(content, "Medir el tiempo de GPU", "gpu_time_probe", 0, 7);
+            addSettingNote(content, "Un frame de cada 30 espera a que la GPU esté libre y mide su tiempo a solas, y lo escribe en el registro (gpu-alone). Provoca un tirón pequeño cada segundo; úsalo solo para enviar registros. En Vulkan, 10 frames después se mide otro con todos los recortes a 1 píxel (gpu-lab) para separar el coste de relleno del coste por draw, y otro sin ningún draw (gpu-lab-nodraw) para medir solo los pases, otro sin cargar ni guardar adjuntos (gpu-lab-nopass) otro sin repetir nada, solo las subidas (gpu-lab-uploads) y otro sin copias ni efectos (gpu-lab-nonative): esos frames se ven mal a propósito. Con OpenGL ES no hay tirón: se mide un frame de cada 4 con una consulta asíncrona de la GPU (gpu-gl), si el driver la ofrece.");
+            addSettingNote(content, "Para comparar rendimiento: activa las estadísticas, juega un combate de un minuto y envía el registro desde Historial. Cambiar de ajuste con el juego en segundo plano se aplica en un segundo.");
         } else if (panel == 6) {
             addSettingNote(content, "Estos ajustes se guardan en bt3_settings.txt y se comparten con Misc dentro del juego. Se aplican al iniciar una partida.");
             addMiscEngineToggle(content, "Skip Logo", "skip_logos");
@@ -1887,6 +1895,15 @@ public class LauncherActivity extends Activity {
             int next = engineSetting(key, 0) == 0 ? 1 : 0;
             saveEngineSetting(key, next);
             refreshSidePanel(6);
+        });
+    }
+
+    /* An engine setting's toggle in one of the side panels (Avanzado), which it redraws after a change. */
+    private void addSideEngineToggle(LinearLayout content, String label, String key, int fallback, int panel) {
+        boolean initial = engineSetting(key, fallback) != 0;
+        addPanelAction(content, label + " · " + (initial ? "ACTIVADO" : "DESACTIVADO"), true, () -> {
+            saveEngineSetting(key, engineSetting(key, fallback) == 0 ? 1 : 0);
+            refreshSidePanel(panel);
         });
     }
 
@@ -2119,8 +2136,6 @@ public class LauncherActivity extends Activity {
             addEngineChoice(content, "Hilo de renderizado", "render_thread", 1,
                     new int[] {1, 0}, new String[] {"Activado (recomendado)", "Desactivado"});
             addSettingNote(content, "En Vulkan y equipos con más de 2 núcleos lógicos, separa el envío gráfico del hilo del juego para solapar trabajo de CPU. Requiere reiniciar. OpenGL y equipos de 2 núcleos o menos lo desactivan automáticamente.");
-            addEngineToggle(content, "Medir el tiempo de GPU (diagnóstico)", "gpu_time_probe", 0);
-            addSettingNote(content, "Un frame de cada 30 espera a que la GPU esté libre y mide su tiempo a solas, y lo escribe en el registro (gpu-alone). Provoca un tirón pequeño cada segundo; úsalo solo para enviar registros. En Vulkan, 10 frames después se mide otro con todos los recortes a 1 píxel (gpu-lab) para separar el coste de relleno del coste por draw, y otro sin ningún draw (gpu-lab-nodraw) para medir solo los pases, otro sin cargar ni guardar adjuntos (gpu-lab-nopass) otro sin repetir nada, solo las subidas (gpu-lab-uploads) y otro sin copias ni efectos (gpu-lab-nonative): esos frames se ven mal a propósito. Con OpenGL ES no hay tirón: se mide un frame de cada 4 con una consulta asíncrona de la GPU (gpu-gl), si el driver la ofrece.");
             addEngineToggle(content, "Compartir la copia de alfa por frame (experimental)", "gpu_date_share", 0);
             addSettingNote(content, "Hace una sola copia de los bytes alfa por frame en vez de una por cada tanda de capas que los consultan. Cada copia corta el pase de render y en la Mali de un combate pesado cuestan unos 12 ms. Solo comparte entre tandas de capas del escenario (las de la interfaz, como las barras de vida, siguen con su copia propia). Puede cambiar el aspecto de alguna capa del escenario: si lo ves, déjalo desactivado. Requiere reiniciar.");
             addEngineChoice(content, "Movimiento fluido", "interp", 0,
@@ -2131,8 +2146,6 @@ public class LauncherActivity extends Activity {
             addEngineChoice(content, "Búfer de audio", "audio_buffer", 0,
                     new int[] {0, 1, 2, 3}, new String[] {"Automático (recomendado)", "256 muestras (menor latencia)", "512 muestras", "1024 muestras (más estable)"});
             addSettingNote(content, "Tamaño del búfer de salida de audio. Un búfer pequeño reduce el retraso del sonido pero puede cortarse en teléfonos modestos; uno grande es más estable y retrasa un poco el sonido. Requiere reiniciar el juego.");
-            addEngineToggle(content, "Registrar estadísticas de rendimiento (diagnóstico)", "perf_log", 0);
-            addSettingNote(content, "Cada dos segundos escribe en el registro una línea por medida (busca \"perf:\"): duración del tick del juego, su trabajo propio, el fotograma del renderizador y el intervalo entre imágenes, con un pequeño histograma. Sirve para localizar tirones en combate y enviar registros; casi no consume. Se aplica al instante.");
             addEngineToggle(content, "Caché persistente de texturas", "tex_cache", 0);
             addSettingNote(content, "La caché guarda en almacenamiento las texturas de reemplazo ya decodificadas y sus mipmaps para reutilizarlas al iniciar de nuevo. No almacena modelos, animaciones, colisiones ni el estado de destrucción de los escenarios. Los hashes de las texturas del juego se siguen comprobando en tiempo real. Requiere reiniciar el juego y ocupa almacenamiento adicional.");
             addSettingNote(content, "Son opciones del apartado Video del menú interno. El renderizador y el movimiento fluido pueden requerir reiniciar el juego; el movimiento fluido puede aumentar la carga y la latencia.");
@@ -2236,6 +2249,7 @@ public class LauncherActivity extends Activity {
         addMenuOption(currentMenuColumn, "Info", true);
         addMenuOption(currentMenuColumn, "Debug", true);
         addMenuOption(currentMenuColumn, "Historial", true);
+        addMenuOption(currentMenuColumn, "Diagnóstico", true);
         currentMenuRoot = root;
         menuScreen = 3;
         activePanel = 0;
@@ -2614,6 +2628,7 @@ public class LauncherActivity extends Activity {
             if ("Info".contentEquals(option.getText())) showSidePanel(3);
             else if ("Debug".contentEquals(option.getText())) showSidePanel(4);
             else if ("Historial".contentEquals(option.getText())) showSidePanel(5);
+            else if ("Diagnóstico".contentEquals(option.getText())) showSidePanel(7);
         }
     }
 
