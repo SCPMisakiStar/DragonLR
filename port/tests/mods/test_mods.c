@@ -85,36 +85,35 @@ int main(void) {
         "  settings = { { id = 'size', label = 'Size', type = 'slider', min = 0, max = 100, default = 50 },\n"
         "               { id = 'show', type = 'toggle', default = true },\n"
         "               { id = 'mode', type = 'choice', choices = { 'a', 'b', 'c' }, default = 2 },\n"
-        "               { id = 'extra01', type = 'slider', min = 0, max = 1, default = 1 },\n"}
-        "               { id = 'extra02', type = 'slider', min = 0, max = 1, default = 1 },\n"}
-        "               { id = 'extra03', type = 'slider', min = 0, max = 1, default = 1 },\n"}
-        "               { id = 'extra04', type = 'slider', min = 0, max = 1, default = 1 },\n"}
-        "               { id = 'extra05', type = 'slider', min = 0, max = 1, default = 1 },\n"}
-        "               { id = 'extra06', type = 'slider', min = 0, max = 1, default = 1 },\n"}
-        "               { id = 'extra07', type = 'slider', min = 0, max = 1, default = 1 },\n"}
-        "               { id = 'extra08', type = 'slider', min = 0, max = 1, default = 1 },\n"}
-        "               { id = 'extra09', type = 'slider', min = 0, max = 1, default = 1 },\n"}
-        "               { id = 'extra10', type = 'slider', min = 0, max = 1, default = 1 },\n"}
-        "               { id = 'extra11', type = 'slider', min = 0, max = 1, default = 1 },\n"}
-        "               { id = 'extra12', type = 'slider', min = 0, max = 1, default = 1 },\n"}
-        "               { id = 'extra13', type = 'slider', min = 0, max = 1, default = 1 },\n"}
-        "               { id = 'extra14', type = 'slider', min = 0, max = 1, default = 1 },\n"}
-        "               { id = 'extra15', type = 'slider', min = 0, max = 1, default = 1 },\n"}
-        "               { id = 'extra16', type = 'slider', min = 0, max = 1, default = 1 },\n"}
-        "               { id = 'extra17', type = 'slider', min = 0, max = 1, default = 1 },\n"}
-        "               { id = 'extra18', type = 'slider', min = 0, max = 1, default = 1 },\n"}
-        "               { id = 'extra19', type = 'slider', min = 0, max = 1, default = 1 },\n"}
-        "               { id = 'extra20', type = 'slider', min = 0, max = 1, default = 1 },\n"}
-        "               { id = 'extra21', type = 'slider', min = 0, max = 1, default = 1 },\n"}
-        "               { id = 'extra22', type = 'slider', min = 0, max = 1, default = 1 },\n"}
-        "               { id = 'extra23', type = 'slider', min = 0, max = 1, default = 1 },\n"}
-        "               { id = 'extra24', type = 'slider', min = 0, max = 1, default = 1 },\n"}
-        "               { id = 'extra25', type = 'slider', min = 0, max = 1, default = 1 },\n"}
-        "               { id = 'extra26', type = 'slider', min = 0, max = 1, default = 1 },\n"}
-        "               { id = 'extra27', type = 'slider', min = 0, max = 1, default = 1 },\n"}
-        "               { id = 'extra28', type = 'slider', min = 0, max = 1, default = 1 },\n"}
-        "               { id = 'extra29', type = 'slider', min = 0, max = 1, default = 1 } },\n\n"}
-        "  on_hud = function(hud, game)\n"
+        "               { id = 'extra01', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra02', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra03', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra04', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra05', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra06', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra07', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra08', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra09', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra10', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra11', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra12', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra13', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra14', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra15', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra16', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra17', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra18', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra19', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra20', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra21', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra22', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra23', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra24', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra25', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra26', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra27', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra28', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra29', type = 'slider', min = 0, max = 1, default = 1 } },\n"
         "    if not bt3.setting('show') or bt3.setting('mode') ~= 2 then error('settings') end\n"
         "    hud.fill(10, 20, bt3.setting('size'), 8, bt3.rgba(255, 0, 0, 128), 2)\n"
         "    hud.text(hud.w / 2, 30, util.label(game), 0xFFFFFFFF, 20, 'center')\n"
