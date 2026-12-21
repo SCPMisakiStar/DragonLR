@@ -867,9 +867,6 @@ void TexPack_SetStage(int stage_id) {
 }
 
 
-static size_t image_allocation_bytes(const TexPackImage *img) {
-    size_t n = 0;
-
 static size_t image_payload_bytes(const TexPackImage *img) {
     size_t n = 0;
     int level;
