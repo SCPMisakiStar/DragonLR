@@ -379,41 +379,247 @@ local function draw_status(hud, v, f)
     end
 end
 
-local function draw_team(hud, v, side, f, now)
+-- Intersección horizontal de un polígono convexo a una altura dada.
+local function scan_x(pts, y)
+    local n, lo, hi = #pts // 2, 1e9, -1e9
+    for i = 1, n do
+        local j = i % n + 1
+        local xa, ya, xb, yb = pts[2*i-1], pts[2*i], pts[2*j-1], pts[2*j]
+        if ya == yb then
+            if ya == y then lo, hi = min(lo, xa, xb), max(hi, xa, xb) end
+        elseif (ya <= y and yb >= y) or (yb <= y and ya >= y) then
+            local x = xa + (xb-xa)*(y-ya)/(yb-ya)
+            lo, hi = min(lo,x), max(hi,x)
+        end
+    end
+    return lo, hi
+end
+
+local ACC = {
+    -- Coordenadas en el HUD (960x432): corresponden al marco verde y al rojo de la captura.
+    -- Bandeja de personajes: x=350..580, y=113..156 en la imagen de referencia.
+    x0 = 164, x1 = 272, x1b = 269, top = 53, yl = 73, yr = 71,
+    -- Cinco retratos compactos, distribuidos horizontalmente con su barra de vida debajo.
+    cx = 171, cy = 56, cs = 13, gap = 6.5,
+    -- Barra Tag: x=590..732, y=81..112; conserva su tamaño y proporción.
+    mx0 = 277, mx1 = 343, my0 = 38, my1 = 52, lean = 1.8,
+}
+local RELAY = { -- barra de relevo (cian) y su "listo"
+    top = { 132, 236, 255 }, bot = { 38, 138, 255 }, fullTop = { 255, 250, 205 }, fullBot = { 255, 205, 60 },
+}
+
+local function acc_view(hud, right, x_setting, y_setting)
+    local sh, oy = bt3.setting(x_setting), bt3.setting(y_setting)
+    return {
+        X = function(x) x = x + sh; return right and (hud.w - x) or x end,
+        Y = function(y) return y + oy end,
+    }
+end
+
+-- el acero de la bandeja: de la sombra del marco a lo más hondo, siempre más oscuro que el marco
+local function tray_col(y, k)
+    local t = clamp01((y - ACC.top) / (ACC.yl - ACC.top))
+    k = k or 1
+    return rgba(lerp(66, 36, t) * k, lerp(94, 56, t) * k, lerp(110, 70, t) * k, 1)
+end
+
+-- polígono convexo con ese degradado (como steel_poly, pero en coordenadas del HUD)
+local function tray_poly(hud, v, pts)
+    local n = #pts // 2
+    local ys, seen, y0, y1 = {}, {}, 1e9, -1e9
+    for i = 1, n do
+        local y = pts[2 * i]
+        y0, y1 = min(y0, y), max(y1, y)
+        if not seen[y] then seen[y] = true; ys[#ys + 1] = y end
+    end
+    local yy = y0 + 4
+    while yy < y1 - 0.01 do
+        if not seen[yy] then ys[#ys + 1] = yy end
+        yy = yy + 4
+    end
+    table.sort(ys)
+    local L, R, C = {}, {}, {}
+    for _, y in ipairs(ys) do
+        local lo, hi = scan_x(pts, y)
+        if lo <= hi then
+            L[#L + 1], R[#R + 1], C[#C + 1] = { v.X(lo), v.Y(y) }, { v.X(hi), v.Y(y) }, tray_col(y)
+        end
+    end
+    if #L >= 2 then hud.band(L, R, C, C) end
+end
+
+local function tray_pts(v, pts)
+    local p = {}
+    for i = 1, #pts, 2 do p[#p + 1] = { v.X(pts[i]), v.Y(pts[i + 1]) } end
+    return p
+end
+local function tray_path(hud, v, pts, col, th, closed) hud.path(tray_pts(v, pts), col, th, closed or false) end
+local function tray_fill(hud, v, pts, col) hud.poly(tray_pts(v, pts), col) end
+
+-- relleno de un paralelogramo inclinado (la inclinación de las piezas del marco) con degradado vertical
+local function slant_bar(hud, v, x0, x1, y0, y1, lean, ctop, cbot)
+    hud.band({ { v.X(x0 + lean), v.Y(y0) }, { v.X(x1 + lean), v.Y(y0) } },
+             { { v.X(x0), v.Y(y1) }, { v.X(x1), v.Y(y1) } }, { ctop, ctop }, { cbot, cbot })
+end
+
+-- la sombra que el marco echa sobre la bandeja: sigue el borde de abajo de la cabeza y de la placa del ki
+local function tray_shadow(hud, V)
+    local v = V.out
+    local pts = { 106.5, 50, 88, 50, 70, 50, 63, 53.5, 54, 57.8, 44, 60.2, 36, 60.8, 28, 60.6, 20, 59.5, 13, 57.2, 9, 54 }
+    local T, B = {}, {}
+    for i = 1, #pts // 2 do
+        local x, y = pts[2 * i - 1], pts[2 * i]
+        T[i], B[i] = { v.X(x), v.Y(y) }, { v.X(x - 0.8), v.Y(y + 5.5) }
+    end
+    hud.band(T, B, rgba(0, 6, 12, 0.55), rgba(0, 6, 12, 0))
+end
+
+local function tray_rivet(hud, v, x, y)
+    hud.disc(v.X(x), v.Y(y), 1.15, rgba(18, 32, 42, 0.9))
+    hud.disc(v.X(x - 0.15), v.Y(y - 0.2), 0.8, rgba(132, 160, 176, 1))
+    hud.disc(v.X(x - 0.4), v.Y(y - 0.45), 0.3, rgba(226, 236, 244, 0.9))
+end
+
+-- las dos flechas del relevo (una va, otra vuelve)
+local function relay_icon(hud, v, cx, cy, col)
+    tray_path(hud, v, { cx - 3.6, cy - 1.8, cx + 2.4, cy - 1.8 }, col, 1.1)
+    tray_fill(hud, v, { cx + 4.6, cy - 1.8, cx + 2.2, cy - 3.6, cx + 2.2, cy }, col)
+    tray_path(hud, v, { cx + 3.6, cy + 1.8, cx - 2.4, cy + 1.8 }, col, 1.1)
+    tray_fill(hud, v, { cx - 4.6, cy + 1.8, cx - 2.2, cy, cx - 2.2, cy + 3.6 }, col)
+end
+
+-- el módulo de la barra de relevo: marco hundido, rótulo, barra con 5 marcas y las flechas
+local function draw_relay(hud, v, right, f, now)
+    local A = ACC
+    local g = clamp01((f.switch_gauge or 0) / 100000)
+    local full = g >= 0.999
+    local pulse = full and (0.78 + 0.22 * sin(now * 7)) or 1
+    local x0, x1, y0, y1, ln = A.mx0, A.mx1, A.my0, A.my1, A.lean
+
+    -- Placa de acero independiente, con el mismo sombreado y bisel que la cuña principal.
+    local outer = { x0 + ln, y0, x1 + ln, y0, x1, y1, x0, y1 }
+    tray_poly(hud, v, outer)
+    tray_path(hud, v, outer, rgba(18, 31, 42, 0.98), 0.9, true)
+    tray_path(hud, v, { x0 + ln + 1.2, y0 + 1.0, x1 + ln - 1.5, y0 + 1.0 }, rgba(218, 229, 238, 0.62), 0.65)
+    tray_path(hud, v, { x0 + 1.0, y1 - 1.0, x1 - 1.0, y1 - 1.0 }, rgba(12, 24, 34, 0.9), 0.75)
+
+    -- Rebaje mecanizado: el medidor queda hundido en la placa, no flotando sobre ella.
+    local bx0, bx1, by0, by1 = x0 + 4.0, x1 - 14.0, y0 + 10.0, y1 - 3.0
+    local bl = 1.45
+    local slot = { bx0 + bl, by0, bx1 + bl, by0, bx1, by1, bx0, by1 }
+    tray_fill(hud, v, slot, rgba(8, 17, 27, 1))
+    tray_path(hud, v, slot, rgba(5, 12, 20, 1), 0.75, true)
+    tray_path(hud, v, { bx0 + bl, by0 + 0.7, bx1 + bl, by0 + 0.7 }, rgba(94, 122, 142, 0.55), 0.5)
+
+    -- Rótulo grabado en la franja superior de metal.
+    local loc = bt3.locale()
+    local label = (loc == "es") and "RELEVO" or (loc == "pt") and "REVEZAMENTO" or "TAG"
+    local lc = full and rgba(255, 226, 96, 1) or rgba(190, 211, 225, 0.98)
+    hud.text(v.X(x0 + 4.2), v.Y(y0 + 7.2), label, lc, 7.1, right and "right" or "left",
+             { baseline = true, font = "ui", outline = rgba(12, 22, 30, 0.95), outline_size = 0.45 })
+
+    -- Carga auténtica del motor (0..100000), con cinco divisiones grabadas en el canal.
+    slant_bar(hud, v, bx0, bx1, by0, by1, bl, rgba(4, 12, 22, 1), rgba(12, 27, 40, 1))
+    if g > 0.004 then
+        local xf = lerp(bx0, bx1, g)
+        local ct = full and RELAY.fullTop or RELAY.top
+        local cb = full and RELAY.fullBot or RELAY.bot
+        slant_bar(hud, v, bx0, xf, by0, by1, bl,
+                  rgba(ct[1] * pulse, ct[2] * pulse, ct[3] * pulse, 1),
+                  rgba(cb[1] * pulse, cb[2] * pulse, cb[3] * pulse, 1))
+        if not full then
+            tray_path(hud, v, { xf + bl, by0, xf, by1 }, rgba(235, 250, 255, 0.95), 0.9)
+        end
+    end
+    for k = 1, 4 do
+        local xm = lerp(bx0, bx1, k / 5)
+        tray_path(hud, v, { xm + bl, by0 + 0.2, xm, by1 - 0.2 }, rgba(3, 10, 18, 0.78), 0.65)
+    end
+    tray_path(hud, v, { bx0 + bl, by0, bx1 + bl, by0, bx1, by1, bx0, by1 },
+              rgba(2, 8, 16, 0.95), 0.65, true)
+
+    -- Indicador grabado de dirección del relevo; cambia a dorado cuando está disponible.
+    local ic = full and rgba(255, 226, 96, pulse) or rgba(150, 196, 222, 0.95)
+    relay_icon(hud, v, x1 - 6.2, (by0 + by1) / 2, ic)
+    if full then
+        hud.glow((v.X(bx0) + v.X(bx1)) / 2, v.Y((by0 + by1) / 2), 24,
+                 rgba(255, 220, 90, 0.22 * pulse), rgba(255, 200, 60, 0.08 * pulse))
+    end
+end
+
+-- la fila de miembros: cara, borde según su estado y barra de vida (verde, amarilla la penúltima barra, roja la última)
+local function draw_members(hud, v, side, right, f, now)
+    local A = ACC
     local count = min(f.count or 1, 5)
-    if count < 2 then return end
-    if f.switch_gauge ~= nil then hud.hide_game("team") end
-    local size = 105 * K
+    local s, gap = A.cs, A.gap
+    local y0 = A.cy
+    local rw = count * s + (count - 1) * gap + 6
+    -- el carril hundido donde van las tarjetas
+    local ra, rb = v.X(A.cx - 3), v.X(A.cx - 3 + rw)
+    hud.fill(min(ra, rb), v.Y(y0 - 2.6), abs(rb - ra), s + 2.6 + 2.4 + 5.2, rgba(12, 22, 30, 0.6), 1.6)
     for i = 1, count do
         local m = f.members and f.members[i]
         local present = m and m.present
-        local cx = 1520 + (i - 1) * 125
-        local x, y = min(v.X(cx), v.X(cx + 105)), v.Y(430)
-        hud.fill(x, y, size, size, rgba(8, 14, 30, present and 0.92 or 0.4), 1)
+        local rx = A.cx + (i - 1) * (s + gap)
+        local xa, xb = v.X(rx), v.X(rx + s)
+        local x = min(xa, xb)
+        local yy = v.Y(y0)
         local hp, hpMax = m and m.hp or 0, (m and (m.hp_max or 0) > 0) and m.hp_max or 10000
+        local dead = present and hp <= 0
+        local isActive = i == (f.active or 1)
+        local isNext = (not isActive) and i == f.next and present and not dead
+
+        hud.fill(x, yy, s, s, rgba(8, 14, 30, present and 0.95 or 0.5), 1.0)
         if present then
-            hud.portrait(side, x, y, size, size, { member = i, head = 1.0, band = hp <= 0 and "grey" or "colour",
-                                                   tint = rgba(255, 255, 255, hp <= 0 and 0.55 or 1) })
+            hud.portrait(side, x, yy, s, s, {
+                member = i, head = TEAM_HEAD, band = dead and "grey" or "colour",
+                tint = rgba(255, 255, 255, dead and 0.55 or 1),
+            })
+            if dead then hud.fill(x, yy, s, s, rgba(0, 0, 0, 0.35), 1.0) end
         end
-        local bc = i == (f.active or 1) and rgba(110, 235, 255, 1) or i == f.next and rgba(255, 220, 70, 1) or rgba(170, 185, 205, 0.85)
-        hud.rect(x, y, size, size, bc, 1)
-        hud.fill(x, v.Y(545), size, 20 * K, rgba(6, 24, 20, 1))
+        local bc
+        if isActive then
+            local k = 0.8 + 0.2 * sin(now * 6)
+            bc = rgba(110 * k + 30, 230 * k + 20, 255, 1)
+        elseif isNext then bc = rgba(255, 220, 70, 1)
+        elseif dead then bc = rgba(90, 96, 110, 0.9)
+        else bc = rgba(160, 175, 195, present and 0.85 or 0.35) end
+        hud.path({ { x, yy }, { x + s, yy }, { x + s, yy + s }, { x, yy + s } }, bc, (isActive or isNext) and 1.3 or 0.8, true)
+        if isNext then -- punta amarilla en la esquina: el siguiente en entrar
+            local cx = right and x or x + s
+            local d = right and 1 or -1
+            hud.poly({ { cx, yy }, { cx + d * 3.5, yy }, { cx, yy + 3.5 } }, rgba(255, 220, 70, 1))
+        end
+        -- barra de vida: hp / hp_max, con el color de la barra de vida que le toca
+        local by = yy + s + 1.4
+        hud.fill(x, by, s, 2.4, rgba(6, 24, 20, present and 1 or 0.4), 0.6)
         if present and hp > 0 then
             local c = HPCOL[hp_kind(min(7, (hp + 9999) // 10000))][1]
-            hud.fill(x, v.Y(545), size * clamp01(hp / hpMax), 20 * K, rgba(c[1], c[2], c[3], 1))
+            hud.fill(x, by, s * clamp01(hp / hpMax), 2.4, rgba(c[1], c[2], c[3], 1), 0.6)
         end
     end
-    if f.switch_gauge ~= nil then
-        local g = clamp01(f.switch_gauge / 100000)
-        slant(hud, v, 1520, 2125, 580, 610, 610, 0.3, rgba(8, 17, 27, 1))
-        local full = g >= 0.999
-        local k = full and 0.8 + 0.2 * sin(now * 7) or 1
-        if g > 0.004 then
-            slant(hud, v, 1520, 1520 + 605 * g, 580, 610, 610, 0.3,
-                  full and rgba(255, 240 * k, 150 * k, 1) or rgba(130, 235, 255, 1),
-                  full and rgba(255 * k, 190 * k, 50 * k, 1) or rgba(38, 138, 255, 1))
-        end
-        path(hud, v, slant_pts(1520, 2125, 580, 610, 610, 0.3), rgba(160, 180, 200, 0.9), 6, true)
+end
+
+-- la bandeja entera (cuña + remaches + sombra del marco + relevo + miembros). exploding: sin la sombra del marco
+local function draw_team_tray(hud, V, side, right, f, now, exploding)
+    if min(f.count or 1, 5) < 2 then return end
+    local v = acc_view(hud, right, "team_data_x", "team_data_y")
+    local vr = acc_view(hud, right, "team_tag_x", "team_tag_y")
+    local A = ACC
+    tray_poly(hud, v, { A.x0, A.top, A.x1, A.top, A.x1b, A.yr, A.x0, A.yl })
+    tray_path(hud, v, { A.x1, A.top, A.x1b, A.yr, A.x0, A.yl, A.x0, A.top }, rgba(24, 40, 50, 0.9), 1.0)
+    tray_path(hud, v, { A.x1 - 1.2, 64, A.x1b - 1.2, A.yr - 1.4 }, rgba(190, 206, 220, 0.28), 0.6) -- canto iluminado
+    if not exploding then tray_shadow(hud, V) end
+    tray_rivet(hud, v, 264, 56)
+    tray_rivet(hud, v, 264, 70)
+    tray_rivet(hud, v, 168, 70)
+    draw_relay(hud, vr, right, f, now)
+    draw_members(hud, v, side, right, f, now)
+end
+
+local function draw_team(hud, v, side, f, now)
+    if f.switch_gauge ~= nil and min(f.count or 1, 5) >= 2 then
+        draw_team_tray(hud, { out = v }, side, v.right, f, now, false)
     end
 end
 
@@ -749,6 +955,10 @@ return {
           tip = "En los modos por equipos: los retratos y la vida de los miembros van en la bandeja metálica inferior; el medidor de carga Tag se muestra separado, en la franja superior junto a las barras de ki." },
         { id = "team", label = "Equipo (Tag / 5VS5)", type = "toggle", default = true,
           tip = "Retratos, vida de los miembros y barra de relevo bajo la placa derecha." },
+        { id = "team_data_x", label = "Equipo: ajuste horizontal", type = "slider", min = -40, max = 40, step = 1, default = 0 },
+        { id = "team_data_y", label = "Equipo: ajuste vertical", type = "slider", min = -30, max = 30, step = 1, default = 0 },
+        { id = "team_tag_x", label = "Tag: ajuste horizontal", type = "slider", min = -40, max = 40, step = 1, default = 0 },
+        { id = "team_tag_y", label = "Tag: ajuste vertical", type = "slider", min = -30, max = 30, step = 1, default = 0 },
     },
 
     on_hud = function(hud, game)
