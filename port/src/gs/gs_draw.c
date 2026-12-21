@@ -134,7 +134,7 @@ void GsGpu_SetPowerUpOutline(float r, float g, float b, float strength) {
     sPowerUpOutlineColor[2] = b;
     int thickness = Port_Setting("powerup_outline_thickness", 52);
     int intensity = Port_Setting("powerup_outline_intensity", 100);
-    int expansion = Port_Setting("powerup_outline_expansion", 0);
+    int expansion = Port_Setting("powerup_outline_expansion", 3);
     if (thickness < 0) thickness = 0; else if (thickness > 100) thickness = 100;
     if (intensity < 0) intensity = 0; else if (intensity > 200) intensity = 200;
     if (expansion < 0) expansion = 0; else if (expansion > 20) expansion = 20;
@@ -3291,14 +3291,18 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
         gsDrawCount < MAX_DRAWS && gsVuUniCount < MAX_VU_UNIFORMS) {
         GsDraw r = d;
         Vu0Uniform outline = u;
-        uint64_t alpha = gGs.alpha[ctx], prim = gGs.prim, zbuf = gGs.zbuf[ctx];
+        uint64_t alpha = gGs.alpha[ctx], prim = gGs.prim, zbuf = gGs.zbuf[ctx], test = gGs.test[ctx];
         gGs.alpha[ctx] = (alpha & ~0xFFull) | 0x48;
         gGs.prim = prim | (1ull << 6);
         gGs.zbuf[ctx] = zbuf | (1ull << 32);
+        /* The expanded silhouette lies outside the original depth-tested surface. Use ALWAYS for this pass,
+           otherwise the newly exposed contour pixels are rejected against the cleared background depth. */
+        gGs.test[ctx] = test & ~(1ull << 16);
         r.pipeline = pipeline_get(ctx, strip ? 2 : 0, 1, 0);
         gGs.alpha[ctx] = alpha;
         gGs.prim = prim;
         gGs.zbuf[ctx] = zbuf;
+        gGs.test[ctx] = test;
         r.tex = gsWhite;
         r.mode[0] = 0;
         r.mode[3] = 0;
