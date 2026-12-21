@@ -58,6 +58,10 @@ final class ModSafImportService {
                     throw new IOException("La carpeta no contiene archivos compatibles para esta sección.");
                 }
 
+                if (section == 5) {
+                    publishStageFiles(staging, destination);
+                    return imported[0];
+                }
                 File target = ModFileStore.uniqueDestination(destination, targetName);
                 if (!staging.renameTo(target)) {
                     throw new IOException("No se pudo instalar la carpeta del mod.");
@@ -70,6 +74,27 @@ final class ModSafImportService {
                 // Only the private staging directory is removed; a published target is never traversed.
                 ModFileStore.deleteRecursively(staging);
             }
+        }
+    }
+
+    private static void publishStageFiles(File staging, File destination) throws IOException {
+        File[] files = staging.listFiles();
+        if (files == null) throw new IOException("No se pudieron enumerar los escenarios importados.");
+        File[] published = new File[files.length];
+        int count = 0;
+        try {
+            for (File file : files) {
+                if (!file.isFile() || !file.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".unk")) continue;
+                File target = ModFileStore.uniqueDestination(destination, file.getName());
+                if (!file.renameTo(target)) {
+                    throw new IOException("No se pudo instalar el escenario " + file.getName() + ".");
+                }
+                published[count++] = target;
+            }
+            if (count == 0) throw new IOException("La carpeta no contiene archivos .unk.");
+        } catch (IOException error) {
+            for (int i = 0; i < count; i++) published[i].delete();
+            throw error;
         }
     }
 
@@ -106,15 +131,22 @@ final class ModSafImportService {
                     throw new IOException("La carpeta supera el límite de seguridad de importación.");
                 }
                 if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
-                    String childName = safeChildName(name);
-                    File child = new File(destination, childName);
-                    if (child.exists()) {
-                        child = ModFileStore.uniqueDestination(destination, childName);
+                    if (section == 5) {
+                        // Stage packs are scanned as flat .unk files, so preserve no SAF subdirectories.
+                        copyDirectory(resolver, treeUri, childId, destination, section, depth + 1,
+                                imported, visited, normalizer, songImporter, copyBuffer);
+                    } else {
+                        String childName = safeChildName(name);
+                        File child = new File(destination, childName);
+                        if (child.exists()) {
+                            child = ModFileStore.uniqueDestination(destination, childName);
+                        }
+                        if (!child.mkdirs()) throw new IOException("No se pudo crear " + childName);
+                        copyDirectory(resolver, treeUri, childId, child, section, depth + 1,
+                                imported, visited, normalizer, songImporter, copyBuffer);
                     }
-                    if (!child.mkdirs()) throw new IOException("No se pudo crear " + childName);
-                    copyDirectory(resolver, treeUri, childId, child, section, depth + 1,
-                            imported, visited, normalizer, songImporter, copyBuffer);
                 } else {
+                    if (section == 5 && !name.toLowerCase(java.util.Locale.ROOT).endsWith(".unk")) continue;
                     Uri fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childId);
                     String normalizedName = normalizer.normalize(fileUri, name, section);
                     String childName = safeChildName(normalizedName);
