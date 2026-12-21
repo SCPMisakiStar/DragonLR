@@ -2283,7 +2283,7 @@ static int merge_reads(const GsDraw *d) {
     }
     return -2;
 }
-/* Glare chain trim (experimental, setting gpu_glare_chain: 0 off, 1 keeps about 3 passes, 2 about half). The game
+/* Glare chain trim (experimental, setting gpu_glare_chain: 0 off, 1 (the default) keeps about 3 passes, 2 about half). The game
    averages the scene into a colour with a chain of tiny passes (a 64 x 64 target and its twin, ~14 draws a picture, one
    quad each, each reading the corner of what the one before wrote): a pass of the chip costs the same however small it
    is. A run of such draws keeps its first ones and its last; the last reads the twin the kept one wrote (the number
@@ -2291,7 +2291,7 @@ static int merge_reads(const GsDraw *d) {
    settled than after the whole chain. */
 static int glare_chain_level(void) {
     extern int Port_Setting(const char *name, int def);
-    return Port_Setting("gpu_glare_chain", 0); /* (read every picture: the launcher can change it while the game waits) */
+    return Port_Setting("gpu_glare_chain", 1); /* (read every picture: the launcher can change it while the game waits) */
 }
 static unsigned sGlareTrimmed, sGlareFrames;
 static int glare_link(const GsDraw *d, int prevTarget) { /* a chain draw: one quad into a tiny target from the twin the draw before wrote */
