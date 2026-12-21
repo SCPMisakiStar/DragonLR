@@ -204,13 +204,34 @@ public class LauncherActivity extends Activity {
     }
 
     private int launcherLayerOrder(int index) {
-        return launcherLayerPrefs().getInt("order_" + LAUNCHER_LAYER_IDS[index], index);
+        // Orden predeterminado: overlay por encima del vídeo; marcos por encima del overlay.
+        int defaultOrder = index == 3 ? 0 : index == 1 ? 1 : index == 2 ? 2 : index;
+        return launcherLayerPrefs().getInt("order_" + LAUNCHER_LAYER_IDS[index], defaultOrder);
     }
 
     private void addLauncherArtwork(FrameLayout frame, boolean hasVideo) {
         Bitmap[] layers = getLauncherArtworkBitmaps();
+
+        // El fondo principal se coloca en el host, debajo de la TextureView del vídeo.
+        // Retirar la instancia anterior evita acumular fondos al navegar entre menús.
+        if (launcherLayerViews[0] != null && launcherLayerViews[0].getParent() instanceof ViewGroup) {
+            ((ViewGroup) launcherLayerViews[0].getParent()).removeView(launcherLayerViews[0]);
+            launcherLayerViews[0] = null;
+        }
+        if (layers.length > 0 && layers[0] != null && launcherContentHost != null) {
+            ImageView background = new ImageView(this);
+            background.setImageBitmap(layers[0]);
+            background.setScaleType(ImageView.ScaleType.FIT_XY);
+            background.setAlpha(launcherLayerOpacity(0) / 100f);
+            background.setVisibility(launcherLayerVisible(0) ? View.VISIBLE : View.GONE);
+            launcherLayerViews[0] = background;
+            launcherContentHost.addView(background, 0, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        }
+
+        // Las capas restantes viven encima del vídeo: overlay primero y marcos después.
         View[] views = new View[4];
-        for (int i = 0; i < layers.length && i < 3; i++) {
+        for (int i = 1; i < layers.length && i < 3; i++) {
             if (layers[i] == null) continue;
             ImageView image = new ImageView(this);
             image.setImageBitmap(layers[i]);
@@ -230,7 +251,7 @@ public class LauncherActivity extends Activity {
             views[3] = overlay;
             launcherLayerViews[3] = overlay;
         }
-        Integer[] order = {0, 1, 2, 3};
+        Integer[] order = {1, 2, 3};
         java.util.Arrays.sort(order, (x, y) -> Integer.compare(launcherLayerOrder(x), launcherLayerOrder(y)));
         for (int index : order) {
             if (views[index] != null) frame.addView(views[index], new FrameLayout.LayoutParams(
