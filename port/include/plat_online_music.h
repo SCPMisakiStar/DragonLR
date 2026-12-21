@@ -44,7 +44,11 @@ int PortOnlineMusicCatalog_FindVirtualId(const char *stable_id);
  * single thread and must be stopped/joined before PortOnlineAudio_Stop().
  * Write() is non-blocking and may accept fewer frames than requested.
  */
+typedef int (*PortOnlineAudioReadFn)(void *userdata, float *output, int capacity_frames);
 int PortOnlineAudio_Start(int sample_rate, int channels);
+int PortOnlineAudio_StartProducer(PortOnlineAudioReadFn read_pcm, void *userdata);
+void PortOnlineAudio_StopProducer(void);
+int PortOnlineAudio_IsProducerRunning(void);
 int PortOnlineAudio_Write(const float *interleaved_samples, int frames);
 void PortOnlineAudio_SetPaused(int paused);
 void PortOnlineAudio_SetVolume(float volume);
