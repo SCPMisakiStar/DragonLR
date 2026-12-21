@@ -710,6 +710,23 @@ void Ui_StartSelectToggle(void) { // SELECT + START: the menu opens, or closes
     set_open(!sOpen);
 }
 
+void Ui_ModernHudToggle(void) { // L3: open the Modern HUD editor directly
+    if (!sReady || sQuit) return;
+    if (!sOpen) {
+        sMisc = false;
+        MenuRow rows[48];
+        const int count = menu_rows(rows);
+        sView = VIEW_PAGE;
+        for (int i = 0; i < count; i++) {
+            if (rows[i].tab == 10 && rows[i].page == 1) {
+                sItem = i;
+                break;
+            }
+        }
+    }
+    set_open(!sOpen);
+}
+
 void Ui_Toggle(void) {
     // F1 / the legacy PC overlay hotkey no longer opens the desktop settings interface.
 }
@@ -836,7 +853,7 @@ static const struct { int count; const char *names[5]; } kSetPages[11] = {
     {1, {"BATALLA DE 2"}},
     {1, {"MODS INSTALADOS"}},
     {1, {"CORRECCIONES"}},
-    {1, {"CÁMARA"}},
+    {2, {"CÁMARA", "HUD MODERNO"}},
 };
 
 // A heading inside a section: a green wedge and the title, with a line under it, then the controls it names.
@@ -1914,7 +1931,7 @@ static void menu_page(int tab, int page, PortVideo &v) {
     case 7: online_tab(); break;
     case 8: ModsUi_Tab(); break;
     case 9: tech_tab(); break;
-    case 10: if (page == 0) camera_tab(); break;
+    case 10: if (page == 0) camera_tab(); else if (page == 1) ModernHud_Settings(); break;
     }
 }
 
