@@ -4,13 +4,11 @@ import android.app.Activity;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
-import android.webkit.SafeBrowsingResponse;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -193,7 +191,7 @@ public final class MusicBrowserActivity extends Activity {
 
         CookieManager cookies = CookieManager.getInstance();
         cookies.setAcceptCookie(true);
-        cookies.setAcceptThirdPartyCookies(webView, true);
+        cookies.setAcceptThirdPartyCookies(webView, false);
 
         webView.setWebViewClient(new MusicWebViewClient());
         webView.setWebChromeClient(new WebChromeClient() {
@@ -220,7 +218,7 @@ public final class MusicBrowserActivity extends Activity {
             if (!request.isForMainFrame()) return false;
             Uri uri = request.getUrl();
             String scheme = uri.getScheme();
-            if (!"https".equalsIgnoreCase(scheme) && !"http".equalsIgnoreCase(scheme)) {
+            if (!"https".equalsIgnoreCase(scheme)) {
                 showBlockedNavigation();
                 return true;
             }
@@ -233,12 +231,17 @@ public final class MusicBrowserActivity extends Activity {
 
         @Override
         public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+            Uri uri = request.getUrl();
+            if (request.isForMainFrame()
+                    && (!"https".equalsIgnoreCase(uri.getScheme())
+                    || !isAllowedTopLevelHost(uri.getHost()))) {
+                return emptyResponse();
+            }
             if (!shieldsEnabled) return super.shouldInterceptRequest(view, request);
-            String host = request.getUrl().getHost();
+            String host = uri.getHost();
             if (isBlockedHost(host)) {
                 blockedRequests.incrementAndGet();
-                return new WebResourceResponse("text/plain", "UTF-8",
-                        new ByteArrayInputStream(new byte[0]));
+                return emptyResponse();
             }
             return super.shouldInterceptRequest(view, request);
         }
@@ -267,6 +270,11 @@ public final class MusicBrowserActivity extends Activity {
             finish();
             return true;
         }
+    }
+
+    private WebResourceResponse emptyResponse() {
+        return new WebResourceResponse("text/plain", "UTF-8",
+                new ByteArrayInputStream(new byte[0]));
     }
 
     private boolean isAllowedTopLevelHost(String host) {
@@ -318,7 +326,7 @@ public final class MusicBrowserActivity extends Activity {
         if (statusText == null) return;
         String state = shieldsEnabled ? "Protección activa" : "Protección desactivada";
         statusText.setText("YouTube Music · " + state + " · " + blockedRequests.get()
-                + " solicitudes bloqueadas");
+                + " solicitudes bloqueadas · los anuncios propios de YouTube pueden seguir apareciendo");
     }
 
     private void showBlockedNavigation() {
