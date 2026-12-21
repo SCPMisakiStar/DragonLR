@@ -85,6 +85,7 @@ public class LauncherActivity extends Activity {
     private TextView highlightedOption;
     private FrameLayout currentMenuRoot;
     private FrameLayout launcherContentHost;
+    private FrameLayout displayedMenuRoot;
     private boolean launcherVideoPrepared;
     private LinearLayout currentMenuColumn;
     private ImageView submenuArtworkView;
@@ -439,9 +440,10 @@ public class LauncherActivity extends Activity {
             launcherContentHost.setBackgroundColor(Color.BLACK);
             setContentView(launcherContentHost);
         }
-        if (currentMenuRoot != null && currentMenuRoot.getParent() == launcherContentHost) {
-            launcherContentHost.removeView(currentMenuRoot);
+        if (displayedMenuRoot != null && displayedMenuRoot.getParent() == launcherContentHost) {
+            launcherContentHost.removeView(displayedMenuRoot);
         }
+        displayedMenuRoot = root;
         currentMenuRoot = root;
         launcherContentHost.addView(root, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
