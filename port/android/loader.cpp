@@ -498,42 +498,6 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_dragonlr_bt3_IsoExtractionService
     }
 }
 
-extern "C" JNIEXPORT void JNICALL Java_com_dragonlr_bt3_GameActivity_nativeSetOnlineMusicSnapshot(
-        JNIEnv *env, jclass, jbyteArray snapshot) {
-    if (env == NULL || snapshot == NULL) return;
-    const jsize size = env->GetArrayLength(snapshot);
-    if (size < 0 || size > 2 * 1024 * 1024) return;
-
-    const char *internal = SDL_GetAndroidInternalStoragePath();
-    if (internal == NULL) return;
-    const std::string destination = std::string(internal) + "/dragonlr_online_music_snapshot.json";
-    const std::string temporary = destination + ".tmp";
-    std::vector<jbyte> bytes((size_t)size);
-    if (size > 0) {
-        env->GetByteArrayRegion(snapshot, 0, size, bytes.data());
-        if (env->ExceptionCheck()) {
-            env->ExceptionClear();
-            return;
-        }
-    }
-
-    int fd = open(temporary.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
-    if (fd < 0) return;
-    size_t written = 0;
-    bool ok = true;
-    while (written < bytes.size()) {
-        ssize_t count = write(fd, bytes.data() + written, bytes.size() - written);
-        if (count <= 0) {
-            ok = false;
-            break;
-        }
-        written += (size_t)count;
-    }
-    if (ok && fsync(fd) != 0) ok = false;
-    if (close(fd) != 0) ok = false;
-    if (ok && rename(temporary.c_str(), destination.c_str()) != 0) ok = false;
-    if (!ok) unlink(temporary.c_str());
-}
 
 int main(int, char **) {
     const char *external = SDL_GetAndroidExternalStoragePath();
