@@ -201,8 +201,27 @@ public class LauncherActivity extends Activity {
             byte[] imageBytes = Base64.decode(encoded.toByteArray(), Base64.DEFAULT);
             Bitmap bitmap = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.length);
             if (bitmap == null) throw new java.io.IOException("No se pudo decodificar el overlay del vídeo.");
-            ImageView overlay = new ImageView(this); overlay.setImageBitmap(bitmap); overlay.setScaleType(ImageView.ScaleType.FIT_XY);
-            frame.addView(overlay, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+            // Mantener transparentes únicamente los píxeles que ya lo son;
+            // convertir los píxeles visibles del overlay a opacidad completa.
+            Bitmap opaqueOverlay = bitmap.copy(Bitmap.Config.ARGB_8888, true);
+            int width = opaqueOverlay.getWidth();
+            int height = opaqueOverlay.getHeight();
+            int[] pixels = new int[width * height];
+            opaqueOverlay.getPixels(pixels, 0, width, 0, 0, width, height);
+            for (int i = 0; i < pixels.length; i++) {
+                if ((pixels[i] >>> 24) != 0) pixels[i] = pixels[i] | 0xFF000000;
+            }
+            opaqueOverlay.setPixels(pixels, 0, width, 0, 0, width, height);
+            bitmap.recycle();
+
+            ImageView overlay = new ImageView(this);
+            overlay.setImageBitmap(opaqueOverlay);
+            overlay.setScaleType(ImageView.ScaleType.FIT_XY);
+            overlay.setAlpha(1.0f);
+            frame.addView(overlay, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT));
         } catch (Exception error) { DiagnosticsManager.record("No se pudo cargar el overlay del vídeo del Launcher: " + error.getMessage()); }
     }
 
