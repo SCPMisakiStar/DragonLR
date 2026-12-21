@@ -3142,7 +3142,7 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     uint32_t i, base, out;
     uint64_t stateStart = 0, phaseStart = 0;
     int stateReady, measureState, strip = layer != 4;
-    int packetOutline = consts != NULL && consts[100] > 0.5f;
+    int packetOutline = layer == 1 && consts != NULL && consts[100] > 0.5f;
 
     if (count < 3 || gsVuVertCount + count > MAX_VU_VERTS || (!strip && gsVuIdxCount + (count - 2) * 3 > MAX_VU_IDX) || gsDrawCount == MAX_DRAWS ||
         gsVuUniCount == MAX_VU_UNIFORMS) {
