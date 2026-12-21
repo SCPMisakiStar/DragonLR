@@ -714,11 +714,13 @@ struct Painter {
                     const float x1 = (i == 4) ? kiRowEnd : kKiX + sectorWidth * (float)(i + 1);
                     const float sectorProgress = clamp01(progress * 5.0f - (float)i);
                     if (sectorProgress > 0.001f) {
-                        const float inset = 2.0f;
+                        /* Keep the gold safely inside the violet outline and clear of
+                           the diagonal divider strokes, including at full charge. */
+                        const float inset = 3.5f;
                         const float fillStart = x0 + inset;
                         const float fillEnd = fillStart + (x1 - x0 - 2.0f * inset) * sectorProgress;
-                        strip(st, kiView, fillStart, fillEnd, 45.0f, heights[i] - 2.0f,
-                              heights[i] - 2.0f, 0, 0,
+                        strip(st, kiView, fillStart, fillEnd, 46.0f, heights[i] - 4.0f,
+                              heights[i] - 4.0f, 0, 0,
                               rgba(255, 205, 65, 1), rgba(220, 145, 20, 1));
                     }
                 }
