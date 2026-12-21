@@ -98,6 +98,7 @@ public class LauncherActivity extends Activity {
     private Bitmap[] launcherArtworkBitmaps;
     private Bitmap launcherVideoOverlayBitmap;
     private Bitmap submenuArtworkBitmap;
+    private final ImageView[] launcherLayerViews = new ImageView[4];
     private boolean transitioning;
     private int menuScreen = 0;
     private int activePanel = 0;
@@ -121,6 +122,9 @@ public class LauncherActivity extends Activity {
     private static final String PREF_LAUNCHER_MUSIC_VOLUME = "volume";
     private static final String PREF_LAUNCHER_VIDEO_ENABLED = "audio_enabled";
     private static final String PREF_LAUNCHER_VIDEO_VOLUME = "volume";
+    private static final String PREFS_LAUNCHER_LAYERS = "dragonlr_launcher_layers";
+    private static final String[] LAUNCHER_LAYER_IDS = {"artwork_0", "artwork_1", "artwork_2", "overlay"};
+    private static final String[] LAUNCHER_LAYER_NAMES = {"Fondo principal", "Marco superior", "Marco inferior", "Overlay"};
     private int pendingModSection = 0;
     private String pendingLogText = "";
     private static final String PREFS_LIBRARY = "dragonlr_iso_library";
@@ -174,22 +178,66 @@ public class LauncherActivity extends Activity {
         Bitmap[] decoded = new Bitmap[layers.length];
         for (int i = 0; i < layers.length; i++) {
             try (InputStream input = getAssets().open(layers[i])) {
-                decoded[i] = BitmapFactory.decodeStream(input);
-                if (decoded[i] == null) throw new java.io.IOException("No se pudo decodificar " + layers[i]);
-            } catch (Exception error) {
-                DiagnosticsManager.record("No se pudo cargar la capa del Launcher " + layers[i] + ": " + error.getMessage());
-            }
-        }
-        launcherArtworkBitmaps = decoded;
-        return decoded;
+                decoded[i] = BitmapFactory.decodeStr    private SharedPreferences launcherLayerPrefs() {
+        return getSharedPreferences(PREFS_LAUNCHER_LAYERS, MODE_PRIVATE);
+    }
+
+    private int launcherLayerOpacity(int index) {
+        return Math.max(0, Math.min(100,
+                launcherLayerPrefs().getInt("opacity_" + LAUNCHER_LAYER_IDS[index], 100)));
+    }
+
+    private boolean launcherLayerVisible(int index) {
+        return launcherLayerPrefs().getBoolean("visible_" + LAUNCHER_LAYER_IDS[index], true);
+    }
+
+    private int launcherLayerOrder(int index) {
+        return launcherLayerPrefs().getInt("order_" + LAUNCHER_LAYER_IDS[index], index);
     }
 
     private void addLauncherArtwork(FrameLayout frame, boolean hasVideo) {
         Bitmap[] layers = getLauncherArtworkBitmaps();
-        for (int i = 0; i < layers.length; i++) {
-            Bitmap bitmap = layers[i];
-            if (bitmap == null) continue;
+        View[] views = new View[4];
+        for (int i = 0; i < layers.length && i < 3; i++) {
+            if (layers[i] == null) continue;
             ImageView image = new ImageView(this);
+            image.setImageBitmap(layers[i]);
+            image.setScaleType(ImageView.ScaleType.FIT_XY);
+            image.setAlpha(launcherLayerOpacity(i) / 100f);
+            image.setVisibility(launcherLayerVisible(i) ? View.VISIBLE : View.GONE);
+            views[i] = image;
+            launcherLayerViews[i] = image;
+        }
+
+        Bitmap overlayBitmap = getLauncherVideoOverlayBitmap();
+        if (overlayBitmap != null) {
+            ImageView overlay = new ImageView(this);
+            overlay.setImageBitmap(overlayBitmap);
+            overlay.setScaleType(ImageView.ScaleType.FIT_XY);
+            overlay.setAlpha(launcherLayerOpacity(3) / 100f);
+            overlay.setVisibility(launcherLayerVisible(3) && hasVideo ? View.VISIBLE : View.GONE);
+            views[3] = overlay;
+            launcherLayerViews[3] = overlay;
+        }
+
+        int[] order = {0, 1, 2, 3};
+        for (int i = 0; i < order.length - 1; i++) {
+            for (int j = i + 1; j < order.length; j++) {
+                if (launcherLayerOrder(order[j]) < launcherLayerOrder(order[i])) {
+                    int swap = order[i]; order[i] = order[j]; order[j] = swap;
+                }
+            }
+        }
+        for (int index : order) {
+            if (views[index] != null) {
+                frame.addView(views[index], new FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT));
+            }
+        }
+    }
+
+new ImageView(this);
             image.setImageBitmap(bitmap);
             image.setScaleType(ImageView.ScaleType.FIT_XY);
             image.setAlpha(i == 0 && hasVideo ? 0.5f : 1.0f);
@@ -256,15 +304,7 @@ public class LauncherActivity extends Activity {
     }
 
     private void addLauncherVideoOverlay(FrameLayout frame) {
-        Bitmap bitmap = getLauncherVideoOverlayBitmap();
-        if (bitmap == null) return;
-        ImageView overlay = new ImageView(this);
-        overlay.setImageBitmap(bitmap);
-        overlay.setScaleType(ImageView.ScaleType.FIT_XY);
-        overlay.setAlpha(1.0f);
-        frame.addView(overlay, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT));
+        // El overlay se añade junto al artwork desde addLauncherArtwork.
     }
 
     private void startLauncherVideoPlayback(SurfaceTexture texture) {
@@ -325,19 +365,16 @@ public class LauncherActivity extends Activity {
         FrameLayout backgroundLayer = new FrameLayout(this);
         backgroundLayer.setBackgroundColor(hasVideo ? Color.TRANSPARENT : Color.BLACK);
         addLauncherVideoBackground(backgroundLayer);
+        // Las capas visuales comparten contenedor para permitir cambiar su orden
+        // y opacidad sin reconstruir ni reconectar la superficie de vídeo.
         addLauncherArtwork(backgroundLayer, hasVideo);
         if (showBack) {
             addSubmenuArtwork(backgroundLayer);
             if (submenuArtworkView != null) submenuArtworkView.setVisibility(View.GONE);
         }
-        // El grupo de fondo contiene únicamente el vídeo y el artwork.
         frame.addView(backgroundLayer, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
-
-        // El overlay es una capa hermana e independiente del fondo y del menú.
-        // Queda por encima del vídeo/artwork y debajo de todos los controles.
-        addLauncherVideoOverlay(frame);
 
         int screenWidth = getResources().getDisplayMetrics().widthPixels;
         int screenHeight = getResources().getDisplayMetrics().heightPixels;
@@ -468,10 +505,127 @@ public class LauncherActivity extends Activity {
         addMenuOption(currentMenuColumn, "Importar música del Launcher", true);
         addMenuOption(currentMenuColumn, "Audio de la música: " + (launcherMusicPrefs().getBoolean(PREF_LAUNCHER_MUSIC_ENABLED, true) ? "ACTIVADO" : "DESACTIVADO"), true);
         addLauncherVolumeControl(currentMenuColumn, "Volumen de la música", launcherMusicPrefs(), PREF_LAUNCHER_MUSIC_VOLUME, 70);
+        addMenuOption(currentMenuColumn, "Capas del Launcher", true);
         currentMenuRoot = root;
         menuScreen = 6;
         displayMenuRoot(root);
         applyImmersiveMode();
+    }
+
+    private void showLauncherLayersMenu() {
+        FrameLayout root = createMenuRoot(true);
+        for (int i = 0; i < LAUNCHER_LAYER_IDS.length; i++) addLauncherLayerEditorRow(currentMenuColumn, i);
+        TextView reset = createMenuOption("RESTAURAR CAPAS");
+        reset.setTextSize(12.5f);
+        reset.setBackground(panelBackground(Color.argb(190, 8, 10, 17), 6));
+        LinearLayout.LayoutParams resetParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(34));
+        resetParams.topMargin = dp(4);
+        currentMenuColumn.addView(reset, resetParams);
+        reset.setOnClickListener(v -> {
+            launcherLayerPrefs().edit().clear().apply();
+            Toast.makeText(this, "Capas restauradas.", Toast.LENGTH_SHORT).show();
+            showLauncherLayersMenu();
+        });
+        currentMenuRoot = root;
+        menuScreen = 7;
+        displayMenuRoot(root);
+        applyImmersiveMode();
+    }
+
+    private void addLauncherLayerEditorRow(LinearLayout column, int index) {
+        String id = LAUNCHER_LAYER_IDS[index];
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(4), dp(2), dp(4), dp(2));
+
+        LinearLayout heading = new LinearLayout(this);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        TextView name = createMenuOption(LAUNCHER_LAYER_NAMES[index]);
+        name.setGravity(Gravity.CENTER_VERTICAL);
+        name.setTextSize(11.5f);
+        heading.addView(name, new LinearLayout.LayoutParams(0, dp(22), 1f));
+
+        TextView up = createLayerAction("↑");
+        TextView down = createLayerAction("↓");
+        TextView visibility = createLayerAction(launcherLayerVisible(index) ? "VISIBLE" : "OCULTA");
+        heading.addView(up, new LinearLayout.LayoutParams(dp(34), dp(25)));
+        heading.addView(down, new LinearLayout.LayoutParams(dp(34), dp(25)));
+        heading.addView(visibility, new LinearLayout.LayoutParams(dp(66), dp(25)));
+        row.addView(heading, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(25)));
+
+        TextView opacityLabel = createMenuOption("Opacidad · " + launcherLayerOpacity(index) + "%");
+        opacityLabel.setGravity(Gravity.CENTER_VERTICAL);
+        opacityLabel.setTextSize(9.5f);
+        row.addView(opacityLabel, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(16)));
+        SeekBar opacity = new SeekBar(this);
+        opacity.setMax(100);
+        opacity.setProgress(launcherLayerOpacity(index));
+        opacity.setProgressTintList(ColorStateList.valueOf(HIGHLIGHT_COLOR));
+        opacity.setThumbTintList(ColorStateList.valueOf(HIGHLIGHT_COLOR));
+        row.addView(opacity, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(24)));
+
+        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(70));
+        rowParams.topMargin = dp(2);
+        column.addView(row, rowParams);
+
+        up.setOnClickListener(v -> moveLauncherLayer(index, -1));
+        down.setOnClickListener(v -> moveLauncherLayer(index, 1));
+        visibility.setOnClickListener(v -> {
+            boolean visible = !launcherLayerVisible(index);
+            launcherLayerPrefs().edit().putBoolean("visible_" + id, visible).apply();
+            if (launcherLayerViews[index] != null) {
+                launcherLayerViews[index].setVisibility(visible ? View.VISIBLE : View.GONE);
+            }
+            visibility.setText(visible ? "VISIBLE" : "OCULTA");
+        });
+        opacity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                opacityLabel.setText("Opacidad · " + progress + "%");
+                if (!fromUser) return;
+                launcherLayerPrefs().edit().putInt("opacity_" + id, progress).apply();
+                if (launcherLayerViews[index] != null) launcherLayerViews[index].setAlpha(progress / 100f);
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) { }
+            @Override public void onStopTrackingTouch(SeekBar bar) { }
+        });
+    }
+
+    private TextView createLayerAction(String label) {
+        TextView action = createMenuOption(label);
+        action.setTextSize(9f);
+        action.setBackground(panelBackground(Color.argb(185, 15, 22, 35), 4));
+        action.setClickable(true);
+        action.setFocusable(true);
+        return action;
+    }
+
+    private void moveLauncherLayer(int index, int direction) {
+        int currentOrder = launcherLayerOrder(index);
+        int other = -1;
+        int bestDistance = Integer.MAX_VALUE;
+        for (int i = 0; i < LAUNCHER_LAYER_IDS.length; i++) {
+            if (i == index) continue;
+            int distance = launcherLayerOrder(i) - currentOrder;
+            if ((direction < 0 && distance < 0 || direction > 0 && distance > 0)
+                    && Math.abs(distance) < bestDistance) {
+                bestDistance = Math.abs(distance);
+                other = i;
+            }
+        }
+        if (other < 0) return;
+        SharedPreferences prefs = launcherLayerPrefs();
+        int otherOrder = launcherLayerOrder(other);
+        prefs.edit()
+                .putInt("order_" + LAUNCHER_LAYER_IDS[index], otherOrder)
+                .putInt("order_" + LAUNCHER_LAYER_IDS[other], currentOrder)
+                .apply();
+        showLauncherLayersMenu();
     }
 
     private void addLauncherVolumeControl(LinearLayout column, String label, SharedPreferences prefs, String key, int fallback) {
@@ -2734,6 +2888,8 @@ public class LauncherActivity extends Activity {
             launcherMusicPrefs().edit().putBoolean(PREF_LAUNCHER_MUSIC_ENABLED, !enabled).apply();
             applyLauncherMusicVolume();
             showLauncherPersonalizationMenu();
+        } else if (menuScreen == 6 && "Capas del Launcher".contentEquals(option.getText())) {
+            showLauncherLayersMenu();
         } else if (menuScreen == 0
                 && "Budokai Tenkaichi 3".contentEquals(option.getText())) {
             transitionToBudokaiTenkaichi3Menu();
@@ -2805,6 +2961,8 @@ public class LauncherActivity extends Activity {
         transitioning = false;
         if (menuScreen == 2 || menuScreen == 3 || menuScreen == 4 || menuScreen == 5) {
             showBudokaiTenkaichi3Menu();
+        } else if (menuScreen == 7) {
+            showLauncherPersonalizationMenu();
         } else {
             showMainMenu();
         }
