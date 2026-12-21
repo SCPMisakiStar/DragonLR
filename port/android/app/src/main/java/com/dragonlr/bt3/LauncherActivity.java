@@ -2167,7 +2167,7 @@ public class LauncherActivity extends Activity {
             addEngineToggle(content, "Navegación táctil", "touch_menu", 0);
             addSettingNote(content, "Permite navegar por los menús compatibles tocando para confirmar y deslizando para cambiar de opción. Mantén pulsado o usa dos dedos para volver. No modifica los controles táctiles del combate.");
             addEngineToggle(content, "Fila MISC en Opciones", "misc_item", 1);
-            addSettingNote(content, "Añade una fila MISC bajo Controller en la pantalla de Opciones del juego para abrir los ajustes del puerto. Si la desactivas, vuelve el botón MISC flotante sobre esa pantalla.");
+            addSettingNote(content, "Añade una fila MISC bajo Controller en la pantalla de Opciones del juego para abrir los ajustes del puerto. Si la desactivas, no hay acceso a MISC desde esa pantalla.");
             addEngineToggle(content, "Intercambio de cuerpos de Ginyu", "ginyu_body_swap", 0);
             addSettingNote(content, "Cuando la Ultimate de Ginyu impacta correctamente, intercambia su cuerpo con el del rival alcanzado. Esta opción es independiente y está desactivada por defecto.");
         } else {
