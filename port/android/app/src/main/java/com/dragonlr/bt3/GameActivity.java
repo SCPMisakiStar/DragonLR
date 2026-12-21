@@ -227,15 +227,6 @@ public class GameActivity extends SDLActivity {
     }
 
     @Override
-    protected void onDestroy() {
-        if (musicLibraryStore != null) {
-            musicLibraryStore.close();
-            musicLibraryStore = null;
-        }
-        super.onDestroy();
-    }
-
-    @Override
     protected void onPause() {
         /* Release synthetic buttons and axes while the native SDL bridge is still alive. */
         if (touchControls != null) {
@@ -759,6 +750,10 @@ public class GameActivity extends SDLActivity {
 
     @Override
     protected void onDestroy() {
+        if (musicLibraryStore != null) {
+            musicLibraryStore.close();
+            musicLibraryStore = null;
+        }
         closeAddControlPicker();
         closeColorPicker(false);
         if (touchEditorToolbar != null && mLayout != null) {
