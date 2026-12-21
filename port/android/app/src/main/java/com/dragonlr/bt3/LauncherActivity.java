@@ -91,6 +91,10 @@ public class LauncherActivity extends Activity {
     private TextureView launcherVideoTexture;
     private MediaPlayer launcherVideoPlayer;
     private Surface launcherVideoSurface;
+    // Bitmaps reutilizados durante toda la vida del Launcher para evitar decodificar assets al navegar.
+    private Bitmap[] launcherArtworkBitmaps;
+    private Bitmap launcherVideoOverlayBitmap;
+    private Bitmap submenuArtworkBitmap;
     private boolean transitioning;
     private int menuScreen = 0;
     private int activePanel = 0;
@@ -157,28 +161,38 @@ public class LauncherActivity extends Activity {
         return option;
     }
 
-    private void addLauncherArtwork(FrameLayout frame, boolean hasVideo) {
-        // Cada asset se conserva como una vista independiente. Solo el primer
-        // asset es el fondo decorativo; logo, marcos y paneles permanecen opacos.
+    private Bitmap[] getLauncherArtworkBitmaps() {
+        if (launcherArtworkBitmaps != null) return launcherArtworkBitmaps;
         String[] layers = {
                 "launcher/264 sin título_20261208184647.png",
                 "launcher/264 sin título_20261208184655.png",
                 "launcher/264 sin título_20261208184659.png"
         };
+        Bitmap[] decoded = new Bitmap[layers.length];
         for (int i = 0; i < layers.length; i++) {
             try (InputStream input = getAssets().open(layers[i])) {
-                Bitmap bitmap = BitmapFactory.decodeStream(input);
-                if (bitmap == null) throw new java.io.IOException("No se pudo decodificar " + layers[i]);
-                ImageView image = new ImageView(this);
-                image.setImageBitmap(bitmap);
-                image.setScaleType(ImageView.ScaleType.FIT_XY);
-                image.setAlpha(i == 0 && hasVideo ? 0.5f : 1.0f);
-                frame.addView(image, new FrameLayout.LayoutParams(
-                        FrameLayout.LayoutParams.MATCH_PARENT,
-                        FrameLayout.LayoutParams.MATCH_PARENT));
+                decoded[i] = BitmapFactory.decodeStream(input);
+                if (decoded[i] == null) throw new java.io.IOException("No se pudo decodificar " + layers[i]);
             } catch (Exception error) {
                 DiagnosticsManager.record("No se pudo cargar la capa del Launcher " + layers[i] + ": " + error.getMessage());
             }
+        }
+        launcherArtworkBitmaps = decoded;
+        return decoded;
+    }
+
+    private void addLauncherArtwork(FrameLayout frame, boolean hasVideo) {
+        Bitmap[] layers = getLauncherArtworkBitmaps();
+        for (int i = 0; i < layers.length; i++) {
+            Bitmap bitmap = layers[i];
+            if (bitmap == null) continue;
+            ImageView image = new ImageView(this);
+            image.setImageBitmap(bitmap);
+            image.setScaleType(ImageView.ScaleType.FIT_XY);
+            image.setAlpha(i == 0 && hasVideo ? 0.5f : 1.0f);
+            frame.addView(image, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT));
         }
     }
 
@@ -242,7 +256,8 @@ public class LauncherActivity extends Activity {
         }
     }
 
-    private void addLauncherVideoOverlay(FrameLayout frame) {
+    private Bitmap getLauncherVideoOverlayBitmap() {
+        if (launcherVideoOverlayBitmap != null) return launcherVideoOverlayBitmap;
         try (InputStream input = getAssets().open("launcher/video_overlay.webp.b64");
              ByteArrayOutputStream encoded = new ByteArrayOutputStream()) {
             byte[] buffer = new byte[8192];
@@ -251,28 +266,34 @@ public class LauncherActivity extends Activity {
             byte[] imageBytes = Base64.decode(encoded.toByteArray(), Base64.DEFAULT);
             Bitmap bitmap = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.length);
             if (bitmap == null) throw new java.io.IOException("No se pudo decodificar el overlay del vídeo.");
-
-            // Mantener transparentes únicamente los píxeles que ya lo son;
-            // convertir los píxeles visibles del overlay a opacidad completa.
             Bitmap opaqueOverlay = bitmap.copy(Bitmap.Config.ARGB_8888, true);
             int width = opaqueOverlay.getWidth();
             int height = opaqueOverlay.getHeight();
             int[] pixels = new int[width * height];
             opaqueOverlay.getPixels(pixels, 0, width, 0, 0, width, height);
             for (int i = 0; i < pixels.length; i++) {
-                if ((pixels[i] >>> 24) != 0) pixels[i] = pixels[i] | 0xFF000000;
+                if ((pixels[i] >>> 24) != 0) pixels[i] |= 0xFF000000;
             }
             opaqueOverlay.setPixels(pixels, 0, width, 0, 0, width, height);
             bitmap.recycle();
+            launcherVideoOverlayBitmap = opaqueOverlay;
+            return launcherVideoOverlayBitmap;
+        } catch (Exception error) {
+            DiagnosticsManager.record("No se pudo cargar el overlay del vídeo del Launcher: " + error.getMessage());
+            return null;
+        }
+    }
 
-            ImageView overlay = new ImageView(this);
-            overlay.setImageBitmap(opaqueOverlay);
-            overlay.setScaleType(ImageView.ScaleType.FIT_XY);
-            overlay.setAlpha(1.0f);
-            frame.addView(overlay, new FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.MATCH_PARENT));
-        } catch (Exception error) { DiagnosticsManager.record("No se pudo cargar el overlay del vídeo del Launcher: " + error.getMessage()); }
+    private void addLauncherVideoOverlay(FrameLayout frame) {
+        Bitmap bitmap = getLauncherVideoOverlayBitmap();
+        if (bitmap == null) return;
+        ImageView overlay = new ImageView(this);
+        overlay.setImageBitmap(bitmap);
+        overlay.setScaleType(ImageView.ScaleType.FIT_XY);
+        overlay.setAlpha(1.0f);
+        frame.addView(overlay, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
     }
 
     private void startLauncherVideoPlayback(SurfaceTexture texture) {
@@ -295,20 +316,28 @@ public class LauncherActivity extends Activity {
         if (launcherVideoSurface != null) { try { launcherVideoSurface.release(); } catch (Exception ignored) { } launcherVideoSurface = null; }
     }
 
-    private void addSubmenuArtwork(FrameLayout frame) {
+    private Bitmap getSubmenuArtworkBitmap() {
+        if (submenuArtworkBitmap != null) return submenuArtworkBitmap;
         try (InputStream input = getAssets().open("launcher/252 sin título_20261220175845.png")) {
-            Bitmap bitmap = BitmapFactory.decodeStream(input);
-            if (bitmap == null) throw new java.io.IOException("No se pudo decodificar el fondo de submenús.");
-            ImageView image = new ImageView(this);
-            image.setImageBitmap(bitmap);
-            image.setScaleType(ImageView.ScaleType.FIT_XY);
-            submenuArtworkView = image;
-            frame.addView(image, new FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.MATCH_PARENT));
+            submenuArtworkBitmap = BitmapFactory.decodeStream(input);
+            if (submenuArtworkBitmap == null) throw new java.io.IOException("No se pudo decodificar el fondo de submenús.");
+            return submenuArtworkBitmap;
         } catch (Exception error) {
             DiagnosticsManager.record("No se pudo cargar el asset compartido de submenús: " + error.getMessage());
+            return null;
         }
+    }
+
+    private void addSubmenuArtwork(FrameLayout frame) {
+        Bitmap bitmap = getSubmenuArtworkBitmap();
+        if (bitmap == null) return;
+        ImageView image = new ImageView(this);
+        image.setImageBitmap(bitmap);
+        image.setScaleType(ImageView.ScaleType.FIT_XY);
+        submenuArtworkView = image;
+        frame.addView(image, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
     }
 
     private FrameLayout createMenuRoot(boolean showBack) {
@@ -3424,6 +3453,9 @@ public class LauncherActivity extends Activity {
     protected void onDestroy() {
         releaseLauncherMusic();
         releaseLauncherVideoPlayback();
+        launcherArtworkBitmaps = null;
+        launcherVideoOverlayBitmap = null;
+        submenuArtworkBitmap = null;
         DiagnosticsManager.record("Launcher Activity destruida; el registro unificado permanece abierto.");
         super.onDestroy();
     }
