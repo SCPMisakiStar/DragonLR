@@ -589,6 +589,10 @@ int main(int, char **) {
     // Songs are always read from the shared library-level songs folder.
     const std::string songsDir = root + "songs";
     setenv("BT3_SONGS", songsDir.c_str(), 1);
+    if (internal != NULL) {
+        const std::string onlineMusicSnapshot = std::string(internal) + "/dragonlr_online_music_snapshot.json";
+        setenv("BT3_ONLINE_MUSIC_SNAPSHOT", onlineMusicSnapshot.c_str(), 1);
+    }
 
     // Keep compatibility with the older shared gamedata/stages location, but prefer stages/.
     const std::string stagesDir = root + "stages";
