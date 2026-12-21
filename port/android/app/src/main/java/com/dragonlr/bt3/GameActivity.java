@@ -23,6 +23,10 @@ import org.libsdl.app.SDLActivity;
 
 import java.util.Collections;
 import java.util.List;
+import java.nio.charset.StandardCharsets;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 /** SDL's activity with the on-screen controller on top (port/android/loader.cpp). */
 public class GameActivity extends SDLActivity {
@@ -57,6 +61,35 @@ public class GameActivity extends SDLActivity {
             return Collections.emptyList();
         }
     }
+
+    /** Publishes a bounded metadata snapshot for the native game process; no audio or expiring URL is included. */
+    private void publishNativeOnlineMusicSnapshot() {
+        JSONArray tracks = new JSONArray();
+        try {
+            for (MusicLibraryStore.Track track : getPlayableOnlineMusic()) {
+                JSONObject item = new JSONObject();
+                item.put("id", track.id);
+                item.put("provider", track.provider);
+                item.put("provider_track_id", track.providerTrackId);
+                item.put("title", track.title);
+                item.put("artist", track.artist == null ? JSONObject.NULL : track.artist);
+                item.put("album", track.album == null ? JSONObject.NULL : track.album);
+                item.put("artwork_uri", track.artworkUri == null ? JSONObject.NULL : track.artworkUri);
+                item.put("duration_ms", track.durationMs);
+                item.put("license_uri", track.licenseUri == null ? JSONObject.NULL : track.licenseUri);
+                item.put("attribution", track.attribution == null ? JSONObject.NULL : track.attribution);
+                tracks.put(item);
+            }
+            JSONObject snapshot = new JSONObject();
+            snapshot.put("schema", 1);
+            snapshot.put("tracks", tracks);
+            nativeSetOnlineMusicSnapshot(snapshot.toString().getBytes(StandardCharsets.UTF_8));
+        } catch (JSONException | UnsatisfiedLinkError unavailable) {
+            // The game remains independent of optional music metadata.
+        }
+    }
+
+    private static native void nativeSetOnlineMusicSnapshot(byte[] snapshot);
     private LinearLayout touchEditorToolbar;
     private TextView touchEditorVisibilityButton;
     private TextView touchEditorCollapseButton;
@@ -119,6 +152,7 @@ public class GameActivity extends SDLActivity {
             if (musicLibraryStore != null) musicLibraryStore.close();
             musicLibraryStore = null;
         }
+        publishNativeOnlineMusicSnapshot();
         // GameActivity runs in :game, so install a Java crash handler in this process too.
         DiagnosticsManager.installCrashHandler(this);
         DiagnosticsManager.attachSession(this, getIntent() != null ? getIntent().getStringExtra("dragonlr.diagnostic.path") : null);
