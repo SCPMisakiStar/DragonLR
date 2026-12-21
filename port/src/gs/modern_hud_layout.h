@@ -252,24 +252,28 @@ struct Painter {
         s.path(shape, 4, rgba(255, 215, 105, 190.0f / 255.0f), 1.25f * u, true);
     }
 
-    /* One continuous energy flame follows the complete bar silhouette.
-       It is drawn behind the gauge; the existing arcs, aura and sparks stay separate. */
+    /* Continuous energy ribbons follow the full bar, using the renderer's
+       band primitive (poly is limited to eight vertices). Drawn before the gauge. */
     void draw_energy_flames(const View &v, float x0, float x1, const float *heights,
                             bool poweredUp) {
         const int samples = 48;
-        float outer[4 * (samples + 1)];
-        float core[4 * (samples + 1)];
+        Strip outer, core;
         const float baseY = 44.0f;
         const float phase = (float)now;
-        const Rgba outerColor = poweredUp
-            ? rgba(145, 95, 235, 0.48f)
-            : rgba(8, 27, 68, 0.68f);
-        const Rgba coreColor = poweredUp
-            ? rgba(190, 160, 255, 0.76f)
-            : rgba(45, 105, 185, 0.72f);
+        const Rgba outerTop = poweredUp
+            ? rgba(170, 105, 255, 0.34f)
+            : rgba(20, 95, 210, 0.38f);
+        const Rgba outerBottom = poweredUp
+            ? rgba(105, 55, 195, 0.42f)
+            : rgba(5, 35, 105, 0.46f);
+        const Rgba coreTop = poweredUp
+            ? rgba(220, 185, 255, 0.48f)
+            : rgba(85, 190, 255, 0.52f);
+        const Rgba coreBottom = poweredUp
+            ? rgba(150, 95, 235, 0.52f)
+            : rgba(25, 85, 205, 0.56f);
 
-        /* Upper contour runs left-to-right; lower contour returns right-to-left,
-           making each bar's flame a single closed, unbroken silhouette. */
+        outer.n = core.n = samples + 1;
         for (int i = 0; i <= samples; ++i) {
             const float t = (float)i / (float)samples;
             const float x = x0 + (x1 - x0) * t;
@@ -282,24 +286,29 @@ struct Painter {
             const float waveA = sinf(phase * (poweredUp ? 3.1f : 2.4f) + t * 37.0f);
             const float waveB = sinf(phase * (poweredUp ? 4.3f : 3.2f) - t * 23.0f + 1.4f);
             const float tongues = 0.5f + 0.5f * fabsf(waveA * 0.72f + waveB * 0.28f);
-            const float amplitude = poweredUp ? 7.0f + 8.0f * tongues : 3.5f + 5.5f * tongues;
-            const float coreAmplitude = amplitude * (poweredUp ? 0.62f : 0.58f);
+            /* Broad projection above and below the complete silhouette. */
+            const float amplitude = poweredUp ? 22.0f + 13.0f * tongues
+                                               : 15.0f + 10.0f * tongues;
+            const float coreAmplitude = amplitude * 0.70f;
             const float y = curve(x) + baseY;
-            const int top = i;
-            const int bottom = 2 * samples + 1 - i;
+            const int p = 2 * i;
 
-            outer[2 * top] = v.X(x);
-            outer[2 * top + 1] = v.Y(y - amplitude);
-            outer[2 * bottom] = v.X(x);
-            outer[2 * bottom + 1] = v.Y(y + barHeight + amplitude);
+            outer.top[p] = v.X(x);
+            outer.top[p + 1] = v.Y(y - amplitude);
+            outer.bot[p] = v.X(x);
+            outer.bot[p + 1] = v.Y(y + barHeight + amplitude);
+            outer.ct[i] = outerTop;
+            outer.cb[i] = outerBottom;
 
-            core[2 * top] = v.X(x);
-            core[2 * top + 1] = v.Y(y - coreAmplitude);
-            core[2 * bottom] = v.X(x);
-            core[2 * bottom + 1] = v.Y(y + barHeight + coreAmplitude);
+            core.top[p] = v.X(x);
+            core.top[p + 1] = v.Y(y - coreAmplitude);
+            core.bot[p] = v.X(x);
+            core.bot[p + 1] = v.Y(y + barHeight + coreAmplitude);
+            core.ct[i] = coreTop;
+            core.cb[i] = coreBottom;
         }
-        s.poly(outer, 2 * (samples + 1), outerColor);
-        s.poly(core, 2 * (samples + 1), coreColor);
+        s.band(outer.top, outer.bot, outer.ct, outer.cb, outer.n);
+        s.band(core.top, core.bot, core.ct, core.cb, core.n);
     }
 
     /* Blue electrical arcs travel along the portion of Max Power that is charging.
