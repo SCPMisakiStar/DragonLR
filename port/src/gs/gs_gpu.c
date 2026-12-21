@@ -2196,10 +2196,42 @@ static int time_probe_on(void) {
    the chip is what the frame loses: 10 the fighters' vertex-program draws (program 0 and its layers), 11 the stage's
    (program 4), 12 the other vertex-program draws (program 6, the stage's fans), 13 the plain draws (2D, the HUD, text,
    shadows and effects drawn as sprites). */
+/* Kinds 14 to 16 (frames 1, 2 and 4 of 30) split the plain draws of 13: 14 without those that take a frame buffer as their
+   texture (the game's own blurs, glare and cross-fades drawn as sprites), 15 without those that cover more than a
+   quarter of the 512 x 448 picture (big sprites: fills, smoke, auras), 16 without those into a target other than the
+   one shown (work buffers, shadow and reflection maps). */
+static int lab_frame(void);
+static int lab_skip_plain(const GsDraw *d) {
+    int k = lab_frame();
+
+    if (d->native != 0 || d->vu != 0 || k < 14 || k > 16) {
+        return 0;
+    }
+    if (k == 14) {
+        return d->tex_is_target;
+    }
+    if (k == 16) {
+        return d->target >= 0 && gsTargets[d->target].fbp != (uint32_t)gGsMainFbp;
+    }
+    if (d->count >= 3 && d->first + d->count <= gsVertCount) { /* k == 15: the draw's box on the picture */
+        const Vtx *v = &gsVerts[d->first];
+        float x0 = v[0].x, x1 = v[0].x, y0 = v[0].y, y1 = v[0].y;
+        uint32_t i;
+
+        for (i = 1; i < d->count; i++) {
+            x0 = v[i].x < x0 ? v[i].x : x0;
+            x1 = v[i].x > x1 ? v[i].x : x1;
+            y0 = v[i].y < y0 ? v[i].y : y0;
+            y1 = v[i].y > y1 ? v[i].y : y1;
+        }
+        return (x1 - x0) * (y1 - y0) > 0.25f * (float)GS_W * (float)GS_H * (float)SCALE * (float)SCALE;
+    }
+    return 0;
+}
 static int lab_frame(void) { /* 1: scissors cut to one pixel (frame 25 of 30); 2: no draw call at all, the passes kept (frame 20);
                                 3: as 2 and no pass loads or stores its attachments (frame 10): what is left is the fixed cost of a pass;
                                 4: nothing replayed (frame 5): the uploads; 5: as 3 and no native operation either: no copies, blits or effects (frame 0) */
-    return time_probe_on() ? (gGsFrame % 30 == 25 ? 1 : gGsFrame % 30 == 20 ? 2 : gGsFrame % 30 == 10 ? 3 : gGsFrame % 30 == 5 ? 4 : gGsFrame % 30 == 0 ? 5 : gGsFrame % 30 == 3 ? 6 : gGsFrame % 30 == 8 ? 7 : gGsFrame % 30 == 12 ? 8 : gGsFrame % 30 == 18 ? 9 : gGsFrame % 30 == 22 ? 10 : gGsFrame % 30 == 23 ? 11 : gGsFrame % 30 == 27 ? 12 : gGsFrame % 30 == 28 ? 13 : 0) : 0;
+    return time_probe_on() ? (gGsFrame % 30 == 25 ? 1 : gGsFrame % 30 == 20 ? 2 : gGsFrame % 30 == 10 ? 3 : gGsFrame % 30 == 5 ? 4 : gGsFrame % 30 == 0 ? 5 : gGsFrame % 30 == 3 ? 6 : gGsFrame % 30 == 8 ? 7 : gGsFrame % 30 == 12 ? 8 : gGsFrame % 30 == 18 ? 9 : gGsFrame % 30 == 22 ? 10 : gGsFrame % 30 == 23 ? 11 : gGsFrame % 30 == 27 ? 12 : gGsFrame % 30 == 28 ? 13 : gGsFrame % 30 == 1 ? 14 : gGsFrame % 30 == 2 ? 15 : gGsFrame % 30 == 4 ? 16 : 0) : 0;
 }
 /* Kind 6 (frame 3 of 30, gpu-lab-zraster): the frame as it is, but the draws that write depth take the fragment shader
    without a depth output (bit 23: the rasterizer's own depth), which an early depth test can reject hidden pixels before
@@ -3077,6 +3109,7 @@ static void vk_frame_end(void) {
             int k = lab_frame();
             if ((k == 10 && d->vu == 1) || (k == 11 && d->vu == 2) || (k == 12 && d->vu == 3) || (k == 13 && d->vu == 0)) { continue; }
         }
+        if (lab_skip_plain(d)) { continue; }
         if (lab_frame() == 7 && d->native == 5) { continue; }
         if (lab_frame() == 8 && d->native == 3) { continue; }
         if (lab_frame() == 9 && (d->native == 1 || d->native == 2 || d->native == 4 || d->native == 6)) { continue; }
@@ -3789,7 +3822,7 @@ static void vk_frame_end(void) {
             }
             SDL_ReleaseGPUFence(sDev, f);
             fprintf(stderr, "%s: frame %u: %.2f ms from submit to the chip's end (submit call %.2f ms, %s at its return)\n",
-                    lab_frame() == 1 ? "gpu-lab (scissors cut to 1 pixel)" : lab_frame() == 2 ? "gpu-lab-nodraw (no draw calls, passes kept)" : lab_frame() == 3 ? "gpu-lab-nopass (no draws, no attachment loads/stores)" : lab_frame() == 4 ? "gpu-lab-uploads (nothing replayed: uploads only)" : lab_frame() == 5 ? "gpu-lab-nonative (no draws, no loads/stores, no copies or effects)" : lab_frame() == 7 ? "gpu-lab-nodate (no date copies)" : lab_frame() == 8 ? "gpu-lab-notable (no table passes)" : lab_frame() == 9 ? "gpu-lab-noother (no effects, aux copies or grading)" : lab_frame() == 6 ? "gpu-lab-zraster (depth-writing draws with the rasterizer's depth)" : lab_frame() == 10 ? "gpu-lab-nofighters (no vertex-program-0 draws)" : lab_frame() == 11 ? "gpu-lab-nostage (no vertex-program-4 draws)" : lab_frame() == 12 ? "gpu-lab-nofans (no vertex-program-6 draws)" : lab_frame() == 13 ? "gpu-lab-no2d (no plain draws: 2D, HUD, text, sprites)" : "gpu-alone", (unsigned)gGsFrame, (double)(gpu_now() - t0) / 1e6, (double)submitNs / 1e6, done ? "chip already done: so at most this" : "chip still working");
+                    lab_frame() == 1 ? "gpu-lab (scissors cut to 1 pixel)" : lab_frame() == 2 ? "gpu-lab-nodraw (no draw calls, passes kept)" : lab_frame() == 3 ? "gpu-lab-nopass (no draws, no attachment loads/stores)" : lab_frame() == 4 ? "gpu-lab-uploads (nothing replayed: uploads only)" : lab_frame() == 5 ? "gpu-lab-nonative (no draws, no loads/stores, no copies or effects)" : lab_frame() == 7 ? "gpu-lab-nodate (no date copies)" : lab_frame() == 8 ? "gpu-lab-notable (no table passes)" : lab_frame() == 9 ? "gpu-lab-noother (no effects, aux copies or grading)" : lab_frame() == 6 ? "gpu-lab-zraster (depth-writing draws with the rasterizer's depth)" : lab_frame() == 10 ? "gpu-lab-nofighters (no vertex-program-0 draws)" : lab_frame() == 11 ? "gpu-lab-nostage (no vertex-program-4 draws)" : lab_frame() == 12 ? "gpu-lab-nofans (no vertex-program-6 draws)" : lab_frame() == 13 ? "gpu-lab-no2d (no plain draws: 2D, HUD, text, sprites)" : lab_frame() == 14 ? "gpu-lab-nofbtex (no plain draws that sample a frame buffer)" : lab_frame() == 15 ? "gpu-lab-nobig (no plain draws over a quarter of the picture)" : lab_frame() == 16 ? "gpu-lab-nowork (no plain draws into targets other than the shown one)" : "gpu-alone", (unsigned)gGsFrame, (double)(gpu_now() - t0) / 1e6, (double)submitNs / 1e6, done ? "chip already done: so at most this" : "chip still working");
         }
         { extern void Port_LagMark(int what); Port_LagMark('S'); }
     } else if (present_thread_on()) {
