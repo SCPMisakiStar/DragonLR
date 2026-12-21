@@ -932,7 +932,7 @@ void ModernHud_Settings(void) {
     ImGui::TextUnformatted("Contorno Powered Up");
     if (ImGui::SliderInt("Grosor del contorno", &sOutlineThickness, 0, 100, "%d%%") |
         ImGui::SliderInt("Intensidad del contorno", &sOutlineIntensity, 0, 200, "%d%%") |
-        ImGui::SliderInt("Expansion exterior", &sOutlineExpansion, 0, 20, "%d px")) {
+        ImGui::SliderInt("Expansion exterior", &sOutlineExpansion, 0, 20, "%d u")) {
         Port_SettingSave("powerup_outline_thickness", sOutlineThickness);
         Port_SettingSave("powerup_outline_intensity", sOutlineIntensity);
         Port_SettingSave("powerup_outline_expansion", sOutlineExpansion);
@@ -1012,7 +1012,6 @@ void ModernHud_Settings(void) {
         sPortraitWidth = 95; sPortraitHeight = sStocksWidth = sStocksHeight = sHealthWidth = sHealthHeight = sKiWidth = sKiHeight = sStatsWidth = sStatsHeight = sComboWidth = sComboHeight = sTimerWidth = sTimerHeight = 100;
         sPortraitColor = sStocksColor = sHealthColor = sKiColor = sStatsColor = sComboColor = sTimerColor = 0xFFFFFF;
         sHudFontChoice = 0;
-        sOutlineThickness = 52; sOutlineIntensity = 100; sOutlineExpansion = 0;
         sSelectorX = 150; sSelectorY = 420; sSelectorScale = 107; sSelectorVisible = 1;
         sEmblemX = 187; sEmblemY = 159; sEmblemScale = 93; sEmblemVisible = 1;
         Port_SettingSave("modern_hud_scale", sHudScale);
@@ -1040,9 +1039,6 @@ void ModernHud_Settings(void) {
         Port_SettingSave("modern_hud_combo_width", 100); Port_SettingSave("modern_hud_combo_height", 100); Port_SettingSave("modern_hud_combo_color", 0xFFFFFF);
         Port_SettingSave("modern_hud_timer_width", 100); Port_SettingSave("modern_hud_timer_height", 100); Port_SettingSave("modern_hud_timer_color", 0xFFFFFF);
         Port_SettingSave("modern_hud_font", 0);
-        Port_SettingSave("powerup_outline_thickness", sOutlineThickness);
-        Port_SettingSave("powerup_outline_intensity", sOutlineIntensity);
-        Port_SettingSave("powerup_outline_expansion", sOutlineExpansion);
         Port_SettingSave("modern_hud_selector_x", sSelectorX);
         Port_SettingSave("modern_hud_selector_y", sSelectorY);
         Port_SettingSave("modern_hud_selector_scale", sSelectorScale);
