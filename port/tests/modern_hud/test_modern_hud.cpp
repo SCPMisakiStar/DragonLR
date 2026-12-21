@@ -316,7 +316,13 @@ int main() {
                 assert(violetBackings < 5);
                 const int pointCount = (int)(band.top.size() / 2);
                 const int middle = pointCount / 2;
-                backingHeights[violetBackings++] = band.bot[2 * middle + 1] - band.top[2 * middle + 1];
+                const float topX = band.top[2 * middle];
+            const float bottomX = band.bot[2 * middle];
+            const float measured = band.bot[2 * middle + 1] - band.top[2 * middle + 1];
+            // The first and last strips have slanted end cuts, so top and
+            // bottom samples at the same index can have different X values.
+            // Remove the curve's Y delta to measure the actual strip thickness.
+            backingHeights[violetBackings++] = measured - (curve(bottomX) - curve(topX));
             }
         }
         assert(violetBackings == 5);
