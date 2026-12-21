@@ -191,7 +191,7 @@ settings = {
 
 They appear under the mod in F1 > Mods, are saved, and are read with `bt3.setting(id)`: a slider's number, a toggle's
 `true`/`false`, a choice's position (1 = the first). A slider with a whole-number `step` and `min` moves in whole
-steps. Up to 24 settings, 8 choices each.
+steps. Up to 32 settings, 8 choices each.
 
 
 ## The look of the picture
