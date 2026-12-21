@@ -2575,6 +2575,11 @@ static void present_hand_over(SDL_GPUCommandBuffer *c) {
    depth 4 per pixel of the pass's area), a count and a sum over 30 frames; printed in the "gpu-passes" line. Not a
    measurement of time: it says how much the passes ask of the memory, per kind. */
 static unsigned long long sPassN[3], sPassPixels[3]; /* 0: clear, 1: load, 2: load limited to a render area */
+/* Why each main pass was opened (the "gpu-pass-causes" line, summed over 30 frames; diagnostic, no cost to speak of):
+   0 the frame's first pass, 1 the draw before was a native operation (copy, effect, table pass), 2 a shadow batch's
+   start, 3 the draws moved to another target; and from which target to which (the busiest pairs are listed). */
+static unsigned long long sPassCause[4], sPassPair[MAX_TARGETS][MAX_TARGETS];
+static int sPassPrev = -1; /* the target of the last main pass opened this frame */
 static SDL_GPUFence *sProbeFence;
 static uint64_t sProbeReturnT;
 static void probe_ask(const char *where) {
@@ -3094,6 +3099,7 @@ static void vk_frame_end(void) {
     int dateTgt = -1, dateRect[4] = {0, 0, 0, 0}, dateVu = 0; /* (dateVu: the run that took the copy was drawn by vertex programs, the stage's layers) */
     uint8_t auxDirty[MAX_TARGETS];
     memset(auxDirty, 1, sizeof(auxDirty));
+    sPassPrev = -1;
     for (n = 0; n < (lab_frame() == 4 ? 0u : gsDrawCount); n++) { /* (gpu-lab-uploads: nothing replayed) */
         const GsDraw *d = &gsDraws[n];
         SDL_GPUBufferBinding vb;
@@ -3451,6 +3457,9 @@ static void vk_frame_end(void) {
         if (d->target != cur) {
             SDL_GPUColorTargetInfo ct, cts[2];
             stat[10]++; /* count target switches separately from passes (native operations split them) */
+            sPassCause[sPassPrev < 0 ? 0 : shadowStart ? 2 : (n > 0 && gsDraws[n - 1].native) ? 1 : 3]++;
+            if (sPassPrev >= 0 && sPassPrev < MAX_TARGETS && d->target < MAX_TARGETS) { sPassPair[sPassPrev][d->target]++; }
+            sPassPrev = d->target;
             SDL_GPUDepthStencilTargetInfo dt;
             if (pass != NULL) {
                 BT3_API_CALL(7, SDL_EndGPURenderPass(pass));
@@ -4032,6 +4041,31 @@ static void vk_frame_end(void) {
             }
             if (GS_VERBOSE_ENABLED) {
                 /* what the main passes ask of the memory, per frame: loads and stores of colour + aux + depth (9 bytes a pixel) */
+                {   /* why the passes were opened and between which targets (fbp = the GS frame buffer address of each) */
+                    int r, a, b, ba = -1, bb = -1;
+                    unsigned long long bestN;
+                    char list[320];
+                    size_t len = 0;
+
+                    list[0] = 0;
+                    for (r = 0; r < 6; r++) {
+                        bestN = 0;
+                        for (a = 0; a < MAX_TARGETS; a++) {
+                            for (b = 0; b < MAX_TARGETS; b++) {
+                                if (sPassPair[a][b] > bestN) { bestN = sPassPair[a][b]; ba = a; bb = b; }
+                            }
+                        }
+                        if (bestN == 0) { break; }
+                        len += (size_t)snprintf(list + len, sizeof(list) - len, " %u->%u:%llu", (unsigned)gsTargets[ba].fbp,
+                                                (unsigned)gsTargets[bb].fbp, bestN / 30);
+                        sPassPair[ba][bb] = 0;
+                        if (len >= sizeof(list) - 24) { break; }
+                    }
+                    fprintf(stderr, "gpu-pass-causes: avg/30f: first %llu, after a native operation %llu, shadow batch %llu, target change %llu; busiest fbp->fbp:%s\n",
+                            sPassCause[0] / 30, sPassCause[1] / 30, sPassCause[2] / 30, sPassCause[3] / 30, list);
+                    memset(sPassCause, 0, sizeof(sPassCause));
+                    memset(sPassPair, 0, sizeof(sPassPair));
+                }
                 fprintf(stderr, "gpu-passes: avg/30f: clear %llu passes (%.1f MP), load %llu (%.1f MP), load in a render area %llu (%.1f MP); about %.0f MB stored and %.0f MB loaded a frame\n",
                         sPassN[0] / 30, (double)sPassPixels[0] / 30e6, sPassN[1] / 30, (double)sPassPixels[1] / 30e6,
                         sPassN[2] / 30, (double)sPassPixels[2] / 30e6,
