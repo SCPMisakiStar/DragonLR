@@ -252,6 +252,57 @@ struct Painter {
         s.path(shape, 4, rgba(255, 215, 105, 190.0f / 255.0f), 1.25f * u, true);
     }
 
+    /* Animated energy flames are an additional layer: existing arcs, aura and sparks remain intact. */
+    void draw_flame_edge(const View &v, float x0, float x1, const float *heights,
+                         bool bottom, float strength, Rgba outer, Rgba inner, int seed) {
+        const float step = 14.0f;
+        const int count = (int)((x1 - x0) / step) + 1;
+        for (int i = 0; i <= count; ++i) {
+            const float x = x0 + 4.0f + (float)i * step;
+            if (x >= x1 - 2.0f) continue;
+            const float t = clamp01((x - x0) / (x1 - x0));
+            const float scaled = t * 5.0f;
+            const int section = scaled >= 4.0f ? 4 : (int)scaled;
+            const float local = section == 4 ? 0.0f : scaled - (float)section;
+            const float h0 = heights[section];
+            const float h1 = section < 4 ? heights[section + 1] : heights[section];
+            const float barHeight = h0 + (h1 - h0) * local;
+            const float wave = sinf((float)now * (4.0f + 0.17f * (i % 5)) + (float)i * 1.73f + seed);
+            const float wave2 = sinf((float)now * 2.7f + (float)i * 2.31f + seed * 0.7f);
+            const float tongueH = strength * (5.0f + 5.0f * (0.5f + 0.5f * wave));
+            const float halfW = 4.0f + 2.2f * (0.5f + 0.5f * wave2);
+            const float drift = 2.0f * wave2;
+            const float edgeY = curve(x) + 44.0f + (bottom ? barHeight : 0.0f);
+            const float direction = bottom ? 1.0f : -1.0f;
+            const float baseY = edgeY;
+            const float midY = edgeY + direction * tongueH * 0.48f;
+            const float tipY = edgeY + direction * tongueH;
+            const float pts[10] = {
+                v.X(x - halfW), v.Y(baseY),
+                v.X(x - halfW * 0.48f), v.Y(midY + direction * 1.5f),
+                v.X(x + drift), v.Y(tipY),
+                v.X(x + halfW * 0.48f), v.Y(midY - direction * 1.0f),
+                v.X(x + halfW), v.Y(baseY)
+            };
+            s.poly(pts, 5, outer);
+            const float core[6] = {
+                v.X(x - halfW * 0.38f), v.Y(baseY),
+                v.X(x + drift * 0.55f), v.Y(edgeY + direction * tongueH * 0.68f),
+                v.X(x + halfW * 0.38f), v.Y(baseY)
+            };
+            s.poly(core, 3, inner);
+        }
+    }
+
+    void draw_energy_flames(const View &v, float x0, float x1, const float *heights,
+                            bool poweredUp) {
+        const Rgba outer = poweredUp ? rgba(190, 160, 255, 0.94f) : rgba(8, 27, 68, 0.98f);
+        const Rgba inner = poweredUp ? rgba(232, 215, 255, 0.82f) : rgba(45, 105, 185, 0.72f);
+        const float strength = poweredUp ? 1.45f : 1.25f;
+        draw_flame_edge(v, x0, x1, heights, false, strength, outer, inner, poweredUp ? 19 : 7);
+        draw_flame_edge(v, x0, x1, heights, true, strength, outer, inner, poweredUp ? 31 : 13);
+    }
+
     /* Blue electrical arcs travel along the portion of Max Power that is charging.
        Their positions are derived from HUD time, so they remain deterministic and
        do not consume the game's random-number stream. */
@@ -730,6 +781,9 @@ struct Painter {
             const float progress = clamp01(an.mp);
 
             if (!mp) {
+                /* Max Power flames sit behind the gauge; electrical arcs are still drawn over its charge line. */
+                const float flameHeights[5] = {12.0f, 12.0f, 12.0f, 12.0f, 12.0f};
+                draw_energy_flames(kiView, kKiX, kiRowEnd, flameHeights, false);
                 /* Max Power charging: restore the original single navy bar and centered blue line. */
                 strip(st, kiView, kKiX, kiRowEnd, 44, 12, 12, 6, 6,
                       rgba(8, 27, 68, 1), rgba(5, 17, 46, 1));
@@ -787,6 +841,7 @@ struct Painter {
                     }
                 }
                 draw_powered_up_aura(kiView, kKiX, kiRowEnd, heights);
+                draw_energy_flames(kiView, kKiX, kiRowEnd, heights, true);
                 s.path(contour, perimeterCount, rgba(190, 160, 255, 1), 3.0f * u, true);
 
                 /* Gold follows the same widening profile and stays inset inside
