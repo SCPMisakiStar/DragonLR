@@ -685,31 +685,27 @@ struct Painter {
                         ++contourCount;
                     }
                 }
-                /* Continuous outer outline: upper and lower edges meet exactly
-                   because adjacent sections share the same boundary height. */
-                s.path(contour, contourCount, rgba(190, 160, 255, 1), 3.0f * u, false);
+                /* Build one closed perimeter for the entire five-section
+                   silhouette. A single path avoids seams and doubled strokes
+                   where neighbouring section outlines used to meet. */
+                int perimeterCount = 0;
                 for (int i = 0; i < 5; ++i) {
                     const Strip &section = sections[i];
-                    float lower[2 * 100];
-                    for (int p = 0; p < section.n; ++p) {
-                        lower[2 * p] = section.bot[2 * p];
-                        lower[2 * p + 1] = section.bot[2 * p + 1];
+                    for (int p = (i == 0 ? 0 : 1); p < section.n; ++p) {
+                        contour[2 * perimeterCount] = section.top[2 * p];
+                        contour[2 * perimeterCount + 1] = section.top[2 * p + 1];
+                        ++perimeterCount;
                     }
-                    s.path(lower, section.n, rgba(190, 160, 255, 1), 3.0f * u, false);
                 }
-                const Strip &firstSection = sections[0];
-                const Strip &lastSection = sections[4];
-                const float leftEdge[4] = {
-                    firstSection.top[0], firstSection.top[1],
-                    firstSection.bot[0], firstSection.bot[1]
-                };
-                const int lastPoint = lastSection.n - 1;
-                const float rightEdge[4] = {
-                    lastSection.top[2 * lastPoint], lastSection.top[2 * lastPoint + 1],
-                    lastSection.bot[2 * lastPoint], lastSection.bot[2 * lastPoint + 1]
-                };
-                s.path(leftEdge, 2, rgba(190, 160, 255, 1), 3.0f * u, false);
-                s.path(rightEdge, 2, rgba(190, 160, 255, 1), 3.0f * u, false);
+                for (int i = 4; i >= 0; --i) {
+                    const Strip &section = sections[i];
+                    for (int p = section.n - 1; p >= (i == 4 ? 0 : 1); --p) {
+                        contour[2 * perimeterCount] = section.bot[2 * p];
+                        contour[2 * perimeterCount + 1] = section.bot[2 * p + 1];
+                        ++perimeterCount;
+                    }
+                }
+                s.path(contour, perimeterCount, rgba(190, 160, 255, 1), 3.0f * u, true);
 
                 /* Gold follows the same widening profile and stays inset inside
                    the violet frame throughout the fill animation. */
@@ -734,17 +730,29 @@ struct Painter {
                     }
                 }
 
-                /* Black separators sit on the shared height at each join;
-                   they no longer create a staircase between fixed-height blocks. */
+                /* One filled quadrilateral per divider: unlike stroked paths,
+                   this has no doubled centre line or overlapping end caps. */
                 for (int i = 1; i < 5; ++i) {
                     const float x = kKiX + sectorWidth * (float)i;
                     const float topY = curve(x) + 44.0f;
                     const float joinHeight = heights[i];
-                    const float divider[4] = {
-                        kiView.X(x - 1.5f), kiView.Y(topY),
-                        kiView.X(x + 1.5f), kiView.Y(topY + joinHeight)
+                    const float xTop = kiView.X(x);
+                    const float yTop = kiView.Y(topY);
+                    const float xBottom = kiView.X(x);
+                    const float yBottom = kiView.Y(topY + joinHeight);
+                    const float dx = xBottom - xTop;
+                    const float dy = yBottom - yTop;
+                    const float length = sqrtf(dx * dx + dy * dy);
+                    const float halfWidth = 1.0f * u;
+                    const float nx = length > 0.001f ? -dy / length * halfWidth : halfWidth;
+                    const float ny = length > 0.001f ? dx / length * halfWidth : 0.0f;
+                    const float divider[8] = {
+                        xTop + nx, yTop + ny,
+                        xTop - nx, yTop - ny,
+                        xBottom - nx, yBottom - ny,
+                        xBottom + nx, yBottom + ny
                     };
-                    s.path(divider, 2, rgba(0, 0, 0, 1), 1.5f * u, false);
+                    s.poly(divider, 4, rgba(0, 0, 0, 1));
                 }
             }
         }
