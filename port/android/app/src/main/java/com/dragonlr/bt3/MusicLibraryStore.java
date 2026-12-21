@@ -32,6 +32,11 @@ final class MusicLibraryStore implements AutoCloseable {
         helper = new DatabaseHelper(context.getApplicationContext());
     }
 
+    /** Opens the shared database without loading the full library into memory. */
+    synchronized void open() {
+        helper.getReadableDatabase();
+    }
+
     /**
      * Adds a provider track or refreshes its descriptive metadata.
      * Existing enabled state, first-added timestamp and rights decision survive refreshes.
