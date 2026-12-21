@@ -75,6 +75,20 @@ void main() {
         float a = clamp(edge * (0.35 + 0.65 * lit) * u.light2.w, 0.0, 1.0);
         vColor = vec4(u.light2.rgb / 255.0, a * 128.0 / 255.0); // (alpha as the GS has it: 0x80 = 1)
         vStq = vec3(0.0, 0.0, 1.0);
+    } else if (u.misc.w == 7.0) {
+        // Powered Up contour only: no directional lighting, just the camera-facing silhouette edge.
+        vec3 n = normalize(mix(mat3(u.boneB) * inNormal.xyz, mat3(u.boneA) * inNormal.xyz, w));
+        vec3 fwd = normalize(vec3(u.screen[0][3], u.screen[1][3], u.screen[2][3]));
+        float edge = pow(clamp(1.0 - abs(dot(n, fwd)), 0.0, 1.0), max(u.target.y, 0.2));
+        vec4 projectedNormal = u.screen * vec4(n, 0.0);
+        vec2 outlineDirection = vec2(projectedNormal.x, -projectedNormal.y);
+        float outlineDirectionLength = length(outlineDirection);
+        if (outlineDirectionLength > 0.0001 && u.target.z > 0.0) {
+            gl_Position.xy += outlineDirection / outlineDirectionLength * (u.target.z * 2.0 / tx) * s.w;
+        }
+        float a = clamp(edge * u.light2.w, 0.0, 1.0);
+        vColor = vec4(u.light2.rgb / 255.0, a * 128.0 / 255.0);
+        vStq = vec3(0.0, 0.0, 1.0);
     } else if (u.misc.w >= 3.0) {
         // programs 8 and 7: the colour of each vertex (0..255 floats in the second quadword); 7 takes the mesh's alpha
         vColor = clamp(floor(vec4(inNormal.rgb, u.misc.w == 4.0 ? u.color0.a : inNormal.a)), 0.0, 255.0) / 255.0;
@@ -89,7 +103,7 @@ void main() {
     }
     if (u.environment.w > 0.5 && (u.misc.w <= 1.0 || u.misc.w == 5.0)) vColor.rgb *= u.environment.rgb;
     vFogColor = u.fogColor;
-    vFogParams = vec4(u.fogRange.xyz, u.fogRange.w * u.environment.w);
+    vFogParams = vec4(u.fogRange.xyz, u.fogRange.w * u.environment.w * (u.misc.w == 7.0 ? 0.0 : 1.0));
     // The fragment shader only reads world position and normal when directional sunlight is active
     // and cloud cover is off. Avoid two bone-normal transforms and a normalization for every other VU0 draw.
     vWorldPos = vec3(0.0);
