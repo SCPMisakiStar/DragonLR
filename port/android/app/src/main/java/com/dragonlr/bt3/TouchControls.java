@@ -17,7 +17,7 @@ import java.util.List;
  */
 final class TouchControls extends View {
     private static final int AXIS_L2 = 4, AXIS_R2 = 5;
-    static final int TOGGLE = -100;
+    static final int TOGGLE = -100, MENU = -101;
     static final int NO_COLOR = -1;
     /** A pressed control grows this much, over GROW_MS, and goes back over SHRINK_MS. */
     private static final float BUTTON_GROWTH = 0.16f, STICK_GROWTH = 0.07f, GROW_MS = 70, SHRINK_MS = 130;
@@ -58,6 +58,7 @@ final class TouchControls extends View {
     private int style = STYLE_CLASSIC;
     private final TouchSkins skins;
     private long lastFrame;
+    private final Runnable pollTask = this::poll;
     private Control selected, colorTarget;
     private int colorBefore;
     private int editorPointer = -1;
@@ -73,6 +74,7 @@ final class TouchControls extends View {
     private final Control l2 = add(new Control("L2", -1, AXIS_L2, false)), r2 = add(new Control("R2", -1, AXIS_R2, false));
     private final Control leftStick = add(new Control("", -1, 0, true)), rightStick = add(new Control("", -1, 2, true));
     private final Control toggle = add(new Control("=", TOGGLE, -1, false));
+    private final Control menu = add(new Control("MENU", MENU, -1, false));
 
     TouchControls(Context context) {
         super(context);
@@ -85,9 +87,22 @@ final class TouchControls extends View {
         for (Control c : controls) {
             c.color = settings.getInt(colorKey(c), NO_COLOR);
             c.visualStyle = validVisualStyle(settings.getInt(visualKey(c), STYLE_CLASSIC));
-            c.active = c == toggle || style != STYLE_HYBRID || settings.getBoolean(activeKey(c), false);
+            c.active = c == toggle || c == menu || style != STYLE_HYBRID || settings.getBoolean(activeKey(c), false);
         }
-        poll();
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        removeCallbacks(pollTask);
+        post(pollTask);
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        removeCallbacks(pollTask);
+        releaseControls();
+        super.onDetachedFromWindow();
     }
 
     private Control add(Control c) {
@@ -102,6 +117,12 @@ final class TouchControls extends View {
     private void poll() {
         boolean now = GameActivity.nativeRunning();
         boolean menu = now && GameActivity.nativeSettingsOpen();
+        boolean misc = now && !menu && GameActivity.nativeMiscButton(0);
+        if (misc != miscVisible) {
+            miscVisible = misc;
+            miscPointer = -1;
+            invalidate();
+        }
         if (menu && !settingsOpen) {
             releaseControls();
         }
@@ -110,7 +131,15 @@ final class TouchControls extends View {
             settingsOpen = menu;
             invalidate();
         }
-        postDelayed(this::poll, 150);
+        if (isAttachedToWindow()) {
+            postDelayed(pollTask, 150);
+        }
+    }
+
+    /* Clear every synthetic touch input before Android/SDL suspends the activity. */
+    void releaseForInactiveWindow() {
+        releaseControls();
+        invalidate();
     }
 
     private void releaseControls() {
@@ -127,7 +156,10 @@ final class TouchControls extends View {
                 c.down = false;
             } else if (c.down) {
                 c.down = false;
-                if (c.button >= 0) {
+                if (c == menu) {
+                    GameActivity.nativeButton(4, false);
+                    GameActivity.nativeButton(6, false);
+                } else if (c.button >= 0) {
                     GameActivity.nativeButton(c.button, false);
                 } else if (c.axis >= 0) {
                     GameActivity.nativeAxis(c.axis, -32768);
@@ -191,6 +223,7 @@ final class TouchControls extends View {
         place(select, w / 2f - 0.14f * u, 0.92f * u, 0.055f * u);
         place(start, w / 2f + 0.14f * u, 0.92f * u, 0.055f * u);
         place(toggle, w / 2f, 0.22f * u, 0.04f * u);
+        place(menu, w / 2f, 0.82f * u, 0.052f * u);
     }
 
     /** Symmetric like the console's pad: cross and face buttons above, both sticks below and towards the middle. */
@@ -217,6 +250,7 @@ final class TouchControls extends View {
         place(select, w / 2f - 0.11f * u, 0.93f * u, 0.050f * u);
         place(start, w / 2f + 0.11f * u, 0.93f * u, 0.050f * u);
         place(toggle, w / 2f, 0.80f * u, 0.038f * u);
+        place(menu, w / 2f, 0.32f * u, 0.052f * u);
     }
 
     /**
@@ -246,6 +280,7 @@ final class TouchControls extends View {
         place(select, w / 2f - 0.09f * u, 0.065f * u, 0.045f * u);
         place(start, w / 2f + 0.09f * u, 0.065f * u, 0.045f * u);
         place(toggle, w / 2f, 0.165f * u, 0.036f * u);
+        place(menu, w / 2f, 0.52f * u, 0.052f * u);
     }
 
     private void layoutGold(int w, int h) {
@@ -262,6 +297,7 @@ final class TouchControls extends View {
         place(l3,0.10f*u,0.91f*u,0.050f*u); place(r3,w-0.10f*u,0.91f*u,0.050f*u);
         place(select,w/2f-0.105f*u,0.91f*u,0.050f*u); place(start,w/2f+0.105f*u,0.91f*u,0.050f*u);
         place(toggle,w/2f,0.22f*u,0.038f*u);
+        place(menu,w/2f,0.82f*u,0.052f*u);
     }
 
     private static int validStyle(int value) {
@@ -299,7 +335,7 @@ final class TouchControls extends View {
     }
 
     private String controlId(Control c) {
-        return c.button >= 0 || c.button == TOGGLE ? "b" + c.button : "a" + c.axis;
+        return c.button >= 0 || c.button == TOGGLE || c.button == MENU ? "b" + c.button : "a" + c.axis;
     }
 
     private String activeKey(Control c) { return "hybrid_active_" + controlId(c); }
@@ -330,7 +366,7 @@ final class TouchControls extends View {
         if (getWidth() <= 0 || getHeight() <= 0) return;
         android.content.SharedPreferences.Editor edit = settings.edit();
         for (Control c : controls) {
-            if (!c.active && c != toggle) continue;
+            if (!c.active && c != toggle && c != menu) continue;
             String key = layoutKey(c);
             edit.putFloat(key + "_x", c.x / getWidth());
             edit.putFloat(key + "_y", c.y / getHeight());
@@ -342,7 +378,7 @@ final class TouchControls extends View {
 
     /** Not a "layout_" key: resetting the positions keeps the colours. */
     private String colorKey(Control c) {
-        return "color_" + (c.button >= 0 || c.button == TOGGLE ? "b" + c.button : "a" + c.axis);
+        return "color_" + (c.button >= 0 || c.button == TOGGLE || c.button == MENU ? "b" + c.button : "a" + c.axis);
     }
 
     /** Starts choosing the selected control's colour; false if there is none (or the style has its own colours). */
@@ -661,6 +697,9 @@ final class TouchControls extends View {
             return;
         }
         drawControls(canvas, false);
+        if (miscVisible) {
+            drawMisc(canvas);
+        }
     }
 
     private void drawControls(Canvas canvas, boolean editing) {
@@ -669,9 +708,9 @@ final class TouchControls extends View {
         lastFrame = now;
         boolean moving = false;
         for (Control c : controls) {
-            if ((editing && c == toggle) || (!c.active && c != toggle)
-                    || (!editing && hidden && c != toggle)
-                    || (!editing && !controlsEnabled && c != toggle)) {
+            if ((!c.active && c != toggle && c != menu)
+                    || (!editing && hidden && c != toggle && c != menu)
+                    || (!editing && !controlsEnabled && c != toggle && c != menu)) {
                 continue;
             }
             float target = c.down ? 1 : 0;
@@ -708,6 +747,10 @@ final class TouchControls extends View {
     }
 
     private void drawControl(Canvas canvas, Control c, boolean editing) {
+        if (c == toggle || c == menu) {
+            drawUtilityControl(canvas, c, editing);
+            return;
+        }
         int alpha = Math.round(opacity * 255.0f / 100.0f);
         int visualStyle = selectedStyle(c);
         if (visualStyle != STYLE_CLASSIC) {
@@ -739,6 +782,46 @@ final class TouchControls extends View {
             paint.setTextSize(c.r * (label.length() > 3 ? 0.6f : 0.85f));
             canvas.drawText(label, c.x, c.y - (paint.ascent() + paint.descent()) / 2, paint);
         }
+    }
+
+    private void drawUtilityControl(Canvas canvas, Control c, boolean editing) {
+        float r = c.r;
+        int alpha = Math.round(opacity * 255f / 100f);
+        boolean marked = editing && c == selected;
+        float left = c.x - r * 1.32f, top = c.y - r * 0.82f;
+        float right = c.x + r * 1.32f, bottom = c.y + r * 0.82f;
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor((Math.min(230, alpha + 35) << 24) | 0x00101828);
+        canvas.drawRoundRect(left, top, right, bottom, r * 0.48f, r * 0.48f, paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(marked ? Math.max(3f, r * 0.10f) : Math.max(1.5f, r * 0.055f));
+        paint.setColor(marked ? 0xFFFFCF50 : (Math.min(220, alpha + 65) << 24) | 0x00E8F0FF);
+        canvas.drawRoundRect(left, top, right, bottom, r * 0.48f, r * 0.48f, paint);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(0xFFFFCF50);
+        if (c == menu) {
+            float bar = r * 0.72f;
+            for (int i = -1; i <= 1; i++) {
+                canvas.drawRoundRect(c.x - bar * 0.5f, c.y + i * r * 0.25f - r * 0.045f,
+                        c.x + bar * 0.5f, c.y + i * r * 0.25f + r * 0.045f, r * 0.05f, r * 0.05f, paint);
+            }
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextSize(r * 0.40f);
+            paint.setColor(0xFFFFFFFF);
+            canvas.drawText("SELECT + START", c.x, bottom + r * 0.52f, paint);
+        } else {
+            Path eye = new Path();
+            eye.moveTo(c.x - r * 0.62f, c.y);
+            eye.quadTo(c.x, c.y - r * 0.62f, c.x + r * 0.62f, c.y);
+            eye.quadTo(c.x, c.y + r * 0.62f, c.x - r * 0.62f, c.y);
+            eye.close();
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(2f, r * 0.12f));
+            canvas.drawPath(eye, paint);
+            paint.setStyle(Paint.Style.FILL);
+            canvas.drawCircle(c.x, c.y, r * 0.18f, paint);
+        }
+        paint.setStyle(Paint.Style.FILL);
     }
 
     private float auraAttackAnchorX() {
@@ -882,6 +965,194 @@ final class TouchControls extends View {
         }
     }
 
+    // ---- MISC: a button over the Options screen and the fight's pause menu; it opens the short list of the main settings ----
+    private boolean miscVisible;
+    private int miscPointer = -1;
+
+    private float miscLeft() { return getWidth() - miscWidth() - Math.min(getWidth(), getHeight()) * 0.03f; }
+    private float miscTop() { return Math.min(getWidth(), getHeight()) * 0.03f; }
+    private float miscWidth() { return Math.min(getWidth(), getHeight()) * 0.30f; }
+    private float miscHeight() { return Math.min(getWidth(), getHeight()) * 0.095f; }
+
+    private boolean inMisc(float x, float y) {
+        return miscVisible && x >= miscLeft() && x <= miscLeft() + miscWidth()
+                && y >= miscTop() && y <= miscTop() + miscHeight();
+    }
+
+    private final android.graphics.Path miscBar = new android.graphics.Path();
+
+    private void drawMisc(Canvas canvas) {
+        // Drawn like one of the Options screen's plates: a rounded bar with a chevron band, blue and see-through while
+        // idle, yellow while pressed (the cursor's colour in the game), the label in cream with a dark outline.
+        float l = miscLeft(), t = miscTop(), r = l + miscWidth(), b = t + miscHeight(), rad = miscHeight() * 0.5f;
+        boolean down = miscPointer >= 0;
+        android.graphics.Path bar = miscBar;
+        bar.reset();
+        bar.addRoundRect(l, t, r, b, rad, rad, android.graphics.Path.Direction.CW);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(down ? 0xF2EAF06A : 0xC63F63C8);
+        canvas.drawPath(bar, paint);
+        canvas.save();
+        canvas.clipPath(bar);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(Math.max(1.5f, miscHeight() * 0.07f));
+        paint.setColor(down ? 0x40FFFFFF : 0x4A9FC4F0);
+        float step = miscHeight() * 0.42f, mid = (t + b) / 2f, half = miscHeight() * 0.2f;
+        for (float x = l - step; x < r + step; x += step) { // a band of chevrons ">>>" through the middle
+            canvas.drawLine(x, mid - half, x + half, mid, paint);
+            canvas.drawLine(x + half, mid, x, mid + half, paint);
+        }
+        canvas.restore();
+        paint.setStrokeWidth(Math.max(2f, miscHeight() * 0.06f));
+        paint.setColor(down ? 0xFFF6FFB4 : 0xFFA9C8F2);
+        canvas.drawPath(bar, paint);
+        paint.setTextAlign(Paint.Align.CENTER);
+        paint.setTextSize(miscHeight() * 0.54f);
+        float x = (l + r) / 2f, y = (t + b) / 2f - (paint.ascent() + paint.descent()) / 2f;
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeJoin(Paint.Join.ROUND);
+        paint.setStrokeWidth(Math.max(3f, miscHeight() * 0.13f));
+        paint.setColor(down ? 0xFF6B4A10 : 0xFF2B2466);
+        canvas.drawText("MISC", x, y, paint);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(down ? 0xFFFFF4C8 : 0xFFF4F1FF);
+        canvas.drawText("MISC", x, y, paint);
+        paint.setStrokeJoin(Paint.Join.MITER);
+    }
+
+    /** A finger on the MISC button is not a menu gesture and not a stick; lifted on the button it opens the list. */
+    private boolean miscGesture(MotionEvent e) {
+        int action = e.getActionMasked(), index = e.getActionIndex();
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
+            if (miscPointer < 0 && inMisc(e.getX(index), e.getY(index))) {
+                miscPointer = e.getPointerId(index);
+                invalidate();
+                return true;
+            }
+            return false;
+        }
+        if (miscPointer < 0) {
+            return false;
+        }
+        if (action == MotionEvent.ACTION_CANCEL) {
+            miscPointer = -1;
+            invalidate();
+        } else if ((action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP)
+                && e.getPointerId(index) == miscPointer) {
+            boolean open = inMisc(e.getX(index), e.getY(index));
+            miscPointer = -1;
+            invalidate();
+            if (open) {
+                GameActivity.nativeMiscButton(1);
+            }
+        }
+        return false;
+    }
+
+    // ---- Game menus by touch: a finger that starts off every button drives the 2D menus like a phone game ----
+    // Drag along one axis (locked once it passes the slop): up/down or left/right moves the cursor one step per
+    // 8.5% of the screen. Short tap: confirm. Long press, two-finger tap or a tap in the top-left corner: cancel.
+    private int menuPointer = -1;
+    private float menuAnchorX, menuAnchorY, menuStartX, menuStartY;
+    private long menuStartMs;
+    private boolean menuDragged, menuTwoFinger;
+    private int menuAxis; // 0 = undecided, 1 = horizontal, 2 = vertical
+    private boolean menuLongFired;
+    private final Runnable menuLongPress = new Runnable() {
+        @Override
+        public void run() {
+            if (menuPointer >= 0 && !menuDragged && !menuLongFired) {
+                menuLongFired = true;
+                pulse(1); // long press: cancel / back
+            }
+        }
+    };
+
+    /** Presses a pad button for a moment (long enough for one game frame to see it, short enough not to repeat). */
+    private void pulse(final int button) {
+        GameActivity.nativeButton(button, true);
+        postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                GameActivity.nativeButton(button, false);
+            }
+        }, 70);
+    }
+
+    private boolean onAnyControl(float x, float y) {
+        for (Control c : controls) {
+            if (c.active && inside(c, x, y, 1.4f)) {
+                return true;
+            }
+        }
+        return inMisc(x, y);
+    }
+
+    private void menuEnd() {
+        menuPointer = -1;
+        removeCallbacks(menuLongPress);
+    }
+
+    /** Returns true when this event's finger belongs to the menu gesture (so no floating stick should take it). */
+    private boolean menuGesture(MotionEvent e) {
+        int action = e.getActionMasked(), index = e.getActionIndex();
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
+            if (menuPointer < 0 && GameActivity.nativeMenuTouch()
+                    && !onAnyControl(e.getX(index), e.getY(index))) {
+                menuPointer = e.getPointerId(index);
+                menuStartX = menuAnchorX = e.getX(index);
+                menuStartY = menuAnchorY = e.getY(index);
+                menuStartMs = SystemClock.uptimeMillis();
+                menuDragged = menuTwoFinger = menuLongFired = false;
+                menuAxis = 0;
+                postDelayed(menuLongPress, 650);
+                return true;
+            }
+            if (menuPointer >= 0 && !menuDragged && !menuLongFired
+                    && !onAnyControl(e.getX(index), e.getY(index))) {
+                menuTwoFinger = true; // a second finger while the first is still: cancel on lift
+            }
+            return false;
+        }
+        if (menuPointer < 0) {
+            return false;
+        }
+        int at = e.findPointerIndex(menuPointer);
+        if (action == MotionEvent.ACTION_CANCEL || at < 0) {
+            menuEnd();
+            return false;
+        }
+        if (action == MotionEvent.ACTION_MOVE) {
+            float stepX = Math.max(getWidth() * 0.085f, 40f), stepY = Math.max(getHeight() * 0.085f, 40f);
+            float dx = e.getX(at) - menuAnchorX, dy = e.getY(at) - menuAnchorY;
+            if (menuAxis == 0) {
+                float slop = Math.max(getHeight() * 0.03f, 18f);
+                float tx = e.getX(at) - menuStartX, ty = e.getY(at) - menuStartY;
+                if (Math.abs(tx) > slop || Math.abs(ty) > slop) {
+                    menuAxis = Math.abs(tx) > Math.abs(ty) ? 1 : 2;
+                    menuDragged = true;
+                    removeCallbacks(menuLongPress);
+                }
+            }
+            if (menuAxis == 2 && Math.abs(dy) >= stepY) {
+                menuAnchorY += dy > 0 ? stepY : -stepY;
+                pulse(dy > 0 ? 11 : 12); // finger up -> next entry (down), like scrolling a phone list
+            } else if (menuAxis == 1 && Math.abs(dx) >= stepX) {
+                menuAnchorX += dx > 0 ? stepX : -stepX;
+                pulse(dx > 0 ? 14 : 13); // finger right -> right
+            }
+        } else if ((action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP)
+                && (e.getPointerId(index) == menuPointer || menuTwoFinger)) {
+            long held = SystemClock.uptimeMillis() - menuStartMs;
+            if (!menuDragged && !menuLongFired && held < 450) {
+                boolean corner = menuStartX < getWidth() * 0.12f && menuStartY < getHeight() * 0.16f;
+                pulse(menuTwoFinger || corner ? 1 : 0); // tap confirms; two fingers or the top-left corner cancel
+            }
+            menuEnd();
+        }
+        return false;
+    }
+
     @Override
     public boolean onTouchEvent(MotionEvent e) {
         if (editorMode) {
@@ -890,7 +1161,7 @@ final class TouchControls extends View {
                 float x = e.getX(index), y = e.getY(index);
                 selected = null;
                 for (Control c : controls) {
-                    if (c == toggle || !c.active) continue;
+                    if (!c.active) continue;
                     if (inside(c, x, y, 1.5f) && (selected == null
                             || Math.hypot(x - c.x, y - c.y) < Math.hypot(x - selected.x, y - selected.y))) {
                         selected = c;
@@ -926,6 +1197,8 @@ final class TouchControls extends View {
         if (!running || (!controlsEnabled && style != STYLE_HYBRID) || GameActivity.nativeSettingsOpen()) {
             return false; // Settings owns the touch; let SDL/ImGui receive it.
         }
+        boolean miscFinger = miscGesture(e);
+        boolean menuFinger = menuGesture(e) || miscFinger;
         int action = e.getActionMasked(), index = e.getActionIndex();
         boolean lifted = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP;
         boolean cancel = action == MotionEvent.ACTION_CANCEL;
@@ -948,19 +1221,30 @@ final class TouchControls extends View {
                         break;
                     }
                 }
-                if (!taken && (style == STYLE_AURA || style == STYLE_GOLD
+                if (!taken && !menuFinger && (style == STYLE_AURA || style == STYLE_GOLD
                         || (style == STYLE_HYBRID && leftStick.active
                         && (leftStick.visualStyle == STYLE_AURA || leftStick.visualStyle == STYLE_GOLD)))) {
                     floatStick(e.getPointerId(index), x, y);
                 }
             }
         }
-        if (!controlsEnabled && style == STYLE_HYBRID) {
-            invalidate();
-            return true; // The plus button remains usable while the game controls are hidden.
-        }
         for (Control c : controls) {
+            if (!controlsEnabled && style == STYLE_HYBRID && c != menu) continue;
             if (c == toggle || !c.active) {
+                continue;
+            }
+            if (c == menu) {
+                boolean pressed = false;
+                for (int i = 0; i < e.getPointerCount() && !cancel && !hidden; i++) {
+                    int id = e.getPointerId(i);
+                    if ((lifted && i == index) || id == leftStick.pointer || id == rightStick.pointer) continue;
+                    pressed |= hits(c, e.getX(i), e.getY(i));
+                }
+                if (pressed != c.down) {
+                    c.down = pressed;
+                    GameActivity.nativeButton(4, pressed);
+                    GameActivity.nativeButton(6, pressed);
+                }
                 continue;
             }
             if (c.stick) {
