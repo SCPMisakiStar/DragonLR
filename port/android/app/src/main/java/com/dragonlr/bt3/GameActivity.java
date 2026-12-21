@@ -24,6 +24,7 @@ import org.libsdl.app.SDLActivity;
 /** SDL's activity with the on-screen controller on top (port/android/loader.cpp). */
 public class GameActivity extends SDLActivity {
     private TouchControls touchControls;
+    private MusicLibraryStore musicLibraryStore;
     private LinearLayout touchEditorToolbar;
     private TextView touchEditorVisibilityButton;
     private TextView touchEditorCollapseButton;
@@ -78,6 +79,14 @@ public class GameActivity extends SDLActivity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        // Open the same private music-library database used by the launcher process.
+        try {
+            musicLibraryStore = new MusicLibraryStore(this);
+            musicLibraryStore.open();
+        } catch (RuntimeException unavailable) {
+            if (musicLibraryStore != null) musicLibraryStore.close();
+            musicLibraryStore = null;
+        }
         // GameActivity runs in :game, so install a Java crash handler in this process too.
         DiagnosticsManager.installCrashHandler(this);
         DiagnosticsManager.attachSession(this, getIntent() != null ? getIntent().getStringExtra("dragonlr.diagnostic.path") : null);
@@ -140,6 +149,15 @@ public class GameActivity extends SDLActivity {
     public void onLowMemory() {
         super.onLowMemory();
         nativeTrimCaches();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (musicLibraryStore != null) {
+            musicLibraryStore.close();
+            musicLibraryStore = null;
+        }
+        super.onDestroy();
     }
 
     @Override
