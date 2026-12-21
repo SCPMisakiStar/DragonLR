@@ -4056,8 +4056,8 @@ static void vk_frame_end(void) {
                             }
                         }
                         if (bestN == 0) { break; }
-                        len += (size_t)snprintf(list + len, sizeof(list) - len, " %u->%u:%llu", (unsigned)gsTargets[ba].fbp,
-                                                (unsigned)gsTargets[bb].fbp, bestN / 30);
+                        len += (size_t)snprintf(list + len, sizeof(list) - len, " %u->%u:%llu(%dx%d)", (unsigned)gsTargets[ba].fbp,
+                                                (unsigned)gsTargets[bb].fbp, bestN / 30, areaW[bb], areaH[bb]);
                         sPassPair[ba][bb] = 0;
                         if (len >= sizeof(list) - 24) { break; }
                     }
