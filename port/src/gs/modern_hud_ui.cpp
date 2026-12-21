@@ -248,6 +248,9 @@ struct ImSink {
         dl->AddConvexPolyFilled(p, n, c32(c));
     }
     void glow(float x, float y, float r, Rgba inner, Rgba mid) { ModsUi_Glow(dl, ImVec2(x, y), r, c32(inner), c32(mid)); }
+    void disc(float x, float y, float r, Rgba color) {
+        dl->AddCircleFilled(ImVec2(x, y), r, c32(color), 12);
+    }
     void portrait(int side, float x, float y, float w, bool flip, const float *win, const float *fade, Rgba tint, float heightScale = 1.0f) {
         const FpSide &s = fp->side[side];
         const int m = s.active;
