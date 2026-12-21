@@ -38,4 +38,18 @@ const PortOnlineMusicTrack *PortOnlineMusicCatalog_Get(int index);
 const PortOnlineMusicTrack *PortOnlineMusicCatalog_Find(int virtual_id);
 int PortOnlineMusicCatalog_FindVirtualId(const char *stable_id);
 
+
+/*
+ * Online PCM output on the existing SDL game device. The producer must be a
+ * single thread and must be stopped/joined before PortOnlineAudio_Stop().
+ * Write() is non-blocking and may accept fewer frames than requested.
+ */
+int PortOnlineAudio_Start(int sample_rate, int channels);
+int PortOnlineAudio_Write(const float *interleaved_samples, int frames);
+void PortOnlineAudio_SetPaused(int paused);
+void PortOnlineAudio_SetVolume(float volume);
+void PortOnlineAudio_Stop(void);
+int PortOnlineAudio_IsActive(void);
+int PortOnlineAudio_FreeFrames(void);
+
 #endif
