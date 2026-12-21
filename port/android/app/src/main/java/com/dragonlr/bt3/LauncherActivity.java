@@ -95,6 +95,7 @@ public class LauncherActivity extends Activity {
     private int characterCatalogRequestId;
     private String pendingLogText = "";
     private GameLibraryStore libraryStore;
+    private MusicLibraryStore musicLibraryStore;
     private InstallationManager installationManager;
     private GameLibraryCatalog libraryCatalog;
     private AndroidStoragePaths androidStoragePaths;
@@ -3158,6 +3159,14 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Keep the launcher connected to the same persistent music library as :game.
+        try {
+            musicLibraryStore = new MusicLibraryStore(this);
+            musicLibraryStore.open();
+        } catch (RuntimeException unavailable) {
+            if (musicLibraryStore != null) musicLibraryStore.close();
+            musicLibraryStore = null;
+        }
         DiagnosticsManager.installCrashHandler(this);
         DiagnosticsManager.startSession(this);
         DiagnosticsManager.record("Launcher iniciado.");
@@ -3173,6 +3182,10 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onDestroy() {
         DiagnosticsManager.record("Launcher Activity destruida; el registro unificado permanece abierto.");
+        if (musicLibraryStore != null) {
+            musicLibraryStore.close();
+            musicLibraryStore = null;
+        }
         super.onDestroy();
     }
 
