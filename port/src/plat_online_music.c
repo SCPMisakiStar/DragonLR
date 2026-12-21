@@ -167,7 +167,8 @@ static int parse_snapshot(const char *json) {
         const char *begin, *end, *next;
         p = skip_space(p);
         if (*p == ']') return 1;
-        if (*p != '{' || sCount >= PORT_ONLINE_MUSIC_MAX) return 0;
+        if (*p != '{') return 0;
+        if (sCount >= PORT_ONLINE_MUSIC_MAX) return 1;
         begin = ++p;
         /* Find this object's closing brace while respecting quoted strings and nested values. */
         {
