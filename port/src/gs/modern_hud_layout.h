@@ -661,19 +661,22 @@ struct Painter {
                           rgba(130, 210, 255, 1), rgba(40, 110, 255, 1));
                 }
             } else {
-                /* Powered Up: five connected sections, equal horizontal length and increasing thickness. */
+                /* Powered Up: five connected sections that widen continuously.
+                   Each section starts at the previous section's ending height. */
                 const float heights[5] = {16.0f, 18.0f, 20.0f, 22.5f, 25.0f};
                 const float sectorWidth = kiRowWidth / 5.0f;
                 Strip sections[5];
                 float contour[2 * 100];
                 int contourCount = 0;
 
-                /* Draw each adjoining section. Shared X coordinates make every end meet
-                   the next section's beginning without gaps or overlaps. */
+                /* The top edge stays level; the lower edge widens from one
+                   section's starting height to the next height. The fifth
+                   section remains at the final 25-unit thickness. */
                 for (int i = 0; i < 5; ++i) {
                     const float x0 = kKiX + sectorWidth * (float)i;
                     const float x1 = (i == 4) ? kiRowEnd : kKiX + sectorWidth * (float)(i + 1);
-                    strip(sections[i], kiView, x0, x1, 44.0f, heights[i], heights[i],
+                    const float endHeight = (i < 4) ? heights[i + 1] : heights[i];
+                    strip(sections[i], kiView, x0, x1, 44.0f, heights[i], endHeight,
                           i == 0 ? 5.0f : 0.0f, i == 4 ? 5.0f : 0.0f,
                           rgba(48, 24, 82, 1), rgba(30, 14, 55, 1));
                     for (int p = (i == 0 ? 0 : 1); p < sections[i].n; ++p) {
@@ -682,8 +685,8 @@ struct Painter {
                         ++contourCount;
                     }
                 }
-                /* Draw the outer edges separately. Do not close the whole stepped contour:
-                   its connecting edges would duplicate the black separators drawn below. */
+                /* Continuous outer outline: upper and lower edges meet exactly
+                   because adjacent sections share the same boundary height. */
                 s.path(contour, contourCount, rgba(190, 160, 255, 1), 3.0f * u, false);
                 for (int i = 0; i < 5; ++i) {
                     const Strip &section = sections[i];
@@ -693,18 +696,6 @@ struct Painter {
                         lower[2 * p + 1] = section.bot[2 * p + 1];
                     }
                     s.path(lower, section.n, rgba(190, 160, 255, 1), 3.0f * u, false);
-                }
-                /* Join the lower edge of each section to the next with a continuous
-                   diagonal violet connector. The black divider is drawn over its centre. */
-                for (int i = 1; i < 5; ++i) {
-                    const Strip &previous = sections[i - 1];
-                    const Strip &next = sections[i];
-                    const int previousLast = previous.n - 1;
-                    const float join[4] = {
-                        previous.bot[2 * previousLast], previous.bot[2 * previousLast + 1],
-                        next.bot[0], next.bot[1]
-                    };
-                    s.path(join, 2, rgba(190, 160, 255, 1), 3.0f * u, false);
                 }
                 const Strip &firstSection = sections[0];
                 const Strip &lastSection = sections[4];
@@ -720,32 +711,38 @@ struct Painter {
                 s.path(leftEdge, 2, rgba(190, 160, 255, 1), 3.0f * u, false);
                 s.path(rightEdge, 2, rgba(190, 160, 255, 1), 3.0f * u, false);
 
-                /* Gold fills the same five connected steps in order, preserving each height. */
+                /* Gold follows the same widening profile and stays inset inside
+                   the violet frame throughout the fill animation. */
                 for (int i = 0; i < 5; ++i) {
                     const float x0 = kKiX + sectorWidth * (float)i;
                     const float x1 = (i == 4) ? kiRowEnd : kKiX + sectorWidth * (float)(i + 1);
+                    const float width = x1 - x0;
+                    const float startHeight = heights[i];
+                    const float endHeight = (i < 4) ? heights[i + 1] : heights[i];
                     const float sectorProgress = clamp01(progress * 5.0f - (float)i);
                     if (sectorProgress > 0.001f) {
-                        /* Keep the gold safely inside the violet outline and clear of
-                           the diagonal divider strokes, including at full charge. */
                         const float inset = 3.5f;
                         const float fillStart = x0 + inset;
-                        const float fillEnd = fillStart + (x1 - x0 - 2.0f * inset) * sectorProgress;
-                        strip(st, kiView, fillStart, fillEnd, 46.0f, heights[i] - 4.0f,
-                              heights[i] - 4.0f, 0, 0,
+                        const float fillEnd = fillStart + (width - 2.0f * inset) * sectorProgress;
+                        const float t0 = (fillStart - x0) / width;
+                        const float t1 = (fillEnd - x0) / width;
+                        const float fillHeight0 = startHeight + (endHeight - startHeight) * t0 - 4.0f;
+                        const float fillHeight1 = startHeight + (endHeight - startHeight) * t1 - 4.0f;
+                        strip(st, kiView, fillStart, fillEnd, 46.0f, fillHeight0,
+                              fillHeight1, 0, 0,
                               rgba(255, 205, 65, 1), rgba(220, 145, 20, 1));
                     }
                 }
 
-                /* Diagonal black separators bridge each height change at the shared join. */
+                /* Black separators sit on the shared height at each join;
+                   they no longer create a staircase between fixed-height blocks. */
                 for (int i = 1; i < 5; ++i) {
                     const float x = kKiX + sectorWidth * (float)i;
                     const float topY = curve(x) + 44.0f;
-                    const float fromY = topY + heights[i - 1];
-                    const float toY = topY + heights[i];
+                    const float joinHeight = heights[i];
                     const float divider[4] = {
-                        kiView.X(x - 1.5f), kiView.Y(fromY),
-                        kiView.X(x + 1.5f), kiView.Y(toY)
+                        kiView.X(x - 1.5f), kiView.Y(topY),
+                        kiView.X(x + 1.5f), kiView.Y(topY + joinHeight)
                     };
                     s.path(divider, 2, rgba(0, 0, 0, 1), 1.5f * u, false);
                 }
