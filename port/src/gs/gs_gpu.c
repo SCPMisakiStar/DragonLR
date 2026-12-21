@@ -2283,6 +2283,58 @@ static int merge_reads(const GsDraw *d) {
     }
     return -2;
 }
+/* Glare chain trim (experimental, setting gpu_glare_chain: 0 off, 1 keeps about 3 passes, 2 about half). The game
+   averages the scene into a colour with a chain of tiny passes (a 64 x 64 target and its twin, ~14 draws a picture, one
+   quad each, each reading the corner of what the one before wrote): a pass of the chip costs the same however small it
+   is. A run of such draws keeps its first ones and its last; the last reads the twin the kept one wrote (the number
+   kept is chosen so that the buffers match), so every later reader finds its colour where it always was, a little less
+   settled than after the whole chain. */
+static int glare_chain_level(void) {
+    extern int Port_Setting(const char *name, int def);
+    return Port_Setting("gpu_glare_chain", 0); /* (read every picture: the launcher can change it while the game waits) */
+}
+static unsigned sGlareTrimmed, sGlareFrames;
+static int glare_link(const GsDraw *d, int prevTarget) { /* a chain draw: one quad into a tiny target from the twin the draw before wrote */
+    int src;
+    if (d->native || d->vu || d->count != 6 || !d->tex_is_target || d->scissor[2] > 64 || d->scissor[3] > 64 || d->scissor[2] <= 0) { return 0; }
+    src = merge_reads(d);
+    return src >= 0 && src != d->target && src == prevTarget;
+}
+static void glare_chain_trim(void) {
+    int level = glare_chain_level();
+    uint32_t i = 0, o = 0;
+
+    if (level <= 0 || gsDrawCount < 8) { return; }
+    while (i < gsDrawCount) {
+        uint32_t j = i + 1;
+        if (i > 0 && glare_link(&gsDraws[i], gsDraws[i - 1].target) && !gsDraws[i - 1].native) {
+            uint32_t len;
+            while (j < gsDrawCount && glare_link(&gsDraws[j], gsDraws[j - 1].target)) { j++; }
+            len = j - i;
+            if (len >= 6) {
+                uint32_t want = level >= 2 ? len / 2 : 3, kept;
+                if (want < 2) { want = 2; }
+                kept = want - 1;                 /* the ones before the last */
+                if (((len - 1) & 1u) != (kept & 1u)) { kept++; } /* the last reads the twin the kept one wrote */
+                if (kept + 1 < len) {
+                    uint32_t k;
+                    for (k = 0; k < kept; k++) { gsDraws[o++] = gsDraws[i + k]; }
+                    gsDraws[o++] = gsDraws[j - 1];
+                    sGlareTrimmed += len - kept - 1;
+                    i = j;
+                    continue;
+                }
+            }
+        }
+        gsDraws[o++] = gsDraws[i];
+        i++;
+    }
+    gsDrawCount = o;
+    if (++sGlareFrames % 120 == 0) {
+        fprintf(stderr, "gpu: glare chain trim level %d: %.1f draws left out per frame\n", level, (double)sGlareTrimmed / 120.0);
+        sGlareTrimmed = 0;
+    }
+}
 static void pass_merge(void) {
     GsDraw *tmp = sPassMergeTmp;
     signed char *rd = sPassMergeReads;
@@ -3084,6 +3136,7 @@ static void vk_frame_end(void) {
             if (k > 0) { sNatSum[k >= 100 ? 7 : k < 7 ? k : 0]++; }
         }
     }
+    glare_chain_trim(); /* (before the merge: the chain's draws are still next to each other) */
     if (pass_merge_on()) {
         pass_merge();
     }
