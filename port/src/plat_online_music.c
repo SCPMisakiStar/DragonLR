@@ -199,7 +199,6 @@ void PortOnlineMusic_Init(void) {
     char *json;
     long size;
     if (sInitialized) return;
-    sInitialized = 1;
     path = getenv("BT3_ONLINE_MUSIC_SNAPSHOT");
     if (path == NULL || path[0] == '\0') return;
     file = fopen(path, "rb");
@@ -226,18 +225,22 @@ void PortOnlineMusic_Init(void) {
         sCount = 0;
     }
     free(json);
+    sInitialized = 1;
 }
 
 int PortOnlineMusic_Count(void) {
+    PortOnlineMusic_Init();
     return sCount;
 }
 
 const PortOnlineMusicTrack *PortOnlineMusic_Get(int index) {
+    PortOnlineMusic_Init();
     return index >= 0 && index < sCount ? &sTracks[index] : NULL;
 }
 
 const PortOnlineMusicTrack *PortOnlineMusic_Find(const char *stable_id) {
     int i;
+    PortOnlineMusic_Init();
     if (stable_id == NULL || stable_id[0] == '\0') return NULL;
     for (i = 0; i < sCount; ++i) {
         if (strcmp(sTracks[i].id, stable_id) == 0) return &sTracks[i];
