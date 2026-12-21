@@ -311,35 +311,56 @@ struct Painter {
         s.band(core.top, core.bot, core.ct, core.cb, core.n);
     }
 
-    /* Blue electrical arcs travel along the portion of Max Power that is charging.
-       Their positions are derived from HUD time, so they remain deterministic and
-       do not consume the game's random-number stream. */
+    /* Max Power: the white flash is anchored to the moving charge tip.
+       Every blue arc terminates at that same point; only its trailing zigzag moves. */
     void draw_max_power_particles(const View &v, float x0, float x1, float progress) {
-        if (progress <= 0.015f) return;
-        const float activeEnd = x0 + (x1 - x0) * progress;
-        if (activeEnd - x0 < 12.0f) return;
-        /* More numerous, longer and brighter arcs make the charging energy readable at gameplay scale. */
-        for (int i = 0; i < 5; ++i) {
-            const float phase = (float)fmod(now * (0.58 + 0.09 * i) + i * 0.213, 1.0);
-            const float span = fmin2(42.0f, fmax2(16.0f, (activeEnd - x0) * 0.28f));
-            const float cx = x0 + 2.0f + phase * fmax2(1.0f, activeEnd - x0 - span - 2.0f);
-            const float cy = curve(cx + span * 0.5f) + 49.0f;
+        if (progress <= 0.015f || x1 <= x0) return;
+        const float tipX = x1;
+        const float tipY = curve(tipX) + 49.0f;
+        const float pulse = 0.78f + 0.22f * sinf((float)now * 13.0f);
+        const float lengths[4] = {18.0f, 25.0f, 32.0f, 39.0f};
+        for (int i = 0; i < 4; ++i) {
+            const float span = fmin2(lengths[i], tipX - x0);
+            if (span < 5.0f) continue;
+            const float tailX = tipX - span;
+            const float phase = (float)now * (7.0f + i * 1.35f) + i * 1.7f;
+            const float side = (i & 1) ? -1.0f : 1.0f;
+            const float y0 = tipY + side * (2.0f + 2.0f * sinf(phase));
+            const float y1 = tipY + side * (5.0f + 2.5f * sinf(phase + 1.1f));
+            const float y2 = tipY - side * (4.0f + 2.0f * sinf(phase + 2.0f));
+            const float y3 = tipY + side * (2.5f * sinf(phase + 2.8f));
             const float pts[10] = {
-                v.X(cx), v.Y(cy + 1.5f),
-                v.X(cx + span * 0.22f), v.Y(cy - 4.8f),
-                v.X(cx + span * 0.43f), v.Y(cy + 4.2f),
-                v.X(cx + span * 0.66f), v.Y(cy - 4.0f),
-                v.X(cx + span), v.Y(cy + 0.8f)
+                v.X(tailX), v.Y(y0),
+                v.X(tailX + span * 0.34f), v.Y(y1),
+                v.X(tailX + span * 0.61f), v.Y(y2),
+                v.X(tailX + span * 0.83f), v.Y(y3),
+                v.X(tipX), v.Y(tipY)
             };
-            const float pulse = 0.68f + 0.32f * sinf((float)now * 15.0f + (float)i * 2.1f);
-            s.path(pts, 5, rgba(25, 125, 255, 0.90f * pulse), 5.0f * u, false);
-            s.path(pts, 5, rgba(125, 215, 255, 0.95f * pulse), 2.0f * u, false);
-            s.path(pts, 5, rgba(235, 250, 255, pulse), 1.0f * u, false);
-            const float px = v.X(cx + span * (0.18f + 0.62f * phase));
-            const float py = v.Y(cy + 2.8f * sinf((float)now * 9.0f + (float)i));
-            s.glow(px, py, 8.0f * u, rgba(105, 210, 255, 0.82f * pulse), rgba(35, 105, 255, 0.34f * pulse));
-            s.disc(px, py, 1.8f * u, rgba(240, 252, 255, pulse));
+            s.path(pts, 5, rgba(25, 125, 255, 0.88f * pulse), 4.5f * u, false);
+            s.path(pts, 5, rgba(125, 215, 255, 0.98f * pulse), 2.0f * u, false);
+            s.path(pts, 5, rgba(245, 252, 255, pulse), 0.9f * u, false);
         }
+        const float px = v.X(tipX), py = v.Y(tipY);
+        s.glow(px, py, 13.0f * u, rgba(210, 245, 255, 0.95f * pulse),
+               rgba(55, 155, 255, 0.72f * pulse));
+        s.glow(px, py, 7.0f * u, rgba(255, 255, 255, 0.95f * pulse),
+               rgba(135, 220, 255, 0.58f * pulse));
+        s.disc(px, py, 2.7f * u, rgba(255, 255, 255, pulse));
+        s.disc(px, py, 1.25f * u, rgba(255, 255, 255, 1.0f));
+    }
+
+    /* Powered Up has a white-gold flash at the retreating end of its fill.
+       It deliberately has no electrical paths: violet sparks remain independent. */
+    void draw_powered_up_tip(const View &v, float tipX) {
+        const float tipY = curve(tipX) + 49.0f;
+        const float pulse = 0.76f + 0.24f * sinf((float)now * 14.0f);
+        const float px = v.X(tipX), py = v.Y(tipY);
+        s.glow(px, py, 12.0f * u, rgba(255, 245, 205, 0.92f * pulse),
+               rgba(255, 185, 55, 0.62f * pulse));
+        s.glow(px, py, 6.5f * u, rgba(255, 255, 255, 0.98f * pulse),
+               rgba(255, 220, 125, 0.70f * pulse));
+        s.disc(px, py, 2.5f * u, rgba(255, 255, 255, pulse));
+        s.disc(px, py, 1.1f * u, rgba(255, 255, 255, 1.0f));
     }
 
     /* Powered Up gets its own violet atmosphere and drifting white/violet motes.
@@ -876,6 +897,26 @@ struct Painter {
                               fillHeight1, 0, 0,
                               rgba(255, 205, 65, 1), rgba(220, 145, 20, 1));
                     }
+                }
+
+                /* Track the exact end of the active gold section as it drains. */
+                if (progress > 0.001f) {
+                    const float activeScaled = progress * 5.0f;
+                    int activeSection = (int)activeScaled;
+                    float sectorProgress = activeScaled - (float)activeSection;
+                    if (activeSection >= 5) {
+                        activeSection = 4;
+                        sectorProgress = 1.0f;
+                    } else if (sectorProgress < 0.001f && activeSection > 0) {
+                        --activeSection;
+                        sectorProgress = 1.0f;
+                    }
+                    const float activeX0 = kKiX + sectorWidth * (float)activeSection;
+                    const float activeX1 = activeSection == 4
+                        ? kiRowEnd : kKiX + sectorWidth * (float)(activeSection + 1);
+                    const float tipX = activeX0 + 1.5f
+                        + (activeX1 - activeX0 - 3.0f) * sectorProgress;
+                    draw_powered_up_tip(kiView, tipX);
                 }
 
                 /* One filled quadrilateral per divider: unlike stroked paths,
