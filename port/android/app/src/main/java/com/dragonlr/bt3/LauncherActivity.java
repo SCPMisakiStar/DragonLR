@@ -212,7 +212,8 @@ public class LauncherActivity extends Activity {
     private void addLauncherArtwork(FrameLayout frame, boolean hasVideo) {
         Bitmap[] layers = getLauncherArtworkBitmaps();
 
-        // El fondo principal se coloca en el host, debajo de la TextureView del vídeo.
+        // El vídeo se mantiene al fondo; el artwork principal se dibuja encima
+        // con 50% de opacidad por defecto cuando hay un vídeo configurado.
         // Retirar la instancia anterior evita acumular fondos al navegar entre menús.
         if (launcherLayerViews[0] != null && launcherLayerViews[0].getParent() instanceof ViewGroup) {
             ((ViewGroup) launcherLayerViews[0].getParent()).removeView(launcherLayerViews[0]);
@@ -225,11 +226,12 @@ public class LauncherActivity extends Activity {
             background.setAlpha(launcherLayerOpacity(0) / 100f);
             background.setVisibility(launcherLayerVisible(0) ? View.VISIBLE : View.GONE);
             launcherLayerViews[0] = background;
-            launcherContentHost.addView(background, 0, new FrameLayout.LayoutParams(
+            // Sin índice 0: se inserta después de la TextureView y queda encima del vídeo.
+            launcherContentHost.addView(background, new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         }
 
-        // Las capas restantes viven encima del vídeo: overlay primero y marcos después.
+        // Overlay y marcos quedan por encima del fondo translúcido y del vídeo.
         View[] views = new View[4];
         for (int i = 1; i < layers.length && i < 3; i++) {
             if (layers[i] == null) continue;
