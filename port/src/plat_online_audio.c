@@ -12,7 +12,6 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#include <math.h>
 
 #define PORT_ONLINE_AUDIO_RING_FRAMES 16384u
 #define PORT_ONLINE_AUDIO_RING_MASK (PORT_ONLINE_AUDIO_RING_FRAMES - 1u)
@@ -40,15 +39,18 @@ static void SDLCALL online_audio_feed(void *userdata, SDL_AudioStream *stream,
                                       int additional_amount, int total_amount) {
     PortOnlineAudioState *state = (PortOnlineAudioState *)userdata;
     float output[PORT_ONLINE_AUDIO_CALLBACK_FRAMES * 2u];
-    const uint32_t channels = (uint32_t)state->channels;
-    const uint32_t frame_bytes = channels * (uint32_t)sizeof(float);
+    uint32_t channels;
+    uint32_t frame_bytes;
     uint32_t remaining;
 
     (void)total_amount;
-    if (state == NULL || !state->active || additional_amount <= 0 ||
-        frame_bytes == 0) {
+    if (state == NULL || !__atomic_load_n(&state->active, __ATOMIC_ACQUIRE) ||
+        additional_amount <= 0) {
         return;
     }
+    channels = (uint32_t)state->channels;
+    frame_bytes = channels * (uint32_t)sizeof(float);
+    if (frame_bytes == 0) return;
 
     remaining = (uint32_t)additional_amount / frame_bytes;
     while (remaining != 0) {
@@ -61,7 +63,7 @@ static void SDLCALL online_audio_feed(void *userdata, SDL_AudioStream *stream,
         uint32_t i;
         float volume = __atomic_load_n(&state->volume, __ATOMIC_RELAXED);
 
-        if (state->paused) {
+        if (__atomic_load_n(&state->paused, __ATOMIC_RELAXED)) {
             memset(output, 0, (size_t)count * channels * sizeof(float));
         } else {
             read_frame = __atomic_load_n(&state->read_frame, __ATOMIC_RELAXED);
@@ -131,9 +133,9 @@ int PortOnlineAudio_Start(int sample_rate, int channels) {
     sOnlineAudio.write_frame = 0;
     sOnlineAudio.sample_rate = sample_rate;
     sOnlineAudio.channels = channels;
-    sOnlineAudio.paused = 0;
+    __atomic_store_n(&sOnlineAudio.paused, 0, __ATOMIC_RELEASE);
     sOnlineAudio.volume = 1.0f;
-    sOnlineAudio.active = 1;
+    __atomic_store_n(&sOnlineAudio.active, 1, __ATOMIC_RELEASE);
     sOnlineAudio.stream = stream;
 
     SDL_SetAudioStreamGetCallback(stream, online_audio_feed, &sOnlineAudio);
@@ -141,7 +143,7 @@ int PortOnlineAudio_Start(int sample_rate, int channels) {
         SDL_SetAudioStreamGetCallback(stream, NULL, NULL);
         SDL_DestroyAudioStream(stream);
         sOnlineAudio.stream = NULL;
-        sOnlineAudio.active = 0;
+        __atomic_store_n(&sOnlineAudio.active, 0, __ATOMIC_RELEASE);
         sOnlineAudio.sample_rate = 0;
         sOnlineAudio.channels = 0;
         return 0;
@@ -164,7 +166,7 @@ int PortOnlineAudio_Write(const float *samples, int frames) {
     uint32_t channels;
 
     if (samples == NULL || frames <= 0 || !sOnlineAudio.active ||
-        sOnlineAudio.paused) {
+        __atomic_load_n(&sOnlineAudio.paused, __ATOMIC_ACQUIRE)) {
         return 0;
     }
 
@@ -198,8 +200,8 @@ void PortOnlineAudio_SetPaused(int paused) {
     SDL_AudioStream *stream = sOnlineAudio.stream;
     if (stream == NULL) return;
     SDL_LockAudioStream(stream);
-    sOnlineAudio.paused = paused != 0;
-    if (sOnlineAudio.paused) {
+    __atomic_store_n(&sOnlineAudio.paused, paused != 0, __ATOMIC_RELEASE);
+    if (paused) {
         uint32_t write_frame = __atomic_load_n(&sOnlineAudio.write_frame, __ATOMIC_ACQUIRE);
         __atomic_store_n(&sOnlineAudio.read_frame, write_frame, __ATOMIC_RELEASE);
         SDL_ClearAudioStream(stream);
@@ -222,7 +224,7 @@ void PortOnlineAudio_Stop(void) {
     SDL_UnbindAudioStream(stream);
     SDL_DestroyAudioStream(stream);
     sOnlineAudio.stream = NULL;
-    sOnlineAudio.active = 0;
+    __atomic_store_n(&sOnlineAudio.active, 0, __ATOMIC_RELEASE);
     sOnlineAudio.paused = 0;
     sOnlineAudio.sample_rate = 0;
     sOnlineAudio.channels = 0;
@@ -231,7 +233,7 @@ void PortOnlineAudio_Stop(void) {
 }
 
 int PortOnlineAudio_IsActive(void) {
-    return sOnlineAudio.active && sOnlineAudio.stream != NULL;
+    return __atomic_load_n(&sOnlineAudio.active, __ATOMIC_ACQUIRE) && sOnlineAudio.stream != NULL;
 }
 
 int PortOnlineAudio_FreeFrames(void) {
