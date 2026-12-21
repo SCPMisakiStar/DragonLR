@@ -33,8 +33,16 @@ public class GameActivity extends SDLActivity {
 
     static native boolean nativeRunning();
     static native boolean nativeSettingsOpen();
+    static native boolean nativeMenuTouch();
+    /** The app left (true) or came back to (false) the screen: the game stops at its next vertical blank / goes on. */
+    static native void nativeAppPause(boolean paused);
+    /** Android's thermal status (PowerManager.THERMAL_STATUS_*: 0 none .. 3 severe .. 6 shutdown). */
+    static native void nativeThermal(int status);
+    /** 0: is the MISC button on screen? 1: the player tapped it (opens the short settings list). */
+    static native boolean nativeMiscButton(int click);
     static native void nativeButton(int button, boolean down);
     static native void nativeAxis(int axis, int value);
+    static native void nativeTrimCaches();
 
     @Override
     protected String[] getLibraries() {
@@ -76,6 +84,7 @@ public class GameActivity extends SDLActivity {
         // Enforce landscape at runtime as well as in AndroidManifest.xml.
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
         applyImmersiveMode();
+        watchThermal();
         getWindow().getDecorView().setOnSystemUiVisibilityChangeListener(
                 visibility -> applyImmersiveMode());
         String diagnosticPath = getIntent() != null ? getIntent().getStringExtra("dragonlr.diagnostic.path") : null;
@@ -88,6 +97,29 @@ public class GameActivity extends SDLActivity {
         }
     }
 
+    /** Tells the game how hot the phone is (API 29+), so it can spend less before Android throttles it. */
+    private void watchThermal() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return;
+        }
+        android.os.PowerManager power = (android.os.PowerManager) getSystemService(android.content.Context.POWER_SERVICE);
+        if (power == null) {
+            return;
+        }
+        try {
+            nativeThermal(power.getCurrentThermalStatus());
+            power.addThermalStatusListener(getMainExecutor(), status -> {
+                try {
+                    nativeThermal(status);
+                } catch (UnsatisfiedLinkError ignored) {
+                    // the game library is not loaded (yet)
+                }
+            });
+        } catch (RuntimeException | UnsatisfiedLinkError ignored) {
+            // a device without thermal reporting: the game just keeps its settings
+        }
+    }
+
     @Override
     public void setRequestedOrientation(int requestedOrientation) {
         // SDL can request an orientation after its native window starts. Keep the game locked to landscape.
@@ -95,8 +127,35 @@ public class GameActivity extends SDLActivity {
     }
 
     @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        // Release unpinned renderer caches as soon as Android reports foreground
+        // memory pressure; waiting for CRITICAL leaves no room for recovery.
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            nativeTrimCaches();
+        }
+    }
+
+    @Override
+    public void onLowMemory() {
+        super.onLowMemory();
+        nativeTrimCaches();
+    }
+
+    @Override
+    protected void onPause() {
+        /* Release synthetic buttons and axes while the native SDL bridge is still alive. */
+        if (touchControls != null) {
+            touchControls.releaseForInactiveWindow();
+        }
+        nativeAppPause(true);
+        super.onPause();
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
+        nativeAppPause(false);
         super.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
         applyImmersiveMode();
     }
@@ -106,6 +165,9 @@ public class GameActivity extends SDLActivity {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) {
             applyImmersiveMode();
+        } else if (touchControls != null) {
+            /* Do not leave synthetic inputs held while Android has taken window focus. */
+            touchControls.releaseForInactiveWindow();
         }
     }
 
@@ -548,6 +610,25 @@ public class GameActivity extends SDLActivity {
         Toast.makeText(this, "Distribución de controles guardada.", Toast.LENGTH_SHORT).show();
     }
 
+    /**
+     * Called by the native settings window ("Apply now"): the game library cannot be started a second time in one
+     * process (loader.cpp ends the process when the game ends), so this process is left and RelaunchActivity, in
+     * the app's main process, starts the same game again as soon as this process is gone.
+     */
+    public void restartGame() {
+        runOnUiThread(() -> {
+            if (isFinishing()) return;
+            Intent current = getIntent();
+            String diagnosticPath = current != null ? current.getStringExtra("dragonlr.diagnostic.path") : null;
+            DiagnosticsManager.recordToPath(diagnosticPath, "Reiniciando el motor para aplicar ajustes.");
+            Intent relaunch = new Intent(GameActivity.this, RelaunchActivity.class);
+            relaunch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+            if (current != null && current.getExtras() != null) relaunch.putExtras(current.getExtras());
+            startActivity(relaunch);
+            finish();
+        });
+    }
+
     /** Called by the native Start + Select menu to return to the app's launcher. */
     public void returnToLauncher() {
         runOnUiThread(() -> {
@@ -557,8 +638,12 @@ public class GameActivity extends SDLActivity {
             launcher.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
                     | Intent.FLAG_ACTIVITY_CLEAR_TOP
                     | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            // El launcher vive en el proceso principal; terminar también :game evita dejar
+            // el motor nativo pausado en segundo plano tras abandonar la partida.
+            nativeAppPause(true);
             startActivity(launcher);
             finish();
+            android.os.Process.killProcess(android.os.Process.myPid());
         });
     }
 
@@ -582,6 +667,11 @@ public class GameActivity extends SDLActivity {
     @Override
     protected void onDestroy() {
         closeAddControlPicker();
+        closeColorPicker(false);
+        if (touchEditorToolbar != null && mLayout != null) {
+            mLayout.removeView(touchEditorToolbar);
+            touchEditorToolbar = null;
+        }
         if (touchControls != null) touchControls.endEditor();
         DiagnosticsManager.recordToPath(getIntent() != null ? getIntent().getStringExtra("dragonlr.diagnostic.path") : null, "Actividad del juego cerrada.");
         super.onDestroy();
