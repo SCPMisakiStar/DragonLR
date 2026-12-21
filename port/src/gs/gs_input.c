@@ -150,7 +150,10 @@ int PortInput_Hotkey(const SDL_Event *ev) {
     } else if (!gPortInputCapture && ev->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
         SDL_Gamepad *g = SDL_GetGamepadFromID(ev->gbutton.which);
         int b = (int)ev->gbutton.button;
-        if (sOverlayPad >= 0 && b == sOverlayPad) {
+        if (g != NULL && b == SDL_GAMEPAD_BUTTON_LEFT_STICK) {
+            sSwallow = 2;
+            result = 3;
+        } else if (sOverlayPad >= 0 && b == sOverlayPad) {
             sSwallow = 1;
             result = 1;
         } else if (g != NULL && (b == SDL_GAMEPAD_BUTTON_START || b == SDL_GAMEPAD_BUTTON_BACK) &&
