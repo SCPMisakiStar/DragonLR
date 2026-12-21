@@ -12,7 +12,7 @@ struct Rec {
     struct Txt { float x, y, size; std::string s; Rgba c; int align; TextOpts o; };
     struct Por { int side; float x, y, w, heightScale; Rgba tint; bool flip; float win[4], fade[4]; };
     std::vector<Band> bands; std::vector<Txt> texts; std::vector<Por> por; std::vector<std::vector<float>> pathPoints;
-    int paths = 0, polys = 0, glows = 0;
+    int paths = 0, polys = 0, glows = 0; int discs = 0;
     std::vector<Rgba> polyColors;
     void band(const float *t, const float *b, const Rgba *ct, const Rgba *cb, int n) {
         bands.push_back({std::vector<float>(t, t + 2 * n), std::vector<float>(b, b + 2 * n), std::vector<Rgba>(ct, ct + n), std::vector<Rgba>(cb, cb + n)});
@@ -20,6 +20,7 @@ struct Rec {
     void path(const float *xy, int n, Rgba, float, bool) { paths++; pathPoints.push_back(std::vector<float>(xy, xy + 2 * n)); }
     void poly(const float *, int, Rgba color) { polys++; polyColors.push_back(color); }
     void glow(float, float, float, Rgba, Rgba) { glows++; }
+    void disc(float, float, float, Rgba) { discs++; }
     void portrait(int side, float x, float y, float w, bool flip, const float *win, const float *fade, Rgba tint, float heightScale = 1.0f) {
         Por p; p.side = side; p.x = x; p.y = y; p.w = w; p.heightScale = heightScale; p.tint = tint; p.flip = flip; memcpy(p.win, win, 16); memcpy(p.fade, fade, 16); por.push_back(p);
     }
