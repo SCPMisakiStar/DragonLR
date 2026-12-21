@@ -95,3 +95,5 @@ jobs:
             port/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
+
+# Revalidation trigger after the subsystem-level merge (92807a5).
