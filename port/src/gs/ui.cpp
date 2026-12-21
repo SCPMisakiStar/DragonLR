@@ -710,23 +710,6 @@ void Ui_StartSelectToggle(void) { // SELECT + START: the menu opens, or closes
     set_open(!sOpen);
 }
 
-void Ui_ModernHudToggle(void) { // L3: open the Modern HUD editor directly
-    if (!sReady || sQuit) return;
-    if (!sOpen) {
-        sMisc = false;
-        MenuRow rows[48];
-        const int count = menu_rows(rows);
-        sView = VIEW_PAGE;
-        for (int i = 0; i < count; i++) {
-            if (rows[i].tab == 10 && rows[i].page == 1) {
-                sItem = i;
-                break;
-            }
-        }
-    }
-    set_open(!sOpen);
-}
-
 void Ui_Toggle(void) {
     // F1 / the legacy PC overlay hotkey no longer opens the desktop settings interface.
 }
@@ -1818,6 +1801,24 @@ static int menu_rows(MenuRow *rows) {
         for (int p = 0; p < kSetPages[tab].count; p++) { rows[n++] = {kSetPages[tab].names[p], tab, p}; }
     }
     return n;
+}
+
+
+void Ui_ModernHudToggle(void) { // L3: open the Modern HUD editor directly
+    if (!sReady || sQuit) return;
+    if (!sOpen) {
+        sMisc = false;
+        MenuRow rows[48];
+        const int count = menu_rows(rows);
+        sView = VIEW_PAGE;
+        for (int i = 0; i < count; i++) {
+            if (rows[i].tab == 10 && rows[i].page == 1) {
+                sItem = i;
+                break;
+            }
+        }
+    }
+    set_open(!sOpen);
 }
 
 
