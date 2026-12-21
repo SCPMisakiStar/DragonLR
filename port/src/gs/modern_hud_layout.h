@@ -252,7 +252,6 @@ struct Painter {
         s.path(shape, 4, rgba(255, 215, 105, 190.0f / 255.0f), 1.25f * u, true);
     }
 
-    /* Max Power: long, erratic electrical branches grow with the charge and converge on its tip. */
     /* Max Power: animated electrical paths stay attached to both ends of the blue fill.
        Their travelling waves move along the charged portion as the right endpoint advances. */
     void draw_max_power_particles(const View &v, float x0, float x1, float progress) {
