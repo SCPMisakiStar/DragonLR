@@ -250,7 +250,10 @@ public class LauncherActivity extends Activity {
     private FrameLayout createMenuRoot(boolean showBack) {
         releaseLauncherVideoPlayback(); launcherVideoTexture = null;
         FrameLayout frame = new FrameLayout(this); frame.setBackgroundColor(Color.BLACK);
-        addLauncherArtwork(frame); addLauncherVideoBackground(frame); addLauncherVideoOverlay(frame);
+        // Orden de capas: fondo negro < vídeo (50 %) < overlay < arte y controles del Launcher.
+        addLauncherVideoBackground(frame);
+        addLauncherVideoOverlay(frame);
+        addLauncherArtwork(frame);
         if (showBack) {
             addSubmenuArtwork(frame);
             if (submenuArtworkView != null) submenuArtworkView.setVisibility(View.GONE);
