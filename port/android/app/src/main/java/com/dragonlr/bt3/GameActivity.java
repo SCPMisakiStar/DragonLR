@@ -88,6 +88,7 @@ public class GameActivity extends SDLActivity {
             snapshot.put("tracks", tracks);
             File destination = new File(getFilesDir(), "dragonlr_online_music_snapshot.json");
             File temporary = new File(getFilesDir(), "dragonlr_online_music_snapshot.json.tmp");
+            destination.delete();
             try (FileOutputStream output = new FileOutputStream(temporary, false)) {
                 output.write(snapshot.toString().getBytes(StandardCharsets.UTF_8));
                 output.getFD().sync();
