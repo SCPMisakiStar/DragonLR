@@ -134,7 +134,7 @@ unsigned Mods_ImageGen(void);
 
 /* The settings window's Mods tab (gs/mods_ui.cpp): the list, guarded by Mods_Lock. */
 #define MODS_MAX 32
-#define MODS_SETTINGS 24
+#define MODS_SETTINGS 32
 enum { MODS_SET_TOGGLE, MODS_SET_SLIDER, MODS_SET_CHOICE };
 typedef struct ModsSetting {
     char id[32];
