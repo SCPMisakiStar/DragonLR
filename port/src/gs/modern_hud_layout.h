@@ -829,8 +829,12 @@ struct Painter {
                     const float x0 = kKiX + sectorWidth * (float)i;
                     const float x1 = (i == 4) ? kiRowEnd : kKiX + sectorWidth * (float)(i + 1);
                     const float endHeight = (i < 4) ? heights[i + 1] : heights[i];
-                    strip(sections[i], kiView, x0, x1, 44.0f, heights[i], endHeight,
-                          i == 0 ? 5.0f : 0.0f, i == 4 ? 5.0f : 0.0f,
+                    const float cutL = i == 0 ? 5.0f : 0.0f;
+                    const float cutR = i == 4 ? 5.0f : 0.0f;
+                    /* Compensate for the curve-height difference introduced by the slanted end cuts. */
+                    const float startHeight = heights[i] + curve(x0 + cutL) - curve(x0);
+                    const float finishHeight = endHeight + curve(x1 + cutR) - curve(x1);
+                    strip(sections[i], kiView, x0, x1, 44.0f, startHeight, finishHeight, cutL, cutR,
                           rgba(48, 24, 82, 1), rgba(30, 14, 55, 1));
                     for (int p = (i == 0 ? 0 : 1); p < sections[i].n; ++p) {
                         contour[2 * contourCount] = sections[i].top[2 * p];
