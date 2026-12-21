@@ -286,7 +286,7 @@ struct Painter {
             const float coreAmplitude = amplitude * (poweredUp ? 0.62f : 0.58f);
             const float y = curve(x) + baseY;
             const int top = i;
-            const int bottom = 2 * samples + 2 - i;
+            const int bottom = 2 * samples + 1 - i;
 
             outer[2 * top] = v.X(x);
             outer[2 * top + 1] = v.Y(y - amplitude);
