@@ -252,65 +252,6 @@ struct Painter {
         s.path(shape, 4, rgba(255, 215, 105, 190.0f / 255.0f), 1.25f * u, true);
     }
 
-    /* Continuous energy ribbons follow the full bar, using the renderer's
-       band primitive (poly is limited to eight vertices). Drawn before the gauge. */
-    void draw_energy_flames(const View &v, float x0, float x1, const float *heights,
-                            bool poweredUp) {
-        const int samples = 48;
-        Strip outer, core;
-        const float baseY = 44.0f;
-        const float phase = (float)now;
-        const Rgba outerTop = poweredUp
-            ? rgba(170, 105, 255, 0.34f)
-            : rgba(20, 95, 210, 0.38f);
-        const Rgba outerBottom = poweredUp
-            ? rgba(105, 55, 195, 0.42f)
-            : rgba(5, 35, 105, 0.46f);
-        const Rgba coreTop = poweredUp
-            ? rgba(220, 185, 255, 0.48f)
-            : rgba(85, 190, 255, 0.52f);
-        const Rgba coreBottom = poweredUp
-            ? rgba(150, 95, 235, 0.52f)
-            : rgba(25, 85, 205, 0.56f);
-
-        outer.n = core.n = samples + 1;
-        for (int i = 0; i <= samples; ++i) {
-            const float t = (float)i / (float)samples;
-            const float x = x0 + (x1 - x0) * t;
-            const float scaled = t * 5.0f;
-            const int section = scaled >= 4.0f ? 4 : (int)scaled;
-            const float local = section == 4 ? 0.0f : scaled - (float)section;
-            const float h0 = heights[section];
-            const float h1 = section < 4 ? heights[section + 1] : heights[section];
-            const float barHeight = h0 + (h1 - h0) * local;
-            const float waveA = sinf(phase * (poweredUp ? 3.1f : 2.4f) + t * 37.0f);
-            const float waveB = sinf(phase * (poweredUp ? 4.3f : 3.2f) - t * 23.0f + 1.4f);
-            const float tongues = 0.5f + 0.5f * fabsf(waveA * 0.72f + waveB * 0.28f);
-            /* Broad projection above and below the complete silhouette. */
-            const float amplitude = poweredUp ? 22.0f + 13.0f * tongues
-                                               : 15.0f + 10.0f * tongues;
-            const float coreAmplitude = amplitude * 0.70f;
-            const float y = curve(x) + baseY;
-            const int p = 2 * i;
-
-            outer.top[p] = v.X(x);
-            outer.top[p + 1] = v.Y(y - amplitude);
-            outer.bot[p] = v.X(x);
-            outer.bot[p + 1] = v.Y(y + barHeight + amplitude);
-            outer.ct[i] = outerTop;
-            outer.cb[i] = outerBottom;
-
-            core.top[p] = v.X(x);
-            core.top[p + 1] = v.Y(y - coreAmplitude);
-            core.bot[p] = v.X(x);
-            core.bot[p + 1] = v.Y(y + barHeight + coreAmplitude);
-            core.ct[i] = coreTop;
-            core.cb[i] = coreBottom;
-        }
-        s.band(outer.top, outer.bot, outer.ct, outer.cb, outer.n);
-        s.band(core.top, core.bot, core.ct, core.cb, core.n);
-    }
-
     /* Max Power: the white flash is anchored to the moving charge tip.
        Every blue arc terminates at that same point; only its trailing zigzag moves. */
     void draw_max_power_particles(const View &v, float x0, float x1, float progress) {
@@ -811,8 +752,6 @@ struct Painter {
 
             if (!mp) {
                 /* Max Power flames sit behind the gauge; electrical arcs are still drawn over its charge line. */
-                const float flameHeights[5] = {12.0f, 12.0f, 12.0f, 12.0f, 12.0f};
-                draw_energy_flames(kiView, kKiX, kiRowEnd, flameHeights, false);
                 /* Max Power charging: restore the original single navy bar and centered blue line. */
                 strip(st, kiView, kKiX, kiRowEnd, 44, 12, 12, 6, 6,
                       rgba(8, 27, 68, 1), rgba(5, 17, 46, 1));
@@ -870,7 +809,6 @@ struct Painter {
                     }
                 }
                 draw_powered_up_aura(kiView, kKiX, kiRowEnd, heights);
-                draw_energy_flames(kiView, kKiX, kiRowEnd, heights, true);
                 s.path(contour, perimeterCount, rgba(190, 160, 255, 1), 3.0f * u, true);
 
                 /* Gold follows the same widening profile and stays inset inside
