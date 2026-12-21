@@ -7,13 +7,10 @@
 #include "port_host.h"
 #include <stdio.h>
 #include <string.h>
-#ifdef _WIN32
-#include <windows.h>
-#include <mmsystem.h>
-#endif
 #include <stdlib.h>
 #include <time.h>
 #include "port_addr.h"
+#include "gs/perf_stats.h"
 extern void Port_StateTouch(void *p, unsigned long n); /* gs/state.c */
 
 /* ---- second processor (IOP): heap and remote calls ---- */
@@ -75,6 +72,7 @@ static unsigned long long now_ns(void) {
 
 /* (real time, not game state: PORT_HOST) */
 PORT_HOST static unsigned long long sPacePrev = 0, sPaceMin = ~0ull, sPaceMax = 0;
+PORT_HOST static unsigned long long perfPrev, perfSlept; /* (perf_log) */
 PORT_HOST static unsigned sPaceCount = 0, sPaceOff = 0, sPaceLate = 0, sPaceReset = 0;
 
 /* Online play (gs/net.c): this copy runs ahead of the other one; the coming blanks are to come this much later
@@ -104,27 +102,43 @@ int Port_PaceBehindUs(void) {
    which an online match never reads. Like the match's speed it is the vertical blanks' pace and the pitch of what
    is heard: every step of the game is computed as always. (PORT_HOST: not the game's state.) */
 extern int Port_NetSpeedMilli(void);
+extern int Port_NetAudioSpeedMilli(void);
 extern int Port_NetSession(void);
 extern int Port_NetActive(void);
 extern int Port_Setting(const char *name, int def); /* plat_settings.c */
 extern void Port_SettingSave(const char *name, int value);
 PORT_HOST static int sSpeedPercent = -1;
 int Port_GameSpeed(void) {
-    if (sSpeedPercent < 0) {
-        int v = Port_Setting("game_speed", 100);
-        sSpeedPercent = v < 50 ? 50 : v > 200 ? 200 : v;
+    int speed = __atomic_load_n(&sSpeedPercent, __ATOMIC_RELAXED);
+    if (speed < 0) {
+        int value = Port_Setting("game_speed", 100);
+        int expected = -1;
+        value = value < 50 ? 50 : value > 200 ? 200 : value;
+        if (!__atomic_compare_exchange_n(&sSpeedPercent, &expected, value, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {
+            speed = expected;
+        } else {
+            speed = value;
+        }
     }
-    return sSpeedPercent;
+    return speed;
 }
 void Port_GameSpeedSet(int percent) {
     percent = percent < 50 ? 50 : percent > 200 ? 200 : percent;
     if (percent != Port_GameSpeed()) {
-        sSpeedPercent = percent;
+        __atomic_store_n(&sSpeedPercent, percent, __ATOMIC_RELAXED);
         Port_SettingSave("game_speed", percent);
     }
 }
 int Port_SpeedMilli(void) {
     return Port_NetSession() || Port_NetActive() ? Port_NetSpeedMilli() : Port_GameSpeed() * 10;
+}
+int Port_AudioSpeedMilli(void) {
+    int speed = Port_NetAudioSpeedMilli();
+    if (speed != 0) {
+        return speed;
+    }
+    speed = __atomic_load_n(&sSpeedPercent, __ATOMIC_RELAXED);
+    return (speed < 0 ? 100 : speed) * 10;
 }
 /* BT3_LAG_LOG=1: when things happen in a tick, in microseconds since the start: V a vertical blank (after its wait),
    R a pad read, E the window's events taken (which is when a controller's state is renewed), S a picture handed to
@@ -175,29 +189,48 @@ unsigned long long Port_BlankNs(void) { return BLANK_NS; }
    for the render thread to have drawn the last list (Gs_RenderListWait), as the game without the thread does. */
 PORT_HOST static int sPaceSlack;
 
-#ifdef _WIN32
-/* Windows 11 throttles a process it takes for background work (its "EcoQoS"): on a processor with performance and
-   efficiency cores (Intel's 12th generation on) its threads may be put on the efficiency cores, and its timer requests
-   are ignored while its window is covered. Reported: the efficiency cores at 100% while the game stuttered. The
-   process asks for neither (as emulators do). Looked up at run time: Windows 8 and later have the call, Windows 10
-   1709 and later the throttling; older ones simply go on as before. */
-static void win_no_throttling(void) {
-    typedef BOOL (WINAPI *SetInfo)(HANDLE, int, void *, DWORD);
-    struct { ULONG version, controlMask, stateMask; } state = {
-        1,         /* PROCESS_POWER_THROTTLING_CURRENT_VERSION */
-        0x1 | 0x4, /* EXECUTION_SPEED | IGNORE_TIMER_RESOLUTION: both decided here, */
-        0,         /* both off: full speed, timer requests honoured */
-    };
-    SetInfo set = (SetInfo)(void *)GetProcAddress(GetModuleHandleA("kernel32.dll"), "SetProcessInformation");
-    if (set != NULL) {
-        set(GetCurrentProcess(), 4 /* ProcessPowerThrottling */, &state, sizeof(state));
+
+/* ---- The app is not on screen (Android's onPause .. onResume, told by GameActivity through the launcher) ----------
+   The game stops at its next vertical blank and stays stopped: no ticks, no audio ticks, no battery spent, and the pace
+   grid is started again on return so the time spent away is not "caught up". Without this, the game kept running
+   until the stopped render thread finally blocked it, a few frames later and by accident. */
+#include <pthread.h>
+PORT_HOST static pthread_mutex_t sAppLock = PTHREAD_MUTEX_INITIALIZER;
+PORT_HOST static pthread_cond_t sAppCond = PTHREAD_COND_INITIALIZER;
+PORT_HOST static volatile int sAppPaused;
+
+extern void Port_SettingsWrite(void);
+/* paused 1: the app goes to the background; 0: it is back. Called from the Android UI thread. */
+int Port_AndroidAppPause(int paused) {
+    pthread_mutex_lock(&sAppLock);
+    sAppPaused = paused != 0;
+    pthread_cond_broadcast(&sAppCond);
+    pthread_mutex_unlock(&sAppLock);
+    if (paused) {
+        Port_SettingsWrite(); /* the process can be killed while in the background: what was changed is on disk by now */
     }
+    fprintf(stderr, "bt3: app %s\n", paused ? "in the background: the game waits" : "back on screen");
+    return 1;
 }
-#endif
+
+static void app_pause_wait(void) {
+    if (!sAppPaused) {
+        return;
+    }
+    pthread_mutex_lock(&sAppLock);
+    while (sAppPaused) {
+        pthread_cond_wait(&sAppCond, &sAppLock);
+    }
+    pthread_mutex_unlock(&sAppLock);
+    next = 0; /* a new pace grid from now */
+}
 
 static void vblank_wait(void) {
     struct timespec ts;
-    unsigned long long t = now_ns(), after;
+    unsigned long long t, after;
+
+    app_pause_wait();
+    t = now_ns();
 
     if (gPortPaceShiftNs != 0) {
         if (next != 0) {
@@ -217,49 +250,9 @@ static void vblank_wait(void) {
         sPaceLate++;
         sPaceSlack = 0;
     } else if (next > t && next - t < 100000000ull) {
-#ifdef _WIN32
-        /* Windows 10 (1803) and later have a timer good to a fraction of a millisecond: waited on to within 0.4 ms of
-           the moment, then the rest is spent spinning (the processor's pause between looks). Before, Sleep went to
-           within 1.5 ms and Sleep(0) gave the rest away in slices: a core kept busy for a tenth of every blank, which
-           Windows can take for background work. Without that timer (older Windows), as before. */
-        static int asked;
-        static HANDLE timer;
-        if (!asked) {
-            asked = 1;
-            timeBeginPeriod(1);
-            win_no_throttling();
-            {   /* (looked up: not in every SDK's headers, and not in Windows before 10) */
-                typedef HANDLE (WINAPI *CreateTimerEx)(void *, const WCHAR *, DWORD, DWORD);
-                CreateTimerEx create = (CreateTimerEx)(void *)GetProcAddress(GetModuleHandleA("kernel32.dll"), "CreateWaitableTimerExW");
-                if (create != NULL) {
-                    timer = create(NULL, NULL, 0x00000002 /* CREATE_WAITABLE_TIMER_HIGH_RESOLUTION */, 0x1F0003 /* TIMER_ALL_ACCESS */);
-                }
-            }
-        }
-        if (timer != NULL) {
-            if (next - t > 400000ull) {
-                LARGE_INTEGER due;
-                due.QuadPart = -(LONGLONG)((next - t - 400000ull) / 100ull); /* relative, in 100 ns */
-                if (SetWaitableTimer(timer, &due, 0, NULL, NULL, FALSE)) {
-                    WaitForSingleObject(timer, INFINITE);
-                }
-            }
-            while (now_ns() < next) {
-                YieldProcessor();
-            }
-        } else {
-            if (next - t > 1500000ull) {
-                Sleep((DWORD)((next - t - 1500000ull) / 1000000ull));
-            }
-            while (now_ns() < next) {
-                Sleep(0);
-            }
-        }
-#else
         ts.tv_sec = 0;
         ts.tv_nsec = (long)(next - t);
         nanosleep(&ts, NULL);
-#endif
         after = now_ns();
         gPortSleptNs += after - t; /* the time really spent waiting (a sleep can return early or late) */
         next += BLANK_NS;
@@ -275,6 +268,15 @@ static void vblank_wait(void) {
         if (d < sPaceMin) { sPaceMin = d; }
         if (d > sPaceMax) { sPaceMax = d; }
         if (d > 18000000ull || d < 15400000ull) { sPaceOff++; }
+    }
+    {   /* perf_log (gs/perf_stats.c): the tick, and of it the part that was not waiting */
+        if (perfPrev != 0 && after > perfPrev) {
+            unsigned long long tick = after - perfPrev, slept = gPortSleptNs - perfSlept;
+            Port_PerfSample(PERF_TICK, tick);
+            Port_PerfSample(PERF_WORK, tick > slept ? tick - slept : 0);
+        }
+        perfPrev = after;
+        perfSlept = gPortSleptNs;
     }
     sPacePrev = after;
     if (++sPaceCount == 60) {
@@ -311,7 +313,7 @@ PORT_HOST static int sLateOwed = 0, sLateOn = -1;
 
 int Port_LateInput(void) {
     if (sLateOn < 0) {
-        sLateOn = getenv("BT3_LATE_INPUT") != NULL ? atoi(getenv("BT3_LATE_INPUT")) != 0 : Port_Setting("late_input", 0) != 0;
+        sLateOn = Port_Setting("late_input", 0) != 0;
     }
     return sLateOn;
 }
@@ -634,8 +636,12 @@ float Port_WideFactor(void) {
    Port_PageAspectMilli is the shape of the page being shown now: what the present step and the loading screens
    go by. (PORT_HOST: the player's setting, not the game's state.) */
 PORT_HOST static int sMenus43 = -1;
+PORT_HOST static int sMenus43Gen = -1;
+extern int Port_SettingsGeneration(void); /* plat_settings.c: the launcher changed the file */
 int Port_Menus43(void) {
-    if (sMenus43 < 0) {
+    int gen = Port_SettingsGeneration();
+    if (sMenus43 < 0 || gen != sMenus43Gen) {
+        sMenus43Gen = gen;
         sMenus43 = Port_Setting("menus_43", 0) != 0;
     }
     return sMenus43;
@@ -643,16 +649,18 @@ int Port_Menus43(void) {
 void Port_Menus43Set(int on) {
     sMenus43 = on != 0;
 }
-/* The menu layout "Widescreen" (setting menus_wide; BT3_MENU_WIDE=0/1 over it): the screens converted for it
+/* The menu layout "Widescreen" (setting menus_wide): the screens converted for it
    (Port_MenuPage, port/src/gs_marker.c) have their 2D at its true shape and their backdrops across the whole width;
    the others are stretched as before. Not with "Menus in 4:3". The default since 0.1.39.3: a player who never chose a
    layout has it; one who chose Stretched or 4:3 keeps that (the choice saves both settings; an older "Menus in 4:3"
    saved menus_43 alone, which still wins). */
 PORT_HOST static int sMenusWide = -1;
+PORT_HOST static int sMenusWideGen = -1;
 int Port_MenusWide(void) {
-    if (sMenusWide < 0) {
-        const char *env = getenv("BT3_MENU_WIDE");
-        sMenusWide = env != NULL && env[0] != '\0' ? atoi(env) != 0 : Port_Setting("menus_wide", 1) != 0;
+    int gen = Port_SettingsGeneration();
+    if (sMenusWide < 0 || gen != sMenusWideGen) {
+        sMenusWideGen = gen;
+        sMenusWide = Port_Setting("menus_wide", 1) != 0;
     }
     return sMenusWide && !Port_Menus43();
 }

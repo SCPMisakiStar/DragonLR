@@ -700,6 +700,9 @@ s32 BtlLoad_RequestStageReload(s32 stage) {
         return 0;
     }
     job = BtlJob_Alloc();
+    if (job == NULL) {
+        return 0;
+    }
     memset(job, 0, sizeof(BtlJob));
     job->step = BtlLoad_StepStageReload;
     job->state = 0;
@@ -723,6 +726,9 @@ s32 BtlLoad_RequestStageChange(s32 stage) {
         return 0;
     }
     job = BtlJob_Alloc();
+    if (job == NULL) {
+        return 0;
+    }
     memset(job, 0, sizeof(BtlJob));
     job->step = BtlLoad_StepStageChange;
     job->state = 0;
@@ -746,6 +752,9 @@ void BtlLoad_PollObjectRequest(void) {
         if (BtlChange_IsPendingType1(side)) {
             BtlChange_GetArgs(&id, &costume, &variant, NULL, NULL, NULL, &slot);
             job = BtlJob_Alloc();
+            if (job == NULL) {
+                continue;
+            }
             memset(job, 0, sizeof(BtlJob));
             job->step = BtlLoad_StepObject;
             job->side = side;
@@ -781,6 +790,9 @@ void BtlLoad_PollCharaRequest(void) {
                 modelOnly = 0;
             }
             job = BtlJob_Alloc();
+            if (job == NULL) {
+                continue;
+            }
             memset(job, 0, sizeof(BtlJob));
             job->side = side;
             job->kind = BTL_JOB_KIND_CHANGE;
@@ -829,8 +841,11 @@ void BtlLoad_Reload(void) {
             chara = BattleSide_GetStartChara(side);
             costume = BattleSide_GetStartCostume(side);
             variant = BattleSide_GetStartVariant(side);
-            BattleSide_SetForm(side, chara, costume, variant);
             job = BtlJob_Alloc();
+            if (job == NULL) {
+                continue;
+            }
+            BattleSide_SetForm(side, chara, costume, variant);
             memset(job, 0, sizeof(BtlJob));
             job->step = BtlLoad_StepChara;
             job->side = side;
@@ -866,6 +881,9 @@ void BtlLoad_PushInitialJob(void) {
 
     BtlJob_InitPool();
     job = BtlJob_Alloc();
+    if (job == NULL) {
+        return;
+    }
     memset(job, 0, sizeof(BtlJob));
     job->step = BtlLoad_StepInitial;
     job->kind = Battle_GetScript();
@@ -1641,10 +1659,6 @@ void BattleSetup_SetRule(s32 screenMode, s32 mode, s32 bgm, s32 timeLimit, s32 a
 #endif
     rule->stage = stage;
     rule->curStage = stage;
-#ifdef PORT
-    extern void TexPack_SetStage(int stage_id);
-    TexPack_SetStage(stage);
-#endif
 }
 
 /* Sets one side: who controls it, pad, team size, options, lead member and usable characters. */

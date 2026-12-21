@@ -3,16 +3,13 @@
 // Everything it shows lives elsewhere (ui.h): the renderer's settings in gs_gpu.c, the bindings in gs_input.c.
 // It runs on the render thread, which owns the window and its events.
 #include <math.h>
+#include <atomic>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
 #include <string>
 #include <vector>
-#if defined(__ANDROID__)
-#include <SDL3/SDL_system.h>
-#include <jni.h>
-#endif
 #include "imgui.h"
 #include "imgui_internal.h" // ImGui::ClearActiveID (the menu's finger scrolling takes the finger off the control it was on)
 // Settings uses a custom in-game navigation layout rather than desktop tab chrome.
@@ -22,14 +19,12 @@
 #include "ui.h"
 #include "gs_texpack.h"
 #include "gs_internal.h"
+#include "ui_android.h"
 #include "namefont.h"
 #include "../port_release.h"
 #include "menu_text.h"
 #include "menu_translation.h"
 #include "../quit_dialog.h"
-#include "net_chat.h"
-#include "net_lobby.h"
-#include "net_update.h"
 
 static int sMeter = -1; // the meter (frame rate, connection): -1 not read yet
 static bool meter_on(void);
@@ -37,20 +32,9 @@ static int sGL; // 1: the OpenGL back end draws the window (ImGui's OpenGL3 back
 static char sGpuName[256];
 
 extern "C" {
-extern volatile int gPortNetMenuRequest;
-void Port_NetOptions(int rollback, int delay); // gs/net.c
-void Port_NetRulesSet(int type, int dp, int time); // gs/net.c: the host's battle type, DP limit row, time limit
-void Port_NetSpeedSet(int percent);                // ... and the match's speed, 100..200 (set before the rules)
-int Port_NetSpeedStandard(void);                   // what a quick match runs at
-void Port_NetNameSet(const char *name);         // gs/net.c: this player's name for the match
 int Port_IsWide(void);                         // plat_stub.c: the picture is wider than 4:3
 int Port_AspectMilli(void);
-extern "C" int gPortTboTyping;                     // gs_input.c: a keypad of Tenkaichi Budokai Online takes text
-extern "C" int PortInput_TboEvent(const SDL_Event *ev);
-extern "C" void PortInput_TboClipboard(void);      // ... and its "Copy Code": onto the clipboard, from this thread
 int Port_GameMode(void);                       // a11y_game.c: the game's progress mode (4 the main menu, 80 the port's screens)
-const char *Port_OnlineBlocked(void);          // gs/net.c: an update is under way, no new online session (the line), or NULL
-int Lobby_Active(void);                        // gs/net_lobby.c: this copy is in a lobby
 int Port_Menus43(void);                       // plat_stub.c: the menus are shown at 4:3 in a wider picture
 int Port_LateInput(void);                     // plat_stub.c: "Low input lag", the blanks are waited for before the pad read
 void Port_LateInputSet(int on);
@@ -59,13 +43,9 @@ int Port_MenusWide(void);                     // plat_stub.c: the menu layout "W
 void Port_MenusWideSet(int on);
 int Port_HudLayout(void);                      // gs_draw.c: 2 = the HUD is about the middle of the screen
 int GsDraw_HudShown(void);                     // ... and 1 while the game is drawing the HUD's side panels
-const char *Port_NetName(int player);          // the name of the player of side 0 or 1 ("" outside a match)
 int Port_HudSwap(void);                        // the two sides of the HUD are in each other's places on this copy
 int Port_NetActive(void);
-int Port_NetMe(void);                          // gs/net.c: this copy's side, 0 or 1
 void *BtlChar_FindByObjId(int objId);          // the game: the fighter of a side, NULL outside a fight
-int Port_NetStats(int *out);                   // gs/net.c: the meter's numbers of an online match
-int Port_LobbyOther(void);
 extern unsigned gPortLiveBlanks;               // plat_stub.c: vertical blanks the game has gone through
 int Port_RollCan(void);                        // gs/state.c
 const char *Port_FileRoot(void);               // plat_file.c: the game's data folder
@@ -88,39 +68,15 @@ int Port_ClashSquareX(void);                   // what a press is worth, in quar
 void Port_ClashSquareXSet(int quarters);
 extern int gsInterp;                           // gs_draw.c: in-between pictures on (1) / off (0); -1 before the first frame
 void Port_SettingsWrite(void);
-int Port_LobbyStartCode(int host, const char *code);         // gs/net.c: a code of the matchmaking service (a lobby's)
-int Port_LobbyStartQuick(int queue);                         // a quick match: 0 single, 1 team, 2..4 DP battle of 10 / 15 / 20
-void Port_LobbyQueuesAsk(void);                              // asks the service how many wait in each queue
-void Port_LobbyHelloAsk(void);                               // asks it whether this release is new enough
-int Port_LobbyRelease(int *min, int *latest);                // this release's number; the oldest let in and the newest (0: not known)
-int Port_LobbyQueueWaiting(int queue);                       // ... as last heard, -1 if not known
-const char *Port_LobbyCode(void);                            // the host's room code, "" until it is known
-const char *Port_LobbyError(void);                           // why the matchmaking failed (state -3)
-int Port_LobbyRelayed(void);                                 // the other player was reached through the relay
-int Port_LobbyPoll(void);
-int Port_LobbyCheckingData(void);                           // a start waits for this game's gameplay fingerprint
-const char *Port_LobbyQuickRefusal(void);                   // why no quick match: NULL none, "" data being checked
-void Port_LobbyCancel(void);
-void Port_LobbyLaunch(void);
 int Port_NetSpectating(void);                                // this copy watches a match
-void Port_NetSpecLeave(void);                                // ... stop watching (at the game's next blank)
-void Port_NetSpecViewSet(int view);                          // ... 0 player 1's view, 1 player 2's, 2 both (split)
-int Port_NetSpecView(void);
-int Port_NetSpecStatus(int *out);                            // ... catching up (%), waiting, desync blank
-int Port_NetWatchers(void);                                  // how many watch this match (the players)
-const char *Port_NetWatcher(int i);                          // ... their names
 }
 static bool sReady, sOpen;
+static bool sMisc; // the short settings list (MISC) is what the window shows, not the whole menu
+static bool sContextReady, sPlatformReady, sRendererReady;
 static MenuTranslationOption sLanguages[256];
 static int sLanguageCount, sLanguageChoice;
 static bool sLanguageRestartPending;
-static bool sNet;                              // the open window is the online screen (Dragon Net Battle), not the settings
-// A spectator's own pause menu is the game's (src/menu/port_tbo.c, PortTbo_SpecDraw): Esc, or the test's moment, asks
-// for it here; the controller's START and the key bound to it reach it through the pad.
-extern "C" volatile int gPortSpecMenuAsk;
-volatile int gPortSpecMenuAsk;
 extern "C" void Port_UiNotice(const char *text);
-static void spec_view_next(void);               // watching a match: the next view (player 1, player 2, both)
 void ModsUi_Tab(void);                          // gs/mods_ui.cpp: the settings window's Mods tab
 void ModsUi_Draw(void);                         // ... the script mods' shapes over the picture
 extern "C" int Mods_HudActive(void);            // gs/mods.c: they drew something at the last blank
@@ -131,7 +87,6 @@ bool ModernHud_Active(void);
 void ModernHud_FontWarm(void);
 void ModernHud_Draw(void);
 void ModernHud_Settings(void);
-static const char *spec_view_name(int view);
 static int sForceTab = -1;                     // BT3_UI_OPEN=<tab>: open at start on that tab (testing)
 static int sCapKind, sCapPlayer, sCapAction;   // waiting for a key (1) or a controller button (2) to bind
 static Uint64 sCapUntil;                       // ... until then: a controller has no button that is not a binding, so the wait ends by itself
@@ -143,14 +98,6 @@ static int sPage;                              // the page within the selected s
 enum { VIEW_PAGE, VIEW_DEBUG, VIEW_CONTROLS };
 static int sView = VIEW_PAGE, sItem = 2;       // the menu: what the right column shows (sItem: a row of the left one)
 static SDL_GPUDevice *sDevice;
-// The online chat (net_chat.c): its key opens a line to type, Enter sends it, Esc puts it away.
-static bool sChat;                             // a line is being typed
-static bool sChatFocus;                        // ... and its field takes the keyboard next frame
-static bool sChatKeyHeld;                      // ... and the key that opened it is still down (its letter is not typed)
-static bool sChatSoon;                         // the last Enter came within a second of the line before: not sent
-static char sChatBuf[CHAT_TEXT + 1];
-static void chat_close(void);
-
 /* Name strips (gamedata/stages/names.rgba and gamedata/songs/names.rgba): the names of the stages and tracks added
    from outside the disc, drawn by the port over the menu in the game's own lettering. Raw RGBA, a 12-byte header
    (w, h, count) and then `count` images of w x h stacked. */
@@ -278,7 +225,6 @@ static SDL_GPUTexture *load_strip(const char *env, const char *rel, uint32_t *w,
 static SDL_GPUTexture *sBarTrim, *sBarFill;
 static int sBars = -1; // 0 black, 1 the border, 2 the border with the fight panels; -1 not read yet
 static int sBarsTried;
-static int sChatSize = -1; // 0 = compact, 1 = normal, 2 = large; -1 = not read yet
 
 static float sBarTrimShape = 34.0f / 720.0f; // the border's width over its height
 
@@ -355,13 +301,13 @@ ImFont *Ui_FontForm(void) { return sPanelFont[1].font; }
 static ImFont *panel_font_load(int choice) {
     char path[1400];
     ImGuiIO &io = ImGui::GetIO();
-    for (int i = choice > 0 ? choice : 1; i < MenuText_FontCount(); i++) {
-        if (MenuText_FontFile(i, path, sizeof(path))) {
-            return io.Fonts->AddFontFromFileTTF(path, 48.0f);
-        }
-        if (choice > 0) {
-            break;
-        }
+    // "Default" (0) is the built-in pixel face the fight and side panels have always had on Android; the game's
+    // TrueType fonts (packaged with the app, fonts/ in its folder) are used only when one is chosen in F1 > UI.
+    if (choice <= 0 || choice >= MenuText_FontCount()) {
+        return NULL;
+    }
+    if (MenuText_FontFile(choice, path, sizeof(path))) {
+        return io.Fonts->AddFontFromFileTTF(path, 48.0f);
     }
     return NULL;
 }
@@ -551,30 +497,20 @@ static void language_choose(int choice) {
 }
 
 int Ui_Init(SDL_Window *window, SDL_GPUDevice *device, void *gl_context, const char *gpu_name) {
-    static const char *fonts[] = { // a proportional system font if there is one; else the library's built-in font
-        "/usr/share/fonts/TTF/DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        "/usr/share/fonts/noto/NotoSans-Regular.ttf", "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
-        "/usr/share/fonts/liberation/LiberationSans-Regular.ttf", "C:\\Windows\\Fonts\\segoeui.ttf",
-    };
     ImGui_ImplSDLGPU3_InitInfo info;
 
     snprintf(sGpuName, sizeof(sGpuName), "%s", gpu_name && gpu_name[0] ? gpu_name : "Unavailable");
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
+    sContextReady = ImGui::GetCurrentContext() != NULL;
+    if (!sContextReady) return 0;
     ImGuiIO &io = ImGui::GetIO();
     io.IniFilename = NULL; // no window-layout file next to the game
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad; // (a controller opens it too: START + SELECT)
     style();
-    Update_Cleanup(); // (the files the last update replaced, kept until this start: gs/net_update.c)
-    for (size_t i = 0; i < sizeof(fonts) / sizeof(fonts[0]); i++) {
-        FILE *fp = fopen(fonts[i], "rb");
-        if (fp != NULL) {
-            fclose(fp);
-            io.Fonts->AddFontFromFileTTF(fonts[i], 18.0f);
-            break;
-        }
-    }
+    // No system font is loaded for the window: the library's built-in font must be the first one (AddFontDefault,
+    // below): the fight panels and side panels draw with it where the game's own faces are not used.
     { // the fight panels' faces: the two chosen ones (sPanelFont), and the list's first where one cannot be had
         if (io.Fonts->Fonts.Size == 0) {
             io.Fonts->AddFontDefault(); // (the window's font stays the first)
@@ -587,26 +523,29 @@ int Ui_Init(SDL_Window *window, SDL_GPUDevice *device, void *gl_context, const c
     }
     if (device == NULL) { // the OpenGL back end (gs_gl.c), with its context current
         sGL = 1;
-#ifdef BT3_ANDROID
         // OpenGL ES: the desktop's "330 core" does not compile there, and Dear ImGui asserts (the program ends) on
         // the first frame this window draws anything.
         const char *glsl = "#version 300 es";
-#else
-        const char *glsl = "#version 330 core";
-#endif
-        if (!ImGui_ImplSDL3_InitForOpenGL(window, (SDL_GLContext)gl_context) || !ImGui_ImplOpenGL3_Init(glsl)) {
+        if (!ImGui_ImplSDL3_InitForOpenGL(window, (SDL_GLContext)gl_context)) {
             return 0;
         }
+        sPlatformReady = true;
+        if (!ImGui_ImplOpenGL3_Init(glsl)) {
+            return 0;
+        }
+        sRendererReady = true;
     } else {
         if (!ImGui_ImplSDL3_InitForSDLGPU(window)) {
             return 0;
         }
+        sPlatformReady = true;
         info.Device = device;
         info.ColorTargetFormat = SDL_GetGPUSwapchainTextureFormat(device, window);
         info.MSAASamples = SDL_GPU_SAMPLECOUNT_1;
         if (!ImGui_ImplSDLGPU3_Init(&info)) {
             return 0;
         }
+        sRendererReady = true;
     }
     ImGui_ImplSDL3_SetGamepadMode(ImGui_ImplSDL3_GamepadMode_AutoAll, NULL, 0); // any connected controller works the window
     sDevice = device;
@@ -615,10 +554,6 @@ int Ui_Init(SDL_Window *window, SDL_GPUDevice *device, void *gl_context, const c
     load_strips(); /* the stage- and song-name overlays; the ready flags stay 0 if there is no strip */
     if (getenv("BT3_UI_OPEN") != NULL && !MenuTranslation_BootPending()) {
         sForceTab = atoi(getenv("BT3_UI_OPEN"));
-        if (sForceTab == 9) { // testing: the online screen
-            sForceTab = -1;
-            gPortNetMenuRequest = 1;
-        }
         if (sForceTab == 10) { // testing: the Tech tab (8 is the exit question's)
             sForceTab = 9;
         } else if (sForceTab == 11) { // testing: the Mods tab
@@ -645,11 +580,8 @@ static void input_owner(void) {
 }
 
 static void set_open(bool open) {
-    if (open && sChat) {
-        chat_close();
-    }
     sOpen = open;
-    sNet = false;
+    if (!open) { sMisc = false; }
     sCapKind = 0;
     gPortInputCapture = 0;
     input_owner();
@@ -658,6 +590,23 @@ static void set_open(bool open) {
 // Queried by Android's touch overlay so settings touches reach SDL instead of virtual game buttons.
 extern "C" int Port_AndroidUiOpen(void) {
     return gPortOverlayOpen != 0;
+}
+
+// Set by the game's own menus while they take touch gestures (swipe = move the cursor, tap = confirm); the overlay
+// reads it to turn finger drags that miss every button into those pad presses.
+extern "C" int gPortMenuTouch;
+extern "C" int gPortMiscButton;
+static std::atomic<int> sMiscRequest(0); // the launcher's MISC button was tapped (set on its thread, taken by the draw)
+// click 0: is the MISC button wanted on screen (Options screen / the fight's pause menu); click 1: it was tapped.
+extern "C" int Port_AndroidMiscButton(int click) {
+    if (click != 0) {
+        sMiscRequest.store(1);
+        return 1;
+    }
+    return gPortMiscButton != 0 && gPortOverlayOpen == 0;
+}
+extern "C" int Port_AndroidMenuTouch(void) {
+    return gPortMenuTouch != 0 && gPortOverlayOpen == 0 && Port_Setting("touch_menu", 1) != 0;
 }
 
 
@@ -755,395 +704,9 @@ static void build_quit(void) {
     }
 }
 
-// Dragon Net Battle: the first online window of the port, behind the main menu's item 4. Tenkaichi Budokai Online's
-// screens (src/menu/port_tbo.c) do everything it does; it is opened from F1 > Online > Advanced, and listed in the
-// main menu only when the player asks for it there (setting net_dnb_menu). Since 0.1.39 a match with a friend is a
-// lobby's (gs/net_lobby.c), as on the screens: the Host tab opens a lobby (with a code, or on a port) with its rules,
-// the Join tab joins one (its code, or its owner's address); the lobby itself is the screens' page, which the main
-// menu opens as soon as this game is in one. There is no room of two and no "Watch" any more: a spectator is a
-// lobby's member in a spectator's place. Quick match is as it was.
-extern "C" {
-extern volatile int gPortNetMenuRequest;
-extern volatile int gPortNetWindowClose; // gs/state.c
-}
-
-static void net_open(void) {
-    set_open(true);
-    sNet = true;
-    Port_LobbyHelloAsk(); // (once per opening: is there a newer release, and is this one still let in)
-    gPortInputCapture = 1; // the game takes no input at all while this is open (it sits on the main menu behind it)
-}
-
-// Quick match (the third tab of the online screen): what stands under the queues.
-static bool sNetBusy;   // the lobby is waiting or connecting
-static int sQueue = -1; // the queue chosen: 0 single, 1 team, 2..4 DP battle of 10 / 15 / 20 DP
-
-static void quick_status(int state, int &lastState, const char *name) {
-    // A search ends by itself after three minutes: a window left open does not go on asking the service for hours,
-    // and the player is told that nobody was there instead of being left to wonder. One press searches again.
-    static const Uint64 kSearchMs = 180000;
-    static Uint64 since;
-    if (state == 3 && since != 0 && SDL_GetTicks() - since > kSearchMs) {
-        Port_LobbyCancel();
-        lastState = -5;
-        state = 0;
-    }
-    if (state == 3 || state == 1) {
-        ImGui::TextUnformatted(Port_LobbyCheckingData() ? "Checking your game data... The search begins when it is done."
-                               : state == 1 ? "Found a player. Connecting..." : "Searching for a player in this queue...");
-        if (state == 3 && since != 0 && !Port_LobbyCheckingData()) {
-            Uint64 left = kSearchMs - (SDL_GetTicks() - since);
-            ImGui::TextDisabled("Searching for %d:%02d more. Leave the window open.", (int)(left / 60000), (int)(left / 1000 % 60));
-        }
-        if (ImGui::Button("Cancel", ImVec2(U(120.0f), 0.0f))) {
-            Port_LobbyCancel();
-            lastState = 0;
-        }
-        return;
-    }
-    if (lastState == -3) {
-        ImGui::TextWrapped("%s", Port_LobbyError());
-    } else if (lastState == -4) {
-        ImGui::TextWrapped("The two games could not reach each other, directly or through the relay. Search again for another player.");
-    } else if (lastState == -2) {
-        ImGui::TextWrapped("The other player's game is a different version. Search again.");
-    } else if (lastState == -5) {
-        ImGui::TextWrapped("Nobody was searching this queue in the last three minutes. Search again, or try another queue.");
-    }
-    // Quick match is with strangers: the original disc's data only (gs/net.c refuses the search otherwise; said here
-    // before it is asked for). With friends, by code or address, the same data on both sides is enough.
-    const char *refused = Port_LobbyQuickRefusal();
-    if (refused != NULL && refused[0] != '\0' && lastState != -3) {
-        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.55f, 0.35f, 1.0f));
-        ImGui::TextWrapped("%s", refused);
-        ImGui::PopStyleColor();
-    } else if (refused != NULL) {
-        ImGui::TextDisabled("Checking your game data...");
-    }
-    ImGui::BeginDisabled(refused != NULL && refused[0] != '\0');
-    bool search = ImGui::Button(lastState == -5 ? "Search again" : "Search for a match", ImVec2(U(200.0f), 0.0f));
-    ImGui::EndDisabled();
-    if (search) {
-        since = SDL_GetTicks() + 1;
-        // The same for everyone in a quick match, whoever turns out to be the host: rollback of up to 8 frames and
-        // the input delay measured from the connection. (The Host tab's own choices are for matches with someone
-        // you can agree them with; a stranger's saved ones were not to be inherited unseen.)
-        Port_NetOptions(Port_RollCan() ? 8 : 0, -2);
-        Port_NetSpeedSet(Port_NetSpeedStandard()); // (every quick match: the competitive standard)
-        Port_NetRulesSet(sQueue == 0 ? 0 : sQueue == 1 ? 1 : 2, sQueue >= 2 ? sQueue - 2 : 0, 4);
-        Port_NetNameSet(name);
-        Port_SettingTextSave("net_name", name);
-        Port_SettingSave("net_queue", sQueue);
-        Port_SettingsWrite();
-        lastState = 0;
-        Port_LobbyStartQuick(sQueue);
-    }
-}
-
-static void build_net(void) {
-    static char name[17] = "Player", address[64] = "", port[8] = "7000";
-    static int tab, roll = -1, delay = 1, battle = -1, timeLimit = 3, speed = -1;
-    static bool useCode = true;       // a lobby with a code (no port forwarding) or on a port
-    static char roomCode[8] = "";     // the code to join with
-    static int lastState = 0;         // what the search said last (for its messages after a failure)
-    ImGuiIO &io = ImGui::GetIO();
-    bool open = true;
-
-    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(ImVec2(U(560.0f), 0.0f), ImGuiCond_Appearing);
-    if (pad_pressed(ImGuiKey_GamepadFaceRight)) { // Circle / B: out of the window, as its close button
-        open = false;
-    }
-    if (ImGui::Begin("Dragon Net Battle", &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize)) {
-        {
-            int min = 0, latest = 0, mine = Port_LobbyRelease(&min, &latest);
-            if (min > mine) {
-                ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.55f, 0.35f, 1.0f));
-                ImGui::TextWrapped("Update available. Online servers are unreachable until you update.");
-                ImGui::PopStyleColor();
-                ImGui::TextDisabled("You have 0.%d.%d; 0.%d.%d or newer is needed. github.com/z3xox/Tenkaichi3Decomp/releases", mine / 100, mine % 100, min / 100, min % 100);
-                ImGui::Separator();
-            } else if (latest > mine) {
-                ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.3f, 1.0f), "Update available: release 0.%d.%d.", latest / 100, latest % 100);
-                ImGui::TextDisabled("F1 to update, or github.com/z3xox/Tenkaichi3Decomp/releases");
-                ImGui::Separator();
-            }
-            if (Port_OnlineBlocked() != NULL) { // an update is under way (gs/net_update.c): no new session starts
-                ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.55f, 0.35f, 1.0f));
-                ImGui::TextWrapped("%s", Port_OnlineBlocked());
-                ImGui::PopStyleColor();
-                ImGui::Separator();
-            }
-        }
-        ImGui::TextWrapped("Fight players on other computers. One of you opens a lobby, the others join it with its code or "
-                           "the owner's address; its page (Tenkaichi Budokai Online) has the places, the rules and the matches.");
-        ImGui::Spacing();
-        ImGui::SetNextItemWidth(U(260.0f));
-        {
-            static bool read;
-            if (!read) { // the name used last time
-                read = true;
-                Port_SettingText("net_name", "Player", name, sizeof(name));
-            }
-        }
-        ImGui::InputText("Player name", name, sizeof(name));
-        if (ImGui::IsItemDeactivatedAfterEdit()) {
-            Port_SettingTextSave("net_name", name);
-            Port_SettingsWrite();
-        }
-        ImGui::Spacing();
-        if (ImGui::BeginTabBar("net")) {
-            // BT3_UI_NET_TAB=host|quick|join (testing, with BT3_UI_OPEN=9): the online screen opens on that tab
-            static const char *firstTab = getenv("BT3_UI_NET_TAB");
-            static int firstFrames = 10; // (not on the tab bar's first frame alone: it has no tabs yet then)
-            auto tabFlags = [](const char *which) {
-                ImGuiTabItemFlags f = firstTab != NULL && strcmp(firstTab, which) == 0 ? ImGuiTabItemFlags_SetSelected : 0;
-                return f;
-            };
-            if (ImGui::BeginTabItem("Host", NULL, tabFlags("host"))) {
-                static const char *const kRoll[] = {"Off (wait for each other)", "Up to 2 frames", "Up to 4 frames", "Up to 6 frames", "Up to 8 frames"};
-                tab = 0;
-                ImGui::Checkbox("Use a code (no port forwarding needed)", &useCode);
-                ImGui::SetItemTooltip("Your lobby gets a short code to tell the others, and the games find each other through a\n"
-                                      "small matchmaking service. Works with most home routers. Without it the lobby is on a port,\n"
-                                      "which must be reachable from the others (port forwarding or a virtual network).");
-                ImGui::BeginDisabled(useCode);
-                ImGui::SetNextItemWidth(U(120.0f));
-                ImGui::InputText("Port", port, sizeof(port), ImGuiInputTextFlags_CharsDecimal);
-                ImGui::EndDisabled();
-                if (roll < 0) { // the choices of last time (new names: the first ones' defaults were 4 frames and delay 1)
-                    roll = Port_RollCan() ? Port_Setting("net_rollback2", 8) / 2 : 0;
-                    delay = Port_Setting("net_delay2", -1) + 1; // 0 = automatic, else the delay + 1
-                    if (roll < 0 || roll > 4) { roll = 4; }
-                    if (delay < 0 || delay > 7) { delay = 0; }
-                }
-                ImGui::BeginDisabled(!Port_RollCan());
-                choice_control("Rollback", kRoll, 5, &roll);
-                ImGui::EndDisabled();
-                if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-                    ImGui::SetTooltip("With rollback your own moves come out at once and the game corrects itself when the\n"
-                                      "other player's buttons arrive. More frames cope with a slower connection and cost\n"
-                                      "more processor time. Off: both games wait for each other every frame.");
-                }
-                {
-                    static const char *const kDelay[] = {"Automatic (from the connection)", "0 frames", "1 frame", "2 frames", "3 frames",
-                                                         "4 frames", "5 frames", "6 frames"};
-                    choice_control("Input delay", kDelay, 8, &delay);
-                }
-                if (ImGui::IsItemHovered()) {
-                    ImGui::SetTooltip("How long after a press your own move comes out. A slow connection needs more, or the game\n"
-                                      "has to guess too far ahead and stutters. Automatic measures the connection when the match\n"
-                                      "starts: 1 frame on a good one, more on a slow one.");
-                }
-                {
-                    // The match's rules: the game's own versus menu is not shown online, so they are chosen here.
-                    static const char *const kBattle[] = {"Single battle", "Team battle", "DP battle (10 DP)", "DP battle (15 DP)", "DP battle (20 DP)"};
-                    static const char *const kTime[] = {"60 seconds", "90 seconds", "180 seconds", "240 seconds", "No limit"};
-                    if (battle < 0) {
-                        battle = Port_Setting("net_battle", 0);
-                        timeLimit = Port_Setting("net_time", 3);
-                        if (battle < 0 || battle > 4) { battle = 0; }
-                        if (timeLimit < 0 || timeLimit > 4) { timeLimit = 3; }
-                    }
-                    ImGui::Spacing();
-                    choice_control("Battle", kBattle, 5, &battle);
-                    choice_control("Time limit", kTime, 5, &timeLimit);
-                    {
-                        if (speed < 0) {
-                            speed = Port_Setting("net_speed_host", Port_NetSpeedStandard()) /* (a new name with 0.1.31: the standard went from 120 to 114) */;
-                        }
-                        ImGui::SetNextItemWidth(U(260.0f));
-                        ImGui::SliderInt("Game speed", &speed, 100, 150, "%d%%", ImGuiSliderFlags_AlwaysClamp);
-                        ImGui::SetItemTooltip("How fast the match runs, for both players; the sound keeps its pitch.\n"
-                                              "100%% is the game's own speed. %d%% is the competitive standard, and what\n"
-                                              "quick matches run at.\n"
-                                              "With a player on 0.1.29 only 100%% and 120%% are possible, with an older\n"
-                                              "release only 100%%.", Port_NetSpeedStandard());
-                    }
-                }
-                ImGui::TextDisabled("The lobby's first rules; its owner changes them on its page. Everyone needs the same game data.");
-                ImGui::EndTabItem();
-            }
-            if (ImGui::BeginTabItem("Quick match", NULL, tabFlags("quick"))) {
-                static const char *const kQueue[] = {"Single battle", "Team battle", "DP battle (10 DP)", "DP battle (15 DP)", "DP battle (20 DP)"};
-                static Uint64 asked;
-                bool busy = sNetBusy; // (a search is under way: the queue is not changed under it)
-                tab = 2;
-                if (sQueue < 0) {
-                    sQueue = Port_Setting("net_queue", 0);
-                    if (sQueue < 0 || sQueue > 4) { sQueue = 0; }
-                }
-                {
-                    // How many wait: asked when the tab is opened and then every thirty seconds, but only while the
-                    // player is doing something here (a window left open all day asks nothing after two minutes),
-                    // and not during a search (the search hears from the service anyway).
-                    static Uint64 active;
-                    bool moved = io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f || ImGui::IsAnyItemActive();
-                    for (int k = ImGuiKey_NamedKey_BEGIN; k < ImGuiKey_NamedKey_END && !moved; k++) {
-                        moved = ImGui::IsKeyDown((ImGuiKey)k);
-                    }
-                    if (moved || active == 0) {
-                        active = SDL_GetTicks() + 1;
-                    }
-                    if (!sNetBusy && (asked == 0 || (SDL_GetTicks() - asked > 30000 && SDL_GetTicks() - active < 120000))) {
-                        asked = SDL_GetTicks() + 1;
-                        Port_LobbyQueuesAsk();
-                    }
-                }
-                ImGui::TextWrapped("Be matched with whoever is searching the same queue. All quick matches have no time limit and run at %d%% speed, "
-                                   "between games with the original disc's data.", Port_NetSpeedStandard());
-                ImGui::BeginDisabled(busy);
-                for (int i = 0; i < 5; i++) {
-                    char label[80];
-                    int n = Port_LobbyQueueWaiting(i);
-                    if (n < 0) {
-                        snprintf(label, sizeof(label), "%s", kQueue[i]);
-                    } else {
-                        snprintf(label, sizeof(label), "%s   (%d searching)###q%d", kQueue[i], n, i);
-                    }
-                    ImGui::RadioButton(label, &sQueue, i);
-                    UiA11y_Radio(sQueue == i);
-                }
-                ImGui::EndDisabled();
-                ImGui::TextDisabled("The two games connect to each other directly when they can, as in most online fighting");
-                ImGui::TextDisabled("games: a player who inspects their own network traffic can see the other's address.");
-                ImGui::EndTabItem();
-            }
-            if (ImGui::BeginTabItem("Join", NULL, tabFlags("join"))) {
-                tab = 1;
-                ImGui::SetNextItemWidth(U(120.0f));
-                ImGui::InputText("Room code", roomCode, sizeof(roomCode), ImGuiInputTextFlags_CharsUppercase | ImGuiInputTextFlags_CharsNoBlank);
-                ImGui::SameLine();
-                if (ImGui::Button("Paste")) { // the letters and digits of what was copied, as capitals
-                    char *clip = SDL_GetClipboardText();
-                    size_t n = 0;
-                    for (const char *c = clip; c != NULL && *c != '\0' && n + 1 < sizeof(roomCode); c++) {
-                        if ((*c >= '0' && *c <= '9') || (*c >= 'A' && *c <= 'Z') || (*c >= 'a' && *c <= 'z')) {
-                            roomCode[n++] = (char)(*c >= 'a' ? *c - 32 : *c);
-                        }
-                    }
-                    roomCode[n] = '\0';
-                    SDL_free(clip);
-                }
-                ImGui::TextDisabled("or, without a code, the host's address and port:");
-                ImGui::BeginDisabled(roomCode[0] != '\0');
-                ImGui::SetNextItemWidth(U(260.0f));
-                ImGui::InputText("Host's address", address, sizeof(address));
-                ImGui::SetNextItemWidth(U(120.0f));
-                ImGui::InputText("Port", port, sizeof(port), ImGuiInputTextFlags_CharsDecimal);
-                ImGui::EndDisabled();
-                ImGui::EndTabItem();
-            }
-            ImGui::EndTabBar();
-            if (firstTab != NULL && --firstFrames <= 0) {
-                firstTab = NULL;
-            }
-        }
-        ImGui::Spacing();
-        {
-            int state = Port_LobbyPoll();
-            sNetBusy = state == 1 || state == 3;
-            if (state == 5) { // the code or address was a lobby's: this game is its member; its screen is the game's
-                Port_LobbyCancel(); // (the lobby has the socket now)
-                const char *said = MenuTranslation_PortText(PORT_TEXT_LOBBY_JOINED);
-                Port_UiNotice(said != NULL ? said : "You are in the lobby. Its screen opens from the main menu (Tenkaichi Budokai Online).");
-                set_open(false);
-                ImGui::End();
-                return;
-            }
-            if (state == 2) {
-                Port_LobbyLaunch(); // the other player is there: the game turns into the session at its next blank
-                set_open(false);
-                sNet = false;
-            }
-            bool byCode = tab == 0 ? useCode : roomCode[0] != '\0';
-            if (state != 0) {
-                lastState = state;
-            }
-            if (tab == 2) {
-                quick_status(state, lastState, name);
-            } else if (state == 3 || state == 1) { // joining a code: asking the service, then reaching the lobby's owner
-                ImGui::TextUnformatted(Port_LobbyCheckingData() ? "Checking your game data... Connecting begins when it is done."
-                                       : state == 1 ? "Found the lobby. Connecting to its owner..." : "Looking for the lobby...");
-                if (ImGui::Button("Cancel", ImVec2(U(120.0f), 0.0f))) {
-                    Port_LobbyCancel();
-                    lastState = 0;
-                }
-            } else {
-                if (lastState == -3) {
-                    ImGui::TextWrapped("%s", Port_LobbyError());
-                } else if (lastState == -4) {
-                    ImGui::TextWrapped("The two games could not reach each other, directly or through the relay. "
-                                       "Hosting on a port (with port forwarding or a virtual network such as Tailscale) still works.");
-                }
-                bool can = Port_OnlineBlocked() == NULL && (byCode ? (tab == 0 || strlen(roomCode) == 6) : atoi(port) > 0 && atoi(port) < 65536 && (tab == 0 || address[0] != '\0'));
-                bool lobby = false; // a lobby was opened or joined: its page is the screens' (the main menu opens it)
-                ImGui::BeginDisabled(!can);
-                if (ImGui::Button(tab == 0 ? "Open a lobby" : "Join the lobby", ImVec2(U(200.0f), 0.0f))) {
-                    Port_NetNameSet(name);
-                    Port_SettingTextSave("net_name", name);
-                    lastState = 0;
-                    if (tab == 0) {
-                        if (roll < 0) {
-                            roll = Port_RollCan() ? 4 : 0;
-                        }
-                        if (battle < 0) {
-                            battle = 0;
-                        }
-                        if (speed < 0) {
-                            speed = Port_NetSpeedStandard();
-                        }
-                        Port_SettingSave("net_speed_host", speed);
-                        Port_SettingSave("net_battle", battle);
-                        Port_SettingSave("net_time", timeLimit);
-                        Port_SettingSave("net_rollback2", roll * 2);
-                        Port_SettingSave("net_delay2", delay - 1);
-                        Port_LobbyCancel();
-                        Port_LobbyCreate(useCode ? 1 : 0, useCode ? 0 : atoi(port), battle, timeLimit, speed, roll * 2, delay); // (the lobby's delay: 0 automatic, else frames + 1, as here)
-                        lobby = true;
-                    } else if (byCode) {
-                        Port_NetOptions(-1, -1);
-                        Port_LobbyStartCode(0, roomCode); // (a lobby's code: Port_LobbyPoll says 5, below, and this game is its member)
-                    } else {
-                        Port_LobbyCancel();
-                        Port_LobbyJoin(address, atoi(port));
-                        lobby = true;
-                    }
-                    Port_SettingsWrite();
-                }
-                ImGui::EndDisabled();
-                ImGui::SameLine();
-                if (ImGui::Button("Back", ImVec2(U(120.0f), 0.0f))) {
-                    open = false;
-                }
-                if (lobby) {
-                    const char *said = MenuTranslation_PortText(PORT_TEXT_LOBBY_JOINED);
-                    Port_UiNotice(said != NULL ? said : "You are in the lobby. Its screen opens from the main menu (Tenkaichi Budokai Online).");
-                    set_open(false);
-                    ImGui::End();
-                    return;
-                }
-                if (state == -2) {
-                    ImGui::TextWrapped("The other game is a different version. Everyone needs the same release.");
-                } else if (state < 0) {
-                    ImGui::TextWrapped("The search could not be started.");
-                }
-            }
-        }
-        ImGui::Spacing();
-        ImGui::TextDisabled("In a match both players get the same roster, with everything unlocked, and your own save is");
-        ImGui::TextDisabled("left alone. When the match ends everyone is back on the lobby's page.");
-    }
-    ImGui::End();
-    if (!open) {
-        Port_LobbyCancel();
-        set_open(false);
-    }
-}
-
 void Ui_StartSelectToggle(void) { // SELECT + START: the menu opens, or closes
     if (!sReady || sQuit) return;
-    if (!sOpen) { sView = VIEW_PAGE; sItem = 2; }
+    if (!sOpen) { sView = VIEW_PAGE; sItem = 2; sMisc = false; }
     set_open(!sOpen);
 }
 
@@ -1158,61 +721,12 @@ static void bind(int value) {
         } else if (value < PORT_PAD_LT) { // (a button, not a trigger)
             *PortInput_OverlayPad() = value;
         }
-    } else if (sCapAction == PORT_ACTIONS + 1) { // the row "Open online chat"
-        if (sCapKind == 1) {
-            *PortInput_ChatKey() = value > 0 ? value : SDL_SCANCODE_TAB;
-        }
     } else if (sCapKind == 1) {
         PortInput_Keys(sCapPlayer)[sCapAction] = value;
     } else {
         PortInput_PadButtons(sCapPlayer)[sCapAction] = value;
     }
     PortInput_Save();
-}
-
-static bool chat_can_open(void) {
-    return sReady && !sOpen && !sQuit && PortChat_Enabled() && Port_NetActive() && !Port_NetSpectating();
-}
-
-static void chat_open(void) {
-    sChat = true;
-    sChatFocus = true;
-    sChatKeyHeld = true;
-    sChatSoon = false;
-    gPortChatTyping = 1;
-    ImGui::GetIO().ClearInputKeys(); // (it saw none of the keys while the line was put away: no key is down for it)
-}
-
-static void chat_close(void) {
-    sChat = false;
-    gPortChatTyping = 0;
-    PortInput_SwallowKeys(); // (Enter, which sent the line, is START: not the game's until it is let go)
-}
-
-// The chat while a line is typed: the keyboard is the line's; Esc puts it away. 1 = the event was used.
-static int chat_event(const SDL_Event *ev) {
-    int key = *PortInput_ChatKey();
-    if (ev->type == SDL_EVENT_KEY_DOWN && ev->key.scancode == SDL_SCANCODE_ESCAPE) {
-        chat_close();
-        return 1;
-    }
-    if (ev->type == SDL_EVENT_KEY_DOWN && !sChatKeyHeld && !ev->key.repeat && key > 0 && (int)ev->key.scancode == key) {
-        chat_close();
-        return 1;
-    }
-    if (ev->type == SDL_EVENT_KEY_UP && (int)ev->key.scancode == key) {
-        sChatKeyHeld = false;
-    }
-    if (ev->type == SDL_EVENT_TEXT_INPUT && sChatKeyHeld) { // the letter of the key that opened the line
-        return 1;
-    }
-    if (ev->type == SDL_EVENT_KEY_DOWN || ev->type == SDL_EVENT_KEY_UP || ev->type == SDL_EVENT_TEXT_INPUT || ev->type == SDL_EVENT_TEXT_EDITING ||
-        ev->type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev->type == SDL_EVENT_MOUSE_BUTTON_UP || ev->type == SDL_EVENT_MOUSE_WHEEL ||
-        ev->type == SDL_EVENT_MOUSE_MOTION) {
-        ImGui_ImplSDL3_ProcessEvent(ev);
-    }
-    return ev->type == SDL_EVENT_KEY_DOWN || ev->type == SDL_EVENT_KEY_UP || ev->type == SDL_EVENT_TEXT_INPUT ||
-           ev->type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev->type == SDL_EVENT_MOUSE_BUTTON_UP || ev->type == SDL_EVENT_MOUSE_WHEEL;
 }
 
 int Ui_Event(const SDL_Event *ev) {
@@ -1222,9 +736,6 @@ int Ui_Event(const SDL_Event *ev) {
     if (ev->type == SDL_EVENT_GAMEPAD_ADDED || ev->type == SDL_EVENT_GAMEPAD_REMOVED) { // (also while it is closed: its list of controllers)
         ImGui_ImplSDL3_ProcessEvent(ev);
         return 0;
-    }
-    if (!sOpen && !sQuit && !sChat && PortInput_TboEvent(ev)) { // typed on a keypad of Tenkaichi Budokai Online
-        return 1;
     }
     if (sQuit && PortQuit_Active()) { // game dialog: keyboard and controller operate its native Yes / No plates
         if (ev->type == SDL_EVENT_KEY_DOWN && !ev->key.repeat) {
@@ -1247,24 +758,6 @@ int Ui_Event(const SDL_Event *ev) {
                 PortQuit_Action(PORT_QUIT_MOVE);
             }
         }
-        return 1;
-    }
-    if (sChat && !sOpen && !sQuit) {
-        return chat_event(ev);
-    }
-    if (!sOpen && !sQuit && Port_NetSpectating() && ev->type == SDL_EVENT_KEY_DOWN && !ev->key.repeat && ev->key.scancode == SDL_SCANCODE_ESCAPE) {
-        gPortSpecMenuAsk = 1; // a spectator's own pause menu (the game's, over the match: only on this screen)
-        return 1;
-    }
-    if (!sOpen && !sQuit && Port_NetSpectating() &&
-        ((ev->type == SDL_EVENT_KEY_DOWN && !ev->key.repeat && ev->key.scancode == SDL_SCANCODE_V) ||
-         (ev->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && ev->gbutton.button == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER))) {
-        spec_view_next(); // (a spectator's keys and controller play nobody: the view is all they change)
-        return 1;
-    }
-    if (ev->type == SDL_EVENT_KEY_DOWN && !ev->key.repeat && *PortInput_ChatKey() > 0 && (int)ev->key.scancode == *PortInput_ChatKey() &&
-        chat_can_open()) {
-        chat_open();
         return 1;
     }
     if (sQuit) { // fallback when the native dialog resource cannot be loaded
@@ -1327,24 +820,8 @@ static const char *pad_source_name(int src) {
     return other;
 }
 
-// (Android: the activity's own screens, called from the menu)
-#if defined(__ANDROID__)
-static void menu_call_activity(const char *method) {
-    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
-    jobject activity = (jobject)SDL_GetAndroidActivity();
-    if (env == NULL || activity == NULL) return;
-    jclass activityClass = env->GetObjectClass(activity);
-    jmethodID id = activityClass != NULL ? env->GetMethodID(activityClass, method, "()V") : NULL;
-    if (id != NULL) env->CallVoidMethod(activity, id);
-    if (env->ExceptionCheck()) {
-        env->ExceptionDescribe();
-        env->ExceptionClear();
-    }
-    if (activityClass != NULL) env->DeleteLocalRef(activityClass);
-    env->DeleteLocalRef(activity);
-}
-static void menu_open_touch_editor(void) { menu_call_activity("openTouchEditor"); }
-#endif
+// Android activity integration lives behind a platform boundary; settings UI calls only this adapter.
+static void menu_open_touch_editor(void) { PortAndroidUi_OpenTouchEditor(); }
 
 // The settings window: each of the ten sections is split into pages ("apartados"); the left list picks the page and the
 // tab function of the section draws only that page's controls (if (sPage == n) { ... }).
@@ -1356,7 +833,7 @@ static const struct { int count; const char *names[5]; } kSetPages[11] = {
     {2, {"COMBATE", "ASIGNACION DE BOTONES"}},
     {2, {"VELOCIDAD DEL JUEGO", "DESBLOQUEAR TODO"}},
     {3, {"ACTUALIZACIONES", "INICIO DEL JUEGO", "PARTIDA Y GUARDADO"}},
-    {2, {"PARTIDA ONLINE", "DRAGON NET"}},
+    {1, {"BATALLA DE 2"}},
     {1, {"MODS INSTALADOS"}},
     {1, {"CORRECCIONES"}},
     {1, {"CÁMARA"}},
@@ -1376,6 +853,21 @@ static void group_head(const char *title) {
 }
 
 static bool sTouchSettingsUi; // set by build(): the same controls work with either graphics backend
+
+// Settings that the engine reads only at start (renderer, render thread, language). The window says so and offers
+// "Apply now", which ends this game process and starts the same game again (PortAndroidUi_RestartGame).
+static bool sRestartNeeded;
+static void restart_notice(bool needed, const char *what) {
+    if (!needed) return;
+    ImGui::TextColored(ImVec4(1.0f, 0.86f, 0.35f, 1.0f), "%s", what);
+    ImGui::BeginDisabled(Port_NetActive());
+    if (ImGui::Button("Apply now (restarts the game)", ImVec2(sTouchSettingsUi ? -FLT_MIN : U(320.0f), 0.0f))) {
+        Port_SettingsWrite();
+        PortAndroidUi_RestartGame();
+    }
+    ImGui::EndDisabled();
+    if (Port_NetActive()) ImGui::TextDisabled("Not during an online match.");
+}
 
 // Choice controls replace drop-downs: up to five choices stay visible as buttons;
 // longer lists use a slider whose label always shows the selected option.
@@ -1423,7 +915,7 @@ static int internal_scale_to_step(int scale) {
 static void video_tab(PortVideo &v) {
     static const struct { const char *name; int milli; } aspects[] = {{"4:3 (original)", 1333}, {"16:10", 1600}, {"16:9", 1778}, {"21:9", 2389}, {"32:9", 3556}};
     char label[64];
-    int best = 0, count = 0;
+    int best = 0;
 
     if (sPage == 0) {
     if (v.scale % 4 == 0) {
@@ -1492,10 +984,6 @@ static void video_tab(PortVideo &v) {
     ImGui::SetItemTooltip("How the display of a fight, the menus and text are drawn above 1x internal resolution.\n"
                           "Sharp: each of the PlayStation 2's pixels is a block. Smooth: as an emulator shows them.\n"
                           "No difference at 1x.");
-    bool full = v.fullscreen != 0;
-    if (ImGui::Checkbox("Full screen", &full)) { v.fullscreen = full; }
-    ImGui::SameLine();
-    ImGui::TextDisabled("(F11)");
     }
     if (sPage == 1) {
     {
@@ -1506,7 +994,9 @@ static void video_tab(PortVideo &v) {
         if (ImGui::Checkbox("Skip pictures instead of slowing down", &fs)) { v.frameSkip = fs; }
         ImGui::SetItemTooltip("When this machine cannot show a picture in time, the game normally runs slower.\n"
                               "With this on it stays at full speed and leaves pictures out instead (choppier,\n"
-                              "not slower). It helps where the graphics chip is the slow part. On by default.");
+                              "not slower). It helps where the graphics chip is the slow part.\n"
+                              "Off by default on Android."
+        );
         {
             bool late = Port_LateInput() != 0;
             if (ImGui::Checkbox("Low input lag (experimental)", &late)) { Port_LateInputSet(late); }
@@ -1519,47 +1009,20 @@ static void video_tab(PortVideo &v) {
         }
         {
             bool thr = Port_Setting("render_thread", 1) != 0;
-            if (ImGui::Checkbox("Render on a second processor core (experimental, after a restart)", &thr)) {
+            if (ImGui::Checkbox("Render on a second processor core (experimental)", &thr)) {
                 Port_SettingSave("render_thread", thr ? 1 : 0);
                 Port_SettingsWrite();
+                sRestartNeeded = true;
             }
+            restart_notice(sRestartNeeded, "Renderer / render thread changed. Needs the game to start again.");
             ImGui::SetItemTooltip("The picture is prepared and shown on a core of its own while the game computes the next\n"
                                   "moment: faster where the processor is the slow part (older or low-power machines).\n"
-                                  "The same picture and the same game. Takes effect when the game is started again.\n"
+                                  "The same picture and the same game. Press \"Apply now\" below to start the game again with it.\n"
                                   "Not with the OpenGL renderer, and not on machines with two cores or fewer.");
         }
-    {
-        bool vuStrips = Port_Setting("gpu_vu_strips", 1) != 0;
-        if (ImGui::Checkbox("Native VU0 triangle strips (experimental)", &vuStrips)) {
-            Port_SettingSave("gpu_vu_strips", vuStrips ? 1 : 0);
-            Port_SettingsWrite();
-        }
-        ImGui::SetItemTooltip("Submits ordinary VU0 model strips directly instead of expanding them into triangle indices. Debris keeps the original indexed path. Takes effect after restarting the game; turn it off if you notice any visual difference.");
-    }
     }
     }
     if (sPage == 2) {
-    SDL_DisplayID *displays = SDL_GetDisplays(&count);
-    if (v.display > count) { v.display = 0; }
-    {
-        const int displayCount = count > 0 ? count : 0;
-        std::vector<std::string> displayLabels;
-        std::vector<const char *> choices;
-        displayLabels.reserve((size_t)displayCount + 1);
-        choices.reserve((size_t)displayCount + 1);
-        displayLabels.push_back("Chosen by the desktop");
-        for (int i = 0; i < displayCount; i++) {
-            char displayName[256];
-            snprintf(displayName, sizeof(displayName), "%d: %s", i + 1, SDL_GetDisplayName(displays[i]));
-            displayLabels.push_back(displayName);
-        }
-        for (const std::string &name : displayLabels) choices.push_back(name.c_str());
-        int selectedDisplay = v.display;
-        if (selectedDisplay < 0 || selectedDisplay > displayCount) selectedDisplay = 0;
-        if (choice_control("Display", choices.data(), (int)choices.size(), &selectedDisplay)) v.display = selectedDisplay;
-    }
-    ImGui::SetItemTooltip("Takes effect the next time the game starts.");
-    SDL_free(displays);
     {   // Auto prefers Vulkan and falls back to OpenGL if Vulkan cannot initialize on this device.
         static const char *const kApi[] = {"Automatic", "Vulkan", "OpenGL"};
         static int api = -1; // UI index: 0 automatic, 1 Vulkan, 2 OpenGL
@@ -1572,15 +1035,17 @@ static void video_tab(PortVideo &v) {
             saved = api == 1 ? 0 : api == 2 ? 1 : 2;
             Port_SettingSave("gpu_api", saved);
             Port_SettingsWrite();
+            sRestartNeeded = true;
         }
         ImGui::SetItemTooltip("Automatic detects which renderer can run on this device: it tries Vulkan first, then OpenGL if needed.\n"
-                              "You can also choose Vulkan or OpenGL as the preferred renderer. Takes effect the next time the game starts.");
+                              "You can also choose Vulkan or OpenGL as the preferred renderer. Press \"Apply now\" to start the game again with the choice.");
         if (api == 0) {
             ImGui::TextDisabled("Automatic selection. Running now: %s.", sGL ? "OpenGL" : "Vulkan");
         } else if (api != (sGL ? 2 : 1)) {
             ImGui::TextDisabled("Running now: %s. %s from the next start.", sGL ? "OpenGL" : "Vulkan", kApi[api]);
         }
         ImGui::TextWrapped("Active GPU: %s", sGpuName);
+        restart_notice(sRestartNeeded, "Renderer / render thread changed. Needs the game to start again.");
     }
     }
     if (sPage == 3) {
@@ -1597,9 +1062,29 @@ static void video_tab(PortVideo &v) {
             Port_SettingsWrite();
         }
         ImGui::SetItemTooltip("Experimental. The game computes a fight 30 times a second. With this, more pictures are\n"
-                              "drawn between each two. The fight itself does not change, and neither does online play.\n"
+                              "drawn between each two. The fight itself does not change.\n"
                               "The newest picture reaches the screen later: 17 ms at 60, 25 ms at 120, 29 ms at 240.\n"
-                              "Choose what your screen can show. F9 switches it off and on.");
+                              "Choose what your screen can show.");
+    }
+    {
+        bool guard = Port_Setting("thermal_guard", 1) != 0;
+        if (ImGui::Checkbox("Reduce smooth motion when the phone gets hot", &guard)) {
+            Port_SettingSave("thermal_guard", guard);
+            Port_SettingsWrite();
+        }
+        ImGui::SetItemTooltip("When Android reports the phone as warm the in-between pictures are cut to two a tick, and when\n"
+                              "it reports it as hot they stop, so the game does not get throttled as a whole. Your choice\n"
+                              "above is not changed; the pictures come back as the phone cools. Applies at once.");
+    }
+    {
+        bool perf = Port_Setting("perf_log", 0) != 0;
+        if (ImGui::Checkbox("Write performance statistics to the log", &perf)) {
+            Port_SettingSave("perf_log", perf);
+            Port_SettingsWrite();
+        }
+        ImGui::SetItemTooltip("Every two seconds, one line per measure in the log: how long the game's ticks, its own work, the\n"
+                              "renderer's frames and the gaps between pictures really take on this phone. Search the log for\n"
+                              "\"perf:\". For finding where a fight stutters; costs almost nothing. Applies at once.");
     }
     {
         // The size of these windows, the chat and the notices: larger with a taller picture by itself (sUiScale)
@@ -1627,7 +1112,7 @@ static void video_tab(PortVideo &v) {
             Port_SettingSave("tex_cache", cache ? 1 : 0);
             Port_SettingsWrite();
         }
-        ImGui::SetItemTooltip("Stores decoded replacement textures and mipmaps for later starts. Requires a restart and additional storage.");
+        ImGui::SetItemTooltip("Stores decoded replacement textures and mipmaps for later loads. Applies at once to the next texture loaded; uses additional storage.");
     }
     {
         bool on = meter_on();
@@ -1715,258 +1200,7 @@ static void effects_tab(PortVideo &v) {
     }
 }
 
-// ---- the automatic update (gs/net_update.c) ----
-// (Based on PR #107 by JosephLlacchua: the in-game download, its progress bar, the restart into the new version.)
-// A few seconds after start the newest published release is asked of GitHub, unless "Check for updates" is off. If it
-// is newer than this build (its full number: 0.1.38.9; a local "dev" build is offered nothing): a line over the main
-// menu and the online screens, and at the top of this window Update now / Later / What's new. Update now downloads
-// and checks it in the background; Restart now (never during an online session) installs it over the folder and
-// starts the new version. Later: no line over the menus until the next start.
-// Not when nobody is looking (the offscreen and dummy video drivers); BT3_UPDATE_CHECK=1 / 0 says otherwise.
-// BT3_UPDATE_AUTO=1 (testing) presses Update now and Restart now by itself.
-static int sUpdCheck = -1;   // the setting; -1 not read yet
-static bool sUpdAsked;       // the check was started (or decided against)
-static Uint64 sUpdSince;     // when the game was first ready (the check waits a few seconds after it)
-static bool sUpdLater;       // "Later": no line over the menus for the rest of this run
-static bool sUpdNotes;       // "What's new" is open
-static bool sUpdTold;        // the result of the last start's update was put over the picture
-static char sUpdWhy[256];    // Restart now could not be done: why
-static void set_notice(const char *text, Uint64 ms);
-
-// {version} and {percent} of a port catalog line put in (the English when the language has none)
-static void upd_fill(char *out, size_t size, const char *id, const char *english, const char *version, int percent) {
-    const char *line = MenuTranslation_PortText(id);
-    char num[16];
-    size_t n = 0;
-
-    if (line == NULL || line[0] == '\0') {
-        line = english;
-    }
-    SDL_snprintf(num, sizeof(num), "%d", percent);
-    for (size_t i = 0; line[i] != '\0' && n + 1 < size; i++) {
-        const char *put = SDL_strncmp(line + i, "{version}", 9) == 0 ? version : SDL_strncmp(line + i, "{percent}", 9) == 0 ? num : NULL;
-        if (put != NULL) {
-            for (size_t k = 0; put[k] != '\0' && n + 1 < size; k++) {
-                out[n++] = put[k];
-            }
-            i += 8;
-        } else {
-            out[n++] = line[i];
-        }
-    }
-    out[n] = '\0';
-}
-
-static int upd_percent(const UpdateStatus &u) {
-    return u.total > 0 ? (int)(u.got * 100 / u.total) : 0;
-}
-
-static bool upd_online(void) { // an online session or a lobby is on: it is never interrupted
-    return Port_NetActive() || Lobby_Active() || Port_NetSpectating();
-}
-
-static void upd_restart(void) {
-    sUpdWhy[0] = '\0';
-    if (upd_online()) {
-        SDL_strlcpy(sUpdWhy, "Finish the online session first.", sizeof(sUpdWhy));
-        return;
-    }
-    Update_Install(); // (in a thread: update_tick starts the new version when it is done)
-}
-
-static void update_tick(void) {
-    if (sUpdCheck < 0) {
-        sUpdCheck = Port_Setting("update_check", 1) != 0;
-    }
-    if (!sReady) {
-        return;
-    }
-    {
-        UpdateStatus u;
-        Update_Status(&u);
-        if (u.state == UPD_INSTALLED) { // the files are swapped: the new version starts, this one closes
-            static bool gone;
-            if (!gone) {
-                gone = true;
-                Port_SettingsWrite();
-                if (Update_Relaunch()) {
-                    exit(0); // (as closing the window does)
-                }
-                SDL_strlcpy(sUpdWhy, "The update is installed, but the new version could not be started: close the game and start it again.",
-                            sizeof(sUpdWhy));
-            }
-        }
-    }
-    if (!sUpdTold) { // the update installed before this start
-        const char *ver;
-        char line[256];
-        sUpdTold = true;
-        if (Update_LastResult(&ver) > 0) {
-            upd_fill(line, sizeof(line), PORT_TEXT_UPDATE_DONE, "Updated to {version}.", ver, 0);
-            set_notice(line, 10000);
-        }
-    }
-    if (!sUpdAsked) {
-        if (sUpdSince == 0) {
-            sUpdSince = SDL_GetTicks();
-        } else if (SDL_GetTicks() - sUpdSince >= 4000) {
-            const char *drv = SDL_GetCurrentVideoDriver(), *env = SDL_getenv("BT3_UPDATE_CHECK");
-            bool seen = drv == NULL || (SDL_strcmp(drv, "offscreen") != 0 && SDL_strcmp(drv, "dummy") != 0);
-            sUpdAsked = true;
-            if (env != NULL ? SDL_atoi(env) != 0 : (sUpdCheck != 0 && seen)) {
-                Update_Check();
-            }
-        }
-    }
-    if (SDL_getenv("BT3_UPDATE_AUTO") != NULL && SDL_atoi(SDL_getenv("BT3_UPDATE_AUTO")) != 0) { // (testing)
-        UpdateStatus u;
-        Update_Status(&u);
-        if (u.state == UPD_AVAILABLE && u.canInstall) {
-            Update_Download();
-        } else if (u.state == UPD_READY && !upd_online()) {
-            upd_restart();
-        }
-    }
-}
-
-// The line over the main menu and the online screens (empty: none now).
-static void update_line(char *out, size_t size) {
-    UpdateStatus u;
-    int mode = Port_GameMode();
-
-    out[0] = '\0';
-    if (!sReady || sOpen || (mode != 4 && mode != 80)) {
-        return;
-    }
-    Update_Status(&u);
-    if (u.state == UPD_AVAILABLE && !sUpdLater) {
-        upd_fill(out, size, PORT_TEXT_UPDATE_AVAILABLE, "Update {version} available. F1 to update.", u.latest, 0);
-    } else if (u.state == UPD_DOWNLOADING || u.state == UPD_VERIFYING) {
-        upd_fill(out, size, PORT_TEXT_UPDATE_DOWNLOADING, "Downloading update {version}: {percent}%", u.latest, upd_percent(u));
-    } else if (u.state == UPD_READY) {
-        upd_fill(out, size, PORT_TEXT_UPDATE_READY, "Update {version} is ready. F1 > Restart now.", u.latest, 0);
-    }
-}
-
-// The top of the settings window: what there is to update, and the buttons.
-static void update_panel(void) {
-    UpdateStatus u;
-    const char *ver;
-    int last = Update_LastResult(&ver);
-    const ImVec4 gold(1.0f, 0.85f, 0.3f, 1.0f), red(1.0f, 0.55f, 0.35f, 1.0f), green(0.45f, 0.85f, 0.5f, 1.0f);
-
-    Update_Status(&u);
-    if (last > 0 && u.state < UPD_AVAILABLE) {
-        ImGui::TextColored(green, "Updated to %s.", ver);
-        ImGui::Separator();
-    }
-    if (u.state < UPD_AVAILABLE) {
-        return;
-    }
-    // the line that says where it stands
-    if (u.state == UPD_AVAILABLE) {
-        ImGui::TextColored(gold, "Update %s available (this is %s).", u.latest, u.current);
-    } else if (u.state == UPD_DOWNLOADING) {
-        ImGui::TextColored(gold, "Downloading %s: %d%% (%.1f of %.1f MB). You can go on playing.", u.latest, upd_percent(u), (double)u.got / 1e6,
-                           (double)u.total / 1e6);
-        ImGui::ProgressBar((float)upd_percent(u) / 100.0f, ImVec2(-1.0f, 0.0f), "");
-    } else if (u.state == UPD_VERIFYING) {
-        ImGui::TextColored(gold, "Checking the download of %s (its signature)...", u.latest);
-        ImGui::ProgressBar(1.0f, ImVec2(-1.0f, 0.0f), "");
-    } else if (u.state == UPD_READY) {
-        ImGui::TextColored(green, "Update %s is downloaded and verified.", u.latest);
-    } else if (u.state == UPD_INSTALLING || u.state == UPD_INSTALLED) {
-        ImGui::TextColored(gold, "Installing %s...", u.latest);
-    } else if (u.state == UPD_FAILED) {
-        ImGui::PushStyleColor(ImGuiCol_Text, red);
-        ImGui::TextWrapped("The update to %s was not installed: %s", u.latest, u.why);
-        ImGui::PopStyleColor();
-    }
-    // the buttons
-    if (u.state == UPD_AVAILABLE && u.canInstall) {
-        if (ImGui::Button("Update now")) {
-            Update_Download();
-        }
-        ImGui::SetItemTooltip("Downloads the new version in the background and checks its signature; you go on playing\n"
-                              "meanwhile (online play waits until it is installed). Then Restart now installs it.\n"
-                              "Your saves, settings, game data, mods and texture packs are not touched.");
-        ImGui::SameLine();
-        if (!sUpdLater) {
-            if (ImGui::Button("Later")) {
-                sUpdLater = true;
-            }
-            ImGui::SetItemTooltip("No reminder over the menus until the next start.");
-            ImGui::SameLine();
-        }
-    } else if (u.state == UPD_READY) {
-        bool busy = upd_online();
-        if (busy) {
-            ImGui::BeginDisabled();
-        }
-        if (ImGui::Button("Restart now")) {
-            upd_restart();
-        }
-        if (busy) {
-            ImGui::EndDisabled();
-        }
-        ImGui::SetItemTooltip(busy ? "Not during an online session: finish it first."
-                                   : "Installs the update over the game's folder and starts the new version (if anything\n"
-                                     "goes wrong, every file is put back). Your saves and settings are not touched.");
-        ImGui::SameLine();
-    } else if (u.state == UPD_FAILED && u.canInstall) {
-        if (ImGui::Button("Try again")) {
-            Update_Download();
-        }
-        ImGui::SameLine();
-    }
-    if (ImGui::Button(sUpdNotes ? "Hide what's new" : "What's new")) {
-        sUpdNotes = !sUpdNotes;
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("Release page")) {
-        SDL_OpenURL(u.page);
-    }
-    ImGui::SetItemTooltip("Opens the release page in your browser. To update by hand, copy the new files over the old ones.");
-    if (!u.canInstall && u.cannot[0] != '\0') {
-        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        ImGui::TextWrapped("%s", u.cannot);
-        ImGui::PopStyleColor();
-    }
-    if (Port_OnlineBlocked() != NULL && u.state != UPD_INSTALLED) {
-        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        ImGui::TextWrapped("%s", Port_OnlineBlocked());
-        ImGui::PopStyleColor();
-    }
-    if (sUpdWhy[0] != '\0') {
-        ImGui::PushStyleColor(ImGuiCol_Text, red);
-        ImGui::TextWrapped("%s", sUpdWhy);
-        ImGui::PopStyleColor();
-    }
-    if (sUpdNotes) {
-        const char *notes = Update_Notes();
-        ImGui::BeginChild("notes", ImVec2(0.0f, U(180.0f)), ImGuiChildFlags_Borders);
-        ImGui::TextWrapped("%s", notes[0] != '\0' ? notes : "(The release has no notes.)");
-        ImGui::EndChild();
-    }
-    ImGui::Separator();
-}
-
 static void misc_tab(void) {
-    if (sPage == 0) {
-    {
-        bool chk = sUpdCheck != 0;
-        if (ImGui::Checkbox("Check for updates", &chk)) {
-            sUpdCheck = chk;
-            Port_SettingSave("update_check", sUpdCheck);
-            Port_SettingsWrite();
-        }
-        ImGui::SetItemTooltip("Once per start, ask GitHub for the newest release and say so if it is newer than this one.\n"
-                              "Nothing is downloaded until you press Update now (at the top of this window).");
-        ImGui::SameLine();
-        ImGui::TextDisabled("(installed: %s)", Update_Version()); // (PR #107: the version that is running)
-        ImGui::SetItemTooltip("The version of Tenkaichi3Decomp currently running (\"dev\": built locally, never offered updates).");
-    }
-    }
     if (sPage == 1) {
     // the start of the game (PR #50): read by FirstRun_Main, so they count from the next start
     static int sSkipLogos = -1, sSkipIntro = -1, sSkipCopy = -1;
@@ -2004,6 +1238,14 @@ static void misc_tab(void) {
     }
     ImGui::SetItemTooltip("The pointer is hidden over the game and shown in this window, the online windows, the\n"
                           "question before the game closes and while a chat line is typed.");
+    bool touchMenu = Port_Setting("touch_menu", 1) != 0;
+    if (ImGui::Checkbox("Touch gestures in the game's menus", &touchMenu)) {
+        Port_SettingSave("touch_menu", touchMenu);
+        Port_SettingsWrite();
+    }
+    ImGui::SetItemTooltip("Swipe up/down/left/right to move the cursor, tap to confirm, press and hold, tap with two\n"
+                          "fingers or tap the top-left corner to go back. Applies at once, in every 2D menu and in the\n"
+                          "pause menu. The on-screen buttons, the pad and the keyboard work either way.");
     bool quickSave = Port_Setting("save_quick", 1) != 0;
     if (ImGui::Checkbox("Quick saving", &quickSave)) {
         Port_SettingSave("save_quick", quickSave);
@@ -2016,67 +1258,26 @@ static void misc_tab(void) {
     }
 }
 
-// F1 > Online: the settings of online play (Tenkaichi Budokai Online's screens are the way in: the game's main menu), and
-// under Advanced the old Dragon Net Battle window, which the screens have replaced (it is kept for testing and for
-// whoever still wants it: the same connections, in a plain window).
-// (Since 0.1.39 spectators are a lobby's members in its spectators' places, whom its owner lets in or removes: the
-// row "Let others watch your matches", for the rooms of two, went with them.)
+// F1 > Two players: how a battle of two players is shown on this device. The game's own picture is both fighters on one
+// screen; the other choices give a player's own camera the whole screen (the view each player had in an online match
+// before the online system was taken out; kept as a local option and as the place a future online system plugs into:
+// Port_NetView in gs/online_seam.c).
 static void online_tab(void) {
-    if (sPage == 0) {
-    bool desyncEnds = Port_Setting("net_desync_end", 0) != 0;
-    if (ImGui::Checkbox("End an online match on a desync", &desyncEnds)) {
-        Port_SettingSave("net_desync_end", desyncEnds);
+    static const char *const kViews[] = {"Split screen (game default)", "Player 1 full screen", "Player 2 full screen"};
+    int view = Port_Setting("battle_view", 0);
+    if (view < 0 || view > 2) view = 0;
+    if (choice_control("Two-player battles", kViews, 3, &view)) {
+        Port_SettingSave("battle_view", view);
         Port_SettingsWrite();
     }
-    ImGui::SetItemTooltip("The two games compare what they compute. Off: when they no longer agree you are told, and the match\n"
-                          "goes on (the two screens may then show different fights). On: the match ends there.");
-    bool chat = PortChat_Enabled() != 0;
-    if (ImGui::Checkbox("Online chat", &chat)) {
-        PortChat_EnabledSet(chat);
+    ImGui::SetItemTooltip("Each player sees only their own camera, full screen, with their own side of the HUD.\n"
+                          "Applies at the next battle.");
+    bool own = Port_Setting("net_hud_own", 1) != 0;
+    if (ImGui::Checkbox("Own gauges on the left", &own)) {
+        Port_SettingSave("net_hud_own", own ? 1 : 0);
+        Port_SettingsWrite();
     }
-    ImGui::SetItemTooltip("Text with the other player of an online match. Tab opens a line (setting key_chat), Enter sends it,\n"
-                          "Esc puts it away; while it is typed the keyboard does not play, a controller does. Off: no lines\n"
-                          "are shown or sent. A player without it sees nothing.");
-    if (chat) {
-        if (sChatSize < 0) {
-            sChatSize = Port_Setting("chat_size", 1);
-            if (sChatSize < 0 || sChatSize > 2) sChatSize = 1;
-        }
-        static const char *const kChatSizes[] = {"Compact", "Normal", "Large"};
-        int size = sChatSize;
-        if (choice_control("Chat size", kChatSizes, 3, &size)) {
-            sChatSize = size;
-            Port_SettingSave("chat_size", sChatSize);
-            Port_SettingsWrite();
-        }
-        ImGui::SetItemTooltip("How wide the online chat is and how many lines it shows (while typing / otherwise).\n"
-                              "Compact: 4 / 2, narrower.\n"
-                              "Normal: 6 / 4.\n"
-                              "Large: 8 / 6, wider, for large screens.");
-    }
-    ImGui::Spacing();
-    }
-    if (sPage == 1) {
-    if (getenv("BT3_UI_ADVANCED") != NULL) { // (testing, with BT3_UI_OPEN=7: the section opened, for a picture of it)
-        ImGui::SetNextItemOpen(true, ImGuiCond_Once);
-    }
-    if (ImGui::CollapsingHeader("Advanced", ImGuiTreeNodeFlags_DefaultOpen)) {
-        ImGui::TextWrapped("Dragon Net Battle is the first online window of this port. Tenkaichi Budokai Online (the main "
-                           "menu) does everything it does: lobbies by code or by address, and quick matches.");
-        ImGui::BeginDisabled(Port_NetActive() != 0);
-        if (ImGui::Button("Open Dragon Net Battle")) {
-            gPortNetMenuRequest = 1; // (opened in place of this window at the next frame: frame_build)
-            set_open(false);
-        }
-        ImGui::EndDisabled();
-        bool listed = Port_Setting("net_dnb_menu", 0) != 0;
-        if (ImGui::Checkbox("List Dragon Net Battle in the main menu", &listed)) {
-            Port_SettingSave("net_dnb_menu", listed ? 1 : 0);
-            Port_SettingsWrite();
-        }
-        ImGui::SetItemTooltip("Shows the entry beside Tenkaichi Budokai Online the next time the main menu is opened.");
-    }
-    }
+    ImGui::SetItemTooltip("In the Player 2 view the HUD's sides are swapped so that this player's own gauge is on the left.");
 }
 
 static void ui_tab(PortVideo &v) {
@@ -2101,7 +1302,7 @@ static void ui_tab(PortVideo &v) {
         }
         ImGui::SetItemTooltip("Show the language list at every normal startup when more than one language is available.");
         if (sLanguageRestartPending) {
-            ImGui::TextColored(ImVec4(1.0f, 0.86f, 0.35f, 1.0f), "Language saved. It will apply on the next launch.");
+            restart_notice(true, "Language saved. Needs the game to start again.");
         }
         ImGui::Separator();
     }
@@ -2220,6 +1421,22 @@ static void audio_tab(PortVideo &v) {
         ImGui::SetItemTooltip("When the game runs at another speed than 100%% (an online match, the Cheats tab):\n"
                               "off, the music plays as it is; on, it is sped up or slowed down with the game,\n"
                               "at its own pitch, as an emulator does. Spoken lines always follow the game.");
+    }
+    {
+        static const char *const kBuffer[] = { "Automatic", "Small (256)", "Medium (512)", "Large (1024)" };
+        static bool restart;
+        int choice = Port_Setting("audio_buffer", 0);
+        choice = choice < 0 ? 0 : choice > 3 ? 3 : choice;
+        ImGui::Spacing();
+        if (choice_control("Audio buffer", kBuffer, 4, &choice)) {
+            Port_SettingSave("audio_buffer", choice);
+            Port_SettingsWrite();
+            restart = true;
+        }
+        ImGui::SetItemTooltip("How much sound the phone is given at a time. Small: sounds answer sooner, but a slow phone\n"
+                              "or a busy game may crackle. Large: safest, a little later. Automatic: what Android picks.\n"
+                              "Read when the game starts.");
+        restart_notice(restart, "Audio buffer changed. Needs the game to start again.");
     }
     }
 }
@@ -2440,14 +1657,12 @@ static void controls_tab(void) {
     char label[96];
     int count = 0;
 
-#if defined(__ANDROID__)
     ImGui::TextColored(ImVec4(0.76f, 0.90f, 0.53f, 1.0f), "CONTROLES TACTILES");
     ImGui::TextWrapped("Ajusta la posicion, el tamaño y la transparencia de los botones que aparecen sobre el juego.");
     if (ImGui::Button("Editar controles tactiles", ImVec2(-FLT_MIN, 0.0f))) {
         menu_open_touch_editor();
     }
     ImGui::Separator();
-#endif
 
     ImGui::RadioButton("Player 1", &player, 0);
     UiA11y_Radio(player == 0);
@@ -2522,22 +1737,6 @@ static void controls_tab(void) {
                 capture(2, player, a);
             }
         }
-        {   // what opens the online chat (not a player's: one for the program)
-            const int a = PORT_ACTIONS + 1;
-            bool waitKey = sCapKind == 1 && sCapAction == a;
-            int key = *PortInput_ChatKey();
-            ImGui::TableNextRow();
-            ImGui::TableNextColumn();
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextUnformatted("Open online chat");
-            ImGui::TableNextColumn();
-            snprintf(label, sizeof(label), "%s##k%d", waitKey ? "press a key..." : key > 0 ? SDL_GetScancodeName((SDL_Scancode)key) : "Tab", a);
-            if (ImGui::Button(label, ImVec2(-FLT_MIN, 0.0f))) {
-                capture(1, player, a);
-            }
-            ImGui::TableNextColumn();
-            ImGui::TextDisabled("-");
-        }
         for (int a = 0; a < PORT_ACTIONS; a++) {
             bool waitKey = sCapKind == 1 && sCapPlayer == player && sCapAction == a;
             bool waitPad = sCapKind == 2 && sCapPlayer == player && sCapAction == a;
@@ -2571,14 +1770,30 @@ static void controls_tab(void) {
 // scroll with a finger. DEBUG, CONTROLES and SALIR are the three buttons at the top right: the first two show their own
 // controls on the right as well, SALIR goes back to the launcher.
 static const char *const kSectionNames[11] = {"VIDEO", "EFECTOS", "AUDIO", "INTERFAZ", "CONTROLES",
-                                              "TRUCOS", "VARIOS", "ONLINE", "MODS", "DEBUG", "GAMEPLAY"};
+                                              "TRUCOS", "VARIOS", "2 JUGADORES", "MODS", "DEBUG", "GAMEPLAY"};
 static const int kMenuTabs[] = {0, 1, 2, 3, 5, 6, 7, 8, 10}; // (the sections on the left; 4 and 9 are the buttons at the top)
 struct MenuRow { const char *label; int tab, page; };     // tab -1: a heading, -2: Resume
 struct MenuDrag { bool press, drag; float vel; };
 static MenuDrag sDragL, sDragR;
 
+// MISC (the button over the Options screen and the pause menu): the pages most used, under a few headings.
+static int misc_rows(MenuRow *rows) {
+    static const struct { const char *head; int tab, page; } kMisc[] = {
+        {"VIDEO", 0, 0}, {NULL, 0, 1}, {"EFECTOS", 1, 0}, {"AUDIO", 2, 0}, {"CONTROLES", 4, 0},
+        {"ANDROID", 0, 2}, {"JUEGO", 3, 2}, {NULL, 6, 2}, {NULL, 3, 0},
+    };
+    int n = 0;
+    rows[n++] = {"VOLVER", -2, 0};
+    for (const auto &m : kMisc) {
+        if (m.head != NULL) { rows[n++] = {m.head, -1, 0}; }
+        rows[n++] = {kSetPages[m.tab].names[m.page], m.tab, m.page};
+    }
+    return n;
+}
+
 static int menu_rows(MenuRow *rows) {
     int n = 0;
+    if (sMisc) { return misc_rows(rows); }
     rows[n++] = {"REANUDAR", -2, 0};
     for (int s = 0; s < (int)(sizeof(kMenuTabs) / sizeof(kMenuTabs[0])); s++) {
         const int tab = kMenuTabs[s];
@@ -2589,13 +1804,9 @@ static int menu_rows(MenuRow *rows) {
 }
 
 
-static void menu_leave(void) { // SALIR: back to the launcher (on a computer: the exit question)
-#if defined(__ANDROID__)
+static void menu_leave(void) { // SALIR: back to the launcher
     set_open(false);
-    menu_call_activity("returnToLauncher");
-#else
-    Ui_QuitAsk();
-#endif
+    PortAndroidUi_ReturnToLauncher();
 }
 
 // Finger scrolling of the child window being built: a press that moves up or down (more than sideways) scrolls it, and
@@ -2723,6 +1934,7 @@ static void build(void) {
     }
     MenuRow rows[48];
     const int rowCount = menu_rows(rows);
+    if (sMisc && (sView != VIEW_PAGE || sItem < 2 || sItem >= rowCount)) { sView = VIEW_PAGE; sItem = 2; }
     if (sForceTab >= 0) { // BT3_UI_OPEN (testing): open on a section
         if (sForceTab == 4) { sView = VIEW_CONTROLS; }
         else if (sForceTab == 9) { sView = VIEW_DEBUG; }
@@ -2791,10 +2003,10 @@ static void build(void) {
         const ImVec2 frame[4] = {ImVec2(w * 0.085f, h * 0.145f), ImVec2(w * 0.985f, h * 0.145f), ImVec2(w * 0.955f, h * 0.965f), ImVec2(w * 0.085f, h * 0.965f)};
         dl->AddConvexPolyFilled(frame, 4, IM_COL32(50, 132, 54, 128));
         dl->AddPolyline(frame, 4, IM_COL32(0, 0, 0, 235), ImDrawFlags_Closed, size * 0.004f);
-        dl->AddText(font, size * 0.043f, ImVec2(w * 0.105f, h * 0.035f), pale, "MENU");
+        dl->AddText(font, size * 0.043f, ImVec2(w * 0.105f, h * 0.035f), pale, sMisc ? "MISC" : "MENU");
 
         // the three buttons at the top right
-        {
+        if (!sMisc) {
             static const char *const tools[3] = {"DEBUG", "CONTROLES", "SALIR"};
             static const float x0[3] = {0.50f, 0.66f, 0.84f}, x1[3] = {0.65f, 0.82f, 0.985f};
             for (int i = 0; i < 3; i++) {
@@ -2866,36 +2078,6 @@ static void build(void) {
             if (key != shown) { ImGui::SetScrollY(0.0f); shown = key; }
             ImGui::Indent(U(14.0f));
             ImGui::Dummy(ImVec2(0.0f, U(8.0f)));
-            PortLobbyView lv;
-            bool inLobby = Port_LobbyView(&lv) && lv.inMatch;
-            if (inLobby) { // (the lobby controls stay available above the pages)
-                ImGui::AlignTextToFramePadding();
-                ImGui::TextColored(ImVec4(1.0f, 0.78f, 0.35f, 1.0f), "LOBBY  %s", lv.code);
-                if (lv.owner) {
-                    ImGui::SameLine();
-                    if (ImGui::Button("Back to the lobby")) { Port_LobbyDo(LOBBY_BACK, 0, 0); open = false; }
-                    ImGui::SetItemTooltip("Ends the match for everyone: all go back to the lobby window, where the rules can be changed.");
-                }
-                ImGui::SameLine();
-                if (ImGui::Button(lv.owner ? "Close the lobby" : "Leave the lobby")) {
-                    Port_LobbyDo(LOBBY_LEAVE, 0, 0); open = false;
-                }
-                ImGui::SetItemTooltip(lv.owner ? "Ends the match and the lobby for everyone." : "Back to the main menu. A player leaving ends the match; a spectator just stops watching.");
-                ImGui::Separator();
-            }
-            if (Port_NetSpectating()) {
-                ImGui::TextColored(ImVec4(1.0f, 0.78f, 0.35f, 1.0f), "SPECTATING  %s vs %s", Port_NetName(0), Port_NetName(1));
-                ImGui::SameLine();
-                if (ImGui::Button("Change view")) spec_view_next();
-                ImGui::SetItemTooltip("Player 1's view, player 2's, or both (split screen). Also V or R1 while watching.");
-                if (!inLobby) {
-                    ImGui::SameLine();
-                    if (ImGui::Button("Stop watching")) { Port_NetSpecLeave(); open = false; }
-                }
-                ImGui::TextDisabled("View: %s", spec_view_name(Port_NetSpecView()));
-                ImGui::Separator();
-            }
-            update_panel();
             if (sView == VIEW_PAGE) {
                 const MenuRow &r = rows[sItem];
                 ImGui::TextColored(ImVec4(0.86f, 0.97f, 0.66f, 1.0f), "%s", r.label);
@@ -2956,11 +2138,6 @@ void Ui_DrawAgain(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *target) {
 static char sNotice[256];
 static Uint64 sNoticeUntil;
 static volatile int sNoticeNew;
-
-static void set_notice(const char *text, Uint64 ms) { // (from this thread: shown at once, for `ms`)
-    SDL_strlcpy(sNotice, text, sizeof(sNotice));
-    sNoticeUntil = SDL_GetTicks() + ms;
-}
 
 extern "C" void Port_UiNotice(const char *text) {
     SDL_strlcpy(sNotice, text != NULL ? text : "", sizeof(sNotice));
@@ -3028,44 +2205,10 @@ static void save_icon_draw(Uint64 now) {
     dl->AddRectFilled(ImVec2(x0 + w * 0.18f, y0 + h * 0.48f), ImVec2(x1 - w * 0.18f, y1 - h * 0.14f), col(245, 140, 35, 235), h * 0.05f);
 }
 
-// Watching a match (gs/net.c, a spectator): a line at the top, whose match and whose view, and how to change it.
-static const char *spec_view_name(int view) {
-    static char text[48];
-    if (view == 2) {
-        return "both (split screen)";
-    }
-    SDL_snprintf(text, sizeof(text), "%s", Port_NetName(view)[0] != '\0' ? Port_NetName(view) : view == 0 ? "player 1" : "player 2");
-    return text;
-}
-
-static void spec_view_next(void) {
-    Port_NetSpecViewSet((Port_NetSpecView() + 1) % 3);
-}
-
-// For the players: who watches their match (small, in the top right corner).
-static void watchers_line(void) {
-    ImGuiIO &io = ImGui::GetIO();
-    char text[200];
-    int n = Port_NetWatchers();
-    size_t at = (size_t)SDL_snprintf(text, sizeof(text), "%d watching: ", n);
-    for (int i = 0; i < n && at < sizeof(text); i++) {
-        at += (size_t)SDL_snprintf(text + at, sizeof(text) - at, "%s%s", i > 0 ? ", " : "", Port_NetWatcher(i));
-    }
-    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x - U(6.0f), U(6.0f)), ImGuiCond_Always, ImVec2(1.0f, 0.0f));
-    ImGui::SetNextWindowBgAlpha(0.35f);
-    if (ImGui::Begin("##watchers", NULL, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs |
-                                             ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoSavedSettings)) {
-        ImGui::SetWindowFontScale(0.85f);
-        ImGui::TextDisabled("%s", text);
-        ImGui::SetWindowFontScale(1.0f);
-    }
-    ImGui::End();
-}
-
 // The meter: frames shown and the game's speed, and in an online match the connection. A setting (Video tab).
 static bool meter_on(void) {
     if (sMeter < 0) {
-        sMeter = getenv("BT3_METER") != NULL ? atoi(getenv("BT3_METER")) != 0 : Port_Setting("meter", 0) != 0;
+        sMeter = Port_Setting("meter", 0) != 0;
     }
     return sMeter != 0;
 }
@@ -3089,35 +2232,12 @@ static void meter_count(void) { // once per frame shown
 }
 
 static void meter_draw(void) {
-    int n[10];
     ImGui::SetNextWindowPos(ImVec2(U(8.0f), U(8.0f)), ImGuiCond_Always);
     ImGui::SetNextWindowBgAlpha(0.6f);
     if (ImGui::Begin("##meter", NULL, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs |
                                           ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoSavedSettings)) {
         // a fight shows 30 frames a second and the menus 60, as on the console; the speed is what should stay at 100%
         ImGui::Text("%.0f fps   speed %.0f%%", sFps, sSpeed);
-        if (Port_NetStats(n)) {
-            if (n[0] >= 0) {
-                ImGui::Text("ping %d ms%s", n[0], Port_LobbyRelayed() ? " (relay)" : "");
-            } else {
-                ImGui::TextUnformatted("ping ...");
-            }
-            if (n[5] > 0) {
-                ImGui::Text("rollbacks %d/s, %.1f frames", n[1], (float)n[2] / 10.0f);
-            } else {
-                ImGui::TextUnformatted("rollback off");
-            }
-            ImGui::Text("waited %d ms/s (%d times)", n[4], n[3]);
-            if (n[8] == 1) { // gs/net.c wait_end: input packets came, without the frame this copy needed
-                ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.3f, 1.0f), "  the other player's game is behind");
-            } else if (n[8] == 2) { // nothing came for most of the wait
-                ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.3f, 1.0f), "  nothing arrived from the other player");
-            }
-            ImGui::Text("delay %d%s, rollback up to %d", n[6], n[7] ? " (auto)" : "", n[5]);
-            if (n[9] != 0) { // the desync check found the two games apart (the match goes on)
-                ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "desync since frame %d", n[9]);
-            }
-        }
     }
     ImGui::End();
 }
@@ -3207,227 +2327,14 @@ static void font_draw(ImDrawList *dl, const FontName *n, float x, float y, float
     dl->AddImage(ImTextureRef((ImTextureID)(intptr_t)n->tex), ImVec2(x0, y0), ImVec2(x0 + w, y0 + h));
 }
 
-// The online chat, in the lower left corner. Put away, it shows the newest lines for a few seconds each in a dark
-// rounded card, fading out, and takes no input. While a line is typed it shows the last ones, input field and
-// allows selecting/copying text with mouse.
-enum { CHAT_SHOWN_MS = 8000, CHAT_FADE_MS = 2000 };
-
-static bool chat_recent(void) {
-    PortChatLine l;
-    unsigned n = PortChat_Count();
-    return n > 0 && PortChat_Line(n - 1, &l) && SDL_GetTicks() - l.atMs < CHAT_SHOWN_MS;
-}
-
-static void chat_draw(void) {
-    ImGuiIO &io = ImGui::GetIO();
-    if (sChatSize < 0) {
-        sChatSize = Port_Setting("chat_size", 1);
-        if (sChatSize < 0 || sChatSize > 2) sChatSize = 1;
-    }
-    int rowsTyping = 6, rowsPassive = 4; // Normal: as the chat always was
-    float wFactor = 0.42f, minW = 320.0f, maxW = 100000.0f;
-    if (sChatSize == 0) { // Compact
-        rowsTyping = 4;
-        rowsPassive = 2;
-        wFactor = 0.28f;
-        minW = 240.0f;
-        maxW = 380.0f;
-    } else if (sChatSize == 2) { // Large
-        rowsTyping = 8;
-        rowsPassive = 6;
-        wFactor = 0.52f;
-        minW = 400.0f;
-    }
-    float w = io.DisplaySize.x * wFactor;
-    if (w < U(minW)) w = U(minW);
-    if (w > U(maxW)) w = U(maxW);
-    unsigned n = PortChat_Count(), rows = sChat ? rowsTyping : rowsPassive, first = n > rows ? n - rows : 0;
-    Uint64 now = SDL_GetTicks();
-    ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoNav |
-                             ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing;
-    if (!sChat) {
-        flags |= ImGuiWindowFlags_NoInputs;
-    }
-
-    // In the lower left corner (growing upwards) until it is dragged; then where it was left (off the screen: back).
-    static ImVec2 sChatPos;
-    static bool sChatMoved;
-    if (sChatMoved && (sChatPos.x < 0.0f || sChatPos.y < 0.0f || sChatPos.x > io.DisplaySize.x - 50.0f ||
-                       sChatPos.y > io.DisplaySize.y - 50.0f)) {
-        sChatMoved = false;
-    }
-    if (!sChatMoved) {
-        ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.02f, io.DisplaySize.y * 0.86f), ImGuiCond_Always, ImVec2(0.0f, 1.0f));
-    } else if (!sChat) {
-        ImGui::SetNextWindowPos(sChatPos, ImGuiCond_Always);
-    }
-
-    float bgAlpha = 0.85f;
-    if (!sChat) {
-        float newestAlpha = 1.0f;
-        PortChatLine lastLine;
-        if (n > 0 && PortChat_Line(n - 1, &lastLine)) {
-            Uint64 age = now - lastLine.atMs;
-            if (age >= CHAT_SHOWN_MS) {
-                return;
-            }
-            if (age > CHAT_SHOWN_MS - CHAT_FADE_MS) {
-                newestAlpha = (float)(CHAT_SHOWN_MS - age) / (float)CHAT_FADE_MS;
-            }
-        }
-        bgAlpha = 0.65f * newestAlpha;
-    }
-    ImGui::SetNextWindowBgAlpha(bgAlpha);
-
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, U(8.0f));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(U(8.0f), U(6.0f)));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, sChat ? 1.0f : 0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(U(4.0f), U(2.0f)));
-    ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(1.0f, 0.75f, 0.2f, 0.5f));
-
-    if (sChat && sChatFocus) {
-        ImGui::SetNextWindowFocus();
-    }
-    if (ImGui::Begin("##chat", NULL, flags)) {
-        if (sChat && ImGui::IsWindowHovered() && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
-            sChatMoved = true;
-        }
-        if (sChat && sChatMoved) {
-            sChatPos = ImGui::GetWindowPos();
-        }
-        const char *names[2] = {Port_NetName(Port_NetMe()), Port_NetName(!Port_NetMe())};
-        if (sChat) {
-            ImGui::TextColored(ImVec4(1.0f, 0.82f, 0.28f, 1.0f), "Chat (Tab)");
-            ImGui::SameLine();
-            ImGui::TextDisabled("::");
-            if (ImGui::IsItemHovered()) {
-                ImGui::SetTooltip("Drag anywhere to move the chat window. Click a line to copy it.");
-            }
-            ImGui::SameLine(w - 70.0f);
-            bool mute = PortChat_Muted() != 0;
-            if (ImGui::Checkbox("Mute", &mute)) {
-                PortChat_MutedSet(mute);
-                sChatFocus = true;
-            }
-            ImGui::Separator();
-        }
-
-        for (unsigned i = first; i < n; i++) {
-            PortChatLine l;
-            float alpha = 1.0f;
-            if (!PortChat_Line(i, &l)) {
-                continue;
-            }
-            if (!sChat) {
-                Uint64 age = now - l.atMs;
-                if (age >= CHAT_SHOWN_MS) {
-                    continue;
-                }
-                if (age > CHAT_SHOWN_MS - CHAT_FADE_MS) {
-                    alpha = (float)(CHAT_SHOWN_MS - age) / (float)CHAT_FADE_MS;
-                }
-            }
-            const char *sender = l.sender[0] != '\0' ? l.sender : (names[l.mine ? 0 : 1][0] != '\0' ? names[l.mine ? 0 : 1] : (l.mine ? "You" : "Rival"));
-            ImGui::PushID((int)i);
-            ImVec4 nameCol = l.mine ? ImVec4(0.35f, 0.85f, 1.0f, alpha) : ImVec4(1.0f, 0.82f, 0.28f, alpha);
-            ImGui::TextColored(nameCol, "%s:", sender);
-            ImGui::SameLine(0.0f, U(4.0f));
-
-            ImVec2 at = ImGui::GetCursorScreenPos();
-            if (!sChat) {
-                ImGui::GetWindowDrawList()->AddText(NULL, 0.0f, ImVec2(at.x + 1.0f, at.y + 1.0f), IM_COL32(0, 0, 0, (int)(230.0f * alpha)), l.text, NULL, w - (at.x - ImGui::GetWindowPos().x));
-            }
-            ImGui::PushTextWrapPos(w);
-            ImGui::TextColored(ImVec4(1.0f, 1.0f, 1.0f, alpha), "%s", l.text);
-            ImGui::PopTextWrapPos();
-            if (sChat) { // a click copies the line (a room code or an address is passed on this way); a drag does not
-                static unsigned sCopiedIdx;
-                static Uint64 sCopiedMs;
-                bool copied = sCopiedIdx == i + 1 && now - sCopiedMs < 1500;
-                if (ImGui::IsItemHovered()) {
-                    ImGui::SetTooltip(copied ? "Copied" : "Click to copy");
-                    if (ImGui::IsMouseReleased(ImGuiMouseButton_Left) && io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Left] < 16.0f) {
-                        SDL_SetClipboardText(l.text);
-                        sCopiedIdx = i + 1;
-                        sCopiedMs = now;
-                        sChatFocus = true;
-                    }
-                }
-            }
-            ImGui::PopID();
-        }
-
-        if (sChat) {
-            if (sChatFocus) {
-                ImGui::SetKeyboardFocusHere();
-                sChatFocus = false;
-            }
-            ImGui::SetNextItemWidth(w);
-            if (ImGui::InputText("##chatline", sChatBuf, sizeof(sChatBuf), ImGuiInputTextFlags_EnterReturnsTrue)) {
-                const char *p = sChatBuf;
-                while (*p == ' ') {
-                    p++;
-                }
-                if (*p == '\0') {
-                    chat_close();
-                } else if (PortChat_Say(sChatBuf)) {
-                    sChatBuf[0] = '\0';
-                    chat_close();
-                } else { // (said within a second of the line before: kept, to be sent again)
-                    sChatSoon = true;
-                    sChatFocus = true;
-                }
-            }
-            ImGui::TextDisabled(sChatSoon ? "1 line/s: Enter to send" : "Enter: send   Esc/Tab: close   Ctrl+V: paste");
-        }
-    }
-    ImGui::End();
-    ImGui::PopStyleColor();
-    ImGui::PopStyleVar(4);
-}
-
 // Builds this frame's picture of the overlay (the settings or the online window, the line over the picture).
 // false: there is nothing to draw. The same for both back ends; each then draws ImGui's data its own way.
-
 static bool frame_build(void) {
-    PortInput_TboClipboard();
-    { // a keypad of Tenkaichi Budokai Online takes text: the system's text input is on for it (letters as typed)
-        static SDL_Window *on = NULL;
-        SDL_Window *want = gPortTboTyping && !sOpen && !sQuit && !sChat ? SDL_GetKeyboardFocus() : NULL;
-        if (want != on) {
-            if (on != NULL) { SDL_StopTextInput(on); }
-            if (want != NULL) { SDL_StartTextInput(want); }
-            on = want;
-        }
-    }
     if (sQuit && !PortQuit_Active() && !PortQuit_Failed()) {
         sQuit = false;
         input_owner();
         PortA11y_Say(PortA11y_Label("Back to the game"), 1);
     }
-    if (sReady && gPortNetWindowClose) { // back from an online session: the window it was started from closes
-        gPortNetWindowClose = 0;
-        gPortNetMenuRequest = 0;
-        set_open(false);
-    } else if (sReady && gPortNetMenuRequest) { // Dragon Net Battle was chosen in the game's main menu
-        gPortNetMenuRequest = 0;
-        net_open();
-    }
-    { // BT3_SPEC_PAUSE_AT=<seconds>: testing, a spectator's own pause menu (the game's) opens that long into its match
-        static Uint64 since;
-        static bool done;
-        if (!done && getenv("BT3_SPEC_PAUSE_AT") != NULL && sReady && Port_NetSpectating() && !sOpen) {
-            if (since == 0) {
-                since = SDL_GetTicks();
-            } else if (SDL_GetTicks() - since > (Uint64)atoi(getenv("BT3_SPEC_PAUSE_AT")) * 1000) {
-                done = true;
-                gPortSpecMenuAsk = 1;
-            }
-        }
-    }
-    update_tick();
-    char updLine[256];
-    update_line(updLine, sizeof(updLine)); // (the update's line over the main menu and the online screens)
     bool notice = sNotice[0] != '\0' && SDL_GetTicks() < sNoticeUntil;
     if (sNoticeNew) { // (set from the game's side: the time starts when it is first drawn)
         sNoticeNew = 0;
@@ -3439,29 +2346,26 @@ static bool frame_build(void) {
     bool songOn = gUiSongReady != 0 && gUiSongIdx >= 0 && gUiSongIdx < PortSongs_Count(); // (the same for an added song)
     bool overlay = nameOn || songOn;
     bool meter = sReady && meter_on();
-    // the players' names under the gauges of an online fight
-    bool names = sReady && Port_NetActive() && BtlChar_FindByObjId(0) != NULL && (Port_NetName(0)[0] != '\0' || Port_NetName(1)[0] != '\0');
     bool bars = sReady && bars_on();
-    bool online = sReady && Port_NetActive() && PortChat_Enabled() && !Port_NetSpectating(); // (a spectator has no one to talk to)
-    if (sChat && !online) { // (the match ended while a line was typed)
-        chat_close();
-    }
-    bool chat = online && (sChat || chat_recent());
     if (sBanner[0] != '\0' && sBannerUntil != 0 && SDL_GetTicks() >= sBannerUntil) {
         sBanner[0] = '\0';
     }
     bool banner = sReady && sBanner[0] != '\0';
     Uint64 now = SDL_GetTicks();
     bool saving = save_icon_on(now) && sReady && gUiPresentW > 0 && gUiPresentH > 0;
-    bool watched = sReady && Port_NetWatchers() > 0 && !sOpen;  // a player's: who watches the match
     bool mods = sReady && Mods_HudActive();                      // the script mods drew over the picture (gs/mods.c)
     bool skills = sReady && SkillPanel_Active();                 // the skill panel is shown or sliding out
     bool modernHud = sReady && ModernHud_Active();
     meter_count();
     sBuilt = false;
-    bool upd = updLine[0] != '\0';
+    if (sMiscRequest.exchange(0) != 0 && sReady && !sOpen && !sQuit) { // the launcher's MISC button
+        sMisc = true;
+        sView = VIEW_PAGE;
+        sItem = 2;
+        set_open(true);
+    }
     UiA11y_Frame(sReady && sOpen && !sQuit, !sQuit); // (the screen reader in the windows: ui_a11y.cpp)
-    if (!sReady || (!sOpen && !sQuit && !notice && !overlay && !meter && !names && !bars && !chat && !banner && !saving && !watched && !upd && !mods && !skills && !modernHud)) {
+    if (!sReady || (!sOpen && !sQuit && !notice && !overlay && !meter && !bars && !banner && !saving && !mods && !skills && !modernHud)) {
         return false;
     }
     if (sPadHold && sCapKind != 2) { // a binding was taken: the controller works the window again once nothing is held
@@ -3479,7 +2383,7 @@ static bool frame_build(void) {
     }
     // (the button that becomes the binding would also press the row it is bound in; while a chat line is typed the
     // controller is the game's)
-    if (sPadHold || (sChat && !sOpen)) {
+    if (sPadHold) {
         ImGui::GetIO().ConfigFlags &= ~ImGuiConfigFlags_NavEnableGamepad;
     } else {
         ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
@@ -3499,7 +2403,7 @@ static bool frame_build(void) {
     // The mouse pointer is hidden over the game's picture and shown with a window of this file that takes the mouse:
     // the settings, the online windows, the question before the game closes, a chat line being typed (setting
     // hide_pointer, on unless 0). The SDL back end hides it for this cursor at the next frame.
-    if (!sOpen && !sQuit && !sChat && Port_Setting("hide_pointer", 1) != 0) {
+    if (!sOpen && !sQuit && Port_Setting("hide_pointer", 1) != 0) {
         ImGui::SetMouseCursor(ImGuiMouseCursor_None);
     }
     if (bars) {
@@ -3509,11 +2413,7 @@ static bool frame_build(void) {
     SkillPanel_Draw(); // (the skill panel, under the mods' shapes)
     ModsUi_Draw(); // (the script mods' shapes over the picture: gs/mods_ui.cpp)
     if (sOpen) {
-        if (sNet) {
-            build_net();
-        } else {
-            build();
-        }
+        build();
     }
 
     UiA11y_End(); // (what the window's focus is on, said; the windows after this one are not read)
@@ -3522,39 +2422,6 @@ static bool frame_build(void) {
     }
     if (meter) {
         meter_draw();
-    }
-    if (chat) {
-        chat_draw();
-    }
-    if (names && GsDraw_HudShown() && gUiPresentW > 0 && gUiPresentH > 0) { // (with the HUD: not over an intro)
-        // Under each side's health bar (the game's 512 x 448 page: the bars end at about y 50). The left place is
-        // side 0's, or this player's own side when the HUD's sides are swapped.
-        ImDrawList *dl = ImGui::GetBackgroundDrawList();
-        float sx = (float)gUiPresentW / 512.0f, sy = (float)gUiPresentH / 448.0f;
-        float size = 15.0f * sy;
-        ImFont *font = ImGui::GetFont();
-        for (int place = 0; place < 2; place++) {
-            const char *text = Port_NetName(place ^ Port_HudSwap());
-            if (text[0] == '\0') {
-                continue;
-            }
-            ImVec2 ts = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
-            // 106 of the HUD's own pixels in from its outer edge: clear of the panel of a team's waiting fighters,
-            // which reaches to about 100 (the name sat on it at 62: reported). The HUD is narrowed in a wide
-            // picture and sits at the edges or about the middle (gs_draw.c), and the name goes with it.
-            float narrow = Port_IsWide() ? 1333.333f / (float)Port_AspectMilli() : 1.0f;
-            float in = Port_HudLayout() == 2 ? 256.0f + (106.0f - 256.0f) * narrow : 106.0f * narrow;
-            float x = place == 0 ? (float)gUiPresentX + in * sx : (float)gUiPresentX + (512.0f - in) * sx - ts.x;
-            float y = (float)gUiPresentY + 56.0f * sy;
-            for (int ox = -1; ox <= 1; ox++) {
-                for (int oy = -1; oy <= 1; oy++) {
-                    if (ox != 0 || oy != 0) {
-                        dl->AddText(font, size, ImVec2(x + (float)ox * 1.5f, y + (float)oy * 1.5f), IM_COL32(0, 0, 0, 220), text);
-                    }
-                }
-            }
-            dl->AddText(font, size, ImVec2(x, y), IM_COL32(255, 255, 255, 255), text);
-        }
     }
     if (banner) { // the start of an online match (Port_UiBanner): in the middle, large, outlined
         ImGuiIO &io = ImGui::GetIO();
@@ -3580,19 +2447,6 @@ static bool frame_build(void) {
     }
     if (saving) {
         save_icon_draw(now);
-    }
-    if (watched) {
-        watchers_line();
-    }
-    if (upd) { // the update's line (update_line): at the top, over the main menu and the online screens
-        ImGuiIO &io = ImGui::GetIO();
-        ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.035f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-        ImGui::SetNextWindowBgAlpha(0.80f);
-        if (ImGui::Begin("##update", NULL, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs |
-                                               ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoSavedSettings)) {
-            ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.3f, 1.0f), "%s", updLine);
-        }
-        ImGui::End();
     }
     if (notice) { // a line over the picture for a few seconds (the end of an online match)
         ImGuiIO &io = ImGui::GetIO();
@@ -3635,6 +2489,32 @@ static bool frame_build(void) {
     }
     ImGui::Render();
     return true;
+}
+
+/* Called by the graphics backend before its device/context and shared window are destroyed.
+   It also handles Ui_Init failing after only one ImGui backend was initialized. */
+void Ui_Quit(void) {
+    if (sRendererReady) {
+        if (sGL) ImGui_ImplOpenGL3_Shutdown();
+        else ImGui_ImplSDLGPU3_Shutdown();
+        sRendererReady = false;
+    }
+    if (sPlatformReady) {
+        ImGui_ImplSDL3_Shutdown();
+        sPlatformReady = false;
+    }
+    if (sContextReady) {
+        ImGui::DestroyContext();
+        sContextReady = false;
+    }
+    sReady = false;
+    sBuilt = false;
+    sOpen = false;
+    sGL = 0;
+    sDevice = NULL;
+    sNameTex = sSongTex = NULL;
+    sNameW = sNameH = sNameCount = sSongW = sSongH = sSongCount = 0;
+    gUiNameReady = gUiSongReady = 0;
 }
 
 void Ui_Draw(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *target) {
