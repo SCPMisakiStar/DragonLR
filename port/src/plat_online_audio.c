@@ -13,6 +13,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <pthread.h>
 
 #define PORT_ONLINE_AUDIO_RING_FRAMES 16384u
 #define PORT_ONLINE_AUDIO_RING_MASK (PORT_ONLINE_AUDIO_RING_FRAMES - 1u)
@@ -33,6 +34,7 @@ typedef struct PortOnlineAudioState {
 } PortOnlineAudioState;
 
 static PortOnlineAudioState sOnlineAudio;
+static pthread_mutex_t sOnlineAudioLifecycleLock = PTHREAD_MUTEX_INITIALIZER;
 
 extern SDL_AudioDeviceID Port_AudioDevice(void);
 
@@ -105,29 +107,26 @@ int PortOnlineAudio_Start(int sample_rate, int channels) {
     SDL_AudioDeviceID device;
     SDL_AudioSpec spec;
     SDL_AudioStream *stream;
+    int result = 0;
 
     if (sample_rate < PORT_ONLINE_AUDIO_MIN_RATE ||
         sample_rate > PORT_ONLINE_AUDIO_MAX_RATE ||
         (channels != 1 && channels != 2)) {
         return 0;
     }
-    if (sOnlineAudio.stream != NULL) {
-        return 0;
-    }
+
+    pthread_mutex_lock(&sOnlineAudioLifecycleLock);
+    if (sOnlineAudio.stream != NULL) goto done;
 
     device = Port_AudioDevice();
-    if (device == 0) {
-        return 0;
-    }
+    if (device == 0) goto done;
 
     memset(&spec, 0, sizeof(spec));
     spec.format = SDL_AUDIO_F32;
     spec.channels = (Uint8)channels;
     spec.freq = sample_rate;
     stream = SDL_CreateAudioStream(&spec, NULL);
-    if (stream == NULL) {
-        return 0;
-    }
+    if (stream == NULL) goto done;
 
     memset(sOnlineAudio.samples, 0, sizeof(sOnlineAudio.samples));
     sOnlineAudio.read_frame = 0;
@@ -136,8 +135,8 @@ int PortOnlineAudio_Start(int sample_rate, int channels) {
     sOnlineAudio.channels = channels;
     __atomic_store_n(&sOnlineAudio.paused, 0, __ATOMIC_RELEASE);
     sOnlineAudio.volume = 1.0f;
-    __atomic_store_n(&sOnlineAudio.active, 1, __ATOMIC_RELEASE);
     sOnlineAudio.stream = stream;
+    __atomic_store_n(&sOnlineAudio.active, 1, __ATOMIC_RELEASE);
 
     SDL_SetAudioStreamGetCallback(stream, online_audio_feed, &sOnlineAudio);
     if (!SDL_BindAudioStream(device, stream)) {
@@ -147,9 +146,13 @@ int PortOnlineAudio_Start(int sample_rate, int channels) {
         __atomic_store_n(&sOnlineAudio.active, 0, __ATOMIC_RELEASE);
         sOnlineAudio.sample_rate = 0;
         sOnlineAudio.channels = 0;
-        return 0;
+        goto done;
     }
-    return 1;
+    result = 1;
+
+done:
+    pthread_mutex_unlock(&sOnlineAudioLifecycleLock);
+    return result;
 }
 
 /*
@@ -199,16 +202,19 @@ int PortOnlineAudio_Write(const float *samples, int frames) {
 }
 
 void PortOnlineAudio_SetPaused(int paused) {
-    SDL_AudioStream *stream = sOnlineAudio.stream;
-    if (stream == NULL) return;
-    SDL_LockAudioStream(stream);
-    __atomic_store_n(&sOnlineAudio.paused, paused != 0, __ATOMIC_RELEASE);
-    if (paused) {
-        /* Drop only SDL's already-converted queue; retain unread PCM so resume
-           continues at the same position instead of skipping buffered music. */
-        SDL_ClearAudioStream(stream);
+    SDL_AudioStream *stream;
+    pthread_mutex_lock(&sOnlineAudioLifecycleLock);
+    stream = sOnlineAudio.stream;
+    if (stream != NULL) {
+        SDL_LockAudioStream(stream);
+        __atomic_store_n(&sOnlineAudio.paused, paused != 0, __ATOMIC_RELEASE);
+        if (paused) {
+            /* Drop converted output but retain unread PCM for resume. */
+            SDL_ClearAudioStream(stream);
+        }
+        SDL_UnlockAudioStream(stream);
     }
-    SDL_UnlockAudioStream(stream);
+    pthread_mutex_unlock(&sOnlineAudioLifecycleLock);
 }
 
 void PortOnlineAudio_SetVolume(float volume) {
@@ -220,20 +226,22 @@ void PortOnlineAudio_SetVolume(float volume) {
 void PortOnlineAudio_Stop(void) {
     SDL_AudioStream *stream;
     PortOnlineAudio_StopProducer();
+    pthread_mutex_lock(&sOnlineAudioLifecycleLock);
     stream = sOnlineAudio.stream;
-    if (stream == NULL) return;
-
-    /* Clearing the callback waits for any in-flight consumer before teardown. */
-    SDL_SetAudioStreamGetCallback(stream, NULL, NULL);
-    SDL_UnbindAudioStream(stream);
-    SDL_DestroyAudioStream(stream);
-    sOnlineAudio.stream = NULL;
-    __atomic_store_n(&sOnlineAudio.active, 0, __ATOMIC_RELEASE);
-    __atomic_store_n(&sOnlineAudio.paused, 0, __ATOMIC_RELEASE);
-    sOnlineAudio.sample_rate = 0;
-    sOnlineAudio.channels = 0;
-    sOnlineAudio.read_frame = 0;
-    sOnlineAudio.write_frame = 0;
+    if (stream != NULL) {
+        /* Clearing the callback waits for any in-flight consumer before teardown. */
+        SDL_SetAudioStreamGetCallback(stream, NULL, NULL);
+        SDL_UnbindAudioStream(stream);
+        SDL_DestroyAudioStream(stream);
+        sOnlineAudio.stream = NULL;
+        __atomic_store_n(&sOnlineAudio.active, 0, __ATOMIC_RELEASE);
+        __atomic_store_n(&sOnlineAudio.paused, 0, __ATOMIC_RELEASE);
+        sOnlineAudio.sample_rate = 0;
+        sOnlineAudio.channels = 0;
+        sOnlineAudio.read_frame = 0;
+        sOnlineAudio.write_frame = 0;
+    }
+    pthread_mutex_unlock(&sOnlineAudioLifecycleLock);
 }
 
 int PortOnlineAudio_IsActive(void) {
