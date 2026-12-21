@@ -16,6 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.List;
 import java.util.ArrayList;
+import java.util.concurrent.locks.ReentrantLock;
 
 /** Downloads and atomically installs the optional Dragon Environment Lua module. */
 final class DragonEnvironmentDownloader {
@@ -27,6 +28,7 @@ final class DragonEnvironmentDownloader {
     private static final int READ_TIMEOUT_MS = 30000;
     private static final long MAX_FILE_BYTES = 32L * 1024L * 1024L;
     private static final long MAX_TOTAL_BYTES = 64L * 1024L * 1024L;
+    private static final ReentrantLock INSTALL_LOCK = new ReentrantLock();
 
     interface Listener {
         void onProgress(String fileName, long downloaded, long total);
@@ -92,10 +94,15 @@ final class DragonEnvironmentDownloader {
     }
 
     static boolean uninstall(Context context) {
-        File target = targetDirectory(context);
-        if (target == null || !target.exists()) return true;
-        deleteRecursively(target);
-        return !target.exists();
+        if (!INSTALL_LOCK.tryLock()) return false;
+        try {
+            File target = targetDirectory(context);
+            if (target == null || !target.exists()) return true;
+            deleteRecursively(target);
+            return !target.exists();
+        } finally {
+            INSTALL_LOCK.unlock();
+        }
     }
 
     static void downloadAndInstall(Context context, Listener listener) {
@@ -103,6 +110,15 @@ final class DragonEnvironmentDownloader {
     }
 
     static void downloadAndInstall(Context context, String ref, Listener listener) {
+        INSTALL_LOCK.lock();
+        try {
+            downloadAndInstallLocked(context, ref, listener);
+        } finally {
+            INSTALL_LOCK.unlock();
+        }
+    }
+
+    private static void downloadAndInstallLocked(Context context, String ref, Listener listener) {
         File target = targetDirectory(context);
         if (target == null) {
             listener.onError("Android no pudo acceder al almacenamiento de la aplicación.");
@@ -116,6 +132,13 @@ final class DragonEnvironmentDownloader {
         File staging = new File(parent, ".DragonEnvironment.download");
         File backup = new File(parent, ".DragonEnvironment.backup");
         try {
+            if (!target.exists() && backup.exists()) {
+                if (!backup.isDirectory() || !backup.renameTo(target)) {
+                    throw new Exception("No se pudo recuperar la instalación anterior.");
+                }
+            } else if (target.exists()) {
+                deleteRecursively(backup);
+            }
             deleteRecursively(staging);
             if (!staging.mkdirs()) throw new Exception("No se pudo crear la carpeta temporal.");
 
@@ -210,16 +233,19 @@ final class DragonEnvironmentDownloader {
             deleteRecursively(backup);
             listener.onComplete(version);
         } catch (Exception error) {
-            deleteRecursively(staging);
             String message = error.getMessage();
             listener.onError(message == null ? "Error al descargar Dragon Environment." : message);
+        } finally {
+            // Keep the previous installation available even when an Error escapes the download.
+            if (!target.exists() && backup.exists()) backup.renameTo(target);
+            deleteRecursively(staging);
         }
     }
 
     private static File targetDirectory(Context context) {
-        File root = context.getExternalFilesDir(null);
-        return root == null ? null : new File(new File(new File(root, "gamedata"), "mods"),
-                "Extra/DragonEnvironment");
+        File mods = new AndroidStoragePaths(context).externalModsDirectory();
+        return mods == null ? null : new File(new File(mods, "Extra"),
+                "DragonEnvironment");
     }
 
     private static String encodePathSegment(String value) throws Exception {
