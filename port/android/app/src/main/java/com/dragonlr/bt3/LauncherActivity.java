@@ -182,15 +182,35 @@ public class LauncherActivity extends Activity {
     private void addLauncherVideoBackground(FrameLayout frame) {
         String path = launcherVideoPrefs().getString(PREF_LAUNCHER_VIDEO_PATH, "");
         if (path.isEmpty() || !new File(path).isFile()) return;
-        TextureView video = new TextureView(this); video.setOpaque(false); video.setAlpha(1.0f); launcherVideoTexture = video;
+        TextureView video = new TextureView(this);
+        video.setOpaque(false);
+        video.setAlpha(1.0f);
+        launcherVideoTexture = video;
+        if (retainedLauncherVideoTexture != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            try {
+                video.setSurfaceTexture(retainedLauncherVideoTexture);
+                retainedLauncherVideoTexture = null;
+            } catch (Exception error) {
+                DiagnosticsManager.record("No se pudo reutilizar la superficie del vídeo del Launcher: " + error.getMessage());
+                retainedLauncherVideoTexture = null;
+            }
+        }
         video.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
-            @Override public void onSurfaceTextureAvailable(SurfaceTexture surface, int width, int height) { if (launcherVideoTexture == video) startLauncherVideoPlayback(surface); }
+            @Override public void onSurfaceTextureAvailable(SurfaceTexture surface, int width, int height) {
+                if (launcherVideoTexture == video && launcherVideoPlayer == null) startLauncherVideoPlayback(surface);
+            }
             @Override public void onSurfaceTextureSizeChanged(SurfaceTexture surface, int width, int height) { }
-            @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture surface) { if (launcherVideoTexture == video) { releaseLauncherVideoPlayback(); launcherVideoTexture = null; } return true; }
+            @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture surface) {
+                if (launcherVideoTexture == video) {
+                    retainedLauncherVideoTexture = surface;
+                    launcherVideoTexture = null;
+                }
+                return false;
+            }
             @Override public void onSurfaceTextureUpdated(SurfaceTexture surface) { }
         });
         frame.addView(video, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-        if (video.isAvailable()) startLauncherVideoPlayback(video.getSurfaceTexture());
+        if (video.isAvailable() && launcherVideoPlayer == null) startLauncherVideoPlayback(video.getSurfaceTexture());
     }
 
     private void addLauncherVideoOverlay(FrameLayout frame) {
