@@ -114,6 +114,7 @@ int main(void) {
         "               { id = 'extra27', type = 'slider', min = 0, max = 1, default = 1 },\n"
         "               { id = 'extra28', type = 'slider', min = 0, max = 1, default = 1 },\n"
         "               { id = 'extra29', type = 'slider', min = 0, max = 1, default = 1 } },\n"
+        "  on_hud = function(hud, game)\n"
         "    if not bt3.setting('show') or bt3.setting('mode') ~= 2 then error('settings') end\n"
         "    hud.fill(10, 20, bt3.setting('size'), 8, bt3.rgba(255, 0, 0, 128), 2)\n"
         "    hud.text(hud.w / 2, 30, util.label(game), 0xFFFFFFFF, 20, 'center')\n"
