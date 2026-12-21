@@ -84,6 +84,8 @@ public class LauncherActivity extends Activity {
 
     private TextView highlightedOption;
     private FrameLayout currentMenuRoot;
+    private FrameLayout launcherContentHost;
+    private boolean launcherVideoPrepared;
     private LinearLayout currentMenuColumn;
     private ImageView submenuArtworkView;
     private Typeface launcherTypeface;
@@ -198,8 +200,11 @@ public class LauncherActivity extends Activity {
 
     private void addLauncherVideoBackground(FrameLayout frame) {
         String path = launcherVideoPrefs().getString(PREF_LAUNCHER_VIDEO_PATH, "");
-        if (path.isEmpty() || !new File(path).isFile()) return;
+        if (path.isEmpty() || !new File(path).isFile() || launcherContentHost == null
+                || launcherVideoTexture != null) return;
 
+        // Una sola TextureView vive en el contenedor permanente de la Activity.
+        // Los cambios de menú solo reemplazan la capa de interfaz situada encima.
         TextureView video = new TextureView(this);
         video.setOpaque(false);
         video.setAlpha(1.0f);
@@ -207,53 +212,18 @@ public class LauncherActivity extends Activity {
         video.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
             @Override public void onSurfaceTextureAvailable(SurfaceTexture surface, int width, int height) {
                 if (launcherVideoTexture != video) return;
-                if (launcherVideoPlayer == null) {
-                    startLauncherVideoPlayback(surface);
-                } else {
-                    // La navegación reconstruye la vista del menú. Cambiamos
-                    // únicamente la superficie de salida: el MediaPlayer sigue
-                    // reproduciendo el mismo vídeo y conserva su posición.
-                    Surface nextSurface = new Surface(surface);
-                    try {
-                        launcherVideoPlayer.setSurface(nextSurface);
-                        Surface previousSurface = launcherVideoSurface;
-                        launcherVideoSurface = nextSurface;
-                        if (previousSurface != null) {
-                            try { previousSurface.release(); } catch (Exception ignored) { }
-                        }
-                    } catch (Exception error) {
-                        try { nextSurface.release(); } catch (Exception ignored) { }
-                        DiagnosticsManager.record("No se pudo reconectar la superficie del vídeo del Launcher: " + error.getMessage());
-                    }
-                }
+                if (launcherVideoPlayer == null) startLauncherVideoPlayback(surface);
             }
             @Override public void onSurfaceTextureSizeChanged(SurfaceTexture surface, int width, int height) { }
             @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture surface) {
                 if (launcherVideoTexture == video) launcherVideoTexture = null;
-                // La superficie de salida anterior se libera al conectar la
-                // siguiente; no se destruye ni reinicia el reproductor.
                 return true;
             }
             @Override public void onSurfaceTextureUpdated(SurfaceTexture surface) { }
         });
-        frame.addView(video, new FrameLayout.LayoutParams(
+        launcherContentHost.addView(video, 0, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-        if (video.isAvailable()) {
-            SurfaceTexture surface = video.getSurfaceTexture();
-            if (launcherVideoPlayer == null) startLauncherVideoPlayback(surface);
-            else {
-                Surface nextSurface = new Surface(surface);
-                try {
-                    launcherVideoPlayer.setSurface(nextSurface);
-                    Surface previousSurface = launcherVideoSurface;
-                    launcherVideoSurface = nextSurface;
-                    if (previousSurface != null) previousSurface.release();
-                } catch (Exception error) {
-                    nextSurface.release();
-                    DiagnosticsManager.record("No se pudo reconectar la superficie del vídeo del Launcher: " + error.getMessage());
-                }
-            }
-        }
+        if (video.isAvailable()) startLauncherVideoPlayback(video.getSurfaceTexture());
     }
 
     private Bitmap getLauncherVideoOverlayBitmap() {
@@ -305,7 +275,7 @@ public class LauncherActivity extends Activity {
             boolean audioEnabled = launcherVideoPrefs().getBoolean(PREF_LAUNCHER_VIDEO_ENABLED, false);
             float audioVolume = launcherVideoPrefs().getInt(PREF_LAUNCHER_VIDEO_VOLUME, 50) / 100f;
             player.setVolume(audioEnabled ? audioVolume : 0f, audioEnabled ? audioVolume : 0f);
-            player.setOnPreparedListener(prepared -> { if (launcherVideoPlayer == prepared) prepared.start(); });
+            player.setOnPreparedListener(prepared -> { if (launcherVideoPlayer == prepared) { launcherVideoPrepared = true; prepared.start(); } });
             player.setOnErrorListener((mp, what, extra) -> { DiagnosticsManager.record("Error al reproducir el vídeo del Launcher: " + what + "/" + extra); releaseLauncherVideoPlayback(); return true; });
             player.prepareAsync();
         } catch (Exception error) { releaseLauncherVideoPlayback(); DiagnosticsManager.record("No se pudo iniciar el vídeo del Launcher: " + error.getMessage()); }
@@ -313,6 +283,7 @@ public class LauncherActivity extends Activity {
 
     private void releaseLauncherVideoPlayback() {
         if (launcherVideoPlayer != null) { try { launcherVideoPlayer.stop(); } catch (Exception ignored) { } try { launcherVideoPlayer.reset(); } catch (Exception ignored) { } try { launcherVideoPlayer.release(); } catch (Exception ignored) { } launcherVideoPlayer = null; }
+        launcherVideoPrepared = false;
         if (launcherVideoSurface != null) { try { launcherVideoSurface.release(); } catch (Exception ignored) { } launcherVideoSurface = null; }
     }
 
@@ -342,7 +313,7 @@ public class LauncherActivity extends Activity {
 
     private FrameLayout createMenuRoot(boolean showBack) {
         FrameLayout frame = new FrameLayout(this);
-        frame.setBackgroundColor(Color.BLACK);
+        frame.setBackgroundColor(Color.TRANSPARENT);
 
         String videoPath = launcherVideoPrefs().getString(PREF_LAUNCHER_VIDEO_PATH, "");
         boolean hasVideo = !videoPath.isEmpty() && new File(videoPath).isFile();
@@ -351,7 +322,7 @@ public class LauncherActivity extends Activity {
         // Los controles se agregan directamente a "frame", fuera de cualquier
         // vista translúcida, para que nunca hereden la opacidad del artwork.
         FrameLayout backgroundLayer = new FrameLayout(this);
-        backgroundLayer.setBackgroundColor(Color.BLACK);
+        backgroundLayer.setBackgroundColor(hasVideo ? Color.TRANSPARENT : Color.BLACK);
         addLauncherVideoBackground(backgroundLayer);
         addLauncherArtwork(backgroundLayer, hasVideo);
         if (showBack) {
@@ -462,6 +433,20 @@ public class LauncherActivity extends Activity {
         });
     }
 
+    private void displayMenuRoot(FrameLayout root) {
+        if (launcherContentHost == null) {
+            launcherContentHost = new FrameLayout(this);
+            launcherContentHost.setBackgroundColor(Color.BLACK);
+            setContentView(launcherContentHost);
+        }
+        if (currentMenuRoot != null && currentMenuRoot.getParent() == launcherContentHost) {
+            launcherContentHost.removeView(currentMenuRoot);
+        }
+        currentMenuRoot = root;
+        launcherContentHost.addView(root, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+    }
+
     private void showMainMenu() {
         FrameLayout root = createMenuRoot(false);
         addMenuOption(currentMenuColumn, "Budokai Tenkaichi 3", true);
@@ -469,7 +454,7 @@ public class LauncherActivity extends Activity {
         addMenuOption(currentMenuColumn, "Personalización", true);
         currentMenuRoot = root;
         menuScreen = 0;
-        setContentView(root);
+        displayMenuRoot(root);
         applyImmersiveMode();
     }
 
@@ -483,7 +468,7 @@ public class LauncherActivity extends Activity {
         addLauncherVolumeControl(currentMenuColumn, "Volumen de la música", launcherMusicPrefs(), PREF_LAUNCHER_MUSIC_VOLUME, 70);
         currentMenuRoot = root;
         menuScreen = 6;
-        setContentView(root);
+        displayMenuRoot(root);
         applyImmersiveMode();
     }
 
@@ -544,7 +529,7 @@ public class LauncherActivity extends Activity {
         addMenuOption(currentMenuColumn, "Registro de actualización", true);
         currentMenuRoot = root;
         menuScreen = 1;
-        setContentView(root);
+        displayMenuRoot(root);
         applyImmersiveMode();
     }
 
@@ -560,7 +545,7 @@ public class LauncherActivity extends Activity {
         menuScreen = 5;
         activePanel = 0;
         activeSidePanel = null;
-        setContentView(root);
+        displayMenuRoot(root);
         applyImmersiveMode();
     }
 
@@ -1677,7 +1662,7 @@ public class LauncherActivity extends Activity {
         menuScreen = 2;
         activePanel = 0;
         activeSidePanel = null;
-        setContentView(root);
+        displayMenuRoot(root);
         applyImmersiveMode();
     }
 
@@ -2399,7 +2384,7 @@ public class LauncherActivity extends Activity {
         menuScreen = 4;
         activePanel = 0;
         activeSidePanel = null;
-        setContentView(root);
+        displayMenuRoot(root);
         applyImmersiveMode();
         showSettingsPanel(initialCategory);
     }
@@ -2424,7 +2409,7 @@ public class LauncherActivity extends Activity {
         menuScreen = 3;
         activePanel = 0;
         activeSidePanel = null;
-        setContentView(root);
+        displayMenuRoot(root);
         applyImmersiveMode();
     }
 
@@ -3420,7 +3405,11 @@ public class LauncherActivity extends Activity {
         DiagnosticsManager.record("Launcher en primer plano.");
         DiagnosticsManager.importNativeLog(this);
         startLauncherMusic();
-        if (launcherVideoTexture != null && launcherVideoTexture.isAvailable()) startLauncherVideoPlayback(launcherVideoTexture.getSurfaceTexture());
+        if (launcherVideoPlayer != null && launcherVideoPrepared) {
+            try { if (!launcherVideoPlayer.isPlaying()) launcherVideoPlayer.start(); } catch (Exception ignored) { }
+        } else if (launcherVideoTexture != null && launcherVideoTexture.isAvailable()) {
+            startLauncherVideoPlayback(launcherVideoTexture.getSurfaceTexture());
+        }
         if (menuScreen == 3 && activePanel == 5 && activeSidePanel != null) {
             refreshSidePanel(5);
         }
@@ -3436,6 +3425,9 @@ public class LauncherActivity extends Activity {
         launcherTypeface = Typeface.createFromAsset(
                 getAssets(), "fonts/Barge-Black.otf");
         applyImmersiveMode();
+        launcherContentHost = new FrameLayout(this);
+        launcherContentHost.setBackgroundColor(Color.BLACK);
+        setContentView(launcherContentHost);
         DiagnosticsManager.importNativeLog(this);
         cleanupRedundantIsoCopies();
         showMainMenu();
