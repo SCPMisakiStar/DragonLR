@@ -272,22 +272,27 @@ struct Painter {
             const float tongueH = strength * (5.0f + 5.0f * (0.5f + 0.5f * wave));
             const float halfW = 4.0f + 2.2f * (0.5f + 0.5f * wave2);
             const float drift = 2.0f * wave2;
+            /* Keep the existing upward/downward flame shape, but lean each tip
+               slightly toward the screen centre (View mirrors the right side). */
+            const float towardCenter = v.right ? -1.0f : 1.0f;
             const float edgeY = curve(x) + 44.0f + (bottom ? barHeight : 0.0f);
             const float direction = bottom ? 1.0f : -1.0f;
             const float baseY = edgeY;
             const float midY = edgeY + direction * tongueH * 0.48f;
             const float tipY = edgeY + direction * tongueH;
+            const float midLean = towardCenter * tongueH * 0.10f;
+            const float tipLean = towardCenter * tongueH * 0.20f;
             const float pts[10] = {
                 v.X(x - halfW), v.Y(baseY),
-                v.X(x - halfW * 0.48f), v.Y(midY + direction * 1.5f),
-                v.X(x + drift), v.Y(tipY),
-                v.X(x + halfW * 0.48f), v.Y(midY - direction * 1.0f),
+                v.X(x - halfW * 0.48f + midLean), v.Y(midY + direction * 1.5f),
+                v.X(x + drift + tipLean), v.Y(tipY),
+                v.X(x + halfW * 0.48f + midLean), v.Y(midY - direction * 1.0f),
                 v.X(x + halfW), v.Y(baseY)
             };
             s.poly(pts, 5, outer);
             const float core[6] = {
                 v.X(x - halfW * 0.38f), v.Y(baseY),
-                v.X(x + drift * 0.55f), v.Y(edgeY + direction * tongueH * 0.68f),
+                v.X(x + drift * 0.55f + tipLean * 0.72f), v.Y(edgeY + direction * tongueH * 0.68f),
                 v.X(x + halfW * 0.38f), v.Y(baseY)
             };
             s.poly(core, 3, inner);
