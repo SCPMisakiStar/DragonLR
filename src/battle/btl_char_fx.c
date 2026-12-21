@@ -679,17 +679,17 @@ s32 BtlFx_UpdatePowerUpLook(FxChr *chr) {
     if (!(BtlParam_GetFlags(chr) & 0x10) || BtlMember_HasAnyListedAbility(chr)) {
         if (BtlChar_TestFxBit(chr, 5)) {
             EftGlow_Request(chr->player, 2);
-            EftAura_Command(chr->objId, 5);
+            EftAura_Command(chr->player, 5);
             BtlObj_SetColorMode(obj, 6, 0);
         } else {
             if (BtlChar_IsFxBitNew(chr, 4)) {
                 EftGlow_Request(chr->player, 0);
-                EftAura_Command(chr->objId, 6);
+                EftAura_Command(chr->player, 6);
                 BtlObj_SetColorMode(obj, 6, 1);
             }
             if (BtlChar_IsFxBitEnded(chr, 4)) {
                 EftGlow_Request(chr->player, 1);
-                EftAura_Command(chr->objId, 5);
+                EftAura_Command(chr->player, 5);
                 BtlObj_SetColorMode(obj, 6, 0);
             }
         }
