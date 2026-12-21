@@ -268,25 +268,10 @@ public class LauncherActivity extends Activity {
 
     private Bitmap getLauncherVideoOverlayBitmap() {
         if (launcherVideoOverlayBitmap != null) return launcherVideoOverlayBitmap;
-        try (InputStream input = getAssets().open("launcher/video_overlay.webp.b64");
-             ByteArrayOutputStream encoded = new ByteArrayOutputStream()) {
-            byte[] buffer = new byte[8192];
-            int count;
-            while ((count = input.read(buffer)) != -1) encoded.write(buffer, 0, count);
-            byte[] imageBytes = Base64.decode(encoded.toByteArray(), Base64.DEFAULT);
-            Bitmap bitmap = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.length);
-            if (bitmap == null) throw new java.io.IOException("No se pudo decodificar el overlay del vídeo.");
-            Bitmap opaqueOverlay = bitmap.copy(Bitmap.Config.ARGB_8888, true);
-            int width = opaqueOverlay.getWidth();
-            int height = opaqueOverlay.getHeight();
-            int[] pixels = new int[width * height];
-            opaqueOverlay.getPixels(pixels, 0, width, 0, 0, width, height);
-            for (int i = 0; i < pixels.length; i++) {
-                if ((pixels[i] >>> 24) != 0) pixels[i] |= 0xFF000000;
-            }
-            opaqueOverlay.setPixels(pixels, 0, width, 0, 0, width, height);
-            bitmap.recycle();
-            launcherVideoOverlayBitmap = opaqueOverlay;
+        try (InputStream input = getAssets().open("launcher/264 sin título_20261221083005.png")) {
+            Bitmap bitmap = BitmapFactory.decodeStream(input);
+            if (bitmap == null) throw new java.io.IOException("No se pudo decodificar el PNG del overlay del vídeo.");
+            launcherVideoOverlayBitmap = bitmap;
             return launcherVideoOverlayBitmap;
         } catch (Exception error) {
             DiagnosticsManager.record("No se pudo cargar el overlay del vídeo del Launcher: " + error.getMessage());
