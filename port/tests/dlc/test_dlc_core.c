@@ -16,7 +16,7 @@ static int write_text(const char *path, const char *text) {
 
 int main(void) {
     char root[] = "/tmp/dlc_core_test_XXXXXX";
-    char dep[512], app[512], path[512], resolved[1024];
+    char dep[512], app[512], path[1024], resolved[1024];
     CHECK(mkdtemp(root) != NULL);
     snprintf(dep, sizeof(dep), "%s/base", root);
     snprintf(app, sizeof(app), "%s/addon", root);
