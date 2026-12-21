@@ -252,6 +252,72 @@ struct Painter {
         s.path(shape, 4, rgba(255, 215, 105, 190.0f / 255.0f), 1.25f * u, true);
     }
 
+    /* Blue electrical arcs travel along the portion of Max Power that is charging.
+       Their positions are derived from HUD time, so they remain deterministic and
+       do not consume the game's random-number stream. */
+    void draw_max_power_particles(const View &v, float x0, float x1, float progress) {
+        if (progress <= 0.015f) return;
+        const float activeEnd = x0 + (x1 - x0) * progress;
+        for (int i = 0; i < 3; ++i) {
+            const float phase = (float)fmod(now * (0.72 + 0.11 * i) + i * 0.37, 1.0);
+            const float span = fmin2(30.0f, fmax2(12.0f, (activeEnd - x0) * 0.22f));
+            const float cx = x0 + 3.0f + phase * fmax2(1.0f, activeEnd - x0 - span - 3.0f);
+            const float cy = curve(cx + span * 0.5f) + 49.0f;
+            const float pts[10] = {
+                v.X(cx), v.Y(cy + 1.0f),
+                v.X(cx + span * 0.22f), v.Y(cy - 3.2f),
+                v.X(cx + span * 0.43f), v.Y(cy + 2.8f),
+                v.X(cx + span * 0.66f), v.Y(cy - 2.5f),
+                v.X(cx + span), v.Y(cy + 0.5f)
+            };
+            const float core[10] = {
+                pts[0], pts[1], pts[2], pts[3], pts[4], pts[5],
+                pts[6], pts[7], pts[8], pts[9]
+            };
+            const float pulse = 0.55f + 0.45f * sinf((float)now * 13.0f + (float)i * 2.1f);
+            s.path(pts, 5, rgba(35, 145, 255, 0.65f * pulse), 2.8f * u, false);
+            s.path(core, 5, rgba(210, 245, 255, 0.95f * pulse), 1.0f * u, false);
+            const float px = v.X(cx + span * (0.18f + 0.62f * phase));
+            const float py = v.Y(cy + 2.0f * sinf((float)now * 9.0f + (float)i));
+            s.glow(px, py, 5.0f * u, rgba(90, 195, 255, 0.55f * pulse), rgba(35, 120, 255, 0.18f * pulse));
+            s.disc(px, py, 1.15f * u, rgba(225, 250, 255, pulse));
+        }
+    }
+
+    /* Powered Up gets its own violet atmosphere and drifting white/violet motes.
+       The aura hugs both long edges; sparks orbit the full five-section silhouette. */
+    void draw_powered_up_aura(const View &v, float x0, float x1, float height) {
+        for (int i = 0; i <= 12; ++i) {
+            const float t = (float)i / 12.0f;
+            const float x = x0 + (x1 - x0) * t;
+            const float y = curve(x) + 44.0f;
+            const float wobble = 1.5f * sinf((float)now * 2.2f + t * 8.0f);
+            s.glow(v.X(x), v.Y(y - 2.0f + wobble), 10.0f * u,
+                   rgba(195, 115, 255, 0.25f), rgba(130, 55, 220, 0.10f));
+            s.glow(v.X(x), v.Y(y + height + 2.0f + wobble), 9.0f * u,
+                   rgba(175, 90, 255, 0.20f), rgba(115, 40, 205, 0.08f));
+        }
+    }
+
+    void draw_powered_up_sparks(const View &v, float x0, float x1, float height) {
+        for (int i = 0; i < 18; ++i) {
+            const float phase = (float)fmod(now * (0.10 + 0.012 * (i % 5)) + i * 0.173, 1.0);
+            const float x = x0 + 3.0f + (x1 - x0 - 6.0f) * phase;
+            const float edge = (i & 1) ? -1.0f : 1.0f;
+            const float y = curve(x) + 44.0f + (edge > 0.0f ? 0.0f : height)
+                          + edge * (2.0f + 2.5f * sinf((float)now * 2.8f + i * 1.7f));
+            const float px = v.X(x), py = v.Y(y);
+            const float pulse = 0.35f + 0.65f * (0.5f + 0.5f * sinf((float)now * 5.0f + i * 2.4f));
+            const float radius = (i % 4 == 0 ? 1.7f : 1.0f) * u;
+            const Rgba colour = (i % 3 == 0)
+                ? rgba(255, 255, 255, pulse)
+                : rgba(205, 145, 255, 0.85f * pulse);
+            s.glow(px, py, (i % 4 == 0 ? 6.0f : 4.0f) * u,
+                   rgba(205, 145, 255, 0.24f * pulse), rgba(150, 75, 235, 0.08f * pulse));
+            s.disc(px, py, radius, colour);
+        }
+    }
+
     void outline(const Strip &st, Rgba c, float th) {
         float pts[2 * 200];
         int k = 0;
@@ -659,6 +725,7 @@ struct Painter {
                     const float lineEnd = lineStart + (kiRowWidth - 8.0f) * progress;
                     strip(st, kiView, lineStart, lineEnd, 49.0f, 2.0f, 2.0f, 0, 0,
                           rgba(130, 210, 255, 1), rgba(40, 110, 255, 1));
+                    draw_max_power_particles(kiView, lineStart, lineEnd, 1.0f);
                 }
             } else {
                 /* Powered Up: five connected sections that widen continuously.
@@ -705,6 +772,7 @@ struct Painter {
                         ++perimeterCount;
                     }
                 }
+                draw_powered_up_aura(kiView, kKiX, kiRowEnd, heights[4]);
                 s.path(contour, perimeterCount, rgba(190, 160, 255, 1), 3.0f * u, true);
 
                 /* Gold follows the same widening profile and stays inset inside
@@ -757,6 +825,7 @@ struct Painter {
                     };
                     s.poly(divider, 4, rgba(0, 0, 0, 1));
                 }
+                draw_powered_up_sparks(kiView, kKiX, kiRowEnd, heights[4]);
             }
         }
         A = keepA; u = baseU; tintR = r; tintG = g; tintB = b;
