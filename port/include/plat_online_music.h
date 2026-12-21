@@ -3,18 +3,18 @@
 
 /* Independent, read-only metadata snapshot. This registry does not alter the local song
    manifest, game music offsets, save data, mods, or online-match state. */
-#define PORT_ONLINE_MUSIC_MAX 256
+#define PORT_ONLINE_MUSIC_MAX 128
 
 typedef struct PortOnlineMusicTrack {
     char id[320];
     char provider[48];
     char provider_track_id[257];
-    char title[513];
-    char artist[513];
-    char album[513];
-    char artwork_uri[2049];
-    char license_uri[2049];
-    char attribution[2049];
+    char title[257];
+    char artist[257];
+    char album[257];
+    char artwork_uri[1025];
+    char license_uri[1025];
+    char attribution[513];
     unsigned long long duration_ms;
 } PortOnlineMusicTrack;
 
