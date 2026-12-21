@@ -1120,20 +1120,3 @@ void TexPack_SetBudget(size_t budget) {
         SDL_UnlockMutex(lock);
     }
 }
-
-/* Runtime cache budget supplied by the Android device profile. BT3_PACK_MB remains
-   an explicit override; trim only at this renderer-safe call site. */
-void TexPack_SetBudget(size_t budget) {
-    SDL_Mutex *lock = sLock;
-    if (budget == 0) return;
-    if (lock != NULL) SDL_LockMutex(lock);
-    sRuntimeBudget = budget;
-    sRuntimeBudgetValid = 1;
-    if (lock != NULL) {
-        if (sSync >= 0 && !sBudgetExplicit) {
-            sBudget = budget;
-            trim(UINT32_MAX);
-        }
-        SDL_UnlockMutex(lock);
-    }
-}
