@@ -134,7 +134,7 @@ void GsGpu_SetPowerUpOutline(float r, float g, float b, float strength) {
     sPowerUpOutlineColor[2] = b;
     int thickness = Port_Setting("powerup_outline_thickness", 52);
     int intensity = Port_Setting("powerup_outline_intensity", 100);
-    int expansion = Port_Setting("powerup_outline_expansion", 3);
+    int expansion = Port_Setting("powerup_outline_expansion", 0);
     if (thickness < 0) thickness = 0; else if (thickness > 100) thickness = 100;
     if (intensity < 0) intensity = 0; else if (intensity > 200) intensity = 200;
     if (expansion < 0) expansion = 0; else if (expansion > 20) expansion = 20;
@@ -146,24 +146,6 @@ void GsGpu_SetPowerUpOutline(float r, float g, float b, float strength) {
 
 void GsGpu_ClearPowerUpOutline(void) {
     sPowerUpOutlineActive = 0;
-}
-
-/* Copy the active object's outline into its queued VU1 part packets. VU1 runs after
-   BtlObjDraw_DrawModel returns, so the packet must own this state instead of relying
-   on the temporary global being active during GsGpu_DrawVu0. */
-int GsGpu_GetPowerUpOutline(float *out) {
-    if (!sPowerUpOutlineActive || out == NULL) {
-        return 0;
-    }
-    out[0] = sPowerUpOutlineColor[0];
-    out[1] = sPowerUpOutlineColor[1];
-    out[2] = sPowerUpOutlineColor[2];
-    out[3] = sPowerUpOutlineStrength;
-    out[4] = 1.0f;
-    out[5] = sPowerUpOutlineThickness;
-    out[6] = sPowerUpOutlineExpansion;
-    out[7] = 0.0f;
-    return 1;
 }
 
 
@@ -3142,7 +3124,6 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     uint32_t i, base, out;
     uint64_t stateStart = 0, phaseStart = 0;
     int stateReady, measureState, strip = layer != 4;
-    int packetOutline = layer == 1 && consts != NULL && consts[100] > 0.5f;
 
     if (count < 3 || gsVuVertCount + count > MAX_VU_VERTS || (!strip && gsVuIdxCount + (count - 2) * 3 > MAX_VU_IDX) || gsDrawCount == MAX_DRAWS ||
         gsVuUniCount == MAX_VU_UNIFORMS) {
@@ -3306,33 +3287,29 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     }
     /* Powered Up: pure silhouette contour in the fighter's own aura colour. Unlike the optional script rim light
        above, this pass has no directional-light modulation and is enabled only around that object's draw packets. */
-    if (packetOutline && layer == 1 && gsTargets[d.target].fbp == (uint32_t)gGsMainFbp &&
+    if (sPowerUpOutlineActive && layer == 1 && gsTargets[d.target].fbp == (uint32_t)gGsMainFbp &&
         gsDrawCount < MAX_DRAWS && gsVuUniCount < MAX_VU_UNIFORMS) {
         GsDraw r = d;
         Vu0Uniform outline = u;
-        uint64_t alpha = gGs.alpha[ctx], prim = gGs.prim, zbuf = gGs.zbuf[ctx], test = gGs.test[ctx];
+        uint64_t alpha = gGs.alpha[ctx], prim = gGs.prim, zbuf = gGs.zbuf[ctx];
         gGs.alpha[ctx] = (alpha & ~0xFFull) | 0x48;
         gGs.prim = prim | (1ull << 6);
         gGs.zbuf[ctx] = zbuf | (1ull << 32);
-        /* The expanded silhouette lies outside the original depth-tested surface. Use ALWAYS for this pass,
-           otherwise the newly exposed contour pixels are rejected against the cleared background depth. */
-        gGs.test[ctx] = test & ~(1ull << 16);
         r.pipeline = pipeline_get(ctx, strip ? 2 : 0, 1, 0);
         gGs.alpha[ctx] = alpha;
         gGs.prim = prim;
         gGs.zbuf[ctx] = zbuf;
-        gGs.test[ctx] = test;
         r.tex = gsWhite;
         r.mode[0] = 0;
         r.mode[3] = 0;
         r.misc[1] = 0.0f;
         outline.misc[3] = 7.0f;
-        outline.light2[0] = consts[96];
-        outline.light2[1] = consts[97];
-        outline.light2[2] = consts[98];
-        outline.light2[3] = consts[99];
-        outline.target[1] = consts[101];
-        outline.target[2] = consts[102];
+        outline.light2[0] = sPowerUpOutlineColor[0];
+        outline.light2[1] = sPowerUpOutlineColor[1];
+        outline.light2[2] = sPowerUpOutlineColor[2];
+        outline.light2[3] = sPowerUpOutlineStrength;
+        outline.target[1] = sPowerUpOutlineThickness;
+        outline.target[2] = sPowerUpOutlineExpansion;
         r.uniform = (int)gsVuUniCount;
         gsVuUni[gsVuUniCount++] = outline;
         gsDraws[gsDrawCount++] = r;
