@@ -40,8 +40,13 @@ int PortOnlineMusicCatalog_FindVirtualId(const char *stable_id);
 
 
 /*
- * Online PCM output on the existing SDL game device. The producer must be a
- * single thread and must be stopped/joined before PortOnlineAudio_Stop().
+ * Online PCM output on the existing SDL game device.
+ * Start() binds to the already-owned game device; it never opens a device.
+ * The optional source callback runs on a worker thread, not SDL's audio thread.
+ * It returns 1..capacity frames, 0 when temporarily starved, or <0 at end/error.
+ * The callback must return periodically; StopProducer joins it synchronously.
+ * Only one producer may run. StopProducer must be called from a control thread,
+ * never from inside the source callback.
  * Write() is non-blocking and may accept fewer frames than requested.
  */
 typedef int (*PortOnlineAudioReadFn)(void *userdata, float *output, int capacity_frames);
