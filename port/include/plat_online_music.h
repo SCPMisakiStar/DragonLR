@@ -24,4 +24,18 @@ int PortOnlineMusic_Count(void);
 const PortOnlineMusicTrack *PortOnlineMusic_Get(int index);
 const PortOnlineMusicTrack *PortOnlineMusic_Find(const char *stable_id);
 
+
+/* The menu-facing virtual catalog is a separate namespace. These ids are opaque identities:
+   never pass them to Bgm_Play(), PORT_BGM_FILE(), file APIs, save data, or network state. */
+#define PORT_ONLINE_MUSIC_CATALOG_MAX 40
+#define PORT_ONLINE_MUSIC_VIRTUAL_ID_BASE 0x40000000
+#define PORT_ONLINE_MUSIC_INVALID_ID (-1)
+
+void PortOnlineMusicCatalog_Init(void);
+int PortOnlineMusicCatalog_Count(void);
+int PortOnlineMusicCatalog_VirtualId(int index);
+const PortOnlineMusicTrack *PortOnlineMusicCatalog_Get(int index);
+const PortOnlineMusicTrack *PortOnlineMusicCatalog_Find(int virtual_id);
+int PortOnlineMusicCatalog_FindVirtualId(const char *stable_id);
+
 #endif
