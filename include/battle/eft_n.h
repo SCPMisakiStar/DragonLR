@@ -178,6 +178,7 @@ s32 EftAura_Stop(s32 objId, s32 variant);
 s32 EftAura_Kill(s32 objId);
 void EftAura_SetLevel(s32 objId, f32 level);
 s32 EftAura_IsVisible(s32 objId);
+s32 EftAura_GetRimColor(s32 objId, f32 *out);
 s32 EftAura_IsBurstRising(s32 objId);
 s32 EftAura_StartBurst(s32 objId);
 s32 EftAura_EndBurst(s32 objId);
