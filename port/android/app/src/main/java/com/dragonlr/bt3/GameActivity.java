@@ -21,84 +21,9 @@ import android.widget.Toast;
 
 import org.libsdl.app.SDLActivity;
 
-import java.util.Collections;
-import java.util.List;
-import java.nio.charset.StandardCharsets;
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.IOException;
-import org.json.JSONArray;
-import org.json.JSONException;
-import org.json.JSONObject;
-
 /** SDL's activity with the on-screen controller on top (port/android/loader.cpp). */
 public class GameActivity extends SDLActivity {
     private TouchControls touchControls;
-    private MusicLibraryStore musicLibraryStore;
-
-    /**
-     * Returns the enabled online-music metadata currently stored by the launcher.
-     * This is a Java-side bridge for game systems; it does not add entries to the
-     * native song selector or imply that a track is licensed for playback.
-     */
-    public List<MusicLibraryStore.Track> getOnlineMusicLibrary() {
-        MusicLibraryStore store = musicLibraryStore;
-        if (store == null) return Collections.emptyList();
-        try {
-            return store.list(true);
-        } catch (RuntimeException unavailable) {
-            return Collections.emptyList();
-        }
-    }
-
-    /**
-     * Returns only enabled tracks whose in-game playback rights were verified.
-     * The native audio/catalog integration can consume this list in a later block.
-     */
-    public List<MusicLibraryStore.Track> getPlayableOnlineMusic() {
-        MusicLibraryStore store = musicLibraryStore;
-        if (store == null) return Collections.emptyList();
-        try {
-            return store.listPlayable();
-        } catch (RuntimeException unavailable) {
-            return Collections.emptyList();
-        }
-    }
-
-    /** Writes the snapshot before SDL starts its native thread. No audio or expiring URL is included. */
-    private void publishNativeOnlineMusicSnapshot() {
-        JSONArray tracks = new JSONArray();
-        try {
-            for (MusicLibraryStore.Track track : getPlayableOnlineMusic()) {
-                JSONObject item = new JSONObject();
-                item.put("id", track.id);
-                item.put("provider", track.provider);
-                item.put("provider_track_id", track.providerTrackId);
-                item.put("title", track.title);
-                item.put("artist", track.artist == null ? JSONObject.NULL : track.artist);
-                item.put("album", track.album == null ? JSONObject.NULL : track.album);
-                item.put("artwork_uri", track.artworkUri == null ? JSONObject.NULL : track.artworkUri);
-                item.put("duration_ms", track.durationMs);
-                item.put("license_uri", track.licenseUri == null ? JSONObject.NULL : track.licenseUri);
-                item.put("attribution", track.attribution == null ? JSONObject.NULL : track.attribution);
-                tracks.put(item);
-            }
-            JSONObject snapshot = new JSONObject();
-            snapshot.put("schema", 1);
-            snapshot.put("tracks", tracks);
-            File destination = new File(getFilesDir(), "dragonlr_online_music_snapshot.json");
-            File temporary = new File(getFilesDir(), "dragonlr_online_music_snapshot.json.tmp");
-            destination.delete();
-            try (FileOutputStream output = new FileOutputStream(temporary, false)) {
-                output.write(snapshot.toString().getBytes(StandardCharsets.UTF_8));
-                output.getFD().sync();
-            }
-            if (!temporary.renameTo(destination)) temporary.delete();
-        } catch (JSONException | IOException unavailable) {
-            // The game remains independent of optional music metadata.
-        }
-    }
-
     private LinearLayout touchEditorToolbar;
     private TextView touchEditorVisibilityButton;
     private TextView touchEditorCollapseButton;
@@ -152,15 +77,6 @@ public class GameActivity extends SDLActivity {
 
     @Override
     protected void onCreate(Bundle state) {
-        // Prepare the shared metadata snapshot before SDLActivity starts its native thread.
-        try {
-            musicLibraryStore = new MusicLibraryStore(this);
-            musicLibraryStore.open();
-        } catch (RuntimeException unavailable) {
-            if (musicLibraryStore != null) musicLibraryStore.close();
-            musicLibraryStore = null;
-        }
-        publishNativeOnlineMusicSnapshot();
         super.onCreate(state);
         // GameActivity runs in :game, so install a Java crash handler in this process too.
         DiagnosticsManager.installCrashHandler(this);
@@ -750,10 +666,6 @@ public class GameActivity extends SDLActivity {
 
     @Override
     protected void onDestroy() {
-        if (musicLibraryStore != null) {
-            musicLibraryStore.close();
-            musicLibraryStore = null;
-        }
         closeAddControlPicker();
         closeColorPicker(false);
         if (touchEditorToolbar != null && mLayout != null) {
