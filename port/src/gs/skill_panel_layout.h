@@ -394,6 +394,48 @@ void plate(Sink &s, bool left, float W, float x, float y, float w, float h, floa
     s.poly(p, 4, colour);
 }
 
+/* Sparking-style energy plates: angular ends, layered body and a restrained animated-looking edge.
+   Colours are selected by move class; geometry is mirrored by the same X transform as the original plates. */
+struct EnergyPalette { unsigned glow, edge, body, inner, shine; };
+inline EnergyPalette energy_palette(int kind) {
+    if (kind == KIND_ULTIMATE) {
+        return {0xD94BFF55u, 0xE77CFFFFu, 0x37104DEEu, 0x190A2BEFu, 0xF4C8FFFFu};
+    }
+    if (kind == KIND_SPECIAL) {
+        return {0xFFCA3655u, 0xFFD45EFFu, 0x49300CEEu, 0x211606F0u, 0xFFF0A8FFu};
+    }
+    return {0x35CFFFFFu, 0x55DFFFFFu, 0x0B3657EEu, 0x071C32F0u, 0xC8F7FFFFu};
+}
+template <class Sink>
+void energy_plate(Sink &s, bool left, float W, float x, float y, float w, float h,
+                  float lean, const EnergyPalette &p, float opacity) {
+    #define EP_X(v) (left ? (v) : W - (v))
+    const float outer[12] = {
+        EP_X(x + 8.0f), y, EP_X(x + w - 13.0f), y,
+        EP_X(x + w), y + h * 0.46f, EP_X(x + w - 8.0f), y + h,
+        EP_X(x + 10.0f), y + h, EP_X(x), y + h * 0.56f
+    };
+    const float inner[12] = {
+        EP_X(x + 10.0f + lean * 0.25f), y + 2.0f,
+        EP_X(x + w - 14.0f + lean * 0.25f), y + 2.0f,
+        EP_X(x + w - 2.0f), y + h * 0.46f,
+        EP_X(x + w - 10.0f), y + h - 2.0f,
+        EP_X(x + 11.0f), y + h - 2.0f,
+        EP_X(x + 2.0f), y + h * 0.56f
+    };
+    const float highlight[6] = {
+        EP_X(x + 11.0f), y + 1.0f,
+        EP_X(x + w - 15.0f), y + 1.0f,
+        EP_X(x + w - 5.0f), y + h * 0.43f
+    };
+    s.path(outer, 6, fade(p.glow, opacity * 0.85f), 5.0f, true);
+    s.poly(outer, 6, fade(p.edge, opacity));
+    s.poly(inner, 6, fade(p.body, opacity));
+    s.poly(inner, 6, fade(p.inner, opacity * 0.92f));
+    s.path(highlight, 3, fade(p.shine, opacity * 0.72f), 1.15f, false);
+    #undef EP_X
+}
+
 /* Modern button art uses the same PNGs as the TBO controls. L1 is the classic pill;
    the right stick keeps the same circular control language, with its direction made explicit. */
 template <class Sink>
@@ -489,10 +531,9 @@ void list(Sink &s, const FpSide &f, bool left, float t, float sc, float W, bool 
            It follows the same mirrored layout as the rest of each player's panel. */
         const float y = y0;
         const float x = 16.0f + 12.0f * sc + 24.0f * sc + off + 10.0f * sc;
-        plate(s, left, W, x - 28.0f * sc, y - 2.0f * sc, 222.0f * sc, 25.0f * sc, 11.0f * sc,
-              fade(ULTIMATE_EDGE, t));
-        plate(s, left, W, x - 26.0f * sc, y, 218.0f * sc, 21.0f * sc, 10.0f * sc,
-              fade(PLATE, t));
+        const EnergyPalette changesPalette = energy_palette(KIND_ULTIMATE);
+        energy_plate(s, left, W, x - 28.0f * sc, y - 2.0f * sc, 222.0f * sc, 25.0f * sc,
+                     11.0f * sc, changesPalette, t * 0.78f);
         s.text(SP_X(x + 14.0f * sc), y + 2.0f * sc, "Cambios", SPECIAL, 15.0f * sc,
                left ? ALIGN_LEFT : ALIGN_RIGHT, 145.0f * sc, DIGIT_OUTLINE, 0.0f);
         if (buttons) {
@@ -508,11 +549,12 @@ void list(Sink &s, const FpSide &f, bool left, float t, float sc, float W, bool 
         const float pf = m.kind == KIND_ULTIMATE ? sstep(fx / 0.6f) : 0.0f; /* how far its plate has given way to the flame */
         const float x = 16.0f + 12.0f * sc + 24.0f * sc + off + (ki ? 10.0f * sc : 0.0f);
         const float cost = ki ? (float)m.cost / 20000.0f : (float)m.cost / 100000.0f;
-        plate(s, left, W, x - 2.0f * sc, y - 2.0f * sc, 196.0f * sc, 25.0f * sc, 11.0f * sc,
-              fade(m.usable ? (m.kind == KIND_ULTIMATE ? ULTIMATE_EDGE : PLATE_EDGE)
-                            : muted(m.kind == KIND_ULTIMATE ? ULTIMATE_EDGE : PLATE_EDGE), 1.0f - pf));
-        plate(s, left, W, x, y, 192.0f * sc, 21.0f * sc, 10.0f * sc,
-              fade(m.usable ? PLATE : muted(PLATE), 1.0f - 0.8f * pf)); /* (a faint backing stays under the name) */
+        const EnergyPalette palette = energy_palette(m.kind);
+        const float plateH = m.kind == KIND_ULTIMATE ? 27.0f : 24.0f;
+        const float plateY = y - (m.kind == KIND_ULTIMATE ? 3.0f : 1.5f) * sc;
+        const float plateOpacity = m.usable ? 1.0f : 0.62f;
+        energy_plate(s, left, W, x - 3.0f * sc, plateY, 198.0f * sc, plateH * sc,
+                     11.0f * sc, palette, plateOpacity * (1.0f - pf));
         s.text(SP_X(x + 14.0f * sc), y + 3.0f * sc, m.name, m.usable ? (ki ? SPECIAL : TEXT) : TEXT_OFF, 13.0f * sc,
                left ? ALIGN_LEFT : ALIGN_RIGHT, 160.0f * sc, pf > 0.02f ? fade(DIGIT_OUTLINE, 0.9f * pf) : 0u, 0.0f);
         if (ki) { /* ki cost: one segment a bar */
