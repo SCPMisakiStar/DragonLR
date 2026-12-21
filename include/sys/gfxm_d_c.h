@@ -158,7 +158,7 @@ typedef struct ObjDrawPkt {
     /* 0x130 */ Mtx44 clip;
     /* 0x170 */ Vec4 color;
     /* 0x180 */ Vec4 k;
-    /* 0x190 */ u8 unk190[0x20]; /* VU1 constants 24/25 are unused by program 0; PORT stores per-part outline data here. */
+    /* 0x190 */ u8 unk190[0x20];
     /* 0x1B0 */ s32 tex0[2];
     /* 0x1B8 */ s32 texReg;
     /* 0x1BC */ s32 unk1BC;
