@@ -9,6 +9,7 @@
  * players, alter game state, or make virtual catalog IDs valid file IDs.
  */
 #include <SDL3/SDL.h>
+#include "plat_online_music.h"
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -257,7 +258,6 @@ int PortOnlineAudio_FreeFrames(void) {
  * starved, or a negative value on end/error. It must be bounded and return
  * periodically so StopProducer can join it promptly.
  */
-typedef int (*PortOnlineAudioReadFn)(void *userdata, float *output, int capacity_frames);
 static SDL_Thread *sProducerThread;
 static PortOnlineAudioReadFn sProducerRead;
 static void *sProducerUserdata;
