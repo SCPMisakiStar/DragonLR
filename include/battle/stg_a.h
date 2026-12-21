@@ -298,6 +298,7 @@ void BtlStage_ClearZoneMarks(void);
 s32 BtlStage_GetWaterLevel(f32 *level);
 s32 BtlStage_ProbeGround(s32 zone, Vec4 *pos, StgGroundHit *out);
 s32 BtlStage_GetStartPlace(s32 side, Vec4 *pos, Vec4 *rot, s32 alt);
+s32 BtlStage_GetStartPlaceForSwitch(s32 objId, s32 side, Vec4 *pos, Vec4 *rot, s32 alt);
 s32 BtlStage_GetPlace(Vec4 *pos, Vec4 *rot);
 f32 Stg_CalcYaw(f32 x0, f32 z0, f32 x1, f32 z1);
 void BtlStage_ClearPaths(void);
