@@ -31,6 +31,7 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.TextureView;
+import android.util.Base64;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -49,6 +50,7 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.BufferedReader;
 import java.io.FileInputStream;
@@ -199,8 +201,13 @@ public class LauncherActivity extends Activity {
     }
 
     private void addLauncherVideoOverlay(FrameLayout frame) {
-        try (InputStream input = getAssets().open("launcher/video_overlay.webp")) {
-            Bitmap bitmap = BitmapFactory.decodeStream(input);
+        try (InputStream input = getAssets().open("launcher/video_overlay.webp.b64");
+             ByteArrayOutputStream encoded = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = input.read(buffer)) != -1) encoded.write(buffer, 0, count);
+            byte[] imageBytes = Base64.decode(encoded.toByteArray(), Base64.DEFAULT);
+            Bitmap bitmap = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.length);
             if (bitmap == null) throw new java.io.IOException("No se pudo decodificar el overlay del vídeo.");
             ImageView overlay = new ImageView(this); overlay.setImageBitmap(bitmap); overlay.setScaleType(ImageView.ScaleType.FIT_XY);
             frame.addView(overlay, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
