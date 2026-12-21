@@ -5,7 +5,7 @@ on:
   push:
     branches: [integration/android-reconstruction]
   pull_request:
-    branches: [integration/android-reconstruction]
+    branches: [main, integration/android-reconstruction]
 
 permissions:
   contents: read
