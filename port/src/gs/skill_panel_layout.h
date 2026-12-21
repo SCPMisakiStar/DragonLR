@@ -639,9 +639,7 @@ void list(Sink &s, const FpSide &f, bool left, float t, float sc, float W, bool 
                 icon(s, ix, iy, ir, what, dir, m.usable);
             };
             if (modernControls) {
-                /* Match the Modern profile exactly: L1 + R↑ / R↓ for skills;
-                   L1 + Triangle / Square / Circle for Blast 1 / Blast 2 / Ultimate. */
-                draw_icon(bx - 23.0f * sc, BTN_L1, DIR_NONE);
+                /* Modern profile: R↑ / R↓ for skills; Triangle / Square / Circle for the other moves. */
                 const int command = m.slot == 0 ? BTN_STICK_R : m.slot == 1 ? BTN_STICK_R :
                                     m.slot == 2 ? BTN_TRIANGLE : m.slot == 3 ? BTN_SQUARE : BTN_CIRCLE;
                 const int direction = m.slot == 0 ? DIR_UP : m.slot == 1 ? DIR_DOWN : DIR_NONE;
