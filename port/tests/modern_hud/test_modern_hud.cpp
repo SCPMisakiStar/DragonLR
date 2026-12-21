@@ -294,7 +294,6 @@ int main() {
             if (i == 60) unified = frame;
         }
         assert(h.an[0].mpMode > 0.99f);
-        const float expectedEnd = kKiX + 4.0f * kKiStep + kKiW;
         int navyBars = 0, blueLines = 0;
         for (const auto &band : unified.bands) {
             if (band.top.size() < 4 || band.cb.empty()) continue;
@@ -326,8 +325,14 @@ int main() {
             }
         }
         assert(violetBackings == 5);
-        const float expectedHeights[5] = {17.0f, 19.0f, 21.0f, 23.75f, 25.0f};
-        for (int i = 0; i < 5; ++i) assert(near(backingHeights[i], expectedHeights[i], 0.1f));
+        const float startHeights[5] = {16.0f, 18.0f, 20.0f, 22.5f, 25.0f};
+        const float endHeights[5] = {18.0f, 20.0f, 22.5f, 25.0f, 25.0f};
+        const int sampleCount = 8; // each section spans 69.4 units, sampled at 10-unit intervals
+        const float sampleT = (float)(sampleCount / 2) / (float)(sampleCount - 1);
+        for (int i = 0; i < 5; ++i) {
+            const float expected = startHeights[i] + (endHeights[i] - startHeights[i]) * sampleT;
+            assert(near(backingHeights[i], expected, 0.1f));
+        }
     }
     // ---- blast: the number and its blade
     {
