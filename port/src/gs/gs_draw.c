@@ -1008,6 +1008,7 @@ typedef struct Tex {
 static Tex sTex[MAX_TEX];
 static uint16_t sTexBucket[TEX_BUCKETS]; /* index + 1 of a cache entry, 0 = empty (open addressing) */
 static Tex *sLast; /* the entry the previous lookup returned */
+static int sTexAlphaOff = -1; /* BT3_TEX_ALPHA=0, read on the first draw that needs it */
 
 /* The last texture is usually requested by several adjacent primitives. Its page
    content hash is already cached per page, but calling Gs_PageHash for every page
@@ -2826,8 +2827,10 @@ static int draw_state(int ctx, int topo, int sprite, int vu, GsDraw *d, float *u
     sBlockSample = 0;
     d->mode[0] = !tme ? 0 : d->tex_is_target ? 2 : 1; /* 2: a frame buffer as texture, its alpha is already rescaled */
     /* (BT3_TEX_ALPHA=0 switches the replacement's alpha treatment off, for telling which one a fault comes from) */
-    if (d->mode[0] == 1 && sLast != NULL && sLast->tex == d->tex && sLast->replaced == 1 &&
-        !(getenv("BT3_TEX_ALPHA") != NULL && atoi(getenv("BT3_TEX_ALPHA")) == 0)) {
+    if (sTexAlphaOff < 0) { /* (read once: this is every textured draw of a picture with a texture pack) */
+        sTexAlphaOff = getenv("BT3_TEX_ALPHA") != NULL && atoi(getenv("BT3_TEX_ALPHA")) == 0;
+    }
+    if (d->mode[0] == 1 && sLast != NULL && sLast->tex == d->tex && sLast->replaced == 1 && !sTexAlphaOff) {
         d->mode[0] = 3; /* a texture pack's replacement: the alpha test allows for its filtered, compressed alpha (gs.frag) */
         d->orig[2] = (float)sLast->amax / 128.0f; /* its alpha is kept at or below the original's largest (1.0 = 0x80) */
     }
