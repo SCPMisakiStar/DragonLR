@@ -2,7 +2,9 @@ name: Modern HUD native build check
 
 on:
   push:
-    branches: [integracion-main-hud]
+    branches: [integracion-main-hud, "Te-extraño-bebe", "integration/android-reconstruction", "merge/te-extraño-bebe-into-android-review"]
+  pull_request:
+    branches: ["integration/android-reconstruction"]
   workflow_dispatch:
 
 permissions:
@@ -29,6 +31,11 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" > /dev/null
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Modern HUD layout tests
+        run: |
+          g++ -std=c++11 -Wall -Iport/src/gs port/tests/modern_hud/test_modern_hud.cpp -o /tmp/test_modern_hud
+          /tmp/test_modern_hud
 
       - name: Build native Android libraries
         run: bash port/android/build.sh

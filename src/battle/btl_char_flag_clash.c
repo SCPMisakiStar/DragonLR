@@ -1,5 +1,6 @@
 #include "common.h"
 #include "battle/btl_char_flag.h"
+#include "sys/save.h"
 
 /*
  * Clash sequences between the two fighters: 0x1D8750..0x1D9A20.
@@ -469,9 +470,18 @@ s32 BtlClash_UpdateC(s32 state) {
         c->prevPick = -1;
         c->pick = (BtlChar_Rand() >> 2) & 3;
         if (Battle_GetMode() == 1) {
+            /* Story battles use the progression difficulty, as before. */
             c->level = gProgress->unk3C;
         } else {
-            c->level = 1;
+            /* The saved CPU setting has five steps (0..4); Clash C has three (0..2). */
+            s32 difficulty = gSaveData->rule[1];
+
+            if (difficulty < 0) {
+                difficulty = 0;
+            } else if (difficulty > 4) {
+                difficulty = 4;
+            }
+            c->level = (difficulty + 1) / 2;
         }
         state++;
         break;

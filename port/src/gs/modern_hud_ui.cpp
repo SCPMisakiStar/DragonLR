@@ -63,10 +63,31 @@ using namespace hudart;
 static const float kBases[] = {16.0f, 24.0f, 32.0f, 48.0f, 64.0f, 96.0f, 128.0f};
 static bool sWarm;
 static ImFont *sModernHudFont;
+static ImFont *sHudFontCache[128] = {};
+static int sHudFontChoice = 0;
 
 // Gameplay modern owns the Modern HUD; the remaining settings only customize its appearance: opacity (30..100), timer (1),
 // modern_hud_combo (1), modern_hud_portraits (1).
 static int sLoaded, sOpacity = 100, sTimer = 1, sCombo = 1, sPortraits = 1;
+static int sHealth = 1, sKi = 1, sStocks = 1, sStats = 1;
+static int sHudScale = 100, sHudX = 0, sHudY = 0;
+static int sPortraitX, sPortraitY, sStocksX, sStocksY, sHealthX, sHealthY;
+static int sKiX, sKiY, sStatsX, sStatsY, sComboX, sComboY, sTimerX, sTimerY;
+static int sPortraitScale = 90, sStocksScale = 95, sHealthScale = 100, sKiScale = 100, sStatsScale = 90, sComboScale = 100, sTimerScale = 100;
+static int sPortraitAlpha = 90, sStocksAlpha = 100, sHealthAlpha = 100, sKiAlpha = 100, sStatsAlpha = 100, sComboAlpha = 100, sTimerAlpha = 100;
+static int sPortraitWidth = 95, sPortraitHeight = 100, sStocksWidth = 100, sStocksHeight = 100, sHealthWidth = 100, sHealthHeight = 100, sKiWidth = 100, sKiHeight = 100, sStatsWidth = 100, sStatsHeight = 100, sComboWidth = 100, sComboHeight = 100, sTimerWidth = 100, sTimerHeight = 100;
+static int sPortraitColor = 0xFFFFFF, sStocksColor = 0xFFFFFF, sHealthColor = 0xFFFFFF, sKiColor = 0xFFFFFF, sStatsColor = 0xFFFFFF, sComboColor = 0xFFFFFF, sTimerColor = 0xFFFFFF;
+static int hud_dimension(const char *name, int fallback) { int v = Port_Setting(name, fallback); return v < 50 ? 50 : v > 150 ? 150 : v; }
+static int hud_color(const char *name) { return Port_Setting(name, 0xFFFFFF) & 0xFFFFFF; }
+static int hud_percent(const char *name, int fallback) { int v = Port_Setting(name, fallback); return v < 50 ? 50 : v > 150 ? 150 : v; }
+static int hud_opacity(const char *name, int fallback) { int v = Port_Setting(name, fallback); return v < 20 ? 20 : v > 100 ? 100 : v; }
+static int sSelectorX = 150, sSelectorY = 420, sSelectorScale = 107, sSelectorVisible = 1;
+static int sEmblemX = 187, sEmblemY = 159, sEmblemScale = 93, sEmblemVisible = 1;
+static int hud_offset(const char *name, int fallback) {
+    const int value = Port_Setting(name, fallback);
+    return value < -200 ? -200 : value > 200 ? 200 : value;
+}
+
 static void load(void) {
     if (!sLoaded) {
         sLoaded = 1;
@@ -75,48 +96,99 @@ static void load(void) {
         sTimer = Port_Setting("modern_hud_timer", 1) != 0;
         sCombo = Port_Setting("modern_hud_combo", 1) != 0;
         sPortraits = Port_Setting("modern_hud_portraits", 1) != 0;
+        sHealth = Port_Setting("modern_hud_health", 1) != 0;
+        sKi = Port_Setting("modern_hud_ki", 1) != 0;
+        sStocks = Port_Setting("modern_hud_stocks", 1) != 0;
+        sStats = Port_Setting("modern_hud_stats", 1) != 0;
+        sHudScale = Port_Setting("modern_hud_scale", 100);
+        sHudX = Port_Setting("modern_hud_x", 0);
+        sHudY = Port_Setting("modern_hud_y", 0);
+        sPortraitX = hud_offset("modern_hud_portrait_x", 0); sPortraitY = hud_offset("modern_hud_portrait_y", 0);
+        sStocksX = hud_offset("modern_hud_stocks_x", -13); sStocksY = hud_offset("modern_hud_stocks_y", -8);
+        sHealthX = hud_offset("modern_hud_health_x", 0); sHealthY = hud_offset("modern_hud_health_y", 0);
+        sKiX = hud_offset("modern_hud_ki_x", 0); sKiY = hud_offset("modern_hud_ki_y", 0);
+        sStatsX = hud_offset("modern_hud_stats_x", 0); sStatsY = hud_offset("modern_hud_stats_y", 14);
+        sComboX = hud_offset("modern_hud_combo_x", -174); sComboY = hud_offset("modern_hud_combo_y", 100);
+        sTimerX = hud_offset("modern_hud_timer_x", 0); sTimerY = hud_offset("modern_hud_timer_y", 0);
+        sPortraitScale = hud_percent("modern_hud_portrait_scale", 90); sPortraitAlpha = hud_opacity("modern_hud_portrait_opacity", 90);
+        sStocksScale = hud_percent("modern_hud_stocks_scale", 95); sStocksAlpha = hud_opacity("modern_hud_stocks_opacity", 100);
+        sHealthScale = hud_percent("modern_hud_health_scale", 100); sHealthAlpha = hud_opacity("modern_hud_health_opacity", 100);
+        sKiScale = hud_percent("modern_hud_ki_scale", 100); sKiAlpha = hud_opacity("modern_hud_ki_opacity", 100);
+        sStatsScale = hud_percent("modern_hud_stats_scale", 90); sStatsAlpha = hud_opacity("modern_hud_stats_opacity", 100);
+        sComboScale = hud_percent("modern_hud_combo_scale", 100); sComboAlpha = hud_opacity("modern_hud_combo_opacity", 100);
+        sTimerScale = hud_percent("modern_hud_timer_scale", 100); sTimerAlpha = hud_opacity("modern_hud_timer_opacity", 100);
+        sPortraitWidth = hud_dimension("modern_hud_portrait_width", 95); sPortraitHeight = hud_dimension("modern_hud_portrait_height", 100);
+        sStocksWidth = hud_dimension("modern_hud_stocks_width", 100); sStocksHeight = hud_dimension("modern_hud_stocks_height", 100);
+        sHealthWidth = hud_dimension("modern_hud_health_width", 100); sHealthHeight = hud_dimension("modern_hud_health_height", 100);
+        sKiWidth = hud_dimension("modern_hud_ki_width", 100); sKiHeight = hud_dimension("modern_hud_ki_height", 100);
+        sStatsWidth = hud_dimension("modern_hud_stats_width", 100); sStatsHeight = hud_dimension("modern_hud_stats_height", 100);
+        sComboWidth = hud_dimension("modern_hud_combo_width", 100); sComboHeight = hud_dimension("modern_hud_combo_height", 100);
+        sTimerWidth = hud_dimension("modern_hud_timer_width", 100); sTimerHeight = hud_dimension("modern_hud_timer_height", 100);
+        sPortraitColor = hud_color("modern_hud_portrait_color"); sStocksColor = hud_color("modern_hud_stocks_color");
+        sHealthColor = hud_color("modern_hud_health_color"); sKiColor = hud_color("modern_hud_ki_color");
+        sStatsColor = hud_color("modern_hud_stats_color"); sComboColor = hud_color("modern_hud_combo_color"); sTimerColor = hud_color("modern_hud_timer_color");
+        sHudFontChoice = Port_Setting("modern_hud_font", 0);
+        const int fontCount = MenuText_FontCount();
+        if (sHudFontChoice < 0 || sHudFontChoice >= fontCount || sHudFontChoice >= 128) sHudFontChoice = 0;
+        sHudScale = sHudScale < 50 ? 50 : sHudScale > 150 ? 150 : sHudScale;
+        sHudX = sHudX < -200 ? -200 : sHudX > 200 ? 200 : sHudX;
+        sHudY = sHudY < -200 ? -200 : sHudY > 200 ? 200 : sHudY;
+        sSelectorX = Port_Setting("modern_hud_selector_x", 150);
+        sSelectorY = Port_Setting("modern_hud_selector_y", 420);
+        sSelectorScale = Port_Setting("modern_hud_selector_scale", 107);
+        sSelectorVisible = Port_Setting("modern_hud_selector_visible", 1) != 0;
+        sEmblemX = Port_Setting("modern_hud_emblem_x", 187);
+        sEmblemY = Port_Setting("modern_hud_emblem_y", 159);
+        sEmblemScale = Port_Setting("modern_hud_emblem_scale", 93);
+        sEmblemVisible = Port_Setting("modern_hud_emblem_visible", 1) != 0;
+        sSelectorX = sSelectorX < 0 ? 0 : sSelectorX > 500 ? 500 : sSelectorX;
+        sSelectorY = sSelectorY < 0 ? 0 : sSelectorY > 900 ? 900 : sSelectorY;
+        sSelectorScale = sSelectorScale < 25 ? 25 : sSelectorScale > 200 ? 200 : sSelectorScale;
+        sEmblemX = sEmblemX < 0 ? 0 : sEmblemX > 500 ? 500 : sEmblemX;
+        sEmblemY = sEmblemY < 0 ? 0 : sEmblemY > 900 ? 900 : sEmblemY;
+        sEmblemScale = sEmblemScale < 25 ? 25 : sEmblemScale > 200 ? 200 : sEmblemScale;
     }
 }
 
 static ImFont *game_font(void) {
-    if (sModernHudFont != NULL) {
-        return sModernHudFont;
-    }
+    if (sHudFontChoice > 0 && sHudFontChoice < 128 && sHudFontCache[sHudFontChoice] != NULL) return sHudFontCache[sHudFontChoice];
+    if (sModernHudFont != NULL) return sModernHudFont;
     ImFont *f = Ui_FontBold();
     ImGuiIO &io = ImGui::GetIO();
     return f != NULL ? f : (io.Fonts->Fonts.Size > 0 ? io.Fonts->Fonts[0] : NULL);
 }
 
-// Called by ui.cpp between two frames, before ImGui::NewFrame (the atlas is not locked there): loads Anton
-// independently of the game's menu/panel fonts, then bakes the sizes used by the Modern HUD.
+// Called by ui.cpp between frames, before ImGui::NewFrame: fonts are added only while the atlas is unlocked.
 void ModernHud_FontWarm(void) {
-    // Retry until Anton is actually added to ImGui's atlas. The font catalog can still be
-    // initializing on the first frames; a failed first lookup must not permanently disable it.
-    if (sModernHudFont == NULL) {
+    const int count = MenuText_FontCount();
+    sHudFontChoice = Port_Setting("modern_hud_font", sHudFontChoice);
+    if (sHudFontChoice < 0 || sHudFontChoice >= count || sHudFontChoice >= 128) sHudFontChoice = 0;
+    if (sHudFontChoice > 0 && sHudFontCache[sHudFontChoice] == NULL) {
         char path[1400];
-        const int count = MenuText_FontCount();
+        if (MenuText_FontFile(sHudFontChoice, path, sizeof(path))) {
+            sHudFontCache[sHudFontChoice] = ImGui::GetIO().Fonts->AddFontFromFileTTF(path, 48.0f);
+            if (sHudFontCache[sHudFontChoice] != NULL) {
+                const char *name = MenuText_FontName(sHudFontChoice);
+                fprintf(stderr, "bt3: Modern HUD font loaded: %s (%s)\\n", name != NULL ? name : "font", path);
+            }
+        }
+    }
+    if (sModernHudFont == NULL) {
         for (int choice = 1; choice < count; choice++) {
             const char *name = MenuText_FontName(choice);
-            if (name == NULL || strcmp(name, "Anton") != 0 ||
-                !MenuText_FontFile(choice, path, sizeof(path))) {
-                continue;
-            }
+            if (name == NULL || strcmp(name, "Anton") != 0) continue;
+            char path[1400];
+            if (!MenuText_FontFile(choice, path, sizeof(path))) continue;
             sModernHudFont = ImGui::GetIO().Fonts->AddFontFromFileTTF(path, 48.0f);
-            if (sModernHudFont != NULL) {
-                fprintf(stderr, "bt3: Modern HUD font: Anton loaded from %s\n", path);
-            }
+            if (sModernHudFont != NULL) fprintf(stderr, "bt3: Modern HUD fallback font: Anton loaded from %s\\n", path);
             break;
         }
     }
     ImFont *f = game_font();
     sWarm = false;
-    if (f == NULL) {
-        return;
-    }
+    if (f == NULL) return;
     sWarm = true;
-    for (float b : kBases) {
-        sWarm = sWarm && f->GetFontBaked(b) != NULL;
-    }
+    for (float b : kBases) sWarm = sWarm && f->GetFontBaked(b) != NULL;
 }
 
 static ImU32 c32(Rgba c) {
@@ -176,7 +248,10 @@ struct ImSink {
         dl->AddConvexPolyFilled(p, n, c32(c));
     }
     void glow(float x, float y, float r, Rgba inner, Rgba mid) { ModsUi_Glow(dl, ImVec2(x, y), r, c32(inner), c32(mid)); }
-    void portrait(int side, float x, float y, float w, bool flip, const float *win, const float *fade, Rgba tint) {
+    void disc(float x, float y, float r, Rgba color) {
+        dl->AddCircleFilled(ImVec2(x, y), r, c32(color), 12);
+    }
+    void portrait(int side, float x, float y, float w, bool flip, const float *win, const float *fade, Rgba tint, float heightScale = 1.0f) {
         const FpSide &s = fp->side[side];
         const int m = s.active;
         SDL_GPUTexture *tex;
@@ -185,7 +260,13 @@ struct ImSink {
             !FightPanels_Art(s.m[m].path, s.m[m].chara, s.m[m].costume, &tex, &hx, &hy, &hs, &fx, &fy)) {
             return;
         }
+        const int vtxStart = dl->VtxBuffer.Size;
         ModsUi_PortraitFace(dl, tex, fx, fy, x, y, w, flip, win, fade, 0, c32(tint));
+        if (heightScale != 1.0f) {
+            for (int i = vtxStart; i < dl->VtxBuffer.Size; i++) {
+                dl->VtxBuffer[i].pos.y = y + (dl->VtxBuffer[i].pos.y - y) * heightScale;
+            }
+        }
     }
 
     // One string at a baked size, scaled about `at` to its size.
@@ -308,8 +389,8 @@ bool ModernHud_Active(void) {
 // ---- the team selector and the switch-charge emblem ----
 // Layout, in design units (the picture's height / 940) from the picture's edge on each side: the four character diamonds are 112
 // wide and 80 apart from centre to centre, the cluster's centre 146 across and 420 down; the emblem is 90 wide at 347, 420.
-static const float kSelHalf = 56.0f, kSelSpread = 80.0f, kSelX = 146.0f, kSelY = 420.0f;
-static const float kEmbW = 60.0f, kEmbX = 226.0f, kEmbY = 130.0f;
+static const float kSelHalf = 56.0f, kSelSpread = 80.0f;
+static const float kEmbW = 60.0f;
 static const int kSwitchFull = 100000; // FpSide::switchGauge at a full charge
 
 static SDL_GPUTexture *sTexDiamond, *sTexArrows, *sTexEmbRing, *sTexEmbGold;
@@ -559,9 +640,10 @@ static void draw_transform_selector(ImDrawList *dl, const FpState &state, float 
         }
 
         // Sparking Zero's compact four-position cross: portrait tokens sit close around a small button-prompt cluster.
-        const float cx = viewSide == 0 ? x + kSelX * u : x + w - kSelX * u;
-        const float cy = y + kSelY * u;
-        const float spread = kSelSpread * u;
+        const float su = u * ((float)sSelectorScale / 100.0f);
+        const float cx = viewSide == 0 ? x + (float)sSelectorX * u : x + w - (float)sSelectorX * u;
+        const float cy = y + (float)sSelectorY * u;
+        const float spread = kSelSpread * su;
         const ImVec2 positions[4] = {
             ImVec2(cx, cy - spread), ImVec2(cx + spread, cy),
             ImVec2(cx, cy + spread), ImVec2(cx - spread, cy)
@@ -569,13 +651,13 @@ static void draw_transform_selector(ImDrawList *dl, const FpState &state, float 
 
         // Solid-blue centre with the same breathing blue edge glow as the transformation tokens.
         const ImVec2 centerCircle(cx, cy);
-        const float centerRadius = 36.0f * u;
-        blue_circle_edge_glow(dl, centerCircle, centerRadius + 1.5f * u, ImGui::GetTime(), u);
+        const float centerRadius = 36.0f * su;
+        blue_circle_edge_glow(dl, centerCircle, centerRadius + 1.5f * su, ImGui::GetTime(), su);
         dl->AddCircleFilled(centerCircle, centerRadius, IM_COL32(18, 105, 220, 255), 64);
 
         for (int slot = 0; slot < 4; slot++) {
             const FpTransform *form = side.selectorMode ? &side.fusions[slot] : &side.transforms[slot];
-            transform_slot(dl, form, positions[slot], u, viewSide == 1);
+            transform_slot(dl, form, positions[slot], su, viewSide == 1);
         }
     }
 }
@@ -586,9 +668,10 @@ static void draw_team_selector(ImDrawList *dl, const FpState &state, float x, fl
         if (!side.selectorOpen) continue;
 
         // Both players keep their own side even when both selectors are open.
-        const float cx = viewSide == 0 ? x + kSelX * u : x + w - kSelX * u;
-        const float cy = y + kSelY * u;
-        const float spread = kSelSpread * u;
+        const float su = u * ((float)sSelectorScale / 100.0f);
+        const float cx = viewSide == 0 ? x + (float)sSelectorX * u : x + w - (float)sSelectorX * u;
+        const float cy = y + (float)sSelectorY * u;
+        const float spread = kSelSpread * su;
         const ImVec2 positions[4] = {
             ImVec2(cx, cy - spread), ImVec2(cx + spread, cy),
             ImVec2(cx, cy + spread), ImVec2(cx - spread, cy)
@@ -602,11 +685,11 @@ static void draw_team_selector(ImDrawList *dl, const FpState &state, float x, fl
             reserve[n++] = i;
         }
 
-        const float s = 2.0f * kSelHalf * u / kDiaSilW; // (the arrows are drawn at the frames' scale)
+        const float s = 2.0f * kSelHalf * su / kDiaSilW; // (the arrows are drawn at the frames' scale)
         art_image(dl, sTexArrows, ImVec2(cx - kArrowsW * s * 0.5f, cy - kArrowsH * s * 0.5f),
                   ImVec2(cx + kArrowsW * s * 0.5f, cy + kArrowsH * s * 0.5f));
         for (int slot = 0; slot < 4; slot++) {
-            team_slot(dl, side, reserve[slot], positions[slot], u, viewSide == 1);
+            team_slot(dl, side, reserve[slot], positions[slot], su, viewSide == 1);
         }
     }
 }
@@ -631,7 +714,7 @@ static void draw_switch_emblem(ImDrawList *dl, const FpSide &side, ImVec2 center
     } else if (*fullSince < 0.0) {
         *fullSince = now;
     }
-    const float s = kEmbW * u / kEmbSilW;
+    const float s = kEmbW * ((float)sEmblemScale / 100.0f) * u / kEmbSilW;
     const Spr sp = {ImVec2(center.x - kEmbSilX * s, center.y - kEmbSilY * s), s};
     ImVec2 pts[kEmbPoints];
     const float x0 = sp.P(0.0f, 0.0f).x, x1 = sp.P(kEmbTex, 0.0f).x;
@@ -705,15 +788,46 @@ void ModernHud_Draw(void) {
     o.timer = sTimer != 0 && (hudVisibility & 2) != 0;
     o.combo = sCombo != 0 && (hudVisibility & 4) != 0;
     o.portraits = sPortraits != 0;
+    o.health = sHealth != 0;
+    o.ki = sKi != 0;
+    o.stocks = sStocks != 0;
+    o.stats = sStats != 0;
+    o.offsets.portraitX = (float)sPortraitX; o.offsets.portraitY = (float)sPortraitY;
+    o.offsets.stocksX = (float)sStocksX; o.offsets.stocksY = (float)sStocksY;
+    o.offsets.healthX = (float)sHealthX; o.offsets.healthY = (float)sHealthY;
+    o.offsets.kiX = (float)sKiX; o.offsets.kiY = (float)sKiY;
+    o.offsets.statsX = (float)sStatsX; o.offsets.statsY = (float)sStatsY;
+    o.offsets.comboX = (float)sComboX; o.offsets.comboY = (float)sComboY;
+    o.offsets.timerX = (float)sTimerX; o.offsets.timerY = (float)sTimerY;
+    o.offsets.portraitScale = (float)sPortraitScale / 100.0f; o.offsets.portraitAlpha = (float)sPortraitAlpha / 100.0f;
+    o.offsets.stocksScale = (float)sStocksScale / 100.0f; o.offsets.stocksAlpha = (float)sStocksAlpha / 100.0f;
+    o.offsets.healthScale = (float)sHealthScale / 100.0f; o.offsets.healthAlpha = (float)sHealthAlpha / 100.0f;
+    o.offsets.kiScale = (float)sKiScale / 100.0f; o.offsets.kiAlpha = (float)sKiAlpha / 100.0f;
+    o.offsets.statsScale = (float)sStatsScale / 100.0f; o.offsets.statsAlpha = (float)sStatsAlpha / 100.0f;
+    o.offsets.comboScale = (float)sComboScale / 100.0f; o.offsets.comboAlpha = (float)sComboAlpha / 100.0f;
+    o.offsets.timerScale = (float)sTimerScale / 100.0f; o.offsets.timerAlpha = (float)sTimerAlpha / 100.0f;
+    o.offsets.portraitWidth = (float)sPortraitWidth / 100.0f; o.offsets.portraitHeight = (float)sPortraitHeight / 100.0f;
+    o.offsets.stocksWidth = (float)sStocksWidth / 100.0f; o.offsets.stocksHeight = (float)sStocksHeight / 100.0f;
+    o.offsets.healthWidth = (float)sHealthWidth / 100.0f; o.offsets.healthHeight = (float)sHealthHeight / 100.0f;
+    o.offsets.kiWidth = (float)sKiWidth / 100.0f; o.offsets.kiHeight = (float)sKiHeight / 100.0f;
+    o.offsets.statsWidth = (float)sStatsWidth / 100.0f; o.offsets.statsHeight = (float)sStatsHeight / 100.0f;
+    o.offsets.comboWidth = (float)sComboWidth / 100.0f; o.offsets.comboHeight = (float)sComboHeight / 100.0f;
+    o.offsets.timerWidth = (float)sTimerWidth / 100.0f; o.offsets.timerHeight = (float)sTimerHeight / 100.0f;
+    o.offsets.portraitColor = (uint32_t)sPortraitColor; o.offsets.stocksColor = (uint32_t)sStocksColor;
+    o.offsets.healthColor = (uint32_t)sHealthColor; o.offsets.kiColor = (uint32_t)sKiColor;
+    o.offsets.statsColor = (uint32_t)sStatsColor; o.offsets.comboColor = (uint32_t)sComboColor; o.offsets.timerColor = (uint32_t)sTimerColor;
     Labels lb;
     labels(&lb);
     // pixels a design unit: the picture's height / 940, whatever its shape (the layout is in units of its height)
     const float u = (float)gUiPresentH / kRefH;
     const ImVec2 c0((float)gUiPresentX, (float)gUiPresentY), c1((float)(gUiPresentX + gUiPresentW), (float)(gUiPresentY + gUiPresentH));
+    const float hudU = u * ((float)sHudScale / 100.0f);
+    const float hudX = c0.x + (float)sHudX * u;
+    const float hudY = c0.y + (float)sHudY * u;
     s.dl->PushClipRect(c0, c1, true);
-    draw_hud(s, sHud, *drawState, ImGui::GetTime(), u, c0.x, c0.y, (float)gUiPresentW, o, lb, Port_HudSwap() != 0);
+    draw_hud(s, sHud, *drawState, ImGui::GetTime(), hudU, hudX, hudY, (float)gUiPresentW, o, lb, Port_HudSwap() != 0);
     // The shared switch charge stays visible, as its own emblem, throughout a modern team fight (the selector open or not).
-    if (drawState->battle && drawState->gauges) {
+    if (sEmblemVisible && drawState->battle && drawState->gauges) {
         const double now = ImGui::GetTime();
         for (int viewSide = 0; viewSide < 2; viewSide++) {
             const int sideIndex = Port_HudSwap() ? (viewSide ^ 1) : viewSide;
@@ -722,46 +836,16 @@ void ModernHud_Draw(void) {
                 sFullSince[viewSide] = -1.0;
                 continue;
             }
-            const float ex = viewSide == 0 ? c0.x + kEmbX * u : c1.x - kEmbX * u;
-            draw_switch_emblem(s.dl, side, ImVec2(ex, c0.y + kEmbY * u), u, now, &sFullSince[viewSide]);
+            const float ex = viewSide == 0 ? hudX + (float)sEmblemX * hudU : c1.x + (float)sHudX * u - (float)sEmblemX * hudU;
+            draw_switch_emblem(s.dl, side, ImVec2(ex, hudY + (float)sEmblemY * hudU), hudU, now, &sFullSince[viewSide]);
         }
     } else {
         sFullSince[0] = sFullSince[1] = -1.0;
     }
-    if (drawState->gauges) {
-        draw_team_selector(s.dl, *drawState, c0.x, c0.y, (float)gUiPresentW, u, Port_HudSwap() != 0);
-        draw_transform_selector(s.dl, *drawState, c0.x, c0.y, (float)gUiPresentW, u, Port_HudSwap() != 0);
+    if (drawState->gauges && sSelectorVisible) {
+        draw_team_selector(s.dl, *drawState, hudX, hudY, (float)gUiPresentW, hudU, Port_HudSwap() != 0);
+        draw_transform_selector(s.dl, *drawState, hudX, hudY, (float)gUiPresentW, hudU, Port_HudSwap() != 0);
     }
     s.dl->PopClipRect();
 }
 
-// Gameplay modern enables the Modern HUD; these settings only customize its appearance.
-void ModernHud_Settings(void) {
-    load();
-    ImGui::TextDisabled("Modern HUD follows Gameplay modern.");
-    ImGui::Indent();
-    int op = sOpacity;
-    if (ImGui::SliderInt("Opacity", &op, 30, 100, "%d%%")) {
-        sOpacity = (op + 2) / 5 * 5;
-        sOpacity = sOpacity < 30 ? 30 : sOpacity > 100 ? 100 : sOpacity;
-        Port_SettingSave("modern_hud_opacity", sOpacity);
-        Port_SettingsWrite();
-    }
-    bool t = sTimer != 0, c = sCombo != 0, p = sPortraits != 0;
-    if (ImGui::Checkbox("Draw the timer", &t)) {
-        sTimer = t;
-        Port_SettingSave("modern_hud_timer", sTimer);
-        Port_SettingsWrite();
-    }
-    if (ImGui::Checkbox("Draw the combo counter", &c)) {
-        sCombo = c;
-        Port_SettingSave("modern_hud_combo", sCombo);
-        Port_SettingsWrite();
-    }
-    if (ImGui::Checkbox("Draw the portraits", &p)) {
-        sPortraits = p;
-        Port_SettingSave("modern_hud_portraits", sPortraits);
-        Port_SettingsWrite();
-    }
-    ImGui::Unindent();
-}

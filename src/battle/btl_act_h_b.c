@@ -1,5 +1,6 @@
 #include "common.h"
 #include "battle/btl_act_h.h"
+#include "battle/eft_det_a.h"
 #ifdef PORT
 #include "bt3_zcounter2.h"
 #include "bt3_gameplay_rules.h"
@@ -557,7 +558,7 @@ void BtlActSwitch_SaveEntryPlacement(BtlActHChr *chr) {
     f32 t;
     f32 len;
 
-    BtlStage_GetStartPlace(chr->player, &own, &dir, 0);
+    BtlStage_GetStartPlaceForSwitch(chr->objId, chr->player, &own, &dir, 0);
     BtlStage_GetStartPlace(BtlOpp_GetPlayer(chr), &opp, &dir, 0);
     limit = BtlStage_GetTop();
     dir.x = own.x - opp.x;
@@ -631,7 +632,7 @@ void BtlActSwitch_SetEnterCut(BtlActHChr *chr) {
     Vec4 a;
     Vec4 b;
 
-    BtlStage_GetStartPlace(chr->player, &pos, &rot, 0);
+    BtlStage_GetStartPlaceForSwitch(chr->objId, chr->player, &pos, &rot, 0);
     a.x = pos.x;
     a.y = pos.y - BtlCharApi_GetHeight(chr->objId) * 0.3f;
     a.z = pos.z;
@@ -1611,6 +1612,7 @@ s32 BtlAct_KoSwitchLoad(BtlActIChr *chr, s32 phase) {
 /* 0xF7: first action on the next member's model: placement at its entry point requested, one hidden frame; then 0xF8. */
 s32 BtlAct_KoSwitchEnterWait(BtlActIChr *chr, s32 phase) {
     if (phase == 0) {
+        StgGround_SetSwitchObjId(chr->objId);
         BtlAnim_Play(chr, 0, 0.0f);
         BtlChange_SetDone(chr->player);
         BtlActSwitch_SaveEntryPlacement(chr);
@@ -1647,7 +1649,7 @@ s32 BtlAct_KoSwitchFlyIn(BtlActIChr *chr, s32 phase) {
 
     if (phase == 0) {
         BtlAnim_Play(chr, 0x19, 0.0f);
-        BtlStage_GetStartPlace(chr->player, &pos, &rot, 0);
+        BtlStage_GetStartPlaceForSwitch(chr->objId, chr->player, &pos, &rot, 0);
         BtlMove_TurnToPoint(chr, &pos, 3.14159265f, 3.14159265f);
         BtlMove_TurnModelYaw(chr, 3.14159265f, 1.0f);
         BtlCharSnd_PlayCommon(chr, BtlParam_GetDashSound(chr));
@@ -1719,6 +1721,7 @@ s32 BtlAct_RoundReset(BtlActIChr *chr, s32 phase) {
         BtlActChange_Finish(chr);
     }
     if (phase == 3) {
+        StgGround_ClearSwitchObjId(chr->objId);
         BtlChar_SetFxBit(chr, 5);
         BtlChar_SetFlag(chr, 0xD5);
         BtlChar_SetFlag(chr, 0xCD);

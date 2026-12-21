@@ -86,7 +86,6 @@ void SkillPanel_Draw(void);                     // ... the panel over the pictur
 bool ModernHud_Active(void);
 void ModernHud_FontWarm(void);
 void ModernHud_Draw(void);
-void ModernHud_Settings(void);
 static int sForceTab = -1;                     // BT3_UI_OPEN=<tab>: open at start on that tab (testing)
 static int sCapKind, sCapPlayer, sCapAction;   // waiting for a key (1) or a controller button (2) to bind
 static Uint64 sCapUntil;                       // ... until then: a controller has no button that is not a binding, so the wait ends by itself
@@ -1914,7 +1913,7 @@ static void menu_page(int tab, int page, PortVideo &v) {
     case 7: online_tab(); break;
     case 8: ModsUi_Tab(); break;
     case 9: tech_tab(); break;
-    case 10: if (page == 0) camera_tab(); break;
+    case 10: camera_tab(); break;
     }
 }
 

@@ -10,6 +10,7 @@
 
 #include <ctype.h>
 #include <math.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include "fight_panels.h"
@@ -25,8 +26,8 @@ inline float fmin2(float a, float b) { return a < b ? a : b; }
 inline float fmax2(float a, float b) { return a > b ? a : b; }
 
 /* ------------------------------------------------------------------------------------------------- the layout */
-const float kBarX0 = 206, kBarX1 = 606;
-const float kPipX = 214, kPipStep = 22, kPipW = 17;
+const float kBarX0 = 341, kBarX1 = 741;
+const float kPipX = 214, kPipStep = 19.5f, kPipW = 14.5f, kPipH = 17, kPipY = 21;
 const float kKiX = 196, kKiStep = 70, kKiW = 67;
 const float kFaceX = 100, kFaceY = 92, kArtW = 236;
 
@@ -38,24 +39,36 @@ const float kBar[7][2][3] = {
 };
 const float kOutline[4] = {0, 0, 0, 0.9f};   /* every part's outline */
 const float kLost[4] = {228, 28, 28, 0.95f}; /* health and ki just lost, before it runs down */
-const float kMp[2][3] = {{130, 210, 255}, {40, 110, 255}};              /* the max power gauge */
-const float kKi[2][2][3] = {{{255, 222, 84}, {240, 168, 10}}, {{255, 170, 60}, {255, 96, 30}}}; /* [powered up][dark/light] */
+const float kMp[2][3] = {{130, 210, 255}, {40, 110, 255}};              /* powered-up fill */
+const float kKiBorder[3] = {235, 235, 235};                                /* white empty-cell frame */                                  /* permanent gold frame */
+const float kKiBack[3] = {115, 115, 115};                                      /* grey empty-cell interior */                                          /* black empty-cell interior */
+const float kKiFill[2][3] = {{220, 165, 35}, {190, 125, 15}};                /* brighter, more vivid gold normal ki fill */
+const float kKi[2][2][3] = {{{255, 222, 84}, {240, 168, 10}}, {{255, 170, 60}, {255, 96, 30}}}; /* original Max Power/Powered Up palette */
 const float kStatColour[4][3] = {{232, 70, 52}, {70, 200, 255}, {120, 150, 255}, {255, 210, 60}};
 const char *const kStatShort[4] = {"ATK", "SPD", "DEF", "KI"};
 const char *const kMsgLabel[5] = {"combo-counter/0/0", "combo-max-power/0/0", "combo-lock-on/0/0", "combo-first-attack/0/0", "combo-boost/0/0"};
 const char *const kMsgEnglish[5] = {"Counter!", "MAX POWER!", "Lock on", "First Attack!", "BOOST!"};
 const float kMsgColour[5][3] = {{255, 120, 30}, {40, 160, 255}, {255, 170, 30}, {235, 70, 40}, {255, 140, 20}};
 
-/* the stroke every row follows: a gentle curve falling toward the middle of the screen */
-inline float curve(float x) { return 20.0f + 0.000105f * (x - 150.0f) * (x - 150.0f); }
+/* Every row follows the health line's curve. Keep its two outer endpoints fixed,
+   but invert the bow around the straight line joining the first reserve to the bar's end. */
+inline float curve(float x) {
+    const float x0 = kPipX, x1 = kBarX1;
+    const float y0 = 20.0f + 0.000105f * (x0 - 150.0f) * (x0 - 150.0f);
+    const float y1 = 20.0f + 0.000105f * (x1 - 150.0f) * (x1 - 150.0f);
+    const float t = (x - x0) / (x1 - x0);
+    const float chord = y0 + (y1 - y0) * t;
+    return chord + 0.000105f * (x - x0) * (x1 - x);
+}
 
 /* ------------------------------------------------------------------------------------------------- the view */
 struct View {
     bool right;
-    float u, ox, oy, W; /* pixels a design unit; the picture's corner and width in pixels */
-    float dx, dy;       /* a shake, pixels */
-    float X(float x) const { return ox + (right ? W - x * u : x * u) + dx; }
-    float Y(float y) const { return oy + y * u + dy; }
+    float u, ox, oy, W;
+    float dx, dy;
+    float sx, sy;
+    float X(float x) const { return ox + (right ? W - x * u * sx : x * u * sx) + dx; }
+    float Y(float y) const { return oy + y * u * sy + dy; }
 };
 
 /* ------------------------------------------------------------------------------------------------- the animation */
@@ -63,7 +76,8 @@ struct Anim {
     bool init;
     int key;
     double frameAt, hitAt, kiAt;
-    float trail, lastHp, ki, kiTrail, lastKi, blast, mp;
+    float trail, lastHp, ki, kiTrail, lastKi, blast, mp, mpMode;
+    uint8_t kiGlowMask; /* cells that have begun charging keep their halo until emptied */
     float stat[4];
     bool up[4];
     bool hitSeqSet, comboOn, dmgToSet, msgSeqSet, msgOn;
@@ -135,17 +149,29 @@ struct TextOpts {
     TextOpts() : grad(false), bottom(0), outline(0), outlineSize(0), lean(0), baseline(false), follow(0), fit(0) {}
 };
 
+struct Offsets {
+    float portraitX, portraitY, stocksX, stocksY, healthX, healthY, kiX, kiY, statsX, statsY, comboX, comboY, timerX, timerY;
+    float portraitScale, stocksScale, healthScale, kiScale, statsScale, comboScale, timerScale;
+    float portraitAlpha, stocksAlpha, healthAlpha, kiAlpha, statsAlpha, comboAlpha, timerAlpha;
+    float portraitWidth, portraitHeight, stocksWidth, stocksHeight, healthWidth, healthHeight, kiWidth, kiHeight, statsWidth, statsHeight, comboWidth, comboHeight, timerWidth, timerHeight;
+    uint32_t portraitColor, stocksColor, healthColor, kiColor, statsColor, comboColor, timerColor;
+    Offsets() : portraitX(0), portraitY(0), stocksX(0), stocksY(0), healthX(0), healthY(0), kiX(0), kiY(0), statsX(0), statsY(0), comboX(0), comboY(0), timerX(0), timerY(0), portraitScale(1), stocksScale(1), healthScale(1), kiScale(1), statsScale(1), comboScale(1), timerScale(1), portraitAlpha(1), stocksAlpha(1), healthAlpha(1), kiAlpha(1), statsAlpha(1), comboAlpha(1), timerAlpha(1), portraitWidth(1), portraitHeight(1), stocksWidth(1), stocksHeight(1), healthWidth(1), healthHeight(1), kiWidth(1), kiHeight(1), statsWidth(1), statsHeight(1), comboWidth(1), comboHeight(1), timerWidth(1), timerHeight(1), portraitColor(0xFFFFFFFFu), stocksColor(0xFFFFFFFFu), healthColor(0xFFFFFFFFu), kiColor(0xFFFFFFFFu), statsColor(0xFFFFFFFFu), comboColor(0xFFFFFFFFu), timerColor(0xFFFFFFFFu) {}
+};
+
 template <class Sink>
 struct Painter {
     Sink &s;
     float u, ox, oy, W;
-    float A;      /* the whole HUD's alpha: its fade times the setting */
+    float A;
+    float tintR, tintG, tintB;
     double now;
-    Painter(Sink &sink, float u_, float ox_, float oy_, float W_, float A_, double now_) : s(sink), u(u_), ox(ox_), oy(oy_), W(W_), A(A_), now(now_) {}
+    Painter(Sink &sink, float u_, float ox_, float oy_, float W_, float A_, double now_) : s(sink), u(u_), ox(ox_), oy(oy_), W(W_), A(A_), tintR(1.0f), tintG(1.0f), tintB(1.0f), now(now_) {}
 
-    View view(bool right, float dx = 0.0f, float dy = 0.0f) const { View v; v.right = right; v.u = u; v.ox = ox; v.oy = oy; v.W = W; v.dx = dx; v.dy = dy; return v; }
+    View view(bool right, float dx = 0.0f, float dy = 0.0f, float sx = 1.0f, float sy = 1.0f) const { View v; v.right = right; v.u = u; v.ox = ox; v.oy = oy; v.W = W; v.dx = dx; v.dy = dy; v.sx = sx; v.sy = sy; return v; }
+    void set_tint(uint32_t c) { tintR = (float)((c >> 16) & 255u) / 255.0f; tintG = (float)((c >> 8) & 255u) / 255.0f; tintB = (float)(c & 255u) / 255.0f; }
 
     Rgba rgba(float r, float g, float b, float a) const {
+        r *= tintR; g *= tintG; b *= tintB;
         int al = (int)floorf(255.0f * a * A + 0.5f);
         al = al < 0 ? 0 : al > 255 ? 255 : al;
         return ((unsigned)floorf(r) << 24) | ((unsigned)floorf(g) << 16) | ((unsigned)floorf(b) << 8) | (unsigned)al;
@@ -186,6 +212,197 @@ struct Painter {
             s.band(st.top, st.bot, st.ct, st.cb, st.n);
         }
     }
+    /* A steady 12-layer gold edge based on the character-change panel, fitted to a ki cell. */
+    void gold_edge_glow(const Strip &st) {
+        const int last = st.n - 1;
+        float shape[8] = {
+            st.top[0], st.top[1],
+            st.top[2 * last], st.top[2 * last + 1],
+            st.bot[2 * last], st.bot[2 * last + 1],
+            st.bot[0], st.bot[1]
+        };
+        float center[2] = {0.0f, 0.0f};
+        for (int i = 0; i < 4; i++) { center[0] += shape[2 * i] * 0.25f; center[1] += shape[2 * i + 1] * 0.25f; }
+        const float halfW = (shape[2] - shape[0]) * 0.5f;
+        const float halfH = (shape[7] - shape[1]) * 0.5f;
+        /* Fixed halo: at most 0.9 units outwards per side, leaving room inside the 3-unit gap
+           between neighbouring ki cells. The vertical spread gives it visible thickness. */
+        for (int layer = 12; layer >= 1; layer--) {
+            const float t = (float)layer / 12.0f;
+            const float growX = 1.0f + 0.9f * t / halfW;
+            const float growY = 1.0f + 3.0f * t / halfH;
+            float expanded[8];
+            for (int i = 0; i < 4; i++) {
+                expanded[2 * i] = center[0] + (shape[2 * i] - center[0]) * growX;
+                expanded[2 * i + 1] = center[1] + (shape[2 * i + 1] - center[1]) * growY;
+            }
+            const float alpha = 0.025f + 0.0075f * (float)layer;
+            s.poly(expanded, 4, rgba(255, 205, 60, alpha));
+        }
+    }
+
+    void gold_edge_line(const Strip &st) {
+        const int last = st.n - 1;
+        const float shape[8] = {
+            st.top[0], st.top[1],
+            st.top[2 * last], st.top[2 * last + 1],
+            st.bot[2 * last], st.bot[2 * last + 1],
+            st.bot[0], st.bot[1]
+        };
+        s.path(shape, 4, rgba(255, 215, 105, 190.0f / 255.0f), 1.25f * u, true);
+    }
+
+    /* Max Power: animated electrical paths stay attached to both ends of the blue fill.
+       Their travelling waves move along the charged portion as the right endpoint advances. */
+    void draw_max_power_particles(const View &v, float x0, float x1, float progress) {
+        if (progress <= 0.015f || x1 <= x0) return;
+        const float span = x1 - x0;
+        const float centerY = 50.0f;
+        const float pulse = 0.78f + 0.22f * sinf((float)now * 13.0f);
+        const float fractions[7] = {0.0f, 0.16f, 0.33f, 0.50f, 0.67f, 0.84f, 1.0f};
+
+        /* Each bolt spans the whole blue line. Only its interior points move:
+           both ends remain locked to the beginning and the current charge tip. */
+        for (int i = 0; i < 4; ++i) {
+            const float phase = (float)now * (8.0f + (float)i * 1.35f) + (float)i * 1.73f;
+            const float direction = (i & 1) ? -1.0f : 1.0f;
+            float pts[14];
+            for (int p = 0; p < 7; ++p) {
+                const float t = fractions[p];
+                const float x = x0 + span * t;
+                float yOffset = 0.0f;
+                if (p > 0 && p < 6) {
+                    const float travelling = phase - t * 10.5f;
+                    const float envelope = 0.65f + 0.35f * sinf(t * 3.14159265f);
+                    yOffset = direction * envelope *
+                        (2.7f * sinf(travelling) + 0.8f * sinf(travelling * 1.9f + (float)i));
+                }
+                pts[2 * p] = v.X(x);
+                pts[2 * p + 1] = v.Y(curve(x) + centerY + yOffset);
+            }
+            s.path(pts, 7, rgba(25, 125, 255, 0.88f * pulse), 4.8f * u, false);
+            s.path(pts, 7, rgba(125, 215, 255, 0.98f * pulse), 2.1f * u, false);
+            s.path(pts, 7, rgba(245, 252, 255, pulse), 0.95f * u, false);
+        }
+
+        /* Both attachment points sparkle; the right one follows the growing fill. */
+        const float startX = v.X(x0), startY = v.Y(curve(x0) + centerY);
+        const float tipX = v.X(x1), tipY = v.Y(curve(x1) + centerY);
+        s.glow(startX, startY, 8.0f * u, rgba(210, 245, 255, 0.82f * pulse),
+               rgba(55, 155, 255, 0.58f * pulse));
+        s.glow(tipX, tipY, 13.0f * u, rgba(210, 245, 255, 0.95f * pulse),
+               rgba(55, 155, 255, 0.72f * pulse));
+        s.glow(tipX, tipY, 7.0f * u, rgba(255, 255, 255, 0.95f * pulse),
+               rgba(135, 220, 255, 0.58f * pulse));
+        s.disc(startX, startY, 1.8f * u, rgba(220, 245, 255, 0.92f * pulse));
+        s.disc(tipX, tipY, 2.7f * u, rgba(255, 255, 255, pulse));
+        s.disc(tipX, tipY, 1.25f * u, rgba(255, 255, 255, 1.0f));
+    }
+
+    /* Powered Up has a white-gold flash at the retreating end of its fill.
+       It deliberately has no electrical paths: violet sparks remain independent. */
+    void draw_powered_up_tip(const View &v, float tipX) {
+        const float tipY = curve(tipX) + 49.0f;
+        const float pulse = 0.76f + 0.24f * sinf((float)now * 14.0f);
+        const float px = v.X(tipX), py = v.Y(tipY);
+        s.glow(px, py, 12.0f * u, rgba(255, 245, 205, 0.92f * pulse),
+               rgba(255, 185, 55, 0.62f * pulse));
+        s.glow(px, py, 6.5f * u, rgba(255, 255, 255, 0.98f * pulse),
+               rgba(255, 220, 125, 0.70f * pulse));
+        s.disc(px, py, 2.5f * u, rgba(255, 255, 255, pulse));
+        s.disc(px, py, 1.1f * u, rgba(255, 255, 255, 1.0f));
+    }
+
+    /* Powered Up gets its own violet atmosphere and drifting white/violet motes.
+       The aura hugs both long edges; sparks orbit the full five-section silhouette. */
+    void draw_powered_up_aura(const View &v, float x0, float x1, const float *heights) {
+        /* A broader, layered violet aura makes the full silhouette stand out from the background. */
+        for (int i = 0; i <= 16; ++i) {
+            const float t = (float)i / 16.0f;
+            const float x = x0 + (x1 - x0) * t;
+            const float scaled = t * 5.0f;
+            const int section = scaled >= 4.0f ? 4 : (int)scaled;
+            const float local = section == 4 ? 0.0f : scaled - (float)section;
+            const float h0 = heights[section];
+            const float h1 = section < 4 ? heights[section + 1] : heights[section];
+            const float height = h0 + (h1 - h0) * local;
+            const float y = curve(x) + 44.0f;
+            const float wobble = 2.4f * sinf((float)now * 2.6f + t * 9.0f);
+            s.glow(v.X(x), v.Y(y - 3.0f + wobble), 16.0f * u,
+                   rgba(210, 135, 255, 0.48f), rgba(130, 45, 235, 0.22f));
+            s.glow(v.X(x), v.Y(y + height + 3.0f + wobble), 15.0f * u,
+                   rgba(195, 110, 255, 0.42f), rgba(115, 35, 220, 0.18f));
+        }
+    }
+
+    /* Powered Up: intermittent, clearly visible violet-white lightning bolts
+       appear at changing positions along the whole five-section bar. */
+    void draw_powered_up_lightning(const View &v, float x0, float x1, const float *heights) {
+        if (x1 <= x0) return;
+        const int tick = (int)floor(now * 5.5);
+        for (int i = 0; i < 8; ++i) {
+            /* A stable hash per time slice makes each bolt jump to a new random-looking
+               position and shape without introducing nondeterministic game state. */
+            const float seed = (float)(tick * 17 + i * 31);
+            const float r0 = 0.5f + 0.5f * sinf(seed * 12.9898f + 0.7f);
+            const float r1 = 0.5f + 0.5f * sinf(seed * 7.233f + 2.1f);
+            const float r2 = 0.5f + 0.5f * sinf(seed * 19.731f + 4.3f);
+            const float t = 0.035f + 0.93f * r0;
+            const float x = x0 + (x1 - x0) * t;
+            const float scaled = t * 5.0f;
+            const int section = scaled >= 4.0f ? 4 : (int)scaled;
+            const float local = section == 4 ? 0.0f : scaled - (float)section;
+            const float h0 = heights[section];
+            const float h1 = section < 4 ? heights[section + 1] : heights[section];
+            const float height = h0 + (h1 - h0) * local;
+            const float side = (i & 1) ? -1.0f : 1.0f;
+            const float length = 9.0f + 9.0f * r1;
+            const float sway = (r2 - 0.5f) * 9.0f;
+            const float baseY = curve(x) + 44.0f + (side < 0.0f ? height : 0.0f);
+            const float pts[10] = {
+                v.X(x), v.Y(baseY),
+                v.X(x + sway * 0.22f), v.Y(baseY + side * length * 0.32f),
+                v.X(x - sway * 0.38f), v.Y(baseY + side * length * 0.61f),
+                v.X(x + sway), v.Y(baseY + side * length * 0.82f),
+                v.X(x + sway * 0.72f), v.Y(baseY + side * length)
+            };
+            const float pulse = 0.72f + 0.28f * sinf((float)now * 18.0f + i * 2.4f);
+            s.path(pts, 5, rgba(125, 55, 220, 0.90f * pulse), 5.2f * u, false);
+            s.path(pts, 5, rgba(220, 165, 255, 0.98f * pulse), 2.7f * u, false);
+            s.path(pts, 5, rgba(235, 205, 255, 0.98f * pulse), 1.15f * u, false);
+            const float bx = v.X(x), by = v.Y(baseY);
+            s.glow(bx, by, 7.0f * u, rgba(235, 195, 255, 0.72f * pulse),
+                   rgba(155, 75, 245, 0.38f * pulse));
+        }
+    }
+
+    void draw_powered_up_sparks(const View &v, float x0, float x1, const float *heights) {
+        for (int i = 0; i < 28; ++i) {
+            const float phase = (float)fmod(now * (0.13 + 0.018 * (i % 5)) + i * 0.137, 1.0);
+            const float x = x0 + 2.0f + (x1 - x0 - 4.0f) * phase;
+            const float edge = (i & 1) ? -1.0f : 1.0f;
+            const float t = (x - x0) / (x1 - x0);
+            const float scaled = t * 5.0f;
+            const int section = scaled >= 4.0f ? 4 : (int)scaled;
+            const float local = section == 4 ? 0.0f : scaled - (float)section;
+            const float h0 = heights[section];
+            const float h1 = section < 4 ? heights[section + 1] : heights[section];
+            const float height = h0 + (h1 - h0) * local;
+            const float drift = 3.5f + 4.0f * sinf((float)now * 3.1f + i * 1.7f);
+            const float y = curve(x) + 44.0f + (edge > 0.0f ? 0.0f : height)
+                          + edge * drift;
+            const float px = v.X(x), py = v.Y(y);
+            const float pulse = 0.45f + 0.55f * (0.5f + 0.5f * sinf((float)now * 6.0f + i * 2.4f));
+            const float radius = (i % 4 == 0 ? 2.5f : 1.55f) * u;
+            const Rgba colour = (i % 3 == 0)
+                ? rgba(255, 255, 255, pulse)
+                : rgba(220, 165, 255, 0.95f * pulse);
+            s.glow(px, py, (i % 4 == 0 ? 9.0f : 6.5f) * u,
+                   rgba(220, 155, 255, 0.48f * pulse), rgba(145, 65, 235, 0.20f * pulse));
+            s.disc(px, py, radius, colour);
+        }
+    }
+
     void outline(const Strip &st, Rgba c, float th) {
         float pts[2 * 200];
         int k = 0;
@@ -335,32 +552,36 @@ struct Painter {
         A = keep;
     }
 
-    void draw_timer(const Timer &timer, float cxPx) {
+    void draw_timer(const Timer &timer, float cxPx, float dyPx, float scale = 1.0f, float alpha = 1.0f, float width = 1.0f, float height = 1.0f, uint32_t color = 0xFFFFFFFFu) {
         if (!timer.set) {
             return;
         }
+        const float baseU = u, baseA = A, keepR = tintR, keepG = tintG, keepB = tintB;
+        u = baseU * (scale > 0.0f ? scale : 1.0f); A = baseA * clamp01(alpha); set_tint(color);
+        const float ux = u * (width > 0.0f ? width : 1.0f), uy = u * (height > 0.0f ? height : 1.0f);
         /* (the Lua draws at hud.w / 2 and 6 / 62 units from the top: here pixels from the picture's centre line) */
-        const float cx = cxPx, w = 132 * u, h = 62 * u, sl = 14 * u, top = oy + 6 * u;
+        const float cx = cxPx, w = 132 * ux, h = 62 * uy, sl = 14 * ux, top = oy + dyPx + 6 * uy;
         const float a[2] = {cx - w / 2, top}, b[2] = {cx + w / 2, top}, c[2] = {cx + w / 2 - sl, top + h}, d[2] = {cx - w / 2 + sl, top + h};
-        const float dn = 4 * u;
+        const float dn = 4 * uy;
         const float sa[2] = {a[0], a[1] + dn}, sb[2] = {b[0], b[1] + dn}, sc2[2] = {c[0], c[1] + dn}, sd[2] = {d[0], d[1] + dn};
         const Rgba sh = rgba(0, 0, 0, 0.35f);
         plate(sa, sb, sc2, sd, sh, sh, sh, sh);
         plate(a, b, c, d, rgba(30, 60, 118, 0.95f), rgba(30, 60, 118, 0.95f), rgba(7, 16, 38, 0.95f), rgba(7, 16, 38, 0.95f));
         const float quad[8] = {a[0], a[1], b[0], b[1], c[0], c[1], d[0], d[1]};
-        s.path(quad, 4, rgba(140, 190, 255, 0.7f), 1.4f * u, true);
-        const float ln[4] = {cx - w / 2 + sl + 6 * u, top + h + 5 * u, cx + w / 2 - sl - 6 * u, top + h + 5 * u};
-        s.path(ln, 2, rgba(150, 235, 255, 0.9f), 2.5f * u, false);
+        s.path(quad, 4, rgba(140, 190, 255, 0.7f), 1.4f * fmin2(ux, uy), true);
+        const float ln[4] = {cx - w / 2 + sl + 6 * ux, top + h + 5 * uy, cx + w / 2 - sl - 6 * ux, top + h + 5 * uy};
+        s.path(ln, 2, rgba(150, 235, 255, 0.9f), 2.5f * fmin2(ux, uy), false);
         if (timer.clock && timer.value < 0) { /* no limit: a lemniscate, leaning as the numbers do */
             float pts[2 * 64];
-            const float r = 34 * u;
+            const float rx = 34 * ux, ry = 34 * uy;
             for (int i = 0; i < 64; i++) {
                 const float t = 2 * kPi * (float)i / 64.0f, dd = 1.0f + sinf(t) * sinf(t);
-                const float x = r * cosf(t) / dd, y = r * sinf(t) * cosf(t) / dd * 1.25f;
+                const float x = rx * cosf(t) / dd, y = ry * sinf(t) * cosf(t) / dd * 1.25f;
                 pts[2 * i] = cx + x - 0.16f * y; pts[2 * i + 1] = top + h * 0.5f + y;
             }
-            s.path(pts, 64, rgba(4, 10, 28, 0.95f), 12 * u, true);
-            s.path(pts, 64, rgba(225, 245, 255, 1), 5 * u, true);
+            s.path(pts, 64, rgba(4, 10, 28, 0.95f), 12 * fmin2(ux, uy), true);
+            s.path(pts, 64, rgba(225, 245, 255, 1), 5 * fmin2(ux, uy), true);
+            u = baseU; A = baseA; tintR = keepR; tintG = keepG; tintB = keepB;
             return;
         }
         const int t = timer.value > 999 ? 999 : timer.value < 0 ? 0 : timer.value;
@@ -370,16 +591,18 @@ struct Painter {
         snprintf(num, sizeof(num), "%d", t);
         TextOpts o;
         o.grad = true; o.bottom = low ? rgba(255, 90, 60, pulse) : rgba(169, 226, 255, 1); o.outline = rgba(4, 10, 28, 0.95f);
-        o.outlineSize = 52 * u * 0.08f; o.lean = 0.16f; o.baseline = true;
-        s.text(cx, oy + 56 * u, num, 52 * u, low ? rgba(255, 210, 200, pulse) : rgba(255, 255, 255, 1), 1, o);
+        o.outlineSize = 52 * fmin2(ux, uy) * 0.08f; o.lean = 0.16f; o.baseline = true;
+        s.text(cx, oy + dyPx + 56 * uy, num, 52 * fmin2(ux, uy), low ? rgba(255, 210, 200, pulse) : rgba(255, 255, 255, 1), 1, o);
+        u = baseU; A = baseA; tintR = keepR; tintG = keepG; tintB = keepB;
     }
 
-    void draw_side(int side, bool right, const SideIn &f, Anim &an, bool portraits, bool gauges, bool combo, const char *wordHits, const char *wordDamage,
+    void draw_side(int side, bool right, const SideIn &f, Anim &an, const Offsets &offsets, bool portraits, bool gauges, bool health, bool kiGauge, bool stocks, bool stats, bool combo, const char *wordHits, const char *wordDamage,
                    const char *const *msgs, bool dot) {
         (void)side;
         View v = view(right);
+        const float baseU = u;
         if (!gauges) {
-            if (combo) { draw_combo(v, f, an, wordHits, wordDamage, msgs, dot); }
+            if (combo) { const float keepA = A, r = tintR, g = tintG, b = tintB; u = baseU * offsets.comboScale; A = keepA * offsets.comboAlpha; set_tint(offsets.comboColor); const float comboX = (right ? -offsets.comboX : offsets.comboX) * baseU; draw_combo(view(right, comboX, offsets.comboY * baseU, offsets.comboWidth, offsets.comboHeight), f, an, wordHits, wordDamage, msgs, dot); u = baseU; A = keepA; tintR = r; tintG = g; tintB = b; }
             return;
         }
         const float hpMax = f.hpMax > 0 ? (float)f.hpMax : 10000.0f;
@@ -387,13 +610,14 @@ struct Painter {
         int bars = ((int)hpMax + 9999) / 10000;
         bars = bars < 1 ? 1 : bars > 7 ? 7 : bars;
         int left = 0;
-        if (hp > 0) { left = ((int)hp + 9999) / 10000; left = left > 7 ? 7 : left; }
+        if (hp > 0) { left = ((int)hp + 9999) / 10000; left = left > bars ? bars : left; }
         const float dt = an.frameAt >= 0.0 ? fmin2((float)(now - an.frameAt), 0.25f) : 0.0f;
         an.frameAt = now;
         const int key = (f.active << 16) | (f.chara + 1);
         if (!an.init || key != an.key) {
             an.init = true; an.key = key; an.trail = hp; an.lastHp = hp; an.ki = (float)f.ki; an.blast = (float)f.blast;
             an.kiTrail = (float)f.ki; an.lastKi = (float)f.ki; an.mp = (float)f.maxPower / 30000.0f;
+            an.mpMode = (f.maxPower > 0 || f.poweredUp) ? 1.0f : 0.0f;
         }
         if (hp < an.lastHp) { an.hitAt = now; } /* (each hit of a combo keeps the white standing while it goes on) */
         an.lastHp = hp;
@@ -404,7 +628,9 @@ struct Painter {
         } else {
             an.trail = hp;
         }
+        const float kiBefore = an.ki;
         an.ki = an.ki + ((float)f.ki - an.ki) * clamp01(dt * 14.0f);
+        const bool kiRising = an.ki > kiBefore + 0.01f;
         /* ki spent: as health, the part just lost stands in red, then runs down to the ki. It stands as long as ki keeps
            going: a charged attack spends it in steps. */
         if ((float)f.ki < an.lastKi) { an.kiAt = now; }
@@ -418,50 +644,63 @@ struct Painter {
         }
         an.blast = an.blast + ((float)f.blast - an.blast) * clamp01(dt * 10.0f);
         an.mp = an.mp + (clamp01((float)f.maxPower / 30000.0f) - an.mp) * clamp01(dt * 14.0f);
+        const float mpModeTarget = (f.maxPower > 0 || f.poweredUp) ? 1.0f : 0.0f;
+        an.mpMode += (mpModeTarget - an.mpMode) * clamp01(dt * 12.0f);
 
         /* the corner's shade, so that the parts read over a bright sky */
         s.glow(v.X(80), v.Y(40), 620 * u, rgba(5, 12, 32, 0.55f), rgba(5, 12, 32, 0.22f));
 
         /* the fighter */
         if (portraits) {
-            const float wx0 = v.X(0), wx1 = v.X(230);
-            const float win[4] = {fmin2(wx0, wx1), v.Y(0), fmax2(wx0, wx1), v.Y(210)};
-            const float fade[4] = {v.X(kFaceX + 8), v.Y(kFaceY - 10), 52 * u, 116 * u};
-            s.portrait(side, v.X(kFaceX), v.Y(kFaceY), kArtW * u, right, win, fade, rgba(255, 255, 255, 1));
+            const float keepA = A, r = tintR, g = tintG, b = tintB; u = baseU * offsets.portraitScale; A = keepA * offsets.portraitAlpha; set_tint(offsets.portraitColor);
+            View portraitV = view(right, offsets.portraitX * baseU, offsets.portraitY * baseU, offsets.portraitWidth, offsets.portraitHeight);
+            const float wx0 = portraitV.X(0), wx1 = portraitV.X(230);
+            const float win[4] = {fmin2(wx0, wx1), portraitV.Y(0), fmax2(wx0, wx1), portraitV.Y(210)};
+            const float fade[4] = {portraitV.X(kFaceX + 8), portraitV.Y(kFaceY - 10), 52 * u * offsets.portraitWidth, 116 * u * offsets.portraitHeight};
+            s.portrait(side, portraitV.X(kFaceX), portraitV.Y(kFaceY), kArtW * u * offsets.portraitWidth, right, win, fade, rgba(255, 255, 255, 1), offsets.portraitHeight);
+            u = baseU; A = keepA; tintR = r; tintG = g; tintB = b;
         }
 
+        Strip st;
+        if (stocks) {
+        const float keepA = A, r = tintR, g = tintG, b = tintB; u = baseU * offsets.stocksScale; A = keepA * offsets.stocksAlpha; set_tint(offsets.stocksColor);
+        View stockV = view(right, offsets.stocksX * baseU, offsets.stocksY * baseU, offsets.stocksWidth, offsets.stocksHeight); /* independently scaled stock gauge */
         /* blast stock: the number under the fighter, the blade round it lit as the next stock fills */
         const float stock = an.blast / 100000.0f;
         const int count = (int)floorf(stock + 0.001f), most = f.blastMax / 100000;
         const float part = (count >= most && most > 0) ? 1.0f : stock - (float)count;
-        Strip st;
         const Rgba dark = rgba(6, 16, 40, 0.85f);
-        blade(st, v, 1.0f, [dark](float) { return dark; });
+        blade(st, stockV, 1.0f, [dark](float) { return dark; });
         outline(st, outlineC(), 1 * u);
         if (part > 0.01f) {
             const Rgba c0 = rgba(70, 170, 255, 1), c1 = rgba(215, 250, 255, 1);
-            blade(st, v, part, [c0, c1](float t) { return mix(c0, c1, t); });
+            blade(st, stockV, part, [c0, c1](float t) { return mix(c0, c1, t); });
         }
         char num[8];
         snprintf(num, sizeof(num), "%d", count < 0 ? 0 : count > 99 ? 99 : count);
-        number(v, num, 58, 258, 66);
+        number(stockV, num, 58, 258, 66);
+        u = baseU; A = keepA; tintR = r; tintG = g; tintB = b;
+        }
 
         /* health shakes for a moment after a hit */
         const float shake = (now - an.hitAt) < 0.25 ? (1.0f - (float)(now - an.hitAt) / 0.25f) * 3.0f : 0.0f;
-        View w = v;
+        View w = view(right, offsets.healthX * baseU, offsets.healthY * baseU);
         if (shake > 0.0f) {
-            w = view(right, cosf((float)fmod(now, 6.2831853 / 70.0) * 70.0f) * shake * u * 0.4f * (right ? -1.0f : 1.0f),
-                     sinf((float)fmod(now, 6.2831853 / 90.0) * 90.0f) * shake * u * 0.6f);
+            w = view(right, cosf((float)fmod(now, 6.2831853 / 70.0) * 70.0f) * shake * baseU * 0.4f * (right ? -1.0f : 1.0f) + offsets.healthX * baseU,
+                     sinf((float)fmod(now, 6.2831853 / 90.0f) * 90.0f) * shake * baseU * 0.6f + offsets.healthY * baseU);
         }
 
+        if (health) {
+        const float keepA = A, r = tintR, g = tintG, b = tintB; u = baseU * offsets.healthScale; A = keepA * offsets.healthAlpha; set_tint(offsets.healthColor); w.u = u; w.sx = offsets.healthWidth; w.sy = offsets.healthHeight;
         /* the reserve bars: one pip per bar after the one being spent, each in its bar's colour */
-        for (int i = 0; i <= bars - 2; i++) {
+        /* Keep all six reserve slots visible, even when this fighter has fewer than seven bars. */
+        for (int i = 0; i < 6; i++) {
             const float x = kPipX + (float)i * kPipStep;
             const int n = i + 1;
             if (n < left) {
-                strip(st, w, x, x + kPipW, 4, 8, 8, 4, 4, col(kBar[n - 1][1], 1, 1), col(kBar[n - 1][0], 1, 1));
+                strip(st, w, x, x + kPipW, kPipY, kPipH, kPipH, 4, 4, col(kBar[n - 1][1], 1, 1), col(kBar[n - 1][0], 1, 1));
             } else {
-                strip(st, w, x, x + kPipW, 4, 8, 8, 4, 4, rgba(8, 18, 40, 0.85f), rgba(8, 18, 40, 0.85f));
+                strip(st, w, x, x + kPipW, kPipY, kPipH, kPipH, 4, 4, rgba(8, 18, 40, 0.85f), rgba(8, 18, 40, 0.85f));
             }
             outline(st, outlineC(), 1 * u);
         }
@@ -488,7 +727,12 @@ struct Painter {
             strip(st, w, x0 + 8 - c0, xe + 8 - c1, 18, s0, s1, c0, c1, rgba(255, 255, 255, 0.35f), rgba(255, 255, 255, 0.35f));
         }
         #undef MH_THICK
+        u = baseU; A = keepA; tintR = r; tintG = g; tintB = b;
+        }
 
+        if (kiGauge) {
+        const float keepA = A, r = tintR, g = tintG, b = tintB; u = baseU * offsets.kiScale; A = keepA * offsets.kiAlpha; set_tint(offsets.kiColor);
+        View kiView = view(right, offsets.kiX * baseU, offsets.kiY * baseU, offsets.kiWidth, offsets.kiHeight);
         /* ki: one cell per bar, close together, along the same stroke. Then the max power gauge: charging on with full ki
            fills it, shown as blue spreading over the full cells; when it is full the powered-up mode begins and the same
            gauge is its time, running down in blue. */
@@ -498,30 +742,203 @@ struct Painter {
         const bool mp = f.poweredUp; /* the powered-up state itself (FpSide::poweredUp), not "ki is full" */
         const float pulse = mp ? 0.85f + 0.15f * sinf((float)fmod(now, 6.2831853 / 8.0) * 8.0f) : 1.0f;
         const float charge = (!mp && an.mp > 0.004f) ? 0.8f + 0.2f * sinf((float)fmod(now, 6.2831853 / 14.0) * 14.0f) : 1.0f; /* (a quicker flicker while it fills) */
+        const bool normalKiStyle = !mp && an.mp <= 0.004f;
         const float *m0 = kMp[0], *m1 = kMp[1];
-        const float *k0 = kKi[0][0], *k1 = kKi[0][1];
-        if (mp) { k0 = m0; k1 = m1; }
+        const float kiRowEnd = kKiX + (float)(kiBars - 1) * kKiStep + kKiW;
+        const float kiRowWidth = kiRowEnd - kKiX;
+        const float cellsKeepA = A;
+        A *= (1.0f - an.mpMode);
+        const float *oldK0 = kKi[0][0], *oldK1 = kKi[0][1];
+        if (mp) { oldK0 = m0; oldK1 = m1; }
         for (int i = 0; i < kiBars; i++) {
             const float x = kKiX + (float)i * kKiStep;
             const float fill = mp ? clamp01(mpCells - (float)i) : clamp01(ki - (float)i);
-            const float g = mp ? 0.0f : clamp01(mpCells - (float)i); /* (the max power filling, over the ki) */
+            const float previousFill = mp ? fill : clamp01(kiBefore / 20000.0f - (float)i);
+            const float g = mp ? 0.0f : clamp01(mpCells - (float)i);
             const bool on = fill >= 0.999f;
-            strip(st, w, x, x + kKiW, 44, 12, 12, 6, 6, rgba(6, 14, 34, 0.85f), rgba(6, 14, 34, 0.85f));
-            outline(st, outlineC(), ((on || g > 0.0f) ? 2.0f : 1.2f) * u);
-            const float lost = mp ? 0.0f : clamp01(an.kiTrail / 20000.0f - (float)i); /* (the ki just spent, under what is left) */
+            if (normalKiStyle) {
+                /* Gold styling applies only to ordinary ki, not to Max Power charging or Powered Up. */
+                strip(st, kiView, x, x + kKiW, 44, 12, 12, 6, 6,
+                      col(kKiBorder, 1.0f, 1), col(kKiBorder, 1.0f, 1), false);
+                /* Once a cell starts filling, keep its halo even if charging stops part-way.
+                   Clear it only when that cell is emptied; a full cell therefore stays lit too. */
+                const uint8_t cellBit = (uint8_t)(1u << i);
+                if (fill <= 0.001f) { an.kiGlowMask = (uint8_t)(an.kiGlowMask & (uint8_t)~cellBit); }
+                else if (fill >= 0.999f || (kiRising && fill > previousFill + 0.0001f)) {
+                    an.kiGlowMask = (uint8_t)(an.kiGlowMask | cellBit);
+                }
+                const bool goldGlow = (an.kiGlowMask & cellBit) != 0;
+                if (goldGlow) { gold_edge_glow(st); }
+                s.band(st.top, st.bot, st.ct, st.cb, st.n);
+                outline(st, outlineC(), 1.0f * u);
+                if (goldGlow) { gold_edge_line(st); }
+                strip(st, kiView, x + 2.5f, x + 2.5f + (kKiW - 5), 46.5f, 7, 7, 5, 5,
+                      col(kKiBack, 1.0f, 0.85f), col(kKiBack, 1.0f, 0.85f));
+            } else {
+                /* Keep the original appearance for Max Power charging and the active Powered Up state. */
+                strip(st, kiView, x, x + kKiW, 44, 12, 12, 6, 6,
+                      rgba(6, 14, 34, 0.85f), rgba(6, 14, 34, 0.85f));
+                outline(st, outlineC(), ((on || g > 0.0f) ? 2.0f : 1.2f) * u);
+            }
+            const float lost = mp ? 0.0f : clamp01(an.kiTrail / 20000.0f - (float)i);
             if (lost > fill + 0.01f) {
-                strip(st, w, x + 2.5f, x + 2.5f + (kKiW - 5) * lost, 46.5f, 7, 7, 5, 5, lostC(), lostC());
+                strip(st, kiView, x + 2.5f, x + 2.5f + (kKiW - 5) * lost, 46.5f, 7, 7, 5, 5, lostC(), lostC());
             }
             if (fill > 0.01f) {
-                strip(st, w, x + 2.5f, x + 2.5f + (kKiW - 5) * fill, 46.5f, 7, 7, 5, 5, col(k0, pulse, 1), col(k1, pulse, 1));
+                const float *f0 = normalKiStyle ? kKiFill[0] : oldK0;
+                const float *f1 = normalKiStyle ? kKiFill[1] : oldK1;
+                strip(st, kiView, x + 2.5f, x + 2.5f + (kKiW - 5) * fill, 46.5f, 7, 7, 5, 5,
+                      col(f0, normalKiStyle ? 1.0f : pulse, 1), col(f1, normalKiStyle ? 1.0f : pulse, 1));
             }
             if (g > 0.01f) {
-                strip(st, w, x + 2.5f, x + 2.5f + (kKiW - 5) * g, 46.5f, 7, 7, 5, 5, col(m0, charge, 1), col(m1, charge, 1));
+                strip(st, kiView, x + 2.5f, x + 2.5f + (kKiW - 5) * g, 46.5f, 7, 7, 5, 5,
+                      col(m0, charge, 1), col(m1, charge, 1));
             }
         }
+        A = cellsKeepA;
+        if (an.mpMode > 0.001f) {
+            A *= an.mpMode;
+            const float progress = clamp01(an.mp);
 
-        draw_stats(v, f, an, dt);
-        if (combo) { draw_combo(v, f, an, wordHits, wordDamage, msgs, dot); }
+            if (!mp) {
+                /* Max Power flames sit behind the gauge; electrical arcs are still drawn over its charge line. */
+                /* Max Power charging: restore the original single navy bar and centered blue line. */
+                strip(st, kiView, kKiX, kiRowEnd, 44, 12, 12, 6, 6,
+                      rgba(8, 27, 68, 1), rgba(5, 17, 46, 1));
+                outline(st, outlineC(), 1.0f * u);
+                if (progress > 0.001f) {
+                    const float lineStart = kKiX + 4.0f;
+                    const float lineEnd = lineStart + (kiRowWidth - 8.0f) * progress;
+                    strip(st, kiView, lineStart, lineEnd, 49.0f, 2.0f, 2.0f, 0, 0,
+                          rgba(130, 210, 255, 1), rgba(40, 110, 255, 1));
+                    draw_max_power_particles(kiView, lineStart, lineEnd, progress);
+                }
+            } else {
+                /* Powered Up: five connected sections that widen continuously.
+                   Each section starts at the previous section's ending height. */
+                const float heights[5] = {16.0f, 18.0f, 20.0f, 22.5f, 25.0f};
+                const float sectorWidth = kiRowWidth / 5.0f;
+                Strip sections[5];
+                float contour[2 * 100];
+                int contourCount = 0;
+
+                /* The top edge stays level; the lower edge widens from one
+                   section's starting height to the next height. The fifth
+                   section remains at the final 25-unit thickness. */
+                for (int i = 0; i < 5; ++i) {
+                    const float x0 = kKiX + sectorWidth * (float)i;
+                    const float x1 = (i == 4) ? kiRowEnd : kKiX + sectorWidth * (float)(i + 1);
+                    const float endHeight = (i < 4) ? heights[i + 1] : heights[i];
+                    strip(sections[i], kiView, x0, x1, 44.0f, heights[i], endHeight,
+                          i == 0 ? 5.0f : 0.0f, i == 4 ? 5.0f : 0.0f,
+                          rgba(48, 24, 82, 1), rgba(30, 14, 55, 1));
+                    for (int p = (i == 0 ? 0 : 1); p < sections[i].n; ++p) {
+                        contour[2 * contourCount] = sections[i].top[2 * p];
+                        contour[2 * contourCount + 1] = sections[i].top[2 * p + 1];
+                        ++contourCount;
+                    }
+                }
+                /* Build one closed perimeter for the entire five-section
+                   silhouette. A single path avoids seams and doubled strokes
+                   where neighbouring section outlines used to meet. */
+                int perimeterCount = 0;
+                for (int i = 0; i < 5; ++i) {
+                    const Strip &section = sections[i];
+                    for (int p = (i == 0 ? 0 : 1); p < section.n; ++p) {
+                        contour[2 * perimeterCount] = section.top[2 * p];
+                        contour[2 * perimeterCount + 1] = section.top[2 * p + 1];
+                        ++perimeterCount;
+                    }
+                }
+                for (int i = 4; i >= 0; --i) {
+                    const Strip &section = sections[i];
+                    for (int p = section.n - 1; p >= (i == 4 ? 0 : 1); --p) {
+                        contour[2 * perimeterCount] = section.bot[2 * p];
+                        contour[2 * perimeterCount + 1] = section.bot[2 * p + 1];
+                        ++perimeterCount;
+                    }
+                }
+                draw_powered_up_aura(kiView, kKiX, kiRowEnd, heights);
+                s.path(contour, perimeterCount, rgba(190, 160, 255, 1), 3.0f * u, true);
+
+                /* Gold follows the same widening profile and stays inset inside
+                   the violet frame throughout the fill animation. */
+                for (int i = 0; i < 5; ++i) {
+                    const float x0 = kKiX + sectorWidth * (float)i;
+                    const float x1 = (i == 4) ? kiRowEnd : kKiX + sectorWidth * (float)(i + 1);
+                    const float width = x1 - x0;
+                    const float startHeight = heights[i];
+                    const float endHeight = (i < 4) ? heights[i + 1] : heights[i];
+                    const float sectorProgress = clamp01(progress * 5.0f - (float)i);
+                    if (sectorProgress > 0.001f) {
+                        /* Fill nearly the whole violet interior: keep only a
+                           narrow safety margin so the background cannot show as
+                           a conspicuous gap at the start of the first section. */
+                        const float inset = 1.5f;
+                        const float fillStart = x0 + inset;
+                        const float fillEnd = fillStart + (width - 2.0f * inset) * sectorProgress;
+                        const float t0 = (fillStart - x0) / width;
+                        const float t1 = (fillEnd - x0) / width;
+                        const float fillHeight0 = startHeight + (endHeight - startHeight) * t0 - 2.0f;
+                        const float fillHeight1 = startHeight + (endHeight - startHeight) * t1 - 2.0f;
+                        strip(st, kiView, fillStart, fillEnd, 46.0f, fillHeight0,
+                              fillHeight1, 0, 0,
+                              rgba(255, 205, 65, 1), rgba(220, 145, 20, 1));
+                    }
+                }
+
+                /* Track the exact end of the active gold section as it drains. */
+                if (progress > 0.001f) {
+                    const float activeScaled = progress * 5.0f;
+                    int activeSection = (int)activeScaled;
+                    float sectorProgress = activeScaled - (float)activeSection;
+                    if (activeSection >= 5) {
+                        activeSection = 4;
+                        sectorProgress = 1.0f;
+                    } else if (sectorProgress < 0.001f && activeSection > 0) {
+                        --activeSection;
+                        sectorProgress = 1.0f;
+                    }
+                    const float activeX0 = kKiX + sectorWidth * (float)activeSection;
+                    const float activeX1 = activeSection == 4
+                        ? kiRowEnd : kKiX + sectorWidth * (float)(activeSection + 1);
+                    const float tipX = activeX0 + 1.5f
+                        + (activeX1 - activeX0 - 3.0f) * sectorProgress;
+                    draw_powered_up_tip(kiView, tipX);
+                }
+
+                /* One filled quadrilateral per divider: unlike stroked paths,
+                   this has no doubled centre line or overlapping end caps. */
+                for (int i = 1; i < 5; ++i) {
+                    const float x = kKiX + sectorWidth * (float)i;
+                    const float topY = curve(x) + 44.0f;
+                    const float joinHeight = heights[i];
+                    const float xTop = kiView.X(x);
+                    const float yTop = kiView.Y(topY);
+                    const float xBottom = kiView.X(x);
+                    const float yBottom = kiView.Y(topY + joinHeight);
+                    const float dx = xBottom - xTop;
+                    const float dy = yBottom - yTop;
+                    const float length = sqrtf(dx * dx + dy * dy);
+                    const float halfWidth = 1.0f * u;
+                    const float nx = length > 0.001f ? -dy / length * halfWidth : halfWidth;
+                    const float ny = length > 0.001f ? dx / length * halfWidth : 0.0f;
+                    const float divider[8] = {
+                        xTop + nx, yTop + ny,
+                        xTop - nx, yTop - ny,
+                        xBottom - nx, yBottom - ny,
+                        xBottom + nx, yBottom + ny
+                    };
+                    s.poly(divider, 4, rgba(0, 0, 0, 1));
+                }
+                draw_powered_up_sparks(kiView, kKiX, kiRowEnd, heights);
+                draw_powered_up_lightning(kiView, kKiX, kiRowEnd, heights);
+            }
+        }
+        A = keepA; u = baseU; tintR = r; tintG = g; tintB = b;
+        }
+        if (stats) { const float keepA = A, r = tintR, g = tintG, b = tintB; u = baseU * offsets.statsScale; A = keepA * offsets.statsAlpha; set_tint(offsets.statsColor); draw_stats(view(right, offsets.statsX * baseU, offsets.statsY * baseU, offsets.statsWidth, offsets.statsHeight), f, an, dt); u = baseU; A = keepA; tintR = r; tintG = g; tintB = b; }
+        if (combo) { const float keepA = A, r = tintR, g = tintG, b = tintB; u = baseU * offsets.comboScale; A = keepA * offsets.comboAlpha; set_tint(offsets.comboColor); const float comboX = (right ? -offsets.comboX : offsets.comboX) * baseU; draw_combo(view(right, comboX, offsets.comboY * baseU, offsets.comboWidth, offsets.comboHeight), f, an, wordHits, wordDamage, msgs, dot); u = baseU; A = keepA; tintR = r; tintG = g; tintB = b; }
     }
 };
 
@@ -531,7 +948,7 @@ struct Labels {
     const char *msg[5];              /* the five event messages */
     bool dot;                        /* thousands with a dot (es, pt) */
 };
-struct Options { float opacity; bool gauges, timer, combo, portraits; };
+struct Options { float opacity; bool gauges, timer, combo, portraits, health, ki, stocks, stats; Offsets offsets; };
 
 struct Hud {
     Anim an[2];
@@ -582,13 +999,13 @@ bool draw_hud(Sink &s, Hud &h, const FpState &st, double now, float u, float ox,
             in.hudHits = 0; in.hudDamage = -1; in.hitSeq = h.an[side].hitSeq; in.msgSeq = h.an[side].msgSeq;
         }
         if (o.gauges || o.combo) {
-            p.draw_side(side, place == 1, in, h.an[side], o.portraits, o.gauges, o.combo, lb.hits, lb.damage, lb.msg, lb.dot);
+            p.draw_side(side, place == 1, in, h.an[side], o.offsets, o.portraits, o.gauges, o.health, o.ki, o.stocks, o.stats, o.combo, lb.hits, lb.damage, lb.msg, lb.dot);
         }
     }
-    // In Gameplay modern, an unlimited fight has no timer indicator at all (not even its frame).
-    if (o.timer && !(g->timerClock != 0 && g->timer < 0)) {
+    // The timer renderer handles the unlimited clock with its animated infinity mark.
+    if (o.timer) {
         Timer t; t.set = g->battle && g->timerSet; t.value = g->timer; t.clock = g->timerClock != 0;
-        p.draw_timer(t, ox + W * 0.5f);
+        p.draw_timer(t, ox + W * 0.5f + o.offsets.timerX * u, o.offsets.timerY * u, o.offsets.timerScale, o.offsets.timerAlpha, o.offsets.timerWidth, o.offsets.timerHeight, o.offsets.timerColor);
     }
     return true;
 }
