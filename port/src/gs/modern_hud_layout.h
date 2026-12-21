@@ -682,18 +682,31 @@ struct Painter {
                         ++contourCount;
                     }
                 }
-                /* Complete the outside contour along the stepped lower edge, right to left. */
-                for (int i = 4; i >= 0; --i) {
+                /* Draw the outer edges separately. Do not close the whole stepped contour:
+                   its connecting edges would duplicate the black separators drawn below. */
+                s.path(contour, contourCount, rgba(190, 160, 255, 1), 1.5f * u, false);
+                for (int i = 0; i < 5; ++i) {
                     const Strip &section = sections[i];
-                    for (int p = section.n - 1; p >= 0; --p) {
-                        if (contourCount < 100) {
-                            contour[2 * contourCount] = section.bot[2 * p];
-                            contour[2 * contourCount + 1] = section.bot[2 * p + 1];
-                            ++contourCount;
-                        }
+                    float lower[2 * 100];
+                    for (int p = 0; p < section.n; ++p) {
+                        lower[2 * p] = section.bot[2 * p];
+                        lower[2 * p + 1] = section.bot[2 * p + 1];
                     }
+                    s.path(lower, section.n, rgba(190, 160, 255, 1), 1.5f * u, false);
                 }
-                s.path(contour, contourCount, rgba(190, 160, 255, 1), 1.5f * u, true);
+                const Strip &firstSection = sections[0];
+                const Strip &lastSection = sections[4];
+                const float leftEdge[4] = {
+                    firstSection.top[0], firstSection.top[1],
+                    firstSection.bot[0], firstSection.bot[1]
+                };
+                const int lastPoint = lastSection.n - 1;
+                const float rightEdge[4] = {
+                    lastSection.top[2 * lastPoint], lastSection.top[2 * lastPoint + 1],
+                    lastSection.bot[2 * lastPoint], lastSection.bot[2 * lastPoint + 1]
+                };
+                s.path(leftEdge, 2, rgba(190, 160, 255, 1), 1.5f * u, false);
+                s.path(rightEdge, 2, rgba(190, 160, 255, 1), 1.5f * u, false);
 
                 /* Gold fills the same five connected steps in order, preserving each height. */
                 for (int i = 0; i < 5; ++i) {
