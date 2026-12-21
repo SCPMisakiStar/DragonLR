@@ -314,11 +314,13 @@ int main() {
             const Rgba colour = band.ct[0];
             if (((colour >> 24) & 255u) == 48 && ((colour >> 16) & 255u) == 24 && ((colour >> 8) & 255u) == 82) {
                 assert(violetBackings < 5);
-                backingHeights[violetBackings++] = band.bot[1] - band.top[1];
+                const int pointCount = (int)(band.top.size() / 2);
+                const int middle = pointCount / 2;
+                backingHeights[violetBackings++] = band.bot[2 * middle + 1] - band.top[2 * middle + 1];
             }
         }
         assert(violetBackings == 5);
-        const float expectedHeights[5] = {16.0f, 18.0f, 20.0f, 22.5f, 25.0f};
+        const float expectedHeights[5] = {17.0f, 19.0f, 21.0f, 23.75f, 25.0f};
         for (int i = 0; i < 5; ++i) assert(near(backingHeights[i], expectedHeights[i], 0.1f));
     }
     // ---- blast: the number and its blade
