@@ -153,7 +153,7 @@ public class LauncherActivity extends Activity {
         return option;
     }
 
-    private void addLauncherArtwork(FrameLayout frame) {
+    private void addLauncherArtwork(FrameLayout frame, boolean hasVideo) {
         Bitmap composite = null;
         try {
             composite = Bitmap.createBitmap(2712, 1220, Bitmap.Config.ARGB_8888);
@@ -179,7 +179,7 @@ public class LauncherActivity extends Activity {
             image.setScaleType(ImageView.ScaleType.FIT_XY);
             // El arte actúa como una capa translúcida: deja ver el vídeo sin atenuar
             // el overlay ni los controles que se dibujan por encima.
-            image.setAlpha(0.5f);
+            image.setAlpha(hasVideo ? 0.5f : 1.0f);
             frame.addView(image, new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT,
                     FrameLayout.LayoutParams.MATCH_PARENT));
@@ -253,9 +253,11 @@ public class LauncherActivity extends Activity {
     private FrameLayout createMenuRoot(boolean showBack) {
         releaseLauncherVideoPlayback(); launcherVideoTexture = null;
         FrameLayout frame = new FrameLayout(this); frame.setBackgroundColor(Color.BLACK);
-        // Orden de capas: fondo negro < vídeo < arte translúcido (50 %) < overlay < controles.
+        String videoPath = launcherVideoPrefs().getString(PREF_LAUNCHER_VIDEO_PATH, "");
+        boolean hasVideo = !videoPath.isEmpty() && new File(videoPath).isFile();
+        // Orden de capas: fondo negro < vídeo < arte (translúcido solo con vídeo) < overlay < controles.
         addLauncherVideoBackground(frame);
-        addLauncherArtwork(frame);
+        addLauncherArtwork(frame, hasVideo);
         addLauncherVideoOverlay(frame);
         if (showBack) {
             addSubmenuArtwork(frame);
