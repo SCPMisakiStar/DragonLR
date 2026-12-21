@@ -252,34 +252,37 @@ struct Painter {
         s.path(shape, 4, rgba(255, 215, 105, 190.0f / 255.0f), 1.25f * u, true);
     }
 
-    /* Max Power: the white flash is anchored to the moving charge tip.
-       Every blue arc terminates at that same point; only its trailing zigzag moves. */
+    /* Max Power: long, erratic electrical branches grow with the charge and converge on its tip. */
     void draw_max_power_particles(const View &v, float x0, float x1, float progress) {
         if (progress <= 0.015f || x1 <= x0) return;
         const float tipX = x1;
         const float tipY = curve(tipX) + 49.0f;
         const float pulse = 0.78f + 0.22f * sinf((float)now * 13.0f);
-        const float lengths[4] = {18.0f, 25.0f, 32.0f, 39.0f};
-        for (int i = 0; i < 4; ++i) {
-            const float span = fmin2(lengths[i], tipX - x0);
+        const float available = tipX - x0;
+        const float growth = clamp01(progress);
+        const float lengthFactors[5] = {0.58f, 0.69f, 0.78f, 0.87f, 0.96f};
+        for (int i = 0; i < 5; ++i) {
+            /* Each branch becomes longer as the blue charge advances; near full charge
+               the longest ones span almost the entire gauge instead of staying near the tip. */
+            const float span = fmin2(available - 2.0f,
+                fmax2(7.0f, available * growth * lengthFactors[i]));
             if (span < 5.0f) continue;
             const float tailX = tipX - span;
-            const float phase = (float)now * (7.0f + i * 1.35f) + i * 1.7f;
+            const float phase = (float)now * (9.0f + i * 2.7f) + i * 2.13f;
             const float side = (i & 1) ? -1.0f : 1.0f;
-            const float y0 = tipY + side * (2.0f + 2.0f * sinf(phase));
-            const float y1 = tipY + side * (5.0f + 2.5f * sinf(phase + 1.1f));
-            const float y2 = tipY - side * (4.0f + 2.0f * sinf(phase + 2.0f));
-            const float y3 = tipY + side * (2.5f * sinf(phase + 2.8f));
-            const float pts[10] = {
-                v.X(tailX), v.Y(y0),
-                v.X(tailX + span * 0.34f), v.Y(y1),
-                v.X(tailX + span * 0.61f), v.Y(y2),
-                v.X(tailX + span * 0.83f), v.Y(y3),
+            const float amp = 3.0f + 3.0f * growth;
+            const float pts[14] = {
+                v.X(tailX), v.Y(tipY + side * amp * sinf(phase * 0.73f)),
+                v.X(tailX + span * (0.19f + 0.025f * sinf(phase * 1.7f))), v.Y(tipY + side * (amp * 1.8f * sinf(phase + 0.8f))),
+                v.X(tailX + span * (0.39f + 0.035f * sinf(phase * 1.31f + 1.2f))), v.Y(tipY - side * (amp * 1.65f * sinf(phase * 1.17f + 1.9f))),
+                v.X(tailX + span * (0.61f + 0.025f * sinf(phase * 1.91f + 2.1f))), v.Y(tipY + side * (amp * 1.9f * sinf(phase * 0.91f + 2.8f))),
+                v.X(tailX + span * (0.82f + 0.018f * sinf(phase * 1.53f + 0.4f))), v.Y(tipY - side * (amp * 1.45f * sinf(phase * 1.43f + 3.7f))),
+                v.X(tipX - span * 0.035f), v.Y(tipY + side * (amp * 0.7f * sinf(phase * 1.23f + 4.6f))),
                 v.X(tipX), v.Y(tipY)
             };
-            s.path(pts, 5, rgba(25, 125, 255, 0.88f * pulse), 4.5f * u, false);
-            s.path(pts, 5, rgba(125, 215, 255, 0.98f * pulse), 2.0f * u, false);
-            s.path(pts, 5, rgba(245, 252, 255, pulse), 0.9f * u, false);
+            s.path(pts, 7, rgba(25, 125, 255, 0.88f * pulse), 4.8f * u, false);
+            s.path(pts, 7, rgba(125, 215, 255, 0.98f * pulse), 2.1f * u, false);
+            s.path(pts, 7, rgba(245, 252, 255, pulse), 0.95f * u, false);
         }
         const float px = v.X(tipX), py = v.Y(tipY);
         s.glow(px, py, 13.0f * u, rgba(210, 245, 255, 0.95f * pulse),
@@ -761,7 +764,7 @@ struct Painter {
                     const float lineEnd = lineStart + (kiRowWidth - 8.0f) * progress;
                     strip(st, kiView, lineStart, lineEnd, 49.0f, 2.0f, 2.0f, 0, 0,
                           rgba(130, 210, 255, 1), rgba(40, 110, 255, 1));
-                    draw_max_power_particles(kiView, lineStart, lineEnd, 1.0f);
+                    draw_max_power_particles(kiView, lineStart, lineEnd, progress);
                 }
             } else {
                 /* Powered Up: five connected sections that widen continuously.
