@@ -1,4 +1,4 @@
-#include "plat_online_music_catalog.h"
+#include "plat_online_music.h"
 
 #include <string.h>
 
