@@ -31,7 +31,6 @@
 #ifdef PORT
 extern void GsGpu_SetPowerUpOutline(float r, float g, float b, float strength);
 extern void GsGpu_ClearPowerUpOutline(void);
-extern s32 GsGpu_GetPowerUpOutline(f32 *out);
 #endif
 
 extern void Vec4_Copy(Vec4 *dst, Vec4 *src);
@@ -520,15 +519,7 @@ void ObjDraw_DrawParts(ObjDrawObj *obj, ObjDrawView *view, s32 mode, u64 tex0, u
     ObjDrawPart *part;
     ObjDrawNode *node;
     f32 k;
-#ifdef PORT
-    f32 outlineData[8] = {0};
-#endif
 
-#ifdef PORT
-    if (mode == 0) {
-        GsGpu_GetPowerUpOutline(outlineData);
-    }
-#endif
     headNode = NULL;
     headPart = NULL;
     if (mode == 1) {
@@ -557,9 +548,6 @@ void ObjDraw_DrawParts(ObjDrawObj *obj, ObjDrawView *view, s32 mode, u64 tex0, u
                         ObjDrawPkt *pkt = Vu1Pkt_CallProg0((part->node == 0x30 && BtlObj_GetSubState(obj) != -1)
                                                                ? mdl->chains[BtlObj_GetSubState(obj)]
                                                                : part->chain);
-#ifdef PORT
-                        memcpy(pkt->unk190, outlineData, sizeof(outlineData));
-#endif
 
                         Mtx_Copy(&pkt->mtxB, &node->mtxB);
                         Mtx_Copy(&pkt->mtxA, &node->mtxA);
@@ -627,9 +615,6 @@ void ObjDraw_DrawParts(ObjDrawObj *obj, ObjDrawView *view, s32 mode, u64 tex0, u
             ObjGs_AddFrameMaskOpaque(fbmsk);
         }
         pkt = Vu1Pkt_CallProg0(headPart->chain);
-#ifdef PORT
-        memcpy(pkt->unk190, outlineData, sizeof(outlineData));
-#endif
         Mtx_Copy(&pkt->mtxB, &headNode->mtxB);
         Mtx_Copy(&pkt->mtxA, &headNode->mtxA);
         Vec4_Copy(&pkt->ofsA, &headPart->ofsA);
