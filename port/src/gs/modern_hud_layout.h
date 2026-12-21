@@ -258,38 +258,37 @@ struct Painter {
     void draw_max_power_particles(const View &v, float x0, float x1, float progress) {
         if (progress <= 0.015f) return;
         const float activeEnd = x0 + (x1 - x0) * progress;
-        if (activeEnd - x0 < 16.0f) return;
-        for (int i = 0; i < 3; ++i) {
-            const float phase = (float)fmod(now * (0.72 + 0.11 * i) + i * 0.37, 1.0);
-            const float span = fmin2(30.0f, fmax2(12.0f, (activeEnd - x0) * 0.22f));
-            const float cx = x0 + 3.0f + phase * fmax2(1.0f, activeEnd - x0 - span - 3.0f);
+        if (activeEnd - x0 < 12.0f) return;
+        /* More numerous, longer and brighter arcs make the charging energy readable at gameplay scale. */
+        for (int i = 0; i < 5; ++i) {
+            const float phase = (float)fmod(now * (0.58 + 0.09 * i) + i * 0.213, 1.0);
+            const float span = fmin2(42.0f, fmax2(16.0f, (activeEnd - x0) * 0.28f));
+            const float cx = x0 + 2.0f + phase * fmax2(1.0f, activeEnd - x0 - span - 2.0f);
             const float cy = curve(cx + span * 0.5f) + 49.0f;
             const float pts[10] = {
-                v.X(cx), v.Y(cy + 1.0f),
-                v.X(cx + span * 0.22f), v.Y(cy - 3.2f),
-                v.X(cx + span * 0.43f), v.Y(cy + 2.8f),
-                v.X(cx + span * 0.66f), v.Y(cy - 2.5f),
-                v.X(cx + span), v.Y(cy + 0.5f)
+                v.X(cx), v.Y(cy + 1.5f),
+                v.X(cx + span * 0.22f), v.Y(cy - 4.8f),
+                v.X(cx + span * 0.43f), v.Y(cy + 4.2f),
+                v.X(cx + span * 0.66f), v.Y(cy - 4.0f),
+                v.X(cx + span), v.Y(cy + 0.8f)
             };
-            const float core[10] = {
-                pts[0], pts[1], pts[2], pts[3], pts[4], pts[5],
-                pts[6], pts[7], pts[8], pts[9]
-            };
-            const float pulse = 0.55f + 0.45f * sinf((float)now * 13.0f + (float)i * 2.1f);
-            s.path(pts, 5, rgba(35, 145, 255, 0.65f * pulse), 2.8f * u, false);
-            s.path(core, 5, rgba(210, 245, 255, 0.95f * pulse), 1.0f * u, false);
+            const float pulse = 0.68f + 0.32f * sinf((float)now * 15.0f + (float)i * 2.1f);
+            s.path(pts, 5, rgba(25, 125, 255, 0.90f * pulse), 5.0f * u, false);
+            s.path(pts, 5, rgba(125, 215, 255, 0.95f * pulse), 2.0f * u, false);
+            s.path(pts, 5, rgba(235, 250, 255, pulse), 1.0f * u, false);
             const float px = v.X(cx + span * (0.18f + 0.62f * phase));
-            const float py = v.Y(cy + 2.0f * sinf((float)now * 9.0f + (float)i));
-            s.glow(px, py, 5.0f * u, rgba(90, 195, 255, 0.55f * pulse), rgba(35, 120, 255, 0.18f * pulse));
-            s.disc(px, py, 1.15f * u, rgba(225, 250, 255, pulse));
+            const float py = v.Y(cy + 2.8f * sinf((float)now * 9.0f + (float)i));
+            s.glow(px, py, 8.0f * u, rgba(105, 210, 255, 0.82f * pulse), rgba(35, 105, 255, 0.34f * pulse));
+            s.disc(px, py, 1.8f * u, rgba(240, 252, 255, pulse));
         }
     }
 
     /* Powered Up gets its own violet atmosphere and drifting white/violet motes.
        The aura hugs both long edges; sparks orbit the full five-section silhouette. */
     void draw_powered_up_aura(const View &v, float x0, float x1, const float *heights) {
-        for (int i = 0; i <= 12; ++i) {
-            const float t = (float)i / 12.0f;
+        /* A broader, layered violet aura makes the full silhouette stand out from the background. */
+        for (int i = 0; i <= 16; ++i) {
+            const float t = (float)i / 16.0f;
             const float x = x0 + (x1 - x0) * t;
             const float scaled = t * 5.0f;
             const int section = scaled >= 4.0f ? 4 : (int)scaled;
@@ -298,18 +297,18 @@ struct Painter {
             const float h1 = section < 4 ? heights[section + 1] : heights[section];
             const float height = h0 + (h1 - h0) * local;
             const float y = curve(x) + 44.0f;
-            const float wobble = 1.5f * sinf((float)now * 2.2f + t * 8.0f);
-            s.glow(v.X(x), v.Y(y - 2.0f + wobble), 10.0f * u,
-                   rgba(195, 115, 255, 0.25f), rgba(130, 55, 220, 0.10f));
-            s.glow(v.X(x), v.Y(y + height + 2.0f + wobble), 9.0f * u,
-                   rgba(175, 90, 255, 0.20f), rgba(115, 40, 205, 0.08f));
+            const float wobble = 2.4f * sinf((float)now * 2.6f + t * 9.0f);
+            s.glow(v.X(x), v.Y(y - 3.0f + wobble), 16.0f * u,
+                   rgba(210, 135, 255, 0.48f), rgba(130, 45, 235, 0.22f));
+            s.glow(v.X(x), v.Y(y + height + 3.0f + wobble), 15.0f * u,
+                   rgba(195, 110, 255, 0.42f), rgba(115, 35, 220, 0.18f));
         }
     }
 
     void draw_powered_up_sparks(const View &v, float x0, float x1, const float *heights) {
-        for (int i = 0; i < 18; ++i) {
-            const float phase = (float)fmod(now * (0.10 + 0.012 * (i % 5)) + i * 0.173, 1.0);
-            const float x = x0 + 3.0f + (x1 - x0 - 6.0f) * phase;
+        for (int i = 0; i < 28; ++i) {
+            const float phase = (float)fmod(now * (0.13 + 0.018 * (i % 5)) + i * 0.137, 1.0);
+            const float x = x0 + 2.0f + (x1 - x0 - 4.0f) * phase;
             const float edge = (i & 1) ? -1.0f : 1.0f;
             const float t = (x - x0) / (x1 - x0);
             const float scaled = t * 5.0f;
@@ -318,16 +317,17 @@ struct Painter {
             const float h0 = heights[section];
             const float h1 = section < 4 ? heights[section + 1] : heights[section];
             const float height = h0 + (h1 - h0) * local;
+            const float drift = 3.5f + 4.0f * sinf((float)now * 3.1f + i * 1.7f);
             const float y = curve(x) + 44.0f + (edge > 0.0f ? 0.0f : height)
-                          + edge * (2.0f + 2.5f * sinf((float)now * 2.8f + i * 1.7f));
+                          + edge * drift;
             const float px = v.X(x), py = v.Y(y);
-            const float pulse = 0.35f + 0.65f * (0.5f + 0.5f * sinf((float)now * 5.0f + i * 2.4f));
-            const float radius = (i % 4 == 0 ? 1.7f : 1.0f) * u;
+            const float pulse = 0.45f + 0.55f * (0.5f + 0.5f * sinf((float)now * 6.0f + i * 2.4f));
+            const float radius = (i % 4 == 0 ? 2.5f : 1.55f) * u;
             const Rgba colour = (i % 3 == 0)
                 ? rgba(255, 255, 255, pulse)
-                : rgba(205, 145, 255, 0.85f * pulse);
-            s.glow(px, py, (i % 4 == 0 ? 6.0f : 4.0f) * u,
-                   rgba(205, 145, 255, 0.24f * pulse), rgba(150, 75, 235, 0.08f * pulse));
+                : rgba(220, 165, 255, 0.95f * pulse);
+            s.glow(px, py, (i % 4 == 0 ? 9.0f : 6.5f) * u,
+                   rgba(220, 155, 255, 0.48f * pulse), rgba(145, 65, 235, 0.20f * pulse));
             s.disc(px, py, radius, colour);
         }
     }
