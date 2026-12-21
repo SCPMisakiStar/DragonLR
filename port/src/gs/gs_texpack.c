@@ -678,9 +678,6 @@ static void image_free(TexPackImage *img) {
     img->allocation_bytes = 0;
 }
 
-    SDL_free(img->file);
-    img->file = NULL;
-}
 /* Decode a payload directly from the .unk trailer. No temporary file is created. */
 static int load_memory(const uint8_t *data, size_t size, TexPackImage *img) {
     uint8_t *f;
