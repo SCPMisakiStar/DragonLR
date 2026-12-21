@@ -21,10 +21,42 @@ import android.widget.Toast;
 
 import org.libsdl.app.SDLActivity;
 
+import java.util.Collections;
+import java.util.List;
+
 /** SDL's activity with the on-screen controller on top (port/android/loader.cpp). */
 public class GameActivity extends SDLActivity {
     private TouchControls touchControls;
     private MusicLibraryStore musicLibraryStore;
+
+    /**
+     * Returns the enabled online-music metadata currently stored by the launcher.
+     * This is a Java-side bridge for game systems; it does not add entries to the
+     * native song selector or imply that a track is licensed for playback.
+     */
+    public List<MusicLibraryStore.Track> getOnlineMusicLibrary() {
+        MusicLibraryStore store = musicLibraryStore;
+        if (store == null) return Collections.emptyList();
+        try {
+            return store.list(true);
+        } catch (RuntimeException unavailable) {
+            return Collections.emptyList();
+        }
+    }
+
+    /**
+     * Returns only enabled tracks whose in-game playback rights were verified.
+     * The native audio/catalog integration can consume this list in a later block.
+     */
+    public List<MusicLibraryStore.Track> getPlayableOnlineMusic() {
+        MusicLibraryStore store = musicLibraryStore;
+        if (store == null) return Collections.emptyList();
+        try {
+            return store.listPlayable();
+        } catch (RuntimeException unavailable) {
+            return Collections.emptyList();
+        }
+    }
     private LinearLayout touchEditorToolbar;
     private TextView touchEditorVisibilityButton;
     private TextView touchEditorCollapseButton;
