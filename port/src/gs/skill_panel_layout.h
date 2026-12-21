@@ -394,6 +394,101 @@ void plate(Sink &s, bool left, float W, float x, float y, float w, float h, floa
     s.poly(p, 4, colour);
 }
 
+/* Sparking-style energy plates: angular ends, layered body and a restrained animated-looking edge.
+   Colours are selected by move class; geometry is mirrored by the same X transform as the original plates. */
+struct EnergyPalette { unsigned glow, edge, body, inner, shine; };
+inline EnergyPalette energy_palette(int kind) {
+    if (kind == KIND_ULTIMATE) {
+        return {0xD94BFF55u, 0xE77CFFFFu, 0x37104DEEu, 0x190A2BEFu, 0xF4C8FFFFu};
+    }
+    if (kind == KIND_SPECIAL) {
+        return {0xFFCA3655u, 0xFFD45EFFu, 0x49300CEEu, 0x211606F0u, 0xFFF0A8FFu};
+    }
+    return {0x35CFFFFFu, 0x55DFFFFFu, 0x0B3657EEu, 0x071C32F0u, 0xC8F7FFFFu};
+}
+template <class Sink>
+void energy_plate(Sink &s, bool left, float W, float x, float y, float w, float h,
+                  float lean, const EnergyPalette &p, float opacity) {
+    (void)lean;
+    #define EP_X(v) (left ? (v) : W - (v))
+    /* A clean rectangular plate. The dark body stays opaque; only the thin frame carries
+       a restrained colour gradient from its brighter outer edge into the dark interior. */
+    const float body[8] = {
+        EP_X(x), y, EP_X(x + w), y,
+        EP_X(x + w), y + h, EP_X(x), y + h
+    };
+    s.poly(body, 4, fade(p.body, opacity));
+
+    const float frame[16] = {
+        EP_X(x), y, EP_X(x + w), y,
+        EP_X(x + w), y + h, EP_X(x), y + h,
+        EP_X(x + 1.7f), y + 1.7f,
+        EP_X(x + w - 1.7f), y + 1.7f,
+        EP_X(x + w - 1.7f), y + h - 1.7f,
+        EP_X(x + 1.7f), y + h - 1.7f
+    };
+    const unsigned colours[8] = {
+        fade(p.edge, opacity * 0.58f), fade(p.edge, opacity * 0.58f),
+        fade(p.edge, opacity * 0.58f), fade(p.edge, opacity * 0.58f),
+        fade(p.edge, opacity * 0.12f), fade(p.edge, opacity * 0.12f),
+        fade(p.edge, opacity * 0.12f), fade(p.edge, opacity * 0.12f)
+    };
+    static const unsigned short indices[24] = {
+        0, 1, 5, 0, 5, 4,
+        1, 2, 6, 1, 6, 5,
+        2, 3, 7, 2, 7, 6,
+        3, 0, 4, 3, 4, 7
+    };
+    s.mesh(frame, colours, 8, indices, 24);
+
+    /* A very soft outer tint, not a neon outline. */
+    s.path(body, 4, fade(p.glow, opacity * 0.16f), 2.0f, true);
+    const float top[4] = {EP_X(x + 3.0f), y + 1.0f, EP_X(x + w - 3.0f), y + 1.0f};
+    s.path(top, 2, fade(p.shine, opacity * 0.18f), 0.8f, false);
+    #undef EP_X
+}
+
+/* A row is rotated as one visual unit. Button artwork is deliberately drawn by the
+   original Sink, at a transformed centre, so glyphs and button symbols stay upright. */
+struct RowTransform {
+    float pivotX, pivotY, slope;
+    void point(float x, float y, float *tx, float *ty) const {
+        *tx = x - slope * (y - pivotY);
+        *ty = y + slope * (x - pivotX);
+    }
+};
+template <class Sink>
+struct RowSink {
+    Sink &base;
+    RowTransform tr;
+    void point(float x, float y, float *tx, float *ty) const { tr.point(x, y, tx, ty); }
+    void poly(const float *xy, int n, unsigned c) {
+        float p[16];
+        for (int i = 0; i < n; i++) point(xy[2*i], xy[2*i+1], &p[2*i], &p[2*i+1]);
+        base.poly(p, n, c);
+    }
+    void path(const float *xy, int n, unsigned c, float th, bool closed) {
+        float p[2 * FL_MAX_PTS];
+        n = n > FL_MAX_PTS ? FL_MAX_PTS : n;
+        for (int i = 0; i < n; i++) point(xy[2*i], xy[2*i+1], &p[2*i], &p[2*i+1]);
+        base.path(p, n, c, th, closed);
+    }
+    void mesh(const float *xy, const unsigned *cols, int nv, const unsigned short *idx, int ni) {
+        /* The plate frame has eight vertices; the general cap keeps this proxy bounded. */
+        float p[2 * 64];
+        if (nv > 64) return;
+        for (int i = 0; i < nv; i++) point(xy[2*i], xy[2*i+1], &p[2*i], &p[2*i+1]);
+        base.mesh(p, cols, nv, idx, ni);
+    }
+    void text(float x, float y, const char *str, unsigned c, float size, int align,
+              float fit, unsigned outline, float lean) {
+        float tx, ty; point(x, y, &tx, &ty);
+        /* ImSink's text lean shears glyph vertices around their baseline, matching
+           the row's small rotation without rotating the button artwork. */
+        base.text(tx, ty, str, c, size, align, fit, outline, lean + tr.slope);
+    }
+};
+
 /* Modern button art uses the same PNGs as the TBO controls. L1 is the classic pill;
    the right stick keeps the same circular control language, with its direction made explicit. */
 template <class Sink>
@@ -489,16 +584,21 @@ void list(Sink &s, const FpSide &f, bool left, float t, float sc, float W, bool 
            It follows the same mirrored layout as the rest of each player's panel. */
         const float y = y0;
         const float x = 16.0f + 12.0f * sc + 24.0f * sc + off + 10.0f * sc;
-        plate(s, left, W, x - 28.0f * sc, y - 2.0f * sc, 222.0f * sc, 25.0f * sc, 11.0f * sc,
-              fade(ULTIMATE_EDGE, t));
-        plate(s, left, W, x - 26.0f * sc, y, 218.0f * sc, 21.0f * sc, 10.0f * sc,
-              fade(PLATE, t));
-        s.text(SP_X(x + 14.0f * sc), y + 2.0f * sc, "Cambios", SPECIAL, 15.0f * sc,
-               left ? ALIGN_LEFT : ALIGN_RIGHT, 145.0f * sc, DIGIT_OUTLINE, 0.0f);
+        const EnergyPalette changesPalette = energy_palette(KIND_ULTIMATE);
+        const float pivotX = SP_X(x + 83.0f * sc), pivotY = y + 10.5f * sc;
+        const float slope = left ? -0.035f : 0.035f;
+        RowSink<Sink> row = {s, {pivotX, pivotY, slope}};
+        energy_plate(row, left, W, x - 28.0f * sc, y - 2.0f * sc, 222.0f * sc, 25.0f * sc,
+                     11.0f * sc, changesPalette, t * 0.78f);
+        row.text(SP_X(x + 14.0f * sc), y + 2.0f * sc, "Cambios", SPECIAL, 15.0f * sc,
+                 left ? ALIGN_LEFT : ALIGN_RIGHT, 145.0f * sc, DIGIT_OUTLINE, 0.0f);
         if (buttons) {
-            /* Both control profiles open the team-change selector with L1 + R1. */
-            icon(s, SP_X(x + 154.0f * sc), y + 10.5f * sc, 9.5f * sc, BTN_L1, DIR_NONE, true);
-            icon(s, SP_X(x + 180.0f * sc), y + 10.5f * sc, 9.5f * sc, BTN_R1, DIR_NONE, true);
+            /* Keep the control artwork upright while moving its centre with the row. */
+            float ix, iy;
+            row.point(SP_X(x + 154.0f * sc), pivotY, &ix, &iy);
+            icon(s, ix, iy, 9.5f * sc, BTN_L1, DIR_NONE, true);
+            row.point(SP_X(x + 180.0f * sc), pivotY, &ix, &iy);
+            icon(s, ix, iy, 9.5f * sc, BTN_R1, DIR_NONE, true);
         }
     }
     for (int i = 0; i < n; i++) {
@@ -508,46 +608,56 @@ void list(Sink &s, const FpSide &f, bool left, float t, float sc, float W, bool 
         const float pf = m.kind == KIND_ULTIMATE ? sstep(fx / 0.6f) : 0.0f; /* how far its plate has given way to the flame */
         const float x = 16.0f + 12.0f * sc + 24.0f * sc + off + (ki ? 10.0f * sc : 0.0f);
         const float cost = ki ? (float)m.cost / 20000.0f : (float)m.cost / 100000.0f;
-        plate(s, left, W, x - 2.0f * sc, y - 2.0f * sc, 196.0f * sc, 25.0f * sc, 11.0f * sc,
-              fade(m.usable ? (m.kind == KIND_ULTIMATE ? ULTIMATE_EDGE : PLATE_EDGE)
-                            : muted(m.kind == KIND_ULTIMATE ? ULTIMATE_EDGE : PLATE_EDGE), 1.0f - pf));
-        plate(s, left, W, x, y, 192.0f * sc, 21.0f * sc, 10.0f * sc,
-              fade(m.usable ? PLATE : muted(PLATE), 1.0f - 0.8f * pf)); /* (a faint backing stays under the name) */
-        s.text(SP_X(x + 14.0f * sc), y + 3.0f * sc, m.name, m.usable ? (ki ? SPECIAL : TEXT) : TEXT_OFF, 13.0f * sc,
-               left ? ALIGN_LEFT : ALIGN_RIGHT, 160.0f * sc, pf > 0.02f ? fade(DIGIT_OUTLINE, 0.9f * pf) : 0u, 0.0f);
+        const EnergyPalette palette = energy_palette(m.kind);
+        const float plateH = m.kind == KIND_ULTIMATE ? 27.0f : 24.0f;
+        const float plateY = y - (m.kind == KIND_ULTIMATE ? 3.0f : 1.5f) * sc;
+        const float plateOpacity = m.usable ? 1.0f : 0.62f;
+        const float pivotX = SP_X(x + 96.0f * sc), pivotY = y + 10.5f * sc;
+        const float slope = left ? -0.035f : 0.035f;
+        RowSink<Sink> row = {s, {pivotX, pivotY, slope}};
+        energy_plate(row, left, W, x - 3.0f * sc, plateY, 198.0f * sc, plateH * sc,
+                     11.0f * sc, palette, plateOpacity * (1.0f - pf));
+        row.text(SP_X(x + 14.0f * sc), y + 3.0f * sc, m.name, m.usable ? (ki ? SPECIAL : TEXT) : TEXT_OFF, 13.0f * sc,
+                 left ? ALIGN_LEFT : ALIGN_RIGHT, 160.0f * sc, pf > 0.02f ? fade(DIGIT_OUTLINE, 0.9f * pf) : 0u, 0.0f);
         if (ki) { /* ki cost: one segment a bar */
             const int bars = (int)fmaxf(1.0f, floorf(cost + 0.5f));
             for (int k = 1; k <= bars; k++) {
                 const float sx = x + 16.0f * sc + (float)(k - 1) * 24.0f * sc;
-                plate(s, left, W, sx, y + 23.0f * sc, 21.0f * sc, 4.0f * sc, 2.0f * sc, m.usable ? (f.ki >= k * 20000 ? KI_ON : KI_OFF) : muted(KI_OFF));
+                plate(row, left, W, sx, y + 23.0f * sc, 21.0f * sc, 4.0f * sc, 2.0f, m.usable ? (f.ki >= k * 20000 ? KI_ON : KI_OFF) : muted(KI_OFF));
             }
         } else { /* blast stocks: the number at the plate's end */
             char num[16];
             snprintf(num, sizeof(num), "%d", (int)floorf(cost + 0.5f));
-             s.text(SP_X(x + 183.0f * sc), y - 4.0f * sc, num, m.usable ? TEXT : TEXT_OFF, 24.0f * sc, ALIGN_CENTER, 0.0f,
-                   m.usable ? DIGIT_OUTLINE : muted(DIGIT_OUTLINE), 0.12f);
+             row.text(SP_X(x + 183.0f * sc), y - 4.0f * sc, num, m.usable ? TEXT : TEXT_OFF, 24.0f * sc, ALIGN_CENTER, 0.0f,
+                     m.usable ? DIGIT_OUTLINE : muted(DIGIT_OUTLINE), 0.12f);
         }
         if (buttons) {
             const float bx = x - 13.0f * sc, by = y + 10.5f * sc, ir = 9.5f * sc;
+            /* Transform each icon centre independently; the icon itself remains upright. */
+            auto draw_icon = [&](float cx, int what, int dir) {
+                float ix, iy; row.point(SP_X(cx), by, &ix, &iy);
+                icon(s, ix, iy, ir, what, dir, m.usable);
+            };
             if (modernControls) {
-                /* Match the Modern profile exactly: L1 + R↑ / R↓ for skills;
-                   L1 + Triangle / Square / Circle for Blast 1 / Blast 2 / Ultimate. */
-                icon(s, SP_X(bx - 23.0f * sc), by, ir, BTN_L1, DIR_NONE, m.usable);
+                /* Modern profile: R↑ / R↓ for skills; Triangle / Square / Circle for the other moves. */
                 const int command = m.slot == 0 ? BTN_STICK_R : m.slot == 1 ? BTN_STICK_R :
                                     m.slot == 2 ? BTN_TRIANGLE : m.slot == 3 ? BTN_SQUARE : BTN_CIRCLE;
                 const int direction = m.slot == 0 ? DIR_UP : m.slot == 1 ? DIR_DOWN : DIR_NONE;
-                icon(s, SP_X(bx), by, ir, command, direction, m.usable);
+                /* Keep every modern command in one vertical column.
+                   Special/Ultimate rows add 10 units to the plate x; cancel that
+                   offset for the icon without changing its row height. */
+                draw_icon(bx - (ki ? 10.0f * sc : 0.0f), command, direction);
             } else if (m.kind == KIND_ULTIMATE) {
                 /* Classic profile: L1 + Down + Triangle. */
-                icon(s, SP_X(bx - 46.0f * sc), by, ir, BTN_L1, DIR_NONE, m.usable);
-                icon(s, SP_X(bx - 23.0f * sc), by, ir, -1, DIR_DOWN, m.usable);
-                icon(s, SP_X(bx), by, ir, BTN_TRIANGLE, DIR_NONE, m.usable);
+                draw_icon(bx - 46.0f * sc, BTN_L1, DIR_NONE);
+                draw_icon(bx - 23.0f * sc, -1, DIR_DOWN);
+                draw_icon(bx, BTN_TRIANGLE, DIR_NONE);
             } else {
                 /* Classic profile: L1 + the original button and optional direction. */
-                icon(s, SP_X(bx - (m.dir != DIR_NONE ? 46.0f : 23.0f) * sc), by, ir, BTN_L1, DIR_NONE, m.usable);
-                icon(s, SP_X(bx), by, ir, m.button, DIR_NONE, m.usable);
+                draw_icon(bx - (m.dir != DIR_NONE ? 46.0f : 23.0f) * sc, BTN_L1, DIR_NONE);
+                draw_icon(bx, m.button, DIR_NONE);
                 if (m.dir != DIR_NONE) {
-                    icon(s, SP_X(bx - 23.0f * sc), by, ir, -1, m.dir, m.usable);
+                    draw_icon(bx - 23.0f * sc, -1, m.dir);
                 }
             }
         }
