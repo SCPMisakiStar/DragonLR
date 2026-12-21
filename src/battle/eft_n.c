@@ -881,7 +881,24 @@ s32 EftAura_IsVisible(s32 objId) {
     return ret;
 }
 
-/* 1 when the fighter's visible aura is in the rising phase of a burst. */
+/* 1 when the fighter's visible aura is in the rising phase of a burst. *//* Supplies the live aura colour for the powered-up silhouette pass. The task table is indexed by objId. */
+s32 EftAura_GetRimColor(s32 objId, f32 *out) {
+    EftNTask *task;
+    EftAuraWork *aura;
+
+    if (gEftAuraPool == NULL || out == NULL || objId < 0 || objId >= gPool->count) return 0;
+    task = gPool->tasks[objId];
+    if (task == NULL) return 0;
+    aura = task->work;
+    if (!(aura->flags & 1) || aura->alpha <= 0.001f) return 0;
+    out[0] = aura->colorStart.x * 255.0f;
+    out[1] = aura->colorStart.y * 255.0f;
+    out[2] = aura->colorStart.z * 255.0f;
+    out[3] = aura->alpha * 1.35f;
+    return 1;
+}
+
+
 s32 EftAura_IsBurstRising(s32 objId) {
     s32 ret = 0;
     EftNTask *task;
