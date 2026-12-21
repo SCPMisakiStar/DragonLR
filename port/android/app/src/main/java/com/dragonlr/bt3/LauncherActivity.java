@@ -154,38 +154,27 @@ public class LauncherActivity extends Activity {
     }
 
     private void addLauncherArtwork(FrameLayout frame, boolean hasVideo) {
-        Bitmap composite = null;
-        try {
-            composite = Bitmap.createBitmap(2712, 1220, Bitmap.Config.ARGB_8888);
-            android.graphics.Canvas canvas = new android.graphics.Canvas(composite);
-            String[] layers = {
-                    "launcher/264 sin título_20261208184647.png",
-                    "launcher/264 sin título_20261208184655.png",
-                    "launcher/264 sin título_20261208184659.png"
-            };
-            for (String asset : layers) {
-                Bitmap layer;
-                try (InputStream input = getAssets().open(asset)) {
-                    layer = BitmapFactory.decodeStream(input);
-                }
-                if (layer == null) throw new java.io.IOException("No se pudo decodificar " + asset);
-                canvas.drawBitmap(layer, null,
-                        new Rect(0, 0, composite.getWidth(), composite.getHeight()), null);
-                layer.recycle();
+        // Cada asset se conserva como una vista independiente. Solo el primer
+        // asset es el fondo decorativo; logo, marcos y paneles permanecen opacos.
+        String[] layers = {
+                "launcher/264 sin título_20261208184647.png",
+                "launcher/264 sin título_20261208184655.png",
+                "launcher/264 sin título_20261208184659.png"
+        };
+        for (int i = 0; i < layers.length; i++) {
+            try (InputStream input = getAssets().open(layers[i])) {
+                Bitmap bitmap = BitmapFactory.decodeStream(input);
+                if (bitmap == null) throw new java.io.IOException("No se pudo decodificar " + layers[i]);
+                ImageView image = new ImageView(this);
+                image.setImageBitmap(bitmap);
+                image.setScaleType(ImageView.ScaleType.FIT_XY);
+                image.setAlpha(i == 0 && hasVideo ? 0.5f : 1.0f);
+                frame.addView(image, new FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT));
+            } catch (Exception error) {
+                DiagnosticsManager.record("No se pudo cargar la capa del Launcher " + layers[i] + ": " + error.getMessage());
             }
-
-            ImageView image = new ImageView(this);
-            image.setImageBitmap(composite);
-            image.setScaleType(ImageView.ScaleType.FIT_XY);
-            // El arte actúa como una capa translúcida: deja ver el vídeo sin atenuar
-            // el overlay ni los controles que se dibujan por encima.
-            image.setAlpha(hasVideo ? 0.5f : 1.0f);
-            frame.addView(image, new FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.MATCH_PARENT));
-        } catch (Exception error) {
-            if (composite != null && !composite.isRecycled()) composite.recycle();
-            DiagnosticsManager.record("No se pudo componer el arte del Launcher: " + error.getMessage());
         }
     }
 
