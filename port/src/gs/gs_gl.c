@@ -1096,6 +1096,7 @@ static void frame_end(void) {
             int hotkey = PortInput_Hotkey(&ev);
             if (hotkey == 1) { Ui_Toggle(); continue; }
             if (hotkey == 2) { startSelectPending = 1; continue; }
+            if (hotkey == 3) { Ui_ModernHudToggle(); continue; }
         }
         if (Ui_Event(&ev)) { continue; }
         if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_ESCAPE) { if (!ev.key.repeat && !Ui_QuitAsk()) { exit(0); } /* (asks first) */ }
