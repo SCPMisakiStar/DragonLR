@@ -86,7 +86,6 @@ void SkillPanel_Draw(void);                     // ... the panel over the pictur
 bool ModernHud_Active(void);
 void ModernHud_FontWarm(void);
 void ModernHud_Draw(void);
-void ModernHud_Settings(void);
 static int sForceTab = -1;                     // BT3_UI_OPEN=<tab>: open at start on that tab (testing)
 static int sCapKind, sCapPlayer, sCapAction;   // waiting for a key (1) or a controller button (2) to bind
 static Uint64 sCapUntil;                       // ... until then: a controller has no button that is not a binding, so the wait ends by itself
@@ -836,7 +835,7 @@ static const struct { int count; const char *names[5]; } kSetPages[11] = {
     {1, {"BATALLA DE 2"}},
     {1, {"MODS INSTALADOS"}},
     {1, {"CORRECCIONES"}},
-    {2, {"CÁMARA", "HUD MODERNO"}},
+    {1, {"CÁMARA"}},
 };
 
 // A heading inside a section: a green wedge and the title, with a line under it, then the controls it names.
@@ -1804,24 +1803,6 @@ static int menu_rows(MenuRow *rows) {
 }
 
 
-void Ui_ModernHudToggle(void) { // L3: open the Modern HUD editor directly
-    if (!sReady || sQuit) return;
-    if (!sOpen) {
-        sMisc = false;
-        MenuRow rows[48];
-        const int count = menu_rows(rows);
-        sView = VIEW_PAGE;
-        for (int i = 0; i < count; i++) {
-            if (rows[i].tab == 10 && rows[i].page == 1) {
-                sItem = i;
-                break;
-            }
-        }
-    }
-    set_open(!sOpen);
-}
-
-
 static void menu_leave(void) { // SALIR: back to the launcher
     set_open(false);
     PortAndroidUi_ReturnToLauncher();
@@ -1932,7 +1913,7 @@ static void menu_page(int tab, int page, PortVideo &v) {
     case 7: online_tab(); break;
     case 8: ModsUi_Tab(); break;
     case 9: tech_tab(); break;
-    case 10: if (page == 0) camera_tab(); else if (page == 1) ModernHud_Settings(); break;
+    case 10: camera_tab(); break;
     }
 }
 
