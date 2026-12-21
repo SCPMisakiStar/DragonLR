@@ -125,6 +125,33 @@ int Port_FxAllowSpawn(void) {
 
 
 static GsBackend *sBackend;
+/* Per-object aura outline state, scoped to the fighter model draw that requested it. */
+static int sPowerUpOutlineActive;
+static float sPowerUpOutlineColor[3];
+static float sPowerUpOutlineStrength;
+static float sPowerUpOutlineThickness = 2.6f;
+static float sPowerUpOutlineExpansion;
+
+void GsGpu_SetPowerUpOutline(float r, float g, float b, float strength) {
+    sPowerUpOutlineColor[0] = r;
+    sPowerUpOutlineColor[1] = g;
+    sPowerUpOutlineColor[2] = b;
+    int thickness = Port_Setting("powerup_outline_thickness", 52);
+    int intensity = Port_Setting("powerup_outline_intensity", 100);
+    int expansion = Port_Setting("powerup_outline_expansion", 0);
+    if (thickness < 0) thickness = 0; else if (thickness > 100) thickness = 100;
+    if (intensity < 0) intensity = 0; else if (intensity > 200) intensity = 200;
+    if (expansion < 0) expansion = 0; else if (expansion > 20) expansion = 20;
+    sPowerUpOutlineThickness = 5.2f - (float)thickness * 0.05f;
+    sPowerUpOutlineExpansion = (float)expansion;
+    sPowerUpOutlineStrength = strength * (float)intensity / 100.0f;
+    sPowerUpOutlineActive = sPowerUpOutlineStrength > 0.0f;
+}
+
+void GsGpu_ClearPowerUpOutline(void) {
+    sPowerUpOutlineActive = 0;
+}
+
 
 static int gs_verts_reserve(uint32_t needed);
 static int gs_vu_verts_reserve(uint32_t needed);
@@ -3766,6 +3793,34 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
         u.light2[3] = lk->rim / 100.0f * 1.4f;
         r.uniform = (int)gsVuUniCount;
         gsVuUni[gsVuUniCount++] = u;
+        gsDraws[gsDrawCount++] = r;
+    }
+    /* Powered Up: a pure silhouette contour in the fighter's aura colour. */
+    if (sPowerUpOutlineActive && layer == 1 && gsTargets[d.target].fbp == (uint32_t)gGsMainFbp &&
+        gs_draws_reserve(gsDrawCount + 1u) && gs_vu_uni_reserve(gsVuUniCount + 1u)) {
+        GsDraw r = d;
+        Vu0Uniform outline = u;
+        uint64_t alpha = gGs.alpha[ctx], prim = gGs.prim, zbuf = gGs.zbuf[ctx];
+        gGs.alpha[ctx] = (alpha & ~0xFFull) | 0x48;
+        gGs.prim = prim | (1ull << 6);
+        gGs.zbuf[ctx] = zbuf | (1ull << 32);
+        r.pipeline = pipeline_get(ctx, strip ? 2 : 0, 1, 0);
+        gGs.alpha[ctx] = alpha;
+        gGs.prim = prim;
+        gGs.zbuf[ctx] = zbuf;
+        r.tex = gsWhite;
+        r.mode[0] = 0;
+        r.mode[3] = 0;
+        r.misc[1] = 0.0f;
+        outline.misc[3] = 7.0f;
+        outline.light2[0] = sPowerUpOutlineColor[0];
+        outline.light2[1] = sPowerUpOutlineColor[1];
+        outline.light2[2] = sPowerUpOutlineColor[2];
+        outline.light2[3] = sPowerUpOutlineStrength;
+        outline.target[1] = sPowerUpOutlineThickness;
+        outline.target[2] = sPowerUpOutlineExpansion;
+        r.uniform = (int)gsVuUniCount;
+        gsVuUni[gsVuUniCount++] = outline;
         gsDraws[gsDrawCount++] = r;
     }
 }
