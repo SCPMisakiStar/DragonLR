@@ -717,13 +717,16 @@ struct Painter {
                     const float endHeight = (i < 4) ? heights[i + 1] : heights[i];
                     const float sectorProgress = clamp01(progress * 5.0f - (float)i);
                     if (sectorProgress > 0.001f) {
-                        const float inset = 3.5f;
+                        /* Fill nearly the whole violet interior: keep only a
+                           narrow safety margin so the background cannot show as
+                           a conspicuous gap at the start of the first section. */
+                        const float inset = 1.5f;
                         const float fillStart = x0 + inset;
                         const float fillEnd = fillStart + (width - 2.0f * inset) * sectorProgress;
                         const float t0 = (fillStart - x0) / width;
                         const float t1 = (fillEnd - x0) / width;
-                        const float fillHeight0 = startHeight + (endHeight - startHeight) * t0 - 4.0f;
-                        const float fillHeight1 = startHeight + (endHeight - startHeight) * t1 - 4.0f;
+                        const float fillHeight0 = startHeight + (endHeight - startHeight) * t0 - 2.0f;
+                        const float fillHeight1 = startHeight + (endHeight - startHeight) * t1 - 2.0f;
                         strip(st, kiView, fillStart, fillEnd, 46.0f, fillHeight0,
                               fillHeight1, 0, 0,
                               rgba(255, 205, 65, 1), rgba(220, 145, 20, 1));
