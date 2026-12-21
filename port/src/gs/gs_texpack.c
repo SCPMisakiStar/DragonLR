@@ -141,7 +141,8 @@ static SDL_Condition *sWake;
 static SDL_Thread *sReader;
 static uint32_t sQueue[QUEUE], sHead, sTail; /* the reader takes from sTail */
 static uint32_t *sHeld, sHeldCount;          /* the entries in memory (state 2) */
-static size_t sHeldBytes, sBudget;
+static size_t sHeldBytes, sBudget, sRuntimeBudget;
+static int sRuntimeBudgetValid, sBudgetExplicit;
 static unsigned sTick;
 static int sSync = -1;
 
@@ -1004,8 +1005,11 @@ static int get(int id, TexPackImage *img, int pin) {
     }
     if (sSync < 0) {
         const char *mb = getenv("BT3_PACK_MB");
+        int configuredMB = mb != NULL ? atoi(mb) : 0;
         sSync = getenv("BT3_PACK_SYNC") != NULL && atoi(getenv("BT3_PACK_SYNC")) != 0;
-        sBudget = mb != NULL && atoi(mb) > 0 ? (size_t)atoi(mb) << 20 : default_budget();
+        sBudgetExplicit = configuredMB > 0;
+        sBudget = sBudgetExplicit ? (size_t)configuredMB << 20 :
+                  sRuntimeBudgetValid ? sRuntimeBudget : default_budget();
         sHeld = malloc(sCount * sizeof(uint32_t));
         sLock = SDL_CreateMutex();
         sWake = SDL_CreateCondition();
@@ -1098,4 +1102,38 @@ void TexPack_Release(int id) {
     SDL_LockMutex(sLock);
     if (sEntries[id].pins != 0) sEntries[id].pins--;
     SDL_UnlockMutex(sLock);
+}
+
+/* Runtime cache budget supplied by the Android device profile. BT3_PACK_MB remains
+   an explicit override; trim only at this renderer-safe call site. */
+void TexPack_SetBudget(size_t budget) {
+    SDL_Mutex *lock = sLock;
+    if (budget == 0) return;
+    if (lock != NULL) SDL_LockMutex(lock);
+    sRuntimeBudget = budget;
+    sRuntimeBudgetValid = 1;
+    if (lock != NULL) {
+        if (sSync >= 0 && !sBudgetExplicit) {
+            sBudget = budget;
+            trim(UINT32_MAX);
+        }
+        SDL_UnlockMutex(lock);
+    }
+}
+
+/* Runtime cache budget supplied by the Android device profile. BT3_PACK_MB remains
+   an explicit override; trim only at this renderer-safe call site. */
+void TexPack_SetBudget(size_t budget) {
+    SDL_Mutex *lock = sLock;
+    if (budget == 0) return;
+    if (lock != NULL) SDL_LockMutex(lock);
+    sRuntimeBudget = budget;
+    sRuntimeBudgetValid = 1;
+    if (lock != NULL) {
+        if (sSync >= 0 && !sBudgetExplicit) {
+            sBudget = budget;
+            trim(UINT32_MAX);
+        }
+        SDL_UnlockMutex(lock);
+    }
 }
