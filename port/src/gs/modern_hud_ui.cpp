@@ -70,7 +70,7 @@ static int sHudFontChoice = 0;
 // modern_hud_combo (1), modern_hud_portraits (1).
 static int sLoaded, sOpacity = 100, sTimer = 1, sCombo = 1, sPortraits = 1;
 static int sHealth = 1, sKi = 1, sStocks = 1, sStats = 1;
-static int sOutlineThickness = 52, sOutlineIntensity = 100, sOutlineExpansion = 0;
+static int sOutlineThickness = 52, sOutlineIntensity = 100, sOutlineExpansion = 3;
 static int sHudScale = 100, sHudX = 0, sHudY = 0;
 static int sPortraitX, sPortraitY, sStocksX, sStocksY, sHealthX, sHealthY;
 static int sKiX, sKiY, sStatsX, sStatsY, sComboX, sComboY, sTimerX, sTimerY;
@@ -103,7 +103,7 @@ static void load(void) {
         sStats = Port_Setting("modern_hud_stats", 1) != 0;
         sOutlineThickness = Port_Setting("powerup_outline_thickness", 52);
         sOutlineIntensity = Port_Setting("powerup_outline_intensity", 100);
-        sOutlineExpansion = Port_Setting("powerup_outline_expansion", 0);
+        sOutlineExpansion = Port_Setting("powerup_outline_expansion", 3);
         sOutlineThickness = sOutlineThickness < 0 ? 0 : sOutlineThickness > 100 ? 100 : sOutlineThickness;
         sOutlineIntensity = sOutlineIntensity < 0 ? 0 : sOutlineIntensity > 200 ? 200 : sOutlineIntensity;
         sOutlineExpansion = sOutlineExpansion < 0 ? 0 : sOutlineExpansion > 20 ? 20 : sOutlineExpansion;
