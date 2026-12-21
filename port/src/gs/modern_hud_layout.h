@@ -661,44 +661,70 @@ struct Painter {
                           rgba(130, 210, 255, 1), rgba(40, 110, 255, 1));
                 }
             } else {
-                /* Powered Up: one large, continuous bar split by diagonal separators. */
-                const float barHeight = 42.0f;
-                /* Segment widths follow the reference: 150, 162.5, 175, 187.5, 200. */
-                const float widthUnits[5] = {150.0f, 162.5f, 175.0f, 187.5f, 200.0f};
-                const float totalWidthUnits = 875.0f;
-                float boundaries[6];
-                boundaries[0] = kKiX;
-                for (int i = 0; i < 5; ++i)
-                    boundaries[i + 1] = boundaries[i] + kiRowWidth * (widthUnits[i] / totalWidthUnits);
+                /* Powered Up: five connected sections, equal horizontal length and increasing thickness. */
+                const float heights[5] = {16.0f, 18.0f, 20.0f, 22.5f, 25.0f};
+                const float sectorWidth = kiRowWidth / 5.0f;
+                Strip sections[5];
+                float contour[2 * 100];
+                int contourCount = 0;
 
-                /* One shared backing: all five differently sized divisions remain connected. */
-                strip(st, kiView, kKiX, kiRowEnd, 44, barHeight, barHeight, 5.0f, 5.0f,
-                      rgba(48, 24, 82, 1), rgba(30, 14, 55, 1));
-                outline(st, rgba(190, 160, 255, 1), 1.5f * u);
-
-                /* Gold advances through the five divisions in order, left to right. */
+                /* Draw each adjoining section. Shared X coordinates make every end meet
+                   the next section's beginning without gaps or overlaps. */
                 for (int i = 0; i < 5; ++i) {
-                    const float x0 = boundaries[i];
-                    const float x1 = boundaries[i + 1];
-                    const float sectorWidth = x1 - x0;
+                    const float x0 = kKiX + sectorWidth * (float)i;
+                    const float x1 = (i == 4) ? kiRowEnd : kKiX + sectorWidth * (float)(i + 1);
+                    strip(sections[i], kiView, x0, x1, 44.0f, heights[i], heights[i],
+                          i == 0 ? 5.0f : 0.0f, i == 4 ? 5.0f : 0.0f,
+                          rgba(48, 24, 82, 1), rgba(30, 14, 55, 1));
+                    for (int p = 0; p < sections[i].n; ++p) {
+                        if (contourCount == 0 || i == 0) {
+                            contour[2 * contourCount] = sections[i].top[2 * p];
+                            contour[2 * contourCount + 1] = sections[i].top[2 * p + 1];
+                            ++contourCount;
+                        } else if (p == sections[i].n - 1) {
+                            contour[2 * contourCount] = sections[i].top[2 * p];
+                            contour[2 * contourCount + 1] = sections[i].top[2 * p + 1];
+                            ++contourCount;
+                        }
+                    }
+                }
+                /* Complete the outside contour along the stepped lower edge, right to left. */
+                for (int i = 4; i >= 0; --i) {
+                    const Strip &section = sections[i];
+                    for (int p = section.n - 1; p >= 0; --p) {
+                        if (contourCount < 100) {
+                            contour[2 * contourCount] = section.bot[2 * p];
+                            contour[2 * contourCount + 1] = section.bot[2 * p + 1];
+                            ++contourCount;
+                        }
+                    }
+                }
+                s.path(contour, contourCount, rgba(190, 160, 255, 1), 1.5f * u, true);
+
+                /* Gold fills the same five connected steps in order, preserving each height. */
+                for (int i = 0; i < 5; ++i) {
+                    const float x0 = kKiX + sectorWidth * (float)i;
+                    const float x1 = (i == 4) ? kiRowEnd : kKiX + sectorWidth * (float)(i + 1);
                     const float sectorProgress = clamp01(progress * 5.0f - (float)i);
                     if (sectorProgress > 0.001f) {
-                        const float fillStart = x0 + 2.0f;
-                        const float fillEnd = fillStart + (sectorWidth - 4.0f) * sectorProgress;
-                        strip(st, kiView, fillStart, fillEnd, 45.0f, barHeight - 2.0f,
-                              barHeight - 2.0f, 0, 0,
+                        const float inset = 2.0f;
+                        const float fillStart = x0 + inset;
+                        const float fillEnd = fillStart + (x1 - x0 - 2.0f * inset) * sectorProgress;
+                        strip(st, kiView, fillStart, fillEnd, 45.0f, heights[i] - 2.0f,
+                              heights[i] - 2.0f, 0, 0,
                               rgba(255, 205, 65, 1), rgba(220, 145, 20, 1));
                     }
                 }
 
-                /* Four diagonal black dividers mark the joins; no gaps or height steps. */
+                /* Diagonal black separators bridge each height change at the shared join. */
                 for (int i = 1; i < 5; ++i) {
-                    const float x = boundaries[i];
+                    const float x = kKiX + sectorWidth * (float)i;
                     const float topY = curve(x) + 44.0f;
-                    const float bottomY = topY + barHeight;
+                    const float fromY = topY + heights[i - 1];
+                    const float toY = topY + heights[i];
                     const float divider[4] = {
-                        kiView.X(x + 4.0f), kiView.Y(topY + 1.0f),
-                        kiView.X(x - 4.0f), kiView.Y(bottomY - 1.0f)
+                        kiView.X(x - 1.5f), kiView.Y(fromY),
+                        kiView.X(x + 1.5f), kiView.Y(toY)
                     };
                     s.path(divider, 2, rgba(0, 0, 0, 1), 1.5f * u, false);
                 }
