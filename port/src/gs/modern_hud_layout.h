@@ -684,7 +684,7 @@ struct Painter {
                 }
                 /* Draw the outer edges separately. Do not close the whole stepped contour:
                    its connecting edges would duplicate the black separators drawn below. */
-                s.path(contour, contourCount, rgba(190, 160, 255, 1), 1.5f * u, false);
+                s.path(contour, contourCount, rgba(190, 160, 255, 1), 3.0f * u, false);
                 for (int i = 0; i < 5; ++i) {
                     const Strip &section = sections[i];
                     float lower[2 * 100];
@@ -692,7 +692,7 @@ struct Painter {
                         lower[2 * p] = section.bot[2 * p];
                         lower[2 * p + 1] = section.bot[2 * p + 1];
                     }
-                    s.path(lower, section.n, rgba(190, 160, 255, 1), 1.5f * u, false);
+                    s.path(lower, section.n, rgba(190, 160, 255, 1), 3.0f * u, false);
                 }
                 const Strip &firstSection = sections[0];
                 const Strip &lastSection = sections[4];
@@ -705,8 +705,8 @@ struct Painter {
                     lastSection.top[2 * lastPoint], lastSection.top[2 * lastPoint + 1],
                     lastSection.bot[2 * lastPoint], lastSection.bot[2 * lastPoint + 1]
                 };
-                s.path(leftEdge, 2, rgba(190, 160, 255, 1), 1.5f * u, false);
-                s.path(rightEdge, 2, rgba(190, 160, 255, 1), 1.5f * u, false);
+                s.path(leftEdge, 2, rgba(190, 160, 255, 1), 3.0f * u, false);
+                s.path(rightEdge, 2, rgba(190, 160, 255, 1), 3.0f * u, false);
 
                 /* Gold fills the same five connected steps in order, preserving each height. */
                 for (int i = 0; i < 5; ++i) {
