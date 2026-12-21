@@ -110,6 +110,10 @@ public class LauncherActivity extends Activity {
     private static final String PREF_LAUNCHER_VIDEO_PATH = "video_path";
     private static final String PREFS_LAUNCHER_MUSIC = "dragonlr_launcher_music";
     private static final String PREF_LAUNCHER_MUSIC_PATH = "track_path";
+    private static final String PREF_LAUNCHER_MUSIC_ENABLED = "audio_enabled";
+    private static final String PREF_LAUNCHER_MUSIC_VOLUME = "volume";
+    private static final String PREF_LAUNCHER_VIDEO_ENABLED = "audio_enabled";
+    private static final String PREF_LAUNCHER_VIDEO_VOLUME = "volume";
     private int pendingModSection = 0;
     private String pendingLogText = "";
     private static final String PREFS_LIBRARY = "dragonlr_iso_library";
@@ -276,7 +280,10 @@ public class LauncherActivity extends Activity {
         String path = launcherVideoPrefs().getString(PREF_LAUNCHER_VIDEO_PATH, ""); if (path.isEmpty() || !new File(path).isFile()) return;
         try {
             MediaPlayer player = new MediaPlayer(); launcherVideoPlayer = player; launcherVideoSurface = new Surface(texture);
-            player.setSurface(launcherVideoSurface); player.setDataSource(path); player.setLooping(true); player.setVolume(0f, 0f);
+            player.setSurface(launcherVideoSurface); player.setDataSource(path); player.setLooping(true);
+            boolean audioEnabled = launcherVideoPrefs().getBoolean(PREF_LAUNCHER_VIDEO_ENABLED, false);
+            float audioVolume = launcherVideoPrefs().getInt(PREF_LAUNCHER_VIDEO_VOLUME, 50) / 100f;
+            player.setVolume(audioEnabled ? audioVolume : 0f, audioEnabled ? audioVolume : 0f);
             player.setOnPreparedListener(prepared -> { if (launcherVideoPlayer == prepared) prepared.start(); });
             player.setOnErrorListener((mp, what, extra) -> { DiagnosticsManager.record("Error al reproducir el vídeo del Launcher: " + what + "/" + extra); releaseLauncherVideoPlayback(); return true; });
             player.prepareAsync();
@@ -318,11 +325,13 @@ public class LauncherActivity extends Activity {
         backgroundLayer.setBackgroundColor(Color.BLACK);
         addLauncherVideoBackground(backgroundLayer);
         addLauncherArtwork(backgroundLayer, hasVideo);
-        addLauncherVideoOverlay(backgroundLayer);
         if (showBack) {
             addSubmenuArtwork(backgroundLayer);
             if (submenuArtworkView != null) submenuArtworkView.setVisibility(View.GONE);
         }
+        // El overlay se añade al final del grupo de fondo para que quede por encima
+        // del vídeo y de todas las capas de artwork, nunca debajo de ellas.
+        addLauncherVideoOverlay(backgroundLayer);
         frame.addView(backgroundLayer, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
@@ -435,12 +444,64 @@ public class LauncherActivity extends Activity {
 
     private void showLauncherPersonalizationMenu() {
         FrameLayout root = createMenuRoot(true);
-        addMenuOption(currentMenuColumn, "Vídeo del Launcher", true);
-        addMenuOption(currentMenuColumn, "Música del Launcher", true);
+        addMenuOption(currentMenuColumn, "Importar vídeo del Launcher", true);
+        addMenuOption(currentMenuColumn, "Audio del vídeo: " + (launcherVideoPrefs().getBoolean(PREF_LAUNCHER_VIDEO_ENABLED, false) ? "ACTIVADO" : "DESACTIVADO"), true);
+        addLauncherVolumeControl(currentMenuColumn, "Volumen del vídeo", launcherVideoPrefs(), PREF_LAUNCHER_VIDEO_VOLUME, 0);
+        addMenuOption(currentMenuColumn, "Importar música del Launcher", true);
+        addMenuOption(currentMenuColumn, "Audio de la música: " + (launcherMusicPrefs().getBoolean(PREF_LAUNCHER_MUSIC_ENABLED, true) ? "ACTIVADO" : "DESACTIVADO"), true);
+        addLauncherVolumeControl(currentMenuColumn, "Volumen de la música", launcherMusicPrefs(), PREF_LAUNCHER_MUSIC_VOLUME, 70);
         currentMenuRoot = root;
         menuScreen = 6;
         setContentView(root);
         applyImmersiveMode();
+    }
+
+    private void addLauncherVolumeControl(LinearLayout column, String label, SharedPreferences prefs, String key, int fallback) {
+        int initial = Math.max(0, Math.min(100, prefs.getInt(key, fallback)));
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(4), dp(3), dp(4), dp(3));
+        TextView value = createMenuOption(label + " · " + initial + "%");
+        value.setGravity(Gravity.CENTER_VERTICAL);
+        value.setTextSize(12.5f);
+        row.addView(value, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(22)));
+        SeekBar slider = new SeekBar(this);
+        slider.setMax(100);
+        slider.setProgress(initial);
+        slider.setProgressTintList(ColorStateList.valueOf(HIGHLIGHT_COLOR));
+        slider.setThumbTintList(ColorStateList.valueOf(HIGHLIGHT_COLOR));
+        row.addView(slider, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(28)));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(54));
+        params.topMargin = dp(2);
+        column.addView(row, params);
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                value.setText(label + " · " + progress + "%");
+                if (!fromUser) return;
+                prefs.edit().putInt(key, progress).apply();
+                if (prefs == launcherVideoPrefs()) applyLauncherVideoVolume();
+                else applyLauncherMusicVolume();
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) { }
+            @Override public void onStopTrackingTouch(SeekBar bar) { }
+        });
+    }
+
+    private void applyLauncherMusicVolume() {
+        if (launcherMusicPlayer == null) return;
+        boolean enabled = launcherMusicPrefs().getBoolean(PREF_LAUNCHER_MUSIC_ENABLED, true);
+        float volume = launcherMusicPrefs().getInt(PREF_LAUNCHER_MUSIC_VOLUME, 70) / 100f;
+        float effective = enabled ? volume : 0f;
+        try { launcherMusicPlayer.setVolume(effective, effective); } catch (Exception ignored) { }
+    }
+
+    private void applyLauncherVideoVolume() {
+        if (launcherVideoPlayer == null) return;
+        boolean enabled = launcherVideoPrefs().getBoolean(PREF_LAUNCHER_VIDEO_ENABLED, false);
+        float volume = launcherVideoPrefs().getInt(PREF_LAUNCHER_VIDEO_VOLUME, 50) / 100f;
+        float effective = enabled ? volume : 0f;
+        try { launcherVideoPlayer.setVolume(effective, effective); } catch (Exception ignored) { }
     }
 
     private void showBudokaiTenkaichi3Menu() {
@@ -2641,12 +2702,20 @@ public class LauncherActivity extends Activity {
         if (menuScreen == 0
                 && "Personalización".contentEquals(option.getText())) {
             showLauncherPersonalizationMenu();
-        } else if (menuScreen == 6
-                && "Música del Launcher".contentEquals(option.getText())) {
+        } else if (menuScreen == 6 && "Importar música del Launcher".contentEquals(option.getText())) {
             openLauncherMusicPicker();
-        } else if (menuScreen == 6
-                && "Vídeo del Launcher".contentEquals(option.getText())) {
+        } else if (menuScreen == 6 && "Importar vídeo del Launcher".contentEquals(option.getText())) {
             openLauncherVideoPicker();
+        } else if (menuScreen == 6 && option.getText().toString().startsWith("Audio del vídeo:")) {
+            boolean enabled = launcherVideoPrefs().getBoolean(PREF_LAUNCHER_VIDEO_ENABLED, false);
+            launcherVideoPrefs().edit().putBoolean(PREF_LAUNCHER_VIDEO_ENABLED, !enabled).apply();
+            applyLauncherVideoVolume();
+            showLauncherPersonalizationMenu();
+        } else if (menuScreen == 6 && option.getText().toString().startsWith("Audio de la música:")) {
+            boolean enabled = launcherMusicPrefs().getBoolean(PREF_LAUNCHER_MUSIC_ENABLED, true);
+            launcherMusicPrefs().edit().putBoolean(PREF_LAUNCHER_MUSIC_ENABLED, !enabled).apply();
+            applyLauncherMusicVolume();
+            showLauncherPersonalizationMenu();
         } else if (menuScreen == 0
                 && "Budokai Tenkaichi 3".contentEquals(option.getText())) {
             transitionToBudokaiTenkaichi3Menu();
@@ -2803,7 +2872,10 @@ public class LauncherActivity extends Activity {
             launcherMusicPlayer = player;
             player.setDataSource(track.getAbsolutePath());
             player.setLooping(true);
-            player.setOnPreparedListener(MediaPlayer::start);
+            boolean audioEnabled = launcherMusicPrefs().getBoolean(PREF_LAUNCHER_MUSIC_ENABLED, true);
+            float audioVolume = launcherMusicPrefs().getInt(PREF_LAUNCHER_MUSIC_VOLUME, 70) / 100f;
+            player.setVolume(audioEnabled ? audioVolume : 0f, audioEnabled ? audioVolume : 0f);
+            player.setOnPreparedListener(prepared -> { applyLauncherMusicVolume(); prepared.start(); });
             player.setOnErrorListener((mp, what, extra) -> {
                 releaseLauncherMusic();
                 runOnUiThread(() -> Toast.makeText(this,
