@@ -2,7 +2,7 @@ name: Modern HUD native build check
 
 on:
   push:
-    branches: [integracion-main-hud, "Te-extraño-bebe"]
+    branches: [integracion-main-hud, "Te-extraño-bebe", "integration/android-reconstruction"]
   workflow_dispatch:
 
 permissions:
