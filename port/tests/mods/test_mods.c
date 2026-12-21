@@ -98,6 +98,8 @@ int main(void) {
         "end }\n");
     put("camera_nan", "mod.lua", "return { on_camera = function(cam) return { pos = { x = 0/0, y = 0, z = 0 }, rot = cam.rot } end }\n");
     put("err", "mod.lua", "return { on_frame = function() local t = nil; return t.x end }\n");
+    put("future_api", "mod.lua", "return { name = 'Future', api = 99, on_frame = function() end }\n");
+    put("future_hook", "mod.lua", "return { api = 1, on_frame = function() end, on_something_new = function() end }\n");
     put("loop", "mod.lua", "return { on_frame = function() while true do end end }\n");
     put("memory", "mod.lua", "local t = {} return { on_frame = function() for i = 1, 1e6 do t[#t + 1] = string.rep('x', 1e5) .. i end end }\n");
     put("sandbox", "mod.lua",
@@ -163,7 +165,7 @@ int main(void) {
     sFp.side[0].msg = 2;
 
     Mods_Tick();
-    CHECK(Mods_Count() == 12); /* (every folder with a mod.lua; not not_a_mod) */
+    CHECK(Mods_Count() == 14); /* (every folder with a mod.lua; not not_a_mod) */
     {   /* the look: the strongest each mod asked for, within 0..100 (NaN: 0) */
         const ModsLook *lk = Mods_Look();
         CHECK(mod("look_a")->error[0] == '\0' && mod("look_b")->error[0] == '\0');
@@ -207,6 +209,9 @@ int main(void) {
     CHECK(fabsf(sRead.w - 640.0f) < 0.01f); /* (448 * 1280 / 896) */
     CHECK(mod("sandbox") != NULL && mod("sandbox")->error[0] == '\0');
     CHECK(mod("err") != NULL && strstr(mod("err")->error, "attempt to index") != NULL);
+    /* a mod that needs a newer interface is refused with the reason; one with an unknown hook still loads */
+    CHECK(mod("future_api") != NULL && strstr(mod("future_api")->error, "needs mod API 99") != NULL);
+    CHECK(mod("future_hook") != NULL && mod("future_hook")->error[0] == '\0' && (mod("future_hook")->hooks & MODS_HOOK_FRAME));
     CHECK(mod("loop") != NULL && strstr(mod("loop")->error, "too long") != NULL);
     CHECK(mod("memory") != NULL && strstr(mod("memory")->error, "memory") != NULL);
     CHECK(mod("bad_return") != NULL && strstr(mod("bad_return")->error, "return") != NULL);
@@ -253,7 +258,7 @@ int main(void) {
     /* loaded again: the choices come back from the file, the stopped scripts run again (and stop again) */
     Mods_ReloadAsk();
     Mods_Tick();
-    CHECK(Mods_Count() == 12 && mod("hud")->enabled == 0 && mod("hud")->set[0].value == 33.0);
+    CHECK(Mods_Count() == 14 && mod("hud")->enabled == 0 && mod("hud")->set[0].value == 33.0);
     CHECK(strstr(mod("loop")->error, "too long") != NULL);
 
     /* a long run of blanks: nothing grows */

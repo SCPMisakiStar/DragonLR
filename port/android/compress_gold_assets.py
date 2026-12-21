@@ -3,13 +3,24 @@
 from pathlib import Path
 import sys
 
-from PIL import Image
+try:
+    from PIL import Image
+except ModuleNotFoundError as error:
+    if error.name != "PIL":
+        raise
+    Image = None
+
+
+MAX_SIDE = 512
 
 
 def main() -> int:
     folder = Path(sys.argv[1])
     if not folder.is_dir():
         print(f"Gold Shock assets directory not found; skipping: {folder}")
+        return 0
+
+    if Image is None:
         return 0
 
     total_before = 0
@@ -20,7 +31,17 @@ def main() -> int:
         before = source.stat().st_size
         total_before += before
 
+        # Never replace or delete an independently supplied WebP asset.
+        if target.exists():
+            total_after += before
+            print(f"{source.name}: kept PNG (matching WebP asset already exists)")
+            continue
+
         with Image.open(source) as image:
+            # TouchSkins never keeps more than 512 px, so larger sources only cost APK size and decode time.
+            if max(image.size) > MAX_SIDE:
+                image = image.convert("RGBA")
+                image.thumbnail((MAX_SIDE, MAX_SIDE), Image.LANCZOS)
             image.save(
                 target,
                 format="WEBP",

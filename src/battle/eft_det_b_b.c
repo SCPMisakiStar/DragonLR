@@ -93,25 +93,40 @@ void StgNav_Rebind(void) {
     }
 }
 
-/* Allocates the manager and binds the graph. Declared with a result it never sets (the call to StgNav_Bind is
-   not a tail call). */
+/* Allocates the manager and work lists, then binds the graph. Returns -1 if a required allocation fails. */
 s32 StgNav_Init(void) {
     if (gStgNav == NULL) {
         gStgNav = Heap_Alloc(sizeof(StgNav), 0x20, 0, 2);
+        if (gStgNav == NULL) {
+            return -1;
+        }
         memset(gStgNav, 0, sizeof(StgNav));
         gStgNav->ready = 0;
         gStgNav->data = NULL;
         gStgNav->open = NULL;
         gStgNav->closed = NULL;
         gStgNav->stage = Battle_GetStage();
+
         gStgNav->open = Heap_Alloc(0xC00, 0x20, 0, 2);
+        if (gStgNav->open == NULL) {
+            Heap_Free(gStgNav);
+            gStgNav = NULL;
+            return -1;
+        }
         memset(gStgNav->open, 0, 0xC00);
+
         gStgNav->closed = Heap_Alloc(0xC00, 0x20, 0, 2);
+        if (gStgNav->closed == NULL) {
+            Heap_Free(gStgNav->open);
+            Heap_Free(gStgNav);
+            gStgNav = NULL;
+            return -1;
+        }
         memset(gStgNav->closed, 0, 0xC00);
         StgNav_Bind();
     }
+    return 0;
 }
-
 /* Index of the usable node nearest to a position (within 10000), -1 when none. The first of equally near nodes
    loses to a later one. */
 s32 StgNav_FindNearest(StgColVec *pos) {

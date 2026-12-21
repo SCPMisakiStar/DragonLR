@@ -13,6 +13,7 @@
  * The GL floor is 3.3 core.
  */
 #include <SDL3/SDL.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <stddef.h>
@@ -22,13 +23,47 @@
 #include "shaders.h"
 #include "ui.h"
 
-#if defined(BT3_ANDROID)
 #define GS_VERBOSE_ENABLED 1
-#else
-#define GS_VERBOSE_ENABLED (getenv("BT3_GS_VERBOSE") != NULL)
-#endif
 
 extern int Port_AspectMilli(void);
+
+/* glReadPixels is synchronous here. Keep independent reusable CPU buffers for
+   renderer-thread screenshots and target reads, which may be requested elsewhere. */
+static uint8_t *sGlShotPixels, *sGlReadPixels;
+static size_t sGlShotPixelsSize, sGlReadPixelsSize;
+/* Framebuffer/movie conversion is synchronous in GL; reuse one renderer-thread buffer. */
+static uint8_t *sGlFbPixels;
+static size_t sGlFbPixelsSize;
+/* Target readback can be requested outside the renderer thread. The Android
+   trim runs on the renderer thread, so protect only this shared CPU buffer. */
+static pthread_mutex_t sGlReadPixelsLock = PTHREAD_MUTEX_INITIALIZER;
+
+/* Called on the renderer thread after the render queue is idle. Screenshot
+   storage is renderer-thread-only; target-read storage has its own lock. */
+void GsGl_AndroidTrimTransientMemory(void) {
+    free(sGlShotPixels);
+    sGlShotPixels = NULL;
+    sGlShotPixelsSize = 0;
+    free(sGlFbPixels);
+    sGlFbPixels = NULL;
+    sGlFbPixelsSize = 0;
+    pthread_mutex_lock(&sGlReadPixelsLock);
+    free(sGlReadPixels);
+    sGlReadPixels = NULL;
+    sGlReadPixelsSize = 0;
+    pthread_mutex_unlock(&sGlReadPixelsLock);
+}
+
+static int gl_pixels_ensure(uint8_t **pixels, size_t *capacity, size_t required) {
+    uint8_t *next;
+    if (pixels == NULL || capacity == NULL || required == 0) return 0;
+    if (*pixels != NULL && *capacity >= required) return 1;
+    next = (uint8_t *)realloc(*pixels, required);
+    if (next == NULL) return 0;
+    *pixels = next;
+    *capacity = required;
+    return 1;
+}
 
 /* ---- GL 3.3 core entry points (loaded through SDL_GL_GetProcAddress) ------------------------------ */
 typedef unsigned int GLenum; typedef unsigned int GLuint; typedef int GLint; typedef int GLsizei;
@@ -237,11 +272,7 @@ static char *translate(const char *src, int is_vertex) {
     const char *p = src;
     while (*p) {
         if (!strncmp(p, "#version 450", 12)) {
-#ifdef BT3_ANDROID
             PUSH("#version 320 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;");
-#else
-            PUSH("#version 330 core");
-#endif
             p += 12; continue;
         }
         if (!strncmp(p, "gl_VertexIndex", 14)) { PUSH("gl_VertexID"); p += 14; continue; }
@@ -349,21 +380,12 @@ static GLuint make_program(const unsigned char *vsrc, const unsigned char *fsrc,
    set to the letterboxed rectangle. (A textured quad, as the OpenGL framebuffer guide does it, instead of a
    scaled/flipped blit.) */
 static GLuint make_present_program(void) {
-#ifdef BT3_ANDROID
     static const char *vs = "#version 320 es\nprecision highp float;\nout vec2 vUv;\nvoid main() {\n"
         "    vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);\n"
         "    vUv = vec2((p.x + 1.0) * 0.5, (1.0 - p.y) * 0.5);\n"
         "    gl_Position = vec4(p, 0.0, 1.0);\n}\n";
     static const char *fs = "#version 320 es\nprecision highp float;\nin vec2 vUv;\nout vec4 o;\nuniform sampler2D tex;\nuniform vec2 uvScale;\n"
         "void main() { o = texture(tex, vUv * uvScale); }\n";
-#else
-    static const char *vs = "#version 330 core\nout vec2 vUv;\nvoid main() {\n"
-        "    vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);\n"
-        "    vUv = vec2((p.x + 1.0) * 0.5, (1.0 - p.y) * 0.5);\n"
-        "    gl_Position = vec4(p, 0.0, 1.0);\n}\n";
-    static const char *fs = "#version 330 core\nin vec2 vUv;\nout vec4 o;\nuniform sampler2D tex;\nuniform vec2 uvScale;\n"
-        "void main() { o = texture(tex, vUv * uvScale); }\n";
-#endif
     GLuint v = compile(GL_VERTEX_SHADER, vs, "present.vs"), f = compile(GL_FRAGMENT_SHADER, fs, "present.fs"), p;
     GLint ok = 0;
     p = glCreateProgram();
@@ -411,18 +433,20 @@ static int sPipeCount;
 /* Stores pipeline index + 1; zero marks an unused slot. */
 static uint16_t sPipeHash[PIPE_HASH_SIZE];
 
-static void target_ensure(int i);
+static int target_ensure(int i);
 static void target_drop(int i);
 static void set_pipe(int pipe);
 static void bind_target(int i, int clear);
 
 /* ---- the attachments of the shared targets ------------------------------------------------------ */
-static void target_ensure(int i) {
+static int target_ensure(int i) {
     GLenum bufs[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
+    GLenum status;
+    while (glGetError() != GL_NO_ERROR) { /* Ignore errors left by earlier GL work. */ }
     if (sDepth24 < 0) {
         const char *e = getenv("BT3_GL_D24S8");
         sDepth24 = e != NULL && atoi(e) != 0;
-        if (sDepth24) { fprintf(stderr, "bt3: gl: using opt-in D24S8 targets (24-bit depth)\n"); }
+        if (sDepth24) { fprintf(stderr, "bt3: gl: using opt-in D24S8 targets (24-bit depth)\\n"); }
     }
     glGenTextures(1, &sTgCol[i]);
     glBindTexture(GL_TEXTURE_2D, sTgCol[i]);
@@ -442,9 +466,14 @@ static void target_ensure(int i) {
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, sTgAux[i], 0);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D, sTgDep[i], 0);
     glDrawBuffers(2, bufs);
-    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
-        fprintf(stderr, "bt3: gl: target %d framebuffer incomplete\n", i);
+    status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    if (sTgCol[i] == 0 || sTgAux[i] == 0 || sTgDep[i] == 0 || sTgFbo[i] == 0 ||
+        status != GL_FRAMEBUFFER_COMPLETE || glGetError() != GL_NO_ERROR) {
+        target_drop(i);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        return 0;
     }
+    return 1;
 }
 
 static void target_drop(int i) {
@@ -458,6 +487,24 @@ static void target_drop(int i) {
 static GsTex target_color(int i) { return (GsTex)sTgCol[i]; }
 static GsTex target_aux(int i) { return (GsTex)sTgAux[i]; }
 static GsTex target_depth(int i) { return (GsTex)sTgDep[i]; }
+
+/* Check the actual GLES extension before choosing a compressed replacement. */
+static int tex_format_supported(int format) {
+    if (format == GS_TEXFMT_RGBA8) return 1;
+    if (format == GS_TEXFMT_BC1) {
+        return SDL_GL_ExtensionSupported("GL_EXT_texture_compression_s3tc") ||
+               SDL_GL_ExtensionSupported("GL_EXT_texture_compression_dxt1");
+    }
+    if (format == GS_TEXFMT_BC2) {
+        return SDL_GL_ExtensionSupported("GL_EXT_texture_compression_s3tc") ||
+               SDL_GL_ExtensionSupported("GL_ANGLE_texture_compression_dxt3");
+    }
+    if (format == GS_TEXFMT_BC3) {
+        return SDL_GL_ExtensionSupported("GL_EXT_texture_compression_s3tc") ||
+               SDL_GL_ExtensionSupported("GL_ANGLE_texture_compression_dxt5");
+    }
+    return 0;
+}
 
 /* Makes a texture; its levels come with tex_upload. GL_TEXTURE_MAX_LEVEL bounds the chain so that a mipmapped
    replacement is complete even if the pack's chain stops short of 1x1. */
@@ -503,6 +550,7 @@ static int tex_upload_borrowed(GsTex handle, int level, uint32_t w, uint32_t h, 
 
 static void tex_destroy(GsTex tex) { GLuint t = (GLuint)tex; glDeleteTextures(1, &t); }
 static int tex_slots_left(void) { return 1 << 20; }
+static int tex_uploads_pending(void) { return 0; }
 static GsTex white_tex(void) { return (GsTex)sWhite; }
 
 static void copies_create(void) {
@@ -773,26 +821,16 @@ static int gl_init(void) {
     sWindow = GsDraw_WindowCreate(1);
     if (sWindow == NULL) { return 0; }
     if (getenv("BT3_GL_TRACE") != NULL) { fprintf(stderr, "gl: the window is there\n"); }
-#ifdef BT3_ANDROID
     /* Android exposes OpenGL ES through EGL, not a desktop OpenGL core profile. */
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 2);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
-#else
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
-#endif
     if (getenv("BT3_GPU_DEBUG") != NULL) { SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_DEBUG_FLAG); }
     if (getenv("BT3_GL_TRACE") != NULL) { fprintf(stderr, "gl: window made, creating the context\n"); }
     sCtx = SDL_GL_CreateContext(sWindow);
     if (getenv("BT3_GL_TRACE") != NULL) { fprintf(stderr, "gl: context %p (%s)\n", (void *)sCtx, sCtx == NULL ? SDL_GetError() : "ok"); }
     if (sCtx == NULL || !SDL_GL_MakeCurrent(sWindow, sCtx)) {
-#ifdef BT3_ANDROID
         fprintf(stderr, "bt3: gl: no OpenGL ES 3.2 context: %s\n", SDL_GetError());
-#else
-        fprintf(stderr, "bt3: gl: no GL 3.3 core context: %s\n", SDL_GetError());
-#endif
         return 0;
     }
     SDL_GL_SetSwapInterval(Port_Setting("vsync", 0) != 0);
@@ -802,15 +840,9 @@ static int gl_init(void) {
         const char *vendor = (const char *)glGetString(GL_VENDOR);
         const char *renderer = (const char *)glGetString(GL_RENDERER);
         const char *version = (const char *)glGetString(GL_VERSION);
-#ifdef BT3_ANDROID
         fprintf(stderr, "bt3: GPU adapter: API=OpenGL ES; family=%s; vendor=%s; device=%s; version=%s\n",
                 gl_gpu_family(vendor, renderer), vendor != NULL ? vendor : "(not reported)",
                 renderer != NULL ? renderer : "(not reported)", version != NULL ? version : "(not reported)");
-#else
-        fprintf(stderr, "bt3: GPU adapter: API=OpenGL; family=%s; vendor=%s; device=%s; version=%s\n",
-                gl_gpu_family(vendor, renderer), vendor != NULL ? vendor : "(not reported)",
-                renderer != NULL ? renderer : "(not reported)", version != NULL ? version : "(not reported)");
-#endif
     }
     sHasIndexed = glEnablei != NULL && glColorMaski != NULL;
     /* Depth as the Vulkan back end has it: clip-space z in 0..w stored as z / w, and (SDL GPU's default, depth
@@ -820,10 +852,6 @@ static int gl_init(void) {
     }
     sHasClipControl = glClipControl != NULL;
     if (sHasClipControl) { glClipControl(GL_LOWER_LEFT, GL_ZERO_TO_ONE); }
-#ifndef BT3_ANDROID
-    /* Desktop GL can clamp depth; GLES uses the normal -w..w clip range instead. */
-    glEnable(GL_DEPTH_CLAMP);
-#endif
     if (!sHasIndexed) { fprintf(stderr, "bt3: gl: no per-attachment blend/mask (GL 3.0 indexed): the aux byte may be wrong\n"); }
 
     sMainProg[0] = make_program(kGsVertGlsl, kGsFragGlsl, "gs", sGsSamplers, 2);
@@ -908,6 +936,45 @@ static int gl_init(void) {
     return 1;
 }
 
+/* A failed GL initialization is rolled back while its context is still owned by this thread.
+   Destroying the context releases every GL object created during the incomplete setup. */
+static void gl_destroy(void) {
+    /* Destroying the context releases every GL object, including partial init state. */
+    free(sVuIdx16);
+    sVuIdx16 = NULL;
+    free(sGlFbPixels);
+    sGlFbPixels = NULL;
+    sGlFbPixelsSize = 0;
+
+    if (sCtx != NULL && sWindow != NULL) SDL_GL_MakeCurrent(sWindow, sCtx);
+    /* ImGui's GL objects must be released while this context is current. */
+    Ui_Quit();
+    if (sCtx != NULL) {
+        SDL_GL_DestroyContext(sCtx);
+        sCtx = NULL;
+    }
+    if (sWindow != NULL) {
+        GsDraw_WindowDestroy();
+        sWindow = NULL;
+    }
+
+    memset(sMainProg, 0, sizeof(sMainProg));
+    sOutlineProg = sKeyProg = sDclutProg = sPresentProg = 0;
+    sVaoGs = sVaoVu = sVboGs = sVboVu = sIboVu = 0;
+    memset(sSamplers, 0, sizeof(sSamplers));
+    sWhite = sUboU = sUboParams = 0;
+    memset(sTgCol, 0, sizeof(sTgCol));
+    memset(sTgAux, 0, sizeof(sTgAux));
+    memset(sTgDep, 0, sizeof(sTgDep));
+    memset(sTgFbo, 0, sizeof(sTgFbo));
+    sDateCopy = sAuxCopy = sScratchRead = sScratchDraw = 0;
+    memset(sFbTex, 0, sizeof(sFbTex));
+    memset(sFbFbo, 0, sizeof(sFbFbo));
+    sPipeCount = 0;
+    memset(sPipes, 0, sizeof(sPipes));
+    memset(sPipeHash, 0, sizeof(sPipeHash));
+}
+
 /* A strip of pre-rendered names (the added stages / songs) as a texture for the overlay (ui.cpp). */
 unsigned GsGl_StripTexture(const void *rgba, int w, int h) {
     GLuint id = 0;
@@ -932,7 +999,6 @@ void GsGl_StripTextureFree(unsigned id) {
    Off unless the setting gpu_time_probe (Rendimiento) or BT3_GL_TIMER is on. One frame in four is timed from the draw
    uploads to just before the swap; the answer is read a few frames later, only once the driver says it is ready, so
    nothing waits and the frame is not changed. A disjoint result (clock change, throttling) is dropped. */
-#ifdef BT3_ANDROID
 #define GLT_SLOTS 4
 static void (*sGltGenFn)(int, unsigned *), (*sGltBeginFn)(unsigned, unsigned), (*sGltEndFn)(unsigned), (*sGltGetFn)(unsigned, unsigned, uint64_t *);
 static unsigned sGltQ[GLT_SLOTS];
@@ -1012,11 +1078,6 @@ static void glt_poll(void) {
         sGltSum = 0; sGltMax = 0; sGltN = 0;
     }
 }
-#else
-static void glt_begin(void) {}
-static void glt_end(void) {}
-static void glt_poll(void) {}
-#endif
 
 static void frame_end(void) {
     SDL_Event ev;
@@ -1038,17 +1099,6 @@ static void frame_end(void) {
         }
         if (Ui_Event(&ev)) { continue; }
         if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_ESCAPE) { if (!ev.key.repeat && !Ui_QuitAsk()) { exit(0); } /* (asks first) */ }
-        if (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat && ev.key.key == SDLK_F9) { /* in-between pictures on / off */
-            extern int gsInterp;
-            extern void Port_SettingSave(const char *name, int value);
-            extern void Port_SettingsWrite(void);
-            static int was = 1; /* (the same setting as F1, Video, Smooth motion: off, or back to what it was) */
-            if (gsInterp > 0) { was = gsInterp; gsInterp = 0; } else { gsInterp = was; }
-            Port_SettingSave("interp", gsInterp);
-            Port_SettingsWrite();
-            fprintf(stderr, "bt3: smooth motion %s\n", gsInterp == 0 ? "off" : gsInterp == 1 ? "60" : gsInterp == 2 ? "120" : "240");
-        }
-        if (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat && ev.key.key == SDLK_F11) { GsDraw_FullscreenToggle(); }
     }
     if (GS_VERBOSE_ENABLED && gGsFrame % 30 == 0) {
         fprintf(stderr, "gpu: frame %u: %u draws, %u vertices, %d targets, %d textures, %d pipelines, %u primitives of PS2-only passes dropped, %u native effects\n",
@@ -1099,6 +1149,13 @@ static void frame_end(void) {
     for (i = 0; i < 2; i++) {
         uint32_t *px, x, y, fbp = i ? 0x70 : 0;
         if (!(gGsFbUploads & (1u << i))) { continue; }
+        /* glTexSubImage2D consumes client memory before returning, so this
+           renderer-thread buffer can be reused for either display buffer. */
+        if (!gl_pixels_ensure(&sGlFbPixels, &sGlFbPixelsSize,
+                              (size_t)GS_W * GS_H * 4u)) {
+            continue;
+        }
+        px = (uint32_t *)sGlFbPixels;
         if (sFbTex[i] == 0) {
             glGenTextures(1, &sFbTex[i]);
             glBindTexture(GL_TEXTURE_2D, sFbTex[i]);
@@ -1107,7 +1164,6 @@ static void frame_end(void) {
             glBindFramebuffer(GL_FRAMEBUFFER, sFbFbo[i]);
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sFbTex[i], 0);
         }
-        px = malloc((size_t)GS_W * GS_H * 4);
         for (y = 0; y < GS_H; y++) {
             for (x = 0; x < GS_W; x++) {
                 px[y * GS_W + x] = Gs_VramRead(fbp * 32, 8, 0, x, y) | 0xFF000000u;
@@ -1115,7 +1171,6 @@ static void frame_end(void) {
         }
         glBindTexture(GL_TEXTURE_2D, sFbTex[i]);
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, GS_W, GS_H, GL_RGBA, GL_UNSIGNED_BYTE, px);
-        free(px);
     }
     gGsFbUploads = 0;
 
@@ -1321,22 +1376,24 @@ static void frame_end(void) {
         char nm[64];
         FILE *wf;
         SDL_GetWindowSize(sWindow, &sw, &sh);
-        wp = malloc((size_t)sw * sh * 4);
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-        glReadBuffer(GL_BACK);
-        glPixelStorei(GL_PACK_ALIGNMENT, 1);
-        glReadPixels(0, 0, sw, sh, GL_RGBA, GL_UNSIGNED_BYTE, wp);
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-        snprintf(nm, sizeof(nm), "port/build/shots/window_%05u.ppm", gGsFrame);
-        wf = fopen(nm, "wb");
-        if (wf != NULL) {
-            fprintf(wf, "P6\n%d %d\n255\n", sw, sh);
-            for (y = sh - 1; y >= 0; y--) {
-                for (x = 0; x < sw; x++) { fwrite(&wp[(y * sw + x) * 4], 1, 3, wf); }
+        if (sw > 0 && sh > 0 && (size_t)sw <= SIZE_MAX / (size_t)sh / 4u &&
+            gl_pixels_ensure(&sGlShotPixels, &sGlShotPixelsSize, (size_t)sw * (size_t)sh * 4u)) {
+            wp = sGlShotPixels;
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+            glReadBuffer(GL_BACK);
+            glPixelStorei(GL_PACK_ALIGNMENT, 1);
+            glReadPixels(0, 0, sw, sh, GL_RGBA, GL_UNSIGNED_BYTE, wp);
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+            snprintf(nm, sizeof(nm), "port/build/shots/window_%05u.ppm", gGsFrame);
+            wf = fopen(nm, "wb");
+            if (wf != NULL) {
+                fprintf(wf, "P6\n%d %d\n255\n", sw, sh);
+                for (y = sh - 1; y >= 0; y--) {
+                    for (x = 0; x < sw; x++) { fwrite(&wp[((size_t)y * (size_t)sw + (size_t)x) * 4u], 1, 3, wf); }
+                }
+                fclose(wf);
             }
-            fclose(wf);
         }
-        free(wp);
     }
     /* Apply the menu request only after the game's OpenGL scene has been presented.
        This keeps UI state changes out of the event-polling / scene-render portion of the frame. */
@@ -1363,32 +1420,35 @@ static void frame_end(void) {
             (getenv("BT3_SHOT_TO") == NULL || (int)gGsFrame <= atoi(getenv("BT3_SHOT_TO")))) {
             GLsizei w = 512 * SCALE, h = 448 * SCALE;
             int aux = getenv("BT3_SHOT_AUX") != NULL;
-            uint8_t *px = malloc((size_t)w * h * 4);
+            size_t pixelBytes = (size_t)w * (size_t)h * (aux ? 1u : 4u);
+            uint8_t *px;
             char name[64];
             FILE *fp;
-            glBindFramebuffer(GL_READ_FRAMEBUFFER, sTgFbo[best]);
-            glReadBuffer(aux ? GL_COLOR_ATTACHMENT1 : GL_COLOR_ATTACHMENT0);
-            glPixelStorei(GL_PACK_ALIGNMENT, 1);
-            glReadPixels(0, 0, w, h, aux ? GL_RED : GL_RGBA, GL_UNSIGNED_BYTE, px);
-            glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-            snprintf(name, sizeof(name), "port/build/shots/gpu_%05u.ppm", gGsFrame);
-            fp = fopen(name, "wb");
-            if (fp != NULL) {
-                fprintf(fp, "P6\n%d %d\n255\n", w, h);
-                for (i = 0; i < h; i++) {
-                    uint32_t x;
-                    for (x = 0; x < (uint32_t)w; x++) {
-                        if (aux) {
-                            uint8_t v = px[i * w + x], t[3] = {(uint8_t)(v * 16), (uint8_t)(v * 16), v};
-                            fwrite(t, 1, 3, fp);
-                        } else {
-                            fwrite(&px[(i * w + x) * 4], 1, 3, fp);
+            if (w > 0 && h > 0 && gl_pixels_ensure(&sGlShotPixels, &sGlShotPixelsSize, pixelBytes)) {
+                px = sGlShotPixels;
+                glBindFramebuffer(GL_READ_FRAMEBUFFER, sTgFbo[best]);
+                glReadBuffer(aux ? GL_COLOR_ATTACHMENT1 : GL_COLOR_ATTACHMENT0);
+                glPixelStorei(GL_PACK_ALIGNMENT, 1);
+                glReadPixels(0, 0, w, h, aux ? GL_RED : GL_RGBA, GL_UNSIGNED_BYTE, px);
+                glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+                snprintf(name, sizeof(name), "port/build/shots/gpu_%05u.ppm", gGsFrame);
+                fp = fopen(name, "wb");
+                if (fp != NULL) {
+                    fprintf(fp, "P6\n%d %d\n255\n", w, h);
+                    for (i = 0; i < h; i++) {
+                        uint32_t x;
+                        for (x = 0; x < (uint32_t)w; x++) {
+                            if (aux) {
+                                uint8_t v = px[(size_t)i * (size_t)w + x], t[3] = {(uint8_t)(v * 16), (uint8_t)(v * 16), v};
+                                fwrite(t, 1, 3, fp);
+                            } else {
+                                fwrite(&px[((size_t)i * (size_t)w + x) * 4u], 1, 3, fp);
+                            }
                         }
                     }
+                    fclose(fp);
                 }
-                fclose(fp);
             }
-            free(px);
         }
     }
 
@@ -1408,10 +1468,17 @@ static int gl_target_read(int i, uint8_t *rgba) {
     GLsizei w = 512 * SCALE, h = 448 * SCALE; /* (the picture's part of the target, as the screenshot's) */
     uint8_t *px;
     int x, y;
+    size_t required = (size_t)w * (size_t)h * 4u;
 
-    if (sTgFbo[i] == 0 || (px = malloc((size_t)w * h * 4)) == NULL) {
+    if (sTgFbo[i] == 0 || w <= 0 || h <= 0) {
         return 0;
     }
+    pthread_mutex_lock(&sGlReadPixelsLock);
+    if (!gl_pixels_ensure(&sGlReadPixels, &sGlReadPixelsSize, required)) {
+        pthread_mutex_unlock(&sGlReadPixelsLock);
+        return 0;
+    }
+    px = sGlReadPixels;
     glBindFramebuffer(GL_READ_FRAMEBUFFER, sTgFbo[i]);
     glReadBuffer(GL_COLOR_ATTACHMENT0);
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
@@ -1422,7 +1489,7 @@ static int gl_target_read(int i, uint8_t *rgba) {
             memcpy(rgba + (y * 512 + x) * 4, px + ((size_t)((y + 0.5f) * SCALE) * w + (size_t)((x + 0.5f) * SCALE)) * 4, 4);
         }
     }
-    free(px);
+    pthread_mutex_unlock(&sGlReadPixelsLock);
     return 1;
 }
 
@@ -1446,14 +1513,17 @@ static void gl_target_copy(int src, int dst) {
 GsBackend sGlBackend = {
     "opengl",
     gl_init,
+    gl_destroy,
     frame_end,
     scale_changed,
     white_tex,
     tex_create,
+    tex_format_supported,
     tex_upload,
     tex_upload_borrowed,
     tex_destroy,
     tex_slots_left,
+    tex_uploads_pending,
     target_ensure,
     target_drop,
     target_color,

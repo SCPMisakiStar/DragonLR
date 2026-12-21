@@ -42,8 +42,6 @@ void GsGpu_SetSettings(const PortVideo *v); /* applies what changed and saves it
 SDL_Window *GsDraw_WindowCreate(int opengl);
 SDL_Window *GsDraw_Window(void);
 void GsDraw_WindowShape(void);
-void GsDraw_FullscreenSet(int on);
-void GsDraw_FullscreenToggle(void); /* F11: switch, save it, write the settings */
 
 /* gs_input.c: bindings of both players. Actions 0..15 are the pad's buttons, 16..23 the two sticks' directions. */
 #define PORT_ACTIONS 24
@@ -82,11 +80,13 @@ extern int gPortInputCapture;  /* it is waiting for a key or button to bind: not
 extern int gPortChatTyping;    /* a line of the online chat is being typed: the keyboard does not reach the game */
 
 /* ui.cpp */
-int Ui_Init(SDL_Window *window, SDL_GPUDevice *device, void *gl_context, const char *gpu_name); /* device: the SDL GPU back end; NULL and a GL context: the OpenGL one */
+int Ui_Init(SDL_Window *window, SDL_GPUDevice *device, void *gl_context, const char *gpu_name);
+void Ui_Quit(void); /* called on the backend's owning thread before device/context destruction */ /* device: the SDL GPU back end; NULL and a GL context: the OpenGL one */
 void Ui_DrawGL(void); /* the OpenGL back end: draws this frame's window with the context current */
 int Ui_Event(const SDL_Event *ev); /* 1 = the window used the event */
 int GsDraw_FrameSkip(void);       /* gs_draw.c */
 void GsDraw_FrameSkipSet(int on);
+void GsDraw_SettingsPoll(void); /* the launcher changed the settings file: take the live ones again */
 void GsGpu_Vsync(int on); /* gs_gpu.c */
 void GsGl_Vsync(int on);  /* gs_gl.c */
 int Port_Setting(const char *name, int def); /* plat_settings.c */

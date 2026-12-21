@@ -867,6 +867,8 @@ unsigned char *NameFont_Compose(int style, const char *text, int *w, int *h) {
     NfStyle *st;
     const unsigned char *c;
     float pen = 0.0f, width, start, *fill, *bodyA, *shadow, *tmp, kern[2 * 8 + 1];
+    size_t pixels;
+    void *scratch;
     int W, H, n = 0, i, x, y, dx, dy, last = -1, pendingSpace = 0;
     uint8_t *rgb, *out;
     struct { int ch; float x; } item[128];
@@ -909,18 +911,21 @@ unsigned char *NameFont_Compose(int style, const char *text, int *w, int *h) {
             W = (int)(start + width) + 16;
         }
     }
-    fill = (float *)calloc((size_t)W * H * 4, sizeof(float));
-    rgb = (uint8_t *)calloc((size_t)W * H, 3);
-    out = (uint8_t *)calloc((size_t)W * H, 4);
-    if (fill == NULL || rgb == NULL || out == NULL) {
-        free(fill);
-        free(rgb);
+    pixels = (size_t)W * (size_t)H;
+    /* Four float planes and RGB scratch are private to this render-thread call.
+       Keep them in one allocation; only the returned RGBA image escapes. */
+    scratch = calloc(pixels, sizeof(float) * 4u + 3u);
+    out = (uint8_t *)calloc(pixels, 4u);
+    if (scratch == NULL || out == NULL) {
+        free(scratch);
         free(out);
         return NULL;
     }
-    bodyA = fill + (size_t)W * H;
-    shadow = bodyA + (size_t)W * H;
-    tmp = shadow + (size_t)W * H;
+    fill = (float *)scratch;
+    bodyA = fill + pixels;
+    shadow = bodyA + pixels;
+    tmp = shadow + pixels;
+    rgb = (uint8_t *)(tmp + pixels);
     /* the fills, each letter at the height it has on the disc (the colour ramp runs down the row) */
     for (i = 0; i < n; i++) {
         NfGlyph *g = &st->g[item[i].ch];
@@ -1009,8 +1014,7 @@ unsigned char *NameFont_Compose(int style, const char *text, int *w, int *h) {
         out[i * 4 + 2] = (uint8_t)((float)col[2] * b / a + 0.5f);
         out[i * 4 + 3] = (uint8_t)(a * (255.0f * 127.0f / 128.0f) + 0.5f);
     }
-    free(fill);
-    free(rgb);
+    free(scratch);
     *w = W;
     *h = H;
     return out;

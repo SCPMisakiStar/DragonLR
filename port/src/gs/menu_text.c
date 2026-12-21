@@ -22,6 +22,7 @@
  * this file keeps is on the renderer's side (not saved by a rollback, not in the desync checksum). Texture-pack
  * replacements take precedence. */
 #include "menu_text.h"
+#include "../port_thread.h"
 #include "menu_labels.h"
 #include "ui_text_extract.h" /* UiText_EuropeanOnStartup */
 #include "menu_translation.h"
@@ -33,11 +34,6 @@
 #include <pthread.h>
 #include <time.h>
 #include <unistd.h>
-#ifdef _WIN32
-#include <windows.h> /* GetModuleFileNameA */
-#elif defined(__APPLE__)
-#include <mach-o/dyld.h> /* _NSGetExecutablePath */
-#endif
 extern int Port_Setting(const char *name, int def);
 #define STBTT_assert(x) ((void)0) /* never stops the game over a font; face_open has checked what it relies on */
 #define STBTT_STATIC
@@ -403,22 +399,10 @@ static int font_dir_by_program(char *out, size_t size) {
     char exe[1024], path[1200];
     size_t i;
     char *slash;
-#ifdef _WIN32
-    long n = (long)GetModuleFileNameA(NULL, exe, sizeof(exe) - 1);
-#elif defined(BT3_ANDROID)
     long n = (long)snprintf(exe, sizeof(exe), "%s", getenv("BT3_PROGRAM") != NULL ? getenv("BT3_PROGRAM") : "bt3");
-#elif defined(__APPLE__)
-    uint32_t cap = sizeof(exe) - 1;
-    long n = _NSGetExecutablePath(exe, &cap) == 0 ? (long)strlen(exe) : -1;
-#else
-    long n = (long)readlink("/proc/self/exe", exe, sizeof(exe) - 1);
-#endif
     if (n <= 0 || n >= (long)sizeof(exe) - 1) { return 0; }
     exe[n] = '\0';
     slash = strrchr(exe, '/');
-#ifdef _WIN32
-    if (strrchr(exe, '\\') > slash) { slash = strrchr(exe, '\\'); }
-#endif
     if (slash == NULL) { return 0; }
     slash[1] = '\0';
     for (i = 0; i < sizeof(kTry) / sizeof(kTry[0]); i++) {
@@ -519,6 +503,7 @@ static void labels_make(void) {
 }
 
 static void *labels_thread(void *arg) {
+    Port_ThreadName("bt3-mlabels");
     (void)arg;
     labels_make();
     __sync_synchronize();
@@ -1105,6 +1090,7 @@ static unsigned char *sItemPic[2];
 static volatile int sItem; /* 0 not started, 1 being made, 2 done (sItemPic NULL: not made) */
 
 static void *item_thread(void *arg) {
+    Port_ThreadName("bt3-mitem");
     const char *data = getenv("BT3_DATA");
     (void)arg;
     MenuLabels_MainItem(data != NULL ? data : "gamedata", sItemPic);
@@ -1158,6 +1144,7 @@ int Port_MainItemLabel(int entry, int lit, int out) {
    (gamedata/pzs3eu1): paired with the USA textures in a thread of its own, once. */
 static int sArtBank;
 static void *art_thread(void *arg) {
+    Port_ThreadName("bt3-mart");
     char why[240];
     struct timespec a, b;
     int n;
@@ -1291,6 +1278,7 @@ static int menu_text_row(Face *font, const MenuLabel *label, int resolution, Row
     float *distance = NULL, *rowDistance = NULL, *bounds = NULL, *bevelDistance = NULL;
     float *faceDistance = NULL;
     int *sites = NULL;
+    void *scratch = NULL;
     Ink *ink;
     /* (the font asked for: the Menu font for the menus' labels, the PC screens' own for their headings; drawing
        those from sFont, which is empty while the Menu font is "Original", read outside the font's file) */
@@ -1398,23 +1386,38 @@ static int menu_text_row(Face *font, const MenuLabel *label, int resolution, Row
     fh = (by1 + grow + (depthPixels > 3 * resolution ? depthPixels : 3 * resolution) > h ? h :
           by1 + grow + (depthPixels > 3 * resolution ? depthPixels : 3 * resolution)) - fy0;
     count = fw * fh;
-    fill = calloc((size_t)count, 1);
-    body = malloc((size_t)count);
-    if (label->outerMilli) { outer = malloc((size_t)count); }
-    blur = malloc((size_t)count);
-    distance = malloc((size_t)count * sizeof(float));
-    rowDistance = malloc((size_t)count * sizeof(float));
-    sites = malloc((size_t)(fw > fh ? fw : fh) * sizeof(int));
-    bounds = malloc((size_t)((fw > fh ? fw : fh) + 1) * sizeof(float));
-    if (label->bevelMilli) { bevelDistance = malloc((size_t)count * sizeof(float)); }
-    if (label->fontFace && (label->bevelMilli || label->depthMilli)) {
-        faceDistance = malloc((size_t)count * sizeof(float));
+    {
+        size_t bytes = (size_t)count * (3u + (label->outerMilli ? 1u : 0u));
+        size_t floats = 2u + (label->bevelMilli ? 1u : 0u) +
+                        (label->fontFace && (label->bevelMilli || label->depthMilli) ? 1u : 0u);
+        size_t span = (size_t)(fw > fh ? fw : fh);
+        size_t floatOffset = (bytes + sizeof(float) - 1u) / sizeof(float) * sizeof(float);
+        size_t intOffset = floatOffset + (size_t)count * floats * sizeof(float);
+        size_t boundsOffset;
+        intOffset = (intOffset + sizeof(int) - 1u) / sizeof(int) * sizeof(int);
+        boundsOffset = intOffset + span * sizeof(int);
+        boundsOffset = (boundsOffset + sizeof(float) - 1u) / sizeof(float) * sizeof(float);
+        scratch = malloc(boundsOffset + (span + 1u) * sizeof(float));
+        if (scratch != NULL) {
+            unsigned char *p = (unsigned char *)scratch;
+            fill = p;
+            body = fill + count;
+            if (label->outerMilli) { outer = body + count; }
+            blur = body + count + (label->outerMilli ? count : 0u);
+            p = (unsigned char *)scratch + floatOffset;
+            distance = (float *)p;
+            rowDistance = distance + count;
+            if (label->bevelMilli) { bevelDistance = rowDistance + count; }
+            if (label->fontFace && (label->bevelMilli || label->depthMilli)) {
+                faceDistance = rowDistance + count * (1u + (label->bevelMilli ? 1u : 0u));
+            }
+            sites = (int *)((unsigned char *)scratch + intOffset);
+            bounds = (float *)((unsigned char *)scratch + boundsOffset);
+            memset(fill, 0, (size_t)count);
+        }
     }
     out->px = malloc((size_t)count * 4);
-    if (fill == NULL || body == NULL || blur == NULL || distance == NULL || rowDistance == NULL ||
-        sites == NULL || bounds == NULL || out->px == NULL || (label->outerMilli && outer == NULL) ||
-        (label->bevelMilli && bevelDistance == NULL) ||
-        (label->fontFace && (label->bevelMilli || label->depthMilli) && faceDistance == NULL)) {
+    if (scratch == NULL || out->px == NULL) {
         free(out->px);
         out->px = NULL;
         goto done;
@@ -1697,8 +1700,8 @@ static int menu_text_row(Face *font, const MenuLabel *label, int resolution, Row
     ok = 1;
 done:
     for (i = 0; i < len; i++) { free(ink[i].bitmap); }
-    free(ink); free(fill); free(body); free(outer); free(blur); free(distance);
-    free(rowDistance); free(sites); free(bounds); free(bevelDistance); free(faceDistance);
+    free(ink);
+    free(scratch);
     return ok;
 }
 
@@ -1751,7 +1754,7 @@ static void row_paste(uint8_t *dst, int stride, int x, int y, int rowWidth, int 
         uint32_t *line = (uint32_t *)(void *)(dst + ((size_t)(y + i) * stride + x) * 4);
         uint32_t empty;
         memcpy(&empty, &row->empty, 4); /* (the bytes r, g, b, 0 in memory order) */
-        for (k = 0; k < rowWidth; k++) { memcpy(&line[k], &empty, 4); }
+        for (k = 0; k < rowWidth; k++) { line[k] = empty; }
         if (i >= row->y && i < row->y + row->h) {
             memcpy(dst + ((size_t)(y + i) * stride + x + row->x) * 4, row->px + (size_t)(i - row->y) * row->w * 4, (size_t)row->w * 4);
         }
@@ -1783,11 +1786,15 @@ static void battle_art_fit(uint8_t *dst, int stride, const uint8_t *original, in
     tx0 = sx0 * scale; ty0 = sy0 * scale;
     tw = (sx1 - sx0 + 1) * scale; th = (sy1 - sy0 + 1) * scale;
     dw = dx1 - dx0 + 1; dh = dy1 - dy0 + 1;
-    copy = malloc((size_t)cellW * cellH * 4);
+    /* Only pixels inside the sampled visible bounds are read after the cell is cleared. */
+    copy = malloc((size_t)dw * dh * 4);
     if (copy == NULL) { return; }
+    for (y = 0; y < dh; y++) {
+        memcpy(copy + (size_t)y * dw * 4,
+               dst + ((size_t)(label->y * scale + dy0 + y) * stride + label->x * scale + dx0) * 4,
+               (size_t)dw * 4);
+    }
     for (y = 0; y < cellH; y++) {
-        memcpy(copy + (size_t)y * cellW * 4,
-               dst + ((size_t)(label->y * scale + y) * stride + label->x * scale) * 4, (size_t)cellW * 4);
         for (x = 0; x < cellW; x++) {
             memcpy(dst + ((size_t)(label->y * scale + y) * stride + label->x * scale + x) * 4, &empty, 4);
         }
@@ -1796,7 +1803,7 @@ static void battle_art_fit(uint8_t *dst, int stride, const uint8_t *original, in
         int ox = dx0 + (tw == 1 ? 0 : x * (dw - 1) / (tw - 1));
         int oy = dy0 + (th == 1 ? 0 : y * (dh - 1) / (th - 1));
         memcpy(dst + ((size_t)(label->y * scale + ty0 + y) * stride + label->x * scale + tx0 + x) * 4,
-               copy + ((size_t)oy * cellW + ox) * 4, 4);
+               copy + ((size_t)(oy - dy0) * dw + (ox - dx0)) * 4, 4);
     }
     free(copy);
 }

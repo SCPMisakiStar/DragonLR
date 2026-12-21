@@ -95,16 +95,6 @@ s32 Progress_Main(s32 arg) {
             gProgress->unk68C |= 1;
         }
 #ifdef PORT
-        {   /* Tenkaichi Budokai Online's sparring fight (Train While Waiting): its "Back to Budokai Online" goes back
-               to the search (menu/port_tbo.c) */
-            extern s32 gPortTboSpar;
-
-            if (gPortTboSpar && (reason & 0x10)) {
-                gPortScreen = PORT_SCREEN_TBO;
-                gProgress->mode = MPROG_MODE_PORT_SCREEN;
-            }
-            gPortTboSpar = 0;
-        }
         {   /* A lobby's match (port/src/gs/net_lobby.c): "Return to Vs Menu", the owner's way back to the lobby window,
                leaves for the main menu, which ends the session on every copy (there is no versus menu in it) */
             extern int Port_NetLobbyOwnerSide(void);

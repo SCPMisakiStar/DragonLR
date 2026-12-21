@@ -55,10 +55,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#endif
 
 extern int Port_Setting(const char *name, int def); /* plat_settings.c */
 extern void Port_SettingText(const char *name, const char *def, char *out, int size);
@@ -66,16 +62,7 @@ extern void Port_SettingText(const char *name, const char *def, char *out, int s
 /* fopen for a path in UTF-8 (SDL's: the program's folder), which the C library of Windows would take for one in the
    system's code page: a folder with letters outside it would not open. */
 static FILE *open_utf8(const char *path, const char *mode) {
-#ifdef _WIN32
-    wchar_t wpath[1024], wmode[8];
-
-    if (MultiByteToWideChar(CP_UTF8, 0, path, -1, wpath, 1024) == 0 || MultiByteToWideChar(CP_UTF8, 0, mode, -1, wmode, 8) == 0) {
-        return NULL;
-    }
-    return _wfopen(wpath, wmode);
-#else
     return fopen(path, mode);
-#endif
 }
 
 #define A11Y_INTERRUPT 1 /* (the same in a11y_game.c) */
@@ -84,13 +71,8 @@ static FILE *open_utf8(const char *path, const char *mode) {
 
 /* ---- Prism's C interface: the part used here (include/prism.h of release 0.18.3) ---- */
 
-#ifdef _WIN32
-#define PRISM_CALL __cdecl
-#define PRISM_LIB "prism.dll"
-#else
 #define PRISM_CALL
 #define PRISM_LIB "libprism.so"
-#endif
 
 typedef struct PrismContext PrismContext;
 typedef struct PrismBackend PrismBackend;

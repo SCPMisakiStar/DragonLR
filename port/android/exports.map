@@ -1,5 +1,12 @@
 {
   global: Port_AndroidMain;
+          Port_AndroidSetDeviceInfo;
+          Port_AndroidUpdateAvailableMemory;
           Port_AndroidUiOpen;
+          Port_AndroidMenuTouch;
+          Port_AndroidMiscButton;
+          Port_AndroidAppPause;
+          Port_AndroidThermal;
+          Port_AndroidTrimCaches;
   local: *;
 };

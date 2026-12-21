@@ -30,6 +30,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 
 #include "../../third_party/lua/lua.h"
 #include "../../third_party/lua/lauxlib.h"
@@ -66,7 +67,7 @@ static ModsInfo sInfo[MODS_MAX];
 static int sCount;
 static int sLoaded;
 static pthread_mutex_t sLock = PTHREAD_MUTEX_INITIALIZER;
-static volatile int sReload, sDirty;
+static int sReload, sDirty; /* accessed atomically: UI requests are consumed by the game thread */
 static int sCurrent = -1;           /* the mod whose script is running (its HUD calls, its log lines) */
 
 extern void *PortMa_Start(const char *path, int loop);
@@ -107,8 +108,8 @@ void Mods_Lock(void) { pthread_mutex_lock(&sLock); }
 void Mods_Unlock(void) { pthread_mutex_unlock(&sLock); }
 int Mods_Count(void) { return sCount; }
 ModsInfo *Mods_Info(int i) { return i >= 0 && i < sCount ? &sInfo[i] : NULL; }
-void Mods_SettingChanged(void) { sDirty = 1; }
-void Mods_ReloadAsk(void) { sReload = 1; }
+void Mods_SettingChanged(void) { __atomic_store_n(&sDirty, 1, __ATOMIC_RELEASE); }
+void Mods_ReloadAsk(void) { __atomic_store_n(&sReload, 1, __ATOMIC_RELEASE); }
 
 const char *Mods_Folder(void) {
     const char *p = getenv("BT3_MODS");
@@ -119,6 +120,11 @@ static const char *settings_path(void) {
     const char *p = getenv("BT3_MODS_SETTINGS");
     return p == NULL ? "bt3_mods.txt" : p[0] == '\0' ? NULL : p;
 }
+
+/* The version of the script interface (bt3.api). It grows when something is added that a script can use: a new hook, a
+   new bt3 function, a new kind of mod. A mod that needs a newer one says so with `api = N` in its table. Without it a mod
+   asks for 1, so every mod written so far loads as before. */
+#define MODS_API_VERSION 1
 
 static void say(int i, const char *fmt, ...) {
     va_list ap;
@@ -1371,6 +1377,8 @@ static void settings_save(void) {
     const char *path = settings_path();
     FILE *fp;
     char *old = NULL, *line, *next, key[160];
+    char tempPath[1024];
+    int tempFd;
     long size = 0;
     int i, k;
 
@@ -1378,8 +1386,21 @@ static void settings_save(void) {
         return;
     }
     old = read_file(path, &size);
-    fp = fopen(path, "w");
+    /* Keep the previous settings intact if the process is interrupted or storage fills
+       while writing. The temporary file is a sibling so rename stays on one filesystem. */
+    if (snprintf(tempPath, sizeof(tempPath), "%s.tmp.XXXXXX", path) >= (int)sizeof(tempPath)) {
+        free(old);
+        return;
+    }
+    tempFd = mkstemp(tempPath);
+    if (tempFd < 0) {
+        free(old);
+        return;
+    }
+    fp = fdopen(tempFd, "w");
     if (fp == NULL) {
+        close(tempFd);
+        unlink(tempPath);
         free(old);
         return;
     }
@@ -1408,7 +1429,18 @@ static void settings_save(void) {
         }
     }
     Mods_Unlock();
-    fclose(fp);
+    if (fflush(fp) != 0 || fsync(fileno(fp)) != 0) {
+        fclose(fp);
+        unlink(tempPath);
+        return;
+    }
+    if (fclose(fp) != 0) {
+        unlink(tempPath);
+        return;
+    }
+    if (rename(tempPath, path) != 0) {
+        unlink(tempPath);
+    }
 }
 
 static void open_libs(lua_State *L, int i) {
@@ -1439,7 +1471,7 @@ static void open_libs(lua_State *L, int i) {
     lua_setfield(L, LUA_REGISTRYINDEX, "bt3_modules");
 
     lua_createtable(L, 0, 6);
-    set_int(L, "api", 1);
+    set_int(L, "api", MODS_API_VERSION);
     lua_pushstring(L, sInfo[i].folder);
     lua_setfield(L, -2, "folder");
     lua_pushinteger(L, i);
@@ -1535,6 +1567,38 @@ static int load_one(const char *folder) {
     copy_field(m->L, t, "version", in->version, sizeof(in->version));
     copy_field(m->L, t, "author", in->author, sizeof(in->author));
     copy_field(m->L, t, "description", in->about, sizeof(in->about));
+    {
+        double needs = num_field(m->L, t, "api", 1);
+        if (needs > MODS_API_VERSION) {
+            char why[96];
+            snprintf(why, sizeof(why), "needs mod API %d; this version of the game has API %d", (int)needs, MODS_API_VERSION);
+            fail(i, why);
+            lua_settop(m->L, 0);
+            return 1;
+        }
+    }
+    {
+        /* A function named on_... that this version does not call: said in the log, so that a mod written for a newer
+           interface does not just seem to do nothing. */
+        static const char *const known[] = {"on_frame", "on_hud", "on_camera"};
+        lua_pushnil(m->L);
+        while (lua_next(m->L, t) != 0) {
+            if (lua_type(m->L, -2) == LUA_TSTRING && lua_isfunction(m->L, -1)) {
+                const char *key = lua_tostring(m->L, -2);
+                if (strncmp(key, "on_", 3) == 0) {
+                    size_t k;
+                    int ok = 0;
+                    for (k = 0; k < sizeof(known) / sizeof(known[0]); k++) {
+                        ok |= strcmp(key, known[k]) == 0;
+                    }
+                    if (!ok) {
+                        say(i, "ignored: %s is not a hook of API %d", key, MODS_API_VERSION);
+                    }
+                }
+            }
+            lua_pop(m->L, 1);
+        }
+    }
     read_settings(i, m->L, t);
     in->hooks = (has_fn(m->L, t, "on_frame") ? MODS_HOOK_FRAME : 0) | (has_fn(m->L, t, "on_hud") ? MODS_HOOK_HUD : 0) |
                 (has_fn(m->L, t, "on_camera") ? MODS_HOOK_CAMERA : 0);
@@ -1699,12 +1763,10 @@ static void mods_tick_body(void) {
     int i;
 
     PortEnvironment_Reset(); /* each blank starts neutral; active mods publish from on_frame */
-    if (sReload || !sLoaded) {
-        sReload = 0;
+    if (__atomic_exchange_n(&sReload, 0, __ATOMIC_ACQ_REL) || !sLoaded) {
         load_all();
     }
-    if (sDirty) {
-        sDirty = 0;
+    if (__atomic_exchange_n(&sDirty, 0, __ATOMIC_ACQ_REL)) {
         settings_save();
     }
     if (sCount == 0) {

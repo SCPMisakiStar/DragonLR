@@ -303,7 +303,7 @@ void File_CancelRequests(void) {
     FileReqQueue *queue = &gFileReq;
     FileReq *req;
 
-    if (File_IsBusy()) {
+    if (File_IsBusy() || File_GetPendingCount() > 0) {
         if (queue->adxf != NULL) {
             ADXF_Stop(queue->adxf);
             ADXF_Close(queue->adxf);

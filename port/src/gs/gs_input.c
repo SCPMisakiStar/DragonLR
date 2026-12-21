@@ -20,8 +20,13 @@
 #include <string.h>
 #include "gs_internal.h"
 #include "ui.h"
+#include "gs_input_stick.h"
+#include "gs_input_physical.h"
+#include "gs_input_devices.h"
 
 int gPortOverlayOpen, gPortInputCapture, gPortChatTyping;
+int gPortMiscButton; /* 1 while the Options screen or the fight's pause menu is up: the launcher shows its MISC button */
+int gPortMenuTouch; /* 1 while a game menu is on screen that the touch overlay may drive by swipe/tap */
 extern int Port_Setting(const char *name, int def); /* plat_settings.c */
 extern void Port_SettingSave(const char *name, int value), Port_SettingsWrite(void);
 
@@ -131,40 +136,36 @@ int *PortInput_OverlayPad(void) { pthread_once(&sLoadOnce, load); return &sOverl
 
 /* 1 = settings window; 2 = the independent Start + Select menu. */
 int PortInput_Hotkey(const SDL_Event *ev) {
+    int result = 0;
     pthread_once(&sLoadOnce, load);
+
+    /* The event thread may race the game's periodic device refresh. Keep the
+       SDL_Gamepad pointer valid until its button state has been consumed. */
+    PortDevices_Lock();
     if (ev->type == SDL_EVENT_GAMEPAD_BUTTON_UP &&
         (ev->gbutton.button == SDL_GAMEPAD_BUTTON_START || ev->gbutton.button == SDL_GAMEPAD_BUTTON_BACK)) {
         sComboLatch = 0;
-        return 0;
-    }
-    if (gPortInputCapture) { /* (a binding is being taken, or the online screen is up) */
-        return 0;
-    }
-    if (ev->type == SDL_EVENT_KEY_DOWN && !ev->key.repeat) {
-        return sOverlayKey > 0 && (int)ev->key.scancode == sOverlayKey;
-    }
-    if (ev->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+    } else if (!gPortInputCapture && ev->type == SDL_EVENT_KEY_DOWN && !ev->key.repeat) {
+        result = sOverlayKey > 0 && (int)ev->key.scancode == sOverlayKey;
+    } else if (!gPortInputCapture && ev->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
         SDL_Gamepad *g = SDL_GetGamepadFromID(ev->gbutton.which);
         int b = (int)ev->gbutton.button;
         if (sOverlayPad >= 0 && b == sOverlayPad) {
             sSwallow = 1;
-            return 1;
-        }
-        /* START + SELECT counts once per press of the two (sComboLatch, cleared when either is let go). Pressed
-           in the same moment, both "down" events come in one round and each already finds the other held:
-           without the latch the window opened and closed again at once, and only "hold one, press the other"
-           worked. */
-        if (g != NULL && (b == SDL_GAMEPAD_BUTTON_START || b == SDL_GAMEPAD_BUTTON_BACK) &&
-            SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_START) && SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_BACK)) {
+            result = 1;
+        } else if (g != NULL && (b == SDL_GAMEPAD_BUTTON_START || b == SDL_GAMEPAD_BUTTON_BACK) &&
+                   SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_START) &&
+                   SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_BACK)) {
+            /* START + SELECT is latched once per press, including simultaneous down events. */
             sSwallow = 1;
-            if (sComboLatch) {
-                return 0;
+            if (!sComboLatch) {
+                sComboLatch = 1;
+                result = 2;
             }
-            sComboLatch = 1;
-            return 2;
         }
     }
-    return 0;
+    PortDevices_Unlock();
+    return result;
 }
 /* The settings window closed, or its exit question was answered, with a controller button: that press is not the game's. */
 void PortInput_Swallow(void) { sSwallow = 2; }
@@ -440,52 +441,20 @@ static void test_pad(void) {
     }
 }
 
-/* The connected controllers, in SDL's order (the order the settings window lists them in), kept open. */
-#define MAX_PADS 8
-static struct { SDL_JoystickID id; SDL_Gamepad *pad; } sOpen[MAX_PADS];
-static SDL_JoystickID sIds[MAX_PADS];
-static int sIdCount, sInit;
-
+/* SDL device ownership is isolated in gs_input_devices.c; player slots retain stable device assignments. */
 static void pads_refresh(void) {
     static unsigned calls;
-    SDL_JoystickID *ids;
-    int n = 0, i, k;
+    int refresh = 0;
 
-    if (!sInit) {
-        SDL_InitSubSystem(SDL_INIT_GAMEPAD);
-        sInit = 1;
+    if (!PortDevices_Initialized()) {
+        PortDevices_Init();
         test_pad();
-    } else if (calls++ % 120 != 0) { /* look for plugged and unplugged controllers about once a second */
-        return;
+        refresh = 1;
+    } else {
+        refresh = PortDevices_RefreshPending() || calls++ % 120 == 0;
     }
-    ids = SDL_GetGamepads(&n);
-    sIdCount = 0;
-    for (i = 0; ids != NULL && i < n && sIdCount < MAX_PADS; i++) {
-        if (sTestPad != NULL && !SDL_IsJoystickVirtual(ids[i])) {
-            continue; /* (a test is never felt on a real controller) */
-        }
-        sIds[sIdCount++] = ids[i];
-    }
-    SDL_free(ids);
-    for (k = 0; k < MAX_PADS; k++) { /* close the ones that are gone */
-        for (i = 0; i < sIdCount && sIds[i] != sOpen[k].id; i++) {
-        }
-        if (sOpen[k].pad != NULL && i == sIdCount) {
-            SDL_CloseGamepad(sOpen[k].pad);
-            sOpen[k].pad = NULL;
-        }
-    }
-    for (i = 0; i < sIdCount; i++) { /* open the new ones */
-        for (k = 0; k < MAX_PADS && !(sOpen[k].pad != NULL && sOpen[k].id == sIds[i]); k++) {
-        }
-        if (k == MAX_PADS) {
-            for (k = 0; k < MAX_PADS && sOpen[k].pad != NULL; k++) {
-            }
-            if (k < MAX_PADS) {
-                sOpen[k].id = sIds[i];
-                sOpen[k].pad = SDL_OpenGamepad(sIds[i]);
-            }
-        }
+    if (refresh) {
+        PortDevices_Refresh(sTestPad != NULL);
     }
     if (calls < 400) {
         test_pad_axes();
@@ -493,16 +462,7 @@ static void pads_refresh(void) {
 }
 
 static SDL_Gamepad *pad_of(int player) {
-    int slot = sPadSlot[player], k;
-    if (slot < 0 || slot >= sIdCount) {
-        return NULL;
-    }
-    for (k = 0; k < MAX_PADS; k++) {
-        if (sOpen[k].pad != NULL && sOpen[k].id == sIds[slot]) {
-            return sOpen[k].pad;
-        }
-    }
-    return NULL;
+    return PortDevices_PadForSlot(sPadSlot[player]);
 }
 
 /* BT3_PAD="frame:button,frame:button,...": scripted presses for player 1, each held for 4 frames from that frame
@@ -572,7 +532,7 @@ static int sClashSquare = -1;
 
 int Port_ClashSquare(void) {
     if (sClashSquare < 0) {
-        sClashSquare = getenv("BT3_CLASH_SQUARE") != NULL ? atoi(getenv("BT3_CLASH_SQUARE")) != 0 : Port_Setting("clash_square", 0) != 0;
+        sClashSquare = Port_Setting("clash_square", 0) != 0;
     }
     return sClashSquare;
 }
@@ -582,7 +542,7 @@ static int sClashSquareX = -1;
 
 int Port_ClashSquareX(void) {
     if (sClashSquareX < 0) {
-        int x = getenv("BT3_CLASH_SQUARE_X") != NULL ? atoi(getenv("BT3_CLASH_SQUARE_X")) : Port_Setting("clash_square_x", 9);
+        int x = Port_Setting("clash_square_x", 9);
         sClashSquareX = x == 4 || x == 6 || x == 7 || x == 8 || x == 9 ? x : 9;
     }
     return sClashSquareX;
@@ -682,100 +642,41 @@ void Port_ClashLog(int player, const char *what, int fromInput, int total, int f
  * between the zone's edge and full tilt, in every direction. It is done to the pad's bytes, before they reach the
  * game or the other player of an online match (as the Square option above).
  */
-static unsigned char game_byte(double v) {
-    double a = fabs(v) * 77.5;
-    int k;
-
-    if (a < 0.25) { /* (nearer to nothing than to the first step, 0.5) */
-        return 0x80;
-    }
-    k = range((int)a, 0, 77); /* the steps are at k + 0.5 */
-    return (unsigned char)(v > 0.0 ? 178 + k : 77 - k);
-}
-
-static void stick_bytes(int deadzone, int x, int y, unsigned char *bx, unsigned char *by) {
-    double fx = x < -32767 ? -1.0 : x / 32767.0, fy = y < -32767 ? -1.0 : y / 32767.0;
-    double m = sqrt(fx * fx + fy * fy), d = deadzone / 100.0, out;
-
-    if (deadzone < 0) {
-        *bx = (unsigned char)((x + 32768) >> 8);
-        *by = (unsigned char)((y + 32768) >> 8);
-        return;
-    }
-    if (m <= d || m <= 0.0) {
-        *bx = *by = 0x80;
-        return;
-    }
-    out = ((m > 1.0 ? 1.0 : m) - d) / (1.0 - d);
-    *bx = game_byte(fx / m * out);
-    *by = game_byte(fy / m * out);
-}
-
-/* What the game makes of a stick's two bytes: Pad_StickToFloat and Pad_Update's steps (src/sys/pad.c), done again
-   here in the same single-precision arithmetic. (The game's own function cannot be called from this side: its
-   floats are not passed as the host's are. BT3_STICK_TEST prints this beside what the game itself then has.) */
-static float game_axis(unsigned char raw) {
-    float value = (float)raw - 127.5f;
-
-    if (0.0f < value) {
-        value -= 50.0f;
-        if (value < 0.0f) {
-            value = 0.0f;
-        }
-    } else {
-        value += 50.0f;
-        if (0.0f < value) {
-            value = 0.0f;
-        }
-    }
-    return value / (127.5f - 50.0f);
-}
-
-static void game_stick(const unsigned char b[2], float out[2], int *dir) {
-    float len;
-
-    out[0] = game_axis(b[0]);
-    out[1] = game_axis(b[1]);
-    len = out[0] * out[0] + out[1] * out[1];
-    if (len > 1.0f) {
-        len = 1.0f / sqrtf(len);
-        out[0] *= len;
-        out[1] *= len;
-    }
-    if (fabsf(out[0]) > fabsf(out[1])) {
-        *dir = out[0] > 0.5f ? 4 : out[0] < -0.5f ? 3 : 0;
-    } else {
-        *dir = out[1] > 0.5f ? 2 : out[1] < -0.5f ? 1 : 0;
-    }
-}
-
 /* For the settings window: the sticks and triggers of a player's controller now, and what the game would get. */
-void PortInput_StickView(int player, PortStickView *out) {
+static void stick_view_locked(int player, PortStickView *out) {
     static const SDL_GamepadAxis axes[2][2] = {{SDL_GAMEPAD_AXIS_LEFTX, SDL_GAMEPAD_AXIS_LEFTY}, {SDL_GAMEPAD_AXIS_RIGHTX, SDL_GAMEPAD_AXIS_RIGHTY}};
     SDL_Gamepad *g;
+    PortPhysicalState physical;
     int s, i;
 
     pthread_once(&sLoadOnce, load);
     memset(out, 0, sizeof(*out));
     g = pad_of(player);
-    out->connected = g != NULL;
-    out->canVibrate = g != NULL && SDL_GetBooleanProperty(SDL_GetGamepadProperties(g), SDL_PROP_GAMEPAD_CAP_RUMBLE_BOOLEAN, false);
+    PortPhysical_ReadGamepad(g, &physical);
+    out->connected = physical.connected;
+    out->canVibrate = physical.canVibrate;
     for (s = 0; s < 2; s++) {
         int v[2] = {0, 0};
-        for (i = 0; i < 2 && g != NULL; i++) {
-            v[i] = SDL_GetGamepadAxis(g, axes[s][i]);
+        for (i = 0; i < 2 && physical.connected; i++) {
+            v[i] = physical.axes[axes[s][i]];
             out->raw[s][i] = v[i] < -32767 ? -1.0f : (float)v[i] / 32767.0f;
         }
-        stick_bytes(sDeadzone[player][s], v[0], v[1], &out->bytes[s][0], &out->bytes[s][1]);
-        game_stick(out->bytes[s], out->game[s], &out->dir[s]);
-        if (g != NULL) {
-            int t = SDL_GetGamepadAxis(g, s == 0 ? SDL_GAMEPAD_AXIS_LEFT_TRIGGER : SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
+        PortInput_StickBytes(sDeadzone[player][s], v[0], v[1], &out->bytes[s][0], &out->bytes[s][1]);
+        PortInput_GameStick(out->bytes[s], out->game[s], &out->dir[s]);
+        if (physical.connected) {
+            int t = physical.axes[s == 0 ? SDL_GAMEPAD_AXIS_LEFT_TRIGGER : SDL_GAMEPAD_AXIS_RIGHT_TRIGGER];
             out->trigger[s] = (float)t / 32767.0f;
             out->triggerHeld[s] = t > PORT_TRIGGER_AT;
         }
     }
 }
 
+void PortInput_StickView(int player, PortStickView *out) {
+    pthread_once(&sLoadOnce, load);
+    PortDevices_Lock();
+    stick_view_locked(player, out);
+    PortDevices_Unlock();
+}
 /* Vibration.
  *
  * The game drives the DualShock 2's two motors itself: every frame Pad_Update (src/sys/pad.c) ends with
@@ -826,9 +727,9 @@ static void rumble_send(int player, SDL_Gamepad *g, Uint16 low, Uint16 high, int
 
     if (sRumble[player].pad != g && sRumble[player].pad != NULL && (sRumble[player].low | sRumble[player].high) != 0) {
         int k; /* another controller became this player's: the old one, if it is still there, is stopped */
-        for (k = 0; k < MAX_PADS; k++) {
-            if (sOpen[k].pad == sRumble[player].pad) {
-                SDL_RumbleGamepad(sOpen[k].pad, 0, 0, 0);
+        for (k = 0; k < PORT_DEVICES_CAPACITY; k++) {
+            if (PortDevices_PadAt(k) == sRumble[player].pad) {
+                SDL_RumbleGamepad(PortDevices_PadAt(k), 0, 0, 0);
             }
         }
         sRumble[player].low = sRumble[player].high = 0;
@@ -887,11 +788,13 @@ static void rumble_send(int player, SDL_Gamepad *g, Uint16 low, Uint16 high, int
 
 static void rumble_stop(void) {
     int k;
-    for (k = 0; k < MAX_PADS; k++) {
-        if (sOpen[k].pad != NULL) {
-            SDL_RumbleGamepad(sOpen[k].pad, 0, 0, 0);
+    PortDevices_Lock();
+    for (k = 0; k < PORT_DEVICES_CAPACITY; k++) {
+        if (PortDevices_PadAt(k) != NULL) {
+            SDL_RumbleGamepad(PortDevices_PadAt(k), 0, 0, 0);
         }
     }
+    PortDevices_Unlock();
 }
 
 /* The game's motor command for a port: `small` 0 / 1, `large` 0..127. Once per port and frame. */
@@ -903,12 +806,18 @@ void Port_PadVibrate(int socket, int small, int large) {
     int player = socket, why = 0;
     unsigned low, high;
 
-    if (!sInit || gPortResim || socket < 0 || socket > 1) {
+    if (gPortResim || socket < 0 || socket > 1) {
+        return;
+    }
+    PortDevices_Lock();
+    if (!PortDevices_Initialized()) {
+        PortDevices_Unlock();
         return;
     }
     if (Port_NetActive()) {
         extern int Port_NetSpectating(void);
         if (socket != Port_NetMe() || Port_NetSpectating()) { /* (a spectator's controller plays nobody) */
+            PortDevices_Unlock();
             return;
         }
         player = 0;
@@ -933,6 +842,7 @@ void Port_PadVibrate(int socket, int small, int large) {
         low = high = 0;
     }
     rumble_send(player, pad_of(player), (Uint16)low, (Uint16)high, why);
+    PortDevices_Unlock();
 }
 
 /* 1 with BT3_RUMBLE_TEST set: the game's rule "no vibration in a replay" is lifted (src/battle/btl_char_get.c). */
@@ -947,7 +857,9 @@ int Port_RumbleTest(void) {
 /* The settings window's "Test": half a second of both motors at the player's strength (the one thing that is felt
    while that window is open). */
 void PortInput_VibrationTest(int player) {
-    SDL_Gamepad *g = pad_of(player);
+    SDL_Gamepad *g;
+    PortDevices_Lock();
+    g = pad_of(player);
     Uint16 s = (Uint16)(65535u * (unsigned)sVib[player][1] / 100u);
 
     if (getenv("BT3_RUMBLE_LOG") != NULL) {
@@ -956,6 +868,7 @@ void PortInput_VibrationTest(int player) {
     if (g != NULL) {
         SDL_RumbleGamepad(g, s, s, 500);
     }
+    PortDevices_Unlock();
 }
 
 /* The controllers' and the keyboard's state as it is at this moment (plat_stub.c, "Low input lag": the pads are
@@ -1011,26 +924,28 @@ int Port_PadRead(int socket, unsigned char *data) {
     unsigned btn = 0;
     unsigned char rx = 0x80, ry = 0x80, lx = 0x80, ly = 0x80;
     SDL_Gamepad *g;
+    PortPhysicalState physical;
     int a;
 
     if (!GsGpu_Enabled() || socket < 0 || socket > 1) {
         return 0;
     }
     pthread_once(&sLoadOnce, load);
+    PortDevices_Lock();
     pads_refresh();
     if (sSwallow) { /* the buttons that opened or closed the settings window are not the game's (START would pause) */
         int k, b, held = 0;
-        for (k = 0; k < MAX_PADS && sSwallow == 2; k++) { /* (2: whichever button it was) */
-            for (b = 0; sOpen[k].pad != NULL && b < SDL_GAMEPAD_BUTTON_COUNT; b++) {
-                if (SDL_GetGamepadButton(sOpen[k].pad, (SDL_GamepadButton)b)) {
+        for (k = 0; k < PORT_DEVICES_CAPACITY && sSwallow == 2; k++) { /* (2: whichever button it was) */
+            for (b = 0; PortDevices_PadAt(k) != NULL && b < SDL_GAMEPAD_BUTTON_COUNT; b++) {
+                if (SDL_GetGamepadButton(PortDevices_PadAt(k), (SDL_GamepadButton)b)) {
                     held = 2;
                 }
             }
         }
-        for (k = 0; k < MAX_PADS; k++) {
-            if (sOpen[k].pad != NULL &&
-                (SDL_GetGamepadButton(sOpen[k].pad, SDL_GAMEPAD_BUTTON_START) || SDL_GetGamepadButton(sOpen[k].pad, SDL_GAMEPAD_BUTTON_BACK) ||
-                 (sOverlayPad >= 0 && sOverlayPad < SDL_GAMEPAD_BUTTON_COUNT && SDL_GetGamepadButton(sOpen[k].pad, (SDL_GamepadButton)sOverlayPad)))) {
+        for (k = 0; k < PORT_DEVICES_CAPACITY; k++) {
+            if (PortDevices_PadAt(k) != NULL &&
+                (SDL_GetGamepadButton(PortDevices_PadAt(k), SDL_GAMEPAD_BUTTON_START) || SDL_GetGamepadButton(PortDevices_PadAt(k), SDL_GAMEPAD_BUTTON_BACK) ||
+                 (sOverlayPad >= 0 && sOverlayPad < SDL_GAMEPAD_BUTTON_COUNT && SDL_GetGamepadButton(PortDevices_PadAt(k), (SDL_GamepadButton)sOverlayPad)))) {
                 held = held != 0 ? held : 1;
             }
         }
@@ -1038,17 +953,19 @@ int Port_PadRead(int socket, unsigned char *data) {
     }
     /* (the settings window is worked with the controller too while it is open: nothing of it for the game) */
     g = gPortInputCapture || gPortOverlayOpen || sSwallow ? NULL : pad_of(socket);
-    if (g != NULL) {
+    PortPhysical_ReadGamepad(g, &physical);
+    PortDevices_Unlock();
+    if (physical.connected) {
         for (a = 0; a < PORT_PAD_BUTTONS; a++) {
             int src = sPadBtn[socket][a];
-            if (src == PORT_PAD_LT ? SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > PORT_TRIGGER_AT :
-                src == PORT_PAD_RT ? SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > PORT_TRIGGER_AT :
-                src >= 0 && SDL_GetGamepadButton(g, (SDL_GamepadButton)src)) {
+            if (src == PORT_PAD_LT ? physical.axes[SDL_GAMEPAD_AXIS_LEFT_TRIGGER] > PORT_TRIGGER_AT :
+                src == PORT_PAD_RT ? physical.axes[SDL_GAMEPAD_AXIS_RIGHT_TRIGGER] > PORT_TRIGGER_AT :
+                src >= 0 && src < SDL_GAMEPAD_BUTTON_COUNT && physical.buttons[src]) {
                 btn |= kActions[a].bit;
             }
         }
-        stick_bytes(sDeadzone[socket][0], SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTX), SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTY), &lx, &ly);
-        stick_bytes(sDeadzone[socket][1], SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHTX), SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHTY), &rx, &ry);
+        PortInput_StickBytes(sDeadzone[socket][0], physical.axes[SDL_GAMEPAD_AXIS_LEFTX], physical.axes[SDL_GAMEPAD_AXIS_LEFTY], &lx, &ly);
+        PortInput_StickBytes(sDeadzone[socket][1], physical.axes[SDL_GAMEPAD_AXIS_RIGHTX], physical.axes[SDL_GAMEPAD_AXIS_RIGHTY], &rx, &ry);
     }
     if (sKeySwallow) {
         const bool *ks = SDL_GetKeyboardState(NULL);
@@ -1088,14 +1005,14 @@ int Port_PadRead(int socket, unsigned char *data) {
         static const char *const dirs[5] = {"-", "up", "down", "left", "right"};
         extern unsigned char gPad[]; /* the game's (include/sys/pad.h): 0x130 left x, y, 0x138 right x, y, 0x148 held */
         static int reads;
-        if (++reads == 40 && g != NULL) {
+        if (++reads == 40 && physical.connected) {
             PortStickView v;
             int s;
             PortInput_StickView(0, &v);
             for (s = 0; s < 2; s++) {
                 fprintf(stderr, "sticks: %s: raw %6d %6d (%+.3f %+.3f), deadzone %d -> bytes %3u %3u -> game %+.4f %+.4f, direction %s\n",
-                        s == 0 ? "left " : "right", SDL_GetGamepadAxis(g, s == 0 ? SDL_GAMEPAD_AXIS_LEFTX : SDL_GAMEPAD_AXIS_RIGHTX),
-                        SDL_GetGamepadAxis(g, s == 0 ? SDL_GAMEPAD_AXIS_LEFTY : SDL_GAMEPAD_AXIS_RIGHTY), v.raw[s][0], v.raw[s][1],
+                        s == 0 ? "left " : "right", physical.axes[s == 0 ? SDL_GAMEPAD_AXIS_LEFTX : SDL_GAMEPAD_AXIS_RIGHTX],
+                        physical.axes[s == 0 ? SDL_GAMEPAD_AXIS_LEFTY : SDL_GAMEPAD_AXIS_RIGHTY], v.raw[s][0], v.raw[s][1],
                         sDeadzone[0][s], v.bytes[s][0], v.bytes[s][1], v.game[s][0], v.game[s][1], dirs[v.dir[s]]);
             }
         } else if (reads == 44) {

@@ -152,7 +152,7 @@ static void SDLCALL feed(void *userdata, SDL_AudioStream *stream, int additional
     }
 }
 
-void *PortMa_Start(const char *path, int loop) {
+void *PortMa_Start(const char *path, int loop, int paused) {
     PortMaSound *s;
     SDL_AudioDeviceID device;
     SDL_AudioSpec spec;
@@ -195,6 +195,7 @@ void *PortMa_Start(const char *path, int loop) {
     }
 
     s->loop = loop != 0;
+    s->paused = paused != 0;
     s->gain = 1.0f;
     s->pan = 0.0f;
     SDL_SetAudioStreamGetCallback(s->stream, feed, s);

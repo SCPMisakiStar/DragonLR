@@ -18,17 +18,11 @@
  * addresses of functions and variables, which differ from build to build.
  */
 #include <SDL3/SDL.h>
-#ifdef __APPLE__
-#include <mach-o/dyld.h> /* _NSGetExecutablePath */
-#endif
 #include <stdio.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#ifdef _WIN32
-#include <windows.h>
-#else
 #include <unistd.h>
-#endif
 #define XXH_INLINE_ALL
 #include "../../third_party/xxhash/xxhash.h"
 #include "gs_internal.h"
@@ -48,16 +42,7 @@ static void regions_init(void) {
     uint8_t *heap;
     uint32_t heapSize;
     FILE *fp;
-#ifdef _WIN32
-    long n = (long)GetModuleFileNameA(NULL, exe, sizeof(exe) - 1);
-#elif defined(BT3_ANDROID) /* the library lies inside the APK: the loader names the files that came with it */
     long n = (long)snprintf(exe, sizeof(exe), "%s", getenv("BT3_PROGRAM") != NULL ? getenv("BT3_PROGRAM") : "bt3");
-#elif defined(__APPLE__)
-    uint32_t cap = sizeof(exe) - 1;
-    long n = _NSGetExecutablePath(exe, &cap) == 0 ? (long)strlen(exe) : -1;
-#else
-    long n = (long)readlink("/proc/self/exe", exe, sizeof(exe) - 1);
-#endif
 
     sRegions = 0;
     if (n > 0 && n < (long)sizeof(exe) - 1) {
@@ -76,18 +61,10 @@ static void regions_init(void) {
             int marks = 0;
             while (sRegions < MAX_REGIONS - 2 && fscanf(fp, "%llx %llx", &a, &size) == 2) {
                 if (a < 2) {
-#if defined(__APPLE__) || defined(BT3_ANDROID) /* (the list holds game addresses: offsets in the window, port_addr.h) */
                     marks += size == Port_Addr(a == 0 ? (const void *)&gPortResim : (const void *)&gPortVBlanks);
-#else
-                    marks += (uintptr_t)size == (a == 0 ? (uintptr_t)&gPortResim : (uintptr_t)&gPortVBlanks);
-#endif
                     continue;
                 }
-#if defined(__APPLE__) || defined(BT3_ANDROID)
                 sRegion[sRegions].p = (const uint8_t *)Port_Ptr((uint32_t)a);
-#else
-                sRegion[sRegions].p = (const uint8_t *)(uintptr_t)a;
-#endif
                 sRegion[sRegions].n = (size_t)size;
                 sRegion[sRegions].what = "globals";
                 sRegions++;
@@ -208,20 +185,10 @@ void Port_StateLog(unsigned vblank, const void *fight, unsigned fightSize) {
  *                    one's checksum, restore, run the n again and compare each. What online play does when an
  *                    input arrives late: several frames are undone and replayed.
  * ------------------------------------------------------------------------------------------------------------- */
-#if defined(__x86_64__) || defined(__APPLE__) || defined(BT3_ANDROID)
-#if defined(__APPLE__) || defined(BT3_ANDROID)
 /* macOS: as on Windows, the registers are kept with a setjmp (the C library's, without the signal mask: macOS has
    no ucontext functions on arm64) and the copy back runs on another stack through the port's stack switch. */
 #include <setjmp.h>
 extern void Port_CallOnStack(void (*fn)(void), void *top);
-#elif defined(_WIN32)
-/* Windows: the registers are kept with the compiler's own minimal setjmp (frame, stack pointer and the place to
-   continue; everything else counts as lost over it, which is what a restore is), and the copy back runs on another
-   stack through the port's stack switch (plat_mem.c). */
-extern void Port_CallOnStack(void (*fn)(void), void *top);
-#else
-#include <ucontext.h>
-#endif
 
 extern int Port_StateExtra(void **p, size_t *n, int max); /* plat_mem.c */
 extern uint8_t *Port_GameStackTop(void);
@@ -232,13 +199,7 @@ extern void Port_PadPlaySeek(long pos);
 typedef struct Snapshot {
     struct { uint8_t *at; size_t n; uint8_t *copy; size_t cap; } part[MAX_PARTS];
     int parts;
-#if defined(__APPLE__) || defined(BT3_ANDROID)
     jmp_buf jb;
-#elif defined(_WIN32)
-    void *jb[5];
-#else
-    ucontext_t ctx;
-#endif
     long padPos;
     volatile int loaded;
 } Snapshot;
@@ -246,8 +207,18 @@ typedef struct Snapshot {
 static void part_save(Snapshot *s, uint8_t *at, size_t n) {
     int k = s->parts++;
     if (s->part[k].cap < n) {
+        uint8_t *copy;
+        if (n > SIZE_MAX - 4096) {
+            fprintf(stderr, "bt3: state: no memory for the copy of the game's memory\n");
+            exit(2);
+        }
+        copy = malloc(n + 4096);
+        if (copy == NULL) {
+            fprintf(stderr, "bt3: state: no memory for the copy of the game's memory\n");
+            exit(2);
+        }
         free(s->part[k].copy);
-        s->part[k].copy = malloc(n + 4096);
+        s->part[k].copy = copy;
         s->part[k].cap = n + 4096;
     }
     s->part[k].at = at;
@@ -283,26 +254,13 @@ static int __attribute__((noinline)) state_save(Snapshot *s) {
     s->padPos = Port_PadPlayPos();
     s->loaded = 0;
     part_save(s, sp, (size_t)(top - sp)); /* the stack last: this frame's own contents as they are now */
-#if defined(__APPLE__) || defined(BT3_ANDROID)
     if (_setjmp(s->jb) != 0) {
         return 1;
     }
     return 0;
-#elif defined(_WIN32)
-    if (__builtin_setjmp(s->jb) != 0) {
-        return 1;
-    }
-    return 0;
-#else
-    getcontext(&s->ctx);
-    return s->loaded;
-#endif
 }
 
 static Snapshot *sLoading;
-#if !defined(_WIN32) && !defined(__APPLE__) && !defined(BT3_ANDROID)
-static ucontext_t sLoaderCtx;
-#endif
 
 static void loader(void) {
     Snapshot *s = sLoading;
@@ -312,13 +270,7 @@ static void loader(void) {
     }
     Port_PadPlaySeek(s->padPos);
     s->loaded = 1;
-#if defined(__APPLE__) || defined(BT3_ANDROID)
     _longjmp(s->jb, 1);
-#elif defined(_WIN32)
-    __builtin_longjmp(s->jb, 1);
-#else
-    setcontext(&s->ctx);
-#endif
 }
 
 static void roll_forget(void);
@@ -327,19 +279,14 @@ static void state_load(Snapshot *s) {
     static uint8_t *stack;
     if (stack == NULL) {
         stack = malloc(1 << 20);
+        if (stack == NULL) {
+            fprintf(stderr, "bt3: state: no memory for the copy of the game's memory\n");
+            exit(2);
+        }
     }
     roll_forget();
     sLoading = s;
-#if defined(_WIN32) || defined(__APPLE__) || defined(BT3_ANDROID)
     Port_CallOnStack(loader, stack + (1 << 20) - 64); /* (does not come back: the loader continues at the save) */
-#else
-    getcontext(&sLoaderCtx);
-    sLoaderCtx.uc_stack.ss_sp = stack;
-    sLoaderCtx.uc_stack.ss_size = 1 << 20;
-    sLoaderCtx.uc_link = NULL;
-    makecontext(&sLoaderCtx, loader, 0);
-    setcontext(&sLoaderCtx);
-#endif
 }
 
 /* a checksum of a snapshot's memory, the stack left out (the last part) */
@@ -373,11 +320,7 @@ static uint64_t parts_hash(void) {
  * A read() into a read-only page does not fault, it fails: whatever lets the system write file data straight
  * into the game's memory calls Port_StateTouch first.
  * ------------------------------------------------------------------------------------------------------------- */
-#if defined(__APPLE__) || defined(BT3_ANDROID)
 #define PG 16384u /* the page size of Apple Silicon: what mprotect works in */
-#else
-#define PG 4096u
-#endif
 #define ROLL_MAX 64
 
 typedef struct Track { uint8_t *base, *shadow; uint32_t pages, first; } Track; /* first: its first global page number */
@@ -387,27 +330,24 @@ static uint32_t sTrackPages;       /* global page numbers in use */
 static uint32_t *sDirty;           /* global page numbers written since the last collect */
 static volatile uint32_t sDirtyCount;
 static volatile uint8_t *sDirtyMark; /* per global page: in sDirty already */
-static uint32_t *sStamp;           /* per global page: the save whose list holds it already */
+static uint64_t *sStamp;           /* per global page: the save whose list holds it already */
 static uint32_t sArenaPages;       /* pages of the block region in use at the last collect */
 
 typedef struct Roll {
     Snapshot small;
     uint32_t *pg;
     uint8_t *data;
-    uint32_t n, cap, id;
+    uint32_t n, cap;
+    uint64_t id;
 } Roll;
 static Roll *sRoll[ROLL_MAX];
 static int sRolls;
-static uint32_t sRollId;
+static uint64_t sRollId;
 
 static int tracked_part(const uint8_t *p) {
     int t;
     for (t = 0; t < sTracks; t++) {
-#if defined(__APPLE__) || defined(BT3_ANDROID)
         if (p >= sTrack[t].base && p < sTrack[t].base + PG) { /* (the heap starts inside its first tracked page) */
-#else
-        if (p == sTrack[t].base) {
-#endif
             return 1;
         }
     }
@@ -426,13 +366,9 @@ static inline void dirty_note(uint32_t g) {
     }
 }
 
-#ifndef _WIN32
 #include <signal.h>
 #include <sys/mman.h>
 static struct sigaction sOldSegv;
-#ifdef __APPLE__
-static struct sigaction sOldBus; /* macOS reports a write to a read-only page as SIGBUS */
-#endif
 
 static void on_write_fault(int sig, siginfo_t *si, void *uc) {
     uintptr_t a = (uintptr_t)si->si_addr;
@@ -442,21 +378,13 @@ static void on_write_fault(int sig, siginfo_t *si, void *uc) {
         if (a >= b && a < b + (uintptr_t)sTrack[t].pages * PG) {
             uint32_t page = (uint32_t)((a - b) / PG);
             dirty_note(sTrack[t].first + page);
-            mprotect((void *)(b + (uintptr_t)page * PG), PG, PROT_READ | PROT_WRITE);
+            if (mprotect((void *)(b + (uintptr_t)page * PG), PG, PROT_READ | PROT_WRITE) != 0) {
+                _exit(2); /* the page must be writable before the faulting instruction is retried */
+            }
             return;
         }
     }
     /* not ours: to whoever handled it before, or to the default (the write is tried again and ends the program) */
-#ifdef __APPLE__
-    struct sigaction *old = sig == SIGBUS ? &sOldBus : &sOldSegv;
-    if (old->sa_flags & SA_SIGINFO) {
-        old->sa_sigaction(sig, si, uc);
-    } else if (old->sa_handler != SIG_DFL && old->sa_handler != SIG_IGN) {
-        old->sa_handler(sig);
-    } else {
-        sigaction(sig, old, NULL);
-    }
-#else
     if (sOldSegv.sa_flags & SA_SIGINFO) {
         sOldSegv.sa_sigaction(sig, si, uc);
     } else if (sOldSegv.sa_handler != SIG_DFL && sOldSegv.sa_handler != SIG_IGN) {
@@ -464,40 +392,36 @@ static void on_write_fault(int sig, siginfo_t *si, void *uc) {
     } else {
         sigaction(SIGSEGV, &sOldSegv, NULL);
     }
-#endif
 }
 
 static void *shadow_alloc(size_t n) {
     void *p = mmap(NULL, n, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
     return p == MAP_FAILED ? NULL : p;
 }
-#else
-static void *shadow_alloc(size_t n) {
-    return VirtualAlloc(NULL, n, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
-}
-#endif
 
 /* A page of a tracked region is about to be written by other means than an ordinary store. */
 static void touch_page(uint32_t g) {
     if (!sDirtyMark[g]) {
-#ifndef _WIN32
         uint8_t *sh, *m = page_at(g, &sh);
-        mprotect(m, PG, PROT_READ | PROT_WRITE);
-#endif
+        if (mprotect(m, PG, PROT_READ | PROT_WRITE) != 0) {
+            fprintf(stderr, "bt3: state: cannot open page for rollback tracking\n");
+            exit(2);
+        }
         dirty_note(g);
     }
 }
 
 void Port_StateTouch(void *p, unsigned long n) {
-    uintptr_t a = (uintptr_t)p;
+    uintptr_t a = (uintptr_t)p, end;
     int t;
-    if (!sTracking || n == 0) {
+    if (!sTracking || n == 0 || (uintmax_t)n > (uintmax_t)(UINTPTR_MAX - a)) {
         return;
     }
+    end = a + (uintptr_t)n;
     for (t = 0; t < sTracks; t++) {
         uintptr_t b = (uintptr_t)sTrack[t].base, e = b + (uintptr_t)sTrack[t].pages * PG;
-        if (a + n > b && a < e) {
-            uintptr_t lo = a < b ? b : a, hi = a + n > e ? e : a + n, q;
+        if (end > b && a < e) {
+            uintptr_t lo = a < b ? b : a, hi = end > e ? e : end, q;
             for (q = (lo - b) / PG; q <= (hi - 1 - b) / PG; q++) {
                 touch_page(sTrack[t].first + (uint32_t)q);
             }
@@ -516,11 +440,9 @@ static void track_start(void) {
         regions_init();
     }
     Port_HeapRegion(&heap, &heapSize);
-#if defined(__APPLE__) || defined(BT3_ANDROID)
     /* the heap starts inside a 16 KB page (0x003BE000); the mapping starts on that page, and so does the tracking */
     heapSize += (uint32_t)((uintptr_t)heap & (PG - 1));
     heap -= (uintptr_t)heap & (PG - 1);
-#endif
     sTrack[0].base = heap;
     sTrack[0].pages = heapSize / PG;
     sTrack[0].first = 0;
@@ -538,7 +460,11 @@ static void track_start(void) {
     }
     sDirty = malloc(sizeof(uint32_t) * sTrackPages);
     sDirtyMark = calloc(1, sTrackPages);
-    sStamp = calloc(sizeof(uint32_t), sTrackPages);
+    sStamp = calloc(sizeof(uint64_t), sTrackPages);
+    if (sDirty == NULL || sDirtyMark == NULL || sStamp == NULL) {
+        fprintf(stderr, "bt3: state: no memory for the copy of the game's memory\n");
+        exit(2);
+    }
     for (t = 0; t < sTracks; t++) {
         size_t used = (size_t)(t == 0 ? sTrack[t].pages : sArenaPages) * PG;
         sTrack[t].shadow = shadow_alloc((size_t)sTrack[t].pages * PG);
@@ -548,27 +474,26 @@ static void track_start(void) {
         }
         memcpy(sTrack[t].shadow, sTrack[t].base, used);
     }
-#ifndef _WIN32
     {
         struct sigaction sa;
         memset(&sa, 0, sizeof(sa));
         sa.sa_sigaction = on_write_fault;
         sa.sa_flags = SA_SIGINFO | SA_NODEFER;
         sigemptyset(&sa.sa_mask);
-        sigaction(SIGSEGV, &sa, &sOldSegv);
-#ifdef __APPLE__
-        sigaction(SIGBUS, &sa, &sOldBus);
-#endif
-        mprotect(sTrack[0].base, (size_t)sTrack[0].pages * PG, PROT_READ);
-        if (sTracks > 1 && sArenaPages != 0) {
-            mprotect(sTrack[1].base, (size_t)sArenaPages * PG, PROT_READ);
+        if (sigaction(SIGSEGV, &sa, &sOldSegv) != 0) {
+            fprintf(stderr, "bt3: state: cannot install page tracking handler\n");
+            exit(2);
+        }
+        if (mprotect(sTrack[0].base, (size_t)sTrack[0].pages * PG, PROT_READ) != 0) {
+            fprintf(stderr, "bt3: state: cannot protect pages for rollback\n");
+            exit(2);
+        }
+        if (sTracks > 1 && sArenaPages != 0 &&
+            mprotect(sTrack[1].base, (size_t)sArenaPages * PG, PROT_READ) != 0) {
+            fprintf(stderr, "bt3: state: cannot protect pages for rollback\n");
+            exit(2);
         }
     }
-#else
-    for (t = 0; t < sTracks; t++) {
-        ResetWriteWatch(sTrack[t].base, (size_t)(t == 0 ? sTrack[t].pages : sArenaPages) * PG);
-    }
-#endif
     sTracking = 1;
 }
 
@@ -581,34 +506,6 @@ static uint32_t dirty_collect(void) {
     if (sTracks > 1 && Port_StateExtra(xp, xn, 8) >= 4) {
         used = (uint32_t)((xn[3] + PG - 1) / PG);
     }
-#ifdef _WIN32
-    {
-        static void **addr;
-        int t;
-        if (addr == NULL) {
-            addr = malloc(sizeof(void *) * sTrackPages);
-        }
-        for (t = 0; t < sTracks; t++) {
-            ULONG_PTR count = sTrackPages;
-            DWORD gran = 0;
-            size_t len = (size_t)(t == 0 ? sTrack[t].pages : (used > sArenaPages ? used : sArenaPages)) * PG;
-            ULONG_PTR i;
-            UINT rc = len != 0 ? GetWriteWatch(WRITE_WATCH_FLAG_RESET, sTrack[t].base, len, addr, &count, &gran) : 0;
-            if (rc != 0) {
-                static int said;
-                if (!said++) {
-                    fprintf(stderr, "bt3: state: the system does not list the written pages of %p + %u MB (error %lu)\n", (void *)sTrack[t].base,
-                            (unsigned)(len >> 20), (unsigned long)GetLastError());
-                }
-            }
-            if (len != 0 && rc == 0) {
-                for (i = 0; i < count; i++) {
-                    dirty_note(sTrack[t].first + (uint32_t)(((uintptr_t)addr[i] - (uintptr_t)sTrack[t].base) / PG));
-                }
-            }
-        }
-    }
-#endif
     /* the block region grew: its new pages count as written (they were nothing before: the shadow's zeros) */
     for (g = sArenaPages; g < used; g++) {
         dirty_note(sTrack[1].first + g);
@@ -624,7 +521,6 @@ static int cmp_u32(const void *a, const void *b);
 /* After a collect has been dealt with: nothing counts as written, every page is watched again. */
 static void dirty_rearm(void) {
     uint32_t i, n = sDirtyCount;
-#ifndef _WIN32
     /* read-only again, neighbours in one call (the list is in the order of the writes: sort it first) */
     uint32_t j;
     qsort(sDirty, n, sizeof(sDirty[0]), cmp_u32);
@@ -633,9 +529,11 @@ static void dirty_rearm(void) {
         int second = sDirty[i] >= sTrack[1].first && sTracks > 1;
         for (j = i + 1; j < n && sDirty[j] == sDirty[j - 1] + 1 && (sDirty[j] >= sTrack[1].first && sTracks > 1) == second; j++) {
         }
-        mprotect(m, (size_t)(j - i) * PG, PROT_READ);
+        if (mprotect(m, (size_t)(j - i) * PG, PROT_READ) != 0) {
+            fprintf(stderr, "bt3: state: cannot rearm pages for rollback\n");
+            exit(2);
+        }
     }
-#endif
     for (i = 0; i < n; i++) {
         sDirtyMark[sDirty[i]] = 0;
     }
@@ -673,9 +571,31 @@ static int __attribute__((noinline)) roll_save(void) {
         uint8_t *sh, *m = page_at(g, &sh);
         if (prev != NULL && sStamp[g] != prev->id) { /* as the page was at the save before: into that save's list */
             if (prev->n == prev->cap) {
-                prev->cap = prev->cap != 0 ? prev->cap * 2 : 256;
-                prev->pg = realloc(prev->pg, sizeof(uint32_t) * prev->cap);
-                prev->data = realloc(prev->data, (size_t)prev->cap * PG);
+                uint32_t cap;
+                uint32_t *pg;
+                uint8_t *data;
+                if (prev->cap > UINT32_MAX / 2) {
+                    fprintf(stderr, "bt3: state: no memory for the copy of the game's memory\n");
+                    exit(2);
+                }
+                cap = prev->cap != 0 ? prev->cap * 2 : 256;
+                if ((size_t)cap > SIZE_MAX / sizeof(uint32_t) || (size_t)cap > SIZE_MAX / PG) {
+                    fprintf(stderr, "bt3: state: no memory for the copy of the game's memory\n");
+                    exit(2);
+                }
+                pg = realloc(prev->pg, sizeof(uint32_t) * (size_t)cap);
+                if (pg == NULL) {
+                    fprintf(stderr, "bt3: state: no memory for the copy of the game's memory\n");
+                    exit(2);
+                }
+                prev->pg = pg;
+                data = realloc(prev->data, (size_t)cap * PG);
+                if (data == NULL) {
+                    fprintf(stderr, "bt3: state: no memory for the copy of the game's memory\n");
+                    exit(2);
+                }
+                prev->data = data;
+                prev->cap = cap;
             }
             prev->pg[prev->n] = g;
             memcpy(prev->data + (size_t)prev->n * PG, sh, PG);
@@ -693,9 +613,17 @@ static int __attribute__((noinline)) roll_save(void) {
         r = sRoll[sRolls];
     } else {
         r = calloc(1, sizeof(*r));
+        if (r == NULL) {
+            fprintf(stderr, "bt3: state: no memory for the copy of the game's memory\n");
+            exit(2);
+        }
     }
     sRoll[sRolls++] = r;
     r->n = 0;
+    if (sRollId == UINT64_MAX) {
+        fprintf(stderr, "bt3: state: rollback snapshot identifier space exhausted\n");
+        exit(2);
+    }
     r->id = ++sRollId;
     sSaveSmall = 1;
     back = state_save(&r->small);
@@ -705,14 +633,15 @@ static int __attribute__((noinline)) roll_save(void) {
 
 /* Back to the state of k saves ago (1: the newest). Does not return: roll_save of that save returns 1. */
 static void roll_back(int k) {
-    int target = sRolls - k, j;
+    int target, j;
     uint32_t i, n;
     Roll *r;
 
-    if (target < 0) {
+    if (k < 1 || k > sRolls) {
         fprintf(stderr, "bt3: state: asked to go back %d saves, the ring holds %d\n", k, sRolls);
         exit(2);
     }
+    target = sRolls - k;
     /* what was written since the newest save: back from the shadow (the pages stay noted as written) */
     n = dirty_collect();
     for (i = 0; i < n; i++) {
@@ -996,16 +925,3 @@ void Port_SessionReturn(void) {
     Port_NetSessionEnd();
     state_load(&sOwn);
 }
-#else
-int Port_RollCan(void) { return 0; }
-int Port_RollSave(void) { return 0; }
-void Port_RollBack(int k) { (void)k; }
-void Port_StateTouch(void *p, unsigned long n) { (void)p; (void)n; }
-volatile int gPortNetWindowClose;
-void Port_SyncTest(unsigned vblank) { (void)vblank; }
-int Port_SessionCan(void) { return 0; }
-void Port_SessionRequest(int role, const char *address, int port) { (void)role; (void)address; (void)port; }
-void Port_SessionPoll(void) {}
-void Port_SessionReturn(void) {}
-int Port_SessionAsked(void) { return 0; }
-#endif

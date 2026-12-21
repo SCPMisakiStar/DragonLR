@@ -4,8 +4,118 @@
 #include "sys/pad.h"
 #include "sys/save.h"
 #ifdef PORT
+#include <stdio.h>
+#include "menu/port_screen.h"
 extern void Port_MenuPage(int screen); /* port/src/gs_marker.c: widescreen menus */
 extern void Port_MenuFill(int on);
+extern void Flash_ClipGetPos(MFlash *flash, MFlashRef *ref, s32 *x, s32 *y);
+static int sPlateLogged; /* the plate positions are logged once per visit to the screen */
+extern int Port_Setting(const char *name, int def); /* plat_settings.c */
+extern int Port_MenuPart(int part);                 /* gs_marker.c: which side of the picture what follows belongs to */
+#define OPT_PART_RIGHT 3                            /* its PORT_MENU_RIGHT: against the right edge, as the plates */
+extern int Port_AndroidMiscButton(int click);       /* gs/ui.cpp: 1 opens the MISC window */
+static int sOptMisc;                                /* the cursor is on the MISC row below Controller */
+static f32 sMiscSel;                                /* 0..1: how far the row is into its selected look */
+static int sMiscFrame;                              /* frames the MISC row has been the selected one */
+
+/* The MISC row of the Options screen: a plate of the port's own, below Controller (the movie has four rows and
+   EXIT, so it is drawn here, not by the Flash). "misc_item" 0 leaves the screen as the game has it. */
+#define OPT_MISC_ROW_Y 259.0f  /* the row's centre, in the page's units (rows 1..4 are 43 apart) */
+#define OPT_MISC_EXIT_DY 24    /* EXIT moves down by this much to make room */
+static int sExitDy; /* where EXIT has been put (the Flash clip's offset), so it is only touched when it changes */
+static int Option_MiscRow(void) {
+    return gOption != NULL && gOption->page == 0 && Port_Setting("misc_item", 1) != 0;
+}
+
+/* Before the Flash is drawn: EXIT makes room for the row. */
+static void Option_MiscLayout(MFlash *flash) {
+    MFlashRef ref;
+    int dy = Option_MiscRow() ? OPT_MISC_EXIT_DY : 0;
+
+    if (dy != sExitDy) {
+        Flash_FindLabel(flash, NULL, "mc_bottom_plate_1", &ref);
+        Flash_ClipSetOffset(flash, &ref, 0, dy);
+        sExitDy = dy;
+    }
+}
+
+/* A colour between two Ps_Rgba's (alpha included). */
+static u32 Option_MiscMix(u32 a, u32 b, f32 t) {
+    u32 alpha = (u32)((f32)(a >> 24) + ((f32)(b >> 24) - (f32)(a >> 24)) * t);
+
+    return (Ps_Mix(a, b, t) & 0x00FFFFFFu) | (alpha << 24);
+}
+
+/* Before the Flash is drawn, so that Dende and the other plates are in front of it: the row itself, laid out like
+   the four of the movie (measured on the device: each plate starts about 20 units left of the one above, runs to the
+   right edge of the page, its label starts 46 units in and its capitals are about 24 units high). Blue; when it is the
+   selected one it eases (about 8 frames, as the movie's "fl_on_start") to yellow, a little larger and further left,
+   with a light band running along it. */
+static void Option_MiscDraw(void) {
+    const char *label = "MISC";
+    f32 left, cy = OPT_MISC_ROW_Y, hh, t, x, w, band;
+    s32 k, n, prevPart;
+    u32 top, bottom, edge, rim, ltop, lbottom, lline, chev;
+
+    if (!Option_MiscRow()) {
+        sMiscSel = 0.0f;
+        return;
+    }
+    if (sOptMisc) {
+        sMiscFrame++;
+        sMiscSel += 0.18f;
+        if (sMiscSel > 1.0f) {
+            sMiscSel = 1.0f;
+        }
+    } else {
+        sMiscSel -= 0.18f;
+        if (sMiscSel < 0.0f) {
+            sMiscSel = 0.0f;
+        }
+    }
+    t = sMiscSel * sMiscSel * (3.0f - 2.0f * sMiscSel); /* smoothstep */
+    left = 16.0f - 8.0f * t;
+    hh = 16.0f + 2.0f * t;
+    top = Option_MiscMix(Ps_Rgba(86, 108, 196, 0x6C), Ps_Rgba(255, 240, 130, 0x74), t);
+    bottom = Option_MiscMix(Ps_Rgba(52, 74, 170, 0x6C), Ps_Rgba(226, 196, 70, 0x74), t);
+    edge = Option_MiscMix(Ps_Rgba(128, 148, 222, 0x80), Ps_Rgba(150, 120, 40, 0x80), t);
+    rim = Option_MiscMix(Ps_Rgba(170, 190, 240, 0x40), Ps_Rgba(255, 252, 200, 0x60), t);
+    chev = Option_MiscMix(Ps_Rgba(120, 140, 220, 0x40), Ps_Rgba(255, 250, 170, 0x50), t);
+    ltop = Option_MiscMix(Ps_Rgba(240, 230, 252, 0x80), Ps_Rgba(255, 238, 120, 0x80), t);
+    lbottom = Option_MiscMix(Ps_Rgba(196, 176, 228, 0x80), Ps_Rgba(240, 176, 50, 0x80), t);
+    lline = Option_MiscMix(Ps_Rgba(70, 40, 112, 0x80), Ps_Rgba(100, 52, 12, 0x80), t);
+
+    /* in the Flash's own coordinates and, like the plates (port/src/gs_marker.c: Options' mc_menu_plate_), against the
+       right edge: in every picture shape and menu layout the row then goes where they go */
+    Ps_PageGs(1);
+    prevPart = Port_MenuPart(OPT_PART_RIGHT);
+    /* the left end is pointed like the movie's plates are rounded: a bevel, then the body */
+    Ps_Quad(left - 1.5f + 11.0f, cy - hh - 1.5f, left - 1.5f + 11.0f, cy - hh - 1.5f, left - 1.5f, cy,
+            left - 1.5f + 11.0f, cy + hh + 1.5f, edge, edge, edge, edge);
+    Ps_Rect(left + 9.5f, cy - hh - 1.5f, 512.0f, cy + hh + 1.5f, edge, edge);
+    Ps_Quad(left + 10.0f, cy - hh, left + 10.0f, cy - hh, left, cy, left + 10.0f, cy + hh, top, top, top, top);
+    Ps_Rect(left + 10.0f, cy - hh, 512.0f, cy + hh, top, bottom);
+    Ps_Rect(left + 10.0f, cy - hh, 512.0f, cy - hh * 0.3f, rim, Ps_Rgba(255, 255, 255, 0x00));
+    /* the movie's zigzag along the plate */
+    n = (s32)((512.0f - (left + 22.0f)) / 14.0f);
+    for (k = 0; k < n; k++) {
+        x = left + 22.0f + (f32)k * 14.0f;
+        Ps_Quad(x + 7.0f, cy - 5.0f, x + 7.0f, cy - 5.0f, x, cy + 5.0f, x + 14.0f, cy + 5.0f, chev, chev, chev, chev);
+    }
+    if (t > 0.0f) {
+        /* a light band sweeping along the selected row */
+        w = 512.0f - left - 52.0f; /* the band stays inside the page */
+        x = left + w * (f32)(sMiscFrame % 60) / 60.0f;
+        band = t * 0x30;
+        Ps_Quad(x, cy - hh, x + 40.0f, cy - hh, x - 12.0f, cy + hh, x + 28.0f, cy + hh,
+                Ps_Rgba(255, 255, 255, 0), Ps_Rgba(255, 255, 255, (s32)band), Ps_Rgba(255, 255, 255, 0),
+                Ps_Rgba(255, 255, 255, (s32)band));
+    }
+    Ps_Align(0);
+    Ps_TextEx(left + 46.0f, Ps_TextTop(cy, 1.75f), (char *)label, 1.75f, 0.0f, ltop, lbottom, lline);
+    Port_MenuPart(prevPart);
+    Ps_PageGs(0);
+}
 #endif
 
 Option *gOption = NULL; /* 0x3BC364 */
@@ -175,8 +285,20 @@ s32 Option_Init(s32 section) {
 }
 
 /* The screen's frame loop; input is skipped while a memory card flow runs. Returns 0. */
+#ifdef PORT
+extern int gPortMiscButton;
+#endif
+
 s32 Option_Run(s32 section) {
     Option_Init(section);
+#ifdef PORT
+    sPlateLogged = 0;
+    sOptMisc = 0;
+    sMiscFrame = 0;
+    sMiscSel = 0.0f;
+    sExitDy = 0;
+    gPortMiscButton = Port_Setting("misc_item", 1) == 0; /* the launcher's MISC button over this screen: only when the row is off */
+#endif
     ColorFade_StartIn(0, 0, 0, 20);
     while (gOption->mcBusy || Option_Input()) {
         Gfx_BeginFrame();
@@ -188,6 +310,9 @@ s32 Option_Run(s32 section) {
         Gfx_EndFrame(1);
         Dma_Flush();
     }
+#ifdef PORT
+    gPortMiscButton = 0;
+#endif
     Option_Term();
     Dma_ResetBuffers();
     return 0;
@@ -235,6 +360,49 @@ s32 Option_Input(void) {
                 gOption->greeted = 1;
             }
         }
+#ifdef PORT
+        if (Option_MiscRow()) {
+            if (sOptMisc) {
+                /* the cursor is on the MISC row: Up / Down go back to Controller / EXIT, Cross opens it; Triangle
+                   falls through to the game's own "back to EXIT" */
+                if (gPad[0].gameRepeat & PADG_UP) {
+                    sOptMisc = 0;
+                    gOption->cursor = OPT_ITEM_CTRL;
+                    gOption->voiceLine = gOption->cursor;
+                    OPT_PLATE(OPT_CLIP_ROW, "fl_on_start");
+                    Snd_PlaySe(1, 0);
+                    break;
+                } else if (gPad[0].gameRepeat & PADG_DOWN) {
+                    sOptMisc = 0;
+                    gOption->cursor = OPT_ITEM_EXIT;
+                    gOption->voiceLine = gOption->cursor;
+                    OPT_PLATE(OPT_CLIP_BOTTOM, "fl_on_start");
+                    Snd_PlaySe(1, 0);
+                    break;
+                } else if (gPad[0].gamePressed & PADG_CROSS) {
+                    Snd_PlaySe(1, 1);
+                    Port_AndroidMiscButton(1);
+                    break;
+                } else if (gPad[0].gamePressed & PADG_TRIANGLE) {
+                    sOptMisc = 0;
+                } else {
+                    break;
+                }
+            } else if (gOption->cursor == OPT_ITEM_CTRL && (gPad[0].gameRepeat & PADG_DOWN)) {
+                OPT_PLATE(OPT_CLIP_ROW, "fl_off_start");
+                sOptMisc = 1;
+                sMiscFrame = 0;
+                Snd_PlaySe(1, 0);
+                break;
+            } else if (gOption->cursor == OPT_ITEM_EXIT && (gPad[0].gameRepeat & PADG_UP)) {
+                OPT_PLATE(OPT_CLIP_BOTTOM, "fl_off_start");
+                sOptMisc = 1;
+                sMiscFrame = 0;
+                Snd_PlaySe(1, 0);
+                break;
+            }
+        }
+#endif
         if (gPad[0].gameRepeat & PADG_UP) {
             if (gOption->cursor == OPT_ITEM_EXIT) {
                 OPT_PLATE(OPT_CLIP_BOTTOM, "fl_off_start");
@@ -1372,6 +1540,26 @@ void Option_Draw(void) {
                 sprintf(name, "mc_menu_plate_%d", i + 1);
                 Option_SetMenuText(flash, &ref, name, uv);
             }
+#ifdef PORT
+            if (!sPlateLogged) {
+                /* diagnostic for the MISC row: where the Flash movie puts every plate (PS2 pixels) */
+                static const char *const kPlates[] = {"mc_menu_plate_1", "mc_menu_plate_2", "mc_menu_plate_3",
+                                                      "mc_menu_plate_4", "mc_menu_plate_5", "mc_menu_plate_6",
+                                                      "mc_menu_plate_7", "mc_menu_plate_8", "mc_bottom_plate_1",
+                                                      "mc_bottom_plate_2"};
+                s32 px, py;
+                int k;
+
+                sPlateLogged = 1;
+                for (k = 0; k < 10; k++) {
+                    px = py = 0x7FFFFFFF;
+                    Flash_FindLabel(flash, NULL, kPlates[k], &ref);
+                    Flash_ClipGetPos(flash, &ref, &px, &py);
+                    fprintf(stderr, "[options] plate %s index %d pos %d,%d\n", kPlates[k], (int)ref.id, (int)px,
+                            (int)py);
+                }
+            }
+#endif
             if (gOption->fromPage == 1) {
                 for (i = 0; i < 3; i++) {
                     /* The same variable as the picker's base below: with a variable of its own (or the
@@ -1956,6 +2144,12 @@ void Option_Draw(void) {
         Flash_ClipSetFlags(flash, &ref, 2, 0);
     }
 
+#ifdef PORT
+    Option_MiscLayout(&gOption->flash[0]);
+#endif
+#ifdef PORT
+    Option_MiscDraw(); /* behind the movie: Dende and the other plates are in front of it */
+#endif
     for (i = 0; i < OPTION_FLASH_NUM; i++) {
         Flash_Draw(&gOption->flash[i]);
     }

@@ -31,10 +31,6 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <pthread.h>
-#ifdef _WIN32
-#include <direct.h>
-#include <windows.h>
-#endif
 #include "menu_labels.h"
 #include "../../../include/menu/tbo_art.h"
 
@@ -309,9 +305,8 @@ typedef struct MlCtx {
     MlBuf file[ML_FILES];
     struct { int file, outer; MlBuf data; } screen[32];
     int nScreens;
-    int32_t *gs;       /* for each byte of GS memory: the byte of the upload that lands there, or -1 */
+    int32_t *gs;       /* for each GS word: the first byte of its upload, or -1 */
     uint32_t gsW, gsH, gsBw; /* the upload `gs` was made for (0: none) */
-    uint32_t *map;     /* for each pixel of a texture: the upload's byte it is read from, and the shift in it */
     MlGroup *groups;
     int nGroups;
     MlRow *rows;
@@ -566,15 +561,14 @@ static int ml_texture_palette(MlCtx *c, MlBuf d, uint32_t index, uint32_t palett
     dbw = blt & 63;
     tbw = (uint32_t)((tex0 >> 14) & 63);
     if (c->gs == NULL) {
-        c->gs = ml_alloc(c, ML_GS_BYTES * sizeof(*c->gs));
-        c->map = ml_alloc(c, 512 * 512 * sizeof(*c->map));
-        if (c->gs == NULL || c->map == NULL) {
+        c->gs = ml_alloc(c, (ML_GS_BYTES / 4) * sizeof(*c->gs));
+        if (c->gs == NULL) {
             return -1;
         }
     }
     if (c->gsW != uw || c->gsH != uh || c->gsBw != dbw || c->gsW == 0) { /* the upload: 32-bit pixels, buffer `dbw` wide */
         c->gsW = 0;
-        for (i = 0; i < ML_GS_BYTES; i++) {
+        for (i = 0; i < ML_GS_BYTES / 4; i++) {
             c->gs[i] = -1;
         }
         for (y = 0; y < uh; y++) {
@@ -584,36 +578,12 @@ static int ml_texture_palette(MlCtx *c, MlBuf d, uint32_t index, uint32_t palett
                 if (a >= ML_GS_BYTES / 4) {
                     return ml_fail(c, "a texture in a menu archive is uploaded outside the memory menus use") - 1;
                 }
-                c->gs[a * 4] = at;
-                c->gs[a * 4 + 1] = at + 1;
-                c->gs[a * 4 + 2] = at + 2;
-                c->gs[a * 4 + 3] = at + 3;
+                c->gs[a] = at;
             }
         }
         c->gsW = uw;
         c->gsH = uh;
         c->gsBw = dbw;
-    }
-    for (y = 0; y < (uint32_t)h; y++) { /* read back as 8 or 4 bits, buffer `tbw` wide */
-        for (x = 0; x < (uint32_t)w; x++) {
-            uint32_t col = (y & 15) >> 2, sx = x ^ ((col & 1) ? 4u : 0u), a, address, shift;
-            if (psm == 19) {
-                a = ((((y >> 1) & ~31u) * (tbw >> 1) + ((x >> 2) & ~31u) + kBlock32[(y >> 4) & 3][(x >> 4) & 7]) << 8) + kCol8First[y & 3][sx & 15] + col * 64;
-                address = a;
-                shift = 0;
-            } else {
-                a = ((((y >> 2) & ~31u) * (tbw >> 1) + ((x >> 2) & ~31u) + kMlBlock4[(y >> 4) & 7][(x >> 5) & 3]) << 9) + kMlCol4[y & 3][sx & 31] + col * 128;
-                address = a >> 1;
-                shift = (a & 1) * 4;
-            }
-            if (address >= ML_GS_BYTES) {
-                return ml_fail(c, "a texture in a menu archive is read from outside the memory menus use") - 1;
-            }
-            if (c->gs[address] < 0) {
-                return 0; /* its size is outside what was uploaded */
-            }
-            c->map[y * (uint32_t)w + x] = (uint32_t)c->gs[address] << 3 | shift;
-        }
     }
     count = psm == 19 ? 256 : 16;
     for (i = 0; i < count; i++) {
@@ -628,20 +598,44 @@ static int ml_texture_palette(MlCtx *c, MlBuf d, uint32_t index, uint32_t palett
     if (out->rgba == NULL) {
         return -1;
     }
-    for (i = 0; i < (uint32_t)(w * h); i++) {
-        uint64_t at = pixels + (c->map[i] >> 3);
-        if (at >= d.n) {
-            return ml_fail(c, "a texture's pixels in a menu archive lie outside its file") - 1;
+    out->hash = UINT64_C(14695981039346656037);
+    for (y = 0; y < (uint32_t)h; y++) {
+        for (x = 0; x < (uint32_t)w; x++) {
+            uint32_t col = (y & 15) >> 2, sx = x ^ ((col & 1) ? 4u : 0u), a, address, shift;
+            uint64_t at;
+            uint8_t *dst = out->rgba + ((size_t)y * (uint32_t)w + x) * 4;
+            const uint8_t *color;
+            int32_t source;
+            if (psm == 19) {
+                a = ((((y >> 1) & ~31u) * (tbw >> 1) + ((x >> 2) & ~31u) + kBlock32[(y >> 4) & 3][(x >> 4) & 7]) << 8) + kCol8First[y & 3][sx & 15] + col * 64;
+                address = a;
+                shift = 0;
+            } else {
+                a = ((((y >> 2) & ~31u) * (tbw >> 1) + ((x >> 2) & ~31u) + kMlBlock4[(y >> 4) & 7][(x >> 5) & 3]) << 9) + kMlCol4[y & 3][sx & 31] + col * 128;
+                address = a >> 1;
+                shift = (a & 1) * 4;
+            }
+            if (address >= ML_GS_BYTES) {
+                return ml_fail(c, "a texture in a menu archive is read from outside the memory menus use") - 1;
+            }
+            source = c->gs[address >> 2];
+            if (source < 0) {
+                return 0; /* its size is outside what was uploaded */
+            }
+            at = pixels + (uint32_t)source + (address & 3);
+            if (at >= d.n) {
+                return ml_fail(c, "a texture's pixels in a menu archive lie outside its file") - 1;
+            }
+            color = colors[(d.p[at] >> shift) & (count - 1)];
+            memcpy(dst, color, 4);
+            out->hash = (out->hash ^ dst[0]) * UINT64_C(1099511628211);
+            out->hash = (out->hash ^ dst[1]) * UINT64_C(1099511628211);
+            out->hash = (out->hash ^ dst[2]) * UINT64_C(1099511628211);
+            out->hash = (out->hash ^ dst[3]) * UINT64_C(1099511628211);
         }
-        memcpy(out->rgba + (size_t)i * 4, colors[(d.p[at] >> (c->map[i] & 7)) & (count - 1)], 4);
     }
     out->w = w;
     out->h = h;
-    /* FNV-1a, 64 bits, over the decoded pixels: what menu_text.c looks a texture up by */
-    out->hash = UINT64_C(14695981039346656037);
-    for (i = 0; i < (uint32_t)(w * h * 4); i++) {
-        out->hash = (out->hash ^ out->rgba[i]) * UINT64_C(1099511628211);
-    }
     return 1;
 }
 
@@ -1690,11 +1684,7 @@ static int ml_write(MlCtx *c, const char *dir, const char *name, const MlText *t
     }
     ok = fwrite(t->p, 1, t->n, fp) == t->n;
     ok = fclose(fp) == 0 && ok;
-#ifdef _WIN32
-    ok = ok && MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING); /* (rename does not replace a file on Windows) */
-#else
     ok = ok && rename(tmp, path) == 0;
-#endif
     if (!ok) {
         remove(tmp);
         return ml_fail(c, "%s cannot be written to", dir);
@@ -1798,11 +1788,7 @@ int MenuLabels_Make(const char *dataDir, const char *outDir, int anyDisc, char *
         c->rows = ml_alloc(c, ML_ROWS * 2 * sizeof(*c->rows));
         if (c->groups != NULL && c->rows != NULL && ml_catalog(c) && ml_measure_strips(c) && ml_rows(c) && ml_tsv(c, &labels, &styles, &count) &&
             ml_json(c, &json)) {
-#ifdef _WIN32
-            _mkdir(outDir);
-#else
             mkdir(outDir, 0755);
-#endif
             /* labels.json is the player's to edit: one that is there stays. labels.tsv goes last: it is the file
                whose being there says the list is made. */
             snprintf(path, sizeof(path), "%s/labels.json", outDir);
@@ -1861,7 +1847,14 @@ static int ml_cutter_sheets(MlCtx *c, MlBuf screen, int part, int s, int want) {
         if (!ml_entry_width(d, i, &width) || width != SHEET_W || ml_texture(c, d, i, &t) <= 0 || t.h > SHEET_H) {
             continue;
         }
-        if ((sSheet[s][n] = (uint8_t *)calloc((size_t)SHEET_W * SHEET_H, 4)) == NULL) {
+        if (t.h == SHEET_H) {
+            /* Every pixel is replaced below: do not zero a full sheet before copying it. */
+            sSheet[s][n] = (uint8_t *)malloc((size_t)SHEET_W * SHEET_H * 4);
+        } else {
+            /* Short sheets keep the zero-filled rows below their source image. */
+            sSheet[s][n] = (uint8_t *)calloc((size_t)SHEET_W * SHEET_H, 4);
+        }
+        if (sSheet[s][n] == NULL) {
             return 0;
         }
         memcpy(sSheet[s][n++], t.rgba, (size_t)SHEET_W * t.h * 4);
@@ -1951,6 +1944,7 @@ void MenuLabels_ItemPixels(const unsigned char *pic, const unsigned char *table,
             if (bestD < 0 || d < bestD) {
                 bestD = d;
                 best = j;
+                if (d == 0) { break; } /* no palette entry can be closer; keep the first exact match */
             }
         }
         out[i] = (unsigned char)((best & 0xE7) | ((best & 8) << 1) | ((best & 0x10) >> 1)); /* (the table's order: 8..15 and 16..23 of every 32 change places) */
@@ -2073,14 +2067,10 @@ static int ml_art_decode(MlCtx *t, MlBuf d, uint32_t index, uint32_t palette, Ml
 
 /* Texture `index` drawn with the table of texture `palette`, in the USA and the European file: 1 (and `out` filled)
    when the pictures differ, 0 when they are the same, -1 when it is no such texture in both. */
-static int ml_art_one(MlBuf usa, MlBuf eu, uint32_t file, uint32_t index, uint32_t palette, MlArt *out) {
-    MlCtx *t = calloc(1, sizeof(*t));
+static int ml_art_one(MlCtx *t, MlBuf usa, MlBuf eu, uint32_t file, uint32_t index, uint32_t palette, MlArt *out) {
     MlTex a, b;
-    int r = -1;
+    int r = -1, firstAlloc = t->nAllocs;
 
-    if (t == NULL) {
-        return -1;
-    }
     memset(&a, 0, sizeof(a));
     memset(&b, 0, sizeof(b));
     if (ml_art_decode(t, usa, index, palette, &a) > 0 && ml_art_decode(t, eu, index, palette, &b) > 0 && a.w == b.w && a.h == b.h) {
@@ -2106,8 +2096,10 @@ static int ml_art_one(MlBuf usa, MlBuf eu, uint32_t file, uint32_t index, uint32
             }
         }
     }
-    ml_free(t);
-    free(t);
+    while (t->nAllocs > firstAlloc) {
+        free(t->allocs[--t->nAllocs]);
+    }
+    t->why[0] = '\0';
     return r;
 }
 
@@ -2115,23 +2107,26 @@ static int ml_art_one(MlBuf usa, MlBuf eu, uint32_t file, uint32_t index, uint32
    own colour table and, then, with each other table of the file (labels drawn normal and chosen can be one picture
    in two tables). */
 static int ml_art_pair(MlBuf usa, MlBuf eu, uint32_t file, int itemSheets, MlArt *out, int room) {
+    MlCtx *t;
     uint32_t count, i, j;
     int n = 0;
 
-    if (!ml_get32(usa, 0, &count) || count == 0 || count > 64) {
+    if (!ml_get32(usa, 0, &count) || count == 0 || count > 64 || (t = calloc(1, sizeof(*t))) == NULL) {
         return 0;
     }
     for (i = 0; i < count && n + 1 < room; i++) {
-        if (ml_art_one(usa, eu, file, i, i, out + n) <= 0) {
+        if (ml_art_one(t, usa, eu, file, i, i, out + n) <= 0) {
             continue;
         }
         n += itemSheets && out[n].w == SHEET_W && out[n].h == 128 ? 2 : 1;
         for (j = 0; j < count && n + 1 < room; j++) {
-            if (j != i && ml_art_one(usa, eu, file, i, j, out + n) > 0) {
+            if (j != i && ml_art_one(t, usa, eu, file, i, j, out + n) > 0) {
                 n += itemSheets && out[n].w == SHEET_W && out[n].h == 128 ? 2 : 1;
             }
         }
     }
+    ml_free(t);
+    free(t);
     return n;
 }
 

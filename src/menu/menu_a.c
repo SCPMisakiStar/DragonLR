@@ -1,8 +1,6 @@
 #include "common.h"
 #include "menu/menu_a.h"
 #ifdef PORT
-extern void Port_NetMenuOpen(void);
-extern int Port_NetMenuListed(void);
 extern int Port_NetSession(void);
 extern void Port_NetLeave(void);
 #endif
@@ -207,15 +205,10 @@ void MainMenu_Init(s32 section) {
 
     for (i = 0; i < MAINMENU_ITEM_MAX; i++) {
 #ifdef PORT
-        /* Item 4, "Dragon Net Battle", is the one entry the PS2 game never lists: it has its plate, label, icon and
-           the guides' voiced lines on the disc, and no mode behind it (the Wii version's online mode). The port
-           lists it only when the player asks for it (F1 > Online > Advanced: Port_NetMenuListed, port/src/headless.c):
-           Tenkaichi Budokai Online, listed after Duel then, is the way into online play. BT3_MENU_ITEM4=1 lists it
-           whatever the setting (tests: the pad recordings made while it was always listed count on that menu). */
-        if (i == 4 && !Port_NetMenuListed()) {
-            continue;
-        }
-        if (i == MAINMENU_TBO) { /* (listed after Dragon Net Battle, below: not again at the end) */
+        /* Item 4, "Dragon Net Battle", has its plate, label and voiced lines on the disc and no mode behind it (the Wii
+           version's online mode). The port's online play was taken out to be rebuilt: it is not listed, and the
+           entry made for it (MAINMENU_TBO) is kept out of the list too. */
+        if (i == 4 || i == MAINMENU_TBO) {
             continue;
         }
 #else
@@ -227,11 +220,6 @@ void MainMenu_Init(s32 section) {
             continue;
         }
         gMainMenu->items[gMainMenu->itemCount++] = i;
-#ifdef PORT
-        if (i == (Port_NetMenuListed() ? 4 : 3)) {
-            gMainMenu->items[gMainMenu->itemCount++] = MAINMENU_TBO;
-        }
-#endif
     }
 #ifdef PORT
     /* the second sheet of each state (slot 8 not chosen, 12 chosen) is the entry behind the first */
@@ -488,18 +476,6 @@ void MainMenu_Input(s32 *result) {
     if (!(gMainMenu->flash[0].flags & MFLASH_PAD)) {
         return;
     }
-#ifdef PORT
-    {   /* In a lobby (joined from the Dragon Net Battle window, or back here after its match): its screen, in
-           Tenkaichi Budokai Online (menu/port_tbo.c; port/src/gs/net_lobby.c) */
-        extern int Port_LobbyWantsScreen(void);
-
-        if (!(gMainMenu->flags & MAINMENU_LEAVING) && Port_LobbyWantsScreen()) {
-            gPortScreen = PORT_SCREEN_TBO;
-            MAINMENU_CHOOSE(MPROG_MODE_PORT_SCREEN);
-            return;
-        }
-    }
-#endif
     if (!(gMainMenu->flags & MAINMENU_STARTED)) {
         MainMenu_PlateGoto(0, "fl_on_start");
         if ((gSaveData->unlockFlags & 0x7F) == 0x7F) {
@@ -564,10 +540,7 @@ void MainMenu_Input(s32 *result) {
             MAINMENU_CHOOSE(38);
             MAINMENU_COUNT();
             break;
-        case 4:
-#ifdef PORT
-            Port_NetMenuOpen(); /* the port's own screen for online play (port/src/gs/ui.cpp); the menu stays where it is */
-#endif
+        case 4: /* (not listed: no mode behind it) */
             break;
         case 5:
             MAINMENU_COUNT();
@@ -593,13 +566,6 @@ void MainMenu_Input(s32 *result) {
             MAINMENU_COUNT();
             MAINMENU_CHOOSE(70);
             break;
-#ifdef PORT
-        case MAINMENU_TBO: /* "Tenkaichi Budokai Online": the port's screen mode runs its screens (menu/port_tbo.c) */
-            gPortScreen = PORT_SCREEN_TBO;
-            MAINMENU_COUNT();
-            MAINMENU_CHOOSE(MPROG_MODE_PORT_SCREEN);
-            break;
-#endif
         }
         MainMenu_PlateGoto(0, "fl_ok");
         Snd_PlaySe(1, 1);
