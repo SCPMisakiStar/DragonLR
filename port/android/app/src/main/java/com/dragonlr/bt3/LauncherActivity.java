@@ -20,6 +20,7 @@ import android.net.Uri;
 import android.provider.DocumentsContract;
 import android.graphics.Color;
 import android.graphics.Rect;
+import android.graphics.SurfaceTexture;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
@@ -28,6 +29,8 @@ import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.Surface;
+import android.view.TextureView;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -83,6 +86,9 @@ public class LauncherActivity extends Activity {
     private ImageView submenuArtworkView;
     private Typeface launcherTypeface;
     private MediaPlayer launcherMusicPlayer;
+    private TextureView launcherVideoTexture;
+    private MediaPlayer launcherVideoPlayer;
+    private Surface launcherVideoSurface;
     private boolean transitioning;
     private int menuScreen = 0;
     private int activePanel = 0;
@@ -97,6 +103,9 @@ public class LauncherActivity extends Activity {
     private static final int REQUEST_MOD_FILES = 1403;
     private static final int REQUEST_MOD_FOLDER = 1404;
     private static final int REQUEST_IMPORT_LAUNCHER_MUSIC = 1405;
+    private static final int REQUEST_IMPORT_LAUNCHER_VIDEO = 1406;
+    private static final String PREFS_LAUNCHER_VIDEO = "dragonlr_launcher_video";
+    private static final String PREF_LAUNCHER_VIDEO_PATH = "video_path";
     private static final String PREFS_LAUNCHER_MUSIC = "dragonlr_launcher_music";
     private static final String PREF_LAUNCHER_MUSIC_PATH = "track_path";
     private int pendingModSection = 0;
@@ -175,6 +184,46 @@ public class LauncherActivity extends Activity {
         }
     }
 
+    private void addLauncherVideoBackground(FrameLayout frame) {
+        String path = launcherVideoPrefs().getString(PREF_LAUNCHER_VIDEO_PATH, "");
+        if (path.isEmpty() || !new File(path).isFile()) return;
+        TextureView video = new TextureView(this); video.setOpaque(false); video.setAlpha(0.5f); launcherVideoTexture = video;
+        video.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
+            @Override public void onSurfaceTextureAvailable(SurfaceTexture surface, int width, int height) { if (launcherVideoTexture == video) startLauncherVideoPlayback(surface); }
+            @Override public void onSurfaceTextureSizeChanged(SurfaceTexture surface, int width, int height) { }
+            @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture surface) { if (launcherVideoTexture == video) { releaseLauncherVideoPlayback(); launcherVideoTexture = null; } return true; }
+            @Override public void onSurfaceTextureUpdated(SurfaceTexture surface) { }
+        });
+        frame.addView(video, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        if (video.isAvailable()) startLauncherVideoPlayback(video.getSurfaceTexture());
+    }
+
+    private void addLauncherVideoOverlay(FrameLayout frame) {
+        try (InputStream input = getAssets().open("launcher/video_overlay.webp")) {
+            Bitmap bitmap = BitmapFactory.decodeStream(input);
+            if (bitmap == null) throw new java.io.IOException("No se pudo decodificar el overlay del vídeo.");
+            ImageView overlay = new ImageView(this); overlay.setImageBitmap(bitmap); overlay.setScaleType(ImageView.ScaleType.FIT_XY);
+            frame.addView(overlay, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        } catch (Exception error) { DiagnosticsManager.record("No se pudo cargar el overlay del vídeo del Launcher: " + error.getMessage()); }
+    }
+
+    private void startLauncherVideoPlayback(SurfaceTexture texture) {
+        if (texture == null || launcherVideoPlayer != null) return;
+        String path = launcherVideoPrefs().getString(PREF_LAUNCHER_VIDEO_PATH, ""); if (path.isEmpty() || !new File(path).isFile()) return;
+        try {
+            MediaPlayer player = new MediaPlayer(); launcherVideoPlayer = player; launcherVideoSurface = new Surface(texture);
+            player.setSurface(launcherVideoSurface); player.setDataSource(path); player.setLooping(true); player.setVolume(0f, 0f);
+            player.setOnPreparedListener(prepared -> { if (launcherVideoPlayer == prepared) prepared.start(); });
+            player.setOnErrorListener((mp, what, extra) -> { DiagnosticsManager.record("Error al reproducir el vídeo del Launcher: " + what + "/" + extra); releaseLauncherVideoPlayback(); return true; });
+            player.prepareAsync();
+        } catch (Exception error) { releaseLauncherVideoPlayback(); DiagnosticsManager.record("No se pudo iniciar el vídeo del Launcher: " + error.getMessage()); }
+    }
+
+    private void releaseLauncherVideoPlayback() {
+        if (launcherVideoPlayer != null) { try { launcherVideoPlayer.stop(); } catch (Exception ignored) { } try { launcherVideoPlayer.reset(); } catch (Exception ignored) { } try { launcherVideoPlayer.release(); } catch (Exception ignored) { } launcherVideoPlayer = null; }
+        if (launcherVideoSurface != null) { try { launcherVideoSurface.release(); } catch (Exception ignored) { } launcherVideoSurface = null; }
+    }
+
     private void addSubmenuArtwork(FrameLayout frame) {
         try (InputStream input = getAssets().open("launcher/252 sin título_20261220175845.png")) {
             Bitmap bitmap = BitmapFactory.decodeStream(input);
@@ -192,9 +241,9 @@ public class LauncherActivity extends Activity {
     }
 
     private FrameLayout createMenuRoot(boolean showBack) {
-        FrameLayout frame = new FrameLayout(this);
-        frame.setBackgroundColor(Color.BLACK);
-        addLauncherArtwork(frame);
+        releaseLauncherVideoPlayback(); launcherVideoTexture = null;
+        FrameLayout frame = new FrameLayout(this); frame.setBackgroundColor(Color.BLACK);
+        addLauncherArtwork(frame); addLauncherVideoBackground(frame); addLauncherVideoOverlay(frame);
         if (showBack) {
             addSubmenuArtwork(frame);
             if (submenuArtworkView != null) submenuArtworkView.setVisibility(View.GONE);
@@ -300,6 +349,7 @@ public class LauncherActivity extends Activity {
         addMenuOption(currentMenuColumn, "Budokai Tenkaichi 3", true);
         addMenuOption(currentMenuColumn, "Budokai 3 HD (Beta)", false);
         addMenuOption(currentMenuColumn, "Música del Launcher", true);
+        addMenuOption(currentMenuColumn, "Vídeo del Launcher", true);
         currentMenuRoot = root;
         menuScreen = 0;
         setContentView(root);
@@ -2505,6 +2555,9 @@ public class LauncherActivity extends Activity {
                 && "Música del Launcher".contentEquals(option.getText())) {
             openLauncherMusicPicker();
         } else if (menuScreen == 0
+                && "Vídeo del Launcher".contentEquals(option.getText())) {
+            openLauncherVideoPicker();
+        } else if (menuScreen == 0
                 && "Budokai Tenkaichi 3".contentEquals(option.getText())) {
             transitionToBudokaiTenkaichi3Menu();
         } else if (menuScreen == 1
@@ -2580,6 +2633,27 @@ public class LauncherActivity extends Activity {
         }
     }
 
+
+    private SharedPreferences launcherVideoPrefs() { return getSharedPreferences(PREFS_LAUNCHER_VIDEO, MODE_PRIVATE); }
+    private void openLauncherVideoPicker() {
+        Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT); picker.addCategory(Intent.CATEGORY_OPENABLE); picker.setType("video/mp4");
+        picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); startActivityForResult(picker, REQUEST_IMPORT_LAUNCHER_VIDEO);
+    }
+    private void importLauncherVideo(Uri uri) {
+        String name = displayName(uri);
+        if (!name.toLowerCase(java.util.Locale.ROOT).endsWith(".mp4")) { Toast.makeText(this, "Selecciona un vídeo MP4 compatible.", Toast.LENGTH_LONG).show(); return; }
+        File directory = new File(getExternalFilesDir(null), "launcher_video");
+        if (!directory.exists() && !directory.mkdirs()) { Toast.makeText(this, "No se pudo crear la carpeta del vídeo.", Toast.LENGTH_LONG).show(); return; }
+        File destination = new File(directory, "custom_background.mp4"); File temporary = new File(directory, "custom_background.mp4.tmp");
+        try (InputStream input = getContentResolver().openInputStream(uri); FileOutputStream output = new FileOutputStream(temporary)) {
+            if (input == null) throw new java.io.IOException("No se pudo abrir el vídeo.");
+            byte[] buffer = new byte[256 * 1024]; int count; while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count); output.getFD().sync();
+            if (destination.exists() && !destination.delete()) throw new java.io.IOException("No se pudo reemplazar el vídeo anterior.");
+            if (!temporary.renameTo(destination)) throw new java.io.IOException("No se pudo guardar el vídeo importado.");
+            launcherVideoPrefs().edit().putString(PREF_LAUNCHER_VIDEO_PATH, destination.getAbsolutePath()).putString("video_name", name).apply();
+            releaseLauncherVideoPlayback(); Toast.makeText(this, "Vídeo del Launcher importado: " + name, Toast.LENGTH_LONG).show(); showMainMenu();
+        } catch (Exception error) { temporary.delete(); Toast.makeText(this, "No se pudo importar el vídeo: " + error.getMessage(), Toast.LENGTH_LONG).show(); }
+    }
 
     private SharedPreferences launcherMusicPrefs() {
         return getSharedPreferences(PREFS_LAUNCHER_MUSIC, MODE_PRIVATE);
@@ -3108,6 +3182,8 @@ public class LauncherActivity extends Activity {
             }
             return;
         }
+        if (requestCode == REQUEST_IMPORT_LAUNCHER_VIDEO && resultCode == RESULT_OK
+                && data != null && data.getData() != null) { importLauncherVideo(data.getData()); return; }
         if (requestCode == REQUEST_IMPORT_LAUNCHER_MUSIC && resultCode == RESULT_OK
                 && data != null && data.getData() != null) {
             importLauncherMusic(data.getData());
@@ -3151,6 +3227,7 @@ public class LauncherActivity extends Activity {
         DiagnosticsManager.record("Launcher en primer plano.");
         DiagnosticsManager.importNativeLog(this);
         startLauncherMusic();
+        if (launcherVideoTexture != null && launcherVideoTexture.isAvailable()) startLauncherVideoPlayback(launcherVideoTexture.getSurfaceTexture());
         if (menuScreen == 3 && activePanel == 5 && activeSidePanel != null) {
             refreshSidePanel(5);
         }
@@ -3175,6 +3252,7 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onPause() {
         releaseLauncherMusic();
+        releaseLauncherVideoPlayback();
         super.onPause();
     }
 
