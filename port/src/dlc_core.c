@@ -424,7 +424,8 @@ int DlcCore_Enable(const char *package_id) {
 }
 
 int DlcCore_Disable(const char *package_id) {
-    int index, i, d;
+    int index, i;
+    unsigned d;
     if (!sInitialized && !DlcCore_Init()) return 0;
     index = find_index(package_id);
     if (index < 0) { set_error("DLC package not found"); return 0; }
