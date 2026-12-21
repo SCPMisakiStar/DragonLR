@@ -409,30 +409,42 @@ inline EnergyPalette energy_palette(int kind) {
 template <class Sink>
 void energy_plate(Sink &s, bool left, float W, float x, float y, float w, float h,
                   float lean, const EnergyPalette &p, float opacity) {
+    (void)lean;
     #define EP_X(v) (left ? (v) : W - (v))
-    const float outer[12] = {
-        EP_X(x + 8.0f), y, EP_X(x + w - 13.0f), y,
-        EP_X(x + w), y + h * 0.46f, EP_X(x + w - 8.0f), y + h,
-        EP_X(x + 10.0f), y + h, EP_X(x), y + h * 0.56f
+    /* A clean rectangular plate. The dark body stays opaque; only the thin frame carries
+       a restrained colour gradient from its brighter outer edge into the dark interior. */
+    const float body[8] = {
+        EP_X(x), y, EP_X(x + w), y,
+        EP_X(x + w), y + h, EP_X(x), y + h
     };
-    const float inner[12] = {
-        EP_X(x + 10.0f + lean * 0.25f), y + 2.0f,
-        EP_X(x + w - 14.0f + lean * 0.25f), y + 2.0f,
-        EP_X(x + w - 2.0f), y + h * 0.46f,
-        EP_X(x + w - 10.0f), y + h - 2.0f,
-        EP_X(x + 11.0f), y + h - 2.0f,
-        EP_X(x + 2.0f), y + h * 0.56f
+    s.poly(body, 4, fade(p.body, opacity));
+
+    const float frame[16] = {
+        EP_X(x), y, EP_X(x + w), y,
+        EP_X(x + w), y + h, EP_X(x), y + h,
+        EP_X(x + 1.7f), y + 1.7f,
+        EP_X(x + w - 1.7f), y + 1.7f,
+        EP_X(x + w - 1.7f), y + h - 1.7f,
+        EP_X(x + 1.7f), y + h - 1.7f
     };
-    const float highlight[6] = {
-        EP_X(x + 11.0f), y + 1.0f,
-        EP_X(x + w - 15.0f), y + 1.0f,
-        EP_X(x + w - 5.0f), y + h * 0.43f
+    const unsigned colours[8] = {
+        fade(p.edge, opacity * 0.58f), fade(p.edge, opacity * 0.58f),
+        fade(p.edge, opacity * 0.58f), fade(p.edge, opacity * 0.58f),
+        fade(p.edge, opacity * 0.12f), fade(p.edge, opacity * 0.12f),
+        fade(p.edge, opacity * 0.12f), fade(p.edge, opacity * 0.12f)
     };
-    s.path(outer, 6, fade(p.glow, opacity * 0.85f), 5.0f, true);
-    s.poly(outer, 6, fade(p.edge, opacity));
-    s.poly(inner, 6, fade(p.body, opacity));
-    s.poly(inner, 6, fade(p.inner, opacity * 0.92f));
-    s.path(highlight, 3, fade(p.shine, opacity * 0.72f), 1.15f, false);
+    static const unsigned short indices[24] = {
+        0, 1, 5, 0, 5, 4,
+        1, 2, 6, 1, 6, 5,
+        2, 3, 7, 2, 7, 6,
+        3, 0, 4, 3, 4, 7
+    };
+    s.mesh(frame, colours, 8, indices, 24);
+
+    /* A very soft outer tint, not a neon outline. */
+    s.path(body, 4, fade(p.glow, opacity * 0.16f), 2.0f, true);
+    const float top[4] = {EP_X(x + 3.0f), y + 1.0f, EP_X(x + w - 3.0f), y + 1.0f};
+    s.path(top, 2, fade(p.shine, opacity * 0.18f), 0.8f, false);
     #undef EP_X
 }
 
