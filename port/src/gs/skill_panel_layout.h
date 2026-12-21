@@ -643,7 +643,10 @@ void list(Sink &s, const FpSide &f, bool left, float t, float sc, float W, bool 
                 const int command = m.slot == 0 ? BTN_STICK_R : m.slot == 1 ? BTN_STICK_R :
                                     m.slot == 2 ? BTN_TRIANGLE : m.slot == 3 ? BTN_SQUARE : BTN_CIRCLE;
                 const int direction = m.slot == 0 ? DIR_UP : m.slot == 1 ? DIR_DOWN : DIR_NONE;
-                draw_icon(bx, command, direction);
+                /* Keep every modern command in one vertical column.
+                   Special/Ultimate rows add 10 units to the plate x; cancel that
+                   offset for the icon without changing its row height. */
+                draw_icon(bx - (ki ? 10.0f * sc : 0.0f), command, direction);
             } else if (m.kind == KIND_ULTIMATE) {
                 /* Classic profile: L1 + Down + Triangle. */
                 draw_icon(bx - 46.0f * sc, BTN_L1, DIR_NONE);
