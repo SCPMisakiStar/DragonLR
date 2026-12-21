@@ -615,7 +615,7 @@ local function draw_members(hud, v, side, right, f, now)
             or nextUp and rgba(255,220,75,1)
             or dead and rgba(90,96,110,0.9)
             or rgba(158,180,198,present and 0.95 or 0.48)
-        hud.rect(x, y, A.cardW, A.cardH, bc, active or nextUp and 1.0 or 0.65)
+        hud.rect(x, y, A.cardW, A.cardH, bc, (active or nextUp) and 1.0 or 0.65)
         local by = y + A.cardH + 0.65
         hud.fill(x, by, A.cardW, 1.35, rgba(5,18,24,0.9), 0.35)
         if present and hp > 0 then
