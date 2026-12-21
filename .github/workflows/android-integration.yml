@@ -20,6 +20,14 @@ jobs:
 
       - name: Install native build tools
         run: |
+          # GitHub-hosted runners may include a Microsoft package feed that intermittently
+          # returns HTTP 403. It is not needed for this Android toolchain.
+          for source in /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+            [ -f "$source" ] || continue
+            if grep -q "packages.microsoft.com" "$source"; then
+              sudo rm -f "$source"
+            fi
+          done
           sudo apt-get update -q
           sudo apt-get install -y -q llvm-20 llvm-20-dev clang-20 lld-20 glslang-tools ninja-build cmake patch
 
