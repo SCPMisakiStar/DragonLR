@@ -286,7 +286,7 @@ void SkillPanel_Draw(void) {
     s.ox = (float)gUiPresentX;
     s.oy = (float)gUiPresentY;
     const float W = HUD_H * (float)gUiPresentW / (float)gUiPresentH; // the same width the mods are given (hud.w)
-    const float sc = (float)sSize / 100.0f;
+    const float sc = (float)sSize / 100.0f * 0.90f; // Slightly more compact default presentation.
     const bool swapped = Port_HudSwap() != 0;
     const float tw = (float)fmod(now, 65536.0); // (the effect's time: wrapped, to keep a float's precision)
     s.dl->PushClipRect(ImVec2(s.ox, s.oy), ImVec2(s.ox + (float)gUiPresentW, s.oy + (float)gUiPresentH), true);
