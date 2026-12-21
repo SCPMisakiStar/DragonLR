@@ -457,9 +457,6 @@ struct RowTransform {
         *ty = y + slope * (x - pivotX);
     }
 };
-inline float row_center_y(float x, float y, float pivotX, float slope) {
-    return y + slope * (x - pivotX);
-}
 template <class Sink>
 struct RowSink {
     Sink &base;
@@ -636,27 +633,30 @@ void list(Sink &s, const FpSide &f, bool left, float t, float sc, float W, bool 
         }
         if (buttons) {
             const float bx = x - 13.0f * sc, by = y + 10.5f * sc, ir = 9.5f * sc;
-            float unusedX, iconY;
-            row.point(SP_X(bx), by, &unusedX, &iconY);
+            /* Transform each icon centre independently; the icon itself remains upright. */
+            auto draw_icon = [&](float cx, int what, int dir) {
+                float ix, iy; row.point(SP_X(cx), by, &ix, &iy);
+                icon(s, ix, iy, ir, what, dir, m.usable);
+            };
             if (modernControls) {
                 /* Match the Modern profile exactly: L1 + R↑ / R↓ for skills;
                    L1 + Triangle / Square / Circle for Blast 1 / Blast 2 / Ultimate. */
-                icon(s, SP_X(bx - 23.0f * sc), iconY, ir, BTN_L1, DIR_NONE, m.usable);
+                draw_icon(bx - 23.0f * sc, BTN_L1, DIR_NONE);
                 const int command = m.slot == 0 ? BTN_STICK_R : m.slot == 1 ? BTN_STICK_R :
                                     m.slot == 2 ? BTN_TRIANGLE : m.slot == 3 ? BTN_SQUARE : BTN_CIRCLE;
                 const int direction = m.slot == 0 ? DIR_UP : m.slot == 1 ? DIR_DOWN : DIR_NONE;
-                icon(s, SP_X(bx), iconY, ir, command, direction, m.usable);
+                draw_icon(bx, command, direction);
             } else if (m.kind == KIND_ULTIMATE) {
                 /* Classic profile: L1 + Down + Triangle. */
-                icon(s, SP_X(bx - 46.0f * sc), iconY, ir, BTN_L1, DIR_NONE, m.usable);
-                icon(s, SP_X(bx - 23.0f * sc), iconY, ir, -1, DIR_DOWN, m.usable);
-                icon(s, SP_X(bx), iconY, ir, BTN_TRIANGLE, DIR_NONE, m.usable);
+                draw_icon(bx - 46.0f * sc, BTN_L1, DIR_NONE);
+                draw_icon(bx - 23.0f * sc, -1, DIR_DOWN);
+                draw_icon(bx, BTN_TRIANGLE, DIR_NONE);
             } else {
                 /* Classic profile: L1 + the original button and optional direction. */
                 icon(s, SP_X(bx - (m.dir != DIR_NONE ? 46.0f : 23.0f) * sc), by, ir, BTN_L1, DIR_NONE, m.usable);
-                icon(s, SP_X(bx), iconY, ir, m.button, DIR_NONE, m.usable);
+                draw_icon(bx, m.button, DIR_NONE);
                 if (m.dir != DIR_NONE) {
-                    icon(s, SP_X(bx - 23.0f * sc), iconY, ir, -1, m.dir, m.usable);
+                    draw_icon(bx - 23.0f * sc, -1, m.dir);
                 }
             }
         }
