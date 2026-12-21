@@ -368,7 +368,8 @@ public class LauncherActivity extends Activity {
         // Los controles se agregan directamente a "frame", fuera de cualquier
         // vista translúcida, para que nunca hereden la opacidad del artwork.
         FrameLayout backgroundLayer = new FrameLayout(this);
-        backgroundLayer.setBackgroundColor(hasVideo ? Color.TRANSPARENT : Color.BLACK);
+        // El fondo negro queda en el host, detrás del artwork principal.
+        backgroundLayer.setBackgroundColor(Color.TRANSPARENT);
         addLauncherVideoBackground(backgroundLayer);
         addLauncherArtwork(backgroundLayer, hasVideo);
         if (showBack) {
