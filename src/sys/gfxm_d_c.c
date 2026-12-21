@@ -26,6 +26,12 @@
 #include "sys/gfx.h"
 #include "sys/gfxm_d_c.h"
 #include "battle/btl_cam.h"
+#include "battle/btl_obj.h"
+#include "battle/eft_n.h"
+#ifdef PORT
+extern void GsGpu_SetPowerUpOutline(float r, float g, float b, float strength);
+extern void GsGpu_ClearPowerUpOutline(void);
+#endif
 
 extern void Vec4_Copy(Vec4 *dst, Vec4 *src);
 extern void Vec4_Add(Vec4 *dst, Vec4 *a, Vec4 *b);
@@ -754,7 +760,23 @@ void BtlObjDraw_DrawModel(ObjDrawObj *obj) {
     mask = ObjDraw_SetLight(obj, view);
     Vu1Pkt_LoadProg0();
     ObjSeam_Transform(obj, view);
+#ifdef PORT
+    {
+        BtlObj *battleObj = (BtlObj *)obj;
+        f32 outlineColor[4];
+        s32 outlineOn = battleObj->type == BTL_OBJ_TYPE_CHARA &&
+            (state->flags & 0x400000) && EftAura_GetRimColor(battleObj->id, outlineColor);
+        if (outlineOn) {
+            GsGpu_SetPowerUpOutline(outlineColor[0], outlineColor[1], outlineColor[2], outlineColor[3]);
+        }
+        ObjDraw_DrawParts(obj, view, 0, 0, mask, (view->flags >> 21) & 1);
+        if (outlineOn) {
+            GsGpu_ClearPowerUpOutline();
+        }
+    }
+#else
     ObjDraw_DrawParts(obj, view, 0, 0, mask, (view->flags >> 21) & 1);
+#endif
     ObjSeam_Draw(obj, state, view);
 }
 
