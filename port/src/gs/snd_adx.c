@@ -873,7 +873,7 @@ void Port_CreepyEgg_Update(void) {
     uint64_t now = SDL_GetTicksNS();
 
     if (sEggState == EGG_SILENCE && now >= sEggDeadlineNs) {
-        sEggAudio = PortMa_Start("sys_01.mp3", 0);
+        sEggAudio = PortMa_Start("sys_01.mp3", 0, 0);
         if (sEggAudio != NULL) {
             sEggState = EGG_PLAYING;
         } else {
