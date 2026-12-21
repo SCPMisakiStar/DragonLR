@@ -286,7 +286,7 @@ int main() {
         draw_hud(normal, h, s, 10.0, U, 0, 0, W, o, labels(), false);
         assert(near(h.an[0].mpMode, 0.0f));
         s.side[0].maxPower = 15000;
-        Rec transition; draw_hud(transition, h, s, 10.1, U, 0, 0, W, o, labels(), false);
+        Rec transition; draw_hud(transition, h, s, 10.02, U, 0, 0, W, o, labels(), false);
         assert(h.an[0].mpMode > 0.0f && h.an[0].mpMode < 1.0f); // both layouts cross-fade
         Rec unified;
         for (int i = 1; i <= 60; ++i) {
