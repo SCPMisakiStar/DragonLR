@@ -5,6 +5,7 @@
  */
 #include <stdint.h>
 #include "port_host.h"
+#include "plat_online_music.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -207,6 +208,9 @@ int Port_AndroidAppPause(int paused) {
     sAppPaused = paused != 0;
     pthread_cond_broadcast(&sAppCond);
     pthread_mutex_unlock(&sAppLock);
+    /* Keep online BGM aligned with Android lifecycle without pausing the shared
+       SDL device, which would also silence local BGM, voices, and sound effects. */
+    PortOnlineAudio_SetPaused(paused);
     if (paused) {
         Port_SettingsWrite(); /* the process can be killed while in the background: what was changed is on disk by now */
     }
