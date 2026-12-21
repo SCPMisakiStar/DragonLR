@@ -76,7 +76,13 @@ void main() {
         // Powered Up contour only: no directional lighting, just the camera-facing silhouette edge.
         vec3 n = normalize(mix(mat3(u.boneB) * inNormal.xyz, mat3(u.boneA) * inNormal.xyz, w));
         vec3 fwd = normalize(vec3(u.screen[0][3], u.screen[1][3], u.screen[2][3]));
-        float edge = pow(clamp(1.0 - abs(dot(n, fwd)), 0.0, 1.0), 2.6);
+        float edge = pow(clamp(1.0 - abs(dot(n, fwd)), 0.0, 1.0), max(u.target.y, 0.2));
+        vec4 projectedNormal = u.screen * vec4(n, 0.0);
+        vec2 outlineDirection = vec2(projectedNormal.x, -projectedNormal.y);
+        float outlineDirectionLength = length(outlineDirection);
+        if (outlineDirectionLength > 0.0001 && u.target.z > 0.0) {
+            gl_Position.xy += outlineDirection / outlineDirectionLength * (u.target.z * 2.0 / tx) * s.w;
+        }
         float a = clamp(edge * u.light2.w, 0.0, 1.0);
         vColor = vec4(u.light2.rgb / 255.0, a * 128.0 / 255.0);
         vStq = vec3(0.0, 0.0, 1.0);
