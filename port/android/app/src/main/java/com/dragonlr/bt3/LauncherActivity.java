@@ -252,17 +252,27 @@ public class LauncherActivity extends Activity {
 
     private FrameLayout createMenuRoot(boolean showBack) {
         releaseLauncherVideoPlayback(); launcherVideoTexture = null;
-        FrameLayout frame = new FrameLayout(this); frame.setBackgroundColor(Color.BLACK);
+        FrameLayout frame = new FrameLayout(this);
+        frame.setBackgroundColor(Color.BLACK);
+
         String videoPath = launcherVideoPrefs().getString(PREF_LAUNCHER_VIDEO_PATH, "");
         boolean hasVideo = !videoPath.isEmpty() && new File(videoPath).isFile();
-        // Orden de capas: fondo negro < vídeo < arte (translúcido solo con vídeo) < overlay < controles.
-        addLauncherVideoBackground(frame);
-        addLauncherArtwork(frame, hasVideo);
-        addLauncherVideoOverlay(frame);
+
+        // Mantener el vídeo y el arte en un grupo de fondo independiente.
+        // Los controles se agregan directamente a "frame", fuera de cualquier
+        // vista translúcida, para que nunca hereden la opacidad del artwork.
+        FrameLayout backgroundLayer = new FrameLayout(this);
+        backgroundLayer.setBackgroundColor(Color.BLACK);
+        addLauncherVideoBackground(backgroundLayer);
+        addLauncherArtwork(backgroundLayer, hasVideo);
+        addLauncherVideoOverlay(backgroundLayer);
         if (showBack) {
-            addSubmenuArtwork(frame);
+            addSubmenuArtwork(backgroundLayer);
             if (submenuArtworkView != null) submenuArtworkView.setVisibility(View.GONE);
         }
+        frame.addView(backgroundLayer, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
 
         int screenWidth = getResources().getDisplayMetrics().widthPixels;
         int screenHeight = getResources().getDisplayMetrics().heightPixels;
