@@ -3,7 +3,6 @@
 #include "port_thread.h"
 #include "port_addr.h"
 #include "plat_characters.h"
-#include "plat_online_music.h"
 #include "plat_device.h"
 #include "gs/gs_texpack.h"
 #include <pthread.h>
@@ -54,7 +53,6 @@ static void *game_thread(void *arg) {
        package metadata once on the game thread, outside battle loading and before main()
        can start gameplay work. Resource reads remain explicit and caller-owned. */
     PortCharacters_Init();
-    PortOnlineMusic_Init();
 
     sResult = main(sArgc, sArgv);
     return NULL;
