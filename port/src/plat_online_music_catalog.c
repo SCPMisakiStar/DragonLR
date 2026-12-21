@@ -12,8 +12,9 @@ void PortOnlineMusicCatalog_Init(void) {
     int registryCount;
 
     if (sInitialized) return;
-    sInitialized = 1;
     registryCount = PortOnlineMusic_Count();
+    /* A missing snapshot is retryable in the underlying registry; do not freeze an early empty catalog. */
+    if (registryCount <= 0) return;
 
     for (i = 0; i < registryCount && sCount < PORT_ONLINE_MUSIC_CATALOG_MAX; ++i) {
         const PortOnlineMusicTrack *track = PortOnlineMusic_Get(i);
@@ -29,6 +30,7 @@ void PortOnlineMusicCatalog_Init(void) {
         }
         if (!duplicate) sRegistryIndices[sCount++] = i;
     }
+    sInitialized = 1;
 }
 
 int PortOnlineMusicCatalog_Count(void) {
