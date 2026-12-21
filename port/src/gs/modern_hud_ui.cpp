@@ -70,6 +70,7 @@ static int sHudFontChoice = 0;
 // modern_hud_combo (1), modern_hud_portraits (1).
 static int sLoaded, sOpacity = 100, sTimer = 1, sCombo = 1, sPortraits = 1;
 static int sHealth = 1, sKi = 1, sStocks = 1, sStats = 1;
+static int sOutlineThickness = 52, sOutlineIntensity = 100, sOutlineExpansion = 0;
 static int sHudScale = 100, sHudX = 0, sHudY = 0;
 static int sPortraitX, sPortraitY, sStocksX, sStocksY, sHealthX, sHealthY;
 static int sKiX, sKiY, sStatsX, sStatsY, sComboX, sComboY, sTimerX, sTimerY;
@@ -100,6 +101,12 @@ static void load(void) {
         sKi = Port_Setting("modern_hud_ki", 1) != 0;
         sStocks = Port_Setting("modern_hud_stocks", 1) != 0;
         sStats = Port_Setting("modern_hud_stats", 1) != 0;
+        sOutlineThickness = Port_Setting("powerup_outline_thickness", 52);
+        sOutlineIntensity = Port_Setting("powerup_outline_intensity", 100);
+        sOutlineExpansion = Port_Setting("powerup_outline_expansion", 0);
+        sOutlineThickness = sOutlineThickness < 0 ? 0 : sOutlineThickness > 100 ? 100 : sOutlineThickness;
+        sOutlineIntensity = sOutlineIntensity < 0 ? 0 : sOutlineIntensity > 200 ? 200 : sOutlineIntensity;
+        sOutlineExpansion = sOutlineExpansion < 0 ? 0 : sOutlineExpansion > 20 ? 20 : sOutlineExpansion;
         sHudScale = Port_Setting("modern_hud_scale", 100);
         sHudX = Port_Setting("modern_hud_x", 0);
         sHudY = Port_Setting("modern_hud_y", 0);
@@ -922,6 +929,17 @@ void ModernHud_Settings(void) {
     if (ImGui::Checkbox("Stocks / reservas", &stocks)) { sStocks = stocks; Port_SettingSave("modern_hud_stocks", sStocks); Port_SettingsWrite(); }
     if (ImGui::Checkbox("Iconos de estadisticas", &stats)) { sStats = stats; Port_SettingSave("modern_hud_stats", sStats); Port_SettingsWrite(); }
     ImGui::Separator();
+    ImGui::TextUnformatted("Contorno Powered Up");
+    if (ImGui::SliderInt("Grosor del contorno", &sOutlineThickness, 0, 100, "%d%%") |
+        ImGui::SliderInt("Intensidad del contorno", &sOutlineIntensity, 0, 200, "%d%%") |
+        ImGui::SliderInt("Expansion exterior", &sOutlineExpansion, 0, 20, "%d px")) {
+        Port_SettingSave("powerup_outline_thickness", sOutlineThickness);
+        Port_SettingSave("powerup_outline_intensity", sOutlineIntensity);
+        Port_SettingSave("powerup_outline_expansion", sOutlineExpansion);
+        Port_SettingsWrite();
+    }
+    ImGui::SetItemTooltip("Ajusta el grosor aparente, la fuerza luminosa y la expansion exterior del contorno de los personajes Powered Up.");
+    ImGui::Separator();
     ImGui::TextUnformatted("Posicion independiente de componentes");
     hud_offset_controls("Retratos", &sPortraitX, &sPortraitY, "modern_hud_portrait_x", "modern_hud_portrait_y");
     hud_offset_controls("Vida", &sHealthX, &sHealthY, "modern_hud_health_x", "modern_hud_health_y");
@@ -994,6 +1012,7 @@ void ModernHud_Settings(void) {
         sPortraitWidth = 95; sPortraitHeight = sStocksWidth = sStocksHeight = sHealthWidth = sHealthHeight = sKiWidth = sKiHeight = sStatsWidth = sStatsHeight = sComboWidth = sComboHeight = sTimerWidth = sTimerHeight = 100;
         sPortraitColor = sStocksColor = sHealthColor = sKiColor = sStatsColor = sComboColor = sTimerColor = 0xFFFFFF;
         sHudFontChoice = 0;
+        sOutlineThickness = 52; sOutlineIntensity = 100; sOutlineExpansion = 0;
         sSelectorX = 150; sSelectorY = 420; sSelectorScale = 107; sSelectorVisible = 1;
         sEmblemX = 187; sEmblemY = 159; sEmblemScale = 93; sEmblemVisible = 1;
         Port_SettingSave("modern_hud_scale", sHudScale);
@@ -1021,6 +1040,9 @@ void ModernHud_Settings(void) {
         Port_SettingSave("modern_hud_combo_width", 100); Port_SettingSave("modern_hud_combo_height", 100); Port_SettingSave("modern_hud_combo_color", 0xFFFFFF);
         Port_SettingSave("modern_hud_timer_width", 100); Port_SettingSave("modern_hud_timer_height", 100); Port_SettingSave("modern_hud_timer_color", 0xFFFFFF);
         Port_SettingSave("modern_hud_font", 0);
+        Port_SettingSave("powerup_outline_thickness", sOutlineThickness);
+        Port_SettingSave("powerup_outline_intensity", sOutlineIntensity);
+        Port_SettingSave("powerup_outline_expansion", sOutlineExpansion);
         Port_SettingSave("modern_hud_selector_x", sSelectorX);
         Port_SettingSave("modern_hud_selector_y", sSelectorY);
         Port_SettingSave("modern_hud_selector_scale", sSelectorScale);
@@ -1053,7 +1075,8 @@ void ModernHud_Settings(void) {
                  "modern_hud_combo_width=%d\nmodern_hud_combo_height=%d\nmodern_hud_combo_color=%d\n"
                  "modern_hud_timer_width=%d\nmodern_hud_timer_height=%d\nmodern_hud_timer_color=%d\nmodern_hud_font=%d\n"
                  "modern_hud_selector_visible=%d\nmodern_hud_selector_x=%d\nmodern_hud_selector_y=%d\nmodern_hud_selector_scale=%d\n"
-                 "modern_hud_emblem_visible=%d\nmodern_hud_emblem_x=%d\nmodern_hud_emblem_y=%d\nmodern_hud_emblem_scale=%d",
+                 "modern_hud_emblem_visible=%d\nmodern_hud_emblem_x=%d\nmodern_hud_emblem_y=%d\nmodern_hud_emblem_scale=%d\n"
+                  "powerup_outline_thickness=%d\npowerup_outline_intensity=%d\npowerup_outline_expansion=%d",
                  sOpacity, sTimer, sCombo, sPortraits, sHealth, sKi, sStocks, sStats, sHudScale, sHudX, sHudY,
                  sPortraitX, sPortraitY, sHealthX, sHealthY, sKiX, sKiY, sStocksX, sStocksY,
                  sStatsX, sStatsY, sComboX, sComboY, sTimerX, sTimerY,
@@ -1064,7 +1087,8 @@ void ModernHud_Settings(void) {
                  sStatsWidth, sStatsHeight, sStatsColor, sComboWidth, sComboHeight, sComboColor,
                  sTimerWidth, sTimerHeight, sTimerColor, sHudFontChoice,
                  sSelectorVisible, sSelectorX, sSelectorY, sSelectorScale,
-                 sEmblemVisible, sEmblemX, sEmblemY, sEmblemScale);
+                 sEmblemVisible, sEmblemX, sEmblemY, sEmblemScale,
+                 sOutlineThickness, sOutlineIntensity, sOutlineExpansion);
         SDL_SetClipboardText(values);
     }
     ImGui::Unindent();
