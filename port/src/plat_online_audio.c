@@ -217,7 +217,9 @@ void PortOnlineAudio_SetVolume(float volume) {
 }
 
 void PortOnlineAudio_Stop(void) {
-    SDL_AudioStream *stream = sOnlineAudio.stream;
+    SDL_AudioStream *stream;
+    PortOnlineAudio_StopProducer();
+    stream = sOnlineAudio.stream;
     if (stream == NULL) return;
 
     /* Clearing the callback waits for any in-flight consumer before teardown. */
@@ -247,4 +249,90 @@ int PortOnlineAudio_FreeFrames(void) {
     used = write_frame - read_frame;
     return used >= PORT_ONLINE_AUDIO_RING_FRAMES
          ? 0 : (int)(PORT_ONLINE_AUDIO_RING_FRAMES - used);
+}
+
+/*
+ * Optional decoder/network producer. The callback runs only on this worker,
+ * never on SDL's audio callback. Return 1..capacity frames, 0 when temporarily
+ * starved, or a negative value on end/error. It must be bounded and return
+ * periodically so StopProducer can join it promptly.
+ */
+typedef int (*PortOnlineAudioReadFn)(void *userdata, float *output, int capacity_frames);
+static SDL_Thread *sProducerThread;
+static PortOnlineAudioReadFn sProducerRead;
+static void *sProducerUserdata;
+static int sProducerStop;
+static int sProducerRunning;
+
+static int SDLCALL online_audio_producer(void *unused) {
+    float pending[2048 * 2];
+    int pending_frames = 0;
+    int pending_offset = 0;
+    (void)unused;
+
+    while (!__atomic_load_n(&sProducerStop, __ATOMIC_ACQUIRE)) {
+        if (__atomic_load_n(&sOnlineAudio.paused, __ATOMIC_ACQUIRE)) {
+            SDL_Delay(4);
+            continue;
+        }
+
+        if (pending_offset >= pending_frames) {
+            pending_offset = 0;
+            pending_frames = sProducerRead(sProducerUserdata, pending, 2048);
+            if (pending_frames < 0) break;
+            if (pending_frames == 0) {
+                SDL_Delay(4);
+                continue;
+            }
+            if (pending_frames > 2048) break;
+        }
+
+        {
+            int channels = sOnlineAudio.channels;
+            int accepted = PortOnlineAudio_Write(
+                pending + (size_t)pending_offset * (size_t)channels,
+                pending_frames - pending_offset);
+            if (accepted > 0) {
+                pending_offset += accepted;
+            } else {
+                SDL_Delay(2);
+            }
+        }
+    }
+
+    __atomic_store_n(&sProducerRunning, 0, __ATOMIC_RELEASE);
+    return 0;
+}
+
+int PortOnlineAudio_StartProducer(PortOnlineAudioReadFn read_pcm, void *userdata) {
+    if (read_pcm == NULL || !PortOnlineAudio_IsActive() || sProducerThread != NULL) {
+        return 0;
+    }
+    sProducerRead = read_pcm;
+    sProducerUserdata = userdata;
+    __atomic_store_n(&sProducerStop, 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&sProducerRunning, 1, __ATOMIC_RELEASE);
+    sProducerThread = SDL_CreateThread(online_audio_producer, "online-music-pcm", NULL);
+    if (sProducerThread == NULL) {
+        __atomic_store_n(&sProducerRunning, 0, __ATOMIC_RELEASE);
+        sProducerRead = NULL;
+        sProducerUserdata = NULL;
+        return 0;
+    }
+    return 1;
+}
+
+void PortOnlineAudio_StopProducer(void) {
+    SDL_Thread *thread = sProducerThread;
+    if (thread == NULL) return;
+    __atomic_store_n(&sProducerStop, 1, __ATOMIC_RELEASE);
+    SDL_WaitThread(thread, NULL);
+    sProducerThread = NULL;
+    sProducerRead = NULL;
+    sProducerUserdata = NULL;
+    __atomic_store_n(&sProducerRunning, 0, __ATOMIC_RELEASE);
+}
+
+int PortOnlineAudio_IsProducerRunning(void) {
+    return __atomic_load_n(&sProducerRunning, __ATOMIC_ACQUIRE);
 }
