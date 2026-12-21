@@ -2,7 +2,7 @@ name: Modern HUD native build check
 
 on:
   push:
-    branches: [integracion-main-hud, "Te-extraño-bebe"]
+    branches: [integracion-main-hud, "Te-extraño-bebe", integration/team-te-extraño-bebe-test]
   workflow_dispatch:
 
 permissions:
