@@ -403,9 +403,10 @@ int main() {
         }
         assert(p1 && p2 && near(p1->x, 66.0f) && near(p2->x, W - p1->x));
         // The same mirrored placement must hold for the First Attack event banner.
+        // Trigger both banners in the same frame so their entry-slide offsets match.
+        s.side[0].msg = 3; s.side[0].msgSeq = 1;
         s.side[1].msg = 3; s.side[1].msgSeq = 1;
         Rec m0; draw_hud(m0, h, s, 10.26, U, 0, 0, W, o, labels(), false);
-        s.side[0].msg = 3; s.side[0].msgSeq = 1;
         Rec m1; draw_hud(m1, h, s, 10.27, U, 0, 0, W, o, labels(), false);
         const Rec::Txt *firstLeft = nullptr, *firstRight = nullptr;
         for (const auto &t : m1.texts) if (t.s == "First Attack!") {
