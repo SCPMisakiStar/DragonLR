@@ -1960,8 +1960,15 @@ public class LauncherActivity extends Activity {
         FrameLayout panelRoot = new FrameLayout(this);
         panelRoot.setBackgroundColor(Color.TRANSPARENT);
         panelRoot.setElevation(dp(8));
-        int screenWidth = getResources().getDisplayMetrics().widthPixels;
-        int screenHeight = getResources().getDisplayMetrics().heightPixels;
+        // Use the measured launcher root so panel coordinates share the same space
+        // as the artwork, including immersive mode and display cutout insets.
+        int screenWidth = currentMenuRoot != null ? currentMenuRoot.getWidth() : 0;
+        int screenHeight = currentMenuRoot != null ? currentMenuRoot.getHeight() : 0;
+        if (screenWidth <= 0 || screenHeight <= 0) {
+            android.util.DisplayMetrics metrics = getResources().getDisplayMetrics();
+            screenWidth = metrics.widthPixels;
+            screenHeight = metrics.heightPixels;
+        }
         FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(
                 Math.round(screenWidth * 0.465f), Math.round(screenHeight * 0.765f),
                 Gravity.TOP | Gravity.START);
