@@ -735,6 +735,13 @@ void HudCombo_SlideIn(f32 seconds) {
 /* Draws both sides' text lines: the name of entry text[side] of the side's skill script at the position
    HudCombo_StoreTextPos noted, aligned by side. Called by Hud_Draw after the combo trees. */
 void HudCombo_DrawText(void) {
+#ifdef PORT
+    /* This is the native blue technique-name line (skill-script entry), not the prompt row. */
+    extern int Mods_HudHidden(void);
+    if ((Mods_HudHidden() & 256) != 0) {
+        return;
+    }
+#endif
     s32 side;
 
     for (side = 0; side < 2; side++) {
