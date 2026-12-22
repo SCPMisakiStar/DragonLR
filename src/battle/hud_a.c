@@ -647,7 +647,7 @@ void Hud_Draw(void) {
 #endif
     if (Battle_GetMode() == 7) {
         HudNode_Update(gHud->caption);
-        if ((Mods_HudHidden() & 64) == 0) HudNode_Draw(gHud->caption, 0);
+        if ((Mods_HudHidden() & 64) == 0) if ((Mods_HudHidden() & 64) == 0) HudNode_Draw(gHud->caption, 0);
     } else if (BtlGame_IsReplay()) {
         switch (gHud->replayMode) {
             case 0:
@@ -688,7 +688,7 @@ void Hud_Draw(void) {
                     HudNode_Update(gHud->notice);
                 }
                 HudNode_Update(gHud->caption);
-                HudNode_Draw(gHud->caption, 0);
+                if ((Mods_HudHidden() & 64) == 0) HudNode_Draw(gHud->caption, 0);
                 break;
             case 1:
                 if (gHud->flags & HUD_SHOW_GAUGES) {
