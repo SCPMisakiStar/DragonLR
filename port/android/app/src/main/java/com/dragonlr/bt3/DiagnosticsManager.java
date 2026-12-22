@@ -14,6 +14,8 @@ import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 final class DiagnosticsManager {
     private static final String PREFS = "dragonlr_diagnostics";
@@ -21,6 +23,7 @@ final class DiagnosticsManager {
     private static final String PREF_LOG_EXPIRY_PREFIX = "log_expiry_";
     private static final long LOG_RETENTION_MS = 90L * 60L * 1000L;
     private static final Handler LOG_EXPIRY_HANDLER = new Handler(Looper.getMainLooper());
+    private static final ExecutorService LOG_EXECUTOR = Executors.newSingleThreadExecutor();
     private static File activeLog;
 
     private DiagnosticsManager() { }
@@ -67,8 +70,15 @@ final class DiagnosticsManager {
         activeLog = null;
     }
 
-    static synchronized void record(String message) {
-        if (activeLog != null) append(activeLog, "[" + dateNow() + "] " + message + "\n");
+    static void record(String message) {
+        final File target;
+        synchronized (DiagnosticsManager.class) {
+            target = activeLog;
+        }
+        if (target == null || message == null) return;
+        final String entry = message;
+        // Las escrituras del registro no deben bloquear el hilo de interfaz al navegar.
+        LOG_EXECUTOR.execute(() -> append(target, "[" + dateNow() + "] " + entry + "\n"));
     }
 
     /** The log for a game run that starts now: a file of its own. */

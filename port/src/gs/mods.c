@@ -69,7 +69,12 @@ static int sLoaded;
 static pthread_mutex_t sLock = PTHREAD_MUTEX_INITIALIZER;
 static int sReload, sDirty; /* accessed atomically: UI requests are consumed by the game thread */
 static int sCurrent = -1;           /* the mod whose script is running (its HUD calls, its log lines) */
+static int sSplitRequest;           /* split-screen requested by enabled mods for the current blank */
+static int sSplitLeftSide;          /* fighter side (0 or 1) whose view occupies the left half */
 
+extern int BtlTheWorld_PollInput(void);
+extern int BtlTheWorld_Start(int attackerSide);
+extern void BtlTheWorld_Stop(void);
 extern void *PortMa_Start(const char *path, int loop);
 extern void PortMa_Stop(void *handle);
 extern void PortMa_SetModVolume(void *handle, float gain);
@@ -102,7 +107,9 @@ static void audio_tick(int mod) {
 
 /* the HUD the scripts draw during a blank, and the copy the render thread reads */
 static ModsHud sBuild, sHud;
-static volatile unsigned sHudSeq;
+/* A bounded seqlock retry could drop a frame when the renderer overlaps publication.
+   Use a dedicated lock so readers always receive one complete HUD snapshot. */
+static pthread_mutex_t sHudLock = PTHREAD_MUTEX_INITIALIZER;
 
 void Mods_Lock(void) { pthread_mutex_lock(&sLock); }
 void Mods_Unlock(void) { pthread_mutex_unlock(&sLock); }
@@ -529,6 +536,44 @@ static int l_audio_stop(lua_State *L) {
     return 0;
 }
 
+/* True while a named one-shot audio file is still playing in this mod. */
+static int l_audio_playing(lua_State *L) {
+    int mod = (int)lua_tointeger(L, lua_upvalueindex(1)), k;
+    const char *id = luaL_checkstring(L, 1);
+    for (k = 0; k < MOD_AUDIO_SLOTS; k++) {
+        if (sAudio[mod][k].handle != NULL && strcmp(sAudio[mod][k].id, id) == 0 &&
+            (sAudio[mod][k].loop || !PortMa_AtEnd(sAudio[mod][k].handle))) {
+            lua_pushboolean(L, 1);
+            return 1;
+        }
+    }
+    lua_pushboolean(L, 0);
+    return 1;
+}
+
+/* The World: input polling, taunt and freeze control are available only to enabled Lua mods. */
+extern int BtlTheWorld_Taunt(int attackerSide);
+static int l_the_world_taunt(lua_State *L) {
+    int side = (int)luaL_checkinteger(L, 1);
+    lua_pushboolean(L, BtlTheWorld_Taunt(side));
+    return 1;
+}
+static int l_the_world_pressed(lua_State *L) {
+    int side = BtlTheWorld_PollInput();
+    if (side > 0) lua_pushinteger(L, side);
+    else lua_pushnil(L);
+    return 1;
+}
+static int l_the_world_start(lua_State *L) {
+    int side = (int)luaL_checkinteger(L, 1);
+    lua_pushboolean(L, BtlTheWorld_Start(side));
+    return 1;
+}
+static int l_the_world_stop(lua_State *L) {
+    BtlTheWorld_Stop();
+    return 0;
+}
+
 static int l_hud_rect(lua_State *L) {
     ModsCmd *c = hud_cmd(MODS_CMD_RECT);
     if (c != NULL) {
@@ -853,7 +898,7 @@ static int l_hud_hide_game(lua_State *L) {
     int n = lua_gettop(L), k;
     for (k = 1; k <= n; k++) {
         const char *s = luaL_checkstring(L, k);
-        sHideBuild |= strcmp(s, "gauges") == 0 ? 1 : strcmp(s, "timer") == 0 ? 2 : strcmp(s, "combo") == 0 ? 4 : 0;
+        sHideBuild |= strcmp(s, "gauges") == 0 ? 1 : strcmp(s, "timer") == 0 ? 2 : strcmp(s, "combo") == 0 ? 4 : strcmp(s, "team") == 0 ? 8 : strcmp(s, "prompt") == 0 ? 16 : strcmp(s, "notice") == 0 ? 32 : strcmp(s, "caption") == 0 ? 64 : strcmp(s, "skill_panel") == 0 ? 128 : strcmp(s, "technique") == 0 ? 256 : strcmp(s, "all") == 0 ? 511 : 0;
     }
     return 0;
 }
@@ -1002,42 +1047,43 @@ static void push_hud(lua_State *L) {
 }
 
 int Mods_HudRead(ModsHud *out) {
-    unsigned a, b;
-    int tries, n;
+    int n;
 
-    for (tries = 0; tries < 64; tries++) {
-        a = __atomic_load_n(&sHudSeq, __ATOMIC_ACQUIRE);
-        if (a & 1) {
-            continue;
-        }
-        out->w = sHud.w;
-        n = sHud.count;
-        out->chars = sHud.chars;
-        out->points = sHud.points;
-        out->colours = sHud.colours;
-        if (n < 0 || n > MODS_HUD_CMDS || out->chars > MODS_HUD_CHARS || out->points > MODS_HUD_POINTS || out->colours > MODS_HUD_POINTS) {
-            continue;
-        }
-        out->count = n;
-        memcpy(out->cmd, sHud.cmd, (size_t)n * sizeof(ModsCmd));
-        memcpy(out->text, sHud.text, out->chars);
-        memcpy(out->pts, sHud.pts, (size_t)out->points * 2 * sizeof(float));
-        memcpy(out->cols, sHud.cols, (size_t)out->colours * sizeof(unsigned));
-        __atomic_thread_fence(__ATOMIC_ACQUIRE);
-        b = __atomic_load_n(&sHudSeq, __ATOMIC_ACQUIRE);
-        if (a == b) {
-            return n > 0;
-        }
+    if (out == NULL) {
+        return 0;
     }
-    return 0;
+    /* The render thread must not silently skip a HUD frame just because the game thread
+       is publishing it. Lua execution remains outside this short, bounded critical section. */
+    pthread_mutex_lock(&sHudLock);
+    n = sHud.count;
+    if (n < 0 || n > MODS_HUD_CMDS || sHud.chars > MODS_HUD_CHARS ||
+        sHud.points > MODS_HUD_POINTS || sHud.colours > MODS_HUD_POINTS) {
+        pthread_mutex_unlock(&sHudLock);
+        return 0;
+    }
+    out->w = sHud.w;
+    out->count = n;
+    out->chars = sHud.chars;
+    out->points = sHud.points;
+    out->colours = sHud.colours;
+    memcpy(out->cmd, sHud.cmd, (size_t)n * sizeof(ModsCmd));
+    memcpy(out->text, sHud.text, out->chars);
+    memcpy(out->pts, sHud.pts, (size_t)out->points * 2 * sizeof(float));
+    memcpy(out->cols, sHud.cols, (size_t)out->colours * sizeof(unsigned));
+    pthread_mutex_unlock(&sHudLock);
+    return n > 0;
 }
 
 int Mods_HudActive(void) {
-    return __atomic_load_n(&sHud.count, __ATOMIC_ACQUIRE) > 0;
+    int active;
+    pthread_mutex_lock(&sHudLock);
+    active = sHud.count > 0;
+    pthread_mutex_unlock(&sHudLock);
+    return active;
 }
 
 static void hud_publish(void) {
-    __atomic_add_fetch(&sHudSeq, 1, __ATOMIC_ACQ_REL);
+    pthread_mutex_lock(&sHudLock);
     sHud.w = sBuild.w;
     sHud.count = sBuild.count;
     sHud.chars = sBuild.chars;
@@ -1047,9 +1093,9 @@ static void hud_publish(void) {
     memcpy(sHud.text, sBuild.text, sBuild.chars);
     memcpy(sHud.pts, sBuild.pts, (size_t)sBuild.points * 2 * sizeof(float));
     memcpy(sHud.cols, sBuild.cols, (size_t)sBuild.colours * sizeof(unsigned));
-    __atomic_add_fetch(&sHudSeq, 1, __ATOMIC_ACQ_REL);
     sHide = sHideBuild;
     sLook = sLookBuild;
+    pthread_mutex_unlock(&sHudLock);
 }
 
 static void hud_begin(void) {
@@ -1104,6 +1150,7 @@ static void push_fighters(lua_State *L, const FpState *fp, const ModsGame *g) {
         set_int(L, "blast_max", s->blastMax);
         set_int(L, "max_power", s->maxPower);
         set_bool(L, "powered_up", s->poweredUp);
+        set_int(L, "switch_gauge", s->switchGauge); /* 0..100000: real member-switch charge */
         set_int(L, "combo_hits", s->comboHits);
         set_int(L, "combo_damage", s->comboDamage);
         set_int(L, "hud_hits", s->hudHits);
@@ -1111,6 +1158,15 @@ static void push_fighters(lua_State *L, const FpState *fp, const ModsGame *g) {
         set_int(L, "hit_seq", s->hitSeq);
         set_int(L, "message", s->msg);
         set_int(L, "message_seq", s->msgSeq);
+        set_int(L, "action_id", s->action);
+        set_int(L, "technique_id", s->techniqueId);
+        set_int(L, "technique_slot", s->techniqueSlot);
+        set_int(L, "technique_seq", s->techniqueSeq);
+        set_int(L, "move_id", s->moveId);
+        set_int(L, "move_slot", s->moveSlot);
+        set_int(L, "move_kind", s->moveKind);
+        set_int(L, "move_seq", s->moveSeq);
+        lua_pushstring(L, s->formName); lua_setfield(L, -2, "form_name");
         set_bool(L, "charging", s->action == 0x37);   /* (ki charge: action 0x37) */
         set_bool(L, "charge_held", s->chargeHeld);    /* (the charge button held) */
         set_bool(L, "cpu", s->cpu);                   /* (played by the computer) */
@@ -1133,6 +1189,7 @@ static void push_fighters(lua_State *L, const FpState *fp, const ModsGame *g) {
                 lua_setfield(L, -2, "direction");
                 set_int(L, "cost", mv->cost); /* (skills: 100000 a stock; techniques: 20000 a ki bar) */
                 set_bool(L, "usable", mv->name[0] != '\0' && (k < 2 ? s->blast >= mv->cost : s->ki >= mv->cost));
+                set_int(L, "id", mv->id);
                 lua_rawseti(L, -2, k + 1);
             }
             lua_setfield(L, -2, "moves");
@@ -1146,6 +1203,7 @@ static void push_fighters(lua_State *L, const FpState *fp, const ModsGame *g) {
         }
         lua_setfield(L, -2, "status");
         set_vec(L, "pos", f->pos);
+        set_num(L, "height", f->height);
         set_num(L, "yaw", f->yaw);
         lua_createtable(L, s->count, 0);
         for (k = 0; k < s->count && k < FP_MEMBERS; k++) {
@@ -1443,6 +1501,29 @@ static void settings_save(void) {
     }
 }
 
+/* bt3.split_screen(enabled, leftSide): request a split view for this blank. leftSide is 1 or 2. */
+static int l_split_screen(lua_State *L) {
+    int enabled;
+    if (lua_type(L, 1) != LUA_TBOOLEAN) {
+        return luaL_error(L, "bt3.split_screen expects true or false");
+    }
+    enabled = lua_toboolean(L, 1);
+    /* Split-screen is local presentation and is not allowed during network play. */
+    if (enabled && (Port_NetSession() || Port_NetActive())) enabled = 0;
+    if (!lua_isnoneornil(L, 2)) {
+        lua_Integer side = luaL_checkinteger(L, 2);
+        if (side != 1 && side != 2) {
+            return luaL_error(L, "bt3.split_screen left side must be 1 or 2");
+        }
+        sSplitLeftSide = (int)side - 1;
+    }
+    sSplitRequest = enabled;
+    return 0;
+}
+
+int Mods_SplitScreenRequest(void) { return sSplitRequest; }
+int Mods_SplitScreenLeftSide(void) { return sSplitLeftSide; }
+
 static void open_libs(lua_State *L, int i) {
     static const char *const drop[] = {"dofile", "loadfile", "load", NULL};
     int k;
@@ -1470,13 +1551,15 @@ static void open_libs(lua_State *L, int i) {
     lua_newtable(L);
     lua_setfield(L, LUA_REGISTRYINDEX, "bt3_modules");
 
-    lua_createtable(L, 0, 6);
+    lua_createtable(L, 0, 7);
     set_int(L, "api", MODS_API_VERSION);
     lua_pushstring(L, sInfo[i].folder);
     lua_setfield(L, -2, "folder");
     lua_pushinteger(L, i);
     lua_pushcclosure(L, l_setting, 1);
     lua_setfield(L, -2, "setting");
+    lua_pushcfunction(L, l_split_screen);
+    lua_setfield(L, -2, "split_screen");
     lua_pushcfunction(L, l_rgba);
     lua_setfield(L, -2, "rgba");
     lua_pushinteger(L, i);
@@ -1494,6 +1577,17 @@ static void open_libs(lua_State *L, int i) {
     lua_pushinteger(L, i);
     lua_pushcclosure(L, l_audio_stop, 1);
     lua_setfield(L, -2, "audio_stop");
+    lua_pushinteger(L, i);
+    lua_pushcclosure(L, l_audio_playing, 1);
+    lua_setfield(L, -2, "audio_playing");
+    lua_pushcfunction(L, l_the_world_taunt);
+    lua_setfield(L, -2, "the_world_taunt");
+    lua_pushcfunction(L, l_the_world_pressed);
+    lua_setfield(L, -2, "the_world_pressed");
+    lua_pushcfunction(L, l_the_world_start);
+    lua_setfield(L, -2, "the_world_start");
+    lua_pushcfunction(L, l_the_world_stop);
+    lua_setfield(L, -2, "the_world_stop");
     lua_pushcfunction(L, l_look);
     lua_setfield(L, -2, "look");
     lua_pushcfunction(L, l_environment);
@@ -1762,6 +1856,7 @@ static void mods_tick_body(void) {
     ModsGame g;
     int i;
 
+    sSplitRequest = 0; /* mods must request split-screen again from on_frame each blank */
     PortEnvironment_Reset(); /* each blank starts neutral; active mods publish from on_frame */
     if (__atomic_exchange_n(&sReload, 0, __ATOMIC_ACQ_REL) || !sLoaded) {
         load_all();
@@ -1873,6 +1968,7 @@ void Mods_Camera(void) {
         set_vec(L, "target", cam.target);
         set_num(L, "zoom", cam.zoom);
         set_bool(L, "collide", cam.collide);
+        set_bool(L, "obstacle", cam.obstacle);
         push_fn(i, "on_camera");
         lua_pushvalue(L, t);
         push_last_game(i);

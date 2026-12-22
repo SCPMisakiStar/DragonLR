@@ -57,6 +57,19 @@ All three functions are optional. Code outside them runs once, when the mod is l
 A fight frame is two blanks: the game's logic runs at 30 frames a second, `on_frame` and `on_hud` at 60.
 
 
+## Split-screen control
+
+A mod can request a local split-screen layout from `on_frame`:
+
+```lua
+bt3.split_screen(true, 1)  -- enable split-screen; fighter 1 on the left
+bt3.split_screen(true, 2)  -- fighter 2 on the left
+bt3.split_screen(false)   -- return to one full-screen view
+```
+
+The request must be made on every frame in which split-screen is wanted; otherwise the game returns to its normal layout. This is disabled during online sessions. The optional side is `1` or `2` and selects which fighter's camera occupies the left half.
+
+
 ## `game`
 
 What every function is given about the game, read at the last blank:
@@ -84,13 +97,18 @@ Each fighter:
 | `ki`, `ki_max` | 20000 per bar |
 | `blast`, `blast_max` | blast stocks: 100000 per stock |
 | `max_power`, `powered_up` | the powered-up mode's timer (0..30000) and whether it is on |
+| `switch_gauge` | real team-switch / Tag charge: 0..100000 |
 | `combo_hits`, `combo_damage` | the combo this side is landing on the other |
 | `chara`, `costume` | character id (the table of `port/src/gs/fight_panels_ui.cpp`) and costume |
 | `active`, `count`, `next` | the member fighting (1 = first), members in the team, the one a switch would bring in |
 | `members[i]` | each member: `present`, `chara`, `costume`, `hp`, `hp_max` |
-| `pos` (`x`, `y`, `z`), `yaw` | world position (+Y is down) and facing, in radians |
+| `pos` (`x`, `y`, `z`), `height`, `yaw` | world position (+Y is down), estimated fighter height in world units, and facing in radians |
 | `status` | `attack`, `speed`, `defence`, `ki`: 1 raised, -1 lowered, 0 as it was (the game's status icons) |
 | `hud_hits`, `hud_damage` | what the game's combo counter shows (below 2 / negative: nothing shown) |
+| `action_id` | current native action id |
+| `technique_id`, `technique_slot`, `technique_seq` | active technique identifier, slot (2–4), and an event counter that advances when a technique begins |
+| `move_id`, `move_slot`, `move_kind`, `move_seq` | current or queued move identifier, slot, kind (0 skill, 1 special, 2 ultimate, 3 transformation), and event counter |
+| `form_name` | transformation name when available (otherwise an empty string) |
 | `charging`, `charge_held` | the fighter is charging ki; the charge button is held |
 | `cpu` | the side is played by the computer |
 | `moves[1..5]` | the fighter's moves: 1, 2 skills (Blast 1), 3, 4 specials (Blast 2), 5 the ultimate. Each: `name` (as the game shows it, `""` for none), `kind` (`"skill"`, `"special"`, `"ultimate"`), `button` (`"circle"`, `"triangle"`) and `direction` (`""`, `"up"`, `"down"`) with the charge button held, `cost` (skills: blast gauge, 100000 a stock; the others: ki, 20000 a bar), `usable` (it can be paid for now) |
@@ -120,7 +138,7 @@ under the settings window. Only what was drawn at the last blank is shown: draw 
 | `hud.image(image, x, y, w, h [, options])` | a PNG of the mod (`bt3.image`); options `u0 v0 u1 v1` (the part, 0..1), `tint`, `flip` |
 | `hud.portrait(side, x, y, w, h [, options])` | the fighter's character-select portrait (below) |
 | `hud.clip(x, y, w, h)`, `hud.unclip()` | what is drawn between them is cut to the rectangle |
-| `hud.hide_game("gauges", "timer", "combo")` | the game's own pieces are left out of the picture this blank, for a mod that draws its own (ask every blank) |
+| `hud.hide_game("gauges", "timer", "combo", "team", "prompt", "notice", "caption", "skill_panel", "technique", "all")` | the game's own pieces are left out of the picture this blank, for a mod that draws its own (ask every blank) |
 
 Text options: `outline` (a colour), `outline_size`, `shadow` (a colour), `shadow_x`, `shadow_y`, `bottom` (a colour:
 the fill shaded from `colour` at the top to it), `lean` (0.16 leans the letters forward), `baseline` (y is the
@@ -149,7 +167,7 @@ split screen) and may change it: change `cam.pos` / `cam.rot` in place, or retur
 | `cam.target` | the point the fighter camera looks at |
 | `cam.cut` | `true` during the game's own camera work (technique and transformation cuts, fixed and scripted cameras). Change it then only if you mean to. |
 | `cam.zoom` | the picture's zoom: 1 the game's, below 1 wider (0.25..4). The stage's and the effects' culling widen with it, and the ground shadows follow it. |
-| `cam.collide` | `true` (the default): the pose given is kept out of the stage, traced from what the fighter camera looks at as the game traces its own camera, stopped a little before what it hits, held so that it does not wobble. `false` leaves it where the mod puts it. |
+| `cam.collide` | `true` (the default): the pose given is kept out of the stage, traced from what the fighter camera looks at as the game traces its own camera, stopped a little before what it hits, held so that it does not wobble. `false` leaves it where the mod puts it. |\n| `cam.obstacle` | `true` when the previous camera collision trace hit stage geometry; feedback for mods that want to try another camera angle. |
 
 With several camera mods, each is given the pose the one before it returned. A pose that is not a number (NaN, too
 large) is not used.
@@ -173,7 +191,7 @@ settings = {
 
 They appear under the mod in F1 > Mods, are saved, and are read with `bt3.setting(id)`: a slider's number, a toggle's
 `true`/`false`, a choice's position (1 = the first). A slider with a whole-number `step` and `min` moves in whole
-steps. Up to 24 settings, 8 choices each.
+steps. Up to 32 settings, 8 choices each.
 
 
 ## The look of the picture

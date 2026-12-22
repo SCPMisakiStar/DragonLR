@@ -13,6 +13,7 @@ extern "C" {
 typedef struct FpMove {
     char name[64]; /* as the game shows it (UTF-8), "" when the fighter has none in that slot */
     int cost;      /* skills: blast gauge (100000 a stock); techniques: ki (20000 a bar) */
+    int id;
 } FpMove;
 
 typedef struct FpTransform {
@@ -51,6 +52,11 @@ typedef struct FpSide {
     int selectorMode; /* 0 = transformations, 1 = fusions */
     int comboHits, comboDamage, comboTimer; /* the combo this side is landing on the other */
     int action;       /* the active fighter's action (0x37: charging ki) */
+    int techniqueId, techniqueSlot;
+    unsigned techniqueSeq;
+    int moveId, moveSlot, moveKind;
+    unsigned moveSeq;
+    char formName[64];
     int chargeHeld;   /* L2 is physically held (kept for existing Lua / HUD consumers) */
     int panelHeld;    /* modern human: L1 while locked on; classic / CPU: L2 */
     int cpu;          /* the side is played by the computer (BattleSide_IsCpu) */
@@ -83,7 +89,8 @@ typedef struct FpState {
 } FpState;
 
 void PortPanels_GameTick(void);      /* the game's thread, once per blank */
-int PortPanels_Read(FpState *out);   /* any thread: a consistent copy; 0 = nothing read yet */
+int PortPanels_Read(FpState *out);   /* any thread: a consistent copy; reuses the last good copy on a transient collision */
+unsigned PortPanels_ReadFailures(void); /* render-thread snapshot retries exhausted; diagnostic counter */
 
 #ifdef __cplusplus
 }

@@ -84,7 +84,36 @@ int main(void) {
         "return { name = 'HUD test', version = '1.0', author = 'tests',\n"
         "  settings = { { id = 'size', label = 'Size', type = 'slider', min = 0, max = 100, default = 50 },\n"
         "               { id = 'show', type = 'toggle', default = true },\n"
-        "               { id = 'mode', type = 'choice', choices = { 'a', 'b', 'c' }, default = 2 } },\n"
+        "               { id = 'mode', type = 'choice', choices = { 'a', 'b', 'c' }, default = 2 },\n"
+        "               { id = 'extra01', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra02', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra03', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra04', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra05', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra06', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra07', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra08', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra09', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra10', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra11', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra12', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra13', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra14', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra15', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra16', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra17', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra18', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra19', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra20', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra21', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra22', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra23', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra24', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra25', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra26', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra27', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra28', type = 'slider', min = 0, max = 1, default = 1 },\n"
+        "               { id = 'extra29', type = 'slider', min = 0, max = 1, default = 1 } },\n"
         "  on_hud = function(hud, game)\n"
         "    if not bt3.setting('show') or bt3.setting('mode') ~= 2 then error('settings') end\n"
         "    hud.fill(10, 20, bt3.setting('size'), 8, bt3.rgba(255, 0, 0, 128), 2)\n"
@@ -180,8 +209,9 @@ int main(void) {
         CHECK(Mods_ImagePath(2, path, sizeof(path)) == NULL);
     }
     m = mod("hud");
-    CHECK(m != NULL && strcmp(m->name, "HUD test") == 0 && m->error[0] == '\0' && m->settings == 3);
+    CHECK(m != NULL && strcmp(m->name, "HUD test") == 0 && m->error[0] == '\0' && m->settings == 32);
     CHECK(m != NULL && m->set[0].value == 70.0); /* (from the file) */
+    CHECK(m != NULL && strcmp(m->set[31].id, "extra29") == 0 && m->set[31].value == 1.0); /* (32nd setting is retained) */
     CHECK(Mods_HudRead(&sRead) && sRead.count == 2 + 13);
     {   /* the shapes mod's, after the hud mod's two (folders in order) */
         const ModsCmd *c = &sRead.cmd[2];
