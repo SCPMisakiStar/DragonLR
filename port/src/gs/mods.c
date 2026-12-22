@@ -106,7 +106,9 @@ static void audio_tick(int mod) {
 
 /* the HUD the scripts draw during a blank, and the copy the render thread reads */
 static ModsHud sBuild, sHud;
-static volatile unsigned sHudSeq;
+/* A bounded seqlock retry could drop a frame when the renderer overlaps publication.
+   Use a dedicated lock so readers always receive one complete HUD snapshot. */
+static pthread_mutex_t sHudLock = PTHREAD_MUTEX_INITIALIZER;
 
 void Mods_Lock(void) { pthread_mutex_lock(&sLock); }
 void Mods_Unlock(void) { pthread_mutex_unlock(&sLock); }
@@ -1039,42 +1041,43 @@ static void push_hud(lua_State *L) {
 }
 
 int Mods_HudRead(ModsHud *out) {
-    unsigned a, b;
-    int tries, n;
+    int n;
 
-    for (tries = 0; tries < 64; tries++) {
-        a = __atomic_load_n(&sHudSeq, __ATOMIC_ACQUIRE);
-        if (a & 1) {
-            continue;
-        }
-        out->w = sHud.w;
-        n = sHud.count;
-        out->chars = sHud.chars;
-        out->points = sHud.points;
-        out->colours = sHud.colours;
-        if (n < 0 || n > MODS_HUD_CMDS || out->chars > MODS_HUD_CHARS || out->points > MODS_HUD_POINTS || out->colours > MODS_HUD_POINTS) {
-            continue;
-        }
-        out->count = n;
-        memcpy(out->cmd, sHud.cmd, (size_t)n * sizeof(ModsCmd));
-        memcpy(out->text, sHud.text, out->chars);
-        memcpy(out->pts, sHud.pts, (size_t)out->points * 2 * sizeof(float));
-        memcpy(out->cols, sHud.cols, (size_t)out->colours * sizeof(unsigned));
-        __atomic_thread_fence(__ATOMIC_ACQUIRE);
-        b = __atomic_load_n(&sHudSeq, __ATOMIC_ACQUIRE);
-        if (a == b) {
-            return n > 0;
-        }
+    if (out == NULL) {
+        return 0;
     }
-    return 0;
+    /* The render thread must not silently skip a HUD frame just because the game thread
+       is publishing it. Lua execution remains outside this short, bounded critical section. */
+    pthread_mutex_lock(&sHudLock);
+    n = sHud.count;
+    if (n < 0 || n > MODS_HUD_CMDS || sHud.chars > MODS_HUD_CHARS ||
+        sHud.points > MODS_HUD_POINTS || sHud.colours > MODS_HUD_POINTS) {
+        pthread_mutex_unlock(&sHudLock);
+        return 0;
+    }
+    out->w = sHud.w;
+    out->count = n;
+    out->chars = sHud.chars;
+    out->points = sHud.points;
+    out->colours = sHud.colours;
+    memcpy(out->cmd, sHud.cmd, (size_t)n * sizeof(ModsCmd));
+    memcpy(out->text, sHud.text, out->chars);
+    memcpy(out->pts, sHud.pts, (size_t)out->points * 2 * sizeof(float));
+    memcpy(out->cols, sHud.cols, (size_t)out->colours * sizeof(unsigned));
+    pthread_mutex_unlock(&sHudLock);
+    return n > 0;
 }
 
 int Mods_HudActive(void) {
-    return __atomic_load_n(&sHud.count, __ATOMIC_ACQUIRE) > 0;
+    int active;
+    pthread_mutex_lock(&sHudLock);
+    active = sHud.count > 0;
+    pthread_mutex_unlock(&sHudLock);
+    return active;
 }
 
 static void hud_publish(void) {
-    __atomic_add_fetch(&sHudSeq, 1, __ATOMIC_ACQ_REL);
+    pthread_mutex_lock(&sHudLock);
     sHud.w = sBuild.w;
     sHud.count = sBuild.count;
     sHud.chars = sBuild.chars;
@@ -1084,9 +1087,9 @@ static void hud_publish(void) {
     memcpy(sHud.text, sBuild.text, sBuild.chars);
     memcpy(sHud.pts, sBuild.pts, (size_t)sBuild.points * 2 * sizeof(float));
     memcpy(sHud.cols, sBuild.cols, (size_t)sBuild.colours * sizeof(unsigned));
-    __atomic_add_fetch(&sHudSeq, 1, __ATOMIC_ACQ_REL);
     sHide = sHideBuild;
     sLook = sLookBuild;
+    pthread_mutex_unlock(&sHudLock);
 }
 
 static void hud_begin(void) {
