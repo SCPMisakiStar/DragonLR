@@ -297,7 +297,7 @@ s32 Option_Run(s32 section) {
     sMiscFrame = 0;
     sMiscSel = 0.0f;
     sExitDy = 0;
-    gPortMiscButton = Port_Setting("misc_item", 1) == 0; /* the launcher's MISC button over this screen: only when the row is off */
+    gPortMiscButton = 0; /* the floating MISC button is gone: the row of this screen (setting misc_item) is the way in */
 #endif
     ColorFade_StartIn(0, 0, 0, 20);
     while (gOption->mcBusy || Option_Input()) {

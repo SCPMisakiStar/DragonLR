@@ -26,7 +26,7 @@
 extern s32 gBtlGameReplayActive;
 extern s32 gPauseMenuWhich;
 #ifdef PORT
-extern int gPortMenuTouch, gPortMiscButton;
+extern int gPortMenuTouch;
 #endif
 
 extern BtlMenu gPauseMenuVersus;
@@ -389,7 +389,6 @@ void PauseMenu_Term(void) {
 #ifdef PORT
     gPortBtlMenuLive = 0;
     gPortMenuTouch = 0;
-    gPortMiscButton = 0;
 #endif
     BtlMenu_Term();
 }
@@ -406,12 +405,10 @@ s32 PauseMenu_Update(s32 pad, s32 which) {
     BtlMenu_SetScript(BtlObj_Get(BattleSide_GetObjId(pad))->skillText);
     set = BattleResult_Set;
 #ifdef PORT
-    gPortMiscButton = 1;
     gPortMenuTouch = 1; /* the pause / result menu is on screen: the touch overlay's swipes and taps drive it */
 #endif
     if (BtlMenu_Update(which, NULL, menu, pad)) {
 #ifdef PORT
-        gPortMiscButton = 0;
         gPortMenuTouch = 0; /* closed: back to the on-screen fight buttons only */
 #endif
         Battle_GetWork()->flags &= ~BATTLE_FLAG_PAUSE;
