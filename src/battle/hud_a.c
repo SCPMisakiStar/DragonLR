@@ -590,7 +590,7 @@ void Hud_PreUpdate(void) {
             HudTeam_SetSwitching(side, v);
         }
     }
-    if (BtlCtrl_TestProgressFrameBit()) {
+    if (BtlCtrl_TestProgressFrameBit() && (Mods_HudHidden() & 256) == 0) {
         HudNotice_Show(8);
     }
 }
