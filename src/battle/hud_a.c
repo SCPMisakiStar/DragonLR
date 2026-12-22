@@ -203,6 +203,7 @@ void HudNode_Update(HudNode *node) {
 #define PORT_HUD_SKILL_BEGIN 0x82
 #define PORT_HUD_SKILL_END 0x83
 extern void Port_GsMarker(s32 effect);
+extern int Mods_HudHidden(void);
 #endif
 
 void HudNode_Draw(HudNode *node, s32 mirror) {
@@ -646,7 +647,7 @@ void Hud_Draw(void) {
 #endif
     if (Battle_GetMode() == 7) {
         HudNode_Update(gHud->caption);
-        HudNode_Draw(gHud->caption, 0);
+        if ((Mods_HudHidden() & 64) == 0) HudNode_Draw(gHud->caption, 0);
     } else if (BtlGame_IsReplay()) {
         switch (gHud->replayMode) {
             case 0:
@@ -724,7 +725,7 @@ void Hud_Draw(void) {
                         HudNode_Draw(gHud->prompt, 0);
                     }
                     Port_GsMarker(PORT_HUD_TECHNIQUE_BEGIN);
-                    HudPrompt_DrawNames();
+                    if ((Mods_HudHidden() & 256) == 0) HudPrompt_DrawNames();
                     Port_GsMarker(PORT_HUD_TECHNIQUE_END);
                 }
                 if (gHud->flags & HUD_SHOW_COMBO) {
@@ -817,7 +818,7 @@ void Hud_Draw(void) {
                 HudNode_Draw(gHud->prompt, 0);
             }
             Port_GsMarker(PORT_HUD_TECHNIQUE_BEGIN);
-            HudPrompt_DrawNames();
+            if ((Mods_HudHidden() & 256) == 0) HudPrompt_DrawNames();
             Port_GsMarker(PORT_HUD_TECHNIQUE_END);
         }
         if (gHud->flags & HUD_SHOW_COMBO) {
