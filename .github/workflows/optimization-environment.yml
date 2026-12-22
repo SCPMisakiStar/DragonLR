@@ -2,9 +2,9 @@ name: Optimization environment API test
 
 on:
   push:
-    branches: [Optimization]
+    branches: [Optimization, integration/android-reconstruction]
   pull_request:
-    branches: [Optimization]
+    branches: [Optimization, integration/android-reconstruction]
 
 permissions:
   contents: read
