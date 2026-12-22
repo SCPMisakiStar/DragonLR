@@ -138,6 +138,12 @@ unsigned gDrawPoolCreateKind;
 /* Android drivers can become unstable when hundreds of new GPU images are allocated in one frame.
    Spread first-use texture creation across frames; a skipped texture is not cached and is retried next frame. */
 static int mobile_texture_create_budget(uint32_t w, uint32_t h, int format, int levels, unsigned kind) {
+#if !defined(__ANDROID__)
+    /* This throttle exists for mobile GPU drivers only. Desktop builds must not
+       inherit Android's per-frame texture creation ceiling. */
+    (void)w; (void)h; (void)format; (void)levels; (void)kind;
+    return 1;
+#else
     static unsigned frame = ~0u, made, deferred;
     static uint64_t used;
     static unsigned limitCount, limitMB;
@@ -188,6 +194,7 @@ static int mobile_texture_create_budget(uint32_t w, uint32_t h, int format, int 
     made++;
     used += bytes;
     return 1;
+#endif
 }
 
 static GsTex backend_tex_create_raw(uint32_t w, uint32_t h, int format, int levels, unsigned kind) {
