@@ -135,19 +135,13 @@ static int gs_draws_reserve(uint32_t needed);
 /* Pool request origin: 0 GS cache, 1 CLUT, 2 texture pack, 3 other. */
 unsigned gDrawPoolCreateKind;
 
+#if defined(__ANDROID__)
 /* Android drivers can become unstable when hundreds of new GPU images are allocated in one frame.
    Spread first-use texture creation across frames; a skipped texture is not cached and is retried next frame. */
 static int mobile_texture_create_budget(uint32_t w, uint32_t h, int format, int levels, unsigned kind) {
-#if !defined(__ANDROID__)
-    /* This throttle exists for mobile GPU drivers only. Desktop builds must not
-       inherit Android's per-frame texture creation ceiling. */
-    (void)w; (void)h; (void)format; (void)levels; (void)kind;
-    return 1;
-#else
-    static unsigned frame = ~0u, made, deferred;
+    static unsigned frame = ~0u, made, deferred, limitCount;
     static uint64_t used;
     static unsigned limitMB;
-    unsigned limitCount;
     uint64_t bytes = 0;
     uint32_t lw = w, lh = h;
     int level;
@@ -194,8 +188,8 @@ static int mobile_texture_create_budget(uint32_t w, uint32_t h, int format, int 
     made++;
     used += bytes;
     return 1;
-#endif
 }
+#endif
 
 static GsTex backend_tex_create_raw(uint32_t w, uint32_t h, int format, int levels, unsigned kind) {
     GsTex tex;
@@ -213,7 +207,9 @@ static GsTex backend_tex_create_raw(uint32_t w, uint32_t h, int format, int leve
 }
 
 static GsTex backend_tex_create(uint32_t w, uint32_t h, int format, int levels, unsigned kind) {
+#if defined(__ANDROID__)
     if (!mobile_texture_create_budget(w, h, format, levels, kind)) return 0;
+#endif
     return backend_tex_create_raw(w, h, format, levels, kind);
 }
 
