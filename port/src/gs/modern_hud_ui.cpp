@@ -34,6 +34,7 @@
 
 extern "C" int Port_HudSwap(void);
 extern "C" int Port_GameplayModern(void);
+extern "C" unsigned PortPanels_ReadFailures(void);
 extern "C" int Hud_GetModernVisibility(void); // battle/hud_a.c: original HUD visibility and replay mode
 extern "C" void Port_SettingSave(const char *name, int value);
 extern "C" void Port_SettingsWrite(void);
@@ -359,8 +360,14 @@ static void labels(Labels *lb) {
     }
 }
 
+// Shared between the visibility check and draw call within the same ImGui frame.
+static bool sFrameSnapshotReady;
+
 // Does it have something to show (ui.cpp builds a frame for it: without this it would never be drawn).
 bool ModernHud_Active(void) {
+    static int sVerbose = -1;
+    static unsigned sLoggedFailures;
+    sFrameSnapshotReady = false;
     load();
     const int hudVisibility = Hud_GetModernVisibility();
     if (!Port_GameplayModern()) {
@@ -375,12 +382,23 @@ bool ModernHud_Active(void) {
     if (!PortPanels_Read(&sSt)) {
         return false;
     }
+    if (sVerbose < 0) {
+        sVerbose = getenv("BT3_HUD_VERBOSE") != NULL;
+    }
+    if (sVerbose) {
+        const unsigned failures = PortPanels_ReadFailures();
+        if (failures != sLoggedFailures) {
+            fprintf(stderr, "[HUD] fight snapshot read failures: %u\n", failures);
+            sLoggedFailures = failures;
+        }
+    }
     if (!sSt.battle || sSt.mode == 7) {
         // Mode 7 is caption-only in the original HUD. Never carry combat UI into that scene.
         sHud.wasOn = false;
         sHud.haveLast = false;
         return false;
     }
+    sFrameSnapshotReady = true;
     return visible(sHud, sSt, ImGui::GetTime());
 }
 
@@ -770,8 +788,8 @@ static void draw_switch_emblem(ImDrawList *dl, const FpSide &side, ImVec2 center
 void ModernHud_Draw(void) {
     load();
     const int hudVisibility = Hud_GetModernVisibility();
-    if (!Port_GameplayModern() || hudVisibility == 0 || gUiPresentW <= 0 || gUiPresentH <= 0 ||
-        !PortPanels_Read(&sSt) || !sSt.battle || sSt.mode == 7) {
+    if (!sFrameSnapshotReady || !Port_GameplayModern() || hudVisibility == 0 || gUiPresentW <= 0 || gUiPresentH <= 0 ||
+        !sSt.battle || sSt.mode == 7) {
         return;
     }
     // Use only the current fight snapshot. The original HUD does not retain combat elements in mode 7

@@ -155,6 +155,7 @@ void HudNotice_Show(s32 id) {
         HudSprite_Show(&gHudNotice->spr[i + 1], 0);
     }
     HudSprite_Show(&gHudNotice->spr[0], 0);
+    gHudNotice->unk10 = id; /* remember which announcement owns the shared notice node */
     node = &gHudNotice->node[1];
     node->rot = 0.0f;
     node->unk8 = 0.0f;
