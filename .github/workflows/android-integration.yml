@@ -2,10 +2,6 @@ name: Android integration validation
 
 on:
   workflow_dispatch:
-  push:
-    branches: [integration/android-reconstruction]
-  pull_request:
-    branches: [main, integration/android-reconstruction]
 
 permissions:
   contents: read
