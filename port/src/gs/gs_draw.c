@@ -146,7 +146,8 @@ static int mobile_texture_create_budget(uint32_t w, uint32_t h, int format, int 
 #else
     static unsigned frame = ~0u, made, deferred;
     static uint64_t used;
-    static unsigned limitCount, limitMB;
+    static unsigned limitMB;
+    unsigned limitCount;
     uint64_t bytes = 0;
     uint32_t lw = w, lh = h;
     int level;
@@ -154,14 +155,13 @@ static int mobile_texture_create_budget(uint32_t w, uint32_t h, int format, int 
     if (frame != gGsFrame) {
         const char *countEnv = getenv("BT3_TEX_CREATE_FRAME_COUNT");
         const char *mbEnv = getenv("BT3_TEX_CREATE_FRAME_MB");
+        int experimental = Port_Setting("tex_create_experimental", 0) != 0;
+        int count = countEnv != NULL ? atoi(countEnv) : (experimental ? 96 : 32);
         frame = gGsFrame;
         made = 0;
         deferred = 0;
         used = 0;
-        if (limitCount == 0) {
-            int n = countEnv != NULL ? atoi(countEnv) : 32;
-            limitCount = (unsigned)(n < 1 ? 1 : n > 256 ? 256 : n);
-        }
+        limitCount = (unsigned)(count < 1 ? 1 : count > 256 ? 256 : count);
         if (limitMB == 0) {
             int n = mbEnv != NULL ? atoi(mbEnv) : 16;
             limitMB = (unsigned)(n < 1 ? 1 : n > 256 ? 256 : n);
