@@ -1,7 +1,6 @@
 #include "common.h"
 #include "battle/hud_a.h"
-#include "battle/hud_e.h"
-extern HudENotice *gHudNotice;
+extern void *gHudNotice;
 #include "battle/battle.h"
 #include "sys/heap.h"
 
@@ -86,7 +85,7 @@ extern int Mods_HudHidden(void);
 #endif
 static s32 Hud_DrawNativeNotice(void) {
 #ifdef PORT
-    if (gHudNotice != NULL && gHudNotice->unk10 == 8 && (Mods_HudHidden() & 256) != 0) {
+    if (gHudNotice != NULL && *((s32 *)((u8 *)gHudNotice + 0x10)) == 8 && (Mods_HudHidden() & 256) != 0) {
         return 0;
     }
 #endif
