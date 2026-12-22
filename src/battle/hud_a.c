@@ -1,5 +1,6 @@
 #include "common.h"
 #include "battle/hud_a.h"
+#include "battle/hud_e.h"
 #include "battle/battle.h"
 #include "sys/heap.h"
 
@@ -77,6 +78,19 @@ extern s32 BtlSide_GetSwitchTargetHpMax(s32 side);
 extern s32 BtlSide_GetSwitchTarget(s32 side);
 extern s32 BtlCtrl_IsSwitching(s32 side);
 extern s32 BtlCtrl_TestProgressFrameBit(void);
+
+/* Hide only the native technique announcement (notice id 8) when a HUD mod replaces it. */
+#ifdef PORT
+extern int Mods_HudHidden(void);
+#endif
+static s32 Hud_DrawNativeNotice(void) {
+#ifdef PORT
+    if (gHudNotice != NULL && gHudNotice->unk10 == 8 && (Mods_HudHidden() & 256) != 0) {
+        return 0;
+    }
+#endif
+    return 1;
+}
 #ifdef PORT
 extern int Port_GameplayModern(void); /* plat_settings.c: modern HUD replaces the native team overlay */
 #endif
@@ -739,7 +753,7 @@ void Hud_Draw(void) {
                 }
                 if (gHud->flags & HUD_SHOW_NOTICE) {
                     HudNode_Update(gHud->notice);
-                    HudNode_Draw(gHud->notice, 0);
+                    if (Hud_DrawNativeNotice()) HudNode_Draw(gHud->notice, 0);
                 }
                 HudNode_Update(gHud->caption);
                 break;
@@ -832,7 +846,7 @@ void Hud_Draw(void) {
         }
         if (gHud->flags & HUD_SHOW_NOTICE) {
             HudNode_Update(gHud->notice);
-            HudNode_Draw(gHud->notice, 0);
+            if (Hud_DrawNativeNotice()) HudNode_Draw(gHud->notice, 0);
         }
     }
 #ifdef PORT
