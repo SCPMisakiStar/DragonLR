@@ -2115,6 +2115,9 @@ public class LauncherActivity extends Activity {
                 }
             }
         } else if (panel == 8) {
+            addSideEngineChoice(content, "Presupuesto de creación de texturas", "tex_create_experimental", 0, 8,
+                    new int[] {0, 1}, new String[] {"Normal", "Experimental"});
+            addSettingNote(content, "Solo Android/Vulkan. Normal conserva el límite de 32 creaciones de texturas por frame. Experimental permite hasta 96, manteniendo el mismo límite de memoria de 16 MB por frame. Puede reducir los aplazamientos y los reemplazos blancos durante cargas intensas, pero también aumentar los picos de trabajo del controlador gráfico. Si aparecen tirones, errores gráficos o cierres, vuelve a Normal. Se aplica dinámicamente durante la ejecución.");
             addSideEngineToggle(content, "Omitir comparación de profundidad redundante (experimental)", "gpu_skip_always_depth", 0, 8);
             addSettingNote(content, "Solo Vulkan. Omite la comparación de profundidad cuando el estado es ALWAYS, el dibujo no escribe profundidad y no usa stencil. Es una operación redundante por definición; no modifica la profundidad almacenada ni el orden de dibujo. Puede no aportar FPS en GPU móviles basadas en tiles. Desactivado por defecto y requiere reiniciar.");
             addSideEngineToggle(content, "Índices VU de 16 bits (experimental)", "gpu_vu_index16", 0, 8);
