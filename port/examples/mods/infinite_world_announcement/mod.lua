@@ -244,7 +244,7 @@ return {
         end
 
         -- Hide the native technique caption every blank, even during camera cuts.
-        hud.hide_game("caption", "technique")
+        hud.hide_game("caption", "technique", "skill_panel")
 
         local fighters = game.fighters or {}
         inspect_side(fighters[1], 1, game.time)
