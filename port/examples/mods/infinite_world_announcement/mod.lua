@@ -213,7 +213,7 @@ end
 
 return {
     name = "Anuncio de técnica · Infinite World",
-    version = "2.0",
+    version = "2.1",
     author = "DragonLR",
     description = "HUD estilo Infinite World con capas PNG originales; panel negro y cinta dorada se adaptan al nombre con extremos sin deformar.",
     settings = {
@@ -243,8 +243,8 @@ return {
             return
         end
 
-        -- Hide the native technique caption every blank, even during camera cuts.
-        hud.hide_game("caption", "technique")
+        -- Hide only the native blue technique-name line; keep unrelated captions and the custom banner.
+        hud.hide_game("technique")
 
         local fighters = game.fighters or {}
         inspect_side(fighters[1], 1, game.time)
