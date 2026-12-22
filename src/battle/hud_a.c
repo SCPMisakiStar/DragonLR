@@ -1,6 +1,7 @@
 #include "common.h"
 #include "battle/hud_a.h"
 #include "battle/hud_e.h"
+extern HudENotice *gHudNotice;
 #include "battle/battle.h"
 #include "sys/heap.h"
 
