@@ -2262,6 +2262,39 @@ static uint64_t sAloneNs, sAloneSubmitNs;
 static unsigned sAloneN, sAloneDone;
 
 
+/* Where a draw (or native) writes the alpha bytes of its target, as a box at SCALE, a little wider than the vertices (the
+   margin GsDraw_DateRegion uses); 0 when it writes nothing. Draws placed by a vertex program or drawn anew count as their
+   scissor, anything not known as the whole buffer: the box only ever errs on the large side. */
+static int draw_alpha_box(const GsDraw *d, int *b) {
+    int W = GS_W * SCALE, H = GS_H * SCALE;
+    float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+    uint32_t j;
+
+    b[0] = 0, b[1] = 0, b[2] = W, b[3] = H;
+    if (d->native != 0) { return 1; }
+    if (d->vu || d->wall) {
+        if (d->scissor[2] <= 0 || d->scissor[3] <= 0) { return 0; }
+        b[0] = d->scissor[0], b[1] = d->scissor[1], b[2] = d->scissor[0] + d->scissor[2], b[3] = d->scissor[1] + d->scissor[3];
+        return 1;
+    }
+    if (d->count == 0 || d->first + d->count > gsVertCount) { return 1; }
+    for (j = 0; j < d->count; j++) {
+        const Vtx *v = &gsVerts[d->first + j];
+        if (!(v->x == v->x) || !(v->y == v->y)) { return 1; }
+        if (v->x < x0) { x0 = v->x; }
+        if (v->x > x1) { x1 = v->x; }
+        if (v->y < y0) { y0 = v->y; }
+        if (v->y > y1) { y1 = v->y; }
+    }
+    x0 = (x0 - 2.0f) * (float)SCALE, y0 = (y0 - 2.0f) * (float)SCALE;
+    x1 = (x1 + 2.0f) * (float)SCALE, y1 = (y1 + 2.0f) * (float)SCALE;
+    if (x1 < 0.0f || y1 < 0.0f || x0 > (float)W || y0 > (float)H) { return 0; }
+    b[0] = x0 < 0.0f ? 0 : (int)x0;
+    b[1] = y0 < 0.0f ? 0 : (int)y0;
+    b[2] = x1 > (float)W ? W : (int)x1 + 1;
+    b[3] = y1 > (float)H ? H : (int)y1 + 1;
+    return 1;
+}
 /* Pass merge (always on in the Android build; the draws are rescheduled by dependency): the frame's draws alternate between a dozen targets
    (about 40 passes of a fight frame), and each pass costs the chip a fixed amount. Between two barriers (a native
    effect or copy, a draw that samples a frame buffer as texture) no draw reads what another target holds, so the draws
@@ -2272,7 +2305,7 @@ static int pass_merge_on(void) {
     if (on < 0) { on = opt_setting("gpu_pass_merge", "BT3_GPU_PASS_MERGE"); }
     return on;
 }
-static unsigned long long sNatSum[8], sDateSkipped; /* natives per kind (1..6, 7 = pictures), summed over 30 frames */
+static unsigned long long sNatSum[8], sDateSkipped, sDateSkippedArea; /* natives per kind (1..6, 7 = pictures), summed over 30 frames */
 static unsigned sMergeBefore, sMergeAfter, sMergeFrames;
 /* The colour of which target a draw samples (tex_is_target), -1: none, -2: something not known (a barrier). */
 static int merge_reads(const GsDraw *d) {
@@ -3151,6 +3184,7 @@ static void vk_frame_end(void) {
        and with it the break of the render pass that a copy needs. */
     int dateTgt = -1, dateRect[4] = {0, 0, 0, 0}, dateVu = 0; /* (dateVu: the run that took the copy was drawn by vertex programs, the stage's layers) */
     uint8_t auxDirty[MAX_TARGETS];
+    int dirtyBox[4] = {0, 0, 0, 0}, dirtyAny = 0; /* where the draws since the last copy (on dateTgt) wrote the alpha bytes: x0 y0 x1 y1 at SCALE */
     memset(auxDirty, 1, sizeof(auxDirty));
     sPassPrev = -1;
     for (n = 0; n < (lab_frame() == 4 ? 0u : gsDrawCount); n++) { /* (gpu-lab-uploads: nothing replayed) */
@@ -3180,7 +3214,21 @@ static void vk_frame_end(void) {
             continue; /* This stream could not be grown safely; never draw from an undersized GPU buffer. */
         }
         if (d->target >= 0 && d->target < MAX_TARGETS) {
-            if (d->native == 0 ? ((sPipes[d->pipeline].key >> 16) & 8u) != 0 : (d->native != 4 && d->native != 5)) { auxDirty[d->target] = 1; }
+            if (d->native == 0 ? ((sPipes[d->pipeline].key >> 16) & 8u) != 0 : (d->native != 4 && d->native != 5)) {
+                auxDirty[d->target] = 1;
+                if (d->target == dateTgt) {
+                    int bx[4];
+                    if (draw_alpha_box(d, bx)) {
+                        if (!dirtyAny) { memcpy(dirtyBox, bx, sizeof(dirtyBox)); dirtyAny = 1; }
+                        else {
+                            if (bx[0] < dirtyBox[0]) { dirtyBox[0] = bx[0]; }
+                            if (bx[1] < dirtyBox[1]) { dirtyBox[1] = bx[1]; }
+                            if (bx[2] > dirtyBox[2]) { dirtyBox[2] = bx[2]; }
+                            if (bx[3] > dirtyBox[3]) { dirtyBox[3] = bx[3]; }
+                        }
+                    }
+                }
+            }
         }
         if (d->native >= 100) { /* a picture uploaded into this display buffer (GsGpu_FbUpload): scaled into its texture */
             SDL_GPUBlitInfo bl;
@@ -3208,10 +3256,13 @@ static void vk_frame_end(void) {
             SDL_GPUCopyPass *cp;
             SDL_GPUTextureLocation from, to;
             int rx, ry, rw, rh;
-            if (pass_merge_on() && gsTargets[d->target].cleared && d->target < MAX_TARGETS && dateTgt == d->target && (!auxDirty[d->target] || (date_share_on() && dateVu && n + 1 < gsDrawCount && gsDraws[n + 1].vu)) &&
+            if (pass_merge_on() && gsTargets[d->target].cleared && d->target < MAX_TARGETS && dateTgt == d->target &&
                 GsDraw_DateRegion(n, &rx, &ry, &rw, &rh) && rx >= dateRect[0] && ry >= dateRect[1] &&
-                rx + rw <= dateRect[2] && ry + rh <= dateRect[3]) {
+                rx + rw <= dateRect[2] && ry + rh <= dateRect[3] &&
+                (!auxDirty[d->target] || (date_share_on() && dateVu && n + 1 < gsDrawCount && gsDraws[n + 1].vu) ||
+                 (!dirtyAny || rx >= dirtyBox[2] || rx + rw <= dirtyBox[0] || ry >= dirtyBox[3] || ry + rh <= dirtyBox[1]))) {
                 sDateSkipped++;
+                if (auxDirty[d->target]) { sDateSkippedArea++; } /* (left out only because what was written since lies elsewhere) */
                 continue; /* the same bytes are in the copy already: the pass goes on */
             }
             if (pass != NULL) {
@@ -3230,6 +3281,7 @@ static void vk_frame_end(void) {
                 dateVu = n + 1 < gsDrawCount && gsDraws[n + 1].vu;
                 dateRect[0] = rx, dateRect[1] = ry, dateRect[2] = rx + rw, dateRect[3] = ry + rh;
                 auxDirty[d->target] = 0;
+                dirtyAny = 0;
             }
             cp = SDL_BeginGPUCopyPass(cmd);
             SDL_zero(from);
@@ -4081,8 +4133,8 @@ static void vk_frame_end(void) {
         for (k = 0; k < 11; k++) { statSum[k] += stat[k]; }
         if (++statFrames == 30) {
             if (GS_VERBOSE_ENABLED) {
-                fprintf(stderr, "natives: avg/30f: 1:%llu 2:%llu 3:%llu 4:%llu(aux copies) 5:%llu(date copies) 6:%llu pictures:%llu, date copies skipped %llu\n",
-                        sNatSum[1] / 30, sNatSum[2] / 30, sNatSum[3] / 30, sNatSum[4] / 30, sNatSum[5] / 30, sNatSum[6] / 30, sNatSum[7] / 30, sDateSkipped / 30);
+                fprintf(stderr, "natives: avg/30f: 1:%llu 2:%llu 3:%llu 4:%llu(aux copies) 5:%llu(date copies) 6:%llu pictures:%llu, date copies skipped %llu (%llu of them for the area only)\n",
+                        sNatSum[1] / 30, sNatSum[2] / 30, sNatSum[3] / 30, sNatSum[4] / 30, sNatSum[5] / 30, sNatSum[6] / 30, sNatSum[7] / 30, sDateSkipped / 30, sDateSkippedArea / 30);
                 if (sFillClasses != 0) { /* the five classes with most scissor area, per frame */
                     unsigned used[5] = {0}, r, c;
                     double tot = 0.0;
@@ -4166,7 +4218,7 @@ static void vk_frame_end(void) {
             memset(statSum, 0, sizeof(statSum));
             statFrames = 0;
             memset(sNatSum, 0, sizeof(sNatSum));
-            sDateSkipped = 0;
+            sDateSkipped = sDateSkippedArea = 0;
         }
     }
     /* BT3_SHOT=<n>: every n frames, read the shown buffer back and write port/build/shots/gpu_NNNNN.ppm */
