@@ -807,21 +807,42 @@ public class LauncherActivity extends Activity {
         return storagePaths().externalSongsDirectory();
     }
 
+    /**
+     * Positions every right-side launcher panel in the same coordinate space as
+     * the artwork. DisplayMetrics can include areas excluded by immersive mode,
+     * so the measured menu root is the source of truth.
+     */
+    private FrameLayout.LayoutParams sidePanelLayoutParams() {
+        int width = currentMenuRoot != null ? currentMenuRoot.getWidth() : 0;
+        int height = currentMenuRoot != null ? currentMenuRoot.getHeight() : 0;
+        if (width <= 0 || height <= 0) {
+            android.util.DisplayMetrics metrics = getResources().getDisplayMetrics();
+            width = metrics.widthPixels;
+            height = metrics.heightPixels;
+        }
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                Math.round(width * 0.465f), Math.round(height * 0.765f),
+                Gravity.TOP | Gravity.START);
+        params.leftMargin = Math.round(width * 0.487f);
+        params.topMargin = Math.round(height * 0.105f);
+        return params;
+    }
+
     private void showModsPanel(int section) {
         if (menuScreen != 5 || currentMenuRoot == null || section < 1 || section > 9) return;
+        if (currentMenuRoot.getWidth() <= 0 || currentMenuRoot.getHeight() <= 0) {
+            FrameLayout root = currentMenuRoot;
+            root.post(() -> {
+                if (menuScreen == 5 && currentMenuRoot == root) showModsPanel(section);
+            });
+            return;
+        }
         if (activeSidePanel != null) currentMenuRoot.removeView(activeSidePanel);
         activePanel = section;
         FrameLayout panelRoot = new FrameLayout(this);
         panelRoot.setBackgroundColor(Color.TRANSPARENT);
         panelRoot.setElevation(dp(8));
-        int screenWidth = getResources().getDisplayMetrics().widthPixels;
-        int screenHeight = getResources().getDisplayMetrics().heightPixels;
-        FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(
-                Math.round(screenWidth * 0.465f), Math.round(screenHeight * 0.765f),
-                Gravity.TOP | Gravity.START);
-        panelParams.leftMargin = Math.round(screenWidth * 0.487f);
-        panelParams.topMargin = Math.round(screenHeight * 0.105f);
-        panelRoot.setLayoutParams(panelParams);
+        panelRoot.setLayoutParams(sidePanelLayoutParams());
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(false);
@@ -1960,21 +1981,8 @@ public class LauncherActivity extends Activity {
         FrameLayout panelRoot = new FrameLayout(this);
         panelRoot.setBackgroundColor(Color.TRANSPARENT);
         panelRoot.setElevation(dp(8));
-        // Use the measured launcher root so panel coordinates share the same space
-        // as the artwork, including immersive mode and display cutout insets.
-        int screenWidth = currentMenuRoot != null ? currentMenuRoot.getWidth() : 0;
-        int screenHeight = currentMenuRoot != null ? currentMenuRoot.getHeight() : 0;
-        if (screenWidth <= 0 || screenHeight <= 0) {
-            android.util.DisplayMetrics metrics = getResources().getDisplayMetrics();
-            screenWidth = metrics.widthPixels;
-            screenHeight = metrics.heightPixels;
-        }
-        FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(
-                Math.round(screenWidth * 0.465f), Math.round(screenHeight * 0.765f),
-                Gravity.TOP | Gravity.START);
-        panelParams.leftMargin = Math.round(screenWidth * 0.487f);
-        panelParams.topMargin = Math.round(screenHeight * 0.105f);
-        panelRoot.setLayoutParams(panelParams);
+        // Match the same artwork-relative bounds used by every launcher panel.
+        panelRoot.setLayoutParams(sidePanelLayoutParams());
 
         ScrollView panelScroll = new ScrollView(this);
         panelScroll.setFillViewport(false);
@@ -2482,19 +2490,22 @@ public class LauncherActivity extends Activity {
     private void showSettingsPanel(int category) {
         if ((menuScreen != 4 && !(menuScreen == 2 && category == 8))
                 || category < 1 || category > 8 || currentMenuRoot == null) return;
+        if (currentMenuRoot.getWidth() <= 0 || currentMenuRoot.getHeight() <= 0) {
+            FrameLayout root = currentMenuRoot;
+            root.post(() -> {
+                if (currentMenuRoot == root
+                        && ((menuScreen == 4) || (menuScreen == 2 && category == 8))) {
+                    showSettingsPanel(category);
+                }
+            });
+            return;
+        }
         if (activeSidePanel != null) currentMenuRoot.removeView(activeSidePanel);
         activePanel = category;
         FrameLayout panelRoot = new FrameLayout(this);
         panelRoot.setBackgroundColor(Color.TRANSPARENT);
         panelRoot.setElevation(dp(8));
-        int screenWidth = getResources().getDisplayMetrics().widthPixels;
-        int screenHeight = getResources().getDisplayMetrics().heightPixels;
-        FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(
-                Math.round(screenWidth * 0.465f), Math.round(screenHeight * 0.765f),
-                Gravity.TOP | Gravity.START);
-        panelParams.leftMargin = Math.round(screenWidth * 0.487f);
-        panelParams.topMargin = Math.round(screenHeight * 0.105f);
-        panelRoot.setLayoutParams(panelParams);
+        panelRoot.setLayoutParams(sidePanelLayoutParams());
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(false);
