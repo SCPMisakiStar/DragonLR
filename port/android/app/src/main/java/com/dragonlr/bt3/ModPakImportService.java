@@ -14,6 +14,11 @@ final class ModPakImportService {
     private ModPakImportService() { }
 
     static void importCharacter(ContentResolver resolver, Uri uri, String archiveName, File destination) throws Exception {
+        importCharacter(resolver, uri, archiveName, destination, new ModFileStore.ImportBudget());
+    }
+
+    static void importCharacter(ContentResolver resolver, Uri uri, String archiveName, File destination,
+                                ModFileStore.ImportBudget budget) throws Exception {
         synchronized (ModFileStore.class) {
         File staging = ModFileStore.createUniqueDirectory(destination, ".pak-import-");
         try {
@@ -60,6 +65,7 @@ final class ModPakImportService {
                             throw new java.io.IOException("No se pudo crear la carpeta de un recurso.");
                         }
                         long fileBytes = 0L;
+                        budget.beginFile();
                         if (!output.createNewFile()) {
                             throw new java.io.IOException("El .pak intenta sobrescribir un recurso existente.");
                         }
@@ -70,6 +76,7 @@ final class ModPakImportService {
                                 while ((read = zip.read(buffer)) != -1) {
                                     fileBytes += read;
                                     totalBytes += read;
+                                    budget.consume(read, staging);
                                     if (fileBytes > 128L * 1024L * 1024L
                                             || totalBytes > 512L * 1024L * 1024L) {
                                         throw new java.io.IOException("El .pak supera los límites de extracción (128 MB por archivo / 512 MB total).");
