@@ -5,9 +5,21 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.provider.DocumentsContract;
 
+import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileOutputStream;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /** Performs recursive Storage Access Framework imports without owning launcher UI state. */
 final class ModSafImportService {
@@ -55,12 +67,16 @@ final class ModSafImportService {
             ModFileStore.ImportBudget budget = new ModFileStore.ImportBudget();
             try {
                 if (section == 5) {
-                    // Stage archives are discovered directly under stages/, so flatten nested folders
-                    // and publish only .unk files into that directory.
-                    copyStageDirectory(resolver, treeUri, rootId, staging, 0, imported, visited, copyBuffer, budget);
+                    // Flatten nested .unk files, then translate the selected folder's manifest
+                    // to the collision-safe filenames that were actually installed.
+                    Map<String, String> importedNames = new HashMap<>();
+                    copyStageDirectory(resolver, treeUri, rootId, staging, 0, imported, visited,
+                            copyBuffer, budget, importedNames);
                     if (imported[0] == 0) {
                         throw new IOException("La carpeta no contiene archivos .unk.");
                     }
+                    List<String> manifestEntries = new ArrayList<>();
+                    readStageManifest(resolver, treeUri, rootId, importedNames, manifestEntries);
                     File[] stagedFiles = staging.listFiles();
                     if (stagedFiles == null) throw new IOException("No se pudieron preparar los escenarios.");
                     File[] installedFiles = new File[stagedFiles.length];
@@ -73,6 +89,7 @@ final class ModSafImportService {
                             }
                             installedFiles[installedCount++] = target;
                         }
+                        appendStageManifest(destination, manifestEntries);
                     } catch (Exception error) {
                         for (int i = 0; i < installedCount; i++) {
                             ModFileStore.deleteRecursively(installedFiles[i]);
@@ -115,7 +132,8 @@ final class ModSafImportService {
 
     private static void copyStageDirectory(ContentResolver resolver, Uri treeUri, String documentId,
                                            File destination, int depth, int[] imported, int[] visited,
-                                           byte[] copyBuffer, ModFileStore.ImportBudget budget) throws Exception {
+                                           byte[] copyBuffer, ModFileStore.ImportBudget budget,
+                                           Map<String, String> importedNames) throws Exception {
         if (depth > 20) {
             throw new IOException("La carpeta supera el límite de seguridad de importación.");
         }
@@ -135,19 +153,108 @@ final class ModSafImportService {
                 }
                 if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
                     copyStageDirectory(resolver, treeUri, childId, destination, depth + 1,
-                            imported, visited, copyBuffer, budget);
+                            imported, visited, copyBuffer, budget, importedNames);
                     continue;
                 }
                 if (!name.toLowerCase(java.util.Locale.ROOT).endsWith(".unk")) continue;
                 String childName = safeChildName(name);
                 File output = new File(destination, childName);
                 if (output.exists()) output = ModFileStore.uniqueDestination(destination, childName);
+                importedNames.putIfAbsent(childName, output.getName());
                 Uri fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childId);
                 try (InputStream input = resolver.openInputStream(fileUri)) {
                     if (input == null) throw new IOException("No se pudo leer " + childName);
                     ModFileStore.copyStream(input, output, copyBuffer, budget);
                 }
                 imported[0]++;
+            }
+        }
+    }
+
+    private static void readStageManifest(ContentResolver resolver, Uri treeUri, String rootId,
+                                           Map<String, String> importedNames,
+                                           List<String> entries) throws Exception {
+        Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, rootId);
+        try (Cursor cursor = resolver.query(childrenUri,
+                new String[] { DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                        DocumentsContract.Document.COLUMN_MIME_TYPE }, null, null, null)) {
+            if (cursor == null) throw new IOException("No se pudo leer el contenido de la carpeta.");
+            while (cursor.moveToNext()) {
+                String name = cursor.getString(1);
+                String mime = cursor.getString(2);
+                if (!"maps.txt".equalsIgnoreCase(name)
+                        || DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) continue;
+                Uri fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, cursor.getString(0));
+                try (InputStream input = resolver.openInputStream(fileUri);
+                     BufferedReader reader = input == null ? null : new BufferedReader(
+                             new InputStreamReader(input, StandardCharsets.UTF_8))) {
+                    if (reader == null) throw new IOException("No se pudo leer maps.txt.");
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        String trimmed = line.trim();
+                        if (trimmed.isEmpty() || trimmed.startsWith("#")) continue;
+                        int separator = line.indexOf('|');
+                        if (separator < 1) continue;
+                        String sourceName = line.substring(0, separator).trim();
+                        String displayName = line.substring(separator + 1).trim();
+                        if (sourceName.isEmpty() || displayName.isEmpty()
+                                || displayName.indexOf('|') >= 0) continue;
+                        String importedName = importedNames.get(new File(sourceName).getName());
+                        if (importedName != null && importedName.toLowerCase(java.util.Locale.ROOT)
+                                .endsWith(".unk")) {
+                            entries.add(importedName + "|" + displayName);
+                        }
+                    }
+                }
+                return;
+            }
+        }
+    }
+
+    private static void appendStageManifest(File destination, List<String> entries) throws IOException {
+        if (entries.isEmpty()) return;
+        File manifest = new File(destination, "maps.txt");
+        Set<String> existingFiles = new HashSet<>();
+        StringBuilder content = new StringBuilder();
+        if (manifest.isFile()) {
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+                    new FileInputStream(manifest), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    content.append(line).append('\n');
+                    int separator = line.indexOf('|');
+                    if (separator > 0) existingFiles.add(line.substring(0, separator).trim());
+                }
+            }
+        }
+        for (String entry : entries) {
+            int separator = entry.indexOf('|');
+            String fileName = entry.substring(0, separator);
+            if (existingFiles.add(fileName)) content.append(entry).append('\n');
+        }
+        File temporary = File.createTempFile(".maps-import-", ".tmp", destination);
+        File backup = null;
+        try {
+            try (OutputStreamWriter writer = new OutputStreamWriter(
+                    new FileOutputStream(temporary), StandardCharsets.UTF_8)) {
+                writer.write(content.toString());
+            }
+            if (manifest.exists()) {
+                backup = File.createTempFile(".maps-backup-", ".tmp", destination);
+                if (!backup.delete() || !manifest.renameTo(backup)) {
+                    throw new IOException("No se pudo preparar la actualización de maps.txt.");
+                }
+            }
+            if (!temporary.renameTo(manifest)) {
+                if (backup != null) backup.renameTo(manifest);
+                throw new IOException("No se pudo actualizar maps.txt.");
+            }
+            if (backup != null) ModFileStore.deleteRecursively(backup);
+        } finally {
+            ModFileStore.deleteRecursively(temporary);
+            if (backup != null && backup.exists() && manifest.exists()) {
+                ModFileStore.deleteRecursively(backup);
             }
         }
     }
