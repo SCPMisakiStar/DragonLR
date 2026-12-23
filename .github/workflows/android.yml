@@ -74,6 +74,17 @@ jobs:
       - name: Native libraries
         run: bash port/android/build.sh
 
+      - name: Report unresolved game symbols
+        if: always()
+        run: |
+          if [ -f port/build/stubs.txt ]; then
+            count=$(grep -c . port/build/stubs.txt || true)
+            echo "::notice::Android linker generated $count runtime stubs. See the native-crash-symbols artifact for the exact symbol list."
+            cat port/build/stubs.txt
+          else
+            echo "No linker stub report was generated."
+          fi
+
       - name: Preserve native crash symbols
         uses: actions/upload-artifact@v4
         with:
@@ -82,6 +93,8 @@ jobs:
             port/build/libbt3.so
             port/build/libbt3.so.map
             port/build/link.rsp
+            port/build/stubs.txt
+            port/build/gen/stubs.c
           if-no-files-found: error
           retention-days: 7
 
