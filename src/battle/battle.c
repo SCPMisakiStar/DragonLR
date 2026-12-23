@@ -53,6 +53,9 @@ extern s32 gBattleProf[];  /* argument of the stripped profiler stubs */
 extern void Gfx_BeginFrame(void);
 extern void Gfx_EndFrame(s32 vsyncs);
 extern void Snd_Update(void);
+#ifdef PORT
+extern void Port_CreepyEgg_Update(void);
+#endif
 extern void Fade_Start(s32 idx, s32 dir, f32 seconds);
 extern void Fade_ResetAll(void);
 extern void Dbg_ProfMark(s32 *prof);
@@ -357,6 +360,9 @@ void Battle_Loop(void) {
         BtlChars_CheckStart();
         Pad_Update();
         Snd_Update();
+#ifdef PORT
+        Port_CreepyEgg_Update();
+#endif
         Snd_SendFighters();
         BtlGame_PreUpdate();
         Battle_UpdateWork();
