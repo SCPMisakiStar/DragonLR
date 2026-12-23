@@ -2416,6 +2416,15 @@ public class LauncherActivity extends Activity {
         });
     }
 
+    private void addEngineToggle(LinearLayout content, String label, String key, int fallback, boolean enabled) {
+        boolean initial = engineSetting(key, fallback) != 0;
+        addPanelAction(content, label + " · " + (initial ? "ACTIVADO" : "DESACTIVADO"), enabled, () -> {
+            int next = engineSetting(key, fallback) == 0 ? 1 : 0;
+            saveEngineSetting(key, next);
+            showSettingsPanel(activePanel);
+        });
+    }
+
     private void addEngineChoice(LinearLayout content, String label, String key, int fallback,
                                  int[] values, String[] names) {
         addSettingNote(content, label);
@@ -2672,6 +2681,9 @@ public class LauncherActivity extends Activity {
             addSettingNote(content, "Añade una fila MISC bajo Controller en la pantalla de Opciones del juego para abrir los ajustes del puerto. Si la desactivas, no hay acceso a MISC desde esa pantalla.");
             addEngineToggle(content, "Intercambio de cuerpos de Ginyu", "ginyu_body_swap", 0);
             addSettingNote(content, "Cuando la Ultimate de Ginyu impacta correctamente, intercambia su cuerpo con el del rival alcanzado. Esta opción es independiente y está desactivada por defecto.");
+            boolean modernGameplayEnabled = engineSetting("gameplay_modern", 0) != 0;
+            addEngineToggle(content, "Transformaciones vinculadas", "gameplay_linked_transformations", 1, modernGameplayEnabled);
+            addSettingNote(content, "Permite las rutas especiales: Goku SSJ3 a SSJ4, Vegeta SSJ2 a SSJ4, Gohan a Ultimate y Freezer de primera forma a forma final. Desactívala para conservar las rutas normales. Requiere Estilo Sparking Zero (Gameplay Modern).");
         } else {
             String current = readEngineSettings().get("menu_lang");
             if (current == null) current = "en";
