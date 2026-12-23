@@ -5,6 +5,8 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.os.SystemClock;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
 import android.view.MotionEvent;
 import android.view.View;
 
@@ -65,6 +67,7 @@ final class TouchControls extends View {
     private float editorOffsetX, editorOffsetY;
     private android.content.SharedPreferences settings;
     private long goldCreditUntil;
+    private long lastHapticAt;
     private static final long GOLD_CREDIT_DURATION_MS = 2600L;
 
     private final Control cross = button("X", 0), circle = button("O", 1), square = button("[]", 2), triangle = button("/\\", 3);
@@ -112,6 +115,37 @@ final class TouchControls extends View {
 
     private Control button(String label, int number) {
         return add(new Control(label, number, -1, false));
+    }
+
+    /** Reads the shared native setting so the launcher and in-game menu always control the same value. */
+    private int touchHapticStrength() {
+        java.io.File root = getContext().getExternalFilesDir(null);
+        java.io.File file = root == null ? null : new java.io.File(root, "bt3_settings.txt");
+        if (file == null || !file.isFile()) return 5;
+        try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.FileReader(file))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (line.startsWith("touch_haptic_strength=")) {
+                    int value = Integer.parseInt(line.substring(line.indexOf('=') + 1).trim());
+                    return Math.max(0, Math.min(10, value));
+                }
+            }
+        } catch (Exception ignored) { }
+        return 5;
+    }
+
+    /** One short pulse on a new button press; held buttons and stick movement never repeat it. */
+    private void performTouchHaptic() {
+        int strength = touchHapticStrength();
+        if (strength <= 0) return;
+        long now = SystemClock.uptimeMillis();
+        if (now - lastHapticAt < 30L) return;
+        lastHapticAt = now;
+        Vibrator vibrator = (Vibrator) getContext().getSystemService(Context.VIBRATOR_SERVICE);
+        if (vibrator == null || !vibrator.hasVibrator()) return;
+        int duration = vibrator.hasAmplitudeControl() ? 22 : 8 + strength * 3;
+        int amplitude = vibrator.hasAmplitudeControl() ? Math.max(1, strength * 25) : VibrationEffect.DEFAULT_AMPLITUDE;
+        vibrator.vibrate(VibrationEffect.createOneShot(duration, amplitude));
     }
 
     private void poll() {
@@ -1286,6 +1320,9 @@ final class TouchControls extends View {
             }
             if (pressed != c.down) {
                 c.down = pressed;
+                if (pressed && (c.button >= 0 || c.axis == AXIS_L2 || c.axis == AXIS_R2)) {
+                    performTouchHaptic();
+                }
                 if (c.button >= 0) {
                     GameActivity.nativeButton(c.button, pressed);
                 } else {

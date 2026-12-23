@@ -1661,6 +1661,23 @@ static void controls_tab(void) {
     if (ImGui::Button("Editar controles tactiles", ImVec2(-FLT_MIN, 0.0f))) {
         menu_open_touch_editor();
     }
+    {
+        static int touchHaptic = -1;
+        if (touchHaptic < 0) touchHaptic = Port_Setting("touch_haptic_strength", 5);
+        touchHaptic = touchHaptic < 0 ? 0 : touchHaptic > 10 ? 10 : touchHaptic;
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        if (ImGui::SliderInt("Vibracion haptica", &touchHaptic, 0, 10, "%d/10", ImGuiSliderFlags_AlwaysClamp)) {
+            Port_SettingSave("touch_haptic_strength", touchHaptic);
+        }
+        if (ImGui::IsItemDeactivatedAfterEdit()) {
+            Port_SettingsWrite();
+        } else if (!ImGui::IsItemActive()) {
+            touchHaptic = Port_Setting("touch_haptic_strength", 5);
+            if (touchHaptic < 0) touchHaptic = 0;
+            if (touchHaptic > 10) touchHaptic = 10;
+        }
+        ImGui::SetItemTooltip("Intensidad de la vibracion al pulsar botones tactiles. 0 la desactiva. No cambia la vibracion del mando fisico.");
+    }
     ImGui::Separator();
 
     ImGui::RadioButton("Player 1", &player, 0);

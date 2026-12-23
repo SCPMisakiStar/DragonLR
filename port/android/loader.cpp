@@ -539,6 +539,8 @@ int main(int, char **) {
     }
     setenv("HOME", root.c_str(), 1);
     setenv("TMPDIR", root.c_str(), 1);
+    // The launcher, Java touch overlay and native in-game settings share this file.
+    setenv("BT3_SETTINGS", (root + "bt3_settings.txt").c_str(), 1);
     setenv("BT3_PROGRAM", (root + "bt3").c_str(), 1);
     const std::string dataRoot = dataBase + "gamedata/" + (installName.empty() ? "" : installName + "/");
     fprintf(stderr, "bt3: game data in %s\n", dataRoot.c_str());

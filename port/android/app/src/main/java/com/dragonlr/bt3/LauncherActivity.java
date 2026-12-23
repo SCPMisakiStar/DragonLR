@@ -2628,7 +2628,8 @@ public class LauncherActivity extends Activity {
             addTouchStyleChoice(content);
             addPreferenceSlider(content, "Tamaño de botones", "touch_size", 100, 80, 120, "%");
             addPreferenceSlider(content, "Opacidad", "touch_opacity", 48, 20, 90, "%");
-            addSettingNote(content, "Estos ajustes son exclusivos de la pantalla táctil. Las asignaciones del mando físico y la vibración se configuran en el menú interno, apartado Controls.");
+            addEngineSlider(content, "Vibración háptica (botones táctiles)", "touch_haptic_strength", 5, 0, 10, "/10");
+            addSettingNote(content, "0 desactiva la vibración. El nivel se comparte con el menú interno del juego y solo afecta a los botones táctiles, no a la vibración del mando físico.");
         } else if (category == 5) {
             addSettingNote(content, "DRAGONOPTIMIZATION · MÓDULO NATIVO. Requiere DragonLR 0.1.39.6-android como versión mínima. Los controles siguientes escriben bt3_settings.txt y son consumidos por el motor nativo C/C++; no se crea una segunda copia de los ajustes.");
             addEngineToggle(content, "Salto de fotogramas", "frame_skip", 1);
