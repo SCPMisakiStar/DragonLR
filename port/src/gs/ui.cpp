@@ -605,7 +605,7 @@ extern "C" int Port_AndroidMiscButton(int click) {
     return gPortMiscButton != 0 && gPortOverlayOpen == 0;
 }
 extern "C" int Port_AndroidMenuTouch(void) {
-    return gPortMenuTouch != 0 && gPortOverlayOpen == 0 && Port_Setting("touch_menu", 1) != 0;
+    return gPortMenuTouch != 0 && gPortOverlayOpen == 0 && Port_Setting("touch_menu", 0) != 0;
 }
 
 
@@ -1237,7 +1237,7 @@ static void misc_tab(void) {
     }
     ImGui::SetItemTooltip("The pointer is hidden over the game and shown in this window, the online windows, the\n"
                           "question before the game closes and while a chat line is typed.");
-    bool touchMenu = Port_Setting("touch_menu", 1) != 0;
+    bool touchMenu = Port_Setting("touch_menu", 0) != 0;
     if (ImGui::Checkbox("Touch gestures in the game's menus", &touchMenu)) {
         Port_SettingSave("touch_menu", touchMenu);
         Port_SettingsWrite();
