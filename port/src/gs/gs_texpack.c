@@ -838,8 +838,8 @@ void TexPack_SetStage(int stage_id) {
             if (++thumbnailCount > 1 || stage_hd_u64(e) != 0 || stage_hd_u64(e + 8) != 0 ||
                 stage_hd_u32(e + 16) != 0 || bytes < 24 || bytes > 8u * 1024u * 1024u ||
                 memcmp(png, "\x89PNG\r\n\x1a\n", 8) != 0 || memcmp(png + 12, "IHDR", 4) != 0 ||
-                ((uint32_t)png[16] << 24 | (uint32_t)png[17] << 16 | (uint32_t)png[18] << 8 | png[19]) != 320 ||
-                ((uint32_t)png[20] << 24 | (uint32_t)png[21] << 16 | (uint32_t)png[22] << 8 | png[23]) != 180) {
+                ((uint32_t)png[16] << 24 | (uint32_t)png[17] << 16 | (uint32_t)png[18] << 8 | png[19]) != 640 ||
+                ((uint32_t)png[20] << 24 | (uint32_t)png[21] << 16 | (uint32_t)png[22] << 8 | png[23]) != 360) {
                 sDebug.stageStatus = 7;
                 SDL_Log("bt3: stage HD: invalid embedded thumbnail entry %u", i);
                 SDL_free(file); return;
