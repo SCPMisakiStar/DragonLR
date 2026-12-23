@@ -30,6 +30,8 @@ public class GameActivity extends SDLActivity {
     private View touchEditorActions;
     private View touchColorPanel;
     private View touchAddPanel;
+    private android.os.PowerManager thermalPowerManager;
+    private android.os.PowerManager.OnThermalStatusChangedListener thermalStatusListener;
 
     static native boolean nativeRunning();
     static native boolean nativeSettingsOpen();
@@ -102,22 +104,39 @@ public class GameActivity extends SDLActivity {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             return;
         }
-        android.os.PowerManager power = (android.os.PowerManager) getSystemService(android.content.Context.POWER_SERVICE);
-        if (power == null) {
+        thermalPowerManager = (android.os.PowerManager) getSystemService(android.content.Context.POWER_SERVICE);
+        if (thermalPowerManager == null) {
             return;
         }
         try {
-            nativeThermal(power.getCurrentThermalStatus());
-            power.addThermalStatusListener(getMainExecutor(), status -> {
+            nativeThermal(thermalPowerManager.getCurrentThermalStatus());
+            thermalStatusListener = status -> {
                 try {
                     nativeThermal(status);
                 } catch (UnsatisfiedLinkError ignored) {
                     // the game library is not loaded (yet)
                 }
-            });
+            };
+            thermalPowerManager.addThermalStatusListener(getMainExecutor(), thermalStatusListener);
         } catch (RuntimeException | UnsatisfiedLinkError ignored) {
+            thermalStatusListener = null;
             // a device without thermal reporting: the game just keeps its settings
         }
+    }
+
+    private void stopWatchingThermal() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return;
+        }
+        if (thermalPowerManager != null && thermalStatusListener != null) {
+            try {
+                thermalPowerManager.removeThermalStatusListener(thermalStatusListener);
+            } catch (RuntimeException ignored) {
+                // The system service may already be shutting down with this Activity.
+            }
+        }
+        thermalStatusListener = null;
+        thermalPowerManager = null;
     }
 
     @Override
@@ -666,6 +685,7 @@ public class GameActivity extends SDLActivity {
 
     @Override
     protected void onDestroy() {
+        stopWatchingThermal();
         closeAddControlPicker();
         closeColorPicker(false);
         if (touchEditorToolbar != null && mLayout != null) {
