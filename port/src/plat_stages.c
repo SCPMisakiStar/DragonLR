@@ -330,9 +330,9 @@ int PortStages_ReadThumbnail(int stage_id, unsigned char **data, size_t *size) {
                 memcmp(entry, "\x89PNG\r\n\x1a\n", 8) != 0 ||
                 memcmp(entry + 12, "IHDR", 4) != 0 ||
                 ((uint32_t)entry[16] << 24 | (uint32_t)entry[17] << 16 |
-                 (uint32_t)entry[18] << 8 | entry[19]) != 320 ||
+                 (uint32_t)entry[18] << 8 | entry[19]) != 640 ||
                 ((uint32_t)entry[20] << 24 | (uint32_t)entry[21] << 16 |
-                 (uint32_t)entry[22] << 8 | entry[23]) != 180) goto done;
+                 (uint32_t)entry[22] << 8 | entry[23]) != 360) goto done;
             found = 1;
         } else if (flags > 1) {
             goto done;
