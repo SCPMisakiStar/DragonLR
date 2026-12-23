@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Append embedded HD textures and/or a 320x180 stage thumbnail to a custom .unk.
+"""Append embedded HD textures and/or a 640x360 stage thumbnail to a custom .unk.
 
 Texture files use PCSX2 replacement names:
   <texture-hash>-<palette-hash>-<bits>.png|dds
@@ -20,7 +20,7 @@ FOOTER = struct.Struct("<8sIIQQQII")
 ENTRY = struct.Struct("<QQIIQQ")
 MAX_ENTRIES = 256
 THUMBNAIL_FLAG = 2
-THUMBNAIL_SIZE = (320, 180)
+THUMBNAIL_SIZE = (640, 360)
 NAME = re.compile(r"^([0-9a-fA-F]{1,16})(?:-([0-9a-fA-F]{1,16}))?-([0-9a-fA-F]{1,8})\.(png|dds)$", re.I)
 
 
@@ -66,7 +66,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("stage", type=pathlib.Path, help="custom stage .unk (with or without an existing BT3HD01 trailer)")
     ap.add_argument("textures", nargs="*", type=pathlib.Path, help="optional PNG/DDS files named with GS texture hashes")
-    ap.add_argument("--thumbnail", type=pathlib.Path, help="optional 320x180 PNG stage preview")
+    ap.add_argument("--thumbnail", type=pathlib.Path, help="optional 640x360 PNG stage preview")
     ap.add_argument("-o", "--output", type=pathlib.Path, help="output .unk (default: <stage>_HD.unk)")
     args = ap.parse_args()
 
