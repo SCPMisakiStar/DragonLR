@@ -41,11 +41,17 @@ final class AndroidSongImportService {
 
     static void importSong(ContentResolver resolver, File cacheDirectory, Uri uri,
                            String name, File destination) throws Exception {
+        importSong(resolver, cacheDirectory, uri, name, destination,
+                new ModFileStore.ImportBudget());
+    }
+
+    static void importSong(ContentResolver resolver, File cacheDirectory, Uri uri,
+                           String name, File destination, ModFileStore.ImportBudget budget) throws Exception {
         if (!name.toLowerCase(java.util.Locale.ROOT).endsWith(".m4a")) {
             File output = ModFileStore.uniqueDestination(destination, name);
             try (InputStream input = resolver.openInputStream(uri)) {
                 if (input == null) throw new IOException("No se pudo leer " + name);
-                ModFileStore.copyStream(input, output);
+                ModFileStore.copyStream(input, output, new byte[65536], budget);
             }
             return;
         }
@@ -57,18 +63,23 @@ final class AndroidSongImportService {
                 if (input == null) throw new IOException("No se pudo leer " + name);
                 byte[] buffer = new byte[65536];
                 int count;
-                while ((count = input.read(buffer)) != -1) stream.write(buffer, 0, count);
+                budget.beginFile();
+                while ((count = input.read(buffer)) != -1) {
+                    budget.consume(count, cacheDirectory);
+                    stream.write(buffer, 0, count);
+                }
                 stream.getFD().sync();
             }
             String base = name.substring(0, name.length() - 4);
             File wav = ModFileStore.uniqueDestination(destination, base + ".wav");
-            decodeM4aToWav(staged, wav);
+            decodeM4aToWav(staged, wav, budget);
         } finally {
             staged.delete();
         }
     }
 
-    private static void decodeM4aToWav(File input, File output) throws Exception {
+    private static void decodeM4aToWav(File input, File output,
+                                        ModFileStore.ImportBudget budget) throws Exception {
         if (output.exists()) throw new IOException("El archivo WAV de destino ya existe.");
         File parent = output.getParentFile();
         if (parent == null || !parent.isDirectory()) {
@@ -109,6 +120,7 @@ final class AndroidSongImportService {
             FileChannel channel = wav.getChannel();
             writeWavHeader(channel, 0, 0, 0);
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+            budget.beginFile();
             boolean inputDone = false;
             boolean outputDone = false;
             while (!outputDone) {
@@ -147,6 +159,7 @@ final class AndroidSongImportService {
                         if (dataBytes + info.size > 0xFFFFFFFFL - 36L) {
                             throw new IOException("El M4A convertido supera el límite del formato WAV.");
                         }
+                        budget.consume(info.size, parent);
                         outputBuffer.position(info.offset);
                         outputBuffer.limit(info.offset + info.size);
                         while (outputBuffer.hasRemaining()) dataBytes += channel.write(outputBuffer);
