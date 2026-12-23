@@ -2584,7 +2584,9 @@ static int sInterpCap = 8;
    the whole game: at 2 (moderate) at most 2 in-between pictures a tick, from 3 (severe) none. The setting itself is not
    changed, and the pictures come back as the phone cools. */
 static volatile int sThermalStatus;
+extern void CoreRuntime_Thermal(int status); /* core_runtime.c */
 int Port_AndroidThermal(int status) {
+    CoreRuntime_Thermal(status);
     if (status != sThermalStatus) {
         fprintf(stderr, "bt3: thermal status %d -> %d\n", sThermalStatus, status);
     }

@@ -200,12 +200,14 @@ PORT_HOST static pthread_cond_t sAppCond = PTHREAD_COND_INITIALIZER;
 PORT_HOST static volatile int sAppPaused;
 
 extern void Port_SettingsWrite(void);
+extern void CoreRuntime_AppPause(int paused); /* gs/core_runtime.c: observes the lifecycle, changes nothing */
 /* paused 1: the app goes to the background; 0: it is back. Called from the Android UI thread. */
 int Port_AndroidAppPause(int paused) {
     pthread_mutex_lock(&sAppLock);
     sAppPaused = paused != 0;
     pthread_cond_broadcast(&sAppCond);
     pthread_mutex_unlock(&sAppLock);
+    CoreRuntime_AppPause(paused);
     if (paused) {
         Port_SettingsWrite(); /* the process can be killed while in the background: what was changed is on disk by now */
     }

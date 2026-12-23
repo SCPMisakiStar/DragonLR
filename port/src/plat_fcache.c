@@ -145,8 +145,11 @@ long Port_FileSize(const char *rel) {
    * closing these host streams is safe. The same lock excludes concurrent reads and slot reuse. */
 extern void Gs_AndroidTrimTransientMemory(void); /* gs/gs_core.c */
 
+extern void CoreRuntime_MemoryPressure(int level); /* gs/core_runtime.c */
+
 void Port_AndroidTrimCaches(void) {
     int i;
+    CoreRuntime_MemoryPressure(1);
     while (__sync_lock_test_and_set(&sLock, 1)) {
     }
     for (i = 0; i < SLOTS; i++) {

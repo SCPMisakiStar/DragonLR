@@ -1,7 +1,7 @@
 # DragonLR Android Core Runtime — first reconstruction slice
 
-**Status:** Phase 1 design contract; implementation is intentionally limited to an adapter seam after call-site audit.
-**Target branch:** `Optimization`
+**Status:** Phase 1 design contract. Implemented so far: the lifecycle observer `port/src/gs/core_runtime.c/.h` (section 9), observational only.
+**Target branch:** `integration/android-reconstruction` (written against `Optimization`; the Android-only engine lives on both)
 **Reference target:** ARM64 Android 10+, low-resource devices; X692 / Mali-G52 MC2 is the first validation device.
 
 ## 1. Scope of this slice
@@ -125,3 +125,27 @@ This slice is complete only when:
 - Android CI passes and runtime smoke tests show no regression.
 
 A documentation commit or a successful CI build alone does not complete the runtime reconstruction.
+
+## 9. Service ownership against the code (inventory, 2026-12-23)
+
+| Contract | Who owns it today | Where |
+|---|---|---|
+| Lifecycle (pause/resume) | Java `GameActivity.onPause/onResume` -> JNI `nativeAppPause` -> `Android_GameApiAppPause` (loader_api.cpp, under `ApiCallGuard`) -> `Port_AndroidAppPause` (plat_stub.c) which stops the game at its next blank (`app_pause_wait`) and writes the settings | `GameActivity.java`, `loader.cpp`, `loader_api.cpp`, `plat_stub.c` |
+| Surface / window | SDL3 (Android backend) and the render thread's event loop; the Vulkan swapchain is recreated by SDL_GPU. No Core record existed | `gs_gpu.c` (`vk_frame_end` event loop) |
+| Memory pressure | `onTrimMemory` (RUNNING_LOW and up) and `onLowMemory` -> `nativeTrimCaches` -> `Android_GameApiTrimCaches` (own worker thread, synchronous fallback) -> `Port_AndroidTrimCaches` (plat_fcache.c) -> `Gs_AndroidTrimTransientMemory` | `GameActivity.java`, `loader_api.cpp`, `plat_fcache.c`, `gs_core.c` |
+| Thermal | `PowerManager` listener -> `nativeThermal` -> `Port_AndroidThermal` (gs_interp.inc), which caps Smooth motion | `GameActivity.java`, `gs_interp.inc` |
+| Threads | `Port_ThreadName` (port_thread.h) names every engine thread; the render thread `bt3-render`, the Mali present thread, the cache-trim worker and the game thread are created where they are used | `docs/port/threads.md` |
+| Stop | `SDL_EVENT_QUIT` / Escape -> `exit(0)` in the render thread's event loop; `GameActivity.onDestroy` only records a diagnostic. There is no ordered join of the engine's threads | `gs_gpu.c`, `GameActivity.java` |
+
+### What `core_runtime` does (this commit)
+
+- Keeps one state (`UNINITIALIZED -> INITIALIZING -> READY <-> PAUSED -> STOPPING -> STOPPED`), the surface (available + generation) and counters (pauses, resumes, surfaces lost, memory-pressure events, duplicate and late events), under one mutex, with no allocation and no per-frame calls.
+- Is fed from the existing entry points: `Port_AndroidAppPause`, `Port_AndroidThermal`, `Port_AndroidTrimCaches` and SDL's window / low-memory / terminating events in the render thread's event loop. Quit and Escape record `STOPPING` before `exit(0)`.
+- Logs each change as `bt3: core: ...` (lifecycle, surface generation, memory pressure) and counts events that change nothing, so repeated pause/resume and surface loss can be read from a log.
+- Does NOT change what the game does: the pause wait, the cache trim, the thermal cap and the exit stay as they were.
+
+### Still open (next slices, each needs a device log first)
+
+- Whether SDL reports the surface loss/creation of Android as the window events used here (the log will show it); if not, the surface hook moves to what SDL really sends.
+- An ordered stop: today `exit(0)` ends the process without joining the render, present and trim threads. Defining that order (section 5) is the next behavioural change and needs its own test on a device.
+- The invariant "no rendering submission without a valid surface generation" is not enforced yet; the observer only records.

@@ -26,6 +26,7 @@
 #include "gs_draw.h"
 #include "shaders.h" /* generated: kGsVertSpv, kGsFragSpv */
 #include "ui.h"
+#include "core_runtime.h"
 
 #define GS_VERBOSE_ENABLED 1
 
@@ -2693,6 +2694,29 @@ static void frame_discard(void) {
     gsNative = 0;
 }
 
+/* Tells the Core runtime (core_runtime.c) what SDL reports about the app and its window: observation only. */
+static void core_runtime_feed(const SDL_Event *ev) {
+    switch ((int)ev->type) {
+    case SDL_EVENT_WINDOW_SHOWN:
+    case SDL_EVENT_WINDOW_EXPOSED:
+    case SDL_EVENT_WINDOW_RESTORED:
+        CoreRuntime_Surface(1, "window shown");
+        break;
+    case SDL_EVENT_WINDOW_HIDDEN:
+    case SDL_EVENT_WINDOW_MINIMIZED:
+        CoreRuntime_Surface(0, "window hidden");
+        break;
+    case SDL_EVENT_LOW_MEMORY:
+        CoreRuntime_MemoryPressure(2);
+        break;
+    case SDL_EVENT_TERMINATING:
+        CoreRuntime_Stop("terminating (the system)");
+        break;
+    default:
+        break;
+    }
+}
+
 static void vk_frame_end(void) {
     sVuUniformSlot = gGsFrame % 3; /* separate SSBO destinations for up to three frames in flight */
     probe_ask("at the next frame's start");
@@ -2840,7 +2864,9 @@ static void vk_frame_end(void) {
     }
     { extern void Port_LagMark(int what); Port_LagMark('E'); }
     while (SDL_PollEvent(&ev)) {
+        core_runtime_feed(&ev);
         if (ev.type == SDL_EVENT_QUIT) {
+            CoreRuntime_Stop("SDL quit");
             exit(0);
         }
         { extern void PortA11y_Event(const SDL_Event *ev); PortA11y_Event(&ev); } /* a11y.c: the repeat key and button */
@@ -2859,7 +2885,7 @@ static void vk_frame_end(void) {
             continue;
         }
         if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_ESCAPE) {
-            if (!ev.key.repeat && !Ui_QuitAsk()) { exit(0); } /* (asks first) */
+            if (!ev.key.repeat && !Ui_QuitAsk()) { CoreRuntime_Stop("Escape"); exit(0); } /* (asks first) */
         }
     }
     if (GS_VERBOSE_ENABLED && gGsFrame % 30 == 0) {
