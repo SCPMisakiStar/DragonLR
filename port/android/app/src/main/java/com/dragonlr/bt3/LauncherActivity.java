@@ -3647,21 +3647,34 @@ public class LauncherActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if ((requestCode == REQUEST_MOD_FILES || requestCode == REQUEST_MOD_FOLDER)
                 && resultCode == RESULT_OK && data != null) {
-            Uri selected = data.getData();
-            if (selected == null) return;
-            try {
-                getContentResolver().takePersistableUriPermission(selected, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            } catch (SecurityException ignored) { }
             if (requestCode == REQUEST_MOD_FOLDER) {
-                importModFolder(selected, pendingModSection);
+                Uri selectedFolder = data.getData();
+                if (selectedFolder == null) return;
+                try {
+                    getContentResolver().takePersistableUriPermission(
+                            selectedFolder, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                } catch (SecurityException ignored) { }
+                importModFolder(selectedFolder, pendingModSection);
             } else {
                 List<Uri> selectedFiles = new ArrayList<>();
-                if (data.getClipData() != null) {
-                    for (int i = 0; i < data.getClipData().getItemCount(); i++) {
-                        Uri item = data.getClipData().getItemAt(i).getUri();
-                        if (item != null) selectedFiles.add(item);
+                ClipData clipData = data.getClipData();
+                if (clipData != null) {
+                    for (int i = 0; i < clipData.getItemCount(); i++) {
+                        Uri item = clipData.getItemAt(i).getUri();
+                        if (item != null && !selectedFiles.contains(item)) {
+                            selectedFiles.add(item);
+                        }
                     }
-                } else selectedFiles.add(selected);
+                } else if (data.getData() != null) {
+                    selectedFiles.add(data.getData());
+                }
+                if (selectedFiles.isEmpty()) return;
+                for (Uri selectedFile : selectedFiles) {
+                    try {
+                        getContentResolver().takePersistableUriPermission(
+                                selectedFile, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    } catch (SecurityException ignored) { }
+                }
                 importSelectedModFiles(selectedFiles, pendingModSection);
             }
             return;
