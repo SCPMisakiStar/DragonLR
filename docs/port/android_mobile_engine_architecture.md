@@ -1,5 +1,7 @@
 # DragonLR Mobile Engine — architecture proposal
 
+> **Branch note (2026-12-23):** the Android-only work is now merged on `integration/android-reconstruction` (the team's shared branch); `Optimization` is paused. References to `Optimization` below are the original target; do not read this document as a description of the current integration HEAD.
+
 **Status:** proposal for review; no implementation authorized by this document alone  
 **Current-state audit:** [android_mobile_engine_audit.md](android_mobile_engine_audit.md)  
 **Target branch:** `Optimization`  

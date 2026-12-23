@@ -1,5 +1,7 @@
 # DragonLR Mobile Engine — audit and current-state characterization
 
+> **Branch note (2026-12-23):** the Android-only work is now merged on `integration/android-reconstruction` (the team's shared branch); `Optimization` is paused. References to `Optimization` below are the original target; do not read this document as a description of the current integration HEAD.
+
 **Audit status:** static code audit completed; first runtime characterization captured on the reference device; repeated baseline and Perfetto trace still pending  
 **Audited branch:** `Optimization`  
 **Audited HEAD:** `63867caeb5789ac107b40edf4e9daf3272e03c58`  

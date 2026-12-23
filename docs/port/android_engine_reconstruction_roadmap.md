@@ -1,5 +1,7 @@
 # DragonLR — Android low-resource engine reconstruction roadmap
 
+> **Branch note (2026-12-23):** the Android-only work is now merged on `integration/android-reconstruction` (the team's shared branch); `Optimization` is paused. References to `Optimization` below are the original target; do not read this document as a description of the current integration HEAD.
+
 **Status:** architectural direction approved for staged investigation; this document does not authorize broad subsystem rewrites.
 **Target branch:** `Optimization` only.
 **Primary target:** low-resource Android devices, beginning with ARM64 / Android 10+ and the Infinix X692 reference device.

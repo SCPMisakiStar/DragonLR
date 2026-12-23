@@ -25,6 +25,14 @@ if [ ! -f "$SDL_OUT/lib/libSDL3.so" ] || [ ! -f "$SDL_GPU_MARKER" ]; then
     rm -rf port/build/android/sdl-build "$SDL_OUT" "$SDL_SRC"
     curl -fsSL -o port/build/android/sdl.tar.gz \
         "https://github.com/libsdl-org/SDL/releases/download/release-$SDL_VERSION/SDL3-$SDL_VERSION.tar.gz"
+    # The archive is checked before it is unpacked: a changed or corrupted download must stop the build, not enter it.
+    # (SHA-256 of SDL3-3.4.12.tar.gz as GitHub publishes it for the release asset; change it together with SDL_VERSION.)
+    SDL_SHA256=f07b958a9ac5020fb7a44cadb957f658b2149c3c8abb4f63145fac9303249db7
+    if [ "$(sha256sum port/build/android/sdl.tar.gz | cut -d' ' -f1)" != "$SDL_SHA256" ]; then
+        echo "SDL $SDL_VERSION archive does not match the expected SHA-256" >&2
+        sha256sum port/build/android/sdl.tar.gz >&2
+        exit 1
+    fi
     tar -xzf port/build/android/sdl.tar.gz -C port/build/android
     patch -p1 --forward --fuzz=0 -d "$SDL_SRC" -i "$SDL_PATCH"
     cmake -S "$SDL_SRC" -B port/build/android/sdl-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
