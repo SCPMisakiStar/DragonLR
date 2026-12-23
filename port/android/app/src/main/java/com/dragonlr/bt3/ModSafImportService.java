@@ -80,6 +80,7 @@ final class ModSafImportService {
                     File[] stagedFiles = staging.listFiles();
                     if (stagedFiles == null) throw new IOException("No se pudieron preparar los escenarios.");
                     File[] installedFiles = new File[stagedFiles.length];
+                    Map<String, String> installedNames = new HashMap<>();
                     int installedCount = 0;
                     try {
                         for (File stagedFile : stagedFiles) {
@@ -88,8 +89,17 @@ final class ModSafImportService {
                                 throw new IOException("No se pudo instalar " + stagedFile.getName());
                             }
                             installedFiles[installedCount++] = target;
+                            installedNames.put(stagedFile.getName(), target.getName());
                         }
-                        appendStageManifest(destination, manifestEntries);
+                        List<String> installedManifestEntries = new ArrayList<>();
+                        for (String entry : manifestEntries) {
+                            int separator = entry.indexOf('|');
+                            String installedName = installedNames.get(entry.substring(0, separator));
+                            if (installedName != null) {
+                                installedManifestEntries.add(installedName + entry.substring(separator));
+                            }
+                        }
+                        appendStageManifest(destination, installedManifestEntries);
                     } catch (Exception error) {
                         for (int i = 0; i < installedCount; i++) {
                             ModFileStore.deleteRecursively(installedFiles[i]);
