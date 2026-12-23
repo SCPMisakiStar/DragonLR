@@ -16,7 +16,8 @@ final class ModSafImportService {
     }
 
     interface SongImporter {
-        void importSong(Uri documentUri, String displayName, File destination) throws Exception;
+        void importSong(Uri documentUri, String displayName, File destination,
+                        ModFileStore.ImportBudget budget) throws Exception;
     }
 
     static final class ImportException extends IOException {
@@ -51,11 +52,12 @@ final class ModSafImportService {
             int[] imported = {0};
             int[] visited = {0};
             byte[] copyBuffer = new byte[65536];
+            ModFileStore.ImportBudget budget = new ModFileStore.ImportBudget();
             try {
                 if (section == 5) {
                     // Stage archives are discovered directly under stages/, so flatten nested folders
                     // and publish only .unk files into that directory.
-                    copyStageDirectory(resolver, treeUri, rootId, staging, 0, imported, visited, copyBuffer);
+                    copyStageDirectory(resolver, treeUri, rootId, staging, 0, imported, visited, copyBuffer, budget);
                     if (imported[0] == 0) {
                         throw new IOException("La carpeta no contiene archivos .unk.");
                     }
@@ -80,7 +82,7 @@ final class ModSafImportService {
                     return imported[0];
                 }
                 copyDirectory(resolver, treeUri, rootId, staging, section, 0, imported, visited,
-                        normalizer, songImporter, copyBuffer);
+                        normalizer, songImporter, copyBuffer, budget);
                 if (imported[0] == 0) {
                     throw new IOException("La carpeta no contiene archivos compatibles para esta sección.");
                 }
@@ -113,7 +115,7 @@ final class ModSafImportService {
 
     private static void copyStageDirectory(ContentResolver resolver, Uri treeUri, String documentId,
                                            File destination, int depth, int[] imported, int[] visited,
-                                           byte[] copyBuffer) throws Exception {
+                                           byte[] copyBuffer, ModFileStore.ImportBudget budget) throws Exception {
         if (depth > 20) {
             throw new IOException("La carpeta supera el límite de seguridad de importación.");
         }
@@ -133,7 +135,7 @@ final class ModSafImportService {
                 }
                 if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
                     copyStageDirectory(resolver, treeUri, childId, destination, depth + 1,
-                            imported, visited, copyBuffer);
+                            imported, visited, copyBuffer, budget);
                     continue;
                 }
                 if (!name.toLowerCase(java.util.Locale.ROOT).endsWith(".unk")) continue;
@@ -143,7 +145,7 @@ final class ModSafImportService {
                 Uri fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childId);
                 try (InputStream input = resolver.openInputStream(fileUri)) {
                     if (input == null) throw new IOException("No se pudo leer " + childName);
-                    ModFileStore.copyStream(input, output, copyBuffer);
+                    ModFileStore.copyStream(input, output, copyBuffer, budget);
                 }
                 imported[0]++;
             }
@@ -153,7 +155,7 @@ final class ModSafImportService {
     private static void copyDirectory(ContentResolver resolver, Uri treeUri, String documentId,
                                       File destination, int section, int depth, int[] imported, int[] visited,
                                       NameNormalizer normalizer, SongImporter songImporter,
-                                      byte[] copyBuffer) throws Exception {
+                                      byte[] copyBuffer, ModFileStore.ImportBudget budget) throws Exception {
         if (depth > 20) {
             throw new IOException("La carpeta supera el límite de seguridad de importación.");
         }
@@ -179,21 +181,21 @@ final class ModSafImportService {
                     }
                     if (!child.mkdirs()) throw new IOException("No se pudo crear " + childName);
                     copyDirectory(resolver, treeUri, childId, child, section, depth + 1,
-                            imported, visited, normalizer, songImporter, copyBuffer);
+                            imported, visited, normalizer, songImporter, copyBuffer, budget);
                 } else {
                     Uri fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childId);
                     String normalizedName = normalizer.normalize(fileUri, name, section);
                     String childName = safeChildName(normalizedName);
                     File child = new File(destination, childName);
                     if (section == 6 && childName.toLowerCase(java.util.Locale.ROOT).endsWith(".m4a")) {
-                        songImporter.importSong(fileUri, childName, destination);
+                        songImporter.importSong(fileUri, childName, destination, budget);
                         imported[0]++;
                         continue;
                     }
                     if (child.exists()) child = ModFileStore.uniqueDestination(destination, childName);
                     try (InputStream input = resolver.openInputStream(fileUri)) {
                         if (input == null) throw new IOException("No se pudo leer " + childName);
-                        ModFileStore.copyStream(input, child, copyBuffer);
+                        ModFileStore.copyStream(input, child, copyBuffer, budget);
                     }
                     imported[0]++;
                 }
