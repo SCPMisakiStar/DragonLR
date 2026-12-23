@@ -1549,17 +1549,18 @@ public class LauncherActivity extends Activity {
                     throw new java.io.IOException("No se pudo crear la carpeta de destino.");
                 }
                 ModFileStore.removeAbandonedStaging(destination);
+                ModFileStore.ImportBudget importBudget = new ModFileStore.ImportBudget();
                 for (Uri uri : selectedUris) {
                     String sourceName = queryDisplayName(resolver, uri);
                     String name = AndroidSongImportService.normalizeName(resolver, uri, sourceName, section);
                     if (section == 7 && name.toLowerCase(java.util.Locale.ROOT).endsWith(".pak")) {
-                        ModPakImportService.importCharacter(resolver, uri, name, destination);
+                        ModPakImportService.importCharacter(resolver, uri, name, destination, importBudget);
                         imported++;
                         continue;
                     }
                     if (!isAllowedModFile(name, section)) continue;
                     if (section == 6) {
-                        AndroidSongImportService.importSong(resolver, cacheDirectory, uri, name, destination);
+                        AndroidSongImportService.importSong(resolver, cacheDirectory, uri, name, destination, importBudget);
                         imported++;
                         continue;
                     }
@@ -1570,7 +1571,7 @@ public class LauncherActivity extends Activity {
                         try {
                             try (InputStream input = resolver.openInputStream(uri)) {
                                 if (input == null) throw new java.io.IOException("No se pudo leer " + name);
-                                ModFileStore.copyStream(input, new File(staging, "mod.lua"));
+                                ModFileStore.copyStream(input, new File(staging, "mod.lua"), new byte[65536], importBudget);
                             }
                             if (modFolder.exists() || !staging.renameTo(modFolder)) {
                                 throw new java.io.IOException("No se pudo publicar el Mod Lua importado.");
@@ -1582,7 +1583,7 @@ public class LauncherActivity extends Activity {
                         File outputFile = ModFileStore.uniqueDestination(destination, name);
                         try (InputStream input = resolver.openInputStream(uri)) {
                             if (input == null) throw new java.io.IOException("No se pudo leer " + name);
-                            ModFileStore.copyStream(input, outputFile);
+                            ModFileStore.copyStream(input, outputFile, new byte[65536], importBudget);
                         }
                     }
                     imported++;
@@ -1625,8 +1626,8 @@ public class LauncherActivity extends Activity {
                 count = ModSafImportService.importFolder(resolver, treeUri, destination, section,
                         (uri, name, selectedSection) ->
                                 AndroidSongImportService.normalizeName(resolver, uri, name, selectedSection),
-                        (uri, name, target) ->
-                                AndroidSongImportService.importSong(resolver, cacheDirectory, uri, name, target));
+                        (uri, name, target, budget) ->
+                                AndroidSongImportService.importSong(resolver, cacheDirectory, uri, name, target, budget));
             } catch (ModSafImportService.ImportException error) {
                 count = error.importedCount;
                 failure = error.getMessage();
