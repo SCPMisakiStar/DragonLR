@@ -27,14 +27,14 @@ final class ModFileStore {
                 throw new IOException("No se pudo verificar el almacenamiento de la importación.");
             }
             if (bytes > MAX_IMPORT_FILE_BYTES - currentFileBytes) {
-                throw new IOException("Un archivo supera el límite de importación de 1 GB.");
+                throw new IOException("Un archivo supera el límite de importación de 1 GiB.");
             }
             if (bytes > MAX_IMPORT_TOTAL_BYTES - totalBytes) {
-                throw new IOException("La importación supera el límite total de 2 GB.");
+                throw new IOException("La importación supera el límite total de 2 GiB.");
             }
             long usable = storageLocation.getUsableSpace();
             if (usable < MIN_FREE_SPACE_BYTES || bytes > usable - MIN_FREE_SPACE_BYTES) {
-                throw new IOException("No hay espacio libre suficiente para continuar la importación (se reservan 128 MB).");
+                throw new IOException("No hay espacio libre suficiente para continuar la importación (se reservan 128 MiB).");
             }
             currentFileBytes += bytes;
             totalBytes += bytes;
