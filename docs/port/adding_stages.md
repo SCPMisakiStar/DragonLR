@@ -112,7 +112,7 @@ Options:
 
 ### Embedded stage thumbnails
 
-A custom stage can carry its own **320x180 PNG** inside its `.unk`:
+A custom stage can carry its own **640x360 PNG** inside its `.unk`:
 
 ```sh
 port/tools/add_stage.py add "/path/My Map.unk" "My Map" --thumbnail "/path/My Map.png"
