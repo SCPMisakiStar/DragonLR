@@ -527,6 +527,18 @@ int main(int, char **) {
     }
     install_fonts(root);
     install_translations(root);
+    // The creepy easter egg uses miniaudio's file decoder (fopen), not SDL's
+    // APK asset stream, so make its bundled clip available in the working directory.
+    {
+        const int64_t want = asset_size("sys_01.mp3");
+        const std::string target = root + "sys_01.mp3";
+        struct stat st;
+        if (want >= 0 &&
+            (stat(target.c_str(), &st) != 0 || (int64_t)st.st_size != want) &&
+            !copy_asset("sys_01.mp3", target)) {
+            fprintf(stderr, "bt3: creepy easter egg audio could not be installed\\n");
+        }
+    }
     const std::string selectedIso = activity_extra("dragonlr.iso.path");
     const std::string installName = activity_extra("dragonlr.iso.install");
     const char *internal = SDL_GetAndroidInternalStoragePath();
