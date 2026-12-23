@@ -1659,6 +1659,11 @@ void BattleSetup_SetRule(s32 screenMode, s32 mode, s32 bgm, s32 timeLimit, s32 a
 #endif
     rule->stage = stage;
     rule->curStage = stage;
+#ifdef PORT
+    /* Select embedded stage textures before the stage model is loaded. */
+    extern void TexPack_SetStage(int stage_id);
+    TexPack_SetStage(stage);
+#endif
 }
 
 /* Sets one side: who controls it, pad, team size, options, lead member and usable characters. */
