@@ -762,7 +762,7 @@ void TexPack_SetStage(int stage_id) {
     uint8_t *file = NULL;
     const uint8_t *footer, *table;
     uint64_t base, trailer, tableOffset;
-    uint32_t count, tableCrc, i;
+    uint32_t count, tableCrc, i, thumbnailCount = 0;
     if (stage_id == sEmbeddedStage) return;
     memset(&sDebug, 0, sizeof(sDebug));
     sStageHdLookupLogged = 0;
@@ -827,23 +827,43 @@ void TexPack_SetStage(int stage_id) {
         const uint8_t *e = table + (size_t)i * STAGE_HD_ENTRY_SIZE;
         uint64_t off = stage_hd_u64(e + 24), bytes = stage_hd_u64(e + 32);
         uint32_t flags = stage_hd_u32(e + 20);
-        if (flags > 1 || bytes == 0 || off < base || off > tableOffset || bytes > tableOffset - off) {
+        if ((flags > 1 && flags != 2) || bytes == 0 || off < base || off > tableOffset || bytes > tableOffset - off) {
             sDebug.stageStatus = 7;
             SDL_Log("bt3: stage HD: invalid entry %u flags=%u offset=%llu bytes=%llu", i, flags,
                     (unsigned long long)off, (unsigned long long)bytes);
             SDL_free(file); return;
         }
+        if (flags == 2) {
+            const uint8_t *png = file + off;
+            if (++thumbnailCount > 1 || stage_hd_u64(e) != 0 || stage_hd_u64(e + 8) != 0 ||
+                stage_hd_u32(e + 16) != 0 || bytes < 24 || bytes > 8u * 1024u * 1024u ||
+                memcmp(png, "\\x89PNG\\r\\n\\x1a\\n", 8) != 0 || memcmp(png + 12, "IHDR", 4) != 0 ||
+                ((uint32_t)png[16] << 24 | (uint32_t)png[17] << 16 | (uint32_t)png[18] << 8 | png[19]) != 320 ||
+                ((uint32_t)png[20] << 24 | (uint32_t)png[21] << 16 | (uint32_t)png[22] << 8 | png[23]) != 180) {
+                sDebug.stageStatus = 7;
+                SDL_Log("bt3: stage HD: invalid embedded thumbnail entry %u", i);
+                SDL_free(file); return;
+            }
+        }
     }
     sEmbeddedFile = file;
     sDebug.stageStatus = 8; sDebug.entries = count;
-    sDebug.expectedTextureHash = stage_hd_u64(table);
-    sDebug.expectedPaletteHash = stage_hd_u64(table + 8);
-    sDebug.expectedBits = stage_hd_u32(table + 16);
-    sDebug.expectedPal = stage_hd_u32(table + 20) & 1u;
     for (i = 0; i < count; i++) {
         const uint8_t *e = table + (size_t)i * STAGE_HD_ENTRY_SIZE;
-        int slot = embedded_slot();
+        if (stage_hd_u32(e + 20) != 2) {
+            sDebug.expectedTextureHash = stage_hd_u64(e);
+            sDebug.expectedPaletteHash = stage_hd_u64(e + 8);
+            sDebug.expectedBits = stage_hd_u32(e + 16);
+            sDebug.expectedPal = stage_hd_u32(e + 20) & 1u;
+            break;
+        }
+    }
+    for (i = 0; i < count; i++) {
+        const uint8_t *e = table + (size_t)i * STAGE_HD_ENTRY_SIZE;
+        int slot;
         EmbeddedEntry *dst;
+        if (stage_hd_u32(e + 20) == 2) continue;
+        slot = embedded_slot();
         if (slot < 0) break;
         dst = &sEmbedded[slot];
         dst->tex = stage_hd_u64(e); dst->clut = stage_hd_u64(e + 8);
