@@ -23,7 +23,7 @@ int PortStages_Alias(const char *rel, char *out, unsigned n);
 long PortStages_GameSize(FILE *fp, long physical_size);
 /* Resolves an added stage id to its .unk file path. Returns 1 only for manifest-backed stages. */
 int PortStages_Path(int stage_id, char *out, unsigned n);
-/* Copies the embedded 320x180 PNG thumbnail to malloc-owned memory. Caller frees *data. */
+/* Copies the embedded 640x360 PNG thumbnail to malloc-owned memory. Caller frees *data. */
 int PortStages_ReadThumbnail(int stage_id, unsigned char **data, size_t *size);
 
 /* The game reads these (small data, a low address: see the note in menu_c_e.c). */
