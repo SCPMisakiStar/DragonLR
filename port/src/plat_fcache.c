@@ -17,7 +17,8 @@ extern void Port_StateTouch(void *p, unsigned long n); /* gs/state.c */
 extern const char *Port_FileRoot(void); /* plat_file.c: BT3_DATA or "gamedata" */
 
 enum { SLOTS = 32 };
-static struct { char rel[128]; FILE *fp; long size; unsigned long used; } sSlot[SLOTS];
+/* Keep physical and game-visible lengths separate: BT3HD01 is private to the port. */
+static struct { char rel[128]; FILE *fp; long size, gameSize; unsigned long used; } sSlot[SLOTS];
 static unsigned long sClock;
 static volatile int sLock;
 
@@ -80,7 +81,7 @@ static int slot_of(const char *rel) {
     char path[512];
     int i, old = 0;
     FILE *fp;
-    long size;
+    long size, gameSize;
 
     path[0] = '\0';
     for (i = 0; i < SLOTS; i++) {
@@ -99,6 +100,11 @@ static int slot_of(const char *rel) {
         fclose(fp);
         return -1;
     }
+    {
+        /* The game reads only the original .unk prefix; TexPack reads the trailer from the host path. */
+        extern long PortStages_GameSize(FILE *fp, long physical_size);
+        gameSize = PortStages_GameSize(fp, size);
+    }
     for (i = 0; i < SLOTS; i++) {
         if (sSlot[i].fp == NULL) {
             old = i;
@@ -114,12 +120,13 @@ static int slot_of(const char *rel) {
     snprintf(sSlot[old].rel, sizeof(sSlot[old].rel), "%s", rel);
     sSlot[old].fp = fp;
     sSlot[old].size = size;
+    sSlot[old].gameSize = gameSize;
     {
         extern int Port_StageFits(const char *rel, long size); /* plat_stages.c */
         extern int Port_StageBufSize(void);
-        if (!Port_StageFits(rel, sSlot[old].size)) {
-            fprintf(stderr, "bt3: the stage file %s is %ld bytes; the game has room for %d. It cannot be loaded.\n", path, sSlot[old].size,
-                    Port_StageBufSize());
+        if (!Port_StageFits(rel, sSlot[old].gameSize)) {
+            fprintf(stderr, "bt3: the stage file %s is %ld game-visible bytes (physical %ld); the game has room for %d. It cannot be loaded.\n",
+                    path, sSlot[old].gameSize, sSlot[old].size, Port_StageBufSize());
             exit(2);
         }
     }
@@ -134,7 +141,7 @@ long Port_FileSize(const char *rel) {
     while (__sync_lock_test_and_set(&sLock, 1)) {
     }
     i = slot_of(rel);
-    size = i < 0 ? -1 : sSlot[i].size;
+    size = i < 0 ? -1 : sSlot[i].gameSize;
     __sync_lock_release(&sLock);
     return size;
 }
@@ -175,8 +182,8 @@ size_t Port_FileReadAt(const char *rel, long offset, void *buf, size_t bytes) {
     if (i >= 0 && bytes != 0) {
         /* Track the full destination: ADXF_ReadNw zero-fills any unread tail afterwards. */
         Port_StateTouch(buf, bytes); /* (gs/state.c: file data straight into watched memory) */
-        if (offset <= sSlot[i].size) {
-            unsigned long remaining = (unsigned long)(sSlot[i].size - offset);
+        if (offset <= sSlot[i].gameSize) {
+            unsigned long remaining = (unsigned long)(sSlot[i].gameSize - offset);
             if (bytes > remaining) {
                 bytes = (size_t)remaining;
             }
