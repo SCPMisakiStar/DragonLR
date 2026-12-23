@@ -14,18 +14,18 @@ import re
 import struct
 import zlib
 
-MAGIC = b"BT3HD01\\0"
+MAGIC = b"BT3HD01\0"
 VERSION = 1
 FOOTER = struct.Struct("<8sIIQQQII")
 ENTRY = struct.Struct("<QQIIQQ")
 MAX_ENTRIES = 256
 THUMBNAIL_FLAG = 2
 THUMBNAIL_SIZE = (320, 180)
-NAME = re.compile(r"^([0-9a-fA-F]{1,16})(?:-([0-9a-fA-F]{1,16}))?-([0-9a-fA-F]{1,8})\\.(png|dds)$", re.I)
+NAME = re.compile(r"^([0-9a-fA-F]{1,16})(?:-([0-9a-fA-F]{1,16}))?-([0-9a-fA-F]{1,8})\.(png|dds)$", re.I)
 
 
 def png_dimensions(data, label):
-    if len(data) < 24 or data[:8] != b"\\x89PNG\\r\\n\\x1a\\n" or data[12:16] != b"IHDR":
+    if len(data) < 24 or data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR":
         raise SystemExit(f"Invalid PNG image: {label}")
     width, height = struct.unpack(">II", data[16:24])
     if (width, height) != THUMBNAIL_SIZE:
@@ -95,7 +95,7 @@ def main():
             raise SystemExit(f"Duplicate texture key: {path.name}")
         seen.add(key)
         image = path.read_bytes()
-        if not image or (m.group(4).lower() == "png" and not image.startswith(b"\\x89PNG\\r\\n\\x1a\\n")):
+        if not image or (m.group(4).lower() == "png" and not image.startswith(b"\x89PNG\r\n\x1a\n")):
             raise SystemExit(f"Invalid or empty image: {path}")
         if m.group(4).lower() == "dds" and not image.startswith(b"DDS "):
             raise SystemExit(f"Invalid DDS header: {path}")
