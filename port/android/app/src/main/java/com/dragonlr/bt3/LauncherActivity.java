@@ -104,6 +104,10 @@ public class LauncherActivity extends Activity {
     private static final java.util.concurrent.atomic.AtomicBoolean DRAGON_ENVIRONMENT_DOWNLOAD_ACTIVE =
             new java.util.concurrent.atomic.AtomicBoolean(false);
     private boolean dragonEnvironmentDownloadRunning;
+    /** The Extras package whose page (panel 9) is open: a folder of DragonLR-Content mods/, its title and description. */
+    private String contentFolder = DragonEnvironmentDownloader.DRAGON_ENVIRONMENT;
+    private String contentTitle = "Dragon Environment";
+    private String contentDescription = "";
     private LinearLayout extractionProgressView;
     private ProgressBar extractionProgressBar;
     private TextView extractionProgressLabel;
@@ -723,6 +727,8 @@ public class LauncherActivity extends Activity {
     }
     private void startDragonEnvironmentDownload(TextView status, ProgressBar progress, String ref) {
         if (!DRAGON_ENVIRONMENT_DOWNLOAD_ACTIVE.compareAndSet(false, true)) return;
+        final String folder = contentFolder;
+        final String title = contentTitle;
         dragonEnvironmentDownloadRunning = true;
         progress.setProgress(0);
         progress.setVisibility(View.VISIBLE);
@@ -737,7 +743,7 @@ public class LauncherActivity extends Activity {
 
         Thread worker = new Thread(() -> {
             try {
-                DragonEnvironmentDownloader.downloadAndInstall(appContext, ref,
+                DragonEnvironmentDownloader.downloadAndInstall(appContext, folder, ref,
                 new DragonEnvironmentDownloader.Listener() {
             private void postToLauncher(Runnable action) {
                 LauncherActivity activity = activityRef.get();
@@ -767,7 +773,7 @@ public class LauncherActivity extends Activity {
                     LauncherActivity current = activityRef.get();
                     current.dragonEnvironmentDownloadRunning = false;
                     Toast.makeText(current,
-                            "Dragon Environment " + version + " instalado y verificado.",
+                            title + " " + version + " instalado y verificado.",
                             Toast.LENGTH_LONG).show();
                     if (current.menuScreen == 5 && current.activePanel == 9) current.showModsPanel(9);
                 });
@@ -783,7 +789,7 @@ public class LauncherActivity extends Activity {
                     if (currentStatus != null) currentStatus.setText("No se pudo completar la descarga.");
                     if (currentProgress != null) currentProgress.setVisibility(View.GONE);
                     Toast.makeText(current,
-                            "Error al descargar Dragon Environment: " + message,
+                            "Error al descargar " + title + ": " + message,
                             Toast.LENGTH_LONG).show();
                 });
             }
@@ -799,7 +805,7 @@ public class LauncherActivity extends Activity {
             dragonEnvironmentDownloadRunning = false;
             progress.setVisibility(View.GONE);
             status.setText("No se pudo iniciar la descarga.");
-            Toast.makeText(this, "No se pudo iniciar la descarga del entorno.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "No se pudo iniciar la descarga.", Toast.LENGTH_LONG).show();
         }
     }
 
@@ -826,6 +832,20 @@ public class LauncherActivity extends Activity {
         params.leftMargin = Math.round(width * 0.487f);
         params.topMargin = Math.round(height * 0.105f);
         return params;
+    }
+
+    /** One button per package of Extras: it opens that package's page (panel 9). */
+    private void addContentPackageButtons(LinearLayout list, List<DragonEnvironmentDownloader.Pkg> packages) {
+        for (DragonEnvironmentDownloader.Pkg pkg : packages) {
+            boolean installed = DragonEnvironmentDownloader.isInstalled(this, pkg.folder);
+            String label = pkg.title.toUpperCase(java.util.Locale.ROOT) + (installed ? "  ·  INSTALADO" : "") + "   ›";
+            addImportAction(list, label, () -> {
+                contentFolder = pkg.folder;
+                contentTitle = pkg.title;
+                contentDescription = pkg.description;
+                showModsPanel(9);
+            });
+        }
     }
 
     private void showModsPanel(int section) {
@@ -864,20 +884,49 @@ public class LauncherActivity extends Activity {
 
         if (section == 8) {
             addSettingNote(content, "Módulos adicionales para ampliar la experiencia de DragonLR.");
-            addImportAction(content, "DRAGON ENVIRONMENT   ›", () -> showModsPanel(9));
-        } else if (section == 9) {            addImportAction(content, "‹ VOLVER A EXTRAS", () -> showModsPanel(8));
-            addSettingNote(content, "Dragon Environment");
-            addSettingNote(content, "Ciclo de día y noche, clima dinámico, niebla de profundidad, iluminación solar direccional, partículas 3D y tormentas.");
+            addSettingNote(content, "Contenido descargable del repositorio DragonLR-Content.");
+            LinearLayout packageList = new LinearLayout(this);
+            packageList.setOrientation(LinearLayout.VERTICAL);
+            content.addView(packageList, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+            addContentPackageButtons(packageList, DragonEnvironmentDownloader.builtInPackages());
+            // The repository's catalog may offer more than this build knows: those are added when it answers.
+            new Thread(() -> {
+                try {
+                    List<DragonEnvironmentDownloader.Pkg> catalog = DragonEnvironmentDownloader.fetchCatalog();
+                    List<DragonEnvironmentDownloader.Pkg> known = DragonEnvironmentDownloader.builtInPackages();
+                    List<DragonEnvironmentDownloader.Pkg> extra = new ArrayList<>();
+                    for (DragonEnvironmentDownloader.Pkg item : catalog) {
+                        boolean builtIn = false;
+                        for (DragonEnvironmentDownloader.Pkg k : known) builtIn |= k.folder.equals(item.folder);
+                        if (!builtIn) extra.add(item);
+                    }
+                    if (extra.isEmpty()) return;
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed() || menuScreen != 5 || activePanel != 8
+                                || packageList.getParent() != content) return;
+                        addContentPackageButtons(packageList, extra);
+                    });
+                } catch (Exception ignored) {
+                    // Offline or no catalog: the built-in list stays.
+                }
+            }, "DragonLR-Content-Catalog").start();
+        } else if (section == 9) {
+            addImportAction(content, "‹ VOLVER A EXTRAS", () -> showModsPanel(8));
+            addSettingNote(content, contentTitle);
+            if (!contentDescription.isEmpty()) addSettingNote(content, contentDescription);
             addSettingNote(content, "Las versiones se obtienen del repositorio DragonLR-Content. Si todavía no hay etiquetas publicadas, se ofrece la versión actual de desarrollo.");
 
+            final String folder = contentFolder;
+            final String title = contentTitle;
             File modsDirectory = sharedModsDirectory();
             File extraDir = modsDirectory == null ? null
-                    : new File(new File(modsDirectory, "Extra"), "DragonEnvironment");
+                    : new File(new File(modsDirectory, "Extra"), folder);
             File activeLua = extraDir == null ? null : new File(extraDir, "mod.lua");
             File disabledLua = extraDir == null ? null : new File(extraDir, "mod.lua.disabled");
             boolean installed = activeLua != null && (activeLua.isFile() || disabledLua.isFile());
             boolean extraEnabled = activeLua != null && activeLua.isFile();
-            String installedVersion = installed ? DragonEnvironmentDownloader.installedVersion(this) : "";
+            String installedVersion = installed ? DragonEnvironmentDownloader.installedVersion(this, folder) : "";
             addSettingNote(content, installed
                     ? "INSTALADO · " + installedVersion + (extraEnabled ? " · ACTIVADO" : " · DESACTIVADO")
                     : "NO INSTALADO");
@@ -888,8 +937,8 @@ public class LauncherActivity extends Activity {
                     File destination = extraEnabled ? disabledLua : activeLua;
                     if (source.isFile() && source.renameTo(destination)) {
                         Toast.makeText(this, extraEnabled
-                                ? "Dragon Environment desactivado."
-                                : "Dragon Environment activado para el próximo inicio.",
+                                ? title + " desactivado."
+                                : title + " activado para el próximo inicio.",
                                 Toast.LENGTH_SHORT).show();
                         showModsPanel(9);
                     } else {
@@ -913,13 +962,13 @@ public class LauncherActivity extends Activity {
             content.addView(downloadProgress, progressParams);
 
             if (installed) {
-                addImportAction(content, "ELIMINAR DRAGON ENVIRONMENT", () -> new AlertDialog.Builder(this)
-                        .setTitle("Eliminar Dragon Environment")
+                addImportAction(content, "ELIMINAR " + title.toUpperCase(java.util.Locale.ROOT), () -> new AlertDialog.Builder(this)
+                        .setTitle("Eliminar " + title)
                         .setMessage("Se eliminarán los archivos instalados de este módulo. Los demás mods no se modificarán.")
                         .setNegativeButton("CANCELAR", null)
                         .setPositiveButton("ELIMINAR", (dialog, which) -> {
-                            if (DragonEnvironmentDownloader.uninstall(this)) {
-                                Toast.makeText(this, "Dragon Environment eliminado.", Toast.LENGTH_SHORT).show();
+                            if (DragonEnvironmentDownloader.uninstall(this, folder)) {
+                                Toast.makeText(this, title + " eliminado.", Toast.LENGTH_SHORT).show();
                                 showModsPanel(9);
                             } else {
                                 Toast.makeText(this, "No se pudo eliminar el módulo.", Toast.LENGTH_LONG).show();
@@ -929,11 +978,19 @@ public class LauncherActivity extends Activity {
 
             new Thread(() -> {
                 try {
-                    List<String> versions = DragonEnvironmentDownloader.availableVersions();
+                    List<String> versions = new ArrayList<>();
                     List<String> labels = new ArrayList<>();
-                    for (String ref : versions) {
-                        try { labels.add(DragonEnvironmentDownloader.versionLabel(ref)); }
-                        catch (Exception ignored) { labels.add(ref); }
+                    for (String ref : DragonEnvironmentDownloader.availableVersions()) {
+                        try {
+                            labels.add(DragonEnvironmentDownloader.versionLabel(ref, folder));
+                            versions.add(ref);
+                        } catch (Exception ignored) {
+                            // A tag older than this package has no manifest for it: not offered (Dragon Environment keeps the plain name).
+                            if (DragonEnvironmentDownloader.DRAGON_ENVIRONMENT.equals(folder)) {
+                                labels.add(ref);
+                                versions.add(ref);
+                            }
+                        }
                     }
                     runOnUiThread(() -> {
                         if (isFinishing() || isDestroyed() || menuScreen != 5 || activePanel != 9
@@ -962,7 +1019,7 @@ public class LauncherActivity extends Activity {
         }
 
         if (section == 8 || section == 9) {
-            if (section == 9) addSettingNote(content, "El módulo se carga mediante el sistema de Mods Lua al iniciar el juego. Sus efectos se limitan a combates locales y se desactivan en sesiones en línea.");
+            if (section == 9) addSettingNote(content, "El módulo se carga mediante el sistema de Mods Lua al iniciar el juego. Se instala en gamedata/mods/Extra y también aparece en F1 > Mods.");
         } else if (section == 1) {
             addSettingNote(content, "Formato aceptado: archivos .lua. El motor carga los scripts Lua y aplica su estado al iniciar el juego. F1 > Mods conserva sus ajustes internos.");
             addSettingNote(content, "Ruta: gamedata/mods");
