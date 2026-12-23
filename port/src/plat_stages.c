@@ -277,6 +277,89 @@ int PortStages_Path(int stage_id, char *out, unsigned n) {
     return 1;
 }
 
+/* Copies the embedded stage thumbnail without exposing trailer bytes to the game's file layer. */
+int PortStages_ReadThumbnail(int stage_id, unsigned char **data, size_t *size) {
+    char path[512];
+    FILE *fp = NULL;
+    unsigned char footer[STAGE_HD_FOOTER_SIZE];
+    unsigned char table[STAGE_HD_MAX_ENTRIES * STAGE_HD_ENTRY_SIZE];
+    unsigned char entry[STAGE_HD_ENTRY_SIZE];
+    unsigned char *png = NULL;
+    uint64_t base, trailer, table_offset, offset, bytes;
+    uint32_t count, table_crc, i, found = 0;
+    long physical_size;
+    size_t table_size;
+    int ok = 0;
+
+    if (data == NULL || size == NULL) return 0;
+    *data = NULL;
+    *size = 0;
+    if (!PortStages_Path(stage_id, path, sizeof(path))) return 0;
+    fp = fopen(path, "rb");
+    if (fp == NULL || fseek(fp, 0, SEEK_END) != 0) goto done;
+    physical_size = ftell(fp);
+    if (physical_size < STAGE_HD_FOOTER_SIZE ||
+        fseek(fp, physical_size - STAGE_HD_FOOTER_SIZE, SEEK_SET) != 0 ||
+        fread(footer, 1, sizeof(footer), fp) != sizeof(footer)) goto done;
+    if (memcmp(footer, "BT3HD01\\0", 8) != 0 || stage_hd_u32(footer + 8) != 1 ||
+        stage_hd_u32(footer + 12) != STAGE_HD_FOOTER_SIZE) goto done;
+    base = stage_hd_u64(footer + 16);
+    trailer = stage_hd_u64(footer + 24);
+    table_offset = stage_hd_u64(footer + 32);
+    count = stage_hd_u32(footer + 40);
+    table_crc = stage_hd_u32(footer + 44);
+    if (base == 0 || base > (uint64_t)(physical_size - STAGE_HD_FOOTER_SIZE) ||
+        trailer != (uint64_t)physical_size - base || count == 0 || count > STAGE_HD_MAX_ENTRIES) goto done;
+    table_size = (size_t)count * STAGE_HD_ENTRY_SIZE;
+    if (table_offset < base || table_offset > (uint64_t)(physical_size - STAGE_HD_FOOTER_SIZE) ||
+        table_size > (uint64_t)(physical_size - STAGE_HD_FOOTER_SIZE) - table_offset ||
+        fseek(fp, (long)table_offset, SEEK_SET) != 0 ||
+        fread(table, 1, table_size, fp) != table_size || stage_hd_crc32(table, table_size) != table_crc) goto done;
+
+    for (i = 0; i < count; i++) {
+        const unsigned char *e = table + (size_t)i * STAGE_HD_ENTRY_SIZE;
+        uint32_t flags = stage_hd_u32(e + 20);
+        offset = stage_hd_u64(e + 24);
+        bytes = stage_hd_u64(e + 32);
+        if (bytes == 0 || offset < base || offset > table_offset || bytes > table_offset - offset) goto done;
+        if (flags == 2) {
+            if (found || stage_hd_u64(e) != 0 || stage_hd_u64(e + 8) != 0 ||
+                stage_hd_u32(e + 16) != 0 || bytes > 8u * 1024u * 1024u || bytes < 24) goto done;
+            if (fseek(fp, (long)offset, SEEK_SET) != 0 ||
+                fread(entry, 1, 24, fp) != 24 ||
+                memcmp(entry, "\\x89PNG\\r\\n\\x1a\\n", 8) != 0 ||
+                memcmp(entry + 12, "IHDR", 4) != 0 ||
+                ((uint32_t)entry[16] << 24 | (uint32_t)entry[17] << 16 |
+                 (uint32_t)entry[18] << 8 | entry[19]) != 320 ||
+                ((uint32_t)entry[20] << 24 | (uint32_t)entry[21] << 16 |
+                 (uint32_t)entry[22] << 8 | entry[23]) != 180) goto done;
+            found = 1;
+        } else if (flags > 1) {
+            goto done;
+        }
+    }
+    if (!found) goto done;
+    for (i = 0; i < count; i++) {
+        const unsigned char *e = table + (size_t)i * STAGE_HD_ENTRY_SIZE;
+        if (stage_hd_u32(e + 20) == 2) {
+            offset = stage_hd_u64(e + 24);
+            bytes = stage_hd_u64(e + 32);
+            break;
+        }
+    }
+    png = (unsigned char *)malloc((size_t)bytes);
+    if (png == NULL || fseek(fp, (long)offset, SEEK_SET) != 0 ||
+        fread(png, 1, (size_t)bytes, fp) != (size_t)bytes) goto done;
+    *data = png;
+    *size = (size_t)bytes;
+    png = NULL;
+    ok = 1;
+done:
+    free(png);
+    if (fp != NULL) fclose(fp);
+    return ok;
+}
+
 int Port_StageBufSize(void) {
     extern int Port_NetSession(void); /* gs/net.c */
     const char *e = getenv("BT3_STAGE_BUF");
