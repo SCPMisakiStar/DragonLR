@@ -536,7 +536,7 @@ int main(int, char **) {
         if (want >= 0 &&
             (stat(target.c_str(), &st) != 0 || (int64_t)st.st_size != want) &&
             !copy_asset("sys_01.mp3", target)) {
-            fprintf(stderr, "bt3: creepy easter egg audio could not be installed\\n");
+            fprintf(stderr, "bt3: creepy easter egg audio could not be installed\n");
         }
     }
     const std::string selectedIso = activity_extra("dragonlr.iso.path");
