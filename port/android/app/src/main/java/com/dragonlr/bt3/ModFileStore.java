@@ -7,7 +7,39 @@ import java.io.InputStream;
 
 /** File-system operations shared by Android mod and resource imports. */
 final class ModFileStore {
+    private static final long MAX_IMPORT_FILE_BYTES = 1024L * 1024L * 1024L;
+    private static final long MAX_IMPORT_TOTAL_BYTES = 2L * 1024L * 1024L * 1024L;
+    private static final long MIN_FREE_SPACE_BYTES = 128L * 1024L * 1024L;
+
     private ModFileStore() { }
+
+    /** Shared budget for one user-initiated import, including decoded audio and nested packages. */
+    static final class ImportBudget {
+        private long totalBytes;
+        private long currentFileBytes;
+
+        void beginFile() {
+            currentFileBytes = 0L;
+        }
+
+        void consume(long bytes, File storageLocation) throws IOException {
+            if (bytes < 0 || storageLocation == null) {
+                throw new IOException("No se pudo verificar el almacenamiento de la importación.");
+            }
+            if (bytes > MAX_IMPORT_FILE_BYTES - currentFileBytes) {
+                throw new IOException("Un archivo supera el límite de importación de 1 GB.");
+            }
+            if (bytes > MAX_IMPORT_TOTAL_BYTES - totalBytes) {
+                throw new IOException("La importación supera el límite total de 2 GB.");
+            }
+            long usable = storageLocation.getUsableSpace();
+            if (usable < MIN_FREE_SPACE_BYTES || bytes > usable - MIN_FREE_SPACE_BYTES) {
+                throw new IOException("No hay espacio libre suficiente para continuar la importación (se reservan 128 MB).");
+            }
+            currentFileBytes += bytes;
+            totalBytes += bytes;
+        }
+    }
 
     static File uniqueDestination(File directory, String name) throws IOException {
         String safe = new File(name).getName();
@@ -68,6 +100,10 @@ final class ModFileStore {
      * The temporary sibling keeps the final path absent while the copy is in progress.
      */
     static void copyStream(InputStream input, File destination, byte[] buffer) throws IOException {
+        copyStream(input, destination, buffer, null);
+    }
+
+    static void copyStream(InputStream input, File destination, byte[] buffer, ImportBudget budget) throws IOException {
         if (input == null) throw new IllegalArgumentException("Flujo de entrada no válido.");
         if (destination == null) throw new IllegalArgumentException("Destino no válido.");
         if (buffer == null || buffer.length == 0) throw new IllegalArgumentException("Búfer de copia no válido.");
@@ -84,7 +120,11 @@ final class ModFileStore {
         try {
             try (FileOutputStream output = new FileOutputStream(staged)) {
                 int count;
-                while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+                if (budget != null) budget.beginFile();
+                while ((count = input.read(buffer)) != -1) {
+                    if (budget != null) budget.consume(count, parent);
+                    output.write(buffer, 0, count);
+                }
                 output.getFD().sync();
             }
             if (destination.exists() || !staged.renameTo(destination)) {
