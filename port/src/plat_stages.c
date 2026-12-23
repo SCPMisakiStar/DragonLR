@@ -301,7 +301,7 @@ int PortStages_ReadThumbnail(int stage_id, unsigned char **data, size_t *size) {
     if (physical_size < STAGE_HD_FOOTER_SIZE ||
         fseek(fp, physical_size - STAGE_HD_FOOTER_SIZE, SEEK_SET) != 0 ||
         fread(footer, 1, sizeof(footer), fp) != sizeof(footer)) goto done;
-    if (memcmp(footer, "BT3HD01\\0", 8) != 0 || stage_hd_u32(footer + 8) != 1 ||
+    if (memcmp(footer, "BT3HD01\0", 8) != 0 || stage_hd_u32(footer + 8) != 1 ||
         stage_hd_u32(footer + 12) != STAGE_HD_FOOTER_SIZE) goto done;
     base = stage_hd_u64(footer + 16);
     trailer = stage_hd_u64(footer + 24);
@@ -327,7 +327,7 @@ int PortStages_ReadThumbnail(int stage_id, unsigned char **data, size_t *size) {
                 stage_hd_u32(e + 16) != 0 || bytes > 8u * 1024u * 1024u || bytes < 24) goto done;
             if (fseek(fp, (long)offset, SEEK_SET) != 0 ||
                 fread(entry, 1, 24, fp) != 24 ||
-                memcmp(entry, "\\x89PNG\\r\\n\\x1a\\n", 8) != 0 ||
+                memcmp(entry, "\x89PNG\r\n\x1a\n", 8) != 0 ||
                 memcmp(entry + 12, "IHDR", 4) != 0 ||
                 ((uint32_t)entry[16] << 24 | (uint32_t)entry[17] << 16 |
                  (uint32_t)entry[18] << 8 | entry[19]) != 320 ||
