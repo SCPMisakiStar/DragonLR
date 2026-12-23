@@ -837,7 +837,7 @@ void TexPack_SetStage(int stage_id) {
             const uint8_t *png = file + off;
             if (++thumbnailCount > 1 || stage_hd_u64(e) != 0 || stage_hd_u64(e + 8) != 0 ||
                 stage_hd_u32(e + 16) != 0 || bytes < 24 || bytes > 8u * 1024u * 1024u ||
-                memcmp(png, "\\x89PNG\\r\\n\\x1a\\n", 8) != 0 || memcmp(png + 12, "IHDR", 4) != 0 ||
+                memcmp(png, "\x89PNG\r\n\x1a\n", 8) != 0 || memcmp(png + 12, "IHDR", 4) != 0 ||
                 ((uint32_t)png[16] << 24 | (uint32_t)png[17] << 16 | (uint32_t)png[18] << 8 | png[19]) != 320 ||
                 ((uint32_t)png[20] << 24 | (uint32_t)png[21] << 16 | (uint32_t)png[22] << 8 | png[23]) != 180) {
                 sDebug.stageStatus = 7;
