@@ -8,6 +8,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
@@ -30,9 +32,11 @@ public class GameActivity extends SDLActivity {
     private View touchEditorActions;
     private View touchColorPanel;
     private View touchAddPanel;
+    private OnBackInvokedCallback systemBackCallback;
 
     static native boolean nativeRunning();
     static native boolean nativeSettingsOpen();
+    static native void nativeBack();
     static native boolean nativeMenuTouch();
     /** The app left (true) or came back to (false) the screen: the game stops at its next vertical blank / goes on. */
     static native void nativeAppPause(boolean paused);
@@ -84,6 +88,11 @@ public class GameActivity extends SDLActivity {
         // Enforce landscape at runtime as well as in AndroidManifest.xml.
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
         applyImmersiveMode();
+        if (Build.VERSION.SDK_INT >= 33) {
+            systemBackCallback = this::handleSystemBack;
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_OVERLAY, systemBackCallback);
+        }
         watchThermal();
         getWindow().getDecorView().setOnSystemUiVisibilityChangeListener(
                 visibility -> applyImmersiveMode());
@@ -647,8 +656,7 @@ public class GameActivity extends SDLActivity {
         });
     }
 
-    @Override
-    public void onBackPressed() {
+    private void handleSystemBack() {
         if (touchAddPanel != null) {
             closeAddControlPicker();
             return;
@@ -661,11 +669,21 @@ public class GameActivity extends SDLActivity {
             closeTouchEditor();
             return;
         }
-        super.onBackPressed();
+        if (nativeRunning()) nativeBack();
+        else finish();
+    }
+
+    @Override
+    public void onBackPressed() {
+        handleSystemBack();
     }
 
     @Override
     protected void onDestroy() {
+        if (Build.VERSION.SDK_INT >= 33 && systemBackCallback != null) {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(systemBackCallback);
+            systemBackCallback = null;
+        }
         closeAddControlPicker();
         closeColorPicker(false);
         if (touchEditorToolbar != null && mLayout != null) {
