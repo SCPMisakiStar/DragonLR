@@ -1,6 +1,8 @@
 package com.dragonlr.bt3;
 
 import android.os.Bundle;
+import android.app.Activity;
+import android.net.Uri;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.os.Build;
@@ -19,10 +21,16 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+
 import org.libsdl.app.SDLActivity;
 
 /** SDL's activity with the on-screen controller on top (port/android/loader.cpp). */
 public class GameActivity extends SDLActivity {
+    private static final int REQUEST_EXPORT_TOUCH_PROFILE = 7410;
+    private static final int REQUEST_IMPORT_TOUCH_PROFILE = 7411;
     private TouchControls touchControls;
     private LinearLayout touchEditorToolbar;
     private TextView touchEditorVisibilityButton;
@@ -290,6 +298,8 @@ public class GameActivity extends SDLActivity {
             });
             addEditorAction(actionButtons, "Guardar", () -> closeTouchEditor());
             addEditorAction(actionButtons, "Color", this::openColorPicker);
+            addEditorAction(actionButtons, "Exportar", this::exportTouchProfile);
+            addEditorAction(actionButtons, "Importar", this::importTouchProfile);
             HorizontalScrollView actionScroll = new HorizontalScrollView(this);
             actionScroll.setHorizontalScrollBarEnabled(false);
             actionScroll.addView(actionButtons, new HorizontalScrollView.LayoutParams(
@@ -368,6 +378,55 @@ public class GameActivity extends SDLActivity {
             Toast.makeText(this, "Arrastra los controles. Selecciona uno para ajustar su tamaño.",
                     Toast.LENGTH_LONG).show();
         });
+    }
+
+    private void exportTouchProfile() {
+        if (touchControls == null) return;
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/json");
+        intent.putExtra(Intent.EXTRA_TITLE, "dragonlr-controles.json");
+        startActivityForResult(intent, REQUEST_EXPORT_TOUCH_PROFILE);
+    }
+
+    private void importTouchProfile() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/json");
+        startActivityForResult(intent, REQUEST_IMPORT_TOUCH_PROFILE);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null) return;
+        Uri uri = data.getData();
+        if (requestCode == REQUEST_EXPORT_TOUCH_PROFILE) {
+            try (OutputStream output = getContentResolver().openOutputStream(uri)) {
+                if (output == null || touchControls == null) throw new java.io.IOException("No se pudo abrir el archivo.");
+                output.write(touchControls.exportProfileJson().getBytes("UTF-8"));
+                output.flush();
+                Toast.makeText(this, "Perfil exportado en JSON.", Toast.LENGTH_LONG).show();
+            } catch (Exception error) {
+                Toast.makeText(this, "No se pudo exportar el perfil: " + error.getMessage(), Toast.LENGTH_LONG).show();
+            }
+        } else if (requestCode == REQUEST_IMPORT_TOUCH_PROFILE) {
+            try (InputStream input = getContentResolver().openInputStream(uri);
+                 ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
+                if (input == null) throw new java.io.IOException("No se pudo leer el archivo.");
+                byte[] buffer = new byte[4096];
+                int count;
+                while ((count = input.read(buffer)) != -1) bytes.write(buffer, 0, count);
+                String json = new String(bytes.toByteArray(), "UTF-8");
+                if (touchControls != null && touchControls.importProfileJson(json)) {
+                    Toast.makeText(this, "Perfil de controles importado correctamente.", Toast.LENGTH_LONG).show();
+                } else {
+                    Toast.makeText(this, "El JSON no es válido o no es compatible con esta versión.", Toast.LENGTH_LONG).show();
+                }
+            } catch (Exception error) {
+                Toast.makeText(this, "No se pudo importar el perfil: " + error.getMessage(), Toast.LENGTH_LONG).show();
+            }
+        }
     }
 
     private int dp(float value) {
