@@ -2637,7 +2637,7 @@ public class LauncherActivity extends Activity {
             addPreferenceToggle(content, "Mostrar controles táctiles", "touch_visible", true);
             addTouchStyleChoice(content);
             addPreferenceSlider(content, "Tamaño de botones", "touch_size", 104, 80, 120, "%");
-            addPreferenceSlider(content, "Opacidad", "touch_opacity", 50, 20, 90, "%");
+            addPreferenceSlider(content, "Opacidad", "touch_opacity", 50, 0, 90, "%");
             addEngineSlider(content, "Vibración háptica (botones táctiles)", "touch_haptic_strength", 5, 0, 10, "/10");
             addSettingNote(content, "0 desactiva la vibración. El nivel se comparte con el menú interno del juego y solo afecta a los botones táctiles, no a la vibración del mando físico.");
         } else if (category == 5) {
