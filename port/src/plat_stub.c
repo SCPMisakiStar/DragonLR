@@ -199,6 +199,37 @@ PORT_HOST static int sPaceSlack;
 PORT_HOST static pthread_mutex_t sAppLock = PTHREAD_MUTEX_INITIALIZER;
 PORT_HOST static pthread_cond_t sAppCond = PTHREAD_COND_INITIALIZER;
 PORT_HOST static volatile int sAppPaused;
+PORT_HOST static pthread_mutex_t sGamePauseLock = PTHREAD_MUTEX_INITIALIZER;
+PORT_HOST static pthread_cond_t sGamePauseCond = PTHREAD_COND_INITIALIZER;
+PORT_HOST static int sGamePaused;
+extern void Port_AudioPause(int paused); /* snd_adx.c: the shared SDL output device */
+
+/* Local overlay pause: stop the game thread at a vertical blank while the renderer keeps presenting the last frame. */
+void Port_GamePauseSet(int paused) {
+    pthread_mutex_lock(&sGamePauseLock);
+    sGamePaused = paused != 0;
+    pthread_cond_broadcast(&sGamePauseCond);
+    pthread_mutex_unlock(&sGamePauseLock);
+}
+
+static void game_pause_wait(void) {
+    extern int Port_NetSession(void), Port_NetActive(void);
+    if (Port_NetSession() || Port_NetActive()) return;
+    pthread_mutex_lock(&sGamePauseLock);
+    if (!sGamePaused) {
+        pthread_mutex_unlock(&sGamePauseLock);
+        return;
+    }
+    pthread_mutex_unlock(&sGamePauseLock);
+    Port_AudioPause(1);
+    pthread_mutex_lock(&sGamePauseLock);
+    while (sGamePaused) {
+        pthread_cond_wait(&sGamePauseCond, &sGamePauseLock);
+    }
+    pthread_mutex_unlock(&sGamePauseLock);
+    Port_AudioPause(0);
+    next = 0; /* restart the pacing grid; do not catch up time spent in the menu */
+}
 
 extern void Port_SettingsWrite(void);
 /* paused 1: the app goes to the background; 0: it is back. Called from the Android UI thread. */
@@ -231,6 +262,7 @@ static void vblank_wait(void) {
     unsigned long long t, after;
 
     app_pause_wait();
+    game_pause_wait();
     t = now_ns();
 
     if (gPortPaceShiftNs != 0) {
