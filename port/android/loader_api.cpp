@@ -19,6 +19,7 @@ std::atomic<GameMainFunction> sGameMain(nullptr);
 std::atomic<DeviceInfoSetFunction> sDeviceInfoSet(nullptr);
 std::atomic<DeviceMemoryUpdateFunction> sDeviceMemoryUpdate(nullptr);
 std::atomic<UiOpenFunction> sUiOpen(nullptr);
+std::atomic<UiOpenFunction> sToggleSettings(nullptr);
 std::atomic<UiOpenFunction> sMenuTouch(nullptr);
 typedef int (*MiscFunction)(int);
 std::atomic<MiscFunction> sMisc(nullptr);
@@ -121,6 +122,8 @@ bool Android_GameApiResolve(void *library) {
             dlsym(library, "Port_AndroidUpdateAvailableMemory"));
     UiOpenFunction uiOpen = reinterpret_cast<UiOpenFunction>(
             dlsym(library, "Port_AndroidUiOpen"));
+    UiOpenFunction toggleSettings = reinterpret_cast<UiOpenFunction>(
+            dlsym(library, "Port_AndroidToggleSettings"));
     UiOpenFunction menuTouch = reinterpret_cast<UiOpenFunction>(
             dlsym(library, "Port_AndroidMenuTouch"));
     MiscFunction misc = reinterpret_cast<MiscFunction>(
@@ -137,6 +140,7 @@ bool Android_GameApiResolve(void *library) {
         sDeviceInfoSet.store(deviceInfoSet, std::memory_order_release);
         sDeviceMemoryUpdate.store(deviceMemoryUpdate, std::memory_order_release);
         sUiOpen.store(uiOpen, std::memory_order_release);
+        sToggleSettings.store(toggleSettings, std::memory_order_release);
         sMenuTouch.store(menuTouch, std::memory_order_release);
         sMisc.store(misc, std::memory_order_release);
         sAppPause.store(appPause, std::memory_order_release);
@@ -177,6 +181,14 @@ bool Android_GameApiSettingsOpen(void) {
 
     UiOpenFunction isOpen = sUiOpen.load(std::memory_order_acquire);
     return isOpen != nullptr && isOpen() != 0;
+}
+
+bool Android_GameApiToggleSettings(void) {
+    ApiCallGuard call;
+    if (!call) return false;
+
+    UiOpenFunction toggle = sToggleSettings.load(std::memory_order_acquire);
+    return toggle != nullptr && toggle() != 0;
 }
 
 bool Android_GameApiMenuTouch(void) {
@@ -269,6 +281,7 @@ void Android_GameApiReset(void) {
     sDeviceInfoSet.store(nullptr, std::memory_order_release);
     sDeviceMemoryUpdate.store(nullptr, std::memory_order_release);
     sUiOpen.store(nullptr, std::memory_order_release);
+    sToggleSettings.store(nullptr, std::memory_order_release);
     sMenuTouch.store(nullptr, std::memory_order_release);
     sMisc.store(nullptr, std::memory_order_release);
     sAppPause.store(nullptr, std::memory_order_release);
