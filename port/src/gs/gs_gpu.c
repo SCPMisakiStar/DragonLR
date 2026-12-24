@@ -1659,23 +1659,9 @@ static int vk_init(void) {
     }
     {
         const SDL_GPUTextureUsageFlags usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
-        /* Adreno (tile-based, little bandwidth: a 5 to 8 byte D32+S8 plane pair is stored and loaded with every pass
-           split) gets the 24-bit depth + 8-bit stencil format by default: the PS2's depth is 24 bits (gsZMax) so
-           nothing is lost, and the depth traffic should drop (expected, not yet measured on a device). BT3_VK_D24S8=0 forces the 32-bit format back,
-           BT3_VK_D24S8=1 forces D24S8 on any GPU. Chosen from a log of an Adreno 610 at 15 to 22 FPS in a fight. */
-        int d24Default = 0;
-#if SDL_VERSION_ATLEAST(3, 4, 0)
-        {
-            SDL_PropertiesID dp = SDL_GetGPUDeviceProperties(sDev);
-            if (dp != 0) {
-                d24Default = strstr(gpu_family_name(SDL_GetStringProperty(dp, SDL_PROP_GPU_DEVICE_NAME_STRING, NULL),
-                                                    SDL_GetStringProperty(dp, SDL_PROP_GPU_DEVICE_DRIVER_NAME_STRING, NULL),
-                                                    SDL_GetStringProperty(dp, SDL_PROP_GPU_DEVICE_DRIVER_INFO_STRING, NULL)),
-                                    "Adreno") != NULL;
-            }
-        }
-#endif
-        const int wantD24 = getenv("BT3_VK_D24S8") != NULL ? atoi(getenv("BT3_VK_D24S8")) != 0 : d24Default;
+        /* D24S8 stays opt-in (BT3_VK_D24S8=1). Made the default on Adreno 610 once (log 2701): the fight's GPU time
+           stayed at ~55 ms and 13 FPS, so the depth format is not what limits it; reverted. */
+        const int wantD24 = getenv("BT3_VK_D24S8") != NULL && atoi(getenv("BT3_VK_D24S8")) != 0;
         const int hasD32S8 = SDL_GPUTextureSupportsFormat(sDev, SDL_GPU_TEXTUREFORMAT_D32_FLOAT_S8_UINT,
             SDL_GPU_TEXTURETYPE_2D, usage);
         const int hasD32 = SDL_GPUTextureSupportsFormat(sDev, SDL_GPU_TEXTUREFORMAT_D32_FLOAT,
@@ -1689,7 +1675,7 @@ static int vk_init(void) {
         if (wantD24 && hasD24S8) {
             sDepthFormat = SDL_GPU_TEXTUREFORMAT_D24_UNORM_S8_UINT;
             sShadowStencil = 1;
-            fprintf(stderr, "bt3: Vulkan: using D24S8 targets (24-bit depth; the default on Adreno, BT3_VK_D24S8)\n");
+            fprintf(stderr, "bt3: Vulkan: using opt-in D24S8 targets (24-bit depth)\n");
         } else if (hasD32S8) {
             sDepthFormat = SDL_GPU_TEXTUREFORMAT_D32_FLOAT_S8_UINT;
             sShadowStencil = 1;
