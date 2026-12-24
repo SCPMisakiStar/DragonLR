@@ -2545,7 +2545,7 @@ int Ui_RetryInit(void) {
     window = sInitWindow;
     device = sInitDevice;
     gl_context = sInitGlContext;
-    snprintf(gpu_name, sizeof(gpu_name), "%s", sGpuName[0] != '\\0' ? sGpuName : sInitGpuName);
+    snprintf(gpu_name, sizeof(gpu_name), "%s", sInitGpuName);
 
     /* Ui_Init may have left only one ImGui backend initialized. Roll it back while the
        owning graphics context/device is still valid before attempting a clean setup. */
