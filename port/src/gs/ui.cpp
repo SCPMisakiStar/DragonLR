@@ -2131,6 +2131,13 @@ static void build(void) {
     }
 }
 
+static std::atomic<bool> sAndroidBackToggle(false);
+
+extern "C" int Port_AndroidToggleSettings(void) {
+    sAndroidBackToggle.store(true, std::memory_order_release);
+    return 1;
+}
+
 static bool sBuilt; // this frame has something to draw: the window, or the line over the picture
 
 void Ui_DrawAgain(SDL_GPUCommandBuffer *cmd, SDL_GPUTexture *target) {
@@ -2374,6 +2381,9 @@ static bool frame_build(void) {
     bool modernHud = sReady && ModernHud_Active();
     meter_count();
     sBuilt = false;
+    if (sAndroidBackToggle.exchange(false, std::memory_order_acq_rel)) {
+        Ui_StartSelectToggle();
+    }
     if (sMiscRequest.exchange(0) != 0 && sReady && !sOpen && !sQuit) { // the launcher's MISC button
         sMisc = true;
         sView = VIEW_PAGE;
