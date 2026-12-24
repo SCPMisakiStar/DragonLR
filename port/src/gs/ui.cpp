@@ -98,6 +98,7 @@ enum { VIEW_PAGE, VIEW_DEBUG, VIEW_CONTROLS };
 static int sView = VIEW_PAGE, sItem = 2;       // the menu: what the right column shows (sItem: a row of the left one)
 static SDL_GPUDevice *sDevice;
 static SDL_Window *sInitWindow;
+static SDL_GPUDevice *sInitDevice;
 static void *sInitGlContext;
 static char sInitGpuName[128];
 static bool sInitRetryAttempted;
@@ -503,6 +504,7 @@ int Ui_Init(SDL_Window *window, SDL_GPUDevice *device, void *gl_context, const c
     ImGui_ImplSDLGPU3_InitInfo info;
 
     sInitWindow = window;
+    sInitDevice = device;
     sInitGlContext = gl_context;
     snprintf(sInitGpuName, sizeof(sInitGpuName), "%s", gpu_name && gpu_name[0] ? gpu_name : "Unavailable");
     sInitRetryAttempted = false;
@@ -2541,7 +2543,7 @@ int Ui_RetryInit(void) {
     if (sInitRetryAttempted || sInitWindow == NULL) return 0;
 
     window = sInitWindow;
-    device = sDevice;
+    device = sInitDevice;
     gl_context = sInitGlContext;
     snprintf(gpu_name, sizeof(gpu_name), "%s", sGpuName[0] != '\\0' ? sGpuName : sInitGpuName);
 
