@@ -43,6 +43,7 @@ public class GameActivity extends SDLActivity {
 
     static native boolean nativeRunning();
     static native boolean nativeSettingsOpen();
+    static native boolean nativeToggleSettings();
     static native boolean nativeMenuTouch();
     /** The app left (true) or came back to (false) the screen: the game stops at its next vertical blank / goes on. */
     static native void nativeAppPause(boolean paused);
@@ -738,6 +739,9 @@ public class GameActivity extends SDLActivity {
         if (touchEditorToolbar != null) {
             closeTouchEditor();
             return;
+        }
+        if (nativeRunning() && nativeToggleSettings()) {
+            return; // Android system Back toggles the TenkaichiDuo overlay while the game is running.
         }
         super.onBackPressed();
     }
