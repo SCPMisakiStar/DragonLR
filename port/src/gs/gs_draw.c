@@ -661,7 +661,7 @@ static void backend_frame_end(void) {
    something and does not look hung. The frame being recorded is set aside and left as it was for the blank's own
    end. At most every 1/30 s. Nothing of the game's state is touched (the renderer's memory is not part of it). */
 int Gs_HoldFrameAvailable(void) {
-    return sBackend != NULL && !(Gs_RenderThreaded() && !Gs_OnRenderThread() && GsGpu_BackendIsGl());
+    return sBackend != NULL && !(Gs_RenderThreaded() && GsGpu_BackendIsGl());
 }
 
 void Gs_HoldFrame(void) {
