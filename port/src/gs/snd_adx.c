@@ -425,6 +425,7 @@ static void SDLCALL feed(void *user, SDL_AudioStream *stream, int additional, in
      effects the rest: the two effect players, the common banks */
 int gPortMusicPercent = 100, gPortSePercent = 100, gPortVoicePercent = 100, gPortStagePercent = 100;
 static float sPortGameAudioGain = 1.0f;
+static int sPortGameAudioPaused;
 /* "Music follows game speed" (Audio tab, setting music_follows_speed, off by default). Off: music and a stage's
    background that loop are played as they are at any game speed: the game never waits for the end of a loop, so
    nothing has to fit, and the songs are heard untouched. What plays once (a jingle, a spoken line) is always
@@ -439,7 +440,7 @@ static float player_gain(Player *p) {
     int ch = (int)(p - sPlayers); /* (the game makes its six players in the order of include/sys/adx.h) */
     int percent = ch == 0 ? gPortMusicPercent : ch == 1 ? gPortStagePercent : ch == 4 || ch == 5 ? gPortVoicePercent : gPortSePercent;
 
-    return p->vol <= -960 ? 0.0f : (float)pow(10.0, (double)p->vol / 200.0) * (float)percent / 100.0f * PortA11y_StreamGain(p) * sPortGameAudioGain;
+    return p->vol <= -960 ? 0.0f : (float)pow(10.0, (double)p->vol / 200.0) * (float)percent / 100.0f * PortA11y_StreamGain(p) * sPortGameAudioGain * (sPortGameAudioPaused ? 0.0f : 1.0f);
 }
 
 static void apply_volume(Player *p) {
@@ -837,7 +838,17 @@ void Port_AudioSetGameGain(float gain) {
     if (gain > 1.0f) gain = 1.0f;
     sPortGameAudioGain = gain;
     for (i = 0; i < MAX_PLAYERS; i++) apply_volume(&sPlayers[i]);
-    PortSe_SetGameGain(gain);
+    PortSe_SetGameGain(sPortGameAudioPaused ? 0.0f : gain);
+}
+
+/* Pause the game's existing streams without stopping or recreating them. */
+void Port_AudioPause(int paused) {
+    int i;
+    sPortGameAudioPaused = paused != 0;
+    for (i = 0; i < MAX_PLAYERS; i++) {
+        apply_volume(&sPlayers[i]);
+    }
+    PortSe_SetGameGain(sPortGameAudioPaused ? 0.0f : sPortGameAudioGain);
 }
 
 /* Remaster-only late-night sound. Checked once per 10-minute local-time block; 0.8% per check,
