@@ -573,6 +573,100 @@ final class TouchControls extends View {
 
     int getSizeScale() { return Math.round(sizeScale * 100); }
 
+    /** Exports a portable, versioned profile that can be reviewed and edited as plain JSON. */
+    String exportProfileJson() {
+        try {
+            org.json.JSONObject root = new org.json.JSONObject();
+            root.put("format", "dragonlr-touch-profile");
+            root.put("schema_version", 1);
+            root.put("style", style);
+            root.put("size_scale_percent", getSizeScale());
+            root.put("opacity", opacity);
+            root.put("controls_visible", controlsEnabled);
+            org.json.JSONArray entries = new org.json.JSONArray();
+            for (Control c : controls) {
+                String key = syncGeometryKey(c);
+                org.json.JSONObject item = new org.json.JSONObject();
+                item.put("id", controlId(c));
+                item.put("x_offset", settings.getFloat(key + "_dx", 0f));
+                item.put("y_offset", settings.getFloat(key + "_dy", 0f));
+                item.put("size_multiplier", settings.getFloat(key + "_scale", 1f));
+                entries.put(item);
+            }
+            root.put("controls", entries);
+            return root.toString(2);
+        } catch (org.json.JSONException impossible) {
+            throw new IllegalStateException("Could not serialize touch profile", impossible);
+        }
+    }
+
+    /** Validates the complete JSON before committing any preference changes. */
+    boolean importProfileJson(String json) {
+        try {
+            org.json.JSONObject root = new org.json.JSONObject(json);
+            if (!"dragonlr-touch-profile".equals(root.getString("format"))
+                    || root.getInt("schema_version") != 1) return false;
+
+            int importedStyle = root.getInt("style");
+            int importedSize = root.getInt("size_scale_percent");
+            int importedOpacity = root.getInt("opacity");
+            boolean importedVisible = root.getBoolean("controls_visible");
+            if (importedStyle < STYLE_CLASSIC || importedStyle > STYLE_GOLD
+                    || importedSize < 80 || importedSize > 120
+                    || importedOpacity < 20 || importedOpacity > 90) return false;
+
+            org.json.JSONArray entries = root.getJSONArray("controls");
+            if (entries.length() < 1 || entries.length() > controls.size()) return false;
+            java.util.HashSet<String> seen = new java.util.HashSet<>();
+            org.json.JSONObject[] validated = new org.json.JSONObject[entries.length()];
+            for (int i = 0; i < entries.length(); i++) {
+                org.json.JSONObject item = entries.getJSONObject(i);
+                String id = item.getString("id");
+                if (findControl(id) == null || !seen.add(id)) return false;
+                double dx = item.getDouble("x_offset");
+                double dy = item.getDouble("y_offset");
+                double scale = item.getDouble("size_multiplier");
+                if (Double.isNaN(dx) || Double.isInfinite(dx) || Math.abs(dx) > 1.5
+                        || Double.isNaN(dy) || Double.isInfinite(dy) || Math.abs(dy) > 1.5
+                        || Double.isNaN(scale) || Double.isInfinite(scale)
+                        || scale < 0.35 || scale > 2.5) return false;
+                validated[i] = item;
+            }
+
+            android.content.SharedPreferences.Editor edit = settings.edit()
+                    .putInt("touch_style", importedStyle)
+                    .putInt("touch_size", importedSize)
+                    .putInt("touch_opacity", importedOpacity)
+                    .putBoolean("touch_visible", importedVisible);
+            for (org.json.JSONObject item : validated) {
+                String key = "touch_sync_" + item.getString("id");
+                edit.putFloat(key + "_dx", (float) item.getDouble("x_offset"))
+                        .putFloat(key + "_dy", (float) item.getDouble("y_offset"))
+                        .putFloat(key + "_scale", (float) item.getDouble("size_multiplier"));
+            }
+            if (!edit.commit()) return false;
+
+            style = importedStyle;
+            sizeScale = importedSize / 100.0f;
+            opacity = importedOpacity;
+            controlsEnabled = importedVisible;
+            hidden = false;
+            for (Control c : controls) {
+                c.active = c == toggle || c == menu || style != STYLE_HYBRID
+                        || settings.getBoolean(activeKey(c), false);
+            }
+            selected = null;
+            editorPointer = -1;
+            if (getWidth() > 0 && getHeight() > 0) {
+                onSizeChanged(getWidth(), getHeight(), getWidth(), getHeight());
+            }
+            invalidate();
+            return true;
+        } catch (Exception invalidProfile) {
+            return false;
+        }
+    }
+
     void toggleControlsEnabled() {
         controlsEnabled = !controlsEnabled;
         if (!controlsEnabled) releaseControls();
