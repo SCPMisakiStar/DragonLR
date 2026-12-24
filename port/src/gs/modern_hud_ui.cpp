@@ -33,7 +33,7 @@
 #include "modern_hud_art.h"
 
 extern "C" int Port_HudSwap(void);
-extern "C" int Port_GameplayModern(void);
+extern "C" int Port_GameplayModernHud(void);
 extern "C" unsigned PortPanels_ReadFailures(void);
 extern "C" int Hud_GetModernVisibility(void); // battle/hud_a.c: original HUD visibility and replay mode
 extern "C" void Port_SettingSave(const char *name, int value);
@@ -370,7 +370,7 @@ bool ModernHud_Active(void) {
     sFrameSnapshotReady = false;
     load();
     const int hudVisibility = Hud_GetModernVisibility();
-    if (!Port_GameplayModern()) {
+    if (!Port_GameplayModernHud()) {
         return false;
     }
     if (hudVisibility == 0) {
@@ -788,7 +788,7 @@ static void draw_switch_emblem(ImDrawList *dl, const FpSide &side, ImVec2 center
 void ModernHud_Draw(void) {
     load();
     const int hudVisibility = Hud_GetModernVisibility();
-    if (!sFrameSnapshotReady || !Port_GameplayModern() || hudVisibility == 0 || gUiPresentW <= 0 || gUiPresentH <= 0 ||
+    if (!sFrameSnapshotReady || !Port_GameplayModernHud() || hudVisibility == 0 || gUiPresentW <= 0 || gUiPresentH <= 0 ||
         !sSt.battle || sSt.mode == 7) {
         return;
     }
