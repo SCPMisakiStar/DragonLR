@@ -384,7 +384,13 @@ final class TouchControls extends View {
         return layoutPrefix() + controlId(c);
     }
 
+    /** Standard designs share geometry; Aura Ki and Hybrid each have an isolated geometry group. */
     private String syncGeometryKey(Control c) {
+        String group = style == STYLE_AURA ? "aura_" : style == STYLE_HYBRID ? "hybrid_" : "standard_";
+        return "touch_sync_" + group + controlId(c);
+    }
+
+    private String legacySyncGeometryKey(Control c) {
         return "touch_sync_" + controlId(c);
     }
 
@@ -412,7 +418,19 @@ final class TouchControls extends View {
             return;
         }
 
-        // Migrate an older per-design layout into the shared adjustment model.
+        // Migrate the former globally shared geometry into the currently selected group.
+        String legacySyncKey = legacySyncGeometryKey(c);
+        if (settings.contains(legacySyncKey + "_dx")) {
+            settings.edit()
+                    .putFloat(syncKey + "_dx", settings.getFloat(legacySyncKey + "_dx", 0f))
+                    .putFloat(syncKey + "_dy", settings.getFloat(legacySyncKey + "_dy", 0f))
+                    .putFloat(syncKey + "_scale", settings.getFloat(legacySyncKey + "_scale", 1f))
+                    .apply();
+            applySyncedGeometry(c, width, height);
+            return;
+        }
+
+        // Migrate an older per-design layout into the currently selected group.
         if (settings.contains(key + "_x")) {
             float oldX = settings.getFloat(key + "_x", c.x / width) * width;
             float oldY = settings.getFloat(key + "_y", c.y / height) * height;
@@ -679,8 +697,9 @@ final class TouchControls extends View {
     void resetLayout() {
         android.content.SharedPreferences.Editor edit = settings.edit();
         for (String key : settings.getAll().keySet()) {
-            // Geometry is shared across designs, so reset it for every design.
-            boolean sharedGeometry = key.startsWith("touch_sync_");
+            // Reset only the active synchronization group; other groups keep their layouts.
+            boolean sharedGeometry = key.startsWith("touch_sync_" +
+                    (style == STYLE_AURA ? "aura_" : style == STYLE_HYBRID ? "hybrid_" : "standard_"));
             boolean legacyGeometry = (key.startsWith("layout_") || key.startsWith("layout_s"))
                     && (key.endsWith("_x") || key.endsWith("_y") || key.endsWith("_r"));
             boolean ownShape = (style == STYLE_CLASSIC
