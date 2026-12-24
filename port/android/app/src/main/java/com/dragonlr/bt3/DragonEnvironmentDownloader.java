@@ -62,6 +62,10 @@ final class DragonEnvironmentDownloader {
                 "Ciclo de día y noche, clima dinámico, niebla de profundidad, iluminación solar direccional, partículas 3D y tormentas."));
         list.add(new Pkg("InfiniteWorldHUD", "Infinite World HUD",
                 "HUD de combate estilo Dragon Ball Z: Infinite World dibujado sobre la imagen: marco, retrato, vida, ki y equipo."));
+        list.add(new Pkg("InfiniteWorldAnnouncements", "Anuncios Infinite World",
+                "Anuncios de técnicas estilo Infinite World con panel, cinta y cápsulas gráficas."));
+        list.add(new Pkg("Camera2D", "Cámara 2D",
+                "Cámara lateral 2D con encuadre compartido y división automática de pantalla."));
         return list;
     }
 
