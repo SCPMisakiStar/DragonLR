@@ -17,6 +17,7 @@
 #include "imgui_impl_sdlgpu3.h"
 #include "imgui_impl_opengl3.h"
 #include "ui.h"
+extern "C" void Port_GamePauseSet(int paused);
 #include "ui_android.h"
 #include "namefont.h"
 #include "../port_release.h"
@@ -583,6 +584,7 @@ static void set_open(bool open) {
     sCapKind = 0;
     gPortInputCapture = 0;
     input_owner();
+    Port_GamePauseSet(open ? 1 : 0);
 }
 
 // Queried by Android's touch overlay so settings touches reach SDL instead of virtual game buttons.
@@ -595,6 +597,10 @@ extern "C" int Port_AndroidUiOpen(void) {
 extern "C" int gPortMenuTouch;
 extern "C" int gPortMiscButton;
 static std::atomic<int> sMiscRequest(0); // the launcher's MISC button was tapped (set on its thread, taken by the draw)
+static std::atomic<int> sAndroidBackToggle(0); // Android system Back, consumed on the renderer thread
+extern "C" void Port_AndroidToggleSettings(void) {
+    sAndroidBackToggle.store(1, std::memory_order_release);
+}
 // click 0: is the MISC button wanted on screen (Options screen / the fight's pause menu); click 1: it was tapped.
 extern "C" int Port_AndroidMiscButton(int click) {
     if (click != 0) {
@@ -2310,6 +2316,9 @@ static bool frame_build(void) {
     bool modernHud = sReady && ModernHud_Active();
     meter_count();
     sBuilt = false;
+    if (sReady && sAndroidBackToggle.exchange(0, std::memory_order_acq_rel) != 0) {
+        Ui_StartSelectToggle();
+    }
     if (sMiscRequest.exchange(0) != 0 && sReady && !sOpen && !sQuit) { // the launcher's MISC button
         sMisc = true;
         sView = VIEW_PAGE;
