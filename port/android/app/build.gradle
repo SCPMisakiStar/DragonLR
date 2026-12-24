@@ -13,9 +13,8 @@ android {
     ndkVersion = System.getenv("BT3_NDK_VERSION") ?: "27.2.12479018"
 
     defaultConfig {
-        // Keep the package ID used by published APKs so Android upgrades the existing app
-        // and retains its private files and Android/data/com.dragonlr.bt3/files directory.
-        applicationId "com.dragonlr.bt3"
+        // Keep the original application ID used before the accidental package-ID change.
+        applicationId "com.tenkaichi.duo"
         minSdk 29
         targetSdk 35
         versionCode((System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger())
