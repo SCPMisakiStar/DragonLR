@@ -255,12 +255,6 @@ int Port_GameplayModern(void) {
     return Port_Setting("gameplay_modern", 0) != 0;
 }
 
-/* The Sparking Zero HUD is independently configurable. Until the user saves
- * this new setting, inherit the old master toggle to preserve existing setups. */
-int Port_GameplayModernHud(void) {
-    return Port_Setting("gameplay_modern_hud", Port_GameplayModern()) != 0;
-}
-
 /* Linked transformations are a Gameplay Modern feature; their saved toggle cannot bypass the master option. */
 int Port_GameplayLinkedTransformations(void) {
     return Port_GameplayModern() && Port_Setting("gameplay_linked_transformations", 1) != 0;
