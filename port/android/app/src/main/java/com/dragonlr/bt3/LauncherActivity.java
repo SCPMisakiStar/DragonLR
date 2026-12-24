@@ -2233,6 +2233,9 @@ public class LauncherActivity extends Activity {
             addSideEngineChoice(content, "Cadena de brillo del juego (rendimiento)", "gpu_glare_chain", 1, 8,
                     new int[] {0, 1, 2}, new String[] {"Completa (original)", "Mínima (recomendada)", "A la mitad"});
             addSettingNote(content, "Solo Vulkan. El juego calcula un color medio de la escena con unos 14 pases minúsculos de 64x64; cada pase cuesta lo mismo a la GPU sin importar su tamaño. Esta opción recorta esa cadena (Mínima deja 3 pases, A la mitad deja la mitad). El color medio queda algo menos asentado, así que el brillo de las auras puede cambiar un poco: compara un combate con y sin ella. Se aplica al instante.");
+            addSideEngineChoice(content, "Sombreado toon de los luchadores (rendimiento)", "gpu_fighter_toon", 1, 8,
+                    new int[] {1, 0}, new String[] {"Activado (original)", "Desactivado"});
+            addSettingNote(content, "Cada luchador se dibuja en dos capas: la textura y encima el sombreado toon. En un combate eso son unos mil draws por capa y en una GPU modesta (por ejemplo Adreno 610) el tiempo de GPU sigue al número de draws. Desactivado omite la segunda capa: casi la mitad de los draws de los luchadores, a cambio de perder el sombreado tipo cel. No altera la lógica del juego. Se aplica en unos segundos, incluso con el juego en segundo plano.");
             addSideEngineToggle(content, "Caché de destinos GS para VU0 (experimental)", "gpu_vu0_state_cache", 0, 8);
             addSettingNote(content, "Mantiene en caché hasta cuatro destinos GS usados recientemente por la preparación VU0. Cada acierto comprueba que la ranura siga apuntando al mismo framebuffer y actualiza su último uso; las asignaciones, liberaciones, generaciones y estados stale siguen pasando por la ruta original. Desactivado por defecto. Requiere reiniciar el juego.");
         } else if (panel == 7) {

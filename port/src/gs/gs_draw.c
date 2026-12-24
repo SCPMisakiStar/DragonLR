@@ -808,6 +808,7 @@ GsTarget gsTargets[MAX_TARGETS];
 int gsTargetCount;
 int gsTexCount;
 unsigned gsFxOff;
+int gsFighterToon = 1; /* the setting "gpu_fighter_toon": the fighters' second (toon shading) layer; off = half the fighters' draws */
 int gsGlowPercent = GLOW_DEFAULT;
 int gsGlarePercent = GLOW_DEFAULT;
 int gsSharpBlur = 1; /* the setting "Sharp stage blur" (sharp_blur): see draw_state */
@@ -3651,6 +3652,9 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     if (GS_NO_PICTURE) { /* a frame that is only being re-run, or one that is skipped: nothing is drawn */
         return;
     }
+    if (layer == 1 && !gsFighterToon) { /* the toon shading layer left out (Avanzado > Rendimiento): fewer draws on weak GPUs */
+        return;
+    }
     Vu0Uniform u;
     GsDraw d, *last;
     float us, vs;
@@ -4201,6 +4205,7 @@ void GsDraw_SettingsPoll(void) {
         GsDraw_WindowShape();
     }
     gsFxOff = (unsigned)(Port_Setting("fx_off", 0)) & 255;
+    gsFighterToon = Port_Setting("gpu_fighter_toon", 1) != 0;
     reduction = Port_Setting("fx_reduction", 100);
     reduction = reduction < 0 ? 0 : reduction > 100 ? 100 : reduction;
     if (reduction <= 0) gsFxOff |= 0x7F;
