@@ -2718,9 +2718,7 @@ public class LauncherActivity extends Activity {
             addSettingNote(content, "Las opciones avanzadas de fuentes y tipografías permanecen en el apartado UI del menú interno porque dependen del catálogo de fuentes nativo.");
         } else if (category == 8) {
             addEngineToggle(content, "Estilo Sparking Zero", "gameplay_modern", 0);
-            addSettingNote(content, "Activa el esquema de controles y las mecánicas de gameplay inspiradas en Sparking Zero. El HUD se configura por separado.");
-            addEngineToggle(content, "HUD Sparking Zero", "gameplay_modern_hud", engineSetting("gameplay_modern", 0));
-            addSettingNote(content, "Muestra el HUD nativo estilo Sparking Zero independientemente del estilo de controles y gameplay. Puedes usar el HUD moderno con el gameplay clásico o desactivarlo aunque el estilo Sparking Zero esté activo.");
+            addSettingNote(content, "Activa el esquema de controles, las mecánicas de gameplay y el HUD inspirados en Sparking Zero.");
             addEngineChoice(content, "Estilo de controles", "gameplay_controls", 1,
                     new int[] {0, 1},
                     new String[] {"Controles clásicos", "Controles modernos"});
