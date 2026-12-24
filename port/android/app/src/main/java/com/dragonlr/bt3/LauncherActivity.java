@@ -455,11 +455,16 @@ public class LauncherActivity extends Activity {
         option.setFocusable(enabled);
         if (!enabled) option.setTextColor(DISABLED_COLOR);
 
-        // Repartir el alto del marco azul entre todas las opciones para aprovecharlo.
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+        // Mantener la distribución vertical, pero limitar la zona táctil al texto.
+        LinearLayout item = new LinearLayout(this);
+        item.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams itemParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
-        if (column.getChildCount() > 0) params.topMargin = dp(1);
-        column.addView(option, params);
+        if (column.getChildCount() > 0) itemParams.topMargin = dp(1);
+        column.addView(item, itemParams);
+        item.addView(option, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
         option.setOnClickListener(v -> {
             if (!transitioning) {
                 clearHighlight();
