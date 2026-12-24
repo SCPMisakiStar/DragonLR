@@ -33,6 +33,8 @@ final class TouchControls extends View {
         final int axis;     // a stick's X axis, or a trigger's axis, or -1
         final boolean stick;
         float x, y, r;
+        // Unmodified geometry for this control in the active design.
+        float baseX, baseY, baseR;
         float press;        // 0 at rest .. 1 fully pressed: drives the grow animation
         float homeX, homeY; // floating stick: where it rests
         boolean floating;   // floating stick: moved under the finger for now
@@ -215,6 +217,9 @@ final class TouchControls extends View {
         c.x = x;
         c.y = y;
         c.r = r * sizeScale;
+        c.baseX = x;
+        c.baseY = y;
+        c.baseR = c.r;
     }
 
     @Override
@@ -379,15 +384,46 @@ final class TouchControls extends View {
         return layoutPrefix() + controlId(c);
     }
 
+    private String syncGeometryKey(Control c) {
+        return "touch_sync_" + controlId(c);
+    }
+
+    private void applySyncedGeometry(Control c, int width, int height) {
+        String key = syncGeometryKey(c);
+        if (!settings.contains(key + "_dx")) return;
+        float dx = settings.getFloat(key + "_dx", 0f) * width;
+        float dy = settings.getFloat(key + "_dy", 0f) * height;
+        float scale = Math.max(0.35f, Math.min(2.5f, settings.getFloat(key + "_scale", 1f)));
+        c.r = Math.max(height * 0.025f, Math.min(height * 0.24f, c.baseR * scale));
+        c.x = Math.max(c.r, Math.min(width - c.r, c.baseX + dx));
+        c.y = Math.max(c.r, Math.min(height - c.r, c.baseY + dy));
+    }
+
     private void loadControlLayout(Control c, int width, int height) {
         if (width <= 0 || height <= 0) return;
         String key = layoutKey(c);
-        if (settings.contains(key + "_x")) {
-            c.x = settings.getFloat(key + "_x", c.x / width) * width;
-            c.y = settings.getFloat(key + "_y", c.y / height) * height;
-            c.r = Math.max(height * 0.025f,
-                    Math.min(height * 0.24f, settings.getFloat(key + "_r", c.r / height) * height));
+        if (settings.contains(key + "_shape")) {
             c.shape = Math.max(0, Math.min(3, settings.getInt(key + "_shape", 0)));
+        }
+
+        String syncKey = syncGeometryKey(c);
+        if (settings.contains(syncKey + "_dx")) {
+            applySyncedGeometry(c, width, height);
+            return;
+        }
+
+        // Migrate an older per-design layout into the shared adjustment model.
+        if (settings.contains(key + "_x")) {
+            float oldX = settings.getFloat(key + "_x", c.x / width) * width;
+            float oldY = settings.getFloat(key + "_y", c.y / height) * height;
+            float oldR = settings.getFloat(key + "_r", c.r / height) * height;
+            float scale = c.baseR > 0f ? oldR / c.baseR : 1f;
+            settings.edit()
+                    .putFloat(syncKey + "_dx", (oldX - c.baseX) / width)
+                    .putFloat(syncKey + "_dy", (oldY - c.baseY) / height)
+                    .putFloat(syncKey + "_scale", Math.max(0.35f, Math.min(2.5f, scale)))
+                    .apply();
+            applySyncedGeometry(c, width, height);
         }
     }
 
@@ -398,14 +434,17 @@ final class TouchControls extends View {
 
     private void saveLayout() {
         if (getWidth() <= 0 || getHeight() <= 0) return;
+        int width = getWidth(), height = getHeight();
         android.content.SharedPreferences.Editor edit = settings.edit();
         for (Control c : controls) {
             if (!c.active && c != toggle && c != menu) continue;
-            String key = layoutKey(c);
-            edit.putFloat(key + "_x", c.x / getWidth());
-            edit.putFloat(key + "_y", c.y / getHeight());
-            edit.putFloat(key + "_r", c.r / getHeight());
-            edit.putInt(key + "_shape", c.shape);
+            String syncKey = syncGeometryKey(c);
+            float scale = c.baseR > 0f ? c.r / c.baseR : 1f;
+            edit.putFloat(syncKey + "_dx", (c.x - c.baseX) / width);
+            edit.putFloat(syncKey + "_dy", (c.y - c.baseY) / height);
+            edit.putFloat(syncKey + "_scale", Math.max(0.35f, Math.min(2.5f, scale)));
+            // Shape remains design-specific; only position and size are synchronized.
+            edit.putInt(layoutKey(c) + "_shape", c.shape);
         }
         edit.apply();
     }
@@ -523,7 +562,10 @@ final class TouchControls extends View {
         float next = Math.max(0.8f, Math.min(1.2f, percent / 100.0f));
         float factor = next / sizeScale;
         sizeScale = next;
-        for (Control c : controls) c.r *= factor;
+        for (Control c : controls) {
+            c.r *= factor;
+            c.baseR *= factor;
+        }
         settings.edit().putInt("touch_size", Math.round(sizeScale * 100)).apply();
         saveLayout();
         invalidate();
@@ -543,11 +585,14 @@ final class TouchControls extends View {
     void resetLayout() {
         android.content.SharedPreferences.Editor edit = settings.edit();
         for (String key : settings.getAll().keySet()) {
-            // The classic keys are "layout_b.." / "layout_a..": the others must survive its reset.
-            boolean own = style == STYLE_CLASSIC
+            // Geometry is shared across designs, so reset it for every design.
+            boolean sharedGeometry = key.startsWith("touch_sync_");
+            boolean legacyGeometry = (key.startsWith("layout_") || key.startsWith("layout_s"))
+                    && (key.endsWith("_x") || key.endsWith("_y") || key.endsWith("_r"));
+            boolean ownShape = (style == STYLE_CLASSIC
                     ? key.startsWith("layout_b") || key.startsWith("layout_a")
-                    : key.startsWith(layoutPrefix());
-            if (own) edit.remove(key);
+                    : key.startsWith(layoutPrefix())) && key.endsWith("_shape");
+            if (sharedGeometry || legacyGeometry || ownShape) edit.remove(key);
         }
         if (style == STYLE_HYBRID) {
             for (Control c : controls) {
