@@ -64,11 +64,9 @@ static int sKeys[2][PORT_ACTIONS], sPadBtn[2][PORT_PAD_BUTTONS], sPadSlot[2];
    passed; 0..PORT_DEADZONE_MAX = a round one of that many percent, stick_bytes below), and vibration (on, strength
    in percent). */
 static int sDeadzone[2][2], sVib[2][2];
-/* What opens and closes the settings window: a key (F1) and a controller button (none), both of the settings
-   window's list; and START + SELECT of any controller together, always. */
+/* What opens and closes the settings window: its configured key or controller button. */
 static int sOverlayKey = SDL_SCANCODE_F1, sOverlayPad = -1;
 static int sChatKey = SDL_SCANCODE_TAB; /* opens the online chat's line (setting key_chat; Tab by default) */
-static int sComboLatch; /* START + SELECT has opened or closed the window and is still held */
 static int sSwallow; /* a controller opened or closed the window: nothing of the controllers reaches the game until those buttons are let go */
 static volatile int sKeySwallow; /* the chat's line was sent or put away: nothing of the keyboard reaches the game until no bound key is held
                                     (Enter, which sends it, is START) */
@@ -142,10 +140,7 @@ int PortInput_Hotkey(const SDL_Event *ev) {
     /* The event thread may race the game's periodic device refresh. Keep the
        SDL_Gamepad pointer valid until its button state has been consumed. */
     PortDevices_Lock();
-    if (ev->type == SDL_EVENT_GAMEPAD_BUTTON_UP &&
-        (ev->gbutton.button == SDL_GAMEPAD_BUTTON_START || ev->gbutton.button == SDL_GAMEPAD_BUTTON_BACK)) {
-        sComboLatch = 0;
-    } else if (!gPortInputCapture && ev->type == SDL_EVENT_KEY_DOWN && !ev->key.repeat) {
+    if (!gPortInputCapture && ev->type == SDL_EVENT_KEY_DOWN && !ev->key.repeat) {
         result = sOverlayKey > 0 && (int)ev->key.scancode == sOverlayKey;
     } else if (!gPortInputCapture && ev->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
         SDL_Gamepad *g = SDL_GetGamepadFromID(ev->gbutton.which);
@@ -153,15 +148,6 @@ int PortInput_Hotkey(const SDL_Event *ev) {
         if (sOverlayPad >= 0 && b == sOverlayPad) {
             sSwallow = 1;
             result = 1;
-        } else if (g != NULL && (b == SDL_GAMEPAD_BUTTON_START || b == SDL_GAMEPAD_BUTTON_BACK) &&
-                   SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_START) &&
-                   SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_BACK)) {
-            /* START + SELECT is latched once per press, including simultaneous down events. */
-            sSwallow = 1;
-            if (!sComboLatch) {
-                sComboLatch = 1;
-                result = 2;
-            }
         }
     }
     PortDevices_Unlock();
