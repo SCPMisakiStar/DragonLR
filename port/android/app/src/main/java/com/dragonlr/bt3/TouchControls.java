@@ -87,7 +87,7 @@ final class TouchControls extends View {
         settings = context.getSharedPreferences("dragonlr_game_settings", Context.MODE_PRIVATE);
         controlsEnabled = settings.getBoolean("touch_visible", true);
         sizeScale = Math.max(0.8f, Math.min(1.2f, settings.getInt("touch_size", 104) / 100.0f));
-        opacity = Math.max(20, Math.min(90, settings.getInt("touch_opacity", 50)));
+        opacity = Math.max(0, Math.min(90, settings.getInt("touch_opacity", 50)));
         style = validStyle(settings.getInt("touch_style", STYLE_PS2));
         for (Control c : controls) {
             c.color = settings.getInt(colorKey(c), NO_COLOR);
@@ -597,7 +597,7 @@ final class TouchControls extends View {
     }
 
     void setOpacity(int value, boolean persist) {
-        opacity = Math.max(20, Math.min(90, value));
+        opacity = Math.max(0, Math.min(90, value));
         if (persist) settings.edit().putInt("touch_opacity", opacity).apply();
         invalidate();
     }
@@ -659,7 +659,7 @@ final class TouchControls extends View {
             boolean importedVisible = root.getBoolean("controls_visible");
             if (importedStyle < STYLE_CLASSIC || importedStyle > STYLE_GOLD
                     || importedSize < 80 || importedSize > 120
-                    || importedOpacity < 20 || importedOpacity > 90) return false;
+                    || importedOpacity < 0 || importedOpacity > 90) return false;
 
             org.json.JSONArray entries = root.getJSONArray("controls");
             if (entries.length() < 1 || entries.length() > controls.size()) return false;
@@ -972,17 +972,24 @@ final class TouchControls extends View {
     }
 
     private void drawControl(Canvas canvas, Control c, boolean editing) {
+        // Apply opacity to the complete control (including utility controls) without
+        // changing its hit area or touch handling. At 0%, it remains fully interactive.
+        int layer = canvas.saveLayerAlpha(c.x - c.r * 2.0f, c.y - c.r * 2.0f,
+                c.x + c.r * 2.0f, c.y + c.r * 2.0f,
+                Math.round(opacity * 255.0f / 100.0f));
         if (c == toggle || c == menu) {
             drawUtilityControl(canvas, c, editing);
+            canvas.restoreToCount(layer);
             return;
         }
-        int alpha = Math.round(opacity * 255.0f / 100.0f);
+        int alpha = 255;
         int visualStyle = selectedStyle(c);
         if (visualStyle != STYLE_CLASSIC) {
             boolean face = c == cross || c == circle || c == triangle;
             float anchorX = face ? auraAttackAnchorX() : auraPadCenterX();
             float anchorY = face ? auraAttackAnchorY() : auraPadCenterY();
             skins.draw(canvas, visualStyle, c, alpha, editing && c == selected, anchorX, anchorY);
+            canvas.restoreToCount(layer);
             return;
         }
         boolean tinted = c.color != NO_COLOR;
@@ -1007,6 +1014,7 @@ final class TouchControls extends View {
             paint.setTextSize(c.r * (label.length() > 3 ? 0.6f : 0.85f));
             canvas.drawText(label, c.x, c.y - (paint.ascent() + paint.descent()) / 2, paint);
         }
+        canvas.restoreToCount(layer);
     }
 
     private void drawUtilityControl(Canvas canvas, Control c, boolean editing) {
