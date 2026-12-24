@@ -40,6 +40,7 @@ public class GameActivity extends SDLActivity {
     private View touchAddPanel;
     private android.os.PowerManager thermalPowerManager;
     private android.os.PowerManager.OnThermalStatusChangedListener thermalStatusListener;
+    private android.window.OnBackInvokedCallback systemBackCallback;
 
     static native boolean nativeRunning();
     static native boolean nativeSettingsOpen();
@@ -95,6 +96,11 @@ public class GameActivity extends SDLActivity {
         // Enforce landscape at runtime as well as in AndroidManifest.xml.
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
         applyImmersiveMode();
+        if (Build.VERSION.SDK_INT >= 33) {
+            systemBackCallback = this::onBackPressed;
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, systemBackCallback);
+        }
         watchThermal();
         getWindow().getDecorView().setOnSystemUiVisibilityChangeListener(
                 visibility -> applyImmersiveMode());
@@ -748,6 +754,10 @@ public class GameActivity extends SDLActivity {
 
     @Override
     protected void onDestroy() {
+        if (Build.VERSION.SDK_INT >= 33 && systemBackCallback != null) {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(systemBackCallback);
+            systemBackCallback = null;
+        }
         stopWatchingThermal();
         closeAddControlPicker();
         closeColorPicker(false);
