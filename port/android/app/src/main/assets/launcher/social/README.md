@@ -2,6 +2,6 @@
 
 Coloca aquí las imágenes de acceso a redes sociales del Launcher.
 
-- Discord: `discord.png`
+- Discord: `discord.png` (archivo esperado: `port/android/app/src/main/assets/launcher/social/discord.png`).
 
-Usa formato PNG con transparencia si es posible. Esta carpeta queda preparada para incorporar el acceso visual de Discord; el enlace y la integración en la interfaz se añadirán en un cambio posterior.
+El acceso de Discord se muestra en la esquina inferior derecha del Launcher. Su área de visualización y pulsación es cuadrada (1:1), independientemente de la proporción original de la imagen. Se recomienda PNG con transparencia.
