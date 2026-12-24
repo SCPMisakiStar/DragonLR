@@ -23,7 +23,7 @@
 #define GAME_PTR *__ptr32 __uptr
 
 extern int gPortResim; /* gs/state.c: blanks being run again */
-extern int Port_GameplayModernHud(void); /* plat_settings.c: independent Sparking Zero HUD toggle */
+extern int Port_GameplayModern(void);
 
 /* src/battle/btl_char_mgr.c / btl_seq.c: there from Battle_Init to Battle_Term, NULL outside (see a11y_game.c) */
 extern void GAME_PTR gBtlChars;
@@ -526,7 +526,7 @@ void PortPanels_GameTick(void) {
         }
     }
     if (__atomic_exchange_n(&sMhDirty, 0, __ATOMIC_ACQ_REL)) {
-        sMhOn = Port_GameplayModernHud() != 0;
+        sMhOn = Port_GameplayModern() != 0;
     }
     __atomic_store_n(&sMhHide, sMhOn && st.battle && st.gauges ? (1 | 2 | 4) : 0, __ATOMIC_RELEASE);
     __atomic_add_fetch(&sSeq, 1, __ATOMIC_ACQ_REL);
