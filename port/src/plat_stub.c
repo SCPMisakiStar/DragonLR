@@ -198,6 +198,7 @@ PORT_HOST static int sPaceSlack;
 PORT_HOST static pthread_mutex_t sAppLock = PTHREAD_MUTEX_INITIALIZER;
 PORT_HOST static pthread_cond_t sAppCond = PTHREAD_COND_INITIALIZER;
 PORT_HOST static volatile int sAppPaused;
+PORT_HOST static int sOverlayPaused;
 
 extern void Port_SettingsWrite(void);
 extern void CoreRuntime_AppPause(int paused); /* gs/core_runtime.c: observes the lifecycle, changes nothing */
@@ -213,6 +214,57 @@ int Port_AndroidAppPause(int paused) {
     }
     fprintf(stderr, "bt3: app %s\n", paused ? "in the background: the game waits" : "back on screen");
     return 1;
+}
+
+/* The game thread waits at its next blank. Gs_HoldFrame re-presents the last completed picture
+   and runs the existing overlay/event path; the game state and renderer resources stay untouched. */
+extern int Gs_HoldFrameAvailable(void); /* gs/gs_draw.c: false when a threaded GL context cannot be driven here */
+extern void Gs_HoldFrame(void);
+extern void Port_AudioPause(int paused); /* gs/snd_adx.c: preserve streams and their current gain */
+
+int Port_GamePauseSet(int paused) {
+    if (paused && (Port_NetSession() || Port_NetActive() || !Gs_HoldFrameAvailable())) {
+        return 0; /* never pause an online session, or block a renderer that cannot redraw from this thread */
+    }
+    pthread_mutex_lock(&sAppLock);
+    sOverlayPaused = paused != 0;
+    pthread_cond_broadcast(&sAppCond);
+    pthread_mutex_unlock(&sAppLock);
+    return 1;
+}
+
+static void game_pause_wait(void) {
+    int audioPaused = 0;
+    struct timespec delay;
+    delay.tv_sec = 0;
+    delay.tv_nsec = 8000000L;
+    for (;;) {
+        int appPaused, overlayPaused;
+        pthread_mutex_lock(&sAppLock);
+        while (!sOverlayPaused && !sAppPaused) {
+            pthread_cond_wait(&sAppCond, &sAppLock);
+        }
+        appPaused = sAppPaused != 0;
+        overlayPaused = sOverlayPaused != 0;
+        pthread_mutex_unlock(&sAppLock);
+
+        if (appPaused) {
+            app_pause_wait();
+            continue;
+        }
+        if (!overlayPaused) {
+            break;
+        }
+        if (!audioPaused) {
+            Port_AudioPause(1);
+            audioPaused = 1;
+        }
+        Gs_HoldFrame();
+        nanosleep(&delay, NULL);
+    }
+    if (audioPaused) {
+        Port_AudioPause(0);
+    }
 }
 
 static void app_pause_wait(void) {
@@ -232,6 +284,8 @@ static void vblank_wait(void) {
     unsigned long long t, after;
 
     app_pause_wait();
+    game_pause_wait();
+    app_pause_wait(); /* app pause may arrive while the overlay is holding the last frame */
     t = now_ns();
 
     if (gPortPaceShiftNs != 0) {
