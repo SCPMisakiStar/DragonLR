@@ -509,7 +509,7 @@ public class LauncherActivity extends Activity {
             launcherDiscordButton = new ImageView(this);
             launcherDiscordButton.setImageBitmap(launcherDiscordBitmap);
             // El contenedor y la zona táctil son cuadrados aunque el PNG original no lo sea.
-            int buttonSize = dp(52);
+            int buttonSize = dp(32);
             launcherDiscordButton.setScaleType(ImageView.ScaleType.FIT_CENTER);
             launcherDiscordButton.setContentDescription("Abrir servidor de Discord de TenkaichiDuo");
             launcherDiscordButton.setFocusable(true);
@@ -525,8 +525,8 @@ public class LauncherActivity extends Activity {
             launcherDiscordButton.setElevation(dp(24));
             FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
                     buttonSize, buttonSize, Gravity.BOTTOM | Gravity.END);
-            params.rightMargin = dp(16);
-            params.bottomMargin = dp(16);
+            params.rightMargin = dp(10);
+            params.bottomMargin = dp(10);
             launcherContentHost.addView(launcherDiscordButton, params);
         }
         launcherDiscordButton.bringToFront();
