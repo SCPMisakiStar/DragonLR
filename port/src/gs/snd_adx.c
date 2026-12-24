@@ -426,6 +426,7 @@ static void SDLCALL feed(void *user, SDL_AudioStream *stream, int additional, in
 int gPortMusicPercent = 100, gPortSePercent = 100, gPortVoicePercent = 100, gPortStagePercent = 100;
 static float sPortGameAudioGain = 1.0f;
 static int sPortGameAudioPaused;
+static int sPortAudioPauseWasPaused[MAX_PLAYERS];
 /* "Music follows game speed" (Audio tab, setting music_follows_speed, off by default). Off: music and a stage's
    background that loop are played as they are at any game speed: the game never waits for the end of a loop, so
    nothing has to fit, and the songs are heard untouched. What plays once (a jingle, a spoken line) is always
@@ -844,7 +845,28 @@ void Port_AudioSetGameGain(float gain) {
 /* Pause the game's existing streams without stopping or recreating them. */
 void Port_AudioPause(int paused) {
     int i;
-    sPortGameAudioPaused = paused != 0;
+    paused = paused != 0;
+    if (sPortGameAudioPaused == paused) {
+        return;
+    }
+    if (paused) {
+        for (i = 0; i < MAX_PLAYERS; i++) {
+            sPortAudioPauseWasPaused[i] = sPlayers[i].paused;
+        }
+        sPortGameAudioPaused = 1;
+        for (i = 0; i < MAX_PLAYERS; i++) {
+            if (!sPortAudioPauseWasPaused[i]) {
+                ADXT_Pause(&sPlayers[i], 1); /* freezes SDL and miniaudio streams without recreating them */
+            }
+        }
+    } else {
+        sPortGameAudioPaused = 0;
+        for (i = 0; i < MAX_PLAYERS; i++) {
+            if (!sPortAudioPauseWasPaused[i]) {
+                ADXT_Pause(&sPlayers[i], 0);
+            }
+        }
+    }
     for (i = 0; i < MAX_PLAYERS; i++) {
         apply_volume(&sPlayers[i]);
     }
