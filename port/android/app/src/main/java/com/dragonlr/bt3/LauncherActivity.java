@@ -2479,8 +2479,8 @@ public class LauncherActivity extends Activity {
 
     private void addTouchStyleChoice(LinearLayout content) {
         android.content.SharedPreferences prefs = getSharedPreferences(PREFS_GAME_SETTINGS, MODE_PRIVATE);
-        int saved = prefs.getInt("touch_style", TouchControls.STYLE_CLASSIC);
-        int style = saved >= 0 && saved < TouchControls.STYLE_NAMES.length ? saved : TouchControls.STYLE_CLASSIC;
+        int saved = prefs.getInt("touch_style", TouchControls.STYLE_PS2);
+        int style = saved >= 0 && saved < TouchControls.STYLE_NAMES.length ? saved : TouchControls.STYLE_PS2;
         addPanelAction(content, "Estilo de controles · " + TouchControls.STYLE_NAMES[style], true, () -> {
             prefs.edit().putInt("touch_style", (style + 1) % TouchControls.STYLE_NAMES.length).apply();
             showSettingsPanel(activePanel);
@@ -2636,8 +2636,8 @@ public class LauncherActivity extends Activity {
         } else if (category == 4) {
             addPreferenceToggle(content, "Mostrar controles táctiles", "touch_visible", true);
             addTouchStyleChoice(content);
-            addPreferenceSlider(content, "Tamaño de botones", "touch_size", 100, 80, 120, "%");
-            addPreferenceSlider(content, "Opacidad", "touch_opacity", 48, 20, 90, "%");
+            addPreferenceSlider(content, "Tamaño de botones", "touch_size", 104, 80, 120, "%");
+            addPreferenceSlider(content, "Opacidad", "touch_opacity", 50, 20, 90, "%");
             addEngineSlider(content, "Vibración háptica (botones táctiles)", "touch_haptic_strength", 5, 0, 10, "/10");
             addSettingNote(content, "0 desactiva la vibración. El nivel se comparte con el menú interno del juego y solo afecta a los botones táctiles, no a la vibración del mando físico.");
         } else if (category == 5) {
