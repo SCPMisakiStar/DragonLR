@@ -1676,6 +1676,9 @@ static int vk_init(void) {
         }
 #endif
         const int wantD24 = getenv("BT3_VK_D24S8") != NULL ? atoi(getenv("BT3_VK_D24S8")) != 0 : d24Default;
+        fprintf(stderr, "bt3: depth format: D24S8 %s (Adreno default %d, BT3_VK_D24S8 %s); D24S8 supported %d\n",
+                wantD24 ? "wanted" : "not wanted", d24Default, getenv("BT3_VK_D24S8") != NULL ? getenv("BT3_VK_D24S8") : "unset",
+                SDL_GPUTextureSupportsFormat(sDev, SDL_GPU_TEXTUREFORMAT_D24_UNORM_S8_UINT, SDL_GPU_TEXTURETYPE_2D, usage) ? 1 : 0);
         const int hasD32S8 = SDL_GPUTextureSupportsFormat(sDev, SDL_GPU_TEXTUREFORMAT_D32_FLOAT_S8_UINT,
             SDL_GPU_TEXTURETYPE_2D, usage);
         const int hasD32 = SDL_GPUTextureSupportsFormat(sDev, SDL_GPU_TEXTUREFORMAT_D32_FLOAT,
