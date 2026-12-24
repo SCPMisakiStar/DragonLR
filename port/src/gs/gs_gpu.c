@@ -2886,6 +2886,11 @@ static void vk_frame_end(void) {
     { extern void Port_LagMark(int what); Port_LagMark('E'); }
     while (SDL_PollEvent(&ev)) {
         core_runtime_feed(&ev);
+        if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_AC_BACK && !ev.key.repeat) { /* the phone's Back, as SDL gets it */
+            extern int Port_AndroidToggleSettings(void);
+            Port_AndroidToggleSettings();
+            continue;
+        }
         if (ev.type == SDL_EVENT_QUIT) {
             CoreRuntime_Stop("SDL quit");
             exit(0);

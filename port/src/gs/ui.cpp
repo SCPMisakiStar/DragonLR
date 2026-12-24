@@ -2143,7 +2143,19 @@ static void build(void) {
 
 static std::atomic<bool> sAndroidBackToggle(false);
 
+static std::atomic<Uint64> sBackLast(0);
+
+/* Back arrives by two roads: Activity.onBackPressed / the OnBackInvokedCallback (Java, nativeToggleSettings), and
+   SDL's own key event SDLK_AC_BACK (SDLSurface hands a navigation-bar Back key to SDL and consumes it, so Java may
+   never see it). Either one asks here; a second ask within 300 ms is the same press. */
 extern "C" int Port_AndroidToggleSettings(void) {
+    Uint64 now = SDL_GetTicks();
+    Uint64 last = sBackLast.load(std::memory_order_acquire);
+    if (last != 0 && now - last < 300) {
+        return 1;
+    }
+    sBackLast.store(now, std::memory_order_release);
+    fprintf(stderr, "bt3: Back pressed: the Start + Select menu is toggled\n");
     sAndroidBackToggle.store(true, std::memory_order_release);
     return 1;
 }

@@ -746,6 +746,8 @@ public class GameActivity extends SDLActivity {
             closeTouchEditor();
             return;
         }
+        DiagnosticsManager.recordToPath(getIntent() != null ? getIntent().getStringExtra("dragonlr.diagnostic.path") : null,
+                "Botón Atrás pulsado en el juego.");
         if (nativeToggleSettings()) {
             return; // Android system Back toggles the TenkaichiDuo overlay while the game is running.
         }
