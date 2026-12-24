@@ -402,6 +402,10 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_dragonlr_bt3_GameActivity_nativeS
     return Android_GameApiSettingsOpen() ? JNI_TRUE : JNI_FALSE;
 }
 
+extern "C" JNIEXPORT jboolean JNICALL Java_com_dragonlr_bt3_GameActivity_nativeToggleSettings(JNIEnv *, jclass) {
+    return Android_GameApiToggleSettings() ? JNI_TRUE : JNI_FALSE;
+}
+
 extern "C" JNIEXPORT jboolean JNICALL Java_com_dragonlr_bt3_GameActivity_nativeMenuTouch(JNIEnv *, jclass) {
     return Android_GameApiMenuTouch() ? JNI_TRUE : JNI_FALSE;
 }
