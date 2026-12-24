@@ -851,6 +851,7 @@ uint32_t gDrawXferMaxBytes, gDrawXferMaxPsm, gDrawXferMaxW, gDrawXferMaxH;
 /* VU0 preparation telemetry (BT3_DRAW_LOG); all timers are gated by the diagnostic setting. */
 uint64_t gDrawVuStateNs, gDrawVuUniformNs, gDrawVuIndexNs, gDrawVuRecordNs;
 unsigned gDrawVuStateCalls, gDrawVuStateSame;
+unsigned gDrawVuLayerDraws[8], gDrawVuLayerVerts[8]; /* recorded VU0 draws and vertices by layer (diagnostic line draw-vu-layers) */
 unsigned gDrawVuStripMergeCandidates, gDrawVuSameStateDifferentUniform;
 unsigned gDrawVu4Strips, gDrawVu4Merged;
 uint64_t gDrawVu4IndicesAvoided;
@@ -961,6 +962,8 @@ void GsGpu_ListStart(void) {
     gDrawXferMaxBytes = gDrawXferMaxPsm = gDrawXferMaxW = gDrawXferMaxH = 0;
     gDrawVuStateNs = gDrawVuUniformNs = gDrawVuIndexNs = gDrawVuRecordNs = 0;
     gDrawVuStateCalls = gDrawVuStateSame = 0;
+    memset(gDrawVuLayerDraws, 0, sizeof(gDrawVuLayerDraws));
+    memset(gDrawVuLayerVerts, 0, sizeof(gDrawVuLayerVerts));
     gDrawVuStripMergeCandidates = gDrawVuSameStateDifferentUniform = 0;
     gDrawVu4Strips = gDrawVu4Merged = 0;
     gDrawVu4IndicesAvoided = 0;
@@ -3777,6 +3780,8 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
     }
     memcpy(&gsVuVerts[gsVuVertCount * 12], vertices, count * 48);
     gsVuVertCount += count;
+    gDrawVuLayerDraws[layer & 7]++;
+    gDrawVuLayerVerts[layer & 7] += count;
     d.uniform = (int)gsVuUniCount;
     gsVuUni[gsVuUniCount++] = u;
     gsDraws[gsDrawCount++] = d;

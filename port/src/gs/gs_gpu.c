@@ -4111,6 +4111,13 @@ static void vk_frame_end(void) {
                 }
                 fprintf(stderr, "draw-vu: frame %u: VU0 draw_state %.2f ms (of VU programs %.2f ms); %u state calls, %u merged, %u strip merge candidates, %u same-state/different-uniform; %u total draws, %u indices, %u uniform blocks\n",
                         gGsFrame, (double)gDrawVuStateNs / 1e6, (double)gDrawVuNs / 1e6, gDrawVuStateCalls, gDrawVuStateSame, gDrawVuStripMergeCandidates, gDrawVuSameStateDifferentUniform, gsDrawCount, gsVuIdxCount, gsVuUniCount);
+                {
+                    extern unsigned gDrawVuLayerDraws[8], gDrawVuLayerVerts[8];
+                    fprintf(stderr, "draw-vu-layers: frame %u: recorded VU0 draws/vertices by layer (1 shading, 2 DATE, 4 debris, 6 rim, others as the game sends): 0:%u/%u 1:%u/%u 2:%u/%u 3:%u/%u 4:%u/%u 5:%u/%u 6:%u/%u 7:%u/%u\n", gGsFrame,
+                            gDrawVuLayerDraws[0], gDrawVuLayerVerts[0], gDrawVuLayerDraws[1], gDrawVuLayerVerts[1], gDrawVuLayerDraws[2], gDrawVuLayerVerts[2],
+                            gDrawVuLayerDraws[3], gDrawVuLayerVerts[3], gDrawVuLayerDraws[4], gDrawVuLayerVerts[4], gDrawVuLayerDraws[5], gDrawVuLayerVerts[5],
+                            gDrawVuLayerDraws[6], gDrawVuLayerVerts[6], gDrawVuLayerDraws[7], gDrawVuLayerVerts[7]);
+                }
                 fprintf(stderr, "draw-vu-prep: frame %u: VU0 uniform %.2f ms, geometry/index %.2f ms, record/merge %.2f ms (state %.2f ms; diagnostic timers)\n",
                         gGsFrame, (double)gDrawVuUniformNs / 1e6, (double)gDrawVuIndexNs / 1e6,
                         (double)gDrawVuRecordNs / 1e6, (double)gDrawVuStateNs / 1e6);
