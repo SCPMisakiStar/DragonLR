@@ -496,10 +496,10 @@ public class LauncherActivity extends Activity {
     private void ensureLauncherDiscordButton() {
         if (launcherContentHost == null) return;
         if (launcherDiscordButton == null) {
-            try (InputStream input = getAssets().open("launcher/social/discord.png")) {
+            try (InputStream input = getAssets().open("launcher/social/Discord.png")) {
                 launcherDiscordBitmap = BitmapFactory.decodeStream(input);
                 if (launcherDiscordBitmap == null) {
-                    throw new java.io.IOException("No se pudo decodificar launcher/social/discord.png");
+                    throw new java.io.IOException("No se pudo decodificar launcher/social/Discord.png");
                 }
             } catch (Exception error) {
                 // La imagen puede añadirse después; no mostrar un botón vacío.
