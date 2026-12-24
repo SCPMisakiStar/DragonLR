@@ -233,6 +233,8 @@ int Port_GamePauseSet(int paused) {
     return 1;
 }
 
+static void app_pause_wait(void);
+
 static void game_pause_wait(void) {
     int audioPaused = 0;
     struct timespec delay;
