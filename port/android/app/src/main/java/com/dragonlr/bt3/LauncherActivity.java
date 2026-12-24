@@ -83,6 +83,8 @@ public class LauncherActivity extends Activity {
     private FrameLayout currentMenuRoot;
     private FrameLayout launcherContentHost;
     private FrameLayout displayedMenuRoot;
+    private ImageView launcherDiscordButton;
+    private Bitmap launcherDiscordBitmap;
     private boolean launcherVideoPrepared;
     private LinearLayout currentMenuColumn;
     private ImageView submenuArtworkView;
@@ -491,6 +493,45 @@ public class LauncherActivity extends Activity {
         });
     }
 
+    private void ensureLauncherDiscordButton() {
+        if (launcherContentHost == null) return;
+        if (launcherDiscordButton == null) {
+            try (InputStream input = getAssets().open("launcher/social/discord.png")) {
+                launcherDiscordBitmap = BitmapFactory.decodeStream(input);
+                if (launcherDiscordBitmap == null) {
+                    throw new java.io.IOException("No se pudo decodificar launcher/social/discord.png");
+                }
+            } catch (Exception error) {
+                // La imagen puede añadirse después; no mostrar un botón vacío.
+                return;
+            }
+
+            launcherDiscordButton = new ImageView(this);
+            launcherDiscordButton.setImageBitmap(launcherDiscordBitmap);
+            // El contenedor y la zona táctil son cuadrados aunque el PNG original no lo sea.
+            int buttonSize = dp(52);
+            launcherDiscordButton.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            launcherDiscordButton.setContentDescription("Abrir servidor de Discord de TenkaichiDuo");
+            launcherDiscordButton.setFocusable(true);
+            launcherDiscordButton.setClickable(true);
+            launcherDiscordButton.setOnClickListener(v -> {
+                try {
+                    Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse("https://discord.gg/nAzKMSVv9G"));
+                    startActivity(intent);
+                } catch (Exception error) {
+                    Toast.makeText(this, "No se pudo abrir el enlace de Discord.", Toast.LENGTH_SHORT).show();
+                }
+            });
+            launcherDiscordButton.setElevation(dp(24));
+            FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                    buttonSize, buttonSize, Gravity.BOTTOM | Gravity.END);
+            params.rightMargin = dp(16);
+            params.bottomMargin = dp(16);
+            launcherContentHost.addView(launcherDiscordButton, params);
+        }
+        launcherDiscordButton.bringToFront();
+    }
+
     private void displayMenuRoot(FrameLayout root) {
         if (launcherContentHost == null) {
             launcherContentHost = new FrameLayout(this);
@@ -504,6 +545,8 @@ public class LauncherActivity extends Activity {
         currentMenuRoot = root;
         launcherContentHost.addView(root, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        // Reponerlo encima del nuevo menú tras cada navegación.
+        ensureLauncherDiscordButton();
     }
 
     private void showMainMenu() {
