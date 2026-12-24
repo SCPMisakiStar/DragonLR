@@ -218,6 +218,13 @@ SDL_AudioDeviceID Port_AudioDevice(void) {
     return device() ? sDevice : 0;
 }
 
+/* Every game stream is bound to this shared SDL device; pause it without destroying stream state. */
+void Port_AudioPause(int paused) {
+    if (sDevice == 0) return;
+    if (paused) SDL_PauseAudioDevice(sDevice);
+    else SDL_ResumeAudioDevice(sDevice);
+}
+
 static void adx_coefs(uint32_t highpass, uint32_t rate, int *c1, int *c2) {
     double z = cos(2.0 * 3.14159265358979323846 * (double)highpass / (double)rate);
     double a = 1.41421356237309504880 - z, b = 1.41421356237309504880 - 1.0;
