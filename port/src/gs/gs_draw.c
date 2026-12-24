@@ -2606,7 +2606,7 @@ int GsDraw_TargetGet(uint32_t fbp, int create) {
    remain in GsDraw_TargetGet and are never bypassed for a cache miss. */
 static int draw_target_get(uint32_t fbp, int create, int vu) {
     static int enabled = -1;
-    static struct { uint32_t fbp; int slot; } cache[4];
+    static struct { uint32_t fbp; int slot; } cache[4] = {{0, -1}, {0, -1}, {0, -1}, {0, -1}};
     static unsigned next;
     unsigned i;
 
