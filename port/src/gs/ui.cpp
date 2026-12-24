@@ -38,7 +38,7 @@ int Port_GameMode(void);                       // a11y_game.c: the game's progre
 int Port_Menus43(void);                       // plat_stub.c: the menus are shown at 4:3 in a wider picture
 int Port_LateInput(void);                     // plat_stub.c: "Low input lag", the blanks are waited for before the pad read
 void Port_LateInputSet(int on);
-void Port_GamePauseSet(int paused);               // plat_stub.c: freeze game ticks while the renderer keeps presenting the overlay
+int Port_GamePauseSet(int paused);               // plat_stub.c: freeze game ticks while the renderer keeps presenting the overlay
 void Port_Menus43Set(int on);
 int Port_MenusWide(void);                     // plat_stub.c: the menu layout "Widescreen" (beta)
 void Port_MenusWideSet(int on);
