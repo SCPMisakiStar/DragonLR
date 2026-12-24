@@ -2233,6 +2233,8 @@ public class LauncherActivity extends Activity {
             addSideEngineChoice(content, "Cadena de brillo del juego (rendimiento)", "gpu_glare_chain", 1, 8,
                     new int[] {0, 1, 2}, new String[] {"Completa (original)", "Mínima (recomendada)", "A la mitad"});
             addSettingNote(content, "Solo Vulkan. El juego calcula un color medio de la escena con unos 14 pases minúsculos de 64x64; cada pase cuesta lo mismo a la GPU sin importar su tamaño. Esta opción recorta esa cadena (Mínima deja 3 pases, A la mitad deja la mitad). El color medio queda algo menos asentado, así que el brillo de las auras puede cambiar un poco: compara un combate con y sin ella. Se aplica al instante.");
+            addSideEngineToggle(content, "Caché de destinos GS para VU0 (experimental)", "gpu_vu0_state_cache", 0, 8);
+            addSettingNote(content, "Mantiene en caché hasta cuatro destinos GS usados recientemente por la preparación VU0. Cada acierto comprueba que la ranura siga apuntando al mismo framebuffer y actualiza su último uso; las asignaciones, liberaciones, generaciones y estados stale siguen pasando por la ruta original. Desactivado por defecto. Requiere reiniciar el juego.");
         } else if (panel == 7) {
             addSideEngineToggle(content, "Registrar estadísticas de rendimiento", "perf_log", 0, 7);
             addSettingNote(content, "Cada dos segundos escribe en el registro una línea por medida (busca \"perf:\"): duración del tick del juego, su trabajo propio, el fotograma del renderizador y el intervalo entre imágenes, con un pequeño histograma. Sirve para localizar tirones en combate y enviar registros; casi no consume. Se aplica al instante.");
