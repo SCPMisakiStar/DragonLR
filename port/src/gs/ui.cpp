@@ -2381,7 +2381,10 @@ static bool frame_build(void) {
     bool modernHud = sReady && ModernHud_Active();
     meter_count();
     sBuilt = false;
-    if (sAndroidBackToggle.exchange(false, std::memory_order_acq_rel)) {
+    // Keep Android's request pending until the overlay's platform and renderer backends are ready.
+    // frame_build() also runs while Ui_Init() is incomplete or has failed; consuming the request
+    // in that state makes Back appear to do nothing even if JNI delivered it correctly.
+    if (sReady && sAndroidBackToggle.exchange(false, std::memory_order_acq_rel)) {
         Ui_StartSelectToggle();
     }
     if (sMiscRequest.exchange(0) != 0 && sReady && !sOpen && !sQuit) { // the launcher's MISC button
