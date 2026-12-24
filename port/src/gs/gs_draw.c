@@ -2600,6 +2600,44 @@ int GsDraw_TargetGet(uint32_t fbp, int create) {
     return slot;
 }
 
+/* VU0-only lookup cache for recently resolved GS render targets.
+   It caches slot resolution only: every hit revalidates the slot's framebuffer address and
+   refreshes its last-used frame. Target creation, eviction, generation and stale-state logic
+   remain in GsDraw_TargetGet and are never bypassed for a cache miss. */
+static int draw_target_get(uint32_t fbp, int create, int vu) {
+    static int enabled = -1;
+    static struct { uint32_t fbp; int slot; } cache[4];
+    static unsigned next;
+    unsigned i;
+
+    if (vu != 1) {
+        return GsDraw_TargetGet(fbp, create);
+    }
+    if (enabled < 0) {
+        enabled = Port_Setting("gpu_vu0_state_cache", 0) != 0;
+    }
+    if (!enabled) {
+        return GsDraw_TargetGet(fbp, create);
+    }
+    for (i = 0; i < 4; i++) {
+        int slot = cache[i].slot;
+        if (slot >= 0 && slot < gsTargetCount &&
+            cache[i].fbp == fbp && gsTargets[slot].fbp == fbp) {
+            gsTargets[slot].last = gGsFrame;
+            return slot;
+        }
+    }
+    {
+        int slot = GsDraw_TargetGet(fbp, create);
+        if (slot >= 0) {
+            cache[next].fbp = fbp;
+            cache[next].slot = slot;
+            next = (next + 1u) & 3u;
+        }
+        return slot;
+    }
+}
+
 static int pipeline_get(int ctx, int topo, int vu, int shadow);
 
 /* GfxPost_DrawDepthClut as one full-screen pass (the game sends 16 strips; they become one draw). */
@@ -2667,7 +2705,7 @@ static int draw_state(int ctx, int topo, int sprite, int vu, GsDraw *d, float *u
                 GsDraw c, *last;
                 memset(&c, 0, sizeof(c));
                 c.native = 4;
-                c.target = GsDraw_TargetGet(tbp / 32, 0);
+                c.target = draw_target_get(tbp / 32, 0, vu);
                 last = gsDrawCount ? &gsDraws[gsDrawCount - 1] : NULL;
                 if (c.target >= 0 && !(last != NULL && last->native == 4) &&
                     gs_draws_reserve(gsDrawCount + 1u)) {
@@ -2682,7 +2720,7 @@ static int draw_state(int ctx, int topo, int sprite, int vu, GsDraw *d, float *u
                    stage textures that share its address. Without this the outline's later passes read those
                    textures as its mask whenever nothing else had drawn into the buffer since the last upload
                    (split screen: blocks of noise over the picture). */
-                int t = GsDraw_TargetGet(fbp, 1);
+                int t = draw_target_get(fbp, 1, vu);
                 if (t >= 0) {
                     gsTargets[t].stale = 1;
                     gsTargets[t].cleared = 1;
@@ -2702,7 +2740,7 @@ static int draw_state(int ctx, int topo, int sprite, int vu, GsDraw *d, float *u
            other, taken from GS memory; the passes dropped here read the page as depth or as one of its bytes.) */
         if (tme && tpsm != TBO_PSM && !(tpsm == 1 && sprite && tbp / 32 == zbp) &&
             ((tpsm & 0x30) == 0x30 || tbp / 32 == zbp || tpsm == 0x1B || tpsm == 0x24 || tpsm == 0x2C)) {
-            int t = GsDraw_TargetGet(fbp, 0);
+            int t = draw_target_get(fbp, 0, vu);
             if (t >= 0 && fbp != (uint32_t)gGsMainFbp) {
                 gsTargets[t].stale = 1; /* a work buffer missed a pass */
             }
@@ -2711,7 +2749,7 @@ static int draw_state(int ctx, int topo, int sprite, int vu, GsDraw *d, float *u
         }
     }
     memset(d, 0, sizeof(*d));
-    d->target = GsDraw_TargetGet((uint32_t)(gGs.frame[ctx] & 0x1FF), 1);
+    d->target = draw_target_get((uint32_t)(gGs.frame[ctx] & 0x1FF), 1, vu);
     if (d->target < 0) {
         return 0;
     }
@@ -2723,9 +2761,9 @@ static int draw_state(int ctx, int topo, int sprite, int vu, GsDraw *d, float *u
         d->tex = tbo_texture((uint32_t)((t0 >> 37) & 0x3FFF)); /* a Tenkaichi Budokai Online picture (above texture_get) */
     } else if (tme) {
         int kept = 0;
-        src = GsDraw_TargetGet((uint32_t)((t0 & 0x3FFF) / 32), 0);
+        src = draw_target_get((uint32_t)((t0 & 0x3FFF) / 32), 0, vu);
         if (sWholeFrame) { /* the cross-fade's picture: the frame kept on the card (GsGpu_Snapshot), if there is one */
-            int sn = GsDraw_TargetGet(0x1FF, 0);
+            int sn = draw_target_get(0x1FF, 0, vu);
             if (sn >= 0 && gsTargets[sn].cleared && sn != d->target) {
                 src = sn;
                 kept = 1;
