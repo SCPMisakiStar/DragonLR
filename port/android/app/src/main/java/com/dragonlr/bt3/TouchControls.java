@@ -684,8 +684,10 @@ final class TouchControls extends View {
                     .putInt("touch_size", importedSize)
                     .putInt("touch_opacity", importedOpacity)
                     .putBoolean("touch_visible", importedVisible);
+            String importedGroup = importedStyle == STYLE_AURA ? "aura_"
+                    : importedStyle == STYLE_HYBRID ? "hybrid_" : "standard_";
             for (org.json.JSONObject item : validated) {
-                String key = "touch_sync_" + item.getString("id");
+                String key = "touch_sync_" + importedGroup + item.getString("id");
                 edit.putFloat(key + "_dx", (float) item.getDouble("x_offset"))
                         .putFloat(key + "_dy", (float) item.getDouble("y_offset"))
                         .putFloat(key + "_scale", (float) item.getDouble("size_multiplier"));
