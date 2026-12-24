@@ -99,7 +99,7 @@ public class GameActivity extends SDLActivity {
         if (Build.VERSION.SDK_INT >= 33) {
             systemBackCallback = this::onBackPressed;
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
-                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, systemBackCallback);
+                    android.window.OnBackInvokedDispatcher.PRIORITY_OVERLAY, systemBackCallback);
         }
         watchThermal();
         getWindow().getDecorView().setOnSystemUiVisibilityChangeListener(
@@ -746,7 +746,7 @@ public class GameActivity extends SDLActivity {
             closeTouchEditor();
             return;
         }
-        if (nativeRunning() && nativeToggleSettings()) {
+        if (nativeToggleSettings()) {
             return; // Android system Back toggles the TenkaichiDuo overlay while the game is running.
         }
         super.onBackPressed();
