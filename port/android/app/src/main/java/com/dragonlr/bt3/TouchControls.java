@@ -420,11 +420,17 @@ final class TouchControls extends View {
 
         // Migrate the former globally shared geometry into the currently selected group.
         String legacySyncKey = legacySyncGeometryKey(c);
-        if (settings.contains(legacySyncKey + "_dx")) {
+        // Previous releases used one global key. Assign that legacy layout to the
+        // standard group only, so Aura Ki and Hybrid start with their own defaults.
+        if (style != STYLE_AURA && style != STYLE_HYBRID
+                && settings.contains(legacySyncKey + "_dx")) {
             settings.edit()
                     .putFloat(syncKey + "_dx", settings.getFloat(legacySyncKey + "_dx", 0f))
                     .putFloat(syncKey + "_dy", settings.getFloat(legacySyncKey + "_dy", 0f))
                     .putFloat(syncKey + "_scale", settings.getFloat(legacySyncKey + "_scale", 1f))
+                    .remove(legacySyncKey + "_dx")
+                    .remove(legacySyncKey + "_dy")
+                    .remove(legacySyncKey + "_scale")
                     .apply();
             applySyncedGeometry(c, width, height);
             return;
@@ -699,7 +705,10 @@ final class TouchControls extends View {
         for (String key : settings.getAll().keySet()) {
             // Reset only the active synchronization group; other groups keep their layouts.
             boolean sharedGeometry = key.startsWith("touch_sync_" +
-                    (style == STYLE_AURA ? "aura_" : style == STYLE_HYBRID ? "hybrid_" : "standard_"));
+                    (style == STYLE_AURA ? "aura_" : style == STYLE_HYBRID ? "hybrid_" : "standard_"))
+                    || (style != STYLE_AURA && style != STYLE_HYBRID
+                    && key.startsWith("touch_sync_") && !key.startsWith("touch_sync_aura_")
+                    && !key.startsWith("touch_sync_hybrid_"));
             boolean legacyGeometry = (key.startsWith("layout_") || key.startsWith("layout_s"))
                     && (key.endsWith("_x") || key.endsWith("_y") || key.endsWith("_r"));
             boolean ownShape = (style == STYLE_CLASSIC
