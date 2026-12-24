@@ -132,7 +132,9 @@ int *PortInput_Vibration(int player) { pthread_once(&sLoadOnce, load); return sV
 int *PortInput_OverlayKey(void) { pthread_once(&sLoadOnce, load); return &sOverlayKey; }
 int *PortInput_OverlayPad(void) { pthread_once(&sLoadOnce, load); return &sOverlayPad; }
 
-/* 1 = settings window; 2 = the independent Start + Select menu. */
+/* 1 = settings window; 2 = the independent Start + Select menu (physical gamepads only). */
+static int sComboLatch; /* START + SELECT already reported for this press */
+
 int PortInput_Hotkey(const SDL_Event *ev) {
     int result = 0;
     pthread_once(&sLoadOnce, load);
@@ -140,7 +142,10 @@ int PortInput_Hotkey(const SDL_Event *ev) {
     /* The event thread may race the game's periodic device refresh. Keep the
        SDL_Gamepad pointer valid until its button state has been consumed. */
     PortDevices_Lock();
-    if (!gPortInputCapture && ev->type == SDL_EVENT_KEY_DOWN && !ev->key.repeat) {
+    if (ev->type == SDL_EVENT_GAMEPAD_BUTTON_UP &&
+        (ev->gbutton.button == SDL_GAMEPAD_BUTTON_START || ev->gbutton.button == SDL_GAMEPAD_BUTTON_BACK)) {
+        sComboLatch = 0;
+    } else if (!gPortInputCapture && ev->type == SDL_EVENT_KEY_DOWN && !ev->key.repeat) {
         result = sOverlayKey > 0 && (int)ev->key.scancode == sOverlayKey;
     } else if (!gPortInputCapture && ev->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
         SDL_Gamepad *g = SDL_GetGamepadFromID(ev->gbutton.which);
@@ -148,6 +153,17 @@ int PortInput_Hotkey(const SDL_Event *ev) {
         if (sOverlayPad >= 0 && b == sOverlayPad) {
             sSwallow = 1;
             result = 1;
+        } else if (g != NULL && !SDL_IsJoystickVirtual(ev->gbutton.which) &&
+                   (b == SDL_GAMEPAD_BUTTON_START || b == SDL_GAMEPAD_BUTTON_BACK) &&
+                   SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_START) &&
+                   SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_BACK)) {
+            /* START + SELECT on a physical controller only (the touch overlay is an SDL virtual controller and
+               never opens it; on the phone the menu opens with Back). Latched once per press. */
+            sSwallow = 1;
+            if (!sComboLatch) {
+                sComboLatch = 1;
+                result = 2;
+            }
         }
     }
     PortDevices_Unlock();
