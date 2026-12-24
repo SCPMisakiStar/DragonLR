@@ -86,9 +86,9 @@ final class TouchControls extends View {
         skins = new TouchSkins(context);
         settings = context.getSharedPreferences("dragonlr_game_settings", Context.MODE_PRIVATE);
         controlsEnabled = settings.getBoolean("touch_visible", true);
-        sizeScale = Math.max(0.8f, Math.min(1.2f, settings.getInt("touch_size", 100) / 100.0f));
-        opacity = Math.max(20, Math.min(90, settings.getInt("touch_opacity", 48)));
-        style = validStyle(settings.getInt("touch_style", STYLE_CLASSIC));
+        sizeScale = Math.max(0.8f, Math.min(1.2f, settings.getInt("touch_size", 104) / 100.0f));
+        opacity = Math.max(20, Math.min(90, settings.getInt("touch_opacity", 50)));
+        style = validStyle(settings.getInt("touch_style", STYLE_PS2));
         for (Control c : controls) {
             c.color = settings.getInt(colorKey(c), NO_COLOR);
             c.visualStyle = validVisualStyle(settings.getInt(visualKey(c), STYLE_CLASSIC));
@@ -394,6 +394,23 @@ final class TouchControls extends View {
         return "touch_sync_" + controlId(c);
     }
 
+    /** Seeds the uploaded profile as the first-run geometry for the standard design group. */
+    private void seedDefaultStandardGeometry(Control c, String key) {
+        float dx = 0f, dy = 0f, scale = 1f;
+        switch (controlId(c)) {
+            case "b7": dx = 0.3033223450f; dy = 0.0011291504f; break;
+            case "b8": dx = -0.2865933180f; dy = -0.0011222840f; break;
+            case "b-100": dx = -0.4284780622f; dy = 0.0664283782f; break;
+            case "b-101": dx = 0.4229266047f; dy = 0.5671874881f; break;
+            default: break;
+        }
+        settings.edit()
+                .putFloat(key + "_dx", dx)
+                .putFloat(key + "_dy", dy)
+                .putFloat(key + "_scale", scale)
+                .apply();
+    }
+
     private void applySyncedGeometry(Control c, int width, int height) {
         String key = syncGeometryKey(c);
         if (!settings.contains(key + "_dx")) return;
@@ -447,6 +464,11 @@ final class TouchControls extends View {
                     .putFloat(syncKey + "_dy", (oldY - c.baseY) / height)
                     .putFloat(syncKey + "_scale", Math.max(0.35f, Math.min(2.5f, scale)))
                     .apply();
+            applySyncedGeometry(c, width, height);
+        } else if (style != STYLE_AURA && style != STYLE_HYBRID) {
+            // First-run standard layouts use the imported default profile. Aura Ki and
+            // Hybrid deliberately keep their independent native starting layouts.
+            seedDefaultStandardGeometry(c, syncKey);
             applySyncedGeometry(c, width, height);
         }
     }
