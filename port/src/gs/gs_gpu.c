@@ -2718,6 +2718,8 @@ static void core_runtime_feed(const SDL_Event *ev) {
 }
 
 static void vk_frame_end(void) {
+    /* Recover a failed overlay setup before acquiring this frame's GPU command buffer. */
+    (void)Ui_RetryInit();
     sVuUniformSlot = gGsFrame % 3; /* separate SSBO destinations for up to three frames in flight */
     probe_ask("at the next frame's start");
     fx_frame();

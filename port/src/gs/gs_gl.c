@@ -1080,6 +1080,8 @@ static void glt_poll(void) {
 }
 
 static void frame_end(void) {
+    /* The GL context is current here; retry before this frame's UI draw and swap. */
+    (void)Ui_RetryInit();
     SDL_Event ev;
     int cur = -1, best = -1, i;
     int startSelectPending = 0;

@@ -97,6 +97,10 @@ static int sPage;                              // the page within the selected s
 enum { VIEW_PAGE, VIEW_DEBUG, VIEW_CONTROLS };
 static int sView = VIEW_PAGE, sItem = 2;       // the menu: what the right column shows (sItem: a row of the left one)
 static SDL_GPUDevice *sDevice;
+static SDL_Window *sInitWindow;
+static void *sInitGlContext;
+static char sInitGpuName[128];
+static bool sInitRetryAttempted;
 /* Name strips (gamedata/stages/names.rgba and gamedata/songs/names.rgba): the names of the stages and tracks added
    from outside the disc, drawn by the port over the menu in the game's own lettering. Raw RGBA, a 12-byte header
    (w, h, count) and then `count` images of w x h stacked. */
@@ -498,7 +502,11 @@ static void language_choose(int choice) {
 int Ui_Init(SDL_Window *window, SDL_GPUDevice *device, void *gl_context, const char *gpu_name) {
     ImGui_ImplSDLGPU3_InitInfo info;
 
-    snprintf(sGpuName, sizeof(sGpuName), "%s", gpu_name && gpu_name[0] ? gpu_name : "Unavailable");
+    sInitWindow = window;
+    sInitGlContext = gl_context;
+    snprintf(sInitGpuName, sizeof(sInitGpuName), "%s", gpu_name && gpu_name[0] ? gpu_name : "Unavailable");
+    sInitRetryAttempted = false;
+    snprintf(sGpuName, sizeof(sGpuName), "%s", sInitGpuName);
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
@@ -2518,6 +2526,31 @@ static bool frame_build(void) {
     }
     ImGui::Render();
     return true;
+}
+
+/* Retry a failed overlay initialization once, on the renderer owner thread. The caller must
+   invoke this before recording/acquiring the current frame's GPU work (or with the GL context current). */
+int Ui_RetryInit(void) {
+    SDL_GPUDevice *device;
+    SDL_Window *window;
+    void *gl_context;
+    char gpu_name[sizeof(sInitGpuName)];
+    int ready;
+
+    if (sReady) return 1;
+    if (sInitRetryAttempted || sInitWindow == NULL) return 0;
+
+    window = sInitWindow;
+    device = sDevice;
+    gl_context = sInitGlContext;
+    snprintf(gpu_name, sizeof(gpu_name), "%s", sGpuName[0] != '\\0' ? sGpuName : sInitGpuName);
+
+    /* Ui_Init may have left only one ImGui backend initialized. Roll it back while the
+       owning graphics context/device is still valid before attempting a clean setup. */
+    Ui_Quit();
+    ready = Ui_Init(window, device, gl_context, gpu_name);
+    sInitRetryAttempted = true;
+    return ready;
 }
 
 /* Called by the graphics backend before its device/context and shared window are destroyed.

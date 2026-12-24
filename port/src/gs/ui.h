@@ -81,6 +81,7 @@ extern int gPortChatTyping;    /* a line of the online chat is being typed: the 
 
 /* ui.cpp */
 int Ui_Init(SDL_Window *window, SDL_GPUDevice *device, void *gl_context, const char *gpu_name);
+int Ui_RetryInit(void); /* one bounded retry on the active renderer's owning thread */
 void Ui_Quit(void); /* called on the backend's owning thread before device/context destruction */ /* device: the SDL GPU back end; NULL and a GL context: the OpenGL one */
 void Ui_DrawGL(void); /* the OpenGL back end: draws this frame's window with the context current */
 int Ui_Event(const SDL_Event *ev); /* 1 = the window used the event */
