@@ -67,7 +67,7 @@ bt3.split_screen(true, 2)  -- fighter 2 on the left
 bt3.split_screen(false)   -- return to one full-screen view
 ```
 
-The request must be made on every frame in which split-screen is wanted; otherwise the game returns to its normal layout. This is disabled during online sessions. The optional side is `1` or `2` and selects which fighter's camera occupies the left half.
+The request must be made on every frame in which a mod wants to override the layout. Without a request, the game's native battle layout is preserved (including the local-versus split-screen setting). `bt3.split_screen(false)` explicitly requests one full-screen view. Enabling split-screen is disabled during online sessions. The optional side is `1` or `2` and selects which fighter's camera occupies the left half.
 
 
 ## `game`
