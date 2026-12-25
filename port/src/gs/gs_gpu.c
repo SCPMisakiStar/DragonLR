@@ -2177,14 +2177,14 @@ static int opt_setting(const char *name, const char *env) {
     if (strcmp(name, "gpu_time_probe") != 0) { return 1; }
     return (getenv(env) != NULL ? atoi(getenv(env)) : Port_Setting(name, 0)) != 0;
 }
-/* Experimental, off by default (setting gpu_date_share, Ajustes > Rendimiento): one copy of the alpha bytes per target and
+/* On by default since the tester accepted the small graphic differences for the frames it saves (setting gpu_date_share, Ajustes > Rendimiento): one copy of the alpha bytes per target and
    frame for the runs of draws that test them (TEST.DATE), not one per run. The copy of every run ends the render pass,
    and on a Mali a fight frame's ~14 of them cost ~12 ms (gpu-lab-nodate). A later run then reads the bytes as they were
    at the first copy, not as the draws between had left them: the stage layers that test them can differ in places. */
 static int date_share_on(void) {
     static int on = -1;
     extern int Port_Setting(const char *name, int def);
-    if (on < 0) { on = (Port_Setting("gpu_date_share", 0)) != 0; }
+    if (on < 0) { on = (Port_Setting("gpu_date_share", 1)) != 0; }
     return on;
 }
 static int clear_area_on(void) {
@@ -2197,6 +2197,10 @@ static int depth_discard_on(void) {
     if (on < 0) { on = opt_setting("gpu_depth_discard", "BT3_GPU_DEPTH_DISCARD"); }
     return on;
 }
+static uint32_t sPlainKey[48], sPlainBucket[48], sPlainN[48]; /* the plain-draw classes of the gpu-plain line */
+static int sPlainSrc[48];
+static double sPlainShare[48];
+static unsigned sPlainClasses;
 static uint32_t sFillKey[48]; /* the draw classes of the area diagnostic (vk_frame_end) */
 static double sFillPx[48];
 static unsigned sFillN[48], sFillBig[48], sFillClasses;
@@ -2851,6 +2855,18 @@ static void vk_frame_end(void) {
             sFillPx[c] += (double)fd->scissor[2] * (double)fd->scissor[3];
             sFillN[c]++;
             if ((double)fd->scissor[2] * (double)fd->scissor[3] >= 0.4 * (double)(GS_W * SCALE) * (double)(GS_H * SCALE)) { sFillBig[c]++; }
+            if (!fd->vu) { /* plain draws by pipeline key, texture mode, source and size of their box (diagnostic line gpu-plain) */
+                float share = lab_plain_share(fd);
+                uint32_t pk = (sPipes[fd->pipeline].key & 0x1FFFu) | (sPipes[fd->pipeline].key & 0xF0000u);
+                unsigned bucket = share < 0.02f ? 0u : share < 0.08f ? 1u : share < 0.25f ? 2u : 3u, q;
+                int src = fd->tex_is_target ? 2 : fd->mode[0] == 0 ? 0 : 1;
+                for (q = 0; q < sPlainClasses && !(sPlainKey[q] == pk && sPlainSrc[q] == src && sPlainBucket[q] == bucket); q++) {}
+                if (q == sPlainClasses && q < 48) {
+                    sPlainKey[q] = pk; sPlainSrc[q] = src; sPlainBucket[q] = bucket; sPlainN[q] = 0; sPlainShare[q] = 0.0;
+                    sPlainClasses++;
+                }
+                if (q < 48) { sPlainN[q]++; sPlainShare[q] += (double)share; }
+            }
         }
     }
     /* Measure the interval between pictures handed to the Vulkan backend. This is
@@ -4262,6 +4278,25 @@ static void vk_frame_end(void) {
                                 sFillPx[best] / 30.0 / 1e6, tot / 30.0 / 1e6, sFillN[best] / 30, sFillBig[best] / 30);
                     }
                     sFillClasses = 0;
+                }
+                if (sPlainClasses != 0) { /* the plain draws (2D, HUD, text, sprites, shadows) by what they are: five largest by box area */
+                    unsigned used[6] = {0}, r, c;
+                    static const char *const sizes[4] = {"<2%", "2-8%", "8-25%", ">25%"};
+                    static const char *const srcs[3] = {"untextured", "GS memory", "frame buffer"};
+                    for (r = 0; r < 6; r++) {
+                        int best = -1;
+                        for (c = 0; c < sPlainClasses; c++) {
+                            unsigned q, taken = 0;
+                            for (q = 0; q < r; q++) { if (used[q] == c) { taken = 1; } }
+                            if (!taken && (best < 0 || sPlainShare[c] > sPlainShare[best])) { best = (int)c; }
+                        }
+                        if (best < 0) { break; }
+                        used[r] = (unsigned)best;
+                        fprintf(stderr, "gpu-plain: class %u: key %05x, %s, boxes %s: %.1f draws/frame, %.2f pictures of box area/frame\n",
+                                r + 1, sPlainKey[best], srcs[sPlainSrc[best]], sizes[sPlainBucket[best]],
+                                (double)sPlainN[best] / 30.0, sPlainShare[best] / 30.0);
+                    }
+                    sPlainClasses = 0;
                 }
                 fprintf(stderr, "vk-state: avg/30f: vertex %llu, vu-uniform %llu, pipeline %llu, texture %llu, fu-uniform %llu, blend %llu, scissor %llu, draws %llu, date-sampler %llu, passes %llu, target-switches %llu; pipe-cache hit %llu miss %llu, backend hit %llu miss %llu checks %llu\n",
                         (unsigned long long)statSum[0] / 30, (unsigned long long)statSum[1] / 30,
