@@ -561,6 +561,40 @@ static void team_slot(ImDrawList *dl, const FpSide &side, int memberIndex, ImVec
 }
 
 
+// The selector's shoulder prompts reuse the L1/R1 pill language from the techniques panel.
+static void selector_shoulder_icon(ImDrawList *dl, ImVec2 center, float u, const char *label) {
+    const float radius = 9.5f * u;
+    const ImVec2 half(1.35f * radius, 0.90f * radius);
+    const ImVec2 a(center.x - half.x, center.y - half.y);
+    const ImVec2 b(center.x + half.x, center.y + half.y);
+    dl->AddRectFilled(a, b, IM_COL32(216, 221, 227, 255), half.y, ImDrawFlags_RoundCornersAll);
+    dl->AddRect(a, b, IM_COL32(91, 101, 112, 255), half.y, ImDrawFlags_RoundCornersAll, 1.0f * u);
+
+    ImFont *font = game_font();
+    const float size = 13.0f * u;
+    if (font == NULL || !sWarm || size <= 0.0f) return;
+    const float base = base_for(size);
+    const float scale = size / base;
+    const ImVec2 measured = font->CalcTextSizeA(base, FLT_MAX, 0.0f, label);
+    const ImVec2 at(center.x - measured.x * scale * 0.5f, center.y - measured.y * scale * 0.5f);
+    for (int d = 0; d < 8; d++) {
+        const float angle = (float)d * 0.785398163f;
+        const ImVec2 p(at.x + cosf(angle) * u, at.y + sinf(angle) * u);
+        const int v0 = dl->VtxBuffer.Size;
+        dl->AddText(font, base, p, IM_COL32(23, 33, 44, 255), label);
+        for (int i = v0; i < dl->VtxBuffer.Size; i++) {
+            dl->VtxBuffer[i].pos.x = p.x + (dl->VtxBuffer[i].pos.x - p.x) * scale;
+            dl->VtxBuffer[i].pos.y = p.y + (dl->VtxBuffer[i].pos.y - p.y) * scale;
+        }
+    }
+    const int v0 = dl->VtxBuffer.Size;
+    dl->AddText(font, base, at, IM_COL32(255, 255, 255, 255), label);
+    for (int i = v0; i < dl->VtxBuffer.Size; i++) {
+        dl->VtxBuffer[i].pos.x = at.x + (dl->VtxBuffer[i].pos.x - at.x) * scale;
+        dl->VtxBuffer[i].pos.y = at.y + (dl->VtxBuffer[i].pos.y - at.y) * scale;
+    }
+}
+
 // The transformation selector uses the very same halo as the team selector, recoloured blue.
 static void blue_circle_edge_glow(ImDrawList *dl, ImVec2 center, float radius, double now, float u) {
     ImVec2 shape[64];
@@ -572,7 +606,7 @@ static void blue_circle_edge_glow(ImDrawList *dl, ImVec2 center, float radius, d
 }
 
 // One Sparking Zero-style transformation slot: independent circular portrait or unavailable marker.
-static void transform_slot(ImDrawList *dl, const FpTransform *form, ImVec2 center, float u, bool flip) {
+static void transform_slot(ImDrawList *dl, const FpTransform *form, ImVec2 center, float u, bool flip, bool fusion) {
     const float s = 2.0f * kSelHalf * u / kDiaSilW;
     const Spr sp = {ImVec2(center.x - kDiaSilX * s, center.y - kDiaSilY * s), s};
     const ImVec2 mc = sp.P(kDiaMaskX, kDiaMaskY);
@@ -604,14 +638,16 @@ static void transform_slot(ImDrawList *dl, const FpTransform *form, ImVec2 cente
         dl->AddCircle(mc, radius, IM_COL32(8, 24, 48, 255), 64, 2.0f * u);
         dl->AddCircle(mc, radius - 1.0f * u, IM_COL32(92, 178, 255, 235), 64, 1.0f * u);
 
-        // Transformation cost in Ki units (the live gauge uses 20000 units per Ki).
-        // Make the value prominent enough to read without obscuring the portrait.
+        // Transformations show their Ki cost; fusions show the number of Blast stocks they consume.
+        // Keep the existing affordability source for both selector modes.
         if (form->cost > 0) {
             char costText[20];
-            if (form->cost % 20000 == 0) {
-                snprintf(costText, sizeof(costText), "%d Ki", form->cost / 20000);
+            if (fusion) {
+                snprintf(costText, sizeof(costText), "%d", form->cost / 100000);
+            } else if (form->cost % 20000 == 0) {
+                snprintf(costText, sizeof(costText), "%d", form->cost / 20000);
             } else {
-                snprintf(costText, sizeof(costText), "%.1f Ki", (float)form->cost / 20000.0f);
+                snprintf(costText, sizeof(costText), "%.1f", (float)form->cost / 20000.0f);
             }
             const float desiredSize = 30.0f * u;
             ImFont *font = game_font();
@@ -631,8 +667,10 @@ static void transform_slot(ImDrawList *dl, const FpTransform *form, ImVec2 cente
                             7.0f * u, 0, 1.5f * u);
                 const ImVec2 textAt(mc.x - measured.x * scale * 0.5f, plateMin.y + (plateH - textH) * 0.5f);
                 const int v0 = dl->VtxBuffer.Size;
-                dl->AddText(font, base, textAt, form->affordable ? IM_COL32(255, 255, 255, 255)
-                                                                  : IM_COL32(255, 145, 145, 255), costText);
+                const ImU32 costColour = fusion
+                    ? (form->affordable ? IM_COL32(90, 175, 255, 255) : IM_COL32(255, 85, 85, 255))
+                    : (form->affordable ? IM_COL32(255, 255, 255, 255) : IM_COL32(255, 145, 145, 255));
+                dl->AddText(font, base, textAt, costColour, costText);
                 for (int i = v0; i < dl->VtxBuffer.Size; i++) {
                     dl->VtxBuffer[i].pos.x = textAt.x + (dl->VtxBuffer[i].pos.x - textAt.x) * scale;
                     dl->VtxBuffer[i].pos.y = textAt.y + (dl->VtxBuffer[i].pos.y - textAt.y) * scale;
@@ -673,9 +711,19 @@ static void draw_transform_selector(ImDrawList *dl, const FpState &state, float 
         blue_circle_edge_glow(dl, centerCircle, centerRadius + 1.5f * su, ImGui::GetTime(), su);
         dl->AddCircleFilled(centerCircle, centerRadius, IM_COL32(18, 105, 220, 255), 64);
 
+        // Place the L1/R1 prompts beside the upper (Triangle) slot, centred on its vertical axis.
+        // Keep them outside its portrait mask and show them only when this fighter has fusion entries.
+        if (side.fusionCount > 0) {
+            const float slotScale = 2.0f * kSelHalf * su / kDiaSilW;
+            const float slotRadius = kDiaMaskHalf * slotScale;
+            const float promptOffset = slotRadius + 17.0f * su;
+            selector_shoulder_icon(dl, ImVec2(positions[0].x - promptOffset, positions[0].y), su, "L1");
+            selector_shoulder_icon(dl, ImVec2(positions[0].x + promptOffset, positions[0].y), su, "R1");
+        }
+
         for (int slot = 0; slot < 4; slot++) {
             const FpTransform *form = side.selectorMode ? &side.fusions[slot] : &side.transforms[slot];
-            transform_slot(dl, form, positions[slot], su, viewSide == 1);
+            transform_slot(dl, form, positions[slot], su, viewSide == 1, side.selectorMode != 0);
         }
     }
 }
