@@ -2242,7 +2242,27 @@ static float lab_plain_share(const GsDraw *d) {
    sample a frame buffer is made of: 17 without the untextured ones (fills, bars, fades), 18 without the tiny ones (under
    2% of the picture: text, icons, particles), 19 without the small ones (2% to 8%), 20 without the medium ones (8% to 25%).
    (A textured draw samples GS memory or a frame buffer; those that sample a frame buffer stay, kind 14 has them.) */
+static int lab_skip_plain_raw(const GsDraw *d);
+static struct { uint32_t key; int mode; unsigned n; float share; } sLabSk[8]; /* what the lab frame left out, by pipeline key and texture mode */
+static unsigned sLabSkClasses, sLabSkDraws;
+static float sLabSkShare;
 static int lab_skip_plain(const GsDraw *d) {
+    int skip = lab_skip_plain_raw(d);
+
+    if (skip) {
+        uint32_t key = d->pipeline >= 0 ? sPipes[d->pipeline].key : 0u;
+        unsigned c;
+        float share = lab_plain_share(d);
+
+        for (c = 0; c < sLabSkClasses && !(sLabSk[c].key == key && sLabSk[c].mode == d->mode[0]); c++) {}
+        if (c == sLabSkClasses && c < 8) { sLabSk[c].key = key; sLabSk[c].mode = d->mode[0]; sLabSk[c].n = 0; sLabSk[c].share = 0.0f; sLabSkClasses++; }
+        if (c < 8) { sLabSk[c].n++; sLabSk[c].share += share; }
+        sLabSkDraws++;
+        sLabSkShare += share;
+    }
+    return skip;
+}
+static int lab_skip_plain_raw(const GsDraw *d) {
     int k = lab_frame();
     float share;
 
@@ -4038,6 +4058,15 @@ static void vk_frame_end(void) {
             SDL_ReleaseGPUFence(sDev, f);
             fprintf(stderr, "%s: frame %u: %.2f ms from submit to the chip's end (submit call %.2f ms, %s at its return)\n",
                     lab_frame() == 1 ? "gpu-lab (scissors cut to 1 pixel)" : lab_frame() == 2 ? "gpu-lab-nodraw (no draw calls, passes kept)" : lab_frame() == 3 ? "gpu-lab-nopass (no draws, no attachment loads/stores)" : lab_frame() == 4 ? "gpu-lab-uploads (nothing replayed: uploads only)" : lab_frame() == 5 ? "gpu-lab-nonative (no draws, no loads/stores, no copies or effects)" : lab_frame() == 7 ? "gpu-lab-nodate (no date copies)" : lab_frame() == 8 ? "gpu-lab-notable (no table passes)" : lab_frame() == 9 ? "gpu-lab-noother (no effects, aux copies or grading)" : lab_frame() == 6 ? "gpu-lab-zraster (depth-writing draws with the rasterizer's depth)" : lab_frame() == 10 ? "gpu-lab-nofighters (no vertex-program-0 draws)" : lab_frame() == 11 ? "gpu-lab-nostage (no vertex-program-4 draws)" : lab_frame() == 12 ? "gpu-lab-nofans (no vertex-program-6 draws)" : lab_frame() == 13 ? "gpu-lab-no2d (no plain draws: 2D, HUD, text, sprites)" : lab_frame() == 14 ? "gpu-lab-nofbtex (no plain draws that sample a frame buffer)" : lab_frame() == 15 ? "gpu-lab-nobig (no plain draws over a quarter of the picture)" : lab_frame() == 16 ? "gpu-lab-nowork (no plain draws into targets other than the shown one)" : lab_frame() == 17 ? "gpu-lab-nountextured (no untextured plain draws: fills, bars, fades)" : lab_frame() == 18 ? "gpu-lab-notiny (no plain draws under 2% of the picture)" : lab_frame() == 19 ? "gpu-lab-nosmall (no plain draws of 2% to 8% of the picture)" : lab_frame() == 20 ? "gpu-lab-nomedium (no plain draws of 8% to 25% of the picture)" : "gpu-alone", (unsigned)gGsFrame, (double)(gpu_now() - t0) / 1e6, (double)submitNs / 1e6, done ? "chip already done: so at most this" : "chip still working");
+            if (lab_frame() >= 14 && lab_frame() <= 20 && sLabSkDraws != 0) {
+                unsigned c;
+                fprintf(stderr, "gpu-lab-skipped: kind %d: %u draws left out, %.2f pictures of box area in all; by pipeline key / texture mode:", lab_frame(), sLabSkDraws, (double)sLabSkShare);
+                for (c = 0; c < sLabSkClasses; c++) {
+                    fprintf(stderr, " [key %08x mode %d: %u draws, %.2f pictures]", sLabSk[c].key, sLabSk[c].mode, sLabSk[c].n, (double)sLabSk[c].share);
+                }
+                fprintf(stderr, "\n");
+            }
+            sLabSkClasses = sLabSkDraws = 0; sLabSkShare = 0.0f;
         }
         { extern void Port_LagMark(int what); Port_LagMark('S'); }
     } else if (present_thread_on()) {
