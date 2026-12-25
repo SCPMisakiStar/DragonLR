@@ -3542,32 +3542,57 @@ public class LauncherActivity extends Activity {
                 .setNegativeButton("CANCELAR", null)
                 .setPositiveButton("ELIMINAR", (dialog, which) -> {
                     if (isoExtracting) return;
-                    try {
-                        File internalRoot = storagePaths().internalGameDataDirectory();
-                        File externalRoot = storagePaths().externalGameDataDirectory();
-                        File internalInstall = new File(internalRoot, folder);
-                        File externalInstall = externalRoot == null ? null : new File(externalRoot, folder);
-                        if (!installationManager().deleteLibraryInstallDirectory(internalRoot, internalInstall)
-                                || (externalInstall != null
-                                && !installationManager().deleteLibraryInstallDirectory(externalRoot, externalInstall))) {
-                            Toast.makeText(this, "No se pudo eliminar completamente la instalación.", Toast.LENGTH_LONG).show();
-                            return;
+                    final android.content.Context appContext = getApplicationContext();
+                    Thread deletionWorker = new Thread(() -> {
+                        Exception failure = null;
+                        try {
+                            AndroidStoragePaths paths = new AndroidStoragePaths(appContext);
+                            InstallationManager manager = new InstallationManager(appContext);
+                            File internalRoot = paths.internalGameDataDirectory();
+                            File externalRoot = paths.externalGameDataDirectory();
+                            File internalInstall = new File(internalRoot, folder);
+                            File externalInstall = externalRoot == null ? null : new File(externalRoot, folder);
+
+                            if (!manager.deleteLibraryInstallDirectory(internalRoot, internalInstall)
+                                    || (externalInstall != null
+                                    && !manager.deleteLibraryInstallDirectory(externalRoot, externalInstall))) {
+                                throw new java.io.IOException("No se pudieron eliminar todos los archivos de la instalación.");
+                            }
+
+                            synchronized (GameLibraryStore.LOCK) {
+                                GameLibraryStore store = new GameLibraryStore(appContext);
+                                GameLibraryCatalog catalog = new GameLibraryCatalog(store);
+                                if (!store.removeFolder(catalog.withoutFolder(folder), folder)) {
+                                    throw new java.io.IOException("No se pudo actualizar la biblioteca.");
+                                }
+                            }
+                        } catch (Exception error) {
+                            failure = error;
+                            DiagnosticsManager.record("Error al eliminar una instalación de la biblioteca: "
+                                    + error.getMessage());
                         }
 
-                        synchronized (GameLibraryStore.LOCK) {
-                            libraryStore().removeFolder(
-                                    libraryCatalog().withoutFolder(folder), folder);
-                        }
-                        Toast.makeText(this, "ISO eliminada de la biblioteca.", Toast.LENGTH_SHORT).show();
-                        refreshLibraryPanel();
-                    } catch (Exception error) {
-                        DiagnosticsManager.record("Error al eliminar una instalación de la biblioteca: "
-                                + error.getMessage());
-                        Toast.makeText(this, "No se pudo eliminar la ISO.", Toast.LENGTH_LONG).show();
+                        final Exception deletionError = failure;
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) return;
+                            if (deletionError == null) {
+                                Toast.makeText(this, "ISO eliminada de la biblioteca.", Toast.LENGTH_SHORT).show();
+                            } else {
+                                Toast.makeText(this, "No se pudo eliminar la ISO: "
+                                        + deletionError.getMessage(), Toast.LENGTH_LONG).show();
+                            }
+                            refreshLibraryPanel();
+                        });
+                    }, "DragonLR-ISO-Delete");
+                    try {
+                        deletionWorker.start();
+                    } catch (RuntimeException error) {
+                        DiagnosticsManager.record("No se pudo iniciar el borrado de la ISO: " + error.getMessage());
+                        Toast.makeText(this, "No se pudo iniciar la eliminación de la ISO.",
+                                Toast.LENGTH_LONG).show();
                     }
                 }).show();
     }
-
 
 
     private void selectLibraryEntry(String folder) {
