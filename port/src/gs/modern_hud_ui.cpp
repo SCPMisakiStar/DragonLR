@@ -860,7 +860,8 @@ void ModernHud_Draw(void) {
     } else {
         sFullSince[0] = sFullSince[1] = -1.0;
     }
-    if (drawState->gauges && sSelectorVisible) {
+    // Story/script battles keep the modern HUD but never display the team or transformation selectors.
+    if (drawState->mode != 1 && drawState->gauges && sSelectorVisible) {
         draw_team_selector(s.dl, *drawState, hudX, hudY, (float)gUiPresentW, hudU, Port_HudSwap() != 0);
         draw_transform_selector(s.dl, *drawState, hudX, hudY, (float)gUiPresentW, hudU, Port_HudSwap() != 0);
     }
