@@ -589,10 +589,10 @@ void BtlChar_OnModelLoaded(BtlMgrChr *chr) {
         if (BtlParam_GetUnkAD(chr) & 4) {
             g->ki = g->kiMax;
         }
-        /* Linked Gohan Ultimate and Freezer Final transformations restore 20% Ki. */
+        /* Linked Gohan Ultimate and Freezer Final transformations restore 60% Ki. */
         if ((previousChara == 0x11 && chr->newChara == 0x15) ||
             (previousChara == 0x5B && chr->newChara == 0x5E)) {
-            g->ki = BtlUtil_Clamp(g->ki + 20000, 0, g->kiMax);
+            g->ki = BtlUtil_Clamp(g->ki + 60000, 0, g->kiMax);
         }
         g->health = BtlUtil_Clamp(g->health, 1, g->healthMax);
         g->blast = BtlUtil_Clamp(g->blast, 0, g->blastMax);
