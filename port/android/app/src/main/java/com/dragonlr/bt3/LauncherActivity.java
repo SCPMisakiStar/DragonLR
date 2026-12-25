@@ -2077,7 +2077,7 @@ public class LauncherActivity extends Activity {
     }
 
     private void showSidePanel(int panel) {
-        if (transitioning || (menuScreen != 2 && menuScreen != 3) || panel < 1 || panel > 10) return;
+        if (transitioning || (menuScreen != 2 && menuScreen != 3) || panel < 1 || panel > 8) return;
         if (activePanel == panel && activeSidePanel != null) return;
         if (activeSidePanel != null) {
             currentMenuRoot.removeView(activeSidePanel);
@@ -2105,7 +2105,7 @@ public class LauncherActivity extends Activity {
         panelRoot.addView(panelScroll, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
-        String panelTitle = panel == 1 ? "JUGAR" : panel == 2 ? "BIBLIOTECA" : panel == 3 ? "INFO" : panel == 4 ? "DEBUG" : panel == 5 ? "HISTORIAL" : panel == 7 ? "DIAGNÓSTICO" : panel == 8 ? "EXPERIMENTAL" : panel == 10 ? "OPTIMIZACIÓN" : "MISC";
+        String panelTitle = panel == 1 ? "JUGAR" : panel == 2 ? "BIBLIOTECA" : panel == 3 ? "INFO" : panel == 4 ? "DEBUG" : panel == 5 ? "HISTORIAL" : panel == 7 ? "DIAGNÓSTICO" : panel == 8 ? "EXPERIMENTAL" : "MISC";
         TextView title = createPanelText(panelTitle, 23, HIGHLIGHT_COLOR);
         content.addView(title, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(42)));
@@ -2123,8 +2123,6 @@ public class LauncherActivity extends Activity {
                         ? "Registros de sesiones y errores guardados."
                         : panel == 8
                         ? "Opciones en prueba para mejorar el rendimiento. Pueden cambiar un poco la imagen o fallar en algunos equipos: compáralas y desactívalas si algo se ve mal."
-                        : panel == 10
-                        ? "Ajustes que dan más FPS en equipos modestos a cambio de pequeños fallos gráficos o de perder algo del estilo original. Todos vienen desactivados (o en el aspecto original); actívalos si prefieres fluidez."
                         : panel == 7
                         ? "Opciones para hacer pruebas y enviar registros. Escriben en el registro del juego; no cambian cómo se ve ni cómo se juega."
                         : "Ajustes de inicio compartidos con el motor y el menú del juego.",
@@ -2235,12 +2233,6 @@ public class LauncherActivity extends Activity {
             addSettingNote(content, "Solo Vulkan. El juego calcula un color medio de la escena con unos 14 pases minúsculos de 64x64; cada pase cuesta lo mismo a la GPU sin importar su tamaño. Esta opción recorta esa cadena (Mínima deja 3 pases, A la mitad deja la mitad). El color medio queda algo menos asentado, así que el brillo de las auras puede cambiar un poco: compara un combate con y sin ella. Se aplica al instante.");
             addSideEngineToggle(content, "Caché de destinos GS para VU0 (experimental)", "gpu_vu0_state_cache", 0, 8);
             addSettingNote(content, "Mantiene en caché hasta cuatro destinos GS usados recientemente por la preparación VU0. Cada acierto comprueba que la ranura siga apuntando al mismo framebuffer y actualiza su último uso; las asignaciones, liberaciones, generaciones y estados stale siguen pasando por la ruta original. Desactivado por defecto. Requiere reiniciar el juego.");
-        } else if (panel == 10) {
-            addSideEngineToggle(content, "Compartir la copia de alfa por frame", "gpu_date_share", 0, 10);
-            addSettingNote(content, "Hace una sola copia de los bytes alfa por frame en vez de una por cada tanda de capas que los consultan. Cada copia corta el pase de render y en la Mali de un combate pesado cuestan unos 12 ms. Solo comparte entre tandas de capas del escenario (las de la interfaz, como las barras de vida, siguen con su copia propia). Puede cambiar el aspecto de alguna capa del escenario: si lo ves, déjalo desactivado. Requiere reiniciar.");
-            addSideEngineChoice(content, "Sombreado toon de los luchadores", "gpu_fighter_toon", 1, 10,
-                    new int[] {1, 0}, new String[] {"Activado (original)", "Desactivado"});
-            addSettingNote(content, "Cada luchador se dibuja en dos capas: la textura y encima el sombreado toon. En un combate eso son unos mil draws por capa y en una GPU modesta (por ejemplo Adreno 610) el tiempo de GPU sigue al número de draws. Desactivado omite la segunda capa: casi la mitad de los draws de los luchadores, a cambio de perder el sombreado tipo cel. No altera la lógica del juego. Se aplica en unos segundos, incluso con el juego en segundo plano.");
         } else if (panel == 7) {
             addSideEngineToggle(content, "Registrar estadísticas de rendimiento", "perf_log", 0, 7);
             addSettingNote(content, "Cada dos segundos escribe en el registro una línea por medida (busca \"perf:\"): duración del tick del juego, su trabajo propio, el fotograma del renderizador y el intervalo entre imágenes, con un pequeño histograma. Sirve para localizar tirones en combate y enviar registros; casi no consume. Se aplica al instante.");
@@ -2712,6 +2704,11 @@ public class LauncherActivity extends Activity {
             addEngineChoice(content, "Búfer de audio", "audio_buffer", 0,
                     new int[] {0, 1, 2, 3}, new String[] {"Automático (recomendado)", "256 muestras (menor latencia)", "512 muestras", "1024 muestras (más estable)"});
             addSettingNote(content, "Tamaño del búfer de salida de audio. Un búfer pequeño reduce el retraso del sonido pero puede cortarse en teléfonos modestos; uno grande es más estable y retrasa un poco el sonido. Requiere reiniciar el juego.");
+            addEngineToggle(content, "Compartir la copia de alfa por frame", "gpu_date_share", 0);
+            addSettingNote(content, "Hace una sola copia de los bytes alfa por frame en vez de una por cada tanda de capas que los consultan. Cada copia corta el pase de render y en la Mali de un combate pesado cuestan unos 12 ms. Solo comparte entre tandas de capas del escenario (las de la interfaz, como las barras de vida, siguen con su copia propia). Puede cambiar el aspecto de alguna capa del escenario: si lo ves, déjalo desactivado. Requiere reiniciar.");
+            addEngineChoice(content, "Sombreado toon de los luchadores", "gpu_fighter_toon", 1,
+                    new int[] {1, 0}, new String[] {"Activado (original)", "Desactivado"});
+            addSettingNote(content, "Cada luchador se dibuja en dos capas: la textura y encima el sombreado toon. En un combate eso son unos mil draws por capa y en una GPU modesta (por ejemplo Adreno 610) el tiempo de GPU sigue al número de draws. Desactivado omite la segunda capa: casi la mitad de los draws de los luchadores, a cambio de perder el sombreado tipo cel. No altera la lógica del juego. Se aplica en unos segundos, incluso con el juego en segundo plano.");
             addEngineToggle(content, "Caché persistente de texturas", "tex_cache", 0);
             addSettingNote(content, "La caché guarda en almacenamiento las texturas de reemplazo ya decodificadas y sus mipmaps para reutilizarlas al iniciar de nuevo. No almacena modelos, animaciones, colisiones ni el estado de destrucción de los escenarios. Los hashes de las texturas del juego se siguen comprobando en tiempo real. Requiere reiniciar el juego y ocupa almacenamiento adicional.");
             addSettingNote(content, "Son opciones del apartado Video del menú interno. El renderizador y el movimiento fluido pueden requerir reiniciar el juego; el movimiento fluido puede aumentar la carga y la latencia.");
@@ -2810,7 +2807,6 @@ public class LauncherActivity extends Activity {
         addMenuOption(currentMenuColumn, "Historial", true);
         addMenuOption(currentMenuColumn, "Diagnóstico", true);
         addMenuOption(currentMenuColumn, "Experimental", true);
-        addMenuOption(currentMenuColumn, "Optimización", true);
         currentMenuRoot = root;
         menuScreen = 3;
         activePanel = 0;
@@ -3189,7 +3185,6 @@ public class LauncherActivity extends Activity {
             else if ("Historial".contentEquals(option.getText())) showSidePanel(5);
             else if ("Diagnóstico".contentEquals(option.getText())) showSidePanel(7);
             else if ("Experimental".contentEquals(option.getText())) showSidePanel(8);
-            else if ("Optimización".contentEquals(option.getText())) showSidePanel(10);
         }
     }
 

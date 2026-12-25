@@ -2177,7 +2177,7 @@ static int opt_setting(const char *name, const char *env) {
     if (strcmp(name, "gpu_time_probe") != 0) { return 1; }
     return (getenv(env) != NULL ? atoi(getenv(env)) : Port_Setting(name, 0)) != 0;
 }
-/* Off by default (setting gpu_date_share, Avanzado > Optimización): it gives more frames but can show small graphic differences, so it is the player's choice: one copy of the alpha bytes per target and
+/* Off by default (setting gpu_date_share, Opciones > Rendimiento): it gives more frames but can show small graphic differences, so it is the player's choice: one copy of the alpha bytes per target and
    frame for the runs of draws that test them (TEST.DATE), not one per run. The copy of every run ends the render pass,
    and on a Mali a fight frame's ~14 of them cost ~12 ms (gpu-lab-nodate). A later run then reads the bytes as they were
    at the first copy, not as the draws between had left them: the stage layers that test them can differ in places. */
