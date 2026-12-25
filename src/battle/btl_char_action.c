@@ -27,6 +27,9 @@ extern void Vec4_SetZero(Vec4 *v); /* zeroes a vector */
 
 extern s32 Battle_GetMode(void);
 extern s32 BattleSide_GetUnk200(s32 side);
+#ifdef PORT
+extern s32 Port_GameplayModern(void);
+#endif
 
 extern f32 BtlUtil_WrapAngle(f32 a);
 extern s32 BtlUtil_Approach(s32 cur, s32 target, s32 step);
@@ -753,7 +756,16 @@ void BtlAct_CheckForced(BtlActChr *chr) {
         BtlAct_Request(chr, 0xFA);
     }
     if (BtlChar_TestFlag(chr, 0x62)) {
+#ifdef PORT
+        if (Port_GameplayModern()) {
+            BtlAct_Request(chr, 0xFB);
+        } else {
+            /* Clash C is part of Remaster gameplay; discard its forced-action flag otherwise. */
+            BtlChar_ClearFlag(chr, 0x62);
+        }
+#else
         BtlAct_Request(chr, 0xFB);
+#endif
     }
     if (BtlChar_TestFlag(chr, 0xAA)) {
         BtlAct_Request(chr, BtlAct_GetCurrentClass_(chr) + 0x12E);
