@@ -899,7 +899,19 @@ void ModernHud_Draw(void) {
         for (int viewSide = 0; viewSide < 2; viewSide++) {
             const int sideIndex = Port_HudSwap() ? (viewSide ^ 1) : viewSide;
             const FpSide &side = drawState->side[sideIndex];
-            if (!side.found || side.count < 2) {
+            int hasLiveMember = 0;
+            int memberIndex;
+            if (!side.found || side.count < 2 || drawState->mode == 1) {
+                sFullSince[viewSide] = -1.0;
+                continue;
+            }
+            for (memberIndex = 0; memberIndex < side.count && memberIndex < FP_MEMBERS; memberIndex++) {
+                if (side.m[memberIndex].present && side.m[memberIndex].hp > 0) {
+                    hasLiveMember = 1;
+                    break;
+                }
+            }
+            if (!hasLiveMember) {
                 sFullSince[viewSide] = -1.0;
                 continue;
             }
