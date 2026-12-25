@@ -10,6 +10,7 @@ int Port_SettingsGeneration(void);
 /* Nonzero when the launcher option "Gameplay moderno" is enabled. */
 int Port_GameplayModern(void);
 int Port_GameplayLinkedTransformations(void);
+int Port_GameplayTtt(void);
 int Port_GameplayModernControls(void);
 int Port_GameplayClassicControls(void);
 

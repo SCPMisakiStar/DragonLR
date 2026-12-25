@@ -75,6 +75,40 @@ extern s32 BtlParam_GetUnkAC(void *chr);
 extern s32 BtlParam_GetUnkB4(void *chr, s32 index);
 extern s32 BtlParam_GetUnkB1(void *chr, s32 index);
 extern s32 Port_ModernTeamSelectorOpen(s32 pad);
+#ifdef PORT
+extern int Port_GameplayTtt(void);
+
+/*
+ * Tenkaichi Tag Team (PSP) button profile. A PSP has no L2, R2, R3 or right stick, so while SELECT is held:
+ *   Select + Triangle -> L3 + R3   change character (team battles)
+ *   Select + Circle   -> R3        transformations / fusions (with the same direction as R3 has)
+ *   Select + L1       -> L2        charge, technique modifier
+ *   Select + R1       -> R2        descend
+ * It works on the raw pad word, before the key configuration turns it into actions, so a remapped controller still
+ * gets the right action. The consumed button and SELECT are removed so they do nothing else. Off: untouched.
+ */
+static u32 BtlInput_TagTeamChords(u32 held) {
+    u32 out;
+
+    if (!(held & PAD_SELECT) || !Port_GameplayTtt()) {
+        return held;
+    }
+    out = held & ~PAD_SELECT;
+    if (held & PAD_TRIANGLE) {
+        out = (out & ~PAD_TRIANGLE) | PAD_L3 | PAD_R3;
+    }
+    if (held & PAD_CIRCLE) {
+        out = (out & ~PAD_CIRCLE) | PAD_R3;
+    }
+    if (held & PAD_L1) {
+        out = (out & ~PAD_L1) | PAD_L2;
+    }
+    if (held & PAD_R1) {
+        out = (out & ~PAD_R1) | PAD_R2;
+    }
+    return out;
+}
+#endif
 
 s32 Port_TransformSelectorOpen(s32 pad) {
     return pad >= 0 && pad < 2 ? sTransformSelectorOpen[pad] : 0;
@@ -874,9 +908,14 @@ void BtlInput_BuildRecord(BtlInputChr *chr) {
         commands = BtlInput_BuildCommands(chr, buttons, prevButtons);
     } else {
         BtlCharInput *raw = BtlInput_Get(chr);
+        u32 held = 0;
 
         if (raw != NULL) {
-            buttons = BtlInput_RemapButtons(raw->rawHeld, raw->mask);
+            held = raw->rawHeld;
+#ifdef PORT
+            held = BtlInput_TagTeamChords(held);
+#endif
+            buttons = BtlInput_RemapButtons(held, raw->mask);
             stick[0] = raw->rawStickX;
             stick[1] = raw->rawStickY;
         }
@@ -891,7 +930,7 @@ void BtlInput_BuildRecord(BtlInputChr *chr) {
              * and leaves L1 + R1 exclusively to the team selector in team battles.
              */
             if (!chr->injectOn && Port_GameplayClassicControls() &&
-                (raw->rawHeld & (PAD_L1 | PAD_R1)) != (PAD_L1 | PAD_R1)) {
+                (held & (PAD_L1 | PAD_R1)) != (PAD_L1 | PAD_R1)) {
                 const u32 techniqueButtons = BTLB_BLAST | BTLB_GUARD;
                 if ((buttons & BTLB_LOCKON) && (buttons & techniqueButtons)) {
                     buttons = (buttons & ~BTLB_LOCKON) | BTLB_CHARGE;
@@ -900,9 +939,9 @@ void BtlInput_BuildRecord(BtlInputChr *chr) {
                     prevButtons = (prevButtons & ~BTLB_LOCKON) | BTLB_CHARGE;
                 }
             }
-            BtlInput_HandleClassicTeamSelector(chr, raw->rawHeld, &buttons, &prevButtons);
-            BtlInput_HandleModernTeamSelector(chr, raw->rawHeld, &buttons, &prevButtons);
-            BtlInput_HandleModernTransformSelector(chr, raw->rawHeld, &buttons, &prevButtons);
+            BtlInput_HandleClassicTeamSelector(chr, held, &buttons, &prevButtons);
+            BtlInput_HandleModernTeamSelector(chr, held, &buttons, &prevButtons);
+            BtlInput_HandleModernTransformSelector(chr, held, &buttons, &prevButtons);
             commands = BtlInput_BuildCommands(chr, buttons, prevButtons);
 #else
             commands = BtlInput_BuildCommands(chr, buttons, prevButtons);

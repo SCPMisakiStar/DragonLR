@@ -2860,6 +2860,8 @@ public class LauncherActivity extends Activity {
             boolean modernGameplayEnabled = engineSetting("gameplay_modern", 0) != 0;
             addEngineToggle(content, "Transformaciones vinculadas", "gameplay_linked_transformations", 1, modernGameplayEnabled);
             addSettingNote(content, "Permite las rutas especiales: Goku SSJ3 a SSJ4, Vegeta SSJ2 a SSJ4, Gohan a Ultimate y Freezer de primera forma a forma final. Desactívala para conservar las rutas normales. Requiere Estilo Sparking Zero (Gameplay Modern).");
+            addEngineToggle(content, "Botones Tenkaichi Tag Team (PSP)", "gameplay_ttt", 0, !modernGameplayEnabled);
+            addSettingNote(content, "Perfil de botones inspirado en Tenkaichi Tag Team para mandos sin L2, R2 ni R3. Con SELECT pulsado: Triángulo cambia de personaje, Círculo transforma (R3), L1 carga ki (L2) y R1 desciende (R2). Desactivado, los controles son los de siempre. No se combina con Estilo Sparking Zero.");
         } else {
             String current = readEngineSettings().get("menu_lang");
             if (current == null) current = "en";

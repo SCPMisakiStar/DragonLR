@@ -255,6 +255,12 @@ int Port_GameplayModern(void) {
     return Port_Setting("gameplay_modern", 0) != 0;
 }
 
+/* The optional Tenkaichi Tag Team (PSP) button profile: Select + a face / shoulder button stands in for the buttons a PSP
+   does not have (L2, R2, R3, L3 + R3). It belongs to the original gameplay, so it is off while Gameplay Modern is on. */
+int Port_GameplayTtt(void) {
+    return !Port_GameplayModern() && Port_Setting("gameplay_ttt", 0) != 0;
+}
+
 /* Linked transformations are a Gameplay Modern feature; their saved toggle cannot bypass the master option. */
 int Port_GameplayLinkedTransformations(void) {
     return Port_GameplayModern() && Port_Setting("gameplay_linked_transformations", 1) != 0;
