@@ -564,7 +564,7 @@ static void team_slot(ImDrawList *dl, const FpSide &side, int memberIndex, ImVec
 // The selector's shoulder prompts reuse the L1/R1 pill language from the techniques panel.
 static void selector_shoulder_icon(ImDrawList *dl, ImVec2 center, float u, const char *label) {
     // Larger shoulder prompts remain clearly separated from the upper transformation portrait.
-    const float radius = 12.5f * u;
+    const float radius = 25.0f * u;
     const ImVec2 half(1.35f * radius, 0.90f * radius);
     const ImVec2 a(center.x - half.x, center.y - half.y);
     const ImVec2 b(center.x + half.x, center.y + half.y);
@@ -572,7 +572,7 @@ static void selector_shoulder_icon(ImDrawList *dl, ImVec2 center, float u, const
     dl->AddRect(a, b, IM_COL32(91, 101, 112, 255), half.y, ImDrawFlags_RoundCornersAll, 1.0f * u);
 
     ImFont *font = game_font();
-    const float size = 17.0f * u;
+    const float size = 25.0f * u;
     if (font == NULL || !sWarm || size <= 0.0f) return;
     const float base = base_for(size);
     const float scale = size / base;
@@ -717,7 +717,7 @@ static void draw_transform_selector(ImDrawList *dl, const FpState &state, float 
         if (side.fusionCount > 0) {
             const float slotScale = 2.0f * kSelHalf * su / kDiaSilW;
             const float slotRadius = kDiaMaskHalf * slotScale;
-            const float promptOffset = slotRadius + 25.0f * su;
+            const float promptOffset = slotRadius + 44.0f * su;
             selector_shoulder_icon(dl, ImVec2(positions[0].x - promptOffset, positions[0].y), su, "L1");
             selector_shoulder_icon(dl, ImVec2(positions[0].x + promptOffset, positions[0].y), su, "R1");
         }
