@@ -108,6 +108,8 @@ public class LauncherActivity extends Activity {
     private boolean dragonEnvironmentDownloadRunning;
     /** The Extras package whose page (panel 9) is open: a folder of DragonLR-Content mods/, its title and description. */
     private String contentFolder = DragonEnvironmentDownloader.DRAGON_ENVIRONMENT;
+    private StagePackDownloader.Pack stagePack;
+    private static final java.util.concurrent.atomic.AtomicBoolean STAGE_PACK_DOWNLOAD_ACTIVE = new java.util.concurrent.atomic.AtomicBoolean(false);
     private String contentTitle = "Dragon Environment";
     private String contentDescription = "";
     private LinearLayout extractionProgressView;
@@ -896,8 +898,75 @@ public class LauncherActivity extends Activity {
         }
     }
 
+    /** One button per stage pack of the catalog (big downloads of .unk maps): it opens that pack's page (panel 10). */
+    private void addStagePackButtons(LinearLayout list, List<StagePackDownloader.Pack> packs) {
+        for (StagePackDownloader.Pack pack : packs) {
+            boolean installed = StagePackDownloader.isInstalled(stagesDirectory(), pack.id);
+            String label = "MAPAS · " + pack.title.toUpperCase(java.util.Locale.ROOT) + (installed ? "  ·  INSTALADO" : "") + "   ›";
+            addImportAction(list, label, () -> {
+                stagePack = pack;
+                showModsPanel(10);
+            });
+        }
+    }
+
+    private static String megabytes(long bytes) {
+        return bytes <= 0 ? "tamaño desconocido" : "unos " + Math.max(1, Math.round(bytes / 1048576.0)) + " MB";
+    }
+
+    private void startStagePackDownload(StagePackDownloader.Pack pack, TextView status, ProgressBar progress) {
+        if (!STAGE_PACK_DOWNLOAD_ACTIVE.compareAndSet(false, true)) return;
+        progress.setProgress(0);
+        progress.setVisibility(View.VISIBLE);
+        status.setText("Preparando la descarga...");
+        final android.content.Context appContext = getApplicationContext();
+        final File stagesDir = stagesDirectory();
+        final WeakReference<LauncherActivity> activityRef = new WeakReference<>(this);
+        final WeakReference<TextView> statusRef = new WeakReference<>(status);
+        final WeakReference<ProgressBar> progressRef = new WeakReference<>(progress);
+        new Thread(() -> {
+            try {
+                StagePackDownloader.install(appContext, stagesDir, pack, new StagePackDownloader.Listener() {
+                    private void post(Runnable action) {
+                        LauncherActivity activity = activityRef.get();
+                        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+                        activity.runOnUiThread(action);
+                    }
+                    @Override public void onProgress(String phase, long done, long total) {
+                        post(() -> {
+                            TextView t = statusRef.get();
+                            ProgressBar b = progressRef.get();
+                            if (t != null) t.setText(total > 0 ? phase + " · " + (done / 1048576) + " / " + (total / 1048576) + " MB" : phase);
+                            if (b != null && total > 0) b.setProgress((int) Math.min(100, done * 100 / total));
+                        });
+                    }
+                    @Override public void onComplete(String version, int stages) {
+                        post(() -> {
+                            LauncherActivity activity = activityRef.get();
+                            if (activity == null) return;
+                            Toast.makeText(activity, pack.title + ": " + stages + " mapas instalados.", Toast.LENGTH_LONG).show();
+                            if (activity.menuScreen == 5 && activity.activePanel == 10) activity.showModsPanel(10);
+                        });
+                    }
+                    @Override public void onError(String message) {
+                        post(() -> {
+                            TextView t = statusRef.get();
+                            ProgressBar b = progressRef.get();
+                            if (t != null) t.setText(message);
+                            if (b != null) b.setVisibility(View.GONE);
+                            LauncherActivity activity = activityRef.get();
+                            if (activity != null) Toast.makeText(activity, message, Toast.LENGTH_LONG).show();
+                        });
+                    }
+                });
+            } finally {
+                STAGE_PACK_DOWNLOAD_ACTIVE.set(false);
+            }
+        }, "DragonLR-StagePack-Install").start();
+    }
+
     private void showModsPanel(int section) {
-        if (menuScreen != 5 || currentMenuRoot == null || section < 1 || section > 9) return;
+        if (menuScreen != 5 || currentMenuRoot == null || section < 1 || section > 10) return;
         if (currentMenuRoot.getWidth() <= 0 || currentMenuRoot.getHeight() <= 0) {
             FrameLayout root = currentMenuRoot;
             root.post(() -> {
@@ -932,7 +1001,7 @@ public class LauncherActivity extends Activity {
 
         if (section == 8) {
             addSettingNote(content, "Módulos adicionales para ampliar la experiencia de DragonLR.");
-            addSettingNote(content, "Contenido descargable del repositorio DragonLR-Content.");
+            addSettingNote(content, "Contenido descargable del repositorio TenkaichiDuo-Content.");
             LinearLayout packageList = new LinearLayout(this);
             packageList.setOrientation(LinearLayout.VERTICAL);
             content.addView(packageList, new LinearLayout.LayoutParams(
@@ -959,11 +1028,24 @@ public class LauncherActivity extends Activity {
                     // Offline or no catalog: the built-in list stays.
                 }
             }, "DragonLR-Content-Catalog").start();
+            new Thread(() -> {
+                try {
+                    List<StagePackDownloader.Pack> packs = StagePackDownloader.fetchPacks();
+                    if (packs.isEmpty()) return;
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed() || menuScreen != 5 || activePanel != 8
+                                || packageList.getParent() != content) return;
+                        addStagePackButtons(packageList, packs);
+                    });
+                } catch (Exception ignored) {
+                    // Offline or no catalog: no map packs are listed.
+                }
+            }, "DragonLR-StagePacks-Catalog").start();
         } else if (section == 9) {
             addImportAction(content, "‹ VOLVER A EXTRAS", () -> showModsPanel(8));
             addSettingNote(content, contentTitle);
             if (!contentDescription.isEmpty()) addSettingNote(content, contentDescription);
-            addSettingNote(content, "Las versiones se obtienen del repositorio DragonLR-Content. Si todavía no hay etiquetas publicadas, se ofrece la versión actual de desarrollo.");
+            addSettingNote(content, "Las versiones se obtienen del repositorio TenkaichiDuo-Content. Si todavía no hay etiquetas publicadas, se ofrece la versión actual de desarrollo.");
 
             final String folder = contentFolder;
             final String title = contentTitle;
@@ -1062,11 +1144,53 @@ public class LauncherActivity extends Activity {
                     });
                 }
             }, "DragonLR-Environment-Versions").start();
+        } else if (section == 10 && stagePack != null) {
+            final StagePackDownloader.Pack pack = stagePack;
+            addImportAction(content, "‹ VOLVER A EXTRAS", () -> showModsPanel(8));
+            addSettingNote(content, pack.title);
+            if (!pack.description.isEmpty()) addSettingNote(content, pack.description);
+            File stages = stagesDirectory();
+            String installedLabel = StagePackDownloader.installedLabel(stages, pack.id);
+            addSettingNote(content, installedLabel.isEmpty() ? "NO INSTALADO" : "INSTALADO · " + installedLabel);
+            addSettingNote(content, "Descarga: " + megabytes(pack.approxBytes()) + " en " + pack.archives.size()
+                    + (pack.archives.size() == 1 ? " archivo" : " archivos") + ". Los mapas (.unk) se instalan en la carpeta de escenarios y aparecen en el selector de escenarios del juego. Si la conexión se corta, la descarga se reanuda sola.");
+            TextView packStatus = createPanelText("", 10, NORMAL_COLOR);
+            packStatus.setPadding(dp(2), dp(8), dp(2), dp(8));
+            ProgressBar packProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+            packProgress.setMax(100);
+            packProgress.setVisibility(View.GONE);
+            addImportAction(content, installedLabel.isEmpty() ? "DESCARGAR E INSTALAR" : "VOLVER A DESCARGAR", () ->
+                    new AlertDialog.Builder(this)
+                            .setTitle("Descargar " + pack.title)
+                            .setMessage("Se descargarán " + megabytes(pack.approxBytes())
+                                    + " (y ocuparán otro tanto descomprimidos). Usa una red Wi-Fi si no quieres gastar datos móviles. ¿Continuar?")
+                            .setNegativeButton("CANCELAR", null)
+                            .setPositiveButton("DESCARGAR", (dialog, which) -> startStagePackDownload(pack, packStatus, packProgress))
+                            .show());
+            content.addView(packStatus, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+            LinearLayout.LayoutParams packProgressParams = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(8));
+            packProgressParams.bottomMargin = dp(10);
+            content.addView(packProgress, packProgressParams);
+            if (!installedLabel.isEmpty()) {
+                addImportAction(content, "ELIMINAR " + pack.title.toUpperCase(java.util.Locale.ROOT), () -> new AlertDialog.Builder(this)
+                        .setTitle("Eliminar " + pack.title)
+                        .setMessage("Se borrarán solo los mapas que instaló este paquete. Tus demás escenarios no se tocan.")
+                        .setNegativeButton("CANCELAR", null)
+                        .setPositiveButton("ELIMINAR", (dialog, which) -> {
+                            if (StagePackDownloader.uninstall(stages, pack.id)) {
+                                Toast.makeText(this, pack.title + " eliminado.", Toast.LENGTH_SHORT).show();
+                                showModsPanel(10);
+                            } else {
+                                Toast.makeText(this, "No se pudo eliminar el paquete.", Toast.LENGTH_LONG).show();
+                            }
+                        }).show());
+            }
         } else {
             addModImportActions(content, section);
         }
 
-        if (section == 8 || section == 9) {
+        if (section == 8 || section == 9 || section == 10) {
             if (section == 9) addSettingNote(content, "El módulo se carga mediante el sistema de Mods Lua al iniciar el juego. Se instala en gamedata/mods/Extra y también aparece en F1 > Mods.");
         } else if (section == 1) {
             addSettingNote(content, "Formato aceptado: archivos .lua. El motor carga los scripts Lua y aplica su estado al iniciar el juego. F1 > Mods conserva sus ajustes internos.");

@@ -19,14 +19,14 @@ import java.util.ArrayList;
 import java.util.concurrent.locks.ReentrantLock;
 
 /**
- * Downloads and atomically installs the optional Lua modules of the DragonLR-Content repository: Dragon Environment
+ * Downloads and atomically installs the optional Lua modules of the TenkaichiDuo-Content repository: Dragon Environment
  * and the packages of its catalog.json. Every package is mods/<folder>/ there and installs to mods/Extra/<folder>/.
  */
 final class DragonEnvironmentDownloader {
     private static final String RAW_BASE_URL =
-            "https://raw.githubusercontent.com/SCPMisakiStar/DragonLR-Content/";
+            "https://raw.githubusercontent.com/SCPMisakiStar/TenkaichiDuo-Content/";
     private static final String TAGS_URL =
-            "https://api.github.com/repos/SCPMisakiStar/DragonLR-Content/git/matching-refs/tags/";
+            "https://api.github.com/repos/SCPMisakiStar/TenkaichiDuo-Content/git/matching-refs/tags/";
     private static final int CONNECT_TIMEOUT_MS = 15000;
     private static final int READ_TIMEOUT_MS = 30000;
     private static final long MAX_FILE_BYTES = 32L * 1024L * 1024L;
