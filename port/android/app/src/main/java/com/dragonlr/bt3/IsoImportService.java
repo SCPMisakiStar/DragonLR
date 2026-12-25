@@ -17,11 +17,16 @@ import java.util.Set;
  * A completed, synced copy is atomically renamed to its visible ISO filename.
  */
 final class IsoImportService {
+    interface ProgressListener {
+        void onProgress(long copiedBytes, long totalBytes);
+    }
+
     private IsoImportService() {
     }
 
     static synchronized File copy(ContentResolver resolver, File libraryDirectory,
-            Uri source, String originalName, Set<String> referencedNames) throws Exception {
+            Uri source, String originalName, Set<String> referencedNames,
+            ProgressListener listener) throws Exception {
         if (libraryDirectory == null) {
             throw new java.io.IOException("No se pudo acceder al almacenamiento de la aplicación.");
         }
@@ -67,7 +72,13 @@ final class IsoImportService {
                 if (input == null) throw new java.io.IOException("No se pudo abrir el archivo.");
                 byte[] buffer = new byte[65536];
                 int count;
-                while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+                long copied = 0;
+                if (listener != null) listener.onProgress(0, size);
+                while ((count = input.read(buffer)) != -1) {
+                    output.write(buffer, 0, count);
+                    copied += count;
+                    if (listener != null) listener.onProgress(copied, size);
+                }
                 output.getFD().sync();
             }
             if (destination.exists() || !temporary.renameTo(destination)) {
