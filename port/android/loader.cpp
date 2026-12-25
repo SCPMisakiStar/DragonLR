@@ -577,6 +577,14 @@ int main(int, char **) {
     const std::string selectedStagesDir =
             !is_directory(stagesDir) && is_directory(legacyStagesDir) ? legacyStagesDir : stagesDir;
     setenv("BT3_STAGES", selectedStagesDir.c_str(), 1);
+    // What the launcher downloads (Extra modules, map packs) lives in the app's private storage, where a file
+    // manager does not reach. The engine reads it as a second folder after the shared one.
+    if (internal != NULL) {
+        const std::string privateContent = std::string(internal) + "/content/";
+        setenv("BT3_MODS_PRIVATE", (privateContent + "mods/Extra").c_str(), 1);
+        setenv("BT3_STAGES_PRIVATE", (privateContent + "stages").c_str(), 1);
+        fprintf(stderr, "bt3: private downloads in %s\n", privateContent.c_str());
+    }
     fprintf(stderr, "bt3: shared mods in %s\n", modsDir.c_str());
     fprintf(stderr, "bt3: shared songs in %s\n", songsDir.c_str());
     fprintf(stderr, "bt3: shared stages in %s\n", selectedStagesDir.c_str());

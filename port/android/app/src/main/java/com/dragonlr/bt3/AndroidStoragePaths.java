@@ -49,6 +49,19 @@ final class AndroidStoragePaths {
         return external == null ? null : new File(external, "stages");
     }
 
+    /** Downloaded content (Extra modules, map packs): private to the app, out of reach of file managers. */
+    File privateContentDirectory() {
+        return new File(internalFilesDirectory(), "content");
+    }
+
+    File privateExtraModsDirectory() {
+        return new File(new File(privateContentDirectory(), "mods"), "Extra");
+    }
+
+    File privateStagesDirectory() {
+        return new File(privateContentDirectory(), "stages");
+    }
+
     File legacyExternalStagesDirectory() {
         File gameData = externalGameDataDirectory();
         return gameData == null ? null : new File(gameData, "stages");

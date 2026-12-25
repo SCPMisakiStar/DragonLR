@@ -23,6 +23,7 @@
  * Nothing in this file is game state (port/tools/make_state.py).
  */
 #include <dirent.h>
+#include <sys/stat.h>
 #include <math.h>
 #include <pthread.h>
 #include <stdarg.h>
@@ -121,6 +122,28 @@ void Mods_ReloadAsk(void) { __atomic_store_n(&sReload, 1, __ATOMIC_RELEASE); }
 const char *Mods_Folder(void) {
     const char *p = getenv("BT3_MODS");
     return p != NULL && p[0] != '\0' ? p : "mods";
+}
+
+/* The app's private folder for the Extra modules the launcher downloaded ($BT3_MODS_PRIVATE, one folder per module, as
+   Extra/<name> is in the shared folder). A module there wins over one of the same name in the shared folder. */
+static const char *private_extra(void) {
+    const char *p = getenv("BT3_MODS_PRIVATE");
+    return p != NULL && p[0] != '\0' ? p : NULL;
+}
+
+/* "<folder of the mod>/<a><b>" into out: the mod's own folder is Mods_Folder()/<folder>, or, for Extra/<name> that is in
+   the private folder, that one. Returns what snprintf does (>= n: it did not fit). */
+static int mod_file(const char *folder, const char *a, const char *b, char *out, size_t n) {
+    const char *priv = private_extra();
+    if (priv != NULL && strncmp(folder, "Extra/", 6) == 0) {
+        char dir[512];
+        struct stat st;
+        if (snprintf(dir, sizeof(dir), "%s/%s", priv, folder + 6) < (int)sizeof(dir) &&
+            stat(dir, &st) == 0 && S_ISDIR(st.st_mode)) {
+            return snprintf(out, n, "%s/%s%s", dir, a, b);
+        }
+    }
+    return snprintf(out, n, "%s/%s/%s%s", Mods_Folder(), folder, a, b);
 }
 
 static const char *settings_path(void) {
@@ -299,7 +322,7 @@ static int l_require(lua_State *L) {
         return 1;
     }
     lua_pop(L, 1);
-    snprintf(path, sizeof(path), "%s/%s/%s.lua", Mods_Folder(), sInfo[i].folder, rel);
+    mod_file(sInfo[i].folder, rel, ".lua", path, sizeof(path));
     {
         FILE *fp = fopen(path, "rb");
         long size;
@@ -456,7 +479,7 @@ static int l_image(lua_State *L) {
     if (!safe_rel(name)) {
         return luaL_error(L, "bt3.image: \"%s\": a path in the mod's folder (letters, digits, _ - . /)", name);
     }
-    snprintf(path, sizeof(path), "%s/%s/%s", Mods_Folder(), sInfo[i].folder, name);
+    mod_file(sInfo[i].folder, name, "", path, sizeof(path));
     fp = fopen(path, "rb");
     if (fp == NULL || fread(head, 1, sizeof(head), fp) != sizeof(head) || memcmp(head, "\x89PNG\r\n\x1a\n", 8) != 0 ||
         memcmp(head + 12, "IHDR", 4) != 0) {
@@ -506,7 +529,7 @@ static int l_audio(lua_State *L) {
     if (!isfinite(volume)) volume = 1.0f;
     if (volume < 0.0f) volume = 0.0f;
     if (volume > 1.0f) volume = 1.0f;
-    if (snprintf(path, sizeof(path), "%s/%s/%s", Mods_Folder(), sInfo[mod].folder, name) >= (int)sizeof(path)) {
+    if (mod_file(sInfo[mod].folder, name, "", path, sizeof(path)) >= (int)sizeof(path)) {
         lua_pushboolean(L, 0); return 1;
     }
     k = audio_slot(mod, id);
@@ -1618,7 +1641,7 @@ static int load_one(const char *folder) {
     snprintf(in->folder, sizeof(in->folder), "%s", folder);
     snprintf(in->name, sizeof(in->name), "%s", folder);
     in->enabled = 0; /* (off until the player switches it on in F1 > Mods: a mod dropped in the folder does nothing by itself) */
-    snprintf(path, sizeof(path), "%s/%s/mod.lua", Mods_Folder(), folder);
+    mod_file(folder, "mod.lua", "", path, sizeof(path));
     text = read_file(path, &size);
     if (text == NULL) {
         return 0; /* (a folder without a script: not a script mod) */
@@ -1758,6 +1781,25 @@ static void load_all(void) {
     }
     if (d != NULL) {
         closedir(d);
+    }
+    if (private_extra() != NULL) { /* the modules the launcher downloaded: Extra/<folder>, as if they were in Extra */
+        DIR *priv = opendir(private_extra());
+        struct dirent *child;
+        while (priv != NULL && (child = readdir(priv)) != NULL && n < MODS_MAX) {
+            char full[128];
+            int k, dup = 0;
+            if (child->d_name[0] == '.' || strlen(child->d_name) + sizeof("Extra/") > sizeof(names[0])) {
+                continue;
+            }
+            snprintf(full, sizeof(full), "Extra/%s", child->d_name);
+            for (k = 0; k < n; k++) {
+                dup |= strcmp(names[k], full) == 0;
+            }
+            if (!dup) {
+                snprintf(names[n++], sizeof(names[0]), "%s", full);
+            }
+        }
+        if (priv != NULL) closedir(priv);
     }
     qsort(names, (size_t)n, sizeof(names[0]), by_name); /* (the same order on every machine) */
     Mods_Unlock();

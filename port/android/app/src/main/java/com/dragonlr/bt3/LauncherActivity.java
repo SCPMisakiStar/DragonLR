@@ -901,7 +901,7 @@ public class LauncherActivity extends Activity {
     /** One button per stage pack of the catalog (big downloads of .unk maps): it opens that pack's page (panel 10). */
     private void addStagePackButtons(LinearLayout list, List<StagePackDownloader.Pack> packs) {
         for (StagePackDownloader.Pack pack : packs) {
-            boolean installed = StagePackDownloader.isInstalled(stagesDirectory(), pack.id);
+            boolean installed = StagePackDownloader.isInstalled(storagePaths().privateStagesDirectory(), pack.id);
             String label = "MAPAS · " + pack.title.toUpperCase(java.util.Locale.ROOT) + (installed ? "  ·  INSTALADO" : "") + "   ›";
             addImportAction(list, label, () -> {
                 stagePack = pack;
@@ -920,7 +920,7 @@ public class LauncherActivity extends Activity {
         progress.setVisibility(View.VISIBLE);
         status.setText("Preparando la descarga...");
         final android.content.Context appContext = getApplicationContext();
-        final File stagesDir = stagesDirectory();
+        final File stagesDir = storagePaths().privateStagesDirectory();
         final WeakReference<LauncherActivity> activityRef = new WeakReference<>(this);
         final WeakReference<TextView> statusRef = new WeakReference<>(status);
         final WeakReference<ProgressBar> progressRef = new WeakReference<>(progress);
@@ -1049,9 +1049,7 @@ public class LauncherActivity extends Activity {
 
             final String folder = contentFolder;
             final String title = contentTitle;
-            File modsDirectory = sharedModsDirectory();
-            File extraDir = modsDirectory == null ? null
-                    : new File(new File(modsDirectory, "Extra"), folder);
+            File extraDir = new File(storagePaths().privateExtraModsDirectory(), folder);
             File activeLua = extraDir == null ? null : new File(extraDir, "mod.lua");
             File disabledLua = extraDir == null ? null : new File(extraDir, "mod.lua.disabled");
             boolean installed = activeLua != null && (activeLua.isFile() || disabledLua.isFile());
@@ -1149,11 +1147,11 @@ public class LauncherActivity extends Activity {
             addImportAction(content, "‹ VOLVER A EXTRAS", () -> showModsPanel(8));
             addSettingNote(content, pack.title);
             if (!pack.description.isEmpty()) addSettingNote(content, pack.description);
-            File stages = stagesDirectory();
+            File stages = storagePaths().privateStagesDirectory();
             String installedLabel = StagePackDownloader.installedLabel(stages, pack.id);
             addSettingNote(content, installedLabel.isEmpty() ? "NO INSTALADO" : "INSTALADO · " + installedLabel);
             addSettingNote(content, "Descarga: " + megabytes(pack.approxBytes()) + " en " + pack.archives.size()
-                    + (pack.archives.size() == 1 ? " archivo" : " archivos") + ". Los mapas (.unk) se instalan en la carpeta de escenarios y aparecen en el selector de escenarios del juego. Si la conexión se corta, la descarga se reanuda sola.");
+                    + (pack.archives.size() == 1 ? " archivo" : " archivos") + ". Los mapas (.unk) se guardan en el almacenamiento privado de la app y aparecen en el selector de escenarios del juego. Si la conexión se corta, la descarga se reanuda sola.");
             TextView packStatus = createPanelText("", 10, NORMAL_COLOR);
             packStatus.setPadding(dp(2), dp(8), dp(2), dp(8));
             ProgressBar packProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -1191,7 +1189,7 @@ public class LauncherActivity extends Activity {
         }
 
         if (section == 8 || section == 9 || section == 10) {
-            if (section == 9) addSettingNote(content, "El módulo se carga mediante el sistema de Mods Lua al iniciar el juego. Se instala en gamedata/mods/Extra y también aparece en F1 > Mods.");
+            if (section == 9) addSettingNote(content, "El módulo se carga mediante el sistema de Mods Lua al iniciar el juego. Se instala en el almacenamiento privado de la app (no se ve desde el explorador de archivos) y también aparece en F1 > Mods.");
         } else if (section == 1) {
             addSettingNote(content, "Formato aceptado: archivos .lua. El motor carga los scripts Lua y aplica su estado al iniciar el juego. F1 > Mods conserva sus ajustes internos.");
             addSettingNote(content, "Ruta: gamedata/mods");
@@ -3927,8 +3925,20 @@ public class LauncherActivity extends Activity {
         setContentView(launcherContentHost);
         DiagnosticsManager.importNativeLog(this);
         cleanupRedundantIsoCopies();
+        migrateDownloadsToPrivateStorage();
         showMainMenu();
         startLauncherMusic();
+    }
+
+    /** Earlier versions saved downloaded Extra modules and map packs in the shared folders; they now live in private storage. */
+    private void migrateDownloadsToPrivateStorage() {
+        final android.content.Context appContext = getApplicationContext();
+        new Thread(() -> {
+            String moved = PrivateContentMigration.run(appContext);
+            if (!moved.isEmpty()) {
+                DiagnosticsManager.record("Descargas movidas al almacenamiento privado de la app: " + moved + ".");
+            }
+        }, "DragonLR-PrivateContent-Migration").start();
     }
 
     @Override
