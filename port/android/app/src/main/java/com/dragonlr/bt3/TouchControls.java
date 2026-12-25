@@ -42,6 +42,9 @@ final class TouchControls extends View {
         boolean active = true; // Hybrid: whether this control is currently on screen
         int visualStyle = STYLE_CLASSIC; // Hybrid: each control can use its own visual style
         int shape; // 0 circle, 1 square, 2 triangle, 3 rectangle
+        // PSP mode: this slot becomes a one-touch SELECT + <chord> button (see TouchControls.refreshPspMode).
+        int chord = -1;
+        String chordName = "", chordKeys = "";
         int color = NO_COLOR; // RGB chosen by the user (Classic style)
         int pointer = -1;   // sticks: the finger that holds it
         float kx, ky;       // sticks: -1..1
@@ -57,6 +60,7 @@ final class TouchControls extends View {
     private final List<Control> controls = new ArrayList<>();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private boolean running, hidden, controlsEnabled = true, settingsOpen, editorMode;
+    private boolean pspMode; // Modo PSP: the Tag Team chords replace L2, R2, L3, R3 and the right stick is hidden
     private float sizeScale = 1.0f;
     private int opacity = 48;
     private int style = STYLE_CLASSIC;
@@ -92,6 +96,62 @@ final class TouchControls extends View {
             c.color = settings.getInt(colorKey(c), NO_COLOR);
             c.visualStyle = validVisualStyle(settings.getInt(visualKey(c), STYLE_CLASSIC));
             c.active = c == toggle || style != STYLE_HYBRID || settings.getBoolean(activeKey(c), false);
+        }
+        // Modo PSP (launcher: Comenzar > Gameplay). With the engine's profile on, SELECT + button stands in for the
+        // buttons a PSP does not have; these four slots send that pair with one touch.
+        l2.chord = 9;  l2.chordName = "CARGA";  l2.chordKeys = "SEL+L1";
+        r2.chord = 10; r2.chordName = "BAJAR";  r2.chordKeys = "SEL+R1";
+        l3.chord = 1;  l3.chordName = "TRANSF."; l3.chordKeys = "SEL+\u25CB";
+        r3.chord = 3;  r3.chordName = "CAMBIO"; r3.chordKeys = "SEL+\u25B3";
+        refreshPspMode();
+    }
+
+    /** A number from the settings file the engine reads (bt3_settings.txt), or fallback. */
+    private int nativeSetting(String name, int fallback) {
+        java.io.File root = getContext().getExternalFilesDir(null);
+        java.io.File file = root == null ? null : new java.io.File(root, "bt3_settings.txt");
+        if (file == null || !file.isFile()) return fallback;
+        try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.FileReader(file))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (line.startsWith(name + "=")) {
+                    return Integer.parseInt(line.substring(line.indexOf('=') + 1).trim());
+                }
+            }
+        } catch (Exception ignored) { }
+        return fallback;
+    }
+
+    /** Same rule as the engine's Port_GameplayTtt: the option is on and Gameplay Modern is off. */
+    private void refreshPspMode() {
+        boolean on = nativeSetting("gameplay_ttt", 0) != 0 && nativeSetting("gameplay_modern", 0) == 0;
+        if (on == pspMode) return;
+        releaseControls(); // (a button held under the old meaning is let go first)
+        pspMode = on;
+        invalidate();
+    }
+
+    /** Whether a control is on screen and takes touch: the PSP chords always, the right stick never, in Modo PSP. */
+    private boolean live(Control c) {
+        if (pspMode && c == rightStick) return false;
+        if (pspMode && c.chord >= 0) return true;
+        return c.active;
+    }
+
+    /** Sends a control's press or release. A PSP chord presses SELECT first and the button after it, and lets go in reverse. */
+    private void sendControl(Control c, boolean pressed) {
+        if (pspMode && c.chord >= 0) {
+            if (pressed) {
+                GameActivity.nativeButton(select.button, true);
+                GameActivity.nativeButton(c.chord, true);
+            } else {
+                GameActivity.nativeButton(c.chord, false);
+                GameActivity.nativeButton(select.button, false);
+            }
+        } else if (c.button >= 0) {
+            GameActivity.nativeButton(c.button, pressed);
+        } else if (c.axis >= 0) {
+            GameActivity.nativeAxis(c.axis, pressed ? 32767 : -32768);
         }
     }
 
@@ -161,6 +221,9 @@ final class TouchControls extends View {
         if (menu && !settingsOpen) {
             releaseControls();
         }
+        if (now && !running) {
+            refreshPspMode(); // the game just started: the launcher may have changed the option
+        }
         if (now != running || menu != settingsOpen) {
             running = now;
             settingsOpen = menu;
@@ -191,11 +254,7 @@ final class TouchControls extends View {
                 c.down = false;
             } else if (c.down) {
                 c.down = false;
-                if (c.button >= 0) {
-                    GameActivity.nativeButton(c.button, false);
-                } else if (c.axis >= 0) {
-                    GameActivity.nativeAxis(c.axis, -32768);
-                }
+                sendControl(c, false);
             }
         }
     }
@@ -925,7 +984,7 @@ final class TouchControls extends View {
         lastFrame = now;
         boolean moving = false;
         for (Control c : controls) {
-            if ((!c.active && c != toggle)
+            if ((!live(c) && c != toggle)
                     || (!editing && hidden && c != toggle)
                     || (!editing && !controlsEnabled && c != toggle)) {
                 continue;
@@ -974,6 +1033,11 @@ final class TouchControls extends View {
             canvas.restoreToCount(layer);
             return;
         }
+        if (pspMode && c.chord >= 0) {
+            drawChord(canvas, c, editing);
+            canvas.restoreToCount(layer);
+            return;
+        }
         int alpha = 255;
         int visualStyle = selectedStyle(c);
         if (visualStyle != STYLE_CLASSIC) {
@@ -1007,6 +1071,27 @@ final class TouchControls extends View {
             canvas.drawText(label, c.x, c.y - (paint.ascent() + paint.descent()) / 2, paint);
         }
         canvas.restoreToCount(layer);
+    }
+
+    /** A PSP chord button: one round look for every style, the action on top and the two buttons it presses below. */
+    private void drawChord(Canvas canvas, Control c, boolean editing) {
+        boolean tinted = c.color != NO_COLOR;
+        int rgb = tinted ? c.color : 0x00FFFFFF;
+        boolean marked = editing && c == selected;
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(c.down ? 0xFF000000 | rgb : (Math.round(255 * 0.34f) << 24) | rgb);
+        canvas.drawCircle(c.x, c.y, c.r, paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(marked ? 5 : 3);
+        paint.setColor(marked ? 0xFFFFCF50 : 0xFF000000 | rgb);
+        canvas.drawCircle(c.x, c.y, c.r, paint);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setTextAlign(Paint.Align.CENTER);
+        paint.setColor(c.down ? 0xFF000000 : 0xFF000000 | rgb); // (a lit button is solid: dark text)
+        paint.setTextSize(c.r * (c.chordName.length() > 6 ? 0.34f : 0.40f));
+        canvas.drawText(c.chordName, c.x, c.y - c.r * 0.10f - (paint.ascent() + paint.descent()) / 2, paint);
+        paint.setTextSize(c.r * 0.28f);
+        canvas.drawText(c.chordKeys, c.x, c.y + c.r * 0.42f - (paint.ascent() + paint.descent()) / 2, paint);
     }
 
     private void drawUtilityControl(Canvas canvas, Control c, boolean editing) {
@@ -1095,6 +1180,7 @@ final class TouchControls extends View {
     }
 
     private boolean hits(Control c, float x, float y) {
+        if (pspMode && c.chord >= 0) return inside(c, x, y, 1.2f);
         int visualStyle = selectedStyle(c);
         if (visualStyle == STYLE_AURA) {
             if (c == l1 || c == l2 || c == r1 || c == r2) {
@@ -1427,7 +1513,7 @@ final class TouchControls extends View {
             } else if (!hidden && controlsEnabled) {
                 boolean taken = false;
                 for (Control c : controls) {
-                    if (c.active && c.stick && c.pointer < 0
+                    if (live(c) && c.stick && c.pointer < 0
                             && inside(c, x, y, selectedStyle(c) == STYLE_GOLD ? 1.40f : 1.25f)) {
                         c.pointer = e.getPointerId(index);
                         taken = true;
@@ -1443,7 +1529,7 @@ final class TouchControls extends View {
         }
         for (Control c : controls) {
             if (!controlsEnabled && style == STYLE_HYBRID) continue;
-            if (c == toggle || !c.active) {
+            if (c == toggle || !live(c)) {
                 continue;
             }
             if (c.stick) {
@@ -1488,11 +1574,7 @@ final class TouchControls extends View {
                 if (pressed && (c.button >= 0 || c.axis == AXIS_L2 || c.axis == AXIS_R2)) {
                     performTouchHaptic();
                 }
-                if (c.button >= 0) {
-                    GameActivity.nativeButton(c.button, pressed);
-                } else {
-                    GameActivity.nativeAxis(c.axis, pressed ? 32767 : -32768);
-                }
+                sendControl(c, pressed);
             }
         }
         invalidate();
