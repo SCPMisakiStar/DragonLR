@@ -462,6 +462,40 @@ static void team_slot(ImDrawList *dl, const FpSide &side, int memberIndex, ImVec
 }
 
 
+// The selector's shoulder prompts reuse the L1/R1 pill language from the techniques panel.
+static void selector_shoulder_icon(ImDrawList *dl, ImVec2 center, float u, const char *label) {
+    const float radius = 9.5f * u;
+    const ImVec2 half(1.35f * radius, 0.90f * radius);
+    const ImVec2 a(center.x - half.x, center.y - half.y);
+    const ImVec2 b(center.x + half.x, center.y + half.y);
+    dl->AddRectFilled(a, b, IM_COL32(216, 221, 227, 255), half.y, ImDrawFlags_RoundCornersAll);
+    dl->AddRect(a, b, IM_COL32(91, 101, 112, 255), half.y, ImDrawFlags_RoundCornersAll, 1.0f * u);
+
+    ImFont *font = game_font();
+    const float size = 13.0f * u;
+    if (font == NULL || !sWarm || size <= 0.0f) return;
+    const float base = base_for(size);
+    const float scale = size / base;
+    const ImVec2 measured = font->CalcTextSizeA(base, FLT_MAX, 0.0f, label);
+    const ImVec2 at(center.x - measured.x * scale * 0.5f, center.y - measured.y * scale * 0.5f);
+    for (int d = 0; d < 8; d++) {
+        const float angle = (float)d * 0.785398163f;
+        const ImVec2 p(at.x + cosf(angle) * u, at.y + sinf(angle) * u);
+        const int v0 = dl->VtxBuffer.Size;
+        dl->AddText(font, base, p, IM_COL32(23, 33, 44, 255), label);
+        for (int i = v0; i < dl->VtxBuffer.Size; i++) {
+            dl->VtxBuffer[i].pos.x = p.x + (dl->VtxBuffer[i].pos.x - p.x) * scale;
+            dl->VtxBuffer[i].pos.y = p.y + (dl->VtxBuffer[i].pos.y - p.y) * scale;
+        }
+    }
+    const int v0 = dl->VtxBuffer.Size;
+    dl->AddText(font, base, at, IM_COL32(255, 255, 255, 255), label);
+    for (int i = v0; i < dl->VtxBuffer.Size; i++) {
+        dl->VtxBuffer[i].pos.x = at.x + (dl->VtxBuffer[i].pos.x - at.x) * scale;
+        dl->VtxBuffer[i].pos.y = at.y + (dl->VtxBuffer[i].pos.y - at.y) * scale;
+    }
+}
+
 // The transformation selector uses the very same halo as the team selector, recoloured blue.
 static void blue_circle_edge_glow(ImDrawList *dl, ImVec2 center, float radius, double now, float u) {
     ImVec2 shape[64];
@@ -576,6 +610,13 @@ static void draw_transform_selector(ImDrawList *dl, const FpState &state, float 
         const float centerRadius = 36.0f * u;
         blue_circle_edge_glow(dl, centerCircle, centerRadius + 1.5f * u, ImGui::GetTime(), u);
         dl->AddCircleFilled(centerCircle, centerRadius, IM_COL32(18, 105, 220, 255), 64);
+
+        // Show the same L1/R1 prompts as the techniques panel only when this fighter has fusion entries.
+        if (side.fusionCount > 0) {
+            const float promptOffset = centerRadius + 23.0f * u;
+            selector_shoulder_icon(dl, ImVec2(cx - promptOffset, cy), u, "L1");
+            selector_shoulder_icon(dl, ImVec2(cx + promptOffset, cy), u, "R1");
+        }
 
         for (int slot = 0; slot < 4; slot++) {
             const FpTransform *form = side.selectorMode ? &side.fusions[slot] : &side.transforms[slot];
