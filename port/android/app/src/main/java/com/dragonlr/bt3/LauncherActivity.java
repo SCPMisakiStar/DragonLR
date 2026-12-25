@@ -3695,6 +3695,7 @@ public class LauncherActivity extends Activity {
             importWorker.start();
         } catch (RuntimeException error) {
             IsoExtractionService.endRequest();
+            hideExtractionProgress();
             Toast.makeText(this, "No se pudo iniciar la importación ISO.", Toast.LENGTH_LONG).show();
         }
     }
