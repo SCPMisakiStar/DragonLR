@@ -512,9 +512,9 @@ static void transform_slot(ImDrawList *dl, const FpTransform *form, ImVec2 cente
             if (fusion) {
                 snprintf(costText, sizeof(costText), "%d", form->cost / 100000);
             } else if (form->cost % 20000 == 0) {
-                snprintf(costText, sizeof(costText), "%d Ki", form->cost / 20000);
+                snprintf(costText, sizeof(costText), "%d", form->cost / 20000);
             } else {
-                snprintf(costText, sizeof(costText), "%.1f Ki", (float)form->cost / 20000.0f);
+                snprintf(costText, sizeof(costText), "%.1f", (float)form->cost / 20000.0f);
             }
             const float desiredSize = 30.0f * u;
             ImFont *font = game_font();
