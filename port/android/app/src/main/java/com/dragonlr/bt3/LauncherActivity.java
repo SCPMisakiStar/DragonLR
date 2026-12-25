@@ -3725,7 +3725,7 @@ public class LauncherActivity extends Activity {
                                 activity.runOnUiThread(() -> {
                                     LauncherActivity current = activityRef.get();
                                     if (current != null && !current.isFinishing() && !current.isDestroyed()) {
-                                        current.updateExtractionProgress(percent);
+                                        current.updateIsoProgressPhase("EXTRAYENDO ISO", percent, false);
                                     }
                                 });
                             }
