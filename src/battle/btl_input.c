@@ -79,34 +79,89 @@ extern s32 Port_ModernTeamSelectorOpen(s32 pad);
 extern int Port_GameplayTtt(void);
 
 /*
- * Tenkaichi Tag Team (PSP) button profile. A PSP has no L2, R2, R3 or right stick, so while SELECT is held:
- *   Select + Triangle -> L3 + R3   change character (team battles)
- *   Select + Circle   -> R3        transformations / fusions (with the same direction as R3 has)
- *   Select + L1       -> L2        charge, technique modifier
- *   Select + R1       -> R2        descend
- * It works on the raw pad word, before the key configuration turns it into actions, so a remapped controller still
- * gets the right action. The consumed button and SELECT are removed so they do nothing else. Off: untouched.
+ * Modo PSP (Tenkaichi Tag Team style, option gameplay_ttt). A PSP has one shoulder button per side and no sticks to click,
+ * so the original DualShock-only inputs are moved:
+ *   Select             -> R3: transformations (a tap with a stick direction, a hold with a direction for fusions)
+ *   Select + L2        -> L3 + R3: change character (team battles)
+ *   D-pad up / down    -> ascend / descend (the original R1 / R2 actions); the left stick still moves, D-pad left / right too
+ *   L2 held            -> ki charge, as always, but only after PSP_L2_TAP_FRAMES frames: a shorter press is a tap
+ *   L2 tapped twice    -> the explosion (the game's own double tap of lock-on: action 0x42, costs 5000 health)
+ *   R2                 -> no function for now
+ * The raw word is translated before the key configuration, the D-pad and L2 rules on the action bits right after it,
+ * so a remapped controller still gets the right actions. Off: none of this runs.
  */
-static u32 BtlInput_TagTeamChords(u32 held) {
-    u32 out;
+#define PSP_L2_TAP_FRAMES 9      /* L2 held for less than this is a tap, not a charge */
+#define PSP_DOUBLE_TAP_FRAMES 18 /* two taps this close (press to press) are the explosion */
+static s32 sPspL2Held[2];   /* frames L2 has been down (0 = up) */
+static s32 sPspTapAge[2];   /* frames since the last quick L2 tap began (99 = none) */
+static s32 sPspBurst[2];    /* frames left of the lock-on double press that triggers the explosion */
+static s32 sPspNoCharge[2]; /* L2 is still down after a double tap: it must not start a charge */
 
-    if (!(held & PAD_SELECT) || !Port_GameplayTtt()) {
-        return held;
-    }
-    out = held & ~PAD_SELECT;
-    if (held & PAD_TRIANGLE) {
-        out = (out & ~PAD_TRIANGLE) | PAD_L3 | PAD_R3;
-    }
-    if (held & PAD_CIRCLE) {
-        out = (out & ~PAD_CIRCLE) | PAD_R3;
-    }
-    if (held & PAD_L1) {
-        out = (out & ~PAD_L1) | PAD_L2;
-    }
-    if (held & PAD_R1) {
-        out = (out & ~PAD_R1) | PAD_R2;
+static u32 BtlInput_PspRaw(u32 held, u32 *dpad) {
+    u32 out = held;
+
+    *dpad = held & (PAD_UP | PAD_DOWN);
+    out &= ~(PAD_UP | PAD_DOWN | PAD_R2);
+    if (held & PAD_SELECT) {
+        out = (out & ~PAD_SELECT) | PAD_R3;
+        if (held & PAD_L2) {
+            out = (out & ~PAD_L2) | PAD_L3;
+        }
     }
     return out;
+}
+
+static void BtlInput_PspReset(BtlInputChr *chr) {
+    s32 pad = chr->pad;
+
+    if (pad >= 0 && pad < 2) {
+        sPspL2Held[pad] = 0; sPspTapAge[pad] = 99; sPspBurst[pad] = 0; sPspNoCharge[pad] = 0;
+    }
+}
+
+static u32 BtlInput_PspActions(BtlInputChr *chr, u32 buttons, u32 dpad) {
+    s32 pad = chr->pad;
+    s32 down;
+
+    if (dpad & PAD_UP) {
+        buttons |= BTLB_ASCEND;
+    }
+    if (dpad & PAD_DOWN) {
+        buttons |= BTLB_DESCEND;
+    }
+    if (pad < 0 || pad >= 2) {
+        return buttons;
+    }
+    down = (buttons & BTLB_CHARGE) != 0;
+    buttons &= ~BTLB_CHARGE;
+    if (sPspTapAge[pad] < 99) {
+        sPspTapAge[pad]++;
+    }
+    if (down) {
+        if (sPspL2Held[pad] == 0) { /* the press itself */
+            if (sPspTapAge[pad] <= PSP_DOUBLE_TAP_FRAMES) {
+                sPspBurst[pad] = 3; /* press, release, press: two lock-on presses 2 frames apart */
+                sPspNoCharge[pad] = 1;
+            }
+            sPspTapAge[pad] = 0;
+        }
+        sPspL2Held[pad]++;
+    } else {
+        if (sPspL2Held[pad] >= PSP_L2_TAP_FRAMES) {
+            sPspTapAge[pad] = 99; /* a charge is not a tap */
+        }
+        sPspL2Held[pad] = 0;
+        sPspNoCharge[pad] = 0;
+    }
+    if (sPspBurst[pad] > 0) {
+        if (sPspBurst[pad] == 3 || sPspBurst[pad] == 1) {
+            buttons |= BTLB_LOCKON;
+        }
+        sPspBurst[pad]--;
+    } else if (down && !sPspNoCharge[pad]) {
+        buttons |= sPspL2Held[pad] < PSP_L2_TAP_FRAMES ? BTLB_LOCKON : BTLB_CHARGE;
+    }
+    return buttons;
 }
 #endif
 
@@ -911,11 +966,19 @@ void BtlInput_BuildRecord(BtlInputChr *chr) {
         u32 held = 0;
 
         if (raw != NULL) {
+            u32 dpad = 0;
             held = raw->rawHeld;
 #ifdef PORT
-            held = BtlInput_TagTeamChords(held);
-#endif
+            if (Port_GameplayTtt()) {
+                held = BtlInput_PspRaw(held, &dpad);
+                buttons = BtlInput_PspActions(chr, BtlInput_RemapButtons(held, raw->mask), dpad);
+            } else {
+                BtlInput_PspReset(chr);
+                buttons = BtlInput_RemapButtons(held, raw->mask);
+            }
+#else
             buttons = BtlInput_RemapButtons(held, raw->mask);
+#endif
             stick[0] = raw->rawStickX;
             stick[1] = raw->rawStickY;
         }
