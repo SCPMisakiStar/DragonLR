@@ -5,7 +5,7 @@ name: Android APK (BT3)
 on:
   workflow_dispatch:
   push:
-    branches: [integration/android-reconstruction]
+    branches: [integration/android-reconstruction, Fusion]
 
 permissions:
   contents: read
