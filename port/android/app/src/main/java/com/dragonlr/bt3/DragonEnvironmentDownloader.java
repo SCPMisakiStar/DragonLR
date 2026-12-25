@@ -309,8 +309,8 @@ final class DragonEnvironmentDownloader {
     }
 
     private static File targetDirectory(Context context, String folder) {
-        File mods = new AndroidStoragePaths(context).externalModsDirectory();
-        return mods == null ? null : new File(new File(mods, "Extra"), folder);
+        // Private to the app; the engine reads it through BT3_MODS_PRIVATE (loader.cpp).
+        return new File(new AndroidStoragePaths(context).privateExtraModsDirectory(), folder);
     }
 
     private static void checkFolder(String folder) throws Exception {

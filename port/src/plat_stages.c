@@ -16,7 +16,7 @@ int gPortExtraStages[PORT_STAGE_MAX];
 
 typedef struct StageAlias {
     char rel[48];   /* the path the game asks for, under the data root */
-    char target[192]; /* where it is served from */
+    char target[256]; /* where it is served from */
 } StageAlias;
 
 static StageAlias sAliases[PORT_STAGE_MAX * 2];
@@ -32,8 +32,14 @@ static long sLargest; /* the largest added stage file */
    names a size (testing: a stage put in a disc stage's place through the mods folder). */
 #define PORT_STAGE_BUF_GAME 0x6CB800
 #define PORT_STAGE_BUF_MAX 0x4000000 /* 64 MB: a larger buffer than the game's is not in its heap (Port_GameBigAlloc) */
+static int sShared; /* the first folder exists */
 static char sDir[256]; /* the folder the stages are in (plat_extras.c) */
 static char sFiles[PORT_STAGE_MAX][128];
+/* A second folder, private to the app (BT3_STAGES_PRIVATE): the maps the launcher downloaded. Read like the first one,
+   after it; a file of the same name in the first folder wins. */
+static char sPrivDir[256];
+static unsigned char sPriv[PORT_STAGE_MAX]; /* 1: this stage's file is in sPrivDir */
+static int sAddPriv;                        /* add_stage: the file being added is in sPrivDir */
 
 extern int PortExtras_Dir(const char *kind, const char *env, char *out, unsigned size);
 extern int PortExtras_Scan(const char *dir, const char *ext, char names[][128], int max);
@@ -142,7 +148,7 @@ static void add_stage(const char *file, const char *name) {
         char path[512];
         FILE *fp;
         long size = 0;
-        snprintf(path, sizeof(path), "%s/%s", sDir, file);
+        snprintf(path, sizeof(path), "%s/%s", sAddPriv ? sPrivDir : sDir, file);
         fp = fopen(path, "rb");
         if (fp != NULL) {
             fseek(fp, 0, SEEK_END);
@@ -159,6 +165,7 @@ static void add_stage(const char *file, const char *name) {
     }
     i = gPortExtraStageCount;
     snprintf(sFiles[i], sizeof(sFiles[i]), "%s", file);
+    sPriv[i] = (unsigned char)(sAddPriv != 0);
     id = PORT_STAGE_FIRST + i;
     snprintf(gPortStageNames[i], 64, "%s", name);
     gPortExtraStages[i] = id;
@@ -169,7 +176,7 @@ static void add_stage(const char *file, const char *name) {
        a sound bank at 0x14E + stage, took the place of the disc stages' own models, the first added stage that
        of stage 1: with a stage added, a one-player fight on that disc stage was given the wrong file.) */
     snprintf(sAliases[sAliasCount].rel, sizeof(sAliases[sAliasCount].rel), "pzs3us2/%05d.bin", PORT_STAGE_FILE_INDEX + i);
-    snprintf(sAliases[sAliasCount].target, sizeof(sAliases[sAliasCount].target), "%s/%s", sDir, file);
+    snprintf(sAliases[sAliasCount].target, sizeof(sAliases[sAliasCount].target), "%s/%s", sAddPriv ? sPrivDir : sDir, file);
     sAliasCount++;
 
     gPortExtraStageCount++;
@@ -205,7 +212,15 @@ void PortStages_Init(void) {
         return;
     }
     sDone = 1;
-    if (!PortExtras_Dir("stages", "BT3_STAGES", sDir, sizeof(sDir))) {
+    {
+        const char *priv = getenv("BT3_STAGES_PRIVATE");
+        sPrivDir[0] = '\0';
+        if (priv != NULL && priv[0] != '\0') {
+            snprintf(sPrivDir, sizeof(sPrivDir), "%s", priv);
+        }
+    }
+    sShared = PortExtras_Dir("stages", "BT3_STAGES", sDir, sizeof(sDir));
+    if (!sShared && sPrivDir[0] == '\0') {
         from_env();
         if (gPortExtraStageCount > 0) {
             fprintf(stderr, "bt3: stages: %d from BT3_EXTRA_STAGES (no stages folder)\n", gPortExtraStageCount);
@@ -214,7 +229,7 @@ void PortStages_Init(void) {
     }
     /* the list first (its names and its order), then whatever else is in the folder, by name */
     snprintf(path, sizeof(path), "%s/maps.txt", sDir);
-    fp = fopen(path, "rb");
+    fp = sShared ? fopen(path, "rb") : NULL;
     while (fp != NULL && fgets(line, sizeof(line), fp) != NULL) {
         char *bar, *file;
         if (line[0] == '\0' || line[0] == '#' || line[0] == '\n' || line[0] == '\r') {
@@ -233,11 +248,23 @@ void PortStages_Init(void) {
     }
     {
         static char found[PORT_STAGE_MAX][128];
-        int n = PortExtras_Scan(sDir, ".unk", found, PORT_STAGE_MAX), k;
+        int n = sShared ? PortExtras_Scan(sDir, ".unk", found, PORT_STAGE_MAX) : 0, k;
         for (k = 0; k < n; k++) {
             char name[64];
             PortExtras_NameFromFile(found[k], name, sizeof(name));
             add_stage(found[k], name);
+        }
+        if (sPrivDir[0] != '\0') {
+            int before = gPortExtraStageCount;
+            n = PortExtras_Scan(sPrivDir, ".unk", found, PORT_STAGE_MAX);
+            sAddPriv = 1;
+            for (k = 0; k < n; k++) {
+                char name[64];
+                PortExtras_NameFromFile(found[k], name, sizeof(name));
+                add_stage(found[k], name);
+            }
+            sAddPriv = 0;
+            fprintf(stderr, "bt3: stages: %d from the app's private folder\n", gPortExtraStageCount - before);
         }
     }
     if (gPortExtraStageCount > 0) {
@@ -270,10 +297,11 @@ int PortStages_Alias(const char *rel, char *out, unsigned n) {
 int PortStages_Path(int stage_id, char *out, unsigned n) {
     int index = stage_id - PORT_STAGE_FIRST;
     PortStages_Init();
-    if (index < 0 || index >= gPortExtraStageCount || sDir[0] == '\0' || sFiles[index][0] == '\0') {
+    const char *dir = index >= 0 && index < PORT_STAGE_MAX && sPriv[index] ? sPrivDir : sDir;
+    if (index < 0 || index >= gPortExtraStageCount || dir[0] == '\0' || sFiles[index][0] == '\0') {
         return 0;
     }
-    snprintf(out, n, "%s/%s", sDir, sFiles[index]);
+    snprintf(out, n, "%s/%s", dir, sFiles[index]);
     return 1;
 }
 
