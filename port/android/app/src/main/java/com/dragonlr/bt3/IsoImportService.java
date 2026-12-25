@@ -73,12 +73,23 @@ final class IsoImportService {
                 byte[] buffer = new byte[65536];
                 int count;
                 long copied = 0;
+                long lastReportedBytes = 0;
+                int lastReportedPercent = -1;
                 if (listener != null) listener.onProgress(0, size);
                 while ((count = input.read(buffer)) != -1) {
                     output.write(buffer, 0, count);
                     copied += count;
-                    if (listener != null) listener.onProgress(copied, size);
+                    if (listener != null) {
+                        int percent = size > 0 ? (int) Math.min(100, copied * 100L / size) : -1;
+                        if ((percent >= 0 && percent != lastReportedPercent)
+                                || copied - lastReportedBytes >= 1024L * 1024L) {
+                            listener.onProgress(copied, size);
+                            lastReportedBytes = copied;
+                            lastReportedPercent = percent;
+                        }
+                    }
                 }
+                if (listener != null) listener.onProgress(copied, size);
                 output.getFD().sync();
             }
             if (destination.exists() || !temporary.renameTo(destination)) {
