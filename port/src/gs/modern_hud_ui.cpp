@@ -572,7 +572,7 @@ static void selector_shoulder_icon(ImDrawList *dl, ImVec2 center, float u, const
     dl->AddRect(a, b, IM_COL32(91, 101, 112, 255), half.y, ImDrawFlags_RoundCornersAll, 1.0f * u);
 
     ImFont *font = game_font();
-    const float size = 25.0f * u;
+    const float size = 20.0f * u;
     if (font == NULL || !sWarm || size <= 0.0f) return;
     const float base = base_for(size);
     const float scale = size / base;
