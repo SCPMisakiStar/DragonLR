@@ -197,7 +197,7 @@ s32 Battle_Update(void) {
     {
         s32 split = Mods_SplitScreenRequest();
         BattleSetup *setup = Battle_GetSetup();
-        if (setup != NULL && setup->rule.screenMode != (split != 0)) {
+        if (setup != NULL && split >= 0 && setup->rule.screenMode != (split != 0)) {
             setup->rule.screenMode = split != 0;
             BtlCam_InitViews(); /* rebuild both projections and scissors before either camera is updated */
         }

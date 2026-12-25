@@ -69,7 +69,7 @@ static int sLoaded;
 static pthread_mutex_t sLock = PTHREAD_MUTEX_INITIALIZER;
 static int sReload, sDirty; /* accessed atomically: UI requests are consumed by the game thread */
 static int sCurrent = -1;           /* the mod whose script is running (its HUD calls, its log lines) */
-static int sSplitRequest;           /* split-screen requested by enabled mods for the current blank */
+static int sSplitRequest = -1;      /* -1 keeps the vanilla setup; 0/1 is an explicit mod override */
 static int sSplitLeftSide;          /* fighter side (0 or 1) whose view occupies the left half */
 
 extern int BtlTheWorld_PollInput(void);
@@ -1856,7 +1856,7 @@ static void mods_tick_body(void) {
     ModsGame g;
     int i;
 
-    sSplitRequest = 0; /* mods must request split-screen again from on_frame each blank */
+    sSplitRequest = -1; /* no request preserves the vanilla battle setup */
     PortEnvironment_Reset(); /* each blank starts neutral; active mods publish from on_frame */
     if (__atomic_exchange_n(&sReload, 0, __ATOMIC_ACQ_REL) || !sLoaded) {
         load_all();
