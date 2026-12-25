@@ -2844,8 +2844,8 @@ public class LauncherActivity extends Activity {
                     new String[] {"Negras", "Borde", "Paneles de personajes"});
             addSettingNote(content, "Las opciones avanzadas de fuentes y tipografías permanecen en el apartado UI del menú interno porque dependen del catálogo de fuentes nativo.");
         } else if (category == 8) {
-            addEngineToggle(content, "Estilo Sparking Zero", "gameplay_modern", 0);
-            addSettingNote(content, "Activa el esquema de controles, las mecánicas de gameplay y el HUD inspirados en Sparking Zero.");
+            addEngineToggle(content, "Remaster", "gameplay_modern", 0);
+            addSettingNote(content, "Controles y HUD modernizados. La carga de ki se realiza con L2 y el panel de técnicas se abre con L1, el cambio de personajes en batallas por equipos se ejecuta L1+R1.");
             addEngineChoice(content, "Estilo de controles", "gameplay_controls", 1,
                     new int[] {0, 1},
                     new String[] {"Controles clásicos", "Controles modernos"});
