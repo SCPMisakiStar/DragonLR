@@ -184,6 +184,11 @@ static void BtlInput_HandleModernTransformSelector(BtlInputChr *chr, u32 rawHeld
         sTransformR3Frames[pad] = 0; sTransformR3HadDirection[pad] = 0;
     }
     selectorMask = BTLB_R3 | BTLB_L3R3;
+    if (!panelWasOpen) {
+        /* Let the game's ordinary R3 press/release reach story and other battle flows.
+           The selector owns R3 only after it was already open on the previous frame. */
+        selectorMask &= ~(BTLB_R3 | BTLB_L3R3);
+    }
     if (sTransformSelectorOpen[pad] || panelWasOpen) {
         /* Do not switch to an empty tab: only allow the change when the other category exists. */
         if (shoulderPressed && (sTransformSelectorMode[pad] ?
