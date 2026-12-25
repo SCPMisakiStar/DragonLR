@@ -611,11 +611,14 @@ static void draw_transform_selector(ImDrawList *dl, const FpState &state, float 
         blue_circle_edge_glow(dl, centerCircle, centerRadius + 1.5f * u, ImGui::GetTime(), u);
         dl->AddCircleFilled(centerCircle, centerRadius, IM_COL32(18, 105, 220, 255), 64);
 
-        // Show the same L1/R1 prompts as the techniques panel only when this fighter has fusion entries.
+        // Place the L1/R1 prompts beside the upper (Triangle) slot, centred on its vertical axis.
+        // Keep them outside its portrait mask and show them only when this fighter has fusion entries.
         if (side.fusionCount > 0) {
-            const float promptOffset = centerRadius + 23.0f * u;
-            selector_shoulder_icon(dl, ImVec2(cx - promptOffset, cy), u, "L1");
-            selector_shoulder_icon(dl, ImVec2(cx + promptOffset, cy), u, "R1");
+            const float slotScale = 2.0f * kSelHalf * u / kDiaSilW;
+            const float slotRadius = kDiaMaskHalf * slotScale;
+            const float promptOffset = slotRadius + 17.0f * u;
+            selector_shoulder_icon(dl, ImVec2(positions[0].x - promptOffset, positions[0].y), u, "L1");
+            selector_shoulder_icon(dl, ImVec2(positions[0].x + promptOffset, positions[0].y), u, "R1");
         }
 
         for (int slot = 0; slot < 4; slot++) {
