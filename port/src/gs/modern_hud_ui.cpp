@@ -473,7 +473,7 @@ static void blue_circle_edge_glow(ImDrawList *dl, ImVec2 center, float radius, d
 }
 
 // One Sparking Zero-style transformation slot: independent circular portrait or unavailable marker.
-static void transform_slot(ImDrawList *dl, const FpTransform *form, ImVec2 center, float u, bool flip) {
+static void transform_slot(ImDrawList *dl, const FpTransform *form, ImVec2 center, float u, bool flip, bool fusion) {
     const float s = 2.0f * kSelHalf * u / kDiaSilW;
     const Spr sp = {ImVec2(center.x - kDiaSilX * s, center.y - kDiaSilY * s), s};
     const ImVec2 mc = sp.P(kDiaMaskX, kDiaMaskY);
@@ -505,11 +505,13 @@ static void transform_slot(ImDrawList *dl, const FpTransform *form, ImVec2 cente
         dl->AddCircle(mc, radius, IM_COL32(8, 24, 48, 255), 64, 2.0f * u);
         dl->AddCircle(mc, radius - 1.0f * u, IM_COL32(92, 178, 255, 235), 64, 1.0f * u);
 
-        // Transformation cost in Ki units (the live gauge uses 20000 units per Ki).
-        // Make the value prominent enough to read without obscuring the portrait.
+        // Transformations show their Ki cost; fusions show the number of Blast stocks they consume.
+        // Keep the existing affordability source: BtlMember_HasBlast for fusions, Ki for transformations.
         if (form->cost > 0) {
             char costText[20];
-            if (form->cost % 20000 == 0) {
+            if (fusion) {
+                snprintf(costText, sizeof(costText), "%d", form->cost / 100000);
+            } else if (form->cost % 20000 == 0) {
                 snprintf(costText, sizeof(costText), "%d Ki", form->cost / 20000);
             } else {
                 snprintf(costText, sizeof(costText), "%.1f Ki", (float)form->cost / 20000.0f);
@@ -532,8 +534,10 @@ static void transform_slot(ImDrawList *dl, const FpTransform *form, ImVec2 cente
                             7.0f * u, 0, 1.5f * u);
                 const ImVec2 textAt(mc.x - measured.x * scale * 0.5f, plateMin.y + (plateH - textH) * 0.5f);
                 const int v0 = dl->VtxBuffer.Size;
-                dl->AddText(font, base, textAt, form->affordable ? IM_COL32(255, 255, 255, 255)
-                                                                  : IM_COL32(255, 145, 145, 255), costText);
+                const ImU32 costColour = fusion
+                    ? (form->affordable ? IM_COL32(90, 175, 255, 255) : IM_COL32(255, 85, 85, 255))
+                    : (form->affordable ? IM_COL32(255, 255, 255, 255) : IM_COL32(255, 145, 145, 255));
+                dl->AddText(font, base, textAt, costColour, costText);
                 for (int i = v0; i < dl->VtxBuffer.Size; i++) {
                     dl->VtxBuffer[i].pos.x = textAt.x + (dl->VtxBuffer[i].pos.x - textAt.x) * scale;
                     dl->VtxBuffer[i].pos.y = textAt.y + (dl->VtxBuffer[i].pos.y - textAt.y) * scale;
@@ -575,7 +579,7 @@ static void draw_transform_selector(ImDrawList *dl, const FpState &state, float 
 
         for (int slot = 0; slot < 4; slot++) {
             const FpTransform *form = side.selectorMode ? &side.fusions[slot] : &side.transforms[slot];
-            transform_slot(dl, form, positions[slot], u, viewSide == 1);
+            transform_slot(dl, form, positions[slot], u, viewSide == 1, side.selectorMode != 0);
         }
     }
 }
