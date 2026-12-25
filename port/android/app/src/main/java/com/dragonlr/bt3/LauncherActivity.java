@@ -3639,12 +3639,25 @@ public class LauncherActivity extends Activity {
         final File libraryDirectory = new AndroidStoragePaths(appContext).externalLibraryDirectory();
         final android.content.ContentResolver resolver = appContext.getContentResolver();
         final WeakReference<LauncherActivity> activityRef = new WeakReference<>(this);
-        Toast.makeText(this, "Copiando ISO a la biblioteca...", Toast.LENGTH_SHORT).show();
+        showExtractionProgress();
+        updateIsoProgressPhase("COPIANDO ISO", 0, false);
         Thread importWorker = new Thread(() -> {
             try {
                 final File copiedIso = IsoImportService.copy(
                         resolver, libraryDirectory, uri, originalName,
-                        new GameLibraryCatalog(new GameLibraryStore(appContext)).referencedIsoNames());
+                        new GameLibraryCatalog(new GameLibraryStore(appContext)).referencedIsoNames(),
+                        (copied, total) -> {
+                            LauncherActivity activity = activityRef.get();
+                            if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
+                                int percent = total > 0 ? (int) Math.min(100, copied * 100L / total) : -1;
+                                activity.runOnUiThread(() -> {
+                                    LauncherActivity current = activityRef.get();
+                                    if (current != null && !current.isFinishing() && !current.isDestroyed()) {
+                                        current.updateIsoProgressPhase("COPIANDO ISO", percent, total <= 0);
+                                    }
+                                });
+                            }
+                        });
                 LauncherActivity activity = activityRef.get();
                 if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
                     copiedIso.delete();
@@ -3669,6 +3682,8 @@ public class LauncherActivity extends Activity {
                     activity.runOnUiThread(() -> {
                         LauncherActivity current = activityRef.get();
                         if (current != null && !current.isFinishing() && !current.isDestroyed()) {
+                            current.isoExtracting = false;
+                            current.hideExtractionProgress();
                             Toast.makeText(current, "No se pudo importar la ISO: "
                                     + message, Toast.LENGTH_LONG).show();
                         }
@@ -3691,7 +3706,7 @@ public class LauncherActivity extends Activity {
             return;
         }
         isoExtracting = true;
-        showExtractionProgress();
+        updateIsoProgressPhase("EXTRAYENDO ISO", 0, false);
         final android.content.Context appContext = getApplicationContext();
         final File nativeRoot = new AndroidStoragePaths(appContext).internalFilesDirectory();
         final WeakReference<LauncherActivity> activityRef = new WeakReference<>(this);
@@ -3780,30 +3795,40 @@ public class LauncherActivity extends Activity {
         extractionProgressView.setPadding(dp(12), dp(8), dp(12), dp(8));
         extractionProgressView.setBackground(panelBackground(Color.argb(190, 8, 10, 17), 8));
 
-        extractionProgressLabel = createPanelText("EXTRAYENDO ISO · 0%", 11, HIGHLIGHT_COLOR);
+        extractionProgressLabel = createPanelText("COPIANDO ISO · PREPARANDO", 12, HIGHLIGHT_COLOR);
         extractionProgressView.addView(extractionProgressLabel,
-                new LinearLayout.LayoutParams(dp(220), dp(22)));
+                new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         extractionProgressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         extractionProgressBar.setMax(100);
+        extractionProgressBar.setIndeterminate(true);
+        extractionProgressBar.setVisibility(View.VISIBLE);
+        extractionProgressBar.setMinimumHeight(dp(10));
         extractionProgressBar.setProgress(0);
         extractionProgressBar.setProgressTintList(ColorStateList.valueOf(HIGHLIGHT_COLOR));
         extractionProgressBar.setProgressBackgroundTintList(ColorStateList.valueOf(Color.argb(90, 255, 255, 255)));
         extractionProgressView.addView(extractionProgressBar,
-                new LinearLayout.LayoutParams(dp(220), dp(8)));
+                new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(12)));
 
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM | Gravity.START);
-        params.leftMargin = dp(38);
-        params.bottomMargin = dp(22);
+                Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(360)),
+                FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        params.leftMargin = dp(16);
+        params.rightMargin = dp(16);
+        extractionProgressView.setElevation(dp(16));
+        extractionProgressView.setVisibility(View.VISIBLE);
         currentMenuRoot.addView(extractionProgressView, params);
+        extractionProgressView.bringToFront();
     }
 
-    private void updateExtractionProgress(int percent) {
+    private void updateIsoProgressPhase(String phase, int percent, boolean indeterminate) {
         if (extractionProgressBar == null || extractionProgressLabel == null) return;
-        extractionProgressBar.setProgress(percent);
-        extractionProgressLabel.setText("EXTRAYENDO ISO · " + percent + "%");
+        extractionProgressLabel.setText(indeterminate || percent < 0
+                ? phase + " · EN CURSO" : phase + " · " + percent + "%");
+        extractionProgressBar.setIndeterminate(indeterminate || percent < 0);
+        if (!indeterminate && percent >= 0) extractionProgressBar.setProgress(Math.max(0, Math.min(100, percent)));
+        extractionProgressView.setVisibility(View.VISIBLE);
+        extractionProgressView.bringToFront();
     }
 
     private void hideExtractionProgress() {
