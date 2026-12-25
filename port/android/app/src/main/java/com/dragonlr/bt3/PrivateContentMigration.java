@@ -9,7 +9,6 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.concurrent.locks.ReentrantLock;
@@ -123,7 +122,7 @@ final class PrivateContentMigration {
         }
         File parent = to.getParentFile();
         if (parent != null && !parent.isDirectory() && !parent.mkdirs()) return false;
-        try (InputStream in = new FileInputStream(from); OutputStream out = new FileOutputStream(to)) {
+        try (InputStream in = new FileInputStream(from); FileOutputStream out = new FileOutputStream(to)) {
             byte[] buffer = new byte[1 << 16];
             int count;
             while ((count = in.read(buffer)) > 0) out.write(buffer, 0, count);
