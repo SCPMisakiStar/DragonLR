@@ -563,7 +563,9 @@ static int sGlTexUploadDiag = -1;
 static int gl_tex_upload_diag_enabled(void) {
     if (sGlTexUploadDiag < 0) {
         const char *e = getenv("BT3_GL_TEX_UPLOAD_DIAG");
-        sGlTexUploadDiag = e != NULL && atoi(e) != 0;
+        const char *renderer = (const char *)glGetString(GL_RENDERER);
+        sGlTexUploadDiag = (e != NULL && atoi(e) != 0) ||
+                           (renderer != NULL && strstr(renderer, "PowerVR") != NULL);
     }
     return sGlTexUploadDiag;
 }
