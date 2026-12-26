@@ -136,7 +136,7 @@ void BtlTheWorld_Stop(void) {
 extern int Port_NetSession(void);
 extern int Port_NetActive(void);
 extern int Port_Setting(const char *name, int def);
-#define BTL_GINYU_BODY_SWAP_ENABLED() (Port_Setting("ginyu_body_swap", 0) != 0)
+#define BTL_GINYU_BODY_SWAP_ENABLED() (Port_Setting("ginyu_body_swap", 1) != 0)
 #else
 #define BTL_GINYU_BODY_SWAP_ENABLED() 0
 #endif
