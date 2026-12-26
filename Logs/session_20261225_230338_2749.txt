@@ -1,0 +1,277 @@
+DRAGONLR - REGISTRO DE SESION
+Inicio: 2026-12-25 23:03:38
+
+=== INFORMACION DEL DISPOSITIVO ===
+Fabricante: Xiaomi
+Modelo: 2409FPCC4G
+Dispositivo: citrine
+CPU / ABI: arm64-v8a, armeabi-v7a, armeabi
+GPU: No disponible desde el contexto actual
+RAM total: 11.22 GB
+RAM disponible: 6.66 GB
+Android: 16 (API 36)
+
+=== INFORMACION DE DRAGONLR ===
+Paquete: com.tenkaichi.duo
+Version: 0.1.39.6-android.2749
+
+=== NUEVA EJECUCION ===
+[2026-12-25 23:03:38] Lanzando motor nativo. Instalacion: iso 2
+[2026-12-25 23:03:39] Actividad del juego iniciada.
+[2026-12-25 23:03:39] Proceso Android PID=26091
+
+=== MOTOR NATIVO / PROCESO :game ===
+bt3: Android, data in /storage/emulated/0/Android/data/com.tenkaichi.duo/files/
+bt3: registro unificado: /storage/emulated/0/Android/data/com.tenkaichi.duo/files/logs/session_20261225_230338_2749.txt
+bt3: PID=26091
+bt3: fonts: 5 listed, 0 copied, 0 failed
+bt3: game data in /data/data/com.tenkaichi.duo/files/gamedata/iso 2/
+bt3: private downloads in /data/data/com.tenkaichi.duo/files/content/
+bt3: shared mods in /storage/emulated/0/Android/data/com.tenkaichi.duo/files/gamedata/mods
+bt3: shared songs in /storage/emulated/0/Android/data/com.tenkaichi.duo/files/songs
+bt3: shared stages in /storage/emulated/0/Android/data/com.tenkaichi.duo/files/stages
+bt3: window at 0x2000000000
+bt3: entrando en Port_AndroidMain
+bt3: thread bt3-game tid=26135
+pixel format wanted SDL_PIXELFORMAT_RGBA8888 (1), got SDL_PIXELFORMAT_RGBA8888 (1)
+bt3: internal resolution 1.00x (512 x 448)
+bt3: GPU adapter: API=OpenGL ES; family=AMD (family unspecified); vendor=Imagination Technologies; device=PowerVR B-Series BXM-8-256; version=OpenGL ES 3.2 build 25.1@6715691
+bt3: thread bt3-uitext tid=26137
+bt3: stages: 0 from the app's private folder
+bt3: renderer backend selected: OpenGL; result=requested/default backend
+ANDROID: Parsing APK file '/data/app/~~dMwom0CUsug3x9Mz_fZf0A==/com.tenkaichi.duo-sT7hIxIs2b5sOP7rPSCcMg==/base.apk' ...
+bt3: thread bt3-mlabels tid=26138
+Low latency audio enabled
+bt3: sound: AAudio
+[media][adx] player created index=0 max_channels=2
+[media][adx] player created index=1 max_channels=2
+[media][adx] player created index=2 max_channels=2
+[media][adx] player created index=3 max_channels=2
+[media][adx] player created index=4 max_channels=2
+[media][adx] player created index=5 max_channels=2
+[media][file] partition registered id=0 archive=pzs3us0.afs directory=pzs3us0
+[media][file] partition registered id=1 archive=pzs3us1.afs directory=pzs3us1
+[media][se] bank loaded slot=0 mask=00000001 sample_base=20496 sample_bytes=35328 header_bytes=704 sequence_bytes=384
+bt3: thread bt3-verify tid=26146
+[media][file] partition registered id=2 archive=pzs3us2.afs directory=pzs3us2
+vu1: frame 0: 0 calls, 0 interpreted runs, 0 instructions, 0 kicks; 0 calls served by shaders
+bt3: picture shape 1333 (x1000), menus: widescreen
+bt3: thread bt3-mitem tid=26147
+vu1: frame 1: 0 calls, 0 interpreted runs, 0 instructions, 0 kicks; 0 calls served by shaders
+vu1: frame 2: 0 calls, 0 interpreted runs, 0 instructions, 0 kicks; 0 calls served by shaders
+vu1: frame 3: 0 calls, 0 interpreted runs, 0 instructions, 0 kicks; 0 calls served by shaders
+gpu: frame 30: 1 draws, 6 vertices, 3 targets, 0 textures, 2 pipelines, 0 skipped GS draws, 0 native effects
+gl-diag: last 30 frames blits upload=0 aux=0 target-copy=0; incomplete upload=0 aux=0 target-copy=0; GL errors upload=0 aux=0 target-copy=0
+gs-skip: frame 30 counts over diagnostic window: fb16/depth=0 native-depth-clut=0 PS2-memory-format=0 stale-source=0 fx-disabled=0 feedback-or-texture-mode=0
+bt3: menu text: the list of labels was made from the disc (505 labels, 782 ms) in /data/data/com.tenkaichi.duo/files/gamedata/iso 2//game-text
+vu1: frame 60: 0 calls, 0 interpreted runs, 0 instructions, 0 kicks; 0 calls served by shaders
+vu1-profile: frame 60 sampled 1/16;
+gpu: frame 60: 1 draws, 6 vertices, 3 targets, 0 textures, 2 pipelines, 0 skipped GS draws, 0 native effects
+gl-diag: last 30 frames blits upload=0 aux=0 target-copy=0; incomplete upload=0 aux=0 target-copy=0; GL errors upload=0 aux=0 target-copy=0
+gs-skip: frame 60 counts over diagnostic window: fb16/depth=0 native-depth-clut=0 PS2-memory-format=0 stale-source=0 fx-disabled=0 feedback-or-texture-mode=0
+mobile-decode: frame 60; configured workers -1; decode jobs 0; worker jobs 0; worker elapsed sum 0.00 ms (overlap possible); caller elapsed 0.00 ms; caller wait for workers 0.00 ms
+[media][se] bank loaded slot=1 mask=00000002 sample_base=55824 sample_bytes=671808 header_bytes=5120 sequence_bytes=2368
+[media][adx] request player=0 partition=2 file=64974 found=1 path=/data/data/com.tenkaichi.duo/files/gamedata/iso 2//pzs3us2/64974.bin
+[media][adx] started player=0 backend=adx path=/data/data/com.tenkaichi.duo/files/gamedata/iso 2//pzs3us2/64974.bin channels=2 rate=24000 samples=3233156 loop=1 volume=-129 paused=0
+bt3: thread bt3-tex-0 tid=26148
+bt3: thread bt3-tex-1 tid=26149
+bt3: thread bt3-tex-2 tid=26150
+bt3: menu text: 505 labels from /data/data/com.tenkaichi.duo/files/gamedata/iso 2//game-text
+[media][texture] decoded count=1 frame=87 tex0=000610061d30b000 size=128x256 bits=8 psm=19 replaced=0 menu_text=0 battle_text=0
+[media][texture] decoded count=2 frame=87 tex0=000610061d30b000 size=128x256 bits=8 psm=19 replaced=0 menu_text=0 battle_text=0
+[media][texture] decoded count=3 frame=87 tex0=000610061d30b000 size=128x256 bits=8 psm=19 replaced=0 menu_text=0 battle_text=0
+[media][texture] decoded count=4 frame=87 tex0=000610061d30b000 size=128x256 bits=8 psm=19 replaced=0 menu_text=0 battle_text=0
+[media][texture] decoded count=5 frame=87 tex0=000610061d30b000 size=128x256 bits=8 psm=19 replaced=0 menu_text=0 battle_text=0
+[media][texture] decoded count=6 frame=87 tex0=000610061d30b000 size=128x256 bits=8 psm=19 replaced=0 menu_text=0 battle_text=0
+[media][texture] decoded count=7 frame=87 tex0=000610061d30b000 size=128x256 bits=8 psm=19 replaced=0 menu_text=0 battle_text=0
+[media][texture] decoded count=8 frame=87 tex0=000610061d30b000 size=128x256 bits=8 psm=19 replaced=0 menu_text=0 battle_text=0
+[media][texture] decoded count=9 frame=87 tex0=0006480625323000 size=512x256 bits=8 psm=19 replaced=0 menu_text=0 battle_text=0
+[media][texture] decoded count=10 frame=87 tex0=00061805a5323000 size=512x64 bits=8 psm=19 replaced=0 menu_text=0 battle_text=0
+[media][texture] decoded count=11 frame=87 tex0=0006480625323000 size=512x256 bits=8 psm=19 replaced=0 menu_text=0 battle_text=0
+[media][texture] decoded count=12 frame=87 tex0=0006100565323000 size=512x32 bits=8 psm=19 replaced=0 menu_text=0 battle_text=0
+[media][texture] decoded count=13 frame=87 tex0=00061805a5323000 size=512x64 bits=8 psm=19 replaced=0 menu_text=0 battle_text=0
+[media][texture] decoded count=14 frame=87 tex0=0006100565323000 size=512x32 bits=8 psm=19 replaced=0 menu_text=0 battle_text=0
+[media][texture] decoded count=15 frame=88 tex0=000610061d30b000 size=128x256 bits=8 psm=19 replaced=0 menu_text=0 battle_text=0
+[media][texture] decoded count=16 frame=88 tex0=000610061d30b000 size=128x256 bits=8 psm=19 replaced=0 menu_text=0 battle_text=0
+[media][texture] decoded count=17 frame=88 tex0=000610061d30b000 size=128x256 bits=8 psm=19 replaced=0 menu_text=0 battle_text=0
+[media][texture] decoded count=18 frame=88 tex0=000610061d30b000 size=128x256 bits=8 psm=19 replaced=0 menu_text=0 battle_text=0
+[media][texture] decoded count=19 frame=88 tex0=000610061d30b000 size=128x256 bits=8 psm=19 replaced=0 menu_text=0 battle_text=0
+[media][texture] decoded count=20 frame=88 tex0=000610061d30b000 size=128x256 bits=8 psm=19 replaced=0 menu_text=0 battle_text=0
+[media][texture] decoded count=21 frame=88 tex0=000610061d30b000 size=128x256 bits=8 psm=19 replaced=0 menu_text=0 battle_text=0
+[media][texture] decoded count=22 frame=88 tex0=000610061d30b000 size=128x256 bits=8 psm=19 replaced=0 menu_text=0 battle_text=0
+[media][texture] decoded count=23 frame=89 tex0=00061005dd30b000 size=128x128 bits=8 psm=19 replaced=0 menu_text=0 battle_text=0
+[media][texture] decoded count=24 frame=89 tex0=0006100565323000 size=512x32 bits=8 psm=19 replaced=0 menu_text=0 battle_text=0
+gpu: frame 90: 18 draws, 108 vertices, 3 targets, 24 textures, 2 pipelines, 0 skipped GS draws, 0 native effects
+gl-diag: last 30 frames blits upload=0 aux=0 target-copy=0; incomplete upload=0 aux=0 target-copy=0; GL errors upload=0 aux=0 target-copy=0
+gs-skip: frame 90 counts over diagnostic window: fb16/depth=0 native-depth-clut=0 PS2-memory-format=0 stale-source=0 fx-disabled=0 feedback-or-texture-mode=0
+mobile-memory: frame 120; RSS 252260 KB HWM 402480 KB virtual 20106704 KB data 1609392 KB; game heap used 27890/28934 KB; low-arena high-water 672/196608 KB
+vu1: frame 120: 0 calls, 0 interpreted runs, 0 instructions, 0 kicks; 0 calls served by shaders
+vu1-profile: frame 120 sampled 1/16;
+gpu: frame 120: 17 draws, 102 vertices, 3 targets, 24 textures, 2 pipelines, 0 skipped GS draws, 0 native effects
+gl-diag: last 30 frames blits upload=0 aux=0 target-copy=0; incomplete upload=0 aux=0 target-copy=0; GL errors upload=0 aux=0 target-copy=0
+gs-skip: frame 120 counts over diagnostic window: fb16/depth=0 native-depth-clut=0 PS2-memory-format=0 stale-source=0 fx-disabled=0 feedback-or-texture-mode=0
+mobile-decode: frame 120; configured workers 3; decode jobs 0; worker jobs 0; worker elapsed sum 0.00 ms (overlap possible); caller elapsed 0.00 ms; caller wait for workers 0.00 ms
+gpu: frame 150: 18 draws, 108 vertices, 3 targets, 36 textures, 2 pipelines, 0 skipped GS draws, 0 native effects
+gl-diag: last 30 frames blits upload=0 aux=0 target-copy=0; incomplete upload=0 aux=0 target-copy=0; GL errors upload=0 aux=0 target-copy=0
+gs-skip: frame 150 counts over diagnostic window: fb16/depth=0 native-depth-clut=0 PS2-memory-format=0 stale-source=0 fx-disabled=0 feedback-or-texture-mode=0
+[media][se] played count=1 bank=0 effect=1 voice=0 rate=16000 volume=108 pan=64 pitch=0 handle=0
+[media][adx] request player=4 partition=2 file=32589 found=1 path=/data/data/com.tenkaichi.duo/files/gamedata/iso 2//pzs3us2/32589.bin
+[media][adx] started player=4 backend=adx path=/data/data/com.tenkaichi.duo/files/gamedata/iso 2//pzs3us2/32589.bin channels=1 rate=24000 samples=65792 loop=0 volume=-51 paused=0
+vu1: frame 180: 0 calls, 0 interpreted runs, 0 instructions, 0 kicks; 0 calls served by shaders
+vu1-profile: frame 180 sampled 1/16;
+gpu: frame 180: 26 draws, 156 vertices, 3 targets, 57 textures, 2 pipelines, 0 skipped GS draws, 0 native effects
+gl-diag: last 30 frames blits upload=0 aux=0 target-copy=0; incomplete upload=0 aux=0 target-copy=0; GL errors upload=0 aux=0 target-copy=0
+gs-skip: frame 180 counts over diagnostic window: fb16/depth=0 native-depth-clut=0 PS2-memory-format=0 stale-source=0 fx-disabled=0 feedback-or-texture-mode=0
+mobile-decode: frame 180; configured workers 3; decode jobs 8; worker jobs 24; worker elapsed sum 1.25 ms (overlap possible); caller elapsed 0.81 ms; caller wait for workers 1.19 ms
+[media][adx] request player=4 partition=2 file=32533 found=1 path=/data/data/com.tenkaichi.duo/files/gamedata/iso 2//pzs3us2/32533.bin
+[media][adx] started player=4 backend=adx path=/data/data/com.tenkaichi.duo/files/gamedata/iso 2//pzs3us2/32533.bin channels=1 rate=24000 samples=35669 loop=0 volume=-51 paused=0
+[media][se] played count=2 bank=1 effect=56 voice=1 rate=16000 volume=112 pan=64 pitch=0 handle=1
+gpu: frame 210: 25 draws, 150 vertices, 3 targets, 60 textures, 2 pipelines, 0 skipped GS draws, 0 native effects
+gl-diag: last 30 frames blits upload=0 aux=0 target-copy=0; incomplete upload=0 aux=0 target-copy=0; GL errors upload=0 aux=0 target-copy=0
+gs-skip: frame 210 counts over diagnostic window: fb16/depth=0 native-depth-clut=0 PS2-memory-format=0 stale-source=0 fx-disabled=0 feedback-or-texture-mode=0
+mobile-memory: frame 240; RSS 259256 KB HWM 402480 KB virtual 20121800 KB data 1623944 KB; game heap used 27890/28934 KB; low-arena high-water 672/196608 KB
+vu1: frame 240: 0 calls, 0 interpreted runs, 0 instructions, 0 kicks; 0 calls served by shaders
+vu1-profile: frame 240 sampled 1/16;
+gpu: frame 240: 25 draws, 150 vertices, 3 targets, 60 textures, 2 pipelines, 0 skipped GS draws, 0 native effects
+gl-diag: last 30 frames blits upload=0 aux=0 target-copy=0; incomplete upload=0 aux=0 target-copy=0; GL errors upload=0 aux=0 target-copy=0
+gs-skip: frame 240 counts over diagnostic window: fb16/depth=0 native-depth-clut=0 PS2-memory-format=0 stale-source=0 fx-disabled=0 feedback-or-texture-mode=0
+mobile-decode: frame 240; configured workers 3; decode jobs 0; worker jobs 0; worker elapsed sum 0.00 ms (overlap possible); caller elapsed 0.00 ms; caller wait for workers 0.00 ms
+[media][se] played count=3 bank=0 effect=1 voice=0 rate=16000 volume=108 pan=64 pitch=0 handle=2
+gpu: frame 270: 24 draws, 144 vertices, 3 targets, 60 textures, 2 pipelines, 0 skipped GS draws, 0 native effects
+gl-diag: last 30 frames blits upload=0 aux=0 target-copy=0; incomplete upload=0 aux=0 target-copy=0; GL errors upload=0 aux=0 target-copy=0
+gs-skip: frame 270 counts over diagnostic window: fb16/depth=0 native-depth-clut=0 PS2-memory-format=0 stale-source=0 fx-disabled=0 feedback-or-texture-mode=0
+vu1: frame 300: 0 calls, 0 interpreted runs, 0 instructions, 0 kicks; 0 calls served by shaders
+vu1-profile: frame 300 sampled 1/16;
+gpu: frame 300: 25 draws, 150 vertices, 3 targets, 72 textures, 2 pipelines, 0 skipped GS draws, 0 native effects
+gl-diag: last 30 frames blits upload=0 aux=0 target-copy=0; incomplete upload=0 aux=0 target-copy=0; GL errors upload=0 aux=0 target-copy=0
+gs-skip: frame 300 counts over diagnostic window: fb16/depth=0 native-depth-clut=0 PS2-memory-format=0 stale-source=0 fx-disabled=0 feedback-or-texture-mode=0
+mobile-decode: frame 300; configured workers 3; decode jobs 0; worker jobs 0; worker elapsed sum 0.00 ms (overlap possible); caller elapsed 0.00 ms; caller wait for workers 0.00 ms
+[media][adx] request player=0 partition=2 file=64974 found=1 path=/data/data/com.tenkaichi.duo/files/gamedata/iso 2//pzs3us2/64974.bin
+[media][adx] started player=0 backend=adx path=/data/data/com.tenkaichi.duo/files/gamedata/iso 2//pzs3us2/64974.bin channels=2 rate=24000 samples=3233156 loop=1 volume=-129 paused=0
+bt3: gameplay data: afd9336a (tables 1b07c338 characters 39b40b5f animations dc20c449 stages 57279192 effects de456880 scripts 5c25c3bc menus b269586a): the original disc's
+bt3: gameplay data: 1780 of 1780 files read, 5126 ms
+[media][texture] decoded count=120 frame=305 tex0=00060a0599303000 size=64x64 bits=8 psm=19 replaced=0 menu_text=0 battle_text=0
+gpu: frame 330: 56 draws, 336 vertices, 3 targets, 161 textures, 2 pipelines, 0 skipped GS draws, 0 native effects
+gl-diag: last 30 frames blits upload=0 aux=0 target-copy=0; incomplete upload=0 aux=0 target-copy=0; GL errors upload=0 aux=0 target-copy=0
+gs-skip: frame 330 counts over diagnostic window: fb16/depth=0 native-depth-clut=0 PS2-memory-format=0 stale-source=0 fx-disabled=0 feedback-or-texture-mode=0
+[media][adx] request player=4 partition=2 file=32540 found=1 path=/data/data/com.tenkaichi.duo/files/gamedata/iso 2//pzs3us2/32540.bin
+[media][adx] started player=4 backend=adx path=/data/data/com.tenkaichi.duo/files/gamedata/iso 2//pzs3us2/32540.bin channels=1 rate=24000 samples=42948 loop=0 volume=-51 paused=0
+mobile-memory: frame 360; RSS 246216 KB HWM 402480 KB virtual 20111352 KB data 1609632 KB; game heap used 27890/28934 KB; low-arena high-water 672/196608 KB
+vu1: frame 360: 0 calls, 0 interpreted runs, 0 instructions, 0 kicks; 0 calls served by shaders
+vu1-profile: frame 360 sampled 1/16;
+gpu: frame 360: 86 draws, 1818 vertices, 3 targets, 198 textures, 3 pipelines, 0 skipped GS draws, 0 native effects
+gl-diag: last 30 frames blits upload=0 aux=0 target-copy=0; incomplete upload=0 aux=0 target-copy=0; GL errors upload=0 aux=0 target-copy=0
+gs-skip: frame 360 counts over diagnostic window: fb16/depth=0 native-depth-clut=0 PS2-memory-format=0 stale-source=0 fx-disabled=0 feedback-or-texture-mode=0
+mobile-decode: frame 360; configured workers 3; decode jobs 0; worker jobs 0; worker elapsed sum 0.00 ms (overlap possible); caller elapsed 0.00 ms; caller wait for workers 0.00 ms
+[media][se] played count=4 bank=0 effect=1 voice=0 rate=16000 volume=108 pan=64 pitch=0 handle=3
+gpu: frame 390: 72 draws, 1734 vertices, 3 targets, 201 textures, 3 pipelines, 0 skipped GS draws, 0 native effects
+gl-diag: last 30 frames blits upload=0 aux=0 target-copy=0; incomplete upload=0 aux=0 target-copy=0; GL errors upload=0 aux=0 target-copy=0
+gs-skip: frame 390 counts over diagnostic window: fb16/depth=0 native-depth-clut=0 PS2-memory-format=0 stale-source=0 fx-disabled=0 feedback-or-texture-mode=0
+[media][adx] request player=0 partition=2 file=64976 found=1 path=/data/data/com.tenkaichi.duo/files/gamedata/iso 2//pzs3us2/64976.bin
+[media][adx] started player=0 backend=adx path=/data/data/com.tenkaichi.duo/files/gamedata/iso 2//pzs3us2/64976.bin channels=2 rate=24000 samples=3748013 loop=1 volume=-129 paused=0
+[media][texture] decoded count=240 frame=420 tex0=0006480661313000 size=256x512 bits=8 psm=19 replaced=0 menu_text=0 battle_text=0
+vu1: frame 420: 0 calls, 0 interpreted runs, 0 instructions, 0 kicks; 0 calls served by shaders
+vu1-profile: frame 420 sampled 1/16;
+gpu: frame 420: 40 draws, 252 vertices, 3 targets, 240 textures, 3 pipelines, 0 skipped GS draws, 0 native effects
+gl-diag: last 30 frames blits upload=0 aux=0 target-copy=0; incomplete upload=0 aux=0 target-copy=0; GL errors upload=0 aux=0 target-copy=0
+gs-skip: frame 420 counts over diagnostic window: fb16/depth=0 native-depth-clut=0 PS2-memory-format=0 stale-source=0 fx-disabled=0 feedback-or-texture-mode=0
+mobile-decode: frame 420; configured workers 3; decode jobs 1; worker jobs 3; worker elapsed sum 0.71 ms (overlap possible); caller elapsed 0.31 ms; caller wait for workers 0.42 ms
+[media][adx] request player=4 partition=2 file=32111 found=1 path=/data/data/com.tenkaichi.duo/files/gamedata/iso 2//pzs3us2/32111.bin
+[media][adx] started player=4 backend=adx path=/data/data/com.tenkaichi.duo/files/gamedata/iso 2//pzs3us2/32111.bin channels=1 rate=24000 samples=27392 loop=0 volume=-51 paused=0
+gpu: frame 450: 53 draws, 1002 vertices, 3 targets, 248 textures, 3 pipelines, 0 skipped GS draws, 0 native effects
+gl-diag: last 30 frames blits upload=0 aux=0 target-copy=0; incomplete upload=0 aux=0 target-copy=0; GL errors upload=0 aux=0 target-copy=0
+gs-skip: frame 450 counts over diagnostic window: fb16/depth=0 native-depth-clut=0 PS2-memory-format=0 stale-source=0 fx-disabled=0 feedback-or-texture-mode=0
+mobile-memory: frame 480; RSS 241732 KB HWM 402480 KB virtual 20112628 KB data 1610708 KB; game heap used 27890/28934 KB; low-arena high-water 672/196608 KB
+vu1: frame 480: 0 calls, 0 interpreted runs, 0 instructions, 0 kicks; 0 calls served by shaders
+vu1-profile: frame 480 sampled 1/16;
+gpu: frame 480: 54 draws, 1008 vertices, 3 targets, 250 textures, 3 pipelines, 0 skipped GS draws, 0 native effects
+gl-diag: last 30 frames blits upload=0 aux=0 target-copy=0; incomplete upload=0 aux=0 target-copy=0; GL errors upload=0 aux=0 target-copy=0
+gs-skip: frame 480 counts over diagnostic window: fb16/depth=0 native-depth-clut=0 PS2-memory-format=0 stale-source=0 fx-disabled=0 feedback-or-texture-mode=0
+mobile-decode: frame 480; configured workers 3; decode jobs 0; worker jobs 0; worker elapsed sum 0.00 ms (overlap possible); caller elapsed 0.00 ms; caller wait for workers 0.00 ms
+[media][se] played count=5 bank=0 effect=1 voice=0 rate=16000 volume=108 pan=64 pitch=0 handle=4
+[media][adx] request player=4 partition=2 file=32112 found=1 path=/data/data/com.tenkaichi.duo/files/gamedata/iso 2//pzs3us2/32112.bin
+[media][adx] started player=4 backend=adx path=/data/data/com.tenkaichi.duo/files/gamedata/iso 2//pzs3us2/32112.bin channels=1 rate=24000 samples=49160 loop=0 volume=-51 paused=0
+gpu: frame 510: 74 draws, 2094 vertices, 3 targets, 251 textures, 3 pipelines, 0 skipped GS draws, 0 native effects
+gl-diag: last 30 frames blits upload=0 aux=0 target-copy=0; incomplete upload=0 aux=0 target-copy=0; GL errors upload=0 aux=0 target-copy=0
+gs-skip: frame 510 counts over diagnostic window: fb16/depth=0 native-depth-clut=0 PS2-memory-format=0 stale-source=0 fx-disabled=0 feedback-or-texture-mode=0
+[media][se] played count=6 bank=0 effect=1 voice=1 rate=16000 volume=108 pan=64 pitch=0 handle=5
+[media][adx] request player=4 partition=2 file=32113 found=1 path=/data/data/com.tenkaichi.duo/files/gamedata/iso 2//pzs3us2/32113.bin
+[media][adx] started player=4 backend=adx path=/data/data/com.tenkaichi.duo/files/gamedata/iso 2//pzs3us2/32113.bin channels=1 rate=24000 samples=54650 loop=0 volume=-51 paused=0
+vu1: frame 540: 0 calls, 0 interpreted runs, 0 instructions, 0 kicks; 0 calls served by shaders
+vu1-profile: frame 540 sampled 1/16;
+gpu: frame 540: 86 draws, 2742 vertices, 3 targets, 251 textures, 3 pipelines, 0 skipped GS draws, 0 native effects
+gl-diag: last 30 frames blits upload=0 aux=0 target-copy=0; incomplete upload=0 aux=0 target-copy=0; GL errors upload=0 aux=0 target-copy=0
+gs-skip: frame 540 counts over diagnostic window: fb16/depth=0 native-depth-clut=0 PS2-memory-format=0 stale-source=0 fx-disabled=0 feedback-or-texture-mode=0
+mobile-decode: frame 540; configured workers 3; decode jobs 0; worker jobs 0; worker elapsed sum 0.00 ms (overlap possible); caller elapsed 0.00 ms; caller wait for workers 0.00 ms
+gpu: frame 570: 87 draws, 2748 vertices, 3 targets, 252 textures, 3 pipelines, 0 skipped GS draws, 0 native effects
+gl-diag: last 30 frames blits upload=0 aux=0 target-copy=0; incomplete upload=0 aux=0 target-copy=0; GL errors upload=0 aux=0 target-copy=0
+gs-skip: frame 570 counts over diagnostic window: fb16/depth=0 native-depth-clut=0 PS2-memory-format=0 stale-source=0 fx-disabled=0 feedback-or-texture-mode=0
+[media][se] played count=7 bank=0 effect=1 voice=0 rate=16000 volume=108 pan=64 pitch=0 handle=6
+[media][adx] request player=4 partition=2 file=32114 found=1 path=/data/data/com.tenkaichi.duo/files/gamedata/iso 2//pzs3us2/32114.bin
+[media][adx] started player=4 backend=adx path=/data/data/com.tenkaichi.duo/files/gamedata/iso 2//pzs3us2/32114.bin channels=1 rate=24000 samples=98605 loop=0 volume=-51 paused=0
+mobile-memory: frame 600; RSS 240536 KB HWM 402480 KB virtual 19825564 KB data 1372808 KB; game heap used 27890/28934 KB; low-arena high-water 672/196608 KB
+mobile-memory-pss: frame 600; available 1; PSS 76925 KB anon 68405 file 8450 shmem 69; private 72536 KB shared 168976 KB; swap-pss 50 KB
+vu1: frame 600: 0 calls, 0 interpreted runs, 0 instructions, 0 kicks; 0 calls served by shaders
+vu1-profile: frame 600 sampled 1/16;
+gpu: frame 600: 116 draws, 4410 vertices, 3 targets, 253 textures, 3 pipelines, 0 skipped GS draws, 0 native effects
+gl-diag: last 30 frames blits upload=0 aux=0 target-copy=0; incomplete upload=0 aux=0 target-copy=0; GL errors upload=0 aux=0 target-copy=0
+gs-skip: frame 600 counts over diagnostic window: fb16/depth=0 native-depth-clut=0 PS2-memory-format=0 stale-source=0 fx-disabled=0 feedback-or-texture-mode=0
+mobile-decode: frame 600; configured workers 3; decode jobs 0; worker jobs 0; worker elapsed sum 0.00 ms (overlap possible); caller elapsed 0.00 ms; caller wait for workers 0.00 ms
+gpu: frame 630: 117 draws, 4416 vertices, 3 targets, 253 textures, 3 pipelines, 0 skipped GS draws, 0 native effects
+gl-diag: last 30 frames blits upload=0 aux=0 target-copy=0; incomplete upload=0 aux=0 target-copy=0; GL errors upload=0 aux=0 target-copy=0
+gs-skip: frame 630 counts over diagnostic window: fb16/depth=0 native-depth-clut=0 PS2-memory-format=0 stale-source=0 fx-disabled=0 feedback-or-texture-mode=0
+vu1: frame 660: 0 calls, 0 interpreted runs, 0 instructions, 0 kicks; 0 calls served by shaders
+vu1-profile: frame 660 sampled 1/16;
+gpu: frame 660: 117 draws, 4416 vertices, 3 targets, 253 textures, 3 pipelines, 0 skipped GS draws, 0 native effects
+gl-diag: last 30 frames blits upload=0 aux=0 target-copy=0; incomplete upload=0 aux=0 target-copy=0; GL errors upload=0 aux=0 target-copy=0
+gs-skip: frame 660 counts over diagnostic window: fb16/depth=0 native-depth-clut=0 PS2-memory-format=0 stale-source=0 fx-disabled=0 feedback-or-texture-mode=0
+mobile-decode: frame 660; configured workers 3; decode jobs 0; worker jobs 0; worker elapsed sum 0.00 ms (overlap possible); caller elapsed 0.00 ms; caller wait for workers 0.00 ms
+[2026-12-25 23:03:50] Botón Atrás pulsado en el juego.
+bt3: Back pressed: the Start + Select menu is toggled
+bt3: Modern HUD fallback font: Anton loaded from fonts/anton/Anton-Regular.ttf\ngpu: frame 690: 116 draws, 4410 vertices, 3 targets, 253 textures, 3 pipelines, 0 skipped GS draws, 0 native effects
+gl-diag: last 30 frames blits upload=0 aux=0 target-copy=0; incomplete upload=0 aux=0 target-copy=0; GL errors upload=0 aux=0 target-copy=0
+gs-skip: frame 690 counts over diagnostic window: fb16/depth=0 native-depth-clut=0 PS2-memory-format=0 stale-source=0 fx-disabled=0 feedback-or-texture-mode=0
+mobile-memory: frame 720; RSS 242124 KB HWM 402480 KB virtual 19825412 KB data 1372648 KB; game heap used 27890/28934 KB; low-arena high-water 672/196608 KB
+vu1: frame 720: 0 calls, 0 interpreted runs, 0 instructions, 0 kicks; 0 calls served by shaders
+vu1-profile: frame 720 sampled 1/16;
+gpu: frame 720: 117 draws, 4416 vertices, 3 targets, 253 textures, 3 pipelines, 0 skipped GS draws, 0 native effects
+gl-diag: last 30 frames blits upload=0 aux=0 target-copy=0; incomplete upload=0 aux=0 target-copy=0; GL errors upload=0 aux=0 target-copy=0
+gs-skip: frame 720 counts over diagnostic window: fb16/depth=0 native-depth-clut=0 PS2-memory-format=0 stale-source=0 fx-disabled=0 feedback-or-texture-mode=0
+mobile-decode: frame 720; configured workers 3; decode jobs 0; worker jobs 0; worker elapsed sum 0.00 ms (overlap possible); caller elapsed 0.00 ms; caller wait for workers 0.00 ms
+[2026-12-25 23:03:51] Botón Atrás pulsado en el juego.
+bt3: Back pressed: the Start + Select menu is toggled
+gpu: frame 750: 117 draws, 4416 vertices, 3 targets, 253 textures, 3 pipelines, 0 skipped GS draws, 0 native effects
+gl-diag: last 30 frames blits upload=0 aux=0 target-copy=0; incomplete upload=0 aux=0 target-copy=0; GL errors upload=0 aux=0 target-copy=0
+gs-skip: frame 750 counts over diagnostic window: fb16/depth=0 native-depth-clut=0 PS2-memory-format=0 stale-source=0 fx-disabled=0 feedback-or-texture-mode=0
+[2026-12-25 23:03:52] Botón Atrás pulsado en el juego.
+bt3: Back pressed: the Start + Select menu is toggled
+vu1: frame 780: 0 calls, 0 interpreted runs, 0 instructions, 0 kicks; 0 calls served by shaders
+vu1-profile: frame 780 sampled 1/16;
+gpu: frame 780: 117 draws, 4416 vertices, 3 targets, 253 textures, 3 pipelines, 0 skipped GS draws, 0 native effects
+gl-diag: last 30 frames blits upload=0 aux=0 target-copy=0; incomplete upload=0 aux=0 target-copy=0; GL errors upload=0 aux=0 target-copy=0
+gs-skip: frame 780 counts over diagnostic window: fb16/depth=0 native-depth-clut=0 PS2-memory-format=0 stale-source=0 fx-disabled=0 feedback-or-texture-mode=0
+mobile-decode: frame 780; configured workers 3; decode jobs 0; worker jobs 0; worker elapsed sum 0.00 ms (overlap possible); caller elapsed 0.00 ms; caller wait for workers 0.00 ms
+gpu: frame 810: 117 draws, 4416 vertices, 3 targets, 253 textures, 3 pipelines, 0 skipped GS draws, 0 native effects
+gl-diag: last 30 frames blits upload=0 aux=0 target-copy=0; incomplete upload=0 aux=0 target-copy=0; GL errors upload=0 aux=0 target-copy=0
+gs-skip: frame 810 counts over diagnostic window: fb16/depth=0 native-depth-clut=0 PS2-memory-format=0 stale-source=0 fx-disabled=0 feedback-or-texture-mode=0
+[media][adx] request player=4 partition=2 file=32115 found=1 path=/data/data/com.tenkaichi.duo/files/gamedata/iso 2//pzs3us2/32115.bin
+[media][adx] started player=4 backend=adx path=/data/data/com.tenkaichi.duo/files/gamedata/iso 2//pzs3us2/32115.bin channels=1 rate=24000 samples=33578 loop=0 volume=-51 paused=0
+mobile-memory: frame 840; RSS 242252 KB HWM 402480 KB virtual 19825412 KB data 1372648 KB; game heap used 27890/28934 KB; low-arena high-water 672/196608 KB
+vu1: frame 840: 0 calls, 0 interpreted runs, 0 instructions, 0 kicks; 0 calls served by shaders
+vu1-profile: frame 840 sampled 1/16;
+gpu: frame 840: 63 draws, 1548 vertices, 3 targets, 253 textures, 3 pipelines, 0 skipped GS draws, 0 native effects
+gl-diag: last 30 frames blits upload=0 aux=0 target-copy=0; incomplete upload=0 aux=0 target-copy=0; GL errors upload=0 aux=0 target-copy=0
+gs-skip: frame 840 counts over diagnostic window: fb16/depth=0 native-depth-clut=0 PS2-memory-format=0 stale-source=0 fx-disabled=0 feedback-or-texture-mode=0
+mobile-decode: frame 840; configured workers 3; decode jobs 0; worker jobs 0; worker elapsed sum 0.00 ms (overlap possible); caller elapsed 0.00 ms; caller wait for workers 0.00 ms
+gpu: frame 870: 64 draws, 1554 vertices, 3 targets, 253 textures, 3 pipelines, 0 skipped GS draws, 0 native effects
+gl-diag: last 30 frames blits upload=0 aux=0 target-copy=0; incomplete upload=0 aux=0 target-copy=0; GL errors upload=0 aux=0 target-copy=0
+gs-skip: frame 870 counts over diagnostic window: fb16/depth=0 native-depth-clut=0 PS2-memory-format=0 stale-source=0 fx-disabled=0 feedback-or-texture-mode=0
+[2026-12-25 23:03:54] Regresando al Launcher desde el menú Start + Select.
+bt3: core: lifecycle UNINITIALIZED -> READY
+bt3: core: lifecycle READY -> PAUSED (pause 1, resume 0, surface no gen 0)
+bt3: app in the background: the game waits
+[2026-12-25 23:03:54] Launcher en primer plano.
+[2026-12-25 23:04:00] Opción seleccionada: Avanzado
+[2026-12-25 23:04:02] Opción seleccionada: Historial
+[2026-12-25 23:04:13] Launcher en primer plano.
+[2026-12-25 23:04:30] Launcher en primer plano.
