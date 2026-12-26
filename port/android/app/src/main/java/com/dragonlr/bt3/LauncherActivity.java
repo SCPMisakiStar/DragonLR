@@ -200,7 +200,8 @@ public class LauncherActivity extends Activity {
             {"Registrar estadísticas de rendimiento","Log performance statistics"},{"Medir el tiempo de GPU","Measure GPU time"},
             {"Resolución interna · ","Internal resolution · "},{"Mostrar controles táctiles","Show touch controls"},
             {"Volumen del vídeo","Video volume"},{"Volumen de la música","Music volume"},
-            {"Opacidad · ","Opacity · "},{"VISIBLE","VISIBLE"},{"OCULTA","HIDDEN"},\n            {"ACTIVAR MÓDULO","ENABLE MODULE"},{"DESACTIVAR MÓDULO","DISABLE MODULE"},
+            {"Opacidad · ","Opacity · "},{"VISIBLE","VISIBLE"},{"OCULTA","HIDDEN"},
+            {"ACTIVAR MÓDULO","ENABLE MODULE"},{"DESACTIVAR MÓDULO","DISABLE MODULE"},
             {"NO INSTALADO","NOT INSTALLED"},{"INSTALADO","INSTALLED"},{"OCULTA","HIDDEN"}
         };
         for (String[] entry : entries) map.put(entry[0], entry[1]);
