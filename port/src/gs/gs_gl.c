@@ -250,6 +250,46 @@ GL_FUNCS(GL_DECL)
 static void (*glClipControl)(GLenum, GLenum); /* optional: GL 4.5 / ARB_clip_control */
 static int sHasClipControl;
 
+/* PowerVR/OpenGL diagnostics: validate the actual read/draw FBOs used by each blit
+   and collect GL errors at the operation boundary instead of at an unrelated later draw. */
+static unsigned sGlDiagBlits[3], sGlDiagBadFbo[3], sGlDiagErrors[3];
+static void gl_diag_blit(unsigned kind, const char *label, int native, int target,
+                         GLuint readFbo, GLuint drawFbo) {
+    GLenum readStatus = glCheckFramebufferStatus(GL_READ_FRAMEBUFFER);
+    GLenum drawStatus = glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER);
+    GLenum error;
+    unsigned errors = 0;
+    if (kind < 3) sGlDiagBlits[kind]++;
+    while ((error = glGetError()) != GL_NO_ERROR && errors < 16) {
+        if (errors == 0) {
+            fprintf(stderr, "gl-diag: frame %u %s native=%d target=%d readFbo=%u drawFbo=%u",
+                    gGsFrame, label, native, target, readFbo, drawFbo);
+        }
+        fprintf(stderr, " error[%u]=0x%04x", errors, (unsigned)error);
+        errors++;
+    }
+    if (kind < 3) sGlDiagErrors[kind] += errors;
+    if (readStatus != GL_FRAMEBUFFER_COMPLETE || drawStatus != GL_FRAMEBUFFER_COMPLETE) {
+        if (kind < 3) sGlDiagBadFbo[kind]++;
+        fprintf(stderr,
+                "gl-diag: frame %u %s native=%d target=%d readFbo=%u status=0x%04x drawFbo=%u status=0x%04x\n",
+                gGsFrame, label, native, target, readFbo, (unsigned)readStatus,
+                drawFbo, (unsigned)drawStatus);
+    } else if (errors != 0) {
+        fprintf(stderr, "\n");
+    }
+}
+static void gl_diag_blit_window(void) {
+    fprintf(stderr,
+            "gl-diag: last 30 frames blits upload=%u aux=%u target-copy=%u; incomplete upload=%u aux=%u target-copy=%u; GL errors upload=%u aux=%u target-copy=%u\n",
+            sGlDiagBlits[0], sGlDiagBlits[1], sGlDiagBlits[2],
+            sGlDiagBadFbo[0], sGlDiagBadFbo[1], sGlDiagBadFbo[2],
+            sGlDiagErrors[0], sGlDiagErrors[1], sGlDiagErrors[2]);
+    memset(sGlDiagBlits, 0, sizeof(sGlDiagBlits));
+    memset(sGlDiagBadFbo, 0, sizeof(sGlDiagBadFbo));
+    memset(sGlDiagErrors, 0, sizeof(sGlDiagErrors));
+}
+
 static int load_gl(void) {
 #define LOAD(name, ret, args, callargs) \
     name = (ret (*) args)SDL_GL_GetProcAddress(#name); \
@@ -1103,8 +1143,9 @@ static void frame_end(void) {
         if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_ESCAPE) { if (!ev.key.repeat && !Ui_QuitAsk()) { exit(0); } /* (asks first) */ }
     }
     if (GS_VERBOSE_ENABLED && gGsFrame % 30 == 0) {
-        fprintf(stderr, "gpu: frame %u: %u draws, %u vertices, %d targets, %d textures, %d pipelines, %u primitives of PS2-only passes dropped, %u native effects\n",
+        fprintf(stderr, "gpu: frame %u: %u draws, %u vertices, %d targets, %d textures, %d pipelines, %u skipped GS draws, %u native effects\n",
                 gGsFrame, gsDrawCount, gsVertCount + gsVuVertCount, gsTargetCount, gsTexCount, sPipeCount, gsSkipped, gsNative);
+        gl_diag_blit_window();
     }
     if (getenv("BT3_GPU_CUT") != NULL && (int)gGsFrame == atoi(getenv("BT3_GPU_CUT")) && strchr(getenv("BT3_GPU_CUT"), ':') != NULL) {
         uint32_t c = (uint32_t)atoi(strchr(getenv("BT3_GPU_CUT"), ':') + 1);
@@ -1199,6 +1240,8 @@ static void frame_end(void) {
             glBindFramebuffer(GL_DRAW_FRAMEBUFFER, sTgFbo[d->target]);
             glDrawBuffers(1, one);
             glBlitFramebuffer(0, 0, GS_W, GS_H, 0, 0, GS_W * SCALE, GS_H * SCALE, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+            gl_diag_blit(0, "framebuffer-upload-blit", d->native, d->target,
+                         sFbFbo[d->native - 100], sTgFbo[d->target]);
             glEnable(GL_SCISSOR_TEST);
             haveScissor = 0;
             gsTargets[d->target].cleared = 1;
@@ -1224,6 +1267,8 @@ static void frame_end(void) {
             glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, dst, 0);
             glDrawBuffers(1, one);
             glBlitFramebuffer(rx, ry, rx + rw, ry + rh, rx, ry, rx + rw, ry + rh, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+            gl_diag_blit(1, d->native == 5 ? "date-aux-blit" : "alpha-aux-blit", d->native, d->target,
+                         sScratchRead, sScratchDraw);
             glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
             glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
             glEnable(GL_SCISSOR_TEST);
@@ -1508,6 +1553,7 @@ static void gl_target_copy(int src, int dst) {
     glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sTgCol[dst], 0);
     glDrawBuffers(1, one);
     glBlitFramebuffer(0, 0, GS_W * SCALE, GS_H * SCALE, 0, 0, GS_W * SCALE, GS_H * SCALE, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    gl_diag_blit(2, "render-target-copy", -1, dst, sScratchRead, sScratchDraw);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
 }
