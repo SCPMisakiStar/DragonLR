@@ -124,6 +124,9 @@ public class LauncherActivity extends Activity {
     private static final int REQUEST_EXPORT_CONFIG = 1407;
     private static final int REQUEST_IMPORT_CONFIG = 1408;
     private String pendingConfigExport;
+    private static final int REQUEST_IMPORT_LANGUAGE = 1409;
+    private static final int REQUEST_EXPORT_LANGUAGE_TEMPLATE = 1410;
+    private File pendingTemplateSource;
     private static final String PREFS_LAUNCHER_VIDEO = "dragonlr_launcher_video";
     private static final String PREF_LAUNCHER_VIDEO_PATH = "video_path";
     private static final String PREFS_LAUNCHER_MUSIC = "dragonlr_launcher_music";
@@ -2695,24 +2698,63 @@ public class LauncherActivity extends Activity {
     }
 
     private List<String[]> availableUiLanguages() {
-        List<String[]> languages = new ArrayList<>();
         File gameData = selectedGameDataDirectory();
-        if (gameData == null) return languages;
-        File directory = new File(new File(gameData, "translations"), "ui");
-        File[] files = directory.listFiles((dir, name) -> name.toLowerCase(java.util.Locale.ROOT).endsWith(".json"));
-        if (files == null) return languages;
-        for (File file : files) {
-            try {
-                byte[] bytes = java.nio.file.Files.readAllBytes(file.toPath());
-                JSONObject json = new JSONObject(new String(bytes, "UTF-8"));
-                String locale = json.optString("locale", "");
-                String name = json.optString("name", "");
-                if (!locale.isEmpty() && !name.isEmpty() && json.has("labels")) {
-                    languages.add(new String[] {locale, name});
-                }
-            } catch (Exception ignored) { }
+        return gameData == null ? new ArrayList<>() : TranslationInstaller.list(gameData);
+    }
+
+    private void promptExportLanguageTemplate() {
+        File gameData = selectedGameDataDirectory();
+        if (gameData == null) {
+            Toast.makeText(this, "Selecciona primero una instalación del juego.", Toast.LENGTH_LONG).show();
+            return;
         }
-        return languages;
+        new AlertDialog.Builder(this)
+                .setTitle("Plantilla en inglés")
+                .setItems(TranslationInstaller.KIND_NAMES, (dialog, which) -> {
+                    File source = TranslationInstaller.source(gameData, TranslationInstaller.KINDS[which]);
+                    if (!source.isFile()) {
+                        Toast.makeText(this, "Esa plantilla se crea al iniciar el juego una vez.", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    pendingTemplateSource = source;
+                    Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                    create.addCategory(Intent.CATEGORY_OPENABLE);
+                    create.setType(ConfigProfiles.MIME);
+                    create.putExtra(Intent.EXTRA_TITLE, TranslationInstaller.KINDS[which] + "-en.json");
+                    startActivityForResult(create, REQUEST_EXPORT_LANGUAGE_TEMPLATE);
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    private void importLanguageFiles(List<Uri> uris) {
+        File gameData = selectedGameDataDirectory();
+        if (gameData == null) {
+            Toast.makeText(this, "Selecciona primero una instalación del juego.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        new Thread(() -> {
+            StringBuilder report = new StringBuilder();
+            for (Uri uri : uris) {
+                String label = uri.getLastPathSegment() == null ? "archivo" : uri.getLastPathSegment();
+                TranslationInstaller.Result result;
+                try (InputStream input = getContentResolver().openInputStream(uri)) {
+                    result = input == null ? new TranslationInstaller.Result(label, "No se pudo abrir.", null)
+                            : TranslationInstaller.install(gameData, label, input);
+                } catch (Exception error) {
+                    result = new TranslationInstaller.Result(label, "No se pudo abrir.", null);
+                }
+                if (result.error == null) report.append("✓ ").append(result.detail).append('\n');
+                else report.append("✗ ").append(result.file).append(": ").append(result.error).append('\n');
+                DiagnosticsManager.record("Idioma importado: " + (result.error == null ? result.detail : result.file + " - " + result.error));
+            }
+            String text = report.toString().trim();
+            runOnUiThread(() -> {
+                new AlertDialog.Builder(this).setTitle("Importar idioma").setMessage(text)
+                        .setPositiveButton("Aceptar", null).show();
+                if (menuScreen == 4 && activePanel == 7) showSettingsPanel(7);
+            });
+        }, "dragonlr-language-import").start();
     }
 
     private void addAspectOptions(LinearLayout content) {
@@ -2993,7 +3035,7 @@ public class LauncherActivity extends Activity {
                     () -> { saveEngineTextSetting("menu_lang", "en"); showSettingsPanel(7); });
             List<String[]> languages = availableUiLanguages();
             if (languages.isEmpty()) {
-                addSettingNote(content, "No se encontraron paquetes de idioma adicionales en la instalación seleccionada. Puedes instalar traducciones compatibles en translations/ui.");
+                addSettingNote(content, "No se encontraron paquetes de idioma adicionales en la instalación seleccionada. Usa Importar idioma para añadir uno.");
             } else {
                 for (String[] language : languages) {
                     final String locale = language[0], name = language[1];
@@ -3001,6 +3043,15 @@ public class LauncherActivity extends Activity {
                             () -> { saveEngineTextSetting("menu_lang", locale); showSettingsPanel(7); });
                 }
             }
+            addPanelAction(content, "IMPORTAR IDIOMA…", true, () -> {
+                Intent open = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                open.addCategory(Intent.CATEGORY_OPENABLE);
+                open.setType("*/*");
+                open.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                startActivityForResult(open, REQUEST_IMPORT_LANGUAGE);
+            });
+            addPanelAction(content, "EXPORTAR PLANTILLA EN INGLÉS…", true, this::promptExportLanguageTemplate);
+            addSettingNote(content, "Un idioma son hasta tres archivos .json (etiquetas, interfaz y textos del port) con el mismo código de idioma. Impórtalos juntos; cada uno se instala en su carpeta y lo que falte se muestra en inglés. Para traducir: exporta la plantilla, cambia \"locale\" (y el nombre del archivo), \"name\" y los campos \"text\", y vuelve a importarlo.");
             addPreferenceToggle(content, "Mostrar selector de idioma al iniciar", "language_prompt_always", false);
             addSettingNote(content, "El idioma elegido se guarda en menu_lang, la misma preferencia que utiliza el apartado UI del menú interno. Se aplica al volver a iniciar el juego.");
         }
@@ -3998,6 +4049,36 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_EXPORT_LANGUAGE_TEMPLATE) {
+            File source = pendingTemplateSource;
+            pendingTemplateSource = null;
+            if (resultCode == RESULT_OK && data != null && data.getData() != null && source != null) {
+                try (java.io.OutputStream output = getContentResolver().openOutputStream(data.getData(), "wt")) {
+                    if (output == null) throw new java.io.IOException("No se pudo abrir el destino.");
+                    TranslationInstaller.copyTo(source, output);
+                    Toast.makeText(this, "Plantilla exportada. Traduce los campos \"text\" y cambia locale y name.", Toast.LENGTH_LONG).show();
+                } catch (Exception error) {
+                    DiagnosticsManager.record("Error exportando plantilla: " + error.getMessage());
+                    Toast.makeText(this, "No se pudo exportar la plantilla.", Toast.LENGTH_LONG).show();
+                }
+            }
+            return;
+        }
+        if (requestCode == REQUEST_IMPORT_LANGUAGE) {
+            if (resultCode == RESULT_OK && data != null) {
+                List<Uri> uris = new ArrayList<>();
+                ClipData clip = data.getClipData();
+                if (clip != null) {
+                    for (int i = 0; i < clip.getItemCount(); i++) {
+                        if (clip.getItemAt(i).getUri() != null) uris.add(clip.getItemAt(i).getUri());
+                    }
+                } else if (data.getData() != null) {
+                    uris.add(data.getData());
+                }
+                if (!uris.isEmpty()) importLanguageFiles(uris);
+            }
+            return;
+        }
         if (requestCode == REQUEST_EXPORT_CONFIG) {
             String json = pendingConfigExport;
             pendingConfigExport = null;
