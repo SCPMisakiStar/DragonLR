@@ -2735,6 +2735,11 @@ void GsDraw_LogSkipDiagnostics(void) {
 static int draw_state(int ctx, int topo, int sprite, int vu, GsDraw *d, float *us, float *vs) {
     uint64_t prim = gGs.prim, t0 = gGs.tex0[ctx], test = gGs.test[ctx], cl = gGs.clamp[ctx], sc = gGs.scissor[ctx];
     int tme = (prim >> 4) & 1, src;
+    uint32_t fpsm = (uint32_t)((gGs.frame[ctx] >> 24) & 0x3F);
+    uint32_t fbp = (uint32_t)(gGs.frame[ctx] & 0x1FF);
+    uint32_t zbp = (uint32_t)(gGs.zbuf[ctx] & 0x1FF);
+    uint32_t tpsm = (uint32_t)((t0 >> 20) & 0x3F);
+    uint32_t tbp = (uint32_t)(t0 & 0x3FFF);
     float tw = (float)(1u << ((t0 >> 26) & 15)), th = (float)(1u << ((t0 >> 30) & 15));
 
     *us = *vs = 1.0f;
@@ -2744,8 +2749,7 @@ static int draw_state(int ctx, int topo, int sprite, int vu, GsDraw *d, float *u
          - drawing INTO the depth buffer's memory as if it were a picture,
          - sampling the depth buffer's memory, or the top byte of a buffer as an 8-bit index (PSMT8H / T4HL / T4HH). */
     {
-        uint32_t fpsm = (uint32_t)((gGs.frame[ctx] >> 24) & 0x3F), fbp = (uint32_t)(gGs.frame[ctx] & 0x1FF), zbp = (uint32_t)(gGs.zbuf[ctx] & 0x1FF);
-        uint32_t tpsm = (uint32_t)((t0 >> 20) & 0x3F), tbp = (uint32_t)(t0 & 0x3FFF);
+
         sWholeFrame = tme && tpsm == 1 && sprite && tbp / 32 == zbp; /* the cross-fade's picture (below) */
         if (Gs_PsmBits(fpsm) != 16 && fbp == zbp && tme) {
             /* The two passes that fill the depth page's spare byte: from the frame's top byte through the fog
