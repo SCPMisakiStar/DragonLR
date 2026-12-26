@@ -150,7 +150,7 @@ static int mobile_texture_create_budget(uint32_t w, uint32_t h, int format, int 
         const char *countEnv = getenv("BT3_TEX_CREATE_FRAME_COUNT");
         const char *mbEnv = getenv("BT3_TEX_CREATE_FRAME_MB");
         int experimental = Port_Setting("tex_create_experimental", 0) != 0;
-        int count = countEnv != NULL ? atoi(countEnv) : (experimental ? 96 : 32);
+        int count = countEnv != NULL ? atoi(countEnv) : (experimental ? 96 : 48);
         frame = gGsFrame;
         made = 0;
         deferred = 0;
