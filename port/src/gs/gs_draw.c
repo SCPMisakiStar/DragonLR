@@ -2686,6 +2686,35 @@ static void depth_clut(int ctx) {
     gsDraws[gsDrawCount++] = d;
 }
 
+enum {
+    GS_SKIP_FB16_OR_DEPTH = 0,
+    GS_SKIP_NATIVE_DEPTH_CLUT,
+    GS_SKIP_PS2_MEMORY_FORMAT,
+    GS_SKIP_STALE_SOURCE,
+    GS_SKIP_FX_DISABLED,
+    GS_SKIP_FEEDBACK_OR_TEXTURE_MODE,
+    GS_SKIP_REASON_COUNT
+};
+static uint64_t sGsSkipReasons[GS_SKIP_REASON_COUNT];
+
+static void gs_skip_record(unsigned reason) {
+    gsSkipped++;
+    if (reason < GS_SKIP_REASON_COUNT) sGsSkipReasons[reason]++;
+}
+
+void GsDraw_LogSkipDiagnostics(void) {
+    fprintf(stderr,
+            "gs-skip: frame %u counts over diagnostic window: fb16/depth=%llu native-depth-clut=%llu PS2-memory-format=%llu stale-source=%llu fx-disabled=%llu feedback-or-texture-mode=%llu\n",
+            gGsFrame,
+            (unsigned long long)sGsSkipReasons[GS_SKIP_FB16_OR_DEPTH],
+            (unsigned long long)sGsSkipReasons[GS_SKIP_NATIVE_DEPTH_CLUT],
+            (unsigned long long)sGsSkipReasons[GS_SKIP_PS2_MEMORY_FORMAT],
+            (unsigned long long)sGsSkipReasons[GS_SKIP_STALE_SOURCE],
+            (unsigned long long)sGsSkipReasons[GS_SKIP_FX_DISABLED],
+            (unsigned long long)sGsSkipReasons[GS_SKIP_FEEDBACK_OR_TEXTURE_MODE]);
+    memset(sGsSkipReasons, 0, sizeof(sGsSkipReasons));
+}
+
 static int draw_state(int ctx, int topo, int sprite, int vu, GsDraw *d, float *us, float *vs) {
     uint64_t prim = gGs.prim, t0 = gGs.tex0[ctx], test = gGs.test[ctx], cl = gGs.clamp[ctx], sc = gGs.scissor[ctx];
     int tme = (prim >> 4) & 1, src;
@@ -2731,12 +2760,12 @@ static int draw_state(int ctx, int topo, int sprite, int vu, GsDraw *d, float *u
                     gsTargets[t].gen = gGsPageGen[fbp & 511];
                 }
             }
-            gsSkipped++;
+            gs_skip_record(GS_SKIP_FB16_OR_DEPTH);
             return 0;
         }
         if (tme && sprite && tpsm == 0x1B && tbp / 32 == zbp) {
             depth_clut(ctx); /* that byte through a table over the screen: a native pass */
-            gsSkipped++;
+            gs_skip_record(GS_SKIP_NATIVE_DEPTH_CLUT);
             return 0;
         }
         /* (Not the cross-fade of a fight's scenes: the frame the game read back is uploaded over the depth page as a
@@ -2748,7 +2777,7 @@ static int draw_state(int ctx, int topo, int sprite, int vu, GsDraw *d, float *u
             if (t >= 0 && fbp != (uint32_t)gGsMainFbp) {
                 gsTargets[t].stale = 1; /* a work buffer missed a pass */
             }
-            gsSkipped++;
+            gs_skip_record(GS_SKIP_PS2_MEMORY_FORMAT);
             return 0;
         }
     }
@@ -2779,7 +2808,7 @@ static int draw_state(int ctx, int topo, int sprite, int vu, GsDraw *d, float *u
             if (gsTargets[src].stale) {
                 /* The buffer was meant to hold a copy or a step of an effect that was dropped; what it holds now
                    is whatever was drawn there before (seen as blocks of noise over the picture). */
-                gsSkipped++;
+                gs_skip_record(GS_SKIP_STALE_SOURCE);
                 return 0;
             }
             /* One buffer drawn into another is how the game builds its screen effects: the glare and the object
@@ -2792,14 +2821,14 @@ static int draw_state(int ctx, int topo, int sprite, int vu, GsDraw *d, float *u
                (the blur of distant things). */
             if (sprite && (uint32_t)(gGs.frame[ctx] & 0x1FF) == (uint32_t)gGsMainFbp && ((prim >> 6) & 1) &&
                 ((((gGs.alpha[ctx] & 0xFF) == 0x68) && (gsFxOff & 8)) || (((gGs.alpha[ctx] & 0xFF) == 0x54) && (gsFxOff & 16)))) {
-                gsSkipped++;
+                gs_skip_record(GS_SKIP_FX_DISABLED);
                 return 0;
             }
             if (src == d->target || tp > 1) {
                 if (d->target != src && (uint32_t)(gGs.frame[ctx] & 0x1FF) != (uint32_t)gGsMainFbp) {
                     gsTargets[d->target].stale = 1; /* a work buffer missed a pass */
                 }
-                gsSkipped++;
+                gs_skip_record(GS_SKIP_FEEDBACK_OR_TEXTURE_MODE);
                 return 0;
             }
             d->tex = sBackend->targetColor(src);
@@ -4652,6 +4681,10 @@ void GsGpu_FrameEnd(void) {
             environment_ground_ripples_append();
             t1 = gpu_now();
             backend_frame_end();
+            if (gGsFrame != 0 && gGsFrame % 30u == 0) {
+                extern void GsDraw_LogSkipDiagnostics(void);
+                GsDraw_LogSkipDiagnostics();
+            }
             interp_cost(gpu_now() - t1);
             interp_present_log('S');
             scale_apply();
