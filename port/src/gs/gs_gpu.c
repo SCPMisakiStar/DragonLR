@@ -2201,6 +2201,11 @@ static uint32_t sPlainKey[48], sPlainBucket[48], sPlainN[48]; /* the plain-draw 
 static int sPlainSrc[48];
 static double sPlainShare[48];
 static unsigned sPlainClasses;
+/* What the first draw of each class looks like (gpu-plain): its box in GS pixels, first vertex colour, blend constant, the
+   target it draws into and the one it reads, and the vertices of all of the class (for the average). */
+static float sPlainBox[48][4], sPlainBlendc[48];
+static uint32_t sPlainVtx[48], sPlainRgba[48];
+static int sPlainDst[48], sPlainFrom[48];
 static uint32_t sFillKey[48]; /* the draw classes of the area diagnostic (vk_frame_end) */
 static double sFillPx[48];
 static unsigned sFillN[48], sFillBig[48], sFillClasses;
@@ -2863,9 +2868,30 @@ static void vk_frame_end(void) {
                 for (q = 0; q < sPlainClasses && !(sPlainKey[q] == pk && sPlainSrc[q] == src && sPlainBucket[q] == bucket); q++) {}
                 if (q == sPlainClasses && q < 48) {
                     sPlainKey[q] = pk; sPlainSrc[q] = src; sPlainBucket[q] = bucket; sPlainN[q] = 0; sPlainShare[q] = 0.0;
+                    sPlainVtx[q] = 0; sPlainRgba[q] = 0; sPlainBlendc[q] = fd->blendc;
+                    sPlainBox[q][0] = sPlainBox[q][1] = sPlainBox[q][2] = sPlainBox[q][3] = 0.0f;
+                    sPlainDst[q] = (int)gsTargets[fd->target].fbp; sPlainFrom[q] = -1;
+                    if (fd->count >= 1 && fd->first + fd->count <= gsVertCount) {
+                        const Vtx *pv = &gsVerts[fd->first];
+                        uint32_t vi;
+                        sPlainBox[q][0] = sPlainBox[q][2] = pv[0].x; sPlainBox[q][1] = sPlainBox[q][3] = pv[0].y;
+                        for (vi = 1; vi < fd->count; vi++) {
+                            sPlainBox[q][0] = pv[vi].x < sPlainBox[q][0] ? pv[vi].x : sPlainBox[q][0];
+                            sPlainBox[q][2] = pv[vi].x > sPlainBox[q][2] ? pv[vi].x : sPlainBox[q][2];
+                            sPlainBox[q][1] = pv[vi].y < sPlainBox[q][1] ? pv[vi].y : sPlainBox[q][1];
+                            sPlainBox[q][3] = pv[vi].y > sPlainBox[q][3] ? pv[vi].y : sPlainBox[q][3];
+                        }
+                        sPlainRgba[q] = ((uint32_t)pv[0].r << 24) | ((uint32_t)pv[0].g << 16) | ((uint32_t)pv[0].b << 8) | (uint32_t)pv[0].a;
+                    }
+                    if (fd->tex_is_target) {
+                        int t2;
+                        for (t2 = 0; t2 < MAX_TARGETS && t2 < gsTargetCount; t2++) {
+                            if (fd->tex == (GsTex)(uintptr_t)sTgCol[t2]) { sPlainFrom[q] = (int)gsTargets[t2].fbp; }
+                        }
+                    }
                     sPlainClasses++;
                 }
-                if (q < 48) { sPlainN[q]++; sPlainShare[q] += (double)share; }
+                if (q < 48) { sPlainN[q]++; sPlainShare[q] += (double)share; sPlainVtx[q] += fd->count; }
             }
         }
     }
@@ -4292,9 +4318,28 @@ static void vk_frame_end(void) {
                         }
                         if (best < 0) { break; }
                         used[r] = (unsigned)best;
-                        fprintf(stderr, "gpu-plain: class %u: key %05x, %s, boxes %s: %.1f draws/frame, %.2f pictures of box area/frame\n",
-                                r + 1, sPlainKey[best], srcs[sPlainSrc[best]], sizes[sPlainBucket[best]],
-                                (double)sPlainN[best] / 30.0, sPlainShare[best] / 30.0);
+                        {
+                            uint32_t k = sPlainKey[best];
+                            char wm[5];
+                            int wi = 0;
+                            if (k & 0x10000u) { wm[wi++] = 'R'; }
+                            if (k & 0x20000u) { wm[wi++] = 'G'; }
+                            if (k & 0x40000u) { wm[wi++] = 'B'; }
+                            if (k & 0x80000u) { wm[wi++] = 'A'; }
+                            wm[wi] = '\0';
+                            /* key bits (pipeline_create): 0-9 blend, 10-11 depth test (1 = always), 12 depth write, 16-19 colour mask */
+                            fprintf(stderr, "gpu-plain: class %u: key %05x [blend %03x, depth test %u, depth write %u, writes %s], %s, boxes %s: %.1f draws/frame, %.2f pictures of box area/frame; "
+                                            "first draw: %.1f vertices avg, box %.0f,%.0f to %.0f,%.0f (%.0fx%.0f px), first vertex rgba %08x, blend constant %.2f, into fbp %d%s",
+                                    r + 1, k, (unsigned)(k & 0x3FFu), (unsigned)((k >> 10) & 3u), (unsigned)((k >> 12) & 1u), wm[0] ? wm : "none",
+                                    srcs[sPlainSrc[best]], sizes[sPlainBucket[best]],
+                                    (double)sPlainN[best] / 30.0, sPlainShare[best] / 30.0,
+                                    sPlainN[best] ? (double)sPlainVtx[best] / (double)sPlainN[best] : 0.0,
+                                    sPlainBox[best][0] / (float)SCALE, sPlainBox[best][1] / (float)SCALE, sPlainBox[best][2] / (float)SCALE, sPlainBox[best][3] / (float)SCALE,
+                                    (sPlainBox[best][2] - sPlainBox[best][0]) / (float)SCALE, (sPlainBox[best][3] - sPlainBox[best][1]) / (float)SCALE,
+                                    (unsigned)sPlainRgba[best], (double)sPlainBlendc[best], sPlainDst[best], "");
+                            if (sPlainFrom[best] >= 0) { fprintf(stderr, ", reads fbp %d", sPlainFrom[best]); }
+                            fprintf(stderr, "\n");
+                        }
                     }
                     sPlainClasses = 0;
                 }
