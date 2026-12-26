@@ -557,11 +557,37 @@ static GsTex tex_create(uint32_t w, uint32_t h, int format, int levels) {
     return (GsTex)t;
 }
 
+/* Optional PowerVR texture-upload diagnostics. Enabled with BT3_GL_TEX_UPLOAD_DIAG=1.
+   Keep this observational: do not change upload success/fallback behavior during diagnosis. */
+static int sGlTexUploadDiag = -1;
+static int gl_tex_upload_diag_enabled(void) {
+    if (sGlTexUploadDiag < 0) {
+        const char *e = getenv("BT3_GL_TEX_UPLOAD_DIAG");
+        sGlTexUploadDiag = e != NULL && atoi(e) != 0;
+    }
+    return sGlTexUploadDiag;
+}
+static unsigned gl_tex_upload_errors(const char *stage, GLuint texture, int level,
+                                     uint32_t w, uint32_t h, int format, uint32_t bytes) {
+    unsigned count = 0;
+    GLenum error;
+    while ((error = glGetError()) != GL_NO_ERROR && count < 16) {
+        fprintf(stderr,
+                "gl-tex-upload: frame=%u stage=%s tex=%u level=%d size=%ux%u format=%d bytes=%u error=0x%04x\\n",
+                gGsFrame, stage, texture, level, w, h, format, bytes, (unsigned)error);
+        count++;
+    }
+    return count;
+}
+
 /* Uploads a level at once (GL has no upload queue; the pixels are copied). Takes ownership of px. */
 static int tex_upload(GsTex handle, int level, uint32_t w, uint32_t h, int format, const void *px, uint32_t bytes) {
     GLuint t = (GLuint)handle;
+    int diag = gl_tex_upload_diag_enabled();
+    if (diag) gl_tex_upload_errors("before", t, level, w, h, format, bytes);
     glBindTexture(GL_TEXTURE_2D, t);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    if (diag) gl_tex_upload_errors("bind-state", t, level, w, h, format, bytes);
     if (format == GS_TEXFMT_RGBA8) {
         glTexImage2D(GL_TEXTURE_2D, level, GL_RGBA8, (GLsizei)w, (GLsizei)h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
     } else {
@@ -569,6 +595,7 @@ static int tex_upload(GsTex handle, int level, uint32_t w, uint32_t h, int forma
                       format == GS_TEXFMT_BC2 ? GL_COMPRESSED_RGBA_S3TC_DXT3_EXT : GL_COMPRESSED_RGBA_S3TC_DXT5_EXT;
         glCompressedTexImage2D(GL_TEXTURE_2D, level, ifmt, (GLsizei)w, (GLsizei)h, 0, (GLsizei)bytes, px);
     }
+    if (diag) gl_tex_upload_errors("image-upload", t, level, w, h, format, bytes);
     free((void *)px);
     return 1;
 }
@@ -576,8 +603,11 @@ static int tex_upload(GsTex handle, int level, uint32_t w, uint32_t h, int forma
 /* OpenGL uploads synchronously, so borrowed pack-cache pixels need no retained ownership. */
 static int tex_upload_borrowed(GsTex handle, int level, uint32_t w, uint32_t h, int format, const void *px, uint32_t bytes) {
     GLuint t = (GLuint)handle;
+    int diag = gl_tex_upload_diag_enabled();
+    if (diag) gl_tex_upload_errors("before-borrowed", t, level, w, h, format, bytes);
     glBindTexture(GL_TEXTURE_2D, t);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    if (diag) gl_tex_upload_errors("bind-state-borrowed", t, level, w, h, format, bytes);
     if (format == GS_TEXFMT_RGBA8) {
         glTexImage2D(GL_TEXTURE_2D, level, GL_RGBA8, (GLsizei)w, (GLsizei)h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
     } else {
@@ -585,6 +615,7 @@ static int tex_upload_borrowed(GsTex handle, int level, uint32_t w, uint32_t h, 
                       format == GS_TEXFMT_BC2 ? GL_COMPRESSED_RGBA_S3TC_DXT3_EXT : GL_COMPRESSED_RGBA_S3TC_DXT5_EXT;
         glCompressedTexImage2D(GL_TEXTURE_2D, level, ifmt, (GLsizei)w, (GLsizei)h, 0, (GLsizei)bytes, px);
     }
+    if (diag) gl_tex_upload_errors("image-upload-borrowed", t, level, w, h, format, bytes);
     return 1;
 }
 
