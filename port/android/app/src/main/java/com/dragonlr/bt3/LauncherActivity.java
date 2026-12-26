@@ -176,7 +176,31 @@ public class LauncherActivity extends Activity {
             {"Mostrar selector de idioma al iniciar","Show language selector on startup"},
             {"Idioma importado: ","Language imported: "},{"No se pudo abrir.","Could not open the file."},
             {"No se pudo exportar la plantilla.","Could not export the template."},
-            {"ACTIVAR MÓDULO","ENABLE MODULE"},{"DESACTIVAR MÓDULO","DISABLE MODULE"},
+            {"Opacidad · ","Opacity · "},{"Descargando ","Downloading "},{"Preparando la descarga...","Preparing download..."},
+            {"No se pudo completar la descarga.","The download could not be completed."},
+            {"No se pudo iniciar la descarga.","The download could not be started."},
+            {"Validando paquetes y recursos...","Validating packages and resources..."},
+            {"VERSIONES DISPONIBLES","AVAILABLE VERSIONS"},{"CALCULANDO SHA-256...","CALCULATING SHA-256..."},
+            {"Leyendo recursos en segundo plano. Los archivos no se modifican.","Reading resources in the background. Files will not be modified."},
+            {"CREAR / COMPARAR REFERENCIA LOCAL","CREATE / COMPARE LOCAL BASELINE"},
+            {"RECALCULAR HUELLAS SHA-256","RECALCULATE SHA-256 HASHES"},{"COMPROBANDO ARCHIVOS...","CHECKING FILES..."},
+            {"No se recibió la ruta del paquete.","The package path was not received."},
+            {"No se puede crear una referencia con recursos incompletos.","A baseline cannot be created while resources are incomplete."},
+            {"No se guardó ninguna referencia.","No baseline was saved."},
+            {"ACTUALIZAR CATÁLOGO","REFRESH CATALOG"},{"PAQUETES VALIDADOS · ","VALIDATED PACKAGES · "},
+            {"Aún no hay perfiles guardados.","There are no saved profiles yet."},
+            {"COPIAR INFORMACION","COPY INFORMATION"},{"ACTUALIZAR INFORMACION","REFRESH INFORMATION"},
+            {"DIAGNOSTICO DEL JUEGO","GAME DIAGNOSTICS"},{"ACTUALIZAR DATOS","REFRESH DATA"},
+            {"ABRIR HISTORIAL","OPEN HISTORY"},{"ACTUALIZAR HISTORIAL","REFRESH HISTORY"},
+            {"Presupuesto de creación de texturas","Texture creation budget"},
+            {"Omitir comparación de profundidad redundante (experimental)","Skip redundant depth comparison (experimental)"},
+            {"Índices VU de 16 bits (experimental)","16-bit VU indices (experimental)"},
+            {"Cadena de brillo del juego (rendimiento)","Game brightness chain (performance)"},
+            {"Caché de destinos GS para VU0 (experimental)","GS target cache for VU0 (experimental)"},
+            {"Registrar estadísticas de rendimiento","Log performance statistics"},{"Medir el tiempo de GPU","Measure GPU time"},
+            {"Resolución interna · ","Internal resolution · "},{"Mostrar controles táctiles","Show touch controls"},
+            {"Volumen del vídeo","Video volume"},{"Volumen de la música","Music volume"},
+            {"Opacidad · ","Opacity · "},{"VISIBLE","VISIBLE"},{"OCULTA","HIDDEN"},\n            {"ACTIVAR MÓDULO","ENABLE MODULE"},{"DESACTIVAR MÓDULO","DISABLE MODULE"},
             {"NO INSTALADO","NOT INSTALLED"},{"INSTALADO","INSTALLED"},{"OCULTA","HIDDEN"}
         };
         for (String[] entry : entries) map.put(entry[0], entry[1]);
@@ -543,7 +567,7 @@ public class LauncherActivity extends Activity {
 
         if (showBack) {
             TextView back = new TextView(this);
-            back.setText("‹  VOLVER");
+            back.setText(launcherText("‹  VOLVER"));
             back.setTextColor(Color.WHITE);
             back.setTextSize(9);
             back.setTypeface(launcherTypeface);
@@ -751,11 +775,11 @@ public class LauncherActivity extends Activity {
             boolean visible = !launcherLayerVisible(index);
             launcherLayerPrefs().edit().putBoolean("visible_" + id, visible).apply();
             if (launcherLayerViews[index] != null) launcherLayerViews[index].setVisibility(visible ? View.VISIBLE : View.GONE);
-            visibility.setText(visible ? "VISIBLE" : "OCULTA");
+            visibility.setText(launcherText(visible ? "VISIBLE" : "OCULTA"));
         });
         opacity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-                opacityLabel.setText("Opacidad · " + progress + "%");
+                opacityLabel.setText(launcherText("Opacidad · " + progress + "%"));
                 if (!fromUser) return;
                 launcherLayerPrefs().edit().putInt("opacity_" + id, progress).apply();
                 if (launcherLayerViews[index] != null) launcherLayerViews[index].setAlpha(progress / 100f);
@@ -811,7 +835,7 @@ public class LauncherActivity extends Activity {
         column.addView(row, params);
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-                value.setText(label + " · " + progress + "%");
+                value.setText(launcherText(label + " · " + progress + "%"));
                 if (!fromUser) return;
                 prefs.edit().putInt(key, progress).apply();
                 if (prefs == launcherVideoPrefs()) applyLauncherVideoVolume();
@@ -1235,7 +1259,7 @@ public class LauncherActivity extends Activity {
                     runOnUiThread(() -> {
                         if (isFinishing() || isDestroyed() || menuScreen != 5 || activePanel != 9
                                 || content.getParent() == null || versionStatus.getParent() != content) return;
-                        versionStatus.setText("VERSIONES DISPONIBLES");
+                        versionStatus.setText(launcherText("VERSIONES DISPONIBLES"));
                         for (int i = 0; i < versions.size(); i++) {
                             final String ref = versions.get(i);
                             String label = labels.get(i);
@@ -1370,7 +1394,7 @@ public class LauncherActivity extends Activity {
                                       FrameLayout panelRoot, TextView status, ProgressBar progress) {
         final int requestId = ++characterCatalogRequestId;
         results.removeAllViews();
-        status.setText("Validando paquetes y recursos...");
+        status.setText(launcherText("Validando paquetes y recursos..."));
         progress.setVisibility(View.VISIBLE);
         new Thread(() -> {
             String catalog = null;
@@ -1396,7 +1420,7 @@ public class LauncherActivity extends Activity {
                 try {
                     java.util.List<CharacterCatalogValidator.PackageEntry> packages =
                             CharacterCatalogValidator.parse(result);
-                    status.setText("PAQUETES VALIDADOS · " + packages.size());
+                    status.setText(launcherText("PAQUETES VALIDADOS · " + packages.size()));
                     final Typeface catalogRegularTypeface =
                             Typeface.create("sans-serif", Typeface.NORMAL);
                     if (packages.isEmpty()) {
@@ -2591,7 +2615,7 @@ public class LauncherActivity extends Activity {
             int selected = initial;
             @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
                 selected = min + progress;
-                value.setText(label + " · " + selected + suffix);
+                value.setText(launcherText(label + " · " + selected + suffix));
             }
             @Override public void onStartTrackingTouch(SeekBar bar) { }
             @Override public void onStopTrackingTouch(SeekBar bar) {
@@ -2650,7 +2674,7 @@ public class LauncherActivity extends Activity {
             @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
                 int index = Math.max(0, Math.min(INTERNAL_RESOLUTION_Q.length - 1, progress));
                 selected = INTERNAL_RESOLUTION_Q[index];
-                value.setText("Resolución interna · " + internalResolutionLabel(selected));
+                value.setText(launcherText("Resolución interna · " + internalResolutionLabel(selected)));
             }
             @Override public void onStartTrackingTouch(SeekBar bar) { }
             @Override public void onStopTrackingTouch(SeekBar bar) {
