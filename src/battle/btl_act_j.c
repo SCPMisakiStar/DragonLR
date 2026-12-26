@@ -370,7 +370,7 @@ s32 BtlAct_CanTransform(BtlActJChr *chr, u32 index, s32 needBlast, s32 needAllow
     if (BtlMember_GetActive(chr)->chara == 0x11 &&
         BtlAct_GetGohanUltimateSlot(chr) == (s32)index &&
         BtlParam_GetSlotId(chr, index) == 0xFF) {
-        if (!BattleSide_IsCharaUsable(chr->player, 0x15)) return 0;
+        /* Ultimate Gohan is a synthetic destination, not a roster-selectable team member. */
         return !needBlast || BtlAct_HasTransformResource(chr, 300000);
     }
     if (BtlMember_GetActive(chr)->chara == 0x5B &&
@@ -381,7 +381,7 @@ s32 BtlAct_CanTransform(BtlActJChr *chr, u32 index, s32 needBlast, s32 needAllow
     }
     if (BtlMember_GetActive(chr)->chara == 0x24 &&
         BtlAct_GetVegetaSsj4Slot(chr) == (s32)index) {
-        if (!BattleSide_IsCharaUsable(chr->player, 0x26)) return 0;
+        /* Vegeta SSJ4 is a synthetic destination, not a roster-selectable team member. */
         return !needBlast || BtlAct_HasTransformResource(chr, 100000);
     }
     chara = BtlParam_GetSlotId(chr, index);

@@ -263,11 +263,11 @@ static void read_transforms(FpSide *s, uint8_t GAME_PTR chr, int side) {
             t->present = 1;
             t->costume = 0;
             transform_portrait_path(side, i, t->chara, t->costume, t->path);
-            t->cost = 0;
+            t->cost = BtlAct_GetTransformCost(chr, i);
             t->sequence = 0;
             t->kind = 0;
             t->usable = BtlAct_CanTransform(chr, (unsigned)i, 0, !bypassAllowed) != 0;
-            t->affordable = 1;
+            t->affordable = s->ki >= t->cost;
             t->selectable = BtlAct_CanTransform(chr, (unsigned)i, 1, !bypassAllowed) != 0;
             s->transformCount++;
             continue;

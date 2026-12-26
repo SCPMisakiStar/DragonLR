@@ -136,7 +136,7 @@ void BtlTheWorld_Stop(void) {
 extern int Port_NetSession(void);
 extern int Port_NetActive(void);
 extern int Port_Setting(const char *name, int def);
-#define BTL_GINYU_BODY_SWAP_ENABLED() (Port_Setting("ginyu_body_swap", 0) != 0)
+#define BTL_GINYU_BODY_SWAP_ENABLED() (Port_Setting("ginyu_body_swap", 1) != 0)
 #else
 #define BTL_GINYU_BODY_SWAP_ENABLED() 0
 #endif
@@ -554,6 +554,7 @@ void BtlChar_OnModelLoaded(BtlMgrChr *chr) {
     BtlMgrGauge *og;
     f32 ratio;
     s32 i;
+    s32 previousChara;
 
     BtlChar_BindObject(chr);
     obj = BtlChar_GetObj(chr);
@@ -570,6 +571,7 @@ void BtlChar_OnModelLoaded(BtlMgrChr *chr) {
     case 0xF0:
         /* transformation: keep the health ratio */
         m = BtlMember_GetActive(chr);
+        previousChara = m->chara;
         m->chara = chr->newChara;
         m->transformOrigin = chr->formOrigin;
         g = &m->gauge;
@@ -586,6 +588,11 @@ void BtlChar_OnModelLoaded(BtlMgrChr *chr) {
         }
         if (BtlParam_GetUnkAD(chr) & 4) {
             g->ki = g->kiMax;
+        }
+        /* Linked Gohan Ultimate and Freezer Final transformations restore 60% Ki. */
+        if ((previousChara == 0x11 && chr->newChara == 0x15) ||
+            (previousChara == 0x5B && chr->newChara == 0x5E)) {
+            g->ki = BtlUtil_Clamp(g->ki + 60000, 0, g->kiMax);
         }
         g->health = BtlUtil_Clamp(g->health, 1, g->healthMax);
         g->blast = BtlUtil_Clamp(g->blast, 0, g->blastMax);

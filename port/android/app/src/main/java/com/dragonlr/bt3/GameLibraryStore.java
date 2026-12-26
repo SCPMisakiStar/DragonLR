@@ -54,12 +54,12 @@ final class GameLibraryStore {
                 .commit();
     }
 
-    void removeFolder(JSONArray remainingEntries, String removedFolder) {
+    boolean removeFolder(JSONArray remainingEntries, String removedFolder) {
         SharedPreferences.Editor editor = preferences.edit()
                 .putString(ENTRIES_KEY, remainingEntries.toString());
         if (removedFolder != null && removedFolder.equals(selectedFolder())) {
             editor.remove(SELECTED_FOLDER_KEY);
         }
-        editor.apply();
+        return editor.commit();
     }
 }
