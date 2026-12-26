@@ -573,7 +573,7 @@ static unsigned gl_tex_upload_errors(const char *stage, GLuint texture, int leve
     GLenum error;
     while ((error = glGetError()) != GL_NO_ERROR && count < 16) {
         fprintf(stderr,
-                "gl-tex-upload: frame=%u stage=%s tex=%u level=%d size=%ux%u format=%d bytes=%u error=0x%04x\\n",
+                "gl-tex-upload: frame=%u stage=%s tex=%u level=%d size=%ux%u format=%d bytes=%u error=0x%04x\n",
                 gGsFrame, stage, texture, level, w, h, format, bytes, (unsigned)error);
         count++;
     }
