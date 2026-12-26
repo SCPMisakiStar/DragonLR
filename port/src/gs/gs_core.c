@@ -46,6 +46,7 @@ typedef struct Target {
 
 GsState gGs;
 uint32_t gGsPageGen[512];
+uint32_t gGsMemEpoch; /* bumped with every change of gGsPageGen: lets the drawing code tell that no page changed since a point */
 uint64_t gGsPageHashCacheHits, gGsPageHashCacheMisses;
 unsigned gGsFbUploads; /* bit 0 / 1: pixels were uploaded into display buffer 0 / 0x70 since the back end last looked */
 unsigned gGsFrame;
@@ -222,6 +223,7 @@ void Gs_StateBack(void) {
        is how the frame buffers are told from texture memory (the rectangle case of the drawing code: with every
        page moved, a full-screen pass went into GS memory instead of the picture, which came back darker). */
     sMoved += 0x01000000u;
+    gGsMemEpoch++;
     for (i = 0; i < 512; i++) {
         gGsPageGen[i] = sKept.gen[i] != 0 ? sKept.gen[i] + sMoved : 0;
     }
@@ -816,6 +818,7 @@ static void vertex(uint32_t x, uint32_t y, uint32_t z, int kick) {
                 draw_sprite(sf, ctx, &gs.vtx[0], &gs.vtx[1]);
                 gGsPageGen[fb]++;
                 gGsPageGen[(fb + 1) & 511]++;
+                gGsMemEpoch++;
             } else if (kick) {
                 if (sGpu) { GsGpu_Draw(6, ctx, gs.vtx); } else { draw_sprite(sf, ctx, &gs.vtx[0], &gs.vtx[1]); }
             }
@@ -974,6 +977,7 @@ static void transfer_data(const uint8_t *p, uint32_t bytes) {
         for (i = first; i <= last; i++) {
             gGsPageGen[i & 511]++;
         }
+        gGsMemEpoch++;
     }
 }
 

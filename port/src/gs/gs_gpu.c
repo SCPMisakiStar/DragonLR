@@ -4144,7 +4144,7 @@ static void vk_frame_end(void) {
         extern uint64_t gDrawVuStateNs, gDrawVuUniformNs, gDrawVuIndexNs, gDrawVuRecordNs;
         extern unsigned gDrawVuStateCalls, gDrawVuStateSame;
         extern unsigned gDrawVuStripMergeCandidates, gDrawVuSameStateDifferentUniform;
-        extern unsigned gDrawVu4Strips, gDrawVu4Merged;
+        extern unsigned gDrawVu4Strips, gDrawVu4Merged, gDrawVu4StateFast;
         extern uint64_t gDrawVu4IndicesAvoided;
         extern uint64_t gDrawVu4StateNs, gDrawVu4UniformNs, gDrawVu4RecordNs;
         extern unsigned gDrawVu4StateCalls;
@@ -4211,8 +4211,8 @@ static void vk_frame_end(void) {
                 fprintf(stderr, "draw-vu-prep: frame %u: VU0 uniform %.2f ms, geometry/index %.2f ms, record/merge %.2f ms (state %.2f ms; diagnostic timers)\n",
                         gGsFrame, (double)gDrawVuUniformNs / 1e6, (double)gDrawVuIndexNs / 1e6,
                         (double)gDrawVuRecordNs / 1e6, (double)gDrawVuStateNs / 1e6);
-                fprintf(stderr, "draw-vu4: frame %u: %u strips, %u merged, %llu triangle-list indices avoided\n",
-                        gGsFrame, gDrawVu4Strips, gDrawVu4Merged, (unsigned long long)gDrawVu4IndicesAvoided);
+                fprintf(stderr, "draw-vu4: frame %u: %u strips, %u merged, %llu triangle-list indices avoided, %u strips joined by the state cache\n",
+                        gGsFrame, gDrawVu4Strips, gDrawVu4Merged, (unsigned long long)gDrawVu4IndicesAvoided, gDrawVu4StateFast);
                 fprintf(stderr, "draw-vu4-prep: frame %u: state %.2f ms, uniform %.2f ms, record/merge %.2f ms (%u state calls; diagnostic timers)\n",
                         gGsFrame, (double)gDrawVu4StateNs / 1e6, (double)gDrawVu4UniformNs / 1e6,
                         (double)gDrawVu4RecordNs / 1e6, gDrawVu4StateCalls);

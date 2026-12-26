@@ -854,7 +854,7 @@ uint64_t gDrawVuStateNs, gDrawVuUniformNs, gDrawVuIndexNs, gDrawVuRecordNs;
 unsigned gDrawVuStateCalls, gDrawVuStateSame;
 unsigned gDrawVuLayerDraws[8], gDrawVuLayerVerts[8]; /* recorded VU0 draws and vertices by layer (diagnostic line draw-vu-layers) */
 unsigned gDrawVuStripMergeCandidates, gDrawVuSameStateDifferentUniform;
-unsigned gDrawVu4Strips, gDrawVu4Merged;
+unsigned gDrawVu4Strips, gDrawVu4Merged, gDrawVu4StateFast;
 uint64_t gDrawVu4IndicesAvoided;
 uint64_t gDrawVu4StateNs, gDrawVu4UniformNs, gDrawVu4RecordNs;
 unsigned gDrawVu4StateCalls;
@@ -966,7 +966,7 @@ void GsGpu_ListStart(void) {
     memset(gDrawVuLayerDraws, 0, sizeof(gDrawVuLayerDraws));
     memset(gDrawVuLayerVerts, 0, sizeof(gDrawVuLayerVerts));
     gDrawVuStripMergeCandidates = gDrawVuSameStateDifferentUniform = 0;
-    gDrawVu4Strips = gDrawVu4Merged = 0;
+    gDrawVu4Strips = gDrawVu4Merged = gDrawVu4StateFast = 0;
     gDrawVu4IndicesAvoided = 0;
     gDrawVu4StateNs = gDrawVu4UniformNs = gDrawVu4RecordNs = 0;
     gDrawVu4StateCalls = 0;
@@ -3571,7 +3571,7 @@ void GsGpu_DrawVu6(int ctx, const float *vertices, uint32_t count, const float *
 
 /* Vertex program 4 as a shader: one strip of stage geometry (see shaders/vu4.vert). Vertices: position, colour
    (0..255 floats), texture coordinates, 48 bytes; the screen matrix is VU memory 0..3. */
-void GsGpu_DrawVu4(int ctx, const float *vertices, uint32_t count, const float *consts) {
+static void gpu_draw_vu4_full(int ctx, const float *vertices, uint32_t count, const float *consts) {
     if (GS_NO_PICTURE) { /* a frame that is only being re-run, or one that is skipped: nothing is drawn */
         return;
     }
@@ -3645,6 +3645,88 @@ void GsGpu_DrawVu4(int ctx, const float *vertices, uint32_t count, const float *
     gsVuUni[gsVuUniCount++] = u;
     gsDraws[gsDrawCount++] = d;
     if (measureState) { gDrawVu4RecordNs += (SDL_GetTicksNS() - phaseStart) * VU_TIME_SCALE; }
+}
+
+/* The state cache for the stage's strips (setting gpu_state_cache, Opciones > Rendimiento, off by default).
+   The stage arrives as thousands of short strips a frame that nearly all share one state; for each, draw_state and the
+   uniform were worked out again only to be found equal to the last strip's and merged into it. When every register the
+   state is made from, the screen matrix, the frame, the scale and the GS memory (gGsMemEpoch) are as they were at the
+   last strip, and the last draw in the list is the one that strip made or joined, the strip is joined to it directly.
+   Anything else, and any strip of a frame buffer used as texture, takes the full path above. */
+typedef struct Vu4StateCache {
+    int valid, ctx, scale;
+    uint32_t frame, mem, drawCount;
+    uint64_t reg[12];
+    float screen[16];
+    GsDraw d;
+} Vu4StateCache;
+static Vu4StateCache sV4Cache;
+int gsStateCache; /* the setting "gpu_state_cache" */
+
+static void vu4_cache_regs(int ctx, uint64_t *r) {
+    r[0] = gGs.prim; r[1] = gGs.tex0[ctx]; r[2] = gGs.tex1[ctx]; r[3] = gGs.test[ctx]; r[4] = gGs.clamp[ctx];
+    r[5] = gGs.scissor[ctx]; r[6] = gGs.frame[ctx]; r[7] = gGs.zbuf[ctx]; r[8] = gGs.alpha[ctx];
+    r[9] = gGs.fba[ctx]; r[10] = gGs.xyoffset[ctx]; r[11] = gGs.texa;
+}
+
+void GsGpu_DrawVu4(int ctx, const float *vertices, uint32_t count, const float *consts) {
+    uint64_t reg[12];
+    GsDraw *last;
+    uint32_t before;
+
+    if (GS_NO_PICTURE) {
+        return;
+    }
+    if (!gsStateCache) {
+        gpu_draw_vu4_full(ctx, vertices, count, consts);
+        return;
+    }
+    vu4_cache_regs(ctx, reg);
+    last = gsDrawCount ? &gsDraws[gsDrawCount - 1] : NULL;
+    if (sV4Cache.valid && last != NULL && count >= 3 && sV4Cache.ctx == ctx && sV4Cache.frame == gGsFrame &&
+        sV4Cache.mem == gGsMemEpoch && sV4Cache.scale == (int)SCALE && sV4Cache.drawCount == gsDrawCount &&
+        memcmp(reg, sV4Cache.reg, sizeof(reg)) == 0 && memcmp(consts, sV4Cache.screen, sizeof(sV4Cache.screen)) == 0 &&
+        last->vu == 2 && last->strip == 1 && !last->native && !last->tex_is_target && same_state(last, &sV4Cache.d) &&
+        last->first + last->count == gsVuVertCount) {
+        float targetScale = lowres_now(last->target) ? (float)SCALE : 1.0f;
+        uint32_t bridge = (last->count & 1u) ? 4u : 3u;
+        if (gsVuUni[last->uniform].target[0] == targetScale &&
+            (uint64_t)gsVuVertCount + bridge + count - 1u <= MAX_VU_VERTS &&
+            gs_vu_verts_reserve(gsVuVertCount + bridge + count - 1u)) {
+            float *dst = &gsVuVerts[gsVuVertCount * 12];
+            memcpy(dst, &gsVuVerts[(last->first + last->count - 1u) * 12], 48);
+            memcpy(dst + 12, vertices, 48);
+            memcpy(dst + 24, vertices, 48);
+            if (bridge == 4u) { memcpy(dst + 36, vertices, 48); }
+            memcpy(dst + bridge * 12, vertices + 12, (count - 1u) * 48);
+            gsVuVertCount += bridge + count - 1u;
+            last->count += bridge + count - 1u;
+            gsTargets[last->target].draws++;
+            gsTargets[last->target].gen = gGsPageGen[gsTargets[last->target].fbp & 511];
+            gDrawVu4Strips++;
+            gDrawVu4IndicesAvoided += (uint64_t)(count - 2u) * 3u;
+            gDrawVu4Merged++;
+            gDrawVu4StateFast++;
+            return;
+        }
+    }
+    before = gsVuVertCount;
+    gpu_draw_vu4_full(ctx, vertices, count, consts);
+    last = gsDrawCount ? &gsDraws[gsDrawCount - 1] : NULL;
+    if (gsVuVertCount != before && last != NULL && last->vu == 2 && last->strip == 1 && !last->native &&
+        !last->tex_is_target && last->first + last->count == gsVuVertCount) {
+        sV4Cache.valid = 1;
+        sV4Cache.ctx = ctx;
+        sV4Cache.scale = (int)SCALE;
+        sV4Cache.frame = gGsFrame;
+        sV4Cache.mem = gGsMemEpoch;
+        sV4Cache.drawCount = gsDrawCount;
+        memcpy(sV4Cache.reg, reg, sizeof(reg));
+        memcpy(sV4Cache.screen, consts, sizeof(sV4Cache.screen));
+        sV4Cache.d = *last;
+    } else {
+        sV4Cache.valid = 0;
+    }
 }
 
 /* Vertex program 0 as a shader: ordinary strips can be submitted directly; flagged debris keeps the indexed path. */
@@ -4192,6 +4274,7 @@ void GsDraw_SettingsPoll(void) {
         extern int Port_Menus43(void), Port_MenusWide(void); /* plat_stub.c */
         seen = gen; /* the start: init has read them all */
         gsFighterToon = Port_Setting("gpu_fighter_toon", 1) != 0; /* (init does not know this one: read at the start too) */
+        gsStateCache = Port_Setting("gpu_state_cache", 0) != 0;
         fprintf(stderr, "bt3: picture shape %d (x1000), menus: %s\n", Port_AspectMilli(),
                 Port_Menus43() ? "4:3" : Port_MenusWide() ? "widescreen" : "stretched");
         return;
@@ -4207,6 +4290,7 @@ void GsDraw_SettingsPoll(void) {
     }
     gsFxOff = (unsigned)(Port_Setting("fx_off", 0)) & 255;
     gsFighterToon = Port_Setting("gpu_fighter_toon", 1) != 0;
+    gsStateCache = Port_Setting("gpu_state_cache", 0) != 0;
     reduction = Port_Setting("fx_reduction", 100);
     reduction = reduction < 0 ? 0 : reduction > 100 ? 100 : reduction;
     if (reduction <= 0) gsFxOff |= 0x7F;
