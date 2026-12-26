@@ -4681,10 +4681,6 @@ void GsGpu_FrameEnd(void) {
             environment_ground_ripples_append();
             t1 = gpu_now();
             backend_frame_end();
-            if (gGsFrame != 0 && gGsFrame % 30u == 0) {
-                extern void GsDraw_LogSkipDiagnostics(void);
-                GsDraw_LogSkipDiagnostics();
-            }
             interp_cost(gpu_now() - t1);
             interp_present_log('S');
             scale_apply();
@@ -4696,6 +4692,9 @@ void GsGpu_FrameEnd(void) {
                 sInterpNext = 2;
             }
         }
+    }
+    if (gGsFrame != 0 && gGsFrame % 30u == 0) {
+        GsDraw_LogSkipDiagnostics();
     }
     gGpuEndNs += gpu_now() - t0;
     if (mobile_profile_on() && gGsFrame != 0 && gGsFrame % 60u == 0) {
