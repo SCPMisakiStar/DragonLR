@@ -116,7 +116,7 @@ public class LauncherActivity extends Activity {
         Map<String, String> map = new LinkedHashMap<>();
         String[][] entries = {
             {"Personalización","Customization"},{"Importar vídeo del Launcher","Import Launcher video"},
-            {"Idioma del Launcher","Launcher language"},{"Elige cómo se muestran los textos del Launcher. Esto no cambia el idioma del juego.","Choose the language used by the Launcher. This does not change the in-game language."},
+            {"Idioma del Launcher","Launcher language"},{"Idioma del juego","Game language"},{"Elige cómo se muestran los textos del Launcher. Esto no cambia el idioma del juego.","Choose the language used by the Launcher. This does not change the in-game language."},
             {"Automático (idioma del dispositivo)","Automatic (device language)"},{"Español","Spanish"},{"English","English"},
             {"Audio del vídeo: ","Video audio: "},{"Volumen del vídeo","Video volume"},
             {"Importar música del Launcher","Import Launcher music"},{"Audio de la música: ","Music audio: "},
