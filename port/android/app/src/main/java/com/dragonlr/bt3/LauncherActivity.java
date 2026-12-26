@@ -79,12 +79,29 @@ public class LauncherActivity extends Activity {
     private static final int HIGHLIGHT_COLOR = Color.rgb(255, 207, 80);
     private static final int DISABLED_COLOR = Color.rgb(195, 195, 195);
 
-    // The Launcher follows the device language. Spanish is the source language;
-    // English is used for English devices and as the fallback for other locales.
+    // The Launcher language is independent from the in-game language.
+    // "auto" follows Android; "es" and "en" are explicit user overrides.
+    private static final String PREFS_LAUNCHER_LANGUAGE = "dragonlr_launcher_language";
+    private static final String PREF_LAUNCHER_LANGUAGE = "language";
+
+    private String launcherLanguage() {
+        String choice = getSharedPreferences(PREFS_LAUNCHER_LANGUAGE, MODE_PRIVATE)
+                .getString(PREF_LAUNCHER_LANGUAGE, "auto");
+        if ("es".equals(choice) || "en".equals(choice)) return choice;
+        java.util.Locale deviceLocale = getResources().getConfiguration().getLocales().get(0);
+        return deviceLocale != null && "es".equals(deviceLocale.getLanguage()) ? "es" : "en";
+    }
+
+    private void setLauncherLanguage(String language) {
+        getSharedPreferences(PREFS_LAUNCHER_LANGUAGE, MODE_PRIVATE).edit()
+                .putString(PREF_LAUNCHER_LANGUAGE, language).apply();
+        // Rebuild the settings screen so both the panel and the main menu labels refresh.
+        showSettingsMenu(7);
+    }
+
     private String launcherText(String value) {
         if (value == null) return null;
-        java.util.Locale locale = getResources().getConfiguration().getLocales().get(0);
-        if (locale != null && "es".equals(locale.getLanguage())) return value;
+        if ("es".equals(launcherLanguage())) return value;
         String translated = ENGLISH_LAUNCHER_TEXT.get(value);
         if (translated != null) return translated;
         return value.replace(" · ACTIVADO", " · ON")
@@ -99,6 +116,8 @@ public class LauncherActivity extends Activity {
         Map<String, String> map = new LinkedHashMap<>();
         String[][] entries = {
             {"Personalización","Customization"},{"Importar vídeo del Launcher","Import Launcher video"},
+            {"Idioma del Launcher","Launcher language"},{"Elige cómo se muestran los textos del Launcher. Esto no cambia el idioma del juego.","Choose the language used by the Launcher. This does not change the in-game language."},
+            {"Automático (idioma del dispositivo)","Automatic (device language)"},{"Español","Spanish"},{"English","English"},
             {"Audio del vídeo: ","Video audio: "},{"Volumen del vídeo","Video volume"},
             {"Importar música del Launcher","Import Launcher music"},{"Audio de la música: ","Music audio: "},
             {"Volumen de la música","Music volume"},{"Capas del Launcher","Launcher layers"},
@@ -3158,6 +3177,18 @@ public class LauncherActivity extends Activity {
             addEngineToggle(content, "Modo PSP", "gameplay_ttt", 0, !modernGameplayEnabled);
             addSettingNote(content, "Controles al estilo Tenkaichi Tag Team (PSP). SELECT: transformar, combinado con el stick izquierdo para elegir la transformación. SELECT + L2: cambiar de personaje. Cruceta arriba: subir. Cruceta abajo: bajar. Cruceta a los lados: moverse como siempre. Doble toque de L2: explosión. Mantener L2: cargar ki. R2: elegir a qué compañero cambiar en un 5vs5 (cada toque pasa al siguiente; se necesitan 3 o más vivos). Se ocultan L1, R1, L3, R3 y el stick derecho. Se activa al iniciar el juego. Desactivado, todo es como siempre. No se combina con Estilo Sparking Zero.");
         } else {
+            addSettingNote(content, "Idioma del Launcher");
+            addSettingNote(content, "Elige cómo se muestran los textos del Launcher. Esto no cambia el idioma del juego.");
+            String launcherChoice = getSharedPreferences(PREFS_LAUNCHER_LANGUAGE, MODE_PRIVATE)
+                    .getString(PREF_LAUNCHER_LANGUAGE, "auto");
+            addPanelAction(content, ("auto".equals(launcherChoice) ? "✓  " : "")
+                    + "Automático (idioma del dispositivo)", true,
+                    () -> setLauncherLanguage("auto"));
+            addPanelAction(content, ("es".equals(launcherChoice) ? "✓  " : "")
+                    + "Español", true, () -> setLauncherLanguage("es"));
+            addPanelAction(content, ("en".equals(launcherChoice) ? "✓  " : "")
+                    + "English", true, () -> setLauncherLanguage("en"));
+            addSettingNote(content, "Idioma del juego");
             String current = readEngineSettings().get("menu_lang");
             if (current == null) current = "en";
             else current = current.replace("\"", "");
