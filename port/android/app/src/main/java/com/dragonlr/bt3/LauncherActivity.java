@@ -121,6 +121,9 @@ public class LauncherActivity extends Activity {
     private static final int REQUEST_MOD_FOLDER = 1404;
     private static final int REQUEST_IMPORT_LAUNCHER_MUSIC = 1405;
     private static final int REQUEST_IMPORT_LAUNCHER_VIDEO = 1406;
+    private static final int REQUEST_EXPORT_CONFIG = 1407;
+    private static final int REQUEST_IMPORT_CONFIG = 1408;
+    private String pendingConfigExport;
     private static final String PREFS_LAUNCHER_VIDEO = "dragonlr_launcher_video";
     private static final String PREF_LAUNCHER_VIDEO_PATH = "video_path";
     private static final String PREFS_LAUNCHER_MUSIC = "dragonlr_launcher_music";
@@ -2727,9 +2730,125 @@ public class LauncherActivity extends Activity {
         }
     }
 
+    // ---- Importar/Exportar y perfiles de configuración --------------------------------
+
+    private void addConfigPanel(LinearLayout content) {
+        addPanelAction(content, "EXPORTAR CONFIGURACIÓN", true, () -> {
+            try {
+                pendingConfigExport = ConfigProfiles.snapshot(this, readEngineSettings()).toString(2);
+                Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                create.addCategory(Intent.CATEGORY_OPENABLE);
+                create.setType(ConfigProfiles.MIME);
+                create.putExtra(Intent.EXTRA_TITLE, ConfigProfiles.DEFAULT_FILE);
+                startActivityForResult(create, REQUEST_EXPORT_CONFIG);
+            } catch (Exception error) {
+                DiagnosticsManager.record("Error preparando exportación: " + error.getMessage());
+                Toast.makeText(this, "No se pudo preparar la exportación.", Toast.LENGTH_LONG).show();
+            }
+        });
+        addPanelAction(content, "IMPORTAR CONFIGURACIÓN", true, () -> {
+            Intent open = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            open.addCategory(Intent.CATEGORY_OPENABLE);
+            open.setType("*/*");
+            startActivityForResult(open, REQUEST_IMPORT_CONFIG);
+        });
+        addSettingNote(content, "Incluye los ajustes del juego y del Launcher (controles táctiles, sonido, capas). No incluye rutas, archivos del dispositivo, tu biblioteca ni datos de diagnóstico, así que el archivo sirve en otro teléfono.");
+
+        content.addView(createPanelText("PERFILES", 19, HIGHLIGHT_COLOR),
+                new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)));
+        addPanelAction(content, "GUARDAR CONFIGURACIÓN ACTUAL…", true, this::promptSaveProfile);
+        List<String> profiles = ConfigProfiles.list(this);
+        if (profiles.isEmpty()) {
+            addSettingNote(content, "Aún no hay perfiles guardados.");
+        }
+        for (String name : profiles) {
+            addPanelAction(content, name.toUpperCase(java.util.Locale.ROOT), true, () -> new AlertDialog.Builder(this)
+                    .setTitle(name)
+                    .setItems(new CharSequence[]{"Aplicar", "Reemplazar con la configuración actual", "Eliminar"}, (dialog, which) -> {
+                        try {
+                            if (which == 0) {
+                                JSONObject root = ConfigProfiles.load(this, name);
+                                if (root == null) Toast.makeText(this, "El perfil está dañado.", Toast.LENGTH_LONG).show();
+                                else confirmApplyConfig(root, "el perfil \"" + name + "\"");
+                            } else if (which == 1) {
+                                ConfigProfiles.save(this, name, ConfigProfiles.snapshot(this, readEngineSettings()));
+                                Toast.makeText(this, "Perfil actualizado.", Toast.LENGTH_SHORT).show();
+                            } else {
+                                ConfigProfiles.delete(this, name);
+                                showSettingsPanel(9);
+                            }
+                        } catch (Exception error) {
+                            DiagnosticsManager.record("Error en el perfil: " + error.getMessage());
+                            Toast.makeText(this, "No se pudo completar la acción.", Toast.LENGTH_LONG).show();
+                        }
+                    })
+                    .setNegativeButton("Cancelar", null)
+                    .show());
+        }
+        addSettingNote(content, "Un perfil guarda todos tus ajustes actuales para volver a ellos cuando quieras. Los perfiles se guardan solo en este dispositivo; usa Exportar para llevarlos a otro.");
+    }
+
+    private void promptSaveProfile() {
+        android.widget.EditText input = new android.widget.EditText(this);
+        input.setSingleLine(true);
+        input.setHint("Nombre del perfil");
+        new AlertDialog.Builder(this)
+                .setTitle("Guardar perfil")
+                .setView(input)
+                .setPositiveButton("Guardar", (dialog, which) -> {
+                    String name = ConfigProfiles.cleanName(input.getText().toString());
+                    if (name.isEmpty()) {
+                        Toast.makeText(this, "Escribe un nombre (letras, números, espacio, . _ -).", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    Runnable save = () -> {
+                        try {
+                            ConfigProfiles.save(this, name, ConfigProfiles.snapshot(this, readEngineSettings()));
+                            Toast.makeText(this, "Perfil guardado.", Toast.LENGTH_SHORT).show();
+                            showSettingsPanel(9);
+                        } catch (Exception error) {
+                            DiagnosticsManager.record("Error guardando perfil: " + error.getMessage());
+                            Toast.makeText(this, "No se pudo guardar el perfil.", Toast.LENGTH_LONG).show();
+                        }
+                    };
+                    if (ConfigProfiles.exists(this, name)) {
+                        new AlertDialog.Builder(this)
+                                .setTitle("Ya existe")
+                                .setMessage("¿Reemplazar el perfil \"" + name + "\"?")
+                                .setPositiveButton("Reemplazar", (d, w) -> save.run())
+                                .setNegativeButton("Cancelar", null)
+                                .show();
+                    } else {
+                        save.run();
+                    }
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    private void confirmApplyConfig(JSONObject root, String origin) {
+        new AlertDialog.Builder(this)
+                .setTitle("Aplicar configuración")
+                .setMessage("Se reemplazarán tus ajustes actuales por los de " + origin
+                        + ". Algunos cambios se aplican al iniciar el juego de nuevo.")
+                .setPositiveButton("Aplicar", (dialog, which) -> {
+                    try {
+                        writeEngineSettings(ConfigProfiles.mergedEngine(root, readEngineSettings()));
+                        ConfigProfiles.applyLauncher(this, root);
+                        Toast.makeText(this, "Configuración aplicada.", Toast.LENGTH_SHORT).show();
+                        showSettingsPanel(9);
+                    } catch (Exception error) {
+                        DiagnosticsManager.record("Error aplicando configuración: " + error.getMessage());
+                        Toast.makeText(this, "No se pudo aplicar la configuración.", Toast.LENGTH_LONG).show();
+                    }
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
     private void showSettingsPanel(int category) {
         if ((menuScreen != 4 && !(menuScreen == 2 && category == 8))
-                || category < 1 || category > 8 || currentMenuRoot == null) return;
+                || category < 1 || category > 9 || currentMenuRoot == null) return;
         if (currentMenuRoot.getWidth() <= 0 || currentMenuRoot.getHeight() <= 0) {
             FrameLayout root = currentMenuRoot;
             root.post(() -> {
@@ -2761,7 +2880,7 @@ public class LauncherActivity extends Activity {
         String title = category == 1 ? "PANTALLA" : category == 2 ? "EFECTOS"
                 : category == 3 ? "SONIDO" : category == 4 ? "CONTROLES"
                 : category == 5 ? "RENDIMIENTO" : category == 6 ? "INTERFAZ"
-                : category == 7 ? "IDIOMA" : "GAMEPLAY";
+                : category == 7 ? "IDIOMA" : category == 9 ? "IMPORTAR/EXPORTAR" : "GAMEPLAY";
         String subtitle = category == 1 ? "Resolución, calidad visual de escenarios, proporción y sincronización."
                 : category == 2 ? "Activa, desactiva y ajusta los efectos gráficos del juego."
                 : category == 3 ? "Controla por separado cada grupo de sonido."
@@ -2769,6 +2888,7 @@ public class LauncherActivity extends Activity {
                 : category == 5 ? "Ajustes para equilibrar fluidez y calidad visual."
                 : category == 6 ? "Configura el HUD, los menús y los elementos de la interfaz."
                 : category == 7 ? "Selecciona un idioma instalado para los textos del juego."
+                : category == 9 ? "Exporta, importa o guarda tu configuración como perfiles."
                 : "Opciones que modifican los controles y la experiencia de juego.";
         content.addView(createPanelText(title, 23, HIGHLIGHT_COLOR),
                 new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)));        addSettingNote(content, subtitle);
@@ -2843,6 +2963,8 @@ public class LauncherActivity extends Activity {
                     new int[] {0, 1, 2},
                     new String[] {"Negras", "Borde", "Paneles de personajes"});
             addSettingNote(content, "Las opciones avanzadas de fuentes y tipografías permanecen en el apartado UI del menú interno porque dependen del catálogo de fuentes nativo.");
+        } else if (category == 9) {
+            addConfigPanel(content);
         } else if (category == 8) {
             addEngineToggle(content, "Remaster", "gameplay_modern", 0);
             addSettingNote(content, "Controles y HUD modernizados. La carga de ki se realiza con L2 y el panel de técnicas se abre con L1, el cambio de personajes en batallas por equipos se ejecuta L1+R1.");
@@ -2904,6 +3026,7 @@ public class LauncherActivity extends Activity {
         addMenuOption(currentMenuColumn, "Rendimiento", true);
         addMenuOption(currentMenuColumn, "Interfaz", true);
         addMenuOption(currentMenuColumn, "Idioma", true);
+        addMenuOption(currentMenuColumn, "Importar/Exportar", true);
         currentMenuRoot = root;
         menuScreen = 4;
         activePanel = 0;
@@ -3303,6 +3426,7 @@ public class LauncherActivity extends Activity {
             else if ("Rendimiento".contentEquals(option.getText())) showSettingsPanel(5);
             else if ("Interfaz".contentEquals(option.getText())) showSettingsPanel(6);
             else if ("Idioma".contentEquals(option.getText())) showSettingsPanel(7);
+            else if ("Importar/Exportar".contentEquals(option.getText())) showSettingsPanel(9);
         } else if (menuScreen == 3) {
             if ("Info".contentEquals(option.getText())) showSidePanel(3);
             else if ("Debug".contentEquals(option.getText())) showSidePanel(4);
@@ -3874,6 +3998,37 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_EXPORT_CONFIG) {
+            String json = pendingConfigExport;
+            pendingConfigExport = null;
+            if (resultCode == RESULT_OK && data != null && data.getData() != null && json != null) {
+                try (java.io.OutputStream output = getContentResolver().openOutputStream(data.getData(), "wt")) {
+                    if (output == null) throw new java.io.IOException("No se pudo abrir el destino.");
+                    output.write(json.getBytes("UTF-8"));
+                    Toast.makeText(this, "Configuración exportada.", Toast.LENGTH_SHORT).show();
+                } catch (Exception error) {
+                    DiagnosticsManager.record("Error exportando configuración: " + error.getMessage());
+                    Toast.makeText(this, "No se pudo exportar la configuración.", Toast.LENGTH_LONG).show();
+                }
+            }
+            return;
+        }
+        if (requestCode == REQUEST_IMPORT_CONFIG) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                try (InputStream input = getContentResolver().openInputStream(data.getData())) {
+                    JSONObject root = input == null ? null : ConfigProfiles.parse(input);
+                    if (root == null) {
+                        Toast.makeText(this, "El archivo no es una configuración de DragonLR.", Toast.LENGTH_LONG).show();
+                    } else {
+                        confirmApplyConfig(root, "el archivo importado");
+                    }
+                } catch (Exception error) {
+                    DiagnosticsManager.record("Error leyendo configuración: " + error.getMessage());
+                    Toast.makeText(this, "No se pudo leer el archivo.", Toast.LENGTH_LONG).show();
+                }
+            }
+            return;
+        }
         if ((requestCode == REQUEST_MOD_FILES || requestCode == REQUEST_MOD_FOLDER)
                 && resultCode == RESULT_OK && data != null) {
             if (requestCode == REQUEST_MOD_FOLDER) {
