@@ -2814,7 +2814,7 @@ public class LauncherActivity extends Activity {
             int selected = initial;
             @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
                 selected = min + progress;
-                value.setText(label + " · " + selected + suffix);
+                value.setText(launcherText(label + " · " + selected + suffix));
             }
             @Override public void onStartTrackingTouch(SeekBar bar) { }
             @Override public void onStopTrackingTouch(SeekBar bar) {
@@ -4159,8 +4159,8 @@ public class LauncherActivity extends Activity {
 
     private void updateIsoProgressPhase(String phase, int percent, boolean indeterminate) {
         if (extractionProgressBar == null || extractionProgressLabel == null) return;
-        extractionProgressLabel.setText(indeterminate || percent < 0
-                ? phase + " · EN CURSO" : phase + " · " + percent + "%");
+        extractionProgressLabel.setText(launcherText(indeterminate || percent < 0
+                ? phase + " · EN CURSO" : phase + " · " + percent + "%"));
         extractionProgressBar.setIndeterminate(indeterminate || percent < 0);
         if (!indeterminate && percent >= 0) extractionProgressBar.setProgress(Math.max(0, Math.min(100, percent)));
         extractionProgressView.setVisibility(View.VISIBLE);
