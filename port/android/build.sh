@@ -25,6 +25,14 @@ if [ ! -f "$SDL_OUT/lib/libSDL3.so" ] || [ ! -f "$SDL_GPU_MARKER" ]; then
     rm -rf port/build/android/sdl-build "$SDL_OUT" "$SDL_SRC"
     curl -fsSL -o port/build/android/sdl.tar.gz \
         "https://github.com/libsdl-org/SDL/releases/download/release-$SDL_VERSION/SDL3-$SDL_VERSION.tar.gz"
+    # The archive is checked before it is unpacked: a changed or corrupted download must stop the build, not enter it.
+    # (SHA-256 of SDL3-3.4.12.tar.gz as GitHub publishes it for the release asset; change it together with SDL_VERSION.)
+    SDL_SHA256=f07b958a9ac5020fb7a44cadb957f658b2149c3c8abb4f63145fac9303249db7
+    if [ "$(sha256sum port/build/android/sdl.tar.gz | cut -d' ' -f1)" != "$SDL_SHA256" ]; then
+        echo "SDL $SDL_VERSION archive does not match the expected SHA-256" >&2
+        sha256sum port/build/android/sdl.tar.gz >&2
+        exit 1
+    fi
     tar -xzf port/build/android/sdl.tar.gz -C port/build/android
     patch -p1 --forward --fuzz=0 -d "$SDL_SRC" -i "$SDL_PATCH"
     cmake -S "$SDL_SRC" -B port/build/android/sdl-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
@@ -49,12 +57,21 @@ if grep -q '^FAILED' port/build/compile_android.txt; then grep '^FAILED' port/bu
 python3 port/tools/link.py
 
 echo "== loader (libmain.so)"
-"$BT3_LINKER" -shared -fPIC -O2 -std=c++17 -DBT3_ANDROID=1 -Iport/setup -I"$SDL_OUT/include" \
-    port/android/loader.cpp port/setup/native.cpp -L"$SDL_OUT/lib" -lSDL3 -llog -landroid -static-libstdc++ \
+"$TC/bin/aarch64-linux-android29-clang" -c -fPIC -O2 -std=c11 -Iport/include \
+    port/src/plat_characters.c -o port/build/android/plat_characters_launcher.o
+
+"$BT3_LINKER" -shared -fPIC -O2 -std=c++17 -DBT3_ANDROID=1 -Iport/setup -Iport/include -I"$SDL_OUT/include" \
+    port/android/loader.cpp port/android/loader_game.cpp port/android/loader_input.cpp port/android/loader_api.cpp port/android/loader_installer.cpp port/android/loader_device_info.cpp port/setup/native.cpp port/build/android/plat_characters_launcher.o -L"$SDL_OUT/lib" -lSDL3 -llog -landroid -static-libstdc++ \
     -Wl,-z,max-page-size=16384 -Wl,--no-undefined -o "$LIBS/libmain.so"
 
 cp "$SDL_OUT/lib/libSDL3.so" "$LIBS/"
 "$TC/bin/llvm-strip" --strip-debug -o "$LIBS/libbt3.so" port/build/libbt3.so
 cp port/build/libbt3.so.dat "$APP/src/main/assets/bt3.dat"
 cp port/build/libbt3.so.mem "$APP/src/main/assets/bt3.mem"
+# The engine's TrueType fonts (menu_text.c reads fonts/ in the app folder: the loader copies these there at start)
+rm -rf "$APP/src/main/assets/engine_fonts"
+cp -r port/third_party/fonts "$APP/src/main/assets/engine_fonts"
+# Bundled menu-label and port text catalogs; the Android loader installs them only when absent.
+rm -rf "$APP/src/main/assets/engine_translations"
+cp -r port/translations "$APP/src/main/assets/engine_translations"
 ls -l "$LIBS" "$APP/src/main/assets"

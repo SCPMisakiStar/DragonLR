@@ -58,7 +58,9 @@ extern int gPortSePercent, gPortVoicePercent, gPortStagePercent;
 typedef struct Bank {
     int set;
     uint32_t spu;          /* where the sample data is in sSpu */
+    uint32_t spuSize;      /* valid sample-data extent for this bank */
     const uint8_t *hd, *sq;
+    uint32_t hdSize, sqSize;
     int paused;
     float volume;
 } Bank;
@@ -66,6 +68,7 @@ typedef struct Bank {
 typedef struct Voice {
     int on, bank, id, handle;
     uint32_t pos, loopPos;     /* next block / loop start, addresses in sSpu */
+    uint32_t endPos;           /* exclusive end of this bank's sample data */
     int h1, h2;                /* decoder history */
     int16_t buf[28];
     int have;                  /* samples of buf decoded; 0 = decode the next block first */
@@ -95,12 +98,13 @@ static uint32_t le32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] 
 static uint32_t le16(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8; }
 
 /* The chunk "SCEI<name>" inside a table (searched over at most `limit` bytes). */
-static const uint8_t *chunk(const uint8_t *p, const char *name, uint32_t limit) {
+static const uint8_t *chunk(const uint8_t *p, const char *name, uint32_t limit, uint32_t size, uint32_t *available) {
     char tag[8] = {'I', 'E', 'C', 'S', name[3], name[2], name[1], name[0]};
     uint32_t o;
 
     for (o = 0; p != NULL && o + 16 <= limit; o += 4) {
         if (memcmp(p + o, tag, 8) == 0) {
+            if (available != NULL && size >= o) { *available = size - o; }
             return p + o;
         }
     }
@@ -109,29 +113,50 @@ static const uint8_t *chunk(const uint8_t *p, const char *name, uint32_t limit) 
 
 /* Sequence number -> where its sample starts, its rate. 0 = no such effect. */
 static int lookup(const Bank *b, int id, uint32_t *start, uint32_t *rate) {
-    const uint8_t *sesq = chunk(b->sq, "Sesq", 0x4000), *setb = chunk(b->hd, "Setb", 0x8000), *vagi = chunk(b->hd, "Vagi", 0x8000);
-    uint32_t timbre = (uint32_t)id, vag, o;
+    uint32_t sesqSize = 0, setbSize = 0, vagiSize = 0;
+    const uint8_t *sesq = chunk(b->sq, "Sesq", b->sqSize < 0x4000 ? b->sqSize : 0x4000, b->sqSize, &sesqSize);
+    const uint8_t *setb = chunk(b->hd, "Setb", b->hdSize < 0x8000 ? b->hdSize : 0x8000, b->hdSize, &setbSize);
+    const uint8_t *vagi = chunk(b->hd, "Vagi", b->hdSize < 0x8000 ? b->hdSize : 0x8000, b->hdSize, &vagiSize);
+    uint32_t timbre, vag, o, recordSize;
 
-    if (vagi == NULL) {
+    if (id < 0 || id >= 0x100 || vagi == NULL || vagiSize < 0x14) {
         return 0;
     }
-    if (sesq != NULL) {
-        const uint8_t *seq = sesq + le32(sesq + 0x34 + 4 * (uint32_t)id);
-        if (seq[0x11] == 0x90) { /* note on: 90, 00, timbre, velocity */
-            timbre = seq[0x13];
+    timbre = (uint32_t)id;
+    if (sesq != NULL && sesqSize >= 0x38 && (uint32_t)id <= (sesqSize - 0x38) / 4) {
+        uint32_t seqOffset = le32(sesq + 0x34 + 4 * (uint32_t)id);
+        if (seqOffset >= 0x10 && seqOffset <= sesqSize - 0x14) {
+            const uint8_t *seq = sesq + seqOffset;
+            if (seq[0x11] == 0x90) { /* note on: 90, 00, timbre, velocity */
+                timbre = seq[0x13];
+            }
         }
     }
     vag = timbre;
-    if (setb != NULL && timbre <= setb[0x22]) {
-        vag = le16(setb + 0x24 + timbre * setb[0x20]);
+    if (setb != NULL && setbSize >= 0x24 && timbre <= setb[0x22]) {
+        recordSize = setb[0x20];
+        if (recordSize >= 2 && (uint64_t)0x24 + (uint64_t)timbre * recordSize <= setbSize - 2) {
+            vag = le16(setb + 0x24 + timbre * recordSize);
+        }
     }
-    if (vag > le32(vagi + 0x0C)) {
+    if (vag > le32(vagi + 0x0C) || (uint64_t)0x10 + (uint64_t)vag * 4 > vagiSize - 4) {
         return 0;
     }
     o = le32(vagi + 0x10 + 4 * vag);
-    *start = b->spu + le32(vagi + o);
+    if (o < 0x10 || o > vagiSize - 6) {
+        return 0;
+    }
+    {
+        uint32_t offset = le32(vagi + o);
+        /* Check both the table record and the destination SPU range before using an untrusted offset. */
+        if (b->spuSize < 16 || b->spuSize > SPU_TOTAL || b->spu > SPU_TOTAL - b->spuSize ||
+            offset > b->spuSize - 16) {
+            return 0;
+        }
+        *start = b->spu + offset;
+    }
     *rate = le16(vagi + o + 4);
-    return *start + 16 <= SPU_TOTAL && *rate != 0;
+    return *rate != 0;
 }
 
 /* Decodes the voice's next 16-byte block into v->buf. */
@@ -140,7 +165,7 @@ static void decode_block(Voice *v) {
     const uint8_t *p;
     int shift, filter, flags, i;
 
-    if (v->last || v->pos + 16 > SPU_TOTAL) {
+    if (v->last || v->endPos < 16 || v->pos > v->endPos - 16 || v->pos > SPU_TOTAL - 16) {
         v->ended = 1;
         v->have = 0;
         return;
@@ -248,7 +273,12 @@ static int stream_ready(void) {
         sStream = SDL_CreateAudioStream(&spec, NULL);
         if (sStream != NULL) {
             SDL_SetAudioStreamGetCallback(sStream, mix, NULL);
-            SDL_BindAudioStream(dev, sStream);
+            if (!SDL_BindAudioStream(dev, sStream)) {
+                /* Do not report the effects mixer as ready when its stream is not connected to the device. */
+                SDL_SetAudioStreamGetCallback(sStream, NULL, NULL);
+                SDL_DestroyAudioStream(sStream);
+                sStream = NULL;
+            }
         }
     }
     return sStream != NULL;
@@ -292,6 +322,8 @@ static struct {
     unsigned serial[HEARD_EACH];
 } sHeard[HEARD_BLANKS];
 static unsigned sSerial;
+static unsigned sDiagPlayFailures;
+static unsigned sDiagNoStream;
 
 /* net.c: blank `tick` of an online match with rollback is about to be run for the first time. */
 void PortSe_BlankBegins(unsigned tick) {
@@ -396,7 +428,20 @@ static void play(int mask, int id, int volume, int pan, int pitch, int handle) {
     double theta;
     Voice *v;
 
-    if (slot < 0 || muted(slot, id, handle) || !sBanks[slot].set || !lookup(&sBanks[slot], id, &start, &rate)) {
+    if (slot < 0 || muted(slot, id, handle)) {
+        return;
+    }
+    if (!sBanks[slot].set) {
+        if (sDiagPlayFailures++ < 16) {
+            fprintf(stderr, "[media][se] play rejected: bank not loaded slot=%d effect=%d handle=%d\n", slot, id, handle);
+        }
+        return;
+    }
+    if (!lookup(&sBanks[slot], id, &start, &rate)) {
+        if (sDiagPlayFailures++ < 16) {
+            fprintf(stderr, "[media][se] play rejected: effect not in bank slot=%d effect=%d handle=%d header_bytes=%u sequence_bytes=%u\n",
+                    slot, id, handle, sBanks[slot].hdSize, sBanks[slot].sqSize);
+        }
         return;
     }
     for (k = 0; k < VOICES; k++) {
@@ -416,6 +461,7 @@ static void play(int mask, int id, int volume, int pan, int pitch, int handle) {
     v->id = id;
     v->handle = handle;
     v->pos = start;
+    v->endPos = sBanks[slot].spu + sBanks[slot].spuSize;
     v->step = (double)rate * pow(2.0, (double)pitch / 1200.0) / (double)OUT_RATE;
     v->frac = 0.0;
     v->fade = 1.0f;
@@ -425,6 +471,14 @@ static void play(int mask, int id, int volume, int pan, int pitch, int handle) {
     v->on = 1;
     v->serial = ++sSerial;
     heard(slot, id, pick);
+    {
+        static unsigned sDiagPlays;
+        unsigned n = ++sDiagPlays;
+        if (n <= 32 || (n % 128u) == 0) {
+            fprintf(stderr, "[media][se] played count=%u bank=%d effect=%d voice=%d rate=%u volume=%d pan=%d pitch=%d handle=%d\n",
+                    n, slot, id, pick, rate, volume, pan, pitch, handle);
+        }
+    }
     if (getenv("BT3_SND_VERBOSE") != NULL) {
         fprintf(stderr, "se: play bank %d effect %d: %u Hz, volume %d, pan %d, pitch %d, handle %d\n", slot, id, rate, volume, pan, pitch, handle);
     }
@@ -463,10 +517,13 @@ static uint8_t *bank_file(int flid, long *size) {
     if (!Port_FilePath(1, flid, NULL, path, sizeof(path)) || (fp = fopen(path, "rb")) == NULL) {
         return NULL;
     }
-    fseek(fp, 0, SEEK_END);
-    *size = ftell(fp);
-    fseek(fp, 0, SEEK_SET);
-    if (*size > 0x50 && (b = malloc((size_t)*size)) != NULL && fread(b, 1, (size_t)*size, fp) != (size_t)*size) {
+    if (fseek(fp, 0, SEEK_END) != 0 || (*size = ftell(fp)) <= 0x50 ||
+        (uint64_t)*size > UINT32_MAX || fseek(fp, 0, SEEK_SET) != 0) {
+        fclose(fp);
+        return NULL;
+    }
+    b = malloc((size_t)*size);
+    if (b != NULL && fread(b, 1, (size_t)*size, fp) != (size_t)*size) {
         free(b);
         b = NULL;
     }
@@ -488,9 +545,9 @@ static int bank_parts(const uint8_t *b, long size, uint32_t *hd, uint32_t *hdSiz
         if (o >= e || e > (uint32_t)size) {
             return 0;
         }
-        if (chunk(b + o, "Vagi", e - o < 0x8000 ? e - o : 0x8000) != NULL) {
+        if (chunk(b + o, "Vagi", e - o < 0x8000 ? e - o : 0x8000, e - o, NULL) != NULL) {
             *hd = o; *hdSize = e - o; have |= 1;
-        } else if (chunk(b + o, "Sesq", e - o < 0x4000 ? e - o : 0x4000) != NULL) {
+        } else if (chunk(b + o, "Sesq", e - o < 0x4000 ? e - o : 0x4000, e - o, NULL) != NULL) {
             *sq = o; *sqSize = e - o; have |= 2;
         } else {
             *smp = o; *smpSize = e - o; have |= 4;
@@ -499,23 +556,28 @@ static int bank_parts(const uint8_t *b, long size, uint32_t *hd, uint32_t *hdSiz
     return have == 7;
 }
 
-/* Bank slot `slot` was just set by the game: if it is a fighter's default voice bank and this player chose the other
-   voice set, the slot plays that set's bank. */
-static void voice_own_bank(int slot) {
+/* Staged alternate voice bank, prepared without holding the audio stream lock. */
+typedef struct VoiceBankPrepared {
+    uint8_t *allocation;
+    uint8_t *samples;
+    uint32_t hdSize, sqSize, smpSize;
+    int fighter;
+} VoiceBankPrepared;
+
+/* Read and stage the alternate bank before pausing the audio callback. */
+static void voice_own_bank_prepare(const uint8_t *header, uint32_t headerSize, VoiceBankPrepared *prepared) {
     extern int Port_NetVoiceAlt(void); /* net.c */
-    /* each default bank's header table, whole: the first 64 bytes alone are the same for two fighters' banks (3 and
-       122: Goku (End) and Turles Great Ape), and the first of them was taken for both until 0.1.38 */
+    /* The first 64 bytes alone are the same for two fighters' banks (3 and 122), so compare the whole table. */
     static struct { uint8_t *hd; uint32_t size; } *sig;
     static int tried;
-    Bank *bk = &sBanks[slot];
     int c, found = -1;
     long size;
     uint8_t *b;
     uint32_t hd, hdSize, sq, sqSize, smp, smpSize;
+    size_t tablesSize, allocationSize;
 
-    free(sOwnTables[slot]);
-    sOwnTables[slot] = NULL;
-    if (!Port_NetVoiceAlt() || bk->hd == NULL) {
+    memset(prepared, 0, sizeof(*prepared));
+    if (!Port_NetVoiceAlt() || header == NULL || headerSize < 64) {
         return;
     }
     if (!tried) {
@@ -533,28 +595,54 @@ static void voice_own_bank(int slot) {
         }
     }
     for (c = 0; sig != NULL && c < VOICE_BANKS && found < 0; c++) {
-        /* (the first 64 bytes first: the game's table may be a shorter one, of another bank) */
-        if (sig[c].hd != NULL && memcmp(sig[c].hd, bk->hd, 64) == 0 && memcmp(sig[c].hd, bk->hd, sig[c].size) == 0) {
+        if (sig[c].hd != NULL && headerSize == sig[c].size && headerSize >= 64 &&
+            memcmp(sig[c].hd, header, 64) == 0 && memcmp(sig[c].hd, header, sig[c].size) == 0) {
             found = c;
         }
     }
     if (found < 0 || (b = bank_file(VOICE_BANK_OTHER + found, &size)) == NULL) {
-        return; /* not a fighter's voice bank (the common effects, a stage's), or the other set has none */
+        return;
     }
     if (bank_parts(b, size, &hd, &hdSize, &sq, &sqSize, &smp, &smpSize) && smpSize <= OWN_SLOT &&
-        (sOwnTables[slot] = malloc(hdSize + sqSize)) != NULL) {
-        memcpy(sOwnTables[slot], b + hd, hdSize);
-        memcpy(sOwnTables[slot] + hdSize, b + sq, sqSize);
-        memcpy(&sSpu[SPU_SIZE + (uint32_t)slot * OWN_SLOT], b + smp, smpSize);
-        memset(&sSpu[SPU_SIZE + (uint32_t)slot * OWN_SLOT] + smpSize, 0, OWN_SLOT - smpSize);
-        bk->spu = SPU_SIZE + (uint32_t)slot * OWN_SLOT;
-        bk->hd = sOwnTables[slot];
-        bk->sq = sOwnTables[slot] + hdSize;
-        if (getenv("BT3_SND_VERBOSE") != NULL) {
-            fprintf(stderr, "se: bank slot %d is fighter %d's voices: playing the other voice set's bank\n", slot, found);
-        }
+        (size_t)hdSize <= SIZE_MAX - (size_t)sqSize &&
+        (tablesSize = (size_t)hdSize + (size_t)sqSize) != 0 &&
+        tablesSize <= SIZE_MAX - (size_t)smpSize &&
+        (allocationSize = tablesSize + (size_t)smpSize) != 0 &&
+        (prepared->allocation = malloc(allocationSize)) != NULL) {
+        prepared->samples = prepared->allocation + tablesSize;
+        memcpy(prepared->allocation, b + hd, hdSize);
+        memcpy(prepared->allocation + hdSize, b + sq, sqSize);
+        memcpy(prepared->samples, b + smp, smpSize);
+        prepared->hdSize = hdSize;
+        prepared->sqSize = sqSize;
+        prepared->smpSize = smpSize;
+        prepared->fighter = found;
     }
     free(b);
+}
+
+/* Commit staged data while the audio stream is locked; no file I/O or allocation occurs here. */
+static void voice_own_bank_commit(int slot, VoiceBankPrepared *prepared) {
+    Bank *bk = &sBanks[slot];
+
+    free(sOwnTables[slot]);
+    sOwnTables[slot] = prepared->allocation;
+    if (prepared->allocation != NULL) {
+        uint8_t *samples = &sSpu[SPU_SIZE + (uint32_t)slot * OWN_SLOT];
+        memcpy(samples, prepared->samples, prepared->smpSize);
+        memset(samples + prepared->smpSize, 0, OWN_SLOT - prepared->smpSize);
+        bk->spu = SPU_SIZE + (uint32_t)slot * OWN_SLOT;
+        bk->spuSize = prepared->smpSize;
+        bk->hd = sOwnTables[slot];
+        bk->sq = sOwnTables[slot] + prepared->hdSize;
+        bk->hdSize = prepared->hdSize;
+        bk->sqSize = prepared->sqSize;
+        if (getenv("BT3_SND_VERBOSE") != NULL) {
+            fprintf(stderr, "se: bank slot %d is fighter %d's voices: playing the other voice set's bank\n", slot, prepared->fighter);
+        }
+    }
+    prepared->allocation = NULL;
+    prepared->samples = NULL;
 }
 
 /* the game's structure: its two pointers are 4 bytes wide in every build (PS2 layout) */
@@ -574,36 +662,34 @@ uint32_t sceSifSetDma(SifDmaData *d, int count) {
 
 /* sceSdRemote (0x2967C0 in the PS2 executable). Used for two things: 0x80D0 = transfer `size` bytes at `iopAddr`
    into the sound chip's memory at `spuAddr`; 0x80F0 = is the transfer over (always: it is done at once). */
-#ifdef __APPLE__
-/* The game declares this one with `...` (src/sys/snd.c: it is called with 4 and with 7 arguments), and on Apple's
-   arm64 the arguments after the `...` travel on the stack, not in registers: read them as such. */
-#include <stdarg.h>
-static int sd_remote(int block, int cmd, int core, int mode, void *iopAddr, uint32_t spuAddr, uint32_t size);
-int func_002967C0(int block, int cmd, ...) {
-    va_list ap;
-    int core, mode;
-    void *iopAddr = NULL;
-    uint32_t spuAddr = 0, size = 0;
-
-    va_start(ap, cmd);
-    core = va_arg(ap, int);
-    mode = va_arg(ap, int);
-    if (cmd == 0x80D0) {
-        iopAddr = va_arg(ap, void *);
-        spuAddr = va_arg(ap, uint32_t);
-        size = va_arg(ap, uint32_t);
-    }
-    va_end(ap);
-    return sd_remote(block, cmd, core, mode, iopAddr, spuAddr, size);
-}
-static int sd_remote(int block, int cmd, int core, int mode, void *iopAddr, uint32_t spuAddr, uint32_t size) {
-#else
 int func_002967C0(int block, int cmd, int core, int mode, void *iopAddr, uint32_t spuAddr, uint32_t size) {
-#endif
     (void)block; (void)core; (void)mode;
     if (cmd == 0x80D0) {
         if (iopAddr != NULL && spuAddr < SPU_SIZE && size <= SPU_SIZE - spuAddr) {
+            uint64_t transferEnd = (uint64_t)spuAddr + size;
+            int slot, voice;
+
             if (sStream != NULL) { SDL_LockAudioStream(sStream); }
+            /* A fixed bank reload uploads into its existing SPU range after STOP_BANK. The port's stop command
+               fades voices, but the upload must not replace samples that those voices can still read. Retire
+               voices belonging to every bank whose sample range overlaps this transfer. */
+            for (slot = 0; slot < 8; slot++) {
+                Bank *bank = &sBanks[slot];
+                uint64_t bankEnd;
+
+                if (!bank->set || bank->spuSize == 0) {
+                    continue;
+                }
+                bankEnd = (uint64_t)bank->spu + bank->spuSize;
+                if ((uint64_t)spuAddr >= bankEnd || (uint64_t)bank->spu >= transferEnd) {
+                    continue;
+                }
+                for (voice = 0; voice < VOICES; voice++) {
+                    if (sVoices[voice].on && sVoices[voice].bank == slot) {
+                        sVoices[voice].on = 0;
+                    }
+                }
+            }
             memcpy(&sSpu[spuAddr], iopAddr, size);
             if (sStream != NULL) { SDL_UnlockAudioStream(sStream); }
         }
@@ -615,11 +701,22 @@ int func_002967C0(int block, int cmd, int core, int mode, void *iopAddr, uint32_
 /* sceSifCallRpc to SOUNDS.IRX (the only server the game calls this way): one command, answered at once. */
 int sceSifCallRpc(void *client, int fno, int mode, void *send, int sendSize, void *recv, int recvSize, void *cb, void *arg) {
     const int32_t *w = send;
+    VoiceBankPrepared prepared = {0};
     int ready = stream_ready(), i;
 
-    (void)client; (void)mode; (void)sendSize; (void)cb; (void)arg;
+    (void)client; (void)mode; (void)cb; (void)arg;
+    if (fno == 0x3 && send != NULL && sendSize >= 0x1C && w[4] > 0 && w[5] > 0 && w[6] > 0) {
+        int slot = slot_of(w[0]);
+        if (slot >= 0) {
+            voice_own_bank_prepare((const uint8_t *)Port_Ptr((uint32_t)w[2]), (uint32_t)w[4], &prepared);
+        }
+    }
     if (recv != NULL && recvSize >= 4) {
         memset(recv, 0, 4); /* the result word */
+    }
+    if (fno == 0xD && !ready && sDiagNoStream++ < 4) {
+        fprintf(stderr, "[media][se] effect queue skipped: audio stream unavailable command_count=%u\n",
+                send != NULL && sendSize >= 4 ? le32((const uint8_t *)send) : 0u);
     }
     if (sStream != NULL) { SDL_LockAudioStream(sStream); }
     switch (fno) {
@@ -629,14 +726,30 @@ int sceSifCallRpc(void *client, int fno, int mode, void *send, int sendSize, voi
         break;
     case 0x3: { /* SET_BANK: mask, where the samples are, the header table, the sequence table */
         int slot = slot_of(w[0]);
-        if (slot >= 0) {
+        if (slot >= 0 && sendSize >= 0x1C && w[4] > 0 && w[5] > 0 && w[6] > 0) {
             sBanks[slot].set = 1;
             sBanks[slot].spu = (uint32_t)w[1];
+            sBanks[slot].spuSize = (uint32_t)w[6];
             sBanks[slot].hd = (const uint8_t *)Port_Ptr((uint32_t)w[2]);
             sBanks[slot].sq = (const uint8_t *)Port_Ptr((uint32_t)w[3]);
+            sBanks[slot].hdSize = (uint32_t)w[4];
+            sBanks[slot].sqSize = (uint32_t)w[5];
             sBanks[slot].paused = 0;
             if (sBanks[slot].volume == 0.0f) { sBanks[slot].volume = 1.0f; }
-            voice_own_bank(slot);
+            voice_own_bank_commit(slot, &prepared);
+            fprintf(stderr, "[media][se] bank loaded slot=%d mask=%08x sample_base=%u sample_bytes=%u header_bytes=%u sequence_bytes=%u\n",
+                    slot, (unsigned)w[0], (unsigned)w[1], (unsigned)w[6], (unsigned)w[4], (unsigned)w[5]);
+        } else {
+            static unsigned rejectedBanks;
+            if (rejectedBanks++ < 12) {
+                if (send != NULL && sendSize >= 0x1C) {
+                    fprintf(stderr, "[media][se] bank rejected mask=%08x slot=%d send_bytes=%d header_bytes=%d sequence_bytes=%d sample_bytes=%d\n",
+                            (unsigned)w[0], slot, sendSize, (int)w[4], (int)w[5], (int)w[6]);
+                } else {
+                    fprintf(stderr, "[media][se] bank rejected mask=%08x slot=%d send_bytes=%d (truncated command)\n",
+                            (unsigned)w[0], slot, sendSize);
+                }
+            }
         }
         break;
     }
@@ -644,6 +757,14 @@ int sceSifCallRpc(void *client, int fno, int mode, void *send, int sendSize, voi
         for (i = 0; i < 8; i++) {
             if (w[0] & (1 << i)) {
                 sBanks[i].set = 0;
+                free(sOwnTables[i]);
+                sOwnTables[i] = NULL;
+                sBanks[i].hd = NULL;
+                sBanks[i].sq = NULL;
+                sBanks[i].hdSize = 0;
+                sBanks[i].sqSize = 0;
+                sBanks[i].spu = 0;
+                sBanks[i].spuSize = 0;
             }
         }
         for (i = 0; i < VOICES; i++) {
@@ -680,5 +801,6 @@ int sceSifCallRpc(void *client, int fno, int mode, void *send, int sendSize, voi
     default: break; /* TICK, FIGHTERS and the commands the game never sends */
     }
     if (sStream != NULL) { SDL_UnlockAudioStream(sStream); }
+    free(prepared.allocation);
     return 0;
 }

@@ -2,9 +2,9 @@ name: Optimization environment API test
 
 on:
   push:
-    branches: [Optimization]
+    branches: [Optimization, integration/android-reconstruction]
   pull_request:
-    branches: [Optimization]
+    branches: [Optimization, integration/android-reconstruction]
 
 permissions:
   contents: read
@@ -20,3 +20,9 @@ jobs:
             -Iport/src/gs port/tests/mods/test_environment.c port/src/gs/environment.c \
             -lpthread -lm -o /tmp/environment_test
           /tmp/environment_test
+      - name: Test the Core runtime lifecycle model
+        run: |
+          cc -std=gnu99 -Wall -Wextra -Werror -fsanitize=address,undefined \
+            -Iport/src/gs port/tests/core/test_core_runtime.c port/src/gs/core_runtime.c \
+            -lpthread -o /tmp/core_runtime_test
+          /tmp/core_runtime_test

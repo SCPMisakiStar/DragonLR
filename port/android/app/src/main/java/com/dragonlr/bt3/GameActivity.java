@@ -1,6 +1,8 @@
 package com.dragonlr.bt3;
 
 import android.os.Bundle;
+import android.app.Activity;
+import android.net.Uri;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.os.Build;
@@ -19,10 +21,16 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+
 import org.libsdl.app.SDLActivity;
 
 /** SDL's activity with the on-screen controller on top (port/android/loader.cpp). */
 public class GameActivity extends SDLActivity {
+    private static final int REQUEST_EXPORT_TOUCH_PROFILE = 7410;
+    private static final int REQUEST_IMPORT_TOUCH_PROFILE = 7411;
     private TouchControls touchControls;
     private LinearLayout touchEditorToolbar;
     private TextView touchEditorVisibilityButton;
@@ -30,11 +38,23 @@ public class GameActivity extends SDLActivity {
     private View touchEditorActions;
     private View touchColorPanel;
     private View touchAddPanel;
+    private android.os.PowerManager thermalPowerManager;
+    private android.os.PowerManager.OnThermalStatusChangedListener thermalStatusListener;
+    private android.window.OnBackInvokedCallback systemBackCallback;
 
     static native boolean nativeRunning();
     static native boolean nativeSettingsOpen();
+    static native boolean nativeToggleSettings();
+    static native boolean nativeMenuTouch();
+    /** The app left (true) or came back to (false) the screen: the game stops at its next vertical blank / goes on. */
+    static native void nativeAppPause(boolean paused);
+    /** Android's thermal status (PowerManager.THERMAL_STATUS_*: 0 none .. 3 severe .. 6 shutdown). */
+    static native void nativeThermal(int status);
+    /** 0: is the MISC button on screen? 1: the player tapped it (opens the short settings list). */
+    static native boolean nativeMiscButton(int click);
     static native void nativeButton(int button, boolean down);
     static native void nativeAxis(int axis, int value);
+    static native void nativeTrimCaches();
 
     @Override
     protected String[] getLibraries() {
@@ -76,6 +96,12 @@ public class GameActivity extends SDLActivity {
         // Enforce landscape at runtime as well as in AndroidManifest.xml.
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
         applyImmersiveMode();
+        if (Build.VERSION.SDK_INT >= 33) {
+            systemBackCallback = this::onBackPressed;
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_OVERLAY, systemBackCallback);
+        }
+        watchThermal();
         getWindow().getDecorView().setOnSystemUiVisibilityChangeListener(
                 visibility -> applyImmersiveMode());
         String diagnosticPath = getIntent() != null ? getIntent().getStringExtra("dragonlr.diagnostic.path") : null;
@@ -88,6 +114,46 @@ public class GameActivity extends SDLActivity {
         }
     }
 
+    /** Tells the game how hot the phone is (API 29+), so it can spend less before Android throttles it. */
+    private void watchThermal() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return;
+        }
+        thermalPowerManager = (android.os.PowerManager) getSystemService(android.content.Context.POWER_SERVICE);
+        if (thermalPowerManager == null) {
+            return;
+        }
+        try {
+            nativeThermal(thermalPowerManager.getCurrentThermalStatus());
+            thermalStatusListener = status -> {
+                try {
+                    nativeThermal(status);
+                } catch (UnsatisfiedLinkError ignored) {
+                    // the game library is not loaded (yet)
+                }
+            };
+            thermalPowerManager.addThermalStatusListener(getMainExecutor(), thermalStatusListener);
+        } catch (RuntimeException | UnsatisfiedLinkError ignored) {
+            thermalStatusListener = null;
+            // a device without thermal reporting: the game just keeps its settings
+        }
+    }
+
+    private void stopWatchingThermal() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return;
+        }
+        if (thermalPowerManager != null && thermalStatusListener != null) {
+            try {
+                thermalPowerManager.removeThermalStatusListener(thermalStatusListener);
+            } catch (RuntimeException ignored) {
+                // The system service may already be shutting down with this Activity.
+            }
+        }
+        thermalStatusListener = null;
+        thermalPowerManager = null;
+    }
+
     @Override
     public void setRequestedOrientation(int requestedOrientation) {
         // SDL can request an orientation after its native window starts. Keep the game locked to landscape.
@@ -95,8 +161,35 @@ public class GameActivity extends SDLActivity {
     }
 
     @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        // Release unpinned renderer caches as soon as Android reports foreground
+        // memory pressure; waiting for CRITICAL leaves no room for recovery.
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            nativeTrimCaches();
+        }
+    }
+
+    @Override
+    public void onLowMemory() {
+        super.onLowMemory();
+        nativeTrimCaches();
+    }
+
+    @Override
+    protected void onPause() {
+        /* Release synthetic buttons and axes while the native SDL bridge is still alive. */
+        if (touchControls != null) {
+            touchControls.releaseForInactiveWindow();
+        }
+        nativeAppPause(true);
+        super.onPause();
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
+        nativeAppPause(false);
         super.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
         applyImmersiveMode();
     }
@@ -106,6 +199,9 @@ public class GameActivity extends SDLActivity {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) {
             applyImmersiveMode();
+        } else if (touchControls != null) {
+            /* Do not leave synthetic inputs held while Android has taken window focus. */
+            touchControls.releaseForInactiveWindow();
         }
     }
 
@@ -209,6 +305,8 @@ public class GameActivity extends SDLActivity {
             });
             addEditorAction(actionButtons, "Guardar", () -> closeTouchEditor());
             addEditorAction(actionButtons, "Color", this::openColorPicker);
+            addEditorAction(actionButtons, "Exportar", this::exportTouchProfile);
+            addEditorAction(actionButtons, "Importar", this::importTouchProfile);
             HorizontalScrollView actionScroll = new HorizontalScrollView(this);
             actionScroll.setHorizontalScrollBarEnabled(false);
             actionScroll.addView(actionButtons, new HorizontalScrollView.LayoutParams(
@@ -287,6 +385,55 @@ public class GameActivity extends SDLActivity {
             Toast.makeText(this, "Arrastra los controles. Selecciona uno para ajustar su tamaño.",
                     Toast.LENGTH_LONG).show();
         });
+    }
+
+    private void exportTouchProfile() {
+        if (touchControls == null) return;
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/json");
+        intent.putExtra(Intent.EXTRA_TITLE, "tenkaichi-duo-controls.json");
+        startActivityForResult(intent, REQUEST_EXPORT_TOUCH_PROFILE);
+    }
+
+    private void importTouchProfile() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/json");
+        startActivityForResult(intent, REQUEST_IMPORT_TOUCH_PROFILE);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null) return;
+        Uri uri = data.getData();
+        if (requestCode == REQUEST_EXPORT_TOUCH_PROFILE) {
+            try (OutputStream output = getContentResolver().openOutputStream(uri)) {
+                if (output == null || touchControls == null) throw new java.io.IOException("No se pudo abrir el archivo.");
+                output.write(touchControls.exportProfileJson().getBytes("UTF-8"));
+                output.flush();
+                Toast.makeText(this, "Perfil exportado en JSON.", Toast.LENGTH_LONG).show();
+            } catch (Exception error) {
+                Toast.makeText(this, "No se pudo exportar el perfil: " + error.getMessage(), Toast.LENGTH_LONG).show();
+            }
+        } else if (requestCode == REQUEST_IMPORT_TOUCH_PROFILE) {
+            try (InputStream input = getContentResolver().openInputStream(uri);
+                 ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
+                if (input == null) throw new java.io.IOException("No se pudo leer el archivo.");
+                byte[] buffer = new byte[4096];
+                int count;
+                while ((count = input.read(buffer)) != -1) bytes.write(buffer, 0, count);
+                String json = new String(bytes.toByteArray(), "UTF-8");
+                if (touchControls != null && touchControls.importProfileJson(json)) {
+                    Toast.makeText(this, "Perfil de controles importado correctamente.", Toast.LENGTH_LONG).show();
+                } else {
+                    Toast.makeText(this, "El JSON no es válido o no es compatible con esta versión.", Toast.LENGTH_LONG).show();
+                }
+            } catch (Exception error) {
+                Toast.makeText(this, "No se pudo importar el perfil: " + error.getMessage(), Toast.LENGTH_LONG).show();
+            }
+        }
     }
 
     private int dp(float value) {
@@ -548,6 +695,25 @@ public class GameActivity extends SDLActivity {
         Toast.makeText(this, "Distribución de controles guardada.", Toast.LENGTH_SHORT).show();
     }
 
+    /**
+     * Called by the native settings window ("Apply now"): the game library cannot be started a second time in one
+     * process (loader.cpp ends the process when the game ends), so this process is left and RelaunchActivity, in
+     * the app's main process, starts the same game again as soon as this process is gone.
+     */
+    public void restartGame() {
+        runOnUiThread(() -> {
+            if (isFinishing()) return;
+            Intent current = getIntent();
+            String diagnosticPath = current != null ? current.getStringExtra("dragonlr.diagnostic.path") : null;
+            DiagnosticsManager.recordToPath(diagnosticPath, "Reiniciando el motor para aplicar ajustes.");
+            Intent relaunch = new Intent(GameActivity.this, RelaunchActivity.class);
+            relaunch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+            if (current != null && current.getExtras() != null) relaunch.putExtras(current.getExtras());
+            startActivity(relaunch);
+            finish();
+        });
+    }
+
     /** Called by the native Start + Select menu to return to the app's launcher. */
     public void returnToLauncher() {
         runOnUiThread(() -> {
@@ -557,8 +723,12 @@ public class GameActivity extends SDLActivity {
             launcher.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
                     | Intent.FLAG_ACTIVITY_CLEAR_TOP
                     | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            // El launcher vive en el proceso principal; terminar también :game evita dejar
+            // el motor nativo pausado en segundo plano tras abandonar la partida.
+            nativeAppPause(true);
             startActivity(launcher);
             finish();
+            android.os.Process.killProcess(android.os.Process.myPid());
         });
     }
 
@@ -576,12 +746,27 @@ public class GameActivity extends SDLActivity {
             closeTouchEditor();
             return;
         }
+        DiagnosticsManager.recordToPath(getIntent() != null ? getIntent().getStringExtra("dragonlr.diagnostic.path") : null,
+                "Botón Atrás pulsado en el juego.");
+        if (nativeToggleSettings()) {
+            return; // Android system Back toggles the TenkaichiDuo overlay while the game is running.
+        }
         super.onBackPressed();
     }
 
     @Override
     protected void onDestroy() {
+        if (Build.VERSION.SDK_INT >= 33 && systemBackCallback != null) {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(systemBackCallback);
+            systemBackCallback = null;
+        }
+        stopWatchingThermal();
         closeAddControlPicker();
+        closeColorPicker(false);
+        if (touchEditorToolbar != null && mLayout != null) {
+            mLayout.removeView(touchEditorToolbar);
+            touchEditorToolbar = null;
+        }
         if (touchControls != null) touchControls.endEditor();
         DiagnosticsManager.recordToPath(getIntent() != null ? getIntent().getStringExtra("dragonlr.diagnostic.path") : null, "Actividad del juego cerrada.");
         super.onDestroy();

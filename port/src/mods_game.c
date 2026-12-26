@@ -19,18 +19,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-
 #include "gs/mods.h"
-#include "plat_settings.h"
 #include "port_addr.h"
 
-#if (defined(__x86_64__) || defined(__aarch64__)) && defined(__clang__)
 #undef __ptr32 /* the Windows headers of mingw define these two away */
 #undef __uptr
 #define GAME_PTR *__ptr32 __uptr
-#else
-#define GAME_PTR *
-#endif
 
 extern int gPortResim; /* gs/state.c: blanks being run again */
 extern void GAME_PTR gBtlChars;
@@ -49,6 +43,7 @@ extern int Battle_GetStage(void);
 static ModsGame sGame;
 static ModsCam sCam;
 static int sCamOut;
+static int sObstacle[2];
 
 static void rdf(float *out, uint8_t GAME_PTR p, int off, int n) {
     int i;
@@ -82,6 +77,14 @@ void PortMods_GameTick(void) {
             if (chr != NULL) {
                 sGame.f[side].found = 1;
                 rdf(sGame.f[side].pos, chr, CHR_POSE, 3);
+                {   /* Match the camera mod's own height estimate: target is normally 0.7 fighter-heights above pos. */
+                    float target[3];
+                    rdf(target, chr, CHR_CAM_TARGET, 3);
+                    sGame.f[side].height = fabsf(target[1] - sGame.f[side].pos[1]) / 0.7f;
+                    if (!isfinite(sGame.f[side].height) || sGame.f[side].height < 0.5f || sGame.f[side].height > 100.0f) {
+                        sGame.f[side].height = 1.0f;
+                    }
+                }
                 rdf(&sGame.f[side].yaw, chr, CHR_POSE + POSE_YAW, 1);
             }
         }
@@ -99,7 +102,12 @@ int PortMods_Read(ModsGame *out) {
 
 int PortMods_CamGet(ModsCam *out) {
     memcpy(out, &sCam, sizeof(*out));
+    out->obstacle = sCam.side >= 0 && sCam.side < 2 ? sObstacle[sCam.side] : 0;
     return 1;
+}
+
+void Port_ModsCamObstacle(int side, int hit) {
+    if (side >= 0 && side < 2) sObstacle[side] = hit != 0;
 }
 
 void PortMods_CamSet(const ModsCam *cam) {
@@ -117,7 +125,9 @@ int Port_ModsCamZoom(int side) {
     return side >= 0 && side < 2 ? sZoom[side] : 1000;
 }
 int Port_ModsCamCollide(int side) {
-    return side >= 0 && side < 2 ? sCollide[side] : 0;
+    if (side < 0 || side >= 2) return 0;
+    if (!sCollide[side]) sObstacle[side] = 0;
+    return sCollide[side];
 }
 
 

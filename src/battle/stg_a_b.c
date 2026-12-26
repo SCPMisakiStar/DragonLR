@@ -11,6 +11,7 @@
 #include "battle/battle_setup.h"
 #include "battle/battle_work.h"
 #include "battle/stg_a.h"
+#include "battle/eft_det_a.h"
 
 extern void *memset(void *dst, s32 c, u32 n);
 extern s32 rand(void);
@@ -58,7 +59,6 @@ extern void StgAmb_Start(void);
 extern void StgAmb_Stop(void);
 extern s32 BtlStage_GetChangeTarget(void);
 extern void StgFx_Reset(void);
-extern void StgGround_Probe(s32 zone, StgBox *probe, StgGroundHit *out, f32 y);
 extern void StgNav_UnblockObj(s32 idx);
 extern void HudTimer_ShowMark(void);
 extern void EftGndDust_SpawnDebris(Vec4 *pos, f32 a, f32 b, f32 scale); /* dust effect */
@@ -785,9 +785,8 @@ s32 BtlStage_GetWaterLevel(f32 *level) {
     return gStgHasWater;
 }
 
-/* Ground under pos: finds its zone (starting from `zone`) and asks the collision code (StgGround_Probe) for the
- * ground point of a unit box around pos. Returns the zone; out is untouched while the stage is not ready. */
-s32 BtlStage_ProbeGround(s32 zone, Vec4 *pos, StgGroundHit *out) {
+/* Ground under pos: the switch variant grants the temporary NO_SOLID exception only to its active entrant. */
+static s32 BtlStage_ProbeGroundEx(s32 zone, Vec4 *pos, StgGroundHit *out, s32 switchObjId) {
     StgBox box;
     StgVec16 ext = { 1.0f, 1.0f, 1.0f, 1.0f };
     StgVec16 *e = &ext;
@@ -802,14 +801,20 @@ s32 BtlStage_ProbeGround(s32 zone, Vec4 *pos, StgGroundHit *out) {
     out->y = pos->y;
     out->z = pos->z;
     ColBox_SetCenterHalf(&box, pos, e);
-    StgGround_Probe(r, &box, out, box.min[1]);
+    if (StgGround_IsSwitchObj(switchObjId)) {
+        StgGround_ProbeSwitch(switchObjId, r, (EftDetBox *)&box, (StgGroundOut *)out, box.min[1]);
+    } else {
+        StgGround_Probe(r, (EftDetBox *)&box, (StgGroundOut *)out, box.min[1]);
+    }
     return r;
 }
 
-/* Start placement of a player: the stage's start point for `side` (the single alternative point when alt == 1),
- * dropped onto the ground from y = -700, with the yaw that faces the point's target. Returns the zone of the
- * point (the fighter keeps it as its "area"). Reads gBtlStage->data even when the stage is not ready. */
-s32 BtlStage_GetStartPlace(s32 side, Vec4 *pos, Vec4 *rot, s32 alt) {
+s32 BtlStage_ProbeGround(s32 zone, Vec4 *pos, StgGroundHit *out) {
+    return BtlStage_ProbeGroundEx(zone, pos, out, -1);
+}
+
+/* Start placement of a player. switchObjId is -1 for every ordinary placement. */
+static s32 BtlStage_GetStartPlaceEx(s32 switchObjId, s32 side, Vec4 *pos, Vec4 *rot, s32 alt) {
     StgGroundHit hit;
     s32 zone;
     StgDataA *d;
@@ -839,9 +844,17 @@ s32 BtlStage_GetStartPlace(s32 side, Vec4 *pos, Vec4 *rot, s32 alt) {
     rot->w = 1.0f;
     rot->z = 0.0f;
     rot->x = 0.0f;
-    zone = BtlStage_ProbeGround(-1, pos, &hit);
+    zone = BtlStage_ProbeGroundEx(-1, pos, &hit, switchObjId);
     pos->y = hit.y;
     return zone;
+}
+
+s32 BtlStage_GetStartPlace(s32 side, Vec4 *pos, Vec4 *rot, s32 alt) {
+    return BtlStage_GetStartPlaceEx(-1, side, pos, rot, alt);
+}
+
+s32 BtlStage_GetStartPlaceForSwitch(s32 objId, s32 side, Vec4 *pos, Vec4 *rot, s32 alt) {
+    return BtlStage_GetStartPlaceEx(objId, side, pos, rot, alt);
 }
 
 /* The stage's third placement (StgDataA +0x3C, first entry), dropped onto the ground like a start placement;

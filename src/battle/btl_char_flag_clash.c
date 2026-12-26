@@ -1,5 +1,7 @@
 #include "common.h"
 #include "battle/btl_char_flag.h"
+#include "battle/btl_char_action.h"
+#include "sys/save.h"
 
 /*
  * Clash sequences between the two fighters: 0x1D8750..0x1D9A20.
@@ -12,6 +14,7 @@
  * The sequences drive the fighter camera, voices and the flags that tell the action code who won.
  */
 
+extern BtlFlagRoster *gBtlChars;
 extern f32 atan2f(f32 y, f32 x);
 extern f32 sinf(f32 x);
 extern f32 cosf(f32 x);
@@ -26,15 +29,13 @@ extern s32 BtlChar_FrameMod(s32 n);
 extern u32 BtlChar_Rand(void);
 extern void BtlChar_PlayVoice(BtlFlagChr *chr, s32 kind);
 extern s32 Battle_GetMode(void);
+
 extern void ChrCam_SetCut(BtlFlagChr *chr, Vec4 *vecA, Vec4 *vecADelta, Vec4 *vecB, Vec4 *vecBDelta, Vec4 *vecC,
                           Vec4 *vecCDelta, s32 unk88, f32 valA, f32 valADelta, f32 valB, f32 valBDelta, f32 valC,
                           f32 valCDelta, s32 unk8C, s32 unk90, s32 unk94, s32 time, s32 flags);
 extern void ChrCam_RequestCut(BtlFlagChr *chr, s32 arg1, s32 arg2);
 extern void ChrCam_EndCut(BtlFlagChr *chr);
 extern s32 BtlCharApi_IsInClashA(s32 objId);                                  /* action id in 0x130..0x132 */
-extern s32 BtlAct_GetCurrent(BtlFlagChr *chr);                            /* action id */
-extern s32 BtlAct_GetCurrentClass(BtlFlagChr *chr);                            /* class of the technique in use (0..4), or -1 */
-extern void BtlAct_CountAndMarkOpponent(BtlFlagChr *chr);                           /* chr->clashCountB++, opponent +0xD4C = 1 */
 extern f32 BtlCharApi_GetHeight(s32 objId);                                  /* height */
 extern void BtlCharApi_GetNodePos(s32 objId, s32 node, Vec4 *out);            /* world position of a model node */
 extern f32 EftStruggle_GetCamDist(s32 side, s32 type);
@@ -48,7 +49,6 @@ extern s32 BtlSuper_GetDamage(BtlFlagChr *chr, s32 cls, s32 arg2, s32 arg3); /* 
 extern void BtlColl_StartThrow(BtlFlagChr *chr, BtlFlagChr *target, s32 cls, s32 attr);
 extern void BtlMember_Damage(BtlFlagChr *chr, s32 damage, s32 flags);    /* applies damage */
 
-extern BtlFlagRoster *gBtlChars;
 extern Vec4 D_002EC2A0; /* zero vector */
 
 typedef struct BtlClashProgress {
@@ -74,48 +74,48 @@ void BtlClash_HoldClashA(s32 player) {
 
 /* 1 while both fighters are in action 0xFA. */
 s32 BtlClash_BothInActionFA(void) {
-    s32 action = BtlAct_GetCurrent(BtlChar_Get(0));
+    s32 action = BtlAct_GetCurrent((BtlActChr *)BtlChar_Get(0));
 
     if (action != 0xFA) {
         return 0;
     }
-    return BtlAct_GetCurrent(BtlChar_Get(1)) == action;
+    return BtlAct_GetCurrent((BtlActChr *)BtlChar_Get(1)) == action;
 }
 
 /* Raises flag 0xBF on a fighter still in action 0xFA (ends it). */
 void BtlClash_EndActionFA(s32 player) {
     BtlFlagChr *chr = BtlChar_Get(player);
 
-    if (BtlAct_GetCurrent(chr) == 0xFA) {
+    if (BtlAct_GetCurrent((BtlActChr *)chr) == 0xFA) {
         BtlChar_SetFlag(chr, 0xBF);
     }
 }
 
 /* 1 while both fighters are in action 0xFB. */
 s32 BtlClash_BothInActionFB(void) {
-    s32 action = BtlAct_GetCurrent(BtlChar_Get(0));
+    s32 action = BtlAct_GetCurrent((BtlActChr *)BtlChar_Get(0));
 
     if (action != 0xFB) {
         return 0;
     }
-    return BtlAct_GetCurrent(BtlChar_Get(1)) == action;
+    return BtlAct_GetCurrent((BtlActChr *)BtlChar_Get(1)) == action;
 }
 
 /* 1 while both fighters are in action 0xFC. */
 s32 BtlClash_BothInActionFC(void) {
-    s32 action = BtlAct_GetCurrent(BtlChar_Get(0));
+    s32 action = BtlAct_GetCurrent((BtlActChr *)BtlChar_Get(0));
 
     if (action != 0xFC) {
         return 0;
     }
-    return BtlAct_GetCurrent(BtlChar_Get(1)) == action;
+    return BtlAct_GetCurrent((BtlActChr *)BtlChar_Get(1)) == action;
 }
 
 /* Raises flag 0xC6 on a fighter still in action 0xFC (ends it). */
 void BtlClash_EndActionFC(s32 player) {
     BtlFlagChr *chr = BtlChar_Get(player);
 
-    if (BtlAct_GetCurrent(chr) == 0xFC) {
+    if (BtlAct_GetCurrent((BtlActChr *)chr) == 0xFC) {
         BtlChar_SetFlag(chr, 0xC6);
     }
 }
@@ -336,8 +336,8 @@ s32 BtlClash_UpdateA(s32 state) {
                     loser = chr0;
                 }
             }
-            cls = BtlAct_GetCurrentClass(winner);
-            loserCls = BtlAct_GetCurrentClass(loser);
+            cls = BtlAct_GetCurrentClass((BtlActChr *)winner);
+            loserCls = BtlAct_GetCurrentClass((BtlActChr *)loser);
             BtlChar_SetHeldFlag(winner, 0xC1);
             BtlChar_SetHeldFlag(winner, 0xC3);
             BtlChar_SetHeldFlag(loser, 0xC2);
@@ -469,9 +469,18 @@ s32 BtlClash_UpdateC(s32 state) {
         c->prevPick = -1;
         c->pick = (BtlChar_Rand() >> 2) & 3;
         if (Battle_GetMode() == 1) {
+            /* Story battles use the progression difficulty, as before. */
             c->level = gProgress->unk3C;
         } else {
-            c->level = 1;
+            /* The saved CPU setting has five steps (0..4); Clash C has three (0..2). */
+            s32 difficulty = gSaveData->rule[1];
+
+            if (difficulty < 0) {
+                difficulty = 0;
+            } else if (difficulty > 4) {
+                difficulty = 4;
+            }
+            c->level = (difficulty + 1) / 2;
         }
         state++;
         break;
@@ -481,9 +490,9 @@ s32 BtlClash_UpdateC(s32 state) {
         }
         if (BtlChar_TestFlag(chr0, 0xC4) && BtlChar_TestFlag(chr1, 0xC4)) {
             if (chr0->unkE58 >= 0) {
-                BtlAct_CountAndMarkOpponent(chr0);
+                BtlAct_CountAndMarkOpponent((BtlActChr *)chr0);
             } else {
-                BtlAct_CountAndMarkOpponent(chr1);
+                BtlAct_CountAndMarkOpponent((BtlActChr *)chr1);
             }
             c->count++;
             if (c->count >= 7 && chr0->clashCountB != chr1->clashCountB) {
@@ -537,7 +546,9 @@ s32 BtlClash_UpdateC(s32 state) {
         }
         break;
     case 11:
-        if (!BtlClash_BothInActionFC()) {
+        /* Wait for both victory/defeat animations to leave action 0xFC, not merely for the pair
+           to stop being in 0xFC together (one fighter can finish before the other). */
+        if (BtlAct_GetCurrent(chr0) != 0xFC && BtlAct_GetCurrent(chr1) != 0xFC) {
             state = 0;
         }
         break;

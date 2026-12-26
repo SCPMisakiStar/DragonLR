@@ -10,10 +10,13 @@
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <application
+        android:enableOnBackInvokedCallback="true"
         android:allowBackup="false"
         android:appCategory="game"
         android:isGame="true"
-        android:label="DragonLR"
+        android:label="Tenkaichi Duo"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:hasFragileUserData="true"
         android:theme="@style/GameTheme">
         <activity
@@ -23,12 +26,19 @@
             android:exported="false"
             android:launchMode="singleInstance"
             android:preferMinimalPostProcessing="true"
-            android:screenOrientation="landscape" />
+            android:screenOrientation="sensorLandscape" />
+        <activity
+            android:name=".RelaunchActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity
             android:name=".LauncherActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden"
             android:exported="true"
-            android:screenOrientation="landscape">
+            android:screenOrientation="sensorLandscape">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

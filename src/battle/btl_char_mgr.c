@@ -19,12 +19,124 @@ typedef struct BtlBodySwapTechBackup {
 static BtlBodySwapTechBackup sBtlBodySwapTech[2][BTL_CHR_MEMBER_MAX];
 
 #ifdef PORT
+/* The native freeze is only entered through the Lua API. The timeout is a safety net
+ * in case a mod is disabled or fails while the ending sound is playing. */
+#define BTL_THE_WORLD_FAILSAFE_FRAMES 450
+static s32 sBtlTheWorldTarget = -1;
+static s32 sBtlTheWorldFrames;
+static s32 sBtlTheWorldInputLatched[2];
+static s32 sBtlTheWorldTauntPending[2];
+
+extern BtlMgrChr *BtlChar_Get(s32 i);
+extern void BtlColl_UpdateTheWorld(s32 frozenPlayer);
+
+s32 BtlTheWorld_IsTarget(s32 player) {
+    return sBtlTheWorldFrames > 0 && player == sBtlTheWorldTarget;
+}
+
+static void BtlTheWorld_Clear(void) {
+    BtlMgrChr *target;
+    sBtlTheWorldTauntPending[0] = 0;
+    sBtlTheWorldTauntPending[1] = 0;
+    if (sBtlTheWorldTarget >= 0 && sBtlTheWorldTarget < BtlChar_GetCount()) {
+        target = BtlChar_Get(sBtlTheWorldTarget);
+        target->freeze = 0;
+        target->freezeNext = 0;
+        target->freezeDelay = 0;
+    }
+    sBtlTheWorldTarget = -1;
+    sBtlTheWorldFrames = 0;
+}
+
+static void BtlTheWorld_Update(void) {
+    BtlMgrChr *target;
+    if (sBtlTheWorldFrames <= 0) {
+        return;
+    }
+    if (--sBtlTheWorldFrames <= 0) {
+        BtlTheWorld_Clear();
+        return;
+    }
+    if (sBtlTheWorldTarget >= 0 && sBtlTheWorldTarget < BtlChar_GetCount()) {
+        target = BtlChar_Get(sBtlTheWorldTarget);
+        target->freeze = 1;
+        target->freezeNext = 0;
+        target->freezeDelay = 0;
+    }
+}
+
+/* Called by an enabled Lua mod while polling its frame hook. Returns 1 or 2 on
+ * a fresh L1+Circle press by a human fighter, and 0 otherwise. */
+s32 BtlTheWorld_PollInput(void) {
+    /* Battle-input masks from btl_input.h (kept local to avoid pulling its API into this TU). */
+    const u32 chord = 0x00004000u | 0x08000000u; /* L1 + physical Circle */
+    s32 i;
+    if (BtlChar_GetCount() != 2 || BtlChars_IsTimeStopped() || sBtlTheWorldFrames > 0) {
+        return 0;
+    }
+    for (i = 0; i < 2; i++) {
+        BtlMgrChr *chr = BtlChar_Get(i);
+        u32 heldButtons = *(u32 *)((u8 *)chr + 0x73C);
+        s32 held = !chr->injectOn && !BtlChar_IsFrozen(chr) &&
+                   (heldButtons & chord) == chord;
+        s32 pressed = held && !sBtlTheWorldInputLatched[i];
+        sBtlTheWorldInputLatched[i] = held;
+        if (pressed) {
+            return i + 1;
+        }
+    }
+    return 0;
+}
+
+/* The Lua mod requests the native taunt at the exact moment its activation sound starts. */
+s32 BtlTheWorld_Taunt(s32 attackerSide) {
+    BtlMgrChr *attacker;
+    s32 attackerIndex = attackerSide - 1;
+    if (attackerIndex < 0 || attackerIndex >= 2 || BtlChar_GetCount() != 2) {
+        return 0;
+    }
+    attacker = BtlChar_Get(attackerIndex);
+    if (attacker->injectOn || BtlChar_IsFrozen(attacker) || !BtlCtrl_CanAct(attacker->side)) {
+        return 0;
+    }
+    /* Queue the event: the game consumes Taunt requests during BtlChar_RaiseEvents. */
+    sBtlTheWorldTauntPending[attacker->side] = 1;
+    return 1;
+}
+
+/* attackerSide is 1-based to match the Lua API. */
+s32 BtlTheWorld_Start(s32 attackerSide) {
+    BtlMgrChr *attacker, *target;
+    s32 attackerIndex = attackerSide - 1;
+    if (attackerIndex < 0 || attackerIndex >= 2 || BtlChar_GetCount() != 2 ||
+        sBtlTheWorldFrames > 0 || BtlChars_IsTimeStopped()) {
+        return 0;
+    }
+    attacker = BtlChar_Get(attackerIndex);
+    target = BtlChar_Get(attackerIndex ^ 1);
+    if (attacker->injectOn || BtlChar_IsFrozen(attacker) || BtlChar_IsFrozen(target)) {
+        return 0;
+    }
+    sBtlTheWorldTarget = target->side;
+    sBtlTheWorldFrames = BTL_THE_WORLD_FAILSAFE_FRAMES;
+    target->freeze = 1;
+    target->freezeNext = 0;
+    target->freezeDelay = 0;
+    return 1;
+}
+
+void BtlTheWorld_Stop(void) {
+    BtlTheWorld_Clear();
+}
+#endif
+
+#ifdef PORT
 #include "bt3_zcounter2.h"
 #include "bt3_gameplay_rules.h"
 extern int Port_NetSession(void);
 extern int Port_NetActive(void);
 extern int Port_Setting(const char *name, int def);
-#define BTL_GINYU_BODY_SWAP_ENABLED() (Port_Setting("ginyu_body_swap", 0) != 0)
+#define BTL_GINYU_BODY_SWAP_ENABLED() (Port_Setting("ginyu_body_swap", 1) != 0)
 #else
 #define BTL_GINYU_BODY_SWAP_ENABLED() 0
 #endif
@@ -442,6 +554,7 @@ void BtlChar_OnModelLoaded(BtlMgrChr *chr) {
     BtlMgrGauge *og;
     f32 ratio;
     s32 i;
+    s32 previousChara;
 
     BtlChar_BindObject(chr);
     obj = BtlChar_GetObj(chr);
@@ -458,6 +571,7 @@ void BtlChar_OnModelLoaded(BtlMgrChr *chr) {
     case 0xF0:
         /* transformation: keep the health ratio */
         m = BtlMember_GetActive(chr);
+        previousChara = m->chara;
         m->chara = chr->newChara;
         m->transformOrigin = chr->formOrigin;
         g = &m->gauge;
@@ -474,6 +588,11 @@ void BtlChar_OnModelLoaded(BtlMgrChr *chr) {
         }
         if (BtlParam_GetUnkAD(chr) & 4) {
             g->ki = g->kiMax;
+        }
+        /* Linked Gohan Ultimate and Freezer Final transformations restore 60% Ki. */
+        if ((previousChara == 0x11 && chr->newChara == 0x15) ||
+            (previousChara == 0x5B && chr->newChara == 0x5E)) {
+            g->ki = BtlUtil_Clamp(g->ki + 60000, 0, g->kiMax);
         }
         g->health = BtlUtil_Clamp(g->health, 1, g->healthMax);
         g->blast = BtlUtil_Clamp(g->blast, 0, g->blastMax);
@@ -786,6 +905,15 @@ void BtlChars_UpdateCollision(void) {
             break;
         }
     }
+#ifdef PORT
+    if (sBtlTheWorldFrames > 0 && sBtlTheWorldTarget >= 0) {
+        /* Keep the normal effect/body-hit pass active so ki blasts and other
+         * effect-driven hits can still reach the frozen target. Its movement
+         * remains stopped; BtlColl_UpdateTheWorld resolves fighter attacks. */
+        BtlBodyHit_Update();
+        BtlColl_UpdateTheWorld(sBtlTheWorldTarget);
+    } else
+#endif
     if (nobodyFrozen) {
         BtlBodyHit_Update();
         BtlColl_Update();
@@ -1031,6 +1159,14 @@ void BtlChar_RaiseEvents(BtlMgrChr *chr) {
     if (BtlInput_IsPressed(chr, 0x2000) && BtlCtrl_CanAct(chr->side)) {
         BtlEvent_Raise(chr->side, 0x50);
     }
+#ifdef PORT
+    if (chr->side >= 0 && chr->side < 2 && sBtlTheWorldTauntPending[chr->side]) {
+        sBtlTheWorldTauntPending[chr->side] = 0;
+        if (!chr->injectOn && !BtlChar_IsFrozen(chr) && BtlCtrl_CanAct(chr->side)) {
+            BtlEvent_Raise(chr->side, 0x50);
+        }
+    }
+#endif
     if (BtlChar_TestFlag(chr, 7)) {
         BtlEvent_Raise(chr->side, 0x49);
     }
@@ -1457,6 +1593,10 @@ void BtlChar_ResetAll(void) {
     memset(gBtlChars->unk138, 0, 0x140);
     memset(gBtlChars->unk40, 0, 0x60);
     memset(sBtlBodySwapTech, 0, sizeof(sBtlBodySwapTech));
+#ifdef PORT
+    sBtlTheWorldTarget = -1;
+    sBtlTheWorldFrames = 0;
+#endif
     gBtlChars->unk130 = 0;
     memset(gBtlChars->chars, 0, BtlChar_GetCount() * 0x1600);
     BtlChange_Reset();
@@ -1539,6 +1679,9 @@ void BtlChars_UpdateInput(void) {
     }
     BtlChars_CheckRoundReset();
     BtlChars_UpdateFreeze();
+#ifdef PORT
+    BtlTheWorld_Update();
+#endif
     BtlCharSnd_ClearRequests();
     for (i = 0; i < BtlChar_GetCount(); i++) {
         BtlChar_BeginFrame(BtlChar_Get(i));

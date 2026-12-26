@@ -22,7 +22,7 @@ s32 main(void);
 s32 Overlay_Load(s32 idx);
 void Sys_RebootIop(void);
 void Sys_LoadIopModules(void);
-void Game_Main(void);
+s32 Game_Main(void);
 void View_ApplyScissor(ViewScissor *view);
 
 #endif

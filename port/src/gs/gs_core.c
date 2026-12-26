@@ -19,6 +19,7 @@
  * software rasteriser; BT3_GS=gpu sends the primitives to the GPU back end (gs_gpu.c) and opens a window.
  */
 #include <stdint.h>
+#include "../port_thread.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <math.h>
@@ -26,7 +27,11 @@
 #include <string.h>
 #include <time.h>
 #include "gs_internal.h"
+#include "perf_stats.h"
+void GsDraw_SettingsPoll(void); /* gs_draw.c: the launcher changed the settings file */
+#include "gs_input_devices.h"
 #include "../port_addr.h"
+#include "../../include/plat_device.h"
 
 #define SURF_W 1024
 #define SURF_H 1024
@@ -41,6 +46,7 @@ typedef struct Target {
 
 GsState gGs;
 uint32_t gGsPageGen[512];
+uint64_t gGsPageHashCacheHits, gGsPageHashCacheMisses;
 unsigned gGsFbUploads; /* bit 0 / 1: pixels were uploaded into display buffer 0 / 0x70 since the back end last looked */
 unsigned gGsFrame;
 #define gs gGs
@@ -294,7 +300,13 @@ uint32_t Gs_PageHash(uint32_t page) {
 
     page &= 511;
     if (valid[page] && seen[page] == gGsPageGen[page]) {
+        extern int gDrawTexProfileActive;
+        if (gDrawTexProfileActive) { gGsPageHashCacheHits++; }
         return hash[page];
+    }
+    {
+        extern int gDrawTexProfileActive;
+        if (gDrawTexProfileActive) { gGsPageHashCacheMisses++; }
     }
     w = &sVram[page * 2048];
     {   /* four independent 64-bit lanes (the processor runs them side by side), folded at the end */
@@ -894,7 +906,7 @@ static void transfer_data(const uint8_t *p, uint32_t bytes) {
        textures again and again in every frame: this loop was a quarter of the renderer's time). The same writes
        as vram_rw makes. */
     i = 0;
-    if (dpsm == 0x00 || dpsm == 0x02 || dpsm == 0x0A || dpsm == 0x13 || dpsm == 0x14) {
+    if (dpsm == 0x00 || dpsm == 0x01 || dpsm == 0x02 || dpsm == 0x0A || dpsm == 0x13 || dpsm == 0x14) {
         uint32_t bw = dbw ? dbw : 1, count = bytes * 8 / bits;
         uint8_t *vram8 = (uint8_t *)sVram; /* (little-endian hosts only, as everything here) */
         uint16_t *vram16 = (uint16_t *)sVram;
@@ -917,6 +929,14 @@ static void transfer_data(const uint8_t *p, uint32_t bytes) {
                     uint8_t *b = &vram8[(a >> 1) & 0x3FFFFF];
                     uint32_t c = (p[k >> 1] >> ((k & 1) * 4)) & 15;
                     *b = (a & 1) ? (uint8_t)((*b & 0x0F) | c << 4) : (uint8_t)((*b & 0xF0) | c);
+                }
+            } else if (dpsm == 0x01) { /* 24 bits: the colour of a 32-bit pixel, its top byte stays (vram_rw 0x01); in a fight the game
+                                          sends a 512 x 224 picture like this every frame, 5 ms by the pixel */
+                const uint16_t *in = sIn32[y & 31];
+                uint32_t base = (dbp + (y >> 5) * 32 * bw) << 6;
+                for (j = 0; j < run; j++, x++) {
+                    uint32_t *w = &sVram[(base + ((x >> 6) << 11) + in[x & 63]) & 0xFFFFF];
+                    *w = (*w & 0xFF000000u) | (p[(i + j) * 3] | p[(i + j) * 3 + 1] << 8 | p[(i + j) * 3 + 2] << 16);
                 }
             } else if (dpsm == 0x00) {
                 const uint16_t *in = sIn32[y & 31];
@@ -1174,9 +1194,14 @@ static void vif(const uint32_t *w, uint32_t count) {
         case 0x05: GsVu1_SetMode(imm); break;
         case 0x14: case 0x15: case 0x17: { /* (BT3_DRAW_LOG: the time in vertex programs, their draws in it) */
             extern uint64_t gDrawVuNs;
-            uint64_t t0 = now_ns();
-            GsVu1_Call(cmd == 0x17 ? -1 : (int)imm);
-            gDrawVuNs += now_ns() - t0;
+            static unsigned vuSample;
+            if ((++vuSample & 7u) == 0) { /* (one call in eight timed, and counted eight times: 7,000 clock reads less a picture) */
+                uint64_t t0 = now_ns();
+                GsVu1_Call(cmd == 0x17 ? -1 : (int)imm);
+                gDrawVuNs += (now_ns() - t0) * 8u;
+            } else {
+                GsVu1_Call(cmd == 0x17 ? -1 : (int)imm);
+            }
             break;
         }
         case 0x20: need = 1; break;
@@ -1277,7 +1302,28 @@ static void run_chain(uint32_t tadr, int tte);
 static void run_frozen(void);
 static void walk_chain(uint32_t tadr, int tte, void (*block)(const uint32_t *tag, const uint32_t *data, uint32_t qwc, int tte));
 static void freeze_block(const uint32_t *tag, const uint32_t *data, uint32_t qwc, int tte);
-static size_t sFrozenUsed; /* (the copy of a frame's list for the render thread: freeze_block) */
+static uint32_t *sFrozen;
+static size_t sFrozenSize, sFrozenUsed;
+static pthread_mutex_t sFrozenLock = PTHREAD_MUTEX_INITIALIZER; /* (the copy of a frame's list for the render thread: freeze_block) */
+/* Single-threaded renderers defer backend trimming until the game thread reaches frame end. */
+static int sAndroidTrimPending;
+static uint64_t sJobPostedNs;
+static uint64_t sMobileQueueNs, sMobileReplayNs;
+static uint64_t sMobileQueueMaxNs, sMobileReplayMaxNs;
+static unsigned sMobileIdleTimeouts, sMobileRenderJobs;
+static uint64_t sMobileGameWaitNs, sMobileGameWaitMaxNs;
+static unsigned sMobileGameWaitCalls;
+static unsigned sFrozenBlocks, sFrozenReallocs, sMobileFreezeLists;
+static uint64_t sFrozenReallocNs, sFrozenCopyNs, sFrozenMaxBytes;
+static int mobile_profile_on(void) {
+    static int on = -1;
+    if (on < 0) {
+        const char *e = getenv("BT3_MOBILE_PROFILE");
+        on = e == NULL || atoi(e) != 0;
+    }
+    return on;
+}
+static uint64_t now_ns(void);
 
 /* BT3_GS_RACE=1 (with the render thread): finds data of a frame's list that the game changes while the list is
    being drawn. The list's blocks are hashed when the game hands the list over and again when the drawing is
@@ -1340,6 +1386,7 @@ static void race_compare(void) {
 static void *render_thread(void *arg) {
     extern void PortInput_Pump(void); /* gs_input.c */
     (void)arg;
+    Port_ThreadName("bt3-render");
     pthread_mutex_lock(&sLock);
     for (;;) {
         while (sJob == 0 && !sStopping) {
@@ -1351,10 +1398,16 @@ static void *render_thread(void *arg) {
                 until.tv_nsec -= 1000000000;
                 until.tv_sec++;
             }
-            if (pthread_cond_timedwait(&sWake, &sLock, &until) != 0 && sJob == 0 && !sStopping && sGpu) {
-                pthread_mutex_unlock(&sLock);
-                PortInput_Pump();
-                pthread_mutex_lock(&sLock);
+            {
+                int waitResult = pthread_cond_timedwait(&sWake, &sLock, &until);
+                if (waitResult != 0 && sJob == 0 && !sStopping && sGpu) {
+                    if (mobile_profile_on()) {
+                        sMobileIdleTimeouts++;
+                    }
+                    pthread_mutex_unlock(&sLock);
+                    PortInput_Pump();
+                    pthread_mutex_lock(&sLock);
+                }
             }
         }
         if (sStopping && sJob == 0) {
@@ -1363,15 +1416,46 @@ static void *render_thread(void *arg) {
         }
         if (sJob == 1) {
             sInitResult = GsGpu_Init();
+        } else if (sJob == 3) {
+            extern void GsGpu_AndroidTrimTransientMemory(void);
+            pthread_mutex_unlock(&sLock);
+            GsGpu_AndroidTrimTransientMemory();
+            pthread_mutex_lock(&sLock);
+        } else if (sJob == 4) {
+            extern void GsGpu_Quit(void);
+            pthread_mutex_unlock(&sLock);
+            GsGpu_Quit();
+            pthread_mutex_lock(&sLock);
+            sGpu = 0;
+            sStopping = 1;
         } else {
             uint32_t tadr = sJobTadr;
             int tte = sJobTte;
+            uint64_t queueNs = mobile_profile_on() && sJobPostedNs != 0 ? now_ns() - sJobPostedNs : 0;
+            uint64_t replayStart = mobile_profile_on() ? now_ns() : 0;
+            uint64_t replayNs = 0;
             pthread_mutex_unlock(&sLock);
             {
                 extern void GsGpu_InterpHurry(int on);
                 GsGpu_InterpHurry(0);
             }
             run_frozen();
+            if (replayStart != 0) {
+                replayNs = now_ns() - replayStart;
+                sMobileQueueNs += queueNs;
+                sMobileReplayNs += replayNs;
+                if (queueNs > sMobileQueueMaxNs) { sMobileQueueMaxNs = queueNs; }
+                if (replayNs > sMobileReplayMaxNs) { sMobileReplayMaxNs = replayNs; }
+                if (++sMobileRenderJobs == 60) {
+                    fprintf(stderr, "mobile-render: frame %u; 60 lists; queue avg %.3f ms max %.3f; replay elapsed avg %.3f ms max %.3f; idle timeout wakeups %u\n",
+                            sFrame, (double)sMobileQueueNs / 60e6, (double)sMobileQueueMaxNs / 1e6,
+                            (double)sMobileReplayNs / 60e6, (double)sMobileReplayMaxNs / 1e6,
+                            sMobileIdleTimeouts);
+                    sMobileRenderJobs = sMobileIdleTimeouts = 0;
+                    sMobileQueueNs = sMobileReplayNs = sMobileQueueMaxNs = sMobileReplayMaxNs = 0;
+                    
+                }
+            }
             pthread_mutex_lock(&sLock);
             sListDone = 1;
             pthread_cond_broadcast(&sDone);
@@ -1396,26 +1480,93 @@ static void *render_thread(void *arg) {
 
 /* Blocks until the render thread has nothing to do. */
 static void render_wait(void) {
+    uint64_t waitStart = mobile_profile_on() ? now_ns() : 0;
+    int waited = 0;
     pthread_mutex_lock(&sLock);
     while (sJob != 0) {
+        waited = 1;
         pthread_cond_wait(&sDone, &sLock);
     }
     pthread_mutex_unlock(&sLock);
+    if (waited && waitStart != 0) {
+        uint64_t elapsed = now_ns() - waitStart;
+        sMobileGameWaitNs += elapsed;
+        if (elapsed > sMobileGameWaitMaxNs) { sMobileGameWaitMaxNs = elapsed; }
+        if (++sMobileGameWaitCalls == 60) {
+            fprintf(stderr, "mobile-render-wait: 60 waits; total %.1f ms avg %.3f ms max %.3f ms\n",
+                    (double)sMobileGameWaitNs / 1e6, (double)sMobileGameWaitNs / 60e6,
+                    (double)sMobileGameWaitMaxNs / 1e6);
+            sMobileGameWaitNs = sMobileGameWaitMaxNs = 0;
+            sMobileGameWaitCalls = 0;
+        }
+    }
 }
+
+static void render_post(int job, uint32_t tadr, int tte);
 
 /* At the program's end (atexit), from the game's thread: the list being drawn is finished, then the thread leaves
    its loop and is waited for, so that nothing it uses (the window, the device) is taken down under it. From the
    render thread itself (Esc in the window, the settings window's Quit) there is nothing to wait for. */
 static void render_stop(void) {
-    if (!sThreaded || pthread_equal(pthread_self(), sThread)) {
+    extern void GsGpu_Quit(void);
+    if (!sThreaded) {
+        return;
+    }
+    if (pthread_equal(pthread_self(), sThread)) {
+        /* Exit can originate in the renderer (the settings window's Quit). Keep
+           destruction on the thread that owns the Vulkan device and UI. */
+        GsGpu_Quit();
+        sGpu = 0;
+        sStopping = 1;
         return;
     }
     render_wait();
-    pthread_mutex_lock(&sLock);
-    sStopping = 1;
-    pthread_cond_broadcast(&sWake);
-    pthread_mutex_unlock(&sLock);
+    /* Job 4 performs backend/UI teardown on the renderer thread before it exits. */
+    render_post(4, 0, 0);
+    render_wait();
     pthread_join(sThread, NULL);
+    sThreaded = 0;
+}
+
+/* Release only CPU allocations owned by the GS core. The emulated VRAM itself,
+   GS registers and static lookup tables have static storage and are not freed. */
+static void gs_shutdown(void) {
+    int i;
+    if (sThreaded) {
+        render_stop();
+    } else {
+        extern void GsGpu_Quit(void);
+        GsGpu_Quit();
+    }
+    sGpu = 0;
+
+    /* No input reader remains after the render/game shutdown barrier. Retire the
+       SDL event watch and physical gamepads without quitting SDL's shared subsystem. */
+    PortDevices_Shutdown();
+
+    /* The render backend and all upload pins are gone; the pack reader can now
+       be stopped and its index, paths and decoded CPU images safely released. */
+    {
+        extern void TexPack_Quit(void);
+        TexPack_Quit();
+    }
+
+    pthread_mutex_lock(&sFrozenLock);
+    free(sFrozen);
+    sFrozen = NULL;
+    sFrozenSize = sFrozenUsed = 0;
+    pthread_mutex_unlock(&sFrozenLock);
+
+    free(sKept.vram);
+    sKept.vram = NULL;
+    sKept.valid = 0;
+    for (i = 0; i < sTargetCount; i++) {
+        free(sTargets[i].z);
+        sTargets[i].z = NULL;
+        sTargets[i].drawn = 0;
+        sTargets[i].fbp = 0;
+    }
+    sTargetCount = 0;
 }
 
 /* For the pad read (plat_stub.c), when the game has time to spare: returns once the list handed over last has been
@@ -1450,8 +1601,51 @@ void Gs_RenderIdle(void) {
     }
 }
 
+/* Android memory-pressure path. Wait for the renderer and exclude the game thread
+   while the frozen DMA-list buffer is resized. */
+void Gs_AndroidTrimTransientMemory(void) {
+    extern void TexPack_SetBudget(size_t budget); /* gs_texpack.c */
+    extern void TexPack_TrimUnpinned(void); /* gs_texpack.c */
+    PortDeviceInfo info;
+    PortMemoryBudget budget;
+    pthread_mutex_lock(&sFrozenLock);
+    Gs_RenderIdle();
+    /* Recalculate after Android refreshes available memory, at the same renderer-safe
+       point used for eviction. Explicit BT3_PACK_MB settings retain precedence. */
+    if (Port_DeviceInfoGet(&info) && Port_MemoryBudgetGet(&info, &budget) &&
+            budget.cache_bytes != 0 && budget.cache_bytes <= (uint64_t)SIZE_MAX) {
+        TexPack_SetBudget((size_t)budget.cache_bytes);
+    }
+    TexPack_TrimUnpinned();
+    /* Release GPU objects only on their owner: the dedicated renderer when enabled,
+       or the game thread at its next completed frame when rendering is single-threaded. */
+    if (sThreaded && !pthread_equal(pthread_self(), sThread)) {
+        render_post(3, 0, 0);
+        render_wait();
+    } else if (sThreaded) {
+        extern void GsGpu_AndroidTrimTransientMemory(void);
+        GsGpu_AndroidTrimTransientMemory();
+    } else {
+        /* The Android callback is not the owner of a single-threaded GPU context.
+           Defer backend work to the next completed game-thread frame. */
+        __atomic_store_n(&sAndroidTrimPending, 1, __ATOMIC_RELEASE);
+    }
+    sFrozenUsed = 0;
+    /* The frozen DMA snapshot is empty after the renderer has gone idle.
+       Release it entirely; the append path lazily recreates its initial block. */
+    free(sFrozen);
+    sFrozen = NULL;
+    sFrozenSize = 0;
+    pthread_mutex_unlock(&sFrozenLock);
+}
+
+int Gs_AndroidTakeTransientMemoryTrimRequest(void) {
+    return __atomic_exchange_n(&sAndroidTrimPending, 0, __ATOMIC_ACQ_REL);
+}
+
 static void render_post(int job, uint32_t tadr, int tte) {
     pthread_mutex_lock(&sLock);
+    sJobPostedNs = mobile_profile_on() ? now_ns() : 0;
     sJob = job;
     sListDone = 0;
     sJobTadr = tadr;
@@ -1511,11 +1705,7 @@ static const char *gs_mode(void) {
 static int render_thread_wanted(void) {
     extern int Port_Setting(const char *name, int def);
     extern int SDL_GetNumLogicalCPUCores(void);
-    const char *e = getenv("BT3_GS_THREAD");
-    int want = e != NULL ? atoi(e) != 0 : Port_Setting("render_thread", 1) != 0;
-#ifdef __APPLE__
-    want = 0;
-#endif
+    int want = Port_Setting("render_thread", 1) != 0;
     /* This renderer thread is intended for Vulkan on devices with spare CPU cores.
        OpenGL uses a thread-affine context, and small CPUs lose more to synchronization than they gain. */
     if (want && (Port_Setting("gpu_api", 2) == 1 || SDL_GetNumLogicalCPUCores() <= 2)) {
@@ -1526,6 +1716,7 @@ static int render_thread_wanted(void) {
 
 static int gs_on(void) {
     static int on = -1;
+    int threadResult;
 
     if (on < 0) {
         on = gs_mode() != NULL;
@@ -1537,23 +1728,35 @@ static int gs_on(void) {
             sscanf(getenv("BT3_GS_PROBE"), "%d,%d", &sProbeX, &sProbeY);
         }
         if (on && strcmp(gs_mode(), "gpu") == 0) {
-            /* The render thread (setting "render_thread", F1 > Video; BT3_GS_THREAD=0/1 over it): the back end, the
+            /* The render thread (setting "render_thread", F1 > Video): the back end, the
                window and the list run on a thread of their own while the game computes the next tick. Not with
                OpenGL (its context is one thread's, and the game's thread asks the back end for a few things), not
                on macOS (a window there is the main thread's), not with two logical processors or fewer. */
             sThreaded = render_thread_wanted();
             if (sThreaded) {
-                pthread_create(&sThread, NULL, render_thread, NULL);
-                render_post(1, 0, 0);
-                render_wait();
-                sGpu = sInitResult;
-                atexit(render_stop);
-                if (sGpu && GsGpu_BackendIsGl()) {
-                    fprintf(stderr, "bt3: render thread: the Vulkan renderer did not start; OpenGL on the thread (the game's own reads of the picture are left out)\n");
+                threadResult = pthread_create(&sThread, NULL, render_thread, NULL);
+                if (threadResult == 0) {
+                    render_post(1, 0, 0);
+                    render_wait();
+                    sGpu = sInitResult;
+                    if (sGpu && GsGpu_BackendIsGl()) {
+                        fprintf(stderr, "bt3: render thread: the Vulkan renderer did not start; OpenGL on the thread (the game's own reads of the picture are left out)\n");
+                    }
+                } else {
+                    /* Resource-constrained Android devices may reject a new thread.
+                       Fall back to the existing single-thread renderer instead of
+                       posting jobs to a worker that was never created. */
+                    sThreaded = 0;
+                    sGpu = GsGpu_Init();
                 }
             } else {
                 sGpu = GsGpu_Init();
             }
+        }
+        if (on) {
+            /* Also covers the software GS, whose depth targets and saved VRAM
+               snapshot are CPU allocations even when no GPU backend is active. */
+            atexit(gs_shutdown);
         }
     }
     return on;
@@ -1679,12 +1882,36 @@ void Port_GsVif1Chain(uint32_t tadr, int tte) {
     }
     start = t;
     if (sThreaded) {
+        pthread_mutex_lock(&sFrozenLock);
         if (getenv("BT3_GS_RACE") != NULL) {
             race_walk(tadr, 0);
         }
         sFrozenUsed = 0;
-        walk_chain(tadr, tte, freeze_block);
+        sFrozenBlocks = sFrozenReallocs = 0;
+        sFrozenReallocNs = 0;
+        {
+            uint64_t freezeStart = mobile_profile_on() ? now_ns() : 0;
+            walk_chain(tadr, tte, freeze_block);
+            if (freezeStart != 0) {
+                sFrozenCopyNs = now_ns() - freezeStart;
+            }
+        }
+        if (sFrozenUsed * sizeof(uint32_t) > sFrozenMaxBytes) {
+            sFrozenMaxBytes = sFrozenUsed * sizeof(uint32_t);
+        }
         render_post(2, tadr, tte);
+        if (mobile_profile_on() && ++sMobileFreezeLists == 60) {
+            fprintf(stderr, "mobile-freeze: frame %u; 60 lists; latest bytes %zu capacity %zu; max bytes %llu; blocks %u; reallocs %u realloc elapsed %.3f ms; snapshot elapsed %.3f ms\n",
+                    sFrame, sFrozenUsed * sizeof(uint32_t), sFrozenSize * sizeof(uint32_t),
+                    (unsigned long long)sFrozenMaxBytes, sFrozenBlocks, sFrozenReallocs,
+                    (double)sFrozenReallocNs / 1e6, (double)sFrozenCopyNs / 1e6);
+            sMobileFreezeLists = 0;
+        }
+        pthread_mutex_unlock(&sFrozenLock);
+    }
+    if (mobile_profile_on() && sFrame != 0 && sFrame % 120 == 0) {
+        extern void Port_MobileMemoryLog(unsigned frame);
+        Port_MobileMemoryLog(sFrame);
     }
 }
 
@@ -1704,20 +1931,23 @@ static void chain_end(void);
    are drawn with: a jumping camera), so every block the list takes, its tag included, is copied on the game's
    thread at the hand-over, and the render thread works from the copy: what it sees is what the list was at that
    moment, as without the thread. Each block in sFrozen: qwc, tte, the tag's four words, then the data. */
-static uint32_t *sFrozen;
-static size_t sFrozenSize;
-
 static void freeze_block(const uint32_t *tag, const uint32_t *data, uint32_t qwc, int tte) {
     size_t need = 6 + (size_t)qwc * 4;
     uint32_t *o;
 
+    if (mobile_profile_on()) { sFrozenBlocks++; }
     if (sFrozenUsed + need > sFrozenSize) {
         size_t size = sFrozenSize ? sFrozenSize * 2 : (size_t)1 << 20;
+        uint64_t reallocStart = mobile_profile_on() ? now_ns() : 0;
         while (size < sFrozenUsed + need) {
             size *= 2;
         }
         sFrozen = realloc(sFrozen, size * sizeof(uint32_t));
         sFrozenSize = size;
+        if (reallocStart != 0) {
+            sFrozenReallocNs += now_ns() - reallocStart;
+            sFrozenReallocs++;
+        }
     }
     o = sFrozen + sFrozenUsed;
     o[0] = qwc;
@@ -1800,7 +2030,19 @@ static void chain_end(void) {
     memset(sStat, 0, sizeof(sStat));
     GsVu1_FrameEnd();
     if (sGpu) {
+        static uint64_t perfPrevEnd;
+        struct timespec perfTs;
+        uint64_t perfT0;
+        clock_gettime(CLOCK_MONOTONIC, &perfTs);
+        perfT0 = (uint64_t)perfTs.tv_sec * 1000000000ull + (uint64_t)perfTs.tv_nsec;
+        GsDraw_SettingsPoll();
         GsGpu_FrameEnd();
+        clock_gettime(CLOCK_MONOTONIC, &perfTs);
+        Port_PerfSample(PERF_FRAME_END, (uint64_t)perfTs.tv_sec * 1000000000ull + (uint64_t)perfTs.tv_nsec - perfT0);
+        if (perfPrevEnd != 0) {
+            Port_PerfSample(PERF_PICTURE, perfT0 - perfPrevEnd);
+        }
+        perfPrevEnd = perfT0;
     }
     screenshot();
     if (sMissingTex != 0 && getenv("BT3_GS_VERBOSE") != NULL) {

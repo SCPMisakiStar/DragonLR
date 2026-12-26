@@ -53,6 +53,9 @@ extern s32 gBattleProf[];  /* argument of the stripped profiler stubs */
 extern void Gfx_BeginFrame(void);
 extern void Gfx_EndFrame(s32 vsyncs);
 extern void Snd_Update(void);
+#ifdef PORT
+extern void Port_CreepyEgg_Update(void);
+#endif
 extern void Fade_Start(s32 idx, s32 dir, f32 seconds);
 extern void Fade_ResetAll(void);
 extern void Dbg_ProfMark(s32 *prof);
@@ -69,6 +72,10 @@ extern void BtlChar_ResetAll(void);
 
 extern void BtlCam_Init(void);
 extern void BtlCam_Term(void);
+#ifdef PORT
+extern void BtlCam_InitViews(void);
+extern int Mods_SplitScreenRequest(void);
+#endif
 extern void BtlCam_SelectView(s32 view);
 extern void BtlCam_ApplyView(s32 setScissor);
 extern void BtlCam_UpdateView(s32 view);
@@ -186,6 +193,18 @@ s32 Battle_Term(void) {
 s32 Battle_Update(void) {
     s32 i;
     s32 singleView;
+#ifdef PORT
+    {
+        s32 split = Mods_SplitScreenRequest();
+        BattleSetup *setup = Battle_GetSetup();
+        /* No mod request (-1) leaves the menu's native screenMode untouched. Mods can still
+           explicitly enable or disable split-screen for the current frame. */
+        if (setup != NULL && split >= 0 && setup->rule.screenMode != (split != 0)) {
+            setup->rule.screenMode = split != 0;
+            BtlCam_InitViews(); /* rebuild both projections and scissors before either camera is updated */
+        }
+    }
+#endif
 
     BtlChars_UpdateInput();
     BtlChars_UpdateMain();
@@ -343,6 +362,9 @@ void Battle_Loop(void) {
         BtlChars_CheckStart();
         Pad_Update();
         Snd_Update();
+#ifdef PORT
+        Port_CreepyEgg_Update();
+#endif
         Snd_SendFighters();
         BtlGame_PreUpdate();
         Battle_UpdateWork();

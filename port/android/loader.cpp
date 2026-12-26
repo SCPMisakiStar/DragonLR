@@ -12,9 +12,9 @@
 #include <SDL3/SDL_system.h>
 
 #include <android/dlext.h>
-#include <dlfcn.h>
 #include <jni.h>
 #include <stdint.h>
+#include <climits>
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/mman.h>
@@ -29,15 +29,16 @@
 #include <vector>
 
 #include "native.h"
+#include "loader_game.h"
+#include "loader_input.h"
+#include "loader_api.h"
+#include "loader_installer.h"
+#include "loader_device_info.h"
+extern "C" {
+#include "plat_characters.h"
+}
 
 namespace {
-
-std::atomic<bool> sGameRunning(false);
-
-/* Route SDL's log callback into the same redirected stderr used by the session log. */
-void SDLCALL session_log_output(void *, int category, SDL_LogPriority priority, const char *message) {
-    fprintf(stderr, "SDL[%d][%d]: %s\\n", category, (int)priority, message != NULL ? message : "");
-}
 
 const char *signal_name(int value) {
     switch (value) {
@@ -95,133 +96,10 @@ void install_crash_handlers() {
     action.sa_flags = SA_SIGINFO | SA_RESETHAND;
     for (int value : signals) sigaction(value, &action, NULL);
 }
-using UiOpenFunction = int (*)(void);
-std::atomic<UiOpenFunction> sUiOpenFunction(nullptr);
 
 bool is_directory(const std::string &path) {
     struct stat info;
     return stat(path.c_str(), &info) == 0 && S_ISDIR(info.st_mode);
-}
-
-// ------------------------------------------------------------------------------------------------ the first start
-std::mutex sPickLock;
-std::string sPicked;
-bool sPickDone = false;
-
-void SDLCALL picked(void *, const char *const *list, int) {
-    std::lock_guard<std::mutex> lock(sPickLock);
-    sPicked = list != NULL && list[0] != NULL ? list[0] : "";
-    sPickDone = true;
-}
-
-void draw(SDL_Renderer *r, const std::vector<std::string> &lines) {
-    int w = 0, h = 0;
-    SDL_GetRenderOutputSize(r, &w, &h);
-    float scale = h / 240.0f < 1.0f ? 1.0f : h / 240.0f;
-    SDL_SetRenderScale(r, scale, scale);
-    SDL_SetRenderDrawColor(r, 12, 16, 32, 255);
-    SDL_RenderClear(r);
-    SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
-    float y = 24;
-    for (const std::string &l : lines) {
-        // (the built-in font is 8 x 8: long lines are cut to the screen's width)
-        size_t per = (size_t)((w / scale - 24) / 8);
-        for (size_t at = 0; at == 0 || at < l.size(); at += per ? per : 1) {
-            SDL_RenderDebugText(r, 12, y, l.substr(at, per).c_str());
-            y += 14;
-        }
-    }
-    SDL_RenderPresent(r);
-}
-
-// true: the data is there; false: the player left.
-bool install(const std::string &root, const std::string &requestedIso, const std::string &installName) {
-    if (!SDL_Init(SDL_INIT_VIDEO)) {
-        fprintf(stderr, "bt3: SDL: %s\n", SDL_GetError());
-        return false;
-    }
-    SDL_Window *window = NULL;
-    SDL_Renderer *renderer = NULL;
-    if (!SDL_CreateWindowAndRenderer("Tenkaichi 3", 1280, 720, SDL_WINDOW_FULLSCREEN, &window, &renderer)) {
-        fprintf(stderr, "bt3: window: %s\n", SDL_GetError());
-        return false;
-    }
-    std::string status, error;
-    bool picking = false, working = false, done = false, quit = false;
-    if (!requestedIso.empty()) {
-        working = true;
-        status = "Abriendo la ISO seleccionada...";
-        Native_Start(root, requestedIso, "", installName);
-    }
-    while (!done && !quit) {
-        SDL_Event e;
-        while (SDL_PollEvent(&e)) {
-            if (e.type == SDL_EVENT_QUIT || (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_AC_BACK)) {
-                quit = true;
-            } else if ((e.type == SDL_EVENT_FINGER_UP || e.type == SDL_EVENT_GAMEPAD_BUTTON_UP) && !picking && !working) {
-                {
-                    std::lock_guard<std::mutex> lock(sPickLock);
-                    sPickDone = false;
-                }
-                picking = true;
-                error.clear();
-                SDL_ShowOpenFileDialog(picked, NULL, window, NULL, 0, NULL, false);
-            }
-        }
-        if (picking) {
-            std::lock_guard<std::mutex> lock(sPickLock);
-            if (sPickDone) {
-                picking = false;
-                if (!sPicked.empty()) {
-                    working = true;
-                    status = "Abriendo la ISO...";
-                    SDL_DisableScreenSaver();
-                    Native_Start(root, sPicked, "", installName);
-                }
-            }
-        }
-        std::string line;
-        while (Native_Poll(line)) {
-            fprintf(stderr, "bt3: setup: %s\n", line.c_str());
-            if (line.rfind("@done", 0) == 0) {
-                done = true;
-            } else if (line.rfind("@stopped ", 0) == 0) {
-                error = line.substr(9);
-                working = false;
-            } else if (line.rfind("@note ", 0) == 0) {
-                status = "Copiando: " + line.substr(6);
-            } else if (line.rfind("@step ", 0) == 0) {
-                status = line.substr(6);
-            }
-        }
-        std::vector<std::string> lines = {"Dragon Ball Z Budokai Tenkaichi 3", "Port para Android (en pruebas)", ""};
-        if (working) {
-            lines.insert(lines.end(), {"Preparando los datos del juego.", "No cierres la app ni apagues la pantalla.", "", status});
-        } else {
-            lines.insert(lines.end(), {"Toca la pantalla y elige tu ISO:", "version USA (SLUS-21678), sin modificar, formato .iso", "",
-                                       "Necesitas varios GB libres."});
-            if (!error.empty()) {
-                // the installer writes line breaks as the two characters \n
-                lines.push_back("");
-                for (size_t a = 0; a <= error.size();) {
-                    size_t b = error.find("\\n", a);
-                    lines.push_back(error.substr(a, b == std::string::npos ? b : b - a));
-                    if (b == std::string::npos) {
-                        break;
-                    }
-                    a = b + 2;
-                }
-            }
-        }
-        draw(renderer, lines);
-        SDL_Delay(30);
-    }
-    Native_Join();
-    SDL_EnableScreenSaver();
-    SDL_DestroyRenderer(renderer);
-    SDL_DestroyWindow(window);
-    SDL_Quit();
-    return done;
 }
 
 // ------------------------------------------------------------------------------------------------------- the game
@@ -231,55 +109,71 @@ int fail(const char *text) {
     return 1;
 }
 
-void *load_game(std::string &why) {
-    const uint64_t kSize = 1ull << 32, kGameAt = 0x20000000ull, kGameMax = 0x40000000ull;
-    for (uint64_t w = 0x2000000000ull; w < 0x7000000000ull; w += kSize) {
-        void *p = mmap((void *)w, kSize, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
-        if (p != (void *)w) {
-            if (p != MAP_FAILED) {
-                munmap(p, kSize);
-            }
-            continue;
-        }
-        fprintf(stderr, "bt3: window at %p\n", p);
-        android_dlextinfo info = {};
-        info.flags = ANDROID_DLEXT_RESERVED_ADDRESS;
-        info.reserved_addr = (void *)(w + kGameAt);
-        info.reserved_size = (size_t)kGameMax;
-        void *h = android_dlopen_ext("libbt3.so", RTLD_NOW, &info);
-        if (h == NULL) {
-            const char *e = dlerror();
-            why = std::string("No se pudo cargar el juego: ") + (e != NULL ? e : "?");
-        }
-        return h;
-    }
-    why = "No hay un espacio de memoria libre de 4 GB para el juego.";
-    return NULL;
-}
 
 std::string activity_extra(const char *name) {
     JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
     jobject activity = (jobject)SDL_GetAndroidActivity();
     if (env == NULL || activity == NULL) return "";
-    jclass activityClass = env->GetObjectClass(activity);
-    jmethodID getIntent = activityClass != NULL
-            ? env->GetMethodID(activityClass, "getIntent", "()Landroid/content/Intent;") : NULL;
-    jobject intent = getIntent != NULL ? env->CallObjectMethod(activity, getIntent) : NULL;
-    jclass intentClass = intent != NULL ? env->GetObjectClass(intent) : NULL;
-    jmethodID getStringExtra = intentClass != NULL
-            ? env->GetMethodID(intentClass, "getStringExtra", "(Ljava/lang/String;)Ljava/lang/String;") : NULL;
-    jstring key = env->NewStringUTF(name);
-    jstring value = getStringExtra != NULL && key != NULL
-            ? (jstring)env->CallObjectMethod(intent, getStringExtra, key) : NULL;
+
+    jclass activityClass = NULL;
+    jobject intent = NULL;
+    jclass intentClass = NULL;
+    jstring key = NULL;
+    jstring value = NULL;
     std::string result;
-    if (value != NULL) {
+
+    // Stop using JNI as soon as one of these operations leaves an exception pending.
+    // Clear only exceptions raised while reading this optional launch argument.
+    do {
+        activityClass = env->GetObjectClass(activity);
+        if (env->ExceptionCheck()) { env->ExceptionClear(); break; }
+        if (activityClass == NULL) break;
+
+        jmethodID getIntent = env->GetMethodID(
+                activityClass, "getIntent", "()Landroid/content/Intent;");
+        if (env->ExceptionCheck()) { env->ExceptionClear(); break; }
+        if (getIntent == NULL) break;
+
+        intent = env->CallObjectMethod(activity, getIntent);
+        if (env->ExceptionCheck()) { env->ExceptionClear(); break; }
+        if (intent == NULL) break;
+
+        intentClass = env->GetObjectClass(intent);
+        if (env->ExceptionCheck()) { env->ExceptionClear(); break; }
+        if (intentClass == NULL) break;
+
+        jmethodID getStringExtra = env->GetMethodID(
+                intentClass, "getStringExtra", "(Ljava/lang/String;)Ljava/lang/String;");
+        if (env->ExceptionCheck()) { env->ExceptionClear(); break; }
+        if (getStringExtra == NULL) break;
+
+        key = env->NewStringUTF(name);
+        if (env->ExceptionCheck()) { env->ExceptionClear(); break; }
+        if (key == NULL) break;
+
+        value = (jstring)env->CallObjectMethod(intent, getStringExtra, key);
+        if (env->ExceptionCheck()) { env->ExceptionClear(); break; }
+        if (value == NULL) break;
+
         const char *utf = env->GetStringUTFChars(value, NULL);
+        if (env->ExceptionCheck()) {
+            if (utf != NULL) env->ReleaseStringUTFChars(value, utf);
+            env->ExceptionClear();
+            break;
+        }
         if (utf != NULL) {
-            result.assign(utf);
+            try {
+                result.assign(utf);
+            } catch (...) {
+                env->ReleaseStringUTFChars(value, utf);
+                result.clear();
+                break;
+            }
             env->ReleaseStringUTFChars(value, utf);
         }
-        env->DeleteLocalRef(value);
-    }
+    } while (false);
+
+    if (value != NULL) env->DeleteLocalRef(value);
     if (key != NULL) env->DeleteLocalRef(key);
     if (intentClass != NULL) env->DeleteLocalRef(intentClass);
     if (intent != NULL) env->DeleteLocalRef(intent);
@@ -289,96 +183,323 @@ std::string activity_extra(const char *name) {
 }
 
 bool copy_asset(const char *name, const std::string &to) {
-    size_t n = 0;
-    void *p = SDL_LoadFile(name, &n); // (a plain name: found in the app's assets)
-    bool ok = p != NULL && SDL_SaveFile(to.c_str(), p, n);
-    SDL_free(p);
+    SDL_IOStream *src = SDL_IOFromFile(name, "rb"); // (a plain name: found in the app's assets)
+    if (src == NULL) {
+        return false;
+    }
+
+    // Stage beside the destination so the final rename stays on the same filesystem.
+    const std::string partPath = to + ".part";
+    SDL_IOStream *dst = SDL_IOFromFile(partPath.c_str(), "wb");
+    if (dst == NULL) {
+        SDL_CloseIO(src);
+        return false;
+    }
+
+    // Keep only a small fixed buffer in memory instead of loading the entire
+    // asset before writing it to the app's data directory.
+    unsigned char buffer[16 * 1024];
+    bool ok = true;
+    for (;;) {
+        size_t n = SDL_ReadIO(src, buffer, sizeof(buffer));
+        size_t written = 0;
+        while (written < n) {
+            size_t part = SDL_WriteIO(dst, buffer + written, n - written);
+            if (part == 0) {
+                ok = false;
+                break;
+            }
+            written += part;
+        }
+        if (!ok) {
+            break;
+        }
+        if (n < sizeof(buffer)) {
+            if (SDL_GetIOStatus(src) == SDL_IO_STATUS_ERROR) {
+                ok = false;
+            }
+            break;
+        }
+    }
+
+    if (!SDL_CloseIO(src)) {
+        ok = false;
+    }
+    if (!SDL_CloseIO(dst)) {
+        ok = false;
+    }
+    if (ok && rename(partPath.c_str(), to.c_str()) != 0) {
+        ok = false;
+    }
+    if (!ok) {
+        unlink(partPath.c_str());
+    }
     return ok;
 }
 
-// ---------------------------------------------------------------------------------------------- on-screen buttons
-std::mutex sPadLock;
-SDL_Joystick *sPad = NULL;
 
-SDL_Joystick *touch_pad(void) {
-    if (sPad == NULL && sGameRunning && SDL_WasInit(SDL_INIT_GAMEPAD)) {
-        SDL_VirtualJoystickDesc desc;
-        SDL_INIT_INTERFACE(&desc);
-        desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
-        desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
-        desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
-        desc.name = "Touch controls";
-        SDL_JoystickID id = SDL_AttachVirtualJoystick(&desc);
-        sPad = id != 0 ? SDL_OpenJoystick(id) : NULL;
-        if (sPad != NULL) { // triggers at rest
-            SDL_SetJoystickVirtualAxis(sPad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER, SDL_JOYSTICK_AXIS_MIN);
-            SDL_SetJoystickVirtualAxis(sPad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, SDL_JOYSTICK_AXIS_MIN);
+
+// The size of an asset, or -1.
+int64_t asset_size(const char *name) {
+    SDL_IOStream *io = SDL_IOFromFile(name, "rb");
+    if (io == NULL) {
+        return -1;
+    }
+    const Sint64 size = SDL_GetIOSize(io);
+    SDL_CloseIO(io);
+    return size;
+}
+
+// The engine's TrueType fonts. menu_text.c (the main menu's headings, the fight panels, the online screens' letters)
+// reads fonts/fonts.tsv and the fonts it lists from the app folder; build.sh packages port/third_party/fonts as the
+// asset folder engine_fonts. Copied when missing or of another size, so that a replaced font is renewed.
+void install_fonts(const std::string &root) {
+    size_t listSize = 0;
+    void *list = SDL_LoadFile("engine_fonts/fonts.tsv", &listSize);
+    if (list == NULL) {
+        fprintf(stderr, "bt3: the app has no engine_fonts (the engine's own letters will be missing)\n");
+        return;
+    }
+    std::vector<std::string> files;
+    files.push_back("fonts.tsv");
+    const std::string text((const char *)list, listSize);
+    SDL_free(list);
+    size_t at = 0;
+    while (at < text.size()) {
+        size_t end = text.find('\n', at);
+        if (end == std::string::npos) end = text.size();
+        std::string line = text.substr(at, end - at);
+        at = end + 1;
+        if (line.empty() || line[0] == '#') continue;
+        const size_t tab = line.find('\t');
+        files.push_back(tab == std::string::npos ? line : line.substr(0, tab));
+    }
+    int copied = 0, failed = 0;
+    for (const std::string &file : files) {
+        const std::string from = "engine_fonts/" + file;
+        const std::string to = root + "fonts/" + file;
+        const int64_t want = asset_size(from.c_str());
+        if (want < 0) {
+            fprintf(stderr, "bt3: font %s is not in the app\n", file.c_str());
+            failed++;
+            continue;
+        }
+        struct stat st;
+        if (stat(to.c_str(), &st) == 0 && (int64_t)st.st_size == want) continue;
+        for (size_t slash = to.find('/', root.size()); slash != std::string::npos; slash = to.find('/', slash + 1)) {
+            mkdir(to.substr(0, slash).c_str(), 0755);
+        }
+        if (copy_asset(from.c_str(), to)) {
+            copied++;
         } else {
-            fprintf(stderr, "bt3: no touch controller: %s\n", SDL_GetError());
+            fprintf(stderr, "bt3: font %s could not be copied\n", file.c_str());
+            failed++;
         }
     }
-    return sPad;
+    fprintf(stderr, "bt3: fonts: %zu listed, %d copied, %d failed\n", files.size(), copied, failed);
+}
+
+// Install the bundled English catalogs into the shared app folder. Existing files are user data:
+// never replace a user's translated or edited catalog during an application update.
+void install_translations(const std::string &root) {
+    static const char *const files[] = {
+            "labels/en.json",
+            "port/en.json"
+    };
+    for (const char *file : files) {
+        const std::string from = std::string("engine_translations/") + file;
+        const std::string to = root + "translations/" + file;
+        struct stat st;
+        if (stat(to.c_str(), &st) == 0) {
+            continue;
+        }
+        if (asset_size(from.c_str()) < 0) {
+            continue;
+        }
+        for (size_t slash = to.find('/', root.size()); slash != std::string::npos; slash = to.find('/', slash + 1)) {
+            mkdir(to.substr(0, slash).c_str(), 0755);
+        }
+        copy_asset(from.c_str(), to);
+    }
+}
+
+void append_json_string(std::string &out, const char *value) {
+    static const char hex[] = "0123456789abcdef";
+    out += '"';
+    if (value != NULL) {
+        for (const unsigned char *p = (const unsigned char *)value; *p != 0; ++p) {
+            if (*p == '"' || *p == '\\') {
+                out += '\\';
+                out += (char)*p;
+            } else if (*p < 0x20) {
+                out += "\\u00";
+                out += hex[*p >> 4];
+                out += hex[*p & 15];
+            } else {
+                out += (char)*p;
+            }
+        }
+    }
+    out += '"';
+}
+
+std::string character_catalog_json(const char *directory) {
+    PortCharacterInfo packages[PORT_CHARACTER_MAX];
+    std::vector<PortCharacterAssetInfo> assets(PORT_CHARACTER_MAX_ASSETS);
+    int count = PortCharacters_EnumerateDirectory(directory, packages, PORT_CHARACTER_MAX);
+    std::string json;
+    json.reserve(4096);
+    json += "{\"schema\":1,\"packages\":[";
+    if (count < 0) count = 0;
+    for (int i = 0; i < count; ++i) {
+        if (i != 0) json += ',';
+        const PortCharacterInfo &info = packages[i];
+        json += "{\"runtime_id\":";
+        json += std::to_string((unsigned long long)info.runtime_id);
+        json += ",\"base_character_id\":";
+        json += std::to_string(info.base_character_id);
+        json += ",\"id\":";
+        append_json_string(json, info.package_id);
+        json += ",\"name\":";
+        append_json_string(json, info.name);
+        json += ",\"version\":";
+        append_json_string(json, info.version);
+        json += ",\"directory\":";
+        append_json_string(json, info.directory);
+        int asset_count = PortCharacters_GetPackageAssets(
+                &info, assets.data(), (int)assets.size());
+        if (asset_count < 0) asset_count = 0;
+        json += ",\"assets_count\":";
+        json += std::to_string(asset_count);
+        json += ",\"assets\":[";
+        for (int a = 0; a < asset_count; ++a) {
+            if (a != 0) json += ',';
+            json += "{\"path\":";
+            append_json_string(json, assets[a].relative_path);
+            json += ",\"size_bytes\":";
+            json += std::to_string((unsigned long long)assets[a].size_bytes);
+            json += '}';
+        }
+        json += "]}";
+    }
+    json += "]}";
+    return json;
 }
 
 } // namespace
 
 extern "C" JNIEXPORT jboolean JNICALL Java_com_dragonlr_bt3_GameActivity_nativeRunning(JNIEnv *, jclass) {
-    return sGameRunning ? JNI_TRUE : JNI_FALSE;
+    return Android_InputIsGameRunning() ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT void JNICALL Java_com_dragonlr_bt3_GameActivity_nativeTrimCaches(JNIEnv *, jclass) {
+    if (Android_InputIsGameRunning()) {
+        Android_GameApiTrimCaches();
+    }
 }
 
 extern "C" JNIEXPORT jboolean JNICALL Java_com_dragonlr_bt3_GameActivity_nativeSettingsOpen(JNIEnv *, jclass) {
-    UiOpenFunction isOpen = sUiOpenFunction.load(std::memory_order_acquire);
-    return isOpen != nullptr && isOpen() ? JNI_TRUE : JNI_FALSE;
+    return Android_GameApiSettingsOpen() ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL Java_com_dragonlr_bt3_GameActivity_nativeToggleSettings(JNIEnv *, jclass) {
+    return Android_GameApiToggleSettings() ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL Java_com_dragonlr_bt3_GameActivity_nativeMenuTouch(JNIEnv *, jclass) {
+    return Android_GameApiMenuTouch() ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL Java_com_dragonlr_bt3_GameActivity_nativeMiscButton(JNIEnv *, jclass, jint click) {
+    return Android_GameApiMiscButton((int)click) ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT void JNICALL Java_com_dragonlr_bt3_GameActivity_nativeAppPause(JNIEnv *, jclass, jboolean paused) {
+    Android_GameApiAppPause(paused == JNI_TRUE);
+}
+
+extern "C" JNIEXPORT void JNICALL Java_com_dragonlr_bt3_GameActivity_nativeThermal(JNIEnv *, jclass, jint status) {
+    Android_GameApiThermal((int)status);
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_dragonlr_bt3_GameActivity_nativeButton(JNIEnv *, jclass, jint button, jboolean down) {
-    std::lock_guard<std::mutex> lock(sPadLock);
-    if (SDL_Joystick *pad = touch_pad()) {
-        SDL_SetJoystickVirtualButton(pad, button, down == JNI_TRUE);
-    }
+    Android_InputButton(button, down);
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_dragonlr_bt3_GameActivity_nativeAxis(JNIEnv *, jclass, jint axis, jint value) {
-    std::lock_guard<std::mutex> lock(sPadLock);
-    if (SDL_Joystick *pad = touch_pad()) {
-        SDL_SetJoystickVirtualAxis(pad, axis, (Sint16)value);
-    }
+    Android_InputAxis(axis, value);
 }
 
 // The launcher performs the one-time extraction before adding an ISO to its library.
-extern "C" JNIEXPORT void JNICALL Java_com_dragonlr_bt3_LauncherActivity_nativeStartExtraction(
+extern "C" JNIEXPORT jbyteArray JNICALL Java_com_dragonlr_bt3_LauncherActivity_nativeGetCharacterCatalog(
+        JNIEnv *env, jclass, jstring charactersDirectory) {
+    if (charactersDirectory == NULL) return NULL;
+    const char *directory = env->GetStringUTFChars(charactersDirectory, NULL);
+    if (directory == NULL) return NULL;
+
+    jbyteArray result = NULL;
+    try {
+        std::string json = character_catalog_json(directory);
+        if (json.size() <= (size_t)INT_MAX) {
+            result = env->NewByteArray((jsize)json.size());
+            if (result != NULL && !json.empty()) {
+                env->SetByteArrayRegion(result, 0, (jsize)json.size(),
+                                        reinterpret_cast<const jbyte *>(json.data()));
+            }
+        }
+    } catch (...) {
+        // Do not allow native allocation/serialization failures to unwind through JNI.
+        result = NULL;
+    }
+
+    env->ReleaseStringUTFChars(charactersDirectory, directory);
+    return result;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL Java_com_dragonlr_bt3_IsoExtractionService_nativeStartExtraction(
         JNIEnv *env, jclass, jstring root, jstring iso, jstring installName, jstring diagnosticPath) {
-    if (root == NULL || iso == NULL || installName == NULL || diagnosticPath == NULL) return;
-    const char *r = env->GetStringUTFChars(root, NULL);
-    const char *i = env->GetStringUTFChars(iso, NULL);
-    const char *n = env->GetStringUTFChars(installName, NULL);
-    const char *d = env->GetStringUTFChars(diagnosticPath, NULL);
-    if (r != NULL && i != NULL && n != NULL && d != NULL) {
-        std::string rootPath(r);
-        if (rootPath.empty() || rootPath.back() != '/') rootPath += '/';
-        Native_SetDiagnosticPath(d);
-        Native_Start(rootPath, i, "", n);
+    if (root == NULL || iso == NULL || installName == NULL || diagnosticPath == NULL) return JNI_FALSE;
+    const char *r = NULL, *i = NULL, *n = NULL, *d = NULL;
+    bool started = false;
+    try {
+        r = env->GetStringUTFChars(root, NULL);
+        if (r != NULL) i = env->GetStringUTFChars(iso, NULL);
+        if (i != NULL) n = env->GetStringUTFChars(installName, NULL);
+        if (n != NULL) d = env->GetStringUTFChars(diagnosticPath, NULL);
+        if (r != NULL && i != NULL && n != NULL && d != NULL) {
+            std::string rootPath(r);
+            if (rootPath.empty() || rootPath.back() != '/') rootPath += '/';
+            Native_SetDiagnosticPath(d);
+            started = Native_Start(rootPath, i, "", n);
+        }
+    } catch (...) {
+        started = false;
     }
     if (r != NULL) env->ReleaseStringUTFChars(root, r);
     if (i != NULL) env->ReleaseStringUTFChars(iso, i);
     if (n != NULL) env->ReleaseStringUTFChars(installName, n);
     if (d != NULL) env->ReleaseStringUTFChars(diagnosticPath, d);
+    return started ? JNI_TRUE : JNI_FALSE;
 }
 
-extern "C" JNIEXPORT jstring JNICALL Java_com_dragonlr_bt3_LauncherActivity_nativePollExtraction(
+extern "C" JNIEXPORT jstring JNICALL Java_com_dragonlr_bt3_IsoExtractionService_nativePollExtraction(
         JNIEnv *env, jclass) {
     std::string line;
     return Native_Poll(line) ? env->NewStringUTF(line.c_str()) : NULL;
 }
 
-extern "C" JNIEXPORT jboolean JNICALL Java_com_dragonlr_bt3_LauncherActivity_nativeExtractionRunning(
+extern "C" JNIEXPORT jboolean JNICALL Java_com_dragonlr_bt3_IsoExtractionService_nativeExtractionRunning(
         JNIEnv *, jclass) {
     return Native_Running() ? JNI_TRUE : JNI_FALSE;
 }
 
-extern "C" JNIEXPORT void JNICALL Java_com_dragonlr_bt3_LauncherActivity_nativeJoinExtraction(
+extern "C" JNIEXPORT jboolean JNICALL Java_com_dragonlr_bt3_IsoExtractionService_nativeJoinExtraction(
         JNIEnv *, jclass) {
-    Native_Join();
+    try {
+        return Native_Join() ? JNI_TRUE : JNI_FALSE;
+    } catch (...) {
+        return JNI_FALSE;
+    }
 }
 
 int main(int, char **) {
@@ -400,8 +521,6 @@ int main(int, char **) {
     }
     setvbuf(stderr, NULL, _IONBF, 0);
     setvbuf(stdout, NULL, _IONBF, 0);
-    SDL_SetLogOutputFunction(session_log_output, NULL);
-    SDL_Log("bt3: SDL log redirection active; SDL messages are routed to the session log");
     install_crash_handlers();
     fprintf(stderr, "\n=== MOTOR NATIVO / PROCESO :game ===\n");
     fprintf(stderr, "bt3: Android, data in %s\n", root.c_str());
@@ -410,8 +529,19 @@ int main(int, char **) {
     if (!copy_asset("bt3.dat", root + "bt3.dat") || !copy_asset("bt3.mem", root + "bt3.mem")) {
         return fail("Faltan archivos dentro de la app (bt3.dat / bt3.mem).");
     }
-    if (!copy_asset("sys_01.mp3", root + "sys_01.mp3")) {
-        fprintf(stderr, "bt3: aviso: no se pudo copiar sys_01.mp3; el easter egg de audio no estará disponible.\n");
+    install_fonts(root);
+    install_translations(root);
+    // The creepy easter egg uses miniaudio's file decoder (fopen), not SDL's
+    // APK asset stream, so make its bundled clip available in the working directory.
+    {
+        const int64_t want = asset_size("sys_01.mp3");
+        const std::string target = root + "sys_01.mp3";
+        struct stat st;
+        if (want >= 0 &&
+            (stat(target.c_str(), &st) != 0 || (int64_t)st.st_size != want) &&
+            !copy_asset("sys_01.mp3", target)) {
+            fprintf(stderr, "bt3: creepy easter egg audio could not be installed\n");
+        }
     }
     const std::string selectedIso = activity_extra("dragonlr.iso.path");
     const std::string installName = activity_extra("dragonlr.iso.install");
@@ -420,17 +550,18 @@ int main(int, char **) {
     if (!Native_Installed(dataBase, installName) && Native_Installed(root, installName)) {
         dataBase = root; // unpacked into the shared storage by an earlier version
     }
-    if (!Native_Installed(dataBase, installName) && !install(dataBase, selectedIso, installName)) {
+    if (!Native_Installed(dataBase, installName) && !Android_InstallGameData(dataBase, selectedIso, installName)) {
         return 0;
     }
     setenv("HOME", root.c_str(), 1);
     setenv("TMPDIR", root.c_str(), 1);
+    // The launcher, Java touch overlay and native in-game settings share this file.
+    setenv("BT3_SETTINGS", (root + "bt3_settings.txt").c_str(), 1);
     setenv("BT3_PROGRAM", (root + "bt3").c_str(), 1);
     const std::string dataRoot = dataBase + "gamedata/" + (installName.empty() ? "" : installName + "/");
     fprintf(stderr, "bt3: game data in %s\n", dataRoot.c_str());
     setenv("BT3_DATA", dataRoot.c_str(), 1);
     setenv("BT3_GS", "gpu", 1);
-    setenv("BT3_STAGE_HD_DEBUG", "1", 1); // temporary full-screen ImGui diagnostics for embedded stage textures
     // Keep every user-added resource in the same shared folders shown by the Launcher.
     // Lua scripts and disc-file replacements both use the shared gamedata/mods directory.
     const std::string modsDir = root + "gamedata/mods";
@@ -446,27 +577,37 @@ int main(int, char **) {
     const std::string selectedStagesDir =
             !is_directory(stagesDir) && is_directory(legacyStagesDir) ? legacyStagesDir : stagesDir;
     setenv("BT3_STAGES", selectedStagesDir.c_str(), 1);
+    // What the launcher downloads (Extra modules, map packs) lives in the app's private storage, where a file
+    // manager does not reach. The engine reads it as a second folder after the shared one.
+    if (internal != NULL) {
+        const std::string privateContent = std::string(internal) + "/content/";
+        setenv("BT3_MODS_PRIVATE", (privateContent + "mods/Extra").c_str(), 1);
+        setenv("BT3_STAGES_PRIVATE", (privateContent + "stages").c_str(), 1);
+        fprintf(stderr, "bt3: private downloads in %s\n", privateContent.c_str());
+    }
     fprintf(stderr, "bt3: shared mods in %s\n", modsDir.c_str());
     fprintf(stderr, "bt3: shared songs in %s\n", songsDir.c_str());
     fprintf(stderr, "bt3: shared stages in %s\n", selectedStagesDir.c_str());
 
     std::string why;
-    void *game = load_game(why);
+    void *game = Android_LoadGame(why);
     if (game == NULL) {
         return fail(why.c_str());
     }
-    sUiOpenFunction.store((UiOpenFunction)dlsym(game, "Port_AndroidUiOpen"), std::memory_order_release);
-    int (*run)(int, char **) = (int (*)(int, char **))dlsym(game, "Port_AndroidMain");
-    if (run == NULL) {
+    if (!Android_GameApiResolve(game)) {
         return fail("La biblioteca del juego no tiene su punto de entrada.");
+    }
+    PortDeviceInfo deviceInfo;
+    if (Android_DeviceInfoQuery(&deviceInfo)) {
+        Android_GameApiSetDeviceInfo(&deviceInfo);
     }
     static char name[] = "bt3";
     static char *argv[] = {name, NULL};
-    sGameRunning = true;
+    Android_InputSetGameRunning(true);
     fprintf(stderr, "bt3: entrando en Port_AndroidMain\n");
-    int result = run(1, argv);
-    sGameRunning = false;
-    sUiOpenFunction.store(nullptr, std::memory_order_release);
+    int result = Android_GameApiRun(1, argv);
+    Android_InputSetGameRunning(false);
+    Android_GameApiReset();
     fprintf(stderr, "bt3: Port_AndroidMain retorno con codigo %d\n", result);
     fprintf(stderr, "=== FIN NORMAL DEL MOTOR NATIVO ===\n");
     _exit(result); // the library cannot be started a second time in the same process

@@ -1,5 +1,6 @@
 #include "common.h"
 #include "battle/hud_a.h"
+extern void *gHudNotice;
 #include "battle/battle.h"
 #include "sys/heap.h"
 
@@ -77,6 +78,19 @@ extern s32 BtlSide_GetSwitchTargetHpMax(s32 side);
 extern s32 BtlSide_GetSwitchTarget(s32 side);
 extern s32 BtlCtrl_IsSwitching(s32 side);
 extern s32 BtlCtrl_TestProgressFrameBit(void);
+
+/* Hide only the native technique announcement (notice id 8) when a HUD mod replaces it. */
+#ifdef PORT
+extern int Mods_HudHidden(void);
+#endif
+static s32 Hud_DrawNativeNotice(void) {
+#ifdef PORT
+    if (gHudNotice != NULL && *((s32 *)((u8 *)gHudNotice + 0x10)) == 8 && (Mods_HudHidden() & 256) != 0) {
+        return 0;
+    }
+#endif
+    return 1;
+}
 #ifdef PORT
 extern int Port_GameplayModern(void); /* plat_settings.c: modern HUD replaces the native team overlay */
 #endif
@@ -190,7 +204,20 @@ void HudNode_Update(HudNode *node) {
 #define PORT_HUD_TIMER_END 0x75
 #define PORT_HUD_COMBO_BEGIN 0x76
 #define PORT_HUD_COMBO_END 0x77
+#define PORT_HUD_TEAM_BEGIN 0x78
+#define PORT_HUD_TEAM_END 0x79
+#define PORT_HUD_PROMPT_BEGIN 0x7A
+#define PORT_HUD_PROMPT_END 0x7B
+#define PORT_HUD_NOTICE_BEGIN 0x7C
+#define PORT_HUD_NOTICE_END 0x7D
+#define PORT_HUD_CAPTION_BEGIN 0x7E
+#define PORT_HUD_CAPTION_END 0x7F
+#define PORT_HUD_TECHNIQUE_BEGIN 0x80
+#define PORT_HUD_TECHNIQUE_END 0x81
+#define PORT_HUD_SKILL_BEGIN 0x82
+#define PORT_HUD_SKILL_END 0x83
 extern void Port_GsMarker(s32 effect);
+extern int Mods_HudHidden(void);
 #endif
 
 void HudNode_Draw(HudNode *node, s32 mirror) {
@@ -212,9 +239,11 @@ void HudNode_Draw(HudNode *node, s32 mirror) {
     if (node == gHud->caption) {
         Port_GsMarker(PORT_2D_BY_POS); /* captions (technique names) appear on either side: the side they are on */
     }
-    if (node == gHud->gauge) {
-        Port_GsMarker(PORT_HUD_GAUGE_BEGIN);
-    }
+    if (node == gHud->gauge) Port_GsMarker(PORT_HUD_GAUGE_BEGIN);
+    if (node == gHud->team) Port_GsMarker(PORT_HUD_TEAM_BEGIN);
+    if (node == gHud->prompt) Port_GsMarker(PORT_HUD_PROMPT_BEGIN);
+    if (node == gHud->notice) Port_GsMarker(PORT_HUD_NOTICE_BEGIN);
+    if (node == gHud->caption) Port_GsMarker(PORT_HUD_CAPTION_BEGIN);
     if (node == gHud->timer) {
         Port_GsMarker(PORT_HUD_TIMER_BEGIN);
     }
@@ -252,9 +281,11 @@ void HudNode_Draw(HudNode *node, s32 mirror) {
     if (node == gHud->notice) {
         Port_GsMarker(PORT_2D_CENTER);
     }
-    if (node == gHud->gauge) {
-        Port_GsMarker(PORT_HUD_GAUGE_END);
-    }
+    if (node == gHud->gauge) Port_GsMarker(PORT_HUD_GAUGE_END);
+    if (node == gHud->team) Port_GsMarker(PORT_HUD_TEAM_END);
+    if (node == gHud->prompt) Port_GsMarker(PORT_HUD_PROMPT_END);
+    if (node == gHud->notice) Port_GsMarker(PORT_HUD_NOTICE_END);
+    if (node == gHud->caption) Port_GsMarker(PORT_HUD_CAPTION_END);
     if (node == gHud->timer) {
         Port_GsMarker(PORT_HUD_TIMER_END);
     }
@@ -573,7 +604,7 @@ void Hud_PreUpdate(void) {
             HudTeam_SetSwitching(side, v);
         }
     }
-    if (BtlCtrl_TestProgressFrameBit()) {
+    if (BtlCtrl_TestProgressFrameBit() && (Mods_HudHidden() & 256) == 0) {
         HudNotice_Show(8);
     }
 }
@@ -630,7 +661,7 @@ void Hud_Draw(void) {
 #endif
     if (Battle_GetMode() == 7) {
         HudNode_Update(gHud->caption);
-        HudNode_Draw(gHud->caption, 0);
+        if ((Mods_HudHidden() & 64) == 0) HudNode_Draw(gHud->caption, 0);
     } else if (BtlGame_IsReplay()) {
         switch (gHud->replayMode) {
             case 0:
@@ -671,7 +702,7 @@ void Hud_Draw(void) {
                     HudNode_Update(gHud->notice);
                 }
                 HudNode_Update(gHud->caption);
-                HudNode_Draw(gHud->caption, 0);
+                if ((Mods_HudHidden() & 64) == 0) HudNode_Draw(gHud->caption, 0);
                 break;
             case 1:
                 if (gHud->flags & HUD_SHOW_GAUGES) {
@@ -707,7 +738,9 @@ void Hud_Draw(void) {
                         HudNode_Update(gHud->prompt);
                         HudNode_Draw(gHud->prompt, 0);
                     }
-                    HudPrompt_DrawNames();
+                    Port_GsMarker(PORT_HUD_TECHNIQUE_BEGIN);
+                    if ((Mods_HudHidden() & 256) == 0) HudPrompt_DrawNames();
+                    Port_GsMarker(PORT_HUD_TECHNIQUE_END);
                 }
                 if (gHud->flags & HUD_SHOW_COMBO) {
                     HudCombo_SelectSide(0);
@@ -720,7 +753,7 @@ void Hud_Draw(void) {
                 }
                 if (gHud->flags & HUD_SHOW_NOTICE) {
                     HudNode_Update(gHud->notice);
-                    HudNode_Draw(gHud->notice, 0);
+                    if (Hud_DrawNativeNotice()) HudNode_Draw(gHud->notice, 0);
                 }
                 HudNode_Update(gHud->caption);
                 break;
@@ -798,7 +831,9 @@ void Hud_Draw(void) {
                 HudNode_Update(gHud->prompt);
                 HudNode_Draw(gHud->prompt, 0);
             }
-            HudPrompt_DrawNames();
+            Port_GsMarker(PORT_HUD_TECHNIQUE_BEGIN);
+            if ((Mods_HudHidden() & 256) == 0) HudPrompt_DrawNames();
+            Port_GsMarker(PORT_HUD_TECHNIQUE_END);
         }
         if (gHud->flags & HUD_SHOW_COMBO) {
             HudCombo_SelectSide(0);
@@ -811,16 +846,11 @@ void Hud_Draw(void) {
         }
         if (gHud->flags & HUD_SHOW_NOTICE) {
             HudNode_Update(gHud->notice);
-            HudNode_Draw(gHud->notice, 0);
+            if (Hud_DrawNativeNotice()) HudNode_Draw(gHud->notice, 0);
         }
     }
-#ifdef PORT
-    {
-        extern void PortTbo_SparSign(void); /* menu/port_tbo.c: Train While Waiting's sign over its sparring fight */
-
-        PortTbo_SparSign();
-    }
-#endif
+    Port_GsMarker(PORT_HUD_SKILL_BEGIN);
     HudSkillPanel_Draw();
+    Port_GsMarker(PORT_HUD_SKILL_END);
     Hud_ClearTexMarks();
 }

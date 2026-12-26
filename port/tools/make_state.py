@@ -13,7 +13,7 @@ Usage: port/tools/make_state.py  (run by link.py after a successful link; BT3_CC
 import bisect, itertools, pathlib, re, sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from toolchain import OBJ, DATA, EXE, MAC, ANDROID
+from toolchain import OBJ, DATA, EXE
 
 PORT_STATE = {"headless", "mathf_pc", "plat_file", "plat_libm", "plat_mc", "plat_mem", "plat_sndstate", "plat_stub", "plat_sys", "softfloat_ps2",
               "vu0_a", "vu0_b", "gs_marker"}
@@ -31,62 +31,6 @@ def is_game(obj):
         # not the ones that only show or configure (crash report, movies, settings, the GS glue)
         return p.stem[3:] in PORT_STATE
     return True
-
-def mac_map(text):
-    """ld64's map (the macOS build) lists symbols, not input sections: "address size [file] name", the files numbered
-    at the top. A game variable is a symbol of a game object in __DATA's __data, __common or __bss (not __porthst,
-    the port's PORT_HOST variables). Addresses become game addresses: offsets in the window that starts 0x20000000
-    below the program (port/src/port_addr.h). Returns (game ranges, the port's ranges, the map's text for the marks)."""
-    files = {int(m.group(1)): m.group(2) for m in re.finditer(r"^\[\s*(\d+)\] (.*)$", text, re.M)}
-    sect = text[text.index("# Sections:"):text.index("# Symbols:")]
-    writable = []
-    for m in re.finditer(r"^0x([0-9A-Fa-f]+)\s+0x([0-9A-Fa-f]+)\s+(\S+)\s+(\S+)$", sect, re.M):
-        if m.group(3) == "__DATA" and m.group(4) in ("__data", "__common", "__bss"):
-            a = int(m.group(1), 16)
-            writable.append((a, a + int(m.group(2), 16)))
-    syms = text[text.index("# Symbols:"):]
-    syms = syms[:syms.index("# Dead Stripped Symbols:")] if "# Dead Stripped Symbols:" in syms else syms
-    window = int(re.search(r"^0x([0-9A-Fa-f]+)\s+0x0+\s+\[\s*\d+\] __mh_execute_header$", syms, re.M).group(1), 16) - 0x20000000
-    ranges, others, marks = [], [], {}
-    for m in re.finditer(r"^0x([0-9A-Fa-f]+)\s+0x([0-9A-Fa-f]+)\s+\[\s*(\d+)\] (\S+)$", syms, re.M):
-        a, size = int(m.group(1), 16), int(m.group(2), 16)
-        if m.group(4) in ("_gPortResim", "_gPortVBlanks"):
-            marks[m.group(4)[1:]] = a - window
-        if size == 0 or not any(x <= a < y for x, y in writable):
-            continue
-        (ranges if is_game(files.get(int(m.group(3)), "")) else others).append((a - window, a - window + size))
-    return ranges, others, "".join(f"   0x{v:x} {k}\n" for k, v in marks.items())
-
-def linux_map(text):
-    """GNU ld's map: input sections, each with its object."""
-    text = text[text.index("Linker script and memory map"):]
-    out = None
-    ranges = []
-    others = []
-    lines = text.splitlines()
-    i = 0
-    while i < len(lines):
-        l = lines[i]
-        i += 1
-        m = re.match(r"^(\.[A-Za-z0-9_.]+|COMMON)\b", l)
-        if m and not l.startswith(" "):
-            out = m.group(1)          # an output section starts
-            continue
-        if not l.startswith(" ") or l.startswith("  "):
-            continue
-        # an input section: " name addr size object", or the name alone with the rest on the next line
-        parts = l.split()
-        if len(parts) == 1 and i < len(lines):
-            parts += lines[i].split()
-            i += 1
-        if len(parts) < 4 or not parts[1].startswith("0x") or not parts[2].startswith("0x"):
-            continue
-        if out is None or not out.startswith(WRITABLE):
-            continue
-        addr, size, obj = int(parts[1], 16), int(parts[2], 16), " ".join(parts[3:])
-        if size and addr:
-            (ranges if is_game(obj) else others).append((addr, addr + size))
-    return ranges, others, text
 
 def lld_map(text):
     """lld's map (the Android build): "VMA LMA Size Align  object:(section)" lines, the symbols under them. Addresses
@@ -110,12 +54,7 @@ def lld_map(text):
 
 def main():
     text = pathlib.Path(str(EXE) + ".map").read_text(errors="replace")
-    if ANDROID:
-        ranges, others, text = lld_map(text)
-    elif MAC:
-        ranges, others, text = mac_map(text)
-    else:
-        ranges, others, text = linux_map(text)
+    ranges, others, text = lld_map(text)
     ranges.sort()
     others.sort()
     starts = [x for x, _ in others]

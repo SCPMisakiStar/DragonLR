@@ -12,8 +12,6 @@
  * from the versus mode's archive (gMenuArc5, as Duel_Main reads it).
  */
 
-extern s32 PortTbo_Run(void); /* menu/port_tbo.c: 1 = left for "Train While Waiting" (its fight is set up) */
-
 s32 gPortScreen;
 
 /* ---------------------------------------------------------------------------------------------- how a screen draws
@@ -148,9 +146,25 @@ s32 Ps_Wrap(s32 v, s32 lo, s32 hi) {
 extern int Port_PageAspectMilli(void); /* port/src/plat_stub.c: the shape the menus are shown in (4:3 with "4:3 in menus", else the window's), width / height * 1000 */
 
 static f32 sPsPx, sPsPy, sPsPw = 512.0f, sPsPh = 448.0f; /* the page on the screen, set once a frame */
+static f32 sPsShift; /* a page coming in (Tb_PageIn): what it draws is moved this far right (from the left, as the hub's bars come) */
+static s32 sPsRaw; /* 1: the page is the GS's own 512 x 448 and the letters are not narrowed (a screen the renderer already shows at its true shape) */
 static s32 sPsAlign;                                      /* 0 a line starts at its x, 1 is centred on it, 2 ends there */
 
+/* A screen drawn in the GS's own coordinates, like a Flash movie's clips (menu_x_c.c's MISC row among the Options
+   plates): no page of its own, letters at the width the renderer already gives that screen. 0 gives the page back. */
+void Ps_PageGs(s32 on) {
+    sPsRaw = on != 0;
+    if (on) {
+        sPsPx = 0.0f;
+        sPsPy = 0.0f;
+        sPsPw = 512.0f;
+        sPsPh = 448.0f;
+        sPsShift = 0.0f;
+    }
+}
+
 void Ps_PageSet(void) {
+    sPsRaw = 0;
     f32 aspect = (f32)Port_PageAspectMilli() / 1000.0f;
     f32 page = 4.0f / 3.0f;
 
@@ -165,8 +179,6 @@ void Ps_PageSet(void) {
     sPsPy = (448.0f - sPsPh) * 0.5f;
 }
 
-/* A page coming in (Tb_PageIn): what it draws is moved this far right (from the left, as the hub's bars come). */
-static f32 sPsShift;
 
 void Ps_SetShift(f32 x) {
     sPsShift = x;
@@ -350,9 +362,12 @@ void Ps_Align(s32 align) {
 /* Across, a letter's share of the page: the page is stretched to the picture's width, so with the menu layout
    "Widescreen" in a wider picture the letters are narrowed by as much, and keep their shape (plat_stub.c) */
 extern float Port_MenuTextNarrow(void);
+static f32 ps_narrow(void) {
+    return sPsRaw ? 1.0f : Port_MenuTextNarrow();
+}
 
 f32 Ps_TextWidth(char *str, f32 scale) {
-    return (f32)PortTbo_TextMeasure(str, 0) / 1000.0f * PS_CELL_UNITS * scale * PS_CAP_OF_CELL * PS_UNIT_X * Port_MenuTextNarrow();
+    return (f32)PortTbo_TextMeasure(str, 0) / 1000.0f * PS_CELL_UNITS * scale * PS_CAP_OF_CELL * PS_UNIT_X * ps_narrow();
 }
 
 /* Where a line of `scale` starts (its y) for its capitals to be centred on `middle`. */
@@ -385,7 +400,7 @@ u32 Ps_Mix(u32 a, u32 b, f32 t) {
    `top` to `bottom` in that many bands. */
 void Ps_Line(s32 id, f32 x, f32 base, f32 cap, f32 fit, u32 top, u32 bottom, u32 line, s32 bands, s32 alpha) {
     f32 ky = cap / 1000.0f;
-    f32 kx = ky * fit * PS_UNIT_X * Port_MenuTextNarrow();
+    f32 kx = ky * fit * PS_UNIT_X * ps_narrow();
     f32 x0 = x - (f32)PortTbo_TextInfo(id, 4) * kx;
     f32 x1 = x0 + (f32)PortTbo_TextInfo(id, 1) * kx;
     f32 y0 = base - (f32)PortTbo_TextInfo(id, 3) * ky;
@@ -419,7 +434,7 @@ void Ps_TextExOuterXY(f32 x, f32 y, char *str, f32 scaleX, f32 scaleY, f32 width
     if (str[0] == 0 || (id = PortTbo_TextId(str, 0)) < 0) {
         return;
     }
-    w = (f32)PortTbo_TextInfo(id, 0) / 1000.0f * PS_CELL_UNITS * scaleX * PS_CAP_OF_CELL * PS_UNIT_X * Port_MenuTextNarrow();
+    w = (f32)PortTbo_TextInfo(id, 0) / 1000.0f * PS_CELL_UNITS * scaleX * PS_CAP_OF_CELL * PS_UNIT_X * ps_narrow();
     if (width > 0.0f && w > width) {
         fit = width / w;
         if (fit < 0.6f) {
@@ -477,7 +492,7 @@ void Ps_Heading(f32 x, f32 y, char *str, f32 scale, f32 width, s32 alpha) {
     if (str[0] == 0 || (id = PortTbo_TextId(str, 2)) < 0) {
         return;
     }
-    w = (f32)PortTbo_TextInfo(id, 0) / 1000.0f * cap * PS_UNIT_X * Port_MenuTextNarrow();
+    w = (f32)PortTbo_TextInfo(id, 0) / 1000.0f * cap * PS_UNIT_X * ps_narrow();
     if (width > 0.0f && w > width) {
         fit = width / w;
         if (fit < 0.6f) {
@@ -490,7 +505,7 @@ void Ps_Heading(f32 x, f32 y, char *str, f32 scale, f32 width, s32 alpha) {
     } else if (sPsAlign == 2) {
         x -= w;
     }
-    kx = ky * fit * PS_UNIT_X * Port_MenuTextNarrow();
+    kx = ky * fit * PS_UNIT_X * ps_narrow();
     x0 = x - (f32)PortTbo_TextInfo(id, 4) * kx;
     y0 = y + cell * PS_BASE_OF_CELL - (f32)PortTbo_TextInfo(id, 3) * ky;
     Ps_Sprite(id, x0, y0, x0 + (f32)PortTbo_TextInfo(id, 1) * kx, y0 + (f32)PortTbo_TextInfo(id, 2) * ky, 0.0f, 0.0f, 1.0f, 1.0f,
@@ -501,7 +516,7 @@ void Ps_Heading(f32 x, f32 y, char *str, f32 scale, f32 width, s32 alpha) {
    menu's own), white with a thin dark edge ---- */
 
 f32 Ps_MsgWidth(char *str, f32 scale) {
-    return (f32)PortTbo_TextMeasure(str, 1) / 1000.0f * PS_MSG_CAP * scale * PS_UNIT_X * Port_MenuTextNarrow();
+    return (f32)PortTbo_TextMeasure(str, 1) / 1000.0f * PS_MSG_CAP * scale * PS_UNIT_X * ps_narrow();
 }
 
 void Ps_Msg(f32 x, f32 y, char *str, f32 scale, s32 alpha) {
@@ -629,12 +644,6 @@ s32 PortScreen_Main(void) {
         gMenuArc5 = File_LoadSync(gProgress->baseFile, NULL, 0);
     }
     switch (screen) {
-    case PORT_SCREEN_TBO:
-        Bgm_Play(0x10B16 + 2);
-        result = PortTbo_Run();
-        Adx_StopAll();
-        gProgress->mode = result ? 45 : 4; /* the Ultimate Training's fight, or back to the main menu */
-        break;
     default:
         gProgress->mode = 4;
         break;

@@ -1,0 +1,95 @@
+name: Android integration validation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android-validation:
+    if: github.repository == 'SCPMisakiStar/DragonLR'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install native build tools
+        run: |
+          # GitHub-hosted runners may include a Microsoft package feed that intermittently
+          # returns HTTP 403. It is not needed for this Android toolchain.
+          for source in /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+            [ -f "$source" ] || continue
+            if grep -q "packages.microsoft.com" "$source"; then
+              sudo rm -f "$source"
+            fi
+          done
+          sudo apt-get update -q
+          sudo apt-get install -y -q llvm-20 llvm-20-dev clang-20 lld-20 glslang-tools ninja-build cmake patch
+
+      - name: Install Python dependencies
+        run: python3 -m pip install --break-system-packages libclang pillow
+
+      - name: Character package native tests
+        run: |
+          set -e
+          cc -std=gnu99 -Wall -Wextra -fsanitize=address,undefined -Iport/include \
+            port/tests/characters/test_character_loader.c \
+            port/src/plat_character_loader.c port/src/plat_character_decode.c \
+            -o /tmp/character_loader_test
+          /tmp/character_loader_test
+          cc -std=gnu99 -Wall -Wextra -fsanitize=address,undefined -Iport/include \
+            port/tests/characters/test_character_decode.c port/src/plat_character_decode.c \
+            -o /tmp/character_decode_test
+          /tmp/character_decode_test
+          cc -std=gnu99 -Wall -Wextra -fsanitize=address,undefined -Iport/include \
+            port/tests/characters/test_character_identity.c port/src/plat_characters.c \
+            -o /tmp/character_identity_test
+          /tmp/character_identity_test
+          cc -std=gnu99 -Wall -Wextra -fsanitize=address,undefined -Iport/include \
+            port/tests/characters/test_character_runtime.c port/src/plat_characters.c \
+            port/src/plat_character_loader.c port/src/plat_character_decode.c \
+            port/src/plat_character_runtime.c -o /tmp/character_runtime_test
+          /tmp/character_runtime_test
+          cc -std=gnu99 -Wall -Wextra -fsanitize=address,undefined -Iport/include \
+            port/tests/characters/test_pak_inspector.c port/src/plat_pak_inspector.c \
+            -o /tmp/pak_inspector_test
+          /tmp/pak_inspector_test
+
+      - name: DLC core tests
+        run: sh port/tests/dlc/run.sh
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Android NDK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          echo "BT3_LLVM=/usr/lib/llvm-20/bin" >> "$GITHUB_ENV"
+
+      - name: Build Android native libraries
+        run: bash port/android/build.sh
+
+      - name: Build unsigned debug APK
+        run: gradle -p port/android assembleDebug --no-daemon --max-workers=2
+
+      - name: Preserve native symbols and APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-integration-${{ github.run_number }}
+          path: |
+            port/build/libbt3.so
+            port/build/libbt3.so.map
+            port/build/link.rsp
+            port/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+
+# Revalidation trigger after the subsystem-level merge (92807a5).

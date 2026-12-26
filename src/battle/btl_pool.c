@@ -21,19 +21,37 @@ void BtlPool_Init(s32 arg) {
     s32 size;
 
     gBtlPoolInitArg = arg;
+    if (gBtlPool != NULL) {
+        return;
+    }
     gBtlPool = Heap_Alloc(sizeof(BtlPool), 0x20, 0, HEAP_ANY);
+    if (gBtlPool == NULL) {
+        return;
+    }
     memset(gBtlPool, 0, sizeof(BtlPool));
     gBtlPool->arenaMask = 0x3FE;
     size = BtlPool_CalcArenaSize();
-    if (size > 0) {
-        ARENA_MEM = Heap_Alloc(size, 0x20, 0, HEAP_ANY);
-        memset(ARENA_MEM, 0, size);
-        BtlPool_CarveArenas();
+    if (size <= 0) {
+        Heap_Free(gBtlPool);
+        gBtlPool = NULL;
+        return;
     }
+    ARENA_MEM = Heap_Alloc(size, 0x20, 0, HEAP_ANY);
+    if (ARENA_MEM == NULL) {
+        Heap_Free(gBtlPool);
+        gBtlPool = NULL;
+        return;
+    }
+    memset(ARENA_MEM, 0, size);
+    BtlPool_CarveArenas();
+    gBtlPool->current = 0;
 }
 
 /* Frees the arena memory and the pool manager. */
 void BtlPool_Term(void) {
+    if (gBtlPool == NULL) {
+        return;
+    }
     if (ARENA_MEM != NULL) {
         Heap_Free(ARENA_MEM);
         ARENA_MEM = NULL;
@@ -46,34 +64,56 @@ void BtlPool_Term(void) {
 
 /* Allocates size bytes (rounded up to 32) from a slot: bump allocation for an arena, the heap otherwise. */
 void *BtlPool_Alloc(s32 slot, s32 size) {
-    s32 aligned = BtlPool_AlignUp32(size);
-    BtlPoolSlot *s = &gBtlPool->slots[slot];
+    s32 aligned;
+    BtlPoolSlot *s;
     void *ptr;
 
+    if (gBtlPool == NULL || slot < 0 || slot >= BTL_POOL_SLOT_COUNT) {
+        return NULL;
+    }
+    aligned = BtlPool_AlignUp32(size);
+    if (aligned <= 0) {
+        return NULL;
+    }
+    s = &gBtlPool->slots[slot];
+    if (s->used < 0 || s->used > 0x7FFFFFFF - aligned) {
+        return NULL;
+    }
     if (gBtlPool->arenaMask & BTL_POOL_ARENA_BIT(slot)) {
+        if (s->base == NULL || s->cur == NULL || s->size <= 0 ||
+                aligned > s->size - s->used) {
+            return NULL;
+        }
         ptr = s->cur;
         s->cur += aligned;
         s->used += aligned;
     } else {
-        s->used += aligned;
         ptr = Heap_Alloc(size, 0x20, 0, HEAP_ANY);
+        if (ptr != NULL) {
+            s->used += aligned;
+        }
     }
     return ptr;
 }
 
 /* Frees a pointer from a slot; a no-op for arena slots, which are only released by BtlPool_Reset. */
 void BtlPool_Free(s32 slot, void *ptr) {
+    if (gBtlPool == NULL || slot < 0 || slot >= BTL_POOL_SLOT_COUNT || ptr == NULL) {
+        return;
+    }
     if (!(gBtlPool->arenaMask & BTL_POOL_ARENA_BIT(slot))) {
-        if (ptr != NULL) {
-            Heap_Free(ptr);
-        }
+        Heap_Free(ptr);
     }
 }
 
 /* Rewinds an arena slot to empty. */
 void BtlPool_Reset(s32 slot) {
-    BtlPoolSlot *s = &gBtlPool->slots[slot];
+    BtlPoolSlot *s;
 
+    if (gBtlPool == NULL || slot < 0 || slot >= BTL_POOL_SLOT_COUNT) {
+        return;
+    }
+    s = &gBtlPool->slots[slot];
     if (gBtlPool->arenaMask & BTL_POOL_ARENA_BIT(slot)) {
         s->cur = s->base;
         s->used = 0;
@@ -82,11 +122,17 @@ void BtlPool_Reset(s32 slot) {
 
 /* Selects the slot that BtlPool_GetCurrent reports. */
 void BtlPool_SetCurrent(s32 slot) {
+    if (gBtlPool == NULL || slot < 0 || slot >= BTL_POOL_SLOT_COUNT) {
+        return;
+    }
     gBtlPool->current = slot;
 }
 
-/* Returns the slot selected by BtlPool_SetCurrent. */
+/* Returns -1 until the pool manager and its arenas are ready. */
 s32 BtlPool_GetCurrent(void) {
+    if (gBtlPool == NULL) {
+        return -1;
+    }
     return gBtlPool->current;
 }
 
@@ -172,6 +218,9 @@ u8 *BtlPool_InitSlot(BtlPoolSlot *slot, s32 size, u8 *mem) {
 
 /* Rounds a size up to a multiple of 32. */
 s32 BtlPool_AlignUp32(s32 size) {
+    if (size <= 0 || size > 0x7FFFFFDF) {
+        return 0;
+    }
     if (size % 32) {
         size = size / 32 * 32 + 32;
     }

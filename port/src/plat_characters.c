@@ -280,17 +280,22 @@ static int validate_asset(const char *package_dir, const char *relative, long *s
     char walk[PORT_CHAR_PATH_MAX + 512];
     struct stat st;
     const char *p;
-    size_t n;
+    size_t n, walk_len, package_len, relative_len;
     if (!safe_relative_path(relative)) return 0;
-    if (strlen(package_dir) + strlen(relative) + 2 >= sizeof(walk)) return 0;
-    snprintf(walk, sizeof(walk), "%s", package_dir);
+    package_len = strlen(package_dir);
+    relative_len = strlen(relative);
+    if (package_len + relative_len + 2 >= sizeof(walk)) return 0;
+    memcpy(walk, package_dir, package_len + 1u);
+    walk_len = package_len;
     p = relative;
     while (*p != '\0') {
         const char *slash = strchr(p, '/');
         n = slash != NULL ? (size_t)(slash - p) : strlen(p);
-        if (strlen(walk) + n + 2 >= sizeof(walk)) return 0;
-        strcat(walk, "/");
-        strncat(walk, p, n);
+        if (walk_len + n + 2 >= sizeof(walk)) return 0;
+        walk[walk_len++] = '/';
+        memcpy(walk + walk_len, p, n);
+        walk_len += n;
+        walk[walk_len] = '\0';
         if (lstat(walk, &st) != 0) return 0;
         if (slash != NULL) {
             if (!S_ISDIR(st.st_mode) || S_ISLNK(st.st_mode)) return 0;
@@ -305,25 +310,85 @@ static int validate_asset(const char *package_dir, const char *relative, long *s
     return 0;
 }
 
-static int read_assets(const char *data, size_t size, CharPackage *pkg, const char *dir) {
+/* Check earlier entries in-place so manifest validation does not reserve a
+   64 KiB path matrix on the caller's stack. The allow-list is capped at 128 items. */
+static int asset_seen_before(const char *array_begin, const char *current,
+                             const char *array_end, const char *wanted) {
+    Json previous;
+    char asset[PORT_CHAR_PATH_MAX];
+
+    previous.p = array_begin;
+    previous.end = array_end;
+    previous.depth = 0;
+    ws(&previous);
+    if (previous.p >= previous.end || *previous.p++ != '[') return -1;
+    ws(&previous);
+    while (previous.p < current) {
+        if (!string_value(&previous, asset, sizeof(asset))) return -1;
+        if (strcmp(asset, wanted) == 0) return 1;
+        ws(&previous);
+        if (previous.p < current) {
+            if (previous.p >= previous.end || *previous.p++ != ',') return -1;
+            ws(&previous);
+        }
+    }
+    return previous.p == current ? 0 : -1;
+}
+
+static int read_assets(const char *data, size_t size, CharPackage *pkg, const char *dir,
+                       int target_index, char *target_path, size_t target_capacity,
+                       long *target_size, PortCharacterAssetInfo *assets_out,
+                       int assets_capacity,
+                       const char *const resource_paths[PORT_CHAR_RESOURCE_COUNT],
+                       long resource_sizes[PORT_CHAR_RESOURCE_COUNT]) {
     const char *b, *e;
     Json j;
-    char seen[PORT_CHAR_MAX_ASSETS][PORT_CHAR_PATH_MAX];
     long total = 0;
+    int resource_found[PORT_CHAR_RESOURCE_COUNT] = {0};
+    int i;
+    if ((resource_paths == NULL) != (resource_sizes == NULL)) return 0;
+    if (target_index >= 0 &&
+        (target_path == NULL || target_capacity == 0 || target_size == NULL)) return 0;
+    if (assets_out != NULL && assets_capacity <= 0) return 0;
     if (!field_span(data, size, "assets", &b, &e)) return 0;
     j.p = b; j.end = e; j.depth = 0;
     ws(&j);
     if (j.p >= j.end || *j.p++ != '[') return 0;
     ws(&j);
     while (j.p < j.end && *j.p != ']') {
+        const char *asset_begin = j.p;
         char asset[PORT_CHAR_PATH_MAX];
         long bytes;
-        int i;
+        int duplicate;
         if (pkg->asset_count >= PORT_CHAR_MAX_ASSETS || !string_value(&j, asset, sizeof(asset))) return 0;
-        for (i = 0; i < pkg->asset_count; i++) if (strcmp(seen[i], asset) == 0) return 0;
+        duplicate = asset_seen_before(b, asset_begin, e, asset);
+        if (duplicate != 0) return 0;
         if (!validate_asset(dir, asset, &bytes) || total > PORT_CHAR_TOTAL_MAX - bytes) return 0;
         total += bytes;
-        snprintf(seen[pkg->asset_count++], sizeof(seen[0]), "%s", asset);
+        if (resource_paths != NULL) {
+            for (i = 0; i < PORT_CHAR_RESOURCE_COUNT; i++) {
+                if (strcmp(asset, resource_paths[i]) == 0) {
+                    resource_found[i] = 1;
+                    resource_sizes[i] = bytes;
+                }
+            }
+        }
+        if (pkg->asset_count == target_index) {
+            size_t path_size = strlen(asset) + 1u;
+            if (path_size > target_capacity) return 0;
+            memcpy(target_path, asset, path_size);
+            *target_size = bytes;
+        }
+        if (assets_out != NULL) {
+            PortCharacterAssetInfo *item;
+            size_t path_size = strlen(asset) + 1u;
+            if (pkg->asset_count >= assets_capacity ||
+                path_size > sizeof(assets_out[0].relative_path)) return 0;
+            item = &assets_out[pkg->asset_count];
+            memcpy(item->relative_path, asset, path_size);
+            item->size_bytes = (uint64_t)bytes;
+        }
+        pkg->asset_count++;
         ws(&j);
         if (j.p < j.end && *j.p == ',') {
             j.p++; ws(&j);
@@ -382,70 +447,163 @@ static int asset_is_declared(const char *data, size_t size, const char *wanted) 
     return j.p == e && found;
 }
 
-static int validate_resource_roles(const char *data, size_t size, const char *package_dir) {
-    const char *rb, *re;
+/* Resolve all required resource-role spans in one traversal of resources{}.
+   Unknown properties remain accepted for forward-compatible manifest extensions. */
+static int resource_field_spans(const char *data, size_t size,
+                                const char **begins, const char **ends) {
+    Json j;
+    int found[PORT_CHAR_RESOURCE_COUNT] = {0};
+    char key[256];
     int i;
-    if (!field_span(data, size, "resources", &rb, &re)) return 0;
-    for (i = 0; i < PORT_CHAR_RESOURCE_COUNT; i++) {
-        const char *b, *e;
-        char path[PORT_CHAR_PATH_MAX];
-        long bytes;
+
+    j.p = data;
+    j.end = data + size;
+    j.depth = 0;
+    ws(&j);
+    if (j.p >= j.end || *j.p++ != '{') return 0;
+    ws(&j);
+    while (j.p < j.end && *j.p != '}') {
+        const char *value_begin;
         Json value;
-        if (!field_span(rb, (size_t)(re - rb), sResourceKeys[i], &b, &e)) return 0;
-        value.p = b; value.end = e; value.depth = 0;
-        if (!string_value(&value, path, sizeof(path)) || value.p != value.end ||
-            !safe_relative_path(path) || !asset_is_declared(data, size, path) ||
-            !validate_asset(package_dir, path, &bytes) ||
-            !resource_fits_buffer((PortCharacterResource)i, bytes)) return 0;
+        int role = -1;
+
+        if (!string_value(&j, key, sizeof(key))) return 0;
+        for (i = 0; i < PORT_CHAR_RESOURCE_COUNT; i++) {
+            if (strcmp(key, sResourceKeys[i]) == 0) {
+                role = i;
+                break;
+            }
+        }
+        ws(&j);
+        if (j.p >= j.end || *j.p++ != ':') return 0;
+        ws(&j);
+        value_begin = j.p;
+        value = j;
+        if (!skip_value(&value)) return 0;
+        if (role >= 0) {
+            if (found[role]) return 0;
+            found[role] = 1;
+            begins[role] = value_begin;
+            ends[role] = value.p;
+        }
+        j = value;
+        ws(&j);
+        if (j.p < j.end && *j.p == ',') {
+            j.p++;
+            ws(&j);
+            if (j.p < j.end && *j.p == '}') return 0;
+        } else {
+            break;
+        }
+    }
+    if (j.p >= j.end || *j.p++ != '}') return 0;
+    ws(&j);
+    if (j.p != j.end) return 0;
+    for (i = 0; i < PORT_CHAR_RESOURCE_COUNT; i++) {
+        if (!found[i]) return 0;
     }
     return 1;
 }
 
-static int load_package(const char *dir, const char *folder, CharPackage *pkg) {
-    char manifest[1024], package_dir[1024], data[PORT_CHAR_MANIFEST_MAX + 1];
-    char type[32];
+/* Extract and validate the typed resource paths before validating assets. */
+static int read_resource_paths(const char *data, size_t size,
+                               char paths[PORT_CHAR_RESOURCE_COUNT][PORT_CHAR_PATH_MAX]) {
+    const char *rb, *re;
+    const char *begins[PORT_CHAR_RESOURCE_COUNT];
+    const char *ends[PORT_CHAR_RESOURCE_COUNT];
+    int i;
+    if (!field_span(data, size, "resources", &rb, &re) ||
+        !resource_field_spans(rb, (size_t)(re - rb), begins, ends)) return 0;
+    for (i = 0; i < PORT_CHAR_RESOURCE_COUNT; i++) {
+        Json value;
+        value.p = begins[i];
+        value.end = ends[i];
+        value.depth = 0;
+        if (!string_value(&value, paths[i], sizeof(paths[i])) || value.p != value.end ||
+            !safe_relative_path(paths[i])) return 0;
+    }
+    return 1;
+}
+
+/* Sizes come from read_assets(), which already performed the filesystem checks. */
+static int validate_resource_roles(
+        const char paths[PORT_CHAR_RESOURCE_COUNT][PORT_CHAR_PATH_MAX],
+        const long sizes[PORT_CHAR_RESOURCE_COUNT]) {
+    int i;
+    for (i = 0; i < PORT_CHAR_RESOURCE_COUNT; i++) {
+        if (!resource_fits_buffer((PortCharacterResource)i, sizes[i])) return 0;
+    }
+    return 1;
+}
+
+/* Read one bounded regular-file manifest and verify both read and close results. */
+static int read_manifest_file(const char *manifest,
+                              char data[PORT_CHAR_MANIFEST_MAX + 1],
+                              size_t *size_out) {
     struct stat st;
     FILE *fp;
+    size_t got;
+    int read_error, close_error;
+    if (manifest == NULL || size_out == NULL ||
+        lstat(manifest, &st) != 0 || !S_ISREG(st.st_mode) || S_ISLNK(st.st_mode) ||
+        st.st_size <= 0 || st.st_size > PORT_CHAR_MANIFEST_MAX) return 0;
+    fp = fopen(manifest, "rb");
+    if (fp == NULL) return 0;
+    got = fread(data, 1, (size_t)st.st_size, fp);
+    read_error = ferror(fp);
+    close_error = fclose(fp);
+    if (read_error || close_error != 0 || got != (size_t)st.st_size) return 0;
+    data[got] = '\0';
+    *size_out = got;
+    return 1;
+}
+
+static int load_package(const char *dir, const char *folder, CharPackage *pkg, int diagnostics) {
+    char manifest[1024], package_dir[1024], data[PORT_CHAR_MANIFEST_MAX + 1];
+    char type[32];
+    char resource_paths[PORT_CHAR_RESOURCE_COUNT][PORT_CHAR_PATH_MAX];
+    long resource_sizes[PORT_CHAR_RESOURCE_COUNT] = {0};
+    const char *resource_path_refs[PORT_CHAR_RESOURCE_COUNT];
+    int resource_index;
     size_t got;
     int schema, base;
     long name_len;
     memset(pkg, 0, sizeof(*pkg));
     if (snprintf(package_dir, sizeof(package_dir), "%s/%s", dir, folder) >= (int)sizeof(package_dir) ||
         snprintf(manifest, sizeof(manifest), "%s/%s", package_dir, PORT_CHAR_MANIFEST) >= (int)sizeof(manifest)) return 0;
-    if (lstat(manifest, &st) != 0 || !S_ISREG(st.st_mode) || S_ISLNK(st.st_mode) ||
-        st.st_size <= 0 || st.st_size > PORT_CHAR_MANIFEST_MAX) return 0;
-    fp = fopen(manifest, "rb");
-    if (fp == NULL) return 0;
-    got = fread(data, 1, (size_t)st.st_size, fp);
-    fclose(fp);
-    if (got != (size_t)st.st_size) return 0;
-    data[got] = '\0';
+    if (!read_manifest_file(manifest, data, &got)) return 0;
     if (!read_int_field(data, got, "schema", &schema) || schema != 2) {
-        fprintf(stderr, "bt3: characters: %s: invalid schema\\n", folder); return 0;
+        if (diagnostics) fprintf(stderr, "bt3: characters: %s: invalid schema\\n", folder); return 0;
     }
     if (!read_string_field(data, got, "package_type", type, sizeof(type)) || strcmp(type, "fighter") != 0) {
-        fprintf(stderr, "bt3: characters: %s: invalid package_type\\n", folder); return 0;
+        if (diagnostics) fprintf(stderr, "bt3: characters: %s: invalid package_type\\n", folder); return 0;
     }
     if (!read_string_field(data, got, "id", pkg->info.package_id, sizeof(pkg->info.package_id)) ||
         !valid_id(pkg->info.package_id)) {
-        fprintf(stderr, "bt3: characters: %s: invalid id\\n", folder); return 0;
+        if (diagnostics) fprintf(stderr, "bt3: characters: %s: invalid id\\n", folder); return 0;
     }
     if (!read_string_field(data, got, "name", pkg->info.name, sizeof(pkg->info.name)) ||
         pkg->info.name[0] == '\0') {
-        fprintf(stderr, "bt3: characters: %s: invalid name\\n", folder); return 0;
+        if (diagnostics) fprintf(stderr, "bt3: characters: %s: invalid name\\n", folder); return 0;
     }
     if (!read_string_field(data, got, "version", pkg->info.version, sizeof(pkg->info.version)) ||
         pkg->info.version[0] == '\0') {
-        fprintf(stderr, "bt3: characters: %s: invalid version\\n", folder); return 0;
+        if (diagnostics) fprintf(stderr, "bt3: characters: %s: invalid version\\n", folder); return 0;
     }
     if (!read_int_field(data, got, "base_character_id", &base) || base > 0xA0) {
-        fprintf(stderr, "bt3: characters: %s: invalid base_character_id\\n", folder); return 0;
+        if (diagnostics) fprintf(stderr, "bt3: characters: %s: invalid base_character_id\\n", folder); return 0;
     }
-    if (!read_assets(data, got, pkg, package_dir)) {
-        fprintf(stderr, "bt3: characters: %s: invalid assets list or file\\n", folder); return 0;
+    if (!read_resource_paths(data, got, resource_paths)) {
+        if (diagnostics) fprintf(stderr, "bt3: characters: %s: invalid resources map or file capacity\\n", folder); return 0;
     }
-    if (!validate_resource_roles(data, got, package_dir)) {
-        fprintf(stderr, "bt3: characters: %s: invalid resources map or file capacity\\n", folder); return 0;
+    for (resource_index = 0; resource_index < PORT_CHAR_RESOURCE_COUNT; resource_index++)
+        resource_path_refs[resource_index] = resource_paths[resource_index];
+    if (!read_assets(data, got, pkg, package_dir, -1, NULL, 0, NULL, NULL, 0,
+                     resource_path_refs, resource_sizes)) {
+        if (diagnostics) fprintf(stderr, "bt3: characters: %s: invalid assets list or file\\n", folder); return 0;
+    }
+    if (!validate_resource_roles(resource_paths, resource_sizes)) {
+        if (diagnostics) fprintf(stderr, "bt3: characters: %s: invalid resources map or file capacity\\n", folder); return 0;
     }
     pkg->info.base_character_id = base;
     pkg->info.runtime_id = package_hash(pkg->info.package_id);
@@ -457,54 +615,81 @@ static int folder_cmp(const void *a, const void *b) {
     return strcasecmp((const char *)a, (const char *)b);
 }
 
-static void scan_packages(void) {
-    const char *mods = getenv("BT3_MODS");
-    const char *override = getenv("BT3_CHARACTERS");
+static int scan_directory(const char *directory, CharPackage *packages,
+                           int capacity, int diagnostics) {
     char folders[PORT_CHARACTER_MAX * 2][128];
     DIR *d;
     struct dirent *de;
-    int n = 0, i;
-    if (override != NULL && override[0] != '\0') {
-        snprintf(sDirectory, sizeof(sDirectory), "%s", override);
-    } else {
-        snprintf(sDirectory, sizeof(sDirectory), "%s/characters", mods != NULL ? mods : "gamedata/mods");
-    }
-    d = opendir(sDirectory);
-    if (d == NULL) return;
+    int n = 0, i, count = 0;
+    size_t directory_len;
+    if (directory == NULL || packages == NULL || capacity <= 0) return 0;
+    directory_len = strlen(directory);
+    d = opendir(directory);
+    if (d == NULL) return 0;
     while ((de = readdir(d)) != NULL && n < PORT_CHARACTER_MAX * 2) {
         char path[1024];
         struct stat st;
-        if (de->d_name[0] == '.' || strlen(de->d_name) >= sizeof(folders[0])) continue;
-        if (snprintf(path, sizeof(path), "%s/%s", sDirectory, de->d_name) >= (int)sizeof(path)) continue;
-        if (lstat(path, &st) == 0 && S_ISDIR(st.st_mode) && !S_ISLNK(st.st_mode)) {
-            snprintf(folders[n++], sizeof(folders[0]), "%s", de->d_name);
-        }
+        size_t name_len;
+        if (de->d_name[0] == '.') continue;
+        name_len = strlen(de->d_name);
+        if (name_len >= sizeof(folders[0]) ||
+            directory_len + name_len + 2u >= sizeof(path)) continue;
+        memcpy(path, directory, directory_len);
+        path[directory_len] = '/';
+        memcpy(path + directory_len + 1u, de->d_name, name_len + 1u);
+        if (lstat(path, &st) == 0 && S_ISDIR(st.st_mode) && !S_ISLNK(st.st_mode))
+            memcpy(folders[n++], de->d_name, name_len + 1u);
     }
     closedir(d);
     qsort(folders, (size_t)n, sizeof(folders[0]), folder_cmp);
-    for (i = 0; i < n && sCount < PORT_CHARACTER_MAX; i++) {
+    for (i = 0; i < n && count < capacity; i++) {
         CharPackage candidate;
-        int j, collision = 0;
-        if (!load_package(sDirectory, folders[i], &candidate)) {
-            fprintf(stderr, "bt3: characters: ignored invalid package folder '%s'\n", folders[i]);
+        int k, collision = 0;
+        if (!load_package(directory, folders[i], &candidate, diagnostics)) {
+            if (diagnostics) fprintf(stderr, "bt3: characters: ignored invalid package folder '%s'\\n", folders[i]);
             continue;
         }
-        for (j = 0; j < sCount; j++) {
-            if (strcmp(sPackages[j].info.package_id, candidate.info.package_id) == 0 ||
-                sPackages[j].info.runtime_id == candidate.info.runtime_id) {
+        for (k = 0; k < count; k++) {
+            if (strcmp(packages[k].info.package_id, candidate.info.package_id) == 0 ||
+                packages[k].info.runtime_id == candidate.info.runtime_id) {
                 collision = 1;
                 break;
             }
         }
         if (collision) {
-            fprintf(stderr, "bt3: characters: duplicate package id/hash '%s' ignored\n", candidate.info.package_id);
+            if (diagnostics) fprintf(stderr, "bt3: characters: duplicate package id/hash '%s' ignored\\n", candidate.info.package_id);
             continue;
         }
-        sPackages[sCount++] = candidate;
-        fprintf(stderr, "bt3: characters: registered metadata '%s' (base 0x%02X, not selectable yet)\n",
-                candidate.info.name, candidate.info.base_character_id);
+        packages[count++] = candidate;
+        if (diagnostics) fprintf(stderr, "bt3: characters: registered metadata '%s' (base 0x%02X, not selectable yet)\\n",
+                                 candidate.info.name, candidate.info.base_character_id);
     }
-    if (n > PORT_CHARACTER_MAX) fprintf(stderr, "bt3: characters: package scan limit reached\n");
+    if (diagnostics && n > PORT_CHARACTER_MAX)
+        fprintf(stderr, "bt3: characters: package scan limit reached\\n");
+    return count;
+}
+
+static void scan_packages(void) {
+    const char *mods = getenv("BT3_MODS");
+    const char *override = getenv("BT3_CHARACTERS");
+    if (override != NULL && override[0] != '\0')
+        snprintf(sDirectory, sizeof(sDirectory), "%s", override);
+    else
+        snprintf(sDirectory, sizeof(sDirectory), "%s/characters", mods != NULL ? mods : "gamedata/mods");
+    sCount = scan_directory(sDirectory, sPackages, PORT_CHARACTER_MAX, 1);
+}
+
+int PortCharacters_EnumerateDirectory(const char *directory,
+                                      PortCharacterInfo *out, int capacity) {
+    CharPackage packages[PORT_CHARACTER_MAX];
+    int count, i, limit;
+    if (directory == NULL || directory[0] == '\0' || out == NULL || capacity <= 0) return -1;
+    limit = capacity > PORT_CHARACTER_MAX ? PORT_CHARACTER_MAX : capacity;
+    memset(out, 0, (size_t)limit * sizeof(*out));
+    count = scan_directory(directory, packages, PORT_CHARACTER_MAX, 0);
+    if (count > limit) count = limit;
+    for (i = 0; i < count; i++) out[i] = packages[i].info;
+    return count;
 }
 
 
@@ -527,31 +712,24 @@ int PortCharacters_GetBaseCharacterId(uint32_t runtime_id, int *base_character_i
     return 1;
 }
 
+/* Shared manifest reader: validates the package directory and checks read/close errors. */
+static int read_package_manifest(const PortCharacterInfo *info,
+                                 char data[PORT_CHAR_MANIFEST_MAX + 1],
+                                 size_t *size_out);
+
 /* Resolve one typed resource role. Both the role map and assets allow-list are checked. */
 int PortCharacters_ResolveResource(uint32_t runtime_id, PortCharacterResource role,
                                    char *out, unsigned capacity) {
     const PortCharacterInfo *info = PortCharacters_Find(runtime_id);
-    char manifest[1024], data[PORT_CHAR_MANIFEST_MAX + 1], relative[PORT_CHAR_PATH_MAX];
-    struct stat st, package_st;
-    FILE *fp;
+    char data[PORT_CHAR_MANIFEST_MAX + 1], relative[PORT_CHAR_PATH_MAX];
     size_t got;
     const char *rb, *re, *b, *e;
     Json value;
     long ignored_size;
 
     if (info == NULL || role < 0 || role >= PORT_CHAR_RESOURCE_COUNT ||
-        out == NULL || capacity == 0 || lstat(info->directory, &package_st) != 0 ||
-        !S_ISDIR(package_st.st_mode) || S_ISLNK(package_st.st_mode)) return 0;
-    if (snprintf(manifest, sizeof(manifest), "%s/%s", info->directory,
-                 PORT_CHAR_MANIFEST) >= (int)sizeof(manifest)) return 0;
-    if (lstat(manifest, &st) != 0 || !S_ISREG(st.st_mode) || S_ISLNK(st.st_mode) ||
-        st.st_size <= 0 || st.st_size > PORT_CHAR_MANIFEST_MAX) return 0;
-    fp = fopen(manifest, "rb");
-    if (fp == NULL) return 0;
-    got = fread(data, 1, (size_t)st.st_size, fp);
-    fclose(fp);
-    if (got != (size_t)st.st_size) return 0;
-    data[got] = '\0';
+        out == NULL || capacity == 0 ||
+        !read_package_manifest(info, data, &got)) return 0;
 
     if (!field_span(data, got, "resources", &rb, &re) ||
         !field_span(rb, (size_t)(re - rb), sResourceKeys[role], &b, &e)) return 0;
@@ -571,9 +749,7 @@ int PortCharacters_ResolveResource(uint32_t runtime_id, PortCharacterResource ro
    This is a package-level resolver, not yet connected to stock character file IDs. */
 int PortCharacters_ResolveAsset(uint32_t runtime_id, const char *relative, char *out, unsigned capacity) {
     const PortCharacterInfo *info = PortCharacters_Find(runtime_id);
-    char manifest[1024], data[PORT_CHAR_MANIFEST_MAX + 1];
-    struct stat st, package_st;
-    FILE *fp;
+    char data[PORT_CHAR_MANIFEST_MAX + 1];
     size_t got;
     const char *b, *e;
     Json j;
@@ -581,18 +757,8 @@ int PortCharacters_ResolveAsset(uint32_t runtime_id, const char *relative, char 
     long ignored_size;
 
     if (info == NULL || relative == NULL || out == NULL || capacity == 0 ||
-        !safe_relative_path(relative) || lstat(info->directory, &package_st) != 0 ||
-        !S_ISDIR(package_st.st_mode) || S_ISLNK(package_st.st_mode)) return 0;
-    if (snprintf(manifest, sizeof(manifest), "%s/%s", info->directory,
-                 PORT_CHAR_MANIFEST) >= (int)sizeof(manifest)) return 0;
-    if (lstat(manifest, &st) != 0 || !S_ISREG(st.st_mode) || S_ISLNK(st.st_mode) ||
-        st.st_size <= 0 || st.st_size > PORT_CHAR_MANIFEST_MAX) return 0;
-    fp = fopen(manifest, "rb");
-    if (fp == NULL) return 0;
-    got = fread(data, 1, (size_t)st.st_size, fp);
-    fclose(fp);
-    if (got != (size_t)st.st_size) return 0;
-    data[got] = '\0';
+        !safe_relative_path(relative) ||
+        !read_package_manifest(info, data, &got)) return 0;
 
     if (!field_span(data, got, "assets", &b, &e)) return 0;
     j.p = b; j.end = e; j.depth = 0;
@@ -617,6 +783,106 @@ int PortCharacters_ResolveAsset(uint32_t runtime_id, const char *relative, char 
         return 0;
     }
     return 1;
+}
+
+/* Read the current manifest again for metadata enumeration. The registry remains a
+   startup snapshot, but files may be changed or removed while the process is alive. */
+static int read_package_manifest(const PortCharacterInfo *info,
+                                 char data[PORT_CHAR_MANIFEST_MAX + 1],
+                                 size_t *size_out) {
+    char manifest[1024];
+    struct stat package_st;
+    if (info == NULL || size_out == NULL ||
+        lstat(info->directory, &package_st) != 0 ||
+        !S_ISDIR(package_st.st_mode) || S_ISLNK(package_st.st_mode) ||
+        snprintf(manifest, sizeof(manifest), "%s/%s",
+                 info->directory, PORT_CHAR_MANIFEST) >= (int)sizeof(manifest)) return 0;
+    return read_manifest_file(manifest, data, size_out);
+}
+
+static int package_asset_count(const PortCharacterInfo *info) {
+    char data[PORT_CHAR_MANIFEST_MAX + 1];
+    CharPackage verified;
+    size_t size;
+    if (info == NULL) return 0;
+    memset(&verified, 0, sizeof(verified));
+    if (!read_package_manifest(info, data, &size) ||
+        !read_assets(data, size, &verified, info->directory, -1, NULL, 0, NULL, NULL, 0, NULL, NULL)) return 0;
+    return verified.asset_count;
+}
+
+int PortCharacters_GetPackageAssetCount(const PortCharacterInfo *info) {
+    return package_asset_count(info);
+}
+
+static int package_get_asset(const PortCharacterInfo *info, int expected_count,
+                             int index, PortCharacterAssetInfo *out) {
+    char data[PORT_CHAR_MANIFEST_MAX + 1];
+    CharPackage verified;
+    size_t size;
+    int count;
+    long bytes = 0;
+    if (out == NULL) return 0;
+    memset(out, 0, sizeof(*out));
+    memset(&verified, 0, sizeof(verified));
+    if (info == NULL || index < 0 ||
+        !read_package_manifest(info, data, &size)) return 0;
+    if (!read_assets(data, size, &verified, info->directory, index,
+                     out->relative_path, sizeof(out->relative_path), &bytes, NULL, 0, NULL, NULL)) {
+        memset(out, 0, sizeof(*out));
+        return 0;
+    }
+    count = verified.asset_count;
+    if ((expected_count >= 0 && count != expected_count) || index >= count) {
+        memset(out, 0, sizeof(*out));
+        return 0;
+    }
+    out->size_bytes = (uint64_t)bytes;
+    return 1;
+}
+
+int PortCharacters_GetPackageAsset(const PortCharacterInfo *info, int index,
+                                   PortCharacterAssetInfo *out) {
+    return package_get_asset(info, -1, index, out);
+}
+
+/* Validate and enumerate the complete allow-list with one manifest read per package. */
+int PortCharacters_GetPackageAssets(const PortCharacterInfo *info,
+                                    PortCharacterAssetInfo *out, int capacity) {
+    char data[PORT_CHAR_MANIFEST_MAX + 1];
+    CharPackage verified;
+    size_t size;
+    int count;
+    if (out == NULL || capacity <= 0 || capacity > PORT_CHARACTER_MAX_ASSETS) return 0;
+    memset(out, 0, (size_t)capacity * sizeof(*out));
+    memset(&verified, 0, sizeof(verified));
+    if (info == NULL || !read_package_manifest(info, data, &size) ||
+        !read_assets(data, size, &verified, info->directory, -1, NULL, 0, NULL,
+                     out, capacity, NULL, NULL)) {
+        memset(out, 0, (size_t)capacity * sizeof(*out));
+        return 0;
+    }
+    count = verified.asset_count;
+    return count;
+}
+
+int PortCharacters_AssetCount(uint32_t runtime_id) {
+    int i;
+    if (PortCharacters_Find(runtime_id) == NULL) return 0;
+    for (i = 0; i < sCount; i++) {
+        if (sPackages[i].info.runtime_id == runtime_id) return sPackages[i].asset_count;
+    }
+    return 0;
+}
+
+int PortCharacters_GetAsset(uint32_t runtime_id, int index, PortCharacterAssetInfo *out) {
+    const PortCharacterInfo *info = PortCharacters_Find(runtime_id);
+    int count = PortCharacters_AssetCount(runtime_id);
+    if (info == NULL) {
+        if (out != NULL) memset(out, 0, sizeof(*out));
+        return 0;
+    }
+    return package_get_asset(info, count, index, out);
 }
 
 void PortCharacters_Init(void) {

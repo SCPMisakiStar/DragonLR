@@ -12,6 +12,7 @@ extern "C" {
 typedef struct ModsFighter {
     int found;
     float pos[3];  /* world position (the pose block, chr + 0x10); +Y is down */
+    float height;  /* estimated from the fighter camera target's vertical offset (target.y - pos.y) / 0.7 */
     float yaw;     /* facing (radians) */
 } ModsFighter;
 
@@ -31,6 +32,7 @@ typedef struct ModsCam {
     float target[3]; /* the point the fighter camera looks at (ChrCam target, fighter + 0x450) */
     float zoom;    /* the picture's zoom: 1 the game's, below 1 wider (src/battle/btl_cam.c BtlCam_PortZoom) */
     int collide;   /* the pose given kept out of the stage (btl_cam.c BtlCam_PortCollide); 1 unless a mod says no */
+    int obstacle;  /* previous camera trace hit stage collision; feedback for obstacle-aware camera mods */
 } ModsCam;
 
 /* port/src/mods_game.c (the game's side) */
@@ -43,6 +45,8 @@ void PortMods_CamSet(const ModsCam *cam);     /* ... and its new pose */
 void Mods_Tick(void);                         /* on_frame and on_hud, once per shown blank */
 int Mods_WantCamera(void);                    /* some enabled mod has on_camera */
 void Mods_Camera(void);                       /* on_camera for the camera PortMods_CamGet gives */
+int Mods_SplitScreenRequest(void);              /* -1: keep native layout; 0/1: explicit mod override */
+int Mods_SplitScreenLeftSide(void);             /* fighter side (0 or 1) whose view is on the left */
 
 /* The picture drawn by the mods' on_hud, for the render thread (gs/mods_ui.cpp). Coordinates are in HUD units:
    the game's picture is MODS_HUD_H high and as wide as its shape makes it (ModsHud.w). */
@@ -130,7 +134,7 @@ unsigned Mods_ImageGen(void);
 
 /* The settings window's Mods tab (gs/mods_ui.cpp): the list, guarded by Mods_Lock. */
 #define MODS_MAX 32
-#define MODS_SETTINGS 24
+#define MODS_SETTINGS 32
 enum { MODS_SET_TOGGLE, MODS_SET_SLIDER, MODS_SET_CHOICE };
 typedef struct ModsSetting {
     char id[32];

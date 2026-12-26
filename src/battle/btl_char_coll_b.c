@@ -1,5 +1,8 @@
 #include "common.h"
 #include "battle/btl_char_coll.h"
+#ifdef PORT
+extern s32 BtlTheWorld_IsTarget(s32 player);
+#endif
 
 /*
  * Fighter hit reactions, 0x1CA6D0..0x1CDCA8: what a fighter does when the hit detection (0x1AF740..0x1B10F0)
@@ -1093,8 +1096,18 @@ s32 BtlColl_TryDodge(s32 objId, BtlCollHit *hit) {
         return 0;
     }
     if (BtlChar_IsFrozen(chr)) {
+#ifdef PORT
+        if (BtlTheWorld_IsTarget(chr->side)) {
+            return 0;
+        }
+#endif
         return 1;
     }
+#ifdef PORT
+    if (BtlTheWorld_IsTarget(chr->side)) {
+        return 0;
+    }
+#endif
     if (BtlChar_TestFlag(chr, 0xAA)) {
         return 1;
     }
@@ -1226,6 +1239,11 @@ s32 BtlColl_TryDeflect(s32 objId, BtlCollHit *hit) {
     if (chr == NULL) {
         return 0;
     }
+#ifdef PORT
+    if (BtlTheWorld_IsTarget(chr->side)) {
+        return 0;
+    }
+#endif
     if (hit->type != BTL_HIT_BLAST) {
         return 0;
     }
@@ -1313,6 +1331,11 @@ s32 BtlColl_TryReflect(s32 objId, BtlCollHit *hit) {
     if (chr == NULL) {
         return 0;
     }
+#ifdef PORT
+    if (BtlTheWorld_IsTarget(chr->side)) {
+        return 0;
+    }
+#endif
     if (hit->type != BTL_HIT_BLAST) {
         return 0;
     }
@@ -1368,6 +1391,11 @@ s32 BtlColl_TryAbsorb(s32 objId, BtlCollHit *hit) {
     if (chr == NULL) {
         return 0;
     }
+#ifdef PORT
+    if (BtlTheWorld_IsTarget(chr->side)) {
+        return 0;
+    }
+#endif
     if (hit->unk54 == 1) {
         return 0;
     }
@@ -1443,6 +1471,11 @@ s32 BtlColl_TryGuard(s32 objId, BtlCollHit *hit) {
     if (chr == NULL) {
         return 0;
     }
+#ifdef PORT
+    if (BtlTheWorld_IsTarget(chr->side)) {
+        return 0;
+    }
+#endif
     if (BtlChar_TestFlag(chr, 0x59)) {
         return 1;
     }
@@ -1471,6 +1504,39 @@ s32 BtlColl_Hit(s32 objId, BtlCollHit *hit) {
     if (chr == NULL) {
         return 0;
     }
+#ifdef PORT
+    /* A stopped fighter must take every valid Ki blast without changing its
+     * frozen reaction, animation, or position. Do not let stale reaction locks
+     * consume the hit before its damage is applied. */
+    if (BtlTheWorld_IsTarget(chr->side) && hit->type == BTL_HIT_BLAST) {
+        if (hit->atk == NULL) {
+            return 0;
+        }
+        BtlChar_SetFxBit(chr, 0x1D);
+        if (BtlKiBlast_GetTypeOfHit(hit) == 2) {
+            BtlCharSnd_RequestAt(&hit->pos, 0, 0x42, 200.0f, 1500.0f);
+        } else {
+            BtlCharSnd_RequestAt(&hit->pos, 0, BtlChar_FrameMod(2) ? 0x1B : 0x11, 200.0f, 1500.0f);
+        }
+        {
+            s32 dmg = BtlKiBlast_GetDamageOfHit(hit);
+            if (hit->atk->hits >= 2) {
+                dmg /= hit->atk->hits;
+            }
+            BtlMember_Damage(chr, dmg, 0);
+        }
+        ChrCam_AddShake(chr, 3.0f, 0.1f);
+        BtlChar_Vibrate(chr, 1.0f, 0.1f);
+        if (hit->atk->kind >= 1 && hit->atk->kind <= 3) {
+            BtlEvent_Raise(hit->atk->side, 0x36);
+        }
+        if (!BtlChar_TestFlag(chr, 0x93)) {
+            BtlChar_SetHeldFlag(chr, 5);
+        }
+        ret = 1;
+    } else
+#endif
+    {
     switch (chr->react.id) {
     case 9:
     case 10:
@@ -1506,6 +1572,7 @@ s32 BtlColl_Hit(s32 objId, BtlCollHit *hit) {
             ret = BtlColl_HitByRush(chr, hit);
             break;
         }
+    }
     }
     if (ret) {
         BtlChar_RaiseFirstClash(BtlChar_Get(hit->ownerId));

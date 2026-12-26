@@ -5,6 +5,8 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.os.SystemClock;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
 import android.view.MotionEvent;
 import android.view.View;
 
@@ -31,6 +33,8 @@ final class TouchControls extends View {
         final int axis;     // a stick's X axis, or a trigger's axis, or -1
         final boolean stick;
         float x, y, r;
+        // Unmodified geometry for this control in the active design.
+        float baseX, baseY, baseR;
         float press;        // 0 at rest .. 1 fully pressed: drives the grow animation
         float homeX, homeY; // floating stick: where it rests
         boolean floating;   // floating stick: moved under the finger for now
@@ -53,17 +57,20 @@ final class TouchControls extends View {
     private final List<Control> controls = new ArrayList<>();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private boolean running, hidden, controlsEnabled = true, settingsOpen, editorMode;
+    private boolean pspMode; // Modo PSP: L1, R1, L3, R3 and the right stick are not on screen
     private float sizeScale = 1.0f;
     private int opacity = 48;
     private int style = STYLE_CLASSIC;
     private final TouchSkins skins;
     private long lastFrame;
+    private final Runnable pollTask = this::poll;
     private Control selected, colorTarget;
     private int colorBefore;
     private int editorPointer = -1;
     private float editorOffsetX, editorOffsetY;
     private android.content.SharedPreferences settings;
     private long goldCreditUntil;
+    private long lastHapticAt;
     private static final long GOLD_CREDIT_DURATION_MS = 2600L;
 
     private final Control cross = button("X", 0), circle = button("O", 1), square = button("[]", 2), triangle = button("/\\", 3);
@@ -79,15 +86,60 @@ final class TouchControls extends View {
         skins = new TouchSkins(context);
         settings = context.getSharedPreferences("dragonlr_game_settings", Context.MODE_PRIVATE);
         controlsEnabled = settings.getBoolean("touch_visible", true);
-        sizeScale = Math.max(0.8f, Math.min(1.2f, settings.getInt("touch_size", 100) / 100.0f));
-        opacity = Math.max(20, Math.min(90, settings.getInt("touch_opacity", 48)));
-        style = validStyle(settings.getInt("touch_style", STYLE_CLASSIC));
+        sizeScale = Math.max(0.8f, Math.min(1.2f, settings.getInt("touch_size", 104) / 100.0f));
+        opacity = Math.max(0, Math.min(90, settings.getInt("touch_opacity", 50)));
+        style = validStyle(settings.getInt("touch_style", STYLE_PS2));
         for (Control c : controls) {
             c.color = settings.getInt(colorKey(c), NO_COLOR);
             c.visualStyle = validVisualStyle(settings.getInt(visualKey(c), STYLE_CLASSIC));
             c.active = c == toggle || style != STYLE_HYBRID || settings.getBoolean(activeKey(c), false);
         }
-        poll();
+        refreshPspMode();
+    }
+
+    /** A number from the settings file the engine reads (bt3_settings.txt), or fallback. */
+    private int nativeSetting(String name, int fallback) {
+        java.io.File root = getContext().getExternalFilesDir(null);
+        java.io.File file = root == null ? null : new java.io.File(root, "bt3_settings.txt");
+        if (file == null || !file.isFile()) return fallback;
+        try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.FileReader(file))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (line.startsWith(name + "=")) {
+                    return Integer.parseInt(line.substring(line.indexOf('=') + 1).trim());
+                }
+            }
+        } catch (Exception ignored) { }
+        return fallback;
+    }
+
+    /** Same rule as the engine's Port_GameplayTtt: the option is on and Gameplay Modern is off. */
+    private void refreshPspMode() {
+        boolean on = nativeSetting("gameplay_ttt", 0) != 0 && nativeSetting("gameplay_modern", 0) == 0;
+        if (on == pspMode) return;
+        releaseControls(); // (a button held under the old layout is let go first)
+        pspMode = on;
+        invalidate();
+    }
+
+    /** Whether a control is on screen and takes touch. Modo PSP: the pad has no L1, R1, L3, R3 or right stick. */
+    private boolean live(Control c) {
+        if (pspMode && (c == l1 || c == r1 || c == l3 || c == r3 || c == rightStick)) return false;
+        return c.active;
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        removeCallbacks(pollTask);
+        post(pollTask);
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        removeCallbacks(pollTask);
+        releaseControls();
+        super.onDetachedFromWindow();
     }
 
     private Control add(Control c) {
@@ -99,18 +151,66 @@ final class TouchControls extends View {
         return add(new Control(label, number, -1, false));
     }
 
+    /** Reads the shared native setting so the launcher and in-game menu always control the same value. */
+    private int touchHapticStrength() {
+        java.io.File root = getContext().getExternalFilesDir(null);
+        java.io.File file = root == null ? null : new java.io.File(root, "bt3_settings.txt");
+        if (file == null || !file.isFile()) return 5;
+        try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.FileReader(file))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (line.startsWith("touch_haptic_strength=")) {
+                    int value = Integer.parseInt(line.substring(line.indexOf('=') + 1).trim());
+                    return Math.max(0, Math.min(10, value));
+                }
+            }
+        } catch (Exception ignored) { }
+        return 5;
+    }
+
+    /** One short pulse on a new button press; held buttons and stick movement never repeat it. */
+    private void performTouchHaptic() {
+        int strength = touchHapticStrength();
+        if (strength <= 0) return;
+        long now = SystemClock.uptimeMillis();
+        if (now - lastHapticAt < 30L) return;
+        lastHapticAt = now;
+        Vibrator vibrator = (Vibrator) getContext().getSystemService(Context.VIBRATOR_SERVICE);
+        if (vibrator == null || !vibrator.hasVibrator()) return;
+        int duration = vibrator.hasAmplitudeControl() ? 22 : 8 + strength * 3;
+        int amplitude = vibrator.hasAmplitudeControl() ? Math.max(1, strength * 25) : VibrationEffect.DEFAULT_AMPLITUDE;
+        vibrator.vibrate(VibrationEffect.createOneShot(duration, amplitude));
+    }
+
     private void poll() {
         boolean now = GameActivity.nativeRunning();
         boolean menu = now && GameActivity.nativeSettingsOpen();
+        boolean misc = now && !menu && GameActivity.nativeMiscButton(0);
+        if (misc != miscVisible) {
+            miscVisible = misc;
+            miscPointer = -1;
+            invalidate();
+        }
         if (menu && !settingsOpen) {
             releaseControls();
+        }
+        if (now && !running) {
+            refreshPspMode(); // the game just started: the launcher may have changed the option
         }
         if (now != running || menu != settingsOpen) {
             running = now;
             settingsOpen = menu;
             invalidate();
         }
-        postDelayed(this::poll, 150);
+        if (isAttachedToWindow()) {
+            postDelayed(pollTask, 150);
+        }
+    }
+
+    /* Clear every synthetic touch input before Android/SDL suspends the activity. */
+    void releaseForInactiveWindow() {
+        releaseControls();
+        invalidate();
     }
 
     private void releaseControls() {
@@ -149,6 +249,9 @@ final class TouchControls extends View {
         c.x = x;
         c.y = y;
         c.r = r * sizeScale;
+        c.baseX = x;
+        c.baseY = y;
+        c.baseR = c.r;
     }
 
     @Override
@@ -309,15 +412,91 @@ final class TouchControls extends View {
         return layoutPrefix() + controlId(c);
     }
 
+    /** Standard designs share geometry; Aura Ki and Hybrid each have an isolated geometry group. */
+    private String syncGeometryKey(Control c) {
+        String group = style == STYLE_AURA ? "aura_" : style == STYLE_HYBRID ? "hybrid_" : "standard_";
+        return "touch_sync_" + group + controlId(c);
+    }
+
+    private String legacySyncGeometryKey(Control c) {
+        return "touch_sync_" + controlId(c);
+    }
+
+    /** Seeds the uploaded profile as the first-run geometry for the standard design group. */
+    private void seedDefaultStandardGeometry(Control c, String key) {
+        float dx = 0f, dy = 0f, scale = 1f;
+        switch (controlId(c)) {
+            case "b7": dx = 0.3033223450f; dy = 0.0011291504f; break;
+            case "b8": dx = -0.2865933180f; dy = -0.0011222840f; break;
+            case "b-100": dx = -0.4284780622f; dy = 0.0664283782f; break;
+            default: break;
+        }
+        settings.edit()
+                .putFloat(key + "_dx", dx)
+                .putFloat(key + "_dy", dy)
+                .putFloat(key + "_scale", scale)
+                .apply();
+    }
+
+    private void applySyncedGeometry(Control c, int width, int height) {
+        String key = syncGeometryKey(c);
+        if (!settings.contains(key + "_dx")) return;
+        float dx = settings.getFloat(key + "_dx", 0f) * width;
+        float dy = settings.getFloat(key + "_dy", 0f) * height;
+        float scale = Math.max(0.35f, Math.min(2.5f, settings.getFloat(key + "_scale", 1f)));
+        c.r = Math.max(height * 0.025f, Math.min(height * 0.24f, c.baseR * scale));
+        c.x = Math.max(c.r, Math.min(width - c.r, c.baseX + dx));
+        c.y = Math.max(c.r, Math.min(height - c.r, c.baseY + dy));
+    }
+
     private void loadControlLayout(Control c, int width, int height) {
         if (width <= 0 || height <= 0) return;
         String key = layoutKey(c);
-        if (settings.contains(key + "_x")) {
-            c.x = settings.getFloat(key + "_x", c.x / width) * width;
-            c.y = settings.getFloat(key + "_y", c.y / height) * height;
-            c.r = Math.max(height * 0.025f,
-                    Math.min(height * 0.24f, settings.getFloat(key + "_r", c.r / height) * height));
+        if (settings.contains(key + "_shape")) {
             c.shape = Math.max(0, Math.min(3, settings.getInt(key + "_shape", 0)));
+        }
+
+        String syncKey = syncGeometryKey(c);
+        if (settings.contains(syncKey + "_dx")) {
+            applySyncedGeometry(c, width, height);
+            return;
+        }
+
+        // Migrate the former globally shared geometry into the currently selected group.
+        String legacySyncKey = legacySyncGeometryKey(c);
+        // Previous releases used one global key. Assign that legacy layout to the
+        // standard group only, so Aura Ki and Hybrid start with their own defaults.
+        if (style != STYLE_AURA && style != STYLE_HYBRID
+                && settings.contains(legacySyncKey + "_dx")) {
+            settings.edit()
+                    .putFloat(syncKey + "_dx", settings.getFloat(legacySyncKey + "_dx", 0f))
+                    .putFloat(syncKey + "_dy", settings.getFloat(legacySyncKey + "_dy", 0f))
+                    .putFloat(syncKey + "_scale", settings.getFloat(legacySyncKey + "_scale", 1f))
+                    .remove(legacySyncKey + "_dx")
+                    .remove(legacySyncKey + "_dy")
+                    .remove(legacySyncKey + "_scale")
+                    .apply();
+            applySyncedGeometry(c, width, height);
+            return;
+        }
+
+        // Migrate an older per-design layout into the currently selected group.
+        if (settings.contains(key + "_x")) {
+            float oldX = settings.getFloat(key + "_x", c.x / width) * width;
+            float oldY = settings.getFloat(key + "_y", c.y / height) * height;
+            float oldR = settings.getFloat(key + "_r", c.r / height) * height;
+            float scale = c.baseR > 0f ? oldR / c.baseR : 1f;
+            settings.edit()
+                    .putFloat(syncKey + "_dx", (oldX - c.baseX) / width)
+                    .putFloat(syncKey + "_dy", (oldY - c.baseY) / height)
+                    .putFloat(syncKey + "_scale", Math.max(0.35f, Math.min(2.5f, scale)))
+                    .apply();
+            applySyncedGeometry(c, width, height);
+        } else if (style != STYLE_AURA && style != STYLE_HYBRID) {
+            // First-run standard layouts use the imported default profile. Aura Ki and
+            // Hybrid deliberately keep their independent native starting layouts.
+            seedDefaultStandardGeometry(c, syncKey);
+            applySyncedGeometry(c, width, height);
         }
     }
 
@@ -328,14 +507,17 @@ final class TouchControls extends View {
 
     private void saveLayout() {
         if (getWidth() <= 0 || getHeight() <= 0) return;
+        int width = getWidth(), height = getHeight();
         android.content.SharedPreferences.Editor edit = settings.edit();
         for (Control c : controls) {
             if (!c.active && c != toggle) continue;
-            String key = layoutKey(c);
-            edit.putFloat(key + "_x", c.x / getWidth());
-            edit.putFloat(key + "_y", c.y / getHeight());
-            edit.putFloat(key + "_r", c.r / getHeight());
-            edit.putInt(key + "_shape", c.shape);
+            String syncKey = syncGeometryKey(c);
+            float scale = c.baseR > 0f ? c.r / c.baseR : 1f;
+            edit.putFloat(syncKey + "_dx", (c.x - c.baseX) / width);
+            edit.putFloat(syncKey + "_dy", (c.y - c.baseY) / height);
+            edit.putFloat(syncKey + "_scale", Math.max(0.35f, Math.min(2.5f, scale)));
+            // Shape remains design-specific; only position and size are synchronized.
+            edit.putInt(layoutKey(c) + "_shape", c.shape);
         }
         edit.apply();
     }
@@ -442,7 +624,7 @@ final class TouchControls extends View {
     }
 
     void setOpacity(int value, boolean persist) {
-        opacity = Math.max(20, Math.min(90, value));
+        opacity = Math.max(0, Math.min(90, value));
         if (persist) settings.edit().putInt("touch_opacity", opacity).apply();
         invalidate();
     }
@@ -453,13 +635,113 @@ final class TouchControls extends View {
         float next = Math.max(0.8f, Math.min(1.2f, percent / 100.0f));
         float factor = next / sizeScale;
         sizeScale = next;
-        for (Control c : controls) c.r *= factor;
+        for (Control c : controls) {
+            c.r *= factor;
+            c.baseR *= factor;
+        }
         settings.edit().putInt("touch_size", Math.round(sizeScale * 100)).apply();
         saveLayout();
         invalidate();
     }
 
     int getSizeScale() { return Math.round(sizeScale * 100); }
+
+    /** Exports a portable, versioned profile that can be reviewed and edited as plain JSON. */
+    String exportProfileJson() {
+        try {
+            org.json.JSONObject root = new org.json.JSONObject();
+            root.put("format", "dragonlr-touch-profile");
+            root.put("schema_version", 1);
+            root.put("style", style);
+            root.put("size_scale_percent", getSizeScale());
+            root.put("opacity", opacity);
+            root.put("controls_visible", controlsEnabled);
+            org.json.JSONArray entries = new org.json.JSONArray();
+            for (Control c : controls) {
+                String key = syncGeometryKey(c);
+                org.json.JSONObject item = new org.json.JSONObject();
+                item.put("id", controlId(c));
+                item.put("x_offset", settings.getFloat(key + "_dx", 0f));
+                item.put("y_offset", settings.getFloat(key + "_dy", 0f));
+                item.put("size_multiplier", settings.getFloat(key + "_scale", 1f));
+                entries.put(item);
+            }
+            root.put("controls", entries);
+            return root.toString(2);
+        } catch (org.json.JSONException impossible) {
+            throw new IllegalStateException("Could not serialize touch profile", impossible);
+        }
+    }
+
+    /** Validates the complete JSON before committing any preference changes. */
+    boolean importProfileJson(String json) {
+        try {
+            org.json.JSONObject root = new org.json.JSONObject(json);
+            if (!"dragonlr-touch-profile".equals(root.getString("format"))
+                    || root.getInt("schema_version") != 1) return false;
+
+            int importedStyle = root.getInt("style");
+            int importedSize = root.getInt("size_scale_percent");
+            int importedOpacity = root.getInt("opacity");
+            boolean importedVisible = root.getBoolean("controls_visible");
+            if (importedStyle < STYLE_CLASSIC || importedStyle > STYLE_GOLD
+                    || importedSize < 80 || importedSize > 120
+                    || importedOpacity < 0 || importedOpacity > 90) return false;
+
+            org.json.JSONArray entries = root.getJSONArray("controls");
+            if (entries.length() < 1 || entries.length() > controls.size()) return false;
+            java.util.HashSet<String> seen = new java.util.HashSet<>();
+            org.json.JSONObject[] validated = new org.json.JSONObject[entries.length()];
+            for (int i = 0; i < entries.length(); i++) {
+                org.json.JSONObject item = entries.getJSONObject(i);
+                String id = item.getString("id");
+                if (findControl(id) == null || !seen.add(id)) return false;
+                double dx = item.getDouble("x_offset");
+                double dy = item.getDouble("y_offset");
+                double scale = item.getDouble("size_multiplier");
+                if (Double.isNaN(dx) || Double.isInfinite(dx) || Math.abs(dx) > 1.5
+                        || Double.isNaN(dy) || Double.isInfinite(dy) || Math.abs(dy) > 1.5
+                        || Double.isNaN(scale) || Double.isInfinite(scale)
+                        || scale < 0.35 || scale > 2.5) return false;
+                validated[i] = item;
+            }
+
+            android.content.SharedPreferences.Editor edit = settings.edit()
+                    .putInt("touch_style", importedStyle)
+                    .putInt("touch_size", importedSize)
+                    .putInt("touch_opacity", importedOpacity)
+                    .putBoolean("touch_visible", importedVisible);
+            String importedGroup = importedStyle == STYLE_AURA ? "aura_"
+                    : importedStyle == STYLE_HYBRID ? "hybrid_" : "standard_";
+            for (org.json.JSONObject item : validated) {
+                if ("b-101".equals(item.getString("id"))) continue; // Legacy combined MENU control is no longer supported.
+                String key = "touch_sync_" + importedGroup + item.getString("id");
+                edit.putFloat(key + "_dx", (float) item.getDouble("x_offset"))
+                        .putFloat(key + "_dy", (float) item.getDouble("y_offset"))
+                        .putFloat(key + "_scale", (float) item.getDouble("size_multiplier"));
+            }
+            if (!edit.commit()) return false;
+
+            style = importedStyle;
+            sizeScale = importedSize / 100.0f;
+            opacity = importedOpacity;
+            controlsEnabled = importedVisible;
+            hidden = false;
+            for (Control c : controls) {
+                c.active = c == toggle || style != STYLE_HYBRID
+                        || settings.getBoolean(activeKey(c), false);
+            }
+            selected = null;
+            editorPointer = -1;
+            if (getWidth() > 0 && getHeight() > 0) {
+                onSizeChanged(getWidth(), getHeight(), getWidth(), getHeight());
+            }
+            invalidate();
+            return true;
+        } catch (Exception invalidProfile) {
+            return false;
+        }
+    }
 
     void toggleControlsEnabled() {
         controlsEnabled = !controlsEnabled;
@@ -473,11 +755,18 @@ final class TouchControls extends View {
     void resetLayout() {
         android.content.SharedPreferences.Editor edit = settings.edit();
         for (String key : settings.getAll().keySet()) {
-            // The classic keys are "layout_b.." / "layout_a..": the others must survive its reset.
-            boolean own = style == STYLE_CLASSIC
+            // Reset only the active synchronization group; other groups keep their layouts.
+            boolean sharedGeometry = key.startsWith("touch_sync_" +
+                    (style == STYLE_AURA ? "aura_" : style == STYLE_HYBRID ? "hybrid_" : "standard_"))
+                    || (style != STYLE_AURA && style != STYLE_HYBRID
+                    && key.startsWith("touch_sync_") && !key.startsWith("touch_sync_aura_")
+                    && !key.startsWith("touch_sync_hybrid_"));
+            boolean legacyGeometry = (key.startsWith("layout_") || key.startsWith("layout_s"))
+                    && (key.endsWith("_x") || key.endsWith("_y") || key.endsWith("_r"));
+            boolean ownShape = (style == STYLE_CLASSIC
                     ? key.startsWith("layout_b") || key.startsWith("layout_a")
-                    : key.startsWith(layoutPrefix());
-            if (own) edit.remove(key);
+                    : key.startsWith(layoutPrefix())) && key.endsWith("_shape");
+            if (sharedGeometry || legacyGeometry || ownShape) edit.remove(key);
         }
         if (style == STYLE_HYBRID) {
             for (Control c : controls) {
@@ -661,6 +950,9 @@ final class TouchControls extends View {
             return;
         }
         drawControls(canvas, false);
+        if (miscVisible) {
+            drawMisc(canvas);
+        }
     }
 
     private void drawControls(Canvas canvas, boolean editing) {
@@ -669,7 +961,7 @@ final class TouchControls extends View {
         lastFrame = now;
         boolean moving = false;
         for (Control c : controls) {
-            if ((editing && c == toggle) || (!c.active && c != toggle)
+            if ((!live(c) && c != toggle)
                     || (!editing && hidden && c != toggle)
                     || (!editing && !controlsEnabled && c != toggle)) {
                 continue;
@@ -708,13 +1000,24 @@ final class TouchControls extends View {
     }
 
     private void drawControl(Canvas canvas, Control c, boolean editing) {
-        int alpha = Math.round(opacity * 255.0f / 100.0f);
+        // Apply opacity to the complete control (including utility controls) without
+        // changing its hit area or touch handling. At 0%, it remains fully interactive.
+        int layer = canvas.saveLayerAlpha(c.x - c.r * 2.0f, c.y - c.r * 2.0f,
+                c.x + c.r * 2.0f, c.y + c.r * 2.0f,
+                Math.round(opacity * 255.0f / 100.0f));
+        if (c == toggle) {
+            drawUtilityControl(canvas, c, editing);
+            canvas.restoreToCount(layer);
+            return;
+        }
+        int alpha = 255;
         int visualStyle = selectedStyle(c);
         if (visualStyle != STYLE_CLASSIC) {
             boolean face = c == cross || c == circle || c == triangle;
             float anchorX = face ? auraAttackAnchorX() : auraPadCenterX();
             float anchorY = face ? auraAttackAnchorY() : auraPadCenterY();
             skins.draw(canvas, visualStyle, c, alpha, editing && c == selected, anchorX, anchorY);
+            canvas.restoreToCount(layer);
             return;
         }
         boolean tinted = c.color != NO_COLOR;
@@ -739,6 +1042,35 @@ final class TouchControls extends View {
             paint.setTextSize(c.r * (label.length() > 3 ? 0.6f : 0.85f));
             canvas.drawText(label, c.x, c.y - (paint.ascent() + paint.descent()) / 2, paint);
         }
+        canvas.restoreToCount(layer);
+    }
+
+    private void drawUtilityControl(Canvas canvas, Control c, boolean editing) {
+        float r = c.r;
+        int alpha = Math.round(opacity * 255f / 100f);
+        boolean marked = editing && c == selected;
+        float left = c.x - r * 1.32f, top = c.y - r * 0.82f;
+        float right = c.x + r * 1.32f, bottom = c.y + r * 0.82f;
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor((Math.min(230, alpha + 35) << 24) | 0x00101828);
+        canvas.drawRoundRect(left, top, right, bottom, r * 0.48f, r * 0.48f, paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(marked ? Math.max(3f, r * 0.10f) : Math.max(1.5f, r * 0.055f));
+        paint.setColor(marked ? 0xFFFFCF50 : (Math.min(220, alpha + 65) << 24) | 0x00E8F0FF);
+        canvas.drawRoundRect(left, top, right, bottom, r * 0.48f, r * 0.48f, paint);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(0xFFFFCF50);
+        Path eye = new Path();
+        eye.moveTo(c.x - r * 0.62f, c.y);
+        eye.quadTo(c.x, c.y - r * 0.62f, c.x + r * 0.62f, c.y);
+        eye.quadTo(c.x, c.y + r * 0.62f, c.x - r * 0.62f, c.y);
+        eye.close();
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(Math.max(2f, r * 0.12f));
+        canvas.drawPath(eye, paint);
+        paint.setStyle(Paint.Style.FILL);
+        canvas.drawCircle(c.x, c.y, r * 0.18f, paint);
+        paint.setStyle(Paint.Style.FILL);
     }
 
     private float auraAttackAnchorX() {
@@ -882,6 +1214,194 @@ final class TouchControls extends View {
         }
     }
 
+    // ---- MISC: a button over the Options screen and the fight's pause menu; it opens the short list of the main settings ----
+    private boolean miscVisible;
+    private int miscPointer = -1;
+
+    private float miscLeft() { return getWidth() - miscWidth() - Math.min(getWidth(), getHeight()) * 0.03f; }
+    private float miscTop() { return Math.min(getWidth(), getHeight()) * 0.03f; }
+    private float miscWidth() { return Math.min(getWidth(), getHeight()) * 0.30f; }
+    private float miscHeight() { return Math.min(getWidth(), getHeight()) * 0.095f; }
+
+    private boolean inMisc(float x, float y) {
+        return miscVisible && x >= miscLeft() && x <= miscLeft() + miscWidth()
+                && y >= miscTop() && y <= miscTop() + miscHeight();
+    }
+
+    private final android.graphics.Path miscBar = new android.graphics.Path();
+
+    private void drawMisc(Canvas canvas) {
+        // Drawn like one of the Options screen's plates: a rounded bar with a chevron band, blue and see-through while
+        // idle, yellow while pressed (the cursor's colour in the game), the label in cream with a dark outline.
+        float l = miscLeft(), t = miscTop(), r = l + miscWidth(), b = t + miscHeight(), rad = miscHeight() * 0.5f;
+        boolean down = miscPointer >= 0;
+        android.graphics.Path bar = miscBar;
+        bar.reset();
+        bar.addRoundRect(l, t, r, b, rad, rad, android.graphics.Path.Direction.CW);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(down ? 0xF2EAF06A : 0xC63F63C8);
+        canvas.drawPath(bar, paint);
+        canvas.save();
+        canvas.clipPath(bar);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(Math.max(1.5f, miscHeight() * 0.07f));
+        paint.setColor(down ? 0x40FFFFFF : 0x4A9FC4F0);
+        float step = miscHeight() * 0.42f, mid = (t + b) / 2f, half = miscHeight() * 0.2f;
+        for (float x = l - step; x < r + step; x += step) { // a band of chevrons ">>>" through the middle
+            canvas.drawLine(x, mid - half, x + half, mid, paint);
+            canvas.drawLine(x + half, mid, x, mid + half, paint);
+        }
+        canvas.restore();
+        paint.setStrokeWidth(Math.max(2f, miscHeight() * 0.06f));
+        paint.setColor(down ? 0xFFF6FFB4 : 0xFFA9C8F2);
+        canvas.drawPath(bar, paint);
+        paint.setTextAlign(Paint.Align.CENTER);
+        paint.setTextSize(miscHeight() * 0.54f);
+        float x = (l + r) / 2f, y = (t + b) / 2f - (paint.ascent() + paint.descent()) / 2f;
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeJoin(Paint.Join.ROUND);
+        paint.setStrokeWidth(Math.max(3f, miscHeight() * 0.13f));
+        paint.setColor(down ? 0xFF6B4A10 : 0xFF2B2466);
+        canvas.drawText("MISC", x, y, paint);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(down ? 0xFFFFF4C8 : 0xFFF4F1FF);
+        canvas.drawText("MISC", x, y, paint);
+        paint.setStrokeJoin(Paint.Join.MITER);
+    }
+
+    /** A finger on the MISC button is not a menu gesture and not a stick; lifted on the button it opens the list. */
+    private boolean miscGesture(MotionEvent e) {
+        int action = e.getActionMasked(), index = e.getActionIndex();
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
+            if (miscPointer < 0 && inMisc(e.getX(index), e.getY(index))) {
+                miscPointer = e.getPointerId(index);
+                invalidate();
+                return true;
+            }
+            return false;
+        }
+        if (miscPointer < 0) {
+            return false;
+        }
+        if (action == MotionEvent.ACTION_CANCEL) {
+            miscPointer = -1;
+            invalidate();
+        } else if ((action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP)
+                && e.getPointerId(index) == miscPointer) {
+            boolean open = inMisc(e.getX(index), e.getY(index));
+            miscPointer = -1;
+            invalidate();
+            if (open) {
+                GameActivity.nativeMiscButton(1);
+            }
+        }
+        return false;
+    }
+
+    // ---- Game menus by touch: a finger that starts off every button drives the 2D menus like a phone game ----
+    // Drag along one axis (locked once it passes the slop): up/down or left/right moves the cursor one step per
+    // 8.5% of the screen. Short tap: confirm. Long press, two-finger tap or a tap in the top-left corner: cancel.
+    private int menuPointer = -1;
+    private float menuAnchorX, menuAnchorY, menuStartX, menuStartY;
+    private long menuStartMs;
+    private boolean menuDragged, menuTwoFinger;
+    private int menuAxis; // 0 = undecided, 1 = horizontal, 2 = vertical
+    private boolean menuLongFired;
+    private final Runnable menuLongPress = new Runnable() {
+        @Override
+        public void run() {
+            if (menuPointer >= 0 && !menuDragged && !menuLongFired) {
+                menuLongFired = true;
+                pulse(1); // long press: cancel / back
+            }
+        }
+    };
+
+    /** Presses a pad button for a moment (long enough for one game frame to see it, short enough not to repeat). */
+    private void pulse(final int button) {
+        GameActivity.nativeButton(button, true);
+        postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                GameActivity.nativeButton(button, false);
+            }
+        }, 70);
+    }
+
+    private boolean onAnyControl(float x, float y) {
+        for (Control c : controls) {
+            if (c.active && inside(c, x, y, 1.4f)) {
+                return true;
+            }
+        }
+        return inMisc(x, y);
+    }
+
+    private void menuEnd() {
+        menuPointer = -1;
+        removeCallbacks(menuLongPress);
+    }
+
+    /** Returns true when this event's finger belongs to the menu gesture (so no floating stick should take it). */
+    private boolean menuGesture(MotionEvent e) {
+        int action = e.getActionMasked(), index = e.getActionIndex();
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
+            if (menuPointer < 0 && GameActivity.nativeMenuTouch()
+                    && !onAnyControl(e.getX(index), e.getY(index))) {
+                menuPointer = e.getPointerId(index);
+                menuStartX = menuAnchorX = e.getX(index);
+                menuStartY = menuAnchorY = e.getY(index);
+                menuStartMs = SystemClock.uptimeMillis();
+                menuDragged = menuTwoFinger = menuLongFired = false;
+                menuAxis = 0;
+                postDelayed(menuLongPress, 650);
+                return true;
+            }
+            if (menuPointer >= 0 && !menuDragged && !menuLongFired
+                    && !onAnyControl(e.getX(index), e.getY(index))) {
+                menuTwoFinger = true; // a second finger while the first is still: cancel on lift
+            }
+            return false;
+        }
+        if (menuPointer < 0) {
+            return false;
+        }
+        int at = e.findPointerIndex(menuPointer);
+        if (action == MotionEvent.ACTION_CANCEL || at < 0) {
+            menuEnd();
+            return false;
+        }
+        if (action == MotionEvent.ACTION_MOVE) {
+            float stepX = Math.max(getWidth() * 0.085f, 40f), stepY = Math.max(getHeight() * 0.085f, 40f);
+            float dx = e.getX(at) - menuAnchorX, dy = e.getY(at) - menuAnchorY;
+            if (menuAxis == 0) {
+                float slop = Math.max(getHeight() * 0.03f, 18f);
+                float tx = e.getX(at) - menuStartX, ty = e.getY(at) - menuStartY;
+                if (Math.abs(tx) > slop || Math.abs(ty) > slop) {
+                    menuAxis = Math.abs(tx) > Math.abs(ty) ? 1 : 2;
+                    menuDragged = true;
+                    removeCallbacks(menuLongPress);
+                }
+            }
+            if (menuAxis == 2 && Math.abs(dy) >= stepY) {
+                menuAnchorY += dy > 0 ? stepY : -stepY;
+                pulse(dy > 0 ? 11 : 12); // finger up -> next entry (down), like scrolling a phone list
+            } else if (menuAxis == 1 && Math.abs(dx) >= stepX) {
+                menuAnchorX += dx > 0 ? stepX : -stepX;
+                pulse(dx > 0 ? 14 : 13); // finger right -> right
+            }
+        } else if ((action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP)
+                && (e.getPointerId(index) == menuPointer || menuTwoFinger)) {
+            long held = SystemClock.uptimeMillis() - menuStartMs;
+            if (!menuDragged && !menuLongFired && held < 450) {
+                boolean corner = menuStartX < getWidth() * 0.12f && menuStartY < getHeight() * 0.16f;
+                pulse(menuTwoFinger || corner ? 1 : 0); // tap confirms; two fingers or the top-left corner cancel
+            }
+            menuEnd();
+        }
+        return false;
+    }
+
     @Override
     public boolean onTouchEvent(MotionEvent e) {
         if (editorMode) {
@@ -890,7 +1410,7 @@ final class TouchControls extends View {
                 float x = e.getX(index), y = e.getY(index);
                 selected = null;
                 for (Control c : controls) {
-                    if (c == toggle || !c.active) continue;
+                    if (!c.active) continue;
                     if (inside(c, x, y, 1.5f) && (selected == null
                             || Math.hypot(x - c.x, y - c.y) < Math.hypot(x - selected.x, y - selected.y))) {
                         selected = c;
@@ -926,6 +1446,8 @@ final class TouchControls extends View {
         if (!running || (!controlsEnabled && style != STYLE_HYBRID) || GameActivity.nativeSettingsOpen()) {
             return false; // Settings owns the touch; let SDL/ImGui receive it.
         }
+        boolean miscFinger = miscGesture(e);
+        boolean menuFinger = menuGesture(e) || miscFinger;
         int action = e.getActionMasked(), index = e.getActionIndex();
         boolean lifted = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP;
         boolean cancel = action == MotionEvent.ACTION_CANCEL;
@@ -941,26 +1463,23 @@ final class TouchControls extends View {
             } else if (!hidden && controlsEnabled) {
                 boolean taken = false;
                 for (Control c : controls) {
-                    if (c.active && c.stick && c.pointer < 0
+                    if (live(c) && c.stick && c.pointer < 0
                             && inside(c, x, y, selectedStyle(c) == STYLE_GOLD ? 1.40f : 1.25f)) {
                         c.pointer = e.getPointerId(index);
                         taken = true;
                         break;
                     }
                 }
-                if (!taken && (style == STYLE_AURA || style == STYLE_GOLD
+                if (!taken && !menuFinger && (style == STYLE_AURA || style == STYLE_GOLD
                         || (style == STYLE_HYBRID && leftStick.active
                         && (leftStick.visualStyle == STYLE_AURA || leftStick.visualStyle == STYLE_GOLD)))) {
                     floatStick(e.getPointerId(index), x, y);
                 }
             }
         }
-        if (!controlsEnabled && style == STYLE_HYBRID) {
-            invalidate();
-            return true; // The plus button remains usable while the game controls are hidden.
-        }
         for (Control c : controls) {
-            if (c == toggle || !c.active) {
+            if (!controlsEnabled && style == STYLE_HYBRID) continue;
+            if (c == toggle || !live(c)) {
                 continue;
             }
             if (c.stick) {
@@ -1002,6 +1521,9 @@ final class TouchControls extends View {
             }
             if (pressed != c.down) {
                 c.down = pressed;
+                if (pressed && (c.button >= 0 || c.axis == AXIS_L2 || c.axis == AXIS_R2)) {
+                    performTouchHaptic();
+                }
                 if (c.button >= 0) {
                     GameActivity.nativeButton(c.button, pressed);
                 } else {

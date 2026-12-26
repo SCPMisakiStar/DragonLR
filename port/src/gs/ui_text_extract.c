@@ -1,5 +1,6 @@
 /* Extract the game's UTF-16 menu, mode and story text tables at startup. */
 #include "ui_text_extract.h"
+#include "../port_thread.h"
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -7,9 +8,6 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#ifdef _WIN32
-#include <direct.h>
-#endif
 
 #define UT_MAX_FILE (16u * 1024 * 1024)
 #define UT_MAX_UNPACKED (64u * 1024 * 1024)
@@ -239,6 +237,7 @@ static int ut_stale(const char *path) {
            strstr(head, "\"source\": \"" UT_SOURCE "\"") == NULL;
 }
 static void *ut_worker(void *arg) {
+    Port_ThreadName("bt3-uitext");
     UtJob *job = arg;
     char temp[1280], path[1280];
     UtWriter w = {0};
@@ -260,12 +259,8 @@ static void *ut_worker(void *arg) {
     }
     fprintf(w.fp, "\n  },\n  \"labels_count\": %u\n}\n", w.count);
     if (fclose(w.fp) == 0 && w.count > 0) {
-#ifdef _WIN32
-        if (access(job->output, 0) != 0 && rename(temp, job->output) == 0) goto done;
-#else
         /* link is atomic and cannot overwrite a user's catalog created meanwhile. */
         if (link(temp, job->output) == 0) { remove(temp); goto done; }
-#endif
     }
     remove(temp);
 done:
@@ -288,11 +283,7 @@ void UiText_ExtractOnStartup(const char *gameTextDir) {
         snprintf(parent, sizeof(parent), "%s/translations", gameTextDir) >= (int)sizeof(parent) ||
         snprintf(dir, sizeof(dir), "%s/ui", parent) >= (int)sizeof(dir) ||
         snprintf(job->output, sizeof(job->output), "%s/en.json", dir) >= (int)sizeof(job->output)) { free(job); return; }
-#ifdef _WIN32
-    _mkdir(gameTextDir); _mkdir(parent); _mkdir(dir);
-#else
     mkdir(gameTextDir, 0755); mkdir(parent, 0755); mkdir(dir, 0755);
-#endif
     if (ut_stale(job->output)) remove(job->output); /* (made by an older release: made again, with what it lacked) */
     if (access(job->output, 0) == 0 || pthread_create(&thread, NULL, ut_worker, job) != 0) { free(job); return; }
     pthread_detach(thread);
@@ -402,11 +393,7 @@ int UiText_EuropeanOnStartup(const char *gameTextDir, char *why, size_t whyLen) 
         snprintf(why, whyLen, "the archives in %s/pzs3eu1 do not match the USA disc's (%u of %u lines)", data, matched, usa.nLines);
         goto done;
     }
-#ifdef _WIN32
-    { char parent[1300]; snprintf(parent, sizeof(parent), "%s/translations", gameTextDir); _mkdir(gameTextDir); _mkdir(parent); _mkdir(dir); }
-#else
     { char parent[1300]; snprintf(parent, sizeof(parent), "%s/translations", gameTextDir); mkdir(gameTextDir, 0755); mkdir(parent, 0755); mkdir(dir, 0755); }
-#endif
     for (k = 0; k < 4; k++) {
         FILE *fp;
         unsigned written = 0, translated = 0;
