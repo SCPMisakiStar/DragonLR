@@ -86,7 +86,8 @@ extern int Port_GameplayTtt(void);
  *   D-pad up / down    -> ascend / descend (the original R1 / R2 actions); the left stick still moves, D-pad left / right too
  *   L2 held            -> ki charge, as always, but only after PSP_L2_TAP_FRAMES frames: a shorter press is a tap
  *   L2 tapped twice    -> the explosion (the game's own double tap of lock-on: action 0x42, costs 5000 health)
- *   R2                 -> no function for now
+ *   R2                 -> choose the teammate a switch brings in (the original's right-stick "next candidate", BTLB_RS_DOWN2,
+ *                         which the game itself only honours with 3 or more members alive)
  * The raw word is translated before the key configuration, the D-pad and L2 rules on the action bits right after it,
  * so a remapped controller still gets the right actions. Off: none of this runs.
  */
@@ -100,7 +101,7 @@ static s32 sPspNoCharge[2]; /* L2 is still down after a double tap: it must not 
 static u32 BtlInput_PspRaw(u32 held, u32 *dpad) {
     u32 out = held;
 
-    *dpad = held & (PAD_UP | PAD_DOWN);
+    *dpad = held & (PAD_UP | PAD_DOWN | PAD_R2); /* taken out of the raw word, turned into actions in BtlInput_PspActions */
     out &= ~(PAD_UP | PAD_DOWN | PAD_R2);
     if (held & PAD_SELECT) {
         out = (out & ~PAD_SELECT) | PAD_R3;
@@ -128,6 +129,9 @@ static u32 BtlInput_PspActions(BtlInputChr *chr, u32 buttons, u32 dpad) {
     }
     if (dpad & PAD_DOWN) {
         buttons |= BTLB_DESCEND;
+    }
+    if (dpad & PAD_R2) {
+        buttons |= BTLB_RS_DOWN2; /* the game's "next switch candidate" (btl_char_action.c) */
     }
     if (pad < 0 || pad >= 2) {
         return buttons;
