@@ -3,6 +3,7 @@
 #include "../port_thread.h"
 #include <pthread.h>
 #include <stdint.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -242,25 +243,38 @@ static void *ut_worker(void *arg) {
     char temp[1280], path[1280];
     UtWriter w = {0};
     size_t size;
-    int i;
-    if (snprintf(temp, sizeof(temp), "%s.part", job->output) >= (int)sizeof(temp)) goto done;
+    int i, read = 0, missing = 0;
+    if (snprintf(temp, sizeof(temp), "%s.part", job->output) >= (int)sizeof(temp)) { fprintf(stderr, "bt3: ui text: output path too long\n"); goto done; }
     w.fp = fopen(temp, "wb");
-    if (w.fp == NULL) goto done;
+    if (w.fp == NULL) { fprintf(stderr, "bt3: ui text: cannot write %s\n", temp); goto done; }
     fputs("{\n  \"schema_version\": 1,\n  \"labels_version\": 1,\n  \"translation_version\": 1,\n  \"locale\": \"en\",\n  \"name\": \"English\",\n  \"source\": \"" UT_SOURCE "\",\n  \"labels\": {\n", w.fp);
     for (i = 0; i < (int)(sizeof(kUtTextFiles) / sizeof(kUtTextFiles[0])); i++) {
         uint8_t *data;
         UtBuf b;
         if (snprintf(path, sizeof(path), "%s/pzs3us1/%05d.bin", job->data, kUtTextFiles[i]) >= (int)sizeof(path)) continue;
         data = ut_read(path, &size);
-        if (data == NULL) continue;
+        if (data == NULL) { missing++; continue; }
+        read++;
         b.p = data; b.n = size; w.file = kUtTextFiles[i];
         { char id[32]; snprintf(id, sizeof(id), "pzs3us1/%05d", w.file); ut_walk(&w, b, id, 0); }
         free(data);
     }
     fprintf(w.fp, "\n  },\n  \"labels_count\": %u\n}\n", w.count);
+    fprintf(stderr, "bt3: ui text: %d of %d tables read from %s/pzs3us1 (%d missing), %u lines\n",
+            read, read + missing, job->data, missing, w.count);
     if (fclose(w.fp) == 0 && w.count > 0) {
         /* link is atomic and cannot overwrite a user's catalog created meanwhile. */
         if (link(temp, job->output) == 0) { remove(temp); goto done; }
+        if (errno != EEXIST) {
+            /* Some Android file systems and policies refuse hard links; rename is also atomic, and is only
+               tried while nothing is there, so a catalog a person made meanwhile is still never replaced. */
+            int linkError = errno;
+            if (access(job->output, 0) != 0 && rename(temp, job->output) == 0) {
+                fprintf(stderr, "bt3: ui text: written with rename (link failed: errno %d)\n", linkError);
+                goto done;
+            }
+            fprintf(stderr, "bt3: ui text: could not publish the catalog (link errno %d)\n", linkError);
+        }
     }
     remove(temp);
 done:
