@@ -126,6 +126,7 @@ public class LauncherActivity extends Activity {
     private String pendingConfigExport;
     private static final int REQUEST_IMPORT_LANGUAGE = 1409;
     private static final int REQUEST_EXPORT_LANGUAGE_TEMPLATE = 1410;
+    private static final int REQUEST_INSTALL_CHARACTER = 1411;
     private File pendingTemplateSource;
     private static final String PREFS_LAUNCHER_VIDEO = "dragonlr_launcher_video";
     private static final String PREF_LAUNCHER_VIDEO_PATH = "video_path";
@@ -1268,6 +1269,36 @@ public class LauncherActivity extends Activity {
             });
         }
         addSettingNote(content, "El número es el casillero del personaje en la pantalla de selección; los nombres vienen de la lista del roster. Las formas (transformaciones y fusiones) no tienen casillero propio.");
+        addCharacterReplacements(content);
+    }
+
+    /** Experimental: put an edited extracted ZIP back into the game as replacement files of its slot. */
+    private void addCharacterReplacements(LinearLayout content) {
+        content.addView(createPanelText("REEMPLAZAR PERSONAJE (EXPERIMENTAL)", 15, HIGHLIGHT_COLOR),
+                new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(36)));
+        addPanelAction(content, "INSTALAR PAQUETE (ZIP)…", true, () -> {
+            Intent open = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            open.addCategory(Intent.CATEGORY_OPENABLE);
+            open.setType("*/*");
+            startActivityForResult(open, REQUEST_INSTALL_CHARACTER);
+        });
+        addSettingNote(content, "Instala un ZIP como el que extrae esta pantalla, con sus archivos editados. Sustituye los del mismo casillero (no añade personajes a la selección). Se comprueba que cada archivo pertenezca al casillero, que quepa en el búfer del juego y que tenga la estructura correcta; eso no garantiza que se vea o juegue bien.");
+        File mods = sharedModsDirectory();
+        if (mods == null) return;
+        for (int slot : CharacterReplacementInstaller.installedSlots(mods)) {
+            String roster = CharacterExtractor.nameOf(slot);
+            String label = "QUITAR · " + (roster != null ? String.format(java.util.Locale.ROOT, "%02d %s", slot, roster.toUpperCase(java.util.Locale.ROOT)) : "PERSONAJE " + slot);
+            addPanelAction(content, label, true, () -> new AlertDialog.Builder(this)
+                    .setTitle("Quitar reemplazo")
+                    .setMessage("Los archivos instalados de este casillero se borran y el juego vuelve a leer los originales.")
+                    .setPositiveButton("Quitar", (dialog, which) -> {
+                        CharacterReplacementInstaller.Result result = CharacterReplacementInstaller.remove(mods, slot);
+                        Toast.makeText(this, result.message, Toast.LENGTH_LONG).show();
+                        refreshSidePanel(9);
+                    })
+                    .setNegativeButton("Cancelar", null)
+                    .show());
+        }
     }
 
     private void showCharacterCatalog(LinearLayout content, FrameLayout panelRoot) {
@@ -4094,6 +4125,31 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_INSTALL_CHARACTER) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                Uri uri = data.getData();
+                File mods = sharedModsDirectory();
+                new Thread(() -> {
+                    CharacterReplacementInstaller.Result result;
+                    try (InputStream input = getContentResolver().openInputStream(uri)) {
+                        result = mods == null || input == null
+                                ? new CharacterReplacementInstaller.Result(false, "No se pudo abrir el paquete o la carpeta de mods.")
+                                : CharacterReplacementInstaller.install(mods, input);
+                    } catch (Exception error) {
+                        result = new CharacterReplacementInstaller.Result(false, "No se pudo leer el paquete: " + error.getMessage());
+                    }
+                    DiagnosticsManager.record("Paquete de personaje: " + result.message);
+                    CharacterReplacementInstaller.Result shown = result;
+                    runOnUiThread(() -> {
+                        new AlertDialog.Builder(this).setTitle("Instalar paquete de personaje")
+                                .setMessage(shown.message + (shown.ok ? "\n\nExperimental: se aplica al iniciar el juego. Si el juego falla, quita el reemplazo desde este mismo panel." : ""))
+                                .setPositiveButton("Aceptar", null).show();
+                        if (menuScreen == 3 && activePanel == 9) refreshSidePanel(9);
+                    });
+                }, "dragonlr-character-install").start();
+            }
+            return;
+        }
         if (requestCode == REQUEST_EXPORT_LANGUAGE_TEMPLATE) {
             File source = pendingTemplateSource;
             pendingTemplateSource = null;
