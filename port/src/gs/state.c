@@ -857,6 +857,12 @@ void Port_SessionRequest(int role, const char *address, int port) {
 
 /* At the top of every vertical blank, on the game's thread (Port_VBlank). */
 void Port_SessionPoll(void) {
+    static int lanInstalled;
+    if (!lanInstalled) {
+        extern void Port_LanInstall(void);
+        Port_LanInstall();
+        lanInstalled = 1;
+    }
     if (sBootTaken < 0) {
         return;
     }
