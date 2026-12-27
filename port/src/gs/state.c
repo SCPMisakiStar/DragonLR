@@ -27,6 +27,7 @@
 #include "../../third_party/xxhash/xxhash.h"
 #include "gs_internal.h"
 #include "../port_addr.h"
+#include "online_seam.h"
 
 extern void Port_HeapRegion(uint8_t **base, uint32_t *size); /* plat_mem.c */
 
@@ -826,7 +827,6 @@ extern void Gs_StateKeep(void), Gs_StateBack(void);                       /* gs_
 extern void Port_AdxResync(void);                                         /* snd_adx.c */
 extern void Port_NetSessionBegin(int role, const char *address, int port); /* net.c */
 extern void Port_NetSessionEnd(void);
-extern int Port_NetActive(void); /* online_seam.c: whether the LAN backend completed its handshake */
 volatile int gPortNetWindowClose; /* for the overlay (ui.cpp): back from a session, the online window closes.
                                      (Here and not with the game's variables: it is not part of the state.) */
 
@@ -917,7 +917,6 @@ void Port_SessionPoll(void) {
         }
     }
     if (sSessionStarting) {
-        extern int Port_NetConnecting(void);
         if (Port_NetActive()) {
             sSessionStarting = 0;
             state_load(&sBoot);
