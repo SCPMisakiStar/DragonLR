@@ -349,14 +349,14 @@ static void lan_background(void) {
         if (n >= LAN_HEADER_BYTES && get_u32(packet) == LAN_MAGIC &&
             packet[4] == LAN_HELLO && packet[5] == LAN_VERSION && get_u32(packet + 6) == 0) {
             sPeer = from;
-            fprintf(stderr, "bt3: LAN: HELLO received from %s:%u; sending ACK\\n",
+            fprintf(stderr, "bt3: [CONEXION][LAN] HELLO recibido desde %s:%u; enviando ACK\n",
                     inet_ntoa(from.sin_addr), (unsigned)ntohs(from.sin_port));
             (void)send_packet(LAN_HELLO_ACK, 0, NULL);
             sHandshakeUntil = now + 3000000000ull;
             sActive = 1;
             sSession = 1;
             sConnecting = 0;
-            fprintf(stderr, "bt3: LAN: player connected from %s:%u\n",
+            fprintf(stderr, "bt3: [CONEXION][LAN] sesion establecida rol=anfitrion peer=%s:%u\n",
                     inet_ntoa(sPeer.sin_addr), (unsigned)ntohs(sPeer.sin_port));
         }
     } else {
