@@ -664,6 +664,13 @@ static s32 PortMultiplayer_Run(void) {
     extern int Port_LanDiscoveryStart(void);
     extern int Port_LanDiscoveryPoll(char *address, int capacity);
     extern void Port_LanDiscoveryStop(void);
+    extern void Port_SessionRequestBluetooth(int role, const char *address);
+    extern int Port_BluetoothDiscoveryStart(void);
+    extern void Port_BluetoothDiscoveryStop(void);
+    extern int Port_BluetoothDeviceCount(void);
+    extern void Port_BluetoothDeviceName(int index, char *out, int capacity);
+    extern void Port_BluetoothDeviceAddress(int index, char *out, int capacity);
+    extern int Port_BluetoothStatus(void);
     s32 page = 0, selected = 0, notice = -1, leaving = 0;
     s32 keySelected = 0, manualFromSearch = 0;
     char address[16] = "";
@@ -686,7 +693,9 @@ static s32 PortMultiplayer_Run(void) {
                         leaving = 1;
                         ColorFade_StartOut(0, 0, 0, 0x14);
                     } else if (selected == 1) {
-                        notice = 1;
+                        page = 4;
+                        selected = 0;
+                        notice = -1;
                     } else {
                         page = 1;
                         selected = 0;
@@ -718,6 +727,58 @@ static s32 PortMultiplayer_Run(void) {
                 } else if (gPad[0].gamePressed & 0x400) {
                     page = 0;
                     selected = 0;
+                }
+            } else if (page == 4) {
+                Ps_Move(&selected, 3);
+                if (gPad[0].gamePressed & 0x200) {
+                    if (selected == 2) {
+                        page = 0;
+                        selected = 1;
+                    } else if (!Port_SessionCan()) {
+                        notice = 2;
+                    } else if (selected == 0) {
+                        Port_SessionRequestBluetooth(1, "");
+                        leaving = 1;
+                        ColorFade_StartOut(0, 0, 0, 0x14);
+                    } else {
+                        (void)Port_BluetoothDiscoveryStart();
+                        page = 5;
+                        selected = 0;
+                        notice = -1;
+                    }
+                } else if (gPad[0].gamePressed & 0x400) {
+                    page = 0;
+                    selected = 1;
+                }
+            } else if (page == 5) {
+                s32 deviceCount = Port_BluetoothDeviceCount();
+                s32 shown = deviceCount > 6 ? 6 : deviceCount;
+                Ps_Move(&selected, shown + 2);
+                if (gPad[0].gamePressed & 0x200) {
+                    if (selected < shown) {
+                        char deviceAddress[32];
+                        Port_BluetoothDeviceAddress(selected, deviceAddress, sizeof(deviceAddress));
+                        Port_BluetoothDiscoveryStop();
+                        if (deviceAddress[0] != '\\0') {
+                            Port_SessionRequestBluetooth(2, deviceAddress);
+                            leaving = 1;
+                            ColorFade_StartOut(0, 0, 0, 0x14);
+                        } else {
+                            notice = 4;
+                        }
+                    } else if (selected == shown) {
+                        (void)Port_BluetoothDiscoveryStart();
+                        selected = 0;
+                        notice = -1;
+                    } else {
+                        Port_BluetoothDiscoveryStop();
+                        page = 4;
+                        selected = 1;
+                    }
+                } else if (gPad[0].gamePressed & 0x400) {
+                    Port_BluetoothDiscoveryStop();
+                    page = 4;
+                    selected = 1;
                 }
             } else if (page == 3) {
                 if (Port_LanDiscoveryPoll(foundAddress, sizeof(foundAddress))) {
@@ -794,11 +855,9 @@ static s32 PortMultiplayer_Run(void) {
             for (i = 0; i < 3; i++) {
                 Ps_Text(88.0f, 170.0f + (f32)i * 58.0f, transports[i], 1.02f, 360.0f, i == selected ? 1 : 0);
             }
-            if (notice == 1) {
-                Ps_Text(256.0f, 350.0f, "Bluetooth aun no esta implementado.", 0.84f, 390.0f, 4);
-            } else {
-                Ps_Text(256.0f, 350.0f, "Una sola conexion para Wi-Fi, hotspot o VPN.", 0.80f, 390.0f, 0);
-            }
+            Ps_Text(256.0f, 350.0f, selected == 1
+                    ? "Bluetooth Classic independiente para dos jugadores."
+                    : "Wi-Fi, hotspot y VPN comparten el transporte IP.", 0.80f, 390.0f, 0);
         } else if (page == 1) {
             s32 i;
             for (i = 0; i < 3; i++) {
@@ -810,6 +869,28 @@ static s32 PortMultiplayer_Run(void) {
             } else {
                 Ps_Text(256.0f, 365.0f, "Buscar partida detecta anfitriones automaticamente.", 0.80f, 390.0f, 0);
             }
+        } else if (page == 4) {
+            s32 i;
+            for (i = 0; i < 3; i++) {
+                Ps_Text(88.0f, 170.0f + (f32)i * 54.0f, hostJoin[i], 1.12f, 330.0f, i == selected ? 1 : 0);
+            }
+            Ps_Text(256.0f, 330.0f, "Bluetooth Classic / RFCOMM", 0.90f, 390.0f, 3);
+            Ps_Text(256.0f, 365.0f, "El anfitrion debe permitir la visibilidad Bluetooth.", 0.78f, 390.0f, 0);
+        } else if (page == 5) {
+            s32 i, deviceCount = Port_BluetoothDeviceCount();
+            s32 shown = deviceCount > 6 ? 6 : deviceCount;
+            char deviceName[96];
+            Ps_Text(256.0f, 125.0f, "Dispositivos Bluetooth cercanos", 1.00f, 390.0f, 3);
+            if (shown == 0) {
+                Ps_Text(256.0f, 205.0f, "Buscando dispositivos...", 0.94f, 380.0f, 0);
+            }
+            for (i = 0; i < shown; i++) {
+                Port_BluetoothDeviceName(i, deviceName, sizeof(deviceName));
+                Ps_Text(88.0f, 170.0f + (f32)i * 34.0f, deviceName, 0.88f, 340.0f, i == selected ? 1 : 0);
+            }
+            Ps_Text(88.0f, 390.0f, "Buscar de nuevo", 0.84f, 340.0f, selected == shown ? 1 : 0);
+            Ps_Text(88.0f, 416.0f, "Volver", 0.84f, 340.0f, selected == shown + 1 ? 1 : 0);
+            if (notice == 4) Ps_Text(256.0f, 355.0f, "No se pudo leer la direccion del dispositivo.", 0.76f, 390.0f, 4);
         } else if (page == 3) {
             Ps_Text(256.0f, 180.0f, "Buscando partidas...", 1.08f, 380.0f, 3);
             Ps_Text(256.0f, 230.0f, "Esperando a un anfitrion disponible.", 0.84f, 390.0f, 0);
@@ -833,6 +914,9 @@ static s32 PortMultiplayer_Run(void) {
         if (page == 3) {
             Ps_Prompt(1, "IP manual");
             Ps_Prompt(4, "Cancelar");
+        } else if (page == 5) {
+            Ps_Prompt(0, "Conectar");
+            Ps_Prompt(4, "Volver");
         } else {
             Ps_Prompt(0, "Seleccionar");
             Ps_Prompt(4, "Volver");
