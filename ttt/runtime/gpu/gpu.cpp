@@ -4636,7 +4636,6 @@ static bool gv_ainit() {
 static bool gv_pnl_on() { static int v = -1; if (v < 0) { const char* e = getenv("TTT_GPU_PANEL"); v = e && *e ? atoi(e) : 1; } return v > 0; }
 static bool np_on() { static int v = -1; if (v < 0) { const char* e = getenv("TTT_NATIVE_PANEL"); v = e && *e ? atoi(e) : 1; } return v > 0; }   // menus 3D (select panel, map select) through the native paths
 static uint64_t pn_c[6], pn_f = 0;   // per panel frame: native bodies, refused bodies, map groups, unweighted prims by the list, of them inside the map list, face groups
-#endif
 static bool gv_ag_on() { static int v = -1; if (v < 0) { const char* e = getenv("TTT_GPU_AGG"); v = e && *e ? atoi(e) : 1; } return v > 0; }
 static bool gv_df_ok() { return gv_df_on() && !gv_mt_on() && !skc_on() && (R[0xC0] & 3) != 2 && gv_ainit(); }
 static bool gs_on();
