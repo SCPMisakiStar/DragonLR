@@ -39,6 +39,25 @@ int main() {
     check("dpfx unsigned saturation", c.v[lanes[0]].f, 0.0f);
     check("dpfx other lane unchanged semantics", c.v[lanes[1]].f, 22.0f);
 
+    // VCMP.Q less-than: per-lane flags plus OR/AND summary flags.
+    c.vctrl[CTRL_CC] = 0x80u;
+    c.v[1].f = 1.0f; c.v[33].f = 3.0f; c.v[65].f = 4.0f; c.v[97].f = NAN;
+    c.v[2].f = 2.0f; c.v[34].f = 2.0f; c.v[66].f = 4.0f; c.v[98].f = 0.0f;
+    vfpu_exec(c, 18, vec(0x1B, 0, 1, 2, 4) | 2u);
+    if (c.vctrl[CTRL_CC] != 0x91u) {
+        std::fprintf(stderr, "FAIL vcmp.q condition flags: got 0x%08X expected 0x00000091\\n", c.vctrl[CTRL_CC]);
+        ++failures;
+    } else std::puts("PASS vcmp.q condition flags");
+
+    // 2x2 matrix multiplication: diag(2,3) * diag(4,5) = diag(8,15).
+    c.v[0].f = 2.0f; c.v[1].f = 0.0f;
+    c.v[32].f = 0.0f; c.v[33].f = 3.0f;
+    c.v[4].f = 4.0f; c.v[5].f = 0.0f;
+    c.v[36].f = 0.0f; c.v[37].f = 5.0f;
+    vfpu_exec(c, 20, (0x3Cu << 26) | (1u << 7) | (4u << 16) | 8u);
+    check("vmmul 2x2 diagonal first", c.v[8].f, 8.0f);
+    check("vmmul 2x2 diagonal second", c.v[41].f, 15.0f);
+
     // VIIM loads a signed 16-bit immediate and clears all prefixes.
     vfpu_exec(c, 16, (0x37u<<26) | (6u<<23) | (5u<<16) | 0xFFFEu);
     check("viim signed immediate", c.v[5].f, -2.0f);
