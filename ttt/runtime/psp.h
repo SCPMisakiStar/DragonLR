@@ -135,6 +135,7 @@ int psp_threads_n();
 int psp_thread_state(int id);
 const char* psp_schedule();
 void psp_stop_all();
+void psp_runtime_reset();
 int psp_mbx_create();
 void psp_mbx_send(int id, uint32_t msg);
 int psp_mbx_receive(int id, uint32_t* msg, uint64_t wait_us);
