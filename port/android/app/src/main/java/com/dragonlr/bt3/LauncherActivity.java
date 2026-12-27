@@ -752,7 +752,8 @@ public class LauncherActivity extends Activity {
         addMenuOption(currentMenuColumn, "Voces", true);
         addMenuOption(currentMenuColumn, "Escenarios", true);
         addMenuOption(currentMenuColumn, "Musicas", true);
-        addMenuOption(currentMenuColumn, "Personajes", true);
+        /* Mods > Personajes is hidden: the character packages are only validated, nothing registers them in the game yet.
+           The panel and the engine's validation stay for when fighters can actually be loaded. */
         addMenuOption(currentMenuColumn, "Extra", true);
         currentMenuRoot = root;
         menuScreen = 5;
