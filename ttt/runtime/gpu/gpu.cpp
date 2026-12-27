@@ -7934,6 +7934,7 @@ static void psp_gpu_cmd_(int c, uint32_t arg) {
                     for (auto& v : pn_c) v = 0;
                     pn_f = 0;
                 }
+#endif
             }
             if (pnl_on && m3_mode) {
                 static int lg = 0;
@@ -7947,8 +7948,8 @@ static void psp_gpu_cmd_(int c, uint32_t arg) {
                 if (m3_probe) printf("gpu: sonda: copia 3D tras los modelos 0x%06X\n", glr_m3d_px(1, 8 * ke, 60 * ke));
                 glr_m3d_paste(0, m3_e[0] * ke, m3_e[1] * ke, m3_e[2] * ke, m3_e[3] * ke, true);
                 m3_have = true;
-#endif
             }
+#endif
             m3_mode = false; m3_zclr = false;
             pnl_on = false; pnl_hide = false; }
         else if (tag == 0xEA) { psp_gpu_flush_by(PC_VDEST, __LINE__); pnl_hide = (arg & 1) != 0; }
