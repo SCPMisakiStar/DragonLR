@@ -1872,7 +1872,9 @@ static int ml_item_pics(MlCtx *c, unsigned char *out[2]) {
     int count = 0, k, w, h, ok = 0;
 
     out[0] = out[1] = NULL;
-    if (!MenuTranslation_Ensure() || (kMlMain = MenuTranslation_MainOriginal()) == NULL || (kMlItem = MenuTranslation_ItemOriginal()) == NULL ||
+    /* Build the glyph atlas from the original disc labels, but compose this port-owned item from its resolved
+       translation. Keeping these two strings separate lets "Multiplayer" replace the legacy disc wording. */
+    if (!MenuTranslation_Ensure() || (kMlMain = MenuTranslation_MainOriginal()) == NULL || (kMlItem = MenuTranslation_Item()) == NULL ||
         snprintf(split, sizeof(split), "%s", kMlMain) >= (int)sizeof(split)) return 0;
     for (p = split; count < ML_LABELS; p++) { /* the main menu's texts, one by one */
         names[count++] = p;
