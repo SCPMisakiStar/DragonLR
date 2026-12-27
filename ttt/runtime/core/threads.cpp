@@ -44,7 +44,7 @@ static std::vector<Sema> semas;
 static std::vector<GuestFlag> flags;
 static int actual = -1;
 static uint64_t t_virtual = 0;
-static bool stop_fn = false;
+static std::atomic<bool> stop_fn{false};
 static uint32_t gp_global = 0;
 static long switches = 0;
 static long switch_cap_v = 40000000;
