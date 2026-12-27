@@ -134,6 +134,7 @@ static void close_discovery_socket(void) {
 }
 void Port_LanDiscoveryStop(void) { close_discovery_socket(); }
 int Port_LanDiscoveryStart(void) {
+    fprintf(stderr, "bt3: [CONEXION][LAN] iniciando descubrimiento UDP puerto=%d\n", LAN_DISCOVERY_PORT);
     struct sockaddr_in local;
     int yes = 1, flags;
     close_discovery_socket();
@@ -152,6 +153,7 @@ int Port_LanDiscoveryStart(void) {
     }
     flags = fcntl(sDiscoverySocket, F_GETFL, 0);
     if (flags >= 0) fcntl(sDiscoverySocket, F_SETFL, flags | O_NONBLOCK);
+    fprintf(stderr, "bt3: [CONEXION][LAN] socket de descubrimiento listo puerto=%d\n", LAN_DISCOVERY_PORT);
     return 1;
 }
 int Port_LanDiscoveryPoll(char *address, int capacity) {
@@ -168,6 +170,8 @@ int Port_LanDiscoveryPoll(char *address, int capacity) {
             packet[4] == LAN_DISCOVERY && packet[5] == LAN_VERSION &&
             get_u32(packet + 6) == 0) {
             snprintf(address, (size_t)capacity, "%s", inet_ntoa(from.sin_addr));
+            fprintf(stderr, "bt3: [CONEXION][LAN] anfitrion detectado ip=%s puerto_descubrimiento=%d\n",
+                    address, LAN_DISCOVERY_PORT);
             return 1;
         }
         from_len = sizeof(from);
@@ -291,6 +295,8 @@ static void lan_session_begin(int role, const char *address, int port) {
         return;
     }
 
+    if (role != 1) fprintf(stderr, "bt3: [CONEXION][LAN] iniciando sesion rol=cliente destino=%s:%d\n",
+                           inet_ntoa(sPeer.sin_addr), port);
     sConnectDeadline = now_ns() + (uint64_t)(role == 1 ? LAN_HOST_WAIT_MS : LAN_HANDSHAKE_MS) * 1000000ull;
     sLastHello = 0;
     sLastBeacon = 0;
@@ -316,7 +322,7 @@ static void lan_background(void) {
             if (n >= LAN_HEADER_BYTES && get_u32(packet) == LAN_MAGIC &&
                 packet[4] == LAN_HELLO && packet[5] == LAN_VERSION &&
                 get_u32(packet + 6) == 0 && same_peer(&from)) {
-                fprintf(stderr, "bt3: LAN: repeated HELLO received; resending ACK\\n");
+                fprintf(stderr, "bt3: [CONEXION][LAN] HELLO repetido recibido; reenviando ACK\n");
                 (void)send_packet(LAN_HELLO_ACK, 0, NULL);
             }
         }
@@ -362,7 +368,7 @@ static void lan_background(void) {
             sLastHello = now;
         }
         if (receive_packet(&type, &tick, unused) && type == LAN_HELLO_ACK && tick == 0) {
-            fprintf(stderr, "bt3: LAN: HELLO_ACK received from host\\n");
+            fprintf(stderr, "bt3: [CONEXION][LAN] HELLO_ACK recibido desde anfitrion\n");
             sActive = 1;
             sSession = 1;
             sConnecting = 0;
