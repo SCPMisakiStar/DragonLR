@@ -349,6 +349,7 @@ int main() {
     c.vctrl[CTRL_DPFX] = 1u; // clamp lane 0 to [0,1]
     vfpu_exec(c, 124, (0x37u << 26) | (6u << 23) | (4u << 16) | 0xFFFEu);
     check("viim destination saturation", c.v[4].f, 0.0f);
+    c.vctrl[CTRL_DPFX] = 1u; // each VFPU instruction consumes its destination prefix
     vfpu_exec(c, 128, (0x37u << 26) | (7u << 23) | (4u << 16) | 0x4000u); // 2.0 -> 1.0
     check("vfim destination saturation", c.v[4].f, 1.0f);
     c.vctrl[CTRL_DPFX] = (1u << 8); // mask scalar destination
