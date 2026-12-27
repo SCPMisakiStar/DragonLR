@@ -1,5 +1,5 @@
 #!/bin/sh
-# Lista las formas VFPU que vfpu_exec todavia no modela. Salida informativa; no falla.
+# Exige que todas las formas VFPU documentadas estén modeladas; cualquier hueco falla CI.
 set -eu
 D=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 W=$(mktemp -d)
