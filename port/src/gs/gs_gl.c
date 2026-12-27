@@ -547,7 +547,7 @@ static int target_ensure(int i) {
     glDrawBuffers(2, bufs); ok &= target_gl_check(diag, "draw-buffers", i, sTgFbo[i]);
     status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
     finalError = glGetError();
-    if (diag && finalError != GL_NO_ERROR) fprintf(stderr, "gl-target-error: frame=%u target=%d stage=final error=0x%04x\\n", gGsFrame, i, (unsigned)finalError);
+    if (diag && finalError != GL_NO_ERROR) fprintf(stderr, "gl-target-error: frame=%u target=%d stage=final error=0x%04x\n", gGsFrame, i, (unsigned)finalError);
     if (diag) fprintf(stderr, "gl-target-status: frame=%u target=%d fbo=%u color=%u aux=%u depth=%u status=0x%04x\n",
                       gGsFrame, i, sTgFbo[i], sTgCol[i], sTgAux[i], sTgDep[i], (unsigned)status);
     if (sTgCol[i] == 0 || sTgAux[i] == 0 || sTgDep[i] == 0 || sTgFbo[i] == 0 ||
