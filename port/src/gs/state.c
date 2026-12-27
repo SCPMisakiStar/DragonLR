@@ -826,6 +826,7 @@ extern void Gs_StateKeep(void), Gs_StateBack(void);                       /* gs_
 extern void Port_AdxResync(void);                                         /* snd_adx.c */
 extern void Port_NetSessionBegin(int role, const char *address, int port); /* net.c */
 extern void Port_NetSessionEnd(void);
+extern int Port_NetActive(void); /* online_seam.c: whether the LAN backend completed its handshake */
 volatile int gPortNetWindowClose; /* for the overlay (ui.cpp): back from a session, the online window closes.
                                      (Here and not with the game's variables: it is not part of the state.) */
 
