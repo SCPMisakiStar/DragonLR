@@ -381,8 +381,8 @@ VFX_AI static void vfpu_exec(Ctx& c, uint32_t pc, uint32_t w) {
         }
         if (rs == 1) {
             int sub = (w >> 16) & 0x1F;
-            if (sub == 0) {                              // vrnds: seed
-                int r[1]; regs_vec(r, VD(w), 1);
+            if (sub == 0) {                              // vrnds: seed from scalar VS
+                int r[1]; regs_vec(r, VS(w), 1);
                 rng_seed(c, c.v[r[0]].u);
                 end_pfx(c); return;
             }
@@ -390,9 +390,17 @@ VFX_AI static void vfpu_exec(Ctx& c, uint32_t pc, uint32_t w) {
                 int r[4]; regs_vec(r, VD(w), n);
                 for (int i = 0; i < n; i++) {
                     uint32_t x = rng32(c);
-                    if (sub == 1) c.v[r[i]].u = x;
-                    else if (sub == 2) c.v[r[i]].f = 1.0f + (float)x / 4294967295.0f;
-                    else c.v[r[i]].f = 3.0f + (float)x / 4294967295.0f * 2.0f;
+                    if (sub == 1) {
+                        if (n == 1 && dpfx_masked(c, 0)) continue;
+                        c.v[r[i]].u = x;
+                    } else {
+                        // Build [1,2) and [2,4) from random mantissa bits.
+                        c.v[r[i]].u = (sub == 2 ? 0x3F800000u : 0x40000000u) | (x & 0x007FFFFFu);
+                        if (n == 1) {
+                            float out = c.v[r[i]].f;
+                            apply_dpfx(c, &out, VD(w), 1);
+                        }
+                    }
                 }
                 end_pfx(c); return;
             }
