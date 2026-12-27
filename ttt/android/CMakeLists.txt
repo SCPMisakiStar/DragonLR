@@ -48,6 +48,9 @@ set_target_properties(tttrecomp_android_core PROPERTIES
 )
 
 install(TARGETS tttrecomp_android_core ARCHIVE DESTINATION lib)
+if(TARGET SDL3-static)
+    install(TARGETS SDL3-static ARCHIVE DESTINATION lib)
+endif()
 install(FILES
     ../runtime/psp.h
     ../runtime/cpu/interp.h
