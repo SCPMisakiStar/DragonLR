@@ -36,11 +36,20 @@ return {
         if phase == nil then
             local side = bt3.the_world_pressed()
             if side ~= nil then
+                attacker_side = side
+                -- Queue the native taunt on the activation frame.
+                bt3.the_world_taunt(side)
                 if bt3.audio(ACTIVATE_ID, "activation.wav", false) then
-                    attacker_side = side
-                    -- Start the native taunt on the same frame the activation sound begins.
-                    bt3.the_world_taunt(side)
                     phase = "activation"
+                else
+                    -- Missing optional audio must not make the entire ability unusable.
+                    -- Start silently; the normal ten-second freeze and cleanup still apply.
+                    if bt3.the_world_start(attacker_side) then
+                        freeze_until = game.time + 10.0
+                        phase = "freeze"
+                    else
+                        reset()
+                    end
                 end
             end
 
