@@ -4918,6 +4918,18 @@ static bool gq_chk() { static int v = -1; if (v < 0) { const char* e = getenv("T
 // Android uses the synchronous software GE rasterizer; no deferred GL vertex queue exists.
 static void gv_defer_run() {}
 #endif // _WIN32: desktop GL deferred vertex pipeline
+
+#ifndef _WIN32
+// Android software-GE compatibility state for diagnostics and frame hooks
+static uint32_t tsm_epoch = 1;
+void psp_gpu_tex_memo_bump() { ++tsm_epoch; }
+static std::atomic<uint64_t> bmk_wc[2], bmk_wv[2];
+static uint64_t bmk_mc[2] = {}, bmk_mp[2] = {}, bmk_cpu[2] = {}, bmk_cpv[2] = {};
+static uint64_t nf_rj[12] = {};
+static uint32_t wat_stale = 0;
+static void toon_frame() {}
+#endif
+
 #ifdef _WIN32
 // GPU resident skinned draws (TTT_GPU_RES=1): each draw (vertex and index buffer, type, count) is decoded once and kept on the GPU;
 // per frame only its content signature, constants and local indices; TTT_GPU_RES_CHECK=1 compares 6 flushes with the CPU path
