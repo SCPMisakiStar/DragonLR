@@ -249,6 +249,19 @@ static inline uint32_t vfpu_vsbn_bits(uint32_t source, float scale) {
     return (source & 0x807FFFFFu) | (new_exponent << 23);
 }
 
+// VWBN shifts the implicit mantissa to the requested exponent field.
+// The PSP reference pseudocode uses a 4-bit-limited shift and preserves the
+// original payload for exponent-zero and exponent-255 inputs.
+static inline uint32_t vfpu_vwbn_bits(uint32_t arg, unsigned imm) {
+    const uint32_t sign = arg & 0x80000000u;
+    const uint32_t exp = (arg >> 23) & 0xFFu;
+    uint32_t mantissa = (arg & 0x007FFFFFu) | 0x00800000u;
+    if (!exp || exp == 0xFFu) return arg | (imm << 23);
+    if (imm > exp) mantissa >>= ((imm - exp) & 0xFu);
+    else mantissa <<= ((exp - imm) & 0xFu);
+    return sign | (mantissa & 0x007FFFFFu) | (imm << 23);
+}
+
 // Contador de formas sin modelar: tests/vfpu_coverage lo usa para auditar la cobertura real.
 inline unsigned psp_vfpu_unmodeled = 0;
 static void __attribute__((noinline)) vfpu_no(Ctx& c, uint32_t pc, uint32_t w, const char* que) {
@@ -743,6 +756,17 @@ VFX_AI static void vfpu_exec(Ctx& c, uint32_t pc, uint32_t w) {
                 if (tf == 0 ? bit : !bit) d[i] = s[i];
             }
             apply_dpfx(c, d, VD(w), n); end_pfx(c); return;
+        }
+        if (rs >= 24) {                                  // vwbn.s: immediate exponent/mantissa shift
+            if (n != 1) { vfpu_no(c, pc, w, "vwbn.forma"); end_pfx(c); return; }
+            read_vec(c, s, VS(w), 1);
+            apply_pfx(c, CTRL_SPFX, s, 1);
+            uint32_t source_bits;
+            memcpy(&source_bits, &s[0], sizeof(source_bits));
+            const unsigned imm = (w >> 16) & 0xFFu;
+            const uint32_t result_bits = vfpu_vwbn_bits(source_bits, imm);
+            memcpy(&d[0], &result_bits, sizeof(result_bits));
+            apply_dpfx(c, d, VD(w), 1); end_pfx(c); return;
         }
         vfpu_no(c, pc, w, "op34"); end_pfx(c); return;
     }
