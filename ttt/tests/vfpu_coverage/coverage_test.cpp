@@ -19,7 +19,12 @@ int main(int argc, char** argv) {
     psp_mem = (uint8_t*)calloc(0x10000000u, 1);
     std::mt19937 rng(2026);
     char line[256];
-    int forms = 0, missing = 0, ok = 0;
+    int forms = 0, missing = 0, ok = 0, unexpected = 0;
+    // This is the only documented VFPU form still intentionally pending.
+    // Keep the allowlist exact: new gaps must fail CI, and completed forms
+    // must be removed from this list.
+    const char* allowlist[] = {"vwbn.s"};
+    bool allow_seen[sizeof(allowlist) / sizeof(allowlist[0])] = {};
     std::vector<std::string> gaps;
     while (fgets(line, sizeof line, f)) {
         if (line[0] == '#') continue;
@@ -39,10 +44,32 @@ int main(int argc, char** argv) {
             vfpu_exec(c, 0x08804000u, w);
             if (psp_vfpu_unmodeled != before) bad++;
         }
-        if (bad) { missing++; char b[96]; snprintf(b, sizeof b, "%s (0x%08X, %u/200 codificaciones sin modelar)", name, op, bad); gaps.push_back(b); }
-        else ok++;
+        if (bad) {
+            missing++;
+            bool allowed = false;
+            for (size_t i = 0; i < sizeof(allowlist) / sizeof(allowlist[0]); ++i) {
+                if (name == std::string(allowlist[i])) {
+                    allow_seen[i] = true;
+                    allowed = true;
+                    break;
+                }
+            }
+            if (!allowed) unexpected++;
+            char b[128];
+            snprintf(b, sizeof b, "%s (0x%08X, %u/200 codificaciones sin modelar)%s",
+                     name, op, bad, allowed ? " [pendiente permitida]" : " [NUEVO FALLO]");
+            gaps.push_back(b);
+        } else ok++;
     }
-    printf("%d formas, %d sin ninguna rama sin modelar, %d con alguna\n", forms, ok, missing);
+    bool stale_allowlist = false;
+    for (size_t i = 0; i < sizeof(allowlist) / sizeof(allowlist[0]); ++i) {
+        if (!allow_seen[i]) {
+            fprintf(stderr, "ALLOWLIST OBSOLETA: %s ya no presenta ramas sin modelar; elimina la excepcion.\n", allowlist[i]);
+            stale_allowlist = true;
+        }
+    }
+    printf("%d formas, %d cubiertas, %d con ramas sin modelar (%d inesperadas)\n",
+           forms, ok, missing, unexpected);
     for (auto& g : gaps) printf("  SIN MODELAR: %s\n", g.c_str());
-    return 0;
+    return (unexpected || stale_allowlist) ? 1 : 0;
 }
