@@ -80,3 +80,32 @@ The existing `PortOnlineBackend` is the engine seam. The next implementation tas
 - Do not change the current online service or expose secrets/credentials in the app.
 - Do not enable a new backend globally until transport tests and deterministic two-device match tests pass.
 - Keep each transport optional and report unsupported Android/device conditions clearly.
+
+
+## Recovered implementation from the pre-reconstruction backup
+
+A read-only inspection found a complete earlier implementation on branch
+`Alxcs-backup-before-main-20261216` (commit `b1e002eddeb033ae921ed6f012c2c6dcdd039494`).
+It is not present on the target branch and has not been copied into it.
+
+Relevant recovered files:
+
+- `port/src/gs/net.c`: UDP game protocol, direct host/join, packet redundancy, lobby/session lifecycle, ping/configuration, input exchange and rollback coordination.
+- `port/src/gs/net_match.c`: room-code matchmaking client and peer address discovery through STUN.
+- `port/src/gs/net_relay.c`: TURN relay implementation.
+- `port/src/gs/net_chat.c`, `net_lobby.c`, `net_update.c` and their headers: chat, lobby, release/update and spectator-related integration.
+- `port/src/gs/state.c`: deterministic state snapshots and rollback machinery. The target branch already contains a later version of this file, so it must not be replaced wholesale.
+
+The old direct-connect path is especially relevant to LAN/hotspot: it accepts a host UDP port and a joining peer's address/port and does not inherently require the matchmaking Worker or Internet access. The old source also uses SDL3 timing/thread primitives and native BSD/Winsock sockets, which makes an Android adaptation plausible, but not yet verified by an Android build.
+
+## Migration risks found
+
+- The recovered `net.c` exports the old direct `Port_Net*` API, whereas the target branch now has `PortOnlineBackend` and forwards engine calls through `online_seam.c`. This is an API migration, not a simple file restore.
+- The old implementation depends on companion modules and UI/session hooks that are absent from the target branch. Restoring only `net.c` would leave unresolved symbols and incomplete lobby/session behavior.
+- The target branch's `state.c` is newer and must be retained. Its rollback and session functions already call the current seam's lifecycle, so compatibility must be established at that boundary.
+- `net_match.c` has platform-specific HTTPS paths; Android LAN should not depend on it. Internet matchmaking and TURN should be a later, separately validated transport/discovery path.
+- Android hotspot ownership and Wi-Fi discovery are not implemented by the recovered C code. The first LAN milestone should support explicit host/join address and port; automatic NSD discovery can follow after basic packet transport works.
+
+## Updated first implementation milestone
+
+Port the minimal direct UDP host/join and input synchronization path behind `PortOnlineBackend`, preserving the target branch's `state.c`. Do not restore room codes, TURN, spectators, chat, or the old Launcher UI as part of this first milestone. Add explicit host/join controls only after the backend lifecycle and two-device tests are in place.
