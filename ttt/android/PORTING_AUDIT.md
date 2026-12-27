@@ -91,3 +91,10 @@ Do not port the optional desktop post-processing stack first. Continue with thes
 - The app's imported EBOOT/ELF selection is storage plumbing only. It is not yet connected to ELF loading, PSP memory initialization, or module startup.
 
 No runtime source is claimed as implemented by this audit. The next code change should be the isolated platform contract and baseline SDL3/GLES presentation slice, followed by an Android shared-library link test.
+
+
+### Renderer compile probe (2026-12-27)
+
+A temporary Android build probe added `runtime/gpu/gpu.cpp` to the ARM64 target. CMake configuration and SDL3 setup succeeded, but compilation stopped in the GPU source because desktop-GL vertex acceleration types and controls are unavailable outside the Windows guard. The first reported blockers include `VtxGL`, `GvX`, `GvAg`, `glr_copy_part_v`, `glr_lite_var`, and `atb_var`. This confirms that the file is not yet a drop-in Android software renderer.
+
+The probe was removed from the Android target rather than adding fake types or no-op rendering stubs. The stable target remains buildable and the full renderer remains explicitly incomplete. The next porting task is to separate the platform-neutral GE command/state and software pixel-rasterization code from the desktop GL vertex batching, deferred worker, and post-processing paths, then add tests for the platform-neutral path before linking it into Android.
