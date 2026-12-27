@@ -1,0 +1,9 @@
+{
+  "format": "tttrecomp-android-engine",
+  "abi": "arm64-v8a",
+  "version": "0.1.0-dev",
+  "api": 1,
+  "runtime": "lib/libtttrecomp.so",
+  "graphics": "SDL3 + OpenGL ES 3.0",
+  "minimum_android_api": 29
+}

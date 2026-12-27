@@ -71,6 +71,7 @@ install(TARGETS tttrecomp_android_core ARCHIVE DESTINATION lib)
 if(TARGET SDL3-static)
     install(TARGETS SDL3-static ARCHIVE DESTINATION lib)
 endif()
+install(FILES android_manifest.json DESTINATION . RENAME manifest.json)
 install(FILES
     ../runtime/psp.h
     ../runtime/cpu/interp.h
