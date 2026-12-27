@@ -1,6 +1,14 @@
 name: Android integration validation
 
 on:
+  push:
+    branches: [integration/android-reconstruction]
+    paths:
+      - "port/android/app/src/main/java/com/dragonlr/bt3/LauncherActivity.java"
+      - "port/android/app/src/main/java/com/dragonlr/bt3/TttBootFileStore.java"
+      - "port/android/app/src/main/java/com/dragonlr/bt3/TttEngineInstaller.java"
+      - "port/android/app/build.gradle"
+      - ".github/workflows/android-integration.yml"
   workflow_dispatch:
 
 permissions:
