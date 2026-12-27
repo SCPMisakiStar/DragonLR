@@ -915,6 +915,10 @@ void Port_SessionPoll(void) {
         if (state_save(&sOwn) == 0) {
             sOwnKept = 1;
             Port_NetSessionBegin(sReqRole, sReqAddr, sReqPort); /* connects (waits for the other side) */
+            if (!Port_NetActive()) {
+                sOwnKept = 0;
+                state_load(&sOwn); /* a failed LAN handshake returns to the exact menu state that asked for it */
+            }
             state_load(&sBoot);
         } else {
             /* back from the session, at the blank it was asked for */
