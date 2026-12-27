@@ -129,3 +129,17 @@ A second source-level trace confirms the integration points and narrows the migr
 4. At each VBlank, sample the local 18-byte pad once, transmit it with the tick number, and wait for the matching remote tick. Reject stale, malformed, or wrong-peer datagrams; use bounded waits and a clear disconnect path.
 5. Keep rollback disabled in the first lockstep milestone. Do not claim latency hiding or rollback until the state ring and resimulation path are wired and tested.
 6. Expose host/join and the manual peer address in the in-game multiplayer screen. Automatic LAN discovery is a follow-up; hotspot mode reuses the same host/join path after the second device joins the hotspot.
+
+
+## Initial UDP backend prototype (implemented; device validation pending)
+
+The branch now contains an initial direct-IP UDP backend in `port/src/gs/lan_net.c`:
+
+- The backend is installed lazily from `Port_SessionPoll()` and stays inactive during ordinary offline play.
+- The multiplayer screen exposes host and join flows for Wi-Fi, hotspot, and VPN. Join uses an on-screen IPv4 keypad; both sides use UDP port 28000.
+- The host waits for a versioned hello; the joining device retries until it receives the acknowledgement. The session lifecycle restores the player's prior game state if the handshake fails.
+- Each VBlank exchanges one 18-byte raw controller report. Packets carry a protocol marker, version, and tick number; sends are repeated while waiting for the matching remote tick. A six-second timeout or peer goodbye closes the transport and returns through the existing session snapshot path.
+- The first prototype is strict lockstep. It does not use rollback, input delay, redundant history, gameplay fingerprint verification, synchronized battle-rule/seed negotiation, or automatic NSD discovery. It is therefore not yet certified for real matches and should be treated as an integration prototype only.
+- Bluetooth remains unavailable. The VPN option uses the same manual IPv4 path and works only if the VPN routes peer UDP traffic.
+
+The Android APK workflow is running for the latest changes. No two-device runtime test has been performed yet; successful compilation alone will not establish gameplay synchronization.
