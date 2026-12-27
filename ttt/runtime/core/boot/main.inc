@@ -133,10 +133,17 @@ void psp_boot_mark(const char* what) {
 }
 
 void psp_link_queue(const char* s);
+#if defined(__ANDROID__)
+int ttt_runtime_main(int argc, char** argv) {
+#else
 int main(int argc, char** argv) {
+#endif
     setvbuf(stdout, nullptr, _IONBF, 0);
     psp_boot_mark("main");
     env_migrate();
+#if defined(__ANDROID__)
+    with_window = true;
+#endif
     graphics_load();
     patches_load();
     psp_boot_mark("ajustes y parches");
@@ -258,5 +265,9 @@ int main(int argc, char** argv) {
 
     if (!report_done.exchange(true)) report();
     fflush(stdout);
+#if defined(__ANDROID__)
+    return 0;
+#else
     _Exit(0);
+#endif
 }
