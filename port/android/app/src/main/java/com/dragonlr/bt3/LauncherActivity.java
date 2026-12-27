@@ -142,7 +142,7 @@ public class LauncherActivity extends Activity {
             {"La partida utilizará la instalación que esté seleccionada en Biblioteca.","The game will use the installation selected in Library."},
             {"IMPORTAR ISO","IMPORT ISO"},{"ISO IMPORTADAS","IMPORTED ISOS"},
             {"Todavía no hay ISO en la biblioteca.","There are no ISOs in the library yet."},
-            {"ELIMINAR ISO","DELETE ISO"},{"  · SELECCIONADA","  · SELECTED"},
+            {"ELIMINAR ISO","DELETE ISO"},{"ELIMINANDO ISO","DELETING ISO"},{"  · SELECCIONADA","  · SELECTED"},
             {"COPIAR INFORMACION","COPY INFORMATION"},{"Información del dispositivo","Device information"},
             {"ACTUALIZAR INFORMACION","REFRESH INFORMATION"},{"DIAGNOSTICO DEL JUEGO","GAME DIAGNOSTICS"},
             {"ACTUALIZAR DATOS","REFRESH DATA"},{"ABRIR HISTORIAL","OPEN HISTORY"},
@@ -3883,6 +3883,9 @@ public class LauncherActivity extends Activity {
                 .setNegativeButton("CANCELAR", null)
                 .setPositiveButton("ELIMINAR", (dialog, which) -> {
                     if (isoExtracting) return;
+                    isoExtracting = true;
+                    showExtractionProgress();
+                    updateIsoProgressPhase("ELIMINANDO ISO", 0, true);
                     final android.content.Context appContext = getApplicationContext();
                     Thread deletionWorker = new Thread(() -> {
                         Exception failure = null;
@@ -3893,10 +3896,30 @@ public class LauncherActivity extends Activity {
                             File externalRoot = paths.externalGameDataDirectory();
                             File internalInstall = new File(internalRoot, folder);
                             File externalInstall = externalRoot == null ? null : new File(externalRoot, folder);
+                            long totalBytes = manager.libraryInstallDirectorySize(internalRoot, internalInstall);
+                            if (externalInstall != null) {
+                                totalBytes += manager.libraryInstallDirectorySize(externalRoot, externalInstall);
+                            }
+                            final long deletionTotal = totalBytes;
+                            final long[] deletedBytes = {0L};
+                            final java.util.concurrent.atomic.AtomicInteger lastPercent =
+                                    new java.util.concurrent.atomic.AtomicInteger(-1);
+                            InstallationManager.DeletionProgressListener progress = (deleted, total) -> {
+                                int percent = total > 0
+                                        ? (int) Math.min(100L, deleted * 100L / total) : -1;
+                                if (percent == lastPercent.getAndSet(percent)) return;
+                                runOnUiThread(() -> {
+                                    if (!isFinishing() && !isDestroyed()) {
+                                        updateIsoProgressPhase("ELIMINANDO ISO", percent, total <= 0);
+                                    }
+                                });
+                            };
 
-                            if (!manager.deleteLibraryInstallDirectory(internalRoot, internalInstall)
+                            if (!manager.deleteLibraryInstallDirectory(internalRoot, internalInstall,
+                                    progress, deletionTotal, deletedBytes)
                                     || (externalInstall != null
-                                    && !manager.deleteLibraryInstallDirectory(externalRoot, externalInstall))) {
+                                    && !manager.deleteLibraryInstallDirectory(externalRoot, externalInstall,
+                                    progress, deletionTotal, deletedBytes))) {
                                 throw new java.io.IOException("No se pudieron eliminar todos los archivos de la instalación.");
                             }
 
@@ -3916,6 +3939,8 @@ public class LauncherActivity extends Activity {
                         final Exception deletionError = failure;
                         runOnUiThread(() -> {
                             if (isFinishing() || isDestroyed()) return;
+                            isoExtracting = false;
+                            hideExtractionProgress();
                             if (deletionError == null) {
                                 Toast.makeText(this, "ISO eliminada de la biblioteca.", Toast.LENGTH_SHORT).show();
                             } else {
@@ -3928,6 +3953,8 @@ public class LauncherActivity extends Activity {
                     try {
                         deletionWorker.start();
                     } catch (RuntimeException error) {
+                        isoExtracting = false;
+                        hideExtractionProgress();
                         DiagnosticsManager.record("No se pudo iniciar el borrado de la ISO: " + error.getMessage());
                         Toast.makeText(this, "No se pudo iniciar la eliminación de la ISO.",
                                 Toast.LENGTH_LONG).show();
