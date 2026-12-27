@@ -18,7 +18,7 @@ struct Ctx {
     uint32_t fcr31;
     FReg v[128];
     uint32_t vctrl[16];
-    uint32_t vfpu_rng_state;
+
     uint32_t fn;
     uint64_t llamadas;
 };
