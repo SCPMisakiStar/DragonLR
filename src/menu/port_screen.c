@@ -690,7 +690,13 @@ static s32 PortMultiplayer_Run(void) {
 
         if (!leaving && !ColorFade_IsFadingOut()) {
             if (page == 6) {
-                if (waitGrace > 0) {
+                if (gPad[0].gamePressed & PADG_TRIANGLE) {
+                    extern void Port_SessionCancel(void);
+                    Port_SessionCancel();
+                    page = waitReturnPage;
+                    selected = 0;
+                    waitGrace = 0;
+                } else if (waitGrace > 0) {
                     waitGrace--;
                 } else if (!Port_NetConnecting() && !Port_NetActive()) {
                     page = 7;
@@ -957,6 +963,7 @@ static s32 PortMultiplayer_Run(void) {
 
         if (page == 6) {
             /* The host/join screen remains visible while the asynchronous handshake runs. */
+            Ps_Prompt(2, "Cancelar espera");
         } else if (page == 7) {
             Ps_Prompt(0, "Volver");
             Ps_Prompt(4, "Volver");
