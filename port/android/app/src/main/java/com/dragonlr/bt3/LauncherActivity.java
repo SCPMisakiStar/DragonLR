@@ -127,6 +127,8 @@ public class LauncherActivity extends Activity {
     private String pendingConfigExport;
     private static final int REQUEST_IMPORT_LANGUAGE = 1409;
     private static final int REQUEST_EXPORT_LANGUAGE_TEMPLATE = 1410;
+    private static final int REQUEST_TTT_EBOOT_ORIGINAL = 1412;
+    private static final int REQUEST_TTT_EBOOT_DECRYPTED = 1413;
     private static final int REQUEST_INSTALL_CHARACTER = 1411;
     private File pendingTemplateSource;
     private static final String PREFS_LAUNCHER_VIDEO = "dragonlr_launcher_video";
@@ -578,12 +580,42 @@ public class LauncherActivity extends Activity {
     /** Dedicated entry point for the optional TTTRecomp runtime. It is kept separate from BT3. */
     private void showTenkaichiTagTeamBetaMenu() {
         FrameLayout root = createMenuRoot(true);
+        addMenuOption(currentMenuColumn, "Seleccionar EBOOT original (BIN)", true);
+        addMenuOption(currentMenuColumn, "Seleccionar EBOOT ELF descifrado", true);
         addMenuOption(currentMenuColumn, "Descargar/actualizar motor TTTRecomp", true);
         addMenuOption(currentMenuColumn, "Estado del motor", true);
         currentMenuRoot = root;
         menuScreen = 8;
         displayMenuRoot(root);
         applyImmersiveMode();
+    }
+
+    private void openTttBootPicker(boolean decryptedElf) {
+        Intent open = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        open.addCategory(Intent.CATEGORY_OPENABLE);
+        open.setType("*/*");
+        open.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        startActivityForResult(open, decryptedElf ? REQUEST_TTT_EBOOT_DECRYPTED : REQUEST_TTT_EBOOT_ORIGINAL);
+    }
+
+    private void importTttBootFile(Uri uri, boolean decryptedElf) {
+        new Thread(() -> {
+            TttBootFileStore.Result result;
+            try {
+                InputStream input = getContentResolver().openInputStream(uri);
+                result = TttBootFileStore.importFile(this, input, decryptedElf, displayName(uri));
+            } catch (Exception error) {
+                result = new TttBootFileStore.Result(false, "No se pudo leer el archivo: " + error.getMessage());
+            }
+            TttBootFileStore.Result shown = result;
+            DiagnosticsManager.record("TTT boot file: " + shown.message);
+            runOnUiThread(() -> new AlertDialog.Builder(this)
+                    .setTitle(shown.ok ? "Archivo TTT importado" : "No se pudo importar")
+                    .setMessage(shown.message + "\n\n" + TttBootFileStore.status(this)
+                            + "\n\nLa selección se guarda, pero el runtime todavía no puede iniciar el juego.")
+                    .setPositiveButton("Aceptar", null)
+                    .show());
+        }, "TTT-Boot-File-Import").start();
     }
 
     private void showTttEngineStatus() {
@@ -3572,6 +3604,12 @@ public class LauncherActivity extends Activity {
                 && "Tenkaichi Tag Team [Beta]".contentEquals(option.getText())) {
             showTenkaichiTagTeamBetaMenu();
         } else if (menuScreen == 8
+                && "Seleccionar EBOOT original (BIN)".contentEquals(option.getText())) {
+            openTttBootPicker(false);
+        } else if (menuScreen == 8
+                && "Seleccionar EBOOT ELF descifrado".contentEquals(option.getText())) {
+            openTttBootPicker(true);
+        } else if (menuScreen == 8
                 && "Descargar/actualizar motor TTTRecomp".contentEquals(option.getText())) {
             requestTttEngineDownload();
         } else if (menuScreen == 8
@@ -4191,6 +4229,12 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_TTT_EBOOT_ORIGINAL || requestCode == REQUEST_TTT_EBOOT_DECRYPTED) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                importTttBootFile(data.getData(), requestCode == REQUEST_TTT_EBOOT_DECRYPTED);
+            }
+            return;
+        }
         if (requestCode == REQUEST_INSTALL_CHARACTER) {
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
                 Uri uri = data.getData();
