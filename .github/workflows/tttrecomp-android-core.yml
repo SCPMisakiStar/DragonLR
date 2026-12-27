@@ -26,6 +26,12 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" "cmake;3.22.1" > /dev/null
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
 
+      - name: Cache pinned SDL3 source
+        uses: actions/cache@v4
+        with:
+          path: build/ttt-android-arm64/_deps
+          key: sdl3-3.4.12-android-arm64-${{ runner.os }}
+
       - name: Configure ARM64 Android core
         run: |
           cmake -S ttt/android -B build/ttt-android-arm64 \
