@@ -111,6 +111,69 @@ int main() {
         expect("sw memory", psp_l32(0x09000104u), 0x00005566u);
     }
 
+
+    // Independent integer ALU vectors: shifts, comparisons, immediates and HI/LO division.
+    {
+        const uint32_t p[] = {
+            I(9, 0, 1, -2),                 // r1 = 0xfffffffe
+            R(0, 1, 2, 1, 0x02),           // srl r2,r1,1
+            R(0, 1, 3, 1, 0x03),           // sra r3,r1,1
+            I(0x0B, 1, 4, -1),             // sltiu r4,r1,-1 (unsigned compare against 0xffffffff)
+            I(0x0A, 1, 5, -3),             // slti r5,r1,-3
+            I(0x0C, 1, 6, 0x0F0F),         // andi
+            I(0x0D, 1, 7, 0x0101),         // ori
+            I(0x0E, 1, 8, 0x00FF),         // xori
+            R(31, 0, 0, 0, 8), 0
+        };
+        Ctx c = run(p, sizeof(p) / sizeof(p[0]));
+        expect("srl logical", c.r[2], 0x7FFFFFFFu);
+        expect("sra arithmetic", c.r[3], 0xFFFFFFFFu);
+        expect("sltiu sign-extended immediate", c.r[4], 1u);
+        expect("slti signed", c.r[5], 0u);
+        expect("andi zero extension", c.r[6], 0x00000F0Eu);
+        expect("ori zero extension", c.r[7], 0xFFFFFFFFu);
+        expect("xori zero extension", c.r[8], 0xFFFF00FEu);
+    }
+
+    // Unsigned multiply/divide and signed divide edge behavior.
+    {
+        const uint32_t p[] = {
+            I(15, 0, 1, 0xFFFF), I(13, 1, 1, 0xFFFF), // r1 = 0xffffffff
+            I(9, 0, 2, 3),
+            R(1, 2, 0, 0, 0x19),                       // multu
+            R(0, 0, 3, 0, 0x12), R(0, 0, 4, 0, 0x10),
+            R(1, 2, 0, 0, 0x1B),                       // divu
+            R(0, 0, 5, 0, 0x12), R(0, 0, 6, 0, 0x10),
+            R(31, 0, 0, 0, 8), 0
+        };
+        Ctx c = run(p, sizeof(p) / sizeof(p[0]));
+        expect("multu LO", c.r[3], 0xFFFFFFFDu);
+        expect("multu HI", c.r[4], 2u);
+        expect("divu quotient", c.r[5], 0x55555555u);
+        expect("divu remainder", c.r[6], 0u);
+    }
+
+    // Byte and halfword sign extension are independent of the compiler emitter.
+    {
+        psp_s32(0x09000200u, 0x80FF7F01u);
+        const uint32_t p[] = {
+            I(0x20, 16, 1, 0), I(0x20, 16, 2, 1),
+            I(0x24, 16, 3, 1), I(0x21, 16, 4, 2),
+            I(0x25, 16, 5, 2),
+            R(31, 0, 0, 0, 8), 0
+        };
+        Ctx c{};
+        c.r[16] = 0x09000200u;
+        c.r[31] = RETURN_PC;
+        for (size_t i = 0; i < sizeof(p) / sizeof(p[0]); ++i) put((unsigned)i, p[i]);
+        interp_exec(c, BASE);
+        expect("lb sign extension", c.r[1], 1u);
+        expect("lb negative byte", c.r[2], 0x7Fu);
+        expect("lbu byte", c.r[3], 0x7Fu);
+        expect("lh sign extension", c.r[4], 0xFFFF80FFu);
+        expect("lhu zero extension", c.r[5], 0x000080FFu);
+    }
+
     std::free(psp_mem);
     std::printf("%d fallos en pruebas doradas MIPS\n", failures);
     return failures ? 1 : 0;
