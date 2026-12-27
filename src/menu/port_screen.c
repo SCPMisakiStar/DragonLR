@@ -668,6 +668,7 @@ static s32 PortMultiplayer_Run(void) {
     extern int Port_BluetoothDiscoveryStart(void);
     extern void Port_BluetoothDiscoveryStop(void);
     extern int Port_BluetoothDeviceCount(void);
+    extern int Port_BluetoothStatus(void);
     extern void Port_BluetoothDeviceName(int index, char *out, int capacity);
     extern void Port_BluetoothDeviceAddress(int index, char *out, int capacity);
     s32 page = 0, selected = 0, notice = -1, leaving = 0;
@@ -881,7 +882,11 @@ static s32 PortMultiplayer_Run(void) {
             char deviceName[96];
             Ps_Text(256.0f, 125.0f, "Dispositivos Bluetooth cercanos", 1.00f, 390.0f, 3);
             if (shown == 0) {
-                Ps_Text(256.0f, 205.0f, "Buscando dispositivos...", 0.94f, 380.0f, 0);
+                s32 bluetoothStatus = Port_BluetoothStatus();
+                const char *message = bluetoothStatus == 1 ? "Esperando permisos de Android..."
+                        : bluetoothStatus == -1 ? "No se pudo iniciar Bluetooth. Revisa permisos y ajustes."
+                        : "Buscando dispositivos...";
+                Ps_Text(256.0f, 205.0f, message, 0.88f, 390.0f, bluetoothStatus == -1 ? 4 : 0);
             }
             for (i = 0; i < shown; i++) {
                 Port_BluetoothDeviceName(i, deviceName, sizeof(deviceName));
