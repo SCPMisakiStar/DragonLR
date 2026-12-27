@@ -228,7 +228,9 @@ final class BluetoothTransport {
             fail("Dispositivo Bluetooth no valido.");
             return;
         }
+        pendingAddress = address;
         if (!requestPermissions(3)) return;
+        pendingAddress = null;
         beginConnect(address);
     }
 
@@ -238,7 +240,7 @@ final class BluetoothTransport {
         try {
             device = adapter.getRemoteDevice(address);
             adapter.cancelDiscovery();
-        } catch (RuntimeException | SecurityException e) {
+        } catch (RuntimeException e) {
             fail("No se pudo seleccionar el dispositivo Bluetooth.");
             return;
         }
