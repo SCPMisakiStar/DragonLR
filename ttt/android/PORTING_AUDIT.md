@@ -62,17 +62,20 @@ The following points were confirmed by reading the current source files, not inf
 ### Android work completed so far
 
 - ARM64 NDK static interpreter archive builds in CI.
-- A GLES 3.0 presenter now compiles into that archive. It uploads an RGBA8 framebuffer, uses an ES 3.0 shader, clears letterbox bars, and preserves the source aspect ratio. The caller must create and own the current EGL/GLES context.
-- This presenter is not yet connected to the PSP GPU output or an Android window/event loop.
+- A GLES 3.0 presenter compiles into the Android archive. It uploads an RGBA8 framebuffer, uses an ES 3.0 shader, clears letterbox bars, and preserves the source aspect ratio.
+- `runtime/ui/window.cpp` now has an Android SDL3 backend: SDL window/context creation, event handling, gamepad discovery and input, two-thumb touch mapping, framebuffer conversion and GLES presentation.
+- CMake fetches the pinned SDL 3.4.12 release and builds it as a static dependency for the Android core target.
+- The backend is connected to the presenter's canvas path, but the current target still compiles only the interpreter core and window layer. The complete PSP boot path, GPU GE execution path, audio and JNI/app lifecycle integration remain unfinished.
 
 ### Remaining platform implementation
 
 Do not port the optional desktop post-processing stack first. Continue with these complete subsystems:
 
-1. Introduce a platform-neutral window contract header for the existing `psp_window_*` functions, then keep the current Windows implementation unchanged.
-2. Add a separate SDL3 Android source implementing lifecycle, event polling, touch/controller input, monotonic timing, and a minimal 480x272 framebuffer presentation path. Connect its surface/context lifecycle to the presenter.
-3. Keep software GE rendering as the initial GPU backend. GLES is used only to present the completed PSP framebuffer.
-4. Add SDL3 and GLES dependencies only to a new Android shared-runtime target; do not change the desktop executable's dependency graph.
+1. Add a formal platform-neutral window contract and an explicit shutdown/context-loss lifecycle. The current backend lives behind `__ANDROID__` in `runtime/ui/window.cpp`.
+2. Complete SDL lifecycle handling for pause/resume, surface recreation, input focus and app shutdown.
+3. Connect the software GE output and full boot/runtime path to this backend; verify pixel channel order against an actual game frame.
+4. Add the Android audio backend and JNI/app lifecycle bridge, then build a shared runtime only after all native dependencies are linked.
+5. Keep the Windows implementation and desktop dependency graph unchanged.
 
 ### Integration blockers to resolve before linking
 
