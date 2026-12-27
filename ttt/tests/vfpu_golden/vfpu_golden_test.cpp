@@ -165,10 +165,10 @@ int main() {
     std::fesetround(FE_DOWNWARD);
     vfpu_exec(c, 40, cvt_word(16, 1, 0, 1)); // vf2in.q, scale 1
     std::fesetround(old_rounding);
-    check("vf2in nearest-even lane 0", (float)c.v[cvt_dst[0]].i, 0.0f); // 0.5 -> 0
-    check("vf2in nearest-even lane 1", (float)c.v[cvt_dst[1]].i, 2.0f); // 1.5 -> 2
-    check("vf2in nearest-even lane 2", (float)c.v[cvt_dst[2]].i, 2.0f); // 2.5 -> 2
-    check("vf2in nearest-even lane 3", (float)c.v[cvt_dst[3]].i, -2.0f); // -2.5 -> -2
+    check_i("vf2in nearest-even lane 0", c.v[cvt_dst[0]].i, 0); // 0.5 -> 0
+    check_i("vf2in nearest-even lane 1", c.v[cvt_dst[1]].i, 2); // 1.5 -> 2
+    check_i("vf2in nearest-even lane 2", c.v[cvt_dst[2]].i, 2); // 2.5 -> 2
+    check_i("vf2in nearest-even lane 3", c.v[cvt_dst[3]].i, -2); // -2.5 -> -2
 
     vfpu_exec(c, 44, cvt_word(17, 1, 0, 1)); // vf2iz.q, truncate toward zero
     check("vf2iz trunc positive", (float)c.v[cvt_dst[1]].i, 1.0f);
@@ -187,10 +187,10 @@ int main() {
     c.v[cvt_src[2]].f = INFINITY;
     c.v[cvt_src[3]].f = NAN;
     vfpu_exec(c, 56, cvt_word(17, 0, 0, 1));
-    check("vf2iz positive saturation", (float)c.v[cvt_dst[0]].i, 2147483647.0f);
-    check("vf2iz negative saturation", (float)c.v[cvt_dst[1]].i, -2147483648.0f);
-    check("vf2iz infinity saturation", (float)c.v[cvt_dst[2]].i, 2147483647.0f);
-    check("vf2iz NaN saturation", (float)c.v[cvt_dst[3]].i, 2147483647.0f);
+    check_i("vf2iz positive saturation", c.v[cvt_dst[0]].i, 2147483647);
+    check_i("vf2iz negative saturation", c.v[cvt_dst[1]].i, (-2147483647 - 1));
+    check_i("vf2iz infinity saturation", c.v[cvt_dst[2]].i, 2147483647);
+    check_i("vf2iz NaN saturation", c.v[cvt_dst[3]].i, 2147483647);
 
     // vi2f converts signed 32-bit integers and applies the inverse power-of-two scale.
     int int_src[4], float_dst[4];
@@ -230,7 +230,7 @@ int main() {
         return (0x34u << 26) | (1u << 21) | (sub << 16) |
                (vs << 8) | vd | ((sz & 1u) << 7) | (((sz >> 1) & 1u) << 15);
     };
-    c.v[cvt_src[0]].u = 0x7F000000u;
+    c.v[cvt_src[0]].u = 0x3F800000u;
     c.v[cvt_src[1]].u = 0x80000000u;
     c.v[cvt_src[2]].u = 0x40000000u;
     c.v[cvt_src[3]].u = 0x7FFFFFFFu;
