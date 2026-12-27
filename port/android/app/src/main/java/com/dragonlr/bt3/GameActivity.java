@@ -32,6 +32,7 @@ public class GameActivity extends SDLActivity {
     private static final int REQUEST_EXPORT_TOUCH_PROFILE = 7410;
     private static final int REQUEST_IMPORT_TOUCH_PROFILE = 7411;
     private TouchControls touchControls;
+    private BluetoothTransport bluetoothTransport;
     private LinearLayout touchEditorToolbar;
     private TextView touchEditorVisibilityButton;
     private TextView touchEditorCollapseButton;
@@ -90,6 +91,7 @@ public class GameActivity extends SDLActivity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        bluetoothTransport = new BluetoothTransport(this);
         // GameActivity runs in :game, so install a Java crash handler in this process too.
         DiagnosticsManager.installCrashHandler(this);
         DiagnosticsManager.attachSession(this, getIntent() != null ? getIntent().getStringExtra("dragonlr.diagnostic.path") : null);
@@ -732,6 +734,72 @@ public class GameActivity extends SDLActivity {
         });
     }
 
+
+    /* Native Bluetooth bridge. All adapter/discovery operations are dispatched to Android's UI thread. */
+    public void portBluetoothStartHost() {
+        runOnUiThread(() -> { if (bluetoothTransport != null) bluetoothTransport.startHost(); });
+    }
+
+    public void portBluetoothStartDiscovery() {
+        runOnUiThread(() -> { if (bluetoothTransport != null) bluetoothTransport.startDiscovery(); });
+    }
+
+    public void portBluetoothConnect(String address) {
+        runOnUiThread(() -> { if (bluetoothTransport != null) bluetoothTransport.connect(address); });
+    }
+
+    public int portBluetoothStatus() {
+        return bluetoothTransport != null ? bluetoothTransport.status() : BluetoothTransport.ERROR;
+    }
+
+    public int portBluetoothDeviceCount() {
+        return bluetoothTransport != null ? bluetoothTransport.deviceCount() : 0;
+    }
+
+    public String portBluetoothDeviceName(int index) {
+        return bluetoothTransport != null ? bluetoothTransport.deviceName(index) : "";
+    }
+
+    public String portBluetoothDeviceAddress(int index) {
+        return bluetoothTransport != null ? bluetoothTransport.deviceAddress(index) : "";
+    }
+
+    public String portBluetoothError() {
+        return bluetoothTransport != null ? bluetoothTransport.error() : "Bluetooth no disponible.";
+    }
+
+    public int portBluetoothRead(byte[] destination, int timeoutMs) {
+        return bluetoothTransport != null ? bluetoothTransport.readFrame(destination, timeoutMs) : 0;
+    }
+
+    public boolean portBluetoothWrite(byte[] frame) {
+        return bluetoothTransport != null && bluetoothTransport.writeFrame(frame);
+    }
+
+    public void portBluetoothStopDiscovery() {
+        runOnUiThread(() -> { if (bluetoothTransport != null) bluetoothTransport.stopDiscovery(); });
+    }
+
+    public void portBluetoothStop() {
+        runOnUiThread(() -> { if (bluetoothTransport != null) bluetoothTransport.stop(); });
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == 7520 && bluetoothTransport != null) {
+            boolean granted = grantResults.length > 0;
+            for (int result : grantResults) granted &= result == android.content.pm.PackageManager.PERMISSION_GRANTED;
+            bluetoothTransport.onPermissionsResult(granted);
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (bluetoothTransport != null) bluetoothTransport.onActivityResult(requestCode, resultCode);
+    }
+
     @Override
     public void onBackPressed() {
         if (touchAddPanel != null) {
@@ -761,6 +829,7 @@ public class GameActivity extends SDLActivity {
             systemBackCallback = null;
         }
         stopWatchingThermal();
+        if (bluetoothTransport != null) bluetoothTransport.stop();
         closeAddControlPicker();
         closeColorPicker(false);
         if (touchEditorToolbar != null && mLayout != null) {
