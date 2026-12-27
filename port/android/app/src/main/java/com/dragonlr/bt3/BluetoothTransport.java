@@ -268,6 +268,8 @@ final class BluetoothTransport {
             return;
         }
         status = CONNECTING;
+        error = "";
+        android.util.Log.i("BT3-Bluetooth", "RFCOMM client connecting to " + address);
         connectionThread = new Thread(() -> {
             BluetoothSocket candidate = null;
             try {
@@ -278,11 +280,12 @@ final class BluetoothTransport {
                 }
                 candidate.connect();
                 synchronized (lock) { pendingSocket = null; }
+                android.util.Log.i("BT3-Bluetooth", "RFCOMM client socket connected");
                 attach(candidate);
             } catch (IOException | SecurityException e) {
                 synchronized (lock) { if (pendingSocket == candidate) pendingSocket = null; }
                 closeQuietly(candidate);
-                if (!stopped) fail("No se pudo conectar por Bluetooth: " + e.getMessage());
+                if (!stopped) fail("No se pudo conectar por Bluetooth (" + e.getClass().getSimpleName() + "): " + e.getMessage());
             }
         }, "BT3-Bluetooth-Connect");
         connectionThread.start();
@@ -297,13 +300,15 @@ final class BluetoothTransport {
                     if (stopped) { closeQuietly(listener); return; }
                     serverSocket = listener;
                 }
+                android.util.Log.i("BT3-Bluetooth", "RFCOMM server listening; waiting for client");
                 BluetoothSocket accepted = listener.accept();
                 synchronized (lock) { serverSocket = null; }
                 closeQuietly(listener);
+                android.util.Log.i("BT3-Bluetooth", "RFCOMM server accepted client");
                 attach(accepted);
             } catch (IOException | SecurityException e) {
                 closeQuietly(listener);
-                if (!stopped) fail("No se pudo abrir el servidor Bluetooth: " + e.getMessage());
+                if (!stopped) fail("No se pudo abrir el servidor Bluetooth (" + e.getClass().getSimpleName() + "): " + e.getMessage());
             }
         }, "BT3-Bluetooth-Server");
         connectionThread.start();
@@ -320,6 +325,7 @@ final class BluetoothTransport {
             incoming.clear();
             status = CONNECTED;
             error = "";
+            android.util.Log.i("BT3-Bluetooth", "RFCOMM data streams attached");
         }
         readerThread = new Thread(() -> readLoop(connected, newInput), "BT3-Bluetooth-Reader");
         readerThread.start();
@@ -342,7 +348,10 @@ final class BluetoothTransport {
                 }
             }
         } catch (IOException e) {
-            if (!stopped) fail("Se perdio la conexion Bluetooth.");
+            if (!stopped) {
+                android.util.Log.e("BT3-Bluetooth", "RFCOMM reader stopped", e);
+                fail("Se perdio la conexion Bluetooth (" + e.getClass().getSimpleName() + "): " + e.getMessage());
+            }
         }
     }
 
@@ -355,7 +364,8 @@ final class BluetoothTransport {
                 output.flush();
                 return true;
             } catch (IOException e) {
-                fail("No se pudo enviar por Bluetooth.");
+                android.util.Log.e("BT3-Bluetooth", "RFCOMM write failed", e);
+                fail("No se pudo enviar por Bluetooth: " + e.getMessage());
                 return false;
             }
         }
