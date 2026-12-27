@@ -51,7 +51,7 @@ int main() {
     c.vctrl[CTRL_TPFX] = PFX_IDENT;
     c.vctrl[CTRL_DPFX] = 0;
     c.v[1].f = 10.0f; c.v[33].f = 20.0f; c.v[65].f = 30.0f; c.v[97].f = 40.0f;
-    for (int i=0;i<4;i++) c.v[lhs[i]].f = 0.0f;
+    for (int i=0;i<4;i++) c.v[rhs[i]].f = 0.0f;
     vfpu_exec(c, 14, vec(0x18, 0, 1, 2, 4));
     check("spfx reverse swizzle lane 0", c.v[lanes[0]].f, 40.0f);
     check("spfx reverse swizzle and negate lane 1", c.v[lanes[1]].f, -30.0f);
