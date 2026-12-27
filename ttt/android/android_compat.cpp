@@ -40,4 +40,3 @@ void psp_cheat_done() {}
 int psp_ui_activity() { return 0; }
 void psp_voice_store(const std::string&) {}
 void net_online_set_players(int) {}
-bool bmk_on() { return false; }
