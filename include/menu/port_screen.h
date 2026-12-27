@@ -9,6 +9,7 @@
 
 enum {
     PORT_SCREEN_NONE,
+    PORT_SCREEN_MULTIPLAYER,
 };
 
 extern s32 gPortScreen; /* the screen the mode runs next (PORT_SCREEN_*) */
