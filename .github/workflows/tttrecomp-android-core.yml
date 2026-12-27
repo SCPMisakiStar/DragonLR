@@ -78,10 +78,10 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" tttrecomp-android-arm64.zip --clobber
           else
-            gh release create "$TAG" tttrecomp-android-arm64.zip \\
-              --target "$GITHUB_SHA" \\
-              --title "TTTRecomp Android ARM64 (alpha)" \\
-              --notes "Prerelease automatica del runtime ARM64. Requiere archivos de juego proporcionados por el usuario." \\
+            gh release create "$TAG" tttrecomp-android-arm64.zip \
+              --target "$GITHUB_SHA" \
+              --title "TTTRecomp Android ARM64 (alpha)" \
+              --notes "Prerelease automatica del runtime ARM64. Requiere archivos de juego proporcionados por el usuario." \
               --prerelease
           fi
 
@@ -93,9 +93,3 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: tttrecomp-android-core-arm64
-          path: tttrecomp-android-core-arm64.zip
-          if-no-files-found: error
-          retention-days: 30
