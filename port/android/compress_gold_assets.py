@@ -28,6 +28,8 @@ def optimize_folder(folder: Path) -> tuple[int, int, int]:
                 save_options = {"format": "PNG", "optimize": True, "compress_level": 9}
                 if original.info.get("icc_profile"):
                     save_options["icc_profile"] = original.info["icc_profile"]
+                if "transparency" in original.info:
+                    save_options["transparency"] = original.info["transparency"]
                 original.save(temporary, **save_options)
 
             with Image.open(source) as original, Image.open(temporary) as candidate:
