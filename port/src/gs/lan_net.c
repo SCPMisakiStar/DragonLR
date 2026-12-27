@@ -237,6 +237,7 @@ static void lan_begin_tick(unsigned tick) {
             if (type == LAN_BYE) {
                 fprintf(stderr, "bt3: LAN: the other player disconnected\n");
                 close_socket();
+                if (Port_SessionAsked()) Port_SessionReturn();
                 return;
             }
             if (type == LAN_INPUT && remote_tick == tick) {
@@ -255,6 +256,7 @@ static void lan_begin_tick(unsigned tick) {
         fprintf(stderr, "bt3: LAN: timed out waiting for input at tick %u\n", tick);
         send_packet(LAN_BYE, tick, NULL);
         close_socket();
+        if (Port_SessionAsked()) Port_SessionReturn();
     }
 }
 
