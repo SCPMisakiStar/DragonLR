@@ -260,7 +260,7 @@ static void lan_session_begin(int role, const char *address, int port) {
     close_socket();
     sSocket = socket(AF_INET, SOCK_DGRAM, 0);
     if (sSocket < 0) {
-        fprintf(stderr, "bt3: LAN: cannot create UDP socket (%d)\n", errno);
+        fprintf(stderr, "bt3: [CONEXION][LAN][ERROR] socket UDP no creado errno=%d\n", errno);
         return;
     }
     memset(&local, 0, sizeof(local));
@@ -268,7 +268,7 @@ static void lan_session_begin(int role, const char *address, int port) {
     local.sin_addr.s_addr = htonl(INADDR_ANY);
     local.sin_port = htons((uint16_t)port);
     if (bind(sSocket, (struct sockaddr *)&local, sizeof(local)) != 0) {
-        fprintf(stderr, "bt3: LAN: cannot bind UDP port %d (%d)\n", port, errno);
+        fprintf(stderr, "bt3: [CONEXION][LAN][ERROR] bind UDP puerto=%d errno=%d\n", port, errno);
         close_socket();
         return;
     }
@@ -288,7 +288,7 @@ static void lan_session_begin(int role, const char *address, int port) {
         sPeer.sin_addr.s_addr = htonl(INADDR_ANY);
         sBeaconSocket = socket(AF_INET, SOCK_DGRAM, 0);
         if (sBeaconSocket >= 0) setsockopt(sBeaconSocket, SOL_SOCKET, SO_BROADCAST, &yes, sizeof(yes));
-        fprintf(stderr, "bt3: LAN: waiting for a player on UDP %d\n", port);
+        fprintf(stderr, "bt3: [CONEXION][LAN] anfitrion escuchando UDP %d; transporte compartido por Wi-Fi, hotspot y VPN\n", port);
     } else if (address == NULL || inet_pton(AF_INET, address, &sPeer.sin_addr) != 1) {
         fprintf(stderr, "bt3: LAN: invalid IPv4 address\n");
         close_socket();
@@ -329,7 +329,9 @@ static void lan_background(void) {
         return;
     }
     if (now >= sConnectDeadline) {
-        fprintf(stderr, "bt3: LAN: connection timed out\n");
+        fprintf(stderr, "bt3: [CONEXION][LAN][ERROR] timeout de conexion rol=%s peer=%s:%u errno=%d\n",
+                sMe == 0 ? "anfitrion" : "cliente", inet_ntoa(sPeer.sin_addr),
+                (unsigned)ntohs(sPeer.sin_port), errno);
         close_socket();
         return;
     }
