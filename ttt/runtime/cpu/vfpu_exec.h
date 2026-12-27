@@ -134,7 +134,16 @@ VFX_AI static uint32_t rng32() {
     return vfpu_rng_state;
 }
 
-static inline float round_even(float x) { return std::nearbyint(x); }
+static inline double round_even(double x) {
+    // Allegrex VFPU vf2in uses round-to-nearest, ties-to-even. Do not inherit
+    // the host thread's floating-point rounding mode.
+    if (!std::isfinite(x) || std::fabs(x) >= 0x1p53) return x;
+    double lo = std::floor(x);
+    double frac = x - lo;
+    if (frac < 0.5) return lo;
+    if (frac > 0.5) return lo + 1.0;
+    return std::fmod(std::fabs(lo), 2.0) == 0.0 ? lo : lo + 1.0;
+}
 
 static inline int32_t f2i_sat(double v) {
     if (!(v == v)) return 0x7FFFFFFF;
@@ -487,7 +496,7 @@ VFX_AI static void vfpu_exec(Ctx& c, uint32_t pc, uint32_t w) {
             int r[4]; regs_vec(r, VD(w), n);
             for (int i = 0; i < n; i++) {
                 double x = (double)s[i] * vf_p2(esc);
-                double y = rs == 16 ? std::nearbyint(x) : rs == 17 ? std::trunc(x) : rs == 18 ? std::ceil(x) : std::floor(x);
+                double y = rs == 16 ? round_even(x) : rs == 17 ? std::trunc(x) : rs == 18 ? std::ceil(x) : std::floor(x);
                 c.v[r[i]].i = f2i_sat(y);
             }
             end_pfx(c); return;
