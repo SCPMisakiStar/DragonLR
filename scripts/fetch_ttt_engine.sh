@@ -36,6 +36,7 @@ fi
 git -C "$TMP/upstream" sparse-checkout init --no-cone
 git -C "$TMP/upstream" sparse-checkout set --no-cone \
     /ttt/runtime/ \
+    /ttt/android/ \
     /ttt/recompiler/ \
     /ttt/patchers/ \
     /ttt/tests/ \
@@ -46,6 +47,7 @@ git -C "$TMP/upstream" checkout --detach "$COMMIT"
 
 mkdir -p "$STAGE/ttt" "$ROOT/third_party"
 cp -a "$TMP/upstream/ttt/runtime" "$STAGE/ttt/"
+cp -a "$TMP/upstream/ttt/android" "$STAGE/ttt/"
 cp -a "$TMP/upstream/ttt/recompiler" "$STAGE/ttt/"
 cp -a "$TMP/upstream/ttt/patchers" "$STAGE/ttt/"
 cp -a "$TMP/upstream/ttt/tests" "$STAGE/ttt/"
@@ -55,6 +57,7 @@ cp "$TMP/upstream/ttt/LICENSE" "$STAGE/ttt/"
 cp "$TMP/upstream/ttt/ANDROID.md" "$STAGE/ttt/"
 printf 'repository=%s\nref=%s\ncommit=%s\n' "$REPO" "$REF" "$COMMIT" > "$STAGE/REVISION"
 
+test -s "$STAGE/ttt/android/CMakeLists.txt"
 test -s "$STAGE/ttt/runtime/cpu/interp.cpp"
 test -s "$STAGE/ttt/runtime/core/interp_glue.cpp"
 test -s "$STAGE/ttt/recompiler/psp_nids.json"
