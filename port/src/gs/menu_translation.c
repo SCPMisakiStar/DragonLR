@@ -424,6 +424,14 @@ static const char *tr_resolve(TrRow *r, int depth) {
     TrRow *src;
     if (r == NULL || depth > 8) return NULL;
     if (r->resolved != NULL) return r->resolved;
+    /* Older installs keep their generated game-text catalog across updates. Migrate only the untouched English
+       wording; preserve a player's actual localized/custom wording and the original disc string used for glyph
+       recognition by MenuLabels_MainItem. */
+    if (strcmp(r->id, "main-6/1/3") == 0 &&
+        ((!strcmp(r->text, "Tenkaichi Budokai Online")) ||
+         (r->text[0] == 0 && !strcmp(r->original, "Tenkaichi Budokai Online")))) {
+        return r->resolved = "Multiplayer";
+    }
     src = r->from != NULL ? tr_find(r->from) : NULL;
     return r->resolved = r->from != NULL ? tr_resolve(src, depth + 1) :
                          r->text[0] != 0 ? r->text : r->original;
