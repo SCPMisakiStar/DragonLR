@@ -8,6 +8,12 @@
 #include <cstring>
 #include <mutex>
 #include <string>
+#if defined(__ANDROID__)
+#include <SDL3/SDL.h>
+#include "../../android/gles_presenter.h"
+#include <algorithm>
+#include <cmath>
+#endif
 
 // Ventana nativa y teclado. En Windows usa Win32 directo, sin dependencias que instalar.
 // En cualquier otro sistema queda como funciones vacias para que el modo sin ventana siga compilando.
@@ -1419,35 +1425,213 @@ double psp_window_clock() {
     return (pause_n > 0 ? pause_t0 : raw_clock()) - pause_total;
 }
 
-#else
 
-bool psp_window_init(int esc) { escala = esc; return false; }
-void psp_link_queue(const char*) {}
-void psp_window_wait(volatile bool*) {}
-void psp_window_paint() {}
-void psp_window_frame_ready() {}
-bool psp_window_hook_due() { return false; }
+#elif defined(__ANDROID__)
+
+namespace {
+static SDL_Window* android_window = nullptr;
+static SDL_GLContext android_gl = nullptr;
+static TttGlesPresenter android_presenter{};
+static std::vector<uint8_t> android_rgba;
+static SDL_Gamepad* android_gamepad = nullptr;
+static uint32_t android_buttons = 0;
+static uint8_t android_stick_x = 128, android_stick_y = 128;
+static bool android_frame_ready = false;
+static uint64_t android_fps_start = 0;
+static unsigned android_fps_frames = 0;
+static double android_fps_value = 0.0;
+static int android_view_w = 480, android_view_h = 272;
+
+static bool android_button(SDL_GamepadButton button) {
+    return android_gamepad && SDL_GetGamepadButton(android_gamepad, button);
+}
+
+static void android_poll_events() {
+    SDL_Event event;
+    while (SDL_PollEvent(&event)) {
+        switch (event.type) {
+            case SDL_EVENT_QUIT:
+            case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+                abierta = false;
+                break;
+            case SDL_EVENT_WINDOW_RESIZED:
+            case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+                SDL_GetWindowSizeInPixels(android_window, &android_view_w, &android_view_h);
+                break;
+            case SDL_EVENT_GAMEPAD_ADDED:
+                if (!android_gamepad) android_gamepad = SDL_OpenGamepad(event.gdevice.which);
+                break;
+            case SDL_EVENT_GAMEPAD_REMOVED:
+                if (android_gamepad && SDL_GetGamepadID(android_gamepad) == event.gdevice.which) {
+                    SDL_CloseGamepad(android_gamepad);
+                    android_gamepad = nullptr;
+                }
+                break;
+            default:
+                break;
+        }
+    }
+
+    uint32_t b = 0;
+    if (android_button(SDL_GAMEPAD_BUTTON_BACK)) b |= 0x0001u;
+    if (android_button(SDL_GAMEPAD_BUTTON_START)) b |= 0x0008u;
+    if (android_button(SDL_GAMEPAD_BUTTON_DPAD_UP)) b |= 0x0010u;
+    if (android_button(SDL_GAMEPAD_BUTTON_DPAD_RIGHT)) b |= 0x0020u;
+    if (android_button(SDL_GAMEPAD_BUTTON_DPAD_DOWN)) b |= 0x0040u;
+    if (android_button(SDL_GAMEPAD_BUTTON_DPAD_LEFT)) b |= 0x0080u;
+    if (android_button(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER)) b |= 0x0100u;
+    if (android_button(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)) b |= 0x0200u;
+    if (android_button(SDL_GAMEPAD_BUTTON_NORTH)) b |= 0x1000u;
+    if (android_button(SDL_GAMEPAD_BUTTON_EAST)) b |= 0x2000u;
+    if (android_button(SDL_GAMEPAD_BUTTON_SOUTH)) b |= 0x4000u;
+    if (android_button(SDL_GAMEPAD_BUTTON_WEST)) b |= 0x8000u;
+    if (android_gamepad) {
+        const Sint16 x = SDL_GetGamepadAxis(android_gamepad, SDL_GAMEPAD_AXIS_LEFTX);
+        const Sint16 y = SDL_GetGamepadAxis(android_gamepad, SDL_GAMEPAD_AXIS_LEFTY);
+        android_stick_x = (uint8_t)std::clamp(128 + (int)x / 256, 0, 255);
+        android_stick_y = (uint8_t)std::clamp(128 + (int)y / 256, 0, 255);
+        if (SDL_GetGamepadAxis(android_gamepad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 12000) b |= 0x0100u;
+        if (SDL_GetGamepadAxis(android_gamepad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 12000) b |= 0x0200u;
+    } else {
+        android_stick_x = android_stick_y = 128;
+    }
+    android_buttons = b;
+}
+
+static void android_present_frame() {
+    if (!android_window || !android_gl || !android_frame_ready) return;
+    android_frame_ready = false;
+    const size_t count = (size_t)lien_w * (size_t)lien_h;
+    android_rgba.resize(count * 4);
+    // The software GE framebuffer stores 0xAARRGGBB words on Android's
+    // little-endian ARM64 target. Convert explicitly to RGBA8 for GLES.
+    for (size_t i = 0; i < count; ++i) {
+        const uint32_t px = pixeles[i];
+        android_rgba[i * 4 + 0] = (uint8_t)(px >> 16);
+        android_rgba[i * 4 + 1] = (uint8_t)(px >> 8);
+        android_rgba[i * 4 + 2] = (uint8_t)px;
+        android_rgba[i * 4 + 3] = 0xff;
+    }
+    SDL_GetWindowSizeInPixels(android_window, &android_view_w, &android_view_h);
+    if (ttt_gles_presenter_draw(&android_presenter, android_rgba.data(),
+                                lien_w, lien_h, android_view_w, android_view_h)) {
+        SDL_GL_SwapWindow(android_window);
+    }
+    const uint64_t now = SDL_GetTicks();
+    if (!android_fps_start) android_fps_start = now;
+    ++android_fps_frames;
+    const uint64_t elapsed = now - android_fps_start;
+    if (elapsed >= 500) {
+        android_fps_value = (double)android_fps_frames * 1000.0 / (double)elapsed;
+        android_fps_frames = 0;
+        android_fps_start = now;
+    }
+}
+} // namespace
+
+bool psp_window_init(int esc) {
+    escala = esc < 1 ? 1 : esc;
+    if (!SDL_WasInit(SDL_INIT_VIDEO) && !SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
+        fprintf(stderr, "TTT Android: SDL init failed: %s\\n", SDL_GetError());
+        return false;
+    }
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+    SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
+    android_window = SDL_CreateWindow("Tenkaichi Tag Team", 960, 544,
+                                      SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    if (!android_window) {
+        fprintf(stderr, "TTT Android: SDL window failed: %s\\n", SDL_GetError());
+        return false;
+    }
+    android_gl = SDL_GL_CreateContext(android_window);
+    if (!android_gl || !SDL_GL_MakeCurrent(android_window, android_gl)) {
+        fprintf(stderr, "TTT Android: GLES context failed: %s\\n", SDL_GetError());
+        if (android_gl) SDL_GL_DestroyContext(android_gl);
+        android_gl = nullptr;
+        SDL_DestroyWindow(android_window);
+        android_window = nullptr;
+        return false;
+    }
+    if (!ttt_gles_presenter_init(&android_presenter)) {
+        fprintf(stderr, "TTT Android: GLES presenter init failed\\n");
+        SDL_GL_DestroyContext(android_gl);
+        android_gl = nullptr;
+        SDL_DestroyWindow(android_window);
+        android_window = nullptr;
+        return false;
+    }
+    SDL_GetWindowSizeInPixels(android_window, &android_view_w, &android_view_h);
+    abierta = true;
+    settings_load();
+    rumble_level = cfg.rumble;
+    android_poll_events();
+    return true;
+}
+
+void psp_window_wait(volatile bool* done) {
+    while (done && !*done && abierta) {
+        android_poll_events();
+        SDL_Delay(12);
+    }
+}
+
+void psp_window_paint() {
+    if (!abierta || !android_window) return;
+    android_poll_events();
+    android_present_frame();
+}
+
+void psp_window_frame_ready() { android_frame_ready = true; }
+bool psp_window_hook_due() { return android_frame_ready; }
 void psp_window_texture(unsigned, int, int, int, int, void*) {}
 double psp_window_present_gpu(bool) { return -1.0; }
 void psp_window_texture_dual(unsigned) {}
 void psp_window_texture_mid(unsigned, int) {}
-void psp_window_mid_stats(int* n, double* avg, double* mx) { *n = 0; *avg = *mx = 0; }
+void psp_window_mid_stats(int* n, double* avg, double* mx) { if (n) *n = 0; if (avg) *avg = 0; if (mx) *mx = 0; }
 double psp_window_mid_due() { return 0.0; }
 void psp_window_mid_paint() {}
-void psp_window_notice(const char* utf8) { if (utf8) printf("%s\n", utf8); }
+void psp_window_notice(const char* utf8) {
+    if (utf8 && *utf8) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "TTTRecomp", utf8, android_window);
+}
 void psp_window_repeat(int) {}
-void psp_window_target(int* w, int* h) { *w = 480 * escala; *h = 272 * escala; }
-double psp_window_fps() { return 0; }
+void psp_window_target(int* w, int* h) {
+    int vw = 480, vh = 272;
+    if (android_window) SDL_GetWindowSizeInPixels(android_window, &vw, &vh);
+    const double aspect = 480.0 / 272.0;
+    int dw = vw, dh = (int)((double)vw / aspect);
+    if (dh > vh) { dh = vh; dw = (int)((double)vh * aspect); }
+    if (w) *w = dw;
+    if (h) *h = dh;
+}
+double psp_window_fps() { return android_fps_value; }
 double psp_window_aspect() { return 480.0 / 272.0; }
-uint32_t psp_window_buttons() { return 0; }
-void psp_window_sample() {}
+uint32_t psp_window_buttons() { android_poll_events(); return android_buttons; }
+void psp_window_sample() { android_poll_events(); }
 void psp_window_lat(int, int) {}
-int psp_window_language() { return 1; }
 void psp_window_busy(int, int, int) {}
-void psp_window_rumble(float, float, int) {}
-void psp_window_rumble_set(int, float, float, int) {}
-void psp_window_stick(uint8_t* x, uint8_t* y) { *x = 128; *y = 128; }
-int psp_input_local(int, uint32_t*, uint8_t*, uint8_t*) { return 1; }
+int psp_window_language() { return 1; }
+void psp_window_rumble(float strong, float weak, int ms) {
+    if (android_gamepad && SDL_GamepadHasRumble(android_gamepad)) {
+        const Uint16 low = (Uint16)std::clamp((int)(strong * 65535.0f), 0, 65535);
+        const Uint16 high = (Uint16)std::clamp((int)(weak * 65535.0f), 0, 65535);
+        SDL_RumbleGamepad(android_gamepad, low, high, (Uint32)std::max(ms, 0));
+    }
+}
+void psp_window_rumble_set(int, float strong, float weak, int ms) { psp_window_rumble(strong, weak, ms); }
+void psp_window_stick(uint8_t* x, uint8_t* y) {
+    if (x) *x = android_stick_x;
+    if (y) *y = android_stick_y;
+}
+int psp_input_local(int, uint32_t* buttons, uint8_t* x, uint8_t* y) {
+    android_poll_events();
+    if (buttons) *buttons = android_buttons;
+    if (x) *x = android_stick_x;
+    if (y) *y = android_stick_y;
+    return 1;
+}
 bool psp_window_report_requested() { return false; }
 bool psp_window_capture_requested() { return false; }
 int psp_window_debug() { return 0; }
@@ -1456,20 +1640,22 @@ int psp_window_bias() { return 0; }
 bool psp_window_dump_requested() { return false; }
 bool psp_window_scene_requested() { return false; }
 bool psp_window_lod_toggle() { return false; }
-void psp_window_osk_open(const char*, const char*, int) {}
+void psp_window_osk_open(const char*, const char*, int) {
+    if (android_window) SDL_StartTextInput(android_window);
+}
 void psp_window_text_capture(int) {}
 int psp_window_text_pop() { return 0; }
-int psp_window_osk_state(char* s, int) { if (s) *s = 0; return 2; }
+int psp_window_osk_state(char* out, int cap) { if (out && cap > 0) *out = 0; return 2; }
 bool psp_window_clock_requested() { return false; }
 bool psp_window_rate_requested() { return false; }
 bool psp_window_pos_requested() { return false; }
-void psp_window_sleep(int ms) { (void)ms; }
+void psp_window_sleep(int ms) { if (ms > 0) SDL_Delay((Uint32)ms); }
 void psp_window_bm_end(const char*) { abierta = false; }
 uint32_t psp_window_ram_mb() { return 0; }
-unsigned psp_window_ms() { return 0; }
-double psp_window_clock() {
-    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-}
+unsigned psp_window_ms() { return (unsigned)SDL_GetTicks(); }
+double psp_window_clock() { return (double)SDL_GetTicksNS() / 1000000000.0; }
+
+void psp_link_queue(const char*) {}
 
 #endif
 
