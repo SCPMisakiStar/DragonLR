@@ -2020,7 +2020,7 @@ static uint64_t tf_st[4];   // fast decodes, slot reuses, dynamic uploads, diffe
 // benchmark detail: texture cache misses of the current frame (address, size, format, cycles), read and cleared per frame
 struct BmkTx { uint32_t dir; int w, h, fmt; uint64_t cyc, seg[3]; };
 static BmkTx bmk_tx[64]; static int bmk_txn = 0; static uint64_t bmk_txc = 0, bmk_seg[3];   // seg: png lookup, victim (with its flush), decode
-static bool bmk_on();
+static bool bmk_on() { static int v = -1; if (v < 0) { const char* e = getenv("TTT_BENCHMARK"); v = e && *e == '2'; } return v > 0; }
 struct BmkTxT { const Tex* t; uint64_t c0; ~BmkTxT() { if (!c0) return; uint64_t d = perf_clock() - c0; bmk_txc++; if (bmk_txn < 64) bmk_tx[bmk_txn++] = {t->dir, t->w, t->h, t->fmt, d, {bmk_seg[0], bmk_seg[1], bmk_seg[2]}}; } };
 std::string psp_gpu_bm_tex() {
     std::string o; char b[160];
@@ -4591,7 +4591,6 @@ static void gv_dproc(GvD& D, const VtxC& C, const uint32_t* adr, VtxGL* ov, GvX*
     }
 }
 // benchmark detail (TTT_BENCHMARK=2): vertex work by class (0 unskinned 3D, 1 skinned), on every thread and on the GE thread
-static bool bmk_on() { static int v = -1; if (v < 0) { const char* e = getenv("TTT_BENCHMARK"); v = e && *e == '2'; } return v > 0; }
 static std::atomic<uint64_t> bmk_wc[2], bmk_wv[2];
 static uint64_t bmk_mc[2], bmk_mp[2], bmk_cpu[2], bmk_cpv[2];
 static int gv_take() {
