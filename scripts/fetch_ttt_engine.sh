@@ -24,8 +24,9 @@ if [[ -z "$REPO" || -z "$REF" || ! "$COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
 fi
 
 echo "Fetching TTT engine $COMMIT ($REF)"
-git clone --filter=blob:none --no-checkout "$REPO" "$TMP/upstream"
-git -C "$TMP/upstream" fetch --depth 1 origin "$COMMIT"
+git -C "$TMP/upstream" init -q
+git -C "$TMP/upstream" remote add origin "$REPO"
+git -C "$TMP/upstream" fetch --depth 1 --filter=blob:none origin "$COMMIT"
 FETCHED="$(git -C "$TMP/upstream" rev-parse FETCH_HEAD)"
 if [[ "$FETCHED" != "$COMMIT" ]]; then
     echo "Pinned revision mismatch: expected $COMMIT, got $FETCHED" >&2
