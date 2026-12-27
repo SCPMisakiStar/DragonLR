@@ -23,10 +23,15 @@ Audit base: `tag-team-android` at the revision where the ARM64 interpreter core 
 - `runtime/cpu/interp.cpp`
 - `runtime/cpu/vfpu.cpp`
 - `runtime/core/interp_glue.cpp`
+- `runtime/core/boot.cpp`
+- `runtime/core/threads.cpp`
+- `runtime/core/hooks.cpp`
+- `runtime/gpu/ge.cpp` and `runtime/gpu/gpu.cpp`
+- `runtime/net/online.cpp` and `runtime/net/udp.cpp`
 - `runtime/ui/window.cpp` (Android SDL3 branch)
 - `ttt/android/gles_presenter.cpp`
 
-It fetches pinned SDL 3.4.12, links SDL3 and `GLESv3`, and emits a static archive. The SDL backend owns an ES 3.0 context, maps gamepad and touchscreen input, converts the software canvas to RGBA8, and presents through the GLES presenter. It still does not build a shared runtime, JNI entry point, complete boot path, or Android audio backend.
+It fetches pinned SDL 3.4.12, links SDL3 and `GLESv3`, and emits static runtime archives. The SDL backend owns an ES 3.0 context, maps gamepad and touchscreen input, converts the software canvas to RGBA8, and presents through the GLES presenter. The boot/scheduler, hooks, software GE, and Android SDL audio stream are now included in the compile target. It still does not build a shared runtime, JNI entry point, complete device-ready boot configuration, or a tested gameplay path.
 
 ## Implementation sequence
 
