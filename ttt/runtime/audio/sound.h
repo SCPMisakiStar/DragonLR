@@ -5,6 +5,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <cmath>
+#ifdef __ANDROID__
+#include <SDL3/SDL.h>
+#endif
 
 #ifdef _WIN32
 #include <windows.h>
@@ -121,6 +124,48 @@ static int snd_send(const int16_t* pcm) {
         }
     }
     return 0;
+}
+#elif defined(__ANDROID__)
+static SDL_AudioStream* snd_stream = nullptr;
+
+static int snd_pending() {
+    if (!snd_stream) return 0;
+    const int queued = SDL_GetAudioStreamQueued(snd_stream);
+    return queued > 0 ? (queued + snd_block * 4 - 1) / (snd_block * 4) : 0;
+}
+
+static long long snd_played() {
+    if (!snd_stream) return 0;
+    const int queued = SDL_GetAudioStreamQueued(snd_stream);
+    const long long pending_frames = queued > 0 ? queued / 4 : 0;
+    const long long played = snd_dev_pos - pending_frames;
+    return played > 0 ? played : 0;
+}
+
+static int snd_open() {
+    if (snd_stream) return 1;
+    SDL_AudioSpec spec{};
+    spec.format = SDL_AUDIO_S16;
+    spec.channels = 2;
+    spec.freq = snd_rate;
+    snd_stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,
+                                           &spec, nullptr, nullptr);
+    if (!snd_stream || !SDL_ResumeAudioStreamDevice(snd_stream)) {
+        fprintf(stderr, "sound: SDL audio no abre a %d Hz: %s\\n", snd_rate, SDL_GetError());
+        if (snd_stream) SDL_DestroyAudioStream(snd_stream);
+        snd_stream = nullptr;
+        snd_enabled = 0;
+        return 0;
+    }
+    printf("sound: SDL3 audio abierto a %d Hz, bloque %d muestras, cola %d\\n",
+           snd_rate, snd_block, snd_queue);
+    fflush(stdout);
+    return 1;
+}
+
+static int snd_send(const int16_t* pcm) {
+    return snd_stream && SDL_PutAudioStreamData(
+        snd_stream, pcm, snd_block * 4);
 }
 #else
 static int snd_pending() { return 0; }
