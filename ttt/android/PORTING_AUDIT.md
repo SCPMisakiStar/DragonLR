@@ -48,3 +48,31 @@ It intentionally emits a static archive. It does not build a shared runtime, JNI
 ## Explicitly not claimed
 
 This audit does not claim that the current engine is playable, that the EBOOT loader is complete, or that the Android renderer/audio/input layers exist.
+
+## Source-level compatibility inventory (follow-up review)
+
+The following points were confirmed by reading the current source files, not inferred from the desktop build:
+
+- `runtime/gpu/gl.h` defines the desktop GL types, constants, function-pointer table, and WGL setup only inside `#ifdef _WIN32`. It is not a portable GL header and does not currently expose GLES declarations on Android.
+- `runtime/gpu/gpu_gl.h` is also guarded by `_WIN32`. Its accelerated rasterizer is therefore not an Android implementation. The Android port must initially preserve the software GE/raster path and must not compile the desktop GL acceleration by simply removing platform guards.
+- `runtime/ui/window.cpp` has a broad Windows implementation, not merely a small window-creation section. It owns Win32 message dispatch, keyboard/controller state, OSK/editor hooks, frame pacing, desktop GL presentation, settings, and platform utility functions. Replacing only `psp_window_init()` would leave many required services unresolved or inert.
+- The existing Android CMake target is a three-source static archive. It has no SDL3 package discovery, no GLESv3/EGL link setup, no JNI source, and no shared-library target. Its successful build is only an interpreter-core compile check.
+
+### Safe first implementation slice
+
+Do not port the optional desktop post-processing stack first. The first Android runtime milestone should be deliberately narrow:
+
+1. Introduce a platform-neutral window contract header for the existing `psp_window_*` functions, then keep the current Windows implementation unchanged.
+2. Add a separate SDL3 Android source implementing lifecycle, event polling, touch/controller input, monotonic timing, and a minimal 480x272 framebuffer presentation path.
+3. Use an OpenGL ES 3.0 shader pair with `#version 300 es`, explicit precision declarations, and a single texture sampling mode. Do not carry over the desktop-only Catmull-Rom, multisample, sync, or multi-pass effects until the baseline path is verified.
+4. Keep software GE rendering as the initial GPU backend. GLES is used only to present the completed PSP framebuffer in this milestone.
+5. Add SDL3 and GLES dependencies only to a new Android shared-runtime target; do not change the desktop executable's dependency graph.
+
+### Integration blockers to resolve before linking
+
+- Inventory every externally visible `psp_window_*` symbol referenced outside `window.cpp`; the SDL backend must implement the required contract or provide an explicit, documented unsupported result.
+- Identify all non-window Windows API use in the runtime (filesystem dialogs, file watching, timers, threads, sockets, audio, and process helpers) before attempting a full Android link.
+- The boot path currently configures environment variables and desktop-relative paths. Android must provide app-private paths and configuration injection rather than assuming a writable working directory.
+- The app's imported EBOOT/ELF selection is storage plumbing only. It is not yet connected to ELF loading, PSP memory initialization, or module startup.
+
+No runtime source is claimed as implemented by this audit. The next code change should be the isolated platform contract and baseline SDL3/GLES presentation slice, followed by an Android shared-library link test.
