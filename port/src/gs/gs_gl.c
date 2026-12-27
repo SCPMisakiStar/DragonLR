@@ -495,14 +495,14 @@ static int target_diag_enabled(void) {
 }
 static int target_gl_check(int diag, const char *stage, int i, GLuint object) {
     GLenum error;
+    int ok = 1;
     if (!diag) return 1;
-    error = glGetError();
-    if (error != GL_NO_ERROR) {
+    while ((error = glGetError()) != GL_NO_ERROR) {
         fprintf(stderr, "gl-target-error: frame=%u target=%d stage=%s object=%u error=0x%04x\n",
                 gGsFrame, i, stage, object, (unsigned)error);
-        return 0;
+        ok = 0;
     }
-    return 1;
+    return ok;
 }
 static int target_ensure(int i) {
     GLenum bufs[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
@@ -651,10 +651,11 @@ static unsigned gl_tex_upload_errors(const char *stage, GLuint texture, int leve
 static int tex_upload(GsTex handle, int level, uint32_t w, uint32_t h, int format, const void *px, uint32_t bytes) {
     GLuint t = (GLuint)handle;
     int diag = gl_tex_upload_diag_enabled();
-    if (diag) gl_tex_upload_errors("before", t, level, w, h, format, bytes);
+    unsigned errors = 0;
+    if (diag) errors += gl_tex_upload_errors("before", t, level, w, h, format, bytes);
     glBindTexture(GL_TEXTURE_2D, t);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    if (diag) gl_tex_upload_errors("bind-state", t, level, w, h, format, bytes);
+    if (diag) errors += gl_tex_upload_errors("bind-state", t, level, w, h, format, bytes);
     if (format == GS_TEXFMT_RGBA8) {
         glTexImage2D(GL_TEXTURE_2D, level, GL_RGBA8, (GLsizei)w, (GLsizei)h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
     } else {
@@ -663,7 +664,7 @@ static int tex_upload(GsTex handle, int level, uint32_t w, uint32_t h, int forma
         glCompressedTexImage2D(GL_TEXTURE_2D, level, ifmt, (GLsizei)w, (GLsizei)h, 0, (GLsizei)bytes, px);
     }
     if (diag) {
-        unsigned errors = gl_tex_upload_errors("image-upload", t, level, w, h, format, bytes);
+        errors += gl_tex_upload_errors("image-upload", t, level, w, h, format, bytes);
         gl_tex_upload_count(errors != 0);
     }
     free((void *)px);
@@ -674,10 +675,11 @@ static int tex_upload(GsTex handle, int level, uint32_t w, uint32_t h, int forma
 static int tex_upload_borrowed(GsTex handle, int level, uint32_t w, uint32_t h, int format, const void *px, uint32_t bytes) {
     GLuint t = (GLuint)handle;
     int diag = gl_tex_upload_diag_enabled();
-    if (diag) gl_tex_upload_errors("before-borrowed", t, level, w, h, format, bytes);
+    unsigned errors = 0;
+    if (diag) errors += gl_tex_upload_errors("before-borrowed", t, level, w, h, format, bytes);
     glBindTexture(GL_TEXTURE_2D, t);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    if (diag) gl_tex_upload_errors("bind-state-borrowed", t, level, w, h, format, bytes);
+    if (diag) errors += gl_tex_upload_errors("bind-state-borrowed", t, level, w, h, format, bytes);
     if (format == GS_TEXFMT_RGBA8) {
         glTexImage2D(GL_TEXTURE_2D, level, GL_RGBA8, (GLsizei)w, (GLsizei)h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
     } else {
@@ -686,7 +688,7 @@ static int tex_upload_borrowed(GsTex handle, int level, uint32_t w, uint32_t h, 
         glCompressedTexImage2D(GL_TEXTURE_2D, level, ifmt, (GLsizei)w, (GLsizei)h, 0, (GLsizei)bytes, px);
     }
     if (diag) {
-        unsigned errors = gl_tex_upload_errors("image-upload-borrowed", t, level, w, h, format, bytes);
+        errors += gl_tex_upload_errors("image-upload-borrowed", t, level, w, h, format, bytes);
         gl_tex_upload_count(errors != 0);
     }
     return 1;
