@@ -1,20 +1,27 @@
-# Android NDK core target
+# TTTRecomp Android runtime
 
-This target cross-compiles the TTTRecomp MIPS interpreter, VFPU support, runtime
-interpreter glue, PSP boot/scheduler/hooks, Android SDL3 window/input/audio, and GLES 3.0 presentation as ARM64 Android static libraries.
+This directory builds the ARM64 Android shared runtime `libtttrecomp.so`.
+The executable and ISO are supplied by the user and are not bundled.
 
-Build with the Android NDK:
-```sh
-cmake -S ttt/android -B build/ttt-android-arm64 \
-  -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
-  -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 \
-  -DCMAKE_BUILD_TYPE=Release
-cmake --build build/ttt-android-arm64 --parallel
-```
+## Build
 
-The Android build now fetches pinned SDL 3.4.12 and compiles the Android SDL3 window/input/audio layer with GLES 3.0 presentation. The PSP software GE implementation in `runtime/gpu/gpu.cpp` still contains desktop GL-specific code and is not yet included in the Android target; the full renderer and shared runtime package remain pending.
+Use the Android NDK with `ANDROID_ABI=arm64-v8a` and `ANDROID_PLATFORM=android-29`.
+The CMake install step stages the shared runtime, SDL3 archive, public headers, and runtime metadata.
 
-The install package contains the TTT runtime component archive, SDL3 static dependency, presenter headers, public headers, `recomp.txt` and
-`psp_nids.json`. It does **not** contain an Android graphics/audio/input backend,
-a launcher, EBOOT, ISO, generated game code or game assets. It is a build
-milestone, not a playable Android engine and must not be presented as one.
+## Native integration contract
+
+`android_runtime.h` exports `ttt_android_run`, `ttt_android_request_stop`,
+`ttt_android_is_running`, and `ttt_android_abi_version`.
+
+`game_directory` must contain the user-provided `game.iso`. The EBOOT must be
+a compatible ELF32 little-endian MIPS executable. This API does not decrypt
+EBOOT files or bypass platform protections.
+
+The Android application must call `ttt_android_run` from its SDL-managed native
+entry thread and provide app-private absolute paths. The call is synchronous;
+the activity owns its native execution thread and requests cooperative stop
+through `ttt_android_request_stop` during shutdown.
+
+CI validates NDK compilation and shared-library linking. Actual game startup,
+GLES output, controls, audio, and long-session stability still require testing
+on a device with user-provided files.

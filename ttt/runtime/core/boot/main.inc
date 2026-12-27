@@ -264,6 +264,10 @@ int main(int argc, char** argv) {
            cuadros, psp_switches(), psp_time_us() / 1000000.0);
 
     if (!report_done.exchange(true)) report();
+#if defined(__ANDROID__)
+    snd_shutdown();
+    psp_window_shutdown();
+#endif
     fflush(stdout);
 #if defined(__ANDROID__)
     return 0;

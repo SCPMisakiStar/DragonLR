@@ -9001,6 +9001,7 @@ static void nf_report() {
                nf_rj[1] / f, nf_rj[2] / f, nf_rj[3] / f, nf_rj[4] / f, nf_rj[5] / f, nf_rj[6] / f, nf_rj[7] / f, nf_rj[8] / f, nf_rj[9] / f, nf_rj[10] / f, nf_ck_n[0] / f, nf_ck_n[1] / f, nf_ck_n[2] / f, nf_ck_n[3] / f, nf_ck_n[4] / f, nf_ck_n[5] / f, nf_ck_n[6] / f);
         fflush(stdout);
     }
+#ifdef _WIN32
     if (f0 && nf_grp_var > 0) {
         double f = (double)(sc_frame - f0);
         printf("nativo: grupos por cuadro %.1f (%.0f primitivas, %.3f M ciclos) | sin grupo: rechazados %.1f, cel u otra ruta %.1f, tramos de 1 %.1f, pesos fuera de los huesos %.1f\n",
@@ -9009,6 +9010,7 @@ static void nf_report() {
                nf_g[8] / f, nf_g[9] / f, nf_g[10] / f, nf_g[11] / f, nf_g[15] / f, nf_g[14] / f, nf_g[13] / f, nf_g[12] / f);
         fflush(stdout);
     }
+#endif
     if (f0 && mg_var > 0 && cp_on()) {
         double f = (double)(sc_frame - f0);
         printf("nativo: mapa por cuadro %.1f grupos (%.0f primitivas, %.0f vertices, %.1f de 1), %.3f M ciclos, %.0f saltadas | por la lista %.1f | rechazos: estado %.1f, contenido cambiante %.1f, construccion %.1f\n",

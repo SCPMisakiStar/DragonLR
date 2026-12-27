@@ -86,6 +86,7 @@ int psp_window_osk_state(char* out_buf, int cap);
 extern std::atomic<int> watchdog_pause;
 void psp_gpu_prim_addr(uint32_t dir);
 void psp_window_paint();
+void psp_window_shutdown();
 uint32_t psp_window_buttons();
 void psp_window_stick(uint8_t* x, uint8_t* y);
 void psp_window_rumble(float strong, float weak, int ms);

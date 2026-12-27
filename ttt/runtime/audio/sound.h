@@ -1156,6 +1156,13 @@ static bool snd_hle(Ctx& c, const char* n, uint32_t* out) {
     return true;
 }
 
+static void snd_shutdown() {
+#ifdef __ANDROID__
+    if (snd_stream) { SDL_ClearAudioStream(snd_stream); SDL_DestroyAudioStream(snd_stream); snd_stream = nullptr; }
+    snd_dev_pos = 0;
+#endif
+}
+
 static void snd_report() {
     if (!snd_cfg_done) return;
     for (int i = 0; i < ATRAC_N; i++) if (atrac[i].f) { fflush(atrac[i].f); fclose(atrac[i].f); atrac[i].f = nullptr; }

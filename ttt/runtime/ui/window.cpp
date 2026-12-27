@@ -1641,6 +1641,14 @@ void psp_window_paint() {
 }
 
 void psp_window_frame_ready() { android_frame_ready = true; }
+void psp_window_shutdown() {
+    abierta = false; android_frame_ready = false;
+    if (android_gamepad) { SDL_CloseGamepad(android_gamepad); android_gamepad = nullptr; }
+    android_touches.clear(); ttt_gles_presenter_destroy(&android_presenter); android_rgba.clear();
+    if (android_gl) { SDL_GL_MakeCurrent(android_window, nullptr); SDL_GL_DestroyContext(android_gl); android_gl = nullptr; }
+    if (android_window) { SDL_DestroyWindow(android_window); android_window = nullptr; }
+    SDL_QuitSubSystem(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD | SDL_INIT_AUDIO);
+}
 bool psp_window_hook_due() { return android_frame_ready; }
 void psp_window_texture(unsigned, int, int, int, int, void*) {}
 double psp_window_present_gpu(bool) { return -1.0; }
