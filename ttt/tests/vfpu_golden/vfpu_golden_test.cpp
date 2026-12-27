@@ -24,11 +24,11 @@ int main() {
 
     // Quad vadd with independent lanes.
     const int lanes[4] = {0, 32, 64, 96};
-    const int lhs[4] = {4, 36, 68, 100};
-    const int rhs[4] = {8, 40, 72, 104};
-    const int out[4] = {12, 44, 76, 108};
+    const int lhs[4] = {1, 33, 65, 97};
+    const int rhs[4] = {2, 34, 66, 98};
+    const int out[4] = {0, 32, 64, 96};
     for (int i=0;i<4;i++) { c.v[lhs[i]].f=float(i+1); c.v[rhs[i]].f=float((i+1)*10); }
-    vfpu_exec(c, 4, vec(0x18, 3, 1, 2, 4));
+    vfpu_exec(c, 4, vec(0x18, 0, 1, 2, 4));
     for (int i=0;i<4;i++) check("vadd.q lane", c.v[lanes[i]].f, float((i+1)*11));
 
     // Destination prefix saturation: lane zero clamps to [0,1].
