@@ -73,6 +73,7 @@ static int sCurrent = -1;           /* the mod whose script is running (its HUD 
 static int sSplitRequest = -1;      /* -1 keeps the game's native layout; 0/1 are explicit mod overrides */
 static int sSplitLeftSide;          /* fighter side (0 or 1) whose view occupies the left half */
 
+extern void BtlTheWorld_BeginPollFrame(void);
 extern int BtlTheWorld_PollInput(void);
 extern int BtlTheWorld_Start(int attackerSide);
 extern void BtlTheWorld_Stop(void);
@@ -1924,6 +1925,7 @@ static void mods_tick_body(void) {
         g.stage = -1;
     }
     hud_begin();
+    BtlTheWorld_BeginPollFrame();
     for (i = 0; i < sCount; i++) {
         lua_State *L = sMod[i].L;
         if (L == NULL || sMod[i].dead || !sInfo[i].enabled) {
