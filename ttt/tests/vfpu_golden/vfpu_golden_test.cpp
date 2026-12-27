@@ -39,6 +39,39 @@ int main() {
     check("dpfx unsigned saturation", c.v[lanes[0]].f, 0.0f);
     check("dpfx other lane unchanged semantics", c.v[lanes[1]].f, 22.0f);
 
+    // SPFX: reverse quad swizzle and negate exactly one selected lane.
+    c.vctrl[CTRL_SPFX] = 0x1Bu | (1u << 17); // selectors 3,2,1,0; negate lane 1
+    c.vctrl[CTRL_TPFX] = PFX_IDENT;
+    c.vctrl[CTRL_DPFX] = 0;
+    c.v[1].f = 10.0f; c.v[33].f = 20.0f; c.v[65].f = 30.0f; c.v[97].f = 40.0f;
+    for (int i=0;i<4;i++) c.v[lhs[i]].f = 0.0f;
+    vfpu_exec(c, 14, vec(0x18, 0, 1, 2, 4));
+    check("spfx reverse swizzle lane 0", c.v[lanes[0]].f, 40.0f);
+    check("spfx reverse swizzle and negate lane 1", c.v[lanes[1]].f, -30.0f);
+    check("spfx reverse swizzle lane 2", c.v[lanes[2]].f, 20.0f);
+    check("spfx reverse swizzle lane 3", c.v[lanes[3]].f, 10.0f);
+
+    // TPFX constants select {0, 1, 2, 0.5} independently for each quad lane.
+    c.vctrl[CTRL_SPFX] = PFX_IDENT;
+    c.vctrl[CTRL_TPFX] = 0xE4u | (0xFu << 12);
+    for (int i=0;i<4;i++) { c.v[lhs[i]].f = 0.0f; c.v[rhs[i]].f = 99.0f; }
+    vfpu_exec(c, 15, vec(0x18, 0, 1, 2, 4));
+    check("tpfx constant lane 0", c.v[lanes[0]].f, 0.0f);
+    check("tpfx constant lane 1", c.v[lanes[1]].f, 1.0f);
+    check("tpfx constant lane 2", c.v[lanes[2]].f, 2.0f);
+    check("tpfx constant lane 3", c.v[lanes[3]].f, 0.5f);
+
+    // DPFX lane mask preserves the old destination while other lanes are written.
+    c.vctrl[CTRL_SPFX] = PFX_IDENT;
+    c.vctrl[CTRL_TPFX] = PFX_IDENT;
+    c.vctrl[CTRL_DPFX] = (1u << 10);
+    for (int i=0;i<4;i++) { c.v[lhs[i]].f = float(i + 1); c.v[rhs[i]].f = 10.0f; }
+    c.v[lanes[2]].f = 77.0f;
+    vfpu_exec(c, 16, vec(0x18, 0, 1, 2, 4));
+    check("dpfx mask writes lane 0", c.v[lanes[0]].f, 11.0f);
+    check("dpfx mask preserves lane 2", c.v[lanes[2]].f, 77.0f);
+    check("dpfx mask writes lane 3", c.v[lanes[3]].f, 14.0f);
+
     // VCMP.Q less-than: per-lane flags plus OR/AND summary flags.
     c.vctrl[CTRL_CC] = 0x80u;
     c.v[1].f = 1.0f; c.v[33].f = 3.0f; c.v[65].f = 4.0f; c.v[97].f = NAN;
