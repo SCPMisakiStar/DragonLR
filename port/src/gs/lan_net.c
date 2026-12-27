@@ -258,7 +258,7 @@ static int lan_remote_tick_matches(unsigned local_tick, unsigned remote_tick) {
         sTickLocalBase = local_tick;
         sTickRemoteBase = remote_tick;
         sTickMapReady = 1;
-        fprintf(stderr, "bt3: [CONEXION][LAN] sincronizacion de ticks local=%u remoto=%u\\n",
+        fprintf(stderr, "bt3: [CONEXION][LAN] sincronizacion de ticks local=%u remoto=%u\n",
                 sTickLocalBase, sTickRemoteBase);
         return 1;
     }
@@ -438,7 +438,7 @@ static void lan_begin_tick(unsigned tick) {
                 sHaveRemote = 1;
                 break;
             } else if (type == LAN_INPUT) {
-                fprintf(stderr, "bt3: [CONEXION][LAN] input con tick desfasado local=%u remoto=%u\\n",
+                fprintf(stderr, "bt3: [CONEXION][LAN] input con tick desfasado local=%u remoto=%u\n",
                         tick, remote_tick);
             }
         }
