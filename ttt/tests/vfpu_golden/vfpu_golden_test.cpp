@@ -16,7 +16,9 @@ static uint32_t vec(unsigned op, unsigned vd, unsigned vs, unsigned vt, unsigned
 }
 int main() {
     Ctx c{};
-    psp_vfpu_init(c);
+    c.vctrl[CTRL_SPFX] = PFX_IDENT;
+    c.vctrl[CTRL_TPFX] = PFX_IDENT;
+    c.vctrl[CTRL_DPFX] = 0;
     // Scalar vadd.s: operands and result use the architectural scalar register mapping.
     c.v[0].f = 1.25f; c.v[32].f = 2.5f;
     vfpu_exec(c, 0, vec(0x18, 64, 0, 32, 1));
