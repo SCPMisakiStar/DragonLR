@@ -5,6 +5,7 @@
 
 typedef struct PortOnlineBackend {
     int (*active)(void);            /* a match or session is under way */
+    int (*connecting)(void);        /* session setup is pending; keep the local game responsive */
     int (*session)(void);           /* ... begun from the start of the program (the whole game is shared) */
     int (*me)(void);                /* this copy's side, 0 or 1 */
     int (*spectating)(void);
