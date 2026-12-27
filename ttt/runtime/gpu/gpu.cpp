@@ -4190,6 +4190,7 @@ static void atm_note(int nv) {   // every main-view 3D draw votes for its camera
     c.vp[0] = f24(R[0x42]); c.vp[1] = f24(R[0x43]); c.vp[2] = f24(R[0x44]); c.vp[3] = f24(R[0x45]); c.vp[4] = f24(R[0x46]); c.vp[5] = f24(R[0x47]);
     c.off[0] = (R[0x4C] & 0xFFFF) / 16.0f; c.off[1] = (R[0x4D] & 0xFFFF) / 16.0f; c.asp[0] = asp_x; c.asp[1] = asp_y; c.ke = (float)scale_int();
 }
+#ifdef _WIN32
 static void atm_pick(uint32_t dir) {   // sun position A of the map on screen (BT3 StgGlare_Update), camera height and GE depth -> view depth
     const AtCam* t = at_nvc ? at_vc : at_vp; int nt = at_nvc ? at_nvc : at_nvp;
     int k = -1, ka = -1;
@@ -4293,6 +4294,11 @@ static void atm_pick(uint32_t dir) {   // sun position A of the map on screen (B
     if (std::fabs(at_zk[1]) < 1e-6f) at_zk[1] = 1.0f;
     at_ok = true;
 }
+#else
+// Atmosphere, sparks and post-process camera metadata are part of the desktop
+// GL effects pipeline. The Android baseline uses the software GE renderer.
+static void atm_pick(uint32_t) {}
+#endif
 
 // smooth motion: which draw of this vertex and index buffer this is in the frame (two fighters with one model, outline passes)
 static void sm_prim(bool d3) {
