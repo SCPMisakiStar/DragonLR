@@ -40,7 +40,8 @@ static pthread_mutex_t sLock = PTHREAD_MUTEX_INITIALIZER;
 
 /* The size the letters are drawn at, by kind (capitals, in pixels: the screens show them smaller, from smaller
    copies), and the outline's thickness: as the letter sheet had it, about a 16th of the capitals. */
-static int line_cap(int kind) { return kind == 0 ? 80 : 48; }
+/* Rasterize glyphs above the final display size to retain clean antialiased edges. */
+static int line_cap(int kind) { return kind == 0 ? 112 : 72; }
 static int line_outline(int kind) { return kind == 0 ? 5 : 3; }
 
 static int line_measure(TboLine *l, uint32_t generation) {
