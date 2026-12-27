@@ -103,6 +103,7 @@ public class LauncherActivity extends Activity {
     private int activePanel = 0;
     private FrameLayout activeSidePanel;
     private boolean isoExtracting;
+    private boolean tttEngineDownloadRunning;
     private static final java.util.concurrent.atomic.AtomicBoolean DRAGON_ENVIRONMENT_DOWNLOAD_ACTIVE =
             new java.util.concurrent.atomic.AtomicBoolean(false);
     private boolean dragonEnvironmentDownloadRunning;
@@ -586,23 +587,44 @@ public class LauncherActivity extends Activity {
     }
 
     private void showTttEngineStatus() {
-        File installed = new File(getFilesDir(), "tttrecomp-engine/current/engine.json");
-        String status = installed.isFile()
-                ? "Hay un paquete TTTRecomp descargado. La conexión del runtime con Android todavía está en desarrollo; aún no se puede iniciar una partida."
-                : "El motor todavía no está descargado. Se instalará por separado cuando exista un paquete Android publicado.";
+        boolean installed = TttEngineInstaller.isInstalled(this);
+        String status = installed
+                ? "El paquete del runtime TTTRecomp está instalado en el almacenamiento privado. La integración gráfica, audio, entrada y arranque del juego todavía debe completarse antes de habilitar partidas."
+                : "El runtime TTTRecomp no está instalado. Puedes comprobar GitHub Releases para descargarlo cuando se publique el paquete Android ARM64.";
         new AlertDialog.Builder(this)
-                .setTitle("Tenkaichi Tag Team [Beta]")
+                .setTitle("Estado de TTTRecomp")
                 .setMessage(status)
                 .setPositiveButton("Aceptar", null)
                 .show();
     }
 
     private void requestTttEngineDownload() {
+        if (tttEngineDownloadRunning) return;
         new AlertDialog.Builder(this)
-                .setTitle("Motor TTTRecomp")
-                .setMessage("El motor se descarga por separado y no forma parte de la APK. La descarga estará disponible cuando se publique el paquete Android ARM64 en los Releases oficiales. No se descargarán EBOOT ni datos del juego.")
-                .setPositiveButton("Comprobar", (dialog, which) ->
-                        Toast.makeText(this, "El paquete Android ARM64 aún debe publicarse en GitHub Releases.", Toast.LENGTH_LONG).show())
+                .setTitle("Motor TTTRecomp para Android")
+                .setMessage("Se buscará el paquete ARM64 en GitHub Releases. Se descargará fuera de la APK, se verificará su SHA-256 y se instalará en el almacenamiento privado. El EBOOT y los datos del juego no se descargan.")
+                .setPositiveButton("Continuar", (dialog, which) -> {
+                    tttEngineDownloadRunning = true;
+                    AlertDialog progress = new AlertDialog.Builder(this)
+                            .setTitle("TTTRecomp")
+                            .setMessage("Comprobando publicación y preparando la descarga…")
+                            .setCancelable(false)
+                            .create();
+                    progress.show();
+                    new Thread(() -> {
+                        TttEngineInstaller.Result result = TttEngineInstaller.install(this);
+                        runOnUiThread(() -> {
+                            tttEngineDownloadRunning = false;
+                            progress.dismiss();
+                            new AlertDialog.Builder(this)
+                                    .setTitle(result.ok ? "TTTRecomp instalado" : "TTTRecomp no disponible")
+                                    .setMessage(result.message)
+                                    .setPositiveButton("Aceptar", null)
+                                    .show();
+                            DiagnosticsManager.record("Instalador TTTRecomp: " + result.message);
+                        });
+                    }, "TTTRecomp-Engine-Installer").start();
+                })
                 .setNegativeButton("Cancelar", null)
                 .show();
     }
