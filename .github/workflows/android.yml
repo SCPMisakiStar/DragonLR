@@ -1,3 +1,4 @@
+# Trigger Alxcs Release build for ISO deletion progress UI.
 # Builds the Android APK from the repository alone (no disc image, no game data) and puts it, as a pre-release,
 # in the private repository: PRIVATE_REPO_TOKEN must be able to write its contents. The signing key lives there too
 # (bt3/signing.keystore, bt3/signing.password), so that each APK installs over the one before.
