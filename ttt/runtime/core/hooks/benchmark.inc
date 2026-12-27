@@ -1,5 +1,7 @@
 // benchmark (TTT_BENCHMARK=1: --benchmark or Graphics > Performance): fixed 2v2 COM battle on Island, 60 s, benchmark.txt, then quits
+#if defined(__x86_64__) || defined(__i386__)
 #include <cpuid.h>
+#endif
 extern volatile uint32_t psp_ctrl_inject;
 std::string psp_gpu_bm(bool reset);
 std::string psp_gpu_bm_cpu(bool reset);

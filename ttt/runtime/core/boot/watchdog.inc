@@ -166,7 +166,7 @@ static void fatal_error(int next) {
     end_reason = next == 11 ? "FALLO GRAVE: violacion de segmento" : "FALLO GRAVE";
     printf("\nFALLO GRAVE (senal %d) en el hilo %d, ultima importacion %s\n", next, psp_thread_current(),
            last_hle >= 0 ? psp_import_name(last_hle) : "ninguna");
-#ifdef __linux__
+#if defined(__linux__) && !defined(__ANDROID__)
     void* stack[40];
     int n = backtrace(stack, 40);
     fflush(stdout);

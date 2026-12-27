@@ -150,7 +150,7 @@ void psp_ge_hud_node(int slot, uint32_t lo, uint32_t hi, int code) {
         return;
     }
     if ((code & 7) == 7 && hi > lo) hud_full |= 1 << slot;
-    if (hi > lo && hud_nn[slot] < 64) hud_nodes[slot][hud_nn[slot]++] = {lo & 0x0FFFFFFC, hi & 0x0FFFFFFC, code, lists};
+    if (hi > lo && hud_nn[slot] < 64) hud_nodes[slot][hud_nn[slot]++] = {lo & 0x0FFFFFFC, hi & 0x0FFFFFFC, code, (long)lists};
 }
 
 static void hud_scan(uint32_t lo, uint32_t hi, uint32_t base, float* bb) {
@@ -214,7 +214,7 @@ void psp_ge_icon_range(uint32_t lo, uint32_t hi, int k) {
     int j = 0;
     for (int i = 0; i < ic_n; i++) if (lists - ic_rng[i].at <= 6) ic_rng[j++] = ic_rng[i];
     ic_n = j;
-    if (ic_n < 8) ic_rng[ic_n++] = {lo, hi, k, lists, (int)(psp_l32(0x08AF3214u) & 1)};
+    if (ic_n < 8) ic_rng[ic_n++] = {lo, hi, k, (long)lists, (int)(psp_l32(0x08AF3214u) & 1)};
 }
 static void icon_check() {
     if (ic_on && (L.pc < ic_lo || L.pc >= ic_hi)) { psp_gpu_icon_player(-1); ic_on = false; }
