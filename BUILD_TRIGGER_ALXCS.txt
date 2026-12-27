@@ -1,1 +1,1 @@
-Temporary trigger for the Alxcs Android Release build.
+Trigger Android Release build for the current Alxcs source.
