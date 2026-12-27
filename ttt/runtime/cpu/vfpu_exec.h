@@ -365,15 +365,15 @@ VFX_AI static void vfpu_exec(Ctx& c, uint32_t pc, uint32_t w) {
             // integer conversions (confirmed table: 24 vuc2i, 25 vc2i, 26 vus2i, 27 vs2i, 28 vi2uc, 29 vi2c, 30 vi2us, 31 vi2s)
             if (sub == 27 || sub == 26) {                // vs2i / vus2i: each word (2 shorts) -> 2 integers
                 int r[4]; regs_vec(r, VS(w), n);
-                uint32_t o[8];
+                uint32_t o[8] = {0};
                 for (int i = 0; i < n; i++) {
                     uint32_t v = c.v[r[i]].u;
-                    if (sub == 27) { o[i * 2] = (v & 0xFFFF) << 16; o[i * 2 + 1] = v & 0xFFFF0000u; }
-                    else { o[i * 2] = (v & 0xFFFF) << 15; o[i * 2 + 1] = (v >> 16) << 15; }
+                    if (sub == 27) { o[i * 2] = (v & 0xFFFFu) << 16; o[i * 2 + 1] = v & 0xFFFF0000u; }
+                    else { o[i * 2] = ((v & 0xFFFFu) << 15) & 0x7FFFFFFFu; o[i * 2 + 1] = ((v >> 16) << 15) & 0x7FFFFFFFu; }
                 }
                 int m = n * 2 > 4 ? 4 : n * 2;
                 int rd[4]; regs_vec(rd, VD(w), m);
-                for (int i = 0; i < m; i++) c.v[rd[i]].u = o[i];
+                for (int i = 0; i < m; i++) if (!dpfx_masked(c, i)) c.v[rd[i]].u = o[i];
                 end_pfx(c); return;
             }
             if (sub == 24 || sub == 25) {                // vuc2i / vc2i: 4 bytes of a word -> 4 integers
@@ -382,42 +382,53 @@ VFX_AI static void vfpu_exec(Ctx& c, uint32_t pc, uint32_t w) {
                 int rd[4]; regs_vec(rd, VD(w), 4);
                 for (int i = 0; i < 4; i++) {
                     uint32_t b = (v >> (i * 8)) & 0xFF;
-                    c.v[rd[i]].u = sub == 25 ? (b << 24) : ((b << 24) | (b << 16) | (b << 8) | b) >> 1;
+                    uint32_t out = sub == 25 ? (b << 24) : ((b << 23) | (b << 15) | (b << 7) | (b >> 1));
+                    if (!dpfx_masked(c, i)) c.v[rd[i]].u = out;
                 }
                 end_pfx(c); return;
             }
             if (sub == 31 || sub == 30) {                // vi2s / vi2us: 2 integers -> 1 word with 2 shorts
                 int r[4]; regs_vec(r, VS(w), n);
+                uint32_t src[4] = {0, 0, 0, 0};
+                for (int i = 0; i < n; i++) src[i] = c.v[r[i]].u;
+                apply_pfx_swizzle_u32(c, CTRL_SPFX, src, n); // pack instructions accept swizzle only
                 int m = n / 2 < 1 ? 1 : n / 2;
                 int rd[4]; regs_vec(rd, VD(w), m);
                 for (int i = 0; i < m; i++) {
-                    int32_t a = c.v[r[i * 2]].i, b = c.v[r[i * 2 + 1]].i;
                     uint32_t lo, hi;
-                    if (sub == 31) { lo = (uint32_t)(a >> 16) & 0xFFFF; hi = (uint32_t)(b >> 16) & 0xFFFF; }
-                    else { lo = a < 0 ? 0 : (uint32_t)(a >> 15); hi = b < 0 ? 0 : (uint32_t)(b >> 15); if (lo > 0xFFFF) lo = 0xFFFF; if (hi > 0xFFFF) hi = 0xFFFF; }
-                    c.v[rd[i]].u = lo | (hi << 16);
+                    if (sub == 31) { lo = (src[i * 2] >> 16) & 0xFFFFu; hi = (src[i * 2 + 1] >> 16) & 0xFFFFu; }
+                    else {
+                        lo = (src[i * 2] & 0x80000000u) ? 0u : (src[i * 2] >> 15);
+                        hi = (src[i * 2 + 1] & 0x80000000u) ? 0u : (src[i * 2 + 1] >> 15);
+                    }
+                    if (!dpfx_masked(c, i)) c.v[rd[i]].u = lo | (hi << 16);
                 }
                 end_pfx(c); return;
             }
             if (sub == 29) {                             // vi2c: 4 integers -> 4 signed bytes (high byte)
                 int r[4]; regs_vec(r, VS(w), 4);
+                uint32_t src[4];
+                for (int i = 0; i < 4; i++) src[i] = c.v[r[i]].u;
+                apply_pfx_swizzle_u32(c, CTRL_SPFX, src, 4);
                 uint32_t out = 0;
-                for (int i = 0; i < 4; i++) out |= ((uint32_t)c.v[r[i]].u >> 24) << (i * 8);
+                for (int i = 0; i < 4; i++) out |= (src[i] >> 24) << (i * 8);
                 int rd[1]; regs_vec(rd, VD(w), 1);
-                c.v[rd[0]].u = out;
+                if (!dpfx_masked(c, 0)) c.v[rd[0]].u = out;
                 end_pfx(c); return;
             }
             if (sub == 28) {                             // vi2uc: 4 integers -> 4 saturated unsigned bytes
                 int r[4]; regs_vec(r, VS(w), 4);
+                uint32_t src[4];
+                for (int i = 0; i < 4; i++) src[i] = c.v[r[i]].u;
+                apply_pfx_swizzle_u32(c, CTRL_SPFX, src, 4);
                 uint32_t out = 0;
                 for (int i = 0; i < 4; i++) {
-                    int32_t x = c.v[r[i]].i;
-                    uint32_t b = x < 0 ? 0 : (uint32_t)(x >> 23);
-                    if (b > 255) b = 255;
+                    uint32_t x = src[i];
+                    uint32_t b = (x & 0x80000000u) ? 0u : (x >> 23);
                     out |= b << (i * 8);
                 }
                 int rd[1]; regs_vec(rd, VD(w), 1);
-                c.v[rd[0]].u = out;
+                if (!dpfx_masked(c, 0)) c.v[rd[0]].u = out;
                 end_pfx(c); return;
             }
             vfpu_no(c, pc, w, "op34/1"); end_pfx(c); return;
