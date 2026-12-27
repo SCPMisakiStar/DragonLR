@@ -27,6 +27,8 @@ enum {
     LAN_HELLO_ACK = 2,
     LAN_INPUT = 3,
     LAN_BYE = 4,
+    LAN_DISCOVERY = 5,
+    LAN_DISCOVERY_PORT = 28001,
     LAN_PAD_BYTES = 18,
     LAN_HEADER_BYTES = 10,
     LAN_PACKET_BYTES = LAN_HEADER_BYTES + LAN_PAD_BYTES,
@@ -44,6 +46,8 @@ static socklen_t sPeerLen;
 static uint8_t sLocal[LAN_PAD_BYTES];
 static uint8_t sRemote[LAN_PAD_BYTES];
 static int sHaveRemote;
+static int sDiscoverySocket = -1;
+static int sBeaconSocket = -1;
 
 extern int Port_PadRead(int socket, unsigned char *data);
 extern int Port_SessionAsked(void);
@@ -108,6 +112,67 @@ static int receive_packet(uint8_t *type, unsigned *tick, uint8_t *pad) {
     return 1;
 }
 
+
+static void close_discovery_socket(void) {
+    if (sDiscoverySocket >= 0) {
+        close(sDiscoverySocket);
+        sDiscoverySocket = -1;
+    }
+}
+void Port_LanDiscoveryStop(void) { close_discovery_socket(); }
+int Port_LanDiscoveryStart(void) {
+    struct sockaddr_in local;
+    int yes = 1, flags;
+    close_discovery_socket();
+    sDiscoverySocket = socket(AF_INET, SOCK_DGRAM, 0);
+    if (sDiscoverySocket < 0) return 0;
+    setsockopt(sDiscoverySocket, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
+    setsockopt(sDiscoverySocket, SOL_SOCKET, SO_BROADCAST, &yes, sizeof(yes));
+    memset(&local, 0, sizeof(local));
+    local.sin_family = AF_INET;
+    local.sin_addr.s_addr = htonl(INADDR_ANY);
+    local.sin_port = htons(LAN_DISCOVERY_PORT);
+    if (bind(sDiscoverySocket, (struct sockaddr *)&local, sizeof(local)) != 0) {
+        close_discovery_socket(); return 0;
+    }
+    flags = fcntl(sDiscoverySocket, F_GETFL, 0);
+    if (flags >= 0) fcntl(sDiscoverySocket, F_SETFL, flags | O_NONBLOCK);
+    return 1;
+}
+int Port_LanDiscoveryPoll(char *address, int capacity) {
+    uint8_t packet[64];
+    struct sockaddr_in from;
+    socklen_t from_len = sizeof(from);
+    int n;
+    if (sDiscoverySocket < 0 || address == NULL || capacity < 8) return 0;
+    for (;;) {
+        n = (int)recvfrom(sDiscoverySocket, packet, sizeof(packet), 0,
+                          (struct sockaddr *)&from, &from_len);
+        if (n < 0) break;
+        if (n >= LAN_HEADER_BYTES && get_u32(packet) == LAN_MAGIC &&
+            packet[4] == LAN_DISCOVERY && packet[5] == LAN_VERSION &&
+            get_u32(packet + 6) == 0) {
+            snprintf(address, (size_t)capacity, "%s", inet_ntoa(from.sin_addr));
+            return 1;
+        }
+        from_len = sizeof(from);
+    }
+    return 0;
+}
+static void send_discovery_beacon(void) {
+    struct sockaddr_in broadcast;
+    uint8_t packet[LAN_HEADER_BYTES];
+    if (sBeaconSocket < 0) return;
+    put_u32(packet, LAN_MAGIC);
+    packet[4] = LAN_DISCOVERY; packet[5] = LAN_VERSION;
+    put_u32(packet + 6, 0);
+    memset(&broadcast, 0, sizeof(broadcast));
+    broadcast.sin_family = AF_INET;
+    broadcast.sin_port = htons(LAN_DISCOVERY_PORT);
+    broadcast.sin_addr.s_addr = htonl(INADDR_BROADCAST);
+    (void)sendto(sBeaconSocket, packet, sizeof(packet), 0,
+                 (const struct sockaddr *)&broadcast, sizeof(broadcast));
+}
 static void close_socket(void) {
     if (sSocket >= 0) {
         close(sSocket);
@@ -116,6 +181,7 @@ static void close_socket(void) {
     sActive = 0;
     sSession = 0;
     sHaveRemote = 0;
+    if (sBeaconSocket >= 0) { close(sBeaconSocket); sBeaconSocket = -1; }
 }
 
 static int lan_active(void) { return sActive; }
@@ -159,7 +225,10 @@ static void lan_session_begin(int role, const char *address, int port) {
     sMe = role == 1 ? 0 : 1;
 
     if (role == 1) {
+        int yes = 1;
         sPeer.sin_addr.s_addr = htonl(INADDR_ANY);
+        sBeaconSocket = socket(AF_INET, SOCK_DGRAM, 0);
+        if (sBeaconSocket >= 0) setsockopt(sBeaconSocket, SOL_SOCKET, SO_BROADCAST, &yes, sizeof(yes));
         fprintf(stderr, "bt3: LAN: waiting for a player on UDP %d\n", port);
     } else {
         if (address == NULL || inet_pton(AF_INET, address, &sPeer.sin_addr) != 1) {
@@ -172,7 +241,13 @@ static void lan_session_begin(int role, const char *address, int port) {
     deadline = now_ns() + (uint64_t)LAN_HANDSHAKE_MS * 1000000ull;
     while (now_ns() < deadline) {
         if (role == 1) {
+            static uint64_t last_beacon;
+            uint64_t beacon_now = now_ns();
             struct sockaddr_in from;
+            if (sBeaconSocket >= 0 && (last_beacon == 0 || beacon_now - last_beacon >= 500000000ull)) {
+                send_discovery_beacon();
+                last_beacon = beacon_now;
+            }
             socklen_t from_len = sizeof(from);
             uint8_t packet[64];
             int n = (int)recvfrom(sSocket, packet, sizeof(packet), 0,
