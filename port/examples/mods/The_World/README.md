@@ -9,15 +9,15 @@ Activa **The World** en F1 > Mods.
 ## Audio
 Coloca estos dos archivos dentro de la carpeta `The_World`, respetando exactamente sus nombres:
 
-- `Activación.mp3`
-- `Desactivación.mp3`
+- `Activacion.mp3`
+- `Desactivacion.mp3`
 
 ## Uso
 En un combate local de dos luchadores, pulsa **L1 + Círculo**.
 
-1. El tiempo se detiene inmediatamente y comienza `Activación.mp3`.
+1. El tiempo se detiene inmediatamente y comienza `Activacion.mp3`.
 2. Cuando termina el audio de activación, transcurren 10 segundos más con el tiempo detenido.
-3. El audio `Desactivación.mp3` comienza 8.163 segundos después de terminar la activación.
+3. El audio `Desactivacion.mp3` comienza 8.163 segundos después de terminar la activación.
 4. La desactivación dura 1.837 segundos; al terminar, se reanuda el tiempo exactamente 10 segundos después del final de la activación.
 5. El estado del mod y del motor se restablece para permitir nuevas activaciones durante el mismo combate.
 
