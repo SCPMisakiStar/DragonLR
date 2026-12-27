@@ -23,7 +23,7 @@ Por ahora el EBOOT descifrado lo aporta el usuario a mano (decision del usuario)
 | Overlays: el juego los carga en memoria con su propio cargador, el interprete los ejecuta; wrappers de overlay por indice de packfile | escrito, sin probar con el juego |
 | Modo 60 fps (dos copias 30/60 de funciones, `psp_fps60()`) | pendiente |
 | Parches binarios (`patchers/`) y extraccion de assets (`tools/extract_assets.py`), hoy en Python y para PC | se hacen a mano en un PC y se copia el resultado al telefono |
-| Runtime de Windows (ventana, audio, entrada, red) y OpenGL 3.3 | pendiente: SDL3 + OpenGL ES |
+| Backend Android de ventana/renderizado | auditado: `window.cpp` solo tiene implementación nativa Win32; fuera de Windows usa stubs sin ventana/entrada/presentación. La ruta de presentación usa GLSL 330. Falta SDL3 + GLES 3.x; ver `android/PORTING_AUDIT.md` |
 | Rendimiento del interprete en el telefono | sin medir |
 | Entrada en el Launcher y descarga del modulo | pendiente |
 
@@ -41,7 +41,7 @@ Se añadió `ttt/android/CMakeLists.txt`, que construye una biblioteca estática
 
 El workflow `TTTRecomp Android core (ARM64)` compila este núcleo con Android NDK para `arm64-v8a` y publica un artefacto temporal de CI. Este artefacto **no es el motor Android completo** y no debe instalarse ni ofrecerse como versión jugable.
 
-### Trabajo que sigue bloqueando el paquete instalable
+### Auditoría técnica del backend (27-12-2026)\n\nSe revisaron `runtime/ui/window.cpp`, `runtime/gpu/gpu.cpp` y el target Android. La auditoría confirma que el target ARM64 actual no incluye la capa gráfica ni genera una biblioteca compartida. El documento `ttt/android/PORTING_AUDIT.md` fija la secuencia de implementación y los criterios de aceptación para no confundir una compilación del intérprete con un port jugable.\n\n### Trabajo que sigue bloqueando el paquete instalable
 
 1. Sustituir/adaptar el backend de ventana de Windows por SDL3 en Android.
 2. Adaptar el renderizador OpenGL 3.3 a OpenGL ES 3.x y validar shaders.
