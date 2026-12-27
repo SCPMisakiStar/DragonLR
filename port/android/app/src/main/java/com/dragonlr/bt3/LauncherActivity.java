@@ -2450,7 +2450,7 @@ public class LauncherActivity extends Activity {
                     addPanelAction(content, (selected ? "✓  " : "") + name
                             + (selected ? "  · SELECCIONADA" : ""), true,
                             () -> selectLibraryEntry(folder));
-                    addPanelAction(content, "ELIMINAR ISO", false,
+                    addPanelAction(content, "ELIMINAR ISO", true,
                             () -> confirmDeleteLibraryEntry(name, folder));
                 }
             }
