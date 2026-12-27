@@ -187,6 +187,51 @@ static inline double round_even(double x) {
     return std::fmod(std::fabs(lo), 2.0) == 0.0 ? lo : lo + 1.0;
 }
 
+static inline uint16_t vfpu_float_to_half(float value) {
+    uint32_t bits;
+    std::memcpy(&bits, &value, sizeof(bits));
+    uint32_t sign = (bits >> 16) & 0x8000u;
+    int exp = (int)((bits >> 23) & 0xFFu) - 127 + 15;
+    uint32_t mant = bits & 0x007FFFFFu;
+    if (((bits >> 23) & 0xFFu) == 0xFFu) {
+        if (!mant) return (uint16_t)(sign | 0x7C00u);
+        // Preserve the upper payload bits; keep NaN distinct from infinity.
+        uint32_t payload = mant >> 13;
+        return (uint16_t)(sign | 0x7C00u | (payload ? payload : 1u));
+    }
+    if (exp >= 31) return (uint16_t)(sign | 0x7C00u);
+    if (exp <= 0) {
+        if (exp < -10) return (uint16_t)sign;
+        mant |= 0x00800000u;
+        return (uint16_t)(sign | (mant >> (14 - exp)));
+    }
+    // VFPU vf2h drops the low 13 mantissa bits rather than rounding them.
+    return (uint16_t)(sign | ((uint32_t)exp << 10) | (mant >> 13));
+}
+
+static inline float vfpu_half_to_float(uint16_t half) {
+    uint32_t sign = ((uint32_t)half & 0x8000u) << 16;
+    uint32_t exp = ((uint32_t)half >> 10) & 0x1Fu;
+    uint32_t mant = (uint32_t)half & 0x03FFu;
+    uint32_t bits;
+    if (exp == 0) {
+        if (mant == 0) bits = sign;
+        else {
+            int e = -14;
+            while ((mant & 0x0400u) == 0) { mant <<= 1; --e; }
+            mant &= 0x03FFu;
+            bits = sign | ((uint32_t)(e + 127) << 23) | (mant << 13);
+        }
+    } else if (exp == 31) {
+        bits = sign | 0x7F800000u | (mant << 13);
+    } else {
+        bits = sign | ((exp + 112u) << 23) | (mant << 13);
+    }
+    float out;
+    std::memcpy(&out, &bits, sizeof(out));
+    return out;
+}
+
 static inline int32_t f2i_sat(double v) {
     if (!(v == v)) return 0x7FFFFFFF;
     if (v >= 2147483648.0) return 0x7FFFFFFF;
@@ -402,6 +447,31 @@ VFX_AI static void vfpu_exec(Ctx& c, uint32_t pc, uint32_t w) {
                         }
                     }
                 }
+                end_pfx(c); return;
+            }
+            if (sub == 18) {                            // vf2h.p/q: pack pairs of float32 into half words
+                read_vec(c, s, VS(w), n);
+                apply_pfx(c, CTRL_SPFX, s, n);
+                int m = n / 2;
+                int rd[2]; regs_vec(rd, VD(w), m);
+                for (int i = 0; i < m; ++i) {
+                    uint32_t packed = (uint32_t)vfpu_float_to_half(s[i * 2]) |
+                                      ((uint32_t)vfpu_float_to_half(s[i * 2 + 1]) << 16);
+                    if (!dpfx_masked(c, i)) c.v[rd[i]].u = packed;
+                }
+                end_pfx(c); return;
+            }
+            if (sub == 19) {                            // vh2f.s/p: unpack half words into float lanes
+                int src[2]; regs_vec(src, VS(w), n);
+                int out_n = n * 2;
+                int rd[4]; regs_vec(rd, VD(w), out_n);
+                float out[4];
+                for (int i = 0; i < n; ++i) {
+                    uint32_t packed = c.v[src[i]].u;
+                    out[i * 2] = vfpu_half_to_float((uint16_t)packed);
+                    out[i * 2 + 1] = vfpu_half_to_float((uint16_t)(packed >> 16));
+                }
+                apply_dpfx(c, out, VD(w), out_n);
                 end_pfx(c); return;
             }
             // integer conversions (confirmed table: 24 vuc2i, 25 vc2i, 26 vus2i, 27 vs2i, 28 vi2uc, 29 vi2c, 30 vi2us, 31 vi2s)
