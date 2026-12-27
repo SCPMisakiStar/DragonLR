@@ -32,6 +32,9 @@ static int n_blocks = 0;
 
 
 
+uint32_t psp_imp_begin = 0, psp_imp_end = 0;   // tabla de importaciones del modulo (para el interprete)
+bool psp_interp_init(const char* recomp_path, const char* nids_path, uint32_t imp_begin, uint32_t imp_end);
+
 static bool load_elf(const char* file_path, uint32_t* gp_out) {
     FILE* f = fopen(file_path, "rb");
     if (!f) return false;
@@ -58,6 +61,7 @@ static bool load_elf(const char* file_path, uint32_t* gp_out) {
         if (msz > fsz) memset(psp_p(va + fsz), 0, msz - fsz);
     }
     if (modinfo_off && gp_out) memcpy(gp_out, d + modinfo_off + 32, 4);
+    if (modinfo_off) { memcpy(&psp_imp_begin, d + modinfo_off + 44, 4); memcpy(&psp_imp_end, d + modinfo_off + 48, 4); }
     free(d);
     return true;
 }

@@ -18,12 +18,15 @@ Por ahora el EBOOT descifrado lo aporta el usuario a mano (decision del usuario)
 | `runtime/cpu/interp.{h,cpp}`: interprete entero + FPU, huecos de retardo, ramas likely, `bal` interno, hooks/wrappers/sondas/after/halves/PSP_ST por direccion | escrito |
 | `tests/interp_diff`: prueba diferencial contra el C++ del emisor (programas aleatorios) | **pasa** (mas de 8.000 ejecuciones en 7 semillas, 0 diferencias; una mutacion deliberada del interprete si se detecta) |
 | VFPU en el interprete | delega en `psp_vfpu` (`vfpu_exec.h`); NO cubierto por la prueba diferencial |
-| Conexion en `psp_call` / `psp_jump` / `psp_resolve` y tablas `IMPORTS` en tiempo de ejecucion (leidas del ELF) | pendiente |
-| Overlays (bancos) y `ovl_wrappers` en el interprete | pendiente (el interprete lee la memoria, pero los wrappers de overlay se marcan por banco) |
+| Conexion en `psp_call` / `psp_jump` / `psp_resolve` (`core/hooks/dispatch.inc`): lo no generado se interpreta; `psp_resolve` devuelve un adaptador por hilo | escrito; compila en el host (`boot.cpp`, `hooks.cpp`, `threads.cpp`, solo sintaxis) |
+| `core/interp_glue.cpp`: `IMPORTS` leida del ELF cargado, nombres por NID (`psp_nids.json`), `BANKS` dinamico (un banco por overlay que carga el juego), `GAME_*` desde `recomp.txt` | escrito; `tests/interp_glue/run.sh` coincide con el generador en Python (17 hooks, 230 wrappers, 28 halves, 15 sondas, 169 after, 28 wrappers de overlay) |
+| Overlays: el juego los carga en memoria con su propio cargador, el interprete los ejecuta; wrappers de overlay por indice de packfile | escrito, sin probar con el juego |
 | Modo 60 fps (dos copias 30/60 de funciones, `psp_fps60()`) | pendiente |
 | Parches binarios (`patchers/`) y extraccion de assets (`tools/extract_assets.py`), hoy en Python y para PC | se hacen a mano en un PC y se copia el resultado al telefono |
 | Runtime de Windows (ventana, audio, entrada, red) y OpenGL 3.3 | pendiente: SDL3 + OpenGL ES |
 | Rendimiento del interprete en el telefono | sin medir |
 | Entrada en el Launcher y descarga del modulo | pendiente |
+
+Arranque (`main.inc`): tras cargar el ELF se llama a `psp_interp_init` (variables `TTT_RECOMP` y `TTT_NIDS` para las rutas). Se corrigio de paso `core/boot/watchpoint.inc` (`HleCur` solo existia en Windows).
 
 Nada de esto se ha probado en un dispositivo ni con el juego real.

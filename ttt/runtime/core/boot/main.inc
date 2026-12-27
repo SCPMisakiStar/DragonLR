@@ -40,7 +40,7 @@ static void report() {
 }
 
 // games/ttt/recomp.txt [legacy_env]: old environment variables and cfg keys, emitted into generated game_data.cpp
-extern const char* const GAME_LEGACY_ENV[][2]; extern const int GAME_LEGACY_ENV_N;
+extern const char* GAME_LEGACY_ENV[][2]; extern int GAME_LEGACY_ENV_N;
 static const char* legacy_env(const char* k) {
     for (int i = 0; i < GAME_LEGACY_ENV_N; i++) if (!strcmp(k, GAME_LEGACY_ENV[i][0])) return GAME_LEGACY_ENV[i][1];
     return k;
@@ -204,6 +204,10 @@ int main(int argc, char** argv) {
     if (!load_elf(eboot, &GP)) { fprintf(stderr, "no puedo cargar %s\n", eboot); return 1; }
     printf("gp = 0x%08X\n", GP);
     psp_boot_mark("EBOOT cargado");
+    {   // modo interprete: tablas leidas del EBOOT y de los datos del puerto (TTT_RECOMP, TTT_NIDS)
+        const char* rc = getenv("TTT_RECOMP"); const char* nd = getenv("TTT_NIDS");
+        if (!psp_interp_init(rc ? rc : "../../games/ttt/recomp.txt", nd ? nd : "../../recompiler/psp_nids.json", psp_imp_begin, psp_imp_end)) return 1;
+    }
     {   // game heap: the word at 0x08A785D0 is in KB (20350 in the original)
         const char* e = getenv("TTT_HEAP_KB");
         uint32_t kb = e ? (uint32_t)atoi(e) : 40960u;

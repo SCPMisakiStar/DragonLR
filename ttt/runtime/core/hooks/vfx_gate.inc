@@ -2,8 +2,8 @@ extern bool psp_watch_nodes;
 void psp_watch_node(uint32_t upd, uint32_t node);
 static bool battle_class(uint32_t upd) { return upd >= 0x08800000u && upd < 0x089C0000u; }
 // games/ttt/recomp.txt [conv60] and [free_classes], emitted into generated game_data.cpp
-extern const uint32_t GAME_CONV60[]; extern const int GAME_CONV60_N;
-extern const char* const GAME_FREE_CLASSES;
+extern uint32_t GAME_CONV60[]; extern int GAME_CONV60_N;
+extern const char* GAME_FREE_CLASSES;
 static bool class60(uint32_t upd) {
     if (!patch_vfx_conv60.val) return false;
     for (int i = 0; i < GAME_CONV60_N; i++) if (GAME_CONV60[i] == upd) return true;

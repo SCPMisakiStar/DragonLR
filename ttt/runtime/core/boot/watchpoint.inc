@@ -249,6 +249,8 @@ static LONG WINAPI crash_filter(EXCEPTION_POINTERS* ep) {
     return crash_prev ? crash_prev(ep) : EXCEPTION_CONTINUE_SEARCH;
 }
 #else
+struct HleCur { int id = -1; uint32_t a[4] = {0, 0, 0, 0}; uint32_t ra = 0; };   // Android/Linux: sin watchpoints, pero psp_hle sigue anotando la llamada
+static HleCur hle_cur[8];
 static void watch_write() {}
 static void watch_arm(uint32_t) {}
 bool psp_watch_nodes = false;

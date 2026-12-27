@@ -29,12 +29,15 @@ void interp_clear() {
     g_flags = nullptr;
 }
 
-static const int MAX_WRAP = 128;
+static const int MAX_WRAP = 320;
 static uint32_t g_wrap_addr[MAX_WRAP];
+static int g_wrap_bank[MAX_WRAP];   // -1: imagen principal; si no, indice de packfile del overlay
 static int g_wrap_n = 0;
+static int g_cur_bank = -1;
+void interp_set_bank(int indice) { g_cur_bank = indice; }
 
-static int wrap_index(uint32_t a) {
-    for (int i = 0; i < g_wrap_n; i++) if (g_wrap_addr[i] == a) return i;
+static int wrap_index(uint32_t a, int bank) {
+    for (int i = 0; i < g_wrap_n; i++) if (g_wrap_addr[i] == a && g_wrap_bank[i] == bank) return i;
     return -1;
 }
 
@@ -43,6 +46,7 @@ int interp_load_config(const char* txt, size_t len) {
         {"hooks", IF_HOOK}, {"wrappers", IF_WRAP}, {"halves", IF_HALF}, {"probes", IF_PROBE}, {"after", IF_AFTER}};
     int marked = 0;
     uint8_t cur = 0;
+    bool ovl = false;
     size_t i = 0;
     while (i < len) {
         size_t e = i;
@@ -55,9 +59,30 @@ int interp_load_config(const char* txt, size_t len) {
         while (p < q && (*p == ' ' || *p == '\t' || *p == '\r')) p++;
         if (p < q && *p == '[') {
             cur = 0;
+            ovl = (size_t)(q - p) > 13 && strncmp(p + 1, "ovl_wrappers]", 13) == 0;
             for (const auto& s : SECT) {
                 size_t n = strlen(s.name);
                 if ((size_t)(q - p) > n + 1 && strncmp(p + 1, s.name, n) == 0 && p[1 + n] == ']') cur = s.flag;
+            }
+        } else if (ovl) {
+            // "A_B 0xDIR 0xDIR ...": B es el indice de packfile del overlay
+            const char* us = p;
+            while (us < q && *us != '_' && *us != ' ') us++;
+            if (us < q && *us == '_') {
+                int bank = atoi(us + 1);
+                const char* t = us;
+                while (t < q && *t != ' ' && *t != '\t') t++;
+                while (t < q) {
+                    while (t < q && (*t == ' ' || *t == '\t' || *t == '\r')) t++;
+                    if (t >= q) break;
+                    char* ep = nullptr;
+                    unsigned long v = strtoul(t, &ep, 16);
+                    if (ep == t) break;
+                    t = ep;
+                    interp_mark((uint32_t)v, IF_OVLWRAP);
+                    if (wrap_index((uint32_t)v, bank) < 0 && g_wrap_n < MAX_WRAP) { g_wrap_addr[g_wrap_n] = (uint32_t)v; g_wrap_bank[g_wrap_n++] = bank; }
+                    marked++;
+                }
             }
         } else if (cur) {
             while (p < q) {
@@ -68,7 +93,7 @@ int interp_load_config(const char* txt, size_t len) {
                 if (ep == p) break;
                 p = ep;
                 interp_mark((uint32_t)v, cur);
-                if (cur == IF_WRAP && wrap_index((uint32_t)v) < 0 && g_wrap_n < MAX_WRAP) g_wrap_addr[g_wrap_n++] = (uint32_t)v;
+                if (cur == IF_WRAP && wrap_index((uint32_t)v, -1) < 0 && g_wrap_n < MAX_WRAP) { g_wrap_addr[g_wrap_n] = (uint32_t)v; g_wrap_bank[g_wrap_n++] = -1; }
                 marked++;
             }
         }
@@ -232,7 +257,7 @@ static inline void exec_basic(Ctx& c, uint32_t pc, uint32_t w) {
     case 0x31: c.f[rt].u = psp_l32(RR(c, rs) + simm); return;
     case 0x39: {
         uint32_t a = RR(c, rs) + simm, v = c.f[rt].u;
-        if (fl & IF_HALF) v = psp_half(pc, a, v);
+        if ((fl & IF_HALF) && pc < PSP_BANK_VA) v = psp_half(pc, a, v);
         psp_s32(a, st_val(4, pc, a, v, rs));
         return;
     }
@@ -311,7 +336,7 @@ void interp_exec(Ctx& c, uint32_t pc) {
             const uint32_t tgt = ((pc + 4) & 0xF0000000u) | ((w & 0x3FFFFFFu) << 2);
             exec_basic(c, pc + 4, psp_l32(pc + 4));
             after_hook(c, pc + 4);
-            if (interp_flags(tgt) & (IF_HOOK | IF_WRAP)) { interp_enter(c, tgt); return; }
+            if (interp_flags(tgt) & (IF_HOOK | IF_WRAP | IF_OVLWRAP)) { interp_enter(c, tgt); return; }
             pc = tgt;
             continue;
         }
@@ -342,7 +367,7 @@ void interp_exec(Ctx& c, uint32_t pc) {
                 return;
             }
             // jr rs: salto calculado o llamada final a otra funcion
-            if (interp_flags(tgt) & (IF_HOOK | IF_WRAP)) { interp_enter(c, tgt); return; }
+            if (interp_flags(tgt) & (IF_HOOK | IF_WRAP | IF_OVLWRAP)) { interp_enter(c, tgt); return; }
             pc = tgt;
             continue;
         }
@@ -368,8 +393,11 @@ template <int... Is> static constexpr std::array<void (*)(Ctx&), sizeof...(Is)> 
 static const auto g_wrap_orig = make_orig(std::make_integer_sequence<int, MAX_WRAP>{});
 
 void interp_enter(Ctx& c, uint32_t dir) {
-    if (interp_flags(dir) & IF_WRAP) {
-        int i = wrap_index(dir);
+    const uint8_t fl = interp_flags(dir);
+    if (fl & (IF_WRAP | IF_OVLWRAP)) {
+        int i = -1;
+        if ((fl & IF_WRAP) && dir < PSP_BANK_VA) i = wrap_index(dir, -1);
+        if (i < 0 && (fl & IF_OVLWRAP) && dir >= PSP_BANK_VA) i = wrap_index(dir, g_cur_bank);
         if (i >= 0) { psp_wrap(dir, c, g_wrap_orig[i]); return; }
     }
     enter_body(c, dir);

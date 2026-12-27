@@ -18,12 +18,14 @@ enum : uint8_t {
     IF_HALF  = 4,    // escritura float a medio camino (psp_half)
     IF_PROBE = 8,    // psp_probe antes de la instruccion
     IF_AFTER = 16,   // psp_after despues de la instruccion
+    IF_OVLWRAP = 32, // wrapper de overlay: solo cuando el banco activo coincide
 };
 
 // Lee las secciones [hooks] [wrappers] [halves] [probes] [after] de recomp.txt (texto completo).
 // Devuelve el numero de direcciones marcadas.
 int interp_load_config(const char* recomp_txt, size_t len);
 void interp_mark(uint32_t addr, uint8_t flags);
+void interp_set_bank(int indice_packfile);   // banco de overlay activo (para los wrappers de overlay)
 uint8_t interp_flags(uint32_t addr);
 void interp_clear();
 

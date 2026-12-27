@@ -108,10 +108,12 @@ unsigned psp_window_ms();
 void psp_ge_report();
 const char* psp_import_name(int id);
 int psp_imports_n();
-extern const Bank BANKS[];
-extern const int BANKS_N;
-extern const Import IMPORTS[];
-extern const int IMPORTS_N;
+extern Bank* BANKS;     // modo interprete: se rellenan en tiempo de ejecucion (core/interp_glue.cpp)
+extern int BANKS_N;
+extern Import* IMPORTS;
+extern int IMPORTS_N;
+extern bool psp_interp_active;
+void psp_interp_bank(int indice_packfile);
 uint64_t psp_time_us();
 void psp_gp(uint32_t gp);
 long psp_switches();

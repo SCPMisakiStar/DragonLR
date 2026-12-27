@@ -1,13 +1,29 @@
+#include "cpu/interp.h"
+bool psp_interp_active = false;
+
+// Modo interprete: no hay funciones generadas, asi que psp_resolve devuelve un adaptador que ejecuta
+// la direccion pedida en el interprete. La direccion viaja por una variable del hilo; quien resuelve
+// llama al adaptador a continuacion en el mismo hilo (hilos del juego, callbacks, red).
+static thread_local uint32_t t_interp_pending = 0;
+static void interp_thunk(Ctx& c) {
+    uint32_t d = t_interp_pending;
+    t_interp_pending = 0;
+    interp_enter(c, d);
+}
+static inline bool interp_code(uint32_t d) { return d >= 0x08800000u && d < 0x0A000000u && (d & 3) == 0; }
+
 Fn psp_resolve(uint32_t dir) {
+    Fn f = nullptr;
     if (resolve_hash()) {
         const Cell* e = peek(dir);
-        return (e && e->imp < 0) ? e->fn : nullptr;
+        f = (e && e->imp < 0) ? e->fn : nullptr;
+    } else if (dir >= PSP_BANK_VA && dir < PSP_BANK_END) {
+        if (active_bank >= 0) f = lookup(BANKS[active_bank], dir);
+    } else {
+        f = lookup(BANKS[0], dir);
     }
-    if (dir >= PSP_BANK_VA && dir < PSP_BANK_END) {
-        if (active_bank < 0) return nullptr;
-        return lookup(BANKS[active_bank], dir);
-    }
-    return lookup(BANKS[0], dir);
+    if (!f && psp_interp_active && interp_code(dir)) { t_interp_pending = dir; return interp_thunk; }
+    return f;
 }
 
 void mpm_native(Ctx& c, uint32_t dir);
@@ -32,7 +48,9 @@ void psp_call(Ctx& c, uint32_t dir) {
     if (psp_jalr_trace > 0) { psp_jalr_trace--; printf("  jalr -> 0x%08X (a0 0x%08X a1 0x%08X, desde 0x%08X)\n", dir, c.r[4], c.r[5], c.r[31]); }
     watch_call(dir, c);
     jalr_census(dir, c);
-    if (psp_cov_on) psp_coverage_note(f ? COV_JALR : COV_CALL_UNRES, dir, c.r[31] - 8);
+    const bool interp = !f && psp_interp_active && interp_code(dir);
+    if (psp_cov_on) psp_coverage_note((f || interp) ? COV_JALR : COV_CALL_UNRES, dir, c.r[31] - 8);
+    if (interp) { interp_enter(c, dir); return; }
     if (!f) {
         psp_unresolved++;
         static int n = 0;

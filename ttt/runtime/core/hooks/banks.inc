@@ -1,4 +1,5 @@
 #include "psp.h"
+#include "cpu/interp.h"
 #include "perf.h"
 #include "patches/all.h"
 #include <cstdio>
@@ -89,7 +90,9 @@ void psp_bank(int indice_packfile) {
     active_bank = -1;
     for (int i = 1; i < BANKS_N; i++)
         if (BANKS[i].indice == indice_packfile) { active_bank = i; break; }
+    if (active_bank < 0 && psp_interp_active) { psp_interp_bank(indice_packfile); for (int i = 1; i < BANKS_N; i++) if (BANKS[i].indice == indice_packfile) { active_bank = i; break; } }
     bank_table();
+    if (psp_interp_active) interp_set_bank(indice_packfile);
 }
 
 int psp_bank_current() { return active_bank; }
