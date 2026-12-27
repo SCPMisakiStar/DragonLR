@@ -56,6 +56,7 @@ jobs:
           nm -D --defined-only "$LIB" | grep -q 'ttt_android_run'
           nm -D --defined-only "$LIB" | grep -q 'ttt_android_request_stop'
 
+      # Prefix golden coverage includes swizzles, constants, and destination masks.
       # Includes independent interpreter and VFPU golden suites.
       - name: Test MIPS interpreter against generated code
         run: |
