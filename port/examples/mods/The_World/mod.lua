@@ -11,7 +11,7 @@ local function stop_audio()
 end
 
 local function reset()
-    if phase == "freeze" or phase == "resume" then
+    if phase == "activation" or phase == "freeze" or phase == "resume" then
         bt3.the_world_stop()
     end
     stop_audio()
@@ -39,28 +39,34 @@ return {
                 attacker_side = side
                 -- Queue the native taunt on the activation frame.
                 bt3.the_world_taunt(side)
-                if bt3.audio(ACTIVATE_ID, "activation.wav", false) then
+                -- Freeze immediately: the first activation sound is the start of Za Warudo.
+                if not bt3.the_world_start(attacker_side) then
+                    reset()
+                elseif bt3.audio(ACTIVATE_ID, "activation.wav", false) then
+                    freeze_until = game.time + 10.0
                     phase = "activation"
                 else
-                    -- Missing optional audio must not make the entire ability unusable.
-                    -- Start silently; the normal ten-second freeze and cleanup still apply.
-                    if bt3.the_world_start(attacker_side) then
-                        freeze_until = game.time + 10.0
-                        phase = "freeze"
-                    else
-                        reset()
-                    end
+                    -- If the optional activation sound cannot be played, keep the ability usable silently.
+                    freeze_until = game.time + 10.0
+                    phase = "freeze"
                 end
             end
 
         elseif phase == "activation" then
-            -- Do not freeze anyone until the activation sound has fully finished.
+            -- Keep time stopped while the activation sound plays.
+            -- Start the ending sound only after the minimum freeze duration has elapsed.
             if not bt3.audio_playing(ACTIVATE_ID) then
-                if bt3.the_world_start(attacker_side) then
-                    freeze_until = game.time + 10.0
-                    phase = "freeze"
+                if game.time >= freeze_until then
+                    if bt3.audio(RESUME_ID, "resume.wav", false) then
+                        phase = "resume"
+                    else
+                        bt3.the_world_stop()
+                        phase = nil
+                        attacker_side = nil
+                        freeze_until = 0
+                    end
                 else
-                    reset()
+                    phase = "freeze"
                 end
             end
 
@@ -77,6 +83,7 @@ return {
             end
 
         elseif phase == "resume" then
+            -- The world resumes only after the complete resume sound has finished.
             if not bt3.audio_playing(RESUME_ID) then
                 bt3.the_world_stop()
                 phase = nil
