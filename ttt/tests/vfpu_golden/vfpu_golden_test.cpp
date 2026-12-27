@@ -266,32 +266,37 @@ int main() {
     check_i("vs2i unpack second word high", (int32_t)c.v[unpack_dst[3]].u, (int32_t)0x7FFF0000u);
 
 
-    // VFPU random state belongs to each emulated CPU context, not the process.
+    // Eight architectural RCX registers preserve the random stream per context.
     Ctx rng_a{}, rng_b{};
-    auto rng_word = [](unsigned sub, unsigned vd, unsigned n) {
+    auto rng_seed_word = [](unsigned vs) {
+        return (0x34u << 26) | (1u << 21) | (vs << 8); // vrnds.s vs
+    };
+    auto rng_vec_word = [](unsigned sub, unsigned vd, unsigned n) {
         unsigned sz = n - 1;
         return (0x34u << 26) | (1u << 21) | (sub << 16) |
                vd | ((sz & 1u) << 7) | (((sz >> 1) & 1u) << 15);
     };
     int seed_a[1], seed_b[1], rand_a[4], rand_b[4];
-    regs_vec(seed_a, 0, 1); regs_vec(seed_b, 0, 1);
+    regs_vec(seed_a, 4, 1); regs_vec(seed_b, 4, 1);
     regs_vec(rand_a, 4, 4); regs_vec(rand_b, 4, 4);
     rng_a.v[seed_a[0]].u = 0x10203040u;
     rng_b.v[seed_b[0]].u = 0x10203040u;
-    vfpu_exec(rng_a, 88, rng_word(0, 0, 1)); // vrnds
-    vfpu_exec(rng_b, 88, rng_word(0, 0, 1)); // vrnds
-    vfpu_exec(rng_a, 92, rng_word(1, 4, 4)); // vrndi.q
-    vfpu_exec(rng_b, 92, rng_word(1, 4, 4)); // vrndi.q
-    for (int i = 0; i < 4; ++i)
-        check_i("vfpu rng deterministic independent contexts", rng_a.v[rand_a[i]].i, rng_b.v[rand_b[i]].i);
+    vfpu_exec(rng_a, 88, rng_seed_word(4));
+    vfpu_exec(rng_b, 88, rng_seed_word(4));
+    vfpu_exec(rng_a, 92, rng_vec_word(1, 4, 4));
+    vfpu_exec(rng_b, 92, rng_vec_word(1, 4, 4));
+    const uint32_t rng_first[4] = {0xD029F615u, 0xAE3460ECu, 0x73E4D7B8u, 0x07FF551Cu};
+    for (int i = 0; i < 4; ++i) {
+        check_i("vfpu rng hardware-model golden", (int32_t)rng_a.v[rand_a[i]].u, (int32_t)rng_first[i]);
+        check_i("vfpu rng context reproducibility", (int32_t)rng_a.v[rand_a[i]].u, (int32_t)rng_b.v[rand_b[i]].u);
+    }
     rng_a.v[seed_a[0]].u = 0x55667788u;
-    vfpu_exec(rng_a, 96, rng_word(0, 0, 1)); // reseed only context A
-    vfpu_exec(rng_a, 100, rng_word(1, 4, 4));
-    vfpu_exec(rng_b, 100, rng_word(1, 4, 4));
-    if (rng_a.v[rand_a[0]].u == rng_b.v[rand_b[0]].u) {
-        std::fprintf(stderr, "FAIL vfpu rng reseed isolation\n"); ++failures;
-    } else std::puts("PASS vfpu rng reseed isolation");
-
+    vfpu_exec(rng_a, 96, rng_seed_word(4));
+    vfpu_exec(rng_a, 100, rng_vec_word(1, 4, 4));
+    vfpu_exec(rng_b, 100, rng_vec_word(1, 4, 4));
+    const uint32_t rng_second[4] = {0xD3372098u, 0xA2F9AED9u, 0xB5CF5F3Fu, 0xC1179628u};
+    for (int i = 0; i < 4; ++i)
+        check_i("vfpu rng state isolated after reseed", (int32_t)rng_b.v[rand_b[i]].u, (int32_t)rng_second[i]);
 
     // vdiv.p/t/q ignore all prefixes; unlike vdiv.s they operate on raw lanes.
     c.vctrl[CTRL_SPFX] = 0xE4u | (0xFu << 16); // negate all source lanes
