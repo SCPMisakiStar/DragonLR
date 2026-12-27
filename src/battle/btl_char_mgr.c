@@ -29,7 +29,6 @@ static s32 sBtlTheWorldTauntPending[2];
 static unsigned sBtlTheWorldPollVblank;
 static s32 sBtlTheWorldPollSide;
 static s32 sBtlTheWorldPollValid;
-extern unsigned gPortVBlanks;
 
 extern BtlMgrChr *BtlChar_Get(s32 i);
 extern void BtlColl_UpdateTheWorld(s32 frozenPlayer);
@@ -71,15 +70,19 @@ static void BtlTheWorld_Update(void) {
 
 /* Called by an enabled Lua mod while polling its frame hook. Returns 1 or 2 on
  * a fresh L1+Circle press by a human fighter, and 0 otherwise. */
+/* Reset once at the start of each Mods_Tick so every mod sees the same input edge. */
+void BtlTheWorld_BeginPollFrame(void) {
+    sBtlTheWorldPollValid = 0;
+}
+
 s32 BtlTheWorld_PollInput(void) {
     /* BtlCharInput.held: remapped L1/lock-on plus the physical Circle bit. */
     const u32 chord = 0x00004000u | 0x08000000u;
     s32 i;
-    if (sBtlTheWorldPollValid && sBtlTheWorldPollVblank == gPortVBlanks) {
+    if (sBtlTheWorldPollValid) {
         return sBtlTheWorldPollSide;
     }
     sBtlTheWorldPollValid = 1;
-    sBtlTheWorldPollVblank = gPortVBlanks;
     sBtlTheWorldPollSide = 0;
 
     /* Poll once per blank and broadcast the same edge to every Lua mod. Otherwise
