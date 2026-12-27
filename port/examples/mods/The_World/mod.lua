@@ -1,94 +1,60 @@
-local ACTIVATE_ID = "the_world_activate"
-local RESUME_ID = "the_world_resume"
+local AUDIO_ID = "the_world"
 
 local phase = nil
 local attacker_side = nil
-local freeze_until = 0
 
 local function stop_audio()
-    bt3.audio_stop(ACTIVATE_ID)
-    bt3.audio_stop(RESUME_ID)
+    bt3.audio_stop(AUDIO_ID)
 end
 
-local function reset()
-    if phase == "activation" or phase == "freeze" or phase == "resume" then
+local function reset(stop_native)
+    if stop_native then
         bt3.the_world_stop()
     end
     stop_audio()
     phase = nil
     attacker_side = nil
-    freeze_until = 0
 end
 
 return {
     name = "The World",
-    version = "1.0",
+    version = "1.1",
     author = "DragonLR",
-    description = "DIO's time stop: activation sound, 10 seconds of frozen time, then the resume sound.",
+    description = "DIO's time stop: one MP3 contains the activation and resume effects.",
 
     on_frame = function(game)
-        -- The first implementation is limited to local two-fighter battles.
+        -- The ability is currently restricted to local one-versus-one battles.
         if not game.battle or game.online then
-            if phase ~= nil then reset() end
+            if phase ~= nil then reset(true) end
             return
         end
 
         if phase == nil then
             local side = bt3.the_world_pressed()
-            if side ~= nil then
-                attacker_side = side
-                -- Queue the native taunt on the activation frame.
-                bt3.the_world_taunt(side)
-                -- Freeze immediately: the first activation sound is the start of Za Warudo.
-                if not bt3.the_world_start(attacker_side) then
-                    reset()
-                elseif bt3.audio(ACTIVATE_ID, "activation.wav", false) then
-                    freeze_until = game.time + 10.0
-                    phase = "activation"
-                else
-                    -- If the optional activation sound cannot be played, keep the ability usable silently.
-                    freeze_until = game.time + 10.0
-                    phase = "freeze"
-                end
+            if side == nil then return end
+
+            attacker_side = side
+
+            -- Start the complete source audio first. Its built-in silence separates
+            -- the two effects; keep the opponent frozen until the whole MP3 ends.
+            if not bt3.audio(AUDIO_ID, "za_warudo.mp3", false) then
+                reset(false)
+                return
             end
 
-        elseif phase == "activation" then
-            -- Keep time stopped while the activation sound plays.
-            -- Start the ending sound only after the minimum freeze duration has elapsed.
-            if not bt3.audio_playing(ACTIVATE_ID) then
-                if game.time >= freeze_until then
-                    if bt3.audio(RESUME_ID, "resume.wav", false) then
-                        phase = "resume"
-                    else
-                        bt3.the_world_stop()
-                        phase = nil
-                        attacker_side = nil
-                        freeze_until = 0
-                    end
-                else
-                    phase = "freeze"
-                end
+            if not bt3.the_world_start(attacker_side) then
+                reset(false)
+                return
             end
 
-        elseif phase == "freeze" then
-            if game.time >= freeze_until then
-                -- Keep the opponent frozen throughout the complete ending sound.
-                if bt3.audio(RESUME_ID, "resume.wav", false) then
-                    phase = "resume"
-                else
-                    bt3.the_world_stop()
-                    phase = nil
-                    attacker_side = nil
-                end
-            end
+            bt3.the_world_taunt(attacker_side)
+            phase = "playing"
 
-        elseif phase == "resume" then
-            -- The world resumes only after the complete resume sound has finished.
-            if not bt3.audio_playing(RESUME_ID) then
-                bt3.the_world_stop()
-                phase = nil
-                attacker_side = nil
-                freeze_until = 0
+        elseif phase == "playing" then
+            -- audio_playing stays true through the silence between both effects.
+            -- Only thaw after the second effect and its tail have fully finished.
+            if not bt3.audio_playing(AUDIO_ID) then
+                reset(true)
             end
         end
     end
