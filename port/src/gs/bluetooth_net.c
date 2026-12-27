@@ -35,7 +35,6 @@ enum { BTL_ANDROID_IDLE = 0, BTL_ANDROID_PERMISSION = 1, BTL_ANDROID_DISCOVERING
 static int sActive, sMe, sSession;
 static unsigned sTick;
 static uint8_t sLocal[BTL_PAD_BYTES], sRemote[BTL_PAD_BYTES];
-static int sHaveRemote;
 static jobject sActivity;
 static jclass sActivityClass;
 static jmethodID sStartHost, sStartDiscovery, sConnect, sStatus, sDeviceCount;
@@ -163,6 +162,24 @@ static int bridge_device_count(void) {
     return (int)count;
 }
 
+static void bridge_error(char *out, int capacity) {
+    JNIEnv *env = bridge_env();
+    jstring value;
+    const char *utf;
+    if (out == NULL || capacity <= 0) return;
+    out[0] = '\0';
+    if (!bridge_ready()) return;
+    value = (jstring)(*env)->CallObjectMethod(env, sActivity, sError);
+    if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); return; }
+    if (value == NULL) return;
+    utf = (*env)->GetStringUTFChars(env, value, NULL);
+    if (utf != NULL) {
+        snprintf(out, (size_t)capacity, "%s", utf);
+        (*env)->ReleaseStringUTFChars(env, value, utf);
+    }
+    (*env)->DeleteLocalRef(env, value);
+}
+
 static void bridge_string(jmethodID method, int index, char *out, int capacity) {
     JNIEnv *env = bridge_env();
     jstring value;
@@ -229,7 +246,7 @@ static void bt_session_begin(int role, const char *address, int port) {
     uint8_t packet[BTL_FRAME_BYTES];
     unsigned tick;
     (void)port;
-    sActive = sSession = sHaveRemote = 0;
+    sActive = sSession = 0;
     sMe = role == 1 ? 0 : 1;
 
     if (role == 1) bridge_start_host();
