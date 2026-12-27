@@ -660,9 +660,14 @@ static s32 PortMultiplayer_Run(void) {
     };
     extern void Port_SessionRequest(int role, const char *address, int port);
     extern int Port_SessionCan(void);
+    extern void Port_LanInstall(void);
+    extern int Port_LanDiscoveryStart(void);
+    extern int Port_LanDiscoveryPoll(char *address, int capacity);
+    extern void Port_LanDiscoveryStop(void);
     s32 page = 0, selected = 0, notice = -1, leaving = 0;
-    s32 keySelected = 0;
+    s32 keySelected = 0, manualFromSearch = 0;
     char address[16] = "";
+    char foundAddress[16] = "";
 
     ColorFade_StartIn(0, 0, 0, 0x14);
     while (1) {
@@ -704,14 +709,33 @@ static s32 PortMultiplayer_Run(void) {
                         leaving = 1;
                         ColorFade_StartOut(0, 0, 0, 0x14);
                     } else {
-                        page = 2;
-                        keySelected = 0;
-                        address[0] = '\0';
+                        Port_LanInstall();
+                        (void)Port_LanDiscoveryStart();
+                        page = 3;
+                        selected = 0;
                         notice = -1;
                     }
                 } else if (gPad[0].gamePressed & 0x400) {
                     page = 0;
                     selected = 0;
+                }
+            } else if (page == 3) {
+                if (Port_LanDiscoveryPoll(foundAddress, sizeof(foundAddress))) {
+                    Port_LanDiscoveryStop();
+                    Port_SessionRequest(2, foundAddress, 28000);
+                    leaving = 1;
+                    ColorFade_StartOut(0, 0, 0, 0x14);
+                } else if (gPad[0].gamePressed & PADG_SQUARE) {
+                    Port_LanDiscoveryStop();
+                    manualFromSearch = 1;
+                    page = 2;
+                    keySelected = 0;
+                    address[0] = '\0';
+                    notice = -1;
+                } else if (gPad[0].gamePressed & PADG_CIRCLE) {
+                    Port_LanDiscoveryStop();
+                    page = 1;
+                    selected = 1;
                 }
             } else {
                 Ps_Move(&keySelected, 14);
@@ -727,6 +751,7 @@ static s32 PortMultiplayer_Run(void) {
                         if (n > 0) address[n - 1] = '\0';
                     } else if (keySelected == 12) {
                         if (address[0] != '\0') {
+                            Port_LanDiscoveryStop();
                             Port_SessionRequest(2, address, 28000);
                             leaving = 1;
                             ColorFade_StartOut(0, 0, 0, 0x14);
@@ -734,12 +759,24 @@ static s32 PortMultiplayer_Run(void) {
                             notice = 3;
                         }
                     } else {
+                        if (manualFromSearch) {
+                            (void)Port_LanDiscoveryStart();
+                            page = 3;
+                            manualFromSearch = 0;
+                        } else {
+                            page = 1;
+                            selected = 1;
+                        }
+                    }
+                } else if (gPad[0].gamePressed & 0x400) {
+                    if (manualFromSearch) {
+                        (void)Port_LanDiscoveryStart();
+                        page = 3;
+                        manualFromSearch = 0;
+                    } else {
                         page = 1;
                         selected = 1;
                     }
-                } else if (gPad[0].gamePressed & 0x400) {
-                    page = 1;
-                    selected = 1;
                 }
             }
         }
@@ -771,8 +808,13 @@ static s32 PortMultiplayer_Run(void) {
             if (notice == 2) {
                 Ps_Text(256.0f, 365.0f, "La sesion aun no esta disponible en este arranque.", 0.76f, 390.0f, 4);
             } else {
-                Ps_Text(256.0f, 365.0f, "Para buscar, introduce la IP del anfitrion.", 0.80f, 390.0f, 0);
+                Ps_Text(256.0f, 365.0f, "Buscar partida detecta anfitriones automaticamente.", 0.80f, 390.0f, 0);
             }
+        } else if (page == 3) {
+            Ps_Text(256.0f, 180.0f, "Buscando partidas...", 1.08f, 380.0f, 3);
+            Ps_Text(256.0f, 230.0f, "Esperando a un anfitrion disponible.", 0.84f, 390.0f, 0);
+            Ps_Button(1, 256.0f, 315.0f, 22.0f);
+            Ps_Text(256.0f, 350.0f, "Cuadrado: introducir IP manualmente", 0.80f, 390.0f, 0);
         } else {
             s32 i;
             Ps_Text(256.0f, 112.0f, "IP del anfitrion", 1.05f, 360.0f, 3);
@@ -788,8 +830,13 @@ static s32 PortMultiplayer_Run(void) {
             }
         }
 
-        Ps_Prompt(0, "Seleccionar");
-        Ps_Prompt(4, "Volver");
+        if (page == 3) {
+            Ps_Prompt(1, "IP manual");
+            Ps_Prompt(4, "Cancelar");
+        } else {
+            Ps_Prompt(0, "Seleccionar");
+            Ps_Prompt(4, "Volver");
+        }
         Ps_PromptsDraw();
         ColorFade_Draw();
         Gfx_EndFrame(1);
