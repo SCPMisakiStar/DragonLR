@@ -296,7 +296,7 @@ static void bt_background(void) {
 
     if (sHandshakeDeadline == 0) {
         sHandshakeDeadline = now + (uint64_t)BTL_HANDSHAKE_TIMEOUT_MS * 1000000ull;
-        fprintf(stderr, "bt3: Bluetooth: RFCOMM connected; starting game handshake as %s\\n", sMe == 0 ? "host" : "client");
+        fprintf(stderr, "bt3: Bluetooth: RFCOMM connected; starting game handshake as %s\n", sMe == 0 ? "host" : "client");
         sLastHello = 0;
     }
     if (now >= sHandshakeDeadline) {
@@ -323,7 +323,7 @@ static void bt_background(void) {
         uint8_t type = packet[4];
         unsigned tick = get_u32(packet + 6);
         if (sMe == 0 && type == BTL_HELLO && tick == 0) {
-            fprintf(stderr, "bt3: Bluetooth: HELLO received; sending ACK\\n");
+            fprintf(stderr, "bt3: Bluetooth: HELLO received; sending ACK\n");
             make_packet(packet, BTL_HELLO_ACK, 0, NULL);
             if (bridge_write(packet)) {
                 sActive = sSession = 1;
@@ -332,7 +332,7 @@ static void bt_background(void) {
                 fprintf(stderr, "bt3: Bluetooth: player connected; RFCOMM handshake complete\n");
             }
         } else if (sMe != 0 && type == BTL_HELLO_ACK && tick == 0) {
-            fprintf(stderr, "bt3: Bluetooth: HELLO_ACK received; RFCOMM handshake complete\\n");
+            fprintf(stderr, "bt3: Bluetooth: HELLO_ACK received; RFCOMM handshake complete\n");
             sActive = sSession = 1;
             sConnecting = 0;
             sHandshakeDeadline = 0;
