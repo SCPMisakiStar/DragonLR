@@ -265,6 +265,33 @@ int main() {
     check_i("vs2i unpack second word low", (int32_t)c.v[unpack_dst[2]].u, (int32_t)0x00010000u);
     check_i("vs2i unpack second word high", (int32_t)c.v[unpack_dst[3]].u, (int32_t)0x7FFF0000u);
 
+
+    // VFPU random state belongs to each emulated CPU context, not the process.
+    Ctx rng_a{}, rng_b{};
+    auto rng_word = [](unsigned sub, unsigned vd, unsigned n) {
+        unsigned sz = n - 1;
+        return (0x34u << 26) | (1u << 21) | (sub << 16) |
+               vd | ((sz & 1u) << 7) | (((sz >> 1) & 1u) << 15);
+    };
+    int seed_a[1], seed_b[1], rand_a[4], rand_b[4];
+    regs_vec(seed_a, 0, 1); regs_vec(seed_b, 0, 1);
+    regs_vec(rand_a, 4, 4); regs_vec(rand_b, 4, 4);
+    rng_a.v[seed_a[0]].u = 0x10203040u;
+    rng_b.v[seed_b[0]].u = 0x10203040u;
+    vfpu_exec(rng_a, 88, rng_word(0, 0, 1)); // vrnds
+    vfpu_exec(rng_b, 88, rng_word(0, 0, 1)); // vrnds
+    vfpu_exec(rng_a, 92, rng_word(1, 4, 4)); // vrndi.q
+    vfpu_exec(rng_b, 92, rng_word(1, 4, 4)); // vrndi.q
+    for (int i = 0; i < 4; ++i)
+        check_i("vfpu rng deterministic independent contexts", rng_a.v[rand_a[i]].i, rng_b.v[rand_b[i]].i);
+    rng_a.v[seed_a[0]].u = 0x55667788u;
+    vfpu_exec(rng_a, 96, rng_word(0, 0, 1)); // reseed only context A
+    vfpu_exec(rng_a, 100, rng_word(1, 4, 4));
+    vfpu_exec(rng_b, 100, rng_word(1, 4, 4));
+    if (rng_a.v[rand_a[0]].u == rng_b.v[rand_b[0]].u) {
+        std::fprintf(stderr, "FAIL vfpu rng reseed isolation\n"); ++failures;
+    } else std::puts("PASS vfpu rng reseed isolation");
+
     std::printf("%d fallos en pruebas VFPU\n", failures);
     return failures ? 1 : 0;
 }
