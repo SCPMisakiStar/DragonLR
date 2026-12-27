@@ -4,21 +4,21 @@
 
 namespace {
 static const char* kVertexShader =
-    "#version 300 es\\n"
-    "out vec2 uv;\\n"
-    "void main() {\\n"
-    "  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));\\n"
-    "  uv = vec2(p.x, 1.0 - p.y);\\n"
-    "  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\\n"
-    "}\\n";
+    "#version 300 es\n"
+    "out vec2 uv;\n"
+    "void main() {\n"
+    "  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));\n"
+    "  uv = vec2(p.x, 1.0 - p.y);\n"
+    "  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n"
+    "}\n";
 
 static const char* kFragmentShader =
-    "#version 300 es\\n"
-    "precision mediump float;\\n"
-    "in vec2 uv;\\n"
-    "uniform sampler2D frame_texture;\\n"
-    "out vec4 color;\\n"
-    "void main() { color = texture(frame_texture, uv); }\\n";
+    "#version 300 es\n"
+    "precision mediump float;\n"
+    "in vec2 uv;\n"
+    "uniform sampler2D frame_texture;\n"
+    "out vec4 color;\n"
+    "void main() { color = texture(frame_texture, uv); }\n";
 
 static GLuint compile_shader(GLenum type, const char* source) {
     GLuint shader = glCreateShader(type);
