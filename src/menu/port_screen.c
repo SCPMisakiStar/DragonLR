@@ -165,13 +165,25 @@ void Ps_PageGs(s32 on) {
 }
 
 void Ps_PageSet(void) {
-    /* Keep interactive content in the GS safe canvas. Expanding this virtual page for unusual
-       aspect ratios moves its fixed 512x448 menu coordinates outside the physical viewport.
-       The GS viewport itself already fills the selected display aspect ratio. */
+    /* The GS viewport follows the device aspect ratio. Keep this menu's 512x448
+       design at its original 4:3 display shape inside that viewport: scale X
+       uniformly against the wider viewport and centre the page. This prevents
+       backgrounds, panels, text and button art from being stretched on 16:9,
+       21:9 and other non-4:3 displays. Y remains at the native page scale. */
+    f32 aspect = (f32)Port_PageAspectMilli();
+    f32 horizontal = aspect > 0.0f ? 1333.333f / aspect : 1.0f;
+
+    if (horizontal > 1.0f) {
+        horizontal = 1.0f;
+    }
+    if (horizontal < 0.25f) {
+        horizontal = 0.25f;
+    }
+
     sPsRaw = 0;
-    sPsPw = 512.0f;
+    sPsPw = 512.0f * horizontal;
     sPsPh = 448.0f;
-    sPsPx = 0.0f;
+    sPsPx = (512.0f - sPsPw) * 0.5f;
     sPsPy = 0.0f;
 }
 
