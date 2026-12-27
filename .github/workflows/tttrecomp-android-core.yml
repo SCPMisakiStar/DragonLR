@@ -56,6 +56,7 @@ jobs:
           nm -D --defined-only "$LIB" | grep -q 'ttt_android_run'
           nm -D --defined-only "$LIB" | grep -q 'ttt_android_request_stop'
 
+      # Includes independent interpreter and VFPU golden suites.
       - name: Test MIPS interpreter against generated code
         run: |
           sh ttt/tests/interp_diff/run.sh 1 200 6
