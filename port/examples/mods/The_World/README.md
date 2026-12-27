@@ -6,20 +6,21 @@ Copia la carpeta `The_World` dentro de:
 
 Activa **The World** en F1 > Mods.
 
+## Audio
+Coloca el MP3 original dentro de la carpeta `The_World` y renómbralo exactamente:
+`za_warudo.mp3`
+
+No lo dividas ni elimines la pausa interna. El mod reproduce el archivo completo.
+
 ## Uso
 En un combate local de dos luchadores, pulsa **L1 + Círculo**.
 
-1. Reproduce `activation.wav`.
-2. Al terminar ese sonido, congela al rival durante 10 segundos.
-3. Reproduce `resume.wav` mientras el rival sigue congelado.
-4. Al terminar el sonido, reanuda el tiempo.
+1. Al iniciar el MP3, se congela el tiempo.
+2. El tiempo permanece congelado durante el primer efecto, la separación de silencio y el segundo efecto.
+3. Al terminar por completo el MP3, se reanuda el tiempo.
+4. El estado del mod y del motor se restablece para permitir nuevas activaciones durante el mismo combate.
 
-El motor conserva la reacción del último impacto registrado durante el Time Stop. La primera versión está limitada a combates locales de dos luchadores; no se activa en partidas online.
-
-## Archivos de audio
-Los dos WAV se extrajeron del MP3 original proporcionado:
-- `activation.wav`: efecto de activación.
-- `resume.wav`: efecto de reanudación.
+La primera versión está limitada a combates locales de dos luchadores; no se activa en partidas online.
 
 ## Nota técnica
-La congelación nativa solo puede iniciarse y detenerse mediante las funciones que expone el mod Lua. El motor mantiene un límite de seguridad para evitar que un fallo o la desactivación del mod deje al rival congelado indefinidamente.
+La congelación nativa conserva un límite de seguridad de 450 frames para evitar que un fallo o la desactivación del mod deje al rival congelado indefinidamente. El audio debe terminar antes de ese límite.
