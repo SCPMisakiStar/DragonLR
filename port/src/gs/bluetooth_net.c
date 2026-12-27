@@ -16,7 +16,7 @@
 
 enum {
     BTL_MAGIC = 0x31425454u, /* "TTB1" */
-    BTL_VERSION = 1,
+    BTL_VERSION = 2,
     BTL_HELLO = 1,
     BTL_HELLO_ACK = 2,
     BTL_INPUT = 3,
@@ -35,6 +35,8 @@ enum { BTL_ANDROID_IDLE = 0, BTL_ANDROID_PERMISSION = 1, BTL_ANDROID_DISCOVERING
 
 static int sActive, sMe, sSession;
 static int sConnecting, sHaveRemote;
+static int sTickMapReady;
+static unsigned sTickLocalBase, sTickRemoteBase;
 static uint64_t sConnectDeadline, sHandshakeDeadline, sLastHello;
 static unsigned sTick;
 static uint8_t sLocal[BTL_PAD_BYTES], sRemote[BTL_PAD_BYTES];
@@ -248,6 +250,8 @@ static int bt_spectating(void) { return 0; }
 static void bt_session_begin(int role, const char *address, int port) {
     (void)port;
     sActive = sSession = 0;
+    sTickMapReady = 0;
+    sTickLocalBase = sTickRemoteBase = 0;
     sMe = role == 1 ? 0 : 1;
     sConnecting = 0;
     sHandshakeDeadline = 0;
@@ -343,6 +347,20 @@ static void bt_background(void) {
     }
 }
 
+static int bt_remote_tick_matches(unsigned local_tick, unsigned remote_tick) {
+    unsigned expected;
+    if (!sTickMapReady) {
+        sTickLocalBase = local_tick;
+        sTickRemoteBase = remote_tick;
+        sTickMapReady = 1;
+        fprintf(stderr, "bt3: [CONEXION][BLUETOOTH] sincronizacion de ticks local=%u remoto=%u\\n",
+                sTickLocalBase, sTickRemoteBase);
+        return 1;
+    }
+    expected = sTickRemoteBase + (local_tick - sTickLocalBase);
+    return remote_tick == expected;
+}
+
 static void bt_begin_tick(unsigned tick) {
     uint64_t deadline;
     uint8_t packet[BTL_FRAME_BYTES], remote[BTL_FRAME_BYTES];
@@ -372,10 +390,13 @@ static void bt_begin_tick(unsigned tick) {
                 if (Port_SessionAsked()) Port_SessionReturn();
                 return;
             }
-            if (type == BTL_INPUT && remote_tick == tick) {
+            if (type == BTL_INPUT && bt_remote_tick_matches(tick, remote_tick)) {
                 memcpy(sRemote, remote + BTL_HEADER_BYTES, BTL_PAD_BYTES);
                 sHaveRemote = 1;
                 break;
+            } else if (type == BTL_INPUT) {
+                fprintf(stderr, "bt3: [CONEXION][BLUETOOTH] input con tick desfasado local=%u remoto=%u\\n",
+                        tick, remote_tick);
             }
         }
         if (bridge_status() != BTL_ANDROID_CONNECTED) break;
@@ -409,6 +430,8 @@ static void bt_session_end(void) {
     sActive = sSession = 0;
     sConnecting = 0;
     sHandshakeDeadline = 0;
+    sTickMapReady = 0;
+    sTickLocalBase = sTickRemoteBase = 0;
     bridge_stop();
 }
 static unsigned bt_tick(void) { return sTick; }
