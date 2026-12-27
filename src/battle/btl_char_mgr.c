@@ -7,6 +7,7 @@
 #include "battle/btl_seq.h"
 #include "sys/common.h"
 #include "sys/heap.h"
+#include "sys/pad.h"
 #include "sys/save.h"
 
 /* Original Blast 1 / Blast 2 / Ultimate data, retained per side and team member after a Ginyu body swap. */
@@ -75,8 +76,8 @@ void BtlTheWorld_BeginPollFrame(void) {
 }
 
 s32 BtlTheWorld_PollInput(void) {
-    /* BtlCharInput.held: remapped L1/lock-on plus the physical Circle bit. */
-    const u32 chord = 0x00004000u | 0x08000000u;
+    /* BtlCharInput.rawHeld is sampled from Pad.held before key remapping or battle-input filters. */
+    const u32 chord = PAD_L1 | PAD_CIRCLE;
     s32 i;
     if (sBtlTheWorldPollValid) {
         return sBtlTheWorldPollSide;
@@ -89,9 +90,9 @@ s32 BtlTheWorld_PollInput(void) {
     if (BtlChar_GetCount() == 2) {
         for (i = 0; i < 2; i++) {
             BtlMgrChr *chr = BtlChar_Get(i);
-            u32 heldButtons = *(u32 *)((u8 *)chr + 0x73C);
+            u32 rawButtons = *(u32 *)((u8 *)chr + 0x570);
             s32 held = !chr->injectOn && !BtlChar_IsFrozen(chr) &&
-                       (heldButtons & chord) == chord;
+                       (rawButtons & chord) == chord;
             s32 pressed = held && !sBtlTheWorldInputLatched[i];
             sBtlTheWorldInputLatched[i] = held;
             if (pressed && !BtlChars_IsTimeStopped() && sBtlTheWorldFrames <= 0 &&
