@@ -487,14 +487,16 @@ static int target_diag_enabled(void) {
         sTargetDiag = (renderer != NULL && strstr(renderer, "PowerVR") != NULL) ||
                       (getenv("BT3_GL_TEX_UPLOAD_DIAG") != NULL && atoi(getenv("BT3_GL_TEX_UPLOAD_DIAG")) != 0);
         if (sTargetDiag) {
-            fprintf(stderr, "gl-target-diag: enabled renderer=%s size=%dx%d scale=%d depth24=%d\n",
-                    renderer != NULL ? renderer : "(unknown)", GS_W * SCALE, GS_H * SCALE, SCALE, sDepth24);
+            fprintf(stderr, "gl-target-diag: enabled renderer=%s size=%dx%d scale=%d\n",
+                    renderer != NULL ? renderer : "(unknown)", GS_W * SCALE, GS_H * SCALE, SCALE);
         }
     }
     return sTargetDiag;
 }
-static int target_gl_check(const char *stage, int i, GLuint object) {
-    GLenum error = glGetError();
+static int target_gl_check(int diag, const char *stage, int i, GLuint object) {
+    GLenum error;
+    if (!diag) return 1;
+    error = glGetError();
     if (error != GL_NO_ERROR) {
         fprintf(stderr, "gl-target-error: frame=%u target=%d stage=%s object=%u error=0x%04x\n",
                 gGsFrame, i, stage, object, (unsigned)error);
@@ -504,7 +506,7 @@ static int target_gl_check(const char *stage, int i, GLuint object) {
 }
 static int target_ensure(int i) {
     GLenum bufs[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
-    GLenum status;
+    GLenum status, finalError;
     int diag = target_diag_enabled(), ok = 1;
     GLenum pending;
     sTargetEnsureAttempts++;
@@ -517,37 +519,39 @@ static int target_ensure(int i) {
         sDepth24 = e != NULL && atoi(e) != 0;
         if (sDepth24) { fprintf(stderr, "bt3: gl: using opt-in D24S8 targets (24-bit depth)\n"); }
     }
-    glGenTextures(1, &sTgCol[i]); ok &= target_gl_check("gen-color", i, sTgCol[i]);
-    glBindTexture(GL_TEXTURE_2D, sTgCol[i]); ok &= target_gl_check("bind-color", i, sTgCol[i]);
+    glGenTextures(1, &sTgCol[i]); ok &= target_gl_check(diag, "gen-color", i, sTgCol[i]);
+    glBindTexture(GL_TEXTURE_2D, sTgCol[i]); ok &= target_gl_check(diag, "bind-color", i, sTgCol[i]);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, GS_W * SCALE, GS_H * SCALE, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
-    ok &= target_gl_check("image-color-rgba8", i, sTgCol[i]);
-    glGenTextures(1, &sTgAux[i]); ok &= target_gl_check("gen-aux", i, sTgAux[i]);
-    glBindTexture(GL_TEXTURE_2D, sTgAux[i]); ok &= target_gl_check("bind-aux", i, sTgAux[i]);
+    ok &= target_gl_check(diag, "image-color-rgba8", i, sTgCol[i]);
+    glGenTextures(1, &sTgAux[i]); ok &= target_gl_check(diag, "gen-aux", i, sTgAux[i]);
+    glBindTexture(GL_TEXTURE_2D, sTgAux[i]); ok &= target_gl_check(diag, "bind-aux", i, sTgAux[i]);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, GS_W * SCALE, GS_H * SCALE, 0, GL_RED, GL_UNSIGNED_BYTE, NULL);
-    ok &= target_gl_check("image-aux-r8", i, sTgAux[i]);
-    glGenTextures(1, &sTgDep[i]); ok &= target_gl_check("gen-depth", i, sTgDep[i]);
-    glBindTexture(GL_TEXTURE_2D, sTgDep[i]); ok &= target_gl_check("bind-depth", i, sTgDep[i]);
+    ok &= target_gl_check(diag, "image-aux-r8", i, sTgAux[i]);
+    glGenTextures(1, &sTgDep[i]); ok &= target_gl_check(diag, "gen-depth", i, sTgDep[i]);
+    glBindTexture(GL_TEXTURE_2D, sTgDep[i]); ok &= target_gl_check(diag, "bind-depth", i, sTgDep[i]);
     glTexImage2D(GL_TEXTURE_2D, 0, sDepth24 ? GL_DEPTH24_STENCIL8 : GL_DEPTH32F_STENCIL8, GS_W * SCALE, GS_H * SCALE, 0,
                  GL_DEPTH_STENCIL, sDepth24 ? GL_UNSIGNED_INT_24_8 : GL_FLOAT_32_UNSIGNED_INT_24_8_REV, NULL);
-    ok &= target_gl_check(sDepth24 ? "image-depth24-stencil8" : "image-depth32f-stencil8", i, sTgDep[i]);
+    ok &= target_gl_check(diag, sDepth24 ? "image-depth24-stencil8" : "image-depth32f-stencil8", i, sTgDep[i]);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    ok &= target_gl_check("depth-min-filter", i, sTgDep[i]);
+    ok &= target_gl_check(diag, "depth-min-filter", i, sTgDep[i]);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    ok &= target_gl_check("depth-mag-filter", i, sTgDep[i]);
-    glGenFramebuffers(1, &sTgFbo[i]); ok &= target_gl_check("gen-fbo", i, sTgFbo[i]);
-    glBindFramebuffer(GL_FRAMEBUFFER, sTgFbo[i]); ok &= target_gl_check("bind-fbo", i, sTgFbo[i]);
+    ok &= target_gl_check(diag, "depth-mag-filter", i, sTgDep[i]);
+    glGenFramebuffers(1, &sTgFbo[i]); ok &= target_gl_check(diag, "gen-fbo", i, sTgFbo[i]);
+    glBindFramebuffer(GL_FRAMEBUFFER, sTgFbo[i]); ok &= target_gl_check(diag, "bind-fbo", i, sTgFbo[i]);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sTgCol[i], 0);
-    ok &= target_gl_check("attach-color0", i, sTgCol[i]);
+    ok &= target_gl_check(diag, "attach-color0", i, sTgCol[i]);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, sTgAux[i], 0);
-    ok &= target_gl_check("attach-color1", i, sTgAux[i]);
+    ok &= target_gl_check(diag, "attach-color1", i, sTgAux[i]);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D, sTgDep[i], 0);
-    ok &= target_gl_check("attach-depth-stencil", i, sTgDep[i]);
-    glDrawBuffers(2, bufs); ok &= target_gl_check("draw-buffers", i, sTgFbo[i]);
+    ok &= target_gl_check(diag, "attach-depth-stencil", i, sTgDep[i]);
+    glDrawBuffers(2, bufs); ok &= target_gl_check(diag, "draw-buffers", i, sTgFbo[i]);
     status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    finalError = glGetError();
+    if (diag && finalError != GL_NO_ERROR) fprintf(stderr, "gl-target-error: frame=%u target=%d stage=final error=0x%04x\\n", gGsFrame, i, (unsigned)finalError);
     if (diag) fprintf(stderr, "gl-target-status: frame=%u target=%d fbo=%u color=%u aux=%u depth=%u status=0x%04x\n",
                       gGsFrame, i, sTgFbo[i], sTgCol[i], sTgAux[i], sTgDep[i], (unsigned)status);
     if (sTgCol[i] == 0 || sTgAux[i] == 0 || sTgDep[i] == 0 || sTgFbo[i] == 0 ||
-        status != GL_FRAMEBUFFER_COMPLETE || !ok) {
+        status != GL_FRAMEBUFFER_COMPLETE || !ok || finalError != GL_NO_ERROR) {
         sTargetEnsureFail++;
         if (diag) fprintf(stderr, "gl-target-fail: frame=%u target=%d status=0x%04x ids=%u/%u/%u/%u checks=%d totals=%llu/%llu/%llu\n",
                           gGsFrame, i, (unsigned)status, sTgCol[i], sTgAux[i], sTgDep[i], sTgFbo[i], ok,
