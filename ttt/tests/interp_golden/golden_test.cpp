@@ -46,7 +46,7 @@ int main() {
     {
         const uint32_t p[] = {
             I(9, 0, 1, -1), I(9, 1, 2, 2),
-            I(9, 0, 0, 123), R(0, 0, 0, 0, 8), 0
+            I(9, 0, 0, 123), R(31, 0, 0, 0, 8), 0
         };
         Ctx c = run(p, sizeof(p) / sizeof(p[0]));
         expect("addiu sign extension", c.r[1], 0xFFFFFFFFu);
