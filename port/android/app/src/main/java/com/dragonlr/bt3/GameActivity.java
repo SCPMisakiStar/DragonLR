@@ -408,6 +408,7 @@ public class GameActivity extends SDLActivity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (bluetoothTransport != null) bluetoothTransport.onActivityResult(requestCode, resultCode);
         if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
         if (requestCode == REQUEST_EXPORT_TOUCH_PROFILE) {
@@ -792,12 +793,6 @@ public class GameActivity extends SDLActivity {
             for (int result : grantResults) granted &= result == android.content.pm.PackageManager.PERMISSION_GRANTED;
             bluetoothTransport.onPermissionsResult(granted);
         }
-    }
-
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (bluetoothTransport != null) bluetoothTransport.onActivityResult(requestCode, resultCode);
     }
 
     @Override
