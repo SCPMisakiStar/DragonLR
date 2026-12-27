@@ -468,6 +468,33 @@ int main() {
     uint32_t snapshot = c.v[3].u;
     vfpu_exec(c, 0, 0xFFFF0000u); vfpu_exec(c, 0, 0xFFFF0320u); vfpu_exec(c, 0, 0xFFFF040Du);
     check_i("vnop/vsync/vflush", (int32_t)(c.v[3].u == snapshot && psp_vfpu_unmodeled == before), 1);
+    // vwbn.s uses an 8-bit immediate exponent and shifts the implicit mantissa.
+    {
+        auto vwbn_word = [](unsigned imm, unsigned vs, unsigned vd) {
+            return 0xD3000000u | ((imm & 0xFFu) << 16) | ((vs & 0x7Fu) << 8) | (vd & 0x7Fu);
+        };
+        c.vctrl[CTRL_SPFX] = PFX_IDENT;
+        c.vctrl[CTRL_DPFX] = 0;
+        c.v[0].u = 0x3FC00000u; // 1.5, exponent 127
+        vfpu_exec(c, 124, vwbn_word(127, 0, 64));
+        check_i("vwbn.s zero shift preserves source", (int32_t)c.v[64].u, (int32_t)0x3FC00000u);
+        vfpu_exec(c, 128, vwbn_word(128, 0, 64));
+        check_i("vwbn.s right shift mantissa", (int32_t)c.v[64].u, (int32_t)0x40600000u);
+        vfpu_exec(c, 132, vwbn_word(126, 0, 64));
+        check_i("vwbn.s left shift mantissa", (int32_t)c.v[64].u, (int32_t)0x3F000000u);
+        c.v[0].u = 0xBFC00000u;
+        vfpu_exec(c, 136, vwbn_word(128, 0, 64));
+        check_i("vwbn.s preserves sign", (int32_t)c.v[64].u, (int32_t)0xC0600000u);
+        c.v[0].u = 0x00012345u; // exponent zero: documented OR path
+        vfpu_exec(c, 140, vwbn_word(128, 0, 64));
+        check_i("vwbn.s exponent-zero special path", (int32_t)c.v[64].u, (int32_t)0x40012345u);
+        c.v[0].u = 0x3FC00000u;
+        c.vctrl[CTRL_DPFX] = 1u << 8;
+        c.v[64].u = 0xDEADBEEFu;
+        vfpu_exec(c, 144, vwbn_word(128, 0, 64));
+        check_i("vwbn.s destination mask", (int32_t)c.v[64].u, (int32_t)0xDEADBEEFu);
+        c.vctrl[CTRL_DPFX] = 0;
+    }
     // vsbz.s y vlgb.s (encodings del desensamblador de prxtool: 0xD0360000 / 0xD0370000)
     auto bits = [](float f) { uint32_t u; memcpy(&u, &f, 4); return u; };
     auto flt = [](uint32_t u) { float f; memcpy(&f, &u, 4); return f; };
