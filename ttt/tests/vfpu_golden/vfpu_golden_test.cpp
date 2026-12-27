@@ -45,7 +45,7 @@ int main() {
     c.v[2].f = 2.0f; c.v[34].f = 2.0f; c.v[66].f = 4.0f; c.v[98].f = 0.0f;
     vfpu_exec(c, 18, vec(0x1B, 0, 1, 2, 4) | 2u);
     if (c.vctrl[CTRL_CC] != 0x91u) {
-        std::fprintf(stderr, "FAIL vcmp.q condition flags: got 0x%08X expected 0x00000091\\n", c.vctrl[CTRL_CC]);
+        std::fprintf(stderr, "FAIL vcmp.q condition flags: got 0x%08X expected 0x00000091\n", c.vctrl[CTRL_CC]);
         ++failures;
     } else std::puts("PASS vcmp.q condition flags");
 
