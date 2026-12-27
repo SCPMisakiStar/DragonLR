@@ -252,6 +252,8 @@ static void bt_session_begin(int role, const char *address, int port) {
     sConnecting = 0;
     sHandshakeDeadline = 0;
     sLastHello = 0;
+    fprintf(stderr, "bt3: [CONEXION][BLUETOOTH] inicio rol=%s direccion=%s protocolo=%u\n",
+            role == 1 ? "anfitrion" : "cliente", address != NULL ? address : "(servidor)", BTL_VERSION);
     if (role == 1) bridge_start_host();
     else bridge_connect(address);
     if (bridge_status() == BTL_ANDROID_ERROR) {
