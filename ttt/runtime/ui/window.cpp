@@ -1565,8 +1565,6 @@ bool psp_window_init(int esc) {
     }
     SDL_GetWindowSizeInPixels(android_window, &android_view_w, &android_view_h);
     abierta = true;
-    settings_load();
-    rumble_level = cfg.rumble;
     android_poll_events();
     return true;
 }
