@@ -119,6 +119,7 @@ final class BluetoothTransport {
     void startHost() {
         stop();
         stopped = false;
+        DiagnosticsManager.record("[CONEXION][BLUETOOTH] solicitud de anfitrion; Android=" + Build.VERSION.SDK_INT);
         if (adapter == null) { fail("Este dispositivo no tiene Bluetooth."); return; }
         if (!requestPermissions(1)) return;
         beginHostPermissionFlow();
@@ -143,6 +144,7 @@ final class BluetoothTransport {
     void startDiscovery() {
         stop();
         stopped = false;
+        DiagnosticsManager.record("[CONEXION][BLUETOOTH] inicio de busqueda de dispositivos; Android=" + Build.VERSION.SDK_INT);
         if (adapter == null) { fail("Este dispositivo no tiene Bluetooth."); return; }
         if (!requestPermissions(2)) return;
         beginDiscovery();
@@ -173,6 +175,7 @@ final class BluetoothTransport {
                 return;
             }
             status = DISCOVERING;
+            DiagnosticsManager.record("[CONEXION][BLUETOOTH] descubrimiento iniciado; dispositivos emparejados=" + deviceCount());
         } catch (SecurityException e) {
             fail("Falta permiso para buscar dispositivos Bluetooth.");
         }
@@ -211,11 +214,20 @@ final class BluetoothTransport {
         }
     }
 
+    private String deviceNameForLog(BluetoothDevice device) {
+        try {
+            String name = device.getName();
+            return name == null || name.isEmpty() ? "Dispositivo Bluetooth" : name;
+        } catch (SecurityException e) { return "Dispositivo Bluetooth"; }
+    }
+
     private void addDevice(BluetoothDevice device) {
         try {
             String address = device.getAddress();
             if (address == null || address.isEmpty()) return;
-            synchronized (lock) { devices.put(address, device); }
+            boolean added;
+            synchronized (lock) { added = !devices.containsKey(address); devices.put(address, device); }
+            if (added) DiagnosticsManager.record("[CONEXION][BLUETOOTH] dispositivo detectado: " + deviceNameForLog(device));
         } catch (SecurityException ignored) { }
     }
 
@@ -251,6 +263,7 @@ final class BluetoothTransport {
             fail("Dispositivo Bluetooth no valido.");
             return;
         }
+        DiagnosticsManager.record("[CONEXION][BLUETOOTH] solicitud de conexion cliente; direccion=" + address);
         pendingAddress = address;
         if (!requestPermissions(3)) return;
         pendingAddress = null;
@@ -281,11 +294,15 @@ final class BluetoothTransport {
                 candidate.connect();
                 synchronized (lock) { pendingSocket = null; }
                 android.util.Log.i("BT3-Bluetooth", "RFCOMM client socket connected");
+                DiagnosticsManager.record("[CONEXION][BLUETOOTH] RFCOMM cliente conectado; esperando handshake del juego.");
                 attach(candidate);
             } catch (IOException | SecurityException e) {
                 synchronized (lock) { if (pendingSocket == candidate) pendingSocket = null; }
                 closeQuietly(candidate);
-                if (!stopped) fail("No se pudo conectar por Bluetooth (" + e.getClass().getSimpleName() + "): " + e.getMessage());
+                if (!stopped) {
+                    DiagnosticsManager.record("[CONEXION][BLUETOOTH][ERROR] connect: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+                    fail("No se pudo conectar por Bluetooth (" + e.getClass().getSimpleName() + "): " + e.getMessage());
+                }
             }
         }, "BT3-Bluetooth-Connect");
         connectionThread.start();
@@ -301,14 +318,19 @@ final class BluetoothTransport {
                     serverSocket = listener;
                 }
                 android.util.Log.i("BT3-Bluetooth", "RFCOMM server listening; waiting for client");
+                DiagnosticsManager.record("[CONEXION][BLUETOOTH] servidor RFCOMM escuchando; esperando cliente.");
                 BluetoothSocket accepted = listener.accept();
                 synchronized (lock) { serverSocket = null; }
                 closeQuietly(listener);
                 android.util.Log.i("BT3-Bluetooth", "RFCOMM server accepted client");
+                DiagnosticsManager.record("[CONEXION][BLUETOOTH] servidor RFCOMM acepto cliente.");
                 attach(accepted);
             } catch (IOException | SecurityException e) {
                 closeQuietly(listener);
-                if (!stopped) fail("No se pudo abrir el servidor Bluetooth (" + e.getClass().getSimpleName() + "): " + e.getMessage());
+                if (!stopped) {
+                DiagnosticsManager.record("[CONEXION][BLUETOOTH][ERROR] server: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+                fail("No se pudo abrir el servidor Bluetooth (" + e.getClass().getSimpleName() + "): " + e.getMessage());
+            }
             }
         }, "BT3-Bluetooth-Server");
         connectionThread.start();
@@ -326,6 +348,7 @@ final class BluetoothTransport {
             status = CONNECTED;
             error = "";
             android.util.Log.i("BT3-Bluetooth", "RFCOMM data streams attached");
+            DiagnosticsManager.record("[CONEXION][BLUETOOTH] streams RFCOMM adjuntos; transporte listo.");
         }
         readerThread = new Thread(() -> readLoop(connected, newInput), "BT3-Bluetooth-Reader");
         readerThread.start();
@@ -350,6 +373,7 @@ final class BluetoothTransport {
         } catch (IOException e) {
             if (!stopped) {
                 android.util.Log.e("BT3-Bluetooth", "RFCOMM reader stopped", e);
+                DiagnosticsManager.record("[CONEXION][BLUETOOTH][ERROR] lectura RFCOMM: " + e.getClass().getSimpleName() + ": " + e.getMessage());
                 fail("Se perdio la conexion Bluetooth (" + e.getClass().getSimpleName() + "): " + e.getMessage());
             }
         }
@@ -365,6 +389,7 @@ final class BluetoothTransport {
                 return true;
             } catch (IOException e) {
                 android.util.Log.e("BT3-Bluetooth", "RFCOMM write failed", e);
+                DiagnosticsManager.record("[CONEXION][BLUETOOTH][ERROR] escritura RFCOMM: " + e.getClass().getSimpleName() + ": " + e.getMessage());
                 fail("No se pudo enviar por Bluetooth: " + e.getMessage());
                 return false;
             }
@@ -420,6 +445,7 @@ final class BluetoothTransport {
 
     private void fail(String message) {
         error = message == null ? "Error Bluetooth." : message;
+        DiagnosticsManager.record("[CONEXION][BLUETOOTH][ERROR] estado=" + status + "; " + error);
         status = ERROR;
     }
 
