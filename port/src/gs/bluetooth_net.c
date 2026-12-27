@@ -54,7 +54,8 @@ static int bridge_ready(void) {
     JNIEnv *env = bridge_env();
     jobject activity = (jobject)SDL_GetAndroidActivity();
     if (env == NULL || activity == NULL) return 0;
-    if (sActivity != NULL && (*env)->IsSameObject(env, activity, sActivity)) return 1;
+    if (sActivity != NULL && sFrameArray != NULL &&
+        (*env)->IsSameObject(env, activity, sActivity)) return 1;
 
     if (sActivity != NULL) (*env)->DeleteGlobalRef(env, sActivity);
     if (sActivityClass != NULL) (*env)->DeleteGlobalRef(env, sActivityClass);
@@ -183,7 +184,7 @@ static void bridge_string(jmethodID method, int index, char *out, int capacity) 
 int Port_BluetoothDiscoveryStart(void) {
     JNIEnv *env = bridge_env();
     if (!bridge_ready()) return 0;
-    env->CallVoidMethod(sActivity, sStartDiscovery);
+    (*env)->CallVoidMethod(env, sActivity, sStartDiscovery);
     if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); return 0; }
     return 1;
 }
