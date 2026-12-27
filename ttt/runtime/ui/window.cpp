@@ -1590,6 +1590,13 @@ static void android_present_frame() {
 
 bool psp_window_init(int esc) {
     escala = esc < 1 ? 1 : esc;
+    android_frame_ready = false;
+    android_buttons = 0;
+    android_stick_x = android_stick_y = 128;
+    android_touches.clear();
+    android_fps_start = 0;
+    android_fps_frames = 0;
+    android_fps_value = 0.0;
     if (!SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD | SDL_INIT_AUDIO)) {
         fprintf(stderr, "TTT Android: SDL init failed: %s\\n", SDL_GetError());
         return false;
@@ -1639,9 +1646,17 @@ void psp_window_paint() {
 
 void psp_window_frame_ready() { android_frame_ready = true; }
 void psp_window_shutdown() {
-    abierta = false; android_frame_ready = false;
+    abierta = false;
+    android_frame_ready = false;
+    android_buttons = 0;
+    android_stick_x = android_stick_y = 128;
+    android_touches.clear();
+    android_fps_start = 0;
+    android_fps_frames = 0;
+    android_fps_value = 0.0;
     if (android_gamepad) { SDL_CloseGamepad(android_gamepad); android_gamepad = nullptr; }
-    android_touches.clear(); ttt_gles_presenter_destroy(&android_presenter); android_rgba.clear();
+    ttt_gles_presenter_destroy(&android_presenter);
+    android_rgba.clear();
     if (android_gl) { SDL_GL_MakeCurrent(android_window, nullptr); SDL_GL_DestroyContext(android_gl); android_gl = nullptr; }
     if (android_window) { SDL_DestroyWindow(android_window); android_window = nullptr; }
     if (android_sdl_initialized) {
