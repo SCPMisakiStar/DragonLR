@@ -1,6 +1,7 @@
 #include "cpu/vfpu_exec.h"
 #include <cstdio>
 #include <cmath>
+#include <cfenv>
 
 static int failures = 0;
 static void check(const char* name, float got, float want) {
