@@ -81,12 +81,29 @@ jobs:
           zip -qr "$GITHUB_WORKSPACE/tttrecomp-android-arm64.zip" .
           cd "$GITHUB_WORKSPACE"
           sha256sum tttrecomp-android-arm64.zip
+          ZIP_SHA=$(sha256sum tttrecomp-android-arm64.zip | cut -d' ' -f1)
+          ZIP_BYTES=$(stat -c %s tttrecomp-android-arm64.zip)
+          cat > tttrecomp-manifest.json <<EOF
+          {
+            "format": "tttrecomp-android-engine-manifest",
+            "version": "0.1.0-alpha",
+            "abi": "arm64-v8a",
+            "commit": "$GITHUB_SHA",
+            "file": "tttrecomp-android-arm64.zip",
+            "sha256": "$ZIP_SHA",
+            "bytes": $ZIP_BYTES,
+            "library": "lib/libtttrecomp.so",
+            "abi_version": 1
+          }
+          EOF
 
       - name: Keep CI artifact
         uses: actions/upload-artifact@v4
         with:
           name: tttrecomp-android-arm64
-          path: tttrecomp-android-arm64.zip
+          path: |
+            tttrecomp-android-arm64.zip
+            tttrecomp-manifest.json
           if-no-files-found: error
           retention-days: 30
 
@@ -96,9 +113,9 @@ jobs:
         run: |
           TAG=tttrecomp-android-arm64
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" tttrecomp-android-arm64.zip --clobber
+            gh release upload "$TAG" tttrecomp-android-arm64.zip tttrecomp-manifest.json --clobber
           else
-            gh release create "$TAG" tttrecomp-android-arm64.zip \
+            gh release create "$TAG" tttrecomp-android-arm64.zip tttrecomp-manifest.json \
               --target "$GITHUB_SHA" \
               --title "TTTRecomp Android ARM64 (alpha)" \
               --notes "Prerelease automatica del runtime ARM64. Requiere archivos de juego proporcionados por el usuario." \
