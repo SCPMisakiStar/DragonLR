@@ -10,6 +10,7 @@
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_system.h>
+#include <jni.h>
 
 #include "online_seam.h"
 
@@ -78,7 +79,15 @@ static int bridge_ready(void) {
     BTL_METHOD(StopDiscovery, "portBluetoothStopDiscovery", "()V");
     BTL_METHOD(Stop, "portBluetoothStop", "()V");
 #undef BTL_METHOD
-    sFrameArray = (jbyteArray)env->NewGlobalRef(env->NewByteArray(BTL_FRAME_BYTES));
+    {
+        jbyteArray local_frame = env->NewByteArray(BTL_FRAME_BYTES);
+        if (local_frame == NULL || env->ExceptionCheck()) {
+            if (env->ExceptionCheck()) env->ExceptionClear();
+            return 0;
+        }
+        sFrameArray = (jbyteArray)env->NewGlobalRef(local_frame);
+        env->DeleteLocalRef(local_frame);
+    }
     if (env->ExceptionCheck()) { env->ExceptionClear(); return 0; }
     return sStartHost && sStartDiscovery && sConnect && sStatus && sDeviceCount &&
            sDeviceName && sDeviceAddress && sError && sRead && sWrite &&
