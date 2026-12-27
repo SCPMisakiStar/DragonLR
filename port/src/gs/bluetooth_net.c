@@ -353,7 +353,7 @@ static int bt_remote_tick_matches(unsigned local_tick, unsigned remote_tick) {
         sTickLocalBase = local_tick;
         sTickRemoteBase = remote_tick;
         sTickMapReady = 1;
-        fprintf(stderr, "bt3: [CONEXION][BLUETOOTH] sincronizacion de ticks local=%u remoto=%u\\n",
+        fprintf(stderr, "bt3: [CONEXION][BLUETOOTH] sincronizacion de ticks local=%u remoto=%u\n",
                 sTickLocalBase, sTickRemoteBase);
         return 1;
     }
@@ -395,7 +395,7 @@ static void bt_begin_tick(unsigned tick) {
                 sHaveRemote = 1;
                 break;
             } else if (type == BTL_INPUT) {
-                fprintf(stderr, "bt3: [CONEXION][BLUETOOTH] input con tick desfasado local=%u remoto=%u\\n",
+                fprintf(stderr, "bt3: [CONEXION][BLUETOOTH] input con tick desfasado local=%u remoto=%u\n",
                         tick, remote_tick);
             }
         }
