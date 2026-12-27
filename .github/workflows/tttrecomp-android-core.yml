@@ -43,7 +43,7 @@ jobs:
 
       - name: Compile and stage Android core
         run: |
-          cmake --build build/ttt-android-arm64 --parallel 2
+          cmake --build build/ttt-android-arm64 --parallel 4
           cmake --install build/ttt-android-arm64
 
       - name: Package core and runtime metadata
