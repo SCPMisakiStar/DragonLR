@@ -1,0 +1,101 @@
+#include "gles_presenter.h"
+
+#include <GLES3/gl3.h>
+
+namespace {
+static const char* kVertexShader =
+    "#version 300 es\\n"
+    "out vec2 uv;\\n"
+    "void main() {\\n"
+    "  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));\\n"
+    "  uv = vec2(p.x, 1.0 - p.y);\\n"
+    "  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\\n"
+    "}\\n";
+
+static const char* kFragmentShader =
+    "#version 300 es\\n"
+    "precision mediump float;\\n"
+    "in vec2 uv;\\n"
+    "uniform sampler2D frame_texture;\\n"
+    "out vec4 color;\\n"
+    "void main() { color = texture(frame_texture, uv); }\\n";
+
+static GLuint compile_shader(GLenum type, const char* source) {
+    GLuint shader = glCreateShader(type);
+    if (!shader) return 0;
+    glShaderSource(shader, 1, &source, nullptr);
+    glCompileShader(shader);
+    GLint ok = GL_FALSE;
+    glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
+    if (!ok) { glDeleteShader(shader); return 0; }
+    return shader;
+}
+}
+
+bool ttt_gles_presenter_init(TttGlesPresenter* p) {
+    if (!p) return false;
+    ttt_gles_presenter_destroy(p);
+    const GLuint vs = compile_shader(GL_VERTEX_SHADER, kVertexShader);
+    const GLuint fs = compile_shader(GL_FRAGMENT_SHADER, kFragmentShader);
+    if (!vs || !fs) {
+        if (vs) glDeleteShader(vs);
+        if (fs) glDeleteShader(fs);
+        return false;
+    }
+    p->program = glCreateProgram();
+    glAttachShader(p->program, vs);
+    glAttachShader(p->program, fs);
+    glLinkProgram(p->program);
+    glDeleteShader(vs);
+    glDeleteShader(fs);
+    GLint linked = GL_FALSE;
+    glGetProgramiv(p->program, GL_LINK_STATUS, &linked);
+    if (!linked) { ttt_gles_presenter_destroy(p); return false; }
+
+    p->sampler_location = glGetUniformLocation(p->program, "frame_texture");
+    glGenTextures(1, &p->texture);
+    glBindTexture(GL_TEXTURE_2D, p->texture);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glGenVertexArrays(1, &p->vao);
+    return p->texture != 0 && p->vao != 0;
+}
+
+bool ttt_gles_presenter_draw(TttGlesPresenter* p, const std::uint8_t* rgba,
+                             int sw, int sh, int vw, int vh) {
+    if (!p || !p->program || !p->texture || !p->vao || !rgba ||
+        sw <= 0 || sh <= 0 || vw <= 0 || vh <= 0) return false;
+    glViewport(0, 0, vw, vh);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_BLEND);
+    glClearColor(0.f, 0.f, 0.f, 1.f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glUseProgram(p->program);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, p->texture);
+    if (p->texture_width != sw || p->texture_height != sh) {
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, sw, sh, 0, GL_RGBA,
+                     GL_UNSIGNED_BYTE, rgba);
+        p->texture_width = sw;
+        p->texture_height = sh;
+    } else {
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, sw, sh, GL_RGBA,
+                        GL_UNSIGNED_BYTE, rgba);
+    }
+    glUniform1i(p->sampler_location, 0);
+    glBindVertexArray(p->vao);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    return glGetError() == GL_NO_ERROR;
+}
+
+void ttt_gles_presenter_destroy(TttGlesPresenter* p) {
+    if (!p) return;
+    if (p->vao) glDeleteVertexArrays(1, &p->vao);
+    if (p->texture) glDeleteTextures(1, &p->texture);
+    if (p->program) glDeleteProgram(p->program);
+    p->program = p->texture = p->vao = 0;
+    p->texture_width = p->texture_height = 0;
+    p->sampler_location = -1;
+}
