@@ -69,16 +69,30 @@ final class CharacterExtractor {
         return slots;
     }
 
-    /** Whether the model file starts like the game's character packs (information for the manifest only). */
+    /**
+     * Whether entry 2 of the model pack starts with "pmdl" (information for the manifest only). A character pack is a
+     * u32 entry count, then count+1 u32 offsets (the last is the file size); the model is the third entry. The magic is
+     * far past the first 16 KB, so the pack's own table has to be followed.
+     */
     private static boolean hasModelMagic(File file) {
-        try (InputStream input = new FileInputStream(file)) {
-            byte[] head = new byte[0x4000];
-            int count = input.read(head);
-            for (int i = 0; i + 4 <= count; i++) {
-                if (head[i] == 'p' && head[i + 1] == 'm' && head[i + 2] == 'd' && head[i + 3] == 'l') return true;
-            }
-        } catch (IOException ignored) { }
-        return false;
+        try (java.io.RandomAccessFile input = new java.io.RandomAccessFile(file, "r")) {
+            if (input.length() < 16) return false;
+            byte[] head = new byte[16]; // count at +0, then the offsets: entry 2's is at +4 + 2 * 4 = +12
+            input.readFully(head);
+            long count = u32(head, 0);
+            long entry = u32(head, 12);
+            if (count < 3 || count > 4096 || entry + 4 > input.length()) return false;
+            input.seek(entry);
+            byte[] magic = new byte[4];
+            input.readFully(magic);
+            return magic[0] == 'p' && magic[1] == 'm' && magic[2] == 'd' && magic[3] == 'l';
+        } catch (IOException ignored) {
+            return false;
+        }
+    }
+
+    private static long u32(byte[] data, int at) {
+        return (data[at] & 0xFFL) | (data[at + 1] & 0xFFL) << 8 | (data[at + 2] & 0xFFL) << 16 | (data[at + 3] & 0xFFL) << 24;
     }
 
     /** Writes {@code <outDir>/personaje_NN.zip} and returns it. */
