@@ -292,6 +292,22 @@ int main() {
         std::fprintf(stderr, "FAIL vfpu rng reseed isolation\n"); ++failures;
     } else std::puts("PASS vfpu rng reseed isolation");
 
+
+    // vdiv.p/t/q ignore all prefixes; unlike vdiv.s they operate on raw lanes.
+    c.vctrl[CTRL_SPFX] = 0xE4u | (0xFu << 16); // negate all source lanes
+    c.vctrl[CTRL_TPFX] = PFX_IDENT;
+    c.vctrl[CTRL_DPFX] = 1u; // clamp lane 0; vector vdiv must ignore it
+    int div_src[2], div_rhs[2], div_dst[2];
+    regs_vec(div_src, 1, 2); regs_vec(div_rhs, 2, 2); regs_vec(div_dst, 3, 2);
+    c.v[div_src[0]].f = 8.0f; c.v[div_src[1]].f = 18.0f;
+    c.v[div_rhs[0]].f = 2.0f; c.v[div_rhs[1]].f = 3.0f;
+    vfpu_exec(c, 104, vec(0x18, 3, 1, 2, 2) | (7u << 23));
+    check("vdiv.p ignores source prefix", c.v[div_dst[0]].f, 4.0f);
+    check("vdiv.p ignores destination prefix", c.v[div_dst[1]].f, 6.0f);
+    c.vctrl[CTRL_SPFX] = PFX_IDENT;
+    c.vctrl[CTRL_TPFX] = PFX_IDENT;
+    c.vctrl[CTRL_DPFX] = 0;
+
     std::printf("%d fallos en pruebas VFPU\n", failures);
     return failures ? 1 : 0;
 }
