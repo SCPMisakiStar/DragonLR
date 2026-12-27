@@ -299,6 +299,31 @@ void install_fonts(const std::string &root) {
     fprintf(stderr, "bt3: fonts: %zu listed, %d copied, %d failed\n", files.size(), copied, failed);
 }
 
+// Install only the four controller-button illustrations used by the multiplayer help panel.
+// Keep the larger TBO backgrounds, hosts, interface pieces and radar out of the base APK.
+void install_tbo_button_art(const std::string &root) {
+    static const char *const files[] = {
+            "btn_triangle.png", "btn_square.png", "btn_circle.png", "btn_cross.png"
+    };
+    const std::string directory = root + "tbo/ui/";
+    mkdir((root + "tbo").c_str(), 0755);
+    mkdir(directory.c_str(), 0755);
+    for (const char *file : files) {
+        const std::string from = std::string("engine_tbo/ui/") + file;
+        const std::string to = directory + file;
+        const int64_t want = asset_size(from.c_str());
+        struct stat st;
+        if (want < 0) {
+            fprintf(stderr, "bt3: multiplayer button art missing from APK: %s\\n", file);
+            continue;
+        }
+        if (stat(to.c_str(), &st) == 0 && (int64_t)st.st_size == want) continue;
+        if (!copy_asset(from.c_str(), to)) {
+            fprintf(stderr, "bt3: multiplayer button art could not be installed: %s\\n", file);
+        }
+    }
+}
+
 // Install the bundled English catalogs into the shared app folder. Existing files are user data:
 // never replace a user's translated or edited catalog during an application update.
 void install_translations(const std::string &root) {
@@ -531,6 +556,7 @@ int main(int, char **) {
     }
     install_fonts(root);
     install_translations(root);
+    install_tbo_button_art(root);
     // The creepy easter egg uses miniaudio's file decoder (fopen), not SDL's
     // APK asset stream, so make its bundled clip available in the working directory.
     {
