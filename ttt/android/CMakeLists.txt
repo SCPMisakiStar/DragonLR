@@ -30,6 +30,13 @@ add_library(tttrecomp_android_core STATIC
     ../runtime/cpu/interp.cpp
     ../runtime/cpu/vfpu.cpp
     ../runtime/core/interp_glue.cpp
+    ../runtime/core/boot.cpp
+    ../runtime/core/threads.cpp
+    ../runtime/core/hooks.cpp
+    ../runtime/gpu/ge.cpp
+    ../runtime/gpu/gpu.cpp
+    ../runtime/net/online.cpp
+    ../runtime/net/udp.cpp
     ../runtime/ui/window.cpp
     gles_presenter.cpp
 )
