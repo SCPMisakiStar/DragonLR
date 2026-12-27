@@ -39,6 +39,7 @@ enum {
 
 static int sSocket = -1;
 static int sActive;
+static int sConnecting;
 static int sMe;
 static int sSession;
 static unsigned sTick;
@@ -47,6 +48,7 @@ static socklen_t sPeerLen;
 static uint8_t sLocal[LAN_PAD_BYTES];
 static uint8_t sRemote[LAN_PAD_BYTES];
 static int sHaveRemote;
+static uint64_t sConnectDeadline, sLastHello, sLastBeacon;
 static int sDiscoverySocket = -1;
 static int sBeaconSocket = -1;
 
@@ -180,22 +182,20 @@ static void close_socket(void) {
         sSocket = -1;
     }
     sActive = 0;
+    sConnecting = 0;
     sSession = 0;
     sHaveRemote = 0;
     if (sBeaconSocket >= 0) { close(sBeaconSocket); sBeaconSocket = -1; }
 }
 
 static int lan_active(void) { return sActive; }
+static int lan_connecting(void) { return sConnecting; }
 static int lan_session(void) { return sActive && sSession; }
 static int lan_me(void) { return sMe; }
 static int lan_spectating(void) { return 0; }
 
 static void lan_session_begin(int role, const char *address, int port) {
     struct sockaddr_in local;
-    uint64_t deadline;
-    uint8_t type;
-    unsigned tick;
-    uint8_t unused[LAN_PAD_BYTES];
 
     close_socket();
     sSocket = socket(AF_INET, SOCK_DGRAM, 0);
@@ -214,9 +214,7 @@ static void lan_session_begin(int role, const char *address, int port) {
     }
     {
         int flags = fcntl(sSocket, F_GETFL, 0);
-        if (flags >= 0) {
-            fcntl(sSocket, F_SETFL, flags | O_NONBLOCK);
-        }
+        if (flags >= 0) fcntl(sSocket, F_SETFL, flags | O_NONBLOCK);
     }
 
     memset(&sPeer, 0, sizeof(sPeer));
@@ -231,53 +229,63 @@ static void lan_session_begin(int role, const char *address, int port) {
         sBeaconSocket = socket(AF_INET, SOCK_DGRAM, 0);
         if (sBeaconSocket >= 0) setsockopt(sBeaconSocket, SOL_SOCKET, SO_BROADCAST, &yes, sizeof(yes));
         fprintf(stderr, "bt3: LAN: waiting for a player on UDP %d\n", port);
-    } else {
-        if (address == NULL || inet_pton(AF_INET, address, &sPeer.sin_addr) != 1) {
-            fprintf(stderr, "bt3: LAN: invalid IPv4 address\n");
-            close_socket();
-            return;
-        }
+    } else if (address == NULL || inet_pton(AF_INET, address, &sPeer.sin_addr) != 1) {
+        fprintf(stderr, "bt3: LAN: invalid IPv4 address\n");
+        close_socket();
+        return;
     }
 
-    deadline = now_ns() + (uint64_t)(role == 1 ? LAN_HOST_WAIT_MS : LAN_HANDSHAKE_MS) * 1000000ull;
-    while (now_ns() < deadline) {
-        if (role == 1) {
-            static uint64_t last_beacon;
-            uint64_t beacon_now = now_ns();
-            struct sockaddr_in from;
-            if (sBeaconSocket >= 0 && (last_beacon == 0 || beacon_now - last_beacon >= 500000000ull)) {
-                send_discovery_beacon();
-                last_beacon = beacon_now;
-            }
-            socklen_t from_len = sizeof(from);
-            uint8_t packet[64];
-            int n = (int)recvfrom(sSocket, packet, sizeof(packet), 0,
-                                  (struct sockaddr *)&from, &from_len);
-            if (n >= LAN_HEADER_BYTES && get_u32(packet) == LAN_MAGIC &&
-                packet[4] == LAN_HELLO && packet[5] == LAN_VERSION &&
-                get_u32(packet + 6) == 0) {
-                sPeer = from;
-                send_packet(LAN_HELLO_ACK, 0, NULL);
-                sActive = 1;
-                sSession = 1;
-                fprintf(stderr, "bt3: LAN: player connected from %s:%u\n",
-                        inet_ntoa(sPeer.sin_addr), (unsigned)ntohs(sPeer.sin_port));
-                return;
-            }
-        } else {
-            send_packet(LAN_HELLO, 0, NULL);
-            if (receive_packet(&type, &tick, unused) &&
-                type == LAN_HELLO_ACK && tick == 0) {
-                sActive = 1;
-                sSession = 1;
-                fprintf(stderr, "bt3: LAN: connected to %s:%d\n", address, port);
-                return;
-            }
-        }
-        SDL_Delay(20);
+    sConnectDeadline = now_ns() + (uint64_t)(role == 1 ? LAN_HOST_WAIT_MS : LAN_HANDSHAKE_MS) * 1000000ull;
+    sLastHello = 0;
+    sLastBeacon = 0;
+    sConnecting = 1;
+}
+
+/* Called once per vertical blank by Port_LobbyAuto: never waits for a peer. */
+static void lan_background(void) {
+    uint64_t now;
+    if (!sConnecting || sSocket < 0) return;
+    now = now_ns();
+    if (now >= sConnectDeadline) {
+        fprintf(stderr, "bt3: LAN: connection timed out\n");
+        close_socket();
+        return;
     }
-    fprintf(stderr, "bt3: LAN: connection timed out\n");
-    close_socket();
+
+    if (sMe == 0) {
+        struct sockaddr_in from;
+        socklen_t from_len = sizeof(from);
+        uint8_t packet[64];
+        int n;
+        if (sBeaconSocket >= 0 && (sLastBeacon == 0 || now - sLastBeacon >= 500000000ull)) {
+            send_discovery_beacon();
+            sLastBeacon = now;
+        }
+        n = (int)recvfrom(sSocket, packet, sizeof(packet), 0, (struct sockaddr *)&from, &from_len);
+        if (n >= LAN_HEADER_BYTES && get_u32(packet) == LAN_MAGIC &&
+            packet[4] == LAN_HELLO && packet[5] == LAN_VERSION && get_u32(packet + 6) == 0) {
+            sPeer = from;
+            (void)send_packet(LAN_HELLO_ACK, 0, NULL);
+            sActive = 1;
+            sSession = 1;
+            sConnecting = 0;
+            fprintf(stderr, "bt3: LAN: player connected from %s:%u\n",
+                    inet_ntoa(sPeer.sin_addr), (unsigned)ntohs(sPeer.sin_port));
+        }
+    } else {
+        uint8_t type, unused[LAN_PAD_BYTES];
+        unsigned tick;
+        if (sLastHello == 0 || now - sLastHello >= 200000000ull) {
+            (void)send_packet(LAN_HELLO, 0, NULL);
+            sLastHello = now;
+        }
+        if (receive_packet(&type, &tick, unused) && type == LAN_HELLO_ACK && tick == 0) {
+            sActive = 1;
+            sSession = 1;
+            sConnecting = 0;
+            fprintf(stderr, "bt3: LAN: connected to host\n");
+        }
+    }
 }
 
 static void lan_begin_tick(unsigned tick) {
@@ -365,6 +373,8 @@ static int lan_resim(void) { return 0; }
 
 static const PortOnlineBackend sLanBackend = {
     .active = lan_active,
+    .connecting = lan_connecting,
+    .background = lan_background,
     .session = lan_session,
     .me = lan_me,
     .spectating = lan_spectating,
