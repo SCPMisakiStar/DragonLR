@@ -169,12 +169,12 @@ void Ps_PageSet(void) {
     f32 aspect = (f32)Port_PageAspectMilli() / 1000.0f;
     f32 page = 4.0f / 3.0f;
 
-    if (aspect >= page) { /* wider: the whole height, the grounds at the sides */
+    if (aspect >= page) { /* wider: extend the page horizontally to use the full viewport */
         sPsPh = 448.0f;
-        sPsPw = 512.0f * page / aspect;
-    } else {
+        sPsPw = 512.0f * aspect / page;
+    } else { /* narrower: extend it vertically rather than cropping the sides */
         sPsPw = 512.0f;
-        sPsPh = 448.0f * aspect / page;
+        sPsPh = 448.0f * page / aspect;
     }
     sPsPx = (512.0f - sPsPw) * 0.5f;
     sPsPy = (448.0f - sPsPh) * 0.5f;
@@ -190,9 +190,21 @@ f32 Ps_X(f32 x) {
 }
 
 
-/* Where the window's left edge is, in the page's units (0 on a 4:3 window, less on a wider one). */
+/* Visible viewport edges in page coordinates. The virtual page grows with the device aspect ratio. */
 f32 Ps_Left(void) {
     return -sPsPx * 512.0f / sPsPw;
+}
+
+f32 Ps_Right(void) {
+    return Ps_Left() + 512.0f * 512.0f / sPsPw;
+}
+
+f32 Ps_Top(void) {
+    return -sPsPy * 448.0f / sPsPh;
+}
+
+f32 Ps_Bottom(void) {
+    return Ps_Top() + 448.0f * 448.0f / sPsPh;
 }
 
 f32 Ps_Y(f32 y) {
@@ -737,8 +749,9 @@ static s32 PortMultiplayer_Run(void) {
             }
         }
 
-        Ps_Rect(0.0f, 0.0f, 512.0f, 448.0f, Ps_Rgba(5, 10, 24, 0xA0), Ps_Rgba(5, 10, 24, 0xA0));
-        Ps_Rect(28.0f, 32.0f, 484.0f, 414.0f, Ps_Rgba(14, 32, 58, 0xE0), Ps_Rgba(7, 16, 34, 0xE0));
+        Ps_Rect(Ps_Left(), Ps_Top(), Ps_Right(), Ps_Bottom(), Ps_Rgba(5, 10, 24, 0xA0), Ps_Rgba(5, 10, 24, 0xA0));
+        Ps_Rect(Ps_Left() + 28.0f, Ps_Top() + 32.0f, Ps_Right() - 28.0f, Ps_Bottom() - 34.0f,
+                Ps_Rgba(14, 32, 58, 0xE0), Ps_Rgba(7, 16, 34, 0xE0));
         Ps_Heading(256.0f, 62.0f, "Multijugador", 1.25f, 390.0f, 0x80);
 
         if (page == 0) {
