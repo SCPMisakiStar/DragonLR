@@ -313,6 +313,27 @@ int main() {
     c.vctrl[CTRL_TPFX] = PFX_IDENT;
     c.vctrl[CTRL_DPFX] = 0;
 
+
+    // vf2h.p/q packs pairs of float32 lanes into halfwords (truncate mantissa).
+    auto half_word = [](unsigned sub, unsigned vs, unsigned vd, unsigned n) {
+        unsigned sz = n - 1;
+        return (0x34u << 26) | (1u << 21) | (sub << 16) |
+               (vs << 8) | vd | ((sz & 1u) << 7) | (((sz >> 1) & 1u) << 15);
+    };
+    int half_src[4], half_packed[2], half_unpacked[4];
+    regs_vec(half_src, 1, 4); regs_vec(half_packed, 4, 2); regs_vec(half_unpacked, 8, 4);
+    c.v[half_src[0]].f = 1.0f; c.v[half_src[1]].f = -2.0f;
+    c.v[half_src[2]].f = 0.5f; c.v[half_src[3]].f = 3.0f;
+    c.vctrl[CTRL_SPFX] = PFX_IDENT; c.vctrl[CTRL_DPFX] = 0;
+    vfpu_exec(c, 108, half_word(18, 1, 4, 4)); // vf2h.q
+    check_i("vf2h.q packed pair 0", (int32_t)c.v[half_packed[0]].u, (int32_t)0xC0003C00u);
+    check_i("vf2h.q packed pair 1", (int32_t)c.v[half_packed[1]].u, (int32_t)0x42003800u);
+    vfpu_exec(c, 112, half_word(19, 4, 8, 2)); // vh2f.p
+    check("vh2f.p lane 0", c.v[half_unpacked[0]].f, 1.0f);
+    check("vh2f.p lane 1", c.v[half_unpacked[1]].f, -2.0f);
+    check("vh2f.p lane 2", c.v[half_unpacked[2]].f, 0.5f);
+    check("vh2f.p lane 3", c.v[half_unpacked[3]].f, 3.0f);
+
     std::printf("%d fallos en pruebas VFPU\n", failures);
     return failures ? 1 : 0;
 }
