@@ -802,6 +802,10 @@ public class GameActivity extends SDLActivity {
 
     @Override
     public void onBackPressed() {
+        if (bluetoothTransport != null && bluetoothTransport.connectionPending()) {
+            bluetoothTransport.cancel();
+            return;
+        }
         if (touchAddPanel != null) {
             closeAddControlPicker();
             return;
