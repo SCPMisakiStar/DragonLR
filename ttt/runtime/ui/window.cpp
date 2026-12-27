@@ -1543,10 +1543,14 @@ static void android_poll_events() {
             if ((x - 0.90f) * (x - 0.90f) + (y - 0.55f) * (y - 0.55f) < 0.075f * 0.075f) b |= 0x2000u;
             if ((x - 0.68f) * (x - 0.68f) + (y - 0.55f) * (y - 0.55f) < 0.075f * 0.075f) b |= 0x8000u;
             if ((x - 0.79f) * (x - 0.79f) + (y - 0.79f) * (y - 0.79f) < 0.075f * 0.075f) b |= 0x1000u;
+        } else if (y < 0.22f && x >= 0.44f && x < 0.60f) {
+            b |= 0x0001u; // Select
+        } else if (y < 0.22f && x >= 0.60f && x < 0.75f) {
+            b |= 0x0008u; // Start
         } else if (y < 0.22f && x < 0.25f) {
-            b |= 0x0100u;
+            b |= 0x0100u; // L
         } else if (y < 0.22f && x > 0.75f) {
-            b |= 0x0200u;
+            b |= 0x0200u; // R
         }
     }
     android_buttons = b;
@@ -1660,7 +1664,7 @@ void psp_window_target(int* w, int* h) {
 }
 double psp_window_fps() { return android_fps_value; }
 double psp_window_aspect() { return 480.0 / 272.0; }
-uint32_t psp_window_buttons() { android_poll_events(); return android_buttons; }
+uint32_t psp_window_buttons() { return android_buttons; }
 void psp_window_sample() { android_poll_events(); }
 void psp_window_lat(int, int) {}
 void psp_window_busy(int, int, int) {}
@@ -1678,7 +1682,6 @@ void psp_window_stick(uint8_t* x, uint8_t* y) {
     if (y) *y = android_stick_y;
 }
 int psp_input_local(int, uint32_t* buttons, uint8_t* x, uint8_t* y) {
-    android_poll_events();
     if (buttons) *buttons = android_buttons;
     if (x) *x = android_stick_x;
     if (y) *y = android_stick_y;
