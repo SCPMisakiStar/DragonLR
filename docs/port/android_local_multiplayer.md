@@ -109,3 +109,23 @@ The old direct-connect path is especially relevant to LAN/hotspot: it accepts a 
 ## Updated first implementation milestone
 
 Port the minimal direct UDP host/join and input synchronization path behind `PortOnlineBackend`, preserving the target branch's `state.c`. Do not restore room codes, TURN, spectators, chat, or the old Launcher UI as part of this first milestone. Add explicit host/join controls only after the backend lifecycle and two-device tests are in place.
+
+
+## Engine lifecycle confirmed for the LAN backend
+
+A second source-level trace confirms the integration points and narrows the migration:
+
+- `port/src/gs/state.c` exposes `Port_SessionRequest(role, address, port)`. At the next game-thread vertical blank, `Port_SessionPoll()` saves the player's current state, calls `Port_NetSessionBegin()`, and restores the boot snapshot so both devices enter the same initial game state. On return, `Port_SessionReturn()` calls `Port_NetSessionEnd()` and restores the player's own state. This existing mechanism must be used; the LAN screen must not restart or overwrite the Android process.
+- `port/src/plat_stub.c` calls `Port_NetBeginTick(gPortVBlanks)` once per vertical blank.
+- `src/sys/pad.c` routes both pad reads through `Port_NetInput(player, data)` whenever `Port_NetActive()` is true. A lockstep backend can therefore sample the local controller once in `begin_tick`, exchange that tick's input, and return the local/remote 18-byte pad records through `input`. Sampling only inside `input` would deadlock when the local player is player 2, because the engine reads pad 0 before pad 1.
+- `port/tools/undefined.py` compiles every `port/src/gs/*.c` file automatically, so a new backend source in that directory is included without a separate CMake source-list edit.
+- The Android manifest already grants `INTERNET`; UDP unicast host/join does not require NSD or Bluetooth permissions. Discovery permissions and multicast handling can be added later, only when NSD is implemented.
+
+### First UDP implementation requirements
+
+1. Lazily install the LAN backend through the current seam; do not activate it for ordinary offline play.
+2. Host binds a UDP port; joiner retries a versioned hello until it receives a compatible response. Both sides validate the gameplay fingerprint before entering the session.
+3. Complete a short ready/ack exchange before `Port_SessionPoll()` restores the common boot snapshot.
+4. At each VBlank, sample the local 18-byte pad once, transmit it with the tick number, and wait for the matching remote tick. Reject stale, malformed, or wrong-peer datagrams; use bounded waits and a clear disconnect path.
+5. Keep rollback disabled in the first lockstep milestone. Do not claim latency hiding or rollback until the state ring and resimulation path are wired and tested.
+6. Expose host/join and the manual peer address in the in-game multiplayer screen. Automatic LAN discovery is a follow-up; hotspot mode reuses the same host/join path after the second device joins the hotspot.
