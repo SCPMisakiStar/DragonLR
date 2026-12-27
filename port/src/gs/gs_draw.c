@@ -23,6 +23,9 @@
 #include <string.h>
 #include <time.h>
 #include <SDL3/SDL.h>   /* the one window both back ends share */
+#ifdef __ANDROID__
+#include <SDL3/SDL_system.h> /* shared app-data path for installed artwork */
+#endif
 #include "gs_internal.h"
 #include "gs_draw.h"
 #include "ui.h"         /* PortVideo and the window helpers */
@@ -1679,12 +1682,23 @@ static GsTex tbo_texture(uint32_t id) {
             snprintf(path, sizeof(path), "EU disc PZS3EU0.AFS selector texture %u", (unsigned)id);
         }
     } else {
+#ifdef __ANDROID__
+        /* The installer writes to SDL_GetAndroidExternalStoragePath(). SDL_GetBasePath()
+           points at APK assets on newer SDL builds, while relative SDL_IOFromFile()
+           paths are resolved against internal storage before APK assets. Use the exact
+           external app directory shared with install_tbo_button_art(). */
+        base = SDL_GetAndroidExternalStoragePath();
+#else
         base = SDL_GetBasePath();
-        snprintf(path, sizeof(path), "%stbo/ui/%s.png", base != NULL ? base : "", kTboNames[id]);
-        {
-            SDL_IOStream *io = SDL_IOFromFile(path, "rb");
-            if (io != NULL) png = SDL_LoadPNG_IO(io, true);
+#endif
+        if (base != NULL && base[0] != '\0') {
+            snprintf(path, sizeof(path), "%s/tbo/ui/%s.png", base, kTboNames[id]);
+            {
+                SDL_IOStream *io = SDL_IOFromFile(path, "rb");
+                if (io != NULL) png = SDL_LoadPNG_IO(io, true);
+            }
         }
+#ifndef __ANDROID__
         if (png == NULL) {
             snprintf(path, sizeof(path), "tbo/ui/%s.png", kTboNames[id]);
             {
@@ -1692,6 +1706,7 @@ static GsTex tbo_texture(uint32_t id) {
                 if (io != NULL) png = SDL_LoadPNG_IO(io, true);
             }
         }
+#endif
     }
     rgba = png != NULL ? SDL_ConvertSurface(png, SDL_PIXELFORMAT_RGBA32) : NULL;
     if (png != NULL) {
