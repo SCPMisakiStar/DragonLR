@@ -191,6 +191,7 @@ int Port_BluetoothDiscoveryStart(void) {
 
 void Port_BluetoothDiscoveryStop(void) { bridge_stop_discovery(); }
 int Port_BluetoothDeviceCount(void) { return bridge_device_count(); }
+int Port_BluetoothStatus(void) { return bridge_status(); }
 void Port_BluetoothDeviceName(int index, char *out, int capacity) {
     bridge_string(sDeviceName, index, out, capacity);
 }
