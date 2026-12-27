@@ -75,26 +75,31 @@ final class BluetoothTransport {
     int status() { return status; }
     String error() { return error; }
 
-    private boolean hasPermissions() {
+    private boolean hasPermissions(int action) {
         if (Build.VERSION.SDK_INT >= 31) {
-            return activity.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
-                    && activity.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
-                    && activity.checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE) == PackageManager.PERMISSION_GRANTED;
+            boolean connect = activity.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)
+                    == PackageManager.PERMISSION_GRANTED;
+            boolean scan = action != 2 || activity.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN)
+                    == PackageManager.PERMISSION_GRANTED;
+            boolean advertise = action != 1 || activity.checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE)
+                    == PackageManager.PERMISSION_GRANTED;
+            return connect && scan && advertise;
         }
-        return activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        return action != 2 || activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
     }
 
     private boolean requestPermissions(int action) {
-        if (hasPermissions()) return true;
+        if (hasPermissions(action)) return true;
         pendingAction = action;
         status = PERMISSION;
         if (Build.VERSION.SDK_INT >= 31) {
-            activity.requestPermissions(new String[] {
-                    Manifest.permission.BLUETOOTH_SCAN,
-                    Manifest.permission.BLUETOOTH_CONNECT,
-                    Manifest.permission.BLUETOOTH_ADVERTISE
-            }, REQUEST_PERMISSIONS);
-        } else {
+            ArrayList<String> requested = new ArrayList<>();
+            requested.add(Manifest.permission.BLUETOOTH_CONNECT);
+            if (action == 2) requested.add(Manifest.permission.BLUETOOTH_SCAN);
+            if (action == 1) requested.add(Manifest.permission.BLUETOOTH_ADVERTISE);
+            activity.requestPermissions(requested.toArray(new String[0]), REQUEST_PERMISSIONS);
+        } else if (action == 2) {
             activity.requestPermissions(new String[] { Manifest.permission.ACCESS_FINE_LOCATION },
                     REQUEST_PERMISSIONS);
         }
@@ -264,7 +269,10 @@ final class BluetoothTransport {
             BluetoothServerSocket listener = null;
             try {
                 listener = adapter.listenUsingRfcommWithServiceRecord("Tenkaichi Duo", SERVICE_UUID);
-                synchronized (lock) { serverSocket = listener; }
+                synchronized (lock) {
+                    if (stopped) { closeQuietly(listener); return; }
+                    serverSocket = listener;
+                }
                 BluetoothSocket accepted = listener.accept();
                 synchronized (lock) { serverSocket = null; }
                 closeQuietly(listener);
@@ -369,7 +377,10 @@ final class BluetoothTransport {
             else if (action == 2) beginDiscovery();
             else if (action == 3) beginConnectAfterPermission();
         } else if (requestCode == REQUEST_DISCOVERABLE) {
-            if (resultCode == Activity.RESULT_CANCELED) fail("Se cancelo la visibilidad Bluetooth.");
+            if (resultCode == Activity.RESULT_CANCELED) {
+                stop();
+                fail("Se cancelo la visibilidad Bluetooth.");
+            }
         }
     }
 
