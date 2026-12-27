@@ -7,20 +7,21 @@ Copia la carpeta `The_World` dentro de:
 Activa **The World** en F1 > Mods.
 
 ## Audio
-Coloca el MP3 original dentro de la carpeta `The_World` y renómbralo exactamente:
-`za_warudo.mp3`
+Coloca estos dos archivos dentro de la carpeta `The_World`, respetando exactamente sus nombres:
 
-No lo dividas ni elimines la pausa interna. El mod reproduce el archivo completo.
+- `Activación.mp3`
+- `Desactivación.mp3`
 
 ## Uso
 En un combate local de dos luchadores, pulsa **L1 + Círculo**.
 
-1. Al iniciar el MP3, se congela el tiempo.
-2. El tiempo permanece congelado durante el primer efecto, la separación de silencio y el segundo efecto.
-3. Al terminar por completo el MP3, se reanuda el tiempo.
-4. El estado del mod y del motor se restablece para permitir nuevas activaciones durante el mismo combate.
+1. El tiempo se detiene inmediatamente y comienza `Activación.mp3`.
+2. Cuando termina el audio de activación, transcurren 10 segundos más con el tiempo detenido.
+3. El audio `Desactivación.mp3` comienza 8.163 segundos después de terminar la activación.
+4. La desactivación dura 1.837 segundos; al terminar, se reanuda el tiempo exactamente 10 segundos después del final de la activación.
+5. El estado del mod y del motor se restablece para permitir nuevas activaciones durante el mismo combate.
 
 La primera versión está limitada a combates locales de dos luchadores; no se activa en partidas online.
 
 ## Nota técnica
-La congelación nativa conserva un límite de seguridad de 450 frames para evitar que un fallo o la desactivación del mod deje al rival congelado indefinidamente. El audio debe terminar antes de ese límite.
+El límite de seguridad nativo es de 900 frames (aproximadamente 15 segundos a 60 FPS), para que el tiempo no quede detenido indefinidamente si el mod o uno de los audios falla.
