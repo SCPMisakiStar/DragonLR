@@ -165,25 +165,14 @@ void Ps_PageGs(s32 on) {
 }
 
 void Ps_PageSet(void) {
-    /* The GS viewport follows the device aspect ratio. Keep this menu's 512x448
-       design at its original 4:3 display shape inside that viewport: scale X
-       uniformly against the wider viewport and centre the page. This prevents
-       backgrounds, panels, text and button art from being stretched on 16:9,
-       21:9 and other non-4:3 displays. Y remains at the native page scale. */
-    f32 aspect = (f32)Port_PageAspectMilli();
-    f32 horizontal = aspect > 0.0f ? 1333.333f / aspect : 1.0f;
-
-    if (horizontal > 1.0f) {
-        horizontal = 1.0f;
-    }
-    if (horizontal < 0.25f) {
-        horizontal = 0.25f;
-    }
-
+    /* The GS viewport already follows the selected display aspect ratio.
+       Keep the menu's native 512x448 coordinate system: the renderer expands
+       its page horizontally, while Port_MenuTextNarrow() compensates glyph
+       width so text stays crisp and keeps its intended letter proportions. */
     sPsRaw = 0;
-    sPsPw = 512.0f * horizontal;
+    sPsPw = 512.0f;
     sPsPh = 448.0f;
-    sPsPx = (512.0f - sPsPw) * 0.5f;
+    sPsPx = 0.0f;
     sPsPy = 0.0f;
 }
 
