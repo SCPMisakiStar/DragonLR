@@ -859,6 +859,17 @@ void Port_SessionRequest(int role, const char *address, int port) {
     sReq = 1;
 }
 
+/* Cancel a local host/join attempt without waiting for its transport timeout. The game is
+   still in its saved local menu state until the handshake succeeds, so no state restore is needed. */
+void Port_SessionCancel(void) {
+    if (sReq || sSessionStarting) {
+        sReq = 0;
+        Port_NetSessionEnd();
+        sSessionStarting = 0;
+        sOwnKept = 0;
+    }
+}
+
 void Port_SessionRequestBluetooth(int role, const char *address) {
     extern void Port_BluetoothInstall(void);
     Port_BluetoothInstall();
