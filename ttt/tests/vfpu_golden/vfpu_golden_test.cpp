@@ -51,6 +51,15 @@ int main() {
     check("spfx reverse swizzle lane 2", c.v[lanes[2]].f, 20.0f);
     check("spfx reverse swizzle lane 3", c.v[lanes[3]].f, 10.0f);
 
+    // SPFX absolute-value and per-lane negation are independent controls.
+    c.vctrl[CTRL_SPFX] = 0xE4u | (1u << 8) | (1u << 19);
+    c.vctrl[CTRL_TPFX] = PFX_IDENT;
+    for (int i=0;i<4;i++) { c.v[lhs[i]].f = -float(i + 2); c.v[rhs[i]].f = 0.0f; }
+    vfpu_exec(c, 15, vec(0x18, 0, 1, 2, 4));
+    check("spfx absolute lane", c.v[lanes[0]].f, 2.0f);
+    check("spfx untouched sign lane", c.v[lanes[1]].f, -3.0f);
+    check("spfx negate lane", c.v[lanes[3]].f, 5.0f);
+
     // TPFX constants select {0, 1, 2, 0.5} independently for each quad lane.
     c.vctrl[CTRL_SPFX] = PFX_IDENT;
     c.vctrl[CTRL_TPFX] = 0xE4u | (0xFu << 12);
