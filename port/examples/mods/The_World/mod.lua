@@ -1,7 +1,7 @@
 local AUDIO_ID = "the_world"
 
-local ACTIVATION_AUDIO = "Activación.mp3"
-local DEACTIVATION_AUDIO = "Desactivación.mp3"
+local ACTIVATION_AUDIO = "Activacion.mp3"
+local DEACTIVATION_AUDIO = "Desactivacion.mp3"
 
 -- Measured from the supplied MP3 files.
 local HOLD_AFTER_ACTIVATION = 10.0
