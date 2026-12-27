@@ -45,7 +45,7 @@ public final class TttEngineInstaller {
         File current = new File(context.getFilesDir(), "tttrecomp-engine/current");
         File manifest = new File(current, "manifest.json");
         File library = new File(current, "lib/libtttrecomp.so");
-        if (!manifest.isFile() || !library.isFile()) return false;
+        if (!manifest.isFile() || !library.isFile() || !isArm64ElfSharedObject(library)) return false;
         try {
             JSONObject data = new JSONObject(readText(manifest));
             return PACKAGE_FORMAT.equals(data.optString("format"))
@@ -118,7 +118,9 @@ public final class TttEngineInstaller {
                     || !ABI.equals(manifest.optString("abi"))) {
                 throw new Exception("El paquete no corresponde al formato Android ARM64 esperado.");
             }
-            if (libraryFile.length() == 0) throw new Exception("La biblioteca del motor está vacía.");
+            if (!isArm64ElfSharedObject(libraryFile)) {
+                throw new Exception("La biblioteca del motor no es un ELF compartido Android ARM64 válido.");
+            }
 
             deleteRecursively(backup);
             File current = new File(root, "current");
@@ -160,7 +162,9 @@ public final class TttEngineInstaller {
             ZipEntry entry;
             byte[] buffer = new byte[32 * 1024];
             long expanded = 0;
+            int entryCount = 0;
             while ((entry = zip.getNextEntry()) != null) {
+                if (++entryCount > 4096) throw new Exception("El paquete contiene demasiadas entradas.");
                 File output = new File(destination, entry.getName());
                 String canonical = output.getCanonicalPath();
                 if (!canonical.startsWith(root)) throw new Exception("El paquete contiene una ruta no válida.");
@@ -180,6 +184,29 @@ public final class TttEngineInstaller {
                 }
                 zip.closeEntry();
             }
+        }
+    }
+
+    private static boolean isArm64ElfSharedObject(File file) {
+        byte[] header = new byte[64];
+        try (InputStream input = new FileInputStream(file)) {
+            int offset = 0;
+            while (offset < header.length) {
+                int count = input.read(header, offset, header.length - offset);
+                if (count < 0) break;
+                offset += count;
+            }
+            if (offset < header.length) return false;
+            int type = (header[16] & 0xff) | ((header[17] & 0xff) << 8);
+            int machine = (header[18] & 0xff) | ((header[19] & 0xff) << 8);
+            long version = (header[20] & 0xffL) | ((header[21] & 0xffL) << 8)
+                    | ((header[22] & 0xffL) << 16) | ((header[23] & 0xffL) << 24);
+            return (header[0] & 0xff) == 0x7f && header[1] == 'E'
+                    && header[2] == 'L' && header[3] == 'F'
+                    && header[4] == 2 && header[5] == 1 && header[6] == 1
+                    && type == 3 && machine == 183 && version == 1;
+        } catch (Exception ignored) {
+            return false;
         }
     }
 
