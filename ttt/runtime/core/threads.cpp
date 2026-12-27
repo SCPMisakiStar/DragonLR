@@ -100,7 +100,8 @@ static void fb_back() {}
 static bool fb_wanted() { return false; }
 #endif
 
-static GuestThread* mine() { return (actual >= 0 && actual < (int)threads.size()) ? threads[actual] : nullptr; }
+static thread_local GuestThread* current_guest = nullptr;
+static GuestThread* mine() { return current_guest; }
 
 static void give_turn(int dst_v) {
     { std::lock_guard<std::mutex> g(M); actual = dst_v; }
@@ -123,6 +124,9 @@ void psp_yield() {
     if (fb_on) { fb_back(); return; }
     give_turn(-1);
     wait_turn(id);
+    // Shutdown wakes blocked guest threads. Exit through this thread's
+    // setjmp boundary instead of resuming emulated code after shutdown.
+    if (stop_fn) psp_thread_exit();
 }
 
 void psp_block(uint64_t until_us) {
@@ -148,6 +152,7 @@ void psp_thread_exit() {
 }
 
 static void body(GuestThread* h) {
+    current_guest = h;
     if (!fb_on) wait_turn(h->id);
     if (!stop_fn) {
         if (setjmp(h->out_buf) == 0) {
@@ -165,6 +170,7 @@ static void body(GuestThread* h) {
     }
     h->state = 3;
     if (!fb_on) give_turn(-1);
+    current_guest = nullptr;
 }
 
 int psp_thread_create(uint32_t entry_pc, uint32_t stack_top, int prio) {
