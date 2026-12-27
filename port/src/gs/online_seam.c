@@ -34,6 +34,10 @@ int Port_NetActive(void) {
     return sBackend != NULL && sBackend->active != NULL && sBackend->active();
 }
 
+int Port_NetConnecting(void) {
+    return sBackend != NULL && sBackend->connecting != NULL && sBackend->connecting();
+}
+
 int Port_NetSession(void) {
     return Port_NetActive() && sBackend->session != NULL && sBackend->session();
 }
