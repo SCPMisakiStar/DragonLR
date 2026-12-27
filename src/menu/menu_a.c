@@ -7,6 +7,9 @@ extern void Port_NetLeave(void);
 #include "sys/pad.h"
 #include "sys/save.h"
 #ifdef PORT
+#include "menu/port_screen.h"
+#endif
+#ifdef PORT
 extern void Port_MenuPage(int screen); /* port/src/gs_marker.c: widescreen menus */
 extern void Port_MenuFill(int on);
 #endif
@@ -208,7 +211,7 @@ void MainMenu_Init(s32 section) {
         /* Item 4, "Dragon Net Battle", has its plate, label and voiced lines on the disc and no mode behind it (the Wii
            version's online mode). The port's online play was taken out to be rebuilt: it is not listed, and the
            entry made for it (MAINMENU_TBO) is kept out of the list too. */
-        if (i == 4 || i == MAINMENU_TBO) {
+        if (i == 4) {
             continue;
         }
 #else
@@ -566,6 +569,13 @@ void MainMenu_Input(s32 *result) {
             MAINMENU_COUNT();
             MAINMENU_CHOOSE(70);
             break;
+#ifdef PORT
+        case MAINMENU_TBO:
+            MAINMENU_COUNT();
+            gPortScreen = PORT_SCREEN_MULTIPLAYER;
+            MAINMENU_CHOOSE(MPROG_MODE_PORT_SCREEN);
+            break;
+#endif
         }
         MainMenu_PlateGoto(0, "fl_ok");
         Snd_PlaySe(1, 1);
