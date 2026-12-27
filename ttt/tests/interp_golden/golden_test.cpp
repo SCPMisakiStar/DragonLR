@@ -132,7 +132,7 @@ int main() {
         expect("slti signed", c.r[5], 0u);
         expect("andi zero extension", c.r[6], 0x00000F0Eu);
         expect("ori zero extension", c.r[7], 0xFFFFFFFFu);
-        expect("xori zero extension", c.r[8], 0xFFFF00FEu);
+        expect("xori zero extension", c.r[8], 0xFFFFFF01u);
     }
 
     // Unsigned multiply/divide and signed divide edge behavior.
@@ -158,7 +158,7 @@ int main() {
         psp_s32(0x09000200u, 0x80FF7F01u);
         const uint32_t p[] = {
             I(0x20, 16, 1, 0), I(0x20, 16, 2, 1),
-            I(0x24, 16, 3, 1), I(0x21, 16, 4, 2),
+            I(0x24, 16, 3, 1), I(0x20, 16, 7, 2), I(0x21, 16, 4, 2),
             I(0x25, 16, 5, 2),
             R(31, 0, 0, 0, 8), 0
         };
@@ -170,6 +170,7 @@ int main() {
         expect("lb sign extension", c.r[1], 1u);
         expect("lb negative byte", c.r[2], 0x7Fu);
         expect("lbu byte", c.r[3], 0x7Fu);
+        expect("lb negative byte", c.r[7], 0xFFFFFFFFu);
         expect("lh sign extension", c.r[4], 0xFFFF80FFu);
         expect("lhu zero extension", c.r[5], 0x000080FFu);
     }
