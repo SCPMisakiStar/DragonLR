@@ -75,6 +75,15 @@ final class BluetoothTransport {
 
     int status() { return status; }
     String error() { return error; }
+    boolean connectionPending() {
+        return status == PERMISSION || status == WAITING || status == CONNECTING;
+    }
+    void cancel() {
+        pendingAction = 0;
+        pendingAddress = null;
+        stop();
+        fail("Conexion Bluetooth cancelada.");
+    }
 
     private boolean hasPermissions(int action) {
         if (Build.VERSION.SDK_INT >= 31) {
