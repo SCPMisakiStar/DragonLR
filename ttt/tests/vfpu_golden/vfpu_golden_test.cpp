@@ -334,6 +334,16 @@ int main() {
     check("vh2f.p lane 2", c.v[half_unpacked[2]].f, 0.5f);
     check("vh2f.p lane 3", c.v[half_unpacked[3]].f, 3.0f);
 
+
+    // VFPU vmin/vmax follow fminf/fmaxf: one NaN selects the numeric operand.
+    c.vctrl[CTRL_SPFX] = PFX_IDENT; c.vctrl[CTRL_TPFX] = PFX_IDENT; c.vctrl[CTRL_DPFX] = 0;
+    c.v[1].f = NAN; c.v[2].f = 7.0f;
+    vfpu_exec(c, 116, vec(0x1B, 0, 1, 2, 1) | (2u << 23));
+    check("vmin selects numeric operand with NaN", c.v[0].f, 7.0f);
+    c.v[1].f = -3.0f; c.v[2].f = NAN;
+    vfpu_exec(c, 120, vec(0x1B, 0, 1, 2, 1) | (3u << 23));
+    check("vmax selects numeric operand with NaN", c.v[0].f, -3.0f);
+
     std::printf("%d fallos en pruebas VFPU\n", failures);
     return failures ? 1 : 0;
 }
