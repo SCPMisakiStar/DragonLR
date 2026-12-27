@@ -9,8 +9,6 @@ bool psp_st_on = false; bool psp_fn_census = false; bool psp_cov_on=false;
 std::atomic<int> watchdog_pause;
 void psp_fn_count_slow(uint32_t, uint32_t) {}
 uint32_t psp_st_slow(int, uint32_t, uint32_t, uint32_t v) { return v; }
-void psp_vfpu(Ctx&, uint32_t pc, uint32_t w) { fprintf(stderr, "vfpu no soportado en el mock 0x%08x %08x\n", pc, w); exit(3); }
-bool psp_vfpu_cc(Ctx&, int) { return false; }
 void psp_fault(const char* w, uint32_t v) { fprintf(stderr, "fault %s %08x\n", w, v); exit(4); }
 void psp_syscall(Ctx&, uint32_t) {}
 void psp_break(Ctx&, uint32_t) {}

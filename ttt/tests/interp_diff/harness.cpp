@@ -33,6 +33,7 @@ int main(int argc, char** argv) {
             if (rng() & 1) for (int i = 1; i < 32; i++) if (rng() & 1) c0.r[i] = (rng() & 1) ? 0 : (uint32_t)(int32_t)(rng() % 9 - 4);
             c0.r[16] = DATA; c0.r[29] = 0x09100000u; c0.r[31] = 0x08800000u;
             for (int i = 0; i < 32; i++) { uint32_t u = rng(); if (rng() % 6 == 0) { float f = (float)(int)(rng() % 200 - 100) / 4; memcpy(&u, &f, 4); } c0.f[i].u = u; }
+            for (int i = 0; i < 128; i++) c0.v[i].u = rng(); for (int i = 0; i < 16; i++) c0.vctrl[i] = rng();
             c0.hi = rng(); c0.lo = rng(); c0.fcc = rng() & 1; c0.fcr31 = (rng() & 0x01000003u);
             uint32_t base = PROGS[p];
             Ctx a = c0, b = c0;

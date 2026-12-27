@@ -2,6 +2,11 @@
 #include <cstdio>
 #include <cmath>
 #include <cfenv>
+#include <cstdlib>
+#include <cstring>
+
+uint8_t* psp_mem;
+uint32_t psp_mem_mask = 0x0FFFFFFFu;
 
 static int failures = 0;
 static void check(const char* name, float got, float want) {
@@ -357,6 +362,131 @@ int main() {
     vfpu_exec(c, 132, (0x37u << 26) | (6u << 23) | (4u << 16) | 0x0007u);
     check("viim destination mask", c.v[4].f, 19.0f);
     c.vctrl[CTRL_DPFX] = 0;
+
+    // ---- transferencias de memoria VFPU y registros ----------------------------------------------
+    psp_mem = (uint8_t*)calloc(0x10000000u, 1);
+    auto mem_op = [](unsigned op, unsigned vt, unsigned rs, int off, bool wb = false) {
+        unsigned hi = (op == 0x32 || op == 0x3A) ? ((vt >> 5) & 3) : ((vt >> 5) & 1);
+        return (op << 26) | (rs << 21) | ((vt & 31) << 16) | ((unsigned)off & 0xFFFCu) | hi | (wb ? 2u : 0u);
+    };
+    const uint32_t BASE = 0x08900000u;
+    for (int i = 0; i < 16; i++) psp_s32(BASE + 4 * i, 0x100u + (unsigned)i);   // W0..W15 = 0x100 + i
+    c.r[5] = BASE;
+    // lv.s con la parte alta del registro en los bits bajos de la instruccion (S133 = 0x5D)
+    for (int i = 0; i < 128; i++) c.v[i].u = 0xDEAD0000u + (unsigned)i;
+    vfpu_exec(c, 0, mem_op(0x32, 0x5D, 5, 8));
+    check_i("lv.s carga W2 en S133", (int32_t)c.v[vfpu_scalar_slot(0x5D)].u, 0x102);
+    check_i("lv.s no toca el vecino", (int32_t)c.v[vfpu_scalar_slot(0x5D) + 1].u, (int32_t)(0xDEAD0000u + (unsigned)vfpu_scalar_slot(0x5D) + 1));
+    c.v[vfpu_scalar_slot(0x21)].u = 0xCAFE0001u;
+    vfpu_exec(c, 0, mem_op(0x3A, 0x21, 5, 0x40));
+    check_i("sv.s guarda S101", (int32_t)psp_l32(BASE + 0x40), (int32_t)0xCAFE0001u);
+    // lv.q / sv.q con el bit de writeback (vwb.q) y sin el
+    vfpu_exec(c, 0, mem_op(0x36, 4, 5, 16));
+    int q[4]; regs_vec(q, 4, 4);
+    for (int i = 0; i < 4; i++) check_i("lv.q", (int32_t)c.v[q[i]].u, 0x104 + i);
+    for (int wb = 0; wb < 2; wb++) {
+        for (int i = 0; i < 4; i++) c.v[q[i]].u = 0xA0u + (unsigned)i + 16u * wb;
+        vfpu_exec(c, 0, mem_op(0x3E, 4, 5, 0x80, wb));
+        for (int i = 0; i < 4; i++) check_i("sv.q / vwb.q", (int32_t)psp_l32(BASE + 0x80 + 4 * i), (int32_t)(0xA0 + i + 16 * wb));
+    }
+    // lvl.q / lvr.q con la direccion en cada palabra del cuarteto (tablas escritas a mano)
+    static const int LVL[4][4] = {{-1, -1, -1, 0}, {-1, -1, 0, 1}, {-1, 0, 1, 2}, {0, 1, 2, 3}};
+    static const int LVR[4][4] = {{0, 1, 2, 3}, {1, 2, 3, -1}, {2, 3, -1, -1}, {3, -1, -1, -1}};
+    for (int pass = 0; pass < 2; pass++)
+        for (int k = 0; k < 4; k++) {
+            for (int i = 0; i < 4; i++) c.v[q[i]].u = 0x7700u + (unsigned)i;
+            vfpu_exec(c, 0, mem_op(0x35, 4, 5, 16 + 4 * k + (pass ? 2 : 0) * 0) | (pass ? 2u : 0u));
+            for (int i = 0; i < 4; i++) {
+                int src = pass ? LVR[k][i] : LVL[k][i];
+                int32_t want = src < 0 ? (int32_t)(0x7700 + i) : 0x104 + src;
+                check_i(pass ? "lvr.q" : "lvl.q", (int32_t)c.v[q[i]].u, want);
+            }
+        }
+    // carga desalineada de un cuarteto con el par lvr.q + lvl.q (A+12), como hace ulv.q
+    for (int k = 1; k < 4; k++) {
+        for (int i = 0; i < 4; i++) c.v[q[i]].u = 0;
+        vfpu_exec(c, 0, mem_op(0x35, 4, 5, 4 * k) | 2u);
+        vfpu_exec(c, 0, mem_op(0x35, 4, 5, 4 * k + 12));
+        for (int i = 0; i < 4; i++) check_i("ulv.q (lvr.q + lvl.q)", (int32_t)c.v[q[i]].u, 0x100 + k + i);
+    }
+    // svl.q / svr.q: el mismo par guarda un cuarteto desalineado
+    for (int k = 1; k < 4; k++) {
+        for (int i = 0; i < 16; i++) psp_s32(BASE + 0x200 + 4 * i, 0);
+        for (int i = 0; i < 4; i++) c.v[q[i]].u = 0xB0u + (unsigned)i;
+        vfpu_exec(c, 0, mem_op(0x3D, 4, 5, 0x200 + 4 * k) | 2u);
+        vfpu_exec(c, 0, mem_op(0x3D, 4, 5, 0x200 + 4 * k + 12));
+        for (int i = 0; i < 16; i++) {
+            int32_t want = (i >= k && i < k + 4) ? 0xB0 + (i - k) : 0;
+            check_i("usv.q (svr.q + svl.q)", (int32_t)psp_l32(BASE + 0x200 + 4 * i), want);
+        }
+    }
+    // mfv / mtv / mfvc / mtvc
+    c.r[9] = 0x12345678u;
+    vfpu_exec(c, 0, (0x12u << 26) | (7u << 21) | (9u << 16) | 33u);           // mtv t1, S111
+    check_i("mtv", (int32_t)c.v[vfpu_scalar_slot(33)].u, 0x12345678);
+    c.r[10] = 0;
+    vfpu_exec(c, 0, (0x12u << 26) | (3u << 21) | (10u << 16) | 33u);          // mfv t2, S111
+    check_i("mfv", (int32_t)c.r[10], 0x12345678);
+    vfpu_exec(c, 0, (0x12u << 26) | (7u << 21) | (9u << 16) | (128u + 6u));   // mtvc t1, CC
+    check_i("mtvc", (int32_t)c.vctrl[6], 0x12345678);
+    c.r[11] = 0;
+    vfpu_exec(c, 0, (0x12u << 26) | (3u << 21) | (11u << 16) | (128u + 6u));  // mfvc t3, CC
+    check_i("mfvc", (int32_t)c.r[11], 0x12345678);
+    c.vctrl[6] = 0x3Fu;
+    // vnop / vsync / vflush no cambian el estado ni cuentan como formas sin modelar
+    unsigned before = psp_vfpu_unmodeled;
+    uint32_t snapshot = c.v[3].u;
+    vfpu_exec(c, 0, 0xFFFF0000u); vfpu_exec(c, 0, 0xFFFF0320u); vfpu_exec(c, 0, 0xFFFF040Du);
+    check_i("vnop/vsync/vflush", (int32_t)(c.v[3].u == snapshot && psp_vfpu_unmodeled == before), 1);
+    // vsbz.s y vlgb.s (encodings del desensamblador de prxtool: 0xD0360000 / 0xD0370000)
+    auto bits = [](float f) { uint32_t u; memcpy(&u, &f, 4); return u; };
+    auto flt = [](uint32_t u) { float f; memcpy(&f, &u, 4); return f; };
+    c.v[0].f = 5.0f;
+    vfpu_exec(c, 0, 0xD0360000u | (0u << 8) | 64u);
+    check("vsbz.s 5.0 -> 1.25", c.v[64].f, 1.25f);
+    c.v[0].f = 0.0f; c.v[64].f = 7.0f;
+    vfpu_exec(c, 0, 0xD0360000u | (0u << 8) | 64u);
+    check("vsbz.s 0 pasa", c.v[64].f, 0.0f);
+    c.v[0].u = 0x7FC00001u;
+    vfpu_exec(c, 0, 0xD0360000u | (0u << 8) | 64u);
+    check_i("vsbz.s NaN pasa", (int32_t)c.v[64].u, 0x7FC00001);
+    c.v[0].f = 8.0f;
+    vfpu_exec(c, 0, 0xD0370000u | (0u << 8) | 64u);
+    check("vlgb.s 8.0 -> 3", c.v[64].f, 3.0f);
+    c.v[0].f = 0.25f;
+    vfpu_exec(c, 0, 0xD0370000u | (0u << 8) | 64u);
+    check("vlgb.s 0.25 -> -2", c.v[64].f, -2.0f);
+    c.v[0].f = 0.0f;
+    vfpu_exec(c, 0, 0xD0370000u | (0u << 8) | 64u);
+    check_i("vlgb.s 0 -> -inf", (int32_t)(bits(c.v[64].f) == bits(-INFINITY)), 1);
+    (void)flt;
+    // vpfxs/vpfxt/vpfxd: el bit 23 es don't-care
+    for (int b = 0; b < 2; b++) {
+        c.vctrl[CTRL_SPFX] = c.vctrl[CTRL_TPFX] = c.vctrl[CTRL_DPFX] = 0;
+        vfpu_exec(c, 0, 0xDC000000u | (b << 23) | 0x12345u);
+        vfpu_exec(c, 0, 0xDD000000u | (b << 23) | 0x23456u);
+        vfpu_exec(c, 0, 0xDE000000u | (b << 23) | 0x0ABCu);
+        check_i("vpfxs/t/d bit23", (int32_t)(c.vctrl[CTRL_SPFX] == 0x12345 && c.vctrl[CTRL_TPFX] == 0x23456 && c.vctrl[CTRL_DPFX] == 0xABC), 1);
+    }
+    // vt4444.q / vt5551.q / vt5650.q (0xD0598080 / 0xD05A8080 / 0xD05B8080): quad RGBA8888 -> 2 palabras de 2x16 bits
+    {
+        int rs_[4], rd_[4];
+        regs_vec(rs_, 0, 4); regs_vec(rd_, 4, 2);
+        const uint32_t px[4] = {0xFF80FF40u, 0x00112233u, 0x80FFFFFFu, 0x7F000000u};
+        auto load = [&]() { for (int i = 0; i < 4; i++) c.v[rs_[i]].u = px[i]; c.v[rd_[0]].u = c.v[rd_[1]].u = 0xDEADBEEFu; };
+        auto p4444 = [](uint32_t in) { return ((in >> 4) & 0xF) | ((in >> 8) & 0xF0) | ((in >> 12) & 0xF00) | ((in >> 16) & 0xF000); };
+        auto p5551 = [](uint32_t in) { return ((in >> 3) & 0x1F) | ((in >> 6) & 0x3E0) | ((in >> 9) & 0x7C00) | ((in >> 16) & 0x8000); };
+        auto p5650 = [](uint32_t in) { return ((in >> 3) & 0x1F) | ((in >> 5) & 0x7E0) | ((in >> 8) & 0xF800); };
+        const uint32_t ops[3] = {0xD0598080u, 0xD05A8080u, 0xD05B8080u};
+        const char* nm[3] = {"vt4444.q", "vt5551.q", "vt5650.q"};
+        for (int k = 0; k < 3; k++) {
+            uint32_t (*f)(uint32_t) = k == 0 ? +p4444 : k == 1 ? +p5551 : +p5650;
+            load();
+            unsigned b = psp_vfpu_unmodeled;
+            vfpu_exec(c, 0, ops[k] | (4u << 0) | (0u << 8));
+            check_i(nm[k], (int32_t)(c.v[rd_[0]].u == (f(px[0]) | (f(px[1]) << 16)) && c.v[rd_[1]].u == (f(px[2]) | (f(px[3]) << 16)) && psp_vfpu_unmodeled == b), 1);
+        }
+    }
 
     std::printf("%d fallos en pruebas VFPU\n", failures);
     return failures ? 1 : 0;

@@ -2,6 +2,7 @@
 #include "psp.h"
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #define VFX_AI inline __attribute__((always_inline))
 void psp_vfpu(Ctx& c, uint32_t pc, uint32_t w);
 inline int psp_vfx_on = 1;
@@ -239,20 +240,74 @@ static inline int32_t f2i_sat(double v) {
     return (int32_t)v;
 }
 
+// Contador de formas sin modelar: tests/vfpu_coverage lo usa para auditar la cobertura real.
+inline unsigned psp_vfpu_unmodeled = 0;
 static void __attribute__((noinline)) vfpu_no(Ctx& c, uint32_t pc, uint32_t w, const char* que) {
     (void)c;
+    psp_vfpu_unmodeled++;
     static int n = 0;
     if (n++ < 40) fprintf(stderr, "vfpu sin cubrir (%s) 0x%08X en 0x%08X\n", que, w, pc);
 }
 
+// Indice del registro de banco (matriz*4 + columna + fila*32) de cada registro escalar S000..S733.
+static inline int vfpu_scalar_slot(int imm) { int r[1]; regs_vec(r, imm & 0x7F, 1); return r[0]; }
+
+// lv.s lv.q lvl.q lvr.q sv.s sv.q svl.q svr.q (vwb.q = sv.q con el bit de writeback, que se ignora).
+// Los dos bits bajos de la direccion se ignoran; lvl/lvr y svl/svr siguen la regla de lwl/lwr/swl/swr
+// aplicada a palabras del cuarteto alineado a 16 bytes. Verificado solo contra el generador original
+// (lv/sv alineados); el caso desalineado sigue la documentacion publica, sin comprobar en hardware.
+static void vfpu_mem(Ctx& c, uint32_t w) {
+    const uint32_t op = w >> 26;
+    const bool single = op == 0x32 || op == 0x3A;
+    const int vt = ((w >> 16) & 0x1F) | (int)((single ? (w & 3) : (w & 1)) << 5);
+    const int rs = (w >> 21) & 31;
+    const int32_t off = (int32_t)(int16_t)(w & 0xFFFC);
+    const uint32_t a = (rs ? c.r[rs] : 0u) + (uint32_t)off;
+    int r[4];
+    regs_vec(r, vt, single ? 1 : 4);
+    switch (op) {
+    case 0x32: c.v[r[0]].u = psp_l32(a); return;
+    case 0x3A: psp_s32(a, c.v[r[0]].u); return;
+    case 0x36: for (int i = 0; i < 4; i++) c.v[r[i]].u = psp_l32(a + 4u * i); return;
+    case 0x3E: for (int i = 0; i < 4; i++) psp_s32(a + 4u * i, c.v[r[i]].u); return;
+    }
+    const uint32_t base = a & ~0xFu;
+    const int k = (int)((a >> 2) & 3);
+    const bool right = (w & 2) != 0;
+    if (op == 0x35) {
+        if (!right) { for (int i = 0; i <= k; i++) c.v[r[3 - k + i]].u = psp_l32(base + 4u * i); }
+        else        { for (int i = 0; i <= 3 - k; i++) c.v[r[i]].u = psp_l32(base + 4u * (k + i)); }
+    } else {
+        if (!right) { for (int i = 0; i <= k; i++) psp_s32(base + 4u * i, c.v[r[3 - k + i]].u); }
+        else        { for (int i = 0; i <= 3 - k; i++) psp_s32(base + 4u * (k + i), c.v[r[i]].u); }
+    }
+}
+
 VFX_AI static void vfpu_exec(Ctx& c, uint32_t pc, uint32_t w) {
     uint32_t op = w >> 26;
+    if (op == 0x32 || op == 0x35 || op == 0x36 || op == 0x3A || op == 0x3D || op == 0x3E) { vfpu_mem(c, w); return; }
+    if (op == 0x3F) return;                              // vnop / vsync / vflush
+    if (op == 0x12) {
+        const int rsf = (w >> 21) & 31, rt = (w >> 16) & 31, imm = w & 0xFF;
+        if (rsf == 3) {                                  // mfv / mfvc
+            if (imm < 128) { if (rt) c.r[rt] = c.v[vfpu_scalar_slot(imm)].u; }
+            else if (imm - 128 < 16) { if (rt) c.r[rt] = c.vctrl[imm - 128]; }
+            return;
+        }
+        if (rsf == 7) {                                  // mtv / mtvc
+            const uint32_t val = rt ? c.r[rt] : 0u;
+            if (imm < 128) c.v[vfpu_scalar_slot(imm)].u = val;
+            else if (imm - 128 < 16) c.vctrl[imm - 128] = val;
+            return;
+        }
+    }
     int n = vec_size(w);
     float s[4] = {0, 0, 0, 0}, t[4] = {0, 0, 0, 0}, d[4] = {0, 0, 0, 0};
 
     if (op == 0x37) {
         // prefixes and immediates
         int sub = (w >> 23) & 7;
+        if (sub < 6) sub &= 6;                           // vpfxs/t/d: bit 23 is don't-care (mask 0xFF000000)
         if (sub == 0) { c.vctrl[CTRL_SPFX] = w & 0xFFFFF; return; }
         if (sub == 2) { c.vctrl[CTRL_TPFX] = w & 0xFFFFF; return; }
         if (sub == 4) { c.vctrl[CTRL_DPFX] = w & 0xFFF; return; }
@@ -541,18 +596,31 @@ VFX_AI static void vfpu_exec(Ctx& c, uint32_t pc, uint32_t w) {
                 if (!dpfx_masked(c, 0)) c.v[rd[0]].u = out;
                 end_pfx(c); return;
             }
+            if (sub == 22 || sub == 23) {                // vsbz.s, vlgb.s (solo escalar)
+                read_vec(c, s, VS(w), 1); apply_pfx(c, CTRL_SPFX, s, 1);
+                uint32_t bits; memcpy(&bits, &s[0], 4);
+                if (sub == 22) {
+                    // rd = (rs es cero o NaN) ? rs : (rs & 0x7FFFFF) | 0x3F800000   (pspdev vfpu-docs)
+                    const bool zero = (bits & 0x7F800000u) == 0, nan = (bits & 0x7FFFFFFFu) > 0x7F800000u;
+                    uint32_t o = (zero || nan) ? bits : ((bits & 0x007FFFFFu) | 0x3F800000u);
+                    memcpy(&d[0], &o, 4);
+                } else {
+                    d[0] = std::logb(s[0]);              // rd = logbf(rs)                  (pspdev vfpu-docs)
+                }
+                apply_dpfx(c, d, VD(w), 1); end_pfx(c); return;
+            }
             vfpu_no(c, pc, w, "op34/1"); end_pfx(c); return;
         }
         if (rs == 2) {
             int sub = (w >> 16) & 0x1F;
-            if (sub >= 26 && sub <= 28) {                // vt4444, vt5551, vt5650: RGBA8888 quad -> 16-bit pair
+            if (sub >= 25 && sub <= 27) {                // vt4444(25), vt5551(26), vt5650(27): RGBA8888 quad -> 16-bit pair
                 int r[4]; regs_vec(r, VS(w), 4);
                 uint32_t col[4];
                 for (int i = 0; i < 4; i++) {
                     uint32_t in = c.v[r[i]].u;
                     uint32_t cr = in & 0xFF, cg = (in >> 8) & 0xFF, cb = (in >> 16) & 0xFF, ca = (in >> 24) & 0xFF;
-                    if (sub == 26) col[i] = ((ca >> 4) << 12) | ((cb >> 4) << 8) | ((cg >> 4) << 4) | (cr >> 4);
-                    else if (sub == 27) col[i] = ((ca >> 7) << 15) | ((cb >> 3) << 10) | ((cg >> 3) << 5) | (cr >> 3);
+                    if (sub == 25) col[i] = ((ca >> 4) << 12) | ((cb >> 4) << 8) | ((cg >> 4) << 4) | (cr >> 4);
+                    else if (sub == 26) col[i] = ((ca >> 7) << 15) | ((cb >> 3) << 10) | ((cg >> 3) << 5) | (cr >> 3);
                     else col[i] = ((cb >> 3) << 11) | ((cg >> 2) << 5) | (cr >> 3);
                 }
                 int rd[4]; regs_vec(rd, VD(w), 2);

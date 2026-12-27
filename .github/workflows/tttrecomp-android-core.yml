@@ -64,6 +64,7 @@ jobs:
           sh ttt/tests/interp_glue/run.sh
           sh ttt/tests/interp_golden/run.sh
           sh ttt/tests/vfpu_golden/run.sh
+          sh ttt/tests/vfpu_coverage/run.sh
 
       - name: Package Android runtime release
         run: |

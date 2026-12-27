@@ -16,6 +16,18 @@ def rs_(): return random.choice(SRC)
 def fr(): return random.randrange(32)
 NOP = 0
 
+def vfpu_basic():
+    c = random.randrange(8)
+    vt = random.randrange(128)
+    off = random.randrange(0, 0x3E0, 4)
+    if c == 0: return (0x32 << 26) | (BASE << 21) | ((vt & 31) << 16) | off | ((vt >> 5) & 3)
+    if c == 1: return (0x3A << 26) | (BASE << 21) | ((vt & 31) << 16) | off | ((vt >> 5) & 3)
+    if c == 2: return (0x36 << 26) | (BASE << 21) | ((vt & 31) << 16) | off | ((vt >> 5) & 1)
+    if c == 3: return (0x3E << 26) | (BASE << 21) | ((vt & 31) << 16) | (off & ~3) | ((vt >> 5) & 1) | (2 if random.random() < .3 else 0)
+    imm = random.randrange(256) if random.random() < .3 else random.randrange(128 + 16)
+    if c in (4, 5): return (0x12 << 26) | (3 << 21) | (rd_() << 16) | imm
+    return (0x12 << 26) | (7 << 21) | (rs_() << 16) | imm
+
 def basic():
     k = random.randrange(100)
     if k < 22:
@@ -57,6 +69,8 @@ def basic():
             return I(op, BASE, rd_(), random.randrange(0, 0x3F0))
         op = random.choice([0x28,0x29,0x2A,0x2B,0x2E])
         return I(op, BASE, rs_(), random.randrange(0, 0x3F0))
+    if k >= 95:
+        return vfpu_basic()
     # FPU
     c = random.randrange(10)
     if c == 0: return R(0, rd_(), fr(), 0, 0, 0x11)                      # mfc1 rt, fs
