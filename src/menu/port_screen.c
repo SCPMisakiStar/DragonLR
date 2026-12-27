@@ -635,6 +635,80 @@ void Ps_Disc(f32 cx, f32 cy, f32 r, u32 mid, u32 edge) {
 
 
 
+/* First usable shell for TenkaichiDuo multiplayer. Transport setup is deliberately kept out of this
+   screen until the common session backend is wired: selecting a transport reports its current implementation state. */
+static s32 PortMultiplayer_Run(void) {
+    static char *const items[] = {
+        "LAN por Wi-Fi",
+        "Punto de acceso",
+        "VPN",
+        "Bluetooth",
+        "Volver"
+    };
+    s32 selected = 0;
+    s32 notice = -1;
+    s32 leaving = 0;
+
+    ColorFade_StartIn(0, 0, 0, 0x14);
+    while (1) {
+        Gfx_BeginFrame();
+        Pad_Update();
+        Snd_Update();
+        ColorFade_Update();
+        Ps_PageSet();
+        Ps_PromptsClear();
+
+        if (!leaving && !ColorFade_IsFadingOut()) {
+            if (Ps_Move(&selected, 5)) {
+                notice = -1;
+            }
+            if (gPad[0].gamePressed & 0x200) {
+                if (selected == 4) {
+                    leaving = 1;
+                    ColorFade_StartOut(0, 0, 0, 0x14);
+                } else {
+                    notice = selected;
+                    Snd_PlaySe(1, 1);
+                }
+            } else if (gPad[0].gamePressed & 0x400) {
+                leaving = 1;
+                ColorFade_StartOut(0, 0, 0, 0x14);
+                Snd_PlaySe(1, 2);
+            }
+        }
+
+        Ps_Rect(0.0f, 0.0f, 512.0f, 448.0f, Ps_Rgba(5, 10, 24, 0xA0), Ps_Rgba(5, 10, 24, 0xA0));
+        Ps_Rect(28.0f, 32.0f, 484.0f, 414.0f, Ps_Rgba(14, 32, 58, 0xE0), Ps_Rgba(7, 16, 34, 0xE0));
+        Ps_Heading(256.0f, 62.0f, "Multijugador", 1.25f, 390.0f, 0x80);
+
+        {
+            s32 i;
+            for (i = 0; i < 5; i++) {
+                Ps_Text(88.0f, 132.0f + (f32)i * 48.0f, items[i], 0.95f, 330.0f, i == selected ? 1 : 0);
+            }
+        }
+
+        if (notice >= 0 && notice < 4) {
+            Ps_Text(256.0f, 350.0f, "Este tipo de conexion aun no esta habilitado.", 0.72f, 390.0f, 4);
+        } else {
+            Ps_Text(256.0f, 350.0f, "Selecciona como quieres conectar los dispositivos.", 0.72f, 390.0f, 0);
+        }
+
+        Ps_Prompt(0, "Seleccionar");
+        Ps_Prompt(4, "Volver");
+        Ps_PromptsDraw();
+        ColorFade_Draw();
+        Gfx_EndFrame(1);
+        Dma_Flush();
+        File_Stub264D90();
+
+        if (ColorFade_IsOutDone()) {
+            break;
+        }
+    }
+    return 0;
+}
+
 s32 PortScreen_Main(void) {
     s32 screen = gPortScreen;
     s32 result = 0;
@@ -644,6 +718,10 @@ s32 PortScreen_Main(void) {
         gMenuArc5 = File_LoadSync(gProgress->baseFile, NULL, 0);
     }
     switch (screen) {
+    case PORT_SCREEN_MULTIPLAYER:
+        result = PortMultiplayer_Run();
+        gProgress->mode = 4;
+        break;
     default:
         gProgress->mode = 4;
         break;
