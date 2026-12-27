@@ -8,6 +8,7 @@ on:
       - "ttt/android/**"
       - "ttt/games/ttt/recomp.txt"
       - "ttt/recompiler/psp_nids.json"
+      - "ttt/tests/**"
       - ".github/workflows/tttrecomp-android-core.yml"
   workflow_dispatch:
 
