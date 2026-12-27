@@ -140,12 +140,40 @@ static const float CONSTANTES[32] = {
     2.302585092994046f, 6.283185307179586f, 0.5235987755982988f, 0.3010299956639812f, 3.321928094887362f,
     0.8660254037844386f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
 
+VFX_AI static void rng_seed(Ctx& c, uint32_t seed) {
+    // The PSP exposes the generator as eight saveable VFPU control registers.
+    for (int i = 0; i < 8; ++i) {
+        uint32_t half = (seed >> ((i / 4) * 16)) & 0xFFFFu;
+        uint32_t nibble = (seed >> (4 * i)) & 0xFu;
+        c.vctrl[8 + i] = 0x3F800000u | half | (nibble << 16);
+    }
+}
+
 VFX_AI static uint32_t rng32(Ctx& c) {
-    // Each PSP thread owns its VFPU random stream; never share it process-wide.
-    uint32_t x = c.vfpu_rng_state ? c.vfpu_rng_state : 0x1234ABCDu;
-    x ^= x << 13; x ^= x >> 17; x ^= x << 5;
-    c.vfpu_rng_state = x ? x : 0x1234ABCDu;
-    return c.vfpu_rng_state;
+    uint32_t* r = &c.vctrl[8];
+    uint32_t a = (r[0] & 0xFFFFu) | (r[4] << 16);
+    uint32_t b = (r[1] & 0xFFFFu) | (r[5] << 16);
+    uint32_t cc = (r[2] & 0xFFFFu) | (r[6] << 16);
+    uint32_t d = (r[3] & 0xFFFFu) | (r[7] << 16);
+    uint32_t carry = 0;
+    for (int i = 0; i < 8; ++i)
+        carry |= ((r[i] >> 16) & 0xFu) << (i * 4);
+
+    a = 69069u * a + 1u;
+    b ^= b << 13; b ^= b >> 17; b ^= b << 5;
+    uint32_t next_d = 2u * d + cc + carry;
+    uint32_t next_carry = (uint32_t)(((uint64_t)cc + (uint64_t)(d >> 1) + (uint64_t)carry) >> 32);
+    cc = d;
+    d = next_d;
+
+    const uint32_t words[4] = {a, b, cc, d};
+    for (int i = 0; i < 8; ++i) {
+        uint32_t word = words[i & 3];
+        uint32_t half = (i < 4) ? (word & 0xFFFFu) : (word >> 16);
+        uint32_t nibble = (next_carry >> (i * 4)) & 0xFu;
+        r[i] = 0x3F800000u | half | (nibble << 16);
+    }
+    return a + b + d;
 }
 
 static inline double round_even(double x) {
@@ -355,7 +383,7 @@ VFX_AI static void vfpu_exec(Ctx& c, uint32_t pc, uint32_t w) {
             int sub = (w >> 16) & 0x1F;
             if (sub == 0) {                              // vrnds: seed
                 int r[1]; regs_vec(r, VD(w), 1);
-                c.vfpu_rng_state = c.v[r[0]].u ? c.v[r[0]].u : 0x1234ABCDu;
+                rng_seed(c, c.v[r[0]].u);
                 end_pfx(c); return;
             }
             if (sub >= 1 && sub <= 3) {                  // vrndi, vrndf1, vrndf2
