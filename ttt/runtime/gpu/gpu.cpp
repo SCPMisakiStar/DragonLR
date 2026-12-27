@@ -5659,6 +5659,17 @@ static bool mg_elig(const Fmt&) { return false; }
 static bool fx_elig(const Fmt&, int) { return false; }
 static bool mg_skip(uint32_t) { return false; }
 #endif
+#ifndef _WIN32
+// Android uses the software GE path. Keep desktop-only native-fighter and
+// deferred-GL diagnostics inert while shared primitive code is compiled.
+static bool nf_in = false;
+static int nf_sun = 0;
+static float nf_lv[3] = {0.0f, 0.0f, 0.0f};
+static uint64_t nf_atm = 0;
+static uint64_t nf_n[10] = {};
+static int gv_why_last = 8;
+#endif
+
 static bool gv_prim(const Fmt& fm, int type, int n, bool texture) {
     gv_why_last = 8;
 #ifdef _WIN32
