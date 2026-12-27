@@ -10,6 +10,12 @@ static void check(const char* name, float got, float want) {
         ++failures;
     } else std::printf("PASS %s\n", name);
 }
+static void check_i(const char* name, int32_t got, int32_t want) {
+    if (got != want) {
+        std::fprintf(stderr, "FAIL %s: got %d expected %d\n", name, got, want);
+        ++failures;
+    } else std::printf("PASS %s\n", name);
+}
 static uint32_t vec(unsigned op, unsigned vd, unsigned vs, unsigned vt, unsigned n) {
     unsigned sz = n - 1;
     return (op << 26) | ((sz & 1) << 7) | (((sz >> 1) & 1) << 15) |
@@ -196,6 +202,68 @@ int main() {
     check("vi2f scaled negative", c.v[float_dst[1]].f, -1.5f);
     check("vi2f scaled large positive", c.v[float_dst[2]].f, 512.0f);
     check("vi2f scaled large negative", c.v[float_dst[3]].f, -512.0f);
+
+
+    // Integer destinations obey DPFX masking only; saturation bits do not clamp
+    // integer conversion results.
+    c.vctrl[CTRL_SPFX] = PFX_IDENT;
+    c.vctrl[CTRL_DPFX] = (1u << 9) | 1u; // mask lane 1, set lane-0 saturation
+    for (int i = 0; i < 4; ++i) c.v[cvt_src[i]].f = float(i + 5);
+    c.v[cvt_dst[1]].i = 1234567;
+    vfpu_exec(c, 64, cvt_word(17, 0, 0, 1));
+    check_i("vf2iz dpfx saturation ignored", c.v[cvt_dst[0]].i, 5);
+    check_i("vf2iz dpfx mask preserves lane", c.v[cvt_dst[1]].i, 1234567);
+    check_i("vf2iz dpfx writes unmasked lane", c.v[cvt_dst[2]].i, 7);
+    c.vctrl[CTRL_DPFX] = 0;
+
+    // vi2f accepts source swizzle only: ABS/NEG flags must not alter integers.
+    c.vctrl[CTRL_SPFX] = 0x1Bu | (1u << 16); // reverse lanes plus NEG on lane 0
+    vfpu_exec(c, 68, cvt_word(20, 1, 8, 4));
+    check("vi2f swizzle-only lane 0", c.v[float_dst[0]].f, -512.0f);
+    check("vi2f swizzle-only lane 1", c.v[float_dst[1]].f, 512.0f);
+    check("vi2f swizzle-only ignores neg lane", c.v[float_dst[3]].f, 1.5f);
+    c.vctrl[CTRL_SPFX] = PFX_IDENT;
+
+    // vi2uc.q: pack four fixed-point integers into one byte word.
+    auto pack_word = [](unsigned sub, unsigned n, unsigned vd, unsigned vs) {
+        unsigned sz = n - 1;
+        return (0x34u << 26) | (1u << 21) | (sub << 16) |
+               (vs << 8) | vd | ((sz & 1u) << 7) | (((sz >> 1) & 1u) << 15);
+    };
+    c.v[cvt_src[0]].u = 0x7F000000u;
+    c.v[cvt_src[1]].u = 0x80000000u;
+    c.v[cvt_src[2]].u = 0x40000000u;
+    c.v[cvt_src[3]].u = 0x7FFFFFFFu;
+    c.vctrl[CTRL_SPFX] = 0x1Bu; // reverse source lanes (swizzle only)
+    c.vctrl[CTRL_DPFX] = 0;
+    vfpu_exec(c, 72, pack_word(28, 4, 0, 1));
+    check_i("vi2uc reverse packed bytes", (int32_t)c.v[0].u, (int32_t)0x7F0080FFu);
+
+    // Packed output mask preserves the destination scalar.
+    c.vctrl[CTRL_DPFX] = 1u << 8;
+    c.v[0].u = 0xA5A5A5A5u;
+    vfpu_exec(c, 76, pack_word(28, 4, 0, 1));
+    check_i("vi2uc destination mask", (int32_t)c.v[0].u, (int32_t)0xA5A5A5A5u);
+    c.vctrl[CTRL_DPFX] = 0;
+    c.vctrl[CTRL_SPFX] = PFX_IDENT;
+
+    // vi2s.q packs the high halfword of each integer into two output words.
+    c.v[cvt_src[0]].u = 0x12345678u; c.v[cvt_src[1]].u = 0x89ABCDEFu;
+    c.v[cvt_src[2]].u = 0xFEDCBA98u; c.v[cvt_src[3]].u = 0x76543210u;
+    vfpu_exec(c, 80, pack_word(31, 4, 0, 1));
+    check_i("vi2s packed word 0", (int32_t)c.v[0].u, (int32_t)0x89AB1234u);
+    check_i("vi2s packed word 1", (int32_t)c.v[32].u, (int32_t)0x7654FEDCu);
+
+    // vs2i.p unpacks both halfwords from two source words into four integers.
+    int pair_src[2], unpack_dst[4];
+    regs_vec(pair_src, 1, 2); regs_vec(unpack_dst, 0, 4);
+    c.v[pair_src[0]].u = 0x8001FFFFu;
+    c.v[pair_src[1]].u = 0x7FFF0001u;
+    vfpu_exec(c, 84, pack_word(27, 2, 0, 1));
+    check_i("vs2i unpack low short", (int32_t)c.v[unpack_dst[0]].u, (int32_t)0xFFFF0000u);
+    check_i("vs2i unpack high short", (int32_t)c.v[unpack_dst[1]].u, (int32_t)0x80010000u);
+    check_i("vs2i unpack second word low", (int32_t)c.v[unpack_dst[2]].u, (int32_t)0x00010000u);
+    check_i("vs2i unpack second word high", (int32_t)c.v[unpack_dst[3]].u, (int32_t)0x7FFF0000u);
 
     std::printf("%d fallos en pruebas VFPU\n", failures);
     return failures ? 1 : 0;
