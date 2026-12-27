@@ -12,6 +12,8 @@
 
 #include <arpa/inet.h>
 #include <fcntl.h>
+#include <ifaddrs.h>
+#include <net/if.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -163,18 +165,62 @@ int Port_LanDiscoveryPoll(char *address, int capacity) {
     return 0;
 }
 static void send_discovery_beacon(void) {
-    struct sockaddr_in broadcast;
+    struct sockaddr_in destination;
+    struct ifaddrs *interfaces = NULL, *it;
     uint8_t packet[LAN_HEADER_BYTES];
+    int sent = 0;
     if (sBeaconSocket < 0) return;
     put_u32(packet, LAN_MAGIC);
     packet[4] = LAN_DISCOVERY; packet[5] = LAN_VERSION;
     put_u32(packet + 6, 0);
-    memset(&broadcast, 0, sizeof(broadcast));
-    broadcast.sin_family = AF_INET;
-    broadcast.sin_port = htons(LAN_DISCOVERY_PORT);
-    broadcast.sin_addr.s_addr = htonl(INADDR_BROADCAST);
-    (void)sendto(sBeaconSocket, packet, sizeof(packet), 0,
-                 (const struct sockaddr *)&broadcast, sizeof(broadcast));
+
+    /*
+     * The limited broadcast (255.255.255.255) is not routed consistently by
+     * Android Wi-Fi, hotspots and some access points. Also send to each active
+     * IPv4 interface's directed subnet broadcast (for example 192.168.1.255).
+     * This keeps discovery local to each interface and also covers tethered
+     * networks whose routers suppress the limited broadcast.
+     */
+    if (getifaddrs(&interfaces) == 0) {
+        for (it = interfaces; it != NULL; it = it->ifa_next) {
+            const struct sockaddr_in *broadcast;
+            if (it->ifa_addr == NULL || it->ifa_broadaddr == NULL ||
+                it->ifa_addr->sa_family != AF_INET ||
+                !(it->ifa_flags & IFF_UP) || !(it->ifa_flags & IFF_BROADCAST) ||
+                (it->ifa_flags & IFF_LOOPBACK)) {
+                continue;
+            }
+            broadcast = (const struct sockaddr_in *)it->ifa_broadaddr;
+            if (broadcast->sin_addr.s_addr == htonl(INADDR_ANY) ||
+                broadcast->sin_addr.s_addr == htonl(INADDR_BROADCAST)) {
+                continue;
+            }
+            memset(&destination, 0, sizeof(destination));
+            destination.sin_family = AF_INET;
+            destination.sin_port = htons(LAN_DISCOVERY_PORT);
+            destination.sin_addr = broadcast->sin_addr;
+            if (sendto(sBeaconSocket, packet, sizeof(packet), 0,
+                       (const struct sockaddr *)&destination, sizeof(destination)) ==
+                (ssize_t)sizeof(packet)) {
+                sent++;
+            }
+        }
+        freeifaddrs(interfaces);
+    }
+
+    /* Always retain the standard broadcast as a fallback. */
+    memset(&destination, 0, sizeof(destination));
+    destination.sin_family = AF_INET;
+    destination.sin_port = htons(LAN_DISCOVERY_PORT);
+    destination.sin_addr.s_addr = htonl(INADDR_BROADCAST);
+    if (sendto(sBeaconSocket, packet, sizeof(packet), 0,
+               (const struct sockaddr *)&destination, sizeof(destination)) ==
+        (ssize_t)sizeof(packet)) {
+        sent++;
+    }
+    if (sent == 0) {
+        fprintf(stderr, "bt3: LAN: discovery beacon send failed (%d)\\n", errno);
+    }
 }
 static void close_socket(void) {
     if (sSocket >= 0) {
