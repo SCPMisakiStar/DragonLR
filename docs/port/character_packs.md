@@ -1,8 +1,9 @@
 # Character packs (what the files of one fighter contain)
 
-Source: `personaje_014.zip`, made by Avanzado > Personajes (the launcher's character extractor) from a real install, read with
-`port/tools/analyze_character_pack.py`. Everything below is what the bytes show; what is inference says so. Only one
-character (slot 14) has been opened so far.
+Source: `personaje_014.zip` (Goku, the end-of-series one: three transformations and two fusions), `personaje_000.zip` (Goku, the
+start-of-series one) and `personaje_073.zip` (Broly Z: two transformations, the last one changes his size), made by Avanzado >
+Personajes (the launcher's character extractor) from a real install, read with `port/tools/analyze_character_pack.py`.
+Everything below is what the bytes show; what is inference says so.
 
 ## The container
 
@@ -36,6 +37,46 @@ of 0x40. An entry whose two offsets are equal is empty. Verified on the models, 
 - **Entries 43-51**: eight blocks of 6.5-9 KB starting `FE FF 21 00` (not identified).
 - **Entries 52-251**: 200 blocks of 64 B (one of 128 B) starting `LIPS` (inferred: lip-sync data).
 - Entries 0 and 1 (10,944 and 9,792 B) and a few small ones (17-35) are tables not yet identified. 21 entries are empty.
+
+## What the entries are (the decompiled game says; checked against the files)
+
+`include/battle/bobj_b.h` records which entry of the model pack each battle-object field points at. With the bytes of the
+three fighters:
+
+| Entry | Object field | Size in the three fighters | Differs between fighters | Differs between costumes of one fighter |
+|---:|---|---|---|---|
+| 0, 1 | (not named) | 10,944 B / 9.8-10.2 KB | yes (entry 1 starts `3, <float>`: 2.90, 2.17, 3.02) | no |
+| 2 | model | 278-345 KB | yes | costume 3 and variants |
+| 3-7 | (textures, inferred) | 26-28 KB | yes | costume 3 and variants |
+| 11 | (large block, inferred texture/palette) | 120-159 KB | yes | **yes: this is what a normal costume changes** |
+| 12 (0xC) | `+0x004` | 8,640 B | yes | variants |
+| 13 (0xD) | eye textures (`+0x034`) | | yes | variants |
+| 18 (0x12) | `+0x904`, byte 3 = colour preset row | 8,512 B | yes | no |
+| 19-21 (0x13-0x15) | `+0x908..+0x910` | 704 / 192 / 704 B | yes | no |
+| 22 (0x16) | `+0x924`: 13 ki-blast records of 0x34 bytes (per `combat.md`) | 896 B | yes | **yes (costume 1 of slot 0 differs here)** |
+| 23 (0x17) | `+0x928` movement / chain parameters | 640 B | yes | no |
+| 24, 25 (0x18, 0x19) | `+0x914`, `+0x918` | 256 B, | yes | no |
+| 27 (0x1B) | `+0x91C` general parameters (`BtlParam_*`) | 384 B | yes | no |
+| 28 (0x1C) | `+0x920` | | | |
+| 45 (0x2D) + progress | `+0x0A4` | | | |
+
+So **a fighter's stats, movement and ki blasts are inside the model file** (entries 18-28), not in the file the loader
+requests as `8 + chara*2 + side`. That file (3,424 B, all three fighters) is not a stat table: its header is `1, 8, 8, 4`, then
+section sizes `0x238, 0x880, 0x480` and bytes that look like GS register packets and small indexed pixels. It is probably
+a small side-dependent graphic (inferred, unverified), and its role needs the loader code to settle.
+
+Verified differences between the three fighters, entry by entry: 62 of 252 entries are identical in all three (mostly empty
+or the 64-byte `LIPS` blocks), the rest differ in content even when they have the same size (entry 0, 12, 18-27).
+
+Between costumes of the same fighter (Goku, start): costume 1 differs from costume 0 only in entries 11 and 22; costume 3 and
+the variants also replace the model and entries 2-7 (and 12-13 for variants). A plain costume is therefore a palette/texture
+swap; a different body (variant, costume 3) is a different model.
+
+The `pmdl` header differs per fighter in its four floats (Goku start 20.65, 16.10, 11.93, 3.07; Goku end 15.03, 11.82, 8.19,
+2.41; Broly Z 19.96, 16.15, 11.23, 3.44) and its record count at `+8` (0x45, 0x3D, 0x3F). Broly's costume 1 keeps the same
+floats as costume 0 but other words at `+0x4C` and `+0x50`. Broly's two transformations that change his size are not
+extracted yet: only his base slot (73) was opened, and each transformation is a different model file, so the next sample is
+the slots of his transformations if they have their own number.
 
 ## What this means for custom fighters
 
