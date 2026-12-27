@@ -57,6 +57,7 @@ final class BluetoothTransport {
     private int pendingAction;
     private BluetoothServerSocket serverSocket;
     private BluetoothSocket socket;
+    private BluetoothSocket pendingSocket;
     private InputStream input;
     private OutputStream output;
     private BroadcastReceiver discoveryReceiver;
@@ -254,11 +255,17 @@ final class BluetoothTransport {
             BluetoothSocket candidate = null;
             try {
                 candidate = device.createRfcommSocketToServiceRecord(SERVICE_UUID);
+                synchronized (lock) {
+                    if (stopped) { closeQuietly(candidate); return; }
+                    pendingSocket = candidate;
+                }
                 candidate.connect();
+                synchronized (lock) { pendingSocket = null; }
                 attach(candidate);
             } catch (IOException | SecurityException e) {
+                synchronized (lock) { if (pendingSocket == candidate) pendingSocket = null; }
                 closeQuietly(candidate);
-                fail("No se pudo conectar por Bluetooth: " + e.getMessage());
+                if (!stopped) fail("No se pudo conectar por Bluetooth: " + e.getMessage());
             }
         }, "BT3-Bluetooth-Connect");
         connectionThread.start();
@@ -401,8 +408,10 @@ final class BluetoothTransport {
         stopDiscovery();
         synchronized (lock) {
             closeQuietly(serverSocket);
+            closeQuietly(pendingSocket);
             closeQuietly(socket);
             serverSocket = null;
+            pendingSocket = null;
             socket = null;
             input = null;
             output = null;
