@@ -6,6 +6,17 @@
 #include "patches/all.h"
 #include "gpu/gl.h"
 #include "disc/render_frame.h"
+
+// Shared map state is exported by the game integration.
+extern int psp_map_fx_tok, psp_map_water;
+extern float psp_map_wlevel;
+#ifndef _WIN32
+// Desktop-only native grouped draws are absent from the Android software GE path.
+static bool nf_grp = false;
+// Android does not run the desktop water-shader event bridge.
+static float wat_scol[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+static inline void wse_event(const float*, float, int, float = 0.0f, float = 0.0f) {}
+#endif
 #include <chrono>
 #include <cstdio>
 #include <thread>
@@ -6226,7 +6237,11 @@ static void primitive_one(uint32_t arg) {
             if (part >= 0 && mat >= 0 && toon_mode() == 2) for (auto& t : tpal_sets) if (t.hdr == toon_last_hdr) { int s = metal_slot(t.sig, t.src, mat); if (s >= 0) toon_tp = (toon_tp & ~0xFC00u) | (uint32_t)(s + 1) << 10; break; }
         }
         pqk(4);
+#ifdef _WIN32
         if (!nf_grp && patch_view_cull.val >= 2 && prim_outside(fm, n)) { split_culled[0]++; if (!fm.idx) v_addr += n * fm.stride; return; }
+#else
+        if (patch_view_cull.val >= 2 && prim_outside(fm, n)) { split_culled[0]++; if (!fm.idx) v_addr += n * fm.stride; return; }
+#endif
         if (R[0x1F] & 1) { ge_fog++; ge_fog_col = R[0x5D] & 0xFFFFFF; ge_fog_f1 = f24(R[0x5B]); ge_fog_f2 = f24(R[0x5C]); }
         if (R[0x20] & 1) ge_dither++;
         if (R[0x25] & 1) ge_aa++;
@@ -6377,13 +6392,21 @@ static void primitive_one(uint32_t arg) {
     if (d3) gp_n[type != 3 && type <= 5 && use_strips() ? 5 : type == 3 && fm.idx ? 6 : 7] += (uint64_t)n;
     pqk(5);
     if (type == 3 || type == 4 || type == 5) {
+#ifdef _WIN32
         uint64_t bt = d3 && bmk_on() ? perf_clock() : 0;
-        if (d3 && gv_prim(fm, type, n, texture)) { if (bt) { bmk_mc[fm.wt ? 1 : 0] += perf_clock() - bt; bmk_mp[fm.wt ? 1 : 0]++; } pqk(6); if (pq0) cp_pr[7]++; if (!fm.idx) v_addr += n * fm.stride; return; }
+#endif
+        if (d3 && gv_prim(fm, type, n, texture)) {
+#ifdef _WIN32
+            if (bt) { bmk_mc[fm.wt ? 1 : 0] += perf_clock() - bt; bmk_mp[fm.wt ? 1 : 0]++; }
+#endif
+            pqk(6); if (pq0) cp_pr[7]++; if (!fm.idx) v_addr += n * fm.stride; return;
+        }
+#ifdef _WIN32
         struct BmkCpu { uint64_t t; int k, n; ~BmkCpu() { if (t) { bmk_cpu[k] += perf_clock() - t; bmk_cpv[k] += n; } } } bmk_cpu_{bt ? perf_clock() : 0, fm.wt ? 1 : 0, n};
         static const int cpu_ids[9] = {perf_sub_id("prim CPU: piel"), perf_sub_id("prim CPU: 1D"), perf_sub_id("prim CPU: 50"), perf_sub_id("prim CPU: cel"), perf_sub_id("prim CPU: medida"),
                                        perf_sub_id("prim CPU: agua"), perf_sub_id("prim CPU: captura"), perf_sub_id("prim CPU: otros"), perf_sub_id("prim CPU: sin ruta GPU")};
         GSub cpu_t_(cpu_ids[d3 ? gv_why_last : 8]);
-        struct SlowP { double t; bool d3, tx; int type, n; ~SlowP() {   // a primitive of the CPU path that costs over 2 ms: what it draws
+        struct SlowP { double t; bool d3, tx; int type, n; ~SlowP() {
             if (t <= 0) return;
             double ms = (perf_seconds() - t) * 1000.0;
             static int logs = 0;
@@ -6392,6 +6415,7 @@ static void primitive_one(uint32_t arg) {
             Tex x = tex();
             printf("prim lenta: %.1f ms, %s, tipo %d, %d vertices, textura %s 0x%08X %dx%d fmt %d, motivo %d\n", ms, d3 ? "3D" : "2D", type, n, tx ? "si" : "no", x.dir, x.w, x.h, x.fmt, d3 ? gv_why_last : -1);
         } } slow_p_{gs_on() ? perf_seconds() : 0.0, d3, texture, type, n};
+#endif
         if (d3 && type != 3 && n >= 3 && use_strips()) {
             VC c0, c1, c2;
             read_clip(fm, vert_addr(fm, 0), c0);
@@ -6968,8 +6992,10 @@ static void surf_draw(const LyBlk& b, uint32_t scr, uint32_t scr_end) {
     if (ro && b.ok(ro, 76) && !memcmp(b.p + ro, "BRFL", 4)) {
         rfn = b.u(ro + 4); rw = b.u(ro + 8); rh = b.u(ro + 12);
         for (int i = 0; i < 15; i++) RP[i] = b.f(ro + 16 + 4 * i);
-        for (int k = 0; k < 3; k++) wat_scol[k] = std::min(1.0f, (RP[k] + RP[4 + k]) / 510.0f);   // Enhanced water tint: colorA + colorB
+#ifdef _WIN32
+        for (int k = 0; k < 3; k++) wat_scol[k] = std::min(1.0f, (RP[k] + RP[4 + k]) / 510.0f);
         wat_scol[3] = 1.0f;
+#endif
         rdat = ro + 80; rstep = (size_t)rw * rh + 256 * 12;
         if (!rfn || rw > 512 || rh > 512 || (rw & (rw - 1)) || (rh & (rh - 1)) || !b.ok(rdat, rstep * rfn)) rfn = 0;
     }
@@ -7401,7 +7427,11 @@ static int ptcl_build(const LyBlk& b, uint32_t base, uint32_t end) {
     const bool tf = b.ok(68, 4) && (b.u(68) & 2);   // TTT map with a mod's effects: water from the TTT map, bubbles only (TTT draws its own splashes)
     bool wl = (tf ? psp_map_water != 0 : b.u(60) != 0) && ne >= 5;
     static int envn = 0; static bool stm_on = true, bub_on = true;
-    if ((envn++ & 63) == 0) { const char* e1 = getenv("TTT_BT3_STORM"); stm_on = !(e1 && *e1 == '0'); const char* e2 = getenv("TTT_BT3_BUBBLES"); bub_on = !(e2 && *e2 == '0'); const char* e3 = getenv("TTT_RAIN"); rn_enh = !(e3 && *e3 == '0'); }
+    if ((envn++ & 63) == 0) { const char* e1 = getenv("TTT_BT3_STORM"); stm_on = !(e1 && *e1 == '0'); const char* e2 = getenv("TTT_BT3_BUBBLES"); bub_on = !(e2 && *e2 == '0');
+#ifdef _WIN32
+        const char* e3 = getenv("TTT_RAIN"); rn_enh = !(e3 && *e3 == '0');
+#endif
+    }
     bool bl = bub_on && wl && ne >= 6 && !(b.ok(68, 4) && (b.u(68) & 1));   // EftBubble_Init: entry 17 with 6 images or more; +68 bit 0 = off by the mod
     float wlev = tf ? psp_map_wlevel : b.f(56);
     int n_ev = 0;
@@ -7606,8 +7636,9 @@ static int ptcl_build(const LyBlk& b, uint32_t base, uint32_t end) {
             a.u = a.v = e.u = e.v = 0; a.c = e.c = 0x20606060u;
             rl.push_back(a); rl.push_back(e);
         }
+#ifdef _WIN32
         bool rne = rn_enh && !(split_now >= 1 && split_views > 1);
-        if (rne) {   // Enhanced rain: the atmosphere pass draws it; BT3 lines only until it does
+        if (rne) {
             rn_fno = toon_fno + 1;
             float fl = 0.0f;
             for (auto& t : S.bt) if (t.kind == 0 && t.life && !t.wait && t.lifeMax) fl = std::max(fl, (float)t.life / t.lifeMax);
@@ -7615,6 +7646,7 @@ static int ptcl_build(const LyBlk& b, uint32_t base, uint32_t end) {
             for (int k = 0; k < 2; k++) rn_wind[k] = std::max(-0.4f, std::min(0.4f, S.wnow[k * 2] / 19.6f + (k ? 0.04f : 0.12f)));
         }
         if (rne && rn_drawn && toon_fno + 1 - rn_drawn <= 2u) rl.clear();
+#endif
         if (!rl.empty()) { put(rl.data(), (uint32_t)rl.size(), PT_NOTEX, 0, 0, 1); n_r = (int)rl.size() / 2; }
         for (auto& t : S.bt) {
             if (!t.life || t.wait) continue;
@@ -7714,7 +7746,8 @@ static int ptcl_build(const LyBlk& b, uint32_t base, uint32_t end) {
             put(v, (uint32_t)n, nw + (uint32_t)tex, layer, (int)zt, prim, aref);
             n_wv += n;
         };
-        bool wse = wat_enh && psp_map_wimm && !(split_now >= 1 && split_views > 1) && toon_fno - wat_enh_ok <= 2u;   // Enhanced splashes while the water shader runs
+#ifdef _WIN32
+        bool wse = wat_enh && psp_map_wimm && !(split_now >= 1 && split_views > 1) && toon_fno - wat_enh_ok <= 2u;
         if (!tf && wse) {
             int nr = 0; float rip[4 * WSR_N];
             wtr_draw_enh(S.wt, cam, vx, vy, fw, wlev, wemit, rip, nr, WSR_N);
@@ -7722,6 +7755,9 @@ static int ptcl_build(const LyBlk& b, uint32_t base, uint32_t end) {
             static int sl = 0;
             if (nr && sl < 3) { sl++; printf("salpicaduras: Enhanced, %d ondas, la primera en (%.1f %.1f) radio %.1f, camara (%.1f %.1f)\n", nr, rip[0], rip[1], rip[2], cam[0], cam[2]); }
         } else if (!tf) wtr_draw(S.wt, cam, vx, vy, fw, wlev, wemit);
+#else
+        if (!tf) wtr_draw(S.wt, cam, vx, vy, fw, wlev, wemit);
+#endif
         if (bl)
             bub_draw(S.bb, cam, vx, vy, fw, wlev, view, [&](const PtV* v, int n, int tex, int prim, int layer, double zt, int aref) {
                 if (n <= 0 || tex < 5 || tex >= (int)ne) return;
