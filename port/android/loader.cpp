@@ -299,41 +299,6 @@ void install_fonts(const std::string &root) {
     fprintf(stderr, "bt3: fonts: %zu listed, %d copied, %d failed\n", files.size(), copied, failed);
 }
 
-// Install the port's menu artwork beside the program. The renderer reads tbo/ui from the
-// app's working directory; APK assets are not ordinary files, so copy the bundled PNGs there.
-void install_tbo_art(const std::string &root) {
-    static const char *const files[] = {
-            "bg.png", "btn_circle.png", "btn_cross.png", "btn_leftright.png",
-            "btn_square.png", "btn_start.png", "btn_triangle.png",
-            "hosts_arms_crossed.png", "hosts_binoculars.png", "hosts_cheer.png",
-            "hosts_mic_wave.png", "hosts_puzzled.png", "hosts_thumbs_up.png",
-            "kit_bar.png", "kit_dialog.png", "kit_gold.png", "kit_sel.png",
-            "kit_steel.png", "kit_window.png", "radar.png"
-    };
-    const std::string directory = root + "tbo/ui/";
-    mkdir((root + "tbo").c_str(), 0755);
-    mkdir(directory.c_str(), 0755);
-    int copied = 0, failed = 0;
-    for (const char *file : files) {
-        const std::string from = std::string("engine_tbo/ui/") + file;
-        const std::string to = directory + file;
-        const int64_t want = asset_size(from.c_str());
-        struct stat st;
-        if (want < 0) {
-            fprintf(stderr, "bt3: menu artwork asset missing from APK: %s\\n", file);
-            failed++;
-            continue;
-        }
-        if (stat(to.c_str(), &st) == 0 && (int64_t)st.st_size == want) continue;
-        if (copy_asset(from.c_str(), to)) copied++;
-        else {
-            fprintf(stderr, "bt3: menu artwork could not be installed: %s\\n", file);
-            failed++;
-        }
-    }
-    fprintf(stderr, "bt3: menu artwork: %d copied, %d failed\\n", copied, failed);
-}
-
 // Install the bundled English catalogs into the shared app folder. Existing files are user data:
 // never replace a user's translated or edited catalog during an application update.
 void install_translations(const std::string &root) {
@@ -566,7 +531,6 @@ int main(int, char **) {
     }
     install_fonts(root);
     install_translations(root);
-    install_tbo_art(root);
     // The creepy easter egg uses miniaudio's file decoder (fopen), not SDL's
     // APK asset stream, so make its bundled clip available in the working directory.
     {
