@@ -90,6 +90,21 @@ VFX_AI static void apply_pfx(Ctx& c, int ctrl, float* v, int n) {
     }
 }
 
+VFX_AI static void apply_pfx_swizzle_u32(Ctx& c, int ctrl, uint32_t* v, int n) {
+    uint32_t p = c.vctrl[ctrl];
+    if (p == PFX_IDENT) return;
+    uint32_t orig[4] = {v[0], v[1], v[2], v[3]};
+    for (int i = 0; i < n; i++) {
+        int swz = (p >> (i * 2)) & 3;
+        if (swz >= n) swz = 0;
+        v[i] = orig[swz];
+    }
+}
+
+VFX_AI static bool dpfx_masked(Ctx& c, int lane) {
+    return ((c.vctrl[CTRL_DPFX] >> (8 + lane)) & 1u) != 0;
+}
+
 VFX_AI static void apply_dpfx(Ctx& c, float* d, int vreg, int n) {
     uint32_t p = c.vctrl[CTRL_DPFX];
     int r[4];
@@ -497,14 +512,21 @@ VFX_AI static void vfpu_exec(Ctx& c, uint32_t pc, uint32_t w) {
             for (int i = 0; i < n; i++) {
                 double x = (double)s[i] * vf_p2(esc);
                 double y = rs == 16 ? round_even(x) : rs == 17 ? std::trunc(x) : rs == 18 ? std::ceil(x) : std::floor(x);
-                c.v[r[i]].i = f2i_sat(y);
+                if (!dpfx_masked(c, i)) c.v[r[i]].i = f2i_sat(y);
             }
             end_pfx(c); return;
         }
         if (rs == 20) {                                  // vi2f
             int esc = (w >> 16) & 0x1F;
             int r[4]; regs_vec(r, VS(w), n);
-            for (int i = 0; i < n; i++) d[i] = (float)((double)c.v[r[i]].i * vf_p2(-esc));
+            uint32_t iv[4] = {0, 0, 0, 0};
+            for (int i = 0; i < n; i++) iv[i] = c.v[r[i]].u;
+            apply_pfx_swizzle_u32(c, CTRL_SPFX, iv, n); // vi2f supports swizzle only on rs
+            for (int i = 0; i < n; i++) {
+                union { uint32_t u; int32_t i; } value;
+                value.u = iv[i];
+                d[i] = (float)((double)value.i * vf_p2(-esc));
+            }
             apply_dpfx(c, d, VD(w), n); end_pfx(c); return;
         }
         if (rs == 21) {                                  // vcmovt / vcmovf
