@@ -12,7 +12,7 @@ cmake -S ttt/android -B build/ttt-android-arm64 \
 cmake --build build/ttt-android-arm64 --parallel
 ```
 
-The GLES presenter expects a current GLES 3.0 context supplied by a future SDL3/Android platform layer. It preserves the source framebuffer aspect ratio but is not yet connected to the live PSP GE output.
+The Android build now fetches the pinned SDL 3.4.12 source release and compiles the SDL3 Android window backend from `runtime/ui/window.cpp`. The backend creates an ES 3.0 context, handles SDL window/events, reads gamepad input, maps two-thumb touchscreen zones to PSP controls, converts the software canvas to RGBA8, and presents it through the GLES presenter with aspect-preserving letterboxing. The presenter is connected to the Android window backend, but the current interpreter-only target does not yet execute the complete game boot path or feed it a verified live GE frame.
 
 The install package contains the static core, presenter headers, public headers, `recomp.txt` and
 `psp_nids.json`. It does **not** contain an Android graphics/audio/input backend,
