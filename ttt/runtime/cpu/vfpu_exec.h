@@ -257,19 +257,19 @@ VFX_AI static void vfpu_exec(Ctx& c, uint32_t pc, uint32_t w) {
         if (sub == 2) { c.vctrl[CTRL_TPFX] = w & 0xFFFFF; return; }
         if (sub == 4) { c.vctrl[CTRL_DPFX] = w & 0xFFF; return; }
         if (sub == 6) {                                  // viim: signed 16-bit integer
-            int r[1]; regs_vec(r, VT(w), 1);
-            c.v[r[0]].f = (float)(int16_t)(w & 0xFFFF);
+            float out = (float)(int16_t)(w & 0xFFFF);
+            apply_dpfx(c, &out, VT(w), 1);
             end_pfx(c); return;
         }
         if (sub == 7) {                                  // vfim: half float
-            int r[1]; regs_vec(r, VT(w), 1);
             uint32_t h = w & 0xFFFF;
             uint32_t sg = (h >> 15) & 1, ex = (h >> 10) & 0x1F, ma = h & 0x3FF;
-            float f;
-            if (ex == 0) f = (float)ma * (float)vf_p2(-24);
-            else if (ex == 31) f = ma ? NAN : INFINITY;
-            else f = (float)(ma | 0x400) * (float)vf_p2((int)ex - 25);
-            c.v[r[0]].f = sg ? -f : f;
+            float out;
+            if (ex == 0) out = (float)ma * (float)vf_p2(-24);
+            else if (ex == 31) out = ma ? NAN : INFINITY;
+            else out = (float)(ma | 0x400) * (float)vf_p2((int)ex - 25);
+            if (sg) out = -out;
+            apply_dpfx(c, &out, VT(w), 1);
             end_pfx(c); return;
         }
         vfpu_no(c, pc, w, "op37"); return;
