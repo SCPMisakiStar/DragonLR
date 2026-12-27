@@ -197,7 +197,15 @@ final class BluetoothTransport {
         IntentFilter filter = new IntentFilter(BluetoothDevice.ACTION_FOUND);
         filter.addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED);
         if (Build.VERSION.SDK_INT >= 33) {
-            activity.registerReceiver(discoveryReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+            /*
+             * ACTION_FOUND and ACTION_DISCOVERY_FINISHED are broadcast by Android's
+             * Bluetooth system service, not by this application. A NOT_EXPORTED
+             * dynamic receiver can miss broadcasts sent by privileged companion
+             * services on some Android releases, leaving the device list empty.
+             * Export only this narrowly filtered receiver so system discovery events
+             * can reach it.
+             */
+            activity.registerReceiver(discoveryReceiver, filter, Context.RECEIVER_EXPORTED);
         } else {
             activity.registerReceiver(discoveryReceiver, filter);
         }
