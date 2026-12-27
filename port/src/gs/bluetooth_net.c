@@ -54,18 +54,18 @@ static int bridge_ready(void) {
     JNIEnv *env = bridge_env();
     jobject activity = (jobject)SDL_GetAndroidActivity();
     if (env == NULL || activity == NULL) return 0;
-    if (sActivity != NULL && env->IsSameObject(activity, sActivity)) return 1;
+    if (sActivity != NULL && (*env)->IsSameObject(env, activity, sActivity)) return 1;
 
-    if (sActivity != NULL) env->DeleteGlobalRef(sActivity);
-    if (sActivityClass != NULL) env->DeleteGlobalRef(sActivityClass);
-    if (sFrameArray != NULL) env->DeleteGlobalRef(sFrameArray);
-    sActivity = env->NewGlobalRef(activity);
-    jclass local = env->GetObjectClass(activity);
-    sActivityClass = local != NULL ? (jclass)env->NewGlobalRef(local) : NULL;
-    if (local != NULL) env->DeleteLocalRef(local);
+    if (sActivity != NULL) (*env)->DeleteGlobalRef(env, sActivity);
+    if (sActivityClass != NULL) (*env)->DeleteGlobalRef(env, sActivityClass);
+    if (sFrameArray != NULL) (*env)->DeleteGlobalRef(env, sFrameArray);
+    sActivity = (*env)->NewGlobalRef(env, activity);
+    jclass local = (*env)->GetObjectClass(env, activity);
+    sActivityClass = local != NULL ? (jclass)(*env)->NewGlobalRef(env, local) : NULL;
+    if (local != NULL) (*env)->DeleteLocalRef(env, local);
     if (sActivity == NULL || sActivityClass == NULL) return 0;
 
-#define BTL_METHOD(field, name, sig) s##field = env->GetMethodID(sActivityClass, name, sig)
+#define BTL_METHOD(field, name, sig) s##field = (*env)->GetMethodID(env, sActivityClass, name, sig)
     BTL_METHOD(StartHost, "portBluetoothStartHost", "()V");
     BTL_METHOD(StartDiscovery, "portBluetoothStartDiscovery", "()V");
     BTL_METHOD(Connect, "portBluetoothConnect", "(Ljava/lang/String;)V");
@@ -80,15 +80,15 @@ static int bridge_ready(void) {
     BTL_METHOD(Stop, "portBluetoothStop", "()V");
 #undef BTL_METHOD
     {
-        jbyteArray local_frame = env->NewByteArray(BTL_FRAME_BYTES);
-        if (local_frame == NULL || env->ExceptionCheck()) {
-            if (env->ExceptionCheck()) env->ExceptionClear();
+        jbyteArray local_frame = (*env)->NewByteArray(env, BTL_FRAME_BYTES);
+        if (local_frame == NULL || (*env)->ExceptionCheck(env)) {
+            if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
             return 0;
         }
-        sFrameArray = (jbyteArray)env->NewGlobalRef(local_frame);
-        env->DeleteLocalRef(local_frame);
+        sFrameArray = (jbyteArray)(*env)->NewGlobalRef(env, local_frame);
+        (*env)->DeleteLocalRef(env, local_frame);
     }
-    if (env->ExceptionCheck()) { env->ExceptionClear(); return 0; }
+    if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); return 0; }
     return sStartHost && sStartDiscovery && sConnect && sStatus && sDeviceCount &&
            sDeviceName && sDeviceAddress && sError && sRead && sWrite &&
            sStopDiscovery && sStop && sFrameArray;
@@ -97,36 +97,36 @@ static int bridge_ready(void) {
 static int bridge_status(void) {
     JNIEnv *env = bridge_env();
     if (!bridge_ready()) return BTL_ANDROID_ERROR;
-    jint status = env->CallIntMethod(sActivity, sStatus);
-    if (env->ExceptionCheck()) { env->ExceptionClear(); return BTL_ANDROID_ERROR; }
+    jint status = (*env)->CallIntMethod(env, sActivity, sStatus);
+    if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); return BTL_ANDROID_ERROR; }
     return (int)status;
 }
 
 static void bridge_start_host(void) {
     JNIEnv *env = bridge_env();
-    if (bridge_ready()) env->CallVoidMethod(sActivity, sStartHost);
-    if (env != NULL && env->ExceptionCheck()) env->ExceptionClear();
+    if (bridge_ready()) (*env)->CallVoidMethod(env, sActivity, sStartHost);
+    if (env != NULL && (*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
 }
 
 static void bridge_connect(const char *address) {
     JNIEnv *env = bridge_env();
     if (!bridge_ready()) return;
-    jstring value = env->NewStringUTF(address != NULL ? address : "");
+    jstring value = (*env)->NewStringUTF(env, address != NULL ? address : "");
     if (value != NULL) {
-        env->CallVoidMethod(sActivity, sConnect, value);
-        env->DeleteLocalRef(value);
+        (*env)->CallVoidMethod(env, sActivity, sConnect, value);
+        (*env)->DeleteLocalRef(env, value);
     }
-    if (env->ExceptionCheck()) env->ExceptionClear();
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
 }
 
 static int bridge_write(const uint8_t *packet) {
     JNIEnv *env = bridge_env();
     jboolean result;
     if (!bridge_ready()) return 0;
-    env->SetByteArrayRegion(sFrameArray, 0, BTL_FRAME_BYTES, (const jbyte *)packet);
-    if (env->ExceptionCheck()) { env->ExceptionClear(); return 0; }
-    result = env->CallBooleanMethod(sActivity, sWrite, sFrameArray);
-    if (env->ExceptionCheck()) { env->ExceptionClear(); return 0; }
+    (*env)->SetByteArrayRegion(env, sFrameArray, 0, BTL_FRAME_BYTES, (const jbyte *)packet);
+    if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); return 0; }
+    result = (*env)->CallBooleanMethod(env, sActivity, sWrite, sFrameArray);
+    if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); return 0; }
     return result == JNI_TRUE;
 }
 
@@ -134,31 +134,31 @@ static int bridge_read(uint8_t *packet, int timeout_ms) {
     JNIEnv *env = bridge_env();
     jint count;
     if (!bridge_ready()) return 0;
-    count = env->CallIntMethod(sActivity, sRead, sFrameArray, (jint)timeout_ms);
-    if (env->ExceptionCheck()) { env->ExceptionClear(); return 0; }
+    count = (*env)->CallIntMethod(env, sActivity, sRead, sFrameArray, (jint)timeout_ms);
+    if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); return 0; }
     if (count != BTL_FRAME_BYTES) return 0;
-    env->GetByteArrayRegion(sFrameArray, 0, BTL_FRAME_BYTES, (jbyte *)packet);
-    if (env->ExceptionCheck()) { env->ExceptionClear(); return 0; }
+    (*env)->GetByteArrayRegion(env, sFrameArray, 0, BTL_FRAME_BYTES, (jbyte *)packet);
+    if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); return 0; }
     return 1;
 }
 
 static void bridge_stop(void) {
     JNIEnv *env = bridge_env();
-    if (bridge_ready()) env->CallVoidMethod(sActivity, sStop);
-    if (env != NULL && env->ExceptionCheck()) env->ExceptionClear();
+    if (bridge_ready()) (*env)->CallVoidMethod(env, sActivity, sStop);
+    if (env != NULL && (*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
 }
 
 static void bridge_stop_discovery(void) {
     JNIEnv *env = bridge_env();
-    if (bridge_ready()) env->CallVoidMethod(sActivity, sStopDiscovery);
-    if (env != NULL && env->ExceptionCheck()) env->ExceptionClear();
+    if (bridge_ready()) (*env)->CallVoidMethod(env, sActivity, sStopDiscovery);
+    if (env != NULL && (*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
 }
 
 static int bridge_device_count(void) {
     JNIEnv *env = bridge_env();
     if (!bridge_ready()) return 0;
-    jint count = env->CallIntMethod(sActivity, sDeviceCount);
-    if (env->ExceptionCheck()) { env->ExceptionClear(); return 0; }
+    jint count = (*env)->CallIntMethod(env, sActivity, sDeviceCount);
+    if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); return 0; }
     return (int)count;
 }
 
@@ -169,22 +169,22 @@ static void bridge_string(jmethodID method, int index, char *out, int capacity) 
     if (out == NULL || capacity <= 0) return;
     out[0] = '\0';
     if (!bridge_ready()) return;
-    value = (jstring)env->CallObjectMethod(sActivity, method, (jint)index);
-    if (env->ExceptionCheck()) { env->ExceptionClear(); return; }
+    value = (jstring)(*env)->CallObjectMethod(env, sActivity, method, (jint)index);
+    if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); return; }
     if (value == NULL) return;
-    utf = env->GetStringUTFChars(value, NULL);
+    utf = (*env)->GetStringUTFChars(env, value, NULL);
     if (utf != NULL) {
         snprintf(out, (size_t)capacity, "%s", utf);
-        env->ReleaseStringUTFChars(value, utf);
+        (*env)->ReleaseStringUTFChars(env, value, utf);
     }
-    env->DeleteLocalRef(value);
+    (*env)->DeleteLocalRef(env, value);
 }
 
 int Port_BluetoothDiscoveryStart(void) {
     JNIEnv *env = bridge_env();
     if (!bridge_ready()) return 0;
     env->CallVoidMethod(sActivity, sStartDiscovery);
-    if (env->ExceptionCheck()) { env->ExceptionClear(); return 0; }
+    if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); return 0; }
     return 1;
 }
 
