@@ -165,19 +165,14 @@ void Ps_PageGs(s32 on) {
 }
 
 void Ps_PageSet(void) {
+    /* Keep interactive content in the GS safe canvas. Expanding this virtual page for unusual
+       aspect ratios moves its fixed 512x448 menu coordinates outside the physical viewport.
+       The GS viewport itself already fills the selected display aspect ratio. */
     sPsRaw = 0;
-    f32 aspect = (f32)Port_PageAspectMilli() / 1000.0f;
-    f32 page = 4.0f / 3.0f;
-
-    if (aspect >= page) { /* wider: extend the page horizontally to use the full viewport */
-        sPsPh = 448.0f;
-        sPsPw = 512.0f * aspect / page;
-    } else { /* narrower: extend it vertically rather than cropping the sides */
-        sPsPw = 512.0f;
-        sPsPh = 448.0f * page / aspect;
-    }
-    sPsPx = (512.0f - sPsPw) * 0.5f;
-    sPsPy = (448.0f - sPsPh) * 0.5f;
+    sPsPw = 512.0f;
+    sPsPh = 448.0f;
+    sPsPx = 0.0f;
+    sPsPy = 0.0f;
 }
 
 
@@ -656,9 +651,9 @@ void Ps_Disc(f32 cx, f32 cy, f32 r, u32 mid, u32 edge) {
 /* Local multiplayer entry: UDP host/join over Wi-Fi, hotspot, or an IP-routed VPN. */
 static s32 PortMultiplayer_Run(void) {
     static char *const transports[] = {
-        "LAN por Wi-Fi", "Punto de acceso", "VPN", "Bluetooth", "Volver"
+        "Conexion IP (Wi-Fi / Hotspot / VPN)", "Bluetooth", "Volver"
     };
-    static char *const hostJoin[] = { "Crear partida", "Unirse por IP", "Volver" };
+    static char *const hostJoin[] = { "Crear partida", "Buscar partida", "Volver" };
     static char *const keys[] = {
         "1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0",
         "Borrar", "Conectar", "Volver"
@@ -680,12 +675,12 @@ static s32 PortMultiplayer_Run(void) {
 
         if (!leaving && !ColorFade_IsFadingOut()) {
             if (page == 0) {
-                Ps_Move(&selected, 5);
+                Ps_Move(&selected, 3);
                 if (gPad[0].gamePressed & 0x200) {
-                    if (selected == 4) {
+                    if (selected == 2) {
                         leaving = 1;
                         ColorFade_StartOut(0, 0, 0, 0x14);
-                    } else if (selected == 3) {
+                    } else if (selected == 1) {
                         notice = 1;
                     } else {
                         page = 1;
@@ -749,20 +744,23 @@ static s32 PortMultiplayer_Run(void) {
             }
         }
 
-        Ps_Rect(Ps_Left(), Ps_Top(), Ps_Right(), Ps_Bottom(), Ps_Rgba(5, 10, 24, 0xA0), Ps_Rgba(5, 10, 24, 0xA0));
-        Ps_Rect(Ps_Left() + 28.0f, Ps_Top() + 32.0f, Ps_Right() - 28.0f, Ps_Bottom() - 34.0f,
-                Ps_Rgba(14, 32, 58, 0xE0), Ps_Rgba(7, 16, 34, 0xE0));
+        Ps_ScreenQuad(0.0f, 0.0f, 512.0f, 0.0f, 0.0f, 448.0f, 512.0f, 448.0f,
+                      Ps_Rgba(5, 10, 24, 0xA0), Ps_Rgba(5, 10, 24, 0xA0),
+                      Ps_Rgba(5, 10, 24, 0xA0), Ps_Rgba(5, 10, 24, 0xA0));
+        Ps_ScreenQuad(28.0f, 32.0f, 484.0f, 32.0f, 28.0f, 414.0f, 484.0f, 414.0f,
+                      Ps_Rgba(14, 32, 58, 0xE0), Ps_Rgba(14, 32, 58, 0xE0),
+                      Ps_Rgba(7, 16, 34, 0xE0), Ps_Rgba(7, 16, 34, 0xE0));
         Ps_Heading(256.0f, 62.0f, "Multijugador", 1.25f, 390.0f, 0x80);
 
         if (page == 0) {
             s32 i;
-            for (i = 0; i < 5; i++) {
-                Ps_Text(88.0f, 132.0f + (f32)i * 48.0f, transports[i], 1.12f, 330.0f, i == selected ? 1 : 0);
+            for (i = 0; i < 3; i++) {
+                Ps_Text(88.0f, 170.0f + (f32)i * 58.0f, transports[i], 1.02f, 360.0f, i == selected ? 1 : 0);
             }
             if (notice == 1) {
                 Ps_Text(256.0f, 350.0f, "Bluetooth aun no esta implementado.", 0.84f, 390.0f, 4);
             } else {
-                Ps_Text(256.0f, 350.0f, "Wi-Fi, hotspot y VPN usan conexion UDP.", 0.84f, 390.0f, 0);
+                Ps_Text(256.0f, 350.0f, "Una sola conexion para Wi-Fi, hotspot o VPN.", 0.80f, 390.0f, 0);
             }
         } else if (page == 1) {
             s32 i;
@@ -773,7 +771,7 @@ static s32 PortMultiplayer_Run(void) {
             if (notice == 2) {
                 Ps_Text(256.0f, 365.0f, "La sesion aun no esta disponible en este arranque.", 0.76f, 390.0f, 4);
             } else {
-                Ps_Text(256.0f, 365.0f, "El anfitrion debe compartir su IP local.", 0.80f, 390.0f, 0);
+                Ps_Text(256.0f, 365.0f, "Para buscar, introduce la IP del anfitrion.", 0.80f, 390.0f, 0);
             }
         } else {
             s32 i;
