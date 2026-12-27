@@ -92,3 +92,20 @@ the slots of his transformations if they have their own number.
 
 Two or three more slots (a Saiyan, a character with transformations, a large body such as Hirudegarn) to compare what changes
 between fighters, and the same slot of a costume that has a different texture, to isolate the texture entries.
+
+## Entrada 11 (texturas del traje): hallazgos parciales
+
+Inferido de `personaje_000.zip` (Goku Inicio, trajes 0 y 1; ambos de 127 232 bytes):
+
+- Cabecera de 4 palabras: `0x14, 8, 0x1d8, 13` (13 = numero de registros).
+- Desde `+0x20` hay 13 registros de 0x40 bytes. Los 8 primeros words de cada uno son
+  `inicio, fin, formato, 0xC0, dimension, 1, tipo, 0`. Los formatos vistos (`0x8080`,
+  `0x4080`, `0x2080`, `0x880`, `0x280`) encajan con texturas de 4 bits de 128x128,
+  128x64, 128x32 y paletas de 0x200 / 0x80 bytes (tamano = pixeles/2 + 0x20).
+- Los 8 words siguientes (`0, indice, 0, n, 0x21410000, 0x20000001/2, ...`) parecen
+  valores de registros del GS (estilo TEX0), uno por textura.
+- NO resuelto: la base a la que se refieren `inicio/fin`. Probadas las bases 0x1d8, 0x90 y
+  0x218 y ninguna cae al principio de datos de pixeles; hay mas tablas intercaladas
+  (a +0x148 y +0x360 aparecen otras tablas con la misma informacion reorganizada).
+  Hay que leer como las consume el juego (codigo de carga del modelo) antes de poder
+  exportar a PNG.
