@@ -33,6 +33,7 @@ enum { BTL_ANDROID_IDLE = 0, BTL_ANDROID_PERMISSION = 1, BTL_ANDROID_DISCOVERING
        BTL_ANDROID_ERROR = -1 };
 
 static int sActive, sMe, sSession;
+static int sHaveRemote;
 static unsigned sTick;
 static uint8_t sLocal[BTL_PAD_BYTES], sRemote[BTL_PAD_BYTES];
 static jobject sActivity;
