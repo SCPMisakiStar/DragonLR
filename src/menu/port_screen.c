@@ -744,36 +744,36 @@ static s32 PortMultiplayer_Run(void) {
         if (page == 0) {
             s32 i;
             for (i = 0; i < 5; i++) {
-                Ps_Text(88.0f, 132.0f + (f32)i * 48.0f, transports[i], 0.95f, 330.0f, i == selected ? 1 : 0);
+                Ps_Text(88.0f, 132.0f + (f32)i * 48.0f, transports[i], 1.12f, 330.0f, i == selected ? 1 : 0);
             }
             if (notice == 1) {
-                Ps_Text(256.0f, 350.0f, "Bluetooth aun no esta implementado.", 0.72f, 390.0f, 4);
+                Ps_Text(256.0f, 350.0f, "Bluetooth aun no esta implementado.", 0.84f, 390.0f, 4);
             } else {
-                Ps_Text(256.0f, 350.0f, "Wi-Fi, hotspot y VPN usan conexion UDP.", 0.72f, 390.0f, 0);
+                Ps_Text(256.0f, 350.0f, "Wi-Fi, hotspot y VPN usan conexion UDP.", 0.84f, 390.0f, 0);
             }
         } else if (page == 1) {
             s32 i;
             for (i = 0; i < 3; i++) {
-                Ps_Text(88.0f, 170.0f + (f32)i * 54.0f, hostJoin[i], 0.95f, 330.0f, i == selected ? 1 : 0);
+                Ps_Text(88.0f, 170.0f + (f32)i * 54.0f, hostJoin[i], 1.12f, 330.0f, i == selected ? 1 : 0);
             }
-            Ps_Text(256.0f, 330.0f, "Puerto de partida: 28000", 0.78f, 390.0f, 3);
+            Ps_Text(256.0f, 330.0f, "Puerto de partida: 28000", 0.90f, 390.0f, 3);
             if (notice == 2) {
-                Ps_Text(256.0f, 365.0f, "La sesion aun no esta disponible en este arranque.", 0.62f, 390.0f, 4);
+                Ps_Text(256.0f, 365.0f, "La sesion aun no esta disponible en este arranque.", 0.76f, 390.0f, 4);
             } else {
-                Ps_Text(256.0f, 365.0f, "El anfitrion debe compartir su IP local.", 0.68f, 390.0f, 0);
+                Ps_Text(256.0f, 365.0f, "El anfitrion debe compartir su IP local.", 0.80f, 390.0f, 0);
             }
         } else {
             s32 i;
-            Ps_Text(256.0f, 112.0f, "IP del anfitrion", 0.9f, 360.0f, 3);
+            Ps_Text(256.0f, 112.0f, "IP del anfitrion", 1.05f, 360.0f, 3);
             Ps_Rect(92.0f, 142.0f, 420.0f, 184.0f, Ps_Rgba(2, 8, 18, 0xD0), Ps_Rgba(2, 8, 18, 0xD0));
-            Ps_Text(256.0f, 151.0f, address[0] ? address : "___ . ___ . ___ . ___", 0.85f, 310.0f, 1);
+            Ps_Text(256.0f, 151.0f, address[0] ? address : "___ . ___ . ___ . ___", 0.98f, 310.0f, 1);
             for (i = 0; i < 14; i++) {
                 f32 x = 126.0f + (f32)(i % 4) * 88.0f;
                 f32 y = 218.0f + (f32)(i / 4) * 43.0f;
-                Ps_Text(x, y, keys[i], 0.72f, 80.0f, i == keySelected ? 1 : 0);
+                Ps_Text(x, y, keys[i], 0.84f, 80.0f, i == keySelected ? 1 : 0);
             }
             if (notice == 3) {
-                Ps_Text(256.0f, 390.0f, "Introduce la direccion IP.", 0.68f, 380.0f, 4);
+                Ps_Text(256.0f, 390.0f, "Introduce la direccion IP.", 0.80f, 380.0f, 4);
             }
         }
 
