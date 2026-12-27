@@ -1239,6 +1239,9 @@ public class LauncherActivity extends Activity {
 
 
     private void addCharacterExtractor(LinearLayout content) {
+        addCharacterReplacements(content);
+        content.addView(createPanelText("EXTRAER PERSONAJE", 15, HIGHLIGHT_COLOR),
+                new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(36)));
         File gameData = selectedGameDataDirectory();
         addSettingNote(content, "Copia los archivos originales de un personaje (modelos de sus trajes, animaciones, parámetros y bancos de voz) desde tu juego ya instalado a un ZIP con un manifiesto. No convierte ni cambia nada y se queda en este teléfono. Sirve para estudiar el formato y para tener la base de tus propios personajes.");
         addSettingNote(content, "Salida: extracted (en la carpeta de la app)");
@@ -1269,7 +1272,6 @@ public class LauncherActivity extends Activity {
             });
         }
         addSettingNote(content, "El número es el casillero del personaje en la pantalla de selección; los nombres vienen de la lista del roster. Las formas (transformaciones y fusiones) no tienen casillero propio.");
-        addCharacterReplacements(content);
     }
 
     /** Experimental: put an edited extracted ZIP back into the game as replacement files of its slot. */
