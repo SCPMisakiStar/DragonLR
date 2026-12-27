@@ -140,6 +140,62 @@ int main() {
         std::fprintf(stderr, "FAIL prefix reset after viim\n"); ++failures;
     } else std::puts("PASS prefix reset after viim");
 
+
+    // Float-to-integer conversions use scaled input and architectural rounding.
+    auto cvt_word = [](unsigned rs, unsigned scale, unsigned vd, unsigned vs) {
+        return (0x34u << 26) | (rs << 21) | (scale << 16) |
+               (vs << 8) | vd | (1u << 7) | (1u << 15);
+    };
+    int cvt_src[4], cvt_dst[4];
+    regs_vec(cvt_src, 1, 4); regs_vec(cvt_dst, 0, 4);
+    c.v[cvt_src[0]].f = 0.25f;
+    c.v[cvt_src[1]].f = 0.75f;
+    c.v[cvt_src[2]].f = 1.25f;
+    c.v[cvt_src[3]].f = -1.25f;
+
+    // Force a non-default host rounding mode: VFPU vf2in must stay ties-to-even.
+    const int old_rounding = std::fegetround();
+    std::fesetround(FE_DOWNWARD);
+    vfpu_exec(c, 40, cvt_word(16, 1, 0, 1)); // vf2in.q, scale 1
+    std::fesetround(old_rounding);
+    check("vf2in nearest-even lane 0", (float)c.v[cvt_dst[0]].i, 0.0f); // 0.5 -> 0
+    check("vf2in nearest-even lane 1", (float)c.v[cvt_dst[1]].i, 2.0f); // 1.5 -> 2
+    check("vf2in nearest-even lane 2", (float)c.v[cvt_dst[2]].i, 2.0f); // 2.5 -> 2
+    check("vf2in nearest-even lane 3", (float)c.v[cvt_dst[3]].i, -2.0f); // -2.5 -> -2
+
+    vfpu_exec(c, 44, cvt_word(17, 1, 0, 1)); // vf2iz.q, truncate toward zero
+    check("vf2iz trunc positive", (float)c.v[cvt_dst[1]].i, 1.0f);
+    check("vf2iz trunc negative", (float)c.v[cvt_dst[3]].i, -2.0f);
+    vfpu_exec(c, 48, cvt_word(18, 1, 0, 1)); // vf2iu.q, toward +infinity
+    check("vf2iu ceiling positive", (float)c.v[cvt_dst[0]].i, 1.0f);
+    check("vf2iu ceiling negative", (float)c.v[cvt_dst[3]].i, -2.0f);
+    vfpu_exec(c, 52, cvt_word(19, 1, 0, 1)); // vf2id.q, toward -infinity
+    check("vf2id floor positive", (float)c.v[cvt_dst[0]].i, 0.0f);
+    check("vf2id floor negative", (float)c.v[cvt_dst[3]].i, -3.0f);
+
+    // Float-to-integer overflow and special values saturate instead of invoking
+    // undefined or implementation-dependent host conversions.
+    c.v[cvt_src[0]].f = 1.0e30f;
+    c.v[cvt_src[1]].f = -1.0e30f;
+    c.v[cvt_src[2]].f = INFINITY;
+    c.v[cvt_src[3]].f = NAN;
+    vfpu_exec(c, 56, cvt_word(17, 0, 0, 1));
+    check("vf2iz positive saturation", (float)c.v[cvt_dst[0]].i, 2147483647.0f);
+    check("vf2iz negative saturation", (float)c.v[cvt_dst[1]].i, -2147483648.0f);
+    check("vf2iz infinity saturation", (float)c.v[cvt_dst[2]].i, 2147483647.0f);
+    check("vf2iz NaN saturation", (float)c.v[cvt_dst[3]].i, 2147483647.0f);
+
+    // vi2f converts signed 32-bit integers and applies the inverse power-of-two scale.
+    int int_src[4], float_dst[4];
+    regs_vec(int_src, 4, 4); regs_vec(float_dst, 8, 4);
+    c.v[int_src[0]].i = 3; c.v[int_src[1]].i = -3;
+    c.v[int_src[2]].i = 1024; c.v[int_src[3]].i = -1024;
+    vfpu_exec(c, 60, cvt_word(20, 1, 8, 4));
+    check("vi2f scaled positive", c.v[float_dst[0]].f, 1.5f);
+    check("vi2f scaled negative", c.v[float_dst[1]].f, -1.5f);
+    check("vi2f scaled large positive", c.v[float_dst[2]].f, 512.0f);
+    check("vi2f scaled large negative", c.v[float_dst[3]].f, -512.0f);
+
     std::printf("%d fallos en pruebas VFPU\n", failures);
     return failures ? 1 : 0;
 }
