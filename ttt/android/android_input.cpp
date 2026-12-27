@@ -134,7 +134,7 @@ float psp_input_rotate() {
 void psp_input_viewer(float* ax, float* ay, float* zoom, int* wheel, int* wasd, int* dirs) {
     if (ax) *ax = axis_value(SDL_GAMEPAD_AXIS_RIGHTX);
     if (ay) *ay = axis_value(SDL_GAMEPAD_AXIS_RIGHTY);
-    if (zoom) *zoom = axis_value(SDL_GAMEPAD_AXIS_TRIGGERRIGHT) - axis_value(SDL_GAMEPAD_AXIS_TRIGGERLEFT);
+    if (zoom) *zoom = axis_value(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) - axis_value(SDL_GAMEPAD_AXIS_LEFT_TRIGGER);
     if (wheel) *wheel = 0;
     if (wasd) *wasd = (key_down(SDL_SCANCODE_W) ? 1 : 0) | (key_down(SDL_SCANCODE_S) ? 2 : 0) |
                       (key_down(SDL_SCANCODE_A) ? 4 : 0) | (key_down(SDL_SCANCODE_D) ? 8 : 0);
