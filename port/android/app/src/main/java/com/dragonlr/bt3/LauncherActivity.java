@@ -566,12 +566,45 @@ public class LauncherActivity extends Activity {
     private void showMainMenu() {
         FrameLayout root = createMenuRoot(false);
         addMenuOption(currentMenuColumn, "Budokai Tenkaichi 3", true);
-        addMenuOption(currentMenuColumn, "Tenkaichi Tag Team [Beta]", false);
+        addMenuOption(currentMenuColumn, "Tenkaichi Tag Team [Beta]", true);
         addMenuOption(currentMenuColumn, "Personalización", true);
         currentMenuRoot = root;
         menuScreen = 0;
         displayMenuRoot(root);
         applyImmersiveMode();
+    }
+
+    /** Dedicated entry point for the optional TTTRecomp runtime. It is kept separate from BT3. */
+    private void showTenkaichiTagTeamBetaMenu() {
+        FrameLayout root = createMenuRoot(true);
+        addMenuOption(currentMenuColumn, "Descargar/actualizar motor TTTRecomp", true);
+        addMenuOption(currentMenuColumn, "Estado del motor", true);
+        currentMenuRoot = root;
+        menuScreen = 8;
+        displayMenuRoot(root);
+        applyImmersiveMode();
+    }
+
+    private void showTttEngineStatus() {
+        File installed = new File(getFilesDir(), "tttrecomp-engine/current/engine.json");
+        String status = installed.isFile()
+                ? "Hay un paquete TTTRecomp descargado. La conexión del runtime con Android todavía está en desarrollo; aún no se puede iniciar una partida."
+                : "El motor todavía no está descargado. Se instalará por separado cuando exista un paquete Android publicado.";
+        new AlertDialog.Builder(this)
+                .setTitle("Tenkaichi Tag Team [Beta]")
+                .setMessage(status)
+                .setPositiveButton("Aceptar", null)
+                .show();
+    }
+
+    private void requestTttEngineDownload() {
+        new AlertDialog.Builder(this)
+                .setTitle("Motor TTTRecomp")
+                .setMessage("El motor se descarga por separado y no forma parte de la APK. La descarga estará disponible cuando se publique el paquete Android ARM64 en los Releases oficiales. No se descargarán EBOOT ni datos del juego.")
+                .setPositiveButton("Comprobar", (dialog, which) ->
+                        Toast.makeText(this, "El paquete Android ARM64 aún debe publicarse en GitHub Releases.", Toast.LENGTH_LONG).show())
+                .setNegativeButton("Cancelar", null)
+                .show();
     }
 
     private void showLauncherPersonalizationMenu() {
@@ -3513,6 +3546,15 @@ public class LauncherActivity extends Activity {
         } else if (menuScreen == 0
                 && "Budokai Tenkaichi 3".contentEquals(option.getText())) {
             transitionToBudokaiTenkaichi3Menu();
+        } else if (menuScreen == 0
+                && "Tenkaichi Tag Team [Beta]".contentEquals(option.getText())) {
+            showTenkaichiTagTeamBetaMenu();
+        } else if (menuScreen == 8
+                && "Descargar/actualizar motor TTTRecomp".contentEquals(option.getText())) {
+            requestTttEngineDownload();
+        } else if (menuScreen == 8
+                && "Estado del motor".contentEquals(option.getText())) {
+            showTttEngineStatus();
         } else if (menuScreen == 1
                 && "Empezar".contentEquals(option.getText())) {
             transitionToEmpezarMenu();
