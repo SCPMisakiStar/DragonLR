@@ -1,0 +1,96 @@
+package com.dragonlr.bt3;
+
+import android.content.Context;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.security.MessageDigest;
+import java.util.Locale;
+
+/**
+ * Stores user-selected TTT boot files privately. It does not decrypt, patch,
+ * execute, or distribute game code.
+ */
+final class TttBootFileStore {
+    private static final long MAX_BYTES = 64L * 1024L * 1024L;
+
+    static final class Result {
+        final boolean ok;
+        final String message;
+        Result(boolean ok, String message) { this.ok = ok; this.message = message; }
+    }
+
+    private TttBootFileStore() {}
+
+    static Result importFile(Context context, InputStream input, boolean decryptedElf, String displayName) {
+        if (input == null) return new Result(false, "No se pudo abrir el archivo seleccionado.");
+        File directory = new File(context.getFilesDir(),
+                decryptedElf ? "ttt/boot/decrypted" : "ttt/boot/original");
+        if (!directory.exists() && !directory.mkdirs()) {
+            return new Result(false, "No se pudo crear el almacenamiento privado de TTT.");
+        }
+        File destination = new File(directory, decryptedElf ? "EBOOT.ELF" : "EBOOT.BIN");
+        File temporary = new File(directory, destination.getName() + ".tmp");
+        long total = 0;
+        byte[] header = new byte[20];
+        int headerBytes = 0;
+        try (InputStream source = input; FileOutputStream output = new FileOutputStream(temporary)) {
+            byte[] buffer = new byte[64 * 1024];
+            int count;
+            while ((count = source.read(buffer)) != -1) {
+                total += count;
+                if (total > MAX_BYTES) throw new java.io.IOException("El archivo supera el límite de 64 MiB.");
+                if (headerBytes < header.length) {
+                    int take = Math.min(count, header.length - headerBytes);
+                    System.arraycopy(buffer, 0, header, headerBytes, take);
+                    headerBytes += take;
+                }
+                output.write(buffer, 0, count);
+            }
+            output.getFD().sync();
+            if (total < 4) throw new java.io.IOException("El archivo está vacío o es demasiado pequeño.");
+            if (decryptedElf && !isMipsElf32Le(header, headerBytes)) {
+                throw new java.io.IOException("El archivo no parece un ELF MIPS de 32 bits little-endian. El archivo se rechazó.");
+            }
+            if (destination.exists() && !destination.delete()) {
+                throw new java.io.IOException("No se pudo reemplazar el archivo anterior.");
+            }
+            if (!temporary.renameTo(destination)) throw new java.io.IOException("No se pudo guardar el archivo.");
+            return new Result(true, (decryptedElf ? "ELF descifrado" : "EBOOT original")
+                    + " guardado en almacenamiento privado (" + total + " bytes, SHA-256 "
+                    + sha256(destination) + "). Nombre de origen: "
+                    + (displayName == null ? "desconocido" : displayName) + ".");
+        } catch (Exception error) {
+            temporary.delete();
+            return new Result(false, "No se pudo importar el archivo: " + error.getMessage());
+        }
+    }
+
+    private static boolean isMipsElf32Le(byte[] h, int n) {
+        if (n < 20) return false;
+        return (h[0] & 0xff) == 0x7f && h[1] == 'E' && h[2] == 'L' && h[3] == 'F'
+                && h[4] == 1 && h[5] == 1
+                && (h[18] & 0xff) == 8 && h[19] == 0;
+    }
+
+    private static String sha256(File file) throws Exception {
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        try (InputStream input = new FileInputStream(file)) {
+            byte[] buffer = new byte[64 * 1024];
+            int count;
+            while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count);
+        }
+        StringBuilder out = new StringBuilder();
+        for (byte b : digest.digest()) out.append(String.format(Locale.ROOT, "%02x", b & 0xff));
+        return out.toString();
+    }
+
+    static String status(Context context) {
+        File original = new File(context.getFilesDir(), "ttt/boot/original/EBOOT.BIN");
+        File decrypted = new File(context.getFilesDir(), "ttt/boot/decrypted/EBOOT.ELF");
+        return "EBOOT original: " + (original.isFile() ? original.length() + " bytes importados" : "no seleccionado")
+                + "\nELF MIPS descifrado: " + (decrypted.isFile() ? decrypted.length() + " bytes importados" : "no seleccionado");
+    }
+}
