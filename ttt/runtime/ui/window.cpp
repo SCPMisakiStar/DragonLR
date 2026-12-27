@@ -1436,6 +1436,8 @@ static std::vector<uint8_t> android_rgba;
 static SDL_Gamepad* android_gamepad = nullptr;
 static uint32_t android_buttons = 0;
 static uint8_t android_stick_x = 128, android_stick_y = 128;
+struct AndroidTouchPoint { SDL_TouchID device; SDL_FingerID finger; float x, y; };
+static std::vector<AndroidTouchPoint> android_touches;
 static bool android_frame_ready = false;
 static uint64_t android_fps_start = 0;
 static unsigned android_fps_frames = 0;
@@ -1457,6 +1459,27 @@ static void android_poll_events() {
             case SDL_EVENT_WINDOW_RESIZED:
             case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
                 SDL_GetWindowSizeInPixels(android_window, &android_view_w, &android_view_h);
+                break;
+            case SDL_EVENT_FINGER_DOWN:
+            case SDL_EVENT_FINGER_MOTION: {
+                auto it = std::find_if(android_touches.begin(), android_touches.end(),
+                    [&](const AndroidTouchPoint& p) {
+                        return p.device == event.tfinger.touchID && p.finger == event.tfinger.fingerID;
+                    });
+                if (it == android_touches.end()) {
+                    android_touches.push_back({event.tfinger.touchID, event.tfinger.fingerID,
+                                               event.tfinger.x, event.tfinger.y});
+                } else {
+                    it->x = event.tfinger.x;
+                    it->y = event.tfinger.y;
+                }
+                break;
+            }
+            case SDL_EVENT_FINGER_UP:
+                android_touches.erase(std::remove_if(android_touches.begin(), android_touches.end(),
+                    [&](const AndroidTouchPoint& p) {
+                        return p.device == event.tfinger.touchID && p.finger == event.tfinger.fingerID;
+                    }), android_touches.end());
                 break;
             case SDL_EVENT_GAMEPAD_ADDED:
                 if (!android_gamepad) android_gamepad = SDL_OpenGamepad(event.gdevice.which);
@@ -1494,6 +1517,37 @@ static void android_poll_events() {
         if (SDL_GetGamepadAxis(android_gamepad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 12000) b |= 0x0200u;
     } else {
         android_stick_x = android_stick_y = 128;
+    }
+
+    // Two-thumb touchscreen layout: left half controls movement; four
+    // right-side touch zones map to the PSP face buttons. A connected
+    // physical controller remains active and combines with touch input.
+    for (const AndroidTouchPoint& touch : android_touches) {
+        const float x = touch.x, y = touch.y;
+        if (x < 0.46f) {
+            const float dx = (x - 0.20f) / 0.16f;
+            const float dy = (y - 0.72f) / 0.16f;
+            const float mag = std::sqrt(dx * dx + dy * dy);
+            if (mag > 0.18f) {
+                android_stick_x = (uint8_t)std::clamp(128 + (int)(std::clamp(dx, -1.0f, 1.0f) * 127.0f), 0, 255);
+                android_stick_y = (uint8_t)std::clamp(128 + (int)(std::clamp(dy, -1.0f, 1.0f) * 127.0f), 0, 255);
+            }
+            if (dx < -0.48f) b |= 0x0080u;
+            if (dx > 0.48f) b |= 0x0020u;
+            if (dy < -0.48f) b |= 0x0010u;
+            if (dy > 0.48f) b |= 0x0040u;
+        } else if (x > 0.56f && y > 0.39f) {
+            const float cx = 0.79f, cy = 0.64f;
+            const float dx = x - cx, dy = y - cy;
+            if (dx * dx + dy * dy < 0.075f * 0.075f) b |= 0x4000u;       // Cross
+            if ((x - 0.90f) * (x - 0.90f) + (y - 0.55f) * (y - 0.55f) < 0.075f * 0.075f) b |= 0x2000u;
+            if ((x - 0.68f) * (x - 0.68f) + (y - 0.55f) * (y - 0.55f) < 0.075f * 0.075f) b |= 0x8000u;
+            if ((x - 0.79f) * (x - 0.79f) + (y - 0.79f) * (y - 0.79f) < 0.075f * 0.075f) b |= 0x1000u;
+        } else if (y < 0.22f && x < 0.25f) {
+            b |= 0x0100u;
+        } else if (y < 0.22f && x > 0.75f) {
+            b |= 0x0200u;
+        }
     }
     android_buttons = b;
 }
