@@ -86,7 +86,7 @@ int main() {
     set_diag(56, 3, a3);
     int vin[4], vout[4]; regs_vec(vin, 3, 3); regs_vec(vout, 6, 3);
     c.v[vin[0]].f = 2.0f; c.v[vin[1]].f = 3.0f; c.v[vin[2]].f = 4.0f;
-    vfpu_exec(c, 32, vec(0x3C, 9, 56, 3, 3) | (2u << 23));
+    vfpu_exec(c, 32, vec(0x3C, 6, 56, 3, 3) | (2u << 23));
     check("vtfm 3x3 x", c.v[vout[0]].f, 4.0f);
     check("vtfm 3x3 y", c.v[vout[1]].f, 9.0f);
     check("vtfm 3x3 z", c.v[vout[2]].f, 16.0f);
