@@ -322,7 +322,40 @@ const char* psp_schedule() {
 void psp_stop_all() {
     stop_fn = true;
     give_turn(-1);
-    for (GuestThread* h : threads) if (h->th.joinable()) h->th.detach();
+    for (GuestThread* h : threads) {
+        if (!h->th.joinable()) continue;
+#if defined(__ANDROID__)
+        h->th.join();
+#else
+        h->th.detach();
+#endif
+    }
+}
+
+// Android can invoke the native runtime more than once in the same process.
+// Reclaim the previous guest scheduler before loading another EBOOT.
+void psp_runtime_reset() {
+#if defined(__ANDROID__)
+    for (GuestThread* h : threads) {
+        if (h->th.joinable()) h->th.join();
+        delete h;
+    }
+    threads.clear();
+    queues.clear();
+    semas.clear();
+    flags.clear();
+#endif
+    actual = -1;
+    t_virtual = 0;
+    stop_fn = false;
+    gp_global = 0;
+    switches = 0;
+    switch_cap_v = 40000000;
+    t0_real = 0;
+    cap_s = 0;
+    reason[0] = 0;
+    sched_hook = nullptr;
+    stop_requested.store(false);
 }
 
 // synchronization objects
