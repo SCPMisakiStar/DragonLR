@@ -1585,7 +1585,7 @@ static void android_present_frame() {
 
 bool psp_window_init(int esc) {
     escala = esc < 1 ? 1 : esc;
-    if (!SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
+    if (!SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD | SDL_INIT_AUDIO)) {
         fprintf(stderr, "TTT Android: SDL init failed: %s\\n", SDL_GetError());
         return false;
     }
