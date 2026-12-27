@@ -250,6 +250,7 @@ static void bt_session_begin(int role, const char *address, int port) {
     sActive = sSession = 0;
     sMe = role == 1 ? 0 : 1;
     sConnecting = 0;
+    sHandshakeDeadline = 0;
     sLastHello = 0;
     if (role == 1) bridge_start_host();
     else bridge_connect(address);
