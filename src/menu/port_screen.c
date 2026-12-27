@@ -148,6 +148,7 @@ extern int Port_PageAspectMilli(void); /* port/src/plat_stub.c: the shape the me
 static f32 sPsPx, sPsPy, sPsPw = 512.0f, sPsPh = 448.0f; /* the page on the screen, set once a frame */
 static f32 sPsShift; /* a page coming in (Tb_PageIn): what it draws is moved this far right (from the left, as the hub's bars come) */
 static s32 sPsRaw; /* 1: the page is the GS's own 512 x 448 and the letters are not narrowed (a screen the renderer already shows at its true shape) */
+static s32 sPsSharpText; /* glyphs are already antialiased by the TrueType rasterizer: do not soften them again */
 static s32 sPsAlign;                                      /* 0 a line starts at its x, 1 is centred on it, 2 ends there */
 
 /* A screen drawn in the GS's own coordinates, like a Flash movie's clips (menu_x_c.c's MISC row among the Options
@@ -223,7 +224,7 @@ void Ps_SpriteScreen(s32 id, f32 x0, f32 y0, f32 x1, f32 y1, f32 u0, f32 v0, f32
     p[1] = 0x42; /* ALPHA_1: blended by the source's alpha */
     p += 2;
     p[0] = 0x60;
-    p[1] = 0x14; /* TEX1_1: bilinear */
+    p[1] = sPsSharpText ? 0 : 0x14; /* TEX1_1: nearest for antialiased glyphs, bilinear for artwork */
     p += 2;
     p[0] = 0x30000;
     p[1] = 0x47; /* TEST_1: no alpha test, depth always passes */
@@ -407,8 +408,10 @@ void Ps_Line(s32 id, f32 x, f32 base, f32 cap, f32 fit, u32 top, u32 bottom, u32
     f32 h = (f32)PortTbo_TextInfo(id, 2) * ky;
     s32 band;
 
+    sPsSharpText = 1;
     if (bands == 0) {
         Ps_Sprite(id, x0, y0, x1, y0 + h, 0.0f, 0.5f, 1.0f, 1.0f, Ps_Tint(line), alpha);
+        sPsSharpText = 0;
         return;
     }
     for (band = 0; band < bands; band++) {
@@ -418,6 +421,7 @@ void Ps_Line(s32 id, f32 x, f32 base, f32 cap, f32 fit, u32 top, u32 bottom, u32
         Ps_Sprite(id, x0, y0 + h * t0, x1, y0 + h * t1, 0.0f, t0 * 0.5f, 1.0f, t1 * 0.5f,
                   Ps_Tint(Ps_Mix(top, bottom, ((f32)band + 0.5f) / (f32)bands)), alpha);
     }
+    sPsSharpText = 0;
 }
 
 /* A line of letters with independent horizontal and vertical size, and an optional outer border. */
@@ -508,8 +512,10 @@ void Ps_Heading(f32 x, f32 y, char *str, f32 scale, f32 width, s32 alpha) {
     kx = ky * fit * PS_UNIT_X * ps_narrow();
     x0 = x - (f32)PortTbo_TextInfo(id, 4) * kx;
     y0 = y + cell * PS_BASE_OF_CELL - (f32)PortTbo_TextInfo(id, 3) * ky;
+    sPsSharpText = 1;
     Ps_Sprite(id, x0, y0, x0 + (f32)PortTbo_TextInfo(id, 1) * kx, y0 + (f32)PortTbo_TextInfo(id, 2) * ky, 0.0f, 0.0f, 1.0f, 1.0f,
               Ps_Tint(0xFFFFFF), alpha);
+    sPsSharpText = 0;
 }
 
 /* ---- the talk box's letters: capitals 11.5 units high, the baseline 18.25 down (about the size of the main
