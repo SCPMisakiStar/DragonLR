@@ -623,6 +623,8 @@ public class LauncherActivity extends Activity {
         String status = installed
                 ? "El paquete del runtime TTTRecomp está instalado en el almacenamiento privado. La integración gráfica, audio, entrada y arranque del juego todavía debe completarse antes de habilitar partidas."
                 : "El runtime TTTRecomp no está instalado. Puedes comprobar GitHub Releases para descargarlo cuando se publique el paquete Android ARM64.";
+        status += "\\n\\n" + TttBootFileStore.status(this)
+                + "\\n\\nLa selección de archivos solo los guarda y valida; no inicia el juego.";
         new AlertDialog.Builder(this)
                 .setTitle("Estado de TTTRecomp")
                 .setMessage(status)
