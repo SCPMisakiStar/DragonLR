@@ -7675,7 +7675,7 @@ static const std::string* voice_raw_file(size_t k) {
 static bool disc_init() {
     const char* e = getenv("TTT_ASSETS");
     if (e && !strcmp(e, "0")) return false;
-    disc_dir = e && *e ? e : std::string(GAME_DIR) + "/../assets";
+    disc_dir = e && *e ? e : std::string(GAME_DIR()) + "/../assets";
     if (const char* t = getenv("TTT_TEX")) tex_enabled = atoi(t);
     if (tex_log < 0) { const char* t = getenv("TTT_TEX_LOG"); tex_log = t ? atoi(t) : 0; }
     if (tex_fit < 0) { const char* t = getenv("TTT_TEX_FIT"); tex_fit = t ? atoi(t) : 1; }
