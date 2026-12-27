@@ -1,5 +1,8 @@
 // file layer: disc0:/PSP_GAME/USRDIR/X -> game/X ; disc0:/sce_lbnH_sizeS -> game/game.iso
-static const char* GAME_DIR = "../../game";
+static const char* GAME_DIR() {
+    const char* configured = getenv("TTT_GAME_DIR");
+    return configured && *configured ? configured : "../../game";
+}
 struct IoFile { FILE* f; long long base, size_b, pos; int sectors; int virtual_; };   // 64 bits: long is 32 on Windows and the virtual disc passes 2 GB
 static int io_traces = 0;
 static IoFile files[32];

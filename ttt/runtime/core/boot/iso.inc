@@ -1,7 +1,7 @@
 // ISO9660: finds a file by path and returns its sector and size
 static bool iso_buscar(const char* file_path, uint32_t* lbn, uint32_t* size_b) {
     char p[512];
-    snprintf(p, sizeof(p), "%s/game.iso", GAME_DIR);
+    snprintf(p, sizeof(p), "%s/game.iso", GAME_DIR());
     FILE* f = fopen(p, "rb");
     if (!f) return false;
     uint8_t sec[2048];
@@ -80,21 +80,21 @@ static int io_open(const char* file_path) {
         }
     }
     if (sscanf(file_path, "disc0:/sce_lbn0x%x_size0x%x", &lbn, &sz) == 2) {
-        snprintf(p, sizeof(p), "%s/game.iso", GAME_DIR);
+        snprintf(p, sizeof(p), "%s/game.iso", GAME_DIR());
         base = (long long)lbn * 2048;
         size_b = sz;
     } else if (!strncmp(file_path, "umd", 3)) {
-        snprintf(p, sizeof(p), "%s/game.iso", GAME_DIR);
+        snprintf(p, sizeof(p), "%s/game.iso", GAME_DIR());
         sectors = 1;                        // umd0:/umd1: raw: lseek and read in 2048-byte sectors
     } else {
         uint32_t l = 0, t = 0;
         if (iso_buscar(file_path, &l, &t)) {
-            snprintf(p, sizeof(p), "%s/game.iso", GAME_DIR);
+            snprintf(p, sizeof(p), "%s/game.iso", GAME_DIR());
             base = (long long)l * 2048;
             size_b = t;
         } else {
             const char* bar = strrchr(file_path, '/');
-            snprintf(p, sizeof(p), "%s/%s", GAME_DIR, bar ? bar + 1 : file_path);
+            snprintf(p, sizeof(p), "%s/%s", GAME_DIR(), bar ? bar + 1 : file_path);
         }
     }
     FILE* f = fopen(p, "rb");
