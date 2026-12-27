@@ -1,4 +1,4 @@
 # Pinned upstream engine revision. Update only after reviewing and testing the new commit.
 repository=https://github.com/SCPMisakiStar/DragonLR.git
 ref=tag-team-android
-commit=a05805f7408a65abce7a44e609e63290ec1f3ef9
+commit=ab3311eb458988061928f0cbc1323e84eae5ed57
