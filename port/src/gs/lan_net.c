@@ -1,0 +1,304 @@
+/*
+ * Minimal direct UDP backend for Android local multiplayer.
+ *
+ * This first milestone deliberately uses lockstep input exchange: no rollback,
+ * matchmaking, relay, discovery, or Bluetooth. The backend is installed lazily
+ * by Port_SessionPoll and remains inactive until a session is requested.
+ */
+#include <errno.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#include <arpa/inet.h>
+#include <fcntl.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+#include <SDL3/SDL.h>
+
+#include "online_seam.h"
+
+enum {
+    LAN_MAGIC = 0x314E4C54u, /* "TLN1" */
+    LAN_VERSION = 1,
+    LAN_HELLO = 1,
+    LAN_HELLO_ACK = 2,
+    LAN_INPUT = 3,
+    LAN_BYE = 4,
+    LAN_PAD_BYTES = 18,
+    LAN_HEADER_BYTES = 10,
+    LAN_PACKET_BYTES = LAN_HEADER_BYTES + LAN_PAD_BYTES,
+    LAN_HANDSHAKE_MS = 15000,
+    LAN_TICK_TIMEOUT_MS = 6000
+};
+
+static int sSocket = -1;
+static int sActive;
+static int sMe;
+static int sSession;
+static unsigned sTick;
+static struct sockaddr_in sPeer;
+static socklen_t sPeerLen;
+static uint8_t sLocal[LAN_PAD_BYTES];
+static uint8_t sRemote[LAN_PAD_BYTES];
+static int sHaveRemote;
+
+extern int Port_PadRead(int socket, unsigned char *data);
+extern int Port_SessionAsked(void);
+extern void Port_SessionReturn(void);
+
+static uint64_t now_ns(void) {
+    return SDL_GetTicksNS();
+}
+
+static void put_u32(uint8_t *p, uint32_t v) {
+    p[0] = (uint8_t)v;
+    p[1] = (uint8_t)(v >> 8);
+    p[2] = (uint8_t)(v >> 16);
+    p[3] = (uint8_t)(v >> 24);
+}
+
+static uint32_t get_u32(const uint8_t *p) {
+    return (uint32_t)p[0] | (uint32_t)p[1] << 8 |
+           (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+
+static int same_peer(const struct sockaddr_in *a) {
+    return a->sin_family == sPeer.sin_family &&
+           a->sin_addr.s_addr == sPeer.sin_addr.s_addr &&
+           a->sin_port == sPeer.sin_port;
+}
+
+static int send_packet(uint8_t type, unsigned tick, const uint8_t *pad) {
+    uint8_t packet[LAN_PACKET_BYTES];
+    int n = LAN_HEADER_BYTES;
+
+    put_u32(packet, LAN_MAGIC);
+    packet[4] = type;
+    packet[5] = LAN_VERSION;
+    put_u32(packet + 6, tick);
+    if (pad != NULL) {
+        memcpy(packet + LAN_HEADER_BYTES, pad, LAN_PAD_BYTES);
+        n = LAN_PACKET_BYTES;
+    }
+    return sendto(sSocket, packet, (size_t)n, 0,
+                  (const struct sockaddr *)&sPeer, sPeerLen) == n;
+}
+
+static int receive_packet(uint8_t *type, unsigned *tick, uint8_t *pad) {
+    uint8_t packet[LAN_PACKET_BYTES + 16];
+    struct sockaddr_in from;
+    socklen_t from_len = sizeof(from);
+    int n = (int)recvfrom(sSocket, packet, sizeof(packet), 0,
+                          (struct sockaddr *)&from, &from_len);
+    if (n < LAN_HEADER_BYTES || get_u32(packet) != LAN_MAGIC ||
+        packet[5] != LAN_VERSION || !same_peer(&from)) {
+        return 0;
+    }
+    *type = packet[4];
+    *tick = get_u32(packet + 6);
+    if (*type == LAN_INPUT) {
+        if (n != LAN_PACKET_BYTES || pad == NULL) {
+            return 0;
+        }
+        memcpy(pad, packet + LAN_HEADER_BYTES, LAN_PAD_BYTES);
+    }
+    return 1;
+}
+
+static void close_socket(void) {
+    if (sSocket >= 0) {
+        close(sSocket);
+        sSocket = -1;
+    }
+    sActive = 0;
+    sSession = 0;
+    sHaveRemote = 0;
+}
+
+static int lan_active(void) { return sActive; }
+static int lan_session(void) { return sActive && sSession; }
+static int lan_me(void) { return sMe; }
+static int lan_spectating(void) { return 0; }
+
+static void lan_session_begin(int role, const char *address, int port) {
+    struct sockaddr_in local;
+    uint64_t deadline;
+    uint8_t type;
+    unsigned tick;
+    uint8_t unused[LAN_PAD_BYTES];
+
+    close_socket();
+    sSocket = socket(AF_INET, SOCK_DGRAM, 0);
+    if (sSocket < 0) {
+        fprintf(stderr, "bt3: LAN: cannot create UDP socket (%d)\n", errno);
+        return;
+    }
+    memset(&local, 0, sizeof(local));
+    local.sin_family = AF_INET;
+    local.sin_addr.s_addr = htonl(INADDR_ANY);
+    local.sin_port = htons((uint16_t)port);
+    if (bind(sSocket, (struct sockaddr *)&local, sizeof(local)) != 0) {
+        fprintf(stderr, "bt3: LAN: cannot bind UDP port %d (%d)\n", port, errno);
+        close_socket();
+        return;
+    }
+    {
+        int flags = fcntl(sSocket, F_GETFL, 0);
+        if (flags >= 0) {
+            fcntl(sSocket, F_SETFL, flags | O_NONBLOCK);
+        }
+    }
+
+    memset(&sPeer, 0, sizeof(sPeer));
+    sPeer.sin_family = AF_INET;
+    sPeer.sin_port = htons((uint16_t)port);
+    sPeerLen = sizeof(sPeer);
+    sMe = role == 1 ? 0 : 1;
+
+    if (role == 1) {
+        sPeer.sin_addr.s_addr = htonl(INADDR_ANY);
+        fprintf(stderr, "bt3: LAN: waiting for a player on UDP %d\n", port);
+    } else {
+        if (address == NULL || inet_pton(AF_INET, address, &sPeer.sin_addr) != 1) {
+            fprintf(stderr, "bt3: LAN: invalid IPv4 address\n");
+            close_socket();
+            return;
+        }
+    }
+
+    deadline = now_ns() + (uint64_t)LAN_HANDSHAKE_MS * 1000000ull;
+    while (now_ns() < deadline) {
+        if (role == 1) {
+            struct sockaddr_in from;
+            socklen_t from_len = sizeof(from);
+            uint8_t packet[64];
+            int n = (int)recvfrom(sSocket, packet, sizeof(packet), 0,
+                                  (struct sockaddr *)&from, &from_len);
+            if (n >= LAN_HEADER_BYTES && get_u32(packet) == LAN_MAGIC &&
+                packet[4] == LAN_HELLO && packet[5] == LAN_VERSION &&
+                get_u32(packet + 6) == 0) {
+                sPeer = from;
+                send_packet(LAN_HELLO_ACK, 0, NULL);
+                sActive = 1;
+                sSession = 1;
+                fprintf(stderr, "bt3: LAN: player connected from %s:%u\n",
+                        inet_ntoa(sPeer.sin_addr), (unsigned)ntohs(sPeer.sin_port));
+                return;
+            }
+        } else {
+            send_packet(LAN_HELLO, 0, NULL);
+            if (receive_packet(&type, &tick, unused) &&
+                type == LAN_HELLO_ACK && tick == 0) {
+                sActive = 1;
+                sSession = 1;
+                fprintf(stderr, "bt3: LAN: connected to %s:%d\n", address, port);
+                return;
+            }
+        }
+        SDL_Delay(20);
+    }
+    fprintf(stderr, "bt3: LAN: connection timed out\n");
+    close_socket();
+}
+
+static void lan_begin_tick(unsigned tick) {
+    uint64_t deadline, last_send;
+    uint8_t type, remote[LAN_PAD_BYTES];
+    unsigned remote_tick;
+
+    if (!sActive) {
+        return;
+    }
+    sTick = tick;
+    memset(sLocal, 0xFF, 2);
+    memset(sLocal + 2, 0x80, 4);
+    memset(sLocal + 6, 0, LAN_PAD_BYTES - 6);
+    if (!Port_PadRead(0, sLocal)) {
+        memset(sLocal, 0xFF, 2);
+        memset(sLocal + 2, 0x80, 4);
+        memset(sLocal + 6, 0, LAN_PAD_BYTES - 6);
+    }
+    sHaveRemote = 0;
+    deadline = now_ns() + (uint64_t)LAN_TICK_TIMEOUT_MS * 1000000ull;
+    last_send = 0;
+    while (sActive && now_ns() < deadline) {
+        uint64_t now = now_ns();
+        if (last_send == 0 || now - last_send >= 4000000ull) {
+            if (!send_packet(LAN_INPUT, tick, sLocal)) {
+                fprintf(stderr, "bt3: LAN: input send failed (%d)\n", errno);
+                break;
+            }
+            last_send = now;
+        }
+        while (receive_packet(&type, &remote_tick, remote)) {
+            if (type == LAN_BYE) {
+                fprintf(stderr, "bt3: LAN: the other player disconnected\n");
+                close_socket();
+                return;
+            }
+            if (type == LAN_INPUT && remote_tick == tick) {
+                memcpy(sRemote, remote, sizeof(sRemote));
+                sHaveRemote = 1;
+                break;
+            }
+        }
+        if (!sHaveRemote) {
+            SDL_Delay(1);
+        } else {
+            break;
+        }
+    }
+    if (!sHaveRemote) {
+        fprintf(stderr, "bt3: LAN: timed out waiting for input at tick %u\n", tick);
+        send_packet(LAN_BYE, tick, NULL);
+        close_socket();
+    }
+}
+
+static void lan_input(int player, unsigned char *data) {
+    if (data == NULL || player < 0 || player > 1) {
+        return;
+    }
+    if (!sActive) {
+        return;
+    }
+    memcpy(data, player == sMe ? sLocal : sRemote, LAN_PAD_BYTES);
+}
+
+static void lan_leave(void) {
+    if (sActive) {
+        send_packet(LAN_BYE, sTick, NULL);
+    }
+    close_socket();
+    if (Port_SessionAsked()) {
+        Port_SessionReturn();
+    }
+}
+
+static void lan_session_end(void) {
+    close_socket();
+}
+
+static unsigned lan_tick(void) { return sTick; }
+static int lan_resim(void) { return 0; }
+
+static const PortOnlineBackend sLanBackend = {
+    .active = lan_active,
+    .session = lan_session,
+    .me = lan_me,
+    .spectating = lan_spectating,
+    .begin_tick = lan_begin_tick,
+    .input = lan_input,
+    .leave = lan_leave,
+    .session_begin = lan_session_begin,
+    .session_end = lan_session_end,
+    .tick = lan_tick,
+    .resim = lan_resim
+};
+
+void Port_LanInstall(void) {
+    PortOnline_Install(&sLanBackend);
+}
