@@ -60,18 +60,39 @@ bool ttt_gles_presenter_init(TttGlesPresenter* p) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glGenVertexArrays(1, &p->vao);
-    return p->texture != 0 && p->vao != 0;
+    if (!p->texture || !p->vao || p->sampler_location < 0) {
+        ttt_gles_presenter_destroy(p);
+        return false;
+    }
+    return true;
 }
 
 bool ttt_gles_presenter_draw(TttGlesPresenter* p, const std::uint8_t* rgba,
                              int sw, int sh, int vw, int vh) {
     if (!p || !p->program || !p->texture || !p->vao || !rgba ||
         sw <= 0 || sh <= 0 || vw <= 0 || vh <= 0) return false;
-    glViewport(0, 0, vw, vh);
+    // Preserve the PSP framebuffer aspect ratio instead of stretching it to
+    // arbitrary Android surface dimensions. Clear the full surface first,
+    // then draw into a centered letterboxed viewport.
+    glDisable(GL_SCISSOR_TEST);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_BLEND);
+    glViewport(0, 0, vw, vh);
     glClearColor(0.f, 0.f, 0.f, 1.f);
     glClear(GL_COLOR_BUFFER_BIT);
+
+    const double source_aspect = static_cast<double>(sw) / static_cast<double>(sh);
+    const double view_aspect = static_cast<double>(vw) / static_cast<double>(vh);
+    int draw_width = vw;
+    int draw_height = vh;
+    if (view_aspect > source_aspect) {
+        draw_width = static_cast<int>(static_cast<double>(vh) * source_aspect);
+    } else {
+        draw_height = static_cast<int>(static_cast<double>(vw) / source_aspect);
+    }
+    if (draw_width <= 0 || draw_height <= 0) return false;
+    glViewport((vw - draw_width) / 2, (vh - draw_height) / 2,
+               draw_width, draw_height);
     glUseProgram(p->program);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, p->texture);
