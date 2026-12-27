@@ -317,10 +317,18 @@ void install_tbo_button_art(const std::string &root) {
             fprintf(stderr, "bt3: multiplayer button art missing from APK: %s\\n", file);
             continue;
         }
-        if (stat(to.c_str(), &st) == 0 && (int64_t)st.st_size == want) continue;
+        /* Always refresh these four small files. Older APKs installed a larger artwork set,
+           and a same-sized stale file must not survive an application update. */
         if (!copy_asset(from.c_str(), to)) {
             fprintf(stderr, "bt3: multiplayer button art could not be installed: %s\\n", file);
+            continue;
         }
+        if (stat(to.c_str(), &st) != 0 || (int64_t)st.st_size != want) {
+            fprintf(stderr, "bt3: multiplayer button art verification failed: %s\\n", file);
+            continue;
+        }
+        fprintf(stderr, "bt3: multiplayer button art installed: %s (%lld bytes)\\n",
+                file, (long long)want);
     }
 }
 
