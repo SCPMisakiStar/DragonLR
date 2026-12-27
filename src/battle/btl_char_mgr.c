@@ -22,7 +22,7 @@ static BtlBodySwapTechBackup sBtlBodySwapTech[2][BTL_CHR_MEMBER_MAX];
 #ifdef PORT
 /* The native freeze is only entered through the Lua API. The timeout is a safety net
  * in case a mod is disabled or fails while the ending sound is playing. */
-#define BTL_THE_WORLD_FAILSAFE_FRAMES 450
+#define BTL_THE_WORLD_FAILSAFE_FRAMES 900
 static s32 sBtlTheWorldTarget = -1;
 static s32 sBtlTheWorldFrames;
 static s32 sBtlTheWorldInputLatched[2];
