@@ -850,20 +850,25 @@ int Port_SessionAsked(void) {
 }
 
 void Port_SessionRequest(int role, const char *address, int port) {
+    extern void Port_LanInstall(void);
+    Port_LanInstall();
     sReqRole = role;
     sReqPort = port;
     snprintf(sReqAddr, sizeof(sReqAddr), "%s", address != NULL ? address : "");
     sReq = 1;
 }
 
+void Port_SessionRequestBluetooth(int role, const char *address) {
+    extern void Port_BluetoothInstall(void);
+    Port_BluetoothInstall();
+    sReqRole = role;
+    sReqPort = 0;
+    snprintf(sReqAddr, sizeof(sReqAddr), "%s", address != NULL ? address : "");
+    sReq = 1;
+}
+
 /* At the top of every vertical blank, on the game's thread (Port_VBlank). */
 void Port_SessionPoll(void) {
-    static int lanInstalled;
-    if (!lanInstalled) {
-        extern void Port_LanInstall(void);
-        Port_LanInstall();
-        lanInstalled = 1;
-    }
     if (sBootTaken < 0) {
         return;
     }
