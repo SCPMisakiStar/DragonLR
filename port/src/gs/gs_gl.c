@@ -487,7 +487,7 @@ static int target_diag_enabled(void) {
         sTargetDiag = (renderer != NULL && strstr(renderer, "PowerVR") != NULL) ||
                       (getenv("BT3_GL_TEX_UPLOAD_DIAG") != NULL && atoi(getenv("BT3_GL_TEX_UPLOAD_DIAG")) != 0);
         if (sTargetDiag) {
-            fprintf(stderr, "gl-target-diag: enabled renderer=%s size=%dx%d scale=%d depth24=%d\\n",
+            fprintf(stderr, "gl-target-diag: enabled renderer=%s size=%dx%d scale=%d depth24=%d\n",
                     renderer != NULL ? renderer : "(unknown)", GS_W * SCALE, GS_H * SCALE, SCALE, sDepth24);
         }
     }
@@ -496,7 +496,7 @@ static int target_diag_enabled(void) {
 static int target_gl_check(const char *stage, int i, GLuint object) {
     GLenum error = glGetError();
     if (error != GL_NO_ERROR) {
-        fprintf(stderr, "gl-target-error: frame=%u target=%d stage=%s object=%u error=0x%04x\\n",
+        fprintf(stderr, "gl-target-error: frame=%u target=%d stage=%s object=%u error=0x%04x\n",
                 gGsFrame, i, stage, object, (unsigned)error);
         return 0;
     }
@@ -509,13 +509,13 @@ static int target_ensure(int i) {
     GLenum pending;
     sTargetEnsureAttempts++;
     while ((pending = glGetError()) != GL_NO_ERROR) {
-        if (diag) fprintf(stderr, "gl-target-error: frame=%u target=%d stage=pre-existing error=0x%04x\\n",
+        if (diag) fprintf(stderr, "gl-target-error: frame=%u target=%d stage=pre-existing error=0x%04x\n",
                           gGsFrame, i, (unsigned)pending);
     }
     if (sDepth24 < 0) {
         const char *e = getenv("BT3_GL_D24S8");
         sDepth24 = e != NULL && atoi(e) != 0;
-        if (sDepth24) { fprintf(stderr, "bt3: gl: using opt-in D24S8 targets (24-bit depth)\\n"); }
+        if (sDepth24) { fprintf(stderr, "bt3: gl: using opt-in D24S8 targets (24-bit depth)\n"); }
     }
     glGenTextures(1, &sTgCol[i]); ok &= target_gl_check("gen-color", i, sTgCol[i]);
     glBindTexture(GL_TEXTURE_2D, sTgCol[i]); ok &= target_gl_check("bind-color", i, sTgCol[i]);
@@ -544,12 +544,12 @@ static int target_ensure(int i) {
     ok &= target_gl_check("attach-depth-stencil", i, sTgDep[i]);
     glDrawBuffers(2, bufs); ok &= target_gl_check("draw-buffers", i, sTgFbo[i]);
     status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
-    if (diag) fprintf(stderr, "gl-target-status: frame=%u target=%d fbo=%u color=%u aux=%u depth=%u status=0x%04x\\n",
+    if (diag) fprintf(stderr, "gl-target-status: frame=%u target=%d fbo=%u color=%u aux=%u depth=%u status=0x%04x\n",
                       gGsFrame, i, sTgFbo[i], sTgCol[i], sTgAux[i], sTgDep[i], (unsigned)status);
     if (sTgCol[i] == 0 || sTgAux[i] == 0 || sTgDep[i] == 0 || sTgFbo[i] == 0 ||
         status != GL_FRAMEBUFFER_COMPLETE || !ok) {
         sTargetEnsureFail++;
-        if (diag) fprintf(stderr, "gl-target-fail: frame=%u target=%d status=0x%04x ids=%u/%u/%u/%u checks=%d totals=%llu/%llu/%llu\\n",
+        if (diag) fprintf(stderr, "gl-target-fail: frame=%u target=%d status=0x%04x ids=%u/%u/%u/%u checks=%d totals=%llu/%llu/%llu\n",
                           gGsFrame, i, (unsigned)status, sTgCol[i], sTgAux[i], sTgDep[i], sTgFbo[i], ok,
                           sTargetEnsureAttempts, sTargetEnsureSuccess, sTargetEnsureFail);
         target_drop(i);
@@ -557,7 +557,7 @@ static int target_ensure(int i) {
         return 0;
     }
     sTargetEnsureSuccess++;
-    if (diag) fprintf(stderr, "gl-target-ok: frame=%u target=%d fbo=%u totals=%llu/%llu/%llu\\n",
+    if (diag) fprintf(stderr, "gl-target-ok: frame=%u target=%d fbo=%u totals=%llu/%llu/%llu\n",
                       gGsFrame, i, sTgFbo[i], sTargetEnsureAttempts, sTargetEnsureSuccess, sTargetEnsureFail);
     return 1;
 }
@@ -615,7 +615,7 @@ static int gl_tex_upload_diag_enabled(void) {
         sGlTexUploadDiag = (e != NULL && atoi(e) != 0) ||
                            (renderer != NULL && strstr(renderer, "PowerVR") != NULL);
         if (sGlTexUploadDiag) {
-            fprintf(stderr, "gl-tex-upload-diag: enabled renderer=%s\\n",
+            fprintf(stderr, "gl-tex-upload-diag: enabled renderer=%s\n",
                     renderer != NULL ? renderer : "(unknown)");
         }
     }
@@ -625,7 +625,7 @@ static void gl_tex_upload_count(int failed) {
     sTexUploadCalls++;
     if (failed) sTexUploadFail++; else sTexUploadOk++;
     if (gGsFrame >= sTexUploadLastSummaryFrame + 600 || sTexUploadLastSummaryFrame == 0) {
-        fprintf(stderr, "gl-tex-upload-summary: frame=%u calls=%llu ok=%llu failed=%llu\\n",
+        fprintf(stderr, "gl-tex-upload-summary: frame=%u calls=%llu ok=%llu failed=%llu\n",
                 gGsFrame, sTexUploadCalls, sTexUploadOk, sTexUploadFail);
         sTexUploadLastSummaryFrame = gGsFrame;
     }
