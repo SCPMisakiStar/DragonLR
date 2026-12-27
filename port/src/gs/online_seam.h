@@ -33,4 +33,8 @@ typedef struct PortOnlineBackend {
 
 void PortOnline_Install(const PortOnlineBackend *backend);
 
+/* Session state queries shared by the engine and the platform session manager. */
+int Port_NetActive(void);
+int Port_NetConnecting(void);
+
 #endif
