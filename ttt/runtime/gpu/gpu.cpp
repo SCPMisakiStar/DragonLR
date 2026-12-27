@@ -2768,6 +2768,16 @@ struct LjT { uint64_t t0, ex = 0; LjT(bool on) : t0(on ? perf_clock() : 0) {} ~L
 struct CpJob { uint64_t t0; int k; CpJob(int c) : t0(cp_on() ? perf_clock() : 0), k(c < 0 || c > 3 ? 3 : c) {} ~CpJob() { if (t0) { cp_job[k][0] += perf_clock() - t0; cp_job[k][1]++; } } };
 static uint64_t gv_t[8];   // cycles: skinned 3D prims, other 3D prims, cel scene, cel normals, whole GL flush, upload, job loop, last batch
 struct GvTime { uint64_t t0; int k; GvTime(int i) : t0(perf_clock()), k(i) {} ~GvTime() { if (k >= 0) gv_t[k] += perf_clock() - t0; } };
+#ifndef _WIN32
+// The desktop GL post-processing path owns these values. Android starts with
+// the software GE renderer, so keep neutral values until its optional
+// stage-lighting metadata is wired to the Android renderer.
+static uint32_t toon_fno = 0;
+static float toon_env(const char*, float fallback) { return fallback; }
+static float psp_map_sun[4] = {0, 0, 0, 0};
+static float psp_map_lgtb[4] = {0, 0, 0, 0};
+static float at_sun[4] = {0, 0, 0, 0};
+#endif
 #include "gpu/gpu_gl.h"
 // Cel BT3 light in view space: the GE view is only the Y/Z flip, the camera travels in the world matrix (EBOOT_TTT 68.2)
 static void cel_light(float sx, float sy, float sz, float* o) {
