@@ -75,9 +75,14 @@ cp -r port/third_party/fonts "$APP/src/main/assets/engine_fonts"
 rm -rf "$APP/src/main/assets/engine_translations"
 cp -r port/translations "$APP/src/main/assets/engine_translations"
 # Only the four controller-button illustrations used by the multiplayer help panel.
+# Lossless WebP keeps alpha and moves the Android APK assets below the original PNG size.
+if ! python3 -c 'from PIL import Image' >/dev/null 2>&1; then
+    python3 -m pip install --user Pillow==11.3.0
+fi
+python3 port/tools/compress_tbo_webp.py
 rm -rf "$APP/src/main/assets/engine_tbo"
 mkdir -p "$APP/src/main/assets/engine_tbo/ui"
-for art in btn_triangle.png btn_square.png btn_circle.png btn_cross.png; do
-    cp "port/tbo/ui/$art" "$APP/src/main/assets/engine_tbo/ui/$art"
+for art in btn_triangle.webp btn_square.webp btn_circle.webp btn_cross.webp; do
+    cp "port/build/android/tbo_webp/$art" "$APP/src/main/assets/engine_tbo/ui/$art"
 done
 ls -l "$LIBS" "$APP/src/main/assets"
