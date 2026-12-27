@@ -34,7 +34,7 @@ final class TttBootFileStore {
         File destination = new File(directory, decryptedElf ? "EBOOT.ELF" : "EBOOT.BIN");
         File temporary = new File(directory, destination.getName() + ".tmp");
         long total = 0;
-        byte[] header = new byte[20];
+        byte[] header = new byte[52];
         int headerBytes = 0;
         try (InputStream source = input; FileOutputStream output = new FileOutputStream(temporary)) {
             byte[] buffer = new byte[64 * 1024];
@@ -54,10 +54,21 @@ final class TttBootFileStore {
             if (decryptedElf && !isMipsElf32Le(header, headerBytes)) {
                 throw new java.io.IOException("El archivo no parece un ELF MIPS de 32 bits little-endian. El archivo se rechazó.");
             }
-            if (destination.exists() && !destination.delete()) {
-                throw new java.io.IOException("No se pudo reemplazar el archivo anterior.");
+            // Replace atomically and preserve the previous valid selection if
+            // the final rename fails (important on low-storage Android devices).
+            File backup = new File(directory, destination.getName() + ".previous");
+            if (backup.exists() && !backup.delete()) {
+                throw new java.io.IOException("No se pudo limpiar la copia anterior.");
             }
-            if (!temporary.renameTo(destination)) throw new java.io.IOException("No se pudo guardar el archivo.");
+            boolean hadPrevious = destination.exists();
+            if (hadPrevious && !destination.renameTo(backup)) {
+                throw new java.io.IOException("No se pudo proteger el archivo anterior.");
+            }
+            if (!temporary.renameTo(destination)) {
+                if (hadPrevious) backup.renameTo(destination);
+                throw new java.io.IOException("No se pudo guardar el archivo.");
+            }
+            if (backup.exists()) backup.delete();
             return new Result(true, (decryptedElf ? "ELF descifrado" : "EBOOT original")
                     + " guardado en almacenamiento privado (" + total + " bytes, SHA-256 "
                     + sha256(destination) + "). Nombre de origen: "
@@ -69,10 +80,16 @@ final class TttBootFileStore {
     }
 
     private static boolean isMipsElf32Le(byte[] h, int n) {
-        if (n < 20) return false;
+        if (n < 52) return false;
+        int type = (h[16] & 0xff) | ((h[17] & 0xff) << 8);
+        int headerSize = (h[40] & 0xff) | ((h[41] & 0xff) << 8);
+        long version = (h[20] & 0xffL) | ((h[21] & 0xffL) << 8)
+                | ((h[22] & 0xffL) << 16) | ((h[23] & 0xffL) << 24);
         return (h[0] & 0xff) == 0x7f && h[1] == 'E' && h[2] == 'L' && h[3] == 'F'
-                && h[4] == 1 && h[5] == 1
-                && (h[18] & 0xff) == 8 && h[19] == 0;
+                && h[4] == 1 && h[5] == 1 && h[6] == 1
+                && (type == 2 || type == 3)
+                && (h[18] & 0xff) == 8 && h[19] == 0
+                && version == 1 && headerSize == 52;
     }
 
     private static String sha256(File file) throws Exception {
