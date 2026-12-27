@@ -19,12 +19,13 @@ Audit base: `tag-team-android` at the revision where the ARM64 interpreter core 
 
 ### Current Android target
 
-`ttt/android/CMakeLists.txt` currently builds only:
+`ttt/android/CMakeLists.txt` currently builds these four sources:
 - `runtime/cpu/interp.cpp`
 - `runtime/cpu/vfpu.cpp`
 - `runtime/core/interp_glue.cpp`
+- `ttt/android/gles_presenter.cpp`
 
-It intentionally emits a static archive. It does not build a shared runtime, JNI entry point, SDL3 backend, audio backend, or Android package.
+It links `GLESv3` and emits a static archive. The presenter uploads an RGBA8 software framebuffer and draws it with a GLES 3.0 fullscreen triangle while preserving the source aspect ratio. It requires the caller to own a current GLES context. It still does not build a shared runtime, JNI entry point, SDL3 backend, audio backend, or Android package.
 
 ## Implementation sequence
 
@@ -56,17 +57,22 @@ The following points were confirmed by reading the current source files, not inf
 - `runtime/gpu/gl.h` defines the desktop GL types, constants, function-pointer table, and WGL setup only inside `#ifdef _WIN32`. It is not a portable GL header and does not currently expose GLES declarations on Android.
 - `runtime/gpu/gpu_gl.h` is also guarded by `_WIN32`. Its accelerated rasterizer is therefore not an Android implementation. The Android port must initially preserve the software GE/raster path and must not compile the desktop GL acceleration by simply removing platform guards.
 - `runtime/ui/window.cpp` has a broad Windows implementation, not merely a small window-creation section. It owns Win32 message dispatch, keyboard/controller state, OSK/editor hooks, frame pacing, desktop GL presentation, settings, and platform utility functions. Replacing only `psp_window_init()` would leave many required services unresolved or inert.
-- The existing Android CMake target is a three-source static archive. It has no SDL3 package discovery, no GLESv3/EGL link setup, no JNI source, and no shared-library target. Its successful build is only an interpreter-core compile check.
+- The Android CMake target is a four-source static archive and links GLESv3 for the standalone framebuffer presenter. It still has no SDL3 package discovery, EGL/context ownership, JNI source, or shared-library target. Its successful build validates compilation/link metadata for the interpreter core and presenter, not the complete runtime.
 
-### Safe first implementation slice
+### Android work completed so far
 
-Do not port the optional desktop post-processing stack first. The first Android runtime milestone should be deliberately narrow:
+- ARM64 NDK static interpreter archive builds in CI.
+- A GLES 3.0 presenter now compiles into that archive. It uploads an RGBA8 framebuffer, uses an ES 3.0 shader, clears letterbox bars, and preserves the source aspect ratio. The caller must create and own the current EGL/GLES context.
+- This presenter is not yet connected to the PSP GPU output or an Android window/event loop.
+
+### Remaining platform implementation
+
+Do not port the optional desktop post-processing stack first. Continue with these complete subsystems:
 
 1. Introduce a platform-neutral window contract header for the existing `psp_window_*` functions, then keep the current Windows implementation unchanged.
-2. Add a separate SDL3 Android source implementing lifecycle, event polling, touch/controller input, monotonic timing, and a minimal 480x272 framebuffer presentation path.
-3. Use an OpenGL ES 3.0 shader pair with `#version 300 es`, explicit precision declarations, and a single texture sampling mode. Do not carry over the desktop-only Catmull-Rom, multisample, sync, or multi-pass effects until the baseline path is verified.
-4. Keep software GE rendering as the initial GPU backend. GLES is used only to present the completed PSP framebuffer in this milestone.
-5. Add SDL3 and GLES dependencies only to a new Android shared-runtime target; do not change the desktop executable's dependency graph.
+2. Add a separate SDL3 Android source implementing lifecycle, event polling, touch/controller input, monotonic timing, and a minimal 480x272 framebuffer presentation path. Connect its surface/context lifecycle to the presenter.
+3. Keep software GE rendering as the initial GPU backend. GLES is used only to present the completed PSP framebuffer.
+4. Add SDL3 and GLES dependencies only to a new Android shared-runtime target; do not change the desktop executable's dependency graph.
 
 ### Integration blockers to resolve before linking
 
