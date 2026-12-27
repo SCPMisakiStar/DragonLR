@@ -49,11 +49,11 @@ jobs:
       - name: Package core and runtime metadata
         run: |
           cd build/ttt-android-package
-          zip -qr "$GITHUB_WORKSPACE/tttrecomp-android-arm64.zip" .
+          zip -qr "$GITHUB_WORKSPACE/tttrecomp-android-core-arm64.zip" .
 
       - uses: actions/upload-artifact@v4
         with:
-          name: tttrecomp-android-arm64
-          path: tttrecomp-android-arm64.zip
+          name: tttrecomp-android-core-arm64
+          path: tttrecomp-android-core-arm64.zip
           if-no-files-found: error
           retention-days: 30

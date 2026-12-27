@@ -1,7 +1,7 @@
 # Android NDK core target
 
 This target cross-compiles the TTTRecomp MIPS interpreter, VFPU support, runtime
-interpreter glue, PSP boot/scheduler/hooks, software GE, Android SDL3 window/input/audio, and GLES 3.0 presentation as ARM64 Android static libraries.
+interpreter glue, PSP boot/scheduler/hooks, Android SDL3 window/input/audio, and GLES 3.0 presentation as ARM64 Android static libraries.
 
 Build with the Android NDK:
 ```sh
@@ -12,7 +12,7 @@ cmake -S ttt/android -B build/ttt-android-arm64 \
 cmake --build build/ttt-android-arm64 --parallel
 ```
 
-The Android build now fetches the pinned SDL 3.4.12 source release and compiles the SDL3 Android window backend from `runtime/ui/window.cpp`. The backend creates an ES 3.0 context, handles SDL window/events, reads gamepad input, maps two-thumb touchscreen zones to PSP controls, converts the software canvas to RGBA8, and presents it through the GLES presenter with aspect-preserving letterboxing. The presenter is connected to the Android window backend, but the current interpreter-only target does not yet execute the complete game boot path or feed it a verified live GE frame.
+The Android build now fetches pinned SDL 3.4.12 and compiles the Android SDL3 window/input/audio layer with GLES 3.0 presentation. The PSP software GE implementation in `runtime/gpu/gpu.cpp` still contains desktop GL-specific code and is not yet included in the Android target; the full renderer and shared runtime package remain pending.
 
 The install package contains the TTT runtime component archive, SDL3 static dependency, presenter headers, public headers, `recomp.txt` and
 `psp_nids.json`. It does **not** contain an Android graphics/audio/input backend,

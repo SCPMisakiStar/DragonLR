@@ -26,12 +26,12 @@ Audit base: `tag-team-android` at the revision where the ARM64 interpreter core 
 - `runtime/core/boot.cpp`
 - `runtime/core/threads.cpp`
 - `runtime/core/hooks.cpp`
-- `runtime/gpu/ge.cpp` and `runtime/gpu/gpu.cpp`
+- `runtime/gpu/ge.cpp` (GE command layer; full software rasterizer remains desktop-coupled)
 - `runtime/net/online.cpp` and `runtime/net/udp.cpp`
 - `runtime/ui/window.cpp` (Android SDL3 branch)
 - `ttt/android/gles_presenter.cpp`
 
-It fetches pinned SDL 3.4.12, links SDL3 and `GLESv3`, and emits static runtime archives. The SDL backend owns an ES 3.0 context, maps gamepad and touchscreen input, converts the software canvas to RGBA8, and presents through the GLES presenter. The boot/scheduler, hooks, software GE, and Android SDL audio stream are now included in the compile target. It still does not build a shared runtime, JNI entry point, complete device-ready boot configuration, or a tested gameplay path.
+It fetches pinned SDL 3.4.12, links SDL3 and `GLESv3`, and emits static runtime archives. The SDL backend owns an ES 3.0 context, maps gamepad and touchscreen input, initializes SDL audio, converts the software canvas to RGBA8, and presents through the GLES presenter. The boot/scheduler, hooks and GE command layer are in the compile target. The full software rasterizer still has desktop GL dependencies and is excluded; there is no shared runtime or playable boot path yet.
 
 ## Implementation sequence
 
