@@ -368,11 +368,12 @@ void Ps_Align(s32 align) {
 }
 
 
-/* Across, a letter's share of the page: the page is stretched to the picture's width, so with the menu layout
-   "Widescreen" in a wider picture the letters are narrowed by as much, and keep their shape (plat_stub.c) */
-extern float Port_MenuTextNarrow(void);
+/* The multiplayer screen is rendered into the 512x448 game buffer and then that buffer is expanded to
+   Port_PageAspectMilli() by the final blit (gs_gpu.c). Counter that exact horizontal expansion here, regardless
+   of the user's global menu-layout preference: this screen's text must keep its size and glyph proportions. */
 static f32 ps_narrow(void) {
-    return sPsRaw ? 1.0f : Port_MenuTextNarrow();
+    int aspect = Port_PageAspectMilli();
+    return sPsRaw || aspect <= 1333 ? 1.0f : 1333.333f / (f32)aspect;
 }
 
 f32 Ps_TextWidth(char *str, f32 scale) {
