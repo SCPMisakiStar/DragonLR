@@ -336,6 +336,10 @@ static int tr_port_row(TrParser *p, const char *id, TrPortCatalog *catalog) {
     for (i = 0; i < TR_PORT_TEXT_COUNT; i++) {
         if (!strcmp(id, kPortText[i].id) && !strcmp(original, kPortText[i].original) &&
             text[0] && strlen(text) < TR_PORT_TEXT_MAX) {
+            /* Rename the legacy menu reference in an untouched English lobby notice on existing installs. */
+            if (i == 3 && strcmp(text, kPortText[i].original) == 0) {
+                text = "You are in the lobby. Its screen opens from the main menu (Multiplayer).";
+            }
             snprintf(catalog->text[i], TR_PORT_TEXT_MAX, "%s", text);
             catalog->present[i] = 1;
         }
