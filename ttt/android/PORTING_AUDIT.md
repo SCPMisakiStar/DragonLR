@@ -19,13 +19,14 @@ Audit base: `tag-team-android` at the revision where the ARM64 interpreter core 
 
 ### Current Android target
 
-`ttt/android/CMakeLists.txt` currently builds these four sources:
+`ttt/android/CMakeLists.txt` currently builds these sources:
 - `runtime/cpu/interp.cpp`
 - `runtime/cpu/vfpu.cpp`
 - `runtime/core/interp_glue.cpp`
+- `runtime/ui/window.cpp` (Android SDL3 branch)
 - `ttt/android/gles_presenter.cpp`
 
-It links `GLESv3` and emits a static archive. The presenter uploads an RGBA8 software framebuffer and draws it with a GLES 3.0 fullscreen triangle while preserving the source aspect ratio. It requires the caller to own a current GLES context. It still does not build a shared runtime, JNI entry point, SDL3 backend, audio backend, or Android package.
+It fetches pinned SDL 3.4.12, links SDL3 and `GLESv3`, and emits a static archive. The SDL backend owns an ES 3.0 context, maps gamepad and touchscreen input, converts the software canvas to RGBA8, and presents through the GLES presenter. It still does not build a shared runtime, JNI entry point, complete boot path, or Android audio backend.
 
 ## Implementation sequence
 
@@ -57,7 +58,7 @@ The following points were confirmed by reading the current source files, not inf
 - `runtime/gpu/gl.h` defines the desktop GL types, constants, function-pointer table, and WGL setup only inside `#ifdef _WIN32`. It is not a portable GL header and does not currently expose GLES declarations on Android.
 - `runtime/gpu/gpu_gl.h` is also guarded by `_WIN32`. Its accelerated rasterizer is therefore not an Android implementation. The Android port must initially preserve the software GE/raster path and must not compile the desktop GL acceleration by simply removing platform guards.
 - `runtime/ui/window.cpp` has a broad Windows implementation, not merely a small window-creation section. It owns Win32 message dispatch, keyboard/controller state, OSK/editor hooks, frame pacing, desktop GL presentation, settings, and platform utility functions. Replacing only `psp_window_init()` would leave many required services unresolved or inert.
-- The Android CMake target is a four-source static archive and links GLESv3 for the standalone framebuffer presenter. It still has no SDL3 package discovery, EGL/context ownership, JNI source, or shared-library target. Its successful build validates compilation/link metadata for the interpreter core and presenter, not the complete runtime.
+- The Android CMake target now fetches SDL3 and compiles the SDL window/input branch alongside the interpreter and GLES presenter. It remains a static archive; no JNI source, shared-library target, complete boot path, or audio backend is present. A successful build validates these platform components, not the complete game runtime.
 
 ### Android work completed so far
 
