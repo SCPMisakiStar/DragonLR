@@ -25,6 +25,7 @@ enum {
     BTL_HEADER_BYTES = 10,
     BTL_FRAME_BYTES = BTL_HEADER_BYTES + BTL_PAD_BYTES,
     BTL_CONNECT_TIMEOUT_MS = 120000,
+    BTL_HANDSHAKE_TIMEOUT_MS = 15000,
     BTL_TICK_TIMEOUT_MS = 6000
 };
 
@@ -33,7 +34,8 @@ enum { BTL_ANDROID_IDLE = 0, BTL_ANDROID_PERMISSION = 1, BTL_ANDROID_DISCOVERING
        BTL_ANDROID_ERROR = -1 };
 
 static int sActive, sMe, sSession;
-static int sHaveRemote;
+static int sConnecting, sHaveRemote;
+static uint64_t sConnectDeadline, sHandshakeDeadline, sLastHello;
 static unsigned sTick;
 static uint8_t sLocal[BTL_PAD_BYTES], sRemote[BTL_PAD_BYTES];
 static jobject sActivity;
@@ -238,68 +240,101 @@ static int read_packet(uint8_t *packet, int timeout_ms) {
     return get_u32(packet) == BTL_MAGIC && packet[5] == BTL_VERSION;
 }
 static int bt_active(void) { return sActive; }
+static int bt_connecting(void) { return sConnecting; }
 static int bt_session(void) { return sActive && sSession; }
 static int bt_me(void) { return sMe; }
 static int bt_spectating(void) { return 0; }
 
 static void bt_session_begin(int role, const char *address, int port) {
-    uint64_t deadline;
-    uint8_t packet[BTL_FRAME_BYTES];
-    unsigned tick;
     (void)port;
     sActive = sSession = 0;
     sMe = role == 1 ? 0 : 1;
-
+    sConnecting = 0;
+    sLastHello = 0;
     if (role == 1) bridge_start_host();
     else bridge_connect(address);
-
-    deadline = SDL_GetTicksNS() + (uint64_t)BTL_CONNECT_TIMEOUT_MS * 1000000ull;
-    while (SDL_GetTicksNS() < deadline) {
-        int status = bridge_status();
-        if (status == BTL_ANDROID_CONNECTED) break;
-        if (status == BTL_ANDROID_ERROR) {
-            char detail[192];
-            bridge_error(detail, sizeof(detail));
-            fprintf(stderr, "bt3: Bluetooth: %s\n",
-                    detail[0] != '\0' ? detail : "Android could not establish the RFCOMM connection");
-            bridge_stop();
-            return;
-        }
-        SDL_Delay(50);
+    if (bridge_status() == BTL_ANDROID_ERROR) {
+        char detail[192];
+        bridge_error(detail, sizeof(detail));
+        fprintf(stderr, "bt3: Bluetooth: %s\n",
+                detail[0] != '\0' ? detail : "Android could not start the RFCOMM connection");
+        bridge_stop();
+        return;
     }
-    if (bridge_status() != BTL_ANDROID_CONNECTED) {
-        fprintf(stderr, "bt3: Bluetooth: connection timed out\n");
+    sConnectDeadline = SDL_GetTicksNS() + (uint64_t)BTL_CONNECT_TIMEOUT_MS * 1000000ull;
+    sConnecting = 1;
+}
+
+/* Called once per vertical blank by Port_LobbyAuto. Android owns blocking RFCOMM work on worker threads. */
+static void bt_background(void) {
+    uint64_t now;
+    int status;
+    uint8_t packet[BTL_FRAME_BYTES];
+
+    if (!sConnecting) return;
+    now = SDL_GetTicksNS();
+    status = bridge_status();
+
+    if (status == BTL_ANDROID_ERROR) {
+        char detail[192];
+        bridge_error(detail, sizeof(detail));
+        fprintf(stderr, "bt3: Bluetooth: %s\n",
+                detail[0] != '\0' ? detail : "Android could not establish the RFCOMM connection");
+        sConnecting = 0;
+        bridge_stop();
+        return;
+    }
+    if (status != BTL_ANDROID_CONNECTED) {
+        if (now >= sConnectDeadline) {
+            fprintf(stderr, "bt3: Bluetooth: connection timed out\n");
+            sConnecting = 0;
+            bridge_stop();
+        }
+        return;
+    }
+
+    if (sHandshakeDeadline == 0) {
+        sHandshakeDeadline = now + (uint64_t)BTL_HANDSHAKE_TIMEOUT_MS * 1000000ull;
+        sLastHello = 0;
+    }
+    if (now >= sHandshakeDeadline) {
+        fprintf(stderr, "bt3: Bluetooth: session handshake timed out\n");
+        sConnecting = 0;
+        sHandshakeDeadline = 0;
         bridge_stop();
         return;
     }
 
-    deadline = SDL_GetTicksNS() + (uint64_t)15000 * 1000000ull;
-    while (SDL_GetTicksNS() < deadline) {
-        if (role != 1) {
-            make_packet(packet, BTL_HELLO, 0, NULL);
-            if (!bridge_write(packet)) break;
+    if (sMe != 0 && (sLastHello == 0 || now - sLastHello >= 100000000ull)) {
+        make_packet(packet, BTL_HELLO, 0, NULL);
+        if (!bridge_write(packet)) {
+            fprintf(stderr, "bt3: Bluetooth: could not send handshake\n");
+            sConnecting = 0;
+            sHandshakeDeadline = 0;
+            bridge_stop();
+            return;
         }
-        if (read_packet(packet, 20)) {
-            uint8_t type = packet[4];
-            tick = get_u32(packet + 6);
-            if (role == 1 && type == BTL_HELLO && tick == 0) {
-                make_packet(packet, BTL_HELLO_ACK, 0, NULL);
-                if (bridge_write(packet)) {
-                    sActive = sSession = 1;
-                    fprintf(stderr, "bt3: Bluetooth: player connected\n");
-                    return;
-                }
-            } else if (role != 1 && type == BTL_HELLO_ACK && tick == 0) {
-                sActive = sSession = 1;
-                fprintf(stderr, "bt3: Bluetooth: connected to host\n");
-                return;
-            }
-        }
-        if (bridge_status() != BTL_ANDROID_CONNECTED) break;
-        SDL_Delay(10);
+        sLastHello = now;
     }
-    fprintf(stderr, "bt3: Bluetooth: session handshake failed\n");
-    bridge_stop();
+
+    if (read_packet(packet, 0)) {
+        uint8_t type = packet[4];
+        unsigned tick = get_u32(packet + 6);
+        if (sMe == 0 && type == BTL_HELLO && tick == 0) {
+            make_packet(packet, BTL_HELLO_ACK, 0, NULL);
+            if (bridge_write(packet)) {
+                sActive = sSession = 1;
+                sConnecting = 0;
+                sHandshakeDeadline = 0;
+                fprintf(stderr, "bt3: Bluetooth: player connected\n");
+            }
+        } else if (sMe != 0 && type == BTL_HELLO_ACK && tick == 0) {
+            sActive = sSession = 1;
+            sConnecting = 0;
+            sHandshakeDeadline = 0;
+            fprintf(stderr, "bt3: Bluetooth: connected to host\n");
+        }
+    }
 }
 
 static void bt_begin_tick(unsigned tick) {
@@ -366,6 +401,8 @@ static void bt_leave(void) {
 }
 static void bt_session_end(void) {
     sActive = sSession = 0;
+    sConnecting = 0;
+    sHandshakeDeadline = 0;
     bridge_stop();
 }
 static unsigned bt_tick(void) { return sTick; }
@@ -373,6 +410,8 @@ static int bt_resim(void) { return 0; }
 
 static const PortOnlineBackend sBluetoothBackend = {
     .active = bt_active,
+    .connecting = bt_connecting,
+    .background = bt_background,
     .session = bt_session,
     .me = bt_me,
     .spectating = bt_spectating,
