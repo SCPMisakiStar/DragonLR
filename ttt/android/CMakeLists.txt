@@ -12,9 +12,11 @@ add_library(tttrecomp_android_core STATIC
     ../runtime/cpu/interp.cpp
     ../runtime/cpu/vfpu.cpp
     ../runtime/core/interp_glue.cpp
+    gles_presenter.cpp
 )
 target_include_directories(tttrecomp_android_core PUBLIC ../runtime)
 target_compile_features(tttrecomp_android_core PUBLIC cxx_std_17)
+target_link_libraries(tttrecomp_android_core PUBLIC GLESv3)
 target_compile_options(tttrecomp_android_core PRIVATE
     -fPIC
     -fvisibility=hidden
