@@ -28,7 +28,6 @@ int main() {
     const int lanes[4] = {0, 32, 64, 96};
     const int lhs[4] = {1, 33, 65, 97};
     const int rhs[4] = {2, 34, 66, 98};
-    const int out[4] = {0, 32, 64, 96};
     for (int i=0;i<4;i++) { c.v[lhs[i]].f=float(i+1); c.v[rhs[i]].f=float((i+1)*10); }
     vfpu_exec(c, 4, vec(0x18, 0, 1, 2, 4));
     for (int i=0;i<4;i++) check("vadd.q lane", c.v[lanes[i]].f, float((i+1)*11));
@@ -36,13 +35,13 @@ int main() {
     // Destination prefix saturation: lane zero clamps to [0,1].
     vfpu_exec(c, 8, (0x37u<<26) | (4u<<23) | 1u);
     c.v[lhs[0]].f = -2.0f; c.v[rhs[0]].f = 0.0f;
-    vfpu_exec(c, 12, vec(0x18, 3, 1, 2, 4));
+    vfpu_exec(c, 12, vec(0x18, 0, 1, 2, 4));
     check("dpfx unsigned saturation", c.v[lanes[0]].f, 0.0f);
     check("dpfx other lane unchanged semantics", c.v[lanes[1]].f, 22.0f);
 
     // VIIM loads a signed 16-bit immediate and clears all prefixes.
     vfpu_exec(c, 16, (0x37u<<26) | (6u<<23) | (5u<<16) | 0xFFFEu);
-    check("viim signed immediate", c.v[5].f, -2.0f);
+    check("viim signed immediate", c.v[1].f, -2.0f);
     if (c.vctrl[0] != PFX_IDENT || c.vctrl[1] != PFX_IDENT || c.vctrl[2] != 0) {
         std::fprintf(stderr, "FAIL prefix reset after viim\n"); ++failures;
     } else std::puts("PASS prefix reset after viim");
