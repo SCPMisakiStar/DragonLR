@@ -30,3 +30,24 @@ Por ahora el EBOOT descifrado lo aporta el usuario a mano (decision del usuario)
 Arranque (`main.inc`): tras cargar el ELF se llama a `psp_interp_init` (variables `TTT_RECOMP` y `TTT_NIDS` para las rutas). Se corrigio de paso `core/boot/watchpoint.inc` (`HleCur` solo existia en Windows).
 
 Nada de esto se ha probado en un dispositivo ni con el juego real.
+
+
+## Compilacion Android ARM64 (hito de infraestructura)
+
+Se añadió `ttt/android/CMakeLists.txt`, que construye una biblioteca estática con:
+- intérprete Allegrex/MIPS (`cpu/interp.cpp`);
+- soporte VFPU (`cpu/vfpu.cpp`);
+- conexión de importaciones y metadatos (`core/interp_glue.cpp`).
+
+El workflow `TTTRecomp Android core (ARM64)` compila este núcleo con Android NDK para `arm64-v8a` y publica un artefacto temporal de CI. Este artefacto **no es el motor Android completo** y no debe instalarse ni ofrecerse como versión jugable.
+
+### Trabajo que sigue bloqueando el paquete instalable
+
+1. Sustituir/adaptar el backend de ventana de Windows por SDL3 en Android.
+2. Adaptar el renderizador OpenGL 3.3 a OpenGL ES 3.x y validar shaders.
+3. Implementar audio, entrada, mandos, almacenamiento y ciclo de vida Android.
+4. Crear el ejecutable/runtime compartido que inicialice memoria PSP, cargue el EBOOT ELF aportado por el usuario y arranque `module_start`.
+5. Integrar el runtime con `GameActivity` de DragonLR y probar en un dispositivo real.
+6. Solo entonces generar el paquete Release `tttrecomp-android-arm64.zip` con `manifest.json`, `lib/libtttrecomp.so` y SHA-256 verificable.
+
+La rama `integration/android-reconstruction` ya tiene el menú Beta y el instalador preparado para ese formato de Release. Mientras no exista el paquete completo, el instalador debe informar que todavía no está publicado.
