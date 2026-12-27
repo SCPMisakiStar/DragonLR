@@ -8,15 +8,34 @@ if(NOT ANDROID_ABI STREQUAL "arm64-v8a")
     message(FATAL_ERROR "TTTRecomp Android currently supports arm64-v8a only.")
 endif()
 
+# SDL3 supplies Android activity/window lifecycle, event dispatch and controller input.
+# Pin the upstream release and digest so CI and local builds use identical sources.
+include(FetchContent)
+set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+set(SDL_STATIC ON CACHE BOOL "" FORCE)
+set(SDL_TESTS OFF CACHE BOOL "" FORCE)
+set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(SDL_GPU OFF CACHE BOOL "" FORCE)
+set(SDL_OPENGLES ON CACHE BOOL "" FORCE)
+set(SDL_OPENGL OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(SDL3
+    URL https://github.com/libsdl-org/SDL/releases/download/release-3.4.12/SDL3-3.4.12.tar.gz
+    URL_HASH SHA256=f07b958a9ac5020fb7a44cadb957f658b2149c3c8abb4f63145fac9303249db7
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+)
+FetchContent_MakeAvailable(SDL3)
+
 add_library(tttrecomp_android_core STATIC
     ../runtime/cpu/interp.cpp
     ../runtime/cpu/vfpu.cpp
     ../runtime/core/interp_glue.cpp
+    ../runtime/ui/window.cpp
     gles_presenter.cpp
 )
 target_include_directories(tttrecomp_android_core PUBLIC ../runtime)
 target_compile_features(tttrecomp_android_core PUBLIC cxx_std_17)
-target_link_libraries(tttrecomp_android_core PUBLIC GLESv3)
+target_link_libraries(tttrecomp_android_core PUBLIC GLESv3 SDL3::SDL3)
 target_compile_options(tttrecomp_android_core PRIVATE
     -fPIC
     -fvisibility=hidden
@@ -33,6 +52,7 @@ install(FILES
     ../runtime/psp.h
     ../runtime/cpu/interp.h
     ../runtime/cpu/vfpu_exec.h
+    gles_presenter.h
     DESTINATION include/tttrecomp
 )
 install(FILES
