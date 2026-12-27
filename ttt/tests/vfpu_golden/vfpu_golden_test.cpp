@@ -58,6 +58,39 @@ int main() {
     check("vmmul 2x2 diagonal first", c.v[8].f, 8.0f);
     check("vmmul 2x2 diagonal second", c.v[41].f, 15.0f);
 
+    // Matrix-size coverage: 3x3 and 4x4 diagonal products.
+    auto set_diag = [&](int base, int order, const float* diag) {
+        int regs[16]; regs_mat(regs, base, order);
+        for (int row=0; row<order; ++row)
+            for (int col=0; col<order; ++col)
+                c.v[regs[col * 4 + row]].f = row == col ? diag[row] : 0.0f;
+    };
+    auto check_diag = [&](const char* name, int base, int order, const float* diag) {
+        int regs[16]; regs_mat(regs, base, order);
+        for (int i=0; i<order; ++i)
+            check(name, c.v[regs[i * 4 + i]].f, diag[i]);
+    };
+    const float a3[3] = {2.0f, 3.0f, 4.0f}, b3[3] = {5.0f, 6.0f, 7.0f};
+    const float want3[3] = {10.0f, 18.0f, 28.0f};
+    set_diag(8, 3, a3); set_diag(16, 3, b3);
+    vfpu_exec(c, 24, vec(0x3C, 24, 8, 16, 3));
+    check_diag("vmmul 3x3 diagonal", 24, 3, want3);
+
+    const float a4[4] = {2.0f, 3.0f, 4.0f, 5.0f}, b4[4] = {3.0f, 4.0f, 5.0f, 6.0f};
+    const float want4[4] = {6.0f, 12.0f, 20.0f, 30.0f};
+    set_diag(32, 4, a4); set_diag(40, 4, b4);
+    vfpu_exec(c, 28, vec(0x3C, 48, 32, 40, 4));
+    check_diag("vmmul 4x4 diagonal", 48, 4, want4);
+
+    // VTFM 3x3: diagonal matrix transforms a vector lane by lane.
+    set_diag(56, 3, a3);
+    int vin[4], vout[4]; regs_vec(vin, 3, 3); regs_vec(vout, 6, 3);
+    c.v[vin[0]].f = 2.0f; c.v[vin[1]].f = 3.0f; c.v[vin[2]].f = 4.0f;
+    vfpu_exec(c, 32, vec(0x3C, 9, 56, 3, 3) | (2u << 23));
+    check("vtfm 3x3 x", c.v[vout[0]].f, 4.0f);
+    check("vtfm 3x3 y", c.v[vout[1]].f, 9.0f);
+    check("vtfm 3x3 z", c.v[vout[2]].f, 16.0f);
+
     // VIIM loads a signed 16-bit immediate and clears all prefixes.
     vfpu_exec(c, 16, (0x37u<<26) | (6u<<23) | (5u<<16) | 0xFFFEu);
     check("viim signed immediate", c.v[5].f, -2.0f);
