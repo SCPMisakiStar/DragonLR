@@ -6,7 +6,7 @@ The executable and ISO are supplied by the user and are not bundled.
 ## Build
 
 Use the Android NDK with `ANDROID_ABI=arm64-v8a` and `ANDROID_PLATFORM=android-29`.
-The CMake install step stages the shared runtime, SDL3 archive, public headers, and runtime metadata.
+The CMake install step stages the shared runtime, public headers, and runtime metadata. The runtime dynamically links to the same SDL 3.4.12 `libSDL3.so` already loaded by the host SDL activity; load SDL3 before this library. The NDK build uses the static C++ runtime and 16 KiB ELF page alignment.
 
 ## Native integration contract
 

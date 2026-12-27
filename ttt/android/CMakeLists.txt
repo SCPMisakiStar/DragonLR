@@ -44,7 +44,7 @@ target_include_directories(tttrecomp_android PUBLIC ../runtime .)
 target_compile_features(tttrecomp_android PUBLIC cxx_std_17)
 target_link_libraries(tttrecomp_android PRIVATE GLESv3 SDL3::SDL3-shared android log)
 target_compile_options(tttrecomp_android PRIVATE -fPIC -fvisibility=hidden -Wall -Wextra)
-target_link_options(tttrecomp_android PRIVATE -Wl,--no-undefined)
+target_link_options(tttrecomp_android PRIVATE -Wl,--no-undefined -Wl,-z,max-page-size=16384)
 set_target_properties(tttrecomp_android PROPERTIES POSITION_INDEPENDENT_CODE ON OUTPUT_NAME tttrecomp)
 
 install(TARGETS tttrecomp_android LIBRARY DESTINATION lib RUNTIME DESTINATION bin)
