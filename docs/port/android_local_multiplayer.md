@@ -1,0 +1,82 @@
+# Android local multiplayer: architecture and implementation plan
+
+Status: investigation and design; no networking behavior changed yet.
+
+Target branch: `integration/android-reconstruction`.
+
+## Current repository state
+
+- `port/src/gs/online_seam.h` defines `PortOnlineBackend`, the engine-facing contract for a future online backend.
+- `port/src/gs/online_seam.c` installs that backend through `PortOnline_Install()`. With no backend installed, its queries resolve to an inactive/single-device session.
+- The seam already separates game simulation from the transport: the engine exchanges per-player input through `begin_tick`, `input`, session lifecycle, tick/rollback, and match-rule hooks.
+- `docs/netplay_notes.md` documents a previous implementation that was removed while preparing a new Android backend. It describes deterministic input exchange, rollback, UDP peer communication, address discovery, rendezvous/matchmaking, and an optional TURN relay. These notes are valuable design/test evidence, but they do not mean that implementation is present in this branch.
+- `port/matchmaking/` contains the Cloudflare Worker and its documentation. The service introduces peers and optionally provides TURN credentials; it does not carry ordinary game traffic.
+- The Android manifest currently declares Internet and network-state permissions, but no local-network discovery or Bluetooth permissions. Android networking/discovery integration therefore remains to be designed and permission-gated.
+
+## Design principle
+
+Implement one game-session backend and a transport interface beneath it. The rollback/input protocol, lobby state, version checks, and match lifecycle must not be duplicated for each connection method.
+
+The transport adapter should provide packet-oriented send/receive semantics to the existing netplay protocol. UDP/IP transports can use datagrams directly. A Bluetooth stream transport must add explicit packet framing, bounded buffering, and back-pressure; it must not pretend that stream reads preserve packet boundaries.
+
+## Connection methods
+
+### 1. Wi-Fi LAN
+
+- Use the local network interface and UDP for peer traffic.
+- Discover sessions with Android Network Service Discovery (NSD/mDNS), with a manual address fallback.
+- Account for multicast filtering and acquire/release the Android Wi-Fi multicast lock only while discovery requires it.
+- Test client isolation, guest networks, IPv4/IPv6, and devices on different Wi-Fi vendors.
+
+### 2. Portable hotspot
+
+- Treat this as the Wi-Fi LAN transport after the guest joins the host's hotspot; it is not a separate game protocol.
+- The player hosting the hotspot is the preferred session host, but the game-session host and Android hotspot owner should not be conflated as a protocol requirement.
+- Do not silently toggle hotspot settings. Android versions and manufacturers restrict programmatic hotspot control; guide the user to system settings and then discover or accept the peer address.
+- Verify hotspot subnet discovery and whether the hotspot allows client-to-client traffic.
+
+### 3. VPN
+
+- Reuse the IP transport and advertise reachable VPN interface addresses in addition to suitable local addresses.
+- A VPN is not guaranteed to allow peer-to-peer traffic: routes, ACLs, NAT, and provider isolation may block it.
+- Keep VPN as an explicit IP path choice with diagnostics (selected interface/address, reachability, timeout), rather than introducing a separate rollback protocol.
+
+### 4. Bluetooth
+
+- Investigate Android Bluetooth Classic RFCOMM as the initial direct-link candidate; BLE is not suitable as a default assumption for a high-frequency fighting-game packet stream.
+- Require explicit user pairing/connection and runtime permission handling appropriate to Android API level.
+- Frame each protocol packet with a length prefix, bound queues, detect stalled links, and measure latency/jitter before enabling matches.
+- Keep the same netplay/session protocol above this adapter. If measured latency or throughput is inadequate, report that honestly rather than silently degrading gameplay.
+
+## Shared session and transport architecture
+
+1. Session/lobby layer: host/join, player identity, protocol version, room state, disconnect and timeout handling.
+2. Netplay layer: deterministic input exchange, input delay, rollback, ping measurement, and synchronized match configuration.
+3. Transport layer: open, close, send packet, receive packet, report peer/link status, and expose transport diagnostics.
+4. Android adapter layer: NSD, interface enumeration, hotspot guidance, Bluetooth permissions/pairing, and lifecycle handling.
+
+The existing `PortOnlineBackend` is the engine seam. The next implementation task is to identify the exact backend lifecycle and platform build integration needed to install it on Android without changing offline play.
+
+## Implementation order
+
+1. Reconstruct the removed backend from repository history/notes and identify the smallest testable netplay core.
+2. Add the transport abstraction and host/join lifecycle while leaving the backend uninstalled by default.
+3. Implement Wi-Fi LAN and hotspot (same IP transport), then validate two real Android devices.
+4. Add VPN interface selection and reachability diagnostics.
+5. Prototype Bluetooth Classic framing and benchmark it under real device conditions.
+6. Integrate connection selection in the Launcher and add regression tests for offline play and the existing Internet matchmaking service.
+
+## Acceptance tests
+
+- Two Android devices can discover/connect over the same Wi-Fi and over a hotspot with no Internet access.
+- Two devices can connect over a supported VPN route, with blocked routes reported clearly.
+- Bluetooth can establish a framed link and pass stress/latency tests before being offered for matches.
+- Both peers exchange identical input/configuration and maintain equal simulation checksums throughout a recorded match.
+- Disconnect, app backgrounding, Wi-Fi changes, and Bluetooth loss end or recover a session cleanly.
+- Offline play and the existing Internet matchmaking/relay service remain unaffected.
+
+## Safety and scope constraints
+
+- Do not change the current online service or expose secrets/credentials in the app.
+- Do not enable a new backend globally until transport tests and deterministic two-device match tests pass.
+- Keep each transport optional and report unsupported Android/device conditions clearly.
