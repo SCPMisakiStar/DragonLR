@@ -1692,7 +1692,8 @@ static GsTex tbo_texture(uint32_t id) {
         SDL_DestroySurface(png);
     }
     if (native == NULL && rgba == NULL) {
-        fprintf(stderr, "bt3: artwork: cannot read %s\n", languageArt ? "EU disc selector textures" : path);
+        fprintf(stderr, "bt3: artwork: cannot read %s (SDL: %s)\n",
+                languageArt ? "EU disc selector textures" : path, SDL_GetError());
         *missing = 1;
         return gsWhite;
     }
@@ -1726,6 +1727,8 @@ static GsTex tbo_texture(uint32_t id) {
     if (rgba != NULL) SDL_DestroySurface(rgba);
     tex = tbo_upload(px, w, h);
     if (tex == 0) {
+        fprintf(stderr, "bt3: artwork: upload failed for %s (%ux%u; texture slots=%d)\n",
+                path, (unsigned)w, (unsigned)h, sBackend->texSlotsLeft());
         return gsWhite;
     }
     *cached = tex;
