@@ -187,3 +187,12 @@ character select is the versus mode's own, not the screen's mode, so it never op
 | Online | a session runs the stock game | mods' entries and screens off in a session, as all mods |
 
 A first step for mods: a "PC settings" entry opening a screen of rows, which needs only what is described here.
+
+
+## 5. TenkaichiDuo multiplayer entry
+
+The port reuses main-menu item 11 (the former Tenkaichi Budokai Online slot) as **Multiplayer**. It is listed after the
+stock entries, uses Dragon Net Battle's existing icon, and opens `PORT_SCREEN_MULTIPLAYER` through progress mode 80.
+The screen is a navigation shell for Wi-Fi LAN, hotspot, VPN, and Bluetooth. Until each transport is connected to the
+shared online backend, confirming one displays an explicit not-enabled notice; it does not start a fake session.
+The original game modes and the stock menu items are left in place.
