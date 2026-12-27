@@ -9028,7 +9028,10 @@ static void nf_report() {
     }
     memset(mg_n, 0, sizeof mg_n); memset(mg_rs, 0, sizeof mg_rs); memset(mg_br, 0, sizeof mg_br); memset(mg_tc, 0, sizeof mg_tc); memset(mg_b12, 0, sizeof mg_b12);
     f0 = sc_frame;
-    memset(nf_n, 0, sizeof nf_n); memset(nf_rj, 0, sizeof nf_rj); memset(nf_ck_n, 0, sizeof nf_ck_n); memset(nf_g, 0, sizeof nf_g);
+    memset(nf_n, 0, sizeof nf_n); memset(nf_rj, 0, sizeof nf_rj); memset(nf_ck_n, 0, sizeof nf_ck_n);
+#ifdef _WIN32
+    memset(nf_g, 0, sizeof nf_g);
+#endif
 }
 void psp_gpu_fig_time(int native, uint64_t cyc) {
     if (native > 0) { nf_n[0]++; nf_n[4] += cyc; } else { nf_n[5] += native == 0; nf_n[7] += cyc; }
