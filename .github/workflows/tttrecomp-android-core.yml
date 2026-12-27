@@ -55,6 +55,11 @@ jobs:
           nm -D --defined-only "$LIB" | grep -q 'ttt_android_run'
           nm -D --defined-only "$LIB" | grep -q 'ttt_android_request_stop'
 
+      - name: Test MIPS interpreter against generated code
+        run: |
+          sh ttt/tests/interp_diff/run.sh 1 200 6
+          sh ttt/tests/interp_glue/run.sh
+
       - name: Package Android runtime release
         run: |
           cat > build/ttt-android-package/manifest.json <<EOF
@@ -70,6 +75,14 @@ jobs:
           zip -qr "$GITHUB_WORKSPACE/tttrecomp-android-arm64.zip" .
           cd "$GITHUB_WORKSPACE"
           sha256sum tttrecomp-android-arm64.zip
+
+      - name: Keep CI artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tttrecomp-android-arm64
+          path: tttrecomp-android-arm64.zip
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Publish Android runtime prerelease
         env:
