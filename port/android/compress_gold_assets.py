@@ -1,73 +1,72 @@
 #!/usr/bin/env python3
-"""Compress Gold Shock HUD PNGs to high-quality WebP in the generated APK assets copy."""
+"""Losslessly recompress Android PNG assets without changing a single pixel."""
 from pathlib import Path
 import sys
 
 try:
-    from PIL import Image
+    from PIL import Image, ImageChops
 except ModuleNotFoundError as error:
     if error.name != "PIL":
         raise
-    Image = None
+    raise SystemExit("Pillow is required for lossless Android asset optimization")
 
 
-MAX_SIDE = 512
+def optimize_folder(folder: Path) -> tuple[int, int, int]:
+    if not folder.is_dir():
+        print(f"Asset directory not found; skipping: {folder}")
+        return 0, 0, 0
+
+    before_total = after_total = optimized = 0
+    for source in sorted(folder.glob("*.png")):
+        before = source.stat().st_size
+        before_total += before
+        temporary = source.with_name(source.name + ".optimized.png")
+        try:
+            with Image.open(source) as original:
+                original.load()
+                # Keep the original pixel format, dimensions, alpha and color profile.
+                save_options = {"format": "PNG", "optimize": True, "compress_level": 9}
+                if original.info.get("icc_profile"):
+                    save_options["icc_profile"] = original.info["icc_profile"]
+                original.save(temporary, **save_options)
+
+            with Image.open(source) as original, Image.open(temporary) as candidate:
+                original_rgba = original.convert("RGBA")
+                candidate_rgba = candidate.convert("RGBA")
+                if original.size != candidate.size or ImageChops.difference(original_rgba, candidate_rgba).getbbox():
+                    raise RuntimeError(f"Pixel verification failed for {source}")
+
+            after = temporary.stat().st_size
+            if after < before:
+                temporary.replace(source)
+                after_total += after
+                optimized += 1
+                print(f"{source.name}: {before:,} -> {after:,} bytes ({100 - after * 100 / before:.1f}% smaller; pixel-identical)")
+            else:
+                temporary.unlink()
+                after_total += before
+                print(f"{source.name}: unchanged ({before:,} bytes; no lossless saving)")
+        finally:
+            if temporary.exists():
+                temporary.unlink()
+
+    saved = before_total - after_total
+    percent = saved * 100 / before_total if before_total else 0.0
+    print(f"{folder}: {before_total:,} -> {after_total:,} bytes; saved {saved:,} bytes ({percent:.1f}%); optimized files: {optimized}")
+    return before_total, after_total, optimized
 
 
 def main() -> int:
-    folder = Path(sys.argv[1])
-    if not folder.is_dir():
-        print(f"Gold Shock assets directory not found; skipping: {folder}")
-        return 0
+    if len(sys.argv) < 2:
+        print("Usage: compress_gold_assets.py <asset-directory> [<asset-directory> ...]", file=sys.stderr)
+        return 2
 
-    if Image is None:
-        return 0
-
-    total_before = 0
-    total_after = 0
-    converted = 0
-    for source in sorted(folder.glob("*.png")):
-        target = source.with_suffix(".webp")
-        before = source.stat().st_size
-        total_before += before
-
-        # Never replace or delete an independently supplied WebP asset.
-        if target.exists():
-            total_after += before
-            print(f"{source.name}: kept PNG (matching WebP asset already exists)")
-            continue
-
-        with Image.open(source) as image:
-            # TouchSkins never keeps more than 512 px, so larger sources only cost APK size and decode time.
-            if max(image.size) > MAX_SIDE:
-                image = image.convert("RGBA")
-                image.thumbnail((MAX_SIDE, MAX_SIDE), Image.LANCZOS)
-            image.save(
-                target,
-                format="WEBP",
-                quality=95,
-                method=6,
-                alpha_quality=100,
-                exact=True,
-            )
-
-        after = target.stat().st_size
-        if after < before:
-            source.unlink()
-            total_after += after
-            converted += 1
-            print(f"{source.name}: {before:,} -> {after:,} bytes ({100 - after * 100 / before:.1f}% smaller)")
-        else:
-            target.unlink()
-            total_after += before
-            print(f"{source.name}: kept PNG ({before:,} bytes; WebP was {after:,} bytes)")
-
-    saved = total_before - total_after
-    percent = (saved * 100 / total_before) if total_before else 0.0
-    print(
-        f"Gold Shock assets: {total_before:,} -> {total_after:,} bytes; "
-        f"saved {saved:,} bytes ({percent:.1f}%); WebP files used: {converted}"
-    )
+    totals = [optimize_folder(Path(argument)) for argument in sys.argv[1:]]
+    before = sum(item[0] for item in totals)
+    after = sum(item[1] for item in totals)
+    saved = before - after
+    percent = saved * 100 / before if before else 0.0
+    print(f"Android PNG assets: {before:,} -> {after:,} bytes; saved {saved:,} bytes ({percent:.1f}%)")
     return 0
 
 
