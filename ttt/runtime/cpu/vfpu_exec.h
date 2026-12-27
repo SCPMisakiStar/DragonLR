@@ -240,6 +240,15 @@ static inline int32_t f2i_sat(double v) {
     return (int32_t)v;
 }
 
+// VSBN replaces the IEEE-754 exponent field; it is not a floating-point
+// multiplication by 2^rt. Keep zero and non-finite source values unchanged.
+static inline uint32_t vfpu_vsbn_bits(uint32_t source, float scale) {
+    const uint32_t exponent = (source >> 23) & 0xFFu;
+    if ((source & 0x7FFFFFFFu) == 0 || exponent == 0xFFu) return source;
+    const uint32_t new_exponent = ((uint32_t)f2i_sat(scale) + 127u) & 0xFFu;
+    return (source & 0x807FFFFFu) | (new_exponent << 23);
+}
+
 // Contador de formas sin modelar: tests/vfpu_coverage lo usa para auditar la cobertura real.
 inline unsigned psp_vfpu_unmodeled = 0;
 static void __attribute__((noinline)) vfpu_no(Ctx& c, uint32_t pc, uint32_t w, const char* que) {
@@ -349,7 +358,12 @@ VFX_AI static void vfpu_exec(Ctx& c, uint32_t pc, uint32_t w) {
         for (int i = 0; i < n; i++) {
             if (sub == 0) d[i] = s[i] + t[i];
             else if (sub == 1) d[i] = s[i] - t[i];
-            else if (sub == 2) d[i] = std::ldexp(s[i], (int)t[i]);   // vsbn
+            else if (sub == 2) {
+                uint32_t source_bits, result_bits;
+                std::memcpy(&source_bits, &s[i], sizeof(source_bits));
+                result_bits = vfpu_vsbn_bits(source_bits, t[i]);
+                std::memcpy(&d[i], &result_bits, sizeof(result_bits));
+            }
             else if (sub == 7) d[i] = s[i] / t[i];                   // vdiv.s
             else { vfpu_no(c, pc, w, "op18"); end_pfx(c); return; }
         }
