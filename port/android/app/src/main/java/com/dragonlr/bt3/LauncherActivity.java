@@ -129,6 +129,7 @@ public class LauncherActivity extends Activity {
     private static final int REQUEST_EXPORT_LANGUAGE_TEMPLATE = 1410;
     private static final int REQUEST_TTT_EBOOT_ORIGINAL = 1412;
     private static final int REQUEST_TTT_EBOOT_DECRYPTED = 1413;
+    private static final int REQUEST_TTT_GAME_ISO = 1414;
     private static final int REQUEST_INSTALL_CHARACTER = 1411;
     private File pendingTemplateSource;
     private static final String PREFS_LAUNCHER_VIDEO = "dragonlr_launcher_video";
@@ -580,6 +581,7 @@ public class LauncherActivity extends Activity {
     /** Dedicated entry point for the optional TTTRecomp runtime. It is kept separate from BT3. */
     private void showTenkaichiTagTeamBetaMenu() {
         FrameLayout root = createMenuRoot(true);
+        addMenuOption(currentMenuColumn, "Seleccionar ISO del juego PSP", true);
         addMenuOption(currentMenuColumn, "Seleccionar EBOOT original (BIN)", true);
         addMenuOption(currentMenuColumn, "Seleccionar EBOOT ELF descifrado", true);
         addMenuOption(currentMenuColumn, "Descargar/actualizar motor TTTRecomp", true);
@@ -588,6 +590,35 @@ public class LauncherActivity extends Activity {
         menuScreen = 8;
         displayMenuRoot(root);
         applyImmersiveMode();
+    }
+
+
+    private void openTttIsoPicker() {
+        Intent open = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        open.addCategory(Intent.CATEGORY_OPENABLE);
+        open.setType("*/*");
+        open.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        startActivityForResult(open, REQUEST_TTT_GAME_ISO);
+    }
+
+    private void importTttIsoFile(Uri uri) {
+        new Thread(() -> {
+            TttBootFileStore.Result result;
+            try {
+                InputStream input = getContentResolver().openInputStream(uri);
+                result = TttBootFileStore.importGameIso(this, input, displayName(uri));
+            } catch (Exception error) {
+                result = new TttBootFileStore.Result(false, "No se pudo leer la ISO: " + error.getMessage());
+            }
+            TttBootFileStore.Result shown = result;
+            DiagnosticsManager.record("TTT game ISO: " + shown.message);
+            runOnUiThread(() -> new AlertDialog.Builder(this)
+                    .setTitle(shown.ok ? "ISO TTT importada" : "No se pudo importar")
+                    .setMessage(shown.message + "\n\n" + TttBootFileStore.status(this)
+                            + "\n\nLa ISO queda almacenada; el arranque completo del runtime aún está en integración.")
+                    .setPositiveButton("Aceptar", null)
+                    .show());
+        }, "TTT-ISO-Import").start();
     }
 
     private void openTttBootPicker(boolean decryptedElf) {
@@ -3606,6 +3637,9 @@ public class LauncherActivity extends Activity {
                 && "Tenkaichi Tag Team [Beta]".contentEquals(option.getText())) {
             showTenkaichiTagTeamBetaMenu();
         } else if (menuScreen == 8
+                && "Seleccionar ISO del juego PSP".contentEquals(option.getText())) {
+            openTttIsoPicker();
+        } else if (menuScreen == 8
                 && "Seleccionar EBOOT original (BIN)".contentEquals(option.getText())) {
             openTttBootPicker(false);
         } else if (menuScreen == 8
@@ -4231,6 +4265,12 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_TTT_GAME_ISO) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                importTttIsoFile(data.getData());
+            }
+            return;
+        }
         if (requestCode == REQUEST_TTT_EBOOT_ORIGINAL || requestCode == REQUEST_TTT_EBOOT_DECRYPTED) {
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
                 importTttBootFile(data.getData(), requestCode == REQUEST_TTT_EBOOT_DECRYPTED);

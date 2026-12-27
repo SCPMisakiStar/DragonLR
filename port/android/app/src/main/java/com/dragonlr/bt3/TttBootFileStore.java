@@ -79,6 +79,62 @@ final class TttBootFileStore {
         }
     }
 
+
+    static Result importGameIso(Context context, InputStream input, String displayName) {
+        if (input == null) return new Result(false, "No se pudo abrir la ISO seleccionada.");
+        File directory = new File(context.getFilesDir(), "ttt/game");
+        if (!directory.exists() && !directory.mkdirs()) {
+            return new Result(false, "No se pudo crear el almacenamiento privado del juego.");
+        }
+        File destination = new File(directory, "game.iso");
+        File temporary = new File(directory, "game.iso.tmp");
+        File backup = new File(directory, "game.iso.previous");
+        long total = 0;
+        try (InputStream source = input; FileOutputStream output = new FileOutputStream(temporary)) {
+            byte[] buffer = new byte[1024 * 1024];
+            int count;
+            while ((count = source.read(buffer)) != -1) {
+                total += count;
+                if (total > 4L * 1024L * 1024L * 1024L) {
+                    throw new java.io.IOException("La ISO supera el límite de 4 GiB.");
+                }
+                output.write(buffer, 0, count);
+            }
+            output.getFD().sync();
+            if (total < 32776L) throw new java.io.IOException("La imagen es demasiado pequeña para ser una ISO de PSP.");
+            try (java.io.RandomAccessFile check = new java.io.RandomAccessFile(temporary, "r")) {
+                check.seek(16L * 2048L);
+                int type = check.readUnsignedByte();
+                byte[] signature = new byte[5];
+                check.readFully(signature);
+                int version = check.readUnsignedByte();
+                if (type != 1 || signature[0] != 'C' || signature[1] != 'D'
+                        || signature[2] != '0' || signature[3] != '0'
+                        || signature[4] != '1' || version != 1) {
+                    throw new java.io.IOException("No se encontró el descriptor ISO-9660 esperado en el sector 16.");
+                }
+            }
+            if (backup.exists() && !backup.delete()) {
+                throw new java.io.IOException("No se pudo limpiar la copia anterior de la ISO.");
+            }
+            boolean hadPrevious = destination.exists();
+            if (hadPrevious && !destination.renameTo(backup)) {
+                throw new java.io.IOException("No se pudo proteger la ISO anterior.");
+            }
+            if (!temporary.renameTo(destination)) {
+                if (hadPrevious) backup.renameTo(destination);
+                throw new java.io.IOException("No se pudo activar la nueva ISO.");
+            }
+            if (backup.exists()) backup.delete();
+            return new Result(true, "ISO de juego guardada (" + total + " bytes, SHA-256 "
+                    + sha256(destination) + "). Origen: "
+                    + (displayName == null ? "desconocido" : displayName) + ".");
+        } catch (Exception error) {
+            temporary.delete();
+            return new Result(false, "No se pudo importar la ISO: " + error.getMessage());
+        }
+    }
+
     private static boolean isMipsElf32Le(byte[] h, int n) {
         if (n < 52) return false;
         int type = (h[16] & 0xff) | ((h[17] & 0xff) << 8);
@@ -107,7 +163,9 @@ final class TttBootFileStore {
     static String status(Context context) {
         File original = new File(context.getFilesDir(), "ttt/boot/original/EBOOT.BIN");
         File decrypted = new File(context.getFilesDir(), "ttt/boot/decrypted/EBOOT.ELF");
-        return "EBOOT original: " + (original.isFile() ? original.length() + " bytes importados" : "no seleccionado")
+        File iso = new File(context.getFilesDir(), "ttt/game/game.iso");
+        return "ISO de juego: " + (iso.isFile() ? iso.length() + " bytes importados" : "no seleccionada")
+                + "\nEBOOT original: " + (original.isFile() ? original.length() + " bytes importados" : "no seleccionado")
                 + "\nELF MIPS descifrado: " + (decrypted.isFile() ? decrypted.length() + " bytes importados" : "no seleccionado");
     }
 }
