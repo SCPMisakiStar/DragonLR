@@ -74,5 +74,10 @@ cp -r port/third_party/fonts "$APP/src/main/assets/engine_fonts"
 # Bundled menu-label and port text catalogs; the Android loader installs them only when absent.
 rm -rf "$APP/src/main/assets/engine_translations"
 cp -r port/translations "$APP/src/main/assets/engine_translations"
-# TBO artwork remains in the repository but is not bundled in the base APK.
+# Only the four controller-button illustrations used by the multiplayer help panel.
+rm -rf "$APP/src/main/assets/engine_tbo"
+mkdir -p "$APP/src/main/assets/engine_tbo/ui"
+for art in btn_triangle.png btn_square.png btn_circle.png btn_cross.png; do
+    cp "port/tbo/ui/$art" "$APP/src/main/assets/engine_tbo/ui/$art"
+done
 ls -l "$LIBS" "$APP/src/main/assets"
