@@ -832,6 +832,7 @@ volatile int gPortNetWindowClose; /* for the overlay (ui.cpp): back from a sessi
 
 static Snapshot sBoot, sOwn;
 static int sBootTaken, sReqRole, sReqPort;
+static int sSessionStarting;
 static volatile int sReq;
 static char sReqAddr[128];
 
@@ -915,17 +916,30 @@ void Port_SessionPoll(void) {
             { extern void Port_NetLeave(void); Port_NetLeave(); } /* (as the game leaves: the other side is told) */
         }
     }
+    if (sSessionStarting) {
+        extern int Port_NetConnecting(void);
+        if (Port_NetActive()) {
+            sSessionStarting = 0;
+            state_load(&sBoot);
+        } else if (!Port_NetConnecting()) {
+            sSessionStarting = 0;
+            sOwnKept = 0;
+            state_load(&sOwn); /* failure: return to the menu without blocking its game thread */
+        }
+        return;
+    }
     if (sReq) {
         sReq = 0;
         Gs_StateKeep();
         if (state_save(&sOwn) == 0) {
             sOwnKept = 1;
-            Port_NetSessionBegin(sReqRole, sReqAddr, sReqPort); /* connects (waits for the other side) */
-            if (!Port_NetActive()) {
+            sSessionStarting = 1;
+            Port_NetSessionBegin(sReqRole, sReqAddr, sReqPort); /* starts asynchronously; Port_LobbyAuto advances it */
+            if (!Port_NetConnecting() && !Port_NetActive()) {
+                sSessionStarting = 0;
                 sOwnKept = 0;
-                state_load(&sOwn); /* a failed LAN handshake returns to the exact menu state that asked for it */
+                state_load(&sOwn);
             }
-            state_load(&sBoot);
         } else {
             /* back from the session, at the blank it was asked for */
             gPortResim = 0; /* (a session left before its start-up was over was still running without picture) */
