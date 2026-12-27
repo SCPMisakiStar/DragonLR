@@ -59,7 +59,8 @@ tasks.register("compressGoldAssets", Exec) {
     dependsOn("prepareCompressedAssets")
     commandLine "python3",
             rootProject.file("compress_gold_assets.py"),
-            new File(compressedAssetsDir.get().asFile, "touch_controls/dualshock_custom").absolutePath
+            new File(compressedAssetsDir.get().asFile, "touch_controls/dualshock_custom").absolutePath,
+            new File(compressedAssetsDir.get().asFile, "launcher").absolutePath
 }
 tasks.named("preBuild").configure {
     dependsOn("compressGoldAssets")
