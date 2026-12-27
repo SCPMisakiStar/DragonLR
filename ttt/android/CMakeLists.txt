@@ -54,6 +54,19 @@ set_target_properties(tttrecomp_android_core PROPERTIES
     OUTPUT_NAME tttrecomp_android_core
 )
 
+# SDL3 loads SDL_main from this downloaded shared runtime. The Java SDLActivity
+# remains in the APK; the TTT engine itself stays outside the APK.
+add_library(tttrecomp_android_runtime SHARED android_runtime_entry.cpp)
+target_compile_features(tttrecomp_android_runtime PRIVATE cxx_std_17)
+target_link_libraries(tttrecomp_android_runtime PRIVATE tttrecomp_android_core android log)
+target_link_options(tttrecomp_android_runtime PRIVATE -Wl,--no-undefined)
+set_target_properties(tttrecomp_android_runtime PROPERTIES
+    OUTPUT_NAME tttrecomp
+    CXX_VISIBILITY_PRESET hidden
+    VISIBILITY_INLINES_HIDDEN YES
+)
+
+install(TARGETS tttrecomp_android_runtime LIBRARY DESTINATION lib)
 install(TARGETS tttrecomp_android_core ARCHIVE DESTINATION lib)
 if(TARGET SDL3-static)
     install(TARGETS SDL3-static ARCHIVE DESTINATION lib)
