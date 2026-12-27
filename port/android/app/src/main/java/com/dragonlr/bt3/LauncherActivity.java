@@ -752,7 +752,6 @@ public class LauncherActivity extends Activity {
         addMenuOption(currentMenuColumn, "Voces", true);
         addMenuOption(currentMenuColumn, "Escenarios", true);
         addMenuOption(currentMenuColumn, "Musicas", true);
-        addMenuOption(currentMenuColumn, "Extraer personaje", true);
         /* Mods > Personajes is hidden: the character packages are only validated, nothing registers them in the game yet.
            The panel and the engine's validation stay for when fighters can actually be loaded. */
         addMenuOption(currentMenuColumn, "Extra", true);
@@ -2241,7 +2240,7 @@ public class LauncherActivity extends Activity {
     }
 
     private void showSidePanel(int panel) {
-        if (transitioning || (menuScreen != 2 && menuScreen != 3) || panel < 1 || panel > 8) return;
+        if (transitioning || (menuScreen != 2 && menuScreen != 3) || panel < 1 || panel > 9) return;
         if (activePanel == panel && activeSidePanel != null) return;
         if (activeSidePanel != null) {
             currentMenuRoot.removeView(activeSidePanel);
@@ -2269,7 +2268,7 @@ public class LauncherActivity extends Activity {
         panelRoot.addView(panelScroll, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
-        String panelTitle = panel == 1 ? "JUGAR" : panel == 2 ? "BIBLIOTECA" : panel == 3 ? "INFO" : panel == 4 ? "DEBUG" : panel == 5 ? "HISTORIAL" : panel == 7 ? "DIAGNÓSTICO" : panel == 8 ? "EXPERIMENTAL" : "MISC";
+        String panelTitle = panel == 1 ? "JUGAR" : panel == 2 ? "BIBLIOTECA" : panel == 3 ? "INFO" : panel == 4 ? "DEBUG" : panel == 5 ? "HISTORIAL" : panel == 7 ? "DIAGNÓSTICO" : panel == 8 ? "EXPERIMENTAL" : panel == 9 ? "PERSONAJES" : "MISC";
         TextView title = createPanelText(panelTitle, 23, HIGHLIGHT_COLOR);
         content.addView(title, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(42)));
@@ -2287,6 +2286,8 @@ public class LauncherActivity extends Activity {
                         ? "Registros de sesiones y errores guardados."
                         : panel == 8
                         ? "Opciones en prueba para mejorar el rendimiento. Pueden cambiar un poco la imagen o fallar en algunos equipos: compáralas y desactívalas si algo se ve mal."
+                        : panel == 9
+                        ? "Herramientas para estudiar y preparar personajes con los archivos de tu propio juego."
                         : panel == 7
                         ? "Opciones para hacer pruebas y enviar registros. Escriben en el registro del juego; no cambian cómo se ve ni cómo se juega."
                         : "Ajustes de inicio compartidos con el motor y el menú del juego.",
@@ -2384,6 +2385,8 @@ public class LauncherActivity extends Activity {
                     addPanelAction(content, label, true, () -> showLogActions(log));
                 }
             }
+        } else if (panel == 9) {
+            addCharacterExtractor(content);
         } else if (panel == 8) {
             addSideEngineChoice(content, "Presupuesto de creación de texturas", "tex_create_experimental", 0, 8,
                     new int[] {0, 1}, new String[] {"Normal", "Experimental"});
@@ -3143,6 +3146,7 @@ public class LauncherActivity extends Activity {
         addMenuOption(currentMenuColumn, "Historial", true);
         addMenuOption(currentMenuColumn, "Diagnóstico", true);
         addMenuOption(currentMenuColumn, "Experimental", true);
+        addMenuOption(currentMenuColumn, "Personajes", true);
         currentMenuRoot = root;
         menuScreen = 3;
         activePanel = 0;
@@ -3523,6 +3527,7 @@ public class LauncherActivity extends Activity {
             else if ("Historial".contentEquals(option.getText())) showSidePanel(5);
             else if ("Diagnóstico".contentEquals(option.getText())) showSidePanel(7);
             else if ("Experimental".contentEquals(option.getText())) showSidePanel(8);
+            else if ("Personajes".contentEquals(option.getText())) showSidePanel(9);
         }
     }
 
