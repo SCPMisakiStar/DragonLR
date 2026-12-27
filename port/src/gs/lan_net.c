@@ -50,7 +50,7 @@ static socklen_t sPeerLen;
 static uint8_t sLocal[LAN_PAD_BYTES];
 static uint8_t sRemote[LAN_PAD_BYTES];
 static int sHaveRemote;
-static uint64_t sConnectDeadline, sLastHello, sLastBeacon;
+static uint64_t sConnectDeadline, sLastHello, sLastBeacon, sHandshakeUntil;
 static int sDiscoverySocket = -1;
 static int sBeaconSocket = -1;
 
@@ -92,8 +92,16 @@ static int send_packet(uint8_t type, unsigned tick, const uint8_t *pad) {
         memcpy(packet + LAN_HEADER_BYTES, pad, LAN_PAD_BYTES);
         n = LAN_PACKET_BYTES;
     }
-    return sendto(sSocket, packet, (size_t)n, 0,
-                  (const struct sockaddr *)&sPeer, sPeerLen) == n;
+    {
+        int sent = (int)sendto(sSocket, packet, (size_t)n, 0,
+                               (const struct sockaddr *)&sPeer, sPeerLen);
+        if (sent != n) {
+            fprintf(stderr, "bt3: LAN: send type=%u failed (sent=%d expected=%d errno=%d)\\n",
+                    (unsigned)type, sent, n, errno);
+            return 0;
+        }
+        return 1;
+    }
 }
 
 static int receive_packet(uint8_t *type, unsigned *tick, uint8_t *pad) {
@@ -138,6 +146,8 @@ int Port_LanDiscoveryStart(void) {
     local.sin_addr.s_addr = htonl(INADDR_ANY);
     local.sin_port = htons(LAN_DISCOVERY_PORT);
     if (bind(sDiscoverySocket, (struct sockaddr *)&local, sizeof(local)) != 0) {
+        fprintf(stderr, "bt3: LAN: cannot bind discovery UDP port %d (%d)\\n",
+                LAN_DISCOVERY_PORT, errno);
         close_discovery_socket(); return 0;
     }
     flags = fcntl(sDiscoverySocket, F_GETFL, 0);
@@ -284,14 +294,34 @@ static void lan_session_begin(int role, const char *address, int port) {
     sConnectDeadline = now_ns() + (uint64_t)(role == 1 ? LAN_HOST_WAIT_MS : LAN_HANDSHAKE_MS) * 1000000ull;
     sLastHello = 0;
     sLastBeacon = 0;
+    sHandshakeUntil = 0;
     sConnecting = 1;
 }
 
 /* Called once per vertical blank by Port_LobbyAuto: never waits for a peer. */
 static void lan_background(void) {
     uint64_t now;
-    if (!sConnecting || sSocket < 0) return;
+    if (sSocket < 0) return;
     now = now_ns();
+
+    /* UDP is not reliable: keep answering duplicate HELLOs briefly after the
+       first ACK, while the joining device is still retrying its handshake. */
+    if (!sConnecting) {
+        if (sActive && sMe == 0 && sHandshakeUntil != 0 && now < sHandshakeUntil) {
+            struct sockaddr_in from;
+            socklen_t from_len = sizeof(from);
+            uint8_t packet[64];
+            int n = (int)recvfrom(sSocket, packet, sizeof(packet), 0,
+                                  (struct sockaddr *)&from, &from_len);
+            if (n >= LAN_HEADER_BYTES && get_u32(packet) == LAN_MAGIC &&
+                packet[4] == LAN_HELLO && packet[5] == LAN_VERSION &&
+                get_u32(packet + 6) == 0 && same_peer(&from)) {
+                fprintf(stderr, "bt3: LAN: repeated HELLO received; resending ACK\\n");
+                (void)send_packet(LAN_HELLO_ACK, 0, NULL);
+            }
+        }
+        return;
+    }
     if (now >= sConnectDeadline) {
         fprintf(stderr, "bt3: LAN: connection timed out\n");
         close_socket();
@@ -311,7 +341,10 @@ static void lan_background(void) {
         if (n >= LAN_HEADER_BYTES && get_u32(packet) == LAN_MAGIC &&
             packet[4] == LAN_HELLO && packet[5] == LAN_VERSION && get_u32(packet + 6) == 0) {
             sPeer = from;
+            fprintf(stderr, "bt3: LAN: HELLO received from %s:%u; sending ACK\\n",
+                    inet_ntoa(from.sin_addr), (unsigned)ntohs(from.sin_port));
             (void)send_packet(LAN_HELLO_ACK, 0, NULL);
+            sHandshakeUntil = now + 3000000000ull;
             sActive = 1;
             sSession = 1;
             sConnecting = 0;
@@ -322,10 +355,14 @@ static void lan_background(void) {
         uint8_t type, unused[LAN_PAD_BYTES];
         unsigned tick;
         if (sLastHello == 0 || now - sLastHello >= 200000000ull) {
-            (void)send_packet(LAN_HELLO, 0, NULL);
+            if (!send_packet(LAN_HELLO, 0, NULL)) {
+                fprintf(stderr, "bt3: LAN: HELLO send failed to %s:%u\\n",
+                        inet_ntoa(sPeer.sin_addr), (unsigned)ntohs(sPeer.sin_port));
+            }
             sLastHello = now;
         }
         if (receive_packet(&type, &tick, unused) && type == LAN_HELLO_ACK && tick == 0) {
+            fprintf(stderr, "bt3: LAN: HELLO_ACK received from host\\n");
             sActive = 1;
             sSession = 1;
             sConnecting = 0;
