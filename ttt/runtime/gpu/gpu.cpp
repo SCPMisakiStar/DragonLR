@@ -4324,6 +4324,7 @@ void psp_gpu_vtx_toggle() {
     gv_var = gv_on() ? 0 : 1;
     printf("vtx: camino de vertices por GPU %s (Insert)\n", gv_var ? "encendido" : "apagado"); fflush(stdout);
 }
+#ifdef _WIN32
 void psp_gpu_copy_toggle() {
     glr_copy_part_v = glr_copy_part() ? 0 : 1;
     printf("copias: parciales %s (Supr)\n", glr_copy_part_v ? "encendidas" : "apagadas"); fflush(stdout);
@@ -4336,6 +4337,12 @@ void psp_gpu_olbox_toggle() {
     atb_var = atb_on() ? 0 : 1;
     printf("gpu: carga sola sin copia y en caja %s (Pausa)\n", atb_var ? "encendida" : "apagada"); fflush(stdout);
 }
+#else
+// Desktop GL toggles have no Android equivalent; keep the public hooks linkable.
+void psp_gpu_copy_toggle() {}
+void psp_gpu_lite_toggle() {}
+void psp_gpu_olbox_toggle() {}
+#endif
 #ifdef _WIN32
 #include <cpuid.h>
 static const int GV_MAXCH = 16;
@@ -4475,6 +4482,7 @@ static void gv_mt_dispatch(int nch) {
     gv_mt_active.store(0);
 }
 #endif
+#ifdef _WIN32
 // deferred vertex path: each GPU prim is snapshotted when the GE draws it; worker threads compute it while the GE goes on, the flush joins
 struct GvD {
     Fmt fm; GvXf X; float bn[8][12]; uint32_t ci, amb, a0, nu; int qi, itw, ith;
@@ -4895,6 +4903,7 @@ static void gv_consts(float* A, float* B, int& x0, int& y0, int& x1, int& y1, in
     if (ok) { last = k; memcpy(lA, nA, sizeof(lA)); memcpy(lB, nB, sizeof(lB)); memcpy(lb, nb, sizeof(lb)); have = true; }
 }
 static bool gq_chk() { static int v = -1; if (v < 0) { const char* e = getenv("TTT_GV_FASTQ_CHECK"); v = e && *e == '1'; } return v > 0; }
+#endif // _WIN32: desktop GL deferred vertex pipeline
 #ifdef _WIN32
 // GPU resident skinned draws (TTT_GPU_RES=1): each draw (vertex and index buffer, type, count) is decoded once and kept on the GPU;
 // per frame only its content signature, constants and local indices; TTT_GPU_RES_CHECK=1 compares 6 flushes with the CPU path
