@@ -140,13 +140,12 @@ static const float CONSTANTES[32] = {
     2.302585092994046f, 6.283185307179586f, 0.5235987755982988f, 0.3010299956639812f, 3.321928094887362f,
     0.8660254037844386f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
 
-inline uint32_t vfpu_rng_state = 0x1234ABCDu;
-
-VFX_AI static uint32_t rng32() {
-    uint32_t x = vfpu_rng_state;
+VFX_AI static uint32_t rng32(Ctx& c) {
+    // Each PSP thread owns its VFPU random stream; never share it process-wide.
+    uint32_t x = c.vfpu_rng_state ? c.vfpu_rng_state : 0x1234ABCDu;
     x ^= x << 13; x ^= x >> 17; x ^= x << 5;
-    vfpu_rng_state = x ? x : 0x1234ABCDu;
-    return vfpu_rng_state;
+    c.vfpu_rng_state = x ? x : 0x1234ABCDu;
+    return c.vfpu_rng_state;
 }
 
 static inline double round_even(double x) {
@@ -349,13 +348,13 @@ VFX_AI static void vfpu_exec(Ctx& c, uint32_t pc, uint32_t w) {
             int sub = (w >> 16) & 0x1F;
             if (sub == 0) {                              // vrnds: seed
                 int r[1]; regs_vec(r, VD(w), 1);
-                vfpu_rng_state = c.v[r[0]].u ? c.v[r[0]].u : 0x1234ABCDu;
+                c.vfpu_rng_state = c.v[r[0]].u ? c.v[r[0]].u : 0x1234ABCDu;
                 end_pfx(c); return;
             }
             if (sub >= 1 && sub <= 3) {                  // vrndi, vrndf1, vrndf2
                 int r[4]; regs_vec(r, VD(w), n);
                 for (int i = 0; i < n; i++) {
-                    uint32_t x = rng32();
+                    uint32_t x = rng32(c);
                     if (sub == 1) c.v[r[i]].u = x;
                     else if (sub == 2) c.v[r[i]].f = 1.0f + (float)x / 4294967295.0f;
                     else c.v[r[i]].f = 3.0f + (float)x / 4294967295.0f * 2.0f;
