@@ -208,14 +208,21 @@ VFX_AI static void vfpu_exec(Ctx& c, uint32_t pc, uint32_t w) {
     }
 
     if (op == 0x18) {
+        int sub = (w >> 23) & 7;
+        if (sub == 7 && n > 1) {
+            // Allegrex vdiv.p/t/q does not accept S/T/D prefixes.
+            read_vec(c, s, VS(w), n); read_vec(c, t, VT(w), n);
+            for (int i = 0; i < n; i++) d[i] = s[i] / t[i];
+            write_vec(c, d, VD(w), n);
+            end_pfx(c); return;
+        }
         read_vec(c, s, VS(w), n); read_vec(c, t, VT(w), n);
         apply_pfx(c, CTRL_SPFX, s, n); apply_pfx(c, CTRL_TPFX, t, n);
-        int sub = (w >> 23) & 7;
         for (int i = 0; i < n; i++) {
             if (sub == 0) d[i] = s[i] + t[i];
             else if (sub == 1) d[i] = s[i] - t[i];
             else if (sub == 2) d[i] = std::ldexp(s[i], (int)t[i]);   // vsbn
-            else if (sub == 7) d[i] = s[i] / t[i];
+            else if (sub == 7) d[i] = s[i] / t[i];                   // vdiv.s
             else { vfpu_no(c, pc, w, "op18"); end_pfx(c); return; }
         }
         apply_dpfx(c, d, VD(w), n); end_pfx(c); return;
