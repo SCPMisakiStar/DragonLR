@@ -26,7 +26,6 @@ static s32 sBtlTheWorldTarget = -1;
 static s32 sBtlTheWorldFrames;
 static s32 sBtlTheWorldInputLatched[2];
 static s32 sBtlTheWorldTauntPending[2];
-static unsigned sBtlTheWorldPollVblank;
 static s32 sBtlTheWorldPollSide;
 static s32 sBtlTheWorldPollValid;
 
