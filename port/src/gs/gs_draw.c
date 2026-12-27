@@ -1681,10 +1681,16 @@ static GsTex tbo_texture(uint32_t id) {
     } else {
         base = SDL_GetBasePath();
         snprintf(path, sizeof(path), "%stbo/ui/%s.png", base != NULL ? base : "", kTboNames[id]);
-        png = SDL_LoadPNG(path);
+        {
+            SDL_IOStream *io = SDL_IOFromFile(path, "rb");
+            if (io != NULL) png = SDL_LoadPNG_IO(io, true);
+        }
         if (png == NULL) {
             snprintf(path, sizeof(path), "tbo/ui/%s.png", kTboNames[id]);
-            png = SDL_LoadPNG(path);
+            {
+                SDL_IOStream *io = SDL_IOFromFile(path, "rb");
+                if (io != NULL) png = SDL_LoadPNG_IO(io, true);
+            }
         }
     }
     rgba = png != NULL ? SDL_ConvertSurface(png, SDL_PIXELFORMAT_RGBA32) : NULL;
