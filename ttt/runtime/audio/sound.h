@@ -57,6 +57,7 @@ static void snd_cfg() {
 // ---------------- device ----------------
 
 static long long snd_sent_blocks = 0, snd_overflows = 0, snd_starved = 0;
+static long long snd_dev_pos = 0;
 
 #ifdef _WIN32
 static HWAVEOUT snd_dev = nullptr;
@@ -177,7 +178,6 @@ static int snd_send(const int16_t*) { return 0; }
 // ---------------- mix ring ----------------
 
 static int32_t snd_ring[SND_RING * 2];
-static long long snd_dev_pos = 0;
 static long long snd_ch_pos[16];
 static int snd_ch_live[16];
 static double snd_phase = 0;
