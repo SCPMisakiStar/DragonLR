@@ -135,6 +135,7 @@ void psp_boot_mark(const char* what) {
 void psp_link_queue(const char* s);
 #if defined(__ANDROID__)
 int ttt_runtime_main(int argc, char** argv) {
+    struct RuntimeShutdown { ~RuntimeShutdown() { snd_shutdown(); psp_window_shutdown(); } } runtime_shutdown;
 #else
 int main(int argc, char** argv) {
 #endif
@@ -265,8 +266,6 @@ int main(int argc, char** argv) {
 
     if (!report_done.exchange(true)) report();
 #if defined(__ANDROID__)
-    snd_shutdown();
-    psp_window_shutdown();
 #endif
     fflush(stdout);
 #if defined(__ANDROID__)

@@ -53,7 +53,7 @@ static double cap_s = 0;
 static char reason[128] = "";
 static void (*sched_hook)() = nullptr;
 void psp_scheduler_hook(void (*fn)()) { sched_hook = fn; }
-static volatile bool stop_requested = false;
+static std::atomic<bool> stop_requested{false};
 void psp_request_stop() { stop_requested = true; }
 
 uint64_t psp_time_us() { return t_virtual; }

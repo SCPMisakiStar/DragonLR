@@ -1439,6 +1439,7 @@ static uint8_t android_stick_x = 128, android_stick_y = 128;
 struct AndroidTouchPoint { SDL_TouchID device; SDL_FingerID finger; float x, y; };
 static std::vector<AndroidTouchPoint> android_touches;
 static bool android_frame_ready = false;
+static bool android_sdl_initialized = false;
 static uint64_t android_fps_start = 0;
 static unsigned android_fps_frames = 0;
 static double android_fps_value = 0.0;
@@ -1593,6 +1594,7 @@ bool psp_window_init(int esc) {
         fprintf(stderr, "TTT Android: SDL init failed: %s\\n", SDL_GetError());
         return false;
     }
+    android_sdl_initialized = true;
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
@@ -1602,23 +1604,18 @@ bool psp_window_init(int esc) {
                                       SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     if (!android_window) {
         fprintf(stderr, "TTT Android: SDL window failed: %s\\n", SDL_GetError());
+        psp_window_shutdown();
         return false;
     }
     android_gl = SDL_GL_CreateContext(android_window);
     if (!android_gl || !SDL_GL_MakeCurrent(android_window, android_gl)) {
         fprintf(stderr, "TTT Android: GLES context failed: %s\\n", SDL_GetError());
-        if (android_gl) SDL_GL_DestroyContext(android_gl);
-        android_gl = nullptr;
-        SDL_DestroyWindow(android_window);
-        android_window = nullptr;
+        psp_window_shutdown();
         return false;
     }
     if (!ttt_gles_presenter_init(&android_presenter)) {
         fprintf(stderr, "TTT Android: GLES presenter init failed\\n");
-        SDL_GL_DestroyContext(android_gl);
-        android_gl = nullptr;
-        SDL_DestroyWindow(android_window);
-        android_window = nullptr;
+        psp_window_shutdown();
         return false;
     }
     SDL_GetWindowSizeInPixels(android_window, &android_view_w, &android_view_h);
@@ -1647,7 +1644,10 @@ void psp_window_shutdown() {
     android_touches.clear(); ttt_gles_presenter_destroy(&android_presenter); android_rgba.clear();
     if (android_gl) { SDL_GL_MakeCurrent(android_window, nullptr); SDL_GL_DestroyContext(android_gl); android_gl = nullptr; }
     if (android_window) { SDL_DestroyWindow(android_window); android_window = nullptr; }
-    SDL_QuitSubSystem(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD | SDL_INIT_AUDIO);
+    if (android_sdl_initialized) {
+        SDL_QuitSubSystem(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD | SDL_INIT_AUDIO);
+        android_sdl_initialized = false;
+    }
 }
 bool psp_window_hook_due() { return android_frame_ready; }
 void psp_window_texture(unsigned, int, int, int, int, void*) {}

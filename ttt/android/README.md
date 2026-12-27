@@ -25,3 +25,8 @@ through `ttt_android_request_stop` during shutdown.
 CI validates NDK compilation and shared-library linking. Actual game startup,
 GLES output, controls, audio, and long-session stability still require testing
 on a device with user-provided files.
+
+
+## Release package
+
+On a successful ARM64 build, CI verifies the ELF machine and exported C entry points, writes the `tttrecomp-android-engine` manifest, and publishes the `tttrecomp-android-arm64.zip` asset to the prerelease named `tttrecomp-android-arm64`. GitHub calculates the release asset digest consumed by the Android installer. The package contains runtime code and metadata only, never the game executable or ISO.

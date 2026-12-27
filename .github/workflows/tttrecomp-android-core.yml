@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   android-core:
@@ -46,10 +46,52 @@ jobs:
           cmake --build build/ttt-android-arm64 --parallel 4
           cmake --install build/ttt-android-arm64
 
-      - name: Package core and runtime metadata
+      - name: Verify shared runtime
         run: |
+          LIB=build/ttt-android-package/lib/libtttrecomp.so
+          test -s "$LIB"
+          readelf -h "$LIB" | grep -q 'AArch64'
+          nm -D --defined-only "$LIB" | grep -q 'ttt_android_run'
+          nm -D --defined-only "$LIB" | grep -q 'ttt_android_request_stop'
+
+      - name: Package Android runtime release
+        run: |
+          cat > build/ttt-android-package/manifest.json <<EOF
+          {
+            "format": "tttrecomp-android-engine",
+            "abi": "arm64-v8a",
+            "version": "0.1.0-alpha",
+            "commit": "$GITHUB_SHA",
+            "library": "lib/libtttrecomp.so"
+          }
+          EOF
           cd build/ttt-android-package
-          zip -qr "$GITHUB_WORKSPACE/tttrecomp-android-core-arm64.zip" .
+          zip -qr "$GITHUB_WORKSPACE/tttrecomp-android-arm64.zip" .
+          cd "$GITHUB_WORKSPACE"
+          sha256sum tttrecomp-android-arm64.zip
+
+      - name: Publish Android runtime prerelease
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG=tttrecomp-android-arm64
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" tttrecomp-android-arm64.zip --clobber
+          else
+            gh release create "$TAG" tttrecomp-android-arm64.zip \\
+              --target "$GITHUB_SHA" \\
+              --title "TTTRecomp Android ARM64 (alpha)" \\
+              --notes "Prerelease automatica del runtime ARM64. Requiere archivos de juego proporcionados por el usuario." \\
+              --prerelease
+          fi
+
+      - name: Keep CI artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tttrecomp-android-arm64
+          path: tttrecomp-android-arm64.zip
+          if-no-files-found: error
+          retention-days: 30
 
       - uses: actions/upload-artifact@v4
         with:
