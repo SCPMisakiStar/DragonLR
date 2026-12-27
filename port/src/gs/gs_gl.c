@@ -479,40 +479,86 @@ static void set_pipe(int pipe);
 static void bind_target(int i, int clear);
 
 /* ---- the attachments of the shared targets ------------------------------------------------------ */
+static unsigned long long sTargetEnsureAttempts, sTargetEnsureSuccess, sTargetEnsureFail;
+static int sTargetDiag = -1;
+static int target_diag_enabled(void) {
+    if (sTargetDiag < 0) {
+        const char *renderer = (const char *)glGetString(GL_RENDERER);
+        sTargetDiag = (renderer != NULL && strstr(renderer, "PowerVR") != NULL) ||
+                      (getenv("BT3_GL_TEX_UPLOAD_DIAG") != NULL && atoi(getenv("BT3_GL_TEX_UPLOAD_DIAG")) != 0);
+        if (sTargetDiag) {
+            fprintf(stderr, "gl-target-diag: enabled renderer=%s size=%dx%d scale=%d depth24=%d\\n",
+                    renderer != NULL ? renderer : "(unknown)", GS_W * SCALE, GS_H * SCALE, SCALE, sDepth24);
+        }
+    }
+    return sTargetDiag;
+}
+static int target_gl_check(const char *stage, int i, GLuint object) {
+    GLenum error = glGetError();
+    if (error != GL_NO_ERROR) {
+        fprintf(stderr, "gl-target-error: frame=%u target=%d stage=%s object=%u error=0x%04x\\n",
+                gGsFrame, i, stage, object, (unsigned)error);
+        return 0;
+    }
+    return 1;
+}
 static int target_ensure(int i) {
     GLenum bufs[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
     GLenum status;
-    while (glGetError() != GL_NO_ERROR) { /* Ignore errors left by earlier GL work. */ }
+    int diag = target_diag_enabled(), ok = 1;
+    GLenum pending;
+    sTargetEnsureAttempts++;
+    while ((pending = glGetError()) != GL_NO_ERROR) {
+        if (diag) fprintf(stderr, "gl-target-error: frame=%u target=%d stage=pre-existing error=0x%04x\\n",
+                          gGsFrame, i, (unsigned)pending);
+    }
     if (sDepth24 < 0) {
         const char *e = getenv("BT3_GL_D24S8");
         sDepth24 = e != NULL && atoi(e) != 0;
         if (sDepth24) { fprintf(stderr, "bt3: gl: using opt-in D24S8 targets (24-bit depth)\\n"); }
     }
-    glGenTextures(1, &sTgCol[i]);
-    glBindTexture(GL_TEXTURE_2D, sTgCol[i]);
+    glGenTextures(1, &sTgCol[i]); ok &= target_gl_check("gen-color", i, sTgCol[i]);
+    glBindTexture(GL_TEXTURE_2D, sTgCol[i]); ok &= target_gl_check("bind-color", i, sTgCol[i]);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, GS_W * SCALE, GS_H * SCALE, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
-    glGenTextures(1, &sTgAux[i]);
-    glBindTexture(GL_TEXTURE_2D, sTgAux[i]);
+    ok &= target_gl_check("image-color-rgba8", i, sTgCol[i]);
+    glGenTextures(1, &sTgAux[i]); ok &= target_gl_check("gen-aux", i, sTgAux[i]);
+    glBindTexture(GL_TEXTURE_2D, sTgAux[i]); ok &= target_gl_check("bind-aux", i, sTgAux[i]);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, GS_W * SCALE, GS_H * SCALE, 0, GL_RED, GL_UNSIGNED_BYTE, NULL);
-    glGenTextures(1, &sTgDep[i]);
-    glBindTexture(GL_TEXTURE_2D, sTgDep[i]);
+    ok &= target_gl_check("image-aux-r8", i, sTgAux[i]);
+    glGenTextures(1, &sTgDep[i]); ok &= target_gl_check("gen-depth", i, sTgDep[i]);
+    glBindTexture(GL_TEXTURE_2D, sTgDep[i]); ok &= target_gl_check("bind-depth", i, sTgDep[i]);
     glTexImage2D(GL_TEXTURE_2D, 0, sDepth24 ? GL_DEPTH24_STENCIL8 : GL_DEPTH32F_STENCIL8, GS_W * SCALE, GS_H * SCALE, 0,
                  GL_DEPTH_STENCIL, sDepth24 ? GL_UNSIGNED_INT_24_8 : GL_FLOAT_32_UNSIGNED_INT_24_8_REV, NULL);
+    ok &= target_gl_check(sDepth24 ? "image-depth24-stencil8" : "image-depth32f-stencil8", i, sTgDep[i]);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    ok &= target_gl_check("depth-min-filter", i, sTgDep[i]);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    glGenFramebuffers(1, &sTgFbo[i]);
-    glBindFramebuffer(GL_FRAMEBUFFER, sTgFbo[i]);
+    ok &= target_gl_check("depth-mag-filter", i, sTgDep[i]);
+    glGenFramebuffers(1, &sTgFbo[i]); ok &= target_gl_check("gen-fbo", i, sTgFbo[i]);
+    glBindFramebuffer(GL_FRAMEBUFFER, sTgFbo[i]); ok &= target_gl_check("bind-fbo", i, sTgFbo[i]);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sTgCol[i], 0);
+    ok &= target_gl_check("attach-color0", i, sTgCol[i]);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, sTgAux[i], 0);
+    ok &= target_gl_check("attach-color1", i, sTgAux[i]);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D, sTgDep[i], 0);
-    glDrawBuffers(2, bufs);
+    ok &= target_gl_check("attach-depth-stencil", i, sTgDep[i]);
+    glDrawBuffers(2, bufs); ok &= target_gl_check("draw-buffers", i, sTgFbo[i]);
     status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    if (diag) fprintf(stderr, "gl-target-status: frame=%u target=%d fbo=%u color=%u aux=%u depth=%u status=0x%04x\\n",
+                      gGsFrame, i, sTgFbo[i], sTgCol[i], sTgAux[i], sTgDep[i], (unsigned)status);
     if (sTgCol[i] == 0 || sTgAux[i] == 0 || sTgDep[i] == 0 || sTgFbo[i] == 0 ||
-        status != GL_FRAMEBUFFER_COMPLETE || glGetError() != GL_NO_ERROR) {
+        status != GL_FRAMEBUFFER_COMPLETE || !ok) {
+        sTargetEnsureFail++;
+        if (diag) fprintf(stderr, "gl-target-fail: frame=%u target=%d status=0x%04x ids=%u/%u/%u/%u checks=%d totals=%llu/%llu/%llu\\n",
+                          gGsFrame, i, (unsigned)status, sTgCol[i], sTgAux[i], sTgDep[i], sTgFbo[i], ok,
+                          sTargetEnsureAttempts, sTargetEnsureSuccess, sTargetEnsureFail);
         target_drop(i);
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         return 0;
     }
+    sTargetEnsureSuccess++;
+    if (diag) fprintf(stderr, "gl-target-ok: frame=%u target=%d fbo=%u totals=%llu/%llu/%llu\\n",
+                      gGsFrame, i, sTgFbo[i], sTargetEnsureAttempts, sTargetEnsureSuccess, sTargetEnsureFail);
     return 1;
 }
 
@@ -560,14 +606,29 @@ static GsTex tex_create(uint32_t w, uint32_t h, int format, int levels) {
 /* Optional PowerVR texture-upload diagnostics. Enabled with BT3_GL_TEX_UPLOAD_DIAG=1.
    Keep this observational: do not change upload success/fallback behavior during diagnosis. */
 static int sGlTexUploadDiag = -1;
+static unsigned long long sTexUploadCalls, sTexUploadOk, sTexUploadFail;
+static unsigned sTexUploadLastSummaryFrame;
 static int gl_tex_upload_diag_enabled(void) {
     if (sGlTexUploadDiag < 0) {
         const char *e = getenv("BT3_GL_TEX_UPLOAD_DIAG");
         const char *renderer = (const char *)glGetString(GL_RENDERER);
         sGlTexUploadDiag = (e != NULL && atoi(e) != 0) ||
                            (renderer != NULL && strstr(renderer, "PowerVR") != NULL);
+        if (sGlTexUploadDiag) {
+            fprintf(stderr, "gl-tex-upload-diag: enabled renderer=%s\\n",
+                    renderer != NULL ? renderer : "(unknown)");
+        }
     }
     return sGlTexUploadDiag;
+}
+static void gl_tex_upload_count(int failed) {
+    sTexUploadCalls++;
+    if (failed) sTexUploadFail++; else sTexUploadOk++;
+    if (gGsFrame >= sTexUploadLastSummaryFrame + 600 || sTexUploadLastSummaryFrame == 0) {
+        fprintf(stderr, "gl-tex-upload-summary: frame=%u calls=%llu ok=%llu failed=%llu\\n",
+                gGsFrame, sTexUploadCalls, sTexUploadOk, sTexUploadFail);
+        sTexUploadLastSummaryFrame = gGsFrame;
+    }
 }
 static unsigned gl_tex_upload_errors(const char *stage, GLuint texture, int level,
                                      uint32_t w, uint32_t h, int format, uint32_t bytes) {
@@ -597,7 +658,10 @@ static int tex_upload(GsTex handle, int level, uint32_t w, uint32_t h, int forma
                       format == GS_TEXFMT_BC2 ? GL_COMPRESSED_RGBA_S3TC_DXT3_EXT : GL_COMPRESSED_RGBA_S3TC_DXT5_EXT;
         glCompressedTexImage2D(GL_TEXTURE_2D, level, ifmt, (GLsizei)w, (GLsizei)h, 0, (GLsizei)bytes, px);
     }
-    if (diag) gl_tex_upload_errors("image-upload", t, level, w, h, format, bytes);
+    if (diag) {
+        unsigned errors = gl_tex_upload_errors("image-upload", t, level, w, h, format, bytes);
+        gl_tex_upload_count(errors != 0);
+    }
     free((void *)px);
     return 1;
 }
@@ -617,7 +681,10 @@ static int tex_upload_borrowed(GsTex handle, int level, uint32_t w, uint32_t h, 
                       format == GS_TEXFMT_BC2 ? GL_COMPRESSED_RGBA_S3TC_DXT3_EXT : GL_COMPRESSED_RGBA_S3TC_DXT5_EXT;
         glCompressedTexImage2D(GL_TEXTURE_2D, level, ifmt, (GLsizei)w, (GLsizei)h, 0, (GLsizei)bytes, px);
     }
-    if (diag) gl_tex_upload_errors("image-upload-borrowed", t, level, w, h, format, bytes);
+    if (diag) {
+        unsigned errors = gl_tex_upload_errors("image-upload-borrowed", t, level, w, h, format, bytes);
+        gl_tex_upload_count(errors != 0);
+    }
     return 1;
 }
 
