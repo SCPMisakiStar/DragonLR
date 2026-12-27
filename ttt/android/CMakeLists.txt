@@ -39,6 +39,9 @@ add_library(tttrecomp_android SHARED
     ../runtime/ui/window.cpp
     gles_presenter.cpp
     android_runtime.cpp
+    android_input.cpp
+    android_compat.cpp
+    android_stb_image.cpp
 )
 target_include_directories(tttrecomp_android PUBLIC ../runtime .)
 target_compile_features(tttrecomp_android PUBLIC cxx_std_17)

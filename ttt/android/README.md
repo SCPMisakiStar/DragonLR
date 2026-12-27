@@ -30,3 +30,8 @@ on a device with user-provided files.
 ## Release package
 
 On a successful ARM64 build, CI verifies the ELF machine and exported C entry points, writes the `tttrecomp-android-engine` manifest, and publishes the `tttrecomp-android-arm64.zip` asset to the prerelease named `tttrecomp-android-arm64`. GitHub calculates the release asset digest consumed by the Android installer. The package contains runtime code and metadata only, never the game executable or ISO.
+
+
+## Android compatibility boundary
+
+The Android target currently uses SDL gamepad enumeration for local-device assignment. Desktop-only online-room services, native cheat overlay, voice-pack selection UI, and dynamic button-glyph composition are intentionally disabled by explicit compatibility functions until their platform-neutral implementations are ported. The core local game path and original in-game button art remain available. These functions are not substitutes for the missing Android online/voice features.

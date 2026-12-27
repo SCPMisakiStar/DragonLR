@@ -4918,6 +4918,15 @@ static bool gq_chk() { static int v = -1; if (v < 0) { const char* e = getenv("T
 // Android uses the synchronous software GE rasterizer; no deferred GL vertex queue exists.
 static void gv_defer_run() {}
 #endif // _WIN32: desktop GL deferred vertex pipeline
+#ifndef _WIN32
+// Android uses the software GE path: retain the common texture-state setup,
+// while desktop-only render-target copies are intentionally unavailable.
+static void prepare_tex_state_sp(TexState& e, bool texture, bool cleared) {
+    prepare_tex_state(e, texture, cleared, false);
+}
+static void glr_m3d_pin() {}
+static void glr_m3d_copy(int, int, int, int, int, bool) {}
+#endif
 
 #ifndef _WIN32
 // Android software-GE compatibility state for diagnostics and frame hooks
