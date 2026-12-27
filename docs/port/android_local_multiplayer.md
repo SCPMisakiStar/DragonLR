@@ -1,6 +1,6 @@
 # Android local multiplayer: architecture and implementation plan
 
-Status: investigation and design; no networking behavior changed yet.
+Status: IP prototype present; independent Bluetooth Classic transport integrated at source level; device validation pending.
 
 Target branch: `integration/android-reconstruction`.
 
@@ -43,10 +43,12 @@ The transport adapter should provide packet-oriented send/receive semantics to t
 
 ### 4. Bluetooth
 
-- Investigate Android Bluetooth Classic RFCOMM as the initial direct-link candidate; BLE is not suitable as a default assumption for a high-frequency fighting-game packet stream.
-- Require explicit user pairing/connection and runtime permission handling appropriate to Android API level.
-- Frame each protocol packet with a length prefix, bound queues, detect stalled links, and measure latency/jitter before enabling matches.
-- Keep the same netplay/session protocol above this adapter. If measured latency or throughput is inadequate, report that honestly rather than silently degrading gameplay.
+- Bluetooth Classic RFCOMM is the independent direct-link transport. It does not reuse the UDP socket, discovery port, IP address path, or LAN backend.
+- Android's BluetoothTransport.java owns permission prompts, host discoverability, device discovery, RFCOMM accept/connect, and a bounded queue of fixed-size frames. Native bluetooth_net.c owns the BT3 handshake, tick exchange, and disconnect behavior.
+- The stream reader reconstructs fixed 28-byte protocol frames; it does not assume that an RFCOMM read corresponds to one game packet.
+- The multiplayer menu has separate Bluetooth create/search flows. Search lists nearby or bonded devices; the host requests temporary Bluetooth visibility.
+- The current prototype is one host plus one joining peer. Pairing may be requested by Android during connection. Runtime permissions are scoped to the action and API level.
+- Latency/jitter, device-vendor compatibility, background/foreground recovery, and long-session stability have not yet been measured. Bluetooth must remain experimental until two-device match tests pass.
 
 ## Shared session and transport architecture
 
@@ -55,7 +57,7 @@ The transport adapter should provide packet-oriented send/receive semantics to t
 3. Transport layer: open, close, send packet, receive packet, report peer/link status, and expose transport diagnostics.
 4. Android adapter layer: NSD, interface enumeration, hotspot guidance, Bluetooth permissions/pairing, and lifecycle handling.
 
-The existing `PortOnlineBackend` is the engine seam. The next implementation task is to identify the exact backend lifecycle and platform build integration needed to install it on Android without changing offline play.
+The existing PortOnlineBackend is the engine seam. state.c now selects and installs the IP or Bluetooth backend when a session is requested; ordinary offline play does not install either backend. The two transports keep separate Android/native implementations and share only the engine-facing backend contract.
 
 ## Implementation order
 
@@ -63,8 +65,8 @@ The existing `PortOnlineBackend` is the engine seam. The next implementation tas
 2. Add the transport abstraction and host/join lifecycle while leaving the backend uninstalled by default.
 3. Implement Wi-Fi LAN and hotspot (same IP transport), then validate two real Android devices.
 4. Add VPN interface selection and reachability diagnostics.
-5. Prototype Bluetooth Classic framing and benchmark it under real device conditions.
-6. Integrate connection selection in the Launcher and add regression tests for offline play and the existing Internet matchmaking service.
+5. Benchmark the independent Bluetooth Classic transport on two real devices; fix permission, pairing, stream framing, latency, and disconnect edge cases.
+6. Add protocol/build compatibility checks and regression tests for offline play, IP transport, Bluetooth transport, and the existing Internet matchmaking service.
 
 ## Acceptance tests
 
@@ -140,6 +142,6 @@ The branch now contains an initial direct-IP UDP backend in `port/src/gs/lan_net
 - The host waits for a versioned hello; the joining device retries until it receives the acknowledgement. The session lifecycle restores the player's prior game state if the handshake fails.
 - Each VBlank exchanges one 18-byte raw controller report. Packets carry a protocol marker, version, and tick number; sends are repeated while waiting for the matching remote tick. A six-second timeout or peer goodbye closes the transport and returns through the existing session snapshot path.
 - The multiplayer menu keeps its interactive layout inside the fixed 512x448 GS safe canvas; only the background fills that canvas, avoiding coordinate expansion that pushed controls off-screen at extreme aspect ratios. The first prototype is strict lockstep. It does not use rollback, input delay, redundant history, gameplay fingerprint verification, or synchronized battle-rule/seed negotiation. Automatic discovery uses IPv4 broadcast and is not guaranteed on networks that suppress broadcast traffic. It is therefore not yet certified for real matches and should be treated as an integration prototype only.
-- Bluetooth remains unavailable. The VPN option uses the same manual IPv4 path and works only if the VPN routes peer UDP traffic.
+- Bluetooth now has a separate RFCOMM backend and Android adapter. It is an integration prototype only: no two-device connection or gameplay test has yet validated it. The VPN option still uses the IP backend and works only if the VPN routes peer UDP traffic.
 
 The Android APK workflow is running for the latest changes. No two-device runtime test has been performed yet; successful compilation alone will not establish gameplay synchronization.
