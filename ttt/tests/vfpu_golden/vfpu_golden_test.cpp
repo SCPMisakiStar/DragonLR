@@ -41,7 +41,7 @@ int main() {
 
     // VIIM loads a signed 16-bit immediate and clears all prefixes.
     vfpu_exec(c, 16, (0x37u<<26) | (6u<<23) | (5u<<16) | 0xFFFEu);
-    check("viim signed immediate", c.v[1].f, -2.0f);
+    check("viim signed immediate", c.v[5].f, -2.0f);
     if (c.vctrl[0] != PFX_IDENT || c.vctrl[1] != PFX_IDENT || c.vctrl[2] != 0) {
         std::fprintf(stderr, "FAIL prefix reset after viim\n"); ++failures;
     } else std::puts("PASS prefix reset after viim");
