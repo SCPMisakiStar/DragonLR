@@ -4636,6 +4636,7 @@ static bool gv_ainit() {
 static bool gv_pnl_on() { static int v = -1; if (v < 0) { const char* e = getenv("TTT_GPU_PANEL"); v = e && *e ? atoi(e) : 1; } return v > 0; }
 static bool np_on() { static int v = -1; if (v < 0) { const char* e = getenv("TTT_NATIVE_PANEL"); v = e && *e ? atoi(e) : 1; } return v > 0; }   // menus 3D (select panel, map select) through the native paths
 static uint64_t pn_c[6], pn_f = 0;   // per panel frame: native bodies, refused bodies, map groups, unweighted prims by the list, of them inside the map list, face groups
+#endif
 static bool gv_ag_on() { static int v = -1; if (v < 0) { const char* e = getenv("TTT_GPU_AGG"); v = e && *e ? atoi(e) : 1; } return v > 0; }
 static bool gv_df_ok() { return gv_df_on() && !gv_mt_on() && !skc_on() && (R[0xC0] & 3) != 2 && gv_ainit(); }
 static bool gs_on();
@@ -7870,7 +7871,9 @@ static void psp_gpu_cmd_(int c, uint32_t arg) {
     case 0x9C: case 0x9D: case 0x9E: case 0x9F: case 0xD2:   // target change
     case 0xEA:                                               // block transfer
         if (R[c] != arg) psp_gpu_flush_by(PC_VDEST, 0x10000 | c);
+#ifdef _WIN32
         if (c == 0xEA) tsm_epoch++;
+#endif
         R[c] = arg; return;
     case 0x00: {   // port markers around each fighter draw (cel_wrap): aura colour, intensity, fighter
         uint32_t tag = arg >> 16;
@@ -7925,6 +7928,7 @@ static void psp_gpu_cmd_(int c, uint32_t arg) {
             rm_fit = false; rm_zoom = false; rm_show = false; pnl_face_age++; if (pnl_on && pnl_face[2] - pnl_face[0] >= 8.0f && pnl_face[3] - pnl_face[1] >= 8.0f) { memcpy(pnl_face_last, pnl_face, sizeof pnl_face); pnl_face_age = 0; } if (pnl_on) { psp_gpu_flush_by(PC_VDEST, __LINE__); memcpy(R, pnl_R, sizeof R); }
             if (pnl_on) {
                 static int pl = 0;
+#ifdef _WIN32
                 if (++pn_f >= 300) {
                     double k = 1.0 / pn_f;
                     if (pl++ < 20) { printf("nativo: panel 3D por panel: luchadores nativos %.1f, por la lista %.1f, grupos de rostro %.1f | mapa: grupos %.1f, prims sin pesos por la lista %.1f (%.1f dentro de la lista del mapa)\n", pn_c[0] * k, pn_c[1] * k, pn_c[5] * k, pn_c[2] * k, pn_c[3] * k, pn_c[4] * k); fflush(stdout); }
@@ -7937,18 +7941,21 @@ static void psp_gpu_cmd_(int c, uint32_t arg) {
                 if (pnl_np_last > 40 && pnl_np * 2 < pnl_np_last && lg++ < 40) printf("gpu: panel 3D casi vacio: %d primitivas (antes %d)\n", pnl_np, pnl_np_last);
                 pnl_np_last = pnl_np;
             }
+#ifdef _WIN32
             if (pnl_on && m3_mode) {   // the 3D of this frame kept apart, the screen as it was before it
                 int ke = scale_int();
                 glr_m3d_copy(1, m3_e[0] * ke, m3_e[1] * ke, m3_e[2] * ke, m3_e[3] * ke, false);
                 if (m3_probe) printf("gpu: sonda: copia 3D tras los modelos 0x%06X\n", glr_m3d_px(1, 8 * ke, 60 * ke));
                 glr_m3d_paste(0, m3_e[0] * ke, m3_e[1] * ke, m3_e[2] * ke, m3_e[3] * ke, true);
                 m3_have = true;
+#endif
             }
             m3_mode = false; m3_zclr = false;
             pnl_on = false; pnl_hide = false; }
         else if (tag == 0xEA) { psp_gpu_flush_by(PC_VDEST, __LINE__); pnl_hide = (arg & 1) != 0; }
         else if (tag == 0xE0) m3_zoom = arg & 0xFFFF;
         else if (tag == 0xF4) { m3_mode = (arg & 1) != 0; if (!(arg & 1)) m3_have = false; }
+#ifdef _WIN32
         else if (tag == 0xF3) {   // the page: last frame's 3D where the map's render goes
             psp_gpu_flush_by(PC_VDEST, __LINE__);
             int ke = scale_int();
@@ -7994,6 +8001,7 @@ static void psp_gpu_cmd_(int c, uint32_t arg) {
             }
             if ((arg & 1) && (logs++ < 2 || (!ok && logs < 40))) printf("gpu: imagen 2D bajo los modelos: %s\n", ok ? "si" : "no");
         }
+#endif // _WIN32: desktop-only multi-render targets for menu/map 3D
         else if (tag == 0xFD) {   // Sparking select: arg 1 keeps the page's scissor (the port's art goes to the bar), arg 0 gives it back
             static uint32_t s4 = 0, s5 = 0;
             psp_gpu_flush_by(PC_VDEST, __LINE__);
