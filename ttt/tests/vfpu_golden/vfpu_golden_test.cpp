@@ -303,6 +303,36 @@ int main() {
     for (int i = 0; i < 4; ++i)
         check_i("vfpu rng state isolated after reseed", (int32_t)rng_b.v[rand_b[i]].u, (int32_t)rng_second[i]);
 
+    // vsbn.s replaces the exponent field (modulo 256), rather than using ldexp().
+    {
+        int vs_[1], vt_[1], vd_[1];
+        regs_vec(vs_, 1, 1); regs_vec(vt_, 2, 1); regs_vec(vd_, 3, 1);
+        c.vctrl[CTRL_SPFX] = PFX_IDENT; c.vctrl[CTRL_TPFX] = PFX_IDENT; c.vctrl[CTRL_DPFX] = 0;
+        c.v[vs_[0]].u = 0x3FC00000u; // 1.5
+        c.v[vt_[0]].f = 3.0f;
+        vfpu_exec(c, 100, vec(0x18, 3, 1, 2, 1) | (2u << 23));
+        check_i("vsbn.s normal exponent replacement", (int32_t)c.v[vd_[0]].u, (int32_t)0x41400000u); // 12.0
+        c.v[vt_[0]].f = 128.0f;
+        vfpu_exec(c, 104, vec(0x18, 3, 1, 2, 1) | (2u << 23));
+        check_i("vsbn.s exponent wraps to 255", (int32_t)c.v[vd_[0]].u, (int32_t)0x7FC00000u);
+        c.v[vt_[0]].f = 129.0f;
+        vfpu_exec(c, 108, vec(0x18, 3, 1, 2, 1) | (2u << 23));
+        check_i("vsbn.s exponent wraps to zero", (int32_t)c.v[vd_[0]].u, (int32_t)0x00400000u);
+        c.v[vs_[0]].u = 0x80000000u;
+        c.v[vt_[0]].f = 4.0f;
+        vfpu_exec(c, 112, vec(0x18, 3, 1, 2, 1) | (2u << 23));
+        check_i("vsbn.s preserves negative zero", (int32_t)c.v[vd_[0]].u, (int32_t)0x80000000u);
+        c.v[vs_[0]].u = 0x7FC12345u;
+        vfpu_exec(c, 116, vec(0x18, 3, 1, 2, 1) | (2u << 23));
+        check_i("vsbn.s preserves NaN payload", (int32_t)c.v[vd_[0]].u, (int32_t)0x7FC12345u);
+        c.v[vs_[0]].u = 0x3FC00000u;
+        c.vctrl[CTRL_DPFX] = 1u << 8;
+        c.v[vd_[0]].u = 0xDEADBEEFu;
+        vfpu_exec(c, 120, vec(0x18, 3, 1, 2, 1) | (2u << 23));
+        check_i("vsbn.s destination mask", (int32_t)c.v[vd_[0]].u, (int32_t)0xDEADBEEFu);
+        c.vctrl[CTRL_DPFX] = 0;
+    }
+
     // vdiv.p/t/q ignore all prefixes; unlike vdiv.s they operate on raw lanes.
     c.vctrl[CTRL_SPFX] = 0xE4u | (0xFu << 16); // negate all source lanes
     c.vctrl[CTRL_TPFX] = PFX_IDENT;
