@@ -33,9 +33,10 @@ def is_game(obj):
     return True
 
 def lld_map(text):
-    """lld's map (the Android build): "VMA LMA Size Align  object:(section)" lines, the symbols under them. Addresses
+    """lld's map (the Android build): "VMA LMA Size Align  object:(section)" lines. Addresses
     become game addresses: the library is loaded 0x20000000 into the window."""
-    ranges, others, marks, out = [], [], {}, None
+    ranges, others, marks = [], [], {}
+    out = None
     for l in text.splitlines():
         m = re.match(r"^\s*([0-9a-f]+)\s+([0-9a-f]+)\s+([0-9a-f]+)\s+\d+ ( *)(.*)$", l)
         if not m:
@@ -45,7 +46,9 @@ def lld_map(text):
             out = what  # an output section
         elif depth == 8:  # an input section
             s = re.match(r"(.*):\((.*)\)$", what)
-            if s and out and out.startswith(WRITABLE) and size:
+            # Match output sections exactly: .data.rel.ro is protected read-only after relocation and must
+            # never be included in snapshots that memcpy the game's writable state back into memory.
+            if s and out in WRITABLE and size:
                 a = 0x20000000 + addr
                 (ranges if is_game(s.group(1)) else others).append((a, a + size))
         elif what in ("gPortResim", "gPortVBlanks"):
