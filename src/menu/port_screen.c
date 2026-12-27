@@ -635,19 +635,21 @@ void Ps_Disc(f32 cx, f32 cy, f32 r, u32 mid, u32 edge) {
 
 
 
-/* First usable shell for TenkaichiDuo multiplayer. Transport setup is deliberately kept out of this
-   screen until the common session backend is wired: selecting a transport reports its current implementation state. */
+/* Local multiplayer entry: UDP host/join over Wi-Fi, hotspot, or an IP-routed VPN. */
 static s32 PortMultiplayer_Run(void) {
-    static char *const items[] = {
-        "LAN por Wi-Fi",
-        "Punto de acceso",
-        "VPN",
-        "Bluetooth",
-        "Volver"
+    static char *const transports[] = {
+        "LAN por Wi-Fi", "Punto de acceso", "VPN", "Bluetooth", "Volver"
     };
-    s32 selected = 0;
-    s32 notice = -1;
-    s32 leaving = 0;
+    static char *const hostJoin[] = { "Crear partida", "Unirse por IP", "Volver" };
+    static char *const keys[] = {
+        "1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0",
+        "Borrar", "Conectar", "Volver"
+    };
+    extern void Port_SessionRequest(int role, const char *address, int port);
+    extern int Port_SessionCan(void);
+    s32 page = 0, selected = 0, notice = -1, leaving = 0;
+    s32 keySelected = 0;
+    char address[16] = "";
 
     ColorFade_StartIn(0, 0, 0, 0x14);
     while (1) {
@@ -659,21 +661,73 @@ static s32 PortMultiplayer_Run(void) {
         Ps_PromptsClear();
 
         if (!leaving && !ColorFade_IsFadingOut()) {
-            if (Ps_Move(&selected, 5)) {
-                notice = -1;
-            }
-            if (gPad[0].gamePressed & 0x200) {
-                if (selected == 4) {
+            if (page == 0) {
+                Ps_Move(&selected, 5);
+                if (gPad[0].gamePressed & 0x200) {
+                    if (selected == 4) {
+                        leaving = 1;
+                        ColorFade_StartOut(0, 0, 0, 0x14);
+                    } else if (selected == 3) {
+                        notice = 1;
+                    } else {
+                        page = 1;
+                        selected = 0;
+                        notice = -1;
+                    }
+                } else if (gPad[0].gamePressed & 0x400) {
                     leaving = 1;
                     ColorFade_StartOut(0, 0, 0, 0x14);
-                } else {
-                    notice = selected;
-                    Snd_PlaySe(1, 1);
                 }
-            } else if (gPad[0].gamePressed & 0x400) {
-                leaving = 1;
-                ColorFade_StartOut(0, 0, 0, 0x14);
-                Snd_PlaySe(1, 2);
+            } else if (page == 1) {
+                Ps_Move(&selected, 3);
+                if (gPad[0].gamePressed & 0x200) {
+                    if (selected == 2) {
+                        page = 0;
+                        selected = 0;
+                    } else if (!Port_SessionCan()) {
+                        notice = 2;
+                    } else if (selected == 0) {
+                        Port_SessionRequest(1, "", 28000);
+                        leaving = 1;
+                        ColorFade_StartOut(0, 0, 0, 0x14);
+                    } else {
+                        page = 2;
+                        keySelected = 0;
+                        address[0] = '\0';
+                        notice = -1;
+                    }
+                } else if (gPad[0].gamePressed & 0x400) {
+                    page = 0;
+                    selected = 0;
+                }
+            } else {
+                Ps_Move(&keySelected, 14);
+                if (gPad[0].gamePressed & 0x200) {
+                    if (keySelected <= 10) {
+                        int n = (int)strlen(address);
+                        if (n < 15) {
+                            address[n] = keys[keySelected][0];
+                            address[n + 1] = '\0';
+                        }
+                    } else if (keySelected == 11) {
+                        int n = (int)strlen(address);
+                        if (n > 0) address[n - 1] = '\0';
+                    } else if (keySelected == 12) {
+                        if (address[0] != '\0') {
+                            Port_SessionRequest(2, address, 28000);
+                            leaving = 1;
+                            ColorFade_StartOut(0, 0, 0, 0x14);
+                        } else {
+                            notice = 3;
+                        }
+                    } else {
+                        page = 1;
+                        selected = 1;
+                    }
+                } else if (gPad[0].gamePressed & 0x400) {
+                    page = 1;
+                    selected = 1;
+                }
             }
         }
 
@@ -681,17 +735,40 @@ static s32 PortMultiplayer_Run(void) {
         Ps_Rect(28.0f, 32.0f, 484.0f, 414.0f, Ps_Rgba(14, 32, 58, 0xE0), Ps_Rgba(7, 16, 34, 0xE0));
         Ps_Heading(256.0f, 62.0f, "Multijugador", 1.25f, 390.0f, 0x80);
 
-        {
+        if (page == 0) {
             s32 i;
             for (i = 0; i < 5; i++) {
-                Ps_Text(88.0f, 132.0f + (f32)i * 48.0f, items[i], 0.95f, 330.0f, i == selected ? 1 : 0);
+                Ps_Text(88.0f, 132.0f + (f32)i * 48.0f, transports[i], 0.95f, 330.0f, i == selected ? 1 : 0);
             }
-        }
-
-        if (notice >= 0 && notice < 4) {
-            Ps_Text(256.0f, 350.0f, "Este tipo de conexion aun no esta habilitado.", 0.72f, 390.0f, 4);
+            if (notice == 1) {
+                Ps_Text(256.0f, 350.0f, "Bluetooth aun no esta implementado.", 0.72f, 390.0f, 4);
+            } else {
+                Ps_Text(256.0f, 350.0f, "Wi-Fi, hotspot y VPN usan conexion UDP.", 0.72f, 390.0f, 0);
+            }
+        } else if (page == 1) {
+            s32 i;
+            for (i = 0; i < 3; i++) {
+                Ps_Text(88.0f, 170.0f + (f32)i * 54.0f, hostJoin[i], 0.95f, 330.0f, i == selected ? 1 : 0);
+            }
+            Ps_Text(256.0f, 330.0f, "Puerto de partida: 28000", 0.78f, 390.0f, 3);
+            if (notice == 2) {
+                Ps_Text(256.0f, 365.0f, "La sesion aun no esta disponible en este arranque.", 0.62f, 390.0f, 4);
+            } else {
+                Ps_Text(256.0f, 365.0f, "El anfitrion debe compartir su IP local.", 0.68f, 390.0f, 0);
+            }
         } else {
-            Ps_Text(256.0f, 350.0f, "Selecciona como quieres conectar los dispositivos.", 0.72f, 390.0f, 0);
+            s32 i;
+            Ps_Text(256.0f, 112.0f, "IP del anfitrion", 0.9f, 360.0f, 3);
+            Ps_Rect(92.0f, 142.0f, 420.0f, 184.0f, Ps_Rgba(2, 8, 18, 0xD0), Ps_Rgba(2, 8, 18, 0xD0));
+            Ps_Text(256.0f, 151.0f, address[0] ? address : "___ . ___ . ___ . ___", 0.85f, 310.0f, 1);
+            for (i = 0; i < 14; i++) {
+                f32 x = 126.0f + (f32)(i % 4) * 88.0f;
+                f32 y = 218.0f + (f32)(i / 4) * 43.0f;
+                Ps_Text(x, y, keys[i], 0.72f, 80.0f, i == keySelected ? 1 : 0);
+            }
+            if (notice == 3) {
+                Ps_Text(256.0f, 390.0f, "Introduce la direccion IP.", 0.68f, 380.0f, 4);
+            }
         }
 
         Ps_Prompt(0, "Seleccionar");
@@ -702,9 +779,7 @@ static s32 PortMultiplayer_Run(void) {
         Dma_Flush();
         File_Stub264D90();
 
-        if (ColorFade_IsOutDone()) {
-            break;
-        }
+        if (ColorFade_IsOutDone()) break;
     }
     return 0;
 }
