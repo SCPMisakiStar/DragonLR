@@ -33,6 +33,7 @@ enum {
     LAN_HEADER_BYTES = 10,
     LAN_PACKET_BYTES = LAN_HEADER_BYTES + LAN_PAD_BYTES,
     LAN_HANDSHAKE_MS = 15000,
+    LAN_HOST_WAIT_MS = 120000,
     LAN_TICK_TIMEOUT_MS = 6000
 };
 
@@ -238,7 +239,7 @@ static void lan_session_begin(int role, const char *address, int port) {
         }
     }
 
-    deadline = now_ns() + (uint64_t)LAN_HANDSHAKE_MS * 1000000ull;
+    deadline = now_ns() + (uint64_t)(role == 1 ? LAN_HOST_WAIT_MS : LAN_HANDSHAKE_MS) * 1000000ull;
     while (now_ns() < deadline) {
         if (role == 1) {
             static uint64_t last_beacon;
