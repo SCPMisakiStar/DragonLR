@@ -752,6 +752,7 @@ public class LauncherActivity extends Activity {
         addMenuOption(currentMenuColumn, "Voces", true);
         addMenuOption(currentMenuColumn, "Escenarios", true);
         addMenuOption(currentMenuColumn, "Musicas", true);
+        addMenuOption(currentMenuColumn, "Extraer personaje", true);
         /* Mods > Personajes is hidden: the character packages are only validated, nothing registers them in the game yet.
            The panel and the engine's validation stay for when fighters can actually be loaded. */
         addMenuOption(currentMenuColumn, "Extra", true);
@@ -973,7 +974,7 @@ public class LauncherActivity extends Activity {
     }
 
     private void showModsPanel(int section) {
-        if (menuScreen != 5 || currentMenuRoot == null || section < 1 || section > 10) return;
+        if (menuScreen != 5 || currentMenuRoot == null || section < 1 || section > 11) return;
         if (currentMenuRoot.getWidth() <= 0 || currentMenuRoot.getHeight() <= 0) {
             FrameLayout root = currentMenuRoot;
             root.post(() -> {
@@ -1225,6 +1226,8 @@ public class LauncherActivity extends Activity {
             addSettingNote(content, "Catálogo de paquetes validados mediante el mismo verificador nativo del motor. Esta vista es informativa: no selecciona personajes ni modifica partidas.");
             addSettingNote(content, "Ruta: gamedata/mods/characters");
             showCharacterCatalog(content, panelRoot);
+        } else if (section == 11) {
+            addCharacterExtractor(content);
         }
         if (content.getChildCount() > 0 && submenuArtworkView != null) {
             submenuArtworkView.setVisibility(View.VISIBLE);
@@ -1234,6 +1237,38 @@ public class LauncherActivity extends Activity {
 
     }
 
+
+    private void addCharacterExtractor(LinearLayout content) {
+        File gameData = selectedGameDataDirectory();
+        addSettingNote(content, "Copia los archivos originales de un personaje (modelos de sus trajes, animaciones, parámetros y bancos de voz) desde tu juego ya instalado a un ZIP con un manifiesto. No convierte ni cambia nada y se queda en este teléfono. Sirve para estudiar el formato y para tener la base de tus propios personajes.");
+        addSettingNote(content, "Salida: extracted (en la carpeta de la app)");
+        List<Integer> slots = CharacterExtractor.findSlots(gameData);
+        if (gameData == null || slots.isEmpty()) {
+            addSettingNote(content, "No se encontraron personajes. Instala y selecciona primero el juego en la biblioteca.");
+            return;
+        }
+        for (int slot : slots) {
+            addPanelAction(content, String.format(java.util.Locale.ROOT, "PERSONAJE %d", slot), true, () -> {
+                Toast.makeText(this, "Extrayendo el personaje " + slot + "…", Toast.LENGTH_SHORT).show();
+                new Thread(() -> {
+                    String message;
+                    try {
+                        File zip = CharacterExtractor.extract(gameData, slot,
+                                new File(storagePaths().externalFilesDirectory(), "extracted"));
+                        message = "Listo: " + zip.getAbsolutePath() + " (" + (zip.length() / 1024) + " KB)";
+                        DiagnosticsManager.record("Personaje extraído: " + zip.getName());
+                    } catch (Exception error) {
+                        message = "No se pudo extraer: " + error.getMessage();
+                        DiagnosticsManager.record("Error extrayendo personaje " + slot + ": " + error.getMessage());
+                    }
+                    String shown = message;
+                    runOnUiThread(() -> new AlertDialog.Builder(this).setTitle("Extraer personaje")
+                            .setMessage(shown).setPositiveButton("Aceptar", null).show());
+                }, "dragonlr-character-extract").start();
+            });
+        }
+        addSettingNote(content, "Los números son las posiciones internas de los personajes del juego (no los nombres): el juego no guarda los nombres junto a ellas.");
+    }
 
     private void showCharacterCatalog(LinearLayout content, FrameLayout panelRoot) {
         TextView status = createPanelText("Preparando catálogo...", 11, Color.LTGRAY);
@@ -3472,6 +3507,7 @@ public class LauncherActivity extends Activity {
             else if ("Escenarios".contentEquals(option.getText())) showModsPanel(5);
             else if ("Musicas".contentEquals(option.getText())) showModsPanel(6);
             else if ("Personajes".contentEquals(option.getText())) showModsPanel(7);
+            else if ("Extraer personaje".contentEquals(option.getText())) showModsPanel(11);
         } else if (menuScreen == 4) {
             if ("Pantalla".contentEquals(option.getText())) showSettingsPanel(1);
             else if ("Efectos".contentEquals(option.getText())) showSettingsPanel(2);
