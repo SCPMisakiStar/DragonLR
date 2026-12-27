@@ -74,8 +74,5 @@ cp -r port/third_party/fonts "$APP/src/main/assets/engine_fonts"
 # Bundled menu-label and port text catalogs; the Android loader installs them only when absent.
 rm -rf "$APP/src/main/assets/engine_translations"
 cp -r port/translations "$APP/src/main/assets/engine_translations"
-# Tenkaichi Budokai Online / multiplayer menu artwork, loaded at runtime from tbo/ui.
-rm -rf "$APP/src/main/assets/engine_tbo"
-mkdir -p "$APP/src/main/assets/engine_tbo"
-cp -r port/tbo/ui "$APP/src/main/assets/engine_tbo/ui"
+# TBO artwork remains in the repository but is not bundled in the base APK.
 ls -l "$LIBS" "$APP/src/main/assets"
