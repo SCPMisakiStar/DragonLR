@@ -137,7 +137,7 @@ A second source-level trace confirms the integration points and narrows the migr
 
 The branch now contains an initial direct-IP UDP backend in `port/src/gs/lan_net.c`:
 
-- The backend is installed lazily from `Port_SessionPoll()` and stays inactive during ordinary offline play.
+- The selected backend is installed when the player requests a session and stays inactive during ordinary offline play.
 - The multiplayer screen exposes host and join flows for Wi-Fi, hotspot, and VPN. Join starts automatic IPv4 UDP broadcast discovery. Hosts announce availability on UDP port 28001 while waiting on gameplay port 28000; Square opens the manual IPv4 keypad from the search screen. Cancelling manual entry returns to discovery.
 - The host waits for a versioned hello; the joining device retries until it receives the acknowledgement. The session lifecycle restores the player's prior game state if the handshake fails.
 - Each VBlank exchanges one 18-byte raw controller report. Packets carry a protocol marker, version, and tick number; sends are repeated while waiting for the matching remote tick. A six-second timeout or peer goodbye closes the transport and returns through the existing session snapshot path.
