@@ -28,4 +28,13 @@ void psp_vfpu_init(Ctx& c) {
     c.vctrl[CTRL_SPFX] = PFX_IDENT;
     c.vctrl[CTRL_TPFX] = PFX_IDENT;
     c.vctrl[CTRL_DPFX] = 0;
+    c.vctrl[CTRL_CC] = 0x3Fu;
+    c.vctrl[8] = 0x3F800001u;
+    c.vctrl[9] = 0x3F800002u;
+    c.vctrl[10] = 0x3F800004u;
+    c.vctrl[11] = 0x3F800008u;
+    c.vctrl[12] = 0x3F800000u;
+    c.vctrl[13] = 0x3F800000u;
+    c.vctrl[14] = 0x3F800000u;
+    c.vctrl[15] = 0x3F800000u;
 }
