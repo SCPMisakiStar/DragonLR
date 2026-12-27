@@ -257,7 +257,10 @@ static void bt_session_begin(int role, const char *address, int port) {
         int status = bridge_status();
         if (status == BTL_ANDROID_CONNECTED) break;
         if (status == BTL_ANDROID_ERROR) {
-            fprintf(stderr, "bt3: Bluetooth: %s\n", "Android could not establish the RFCOMM connection");
+            char detail[192];
+            bridge_error(detail, sizeof(detail));
+            fprintf(stderr, "bt3: Bluetooth: %s\\n",
+                    detail[0] != '\\0' ? detail : "Android could not establish the RFCOMM connection");
             bridge_stop();
             return;
         }
