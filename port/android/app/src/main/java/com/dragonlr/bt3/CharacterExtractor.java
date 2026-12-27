@@ -30,7 +30,115 @@ final class CharacterExtractor {
     private static final int PART1_LAST = 0xD47;
     private static final int PART2_FIRST = 0xD48;
 
+    /** Roster names by slot (the game's own order of the character-select grid), English as in the game. */
+    private static final String[] NAMES = {
+        "Goku (Early)",
+        "Kid Gohan",
+        "Piccolo (Early)",
+        "Vegeta (Scouter)",
+        "Krillin",
+        "Yamcha",
+        "Trunks (Sword)",
+        "Goku (Mid)",
+        "Teen Gohan",
+        "Piccolo (End)",
+        "Vegeta",
+        "Tien",
+        "Chiaotzu",
+        "Trunks",
+        "Goku (End)",
+        "Gohan",
+        "Ultimate Gohan",
+        "Vegeta (second form)",
+        "Vegeta (End)",
+        "Goten",
+        "Kid Trunks",
+        "Goku (GT)",
+        "Future Gohan",
+        "Videl",
+        "Hercule",
+        "Vegeta (second form)",
+        "Uub",
+        "Pan",
+        "Master Roshi",
+        "Yajirobe",
+        "Nail",
+        "Supreme Kai",
+        "Raditz",
+        "Nappa",
+        "Saibamen",
+        "Captain Ginyu",
+        "Recoome",
+        "Burter",
+        "Jeice",
+        "Guldo",
+        "Zarbon",
+        "Dodoria",
+        "Frieza",
+        "Mecha Frieza",
+        "Appule",
+        "Cui",
+        "Frieza Soldier",
+        "King Cold",
+        "King Vegeta",
+        "Cell",
+        "Cell Jr.",
+        "Dr. Gero",
+        "Android #19",
+        "Android #18",
+        "Android #17",
+        "Android #16",
+        "Majin Buu",
+        "Majin Buu (Pure Evil)",
+        "Super Buu",
+        "Kid Buu",
+        "Babidi",
+        "Spopovich",
+        "Demon King Dabura",
+        "Bardock",
+        "Fasha",
+        "Garlic Jr.",
+        "Dr. Wheelo",
+        "Turles",
+        "Slug",
+        "Salza",
+        "Cooler",
+        "Meta-Cooler",
+        "Android 13",
+        "Broly",
+        "Zangya",
+        "Bojack",
+        "Janemba",
+        "Pikkon",
+        "Tapion",
+        "Hirudegarn",
+        "Baby Vegeta",
+        "Super 17",
+        "Nuova Shenron",
+        "Syn Shenron",
+        "Demon King Piccolo",
+        "Tambourine",
+        "Pilaf Machine",
+        "Devilman",
+        "General Blue",
+        "General Tao",
+        "Cyborg Tao",
+        "Kid Goku",
+        "Chi-Chi",
+        "Grandpa Gohan",
+        "Nam",
+        "Android #8",
+        "Arale",
+        "Random",
+        "Password Character"
+    };
+
     private CharacterExtractor() { }
+
+    /** The character's name for a slot, or null when the roster has none for it. */
+    static String nameOf(int slot) {
+        return slot >= 0 && slot < NAMES.length ? NAMES[slot] : null;
+    }
 
     /** The loose file of a global file id, or null for an id the layout does not cover. */
     static File fileOf(File gameData, int id) {
@@ -134,6 +242,7 @@ final class CharacterExtractor {
                 manifest.put("format", 1);
                 manifest.put("kind", "dragonlr-character-extract");
                 manifest.put("chara_slot", slot);
+                if (nameOf(slot) != null) manifest.put("name", nameOf(slot));
                 manifest.put("note", "Archivos originales del juego, sin modificar. Ids segun docs/systems/files_and_assets.md.");
                 manifest.put("files", files);
             } catch (JSONException error) {

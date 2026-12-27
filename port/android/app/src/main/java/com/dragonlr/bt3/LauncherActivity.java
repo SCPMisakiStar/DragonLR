@@ -1247,7 +1247,8 @@ public class LauncherActivity extends Activity {
             return;
         }
         for (int slot : slots) {
-            addPanelAction(content, String.format(java.util.Locale.ROOT, "PERSONAJE %d", slot), true, () -> {
+            String roster = CharacterExtractor.nameOf(slot);
+            addPanelAction(content, roster != null ? String.format(java.util.Locale.ROOT, "%02d · %s", slot, roster.toUpperCase(java.util.Locale.ROOT)) : String.format(java.util.Locale.ROOT, "PERSONAJE %d", slot), true, () -> {
                 Toast.makeText(this, "Extrayendo el personaje " + slot + "…", Toast.LENGTH_SHORT).show();
                 new Thread(() -> {
                     String message;
@@ -1266,7 +1267,7 @@ public class LauncherActivity extends Activity {
                 }, "dragonlr-character-extract").start();
             });
         }
-        addSettingNote(content, "Los números son las posiciones internas de los personajes del juego (no los nombres): el juego no guarda los nombres junto a ellas.");
+        addSettingNote(content, "El número es el casillero del personaje en la pantalla de selección; los nombres vienen de la lista del roster. Las formas (transformaciones y fusiones) no tienen casillero propio.");
     }
 
     private void showCharacterCatalog(LinearLayout content, FrameLayout panelRoot) {
