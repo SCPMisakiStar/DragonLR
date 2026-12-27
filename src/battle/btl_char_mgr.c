@@ -26,6 +26,10 @@ static s32 sBtlTheWorldTarget = -1;
 static s32 sBtlTheWorldFrames;
 static s32 sBtlTheWorldInputLatched[2];
 static s32 sBtlTheWorldTauntPending[2];
+static unsigned sBtlTheWorldPollVblank;
+static s32 sBtlTheWorldPollSide;
+static s32 sBtlTheWorldPollValid;
+extern unsigned gPortVBlanks;
 
 extern BtlMgrChr *BtlChar_Get(s32 i);
 extern void BtlColl_UpdateTheWorld(s32 frozenPlayer);
@@ -68,24 +72,36 @@ static void BtlTheWorld_Update(void) {
 /* Called by an enabled Lua mod while polling its frame hook. Returns 1 or 2 on
  * a fresh L1+Circle press by a human fighter, and 0 otherwise. */
 s32 BtlTheWorld_PollInput(void) {
-    /* Battle-input masks from btl_input.h (kept local to avoid pulling its API into this TU). */
-    const u32 chord = 0x00004000u | 0x08000000u; /* L1 + physical Circle */
+    /* BtlCharInput.held: remapped L1/lock-on plus the physical Circle bit. */
+    const u32 chord = 0x00004000u | 0x08000000u;
     s32 i;
-    if (BtlChar_GetCount() != 2 || BtlChars_IsTimeStopped() || sBtlTheWorldFrames > 0) {
-        return 0;
+    if (sBtlTheWorldPollValid && sBtlTheWorldPollVblank == gPortVBlanks) {
+        return sBtlTheWorldPollSide;
     }
-    for (i = 0; i < 2; i++) {
-        BtlMgrChr *chr = BtlChar_Get(i);
-        u32 heldButtons = *(u32 *)((u8 *)chr + 0x73C);
-        s32 held = !chr->injectOn && !BtlChar_IsFrozen(chr) &&
-                   (heldButtons & chord) == chord;
-        s32 pressed = held && !sBtlTheWorldInputLatched[i];
-        sBtlTheWorldInputLatched[i] = held;
-        if (pressed) {
-            return i + 1;
+    sBtlTheWorldPollValid = 1;
+    sBtlTheWorldPollVblank = gPortVBlanks;
+    sBtlTheWorldPollSide = 0;
+
+    /* Poll once per blank and broadcast the same edge to every Lua mod. Otherwise
+       The World and the optional Taunt mod consume each other's L1+Circle press. */
+    if (BtlChar_GetCount() == 2) {
+        for (i = 0; i < 2; i++) {
+            BtlMgrChr *chr = BtlChar_Get(i);
+            u32 heldButtons = *(u32 *)((u8 *)chr + 0x73C);
+            s32 held = !chr->injectOn && !BtlChar_IsFrozen(chr) &&
+                       (heldButtons & chord) == chord;
+            s32 pressed = held && !sBtlTheWorldInputLatched[i];
+            sBtlTheWorldInputLatched[i] = held;
+            if (pressed && !BtlChars_IsTimeStopped() && sBtlTheWorldFrames <= 0 &&
+                sBtlTheWorldPollSide == 0) {
+                sBtlTheWorldPollSide = i + 1;
+            }
         }
+    } else {
+        sBtlTheWorldInputLatched[0] = 0;
+        sBtlTheWorldInputLatched[1] = 0;
     }
-    return 0;
+    return sBtlTheWorldPollSide;
 }
 
 /* The Lua mod requests the native taunt at the exact moment its activation sound starts. */
@@ -1596,6 +1612,10 @@ void BtlChar_ResetAll(void) {
 #ifdef PORT
     sBtlTheWorldTarget = -1;
     sBtlTheWorldFrames = 0;
+    sBtlTheWorldInputLatched[0] = 0;
+    sBtlTheWorldInputLatched[1] = 0;
+    sBtlTheWorldPollSide = 0;
+    sBtlTheWorldPollValid = 0;
 #endif
     gBtlChars->unk130 = 0;
     memset(gBtlChars->chars, 0, BtlChar_GetCount() * 0x1600);
