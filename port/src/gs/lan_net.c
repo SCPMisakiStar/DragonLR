@@ -24,7 +24,7 @@
 
 enum {
     LAN_MAGIC = 0x314E4C54u, /* "TLN1" */
-    LAN_VERSION = 1,
+    LAN_VERSION = 2,
     LAN_HELLO = 1,
     LAN_HELLO_ACK = 2,
     LAN_INPUT = 3,
@@ -50,6 +50,8 @@ static socklen_t sPeerLen;
 static uint8_t sLocal[LAN_PAD_BYTES];
 static uint8_t sRemote[LAN_PAD_BYTES];
 static int sHaveRemote;
+static int sTickMapReady;
+static unsigned sTickLocalBase, sTickRemoteBase;
 static uint64_t sConnectDeadline, sLastHello, sLastBeacon, sHandshakeUntil;
 static int sDiscoverySocket = -1;
 static int sBeaconSocket = -1;
@@ -245,7 +247,23 @@ static void close_socket(void) {
     sConnecting = 0;
     sSession = 0;
     sHaveRemote = 0;
+    sTickMapReady = 0;
+    sTickLocalBase = sTickRemoteBase = 0;
     if (sBeaconSocket >= 0) { close(sBeaconSocket); sBeaconSocket = -1; }
+}
+
+static int lan_remote_tick_matches(unsigned local_tick, unsigned remote_tick) {
+    unsigned expected;
+    if (!sTickMapReady) {
+        sTickLocalBase = local_tick;
+        sTickRemoteBase = remote_tick;
+        sTickMapReady = 1;
+        fprintf(stderr, "bt3: [CONEXION][LAN] sincronizacion de ticks local=%u remoto=%u\\n",
+                sTickLocalBase, sTickRemoteBase);
+        return 1;
+    }
+    expected = sTickRemoteBase + (local_tick - sTickLocalBase);
+    return remote_tick == expected;
 }
 
 static int lan_active(void) { return sActive; }
@@ -415,10 +433,13 @@ static void lan_begin_tick(unsigned tick) {
                 if (Port_SessionAsked()) Port_SessionReturn();
                 return;
             }
-            if (type == LAN_INPUT && remote_tick == tick) {
+            if (type == LAN_INPUT && lan_remote_tick_matches(tick, remote_tick)) {
                 memcpy(sRemote, remote, sizeof(sRemote));
                 sHaveRemote = 1;
                 break;
+            } else if (type == LAN_INPUT) {
+                fprintf(stderr, "bt3: [CONEXION][LAN] input con tick desfasado local=%u remoto=%u\\n",
+                        tick, remote_tick);
             }
         }
         if (!sHaveRemote) {
