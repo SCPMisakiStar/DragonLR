@@ -99,11 +99,4 @@ jobs:
               --prerelease
           fi
 
-      - name: Keep CI artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: tttrecomp-android-arm64
-          path: tttrecomp-android-arm64.zip
-          if-no-files-found: error
-          retention-days: 30
 
