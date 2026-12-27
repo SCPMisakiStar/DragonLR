@@ -374,10 +374,8 @@ VFX_AI static void vfpu_exec(Ctx& c, uint32_t pc, uint32_t w) {
             end_pfx(c); return;
         }
         if (sub == 2 || sub == 3) {                      // vmin, vmax
-            for (int i = 0; i < n; i++) {
-                if (s[i] != s[i] || t[i] != t[i]) d[i] = NAN;
-                else d[i] = (sub == 2) ? vf_min(s[i], t[i]) : vf_max(s[i], t[i]);
-            }
+            for (int i = 0; i < n; i++)
+                d[i] = (sub == 2) ? vf_min(s[i], t[i]) : vf_max(s[i], t[i]);
             apply_dpfx(c, d, VD(w), n); end_pfx(c); return;
         }
         if (sub == 5 || sub == 6 || sub == 7) {          // vscmp, vsge, vslt
