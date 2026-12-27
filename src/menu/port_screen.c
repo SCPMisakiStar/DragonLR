@@ -670,7 +670,6 @@ static s32 PortMultiplayer_Run(void) {
     extern int Port_BluetoothDeviceCount(void);
     extern void Port_BluetoothDeviceName(int index, char *out, int capacity);
     extern void Port_BluetoothDeviceAddress(int index, char *out, int capacity);
-    extern int Port_BluetoothStatus(void);
     s32 page = 0, selected = 0, notice = -1, leaving = 0;
     s32 keySelected = 0, manualFromSearch = 0;
     char address[16] = "";
