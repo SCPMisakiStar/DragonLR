@@ -4,16 +4,16 @@ from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-TTT_DIR = ROOT / "port/android/app/src/main/java/com/dragonlr/ttt"
+TTT_DIR = ROOT / "port/android/app/src/main/java/com/tenkaichiduo/ttt"
 BT3_LAUNCHER = ROOT / "port/android/app/src/main/java/com/dragonlr/bt3/LauncherActivity.java"
 MANIFEST = ROOT / "port/android/app/src/main/AndroidManifest.xml"
 
 errors = []
 expected = {
-    "TttGameActivity.java": "package com.dragonlr.ttt;",
-    "TttEngineInstaller.java": "package com.dragonlr.ttt;",
-    "TttBootFileStore.java": "package com.dragonlr.ttt;",
-    "TttDiagnostics.java": "package com.dragonlr.ttt;",
+    "TttGameActivity.java": "package com.tenkaichiduo.ttt;",
+    "TttEngineInstaller.java": "package com.tenkaichiduo.ttt;",
+    "TttBootFileStore.java": "package com.tenkaichiduo.ttt;",
+    "TttDiagnostics.java": "package com.tenkaichiduo.ttt;",
 }
 for filename, package_line in expected.items():
     path = TTT_DIR / filename
@@ -28,11 +28,11 @@ for filename, package_line in expected.items():
 
 launcher = BT3_LAUNCHER.read_text(encoding="utf-8")
 for name in ("TttGameActivity", "TttEngineInstaller", "TttBootFileStore", "TttDiagnostics"):
-    if f"import com.dragonlr.ttt.{name};" not in launcher:
+    if f"import com.tenkaichiduo.ttt.{name};" not in launcher:
         errors.append(f"LauncherActivity is missing explicit TTT boundary import: {name}")
 
 manifest = MANIFEST.read_text(encoding="utf-8")
-if 'android:name="com.dragonlr.ttt.TttGameActivity"' not in manifest:
+if 'android:name="com.tenkaichiduo.ttt.TttGameActivity"' not in manifest:
     errors.append("Android manifest does not register the isolated TTT Activity")
 
 if errors:
