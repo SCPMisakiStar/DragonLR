@@ -181,9 +181,9 @@ int main() {
     // while the corresponding PACKFILE bank is active.
     {
         static const char cfg[] =
-            "[ovl_wrappers]\\n"
-            "test_12 0x08A81500\\n"
-            "test_13 0x08A81500\\n";
+            "[ovl_wrappers]\n"
+            "test_12 0x08A81500\n"
+            "test_13 0x08A81500\n";
         const int marked = interp_load_config(cfg, sizeof(cfg) - 1);
         expect("overlay wrapper config marks both banks", (uint32_t)marked, 2u);
         const uint32_t overlay = 0x08A81500u;
