@@ -4,7 +4,7 @@ Read from the sources on 2026-12-19. Nothing here was measured on a device; size
 Anything marked "compatibility-critical" is fixed by the recompiled game's 32-bit addresses and must not move.
 
 ## The 4 GB window (compatibility-critical)
-The loader (`port/android/loader.cpp`) reserves a 4 GB range that starts on a 4 GB boundary, loads `libbt3.so` 0x20000000
+The loader (`port/engines/bt3/android/native/loader.cpp`) reserves a 4 GB range that starts on a 4 GB boundary, loads `libbt3.so` 0x20000000
 into it, and runs the game on a thread of its own. A game address `a` is the pointer `PORT_WINDOW + a`
 (`port/src/port_addr.h`: `Port_Ptr` / `Port_Addr`; `PORT_WINDOW = __ehdr_start - 0x20000000`). `map_at()` in
 `port/src/plat_mem.c` only maps `MAP_FIXED` ranges that lie wholly inside that window, and `plat_android_entry.c`

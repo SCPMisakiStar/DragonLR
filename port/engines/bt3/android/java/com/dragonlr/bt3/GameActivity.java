@@ -27,7 +27,7 @@ import java.io.OutputStream;
 
 import org.libsdl.app.SDLActivity;
 
-/** SDL's activity with the on-screen controller on top (port/android/loader.cpp). */
+/** SDL's activity with the on-screen controller on top (port/engines/bt3/android/native/loader.cpp). */
 public class GameActivity extends SDLActivity {
     private static final int REQUEST_EXPORT_TOUCH_PROFILE = 7410;
     private static final int REQUEST_IMPORT_TOUCH_PROFILE = 7411;

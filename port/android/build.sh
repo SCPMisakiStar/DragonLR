@@ -14,7 +14,7 @@ SDL_SRC=$ROOT/port/build/android/SDL3-$SDL_VERSION
 SDL_OUT=$ROOT/port/build/android/sdl3
 APP=$ROOT/port/android/app
 LIBS=$APP/src/main/jniLibs/arm64-v8a
-SDL_PATCH=$ROOT/port/android/patches/sdl-$SDL_VERSION-bt3-vulkan.patch
+SDL_PATCH=$ROOT/port/engines/bt3/android/native/patches/sdl-$SDL_VERSION-bt3-vulkan.patch
 # (named after the patch's contents: a changed patch builds SDL again)
 SDL_GPU_MARKER=$SDL_OUT/.bt3-vulkan-gpu-$(sha256sum "$SDL_PATCH" | cut -c1-16)
 mkdir -p port/build/android "$LIBS" "$APP/src/main/assets"
@@ -61,7 +61,7 @@ echo "== loader (libmain.so)"
     port/src/plat_characters.c -o port/build/android/plat_characters_launcher.o
 
 "$BT3_LINKER" -shared -fPIC -O2 -std=c++17 -DBT3_ANDROID=1 -Iport/setup -Iport/include -I"$SDL_OUT/include" \
-    port/android/loader.cpp port/android/loader_game.cpp port/android/loader_input.cpp port/android/loader_api.cpp port/android/loader_installer.cpp port/android/loader_device_info.cpp port/setup/native.cpp port/build/android/plat_characters_launcher.o -L"$SDL_OUT/lib" -lSDL3 -llog -landroid -static-libstdc++ \
+    port/engines/bt3/android/native/loader.cpp port/engines/bt3/android/native/loader_game.cpp port/engines/bt3/android/native/loader_input.cpp port/engines/bt3/android/native/loader_api.cpp port/engines/bt3/android/native/loader_installer.cpp port/engines/bt3/android/native/loader_device_info.cpp port/setup/native.cpp port/build/android/plat_characters_launcher.o -L"$SDL_OUT/lib" -lSDL3 -llog -landroid -static-libstdc++ \
     -Wl,-z,max-page-size=16384 -Wl,--no-undefined -o "$LIBS/libmain.so"
 
 cp "$SDL_OUT/lib/libSDL3.so" "$LIBS/"

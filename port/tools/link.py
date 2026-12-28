@@ -10,14 +10,14 @@ from toolchain import ROOT, ANDROID, ANDROID_TARGET, llvm, OBJ, DATA, EXE
 B = ROOT / "port/build"
 
 def link_android(objs, extra):
-    """libbt3.so, loaded 0x20000000 into the game's window by port/android/loader.c.
+    """libbt3.so, loaded 0x20000000 into the game's window by port/engines/bt3/android/native/loader.c.
     BT3_LINKER  the compiler that links (the NDK's aarch64-linux-android29-clang++, which has Android's libraries);
                 without it LLVM's clang++ for BT3_TARGET."""
     linker = [os.environ["BT3_LINKER"]] if os.environ.get("BT3_LINKER") else [llvm("clang++")] + ANDROID_TARGET
     sdl = os.environ.get("BT3_SDL3")
     cmd = linker + ["-shared", "-fuse-ld=lld", "-o", str(EXE)] + (["-x", "c", "-fPIC"] + extra + ["-x", "none"] if extra else []) + objs + ([f"-L{sdl}/lib"] if sdl else []) + \
           ["-lSDL3", "-lm"] + (["-llog", "-landroid", "-lGLESv3", "-static-libstdc++"] if "android" in " ".join(linker) else ["-lpthread"]) + \
-          ["-Wl,-Bsymbolic", f"-Wl,--version-script={ROOT / 'port/android/exports.map'}", "-Wl,--no-undefined", "-Wl,--error-limit=0",
+          ["-Wl,-Bsymbolic", f"-Wl,--version-script={ROOT / 'port/engines/bt3/android/native/exports.map'}", "-Wl,--no-undefined", "-Wl,--error-limit=0",
            "-Wl,-z,max-page-size=16384", f"-Wl,-Map={EXE}.map"]
     argsfile = B / "link.rsp"
     argsfile.write_text("\n".join('"' + a + '"' for a in cmd[1:]))

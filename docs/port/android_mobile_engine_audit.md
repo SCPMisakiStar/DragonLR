@@ -48,7 +48,7 @@ Reviewed current source at the audited HEAD, including:
 - `port/android/app/src/main/AndroidManifest.xml`
 - `port/android/app/src/main/java/com/dragonlr/bt3/GameActivity.java`
 - `port/android/build.sh`
-- `port/android/loader.cpp`
+- `port/engines/bt3/android/native/loader.cpp`
 
 This is a static architecture audit plus characterization of previously supplied diagnostics. It is not a fresh Perfetto capture, a new benchmark, or a full line-by-line audit of SDL's Android Java implementation and every game subsystem.
 

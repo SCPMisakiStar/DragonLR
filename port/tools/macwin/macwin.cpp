@@ -65,7 +65,7 @@ namespace {
 // ADDR, i.e. W + ADDR.
 cl::list<std::string> Wrap("bt3-wrap", cl::desc("functions to wrap, as GNU ld --wrap"), cl::CommaSeparated);
 // Android (an ELF shared library): the window symbol is __ehdr_start (the library is loaded 0x20000000 into the
-// window, port/android/loader.c), and a global whose initial value holds a game address made from a symbol is filled
+// window, port/engines/bt3/android/native/loader.c), and a global whose initial value holds a game address made from a symbol is filled
 // by a constructor, as ELF has no relocation for it (lowerInitialisers).
 cl::opt<bool> Elf("bt3-elf", cl::desc("ELF shared library (Android)"), cl::init(false));
 cl::list<std::string> Abs("bt3-abs", cl::desc("NAME=ADDR: a symbol at a game address"), cl::CommaSeparated);

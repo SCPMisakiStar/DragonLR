@@ -58,7 +58,7 @@ tasks.register("prepareCompressedAssets", Copy) {
 tasks.register("compressGoldAssets", Exec) {
     dependsOn("prepareCompressedAssets")
     commandLine "python3",
-            rootProject.file("compress_gold_assets.py"),
+            rootProject.file("../engines/bt3/android/native/compress_gold_assets.py"),
             new File(compressedAssetsDir.get().asFile, "touch_controls/dualshock_custom").absolutePath,
             new File(compressedAssetsDir.get().asFile, "launcher").absolutePath
 }

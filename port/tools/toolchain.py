@@ -1,7 +1,7 @@
 """The Android build's tools and folders; shared by undefined.py, link.py, make_dat.py, make_state.py and macwin.py.
 
 Android is the only target of this branch: arm64-v8a, a shared library (libbt3.so) loaded 0x20000000 into the game's
-4 GB window by port/android/loader.cpp (the game's pointers are offsets in that window, port_addr.h).
+4 GB window by port/engines/bt3/android/native/loader.cpp (the game's pointers are offsets in that window, port_addr.h).
     BT3_TARGET   compiler triple (default aarch64-linux-android29; aarch64-linux-gnu for a compile check without the NDK)
     BT3_SYSROOT  the NDK's sysroot            BT3_LLVM  LLVM >= 20 bin/ folder (clang, opt, llc, llvm-config)
     BT3_SDL3     a folder with SDL3's include/ and, for linking, lib/libSDL3.so

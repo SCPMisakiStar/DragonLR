@@ -1610,7 +1610,7 @@ static int vk_init(void) {
         }
     }
     /* "bt3-vk:" every 60 frames: the GPU's own time (timestamps) and the parts of handing a frame to the driver
-       (port/android/patches). Setting gpu_frame_log=0 turns it off. */
+       (port/engines/bt3/android/native/patches). Setting gpu_frame_log=0 turns it off. */
     if (Port_Setting("gpu_frame_log", 1) != 0) {
         SDL_SetHint("BT3_VULKAN_FRAME_LOG", "1");
     }
@@ -2151,7 +2151,7 @@ static int pipe_no_aux(int p) {
     return sPipes[p].noAux - 1;
 }
 
-/* Render area (Android, with the patched SDL: port/android/patches). A target is 1024 x 1024 GS pixels, the picture
+/* Render area (Android, with the patched SDL: port/engines/bt3/android/native/patches). A target is 1024 x 1024 GS pixels, the picture
    512 x 448 of it; a tile-based GPU loads and stores every tile of a pass's render area, and a fight frame has dozens of
    passes (each copy of the alpha bytes ends one). The passes that load what is there are limited to the corner that
    holds every scissor of the target's draws in this frame (rounded up to 64 pixels, more than any tile): the rest is

@@ -17,7 +17,7 @@ none of this was measured on a device yet (see "To measure").
 | `bt3-uitext` | `gs/ui_text_extract.c` | per extraction job, when the output file is missing | until done (detached) | Extracts UI text to a file. |
 | `bt3-verify` | `plat_verify.c` | at start, once (detached) | until done | Compares the game data with the disc and computes the fingerprint. |
 | `bt3-fprint` | `plat_fprint.c` | only if something asks for the fingerprint before `bt3-verify` has begun | until done (detached) | Was needed by online play; see below. |
-| (Java side) cache trim worker | `port/android/loader_api.cpp` (`std::thread`) | first cache-trim request from Android (`onTrimMemory`) | until `Android_GameApiReset` | Falls back to a synchronous trim if the thread cannot be created. |
+| (Java side) cache trim worker | `port/engines/bt3/android/native/loader_api.cpp` (`std::thread`) | first cache-trim request from Android (`onTrimMemory`) | until `Android_GameApiReset` | Falls back to a synchronous trim if the thread cannot be created. |
 
 ## Ownership and waiting
 - Only `bt3-game` runs game logic. `bt3-render` consumes the draw list posted by `bt3-game` through `render_post`; the game thread waits for it only when it needs a result from the back end.
