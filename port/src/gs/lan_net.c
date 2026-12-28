@@ -24,7 +24,7 @@
 
 enum {
     LAN_MAGIC = 0x314E4C54u, /* "TLN1" */
-    LAN_VERSION = 2,
+    LAN_VERSION = 3,
     LAN_HELLO = 1,
     LAN_HELLO_ACK = 2,
     LAN_INPUT = 3,
@@ -51,7 +51,7 @@ static socklen_t sPeerLen;
 static uint8_t sLocal[LAN_PAD_BYTES];
 static uint8_t sRemote[LAN_PAD_BYTES];
 static int sHaveRemote;
-static int sTickMapReady, sTickAdjustPending;
+static int sTickMapReady;
 static unsigned sTickLocalBase, sTickRemoteBase;
 static uint64_t sConnectDeadline, sLastHello, sLastBeacon, sHandshakeUntil;
 static int sDiscoverySocket = -1;
@@ -249,7 +249,6 @@ static void close_socket(void) {
     sSession = 0;
     sHaveRemote = 0;
     sTickMapReady = 0;
-    sTickAdjustPending = 0;
     sTickLocalBase = sTickRemoteBase = 0;
     if (sBeaconSocket >= 0) { close(sBeaconSocket); sBeaconSocket = -1; }
 }
@@ -282,11 +281,16 @@ static int lan_sync_ticks(unsigned local_tick, uint8_t *early_pad,
         }
         while (receive_packet(&type, &remote_tick, remote)) {
             if (type == LAN_BYE) return 0;
-            if (type == LAN_SYNC) {
-                got_peer_sync = 1;
-                break;
+            if ((type == LAN_SYNC || type == LAN_INPUT) &&
+                remote_tick < sTickRemoteBase &&
+                sTickRemoteBase - remote_tick > lan_tick_reset_margin(sTickRemoteBase)) {
+                if (type == LAN_SYNC) {
+                    got_peer_sync = 1;
+                    break;
+                }
             }
-            if (type == LAN_INPUT) {
+            if (type == LAN_INPUT && remote_tick < sTickRemoteBase &&
+                sTickRemoteBase - remote_tick > lan_tick_reset_margin(sTickRemoteBase)) {
                 got_peer_sync = 1;
                 memcpy(early_pad, remote, LAN_PAD_BYTES);
                 *early_tick = remote_tick;
@@ -489,7 +493,7 @@ static void lan_begin_tick(unsigned tick) {
     }
     deadline = now_ns() + (uint64_t)LAN_TICK_TIMEOUT_MS * 1000000ull;
     last_send = 0;
-    while (sActive && now_ns() < deadline) {
+    while (sActive && !sHaveRemote && now_ns() < deadline) {
         uint64_t now = now_ns();
         if (last_send == 0 || now - last_send >= 4000000ull) {
             if (!send_packet(LAN_INPUT, tick, sLocal)) {
