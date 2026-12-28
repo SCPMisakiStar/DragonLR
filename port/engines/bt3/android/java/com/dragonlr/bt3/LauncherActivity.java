@@ -3104,7 +3104,7 @@ public class LauncherActivity extends Activity {
     private void addEngineSlider(LinearLayout content, String label, String key,
                                  int fallback, int min, int max, String suffix) {
         int initial = Math.max(min, Math.min(max, engineSetting(key, fallback)));
-        TextView value = createPanelText(label + " · " + initial + suffix, 14, NORMAL_COLOR);
+        TextView value = createPanelText(launcherText(label) + " · " + initial + suffix, 14, NORMAL_COLOR);
         value.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(30));
@@ -3121,7 +3121,7 @@ public class LauncherActivity extends Activity {
             int selected = initial;
             @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
                 selected = min + progress;
-                value.setText(launcherText(label + " · " + selected + suffix));
+                value.setText(launcherText(label) + " · " + selected + suffix);
             }
             @Override public void onStartTrackingTouch(SeekBar bar) { }
             @Override public void onStopTrackingTouch(SeekBar bar) {
@@ -3162,7 +3162,7 @@ public class LauncherActivity extends Activity {
         }
 
         final int initial = INTERNAL_RESOLUTION_Q[initialIndex];
-        TextView value = createPanelText("Resolución interna · " + internalResolutionLabel(initial), 14, NORMAL_COLOR);
+        TextView value = createPanelText(launcherText("Resolución interna · ") + internalResolutionLabel(initial), 14, NORMAL_COLOR);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(30));
         titleParams.topMargin = dp(14);
@@ -3201,7 +3201,7 @@ public class LauncherActivity extends Activity {
     /* An engine setting's toggle in one of the side panels (Avanzado), which it redraws after a change. */
     private void addSideEngineToggle(LinearLayout content, String label, String key, int fallback, int panel) {
         boolean initial = engineSetting(key, fallback) != 0;
-        addPanelAction(content, label + " · " + (initial ? "ACTIVADO" : "DESACTIVADO"), true, () -> {
+        addPanelAction(content, launcherText(label) + " · " + (initial ? "ACTIVADO" : "DESACTIVADO"), true, () -> {
             saveEngineSetting(key, engineSetting(key, fallback) == 0 ? 1 : 0);
             refreshSidePanel(panel);
         });
@@ -3231,7 +3231,7 @@ public class LauncherActivity extends Activity {
 
     private void addEngineToggle(LinearLayout content, String label, String key, int fallback, boolean enabled) {
         boolean initial = engineSetting(key, fallback) != 0;
-        addPanelAction(content, label + " · " + (initial ? "ACTIVADO" : "DESACTIVADO"), enabled, () -> {
+        addPanelAction(content, launcherText(label) + " · " + (initial ? "ACTIVADO" : "DESACTIVADO"), enabled, () -> {
             int next = engineSetting(key, fallback) == 0 ? 1 : 0;
             saveEngineSetting(key, next);
             showSettingsPanel(activePanel);
