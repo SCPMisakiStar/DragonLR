@@ -651,11 +651,13 @@ static unsigned gl_tex_upload_errors(const char *stage, GLuint texture, int leve
 static int tex_upload(GsTex handle, int level, uint32_t w, uint32_t h, int format, const void *px, uint32_t bytes) {
     GLuint t = (GLuint)handle;
     int diag = gl_tex_upload_diag_enabled();
-    unsigned errors = 0;
-    if (diag) errors += gl_tex_upload_errors("before", t, level, w, h, format, bytes);
+    unsigned errors = 0, bindErrors = 0, uploadErrors = 0;
+    if (diag) (void)gl_tex_upload_errors("before", t, level, w, h, format, bytes);
     glBindTexture(GL_TEXTURE_2D, t);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    if (diag) errors += gl_tex_upload_errors("bind-state", t, level, w, h, format, bytes);
+    if (diag) {
+        bindErrors = gl_tex_upload_errors("bind-state", t, level, w, h, format, bytes);
+    }
     if (format == GS_TEXFMT_RGBA8) {
         glTexImage2D(GL_TEXTURE_2D, level, GL_RGBA8, (GLsizei)w, (GLsizei)h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
     } else {
@@ -664,11 +666,14 @@ static int tex_upload(GsTex handle, int level, uint32_t w, uint32_t h, int forma
         glCompressedTexImage2D(GL_TEXTURE_2D, level, ifmt, (GLsizei)w, (GLsizei)h, 0, (GLsizei)bytes, px);
     }
     if (diag) {
-        errors += gl_tex_upload_errors("image-upload", t, level, w, h, format, bytes);
+        uploadErrors = gl_tex_upload_errors("image-upload", t, level, w, h, format, bytes);
+        errors = bindErrors + uploadErrors;
         gl_tex_upload_count(errors != 0);
     }
     free((void *)px);
-    return 1;
+    /* PowerVR diagnostics are enabled automatically on that renderer. Report a failed
+       GL upload to the GS texture cache instead of caching an undefined image. */
+    return !diag || errors == 0;
 }
 
 /* OpenGL uploads synchronously, so borrowed pack-cache pixels need no retained ownership. */
