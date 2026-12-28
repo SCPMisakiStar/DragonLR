@@ -4160,7 +4160,7 @@ static void vk_frame_end(void) {
     if (getenv("BT3_LAG_LOG") != NULL || (time_probe_on() && (gGsFrame % 30 == 15 || lab_frame() != 0))) { present_flush(); }
     if (getenv("BT3_LAG_LOG") != NULL) { /* (and when the graphics chip has finished it: lag_fence) */
         uint64_t submitT0 = gpu_now();
-        SDL_GPUFence *f = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
+        SDL_GPUFence *f = gpu_submit_fence_checked(cmd, "readback-or-lag-probe");
         submitNs = gpu_now() - submitT0;
         extern void Port_LagMark(int what);
         Port_LagMark('S');
@@ -4173,7 +4173,7 @@ static void vk_frame_end(void) {
         SDL_GPUFence *f;
         SDL_WaitForGPUIdle(sDev);
         t0 = gpu_now();
-        f = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
+        f = gpu_submit_fence_checked(cmd, "readback-or-lag-probe");
         t1 = gpu_now();
         submitNs = t1 - t0;
         if (f != NULL) {
@@ -4206,7 +4206,7 @@ static void vk_frame_end(void) {
         { extern void Port_LagMark(int what); Port_LagMark('S'); }
     } else {
         uint64_t submitT0 = gpu_now();
-        SDL_SubmitGPUCommandBuffer(cmd);
+        gpu_submit_checked(cmd, "frame-or-auxiliary");
         submitNs = gpu_now() - submitT0;
         { extern void Port_LagMark(int what); Port_LagMark('S'); }
     }
@@ -4526,7 +4526,7 @@ static void vk_frame_end(void) {
                         dst.transfer_buffer = tb;
                         SDL_DownloadFromGPUTexture(cp, &src, &dst);
                         SDL_EndGPUCopyPass(cp);
-                        fence = SDL_SubmitGPUCommandBufferAndAcquireFence(c2);
+                        fence = gpu_submit_fence_checked(c2, "screenshot-or-capture");
                         if (fence != NULL) {
                             SDL_WaitForGPUFences(sDev, true, &fence, 1);
                             SDL_ReleaseGPUFence(sDev, fence);
@@ -4590,7 +4590,7 @@ static int vk_target_read_locked(int i, uint8_t *rgba) {
     if (cmd == NULL) return 0;
     cp = SDL_BeginGPUCopyPass(cmd);
     if (cp == NULL) {
-        SDL_SubmitGPUCommandBuffer(cmd);
+        gpu_submit_checked(cmd, "frame-or-auxiliary");
         return 0;
     }
     SDL_zero(src);
@@ -4602,7 +4602,7 @@ static int vk_target_read_locked(int i, uint8_t *rgba) {
     dst.transfer_buffer = tb;
     SDL_DownloadFromGPUTexture(cp, &src, &dst);
     SDL_EndGPUCopyPass(cp);
-    fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd); { extern void Port_LagMark(int what); Port_LagMark('S'); }
+    fence = gpu_submit_fence_checked(cmd, "readback-or-lag-probe"); { extern void Port_LagMark(int what); Port_LagMark('S'); }
     if (fence == NULL) {
         SDL_WaitForGPUIdle(sDev);
         return 0;
@@ -4651,7 +4651,7 @@ static void vk_target_copy(int src, int dst) {
     bl.load_op = SDL_GPU_LOADOP_DONT_CARE;
     bl.filter = SDL_GPU_FILTER_NEAREST;
     SDL_BlitGPUTexture(cmd, &bl);
-    SDL_SubmitGPUCommandBuffer(cmd); { extern void Port_LagMark(int what); Port_LagMark('S'); }
+    gpu_submit_checked(cmd, "frame-or-auxiliary"); { extern void Port_LagMark(int what); Port_LagMark('S'); }
 }
 
 /* Failed initialization has not started the frame/present or lag-waiter threads. SDL_DestroyGPUDevice
