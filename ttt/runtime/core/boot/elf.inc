@@ -1,6 +1,7 @@
 #include "psp.h"
 #include "perf.h"
 #include "patches/all.h"
+#include "boot/elf_validate.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -36,56 +37,53 @@ uint32_t psp_imp_begin = 0, psp_imp_end = 0;   // tabla de importaciones del mod
 bool psp_interp_init(const char* recomp_path, const char* nids_path, uint32_t imp_begin, uint32_t imp_end);
 
 static bool load_elf(const char* file_path, uint32_t* gp_out) {
-    if (!file_path || !*file_path) return false;
+    if (!file_path || !*file_path || !psp_mem) return false;
     FILE* f = fopen(file_path, "rb");
     if (!f) { fprintf(stderr, "ELF: no se puede abrir %s\\n", file_path); return false; }
     if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return false; }
     const long file_size = ftell(f);
     if (file_size < 52 || file_size > (512L << 20) || fseek(f, 0, SEEK_SET) != 0) {
-        fprintf(stderr, "ELF: tamano no valido (%ld bytes)\\n", file_size); fclose(f); return false;
+        fprintf(stderr, "ELF: tamano no valido (%ld bytes)\\n", file_size);
+        fclose(f);
+        return false;
     }
     const size_t n = (size_t)file_size;
     uint8_t* d = (uint8_t*)malloc(n);
     if (!d) { fclose(f); return false; }
-    const bool read_ok = fread(d, 1, n, f) == n; fclose(f);
+    const bool read_ok = fread(d, 1, n, f) == n;
+    fclose(f);
     if (!read_ok) { free(d); return false; }
-    auto reject = [&](const char* why) { fprintf(stderr, "ELF: %s\\n", why); free(d); return false; };
-    if (memcmp(d, "\\x7F" "ELF", 4) != 0 || d[4] != 1 || d[5] != 1)
-        return reject("se requiere ELF32 little-endian");
-    uint16_t machine = 0, phentsize = 0, phnum = 0; uint32_t phoff = 0;
-    memcpy(&machine, d + 18, 2); memcpy(&phoff, d + 28, 4);
-    memcpy(&phentsize, d + 42, 2); memcpy(&phnum, d + 44, 2);
-    if (machine != 8) return reject("la arquitectura no es MIPS");
-    if (phentsize != 32 || phnum == 0 || phnum > 128 ||
-        (uint64_t)phoff + (uint64_t)phentsize * phnum > n)
-        return reject("tabla de segmentos ELF fuera de limites");
-    uint32_t modinfo_off = 0; unsigned loaded = 0;
-    const uint64_t memory_size = (uint64_t)psp_mem_mask + 1u;
-    for (uint32_t i = 0; i < phnum; ++i) {
-        const uint8_t* ph = d + phoff + (size_t)phentsize * i;
-        uint32_t type = 0, off = 0, va = 0, pa = 0, fsz = 0, msz = 0;
-        memcpy(&type, ph, 4); memcpy(&off, ph + 4, 4); memcpy(&va, ph + 8, 4);
-        memcpy(&pa, ph + 12, 4); memcpy(&fsz, ph + 16, 4); memcpy(&msz, ph + 20, 4);
-        if (type != 1) continue;
-        if (msz < fsz || (uint64_t)off + fsz > n) return reject("segmento PT_LOAD excede el archivo");
-        const uint64_t dst = (uint64_t)(va & psp_mem_mask);
-        if (dst + msz > memory_size) return reject("segmento PT_LOAD excede la memoria PSP");
-        if (i == 0) modinfo_off = pa & 0x7FFFFFFFu;
-        memcpy(psp_p(va), d + off, fsz);
-        if (msz > fsz) memset(psp_p(va + fsz), 0, msz - fsz);
-        ++loaded;
-    }
-    if (!loaded) return reject("no contiene segmentos PT_LOAD");
-    if (!modinfo_off || (uint64_t)modinfo_off + 52u > n)
-        return reject("tabla de informacion del modulo ausente o truncada");
-    if (gp_out) memcpy(gp_out, d + modinfo_off + 32, 4);
-    memcpy(&psp_imp_begin, d + modinfo_off + 44, 4);
-    memcpy(&psp_imp_end, d + modinfo_off + 48, 4);
-    if (psp_imp_begin > psp_imp_end || psp_imp_end > memory_size)
-        return reject("rango de importaciones invalido");
-    free(d); return true;
-}
 
+    auto reject = [&](const char* why) {
+        fprintf(stderr, "ELF: %s\\n", why);
+        free(d);
+        return false;
+    };
+    ttt_elf::ImageInfo info;
+    const char* why = nullptr;
+    if (!ttt_elf::validate(d, n, psp_mem_mask, &info, &why))
+        return reject(why ? why : "imagen ELF invalida");
+
+    // Validate the complete image before touching guest RAM: malformed later
+    // segments must not leave a partially loaded executable behind.
+    for (uint32_t i = 0; i < info.phnum; ++i) {
+        const uint8_t* ph = d + info.phoff + (size_t)32u * i;
+        if (ttt_elf::read32(ph) != 1u) continue;
+        const uint32_t off = ttt_elf::read32(ph + 4);
+        const uint32_t va = ttt_elf::read32(ph + 8);
+        const uint32_t filesz = ttt_elf::read32(ph + 16);
+        const uint32_t memsz = ttt_elf::read32(ph + 20);
+        const uint32_t dst = va & psp_mem_mask;
+        memcpy(psp_mem + dst, d + off, filesz);
+        if (memsz > filesz) memset(psp_mem + dst + filesz, 0, memsz - filesz);
+    }
+
+    psp_imp_begin = info.import_begin;
+    psp_imp_end = info.import_end;
+    if (gp_out) *gp_out = info.gp;
+    free(d);
+    return true;
+}
 #include <map>
 static std::map<uint32_t, uint32_t> pa_free, pa_used;
 static uint32_t pa_total = 0;
