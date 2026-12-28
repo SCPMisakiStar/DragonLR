@@ -33,6 +33,32 @@
 extern int Port_Setting(const char *name, int def); /* plat_settings.c: the saved settings */
 extern int Port_AspectMilli(void);
 
+/* SDL wait APIs report device/driver failures through their bool result and thread-local error. */
+static int gpu_wait_idle_checked(const char *where) {
+    SDL_ClearError();
+    if (!SDL_WaitForGPUIdle(sDev)) {
+        const char *error = SDL_GetError();
+        fprintf(stderr, "bt3: gpu-wait-idle-failed path=%s error=%s\n",
+                where != NULL ? where : "unknown",
+                error != NULL && error[0] != '\0' ? error : "(no SDL error)");
+        return 0;
+    }
+    return 1;
+}
+
+static int gpu_wait_fences_checked(SDL_GPUFence *const *fences, Uint32 count, const char *where) {
+    SDL_ClearError();
+    if (!SDL_WaitForGPUFences(sDev, true, fences, count)) {
+        const char *error = SDL_GetError();
+        fprintf(stderr, "bt3: gpu-wait-fence-failed path=%s count=%u error=%s\n",
+                where != NULL ? where : "unknown", count,
+                error != NULL && error[0] != '\0' ? error : "(no SDL error)");
+        return 0;
+    }
+    return 1;
+}
+
+
 /* CPU scratch for pass merging; released by Android transient-memory trim. */
 static GsDraw *sPassMergeTmp;
 static signed char *sPassMergeReads;
@@ -264,7 +290,7 @@ static int geom_xfer_resize(Uint32 wanted) {
     if (next == NULL && sGeomXfer != NULL) {
         /* Under memory pressure, avoid requiring old + new staging allocations at once. */
         present_flush();
-        SDL_WaitForGPUIdle(sDev);
+        gpu_wait_idle_checked("gpu-idle");
         SDL_ReleaseGPUTransferBuffer(sDev, sGeomXfer);
         sGeomXfer = NULL;
         sGeomXferSize = 0;
@@ -273,7 +299,7 @@ static int geom_xfer_resize(Uint32 wanted) {
     if (next == NULL) return 0;
     /* The old transfer buffer may still be referenced by a submitted copy command. */
     present_flush();
-    SDL_WaitForGPUIdle(sDev);
+    gpu_wait_idle_checked("gpu-idle");
     if (sGeomXfer != NULL) SDL_ReleaseGPUTransferBuffer(sDev, sGeomXfer);
     sGeomXfer = next;
     sGeomXferSize = capacity;
@@ -296,7 +322,7 @@ static int geom_gpu_buffer_ensure(SDL_GPUBuffer **buffer, Uint32 *capacity, Uint
     next = SDL_CreateGPUBuffer(sDev, &bi);
     if (next == NULL) return 0;
     present_flush();
-    SDL_WaitForGPUIdle(sDev);
+    gpu_wait_idle_checked("gpu-idle");
     if (*buffer != NULL) SDL_ReleaseGPUBuffer(sDev, *buffer);
     *buffer = next;
     *capacity = target;
@@ -358,7 +384,7 @@ static int geom_gpu_buffers_ensure(uint32_t verts, uint32_t vuVerts, uint32_t vu
         }
         if (changed) {
             present_flush();
-            SDL_WaitForGPUIdle(sDev);
+            gpu_wait_idle_checked("gpu-idle");
             for (i = 0; i < count; i++) {
                 if (growth[i].next == NULL) continue;
                 if (*growth[i].buffer != NULL) SDL_ReleaseGPUBuffer(sDev, *growth[i].buffer);
@@ -453,7 +479,7 @@ static int tex_upload_xfer_ensure(void) {
     if (next == NULL && sTexUploadXfer != NULL) {
         /* Under memory pressure, retry without retaining both staging allocations. */
         present_flush();
-        SDL_WaitForGPUIdle(sDev);
+        gpu_wait_idle_checked("gpu-idle");
         SDL_ReleaseGPUTransferBuffer(sDev, sTexUploadXfer);
         sTexUploadXfer = NULL;
         sTexUploadXferSize = 0;
@@ -462,7 +488,7 @@ static int tex_upload_xfer_ensure(void) {
     if (next == NULL) return 0;
     /* No frame command buffer has been acquired yet: drain old users before retiring the old staging buffer. */
     present_flush();
-    SDL_WaitForGPUIdle(sDev);
+    gpu_wait_idle_checked("gpu-idle");
     if (sTexUploadXfer != NULL) SDL_ReleaseGPUTransferBuffer(sDev, sTexUploadXfer);
     sTexUploadXfer = next;
     sTexUploadXferSize = capacity;
@@ -868,7 +894,7 @@ void GsVk_AndroidTrimTransientMemory(void) {
         return;
     }
     present_flush();
-    SDL_WaitForGPUIdle(sDev);
+    gpu_wait_idle_checked("gpu-idle");
 
     /* Targets older than the same 120-frame window used by GsDraw_TargetGet's
        normal eviction policy no longer need to keep their three large attachments
@@ -1101,7 +1127,7 @@ static GsTex white_tex(void) { return (GsTex)(uintptr_t)sWhite; }
 static void scale_changed(void) {
     int i;
     present_flush();
-    SDL_WaitForGPUIdle(sDev);
+    gpu_wait_idle_checked("gpu-idle");
     for (i = 0; i < gsTargetCount; i++) {
         target_drop(i);
     }
@@ -1262,7 +1288,7 @@ static void *lag_waiter(void *unused) {
         f = sLagFences[sLagTail++ % 16];
         pthread_mutex_unlock(&sLagLock);
         if (f != NULL) {
-            SDL_WaitForGPUFences(sDev, true, &f, 1);
+            gpu_wait_fences_checked(&f, 1, "fence-wait");
             Port_LagMark('G');
             SDL_ReleaseGPUFence(sDev, f);
         }
@@ -1295,7 +1321,7 @@ static void lag_fence(SDL_GPUFence *f) {
     pthread_mutex_unlock(&sLagLock);
 
     if (wait_here && f != NULL) {
-        SDL_WaitForGPUFences(sDev, true, &f, 1);
+        gpu_wait_fences_checked(&f, 1, "fence-wait");
         Port_LagMark('G');
         SDL_ReleaseGPUFence(sDev, f);
     }
@@ -1618,7 +1644,7 @@ static void vsync_apply(int on) {
         return;
     }
     present_flush();
-    SDL_WaitForGPUIdle(sDev); /* (nothing of an earlier frame still on its way to the old swapchain) */
+    gpu_wait_idle_checked("gpu-idle"); /* (nothing of an earlier frame still on its way to the old swapchain) */
     if (!on && SDL_WindowSupportsGPUPresentMode(sDev, sWindow, SDL_GPU_PRESENTMODE_MAILBOX)) {
         mode = SDL_GPU_PRESENTMODE_MAILBOX;
     } else if (!on && SDL_WindowSupportsGPUPresentMode(sDev, sWindow, SDL_GPU_PRESENTMODE_IMMEDIATE)) {
@@ -2742,7 +2768,7 @@ static int readback_xfer_ensure(Uint32 required) {
     next = SDL_CreateGPUTransferBuffer(sDev, &ti);
     if (next == NULL) return 0;
     present_flush();
-    SDL_WaitForGPUIdle(sDev);
+    gpu_wait_idle_checked("gpu-idle");
     if (sReadbackXfer != NULL) SDL_ReleaseGPUTransferBuffer(sDev, sReadbackXfer);
     sReadbackXfer = next;
     sReadbackXferSize = capacity;
@@ -2762,7 +2788,7 @@ static int shot_xfer_ensure(Uint32 required) {
     next = SDL_CreateGPUTransferBuffer(sDev, &ti);
     if (next == NULL) return 0;
     present_flush();
-    SDL_WaitForGPUIdle(sDev);
+    gpu_wait_idle_checked("gpu-idle");
     if (sShotXfer != NULL) SDL_ReleaseGPUTransferBuffer(sDev, sShotXfer);
     sShotXfer = next;
     sShotXferSize = capacity;
@@ -4128,10 +4154,10 @@ static void vk_frame_end(void) {
                                 SDL_EndGPUCopyPass(cp);
                                 fence = gpu_submit_fence_checked(c2, "screenshot");
                                 if (fence != NULL) {
-                                    SDL_WaitForGPUFences(sDev, true, &fence, 1);
+                                    gpu_wait_fences_checked(&fence, 1, "fence-wait");
                                     SDL_ReleaseGPUFence(sDev, fence);
                                 } else {
-                                    SDL_WaitForGPUIdle(sDev);
+                                    gpu_wait_idle_checked("gpu-idle");
                                 }
                                 px = SDL_MapGPUTransferBuffer(sDev, tb, false);
                                 fp = px != NULL ? fopen(file, "wb") : NULL;
@@ -4171,14 +4197,14 @@ static void vk_frame_end(void) {
            returned (the present waited for it): then it is only known to be shorter than the submit call. */
         uint64_t t0, t1;
         SDL_GPUFence *f;
-        SDL_WaitForGPUIdle(sDev);
+        gpu_wait_idle_checked("gpu-idle");
         t0 = gpu_now();
         f = gpu_submit_fence_checked(cmd, "readback-or-lag-probe");
         t1 = gpu_now();
         submitNs = t1 - t0;
         if (f != NULL) {
             int done = SDL_QueryGPUFence(sDev, f) ? 1 : 0;
-            if (!done) { SDL_WaitForGPUFences(sDev, true, &f, 1); }
+            if (!done) { gpu_wait_fences_checked(&f, 1, "fence-wait"); }
             if (!lab_frame()) {
                 sAloneNs += gpu_now() - t0;
                 sAloneSubmitNs += submitNs;
@@ -4528,10 +4554,10 @@ static void vk_frame_end(void) {
                         SDL_EndGPUCopyPass(cp);
                         fence = gpu_submit_fence_checked(c2, "screenshot-or-capture");
                         if (fence != NULL) {
-                            SDL_WaitForGPUFences(sDev, true, &fence, 1);
+                            gpu_wait_fences_checked(&fence, 1, "fence-wait");
                             SDL_ReleaseGPUFence(sDev, fence);
                         } else {
-                            SDL_WaitForGPUIdle(sDev);
+                            gpu_wait_idle_checked("gpu-idle");
                         }
                         {
                             px = SDL_MapGPUTransferBuffer(sDev, tb, false);
@@ -4604,10 +4630,13 @@ static int vk_target_read_locked(int i, uint8_t *rgba) {
     SDL_EndGPUCopyPass(cp);
     fence = gpu_submit_fence_checked(cmd, "readback-or-lag-probe"); { extern void Port_LagMark(int what); Port_LagMark('S'); }
     if (fence == NULL) {
-        SDL_WaitForGPUIdle(sDev);
+        gpu_wait_idle_checked("gpu-idle");
         return 0;
     }
-    SDL_WaitForGPUFences(sDev, true, &fence, 1);
+    if (!gpu_wait_fences_checked(&fence, 1, "target-readback")) {
+        SDL_ReleaseGPUFence(sDev, fence);
+        return 0;
+    }
     SDL_ReleaseGPUFence(sDev, fence);
     px = SDL_MapGPUTransferBuffer(sDev, tb, false);
     if (px != NULL) {
@@ -4664,7 +4693,7 @@ static void vk_destroy(void) {
 
     if (sPresentThread != NULL) {
         present_flush();
-        if (sDev != NULL) SDL_WaitForGPUIdle(sDev);
+        if (sDev != NULL) gpu_wait_idle_checked("gpu-idle");
         SDL_LockMutex(sPresentMu);
         sPresentQuit = 1;
         SDL_BroadcastCondition(sPresentCv);
@@ -4673,7 +4702,7 @@ static void vk_destroy(void) {
         sPresentThread = NULL;
     }
     if (sPresentThread == NULL && sDev != NULL) {
-        SDL_WaitForGPUIdle(sDev);
+        gpu_wait_idle_checked("gpu-idle");
     }
     if (sPresentCv != NULL) {
         SDL_DestroyCondition(sPresentCv);
