@@ -21,6 +21,7 @@ enum {
     BTL_HELLO_ACK = 2,
     BTL_INPUT = 3,
     BTL_BYE = 4,
+    BTL_SYNC = 5,
     BTL_PAD_BYTES = 18,
     BTL_HEADER_BYTES = 10,
     BTL_FRAME_BYTES = BTL_HEADER_BYTES + BTL_PAD_BYTES,
@@ -349,8 +350,48 @@ static void bt_background(void) {
 }
 
 static unsigned bt_tick_reset_margin(unsigned base) {
-    /* Ignore a short RFCOMM queue backlog; a match restart is a large rewind. */
     return base > 120u ? 120u : 8u;
+}
+
+/* Reciprocal reset barrier; the first peer INPUT can complete the exchange
+   if it arrives after the peer has already left the barrier. */
+static int bt_sync_ticks(unsigned local_tick, uint8_t *early_pad,
+                         unsigned *early_tick, int *have_early) {
+    uint64_t deadline = SDL_GetTicksNS() + (uint64_t)BTL_TICK_TIMEOUT_MS * 1000000ull;
+    uint8_t packet[BTL_FRAME_BYTES];
+    unsigned remote_tick = 0;
+    int got_peer_sync = 0;
+    *have_early = 0;
+    fprintf(stderr, "bt3: [CONEXION][BLUETOOTH] barrera SYNC iniciada tick_local=%u\\n", local_tick);
+    make_packet(packet, BTL_SYNC, local_tick, NULL);
+    while (sActive && SDL_GetTicksNS() < deadline && !got_peer_sync) {
+        if (!bridge_write(packet)) return 0;
+        if (read_packet(packet, 4)) {
+            uint8_t type = packet[4];
+            remote_tick = get_u32(packet + 6);
+            if (type == BTL_BYE) return 0;
+            if (type == BTL_SYNC) {
+                got_peer_sync = 1;
+            } else if (type == BTL_INPUT) {
+                memcpy(early_pad, packet + BTL_HEADER_BYTES, BTL_PAD_BYTES);
+                *early_tick = remote_tick;
+                *have_early = 1;
+                got_peer_sync = 1;
+            }
+        }
+        if (!got_peer_sync && bridge_status() != BTL_ANDROID_CONNECTED) return 0;
+    }
+    if (!got_peer_sync) {
+        fprintf(stderr, "bt3: [CONEXION][BLUETOOTH] timeout en barrera SYNC tick=%u\\n", local_tick);
+        return 0;
+    }
+    sTickLocalBase = local_tick;
+    sTickRemoteBase = remote_tick;
+    sTickMapReady = 1;
+    sTickAdjustPending = 0;
+    fprintf(stderr, "bt3: [CONEXION][BLUETOOTH] barrera SYNC completada base_local=%u base_remota=%u\\n",
+            sTickLocalBase, sTickRemoteBase);
+    return 1;
 }
 
 static int bt_remote_tick_matches(unsigned local_tick, unsigned remote_tick) {
@@ -359,41 +400,15 @@ static int bt_remote_tick_matches(unsigned local_tick, unsigned remote_tick) {
         sTickLocalBase = local_tick;
         sTickRemoteBase = remote_tick;
         sTickMapReady = 1;
-        fprintf(stderr, "bt3: [CONEXION][BLUETOOTH] sincronizacion de ticks local=%u remoto=%u\\n",
-                sTickLocalBase, sTickRemoteBase);
+        fprintf(stderr, "bt3: [CONEXION][BLUETOOTH] sincronizacion inicial local=%u remoto=%u\\n",
+                local_tick, remote_tick);
         return 1;
     }
-
-    /* Rebase only once both peers have entered the match and their local
-       frame counters have independently returned to the new low range. */
     if (local_tick < sTickLocalBase &&
-        sTickLocalBase - local_tick > bt_tick_reset_margin(sTickLocalBase) &&
-        remote_tick < sTickRemoteBase &&
-        sTickRemoteBase - remote_tick > bt_tick_reset_margin(sTickRemoteBase)) {
-        fprintf(stderr, "bt3: [CONEXION][BLUETOOTH] reinicio de partida; nueva base local=%u remoto=%u (anterior local=%u remoto=%u)\\n",
-                local_tick, remote_tick, sTickLocalBase, sTickRemoteBase);
-        sTickLocalBase = local_tick;
-        sTickRemoteBase = remote_tick;
-        sTickAdjustPending = 1;
-        return 1;
-    }
-
+        sTickLocalBase - local_tick > bt_tick_reset_margin(sTickLocalBase)) return 0;
+    if (local_tick < sTickLocalBase) return 0;
     expected = sTickRemoteBase + (local_tick - sTickLocalBase);
-    if (remote_tick == expected) {
-        return 1;
-    }
-    /* RFCOMM peers may enter the match on adjacent VBlanks. Learn a stable
-       one-tick phase difference once after the shared counter reset only. */
-    if (sTickAdjustPending && (remote_tick == expected - 1u || remote_tick == expected + 1u) &&
-        local_tick >= sTickLocalBase) {
-        unsigned old_base = sTickRemoteBase;
-        sTickRemoteBase = remote_tick - (local_tick - sTickLocalBase);
-        sTickAdjustPending = 0;
-        fprintf(stderr, "bt3: [CONEXION][BLUETOOTH] ajuste de fase de un tick: base remota %u -> %u (local=%u remoto=%u esperado=%u)\n",
-                old_base, sTickRemoteBase, local_tick, remote_tick, expected);
-        return 1;
-    }
-    return 0;
+    return remote_tick == expected;
 }
 
 static void bt_begin_tick(unsigned tick) {
@@ -411,6 +426,18 @@ static void bt_begin_tick(unsigned tick) {
         memset(sLocal + 6, 0, BTL_PAD_BYTES - 6);
     }
     sHaveRemote = 0;
+    if (sTickMapReady && tick < sTickLocalBase &&
+        sTickLocalBase - tick > bt_tick_reset_margin(sTickLocalBase)) {
+        if (!bt_sync_ticks(tick, sRemote, &remote_tick, &sHaveRemote)) {
+            fprintf(stderr, "bt3: Bluetooth: synchronization barrier failed at tick %u\\n", tick);
+            make_packet(packet, BTL_BYE, tick, NULL);
+            bridge_write(packet);
+            sActive = sSession = 0;
+            bridge_stop();
+            if (Port_SessionAsked()) Port_SessionReturn();
+            return;
+        }
+    }
     make_packet(packet, BTL_INPUT, tick, sLocal);
     deadline = SDL_GetTicksNS() + (uint64_t)BTL_TICK_TIMEOUT_MS * 1000000ull;
     while (sActive && SDL_GetTicksNS() < deadline) {
