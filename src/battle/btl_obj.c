@@ -93,6 +93,7 @@ extern void ObjOutline_Draw(void);
 extern void ObjGlow_Init(void);
 extern void ObjGlow_Term(void);
 extern void ObjGlow_SetAlphaTable(u8 *table);
+extern int gsFighterToon; /* gpu_fighter_toon: also gates fighter-only object glow */
 extern void ObjGlow_Draw(void);
 extern void GfxPost_CopyAlphaToDepth(void);
 extern void GfxAlphaKey_Init(void);
@@ -1068,10 +1069,13 @@ void BtlObj_UploadAlphaTable(void) {
         }
     }
 
-    /* Only suppress rows owned exclusively by fighters. Shared rows keep their original alpha data. */
-    for (i = 0; i < (s32)(sizeof(table) / 15); i++) {
-        if (charaRows[i] && !otherRows[i]) {
-            memset(&table[i * 15], 0, 15);
+    /* The existing fighter toon setting also controls fighter-only object glow. */
+    if (!gsFighterToon) {
+        /* Shared rows keep their original alpha data so non-fighter glow is preserved. */
+        for (i = 0; i < (s32)(sizeof(table) / 15); i++) {
+            if (charaRows[i] && !otherRows[i]) {
+                memset(&table[i * 15], 0, 15);
+            }
         }
     }
     ObjGlow_SetAlphaTable(table);
