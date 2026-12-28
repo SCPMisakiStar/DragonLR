@@ -26,6 +26,7 @@ typedef struct PortVideo {
     int battleFont; /* 0 original battle artwork (default), otherwise a font listed for battle */
     int textFont;    /* separate font for dialogue and other shared Font_Print text */
     int smooth2d;    /* "2D filtering": 0 sharp (a PS2 pixel is a block), 1 smooth (sampled per output pixel) */
+    int postFilter;  /* 0 off, 1 FXAA post-process on the game image (UI stays unfiltered) */
 } PortVideo;
 
 /* ui_a11y.cpp: the screen reader in ui.cpp's windows (the settings window, Dragon Net Battle) */
