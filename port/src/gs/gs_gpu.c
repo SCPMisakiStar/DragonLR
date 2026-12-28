@@ -2635,8 +2635,8 @@ static int gpu_submit_checked(SDL_GPUCommandBuffer *cmd, const char *where) {
     SDL_ClearError();
     if (!SDL_SubmitGPUCommandBuffer(cmd)) {
         const char *error = SDL_GetError();
-        fprintf(stderr, "bt3: gpu-submit-failed path=%s frame=%u error=%s\n",
-                where != NULL ? where : "unknown", gGsFrame,
+        fprintf(stderr, "bt3: gpu-submit-failed path=%s error=%s\n",
+                where != NULL ? where : "unknown",
                 error != NULL && error[0] != '\0' ? error : "(no SDL error)");
         return 0;
     }
@@ -2648,8 +2648,8 @@ static SDL_GPUFence *gpu_submit_fence_checked(SDL_GPUCommandBuffer *cmd, const c
     SDL_GPUFence *fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
     if (fence == NULL) {
         const char *error = SDL_GetError();
-        fprintf(stderr, "bt3: gpu-submit-fence-failed path=%s frame=%u error=%s\n",
-                where != NULL ? where : "unknown", gGsFrame,
+        fprintf(stderr, "bt3: gpu-submit-fence-failed path=%s error=%s\n",
+                where != NULL ? where : "unknown",
                 error != NULL && error[0] != '\0' ? error : "(no SDL error)");
     }
     return fence;
