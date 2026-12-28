@@ -5,7 +5,7 @@ layout(location = 0) in vec2 vUv;
 layout(location = 0) out vec4 outColor;
 layout(set = 1, binding = 0) uniform Params {
     vec2 invResolution;
-    vec2 padding;
+    vec2 uvScale;
 } u;
 
 float luma(vec3 rgb) {
@@ -13,11 +13,12 @@ float luma(vec3 rgb) {
 }
 
 void main() {
-    vec3 rgbM = texture(tex, vUv).rgb;
-    vec3 rgbN = texture(tex, vUv + vec2(0.0, -u.invResolution.y)).rgb;
-    vec3 rgbS = texture(tex, vUv + vec2(0.0,  u.invResolution.y)).rgb;
-    vec3 rgbW = texture(tex, vUv + vec2(-u.invResolution.x, 0.0)).rgb;
-    vec3 rgbE = texture(tex, vUv + vec2( u.invResolution.x, 0.0)).rgb;
+    vec2 uv = vUv * u.uvScale;
+    vec3 rgbM = texture(tex, uv).rgb;
+    vec3 rgbN = texture(tex, uv + vec2(0.0, -u.invResolution.y)).rgb;
+    vec3 rgbS = texture(tex, uv + vec2(0.0,  u.invResolution.y)).rgb;
+    vec3 rgbW = texture(tex, uv + vec2(-u.invResolution.x, 0.0)).rgb;
+    vec3 rgbE = texture(tex, uv + vec2( u.invResolution.x, 0.0)).rgb;
 
     float lumaM = luma(rgbM);
     float lumaN = luma(rgbN);
@@ -34,10 +35,10 @@ void main() {
         return;
     }
 
-    float lumaNW = luma(texture(tex, vUv + vec2(-u.invResolution.x, -u.invResolution.y)).rgb);
-    float lumaNE = luma(texture(tex, vUv + vec2( u.invResolution.x, -u.invResolution.y)).rgb);
-    float lumaSW = luma(texture(tex, vUv + vec2(-u.invResolution.x,  u.invResolution.y)).rgb);
-    float lumaSE = luma(texture(tex, vUv + vec2( u.invResolution.x,  u.invResolution.y)).rgb);
+    float lumaNW = luma(texture(tex, uv + vec2(-u.invResolution.x, -u.invResolution.y)).rgb);
+    float lumaNE = luma(texture(tex, uv + vec2( u.invResolution.x, -u.invResolution.y)).rgb);
+    float lumaSW = luma(texture(tex, uv + vec2(-u.invResolution.x,  u.invResolution.y)).rgb);
+    float lumaSE = luma(texture(tex, uv + vec2( u.invResolution.x,  u.invResolution.y)).rgb);
 
     float edgeH = abs(-2.0 * lumaW + lumaNW + lumaSW)
                 + 2.0 * abs(-2.0 * lumaM + lumaN + lumaS)
@@ -58,7 +59,7 @@ void main() {
     vec2 normal = horizontal ? vec2(0.0, u.invResolution.y) : vec2(u.invResolution.x, 0.0);
     if (firstSide) normal = -normal;
     vec2 tangent = horizontal ? vec2(u.invResolution.x, 0.0) : vec2(0.0, u.invResolution.y);
-    vec2 uvEdge = vUv + normal * 0.5;
+    vec2 uvEdge = uv + normal * 0.5;
     float stepLength = 1.0;
     float lumaA = 0.0;
     float lumaB = 0.0;
@@ -78,10 +79,10 @@ void main() {
         stepLength *= 2.0;
     }
 
-    float distanceA = horizontal ? abs(vUv.x - (uvEdge.x - tangent.x * stepLength))
-                                 : abs(vUv.y - (uvEdge.y - tangent.y * stepLength));
-    float distanceB = horizontal ? abs((uvEdge.x + tangent.x * stepLength) - vUv.x)
-                                 : abs((uvEdge.y + tangent.y * stepLength) - vUv.y);
+    float distanceA = horizontal ? abs(uv.x - (uvEdge.x - tangent.x * stepLength))
+                                 : abs(uv.y - (uvEdge.y - tangent.y * stepLength));
+    float distanceB = horizontal ? abs((uvEdge.x + tangent.x * stepLength) - uv.x)
+                                 : abs((uvEdge.y + tangent.y * stepLength) - uv.y);
     bool useA = distanceA < distanceB;
     float nearestLuma = useA ? lumaA : lumaB;
     float shortest = min(distanceA, distanceB);
@@ -92,6 +93,6 @@ void main() {
     float subpixel = clamp(abs((lumaN + lumaS + lumaW + lumaE) * 0.25 - lumaM) / max(range, 0.0001), 0.0, 1.0);
     subpixel = subpixel * subpixel * (3.0 - 2.0 * subpixel);
     float blend = goodSpan ? max(edgeOffset, subpixel * 0.5) : subpixel * 0.25;
-    vec2 finalUv = vUv + (horizontal ? vec2(0.0, normal.y * blend) : vec2(normal.x * blend, 0.0));
+    vec2 finalUv = uv + (horizontal ? vec2(0.0, normal.y * blend) : vec2(normal.x * blend, 0.0));
     outColor = vec4(texture(tex, finalUv).rgb, 1.0);
 }
