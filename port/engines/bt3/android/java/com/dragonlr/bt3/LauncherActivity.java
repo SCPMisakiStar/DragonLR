@@ -2646,9 +2646,9 @@ public class LauncherActivity extends Activity {
             LauncherActivity current = activityRef.get();
             if (current == null || current.isFinishing() || current.isDestroyed()) return;
             if (importedCount > 0) {
-                String source = folderImport ? launcherText(" desde la carpeta.") : ".";
-                if (failed) source += launcherText(" La importación se detuvo: ") + launcherText(errorText);
-                Toast.makeText(current, launcherText(importedCount + " archivo(s) importado(s)") + source,
+                String source = folderImport ? current.launcherText(" desde la carpeta.") : ".";
+                if (failed) source += current.launcherText(" La importación se detuvo: ") + current.launcherText(errorText);
+                Toast.makeText(current, current.launcherText(importedCount + " archivo(s) importado(s)") + source,
                         Toast.LENGTH_LONG).show();
             } else {
                 String message = errorText;
@@ -2656,9 +2656,9 @@ public class LauncherActivity extends Activity {
                     message = folderImport ? "No se pudo importar la carpeta."
                             : "No se encontraron archivos compatibles para esta sección.";
                 } else if (!folderImport) {
-                    message = launcherText("Error al importar: ") + launcherText(message);
+                    message = current.launcherText("Error al importar: ") + current.launcherText(message);
                 }
-                Toast.makeText(current, launcherText(message), Toast.LENGTH_LONG).show();
+                Toast.makeText(current, current.launcherText(message), Toast.LENGTH_LONG).show();
             }
             if (current.menuScreen == 5) current.showModsPanel(section);
         });
