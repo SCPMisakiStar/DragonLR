@@ -566,13 +566,6 @@ void MainMenu_Input(s32 *result) {
             MAINMENU_COUNT();
             MAINMENU_CHOOSE(70);
             break;
-#ifdef PORT
-        case MAINMENU_TBO:
-            MAINMENU_COUNT();
-            gPortScreen = PORT_SCREEN_MULTIPLAYER;
-            MAINMENU_CHOOSE(MPROG_MODE_PORT_SCREEN);
-            break;
-#endif
         }
         MainMenu_PlateGoto(0, "fl_ok");
         Snd_PlaySe(1, 1);
