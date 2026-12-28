@@ -54,6 +54,7 @@ static uint8_t sRemote[LAN_PAD_BYTES];
 static int sHaveRemote;
 static int sHaveAck;
 static int sTickMapReady;
+static int sTickRebasePending;
 static unsigned sTickLocalBase, sTickRemoteBase;
 static uint64_t sConnectDeadline, sLastHello, sLastBeacon, sHandshakeUntil;
 static int sDiscoverySocket = -1;
@@ -251,6 +252,7 @@ static void close_socket(void) {
     sSession = 0;
     sHaveRemote = 0;
     sTickMapReady = 0;
+    sTickRebasePending = 0;
     sTickLocalBase = sTickRemoteBase = 0;
     if (sBeaconSocket >= 0) { close(sBeaconSocket); sBeaconSocket = -1; }
 }
@@ -309,6 +311,7 @@ static int lan_sync_ticks(unsigned local_tick, uint8_t *early_pad,
     sTickLocalBase = local_tick;
     sTickRemoteBase = remote_tick;
     sTickMapReady = 1;
+    sTickRebasePending = !*have_early;
     if (*have_early) (void)send_packet(LAN_ACK, *early_tick, NULL);
 
     fprintf(stderr, "bt3: [CONEXION][LAN] barrera SYNC completada base_local=%u base_remota=%u\\n",
@@ -331,6 +334,16 @@ static int lan_remote_tick_matches(unsigned local_tick, unsigned remote_tick) {
         return 0; /* A reset must pass through the coordinated SYNC barrier. */
     }
     if (local_tick < sTickLocalBase) return 0;
+    if (sTickRebasePending) {
+        /* Map this peer's current engine tick to the first peer tick observed
+           after the shared reset barrier; the opposite peer does the inverse. */
+        sTickLocalBase = local_tick;
+        sTickRemoteBase = remote_tick;
+        sTickRebasePending = 0;
+        fprintf(stderr, "bt3: [CONEXION][LAN] fase ajustada local=%u remoto=%u\\n",
+                local_tick, remote_tick);
+        return 1;
+    }
     expected = sTickRemoteBase + (local_tick - sTickLocalBase);
     return remote_tick == expected;
 }
@@ -520,7 +533,7 @@ static void lan_begin_tick(unsigned tick) {
                 memcpy(sRemote, remote, sizeof(sRemote));
                 sHaveRemote = 1;
                 /* A repeated INPUT recovers an ACK lost in transit. */
-                (void)send_packet(LAN_ACK, tick, NULL);
+                (void)send_packet(LAN_ACK, remote_tick, NULL);
             }
         }
         if (!sHaveRemote || !sHaveAck) SDL_Delay(1);
