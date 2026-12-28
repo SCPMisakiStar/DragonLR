@@ -477,6 +477,28 @@ public class LauncherActivity extends Activity {
             {"ACTIVADO","ON"},{"DESACTIVADO","OFF"},{"INSTALADO · ","INSTALLED · "},{"SÍ","YES"},
             {"Fondo principal","Main background"},{"Marco superior","Top frame"},{"Marco inferior","Bottom frame"},
             {"‹ VOLVER A EXTRAS","‹ BACK TO EXTRAS"}
+            {"El nombre de este Mod Lua no es compatible con la configuración del motor.","This Lua Mod name is not compatible with the engine configuration."},
+            {"Ruta de mod no válida.","Invalid mod path."},{"La ruta del mod sale de su carpeta permitida.","The mod path is outside its permitted folder."},
+            {"El archivo ya no existe.","The file no longer exists."},{"Ya existe un archivo con ese nombre en el destino.","A file with that name already exists at the destination."},
+            {"No se pudo preparar la carpeta de destino.","Could not prepare the destination folder."},{"Android no pudo mover el archivo.","Android could not move the file."},
+            {"No se pudo limpiar la configuración del Mod Lua: ","Could not clean the Lua Mod configuration: "},
+            {"No se pudo leer el estado del Mod Lua: ","Could not read the Lua Mod state: "},
+            {"Importando carpeta de ","Importing folder from "},{"Error al leer la carpeta.","Error reading the folder."},
+            {"No se pudo iniciar la importación. Inténtalo de nuevo.","Could not start the import. Try again."},
+            {"Error al importar mods (sección ","Error importing mods (section "},{" archivo(s) importado(s)): "," imported file(s)): "},
+            {"La importación se detuvo: ","Import stopped: "},{"No se encontraron archivos compatibles para esta sección.","No compatible files were found for this section."},
+            {"Formato aceptado: archivos .lua. El motor carga los scripts Lua y aplica su estado al iniciar el juego. F1 > Mods conserva sus ajustes internos.","Accepted format: .lua files. The engine loads Lua scripts and applies their state when the game starts. F1 > Mods keeps its own settings."},
+            {"Formatos aceptados: archivos de escenario .unk y manifiesto opcional maps.txt. El motor utiliza estos archivos para registrar los escenarios adicionales.","Accepted formats: .unk stage files and an optional maps.txt manifest. The engine uses these files to register additional stages."},
+            {"La ruta del mod sale de su carpeta permitida.","The mod path is outside its permitted folder."},
+            {"No se pudo eliminar el paquete.","Could not remove the package."},{"No se pudo iniciar la música personalizada.","Could not start custom music."},
+            {"No se pudo eliminar la ISO original redundante: ","Could not remove the redundant original ISO: "},
+            {"No se pudo verificar la ruta de una ISO antigua: ","Could not verify the path of an older ISO: "},
+            {"No se pudo iniciar el borrado de la ISO: ","Could not start ISO deletion: "},
+            {"No se pudo eliminar la ISO temporal tras extraer: ","Could not delete the temporary ISO after extraction: "},
+            {"No se pudo abrir el destino.","Could not open the destination."},{"No se pudo leer el archivo.","Could not read the file."},
+            {"No se pudo eliminar todos los archivos de la instalación.","Could not delete all installation files."},
+            {"Error al iniciar música del Launcher: ","Error starting Launcher music: "},
+            {"‹ VOLVER A EXTRAS","‹ BACK TO EXTRAS"},{"Mínima (recomendada)","Minimum (recommended)"}
         };
         for (String[] entry : entries) map.put(entry[0], entry[1]);
         return map;
