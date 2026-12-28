@@ -1265,7 +1265,7 @@ public class LauncherActivity extends Activity {
                 .setPositiveButton(launcherText("Eliminar"), (d, w) -> {
                     boolean ok = TttEngineInstaller.remove(this);
                     TttDiagnostics.record(this, "Motor eliminado: " + ok);
-                    Toast.makeText(this, ok ? "Motor eliminado." : "No se pudo eliminar el motor.", Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, launcherText(ok ? "Motor eliminado." : "No se pudo eliminar el motor."), Toast.LENGTH_LONG).show();
                     showTttEngineMenu();
                 })
                 .setNegativeButton(launcherText("Cancelar"), null)
@@ -1279,7 +1279,7 @@ public class LauncherActivity extends Activity {
                 .setPositiveButton(launcherText("Eliminar"), (d, w) -> {
                     boolean ok = TttBootFileStore.clear(this);
                     TttDiagnostics.record(this, "Archivos importados eliminados: " + ok);
-                    Toast.makeText(this, ok ? "Archivos eliminados." : "No se pudieron eliminar todos los archivos.", Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, launcherText(ok ? "Archivos eliminados." : "No se pudieron eliminar todos los archivos."), Toast.LENGTH_LONG).show();
                     showTttFilesMenu();
                 })
                 .setNegativeButton(launcherText("Cancelar"), null)
@@ -1320,8 +1320,8 @@ public class LauncherActivity extends Activity {
             TttBootFileStore.Result shown = result;
             TttDiagnostics.record(this, "ISO: " + shown.message);
             runOnUiThread(() -> new AlertDialog.Builder(this)
-                    .setTitle(shown.ok ? "ISO TTT importada" : "No se pudo importar")
-                    .setMessage(shown.message + "\n\n" + TttBootFileStore.status(this)
+                    .setTitle(launcherText(shown.ok ? "ISO TTT importada" : "No se pudo importar"))
+                    .setMessage(launcherText(shown.message) + "\n\n" + launcherText(TttBootFileStore.status(this))
                             + "\n\nLa ISO queda guardada para el motor (Tag Team > Iniciar).")
                     .setPositiveButton(launcherText("Aceptar"), null)
                     .show());
@@ -1348,7 +1348,7 @@ public class LauncherActivity extends Activity {
             TttBootFileStore.Result shown = result;
             TttDiagnostics.record(this, "Archivo de arranque: " + shown.message);
             runOnUiThread(() -> new AlertDialog.Builder(this)
-                    .setTitle(shown.ok ? "Archivo TTT importado" : "No se pudo importar")
+                    .setTitle(launcherText(shown.ok ? "Archivo TTT importado" : "No se pudo importar"))
                     .setMessage(shown.message + "\n\n" + TttBootFileStore.status(this)
                             + "\n\nArchivo guardado. El motor es alpha: el arranque aún no está verificado en dispositivo.")
                     .setPositiveButton(launcherText("Aceptar"), null)
@@ -1359,7 +1359,7 @@ public class LauncherActivity extends Activity {
     private void showTttFilesStatus() {
         new AlertDialog.Builder(this)
                 .setTitle(launcherText("Archivos del juego"))
-                .setMessage(TttBootFileStore.status(this))
+                .setMessage(launcherText(TttBootFileStore.status(this)))
                 .setPositiveButton(launcherText("Aceptar"), null)
                 .show();
     }
@@ -1373,7 +1373,7 @@ public class LauncherActivity extends Activity {
                 + "\n\nEstado del motor: alpha, sin verificar en dispositivo.";
         new AlertDialog.Builder(this)
                 .setTitle(launcherText("Estado de TTTRecomp"))
-                .setMessage(status)
+                .setMessage(launcherText(status))
                 .setPositiveButton(launcherText("Aceptar"), null)
                 .show();
     }
@@ -1623,7 +1623,7 @@ public class LauncherActivity extends Activity {
         dragonEnvironmentDownloadRunning = true;
         progress.setProgress(0);
         progress.setVisibility(View.VISIBLE);
-        status.setText("Descargando " + ref + "...");
+        status.setText(launcherText("Descargando ") + ref + "...");
 
         // The worker owns only the application context and weak UI references.
         // A destroyed launcher must not be retained or receive stale view updates.
@@ -1677,7 +1677,7 @@ public class LauncherActivity extends Activity {
                     current.dragonEnvironmentDownloadRunning = false;
                     TextView currentStatus = statusRef.get();
                     ProgressBar currentProgress = progressRef.get();
-                    if (currentStatus != null) currentStatus.setText("No se pudo completar la descarga.");
+                    if (currentStatus != null) currentStatus.setText(launcherText("No se pudo completar la descarga."));
                     if (currentProgress != null) currentProgress.setVisibility(View.GONE);
                     Toast.makeText(current,
                             "Error al descargar " + title + ": " + message,
@@ -1695,7 +1695,7 @@ public class LauncherActivity extends Activity {
             DRAGON_ENVIRONMENT_DOWNLOAD_ACTIVE.set(false);
             dragonEnvironmentDownloadRunning = false;
             progress.setVisibility(View.GONE);
-            status.setText("No se pudo iniciar la descarga.");
+            status.setText(launcherText("No se pudo iniciar la descarga."));
             Toast.makeText(this, launcherText("No se pudo iniciar la descarga."), Toast.LENGTH_LONG).show();
         }
     }
@@ -1759,7 +1759,7 @@ public class LauncherActivity extends Activity {
         if (!STAGE_PACK_DOWNLOAD_ACTIVE.compareAndSet(false, true)) return;
         progress.setProgress(0);
         progress.setVisibility(View.VISIBLE);
-        status.setText("Preparando la descarga...");
+        status.setText(launcherText("Preparando la descarga..."));
         final android.content.Context appContext = getApplicationContext();
         final File stagesDir = storagePaths().privateStagesDirectory();
         final WeakReference<LauncherActivity> activityRef = new WeakReference<>(this);
@@ -1785,7 +1785,7 @@ public class LauncherActivity extends Activity {
                         post(() -> {
                             LauncherActivity activity = activityRef.get();
                             if (activity == null) return;
-                            Toast.makeText(activity, pack.title + ": " + stages + " mapas instalados.", Toast.LENGTH_LONG).show();
+                            Toast.makeText(activity, launcherText(pack.title) + ": " + stages + " " + launcherText("mapas instalados."), Toast.LENGTH_LONG).show();
                             if (activity.menuScreen == 5 && activity.activePanel == 10) activity.showModsPanel(10);
                         });
                     }
@@ -1793,7 +1793,7 @@ public class LauncherActivity extends Activity {
                         post(() -> {
                             TextView t = statusRef.get();
                             ProgressBar b = progressRef.get();
-                            if (t != null) t.setText(message);
+                            if (t != null) t.setText(launcherText(message));
                             if (b != null) b.setVisibility(View.GONE);
                             LauncherActivity activity = activityRef.get();
                             if (activity != null) Toast.makeText(activity, message, Toast.LENGTH_LONG).show();
@@ -1932,12 +1932,12 @@ public class LauncherActivity extends Activity {
 
             if (installed) {
                 addImportAction(content, "ELIMINAR " + title.toUpperCase(java.util.Locale.ROOT), () -> new AlertDialog.Builder(this)
-                        .setTitle("Eliminar " + title)
+                        .setTitle(launcherText("Eliminar " + title))
                         .setMessage(launcherText("Se eliminarán los archivos instalados de este módulo. Los demás mods no se modificarán."))
                         .setNegativeButton(launcherText("CANCELAR"), null)
                         .setPositiveButton(launcherText("ELIMINAR"), (dialog, which) -> {
                             if (DragonEnvironmentDownloader.uninstall(this, folder)) {
-                                Toast.makeText(this, title + " eliminado.", Toast.LENGTH_SHORT).show();
+                                Toast.makeText(this, launcherText(title + " eliminado."), Toast.LENGTH_SHORT).show();
                                 showModsPanel(9);
                             } else {
                                 Toast.makeText(this, launcherText("No se pudo eliminar el módulo."), Toast.LENGTH_LONG).show();
@@ -2000,8 +2000,8 @@ public class LauncherActivity extends Activity {
             packProgress.setVisibility(View.GONE);
             addImportAction(content, installedLabel.isEmpty() ? "DESCARGAR E INSTALAR" : "VOLVER A DESCARGAR", () ->
                     new AlertDialog.Builder(this)
-                            .setTitle("Descargar " + pack.title)
-                            .setMessage("Se descargarán " + megabytes(pack.approxBytes())
+                            .setTitle(launcherText("Descargar " + pack.title))
+                            .setMessage(launcherText("Se descargarán ") + megabytes(pack.approxBytes())
                                     + " (y ocuparán otro tanto descomprimidos). Usa una red Wi-Fi si no quieres gastar datos móviles. ¿Continuar?")
                             .setNegativeButton(launcherText("CANCELAR"), null)
                             .setPositiveButton(launcherText("DESCARGAR"), (dialog, which) -> startStagePackDownload(pack, packStatus, packProgress))
@@ -2018,7 +2018,7 @@ public class LauncherActivity extends Activity {
                         .setNegativeButton(launcherText("CANCELAR"), null)
                         .setPositiveButton(launcherText("ELIMINAR"), (dialog, which) -> {
                             if (StagePackDownloader.uninstall(stages, pack.id)) {
-                                Toast.makeText(this, pack.title + " eliminado.", Toast.LENGTH_SHORT).show();
+                                Toast.makeText(this, launcherText(pack.title + " eliminado."), Toast.LENGTH_SHORT).show();
                                 showModsPanel(10);
                             } else {
                                 Toast.makeText(this, launcherText("No se pudo eliminar el paquete."), Toast.LENGTH_LONG).show();
@@ -2853,7 +2853,7 @@ public class LauncherActivity extends Activity {
                 throw new java.io.IOException("No se pudo preparar la carpeta de destino.");
             }
             if (!from.renameTo(to)) throw new java.io.IOException("Android no pudo mover el archivo.");
-            Toast.makeText(this, currentlyActive ? "Contenido desactivado." : "Contenido activado.",
+            Toast.makeText(this, launcherText(currentlyActive ? "Contenido desactivado." : "Contenido activado."),
                     Toast.LENGTH_SHORT).show();
             showModsPanel(section);
         } catch (Exception error) {
@@ -2941,7 +2941,7 @@ public class LauncherActivity extends Activity {
                         () -> {
                             try {
                                 writeLuaModEnabled(folder, !enabled);
-                                Toast.makeText(this, enabled ? "Mod Lua desactivado." : "Mod Lua activado para el próximo inicio.",
+                                Toast.makeText(this, launcherText(enabled ? "Mod Lua desactivado." : "Mod Lua activado para el próximo inicio."),
                                         Toast.LENGTH_LONG).show();
                                 showModsPanel(1);
                             } catch (Exception error) {
@@ -4381,7 +4381,7 @@ public class LauncherActivity extends Activity {
         } else if (menuScreen == 8 && "Registros de TTT".contentEquals(option.getText())) {
             showTttLogsMenu();
         } else if (menuScreen == 11 && "Borrar registros de TTT".contentEquals(option.getText())) {
-            Toast.makeText(this, TttDiagnostics.clearAll(this) + " registros borrados.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, TttDiagnostics.clearAll(this) + " " + launcherText("registros borrados."), Toast.LENGTH_SHORT).show();
             showTttLogsMenu();
         } else if (menuScreen == 11 && tttLogByLabel.containsKey(option.getText().toString())) {
             showLogActions(tttLogByLabel.get(option.getText().toString()));
@@ -5083,7 +5083,7 @@ public class LauncherActivity extends Activity {
                 try (java.io.OutputStream output = getContentResolver().openOutputStream(data.getData(), "wt")) {
                     if (output == null) throw new java.io.IOException("No se pudo abrir el destino.");
                     TranslationInstaller.copyTo(source, output);
-                    Toast.makeText(this, "Plantilla exportada. Traduce los campos \"text\" y cambia locale y name.", Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, launcherText("Plantilla exportada. Traduce los campos \"text\" y cambia locale y name."), Toast.LENGTH_LONG).show();
                 } catch (Exception error) {
                     DiagnosticsManager.record("Error exportando plantilla: " + error.getMessage());
                     Toast.makeText(this, launcherText("No se pudo exportar la plantilla."), Toast.LENGTH_LONG).show();
