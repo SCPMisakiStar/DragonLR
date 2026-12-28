@@ -665,14 +665,19 @@ void Gs_HoldFrame(void) {
     uint64_t now = SDL_GetTicksNS();
     uint32_t draws = gsDrawCount, verts = gsVertCount, vuVerts = gsVuVertCount, vuIdx = gsVuIdxCount, vuUni = gsVuUniCount;
 
-    if (sBackend == NULL || now - last < 33000000ull) {
+    if (now - last < 33000000ull) {
         return;
     }
     last = now;
+    /* Backend replacement is performed by the render thread. Do not even inspect
+       sBackend until its current job (including a possible recovery) has completed. */
+    Gs_RenderIdle();
+    if (sBackend == NULL) {
+        return;
+    }
     if (Gs_RenderThreaded() && !Gs_OnRenderThread() && GsGpu_BackendIsGl()) {
         return; /* (OpenGL on the render thread: its context is that thread's) */
     }
-    Gs_RenderIdle(); /* (from the game's thread: the list and the back end are the render thread's while it runs one) */
     gsDrawCount = gsVertCount = gsVuVertCount = gsVuIdxCount = gsVuUniCount = 0;
     backend_frame_end();
     gsDrawCount = draws;
