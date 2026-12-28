@@ -1240,7 +1240,7 @@ static void frame_end(void) {
     /* The GL context is current here; retry before this frame's UI draw and swap. */
     (void)Ui_RetryInit();
     SDL_Event ev;
-    int cur = -1, best = -1, i;
+    int cur = -1, best = -1, i, feedbackFailed = 0;
     int startSelectPending = 0;
     uint32_t n;
     struct { int32_t mode[4]; float misc[4]; float rect[4]; float orig[4]; float extra[4]; } fu, lastFu;
@@ -1369,7 +1369,10 @@ static void frame_end(void) {
         }
         if (d->native == 7) {
             GLenum one[1] = {GL_COLOR_ATTACHMENT0};
-            if (!gsTargets[d->target].cleared || sFeedbackCopy == 0) { continue; }
+            if (!gsTargets[d->target].cleared || sFeedbackCopy == 0) {
+                feedbackFailed = 1;
+                continue;
+            }
             /* Copy the live colour before the following draw samples it. This is ordered between
                the preceding and following draws, and the full surface includes low-resolution corners. */
             glDisable(GL_SCISSOR_TEST);
@@ -1378,6 +1381,16 @@ static void frame_end(void) {
             glBindFramebuffer(GL_DRAW_FRAMEBUFFER, sScratchDraw);
             glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sFeedbackCopy, 0);
             glDrawBuffers(1, one);
+            if (glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+                fprintf(stderr, "gl-feedback-copy: frame=%u target=%d incomplete scratch framebuffer\n", gGsFrame, d->target);
+                glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+                glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+                glEnable(GL_SCISSOR_TEST);
+                haveScissor = 0;
+                cur = -1;
+                feedbackFailed = 1;
+                continue;
+            }
             glBlitFramebuffer(0, 0, GS_W * SCALE, GS_H * SCALE,
                               0, 0, GS_W * SCALE, GS_H * SCALE, GL_COLOR_BUFFER_BIT, GL_NEAREST);
             gl_diag_blit(0, "feedback-color-blit", d->native, d->target, sTgFbo[d->target], sScratchDraw);
@@ -1386,6 +1399,7 @@ static void frame_end(void) {
             glEnable(GL_SCISSOR_TEST);
             haveScissor = 0;
             cur = -1;
+            feedbackFailed = 0;
             continue;
         }
         if (d->native == 5 || d->native == 4) {
@@ -1445,6 +1459,10 @@ static void frame_end(void) {
             set_scissor(d->scissor);
             glDrawArrays(GL_TRIANGLES, 0, 3);
             continue;
+        }
+        if (feedbackFailed) {
+            feedbackFailed = 0;
+            continue; /* the copy failed: never sample an older scratch image */
         }
         /* an ordinary primitive */
         shadowStart = sPipes[d->pipeline].shadow &&
