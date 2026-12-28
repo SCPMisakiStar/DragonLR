@@ -119,6 +119,30 @@ public class LauncherActivity extends Activity {
     private static Map<String, String> createEnglishLauncherText() {
         Map<String, String> map = new LinkedHashMap<>();
         String[][] entries = {
+            {"El EBOOT debe estar descifrado (ELF MIPS). El descifrado automático aún no existe. La ISO es obligatoria: el motor lee los datos del juego de ella.","The EBOOT must be decrypted (MIPS ELF). Automatic decryption is not available yet. An ISO is required because the engine reads the game data from it."},
+            {"Se aplican al iniciar Tag Team. Con un mando conectado los controles táctiles se ocultan.","These settings take effect when Tag Team starts. Touch controls are hidden when a controller is connected."},
+            {"Aún no hay registros de Tag Team. Se crea uno cada vez que pulsas Iniciar.","There are no Tag Team logs yet. A log is created each time you press Start."},
+            {"Se borra el motor descargado. Tus archivos importados (EBOOT, ISO) se conservan. Podrás volver a descargarlo.","The downloaded engine will be removed. Your imported files (EBOOT, ISO) will be kept. You can download it again later."},
+            {"Se buscará el paquete ARM64 en GitHub Releases. Se descargará fuera de la APK, se verificará su SHA-256 y se instalará en el almacenamiento privado. El EBOOT y los datos del juego no se descargan.","The ARM64 package will be searched for in GitHub Releases. It will be downloaded separately from the APK, its SHA-256 will be verified, and it will be installed in private storage. The EBOOT and game data are not downloaded."},
+            {"Comprobando publicación y preparando la descarga…","Checking the release and preparing the download…"},
+            {"Módulos adicionales para ampliar la experiencia de DragonLR.","Additional modules to expand the DragonLR experience."},
+            {"Las versiones se obtienen del repositorio TenkaichiDuo-Content. Si todavía no hay etiquetas publicadas, se ofrece la versión actual de desarrollo.","Versions are retrieved from the TenkaichiDuo-Content repository. If no releases have been tagged yet, the current development version is offered."},
+            {"El módulo se carga mediante el sistema de Mods Lua al iniciar el juego. Se instala en el almacenamiento privado de la app (no se ve desde el explorador de archivos) y también aparece en F1 > Mods.","The module is loaded through the Lua Mods system when the game starts. It is installed in the app's private storage (not visible in file browsers) and also appears under F1 > Mods."},
+            {"Formato aceptado: recursos de textura en el formato binario nativo que espera cada ruta/ID de BT3 (por ejemplo, recursos internos identificados como #AMT). No se convierten imágenes PNG/JPG automáticamente; deben estar preparadas para el cargador original.","Accepted format: texture resources in the native binary format expected by each BT3 path/ID (for example, internal resources identified as #AMT). PNG/JPG images are not converted automatically; they must be prepared for the original loader."},
+            {"Formato: recursos de modelos y skins en los formatos ya implementados por DragonLR; la asignación al personaje debe ser automática.","Format: model and skin resources in the formats already supported by DragonLR; character assignment should be automatic."},
+            {"Formato aceptado: archivos de voz en el formato nativo que espera cada ruta/ID del juego. Esta sección no convierte MP3/WAV ni valida la extensión: el recurso debe ser compatible con el cargador original.","Accepted format: voice files in the native format expected by each game path/ID. This section does not convert MP3/WAV or validate the extension; the resource must be compatible with the original loader."},
+            {"Formatos: .mp3, .wav, .flac y .adx; también .m4a, que se convierte a WAV durante la importación. Las canciones nuevas se detectan al iniciar el juego.","Formats: .mp3, .wav, .flac, and .adx; .m4a is also supported and converted to WAV during import. New songs are detected when the game starts."},
+            {"Catálogo de paquetes validados mediante el mismo verificador nativo del motor. Esta vista es informativa: no selecciona personajes ni modifica partidas.","Catalog of packages validated by the same native verifier used by the engine. This view is informational: it does not select characters or modify save data."},
+            {"Copia los archivos originales de un personaje (modelos de sus trajes, animaciones, parámetros y bancos de voz) desde tu juego ya instalado a un ZIP con un manifiesto. No convierte ni cambia nada y se queda en este teléfono. Sirve para estudiar el formato y para tener la base de tus propios personajes.","Copies a character's original files (costume models, animations, parameters, and voice banks) from your installed game into a ZIP with a manifest. It does not convert or modify anything, and the archive stays on this phone. It is useful for studying the format and as a starting point for your own characters."},
+            {"El número es el casillero del personaje en la pantalla de selección; los nombres vienen de la lista del roster. Las formas (transformaciones y fusiones) no tienen casillero propio.","The number is the character's slot on the selection screen; names come from the roster list. Forms (transformations and fusions) do not have their own slots."},
+            {"Instala un ZIP como el que extrae esta pantalla, con sus archivos editados. Sustituye los del mismo casillero (no añade personajes a la selección). Se comprueba que cada archivo pertenezca al casillero, que quepa en el búfer del juego y que tenga la estructura correcta; eso no garantiza que se vea o juegue bien.","Installs a ZIP like the one exported by this screen, containing edited files. It replaces files in the same character slot (it does not add characters to the selection). Each file is checked for the correct slot, size limits, and structure; this does not guarantee that it will look or play correctly."},
+            {"Mod Lua activado para el próximo inicio.","Lua mod enabled for the next launch."},
+            {"Se eliminará ","The following will be deleted: "},{" de la biblioteca y también sus archivos de juego instalados. Esta acción no se puede deshacer."," from the library, along with its installed game files. This action cannot be undone."},
+            {"Eliminar","Delete"},{"Reemplazar","Replace"},{"Instalar","Install"},{"Descargar","Download"},{"Actualizar","Update"},
+            {"Abrir","Open"},{"Cerrar","Close"},{"COPIAR INFORME","COPY REPORT"},{"CERRAR","CLOSE"},
+            {"COMPARTIR","SHARE"},{"GUARDAR .TXT","SAVE .TXT"},{"COPIAR","COPY"},{"ACEPTAR","OK"},
+            {"JUGAR","PLAY"},{"VOLVER","BACK"},{"‹  VOLVER","‹  BACK"},{"‹ VOLVER","‹ BACK"}
+
             {"Info","Info"},{"Debug","Debug"},{"MISC","MISC"},{"Gameplay","Gameplay"},
             {"Iniciar Tag Team (experimental)","Start Tag Team (experimental)"},{"Motor TTTRecomp","TTTRecomp engine"},
             {"Archivos del juego","Game files"},{"Ajustes de TTT","TTT settings"},{"Registros de TTT","TTT logs"},
@@ -950,13 +974,13 @@ public class LauncherActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle(launcherText("Eliminar motor"))
                 .setMessage(launcherText("Se borra el motor descargado. Tus archivos importados (EBOOT, ISO) se conservan. Podrás volver a descargarlo."))
-                .setPositiveButton("Eliminar", (d, w) -> {
+                .setPositiveButton(launcherText("Eliminar"), (d, w) -> {
                     boolean ok = TttEngineInstaller.remove(this);
                     TttDiagnostics.record(this, "Motor eliminado: " + ok);
                     Toast.makeText(this, ok ? "Motor eliminado." : "No se pudo eliminar el motor.", Toast.LENGTH_LONG).show();
                     showTttEngineMenu();
                 })
-                .setNegativeButton("Cancelar", null)
+                .setNegativeButton(launcherText("Cancelar"), null)
                 .show();
     }
 
@@ -964,13 +988,13 @@ public class LauncherActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle(launcherText("Eliminar archivos importados"))
                 .setMessage(launcherText("Se borran el EBOOT, la ISO y los datos que el motor haya creado en tu almacenamiento privado de TTT (incluidas partidas guardadas). Esto no se puede deshacer."))
-                .setPositiveButton("Eliminar", (d, w) -> {
+                .setPositiveButton(launcherText("Eliminar"), (d, w) -> {
                     boolean ok = TttBootFileStore.clear(this);
                     TttDiagnostics.record(this, "Archivos importados eliminados: " + ok);
                     Toast.makeText(this, ok ? "Archivos eliminados." : "No se pudieron eliminar todos los archivos.", Toast.LENGTH_LONG).show();
                     showTttFilesMenu();
                 })
-                .setNegativeButton("Cancelar", null)
+                .setNegativeButton(launcherText("Cancelar"), null)
                 .show();
     }
 
@@ -983,7 +1007,7 @@ public class LauncherActivity extends Activity {
                     .setTitle(launcherText("No se puede iniciar Tag Team"))
                     .setMessage(error[0] + "\n\n" + TttBootFileStore.status(this)
                             + "\n\nEstado: motor alpha, sin verificar en dispositivo.")
-                    .setPositiveButton("Aceptar", null)
+                    .setPositiveButton(launcherText("Aceptar"), null)
                     .show();
         }
     }
@@ -1011,7 +1035,7 @@ public class LauncherActivity extends Activity {
                     .setTitle(shown.ok ? "ISO TTT importada" : "No se pudo importar")
                     .setMessage(shown.message + "\n\n" + TttBootFileStore.status(this)
                             + "\n\nLa ISO queda guardada para el motor (Tag Team > Iniciar).")
-                    .setPositiveButton("Aceptar", null)
+                    .setPositiveButton(launcherText("Aceptar"), null)
                     .show());
         }, "TTT-ISO-Import").start();
     }
@@ -1039,7 +1063,7 @@ public class LauncherActivity extends Activity {
                     .setTitle(shown.ok ? "Archivo TTT importado" : "No se pudo importar")
                     .setMessage(shown.message + "\n\n" + TttBootFileStore.status(this)
                             + "\n\nArchivo guardado. El motor es alpha: el arranque aún no está verificado en dispositivo.")
-                    .setPositiveButton("Aceptar", null)
+                    .setPositiveButton(launcherText("Aceptar"), null)
                     .show());
         }, "TTT-Boot-File-Import").start();
     }
@@ -1048,7 +1072,7 @@ public class LauncherActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle(launcherText("Archivos del juego"))
                 .setMessage(TttBootFileStore.status(this))
-                .setPositiveButton("Aceptar", null)
+                .setPositiveButton(launcherText("Aceptar"), null)
                 .show();
     }
 
@@ -1062,7 +1086,7 @@ public class LauncherActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle(launcherText("Estado de TTTRecomp"))
                 .setMessage(status)
-                .setPositiveButton("Aceptar", null)
+                .setPositiveButton(launcherText("Aceptar"), null)
                 .show();
     }
 
@@ -1071,7 +1095,7 @@ public class LauncherActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle(launcherText("Motor TTTRecomp para Android"))
                 .setMessage(launcherText("Se buscará el paquete ARM64 en GitHub Releases. Se descargará fuera de la APK, se verificará su SHA-256 y se instalará en el almacenamiento privado. El EBOOT y los datos del juego no se descargan."))
-                .setPositiveButton("Continuar", (dialog, which) -> {
+                .setPositiveButton(launcherText("Continuar"), (dialog, which) -> {
                     tttEngineDownloadRunning = true;
                     AlertDialog progress = new AlertDialog.Builder(this)
                             .setTitle(launcherText("TTTRecomp"))
@@ -1087,13 +1111,13 @@ public class LauncherActivity extends Activity {
                             new AlertDialog.Builder(this)
                                     .setTitle(result.ok ? "TTTRecomp instalado" : "TTTRecomp no disponible")
                                     .setMessage(result.message)
-                                    .setPositiveButton("Aceptar", null)
+                                    .setPositiveButton(launcherText("Aceptar"), null)
                                     .show();
                             TttDiagnostics.record(this, "Instalador del motor: " + result.message);
                         });
                     }, "TTTRecomp-Engine-Installer").start();
                 })
-                .setNegativeButton("Cancelar", null)
+                .setNegativeButton(launcherText("Cancelar"), null)
                 .show();
     }
 
@@ -1622,8 +1646,8 @@ public class LauncherActivity extends Activity {
                 addImportAction(content, "ELIMINAR " + title.toUpperCase(java.util.Locale.ROOT), () -> new AlertDialog.Builder(this)
                         .setTitle("Eliminar " + title)
                         .setMessage(launcherText("Se eliminarán los archivos instalados de este módulo. Los demás mods no se modificarán."))
-                        .setNegativeButton("CANCELAR", null)
-                        .setPositiveButton("ELIMINAR", (dialog, which) -> {
+                        .setNegativeButton(launcherText("CANCELAR"), null)
+                        .setPositiveButton(launcherText("ELIMINAR"), (dialog, which) -> {
                             if (DragonEnvironmentDownloader.uninstall(this, folder)) {
                                 Toast.makeText(this, title + " eliminado.", Toast.LENGTH_SHORT).show();
                                 showModsPanel(9);
@@ -1691,8 +1715,8 @@ public class LauncherActivity extends Activity {
                             .setTitle("Descargar " + pack.title)
                             .setMessage("Se descargarán " + megabytes(pack.approxBytes())
                                     + " (y ocuparán otro tanto descomprimidos). Usa una red Wi-Fi si no quieres gastar datos móviles. ¿Continuar?")
-                            .setNegativeButton("CANCELAR", null)
-                            .setPositiveButton("DESCARGAR", (dialog, which) -> startStagePackDownload(pack, packStatus, packProgress))
+                            .setNegativeButton(launcherText("CANCELAR"), null)
+                            .setPositiveButton(launcherText("DESCARGAR"), (dialog, which) -> startStagePackDownload(pack, packStatus, packProgress))
                             .show());
             content.addView(packStatus, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -1703,8 +1727,8 @@ public class LauncherActivity extends Activity {
                 addImportAction(content, "ELIMINAR " + pack.title.toUpperCase(java.util.Locale.ROOT), () -> new AlertDialog.Builder(this)
                         .setTitle("Eliminar " + pack.title)
                         .setMessage(launcherText("Se borrarán solo los mapas que instaló este paquete. Tus demás escenarios no se tocan."))
-                        .setNegativeButton("CANCELAR", null)
-                        .setPositiveButton("ELIMINAR", (dialog, which) -> {
+                        .setNegativeButton(launcherText("CANCELAR"), null)
+                        .setPositiveButton(launcherText("ELIMINAR"), (dialog, which) -> {
                             if (StagePackDownloader.uninstall(stages, pack.id)) {
                                 Toast.makeText(this, pack.title + " eliminado.", Toast.LENGTH_SHORT).show();
                                 showModsPanel(10);
@@ -1788,7 +1812,7 @@ public class LauncherActivity extends Activity {
                     }
                     String shown = message;
                     runOnUiThread(() -> new AlertDialog.Builder(this).setTitle(launcherText("Extraer personaje"))
-                            .setMessage(shown).setPositiveButton("Aceptar", null).show());
+                            .setMessage(shown).setPositiveButton(launcherText("Aceptar"), null).show());
                 }, "dragonlr-character-extract").start();
             });
         }
@@ -1814,12 +1838,12 @@ public class LauncherActivity extends Activity {
             addPanelAction(content, label, true, () -> new AlertDialog.Builder(this)
                     .setTitle(launcherText("Quitar reemplazo"))
                     .setMessage(launcherText("Los archivos instalados de este casillero se borran y el juego vuelve a leer los originales."))
-                    .setPositiveButton("Quitar", (dialog, which) -> {
+                    .setPositiveButton(launcherText("Quitar"), (dialog, which) -> {
                         CharacterReplacementInstaller.Result result = CharacterReplacementInstaller.remove(mods, slot);
                         Toast.makeText(this, result.message, Toast.LENGTH_LONG).show();
                         refreshSidePanel(9);
                     })
-                    .setNegativeButton("Cancelar", null)
+                    .setNegativeButton(launcherText("Cancelar"), null)
                     .show());
         }
     }
@@ -2134,9 +2158,9 @@ public class LauncherActivity extends Activity {
                                         new AlertDialog.Builder(LauncherActivity.this)
                                                 .setTitle(launcherText("Crear referencia local"))
                                                 .setMessage(launcherText("Se guardarán las huellas actuales de este paquete en los datos privados de la aplicación. Esta referencia representa tu aceptación local; no es una firma oficial ni demuestra el origen del paquete."))
-                                                .setNegativeButton("Cancelar", (dialog, which) ->
+                                                .setNegativeButton(launcherText("Cancelar"), (dialog, which) ->
                                                         hashStatus.setText("No se guardó ninguna referencia."))
-                                                .setPositiveButton("Guardar", (dialog, which) -> {
+                                                .setPositiveButton(launcherText("Guardar"), (dialog, which) -> {
                                                     // The dialog can outlive the catalog card that created it.
                                                     // Never persist a baseline after that card's work was cancelled.
                                                     if (integrityCancelled.get() || isFinishing() || isDestroyed()
@@ -2554,8 +2578,8 @@ public class LauncherActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle(launcherText("Eliminar contenido"))
                 .setMessage("¿Eliminar definitivamente \"" + label + "\"? Esta acción no se puede deshacer.")
-                .setNegativeButton("CANCELAR", null)
-                .setPositiveButton("ELIMINAR", (dialog, which) -> {
+                .setNegativeButton(launcherText("CANCELAR"), null)
+                .setPositiveButton(launcherText("ELIMINAR"), (dialog, which) -> {
                     try {
                         File allowedRoot = modImportDirectory(section);
                         File disabledRoot = disabledModsDirectory(section);
@@ -3320,7 +3344,7 @@ public class LauncherActivity extends Activity {
                     create.putExtra(Intent.EXTRA_TITLE, TranslationInstaller.KINDS[which] + "-en.json");
                     startActivityForResult(create, REQUEST_EXPORT_LANGUAGE_TEMPLATE);
                 })
-                .setNegativeButton("Cancelar", null)
+                .setNegativeButton(launcherText("Cancelar"), null)
                 .show();
     }
 
@@ -3348,7 +3372,7 @@ public class LauncherActivity extends Activity {
             String text = report.toString().trim();
             runOnUiThread(() -> {
                 new AlertDialog.Builder(this).setTitle(launcherText("Importar idioma")).setMessage(text)
-                        .setPositiveButton("Aceptar", null).show();
+                        .setPositiveButton(launcherText("Aceptar"), null).show();
                 if (menuScreen == 4 && activePanel == 7) showSettingsPanel(7);
             });
         }, "dragonlr-language-import").start();
@@ -3421,7 +3445,7 @@ public class LauncherActivity extends Activity {
                             Toast.makeText(this, launcherText("No se pudo completar la acción."), Toast.LENGTH_LONG).show();
                         }
                     })
-                    .setNegativeButton("Cancelar", null)
+                    .setNegativeButton(launcherText("Cancelar"), null)
                     .show());
         }
         addSettingNote(content, "Un perfil guarda todos tus ajustes actuales para volver a ellos cuando quieras. Los perfiles se guardan solo en este dispositivo; usa Exportar para llevarlos a otro.");
@@ -3434,7 +3458,7 @@ public class LauncherActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle(launcherText("Guardar perfil"))
                 .setView(input)
-                .setPositiveButton("Guardar", (dialog, which) -> {
+                .setPositiveButton(launcherText("Guardar"), (dialog, which) -> {
                     String name = ConfigProfiles.cleanName(input.getText().toString());
                     if (name.isEmpty()) {
                         Toast.makeText(this, launcherText("Escribe un nombre (letras, números, espacio, . _ -)."), Toast.LENGTH_LONG).show();
@@ -3454,14 +3478,14 @@ public class LauncherActivity extends Activity {
                         new AlertDialog.Builder(this)
                                 .setTitle(launcherText("Ya existe"))
                                 .setMessage("¿Reemplazar el perfil \"" + name + "\"?")
-                                .setPositiveButton("Reemplazar", (d, w) -> save.run())
-                                .setNegativeButton("Cancelar", null)
+                                .setPositiveButton(launcherText("Reemplazar"), (d, w) -> save.run())
+                                .setNegativeButton(launcherText("Cancelar"), null)
                                 .show();
                     } else {
                         save.run();
                     }
                 })
-                .setNegativeButton("Cancelar", null)
+                .setNegativeButton(launcherText("Cancelar"), null)
                 .show();
     }
 
@@ -3470,7 +3494,7 @@ public class LauncherActivity extends Activity {
                 .setTitle(launcherText("Aplicar configuración"))
                 .setMessage("Se reemplazarán tus ajustes actuales por los de " + origin
                         + ". Algunos cambios se aplican al iniciar el juego de nuevo.")
-                .setPositiveButton("Aplicar", (dialog, which) -> {
+                .setPositiveButton(launcherText("Aplicar"), (dialog, which) -> {
                     try {
                         writeEngineSettings(ConfigProfiles.mergedEngine(root, readEngineSettings()));
                         ConfigProfiles.applyLauncher(this, root);
@@ -3481,7 +3505,7 @@ public class LauncherActivity extends Activity {
                         Toast.makeText(this, launcherText("No se pudo aplicar la configuración."), Toast.LENGTH_LONG).show();
                     }
                 })
-                .setNegativeButton("Cancelar", null)
+                .setNegativeButton(launcherText("Cancelar"), null)
                 .show();
     }
 
@@ -3764,10 +3788,10 @@ public class LauncherActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle(launcherText("DIAGNOSTICO DEL JUEGO"))
                 .setMessage(DiagnosticsManager.deviceInfo(this) + "\n" + buildDebugReport())
-                .setPositiveButton("COPIAR INFORME", (dialog, which) ->
+                .setPositiveButton(launcherText("COPIAR INFORME"), (dialog, which) ->
                         copyText("Informe de diagnóstico", DiagnosticsManager.deviceInfo(this)
                                 + "\n" + buildDebugReport()))
-                .setNegativeButton("CERRAR", null)
+                .setNegativeButton(launcherText("CERRAR"), null)
                 .show();
     }
 
@@ -3786,19 +3810,19 @@ public class LauncherActivity extends Activity {
             new AlertDialog.Builder(this)
                     .setTitle(log.getName())
                     .setMessage(launcherText("¿Qué deseas hacer con este registro?"))
-                    .setPositiveButton("COPIAR", (dialog, which) -> {
+                    .setPositiveButton(launcherText("COPIAR"), (dialog, which) -> {
                         ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
                         if (clipboard != null) clipboard.setPrimaryClip(ClipData.newPlainText(log.getName(), value));
                         Toast.makeText(this, launcherText("Log copiado."), Toast.LENGTH_SHORT).show();
                     })
-                    .setNeutralButton("COMPARTIR", (dialog, which) -> {
+                    .setNeutralButton(launcherText("COMPARTIR"), (dialog, which) -> {
                         Intent share = new Intent(Intent.ACTION_SEND);
                         share.setType("text/plain");
                         share.putExtra(Intent.EXTRA_SUBJECT, log.getName());
                         share.putExtra(Intent.EXTRA_TEXT, value);
                         startActivity(Intent.createChooser(share, "Compartir registro"));
                     })
-                    .setNegativeButton("GUARDAR .TXT", (dialog, which) -> {
+                    .setNegativeButton(launcherText("GUARDAR .TXT"), (dialog, which) -> {
                         pendingLogText = value;
                         Intent save = new Intent(Intent.ACTION_CREATE_DOCUMENT);
                         save.addCategory(Intent.CATEGORY_OPENABLE);
@@ -4369,8 +4393,8 @@ public class LauncherActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle(launcherText("Eliminar ISO de la biblioteca"))
                 .setMessage("Se eliminará \"" + name + "\" de la biblioteca y también sus archivos de juego instalados. Esta acción no se puede deshacer.")
-                .setNegativeButton("CANCELAR", null)
-                .setPositiveButton("ELIMINAR", (dialog, which) -> {
+                .setNegativeButton(launcherText("CANCELAR"), null)
+                .setPositiveButton(launcherText("ELIMINAR"), (dialog, which) -> {
                     if (isoExtracting) return;
                     isoExtracting = true;
                     showExtractionProgress();
@@ -4759,7 +4783,7 @@ public class LauncherActivity extends Activity {
                     runOnUiThread(() -> {
                         new AlertDialog.Builder(this).setTitle(launcherText("Instalar paquete de personaje"))
                                 .setMessage(shown.message + (shown.ok ? "\n\nExperimental: se aplica al iniciar el juego. Si el juego falla, quita el reemplazo desde este mismo panel." : ""))
-                                .setPositiveButton("Aceptar", null).show();
+                                .setPositiveButton(launcherText("Aceptar"), null).show();
                         if (menuScreen == 3 && activePanel == 9) refreshSidePanel(9);
                     });
                 }, "dragonlr-character-install").start();
