@@ -58,6 +58,29 @@ static bool iso_buscar(const char* file_path, uint32_t* lbn, uint32_t* size_b) {
 #include "disc/disc.h"
 
 
+static bool memory_stick_savedata_path(const char* file_path, char* output, size_t capacity) {
+    static const char prefix[] = "ms0:/PSP/SAVEDATA/";
+    if (!file_path || strncmp(file_path, prefix, sizeof(prefix) - 1)) return false;
+    const char* relative = file_path + sizeof(prefix) - 1;
+    if (!*relative || !capacity) return false;
+    // Do not let guest paths escape the app-private savedata directory.
+    const char* segment = relative;
+    for (const char* q = relative;; ++q) {
+        if (*q == 92 || *q == ':') return false;
+        if (*q == '/' || *q == 0) {
+            size_t length = (size_t)(q - segment);
+            if (!length || (length == 1 && segment[0] == '.') ||
+                (length == 2 && segment[0] == '.' && segment[1] == '.')) return false;
+            if (!*q) break;
+            segment = q + 1;
+        }
+    }
+    const char* root = getenv("TTT_SAVE_DIR");
+    if (!root || !*root) root = "save";
+    int n = snprintf(output, capacity, "%s/%s", root, relative);
+    return n > 0 && (size_t)n < capacity;
+}
+
 static int io_open(const char* file_path) {
     char p[512];
     long long base = 0, size_b = 0;
@@ -86,6 +109,8 @@ static int io_open(const char* file_path) {
     } else if (!strncmp(file_path, "umd", 3)) {
         snprintf(p, sizeof(p), "%s/game.iso", GAME_DIR());
         sectors = 1;                        // umd0:/umd1: raw: lseek and read in 2048-byte sectors
+    } else if (memory_stick_savedata_path(file_path, p, sizeof(p))) {
+        // PSP memory-stick savedata lives outside the imported ISO/game directory.
     } else {
         uint32_t l = 0, t = 0;
         if (iso_buscar(file_path, &l, &t)) {
