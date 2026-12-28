@@ -1,4 +1,4 @@
-package com.dragonlr.bt3;
+package com.dragonlr.ttt;
 
 import android.content.Context;
 import android.content.Intent;
@@ -22,7 +22,7 @@ public class TttGameActivity extends SDLActivity {
     private static final String ENGINE_DIR = "tttrecomp-engine/current";
 
     /** Everything the engine needs, or null (with the reason in {@code error[0]}) when something is missing. */
-    static String[] resolvePaths(Context context, String[] error) {
+    public static String[] resolvePaths(Context context, String[] error) {
         File files = context.getFilesDir();
         File engine = new File(files, ENGINE_DIR + "/lib/libtttrecomp.so");
         File eboot = new File(files, "ttt/boot/decrypted/EBOOT.ELF");
@@ -39,7 +39,7 @@ public class TttGameActivity extends SDLActivity {
 
     static final String EXTRA_LOG = "ttt.log.path";
 
-    static boolean start(Context context, String[] error) {
+    public static boolean start(Context context, String[] error) {
         if (resolvePaths(context, error) == null) return false;
         java.io.File log = TttDiagnostics.beginRun(context);
         String logPath = log != null ? log.getAbsolutePath() : "";

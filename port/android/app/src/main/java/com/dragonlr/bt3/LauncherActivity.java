@@ -1,5 +1,8 @@
 package com.dragonlr.bt3;
-
+import com.dragonlr.ttt.TttBootFileStore;
+import com.dragonlr.ttt.TttDiagnostics;
+import com.dragonlr.ttt.TttEngineInstaller;
+import com.dragonlr.ttt.TttGameActivity;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;

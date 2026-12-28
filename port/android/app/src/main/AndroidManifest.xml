@@ -37,7 +37,7 @@
             android:preferMinimalPostProcessing="true"
             android:screenOrientation="sensorLandscape" />
         <activity
-            android:name=".TttGameActivity"
+            android:name="com.dragonlr.ttt.TttGameActivity"
             android:process=":ttt"
             android:configChanges="layoutDirection|locale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|density|keyboard|keyboardHidden|navigation"
             android:exported="false"

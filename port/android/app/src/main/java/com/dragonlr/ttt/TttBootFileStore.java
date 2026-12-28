@@ -1,4 +1,4 @@
-package com.dragonlr.bt3;
+package com.dragonlr.ttt;
 
 import android.content.Context;
 
@@ -13,18 +13,18 @@ import java.util.Locale;
  * Stores user-selected TTT boot files privately. It does not decrypt, patch,
  * execute, or distribute game code.
  */
-final class TttBootFileStore {
+public final class TttBootFileStore {
     private static final long MAX_BYTES = 64L * 1024L * 1024L;
 
-    static final class Result {
-        final boolean ok;
-        final String message;
-        Result(boolean ok, String message) { this.ok = ok; this.message = message; }
+    public static final class Result {
+        public final boolean ok;
+        public final String message;
+        public Result(boolean ok, String message) { this.ok = ok; this.message = message; }
     }
 
     private TttBootFileStore() {}
 
-    static Result importFile(Context context, InputStream input, boolean decryptedElf, String displayName) {
+    public static Result importFile(Context context, InputStream input, boolean decryptedElf, String displayName) {
         if (input == null) return new Result(false, "No se pudo abrir el archivo seleccionado.");
         File directory = new File(context.getFilesDir(),
                 decryptedElf ? "ttt/boot/decrypted" : "ttt/boot/original");
@@ -80,7 +80,7 @@ final class TttBootFileStore {
     }
 
 
-    static Result importGameIso(Context context, InputStream input, String displayName) {
+    public static Result importGameIso(Context context, InputStream input, String displayName) {
         if (input == null) return new Result(false, "No se pudo abrir la ISO seleccionada.");
         File directory = new File(context.getFilesDir(), "ttt/game");
         if (!directory.exists() && !directory.mkdirs()) {
@@ -161,7 +161,7 @@ final class TttBootFileStore {
     }
 
     /** Deletes the imported ISO and EBOOT files (the engine package is not touched). Returns true when none remain. */
-    static boolean clear(Context context) {
+    public static boolean clear(Context context) {
         File root = new File(context.getFilesDir(), "ttt");
         deleteTree(root);
         return !root.exists();
@@ -174,10 +174,10 @@ final class TttBootFileStore {
         file.delete();
     }
 
-    static boolean hasIso(Context context) { return new File(context.getFilesDir(), "ttt/game/game.iso").isFile(); }
-    static boolean hasElf(Context context) { return new File(context.getFilesDir(), "ttt/boot/decrypted/EBOOT.ELF").isFile(); }
+    public static boolean hasIso(Context context) { return new File(context.getFilesDir(), "ttt/game/game.iso").isFile(); }
+    public static boolean hasElf(Context context) { return new File(context.getFilesDir(), "ttt/boot/decrypted/EBOOT.ELF").isFile(); }
 
-    static String status(Context context) {
+    public static String status(Context context) {
         File original = new File(context.getFilesDir(), "ttt/boot/original/EBOOT.BIN");
         File decrypted = new File(context.getFilesDir(), "ttt/boot/decrypted/EBOOT.ELF");
         File iso = new File(context.getFilesDir(), "ttt/game/game.iso");

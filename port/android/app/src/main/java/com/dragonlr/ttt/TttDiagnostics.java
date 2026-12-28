@@ -1,4 +1,4 @@
-package com.dragonlr.bt3;
+package com.dragonlr.ttt;
 
 import android.content.Context;
 
@@ -16,19 +16,19 @@ import java.util.Locale;
  * (logs/, DiagnosticsManager). One file per start: the launcher writes the preparation, TttGameActivity
  * its life cycle and Java crashes, and the engine (native) its output, fatal signals and exit code.
  */
-final class TttDiagnostics {
+public final class TttDiagnostics {
     private static final int KEEP_LOGS = 12;
     private static File current;
     private static boolean currentHasRun;
 
     private TttDiagnostics() { }
 
-    static File logDirectory(Context context) {
+    public static File logDirectory(Context context) {
         return new File(context.getExternalFilesDir(null), "logs_ttt");
     }
 
     /** A new log for a start; the header says what device, app, engine and files are involved. */
-    static synchronized File newSession(Context context) {
+    public static synchronized File newSession(Context context) {
         File dir = logDirectory(context);
         if (!dir.exists() && !dir.mkdirs()) return null;
         prune(dir);
@@ -50,14 +50,14 @@ final class TttDiagnostics {
      * The log for an engine start. Preparation lines already written in this launcher run (imports, downloads)
      * stay in it; a second start gets a fresh file, so browsing the menu never fills the folder with empty logs.
      */
-    static synchronized File beginRun(Context context) {
+    public static synchronized File beginRun(Context context) {
         File file = (current != null && current.isFile() && !currentHasRun) ? current : newSession(context);
         currentHasRun = true;
         return file;
     }
 
     /** Appends to the log of the latest start, creating one if the launcher has none yet. */
-    static void record(Context context, String message) {
+    public static void record(Context context, String message) {
         File target;
         synchronized (TttDiagnostics.class) {
             if (current == null || !current.isFile()) newSession(context);
@@ -66,12 +66,12 @@ final class TttDiagnostics {
         if (target != null && message != null) append(target, "[" + now() + "] " + message + "\n");
     }
 
-    static void recordToPath(String path, String message) {
+    public static void recordToPath(String path, String message) {
         if (path != null && path.length() > 0 && message != null) append(new File(path), "[" + now() + "] " + message + "\n");
     }
 
     /** In the :ttt process: Java crashes go to the log of this start before the process dies. */
-    static void installCrashHandler(final String path) {
+    public static void installCrashHandler(final String path) {
         if (path == null || path.length() == 0) return;
         final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
@@ -86,20 +86,20 @@ final class TttDiagnostics {
         });
     }
 
-    static File[] listLogs(Context context) {
+    public static File[] listLogs(Context context) {
         File[] files = logDirectory(context).listFiles((dir, name) -> name.endsWith(".txt"));
         if (files == null) return new File[0];
         Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
         return files;
     }
 
-    static int clearAll(Context context) {
+    public static int clearAll(Context context) {
         int removed = 0;
         for (File file : listLogs(context)) if (file.delete()) removed++;
         return removed;
     }
 
-    static String read(File file) throws IOException {
+    public static String read(File file) throws IOException {
         java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
         try (FileInputStream input = new FileInputStream(file)) {
             byte[] buffer = new byte[8192];
