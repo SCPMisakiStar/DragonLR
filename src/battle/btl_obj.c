@@ -1042,15 +1042,36 @@ void BtlObj_BeginDraw(void) {
 /* Builds the 0x100-byte alpha table from every active object and hands it to the drawing module. */
 void BtlObj_UploadAlphaTable(void) {
     u8 table[0x100];
+    u8 charaRows[0x100 / 15];
+    u8 otherRows[0x100 / 15];
     BtlObjNode *node;
     BtlObj *obj;
+    s32 row;
+    s32 i;
 
     memset(table, 0, sizeof(table));
+    memset(charaRows, 0, sizeof(charaRows));
+    memset(otherRows, 0, sizeof(otherRows));
     for (node = (BtlObjNode *)List_GetHead(BtlObj_GetUsedList()); node != NULL;
          node = (BtlObjNode *)List_GetNext(&node->link)) {
         obj = &node->obj;
         if (obj->unk04 != 0 && obj->active != 0) {
             BtlObj_FillAlphaRow(table, obj);
+            row = obj->mdl.model->alphaRow;
+            if (row >= 0 && row < (s32)(sizeof(table) / 15)) {
+                if (obj->type == BTL_OBJ_TYPE_CHARA) {
+                    charaRows[row] = 1;
+                } else {
+                    otherRows[row] = 1;
+                }
+            }
+        }
+    }
+
+    /* Only suppress rows owned exclusively by fighters. Shared rows keep their original alpha data. */
+    for (i = 0; i < (s32)(sizeof(table) / 15); i++) {
+        if (charaRows[i] && !otherRows[i]) {
+            memset(&table[i * 15], 0, 15);
         }
     }
     ObjGlow_SetAlphaTable(table);
