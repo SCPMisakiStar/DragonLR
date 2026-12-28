@@ -606,6 +606,7 @@ public class LauncherActivity extends Activity {
             {" bytes)."," bytes)."},{" ya existe un reemplazo de otro mod en "," already has another mod's replacement at "},
             {". Quítalo primero para no pisarlo.",". Remove it first to avoid overwriting it."},
             {"No se pudo crear ","Could not create "},{"No se pudo reemplazar un archivo anterior.","Could not replace a previous file."},
+            {"Listo: ","Done: "},{"No se pudo extraer: ","Could not extract: "},{"No se encontraron personajes. Instala y selecciona primero el juego en la biblioteca.","No characters were found. Install and select the game in the library first."}
             {"No se pudo publicar un archivo.","Could not publish a file."},{"Instalados ","Installed "},{" archivos del casillero "," files for slot "},
             {"El manifest no es un JSON válido.","The manifest is not valid JSON."},{"No se pudo instalar: ","Could not install: "},
             {"Nombre de instalación no válido.","Invalid installation name."},{"No quedan nombres de instalación disponibles.","No installation names remain."},
@@ -1495,7 +1496,7 @@ public class LauncherActivity extends Activity {
             TttDiagnostics.record(this, "Archivo de arranque: " + shown.message);
             runOnUiThread(() -> new AlertDialog.Builder(this)
                     .setTitle(launcherText(shown.ok ? "Archivo TTT importado" : "No se pudo importar"))
-                    .setMessage(launcherText(shown.message) + "\n\n" + launcherText(TttBootFileStore.status(this))
+                    .setMessage(launcherText(shown.message) + "\n\n" + launcherTextLines(TttBootFileStore.status(this))
                             + "\n\n" + launcherText("Archivo guardado. El motor es alpha: el arranque aún no está verificado en dispositivo."))
                     .setPositiveButton(launcherText("Aceptar"), null)
                     .show());
@@ -2240,10 +2241,10 @@ public class LauncherActivity extends Activity {
                     try {
                         File zip = CharacterExtractor.extract(gameData, slot,
                                 new File(storagePaths().externalFilesDirectory(), "extracted"));
-                        message = "Listo: " + zip.getAbsolutePath() + " (" + (zip.length() / 1024) + " KB)";
+                        message = launcherText("Listo: ") + zip.getAbsolutePath() + " (" + (zip.length() / 1024) + " KB)";
                         DiagnosticsManager.record("Personaje extraído: " + zip.getName());
                     } catch (Exception error) {
-                        message = "No se pudo extraer: " + error.getMessage();
+                        message = launcherText("No se pudo extraer: ") + launcherText(error.getMessage());
                         DiagnosticsManager.record("Error extrayendo personaje " + slot + ": " + error.getMessage());
                     }
                     String shown = message;
