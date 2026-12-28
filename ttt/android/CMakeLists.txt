@@ -40,6 +40,7 @@ add_library(tttrecomp_android SHARED
     gles_presenter.cpp
     touch_controls.cpp
     touch_overlay_gl.cpp
+    vulkan_probe.cpp
     android_runtime.cpp
     android_input.cpp
     android_compat.cpp
