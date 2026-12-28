@@ -9,6 +9,7 @@ on:
       - "port/engines/ttt/android/java/com/tenkaichiduo/ttt/TttEngineInstaller.java"
       - "port/engines/bt3/android/native/**"
       - "port/engines/bt3/android/java/**"
+      - "port/src/gs/shaders/**"
       - "port/engines/ttt/engine.lock"
       - "scripts/fetch_ttt_engine.sh"
       - "port/android/build.sh"
