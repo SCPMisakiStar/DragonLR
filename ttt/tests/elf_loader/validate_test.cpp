@@ -21,23 +21,28 @@ static std::vector<uint8_t> valid_elf() {
     w32(b,96,0x100); w32(b,100,0x80); w32(b,104,0x100);
     w32(b,108,5); w32(b,112,0x100);
     w32(b,0x100+32,0x08812340);
-    w32(b,0x100+44,0x08900000); w32(b,0x100+48,0x08900020);
+    w32(b,0x100+44,0x00000F00); w32(b,0x100+48,0x00000F20);
+    b[0x150]=0xA5; b[0x151]=0x5A;
     return b;
 }
 static bool rejects(std::vector<uint8_t> b) {
+    std::vector<uint8_t> memory(0x1000, 0xCC);
     ttt_elf::ImageInfo info;
-    return !ttt_elf::validate(b.data(), b.size(), 0x0FFFFFFF, &info);
+    const bool accepted = ttt_elf::load_image(b.data(), b.size(), memory.data(), memory.size(), 0x0FFF, &info);
+    return !accepted && memory[0] == 0xCC && memory[0xFF] == 0xCC;
 }
 int main() {
     auto b=valid_elf();
     ttt_elf::ImageInfo info;
     const char* error=nullptr;
-    if (!ttt_elf::validate(b.data(),b.size(),0x0FFFFFFF,&info,&error)) {
+    std::vector<uint8_t> memory(0x1000, 0xCC);
+    if (!ttt_elf::load_image(b.data(),b.size(),memory.data(),memory.size(),0x0FFF,&info,&error)) {
         std::fprintf(stderr,"valid ELF rejected: %s\n",error?error:"unknown"); return 1;
     }
     if (info.phoff!=52 || info.phnum!=2 || info.modinfo_off!=0x100 ||
-        info.gp!=0x08812340 || info.import_begin!=0x08900000 ||
-        info.import_end!=0x08900020) return 2;
+        info.gp!=0x08812340 || info.import_begin!=0x00000F00 ||
+        info.import_end!=0x00000F20) return 2;
+    if (memory[0x50]!=0xA5 || memory[0x51]!=0x5A || memory[0x80]!=0 || memory[0xFF]!=0) return 12;
 
     auto bad=b; bad[4]=2; if (!rejects(bad)) return 3;
     bad=b; w32(bad,28,0xFFFFFFF0); if (!rejects(bad)) return 4;
@@ -46,8 +51,8 @@ int main() {
     bad=b; w32(bad,92,0x09FFFFFF); if (!rejects(bad)) return 7; // PSP RAM overrun
     bad=b; w32(bad,112,3); if (!rejects(bad)) return 8; // non-power-of-two alignment
     bad=b; w32(bad,108,4); if (!rejects(bad)) return 9; // entry not executable
-    bad=b; w32(bad,0x100+48,0x10000000); if (!rejects(bad)) return 10;
+    bad=b; w32(bad,0x100+48,0x1000); if (!rejects(bad)) return 10;
     bad=b; w32(bad,88,0xFFFFFFF0); if (!rejects(bad)) return 11; // file range overflow
-    std::puts("ELF loader validation: valid image and 9 malformed variants passed");
+    std::puts("ELF loader: segment copy, BSS zeroing, and 9 malformed images passed");
     return 0;
 }
