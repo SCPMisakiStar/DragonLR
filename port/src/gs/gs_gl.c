@@ -253,8 +253,8 @@ static int sHasClipControl;
 /* PowerVR/OpenGL diagnostics: validate the actual read/draw FBOs used by each blit
    and collect GL errors at the operation boundary instead of at an unrelated later draw. */
 static unsigned sGlDiagBlits[3], sGlDiagBadFbo[3], sGlDiagErrors[3];
-static void gl_diag_blit(unsigned kind, const char *label, int native, int target,
-                         GLuint readFbo, GLuint drawFbo) {
+static int gl_diag_blit(unsigned kind, const char *label, int native, int target,
+                        GLuint readFbo, GLuint drawFbo) {
     GLenum readStatus = glCheckFramebufferStatus(GL_READ_FRAMEBUFFER);
     GLenum drawStatus = glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER);
     GLenum error;
@@ -278,6 +278,7 @@ static void gl_diag_blit(unsigned kind, const char *label, int native, int targe
     } else if (errors != 0) {
         fprintf(stderr, "\n");
     }
+    return readStatus == GL_FRAMEBUFFER_COMPLETE && drawStatus == GL_FRAMEBUFFER_COMPLETE && errors == 0;
 }
 static void gl_diag_blit_window(void) {
     fprintf(stderr,
@@ -1395,13 +1396,16 @@ static void frame_end(void) {
             }
             glBlitFramebuffer(0, 0, GS_W * SCALE, GS_H * SCALE,
                               0, 0, GS_W * SCALE, GS_H * SCALE, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-            gl_diag_blit(0, "feedback-color-blit", d->native, d->target, sTgFbo[d->target], sScratchDraw);
+            feedbackFailed = !gl_diag_blit(0, "feedback-color-blit", d->native, d->target,
+                                           sTgFbo[d->target], sScratchDraw);
+            if (feedbackFailed) {
+                gsTargets[d->target].stale = 1;
+            }
             glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
             glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
             glEnable(GL_SCISSOR_TEST);
             haveScissor = 0;
             cur = -1;
-            feedbackFailed = 0;
             continue;
         }
         if (d->native == 5 || d->native == 4) {
