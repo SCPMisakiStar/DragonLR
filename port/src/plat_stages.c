@@ -16,7 +16,7 @@ int gPortExtraStages[PORT_STAGE_MAX];
 
 typedef struct StageAlias {
     char rel[48];   /* the path the game asks for, under the data root */
-    char target[192]; /* where it is served from */
+    char target[256]; /* where it is served from */
 } StageAlias;
 
 static StageAlias sAliases[PORT_STAGE_MAX * 2];
@@ -32,8 +32,14 @@ static long sLargest; /* the largest added stage file */
    names a size (testing: a stage put in a disc stage's place through the mods folder). */
 #define PORT_STAGE_BUF_GAME 0x6CB800
 #define PORT_STAGE_BUF_MAX 0x4000000 /* 64 MB: a larger buffer than the game's is not in its heap (Port_GameBigAlloc) */
+static int sShared; /* the first folder exists */
 static char sDir[256]; /* the folder the stages are in (plat_extras.c) */
 static char sFiles[PORT_STAGE_MAX][128];
+/* A second folder, private to the app (BT3_STAGES_PRIVATE): the maps the launcher downloaded. Read like the first one,
+   after it; a file of the same name in the first folder wins. */
+static char sPrivDir[256];
+static unsigned char sPriv[PORT_STAGE_MAX]; /* 1: this stage's file is in sPrivDir */
+static int sAddPriv;                        /* add_stage: the file being added is in sPrivDir */
 
 extern int PortExtras_Dir(const char *kind, const char *env, char *out, unsigned size);
 extern int PortExtras_Scan(const char *dir, const char *ext, char names[][128], int max);
@@ -142,7 +148,7 @@ static void add_stage(const char *file, const char *name) {
         char path[512];
         FILE *fp;
         long size = 0;
-        snprintf(path, sizeof(path), "%s/%s", sDir, file);
+        snprintf(path, sizeof(path), "%s/%s", sAddPriv ? sPrivDir : sDir, file);
         fp = fopen(path, "rb");
         if (fp != NULL) {
             fseek(fp, 0, SEEK_END);
@@ -159,6 +165,7 @@ static void add_stage(const char *file, const char *name) {
     }
     i = gPortExtraStageCount;
     snprintf(sFiles[i], sizeof(sFiles[i]), "%s", file);
+    sPriv[i] = (unsigned char)(sAddPriv != 0);
     id = PORT_STAGE_FIRST + i;
     snprintf(gPortStageNames[i], 64, "%s", name);
     gPortExtraStages[i] = id;
@@ -169,7 +176,7 @@ static void add_stage(const char *file, const char *name) {
        a sound bank at 0x14E + stage, took the place of the disc stages' own models, the first added stage that
        of stage 1: with a stage added, a one-player fight on that disc stage was given the wrong file.) */
     snprintf(sAliases[sAliasCount].rel, sizeof(sAliases[sAliasCount].rel), "pzs3us2/%05d.bin", PORT_STAGE_FILE_INDEX + i);
-    snprintf(sAliases[sAliasCount].target, sizeof(sAliases[sAliasCount].target), "%s/%s", sDir, file);
+    snprintf(sAliases[sAliasCount].target, sizeof(sAliases[sAliasCount].target), "%s/%s", sAddPriv ? sPrivDir : sDir, file);
     sAliasCount++;
 
     gPortExtraStageCount++;
@@ -205,7 +212,15 @@ void PortStages_Init(void) {
         return;
     }
     sDone = 1;
-    if (!PortExtras_Dir("stages", "BT3_STAGES", sDir, sizeof(sDir))) {
+    {
+        const char *priv = getenv("BT3_STAGES_PRIVATE");
+        sPrivDir[0] = '\0';
+        if (priv != NULL && priv[0] != '\0') {
+            snprintf(sPrivDir, sizeof(sPrivDir), "%s", priv);
+        }
+    }
+    sShared = PortExtras_Dir("stages", "BT3_STAGES", sDir, sizeof(sDir));
+    if (!sShared && sPrivDir[0] == '\0') {
         from_env();
         if (gPortExtraStageCount > 0) {
             fprintf(stderr, "bt3: stages: %d from BT3_EXTRA_STAGES (no stages folder)\n", gPortExtraStageCount);
@@ -214,7 +229,7 @@ void PortStages_Init(void) {
     }
     /* the list first (its names and its order), then whatever else is in the folder, by name */
     snprintf(path, sizeof(path), "%s/maps.txt", sDir);
-    fp = fopen(path, "rb");
+    fp = sShared ? fopen(path, "rb") : NULL;
     while (fp != NULL && fgets(line, sizeof(line), fp) != NULL) {
         char *bar, *file;
         if (line[0] == '\0' || line[0] == '#' || line[0] == '\n' || line[0] == '\r') {
@@ -233,11 +248,23 @@ void PortStages_Init(void) {
     }
     {
         static char found[PORT_STAGE_MAX][128];
-        int n = PortExtras_Scan(sDir, ".unk", found, PORT_STAGE_MAX), k;
+        int n = sShared ? PortExtras_Scan(sDir, ".unk", found, PORT_STAGE_MAX) : 0, k;
         for (k = 0; k < n; k++) {
             char name[64];
             PortExtras_NameFromFile(found[k], name, sizeof(name));
             add_stage(found[k], name);
+        }
+        if (sPrivDir[0] != '\0') {
+            int before = gPortExtraStageCount;
+            n = PortExtras_Scan(sPrivDir, ".unk", found, PORT_STAGE_MAX);
+            sAddPriv = 1;
+            for (k = 0; k < n; k++) {
+                char name[64];
+                PortExtras_NameFromFile(found[k], name, sizeof(name));
+                add_stage(found[k], name);
+            }
+            sAddPriv = 0;
+            fprintf(stderr, "bt3: stages: %d from the app's private folder\n", gPortExtraStageCount - before);
         }
     }
     if (gPortExtraStageCount > 0) {
@@ -270,11 +297,95 @@ int PortStages_Alias(const char *rel, char *out, unsigned n) {
 int PortStages_Path(int stage_id, char *out, unsigned n) {
     int index = stage_id - PORT_STAGE_FIRST;
     PortStages_Init();
-    if (index < 0 || index >= gPortExtraStageCount || sDir[0] == '\0' || sFiles[index][0] == '\0') {
+    const char *dir = index >= 0 && index < PORT_STAGE_MAX && sPriv[index] ? sPrivDir : sDir;
+    if (index < 0 || index >= gPortExtraStageCount || dir[0] == '\0' || sFiles[index][0] == '\0') {
         return 0;
     }
-    snprintf(out, n, "%s/%s", sDir, sFiles[index]);
+    snprintf(out, n, "%s/%s", dir, sFiles[index]);
     return 1;
+}
+
+/* Copies the embedded stage thumbnail without exposing trailer bytes to the game's file layer. */
+int PortStages_ReadThumbnail(int stage_id, unsigned char **data, size_t *size) {
+    char path[512];
+    FILE *fp = NULL;
+    unsigned char footer[STAGE_HD_FOOTER_SIZE];
+    unsigned char table[STAGE_HD_MAX_ENTRIES * STAGE_HD_ENTRY_SIZE];
+    unsigned char entry[STAGE_HD_ENTRY_SIZE];
+    unsigned char *png = NULL;
+    uint64_t base, trailer, table_offset, offset, bytes;
+    uint32_t count, table_crc, i, found = 0;
+    long physical_size;
+    size_t table_size;
+    int ok = 0;
+
+    if (data == NULL || size == NULL) return 0;
+    *data = NULL;
+    *size = 0;
+    if (!PortStages_Path(stage_id, path, sizeof(path))) return 0;
+    fp = fopen(path, "rb");
+    if (fp == NULL || fseek(fp, 0, SEEK_END) != 0) goto done;
+    physical_size = ftell(fp);
+    if (physical_size < STAGE_HD_FOOTER_SIZE ||
+        fseek(fp, physical_size - STAGE_HD_FOOTER_SIZE, SEEK_SET) != 0 ||
+        fread(footer, 1, sizeof(footer), fp) != sizeof(footer)) goto done;
+    if (memcmp(footer, "BT3HD01\0", 8) != 0 || stage_hd_u32(footer + 8) != 1 ||
+        stage_hd_u32(footer + 12) != STAGE_HD_FOOTER_SIZE) goto done;
+    base = stage_hd_u64(footer + 16);
+    trailer = stage_hd_u64(footer + 24);
+    table_offset = stage_hd_u64(footer + 32);
+    count = stage_hd_u32(footer + 40);
+    table_crc = stage_hd_u32(footer + 44);
+    if (base == 0 || base > (uint64_t)(physical_size - STAGE_HD_FOOTER_SIZE) ||
+        trailer != (uint64_t)physical_size - base || count == 0 || count > STAGE_HD_MAX_ENTRIES) goto done;
+    table_size = (size_t)count * STAGE_HD_ENTRY_SIZE;
+    if (table_offset < base || table_offset > (uint64_t)(physical_size - STAGE_HD_FOOTER_SIZE) ||
+        table_size > (uint64_t)(physical_size - STAGE_HD_FOOTER_SIZE) - table_offset ||
+        fseek(fp, (long)table_offset, SEEK_SET) != 0 ||
+        fread(table, 1, table_size, fp) != table_size || stage_hd_crc32(table, table_size) != table_crc) goto done;
+
+    for (i = 0; i < count; i++) {
+        const unsigned char *e = table + (size_t)i * STAGE_HD_ENTRY_SIZE;
+        uint32_t flags = stage_hd_u32(e + 20);
+        offset = stage_hd_u64(e + 24);
+        bytes = stage_hd_u64(e + 32);
+        if (bytes == 0 || offset < base || offset > table_offset || bytes > table_offset - offset) goto done;
+        if (flags == 2) {
+            if (found || stage_hd_u64(e) != 0 || stage_hd_u64(e + 8) != 0 ||
+                stage_hd_u32(e + 16) != 0 || bytes > 8u * 1024u * 1024u || bytes < 24) goto done;
+            if (fseek(fp, (long)offset, SEEK_SET) != 0 ||
+                fread(entry, 1, 24, fp) != 24 ||
+                memcmp(entry, "\x89PNG\r\n\x1a\n", 8) != 0 ||
+                memcmp(entry + 12, "IHDR", 4) != 0 ||
+                ((uint32_t)entry[16] << 24 | (uint32_t)entry[17] << 16 |
+                 (uint32_t)entry[18] << 8 | entry[19]) != 640 ||
+                ((uint32_t)entry[20] << 24 | (uint32_t)entry[21] << 16 |
+                 (uint32_t)entry[22] << 8 | entry[23]) != 360) goto done;
+            found = 1;
+        } else if (flags > 1) {
+            goto done;
+        }
+    }
+    if (!found) goto done;
+    for (i = 0; i < count; i++) {
+        const unsigned char *e = table + (size_t)i * STAGE_HD_ENTRY_SIZE;
+        if (stage_hd_u32(e + 20) == 2) {
+            offset = stage_hd_u64(e + 24);
+            bytes = stage_hd_u64(e + 32);
+            break;
+        }
+    }
+    png = (unsigned char *)malloc((size_t)bytes);
+    if (png == NULL || fseek(fp, (long)offset, SEEK_SET) != 0 ||
+        fread(png, 1, (size_t)bytes, fp) != (size_t)bytes) goto done;
+    *data = png;
+    *size = (size_t)bytes;
+    png = NULL;
+    ok = 1;
+done:
+    free(png);
+    if (fp != NULL) fclose(fp);
+    return ok;
 }
 
 int Port_StageBufSize(void) {

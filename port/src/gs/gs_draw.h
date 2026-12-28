@@ -99,6 +99,7 @@ typedef struct GsDraw {
     float blendc;
     int scissor[4]; /* x, y, width, height, at SCALE */
     int wall;       /* triangles of the wall at the edge of the map (gs_draw.c, Port_WallMesh): in-between pictures draw it anew */
+    int strip;      /* a vertex program's draw kept as a triangle strip: `first`/`count` are a range of gsVuVerts, not of gsVuIdx */
 } GsDraw;
 
 /* The formats a texture pack's replacement can be in (matches gs_texpack.h's TexPackImage.format). */
@@ -109,18 +110,18 @@ typedef struct GsDraw {
 
 /* The frame being recorded. A back end's frameEnd reads these, uploads the vertices, replays the list and
    clears the counters for the next frame. */
-extern GsDraw *gsDraws;
+extern GsDraw *gsDraws;        /* grows on demand up to MAX_DRAWS */
 extern uint32_t gsDrawCount;
-extern Vtx *gsVerts;            /* MAX_VERTS of them, malloc'd in GsGpu_Init */
+extern Vtx *gsVerts;            /* grows on demand up to MAX_VERTS */
 extern uint32_t gsVertCount;
-extern float *gsVuVerts;        /* 12 floats per vertex, as the vertex programs get them */
+extern float *gsVuVerts;        /* 12 floats per vertex; grows on demand up to MAX_VU_VERTS */
 extern uint32_t gsVuVertCount;
 /* The triangles of the vertex programs' draws: three indices into gsVuVerts each. A draw's `first` and `count`
    are a range of these. (A strip's vertices are stored once; as a list of whole triangles they were stored three
    times, 11 MB a frame in a two-player fight, built here and copied to the graphics card.) */
-extern uint32_t *gsVuIdx;
+extern uint32_t *gsVuIdx;       /* grows on demand up to MAX_VU_IDX */
 extern uint32_t gsVuIdxCount;
-extern Vu0Uniform *gsVuUni;
+extern Vu0Uniform *gsVuUni;     /* grows on demand up to MAX_VU_UNIFORMS */
 extern uint32_t gsVuUniCount;
 extern GsTarget gsTargets[MAX_TARGETS];
 extern int gsTargetCount;
@@ -152,15 +153,18 @@ extern uint64_t gGpuTexNs, gGpuPipeNs, gGpuEndNs;
 typedef struct GsBackend {
     const char *name;                     /* "vulkan", "opengl" */
     int (*init)(void);                    /* window + device + fixed pipelines + white texture; 0 = failed */
+    void (*destroy)(void);                /* release resources after a failed/aborted init, on the owning thread */
     void (*frameEnd)(void);               /* events, uploads, replay the list, present, UI, screenshots */
     void (*scaleChanged)(void);           /* gsScale just changed: wait idle, drop and rebuild what is sized */
     GsTex (*whiteTex)(void);              /* the 1x1 white texture made in init */
     GsTex (*texCreate)(uint32_t w, uint32_t h, int format, int levels); /* 0 = at capacity / unsupported */
+    int (*texFormatSupported)(int format); /* replacement texture format; false keeps the original GS texture */
     int (*texUpload)(GsTex tex, int level, uint32_t w, uint32_t h, int format, const void *px, uint32_t bytes); /* takes ownership of px; 0 = dropped */
     int (*texUploadBorrowed)(GsTex tex, int level, uint32_t w, uint32_t h, int format, const void *px, uint32_t bytes); /* does not take ownership; data valid through frameEnd */
     void (*texDestroy)(GsTex tex);
     int (*texSlotsLeft)(void);            /* how many more textures it can take this frame */
-    void (*targetEnsure)(int i);          /* create the attachments of shared target i */
+    int (*texUploadsPending)(void);        /* uploads retained for a later frame if staging could not be mapped */
+    int (*targetEnsure)(int i);           /* create the attachments of shared target i; 0 = allocation failed */
     void (*targetDrop)(int i);            /* release them */
     GsTex (*targetColor)(int i);
     GsTex (*targetAux)(int i);
@@ -178,6 +182,8 @@ extern GsBackend sGlBackend;     /* gs_gl.c */
 int GsDraw_TargetGet(uint32_t fbp, int create);
 int GsDraw_DateRegion(uint32_t k, int *x, int *y, int *w, int *h); /* what the snapshot at draw k has to cover (0: nothing) */
 
+void GsDraw_WindowDestroy(void); /* gs_draw.c: release the shared window after backend rollback */
+void GsGpu_Quit(void); /* gs_draw.c: stop the active backend on its owning thread */
 void GsGpu_TitlePoll(void); /* gs_draw.c */
 
 #endif

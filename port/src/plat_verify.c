@@ -24,6 +24,7 @@
  * file the original's" but "does this data compute the same fight". It is computed with BT3_VERIFY=0 too.
  */
 #include <pthread.h>
+#include "port_thread.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -132,6 +133,7 @@ static void finish(void) {
 }
 
 static void *verify_thread(void *arg) {
+    Port_ThreadName("bt3-verify");
     const char *root = Port_FileRoot();
     char path[700], rel[64], cache[700];
     uint32_t sig = 0;

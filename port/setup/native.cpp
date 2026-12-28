@@ -36,13 +36,10 @@ namespace {
 const char *kRomSha1 = "caee6c2269bba89fc51eea9e7beac3adbec9dc52";
 const char *kDbzpSha1 = "4f910969e05d9b25c83af7642b60da9949a4348b";
 const Uint32 kRomBase = 0x100000, kRomEnd = 0x2FF180;
-#ifdef _WIN32
-const char *kGame = "Tenkaichi3Decomp.exe";
-#else
 const char *kGame = "Tenkaichi3Decomp";
-#endif
 
 std::mutex sLock;
+std::mutex sThreadLock;
 std::vector<std::string> sLines;
 std::thread sThread;
 std::atomic<bool> sRunning(false), sCancel(false);
@@ -119,62 +116,78 @@ struct IsoFile { std::string path; Uint64 offset, size; };
 
 struct Iso {
     SDL_IOStream *io = NULL;
+    Uint64 imageSize = 0;
     std::vector<IsoFile> files;
 
     void read(Uint64 offset, void *buf, size_t n) {
-        if (SDL_SeekIO(io, (Sint64)offset, SDL_IO_SEEK_SET) < 0 || SDL_ReadIO(io, buf, n) != n) {
+        if (io == NULL || offset > imageSize || (Uint64)n > imageSize - offset ||
+            offset > (Uint64)INT64_MAX ||
+            SDL_SeekIO(io, (Sint64)offset, SDL_IO_SEEK_SET) < 0 || SDL_ReadIO(io, buf, n) != n) {
             throw Stop{"The disc image could not be read to its end. It may be incomplete."};
         }
     }
     void walk(Uint32 lba, Uint32 size, const std::string &dir, int depth) {
-        std::vector<Uint8> d(size);
-        read((Uint64)lba * 2048, d.data(), size);
-        for (size_t pos = 0; pos + 34 <= size;) {
-            Uint8 len = d[pos];
-            if (len == 0) { // records do not cross sectors: the rest of this one is empty
-                pos = (pos / 2048 + 1) * 2048;
-                continue;
-            }
-            if (pos + len > size) {
-                break;
-            }
-            Uint32 ext, bytes;
-            memcpy(&ext, &d[pos + 2], 4);
-            memcpy(&bytes, &d[pos + 10], 4);
-            Uint8 flags = d[pos + 25], nameLen = d[pos + 32];
-            std::string name((const char *)&d[pos + 33], nameLen);
-            pos += len;
-            if (nameLen == 1 && (name[0] == 0 || name[0] == 1)) {
-                continue; // this directory and its parent
-            }
-            size_t semi = name.find(';');
-            if (semi != std::string::npos) {
-                name.resize(semi);
-            }
-            if (!name.empty() && name.back() == '.') {
-                name.pop_back();
-            }
-            if (flags & 2) {
-                if (depth < 8) {
-                    walk(ext, bytes, dir + name + "/", depth + 1);
+        const Uint64 base = (Uint64)lba * 2048;
+        if (base > imageSize || (Uint64)size > imageSize - base) {
+            throw Stop{"The disc image contains an invalid directory extent."};
+        }
+        Uint8 sector[2048];
+        for (Uint64 sectorOffset = 0; sectorOffset < size;) {
+            const size_t sectorBytes = size - sectorOffset < sizeof(sector)
+                ? (size_t)(size - sectorOffset) : sizeof(sector);
+            read(base + sectorOffset, sector, sectorBytes);
+            for (size_t pos = 0; pos < sectorBytes;) {
+                Uint8 len = sector[pos];
+                if (len == 0) break; // Directory records do not cross sector boundaries.
+                if (len < 34 || (size_t)len > sectorBytes - pos) {
+                    throw Stop{"The disc image contains a damaged directory record."};
                 }
-            } else if (!files.empty() && files.back().path == dir + name) {
-                files.back().size += bytes; // a file in several extents: they follow each other
-            } else {
-                files.push_back({dir + name, (Uint64)ext * 2048, bytes});
+                Uint8 nameLen = sector[pos + 32];
+                if ((size_t)nameLen > (size_t)len - 33) {
+                    throw Stop{"The disc image contains a damaged directory name."};
+                }
+                Uint32 ext, bytes;
+                memcpy(&ext, sector + pos + 2, 4);
+                memcpy(&bytes, sector + pos + 10, 4);
+                Uint8 flags = sector[pos + 25];
+                std::string name((const char *)&sector[pos + 33], nameLen);
+                pos += len;
+                if (nameLen == 1 && (name[0] == 0 || name[0] == 1)) continue;
+                size_t semi = name.find(';');
+                if (semi != std::string::npos) name.resize(semi);
+                if (!name.empty() && name.back() == '.') name.pop_back();
+                const Uint64 extent = (Uint64)ext * 2048;
+                if (extent > imageSize || (Uint64)bytes > imageSize - extent) {
+                    throw Stop{"The disc image contains an invalid file extent."};
+                }
+                if (flags & 2) {
+                    if (depth < 8) walk(ext, bytes, dir + name + "/", depth + 1);
+                } else if (!files.empty() && files.back().path == dir + name) {
+                    if (files.back().size > UINT64_MAX - bytes) {
+                        throw Stop{"The disc image contains an oversized file."};
+                    }
+                    files.back().size += bytes; // A file in several extents: they follow each other.
+                } else {
+                    files.push_back({dir + name, extent, bytes});
+                }
             }
+            sectorOffset += sectorBytes;
         }
     }
     void open(const std::string &path) {
         Uint8 pvd[2048];
         Uint32 lba, size;
         io = SDL_IOFromFile(path.c_str(), "rb");
-        if (io == NULL) {
-            throw Stop{"The disc image could not be opened: " + path};
-        }
-        if (SDL_SeekIO(io, 16 * 2048, SDL_IO_SEEK_SET) < 0 || SDL_ReadIO(io, pvd, sizeof(pvd)) != sizeof(pvd) || pvd[0] != 1 ||
-            memcmp(pvd + 1, "CD001", 5) != 0) {
-            throw Stop{"This file is not a disc image (.iso). Compressed images (.chd, .cso, .gz) have to be converted to .iso first."};
+        if (io == NULL) throw Stop{"The disc image could not be opened: " + path};
+        const Sint64 length = SDL_GetIOSize(io);
+        if (length < 0) throw Stop{"The disc image size could not be determined."};
+        imageSize = (Uint64)length;
+        if (imageSize < 17ull * 2048 ||
+            SDL_SeekIO(io, 16 * 2048, SDL_IO_SEEK_SET) < 0 ||
+            SDL_ReadIO(io, pvd, sizeof(pvd)) != sizeof(pvd) || pvd[0] != 1 ||
+            memcmp(pvd + 1, "CD001", 5) != 0 ||
+            pvd[156] < 34 || pvd[156] > sizeof(pvd) - 156) {
+            throw Stop{"This file is not a valid disc image (.iso). Compressed images (.chd, .cso, .gz) have to be converted to .iso first."};
         }
         memcpy(&lba, pvd + 156 + 2, 4);
         memcpy(&size, pvd + 156 + 10, 4);
@@ -182,18 +195,50 @@ struct Iso {
     }
     const IsoFile *find(const char *path) {
         for (auto &f : files) {
-            if (SDL_strcasecmp(f.path.c_str(), path) == 0) {
-                return &f;
-            }
+            if (SDL_strcasecmp(f.path.c_str(), path) == 0) return &f;
         }
         return NULL;
     }
     ~Iso() {
-        if (io != NULL) {
-            SDL_CloseIO(io);
+        if (io != NULL) SDL_CloseIO(io);
+    }
+};
+class AfsTableReader {
+    Iso &iso;
+    const IsoFile &archive;
+    Uint32 count;
+    Uint32 values[8192];
+    Uint32 first = 0, loaded = 0;
+    bool ready = false;
+
+public:
+    AfsTableReader(Iso &source, const IsoFile &file, Uint32 entries)
+        : iso(source), archive(file), count(entries) {
+        if ((Uint64)count * 8 + 8 > archive.size) {
+            throw Stop{"An archive on the disc (" + archive.path + ") is damaged."};
+        }
+    }
+
+    void read(Uint32 index, Uint32 &offset, Uint32 &size) {
+        if (index >= count) {
+            throw Stop{"An archive on the disc (" + archive.path + ") is damaged."};
+        }
+        if (!ready || index < first || index >= first + loaded) {
+            first = (index / 4096) * 4096;
+            loaded = count - first;
+            if (loaded > 4096) loaded = 4096;
+            iso.read(archive.offset + 8 + (Uint64)first * 8, values, (size_t)loaded * 8);
+            ready = true;
+        }
+        const Uint32 slot = (index - first) * 2;
+        offset = values[slot];
+        size = values[slot + 1];
+        if ((Uint64)offset + size > archive.size) {
+            throw Stop{"An archive on the disc (" + archive.path + ") is damaged."};
         }
     }
 };
+
 
 std::string lower(std::string s) {
     for (auto &c : s) {
@@ -238,9 +283,68 @@ void copy_out(Iso &iso, Uint64 offset, Uint64 size, const std::string &path, std
 
 // Android storage preflight and resumable, atomic writes for the main game-data extraction.
 #ifdef BT3_ANDROID
+Uint64 sVerifiedOutputCount = 0;
+
 bool file_matches(const std::string &path, Uint64 size) {
     struct stat info;
     return stat(path.c_str(), &info) == 0 && S_ISREG(info.st_mode) && (Uint64)info.st_size == size;
+}
+
+bool regular_file_exists(const std::string &path) {
+    struct stat info;
+    return stat(path.c_str(), &info) == 0 && S_ISREG(info.st_mode);
+}
+
+bool checked_add(Uint64 &value, Uint64 amount) {
+    if (amount > UINT64_MAX - value) return false;
+    value += amount;
+    return true;
+}
+
+bool checked_mul(Uint64 a, Uint64 b, Uint64 &result) {
+    if (a != 0 && b > UINT64_MAX / a) return false;
+    result = a * b;
+    return true;
+}
+
+void verify_android_outputs(const std::string &data, Iso &iso, const std::vector<const IsoFile *> &take) {
+    Uint64 verified = 0;
+    for (const IsoFile *f : take) {
+        std::string u = upper(f->path);
+        bool afs = u.rfind("DATA/", 0) == 0 && u.size() > 4 && u.compare(u.size() - 4, 4, ".AFS") == 0;
+        if (!afs) {
+            const std::string out = data + "disc/" + u;
+            if (!file_matches(out, f->size)) {
+                throw Stop{"Verification failed: " + out + " is missing or has the wrong size."};
+            }
+            ++verified;
+            check_cancel();
+            continue;
+        }
+        Uint8 head[8];
+        Uint32 count;
+        iso.read(f->offset, head, sizeof(head));
+        memcpy(&count, head + 4, 4);
+        if (memcmp(head, "AFS\0", 4) != 0 || (Uint64)count * 8 + 8 > f->size) {
+            throw Stop{"An archive on the disc (" + f->path + ") is damaged."};
+        }
+        const std::string stem = lower(u.substr(5, u.size() - 9));
+        const std::string dir = data + stem + "/";
+        AfsTableReader table(iso, *f, count);
+        for (Uint32 i = 0; i < count; ++i) {
+            Uint32 offset, size;
+            table.read(i, offset, size);
+            char name[32];
+            snprintf(name, sizeof(name), "%05u.bin", i);
+            const std::string out = dir + name;
+            if (!file_matches(out, size)) {
+                throw Stop{"Verification failed: " + out + " is missing or has the wrong size."};
+            }
+            ++verified;
+            check_cancel();
+        }
+    }
+    sVerifiedOutputCount = verified;
 }
 
 void check_android_space(const std::string &root, const std::string &data, Iso &iso, const std::vector<const IsoFile *> &take) {
@@ -252,9 +356,10 @@ void check_android_space(const std::string &root, const std::string &data, Iso &
         if (!afs) {
             std::string out = data + "disc/" + u;
             if (!file_matches(out, f->size)) {
-                bytes += f->size;
+                if (!checked_add(bytes, f->size) || !checked_add(files, 1)) {
+                    throw Stop{"The game data size exceeds Android's supported storage accounting range."};
+                }
                 if (f->size > largest) largest = f->size;
-                files++;
             }
             continue;
         }
@@ -266,22 +371,19 @@ void check_android_space(const std::string &root, const std::string &data, Iso &
         if (memcmp(head, "AFS", 3) != 0 || head[3] != 0 || (Uint64)count * 8 + 8 > f->size) {
             throw Stop{"An archive on the disc (" + f->path + ") is damaged."};
         }
-        say(std::string("[diag] Preflight allocating AFS table: ") + f->path + " entries=" + std::to_string(count));
-        std::vector<Uint32> table((size_t)count * 2);
-        iso.read(f->offset + 8, table.data(), table.size() * sizeof(Uint32));
-        say(std::string("[diag] Preflight AFS table loaded: ") + f->path);
+        say(std::string("[diag] Preflight scanning AFS entries with bounded reads: ") + f->path + " entries=" + std::to_string(count));
         std::string stem = lower(u.substr(5, u.size() - 9)), dir = data + stem + "/";
+        AfsTableReader table(iso, *f, count);
         for (Uint32 i = 0; i < count; i++) {
-            Uint64 offset = table[i * 2], size = table[i * 2 + 1];
-            if (offset + size > f->size) {
-                throw Stop{"An archive on the disc (" + f->path + ") is damaged."};
-            }
+            Uint32 offset, size;
+            table.read(i, offset, size);
             char name[32];
             snprintf(name, sizeof(name), "%05u.bin", i);
             if (!file_matches(dir + name, size)) {
-                bytes += size;
+                if (!checked_add(bytes, size) || !checked_add(files, 1)) {
+                    throw Stop{"The game data size exceeds Android's supported storage accounting range."};
+                }
                 if (size > largest) largest = size;
-                files++;
             }
         }
     }
@@ -289,9 +391,17 @@ void check_android_space(const std::string &root, const std::string &data, Iso &
     if (statvfs(root.c_str(), &space) != 0) {
         throw Stop{"Android could not check the available storage. Check the app's storage permission and try again."};
     }
-    Uint64 available = (Uint64)space.f_bavail * (Uint64)space.f_frsize;
+    Uint64 available;
+    if (!checked_mul((Uint64)space.f_bavail, (Uint64)space.f_frsize, available)) {
+        throw Stop{"Android reported an invalid available-storage value."};
+    }
     // Reserve one 4 KiB filesystem block per output file, 5% safety margin and 16 MiB for metadata/temp files.
-    Uint64 required = bytes + files * 4096 + bytes / 20 + largest + (16ull << 20);
+    Uint64 required = bytes, blockReserve;
+    if (!checked_mul(files, 4096, blockReserve) || !checked_add(required, blockReserve) ||
+        !checked_add(required, bytes / 20) || !checked_add(required, largest) ||
+        !checked_add(required, 16ull << 20)) {
+        required = UINT64_MAX;
+    }
     if (available < required) {
         char msg[256];
         snprintf(msg, sizeof(msg),
@@ -388,6 +498,7 @@ int write_entry(Iso &iso, Uint64 offset, Uint64 size, const std::string &path, c
     while (remaining > 0) {
         size_t n = remaining < buf.size() ? (size_t)remaining : buf.size();
         try {
+            check_cancel();
             Timed t(sPerf.read);
             iso.read(offset, buf.data(), n);
         } catch (...) {
@@ -582,6 +693,9 @@ void step_data(Iso &iso, const std::string &root, const std::string &installName
         std::string u = upper(f.path);
         if (u == "SLUS_216.78" || u.rfind("BIN/", 0) == 0 || u.rfind("DATA/", 0) == 0) {
             take.push_back(&f);
+            if (f.size > UINT64_MAX - total) {
+                throw Stop{"The selected game data exceeds the installer's supported size range."};
+            }
             total += f.size;
         }
     }
@@ -597,7 +711,6 @@ void step_data(Iso &iso, const std::string &root, const std::string &installName
         say("[perf] shared app storage (this log): " +
             filesystem_of(sDiagnosticPath.substr(0, sDiagnosticPath.rfind('/'))));
     }
-    std::vector<std::pair<std::string, Uint64>> expected; // every output file and its size, checked at the end
     const Uint64 started = SDL_GetTicksNS();
     perf_reset();
 #endif
@@ -606,6 +719,9 @@ void step_data(Iso &iso, const std::string &root, const std::string &installName
     say("[diag] Extraction buffer ready.");
     int files = 0, lastPercent = -1;
     auto progress = [&](Uint64 n) {
+        if (n > UINT64_MAX - done) {
+            throw Stop{"The extraction progress exceeds the installer's supported size range."};
+        }
         done += n;
         int percent = total ? (int)(done * 100 / total) : 0;
         if (percent != lastPercent) {
@@ -624,7 +740,6 @@ void step_data(Iso &iso, const std::string &root, const std::string &installName
             SDL_CreateDirectory(out.substr(0, out.rfind('/')).c_str());
             copy_out_atomic(iso, f->offset, f->size, out, buf);
 #ifdef BT3_ANDROID
-            expected.emplace_back(out, f->size);
 #endif
             files++;
             progress(f->size);
@@ -648,30 +763,26 @@ void step_data(Iso &iso, const std::string &root, const std::string &installName
         if (memcmp(head, "AFS\0", 4) != 0 || (Uint64)count * 8 + 8 > f->size) {
             throw Stop{"An archive on the disc (" + f->path + ") is damaged."};
         }
-        say(std::string("[diag] AFS archive ") + f->path + " has " + std::to_string(count) + " entries; allocating table.");
-        std::vector<Uint32> table((size_t)count * 2);
-        iso.read(f->offset + 8, table.data(), table.size() * 4);
-        say(std::string("[diag] AFS table loaded: ") + f->path);
+        say(std::string("[diag] AFS archive ") + f->path + " has " + std::to_string(count) + " entries; reading entries on demand.");
         Uint64 inArchive = 0;
 #ifdef BT3_ANDROID
         perf_reset();
 #endif
+        AfsTableReader table(iso, *f, count);
         for (Uint32 i = 0; i < count; i++) {
 #ifdef BT3_ANDROID
             if (i != 0 && (i % 500) == 0) perf_report(f->path, i, count, dir);
 #endif
             char name[32];
             snprintf(name, sizeof(name), "%05u.bin", i);
-            if ((Uint64)table[i * 2] + table[i * 2 + 1] > f->size) {
-                throw Stop{"An archive on the disc (" + f->path + ") is damaged."};
-            }
-            copy_out_atomic(iso, f->offset + table[i * 2], table[i * 2 + 1], dir + name, buf);
+            Uint32 entryOffset, entrySize;
+            table.read(i, entryOffset, entrySize);
+            copy_out_atomic(iso, f->offset + entryOffset, entrySize, dir + name, buf);
 #ifdef BT3_ANDROID
-            expected.emplace_back(dir + name, table[i * 2 + 1]);
 #endif
             files++;
-            inArchive += table[i * 2 + 1];
-            progress(table[i * 2 + 1]);
+            inArchive += entrySize;
+            progress(entrySize);
         }
 #ifdef BT3_ANDROID
         perf_report(f->path, count, count, dir);
@@ -679,21 +790,32 @@ void step_data(Iso &iso, const std::string &root, const std::string &installName
         progress(f->size > inArchive ? f->size - inArchive : 0); // the archive's table and padding
     }
 #ifdef BT3_ANDROID
-    // The installation is marked complete only if every file is there with its full size.
-    say("[diag] Verifying " + std::to_string(expected.size()) + " extracted files.");
+    // Re-scan the source directory tables instead of retaining one path string per output.
+    say("[diag] Verifying extracted files.");
     const Uint64 verifying = SDL_GetTicksNS();
-    for (const auto &file : expected) {
-        if (!file_matches(file.first, file.second)) {
-            throw Stop{"Verification failed: " + file.first + " is missing or has the wrong size."};
-        }
-        check_cancel();
-    }
+    sVerifiedOutputCount = 0;
+    verify_android_outputs(data, iso, take);
     const Uint64 finished = SDL_GetTicksNS();
     char summary[160];
-    snprintf(summary, sizeof(summary), "[perf] total: %u files verified in %.1f s; extraction and verification %.1f s",
-             (unsigned)expected.size(), (finished - verifying) / 1e9, (finished - started) / 1e9);
+    snprintf(summary, sizeof(summary), "[perf] total: %llu files verified in %.1f s; extraction and verification %.1f s",
+             (unsigned long long)sVerifiedOutputCount, (finished - verifying) / 1e9, (finished - started) / 1e9);
     say(summary);
 #endif
+#ifdef BT3_ANDROID
+    const std::string markerPart = marker + ".part";
+    SDL_IOStream *m = SDL_IOFromFile(markerPart.c_str(), "wb");
+    if (m == NULL) {
+        throw Stop{"Could not create the installation marker in " + data + ". Check available storage and permissions."};
+    }
+    if (!SDL_CloseIO(m)) {
+        SDL_RemovePath(markerPart.c_str());
+        throw Stop{"Could not finish the installation marker in " + data + "."};
+    }
+    if (!SDL_RenamePath(markerPart.c_str(), marker.c_str())) {
+        SDL_RemovePath(markerPart.c_str());
+        throw Stop{"Could not publish the installation marker in " + data + "."};
+    }
+#else
     SDL_IOStream *m = SDL_IOFromFile(marker.c_str(), "wb");
     if (m == NULL) {
         throw Stop{"Could not create the installation marker in " + data + ". Check available storage and permissions."};
@@ -701,6 +823,7 @@ void step_data(Iso &iso, const std::string &root, const std::string &installName
     if (!SDL_CloseIO(m)) {
         throw Stop{"Could not finish the installation marker in " + data + "."};
     }
+#endif
     char line[64];
     snprintf(line, sizeof(line), "@ok %d files in gamedata/", files);
     say(line);
@@ -731,12 +854,7 @@ void step_test(const std::string &root) {
     SDL_DestroyProperties(props);
     SDL_DestroyEnvironment(env);
     if (proc == NULL) {
-#ifdef __APPLE__
-        throw Stop{std::string("The game could not be started: ") + SDL_GetError() +
-                   " (macOS may still be blocking it: see step 0 of README.txt)"};
-#else
         throw Stop{std::string("The game could not be started: ") + SDL_GetError()};
-#endif
     }
     size_t size = 0;
     int code = -1;
@@ -813,22 +931,27 @@ void step_eu(const std::string &root, const std::string &path) {
     if (memcmp(head, "AFS\0", 4) != 0 || count == 0 || (Uint64)count * 8 + 8 > afs->size) {
         throw Stop{"An archive on the European disc image (DATA/PZS3EU1.AFS) is damaged."};
     }
-    std::vector<Uint32> table((size_t)count * 2);
-    iso.read(afs->offset + 8, table.data(), table.size() * 4);
     std::vector<Uint8> buf(1 << 20);
     std::vector<Uint32> want = eu_entries();
     SDL_CreateDirectory(dir.c_str());
     int done = 0;
+    AfsTableReader table(iso, *afs, count);
     for (Uint32 e : want) {
         char name[32], line[64];
-        if (e >= count || (Uint64)table[e * 2] + table[e * 2 + 1] > afs->size) {
+        Uint32 entryOffset, entrySize;
+        if (e >= count) {
             throw Stop{"An archive on the European disc image (DATA/PZS3EU1.AFS) is damaged or not the European release's."};
         }
+        table.read(e, entryOffset, entrySize);
         snprintf(name, sizeof(name), "%05u", e);
-        copy_out(iso, afs->offset + table[e * 2], table[e * 2 + 1], dir + name + ".part", buf);
+#ifdef BT3_ANDROID
+        copy_out_atomic(iso, afs->offset + entryOffset, entrySize, dir + name + ".bin", buf);
+#else
+        copy_out(iso, afs->offset + entryOffset, entrySize, dir + name + ".part", buf);
         if (!SDL_RenamePath((dir + name + ".part").c_str(), (dir + name + ".bin").c_str())) {
             throw Stop{"Could not write " + dir + name + ".bin."};
         }
+#endif
         snprintf(line, sizeof(line), "@note %d of %d", ++done, (int)want.size());
         say(line);
         check_cancel();
@@ -846,10 +969,14 @@ void step_eu(const std::string &root, const std::string &path) {
     }
     std::string selectorDir = root + "gamedata/pzs3eu0/";
     SDL_CreateDirectory(selectorDir.c_str());
+#ifdef BT3_ANDROID
+    copy_out_atomic(iso, selector->offset + selectorEntry[0], selectorEntry[1], selectorDir + "00001.bin", buf);
+#else
     copy_out(iso, selector->offset + selectorEntry[0], selectorEntry[1], selectorDir + "00001.part", buf);
     if (!SDL_RenamePath((selectorDir + "00001.part").c_str(), (selectorDir + "00001.bin").c_str())) {
         throw Stop{"Could not write " + selectorDir + "00001.bin."};
     }
+#endif
     std::string movieDir = root + "gamedata/disc/DATA/";
     SDL_CreateDirectory((root + "gamedata/disc/").c_str());
     SDL_CreateDirectory(movieDir.c_str());
@@ -862,10 +989,14 @@ void step_eu(const std::string &root, const std::string &path) {
         throw Stop{"The European opening soundtrack has an invalid header."};
     }
     std::string dest = movieDir + "ZS3EUOP.ADX";
+#ifdef BT3_ANDROID
+    copy_out_atomic(iso, openingAudio->offset, openingAudio->size, dest, buf);
+#else
     copy_out(iso, openingAudio->offset, openingAudio->size, dest + ".part", buf);
     if (!SDL_RenamePath((dest + ".part").c_str(), dest.c_str())) {
         throw Stop{"Could not write " + dest + "."};
     }
+#endif
     say("@ok European languages and opening soundtrack: the game makes the languages at its next start");
 }
 
@@ -922,17 +1053,34 @@ void Native_SetDiagnosticPath(const std::string &path) {
     sDiagnosticPath = path;
 }
 
-void Native_Start(const std::string &root, const std::string &iso, const std::string &eu, const std::string &installName) {
-    if (sThread.joinable()) {
-        sThread.join();
+bool Native_Start(const std::string &root, const std::string &iso, const std::string &eu, const std::string &installName) {
+    try {
+        std::lock_guard<std::mutex> lifecycle(sThreadLock);
+        if (sThread.joinable()) {
+            try {
+                sThread.join();
+            } catch (...) {
+                // Do not change the running state when the previous worker could not be joined.
+                return false;
+            }
+        }
+        {
+            std::lock_guard<std::mutex> lock(sLock);
+            sLines.clear();
+        }
+        sCancel = false;
+        sRunning = true;
+        try {
+            sThread = std::thread(work, root, iso, eu, installName);
+        } catch (...) {
+            sCancel = true;
+            sRunning = false;
+            return false;
+        }
+        return true;
+    } catch (...) {
+        return false;
     }
-    {
-        std::lock_guard<std::mutex> lock(sLock);
-        sLines.clear();
-    }
-    sCancel = false;
-    sRunning = true;
-    sThread = std::thread(work, root, iso, eu, installName);
 }
 
 bool Native_Poll(std::string &line) {
@@ -949,29 +1097,50 @@ bool Native_Running() { return sRunning; }
 
 void Native_Cancel() { sCancel = true; }
 
-void Native_Join() {
-    sCancel = true;
-    if (sThread.joinable()) {
-        sThread.join();
+bool Native_Join() {
+    try {
+        std::lock_guard<std::mutex> lifecycle(sThreadLock);
+        sCancel = true;
+        if (sThread.joinable()) {
+            try {
+                sThread.join();
+            } catch (...) {
+                return false;
+            }
+        }
+        return true;
+    } catch (...) {
+        return false;
     }
 }
 
 bool Native_Installed(const std::string &root, const std::string &installName) {
-    SDL_PathInfo info;
     std::string data = root + "gamedata/" + (installName.empty() ? "" : installName + "/");
+#ifdef BT3_ANDROID
+    return regular_file_exists(data + ".installed");
+#else
+    SDL_PathInfo info;
     return SDL_GetPathInfo((data + ".installed").c_str(), &info);
+#endif
 }
 
 bool Native_EuInstalled(const std::string &root) {
+#ifdef BT3_ANDROID
+    if (!regular_file_exists(root + "gamedata/pzs3eu0/00001.bin")) return false;
+    if (!regular_file_exists(root + "gamedata/disc/DATA/ZS3EUOP.ADX")) return false;
+#else
     SDL_PathInfo info;
     if (!SDL_GetPathInfo((root + "gamedata/pzs3eu0/00001.bin").c_str(), &info)) return false;
     if (!SDL_GetPathInfo((root + "gamedata/disc/DATA/ZS3EUOP.ADX").c_str(), &info)) return false;
+#endif
     for (Uint32 e : eu_entries()) {
         char name[48];
         snprintf(name, sizeof(name), "gamedata/pzs3eu1/%05u.bin", e);
-        if (!SDL_GetPathInfo((root + name).c_str(), &info)) {
-            return false;
-        }
+#ifdef BT3_ANDROID
+        if (!regular_file_exists(root + name)) return false;
+#else
+        if (!SDL_GetPathInfo((root + name).c_str(), &info)) return false;
+#endif
     }
     return true;
 }

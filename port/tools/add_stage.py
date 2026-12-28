@@ -26,6 +26,7 @@ import argparse
 import os
 import re
 import struct
+import subprocess
 import sys
 
 # Style of the name strips: match the game's own banner lettering (Compacta + cream->orange fill, dark
@@ -218,7 +219,18 @@ def cmd_add(args):
     ext = os.path.splitext(args.source)[1] or ".unk"
     dst = slug(args.name) + ext
     import shutil
-    shutil.copyfile(args.source, os.path.join(stages, dst))
+    target = os.path.join(stages, dst)
+    if args.thumbnail is not None:
+        if not os.path.isfile(args.thumbnail):
+            print("error: thumbnail %s does not exist." % args.thumbnail, file=sys.stderr)
+            return 1
+        packer = os.path.join(os.path.dirname(os.path.abspath(__file__)), "stage_hd_pack.py")
+        result = subprocess.run([sys.executable, packer, args.source, "--thumbnail",
+                                 str(args.thumbnail), "-o", target])
+        if result.returncode != 0:
+            return result.returncode
+    else:
+        shutil.copyfile(args.source, target)
     rows.append((dst, args.name))
     write_manifest(mf, rows)
     print("installed %s as %s (id 0x%02x)" % (args.source, dst, 0x24 + len(rows) - 1))
@@ -269,6 +281,7 @@ def main():
     a = sub.add_parser("add")
     a.add_argument("source")
     a.add_argument("name")
+    a.add_argument("--thumbnail", type=pathlib.Path, help="embed a 320x180 PNG preview inside the .unk")
     a.set_defaults(func=cmd_add)
 
     r = sub.add_parser("remove")

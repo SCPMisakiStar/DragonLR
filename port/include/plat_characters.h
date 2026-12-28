@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #define PORT_CHARACTER_MAX 32
+#define PORT_CHARACTER_MAX_ASSETS 128
 #define PORT_CHARACTER_ID_CUSTOM 0x80000000u
 
 typedef struct PortCharacterInfo {
@@ -25,9 +26,25 @@ typedef enum PortCharacterResource {
     PORT_CHAR_RESOURCE_COUNT
 } PortCharacterResource;
 
+typedef struct PortCharacterAssetInfo {
+    char relative_path[512];
+    uint64_t size_bytes;
+} PortCharacterAssetInfo;
+
 /* Metadata registry and validated package resource descriptors. A package is not selectable yet. */
 void PortCharacters_Init(void);
 int PortCharacters_Count(void);
+/* Read-only package asset enumeration. The count is the startup registry snapshot;
+   GetAsset revalidates the manifest and file before returning metadata. */
+int PortCharacters_AssetCount(uint32_t runtime_id);
+int PortCharacters_GetAsset(uint32_t runtime_id, int index, PortCharacterAssetInfo *out);
+/* Stateless, silent read-only scan for the Android launcher process. */
+int PortCharacters_EnumerateDirectory(const char *directory, PortCharacterInfo *out, int capacity);
+int PortCharacters_GetPackageAssetCount(const PortCharacterInfo *info);
+int PortCharacters_GetPackageAsset(const PortCharacterInfo *info, int index, PortCharacterAssetInfo *out);
+/* Reads and validates the manifest once, returning all declared assets atomically. */
+int PortCharacters_GetPackageAssets(const PortCharacterInfo *info,
+                                    PortCharacterAssetInfo *out, int capacity);
 const PortCharacterInfo *PortCharacters_Get(int index);
 const PortCharacterInfo *PortCharacters_Find(uint32_t runtime_id);
 /* Resolve the package's independent runtime identity to its base gameplay-table identity.

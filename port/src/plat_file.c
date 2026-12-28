@@ -90,13 +90,23 @@ static const char *alias_target(const char *rel) {
 static PortFile *open_rel(const char *rel) {
     PortFile *f;
     long size = Port_FileSize(rel); /* (says so itself when the file is missing) */
+    uint64_t sectors;
 
-    if (size < 0) {
+    /* PortFile has a fixed path field; never silently redirect a long request to a truncated path. */
+    if (size < 0 || strlen(rel) >= sizeof(f->rel)) {
+        return NULL;
+    }
+    /* File_GetSize and the game's sector-byte calculations use signed 32-bit byte counts. */
+    sectors = (uint64_t)size / SECTOR + ((uint64_t)size % SECTOR != 0);
+    if (sectors > 0x7FFFFFFFULL / SECTOR) {
         return NULL;
     }
     f = Port_LowAlloc(sizeof(PortFile)); /* the game keeps the handle in a 4-byte pointer */
+    if (f == NULL) {
+        return NULL;
+    }
     snprintf(f->rel, sizeof(f->rel), "%s", rel);
-    f->sizeSct = (int32_t)((size + SECTOR - 1) / SECTOR);
+    f->sizeSct = (int32_t)sectors;
     f->stat = STAT_STOP;
     return f;
 }
@@ -145,6 +155,9 @@ int Port_FilePath(int ptid, int flid, const char *fname, char *out, int size) {
         fp = fopen(out, "rb");
     }
     if (fp == NULL) {
+        if (fname != NULL) {
+            fprintf(stderr, "[media][file] loose resource missing relative=%s attempted=%s\n", rel, out);
+        }
         return 0;
     }
     fclose(fp);
@@ -168,6 +181,7 @@ int ADXF_LoadPartitionNw(int ptid, char *fname, void *dir, void *ptinfo) {
         sPartDir[ptid & 7][n++] = (char)tolower((unsigned char)*p);
     }
     sPartDir[ptid & 7][n] = '\0';
+    fprintf(stderr, "[media][file] partition registered id=%d archive=%s directory=%s\n", ptid, fname, sPartDir[ptid & 7]);
     return 0;
 }
 
@@ -194,7 +208,8 @@ void *ADXF_Open(char *fname, void *atr) {
     }
     rel[n] = '\0';
     if (n > 4 && strcmp(&rel[n - 4], ".PSS") == 0) { /* a movie: its decoder (plat_movie.c) needs the path */
-        Port_FilePath(0, 0, &rel[10], gPortMoviePath, sizeof(gPortMoviePath));
+        int found = Port_FilePath(0, 0, &rel[10], gPortMoviePath, sizeof(gPortMoviePath));
+        fprintf(stderr, "[media][file] movie resource name=%s found=%d path=%s\n", &rel[10], found, found ? gPortMoviePath : "(not found)");
     }
     return open_rel(rel);
 }

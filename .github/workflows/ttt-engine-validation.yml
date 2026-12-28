@@ -1,0 +1,45 @@
+name: TTT engine dependency validation
+
+on:
+  push:
+    branches: [integration/android-reconstruction, refactor/engine-isolation]
+    paths:
+      - "scripts/fetch_ttt_engine.sh"
+      - "port/engines/ttt/engine.lock"
+      - "port/engines/ttt/android/java/**"
+      - "port/engines/bt3/android/java/com/dragonlr/bt3/LauncherActivity.java"
+      - "port/android/app/src/main/AndroidManifest.xml"
+      - "scripts/check_ttt_android_boundary.py"
+      - "scripts/check_ttt_runtime_packaging.py"
+      - "port/android/build.sh"
+      - "port/android/app/build.gradle"
+      - ".github/workflows/ttt-engine-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android-package-boundary:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify TTT Android package isolation
+        run: python3 scripts/check_ttt_android_boundary.py
+      - name: Verify downloadable TTT runtime stays out of the APK
+        run: python3 scripts/check_ttt_runtime_packaging.py
+
+  engine-source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch pinned TTT engine source
+        run: bash scripts/fetch_ttt_engine.sh
+
+      - name: Verify interpreter import glue
+        run: sh port/engines/ttt/source/ttt/tests/interp_glue/run.sh
+
+      - name: Verify MIPS interpreter differential behavior
+        run: sh port/engines/ttt/source/ttt/tests/interp_diff/run.sh 7 200 6

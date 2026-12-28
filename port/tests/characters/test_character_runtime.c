@@ -5,6 +5,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include "plat_character_runtime.h"
+#include "plat_characters.h"
 
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "FAILED %s:%d: %s\n", __FILE__, __LINE__, #x); return 1; } } while (0)
 
@@ -26,34 +27,57 @@ static int put_file(const char *dir, const char *name, const char *contents) {
 
 int main(void) {
     char root[] = "/tmp/bt3_character_runtime_XXXXXX";
-    char pkg[512], manifest[1024], path[512];
+    char pkg[512], effects[512], manifest[1024], path[512];
     FILE *fp;
     uint32_t id = package_hash("runtime.test");
     uint32_t got_id = 0;
     int base = -1;
     PortCharacterResourceData resource;
+    PortCharacterAssetData asset;
+    PortCharacterAssetInfo asset_info;
+    PortCharacterInfo catalog[PORT_CHARACTER_MAX];
+    PortCharacterAssetInfo catalog_asset;
     const char *files[] = {"portrait.bpe","model.bin","anim_a.bin","anim_b.bin","voice.bin","side.bin"};
     unsigned i;
 
     CHECK(mkdtemp(root) != NULL);
     snprintf(pkg, sizeof(pkg), "%s/test", root);
     CHECK(mkdir(pkg, 0700) == 0);
+    snprintf(effects, sizeof(effects), "%s/effects", pkg);
+    CHECK(mkdir(effects, 0700) == 0);
     CHECK(put_file(pkg, "portrait.bpe", "p"));
     CHECK(put_file(pkg, "model.bin", "model-bytes"));
     CHECK(put_file(pkg, "anim_a.bin", "animation-a"));
     CHECK(put_file(pkg, "anim_b.bin", "animation-b"));
     CHECK(put_file(pkg, "voice.bin", "voice"));
     CHECK(put_file(pkg, "side.bin", "side"));
+    CHECK(put_file(effects, "test.bin", "effect-payload"));
     snprintf(manifest, sizeof(manifest), "%s/character.json", pkg);
     fp = fopen(manifest, "wb");
     CHECK(fp != NULL);
     fputs("{\"schema\":2,\"package_type\":\"fighter\",\"id\":\"runtime.test\","
           "\"name\":\"Runtime Test\",\"version\":\"1\",\"base_character_id\":9,"
-          "\"assets\":[\"portrait.bpe\",\"model.bin\",\"anim_a.bin\",\"anim_b.bin\",\"voice.bin\",\"side.bin\"],"
+          "\"assets\":[\"portrait.bpe\",\"model.bin\",\"anim_a.bin\",\"anim_b.bin\",\"voice.bin\",\"side.bin\",\"effects/test.bin\"],"
           "\"resources\":{\"portrait\":\"portrait.bpe\",\"model\":\"model.bin\","
           "\"animation_a\":\"anim_a.bin\",\"animation_b\":\"anim_b.bin\","
           "\"voice\":\"voice.bin\",\"side_data\":\"side.bin\"}}", fp);
     CHECK(fclose(fp) == 0);
+    /* Launcher-side scan reuses the validator without mutating the game registry. */
+    CHECK(PortCharacters_EnumerateDirectory(root, catalog, PORT_CHARACTER_MAX) == 1);
+    CHECK(strcmp(catalog[0].package_id, "runtime.test") == 0);
+    CHECK(strcmp(catalog[0].name, "Runtime Test") == 0);
+    CHECK(catalog[0].base_character_id == 9 && catalog[0].runtime_id == id);
+    CHECK(PortCharacters_GetPackageAssetCount(&catalog[0]) == 7);
+    CHECK(PortCharacters_GetPackageAsset(&catalog[0], 0, &catalog_asset));
+    CHECK(strcmp(catalog_asset.relative_path, "portrait.bpe") == 0 && catalog_asset.size_bytes == 1);
+    CHECK(PortCharacters_GetPackageAsset(&catalog[0], 6, &catalog_asset));
+    CHECK(strcmp(catalog_asset.relative_path, "effects/test.bin") == 0);
+    CHECK(catalog_asset.size_bytes == strlen("effect-payload"));
+    CHECK(!PortCharacters_GetPackageAsset(&catalog[0], 7, &catalog_asset));
+    CHECK(catalog_asset.relative_path[0] == 0 && catalog_asset.size_bytes == 0);
+    CHECK(PortCharacters_EnumerateDirectory(NULL, catalog, PORT_CHARACTER_MAX) == -1);
+    CHECK(PortCharacters_EnumerateDirectory(root, catalog, 0) == -1);
+
     CHECK(setenv("BT3_CHARACTERS", root, 1) == 0);
     PortCharacters_Init();
 
@@ -71,6 +95,18 @@ int main(void) {
     CHECK(PortCharacterRuntime_GetInfo(0) != NULL);
     CHECK(strcmp(PortCharacterRuntime_GetInfo(0)->package_id, "runtime.test") == 0);
     CHECK(PortCharacterRuntime_GetInfo(2) == NULL);
+    CHECK(PortCharacters_AssetCount(id) == 7);
+    CHECK(PortCharacters_AssetCount(0x80000001u) == 0);
+    CHECK(PortCharacters_GetAsset(id, 0, &asset_info));
+    CHECK(strcmp(asset_info.relative_path, "portrait.bpe") == 0);
+    CHECK(asset_info.size_bytes == 1);
+    CHECK(PortCharacters_GetAsset(id, 6, &asset_info));
+    CHECK(strcmp(asset_info.relative_path, "effects/test.bin") == 0);
+    CHECK(asset_info.size_bytes == strlen("effect-payload"));
+    CHECK(!PortCharacters_GetAsset(id, 7, &asset_info));
+    CHECK(asset_info.relative_path[0] == 0 && asset_info.size_bytes == 0);
+    CHECK(!PortCharacters_GetAsset(0x80000001u, 0, &asset_info));
+
     CHECK(PortCharacterRuntime_Get(0, &got_id, &base));
     CHECK(got_id == id && base == 9);
     CHECK(PortCharacterRuntime_Load(0, PORT_CHAR_RESOURCE_MODEL, &resource));
@@ -80,6 +116,27 @@ int main(void) {
     CHECK(memcmp(resource.bytes, "model-bytes", resource.size) == 0);
     PortCharacterLoader_Release(&resource);
     CHECK(resource.bytes == NULL && resource.runtime_id == 0);
+
+    /* Generic assets must resolve through the package allow-list and the selected side. */
+    CHECK(PortCharacterRuntime_LoadAsset(0, "effects/test.bin", &asset));
+    CHECK(asset.runtime_id == id);
+    CHECK(strcmp(asset.relative_path, "effects/test.bin") == 0);
+    CHECK(asset.size == strlen("effect-payload"));
+    CHECK(asset.transfer_size == 2048);
+    CHECK(memcmp(asset.bytes, "effect-payload", asset.size) == 0);
+    for (i = asset.size; i < asset.transfer_size; i++) {
+        CHECK(((unsigned char *)asset.bytes)[i] == 0);
+    }
+    PortCharacterLoader_ReleaseAsset(&asset);
+    CHECK(asset.bytes == NULL && asset.relative_path[0] == 0);
+    CHECK(PortCharacterRuntime_LoadAsset(1, "effects/test.bin", &asset));
+    CHECK(asset.runtime_id == id);
+    PortCharacterLoader_ReleaseAsset(&asset);
+    CHECK(!PortCharacterRuntime_LoadAsset(2, "effects/test.bin", &asset));
+    CHECK(asset.bytes == NULL);
+    CHECK(!PortCharacterRuntime_LoadAsset(0, "../outside.bin", &asset));
+    CHECK(asset.bytes == NULL);
+
     CHECK(!PortCharacterRuntime_Load(2, PORT_CHAR_RESOURCE_MODEL, &resource));
     PortCharacterRuntime_Clear(0);
     CHECK(!PortCharacterRuntime_IsBound(0));
@@ -91,6 +148,9 @@ int main(void) {
         snprintf(path, sizeof(path), "%s/%s", pkg, files[i]);
         unlink(path);
     }
+    snprintf(path, sizeof(path), "%s/test.bin", effects);
+    unlink(path);
+    rmdir(effects);
     rmdir(pkg);
     rmdir(root);
     puts("character runtime bridge tests passed");

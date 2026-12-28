@@ -654,14 +654,26 @@ void EftBubble_Init(EftBTask *task) {
 
     if (gEftBubble == NULL) {
         gEftBubble = BtlPool_Alloc(BtlPool_GetCurrent(), sizeof(EftBubbleWork));
+        if (gEftBubble == NULL) {
+            BtlTask_SetDead(task);
+            return;
+        }
         memset(gEftBubble, 0, sizeof(EftBubbleWork));
     }
     if (gEftBubble->chr == NULL) {
         gEftBubble->chr = BtlPool_Alloc(BtlPool_GetCurrent(), 2 * sizeof(EftBubbleChr));
+        if (gEftBubble->chr == NULL) {
+            BtlTask_SetDead(task);
+            return;
+        }
         memset(gEftBubble->chr, 0, 2 * sizeof(EftBubbleChr));
     }
     if (gEftBubble->pool == NULL) {
         gEftBubble->pool = BtlPool_Alloc(BtlPool_GetCurrent(), EFT_BUBBLE_MAX * sizeof(EftBubble));
+        if (gEftBubble->pool == NULL) {
+            BtlTask_SetDead(task);
+            return;
+        }
         memset(gEftBubble->pool, 0, EFT_BUBBLE_MAX * sizeof(EftBubble));
     }
     stage = BtlScene_GetStageData();
@@ -677,6 +689,9 @@ void EftBubble_Init(EftBTask *task) {
 
 /* Task term: frees the pool, the per-fighter state and the state. */
 void EftBubble_Term(void) {
+    if (gEftBubble == NULL) {
+        return;
+    }
     if (gEftBubble->pool != NULL) {
         BtlPool_Free(BtlPool_GetCurrent(), gEftBubble->pool);
         gEftBubble->pool = NULL;
@@ -693,6 +708,9 @@ void EftBubble_Term(void) {
 
 /* Task update: emits from the fighters and the cameras, then moves every bubble. */
 void EftBubble_Update(void) {
+    if (gEftBubble == NULL || gEftBubble->chr == NULL || gEftBubble->pool == NULL) {
+        return;
+    }
     EftBubble_UpdateChrs();
     EftBubble_UpdateAmbient();
     EftBubble_UpdateList(&gEftBubble->head, &gEftBubble->tail);
@@ -700,11 +718,17 @@ void EftBubble_Update(void) {
 
 /* Task post-update: refreshes the TEX0 of textures 5..8. */
 void EftBubble_PostUpdate(void) {
+    if (gEftBubble == NULL) {
+        return;
+    }
     EftBubble_SetTexMode(1, 0);
 }
 
 /* Task draw: takes the rotation of the current view and draws the list. */
 void EftBubble_Draw(void) {
+    if (gEftBubble == NULL || gEftBubble->pool == NULL) {
+        return;
+    }
     if (EftStage_IsDrawOn()) {
         if (BtlStage_IsReady()) {
             Mtx_InverseRT(&gEftBubble->camMtx, &gBtlCamView->world2view2);
@@ -1227,7 +1251,7 @@ void EftBubble_DrawOne(EftBVec pos, EftBMtx m, f32 size, f32 rot, u8 r, u8 g, u8
 void EftBubble_SetTexMode(s32 a, s32 b) {
     s32 i;
 
-    if (gEftBubble->count != 0) {
+    if (gEftBubble != NULL && gEftBubble->count != 0) {
         for (i = 5; i < 9; i++) {
             gEftBubble->tex.tex[i].tex0 = EftVram_AddTex(&gEftBubble->tex.tex[i], a, b);
         }
@@ -1237,18 +1261,26 @@ void EftBubble_SetTexMode(s32 a, s32 b) {
 /* Task init: allocates the state and loads the sheet. */
 void EftStageScroll_Init(void) {
     gEftStageScroll = BtlPool_Alloc(BtlPool_GetCurrent(), sizeof(EftStageScroll));
+    if (gEftStageScroll == NULL) {
+        return;
+    }
     memset(gEftStageScroll, 0, sizeof(EftStageScroll));
     EftStageScroll_Load();
 }
 
 /* Task term. */
 void EftStageScroll_Term(void) {
-    BtlPool_Free(BtlPool_GetCurrent(), gEftStageScroll);
-    gEftStageScroll = NULL;
+    if (gEftStageScroll != NULL) {
+        BtlPool_Free(BtlPool_GetCurrent(), gEftStageScroll);
+        gEftStageScroll = NULL;
+    }
 }
 
 /* Task update: advances the scroll offset and wraps it into -size..size. Stops while paused or loading. */
 void EftStageScroll_Update(void) {
+    if (gEftStageScroll == NULL || Battle_GetWork() == NULL) {
+        return;
+    }
     if (Battle_GetWork()->flags & EFTB_BATTLE_PAUSE) {
         return;
     }
@@ -1274,6 +1306,9 @@ void EftStageScroll_Update(void) {
 
 /* Task reset: reloads the sheet (a new stage file after a stage change). */
 void EftStageScroll_Reset(void) {
+    if (gEftStageScroll == NULL) {
+        return;
+    }
     EftStageScroll_Load();
 }
 
@@ -1349,7 +1384,12 @@ void EftStageScroll_PlaceTextures(s32 tcc, s32 tfx) {
 void EftStageScroll_Load(void) {
     Vec4 dir;
     s32 v;
-    u8 *file = gCommonRes->stage;
+    u8 *file;
+
+    if (gEftStageScroll == NULL || gCommonRes == NULL || gCommonRes->stage == NULL) {
+        return;
+    }
+    file = gCommonRes->stage;
     u8 *p;
     u8 *texPack;
     f32 deg;
@@ -1386,7 +1426,7 @@ void EftStageScroll_Load(void) {
 
 /* Creates one column task from its parameters. */
 void *EftGeyser_Create(EftGeyserParam *param) {
-    if (gEftGeyserMgr == NULL) {
+    if (gEftGeyserMgr == NULL || gEftGeyserMgr->list == NULL) {
         return NULL;
     }
     return BtlTaskList_AddTail(gEftGeyserMgr->list, gEftGeyserClass, param);
@@ -1430,8 +1470,16 @@ void EftGeyser_MgrInit(EftBTask *task) {
     s32 i;
 
     gEftGeyserMgr = BtlPool_Alloc(BtlPool_GetCurrent(), sizeof(EftGeyserMgr));
+    if (gEftGeyserMgr == NULL) {
+        return;
+    }
     memset(gEftGeyserMgr, 0, sizeof(EftGeyserMgr));
     gEftGeyserMgr->list = BtlTask_CreateChildList(task, count + 1, sizeof(EftGeyser));
+    if (gEftGeyserMgr->list == NULL) {
+        BtlPool_Free(BtlPool_GetCurrent(), gEftGeyserMgr);
+        gEftGeyserMgr = NULL;
+        return;
+    }
     EftTexSet_Load32(&gEftGeyserMgr->tex, BtlScene_GetPackEntry(stage, 0x12));
     res = BtlStage_GetFxResA2();
     if (res != NULL) {
@@ -1462,12 +1510,17 @@ void EftGeyser_MgrInit(EftBTask *task) {
 
 /* Manager term. */
 void EftGeyser_MgrTerm(void) {
-    BtlPool_Free(BtlPool_GetCurrent(), gEftGeyserMgr);
-    gEftGeyserMgr = NULL;
+    if (gEftGeyserMgr != NULL) {
+        BtlPool_Free(BtlPool_GetCurrent(), gEftGeyserMgr);
+        gEftGeyserMgr = NULL;
+    }
 }
 
 /* Manager update: refreshes the TEX0 of texture 1 while any column exists. */
 void EftGeyser_MgrUpdate(void) {
+    if (gEftGeyserMgr == NULL || gEftGeyserMgr->list == NULL) {
+        return;
+    }
     if (((s32 *)gEftGeyserMgr->list)[1] != 0) {
         gEftGeyserMgr->tex.tex[1].tex0 = EftVram_AddTex(&gEftGeyserMgr->tex.tex[1], 1, 0);
     }
@@ -1477,6 +1530,9 @@ void EftGeyser_MgrUpdate(void) {
 void EftGeyser_Init(EftBTask *task, EftGeyserParam *param) {
     EftGeyser *w = task->work;
 
+    if (task == NULL || w == NULL || param == NULL || gEftGeyserMgr == NULL) {
+        return;
+    }
     memset(w, 0, sizeof(EftGeyser));
     w->init = *param;
     w->cur = *param;

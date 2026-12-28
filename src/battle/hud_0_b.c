@@ -231,43 +231,7 @@ u16 *BtlMenu_GetText(s32 n) {
 
 /* Text of a menu item. */
 u16 *BtlMenu_GetItemText(s32 n) {
-#ifdef PORT
-    /* Tenkaichi Budokai Online's sparring fight goes back to its search, and its pause menu says so */
-    static const char from[] = "Return to Character Select";
-    static const char to[] = "Back to Budokai Online";
-    static u16 line[32];
-    extern s32 gPortTboSpar; /* menu/port_tbo.c */
-    u16 *s;
-
-    if (n >= 0x6FFE) { /* the port's own (port/src/spec_menu.c): a lobby's "Back to the Lobby" (0x6FFE), a spectator's
-                          own pause menu (0x6FFF its header, 0x7000 on its items) */
-        extern u16 *PortSpecMenu_Text(s32 k);
-        return PortSpecMenu_Text(n == 0x6FFE ? 8 : n == 0x6FFF ? 7 : n - 0x7000);
-    }
-    s = BtlMenu_GetText(n + 8);
-    if (gPortTboSpar) {
-        u16 *t = *s == 0xFEFF ? s + 1 : s;
-        s32 i;
-
-        for (i = 0; from[i] != 0 && t[i] == (u8)from[i]; i++) {
-        }
-        if (from[i] == 0 && t[i] == 0) {
-            u16 *d = line;
-
-            if (*s == 0xFEFF) {
-                *d++ = 0xFEFF;
-            }
-            for (i = 0; to[i] != 0; i++) {
-                d[i] = (u8)to[i];
-            }
-            d[i] = 0;
-            return line;
-        }
-    }
-    return s;
-#else
     return BtlMenu_GetText(n + 8);
-#endif
 }
 
 /* Text of the controls page for a pad type and a control configuration. */
@@ -505,19 +469,6 @@ void BtlMenu_Draw(u64 **pkt, BtlMenu *menu) {
                         Font_SetColorRGBA(0x89, 0xC3, 0xE5, 0x80);
                     }
                     text = menu->items[i].text[pad];
-#ifdef PORT
-                    if (text == 0x6FFF) { /* a header row in letters (a spectator's own pause menu, port/src/spec_menu.c:
-                                             its note where the battle's menus have their title picture) */
-                        extern u16 *PortSpecMenu_Text(s32 k);
-
-                        Font_PushCursor();
-                        Font_SetHome(0x100, ty + 0xE);
-                        Font_SetColorRGBA(0xFF, 0xB0, 0x40, 0x80);
-                        Font_Print(PortSpecMenu_Text(7));
-                        Font_PopCursor();
-                        continue;
-                    }
-#endif
                     if (text >= 0) {
                         Font_Print(BtlMenu_GetItemText(text));
                         Font_NewLine();

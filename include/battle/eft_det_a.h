@@ -196,7 +196,8 @@ typedef struct StgGroundOut {
 typedef struct StgGroundCtx {
     /* 0x0 */ StgGroundOut *out;
     /* 0x4 */ f32 minY;         /* only ground below this height counts (+Y is down) */
-} StgGroundCtx; /* size 0x8 */
+    /* 0x8 */ s32 allowNoSolid; /* temporary landing exception for the active KO replacement */
+} StgGroundCtx; /* size 0xC */
 
 /* A body part of a fighter object: the volumes a hit is tested against. */
 typedef struct EftDetPart {
@@ -388,6 +389,10 @@ void StgGround_ExtendBoxDown(EftDetBox *box);
 s32 StgGround_TestTri(StgGroundOut *out, EftDetTri *tri, s32 flags, f32 minY);
 s32 StgGround_Cb(EftDetNode *node, StgGroundCtx *ctx);
 void StgGround_Probe(s32 zone, EftDetBox *box, StgGroundOut *out, f32 minY);
+void StgGround_ProbeSwitch(s32 objId, s32 zone, EftDetBox *box, StgGroundOut *out, f32 minY);
+void StgGround_SetSwitchObjId(s32 objId);
+void StgGround_ClearSwitchObjId(s32 objId);
+s32 StgGround_IsSwitchObj(s32 objId);
 void StgGround_UpdateFighter(EftDetObj *obj);
 
 #endif

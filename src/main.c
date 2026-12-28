@@ -1,6 +1,7 @@
 #include "common.h"
 #include "main.h"
 #include "sys/heap.h"
+#include "sys/job.h"
 #include "sys/file.h"
 #include "sys/dma.h"
 
@@ -39,7 +40,6 @@ extern void Common_LoadBoot(void);
 extern void Common_Reload(void);
 extern void Progress_Init(void);
 extern void Save_Init(void);
-extern void Job_Init(void);
 extern void Vu0_Init(void);
 extern void Dbg_Init(void);
 extern void Pad_Init(void);
@@ -52,6 +52,9 @@ extern void Sys_InitIopHeap(void);
 
 extern void Progress_Main(s32); /* DBZP.BIN entry: menu / mode dispatcher */
 extern void Battle_Main(s32);
+#ifdef PORT
+extern int gPortMenuTouch;
+#endif
 
 extern OverlayEntry gOverlayTbl[];
 extern u8 MainMenu_StartBallLoops[]; /* overlay load address */
@@ -59,8 +62,7 @@ extern u8 MainMenu_StartBallLoops[]; /* overlay load address */
 /* Program entry called by crt0: runs the game, which never returns. (The compiler adds the call to __main, the static
  * constructor runner, by itself.) */
 s32 main(void) {
-    Game_Main();
-    return 0;
+    return Game_Main();
 }
 
 /* Reads overlay `idx` from disc to its fixed address, retrying until the open and the read succeed. */
@@ -128,11 +130,13 @@ void Sys_LoadIopModules(void) {
 }
 
 /* Initialises every subsystem in order, then alternates forever between the menu overlay and a battle. */
-void Game_Main(void) {
+s32 Game_Main(void) {
     Sys_RebootIop();
     Sys_LoadIopModules();
     ChangeThreadPriority(GetThreadId(), 2);
-    Heap_Init();
+    if (!Heap_Init()) {
+        return 1;
+    }
     Gfx_Init();
     Snd_Init();
     File_Init();
@@ -142,7 +146,9 @@ void Game_Main(void) {
     Common_Reload();
     Progress_Init();
     Save_Init();
-    Job_Init();
+    if (!Job_Init()) {
+        return 1;
+    }
     Vu0_Init();
     Dma_InitBuffers();
     Dbg_Init();
@@ -154,7 +160,13 @@ void Game_Main(void) {
     PadWatch_Init();
     for (;;) {
         Overlay_Load(0);
+#ifdef PORT
+        gPortMenuTouch = 1; /* every 2D menu takes touch gestures (the overlay turns them into pad presses) */
+#endif
         Progress_Main(0);
+#ifdef PORT
+        gPortMenuTouch = 0; /* a fight is played with the on-screen buttons only */
+#endif
         Battle_Main(0);
     }
 }

@@ -12,8 +12,6 @@
  * from the versus mode's archive (gMenuArc5, as Duel_Main reads it).
  */
 
-extern s32 PortTbo_Run(void); /* menu/port_tbo.c: 1 = left for "Train While Waiting" (its fight is set up) */
-
 s32 gPortScreen;
 
 /* ---------------------------------------------------------------------------------------------- how a screen draws
@@ -148,25 +146,36 @@ s32 Ps_Wrap(s32 v, s32 lo, s32 hi) {
 extern int Port_PageAspectMilli(void); /* port/src/plat_stub.c: the shape the menus are shown in (4:3 with "4:3 in menus", else the window's), width / height * 1000 */
 
 static f32 sPsPx, sPsPy, sPsPw = 512.0f, sPsPh = 448.0f; /* the page on the screen, set once a frame */
+static f32 sPsShift; /* a page coming in (Tb_PageIn): what it draws is moved this far right (from the left, as the hub's bars come) */
+static s32 sPsRaw; /* 1: the page is the GS's own 512 x 448 and the letters are not narrowed (a screen the renderer already shows at its true shape) */
+static s32 sPsSharpText; /* glyphs are already antialiased by the TrueType rasterizer: do not soften them again */
 static s32 sPsAlign;                                      /* 0 a line starts at its x, 1 is centred on it, 2 ends there */
 
-void Ps_PageSet(void) {
-    f32 aspect = (f32)Port_PageAspectMilli() / 1000.0f;
-    f32 page = 4.0f / 3.0f;
-
-    if (aspect >= page) { /* wider: the whole height, the grounds at the sides */
-        sPsPh = 448.0f;
-        sPsPw = 512.0f * page / aspect;
-    } else {
+/* A screen drawn in the GS's own coordinates, like a Flash movie's clips (menu_x_c.c's MISC row among the Options
+   plates): no page of its own, letters at the width the renderer already gives that screen. 0 gives the page back. */
+void Ps_PageGs(s32 on) {
+    sPsRaw = on != 0;
+    if (on) {
+        sPsPx = 0.0f;
+        sPsPy = 0.0f;
         sPsPw = 512.0f;
-        sPsPh = 448.0f * aspect / page;
+        sPsPh = 448.0f;
+        sPsShift = 0.0f;
     }
-    sPsPx = (512.0f - sPsPw) * 0.5f;
-    sPsPy = (448.0f - sPsPh) * 0.5f;
 }
 
-/* A page coming in (Tb_PageIn): what it draws is moved this far right (from the left, as the hub's bars come). */
-static f32 sPsShift;
+void Ps_PageSet(void) {
+    /* The GS viewport already follows the selected display aspect ratio.
+       Keep the menu's native 512x448 coordinate system: the renderer expands
+       its page horizontally, while Port_MenuTextNarrow() compensates glyph
+       width so text stays crisp and keeps its intended letter proportions. */
+    sPsRaw = 0;
+    sPsPw = 512.0f;
+    sPsPh = 448.0f;
+    sPsPx = 0.0f;
+    sPsPy = 0.0f;
+}
+
 
 void Ps_SetShift(f32 x) {
     sPsShift = x;
@@ -177,9 +186,21 @@ f32 Ps_X(f32 x) {
 }
 
 
-/* Where the window's left edge is, in the page's units (0 on a 4:3 window, less on a wider one). */
+/* Visible viewport edges in page coordinates. The virtual page grows with the device aspect ratio. */
 f32 Ps_Left(void) {
     return -sPsPx * 512.0f / sPsPw;
+}
+
+f32 Ps_Right(void) {
+    return Ps_Left() + 512.0f * 512.0f / sPsPw;
+}
+
+f32 Ps_Top(void) {
+    return -sPsPy * 448.0f / sPsPh;
+}
+
+f32 Ps_Bottom(void) {
+    return Ps_Top() + 448.0f * 448.0f / sPsPh;
 }
 
 f32 Ps_Y(f32 y) {
@@ -211,7 +232,7 @@ void Ps_SpriteScreen(s32 id, f32 x0, f32 y0, f32 x1, f32 y1, f32 u0, f32 v0, f32
     p[1] = 0x42; /* ALPHA_1: blended by the source's alpha */
     p += 2;
     p[0] = 0x60;
-    p[1] = 0x14; /* TEX1_1: bilinear */
+    p[1] = sPsSharpText ? 0 : 0x14; /* TEX1_1: nearest for antialiased glyphs, bilinear for artwork */
     p += 2;
     p[0] = 0x30000;
     p[1] = 0x47; /* TEST_1: no alpha test, depth always passes */
@@ -347,12 +368,16 @@ void Ps_Align(s32 align) {
 }
 
 
-/* Across, a letter's share of the page: the page is stretched to the picture's width, so with the menu layout
-   "Widescreen" in a wider picture the letters are narrowed by as much, and keep their shape (plat_stub.c) */
-extern float Port_MenuTextNarrow(void);
+/* The multiplayer screen is rendered into the 512x448 game buffer and then that buffer is expanded to
+   Port_PageAspectMilli() by the final blit (gs_gpu.c). Counter that exact horizontal expansion here, regardless
+   of the user's global menu-layout preference: this screen's text must keep its size and glyph proportions. */
+static f32 ps_narrow(void) {
+    int aspect = Port_PageAspectMilli();
+    return sPsRaw || aspect <= 1333 ? 1.0f : 1333.333f / (f32)aspect;
+}
 
 f32 Ps_TextWidth(char *str, f32 scale) {
-    return (f32)PortTbo_TextMeasure(str, 0) / 1000.0f * PS_CELL_UNITS * scale * PS_CAP_OF_CELL * PS_UNIT_X * Port_MenuTextNarrow();
+    return (f32)PortTbo_TextMeasure(str, 0) / 1000.0f * PS_CELL_UNITS * scale * PS_CAP_OF_CELL * PS_UNIT_X * ps_narrow();
 }
 
 /* Where a line of `scale` starts (its y) for its capitals to be centred on `middle`. */
@@ -385,15 +410,17 @@ u32 Ps_Mix(u32 a, u32 b, f32 t) {
    `top` to `bottom` in that many bands. */
 void Ps_Line(s32 id, f32 x, f32 base, f32 cap, f32 fit, u32 top, u32 bottom, u32 line, s32 bands, s32 alpha) {
     f32 ky = cap / 1000.0f;
-    f32 kx = ky * fit * PS_UNIT_X * Port_MenuTextNarrow();
+    f32 kx = ky * fit * PS_UNIT_X * ps_narrow();
     f32 x0 = x - (f32)PortTbo_TextInfo(id, 4) * kx;
     f32 x1 = x0 + (f32)PortTbo_TextInfo(id, 1) * kx;
     f32 y0 = base - (f32)PortTbo_TextInfo(id, 3) * ky;
     f32 h = (f32)PortTbo_TextInfo(id, 2) * ky;
     s32 band;
 
+    sPsSharpText = 1;
     if (bands == 0) {
         Ps_Sprite(id, x0, y0, x1, y0 + h, 0.0f, 0.5f, 1.0f, 1.0f, Ps_Tint(line), alpha);
+        sPsSharpText = 0;
         return;
     }
     for (band = 0; band < bands; band++) {
@@ -403,6 +430,7 @@ void Ps_Line(s32 id, f32 x, f32 base, f32 cap, f32 fit, u32 top, u32 bottom, u32
         Ps_Sprite(id, x0, y0 + h * t0, x1, y0 + h * t1, 0.0f, t0 * 0.5f, 1.0f, t1 * 0.5f,
                   Ps_Tint(Ps_Mix(top, bottom, ((f32)band + 0.5f) / (f32)bands)), alpha);
     }
+    sPsSharpText = 0;
 }
 
 /* A line of letters with independent horizontal and vertical size, and an optional outer border. */
@@ -419,7 +447,7 @@ void Ps_TextExOuterXY(f32 x, f32 y, char *str, f32 scaleX, f32 scaleY, f32 width
     if (str[0] == 0 || (id = PortTbo_TextId(str, 0)) < 0) {
         return;
     }
-    w = (f32)PortTbo_TextInfo(id, 0) / 1000.0f * PS_CELL_UNITS * scaleX * PS_CAP_OF_CELL * PS_UNIT_X * Port_MenuTextNarrow();
+    w = (f32)PortTbo_TextInfo(id, 0) / 1000.0f * PS_CELL_UNITS * scaleX * PS_CAP_OF_CELL * PS_UNIT_X * ps_narrow();
     if (width > 0.0f && w > width) {
         fit = width / w;
         if (fit < 0.6f) {
@@ -477,7 +505,7 @@ void Ps_Heading(f32 x, f32 y, char *str, f32 scale, f32 width, s32 alpha) {
     if (str[0] == 0 || (id = PortTbo_TextId(str, 2)) < 0) {
         return;
     }
-    w = (f32)PortTbo_TextInfo(id, 0) / 1000.0f * cap * PS_UNIT_X * Port_MenuTextNarrow();
+    w = (f32)PortTbo_TextInfo(id, 0) / 1000.0f * cap * PS_UNIT_X * ps_narrow();
     if (width > 0.0f && w > width) {
         fit = width / w;
         if (fit < 0.6f) {
@@ -490,18 +518,20 @@ void Ps_Heading(f32 x, f32 y, char *str, f32 scale, f32 width, s32 alpha) {
     } else if (sPsAlign == 2) {
         x -= w;
     }
-    kx = ky * fit * PS_UNIT_X * Port_MenuTextNarrow();
+    kx = ky * fit * PS_UNIT_X * ps_narrow();
     x0 = x - (f32)PortTbo_TextInfo(id, 4) * kx;
     y0 = y + cell * PS_BASE_OF_CELL - (f32)PortTbo_TextInfo(id, 3) * ky;
+    sPsSharpText = 1;
     Ps_Sprite(id, x0, y0, x0 + (f32)PortTbo_TextInfo(id, 1) * kx, y0 + (f32)PortTbo_TextInfo(id, 2) * ky, 0.0f, 0.0f, 1.0f, 1.0f,
               Ps_Tint(0xFFFFFF), alpha);
+    sPsSharpText = 0;
 }
 
 /* ---- the talk box's letters: capitals 11.5 units high, the baseline 18.25 down (about the size of the main
    menu's own), white with a thin dark edge ---- */
 
 f32 Ps_MsgWidth(char *str, f32 scale) {
-    return (f32)PortTbo_TextMeasure(str, 1) / 1000.0f * PS_MSG_CAP * scale * PS_UNIT_X * Port_MenuTextNarrow();
+    return (f32)PortTbo_TextMeasure(str, 1) / 1000.0f * PS_MSG_CAP * scale * PS_UNIT_X * ps_narrow();
 }
 
 void Ps_Msg(f32 x, f32 y, char *str, f32 scale, s32 alpha) {
@@ -620,6 +650,346 @@ void Ps_Disc(f32 cx, f32 cy, f32 r, u32 mid, u32 edge) {
 
 
 
+/* Local multiplayer entry: UDP host/join over Wi-Fi, hotspot, or an IP-routed VPN. */
+static s32 PortMultiplayer_Run(void) {
+    static char *const transports[] = {
+        "Conexion IP (Wi-Fi / Hotspot / VPN)", "Bluetooth", "Volver"
+    };
+    static char *const hostJoin[] = { "Crear partida", "Buscar partida", "Volver" };
+    static char *const keys[] = {
+        "1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0",
+        "Borrar", "Conectar", "Volver"
+    };
+    extern void Port_SessionRequest(int role, const char *address, int port);
+    extern int Port_SessionCan(void);
+    extern int Port_NetActive(void);
+    extern int Port_NetConnecting(void);
+    extern void Port_LanInstall(void);
+    extern int Port_LanDiscoveryStart(void);
+    extern int Port_LanDiscoveryPoll(char *address, int capacity);
+    extern void Port_LanDiscoveryStop(void);
+    extern void Port_SessionRequestBluetooth(int role, const char *address);
+    extern int Port_BluetoothDiscoveryStart(void);
+    extern void Port_BluetoothDiscoveryStop(void);
+    extern int Port_BluetoothDeviceCount(void);
+    extern int Port_BluetoothStatus(void);
+    extern void Port_BluetoothDeviceName(int index, char *out, int capacity);
+    extern void Port_BluetoothDeviceAddress(int index, char *out, int capacity);
+    s32 page = 0, selected = 0, notice = -1, leaving = 0;
+    s32 keySelected = 0, manualFromSearch = 0;
+    s32 waitingBluetooth = 0, waitReturnPage = 1, waitGrace = 0;
+    char address[16] = "";
+    char foundAddress[16] = "";
+
+    ColorFade_StartIn(0, 0, 0, 0x14);
+    while (1) {
+        Gfx_BeginFrame();
+        Pad_Update();
+        Snd_Update();
+        ColorFade_Update();
+        Ps_PageSet();
+        Ps_PromptsClear();
+
+        if (!leaving && !ColorFade_IsFadingOut()) {
+            if (page == 6) {
+                if (gPad[0].gamePressed & PADG_TRIANGLE) {
+                    extern void Port_SessionCancel(void);
+                    Port_SessionCancel();
+                    page = waitReturnPage;
+                    selected = 0;
+                    waitGrace = 0;
+                } else if (waitGrace > 0) {
+                    waitGrace--;
+                } else if (!Port_NetConnecting() && !Port_NetActive()) {
+                    page = 7;
+                    selected = 0;
+                }
+            } else if (page == 7) {
+                if ((gPad[0].gamePressed & 0x200) || (gPad[0].gamePressed & 0x400)) {
+                    page = waitReturnPage;
+                    selected = 0;
+                }
+            } else if (page == 0) {
+                Ps_Move(&selected, 3);
+                if (gPad[0].gamePressed & 0x200) {
+                    if (selected == 2) {
+                        leaving = 1;
+                        ColorFade_StartOut(0, 0, 0, 0x14);
+                    } else if (selected == 1) {
+                        page = 4;
+                        selected = 0;
+                        notice = -1;
+                    } else {
+                        page = 1;
+                        selected = 0;
+                        notice = -1;
+                    }
+                } else if (gPad[0].gamePressed & 0x400) {
+                    leaving = 1;
+                    ColorFade_StartOut(0, 0, 0, 0x14);
+                }
+            } else if (page == 1) {
+                Ps_Move(&selected, 3);
+                if (gPad[0].gamePressed & 0x200) {
+                    if (selected == 2) {
+                        page = 0;
+                        selected = 0;
+                    } else if (!Port_SessionCan()) {
+                        notice = 2;
+                    } else if (selected == 0) {
+                        Port_SessionRequest(1, "", 28000);
+                        waitingBluetooth = 0;
+                        waitReturnPage = 1;
+                        waitGrace = 60;
+                        page = 6;
+                        selected = 0;
+                    } else {
+                        Port_LanInstall();
+                        (void)Port_LanDiscoveryStart();
+                        page = 3;
+                        selected = 0;
+                        notice = -1;
+                    }
+                } else if (gPad[0].gamePressed & 0x400) {
+                    page = 0;
+                    selected = 0;
+                }
+            } else if (page == 4) {
+                Ps_Move(&selected, 3);
+                if (gPad[0].gamePressed & 0x200) {
+                    if (selected == 2) {
+                        page = 0;
+                        selected = 1;
+                    } else if (!Port_SessionCan()) {
+                        notice = 2;
+                    } else if (selected == 0) {
+                        Port_SessionRequestBluetooth(1, "");
+                        waitingBluetooth = 1;
+                        waitReturnPage = 4;
+                        waitGrace = 60;
+                        page = 6;
+                        selected = 0;
+                    } else {
+                        (void)Port_BluetoothDiscoveryStart();
+                        page = 5;
+                        selected = 0;
+                        notice = -1;
+                    }
+                } else if (gPad[0].gamePressed & 0x400) {
+                    page = 0;
+                    selected = 1;
+                }
+            } else if (page == 5) {
+                s32 deviceCount = Port_BluetoothDeviceCount();
+                s32 shown = deviceCount > 6 ? 6 : deviceCount;
+                Ps_Move(&selected, shown + 2);
+                if (gPad[0].gamePressed & 0x200) {
+                    if (selected < shown) {
+                        char deviceAddress[32];
+                        Port_BluetoothDeviceAddress(selected, deviceAddress, sizeof(deviceAddress));
+                        Port_BluetoothDiscoveryStop();
+                        if (deviceAddress[0] != '\\0') {
+                            Port_SessionRequestBluetooth(2, deviceAddress);
+                            waitingBluetooth = 1;
+                            waitReturnPage = 4;
+                            waitGrace = 60;
+                            page = 6;
+                            selected = 0;
+                        } else {
+                            notice = 4;
+                        }
+                    } else if (selected == shown) {
+                        (void)Port_BluetoothDiscoveryStart();
+                        selected = 0;
+                        notice = -1;
+                    } else {
+                        Port_BluetoothDiscoveryStop();
+                        page = 4;
+                        selected = 1;
+                    }
+                } else if (gPad[0].gamePressed & 0x400) {
+                    Port_BluetoothDiscoveryStop();
+                    page = 4;
+                    selected = 1;
+                }
+            } else if (page == 3) {
+                if (Port_LanDiscoveryPoll(foundAddress, sizeof(foundAddress))) {
+                    Port_LanDiscoveryStop();
+                    Port_SessionRequest(2, foundAddress, 28000);
+                    waitingBluetooth = 0;
+                    waitReturnPage = 1;
+                    waitGrace = 60;
+                    page = 6;
+                    selected = 0;
+                } else if (gPad[0].gamePressed & PADG_SQUARE) {
+                    Port_LanDiscoveryStop();
+                    manualFromSearch = 1;
+                    page = 2;
+                    keySelected = 0;
+                    address[0] = '\0';
+                    notice = -1;
+                } else if (gPad[0].gamePressed & PADG_CIRCLE) {
+                    Port_LanDiscoveryStop();
+                    page = 1;
+                    selected = 1;
+                }
+            } else {
+                Ps_Move(&keySelected, 14);
+                if (gPad[0].gamePressed & 0x200) {
+                    if (keySelected <= 10) {
+                        int n = (int)strlen(address);
+                        if (n < 15) {
+                            address[n] = keys[keySelected][0];
+                            address[n + 1] = '\0';
+                        }
+                    } else if (keySelected == 11) {
+                        int n = (int)strlen(address);
+                        if (n > 0) address[n - 1] = '\0';
+                    } else if (keySelected == 12) {
+                        if (address[0] != '\0') {
+                            Port_LanDiscoveryStop();
+                            Port_SessionRequest(2, address, 28000);
+                            waitingBluetooth = 0;
+                            waitReturnPage = 1;
+                            waitGrace = 60;
+                            page = 6;
+                            selected = 0;
+                        } else {
+                            notice = 3;
+                        }
+                    } else {
+                        if (manualFromSearch) {
+                            (void)Port_LanDiscoveryStart();
+                            page = 3;
+                            manualFromSearch = 0;
+                        } else {
+                            page = 1;
+                            selected = 1;
+                        }
+                    }
+                } else if (gPad[0].gamePressed & 0x400) {
+                    if (manualFromSearch) {
+                        (void)Port_LanDiscoveryStart();
+                        page = 3;
+                        manualFromSearch = 0;
+                    } else {
+                        page = 1;
+                        selected = 1;
+                    }
+                }
+            }
+        }
+
+        Ps_ScreenQuad(0.0f, 0.0f, 512.0f, 0.0f, 0.0f, 448.0f, 512.0f, 448.0f,
+                      Ps_Rgba(5, 10, 24, 0xA0), Ps_Rgba(5, 10, 24, 0xA0),
+                      Ps_Rgba(5, 10, 24, 0xA0), Ps_Rgba(5, 10, 24, 0xA0));
+        Ps_ScreenQuad(28.0f, 32.0f, 484.0f, 32.0f, 28.0f, 414.0f, 484.0f, 414.0f,
+                      Ps_Rgba(14, 32, 58, 0xE0), Ps_Rgba(14, 32, 58, 0xE0),
+                      Ps_Rgba(7, 16, 34, 0xE0), Ps_Rgba(7, 16, 34, 0xE0));
+        Ps_Heading(256.0f, 62.0f, "Multijugador", 1.25f, 390.0f, 0x80);
+
+        if (page == 0) {
+            s32 i;
+            for (i = 0; i < 3; i++) {
+                Ps_Text(88.0f, 170.0f + (f32)i * 58.0f, transports[i], 1.02f, 360.0f, i == selected ? 1 : 0);
+            }
+            Ps_Text(256.0f, 350.0f, selected == 1
+                    ? "Bluetooth Classic independiente para dos jugadores."
+                    : "Wi-Fi, hotspot y VPN comparten el transporte IP.", 0.80f, 390.0f, 0);
+        } else if (page == 1) {
+            s32 i;
+            for (i = 0; i < 3; i++) {
+                Ps_Text(88.0f, 170.0f + (f32)i * 54.0f, hostJoin[i], 1.12f, 330.0f, i == selected ? 1 : 0);
+            }
+            Ps_Text(256.0f, 330.0f, "Puerto de partida: 28000", 0.90f, 390.0f, 3);
+            if (notice == 2) {
+                Ps_Text(256.0f, 365.0f, "La sesion aun no esta disponible en este arranque.", 0.76f, 390.0f, 4);
+            } else {
+                Ps_Text(256.0f, 365.0f, "Buscar partida detecta anfitriones automaticamente.", 0.80f, 390.0f, 0);
+            }
+        } else if (page == 4) {
+            s32 i;
+            for (i = 0; i < 3; i++) {
+                Ps_Text(88.0f, 170.0f + (f32)i * 54.0f, hostJoin[i], 1.12f, 330.0f, i == selected ? 1 : 0);
+            }
+            Ps_Text(256.0f, 330.0f, "Bluetooth Classic / RFCOMM", 0.90f, 390.0f, 3);
+            Ps_Text(256.0f, 365.0f, "El anfitrion debe permitir la visibilidad Bluetooth.", 0.78f, 390.0f, 0);
+        } else if (page == 6) {
+            Ps_Text(256.0f, 180.0f, "Esperando jugador...", 1.12f, 380.0f, 3);
+            Ps_Text(256.0f, 235.0f, waitingBluetooth ? "Bluetooth: esperando conexion del otro dispositivo."
+                    : "LAN / Wi-Fi: esperando conexion del otro dispositivo.", 0.82f, 400.0f, 0);
+            Ps_Text(256.0f, 290.0f, "La partida comenzara al conectar el otro jugador.", 0.78f, 400.0f, 0);
+        } else if (page == 7) {
+            Ps_Text(256.0f, 175.0f, "No se pudo iniciar la conexion.", 1.00f, 390.0f, 4);
+            Ps_Text(256.0f, 230.0f, waitingBluetooth ? "Comprueba Bluetooth y vuelve a intentarlo."
+                    : "Comprueba la red y que el puerto 28000 este disponible.", 0.78f, 400.0f, 0);
+            Ps_Text(256.0f, 320.0f, "Seleccionar o volver: regresar al menu anterior.", 0.76f, 400.0f, 0);
+        } else if (page == 5) {
+            s32 i, deviceCount = Port_BluetoothDeviceCount();
+            s32 shown = deviceCount > 6 ? 6 : deviceCount;
+            char deviceName[96];
+            Ps_Text(256.0f, 125.0f, "Dispositivos Bluetooth cercanos", 1.00f, 390.0f, 3);
+            if (shown == 0) {
+                s32 bluetoothStatus = Port_BluetoothStatus();
+                const char *message = bluetoothStatus == 1 ? "Esperando permisos de Android..."
+                        : bluetoothStatus == -1 ? "No se pudo iniciar Bluetooth. Revisa permisos y ajustes."
+                        : "Buscando dispositivos...";
+                Ps_Text(256.0f, 205.0f, message, 0.88f, 390.0f, bluetoothStatus == -1 ? 4 : 0);
+            }
+            for (i = 0; i < shown; i++) {
+                Port_BluetoothDeviceName(i, deviceName, sizeof(deviceName));
+                Ps_Text(88.0f, 170.0f + (f32)i * 34.0f, deviceName, 0.88f, 340.0f, i == selected ? 1 : 0);
+            }
+            Ps_Text(88.0f, 390.0f, "Buscar de nuevo", 0.84f, 340.0f, selected == shown ? 1 : 0);
+            Ps_Text(88.0f, 416.0f, "Volver", 0.84f, 340.0f, selected == shown + 1 ? 1 : 0);
+            if (notice == 4) Ps_Text(256.0f, 355.0f, "No se pudo leer la direccion del dispositivo.", 0.76f, 390.0f, 4);
+        } else if (page == 3) {
+            Ps_Text(256.0f, 180.0f, "Buscando partidas...", 1.08f, 380.0f, 3);
+            Ps_Text(256.0f, 230.0f, "Esperando a un anfitrion disponible.", 0.84f, 390.0f, 0);
+            Ps_Button(1, 256.0f, 315.0f, 22.0f);
+            Ps_Text(256.0f, 350.0f, "Cuadrado: introducir IP manualmente", 0.80f, 390.0f, 0);
+        } else {
+            s32 i;
+            Ps_Text(256.0f, 112.0f, "IP del anfitrion", 1.05f, 360.0f, 3);
+            Ps_Rect(92.0f, 142.0f, 420.0f, 184.0f, Ps_Rgba(2, 8, 18, 0xD0), Ps_Rgba(2, 8, 18, 0xD0));
+            Ps_Text(256.0f, 151.0f, address[0] ? address : "___ . ___ . ___ . ___", 0.98f, 310.0f, 1);
+            for (i = 0; i < 14; i++) {
+                f32 x = 126.0f + (f32)(i % 4) * 88.0f;
+                f32 y = 218.0f + (f32)(i / 4) * 43.0f;
+                Ps_Text(x, y, keys[i], 0.84f, 80.0f, i == keySelected ? 1 : 0);
+            }
+            if (notice == 3) {
+                Ps_Text(256.0f, 390.0f, "Introduce la direccion IP.", 0.80f, 380.0f, 4);
+            }
+        }
+
+        if (page == 6) {
+            /* The host/join screen remains visible while the asynchronous handshake runs. */
+            Ps_Prompt(2, "Cancelar espera");
+        } else if (page == 7) {
+            Ps_Prompt(0, "Volver");
+            Ps_Prompt(4, "Volver");
+        } else if (page == 3) {
+            Ps_Prompt(1, "IP manual");
+            Ps_Prompt(4, "Cancelar");
+        } else if (page == 5) {
+            Ps_Prompt(0, "Conectar");
+            Ps_Prompt(4, "Volver");
+        } else {
+            Ps_Prompt(0, "Seleccionar");
+            Ps_Prompt(4, "Volver");
+        }
+        Ps_PromptsDraw();
+        ColorFade_Draw();
+        Gfx_EndFrame(1);
+        Dma_Flush();
+        File_Stub264D90();
+
+        if (ColorFade_IsOutDone()) break;
+    }
+    return 0;
+}
+
 s32 PortScreen_Main(void) {
     s32 screen = gPortScreen;
     s32 result = 0;
@@ -629,11 +999,9 @@ s32 PortScreen_Main(void) {
         gMenuArc5 = File_LoadSync(gProgress->baseFile, NULL, 0);
     }
     switch (screen) {
-    case PORT_SCREEN_TBO:
-        Bgm_Play(0x10B16 + 2);
-        result = PortTbo_Run();
-        Adx_StopAll();
-        gProgress->mode = result ? 45 : 4; /* the Ultimate Training's fight, or back to the main menu */
+    case PORT_SCREEN_MULTIPLAYER:
+        result = PortMultiplayer_Run();
+        gProgress->mode = 4;
         break;
     default:
         gProgress->mode = 4;

@@ -24,6 +24,7 @@
  * (Its variables are not part of the game's saved state: port/tools/make_state.py lists the files that are.)
  */
 #include <stdint.h>
+#include "port_thread.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1089,11 +1090,7 @@ static void list_build(void) {
 }
 
 static uint64_t mtime_of(const struct stat *st) {
-#if defined(__linux__)
-    return (uint64_t)st->st_mtim.tv_sec * 1000000000ull + (uint64_t)st->st_mtim.tv_nsec;
-#else
-    return (uint64_t)st->st_mtime;
-#endif
+    return (uint64_t)st->st_mtim.tv_sec * 1000000000ull + (uint64_t)st->st_mtim.tv_nsec; /* nanoseconds (Android's bionic) */
 }
 
 static uint32_t str_hash(const char *s) {
@@ -1271,6 +1268,7 @@ int Port_DataFingerprint(unsigned long long *out) {
 void PortFp_Run(int detail);
 
 static void *need_thread(void *arg) {
+    Port_ThreadName("bt3-fprint");
     (void)arg;
     PortFp_Run(0);
     return NULL;

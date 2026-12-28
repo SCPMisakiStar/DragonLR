@@ -609,6 +609,9 @@ void EftDelaySe_Start(s32 objId, EftDelaySeDef *def, s32 count) {
     EftDelaySeArg arg;
     s32 i;
 
+    if (gEftDelaySe == NULL || gEftDelaySe->list == NULL) {
+        return;
+    }
     for (i = 0; i < count; i++) {
         memset(&arg.s, 0, sizeof(arg.s));
         arg.objId = objId;
@@ -620,6 +623,9 @@ void EftDelaySe_Start(s32 objId, EftDelaySeDef *def, s32 count) {
 /* Manager init: a list of five tasks. */
 void EftDelaySeMgr_Init(EftAaTask *task) {
     gEftDelaySe = BtlPool_Alloc(BtlPool_GetCurrent(), sizeof(EftDelaySeMgr));
+    if (gEftDelaySe == NULL) {
+        return;
+    }
     gEftDelaySe->list = NULL;
     gEftDelaySe->list = BtlTask_CreateChildList(task, 5, sizeof(EftDelaySe));
 }
@@ -670,13 +676,18 @@ void EftDelaySe_Reset(EftAaTask *task) {
 /* Manager init: the cleared slot table. */
 void EftCharSlotMgr_Init(void) {
     gEftCharSlot = BtlPool_Alloc(BtlPool_GetCurrent(), sizeof(EftCharSlots));
+    if (gEftCharSlot == NULL) {
+        return;
+    }
     memset(gEftCharSlot, 0, sizeof(EftCharSlots));
 }
 
 /* Manager term. */
 void EftCharSlotMgr_Term(void) {
-    BtlPool_Free(BtlPool_GetCurrent(), gEftCharSlot);
-    gEftCharSlot = NULL;
+    if (gEftCharSlot != NULL) {
+        BtlPool_Free(BtlPool_GetCurrent(), gEftCharSlot);
+        gEftCharSlot = NULL;
+    }
 }
 
 /* Manager update: nothing. */
@@ -689,6 +700,9 @@ void EftCharSlotMgr_Reset(void) {
 
 /* Records the kind-0 effect task of a fighter. */
 void EftCharSlot_Set0(s32 objId, void *task) {
+    if (gEftCharSlot == NULL) {
+        return;
+    }
     EftCharSlot *s = &gEftCharSlot->kind0[objId];
 
     if (task != NULL) {
@@ -699,6 +713,9 @@ void EftCharSlot_Set0(s32 objId, void *task) {
 
 /* Empties the kind-0 slot of a fighter. */
 void EftCharSlot_Clear0(s32 objId) {
+    if (gEftCharSlot == NULL) {
+        return;
+    }
     EftCharSlot *s = &gEftCharSlot->kind0[objId];
 
     s->task = NULL;
@@ -707,11 +724,17 @@ void EftCharSlot_Clear0(s32 objId) {
 
 /* The kind-0 effect task of a fighter, or NULL. */
 void *EftCharSlot_Get0(s32 objId) {
+    if (gEftCharSlot == NULL) {
+        return NULL;
+    }
     return gEftCharSlot->kind0[objId].task;
 }
 
 /* Records the kind-1 effect task of a fighter. */
 void EftCharSlot_Set1(s32 objId, void *task) {
+    if (gEftCharSlot == NULL) {
+        return;
+    }
     EftCharSlot *s = &gEftCharSlot->kind1[objId];
 
     if (task != NULL) {
@@ -722,6 +745,9 @@ void EftCharSlot_Set1(s32 objId, void *task) {
 
 /* Empties the kind-1 slot of a fighter. */
 void EftCharSlot_Clear1(s32 objId) {
+    if (gEftCharSlot == NULL) {
+        return;
+    }
     EftCharSlot *s = &gEftCharSlot->kind1[objId];
 
     s->task = NULL;
@@ -730,6 +756,9 @@ void EftCharSlot_Clear1(s32 objId) {
 
 /* The kind-1 effect task of a fighter, or NULL. */
 void *EftCharSlot_Get1(s32 objId) {
+    if (gEftCharSlot == NULL) {
+        return NULL;
+    }
     EftCharSlot *s = &gEftCharSlot->kind1[objId];
 
     return s->task;
@@ -737,6 +766,9 @@ void *EftCharSlot_Get1(s32 objId) {
 
 /* Records the kind-2 effect task of a fighter. */
 void EftCharSlot_Set2(s32 objId, void *task) {
+    if (gEftCharSlot == NULL) {
+        return;
+    }
     EftCharSlot *s = &gEftCharSlot->kind2[objId];
 
     if (task != NULL) {
@@ -747,6 +779,9 @@ void EftCharSlot_Set2(s32 objId, void *task) {
 
 /* Empties the kind-2 slot of a fighter. */
 void EftCharSlot_Clear2(s32 objId) {
+    if (gEftCharSlot == NULL) {
+        return;
+    }
     EftCharSlot *s = &gEftCharSlot->kind2[objId];
 
     s->task = NULL;
@@ -755,6 +790,9 @@ void EftCharSlot_Clear2(s32 objId) {
 
 /* The kind-2 effect task of a fighter, or NULL. */
 void *EftCharSlot_Get2(s32 objId) {
+    if (gEftCharSlot == NULL) {
+        return NULL;
+    }
     EftCharSlot *s = &gEftCharSlot->kind2[objId];
 
     return s->task;
@@ -762,6 +800,9 @@ void *EftCharSlot_Get2(s32 objId) {
 
 /* Records the kind-3 effect task of a fighter. */
 void EftCharSlot_Set3(s32 objId, void *task) {
+    if (gEftCharSlot == NULL) {
+        return;
+    }
     EftCharSlot *s = &gEftCharSlot->kind3[objId];
 
     if (task != NULL) {
@@ -772,6 +813,9 @@ void EftCharSlot_Set3(s32 objId, void *task) {
 
 /* Empties the kind-3 slot of a fighter. */
 void EftCharSlot_Clear3(s32 objId) {
+    if (gEftCharSlot == NULL) {
+        return;
+    }
     EftCharSlot *s = &gEftCharSlot->kind3[objId];
 
     s->task = NULL;
@@ -780,6 +824,9 @@ void EftCharSlot_Clear3(s32 objId) {
 
 /* The kind-3 effect task of a fighter, or NULL. */
 void *EftCharSlot_Get3(s32 objId) {
+    if (gEftCharSlot == NULL) {
+        return NULL;
+    }
     EftCharSlot *s = &gEftCharSlot->kind3[objId];
 
     return s->task;
@@ -787,6 +834,9 @@ void *EftCharSlot_Get3(s32 objId) {
 
 /* Records the drain glow task of a fighter (EftAbsorb_Start). */
 void EftCharSlot_SetAbsorb(s32 objId, void *task) {
+    if (gEftCharSlot == NULL) {
+        return;
+    }
     EftCharSlot *s = &gEftCharSlot->absorb[objId];
 
     if (task != NULL) {
@@ -797,6 +847,9 @@ void EftCharSlot_SetAbsorb(s32 objId, void *task) {
 
 /* Empties the drain glow slot of a fighter (EftAbsorb_Term). */
 void EftCharSlot_ClearAbsorb(s32 objId) {
+    if (gEftCharSlot == NULL) {
+        return;
+    }
     EftCharSlot *s = &gEftCharSlot->absorb[objId];
 
     s->task = NULL;
@@ -805,6 +858,9 @@ void EftCharSlot_ClearAbsorb(s32 objId) {
 
 /* The drain glow task of a fighter, or NULL (EftAbsorb_Start / _Stop). */
 void *EftCharSlot_GetAbsorb(s32 objId) {
+    if (gEftCharSlot == NULL) {
+        return NULL;
+    }
     EftCharSlot *s = &gEftCharSlot->absorb[objId];
 
     return s->task;
@@ -816,6 +872,9 @@ void *EftCharSlot_GetAbsorb(s32 objId) {
 void EftBlade_Create(s32 objId) {
     EftBladeTrail arg;
 
+    if (gEftBlade == NULL || gEftBlade->list == NULL) {
+        return;
+    }
     memset(&arg, 0, sizeof(arg));
     arg.objId = objId;
     arg.unk1284 = rand() % 30 + 60;
@@ -867,9 +926,15 @@ void EftBladeMgr_Init(EftAaTask *task) {
     d[7].layer = 0;
     d[7].chara = 0x61;
     gEftBlade = BtlPool_Alloc(BtlPool_GetCurrent(), sizeof(EftBladeMgr));
+    if (gEftBlade == NULL) {
+        return;
+    }
     memset(gEftBlade, 0, sizeof(EftBladeMgr));
     gEftBlade->color = gEftBladeColor;
     gEftBlade->list = BtlTask_CreateChildList(task, 2, sizeof(EftBlade));
+    if (gEftBlade->list == NULL) {
+        return;
+    }
     gEftBlade->chara[0] = BtlCharApi_GetChara(0);
     gEftBlade->chara[1] = BtlCharApi_GetChara(1);
     EftBlade_Create(0);
@@ -1292,6 +1357,9 @@ s32 EftBlade_IsClipped(EftAaScr *p) {
 /* Init callback. */
 void EftBlind_Init(void) {
     gEftBlind = BtlPool_Alloc(BtlPool_GetCurrent(), sizeof(EftBlind));
+    if (gEftBlind == NULL) {
+        return;
+    }
     memset(gEftBlind, 0, sizeof(EftBlind));
     gEftBlind->flags |= EFT_BLIND_ACTIVE;
 }
@@ -1299,7 +1367,7 @@ void EftBlind_Init(void) {
 /* Update callback: reads each fighter's blind level (fighter +0xFFC / 90) into an alpha. Object 1 is read only in
    split screen. Skipped while time is stopped. */
 void EftBlind_Update(void) {
-    if (BtlScene_IsTimeStopped()) {
+    if (gEftBlind == NULL || BtlScene_IsTimeStopped()) {
         return;
     }
     gEftBlind->alpha[0] = EFT_BLIND_CLAMP(BtlCharApi_GetBlindRatio(0) * 255.0f);
@@ -1320,7 +1388,7 @@ void EftBlind_Update(void) {
 
 /* Draw callback: object 0's overlay over the whole screen, or each object's over its half in split screen. */
 void EftBlind_Draw(void) {
-    if (BattleReplay_IsActive()) {
+    if (gEftBlind == NULL || BattleReplay_IsActive()) {
         return;
     }
     if (Battle_IsSplitScreen()) {
@@ -1351,8 +1419,10 @@ void EftBlind_Draw(void) {
 
 /* Term callback. */
 void EftBlind_Term(void) {
-    BtlPool_Free(BtlPool_GetCurrent(), gEftBlind);
-    gEftBlind = NULL;
+    if (gEftBlind != NULL) {
+        BtlPool_Free(BtlPool_GetCurrent(), gEftBlind);
+        gEftBlind = NULL;
+    }
 }
 
 /* Fills the two corners of the overlay sprite: z = 0xFFFFFF, fog 0xFF. */
@@ -1693,8 +1763,15 @@ void EftOrbTailMgr_Init(EftAaTask *task) {
     s32 i;
 
     gEftOrbTail = BtlPool_Alloc(BtlPool_GetCurrent(), sizeof(EftAaOrbTailMgr));
-    gEftOrbTail->w = NULL;
+    if (gEftOrbTail == NULL) {
+        return;
+    }
     gEftOrbTail->w = BtlPool_Alloc(BtlPool_GetCurrent(), sizeof(EftAaOrbTailWork));
+    if (gEftOrbTail->w == NULL) {
+        BtlPool_Free(BtlPool_GetCurrent(), gEftOrbTail);
+        gEftOrbTail = NULL;
+        return;
+    }
     memset(gEftOrbTail->w, 0, sizeof(EftAaOrbTailWork));
     EftTexSet_Load16(gEftOrbTail->w->res0, BtlScene_GetCommonEntry(0x259));
     gEftOrbTail->w->unk0 = BtlScene_GetCommonEntry(0x25B);

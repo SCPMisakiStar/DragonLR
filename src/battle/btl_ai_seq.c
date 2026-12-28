@@ -1142,9 +1142,21 @@ s32 BtlAiStep_FacingOpponent(BtlAiWork *ai) {
 /* Step handler 13: request the selected member switch, then finish once accepted. */
 s32 BtlAiStep_SwitchQueued(BtlAiWork *ai) {
     BtlAiSeqA *seq = SEQA(ai);
-    s32 target = BtlCharApi_GetSwitchTarget(ai->objId);
+    s32 state = BtlCharApi_GetUnk974(ai->objId);
+    u8 flags = AI_DATA->act->body.stateFlags[state];
+    s32 target;
     s32 want = seq->timer;
 
+    /*
+     * Do not switch while the CPU fighter is committed to an attack or another
+     * state marked as unsafe for interruption. Keep the switch step pending
+     * until the current action has finished.
+     */
+    if ((flags & 2) || BtlCharApi_CheckUnkCAC(ai->objId)) {
+        return 0;
+    }
+
+    target = BtlCharApi_GetSwitchTarget(ai->objId);
 #ifdef PORT
     /*
      * Modern gameplay replaces the physical switch chord with a teammate panel.

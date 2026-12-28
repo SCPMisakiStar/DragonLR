@@ -142,8 +142,11 @@ static SDL_Thread *sReader;
 static uint32_t sQueue[QUEUE], sHead, sTail; /* the reader takes from sTail */
 static uint32_t *sHeld, sHeldCount;          /* the entries in memory (state 2) */
 static size_t sHeldBytes, sBudget;
+static size_t sRuntimeBudget;
+static int sRuntimeBudgetValid, sBudgetExplicit;
 static unsigned sTick;
 static int sSync = -1;
+static int sStopping;
 
 /* Keep replacement textures from consuming a disproportionate share of Android's unified memory. */
 static size_t default_budget(void) {
@@ -209,22 +212,59 @@ static void add(const char *dir, const char *name) {
     e.pins = 0;
     e.held = 0;
     memset(&e.img, 0, sizeof(e.img));
-    e.path = malloc(strlen(dir) + n + 1);
-    strcpy(e.path, dir);
-    strcat(e.path, name);
-    if (sCount == sCap) {
-        sCap = sCap ? sCap * 2 : 4096;
-        sEntries = realloc(sEntries, sCap * sizeof(Entry));
+    {
+        size_t dirLen = strlen(dir);
+        Entry *entries;
+        uint32_t newCap;
+        if (dirLen > SIZE_MAX - n - 1) {
+            return;
+        }
+        e.path = malloc(dirLen + n + 1);
+        if (e.path == NULL) {
+            return;
+        }
+        memcpy(e.path, dir, dirLen);
+        memcpy(e.path + dirLen, name, n + 1);
+        if (sCount == sCap) {
+            if (sCap == 0) {
+                newCap = 4096;
+            } else {
+                if (sCap > UINT32_MAX / 2) {
+                    free(e.path);
+                    return;
+                }
+                newCap = sCap * 2;
+            }
+            if ((size_t)newCap > SIZE_MAX / sizeof(*entries)) {
+                free(e.path);
+                return;
+            }
+            entries = realloc(sEntries, (size_t)newCap * sizeof(*entries));
+            if (entries == NULL) {
+                free(e.path);
+                return;
+            }
+            sEntries = entries;
+            sCap = newCap;
+        }
     }
     sEntries[sCount++] = e;
 }
 
 static SDL_EnumerationResult SDLCALL walk(void *userdata, const char *dir, const char *name) {
-    size_t n = strlen(dir) + strlen(name) + 2;
-    char *path = malloc(n);
+    size_t dirLen = strlen(dir), nameLen = strlen(name), n;
+    char *path;
     SDL_PathInfo info;
 
     (void)userdata;
+    if (dirLen > SIZE_MAX - nameLen - 2) {
+        return SDL_ENUM_CONTINUE;
+    }
+    n = dirLen + nameLen + 2;
+    path = malloc(n);
+    if (path == NULL) {
+        return SDL_ENUM_CONTINUE;
+    }
     snprintf(path, n, "%s%s", dir, name);
     if (SDL_GetPathInfo(path, &info) && info.type == SDL_PATHTYPE_DIRECTORY) {
         strcat(path, "/");
@@ -236,14 +276,33 @@ static SDL_EnumerationResult SDLCALL walk(void *userdata, const char *dir, const
     return SDL_ENUM_CONTINUE;
 }
 
+static void discard_index(void) {
+    uint32_t i;
+    for (i = 0; i < sCount; i++) {
+        free(sEntries[i].path);
+    }
+    free(sEntries);
+    free(sBucket);
+    sEntries = NULL;
+    sBucket = NULL;
+    sCount = sCap = sBuckets = 0;
+}
+
 void TexPack_Init(void) {
     const char *root = getenv("BT3_TEXTURES") != NULL ? getenv("BT3_TEXTURES") : "textures";
     size_t n = strlen(root);
-    char *dir = malloc(n + 2);
+    char *dir;
     uint32_t i, dup = 0;
     SDL_PathInfo info;
 
-    if (root[0] == '\0' || !SDL_GetPathInfo(root, &info) || info.type != SDL_PATHTYPE_DIRECTORY) {
+    if (root[0] == '\0' || n > SIZE_MAX - 2) {
+        return;
+    }
+    dir = malloc(n + 2);
+    if (dir == NULL) {
+        return;
+    }
+    if (!SDL_GetPathInfo(root, &info) || info.type != SDL_PATHTYPE_DIRECTORY) {
         free(dir);
         return;
     }
@@ -256,9 +315,22 @@ void TexPack_Init(void) {
     if (sCount == 0) {
         return;
     }
-    for (sBuckets = 1024; sBuckets < sCount * 2; sBuckets *= 2) {
+    if (sCount > UINT32_MAX / 2) {
+        discard_index();
+        return;
+    }
+    for (sBuckets = 1024; sBuckets < sCount * 2;) {
+        if (sBuckets > UINT32_MAX / 2) {
+            discard_index();
+            return;
+        }
+        sBuckets *= 2;
     }
     sBucket = calloc(sBuckets, sizeof(uint32_t));
+    if (sBucket == NULL) {
+        discard_index();
+        return;
+    }
     for (i = 0; i < sCount; i++) {
         const Entry *e = &sEntries[i];
         uint32_t h = bucket_of(e->tex, e->clut, e->bits) & (sBuckets - 1);
@@ -429,7 +501,7 @@ int TexPack_Lookup(uint32_t tbp, uint32_t tbw, uint32_t psm, uint32_t tw, uint32
 /* A PNG: decoded by SDL, and its smaller copies (mip levels) made here, each the average of 2 x 2 pixels of the one
    before. */
 static int load_png(const char *path, TexPackImage *img) {
-    SDL_Surface *png = SDL_LoadPNG(path), *rgba;
+    SDL_Surface *png = SDL_LoadPNG(path), *pixels;
     uint32_t w, h, total = 0, lw, lh, at = 0, x, y, c;
     int level, levels = 0;
     uint8_t *f;
@@ -437,14 +509,22 @@ static int load_png(const char *path, TexPackImage *img) {
     if (png == NULL) {
         return 0;
     }
-    rgba = SDL_ConvertSurface(png, SDL_PIXELFORMAT_RGBA32);
-    SDL_DestroySurface(png);
-    if (rgba == NULL || rgba->w <= 0 || rgba->h <= 0 || rgba->w > 8192 || rgba->h > 8192) {
-        SDL_DestroySurface(rgba);
+    /* PNG decoders commonly produce RGBA32 already. Reuse that surface instead
+       of allocating a second full-size converted surface before building mips. */
+    if (png->format == SDL_PIXELFORMAT_RGBA32) {
+        pixels = png;
+    } else {
+        pixels = SDL_ConvertSurface(png, SDL_PIXELFORMAT_RGBA32);
+        SDL_DestroySurface(png);
+    }
+    if (pixels == NULL || pixels->w <= 0 || pixels->h <= 0 ||
+        pixels->w > 8192 || pixels->h > 8192 ||
+        pixels->pitch < pixels->w * 4) {
+        SDL_DestroySurface(pixels);
         return 0;
     }
-    w = (uint32_t)rgba->w;
-    h = (uint32_t)rgba->h;
+    w = (uint32_t)pixels->w;
+    h = (uint32_t)pixels->h;
     for (lw = w, lh = h; levels < TEXPACK_MAX_LEVELS; lw = lw > 1 ? lw / 2 : 1, lh = lh > 1 ? lh / 2 : 1) {
         total += lw * lh * 4;
         levels++;
@@ -453,11 +533,24 @@ static int load_png(const char *path, TexPackImage *img) {
         }
     }
     f = SDL_malloc(total);
-    for (y = 0; y < h; y++) {
-        memcpy(f + y * w * 4, (const uint8_t *)rgba->pixels + y * (uint32_t)rgba->pitch, w * 4);
+    if (f == NULL) {
+        SDL_DestroySurface(pixels);
+        return 0;
     }
-    SDL_DestroySurface(rgba);
+    if ((uint32_t)pixels->pitch == w * 4) {
+        /* Tight RGBA rows are contiguous: copy the base level in one operation. */
+        memcpy(f, pixels->pixels, (size_t)w * h * 4);
+    } else {
+        /* Preserve row boundaries when SDL supplies padded rows. */
+        for (y = 0; y < h; y++) {
+            memcpy(f + (size_t)y * w * 4,
+                   (const uint8_t *)pixels->pixels + (size_t)y * pixels->pitch,
+                   (size_t)w * 4);
+        }
+    }
+    SDL_DestroySurface(pixels);
     img->file = f;
+    img->allocation_bytes = total;
     img->w = w;
     img->h = h;
     img->format = 0;
@@ -491,6 +584,7 @@ static int load(const char *path, TexPackImage *img) {
     size_t size = 0;
     uint8_t *f;
     uint32_t w, h, mips, flags, fourcc, bpp, blk, at = 128, level;
+    uint32_t headerSize, pfSize, caps, pfFlags, rmask, gmask, bmask, amask;
 
     memset(img, 0, sizeof(*img));
     if (strlen(path) > 4 && SDL_strcasecmp(path + strlen(path) - 4, ".png") == 0) {
@@ -501,40 +595,59 @@ static int load(const char *path, TexPackImage *img) {
         SDL_free(f);
         return 0;
     }
+    memcpy(&headerSize, f + 4, 4);
+    memcpy(&flags, f + 8, 4);
     memcpy(&h, f + 12, 4);
     memcpy(&w, f + 16, 4);
     memcpy(&mips, f + 28, 4);
-    memcpy(&flags, f + 80, 4);
+    memcpy(&pfSize, f + 76, 4);
+    memcpy(&pfFlags, f + 80, 4);
     memcpy(&fourcc, f + 84, 4);
     memcpy(&bpp, f + 88, 4);
-    if (w == 0 || h == 0 || w > 8192 || h > 8192) {
+    memcpy(&rmask, f + 92, 4);
+    memcpy(&gmask, f + 96, 4);
+    memcpy(&bmask, f + 100, 4);
+    memcpy(&amask, f + 104, 4);
+    memcpy(&caps, f + 108, 4);
+    /* Only accept a standard 124-byte DDS header and a 32-byte pixel-format
+       descriptor. Require the fields this loader consumes to be present. */
+    if (headerSize != 124 || pfSize != 32 ||
+        (flags & 0x1007u) != 0x1007u || (caps & 0x1000u) == 0 ||
+        w == 0 || h == 0 || w > 8192 || h > 8192) {
         SDL_free(f);
         return 0;
     }
     if (mips == 0) {
         mips = 1;
     }
-    if ((flags & 4) && fourcc == 0x31545844) { img->format = 1; blk = 8; }        /* DXT1 */
-    else if ((flags & 4) && fourcc == 0x33545844) { img->format = 2; blk = 16; }  /* DXT3 */
-    else if ((flags & 4) && fourcc == 0x35545844) { img->format = 3; blk = 16; }  /* DXT5 */
-    else if (!(flags & 4) && bpp == 32) { img->format = 0; blk = 0; }
+    if ((pfFlags & 4u) && fourcc == 0x31545844) { img->format = 1; blk = 8; }        /* DXT1 */
+    else if ((pfFlags & 4u) && fourcc == 0x33545844) { img->format = 2; blk = 16; }  /* DXT3 */
+    else if ((pfFlags & 4u) && fourcc == 0x35545844) { img->format = 3; blk = 16; }  /* DXT5 */
+    else if ((pfFlags & 0x40u) && !(pfFlags & 4u) && bpp == 32 &&
+             gmask == 0x0000FF00u &&
+             ((rmask == 0x00FF0000u && bmask == 0x000000FFu) ||
+              (rmask == 0x000000FFu && bmask == 0x00FF0000u)) &&
+             (amask == 0u || amask == 0xFF000000u)) {
+        img->format = 0;
+        blk = 0;
+    }
     else {
         SDL_free(f);
         return 0;
     }
     img->file = f;
+    img->allocation_bytes = size;
     img->w = w;
     img->h = h;
     for (level = 0; level < mips && level < TEXPACK_MAX_LEVELS; level++) {
         uint32_t lw = w >> level ? w >> level : 1, lh = h >> level ? h >> level : 1;
         uint32_t bytes = blk ? ((lw + 3) / 4) * ((lh + 3) / 4) * blk : lw * lh * 4;
-        if (at + bytes > size) {
+        if ((size_t)bytes > size - at) {
             break;
         }
         if (blk == 0) { /* plain pixels: B, G, R, A in the file unless the red mask says otherwise */
-            uint32_t rmask, i;
-            memcpy(&rmask, f + 92, 4);
-            if (rmask != 0x000000FF) {
+            uint32_t i;
+            if (rmask == 0x00FF0000u) {
                 for (i = 0; i < lw * lh; i++) {
                     uint8_t t = f[at + i * 4];
                     f[at + i * 4] = f[at + i * 4 + 2];
@@ -562,7 +675,9 @@ static int load(const char *path, TexPackImage *img) {
 static void image_free(TexPackImage *img) {
     SDL_free(img->file);
     img->file = NULL;
+    img->allocation_bytes = 0;
 }
+
 /* Decode a payload directly from the .unk trailer. No temporary file is created. */
 static int load_memory(const uint8_t *data, size_t size, TexPackImage *img) {
     uint8_t *f;
@@ -590,7 +705,7 @@ static int load_memory(const uint8_t *data, size_t size, TexPackImage *img) {
         if (f == NULL) { SDL_DestroySurface(rgba); return 0; }
         for (y = 0; y < h; y++) memcpy(f + y * w * 4, (const uint8_t *)rgba->pixels + y * (uint32_t)rgba->pitch, w * 4);
         SDL_DestroySurface(rgba);
-        img->file = f; img->w = w; img->h = h; img->format = 0; img->levels = levels;
+        img->file = f; img->allocation_bytes = total; img->w = w; img->h = h; img->format = 0; img->levels = levels;
         for (l = 0, lw = w, lh = h; l < levels; l++) {
             img->data[l] = f + pos; img->bytes[l] = lw * lh * 4;
             if (l + 1 < levels) {
@@ -622,7 +737,7 @@ static int load_memory(const uint8_t *data, size_t size, TexPackImage *img) {
     else if ((flags & 4) && fourcc == 0x35545844) { img->format = 3; blk = 16; }
     else if (!(flags & 4) && bpp == 32) { img->format = 0; blk = 0; }
     else { SDL_free(f); return 0; }
-    img->file = f; img->w = w; img->h = h;
+    img->file = f; img->allocation_bytes = size; img->w = w; img->h = h;
     for (level = 0; level < mips && level < TEXPACK_MAX_LEVELS; level++) {
         uint32_t lw = w >> level ? w >> level : 1, lh = h >> level ? h >> level : 1;
         uint32_t bytes = blk ? ((lw + 3) / 4) * ((lh + 3) / 4) * blk : lw * lh * 4;
@@ -647,7 +762,7 @@ void TexPack_SetStage(int stage_id) {
     uint8_t *file = NULL;
     const uint8_t *footer, *table;
     uint64_t base, trailer, tableOffset;
-    uint32_t count, tableCrc, i;
+    uint32_t count, tableCrc, i, thumbnailCount = 0;
     if (stage_id == sEmbeddedStage) return;
     memset(&sDebug, 0, sizeof(sDebug));
     sStageHdLookupLogged = 0;
@@ -712,23 +827,43 @@ void TexPack_SetStage(int stage_id) {
         const uint8_t *e = table + (size_t)i * STAGE_HD_ENTRY_SIZE;
         uint64_t off = stage_hd_u64(e + 24), bytes = stage_hd_u64(e + 32);
         uint32_t flags = stage_hd_u32(e + 20);
-        if (flags > 1 || bytes == 0 || off < base || off > tableOffset || bytes > tableOffset - off) {
+        if ((flags > 1 && flags != 2) || bytes == 0 || off < base || off > tableOffset || bytes > tableOffset - off) {
             sDebug.stageStatus = 7;
             SDL_Log("bt3: stage HD: invalid entry %u flags=%u offset=%llu bytes=%llu", i, flags,
                     (unsigned long long)off, (unsigned long long)bytes);
             SDL_free(file); return;
         }
+        if (flags == 2) {
+            const uint8_t *png = file + off;
+            if (++thumbnailCount > 1 || stage_hd_u64(e) != 0 || stage_hd_u64(e + 8) != 0 ||
+                stage_hd_u32(e + 16) != 0 || bytes < 24 || bytes > 8u * 1024u * 1024u ||
+                memcmp(png, "\x89PNG\r\n\x1a\n", 8) != 0 || memcmp(png + 12, "IHDR", 4) != 0 ||
+                ((uint32_t)png[16] << 24 | (uint32_t)png[17] << 16 | (uint32_t)png[18] << 8 | png[19]) != 640 ||
+                ((uint32_t)png[20] << 24 | (uint32_t)png[21] << 16 | (uint32_t)png[22] << 8 | png[23]) != 360) {
+                sDebug.stageStatus = 7;
+                SDL_Log("bt3: stage HD: invalid embedded thumbnail entry %u", i);
+                SDL_free(file); return;
+            }
+        }
     }
     sEmbeddedFile = file;
     sDebug.stageStatus = 8; sDebug.entries = count;
-    sDebug.expectedTextureHash = stage_hd_u64(table);
-    sDebug.expectedPaletteHash = stage_hd_u64(table + 8);
-    sDebug.expectedBits = stage_hd_u32(table + 16);
-    sDebug.expectedPal = stage_hd_u32(table + 20) & 1u;
     for (i = 0; i < count; i++) {
         const uint8_t *e = table + (size_t)i * STAGE_HD_ENTRY_SIZE;
-        int slot = embedded_slot();
+        if (stage_hd_u32(e + 20) != 2) {
+            sDebug.expectedTextureHash = stage_hd_u64(e);
+            sDebug.expectedPaletteHash = stage_hd_u64(e + 8);
+            sDebug.expectedBits = stage_hd_u32(e + 16);
+            sDebug.expectedPal = stage_hd_u32(e + 20) & 1u;
+            break;
+        }
+    }
+    for (i = 0; i < count; i++) {
+        const uint8_t *e = table + (size_t)i * STAGE_HD_ENTRY_SIZE;
+        int slot;
         EmbeddedEntry *dst;
+        if (stage_hd_u32(e + 20) == 2) continue;
+        slot = embedded_slot();
         if (slot < 0) break;
         dst = &sEmbedded[slot];
         dst->tex = stage_hd_u64(e); dst->clut = stage_hd_u64(e + 8);
@@ -752,13 +887,25 @@ void TexPack_SetStage(int stage_id) {
 }
 
 
-static size_t image_bytes(const TexPackImage *img) {
+static size_t image_payload_bytes(const TexPackImage *img) {
     size_t n = 0;
     int level;
+    if (img == NULL || img->levels <= 0 || img->levels > TEXPACK_MAX_LEVELS) {
+        return 0;
+    }
     for (level = 0; level < img->levels; level++) {
+        if ((size_t)img->bytes[level] > SIZE_MAX - n) {
+            return 0;
+        }
         n += img->bytes[level];
     }
     return n;
+}
+
+
+/* Bytes retained by the backing allocation, including DDS headers and unused trailing data. */
+static size_t image_allocation_bytes(const TexPackImage *img) {
+    return img != NULL && img->allocation_bytes != 0 ? img->allocation_bytes : image_payload_bytes(img);
 }
 
 
@@ -794,6 +941,10 @@ static int cache_image_valid(const TexPackCacheHeader *h, size_t *total) {
         uint32_t w = h->w >> level ? h->w >> level : 1;
         uint32_t height = h->h >> level ? h->h >> level : 1;
         size_t expected;
+        /* A mip chain may be partial, but it cannot continue after reaching 1x1. */
+        if (level > 0 && (h->w >> (level - 1) <= 1) && (h->h >> (level - 1) <= 1)) {
+            return 0;
+        }
         if (h->format == 0) {
             expected = (size_t)w * height * 4;
         } else {
@@ -821,7 +972,7 @@ static int cache_read(const char *cachePath, TexPackImage *img) {
     if (fp == NULL) return 0;
     memset(&h, 0, sizeof(h));
     if (fread(&h, 1, sizeof(h), fp) != sizeof(h) ||
-        memcmp(h.magic, "BT3TC01", 7) != 0 || !cache_image_valid(&h, &total)) {
+        memcmp(h.magic, "BT3TC01", 7) != 0 || h.magic[7] != 0 || !cache_image_valid(&h, &total)) {
         goto done;
     }
     pixels = SDL_malloc(total);
@@ -833,11 +984,13 @@ static int cache_read(const char *cachePath, TexPackImage *img) {
         }
         at += h.bytes[level];
     }
-    if (fgetc(fp) != EOF || XXH3_64bits(pixels, total) != h.checksum) {
+    if (fgetc(fp) != EOF || ferror(fp) || !feof(fp) ||
+        XXH3_64bits(pixels, total) != h.checksum) {
         SDL_free(pixels);
         goto done;
     }
     img->file = pixels;
+    img->allocation_bytes = total;
     img->w = h.w;
     img->h = h.h;
     img->format = (int)h.format;
@@ -857,12 +1010,12 @@ done:
 static void cache_write(const char *cachePath, const TexPackImage *img) {
     TexPackCacheHeader h;
     char tempPath[1024];
-    uint8_t *pixels;
-    size_t total = image_bytes(img), at = 0;
+    size_t total = image_payload_bytes(img), at = 0;
     uint32_t level;
     FILE *fp;
     if (total == 0 || total > TEXPACK_CACHE_LIMIT ||
-        img->levels <= 0 || img->levels > TEXPACK_MAX_LEVELS) {
+        img->levels <= 0 || img->levels > TEXPACK_MAX_LEVELS ||
+        img->data[0] == NULL) {
         return;
     }
     if (!SDL_CreateDirectory("texture_cache")) {
@@ -870,8 +1023,6 @@ static void cache_write(const char *cachePath, const TexPackImage *img) {
         SDL_PathInfo info;
         if (!SDL_GetPathInfo("texture_cache", &info) || info.type != SDL_PATHTYPE_DIRECTORY) return;
     }
-    pixels = SDL_malloc(total);
-    if (pixels == NULL) return;
     memset(&h, 0, sizeof(h));
     memcpy(h.magic, "BT3TC01", 7);
     h.version = TEXPACK_CACHE_VERSION;
@@ -880,50 +1031,64 @@ static void cache_write(const char *cachePath, const TexPackImage *img) {
     h.format = (uint32_t)img->format;
     h.levels = (uint32_t)img->levels;
     for (level = 0; level < h.levels; level++) {
-        if (img->bytes[level] > total - at) {
-            SDL_free(pixels);
-            return;
-        }
+        if (img->data[level] == NULL || img->data[level] != img->data[0] + at ||
+            img->bytes[level] > total - at) return;
         h.bytes[level] = img->bytes[level];
-        memcpy(pixels + at, img->data[level], img->bytes[level]);
         at += img->bytes[level];
     }
-    if (at != total) {
-        SDL_free(pixels);
-        return;
+    if (at != total) return;
+    {
+        size_t validatedTotal;
+        if (!cache_image_valid(&h, &validatedTotal) || validatedTotal != total) return;
     }
-    h.checksum = XXH3_64bits(pixels, total);
-    if (snprintf(tempPath, sizeof(tempPath), "%s.tmp", cachePath) >= (int)sizeof(tempPath)) {
-        SDL_free(pixels);
-        return;
-    }
+    /* The decoded levels already occupy one contiguous allocation. Hash them in
+       place and write each level directly, avoiding a second full-size pixel copy. */
+    h.checksum = XXH3_64bits(img->data[0], total);
+    if (snprintf(tempPath, sizeof(tempPath), "%s.tmp", cachePath) >= (int)sizeof(tempPath)) return;
     fp = fopen(tempPath, "wb");
     if (fp != NULL) {
-        int saved = fwrite(&h, 1, sizeof(h), fp) == sizeof(h) &&
-                    fwrite(pixels, 1, total, fp) == total && fflush(fp) == 0;
+        int saved = fwrite(&h, 1, sizeof(h), fp) == sizeof(h);
+        for (level = 0; saved && level < h.levels; level++) {
+            saved = fwrite(img->data[level], 1, img->bytes[level], fp) == img->bytes[level];
+        }
+        if (saved && fflush(fp) != 0) saved = 0;
         if (fclose(fp) != 0) saved = 0;
         if (!saved || rename(tempPath, cachePath) != 0) remove(tempPath);
     }
-    SDL_free(pixels);
+}
+
+/* Hash source files incrementally: cache validation should not allocate a second
+   full-file buffer just to calculate the key. The streaming digest matches XXH3_64bits. */
+static int hash_file(const char *path, uint64_t *hash) {
+    FILE *fp = fopen(path, "rb");
+    XXH3_state_t state;
+    uint8_t buffer[16 * 1024];
+    size_t n;
+    int ok = 1;
+
+    if (fp == NULL) return 0;
+    XXH3_64bits_reset(&state);
+    while ((n = fread(buffer, 1, sizeof(buffer), fp)) != 0) {
+        XXH3_64bits_update(&state, buffer, n);
+    }
+    if (ferror(fp)) ok = 0;
+    if (fclose(fp) != 0) ok = 0;
+    if (!ok) return 0;
+    *hash = XXH3_64bits_digest(&state);
+    return 1;
 }
 
 static int load_cached(const char *path, TexPackImage *img) {
-    static int enabled = -1;
-    void *source;
-    size_t sourceSize = 0;
     uint64_t pathHash, sourceHash, key;
     char cachePath[1024];
     int ok;
-    if (enabled < 0) enabled = Port_Setting("tex_cache", 0) != 0;
-    if (!enabled) return load(path, img);
+    /* Read at each load, not once: the settings window's switch applies to the next texture at once. */
+    if (Port_Setting("tex_cache", 0) == 0) return load(path, img);
 
     /* Hash the actual source bytes so changed/replaced pack files cannot reuse stale pixels. */
-    source = SDL_LoadFile(path, &sourceSize);
-    if (source == NULL) return load(path, img);
+    if (!hash_file(path, &sourceHash)) return load(path, img);
     pathHash = XXH3_64bits(path, strlen(path));
-    sourceHash = XXH3_64bits(source, sourceSize);
     key = pathHash ^ (sourceHash + 0x9E3779B97F4A7C15ull + (pathHash << 6) + (pathHash >> 2));
-    SDL_free(source);
     if (snprintf(cachePath, sizeof(cachePath), "texture_cache/%016llx.tpc",
                  (unsigned long long)key) >= (int)sizeof(cachePath)) {
         return load(path, img);
@@ -935,6 +1100,9 @@ static int load_cached(const char *path, TexPackImage *img) {
     return ok;
 }
 
+/* Called with sLock held. */
+static void trim(uint32_t keep);
+
 /* Called with sLock held: a file read, into its entry */
 static void store(uint32_t id, int ok, const TexPackImage *img) {
     Entry *e = &sEntries[id];
@@ -943,7 +1111,7 @@ static void store(uint32_t id, int ok, const TexPackImage *img) {
         return;
     }
     e->img = *img;
-    e->held = image_bytes(img);
+    e->held = image_allocation_bytes(img);
     e->state = 2;
     sHeld[sHeldCount++] = id;
     sHeldBytes += e->held;
@@ -957,14 +1125,21 @@ static int SDLCALL reader(void *unused) {
         TexPackImage img;
         int ok;
         SDL_LockMutex(sLock);
-        while (sHead == sTail) {
+        while (sHead == sTail && !sStopping) {
             SDL_WaitCondition(sWake, sLock);
+        }
+        if (sStopping) {
+            SDL_UnlockMutex(sLock);
+            break;
         }
         id = sQueue[sTail++ & (QUEUE - 1)];
         SDL_UnlockMutex(sLock);
         ok = load_cached(sEntries[id].path, &img);
         SDL_LockMutex(sLock);
         store(id, ok, &img);
+        /* Async completions must participate in the cache budget immediately;
+           otherwise a burst can accumulate decoded images until the next Get. */
+        trim(UINT32_MAX);
         SDL_UnlockMutex(sLock);
     }
     return 0;
@@ -999,22 +1174,44 @@ static int get(int id, TexPackImage *img, int pin) {
     Entry *e;
     int r;
 
-    if (id < 0 || (uint32_t)id >= sCount) {
+    if (img == NULL || id < 0 || (uint32_t)id >= sCount) {
         return -1;
     }
     if (sSync < 0) {
         const char *mb = getenv("BT3_PACK_MB");
+        int configuredMB = mb != NULL ? atoi(mb) : 0;
         sSync = getenv("BT3_PACK_SYNC") != NULL && atoi(getenv("BT3_PACK_SYNC")) != 0;
-        sBudget = mb != NULL && atoi(mb) > 0 ? (size_t)atoi(mb) << 20 : default_budget();
-        sHeld = malloc(sCount * sizeof(uint32_t));
+        sBudgetExplicit = configuredMB > 0;
+        sBudget = sBudgetExplicit ? (size_t)configuredMB << 20 :
+                  sRuntimeBudgetValid ? sRuntimeBudget : default_budget();
+        if ((size_t)sCount > SIZE_MAX / sizeof(*sHeld)) {
+            sSync = 1;
+            return -1;
+        }
+        sHeld = malloc((size_t)sCount * sizeof(*sHeld));
+        if (sHeld == NULL) {
+            /* Keep the original game texture when the optional pack index cannot fit. */
+            sSync = 1;
+            return -1;
+        }
         sLock = SDL_CreateMutex();
+        if (sLock == NULL) {
+            free(sHeld);
+            sHeld = NULL;
+            sSync = 1;
+            return -1;
+        }
         sWake = SDL_CreateCondition();
-        if (!sSync && sLock != NULL && sWake != NULL) {
+        if (!sSync && sWake != NULL) {
             sReader = SDL_CreateThread(reader, "bt3-texpack", NULL);
         }
         if (sReader == NULL) {
+            /* Missing worker/condition: load synchronously using the valid mutex. */
             sSync = 1;
         }
+    }
+    if (sLock == NULL || sHeld == NULL) {
+        return -1;
     }
     e = &sEntries[id];
     SDL_LockMutex(sLock);
@@ -1061,7 +1258,7 @@ static int embedded_get(int id, TexPackImage *img, int pin) {
             SDL_Log("bt3: stage HD: payload decoded index=%u image=%ux%u levels=%d",
                     index, e->img.w, e->img.h, e->img.levels);
         }
-        held = image_bytes(&e->img);
+        held = image_allocation_bytes(&e->img);
         if (held > default_budget() || sEmbeddedHeldBytes > default_budget() - held) {
             sDebug.decodeStatus = 2;
             image_free(&e->img); e->state = 3; return -1;
@@ -1098,4 +1295,92 @@ void TexPack_Release(int id) {
     SDL_LockMutex(sLock);
     if (sEntries[id].pins != 0) sEntries[id].pins--;
     SDL_UnlockMutex(sLock);
+}
+
+/* Update the advisory decoded-image cache budget. BT3_PACK_MB remains an
+   explicit override; callers apply runtime changes only at a renderer-safe point. */
+void TexPack_SetBudget(size_t budget) {
+    SDL_Mutex *lock = sLock;
+    if (budget == 0) {
+        return;
+    }
+    if (lock != NULL) {
+        SDL_LockMutex(lock);
+    }
+    sRuntimeBudget = budget;
+    sRuntimeBudgetValid = 1;
+    if (lock != NULL) {
+        if (sSync >= 0 && !sBudgetExplicit) {
+            sBudget = budget;
+            /* Apply a reduced runtime budget immediately at this renderer-safe
+               call site; trim() retains pinned uploads and the least-recent
+               unpinned image only when it is the sole remaining entry. */
+            trim(UINT32_MAX);
+        }
+        SDL_UnlockMutex(lock);
+    }
+}
+
+/* Called only after the render backend has reached frameEnd. Entries pinned by a
+   pending upload are deliberately retained; queued reads are not in sHeld yet. */
+void TexPack_TrimUnpinned(void) {
+    uint32_t i = 0;
+    if (sLock == NULL) {
+        return;
+    }
+    SDL_LockMutex(sLock);
+    while (i < sHeldCount) {
+        uint32_t id = sHeld[i];
+        Entry *e = &sEntries[id];
+        if (e->pins != 0) {
+            i++;
+            continue;
+        }
+        image_free(&e->img);
+        sHeldBytes -= e->held;
+        e->held = 0;
+        e->state = 0;
+        sHeld[i] = sHeld[--sHeldCount];
+    }
+    SDL_UnlockMutex(sLock);
+}
+
+
+/* Stop the background reader before releasing entry paths and decoded images.
+   The caller has already stopped the renderer and released every upload pin. */
+void TexPack_Quit(void) {
+    uint32_t i;
+    if (sLock != NULL) {
+        SDL_LockMutex(sLock);
+        sStopping = 1;
+        if (sWake != NULL) SDL_SignalCondition(sWake);
+        SDL_UnlockMutex(sLock);
+    }
+    if (sReader != NULL) {
+        SDL_WaitThread(sReader, NULL);
+        sReader = NULL;
+    }
+    if (sLock != NULL) SDL_LockMutex(sLock);
+    for (i = 0; i < sCount; i++) {
+        image_free(&sEntries[i].img);
+        free(sEntries[i].path);
+        sEntries[i].path = NULL;
+        sEntries[i].held = 0;
+        sEntries[i].pins = 0;
+        sEntries[i].state = 0;
+    }
+    free(sEntries); sEntries = NULL;
+    free(sBucket); sBucket = NULL;
+    free(sHeld); sHeld = NULL;
+    sCount = sCap = sBuckets = sHeldCount = 0;
+    sHeldBytes = sBudget = sRuntimeBudget = 0;
+    sRuntimeBudgetValid = sBudgetExplicit = 0;
+    sHead = sTail = sTick = 0;
+    if (sLock != NULL) SDL_UnlockMutex(sLock);
+    if (sWake != NULL) SDL_DestroyCondition(sWake);
+    if (sLock != NULL) SDL_DestroyMutex(sLock);
+    sWake = NULL;
+    sLock = NULL;
+    sSync = -1;
+    sStopping = 0;
 }

@@ -1,5 +1,6 @@
 #include "common.h"
 #include "battle/eft_det_a.h"
+#include "battle/stg_a.h"
 
 /*
  * 0x1AE2A8..0x1B16F0: effect texture tail, volley aim, fighter-against-fighter volumes, the hit detection over
@@ -147,11 +148,7 @@ extern void ColCapsule_Set(EftDetCapsule *cap, void *from, void *to, f32 radius)
 extern void ColSweep_FromCapsule(EftDetStageCtx *sweep, EftDetCapsule *cap);
 extern void ColSphere_Set(EftDetSphere *sphere, void *center, f32 radius);
 
-/* Stage (stg_a.c, eft_det_b.c). */
-extern s32 BtlStage_FindZoneNear(s32 zone, void *pos);
-extern void *BtlStage_GetZone(s32 zone);
-extern s32 BtlStage_DestroyObj(s32 objId, s32 idx, EftDetVec *hitPos);
-extern s32 BtlStage_DamageObj(s32 idx, s32 damage);
+/* Stage functions are declared in battle/stg_a.h. */
 extern void StgCol_SetModeAll(void);
 extern void StgCol_SetModeObjects(void);
 extern s32 StgCol_QueryZone(EftDetResult *result, void *zone, EftDetBox *box, void *ctx, void *callback);
@@ -1299,7 +1296,7 @@ s32 EftDet_TestStage(EftDetShape *shape, s32 isBlast, s32 objectsOnly) {
         idx = StgCol_FirstBit(result.objMask);
         if (idx >= 0) {
             if (BtlStage_DamageObj(idx, isBlast == 1 ? 1 : 999999)) {
-                BtlStage_DestroyObj(-1, idx, &ctx.unk50);
+                BtlStage_DestroyObj(-1, idx, (Vec4 *)&ctx.unk50);
                 return 0;
             }
         }
@@ -1406,13 +1403,19 @@ s32 StgGround_TestTri(StgGroundOut *out, EftDetTri *tri, s32 flags, f32 minY) {
     return result;
 }
 
-/* Mesh callback of the ground probe: solid polygons that face up only. */
+/* The center fan is considered only when the current map and the active entrant both opt in. */
 s32 StgGround_Cb(EftDetNode *node, StgGroundCtx *ctx) {
     EftDetTri tri;
     EftDetPoly *poly = ColMesh_GetPoly(gStgColMesh, node->poly);
 
-    if (poly->flags & 0x8000000) {
-        return 0;
+    if (poly->flags & 0x08000000) {
+        if (!ctx->allowNoSolid || poly->flags != 0x0E000001 ||
+            poly->nrm.x < -0.001f || poly->nrm.x > 0.001f ||
+            poly->nrm.y > -0.999f ||
+            poly->nrm.z < -0.001f || poly->nrm.z > 0.001f ||
+            poly->nrm.w < -0.001f || poly->nrm.w > 0.001f) {
+            return 0;
+        }
     }
     if (!(Vec3_Dot(&D_002EC2E0, &poly->nrm) < 0.0f)) {
         return 0;
@@ -1422,12 +1425,86 @@ s32 StgGround_Cb(EftDetNode *node, StgGroundCtx *ctx) {
     return StgGround_TestTri(ctx->out, &tri, poly->flags, ctx->minY) != 0;
 }
 
-/* The ground probe: of the upward-facing solid triangles of the zone (static mesh, unbroken objects, remains of
- * broken ones) that lie under the point (out->x, out->z), the one nearest below the height minY (+Y is down:
- * the smallest plane height that is still greater than minY). `box` is only the search volume (stretched 8000
- * down) and gives the zone. out->y comes back as the ground height, or FLT_MAX when there is none; out->nrm and
- * out->flags describe the triangle. What the walk touched is left in gStgGroundResult. */
-void StgGround_Probe(s32 zone, EftDetBox *box, StgGroundOut *out, f32 minY) {
+/* Looks for the exact non-solid centre floor in the currently loaded stage data. */
+static s32 StgGround_CenterNoSolidCb(EftDetNode *node, StgGroundCtx *ctx) {
+    EftDetTri tri;
+    EftDetPoly *poly = ColMesh_GetPoly(gStgColMesh, node->poly);
+
+    if (poly->flags != 0x0E000001 ||
+        poly->nrm.x < -0.001f || poly->nrm.x > 0.001f ||
+        poly->nrm.y > -0.999f ||
+        poly->nrm.z < -0.001f || poly->nrm.z > 0.001f ||
+        poly->nrm.w < -0.001f || poly->nrm.w > 0.001f) {
+        return 0;
+    }
+    ColMesh_GetPolyVerts(gStgColMesh, poly, &tri.v[0], &tri.v[1], &tri.v[2]);
+    Vec4_Copy(&tri.nrm, &poly->nrm);
+    if (!StgGround_TestTri(ctx->out, &tri, poly->flags, ctx->minY)) {
+        return 0;
+    }
+    return ctx->out->y >= -0.001f && ctx->out->y <= 0.001f;
+}
+
+/* Detects the centre exception from collision geometry, not from a stage name or ID. */
+static s32 StgGround_HasCenterNoSolid(void) {
+    EftDetVec center = { { 0.0f, 0.0f, 0.0f, 1.0f } };
+    EftDetVec extent = { { 0.1f, 1.0f, 0.1f, 1.0f } };
+    EftDetBox box;
+    StgGroundOut out;
+    StgGroundCtx ctx;
+    EftDetResult result;
+    s32 zone;
+
+    if (!BtlStage_IsReady()) {
+        return 0;
+    }
+    memset(&out, 0, sizeof(out));
+    out.x = 0.0f;
+    out.y = D_002FEAFC[0];
+    out.z = 0.0f;
+    out.w = 1.0f;
+    memset(&ctx, 0, sizeof(ctx));
+    ctx.out = &out;
+    ctx.minY = -0.001f;
+    ctx.allowNoSolid = 1;
+    ColBox_SetCenterHalf(&box, &center, &extent);
+    /* The centre can sit on a zone boundary, so inspect every static zone mesh once at switch entry. */
+    for (zone = 0; zone < (s32)gBtlStage->zoneCount; zone++) {
+        StgCol_SetModeAll();
+        StgCol_QueryZone(&result, BtlStage_GetZone(zone), &box, &ctx, StgGround_CenterNoSolidCb);
+        if (result.ground) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* The switch state is scoped to one entrant; no other fighter gets the temporary ground exception. */
+static s32 gStgGroundSwitchObjId = -1;
+static s32 gStgGroundSwitchEnabled;
+
+void StgGround_SetSwitchObjId(s32 objId) {
+    gStgGroundSwitchObjId = -1;
+    gStgGroundSwitchEnabled = 0;
+    if (objId >= 0 && StgGround_HasCenterNoSolid()) {
+        gStgGroundSwitchObjId = objId;
+        gStgGroundSwitchEnabled = 1;
+    }
+}
+
+void StgGround_ClearSwitchObjId(s32 objId) {
+    if (gStgGroundSwitchObjId == objId) {
+        gStgGroundSwitchObjId = -1;
+        gStgGroundSwitchEnabled = 0;
+    }
+}
+
+s32 StgGround_IsSwitchObj(s32 objId) {
+    return gStgGroundSwitchEnabled && gStgGroundSwitchObjId == objId;
+}
+
+/* Shared ground query. The exception flag is set only by the switch-specific entry points below. */
+static void StgGround_ProbeEx(s32 zone, EftDetBox *box, StgGroundOut *out, f32 minY, s32 allowNoSolid) {
     StgGroundCtx ctx;
     EftDetBox b;
     EftDetVec center;
@@ -1439,12 +1516,21 @@ void StgGround_Probe(s32 zone, EftDetBox *box, StgGroundOut *out, f32 minY) {
     ColBox_GetCenter(box, &center);
     b = *box;
     StgGround_ExtendBoxDown(&b);
-    *(u64 *)&ctx = 0;
+    memset(&ctx, 0, sizeof(ctx));
     ctx.out = out;
     ctx.minY = minY;
+    ctx.allowNoSolid = allowNoSolid;
     z = BtlStage_GetZone(BtlStage_FindZoneNear(zone, &center));
     StgCol_SetModeAll();
     StgCol_QueryZone(&gStgGroundResult, z, &b, &ctx, StgGround_Cb);
+}
+
+void StgGround_Probe(s32 zone, EftDetBox *box, StgGroundOut *out, f32 minY) {
+    StgGround_ProbeEx(zone, box, out, minY, 0);
+}
+
+void StgGround_ProbeSwitch(s32 objId, s32 zone, EftDetBox *box, StgGroundOut *out, f32 minY) {
+    StgGround_ProbeEx(zone, box, out, minY, StgGround_IsSwitchObj(objId));
 }
 
 /* Per-frame ground query of a fighter object: probes below the body sphere's height at the object's position and
@@ -1466,7 +1552,11 @@ void StgGround_UpdateFighter(EftDetObj *obj) {
     pos.y = body->y;
     ColBox_SetCenterHalf(&box, &pos, &extent);
     Vec3_Copy(&work->ground, &obj->pos);
-    StgGround_Probe(*(s32 *)(blk + 0xD4), &box, &work->ground, body->y);
+    if (StgGround_IsSwitchObj(obj->id)) {
+        StgGround_ProbeSwitch(obj->id, *(s32 *)(blk + 0xD4), &box, &work->ground, body->y);
+    } else {
+        StgGround_Probe(*(s32 *)(blk + 0xD4), &box, &work->ground, body->y);
+    }
     if (gStgGroundResult.obj != 0) {
         if (work->ground.y < BtlObj_GetNode(obj, 0)->mtx[3][1]) {
             StgCol_FighterBreakObj(obj, StgCol_FirstBit(gStgGroundResult.objMask), &hitPos);

@@ -1,6 +1,9 @@
 #include "common.h"
 #include "battle/btl_char_hit.h"
 #ifdef PORT
+extern s32 BtlTheWorld_IsTarget(s32 player);
+#endif
+#ifdef PORT
 #include "bt3_zcounter2.h"
 #include "bt3_gameplay_rules.h"
 #endif
@@ -54,6 +57,7 @@ extern void BtlChar_SetHeldFlag(HitChr *chr, s32 flag);
 extern void BtlChar_ClearFlag(HitChr *chr, s32 flag);
 extern void BtlChar_SetFxBit(HitChr *chr, s32 bit);              /* one-frame effect / sound request bit */
 extern s32 BtlChar_FrameMod(s32 n);                              /* frame counter % n */
+extern u32 BtlChar_Rand(void);
 extern void BtlChar_PlayVoice(HitChr *chr, s32 kind);
 extern void BtlChar_Vibrate(HitChr *chr, f32 power, f32 seconds);
 extern void BtlChar_AddStageTimer(f32 seconds);
@@ -311,7 +315,11 @@ s32 BtlHit_CheckNear(HitChr *a, HitChr *b) {
     Vec4 d;
     f32 range;
 
-    if (BtlChar_TestFlag(b, 0x42)) {
+    if (BtlChar_TestFlag(b, 0x42)
+#ifdef PORT
+        && !BtlTheWorld_IsTarget(b->player)
+#endif
+    ) {
         return 0;
     }
     if (BtlChar_TestFlag(a, 0x4A)) {
@@ -359,7 +367,11 @@ s32 BtlHit_CheckGrab(HitChr *a, HitChr *b) {
     HitGauge *g;
     s32 is800;
 
-    if (BtlChar_TestFlag(b, 0x42)) {
+    if (BtlChar_TestFlag(b, 0x42)
+#ifdef PORT
+        && !BtlTheWorld_IsTarget(b->player)
+#endif
+    ) {
         return 0;
     }
     dir = -1;
@@ -430,7 +442,11 @@ s32 BtlHit_CheckTouch(HitChr *a, HitChr *b) {
     f32 dist;
     HitPose *pb;
 
-    if (BtlChar_TestFlag(b, 0x42)) {
+    if (BtlChar_TestFlag(b, 0x42)
+#ifdef PORT
+        && !BtlTheWorld_IsTarget(b->player)
+#endif
+    ) {
         return 0;
     }
     if (!BtlChar_TestFlag(a, 0x4F)) {
@@ -846,25 +862,21 @@ s32 BtlHit_CheckClash(void) {
                 mixed = 1;
             }
             if ((same || mixed) && (BtlMove_IsBlockedByOpponent(a) || BtlMove_IsBlockedByOpponent(b))) {
-                if (same) {
-                    BtlChar_SetFlag(a, 0x61);
-                    BtlChar_SetFlag(b, 0x61);
-                    a->stopLen = 6;
-                    b->stopLen = 6;
+                {
+                    /* One shared 50/50 roll selects the clash type for both fighters. */
+                    s32 clashFlag = ((BtlChar_Rand() >> 2) & 1) ? 0x61 : 0x62;
+
+                    BtlChar_SetFlag(a, clashFlag);
+                    BtlChar_SetFlag(b, clashFlag);
+                    a->stopLen = clashFlag == 0x61 ? 6 : 2;
+                    b->stopLen = a->stopLen;
                     a->stopDelay = 0;
                     b->stopDelay = 0;
                     BtlCharSnd_PlayCommon(a, 0x4F);
                     BtlCharSnd_PlayCommon(b, 0x4B);
-                } else {
-                    BtlChar_SetFlag(a, 0x62);
-                    BtlChar_SetFlag(b, 0x62);
-                    a->stopLen = 2;
-                    b->stopLen = 2;
-                    a->stopDelay = 0;
-                    b->stopDelay = 0;
-                    BtlCharSnd_PlayCommon(a, 0x4F);
-                    BtlCharSnd_PlayCommon(b, 0x4B);
-                    BtlChar_SetFxBit(a, 0x2C);
+                    if (clashFlag == 0x62) {
+                        BtlChar_SetFxBit(a, 0x2C);
+                    }
                 }
                 BtlChar_SetFlag(a, 0x44);
                 BtlChar_SetFlag(a, 0x45);
@@ -1060,6 +1072,11 @@ void BtlHit_TestHit(HitChr *chr) {
         }
         if (ok) {
             BtlChar_SetHeldFlag(chr, 0x60);
+#ifdef PORT
+            if (BtlTheWorld_IsTarget(oppIdx)) {
+                st->target = oppIdx;
+            } else
+#endif
             if (BtlHit_IsVoid(chr, opp) || BtlHit_CheckDodge(chr, opp) || BtlHit_CheckArmor(chr, opp) ||
                 BtlHit_CheckRepel(chr, opp)) {
                 BtlChar_SetHeldFlag(chr, 0x5C);
@@ -1440,6 +1457,49 @@ void BtlColl_Update(void) {
         }
     }
 }
+
+#ifdef PORT
+/* During The World, keep the frozen defender's last HitReact while resolving attacks from active fighters. */
+void BtlColl_UpdateTheWorld(s32 frozenPlayer) {
+    s32 i;
+    HitChr *chr;
+
+    for (i = 0; i < BtlChar_GetCount(); i++) {
+        chr = BtlChar_Get(i);
+        if (i != frozenPlayer) {
+            BtlHit_BeginFrame(chr);
+        } else {
+            BtlColl_UpdateFrozen(chr);
+        }
+    }
+    for (i = 0; i < BtlChar_GetCount(); i++) {
+        chr = BtlChar_Get(i);
+        BtlColl_UpdateFrozen(chr);
+    }
+    /* The regular collision pass also derives melee contact from proximity.
+     * During The World only the active attacker may run these checks, so the
+     * frozen fighter cannot generate stale attacks against the player. */
+    if (frozenPlayer >= 0 && frozenPlayer < BtlChar_GetCount()) {
+        HitChr *attacker = BtlChar_Get(frozenPlayer ^ 1);
+        HitChr *defender = BtlChar_Get(frozenPlayer);
+        BtlHit_CheckNear(attacker, defender);
+        BtlHit_CheckGrab(attacker, defender);
+        BtlHit_CheckTouch(attacker, defender);
+    }
+    for (i = 0; i < BtlChar_GetCount(); i++) {
+        chr = BtlChar_Get(i);
+        if (i != frozenPlayer) {
+            BtlHit_TestHit(chr);
+        }
+    }
+    BtlHit_ResolveTrades();
+    for (i = 0; i < BtlChar_GetCount(); i++) {
+        if (i != frozenPlayer) {
+            BtlHit_ApplyHit(BtlChar_Get(i));
+        }
+    }
+}
+#endif
 
 /* All the collision step does for a fighter while somebody is frozen (also run before each hit test): no target. */
 void BtlColl_UpdateFrozen(HitChr *chr) {

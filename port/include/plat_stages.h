@@ -6,6 +6,7 @@
 #define PORT_PLAT_STAGES_H
 
 #include <stdio.h>
+#include <stddef.h>
 
 #define PORT_STAGE_FIRST 0x24 /* first added stage id: the disc's stages are 0x00..0x23 */
 #define PORT_STAGE_MAX 26     /* ids 0x24..0x3D (the stage-list bit field is 64 bits) */
@@ -22,6 +23,8 @@ int PortStages_Alias(const char *rel, char *out, unsigned n);
 long PortStages_GameSize(FILE *fp, long physical_size);
 /* Resolves an added stage id to its .unk file path. Returns 1 only for manifest-backed stages. */
 int PortStages_Path(int stage_id, char *out, unsigned n);
+/* Copies the embedded 640x360 PNG thumbnail to malloc-owned memory. Caller frees *data. */
+int PortStages_ReadThumbnail(int stage_id, unsigned char **data, size_t *size);
 
 /* The game reads these (small data, a low address: see the note in menu_c_e.c). */
 extern char gPortStageNames[PORT_STAGE_MAX][64];

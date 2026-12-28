@@ -15,7 +15,7 @@
  *     0x0  INIT        4 bytes, unused             once, from Snd_RpcInit
  *     0x1  TERM        4 bytes, unused             Snd_Term (never called)
  *     0x2  RESET       4 bytes, unused             Snd_Reset: stop everything
- *     0x3  SET_BANK    mask, spuAddr, hdIopAddr, seqIopAddr      a bank's data is in place
+ *     0x3  SET_BANK    mask, spuAddr, hdIopAddr, seqIopAddr, hdSize, seqSize      a bank's data is in place
  *     0x4  FREE_BANK   mask
  *     0x5  SET_MONO    0 = stereo, 1 = mono
  *     0x6  SET_PAUSE   mask, on                    pause / resume the voices of those banks
@@ -138,12 +138,15 @@ void Snd_RpcReset(void) {
 }
 
 /* RPC 3: tells the driver where a bank's sample data (SPU), header and third section (IOP) are. */
-void Snd_RpcSetBank(s32 mask, s32 spuAddr, void *hdIop, void *seqIop) {
+void Snd_RpcSetBank(s32 mask, s32 spuAddr, void *hdIop, void *seqIop, s32 hdSize, s32 seqSize, s32 spuSize) {
     gSndRpcBuf.w[0] = mask;
     gSndRpcBuf.w[1] = spuAddr;
     gSndRpcBuf.w[2] = (s32)hdIop;
     gSndRpcBuf.w[3] = (s32)seqIop;
-    Snd_RpcCall(SND_RPC_SET_BANK, &gSndRpcBuf, 0x10);
+    gSndRpcBuf.w[4] = hdSize;
+    gSndRpcBuf.w[5] = seqSize;
+    gSndRpcBuf.w[6] = spuSize;
+    Snd_RpcCall(SND_RPC_SET_BANK, &gSndRpcBuf, 0x1C);
 }
 
 /* RPC 4: the bank is gone. */
@@ -514,7 +517,7 @@ void Snd_LoadBank(u32 mask, SndBankFile *file, s32 sync) {
         }
         Snd_SetupBank(bank, mask, file, 1);
         Snd_SendBank(bank, sync);
-        Snd_RpcSetBank(mask, bank->spuAddr, bank->hdIop, bank->seqIop);
+        Snd_RpcSetBank(mask, bank->spuAddr, bank->hdIop, bank->seqIop, bank->hdSize, bank->seqSize, bank->bodySize);
     }
 }
 
@@ -547,7 +550,7 @@ void Snd_ReloadBank(u32 mask, SndBankFile *file, s32 sync) {
         Snd_StopBank(mask);
         Snd_SetupBank(bank, mask, file, 0);
         Snd_SendBank(bank, sync);
-        Snd_RpcSetBank(mask, bank->spuAddr, bank->hdIop, bank->seqIop);
+        Snd_RpcSetBank(mask, bank->spuAddr, bank->hdIop, bank->seqIop, bank->hdSize, bank->seqSize, bank->bodySize);
     }
 }
 
@@ -566,13 +569,22 @@ void Snd_UnloadBank(u32 mask) {
 
     if (Snd_IsBankLoaded(mask)) {
         bank = &gSndMgr->bank[idx];
+        if (bank->pending) {
+            if (bank->uploading) {
+                Snd_SpuTransferWait();
+            }
+            bank->pending = 0;
+            bank->uploading = 0;
+        }
+        /* Detach the bank from the audio backend before releasing memory it may reference. The RPC is
+           synchronous, so its voice shutdown and pointer invalidation complete before these frees. */
+        Snd_RpcFreeBank(mask);
         SpuHeap_Free(bank->spuAddr);
         bank->spuAddr = 0;
         IopHeap_Free(bank->hdIop);
         bank->hdIop = NULL;
         IopHeap_Free(bank->seqIop);
         bank->seqIop = NULL;
-        Snd_RpcFreeBank(mask);
     }
 }
 

@@ -1,7 +1,7 @@
 # Menus: how they work, and how to make one
 
-How the game's menus are built, and how the PC port adds an entry to the main menu and a screen behind it (as it
-does for Tenkaichi Budokai Online, src/menu/port_tbo.c). A reference for adding menus now, and for the mod
+How the game's menus are built, and how the port adds TenkaichiDuo multiplayer to the main menu and opens its own
+screen (src/menu/port_screen.c). A reference for adding menus now, and for the mod
 framework later. How each part was found, and what went wrong on the way, is in [README.md](README.md) (section
 "Tenkaichi Budokai Online: lettered like the game's menus").
 
@@ -49,9 +49,8 @@ disc; the game has no font for them. Running text (descriptions, dialogue) is in
 
 All in src/menu/menu_a.c under `#ifdef PORT`, except the label (5).
 
-1. **Its number and place.** `MAINMENU_ITEM_MAX` (include/menu/menu_a.h) counts it. `MainMenu_Init` builds the
-   list in a loop over the items: the new item is skipped by the loop (`continue` on its number) and inserted after
-   the item it should follow.
+1. **Its number and place.** `MAINMENU_ITEM_MAX` (include/menu/menu_a.h) counts item 11. `MainMenu_Init` now lists
+   item 11 after the stock entries; item 4 (the unused Wii Dragon Net Battle entry) remains excluded.
 2. **Its icon.** `MM_ICON(n)` gives the item whose icon a plate shows: any existing item's.
 3. **Its voice and line.** `MAINMENU_VOICED(n)` is false for it (there is no voiced line); `voiceLine` is then -1
    and the message window shows nothing. A line of its own can be written into the window with
@@ -187,3 +186,17 @@ character select is the versus mode's own, not the screen's mode, so it never op
 | Online | a session runs the stock game | mods' entries and screens off in a session, as all mods |
 
 A first step for mods: a "PC settings" entry opening a screen of rows, which needs only what is described here.
+
+
+## 5. TenkaichiDuo multiplayer entry
+
+The port reuses main-menu item 11 (the former Tenkaichi Budokai Online slot) as **Multiplayer**. It is listed after the
+stock entries, uses Dragon Net Battle's existing icon, and opens `PORT_SCREEN_MULTIPLAYER` through progress mode 80.
+The screen is a navigation shell for Wi-Fi LAN, hotspot, VPN, and Bluetooth. Until each transport is connected to the
+shared online backend, confirming one displays an explicit not-enabled notice; it does not start a fake session.
+The original game modes and the stock menu items are left in place.
+
+
+Implementation note: the initial multiplayer screen is navigation-only. Wi-Fi LAN, hotspot, VPN and Bluetooth entries
+are visible, but confirmation reports that transport is not enabled until the shared session backend is connected.
+This prevents the menu from presenting nonfunctional choices as working connections.

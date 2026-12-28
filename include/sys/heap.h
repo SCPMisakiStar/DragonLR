@@ -19,7 +19,7 @@ typedef struct HeapBlock {
     /* 0x1C */ s32 unk1C;
 } HeapBlock;
 
-void Heap_Init(void);
+s32 Heap_Init(void);
 void *Heap_Alloc(s32 size, u32 align, s32 fromTail, s32 heap);
 void Heap_Free(void *ptr);
 

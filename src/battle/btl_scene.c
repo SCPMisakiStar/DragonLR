@@ -124,6 +124,9 @@ extern u8 *StgTint_GetWork(void);
 /* Allocates the scene, the pool arenas and the effect subsystems, then creates the root task (0 = every layer). */
 void BtlScene_Init(s32 layerMask) {
     gBtlScene = Heap_Alloc(sizeof(BtlScene), 0x20, 0, HEAP_ANY);
+    if (gBtlScene == NULL) {
+        return;
+    }
     memset(gBtlScene, 0, sizeof(BtlScene));
     gBtlScene->layerMask = layerMask;
     if (layerMask == 0) {
@@ -136,6 +139,11 @@ void BtlScene_Init(s32 layerMask) {
         BtlScene_SetSingleView(1);
     }
     BtlPool_Init(0);
+    if (BtlPool_GetCurrent() < 0) {
+        Heap_Free(gBtlScene);
+        gBtlScene = NULL;
+        return;
+    }
     EftVram_Init();
     EftHit_Init();
     EftCam_Init();
@@ -147,6 +155,9 @@ void BtlScene_Init(s32 layerMask) {
 
 /* Resets every task, destroys the tree and frees everything BtlScene_Init created. */
 void BtlScene_Term(void) {
+    if (gBtlScene == NULL) {
+        return;
+    }
     BtlScene_Reset(0);
     BtlTaskList_Destroy(gBtlScene->root);
     EftHit_Term();

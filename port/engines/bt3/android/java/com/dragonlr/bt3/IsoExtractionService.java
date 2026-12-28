@@ -1,0 +1,131 @@
+package com.dragonlr.bt3;
+
+import java.io.File;
+import org.json.JSONArray;
+
+/**
+ * Owns the native ISO extraction lifecycle and its progress protocol.
+ * Calls must run on a worker thread; native extraction remains process-wide.
+ */
+final class IsoExtractionService {
+    interface ProgressListener {
+        void onProgress(int percent);
+    }
+
+    static final class Result {
+        final boolean success;
+        final String error;
+        final String installFolder;
+
+        Result(boolean success, String error, String installFolder) {
+            this.success = success;
+            this.error = error;
+            this.installFolder = installFolder;
+        }
+    }
+
+    private static native boolean nativeStartExtraction(
+            String root, String iso, String installName, String diagnosticPath);
+    private static native String nativePollExtraction();
+    private static native boolean nativeExtractionRunning();
+    private static native boolean nativeJoinExtraction();
+
+    private static volatile boolean requestActive;
+
+    private IsoExtractionService() {
+    }
+
+    static synchronized boolean tryBeginRequest() {
+        if (requestActive || nativeExtractionRunning()) return false;
+        requestActive = true;
+        return true;
+    }
+
+    static synchronized void endRequest() {
+        requestActive = false;
+    }
+
+    static boolean isRunning() {
+        return requestActive || nativeExtractionRunning();
+    }
+
+    static synchronized Result extractNext(InstallationManager installations, JSONArray entries,
+            File nativeRoot, File iso, String diagnosticPath, ProgressListener listener) {
+        if (nativeExtractionRunning()) {
+            throw new IllegalStateException("Ya hay una extracción ISO en ejecución.");
+        }
+        installations.deleteUnfinishedInstalls();
+        String folder = installations.nextInstallFolder(entries);
+        File installDirectory = installations.internalInstallDirectory(folder);
+        Result result = extract(nativeRoot, installDirectory, iso, folder, diagnosticPath, listener);
+        return new Result(result.success, result.error, folder);
+    }
+
+    private static Result extract(File nativeRoot, File installDirectory, File iso, String folder,
+            String diagnosticPath, ProgressListener listener) {
+        if (!nativeStartExtraction(nativeRoot.getAbsolutePath(), iso.getAbsolutePath(), folder, diagnosticPath)) {
+            // A failed start does not transfer ownership of the imported ISO or prove the install directory is safe to remove.
+            return new Result(false, "No se pudo iniciar el proceso nativo de extracción.", folder);
+        }
+
+        boolean success = false;
+        String failure = "";
+        while (nativeExtractionRunning()) {
+            String line;
+            while ((line = nativePollExtraction()) != null) {
+                if (line.startsWith("@note ")) {
+                    int percentAt = line.indexOf('%');
+                    if (percentAt > 0) {
+                        int start = percentAt - 1;
+                        while (start >= 0 && Character.isDigit(line.charAt(start))) start--;
+                        try {
+                            int percent = Integer.parseInt(line.substring(start + 1, percentAt));
+                            if (listener != null) {
+                                listener.onProgress(Math.max(0, Math.min(100, percent)));
+                            }
+                        } catch (NumberFormatException ignored) {
+                        }
+                    }
+                } else if (line.startsWith("@done")) {
+                    success = true;
+                } else if (line.startsWith("@stopped ")) {
+                    failure = line.substring(9).replace("\\n", " ");
+                }
+            }
+            try {
+                Thread.sleep(60);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+
+        String line;
+        while ((line = nativePollExtraction()) != null) {
+            if (line.startsWith("@done")) success = true;
+            else if (line.startsWith("@stopped ")) failure = line.substring(9).replace("\\n", " ");
+        }
+        if (!nativeJoinExtraction()) {
+            // The worker's termination could not be confirmed; preserve its files and source ISO.
+            return new Result(false, "No se pudo confirmar la finalización del proceso nativo.", folder);
+        }
+
+        if (!success) {
+            // Keep potentially large recursive cleanup off the UI thread.
+            deleteRecursively(installDirectory);
+            iso.delete();
+        }
+        return new Result(success, failure, folder);
+    }
+
+    private static void deleteRecursively(File file) {
+        if (file == null || !file.exists()) return;
+        if (file.isDirectory()) {
+            File[] children = file.listFiles();
+            if (children != null) {
+                for (File child : children) deleteRecursively(child);
+            }
+        }
+        file.delete();
+    }
+}

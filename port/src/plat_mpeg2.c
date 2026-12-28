@@ -42,6 +42,7 @@ typedef struct Mpeg2 {
     int pictureType, dcPrecision, qScaleType, intraVlc, altScan, pictureStructure, framePredFrameDct;
     uint8_t *y, *cb, *cr;
     int havePicture;
+    unsigned pictures, emptyPictures;
 } Mpeg2;
 
 /* ---- tables of the standard ---- */
@@ -544,10 +545,17 @@ static long find_picture(const Mpeg2 *m, size_t from) {
 Mpeg2 *Mpeg2_Open(const char *path) {
     Mpeg2 *m;
     FILE *fp = fopen(path, "rb");
+    long fileSize = -1;
 
     if (fp == NULL) {
+        fprintf(stderr, "[media][mpeg2] open failed path=%s\n", path != NULL ? path : "(null)");
         return NULL;
     }
+    if (fseek(fp, 0, SEEK_END) == 0) {
+        fileSize = ftell(fp);
+        (void)fseek(fp, 0, SEEK_SET);
+    }
+    fprintf(stderr, "[media][mpeg2] opened path=%s bytes=%ld\n", path, fileSize);
     if (!sVlcReady) {
         vlc_init();
     }
@@ -558,6 +566,8 @@ Mpeg2 *Mpeg2_Open(const char *path) {
 
 void Mpeg2_Close(Mpeg2 *m) {
     if (m != NULL) {
+        fprintf(stderr, "[media][mpeg2] closed pictures=%u empty=%u size=%dx%d eof=%d\n",
+                m->pictures, m->emptyPictures, m->width, m->height, m->eof);
         fclose(m->fp);
         free(m->es);
         free(m->y);
@@ -603,6 +613,22 @@ static int next_planes(Mpeg2 *m) {
     decode_unit(m, m->es, m->es + second);
     memmove(m->es, m->es + second, m->esSize - (size_t)second);
     m->esSize -= (size_t)second;
+    if (m->havePicture) {
+        m->pictures++;
+        if (m->pictures == 1 || (m->pictures % 120u) == 0) {
+            fprintf(stderr, "[media][mpeg2] picture=%u size=%dx%d type=%d es_remaining=%zu eof=%d\n",
+                    m->pictures, m->width, m->height, m->pictureType, m->esSize, m->eof);
+        }
+    } else {
+        m->emptyPictures++;
+        if (m->emptyPictures <= 4 || (m->emptyPictures % 30u) == 0) {
+            fprintf(stderr, "[media][mpeg2] picture without decoded slice count=%u type=%d size=%dx%d es_remaining=%zu eof=%d\n",
+                    m->emptyPictures, m->pictureType, m->width, m->height, m->esSize, m->eof);
+        }
+    }
+    if (m->y == NULL) {
+        fprintf(stderr, "[media][mpeg2] decode has no luma plane\n");
+    }
     return m->y != NULL;
 }
 

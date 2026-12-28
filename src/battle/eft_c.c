@@ -428,7 +428,11 @@ void EftWeather_Init(EftTask *task) {
         sEftWeatherRainIntensity = cachedRain ? 0.0f : 1.0f;
         gEftWeather->list = BtlTask_CreateChildList(task, 1, EFT_WEATHER_PTCL_MAX * sizeof(EftWeatherPtcl));
         gEftWeather->enabled = cachedRain ? 0 : 1;
-        BtlTaskList_AddTail(gEftWeather->list, &gEftWeatherPtclClass, NULL);
+        if (gEftWeather->list != NULL) {
+            BtlTaskList_AddTail(gEftWeather->list, &gEftWeatherPtclClass, NULL);
+        } else {
+            gEftWeather->enabled = 0;
+        }
     }
 }
 
@@ -968,6 +972,9 @@ void EftStage_CreateKinds(void) {
 
     if (gEftStage->list == NULL) {
         gEftStage->list = BtlTask_CreateChildList(gEftStage->task, 10, 0);
+        if (gEftStage->list == NULL) {
+            return;
+        }
         kind = gEftStageKinds;
         for (i = 9; i >= 0; i--) {
             if (kind->cls != NULL) {
@@ -1102,20 +1109,81 @@ void EftStage_DrawSprite(Vec4 *pos) {
     }
 }
 
+/* Validates the version-4 surface file's top-level arrays and per-mesh triangle spans before relocation. */
+static s32 EftSurf_ValidateFile(EftSurfFile *file, s32 size) {
+    EftSurfMesh *mesh;
+    u32 texOffset;
+    u32 meshOffset;
+    s32 i;
+
+    if (file == NULL || size < (s32)sizeof(EftSurfFile)) {
+        return 0;
+    }
+    if (file->version != 4) {
+        return 1;
+    }
+    if (file->texCount < 0 || file->meshCount < 0
+        || (u32)file->texCount > (u32)size / sizeof(EftSurfTex)
+        || (u32)file->meshCount > (u32)size / sizeof(EftSurfMesh)) {
+        return 0;
+    }
+
+    texOffset = (u32)file->texs;
+    meshOffset = (u32)file->meshes;
+    if ((file->texCount != 0 && (texOffset > (u32)size
+            || (u32)file->texCount > ((u32)size - texOffset) / sizeof(EftSurfTex)))
+        || (file->meshCount != 0 && (meshOffset > (u32)size
+            || (u32)file->meshCount > ((u32)size - meshOffset) / sizeof(EftSurfMesh)))) {
+        return 0;
+    }
+    mesh = file->meshCount != 0 ? (EftSurfMesh *)((u8 *)file + meshOffset) : NULL;
+    for (i = 0; i < file->meshCount; i++, mesh++) {
+        u32 triOffset = (u32)mesh->tris;
+
+        if (mesh->triCount < 0 || (u32)mesh->triCount > (u32)size / sizeof(EftSurfTri)) {
+            return 0;
+        }
+        if (mesh->triCount != 0 && (triOffset > (u32)size
+            || (u32)mesh->triCount > ((u32)size - triOffset) / sizeof(EftSurfTri))) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 /* Surface task init: locates the surface file in the stage pack and, when a mesh uses the reflection, sets up
    the palette renderer. */
 void EftSurf_Init(void) {
     s32 *pack = STAGE_PACK();
-    EftSurfParam *param = (EftSurfParam *)((u8 *)pack + ((u32)pack[0xD] >> 2 << 2));
-    s32 size = pack[0xE] - pack[0xD];
+    EftSurfParam *param;
+    EftSurfFile *surfaceFile;
+    s32 size;
     EftSurfRt *rt;
     EftSurfFile *file;
     EftSurfMesh *mesh;
     StgSurfRec *rec;
     s32 count;
+    s32 texPackSize;
+    s32 *texPack;
     s32 i;
 
+    if (pack == NULL) {
+        return;
+    }
+    size = BtlScene_GetPackEntrySize(pack, 0xD);
+    if (size < (s32)(sizeof(EftSurfParam) + sizeof(EftSurfFile))) {
+        return;
+    }
+    param = (EftSurfParam *)BtlScene_GetPackEntry(pack, 0xD);
+    surfaceFile = (EftSurfFile *)(param + 1);
+    if (!EftSurf_ValidateFile(surfaceFile, size - sizeof(EftSurfParam))) {
+        return;
+    }
+
     gEftSurf = BtlPool_Alloc(BtlPool_GetCurrent(), sizeof(EftSurf));
+    if (gEftSurf == NULL) {
+        return;
+    }
     memset(gEftSurf, 0, sizeof(EftSurf));
     gEftSurf->param = param;
     gEftSurf->file = (EftSurfFile *)(param + 1);
@@ -1128,7 +1196,19 @@ void EftSurf_Init(void) {
     for (i = 0; i < count; i++, mesh++) {
         if (mesh->flags & EFT_SURF_REFLECT) {
             if (!(rt->flags & EFT_SURF_RT_READY)) {
-                EftTexSet_Load34(&rt->tex, (s32 *)((u8 *)pack + ((u32)pack[0xA] >> 2 << 2)));
+                texPackSize = BtlScene_GetPackEntrySize(pack, 0xA);
+                if (texPackSize <= 0) {
+                    continue;
+                }
+                texPack = BtlScene_GetPackEntry(pack, 0xA);
+                if (texPack == NULL) {
+                    continue;
+                }
+                EftTexSet_Load34(&rt->tex, texPack);
+                if (rt->tex.count < 5 || rt->tex.count > 34) {
+                    memset(&rt->tex, 0, sizeof(rt->tex));
+                    continue;
+                }
                 GfxClut_InitPacket(&rt->buf[0], 0x3E80);
                 GfxClut_InitPacket(&rt->buf[1], 0x3E84);
                 GfxClut_InitPacket(&rt->buf[2], 0x3E88);
@@ -1166,6 +1246,9 @@ void EftSurf_Init(void) {
 
 /* Surface task term: turns the file's pointers back into offsets and frees the state. */
 void EftSurf_Term(void) {
+    if (gEftSurf == NULL) {
+        return;
+    }
     EftSurf_Unrelocate(gEftSurf->file);
     BtlPool_Free(BtlPool_GetCurrent(), gEftSurf);
     gEftSurf = NULL;
@@ -1173,7 +1256,7 @@ void EftSurf_Term(void) {
 
 /* Surface task update: scrolls the meshes (unless paused) and refreshes the textures. */
 void EftSurf_Update(void) {
-    if (BtlStage_IsReady()) {
+    if (gEftSurf != NULL && BtlStage_IsReady()) {
         if (!(Battle_GetWork()->flags & 0x100)) {
             EftSurf_Animate(gEftSurf->file);
         }
@@ -1183,7 +1266,7 @@ void EftSurf_Update(void) {
 
 /* Surface task draw. */
 void EftSurf_Draw(void) {
-    if (!(gBtlStage->flags & 1) && BtlStage_IsReady() && EftStage_IsDrawOn()) {
+    if (gEftSurf != NULL && !(gBtlStage->flags & 1) && BtlStage_IsReady() && EftStage_IsDrawOn()) {
         EftSurf_DrawMeshes();
     }
 }
@@ -1249,12 +1332,57 @@ void EftSurf_Unrelocate(EftSurfFile *file) {
     }
 }
 
+/* Validates relocated surface arrays and mesh references against the original stage-pack entry. */
+static s32 EftSurf_CanUseFile(EftSurf *surf, EftSurfFile *file) {
+    u32 base;
+    u32 end;
+    u32 texAddr;
+    u32 meshAddr;
+    EftSurfMesh *mesh;
+    s32 i;
+
+    if (surf == NULL || file == NULL || file != surf->file || file->version != 4
+        || surf->u.s.size < (s32)(sizeof(EftSurfParam) + sizeof(EftSurfFile))) {
+        return 0;
+    }
+    base = (u32)file;
+    end = base + (u32)surf->u.s.size - sizeof(EftSurfParam);
+    if (end < base || file->texCount < 0 || file->texCount > 34 || file->meshCount < 0) {
+        return 0;
+    }
+    texAddr = (u32)file->texs;
+    meshAddr = (u32)file->meshes;
+    if ((file->texCount != 0 && (texAddr < base || texAddr > end
+            || (u32)file->texCount > (end - texAddr) / sizeof(EftSurfTex)))
+        || (file->meshCount != 0 && (meshAddr < base || meshAddr > end
+            || (u32)file->meshCount > (end - meshAddr) / sizeof(EftSurfMesh)))) {
+        return 0;
+    }
+    mesh = file->meshes;
+    for (i = 0; i < file->meshCount; i++, mesh++) {
+        u32 triAddr = (u32)mesh->tris;
+
+        if (mesh->tex < 0 || mesh->tex >= file->texCount || mesh->triCount < 0) {
+            return 0;
+        }
+        if (mesh->triCount != 0 && (triAddr < base || triAddr > end
+            || (u32)mesh->triCount > (end - triAddr) / sizeof(EftSurfTri))) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 /* Gets this frame's TEX0 of every texture of the file; allows the palettes to be built again. */
 void EftSurf_UpdateTextures(EftSurfFile *file) {
-    EftSurfRt *rt = &gEftSurf->rt;
+    EftSurfRt *rt;
     EftSurfTex *tex;
     s32 i;
 
+    if (!EftSurf_CanUseFile(gEftSurf, file)) {
+        return;
+    }
+    rt = &gEftSurf->rt;
     tex = file->texs;
     for (i = 0; i < file->texCount; i++) {
         gEftSurf->u.slot[i + 1].def = tex;
@@ -1269,11 +1397,17 @@ void EftSurf_UpdateTextures(EftSurfFile *file) {
 
 /* Advances the texture scroll of every mesh by its per-frame step. */
 void EftSurf_Animate(EftSurfFile *file) {
-    EftSurfRt *rt = &gEftSurf->rt;
-    s32 count = file->meshCount;
-    EftSurfMesh *mesh = file->meshes;
+    EftSurfRt *rt;
+    s32 count;
+    EftSurfMesh *mesh;
     s32 i;
 
+    if (!EftSurf_CanUseFile(gEftSurf, file)) {
+        return;
+    }
+    rt = &gEftSurf->rt;
+    count = file->meshCount;
+    mesh = file->meshes;
     rt->flags &= ~EFT_SURF_RT_STEPPED;
     for (i = 0; i < count; i++, mesh++) {
         if (mesh->flags & EFT_SURF_PULSE) {
@@ -1396,13 +1530,13 @@ void EftSurf_DrawMeshes(void) {
     EftFVec fog[3];
     EftFVec light;
     f32 height;
-    EftSurf *w = gEftSurf;
-    EftSurfRt *rt = &w->rt;
-    f32 distSq = rt->param.fadeDist * rt->param.fadeDist;
-    f32 invDist = 1.0f / distSq;
-    EftSurfTex *texs = w->file->texs;
-    EftSurfMesh *mesh = w->file->meshes;
-    s32 meshCount = w->file->meshCount;
+    EftSurf *w;
+    EftSurfRt *rt;
+    f32 distSq;
+    f32 invDist;
+    EftSurfTex *texs;
+    EftSurfMesh *mesh;
+    s32 meshCount;
     f32 bright;
     s32 i;
     s32 j;
@@ -1410,6 +1544,20 @@ void EftSurf_DrawMeshes(void) {
     s32 zBias;
     s32 near;
     s32 layer;
+
+    if (gEftSurf == NULL || gBtlCamView == NULL) {
+        return;
+    }
+    w = gEftSurf;
+    if (!EftSurf_CanUseFile(w, w->file)) {
+        return;
+    }
+    rt = &w->rt;
+    distSq = rt->param.fadeDist * rt->param.fadeDist;
+    invDist = 1.0f / distSq;
+    texs = w->file->texs;
+    mesh = w->file->meshes;
+    meshCount = w->file->meshCount;
 
     memset(tex, 0, sizeof(tex));
     EftGfx_UpdateClipPlanes();
@@ -1978,7 +2126,7 @@ void EftSurf_BuildPalettes(void) {
     if (gEftSurf != NULL) {
         rt = &gEftSurf->rt;
         if (rt->flags & EFT_SURF_RT_ON) {
-            if (!(rt->flags & EFT_SURF_RT_BUILT)) {
+            if (!(rt->flags & EFT_SURF_RT_BUILT) && EftSurfRt_CanRenderPalettes(rt)) {
                 rt->flip = (rt->flip + 1) & 1;
                 EftSurf_RenderPalettes();
                 rt->flags |= EFT_SURF_RT_BUILT;
@@ -1990,15 +2138,26 @@ void EftSurf_BuildPalettes(void) {
 /* Once per update: light direction in the surface's frame, and the normal map animation advances by
    animSpeed / animCount of a frame. */
 void EftSurf_StepAnim(void) {
-    EftSurf *w = gEftSurf;
-    EftSurfRt *rt = &w->rt;
-    Mtx44 *frame = &w->rt.frame;
-    f32 step = (f32)rt->param.animSpeed / (f32)rt->animCount;
+    EftSurf *w;
+    EftSurfRt *rt;
+    Mtx44 *frame;
+    f32 step;
     EftFVec a[3] = { { 0.0f, 0.0f, 0.0f, 1.0f }, { 10.0f, 0.0f, 0.0f, 1.0f }, { 0.0f, 0.0f, 10.0f, 1.0f } };
     EftFVec b[3] = { { 0.0f, 0.0f, 0.0f, 1.0f }, { 10.0f, 0.0f, 0.0f, 1.0f }, { 0.0f, 10.0f, 0.0f, 1.0f } };
     EftFVec dir;
     EftFVec tmp;
 
+    w = gEftSurf;
+    if (w == NULL) {
+        return;
+    }
+    rt = &w->rt;
+    if (!(rt->flags & EFT_SURF_RT_ON) || rt->tex.count < 5 || rt->tex.count > 34
+        || rt->animCount != rt->tex.count - 4 || rt->animFrame < 0 || rt->animFrame >= rt->animCount) {
+        return;
+    }
+    frame = &rt->frame;
+    step = (f32)rt->param.animSpeed / (f32)rt->animCount;
     tmp[0] = rt->param.lightDir.x;
     tmp[1] = rt->param.lightDir.y;
     tmp[2] = rt->param.lightDir.z;
@@ -2019,6 +2178,37 @@ void EftSurf_StepAnim(void) {
     }
 }
 
+/* Checks palette resources and all texture-table indices before touching palette or GPU data. */
+static s32 EftSurfRt_CanRenderPalettes(EftSurfRt *rt) {
+    EftTexEntry *src;
+    EftTexEntry *dst;
+    EftTexEntry *dst2;
+
+    if (rt == NULL || !(rt->flags & EFT_SURF_RT_ON) || rt->texTbl == NULL) {
+        return 0;
+    }
+    if (rt->tex.count < 5 || rt->tex.count > 34 || rt->animCount != rt->tex.count - 4
+        || rt->animFrame < 0 || rt->animFrame >= rt->animCount || rt->flip < 0 || rt->flip > 1) {
+        return 0;
+    }
+    if (rt->texA != rt->tex.count - 4 || rt->texB != rt->tex.count - 2) {
+        return 0;
+    }
+    if (rt->buf[0].clut == NULL || rt->buf[1].clut == NULL || rt->buf[2].clut == NULL) {
+        return 0;
+    }
+    if (!Battle_IsSplitScreen() && gBtlCamView == NULL) {
+        return 0;
+    }
+
+    src = EftSurfRt_GetTex(rt, rt->animFrame);
+    dst = EftSurfRt_GetTex(rt, rt->texA + rt->flip);
+    dst2 = EftSurfRt_GetTex(rt, rt->texB + rt->flip);
+    return src->def != NULL && src->def->data != NULL
+        && dst->def != NULL && dst->def->data != NULL
+        && dst2->def != NULL && dst2->def->data != NULL;
+}
+
 /* Lights the 256 palette entries of the current normal map frame: one palette from the light direction, one
    from the view (identity with a fixed tilt in split-screen), and gives them to the two result textures. */
 void EftSurf_RenderPalettes(void) {
@@ -2032,7 +2222,7 @@ void EftSurf_RenderPalettes(void) {
         return;
     }
     rt = &gEftSurf->rt;
-    if (!(rt->flags & EFT_SURF_RT_ON)) {
+    if (!EftSurfRt_CanRenderPalettes(rt)) {
         return;
     }
     src = EftSurfRt_GetTex(rt, rt->animFrame);

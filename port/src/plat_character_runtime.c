@@ -68,3 +68,16 @@ int PortCharacterRuntime_Load(int side, PortCharacterResource role,
     if (!PortCharacterRuntime_Get(side, &id, &base)) return 0;
     return PortCharacterLoader_Load(id, role, out);
 }
+
+int PortCharacterRuntime_LoadAsset(int side, const char *relative_path,
+                                   PortCharacterAssetData *out) {
+    uint32_t id;
+    int base;
+    if (out == NULL) return 0;
+    memset(out, 0, sizeof(*out));
+    if (relative_path == NULL || relative_path[0] == '\0' ||
+        !PortCharacterRuntime_Get(side, &id, &base)) {
+        return 0;
+    }
+    return PortCharacterLoader_LoadAsset(id, relative_path, out);
+}

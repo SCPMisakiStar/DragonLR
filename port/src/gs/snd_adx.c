@@ -101,13 +101,16 @@ static int adx_blanks(const char *path) {
     }
     got = fread(h, 1, sizeof(h), fp);
     fclose(fp);
-    if (got < sizeof(h) || ((uint32_t)h[0] << 8 | h[1]) != 0x8000) {
+    if (got < 0x18 || ((uint32_t)h[0] << 8 | h[1]) != 0x8000) {
         return 0;
     }
     header = ((uint32_t)h[2] << 8 | h[3]) + 4;
+    if (header < 0x18) {
+        return 0;
+    }
     rate = (uint32_t)h[8] << 24 | (uint32_t)h[9] << 16 | (uint32_t)h[10] << 8 | h[11];
     total = (uint32_t)h[12] << 24 | (uint32_t)h[13] << 16 | (uint32_t)h[14] << 8 | h[15];
-    if (h[0x12] == 4 && header >= 0x38 && (h[0x24] | h[0x25] | h[0x26] | h[0x27]) != 0) {
+    if (h[0x12] == 4 && header >= 0x38 && got >= 0x38 && (h[0x24] | h[0x25] | h[0x26] | h[0x27]) != 0) {
         return -1;
     }
     {
@@ -175,7 +178,7 @@ extern int Port_FilePath(int ptid, int flid, const char *fname, char *out, int s
 /* gs/snd_ma.c: a song or sound mod from outside the disc in mp3/wav/flac, played as it is by miniaudio. */
 extern int PortMa_Format(const char *path);
 extern int PortMa_Blanks(const char *path);
-extern void *PortMa_Start(const char *path, int loop);
+extern void *PortMa_Start(const char *path, int loop, int paused);
 extern void PortMa_Stop(void *handle);
 extern void PortMa_SetPan(void *handle, int pan0, int pan1);
 extern void PortMa_Pause(void *handle, int paused);
@@ -192,6 +195,16 @@ static int device(void) {
         sTried = 1;
         /* BT3_SOUND=1: sound without a window too (tests, with SDL_AUDIO_DRIVER=dummy for silence) */
         if ((GsGpu_Enabled() || getenv("BT3_SOUND") != NULL) && getenv("BT3_NOSOUND") == NULL && SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+            {   /* the output buffer (setting audio_buffer, read once, here): smaller answers sooner and a slow phone may
+                   crackle; larger is safer. 0 leaves SDL's / the device's own choice. */
+                extern int Port_Setting(const char *name, int def);
+                static const char *const kFrames[] = { NULL, "256", "512", "1024" };
+                int choice = Port_Setting("audio_buffer", 0);
+                if (choice > 0 && choice < 4) {
+                    SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, kFrames[choice]);
+                    fprintf(stderr, "bt3: sound: output buffer %s frames asked for\n", kFrames[choice]);
+                }
+            }
             sDevice = SDL_OpenAudioDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, NULL);
             if (sDevice == 0) {
                 fprintf(stderr, "bt3: no sound device: %s\n", SDL_GetError());
@@ -229,7 +242,7 @@ static int decode(Player *p, int16_t *out, int frames) {
 
     for (ch = 0; ch < 2; ch++) { /* pan per input channel */
         int pan = p->pan[ch] != PAN_AUTO ? p->pan[ch] : p->channels == 1 ? 0 : ch == 0 ? -15 : 15;
-        if (sMono) { pan = 0; }
+        if (__atomic_load_n(&sMono, __ATOMIC_RELAXED)) { pan = 0; }
         gl[ch] = pan <= 0 ? 1.0f : (float)(15 - pan) / 15.0f;
         gr[ch] = pan >= 0 ? 1.0f : (float)(15 + pan) / 15.0f;
     }
@@ -366,15 +379,15 @@ static int stretch_feed(Player *p, SDL_AudioStream *stream, int speedMilli) {
 
 /* SDL's audio thread wants `additional` more bytes from this player (the stream is locked while this runs). */
 static void SDLCALL feed(void *user, SDL_AudioStream *stream, int additional, int total) {
-    extern int Port_SpeedMilli(void); /* plat_stub.c: the match's speed online, else the player's own; 1000 = the game's */
+    extern int Port_AudioSpeedMilli(void); /* plat_stub.c: published speed; safe to read from the audio callback */
     Player *p = user;
     int16_t buf[32 * 2 * 16];
 
-    sFeedCalls++;
+    __atomic_add_fetch(&sFeedCalls, 1, __ATOMIC_RELAXED);
 
     (void)total;
     while (additional > 0 && p->stat == ADXT_STAT_PLAYING && !p->paused) {
-        int speed = Port_SpeedMilli();
+        int speed = Port_AudioSpeedMilli();
         if (p->loop && p - sPlayers <= 1 && gPortMusicFollows <= 0) {
             speed = 1000;
         }
@@ -441,7 +454,7 @@ static void apply_volume(Player *p) {
 static void stop(Player *p) {
     if (getenv("BT3_SND_VERBOSE") != NULL && (p->stream != NULL || p->ma != NULL)) {
         if (p->stream != NULL) {
-            fprintf(stderr, "adx: stop player %d at %.1f s, status %d, volume %d; %u callbacks so far\n", (int)(p - sPlayers), (double)p->pos / (double)p->rate, p->stat, p->vol, sFeedCalls);
+            fprintf(stderr, "adx: stop player %d at %.1f s, status %d, volume %d; %u callbacks so far\n", (int)(p - sPlayers), (double)p->pos / (double)p->rate, p->stat, p->vol, __atomic_load_n(&sFeedCalls, __ATOMIC_RELAXED));
         }
         else {
             fprintf(stderr, "adx: stop player %d (miniaudio), status %d, volume %d\n", (int)(p - sPlayers), p->stat, p->vol);
@@ -513,6 +526,7 @@ static void start(Player *p, const char *path) {
     long size;
     uint32_t header, highpass;
     char own[512];
+    int player = (int)(p - sPlayers);
 
     path = voice_own_path(path, own, sizeof(own));
 
@@ -522,11 +536,12 @@ static void start(Player *p, const char *path) {
     stop(p);
     snprintf(p->path, sizeof(p->path), "%s", path);
     if (!device()) {
+        fprintf(stderr, "[media][adx] no audio device player=%d path=%s\n", player, path);
         return;
     }
     fp = fopen(path, "rb");
     if (fp == NULL) {
-        fprintf(stderr, "bt3: sound file not found: %s\n", path);
+        fprintf(stderr, "[media][adx] file open failed player=%d path=%s\n", player, path);
         return;
     }
     {
@@ -540,36 +555,54 @@ static void start(Player *p, const char *path) {
                2..5) is one-shot and reports its end, as the game waits for those. */
             int loop = PortSongs_IsFile(path) || (p - sPlayers) <= 1;
             fclose(fp);
-            p->ma = PortMa_Start(path, loop);
+            p->ma = PortMa_Start(path, loop, p->paused);
             if (p->ma == NULL) {
+                fprintf(stderr, "[media][adx] miniaudio start failed player=%d path=%s\n", player, path);
                 return; /* (PortMa_Start said why) */
             }
             PortMa_SetPan(p->ma, p->pan[0], p->pan[1]);
             p->stat = ADXT_STAT_PLAYING;
             apply_volume(p);
+            fprintf(stderr, "[media][adx] started player=%d backend=miniaudio path=%s loop=%d volume=%d paused=%d\n", player, path, loop, p->vol, p->paused);
             if (getenv("BT3_SND_VERBOSE") != NULL) {
-                fprintf(stderr, "adx: player %d: start (miniaudio) %s, loop %d, volume %d, paused %d\n", (int)(p - sPlayers), path, loop, p->vol, p->paused);
+                fprintf(stderr, "adx: player %d: start (miniaudio) %s, loop %d, volume %d, paused %d\n", player, path, loop, p->vol, p->paused);
             }
             return;
         }
     }
     fseek(fp, 0, SEEK_END);
     size = ftell(fp);
-    fseek(fp, 0, SEEK_SET);
+    if (size <= 0 || (uint64_t)size > UINT32_MAX || fseek(fp, 0, SEEK_SET) != 0) {
+        fprintf(stderr, "[media][adx] invalid file size player=%d path=%s size=%ld\n", player, path, size);
+        fclose(fp);
+        return;
+    }
     p->file = malloc((size_t)size);
+    if (p->file == NULL) {
+        fprintf(stderr, "[media][adx] allocation failed player=%d path=%s bytes=%ld\n", player, path, size);
+        fclose(fp);
+        return;
+    }
     p->size = (uint32_t)fread(p->file, 1, (size_t)size, fp);
     fclose(fp);
-    if (p->size < 0x40 || be16(p->file) != 0x8000 || p->file[4] != 3 || p->file[5] != FRAME || p->file[6] != 4 ||
+    if (p->size != (uint32_t)size || p->size < 0x18 || be16(p->file) != 0x8000 || p->file[4] != 3 || p->file[5] != FRAME || p->file[6] != 4 ||
         p->file[7] < 1 || p->file[7] > 2 || (p->file[0x13] & 8)) {
-        fprintf(stderr, "bt3: %s is not an ADX file of the kind the game uses\n", path);
+        fprintf(stderr, "[media][adx] invalid ADX format player=%d path=%s bytes=%u\n", player, path, p->size);
         free(p->file);
         p->file = NULL;
         return;
     }
     header = be16(p->file + 2) + 4;
-    p->data = header;
     p->channels = p->file[7];
     p->rate = be32(p->file + 8);
+    if (header < 0x18 || header > p->size || p->rate == 0) {
+        fprintf(stderr, "[media][adx] invalid ADX header player=%d path=%s header=%u bytes=%u rate=%u\n", player, path, header, p->size, p->rate);
+        free(p->file);
+        p->file = NULL;
+        p->size = 0;
+        return;
+    }
+    p->data = header;
     p->total = be32(p->file + 12);
     highpass = be16(p->file + 16);
     p->loop = 0;
@@ -597,7 +630,10 @@ static void start(Player *p, const char *path) {
     spec.freq = (int)p->rate;
     p->stream = SDL_CreateAudioStream(&spec, NULL);
     if (p->stream == NULL) {
-        fprintf(stderr, "bt3: sound stream: %s\n", SDL_GetError());
+        fprintf(stderr, "[media][adx] stream create failed player=%d path=%s error=%s\n", player, path, SDL_GetError());
+        free(p->file);
+        p->file = NULL;
+        p->size = 0;
         return;
     }
     p->stN = 0;
@@ -615,7 +651,15 @@ static void start(Player *p, const char *path) {
     apply_volume(p);
     SDL_SetAudioStreamGetCallback(p->stream, feed, p);
     if (!SDL_BindAudioStream(sDevice, p->stream)) {
-        fprintf(stderr, "bt3: sound stream: %s\n", SDL_GetError());
+        fprintf(stderr, "[media][adx] stream bind failed player=%d path=%s error=%s\n", player, path, SDL_GetError());
+        /* A failed bind leaves no playable stream: release the callback, stream and decoded file. */
+        SDL_SetAudioStreamGetCallback(p->stream, NULL, NULL);
+        stop(p);
+        return;
+    }
+    if (player < 2 || player >= 4) {
+        fprintf(stderr, "[media][adx] started player=%d backend=adx path=%s channels=%u rate=%u samples=%u loop=%d volume=%d paused=%d\n",
+                player, path, p->channels, p->rate, p->total, p->loop, p->vol, p->paused);
     }
 }
 
@@ -632,6 +676,7 @@ void *ADXT_Create(int maxnch, void *work, int worksize) {
     p->pan[0] = p->pan[1] = PAN_AUTO;
     memset(&gPortAdxView[p - sPlayers], 0, sizeof(PortAdxView));
     gPortAdxView[p - sPlayers].pan[0] = gPortAdxView[p - sPlayers].pan[1] = PAN_AUTO;
+    fprintf(stderr, "[media][adx] player created index=%d max_channels=%d\n", (int)(p - sPlayers), maxnch);
     return p;
 }
 
@@ -642,7 +687,11 @@ void ADXT_StartAfs(void *adxt, int patid, int fid) {
     char path[512];
 
     if (adxt != NULL) {
+        int player = (int)((Player *)adxt - sPlayers);
         int found = Port_FilePath(patid, fid, NULL, path, sizeof(path));
+        if (player == 0 || player >= 4 || !found) {
+            fprintf(stderr, "[media][adx] request player=%d partition=%d file=%d found=%d path=%s\n", player, patid, fid, found, path);
+        }
         if (found) {
             extern void PortA11y_StreamStart(const char *path); /* a11y_game.c: a voice with its line shown as text */
             start(adxt, path);
@@ -658,7 +707,9 @@ void ADXT_StartFname(void *adxt, char *fname) {
     char path[512];
 
     if (adxt != NULL) {
+        int player = (int)((Player *)adxt - sPlayers);
         int found = Port_FilePath(0, 0, fname, path, sizeof(path));
+        fprintf(stderr, "[media][adx] loose request player=%d name=%s found=%d path=%s\n", player, fname != NULL ? fname : "(null)", found, path);
         if (found) {
             start(adxt, path);
         }
@@ -733,7 +784,7 @@ void ADXT_SetOutPan(void *adxt, int chan, int pan) {
 }
 
 void ADXT_SetOutputMono(int flag) {
-    sMono = flag != 0;
+    __atomic_store_n(&sMono, flag != 0, __ATOMIC_RELAXED);
     PortMa_SetMono(flag); /* taken over by a native stream the next time it starts */
 }
 
@@ -743,8 +794,17 @@ int ADXT_GetStat(void *adxt) {
     }
     if (adxt != NULL) {
         Player *p = adxt;
+        int stat;
         if (p->ma != NULL && p->stat == ADXT_STAT_PLAYING && PortMa_AtEnd(p->ma)) {
             p->stat = ADXT_STAT_PLAYEND; /* a native file that is not looped has reached its end */
+        }
+        if (p->stream != NULL) {
+            /* feed() changes stat on SDL's audio thread while the stream is locked.
+               Read under the same lock to avoid racing the callback at end-of-stream. */
+            SDL_LockAudioStream(p->stream);
+            stat = p->stat;
+            SDL_UnlockAudioStream(p->stream);
+            return stat;
         }
         return p->stat;
     }
@@ -813,7 +873,7 @@ void Port_CreepyEgg_Update(void) {
     uint64_t now = SDL_GetTicksNS();
 
     if (sEggState == EGG_SILENCE && now >= sEggDeadlineNs) {
-        sEggAudio = PortMa_Start("sys_01.mp3", 0);
+        sEggAudio = PortMa_Start("sys_01.mp3", 0, 0);
         if (sEggAudio != NULL) {
             sEggState = EGG_PLAYING;
         } else {

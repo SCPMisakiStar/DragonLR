@@ -2,6 +2,7 @@
 #ifndef PORT_GS_TEXPACK_H
 #define PORT_GS_TEXPACK_H
 #include <stdint.h>
+#include <stddef.h>
 
 #define TEXPACK_DEBUG_CANDIDATES 24
 typedef struct TexPackDebugCandidate {
@@ -34,7 +35,8 @@ void TexPack_DebugInfo(TexPackDebugInfo *out);
 #define TEXPACK_MAX_LEVELS 14
 
 typedef struct TexPackImage {
-    uint8_t *file;                            /* the whole file */
+    uint8_t *file;                            /* backing allocation */
+    size_t allocation_bytes;                  /* requested allocation size, including unused DDS bytes */
     uint32_t w, h;
     int format;                               /* 0: 8-bit R, G, B, A; 1, 2, 3: DXT1, DXT3, DXT5 */
     int levels;
@@ -60,5 +62,8 @@ int TexPack_Get(int id, TexPackImage *img);
 /* As above, but pins the image until TexPack_Release; safe for asynchronous backend uploads. */
 int TexPack_GetPinned(int id, TexPackImage *img);
 void TexPack_Release(int id);
+void TexPack_SetBudget(size_t budget); /* advisory CPU cache limit; explicit BT3_PACK_MB takes precedence */
+void TexPack_TrimUnpinned(void);
+void TexPack_Quit(void);
 
 #endif

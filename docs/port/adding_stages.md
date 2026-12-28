@@ -87,7 +87,7 @@ From the repository root:
 
 ```sh
 # install a map (the name is the one shown in the menu)
-port/tools/add_stage.py add "/path/My Map.unk" "My Map"
+port/tools/add_stage.py add "/path/My Map.unk" "My Map" --thumbnail "/path/My Map.png"
 
 # list the installed ones (with their id)
 port/tools/add_stage.py list
@@ -109,6 +109,29 @@ Options:
 | `--data <dir>` | data folder (default `gamedata`, or `$BT3_DATA`) |
 | `--font <ttf>` | font for the name strip (default `$BT3_STAGE_FONT`, or `port/tools/compacta.ttf`, or a system one) |
 | `--no-strip` | only edit the manifest; leave the strip alone |
+
+### Embedded stage thumbnails
+
+A custom stage can carry its own **640x360 PNG** inside its `.unk`:
+
+```sh
+port/tools/add_stage.py add "/path/My Map.unk" "My Map" --thumbnail "/path/My Map.png"
+```
+
+The installer writes the PNG as a `BT3HD01` trailer entry (flag 2). The original `.unk` prefix is kept byte-for-byte;
+the normal game file reader receives only that prefix, while the HD texture reader skips the thumbnail entry.
+A stage that already has HD textures can receive a thumbnail too: the packer preserves the existing entries and
+rebuilds their offsets and table CRC.
+
+For manual packing (without installing the stage):
+
+```sh
+port/tools/stage_hd_pack.py "/path/My Map.unk" --thumbnail "/path/My Map.png" -o "/path/My Map_preview.unk"
+```
+
+The validated reader API is `PortStages_ReadThumbnail(stage_id, &data, &size)` in
+`port/src/plat_stages.c`; it returns a malloc-owned PNG buffer. **The selector's visual replacement is a separate
+renderer integration step; until that is connected, the game continues to show its existing fallback stage picture.**
 
 ### The font of the names
 

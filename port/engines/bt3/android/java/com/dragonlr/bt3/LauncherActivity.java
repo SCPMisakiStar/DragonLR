@@ -1,0 +1,4855 @@
+package com.dragonlr.bt3;
+import com.tenkaichiduo.ttt.TttBootFileStore;
+import com.tenkaichiduo.ttt.TttDiagnostics;
+import com.tenkaichiduo.ttt.TttEngineInstaller;
+import com.tenkaichiduo.ttt.TttGameActivity;
+import com.tenkaichiduo.ttt.TttSettings;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.ClipboardManager;
+import android.content.ClipData;
+import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
+import android.content.pm.ActivityInfo;
+import android.database.Cursor;
+import android.media.AudioFormat;
+import android.media.MediaCodec;
+import android.media.MediaExtractor;
+import android.media.MediaFormat;
+import android.media.MediaPlayer;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.net.Uri;
+import android.provider.DocumentsContract;
+import android.graphics.Color;
+import android.graphics.Rect;
+import android.graphics.SurfaceTexture;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
+import android.graphics.drawable.Drawable;
+import android.os.Build;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.Surface;
+import android.view.TextureView;
+import android.util.Base64;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.BufferedReader;
+import java.io.FileInputStream;
+import java.io.InputStreamReader;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.channels.FileChannel;
+import java.io.OutputStreamWriter;
+import android.util.AtomicFile;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.ArrayList;
+import java.util.List;
+import java.lang.ref.WeakReference;
+import java.nio.charset.StandardCharsets;
+
+public class LauncherActivity extends Activity {
+    static {
+        System.loadLibrary("SDL3");
+        System.loadLibrary("main");
+    }
+
+    private static native byte[] nativeGetCharacterCatalog(String charactersDirectory);
+
+    private static final int NORMAL_COLOR = Color.WHITE;
+    private static final int HIGHLIGHT_COLOR = Color.rgb(255, 207, 80);
+    private static final int DISABLED_COLOR = Color.rgb(195, 195, 195);
+
+    // The Launcher language is independent from the in-game language.
+    // "auto" follows Android; "es" and "en" are explicit user overrides.
+    private static final String PREFS_LAUNCHER_LANGUAGE = "dragonlr_launcher_language";
+    private static final String PREF_LAUNCHER_LANGUAGE = "language";
+
+    private String launcherLanguage() {
+        String choice = getSharedPreferences(PREFS_LAUNCHER_LANGUAGE, MODE_PRIVATE)
+                .getString(PREF_LAUNCHER_LANGUAGE, "auto");
+        if ("es".equals(choice) || "en".equals(choice)) return choice;
+        java.util.Locale deviceLocale = getResources().getConfiguration().getLocales().get(0);
+        return deviceLocale != null && "es".equals(deviceLocale.getLanguage()) ? "es" : "en";
+    }
+
+    private void setLauncherLanguage(String language) {
+        getSharedPreferences(PREFS_LAUNCHER_LANGUAGE, MODE_PRIVATE).edit()
+                .putString(PREF_LAUNCHER_LANGUAGE, language).apply();
+        // Rebuild the settings screen so both the panel and the main menu labels refresh.
+        showSettingsMenu(7);
+    }
+
+    private String launcherText(String value) {
+        if (value == null) return null;
+        if ("es".equals(launcherLanguage())) return value;
+        String translated = ENGLISH_LAUNCHER_TEXT.get(value);
+        if (translated != null) return translated;
+        return value.replace(" · ACTIVADO", " · ON")
+                .replace(" · DESACTIVADO", " · OFF")
+                .replace("ACTIVADO", "ON").replace("DESACTIVADO", "OFF")
+                .replace("INSTALADO", "INSTALLED").replace("OCULTA", "HIDDEN");
+    }
+
+    private static final Map<String, String> ENGLISH_LAUNCHER_TEXT = createEnglishLauncherText();
+
+    private static Map<String, String> createEnglishLauncherText() {
+        Map<String, String> map = new LinkedHashMap<>();
+        String[][] entries = {
+            {"Personalización","Customization"},{"Importar vídeo del Launcher","Import Launcher video"},
+            {"Idioma del Launcher","Launcher language"},{"Idioma del juego","Game language"},{"Elige cómo se muestran los textos del Launcher. Esto no cambia el idioma del juego.","Choose the language used by the Launcher. This does not change the in-game language."},
+            {"Automático (idioma del dispositivo)","Automatic (device language)"},{"Español","Spanish"},{"English","English"},
+            {"Audio del vídeo: ","Video audio: "},{"Volumen del vídeo","Video volume"},
+            {"Importar música del Launcher","Import Launcher music"},{"Audio de la música: ","Music audio: "},
+            {"Volumen de la música","Music volume"},{"Capas del Launcher","Launcher layers"},
+            {"RESTAURAR CAPAS","RESTORE LAYERS"},{"Capas restauradas.","Layers restored."},
+            {"Fondo principal","Main background"},{"Marco superior","Top frame"},{"Marco inferior","Bottom frame"},
+            {"‹  VOLVER","‹  BACK"},{"‹ VOLVER","‹ BACK"},
+            {"JUGAR","PLAY"},{"BIBLIOTECA","LIBRARY"},{"HISTORIAL","HISTORY"},{"DIAGNÓSTICO","DIAGNOSTICS"},
+            {"Personalización","Customization"},{"Jugar","Play"},{"Biblioteca","Library"},{"Gameplay","Gameplay"},
+            {"Opciones","Options"},{"Avanzado","Advanced"},{"Empezar","Start"},{"Extra","Extras"},
+            {"Mods Lua","Lua Mods"},{"Texturas","Textures"},{"Voces","Voices"},{"Escenarios","Stages"},
+            {"Musicas","Music"},{"Personajes","Characters"},{"Pantalla","Display"},{"Efectos","Effects"},
+            {"Sonido","Sound"},{"Controles","Controls"},{"Rendimiento","Performance"},{"Interfaz","Interface"},
+            {"Idioma","Language"},{"Importar/Exportar","Import/Export"},{"PANTALLA","DISPLAY"},
+            {"EFECTOS","EFFECTS"},{"SONIDO","SOUND"},{"CONTROLES","CONTROLS"},{"RENDIMIENTO","PERFORMANCE"},
+            {"INTERFAZ","INTERFACE"},{"IDIOMA","LANGUAGE"},{"IMPORTAR/EXPORTAR","IMPORT/EXPORT"},
+            {"Inicia Budokai Tenkaichi 3 con la ISO seleccionada.","Launch Budokai Tenkaichi 3 using the selected ISO."},
+            {"Administra las imágenes ISO de tu biblioteca.","Manage the ISO images in your library."},
+            {"Información técnica del dispositivo.","Device technical information."},
+            {"Diagnóstico y métricas disponibles.","Available diagnostics and metrics."},
+            {"Registros de sesiones y errores guardados.","Saved session and error logs."},
+            {"Ajustes de inicio compartidos con el motor y el menú del juego.","Startup settings shared with the engine and in-game menu."},
+            {"La partida utilizará la instalación que esté seleccionada en Biblioteca.","The game will use the installation selected in Library."},
+            {"IMPORTAR ISO","IMPORT ISO"},{"ISO IMPORTADAS","IMPORTED ISOS"},
+            {"Todavía no hay ISO en la biblioteca.","There are no ISOs in the library yet."},
+            {"ELIMINAR ISO","DELETE ISO"},{"ELIMINANDO ISO","DELETING ISO"},{"  · SELECCIONADA","  · SELECTED"},
+            {"COPIAR INFORMACION","COPY INFORMATION"},{"Información del dispositivo","Device information"},
+            {"ACTUALIZAR INFORMACION","REFRESH INFORMATION"},{"DIAGNOSTICO DEL JUEGO","GAME DIAGNOSTICS"},
+            {"ACTUALIZAR DATOS","REFRESH DATA"},{"ABRIR HISTORIAL","OPEN HISTORY"},
+            {"Todavía no hay registros guardados.","There are no saved logs yet."},
+            {"Resolución interna · ","Internal resolution · "},{"Presentación de los menús","Menu presentation"},
+            {"Proporción 4:3","4:3 aspect ratio"},{"Panorámicos (beta)","Widescreen (beta)"},
+            {"Relación de aspecto","Aspect ratio"},{"16:9 · Panorámica","16:9 · Widescreen"},
+            {"21:9 · Ultrapanorámica","21:9 · Ultrawide"},{"32:9 · Super ultrapanorámica","32:9 · Super ultrawide"},
+            {"Música","Music"},{"Sonidos del escenario","Stage sounds"},
+            {"La música sigue la velocidad del juego","Music follows game speed"},
+            {"Mostrar controles táctiles","Show touch controls"},{"Tamaño de botones","Button size"},
+            {"Vibración háptica (botones táctiles)","Haptic feedback (touch buttons)"},
+            {"Sincronización vertical (V-Sync)","Vertical sync (V-Sync)"},
+            {"Reducción de efectos","Effect reduction"},{"Tinte translúcido","Translucent tint"},
+            {"Intensidad del resplandor","Glow intensity"},{"Intensidad del brillo","Brightness intensity"},
+            {"Desenfoque de escenario nítido","Sharp stage blur"},
+            {"Selecciona un idioma instalado para los textos del juego.","Choose an installed language for in-game text."},
+            {"Exporta, importa o guarda tu configuración como perfiles.","Export, import, or save your settings as profiles."},
+            {"Opciones que modifican los controles y la experiencia de juego.","Options that change controls and the gameplay experience."},
+            {"Resolución, calidad visual de escenarios, proporción y sincronización.","Resolution, stage visual quality, aspect ratio, and synchronization."},
+            {"Activa, desactiva y ajusta los efectos gráficos del juego.","Enable, disable, and adjust the game's visual effects."},
+            {"Controla por separado cada grupo de sonido.","Control each audio group separately."},
+            {"Personaliza los controles táctiles de la pantalla.","Customize the on-screen touch controls."},
+            {"Ajustes para equilibrar fluidez y calidad visual.","Settings to balance performance and visual quality."},
+            {"Configura el HUD, los menús y los elementos de la interfaz.","Configure the HUD, menus, and interface elements."},
+            {"IMPORTAR CONFIGURACIÓN","IMPORT SETTINGS"},{"EXPORTAR CONFIGURACIÓN","EXPORT SETTINGS"},
+            {"PERFILES","PROFILES"},{"GUARDAR CONFIGURACIÓN ACTUAL…","SAVE CURRENT SETTINGS…"},
+            {"Aún no hay perfiles guardados.","There are no saved profiles yet."},
+            {"Nombre del perfil","Profile name"},{"Guardar perfil","Save profile"},
+            {"Escribe un nombre (letras, números, espacio, . _ -).","Enter a name (letters, numbers, spaces, . _ -)."},
+            {"Perfil guardado.","Profile saved."},{"Aplicar configuración","Apply settings"},
+            {"Configuración aplicada.","Settings applied."},{"Perfil actualizado.","Profile updated."},
+            {"Reemplazar con la configuración actual","Replace with current settings"},
+            {"Cancelar","Cancel"},{"CANCELAR","CANCEL"},{"ELIMINAR","DELETE"},{"Aceptar","OK"},
+            {"IMPORTAR IDIOMA…","IMPORT LANGUAGE…"},{"EXPORTAR PLANTILLA EN INGLÉS…","EXPORT ENGLISH TEMPLATE…"},
+            {"Plantilla en inglés","English template"},{"Importar idioma","Import language"},
+            {"Selecciona primero una instalación del juego.","Select a game installation first."},
+            {"ACTUALIZAR CATÁLOGO","REFRESH CATALOG"},{"PAQUETES VALIDADOS · ","VALIDATED PACKAGES · "},
+            {"AÑADIR ARCHIVO(S)","ADD FILE(S)"},{"AÑADIR CARPETA COMPLETA","ADD ENTIRE FOLDER"},
+            {"AÑADIR PAQUETE (.PAK)","ADD PACKAGE (.PAK)"},{"AÑADIR PAQUETE (CARPETA RAÍZ)","ADD PACKAGE (ROOT FOLDER)"},
+            {"DESCARGAR E INSTALAR","DOWNLOAD AND INSTALL"},{"VOLVER A DESCARGAR","DOWNLOAD AGAIN"},
+            {"VERSIONES DISPONIBLES","AVAILABLE VERSIONS"},{"Registro de actualización","Update log"},
+            {"No se pudo completar la descarga.","The download could not be completed."},
+            {"No se pudo iniciar la descarga.","The download could not be started."},
+            {"No se encontraron paquetes válidos. Comprueba que cada carpeta incluya un character.json compatible.","No valid packages were found. Make sure each folder contains a compatible character.json."},
+            {"Todavía no hay Mods Lua instalados.","There are no Lua Mods installed yet."},
+            {"Todavía no hay escenarios añadidos.","No stages have been added yet."},
+            {"Todavía no hay canciones añadidas.","No songs have been added yet."},
+            {"Todavía no hay archivos de reemplazo instalados.","No replacement files have been installed yet."},
+            {"Mostrar selector de idioma al iniciar","Show language selector on startup"},
+            {"Idioma importado: ","Language imported: "},{"No se pudo abrir.","Could not open the file."},
+            {"No se pudo exportar la plantilla.","Could not export the template."},
+            {"Opacidad · ","Opacity · "},{"Descargando ","Downloading "},{"Preparando la descarga...","Preparing download..."},
+            {"No se pudo completar la descarga.","The download could not be completed."},
+            {"No se pudo iniciar la descarga.","The download could not be started."},
+            {"Validando paquetes y recursos...","Validating packages and resources..."},
+            {"VERSIONES DISPONIBLES","AVAILABLE VERSIONS"},{"CALCULANDO SHA-256...","CALCULATING SHA-256..."},
+            {"Leyendo recursos en segundo plano. Los archivos no se modifican.","Reading resources in the background. Files will not be modified."},
+            {"CREAR / COMPARAR REFERENCIA LOCAL","CREATE / COMPARE LOCAL BASELINE"},
+            {"RECALCULAR HUELLAS SHA-256","RECALCULATE SHA-256 HASHES"},{"COMPROBANDO ARCHIVOS...","CHECKING FILES..."},
+            {"No se recibió la ruta del paquete.","The package path was not received."},
+            {"No se puede crear una referencia con recursos incompletos.","A baseline cannot be created while resources are incomplete."},
+            {"No se guardó ninguna referencia.","No baseline was saved."},
+            {"ACTUALIZAR CATÁLOGO","REFRESH CATALOG"},{"PAQUETES VALIDADOS · ","VALIDATED PACKAGES · "},
+            {"Aún no hay perfiles guardados.","There are no saved profiles yet."},
+            {"COPIAR INFORMACION","COPY INFORMATION"},{"ACTUALIZAR INFORMACION","REFRESH INFORMATION"},
+            {"DIAGNOSTICO DEL JUEGO","GAME DIAGNOSTICS"},{"ACTUALIZAR DATOS","REFRESH DATA"},
+            {"ABRIR HISTORIAL","OPEN HISTORY"},{"ACTUALIZAR HISTORIAL","REFRESH HISTORY"},
+            {"Presupuesto de creación de texturas","Texture creation budget"},
+            {"Omitir comparación de profundidad redundante (experimental)","Skip redundant depth comparison (experimental)"},
+            {"Índices VU de 16 bits (experimental)","16-bit VU indices (experimental)"},
+            {"Cadena de brillo del juego (rendimiento)","Game brightness chain (performance)"},
+            {"Caché de destinos GS para VU0 (experimental)","GS target cache for VU0 (experimental)"},
+            {"Registrar estadísticas de rendimiento","Log performance statistics"},{"Medir el tiempo de GPU","Measure GPU time"},
+            {"Resolución interna · ","Internal resolution · "},{"Mostrar controles táctiles","Show touch controls"},
+            {"Volumen del vídeo","Video volume"},{"Volumen de la música","Music volume"},
+            {"Opacidad · ","Opacity · "},{"VISIBLE","VISIBLE"},{"OCULTA","HIDDEN"},
+            {"ACTIVAR MÓDULO","ENABLE MODULE"},{"DESACTIVAR MÓDULO","DISABLE MODULE"},
+            {"NO INSTALADO","NOT INSTALLED"},{"INSTALADO","INSTALLED"},{"OCULTA","HIDDEN"}
+        };
+        for (String[] entry : entries) map.put(entry[0], entry[1]);
+        return map;
+    }
+
+
+    private TextView highlightedOption;
+    private FrameLayout currentMenuRoot;
+    private FrameLayout launcherContentHost;
+    private FrameLayout displayedMenuRoot;
+    private ImageView launcherDiscordButton;
+    private Bitmap launcherDiscordBitmap;
+    private boolean launcherVideoPrepared;
+    private LinearLayout currentMenuColumn;
+    private ImageView submenuArtworkView;
+    private Typeface launcherTypeface;
+    private MediaPlayer launcherMusicPlayer;
+    private TextureView launcherVideoTexture;
+    private MediaPlayer launcherVideoPlayer;
+    private Surface launcherVideoSurface;
+    // Bitmaps reutilizados durante toda la vida del Launcher para evitar decodificar assets al navegar.
+    private Bitmap[] launcherArtworkBitmaps;
+    private Bitmap launcherVideoOverlayBitmap;
+    private Bitmap submenuArtworkBitmap;
+    private final ImageView[] launcherLayerViews = new ImageView[4];
+    private boolean transitioning;
+    private int menuScreen = 0;
+    private int activePanel = 0;
+    private FrameLayout activeSidePanel;
+    private boolean isoExtracting;
+    private boolean tttEngineDownloadRunning;
+    private static final java.util.concurrent.atomic.AtomicBoolean DRAGON_ENVIRONMENT_DOWNLOAD_ACTIVE =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
+    private boolean dragonEnvironmentDownloadRunning;
+    /** The Extras package whose page (panel 9) is open: a folder of DragonLR-Content mods/, its title and description. */
+    private String contentFolder = DragonEnvironmentDownloader.DRAGON_ENVIRONMENT;
+    private StagePackDownloader.Pack stagePack;
+    private static final java.util.concurrent.atomic.AtomicBoolean STAGE_PACK_DOWNLOAD_ACTIVE = new java.util.concurrent.atomic.AtomicBoolean(false);
+    private String contentTitle = "Dragon Environment";
+    private String contentDescription = "";
+    private LinearLayout extractionProgressView;
+    private ProgressBar extractionProgressBar;
+    private TextView extractionProgressLabel;
+    private static final int REQUEST_IMPORT_ISO = 1401;
+    private static final int REQUEST_SAVE_LOG = 1402;
+    private static final int REQUEST_MOD_FILES = 1403;
+    private static final int REQUEST_MOD_FOLDER = 1404;
+    private static final int REQUEST_IMPORT_LAUNCHER_MUSIC = 1405;
+    private static final int REQUEST_IMPORT_LAUNCHER_VIDEO = 1406;
+    private static final int REQUEST_EXPORT_CONFIG = 1407;
+    private static final int REQUEST_IMPORT_CONFIG = 1408;
+    private String pendingConfigExport;
+    private static final int REQUEST_IMPORT_LANGUAGE = 1409;
+    private static final int REQUEST_EXPORT_LANGUAGE_TEMPLATE = 1410;
+    private static final int REQUEST_TTT_EBOOT_ORIGINAL = 1412;
+    private static final int REQUEST_TTT_EBOOT_DECRYPTED = 1413;
+    private static final int REQUEST_TTT_GAME_ISO = 1414;
+    private static final int REQUEST_INSTALL_CHARACTER = 1411;
+    private File pendingTemplateSource;
+    private static final String PREFS_LAUNCHER_VIDEO = "dragonlr_launcher_video";
+    private static final String PREF_LAUNCHER_VIDEO_PATH = "video_path";
+    private static final String PREFS_LAUNCHER_MUSIC = "dragonlr_launcher_music";
+    private static final String PREF_LAUNCHER_MUSIC_PATH = "track_path";
+    private static final String PREF_LAUNCHER_MUSIC_ENABLED = "audio_enabled";
+    private static final String PREF_LAUNCHER_MUSIC_VOLUME = "volume";
+    private static final String PREF_LAUNCHER_VIDEO_ENABLED = "audio_enabled";
+    private static final String PREF_LAUNCHER_VIDEO_VOLUME = "volume";
+    private static final String PREFS_LAUNCHER_LAYERS = "dragonlr_launcher_layers";
+    private static final String[] LAUNCHER_LAYER_IDS = {"artwork_0", "artwork_1", "artwork_2", "overlay"};
+    private static final String[] LAUNCHER_LAYER_NAMES = {"Fondo principal", "Marco superior", "Marco inferior", "Overlay"};
+    private int pendingModSection = 0;
+    private int characterCatalogRequestId;
+    private String pendingLogText = "";
+    private GameLibraryStore libraryStore;
+    private InstallationManager installationManager;
+    private GameLibraryCatalog libraryCatalog;
+    private AndroidStoragePaths androidStoragePaths;
+    private static final String EXTRA_INSTALL_FOLDER = "dragonlr.iso.install";
+
+    private AndroidStoragePaths storagePaths() {
+        if (androidStoragePaths == null) androidStoragePaths = new AndroidStoragePaths(this);
+        return androidStoragePaths;
+    }
+
+    private void applyImmersiveMode() {
+        Window window = getWindow();
+        window.setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
+                WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        window.getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                | View.SYSTEM_UI_FLAG_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            WindowManager.LayoutParams params = window.getAttributes();
+            params.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            window.setAttributes(params);
+        }
+    }
+
+    private TextView createMenuOption(String label) {
+        TextView option = new TextView(this);
+        option.setTag(label);
+        option.setText(launcherText(label));
+        option.setTextColor(NORMAL_COLOR);
+        option.setTextSize(17.5f);
+        option.setTypeface(launcherTypeface);
+        option.setLetterSpacing(0f);
+        option.setIncludeFontPadding(false);
+        option.setGravity(Gravity.CENTER);
+        option.setPadding(dp(2), 0, dp(4), 0);
+        option.setBackgroundColor(Color.TRANSPARENT);
+        option.setMinHeight(0);
+        option.setFocusable(true);
+        option.setClickable(false);
+        return option;
+    }
+
+    private Bitmap[] getLauncherArtworkBitmaps() {
+        if (launcherArtworkBitmaps != null) return launcherArtworkBitmaps;
+        String[] layers = {
+                "launcher/264 sin título_20261208184647.png",
+                "launcher/264 sin título_20261208184655.png",
+                "launcher/264 sin título_20261208184659.png"
+        };
+        Bitmap[] decoded = new Bitmap[layers.length];
+        for (int i = 0; i < layers.length; i++) {
+            try (InputStream input = getAssets().open(layers[i])) {
+                decoded[i] = BitmapFactory.decodeStream(input);
+                if (decoded[i] == null) throw new java.io.IOException("No se pudo decodificar " + layers[i]);
+            } catch (Exception error) {
+                DiagnosticsManager.record("No se pudo cargar la capa del Launcher " + layers[i] + ": " + error.getMessage());
+            }
+        }
+        launcherArtworkBitmaps = decoded;
+        return decoded;
+    }
+
+    private SharedPreferences launcherLayerPrefs() {
+        return getSharedPreferences(PREFS_LAUNCHER_LAYERS, MODE_PRIVATE);
+    }
+
+    private int launcherLayerOpacity(int index) {
+        String videoPath = launcherVideoPrefs().getString(PREF_LAUNCHER_VIDEO_PATH, "");
+        int defaultOpacity = index == 0 && !videoPath.isEmpty() && new File(videoPath).isFile() ? 50 : 100;
+        return Math.max(0, Math.min(100,
+                launcherLayerPrefs().getInt("opacity_" + LAUNCHER_LAYER_IDS[index], defaultOpacity)));
+    }
+
+    private boolean launcherLayerVisible(int index) {
+        return launcherLayerPrefs().getBoolean("visible_" + LAUNCHER_LAYER_IDS[index], true);
+    }
+
+    private int launcherLayerOrder(int index) {
+        // Orden predeterminado: overlay por encima del vídeo; marcos por encima del overlay.
+        int defaultOrder = index == 3 ? 0 : index == 1 ? 1 : index == 2 ? 2 : index;
+        return launcherLayerPrefs().getInt("order_" + LAUNCHER_LAYER_IDS[index], defaultOrder);
+    }
+
+    private void addLauncherArtwork(FrameLayout frame, boolean hasVideo) {
+        Bitmap[] layers = getLauncherArtworkBitmaps();
+
+        // El vídeo se mantiene al fondo; el artwork principal se dibuja encima
+        // con 50% de opacidad por defecto cuando hay un vídeo configurado.
+        // Retirar la instancia anterior evita acumular fondos al navegar entre menús.
+        if (launcherLayerViews[0] != null && launcherLayerViews[0].getParent() instanceof ViewGroup) {
+            ((ViewGroup) launcherLayerViews[0].getParent()).removeView(launcherLayerViews[0]);
+            launcherLayerViews[0] = null;
+        }
+        if (layers.length > 0 && layers[0] != null && launcherContentHost != null) {
+            ImageView background = new ImageView(this);
+            background.setImageBitmap(layers[0]);
+            background.setScaleType(ImageView.ScaleType.FIT_XY);
+            background.setAlpha(launcherLayerOpacity(0) / 100f);
+            background.setVisibility(launcherLayerVisible(0) ? View.VISIBLE : View.GONE);
+            launcherLayerViews[0] = background;
+            // Sin índice 0: se inserta después de la TextureView y queda encima del vídeo.
+            launcherContentHost.addView(background, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        }
+
+        // Overlay y marcos quedan por encima del fondo translúcido y del vídeo.
+        View[] views = new View[4];
+        for (int i = 1; i < layers.length && i < 3; i++) {
+            if (layers[i] == null) continue;
+            ImageView image = new ImageView(this);
+            image.setImageBitmap(layers[i]);
+            image.setScaleType(ImageView.ScaleType.FIT_XY);
+            image.setAlpha(launcherLayerOpacity(i) / 100f);
+            image.setVisibility(launcherLayerVisible(i) ? View.VISIBLE : View.GONE);
+            views[i] = image;
+            launcherLayerViews[i] = image;
+        }
+        Bitmap overlayBitmap = getLauncherVideoOverlayBitmap();
+        if (overlayBitmap != null) {
+            ImageView overlay = new ImageView(this);
+            overlay.setImageBitmap(overlayBitmap);
+            overlay.setScaleType(ImageView.ScaleType.FIT_XY);
+            overlay.setAlpha(launcherLayerOpacity(3) / 100f);
+            overlay.setVisibility(launcherLayerVisible(3) && hasVideo ? View.VISIBLE : View.GONE);
+            views[3] = overlay;
+            launcherLayerViews[3] = overlay;
+        }
+        Integer[] order = {1, 2, 3};
+        java.util.Arrays.sort(order, (x, y) -> Integer.compare(launcherLayerOrder(x), launcherLayerOrder(y)));
+        for (int index : order) {
+            if (views[index] != null) frame.addView(views[index], new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        }
+    }
+
+    private void addLauncherVideoBackground(FrameLayout frame) {
+        String path = launcherVideoPrefs().getString(PREF_LAUNCHER_VIDEO_PATH, "");
+        if (path.isEmpty() || !new File(path).isFile() || launcherContentHost == null
+                || launcherVideoTexture != null) return;
+
+        // Una sola TextureView vive en el contenedor permanente de la Activity.
+        // Los cambios de menú solo reemplazan la capa de interfaz situada encima.
+        TextureView video = new TextureView(this);
+        video.setOpaque(false);
+        video.setAlpha(1.0f);
+        launcherVideoTexture = video;
+        video.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
+            @Override public void onSurfaceTextureAvailable(SurfaceTexture surface, int width, int height) {
+                if (launcherVideoTexture != video) return;
+                if (launcherVideoPlayer == null) startLauncherVideoPlayback(surface);
+            }
+            @Override public void onSurfaceTextureSizeChanged(SurfaceTexture surface, int width, int height) { }
+            @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture surface) {
+                if (launcherVideoTexture == video) launcherVideoTexture = null;
+                return true;
+            }
+            @Override public void onSurfaceTextureUpdated(SurfaceTexture surface) { }
+        });
+        launcherContentHost.addView(video, 0, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        if (video.isAvailable()) startLauncherVideoPlayback(video.getSurfaceTexture());
+    }
+
+    private Bitmap getLauncherVideoOverlayBitmap() {
+        if (launcherVideoOverlayBitmap != null) return launcherVideoOverlayBitmap;
+        try (InputStream input = getAssets().open("launcher/264 sin título_20261221083005.png")) {
+            Bitmap bitmap = BitmapFactory.decodeStream(input);
+            if (bitmap == null) throw new java.io.IOException("No se pudo decodificar el PNG del overlay del vídeo.");
+            launcherVideoOverlayBitmap = bitmap;
+            return launcherVideoOverlayBitmap;
+        } catch (Exception error) {
+            DiagnosticsManager.record("No se pudo cargar el overlay del vídeo del Launcher: " + error.getMessage());
+            return null;
+        }
+    }
+
+    private void addLauncherVideoOverlay(FrameLayout frame) {
+        Bitmap bitmap = getLauncherVideoOverlayBitmap();
+        if (bitmap == null) return;
+        ImageView overlay = new ImageView(this);
+        overlay.setImageBitmap(bitmap);
+        overlay.setScaleType(ImageView.ScaleType.FIT_XY);
+        overlay.setAlpha(1.0f);
+        frame.addView(overlay, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+    }
+
+    private void startLauncherVideoPlayback(SurfaceTexture texture) {
+        if (texture == null || launcherVideoPlayer != null) return;
+        String path = launcherVideoPrefs().getString(PREF_LAUNCHER_VIDEO_PATH, ""); if (path.isEmpty() || !new File(path).isFile()) return;
+        try {
+            MediaPlayer player = new MediaPlayer(); launcherVideoPlayer = player; launcherVideoSurface = new Surface(texture);
+            player.setSurface(launcherVideoSurface); player.setDataSource(path); player.setLooping(true);
+            boolean audioEnabled = launcherVideoPrefs().getBoolean(PREF_LAUNCHER_VIDEO_ENABLED, false);
+            float audioVolume = launcherVideoPrefs().getInt(PREF_LAUNCHER_VIDEO_VOLUME, 50) / 100f;
+            player.setVolume(audioEnabled ? audioVolume : 0f, audioEnabled ? audioVolume : 0f);
+            player.setOnPreparedListener(prepared -> { if (launcherVideoPlayer == prepared) { launcherVideoPrepared = true; prepared.start(); } });
+            player.setOnErrorListener((mp, what, extra) -> { DiagnosticsManager.record("Error al reproducir el vídeo del Launcher: " + what + "/" + extra); releaseLauncherVideoPlayback(); return true; });
+            player.prepareAsync();
+        } catch (Exception error) { releaseLauncherVideoPlayback(); DiagnosticsManager.record("No se pudo iniciar el vídeo del Launcher: " + error.getMessage()); }
+    }
+
+    private void releaseLauncherVideoPlayback() {
+        if (launcherVideoPlayer != null) { try { launcherVideoPlayer.stop(); } catch (Exception ignored) { } try { launcherVideoPlayer.reset(); } catch (Exception ignored) { } try { launcherVideoPlayer.release(); } catch (Exception ignored) { } launcherVideoPlayer = null; }
+        launcherVideoPrepared = false;
+        if (launcherVideoSurface != null) { try { launcherVideoSurface.release(); } catch (Exception ignored) { } launcherVideoSurface = null; }
+    }
+
+    private Bitmap getSubmenuArtworkBitmap() {
+        if (submenuArtworkBitmap != null) return submenuArtworkBitmap;
+        try (InputStream input = getAssets().open("launcher/252 sin título_20261220175845.png")) {
+            submenuArtworkBitmap = BitmapFactory.decodeStream(input);
+            if (submenuArtworkBitmap == null) throw new java.io.IOException("No se pudo decodificar el fondo de submenús.");
+            return submenuArtworkBitmap;
+        } catch (Exception error) {
+            DiagnosticsManager.record("No se pudo cargar el asset compartido de submenús: " + error.getMessage());
+            return null;
+        }
+    }
+
+    private void addSubmenuArtwork(FrameLayout frame) {
+        Bitmap bitmap = getSubmenuArtworkBitmap();
+        if (bitmap == null) return;
+        ImageView image = new ImageView(this);
+        image.setImageBitmap(bitmap);
+        image.setScaleType(ImageView.ScaleType.FIT_XY);
+        submenuArtworkView = image;
+        frame.addView(image, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+    }
+
+    private FrameLayout createMenuRoot(boolean showBack) {
+        FrameLayout frame = new FrameLayout(this);
+        frame.setBackgroundColor(Color.TRANSPARENT);
+
+        String videoPath = launcherVideoPrefs().getString(PREF_LAUNCHER_VIDEO_PATH, "");
+        boolean hasVideo = !videoPath.isEmpty() && new File(videoPath).isFile();
+
+        // Mantener el vídeo y el arte en un grupo de fondo independiente.
+        // Los controles se agregan directamente a "frame", fuera de cualquier
+        // vista translúcida, para que nunca hereden la opacidad del artwork.
+        FrameLayout backgroundLayer = new FrameLayout(this);
+        // El fondo negro queda en el host, detrás del artwork principal.
+        backgroundLayer.setBackgroundColor(Color.TRANSPARENT);
+        addLauncherVideoBackground(backgroundLayer);
+        addLauncherArtwork(backgroundLayer, hasVideo);
+        if (showBack) {
+            addSubmenuArtwork(backgroundLayer);
+            if (submenuArtworkView != null) submenuArtworkView.setVisibility(View.GONE);
+        }
+        // El grupo de fondo contiene únicamente el vídeo y el artwork.
+        frame.addView(backgroundLayer, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+
+        // El overlay es una capa hermana e independiente del fondo y del menú.
+        // Queda por encima del vídeo/artwork y debajo de todos los controles.
+
+        int screenWidth = getResources().getDisplayMetrics().widthPixels;
+        int screenHeight = getResources().getDisplayMetrics().heightPixels;
+        // The blue frame always hosts the normal navigation choices.
+        // The green frame is reserved for the selected category's detail/settings panel.
+        int left = Math.round(screenWidth * 0.025f);
+        int top = Math.round(screenHeight * 0.540f);
+        int width = Math.round(screenWidth * 0.325f);
+        int height = Math.round(screenHeight * 0.405f);
+
+        ScrollView menuScroll = new ScrollView(this);
+        menuScroll.setFillViewport(true);
+        menuScroll.setClipToPadding(false);
+        menuScroll.setVerticalScrollBarEnabled(false);
+        menuScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        menuScroll.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+        FrameLayout.LayoutParams scrollParams = new FrameLayout.LayoutParams(width, height,
+                Gravity.TOP | Gravity.START);
+        scrollParams.leftMargin = left;
+        scrollParams.topMargin = top;
+        frame.addView(menuScroll, scrollParams);
+
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.setGravity(Gravity.CENTER_VERTICAL);
+        column.setPadding(dp(10), dp(4), dp(10), dp(4));
+        menuScroll.addView(column, new ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.MATCH_PARENT));
+        currentMenuColumn = column;
+
+        if (showBack) {
+            TextView back = new TextView(this);
+            back.setText(launcherText("‹  VOLVER"));
+            back.setTextColor(Color.WHITE);
+            back.setTextSize(9);
+            back.setTypeface(launcherTypeface);
+            back.setLetterSpacing(0.025f);
+            back.setGravity(Gravity.CENTER_VERTICAL);
+            back.setPadding(dp(4), 0, dp(4), 0);
+            back.setBackgroundColor(Color.TRANSPARENT);
+            back.setClickable(true);
+            back.setFocusable(true);
+            back.setOnClickListener(v -> navigateBack());
+            FrameLayout.LayoutParams backParams = new FrameLayout.LayoutParams(
+                    Math.round(screenWidth * 0.08f), dp(18), Gravity.TOP | Gravity.START);
+            backParams.leftMargin = left + dp(8);
+            backParams.topMargin = top + dp(2);
+            frame.addView(back, backParams);
+        }
+        return frame;
+    }
+
+    private void addMenuOption(LinearLayout column, String label, boolean enabled) {
+        TextView option = createMenuOption(label);
+        option.setEnabled(enabled);
+        option.setFocusable(enabled);
+        if (!enabled) option.setTextColor(DISABLED_COLOR);
+
+        // Mantener la distribución vertical, pero limitar la zona táctil al texto.
+        LinearLayout item = new LinearLayout(this);
+        item.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams itemParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
+        if (column.getChildCount() > 0) itemParams.topMargin = dp(1);
+        column.addView(item, itemParams);
+        item.addView(option, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        option.setOnClickListener(v -> {
+            if (!transitioning) {
+                clearHighlight();
+                onOptionSelected(option);
+            }
+        });
+        option.setOnTouchListener((view, event) -> {
+            if (transitioning) return false;
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    highlightOption(option, false);
+                    break;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    if (highlightedOption == option) clearHighlight();
+                    break;
+            }
+            // Preserve normal click handling and menu navigation.
+            return false;
+        });
+        option.setOnHoverListener((view, event) -> {
+            if (transitioning) return false;
+            if (event.getActionMasked() == MotionEvent.ACTION_HOVER_ENTER
+                    || event.getActionMasked() == MotionEvent.ACTION_HOVER_MOVE) {
+                highlightOption(option, false);
+            } else if (event.getActionMasked() == MotionEvent.ACTION_HOVER_EXIT
+                    && highlightedOption == option) {
+                clearHighlight();
+            }
+            return false;
+        });
+    }
+
+    private void ensureLauncherDiscordButton() {
+        if (launcherContentHost == null) return;
+        if (launcherDiscordButton == null) {
+            try (InputStream input = getAssets().open("launcher/social/Discord.png")) {
+                launcherDiscordBitmap = BitmapFactory.decodeStream(input);
+                if (launcherDiscordBitmap == null) {
+                    throw new java.io.IOException("No se pudo decodificar launcher/social/Discord.png");
+                }
+            } catch (Exception error) {
+                // La imagen puede añadirse después; no mostrar un botón vacío.
+                return;
+            }
+
+            launcherDiscordButton = new ImageView(this);
+            launcherDiscordButton.setImageBitmap(launcherDiscordBitmap);
+            // El contenedor y la zona táctil son cuadrados aunque el PNG original no lo sea.
+            int buttonSize = dp(38);
+            launcherDiscordButton.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            launcherDiscordButton.setContentDescription("Abrir servidor de Discord de TenkaichiDuo");
+            launcherDiscordButton.setFocusable(true);
+            launcherDiscordButton.setClickable(true);
+            launcherDiscordButton.setOnClickListener(v -> {
+                try {
+                    Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse("https://discord.gg/nAzKMSVv9G"));
+                    startActivity(intent);
+                } catch (Exception error) {
+                    Toast.makeText(this, "No se pudo abrir el enlace de Discord.", Toast.LENGTH_SHORT).show();
+                }
+            });
+            launcherDiscordButton.setElevation(dp(24));
+            FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                    buttonSize, buttonSize, Gravity.BOTTOM | Gravity.END);
+            params.rightMargin = dp(10);
+            params.bottomMargin = dp(10);
+            launcherContentHost.addView(launcherDiscordButton, params);
+        }
+        launcherDiscordButton.bringToFront();
+    }
+
+    private void displayMenuRoot(FrameLayout root) {
+        if (launcherContentHost == null) {
+            launcherContentHost = new FrameLayout(this);
+            launcherContentHost.setBackgroundColor(Color.BLACK);
+            setContentView(launcherContentHost);
+        }
+        if (displayedMenuRoot != null && displayedMenuRoot.getParent() == launcherContentHost) {
+            launcherContentHost.removeView(displayedMenuRoot);
+        }
+        displayedMenuRoot = root;
+        currentMenuRoot = root;
+        launcherContentHost.addView(root, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        // Reponerlo encima del nuevo menú tras cada navegación.
+        ensureLauncherDiscordButton();
+    }
+
+    private void showMainMenu() {
+        FrameLayout root = createMenuRoot(false);
+        addMenuOption(currentMenuColumn, "Budokai Tenkaichi 3", true);
+        addMenuOption(currentMenuColumn, "Tenkaichi Tag Team [Beta]", true);
+        addMenuOption(currentMenuColumn, "Personalización", true);
+        currentMenuRoot = root;
+        menuScreen = 0;
+        displayMenuRoot(root);
+        applyImmersiveMode();
+    }
+
+    /** Dedicated entry point for the optional TTTRecomp runtime. It is kept separate from BT3. */
+    private void showTenkaichiTagTeamBetaMenu() {
+        FrameLayout root = createMenuRoot(true);
+        addMenuOption(currentMenuColumn, "Iniciar Tag Team (experimental)", true);
+        addMenuOption(currentMenuColumn, "Motor TTTRecomp", true);
+        addMenuOption(currentMenuColumn, "Archivos del juego", true);
+        addMenuOption(currentMenuColumn, "Ajustes de TTT", true);
+        addMenuOption(currentMenuColumn, "Registros de TTT", true);
+        addSettingNote(currentMenuColumn, tttReadinessSummary());
+        currentMenuRoot = root;
+        menuScreen = 8;
+        displayMenuRoot(root);
+        applyImmersiveMode();
+    }
+
+    /** Engine package: download/update, status and removal. */
+    private void showTttEngineMenu() {
+        FrameLayout root = createMenuRoot(true);
+        addMenuOption(currentMenuColumn, "Descargar/actualizar motor", true);
+        addMenuOption(currentMenuColumn, "Estado del motor", true);
+        addMenuOption(currentMenuColumn, "Eliminar motor", true);
+        currentMenuRoot = root;
+        menuScreen = 9;
+        displayMenuRoot(root);
+        applyImmersiveMode();
+    }
+
+    /** The user's own game files (never downloaded): decrypted EBOOT ELF and the game ISO. */
+    private void showTttFilesMenu() {
+        FrameLayout root = createMenuRoot(true);
+        addMenuOption(currentMenuColumn, "Importar EBOOT ELF descifrado", true);
+        addMenuOption(currentMenuColumn, "Importar ISO del juego PSP", true);
+        addMenuOption(currentMenuColumn, "Estado de los archivos", true);
+        addMenuOption(currentMenuColumn, "Eliminar archivos importados", true);
+        addSettingNote(currentMenuColumn, "El EBOOT debe estar descifrado (ELF MIPS). El descifrado automático aún no existe. La ISO es obligatoria: el motor lee los datos del juego de ella.");
+        currentMenuRoot = root;
+        menuScreen = 10;
+        displayMenuRoot(root);
+        applyImmersiveMode();
+    }
+
+    /** Screen mode and on-screen controls of Tag Team. Each option changes when tapped. */
+    private void showTttSettingsMenu() {
+        FrameLayout root = createMenuRoot(true);
+        addMenuOption(currentMenuColumn, TttSettings.screenLabel(this), true);
+        addMenuOption(currentMenuColumn, TttSettings.touchLabel(this), true);
+        addMenuOption(currentMenuColumn, TttSettings.alphaLabel(this), true);
+        addMenuOption(currentMenuColumn, TttSettings.sizeLabel(this), true);
+        addSettingNote(currentMenuColumn, "Se aplican al iniciar Tag Team. Con un mando conectado los controles táctiles se ocultan.");
+        currentMenuRoot = root;
+        menuScreen = 12;
+        displayMenuRoot(root);
+        applyImmersiveMode();
+    }
+
+    private final java.util.Map<String, File> tttLogByLabel = new java.util.LinkedHashMap<>();
+
+    /** Logs of Tag Team only (the BT3 ones stay in Avanzado > Historial). */
+    private void showTttLogsMenu() {
+        FrameLayout root = createMenuRoot(true);
+        tttLogByLabel.clear();
+        File[] logs = TttDiagnostics.listLogs(this);
+        if (logs.length == 0) {
+            addSettingNote(currentMenuColumn, "Aún no hay registros de Tag Team. Se crea uno cada vez que pulsas Iniciar.");
+        }
+        for (File log : logs) {
+            String label = "Registro " + log.getName().replace("ttt_", "").replace(".txt", "")
+                    + " (" + Math.max(1, log.length() / 1024) + " KB)";
+            tttLogByLabel.put(label, log);
+            addMenuOption(currentMenuColumn, label, true);
+        }
+        if (logs.length > 0) addMenuOption(currentMenuColumn, "Borrar registros de TTT", true);
+        currentMenuRoot = root;
+        menuScreen = 11;
+        displayMenuRoot(root);
+        applyImmersiveMode();
+    }
+
+    /** One line saying what is still missing before the game can be started. */
+    private String tttReadinessSummary() {
+        String version = TttEngineInstaller.installedVersion(this);
+        StringBuilder missing = new StringBuilder();
+        if (version == null) missing.append("motor");
+        if (!TttBootFileStore.hasElf(this)) missing.append(missing.length() > 0 ? ", " : "").append("EBOOT ELF");
+        if (!TttBootFileStore.hasIso(this)) missing.append(missing.length() > 0 ? ", " : "").append("ISO");
+        return missing.length() == 0
+                ? "Listo para iniciar (motor " + version + ", alpha sin verificar en dispositivo)."
+                : "Falta: " + missing + ".";
+    }
+
+    private void confirmTttRemoveEngine() {
+        if (tttEngineDownloadRunning) return;
+        new AlertDialog.Builder(this)
+                .setTitle("Eliminar motor")
+                .setMessage("Se borra el motor descargado. Tus archivos importados (EBOOT, ISO) se conservan. Podrás volver a descargarlo.")
+                .setPositiveButton("Eliminar", (d, w) -> {
+                    boolean ok = TttEngineInstaller.remove(this);
+                    TttDiagnostics.record(this, "Motor eliminado: " + ok);
+                    Toast.makeText(this, ok ? "Motor eliminado." : "No se pudo eliminar el motor.", Toast.LENGTH_LONG).show();
+                    showTttEngineMenu();
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    private void confirmTttClearFiles() {
+        new AlertDialog.Builder(this)
+                .setTitle("Eliminar archivos importados")
+                .setMessage("Se borran el EBOOT, la ISO y los datos que el motor haya creado en tu almacenamiento privado de TTT (incluidas partidas guardadas). Esto no se puede deshacer.")
+                .setPositiveButton("Eliminar", (d, w) -> {
+                    boolean ok = TttBootFileStore.clear(this);
+                    TttDiagnostics.record(this, "Archivos importados eliminados: " + ok);
+                    Toast.makeText(this, ok ? "Archivos eliminados." : "No se pudieron eliminar todos los archivos.", Toast.LENGTH_LONG).show();
+                    showTttFilesMenu();
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    /** Starts the downloaded TTTRecomp engine in its own process; says what is missing instead of failing silently. */
+    private void startTttGame() {
+        String[] error = new String[1];
+        if (!TttGameActivity.start(this, error)) {
+            TttDiagnostics.record(this, "Inicio rechazado: " + error[0]);
+            new AlertDialog.Builder(this)
+                    .setTitle("No se puede iniciar Tag Team")
+                    .setMessage(error[0] + "\n\n" + TttBootFileStore.status(this)
+                            + "\n\nEstado: motor alpha, sin verificar en dispositivo.")
+                    .setPositiveButton("Aceptar", null)
+                    .show();
+        }
+    }
+
+    private void openTttIsoPicker() {
+        Intent open = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        open.addCategory(Intent.CATEGORY_OPENABLE);
+        open.setType("*/*");
+        open.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        startActivityForResult(open, REQUEST_TTT_GAME_ISO);
+    }
+
+    private void importTttIsoFile(Uri uri) {
+        new Thread(() -> {
+            TttBootFileStore.Result result;
+            try {
+                InputStream input = getContentResolver().openInputStream(uri);
+                result = TttBootFileStore.importGameIso(this, input, displayName(uri));
+            } catch (Exception error) {
+                result = new TttBootFileStore.Result(false, "No se pudo leer la ISO: " + error.getMessage());
+            }
+            TttBootFileStore.Result shown = result;
+            TttDiagnostics.record(this, "ISO: " + shown.message);
+            runOnUiThread(() -> new AlertDialog.Builder(this)
+                    .setTitle(shown.ok ? "ISO TTT importada" : "No se pudo importar")
+                    .setMessage(shown.message + "\n\n" + TttBootFileStore.status(this)
+                            + "\n\nLa ISO queda guardada para el motor (Tag Team > Iniciar).")
+                    .setPositiveButton("Aceptar", null)
+                    .show());
+        }, "TTT-ISO-Import").start();
+    }
+
+    private void openTttBootPicker(boolean decryptedElf) {
+        Intent open = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        open.addCategory(Intent.CATEGORY_OPENABLE);
+        open.setType("*/*");
+        open.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        startActivityForResult(open, decryptedElf ? REQUEST_TTT_EBOOT_DECRYPTED : REQUEST_TTT_EBOOT_ORIGINAL);
+    }
+
+    private void importTttBootFile(Uri uri, boolean decryptedElf) {
+        new Thread(() -> {
+            TttBootFileStore.Result result;
+            try {
+                InputStream input = getContentResolver().openInputStream(uri);
+                result = TttBootFileStore.importFile(this, input, decryptedElf, displayName(uri));
+            } catch (Exception error) {
+                result = new TttBootFileStore.Result(false, "No se pudo leer el archivo: " + error.getMessage());
+            }
+            TttBootFileStore.Result shown = result;
+            TttDiagnostics.record(this, "Archivo de arranque: " + shown.message);
+            runOnUiThread(() -> new AlertDialog.Builder(this)
+                    .setTitle(shown.ok ? "Archivo TTT importado" : "No se pudo importar")
+                    .setMessage(shown.message + "\n\n" + TttBootFileStore.status(this)
+                            + "\n\nArchivo guardado. El motor es alpha: el arranque aún no está verificado en dispositivo.")
+                    .setPositiveButton("Aceptar", null)
+                    .show());
+        }, "TTT-Boot-File-Import").start();
+    }
+
+    private void showTttFilesStatus() {
+        new AlertDialog.Builder(this)
+                .setTitle("Archivos del juego")
+                .setMessage(TttBootFileStore.status(this))
+                .setPositiveButton("Aceptar", null)
+                .show();
+    }
+
+    private void showTttEngineStatus() {
+        boolean installed = TttEngineInstaller.isInstalled(this);
+        String status = installed
+                ? "Motor TTTRecomp " + TttEngineInstaller.installedVersion(this) + " instalado en el almacenamiento privado. Alpha: audio y arranque completo sin verificar."
+                : "El runtime TTTRecomp no está instalado. Puedes comprobar GitHub Releases para descargarlo cuando se publique el paquete Android ARM64.";
+        status += "\n\n" + TttBootFileStore.status(this)
+                + "\n\nEstado del motor: alpha, sin verificar en dispositivo.";
+        new AlertDialog.Builder(this)
+                .setTitle("Estado de TTTRecomp")
+                .setMessage(status)
+                .setPositiveButton("Aceptar", null)
+                .show();
+    }
+
+    private void requestTttEngineDownload() {
+        if (tttEngineDownloadRunning) return;
+        new AlertDialog.Builder(this)
+                .setTitle("Motor TTTRecomp para Android")
+                .setMessage("Se buscará el paquete ARM64 en GitHub Releases. Se descargará fuera de la APK, se verificará su SHA-256 y se instalará en el almacenamiento privado. El EBOOT y los datos del juego no se descargan.")
+                .setPositiveButton("Continuar", (dialog, which) -> {
+                    tttEngineDownloadRunning = true;
+                    AlertDialog progress = new AlertDialog.Builder(this)
+                            .setTitle("TTTRecomp")
+                            .setMessage("Comprobando publicación y preparando la descarga…")
+                            .setCancelable(false)
+                            .create();
+                    progress.show();
+                    new Thread(() -> {
+                        TttEngineInstaller.Result result = TttEngineInstaller.install(this);
+                        runOnUiThread(() -> {
+                            tttEngineDownloadRunning = false;
+                            progress.dismiss();
+                            new AlertDialog.Builder(this)
+                                    .setTitle(result.ok ? "TTTRecomp instalado" : "TTTRecomp no disponible")
+                                    .setMessage(result.message)
+                                    .setPositiveButton("Aceptar", null)
+                                    .show();
+                            TttDiagnostics.record(this, "Instalador del motor: " + result.message);
+                        });
+                    }, "TTTRecomp-Engine-Installer").start();
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    private void showLauncherPersonalizationMenu() {
+        FrameLayout root = createMenuRoot(true);
+        addMenuOption(currentMenuColumn, "Importar vídeo del Launcher", true);
+        addMenuOption(currentMenuColumn, "Audio del vídeo: " + (launcherVideoPrefs().getBoolean(PREF_LAUNCHER_VIDEO_ENABLED, false) ? "ACTIVADO" : "DESACTIVADO"), true);
+        addLauncherVolumeControl(currentMenuColumn, "Volumen del vídeo", launcherVideoPrefs(), PREF_LAUNCHER_VIDEO_VOLUME, 0);
+        addMenuOption(currentMenuColumn, "Importar música del Launcher", true);
+        addMenuOption(currentMenuColumn, "Audio de la música: " + (launcherMusicPrefs().getBoolean(PREF_LAUNCHER_MUSIC_ENABLED, true) ? "ACTIVADO" : "DESACTIVADO"), true);
+        addLauncherVolumeControl(currentMenuColumn, "Volumen de la música", launcherMusicPrefs(), PREF_LAUNCHER_MUSIC_VOLUME, 70);
+        addMenuOption(currentMenuColumn, "Capas del Launcher", true);
+        currentMenuRoot = root;
+        menuScreen = 6;
+        displayMenuRoot(root);
+        applyImmersiveMode();
+    }
+
+    private void showLauncherLayersMenu() {
+        FrameLayout root = createMenuRoot(true);
+        for (int i = 0; i < LAUNCHER_LAYER_IDS.length; i++) addLauncherLayerEditorRow(currentMenuColumn, i);
+        TextView reset = createMenuOption("RESTAURAR CAPAS");
+        reset.setTextSize(12.5f);
+        reset.setBackground(panelBackground(Color.argb(190, 8, 10, 17), 6));
+        LinearLayout.LayoutParams resetParams = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(34));
+        resetParams.topMargin = dp(4);
+        currentMenuColumn.addView(reset, resetParams);
+        reset.setOnClickListener(v -> {
+            launcherLayerPrefs().edit().clear().apply();
+            Toast.makeText(this, "Capas restauradas.", Toast.LENGTH_SHORT).show();
+            showLauncherLayersMenu();
+        });
+        currentMenuRoot = root;
+        menuScreen = 7;
+        displayMenuRoot(root);
+        applyImmersiveMode();
+    }
+
+    private void addLauncherLayerEditorRow(LinearLayout column, int index) {
+        String id = LAUNCHER_LAYER_IDS[index];
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(4), dp(2), dp(4), dp(2));
+        LinearLayout heading = new LinearLayout(this);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        TextView name = createMenuOption(LAUNCHER_LAYER_NAMES[index]);
+        name.setGravity(Gravity.CENTER_VERTICAL);
+        name.setTextSize(11.5f);
+        heading.addView(name, new LinearLayout.LayoutParams(0, dp(22), 1f));
+        TextView up = createLayerAction("↑"), down = createLayerAction("↓");
+        TextView visibility = createLayerAction(launcherLayerVisible(index) ? "VISIBLE" : "OCULTA");
+        heading.addView(up, new LinearLayout.LayoutParams(dp(34), dp(25)));
+        heading.addView(down, new LinearLayout.LayoutParams(dp(34), dp(25)));
+        heading.addView(visibility, new LinearLayout.LayoutParams(dp(66), dp(25)));
+        row.addView(heading, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(25)));
+        TextView opacityLabel = createMenuOption("Opacidad · " + launcherLayerOpacity(index) + "%");
+        opacityLabel.setGravity(Gravity.CENTER_VERTICAL);
+        opacityLabel.setTextSize(9.5f);
+        row.addView(opacityLabel, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(16)));
+        SeekBar opacity = new SeekBar(this);
+        opacity.setMax(100);
+        opacity.setProgress(launcherLayerOpacity(index));
+        opacity.setProgressTintList(ColorStateList.valueOf(HIGHLIGHT_COLOR));
+        opacity.setThumbTintList(ColorStateList.valueOf(HIGHLIGHT_COLOR));
+        row.addView(opacity, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(24)));
+        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(70));
+        rowParams.topMargin = dp(2);
+        column.addView(row, rowParams);
+        up.setOnClickListener(v -> moveLauncherLayer(index, -1));
+        down.setOnClickListener(v -> moveLauncherLayer(index, 1));
+        visibility.setOnClickListener(v -> {
+            boolean visible = !launcherLayerVisible(index);
+            launcherLayerPrefs().edit().putBoolean("visible_" + id, visible).apply();
+            if (launcherLayerViews[index] != null) launcherLayerViews[index].setVisibility(visible ? View.VISIBLE : View.GONE);
+            visibility.setText(launcherText(visible ? "VISIBLE" : "OCULTA"));
+        });
+        opacity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                opacityLabel.setText(launcherText("Opacidad · " + progress + "%"));
+                if (!fromUser) return;
+                launcherLayerPrefs().edit().putInt("opacity_" + id, progress).apply();
+                if (launcherLayerViews[index] != null) launcherLayerViews[index].setAlpha(progress / 100f);
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) { }
+            @Override public void onStopTrackingTouch(SeekBar bar) { }
+        });
+    }
+
+    private TextView createLayerAction(String label) {
+        TextView action = createMenuOption(label);
+        action.setTextSize(9f);
+        action.setBackground(panelBackground(Color.argb(185, 15, 22, 35), 4));
+        action.setClickable(true);
+        action.setFocusable(true);
+        return action;
+    }
+
+    private void moveLauncherLayer(int index, int direction) {
+        int currentOrder = launcherLayerOrder(index), other = -1, bestDistance = Integer.MAX_VALUE;
+        for (int i = 0; i < LAUNCHER_LAYER_IDS.length; i++) {
+            if (i == index) continue;
+            int distance = launcherLayerOrder(i) - currentOrder;
+            if ((direction < 0 && distance < 0 || direction > 0 && distance > 0) && Math.abs(distance) < bestDistance) {
+                bestDistance = Math.abs(distance); other = i;
+            }
+        }
+        if (other < 0) return;
+        int otherOrder = launcherLayerOrder(other);
+        launcherLayerPrefs().edit().putInt("order_" + LAUNCHER_LAYER_IDS[index], otherOrder)
+                .putInt("order_" + LAUNCHER_LAYER_IDS[other], currentOrder).apply();
+        showLauncherLayersMenu();
+    }
+
+    private void addLauncherVolumeControl(LinearLayout column, String label, SharedPreferences prefs, String key, int fallback) {
+        int initial = Math.max(0, Math.min(100, prefs.getInt(key, fallback)));
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(4), dp(3), dp(4), dp(3));
+        TextView value = createMenuOption(label + " · " + initial + "%");
+        value.setGravity(Gravity.CENTER_VERTICAL);
+        value.setTextSize(12.5f);
+        row.addView(value, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(22)));
+        SeekBar slider = new SeekBar(this);
+        slider.setMax(100);
+        slider.setProgress(initial);
+        slider.setProgressTintList(ColorStateList.valueOf(HIGHLIGHT_COLOR));
+        slider.setThumbTintList(ColorStateList.valueOf(HIGHLIGHT_COLOR));
+        row.addView(slider, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(28)));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(54));
+        params.topMargin = dp(2);
+        column.addView(row, params);
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                value.setText(launcherText(label + " · " + progress + "%"));
+                if (!fromUser) return;
+                prefs.edit().putInt(key, progress).apply();
+                if (prefs == launcherVideoPrefs()) applyLauncherVideoVolume();
+                else applyLauncherMusicVolume();
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) { }
+            @Override public void onStopTrackingTouch(SeekBar bar) { }
+        });
+    }
+
+    private void applyLauncherMusicVolume() {
+        if (launcherMusicPlayer == null) return;
+        boolean enabled = launcherMusicPrefs().getBoolean(PREF_LAUNCHER_MUSIC_ENABLED, true);
+        float volume = launcherMusicPrefs().getInt(PREF_LAUNCHER_MUSIC_VOLUME, 70) / 100f;
+        float effective = enabled ? volume : 0f;
+        try { launcherMusicPlayer.setVolume(effective, effective); } catch (Exception ignored) { }
+    }
+
+    private void applyLauncherVideoVolume() {
+        if (launcherVideoPlayer == null) return;
+        boolean enabled = launcherVideoPrefs().getBoolean(PREF_LAUNCHER_VIDEO_ENABLED, false);
+        float volume = launcherVideoPrefs().getInt(PREF_LAUNCHER_VIDEO_VOLUME, 50) / 100f;
+        float effective = enabled ? volume : 0f;
+        try { launcherVideoPlayer.setVolume(effective, effective); } catch (Exception ignored) { }
+    }
+
+    private void showBudokaiTenkaichi3Menu() {
+        FrameLayout root = createMenuRoot(true);
+        addMenuOption(currentMenuColumn, "Empezar", true);
+        addMenuOption(currentMenuColumn, "Mods", true);
+        addMenuOption(currentMenuColumn, "Opciones", true);
+        addMenuOption(currentMenuColumn, "Avanzado", true);
+        addMenuOption(currentMenuColumn, "Registro de actualización", true);
+        currentMenuRoot = root;
+        menuScreen = 1;
+        displayMenuRoot(root);
+        applyImmersiveMode();
+    }
+
+    private void showModsMenu() {
+        FrameLayout root = createMenuRoot(true);
+        addMenuOption(currentMenuColumn, "Mods Lua", true);
+        addMenuOption(currentMenuColumn, "Texturas", true);
+        addMenuOption(currentMenuColumn, "Voces", true);
+        addMenuOption(currentMenuColumn, "Escenarios", true);
+        addMenuOption(currentMenuColumn, "Musicas", true);
+        addMenuOption(currentMenuColumn, "Personajes", true);
+        addMenuOption(currentMenuColumn, "Extra", true);
+        currentMenuRoot = root;
+        menuScreen = 5;
+        activePanel = 0;
+        activeSidePanel = null;
+        displayMenuRoot(root);
+        applyImmersiveMode();
+    }
+
+    private void transitionToModsMenu() {
+        if (currentMenuRoot == null) return;
+        clearHighlight();
+        transitioning = false;
+        showModsMenu();
+    }
+
+    private File sharedModsDirectory() {
+        return storagePaths().externalModsDirectory();
+    }
+
+    /** Read-only validated custom-character catalog. Call from a worker thread. */
+    public String getCustomCharacterCatalogJson() {
+        File mods = sharedModsDirectory();
+        if (mods == null) return "{\"schema\":1,\"packages\":[]}";
+        byte[] data = nativeGetCharacterCatalog(new File(mods, "characters").getAbsolutePath());
+        return data == null ? "{\"schema\":1,\"packages\":[]}"
+                : new String(data, StandardCharsets.UTF_8);
+    }
+    private void startDragonEnvironmentDownload(TextView status, ProgressBar progress, String ref) {
+        if (!DRAGON_ENVIRONMENT_DOWNLOAD_ACTIVE.compareAndSet(false, true)) return;
+        final String folder = contentFolder;
+        final String title = contentTitle;
+        dragonEnvironmentDownloadRunning = true;
+        progress.setProgress(0);
+        progress.setVisibility(View.VISIBLE);
+        status.setText("Descargando " + ref + "...");
+
+        // The worker owns only the application context and weak UI references.
+        // A destroyed launcher must not be retained or receive stale view updates.
+        android.content.Context appContext = getApplicationContext();
+        WeakReference<LauncherActivity> activityRef = new WeakReference<>(this);
+        WeakReference<TextView> statusRef = new WeakReference<>(status);
+        WeakReference<ProgressBar> progressRef = new WeakReference<>(progress);
+
+        Thread worker = new Thread(() -> {
+            try {
+                DragonEnvironmentDownloader.downloadAndInstall(appContext, folder, ref,
+                new DragonEnvironmentDownloader.Listener() {
+            private void postToLauncher(Runnable action) {
+                LauncherActivity activity = activityRef.get();
+                if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+                activity.runOnUiThread(() -> {
+                    LauncherActivity current = activityRef.get();
+                    if (current == null || current.isFinishing() || current.isDestroyed()) return;
+                    action.run();
+                });
+            }
+
+            @Override
+            public void onProgress(String fileName, long downloaded, long total) {
+                postToLauncher(() -> {
+                    TextView currentStatus = statusRef.get();
+                    ProgressBar currentProgress = progressRef.get();
+                    if (currentStatus == null || currentProgress == null) return;
+                    int percent = total <= 0 ? 0 : (int) Math.min(100L, downloaded * 100L / total);
+                    currentProgress.setProgress(percent);
+                    currentStatus.setText(fileName + " — " + percent + "%");
+                });
+            }
+
+            @Override
+            public void onComplete(String version) {
+                postToLauncher(() -> {
+                    LauncherActivity current = activityRef.get();
+                    current.dragonEnvironmentDownloadRunning = false;
+                    Toast.makeText(current,
+                            title + " " + version + " instalado y verificado.",
+                            Toast.LENGTH_LONG).show();
+                    if (current.menuScreen == 5 && current.activePanel == 9) current.showModsPanel(9);
+                });
+            }
+
+            @Override
+            public void onError(String message) {
+                postToLauncher(() -> {
+                    LauncherActivity current = activityRef.get();
+                    current.dragonEnvironmentDownloadRunning = false;
+                    TextView currentStatus = statusRef.get();
+                    ProgressBar currentProgress = progressRef.get();
+                    if (currentStatus != null) currentStatus.setText("No se pudo completar la descarga.");
+                    if (currentProgress != null) currentProgress.setVisibility(View.GONE);
+                    Toast.makeText(current,
+                            "Error al descargar " + title + ": " + message,
+                            Toast.LENGTH_LONG).show();
+                });
+            }
+                });
+            } finally {
+                DRAGON_ENVIRONMENT_DOWNLOAD_ACTIVE.set(false);
+            }
+        }, "DragonLR-Environment-Download");
+        try {
+            worker.start();
+        } catch (RuntimeException error) {
+            DRAGON_ENVIRONMENT_DOWNLOAD_ACTIVE.set(false);
+            dragonEnvironmentDownloadRunning = false;
+            progress.setVisibility(View.GONE);
+            status.setText("No se pudo iniciar la descarga.");
+            Toast.makeText(this, "No se pudo iniciar la descarga.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private File songsDirectory() {
+        return storagePaths().externalSongsDirectory();
+    }
+
+    /**
+     * Positions every right-side launcher panel in the same coordinate space as
+     * the artwork. DisplayMetrics can include areas excluded by immersive mode,
+     * so the measured menu root is the source of truth.
+     */
+    private FrameLayout.LayoutParams sidePanelLayoutParams() {
+        int width = currentMenuRoot != null ? currentMenuRoot.getWidth() : 0;
+        int height = currentMenuRoot != null ? currentMenuRoot.getHeight() : 0;
+        if (width <= 0 || height <= 0) {
+            android.util.DisplayMetrics metrics = getResources().getDisplayMetrics();
+            width = metrics.widthPixels;
+            height = metrics.heightPixels;
+        }
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                Math.round(width * 0.465f), Math.round(height * 0.765f),
+                Gravity.TOP | Gravity.START);
+        params.leftMargin = Math.round(width * 0.487f);
+        params.topMargin = Math.round(height * 0.105f);
+        return params;
+    }
+
+    /** One button per package of Extras: it opens that package's page (panel 9). */
+    private void addContentPackageButtons(LinearLayout list, List<DragonEnvironmentDownloader.Pkg> packages) {
+        for (DragonEnvironmentDownloader.Pkg pkg : packages) {
+            boolean installed = DragonEnvironmentDownloader.isInstalled(this, pkg.folder);
+            String label = pkg.title.toUpperCase(java.util.Locale.ROOT) + (installed ? "  ·  INSTALADO" : "") + "   ›";
+            addImportAction(list, label, () -> {
+                contentFolder = pkg.folder;
+                contentTitle = pkg.title;
+                contentDescription = pkg.description;
+                showModsPanel(9);
+            });
+        }
+    }
+
+    /** One button per stage pack of the catalog (big downloads of .unk maps): it opens that pack's page (panel 10). */
+    private void addStagePackButtons(LinearLayout list, List<StagePackDownloader.Pack> packs) {
+        for (StagePackDownloader.Pack pack : packs) {
+            boolean installed = StagePackDownloader.isInstalled(storagePaths().privateStagesDirectory(), pack.id);
+            String label = "MAPAS · " + pack.title.toUpperCase(java.util.Locale.ROOT) + (installed ? "  ·  INSTALADO" : "") + "   ›";
+            addImportAction(list, label, () -> {
+                stagePack = pack;
+                showModsPanel(10);
+            });
+        }
+    }
+
+    private static String megabytes(long bytes) {
+        return bytes <= 0 ? "tamaño desconocido" : "unos " + Math.max(1, Math.round(bytes / 1048576.0)) + " MB";
+    }
+
+    private void startStagePackDownload(StagePackDownloader.Pack pack, TextView status, ProgressBar progress) {
+        if (!STAGE_PACK_DOWNLOAD_ACTIVE.compareAndSet(false, true)) return;
+        progress.setProgress(0);
+        progress.setVisibility(View.VISIBLE);
+        status.setText("Preparando la descarga...");
+        final android.content.Context appContext = getApplicationContext();
+        final File stagesDir = storagePaths().privateStagesDirectory();
+        final WeakReference<LauncherActivity> activityRef = new WeakReference<>(this);
+        final WeakReference<TextView> statusRef = new WeakReference<>(status);
+        final WeakReference<ProgressBar> progressRef = new WeakReference<>(progress);
+        new Thread(() -> {
+            try {
+                StagePackDownloader.install(appContext, stagesDir, pack, new StagePackDownloader.Listener() {
+                    private void post(Runnable action) {
+                        LauncherActivity activity = activityRef.get();
+                        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+                        activity.runOnUiThread(action);
+                    }
+                    @Override public void onProgress(String phase, long done, long total) {
+                        post(() -> {
+                            TextView t = statusRef.get();
+                            ProgressBar b = progressRef.get();
+                            if (t != null) t.setText(total > 0 ? phase + " · " + (done / 1048576) + " / " + (total / 1048576) + " MB" : phase);
+                            if (b != null && total > 0) b.setProgress((int) Math.min(100, done * 100 / total));
+                        });
+                    }
+                    @Override public void onComplete(String version, int stages) {
+                        post(() -> {
+                            LauncherActivity activity = activityRef.get();
+                            if (activity == null) return;
+                            Toast.makeText(activity, pack.title + ": " + stages + " mapas instalados.", Toast.LENGTH_LONG).show();
+                            if (activity.menuScreen == 5 && activity.activePanel == 10) activity.showModsPanel(10);
+                        });
+                    }
+                    @Override public void onError(String message) {
+                        post(() -> {
+                            TextView t = statusRef.get();
+                            ProgressBar b = progressRef.get();
+                            if (t != null) t.setText(message);
+                            if (b != null) b.setVisibility(View.GONE);
+                            LauncherActivity activity = activityRef.get();
+                            if (activity != null) Toast.makeText(activity, message, Toast.LENGTH_LONG).show();
+                        });
+                    }
+                });
+            } finally {
+                STAGE_PACK_DOWNLOAD_ACTIVE.set(false);
+            }
+        }, "DragonLR-StagePack-Install").start();
+    }
+
+    private void showModsPanel(int section) {
+        if (menuScreen != 5 || currentMenuRoot == null || section < 1 || section > 11) return;
+        if (currentMenuRoot.getWidth() <= 0 || currentMenuRoot.getHeight() <= 0) {
+            FrameLayout root = currentMenuRoot;
+            root.post(() -> {
+                if (menuScreen == 5 && currentMenuRoot == root) showModsPanel(section);
+            });
+            return;
+        }
+        if (activeSidePanel != null) currentMenuRoot.removeView(activeSidePanel);
+        activePanel = section;
+        FrameLayout panelRoot = new FrameLayout(this);
+        panelRoot.setBackgroundColor(Color.TRANSPARENT);
+        panelRoot.setElevation(dp(8));
+        panelRoot.setLayoutParams(sidePanelLayoutParams());
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(false);
+        scroll.setClipToPadding(false);
+        scroll.setVerticalScrollBarEnabled(true);
+        scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(8), dp(10), dp(8), dp(8));
+        scroll.addView(content, new ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
+        panelRoot.addView(scroll, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        ModType type = ModType.of(section);
+        String heading = type != null ? type.heading : "EXTRAS"; // 9 is a page inside Extras
+        content.addView(createPanelText(heading, 23, HIGHLIGHT_COLOR),
+                new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)));
+
+        if (section == 8) {
+            addSettingNote(content, "Módulos adicionales para ampliar la experiencia de DragonLR.");
+            addSettingNote(content, "Contenido descargable del repositorio TenkaichiDuo-Content.");
+            LinearLayout packageList = new LinearLayout(this);
+            packageList.setOrientation(LinearLayout.VERTICAL);
+            content.addView(packageList, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+            addContentPackageButtons(packageList, DragonEnvironmentDownloader.builtInPackages());
+            // The repository's catalog may offer more than this build knows: those are added when it answers.
+            new Thread(() -> {
+                try {
+                    List<DragonEnvironmentDownloader.Pkg> catalog = DragonEnvironmentDownloader.fetchCatalog();
+                    List<DragonEnvironmentDownloader.Pkg> known = DragonEnvironmentDownloader.builtInPackages();
+                    List<DragonEnvironmentDownloader.Pkg> extra = new ArrayList<>();
+                    for (DragonEnvironmentDownloader.Pkg item : catalog) {
+                        boolean builtIn = false;
+                        for (DragonEnvironmentDownloader.Pkg k : known) builtIn |= k.folder.equals(item.folder);
+                        if (!builtIn) extra.add(item);
+                    }
+                    if (extra.isEmpty()) return;
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed() || menuScreen != 5 || activePanel != 8
+                                || packageList.getParent() != content) return;
+                        addContentPackageButtons(packageList, extra);
+                    });
+                } catch (Exception ignored) {
+                    // Offline or no catalog: the built-in list stays.
+                }
+            }, "DragonLR-Content-Catalog").start();
+            new Thread(() -> {
+                try {
+                    List<StagePackDownloader.Pack> packs = StagePackDownloader.fetchPacks();
+                    if (packs.isEmpty()) return;
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed() || menuScreen != 5 || activePanel != 8
+                                || packageList.getParent() != content) return;
+                        addStagePackButtons(packageList, packs);
+                    });
+                } catch (Exception ignored) {
+                    // Offline or no catalog: no map packs are listed.
+                }
+            }, "DragonLR-StagePacks-Catalog").start();
+        } else if (section == 9) {
+            addImportAction(content, "‹ VOLVER A EXTRAS", () -> showModsPanel(8));
+            addSettingNote(content, contentTitle);
+            if (!contentDescription.isEmpty()) addSettingNote(content, contentDescription);
+            addSettingNote(content, "Las versiones se obtienen del repositorio TenkaichiDuo-Content. Si todavía no hay etiquetas publicadas, se ofrece la versión actual de desarrollo.");
+
+            final String folder = contentFolder;
+            final String title = contentTitle;
+            File extraDir = new File(storagePaths().privateExtraModsDirectory(), folder);
+            File activeLua = extraDir == null ? null : new File(extraDir, "mod.lua");
+            File disabledLua = extraDir == null ? null : new File(extraDir, "mod.lua.disabled");
+            boolean installed = activeLua != null && (activeLua.isFile() || disabledLua.isFile());
+            boolean extraEnabled = activeLua != null && activeLua.isFile();
+            String installedVersion = installed ? DragonEnvironmentDownloader.installedVersion(this, folder) : "";
+            addSettingNote(content, installed
+                    ? "INSTALADO · " + installedVersion + (extraEnabled ? " · ACTIVADO" : " · DESACTIVADO")
+                    : "NO INSTALADO");
+
+            if (installed) {
+                addImportAction(content, extraEnabled ? "DESACTIVAR MÓDULO" : "ACTIVAR MÓDULO", () -> {
+                    File source = extraEnabled ? activeLua : disabledLua;
+                    File destination = extraEnabled ? disabledLua : activeLua;
+                    if (source.isFile() && source.renameTo(destination)) {
+                        Toast.makeText(this, extraEnabled
+                                ? title + " desactivado."
+                                : title + " activado para el próximo inicio.",
+                                Toast.LENGTH_SHORT).show();
+                        showModsPanel(9);
+                    } else {
+                        Toast.makeText(this, "No se pudo cambiar el estado del módulo.", Toast.LENGTH_LONG).show();
+                    }
+                });
+            }
+
+            TextView versionStatus = createPanelText("Consultando versiones disponibles...", 10, NORMAL_COLOR);
+            versionStatus.setPadding(dp(2), dp(8), dp(2), dp(8));
+            content.addView(versionStatus, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+            ProgressBar downloadProgress = new ProgressBar(this, null,
+                    android.R.attr.progressBarStyleHorizontal);
+            downloadProgress.setMax(100);
+            downloadProgress.setProgress(0);
+            downloadProgress.setVisibility(View.GONE);
+            LinearLayout.LayoutParams progressParams = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(8));
+            progressParams.bottomMargin = dp(10);
+            content.addView(downloadProgress, progressParams);
+
+            if (installed) {
+                addImportAction(content, "ELIMINAR " + title.toUpperCase(java.util.Locale.ROOT), () -> new AlertDialog.Builder(this)
+                        .setTitle("Eliminar " + title)
+                        .setMessage("Se eliminarán los archivos instalados de este módulo. Los demás mods no se modificarán.")
+                        .setNegativeButton("CANCELAR", null)
+                        .setPositiveButton("ELIMINAR", (dialog, which) -> {
+                            if (DragonEnvironmentDownloader.uninstall(this, folder)) {
+                                Toast.makeText(this, title + " eliminado.", Toast.LENGTH_SHORT).show();
+                                showModsPanel(9);
+                            } else {
+                                Toast.makeText(this, "No se pudo eliminar el módulo.", Toast.LENGTH_LONG).show();
+                            }
+                        }).show());
+            }
+
+            new Thread(() -> {
+                try {
+                    List<String> versions = new ArrayList<>();
+                    List<String> labels = new ArrayList<>();
+                    for (String ref : DragonEnvironmentDownloader.availableVersions()) {
+                        try {
+                            labels.add(DragonEnvironmentDownloader.versionLabel(ref, folder));
+                            versions.add(ref);
+                        } catch (Exception ignored) {
+                            // A tag older than this package has no manifest for it: not offered (Dragon Environment keeps the plain name).
+                            if (DragonEnvironmentDownloader.DRAGON_ENVIRONMENT.equals(folder)) {
+                                labels.add(ref);
+                                versions.add(ref);
+                            }
+                        }
+                    }
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed() || menuScreen != 5 || activePanel != 9
+                                || content.getParent() == null || versionStatus.getParent() != content) return;
+                        versionStatus.setText(launcherText("VERSIONES DISPONIBLES"));
+                        for (int i = 0; i < versions.size(); i++) {
+                            final String ref = versions.get(i);
+                            String label = labels.get(i);
+                            boolean current = installed && !installedVersion.isEmpty()
+                                    && label.contains(installedVersion.replaceFirst("^v", ""));
+                            addImportAction(content, (current ? "INSTALADA · " : "INSTALAR · ") + label,
+                                    () -> startDragonEnvironmentDownload(versionStatus, downloadProgress, ref));
+                        }
+                    });
+                } catch (Exception error) {
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed() || menuScreen != 5 || activePanel != 9
+                                || content.getParent() == null || versionStatus.getParent() != content) return;
+                        versionStatus.setText(
+                                "No se pudieron consultar las versiones. Comprueba tu conexión e inténtalo de nuevo.");
+                    });
+                }
+            }, "DragonLR-Environment-Versions").start();
+        } else if (section == 10 && stagePack != null) {
+            final StagePackDownloader.Pack pack = stagePack;
+            addImportAction(content, "‹ VOLVER A EXTRAS", () -> showModsPanel(8));
+            addSettingNote(content, pack.title);
+            if (!pack.description.isEmpty()) addSettingNote(content, pack.description);
+            File stages = storagePaths().privateStagesDirectory();
+            String installedLabel = StagePackDownloader.installedLabel(stages, pack.id);
+            addSettingNote(content, installedLabel.isEmpty() ? "NO INSTALADO" : "INSTALADO · " + installedLabel);
+            addSettingNote(content, "Descarga: " + megabytes(pack.approxBytes()) + " en " + pack.archives.size()
+                    + (pack.archives.size() == 1 ? " archivo" : " archivos") + ". Los mapas (.unk) se guardan en el almacenamiento privado de la app y aparecen en el selector de escenarios del juego. Si la conexión se corta, la descarga se reanuda sola.");
+            TextView packStatus = createPanelText("", 10, NORMAL_COLOR);
+            packStatus.setPadding(dp(2), dp(8), dp(2), dp(8));
+            ProgressBar packProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+            packProgress.setMax(100);
+            packProgress.setVisibility(View.GONE);
+            addImportAction(content, installedLabel.isEmpty() ? "DESCARGAR E INSTALAR" : "VOLVER A DESCARGAR", () ->
+                    new AlertDialog.Builder(this)
+                            .setTitle("Descargar " + pack.title)
+                            .setMessage("Se descargarán " + megabytes(pack.approxBytes())
+                                    + " (y ocuparán otro tanto descomprimidos). Usa una red Wi-Fi si no quieres gastar datos móviles. ¿Continuar?")
+                            .setNegativeButton("CANCELAR", null)
+                            .setPositiveButton("DESCARGAR", (dialog, which) -> startStagePackDownload(pack, packStatus, packProgress))
+                            .show());
+            content.addView(packStatus, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+            LinearLayout.LayoutParams packProgressParams = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(8));
+            packProgressParams.bottomMargin = dp(10);
+            content.addView(packProgress, packProgressParams);
+            if (!installedLabel.isEmpty()) {
+                addImportAction(content, "ELIMINAR " + pack.title.toUpperCase(java.util.Locale.ROOT), () -> new AlertDialog.Builder(this)
+                        .setTitle("Eliminar " + pack.title)
+                        .setMessage("Se borrarán solo los mapas que instaló este paquete. Tus demás escenarios no se tocan.")
+                        .setNegativeButton("CANCELAR", null)
+                        .setPositiveButton("ELIMINAR", (dialog, which) -> {
+                            if (StagePackDownloader.uninstall(stages, pack.id)) {
+                                Toast.makeText(this, pack.title + " eliminado.", Toast.LENGTH_SHORT).show();
+                                showModsPanel(10);
+                            } else {
+                                Toast.makeText(this, "No se pudo eliminar el paquete.", Toast.LENGTH_LONG).show();
+                            }
+                        }).show());
+            }
+        } else {
+            addModImportActions(content, section);
+        }
+
+        if (section == 8 || section == 9 || section == 10) {
+            if (section == 9) addSettingNote(content, "El módulo se carga mediante el sistema de Mods Lua al iniciar el juego. Se instala en el almacenamiento privado de la app (no se ve desde el explorador de archivos) y también aparece en F1 > Mods.");
+        } else if (section == 1) {
+            addSettingNote(content, "Formato aceptado: archivos .lua. El motor carga los scripts Lua y aplica su estado al iniciar el juego. F1 > Mods conserva sus ajustes internos.");
+            addSettingNote(content, "Ruta: gamedata/mods");
+            addLuaMods(content, sharedModsDirectory());
+        } else if (section == 2) {
+            addSettingNote(content, "Formato aceptado: recursos de textura en el formato binario nativo que espera cada ruta/ID de BT3 (por ejemplo, recursos internos identificados como #AMT). No se convierten imágenes PNG/JPG automáticamente; deben estar preparadas para el cargador original.");
+            addSettingNote(content, "Ruta: gamedata/mods");
+            addExistingFiles(content, sharedModsDirectory(), section);
+        } else if (section == 3) {
+            addSettingNote(content, "Formato: recursos de modelos y skins en los formatos ya implementados por DragonLR; la asignación al personaje debe ser automática.");
+            addSettingNote(content, "Ruta compartida: gamedata/mods");
+            addExistingFiles(content, sharedModsDirectory(), section);
+        } else if (section == 4) {
+            addSettingNote(content, "Formato aceptado: archivos de voz en el formato nativo que espera cada ruta/ID del juego. Esta sección no convierte MP3/WAV ni valida la extensión: el recurso debe ser compatible con el cargador original.");
+            addSettingNote(content, "Ruta compartida: gamedata/mods");
+            addExistingFiles(content, sharedModsDirectory(), section);
+        } else if (section == 5) {
+            addSettingNote(content, "Formatos aceptados: archivos de escenario .unk y manifiesto opcional maps.txt. El motor utiliza estos archivos para registrar los escenarios adicionales.");
+            addSettingNote(content, "Ruta: stages");
+            addStageFiles(content, stagesDirectory());
+        } else if (section == 6) {
+            addSettingNote(content, "Formatos: .mp3, .wav, .flac y .adx; también .m4a, que se convierte a WAV durante la importación. Las canciones nuevas se detectan al iniciar el juego.");
+            addSettingNote(content, "Ruta: songs");
+            addExistingFiles(content, songsDirectory(), section);
+        } else if (section == 7) {
+            addSettingNote(content, "Catálogo de paquetes validados mediante el mismo verificador nativo del motor. Esta vista es informativa: no selecciona personajes ni modifica partidas.");
+            addSettingNote(content, "Ruta: gamedata/mods/characters");
+            showCharacterCatalog(content, panelRoot);
+        } else if (section == 11) {
+            addCharacterExtractor(content);
+        }
+        if (content.getChildCount() > 0 && submenuArtworkView != null) {
+            submenuArtworkView.setVisibility(View.VISIBLE);
+        }
+        currentMenuRoot.addView(panelRoot);
+        activeSidePanel = panelRoot;
+
+    }
+
+
+    private void addCharacterExtractor(LinearLayout content) {
+        addCharacterReplacements(content);
+        content.addView(createPanelText("EXTRAER PERSONAJE", 15, HIGHLIGHT_COLOR),
+                new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(36)));
+        File gameData = selectedGameDataDirectory();
+        addSettingNote(content, "Copia los archivos originales de un personaje (modelos de sus trajes, animaciones, parámetros y bancos de voz) desde tu juego ya instalado a un ZIP con un manifiesto. No convierte ni cambia nada y se queda en este teléfono. Sirve para estudiar el formato y para tener la base de tus propios personajes.");
+        addSettingNote(content, "Salida: extracted (en la carpeta de la app)");
+        List<Integer> slots = CharacterExtractor.findSlots(gameData);
+        if (gameData == null || slots.isEmpty()) {
+            addSettingNote(content, "No se encontraron personajes. Instala y selecciona primero el juego en la biblioteca.");
+            return;
+        }
+        for (int slot : slots) {
+            String roster = CharacterExtractor.nameOf(slot);
+            addPanelAction(content, roster != null ? String.format(java.util.Locale.ROOT, "%02d · %s", slot, roster.toUpperCase(java.util.Locale.ROOT)) : String.format(java.util.Locale.ROOT, "PERSONAJE %d", slot), true, () -> {
+                Toast.makeText(this, "Extrayendo el personaje " + slot + "…", Toast.LENGTH_SHORT).show();
+                new Thread(() -> {
+                    String message;
+                    try {
+                        File zip = CharacterExtractor.extract(gameData, slot,
+                                new File(storagePaths().externalFilesDirectory(), "extracted"));
+                        message = "Listo: " + zip.getAbsolutePath() + " (" + (zip.length() / 1024) + " KB)";
+                        DiagnosticsManager.record("Personaje extraído: " + zip.getName());
+                    } catch (Exception error) {
+                        message = "No se pudo extraer: " + error.getMessage();
+                        DiagnosticsManager.record("Error extrayendo personaje " + slot + ": " + error.getMessage());
+                    }
+                    String shown = message;
+                    runOnUiThread(() -> new AlertDialog.Builder(this).setTitle("Extraer personaje")
+                            .setMessage(shown).setPositiveButton("Aceptar", null).show());
+                }, "dragonlr-character-extract").start();
+            });
+        }
+        addSettingNote(content, "El número es el casillero del personaje en la pantalla de selección; los nombres vienen de la lista del roster. Las formas (transformaciones y fusiones) no tienen casillero propio.");
+    }
+
+    /** Experimental: put an edited extracted ZIP back into the game as replacement files of its slot. */
+    private void addCharacterReplacements(LinearLayout content) {
+        content.addView(createPanelText("REEMPLAZAR PERSONAJE (EXPERIMENTAL)", 15, HIGHLIGHT_COLOR),
+                new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(36)));
+        addPanelAction(content, "INSTALAR PAQUETE (ZIP)…", true, () -> {
+            Intent open = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            open.addCategory(Intent.CATEGORY_OPENABLE);
+            open.setType("*/*");
+            startActivityForResult(open, REQUEST_INSTALL_CHARACTER);
+        });
+        addSettingNote(content, "Instala un ZIP como el que extrae esta pantalla, con sus archivos editados. Sustituye los del mismo casillero (no añade personajes a la selección). Se comprueba que cada archivo pertenezca al casillero, que quepa en el búfer del juego y que tenga la estructura correcta; eso no garantiza que se vea o juegue bien.");
+        File mods = sharedModsDirectory();
+        if (mods == null) return;
+        for (int slot : CharacterReplacementInstaller.installedSlots(mods)) {
+            String roster = CharacterExtractor.nameOf(slot);
+            String label = "QUITAR · " + (roster != null ? String.format(java.util.Locale.ROOT, "%02d %s", slot, roster.toUpperCase(java.util.Locale.ROOT)) : "PERSONAJE " + slot);
+            addPanelAction(content, label, true, () -> new AlertDialog.Builder(this)
+                    .setTitle("Quitar reemplazo")
+                    .setMessage("Los archivos instalados de este casillero se borran y el juego vuelve a leer los originales.")
+                    .setPositiveButton("Quitar", (dialog, which) -> {
+                        CharacterReplacementInstaller.Result result = CharacterReplacementInstaller.remove(mods, slot);
+                        Toast.makeText(this, result.message, Toast.LENGTH_LONG).show();
+                        refreshSidePanel(9);
+                    })
+                    .setNegativeButton("Cancelar", null)
+                    .show());
+        }
+    }
+
+    private void showCharacterCatalog(LinearLayout content, FrameLayout panelRoot) {
+        TextView status = createPanelText("Preparando catálogo...", 11, Color.LTGRAY);
+        status.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        status.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        statusParams.topMargin = dp(8);
+        statusParams.bottomMargin = dp(6);
+        content.addView(status, statusParams);
+
+        ProgressBar progress = new ProgressBar(this);
+        progress.setIndeterminate(true);
+        LinearLayout.LayoutParams progressParams = new LinearLayout.LayoutParams(dp(24), dp(24));
+        progressParams.bottomMargin = dp(8);
+        content.addView(progress, progressParams);
+
+        LinearLayout results = new LinearLayout(this);
+        results.setOrientation(LinearLayout.VERTICAL);
+        content.addView(results, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        addImportAction(content, "ACTUALIZAR CATÁLOGO", () ->
+                loadCharacterCatalog(results, content, panelRoot, status, progress));
+        loadCharacterCatalog(results, content, panelRoot, status, progress);
+    }
+
+    private void loadCharacterCatalog(LinearLayout results, LinearLayout content,
+                                      FrameLayout panelRoot, TextView status, ProgressBar progress) {
+        final int requestId = ++characterCatalogRequestId;
+        results.removeAllViews();
+        status.setText(launcherText("Validando paquetes y recursos..."));
+        progress.setVisibility(View.VISIBLE);
+        new Thread(() -> {
+            String catalog = null;
+            String failure = null;
+            try {
+                catalog = getCustomCharacterCatalogJson();
+            } catch (Exception error) {
+                failure = "No se pudo consultar el catálogo.";
+            } catch (LinkageError error) {
+                failure = "El componente nativo del catálogo no está disponible.";
+            }
+            final String result = catalog;
+            final String errorMessage = failure;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed() || menuScreen != 5 || activePanel != 7
+                        || activeSidePanel != panelRoot || content.getParent() == null
+                        || results.getParent() != content || requestId != characterCatalogRequestId) return;
+                progress.setVisibility(View.GONE);
+                if (errorMessage != null || result == null) {
+                    status.setText(errorMessage != null ? errorMessage : "No se recibió el catálogo.");
+                    return;
+                }
+                try {
+                    java.util.List<CharacterCatalogValidator.PackageEntry> packages =
+                            CharacterCatalogValidator.parse(result);
+                    status.setText(launcherText("PAQUETES VALIDADOS · " + packages.size()));
+                    final Typeface catalogRegularTypeface =
+                            Typeface.create("sans-serif", Typeface.NORMAL);
+                    if (packages.isEmpty()) {
+                        addSettingNote(results, "No se encontraron paquetes válidos. Comprueba que cada carpeta incluya un character.json compatible.");
+                        return;
+                    }
+                    for (CharacterCatalogValidator.PackageEntry item : packages) {
+                        CharacterPackageMetadata metadata = item.metadata;
+                        String name = metadata.name;
+                        String packageId = metadata.packageId;
+                        String version = metadata.version;
+                        long runtimeId = metadata.runtimeId;
+                        int baseId = metadata.baseCharacterId;
+                        int declaredAssetCount = metadata.assetCount;
+                        java.util.List<CharacterAssetMetadata> assets = item.assets;
+                        int validAssetCount = assets.size();
+                        String packageDirectory = metadata.directory;
+
+                        // Stable aliases for the callbacks created below.
+                        final java.util.List<CharacterAssetMetadata> packageAssets = assets;
+                        final int validAssetTotal = validAssetCount;
+
+                        LinearLayout card = new LinearLayout(this);
+                        card.setOrientation(LinearLayout.VERTICAL);
+                        card.setPadding(dp(14), dp(10), dp(14), dp(10));
+                        card.setBackground(panelBackground(Color.argb(170, 28, 31, 40), 7));
+                        LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                        cardParams.topMargin = dp(8);
+                        results.addView(card, cardParams);
+
+                        TextView title = createPanelText(name, 15, HIGHLIGHT_COLOR);
+                        title.setGravity(Gravity.CENTER_VERTICAL);
+                        card.addView(title, new LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+                        String runtimeLabel = String.format(java.util.Locale.US, "0x%08X", runtimeId);
+                        String baseLabel = baseId >= 0
+                                ? String.format(java.util.Locale.US, "0x%02X", baseId) : "no disponible";
+                        TextView details = createPanelText(
+                                "ID: " + packageId
+                                + "\nVersión: " + version
+                                + "\nID runtime: " + runtimeLabel
+                                + "\nPersonaje base: " + baseLabel
+                                + "\nRecursos declarados: " + declaredAssetCount
+                                + "\nRecursos revalidados: " + packageAssets.size(),
+                                11, Color.LTGRAY);
+                        details.setTypeface(catalogRegularTypeface);
+                        details.setLetterSpacing(0.01f);
+                        details.setGravity(Gravity.TOP);
+                        LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                        detailParams.topMargin = dp(5);
+                        card.addView(details, detailParams);
+
+                        LinearLayout assetList = new LinearLayout(this);
+                        assetList.setOrientation(LinearLayout.VERTICAL);
+                        final boolean[] assetsRendered = {false};
+                        final String[][] calculatedHashes = {null};
+                        final boolean[] integrityOperationRunning = {false};
+                        final TextView[] baselineButtonRef = {null};
+                        final java.util.concurrent.atomic.AtomicBoolean integrityCancelled =
+                                new java.util.concurrent.atomic.AtomicBoolean(false);
+                        card.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                            @Override public void onViewAttachedToWindow(View view) { }
+                            @Override public void onViewDetachedFromWindow(View view) {
+                                integrityCancelled.set(true);
+                            }
+                        });
+                        assetList.setVisibility(View.GONE);
+                        LinearLayout.LayoutParams assetListParams = new LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                        assetListParams.topMargin = dp(5);
+                        card.addView(assetList, assetListParams);
+
+                        TextView assetToggle = createPanelText(
+                                "VER RECURSOS (" + validAssetTotal + ")  ▾",
+                                11, HIGHLIGHT_COLOR);
+                        assetToggle.setGravity(Gravity.CENTER);
+                        assetToggle.setPadding(dp(8), dp(8), dp(8), dp(8));
+                        assetToggle.setFocusable(true);
+                        assetToggle.setClickable(true);
+                        LinearLayout.LayoutParams toggleParams = new LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.MATCH_PARENT, dp(38));
+                        toggleParams.topMargin = dp(5);
+                        card.addView(assetToggle, toggleParams);
+                        assetToggle.setOnClickListener(v -> {
+                            boolean expanded = assetList.getVisibility() != View.VISIBLE;
+                            if (expanded && !assetsRendered[0]) {
+                                for (int assetIndex = 0; assetIndex < packageAssets.size(); assetIndex++) {
+                                    CharacterAssetMetadata asset = packageAssets.get(assetIndex);
+                                    String relativePath = asset.path;
+                                    long sizeBytes = asset.sizeBytes;
+                                    if (relativePath.isEmpty() || sizeBytes < 0L) continue;
+                                    String digest = calculatedHashes[0] != null
+                                            && assetIndex < calculatedHashes[0].length
+                                            ? calculatedHashes[0][assetIndex] : null;
+                                    TextView assetText = createPanelText(
+                                            relativePath + "\n" + sizeBytes + " bytes"
+                                            + (digest == null ? " · ruta y tamaño revalidados"
+                                                    : "\nSHA-256: " + digest),
+                                            10, Color.LTGRAY);
+                                    assetText.setTypeface(catalogRegularTypeface);
+                                    assetText.setGravity(Gravity.TOP);
+                                    assetText.setPadding(dp(8), dp(5), dp(8), dp(5));
+                                    assetList.addView(assetText, new LinearLayout.LayoutParams(
+                                            LinearLayout.LayoutParams.MATCH_PARENT,
+                                            LinearLayout.LayoutParams.WRAP_CONTENT));
+                                }
+                                assetsRendered[0] = true;
+                            }
+                            assetList.setVisibility(expanded ? View.VISIBLE : View.GONE);
+                            assetToggle.setText(expanded
+                                    ? "OCULTAR RECURSOS  ▴"
+                                    : "VER RECURSOS (" + validAssetTotal + ")  ▾");
+                        });
+
+                        TextView hashStatus = createPanelText(
+                                "Las huellas SHA-256 son fingerprints locales; no existe un hash de origen firmado para compararlas.",
+                                9, Color.LTGRAY);
+                        hashStatus.setTypeface(catalogRegularTypeface);
+                        hashStatus.setPadding(dp(2), dp(5), dp(2), dp(2));
+                        card.addView(hashStatus, new LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+                        TextView hashButton = createPanelText("CALCULAR HUELLAS SHA-256", 11, HIGHLIGHT_COLOR);
+                        hashButton.setGravity(Gravity.CENTER);
+                        hashButton.setPadding(dp(8), dp(8), dp(8), dp(8));
+                        hashButton.setFocusable(true);
+                        hashButton.setClickable(true);
+                        card.addView(hashButton, new LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.MATCH_PARENT, dp(38)));
+                        hashButton.setOnClickListener(v -> {
+                            if (packageDirectory.isEmpty()) {
+                                hashStatus.setText("No se recibió la ruta del paquete.");
+                                return;
+                            }
+                            if (integrityOperationRunning[0]) return;
+                            integrityOperationRunning[0] = true;
+                            hashButton.setEnabled(false);
+                            if (baselineButtonRef[0] != null) baselineButtonRef[0].setEnabled(false);
+                            hashButton.setText("CALCULANDO SHA-256...");
+                            hashStatus.setText("Leyendo recursos en segundo plano. Los archivos no se modifican.");
+                            new Thread(() -> {
+                                byte[] readBuffer = new byte[64 * 1024];
+                                String[] hashes = new String[packageAssets.size()];
+                                String hashFailureMessage = null;
+                                for (int assetIndex = 0; assetIndex < packageAssets.size(); assetIndex++) {
+                                    CharacterAssetMetadata asset = packageAssets.get(assetIndex);
+                                    if (integrityCancelled.get()) return;
+                                    hashes[assetIndex] = CharacterIntegrityService.sha256PackageAsset(packageDirectory,
+                                            asset.path, asset.sizeBytes,
+                                            integrityCancelled, readBuffer);
+                                    if (integrityCancelled.get()) return;
+                                    if (hashes[assetIndex] == null) {
+                                        hashFailureMessage = "Uno o más recursos cambiaron, faltan o no pudieron leerse.";
+                                    }
+                                }
+                                final String hashFailure = hashFailureMessage;
+                                runOnUiThread(() -> {
+                                    if (isFinishing() || isDestroyed() || menuScreen != 5 || activePanel != 7
+                                            || activeSidePanel != panelRoot || card.getParent() != results) return;
+                                    integrityOperationRunning[0] = false;
+                                    hashButton.setEnabled(true);
+                                    if (baselineButtonRef[0] != null) {
+                                        baselineButtonRef[0].setEnabled(true);
+                                        baselineButtonRef[0].setText("CREAR / COMPARAR REFERENCIA LOCAL");
+                                    }
+                                    calculatedHashes[0] = hashes;
+                                    if (assetsRendered[0]) {
+                                        int childIndex = 0;
+                                        for (int assetIndex = 0; assetIndex < packageAssets.size(); assetIndex++) {
+                                            CharacterAssetMetadata asset = packageAssets.get(assetIndex);
+                                            String path = asset.path;
+                                            long bytes = asset.sizeBytes;
+                                            TextView assetText = (TextView) assetList.getChildAt(childIndex++);
+                                            String digest = assetIndex < hashes.length ? hashes[assetIndex] : null;
+                                            assetText.setText(path + "\n" + bytes + " bytes"
+                                                    + (digest == null ? " · SHA-256 no disponible"
+                                                            : "\nSHA-256: " + digest));
+                                        }
+                                    }
+                                    hashStatus.setText(hashFailure == null
+                                            ? "Huellas calculadas. Compáralas con una referencia confiable para detectar cambios."
+                                            : hashFailure);
+                                    hashButton.setText("RECALCULAR HUELLAS SHA-256");
+                                });
+                            }, "DragonLR-Character-SHA256").start();
+                        });
+
+                        TextView baselineButton = createPanelText(
+                                "CREAR / COMPARAR REFERENCIA LOCAL", 11, HIGHLIGHT_COLOR);
+                        baselineButton.setGravity(Gravity.CENTER);
+                        baselineButton.setPadding(dp(8), dp(8), dp(8), dp(8));
+                        baselineButton.setFocusable(true);
+                        baselineButton.setClickable(true);
+                        LinearLayout.LayoutParams baselineParams = new LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.MATCH_PARENT, dp(38));
+                        baselineParams.topMargin = dp(4);
+                        card.addView(baselineButton, baselineParams);
+                        baselineButtonRef[0] = baselineButton;
+                        baselineButton.setOnClickListener(v -> {
+                            if (packageDirectory.isEmpty() || packageAssets.size() != declaredAssetCount) {
+                                hashStatus.setText("No se puede crear una referencia con recursos incompletos.");
+                                return;
+                            }
+                            if (integrityOperationRunning[0]) return;
+                            integrityOperationRunning[0] = true;
+                            baselineButton.setEnabled(false);
+                            hashButton.setEnabled(false);
+                            baselineButton.setText("COMPROBANDO ARCHIVOS...");
+                            new Thread(() -> {
+                                byte[] readBuffer = new byte[64 * 1024];
+                                String[] assetHashes = new String[packageAssets.size()];
+                                String baselineFailureMessage = null;
+                                for (int assetIndex = 0; assetIndex < packageAssets.size(); assetIndex++) {
+                                    CharacterAssetMetadata asset = packageAssets.get(assetIndex);
+                                    if (integrityCancelled.get()) return;
+                                    String relativePath = asset.path;
+                                    long sizeBytes = asset.sizeBytes;
+                                    String digest = CharacterIntegrityService.sha256PackageAsset(packageDirectory,
+                                            relativePath, sizeBytes, integrityCancelled, readBuffer);
+                                    if (integrityCancelled.get()) return;
+                                    if (digest == null) {
+                                        baselineFailureMessage = "Un recurso falta, cambió de tamaño o no pudo leerse.";
+                                        break;
+                                    }
+                                    assetHashes[assetIndex] = digest;
+                                }
+                                if (integrityCancelled.get()) return;
+                                CharacterIntegritySnapshot.Result builtSnapshot =
+                                        CharacterIntegritySnapshot.create(packageId, version, packageAssets, assetHashes);
+                                if (baselineFailureMessage == null) baselineFailureMessage = builtSnapshot.error;
+                                final String problem = baselineFailureMessage;
+                                final String snapshot = builtSnapshot.json;
+                                final String prefKey = CharacterIntegrityService.characterBaselineKey(packageDirectory, packageId, version);
+                                JSONObject previous = CharacterIntegrityStore.loadBaseline(
+                                        getSharedPreferences("dragonlr_character_integrity", MODE_PRIVATE), prefKey);
+                                final JSONObject oldBaseline = previous;
+                                runOnUiThread(() -> {
+                                    if (isFinishing() || isDestroyed() || menuScreen != 5 || activePanel != 7
+                                            || activeSidePanel != panelRoot || card.getParent() != results) return;
+                                    integrityOperationRunning[0] = false;
+                                    baselineButton.setEnabled(true);
+                                    hashButton.setEnabled(true);
+                                    baselineButton.setText("CREAR / COMPARAR REFERENCIA LOCAL");
+                                    if (problem != null) {
+                                        hashStatus.setText(problem);
+                                        return;
+                                    }
+                                    if (oldBaseline == null) {
+                                        new AlertDialog.Builder(LauncherActivity.this)
+                                                .setTitle("Crear referencia local")
+                                                .setMessage("Se guardarán las huellas actuales de este paquete en los datos privados de la aplicación. Esta referencia representa tu aceptación local; no es una firma oficial ni demuestra el origen del paquete.")
+                                                .setNegativeButton("Cancelar", (dialog, which) ->
+                                                        hashStatus.setText("No se guardó ninguna referencia."))
+                                                .setPositiveButton("Guardar", (dialog, which) -> {
+                                                    // The dialog can outlive the catalog card that created it.
+                                                    // Never persist a baseline after that card's work was cancelled.
+                                                    if (integrityCancelled.get() || isFinishing() || isDestroyed()
+                                                            || menuScreen != 5 || activePanel != 7
+                                                            || activeSidePanel != panelRoot || card.getParent() != results) {
+                                                        return;
+                                                    }
+                                                    CharacterIntegrityStore.saveBaseline(
+                                                            getSharedPreferences("dragonlr_character_integrity", MODE_PRIVATE),
+                                                            prefKey, snapshot);
+                                                    hashStatus.setText("Referencia local guardada para la versión " + version + ".");
+                                                }).show();
+                                        return;
+                                    }
+                                    int changed = CharacterIntegrityStore.compareBaseline(
+                                            oldBaseline, snapshot, packageId, version);
+                                    if (changed < 0) {
+                                        hashStatus.setText("La referencia guardada no coincide con esta versión o estructura. No se comparó.");
+                                        return;
+                                    }
+                                    hashStatus.setText(changed == 0
+                                            ? "Sin diferencias respecto a la referencia local guardada."
+                                            : changed + " recurso(s) difieren de la referencia local. Revisa el paquete antes de aceptarlo.");
+                                });
+                            }, "DragonLR-Character-Integrity").start();
+                        });
+
+                        if (packageAssets.size() != declaredAssetCount) {
+                            addSettingNote(card, "Aviso: no todos los recursos declarados pudieron revalidarse. Actualiza el catálogo y revisa el paquete.");
+                        }
+                    }
+                } catch (org.json.JSONException error) {
+                    status.setText("El catálogo recibido no tiene un formato válido.");
+                }
+            });
+        }, "DragonLR-Character-Catalog").start();
+    }
+
+    private void addModImportActions(LinearLayout content, int section) {
+        // Ambas modalidades están disponibles en todas las categorías:
+        // archivos sueltos o una carpeta raíz con toda su estructura.
+        if (section == 7) {
+            addImportAction(content, "AÑADIR PAQUETE (.PAK)", () -> openModFilePicker(section));
+            addImportAction(content, "AÑADIR PAQUETE (CARPETA RAÍZ)", () -> openModFolderPicker(section));
+            addSettingNote(content, "Se aceptan .pak basados en ZIP que contengan character.json y sus recursos, o la carpeta raíz del personaje.");
+            addSettingNote(content, "Los .pak propietarios de otros motores/juegos requieren un extractor específico.");
+        } else {
+            addImportAction(content, "AÑADIR ARCHIVO(S)", () -> openModFilePicker(section));
+            addImportAction(content, "AÑADIR CARPETA COMPLETA", () -> openModFolderPicker(section));
+            if (section == 1) addSettingNote(content, "Para un Mod Lua completo, selecciona la carpeta raíz que contiene mod.lua. También puedes añadir archivos .lua individuales.");
+            else addSettingNote(content, "Puedes importar archivos individuales o seleccionar la carpeta raíz del mod para conservar su estructura interna.");
+        }
+    }
+
+    private void addImportAction(LinearLayout content, String label, Runnable action) {
+        TextView button = createPanelText(label, 13, HIGHLIGHT_COLOR);
+        button.setGravity(Gravity.CENTER);
+        button.setPadding(dp(12), dp(10), dp(12), dp(10));
+        button.setBackground(panelBackground(Color.argb(190, 28, 31, 40), 7));
+        button.setFocusable(true);
+        button.setClickable(true);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        params.bottomMargin = dp(8);
+        content.addView(button, params);
+        button.setOnClickListener(v -> action.run());
+    }
+
+    private void openModFilePicker(int section) {
+        pendingModSection = section;
+        Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        picker.addCategory(Intent.CATEGORY_OPENABLE);
+        picker.setType("*/*");
+        picker.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(picker, REQUEST_MOD_FILES);
+    }
+
+    private void openModFolderPicker(int section) {
+        pendingModSection = section;
+        Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(picker, REQUEST_MOD_FOLDER);
+    }
+
+    private File modImportDirectory(int section) {
+        ModType type = ModType.of(section);
+        if (type == null) return null;
+        switch (type.root) {
+            case STAGES: return stagesDirectory();
+            case SONGS: return songsDirectory();
+            case MODS: return sharedModsDirectory();
+            default:
+                File mods = sharedModsDirectory();
+                if (mods == null) return null;
+                return new File(mods, type.root == ModType.Root.CHARACTERS ? "characters" : "Extra");
+        }
+    }
+
+    private String modSectionName(int section) {
+        ModType type = ModType.of(section);
+        return type != null ? type.label : "Mods";
+    }
+
+    private static boolean isAllowedModFile(String name, int section) {
+        ModType type = ModType.of(section);
+        return type != null && type.accepts(name);
+    }
+
+    private File uniqueDestination(File directory, String name) throws java.io.IOException {
+        return ModFileStore.uniqueDestination(directory, name);
+    }
+
+    private static void postModImportResult(WeakReference<LauncherActivity> activityRef, int section,
+                                     int importedCount, String errorText, boolean folderImport) {
+        boolean failed = errorText != null && !errorText.isEmpty();
+        if (failed) {
+            DiagnosticsManager.record("Error al importar mods (sección " + section + ", "
+                    + importedCount + " archivo(s) importado(s)): " + errorText);
+        }
+        LauncherActivity activity = activityRef.get();
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+        activity.runOnUiThread(() -> {
+            LauncherActivity current = activityRef.get();
+            if (current == null || current.isFinishing() || current.isDestroyed()) return;
+            if (importedCount > 0) {
+                String source = folderImport ? " desde la carpeta." : ".";
+                if (failed) source += " La importación se detuvo: " + errorText;
+                Toast.makeText(current, importedCount + " archivo(s) importado(s)" + source,
+                        Toast.LENGTH_LONG).show();
+            } else {
+                String message = errorText;
+                if (message == null || message.isEmpty()) {
+                    message = folderImport ? "No se pudo importar la carpeta."
+                            : "No se encontraron archivos compatibles para esta sección.";
+                } else if (!folderImport) {
+                    message = "Error al importar: " + message;
+                }
+                Toast.makeText(current, message, Toast.LENGTH_LONG).show();
+            }
+            if (current.menuScreen == 5) current.showModsPanel(section);
+        });
+    }
+
+
+    private static void startModImportWorker(Runnable task, String threadName,
+                                             WeakReference<LauncherActivity> activityRef,
+                                             int section, boolean folderImport) {
+        try {
+            Thread worker = new Thread(task, threadName);
+            worker.start();
+        } catch (RuntimeException error) {
+            postModImportResult(activityRef, section, 0,
+                    "No se pudo iniciar la importación. Inténtalo de nuevo.", folderImport);
+        }
+    }
+
+    private void importSelectedModFiles(List<Uri> uris, int section) {
+        File destination = modImportDirectory(section);
+        if (destination == null) {
+            Toast.makeText(this, "No se pudo determinar la carpeta de destino.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        final List<Uri> selectedUris = new ArrayList<>(uris);
+        final android.content.Context appContext = getApplicationContext();
+        final android.content.ContentResolver resolver = appContext.getContentResolver();
+        final File cacheDirectory = appContext.getCacheDir();
+        final WeakReference<LauncherActivity> activityRef = new WeakReference<>(this);
+        Toast.makeText(this, "Importando " + modSectionName(section) + "...", Toast.LENGTH_SHORT).show();
+        startModImportWorker(() -> {
+            int imported = 0;
+            String failure = null;
+            try {
+                synchronized (ModFileStore.class) {
+                if (!destination.exists() && !destination.mkdirs()) {
+                    throw new java.io.IOException("No se pudo crear la carpeta de destino.");
+                }
+                ModFileStore.removeAbandonedStaging(destination);
+                ModFileStore.ImportBudget importBudget = new ModFileStore.ImportBudget();
+                for (Uri uri : selectedUris) {
+                    String sourceName = queryDisplayName(resolver, uri);
+                    String name = AndroidSongImportService.normalizeName(resolver, uri, sourceName, section);
+                    if (section == 7 && name.toLowerCase(java.util.Locale.ROOT).endsWith(".pak")) {
+                        ModPakImportService.importCharacter(resolver, uri, name, destination, importBudget);
+                        imported++;
+                        continue;
+                    }
+                    if (!isAllowedModFile(name, section)) continue;
+                    if (section == 6) {
+                        AndroidSongImportService.importSong(resolver, cacheDirectory, uri, name, destination, importBudget);
+                        imported++;
+                        continue;
+                    }
+                    if (section == 1) {
+                        String modName = name.substring(0, name.length() - 4);
+                        File modFolder = ModFileStore.uniqueDestination(destination, modName);
+                        File staging = ModFileStore.createUniqueDirectory(destination, ".lua-import-");
+                        try {
+                            try (InputStream input = resolver.openInputStream(uri)) {
+                                if (input == null) throw new java.io.IOException("No se pudo leer " + name);
+                                ModFileStore.copyStream(input, new File(staging, "mod.lua"), new byte[65536], importBudget);
+                            }
+                            if (modFolder.exists() || !staging.renameTo(modFolder)) {
+                                throw new java.io.IOException("No se pudo publicar el Mod Lua importado.");
+                            }
+                        } finally {
+                            ModFileStore.deleteRecursively(staging);
+                        }
+                    } else {
+                        File outputFile = ModFileStore.uniqueDestination(destination, name);
+                        try (InputStream input = resolver.openInputStream(uri)) {
+                            if (input == null) throw new java.io.IOException("No se pudo leer " + name);
+                            ModFileStore.copyStream(input, outputFile, new byte[65536], importBudget);
+                        }
+                    }
+                    imported++;
+                }
+                }
+            } catch (Exception error) {
+                failure = error.getMessage() == null ? "Error de lectura." : error.getMessage();
+            }
+            postModImportResult(activityRef, section, imported, failure, false);
+        }, "DragonLR-Mod-File-Import", activityRef, section, false);
+    }
+
+    private static String queryDisplayName(android.content.ContentResolver resolver, Uri uri) {
+        String name = null;
+        try (Cursor cursor = resolver.query(uri,
+                new String[] { android.provider.OpenableColumns.DISPLAY_NAME }, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
+                if (index >= 0) name = cursor.getString(index);
+            }
+        } catch (Exception ignored) { }
+        return name == null || name.trim().isEmpty() ? "mod-importado" : name;
+    }
+
+    private void importModFolder(Uri treeUri, int section) {
+        File destination = modImportDirectory(section);
+        if (destination == null) {
+            Toast.makeText(this, "No se pudo determinar la carpeta de destino.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        final android.content.Context appContext = getApplicationContext();
+        final android.content.ContentResolver resolver = appContext.getContentResolver();
+        final File cacheDirectory = appContext.getCacheDir();
+        final WeakReference<LauncherActivity> activityRef = new WeakReference<>(this);
+        Toast.makeText(this, "Importando carpeta de " + modSectionName(section) + "...", Toast.LENGTH_SHORT).show();
+        startModImportWorker(() -> {
+            int count = 0;
+            String failure = null;
+            try {
+                count = ModSafImportService.importFolder(resolver, treeUri, destination, section,
+                        (uri, name, selectedSection) ->
+                                AndroidSongImportService.normalizeName(resolver, uri, name, selectedSection),
+                        (uri, name, target, budget) ->
+                                AndroidSongImportService.importSong(resolver, cacheDirectory, uri, name, target, budget));
+            } catch (ModSafImportService.ImportException error) {
+                count = error.importedCount;
+                failure = error.getMessage();
+            } catch (Exception error) {
+                failure = error.getMessage() == null ? "Error al leer la carpeta." : error.getMessage();
+            }
+            postModImportResult(activityRef, section, count, failure, true);
+        }, "DragonLR-Mod-Folder-Import", activityRef, section, true);
+    }
+
+    private File stagesDirectory() {
+        File nearby = storagePaths().externalStagesDirectory();
+        if (nearby != null && nearby.isDirectory()) return nearby;
+        return storagePaths().legacyExternalStagesDirectory();
+    }
+
+    private File disabledModsDirectory(int section) {
+        File root = storagePaths().externalFilesDirectory();
+        if (root == null) return null;
+        ModType type = ModType.of(section);
+        if (type == null || type.disabledFolder == null) return null;
+        return new File(new File(root, ".dragonlr-disabled"), type.disabledFolder);
+    }
+
+    private boolean isLuaModEnabled(String folder) {
+        File root = storagePaths().externalFilesDirectory();
+        if (root == null) return false;
+        File settings = new File(root, "bt3_mods.txt");
+        if (!settings.isFile()) return false;
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(new FileInputStream(settings), "UTF-8"))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                int equals = line.indexOf('=');
+                if (equals > 0 && line.substring(0, equals).trim().equals(folder)) {
+                    return Double.parseDouble(line.substring(equals + 1).trim()) != 0.0;
+                }
+            }
+        } catch (Exception error) {
+            DiagnosticsManager.record("No se pudo leer el estado del Mod Lua: " + error.getMessage());
+        }
+        return false;
+    }
+
+    private void writeLuaModEnabled(String folder, boolean enabled) throws Exception {
+        if (folder == null || folder.isEmpty() || folder.indexOf('=') >= 0
+                || folder.indexOf('\n') >= 0 || folder.indexOf('\r') >= 0) {
+            throw new java.io.IOException("El nombre de este Mod Lua no es compatible con la configuración del motor.");
+        }
+        File root = storagePaths().externalFilesDirectory();
+        if (root == null) throw new java.io.IOException("No se puede acceder al almacenamiento de la app.");
+        File settings = new File(root, "bt3_mods.txt");
+        List<String> lines = new ArrayList<>();
+        boolean replaced = false;
+        if (settings.isFile()) {
+            try (BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(new FileInputStream(settings), "UTF-8"))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    int equals = line.indexOf('=');
+                    String key = equals > 0 ? line.substring(0, equals).trim() : "";
+                    if (key.equals(folder)) {
+                        if (!replaced) lines.add(folder + "=" + (enabled ? "1" : "0"));
+                        replaced = true;
+                    } else {
+                        lines.add(line);
+                    }
+                }
+            }
+        }
+        if (!replaced) lines.add(folder + "=" + (enabled ? "1" : "0"));
+        AtomicFile atomic = new AtomicFile(settings);
+        FileOutputStream output = null;
+        try {
+            output = atomic.startWrite();
+            OutputStreamWriter writer = new OutputStreamWriter(output, "UTF-8");
+            for (String line : lines) {
+                writer.write(line);
+                writer.write("\n");
+            }
+            writer.flush();
+            atomic.finishWrite(output);
+        } catch (Exception error) {
+            if (output != null) atomic.failWrite(output);
+            throw error;
+        }
+    }
+
+    private void removeLuaModSettings(String folder) {
+        File root = storagePaths().externalFilesDirectory();
+        if (root == null) return;
+        File settings = new File(root, "bt3_mods.txt");
+        if (!settings.isFile()) return;
+        List<String> lines = new ArrayList<>();
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(new FileInputStream(settings), "UTF-8"))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                int equals = line.indexOf('=');
+                String key = equals > 0 ? line.substring(0, equals).trim() : "";
+                if (!key.equals(folder) && !key.startsWith(folder + ".")) lines.add(line);
+            }
+            AtomicFile atomic = new AtomicFile(settings);
+            FileOutputStream output = atomic.startWrite();
+            try {
+                OutputStreamWriter writer = new OutputStreamWriter(output, "UTF-8");
+                for (String settingLine : lines) {
+                    writer.write(settingLine);
+                    writer.write("\n");
+                }
+                writer.flush();
+                atomic.finishWrite(output);
+            } catch (Exception error) {
+                atomic.failWrite(output);
+                throw error;
+            }
+        } catch (Exception error) {
+            DiagnosticsManager.record("No se pudo limpiar la configuración del Mod Lua: " + error.getMessage());
+        }
+    }
+
+    private File resolveManagedPath(File base, String relative) throws Exception {
+        if (base == null || relative == null || relative.isEmpty()) {
+            throw new java.io.IOException("Ruta de mod no válida.");
+        }
+        File canonicalBase = base.getCanonicalFile();
+        File target = new File(canonicalBase, relative).getCanonicalFile();
+        String prefix = canonicalBase.getPath() + File.separator;
+        if (!target.getPath().startsWith(prefix)) {
+            throw new java.io.IOException("La ruta del mod sale de su carpeta permitida.");
+        }
+        return target;
+    }
+
+    private void toggleManagedFile(int section, String relative, boolean currentlyActive) {
+        File activeRoot = modImportDirectory(section);
+        File disabledRoot = disabledModsDirectory(section);
+        try {
+            File from = resolveManagedPath(currentlyActive ? activeRoot : disabledRoot, relative);
+            File to = resolveManagedPath(currentlyActive ? disabledRoot : activeRoot, relative);
+            if (!from.exists()) throw new java.io.IOException("El archivo ya no existe.");
+            if (to.exists()) throw new java.io.IOException("Ya existe un archivo con ese nombre en el destino.");
+            File parent = to.getParentFile();
+            if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
+                throw new java.io.IOException("No se pudo preparar la carpeta de destino.");
+            }
+            if (!from.renameTo(to)) throw new java.io.IOException("Android no pudo mover el archivo.");
+            Toast.makeText(this, currentlyActive ? "Contenido desactivado." : "Contenido activado.",
+                    Toast.LENGTH_SHORT).show();
+            showModsPanel(section);
+        } catch (Exception error) {
+            Toast.makeText(this, "No se pudo cambiar el estado: " + error.getMessage(),
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void confirmDeleteManaged(int section, File target, String label, String luaFolder) {
+        new AlertDialog.Builder(this)
+                .setTitle("Eliminar contenido")
+                .setMessage("¿Eliminar definitivamente \"" + label + "\"? Esta acción no se puede deshacer.")
+                .setNegativeButton("CANCELAR", null)
+                .setPositiveButton("ELIMINAR", (dialog, which) -> {
+                    try {
+                        File allowedRoot = modImportDirectory(section);
+                        File disabledRoot = disabledModsDirectory(section);
+                        String allowed = target.getCanonicalPath();
+                        if (allowedRoot == null || disabledRoot == null) {
+                            throw new java.io.IOException("No se puede acceder a la carpeta de mods.");
+                        }
+                        String activePrefix = allowedRoot.getCanonicalPath() + File.separator;
+                        String disabledPrefix = disabledRoot.getCanonicalPath() + File.separator;
+                        if (!allowed.startsWith(activePrefix) && !allowed.startsWith(disabledPrefix)) {
+                            throw new java.io.IOException("La ruta no pertenece a la biblioteca de mods.");
+                        }
+                        deleteRecursively(target);
+                        if (target.exists()) throw new java.io.IOException("No se pudo eliminar el contenido.");
+                        if (luaFolder != null) removeLuaModSettings(luaFolder);
+                        Toast.makeText(this, "Contenido eliminado.", Toast.LENGTH_SHORT).show();
+                        showModsPanel(section);
+                    } catch (Exception error) {
+                        Toast.makeText(this, "No se pudo eliminar: " + error.getMessage(),
+                                Toast.LENGTH_LONG).show();
+                    }
+                }).show();
+    }
+
+    private void addManagedRow(LinearLayout content, String label, String action,
+                               Runnable onAction, Runnable onDelete) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(4), dp(5), dp(4), dp(5));
+        TextView name = createPanelText(label, 10, NORMAL_COLOR);
+        name.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        name.setMaxLines(3);
+        row.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView toggle = createPanelText(action, 10, HIGHLIGHT_COLOR);
+        toggle.setGravity(Gravity.CENTER);
+        toggle.setPadding(dp(7), dp(7), dp(7), dp(7));
+        toggle.setFocusable(true);
+        toggle.setClickable(true);
+        toggle.setOnClickListener(v -> onAction.run());
+        row.addView(toggle, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        TextView remove = createPanelText("ELIMINAR", 10, Color.rgb(255, 120, 120));
+        remove.setGravity(Gravity.CENTER);
+        remove.setPadding(dp(7), dp(7), dp(3), dp(7));
+        remove.setFocusable(true);
+        remove.setClickable(true);
+        remove.setOnClickListener(v -> onDelete.run());
+        row.addView(remove, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        content.addView(row, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+    }
+
+    private void addLuaMods(LinearLayout content, File directory) {
+        if (directory == null || !directory.isDirectory()) {
+            addSettingNote(content, "Todavía no hay carpetas de Mods Lua instaladas.");
+            return;
+        }
+        File[] entries = directory.listFiles();
+        if (entries == null) {
+            addSettingNote(content, "No se pudo leer la carpeta de Mods Lua.");
+            return;
+        }
+        java.util.Arrays.sort(entries, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
+        int count = 0;
+        for (File entry : entries) {
+            if (entry.isDirectory() && new File(entry, "mod.lua").isFile()) {
+                String folder = entry.getName();
+                boolean enabled = isLuaModEnabled(folder);
+                addManagedRow(content, folder, enabled ? "DESACTIVAR" : "ACTIVAR",
+                        () -> {
+                            try {
+                                writeLuaModEnabled(folder, !enabled);
+                                Toast.makeText(this, enabled ? "Mod Lua desactivado." : "Mod Lua activado para el próximo inicio.",
+                                        Toast.LENGTH_LONG).show();
+                                showModsPanel(1);
+                            } catch (Exception error) {
+                                Toast.makeText(this, "No se pudo cambiar el estado: " + error.getMessage(),
+                                        Toast.LENGTH_LONG).show();
+                            }
+                        },
+                        () -> confirmDeleteManaged(1, entry, folder, folder));
+                count++;
+                if (count >= 100) break;
+            }
+        }
+        if (count == 0) addSettingNote(content, "Todavía no hay Mods Lua instalados.");
+        else if (count >= 100) addSettingNote(content, "Se muestran los primeros 100 mods.");
+    }
+
+
+    private void addStageFiles(LinearLayout content, File directory) {
+        addSettingNote(content, "ACTIVOS");
+        int count = addManagedFilesFromDirectory(content, directory, 5, false);
+        addSettingNote(content, "DESACTIVADOS");
+        count += addManagedFilesFromDirectory(content, disabledModsDirectory(5), 5, true);
+        if (count == 0) addSettingNote(content, "Todavía no hay escenarios añadidos.");
+        File manifest = directory == null ? null : new File(directory, "maps.txt");
+        if (manifest != null && manifest.isFile()) addSettingNote(content, "Manifiesto detectado: maps.txt");
+    }
+
+    private int addManagedFilesFromDirectory(LinearLayout content, File base, int section, boolean disabled) {
+        if (base == null || !base.isDirectory()) return 0;
+        List<String> files = new ArrayList<>();
+        collectManagedFiles(base, base, files, section, 0);
+        int shown = 0;
+        for (String relative : files) {
+            try {
+                File entry = resolveManagedPath(base, relative);
+                addManagedRow(content, relative, disabled ? "ACTIVAR" : "DESACTIVAR",
+                        () -> toggleManagedFile(section, relative, !disabled),
+                        () -> confirmDeleteManaged(section, entry, relative, null));
+                shown++;
+                if (shown >= 100) break;
+            } catch (Exception error) {
+                DiagnosticsManager.record("Se omitió una ruta de mod no válida: " + error.getMessage());
+            }
+        }
+        if (shown >= 100) addSettingNote(content, "Se muestran los primeros 100 archivos.");
+        return shown;
+    }
+
+    private void addExistingFiles(LinearLayout content, File directory, int section) {
+        String empty = section == 6 ? "Todavía no hay canciones añadidas."
+                : "Todavía no hay archivos de reemplazo instalados.";
+        addSettingNote(content, "ACTIVOS");
+        int count = addManagedFilesFromDirectory(content, directory, section, false);
+        addSettingNote(content, "DESACTIVADOS");
+        count += addManagedFilesFromDirectory(content, disabledModsDirectory(section), section, true);
+        if (count == 0) addSettingNote(content, empty);
+    }
+
+    private void collectManagedFiles(File base, File current, List<String> files,
+                                     int section, int depth) {
+        if (depth > 12 || files.size() >= 100) return;
+        File[] entries = current.listFiles();
+        if (entries == null) return;
+        java.util.Arrays.sort(entries, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
+        for (File entry : entries) {
+            if (files.size() >= 100) return;
+            if (entry.isDirectory()) {
+                if (section >= 2 && section <= 4
+                        && new File(entry, "mod.lua").isFile()) continue;
+                if (section == 5) continue; // The stage loader scans .unk files at the root.                collectManagedFiles(base, entry, files, section, depth + 1);
+            } else if (entry.isFile()) {
+                String lower = entry.getName().toLowerCase(java.util.Locale.ROOT);
+                boolean accepted = section >= 2 && section <= 4
+                        || section == 5 && lower.endsWith(".unk")
+                        || section == 6 && isSupportedSong(lower);
+                if (accepted) {
+                    String relative = base.toURI().relativize(entry.toURI()).getPath();
+                    files.add(relative.isEmpty() ? entry.getName() : relative);
+                }
+            }
+        }
+    }
+
+    private static boolean isSupportedSong(String name) {
+        String lower = name.toLowerCase(java.util.Locale.ROOT);
+        return lower.endsWith(".mp3") || lower.endsWith(".wav")
+                || lower.endsWith(".flac") || lower.endsWith(".adx");
+    }
+
+    private void showEmpezarMenu() {
+        FrameLayout root = createMenuRoot(true);
+        addMenuOption(currentMenuColumn, "Jugar", true);
+        addMenuOption(currentMenuColumn, "Biblioteca", true);
+        addMenuOption(currentMenuColumn, "Gameplay", true);
+        addMenuOption(currentMenuColumn, "Misc", true);
+        currentMenuRoot = root;
+        menuScreen = 2;
+        activePanel = 0;
+        activeSidePanel = null;
+        displayMenuRoot(root);
+        applyImmersiveMode();
+    }
+
+    private GradientDrawable panelBackground(int color, float radius) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(color);
+        drawable.setCornerRadius(dp(radius));
+        drawable.setStroke(dp(1), Color.argb(105, 255, 255, 255));
+        return drawable;
+    }
+
+    private GradientDrawable sidePanelFrameBackground() {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(Color.argb(226, 8, 10, 17));
+        drawable.setCornerRadius(dp(16));
+        drawable.setStroke(dp(1), Color.argb(150, 255, 190, 65));
+        return drawable;
+    }
+
+    private TextView createPanelText(String value, int size, int color) {
+        TextView text = new TextView(this);
+        text.setText(launcherText(value));
+        text.setTextColor(color);
+        text.setTextSize(size);
+        text.setTypeface(launcherTypeface);
+        text.setLetterSpacing(0.025f);
+        text.setGravity(Gravity.CENTER_VERTICAL);
+        return text;
+    }
+
+    private void addPanelAction(LinearLayout content, String label, boolean enabled, Runnable callback) {
+        TextView action = createPanelText(label, 15, enabled ? NORMAL_COLOR : DISABLED_COLOR);
+        action.setPadding(dp(16), dp(8), dp(16), dp(8));
+        action.setMinHeight(dp(48));
+        action.setBackgroundColor(Color.TRANSPARENT);
+        action.setEnabled(enabled);
+        action.setFocusable(enabled);
+        action.setClickable(enabled);
+        if (enabled) {
+            action.setOnTouchListener((view, event) -> {
+                switch (event.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        action.setShadowLayer(dp(9), 0, 0, Color.rgb(255, 183, 35));
+
+                        break;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        action.setShadowLayer(0, 0, 0, Color.TRANSPARENT);
+
+                        break;
+                }
+                return false;
+            });
+        }
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        params.topMargin = dp(10);
+        content.addView(action, params);
+        if (enabled && callback != null) {
+            action.setOnClickListener(v -> callback.run());
+        }
+    }
+
+    private void showSidePanel(int panel) {
+        if (transitioning || (menuScreen != 2 && menuScreen != 3) || panel < 1 || panel > 9) return;
+        if (activePanel == panel && activeSidePanel != null) return;
+        if (activeSidePanel != null) {
+            currentMenuRoot.removeView(activeSidePanel);
+        }
+
+        activePanel = panel;
+        FrameLayout panelRoot = new FrameLayout(this);
+        panelRoot.setBackgroundColor(Color.TRANSPARENT);
+        panelRoot.setElevation(dp(8));
+        // Match the same artwork-relative bounds used by every launcher panel.
+        panelRoot.setLayoutParams(sidePanelLayoutParams());
+
+        ScrollView panelScroll = new ScrollView(this);
+        panelScroll.setFillViewport(false);
+        panelScroll.setClipToPadding(false);
+        panelScroll.setVerticalScrollBarEnabled(true);
+        panelScroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setGravity(Gravity.TOP);
+        content.setPadding(dp(8), dp(10), dp(8), dp(8));
+        panelScroll.addView(content, new ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
+        panelRoot.addView(panelScroll, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        String panelTitle = panel == 1 ? "JUGAR" : panel == 2 ? "BIBLIOTECA" : panel == 3 ? "INFO" : panel == 4 ? "DEBUG" : panel == 5 ? "HISTORIAL" : panel == 7 ? "DIAGNÓSTICO" : panel == 8 ? "EXPERIMENTAL" : panel == 9 ? "PERSONAJES" : "MISC";
+        TextView title = createPanelText(panelTitle, 23, HIGHLIGHT_COLOR);
+        content.addView(title, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(42)));
+
+        TextView subtitle = createPanelText(
+                panel == 1
+                        ? "Inicia Budokai Tenkaichi 3 con la ISO seleccionada."
+                        : panel == 2
+                        ? "Administra las imágenes ISO de tu biblioteca."
+                        : panel == 3
+                        ? "Información técnica del dispositivo."
+                        : panel == 4
+                        ? "Diagnóstico y métricas disponibles."
+                        : panel == 5
+                        ? "Registros de sesiones y errores guardados."
+                        : panel == 8
+                        ? "Opciones en prueba para mejorar el rendimiento. Pueden cambiar un poco la imagen o fallar en algunos equipos: compáralas y desactívalas si algo se ve mal."
+                        : panel == 9
+                        ? "Herramientas para estudiar y preparar personajes con los archivos de tu propio juego."
+                        : panel == 7
+                        ? "Opciones para hacer pruebas y enviar registros. Escriben en el registro del juego; no cambian cómo se ve ni cómo se juega."
+                        : "Ajustes de inicio compartidos con el motor y el menú del juego.",
+                12, Color.rgb(210, 210, 210));
+        subtitle.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        subtitle.setLetterSpacing(0.01f);
+        LinearLayout.LayoutParams subtitleParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        subtitleParams.topMargin = dp(5);
+        content.addView(subtitle, subtitleParams);
+
+        if (panel == 1) {
+            addPanelAction(content, "JUGAR", true, this::launchSelectedGame);
+            TextView note = createPanelText(
+                    "La partida utilizará la instalación que esté seleccionada en Biblioteca.",
+                    11, Color.LTGRAY);
+            note.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+            LinearLayout.LayoutParams noteParams = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            noteParams.topMargin = dp(14);
+            content.addView(note, noteParams);
+        } else if (panel == 2) {
+            addPanelAction(content, "IMPORTAR ISO", true, this::openIsoPicker);
+            TextView section = createPanelText("ISO IMPORTADAS", 14, HIGHLIGHT_COLOR);
+            LinearLayout.LayoutParams sectionParams = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(42));
+            sectionParams.topMargin = dp(18);
+            content.addView(section, sectionParams);
+
+            JSONArray entries = libraryCatalog().readEntries();
+            if (entries.length() == 0) {
+                TextView empty = createPanelText("Todavía no hay ISO en la biblioteca.", 12, Color.LTGRAY);
+                empty.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+                empty.setGravity(Gravity.CENTER);
+                empty.setPadding(dp(12), dp(18), dp(12), dp(18));
+                empty.setBackground(panelBackground(Color.argb(35, 255, 255, 255), 8));
+                content.addView(empty, new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, dp(76)));
+            } else {
+                String selectedFolder = libraryStore().selectedFolder();
+                for (int i = 0; i < entries.length(); i++) {
+                    JSONObject entry = entries.optJSONObject(i);
+                    if (entry == null) continue;
+                    String name = entry.optString("name", "ISO");
+                    String folder = entry.optString("folder", "");
+                    boolean selected = folder.equals(selectedFolder);
+                    addPanelAction(content, (selected ? "✓  " : "") + name
+                            + (selected ? "  · SELECCIONADA" : ""), true,
+                            () -> selectLibraryEntry(folder));
+                    addPanelAction(content, "ELIMINAR ISO", true,
+                            () -> confirmDeleteLibraryEntry(name, folder));
+                }
+            }
+
+            TextView hint = createPanelText(
+                    "Las ISO compatibles (USA: SLUS-21678) aparecerán aquí para que puedas elegir cuál utilizar.",
+                    11, Color.LTGRAY);
+            hint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+            LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            hintParams.topMargin = dp(12);
+            content.addView(hint, hintParams);
+        } else if (panel == 3) {
+            addPanelAction(content, "COPIAR INFORMACION", true,
+                    () -> copyText("Información del dispositivo", DiagnosticsManager.deviceInfo(this)));
+            addPanelAction(content, "ACTUALIZAR INFORMACION", true,
+                    () -> refreshSidePanel(3));
+            TextView info = createPanelText(DiagnosticsManager.deviceInfo(this), 12, Color.LTGRAY);
+            info.setTypeface(Typeface.create("monospace", Typeface.NORMAL));
+            content.addView(info, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        } else if (panel == 4) {
+            addPanelAction(content, "DIAGNOSTICO DEL JUEGO", true,
+                    this::showDiagnosticReport);
+            addPanelAction(content, "ACTUALIZAR DATOS", true,
+                    () -> refreshSidePanel(4));
+            addPanelAction(content, "ABRIR HISTORIAL", true,
+                    () -> showSidePanel(5));
+            TextView debug = createPanelText(buildDebugReport(),                    12, Color.LTGRAY);
+            debug.setTypeface(Typeface.create("monospace", Typeface.NORMAL));
+            content.addView(debug, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        } else if (panel == 5) {
+            addPanelAction(content, "ACTUALIZAR HISTORIAL", true,
+                    () -> refreshSidePanel(5));
+            DiagnosticsManager.importNativeLog(this);
+            File[] logs = DiagnosticsManager.listLogs(this);
+            if (logs.length == 0) {
+                TextView empty = createPanelText("Todavía no hay registros guardados.", 12, Color.LTGRAY);
+                content.addView(empty);
+            } else {
+                for (File log : logs) {
+                    String label = log.getName() + "  ·  "
+                            + android.text.format.DateFormat.format("dd/MM/yyyy HH:mm", log.lastModified());
+                    addPanelAction(content, label, true, () -> showLogActions(log));
+                }
+            }
+        } else if (panel == 9) {
+            addCharacterExtractor(content);
+        } else if (panel == 8) {
+            addSideEngineChoice(content, "Presupuesto de creación de texturas", "tex_create_experimental", 0, 8,
+                    new int[] {0, 1}, new String[] {"Normal", "Experimental"});
+            addSettingNote(content, "Solo Android. Se aplica al backend gráfico activo. Normal conserva el límite de 32 creaciones de texturas por frame. Experimental permite hasta 96, manteniendo el mismo límite de memoria de 16 MB por frame. Puede reducir los aplazamientos y los reemplazos blancos durante cargas intensas, pero también aumentar los picos de trabajo del controlador gráfico. Si aparecen tirones, errores gráficos o cierres, vuelve a Normal. Se aplica dinámicamente durante la ejecución.");
+            addSideEngineToggle(content, "Omitir comparación de profundidad redundante (experimental)", "gpu_skip_always_depth", 0, 8);
+            addSettingNote(content, "Solo Vulkan. Omite la comparación de profundidad cuando el estado es ALWAYS, el dibujo no escribe profundidad y no usa stencil. Es una operación redundante por definición; no modifica la profundidad almacenada ni el orden de dibujo. Puede no aportar FPS en GPU móviles basadas en tiles. Desactivado por defecto y requiere reiniciar.");
+            addSideEngineToggle(content, "Índices VU de 16 bits (experimental)", "gpu_vu_index16", 0, 8);
+            addSettingNote(content, "Solo funciona con Vulkan. Reduce a la mitad el tamaño de los índices transferidos cuando el frame tiene como máximo 65.536 vértices VU; requiere una conversión en CPU y podría no mejorar el rendimiento en todos los equipos. Si se supera ese límite, el motor vuelve automáticamente a índices de 32 bits. Desactivado por defecto y requiere reiniciar el juego.");
+            addSideEngineChoice(content, "Cadena de brillo del juego (rendimiento)", "gpu_glare_chain", 1, 8,
+                    new int[] {0, 1, 2}, new String[] {"Completa (original)", "Mínima (recomendada)", "A la mitad"});
+            addSettingNote(content, "Solo Vulkan. El juego calcula un color medio de la escena con unos 14 pases minúsculos de 64x64; cada pase cuesta lo mismo a la GPU sin importar su tamaño. Esta opción recorta esa cadena (Mínima deja 3 pases, A la mitad deja la mitad). El color medio queda algo menos asentado, así que el brillo de las auras puede cambiar un poco: compara un combate con y sin ella. Se aplica al instante.");
+            addSideEngineToggle(content, "Caché de destinos GS para VU0 (experimental)", "gpu_vu0_state_cache", 0, 8);
+            addSettingNote(content, "Mantiene en caché hasta cuatro destinos GS usados recientemente por la preparación VU0. Cada acierto comprueba que la ranura siga apuntando al mismo framebuffer y actualiza su último uso; las asignaciones, liberaciones, generaciones y estados stale siguen pasando por la ruta original. Desactivado por defecto. Requiere reiniciar el juego.");
+        } else if (panel == 7) {
+            addSideEngineToggle(content, "Registrar estadísticas de rendimiento", "perf_log", 0, 7);
+            addSettingNote(content, "Cada dos segundos escribe en el registro una línea por medida (busca \"perf:\"): duración del tick del juego, su trabajo propio, el fotograma del renderizador y el intervalo entre imágenes, con un pequeño histograma. Sirve para localizar tirones en combate y enviar registros; casi no consume. Se aplica al instante.");
+            addSideEngineToggle(content, "Medir el tiempo de GPU", "gpu_time_probe", 0, 7);
+            addSettingNote(content, "Un frame de cada 30 espera a que la GPU esté libre y mide su tiempo a solas, y lo escribe en el registro (gpu-alone). Provoca un tirón pequeño cada segundo; úsalo solo para enviar registros. En Vulkan, 10 frames después se mide otro con todos los recortes a 1 píxel (gpu-lab) para separar el coste de relleno del coste por draw, y otro sin ningún draw (gpu-lab-nodraw) para medir solo los pases, otro sin cargar ni guardar adjuntos (gpu-lab-nopass) otro sin repetir nada, solo las subidas (gpu-lab-uploads) y otro sin copias ni efectos (gpu-lab-nonative); también se mide el frame sin los personajes (gpu-lab-nofighters), sin el escenario (gpu-lab-nostage), sin sus abanicos (gpu-lab-nofans) y sin los dibujos planos (gpu-lab-no2d), que además se parten en los que leen un frame buffer (gpu-lab-nofbtex), los que cubren más de un cuarto de la imagen (gpu-lab-nobig) y los que van a otros buffers de trabajo (gpu-lab-nowork), para ver cuánto cuesta cada clase: esos frames se ven mal a propósito. Con OpenGL ES no hay tirón: se mide un frame de cada 4 con una consulta asíncrona de la GPU (gpu-gl), si el driver la ofrece.");
+            addSettingNote(content, "Para comparar rendimiento: activa las estadísticas, juega un combate de un minuto y envía el registro desde Historial. Cambiar de ajuste con el juego en segundo plano se aplica en un segundo.");
+        } else if (panel == 6) {
+            addSettingNote(content, "Estos ajustes se guardan en bt3_settings.txt y se comparten con Misc dentro del juego. Se aplican al iniciar una partida.");
+            addMiscEngineToggle(content, "Skip Logo", "skip_logos");
+            addMiscEngineToggle(content, "Skip Video", "skip_intro");
+            addMiscEngineToggle(content, "Skip Copyright", "skip_copyright");
+        }
+
+        if (content.getChildCount() > 0 && submenuArtworkView != null) {
+            submenuArtworkView.setVisibility(View.VISIBLE);
+        }
+        currentMenuRoot.addView(panelRoot);
+        activeSidePanel = panelRoot;
+
+    }
+
+
+
+    private static final String PREFS_GAME_SETTINGS = "dragonlr_game_settings";
+
+    private File engineSettingsFile() {
+        File root = storagePaths().externalFilesDirectory();
+        return root == null ? null : new File(root, "bt3_settings.txt");
+    }
+
+    private Map<String, String> readEngineSettings() {
+        Map<String, String> values = new LinkedHashMap<>();
+        File file = engineSettingsFile();
+        if (file == null || !file.isFile()) return values;
+        try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.FileReader(file))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                int equals = line.indexOf('=');
+                if (equals <= 0) continue;
+                values.put(line.substring(0, equals).trim(), line.substring(equals + 1).trim());
+            }
+        } catch (Exception error) {
+            DiagnosticsManager.record("No se pudieron leer los ajustes nativos: " + error.getMessage());
+        }
+        return values;
+    }
+
+    private int engineSetting(String key, int fallback) {
+        String value = readEngineSettings().get(key);
+        if (value == null) return fallback;
+        try { return Integer.parseInt(value); }
+        catch (NumberFormatException ignored) { return fallback; }
+    }
+
+    private void saveEngineSetting(String key, int value) {
+        Map<String, String> values = readEngineSettings();
+        values.put(key, Integer.toString(value));
+        writeEngineSettings(values);
+    }
+
+    private void saveEngineTextSetting(String key, String value) {
+        Map<String, String> values = readEngineSettings();
+        String quote = String.valueOf((char) 34);
+        values.put(key, quote + value.replace(quote, "'").replace('\n', ' ') + quote);
+        writeEngineSettings(values);
+    }
+
+    private void writeEngineSettings(Map<String, String> values) {
+        File file = engineSettingsFile();
+        if (file == null) {
+            Toast.makeText(this, "No se pudo acceder al almacenamiento de ajustes.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        File temp = new File(file.getParentFile(), file.getName() + ".tmp");
+        try {
+            StringBuilder data = new StringBuilder();
+            for (Map.Entry<String, String> entry : values.entrySet()) {
+                data.append(entry.getKey()).append('=').append(entry.getValue()).append('\n');
+            }
+            try (FileOutputStream output = new FileOutputStream(temp)) {
+                output.write(data.toString().getBytes("UTF-8"));
+                output.getFD().sync();
+            }
+            // POSIX rename replaces the destination atomically on the same filesystem.
+            // If publication fails, the previous settings file remains untouched.
+            android.system.Os.rename(temp.getAbsolutePath(), file.getAbsolutePath());
+            Toast.makeText(this, "Ajuste guardado. Se aplicará al iniciar el juego.", Toast.LENGTH_SHORT).show();
+        } catch (Exception error) {
+            temp.delete();
+            DiagnosticsManager.record("Error guardando ajustes: " + error.getMessage());
+            Toast.makeText(this, "No se pudo guardar el ajuste.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void addSettingNote(LinearLayout content, String message) {
+        TextView note = createPanelText(message, 11, Color.LTGRAY);
+        note.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        note.setGravity(Gravity.TOP);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        params.topMargin = dp(8);
+        params.bottomMargin = dp(10);
+        content.addView(note, params);
+    }
+
+    private void addEngineSlider(LinearLayout content, String label, String key,
+                                 int fallback, int min, int max, String suffix) {
+        int initial = Math.max(min, Math.min(max, engineSetting(key, fallback)));
+        TextView value = createPanelText(label + " · " + initial + suffix, 14, NORMAL_COLOR);
+        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(30));
+        titleParams.topMargin = dp(14);
+        content.addView(value, titleParams);
+        SeekBar slider = new SeekBar(this);
+        slider.setMax(max - min);
+        slider.setProgress(initial - min);
+        slider.setProgressTintList(ColorStateList.valueOf(HIGHLIGHT_COLOR));
+        slider.setThumbTintList(ColorStateList.valueOf(HIGHLIGHT_COLOR));
+        content.addView(slider, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(36)));
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            int selected = initial;
+            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                selected = min + progress;
+                value.setText(launcherText(label + " · " + selected + suffix));
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) { }
+            @Override public void onStopTrackingTouch(SeekBar bar) {
+                if (selected != initial) saveEngineSetting(key, selected);
+            }
+        });
+    }
+
+    private static final int[] INTERNAL_RESOLUTION_Q = {
+            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
+            20, 24, 28, 32
+    };
+
+    private String internalResolutionLabel(int quarterScale) {
+        if (quarterScale % 4 == 0) return (quarterScale / 4) + "x";
+        return String.format(java.util.Locale.US, "%.2fx", quarterScale / 4.0);
+    }
+
+    private void saveInternalResolution(int quarterScale) {
+        Map<String, String> values = readEngineSettings();
+        values.put("scale_q", Integer.toString(quarterScale));
+        // Keep the legacy whole-number setting usable by older builds.
+        values.put("scale", Integer.toString(Math.max(1, quarterScale / 4)));
+        writeEngineSettings(values);
+    }
+
+    private void addInternalResolutionSlider(LinearLayout content) {
+        int legacyScale = Math.max(1, Math.min(8, engineSetting("scale", 1)));
+        int savedQuarterScale = engineSetting("scale_q", legacyScale * 4);
+        int initialIndex = 0;
+        int nearestDistance = Integer.MAX_VALUE;
+        for (int i = 0; i < INTERNAL_RESOLUTION_Q.length; i++) {
+            int distance = Math.abs(INTERNAL_RESOLUTION_Q[i] - savedQuarterScale);
+            if (distance < nearestDistance) {
+                nearestDistance = distance;
+                initialIndex = i;
+            }
+        }
+
+        final int initial = INTERNAL_RESOLUTION_Q[initialIndex];
+        TextView value = createPanelText("Resolución interna · " + internalResolutionLabel(initial), 14, NORMAL_COLOR);
+        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(30));
+        titleParams.topMargin = dp(14);
+        content.addView(value, titleParams);
+
+        SeekBar slider = new SeekBar(this);
+        slider.setMax(INTERNAL_RESOLUTION_Q.length - 1);
+        slider.setProgress(initialIndex);
+        slider.setProgressTintList(ColorStateList.valueOf(HIGHLIGHT_COLOR));
+        slider.setThumbTintList(ColorStateList.valueOf(HIGHLIGHT_COLOR));
+        content.addView(slider, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(36)));
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            int selected = initial;
+            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                int index = Math.max(0, Math.min(INTERNAL_RESOLUTION_Q.length - 1, progress));
+                selected = INTERNAL_RESOLUTION_Q[index];
+                value.setText(launcherText("Resolución interna · " + internalResolutionLabel(selected)));
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) { }
+            @Override public void onStopTrackingTouch(SeekBar bar) {
+                if (selected != initial) saveInternalResolution(selected);
+            }
+        });
+    }
+
+    private void addMiscEngineToggle(LinearLayout content, String label, String key) {
+        int initial = engineSetting(key, 0);
+        addPanelAction(content, label + " · " + (initial != 0 ? "ACTIVADO" : "DESACTIVADO"), true, () -> {
+            int next = engineSetting(key, 0) == 0 ? 1 : 0;
+            saveEngineSetting(key, next);
+            refreshSidePanel(6);
+        });
+    }
+
+    /* An engine setting's toggle in one of the side panels (Avanzado), which it redraws after a change. */
+    private void addSideEngineToggle(LinearLayout content, String label, String key, int fallback, int panel) {
+        boolean initial = engineSetting(key, fallback) != 0;
+        addPanelAction(content, label + " · " + (initial ? "ACTIVADO" : "DESACTIVADO"), true, () -> {
+            saveEngineSetting(key, engineSetting(key, fallback) == 0 ? 1 : 0);
+            refreshSidePanel(panel);
+        });
+    }
+
+    /* An engine choice in one of the side panels (Avanzado), which it redraws after a change. */
+    private void addSideEngineChoice(LinearLayout content, String label, String key, int fallback, int panel,
+                                     int[] values, String[] names) {
+        int current = engineSetting(key, fallback);
+        int index = 0;
+        for (int i = 0; i < values.length; i++) { if (values[i] == current) { index = i; } }
+        final int idx = index;
+        addPanelAction(content, label + " · " + names[idx].toUpperCase(), true, () -> {
+            saveEngineSetting(key, values[(idx + 1) % values.length]);
+            refreshSidePanel(panel);
+        });
+    }
+
+    private void addEngineToggle(LinearLayout content, String label, String key, int fallback) {
+        boolean initial = engineSetting(key, fallback) != 0;
+        addPanelAction(content, label + " · " + (initial ? "ACTIVADO" : "DESACTIVADO"), true, () -> {
+            int next = engineSetting(key, fallback) == 0 ? 1 : 0;
+            saveEngineSetting(key, next);
+            showSettingsPanel(activePanel);
+        });
+    }
+
+    private void addEngineToggle(LinearLayout content, String label, String key, int fallback, boolean enabled) {
+        boolean initial = engineSetting(key, fallback) != 0;
+        addPanelAction(content, label + " · " + (initial ? "ACTIVADO" : "DESACTIVADO"), enabled, () -> {
+            int next = engineSetting(key, fallback) == 0 ? 1 : 0;
+            saveEngineSetting(key, next);
+            showSettingsPanel(activePanel);
+        });
+    }
+
+    private void addEngineChoice(LinearLayout content, String label, String key, int fallback,
+                                 int[] values, String[] names) {
+        addSettingNote(content, label);
+        int current = engineSetting(key, fallback);
+        for (int i = 0; i < values.length; i++) {
+            final int selected = values[i];
+            final String name = names[i];
+            addPanelAction(content, (current == selected ? "✓  " : "") + name, true, () -> {
+                saveEngineSetting(key, selected);
+                showSettingsPanel(activePanel);
+            });
+        }
+    }
+
+    private void addEngineBitToggle(LinearLayout content, String label, int bit) {
+        int flags = engineSetting("fx_off", 0);
+        boolean enabled = (flags & bit) == 0;
+        addPanelAction(content, label + " · " + (enabled ? "ACTIVADO" : "DESACTIVADO"), true, () -> {
+            int next = engineSetting("fx_off", 0);
+            next = (next & bit) == 0 ? (next | bit) : (next & ~bit);
+            saveEngineSetting("fx_off", next);
+            showSettingsPanel(activePanel);
+        });
+    }
+
+    private void addMenuLayoutOptions(LinearLayout content) {
+        addSettingNote(content, "Presentación de los menús");
+        int wide = engineSetting("menus_wide", 1); // the engine's default is Panorámicos
+        int fourThree = engineSetting("menus_43", 0); // wins over wide, as in the engine
+        int current = fourThree != 0 ? 1 : wide != 0 ? 2 : 0;
+        String[] names = {"Estirados", "Proporción 4:3", "Panorámicos (beta)"};
+        for (int i = 0; i < names.length; i++) {
+            final int choice = i;
+            addPanelAction(content, (current == i ? "✓  " : "") + names[i], true, () -> {
+                saveEngineSetting("menus_43", choice == 1 ? 1 : 0);
+                saveEngineSetting("menus_wide", choice == 2 ? 1 : 0);
+                showSettingsPanel(activePanel);
+            });
+        }
+    }
+
+    private void addPreferenceToggle(LinearLayout content, String label, String key, boolean fallback) {
+        android.content.SharedPreferences prefs = getSharedPreferences(PREFS_GAME_SETTINGS, MODE_PRIVATE);
+        boolean initial = prefs.getBoolean(key, fallback);
+        addPanelAction(content, label + " · " + (initial ? "ACTIVADO" : "DESACTIVADO"), true, () -> {
+            boolean next = !prefs.getBoolean(key, fallback);
+            prefs.edit().putBoolean(key, next).apply();
+            showSettingsPanel(activePanel);
+        });
+    }
+
+    private void addTouchStyleChoice(LinearLayout content) {
+        android.content.SharedPreferences prefs = getSharedPreferences(PREFS_GAME_SETTINGS, MODE_PRIVATE);
+        int saved = prefs.getInt("touch_style", TouchControls.STYLE_PS2);
+        int style = saved >= 0 && saved < TouchControls.STYLE_NAMES.length ? saved : TouchControls.STYLE_PS2;
+        addPanelAction(content, "Estilo de controles · " + TouchControls.STYLE_NAMES[style], true, () -> {
+            prefs.edit().putInt("touch_style", (style + 1) % TouchControls.STYLE_NAMES.length).apply();
+            showSettingsPanel(activePanel);
+        });
+    }
+
+    private void addPreferenceSlider(LinearLayout content, String label, String key,
+                                     int fallback, int min, int max, String suffix) {
+        android.content.SharedPreferences prefs = getSharedPreferences(PREFS_GAME_SETTINGS, MODE_PRIVATE);
+        int initial = Math.max(min, Math.min(max, prefs.getInt(key, fallback)));
+        TextView value = createPanelText(label + " · " + initial + suffix, 14, NORMAL_COLOR);
+        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(30));
+        titleParams.topMargin = dp(14);
+        content.addView(value, titleParams);
+        SeekBar slider = new SeekBar(this);
+        slider.setMax(max - min);
+        slider.setProgress(initial - min);
+        slider.setProgressTintList(ColorStateList.valueOf(HIGHLIGHT_COLOR));
+        slider.setThumbTintList(ColorStateList.valueOf(HIGHLIGHT_COLOR));
+        content.addView(slider, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(36)));
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            int selected = initial;
+            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                selected = min + progress;
+                value.setText(launcherText(label + " · " + selected + suffix));
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) { }
+            @Override public void onStopTrackingTouch(SeekBar bar) {
+                prefs.edit().putInt(key, selected).apply();
+            }
+        });
+    }
+
+    private File selectedGameDataDirectory() {
+        JSONObject selected = selectedLibraryEntry();
+        return selected == null ? null : installationManager().gameDataDirectory(selected);
+    }
+
+    private List<String[]> availableUiLanguages() {
+        File gameData = selectedGameDataDirectory();
+        return gameData == null ? new ArrayList<>() : TranslationInstaller.list(gameData);
+    }
+
+    private void promptExportLanguageTemplate() {
+        File gameData = selectedGameDataDirectory();
+        if (gameData == null) {
+            Toast.makeText(this, "Selecciona primero una instalación del juego.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Plantilla en inglés")
+                .setItems(TranslationInstaller.KIND_NAMES, (dialog, which) -> {
+                    File source = TranslationInstaller.source(gameData, TranslationInstaller.KINDS[which]);
+                    if (!source.isFile()) {
+                        Toast.makeText(this, "Esa plantilla se crea al iniciar el juego una vez.", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    pendingTemplateSource = source;
+                    Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                    create.addCategory(Intent.CATEGORY_OPENABLE);
+                    create.setType(ConfigProfiles.MIME);
+                    create.putExtra(Intent.EXTRA_TITLE, TranslationInstaller.KINDS[which] + "-en.json");
+                    startActivityForResult(create, REQUEST_EXPORT_LANGUAGE_TEMPLATE);
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    private void importLanguageFiles(List<Uri> uris) {
+        File gameData = selectedGameDataDirectory();
+        if (gameData == null) {
+            Toast.makeText(this, "Selecciona primero una instalación del juego.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        new Thread(() -> {
+            StringBuilder report = new StringBuilder();
+            for (Uri uri : uris) {
+                String label = uri.getLastPathSegment() == null ? "archivo" : uri.getLastPathSegment();
+                TranslationInstaller.Result result;
+                try (InputStream input = getContentResolver().openInputStream(uri)) {
+                    result = input == null ? new TranslationInstaller.Result(label, "No se pudo abrir.", null)
+                            : TranslationInstaller.install(gameData, label, input);
+                } catch (Exception error) {
+                    result = new TranslationInstaller.Result(label, "No se pudo abrir.", null);
+                }
+                if (result.error == null) report.append("✓ ").append(result.detail).append('\n');
+                else report.append("✗ ").append(result.file).append(": ").append(result.error).append('\n');
+                DiagnosticsManager.record("Idioma importado: " + (result.error == null ? result.detail : result.file + " - " + result.error));
+            }
+            String text = report.toString().trim();
+            runOnUiThread(() -> {
+                new AlertDialog.Builder(this).setTitle("Importar idioma").setMessage(text)
+                        .setPositiveButton("Aceptar", null).show();
+                if (menuScreen == 4 && activePanel == 7) showSettingsPanel(7);
+            });
+        }, "dragonlr-language-import").start();
+    }
+
+    private void addAspectOptions(LinearLayout content) {
+        addSettingNote(content, "Relación de aspecto");
+        int current = engineSetting("aspect_milli", 1333);
+        int[] values = {1333, 1600, 1778, 2389, 3556};
+        String[] names = {"4:3 · Original", "16:10", "16:9 · Panorámica", "21:9 · Ultrapanorámica", "32:9 · Super ultrapanorámica"};
+        for (int i = 0; i < values.length; i++) {
+            final int aspect = values[i];
+            final String name = names[i];
+            addPanelAction(content, (current == aspect ? "✓  " : "") + name, true, () -> {
+                saveEngineSetting("aspect_milli", aspect);
+                showSettingsPanel(1);
+            });
+        }
+    }
+
+    // ---- Importar/Exportar y perfiles de configuración --------------------------------
+
+    private void addConfigPanel(LinearLayout content) {
+        addPanelAction(content, "EXPORTAR CONFIGURACIÓN", true, () -> {
+            try {
+                pendingConfigExport = ConfigProfiles.snapshot(this, readEngineSettings()).toString(2);
+                Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                create.addCategory(Intent.CATEGORY_OPENABLE);
+                create.setType(ConfigProfiles.MIME);
+                create.putExtra(Intent.EXTRA_TITLE, ConfigProfiles.DEFAULT_FILE);
+                startActivityForResult(create, REQUEST_EXPORT_CONFIG);
+            } catch (Exception error) {
+                DiagnosticsManager.record("Error preparando exportación: " + error.getMessage());
+                Toast.makeText(this, "No se pudo preparar la exportación.", Toast.LENGTH_LONG).show();
+            }
+        });
+        addPanelAction(content, "IMPORTAR CONFIGURACIÓN", true, () -> {
+            Intent open = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            open.addCategory(Intent.CATEGORY_OPENABLE);
+            open.setType("*/*");
+            startActivityForResult(open, REQUEST_IMPORT_CONFIG);
+        });
+        addSettingNote(content, "Incluye los ajustes del juego y del Launcher (controles táctiles, sonido, capas). No incluye rutas, archivos del dispositivo, tu biblioteca ni datos de diagnóstico, así que el archivo sirve en otro teléfono.");
+
+        content.addView(createPanelText("PERFILES", 19, HIGHLIGHT_COLOR),
+                new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)));
+        addPanelAction(content, "GUARDAR CONFIGURACIÓN ACTUAL…", true, this::promptSaveProfile);
+        List<String> profiles = ConfigProfiles.list(this);
+        if (profiles.isEmpty()) {
+            addSettingNote(content, "Aún no hay perfiles guardados.");
+        }
+        for (String name : profiles) {
+            addPanelAction(content, name.toUpperCase(java.util.Locale.ROOT), true, () -> new AlertDialog.Builder(this)
+                    .setTitle(name)
+                    .setItems(new CharSequence[]{"Aplicar", "Reemplazar con la configuración actual", "Eliminar"}, (dialog, which) -> {
+                        try {
+                            if (which == 0) {
+                                JSONObject root = ConfigProfiles.load(this, name);
+                                if (root == null) Toast.makeText(this, "El perfil está dañado.", Toast.LENGTH_LONG).show();
+                                else confirmApplyConfig(root, "el perfil \"" + name + "\"");
+                            } else if (which == 1) {
+                                ConfigProfiles.save(this, name, ConfigProfiles.snapshot(this, readEngineSettings()));
+                                Toast.makeText(this, "Perfil actualizado.", Toast.LENGTH_SHORT).show();
+                            } else {
+                                ConfigProfiles.delete(this, name);
+                                showSettingsPanel(9);
+                            }
+                        } catch (Exception error) {
+                            DiagnosticsManager.record("Error en el perfil: " + error.getMessage());
+                            Toast.makeText(this, "No se pudo completar la acción.", Toast.LENGTH_LONG).show();
+                        }
+                    })
+                    .setNegativeButton("Cancelar", null)
+                    .show());
+        }
+        addSettingNote(content, "Un perfil guarda todos tus ajustes actuales para volver a ellos cuando quieras. Los perfiles se guardan solo en este dispositivo; usa Exportar para llevarlos a otro.");
+    }
+
+    private void promptSaveProfile() {
+        android.widget.EditText input = new android.widget.EditText(this);
+        input.setSingleLine(true);
+        input.setHint("Nombre del perfil");
+        new AlertDialog.Builder(this)
+                .setTitle("Guardar perfil")
+                .setView(input)
+                .setPositiveButton("Guardar", (dialog, which) -> {
+                    String name = ConfigProfiles.cleanName(input.getText().toString());
+                    if (name.isEmpty()) {
+                        Toast.makeText(this, "Escribe un nombre (letras, números, espacio, . _ -).", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    Runnable save = () -> {
+                        try {
+                            ConfigProfiles.save(this, name, ConfigProfiles.snapshot(this, readEngineSettings()));
+                            Toast.makeText(this, "Perfil guardado.", Toast.LENGTH_SHORT).show();
+                            showSettingsPanel(9);
+                        } catch (Exception error) {
+                            DiagnosticsManager.record("Error guardando perfil: " + error.getMessage());
+                            Toast.makeText(this, "No se pudo guardar el perfil.", Toast.LENGTH_LONG).show();
+                        }
+                    };
+                    if (ConfigProfiles.exists(this, name)) {
+                        new AlertDialog.Builder(this)
+                                .setTitle("Ya existe")
+                                .setMessage("¿Reemplazar el perfil \"" + name + "\"?")
+                                .setPositiveButton("Reemplazar", (d, w) -> save.run())
+                                .setNegativeButton("Cancelar", null)
+                                .show();
+                    } else {
+                        save.run();
+                    }
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    private void confirmApplyConfig(JSONObject root, String origin) {
+        new AlertDialog.Builder(this)
+                .setTitle("Aplicar configuración")
+                .setMessage("Se reemplazarán tus ajustes actuales por los de " + origin
+                        + ". Algunos cambios se aplican al iniciar el juego de nuevo.")
+                .setPositiveButton("Aplicar", (dialog, which) -> {
+                    try {
+                        writeEngineSettings(ConfigProfiles.mergedEngine(root, readEngineSettings()));
+                        ConfigProfiles.applyLauncher(this, root);
+                        Toast.makeText(this, "Configuración aplicada.", Toast.LENGTH_SHORT).show();
+                        showSettingsPanel(9);
+                    } catch (Exception error) {
+                        DiagnosticsManager.record("Error aplicando configuración: " + error.getMessage());
+                        Toast.makeText(this, "No se pudo aplicar la configuración.", Toast.LENGTH_LONG).show();
+                    }
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    private void showSettingsPanel(int category) {
+        if ((menuScreen != 4 && !(menuScreen == 2 && category == 8))
+                || category < 1 || category > 9 || currentMenuRoot == null) return;
+        if (currentMenuRoot.getWidth() <= 0 || currentMenuRoot.getHeight() <= 0) {
+            FrameLayout root = currentMenuRoot;
+            root.post(() -> {
+                if (currentMenuRoot == root
+                        && ((menuScreen == 4) || (menuScreen == 2 && category == 8))) {
+                    showSettingsPanel(category);
+                }
+            });
+            return;
+        }
+        if (activeSidePanel != null) currentMenuRoot.removeView(activeSidePanel);
+        activePanel = category;
+        FrameLayout panelRoot = new FrameLayout(this);
+        panelRoot.setBackgroundColor(Color.TRANSPARENT);
+        panelRoot.setElevation(dp(8));
+        panelRoot.setLayoutParams(sidePanelLayoutParams());
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(false);
+        scroll.setClipToPadding(false);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(26), dp(26), dp(26), dp(22));
+        scroll.addView(content, new ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
+        panelRoot.addView(scroll, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        String title = category == 1 ? "PANTALLA" : category == 2 ? "EFECTOS"
+                : category == 3 ? "SONIDO" : category == 4 ? "CONTROLES"
+                : category == 5 ? "RENDIMIENTO" : category == 6 ? "INTERFAZ"
+                : category == 7 ? "IDIOMA" : category == 9 ? "IMPORTAR/EXPORTAR" : "GAMEPLAY";
+        String subtitle = category == 1 ? "Resolución, calidad visual de escenarios, proporción y sincronización."
+                : category == 2 ? "Activa, desactiva y ajusta los efectos gráficos del juego."
+                : category == 3 ? "Controla por separado cada grupo de sonido."
+                : category == 4 ? "Personaliza los controles táctiles de la pantalla."
+                : category == 5 ? "Ajustes para equilibrar fluidez y calidad visual."
+                : category == 6 ? "Configura el HUD, los menús y los elementos de la interfaz."
+                : category == 7 ? "Selecciona un idioma instalado para los textos del juego."
+                : category == 9 ? "Exporta, importa o guarda tu configuración como perfiles."
+                : "Opciones que modifican los controles y la experiencia de juego.";
+        content.addView(createPanelText(title, 23, HIGHLIGHT_COLOR),
+                new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)));        addSettingNote(content, subtitle);
+
+        if (category == 1) {
+            addInternalResolutionSlider(content);
+            addSettingNote(content, "1x = 512 × 448 (resolución original). De 0.25x a 4x hay pasos de 0.25x; después se conservan 5x, 6x, 7x y 8x. Las escalas inferiores a 1x reducen la resolución interna.");
+            addEngineSlider(content, "Calidad de escenarios", "stage_quality", 100, 0, 100, "%");
+            addSettingNote(content, "100% conserva los escenarios originales. Al bajar el nivel se simplifican progresivamente las texturas, elementos animados y capas visuales; 0% aplica un aspecto más plano y tipo plástico. No modifica colisiones ni funcionamiento de objetos.");
+            addAspectOptions(content);
+            addEngineToggle(content, "Filtrado 2D suave", "smooth_2d", 1);
+            addEngineToggle(content, "Sincronización vertical (V-Sync)", "vsync", 0);
+            addSettingNote(content, "Android mantiene el juego en pantalla completa e inmersiva.");
+        } else if (category == 2) {
+            addEngineSlider(content, "Reducción de efectos", "fx_reduction", 100, 0, 100, "%");
+            addSettingNote(content, "100% conserva los efectos originales. Los niveles inferiores reducen gradualmente los filtros gráficos configurables; 0% desactiva estos filtros. El ajuste se guarda y se aplica al iniciar el juego.");
+            addEngineBitToggle(content, "Contorno", 1);
+            addEngineBitToggle(content, "Tinte translúcido", 2);
+            addEngineBitToggle(content, "Tinte de profundidad", 4);
+            addEngineBitToggle(content, "Resplandor y brillo", 8);
+            addEngineBitToggle(content, "Desenfoque de distancia", 16);
+            addEngineBitToggle(content, "Desenfoque de movimiento", 32);
+            addEngineBitToggle(content, "Clima", 64);
+            addEngineSlider(content, "Intensidad del resplandor", "glow", 60, 0, 200, "%");
+            addEngineSlider(content, "Intensidad del brillo", "glare", 60, 0, 200, "%");
+            addEngineToggle(content, "Desenfoque de escenario nítido", "sharp_blur", 1);
+            addSettingNote(content, "La reducción de efectos también limita impactos visuales de combate. No modifica daño, colisiones ni lógica de combate. 100% conserva todos los efectos; valores menores reducen su frecuencia. Por debajo de 100% puede cambiar la apariencia.");
+        } else if (category == 3) {
+            addEngineSlider(content, "Música", "music", 100, 0, 200, "%");
+            addEngineSlider(content, "Efectos", "effects", 100, 0, 200, "%");
+            addEngineSlider(content, "Voces", "voices", 100, 0, 200, "%");
+            addEngineSlider(content, "Sonidos del escenario", "stage_sounds", 100, 0, 200, "%");
+            addEngineToggle(content, "La música sigue la velocidad del juego", "music_follows_speed", 0);
+            addSettingNote(content, "Los niveles usan la misma escala de 0 a 200% que el menú interno, apartado Audio.");
+            addEngineChoice(content, "Búfer de audio", "audio_buffer", 0,
+                    new int[] {0, 1, 2, 3}, new String[] {"Automático (recomendado)", "256 muestras (menor latencia)", "512 muestras", "1024 muestras (más estable)"});
+            addSettingNote(content, "Tamaño del búfer de salida de audio. Un búfer pequeño reduce el retraso del sonido pero puede cortarse en teléfonos modestos; uno grande es más estable y retrasa un poco el sonido. Requiere reiniciar el juego.");
+        } else if (category == 4) {
+            addPreferenceToggle(content, "Mostrar controles táctiles", "touch_visible", true);
+            addTouchStyleChoice(content);
+            addPreferenceSlider(content, "Tamaño de botones", "touch_size", 104, 80, 120, "%");
+            addPreferenceSlider(content, "Opacidad", "touch_opacity", 50, 0, 90, "%");
+            addEngineSlider(content, "Vibración háptica (botones táctiles)", "touch_haptic_strength", 5, 0, 10, "/10");
+            addSettingNote(content, "0 desactiva la vibración. El nivel se comparte con el menú interno del juego y solo afecta a los botones táctiles, no a la vibración del mando físico.");
+        } else if (category == 5) {
+            addSettingNote(content, "DRAGONOPTIMIZATION · MÓDULO NATIVO. Requiere DragonLR 0.1.39.6-android como versión mínima. Los controles siguientes escriben bt3_settings.txt y son consumidos por el motor nativo C/C++; no se crea una segunda copia de los ajustes.");
+            addEngineToggle(content, "Salto de fotogramas", "frame_skip", 1);
+            addEngineChoice(content, "Renderizador", "gpu_api", 0,
+                    new int[] {0, 1}, new String[] {"Vulkan (recomendado)", "OpenGL ES"});
+            addEngineChoice(content, "Hilo de renderizado", "render_thread", 1,
+                    new int[] {1, 0}, new String[] {"Activado (recomendado)", "Desactivado"});
+            addSettingNote(content, "En Vulkan y equipos con más de 2 núcleos lógicos, separa el envío gráfico del hilo del juego para solapar trabajo de CPU. Requiere reiniciar. OpenGL y equipos de 2 núcleos o menos lo desactivan automáticamente.");
+            addEngineChoice(content, "Movimiento fluido", "interp", 0,
+                    new int[] {0, 1, 2, 3},
+                    new String[] {"Desactivado · 30 imágenes", "60 imágenes", "120 imágenes", "240 imágenes"});
+            addEngineToggle(content, "Reducir el movimiento fluido si el teléfono se calienta", "thermal_guard", 1);
+            addSettingNote(content, "Cuando Android indica que el teléfono está tibio, las imágenes intermedias bajan a dos por tick; si está caliente, se detienen para que el sistema no limite el rendimiento de todo el juego. Tu elección de Movimiento fluido no se modifica y las imágenes vuelven al enfriarse. Se aplica al instante.");
+            addEngineToggle(content, "Compartir la copia de alfa por frame", "gpu_date_share", 0);
+            addSettingNote(content, "Hace una sola copia de los bytes alfa por frame en vez de una por cada tanda de capas que los consultan. Cada copia corta el pase de render y en la Mali de un combate pesado cuestan unos 12 ms. Solo comparte entre tandas de capas del escenario (las de la interfaz, como las barras de vida, siguen con su copia propia). Puede cambiar el aspecto de alguna capa del escenario: si lo ves, déjalo desactivado. Requiere reiniciar.");
+            addEngineToggle(content, "Caché de estado del escenario", "gpu_state_cache", 0);
+            addSettingNote(content, "Reduce el trabajo de la CPU en combate: las tiras del escenario que comparten exactamente el mismo estado se unen sin recalcularlo. No cambia la imagen, pero es nuevo; si ves algo distinto en el escenario, desactívalo.");
+            addEngineChoice(content, "Sombreado toon de los luchadores", "gpu_fighter_toon", 1,
+                    new int[] {1, 0}, new String[] {"Activado (original)", "Desactivado"});
+            addSettingNote(content, "Cada luchador se dibuja en dos capas: la textura y encima el sombreado toon. En un combate eso son unos mil draws por capa y en una GPU modesta (por ejemplo Adreno 610) el tiempo de GPU sigue al número de draws. Desactivado omite la segunda capa: casi la mitad de los draws de los luchadores, a cambio de perder el sombreado tipo cel. No altera la lógica del juego. Se aplica en unos segundos, incluso con el juego en segundo plano.");
+            addEngineToggle(content, "Caché persistente de texturas", "tex_cache", 0);
+            addSettingNote(content, "La caché guarda en almacenamiento las texturas de reemplazo ya decodificadas y sus mipmaps para reutilizarlas al iniciar de nuevo. No almacena modelos, animaciones, colisiones ni el estado de destrucción de los escenarios. Los hashes de las texturas del juego se siguen comprobando en tiempo real. Requiere reiniciar el juego y ocupa almacenamiento adicional.");
+            addSettingNote(content, "Son opciones del apartado Video del menú interno. El renderizador y el movimiento fluido pueden requerir reiniciar el juego; el movimiento fluido puede aumentar la carga y la latencia.");
+        } else if (category == 6) {
+            addEngineChoice(content, "Estilo del HUD", "hud_layout", 0,
+                    new int[] {0, 1, 2},
+                    new String[] {"En los bordes", "Barras de vida extendidas", "Centrado · estilo 4:3"});
+            addMenuLayoutOptions(content);
+            addEngineChoice(content, "Barras laterales", "side_bars", 0,
+                    new int[] {0, 1, 2},
+                    new String[] {"Negras", "Borde", "Paneles de personajes"});
+            addSettingNote(content, "Las opciones avanzadas de fuentes y tipografías permanecen en el apartado UI del menú interno porque dependen del catálogo de fuentes nativo.");
+        } else if (category == 9) {
+            addConfigPanel(content);
+        } else if (category == 8) {
+            addEngineToggle(content, "Remaster", "gameplay_modern", 0);
+            addSettingNote(content, "Controles y HUD modernizados. La carga de ki se realiza con L2 y el panel de técnicas se abre con L1, el cambio de personajes en batallas por equipos se ejecuta L1+R1.");
+            addEngineChoice(content, "Estilo de controles", "gameplay_controls", 1,
+                    new int[] {0, 1},
+                    new String[] {"Controles clásicos", "Controles modernos"});
+            addSettingNote(content, "Controles clásicos: respetan los comandos originales ahora ejecutándose con L1 y su comando correspondiente.");
+            addSettingNote(content, "Controles modernos: los controles estándar de Sparking Zero ejecutándose con L1 presionado.");
+            addEngineToggle(content, "Navegación táctil", "touch_menu", 0);
+            addSettingNote(content, "Permite navegar por los menús compatibles tocando para confirmar y deslizando para cambiar de opción. Mantén pulsado o usa dos dedos para volver. No modifica los controles táctiles del combate.");
+            addEngineToggle(content, "Fila MISC en Opciones", "misc_item", 1);
+            addSettingNote(content, "Añade una fila MISC bajo Controller en la pantalla de Opciones del juego para abrir los ajustes del puerto. Si la desactivas, no hay acceso a MISC desde esa pantalla.");
+            addEngineToggle(content, "Intercambio de cuerpos de Ginyu", "ginyu_body_swap", 0);
+            addSettingNote(content, "Cuando la Ultimate de Ginyu impacta correctamente, intercambia su cuerpo con el del rival alcanzado. Esta opción es independiente y está desactivada por defecto.");
+            boolean modernGameplayEnabled = engineSetting("gameplay_modern", 0) != 0;
+            addEngineToggle(content, "Transformaciones vinculadas", "gameplay_linked_transformations", 1, modernGameplayEnabled);
+            addSettingNote(content, "Permite las rutas especiales: Goku SSJ3 a SSJ4, Vegeta SSJ2 a SSJ4, Gohan a Ultimate y Freezer de primera forma a forma final. Desactívala para conservar las rutas normales. Requiere Estilo Sparking Zero (Gameplay Modern).");
+            addEngineToggle(content, "Modo PSP", "gameplay_ttt", 0, !modernGameplayEnabled);
+            addSettingNote(content, "Controles al estilo Tenkaichi Tag Team (PSP). SELECT: transformar, combinado con el stick izquierdo para elegir la transformación. SELECT + L2: cambiar de personaje. Cruceta arriba: subir. Cruceta abajo: bajar. Cruceta a los lados: moverse como siempre. Doble toque de L2: explosión. Mantener L2: cargar ki. R2: elegir a qué compañero cambiar en un 5vs5 (cada toque pasa al siguiente; se necesitan 3 o más vivos). Se ocultan L1, R1, L3, R3 y el stick derecho. Se activa al iniciar el juego. Desactivado, todo es como siempre. No se combina con Estilo Sparking Zero.");
+        } else {
+            addSettingNote(content, "Idioma del Launcher");
+            addSettingNote(content, "Elige cómo se muestran los textos del Launcher. Esto no cambia el idioma del juego.");
+            String launcherChoice = getSharedPreferences(PREFS_LAUNCHER_LANGUAGE, MODE_PRIVATE)
+                    .getString(PREF_LAUNCHER_LANGUAGE, "auto");
+            addPanelAction(content, ("auto".equals(launcherChoice) ? "✓  " : "")
+                    + "Automático (idioma del dispositivo)", true,
+                    () -> setLauncherLanguage("auto"));
+            addPanelAction(content, ("es".equals(launcherChoice) ? "✓  " : "")
+                    + "Español", true, () -> setLauncherLanguage("es"));
+            addPanelAction(content, ("en".equals(launcherChoice) ? "✓  " : "")
+                    + "English", true, () -> setLauncherLanguage("en"));
+            addSettingNote(content, "Idioma del juego");
+            String current = readEngineSettings().get("menu_lang");
+            if (current == null) current = "en";
+            else current = current.replace("\"", "");
+            final String selectedLocale = current;
+            addPanelAction(content, (current.equals("en") ? "✓  " : "") + "English (original)", true,
+                    () -> { saveEngineTextSetting("menu_lang", "en"); showSettingsPanel(7); });
+            List<String[]> languages = availableUiLanguages();
+            if (languages.isEmpty()) {
+                addSettingNote(content, "No se encontraron paquetes de idioma adicionales en la instalación seleccionada. Usa Importar idioma para añadir uno.");
+            } else {
+                for (String[] language : languages) {
+                    final String locale = language[0], name = language[1];
+                    addPanelAction(content, (selectedLocale.equals(locale) ? "✓  " : "") + name, true,
+                            () -> { saveEngineTextSetting("menu_lang", locale); showSettingsPanel(7); });
+                }
+            }
+            addPanelAction(content, "IMPORTAR IDIOMA…", true, () -> {
+                Intent open = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                open.addCategory(Intent.CATEGORY_OPENABLE);
+                open.setType("*/*");
+                open.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                startActivityForResult(open, REQUEST_IMPORT_LANGUAGE);
+            });
+            addPanelAction(content, "EXPORTAR PLANTILLA EN INGLÉS…", true, this::promptExportLanguageTemplate);
+            addSettingNote(content, "Un idioma son hasta tres archivos .json (etiquetas, interfaz y textos del port) con el mismo código de idioma. Impórtalos juntos; cada uno se instala en su carpeta y lo que falte se muestra en inglés. Para traducir: exporta la plantilla, cambia \"locale\" (y el nombre del archivo), \"name\" y los campos \"text\", y vuelve a importarlo.");
+            addPreferenceToggle(content, "Mostrar selector de idioma al iniciar", "language_prompt_always", false);
+            addSettingNote(content, "El idioma elegido se guarda en menu_lang, la misma preferencia que utiliza el apartado UI del menú interno. Se aplica al volver a iniciar el juego.");
+        }
+
+        if (content.getChildCount() > 0 && submenuArtworkView != null) {
+            submenuArtworkView.setVisibility(View.VISIBLE);
+        }
+        currentMenuRoot.addView(panelRoot);
+        activeSidePanel = panelRoot;
+
+    }
+
+    private void showSettingsMenu() {
+        showSettingsMenu(1);
+    }
+
+    private void showSettingsMenu(int initialCategory) {
+        FrameLayout root = createMenuRoot(true);
+        addMenuOption(currentMenuColumn, "Pantalla", true);
+        addMenuOption(currentMenuColumn, "Efectos", true);
+        addMenuOption(currentMenuColumn, "Sonido", true);
+        addMenuOption(currentMenuColumn, "Controles", true);
+        addMenuOption(currentMenuColumn, "Rendimiento", true);
+        addMenuOption(currentMenuColumn, "Interfaz", true);
+        addMenuOption(currentMenuColumn, "Idioma", true);
+        addMenuOption(currentMenuColumn, "Importar/Exportar", true);
+        currentMenuRoot = root;
+        menuScreen = 4;
+        activePanel = 0;
+        activeSidePanel = null;
+        displayMenuRoot(root);
+        applyImmersiveMode();
+        showSettingsPanel(initialCategory);
+    }
+
+    private void transitionToSettingsMenu() {
+        transitionToSettingsMenu(1);
+    }
+
+    private void transitionToSettingsMenu(int initialCategory) {
+        if (currentMenuRoot == null) return;
+        clearHighlight();
+        transitioning = false;
+        showSettingsMenu(initialCategory);
+    }
+
+    private void showAdvancedMenu() {
+        FrameLayout root = createMenuRoot(true);
+        addMenuOption(currentMenuColumn, "Info", true);
+        addMenuOption(currentMenuColumn, "Debug", true);
+        addMenuOption(currentMenuColumn, "Historial", true);
+        addMenuOption(currentMenuColumn, "Diagnóstico", true);
+        addMenuOption(currentMenuColumn, "Experimental", true);
+        currentMenuRoot = root;
+        menuScreen = 3;
+        activePanel = 0;
+        activeSidePanel = null;
+        displayMenuRoot(root);
+        applyImmersiveMode();
+    }
+
+    private void transitionToAdvancedMenu() {
+        if (currentMenuRoot == null) return;
+        clearHighlight();
+        transitioning = false;
+        showAdvancedMenu();
+    }
+
+    private void copyText(String label, String value) {
+        ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (clipboard == null) {
+            Toast.makeText(this, "No se pudo acceder al portapapeles.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        clipboard.setPrimaryClip(ClipData.newPlainText(label, value));
+        Toast.makeText(this, "Información copiada.", Toast.LENGTH_SHORT).show();
+    }
+
+    private String buildDebugReport() {
+        android.app.ActivityManager manager =
+                (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
+        android.app.ActivityManager.MemoryInfo memory = new android.app.ActivityManager.MemoryInfo();
+        if (manager != null) manager.getMemoryInfo(memory);
+        android.os.Debug.MemoryInfo processMemory = new android.os.Debug.MemoryInfo();
+        android.os.Debug.getMemoryInfo(processMemory);
+        Runtime runtime = Runtime.getRuntime();
+        return "=== ESTADO DEL DISPOSITIVO ===\n"
+                + "RAM disponible: " + String.format(java.util.Locale.getDefault(), "%.2f GB", memory.availMem / 1073741824.0)
+                + "\nRAM total: " + String.format(java.util.Locale.getDefault(), "%.2f GB", memory.totalMem / 1073741824.0)
+                + "\nMemoria PSS de la app: " + processMemory.getTotalPss() / 1024 + " MB"
+                + "\nHeap usado por Java: " + (runtime.totalMemory() - runtime.freeMemory()) / 1048576 + " MB"
+                + "\nHeap máximo de Java: " + runtime.maxMemory() / 1048576 + " MB"
+                + "\n\nFPS: sin telemetría conectada al renderizador nativo."
+                + "\nVelocidad del juego: sin telemetría conectada al motor."
+                + "\n\nLos registros de sesión, errores y salida nativa están en Historial.";
+    }
+
+    private void showDiagnosticReport() {
+        new AlertDialog.Builder(this)
+                .setTitle("DIAGNOSTICO DEL JUEGO")
+                .setMessage(DiagnosticsManager.deviceInfo(this) + "\n" + buildDebugReport())
+                .setPositiveButton("COPIAR INFORME", (dialog, which) ->
+                        copyText("Informe de diagnóstico", DiagnosticsManager.deviceInfo(this)
+                                + "\n" + buildDebugReport()))
+                .setNegativeButton("CERRAR", null)
+                .show();
+    }
+
+    private void refreshSidePanel(int panel) {
+        if (activeSidePanel != null && currentMenuRoot != null) {
+            currentMenuRoot.removeView(activeSidePanel);
+            activeSidePanel = null;
+        }
+        activePanel = 0;
+        showSidePanel(panel);
+    }
+
+    private void showLogActions(File log) {
+        try {
+            String value = DiagnosticsManager.read(log);
+            new AlertDialog.Builder(this)
+                    .setTitle(log.getName())
+                    .setMessage("¿Qué deseas hacer con este registro?")
+                    .setPositiveButton("COPIAR", (dialog, which) -> {
+                        ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                        if (clipboard != null) clipboard.setPrimaryClip(ClipData.newPlainText(log.getName(), value));
+                        Toast.makeText(this, "Log copiado.", Toast.LENGTH_SHORT).show();
+                    })
+                    .setNeutralButton("COMPARTIR", (dialog, which) -> {
+                        Intent share = new Intent(Intent.ACTION_SEND);
+                        share.setType("text/plain");
+                        share.putExtra(Intent.EXTRA_SUBJECT, log.getName());
+                        share.putExtra(Intent.EXTRA_TEXT, value);
+                        startActivity(Intent.createChooser(share, "Compartir registro"));
+                    })
+                    .setNegativeButton("GUARDAR .TXT", (dialog, which) -> {
+                        pendingLogText = value;
+                        Intent save = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                        save.addCategory(Intent.CATEGORY_OPENABLE);
+                        save.setType("text/plain");
+                        save.putExtra(Intent.EXTRA_TITLE, log.getName());
+                        startActivityForResult(save, REQUEST_SAVE_LOG);
+                    }).show();
+        } catch (Exception error) {
+            Toast.makeText(this, "No se pudo leer el registro.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void hideSidePanel(Runnable after) {
+        if (activeSidePanel == null) {
+            if (after != null) after.run();
+            return;
+        }
+        FrameLayout panel = activeSidePanel;
+        activeSidePanel = null;
+        activePanel = 0;
+        if (currentMenuRoot != null) currentMenuRoot.removeView(panel);
+        if (submenuArtworkView != null) submenuArtworkView.setVisibility(View.GONE);
+        if (currentMenuColumn != null) currentMenuColumn.setVisibility(View.VISIBLE);
+        if (after != null) after.run();
+    }
+
+    private TextView findOptionAt(LinearLayout column, float x, float y) {
+        for (int i = 0; i < column.getChildCount(); i++) {
+            View child = column.getChildAt(i);
+            if (!(child instanceof TextView) || !child.isEnabled()) continue;
+            Rect bounds = new Rect();
+            child.getHitRect(bounds);
+            if (bounds.contains((int) x, (int) y)) return (TextView) child;
+        }
+        return null;
+    }
+
+    private Drawable createGoldSelectionFrame() {
+        GradientDrawable frame = new GradientDrawable();
+        frame.setColor(Color.TRANSPARENT);
+        frame.setStroke(dp(1), Color.argb(155, 225, 177, 65));
+        return frame;
+    }
+
+    private boolean highlightedByGamepad;
+
+    private void highlightOption(TextView option, boolean gamepadSelection) {
+        if (option == null || !option.isEnabled()) return;
+        if (highlightedOption == option) {
+            if (highlightedByGamepad != gamepadSelection) {
+                highlightedByGamepad = gamepadSelection;
+                option.setBackground(gamepadSelection
+                        ? createGoldSelectionFrame() : null);
+            }
+            return;
+        }
+        clearHighlight();
+        highlightedOption = option;
+        highlightedByGamepad = gamepadSelection;
+        option.setTextColor(HIGHLIGHT_COLOR);
+        // El marco fino dorado se reserva exclusivamente para la navegación con mando.
+        option.setBackground(gamepadSelection ? createGoldSelectionFrame() : null);
+        option.setShadowLayer(0, 0, 0, Color.TRANSPARENT);
+        option.animate().cancel();
+        option.animate().setDuration(250L).scaleX(1.035f).scaleY(1.035f).start();
+    }
+
+    private void updateHighlight(LinearLayout column, float x, float y) {
+        highlightOption(findOptionAt(column, x, y), false);
+    }
+
+    private void clearHighlight() {
+        if (highlightedOption != null) {
+            highlightedOption.setTextColor(menuScreen == 0
+                    && !highlightedOption.isEnabled() ? DISABLED_COLOR : NORMAL_COLOR);
+            highlightedOption.setShadowLayer(0, 0, 0, Color.TRANSPARENT);
+            highlightedOption.setBackgroundColor(Color.TRANSPARENT);
+            highlightedOption.animate().cancel();
+            highlightedOption.animate().setDuration(250L).scaleX(1f).scaleY(1f).start();
+            highlightedOption = null;
+        }
+        highlightedByGamepad = false;
+    }
+
+    private boolean trackingMenuTouch;
+
+    private void updateHighlightFromRawTouch(MotionEvent event) {
+        if (currentMenuColumn == null || event == null) return;
+        int[] location = new int[2];
+        currentMenuColumn.getLocationOnScreen(location);
+        float x = event.getRawX() - location[0];
+        float y = event.getRawY() - location[1];
+        updateHighlight(currentMenuColumn, x, y);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        if (event != null && !transitioning) {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    trackingMenuTouch = true;
+                    updateHighlightFromRawTouch(event);
+                    break;
+                case MotionEvent.ACTION_MOVE:
+                    if (trackingMenuTouch) updateHighlightFromRawTouch(event);
+                    break;
+                case MotionEvent.ACTION_UP:
+                    if (trackingMenuTouch) updateHighlightFromRawTouch(event);
+                    trackingMenuTouch = false;
+                    break;
+                case MotionEvent.ACTION_CANCEL:
+                    trackingMenuTouch = false;
+                    break;
+                case MotionEvent.ACTION_POINTER_UP:
+                    if (event.getPointerCount() <= 2) trackingMenuTouch = false;
+                    break;
+            }
+        } else if (transitioning) {
+            trackingMenuTouch = false;
+        }
+        return super.dispatchTouchEvent(event);
+    }
+
+    private void attachMenuInput(LinearLayout column) {
+        column.setOnTouchListener((view, event) -> {
+            if (transitioning) return true;
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                case MotionEvent.ACTION_MOVE:
+                case MotionEvent.ACTION_POINTER_DOWN:
+                    updateHighlight(column, event.getX(), event.getY());
+                    return true;
+                case MotionEvent.ACTION_UP:
+                    TextView selected = findOptionAt(column, event.getX(), event.getY());
+                    clearHighlight();
+                    if (selected != null) onOptionSelected(selected);
+                    return true;
+                case MotionEvent.ACTION_CANCEL:
+                    clearHighlight();
+                    return true;
+                default:
+                    return true;
+            }
+        });
+        column.setOnHoverListener((view, event) -> {
+            if (transitioning) return true;
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_HOVER_ENTER:
+                case MotionEvent.ACTION_HOVER_MOVE:
+                    updateHighlight(column, event.getX(), event.getY());
+                    return true;
+                case MotionEvent.ACTION_HOVER_EXIT:
+                    clearHighlight();
+                    return true;
+                default:
+                    return false;
+            }
+        });
+    }
+
+    private TextView gamepadOption(int direction) {
+        if (currentMenuColumn == null) return null;
+        int count = currentMenuColumn.getChildCount();
+        int current = -1;
+        for (int i = 0; i < count; i++) {
+            View child = currentMenuColumn.getChildAt(i);
+            if (child == highlightedOption) { current = i; break; }
+        }
+        int start = current < 0 ? (direction > 0 ? -1 : count) : current;
+        for (int step = 1; step <= count; step++) {
+            int index = start + direction * step;
+            if (index < 0 || index >= count) break;            View child = currentMenuColumn.getChildAt(index);
+            if (child instanceof TextView && child.isEnabled() && child.isClickable()) {
+                return (TextView) child;
+            }
+        }
+        return null;
+    }
+
+    private boolean handleGamepadKey(int keyCode) {
+        if (transitioning || isoExtracting) return true;
+        switch (keyCode) {
+            case android.view.KeyEvent.KEYCODE_DPAD_UP:
+                TextView up = gamepadOption(-1);
+                if (up != null) highlightOption(up, true);
+                return true;
+            case android.view.KeyEvent.KEYCODE_DPAD_DOWN:
+                TextView down = gamepadOption(1);
+                if (down != null) highlightOption(down, true);
+                return true;
+            case android.view.KeyEvent.KEYCODE_DPAD_CENTER:
+            case android.view.KeyEvent.KEYCODE_ENTER:
+            case android.view.KeyEvent.KEYCODE_BUTTON_A:
+                if (highlightedOption == null) {
+                    TextView first = gamepadOption(1);
+                    if (first != null) highlightOption(first, true);
+                } else {
+                    TextView selected = highlightedOption;
+                    clearHighlight();
+                    onOptionSelected(selected);
+                }
+                return true;
+            case android.view.KeyEvent.KEYCODE_BUTTON_B:
+            case android.view.KeyEvent.KEYCODE_BACK:
+            case android.view.KeyEvent.KEYCODE_ESCAPE:
+                navigateBack();
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        int source = event.getSource();
+        boolean controller = (source & android.view.InputDevice.SOURCE_GAMEPAD) == android.view.InputDevice.SOURCE_GAMEPAD
+                || (source & android.view.InputDevice.SOURCE_JOYSTICK) == android.view.InputDevice.SOURCE_JOYSTICK
+                || (source & android.view.InputDevice.SOURCE_DPAD) == android.view.InputDevice.SOURCE_DPAD;
+        if (controller && event.getAction() == android.view.KeyEvent.ACTION_DOWN
+                && event.getRepeatCount() == 0 && handleGamepadKey(event.getKeyCode())) {
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    private void onOptionSelected(TextView option) {
+        if (menuScreen >= 8 && menuScreen <= 12) TttDiagnostics.record(this, "Opción seleccionada: " + option.getText());
+        else DiagnosticsManager.record("Opción seleccionada: " + option.getText());
+        Object originalOption = option.getTag();
+        CharSequence selectedText = originalOption instanceof CharSequence ? (CharSequence) originalOption : option.getText();
+        if (menuScreen == 0
+                && "Personalización".contentEquals(selectedText)) {
+            showLauncherPersonalizationMenu();
+        } else if (menuScreen == 6 && "Importar música del Launcher".contentEquals(selectedText)) {
+            openLauncherMusicPicker();
+        } else if (menuScreen == 6 && "Capas del Launcher".contentEquals(selectedText)) {
+            showLauncherLayersMenu();
+        } else if (menuScreen == 6 && "Importar vídeo del Launcher".contentEquals(selectedText)) {
+            openLauncherVideoPicker();
+        } else if (menuScreen == 6 && selectedText.toString().startsWith("Audio del vídeo:")) {
+            boolean enabled = launcherVideoPrefs().getBoolean(PREF_LAUNCHER_VIDEO_ENABLED, false);
+            launcherVideoPrefs().edit().putBoolean(PREF_LAUNCHER_VIDEO_ENABLED, !enabled).apply();
+            applyLauncherVideoVolume();
+            showLauncherPersonalizationMenu();
+        } else if (menuScreen == 6 && selectedText.toString().startsWith("Audio de la música:")) {
+            boolean enabled = launcherMusicPrefs().getBoolean(PREF_LAUNCHER_MUSIC_ENABLED, true);
+            launcherMusicPrefs().edit().putBoolean(PREF_LAUNCHER_MUSIC_ENABLED, !enabled).apply();
+            applyLauncherMusicVolume();
+            showLauncherPersonalizationMenu();
+        } else if (menuScreen == 0
+                && "Budokai Tenkaichi 3".contentEquals(selectedText)) {
+            transitionToBudokaiTenkaichi3Menu();
+        } else if (menuScreen == 0
+                && "Tenkaichi Tag Team [Beta]".contentEquals(selectedText)) {
+            showTenkaichiTagTeamBetaMenu();
+        } else if (menuScreen == 8 && "Iniciar Tag Team (experimental)".contentEquals(option.getText())) {
+            startTttGame();
+        } else if (menuScreen == 8 && "Motor TTTRecomp".contentEquals(option.getText())) {
+            showTttEngineMenu();
+        } else if (menuScreen == 8 && "Archivos del juego".contentEquals(option.getText())) {
+            showTttFilesMenu();
+        } else if (menuScreen == 8 && "Ajustes de TTT".contentEquals(option.getText())) {
+            showTttSettingsMenu();
+        } else if (menuScreen == 12 && option.getText().toString().startsWith("Pantalla:")) {
+            TttSettings.toggleStretch(this); showTttSettingsMenu();
+        } else if (menuScreen == 12 && option.getText().toString().startsWith("Controles táctiles:")) {
+            TttSettings.toggleTouch(this); showTttSettingsMenu();
+        } else if (menuScreen == 12 && option.getText().toString().startsWith("Opacidad de los controles:")) {
+            TttSettings.cycleAlpha(this); showTttSettingsMenu();
+        } else if (menuScreen == 12 && option.getText().toString().startsWith("Tamaño de los controles:")) {
+            TttSettings.cycleSize(this); showTttSettingsMenu();
+        } else if (menuScreen == 8 && "Registros de TTT".contentEquals(option.getText())) {
+            showTttLogsMenu();
+        } else if (menuScreen == 11 && "Borrar registros de TTT".contentEquals(option.getText())) {
+            Toast.makeText(this, TttDiagnostics.clearAll(this) + " registros borrados.", Toast.LENGTH_SHORT).show();
+            showTttLogsMenu();
+        } else if (menuScreen == 11 && tttLogByLabel.containsKey(option.getText().toString())) {
+            showLogActions(tttLogByLabel.get(option.getText().toString()));
+        } else if (menuScreen == 9 && "Descargar/actualizar motor".contentEquals(option.getText())) {
+            requestTttEngineDownload();
+        } else if (menuScreen == 9 && "Estado del motor".contentEquals(option.getText())) {
+            showTttEngineStatus();
+        } else if (menuScreen == 9 && "Eliminar motor".contentEquals(option.getText())) {
+            confirmTttRemoveEngine();
+        } else if (menuScreen == 10 && "Importar EBOOT ELF descifrado".contentEquals(option.getText())) {
+            openTttBootPicker(true);
+        } else if (menuScreen == 10 && "Importar ISO del juego PSP".contentEquals(option.getText())) {
+            openTttIsoPicker();
+        } else if (menuScreen == 10 && "Estado de los archivos".contentEquals(option.getText())) {
+            showTttFilesStatus();
+        } else if (menuScreen == 10 && "Eliminar archivos importados".contentEquals(option.getText())) {
+            confirmTttClearFiles();
+        } else if (menuScreen == 1
+                && "Empezar".contentEquals(selectedText)) {
+            transitionToEmpezarMenu();
+        } else if (menuScreen == 2
+                && "Jugar".contentEquals(selectedText)) {
+            showSidePanel(1);
+        } else if (menuScreen == 2
+                && "Biblioteca".contentEquals(selectedText)) {
+            showSidePanel(2);
+        } else if (menuScreen == 2
+                && "Gameplay".contentEquals(selectedText)) {
+            showSettingsPanel(8);
+        } else if (menuScreen == 2
+                && "Misc".contentEquals(selectedText)) {
+            showSidePanel(6);
+        } else if (menuScreen == 1
+                && "Mods".contentEquals(selectedText)) {
+            transitionToModsMenu();
+        } else if (menuScreen == 1
+                && "Opciones".contentEquals(selectedText)) {
+            transitionToSettingsMenu();
+        } else if (menuScreen == 1
+                && "Avanzado".contentEquals(selectedText)) {
+            transitionToAdvancedMenu();
+        } else if (menuScreen == 5) {
+            if ("Extra".contentEquals(selectedText)) showModsPanel(8);
+            else if ("Mods Lua".contentEquals(selectedText)) showModsPanel(1);
+            else if ("Texturas".contentEquals(selectedText)) showModsPanel(2);
+            else if ("Voces".contentEquals(selectedText)) showModsPanel(4);
+            else if ("Escenarios".contentEquals(selectedText)) showModsPanel(5);
+            else if ("Musicas".contentEquals(selectedText)) showModsPanel(6);
+            else if ("Personajes".contentEquals(selectedText)) showModsPanel(7);
+            else if ("Extraer personaje".contentEquals(option.getText())) showModsPanel(11);
+        } else if (menuScreen == 4) {
+            if ("Pantalla".contentEquals(selectedText)) showSettingsPanel(1);
+            else if ("Efectos".contentEquals(selectedText)) showSettingsPanel(2);
+            else if ("Sonido".contentEquals(selectedText)) showSettingsPanel(3);
+            else if ("Controles".contentEquals(selectedText)) showSettingsPanel(4);
+            else if ("Rendimiento".contentEquals(selectedText)) showSettingsPanel(5);
+            else if ("Interfaz".contentEquals(selectedText)) showSettingsPanel(6);
+            else if ("Idioma".contentEquals(selectedText)) showSettingsPanel(7);
+            else if ("Importar/Exportar".contentEquals(selectedText)) showSettingsPanel(9);
+        } else if (menuScreen == 3) {
+            if ("Info".contentEquals(selectedText)) showSidePanel(3);
+            else if ("Debug".contentEquals(selectedText)) showSidePanel(4);
+            else if ("Historial".contentEquals(selectedText)) showSidePanel(5);
+            else if ("Diagnóstico".contentEquals(selectedText)) showSidePanel(7);
+            else if ("Experimental".contentEquals(selectedText)) showSidePanel(8);
+        }
+    }
+
+    private void transitionToEmpezarMenu() {
+        if (currentMenuRoot == null) return;
+        clearHighlight();
+        transitioning = false;
+        showEmpezarMenu();
+    }
+
+    private void transitionToBudokaiTenkaichi3Menu() {
+        if (currentMenuRoot == null) return;
+        clearHighlight();
+        transitioning = false;
+        showBudokaiTenkaichi3Menu();
+    }
+
+    private void navigateBack() {
+        if (isoExtracting || menuScreen == 0 || currentMenuRoot == null) return;
+        if (activeSidePanel != null) {
+            hideSidePanel(null);
+            return;
+        }
+        clearHighlight();
+        transitioning = false;
+        if (menuScreen == 2 || menuScreen == 3 || menuScreen == 4 || menuScreen == 5) {
+            showBudokaiTenkaichi3Menu();
+        } else if (menuScreen == 7) {
+            showLauncherPersonalizationMenu();
+        } else if (menuScreen >= 9 && menuScreen <= 12) {
+            showTenkaichiTagTeamBetaMenu();
+        } else {
+            showMainMenu();
+        }
+    }
+
+
+    private SharedPreferences launcherVideoPrefs() { return getSharedPreferences(PREFS_LAUNCHER_VIDEO, MODE_PRIVATE); }
+    private void openLauncherVideoPicker() {
+        Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT); picker.addCategory(Intent.CATEGORY_OPENABLE); picker.setType("video/mp4");
+        picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); startActivityForResult(picker, REQUEST_IMPORT_LAUNCHER_VIDEO);
+    }
+    private void importLauncherVideo(Uri uri) {
+        String name = displayName(uri);
+        if (!name.toLowerCase(java.util.Locale.ROOT).endsWith(".mp4")) { Toast.makeText(this, "Selecciona un vídeo MP4 compatible.", Toast.LENGTH_LONG).show(); return; }
+        File directory = new File(getExternalFilesDir(null), "launcher_video");
+        if (!directory.exists() && !directory.mkdirs()) { Toast.makeText(this, "No se pudo crear la carpeta del vídeo.", Toast.LENGTH_LONG).show(); return; }
+        File destination = new File(directory, "custom_background.mp4"); File temporary = new File(directory, "custom_background.mp4.tmp");
+        try (InputStream input = getContentResolver().openInputStream(uri); FileOutputStream output = new FileOutputStream(temporary)) {
+            if (input == null) throw new java.io.IOException("No se pudo abrir el vídeo.");
+            byte[] buffer = new byte[256 * 1024]; int count; while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count); output.getFD().sync();
+            if (destination.exists() && !destination.delete()) throw new java.io.IOException("No se pudo reemplazar el vídeo anterior.");
+            if (!temporary.renameTo(destination)) throw new java.io.IOException("No se pudo guardar el vídeo importado.");
+            launcherVideoPrefs().edit().putString(PREF_LAUNCHER_VIDEO_PATH, destination.getAbsolutePath()).putString("video_name", name).apply();
+            releaseLauncherVideoPlayback(); Toast.makeText(this, "Vídeo del Launcher importado: " + name, Toast.LENGTH_LONG).show(); showMainMenu();
+        } catch (Exception error) { temporary.delete(); Toast.makeText(this, "No se pudo importar el vídeo: " + error.getMessage(), Toast.LENGTH_LONG).show(); }
+    }
+
+    private SharedPreferences launcherMusicPrefs() {
+        return getSharedPreferences(PREFS_LAUNCHER_MUSIC, MODE_PRIVATE);
+    }
+
+    private void openLauncherMusicPicker() {
+        Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        picker.addCategory(Intent.CATEGORY_OPENABLE);
+        picker.setType("audio/*");
+        picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        startActivityForResult(picker, REQUEST_IMPORT_LAUNCHER_MUSIC);
+    }
+
+    private void importLauncherMusic(Uri uri) {
+        String name = displayName(uri);
+        String extension = ".audio";
+        int dot = name.lastIndexOf('.');
+        if (dot >= 0 && dot < name.length() - 1) {
+            String candidate = name.substring(dot).toLowerCase(java.util.Locale.ROOT);
+            if (candidate.matches("\\.(mp3|ogg|wav|m4a|aac|flac|opus)")) extension = candidate;
+        }
+        File directory = new File(getExternalFilesDir(null), "launcher_music");
+        if (!directory.exists() && !directory.mkdirs()) {
+            Toast.makeText(this, "No se pudo crear la carpeta de música.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        File destination = new File(directory, "custom_track" + extension);
+        try (InputStream input = getContentResolver().openInputStream(uri);
+             FileOutputStream output = new FileOutputStream(destination)) {
+            if (input == null) throw new java.io.IOException("No se pudo abrir el audio.");
+            byte[] buffer = new byte[64 * 1024];
+            int count;
+            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+            output.getFD().sync();
+            launcherMusicPrefs().edit().putString(PREF_LAUNCHER_MUSIC_PATH,
+                    destination.getAbsolutePath()).putString("track_name", name).apply();
+            releaseLauncherMusic();
+            startLauncherMusic();
+            Toast.makeText(this, "Música del Launcher importada: " + name,
+                    Toast.LENGTH_LONG).show();
+            showMainMenu();
+        } catch (Exception error) {
+            destination.delete();
+            Toast.makeText(this, "No se pudo importar la canción: " + error.getMessage(),
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void startLauncherMusic() {
+        if (launcherMusicPlayer != null) return;
+        String path = launcherMusicPrefs().getString(PREF_LAUNCHER_MUSIC_PATH, "");
+        if (path.isEmpty()) return;
+        File track = new File(path);
+        if (!track.isFile()) return;
+        try {
+            MediaPlayer player = new MediaPlayer();
+            launcherMusicPlayer = player;
+            player.setDataSource(track.getAbsolutePath());
+            player.setLooping(true);
+            boolean audioEnabled = launcherMusicPrefs().getBoolean(PREF_LAUNCHER_MUSIC_ENABLED, true);
+            float audioVolume = launcherMusicPrefs().getInt(PREF_LAUNCHER_MUSIC_VOLUME, 70) / 100f;
+            player.setVolume(audioEnabled ? audioVolume : 0f, audioEnabled ? audioVolume : 0f);
+            player.setOnPreparedListener(prepared -> { applyLauncherMusicVolume(); prepared.start(); });
+            player.setOnErrorListener((mp, what, extra) -> {
+                releaseLauncherMusic();
+                runOnUiThread(() -> Toast.makeText(this,
+                        "No se pudo reproducir la música personalizada.", Toast.LENGTH_LONG).show());
+                return true;
+            });
+            player.prepareAsync();
+        } catch (Exception error) {
+            releaseLauncherMusic();
+            DiagnosticsManager.record("Error al iniciar música del Launcher: " + error.getMessage());
+        }
+    }
+
+    private void releaseLauncherMusic() {
+        if (launcherMusicPlayer != null) {
+            try { launcherMusicPlayer.stop(); } catch (Exception ignored) { }
+            try { launcherMusicPlayer.release(); } catch (Exception ignored) { }
+            launcherMusicPlayer = null;
+        }
+    }
+
+    private GameLibraryStore libraryStore() {
+        if (libraryStore == null) libraryStore = new GameLibraryStore(this);
+        return libraryStore;
+    }
+
+    private InstallationManager installationManager() {
+        if (installationManager == null) installationManager = new InstallationManager(this);
+        return installationManager;
+    }
+
+    private GameLibraryCatalog libraryCatalog() {
+        if (libraryCatalog == null) libraryCatalog = new GameLibraryCatalog(libraryStore());
+        return libraryCatalog;
+    }
+
+    private void refreshLibraryPanel() {
+        if (activeSidePanel != null && currentMenuRoot != null) {
+            activeSidePanel.animate().cancel();
+            currentMenuRoot.removeView(activeSidePanel);
+            activeSidePanel = null;
+        }
+        activePanel = 0;
+        showSidePanel(2);
+    }
+
+    // Once an installation is complete, its source ISO is no longer needed by the game.
+    // Older versions retained a second 3-4 GB copy in files/library.
+    private void cleanupRedundantIsoCopies() {
+        File libraryDir = storagePaths().externalLibraryDirectory();
+        if (libraryDir == null) return;
+        synchronized (GameLibraryStore.LOCK) {
+            JSONArray entries = libraryCatalog().readEntries();
+            boolean changed = false;
+            for (int i = 0; i < entries.length(); i++) {
+                JSONObject entry = entries.optJSONObject(i);
+                if (entry == null) continue;
+                String folder = entry.optString("folder", "");
+                if (folder.isEmpty()) continue;
+                File internalInstalled = new File(
+                        new File(storagePaths().internalGameDataDirectory(), folder), ".installed");
+                File externalGameData = storagePaths().externalGameDataDirectory();
+                File externalInstalled = externalGameData == null ? null
+                        : new File(new File(externalGameData, folder), ".installed");
+                if (!internalInstalled.isFile() && (externalInstalled == null || !externalInstalled.isFile())) continue;
+                String sourcePath = entry.optString("path", "");
+                if (!sourcePath.isEmpty()) {
+                    boolean removePath = false;
+                    try {
+                        File source = new File(sourcePath).getCanonicalFile();
+                        File allowedDir = libraryDir.getCanonicalFile();
+                        if (source.getParentFile() != null
+                                && source.getParentFile().equals(allowedDir)) {
+                            if (!source.exists()) {
+                                removePath = true;
+                            } else if (source.isFile()) {
+                                if (source.delete()) {
+                                    removePath = true;
+                                    DiagnosticsManager.record("ISO original eliminada tras verificar la instalación: "
+                                            + source.getName());
+                                } else {
+                                    DiagnosticsManager.record("No se pudo eliminar la ISO original redundante: "
+                                            + source.getName());
+                                }
+                            }
+                        } else {
+                            // The launcher does not own files outside its ISO library.
+                            removePath = true;
+                        }
+                    } catch (Exception error) {
+                        DiagnosticsManager.record("No se pudo verificar la ruta de una ISO antigua: "
+                                + error.getMessage());
+                    }
+                    if (removePath) {
+                        entry.remove("path");
+                        changed = true;
+                    }
+                }
+            }
+            if (changed) {
+                libraryStore().saveEntries(entries);
+            }
+        }
+    }
+
+    private void confirmDeleteLibraryEntry(String name, String folder) {
+        if (isoExtracting) return;
+        if (folder == null || !folder.matches("iso [0-9]+")) {
+            Toast.makeText(this, "No se pudo validar la instalación seleccionada.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Eliminar ISO de la biblioteca")
+                .setMessage("Se eliminará \"" + name + "\" de la biblioteca y también sus archivos de juego instalados. Esta acción no se puede deshacer.")
+                .setNegativeButton("CANCELAR", null)
+                .setPositiveButton("ELIMINAR", (dialog, which) -> {
+                    if (isoExtracting) return;
+                    isoExtracting = true;
+                    showExtractionProgress();
+                    updateIsoProgressPhase("ELIMINANDO ISO", 0, true);
+                    final android.content.Context appContext = getApplicationContext();
+                    Thread deletionWorker = new Thread(() -> {
+                        Exception failure = null;
+                        try {
+                            AndroidStoragePaths paths = new AndroidStoragePaths(appContext);
+                            InstallationManager manager = new InstallationManager(appContext);
+                            File internalRoot = paths.internalGameDataDirectory();
+                            File externalRoot = paths.externalGameDataDirectory();
+                            File internalInstall = new File(internalRoot, folder);
+                            File externalInstall = externalRoot == null ? null : new File(externalRoot, folder);
+                            long totalBytes = manager.libraryInstallDirectorySize(internalRoot, internalInstall);
+                            if (externalInstall != null) {
+                                totalBytes += manager.libraryInstallDirectorySize(externalRoot, externalInstall);
+                            }
+                            final long deletionTotal = totalBytes;
+                            final long[] deletedBytes = {0L};
+                            final java.util.concurrent.atomic.AtomicInteger lastPercent =
+                                    new java.util.concurrent.atomic.AtomicInteger(-1);
+                            InstallationManager.DeletionProgressListener progress = (deleted, total) -> {
+                                int percent = total > 0
+                                        ? (int) Math.min(100L, deleted * 100L / total) : -1;
+                                if (percent == lastPercent.getAndSet(percent)) return;
+                                runOnUiThread(() -> {
+                                    if (!isFinishing() && !isDestroyed()) {
+                                        updateIsoProgressPhase("ELIMINANDO ISO", percent, total <= 0);
+                                    }
+                                });
+                            };
+
+                            if (!manager.deleteLibraryInstallDirectory(internalRoot, internalInstall,
+                                    progress, deletionTotal, deletedBytes)
+                                    || (externalInstall != null
+                                    && !manager.deleteLibraryInstallDirectory(externalRoot, externalInstall,
+                                    progress, deletionTotal, deletedBytes))) {
+                                throw new java.io.IOException("No se pudieron eliminar todos los archivos de la instalación.");
+                            }
+
+                            synchronized (GameLibraryStore.LOCK) {
+                                GameLibraryStore store = new GameLibraryStore(appContext);
+                                GameLibraryCatalog catalog = new GameLibraryCatalog(store);
+                                if (!store.removeFolder(catalog.withoutFolder(folder), folder)) {
+                                    throw new java.io.IOException("No se pudo actualizar la biblioteca.");
+                                }
+                            }
+                        } catch (Exception error) {
+                            failure = error;
+                            DiagnosticsManager.record("Error al eliminar una instalación de la biblioteca: "
+                                    + error.getMessage());
+                        }
+
+                        final Exception deletionError = failure;
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) return;
+                            isoExtracting = false;
+                            hideExtractionProgress();
+                            if (deletionError == null) {
+                                Toast.makeText(this, "ISO eliminada de la biblioteca.", Toast.LENGTH_SHORT).show();
+                            } else {
+                                Toast.makeText(this, "No se pudo eliminar la ISO: "
+                                        + deletionError.getMessage(), Toast.LENGTH_LONG).show();
+                            }
+                            refreshLibraryPanel();
+                        });
+                    }, "DragonLR-ISO-Delete");
+                    try {
+                        deletionWorker.start();
+                    } catch (RuntimeException error) {
+                        isoExtracting = false;
+                        hideExtractionProgress();
+                        DiagnosticsManager.record("No se pudo iniciar el borrado de la ISO: " + error.getMessage());
+                        Toast.makeText(this, "No se pudo iniciar la eliminación de la ISO.",
+                                Toast.LENGTH_LONG).show();
+                    }
+                }).show();
+    }
+
+
+    private void selectLibraryEntry(String folder) {
+        if (isoExtracting) return;
+        libraryStore().selectFolder(folder);
+        refreshLibraryPanel();
+        Toast.makeText(this, "ISO seleccionada.", Toast.LENGTH_SHORT).show();
+    }
+
+    private JSONObject selectedLibraryEntry() {
+        return libraryCatalog().selectedEntry();
+    }
+
+    private void launchSelectedGame() {
+        if (isoExtracting) return;
+        JSONObject entry = selectedLibraryEntry();
+        if (entry == null) {
+            Toast.makeText(this, "Primero importa y selecciona una ISO en Biblioteca.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        String folder = entry.optString("folder", "");
+        if (folder.isEmpty() || !installationManager().isInstalled(folder)) {
+            Toast.makeText(this, "Esta ISO todavía no está extraída. Vuelve a importarla desde Biblioteca.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        DiagnosticsManager.record("Iniciando juego desde la instalación: " + folder);
+        Intent game = new Intent(this, GameActivity.class);
+        game.putExtra(EXTRA_INSTALL_FOLDER, folder);
+        game.putExtra("dragonlr.diagnostic.path", DiagnosticsManager.activeLogPath(this));
+        DiagnosticsManager.record("Lanzando motor nativo. Instalacion: " + folder);
+        startActivity(game);
+    }
+
+
+    private void openIsoPicker() {
+        if (isoExtracting) return;
+        Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        picker.addCategory(Intent.CATEGORY_OPENABLE);
+        picker.setType("*/*");
+        picker.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {
+                "application/x-iso9660-image", "application/octet-stream"
+        });
+        picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(picker, REQUEST_IMPORT_ISO);
+    }
+
+    private String displayName(Uri uri) {
+        String name = null;
+        try (Cursor cursor = getContentResolver().query(uri,
+                new String[] { android.provider.OpenableColumns.DISPLAY_NAME }, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
+                if (index >= 0) name = cursor.getString(index);
+            }
+        } catch (Exception ignored) { }
+        if (name == null || name.trim().isEmpty()) name = "Budokai Tenkaichi 3.iso";
+        return name;
+    }
+
+
+
+    private void importIso(Uri uri) {
+        if (!IsoExtractionService.tryBeginRequest()) {
+            Toast.makeText(this, "Ya hay una importación ISO en curso.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final String originalName = displayName(uri);
+        final android.content.Context appContext = getApplicationContext();
+        final File libraryDirectory = new AndroidStoragePaths(appContext).externalLibraryDirectory();
+        final android.content.ContentResolver resolver = appContext.getContentResolver();
+        final WeakReference<LauncherActivity> activityRef = new WeakReference<>(this);
+        showExtractionProgress();
+        updateIsoProgressPhase("COPIANDO ISO", 0, false);
+        Thread importWorker = new Thread(() -> {
+            try {
+                final File copiedIso = IsoImportService.copy(
+                        resolver, libraryDirectory, uri, originalName,
+                        new GameLibraryCatalog(new GameLibraryStore(appContext)).referencedIsoNames(),
+                        (copied, total) -> {
+                            LauncherActivity activity = activityRef.get();
+                            if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
+                                int percent = total > 0 ? (int) Math.min(100, copied * 100L / total) : -1;
+                                activity.runOnUiThread(() -> {
+                                    LauncherActivity current = activityRef.get();
+                                    if (current != null && !current.isFinishing() && !current.isDestroyed()) {
+                                        current.updateIsoProgressPhase("COPIANDO ISO", percent, total <= 0);
+                                    }
+                                });
+                            }
+                        });
+                LauncherActivity activity = activityRef.get();
+                if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+                    copiedIso.delete();
+                    IsoExtractionService.endRequest();
+                    return;
+                }
+                activity.runOnUiThread(() -> {
+                    LauncherActivity current = activityRef.get();
+                    if (current == null || current.isFinishing() || current.isDestroyed()) {
+                        copiedIso.delete();
+                        IsoExtractionService.endRequest();
+                        return;
+                    }
+                    current.beginIsoExtraction(copiedIso, originalName);
+                });
+            } catch (Throwable error) {
+                // Errors must release the request too, or imports stay blocked until the process dies.
+                IsoExtractionService.endRequest();
+                final String message = error.getMessage() != null ? error.getMessage() : "error de lectura";
+                LauncherActivity activity = activityRef.get();
+                if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
+                    activity.runOnUiThread(() -> {
+                        LauncherActivity current = activityRef.get();
+                        if (current != null && !current.isFinishing() && !current.isDestroyed()) {
+                            current.isoExtracting = false;
+                            current.hideExtractionProgress();
+                            Toast.makeText(current, "No se pudo importar la ISO: "
+                                    + message, Toast.LENGTH_LONG).show();
+                        }
+                    });
+                }
+            }
+        }, "DragonLR-ISO-Import");
+        try {
+            importWorker.start();
+        } catch (RuntimeException error) {
+            IsoExtractionService.endRequest();
+            hideExtractionProgress();
+            Toast.makeText(this, "No se pudo iniciar la importación ISO.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void beginIsoExtraction(File iso, String originalName) {
+        if (isoExtracting) {
+            iso.delete();
+            IsoExtractionService.endRequest();
+            return;
+        }
+        isoExtracting = true;
+        updateIsoProgressPhase("EXTRAYENDO ISO", 0, false);
+        final android.content.Context appContext = getApplicationContext();
+        final File nativeRoot = new AndroidStoragePaths(appContext).internalFilesDirectory();
+        final WeakReference<LauncherActivity> activityRef = new WeakReference<>(this);
+
+        Thread extractionWorker = new Thread(() -> {
+            final IsoExtractionService.Result result;
+            try {
+                File installerLog = DiagnosticsManager.createInstallerLog(appContext);
+                DiagnosticsManager.record("Inicio de diagnóstico de instalación ISO: " + originalName);
+                result = IsoExtractionService.extractNext(new InstallationManager(appContext),
+                        new GameLibraryCatalog(new GameLibraryStore(appContext)).readEntries(),
+                        nativeRoot, iso, installerLog.getAbsolutePath(), percent -> {
+                            LauncherActivity activity = activityRef.get();
+                            if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
+                                activity.runOnUiThread(() -> {
+                                    LauncherActivity current = activityRef.get();
+                                    if (current != null && !current.isFinishing() && !current.isDestroyed()) {
+                                        current.updateIsoProgressPhase("EXTRAYENDO ISO", percent, false);
+                                    }
+                                });
+                            }
+                        });
+                DiagnosticsManager.record(result.success
+                        ? "Extracción ISO completada."
+                        : "Extracción ISO detenida: " + result.error);
+                if (result.success) {
+                    // Persist the entry first: the ISO copy is kept unless the install is registered.
+                    new GameLibraryCatalog(new GameLibraryStore(appContext))
+                            .addInstalledEntry(originalName, result.installFolder);
+                    if (iso.isFile() && !iso.delete()) {
+                        DiagnosticsManager.record("No se pudo eliminar la ISO temporal tras extraer: "
+                                + iso.getName());
+                    }
+                }
+            } catch (Throwable error) {
+                // Preserve the source ISO: native extraction may still be using it after an unexpected Java failure.
+                LauncherActivity activity = activityRef.get();
+                if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
+                    activity.runOnUiThread(() -> {
+                        LauncherActivity current = activityRef.get();
+                        if (current == null || current.isFinishing() || current.isDestroyed()) return;
+                        current.isoExtracting = false;
+                        current.hideExtractionProgress();
+                        Toast.makeText(current, "La instalación de la ISO falló: "
+                                + error.getMessage(), Toast.LENGTH_LONG).show();
+                    });
+                }
+                return;
+            } finally {
+                IsoExtractionService.endRequest();
+            }
+
+            LauncherActivity activity = activityRef.get();
+            if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
+                activity.runOnUiThread(() -> {
+                    LauncherActivity current = activityRef.get();
+                    if (current == null || current.isFinishing() || current.isDestroyed()) return;
+                    current.isoExtracting = false;
+                    current.hideExtractionProgress();
+                    if (result.success) {
+                        Toast.makeText(current, "ISO extraída y añadida a la biblioteca.",
+                                Toast.LENGTH_LONG).show();
+                        if (current.activePanel == 2) current.refreshLibraryPanel();
+                    } else {
+                        Toast.makeText(current, "No se pudo extraer la ISO: "
+                                + (result.error.isEmpty() ? "error desconocido" : result.error),
+                                Toast.LENGTH_LONG).show();
+                    }
+                });
+            }
+        }, "DragonLR-ISO-Extract");
+        try {
+            extractionWorker.start();
+        } catch (RuntimeException error) {
+            isoExtracting = false;
+            IsoExtractionService.endRequest();
+            hideExtractionProgress();
+            Toast.makeText(this, "No se pudo iniciar el proceso de extracción.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void showExtractionProgress() {
+        if (currentMenuRoot == null) return;
+        extractionProgressView = new LinearLayout(this);
+        extractionProgressView.setOrientation(LinearLayout.VERTICAL);
+        extractionProgressView.setPadding(dp(12), dp(8), dp(12), dp(8));
+        extractionProgressView.setBackground(panelBackground(Color.argb(190, 8, 10, 17), 8));
+
+        extractionProgressLabel = createPanelText("COPIANDO ISO · PREPARANDO", 12, HIGHLIGHT_COLOR);
+        extractionProgressView.addView(extractionProgressLabel,
+                new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        extractionProgressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        extractionProgressBar.setMax(100);
+        extractionProgressBar.setIndeterminate(true);
+        extractionProgressBar.setVisibility(View.VISIBLE);
+        extractionProgressBar.setMinimumHeight(dp(10));
+        extractionProgressBar.setProgress(0);
+        extractionProgressBar.setProgressTintList(ColorStateList.valueOf(HIGHLIGHT_COLOR));
+        extractionProgressBar.setProgressBackgroundTintList(ColorStateList.valueOf(Color.argb(90, 255, 255, 255)));
+        extractionProgressView.addView(extractionProgressBar,
+                new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(12)));
+
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(360)),
+                FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        params.leftMargin = dp(16);
+        params.rightMargin = dp(16);
+        extractionProgressView.setElevation(dp(16));
+        extractionProgressView.setVisibility(View.VISIBLE);
+        currentMenuRoot.addView(extractionProgressView, params);
+        extractionProgressView.bringToFront();
+    }
+
+    private void updateIsoProgressPhase(String phase, int percent, boolean indeterminate) {
+        if (extractionProgressBar == null || extractionProgressLabel == null) return;
+        extractionProgressLabel.setText(launcherText(indeterminate || percent < 0
+                ? phase + " · EN CURSO" : phase + " · " + percent + "%"));
+        extractionProgressBar.setIndeterminate(indeterminate || percent < 0);
+        if (!indeterminate && percent >= 0) extractionProgressBar.setProgress(Math.max(0, Math.min(100, percent)));
+        extractionProgressView.setVisibility(View.VISIBLE);
+        extractionProgressView.bringToFront();
+    }
+
+    private void hideExtractionProgress() {
+        if (extractionProgressView != null && currentMenuRoot != null) {
+            currentMenuRoot.removeView(extractionProgressView);
+        }
+        extractionProgressView = null;
+        extractionProgressBar = null;
+        extractionProgressLabel = null;
+    }
+
+    private void deleteRecursively(File file) {
+        ModFileStore.deleteRecursively(file);
+    }
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_TTT_GAME_ISO) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                importTttIsoFile(data.getData());
+            }
+            return;
+        }
+        if (requestCode == REQUEST_TTT_EBOOT_ORIGINAL || requestCode == REQUEST_TTT_EBOOT_DECRYPTED) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                importTttBootFile(data.getData(), requestCode == REQUEST_TTT_EBOOT_DECRYPTED);
+            }
+            return;
+        }
+        if (requestCode == REQUEST_INSTALL_CHARACTER) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                Uri uri = data.getData();
+                File mods = sharedModsDirectory();
+                new Thread(() -> {
+                    CharacterReplacementInstaller.Result result;
+                    try (InputStream input = getContentResolver().openInputStream(uri)) {
+                        result = mods == null || input == null
+                                ? new CharacterReplacementInstaller.Result(false, "No se pudo abrir el paquete o la carpeta de mods.")
+                                : CharacterReplacementInstaller.install(mods, input);
+                    } catch (Exception error) {
+                        result = new CharacterReplacementInstaller.Result(false, "No se pudo leer el paquete: " + error.getMessage());
+                    }
+                    DiagnosticsManager.record("Paquete de personaje: " + result.message);
+                    CharacterReplacementInstaller.Result shown = result;
+                    runOnUiThread(() -> {
+                        new AlertDialog.Builder(this).setTitle("Instalar paquete de personaje")
+                                .setMessage(shown.message + (shown.ok ? "\n\nExperimental: se aplica al iniciar el juego. Si el juego falla, quita el reemplazo desde este mismo panel." : ""))
+                                .setPositiveButton("Aceptar", null).show();
+                        if (menuScreen == 3 && activePanel == 9) refreshSidePanel(9);
+                    });
+                }, "dragonlr-character-install").start();
+            }
+            return;
+        }
+        if (requestCode == REQUEST_EXPORT_LANGUAGE_TEMPLATE) {
+            File source = pendingTemplateSource;
+            pendingTemplateSource = null;
+            if (resultCode == RESULT_OK && data != null && data.getData() != null && source != null) {
+                try (java.io.OutputStream output = getContentResolver().openOutputStream(data.getData(), "wt")) {
+                    if (output == null) throw new java.io.IOException("No se pudo abrir el destino.");
+                    TranslationInstaller.copyTo(source, output);
+                    Toast.makeText(this, "Plantilla exportada. Traduce los campos \"text\" y cambia locale y name.", Toast.LENGTH_LONG).show();
+                } catch (Exception error) {
+                    DiagnosticsManager.record("Error exportando plantilla: " + error.getMessage());
+                    Toast.makeText(this, "No se pudo exportar la plantilla.", Toast.LENGTH_LONG).show();
+                }
+            }
+            return;
+        }
+        if (requestCode == REQUEST_IMPORT_LANGUAGE) {
+            if (resultCode == RESULT_OK && data != null) {
+                List<Uri> uris = new ArrayList<>();
+                ClipData clip = data.getClipData();
+                if (clip != null) {
+                    for (int i = 0; i < clip.getItemCount(); i++) {
+                        if (clip.getItemAt(i).getUri() != null) uris.add(clip.getItemAt(i).getUri());
+                    }
+                } else if (data.getData() != null) {
+                    uris.add(data.getData());
+                }
+                if (!uris.isEmpty()) importLanguageFiles(uris);
+            }
+            return;
+        }
+        if (requestCode == REQUEST_EXPORT_CONFIG) {
+            String json = pendingConfigExport;
+            pendingConfigExport = null;
+            if (resultCode == RESULT_OK && data != null && data.getData() != null && json != null) {
+                try (java.io.OutputStream output = getContentResolver().openOutputStream(data.getData(), "wt")) {
+                    if (output == null) throw new java.io.IOException("No se pudo abrir el destino.");
+                    output.write(json.getBytes("UTF-8"));
+                    Toast.makeText(this, "Configuración exportada.", Toast.LENGTH_SHORT).show();
+                } catch (Exception error) {
+                    DiagnosticsManager.record("Error exportando configuración: " + error.getMessage());
+                    Toast.makeText(this, "No se pudo exportar la configuración.", Toast.LENGTH_LONG).show();
+                }
+            }
+            return;
+        }
+        if (requestCode == REQUEST_IMPORT_CONFIG) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                try (InputStream input = getContentResolver().openInputStream(data.getData())) {
+                    JSONObject root = input == null ? null : ConfigProfiles.parse(input);
+                    if (root == null) {
+                        Toast.makeText(this, "El archivo no es una configuración de DragonLR.", Toast.LENGTH_LONG).show();
+                    } else {
+                        confirmApplyConfig(root, "el archivo importado");
+                    }
+                } catch (Exception error) {
+                    DiagnosticsManager.record("Error leyendo configuración: " + error.getMessage());
+                    Toast.makeText(this, "No se pudo leer el archivo.", Toast.LENGTH_LONG).show();
+                }
+            }
+            return;
+        }
+        if ((requestCode == REQUEST_MOD_FILES || requestCode == REQUEST_MOD_FOLDER)
+                && resultCode == RESULT_OK && data != null) {
+            if (requestCode == REQUEST_MOD_FOLDER) {
+                Uri selectedFolder = data.getData();
+                if (selectedFolder == null) return;
+                try {
+                    getContentResolver().takePersistableUriPermission(
+                            selectedFolder, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                } catch (SecurityException ignored) { }
+                importModFolder(selectedFolder, pendingModSection);
+            } else {
+                List<Uri> selectedFiles = new ArrayList<>();
+                ClipData clipData = data.getClipData();
+                if (clipData != null) {
+                    for (int i = 0; i < clipData.getItemCount(); i++) {
+                        Uri item = clipData.getItemAt(i).getUri();
+                        if (item != null && !selectedFiles.contains(item)) {
+                            selectedFiles.add(item);
+                        }
+                    }
+                } else if (data.getData() != null) {
+                    selectedFiles.add(data.getData());
+                }
+                if (selectedFiles.isEmpty()) return;
+                for (Uri selectedFile : selectedFiles) {
+                    try {
+                        getContentResolver().takePersistableUriPermission(
+                                selectedFile, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    } catch (SecurityException ignored) { }
+                }
+                importSelectedModFiles(selectedFiles, pendingModSection);
+            }
+            return;
+        }
+        if (requestCode == REQUEST_IMPORT_LAUNCHER_VIDEO && resultCode == RESULT_OK
+                && data != null && data.getData() != null) { importLauncherVideo(data.getData()); return; }
+        if (requestCode == REQUEST_IMPORT_LAUNCHER_MUSIC && resultCode == RESULT_OK
+                && data != null && data.getData() != null) {
+            importLauncherMusic(data.getData());
+            return;
+        }
+        if (requestCode == REQUEST_SAVE_LOG && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            try (java.io.OutputStream output = getContentResolver().openOutputStream(data.getData())) {
+                if (output != null) output.write(pendingLogText.getBytes("UTF-8"));
+                Toast.makeText(this, "Registro guardado como .txt.", Toast.LENGTH_SHORT).show();
+            } catch (Exception error) {
+                Toast.makeText(this, "No se pudo guardar el registro.", Toast.LENGTH_LONG).show();
+            }
+            pendingLogText = "";
+            return;
+        }
+        if (resultCode != RESULT_OK || data == null) return;
+        if (requestCode != REQUEST_IMPORT_ISO) return;
+        Uri uri = data.getData();
+        if (uri == null) return;
+        try {
+            getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (SecurityException ignored) { }
+        importIso(uri);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (!transitioning && menuScreen > 0) {
+            navigateBack();
+        }
+        // On the first launcher screen, keep the app open instead of exiting.
+    }
+
+    private int dp(float value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        DiagnosticsManager.record("Launcher en primer plano.");
+        DiagnosticsManager.importNativeLog(this);
+        startLauncherMusic();
+        if (launcherVideoPlayer != null && launcherVideoPrepared) {
+            try { if (!launcherVideoPlayer.isPlaying()) launcherVideoPlayer.start(); } catch (Exception ignored) { }
+        } else if (launcherVideoTexture != null && launcherVideoTexture.isAvailable()) {
+            startLauncherVideoPlayback(launcherVideoTexture.getSurfaceTexture());
+        }
+        if (menuScreen == 3 && activePanel == 5 && activeSidePanel != null) {
+            refreshSidePanel(5);
+        }
+    }
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        DiagnosticsManager.installCrashHandler(this);
+        DiagnosticsManager.startSession(this);
+        DiagnosticsManager.record("Launcher iniciado.");
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+        launcherTypeface = Typeface.createFromAsset(
+                getAssets(), "fonts/Barge-Black.otf");
+        applyImmersiveMode();
+        launcherContentHost = new FrameLayout(this);
+        launcherContentHost.setBackgroundColor(Color.BLACK);
+        setContentView(launcherContentHost);
+        DiagnosticsManager.importNativeLog(this);
+        cleanupRedundantIsoCopies();
+        migrateDownloadsToPrivateStorage();
+        showMainMenu();
+        startLauncherMusic();
+    }
+
+    /** Earlier versions saved downloaded Extra modules and map packs in the shared folders; they now live in private storage. */
+    private void migrateDownloadsToPrivateStorage() {
+        final android.content.Context appContext = getApplicationContext();
+        new Thread(() -> {
+            String moved = PrivateContentMigration.run(appContext);
+            if (!moved.isEmpty()) {
+                DiagnosticsManager.record("Descargas movidas al almacenamiento privado de la app: " + moved + ".");
+            }
+        }, "DragonLR-PrivateContent-Migration").start();
+    }
+
+    @Override
+    protected void onPause() {
+        releaseLauncherMusic();
+        if (launcherVideoPlayer != null) {
+            try { launcherVideoPlayer.pause(); } catch (Exception ignored) { }
+        }
+        super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        releaseLauncherMusic();
+        releaseLauncherVideoPlayback();
+        launcherArtworkBitmaps = null;
+        launcherVideoOverlayBitmap = null;
+        submenuArtworkBitmap = null;
+        DiagnosticsManager.record("Launcher Activity destruida; el registro unificado permanece abierto.");
+        super.onDestroy();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) applyImmersiveMode();
+        else clearHighlight();
+    }
+}

@@ -4,7 +4,8 @@
 #include "types.h"
 #include "sys/queue.h"
 
-#define JOB_MAX 4
+/* Eight battle jobs plus the old queue entry while a running job replaces itself. */
+#define JOB_MAX 9
 
 /* A queued job: any object whose second word is its step function. */
 typedef struct Job {
@@ -15,9 +16,11 @@ typedef struct Job {
 extern Queue *gJobQueue;
 
 void Job_Clear(void);
-void Job_Init(void);
+/* Returns 1 when the scheduler queue is ready, or 0 when its allocations fail. */
+s32 Job_Init(void);
 void Job_Destroy(void);
 s32 Job_Run(void);
+/* Returns 1 if stepped immediately, 0 if queued behind another job, or -1 if insertion failed. */
 s32 Job_Push(Job *job);
 s32 Job_GetCount(void);
 

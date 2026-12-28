@@ -31,10 +31,12 @@ extern void Mpeg2_Close(Mpeg2 *m);
 
 static Mpeg2 *sMovie;
 static int sStarted, sEnd;
+static unsigned sMovieFrames;
 static uint8_t sFrame[MOVIE_W * MOVIE_H * 4];
 
 static void movie_close(void) {
     if (sMovie != NULL) {
+        fprintf(stderr, "[media][movie] closing path=%s delivered_frames=%u\n", gPortMoviePath, sMovieFrames);
         Mpeg2_Close(sMovie);
         sMovie = NULL;
     }
@@ -45,12 +47,28 @@ static void movie_close(void) {
 static void movie_start(void) {
     sStarted = 1;
     sEnd = 1;
+    sMovieFrames = 0;
     /* without a window too when recorded input is played back: the movie has to take the same number of frames */
-    if ((!GsGpu_Enabled() && getenv("BT3_PAD_PLAY") == NULL) || gPortMoviePath[0] == '\0' || getenv("BT3_NOMOVIE") != NULL || Port_NetSession()) {
+    if (!GsGpu_Enabled() && getenv("BT3_PAD_PLAY") == NULL) {
+        fprintf(stderr, "[media][movie] skipped: GPU/window unavailable\n");
         return;
     }
+    if (gPortMoviePath[0] == '\0') {
+        fprintf(stderr, "[media][movie] skipped: movie path is empty\n");
+        return;
+    }
+    if (getenv("BT3_NOMOVIE") != NULL) {
+        fprintf(stderr, "[media][movie] skipped: BT3_NOMOVIE is set\n");
+        return;
+    }
+    if (Port_NetSession()) {
+        fprintf(stderr, "[media][movie] skipped: network session\n");
+        return;
+    }
+    fprintf(stderr, "[media][movie] opening path=%s expected=%dx%d\n", gPortMoviePath, MOVIE_W, MOVIE_H);
     sMovie = Mpeg2_Open(gPortMoviePath);
     sEnd = sMovie == NULL;
+    fprintf(stderr, "[media][movie] decoder %s\n", sMovie != NULL ? "ready" : "failed");
 }
 
 int sceMpegInit(void) { return 0; }
@@ -79,9 +97,25 @@ int sceMpegGetPicture(void *mp, void *rgb, int blocks) {
     if (!sStarted) {
         movie_start();
     }
-    if (sMovie == NULL || !Mpeg2_Next(sMovie, sFrame) || Mpeg2_Width(sMovie) != MOVIE_W || Mpeg2_Height(sMovie) != MOVIE_H) {
+    if (sMovie == NULL) {
+        fprintf(stderr, "[media][movie] frame request without decoder\n");
         sEnd = 1;
         return -1;
+    }
+    if (!Mpeg2_Next(sMovie, sFrame)) {
+        fprintf(stderr, "[media][movie] decoder returned no picture after %u frames\n", sMovieFrames);
+        sEnd = 1;
+        return -1;
+    }
+    if (Mpeg2_Width(sMovie) != MOVIE_W || Mpeg2_Height(sMovie) != MOVIE_H) {
+        fprintf(stderr, "[media][movie] unexpected picture size=%dx%d expected=%dx%d after=%u frames\n",
+                Mpeg2_Width(sMovie), Mpeg2_Height(sMovie), MOVIE_W, MOVIE_H, sMovieFrames);
+        sEnd = 1;
+        return -1;
+    }
+    sMovieFrames++;
+    if (sMovieFrames == 1 || (sMovieFrames % 120u) == 0) {
+        fprintf(stderr, "[media][movie] delivering frame=%u blocks=%d\n", sMovieFrames, blocks);
     }
     for (i = 0; i < cols; i++) {
         for (j = 0; j < rows && i * rows + j < blocks; j++) {

@@ -42,6 +42,7 @@ typedef struct GsState {
 } GsState;
 
 extern GsState gGs;
+extern uint32_t gGsMemEpoch; /* see gs_core.c */
 extern uint32_t gGsPageGen[512]; /* bumped whenever an upload writes into that 8 KB page of GS memory */
 extern unsigned gGsFrame;
 

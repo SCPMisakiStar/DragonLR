@@ -173,7 +173,10 @@
 /* Partial view of a fighter (0x1600 bytes). */
 typedef struct BtlActIChr {
     /* 0x0000 */ s32 player;
-    /* 0x0004 */ u8 unk4[0x3D0 - 0x4];
+    /* 0x0004 */ s32 pad;
+    /* 0x0008 */ s32 side;
+    /* 0x000C */ s32 objId;
+    /* 0x0010 */ u8 unk10[0x3D0 - 0x10];
     /* 0x03D0 */ s32 work[0x14];     /* per-action scratch, zeroed on every action switch */
     /* 0x0420 */ u8 unk420[0x964 - 0x420];
     /* 0x0964 */ s32 actionFrame;    /* frames spent in the current action */

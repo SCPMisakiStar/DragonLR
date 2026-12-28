@@ -13,7 +13,8 @@ android {
     ndkVersion = System.getenv("BT3_NDK_VERSION") ?: "27.2.12479018"
 
     defaultConfig {
-        applicationId "com.dragonlr.bt3"
+        // Keep the original application ID used before the accidental package-ID change.
+        applicationId "com.tenkaichi.duo"
         minSdk 29
         targetSdk 35
         versionCode((System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger())
@@ -22,7 +23,7 @@ android {
     }
     sourceSets {
         main {
-            java.srcDirs += "sdl-java" // SDL's own Java sources, of the version libSDL3.so is built from
+            java.srcDirs = ["../../engines/bt3/android/java", "../../engines/ttt/android/java", "sdl-java"] // SDL's own Java sources, of the version libSDL3.so is built from
             // Package a generated copy so compression never modifies the original source assets.
             assets.srcDirs = ["$buildDir/generated/compressedAssets"]
         }
@@ -58,7 +59,8 @@ tasks.register("compressGoldAssets", Exec) {
     dependsOn("prepareCompressedAssets")
     commandLine "python3",
             rootProject.file("compress_gold_assets.py"),
-            new File(compressedAssetsDir.get().asFile, "touch_controls/dualshock_custom").absolutePath
+            new File(compressedAssetsDir.get().asFile, "touch_controls/dualshock_custom").absolutePath,
+            new File(compressedAssetsDir.get().asFile, "launcher").absolutePath
 }
 tasks.named("preBuild").configure {
     dependsOn("compressGoldAssets")

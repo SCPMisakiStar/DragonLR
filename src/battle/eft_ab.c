@@ -137,6 +137,9 @@ extern EftAbView *gBtlCamView;
 void EftOrbTailMgr_Update(void) {
     s32 i;
 
+    if (gEftOrbTail == NULL || gEftOrbTail->mgr == NULL) {
+        return;
+    }
     gEftOrbTail->mgr->tex.ready = 0;
     for (i = 0; i < 3; i++) {
         gEftOrbTail->mgr->burstTex[i].ready = 0;
@@ -149,7 +152,12 @@ void EftOrbTailMgr_Reset(void) {
 
 /* Manager term callback: frees the module's data. */
 void EftOrbTailMgr_Term(void) {
-    BtlPool_Free(BtlPool_GetCurrent(), gEftOrbTail->mgr);
+    if (gEftOrbTail == NULL) {
+        return;
+    }
+    if (gEftOrbTail->mgr != NULL) {
+        BtlPool_Free(BtlPool_GetCurrent(), gEftOrbTail->mgr);
+    }
     BtlPool_Free(BtlPool_GetCurrent(), gEftOrbTail);
     gEftOrbTail = NULL;
 }

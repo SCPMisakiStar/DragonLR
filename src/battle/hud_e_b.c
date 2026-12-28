@@ -1118,6 +1118,13 @@ void HudPrompt_ClearButton(s32 side) {
    BtlMenu_SetScript2 selects for the side's fighter, at namePos, with nameFade as alpha. A name whose alpha reached 0
    is dropped. */
 void HudPrompt_DrawNames(void) {
+#ifdef PORT
+    /* The technique name is native text; hide only this text when a HUD mod replaces it. */
+    extern int Mods_HudHidden(void);
+    if ((Mods_HudHidden() & 256) != 0) {
+        return;
+    }
+#endif
     s32 i;
 
     for (i = 0; i < 2; i++) {

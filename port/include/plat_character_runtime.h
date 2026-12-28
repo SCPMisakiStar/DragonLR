@@ -17,8 +17,13 @@ void PortCharacterRuntime_Clear(int side);
 int PortCharacterRuntime_Get(int side, uint32_t *runtime_id, int *base_character_id);
 int PortCharacterRuntime_IsBound(int side);
 
-/* Loads one role for the package bound to this side. Caller owns and must release the result. */
+/* Loads one legacy role for the package bound to this side. Caller owns the result. */
 int PortCharacterRuntime_Load(int side, PortCharacterResource role,
                               PortCharacterResourceData *out);
+/* Loads any manifest-allow-listed package asset for the package bound to this side.
+   This does not alter the stock resource IDs or the six legacy role mappings.
+   Caller owns the result and releases it with PortCharacterLoader_ReleaseAsset(). */
+int PortCharacterRuntime_LoadAsset(int side, const char *relative_path,
+                                   PortCharacterAssetData *out);
 
 #endif
