@@ -30,6 +30,7 @@ enum {
     LAN_INPUT = 3,
     LAN_BYE = 4,
     LAN_DISCOVERY = 5,
+    LAN_SYNC = 6,
     LAN_DISCOVERY_PORT = 28001,
     LAN_PAD_BYTES = 18,
     LAN_HEADER_BYTES = 10,
@@ -254,9 +255,58 @@ static void close_socket(void) {
 }
 
 static unsigned lan_tick_reset_margin(unsigned base) {
-    /* Ignore small packet reordering; a match restart moves the counter back
-       by far more than a short UDP receive backlog can account for. */
     return base > 120u ? 120u : 8u;
+}
+
+/*
+ * Both peers enter this barrier after their local engine tick counter rewinds.
+ * Repeated SYNC frames tolerate UDP loss. A first INPUT from the peer is also
+ * a valid response: it proves the peer received our SYNC and committed the
+ * reciprocal tick bases. No unilateral phase adjustment is permitted.
+ */
+static int lan_sync_ticks(unsigned local_tick, uint8_t *early_pad,
+                          unsigned *early_tick, int *have_early) {
+    uint64_t deadline = now_ns() + (uint64_t)LAN_TICK_TIMEOUT_MS * 1000000ull;
+    uint64_t last_send = 0;
+    uint8_t type, remote[LAN_PAD_BYTES];
+    unsigned remote_tick = 0;
+    int got_peer_sync = 0;
+
+    *have_early = 0;
+    fprintf(stderr, "bt3: [CONEXION][LAN] barrera SYNC iniciada tick_local=%u\\n", local_tick);
+    while (sActive && now_ns() < deadline && !got_peer_sync) {
+        uint64_t now = now_ns();
+        if (last_send == 0 || now - last_send >= 4000000ull) {
+            if (!send_packet(LAN_SYNC, local_tick, NULL)) return 0;
+            last_send = now;
+        }
+        while (receive_packet(&type, &remote_tick, remote)) {
+            if (type == LAN_BYE) return 0;
+            if (type == LAN_SYNC) {
+                got_peer_sync = 1;
+                break;
+            }
+            if (type == LAN_INPUT) {
+                got_peer_sync = 1;
+                memcpy(early_pad, remote, LAN_PAD_BYTES);
+                *early_tick = remote_tick;
+                *have_early = 1;
+                break;
+            }
+        }
+        if (!got_peer_sync) SDL_Delay(1);
+    }
+    if (!got_peer_sync) {
+        fprintf(stderr, "bt3: [CONEXION][LAN] timeout en barrera SYNC tick=%u\\n", local_tick);
+        return 0;
+    }
+    sTickLocalBase = local_tick;
+    sTickRemoteBase = remote_tick;
+    sTickMapReady = 1;
+    sTickAdjustPending = 0;
+    fprintf(stderr, "bt3: [CONEXION][LAN] barrera SYNC completada base_local=%u base_remota=%u\\n",
+            sTickLocalBase, sTickRemoteBase);
+    return 1;
 }
 
 static int lan_remote_tick_matches(unsigned local_tick, unsigned remote_tick) {
@@ -265,44 +315,17 @@ static int lan_remote_tick_matches(unsigned local_tick, unsigned remote_tick) {
         sTickLocalBase = local_tick;
         sTickRemoteBase = remote_tick;
         sTickMapReady = 1;
-        fprintf(stderr, "bt3: [CONEXION][LAN] sincronizacion de ticks local=%u remoto=%u\\n",
-                sTickLocalBase, sTickRemoteBase);
+        fprintf(stderr, "bt3: [CONEXION][LAN] sincronizacion inicial local=%u remoto=%u\\n",
+                local_tick, remote_tick);
         return 1;
     }
-
-    /* The engine restarts its frame counter when it leaves the lobby and
-       starts the actual match. Rebase only after BOTH peers have restarted;
-       this avoids accepting an old lobby packet while the other side is
-       still transitioning. */
     if (local_tick < sTickLocalBase &&
-        sTickLocalBase - local_tick > lan_tick_reset_margin(sTickLocalBase) &&
-        remote_tick < sTickRemoteBase &&
-        sTickRemoteBase - remote_tick > lan_tick_reset_margin(sTickRemoteBase)) {
-        fprintf(stderr, "bt3: [CONEXION][LAN] reinicio de partida; nueva base local=%u remoto=%u (anterior local=%u remoto=%u)\\n",
-                local_tick, remote_tick, sTickLocalBase, sTickRemoteBase);
-        sTickLocalBase = local_tick;
-        sTickRemoteBase = remote_tick;
-        sTickAdjustPending = 1;
-        return 1;
+        sTickLocalBase - local_tick > lan_tick_reset_margin(sTickLocalBase)) {
+        return 0; /* A reset must pass through the coordinated SYNC barrier. */
     }
-
+    if (local_tick < sTickLocalBase) return 0;
     expected = sTickRemoteBase + (local_tick - sTickLocalBase);
-    if (remote_tick == expected) {
-        return 1;
-    }
-    /* The two engines can leave the lobby on adjacent VBlanks. Once both
-       counters have reset, learn that stable one-tick phase difference once;
-       do not weaken normal tick validation for the rest of the session. */
-    if (sTickAdjustPending && (remote_tick == expected - 1u || remote_tick == expected + 1u) &&
-        local_tick >= sTickLocalBase) {
-        unsigned old_base = sTickRemoteBase;
-        sTickRemoteBase = remote_tick - (local_tick - sTickLocalBase);
-        sTickAdjustPending = 0;
-        fprintf(stderr, "bt3: [CONEXION][LAN] ajuste de fase de un tick: base remota %u -> %u (local=%u remoto=%u esperado=%u)\n",
-                old_base, sTickRemoteBase, local_tick, remote_tick, expected);
-        return 1;
-    }
-    return 0;
+    return remote_tick == expected;
 }
 
 static int lan_active(void) { return sActive; }
@@ -454,6 +477,16 @@ static void lan_begin_tick(unsigned tick) {
         memset(sLocal + 6, 0, LAN_PAD_BYTES - 6);
     }
     sHaveRemote = 0;
+    if (sTickMapReady && tick < sTickLocalBase &&
+        sTickLocalBase - tick > lan_tick_reset_margin(sTickLocalBase)) {
+        if (!lan_sync_ticks(tick, sRemote, &remote_tick, &sHaveRemote)) {
+            fprintf(stderr, "bt3: LAN: synchronization barrier failed at tick %u\\n", tick);
+            send_packet(LAN_BYE, tick, NULL);
+            close_socket();
+            if (Port_SessionAsked()) Port_SessionReturn();
+            return;
+        }
+    }
     deadline = now_ns() + (uint64_t)LAN_TICK_TIMEOUT_MS * 1000000ull;
     last_send = 0;
     while (sActive && now_ns() < deadline) {
