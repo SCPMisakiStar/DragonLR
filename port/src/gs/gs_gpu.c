@@ -2630,6 +2630,31 @@ static int sPresentBusy, sPresentQuit;
 static uint64_t sPresentSubmitNs, sPresentFlushNs;
 static unsigned sPresentFrames;
 
+/* Capture SDL submission failures at the call site. SDL errors are thread-local; read them immediately. */
+static int gpu_submit_checked(SDL_GPUCommandBuffer *cmd, const char *where) {
+    SDL_ClearError();
+    if (!SDL_SubmitGPUCommandBuffer(cmd)) {
+        const char *error = SDL_GetError();
+        fprintf(stderr, "bt3: gpu-submit-failed path=%s frame=%u error=%s\n",
+                where != NULL ? where : "unknown", gGsFrame,
+                error != NULL && error[0] != '\0' ? error : "(no SDL error)");
+        return 0;
+    }
+    return 1;
+}
+
+static SDL_GPUFence *gpu_submit_fence_checked(SDL_GPUCommandBuffer *cmd, const char *where) {
+    SDL_ClearError();
+    SDL_GPUFence *fence = gpu_submit_fence_checked(cmd, "readback-or-lag-probe");
+    if (fence == NULL) {
+        const char *error = SDL_GetError();
+        fprintf(stderr, "bt3: gpu-submit-fence-failed path=%s frame=%u error=%s\n",
+                where != NULL ? where : "unknown", gGsFrame,
+                error != NULL && error[0] != '\0' ? error : "(no SDL error)");
+    }
+    return fence;
+}
+
 static int SDLCALL present_main(void *arg) {
     (void)arg;
     SDL_LockMutex(sPresentMu);
@@ -2647,7 +2672,7 @@ static int SDLCALL present_main(void *arg) {
         sPresentBusy = 1;
         SDL_UnlockMutex(sPresentMu);
         t0 = gpu_now();
-        SDL_SubmitGPUCommandBuffer(c);
+        gpu_submit_checked(c, "present-thread");
         dt = gpu_now() - t0;
         SDL_LockMutex(sPresentMu);
         sPresentSubmitNs += dt;
@@ -3085,7 +3110,7 @@ static void vk_frame_end(void) {
     /* uploads: this frame's vertices and the textures decoded for it */
     copy = SDL_BeginGPUCopyPass(cmd);
     if (copy == NULL) {
-        SDL_SubmitGPUCommandBuffer(cmd);
+        gpu_submit_checked(cmd, "auxiliary");
         frame_discard();
         return;
     }
@@ -4101,7 +4126,7 @@ static void vk_frame_end(void) {
                             if (cp != NULL) {
                                 SDL_DownloadFromGPUTexture(cp, &src, &dst);
                                 SDL_EndGPUCopyPass(cp);
-                                fence = SDL_SubmitGPUCommandBufferAndAcquireFence(c2);
+                                fence = gpu_submit_fence_checked(c2, "screenshot");
                                 if (fence != NULL) {
                                     SDL_WaitForGPUFences(sDev, true, &fence, 1);
                                     SDL_ReleaseGPUFence(sDev, fence);
