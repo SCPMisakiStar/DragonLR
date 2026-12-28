@@ -2,7 +2,7 @@ name: Android integration validation
 
 on:
   push:
-    branches: [integration/android-reconstruction]
+    branches: [integration/android-reconstruction, Alesus-Test-Extras]
     paths:
       - "port/engines/bt3/android/java/com/dragonlr/bt3/LauncherActivity.java"
       - "port/engines/ttt/android/java/com/tenkaichiduo/ttt/TttBootFileStore.java"
