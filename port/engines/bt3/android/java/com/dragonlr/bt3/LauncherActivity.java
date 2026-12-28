@@ -138,6 +138,17 @@ public class LauncherActivity extends Activity {
                 .replace("INSTALADO", "INSTALLED").replace("OCULTA", "HIDDEN");
     }
 
+    private String launcherTextLines(String value) {
+        if (value == null) return null;
+        String[] lines = value.split("\\n", -1);
+        StringBuilder translated = new StringBuilder(value.length());
+        for (int i = 0; i < lines.length; i++) {
+            if (i > 0) translated.append('\\n');
+            translated.append(launcherText(lines[i]));
+        }
+        return translated.toString();
+    }
+
     private static final Map<String, String> ENGLISH_LAUNCHER_TEXT = createEnglishLauncherText();
 
     private static Map<String, String> createEnglishLauncherText() {
@@ -536,6 +547,46 @@ public class LauncherActivity extends Activity {
             {"No se pudo crear la carpeta de idiomas.","Could not create the language folder."},{"No se pudo guardar el archivo.","Could not save the file."},
             {"No es un JSON válido.","This is not valid JSON."},{"No se pudo leer: ","Could not read: "},
             {"No se pudo crear la carpeta de registro.","Could not create the log folder."},{"No se pudo reemplazar la ISO anterior.","Could not replace the previous ISO."},
+            {"ISO de juego: ","Game ISO: "},{"EBOOT original: ","Original EBOOT: "},{"ELF MIPS descifrado: ","Decrypted MIPS ELF: "},
+            {" bytes importados"," bytes imported"},{"no seleccionada","not selected"},{"no seleccionado","not selected"},
+            {"El archivo supera el límite de 64 MiB.","The file exceeds the 64 MiB limit."},{"El archivo está vacío o es demasiado pequeño.","The file is empty or too small."},
+            {"El archivo no parece un ELF MIPS de 32 bits little-endian. El archivo se rechazó.","The file does not appear to be a 32-bit little-endian MIPS ELF. It was rejected."},
+            {"La ISO supera el límite de 4 GiB.","The ISO exceeds the 4 GiB limit."},{"La imagen es demasiado pequeña para ser una ISO de PSP.","The image is too small to be a PSP ISO."},
+            {"No se encontró el descriptor ISO-9660 esperado en el sector 16.","The expected ISO-9660 descriptor was not found at sector 16."},
+            {"No se pudo preparar la instalación.","Could not prepare the installation."},{"Todavía no existe el Release Android ARM64 de TTTRecomp.","The TTTRecomp Android ARM64 release does not exist yet."},
+            {"GitHub respondió HTTP ","GitHub returned HTTP "},{"El Release no contiene ","The release does not contain "},
+            {"El Release no publica un SHA-256 verificable para el paquete.","The release does not publish a verifiable SHA-256 for the package."},
+            {"No se pudo descargar el paquete del Release.","Could not download the release package."},{"El paquete supera el límite de tamaño permitido.","The package exceeds the allowed size limit."},
+            {"La verificación SHA-256 del paquete falló.","The package SHA-256 verification failed."},{"El paquete no contiene el runtime Android y su manifiesto.","The package does not contain the Android runtime and its manifest."},
+            {"El paquete no corresponde al formato Android ARM64 esperado.","The package does not match the expected Android ARM64 format."},
+            {"La biblioteca del motor no es un ELF compartido Android ARM64 válido.","The engine library is not a valid Android ARM64 shared ELF."},
+            {"No se pudo preparar la actualización del motor.","Could not prepare the engine update."},{"No se pudo activar la instalación nueva.","Could not activate the new installation."},
+            {"La descarga supera el límite de tamaño permitido.","The download exceeds the allowed size limit."},{"El paquete contiene demasiadas entradas.","The package contains too many entries."},
+            {"El paquete contiene una ruta no válida.","The package contains an invalid path."},{"No se pudo crear una carpeta del paquete.","Could not create a package folder."},
+            {"El contenido expandido supera el límite permitido.","The expanded content exceeds the allowed limit."},
+            {"El archivo es demasiado grande.","The file is too large."},{"schema_version debe ser 1.","schema_version must be 1."},
+            {"El código de idioma (locale) debe ser como es, fr o pt-BR.","The language code (locale) must look like es, fr, or pt-BR."},
+            {"El inglés original no se puede reemplazar.","The original English catalog cannot be replaced."},{"Falta el nombre del idioma (name).","The language name (name) is missing."},
+            {"No contiene textos (labels).","It contains no text entries (labels)."},{"No se pudo crear la carpeta de idiomas.","Could not create the language folder."},
+            {"No se pudo guardar el archivo.","Could not save the file."},{"No es un JSON válido.","This is not valid JSON."},
+            {"tabla de bloques inválida","invalid block table"},{"offsets fuera de orden o fuera del archivo","offsets are out of order or outside the file"},
+            {"el último offset no coincide con el tamaño","the last offset does not match the file size"},{"el modelo no tiene tercer bloque","the model has no third block"},
+            {"el tercer bloque no es un modelo (pmdl)","the third block is not a model (pmdl)"},{"vacío","empty"},{"demasiado corto","too short"},
+            {"Un archivo del paquete es demasiado grande.","A package file is too large."},{"El paquete es demasiado grande.","The package is too large."},
+            {"Falta manifest.json (usa un ZIP extraído por la app).","manifest.json is missing (use a ZIP extracted by the app)."},
+            {"El manifest no es de un paquete de personaje (kind/format).","The manifest is not a character package (kind/format)."},
+            {"Casillero fuera de rango.","Character slot is out of range."},{"El manifest no lista archivos.","The manifest does not list any files."},
+            {"Falta el archivo ","Missing file "},{" no pertenece al casillero "," does not belong to character slot "},
+            {"Id repetido en el manifest: ","Duplicate ID in manifest: "},{"el búfer del juego","the game buffer"},
+            {" bytes)."," bytes)."},{" ya existe un reemplazo de otro mod en "," already has another mod's replacement at "},
+            {". Quítalo primero para no pisarlo.",". Remove it first to avoid overwriting it."},
+            {"No se pudo crear ","Could not create "},{"No se pudo reemplazar un archivo anterior.","Could not replace a previous file."},
+            {"No se pudo publicar un archivo.","Could not publish a file."},{"Instalados ","Installed "},{" archivos del casillero "," files for slot "},
+            {"El manifest no es un JSON válido.","The manifest is not valid JSON."},{"No se pudo instalar: ","Could not install: "},
+            {"Nombre de instalación no válido.","Invalid installation name."},{"No quedan nombres de instalación disponibles.","No installation names remain."},
+            {"La ruta de instalación no pertenece a gamedata.","The installation path is not inside gamedata."},
+            {"El nombre de la instalación no es válido.","The installation name is invalid."},
+            {"No se pudo leer el contenido de la instalación.","Could not read the installation contents."}
             {"Pantalla: ","Screen: "},{"SÍ","YES"},{"NO","NO"},
             {"Mods Lua","Lua Mods"},{"Texturas","Textures"},{"Modelos","Models"},{"Voces","Voices"},{"Escenarios","Stages"},{"Músicas","Music"},{"Personajes","Characters"},{"Extra","Extras"},
             {"Estado de los archivos","File status"},{"Borrar registros de TTT","Clear TTT logs"},
@@ -1363,7 +1414,7 @@ public class LauncherActivity extends Activity {
             TttDiagnostics.record(this, "Inicio rechazado: " + error[0]);
             new AlertDialog.Builder(this)
                     .setTitle(launcherText("No se puede iniciar Tag Team"))
-                    .setMessage(launcherText(error[0]) + "\n\n" + launcherText(TttBootFileStore.status(this))
+                    .setMessage(launcherText(error[0]) + "\n\n" + launcherTextLines(TttBootFileStore.status(this))
                             + "\n\n" + launcherText("Estado: motor alpha, sin verificar en dispositivo."))
                     .setPositiveButton(launcherText("Aceptar"), null)
                     .show();
@@ -1443,7 +1494,7 @@ public class LauncherActivity extends Activity {
                 + "\n\nEstado del motor: alpha, sin verificar en dispositivo.";
         new AlertDialog.Builder(this)
                 .setTitle(launcherText("Estado de TTTRecomp"))
-                .setMessage(launcherText(status))
+                .setMessage(launcherTextLines(status))
                 .setPositiveButton(launcherText("Aceptar"), null)
                 .show();
     }
@@ -3725,8 +3776,8 @@ public class LauncherActivity extends Activity {
                 } catch (Exception error) {
                     result = new TranslationInstaller.Result(label, "No se pudo abrir.", null);
                 }
-                if (result.error == null) report.append("✓ ").append(result.detail).append('\n');
-                else report.append("✗ ").append(result.file).append(": ").append(result.error).append('\n');
+                if (result.error == null) report.append("✓ ").append(launcherText(result.detail)).append('\n');
+                else report.append("✗ ").append(result.file).append(": ").append(launcherText(result.error)).append('\n');
                 DiagnosticsManager.record("Idioma importado: " + (result.error == null ? result.detail : result.file + " - " + result.error));
             }
             String text = report.toString().trim();
@@ -5017,7 +5068,7 @@ public class LauncherActivity extends Activity {
                         current.isoExtracting = false;
                         current.hideExtractionProgress();
                         Toast.makeText(current, launcherText("La instalación de la ISO falló: ")
-                                + error.getMessage(), Toast.LENGTH_LONG).show();
+                                + launcherText(error.getMessage()), Toast.LENGTH_LONG).show();
                     });
                 }
                 return;
@@ -5038,7 +5089,7 @@ public class LauncherActivity extends Activity {
                         if (current.activePanel == 2) current.refreshLibraryPanel();
                     } else {
                         Toast.makeText(current, launcherText("No se pudo extraer la ISO: ")
-                                + (result.error.isEmpty() ? "error desconocido" : result.error),
+                                + launcherText(result.error.isEmpty() ? "error desconocido" : result.error),
                                 Toast.LENGTH_LONG).show();
                     }
                 });
