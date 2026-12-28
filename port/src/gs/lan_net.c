@@ -252,16 +252,38 @@ static void close_socket(void) {
     if (sBeaconSocket >= 0) { close(sBeaconSocket); sBeaconSocket = -1; }
 }
 
+static unsigned lan_tick_reset_margin(unsigned base) {
+    /* Ignore small packet reordering; a match restart moves the counter back
+       by far more than a short UDP receive backlog can account for. */
+    return base > 120u ? 120u : 8u;
+}
+
 static int lan_remote_tick_matches(unsigned local_tick, unsigned remote_tick) {
     unsigned expected;
     if (!sTickMapReady) {
         sTickLocalBase = local_tick;
         sTickRemoteBase = remote_tick;
         sTickMapReady = 1;
-        fprintf(stderr, "bt3: [CONEXION][LAN] sincronizacion de ticks local=%u remoto=%u\n",
+        fprintf(stderr, "bt3: [CONEXION][LAN] sincronizacion de ticks local=%u remoto=%u\\n",
                 sTickLocalBase, sTickRemoteBase);
         return 1;
     }
+
+    /* The engine restarts its frame counter when it leaves the lobby and
+       starts the actual match. Rebase only after BOTH peers have restarted;
+       this avoids accepting an old lobby packet while the other side is
+       still transitioning. */
+    if (local_tick < sTickLocalBase &&
+        sTickLocalBase - local_tick > lan_tick_reset_margin(sTickLocalBase) &&
+        remote_tick < sTickRemoteBase &&
+        sTickRemoteBase - remote_tick > lan_tick_reset_margin(sTickRemoteBase)) {
+        fprintf(stderr, "bt3: [CONEXION][LAN] reinicio de partida; nueva base local=%u remoto=%u (anterior local=%u remoto=%u)\\n",
+                local_tick, remote_tick, sTickLocalBase, sTickRemoteBase);
+        sTickLocalBase = local_tick;
+        sTickRemoteBase = remote_tick;
+        return 1;
+    }
+
     expected = sTickRemoteBase + (local_tick - sTickLocalBase);
     return remote_tick == expected;
 }
