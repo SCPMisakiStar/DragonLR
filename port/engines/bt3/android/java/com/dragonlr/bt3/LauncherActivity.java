@@ -536,7 +536,7 @@ public class LauncherActivity extends Activity {
             {"No se pudo crear la carpeta de idiomas.","Could not create the language folder."},{"No se pudo guardar el archivo.","Could not save the file."},
             {"No es un JSON válido.","This is not valid JSON."},{"No se pudo leer: ","Could not read: "},
             {"No se pudo crear la carpeta de registro.","Could not create the log folder."},{"No se pudo reemplazar la ISO anterior.","Could not replace the previous ISO."},
-            {"mapas","maps"},{"Cámara 2D","2D Camera"},{"Anuncios Infinite World","Infinite World Announcements"},{" · INSTALADO"," · INSTALLED"}
+            {"mapas","maps"},{"Cámara 2D","2D Camera"},{"Anuncios Infinite World","Infinite World Announcements"},{" · INSTALADO"," · INSTALLED"},
             {"MODS LUA","LUA MODS"},{"TEXTURAS","TEXTURES"},{"MODELOS","MODELS"},{"VOCES","VOICES"},
             {"ESCENARIOS","STAGES"},{"MÚSICAS","MUSIC"},{"EXTRAS","EXTRAS"},
             {"MAPAS · ","MAPS · "},{"  ·  INSTALADO","  ·  INSTALLED"},{"INSTALADO · ","INSTALLED · "},
