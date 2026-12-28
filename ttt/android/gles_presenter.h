@@ -11,6 +11,8 @@ struct TttGlesPresenter {
     int texture_width = 0;
     int texture_height = 0;
     int sampler_location = -1;
+    int scale_mode = 1;        // 0 = keep the PSP aspect ratio (bars), 1 = fill the whole screen
+    int filter_mode = -1;      // current texture filter: 0 nearest, 1 linear
 };
 
 bool ttt_gles_presenter_init(TttGlesPresenter* presenter);

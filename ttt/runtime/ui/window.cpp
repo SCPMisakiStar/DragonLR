@@ -11,6 +11,8 @@
 #if defined(__ANDROID__)
 #include <SDL3/SDL.h>
 #include "../../android/gles_presenter.h"
+#include "../../android/touch_controls.h"
+#include "../../android/touch_overlay_gl.h"
 #include <algorithm>
 #include <cmath>
 #endif
@@ -1436,8 +1438,34 @@ static std::vector<uint8_t> android_rgba;
 static SDL_Gamepad* android_gamepad = nullptr;
 static uint32_t android_buttons = 0;
 static uint8_t android_stick_x = 128, android_stick_y = 128;
-struct AndroidTouchPoint { SDL_TouchID device; SDL_FingerID finger; float x, y; };
-static std::vector<AndroidTouchPoint> android_touches;
+// On-screen controls (touch). Settings come from the launcher through the environment:
+// TTT_TOUCH_ALPHA 0..100 (0 = hidden/off), TTT_TOUCH_SCALE 60..160, TTT_SCALE_MODE "stretch" (default) or "fit".
+static ttt_touch::Controller android_touch;
+static TttTouchOverlayGl android_overlay{};
+static std::vector<ttt_touch::Prim> android_prims;
+static int android_touch_alpha = 55;
+static int android_touch_scale = 100;
+static std::atomic<bool> android_touch_reset{false};
+static bool android_overlay_ok = false;
+static int android_touch_w = 0, android_touch_h = 0;
+static inline int64_t android_finger_key(const SDL_TouchFingerEvent& f) {
+    return (int64_t)f.fingerID ^ ((int64_t)f.touchID << 40);
+}
+// Called by SDL on the Android UI thread *before* it blocks the render thread: tell the watchdog this is a pause,
+// not a hang (the game stops presenting frames while the app is in the background).
+static bool SDLCALL android_lifecycle_watch(void*, SDL_Event* event) {
+    switch (event->type) {
+        case SDL_EVENT_WILL_ENTER_BACKGROUND: watchdog_pause.store(1); android_touch_reset.store(true); break;
+        case SDL_EVENT_DID_ENTER_FOREGROUND: android_touch_reset.store(true); watchdog_pause.store(0); break;
+        default: break;
+    }
+    return true;
+}
+static int android_env_int(const char* name, int def, int lo, int hi) {
+    const char* v = getenv(name);
+    if (!v || !*v) return def;
+    return std::min(std::max(atoi(v), lo), hi);
+}
 static bool android_frame_ready = false;
 static bool android_sdl_initialized = false;
 static uint64_t android_fps_start = 0;
@@ -1462,25 +1490,19 @@ static void android_poll_events() {
                 SDL_GetWindowSizeInPixels(android_window, &android_view_w, &android_view_h);
                 break;
             case SDL_EVENT_FINGER_DOWN:
-            case SDL_EVENT_FINGER_MOTION: {
-                auto it = std::find_if(android_touches.begin(), android_touches.end(),
-                    [&](const AndroidTouchPoint& p) {
-                        return p.device == event.tfinger.touchID && p.finger == event.tfinger.fingerID;
-                    });
-                if (it == android_touches.end()) {
-                    android_touches.push_back({event.tfinger.touchID, event.tfinger.fingerID,
-                                               event.tfinger.x, event.tfinger.y});
-                } else {
-                    it->x = event.tfinger.x;
-                    it->y = event.tfinger.y;
-                }
+                android_touch.down(android_finger_key(event.tfinger), event.tfinger.x * (float)android_view_w,
+                                   event.tfinger.y * (float)android_view_h);
                 break;
-            }
+            case SDL_EVENT_FINGER_MOTION:
+                android_touch.move(android_finger_key(event.tfinger), event.tfinger.x * (float)android_view_w,
+                                   event.tfinger.y * (float)android_view_h);
+                break;
             case SDL_EVENT_FINGER_UP:
-                android_touches.erase(std::remove_if(android_touches.begin(), android_touches.end(),
-                    [&](const AndroidTouchPoint& p) {
-                        return p.device == event.tfinger.touchID && p.finger == event.tfinger.fingerID;
-                    }), android_touches.end());
+            case SDL_EVENT_FINGER_CANCELED:
+                android_touch.up(android_finger_key(event.tfinger));
+                break;
+            case SDL_EVENT_WINDOW_FOCUS_LOST:
+                android_touch.cancel_all();
                 break;
             case SDL_EVENT_GAMEPAD_ADDED:
                 if (!android_gamepad) android_gamepad = SDL_OpenGamepad(event.gdevice.which);
@@ -1495,6 +1517,12 @@ static void android_poll_events() {
                 break;
         }
     }
+
+    if (android_touch_w != android_view_w || android_touch_h != android_view_h) {
+        android_touch_w = android_view_w; android_touch_h = android_view_h;
+        android_touch.set_view(android_view_w, android_view_h, (float)android_touch_scale / 100.0f);
+    }
+    if (android_touch_reset.exchange(false)) android_touch.cancel_all();
 
     uint32_t b = 0;
     if (android_button(SDL_GAMEPAD_BUTTON_BACK)) b |= 0x0001u;
@@ -1520,39 +1548,12 @@ static void android_poll_events() {
         android_stick_x = android_stick_y = 128;
     }
 
-    // Two-thumb touchscreen layout: left half controls movement; four
-    // right-side touch zones map to the PSP face buttons. A connected
-    // physical controller remains active and combines with touch input.
-    for (const AndroidTouchPoint& touch : android_touches) {
-        const float x = touch.x, y = touch.y;
-        if (x < 0.46f) {
-            const float dx = (x - 0.20f) / 0.16f;
-            const float dy = (y - 0.72f) / 0.16f;
-            const float mag = std::sqrt(dx * dx + dy * dy);
-            if (mag > 0.18f) {
-                android_stick_x = (uint8_t)std::clamp(128 + (int)(std::clamp(dx, -1.0f, 1.0f) * 127.0f), 0, 255);
-                android_stick_y = (uint8_t)std::clamp(128 + (int)(std::clamp(dy, -1.0f, 1.0f) * 127.0f), 0, 255);
-            }
-            if (dx < -0.48f) b |= 0x0080u;
-            if (dx > 0.48f) b |= 0x0020u;
-            if (dy < -0.48f) b |= 0x0010u;
-            if (dy > 0.48f) b |= 0x0040u;
-        } else if (x > 0.56f && y > 0.39f) {
-            const float cx = 0.79f, cy = 0.64f;
-            const float dx = x - cx, dy = y - cy;
-            if (dx * dx + dy * dy < 0.075f * 0.075f) b |= 0x4000u;       // Cross
-            if ((x - 0.90f) * (x - 0.90f) + (y - 0.55f) * (y - 0.55f) < 0.075f * 0.075f) b |= 0x2000u;
-            if ((x - 0.68f) * (x - 0.68f) + (y - 0.55f) * (y - 0.55f) < 0.075f * 0.075f) b |= 0x8000u;
-            if ((x - 0.79f) * (x - 0.79f) + (y - 0.79f) * (y - 0.79f) < 0.075f * 0.075f) b |= 0x1000u;
-        } else if (y < 0.22f && x >= 0.44f && x < 0.60f) {
-            b |= 0x0001u; // Select
-        } else if (y < 0.22f && x >= 0.60f && x < 0.75f) {
-            b |= 0x0008u; // Start
-        } else if (y < 0.22f && x < 0.25f) {
-            b |= 0x0100u; // L
-        } else if (y < 0.22f && x > 0.75f) {
-            b |= 0x0200u; // R
-        }
+    // On-screen controls (off when the launcher sets the opacity to 0).
+    // A connected physical controller stays active and combines with touch input.
+    if (android_touch_alpha > 0) {
+        b |= android_touch.buttons();
+        const uint8_t tx = android_touch.stick_x(), ty = android_touch.stick_y();
+        if (tx != 128 || ty != 128) { android_stick_x = tx; android_stick_y = ty; }
     }
     android_buttons = b;
 }
@@ -1574,6 +1575,12 @@ static void android_present_frame() {
     SDL_GetWindowSizeInPixels(android_window, &android_view_w, &android_view_h);
     if (ttt_gles_presenter_draw(&android_presenter, android_rgba.data(),
                                 lien_w, lien_h, android_view_w, android_view_h)) {
+        if (android_overlay_ok && android_touch_alpha > 0 && !android_gamepad) {
+            android_prims.clear();
+            android_touch.primitives(&android_prims);
+            ttt_touch_overlay_draw(&android_overlay, android_prims, android_view_w, android_view_h,
+                                   (float)android_touch_alpha / 100.0f);
+        }
         SDL_GL_SwapWindow(android_window);
     }
     const uint64_t now = SDL_GetTicks();
@@ -1593,10 +1600,15 @@ bool psp_window_init(int esc) {
     android_frame_ready = false;
     android_buttons = 0;
     android_stick_x = android_stick_y = 128;
-    android_touches.clear();
+    android_touch.cancel_all();
+    android_touch_w = android_touch_h = 0;
+    android_touch_alpha = android_env_int("TTT_TOUCH_ALPHA", 55, 0, 100);
+    android_touch_scale = android_env_int("TTT_TOUCH_SCALE", 100, 60, 160);
     android_fps_start = 0;
     android_fps_frames = 0;
     android_fps_value = 0.0;
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+    SDL_AddEventWatch(android_lifecycle_watch, nullptr);
     if (!SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD | SDL_INIT_AUDIO)) {
         fprintf(stderr, "TTT Android: SDL init failed: %s\n", SDL_GetError());
         return false;
@@ -1608,7 +1620,7 @@ bool psp_window_init(int esc) {
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
     android_window = SDL_CreateWindow("Tenkaichi Tag Team", 960, 544,
-                                      SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+                                      SDL_WINDOW_OPENGL | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     if (!android_window) {
         fprintf(stderr, "TTT Android: SDL window failed: %s\n", SDL_GetError());
         psp_window_shutdown();
@@ -1625,7 +1637,16 @@ bool psp_window_init(int esc) {
         psp_window_shutdown();
         return false;
     }
+    {
+        const char* mode = getenv("TTT_SCALE_MODE");
+        android_presenter.scale_mode = (mode && strcmp(mode, "fit") == 0) ? 0 : 1;   // default: fill the whole screen
+    }
+    android_overlay_ok = ttt_touch_overlay_init(&android_overlay);
+    if (!android_overlay_ok) fprintf(stderr, "TTT Android: los controles tactiles no se pueden dibujar (shader)\n");
     SDL_GetWindowSizeInPixels(android_window, &android_view_w, &android_view_h);
+    fprintf(stderr, "TTT Android: ventana %dx%d, pantalla %s, controles tactiles %s (opacidad %d%%, escala %d%%)\n", android_view_w, android_view_h,
+            android_presenter.scale_mode ? "estirada (llena)" : "proporcional", android_touch_alpha > 0 ? "activados" : "desactivados",
+            android_touch_alpha, android_touch_scale);
     abierta = true;
     android_poll_events();
     return true;
@@ -1650,11 +1671,14 @@ void psp_window_shutdown() {
     android_frame_ready = false;
     android_buttons = 0;
     android_stick_x = android_stick_y = 128;
-    android_touches.clear();
+    android_touch.cancel_all();
     android_fps_start = 0;
     android_fps_frames = 0;
     android_fps_value = 0.0;
+    SDL_RemoveEventWatch(android_lifecycle_watch, nullptr);
+    watchdog_pause.store(0);
     if (android_gamepad) { SDL_CloseGamepad(android_gamepad); android_gamepad = nullptr; }
+    if (android_overlay_ok) { ttt_touch_overlay_destroy(&android_overlay); android_overlay_ok = false; }
     ttt_gles_presenter_destroy(&android_presenter);
     android_rgba.clear();
     if (android_gl) { SDL_GL_MakeCurrent(android_window, nullptr); SDL_GL_DestroyContext(android_gl); android_gl = nullptr; }

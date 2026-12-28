@@ -71,9 +71,8 @@ bool ttt_gles_presenter_draw(TttGlesPresenter* p, const std::uint8_t* rgba,
                              int sw, int sh, int vw, int vh) {
     if (!p || !p->program || !p->texture || !p->vao || !rgba ||
         sw <= 0 || sh <= 0 || vw <= 0 || vh <= 0) return false;
-    // Preserve the PSP framebuffer aspect ratio instead of stretching it to
-    // arbitrary Android surface dimensions. Clear the full surface first,
-    // then draw into a centered letterboxed viewport.
+    // scale_mode 1 (default) fills the whole surface; 0 keeps the PSP aspect ratio with bars.
+    // Clear the full surface first so the bars (mode 0) are black.
     glDisable(GL_SCISSOR_TEST);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_BLEND);
@@ -81,14 +80,16 @@ bool ttt_gles_presenter_draw(TttGlesPresenter* p, const std::uint8_t* rgba,
     glClearColor(0.f, 0.f, 0.f, 1.f);
     glClear(GL_COLOR_BUFFER_BIT);
 
-    const double source_aspect = static_cast<double>(sw) / static_cast<double>(sh);
-    const double view_aspect = static_cast<double>(vw) / static_cast<double>(vh);
     int draw_width = vw;
     int draw_height = vh;
-    if (view_aspect > source_aspect) {
-        draw_width = static_cast<int>(static_cast<double>(vh) * source_aspect);
-    } else {
-        draw_height = static_cast<int>(static_cast<double>(vw) / source_aspect);
+    if (p->scale_mode == 0) {
+        const double source_aspect = static_cast<double>(sw) / static_cast<double>(sh);
+        const double view_aspect = static_cast<double>(vw) / static_cast<double>(vh);
+        if (view_aspect > source_aspect) {
+            draw_width = static_cast<int>(static_cast<double>(vh) * source_aspect);
+        } else {
+            draw_height = static_cast<int>(static_cast<double>(vw) / source_aspect);
+        }
     }
     if (draw_width <= 0 || draw_height <= 0) return false;
     glViewport((vw - draw_width) / 2, (vh - draw_height) / 2,
@@ -96,6 +97,16 @@ bool ttt_gles_presenter_draw(TttGlesPresenter* p, const std::uint8_t* rgba,
     glUseProgram(p->program);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, p->texture);
+    // Nearest keeps pixels crisp only when the scale is an integer; stretched to a phone screen it is not,
+    // so filter linearly when the output is not a whole multiple of the source.
+    const bool whole = (draw_width % sw == 0) && (draw_height % sh == 0);
+    const int want_filter = whole ? 0 : 1;
+    if (p->filter_mode != want_filter) {
+        const GLint f = want_filter ? GL_LINEAR : GL_NEAREST;
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, f);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, f);
+        p->filter_mode = want_filter;
+    }
     if (p->texture_width != sw || p->texture_height != sh) {
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, sw, sh, 0, GL_RGBA,
                      GL_UNSIGNED_BYTE, rgba);
@@ -119,4 +130,5 @@ void ttt_gles_presenter_destroy(TttGlesPresenter* p) {
     p->program = p->texture = p->vao = 0;
     p->texture_width = p->texture_height = 0;
     p->sampler_location = -1;
+    p->filter_mode = -1;
 }

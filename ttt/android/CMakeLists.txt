@@ -38,6 +38,8 @@ add_library(tttrecomp_android SHARED
     ../runtime/net/udp.cpp
     ../runtime/ui/window.cpp
     gles_presenter.cpp
+    touch_controls.cpp
+    touch_overlay_gl.cpp
     android_runtime.cpp
     android_input.cpp
     android_compat.cpp

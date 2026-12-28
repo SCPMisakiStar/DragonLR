@@ -68,6 +68,7 @@ jobs:
           sh ttt/tests/vfpu_golden/run.sh
           sh ttt/tests/vfpu_coverage/run.sh
           sh port/tests/input_stick/run.sh
+          sh ttt/tests/touch_controls/run.sh
 
       - name: Package Android runtime release
         run: |
