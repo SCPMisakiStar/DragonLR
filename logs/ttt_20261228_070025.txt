@@ -1,0 +1,515 @@
+DRAGONLR - REGISTRO DE TENKAICHI TAG TEAM
+Inicio: 2026-12-28 07:00:25
+
+=== INFORMACION DEL DISPOSITIVO ===\nFabricante: INFINIX MOBILITY LIMITED\nModelo: Infinix X692\nDispositivo: Infinix-X692\nCPU / ABI: arm64-v8a, armeabi-v7a, armeabi\nRAM total: 5.67 GB\nRAM disponible: 1.85 GB\nAndroid: 10 (API 29)\n
+=== INFORMACION DE DRAGONLR ===\nPaquete: com.tenkaichi.duo\nVersion: 0.1.39.6-android.2947\n
+=== MOTOR Y ARCHIVOS ===
+Motor TTTRecomp: 0.1.0-alpha
+ISO de juego: 1372225536 bytes importados
+EBOOT original: no seleccionado
+ELF MIPS descifrado: 3748256 bytes importados
+
+=== EJECUCION ===
+[2026-12-28 07:00:25] Opción seleccionada: Motor TTTRecomp
+[2026-12-28 07:00:26] Opción seleccionada: Descargar/actualizar motor
+[2026-12-28 07:01:14] Instalador del motor: TTTRecomp 0.1.0-alpha instalado correctamente.
+[2026-12-28 07:01:18] Opción seleccionada: Iniciar Tag Team (experimental)
+[2026-12-28 07:01:18] Launcher: iniciando TttGameActivity.
+[2026-12-28 07:01:18] TttGameActivity.onCreate (proceso 12476); motor: /data/user/0/com.tenkaichi.duo/files/tttrecomp-engine/current/lib/libtttrecomp.so
+[2026-12-28 07:01:18] TttGameActivity.onResume
+[TTTRecomp] ttt_sdl_main: abi=1 eboot=/data/user/0/com.tenkaichi.duo/files/ttt/boot/decrypted/EBOOT.ELF dir=/data/user/0/com.tenkaichi.duo/files/ttt/game recomp=/data/user/0/com.tenkaichi.duo/files/tttrecomp-engine/current/share/tttrecomp/recomp.txt nids=/data/user/0/com.tenkaichi.duo/files/tttrecomp-engine/current/share/tttrecomp/psp_nids.json
+arranque:       5 ms (     5 desde el inicio del proceso) main
+graphics: ajustes de graphics.cfg (nuevo), 0 valores predeterminados agregados
+patch hud_bt3 = 0 (TTT_HUD_BT3)
+patches: 61 registered, 1 overridden
+arranque:       6 ms (     6 desde el inicio del proceso) ajustes y parches
+arranque:       6 ms (     6 desde el inicio del proceso) cuenta y Discord
+resolucion interna x1 (480 x 272)
+pixel format wanted SDL_PIXELFORMAT_RGBA8888 (1), got SDL_PIXELFORMAT_RGBA8888 (1)
+TTT Android: ventana 1640x720, pantalla estirada (llena), controles tactiles activados (opacidad 55%, escala 100%)
+arranque:     640 ms (   640 desde el inicio del proceso) ventana abierta
+arranque:     652 ms (   652 desde el inicio del proceso) disco virtual listo
+ventana abierta. F1 menu, Ctrl+F1 censo de escena, Esc salir, F12 informe, F11 pantalla completa, F10 encaje, F9 captura
+gp = 0x08AF7BF0
+arranque:     668 ms (   668 desde el inicio del proceso) EBOOT cargado
+interprete: 228 importaciones, 487 direcciones marcadas, 1837 nombres NID
+game heap: 40960 KB
+arranque:     670 ms (   670 desde el inicio del proceso) arranca el juego
+runtime compiled Dec 28 2026 10:23:16
+arranca hilo 0 en 0x08804160 prioridad 61  (arglen 0, argp 0x00000000, *argp 0x00000000)
+module_start retorno, $v0 = 0x00000000; arranca el planificador
+callback creado 28672 -> 0x0883E868 arg 0x00000000 ()
+system: parametro 8 -> 1
+callback creado 28673 -> 0x0883E884 arg 0x00000000 ()
+paquetes: capacidad 416 KB -> 2080 KB
+vblank: sceDisplayWaitVblankStart espera 1
+GE sprite 1: (0,0)-(32,272) z 0 color 0x00000000 plano BORRADO | fb 0x04000000 ancho 512 fmt 3 | tex 0x00000000 1x1 fmt 0 swz 0 stride 0 uv (0,0)-(0,0) texel 0x00000000 clut fmt 0 n 0 [FF000000 FF000000 FF000000 FF000000] | tfunc 0x000000 blend 0/0x000000 atest 0/0x000000 mask 0x000000/00 scissor (0,0)-(479,271)
+GE sprite 2: (32,0)-(64,272) z 0 color 0x00000000 plano BORRADO | fb 0x04000000 ancho 512 fmt 3 | tex 0x00000000 1x1 fmt 0 swz 0 stride 0 uv (0,0)-(0,0) texel 0x00000000 clut fmt 0 n 0 [FF000000 FF000000 FF000000 FF000000] | tfunc 0x000000 blend 0/0x000000 atest 0/0x000000 mask 0x000000/00 scissor (0,0)-(479,271)
+rasterizado en 6 hilos (TTT_THREADS)
+presentacion: inmediata en SetFrameBuf
+roster: original, 48 casillas
+getstat disc0:/PSP_GAME/USRDIR/PACKFILE.BIN -> sector 57104, 626616320 bytes
+abierto umd1: -> /data/user/0/com.tenkaichi.duo/files/ttt/game/game.iso (1372225536 bytes, modo sector)
+  lseek fd 1 -> pos 0x6F88000 (modo 0, arg 57104)
+  read fd 1 pos 0x6F88000 112 sectores -> 229376 bytes a 0x08AF3240
+arranca hilo 1 en 0x08831928 prioridad 67  (arglen 4, argp 0x0B420E40, *argp 0x08B5F0C0)
+sas init: nucleo 0x08B65A00 grano 2048 voces 32 modo 0 44100 Hz
+audio: sceAudioOutput2Reserve muestras 2048, salida a 44100 Hz
+arranca hilo 2 en 0x0883ABC8 prioridad 16  (arglen 4, argp 0x0B420E70, *argp 0x08CD1980)
+audio salida2: vol 0x00008000 buf 0x0B84EE40 rms 0.0
+Low latency audio enabled
+sound: SDL3 audio abierto a 44100 Hz, bloque 512 muestras, cola 6
+callback creado 28674 -> 0x0883F310 arg 0x00000000 ()
+volatile: base 0x0E000000, 20 MB
+callback creado 28675 -> 0x088516B4 arg 0x00000000 ()
+callback creado 28676 -> 0x088516F0 arg 0x00000000 ()
+devctl fatms0: orden 0x02415821 ent 0x0B420EC0/4 sal 0x00000000/0 (cuadro 1)
+callback del Memory Stick: 28676
+system: parametro 8 -> 1
+callback 28676 -> 0x088516F0(0, 1, 0x00000000)
+abierto disc0:/sce_lbn0xdf80_size0x1A7DC0 -> /data/user/0/com.tenkaichi.duo/files/ttt/game/game.iso (1736128 bytes)
+  read fd 1 pos 0x0 1736128 bytes -> 1736128 bytes a 0x08CFECC0
+audio: volumen voces 9 (categorias 1 y 2), efectos 0 (SFX)
+audio: volumen voces 9 (categorias 1 y 2), efectos 9 (SFX)
+system: parametro 8 -> 1
+audio salida2: vol 0x00008000 buf 0x0B850E40 rms 0.0
+audio salida2: vol 0x00008000 buf 0x0B84EE40 rms 0.0
+abierto disc0:/sce_lbn0xe9ec_size0xC0 -> /data/user/0/com.tenkaichi.duo/files/ttt/game/game.iso (192 bytes)
+  read fd 1 pos 0x0 192 bytes -> 192 bytes a 0x08EBB7C0
+system: parametro 8 -> 1
+nombres: 70 nombres de personajes del texto del juego (en), ej. Goku
+select: imagenes en segundo plano: 0 texturas de etiquetas, 0 texturas de nombres, 0 texturas de renders (0 mid, 0 small), mapas 0 nombres y 0 renders, 0 paginas de botones en 0 ms
+input: muestreo en la lectura del juego
+input: retraso de lectura activo, margen 3.0 ms
+banco de overlay -> entrada 6 (ovl6)
+abierto disc0:/sce_lbn0xe986_size0x2480 -> /data/user/0/com.tenkaichi.duo/files/ttt/game/game.iso (9344 bytes)
+  read fd 1 pos 0x0 52 bytes -> 52 bytes a 0x0B420DD0
+  lseek fd 1 -> pos 0x34 (modo 0, arg 52)
+  read fd 1 pos 0x34 32 bytes -> 32 bytes a 0x0B420E04
+  lseek fd 1 -> pos 0x54 (modo 0, arg 84)
+system: parametro 8 -> 1
+abierto disc0:/sce_lbn0xe98b_size0x4A0 -> /data/user/0/com.tenkaichi.duo/files/ttt/game/game.iso (1184 bytes)
+ioctl fd 1 orden 0x04100001 (cuadro 3)
+audio salida2: vol 0x00008000 buf 0x0B850E40 rms 0.0
+texture: variante por cuadro activa
+devctl umd1: orden 0x01F300A5 ent 0x08B2B754/16 sal 0x08B2B764/4 (cuadro 8)
+audio salida2: vol 0x00008000 buf 0x0B84EE40 rms 710.0
+devctl umd1: orden 0x01F300A7 ent 0x08B2B764/4 sal 0x00000000/0 (cuadro 8)
+audio salida2: vol 0x00008000 buf 0x0B850E40 rms 1383.9
+audio salida2: vol 0x00008000 buf 0x0B84EE40 rms 2652.4
+audio salida2: vol 0x00008000 buf 0x0B850E40 rms 2993.6
+GE sprite 3: (49,99)-(65,115) z 65535 color 0xFF404040 tex | fb 0x04000000 ancho 512 fmt 3 | tex 0x08CF62C0 32x16 fmt 4 swz 0 stride 32 uv (0,0)-(16,16) texel 0x00FFFFFF clut fmt 3 n 64 [00FFFFFF 00C0FEFF 0DC0FEFF 20C0FEFF] | tfunc 0x000100 blend 1/0x000032 atest 1/0xFF0006 mask 0x000000/00 scissor (0,0)-(479,271)
+GE sprite 4: (48,98)-(64,114) z 65535 color 0xFFFFFFFF tex | fb 0x04000000 ancho 512 fmt 3 | tex 0x08CF62C0 32x16 fmt 4 swz 0 stride 32 uv (0,0)-(16,16) texel 0x00000000 clut fmt 3 n 64 [00000000 10FFFFFF 20FFFFFF 30FFFFFF] | tfunc 0x000100 blend 1/0x000032 atest 1/0xFF0006 mask 0x000000/00 scissor (0,0)-(479,271)
+GE sprite 5: (56,99)-(72,115) z 65535 color 0xFF404040 tex | fb 0x04000000 ancho 512 fmt 3 | tex 0x08CF63D0 32x16 fmt 4 swz 0 stride 32 uv (0,0)-(16,16) texel 0x00000000 clut fmt 3 n 64 [00000000 10FFFFFF 20FFFFFF 30FFFFFF] | tfunc 0x000100 blend 1/0x000032 atest 1/0xFF0006 mask 0x000000/00 scissor (0,0)-(479,271)
+GE sprite 6: (55,98)-(71,114) z 65535 color 0xFFFFFFFF tex | fb 0x04000000 ancho 512 fmt 3 | tex 0x08CF63D0 32x16 fmt 4 swz 0 stride 32 uv (0,0)-(16,16) texel 0x00000000 clut fmt 3 n 64 [00000000 10FFFFFF 20FFFFFF 30FFFFFF] | tfunc 0x000100 blend 1/0x000032 atest 1/0xFF0006 mask 0x000000/00 scissor (0,0)-(479,271)
+system: parametro 8 -> 1
+discord: In the menus |  (escena 1 pagina 0, modo 0, combate 0, vista 3D 0, cpu 0, locales 1)
+pico: cuadro 165 24.4 ms | zonas: generado 14.4 resolucion 1.4 ge 0.8 raster 4.0 planif 3.1 | partes: | cmd 1374 prim 175 subtex 0 hle 1611
+caja de mensaje: aviso de guardado 879 omitido (desde 0x08A821E4)
+gestor guardado: f_08839204(obj 0x08ED8088) estado[0x69C]=0 flag[0x600]=0 resultado[0x6B8]=0x00000000 modo[0x30]=0 (ra 0x08A82238)
+dialogo del sistema: Savedata (modo 22) en el cuadro 166, llamado desde 0x08839258
+param savedata en 0x08ED8088
+  +  60 cadena "ULUS10537"
+  +  76 cadena "DAT0"
+  +1509 cadena ",^="
+  +1412 puntero 0x08D71200
+  +1532 puntero 0x08ED8748
+  +1540 puntero 0x08A68C50
+  +1736 puntero 0x08ED8800
+gestor guardado: f_0883963C(obj 0x08ED8088) estado[0x69C]=1 flag[0x600]=0 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82280)
+gestor guardado: f_08839268(obj 0x08ED8088) estado[0x69C]=1 flag[0x600]=0 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82288)
+gestor guardado: f_0883963C(obj 0x08ED8088) estado[0x69C]=1 flag[0x600]=0 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82280)
+gestor guardado: f_08839268(obj 0x08ED8088) estado[0x69C]=1 flag[0x600]=0 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82288)
+save: clave 1E 2A D3 B1 E1 AA 83 EA D5 2C 5E 3D A7 F1 E8 0E | version segura 0 | modo cifrado con clave de juego
+save: modo 22 juego "ULUS10537" ranura "DAT0" archivo "" | buf 0x00000000 tope 0 tam 0 | cifrado detectado 0
+save: tamanos pedidos, 1 entradas seguras y 0 normales
+save: modo 22 sin partida guardada, se responde sin datos
+savedata modo 22 -> resultado 0x80110327
+gestor guardado: f_0883963C(obj 0x08ED8088) estado[0x69C]=1 flag[0x600]=0 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82280)
+dialogo del sistema Savedata cierre pedido desde 0x08839684
+dialogo del sistema Savedata cerrado en el cuadro 169
+gestor guardado: f_08839268(obj 0x08ED8088) estado[0x69C]=1 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82288)
+gestor guardado: f_0883963C(obj 0x08ED8088) estado[0x69C]=1 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82280)
+dialogo del sistema: Savedata (modo 22) en el cuadro 170, llamado desde 0x08839784
+param savedata en 0x08ED8088
+  +  60 cadena "ULUS10537"
+  +  76 cadena "DAT1"
+  +1509 cadena ",^="
+  +1756 cadena "1 GB"
+  +1412 puntero 0x08D71200
+  +1532 puntero 0x08ED8784
+  +1540 puntero 0x08A68C50
+  +1736 puntero 0x08ED8800
+  +1744 tamano 32768
+  +1748 tamano 32768
+  +1752 tamano 1048576
+gestor guardado: f_08839268(obj 0x08ED8088) estado[0x69C]=2 flag[0x600]=0 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82288)
+gestor guardado: f_0883963C(obj 0x08ED8088) estado[0x69C]=2 flag[0x600]=0 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82280)
+gestor guardado: f_08839268(obj 0x08ED8088) estado[0x69C]=2 flag[0x600]=0 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82288)
+gestor guardado: f_0883963C(obj 0x08ED8088) estado[0x69C]=2 flag[0x600]=0 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82280)
+gestor guardado: f_08839268(obj 0x08ED8088) estado[0x69C]=2 flag[0x600]=0 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82288)
+save: clave 1E 2A D3 B1 E1 AA 83 EA D5 2C 5E 3D A7 F1 E8 0E | version segura 0 | modo cifrado con clave de juego
+save: modo 22 juego "ULUS10537" ranura "DAT1" archivo "" | buf 0x00000000 tope 0 tam 0 | cifrado detectado 0
+save: tamanos pedidos, 1 entradas seguras y 0 normales
+save: modo 22 sin partida guardada, se responde sin datos
+savedata modo 22 -> resultado 0x80110327
+gestor guardado: f_0883963C(obj 0x08ED8088) estado[0x69C]=2 flag[0x600]=0 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82280)
+dialogo del sistema Savedata cierre pedido desde 0x08839684
+dialogo del sistema Savedata cerrado en el cuadro 173
+gestor guardado: f_08839268(obj 0x08ED8088) estado[0x69C]=2 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82288)
+gestor guardado: f_0883963C(obj 0x08ED8088) estado[0x69C]=2 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82280)
+dialogo del sistema: Savedata (modo 22) en el cuadro 174, llamado desde 0x088398A0
+param savedata en 0x08ED8088
+  +  60 cadena "ULUS10537"
+  +  76 cadena "DAT2"
+  +1509 cadena ",^="
+  +1756 cadena "1 GB"
+  +1412 puntero 0x08D71200
+  +1532 puntero 0x08ED87C0
+  +1540 puntero 0x08A68C50
+  +1736 puntero 0x08ED8800
+  +1744 tamano 32768
+  +1748 tamano 32768
+  +1752 tamano 1048576
+gestor guardado: f_08839268(obj 0x08ED8088) estado[0x69C]=3 flag[0x600]=0 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82288)
+gestor guardado: f_0883963C(obj 0x08ED8088) estado[0x69C]=3 flag[0x600]=0 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82280)
+gestor guardado: f_08839268(obj 0x08ED8088) estado[0x69C]=3 flag[0x600]=0 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82288)
+gestor guardado: f_0883963C(obj 0x08ED8088) estado[0x69C]=3 flag[0x600]=0 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82280)
+gestor guardado: f_08839268(obj 0x08ED8088) estado[0x69C]=3 flag[0x600]=0 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82288)
+save: clave 1E 2A D3 B1 E1 AA 83 EA D5 2C 5E 3D A7 F1 E8 0E | version segura 0 | modo cifrado con clave de juego
+save: modo 22 juego "ULUS10537" ranura "DAT2" archivo "" | buf 0x00000000 tope 0 tam 0 | cifrado detectado 0
+save: tamanos pedidos, 1 entradas seguras y 0 normales
+save: modo 22 sin partida guardada, se responde sin datos
+savedata modo 22 -> resultado 0x80110327
+gestor guardado: f_0883963C(obj 0x08ED8088) estado[0x69C]=3 flag[0x600]=0 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82280)
+dialogo del sistema Savedata cierre pedido desde 0x08839684
+dialogo del sistema Savedata cerrado en el cuadro 177
+gestor guardado: f_08839268(obj 0x08ED8088) estado[0x69C]=3 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82288)
+gestor guardado: f_0883963C(obj 0x08ED8088) estado[0x69C]=3 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82280)
+gestor guardado: f_08839268(obj 0x08ED8088) estado[0x69C]=4 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82288)
+gestor guardado: f_0883963C(obj 0x08ED8088) estado[0x69C]=4 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82280)
+gestor guardado: f_08839268(obj 0x08ED8088) estado[0x69C]=4 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82288)
+gestor guardado: f_0883963C(obj 0x08ED8088) estado[0x69C]=4 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82280)
+gestor guardado: f_08839268(obj 0x08ED8088) estado[0x69C]=4 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82288)
+gestor guardado: f_0883963C(obj 0x08ED8088) estado[0x69C]=4 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82280)
+gestor guardado: f_08839268(obj 0x08ED8088) estado[0x69C]=4 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82288)
+gestor guardado: f_0883963C(obj 0x08ED8088) estado[0x69C]=4 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82280)
+gestor guardado: f_08839268(obj 0x08ED8088) estado[0x69C]=4 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82288)
+gestor guardado: f_0883963C(obj 0x08ED8088) estado[0x69C]=4 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82280)
+gestor guardado: f_08839268(obj 0x08ED8088) estado[0x69C]=4 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82288)
+gestor guardado: f_0883963C(obj 0x08ED8088) estado[0x69C]=4 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82280)
+gestor guardado: f_08839268(obj 0x08ED8088) estado[0x69C]=4 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82288)
+gestor guardado: f_0883963C(obj 0x08ED8088) estado[0x69C]=4 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82280)
+gestor guardado: f_08839268(obj 0x08ED8088) estado[0x69C]=4 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82288)
+gestor guardado: f_0883963C(obj 0x08ED8088) estado[0x69C]=4 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82280)
+gestor guardado: f_08839268(obj 0x08ED8088) estado[0x69C]=4 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82288)
+gestor guardado: f_0883963C(obj 0x08ED8088) estado[0x69C]=4 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82280)
+gestor guardado: f_08839268(obj 0x08ED8088) estado[0x69C]=4 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82288)
+gestor guardado: f_0883963C(obj 0x08ED8088) estado[0x69C]=4 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82280)
+gestor guardado: f_08839268(obj 0x08ED8088) estado[0x69C]=4 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82288)
+gestor guardado: f_0883963C(obj 0x08ED8088) estado[0x69C]=4 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82280)
+gestor guardado: f_08839268(obj 0x08ED8088) estado[0x69C]=4 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82288)
+gestor guardado: f_0883963C(obj 0x08ED8088) estado[0x69C]=4 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82280)
+gestor guardado: f_08839268(obj 0x08ED8088) estado[0x69C]=4 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82288)
+gestor guardado: f_0883963C(obj 0x08ED8088) estado[0x69C]=4 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82280)
+gestor guardado: f_08839268(obj 0x08ED8088) estado[0x69C]=4 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82288)
+gestor guardado: f_0883963C(obj 0x08ED8088) estado[0x69C]=4 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82280)
+gestor guardado: f_08839268(obj 0x08ED8088) estado[0x69C]=4 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82288)
+gestor guardado: f_0883963C(obj 0x08ED8088) estado[0x69C]=4 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82280)
+gestor guardado: f_08839268(obj 0x08ED8088) estado[0x69C]=4 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82288)
+gestor guardado: f_0883963C(obj 0x08ED8088) estado[0x69C]=4 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82280)
+gestor guardado: f_08839268(obj 0x08ED8088) estado[0x69C]=4 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82288)
+gestor guardado: f_0883963C(obj 0x08ED8088) estado[0x69C]=4 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82280)
+gestor guardado: f_08839268(obj 0x08ED8088) estado[0x69C]=4 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82288)
+gestor guardado: f_0883963C(obj 0x08ED8088) estado[0x69C]=4 flag[0x600]=1 resultado[0x6B8]=0x00000000 modo[0x30]=22 (ra 0x08A82280)
+abierto disc0:/sce_lbn0xe98c_size0x2FC1B -> /data/user/0/com.tenkaichi.duo/files/ttt/game/game.iso (195611 bytes)
+pico: cuadro 222 378.3 ms | zonas: generado 340.6 resolucion 20.1 hle 1.6 raster 0.9 planif 3.7 espera 10.9 | partes: sceKernelReceiveMbxCB 2.1 (1) | cmd 39 prim 2 subtex 0 hle 81
+devctl umd1: orden 0x01F300A5 ent 0x08B2B754/16 sal 0x08B2B764/4 (cuadro 229)
+devctl umd1: orden 0x01F300A7 ent 0x08B2B764/4 sal 0x00000000/0 (cuadro 229)
+devctl umd1: orden 0x01F300A5 ent 0x08B2B7D4/16 sal 0x08B2B7E4/4 (cuadro 229)
+devctl umd1: orden 0x01F300A7 ent 0x08B2B7E4/4 sal 0x00000000/0 (cuadro 230)
+ioctl fd 1 orden 0x04100001 (cuadro 262)
+perf 1: 300 cuadros en 5.45 s -> 55.03 fps | ciclos/cuadro 18.17 M
+perf 1: sin espera -> 73.59 fps equivalentes
+perf 1:   generado     16.35%      2.97 M/cuadro
+perf 1:   resolucion    1.23%      0.22 M/cuadro
+perf 1:   hle           1.48%      0.27 M/cuadro
+perf 1:   ge            2.25%      0.41 M/cuadro
+perf 1:   raster       33.40%      6.07 M/cuadro
+perf 1:   texturas      0.01%      0.00 M/cuadro
+perf 1:   presenta      1.96%      0.36 M/cuadro
+perf 1:   planif       18.10%      3.29 M/cuadro
+perf 1:   espera       25.22%      4.58 M/cuadro
+perf 1:   intercambio   0.00%      0.00 M/cuadro
+perf 1: por cuadro jalr 2068 (import 78) hle 78 cmd 716 prim 86 pix 256556 zfalla 0 cambios 3
+perf 1: 23.7 ciclos por pixel cubierto | z temprano rechaza 0.0% | pixeles con atest 26.2%, sin ztest 100.0%, con stencil 0.0%
+perf 1: 1 vaciados por cuadro, 258278 pixeles por vaciado | motivos: destino 0 paleta 0 cachetex 0 vram 0
+perf 1: 1.00 esperas de vblank por cuadro presentado
+perf 1: por cuadro triangulos 3D descartados: 0 por plano cercano, 0 por cara trasera
+perf 1: por cuadro 0.0 subidas de textura (0 K texeles) | 0 pasadas del gancho
+perf 1: coste medio resolucion 108 ciclos por llamada indirecta
+perf 1: pico cuadro 222: 378.3 ms | generado 90% resolucion 5% | cmd 39 prim 2 subtex 0 hle 81
+perf 1: pico cuadro 165: 24.4 ms | generado 59% raster 17% | cmd 1374 prim 175 subtex 0 hle 1611
+perf 1: pico cuadro 37: 20.8 ms | raster 59% planif 19% | cmd 1426 prim 180 subtex 0 hle 76
+perf 1: pico cuadro 25: 20.5 ms | raster 57% planif 17% | cmd 1426 prim 180 subtex 0 hle 68
+perf 1: pico cuadro 35: 20.4 ms | raster 43% planif 30% | cmd 1426 prim 180 subtex 0 hle 74
+perf 1: pico cuadro 30: 19.9 ms | raster 57% planif 19% | cmd 1426 prim 180 subtex 0 hle 66
+ioctl fd 1 orden 0x04100001 (cuadro 372)
+ioctl fd 1 orden 0x04100001 (cuadro 402)
+ioctl fd 1 orden 0x04100001 (cuadro 434)
+ioctl fd 1 orden 0x04100001 (cuadro 468)
+menu: escena -> 1 (desde 0x08A83550), actual 1, pagina inicial 0
+menu: escena -> 1 (desde 0x08A83550), actual 3, pagina inicial 0
+banco de overlay -> entrada 12 (ovl12)
+musica: reproducir canal 0 id 4390 desde 0x08A81594, banco 12
+atrac: id 0 creado para codec 0x1001
+atrac init: id 0 codec 0x1001 canales 2->2, 304 bytes por cuadro
+pico: cuadro 549 582.6 ms | zonas: generado 513.9 resolucion 41.5 hle 12.8 planif 5.8 espera 8.2 | partes: sceAudioOutput2OutputBlocking 4.9 (1) sceKernelReceiveMbxCB 7.7 (2) sceAtracLowLevelInitDecoder 3.9 (1) sceKernelDelayThreadCB 8.3 (2) sceDisplayWaitVblankStartMultiCB 3.2 (1) | cmd 28 prim 1 subtex 0 hle 4752
+musica: reproducir canal 1 id 74 desde 0x08A82390, banco 12
+devctl umd1: orden 0x01F300A5 ent 0x08B2B754/16 sal 0x08B2B764/4 (cuadro 551)
+devctl umd1: orden 0x01F300A7 ent 0x08B2B764/4 sal 0x00000000/0 (cuadro 551)
+devctl umd1: orden 0x01F300A5 ent 0x08B2B7D4/16 sal 0x08B2B7E4/4 (cuadro 551)
+devctl umd1: orden 0x01F300A7 ent 0x08B2B7E4/4 sal 0x00000000/0 (cuadro 551)
+atrac: id 1 creado para codec 0x1001
+atrac init: id 1 codec 0x1001 canales 1->2, 152 bytes por cuadro
+pico: cuadro 551 31.7 ms | zonas: generado 3.9 hle 4.8 ge 1.6 raster 11.7 texturas 2.3 presenta 0.5 planif 6.7 | partes: sceKernelReceiveMbxCB 3.2 (1) sceDisplayWaitVblankStartMultiCB 4.6 (1) | cmd 168 prim 9 subtex 0 hle 306
+pico: cuadro 552 39.9 ms | zonas: generado 3.1 hle 0.7 ge 1.3 raster 24.3 texturas 2.2 presenta 0.6 planif 7.6 | partes: | cmd 204 prim 11 subtex 0 hle 247
+pico: cuadro 553 30.2 ms | zonas: generado 2.8 hle 0.6 raster 18.3 presenta 0.5 planif 7.5 | partes: | cmd 204 prim 11 subtex 0 hle 247
+pico: cuadro 554 39.3 ms | zonas: generado 7.7 hle 5.8 raster 16.7 planif 8.3 | partes: sceAudioOutput2OutputBlocking 2.8 (1) sceKernelReceiveMbxCB 5.0 (1) sceDisplayWaitVblankStartMultiCB 5.4 (1) sceAtracLowLevelDecode 2.1 (1) | cmd 204 prim 11 subtex 0 hle 279
+pico: cuadro 555 32.3 ms | zonas: generado 3.0 hle 0.7 raster 19.5 presenta 0.9 planif 7.9 | partes: | cmd 204 prim 11 subtex 0 hle 247
+pico: cuadro 556 41.3 ms | zonas: generado 7.5 hle 5.4 raster 18.2 presenta 0.9 planif 8.8 | partes: sceKernelReceiveMbxCB 4.5 (1) sceDisplayWaitVblankStartMultiCB 4.9 (1) | cmd 204 prim 11 subtex 0 hle 277
+pico: cuadro 557 31.6 ms | zonas: generado 3.0 hle 0.8 raster 18.5 presenta 0.6 planif 8.3 | partes: | cmd 204 prim 11 subtex 0 hle 247
+pico: cuadro 558 49.6 ms | zonas: generado 7.9 hle 8.1 raster 22.6 presenta 0.9 planif 9.6 | partes: sceKernelReceiveMbxCB 7.2 (1) sceDisplayWaitVblankStartMultiCB 7.7 (1) sceAtracLowLevelDecode 5.6 (2) | cmd 204 prim 11 subtex 0 hle 277
+pico: cuadro 559 33.0 ms | zonas: generado 3.1 hle 0.8 raster 18.6 planif 9.7 | partes: | cmd 204 prim 11 subtex 0 hle 247
+pico: cuadro 560 35.3 ms | zonas: generado 3.1 hle 0.7 raster 22.5 presenta 0.9 planif 7.8 | partes: | cmd 204 prim 11 subtex 0 hle 247
+pico: cuadro 561 46.6 ms | zonas: generado 8.1 hle 7.4 raster 22.1 presenta 0.9 planif 7.7 | partes: sceAudioOutput2OutputBlocking 2.3 (1) sceKernelReceiveMbxCB 7.1 (1) sceDisplayWaitVblankStartMultiCB 6.9 (1) sceAtracLowLevelDecode 5.0 (2) | cmd 204 prim 11 subtex 0 hle 279
+pico: cuadro 562 33.2 ms | zonas: generado 3.1 hle 0.8 raster 19.6 presenta 0.9 planif 8.4 | partes: | cmd 240 prim 13 subtex 0 hle 249
+pico: cuadro 563 42.7 ms | zonas: generado 7.9 hle 7.8 raster 16.6 planif 9.5 | partes: sceKernelReceiveMbxCB 7.0 (1) sceDisplayWaitVblankStartMultiCB 7.3 (1) sceAtracLowLevelDecode 5.4 (2) | cmd 240 prim 13 subtex 0 hle 279
+pico: cuadro 564 34.7 ms | zonas: generado 2.2 hle 0.5 raster 23.2 presenta 0.9 planif 7.5 | partes: | cmd 240 prim 13 subtex 0 hle 249
+pico: cuadro 565 45.7 ms | zonas: generado 8.0 hle 7.9 raster 19.2 presenta 0.9 planif 9.2 | partes: sceKernelReceiveMbxCB 7.1 (1) sceDisplayWaitVblankStartMultiCB 7.4 (1) sceAtracLowLevelDecode 5.5 (2) | cmd 240 prim 13 subtex 0 hle 279
+musica: fundido canal 1 desde 0x08A822E0, banco 12
+pico: cuadro 566 28.6 ms | zonas: generado 3.1 hle 0.8 raster 16.3 presenta 0.9 planif 7.2 | partes: | cmd 240 prim 13 subtex 0 hle 249
+pico: cuadro 567 29.8 ms | zonas: generado 3.9 hle 0.7 raster 17.0 presenta 0.9 planif 6.9 | partes: | cmd 240 prim 13 subtex 0 hle 251
+pico: cuadro 568 53.4 ms | zonas: generado 8.4 hle 7.7 ge 4.7 raster 19.3 texturas 5.6 planif 7.1 | partes: sceAudioOutput2OutputBlocking 2.1 (1) sceKernelReceiveMbxCB 7.0 (1) sceDisplayWaitVblankStartMultiCB 7.2 (1) sceAtracLowLevelDecode 5.4 (2) | cmd 342 prim 21 subtex 0 hle 282
+pico: cuadro 569 35.9 ms | zonas: generado 3.7 hle 0.7 raster 21.6 presenta 0.9 planif 8.4 | partes: | cmd 342 prim 21 subtex 0 hle 252
+pico: cuadro 570 47.8 ms | zonas: generado 8.4 hle 7.8 raster 22.0 presenta 0.9 planif 8.2 | partes: sceKernelReceiveMbxCB 7.0 (1) sceDisplayWaitVblankStartMultiCB 7.3 (1) sceAtracLowLevelDecode 5.5 (2) | cmd 342 prim 21 subtex 0 hle 282
+pico: cuadro 571 36.7 ms | zonas: generado 2.4 hle 0.6 raster 25.1 planif 7.9 | partes: | cmd 342 prim 21 subtex 0 hle 251
+pico: cuadro 572 42.6 ms | zonas: generado 6.8 hle 4.1 raster 22.4 presenta 0.6 planif 8.2 | partes: sceKernelReceiveMbxCB 3.4 (1) sceDisplayWaitVblankStartMultiCB 3.7 (1) | cmd 354 prim 23 subtex 0 hle 282
+pico: cuadro 573 35.2 ms | zonas: generado 4.1 hle 0.6 raster 23.5 planif 6.1 | partes: | cmd 354 prim 23 subtex 0 hle 248
+pico: cuadro 574 45.7 ms | zonas: generado 5.5 hle 7.7 raster 23.8 presenta 0.9 planif 7.3 | partes: sceDisplayWaitVblankStartMultiCB 7.2 (1) sceAtracLowLevelDecode 5.6 (2) | cmd 354 prim 23 subtex 0 hle 270
+pico: cuadro 575 39.0 ms | zonas: generado 6.8 hle 0.8 raster 23.0 presenta 0.8 planif 7.2 | partes: sceKernelReceiveMbxCB 7.6 (1) | cmd 354 prim 23 subtex 0 hle 262
+pico: cuadro 576 33.4 ms | zonas: generado 2.2 hle 0.5 raster 23.2 presenta 0.9 planif 6.2 | partes: | cmd 354 prim 23 subtex 0 hle 251
+pico: cuadro 577 46.3 ms | zonas: generado 7.0 hle 7.5 raster 23.1 planif 7.9 | partes: sceKernelReceiveMbxCB 6.9 (1) sceDisplayWaitVblankStartMultiCB 7.2 (1) sceAtracLowLevelDecode 5.4 (2) | cmd 354 prim 23 subtex 0 hle 281
+devctl umd1: orden 0x01F300A5 ent 0x08B2B7D4/16 sal 0x08B2B7E4/4 (cuadro 579)
+pico: cuadro 578 40.8 ms | zonas: generado 4.2 hle 0.9 raster 27.3 presenta 0.9 planif 7.0 | partes: | cmd 354 prim 23 subtex 0 hle 363
+pico: cuadro 579 48.6 ms | zonas: generado 8.5 hle 7.9 raster 22.1 presenta 0.9 planif 8.9 | partes: sceKernelReceiveMbxCB 7.1 (1) sceDisplayWaitVblankStartMultiCB 7.4 (1) sceAtracLowLevelDecode 5.5 (2) | cmd 354 prim 23 subtex 0 hle 283
+pico: cuadro 580 33.6 ms | zonas: generado 3.8 hle 0.7 raster 19.9 presenta 0.9 planif 7.7 | partes: | cmd 350 prim 22 subtex 0 hle 253
+pico: cuadro 581 44.2 ms | zonas: generado 8.5 hle 6.3 raster 20.9 presenta 0.9 planif 7.0 | partes: sceKernelReceiveMbxCB 5.6 (1) sceDisplayWaitVblankStartMultiCB 5.9 (1) sceAtracLowLevelDecode 2.6 (1) | cmd 350 prim 22 subtex 0 hle 283
+pico: cuadro 582 30.9 ms | zonas: generado 2.4 hle 0.6 raster 20.0 presenta 0.9 planif 6.7 | partes: | cmd 350 prim 22 subtex 0 hle 253
+pico: cuadro 583 29.8 ms | zonas: generado 2.3 raster 20.4 planif 5.8 | partes: | cmd 350 prim 22 subtex 0 hle 253
+atrac: id 1 liberado por ra 0x0883C2F8, hilo 2, s0 0x08CE1D40
+atrac: id 1 liberado tras 17 cuadros
+perf 2: 300 cuadros en 6.68 s -> 44.92 fps | ciclos/cuadro 22.26 M
+perf 2: sin espera -> 56.26 fps equivalentes
+perf 2:   generado     14.15%      3.15 M/cuadro
+perf 2:   resolucion    1.02%      0.23 M/cuadro
+perf 2:   hle           3.28%      0.73 M/cuadro
+perf 2:   ge            0.77%      0.17 M/cuadro
+perf 2:   raster       34.36%      7.65 M/cuadro
+perf 2:   texturas      0.15%      0.03 M/cuadro
+perf 2:   presenta      3.00%      0.67 M/cuadro
+perf 2:   planif       23.12%      5.15 M/cuadro
+perf 2:   espera       20.14%      4.48 M/cuadro
+perf 2:   intercambio   0.00%      0.00 M/cuadro
+perf 2: por cuadro jalr 1913 (import 106) hle 106 cmd 109 prim 6 pix 337214 zfalla 0 cambios 8
+perf 2: 22.7 ciclos por pixel cubierto | z temprano rechaza 0.0% | pixeles con atest 30.1%, sin ztest 100.0%, con stencil 0.0%
+perf 2: 1 vaciados por cuadro, 340620 pixeles por vaciado | motivos: destino 0 paleta 0 cachetex 0 vram 0
+perf 2: 1.00 esperas de vblank por cuadro presentado
+perf 2: por cuadro triangulos 3D descartados: 0 por plano cercano, 0 por cara trasera
+perf 2: por cuadro 0.0 subidas de textura (0 K texeles) | 0 pasadas del gancho
+perf 2: coste medio resolucion 119 ciclos por llamada indirecta
+perf 2: pico cuadro 549: 582.6 ms | generado 88% resolucion 7% | cmd 28 prim 1 subtex 0 hle 4752
+perf 2: pico cuadro 568: 53.4 ms | raster 36% generado 16% | cmd 342 prim 21 subtex 0 hle 282
+perf 2: pico cuadro 588: 50.5 ms | raster 52% generado 17% | cmd 350 prim 22 subtex 0 hle 283
+perf 2: pico cuadro 558: 49.6 ms | raster 46% planif 19% | cmd 204 prim 11 subtex 0 hle 277
+perf 2: pico cuadro 579: 48.6 ms | raster 46% planif 18% | cmd 354 prim 23 subtex 0 hle 283
+perf 2: pico cuadro 591: 48.1 ms | raster 47% generado 18% | cmd 350 prim 22 subtex 0 hle 280
+hle: periodo 1, llamadas 2.18 M/cuadro en total | sceKernelReceiveMbxCB 0.68 M (5.3) sceDisplayWaitVblankStartMultiCB 0.51 M (1.0) sceAtracLowLevelDecode 0.40 M (0.2) sceAudioOutput2OutputBlocking 0.28 M (0.4) sceKernelMemcpy 0.06 M (44.2) sceCtrlReadBufferPositive 0.04 M (1.0)
+pico: cuadro 603 35.6 ms | zonas: generado 3.4 hle 0.6 raster 23.0 presenta 0.9 planif 7.1 | partes: sceKernelReceiveMbxCB 4.4 (1) sceDisplayWaitVblankStartMultiCB 4.8 (1) sceAtracLowLevelDecode 2.8 (1) | cmd 350 prim 22 subtex 0 hle 254
+pico: cuadro 604 37.5 ms | zonas: generado 2.5 hle 0.6 raster 24.6 presenta 0.6 planif 8.6 | partes: | cmd 350 prim 22 subtex 0 hle 253
+pico: cuadro 605 42.9 ms | zonas: generado 4.8 hle 4.0 raster 24.8 presenta 0.9 planif 7.9 | partes: sceKernelReceiveMbxCB 3.2 (1) sceDisplayWaitVblankStartMultiCB 3.6 (1) | cmd 350 prim 22 subtex 0 hle 275
+vaciados por cuadro: 1.0 (destino 0.0, paleta 0.0, textura 0.0, vram 0.0, vblank 0.0, otros 1.0)
+pico: cuadro 606 38.9 ms | zonas: generado 4.2 hle 0.8 raster 25.5 presenta 0.9 planif 6.9 | partes: | cmd 350 prim 22 subtex 0 hle 253
+pico: cuadro 607 40.2 ms | zonas: generado 5.1 hle 6.0 raster 20.5 presenta 0.6 planif 7.6 | partes: sceKernelReceiveMbxCB 5.3 (1) sceDisplayWaitVblankStartMultiCB 5.6 (1) sceAtracLowLevelDecode 5.1 (2) | cmd 350 prim 22 subtex 0 hle 275
+pico: cuadro 608 30.6 ms | zonas: generado 2.4 hle 0.6 raster 20.8 planif 6.0 | partes: | cmd 350 prim 22 subtex 0 hle 253
+audio: volumen voces 9 (categorias 1 y 2), efectos 0 (SFX)
+audio: volumen voces 9 (categorias 1 y 2), efectos 9 (SFX)
+musica: fundido canal 0 desde 0x08A8261C, banco 12
+atrac: id 0 liberado por ra 0x0883D06C, hilo 2, s0 0x08CD1C40
+atrac: id 0 liberado tras 196 cuadros
+menu: escena -> 2 (desde 0x08A826CC), actual 3, pagina inicial 0
+dialogo del sistema: Osk (modo 1) en el cuadro 833, llamado desde 0x08A8BE4C
+perf 3: 300 cuadros en 9.16 s -> 32.77 fps | ciclos/cuadro 30.52 M
+perf 3: sin espera -> 34.88 fps equivalentes
+perf 3:   generado     12.02%      3.67 M/cuadro
+perf 3:   resolucion    0.82%      0.25 M/cuadro
+perf 3:   hle           5.67%      1.73 M/cuadro
+perf 3:   ge            0.79%      0.24 M/cuadro
+perf 3:   raster       49.87%     15.22 M/cuadro
+perf 3:   texturas      0.02%      0.00 M/cuadro
+perf 3:   presenta      2.52%      0.77 M/cuadro
+perf 3:   planif       22.24%      6.79 M/cuadro
+perf 3:   espera        6.05%      1.85 M/cuadro
+perf 3:   intercambio   0.00%      0.00 M/cuadro
+perf 3: por cuadro jalr 1776 (import 226) hle 226 cmd 332 prim 24 pix 526028 zfalla 0 cambios 20
+perf 3: 28.9 ciclos por pixel cubierto | z temprano rechaza 0.0% | pixeles con atest 75.2%, sin ztest 100.0%, con stencil 0.0%
+perf 3: 1 vaciados por cuadro, 526028 pixeles por vaciado | motivos: destino 0 paleta 0 cachetex 0 vram 0
+perf 3: 1.00 esperas de vblank por cuadro presentado
+perf 3: por cuadro triangulos 3D descartados: 0 por plano cercano, 0 por cara trasera
+perf 3: por cuadro 0.0 subidas de textura (0 K texeles) | 0 pasadas del gancho
+perf 3: coste medio resolucion 141 ciclos por llamada indirecta
+perf 3: pico cuadro 653: 49.0 ms | raster 52% planif 18% | cmd 524 prim 38 subtex 0 hle 285
+perf 3: pico cuadro 772: 48.3 ms | raster 56% planif 17% | cmd 340 prim 22 subtex 0 hle 273
+perf 3: pico cuadro 679: 48.1 ms | raster 51% planif 17% | cmd 540 prim 40 subtex 0 hle 287
+perf 3: pico cuadro 658: 47.9 ms | raster 53% planif 16% | cmd 524 prim 38 subtex 0 hle 284
+perf 3: pico cuadro 626: 47.6 ms | raster 52% planif 19% | cmd 342 prim 21 subtex 0 hle 274
+perf 3: pico cuadro 621: 47.3 ms | raster 52% planif 19% | cmd 342 prim 21 subtex 0 hle 274
+hle: periodo 2, llamadas 5.19 M/cuadro en total | sceKernelReceiveMbxCB 1.64 M (16.7) sceDisplayWaitVblankStartMultiCB 1.41 M (1.0) sceAtracLowLevelDecode 1.17 M (0.5) sceAudioOutput2OutputBlocking 0.50 M (0.4) sceKernelMemcpy 0.19 M (131.1) sceKernelLockLwMutexCB 0.05 M (9.1)
+sound: salida 400, atraso 3256 muestras, 0 vacios, 0 voces vivas
+perf 4: 300 cuadros en 5.00 s -> 60.00 fps | ciclos/cuadro 16.67 M
+perf 4: sin espera -> 121.25 fps equivalentes
+perf 4:   generado      7.07%      1.18 M/cuadro
+perf 4:   resolucion    0.65%      0.11 M/cuadro
+perf 4:   hle           2.00%      0.33 M/cuadro
+perf 4:   ge            0.44%      0.07 M/cuadro
+perf 4:   raster        6.42%      1.07 M/cuadro
+perf 4:   texturas      0.00%      0.00 M/cuadro
+perf 4:   presenta      4.86%      0.81 M/cuadro
+perf 4:   planif       28.05%      4.67 M/cuadro
+perf 4:   espera       50.52%      8.42 M/cuadro
+perf 4:   intercambio   0.00%      0.00 M/cuadro
+perf 4: por cuadro jalr 676 (import 146) hle 146 cmd 95 prim 2 pix 130560 zfalla 0 cambios 3
+perf 4: 8.2 ciclos por pixel cubierto | z temprano rechaza 0.0% | pixeles con atest 0.0%, sin ztest 100.0%, con stencil 0.0%
+perf 4: 1 vaciados por cuadro, 130560 pixeles por vaciado | motivos: destino 0 paleta 0 cachetex 0 vram 0
+perf 4: 1.00 esperas de vblank por cuadro presentado
+perf 4: por cuadro triangulos 3D descartados: 0 por plano cercano, 0 por cara trasera
+perf 4: por cuadro 0.0 subidas de textura (0 K texeles) | 0 pasadas del gancho
+perf 4: coste medio resolucion 161 ciclos por llamada indirecta
+perf 4: pico cuadro 1000: 17.8 ms | espera 53% planif 25% | cmd 95 prim 2 subtex 0 hle 153
+perf 4: pico cuadro 1070: 17.7 ms | espera 55% planif 26% | cmd 95 prim 2 subtex 0 hle 151
+perf 4: pico cuadro 1053: 17.7 ms | espera 45% planif 32% | cmd 95 prim 2 subtex 0 hle 151
+perf 4: pico cuadro 1167: 17.6 ms | espera 58% planif 21% | cmd 95 prim 2 subtex 0 hle 153
+perf 4: pico cuadro 922: 17.6 ms | espera 41% planif 37% | cmd 95 prim 2 subtex 0 hle 153
+perf 4: pico cuadro 1181: 17.6 ms | espera 51% planif 30% | cmd 95 prim 2 subtex 0 hle 151
+hle: periodo 3, llamadas 0.99 M/cuadro en total | sceKernelReceiveMbxCB 0.32 M (0.3) sceAudioOutput2OutputBlocking 0.31 M (0.4) sceKernelMemcpy 0.14 M (99.0) sceDisplayWaitVblankStartMultiCB 0.05 M (1.0) sceCtrlReadBufferPositive 0.04 M (1.0) sceDisplaySetFrameBuf 0.02 M (1.0)
+vaciados por cuadro: 1.0 (destino 0.0, paleta 0.0, textura 0.0, vram 0.0, vblank 0.0, otros 1.0)
+perf 5: 300 cuadros en 5.00 s -> 60.00 fps | ciclos/cuadro 16.67 M
+perf 5: sin espera -> 119.94 fps equivalentes
+perf 5:   generado      7.20%      1.20 M/cuadro
+perf 5:   resolucion    0.66%      0.11 M/cuadro
+perf 5:   hle           2.01%      0.34 M/cuadro
+perf 5:   ge            0.44%      0.07 M/cuadro
+perf 5:   raster        6.46%      1.08 M/cuadro
+perf 5:   texturas      0.00%      0.00 M/cuadro
+perf 5:   presenta      4.79%      0.80 M/cuadro
+perf 5:   planif       28.47%      4.74 M/cuadro
+perf 5:   espera       49.98%      8.33 M/cuadro
+perf 5:   intercambio   0.00%      0.00 M/cuadro
+perf 5: por cuadro jalr 676 (import 146) hle 146 cmd 95 prim 2 pix 130560 zfalla 0 cambios 3
+perf 5: 8.2 ciclos por pixel cubierto | z temprano rechaza 0.0% | pixeles con atest 0.0%, sin ztest 100.0%, con stencil 0.0%
+perf 5: 1 vaciados por cuadro, 130560 pixeles por vaciado | motivos: destino 0 paleta 0 cachetex 0 vram 0
+perf 5: 1.00 esperas de vblank por cuadro presentado
+perf 5: por cuadro triangulos 3D descartados: 0 por plano cercano, 0 por cara trasera
+perf 5: por cuadro 0.0 subidas de textura (0 K texeles) | 0 pasadas del gancho
+perf 5: coste medio resolucion 163 ciclos por llamada indirecta
+perf 5: pico cuadro 1348: 17.9 ms | espera 38% planif 36% | cmd 95 prim 2 subtex 0 hle 151
+perf 5: pico cuadro 1373: 17.8 ms | espera 44% planif 30% | cmd 95 prim 2 subtex 0 hle 151
+perf 5: pico cuadro 1265: 17.8 ms | espera 48% planif 29% | cmd 95 prim 2 subtex 0 hle 151
+perf 5: pico cuadro 1471: 17.8 ms | espera 42% planif 34% | cmd 95 prim 2 subtex 0 hle 151
+perf 5: pico cuadro 1412: 17.7 ms | espera 56% planif 25% | cmd 95 prim 2 subtex 0 hle 154
+perf 5: pico cuadro 1370: 17.7 ms | espera 43% planif 30% | cmd 95 prim 2 subtex 0 hle 153
+hle: periodo 4, llamadas 1.00 M/cuadro en total | sceKernelReceiveMbxCB 0.33 M (0.3) sceAudioOutput2OutputBlocking 0.31 M (0.4) sceKernelMemcpy 0.14 M (99.0) sceDisplayWaitVblankStartMultiCB 0.06 M (1.0) sceCtrlReadBufferPositive 0.04 M (1.0) sceDisplaySetFrameBuf 0.02 M (1.0)
+perf 6: 300 cuadros en 5.00 s -> 60.00 fps | ciclos/cuadro 16.67 M
+perf 6: sin espera -> 93.21 fps equivalentes
+perf 6:   generado      8.61%      1.43 M/cuadro
+perf 6:   resolucion    0.81%      0.14 M/cuadro
+perf 6:   hle           2.39%      0.40 M/cuadro
+perf 6:   ge            0.51%      0.08 M/cuadro
+perf 6:   raster        8.27%      1.38 M/cuadro
+perf 6:   texturas      0.00%      0.00 M/cuadro
+perf 6:   presenta      5.99%      1.00 M/cuadro
+perf 6:   planif       37.79%      6.30 M/cuadro
+perf 6:   espera       35.63%      5.94 M/cuadro
+perf 6:   intercambio   0.00%      0.00 M/cuadro
+perf 6: por cuadro jalr 676 (import 146) hle 146 cmd 95 prim 2 pix 130560 zfalla 0 cambios 3
+perf 6: 10.6 ciclos por pixel cubierto | z temprano rechaza 0.0% | pixeles con atest 0.0%, sin ztest 100.0%, con stencil 0.0%
+perf 6: 1 vaciados por cuadro, 130560 pixeles por vaciado | motivos: destino 0 paleta 0 cachetex 0 vram 0
+perf 6: 1.00 esperas de vblank por cuadro presentado
+perf 6: por cuadro triangulos 3D descartados: 0 por plano cercano, 0 por cara trasera
+perf 6: por cuadro 0.0 subidas de textura (0 K texeles) | 0 pasadas del gancho
+perf 6: coste medio resolucion 200 ciclos por llamada indirecta
+perf 6: pico cuadro 1739: 18.1 ms | planif 51% espera 16% | cmd 95 prim 2 subtex 0 hle 151
+perf 6: pico cuadro 1747: 18.1 ms | planif 43% espera 26% | cmd 95 prim 2 subtex 0 hle 153
+perf 6: pico cuadro 1750: 17.9 ms | planif 41% espera 23% | cmd 95 prim 2 subtex 0 hle 151
+perf 6: pico cuadro 1771: 17.9 ms | planif 50% raster 13% | cmd 95 prim 2 subtex 0 hle 145
+perf 6: pico cuadro 1766: 17.9 ms | planif 42% espera 20% | cmd 95 prim 2 subtex 0 hle 151
+perf 6: pico cuadro 1785: 17.9 ms | planif 42% espera 22% | cmd 95 prim 2 subtex 0 hle 151
+hle: periodo 5, llamadas 1.19 M/cuadro en total | sceKernelReceiveMbxCB 0.40 M (0.3) sceAudioOutput2OutputBlocking 0.37 M (0.4) sceKernelMemcpy 0.17 M (99.0) sceDisplayWaitVblankStartMultiCB 0.07 M (1.0) sceCtrlReadBufferPositive 0.05 M (1.0) sceDisplaySetFrameBuf 0.03 M (1.0)
+vaciados por cuadro: 1.0 (destino 0.0, paleta 0.0, textura 0.0, vram 0.0, vblank 0.0, otros 1.0)
+perf 7: 300 cuadros en 5.00 s -> 59.99 fps | ciclos/cuadro 16.67 M
+perf 7: sin espera -> 78.28 fps equivalentes
+perf 7:   generado     10.22%      1.70 M/cuadro
+perf 7:   resolucion    0.95%      0.16 M/cuadro
+perf 7:   hle           2.88%      0.48 M/cuadro
+perf 7:   ge            0.61%      0.10 M/cuadro
+perf 7:   raster       10.94%      1.82 M/cuadro
+perf 7:   texturas      0.00%      0.00 M/cuadro
+perf 7:   presenta      7.39%      1.23 M/cuadro
+perf 7:   planif       43.64%      7.27 M/cuadro
+perf 7:   espera       23.36%      3.89 M/cuadro
+perf 7:   intercambio   0.00%      0.00 M/cuadro
+perf 7: por cuadro jalr 676 (import 146) hle 146 cmd 95 prim 2 pix 130560 zfalla 0 cambios 3
+perf 7: 14.0 ciclos por pixel cubierto | z temprano rechaza 0.0% | pixeles con atest 0.0%, sin ztest 100.0%, con stencil 0.0%
+perf 7: 1 vaciados por cuadro, 130560 pixeles por vaciado | motivos: destino 0 paleta 0 cachetex 0 vram 0
+perf 7: 1.00 esperas de vblank por cuadro presentado
+perf 7: por cuadro triangulos 3D descartados: 0 por plano cercano, 0 por cara trasera
+perf 7: por cuadro 0.0 subidas de textura (0 K texeles) | 0 pasadas del gancho
+perf 7: coste medio resolucion 235 ciclos por llamada indirecta
+perf 7: pico cuadro 2081: 18.4 ms | planif 48% espera 14% | cmd 95 prim 2 subtex 0 hle 153
+perf 7: pico cuadro 1961: 18.3 ms | planif 43% espera 19% | cmd 95 prim 2 subtex 0 hle 151
+perf 7: pico cuadro 2101: 18.3 ms | planif 45% raster 15% | cmd 95 prim 2 subtex 0 hle 151
+perf 7: pico cuadro 1967: 18.2 ms | planif 42% espera 15% | cmd 95 prim 2 subtex 0 hle 151
+perf 7: pico cuadro 1906: 18.2 ms | planif 42% espera 23% | cmd 95 prim 2 subtex 0 hle 151
+perf 7: pico cuadro 1948: 18.1 ms | planif 45% espera 16% | cmd 95 prim 2 subtex 0 hle 151
+hle: periodo 6, llamadas 1.43 M/cuadro en total | sceKernelReceiveMbxCB 0.47 M (0.3) sceAudioOutput2OutputBlocking 0.45 M (0.4) sceKernelMemcpy 0.20 M (99.0) sceDisplayWaitVblankStartMultiCB 0.08 M (1.0) sceCtrlReadBufferPositive 0.06 M (1.0) sceDisplaySetFrameBuf 0.03 M (1.0)
+sound: salida 800, atraso 3078 muestras, 0 vacios, 0 voces vivas
+perf 8: 300 cuadros en 5.00 s -> 60.02 fps | ciclos/cuadro 16.66 M
+perf 8: sin espera -> 76.77 fps equivalentes
+perf 8:   generado     10.29%      1.71 M/cuadro
+perf 8:   resolucion    0.94%      0.16 M/cuadro
+perf 8:   hle           2.95%      0.49 M/cuadro
+perf 8:   ge            0.60%      0.10 M/cuadro
+perf 8:   raster       11.48%      1.91 M/cuadro
+perf 8:   texturas      0.00%      0.00 M/cuadro
+perf 8:   presenta      7.39%      1.23 M/cuadro
+perf 8:   planif       44.54%      7.42 M/cuadro
+perf 8:   espera       21.81%      3.63 M/cuadro
+perf 8:   intercambio   0.00%      0.00 M/cuadro
+perf 8: por cuadro jalr 676 (import 146) hle 146 cmd 95 prim 2 pix 130560 zfalla 0 cambios 3
+perf 8: 14.6 ciclos por pixel cubierto | z temprano rechaza 0.0% | pixeles con atest 0.0%, sin ztest 100.0%, con stencil 0.0%
+perf 8: 1 vaciados por cuadro, 130560 pixeles por vaciado | motivos: destino 0 paleta 0 cachetex 0 vram 0
+perf 8: 1.00 esperas de vblank por cuadro presentado
+perf 8: por cuadro triangulos 3D descartados: 0 por plano cercano, 0 por cara trasera
+perf 8: por cuadro 0.0 subidas de textura (0 K texeles) | 0 pasadas del gancho
+perf 8: coste medio resolucion 233 ciclos por llamada indirecta
+perf 8: pico cuadro 2279: 18.7 ms | planif 41% espera 26% | cmd 95 prim 2 subtex 0 hle 153
+perf 8: pico cuadro 2237: 18.6 ms | planif 51% espera 13% | cmd 95 prim 2 subtex 0 hle 153
+perf 8: pico cuadro 2377: 18.4 ms | espera 38% planif 29% | cmd 95 prim 2 subtex 0 hle 151
+perf 8: pico cuadro 2165: 18.4 ms | planif 42% espera 22% | cmd 95 prim 2 subtex 0 hle 153
+perf 8: pico cuadro 2145: 18.3 ms | planif 40% espera 21% | cmd 95 prim 2 subtex 0 hle 151
+perf 8: pico cuadro 2159: 18.3 ms | planif 39% espera 31% | cmd 95 prim 2 subtex 0 hle 153
+hle: periodo 7, llamadas 1.46 M/cuadro en total | sceKernelReceiveMbxCB 0.48 M (0.3) sceAudioOutput2OutputBlocking 0.45 M (0.4) sceKernelMemcpy 0.20 M (99.0) sceDisplayWaitVblankStartMultiCB 0.08 M (1.0) sceCtrlReadBufferPositive 0.06 M (1.0) sceDisplaySetFrameBuf 0.03 M (1.0)
+vaciados por cuadro: 1.0 (destino 0.0, paleta 0.0, textura 0.0, vram 0.0, vblank 0.0, otros 1.0)
+pico: cuadro 2455 29.0 ms | zonas: generado 0.8 raster 1.6 planif 6.9 espera 19.0 | partes: | cmd 95 prim 2 subtex 0 hle 151
+[2026-12-28 07:02:06] TttGameActivity.onPause
+[2026-12-28 07:02:11] TttGameActivity.onDestroy (isFinishing=true)
