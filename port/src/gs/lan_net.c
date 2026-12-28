@@ -413,22 +413,9 @@ static void lan_background(void) {
 
     /* UDP is not reliable: keep answering duplicate HELLOs briefly after the
        first ACK, while the joining device is still retrying its handshake. */
-    if (!sConnecting) {
-        if (sActive && sMe == 0 && sHandshakeUntil != 0 && now < sHandshakeUntil) {
-            struct sockaddr_in from;
-            socklen_t from_len = sizeof(from);
-            uint8_t packet[64];
-            int n = (int)recvfrom(sSocket, packet, sizeof(packet), 0,
-                                  (struct sockaddr *)&from, &from_len);
-            if (n >= LAN_HEADER_BYTES && get_u32(packet) == LAN_MAGIC &&
-                packet[4] == LAN_HELLO && packet[5] == LAN_VERSION &&
-                get_u32(packet + 6) == 0 && same_peer(&from)) {
-                fprintf(stderr, "bt3: [CONEXION][LAN] HELLO repetido recibido; reenviando ACK\n");
-                (void)send_packet(LAN_HELLO_ACK, 0, NULL);
-            }
-        }
-        return;
-    }
+    /* Once active, this function must not drain the gameplay socket:
+       lan_begin_tick is the sole consumer of INPUT and ACK packets. */
+    if (!sConnecting) return;
     if (now >= sConnectDeadline) {
         fprintf(stderr, "bt3: [CONEXION][LAN][ERROR] timeout de conexion rol=%s peer=%s:%u errno=%d\n",
                 sMe == 0 ? "anfitrion" : "cliente", inet_ntoa(sPeer.sin_addr),
@@ -522,6 +509,11 @@ static void lan_begin_tick(unsigned tick) {
             last_send = now;
         }
         while (receive_packet(&type, &remote_tick, remote)) {
+            if (type == LAN_HELLO && remote_tick == 0 && sMe == 0) {
+                /* Recover a lost handshake ACK without consuming gameplay traffic. */
+                (void)send_packet(LAN_HELLO_ACK, 0, NULL);
+                continue;
+            }
             if (type == LAN_BYE) {
                 fprintf(stderr, "bt3: LAN: the other player disconnected\\n");
                 close_socket();
