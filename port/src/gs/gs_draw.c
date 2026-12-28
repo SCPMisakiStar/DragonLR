@@ -1784,7 +1784,15 @@ static GsTex pack_texture(const TexPackImage *pack, int id, int *held, int budge
     if (GsGpu_BackendIsGl()) {
         for (level = 0; level < pack->levels; level++) {
             uint32_t lw = pack->w >> level ? pack->w >> level : 1, lh = pack->h >> level ? pack->h >> level : 1;
-            (void)sBackend->texUploadBorrowed(tex, level, lw, lh, pack->format & 3, pack->data[level], pack->bytes[level]);
+            if (!sBackend->texUploadBorrowed(tex, level, lw, lh, pack->format & 3,
+                                             pack->data[level], pack->bytes[level])) {
+                /* OpenGL uploads are synchronous. A failed mip must not leave a partial replacement
+                   installed; discard the whole chain and let the original GS texture remain visible. */
+                sBackend->texDestroy(tex);
+                fprintf(stderr, "[media][texture] pack fallback=original reason=upload_failed frame=%u pack=%d level=%d size=%ux%u format=%d\\n",
+                        gGsFrame, id, level, lw, lh, pack->format & 3);
+                return 0;
+            }
         }
         return tex;
     }
