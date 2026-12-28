@@ -64,7 +64,7 @@ int ttt_android_run(const char* eboot_path, const char* game_directory, const ch
     if (!eboot_path || !*eboot_path || !set_runtime_path("TTT_GAME_DIR", game_directory) ||
         !set_runtime_path("TTT_RECOMP", recomp_table) || !set_runtime_path("TTT_NIDS", nids_table) ||
         !set_runtime_path("TTT_RENDER_DIAG", "1") || !configure_save_directory(game_directory)) { running.store(false); return -3; }
-    std::printf("TTT Android: diagnostico de texturas/renderizado activado (TTT_RENDER_DIAG)\\n");
+    std::printf("TTT Android: diagnostico de texturas/renderizado activado (TTT_RENDER_DIAG)\n");
     char program[] = "tttrecomp"; char* argv[] = {program, const_cast<char*>(eboot_path), nullptr};
     const int result = ttt_runtime_main(2, argv); running.store(false); return result;
 #endif
