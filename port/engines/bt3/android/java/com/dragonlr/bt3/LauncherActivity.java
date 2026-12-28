@@ -619,6 +619,13 @@ public class LauncherActivity extends Activity {
             {" bytes)."," bytes)."},{" ya existe un reemplazo de otro mod en "," already has another mod's replacement at "},
             {". Quítalo primero para no pisarlo.",". Remove it first to avoid overwriting it."},
             {"No se pudo crear ","Could not create "},{"No se pudo reemplazar un archivo anterior.","Could not replace a previous file."},
+            {"=== INFORMACION DEL DISPOSITIVO ===","=== DEVICE INFORMATION ==="},{"Fabricante: ","Manufacturer: "},
+            {"Modelo: ","Model: "},{"Dispositivo: ","Device: "},{"CPU / ABI: ","CPU / ABI: "},
+            {"GPU: No disponible desde el contexto actual","GPU: Not available from the current context"},
+            {"RAM total: ","Total RAM: "},{"RAM disponible: ","Available RAM: "},{"Android: ","Android: "},
+            {"=== INFORMACION DE DRAGONLR ===","=== DRAGONLR INFORMATION ==="},{"Paquete: ","Package: "},
+            {"=== ESTADO DEL DISPOSITIVO ===","=== DEVICE STATUS ==="},{"Memoria PSS de la app: ","App PSS memory: "},
+            {"Heap usado por Java: ","Java heap used: "},{"No disponible","Not available"}
             {"Estado del motor: alpha, sin verificar en dispositivo.","Engine status: alpha, not verified on a device."},
             {"DESCARGAR","DOWNLOAD"},{"Crear referencia local","Create local baseline"},
             {"Tenkaichi Tag Team [Beta] · DESACTIVADO","Tenkaichi Tag Team [Beta] · DISABLED"},
@@ -4288,10 +4295,10 @@ public class LauncherActivity extends Activity {
     private void showDiagnosticReport() {
         new AlertDialog.Builder(this)
                 .setTitle(launcherText("DIAGNOSTICO DEL JUEGO"))
-                .setMessage(DiagnosticsManager.deviceInfo(this) + "\n" + buildDebugReport())
+                .setMessage(launcherTextLines(DiagnosticsManager.deviceInfo(this) + "\n" + buildDebugReport()))
                 .setPositiveButton(launcherText("COPIAR INFORME"), (dialog, which) ->
-                        copyText("Informe de diagnóstico", DiagnosticsManager.deviceInfo(this)
-                                + "\n" + buildDebugReport()))
+                        copyText("Informe de diagnóstico", launcherTextLines(DiagnosticsManager.deviceInfo(this)
+                                + "\n" + buildDebugReport())))
                 .setNegativeButton(launcherText("CERRAR"), null)
                 .show();
     }
