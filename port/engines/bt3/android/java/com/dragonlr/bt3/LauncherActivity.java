@@ -1364,7 +1364,7 @@ public class LauncherActivity extends Activity {
             TttDiagnostics.record(this, "Archivo de arranque: " + shown.message);
             runOnUiThread(() -> new AlertDialog.Builder(this)
                     .setTitle(launcherText(shown.ok ? "Archivo TTT importado" : "No se pudo importar"))
-                    .setMessage(shown.message + "\n\n" + TttBootFileStore.status(this)
+                    .setMessage(launcherText(shown.message) + "\n\n" + launcherText(TttBootFileStore.status(this))
                             + "\n\nArchivo guardado. El motor es alpha: el arranque aún no está verificado en dispositivo.")
                     .setPositiveButton(launcherText("Aceptar"), null)
                     .show());
@@ -1412,8 +1412,8 @@ public class LauncherActivity extends Activity {
                             tttEngineDownloadRunning = false;
                             progress.dismiss();
                             new AlertDialog.Builder(this)
-                                    .setTitle(result.ok ? "TTTRecomp instalado" : "TTTRecomp no disponible")
-                                    .setMessage(result.message)
+                                    .setTitle(launcherText(result.ok ? "TTTRecomp instalado" : "TTTRecomp no disponible"))
+                                    .setMessage(launcherText(result.message))
                                     .setPositiveButton(launcherText("Aceptar"), null)
                                     .show();
                             TttDiagnostics.record(this, "Instalador del motor: " + result.message);
@@ -1669,7 +1669,7 @@ public class LauncherActivity extends Activity {
                     if (currentStatus == null || currentProgress == null) return;
                     int percent = total <= 0 ? 0 : (int) Math.min(100L, downloaded * 100L / total);
                     currentProgress.setProgress(percent);
-                    currentStatus.setText(fileName + " — " + percent + "%");
+                    currentStatus.setText(launcherText(fileName) + " — " + percent + "%");
                 });
             }
 
@@ -1792,7 +1792,7 @@ public class LauncherActivity extends Activity {
                         post(() -> {
                             TextView t = statusRef.get();
                             ProgressBar b = progressRef.get();
-                            if (t != null) t.setText(total > 0 ? phase + " · " + (done / 1048576) + " / " + (total / 1048576) + " MB" : phase);
+                            if (t != null) t.setText(launcherText(phase) + (total > 0 ? " · " + (done / 1048576) + " / " + (total / 1048576) + " MB" : ""));
                             if (b != null && total > 0) b.setProgress((int) Math.min(100, done * 100 / total));
                         });
                     }
@@ -1811,7 +1811,7 @@ public class LauncherActivity extends Activity {
                             if (t != null) t.setText(launcherText(message));
                             if (b != null) b.setVisibility(View.GONE);
                             LauncherActivity activity = activityRef.get();
-                            if (activity != null) Toast.makeText(activity, message, Toast.LENGTH_LONG).show();
+                            if (activity != null) Toast.makeText(activity, launcherText(message), Toast.LENGTH_LONG).show();
                         });
                     }
                 });
@@ -2028,7 +2028,7 @@ public class LauncherActivity extends Activity {
             content.addView(packProgress, packProgressParams);
             if (!installedLabel.isEmpty()) {
                 addImportAction(content, "ELIMINAR " + pack.title.toUpperCase(java.util.Locale.ROOT), () -> new AlertDialog.Builder(this)
-                        .setTitle("Eliminar " + pack.title)
+                        .setTitle(launcherText("Eliminar " + pack.title))
                         .setMessage(launcherText("Se borrarán solo los mapas que instaló este paquete. Tus demás escenarios no se tocan."))
                         .setNegativeButton(launcherText("CANCELAR"), null)
                         .setPositiveButton(launcherText("ELIMINAR"), (dialog, which) -> {
@@ -2143,7 +2143,7 @@ public class LauncherActivity extends Activity {
                     .setMessage(launcherText("Los archivos instalados de este casillero se borran y el juego vuelve a leer los originales."))
                     .setPositiveButton(launcherText("Quitar"), (dialog, which) -> {
                         CharacterReplacementInstaller.Result result = CharacterReplacementInstaller.remove(mods, slot);
-                        Toast.makeText(this, result.message, Toast.LENGTH_LONG).show();
+                        Toast.makeText(this, launcherText(result.message), Toast.LENGTH_LONG).show();
                         refreshSidePanel(9);
                     })
                     .setNegativeButton(launcherText("Cancelar"), null)
@@ -2201,7 +2201,7 @@ public class LauncherActivity extends Activity {
                         || results.getParent() != content || requestId != characterCatalogRequestId) return;
                 progress.setVisibility(View.GONE);
                 if (errorMessage != null || result == null) {
-                    status.setText(errorMessage != null ? errorMessage : "No se recibió el catálogo.");
+                    status.setText(launcherText(errorMessage != null ? errorMessage : "No se recibió el catálogo."));
                     return;
                 }
                 try {
@@ -2341,7 +2341,7 @@ public class LauncherActivity extends Activity {
                                 LinearLayout.LayoutParams.MATCH_PARENT, dp(38)));
                         hashButton.setOnClickListener(v -> {
                             if (packageDirectory.isEmpty()) {
-                                hashStatus.setText("No se recibió la ruta del paquete.");
+                                hashStatus.setText(launcherText("No se recibió la ruta del paquete."));
                                 return;
                             }
                             if (integrityOperationRunning[0]) return;
@@ -2349,7 +2349,7 @@ public class LauncherActivity extends Activity {
                             hashButton.setEnabled(false);
                             if (baselineButtonRef[0] != null) baselineButtonRef[0].setEnabled(false);
                             hashButton.setText("CALCULANDO SHA-256...");
-                            hashStatus.setText("Leyendo recursos en segundo plano. Los archivos no se modifican.");
+                            hashStatus.setText(launcherText("Leyendo recursos en segundo plano. Los archivos no se modifican."));
                             new Thread(() -> {
                                 byte[] readBuffer = new byte[64 * 1024];
                                 String[] hashes = new String[packageAssets.size()];
@@ -2373,7 +2373,7 @@ public class LauncherActivity extends Activity {
                                     hashButton.setEnabled(true);
                                     if (baselineButtonRef[0] != null) {
                                         baselineButtonRef[0].setEnabled(true);
-                                        baselineButtonRef[0].setText("CREAR / COMPARAR REFERENCIA LOCAL");
+                                        baselineButtonRef[0].setText(launcherText("CREAR / COMPARAR REFERENCIA LOCAL"));
                                     }
                                     calculatedHashes[0] = hashes;
                                     if (assetsRendered[0]) {
@@ -2392,7 +2392,7 @@ public class LauncherActivity extends Activity {
                                     hashStatus.setText(hashFailure == null
                                             ? "Huellas calculadas. Compáralas con una referencia confiable para detectar cambios."
                                             : hashFailure);
-                                    hashButton.setText("RECALCULAR HUELLAS SHA-256");
+                                    hashButton.setText(launcherText("RECALCULAR HUELLAS SHA-256"));
                                 });
                             }, "DragonLR-Character-SHA256").start();
                         });
@@ -2410,14 +2410,14 @@ public class LauncherActivity extends Activity {
                         baselineButtonRef[0] = baselineButton;
                         baselineButton.setOnClickListener(v -> {
                             if (packageDirectory.isEmpty() || packageAssets.size() != declaredAssetCount) {
-                                hashStatus.setText("No se puede crear una referencia con recursos incompletos.");
+                                hashStatus.setText(launcherText("No se puede crear una referencia con recursos incompletos."));
                                 return;
                             }
                             if (integrityOperationRunning[0]) return;
                             integrityOperationRunning[0] = true;
                             baselineButton.setEnabled(false);
                             hashButton.setEnabled(false);
-                            baselineButton.setText("COMPROBANDO ARCHIVOS...");
+                            baselineButton.setText(launcherText("COMPROBANDO ARCHIVOS..."));
                             new Thread(() -> {
                                 byte[] readBuffer = new byte[64 * 1024];
                                 String[] assetHashes = new String[packageAssets.size()];
@@ -2452,9 +2452,9 @@ public class LauncherActivity extends Activity {
                                     integrityOperationRunning[0] = false;
                                     baselineButton.setEnabled(true);
                                     hashButton.setEnabled(true);
-                                    baselineButton.setText("CREAR / COMPARAR REFERENCIA LOCAL");
+                                    baselineButton.setText(launcherText("CREAR / COMPARAR REFERENCIA LOCAL"));
                                     if (problem != null) {
-                                        hashStatus.setText(problem);
+                                        hashStatus.setText(launcherText(problem));
                                         return;
                                     }
                                     if (oldBaseline == null) {
@@ -2474,14 +2474,14 @@ public class LauncherActivity extends Activity {
                                                     CharacterIntegrityStore.saveBaseline(
                                                             getSharedPreferences("dragonlr_character_integrity", MODE_PRIVATE),
                                                             prefKey, snapshot);
-                                                    hashStatus.setText("Referencia local guardada para la versión " + version + ".");
+                                                    hashStatus.setText(launcherText("Referencia local guardada para la versión ") + version + ".");
                                                 }).show();
                                         return;
                                     }
                                     int changed = CharacterIntegrityStore.compareBaseline(
                                             oldBaseline, snapshot, packageId, version);
                                     if (changed < 0) {
-                                        hashStatus.setText("La referencia guardada no coincide con esta versión o estructura. No se comparó.");
+                                        hashStatus.setText(launcherText("La referencia guardada no coincide con esta versión o estructura. No se comparó."));
                                         return;
                                     }
                                     hashStatus.setText(changed == 0
@@ -2496,7 +2496,7 @@ public class LauncherActivity extends Activity {
                         }
                     }
                 } catch (org.json.JSONException error) {
-                    status.setText("El catálogo recibido no tiene un formato válido.");
+                    status.setText(launcherText("El catálogo recibido no tiene un formato válido."));
                 }
             });
         }, "DragonLR-Character-Catalog").start();
@@ -2592,7 +2592,7 @@ public class LauncherActivity extends Activity {
             if (importedCount > 0) {
                 String source = folderImport ? " desde la carpeta." : ".";
                 if (failed) source += " La importación se detuvo: " + errorText;
-                Toast.makeText(current, importedCount + " archivo(s) importado(s)" + source,
+                Toast.makeText(current, launcherText(importedCount + " archivo(s) importado(s)" + source),
                         Toast.LENGTH_LONG).show();
             } else {
                 String message = errorText;
@@ -2602,7 +2602,7 @@ public class LauncherActivity extends Activity {
                 } else if (!folderImport) {
                     message = "Error al importar: " + message;
                 }
-                Toast.makeText(current, message, Toast.LENGTH_LONG).show();
+                Toast.makeText(current, launcherText(message), Toast.LENGTH_LONG).show();
             }
             if (current.menuScreen == 5) current.showModsPanel(section);
         });
@@ -3731,7 +3731,7 @@ public class LauncherActivity extends Activity {
         for (String name : profiles) {
             addPanelAction(content, name.toUpperCase(java.util.Locale.ROOT), true, () -> new AlertDialog.Builder(this)
                     .setTitle(name)
-                    .setItems(new CharSequence[]{"Aplicar", "Reemplazar con la configuración actual", "Eliminar"}, (dialog, which) -> {
+                    .setItems(new CharSequence[]{launcherText("Aplicar"), launcherText("Reemplazar con la configuración actual"), launcherText("Eliminar")}, (dialog, which) -> {
                         try {
                             if (which == 0) {
                                 JSONObject root = ConfigProfiles.load(this, name);
@@ -5085,7 +5085,7 @@ public class LauncherActivity extends Activity {
                     CharacterReplacementInstaller.Result shown = result;
                     runOnUiThread(() -> {
                         new AlertDialog.Builder(this).setTitle(launcherText("Instalar paquete de personaje"))
-                                .setMessage(shown.message + (shown.ok ? "\n\nExperimental: se aplica al iniciar el juego. Si el juego falla, quita el reemplazo desde este mismo panel." : ""))
+                                .setMessage(launcherText(shown.message) + (shown.ok ? "\n\n" + launcherText("Experimental: se aplica al iniciar el juego. Si el juego falla, quita el reemplazo desde este mismo panel.") : ""))
                                 .setPositiveButton(launcherText("Aceptar"), null).show();
                         if (menuScreen == 3 && activePanel == 9) refreshSidePanel(9);
                     });
