@@ -6,6 +6,8 @@
 #include <cstring>
 #include <csignal>
 #include <exception>
+#include <filesystem>
+#include <string>
 #if defined(__ANDROID__)
 #include <unistd.h>
 #include <fcntl.h>
@@ -21,7 +23,37 @@ static bool set_runtime_path(const char* key, const char* value) {
     if (!value || !*value) return true;
     if (setenv(key, value, 1) == 0) return true;
     std::fprintf(stderr, "TTT Android: no se pudo configurar %s\n", key); return false;
-} }
+}
+#if defined(__ANDROID__)
+static bool configure_save_directory(const char* game_directory) {
+    const char* configured = std::getenv("TTT_SAVE_DIR");
+    if (configured && *configured) {
+        std::printf("TTT Android: directorio de guardado personalizado: %s\n", configured);
+        return true;
+    }
+    if (!game_directory || !*game_directory) {
+        std::fprintf(stderr, "TTT Android: falta game_directory para configurar los guardados\n");
+        return false;
+    }
+    std::error_code ec;
+    const auto game = std::filesystem::u8path(game_directory);
+    const auto save = game.parent_path() / "savedata";
+    std::filesystem::create_directories(save, ec);
+    if (ec) {
+        std::fprintf(stderr, "TTT Android: no se pudo crear el directorio de guardado %s: %s\n",
+                     save.u8string().c_str(), ec.message().c_str());
+        return false;
+    }
+    const std::string path = save.u8string();
+    if (setenv("TTT_SAVE_DIR", path.c_str(), 1) != 0) {
+        std::fprintf(stderr, "TTT Android: no se pudo configurar TTT_SAVE_DIR=%s\n", path.c_str());
+        return false;
+    }
+    std::printf("TTT Android: guardados persistentes en %s\n", path.c_str());
+    return true;
+}
+#endif
+}
 extern "C" __attribute__((visibility("default")))
 int ttt_android_run(const char* eboot_path, const char* game_directory, const char* recomp_table, const char* nids_table) {
 #if !defined(__ANDROID__)
@@ -30,7 +62,8 @@ int ttt_android_run(const char* eboot_path, const char* game_directory, const ch
     if (running.exchange(true)) return -2;
     psp_runtime_reset();
     if (!eboot_path || !*eboot_path || !set_runtime_path("TTT_GAME_DIR", game_directory) ||
-        !set_runtime_path("TTT_RECOMP", recomp_table) || !set_runtime_path("TTT_NIDS", nids_table)) { running.store(false); return -3; }
+        !set_runtime_path("TTT_RECOMP", recomp_table) || !set_runtime_path("TTT_NIDS", nids_table) ||
+        !configure_save_directory(game_directory)) { running.store(false); return -3; }
     char program[] = "tttrecomp"; char* argv[] = {program, const_cast<char*>(eboot_path), nullptr};
     const int result = ttt_runtime_main(2, argv); running.store(false); return result;
 #endif
