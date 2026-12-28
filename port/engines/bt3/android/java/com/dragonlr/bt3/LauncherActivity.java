@@ -5091,7 +5091,7 @@ public class LauncherActivity extends Activity {
                             current.isoExtracting = false;
                             current.hideExtractionProgress();
                             Toast.makeText(current, launcherText("No se pudo importar la ISO: ")
-                                    + message, Toast.LENGTH_LONG).show();
+                                    + current.launcherText(message), Toast.LENGTH_LONG).show();
                         }
                     });
                 }
