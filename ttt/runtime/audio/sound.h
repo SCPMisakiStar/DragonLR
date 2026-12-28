@@ -152,13 +152,13 @@ static int snd_open() {
     snd_stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,
                                            &spec, nullptr, nullptr);
     if (!snd_stream || !SDL_ResumeAudioStreamDevice(snd_stream)) {
-        fprintf(stderr, "sound: SDL audio no abre a %d Hz: %s\\n", snd_rate, SDL_GetError());
+        fprintf(stderr, "sound: SDL audio no abre a %d Hz: %s\n", snd_rate, SDL_GetError());
         if (snd_stream) SDL_DestroyAudioStream(snd_stream);
         snd_stream = nullptr;
         snd_enabled = 0;
         return 0;
     }
-    printf("sound: SDL3 audio abierto a %d Hz, bloque %d muestras, cola %d\\n",
+    printf("sound: SDL3 audio abierto a %d Hz, bloque %d muestras, cola %d\n",
            snd_rate, snd_block, snd_queue);
     fflush(stdout);
     return 1;

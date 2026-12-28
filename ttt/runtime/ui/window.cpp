@@ -1598,7 +1598,7 @@ bool psp_window_init(int esc) {
     android_fps_frames = 0;
     android_fps_value = 0.0;
     if (!SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD | SDL_INIT_AUDIO)) {
-        fprintf(stderr, "TTT Android: SDL init failed: %s\\n", SDL_GetError());
+        fprintf(stderr, "TTT Android: SDL init failed: %s\n", SDL_GetError());
         return false;
     }
     android_sdl_initialized = true;
@@ -1610,18 +1610,18 @@ bool psp_window_init(int esc) {
     android_window = SDL_CreateWindow("Tenkaichi Tag Team", 960, 544,
                                       SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     if (!android_window) {
-        fprintf(stderr, "TTT Android: SDL window failed: %s\\n", SDL_GetError());
+        fprintf(stderr, "TTT Android: SDL window failed: %s\n", SDL_GetError());
         psp_window_shutdown();
         return false;
     }
     android_gl = SDL_GL_CreateContext(android_window);
     if (!android_gl || !SDL_GL_MakeCurrent(android_window, android_gl)) {
-        fprintf(stderr, "TTT Android: GLES context failed: %s\\n", SDL_GetError());
+        fprintf(stderr, "TTT Android: GLES context failed: %s\n", SDL_GetError());
         psp_window_shutdown();
         return false;
     }
     if (!ttt_gles_presenter_init(&android_presenter)) {
-        fprintf(stderr, "TTT Android: GLES presenter init failed\\n");
+        fprintf(stderr, "TTT Android: GLES presenter init failed\n");
         psp_window_shutdown();
         return false;
     }

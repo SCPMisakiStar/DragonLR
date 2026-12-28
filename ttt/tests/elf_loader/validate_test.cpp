@@ -53,6 +53,20 @@ int main() {
     bad=b; w32(bad,108,4); if (!rejects(bad)) return 9; // entry not executable
     bad=b; w32(bad,0x100+48,0x1004); if (!rejects(bad)) return 10;
     bad=b; w32(bad,88,0xFFFFFFF0); if (!rejects(bad)) return 11; // file range overflow
-    std::puts("ELF loader: segment copy, BSS zeroing, and 9 malformed images passed");
+    // Real PSP EBOOTs: large p_align without (va - off) congruence, and import table given as guest VAs.
+    {
+        auto real = b;
+        w32(real,112,0x10000);                              // p_align 64 KiB, off 0x100, va 0x08800000: not congruent
+        w32(real,0x100+44,0x08800F00); w32(real,0x100+48,0x08800F20);  // VA range, masked inside RAM
+        std::vector<uint8_t> mem(0x1000, 0xCC);
+        ttt_elf::ImageInfo ri; const char* why = nullptr;
+        if (!ttt_elf::load_image(real.data(), real.size(), mem.data(), mem.size(), 0x0FFF, &ri, &why)) {
+            std::fprintf(stderr, "real-style ELF rejected: %s\n", why ? why : "?"); return 13;
+        }
+        if (ri.import_begin != 0x08800F00 || ri.import_end != 0x08800F20) return 14;
+        auto over = real; w32(over,0x100+48,0x08801004);   // masked range ends past RAM
+        if (!rejects(over)) return 15;
+    }
+    std::puts("ELF loader: segment copy, BSS zeroing, 9 malformed images and real-style EBOOT headers passed");
     return 0;
 }

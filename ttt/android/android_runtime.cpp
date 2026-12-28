@@ -20,7 +20,7 @@ namespace { static std::atomic<bool> running{false};
 static bool set_runtime_path(const char* key, const char* value) {
     if (!value || !*value) return true;
     if (setenv(key, value, 1) == 0) return true;
-    std::fprintf(stderr, "TTT Android: no se pudo configurar %s\\n", key); return false;
+    std::fprintf(stderr, "TTT Android: no se pudo configurar %s\n", key); return false;
 } }
 extern "C" __attribute__((visibility("default")))
 int ttt_android_run(const char* eboot_path, const char* game_directory, const char* recomp_table, const char* nids_table) {

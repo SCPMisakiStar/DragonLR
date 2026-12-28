@@ -39,11 +39,11 @@ bool psp_interp_init(const char* recomp_path, const char* nids_path, uint32_t im
 static bool load_elf(const char* file_path, uint32_t* gp_out) {
     if (!file_path || !*file_path || !psp_mem) return false;
     FILE* f = fopen(file_path, "rb");
-    if (!f) { fprintf(stderr, "ELF: no se puede abrir %s\\n", file_path); return false; }
+    if (!f) { fprintf(stderr, "ELF: no se puede abrir %s\n", file_path); return false; }
     if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return false; }
     const long file_size = ftell(f);
     if (file_size < 52 || file_size > (512L << 20) || fseek(f, 0, SEEK_SET) != 0) {
-        fprintf(stderr, "ELF: tamano no valido (%ld bytes)\\n", file_size);
+        fprintf(stderr, "ELF: tamano no valido (%ld bytes)\n", file_size);
         fclose(f);
         return false;
     }
@@ -55,7 +55,7 @@ static bool load_elf(const char* file_path, uint32_t* gp_out) {
     if (!read_ok) { free(d); return false; }
 
     auto reject = [&](const char* why) {
-        fprintf(stderr, "ELF: %s\\n", why);
+        fprintf(stderr, "ELF: %s\n", why);
         free(d);
         return false;
     };

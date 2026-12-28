@@ -66,9 +66,11 @@ static inline bool validate(const uint8_t* d, size_t n, uint32_t mem_mask,
         const uint32_t align = read32(ph + 28);
         if (!memsz || filesz > memsz || (uint64_t)off + filesz > n)
             return fail("segmento PT_LOAD excede el archivo o tiene tamano invalido");
-        if (align > 1 && ((align & (align - 1u)) ||
-                          ((va - off) & (align - 1u))))
-            return fail("alineacion PT_LOAD invalida");
+        // p_align must be a power of two when present. The (va - off) % align congruence of the generic ELF ABI is
+        // NOT required: segments are copied (not mmap'ed) and the PSP loader ignores it, so real EBOOTs
+        // (e.g. align 0x10000 with a small file offset) would be rejected.
+        if (align > 1 && (align & (align - 1u)))
+            return fail("alineacion PT_LOAD invalida (no es potencia de dos)");
         const uint64_t va_end = (uint64_t)va + memsz;
         const uint64_t dst = (uint64_t)(va & mem_mask);
         if (va_end > 0x100000000ull || dst + memsz > memory_size)
@@ -93,7 +95,8 @@ static inline bool validate(const uint8_t* d, size_t n, uint32_t mem_mask,
     if ((info.import_begin == 0) != (info.import_end == 0) ||
         (info.import_begin && ((info.import_begin & 3u) ||
          (info.import_end & 3u) || info.import_end <= info.import_begin ||
-         (uint64_t)info.import_end > memory_size)))
+         // the table range is given as guest virtual addresses (0x088xxxxx): compare the mapped offset, not the VA
+         (uint64_t)(info.import_begin & mem_mask) + (info.import_end - info.import_begin) > memory_size)))
         return fail("rango de importaciones invalido");
     *out = info;
     if (error) *error = nullptr;
