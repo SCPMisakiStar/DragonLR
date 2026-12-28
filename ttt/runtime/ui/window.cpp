@@ -1664,7 +1664,7 @@ static void android_poll_events() {
             case SDL_EVENT_KEY_DOWN:
                 if (android_osk_active) {
                     if (event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER) android_osk_finish(1);
-                    else if (event.key.key == SDLK_ESCAPE) android_osk_finish(2);
+                    else if (event.key.key == SDLK_ESCAPE || event.key.key == SDLK_AC_BACK) android_osk_finish(2);   // Back closes the IME: cancel instead of leaving the dialog open with no keyboard
                     else if (event.key.key == SDLK_BACKSPACE) android_osk_backspace();
                 }
                 break;
