@@ -24,13 +24,14 @@
 
 enum {
     LAN_MAGIC = 0x314E4C54u, /* "TLN1" */
-    LAN_VERSION = 3,
+    LAN_VERSION = 4,
     LAN_HELLO = 1,
     LAN_HELLO_ACK = 2,
     LAN_INPUT = 3,
     LAN_BYE = 4,
     LAN_DISCOVERY = 5,
     LAN_SYNC = 6,
+    LAN_ACK = 7,
     LAN_DISCOVERY_PORT = 28001,
     LAN_PAD_BYTES = 18,
     LAN_HEADER_BYTES = 10,
@@ -51,6 +52,7 @@ static socklen_t sPeerLen;
 static uint8_t sLocal[LAN_PAD_BYTES];
 static uint8_t sRemote[LAN_PAD_BYTES];
 static int sHaveRemote;
+static int sHaveAck;
 static int sTickMapReady;
 static unsigned sTickLocalBase, sTickRemoteBase;
 static uint64_t sConnectDeadline, sLastHello, sLastBeacon, sHandshakeUntil;
@@ -493,39 +495,38 @@ static void lan_begin_tick(unsigned tick) {
     }
     deadline = now_ns() + (uint64_t)LAN_TICK_TIMEOUT_MS * 1000000ull;
     last_send = 0;
-    while (sActive && !sHaveRemote && now_ns() < deadline) {
+    sHaveAck = 0;
+    while (sActive && (!sHaveRemote || !sHaveAck) && now_ns() < deadline) {
         uint64_t now = now_ns();
-        if (last_send == 0 || now - last_send >= 4000000ull) {
+        /* Retransmit until the peer confirms receipt of this exact tick. */
+        if (!sHaveAck && (last_send == 0 || now - last_send >= 16000000ull)) {
             if (!send_packet(LAN_INPUT, tick, sLocal)) {
-                fprintf(stderr, "bt3: LAN: input send failed (%d)\n", errno);
+                fprintf(stderr, "bt3: LAN: input send failed (%d)\\n", errno);
                 break;
             }
             last_send = now;
         }
         while (receive_packet(&type, &remote_tick, remote)) {
             if (type == LAN_BYE) {
-                fprintf(stderr, "bt3: LAN: the other player disconnected\n");
+                fprintf(stderr, "bt3: LAN: the other player disconnected\\n");
                 close_socket();
                 if (Port_SessionAsked()) Port_SessionReturn();
                 return;
             }
-            if (type == LAN_INPUT && lan_remote_tick_matches(tick, remote_tick)) {
+            if (type == LAN_ACK && remote_tick == tick) {
+                sHaveAck = 1;
+            } else if (type == LAN_INPUT && lan_remote_tick_matches(tick, remote_tick)) {
                 memcpy(sRemote, remote, sizeof(sRemote));
                 sHaveRemote = 1;
-                break;
-            } else if (type == LAN_INPUT) {
-                fprintf(stderr, "bt3: [CONEXION][LAN] input con tick desfasado local=%u remoto=%u\n",
-                        tick, remote_tick);
+                /* A repeated INPUT recovers an ACK lost in transit. */
+                (void)send_packet(LAN_ACK, tick, NULL);
             }
         }
-        if (!sHaveRemote) {
-            SDL_Delay(1);
-        } else {
-            break;
-        }
+        if (!sHaveRemote || !sHaveAck) SDL_Delay(1);
     }
-    if (!sHaveRemote) {
-        fprintf(stderr, "bt3: LAN: timed out waiting for input at tick %u\n", tick);
+    if (!sHaveRemote || !sHaveAck) {
+        fprintf(stderr, "bt3: LAN: input/ACK timeout tick=%u remote=%d ack=%d\\n",
+                tick, sHaveRemote, sHaveAck);
         send_packet(LAN_BYE, tick, NULL);
         close_socket();
         if (Port_SessionAsked()) Port_SessionReturn();
