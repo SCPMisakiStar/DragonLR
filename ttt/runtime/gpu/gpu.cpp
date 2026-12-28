@@ -2155,6 +2155,27 @@ static const Chain* chain_of(const Tex& t) {
             for (int x = 0; x < t.w; x++) c.px[0][(size_t)y * t.w + x] = texel_n(t, 0, x, y);
         if (t0) psp_stall_note(1, st_us() - t0, (uint32_t)t.w * t.h);
     }
+    // TTT_RENDER_DIAG=1: registra las primeras 48 texturas distintas que llegan al decodificador.
+    // Las muestras permiten distinguir lectura VRAM, mods/PNG, formato y paleta sin inundar el log.
+    static int render_diag = -1, render_diag_count = 0;
+    static uint64_t render_diag_keys[48] = {};
+    if (render_diag < 0) { const char* e = getenv("TTT_RENDER_DIAG"); render_diag = e && *e && atoi(e) != 0; }
+    if (render_diag && render_diag_count < 48) {
+        bool seen = false;
+        for (int i = 0; i < render_diag_count; ++i) if (render_diag_keys[i] == k) { seen = true; break; }
+        if (!seen) {
+            render_diag_keys[render_diag_count++] = k;
+            const size_t count = c.px[0].size();
+            const uint32_t p0 = count ? c.px[0][0] : 0;
+            const uint32_t p1 = count ? c.px[0][count / 3] : 0;
+            const uint32_t p2 = count ? c.px[0][(count * 2) / 3] : 0;
+            const uint32_t p3 = count ? c.px[0][count - 1] : 0;
+            printf("render.tex[%02d] frame=%llu addr=0x%08X size=%dx%d stride=%d fmt=%d swz=%d source=%s data=%p clut=0x%08X clut_bytes=%d decoded=%zu samples=%08X,%08X,%08X,%08X\\n",
+                   render_diag_count, (unsigned long long)frames_drawn, t.dir, t.w, t.h, t.stride, t.fmt, t.swz,
+                   from_png ? "png/mod" : "vram", (const void*)ppx, clut_dir, clut_bytes, count, p0, p1, p2, p3);
+            fflush(stdout);
+        }
+    }
     if (tint) {
         static const uint32_t TC[8] = {0x4040FF, 0x40FF40, 0xFF4040, 0x40FFFF, 0xFF40FF, 0xFFFF40, 0x4080FF, 0xFFFFFF};
         uint32_t tc = TC[prim_mat & 7];
@@ -2186,6 +2207,7 @@ static const Chain* chain_of(const Tex& t) {
         t0 = st_us();
         c.nn = 1;
         { PERF_SUB("tex: subida sincrona"); c.gl = glr_upload_chain(c, c.gl, &c.glw, &c.glh); }
+        if (render_diag && !c.gl) { printf("render.gl_upload_failed frame=%llu addr=0x%08X size=%dx%d fmt=%d\\n", (unsigned long long)frames_drawn, t.dir, c.aw[0], c.ah[0], t.fmt); fflush(stdout); }
         if (t0) psp_stall_note(3, st_us() - t0, px0);
         c.bytes = chain_bytes(c, c.dyn ? 0 : glr_up_of(c.aw[0], c.ah[0]));
         cache_bytes += c.bytes;
@@ -2198,6 +2220,7 @@ static const Chain* chain_of(const Tex& t) {
         if (t0) psp_stall_note(2, st_us() - t0, px0);
         t0 = st_us();
         c.gl = glr_upload_chain(c, c.gl, &c.glw, &c.glh);
+        if (render_diag && !c.gl) { printf("render.gl_upload_failed frame=%llu addr=0x%08X size=%dx%d fmt=%d\\n", (unsigned long long)frames_drawn, t.dir, c.aw[0], c.ah[0], t.fmt); fflush(stdout); }
         if (t0) psp_stall_note(3, st_us() - t0, px0);
     }
     c.bytes = chain_bytes(c, in_gl ? glr_up_of(c.aw[0], c.ah[0]) : 0);
