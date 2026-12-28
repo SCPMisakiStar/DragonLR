@@ -42,4 +42,4 @@ jobs:
         run: sh port/engines/ttt/source/ttt/tests/interp_glue/run.sh
 
       - name: Verify MIPS interpreter differential behavior
-        run: sh third_party/ttt-engine/ttt/tests/interp_diff/run.sh 7 200 6
+        run: sh port/engines/ttt/source/ttt/tests/interp_diff/run.sh 7 200 6
