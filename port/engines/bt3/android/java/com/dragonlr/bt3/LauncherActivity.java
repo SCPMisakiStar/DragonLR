@@ -161,6 +161,16 @@ public class LauncherActivity extends Activity {
                 .replace("demasiado corto", "too short").replace("vacío", "empty");
     }
 
+    private String launcherTttImportMessage(String value) {
+        if (value == null) return null;
+        return value.replace("ISO de juego guardada (", "Game ISO saved (")
+                .replace("ELF descifrado guardado en almacenamiento privado (", "Decrypted ELF saved to private storage (")
+                .replace("EBOOT original guardado en almacenamiento privado (", "Original EBOOT saved to private storage (")
+                .replace("). Origen: ", "). Source: ")
+                .replace("). Nombre de origen: ", "). Source filename: ")
+                .replace("desconocido", "unknown");
+    }
+
     private String launcherTextLines(String value) {
         if (value == null) return null;
         String[] lines = value.split("\\n", -1);
@@ -717,7 +727,21 @@ public class LauncherActivity extends Activity {
             {"el tercer bloque no es un modelo (pmdl)","the third block is not a model (pmdl)"},
             {"Un archivo del paquete es demasiado grande.","A package file is too large."},
             {"No se pudo crear ","Could not create "},
-            {"Ciclo de día y noche, clima dinámico, niebla de profundidad, iluminación solar direccional, partículas 3D y tormentas.","Day/night cycle, dynamic weather, depth fog, directional sunlight, 3D particles, and storms."},
+            {"El manifiesto contiene una ruta no permitida.","The manifest contains a disallowed path."},
+            {"Los archivos descargados no contienen mapas .unk.","The downloaded files do not contain any .unk maps."},
+            {"Error al instalar el paquete de mapas.","Error installing the map pack."},{"No se pudo descargar ","Could not download "},
+            {"El contenido del archivo es demasiado grande.","The file contents are too large."},
+            {"No hay espacio libre para descomprimir los mapas.","There is not enough free space to extract the maps."},
+            {"Un mapa del ZIP es demasiado grande: ","A map in the ZIP is too large: "},
+            {"El M4A no contiene una pista de audio compatible.","The M4A does not contain a supported audio track."},
+            {"No se pudo decodificar la pista de audio del M4A.","Could not decode the M4A audio track."},
+            {"No se pudo publicar el archivo WAV importado.","Could not publish the imported WAV file."},
+            {"No se pudo limpiar la copia anterior.","Could not clean up the previous backup."},
+            {"No se pudo proteger el archivo anterior.","Could not protect the previous file."},
+            {"No se pudo activar el archivo nuevo.","Could not activate the new file."},
+            {"No se pudo limpiar la copia anterior de la ISO.","Could not clean up the previous ISO backup."},
+            {"No se pudo proteger la ISO anterior.","Could not protect the previous ISO."},
+            {"No se pudo activar la nueva ISO.","Could not activate the new ISO."}            {"Ciclo de día y noche, clima dinámico, niebla de profundidad, iluminación solar direccional, partículas 3D y tormentas.","Day/night cycle, dynamic weather, depth fog, directional sunlight, 3D particles, and storms."},
             {"HUD de combate estilo Dragon Ball Z: Infinite World: marco de tres capas, retrato, vida con reserva, 10 barras de ki, indicadores de reserva y acople de equipo; con efecto de explosión del marco.","Dragon Ball Z: Infinite World-style battle HUD: three-layer frame, portrait, health with reserve, 10 ki bars, reserve indicators, and team link; with a frame burst effect."},
             {"HUD de combate estilo Dragon Ball Z: Infinite World dibujado sobre la imagen: marco, retrato, vida, ki y equipo.","Dragon Ball Z: Infinite World-style battle HUD drawn over the image: frame, portrait, health, ki, and team."},
             {"Anuncios de técnicas estilo Infinite World con panel, cinta y cápsulas gráficas.","Infinite World-style technique announcements with a panel, ribbon, and graphic capsules."},
@@ -1713,7 +1737,7 @@ public class LauncherActivity extends Activity {
             TttDiagnostics.record(this, "ISO: " + shown.message);
             runOnUiThread(() -> new AlertDialog.Builder(this)
                     .setTitle(launcherText(shown.ok ? "ISO TTT importada" : "No se pudo importar"))
-                    .setMessage(launcherText(shown.message) + "\n\n" + launcherTextLines(TttBootFileStore.status(this))
+                    .setMessage(launcherTttImportMessage(shown.message) + "\n\n" + launcherTextLines(TttBootFileStore.status(this))
                             + "\n\n" + launcherText("La ISO queda guardada para el motor (Tag Team > Iniciar)."))
                     .setPositiveButton(launcherText("Aceptar"), null)
                     .show());
