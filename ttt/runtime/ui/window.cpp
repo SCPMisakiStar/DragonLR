@@ -10,6 +10,7 @@
 #include <string>
 #if defined(__ANDROID__)
 #include <SDL3/SDL.h>
+#include <GLES3/gl3.h>
 #include "../../android/gles_presenter.h"
 #include "../../android/touch_controls.h"
 #include "../../android/touch_overlay_gl.h"
@@ -1502,6 +1503,155 @@ static void android_osk_backspace() {
     android_osk_text[n] = 0;
 }
 
+static GLuint android_osk_program = 0, android_osk_texture = 0, android_osk_vao = 0;
+static GLint android_osk_sampler = -1;
+static std::vector<uint8_t> android_osk_pixels;
+static int android_osk_tex_w = 0, android_osk_tex_h = 0;
+
+static const char* android_osk_vs =
+    "#version 300 es\n"
+    "out vec2 uv;\n"
+    "void main(){ vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));"
+    "uv=vec2(p.x,1.0-p.y); gl_Position=vec4(p*2.0-1.0,0.0,1.0); }\n";
+static const char* android_osk_fs =
+    "#version 300 es\n"
+    "precision mediump float; in vec2 uv; uniform sampler2D panel; out vec4 color;"
+    "void main(){ color=texture(panel,uv); }\n";
+
+static GLuint android_osk_compile(GLenum type, const char* src) {
+    GLuint sh = glCreateShader(type);
+    if (!sh) return 0;
+    glShaderSource(sh, 1, &src, nullptr);
+    glCompileShader(sh);
+    GLint ok = GL_FALSE; glGetShaderiv(sh, GL_COMPILE_STATUS, &ok);
+    if (!ok) { char log[512] = {}; glGetShaderInfoLog(sh, sizeof(log), nullptr, log); fprintf(stderr, "TTT Android OSK: shader: %s\n", log); glDeleteShader(sh); return 0; }
+    return sh;
+}
+static bool android_osk_gl_init() {
+    const GLuint vs = android_osk_compile(GL_VERTEX_SHADER, android_osk_vs);
+    const GLuint fs = android_osk_compile(GL_FRAGMENT_SHADER, android_osk_fs);
+    if (!vs || !fs) { if (vs) glDeleteShader(vs); if (fs) glDeleteShader(fs); return false; }
+    android_osk_program = glCreateProgram();
+    glAttachShader(android_osk_program, vs); glAttachShader(android_osk_program, fs);
+    glLinkProgram(android_osk_program); glDeleteShader(vs); glDeleteShader(fs);
+    GLint ok = GL_FALSE; glGetProgramiv(android_osk_program, GL_LINK_STATUS, &ok);
+    if (!ok) { char log[512] = {}; glGetProgramInfoLog(android_osk_program, sizeof(log), nullptr, log); fprintf(stderr, "TTT Android OSK: link: %s\n", log); glDeleteProgram(android_osk_program); android_osk_program = 0; return false; }
+    android_osk_sampler = glGetUniformLocation(android_osk_program, "panel");
+    glGenTextures(1, &android_osk_texture);
+    glBindTexture(GL_TEXTURE_2D, android_osk_texture);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glGenVertexArrays(1, &android_osk_vao);
+    return android_osk_sampler >= 0 && android_osk_texture && android_osk_vao;
+}
+static void android_osk_gl_destroy() {
+    if (android_osk_vao) glDeleteVertexArrays(1, &android_osk_vao);
+    if (android_osk_texture) glDeleteTextures(1, &android_osk_texture);
+    if (android_osk_program) glDeleteProgram(android_osk_program);
+    android_osk_vao = android_osk_texture = android_osk_program = 0;
+    android_osk_sampler = -1; android_osk_tex_w = android_osk_tex_h = 0;
+    android_osk_pixels.clear();
+}
+static void android_osk_rect(int w, int h, int x, int y, int rw, int rh,
+                             uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
+    int x0 = std::max(0, x), y0 = std::max(0, y);
+    int x1 = std::min(w, x + rw), y1 = std::min(h, y + rh);
+    for (int yy = y0; yy < y1; ++yy) for (int xx = x0; xx < x1; ++xx) {
+        uint8_t* p = &android_osk_pixels[((size_t)yy * w + xx) * 4];
+        const unsigned inv = 255u - a;
+        p[0] = (uint8_t)((r * a + p[0] * inv) / 255u);
+        p[1] = (uint8_t)((g * a + p[1] * inv) / 255u);
+        p[2] = (uint8_t)((b * a + p[2] * inv) / 255u);
+        p[3] = (uint8_t)(a + p[3] * inv / 255u);
+    }
+}
+static const uint8_t* android_osk_glyph(char c) {
+    static const uint8_t blank[7] = {};
+    // Five-column, seven-row ASCII bitmap font: A-Z, 0-9 and common UI punctuation.
+    static const uint8_t glyphs[36][7] = {
+        {14,17,17,31,17,17,17},{30,17,17,30,17,17,30},{14,17,16,16,16,17,14},
+        {30,17,17,17,17,17,30},{31,16,16,30,16,16,31},{31,16,16,30,16,16,16},
+        {14,17,16,23,17,17,15},{17,17,17,31,17,17,17},{14,4,4,4,4,4,14},
+        {7,2,2,2,18,18,12},{17,18,20,24,20,18,17},{16,16,16,16,16,16,31},
+        {17,27,21,21,17,17,17},{17,25,21,19,17,17,17},{14,17,17,17,17,17,14},
+        {30,17,17,30,16,16,16},{14,17,17,17,21,18,13},{30,17,17,30,20,18,17},
+        {15,16,16,14,1,1,30},{31,4,4,4,4,4,4},{17,17,17,17,17,17,14},
+        {17,17,17,17,17,10,4},{17,17,17,21,21,21,10},{17,17,10,4,10,17,17},
+        {17,17,10,4,4,4,4},{31,1,2,4,8,16,31},
+        {14,17,19,21,25,17,14},{4,12,4,4,4,4,14},{14,17,1,2,4,8,31},
+        {30,1,1,14,1,1,30},{2,6,10,18,31,2,2},{31,16,16,30,1,1,30},
+        {14,16,16,30,17,17,14},{31,1,2,4,8,8,8},{14,17,17,14,17,17,14},
+        {14,17,17,15,1,1,14}
+    };
+    if (c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
+    if (c >= 'A' && c <= 'Z') return glyphs[c - 'A'];
+    if (c >= '0' && c <= '9') return glyphs[26 + c - '0'];
+    static const uint8_t colon[7]={0,4,4,0,4,4,0}, dash[7]={0,0,0,31,0,0,0};
+    static const uint8_t period[7]={0,0,0,0,0,6,6}, slash[7]={1,2,2,4,8,8,16};
+    static const uint8_t question[7]={14,17,1,2,4,0,4};
+    static const uint8_t apost[7]={4,4,8,0,0,0,0};
+    if (c==':') return colon; if (c=='-') return dash; if (c=='.') return period;
+    if (c=='/') return slash; if (c=='?') return question; if (c=='\'') return apost;
+    return blank;
+}
+static void android_osk_text_draw(int w, int h, int x, int y, const char* text,
+                                  int scale, uint8_t r, uint8_t g, uint8_t b) {
+    if (!text || scale < 1) return;
+    for (const unsigned char* p=(const unsigned char*)text; *p; ++p) {
+        if (*p==' ') { x += 4*scale; continue; }
+        const uint8_t* rows = android_osk_glyph((char)*p);
+        for (int yy=0; yy<7; ++yy) for (int xx=0; xx<5; ++xx)
+            if (rows[yy] & (1u << (4-xx))) android_osk_rect(w,h,x+xx*scale,y+yy*scale,scale,scale,r,g,b,255);
+        x += 6*scale;
+        if (x > w - 8*scale) break;
+    }
+}
+static void android_osk_draw() {
+    if (!android_osk_active || !android_osk_program || !android_osk_texture ||
+        !android_osk_vao || android_view_w <= 0 || android_view_h <= 0) return;
+    const int w=android_view_w, h=android_view_h;
+    android_osk_pixels.assign((size_t)w*h*4, 0);
+    const int scale=std::max(1,std::min(w/360,h/220));
+    const int pw=std::min(w-24*scale,(w*82)/100), ph=std::min(h-24*scale,(h*58)/100);
+    const int x=(w-pw)/2, y=std::max(8*scale,(h-ph)/2-10*scale), pad=12*scale;
+    android_osk_rect(w,h,x+3*scale,y+3*scale,pw,ph,0,0,0,150);
+    android_osk_rect(w,h,x,y,pw,ph,12,25,48,246);
+    android_osk_rect(w,h,x,y,pw,3*scale,54,151,226,255);
+    android_osk_rect(w,h,x+2*scale,y+2*scale,pw-4*scale,ph-4*scale,23,43,70,255);
+    android_osk_text_draw(w,h,x+pad,y+pad,"PLAYER NAME",scale,235,244,255);
+    const int fy=y+pad+18*scale, fh=34*scale;
+    android_osk_rect(w,h,x+pad,fy,pw-2*pad,fh,4,10,22,255);
+    android_osk_rect(w,h,x+pad,fy,pw-2*pad,2*scale,75,169,235,255);
+    char visible[48]={};
+    size_t n=strlen(android_osk_text), max=(size_t)std::max(1,(pw-2*pad-16*scale)/(6*scale));
+    if (n>max) snprintf(visible,sizeof(visible),"...%s",android_osk_text+n-std::min(n,max-3));
+    else snprintf(visible,sizeof(visible),"%s",android_osk_text);
+    android_osk_text_draw(w,h,x+pad+7*scale,fy+13*scale,visible,scale,255,255,255);
+    if (((SDL_GetTicks()/500)&1)==0) {
+        int cx=x+pad+7*scale+(int)strlen(visible)*6*scale;
+        android_osk_rect(w,h,std::min(cx,x+pw-pad-5*scale),fy+11*scale,2*scale,11*scale,255,255,255,255);
+    }
+    const int by=y+ph-30*scale;
+    android_osk_rect(w,h,x+pad,by,pw/2-pad,20*scale,29,103,151,255);
+    android_osk_rect(w,h,x+pw/2,by,pw/2-pad,20*scale,79,61,67,255);
+    android_osk_text_draw(w,h,x+pad+5*scale,by+6*scale,"ENTER CONFIRM",scale,255,255,255);
+    android_osk_text_draw(w,h,x+pw/2+5*scale,by+6*scale,"ESC CANCEL",scale,255,255,255);
+    android_osk_text_draw(w,h,x+pad,y+ph-7*scale,"TYPE WITH THE ANDROID KEYBOARD",scale,170,193,218);
+
+    glViewport(0,0,w,h); glDisable(GL_DEPTH_TEST); glDisable(GL_SCISSOR_TEST);
+    glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+    glUseProgram(android_osk_program); glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D,android_osk_texture);
+    if (android_osk_tex_w!=w || android_osk_tex_h!=h) {
+        glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,android_osk_pixels.data());
+        android_osk_tex_w=w; android_osk_tex_h=h;
+    } else glTexSubImage2D(GL_TEXTURE_2D,0,0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,android_osk_pixels.data());
+    glUniform1i(android_osk_sampler,0); glBindVertexArray(android_osk_vao);
+    glDrawArrays(GL_TRIANGLES,0,3); glDisable(GL_BLEND);
+}
+
 static bool android_button(SDL_GamepadButton button) {
     return android_gamepad && SDL_GetGamepadButton(android_gamepad, button);
 }
@@ -1618,6 +1768,7 @@ static void android_present_frame() {
             ttt_touch_overlay_draw(&android_overlay, android_prims, android_view_w, android_view_h,
                                    (float)android_touch_alpha / 100.0f);
         }
+        android_osk_draw();
         SDL_GL_SwapWindow(android_window);
     }
     const uint64_t now = SDL_GetTicks();
@@ -1680,6 +1831,7 @@ bool psp_window_init(int esc) {
     }
     android_overlay_ok = ttt_touch_overlay_init(&android_overlay);
     if (!android_overlay_ok) fprintf(stderr, "TTT Android: los controles tactiles no se pueden dibujar (shader)\n");
+    if (!android_osk_gl_init()) fprintf(stderr, "TTT Android: no se pudo inicializar el panel visual OSK GLES\n");
     SDL_GetWindowSizeInPixels(android_window, &android_view_w, &android_view_h);
     fprintf(stderr, "TTT Android: ventana %dx%d, pantalla %s, controles tactiles %s (opacidad %d%%, escala %d%%)\n", android_view_w, android_view_h,
             android_presenter.scale_mode ? "estirada (llena)" : "proporcional", android_touch_alpha > 0 ? "activados" : "desactivados",
@@ -1716,6 +1868,7 @@ void psp_window_shutdown() {
     watchdog_pause.store(0);
     if (android_gamepad) { SDL_CloseGamepad(android_gamepad); android_gamepad = nullptr; }
     if (android_overlay_ok) { ttt_touch_overlay_destroy(&android_overlay); android_overlay_ok = false; }
+    android_osk_gl_destroy();
     ttt_gles_presenter_destroy(&android_presenter);
     android_rgba.clear();
     if (android_gl) { SDL_GL_MakeCurrent(android_window, nullptr); SDL_GL_DestroyContext(android_gl); android_gl = nullptr; }
