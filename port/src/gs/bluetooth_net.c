@@ -16,12 +16,13 @@
 
 enum {
     BTL_MAGIC = 0x31425454u, /* "TTB1" */
-    BTL_VERSION = 3,
+    BTL_VERSION = 4,
     BTL_HELLO = 1,
     BTL_HELLO_ACK = 2,
     BTL_INPUT = 3,
     BTL_BYE = 4,
     BTL_SYNC = 5,
+    BTL_ACK = 6,
     BTL_PAD_BYTES = 18,
     BTL_HEADER_BYTES = 10,
     BTL_FRAME_BYTES = BTL_HEADER_BYTES + BTL_PAD_BYTES,
@@ -36,6 +37,7 @@ enum { BTL_ANDROID_IDLE = 0, BTL_ANDROID_PERMISSION = 1, BTL_ANDROID_DISCOVERING
 
 static int sActive, sMe, sSession;
 static int sConnecting, sHaveRemote;
+static int sHaveAck;
 static int sTickMapReady;
 static unsigned sTickLocalBase, sTickRemoteBase;
 static uint64_t sConnectDeadline, sHandshakeDeadline, sLastHello;
@@ -444,32 +446,43 @@ static void bt_begin_tick(unsigned tick) {
     }
     make_packet(packet, BTL_INPUT, tick, sLocal);
     deadline = SDL_GetTicksNS() + (uint64_t)BTL_TICK_TIMEOUT_MS * 1000000ull;
-    while (sActive && !sHaveRemote && SDL_GetTicksNS() < deadline) {
-        if (!bridge_write(packet)) break;
-        if (read_packet(remote, 4)) {
-            uint8_t type = remote[4];
-            remote_tick = get_u32(remote + 6);
-            if (type == BTL_BYE) {
-                fprintf(stderr, "bt3: Bluetooth: the other player disconnected\n");
-                sActive = sSession = 0;
-                bridge_stop();
-                if (Port_SessionAsked()) Port_SessionReturn();
-                return;
+    {
+        uint64_t last_send = 0;
+        sHaveAck = 0;
+        while (sActive && (!sHaveRemote || !sHaveAck) && SDL_GetTicksNS() < deadline) {
+            uint64_t now = SDL_GetTicksNS();
+            /* Keep RFCOMM's bounded Android frame queue from filling with duplicates. */
+            if (!sHaveAck && (last_send == 0 || now - last_send >= 16000000ull)) {
+                if (!bridge_write(packet)) break;
+                last_send = now;
             }
-            if (type == BTL_INPUT && bt_remote_tick_matches(tick, remote_tick)) {
-                memcpy(sRemote, remote + BTL_HEADER_BYTES, BTL_PAD_BYTES);
-                sHaveRemote = 1;
-                break;
-            } else if (type == BTL_INPUT) {
-                fprintf(stderr, "bt3: [CONEXION][BLUETOOTH] input con tick desfasado local=%u remoto=%u\n",
-                        tick, remote_tick);
+            if (read_packet(remote, 4)) {
+                uint8_t type = remote[4];
+                remote_tick = get_u32(remote + 6);
+                if (type == BTL_BYE) {
+                    fprintf(stderr, "bt3: Bluetooth: the other player disconnected\\n");
+                    sActive = sSession = 0;
+                    bridge_stop();
+                    if (Port_SessionAsked()) Port_SessionReturn();
+                    return;
+                }
+                if (type == BTL_ACK && remote_tick == tick) {
+                    sHaveAck = 1;
+                } else if (type == BTL_INPUT && bt_remote_tick_matches(tick, remote_tick)) {
+                    memcpy(sRemote, remote + BTL_HEADER_BYTES, BTL_PAD_BYTES);
+                    sHaveRemote = 1;
+                    make_packet(packet, BTL_ACK, tick, NULL);
+                    if (!bridge_write(packet)) break;
+                    make_packet(packet, BTL_INPUT, tick, sLocal);
+                }
             }
+            if (bridge_status() != BTL_ANDROID_CONNECTED) break;
+            if (!sHaveRemote || !sHaveAck) SDL_Delay(1);
         }
-        if (bridge_status() != BTL_ANDROID_CONNECTED) break;
-        SDL_Delay(1);
     }
-    if (!sHaveRemote) {
-        fprintf(stderr, "bt3: Bluetooth: input timeout at tick %u\n", tick);
+    if (!sHaveRemote || !sHaveAck) {
+        fprintf(stderr, "bt3: Bluetooth: input/ACK timeout tick=%u remote=%d ack=%d\\n",
+                tick, sHaveRemote, sHaveAck);
         make_packet(packet, BTL_BYE, tick, NULL);
         bridge_write(packet);
         sActive = sSession = 0;
