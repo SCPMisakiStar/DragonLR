@@ -163,12 +163,12 @@ public class LauncherActivity extends Activity {
 
     private String launcherTttImportMessage(String value) {
         if (value == null) return null;
-        return value.replace("ISO de juego guardada (", "Game ISO saved (")
+        return launcherText(value.replace("ISO de juego guardada (", "Game ISO saved (")
                 .replace("ELF descifrado guardado en almacenamiento privado (", "Decrypted ELF saved to private storage (")
                 .replace("EBOOT original guardado en almacenamiento privado (", "Original EBOOT saved to private storage (")
                 .replace("). Origen: ", "). Source: ")
                 .replace("). Nombre de origen: ", "). Source filename: ")
-                .replace("desconocido", "unknown");
+                .replace("desconocido", "unknown"));
     }
 
     private String launcherTextLines(String value) {
