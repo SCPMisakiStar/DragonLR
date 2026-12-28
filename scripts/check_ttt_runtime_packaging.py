@@ -7,8 +7,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "port/android/build.sh"
 GRADLE = ROOT / "port/android/app/build.gradle"
-INSTALLER = ROOT / "port/android/app/src/main/java/com/dragonlr/ttt/TttEngineInstaller.java"
-ACTIVITY = ROOT / "port/android/app/src/main/java/com/dragonlr/ttt/TttGameActivity.java"
+INSTALLER = ROOT / "port/android/app/src/main/java/com/tenkaichiduo/ttt/TttEngineInstaller.java"
+ACTIVITY = ROOT / "port/android/app/src/main/java/com/tenkaichiduo/ttt/TttGameActivity.java"
 
 errors = []
 build = BUILD.read_text(encoding="utf-8")
