@@ -908,7 +908,7 @@ void GsVk_AndroidTrimTransientMemory(void) {
         return;
     }
     present_flush();
-    gpu_wait_idle_checked("gpu-idle");
+    if (!gpu_wait_idle_checked("android-memory-trim")) return;
 
     /* Targets older than the same 120-frame window used by GsDraw_TargetGet's
        normal eviction policy no longer need to keep their three large attachments
@@ -1141,7 +1141,7 @@ static GsTex white_tex(void) { return (GsTex)(uintptr_t)sWhite; }
 static void scale_changed(void) {
     int i;
     present_flush();
-    gpu_wait_idle_checked("gpu-idle");
+    if (!gpu_wait_idle_checked("scale-change")) return;
     for (i = 0; i < gsTargetCount; i++) {
         target_drop(i);
     }
