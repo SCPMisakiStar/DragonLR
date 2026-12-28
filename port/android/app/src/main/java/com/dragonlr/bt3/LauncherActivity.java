@@ -734,6 +734,7 @@ public class LauncherActivity extends Activity {
         addMenuOption(currentMenuColumn, "Iniciar Tag Team (experimental)", true);
         addMenuOption(currentMenuColumn, "Motor TTTRecomp", true);
         addMenuOption(currentMenuColumn, "Archivos del juego", true);
+        addMenuOption(currentMenuColumn, "Registros de TTT", true);
         addSettingNote(currentMenuColumn, tttReadinessSummary());
         currentMenuRoot = root;
         menuScreen = 8;
@@ -767,6 +768,29 @@ public class LauncherActivity extends Activity {
         applyImmersiveMode();
     }
 
+    private final java.util.Map<String, File> tttLogByLabel = new java.util.LinkedHashMap<>();
+
+    /** Logs of Tag Team only (the BT3 ones stay in Avanzado > Historial). */
+    private void showTttLogsMenu() {
+        FrameLayout root = createMenuRoot(true);
+        tttLogByLabel.clear();
+        File[] logs = TttDiagnostics.listLogs(this);
+        if (logs.length == 0) {
+            addSettingNote(currentMenuColumn, "Aún no hay registros de Tag Team. Se crea uno cada vez que pulsas Iniciar.");
+        }
+        for (File log : logs) {
+            String label = "Registro " + log.getName().replace("ttt_", "").replace(".txt", "")
+                    + " (" + Math.max(1, log.length() / 1024) + " KB)";
+            tttLogByLabel.put(label, log);
+            addMenuOption(currentMenuColumn, label, true);
+        }
+        if (logs.length > 0) addMenuOption(currentMenuColumn, "Borrar registros de TTT", true);
+        currentMenuRoot = root;
+        menuScreen = 11;
+        displayMenuRoot(root);
+        applyImmersiveMode();
+    }
+
     /** One line saying what is still missing before the game can be started. */
     private String tttReadinessSummary() {
         String version = TttEngineInstaller.installedVersion(this);
@@ -786,7 +810,7 @@ public class LauncherActivity extends Activity {
                 .setMessage("Se borra el motor descargado. Tus archivos importados (EBOOT, ISO) se conservan. Podrás volver a descargarlo.")
                 .setPositiveButton("Eliminar", (d, w) -> {
                     boolean ok = TttEngineInstaller.remove(this);
-                    DiagnosticsManager.record("TTT motor eliminado: " + ok);
+                    TttDiagnostics.record(this, "Motor eliminado: " + ok);
                     Toast.makeText(this, ok ? "Motor eliminado." : "No se pudo eliminar el motor.", Toast.LENGTH_LONG).show();
                     showTttEngineMenu();
                 })
@@ -800,7 +824,7 @@ public class LauncherActivity extends Activity {
                 .setMessage("Se borran el EBOOT, la ISO y los datos que el motor haya creado en tu almacenamiento privado de TTT (incluidas partidas guardadas). Esto no se puede deshacer.")
                 .setPositiveButton("Eliminar", (d, w) -> {
                     boolean ok = TttBootFileStore.clear(this);
-                    DiagnosticsManager.record("TTT archivos eliminados: " + ok);
+                    TttDiagnostics.record(this, "Archivos importados eliminados: " + ok);
                     Toast.makeText(this, ok ? "Archivos eliminados." : "No se pudieron eliminar todos los archivos.", Toast.LENGTH_LONG).show();
                     showTttFilesMenu();
                 })
@@ -812,7 +836,7 @@ public class LauncherActivity extends Activity {
     private void startTttGame() {
         String[] error = new String[1];
         if (!TttGameActivity.start(this, error)) {
-            DiagnosticsManager.record("TTT start refused: " + error[0]);
+            TttDiagnostics.record(this, "Inicio rechazado: " + error[0]);
             new AlertDialog.Builder(this)
                     .setTitle("No se puede iniciar Tag Team")
                     .setMessage(error[0] + "\n\n" + TttBootFileStore.status(this)
@@ -840,7 +864,7 @@ public class LauncherActivity extends Activity {
                 result = new TttBootFileStore.Result(false, "No se pudo leer la ISO: " + error.getMessage());
             }
             TttBootFileStore.Result shown = result;
-            DiagnosticsManager.record("TTT game ISO: " + shown.message);
+            TttDiagnostics.record(this, "ISO: " + shown.message);
             runOnUiThread(() -> new AlertDialog.Builder(this)
                     .setTitle(shown.ok ? "ISO TTT importada" : "No se pudo importar")
                     .setMessage(shown.message + "\n\n" + TttBootFileStore.status(this)
@@ -868,7 +892,7 @@ public class LauncherActivity extends Activity {
                 result = new TttBootFileStore.Result(false, "No se pudo leer el archivo: " + error.getMessage());
             }
             TttBootFileStore.Result shown = result;
-            DiagnosticsManager.record("TTT boot file: " + shown.message);
+            TttDiagnostics.record(this, "Archivo de arranque: " + shown.message);
             runOnUiThread(() -> new AlertDialog.Builder(this)
                     .setTitle(shown.ok ? "Archivo TTT importado" : "No se pudo importar")
                     .setMessage(shown.message + "\n\n" + TttBootFileStore.status(this)
@@ -923,7 +947,7 @@ public class LauncherActivity extends Activity {
                                     .setMessage(result.message)
                                     .setPositiveButton("Aceptar", null)
                                     .show();
-                            DiagnosticsManager.record("Instalador TTTRecomp: " + result.message);
+                            TttDiagnostics.record(this, "Instalador del motor: " + result.message);
                         });
                     }, "TTTRecomp-Engine-Installer").start();
                 })
@@ -3859,7 +3883,8 @@ public class LauncherActivity extends Activity {
     }
 
     private void onOptionSelected(TextView option) {
-        DiagnosticsManager.record("Opción seleccionada: " + option.getText());
+        if (menuScreen >= 8 && menuScreen <= 11) TttDiagnostics.record(this, "Opción seleccionada: " + option.getText());
+        else DiagnosticsManager.record("Opción seleccionada: " + option.getText());
         Object originalOption = option.getTag();
         CharSequence selectedText = originalOption instanceof CharSequence ? (CharSequence) originalOption : option.getText();
         if (menuScreen == 0
@@ -3893,6 +3918,13 @@ public class LauncherActivity extends Activity {
             showTttEngineMenu();
         } else if (menuScreen == 8 && "Archivos del juego".contentEquals(option.getText())) {
             showTttFilesMenu();
+        } else if (menuScreen == 8 && "Registros de TTT".contentEquals(option.getText())) {
+            showTttLogsMenu();
+        } else if (menuScreen == 11 && "Borrar registros de TTT".contentEquals(option.getText())) {
+            Toast.makeText(this, TttDiagnostics.clearAll(this) + " registros borrados.", Toast.LENGTH_SHORT).show();
+            showTttLogsMenu();
+        } else if (menuScreen == 11 && tttLogByLabel.containsKey(option.getText().toString())) {
+            showLogActions(tttLogByLabel.get(option.getText().toString()));
         } else if (menuScreen == 9 && "Descargar/actualizar motor".contentEquals(option.getText())) {
             requestTttEngineDownload();
         } else if (menuScreen == 9 && "Estado del motor".contentEquals(option.getText())) {
@@ -3985,7 +4017,7 @@ public class LauncherActivity extends Activity {
             showBudokaiTenkaichi3Menu();
         } else if (menuScreen == 7) {
             showLauncherPersonalizationMenu();
-        } else if (menuScreen == 9 || menuScreen == 10) {
+        } else if (menuScreen == 9 || menuScreen == 10 || menuScreen == 11) {
             showTenkaichiTagTeamBetaMenu();
         } else {
             showMainMenu();

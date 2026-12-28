@@ -37,10 +37,21 @@ public class TttGameActivity extends SDLActivity {
                 recomp.getAbsolutePath(), nids.getAbsolutePath()};
     }
 
+    static final String EXTRA_LOG = "ttt.log.path";
+
     static boolean start(Context context, String[] error) {
         if (resolvePaths(context, error) == null) return false;
-        context.startActivity(new Intent(context, TttGameActivity.class));
+        java.io.File log = TttDiagnostics.beginRun(context);
+        String logPath = log != null ? log.getAbsolutePath() : "";
+        TttDiagnostics.recordToPath(logPath, "Launcher: iniciando TttGameActivity.");
+        context.startActivity(new Intent(context, TttGameActivity.class).putExtra(EXTRA_LOG, logPath));
         return true;
+    }
+
+    private String logPath() {
+        Intent intent = getIntent();
+        String path = intent != null ? intent.getStringExtra(EXTRA_LOG) : null;
+        return path != null ? path : "";
     }
 
     @Override protected String[] getLibraries() { return new String[] {"SDL3"}; }
@@ -56,7 +67,7 @@ public class TttGameActivity extends SDLActivity {
     @Override protected String[] getArguments() {
         String[] error = new String[1];
         String[] paths = resolvePaths(this, error);
-        return paths != null ? new String[] {paths[1], paths[2], paths[3], paths[4]} : new String[0];
+        return paths != null ? new String[] {paths[1], paths[2], paths[3], paths[4], logPath()} : new String[0];
     }
 
     @Override public void setOrientationBis(int w, int h, boolean resizable, String hint) {
@@ -64,6 +75,9 @@ public class TttGameActivity extends SDLActivity {
     }
 
     @Override protected void onCreate(Bundle state) {
+        TttDiagnostics.installCrashHandler(getIntent() != null ? getIntent().getStringExtra(EXTRA_LOG) : null);
+        TttDiagnostics.recordToPath(getIntent() != null ? getIntent().getStringExtra(EXTRA_LOG) : null,
+                "TttGameActivity.onCreate (proceso " + android.os.Process.myPid() + "); motor: " + getMainSharedObject());
         super.onCreate(state);
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         Window window = getWindow();
@@ -77,5 +91,12 @@ public class TttGameActivity extends SDLActivity {
             p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
             window.setAttributes(p);
         }
+    }
+
+    @Override protected void onPause() { TttDiagnostics.recordToPath(logPath(), "TttGameActivity.onPause"); super.onPause(); }
+    @Override protected void onResume() { TttDiagnostics.recordToPath(logPath(), "TttGameActivity.onResume"); super.onResume(); }
+    @Override protected void onDestroy() {
+        TttDiagnostics.recordToPath(logPath(), "TttGameActivity.onDestroy (isFinishing=" + isFinishing() + ")");
+        super.onDestroy();
     }
 }
