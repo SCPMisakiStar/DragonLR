@@ -57,7 +57,7 @@ static int sHaveAck;
 static int sTickMapReady;
 static int sTickRebasePending;
 static unsigned sTickLocalBase, sTickRemoteBase;
-static uint64_t sConnectDeadline, sLastHello, sLastBeacon, sHandshakeUntil;
+static uint64_t sConnectDeadline, sLastHello, sLastBeacon;
 static int sDiscoverySocket = -1;
 static int sBeaconSocket = -1;
 
@@ -411,8 +411,6 @@ static void lan_background(void) {
     if (sSocket < 0) return;
     now = now_ns();
 
-    /* UDP is not reliable: keep answering duplicate HELLOs briefly after the
-       first ACK, while the joining device is still retrying its handshake. */
     /* Once active, this function must not drain the gameplay socket:
        lan_begin_tick is the sole consumer of INPUT and ACK packets. */
     if (!sConnecting) return;
@@ -440,7 +438,6 @@ static void lan_background(void) {
             fprintf(stderr, "bt3: [CONEXION][LAN] HELLO recibido desde %s:%u; enviando ACK\n",
                     inet_ntoa(from.sin_addr), (unsigned)ntohs(from.sin_port));
             (void)send_packet(LAN_HELLO_ACK, 0, NULL);
-            sHandshakeUntil = now + 3000000000ull;
             sActive = 1;
             sSession = 1;
             sConnecting = 0;
