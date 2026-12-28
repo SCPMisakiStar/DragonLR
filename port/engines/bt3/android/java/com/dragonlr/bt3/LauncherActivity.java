@@ -1318,8 +1318,8 @@ public class LauncherActivity extends Activity {
             TttDiagnostics.record(this, "Inicio rechazado: " + error[0]);
             new AlertDialog.Builder(this)
                     .setTitle(launcherText("No se puede iniciar Tag Team"))
-                    .setMessage(error[0] + "\n\n" + TttBootFileStore.status(this)
-                            + "\n\nEstado: motor alpha, sin verificar en dispositivo.")
+                    .setMessage(launcherText(error[0]) + "\n\n" + launcherText(TttBootFileStore.status(this))
+                            + "\n\n" + launcherText("Estado: motor alpha, sin verificar en dispositivo."))
                     .setPositiveButton(launcherText("Aceptar"), null)
                     .show();
         }
@@ -1930,9 +1930,9 @@ public class LauncherActivity extends Activity {
                     File source = extraEnabled ? activeLua : disabledLua;
                     File destination = extraEnabled ? disabledLua : activeLua;
                     if (source.isFile() && source.renameTo(destination)) {
-                        Toast.makeText(this, extraEnabled
-                                ? title + " desactivado."
-                                : title + " activado para el próximo inicio.",
+                        Toast.makeText(this, title + launcherText(extraEnabled
+                                ? " desactivado."
+                                : " activado para el próximo inicio."),
                                 Toast.LENGTH_SHORT).show();
                         showModsPanel(9);
                     } else {
@@ -2003,8 +2003,8 @@ public class LauncherActivity extends Activity {
                     runOnUiThread(() -> {
                         if (isFinishing() || isDestroyed() || menuScreen != 5 || activePanel != 9
                                 || content.getParent() == null || versionStatus.getParent() != content) return;
-                        versionStatus.setText(
-                                "No se pudieron consultar las versiones. Comprueba tu conexión e inténtalo de nuevo.");
+                        versionStatus.setText(launcherText(
+                                "No se pudieron consultar las versiones. Comprueba tu conexión e inténtalo de nuevo."));
                     });
                 }
             }, "DragonLR-Environment-Versions").start();
@@ -2330,9 +2330,9 @@ public class LauncherActivity extends Activity {
                                 assetsRendered[0] = true;
                             }
                             assetList.setVisibility(expanded ? View.VISIBLE : View.GONE);
-                            assetToggle.setText(expanded
+                            assetToggle.setText(launcherText(expanded
                                     ? "OCULTAR RECURSOS  ▴"
-                                    : "VER RECURSOS (" + validAssetTotal + ")  ▾");
+                                    : "VER RECURSOS (") + (expanded ? "" : validAssetTotal + ")  ▾"));
                         });
 
                         TextView hashStatus = createPanelText(
@@ -2394,14 +2394,14 @@ public class LauncherActivity extends Activity {
                                             long bytes = asset.sizeBytes;
                                             TextView assetText = (TextView) assetList.getChildAt(childIndex++);
                                             String digest = assetIndex < hashes.length ? hashes[assetIndex] : null;
-                                            assetText.setText(path + "\n" + bytes + " bytes"
-                                                    + (digest == null ? " · SHA-256 no disponible"
+                                            assetText.setText(path + "\n" + bytes + " " + launcherText("bytes")
+                                                    + (digest == null ? " · " + launcherText("SHA-256 no disponible")
                                                             : "\nSHA-256: " + digest));
                                         }
                                     }
-                                    hashStatus.setText(hashFailure == null
+                                    hashStatus.setText(launcherText(hashFailure == null
                                             ? "Huellas calculadas. Compáralas con una referencia confiable para detectar cambios."
-                                            : hashFailure);
+                                            : hashFailure));
                                     hashButton.setText(launcherText("RECALCULAR HUELLAS SHA-256"));
                                 });
                             }, "DragonLR-Character-SHA256").start();
@@ -2495,8 +2495,8 @@ public class LauncherActivity extends Activity {
                                         return;
                                     }
                                     hashStatus.setText(changed == 0
-                                            ? "Sin diferencias respecto a la referencia local guardada."
-                                            : changed + " recurso(s) difieren de la referencia local. Revisa el paquete antes de aceptarlo.");
+                                            ? launcherText("Sin diferencias respecto a la referencia local guardada.")
+                                            : launcherText(changed + " recurso(s) difieren de la referencia local. Revisa el paquete antes de aceptarlo."));
                                 });
                             }, "DragonLR-Character-Integrity").start();
                         });
@@ -4596,7 +4596,7 @@ public class LauncherActivity extends Activity {
             player.setOnErrorListener((mp, what, extra) -> {
                 releaseLauncherMusic();
                 runOnUiThread(() -> Toast.makeText(this,
-                        "No se pudo reproducir la música personalizada.", Toast.LENGTH_LONG).show());
+                        launcherText("No se pudo reproducir la música personalizada."), Toast.LENGTH_LONG).show());
                 return true;
             });
             player.prepareAsync();
