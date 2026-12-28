@@ -2710,6 +2710,7 @@ enum {
     GS_SKIP_FX_DISABLED,
     GS_SKIP_SELF_FEEDBACK,
     GS_SKIP_TEXTURE_MODE,
+    GS_SKIP_FEEDBACK_UNAVAILABLE,
     GS_SKIP_REASON_COUNT
 };
 static uint64_t sGsSkipReasons[GS_SKIP_REASON_COUNT];
@@ -2720,7 +2721,8 @@ static void gs_skip_record(unsigned reason, int ctx, int vu, int sprite,
                            uint32_t tpsm, uint32_t tbp, int src, int dst) {
     static const char *const names[GS_SKIP_REASON_COUNT] = {
         "fb16-or-depth", "native-depth-clut", "PS2-memory-format",
-        "stale-source", "fx-disabled", "self-feedback", "texture-mode"
+        "stale-source", "fx-disabled", "self-feedback", "texture-mode",
+        "feedback-unavailable"
     };
     gsSkipped++;
     if (reason < GS_SKIP_REASON_COUNT) {
@@ -2865,15 +2867,25 @@ static int draw_state(int ctx, int topo, int sprite, int vu, GsDraw *d, float *u
                 gs_skip_record(GS_SKIP_FX_DISABLED, ctx, vu, sprite, fpsm, fbp, zbp, tpsm, tbp, src, d->target);
                 return 0;
             }
-            if (src == d->target || tp > 1) {
+            if (tp > 1) {
                 if (d->target != src && (uint32_t)(gGs.frame[ctx] & 0x1FF) != (uint32_t)gGsMainFbp) {
                     gsTargets[d->target].stale = 1; /* a work buffer missed a pass */
                 }
-                gs_skip_record(src == d->target ? GS_SKIP_SELF_FEEDBACK : GS_SKIP_TEXTURE_MODE,
-                               ctx, vu, sprite, fpsm, fbp, zbp, tpsm, tbp, src, d->target);
+                gs_skip_record(GS_SKIP_TEXTURE_MODE, ctx, vu, sprite, fpsm, fbp, zbp, tpsm, tbp, src, d->target);
                 return 0;
             }
-            d->tex = sBackend->targetColor(src);
+            if (src == d->target) {
+                /* Snapshot the live colour at this exact point in the recorded list. The back end replays
+                   native marker 7 before the draw, so neither API reads from an attachment it is writing. */
+                d->tex = sBackend->feedbackTex != NULL ? sBackend->feedbackTex() : 0;
+                if (d->tex == 0) {
+                    gs_skip_record(GS_SKIP_FEEDBACK_UNAVAILABLE, ctx, vu, sprite, fpsm, fbp, zbp, tpsm, tbp, src, d->target);
+                    return 0;
+                }
+                d->feedback = 1;
+            } else {
+                d->tex = sBackend->targetColor(src);
+            }
             d->tex_is_target = 1;
             /* A work buffer (not the picture itself) read with the bilinear filter: the steps of the glow chain
                shrink, blur and add it back by sampling half a texel to the side, which averages two texels. At a
@@ -3079,6 +3091,23 @@ static void date_snapshot(const GsDraw *d) {
     }
 }
 
+/* A self-feedback draw needs the current colour before it starts writing. Keep the copy in the same
+   ordered list as the draw: back ends implement native 7 as an in-command-buffer colour copy. */
+static int feedback_snapshot(const GsDraw *d) {
+    GsDraw c;
+    if (!d->feedback) {
+        return 1;
+    }
+    memset(&c, 0, sizeof(c));
+    c.native = 7;
+    c.target = d->target;
+    if (!gs_draws_reserve(gsDrawCount + 1u)) {
+        return 0;
+    }
+    gsDraws[gsDrawCount++] = c;
+    return 1;
+}
+
 /* The part of the buffer the draws after snapshot `k` (a native 5) read the copied alpha in: the box around the run
    of alpha-testing draws that follows it, in the buffer's own pixels, a little wider. A back end copies only that.
    (The whole buffer was copied each time: nine times a frame for a fight's HUD, whose pieces are small. On an
@@ -3217,6 +3246,7 @@ void GsGpu_Draw(int type, int ctx, const GsVertex *v) {
             d.misc[3] = (float)SCALE;
         }
     }
+    if (!feedback_snapshot(&d)) { return; }
     date_snapshot(&d);
     for (i = 0; i < n; i++) {
         if (fst) {
@@ -3619,6 +3649,7 @@ void GsGpu_DrawVu6(int ctx, const float *vertices, uint32_t count, const float *
     if (d.count == 0) {
         return;
     }
+    if (!feedback_snapshot(&d)) { return; }
     date_snapshot(&d);
     dst = &gsVuVerts[gsVuVertCount * 12];
     for (i = 0; i < count; i++, dst += 12) {
@@ -3668,6 +3699,7 @@ void GsGpu_DrawVu4(int ctx, const float *vertices, uint32_t count, const float *
         gDrawVu4StateNs += (SDL_GetTicksNS() - phaseStart) * VU_TIME_SCALE;
         phaseStart = SDL_GetTicksNS();
     }
+    if (!feedback_snapshot(&d)) { return; }
     date_snapshot(&d);
     memset(&u, 0, sizeof(u));
     environment_uniform(&u);
@@ -3814,6 +3846,7 @@ void GsGpu_DrawVu0(int layer, int ctx, const float *vertices, uint32_t count, co
         }
     }
     if (measureState) { gDrawVuIndexNs += (SDL_GetTicksNS() - phaseStart) * VU_TIME_SCALE; phaseStart = SDL_GetTicksNS(); }
+    if (!feedback_snapshot(&d)) { return; }
     date_snapshot(&d);
     gsTargets[d.target].draws++;
     gsTargets[d.target].gen = gGsPageGen[gsTargets[d.target].fbp & 511];
