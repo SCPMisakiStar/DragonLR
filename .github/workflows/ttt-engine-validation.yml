@@ -9,7 +9,7 @@ on:
       - "port/android/app/src/main/java/com/dragonlr/ttt/**"
       - "port/android/app/src/main/java/com/dragonlr/bt3/LauncherActivity.java"
       - "port/android/app/src/main/AndroidManifest.xml"
-      - "scripts/check_ttt_android_boundary.py"
+      - "scripts/check_ttt_android_boundary.py"\n      - "scripts/check_ttt_runtime_packaging.py"\n      - "port/android/build.sh"\n      - "port/android/app/build.gradle"
       - ".github/workflows/ttt-engine-validation.yml"
   workflow_dispatch:
 
