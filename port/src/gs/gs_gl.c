@@ -280,6 +280,16 @@ static int gl_diag_blit(unsigned kind, const char *label, int native, int target
     }
     return readStatus == GL_FRAMEBUFFER_COMPLETE && drawStatus == GL_FRAMEBUFFER_COMPLETE && errors == 0;
 }
+static unsigned sFeedbackCopyFailuresGL;
+static void gl_feedback_copy_failed(const char *reason, int target) {
+    unsigned count = ++sFeedbackCopyFailuresGL;
+    uint32_t fbp = target >= 0 && target < MAX_TARGETS ? gsTargets[target].fbp : UINT32_MAX;
+    if (count == 1 || (count % 120u) == 0) {
+        fprintf(stderr,
+                "gs-feedback-copy-failed backend=opengl frame=%u target=%d fbp=%u reason=%s count=%u\\n",
+                gGsFrame, target, fbp, reason, count);
+    }
+}
 static void gl_diag_blit_window(void) {
     fprintf(stderr,
             "gl-diag: last 30 frames blits upload=%u aux=%u target-copy=%u; incomplete upload=%u aux=%u target-copy=%u; GL errors upload=%u aux=%u target-copy=%u\n",
@@ -1370,8 +1380,20 @@ static void frame_end(void) {
         }
         if (d->native == 7) {
             GLenum one[1] = {GL_COLOR_ATTACHMENT0};
-            if (!gsTargets[d->target].cleared || sFeedbackCopy == 0) {
+            if (d->target < 0 || d->target >= MAX_TARGETS) {
+                gl_feedback_copy_failed("target-index", d->target);
+                feedbackFailed = 1;
+                continue;
+            }
+            if (!gsTargets[d->target].cleared) {
                 gsTargets[d->target].stale = 1;
+                gl_feedback_copy_failed("target-not-cleared", d->target);
+                feedbackFailed = 1;
+                continue;
+            }
+            if (sFeedbackCopy == 0) {
+                gsTargets[d->target].stale = 1;
+                gl_feedback_copy_failed("scratch-unavailable", d->target);
                 feedbackFailed = 1;
                 continue;
             }
