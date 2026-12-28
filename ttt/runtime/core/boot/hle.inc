@@ -320,36 +320,53 @@ static void psp_hle_(Ctx& c, int id) {
                     } else if (!strcmp(util_type, "Osk")) {
                         uint32_t data_ptr = psp_l32(util_param + 52);
                         uint32_t out_buf = data_ptr ? psp_l32(data_ptr + 40) : 0;
-                        uint32_t cap = data_ptr ? psp_l32(data_ptr + 48) : 0;
-                        if (out_buf) {
-                            char text[64];
+                        // SceUtilityOskData: outtextlength (+36) is buffer capacity,
+                        // outtext (+40) is the UTF-16 output pointer, result (+44)
+                        // is NOT_CHANGED=0 / CANCELED=1 / CHANGED=2, and
+                        // outtextlimit (+48) is the user's character limit.
+                        uint32_t out_length = data_ptr ? psp_l32(data_ptr + 36) : 0;
+                        uint32_t out_limit = data_ptr ? psp_l32(data_ptr + 48) : 0;
+                        if (out_buf && out_length) {
+                            char text[64] = {};
                             int st = osk_mode == 1 ? 1 : osk_mode == 2 ? 2 : osk_native() ? psp_window_osk_state(text, sizeof(text)) : 1;
                             if (osk_mode == 1) snprintf(text, sizeof(text), "%s", osk_name);
                             else if (!osk_native() || osk_mode == 2) snprintf(text, sizeof(text), "%s", player_name);
                             bool accepted = st == 1;
                             if (accepted && text[0]) { strncpy(player_name, text, 31); player_name[31] = 0; }
                             const char* q = accepted ? text : player_name;
+                            // outtextlength includes the terminating UTF-16 NUL;
+                            // outtextlimit is an additional character limit.
+                            uint32_t max_units = out_length - 1;
+                            if (out_limit && out_limit < max_units) max_units = out_limit;
                             uint32_t n = 0;
                             const unsigned char* src = (const unsigned char*)q;
-                            while (*src && (!cap || n < cap)) {
+                            while (*src && n < max_units) {
                                 uint32_t cp = *src++;
                                 if (cp >= 0xF0) { cp = (cp & 7u) << 18; cp |= ((uint32_t)(src[0] & 0x3Fu) << 12) | ((uint32_t)(src[1] & 0x3Fu) << 6) | (uint32_t)(src[2] & 0x3Fu); src += 3; }
                                 else if (cp >= 0xE0) { cp = (cp & 15u) << 12; cp |= ((uint32_t)(src[0] & 0x3Fu) << 6) | (uint32_t)(src[1] & 0x3Fu); src += 2; }
                                 else if (cp >= 0xC0) { cp = (cp & 31u) << 6; cp |= (uint32_t)(src[0] & 0x3Fu); src += 1; }
                                 if (cp > 0xFFFFu) {
-                                    if (cap && n + 2 > cap) break;
+                                    if (n + 2 > max_units) break;
                                     cp -= 0x10000u;
                                     psp_s16(out_buf + n++ * 2, (uint16_t)(0xD800u + (cp >> 10)));
                                     psp_s16(out_buf + n++ * 2, (uint16_t)(0xDC00u + (cp & 0x3FFu)));
-                                } else psp_s16(out_buf + n++ * 2, (uint16_t)cp);
+                                } else {
+                                    psp_s16(out_buf + n++ * 2, (uint16_t)cp);
+                                }
                             }
                             psp_s16(out_buf + n * 2, 0);
-                            psp_s32(data_ptr + 36, n);
-                            psp_s32(data_ptr + 44, accepted ? 1u : 0u);      // 1 accepted, 0 cancelled
+                            // Do not overwrite outtextlength: the game needs the
+                            // original output-buffer capacity when it reads the result.
+                            psp_s32(data_ptr + 44, accepted ? 2u : 1u);
+                            printf("OSK: texto %s, %u unidades UTF-16, limite %u, resultado %u -> \"%s\"\n",
+                                   accepted ? "aceptado" : "cancelado", n, max_units,
+                                   accepted ? 2u : 1u, player_name);
+                        } else {
+                            printf("OSK: estructura de salida invalida (data=0x%08X, out=0x%08X, longitud=%u)\n",
+                                   data_ptr, out_buf, out_length);
                         }
-                        printf("teclado en pantalla -> \"%s\"\n", player_name);
                         r = 0;
-                        // cancel: the game checks result==1 in the dialog and asks to return to scene 5
+                        // The utility-dialog result is separate from SceUtilityOskData.result.
                         if (osk_mode == 2 || (!osk_mode && osk_native() && psp_window_osk_state(nullptr, 0) == 2)) r = 1;
                     } else if (!strcmp(util_type, "MsgDialog")) {
                         psp_s32(util_param + 0x38, 1);                  // button: yes
