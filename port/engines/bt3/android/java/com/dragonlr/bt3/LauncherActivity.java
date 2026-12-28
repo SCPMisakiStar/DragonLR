@@ -2640,8 +2640,8 @@ public class LauncherActivity extends Activity {
 
     private void addPanelAction(LinearLayout content, String label, boolean enabled, Runnable callback) {
         TextView action = createPanelText(label, 15, enabled ? NORMAL_COLOR : DISABLED_COLOR);
-        // Center option labels inside the green settings panel on every aspect ratio.
-        action.setGravity(Gravity.CENTER);
+        // Keep the large green settings panel's original vertical text alignment.
+        action.setGravity(Gravity.CENTER_VERTICAL);
         action.setPadding(dp(16), dp(8), dp(16), dp(8));
         action.setMinHeight(dp(48));
         action.setBackgroundColor(Color.TRANSPARENT);
@@ -2943,7 +2943,7 @@ public class LauncherActivity extends Activity {
                                  int fallback, int min, int max, String suffix) {
         int initial = Math.max(min, Math.min(max, engineSetting(key, fallback)));
         TextView value = createPanelText(label + " · " + initial + suffix, 14, NORMAL_COLOR);
-        value.setGravity(Gravity.CENTER);
+        value.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(30));
         titleParams.topMargin = dp(14);
