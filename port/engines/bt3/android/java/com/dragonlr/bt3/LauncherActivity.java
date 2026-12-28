@@ -3479,9 +3479,9 @@ public class LauncherActivity extends Activity {
         } else if (category == 9) {
             addConfigPanel(content);
         } else if (category == 8) {
-            addEngineChoice(content, "Sombreado toon de los luchadores", "gpu_fighter_toon", 1,
+            addEngineChoice(content, "Personajes estilo TTT (mejora rendimiento)", "gpu_fighter_toon", 1,
                     new int[] {1, 0}, new String[] {"Activado (original)", "Desactivado"});
-            addSettingNote(content, "Desactivado también elimina el glow de los luchadores cuando sus filas de alpha son exclusivas de ellos; el glow del escenario y de otros objetos se conserva. Además omite la segunda capa de sombreado toon, reduciendo los draws de los luchadores. Si un personaje comparte una fila de alpha con otro objeto, se conserva para proteger el efecto de ese objeto. Se aplica en unos segundos, incluso con el juego en segundo plano.");
+            addSettingNote(content, "Estilo sencillo como en Tenkaichi Tag Team, puede generar mejoras de rendimiento, cada luchador se dibuja en dos capas: la textura y encima el sombreado toon. En un combate eso son unos mil draws por capa y en una GPU modesta (por ejemplo Adreno 610) el tiempo de GPU sigue al número de draws. Desactivado omite la segunda capa: casi la mitad de los draws de los luchadores, a cambio de perder el sombreado tipo cel. No altera la lógica del juego. Se aplica en unos segundos, incluso con el juego en segundo plano.");
             addEngineToggle(content, "Remaster", "gameplay_modern", 0);
             addSettingNote(content, "Controles y HUD modernizados. La carga de ki se realiza con L2 y el panel de técnicas se abre con L1, el cambio de personajes en batallas por equipos se ejecuta L1+R1.");
             addEngineChoice(content, "Estilo de controles", "gameplay_controls", 1,
