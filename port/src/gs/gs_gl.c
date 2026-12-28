@@ -607,8 +607,8 @@ static GsTex tex_create(uint32_t w, uint32_t h, int format, int levels) {
     return (GsTex)t;
 }
 
-/* Optional PowerVR texture-upload diagnostics. Enabled with BT3_GL_TEX_UPLOAD_DIAG=1.
-   Keep this observational: do not change upload success/fallback behavior during diagnosis. */
+/* PowerVR texture-upload diagnostics. Enabled with BT3_GL_TEX_UPLOAD_DIAG=1 and automatically
+   on PowerVR. Upload errors are returned to the texture cache so incomplete images are not retained. */
 static int sGlTexUploadDiag = -1;
 static unsigned long long sTexUploadCalls, sTexUploadOk, sTexUploadFail;
 static unsigned sTexUploadLastSummaryFrame;
@@ -696,7 +696,8 @@ static int tex_upload_borrowed(GsTex handle, int level, uint32_t w, uint32_t h, 
         errors += gl_tex_upload_errors("image-upload-borrowed", t, level, w, h, format, bytes);
         gl_tex_upload_count(errors != 0);
     }
-    return 1;
+    /* Borrowed pack pixels remain owned by TexPack; OpenGL has consumed them synchronously. */
+    return !diag || errors == 0;
 }
 
 static void tex_destroy(GsTex tex) { GLuint t = (GLuint)tex; glDeleteTextures(1, &t); }
