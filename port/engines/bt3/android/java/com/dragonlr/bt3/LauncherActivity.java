@@ -576,7 +576,7 @@ public class LauncherActivity extends Activity {
             {"No se pudo crear la carpeta de registro.","Could not create the log folder."},{"No se pudo reemplazar la ISO anterior.","Could not replace the previous ISO."},
             {"El manifest no contiene el archivo: ","The manifest does not contain the file: "},
             {"El archivo no pertenece al casillero ","The file does not belong to slot "},
-            {"Ya existe un reemplazo de otro mod para este archivo. Quítalo primero para no pisarlo: ","Another mod already replaces this file. Remove it first to avoid overwriting it: "}
+            {"Ya existe un reemplazo de otro mod para este archivo. Quítalo primero para no pisarlo: ","Another mod already replaces this file. Remove it first to avoid overwriting it: "},
             {"Un archivo del paquete es demasiado grande.","A package file is too large."},{"El paquete es demasiado grande.","The package is too large."},
             {"Falta manifest.json (usa un ZIP extraído por la app).","manifest.json is missing (use a ZIP exported by the app)."},
             {"El manifest no es de un paquete de personaje (kind/format).","The manifest is not a character package (kind/format)."},
@@ -593,7 +593,7 @@ public class LauncherActivity extends Activity {
             {"Instalados ","Installed "},{" archivos del casillero "," files for slot "},{"Quitados ","Removed "},
             {" archivos; el casillero "," files; slot "},{" vuelve al original."," is restored to its original files."},
             {"No se pudo instalar: ","Could not install: "},{"No se pudo quitar: ","Could not remove: "},
-            {"El manifest no es un JSON válido.","The manifest is not valid JSON."}
+            {"El manifest no es un JSON válido.","The manifest is not valid JSON."},
             {"Historial","History"},{"Manifiesto detectado: ","Manifest detected: "},
             {"Contenido descargable del repositorio TenkaichiDuo-Content.","Downloadable content from the TenkaichiDuo-Content repository."},
             {"Manifiesto detectado: maps.txt","Manifest detected: maps.txt"},{"Consultando versiones disponibles...","Checking available versions..."},
@@ -640,14 +640,14 @@ public class LauncherActivity extends Activity {
             {". Quítalo primero para no pisarlo.",". Remove it first to avoid overwriting it."},
             {"No se pudo crear ","Could not create "},{"No se pudo reemplazar un archivo anterior.","Could not replace a previous file."},
             {" instalado en el almacenamiento privado. Alpha: audio y arranque completo sin verificar."," installed in private storage. Alpha: audio and full boot are unverified."},
-            {" instalado correctamente."," installed successfully."}
+            {" instalado correctamente."," installed successfully."},
             {"=== INFORMACION DEL DISPOSITIVO ===","=== DEVICE INFORMATION ==="},{"Fabricante: ","Manufacturer: "},
             {"Modelo: ","Model: "},{"Dispositivo: ","Device: "},{"CPU / ABI: ","CPU / ABI: "},
             {"GPU: No disponible desde el contexto actual","GPU: Not available from the current context"},
             {"RAM total: ","Total RAM: "},{"RAM disponible: ","Available RAM: "},{"Android: ","Android: "},
             {"=== INFORMACION DE DRAGONLR ===","=== DRAGONLR INFORMATION ==="},{"Paquete: ","Package: "},
             {"=== ESTADO DEL DISPOSITIVO ===","=== DEVICE STATUS ==="},{"Memoria PSS de la app: ","App PSS memory: "},
-            {"Heap usado por Java: ","Java heap used: "},{"No disponible","Not available"}
+            {"Heap usado por Java: ","Java heap used: "},{"No disponible","Not available"},
             {"Estado del motor: alpha, sin verificar en dispositivo.","Engine status: alpha, not verified on a device."},
             {"DESCARGAR","DOWNLOAD"},{"Crear referencia local","Create local baseline"},
             {"Tenkaichi Tag Team [Beta] · DESACTIVADO","Tenkaichi Tag Team [Beta] · DISABLED"},
