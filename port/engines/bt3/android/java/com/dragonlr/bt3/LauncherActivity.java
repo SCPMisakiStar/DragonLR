@@ -574,6 +574,9 @@ public class LauncherActivity extends Activity {
             {"No se pudo crear la carpeta de idiomas.","Could not create the language folder."},{"No se pudo guardar el archivo.","Could not save the file."},
             {"No es un JSON válido.","This is not valid JSON."},{"No se pudo leer: ","Could not read: "},
             {"No se pudo crear la carpeta de registro.","Could not create the log folder."},{"No se pudo reemplazar la ISO anterior.","Could not replace the previous ISO."},
+            {"El manifest no contiene el archivo: ","The manifest does not contain the file: "},
+            {"El archivo no pertenece al casillero ","The file does not belong to slot "},
+            {"Ya existe un reemplazo de otro mod para este archivo. Quítalo primero para no pisarlo: ","Another mod already replaces this file. Remove it first to avoid overwriting it: "}
             {"Un archivo del paquete es demasiado grande.","A package file is too large."},{"El paquete es demasiado grande.","The package is too large."},
             {"Falta manifest.json (usa un ZIP extraído por la app).","manifest.json is missing (use a ZIP exported by the app)."},
             {"El manifest no es de un paquete de personaje (kind/format).","The manifest is not a character package (kind/format)."},
