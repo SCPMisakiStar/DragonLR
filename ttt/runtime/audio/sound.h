@@ -1021,6 +1021,16 @@ static bool snd_hle(Ctx& c, const char* n, uint32_t* out) {
                 }
             }
             if (!done && a3) memset(psp_p(a3), 0, (size_t)samples * canales * 2);
+            // music volume (TTT_MUSIC_VOL 0..100): only the stereo music decoders, before the game mixes them in, so voices
+            // (mono decoders) and SFX (SAS) keep their own levels
+            if (done && d && a3 && d->ch_in >= 2 && canales == 2) {
+                static int mvol = -1;
+                if (mvol < 0) { const char* e = getenv("TTT_MUSIC_VOL"); mvol = e && *e ? atoi(e) : 100; if (mvol < 0) mvol = 0; if (mvol > 100) mvol = 100; if (mvol != 100) printf("audio: volumen de musica %d%%\n", mvol); }
+                if (mvol != 100) {
+                    int16_t* o = (int16_t*)psp_p(a3);
+                    for (int i = 0; i < samples * 2; i++) o[i] = (int16_t)((int)o[i] * mvol / 100);
+                }
+            }
             if (a2) psp_s32(a2, (uint32_t)bytes);
             if (t0) psp_s32(t0, (uint32_t)samples);
             psp_block(psp_time_us() + 100);

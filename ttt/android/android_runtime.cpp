@@ -142,10 +142,11 @@ int ttt_sdl_main(int argc, char** argv) {
     log_line(line);
 #endif
     if (argc < 2) { std::fprintf(stderr, "TTT Android: faltan argumentos (EBOOT)\n"); return -4; }
-    // Launcher settings: [6]=screen mode (stretch|fit), [7]=touch opacity 0..100 (0 = off), [8]=touch size 60..160 %.
+    // Launcher settings: [6]=screen mode (stretch|fit), [7]=touch opacity 0..100 (0 = off), [8]=touch size 60..160 %, [9]=music volume 0..100.
     if (argc > 6 && argv[6] && *argv[6]) setenv("TTT_SCALE_MODE", argv[6], 1);
     if (argc > 7 && argv[7] && *argv[7]) setenv("TTT_TOUCH_ALPHA", argv[7], 1);
     if (argc > 8 && argv[8] && *argv[8]) setenv("TTT_TOUCH_SCALE", argv[8], 1);
+    if (argc > 9 && argv[9] && *argv[9]) setenv("TTT_MUSIC_VOL", argv[9], 1);   // music volume 0..100
     const int rc = ttt_android_run(argv[1], argc > 2 ? argv[2] : nullptr, argc > 3 ? argv[3] : nullptr, argc > 4 ? argv[4] : nullptr);
 #if defined(__ANDROID__)
     snprintf(line, sizeof(line), "[TTTRecomp] el motor termino con codigo %d%s\n", rc,
