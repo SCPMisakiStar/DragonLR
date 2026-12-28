@@ -536,6 +536,16 @@ public class LauncherActivity extends Activity {
             {"No se pudo crear la carpeta de idiomas.","Could not create the language folder."},{"No se pudo guardar el archivo.","Could not save the file."},
             {"No es un JSON válido.","This is not valid JSON."},{"No se pudo leer: ","Could not read: "},
             {"No se pudo crear la carpeta de registro.","Could not create the log folder."},{"No se pudo reemplazar la ISO anterior.","Could not replace the previous ISO."},
+            {" instalado y verificado."," installed and verified."},{"Error al descargar ","Error downloading "},
+            {" desactivado."," disabled."},{" activado para el próximo inicio."," enabled for the next launch."},
+            {"OCULTAR RECURSOS  ▴","HIDE RESOURCES  ▴"},{"VER RECURSOS (","VIEW RESOURCES ("},
+            {"CALCULANDO SHA-256...","CALCULATING SHA-256..."},{"bytes","bytes"},{"SHA-256 no disponible","SHA-256 unavailable"},
+            {"Huellas calculadas. Compáralas con una referencia confiable para detectar cambios.","Hashes calculated. Compare them with a trusted reference to detect changes."},
+            {"Sin diferencias respecto a la referencia local guardada.","No differences from the saved local baseline."},
+            {" recurso(s) difieren de la referencia local. Revisa el paquete antes de aceptarlo."," resource(s) differ from the local baseline. Review the package before accepting it."},
+            {"No se pudieron consultar las versiones. Comprueba tu conexión e inténtalo de nuevo.","Could not check versions. Check your connection and try again."},
+            {"La ISO queda guardada para el motor (Tag Team > Iniciar).","The ISO is saved for the engine (Tag Team > Start)."},
+            {"Archivo guardado. El motor es alpha: el arranque aún no está verificado en dispositivo.","File saved. The engine is alpha; boot has not yet been verified on a device."}
             {"SELECCIONADA","SELECTED"},{"Controles táctiles: ","Touch controls: "},
             {"Estirar (llena toda la pantalla)","Stretch (fill the screen)"},{"Proporcional (con barras)","Fit (with bars)"},
             {"Etiquetas de menús","Menu labels"},{"Interfaz del juego","Game interface"},{"Textos del port","Port text"},
@@ -1679,7 +1689,7 @@ public class LauncherActivity extends Activity {
                     LauncherActivity current = activityRef.get();
                     current.dragonEnvironmentDownloadRunning = false;
                     Toast.makeText(current,
-                            title + " " + version + " instalado y verificado.",
+                            title + " " + version + launcherText(" instalado y verificado."),
                             Toast.LENGTH_LONG).show();
                     if (current.menuScreen == 5 && current.activePanel == 9) current.showModsPanel(9);
                 });
@@ -1695,7 +1705,7 @@ public class LauncherActivity extends Activity {
                     if (currentStatus != null) currentStatus.setText(launcherText("No se pudo completar la descarga."));
                     if (currentProgress != null) currentProgress.setVisibility(View.GONE);
                     Toast.makeText(current,
-                            "Error al descargar " + title + ": " + message,
+                            launcherText("Error al descargar ") + title + ": " + launcherText(message),
                             Toast.LENGTH_LONG).show();
                 });
             }
@@ -2348,7 +2358,7 @@ public class LauncherActivity extends Activity {
                             integrityOperationRunning[0] = true;
                             hashButton.setEnabled(false);
                             if (baselineButtonRef[0] != null) baselineButtonRef[0].setEnabled(false);
-                            hashButton.setText("CALCULANDO SHA-256...");
+                            hashButton.setText(launcherText("CALCULANDO SHA-256..."));
                             hashStatus.setText(launcherText("Leyendo recursos en segundo plano. Los archivos no se modifican."));
                             new Thread(() -> {
                                 byte[] readBuffer = new byte[64 * 1024];
@@ -2462,7 +2472,7 @@ public class LauncherActivity extends Activity {
                                                 .setTitle(launcherText("Crear referencia local"))
                                                 .setMessage(launcherText("Se guardarán las huellas actuales de este paquete en los datos privados de la aplicación. Esta referencia representa tu aceptación local; no es una firma oficial ni demuestra el origen del paquete."))
                                                 .setNegativeButton(launcherText("Cancelar"), (dialog, which) ->
-                                                        hashStatus.setText("No se guardó ninguna referencia."))
+                                                        hashStatus.setText(launcherText("No se guardó ninguna referencia.")))
                                                 .setPositiveButton(launcherText("Guardar"), (dialog, which) -> {
                                                     // The dialog can outlive the catalog card that created it.
                                                     // Never persist a baseline after that card's work was cancelled.
