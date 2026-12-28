@@ -518,6 +518,17 @@ static int copy_texture_ensure(SDL_GPUTexture **texture) {
     return *texture != NULL;
 }
 
+static unsigned sFeedbackCopyFailures;
+static void feedback_copy_failed(const char *reason, int target) {
+    unsigned count = ++sFeedbackCopyFailures;
+    uint32_t fbp = target >= 0 && target < MAX_TARGETS ? gsTargets[target].fbp : UINT32_MAX;
+    if (count == 1 || (count % 120u) == 0) {
+        fprintf(stderr,
+                "gs-feedback-copy-failed backend=sdl-gpu frame=%u target=%d fbp=%u reason=%s count=%u\\n",
+                gGsFrame, target, fbp, reason, count);
+    }
+}
+
 static int feedback_texture_ensure(void) {
     SDL_GPUTextureCreateInfo ci;
     if (sFeedbackCopy != NULL) return 1;
@@ -3394,14 +3405,33 @@ static void vk_frame_end(void) {
                 pass = NULL;
             }
             cur = -1;
-            if (!gsTargets[d->target].cleared || sTgCol[d->target] == NULL || !feedback_texture_ensure()) {
+            if (d->target < 0 || d->target >= MAX_TARGETS) {
+                feedback_copy_failed("target-index", d->target);
+                feedbackFailed = 1;
+                continue;
+            }
+            if (!gsTargets[d->target].cleared) {
                 gsTargets[d->target].stale = 1;
+                feedback_copy_failed("target-not-cleared", d->target);
+                feedbackFailed = 1;
+                continue;
+            }
+            if (sTgCol[d->target] == NULL) {
+                gsTargets[d->target].stale = 1;
+                feedback_copy_failed("target-color-missing", d->target);
+                feedbackFailed = 1;
+                continue;
+            }
+            if (!feedback_texture_ensure()) {
+                gsTargets[d->target].stale = 1;
+                feedback_copy_failed("scratch-unavailable", d->target);
                 feedbackFailed = 1;
                 continue;
             }
             cp = SDL_BeginGPUCopyPass(cmd);
             if (cp == NULL) {
                 gsTargets[d->target].stale = 1;
+                feedback_copy_failed("copy-pass-unavailable", d->target);
                 feedbackFailed = 1;
                 continue;
             }
