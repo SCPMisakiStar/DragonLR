@@ -235,6 +235,24 @@ public final class TttEngineInstaller {
         try (InputStream input = new FileInputStream(file)) { return readText(input); }
     }
 
+    /** Deletes the installed engine (the downloaded package only; imported game files are not touched). */
+    public static boolean remove(Context context) {
+        File root = new File(context.getFilesDir(), "tttrecomp-engine");
+        deleteRecursively(root);
+        return !root.exists();
+    }
+
+    /** Version string from the installed package's manifest, or null when no engine is installed. */
+    public static String installedVersion(Context context) {
+        if (!isInstalled(context)) return null;
+        try {
+            return new JSONObject(readText(new File(context.getFilesDir(), "tttrecomp-engine/current/manifest.json")))
+                    .optString("version", "?");
+        } catch (Exception ignored) {
+            return "?";
+        }
+    }
+
     private static void deleteRecursively(File file) {
         if (file == null || !file.exists()) return;
         File[] children = file.listFiles();

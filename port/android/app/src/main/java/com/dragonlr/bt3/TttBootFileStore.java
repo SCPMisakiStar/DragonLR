@@ -160,6 +160,23 @@ final class TttBootFileStore {
         return out.toString();
     }
 
+    /** Deletes the imported ISO and EBOOT files (the engine package is not touched). Returns true when none remain. */
+    static boolean clear(Context context) {
+        File root = new File(context.getFilesDir(), "ttt");
+        deleteTree(root);
+        return !root.exists();
+    }
+
+    private static void deleteTree(File file) {
+        if (file == null || !file.exists()) return;
+        File[] children = file.listFiles();
+        if (children != null) for (File child : children) deleteTree(child);
+        file.delete();
+    }
+
+    static boolean hasIso(Context context) { return new File(context.getFilesDir(), "ttt/game/game.iso").isFile(); }
+    static boolean hasElf(Context context) { return new File(context.getFilesDir(), "ttt/boot/decrypted/EBOOT.ELF").isFile(); }
+
     static String status(Context context) {
         File original = new File(context.getFilesDir(), "ttt/boot/original/EBOOT.BIN");
         File decrypted = new File(context.getFilesDir(), "ttt/boot/decrypted/EBOOT.ELF");

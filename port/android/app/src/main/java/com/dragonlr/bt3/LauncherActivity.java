@@ -732,17 +732,81 @@ public class LauncherActivity extends Activity {
     private void showTenkaichiTagTeamBetaMenu() {
         FrameLayout root = createMenuRoot(true);
         addMenuOption(currentMenuColumn, "Iniciar Tag Team (experimental)", true);
-        addMenuOption(currentMenuColumn, "Seleccionar ISO del juego PSP", true);
-        addMenuOption(currentMenuColumn, "Seleccionar EBOOT original (BIN)", true);
-        addMenuOption(currentMenuColumn, "Seleccionar EBOOT ELF descifrado", true);
-        addMenuOption(currentMenuColumn, "Descargar/actualizar motor TTTRecomp", true);
-        addMenuOption(currentMenuColumn, "Estado del motor", true);
+        addMenuOption(currentMenuColumn, "Motor TTTRecomp", true);
+        addMenuOption(currentMenuColumn, "Archivos del juego", true);
+        addSettingNote(currentMenuColumn, tttReadinessSummary());
         currentMenuRoot = root;
         menuScreen = 8;
         displayMenuRoot(root);
         applyImmersiveMode();
     }
 
+    /** Engine package: download/update, status and removal. */
+    private void showTttEngineMenu() {
+        FrameLayout root = createMenuRoot(true);
+        addMenuOption(currentMenuColumn, "Descargar/actualizar motor", true);
+        addMenuOption(currentMenuColumn, "Estado del motor", true);
+        addMenuOption(currentMenuColumn, "Eliminar motor", true);
+        currentMenuRoot = root;
+        menuScreen = 9;
+        displayMenuRoot(root);
+        applyImmersiveMode();
+    }
+
+    /** The user's own game files (never downloaded): decrypted EBOOT ELF and the game ISO. */
+    private void showTttFilesMenu() {
+        FrameLayout root = createMenuRoot(true);
+        addMenuOption(currentMenuColumn, "Importar EBOOT ELF descifrado", true);
+        addMenuOption(currentMenuColumn, "Importar ISO del juego PSP", true);
+        addMenuOption(currentMenuColumn, "Estado de los archivos", true);
+        addMenuOption(currentMenuColumn, "Eliminar archivos importados", true);
+        addSettingNote(currentMenuColumn, "El EBOOT debe estar descifrado (ELF MIPS). El descifrado automático aún no existe. La ISO es obligatoria: el motor lee los datos del juego de ella.");
+        currentMenuRoot = root;
+        menuScreen = 10;
+        displayMenuRoot(root);
+        applyImmersiveMode();
+    }
+
+    /** One line saying what is still missing before the game can be started. */
+    private String tttReadinessSummary() {
+        String version = TttEngineInstaller.installedVersion(this);
+        StringBuilder missing = new StringBuilder();
+        if (version == null) missing.append("motor");
+        if (!TttBootFileStore.hasElf(this)) missing.append(missing.length() > 0 ? ", " : "").append("EBOOT ELF");
+        if (!TttBootFileStore.hasIso(this)) missing.append(missing.length() > 0 ? ", " : "").append("ISO");
+        return missing.length() == 0
+                ? "Listo para iniciar (motor " + version + ", alpha sin verificar en dispositivo)."
+                : "Falta: " + missing + ".";
+    }
+
+    private void confirmTttRemoveEngine() {
+        if (tttEngineDownloadRunning) return;
+        new AlertDialog.Builder(this)
+                .setTitle("Eliminar motor")
+                .setMessage("Se borra el motor descargado. Tus archivos importados (EBOOT, ISO) se conservan. Podrás volver a descargarlo.")
+                .setPositiveButton("Eliminar", (d, w) -> {
+                    boolean ok = TttEngineInstaller.remove(this);
+                    DiagnosticsManager.record("TTT motor eliminado: " + ok);
+                    Toast.makeText(this, ok ? "Motor eliminado." : "No se pudo eliminar el motor.", Toast.LENGTH_LONG).show();
+                    showTttEngineMenu();
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    private void confirmTttClearFiles() {
+        new AlertDialog.Builder(this)
+                .setTitle("Eliminar archivos importados")
+                .setMessage("Se borran el EBOOT, la ISO y los datos que el motor haya creado en tu almacenamiento privado de TTT (incluidas partidas guardadas). Esto no se puede deshacer.")
+                .setPositiveButton("Eliminar", (d, w) -> {
+                    boolean ok = TttBootFileStore.clear(this);
+                    DiagnosticsManager.record("TTT archivos eliminados: " + ok);
+                    Toast.makeText(this, ok ? "Archivos eliminados." : "No se pudieron eliminar todos los archivos.", Toast.LENGTH_LONG).show();
+                    showTttFilesMenu();
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
 
     /** Starts the downloaded TTTRecomp engine in its own process; says what is missing instead of failing silently. */
     private void startTttGame() {
@@ -780,7 +844,7 @@ public class LauncherActivity extends Activity {
             runOnUiThread(() -> new AlertDialog.Builder(this)
                     .setTitle(shown.ok ? "ISO TTT importada" : "No se pudo importar")
                     .setMessage(shown.message + "\n\n" + TttBootFileStore.status(this)
-                            + "\n\nLa ISO queda almacenada; el arranque completo del runtime aún está en integración.")
+                            + "\n\nLa ISO queda guardada para el motor (Tag Team > Iniciar).")
                     .setPositiveButton("Aceptar", null)
                     .show());
         }, "TTT-ISO-Import").start();
@@ -808,19 +872,27 @@ public class LauncherActivity extends Activity {
             runOnUiThread(() -> new AlertDialog.Builder(this)
                     .setTitle(shown.ok ? "Archivo TTT importado" : "No se pudo importar")
                     .setMessage(shown.message + "\n\n" + TttBootFileStore.status(this)
-                            + "\n\nLa selección se guarda, pero el runtime todavía no puede iniciar el juego.")
+                            + "\n\nArchivo guardado. El motor es alpha: el arranque aún no está verificado en dispositivo.")
                     .setPositiveButton("Aceptar", null)
                     .show());
         }, "TTT-Boot-File-Import").start();
     }
 
+    private void showTttFilesStatus() {
+        new AlertDialog.Builder(this)
+                .setTitle("Archivos del juego")
+                .setMessage(TttBootFileStore.status(this))
+                .setPositiveButton("Aceptar", null)
+                .show();
+    }
+
     private void showTttEngineStatus() {
         boolean installed = TttEngineInstaller.isInstalled(this);
         String status = installed
-                ? "El paquete del runtime TTTRecomp está instalado en el almacenamiento privado. La integración gráfica, audio, entrada y arranque del juego todavía debe completarse antes de habilitar partidas."
+                ? "Motor TTTRecomp " + TttEngineInstaller.installedVersion(this) + " instalado en el almacenamiento privado. Alpha: audio y arranque completo sin verificar."
                 : "El runtime TTTRecomp no está instalado. Puedes comprobar GitHub Releases para descargarlo cuando se publique el paquete Android ARM64.";
         status += "\n\n" + TttBootFileStore.status(this)
-                + "\n\nLa selección de archivos solo los guarda y valida; no inicia el juego.";
+                + "\n\nEstado del motor: alpha, sin verificar en dispositivo.";
         new AlertDialog.Builder(this)
                 .setTitle("Estado de TTTRecomp")
                 .setMessage(status)
@@ -3815,24 +3887,26 @@ public class LauncherActivity extends Activity {
         } else if (menuScreen == 0
                 && "Tenkaichi Tag Team [Beta]".contentEquals(option.getText())) {
             showTenkaichiTagTeamBetaMenu();
-        } else if (menuScreen == 8
-                && "Iniciar Tag Team (experimental)".contentEquals(option.getText())) {
+        } else if (menuScreen == 8 && "Iniciar Tag Team (experimental)".contentEquals(option.getText())) {
             startTttGame();
-        } else if (menuScreen == 8
-                && "Seleccionar ISO del juego PSP".contentEquals(option.getText())) {
-            openTttIsoPicker();
-        } else if (menuScreen == 8
-                && "Seleccionar EBOOT original (BIN)".contentEquals(option.getText())) {
-            openTttBootPicker(false);
-        } else if (menuScreen == 8
-                && "Seleccionar EBOOT ELF descifrado".contentEquals(option.getText())) {
-            openTttBootPicker(true);
-        } else if (menuScreen == 8
-                && "Descargar/actualizar motor TTTRecomp".contentEquals(option.getText())) {
+        } else if (menuScreen == 8 && "Motor TTTRecomp".contentEquals(option.getText())) {
+            showTttEngineMenu();
+        } else if (menuScreen == 8 && "Archivos del juego".contentEquals(option.getText())) {
+            showTttFilesMenu();
+        } else if (menuScreen == 9 && "Descargar/actualizar motor".contentEquals(option.getText())) {
             requestTttEngineDownload();
-        } else if (menuScreen == 8
-                && "Estado del motor".contentEquals(option.getText())) {
+        } else if (menuScreen == 9 && "Estado del motor".contentEquals(option.getText())) {
             showTttEngineStatus();
+        } else if (menuScreen == 9 && "Eliminar motor".contentEquals(option.getText())) {
+            confirmTttRemoveEngine();
+        } else if (menuScreen == 10 && "Importar EBOOT ELF descifrado".contentEquals(option.getText())) {
+            openTttBootPicker(true);
+        } else if (menuScreen == 10 && "Importar ISO del juego PSP".contentEquals(option.getText())) {
+            openTttIsoPicker();
+        } else if (menuScreen == 10 && "Estado de los archivos".contentEquals(option.getText())) {
+            showTttFilesStatus();
+        } else if (menuScreen == 10 && "Eliminar archivos importados".contentEquals(option.getText())) {
+            confirmTttClearFiles();
         } else if (menuScreen == 1
                 && "Empezar".contentEquals(selectedText)) {
             transitionToEmpezarMenu();
@@ -3911,6 +3985,8 @@ public class LauncherActivity extends Activity {
             showBudokaiTenkaichi3Menu();
         } else if (menuScreen == 7) {
             showLauncherPersonalizationMenu();
+        } else if (menuScreen == 9 || menuScreen == 10) {
+            showTenkaichiTagTeamBetaMenu();
         } else {
             showMainMenu();
         }
