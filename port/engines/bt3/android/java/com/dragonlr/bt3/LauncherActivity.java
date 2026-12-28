@@ -582,7 +582,7 @@ public class LauncherActivity extends Activity {
             {" eliminado."," removed."},{"Contenido eliminado.","Content removed."},{"Error de lectura.","Read error."},{"error de lectura","read error"},
             {"No se pudo publicar el Mod Lua importado.","Could not publish the imported Lua Mod."},{"No se pudo leer ","Could not read "},
             {"El perfil está dañado.","The profile is corrupted."},{"La ruta no pertenece a la biblioteca de mods.","The path is not part of the mods library."},
-            {"No se puede acceder a la carpeta de mods.","Could not access the mods folder."},{"No se pudo determinar la carpeta de destino.","Could not determine the destination folder."}
+            {"No se puede acceder a la carpeta de mods.","Could not access the mods folder."},{"No se pudo determinar la carpeta de destino.","Could not determine the destination folder."},
             {"ISO de juego: ","Game ISO: "},{"EBOOT original: ","Original EBOOT: "},{"ELF MIPS descifrado: ","Decrypted MIPS ELF: "},
             {" bytes importados"," bytes imported"},{"no seleccionada","not selected"},{"no seleccionado","not selected"},
             {"El archivo supera el límite de 64 MiB.","The file exceeds the 64 MiB limit."},{"El archivo está vacío o es demasiado pequeño.","The file is empty or too small."},
@@ -617,6 +617,9 @@ public class LauncherActivity extends Activity {
             {" bytes)."," bytes)."},{" ya existe un reemplazo de otro mod en "," already has another mod's replacement at "},
             {". Quítalo primero para no pisarlo.",". Remove it first to avoid overwriting it."},
             {"No se pudo crear ","Could not create "},{"No se pudo reemplazar un archivo anterior.","Could not replace a previous file."},
+            {"Estado del motor: alpha, sin verificar en dispositivo.","Engine status: alpha, not verified on a device."},
+            {"DESCARGAR","DOWNLOAD"},{"Crear referencia local","Create local baseline"},
+            {"Tenkaichi Tag Team [Beta] · DESACTIVADO","Tenkaichi Tag Team [Beta] · DISABLED"}
             {"No se pudo acceder al almacenamiento de la aplicación.","Could not access app storage."},
             {"El nombre del archivo ISO no es válido.","The ISO filename is invalid."},
             {"Ya hay una extracción ISO en ejecución.","An ISO extraction is already running."},
@@ -655,8 +658,8 @@ public class LauncherActivity extends Activity {
             {"No se pudo importar la carpeta.","Could not import the folder."},
             {"La instalación de la ISO falló: ","ISO installation failed: "},
             {"La instalación de la ISO falló.","ISO installation failed."},
-            {"No se pudo confirmar la finalización del proceso nativo.","Could not confirm completion of the native extraction process."}
-            {"Listo: ","Done: "},{"No se pudo extraer: ","Could not extract: "},{"No se encontraron personajes. Instala y selecciona primero el juego en la biblioteca.","No characters were found. Install and select the game in the library first."}
+            {"No se pudo confirmar la finalización del proceso nativo.","Could not confirm completion of the native extraction process."},
+            {"Listo: ","Done: "},{"No se pudo extraer: ","Could not extract: "},{"No se encontraron personajes. Instala y selecciona primero el juego en la biblioteca.","No characters were found. Install and select the game in the library first."},
             {"No se pudo publicar un archivo.","Could not publish a file."},{"Instalados ","Installed "},{" archivos del casillero "," files for slot "},
             {"El manifest no es un JSON válido.","The manifest is not valid JSON."},{"No se pudo instalar: ","Could not install: "},
             {"Nombre de instalación no válido.","Invalid installation name."},{"No quedan nombres de instalación disponibles.","No installation names remain."},
