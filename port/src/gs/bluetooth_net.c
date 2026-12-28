@@ -16,7 +16,7 @@
 
 enum {
     BTL_MAGIC = 0x31425454u, /* "TTB1" */
-    BTL_VERSION = 2,
+    BTL_VERSION = 3,
     BTL_HELLO = 1,
     BTL_HELLO_ACK = 2,
     BTL_INPUT = 3,
@@ -36,7 +36,7 @@ enum { BTL_ANDROID_IDLE = 0, BTL_ANDROID_PERMISSION = 1, BTL_ANDROID_DISCOVERING
 
 static int sActive, sMe, sSession;
 static int sConnecting, sHaveRemote;
-static int sTickMapReady, sTickAdjustPending;
+static int sTickMapReady;
 static unsigned sTickLocalBase, sTickRemoteBase;
 static uint64_t sConnectDeadline, sHandshakeDeadline, sLastHello;
 static unsigned sTick;
@@ -252,7 +252,6 @@ static void bt_session_begin(int role, const char *address, int port) {
     (void)port;
     sActive = sSession = 0;
     sTickMapReady = 0;
-    sTickAdjustPending = 0;
     sTickLocalBase = sTickRemoteBase = 0;
     sMe = role == 1 ? 0 : 1;
     sConnecting = 0;
@@ -363,23 +362,29 @@ static int bt_sync_ticks(unsigned local_tick, uint8_t *early_pad,
     int got_peer_sync = 0;
     *have_early = 0;
     fprintf(stderr, "bt3: [CONEXION][BLUETOOTH] barrera SYNC iniciada tick_local=%u\\n", local_tick);
-    make_packet(packet, BTL_SYNC, local_tick, NULL);
-    while (sActive && SDL_GetTicksNS() < deadline && !got_peer_sync) {
-        if (!bridge_write(packet)) return 0;
-        if (read_packet(packet, 4)) {
-            uint8_t type = packet[4];
-            remote_tick = get_u32(packet + 6);
+    {
+        uint8_t sync_frame[BTL_FRAME_BYTES], incoming[BTL_FRAME_BYTES];
+        make_packet(sync_frame, BTL_SYNC, local_tick, NULL);
+        while (sActive && SDL_GetTicksNS() < deadline && !got_peer_sync) {
+            if (!bridge_write(sync_frame)) return 0;
+            if (read_packet(incoming, 4)) {
+            uint8_t type = incoming[4];
+            remote_tick = get_u32(incoming + 6);
             if (type == BTL_BYE) return 0;
-            if (type == BTL_SYNC) {
-                got_peer_sync = 1;
-            } else if (type == BTL_INPUT) {
-                memcpy(early_pad, packet + BTL_HEADER_BYTES, BTL_PAD_BYTES);
-                *early_tick = remote_tick;
-                *have_early = 1;
-                got_peer_sync = 1;
+            if ((type == BTL_SYNC || type == BTL_INPUT) &&
+                remote_tick < sTickRemoteBase &&
+                sTickRemoteBase - remote_tick > bt_tick_reset_margin(sTickRemoteBase)) {
+                if (type == BTL_SYNC) got_peer_sync = 1;
+                else {
+                    memcpy(early_pad, incoming + BTL_HEADER_BYTES, BTL_PAD_BYTES);
+                    *early_tick = remote_tick;
+                    *have_early = 1;
+                    got_peer_sync = 1;
+                }
             }
+            }
+            if (!got_peer_sync && bridge_status() != BTL_ANDROID_CONNECTED) return 0;
         }
-        if (!got_peer_sync && bridge_status() != BTL_ANDROID_CONNECTED) return 0;
     }
     if (!got_peer_sync) {
         fprintf(stderr, "bt3: [CONEXION][BLUETOOTH] timeout en barrera SYNC tick=%u\\n", local_tick);
@@ -440,7 +445,7 @@ static void bt_begin_tick(unsigned tick) {
     }
     make_packet(packet, BTL_INPUT, tick, sLocal);
     deadline = SDL_GetTicksNS() + (uint64_t)BTL_TICK_TIMEOUT_MS * 1000000ull;
-    while (sActive && SDL_GetTicksNS() < deadline) {
+    while (sActive && !sHaveRemote && SDL_GetTicksNS() < deadline) {
         if (!bridge_write(packet)) break;
         if (read_packet(remote, 4)) {
             uint8_t type = remote[4];
