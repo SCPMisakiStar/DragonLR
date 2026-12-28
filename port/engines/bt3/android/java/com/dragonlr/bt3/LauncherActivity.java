@@ -155,7 +155,11 @@ public class LauncherActivity extends Activity {
         StringBuilder translated = new StringBuilder(value.length());
         for (int i = 0; i < lines.length; i++) {
             if (i > 0) translated.append('\\n');
-            translated.append(launcherText(lines[i]));
+            String line = launcherText(lines[i]);
+            line = line.replace(" bytes importados", " bytes imported")
+                    .replace("no seleccionada", "not selected")
+                    .replace("no seleccionado", "not selected");
+            translated.append(line);
         }
         return translated.toString();
     }
@@ -3798,8 +3802,16 @@ public class LauncherActivity extends Activity {
                 } catch (Exception error) {
                     result = new TranslationInstaller.Result(label, "No se pudo abrir.", null);
                 }
-                if (result.error == null) report.append("✓ ").append(launcherText(result.detail)).append('\n');
-                else report.append("✗ ").append(result.file).append(": ").append(launcherText(result.error)).append('\n');
+                if (result.error == null) {
+                    String detail = result.detail;
+                    for (String kind : TranslationInstaller.KIND_NAMES) {
+                        detail = detail.replace(kind, launcherText(kind));
+                    }
+                    detail = detail.replace(" textos", " texts");
+                    report.append("✓ ").append(detail).append('\n');
+                } else {
+                    report.append("✗ ").append(result.file).append(": ").append(launcherText(result.error)).append('\n');
+                }
                 DiagnosticsManager.record("Idioma importado: " + (result.error == null ? result.detail : result.file + " - " + result.error));
             }
             String text = report.toString().trim();
