@@ -2692,7 +2692,8 @@ enum {
     GS_SKIP_PS2_MEMORY_FORMAT,
     GS_SKIP_STALE_SOURCE,
     GS_SKIP_FX_DISABLED,
-    GS_SKIP_FEEDBACK_OR_TEXTURE_MODE,
+    GS_SKIP_SELF_FEEDBACK,
+    GS_SKIP_TEXTURE_MODE,
     GS_SKIP_REASON_COUNT
 };
 static uint64_t sGsSkipReasons[GS_SKIP_REASON_COUNT];
@@ -2703,7 +2704,7 @@ static void gs_skip_record(unsigned reason, int ctx, int vu, int sprite,
                            uint32_t tpsm, uint32_t tbp, int src, int dst) {
     static const char *const names[GS_SKIP_REASON_COUNT] = {
         "fb16-or-depth", "native-depth-clut", "PS2-memory-format",
-        "stale-source", "fx-disabled", "feedback-or-texture-mode"
+        "stale-source", "fx-disabled", "self-feedback", "texture-mode"
     };
     gsSkipped++;
     if (reason < GS_SKIP_REASON_COUNT) {
@@ -2711,8 +2712,10 @@ static void gs_skip_record(unsigned reason, int ctx, int vu, int sprite,
         /* Keep two concrete GS register snapshots per reason and 30-frame window. */
         if (sGsSkipSamples[reason] < 2) {
             fprintf(stderr,
-                    "gs-skip-sample: frame=%u reason=%s ctx=%d vu=%d sprite=%d FBP=%03x FPSM=%02x ZBP=%03x TBP=%04x TPSM=%02x srcTarget=%d dstTarget=%d\n",
-                    gGsFrame, names[reason], ctx, vu, sprite, fbp, fpsm, zbp, tbp, tpsm, src, dst);
+                    "gs-skip-sample: frame=%u reason=%s ctx=%d vu=%d sprite=%d FBP=%03x FPSM=%02x ZBP=%03x TBP=%04x TPSM=%02x srcTarget=%d srcFBP=%03x dstTarget=%d dstFBP=%03x\n",
+                    gGsFrame, names[reason], ctx, vu, sprite, fbp, fpsm, zbp, tbp, tpsm,
+                    src, src >= 0 && src < gsTargetCount ? gsTargets[src].fbp : 0u,
+                    dst, dst >= 0 && dst < gsTargetCount ? gsTargets[dst].fbp : 0u);
             sGsSkipSamples[reason]++;
         }
     }
@@ -2720,14 +2723,15 @@ static void gs_skip_record(unsigned reason, int ctx, int vu, int sprite,
 
 void GsDraw_LogSkipDiagnostics(void) {
     fprintf(stderr,
-            "gs-skip: frame %u counts over diagnostic window: fb16/depth=%llu native-depth-clut=%llu PS2-memory-format=%llu stale-source=%llu fx-disabled=%llu feedback-or-texture-mode=%llu\n",
+            "gs-skip: frame %u counts over diagnostic window: fb16/depth=%llu native-depth-clut=%llu PS2-memory-format=%llu stale-source=%llu fx-disabled=%llu self-feedback=%llu texture-mode=%llu\n",
             gGsFrame,
             (unsigned long long)sGsSkipReasons[GS_SKIP_FB16_OR_DEPTH],
             (unsigned long long)sGsSkipReasons[GS_SKIP_NATIVE_DEPTH_CLUT],
             (unsigned long long)sGsSkipReasons[GS_SKIP_PS2_MEMORY_FORMAT],
             (unsigned long long)sGsSkipReasons[GS_SKIP_STALE_SOURCE],
             (unsigned long long)sGsSkipReasons[GS_SKIP_FX_DISABLED],
-            (unsigned long long)sGsSkipReasons[GS_SKIP_FEEDBACK_OR_TEXTURE_MODE]);
+            (unsigned long long)sGsSkipReasons[GS_SKIP_SELF_FEEDBACK],
+            (unsigned long long)sGsSkipReasons[GS_SKIP_TEXTURE_MODE]);
     memset(sGsSkipReasons, 0, sizeof(sGsSkipReasons));
     memset(sGsSkipSamples, 0, sizeof(sGsSkipSamples));
 }
@@ -2849,7 +2853,8 @@ static int draw_state(int ctx, int topo, int sprite, int vu, GsDraw *d, float *u
                 if (d->target != src && (uint32_t)(gGs.frame[ctx] & 0x1FF) != (uint32_t)gGsMainFbp) {
                     gsTargets[d->target].stale = 1; /* a work buffer missed a pass */
                 }
-                gs_skip_record(GS_SKIP_FEEDBACK_OR_TEXTURE_MODE, ctx, vu, sprite, fpsm, fbp, zbp, tpsm, tbp, src, d->target);
+                gs_skip_record(src == d->target ? GS_SKIP_SELF_FEEDBACK : GS_SKIP_TEXTURE_MODE,
+                               ctx, vu, sprite, fpsm, fbp, zbp, tpsm, tbp, src, d->target);
                 return 0;
             }
             d->tex = sBackend->targetColor(src);
