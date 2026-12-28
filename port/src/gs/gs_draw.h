@@ -89,6 +89,7 @@ typedef struct GsDraw {
     int target;
     GsTex tex;
     int tex_is_target;
+    int feedback; /* this draw reads a snapshot taken immediately before it (native marker 7) */
     int sampler;
     int pipeline; /* the back end's pipeline index (GsBackend.pipeGet) */
     int32_t mode[4];
@@ -172,6 +173,7 @@ typedef struct GsBackend {
     int (*pipeGet)(uint32_t key);         /* the back end's pipeline for a key, creating it if new */
     int (*targetRead)(int i, uint8_t *rgba); /* target i's picture as 512 x 448 RGBA, top row first; 0 = not read */
     void (*targetCopy)(int src, int dst);    /* the colour of target src into target dst, as it is now */
+    GsTex (*feedbackTex)(void);           /* persistent full-size colour snapshot used by native marker 7 */
 } GsBackend;
 
 extern GsBackend sVulkanBackend; /* gs_gpu.c */
