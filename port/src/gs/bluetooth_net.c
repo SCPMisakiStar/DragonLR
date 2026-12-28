@@ -394,6 +394,11 @@ static int bt_sync_ticks(unsigned local_tick, uint8_t *early_pad,
     sTickLocalBase = local_tick;
     sTickRemoteBase = remote_tick;
     sTickMapReady = 1;
+    if (*have_early) {
+        uint8_t ack[BTL_FRAME_BYTES];
+        make_packet(ack, BTL_ACK, *early_tick, NULL);
+        (void)bridge_write(ack);
+    }
 
     fprintf(stderr, "bt3: [CONEXION][BLUETOOTH] barrera SYNC completada base_local=%u base_remota=%u\\n",
             sTickLocalBase, sTickRemoteBase);
