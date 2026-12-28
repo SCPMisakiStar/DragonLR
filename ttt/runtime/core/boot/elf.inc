@@ -1,7 +1,7 @@
 #include "psp.h"
 #include "perf.h"
 #include "patches/all.h"
-#include "boot/elf_validate.h"
+#include "elf_validate.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
