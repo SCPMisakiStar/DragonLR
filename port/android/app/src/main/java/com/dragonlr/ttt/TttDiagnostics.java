@@ -1,6 +1,7 @@
 package com.dragonlr.ttt;
 
 import android.content.Context;
+import android.os.Build;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -37,7 +38,7 @@ public final class TttDiagnostics {
         for (int n = 2; file.exists() && n < 100; n++) file = new File(dir, "ttt_" + stamp + "_" + n + ".txt");
         String version = TttEngineInstaller.installedVersion(context);
         append(file, "DRAGONLR - REGISTRO DE TENKAICHI TAG TEAM\nInicio: " + now() + "\n\n"
-                + DiagnosticsManager.deviceInfo(context) + "\n" + DiagnosticsManager.appInfo(context)
+                + deviceInfo(context) + "\n" + appInfo(context)
                 + "\n=== MOTOR Y ARCHIVOS ===\n"
                 + "Motor TTTRecomp: " + (version == null ? "no instalado" : version) + "\n"
                 + TttBootFileStore.status(context) + "\n\n=== EJECUCION ===\n");
@@ -121,6 +122,40 @@ public final class TttDiagnostics {
             output.write(value.getBytes("UTF-8"));
             output.flush();
         } catch (Exception ignored) { }
+    }
+
+    /** TTT diagnostics are self-contained and must not depend on BT3's package-private logger. */
+    private static String deviceInfo(Context context) {
+        android.app.ActivityManager manager =
+                (android.app.ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+        android.app.ActivityManager.MemoryInfo memory = new android.app.ActivityManager.MemoryInfo();
+        if (manager != null) manager.getMemoryInfo(memory);
+        String[] abis = Build.SUPPORTED_ABIS;
+        String cpu = abis != null && abis.length > 0 ? android.text.TextUtils.join(", ", abis) : "No disponible";
+        return "=== INFORMACION DEL DISPOSITIVO ===\\n"
+                + "Fabricante: " + Build.MANUFACTURER + "\\n"
+                + "Modelo: " + Build.MODEL + "\\n"
+                + "Dispositivo: " + Build.DEVICE + "\\n"
+                + "CPU / ABI: " + cpu + "\\n"
+                + "RAM total: " + formatBytes(memory.totalMem) + "\\n"
+                + "RAM disponible: " + formatBytes(memory.availMem) + "\\n"
+                + "Android: " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")\\n";
+    }
+
+    private static String appInfo(Context context) {
+        String version = "Desconocida";
+        try {
+            android.content.pm.PackageInfo info =
+                    context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
+            version = info.versionName != null ? info.versionName : String.valueOf(info.versionCode);
+        } catch (Exception ignored) { }
+        return "=== INFORMACION DE DRAGONLR ===\\n"
+                + "Paquete: " + context.getPackageName() + "\\n"
+                + "Version: " + version + "\\n";
+    }
+
+    private static String formatBytes(long bytes) {
+        return String.format(Locale.getDefault(), "%.2f GB", bytes / 1073741824.0);
     }
 
     private static String now() {
