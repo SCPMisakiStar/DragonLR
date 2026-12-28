@@ -3218,7 +3218,7 @@ void GsGpu_Draw(int type, int ctx, const GsVertex *v) {
     GsDraw d, *last;
     int i, packed2d = 0;
 
-    if (!gs_verts_reserve(gsVertCount + 6u) || !gs_draws_reserve(gsDrawCount + 2u)) {
+    if (!gs_verts_reserve(gsVertCount + 6u) || !gs_draws_reserve(gsDrawCount + 3u)) {
         return;
     }
     if (!draw_state(ctx, type == 1 ? 1 : type == 0 ? 2 : 0, type == 6, 0, &d, &us, &vs)) {
@@ -3614,7 +3614,7 @@ void GsGpu_DrawVu6(int ctx, const float *vertices, uint32_t count, const float *
         (uint64_t)gsVuIdxCount + (uint64_t)(count - 2u) * 3u > MAX_VU_IDX ||
         !gs_vu_verts_reserve(gsVuVertCount + count) ||
         !gs_vu_idx_reserve(gsVuIdxCount + (count - 2u) * 3u) ||
-        !gs_vu_uni_reserve(gsVuUniCount + 1u) || !gs_draws_reserve(gsDrawCount + 2u)) {
+        !gs_vu_uni_reserve(gsVuUniCount + 1u) || !gs_draws_reserve(gsDrawCount + 3u)) {
         return;
     }
     if (!draw_state(ctx, 0, 0, 3, &d, &us, &vs)) {
@@ -3686,7 +3686,7 @@ void GsGpu_DrawVu4(int ctx, const float *vertices, uint32_t count, const float *
 
     if (count < 3 || (uint64_t)gsVuVertCount + count > MAX_VU_VERTS ||
         !gs_vu_verts_reserve(gsVuVertCount + count) ||
-        !gs_vu_uni_reserve(gsVuUniCount + 1u) || !gs_draws_reserve(gsDrawCount + 2u)) {
+        !gs_vu_uni_reserve(gsVuUniCount + 1u) || !gs_draws_reserve(gsDrawCount + 3u)) {
         return;
     }
     /* Program 4 emits one independent triangle strip per batch (gs_vu1.c: hle_program4).
