@@ -1072,7 +1072,7 @@ public class LauncherActivity extends Activity {
             {"Velocidad del juego: sin telemetría conectada al motor.","Game speed: no telemetry connected to the engine."},
             {"FPS: sin telemetría conectada al renderizador nativo.","FPS: no telemetry connected to the native renderer."},
             {"Heap máximo de Java: ","Maximum Java heap: "},
-            {"Los registros de sesión, errores y salida nativa están en Historial.","Session logs, errors, and native output are in History."}
+            {"Los registros de sesión, errores y salida nativa están en Historial.","Session logs, errors, and native output are in History."},
         };
         for (String[] entry : entries) map.put(entry[0], entry[1]);
         return map;
