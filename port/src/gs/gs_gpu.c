@@ -90,6 +90,9 @@ static void fb_upload_failed(int index, const char *stage) {
     }
 }
 static SDL_GPUShader *sFxVs, *sDclutFs;
+static SDL_GPUGraphicsPipeline *sFxaaPipe;
+static SDL_GPUTexture *sFxaaTexture;
+static Uint32 sFxaaWidth, sFxaaHeight;
 static SDL_GPUTexture *sDateCopy; /* the alpha bytes as they were before a run of draws that test them (TEST.DATE) */
 static SDL_GPUTexture *sAuxCopy;  /* the alpha bytes, copied so that a pass can read them while it writes them */
 /* The attachments of gsTargets[i]: what the shared table holds is GS state only, this is the GPU side of it. */
@@ -1064,6 +1067,29 @@ static GsTex white_tex(void) { return (GsTex)(uintptr_t)sWhite; }
 
 /* gsScale just changed: the shared table is emptied after this returns; every attachment and helper sized
    to the old resolution is dropped here and the helpers are made again at the new size. */
+static int fxaa_texture_resize(void) {
+    SDL_GPUTextureCreateInfo ci;
+    SDL_GPUTexture *next;
+    Uint32 w = (Uint32)(512.0f * SCALE), h = (Uint32)(448.0f * SCALE);
+    if (w == 0 || h == 0) return 0;
+    if (sFxaaTexture != NULL && sFxaaWidth == w && sFxaaHeight == h) return 1;
+    SDL_zero(ci);
+    ci.type = SDL_GPU_TEXTURETYPE_2D;
+    ci.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    ci.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+    ci.width = w;
+    ci.height = h;
+    ci.layer_count_or_depth = 1;
+    ci.num_levels = 1;
+    next = SDL_CreateGPUTexture(sDev, &ci);
+    if (next == NULL) return 0;
+    if (sFxaaTexture != NULL) SDL_ReleaseGPUTexture(sDev, sFxaaTexture);
+    sFxaaTexture = next;
+    sFxaaWidth = w;
+    sFxaaHeight = h;
+    return 1;
+}
+
 static void scale_changed(void) {
     int i;
     present_flush();
@@ -1087,6 +1113,7 @@ static void scale_changed(void) {
         sDateCopy = NULL;
     }
     copies_create();
+    (void)fxaa_texture_resize();
 }
 
 /* The settings window (F1, ui.cpp) and the shared window it lives in are gs_draw.c's: what the user changes
@@ -1918,6 +1945,28 @@ static int vk_init(void) {
         cd.blend_state.enable_blend = true;
     }
     sDclutFs = shader(SHADER_CODE(kDclutFrag), SDL_GPU_SHADERSTAGE_FRAGMENT, 3, 1);
+    {
+        SDL_GPUColorTargetDescription cd;
+        SDL_GPUGraphicsPipelineCreateInfo ci;
+        SDL_GPUShader *fs = shader(SHADER_CODE(kFxaaFrag), SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 1);
+        SDL_zero(cd);
+        SDL_zero(ci);
+        cd.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+        ci.vertex_shader = sFxVs;
+        ci.fragment_shader = fs;
+        ci.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+        ci.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
+        ci.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+        ci.target_info.color_target_descriptions = &cd;
+        ci.target_info.num_color_targets = 1;
+        sFxaaPipe = sFxVs != NULL && fs != NULL ? SDL_CreateGPUGraphicsPipeline(sDev, &ci) : NULL;
+        if (fs != NULL) SDL_ReleaseGPUShader(sDev, fs);
+        if (sFxaaPipe == NULL) {
+            fprintf(stderr, "bt3: FXAA pipeline unavailable; Vulkan will use the original blit (%s)\\n", SDL_GetError());
+        } else if (!fxaa_texture_resize()) {
+            fprintf(stderr, "bt3: FXAA target unavailable; Vulkan will use the original blit (%s)\\n", SDL_GetError());
+        }
+    }
     copies_create();
 #if SDL_VERSION_ATLEAST(3, 4, 0)
     {   /* the graphics card's name, for F1 > Video */
@@ -3952,8 +4001,35 @@ static void vk_frame_end(void) {
     sEndT[3] = gpu_now();
     if (acquired && swap != NULL && best >= 0 && gsTargets[best].cleared) {
         SDL_GPUBlitInfo bl;
+        SDL_GPUTexture *presentSource = sTgCol[best];
+        if (Port_Setting("post_filter", 0) == 1 && sFxaaPipe != NULL &&
+            sFxaaTexture != NULL && sFxaaWidth == (Uint32)(512.0f * SCALE) &&
+            sFxaaHeight == (Uint32)(448.0f * SCALE)) {
+            SDL_GPUColorTargetInfo ft;
+            SDL_GPUTextureSamplerBinding binding;
+            float params[4] = {
+                1.0f / (GS_W * SCALE), 1.0f / (GS_H * SCALE),
+                512.0f / GS_W, 448.0f / GS_H
+            };
+            SDL_zero(ft);
+            ft.texture = sFxaaTexture;
+            ft.load_op = SDL_GPU_LOADOP_DONT_CARE;
+            ft.store_op = SDL_GPU_STOREOP_STORE;
+            pass = SDL_BeginGPURenderPass(cmd, &ft, 1, NULL);
+            if (pass != NULL) {
+                SDL_BindGPUGraphicsPipeline(pass, sFxaaPipe);
+                binding.texture = sTgCol[best];
+                binding.sampler = sSamplers[7];
+                SDL_BindGPUFragmentSamplers(pass, 0, &binding, 1);
+                SDL_PushGPUFragmentUniformData(cmd, 0, params, sizeof(params));
+                SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+                SDL_EndGPURenderPass(pass);
+                pass = NULL;
+                presentSource = sFxaaTexture;
+            }
+        }
         SDL_zero(bl);
-        bl.source.texture = sTgCol[best];
+        bl.source.texture = presentSource;
         bl.source.w = 512 * SCALE;
         bl.source.h = 448 * SCALE;
         bl.destination.texture = swap;
@@ -4647,6 +4723,9 @@ static void vk_destroy(void) {
         sWindow = NULL;
     }
 
+    sFxaaPipe = NULL;
+    sFxaaTexture = NULL;
+    sFxaaWidth = sFxaaHeight = 0;
     memset(sSamplers, 0, sizeof(sSamplers));
     memset(sTgCol, 0, sizeof(sTgCol));
     memset(sTgAux, 0, sizeof(sTgAux));
