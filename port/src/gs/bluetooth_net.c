@@ -347,16 +347,35 @@ static void bt_background(void) {
     }
 }
 
+static unsigned bt_tick_reset_margin(unsigned base) {
+    /* Ignore a short RFCOMM queue backlog; a match restart is a large rewind. */
+    return base > 120u ? 120u : 8u;
+}
+
 static int bt_remote_tick_matches(unsigned local_tick, unsigned remote_tick) {
     unsigned expected;
     if (!sTickMapReady) {
         sTickLocalBase = local_tick;
         sTickRemoteBase = remote_tick;
         sTickMapReady = 1;
-        fprintf(stderr, "bt3: [CONEXION][BLUETOOTH] sincronizacion de ticks local=%u remoto=%u\n",
+        fprintf(stderr, "bt3: [CONEXION][BLUETOOTH] sincronizacion de ticks local=%u remoto=%u\\n",
                 sTickLocalBase, sTickRemoteBase);
         return 1;
     }
+
+    /* Rebase only once both peers have entered the match and their local
+       frame counters have independently returned to the new low range. */
+    if (local_tick < sTickLocalBase &&
+        sTickLocalBase - local_tick > bt_tick_reset_margin(sTickLocalBase) &&
+        remote_tick < sTickRemoteBase &&
+        sTickRemoteBase - remote_tick > bt_tick_reset_margin(sTickRemoteBase)) {
+        fprintf(stderr, "bt3: [CONEXION][BLUETOOTH] reinicio de partida; nueva base local=%u remoto=%u (anterior local=%u remoto=%u)\\n",
+                local_tick, remote_tick, sTickLocalBase, sTickRemoteBase);
+        sTickLocalBase = local_tick;
+        sTickRemoteBase = remote_tick;
+        return 1;
+    }
+
     expected = sTickRemoteBase + (local_tick - sTickLocalBase);
     return remote_tick == expected;
 }
