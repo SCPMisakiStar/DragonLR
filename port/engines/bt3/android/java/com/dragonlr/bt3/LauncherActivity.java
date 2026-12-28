@@ -536,6 +536,7 @@ public class LauncherActivity extends Activity {
             {"No se pudo crear la carpeta de idiomas.","Could not create the language folder."},{"No se pudo guardar el archivo.","Could not save the file."},
             {"No es un JSON válido.","This is not valid JSON."},{"No se pudo leer: ","Could not read: "},
             {"No se pudo crear la carpeta de registro.","Could not create the log folder."},{"No se pudo reemplazar la ISO anterior.","Could not replace the previous ISO."},
+            {"mapas","maps"},{"Cámara 2D","2D Camera"},{"Anuncios Infinite World","Infinite World Announcements"},{" · INSTALADO"," · INSTALLED"}
             {"MODS LUA","LUA MODS"},{"TEXTURAS","TEXTURES"},{"MODELOS","MODELS"},{"VOCES","VOICES"},
             {"ESCENARIOS","STAGES"},{"MÚSICAS","MUSIC"},{"EXTRAS","EXTRAS"},
             {"MAPAS · ","MAPS · "},{"  ·  INSTALADO","  ·  INSTALLED"},{"INSTALADO · ","INSTALLED · "},
@@ -550,7 +551,7 @@ public class LauncherActivity extends Activity {
             {"La huella SHA-256 de ","The SHA-256 hash of "},{" no coincide. Se borró la descarga; inténtalo de nuevo."," does not match. The download was deleted; try again."},
             {"El archivo supera el tamaño permitido.","The file exceeds the allowed size."},{"Un mapa del ZIP supera el tamaño permitido.","A map in the ZIP exceeds the allowed size."},
             {"El catálogo es demasiado grande.","The catalog is too large."},{"El servidor respondió HTTP ","The server returned HTTP "},
-            {" mapas"," maps"},{"instalado","installed"}
+            {" mapas"," maps"},{"instalado","installed"},
             {"Cada dos segundos escribe en el registro una línea por medida (busca \"perf:\"): duración del tick del juego, su trabajo propio, el fotograma del renderizador y el intervalo entre imágenes, con un pequeño histograma. Sirve para localizar tirones en combate y enviar registros; casi no consume. Se aplica al instante.","Every two seconds, writes one line per metric to the log (search for \"perf:\"): game tick duration, game-only work, renderer frame time, and frame interval, with a small histogram. Useful for locating combat stutter and sharing logs; it has very low overhead. Applies immediately."},
             {"Un idioma son hasta tres archivos .json (etiquetas, interfaz y textos del port) con el mismo código de idioma. Impórtalos juntos; cada uno se instala en su carpeta y lo que falte se muestra en inglés. Para traducir: exporta la plantilla, cambia \"locale\" (y el nombre del archivo), \"name\" y los campos \"text\", y vuelve a importarlo.","A language can contain up to three .json files (labels, interface, and port text) with the same language code. Import them together; each is installed in its folder, and missing entries fall back to English. To translate: export the template, change \"locale\" (and the filename), \"name\", and the \"text\" fields, then import it again."},
             {"Se borran el EBOOT, la ISO y los datos que el motor haya creado en tu almacenamiento privado de TTT (incluidas partidas guardadas). Esto no se puede deshacer.","The EBOOT, ISO, and data created by the engine in your private TTT storage (including saved games) will be deleted. This cannot be undone."},
@@ -1777,7 +1778,7 @@ public class LauncherActivity extends Activity {
     private void addContentPackageButtons(LinearLayout list, List<DragonEnvironmentDownloader.Pkg> packages) {
         for (DragonEnvironmentDownloader.Pkg pkg : packages) {
             boolean installed = DragonEnvironmentDownloader.isInstalled(this, pkg.folder);
-            String label = pkg.title.toUpperCase(java.util.Locale.ROOT) + (installed ? "  ·  INSTALADO" : "") + "   ›";
+            String label = launcherText(pkg.title).toUpperCase(java.util.Locale.ROOT) + (installed ? launcherText(" · INSTALADO") : "") + "   ›";
             addImportAction(list, label, () -> {
                 contentFolder = pkg.folder;
                 contentTitle = pkg.title;
@@ -2038,6 +2039,7 @@ public class LauncherActivity extends Activity {
             if (!pack.description.isEmpty()) addSettingNote(content, pack.description);
             File stages = storagePaths().privateStagesDirectory();
             String installedLabel = StagePackDownloader.installedLabel(stages, pack.id);
+            if (!installedLabel.isEmpty()) installedLabel = installedLabel.replace("mapas", launcherText("mapas"));
             addSettingNote(content, installedLabel.isEmpty() ? "NO INSTALADO" : "INSTALADO · " + installedLabel);
             addSettingNote(content, "Descarga: " + megabytes(pack.approxBytes()) + " en " + pack.archives.size()
                     + (pack.archives.size() == 1 ? " archivo" : " archivos") + ". Los mapas (.unk) se guardan en el almacenamiento privado de la app y aparecen en el selector de escenarios del juego. Si la conexión se corta, la descarga se reanuda sola.");
