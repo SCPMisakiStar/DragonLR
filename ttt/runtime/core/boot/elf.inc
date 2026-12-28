@@ -61,22 +61,9 @@ static bool load_elf(const char* file_path, uint32_t* gp_out) {
     };
     ttt_elf::ImageInfo info;
     const char* why = nullptr;
-    if (!ttt_elf::validate(d, n, psp_mem_mask, &info, &why))
+    if (!ttt_elf::load_image(d, n, psp_mem, (size_t)psp_mem_mask + 1u,
+                             psp_mem_mask, &info, &why))
         return reject(why ? why : "imagen ELF invalida");
-
-    // Validate the complete image before touching guest RAM: malformed later
-    // segments must not leave a partially loaded executable behind.
-    for (uint32_t i = 0; i < info.phnum; ++i) {
-        const uint8_t* ph = d + info.phoff + (size_t)32u * i;
-        if (ttt_elf::read32(ph) != 1u) continue;
-        const uint32_t off = ttt_elf::read32(ph + 4);
-        const uint32_t va = ttt_elf::read32(ph + 8);
-        const uint32_t filesz = ttt_elf::read32(ph + 16);
-        const uint32_t memsz = ttt_elf::read32(ph + 20);
-        const uint32_t dst = va & psp_mem_mask;
-        memcpy(psp_mem + dst, d + off, filesz);
-        if (memsz > filesz) memset(psp_mem + dst + filesz, 0, memsz - filesz);
-    }
 
     psp_imp_begin = info.import_begin;
     psp_imp_end = info.import_end;
