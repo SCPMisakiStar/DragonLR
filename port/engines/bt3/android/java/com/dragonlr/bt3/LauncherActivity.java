@@ -3180,7 +3180,7 @@ public class LauncherActivity extends Activity {
             @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
                 int index = Math.max(0, Math.min(INTERNAL_RESOLUTION_Q.length - 1, progress));
                 selected = INTERNAL_RESOLUTION_Q[index];
-                value.setText(launcherText("Resolución interna · " + internalResolutionLabel(selected)));
+                value.setText(launcherText("Resolución interna · ") + internalResolutionLabel(selected));
             }
             @Override public void onStartTrackingTouch(SeekBar bar) { }
             @Override public void onStopTrackingTouch(SeekBar bar) {
@@ -3222,7 +3222,7 @@ public class LauncherActivity extends Activity {
 
     private void addEngineToggle(LinearLayout content, String label, String key, int fallback) {
         boolean initial = engineSetting(key, fallback) != 0;
-        addPanelAction(content, label + " · " + (initial ? "ACTIVADO" : "DESACTIVADO"), true, () -> {
+        addPanelAction(content, launcherText(label) + " · " + (initial ? "ACTIVADO" : "DESACTIVADO"), true, () -> {
             int next = engineSetting(key, fallback) == 0 ? 1 : 0;
             saveEngineSetting(key, next);
             showSettingsPanel(activePanel);
@@ -3255,7 +3255,7 @@ public class LauncherActivity extends Activity {
     private void addEngineBitToggle(LinearLayout content, String label, int bit) {
         int flags = engineSetting("fx_off", 0);
         boolean enabled = (flags & bit) == 0;
-        addPanelAction(content, label + " · " + (enabled ? "ACTIVADO" : "DESACTIVADO"), true, () -> {
+        addPanelAction(content, launcherText(label) + " · " + (enabled ? "ACTIVADO" : "DESACTIVADO"), true, () -> {
             int next = engineSetting("fx_off", 0);
             next = (next & bit) == 0 ? (next | bit) : (next & ~bit);
             saveEngineSetting("fx_off", next);
