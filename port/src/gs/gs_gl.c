@@ -384,8 +384,30 @@ static GLuint make_present_program(void) {
         "    vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);\n"
         "    vUv = vec2((p.x + 1.0) * 0.5, (1.0 - p.y) * 0.5);\n"
         "    gl_Position = vec4(p, 0.0, 1.0);\n}\n";
-    static const char *fs = "#version 320 es\nprecision highp float;\nin vec2 vUv;\nout vec4 o;\nuniform sampler2D tex;\nuniform vec2 uvScale;\n"
-        "void main() { o = texture(tex, vUv * uvScale); }\n";
+    static const char *fs = "#version 320 es\nprecision highp float;\nin vec2 vUv;\nout vec4 o;\nuniform sampler2D tex;\nuniform vec2 uvScale;\nuniform vec2 invResolution;\nuniform int fxaaEnabled;\n"
+        "float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }\n"
+        "void main() {\n"
+        "    vec2 uv = vUv * uvScale;\n"
+        "    vec3 rgbM = texture(tex, uv).rgb;\n"
+        "    if (fxaaEnabled == 0) { o = vec4(rgbM, texture(tex, uv).a); return; }\n"
+        "    vec3 rgbNW = texture(tex, uv + vec2(-1.0, -1.0) * invResolution).rgb;\n"
+        "    vec3 rgbNE = texture(tex, uv + vec2( 1.0, -1.0) * invResolution).rgb;\n"
+        "    vec3 rgbSW = texture(tex, uv + vec2(-1.0,  1.0) * invResolution).rgb;\n"
+        "    vec3 rgbSE = texture(tex, uv + vec2( 1.0,  1.0) * invResolution).rgb;\n"
+        "    float lM = luma(rgbM), lNW = luma(rgbNW), lNE = luma(rgbNE), lSW = luma(rgbSW), lSE = luma(rgbSE);\n"
+        "    float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE)));\n"
+        "    float lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));\n"
+        "    vec2 dir; dir.x = -((lNW + lNE) - (lSW + lSE));\n"
+        "    dir.y =  ((lNW + lSW) - (lNE + lSE));\n"
+        "    float reduce = max((lNW + lNE + lSW + lSE) * (0.25 * 0.125), 1.0 / 128.0);\n"
+        "    float rcpDirMin = 1.0 / (min(abs(dir.x), abs(dir.y)) + reduce);\n"
+        "    dir = clamp(dir * rcpDirMin, vec2(-8.0), vec2(8.0)) * invResolution;\n"
+        "    vec3 rgbA = 0.5 * (texture(tex, uv + dir * (1.0 / 3.0 - 0.5)).rgb + texture(tex, uv + dir * (2.0 / 3.0 - 0.5)).rgb);\n"
+        "    vec3 rgbB = rgbA * 0.5 + 0.25 * (texture(tex, uv + dir * -0.5).rgb + texture(tex, uv + dir * 0.5).rgb);\n"
+        "    float lB = luma(rgbB);\n"
+        "    vec3 result = (lB < lMin || lB > lMax) ? rgbA : rgbB;\n"
+        "    o = vec4(result, texture(tex, uv).a);\n"
+        "}\n";
     GLuint v = compile(GL_VERTEX_SHADER, vs, "present.vs"), f = compile(GL_FRAGMENT_SHADER, fs, "present.fs"), p;
     GLint ok = 0;
     p = glCreateProgram();
@@ -402,6 +424,8 @@ static GLuint make_present_program(void) {
     glUseProgram(p);
     glUniform1i(glGetUniformLocation(p, "tex"), 0);
     glUniform2f(glGetUniformLocation(p, "uvScale"), 512.0f / (float)GS_W, 448.0f / (float)GS_H);
+    sPresentFxaaLoc = glGetUniformLocation(p, "fxaaEnabled");
+    sPresentInvResLoc = glGetUniformLocation(p, "invResolution");
     return p;
 }
 
@@ -410,6 +434,7 @@ static SDL_Window *sWindow;
 static SDL_GLContext sCtx;
 static GLuint sMainProg[9]; /* gs.vert / vu0 / vu4 / vu6 + gs.frag; 4..7: the same with gsnz.frag (key bit 23); 8: gs.vert + gswb.frag (bit 25) */
 static GLuint sOutlineProg, sKeyProg, sDclutProg, sPresentProg;
+static GLint sPresentFxaaLoc = -1, sPresentInvResLoc = -1;
 static GLuint sVaoGs, sVaoVu, sVboGs, sVboVu, sIboVu;
 static uint16_t *sVuIdx16; /* compact per-frame index stream when all VU vertices fit */
 static int sVuIndex16;
@@ -1367,6 +1392,8 @@ static void frame_end(void) {
             glActiveTexture(GL_TEXTURE0);
             glBindTexture(GL_TEXTURE_2D, sTgCol[best]);
             glBindSampler(0, sSamplers[7]); /* linear, clamped */
+            if (sPresentFxaaLoc >= 0) { glUniform1i(sPresentFxaaLoc, Port_Setting("post_filter", 0) == 1); }
+            if (sPresentInvResLoc >= 0) { glUniform2f(sPresentInvResLoc, 1.0f / (float)(GS_W * SCALE), 1.0f / (float)(GS_H * SCALE)); }
             glDrawArrays(GL_TRIANGLES, 0, 3);
             glBindFramebuffer(GL_FRAMEBUFFER, 0);
         }
