@@ -23,7 +23,7 @@ android {
     }
     sourceSets {
         main {
-            java.srcDirs += "sdl-java" // SDL's own Java sources, of the version libSDL3.so is built from
+            java.srcDirs = ["../../engines/bt3/android/java", "../../engines/ttt/android/java", "sdl-java"] // SDL's own Java sources, of the version libSDL3.so is built from
             // Package a generated copy so compression never modifies the original source assets.
             assets.srcDirs = ["$buildDir/generated/compressedAssets"]
         }

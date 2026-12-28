@@ -6,8 +6,8 @@ on:
     paths:
       - "scripts/fetch_ttt_engine.sh"
       - "third_party/ttt-engine.lock"
-      - "port/android/app/src/main/java/com/dragonlr/ttt/**"
-      - "port/android/app/src/main/java/com/dragonlr/bt3/LauncherActivity.java"
+      - "port/engines/ttt/android/java/**"
+      - "port/engines/bt3/android/java/com/dragonlr/bt3/LauncherActivity.java"
       - "port/android/app/src/main/AndroidManifest.xml"
       - "scripts/check_ttt_android_boundary.py"
       - "scripts/check_ttt_runtime_packaging.py"

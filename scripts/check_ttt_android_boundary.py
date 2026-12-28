@@ -4,8 +4,8 @@ from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-TTT_DIR = ROOT / "port/android/app/src/main/java/com/tenkaichiduo/ttt"
-BT3_LAUNCHER = ROOT / "port/android/app/src/main/java/com/dragonlr/bt3/LauncherActivity.java"
+TTT_DIR = ROOT / "port/engines/ttt/android/java/com/tenkaichiduo/ttt"
+BT3_LAUNCHER = ROOT / "port/engines/bt3/android/java/com/dragonlr/bt3/LauncherActivity.java"
 MANIFEST = ROOT / "port/android/app/src/main/AndroidManifest.xml"
 
 errors = []
@@ -14,6 +14,7 @@ expected = {
     "TttEngineInstaller.java": "package com.tenkaichiduo.ttt;",
     "TttBootFileStore.java": "package com.tenkaichiduo.ttt;",
     "TttDiagnostics.java": "package com.tenkaichiduo.ttt;",
+    "TttSettings.java": "package com.tenkaichiduo.ttt;",
 }
 for filename, package_line in expected.items():
     path = TTT_DIR / filename
