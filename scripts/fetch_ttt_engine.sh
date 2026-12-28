@@ -8,7 +8,7 @@ ENGINE_ROOT="$ROOT/port/engines/ttt"
 LOCK="$ENGINE_ROOT/engine.lock"
 DEST="$ENGINE_ROOT/source"
 TMP="$(mktemp -d)"
-STAGE="$ENGINE_ROOT/.source-stage-$"
+STAGE="$ENGINE_ROOT/.source-stage-$$"
 trap 'rm -rf "$TMP" "$STAGE"' EXIT
 
 read_lock() {
