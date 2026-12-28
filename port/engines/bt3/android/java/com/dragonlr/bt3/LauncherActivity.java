@@ -536,6 +536,21 @@ public class LauncherActivity extends Activity {
             {"No se pudo crear la carpeta de idiomas.","Could not create the language folder."},{"No se pudo guardar el archivo.","Could not save the file."},
             {"No es un JSON válido.","This is not valid JSON."},{"No se pudo leer: ","Could not read: "},
             {"No se pudo crear la carpeta de registro.","Could not create the log folder."},{"No se pudo reemplazar la ISO anterior.","Could not replace the previous ISO."},
+            {"SELECCIONADA","SELECTED"},{"Controles táctiles: ","Touch controls: "},
+            {"Estirar (llena toda la pantalla)","Stretch (fill the screen)"},{"Proporcional (con barras)","Fit (with bars)"},
+            {"Etiquetas de menús","Menu labels"},{"Interfaz del juego","Game interface"},{"Textos del port","Port text"},
+            {"Completa (original)","Full (original)"},{"Mínima (recomendada)","Minimum (recommended)"},{"A la mitad","Half"},
+            {"En los bordes","At the edges"},{"Barras de vida extendidas","Extended health bars"},{"Centrado · estilo 4:3","Centered · 4:3 style"},
+            {"Negras","Black"},{"Borde","Border"},{"Paneles de personajes","Character panels"},
+            {"Desactivado · 30 imágenes","Off · 30 frames"},{"60 imágenes","60 frames"},{"120 imágenes","120 frames"},{"240 imágenes","240 frames"},
+            {"Activado (original)","On (original)"},{"Activado (recomendado)","On (recommended)"},
+            {"Estilo de controles","Control style"},{"Clásico","Classic"},{"PS2","PS2"},{"Aura Ki","Ki Aura"},{"Híbrido","Hybrid"},{"Gold Shock","Gold Shock"},
+            {"Controles clásicos","Classic controls"},{"Controles modernos","Modern controls"},
+            {"ISO de juego: ","Game ISO: "},{"EBOOT original: ","Original EBOOT: "},{"ELF MIPS descifrado: ","Decrypted MIPS ELF: "},
+            {"ISO de juego: no seleccionada","Game ISO: not selected"},{"EBOOT original: no seleccionado","Original EBOOT: not selected"},
+            {"ELF MIPS descifrado: no seleccionado","Decrypted MIPS ELF: not selected"},
+            {"bytes importados","bytes imported"},{"no seleccionada","not selected"},{"no seleccionado","not selected"},
+            {"Etiquetas de menús","Menu labels"},{"Interfaz del juego","Game interface"},{"Textos del port","Port text"}
             {"Ciclo de día y noche, clima dinámico, niebla de profundidad, iluminación solar direccional, partículas 3D y tormentas.","Day/night cycle, dynamic weather, depth fog, directional sunlight, 3D particles, and storms."},
             {"HUD de combate estilo Dragon Ball Z: Infinite World dibujado sobre la imagen: marco, retrato, vida, ki y equipo.","Dragon Ball Z: Infinite World-style combat HUD drawn over the image: frame, portrait, health, ki, and team."},
             {"Anuncios de técnicas estilo Infinite World con panel, cinta y cápsulas gráficas.","Infinite World-style technique announcements with a panel, ribbon, and graphic capsules."},
@@ -3486,7 +3501,7 @@ public class LauncherActivity extends Activity {
         int index = 0;
         for (int i = 0; i < values.length; i++) { if (values[i] == current) { index = i; } }
         final int idx = index;
-        addPanelAction(content, label + " · " + names[idx].toUpperCase(), true, () -> {
+        addPanelAction(content, label + " · " + launcherText(names[idx]).toUpperCase(), true, () -> {
             saveEngineSetting(key, values[(idx + 1) % values.length]);
             refreshSidePanel(panel);
         });
@@ -3618,7 +3633,7 @@ public class LauncherActivity extends Activity {
         }
         new AlertDialog.Builder(this)
                 .setTitle(launcherText("Plantilla en inglés"))
-                .setItems(TranslationInstaller.KIND_NAMES, (dialog, which) -> {
+                .setItems(new String[] { launcherText(TranslationInstaller.KIND_NAMES[0]),\n                        launcherText(TranslationInstaller.KIND_NAMES[1]),\n                        launcherText(TranslationInstaller.KIND_NAMES[2]) }, (dialog, which) -> {
                     File source = TranslationInstaller.source(gameData, TranslationInstaller.KINDS[which]);
                     if (!source.isFile()) {
                         Toast.makeText(this, launcherText("Esa plantilla se crea al iniciar el juego una vez."), Toast.LENGTH_LONG).show();
