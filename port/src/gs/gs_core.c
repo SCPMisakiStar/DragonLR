@@ -52,7 +52,9 @@ unsigned gGsFrame;
 #define gs gGs
 #define Vertex GsVertex
 #define sFrame gGsFrame
-static int sGpu; /* 1: the GPU back end draws (BT3_GS=gpu), 0: the software rasteriser below */
+static int sGpuState; /* published backend availability: read by both the game and render threads */
+#define sGpu (__atomic_load_n(&sGpuState, __ATOMIC_ACQUIRE))
+#define sGpuSet(value) __atomic_store_n(&sGpuState, (value), __ATOMIC_RELEASE)
 
 static Target sTargets[16];
 static int sTargetCount;
@@ -1419,7 +1421,7 @@ static void *render_thread(void *arg) {
             /* Publish the backend flag before releasing the job barrier. The render
                thread also reads it while idle, so the game thread must not race to
                assign it after render_wait() returns. */
-            sGpu = sInitResult;
+            sGpuSet(sInitResult);
         } else if (sJob == 3) {
             extern void GsGpu_AndroidTrimTransientMemory(void);
             pthread_mutex_unlock(&sLock);
@@ -1430,7 +1432,7 @@ static void *render_thread(void *arg) {
             pthread_mutex_unlock(&sLock);
             GsGpu_Quit();
             pthread_mutex_lock(&sLock);
-            sGpu = 0;
+            sGpuSet(0);
             sStopping = 1;
         } else {
             uint32_t tadr = sJobTadr;
@@ -1520,7 +1522,7 @@ static void render_stop(void) {
         /* Exit can originate in the renderer (the settings window's Quit). Keep
            destruction on the thread that owns the Vulkan device and UI. */
         GsGpu_Quit();
-        sGpu = 0;
+        sGpuSet(0);
         sStopping = 1;
         return;
     }
@@ -1542,7 +1544,7 @@ static void gs_shutdown(void) {
         extern void GsGpu_Quit(void);
         GsGpu_Quit();
     }
-    sGpu = 0;
+    sGpuSet(0);
 
     /* No input reader remains after the render/game shutdown barrier. Retire the
        SDL event watch and physical gamepads without quitting SDL's shared subsystem. */
@@ -1750,10 +1752,10 @@ static int gs_on(void) {
                        Fall back to the existing single-thread renderer instead of
                        posting jobs to a worker that was never created. */
                     sThreaded = 0;
-                    sGpu = GsGpu_Init();
+                    sGpuSet(GsGpu_Init());
                 }
             } else {
-                sGpu = GsGpu_Init();
+                sGpuSet(GsGpu_Init());
             }
         }
         if (on) {
