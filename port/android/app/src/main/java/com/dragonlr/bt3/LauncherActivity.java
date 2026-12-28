@@ -723,7 +723,6 @@ public class LauncherActivity extends Activity {
     private void showMainMenu() {
         FrameLayout root = createMenuRoot(false);
         addMenuOption(currentMenuColumn, "Budokai Tenkaichi 3", true);
-        addMenuOption(currentMenuColumn, "Tenkaichi Tag Team [Beta]", true);
         addMenuOption(currentMenuColumn, "Personalización", true);
         currentMenuRoot = root;
         menuScreen = 0;
@@ -3576,7 +3575,6 @@ public class LauncherActivity extends Activity {
         addMenuOption(currentMenuColumn, "Historial", true);
         addMenuOption(currentMenuColumn, "Diagnóstico", true);
         addMenuOption(currentMenuColumn, "Experimental", true);
-        addMenuOption(currentMenuColumn, "Personajes", true);
         currentMenuRoot = root;
         menuScreen = 3;
         activePanel = 0;
@@ -3912,9 +3910,6 @@ public class LauncherActivity extends Activity {
         } else if (menuScreen == 0
                 && "Budokai Tenkaichi 3".contentEquals(selectedText)) {
             transitionToBudokaiTenkaichi3Menu();
-        } else if (menuScreen == 0
-                && "Tenkaichi Tag Team [Beta]".contentEquals(option.getText())) {
-            showTenkaichiTagTeamBetaMenu();
         } else if (menuScreen == 8 && "Iniciar Tag Team (experimental)".contentEquals(option.getText())) {
             startTttGame();
         } else if (menuScreen == 8 && "Motor TTTRecomp".contentEquals(option.getText())) {
@@ -3990,7 +3985,6 @@ public class LauncherActivity extends Activity {
             else if ("Historial".contentEquals(selectedText)) showSidePanel(5);
             else if ("Diagnóstico".contentEquals(selectedText)) showSidePanel(7);
             else if ("Experimental".contentEquals(selectedText)) showSidePanel(8);
-            else if ("Personajes".contentEquals(option.getText())) showSidePanel(9);
         }
     }
 
