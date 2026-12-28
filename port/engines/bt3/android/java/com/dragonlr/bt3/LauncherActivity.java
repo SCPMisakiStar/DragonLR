@@ -4294,6 +4294,9 @@ public class LauncherActivity extends Activity {
             addSettingNote(content, "100% conserva los escenarios originales. Al bajar el nivel se simplifican progresivamente las texturas, elementos animados y capas visuales; 0% aplica un aspecto más plano y tipo plástico. No modifica colisiones ni funcionamiento de objetos.");
             addAspectOptions(content);
             addEngineToggle(content, "Filtrado 2D suave", "smooth_2d", 1);
+            addEngineChoice(content, "Antialiasing", "post_filter", 0,
+                    new int[] {0, 1}, new String[] {"Desactivado", "FXAA"});
+            addSettingNote(content, "FXAA suaviza los bordes del juego antes de dibujar el HUD y los menús. Es opcional y permanece desactivado por defecto.");
             addEngineToggle(content, "Sincronización vertical (V-Sync)", "vsync", 0);
             addSettingNote(content, "Android mantiene el juego en pantalla completa e inmersiva.");
         } else if (category == 2) {
