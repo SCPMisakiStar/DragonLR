@@ -12,6 +12,22 @@ static void m3d_ctor(uint32_t o);
 static void m3d_dtor(uint32_t o);
 static const uint32_t ST_OBJ = 0x13Cu, ST_CELLS = stages::CAP + 1;
 
+// the tail arrays exist only in an EBOOT run through patch_roster.py (object 0x13C -> ST_SIZE bytes, accesses moved to the tail).
+// On an original EBOOT the object has 0x13C bytes: writing or freeing the tail there tramples the game heap (broken chunk headers
+// after the select page is gone, null calls, hangs). A patched one has a memory access at ST_OBJ or in the tail; an original never does
+static bool st_tail_patched() {
+    static int v = -1;
+    if (v >= 0) return v != 0;
+    v = 0;
+    for (uint32_t va = 0x08A03A00u; va < 0x08A05E24u && !v; va += 4) {
+        uint32_t w = psp_l32(va), op = w >> 26, rs = (w >> 21) & 31, imm = w & 0xFFFF;
+        bool mem = op == 0x20 || op == 0x21 || op == 0x23 || op == 0x24 || op == 0x25 || op == 0x28 || op == 0x29 || op == 0x2B || op == 0x31 || op == 0x39;
+        if (mem && rs != 29 && (imm == ST_OBJ || imm == ST_OBJ + 4 * ST_CELLS || imm == ST_OBJ + 8 * ST_CELLS)) v = 1;
+    }
+    printf("mapas: seleccion de escenario del EBOOT %s\n", v ? "parcheada (patch_roster.py)" : "original: sin matrices de cola, mapas nuevos desactivados"); fflush(stdout);
+    return v != 0;
+}
+
 static StageState& st_get() {
     if (stg.ready) return stg;
     stg.ready = true;
@@ -137,6 +153,7 @@ static void st_sync(bool (*has)(const std::string&)) {
 }
 
 static bool st_wrap(uint32_t dir, Ctx& c, void (*orig)(Ctx&)) {
+    if ((dir == 0x08A03C0Cu || dir == 0x08A03C9Cu) && !st_tail_patched()) return false;   // original EBOOT: the game's own constructor and destructor
     if (dir == 0x08A03C0Cu) {   // constructor: the tail arrays start empty
         orig(c);
         uint32_t o = c.r[2];
