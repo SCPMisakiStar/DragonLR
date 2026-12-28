@@ -103,6 +103,16 @@ public class LauncherActivity extends Activity {
         showSettingsMenu(7);
     }
 
+    private String launcherPanelLabel(String value) {
+        if (value == null || "es".equals(launcherLanguage())) return value;
+        int separator = value.indexOf(" · ");
+        if (separator > 0) {
+            return launcherText(value.substring(0, separator)) + " · "
+                    + launcherText(value.substring(separator + 3));
+        }
+        return launcherText(value);
+    }
+
     private String launcherText(String value) {
         if (value == null) return null;
         if ("es".equals(launcherLanguage())) return value;
@@ -1254,7 +1264,7 @@ public class LauncherActivity extends Activity {
         row.setOrientation(LinearLayout.VERTICAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(4), dp(3), dp(4), dp(3));
-        TextView value = createMenuOption(label + " · " + initial + "%");
+        TextView value = createMenuOption(launcherText(label) + " · " + initial + "%");
         value.setGravity(Gravity.CENTER_VERTICAL);
         value.setTextSize(12.5f);
         row.addView(value, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(22)));
@@ -1269,7 +1279,7 @@ public class LauncherActivity extends Activity {
         column.addView(row, params);
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-                value.setText(launcherText(label + " · " + progress + "%"));
+                value.setText(launcherText(label) + " · " + progress + "%");
                 if (!fromUser) return;
                 prefs.edit().putInt(key, progress).apply();
                 if (prefs == launcherVideoPrefs()) applyLauncherVideoVolume();
@@ -2801,7 +2811,7 @@ public class LauncherActivity extends Activity {
     }
 
     private void addPanelAction(LinearLayout content, String label, boolean enabled, Runnable callback) {
-        TextView action = createPanelText(label, 15, enabled ? NORMAL_COLOR : DISABLED_COLOR);
+        TextView action = createPanelText(launcherPanelLabel(label), 15, enabled ? NORMAL_COLOR : DISABLED_COLOR);
         // Keep the large green settings panel's original vertical text alignment.
         action.setGravity(Gravity.CENTER_VERTICAL);
         action.setPadding(dp(16), dp(8), dp(16), dp(8));
@@ -3303,7 +3313,7 @@ public class LauncherActivity extends Activity {
                                      int fallback, int min, int max, String suffix) {
         android.content.SharedPreferences prefs = getSharedPreferences(PREFS_GAME_SETTINGS, MODE_PRIVATE);
         int initial = Math.max(min, Math.min(max, prefs.getInt(key, fallback)));
-        TextView value = createPanelText(label + " · " + initial + suffix, 14, NORMAL_COLOR);
+        TextView value = createPanelText(launcherText(label) + " · " + initial + suffix, 14, NORMAL_COLOR);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(30));
         titleParams.topMargin = dp(14);
@@ -3319,7 +3329,7 @@ public class LauncherActivity extends Activity {
             int selected = initial;
             @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
                 selected = min + progress;
-                value.setText(launcherText(label + " · " + selected + suffix));
+                value.setText(launcherText(label) + " · " + selected + suffix);
             }
             @Override public void onStartTrackingTouch(SeekBar bar) { }
             @Override public void onStopTrackingTouch(SeekBar bar) {
