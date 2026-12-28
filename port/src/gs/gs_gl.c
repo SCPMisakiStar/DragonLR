@@ -1370,6 +1370,7 @@ static void frame_end(void) {
         if (d->native == 7) {
             GLenum one[1] = {GL_COLOR_ATTACHMENT0};
             if (!gsTargets[d->target].cleared || sFeedbackCopy == 0) {
+                gsTargets[d->target].stale = 1;
                 feedbackFailed = 1;
                 continue;
             }
@@ -1388,6 +1389,7 @@ static void frame_end(void) {
                 glEnable(GL_SCISSOR_TEST);
                 haveScissor = 0;
                 cur = -1;
+                gsTargets[d->target].stale = 1;
                 feedbackFailed = 1;
                 continue;
             }
