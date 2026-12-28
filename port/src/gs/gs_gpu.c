@@ -290,7 +290,7 @@ static int geom_xfer_resize(Uint32 wanted) {
     if (next == NULL && sGeomXfer != NULL) {
         /* Under memory pressure, avoid requiring old + new staging allocations at once. */
         present_flush();
-        gpu_wait_idle_checked("gpu-idle");
+        if (!gpu_wait_idle_checked("geom-upload-retry")) return 0;
         SDL_ReleaseGPUTransferBuffer(sDev, sGeomXfer);
         sGeomXfer = NULL;
         sGeomXferSize = 0;
@@ -299,7 +299,10 @@ static int geom_xfer_resize(Uint32 wanted) {
     if (next == NULL) return 0;
     /* The old transfer buffer may still be referenced by a submitted copy command. */
     present_flush();
-    gpu_wait_idle_checked("gpu-idle");
+    if (!gpu_wait_idle_checked("geom-upload-resize")) {
+        SDL_ReleaseGPUTransferBuffer(sDev, next);
+        return 0;
+    }
     if (sGeomXfer != NULL) SDL_ReleaseGPUTransferBuffer(sDev, sGeomXfer);
     sGeomXfer = next;
     sGeomXferSize = capacity;
@@ -322,7 +325,10 @@ static int geom_gpu_buffer_ensure(SDL_GPUBuffer **buffer, Uint32 *capacity, Uint
     next = SDL_CreateGPUBuffer(sDev, &bi);
     if (next == NULL) return 0;
     present_flush();
-    gpu_wait_idle_checked("gpu-idle");
+    if (!gpu_wait_idle_checked("geom-buffer-resize")) {
+        SDL_ReleaseGPUBuffer(sDev, next);
+        return 0;
+    }
     if (*buffer != NULL) SDL_ReleaseGPUBuffer(sDev, *buffer);
     *buffer = next;
     *capacity = target;
@@ -384,7 +390,12 @@ static int geom_gpu_buffers_ensure(uint32_t verts, uint32_t vuVerts, uint32_t vu
         }
         if (changed) {
             present_flush();
-            gpu_wait_idle_checked("gpu-idle");
+            if (!gpu_wait_idle_checked("geom-buffer-batch-resize")) {
+                for (i = 0; i < count; i++) {
+                    if (growth[i].next != NULL) SDL_ReleaseGPUBuffer(sDev, growth[i].next);
+                }
+                return 0;
+            }
             for (i = 0; i < count; i++) {
                 if (growth[i].next == NULL) continue;
                 if (*growth[i].buffer != NULL) SDL_ReleaseGPUBuffer(sDev, *growth[i].buffer);
@@ -479,7 +490,7 @@ static int tex_upload_xfer_ensure(void) {
     if (next == NULL && sTexUploadXfer != NULL) {
         /* Under memory pressure, retry without retaining both staging allocations. */
         present_flush();
-        gpu_wait_idle_checked("gpu-idle");
+        if (!gpu_wait_idle_checked("texture-upload-retry")) return 0;
         SDL_ReleaseGPUTransferBuffer(sDev, sTexUploadXfer);
         sTexUploadXfer = NULL;
         sTexUploadXferSize = 0;
@@ -488,7 +499,10 @@ static int tex_upload_xfer_ensure(void) {
     if (next == NULL) return 0;
     /* No frame command buffer has been acquired yet: drain old users before retiring the old staging buffer. */
     present_flush();
-    gpu_wait_idle_checked("gpu-idle");
+    if (!gpu_wait_idle_checked("texture-upload-resize")) {
+        SDL_ReleaseGPUTransferBuffer(sDev, next);
+        return 0;
+    }
     if (sTexUploadXfer != NULL) SDL_ReleaseGPUTransferBuffer(sDev, sTexUploadXfer);
     sTexUploadXfer = next;
     sTexUploadXferSize = capacity;
@@ -1646,7 +1660,7 @@ static void vsync_apply(int on) {
         return;
     }
     present_flush();
-    gpu_wait_idle_checked("gpu-idle"); /* (nothing of an earlier frame still on its way to the old swapchain) */
+    if (!gpu_wait_idle_checked("vsync-change")) return; /* (nothing of an earlier frame still on its way to the old swapchain) */
     if (!on && SDL_WindowSupportsGPUPresentMode(sDev, sWindow, SDL_GPU_PRESENTMODE_MAILBOX)) {
         mode = SDL_GPU_PRESENTMODE_MAILBOX;
     } else if (!on && SDL_WindowSupportsGPUPresentMode(sDev, sWindow, SDL_GPU_PRESENTMODE_IMMEDIATE)) {
@@ -2770,7 +2784,10 @@ static int readback_xfer_ensure(Uint32 required) {
     next = SDL_CreateGPUTransferBuffer(sDev, &ti);
     if (next == NULL) return 0;
     present_flush();
-    gpu_wait_idle_checked("gpu-idle");
+    if (!gpu_wait_idle_checked("readback-buffer-resize")) {
+        SDL_ReleaseGPUTransferBuffer(sDev, next);
+        return 0;
+    }
     if (sReadbackXfer != NULL) SDL_ReleaseGPUTransferBuffer(sDev, sReadbackXfer);
     sReadbackXfer = next;
     sReadbackXferSize = capacity;
@@ -2790,7 +2807,10 @@ static int shot_xfer_ensure(Uint32 required) {
     next = SDL_CreateGPUTransferBuffer(sDev, &ti);
     if (next == NULL) return 0;
     present_flush();
-    gpu_wait_idle_checked("gpu-idle");
+    if (!gpu_wait_idle_checked("screenshot-buffer-resize")) {
+        SDL_ReleaseGPUTransferBuffer(sDev, next);
+        return 0;
+    }
     if (sShotXfer != NULL) SDL_ReleaseGPUTransferBuffer(sDev, sShotXfer);
     sShotXfer = next;
     sShotXferSize = capacity;
