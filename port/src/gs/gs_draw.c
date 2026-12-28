@@ -2741,7 +2741,7 @@ static void gs_skip_record(unsigned reason, int ctx, int vu, int sprite,
 
 void GsDraw_LogSkipDiagnostics(void) {
     fprintf(stderr,
-            "gs-skip: frame %u counts over diagnostic window: fb16/depth=%llu native-depth-clut=%llu PS2-memory-format=%llu stale-source=%llu fx-disabled=%llu self-feedback=%llu texture-mode=%llu\n",
+            "gs-skip: frame %u counts over diagnostic window: fb16/depth=%llu native-depth-clut=%llu PS2-memory-format=%llu stale-source=%llu fx-disabled=%llu self-feedback-skipped=%llu texture-mode=%llu feedback-unavailable=%llu\n",
             gGsFrame,
             (unsigned long long)sGsSkipReasons[GS_SKIP_FB16_OR_DEPTH],
             (unsigned long long)sGsSkipReasons[GS_SKIP_NATIVE_DEPTH_CLUT],
@@ -2749,7 +2749,8 @@ void GsDraw_LogSkipDiagnostics(void) {
             (unsigned long long)sGsSkipReasons[GS_SKIP_STALE_SOURCE],
             (unsigned long long)sGsSkipReasons[GS_SKIP_FX_DISABLED],
             (unsigned long long)sGsSkipReasons[GS_SKIP_SELF_FEEDBACK],
-            (unsigned long long)sGsSkipReasons[GS_SKIP_TEXTURE_MODE]);
+            (unsigned long long)sGsSkipReasons[GS_SKIP_TEXTURE_MODE],
+            (unsigned long long)sGsSkipReasons[GS_SKIP_FEEDBACK_UNAVAILABLE]);
     memset(sGsSkipReasons, 0, sizeof(sGsSkipReasons));
     memset(sGsSkipSamples, 0, sizeof(sGsSkipSamples));
 }
