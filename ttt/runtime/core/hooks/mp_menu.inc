@@ -174,14 +174,31 @@ static int mpm_cur_state(uint32_t h) {
 static void mpm_set(const Ctx& c, int k, int st) { if (mpm_cur_state(mpm_hld[k]) != st) mpm_state(c, mpm_hld[k], st); }
 
 static bool mpm_loops(const Ctx& c, uint32_t inst) {
-    uint32_t o = psp_l32(psp_l32(inst + 0x30)), e = psp_l32(o) + 0x70;
-    return mpm_call(c, psp_l32(e + 4), o + (uint32_t)(int32_t)(int16_t)psp_l16(e)) != 0;
+    if (!inst) return false;
+    uint32_t owner = psp_l32(inst + 0x30);
+    if (!owner) return false;
+    uint32_t o = psp_l32(owner);
+    if (!o) return false;
+    uint32_t vt = psp_l32(o);
+    if (!vt) return false;
+    uint32_t entry = vt + 0x70;
+    uint32_t fn = psp_l32(entry + 4);
+    // Some AGS states have no loop callback. Do not dispatch a null MIPS target.
+    if (!fn) return false;
+    return mpm_call(c, fn, o + (uint32_t)(int32_t)(int16_t)psp_l16(entry)) != 0;
 }
 
 static bool mpm_ended(const Ctx& c, uint32_t h) {
     uint32_t inst = h ? psp_l32(h) : 0;
     if (!inst || mpm_loops(c, inst)) return false;
-    int n = (int)psp_l32(psp_l32(psp_l32(psp_l32(inst + 0x30)) + 0x198) + 0x3C);
+    uint32_t owner = psp_l32(inst + 0x30);
+    if (!owner) return false;
+    uint32_t object = psp_l32(owner);
+    if (!object) return false;
+    uint32_t states = psp_l32(object + 0x198);
+    if (!states) return false;
+    uint32_t count = psp_l32(states + 0x3C);
+    int n = (int)count;
     return (int)((float)n - 1.0f) == (int)mpm_f(inst + 0x2C);
 }
 
