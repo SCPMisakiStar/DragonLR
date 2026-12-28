@@ -2070,10 +2070,16 @@ void Gs_StoreImage(unsigned bp, unsigned w, unsigned h, unsigned char *rgb) {
         fprintf(stderr, "gs: frame %u: the game reads %ux%u back from buffer %#x, row %u\n", sFrame, w, h, fbp, y0);
     }
     if (sGpu) {
+        /* A backend recovery may finish while the game is between lists. Wait before
+           inspecting or calling the backend, then re-check sGpu: recovery may have
+           fallen back to the software GS. */
+        Gs_RenderIdle();
+        if (!sGpu) {
+            return;
+        }
         if (Gs_RenderThreaded() && GsGpu_BackendIsGl()) {
             return; /* (OpenGL on the render thread: its context is that thread's; the game gets black, as before) */
         }
-        Gs_RenderIdle(); /* (the back end is the render thread's while it runs a list) */
         {
             /* First choice: the frame stays on the card as it was drawn and the cross-fade draws from that (the
                game is handed black, which it uploads and never shows). BT3_XFADE_READ=1: the game's own way. */
