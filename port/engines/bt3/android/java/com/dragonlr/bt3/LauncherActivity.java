@@ -586,7 +586,7 @@ public class LauncherActivity extends Activity {
             {"Nombre de instalación no válido.","Invalid installation name."},{"No quedan nombres de instalación disponibles.","No installation names remain."},
             {"La ruta de instalación no pertenece a gamedata.","The installation path is not inside gamedata."},
             {"El nombre de la instalación no es válido.","The installation name is invalid."},
-            {"No se pudo leer el contenido de la instalación.","Could not read the installation contents."}
+            {"No se pudo leer el contenido de la instalación.","Could not read the installation contents."},
             {"Pantalla: ","Screen: "},{"SÍ","YES"},{"NO","NO"},
             {"Mods Lua","Lua Mods"},{"Texturas","Textures"},{"Modelos","Models"},{"Voces","Voices"},{"Escenarios","Stages"},{"Músicas","Music"},{"Personajes","Characters"},{"Extra","Extras"},
             {"Estado de los archivos","File status"},{"Borrar registros de TTT","Clear TTT logs"},
@@ -1442,7 +1442,7 @@ public class LauncherActivity extends Activity {
             TttDiagnostics.record(this, "ISO: " + shown.message);
             runOnUiThread(() -> new AlertDialog.Builder(this)
                     .setTitle(launcherText(shown.ok ? "ISO TTT importada" : "No se pudo importar"))
-                    .setMessage(launcherText(shown.message) + "\n\n" + launcherText(TttBootFileStore.status(this))
+                    .setMessage(launcherText(shown.message) + "\n\n" + launcherTextLines(TttBootFileStore.status(this))
                             + "\n\n" + launcherText("La ISO queda guardada para el motor (Tag Team > Iniciar)."))
                     .setPositiveButton(launcherText("Aceptar"), null)
                     .show());
