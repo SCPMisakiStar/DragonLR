@@ -638,7 +638,7 @@ public class LauncherActivity extends Activity {
             {"Error exportando configuración: ","Error exporting settings: "},{"Error leyendo configuración: ","Error reading settings: "},
             {"\n\nArchivo guardado. El motor es alpha: el arranque aún no está verificado en dispositivo.","\n\nFile saved. The engine is alpha; boot has not yet been verified on a device."},
             {" (y ocuparán otro tanto descomprimidos). Usa una red Wi-Fi si no quieres gastar datos móviles. ¿Continuar?"," (and will take roughly the same amount when extracted). Use Wi-Fi if you want to avoid mobile data charges. Continue?"},
-            {" La importación se detuvo: "," Import stopped: "}
+            {" La importación se detuvo: "," Import stopped: "},
             {"El nombre de este Mod Lua no es compatible con la configuración del motor.","This Lua Mod name is not compatible with the engine configuration."},
             {"Ruta de mod no válida.","Invalid mod path."},{"La ruta del mod sale de su carpeta permitida.","The mod path is outside its permitted folder."},
             {"El archivo ya no existe.","The file no longer exists."},{"Ya existe un archivo con ese nombre en el destino.","A file with that name already exists at the destination."},
