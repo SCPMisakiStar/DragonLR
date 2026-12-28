@@ -1,6 +1,7 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 
 namespace ttt_elf {
 
@@ -96,6 +97,32 @@ static inline bool validate(const uint8_t* d, size_t n, uint32_t mem_mask,
         return fail("rango de importaciones invalido");
     *out = info;
     if (error) *error = nullptr;
+    return true;
+}
+
+static inline bool load_image(const uint8_t* d, size_t n, uint8_t* memory,
+                              size_t memory_bytes, uint32_t mem_mask,
+                              ImageInfo* out, const char** error = nullptr) {
+    if (!memory || (uint64_t)mem_mask + 1u > memory_bytes) {
+        if (error) *error = "memoria guest insuficiente";
+        return false;
+    }
+    ImageInfo info;
+    if (!validate(d, n, mem_mask, &info, error)) return false;
+    // validate() checks every PT_LOAD before the first write, so rejection
+    // cannot leave guest RAM partially modified.
+    for (uint32_t i = 0; i < info.phnum; ++i) {
+        const uint8_t* ph = d + info.phoff + (size_t)32u * i;
+        if (read32(ph) != 1u) continue;
+        const uint32_t off = read32(ph + 4);
+        const uint32_t va = read32(ph + 8);
+        const uint32_t filesz = read32(ph + 16);
+        const uint32_t memsz = read32(ph + 20);
+        const size_t dst = (size_t)(va & mem_mask);
+        std::memcpy(memory + dst, d + off, filesz);
+        if (memsz > filesz) std::memset(memory + dst + filesz, 0, memsz - filesz);
+    }
+    *out = info;
     return true;
 }
 
