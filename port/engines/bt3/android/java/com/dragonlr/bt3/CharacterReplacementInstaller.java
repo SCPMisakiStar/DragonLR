@@ -153,11 +153,11 @@ final class CharacterReplacementInstaller {
                 String name = item.optString("file");
                 int id = item.optInt("file_id", -1);
                 byte[] data = entries.get(name);
-                if (data == null) return new Result(false, "Falta el archivo " + name + " del manifest.");
+                if (data == null) return new Result(false, "El manifest no contiene el archivo: " + name + ".");
                 String[] role = new String[1];
                 long capacity = capacityOf(slot, id, role);
-                if (capacity < 0) return new Result(false, "El archivo " + name + " tiene el id 0x" + Integer.toHexString(id).toUpperCase()
-                        + " que no pertenece al casillero " + slot + ".");
+                if (capacity < 0) return new Result(false, "El archivo no pertenece al casillero " + slot
+                        + " (ID 0x" + Integer.toHexString(id).toUpperCase() + "): " + name + ".");
                 if (planned.containsKey(id)) return new Result(false, "Id repetido en el manifest: 0x" + Integer.toHexString(id).toUpperCase());
                 long padded = (data.length + SECTOR - 1L) / SECTOR * SECTOR;
                 if (padded > capacity) return new Result(false, "El archivo supera el búfer del juego (" + name + ": "
@@ -166,8 +166,8 @@ final class CharacterReplacementInstaller {
                 if (error != null) return new Result(false, "Error de formato en el archivo: " + error + " (" + name + ").");
                 File destination = target(modsRoot, id);
                 if (destination.exists() && !ours.containsKey(id)) {
-                    return new Result(false, "Ya existe un reemplazo de otro mod en " + destination.getName()
-                            + " para el archivo " + name + ". Quítalo primero para no pisarlo.");
+                    return new Result(false, "Ya existe un reemplazo de otro mod para este archivo. Quítalo primero para no pisarlo: "
+                            + destination.getName() + " (" + name + ").");
                 }
                 planned.put(id, data);
             }
