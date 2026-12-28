@@ -536,6 +536,9 @@ public class LauncherActivity extends Activity {
             {"No se pudo crear la carpeta de idiomas.","Could not create the language folder."},{"No se pudo guardar el archivo.","Could not save the file."},
             {"No es un JSON válido.","This is not valid JSON."},{"No se pudo leer: ","Could not read: "},
             {"No se pudo crear la carpeta de registro.","Could not create the log folder."},{"No se pudo reemplazar la ISO anterior.","Could not replace the previous ISO."},
+            {"¿Reemplazar el perfil \"","Replace profile \""},{"\"?","\"?"},
+            {". Algunos cambios se aplican al iniciar el juego de nuevo.",". Some changes take effect after restarting the game."},
+            {"Estado: motor alpha, sin verificar en dispositivo.","Status: alpha engine, not verified on a device."}
             {" instalado y verificado."," installed and verified."},{"Error al descargar ","Error downloading "},
             {" desactivado."," disabled."},{" activado para el próximo inicio."," enabled for the next launch."},
             {"OCULTAR RECURSOS  ▴","HIDE RESOURCES  ▴"},{"VER RECURSOS (","VIEW RESOURCES ("},
@@ -3791,7 +3794,7 @@ public class LauncherActivity extends Activity {
                     if (ConfigProfiles.exists(this, name)) {
                         new AlertDialog.Builder(this)
                                 .setTitle(launcherText("Ya existe"))
-                                .setMessage("¿Reemplazar el perfil \"" + name + "\"?")
+                                .setMessage(launcherText("¿Reemplazar el perfil \"") + name + launcherText("\"?"))
                                 .setPositiveButton(launcherText("Reemplazar"), (d, w) -> save.run())
                                 .setNegativeButton(launcherText("Cancelar"), null)
                                 .show();
@@ -3806,8 +3809,8 @@ public class LauncherActivity extends Activity {
     private void confirmApplyConfig(JSONObject root, String origin) {
         new AlertDialog.Builder(this)
                 .setTitle(launcherText("Aplicar configuración"))
-                .setMessage("Se reemplazarán tus ajustes actuales por los de " + origin
-                        + ". Algunos cambios se aplican al iniciar el juego de nuevo.")
+                .setMessage(launcherText("Se reemplazarán tus ajustes actuales por los de ") + origin
+                        + launcherText(". Algunos cambios se aplican al iniciar el juego de nuevo."))
                 .setPositiveButton(launcherText("Aplicar"), (dialog, which) -> {
                     try {
                         writeEngineSettings(ConfigProfiles.mergedEngine(root, readEngineSettings()));
