@@ -993,6 +993,13 @@ static void video_tab(PortVideo &v) {
     ImGui::SetItemTooltip("How the display of a fight, the menus and text are drawn above 1x internal resolution.\n"
                           "Sharp: each of the PlayStation 2's pixels is a block. Smooth: as an emulator shows them.\n"
                           "No difference at 1x.");
+    {
+        const char *choices[] = {"Off", "FXAA"};
+        int filter = v.postFilter == 1 ? 1 : 0;
+        if (choice_control("Post-processing", choices, 2, &filter)) v.postFilter = filter;
+    }
+    ImGui::SetItemTooltip("Optional anti-aliasing on the game image before the interface is drawn. Off by default. "
+                          "If a renderer cannot create the FXAA pass, it falls back to the original presentation.");
     }
     if (sPage == 1) {
     {
