@@ -17,7 +17,7 @@ installer = INSTALLER.read_text(encoding="utf-8")
 activity = ACTIVITY.read_text(encoding="utf-8")
 
 # The base packaging script may include BT3 and shared SDL only. TTT's .so is a Release asset.
-if re.search(r"libtttrecomp(?:\\.so|[-_])", build, re.IGNORECASE):
+if re.search(r"libtttrecomp(?:\.so|[-_])", build, re.IGNORECASE):
     errors.append("port/android/build.sh references the TTT runtime; it must not be packaged in the APK")
 if "ttt-engine" in gradle.lower() or "libtttrecomp" in gradle.lower():
     errors.append("Gradle declares the TTT runtime as an APK input/dependency")
@@ -29,10 +29,10 @@ if "SHA-256" not in installer or "sha256:" not in installer:
     errors.append("TTT installer must require and verify the Release SHA-256 digest")
 if "tttrecomp-engine/current" not in activity or "libtttrecomp.so" not in activity:
     errors.append("TTT Activity must load the separately installed runtime from app-private storage")
-if re.search(r"System\\.loadLibrary\\(\\s*[\"']tttrecomp", activity):
+if re.search(r"System\.loadLibrary\(\s*[\"']tttrecomp", activity):
     errors.append("TTT Activity must not load a TTT runtime bundled in the APK")
 
 if errors:
-    print("\\n".join(f"ERROR: {error}" for error in errors), file=sys.stderr)
+    print("\n".join(f"ERROR: {error}" for error in errors), file=sys.stderr)
     sys.exit(1)
 print("TTT downloadable-runtime boundary: OK")
