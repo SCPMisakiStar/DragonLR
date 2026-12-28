@@ -181,6 +181,8 @@ public class LauncherActivity extends Activity {
     private static Map<String, String> createEnglishLauncherText() {
         Map<String, String> map = new LinkedHashMap<>();
         String[][] entries = {
+            {"Quitar reemplazo","Remove replacement"},
+            {"No se puede acceder al almacenamiento de la app.","Could not access app storage."},
             {"Un frame de cada 30 espera a que la GPU esté libre y mide su tiempo a solas, y lo escribe en el registro (gpu-alone). Provoca un tirón pequeño cada segundo; úsalo solo para enviar registros. En Vulkan, 10 frames después se mide otro con todos los recortes a 1 píxel (gpu-lab) para separar el coste de relleno del coste por draw, y otro sin ningún draw (gpu-lab-nodraw) para medir solo los pases, otro sin cargar ni guardar adjuntos (gpu-lab-nopass) otro sin repetir nada, solo las subidas (gpu-lab-uploads) y otro sin copias ni efectos (gpu-lab-nonative); también se mide el frame sin los personajes (gpu-lab-nofighters), sin el escenario (gpu-lab-nostage), sin sus abanicos (gpu-lab-nofans) y sin los dibujos planos (gpu-lab-no2d), que además se parten en los que leen un frame buffer (gpu-lab-nofbtex), los que cubren más de un cuarto de la imagen (gpu-lab-nobig) y los que van a otros buffers de trabajo (gpu-lab-nowork), para ver cuánto cuesta cada clase: esos frames se ven mal a propósito. Con OpenGL ES no hay tirón: se mide un frame de cada 4 con una consulta asíncrona de la GPU (gpu-gl), si el driver la ofrece.","One frame out of every 30 waits for the GPU to become idle, measures its standalone time, and writes it to the log (gpu-alone). This causes a small stutter every second; use it only when collecting logs. On Vulkan, 10 frames later another frame is measured with all draws reduced to 1 pixel (gpu-lab) to separate fill cost from draw cost, along with a frame with no draws (gpu-lab-nodraw) to measure passes only, one without loading or storing attachments (gpu-lab-nopass), one without repeating anything and measuring uploads only (gpu-lab-uploads), and one without copies or effects (gpu-lab-nonative). It also measures frames without characters (gpu-lab-nofighters), the stage (gpu-lab-nostage), stage fans (gpu-lab-nofans), and flat drawings (gpu-lab-no2d). The latter are further split into those that read a framebuffer (gpu-lab-nofbtex), cover more than a quarter of the image (gpu-lab-nobig), or target other work buffers (gpu-lab-nowork), to estimate the cost of each category. These frames are intentionally rendered incorrectly. With OpenGL ES there is no stutter: one frame in four is measured using an asynchronous GPU query (gpu-gl), if supported by the driver."},
             {"Aviso: no todos los recursos declarados pudieron revalidarse. Actualiza el catálogo y revisa el paquete.","Warning: not all declared resources could be revalidated. Refresh the catalog and review the package."},
             {"Se aceptan .pak basados en ZIP que contengan character.json y sus recursos, o la carpeta raíz del personaje.","ZIP-based .pak files containing character.json and its resources are supported, as is the character's root folder."},
@@ -3262,7 +3264,7 @@ public class LauncherActivity extends Activity {
                     Toast.LENGTH_SHORT).show();
             showModsPanel(section);
         } catch (Exception error) {
-            Toast.makeText(this, launcherText("No se pudo cambiar el estado: ") + error.getMessage(),
+            Toast.makeText(this, launcherText("No se pudo cambiar el estado: ") + launcherText(error.getMessage()),
                     Toast.LENGTH_LONG).show();
         }
     }
@@ -3290,7 +3292,7 @@ public class LauncherActivity extends Activity {
                         Toast.makeText(this, launcherText("Contenido eliminado."), Toast.LENGTH_SHORT).show();
                         showModsPanel(section);
                     } catch (Exception error) {
-                        Toast.makeText(this, launcherText("No se pudo eliminar: ") + error.getMessage(),
+                        Toast.makeText(this, launcherText("No se pudo eliminar: ") + launcherText(error.getMessage()),
                                 Toast.LENGTH_LONG).show();
                     }
                 }).show();
@@ -3350,7 +3352,7 @@ public class LauncherActivity extends Activity {
                                         Toast.LENGTH_LONG).show();
                                 showModsPanel(1);
                             } catch (Exception error) {
-                                Toast.makeText(this, launcherText("No se pudo cambiar el estado: ") + error.getMessage(),
+                                Toast.makeText(this, launcherText("No se pudo cambiar el estado: ") + launcherText(error.getMessage()),
                                         Toast.LENGTH_LONG).show();
                             }
                         },
@@ -4916,7 +4918,7 @@ public class LauncherActivity extends Activity {
             if (!temporary.renameTo(destination)) throw new java.io.IOException("No se pudo guardar el vídeo importado.");
             launcherVideoPrefs().edit().putString(PREF_LAUNCHER_VIDEO_PATH, destination.getAbsolutePath()).putString("video_name", name).apply();
             releaseLauncherVideoPlayback(); Toast.makeText(this, launcherText("Vídeo del Launcher importado: ") + name, Toast.LENGTH_LONG).show(); showMainMenu();
-        } catch (Exception error) { temporary.delete(); Toast.makeText(this, launcherText("No se pudo importar el vídeo: ") + error.getMessage(), Toast.LENGTH_LONG).show(); }
+        } catch (Exception error) { temporary.delete(); Toast.makeText(this, launcherText("No se pudo importar el vídeo: ") + launcherText(error.getMessage()), Toast.LENGTH_LONG).show(); }
     }
 
     private SharedPreferences launcherMusicPrefs() {
@@ -4961,7 +4963,7 @@ public class LauncherActivity extends Activity {
             showMainMenu();
         } catch (Exception error) {
             destination.delete();
-            Toast.makeText(this, launcherText("No se pudo importar la canción: ") + error.getMessage(),
+            Toast.makeText(this, launcherText("No se pudo importar la canción: ") + launcherText(error.getMessage()),
                     Toast.LENGTH_LONG).show();
         }
     }
