@@ -158,7 +158,9 @@ public class LauncherActivity extends Activity {
                 .replace("el último offset no coincide con el tamaño", "the last offset does not match the file size")
                 .replace("el modelo no tiene tercer bloque", "the model has no third block")
                 .replace("el tercer bloque no es un modelo (pmdl)", "the third block is not a model (pmdl)")
-                .replace("demasiado corto", "too short").replace("vacío", "empty");
+                .replace("demasiado corto", "too short").replace("vacío", "empty")
+                .replace(" archivos del casillero ", " files for character slot ")
+                .replace(" del manifest.", " from the manifest.");
     }
 
     private String launcherTttImportMessage(String value) {
