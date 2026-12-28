@@ -2645,7 +2645,7 @@ static int gpu_submit_checked(SDL_GPUCommandBuffer *cmd, const char *where) {
 
 static SDL_GPUFence *gpu_submit_fence_checked(SDL_GPUCommandBuffer *cmd, const char *where) {
     SDL_ClearError();
-    SDL_GPUFence *fence = gpu_submit_fence_checked(cmd, "readback-or-lag-probe");
+    SDL_GPUFence *fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
     if (fence == NULL) {
         const char *error = SDL_GetError();
         fprintf(stderr, "bt3: gpu-submit-fence-failed path=%s frame=%u error=%s\n",
