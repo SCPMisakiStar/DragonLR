@@ -536,6 +536,21 @@ public class LauncherActivity extends Activity {
             {"No se pudo crear la carpeta de idiomas.","Could not create the language folder."},{"No se pudo guardar el archivo.","Could not save the file."},
             {"No es un JSON válido.","This is not valid JSON."},{"No se pudo leer: ","Could not read: "},
             {"No se pudo crear la carpeta de registro.","Could not create the log folder."},{"No se pudo reemplazar la ISO anterior.","Could not replace the previous ISO."},
+            {"Estado de los archivos","File status"},{"Borrar registros de TTT","Clear TTT logs"},
+            {"Listo para iniciar (motor ","Ready to start (engine "},{"Falta: ","Missing: "},{"motor","engine"},{"Registro ","Log "},
+            {"Continuar","Continue"},{"La ISO queda guardada para el motor (Tag Team > Iniciar).","The ISO is saved for the engine (Tag Team > Start)."},
+            {"Archivo guardado. El motor es alpha: el arranque aún no está verificado en dispositivo.","File saved. The engine is alpha; boot has not yet been verified on a device."},
+            {"Estado del motor: alpha, sin verificar en dispositivo.","Engine status: alpha, not verified on a device."},
+            {"Motor TTTRecomp ","TTTRecomp engine "},{" instalado en el almacenamiento privado. Alpha: audio y arranque completo sin verificar."," installed in private storage. Alpha: audio and full boot are unverified."},
+            {"El runtime TTTRecomp no está instalado. Puedes comprobar GitHub Releases para descargarlo cuando se publique el paquete Android ARM64.","The TTTRecomp runtime is not installed. Check GitHub Releases for the Android ARM64 package when it is published."},
+            {" desde la carpeta."," from folder."},{" La importación se detuvo: "," Import stopped: "},{"Error al importar: ","Import error: "},
+            {"No se pudo importar la carpeta.","Could not import the folder."},{"No se encontraron archivos compatibles para esta sección.","No compatible files were found for this section."},
+            {"QUITAR · ","REMOVE · "},{"PERSONAJE ","CHARACTER "},
+            {"Los archivos instalados de este casillero se borran y el juego vuelve a leer los originales.","The installed files for this slot will be removed and the game will use the original files again."},
+            {"Personaje base: ","Base character: "},{"No se pudo abrir el paquete o la carpeta de mods.","Could not open the package or mods folder."},
+            {"No se pudo leer el paquete: ","Could not read the package: "},{"No se pudo abrir el destino.","Could not open the destination."},
+            {"error desconocido","unknown error"},{"el perfil \"","profile \""},{"el archivo importado","the imported file"},
+            {"No se pudieron consultar las versiones. Comprueba tu conexión e inténtalo de nuevo.","Could not check versions. Check your connection and try again."}
             {"INSTALADA · ","INSTALLED · "},{"INSTALAR · ","INSTALL · "},{"Comprobando ","Checking "},{"Instalando ","Installing "},
             {"instalación local","local installation"},{" (actual)"," (current)"},
             {"La lista de versiones es demasiado grande.","The version list is too large."},
@@ -1286,7 +1301,7 @@ public class LauncherActivity extends Activity {
             addSettingNote(currentMenuColumn, "Aún no hay registros de Tag Team. Se crea uno cada vez que pulsas Iniciar.");
         }
         for (File log : logs) {
-            String label = "Registro " + log.getName().replace("ttt_", "").replace(".txt", "")
+            String label = launcherText("Registro ") + log.getName().replace("ttt_", "").replace(".txt", "")
                     + " (" + Math.max(1, log.length() / 1024) + " KB)";
             tttLogByLabel.put(label, log);
             addMenuOption(currentMenuColumn, label, true);
@@ -1375,7 +1390,7 @@ public class LauncherActivity extends Activity {
             runOnUiThread(() -> new AlertDialog.Builder(this)
                     .setTitle(launcherText(shown.ok ? "ISO TTT importada" : "No se pudo importar"))
                     .setMessage(launcherText(shown.message) + "\n\n" + launcherText(TttBootFileStore.status(this))
-                            + "\n\nLa ISO queda guardada para el motor (Tag Team > Iniciar).")
+                            + "\n\n" + launcherText("La ISO queda guardada para el motor (Tag Team > Iniciar)."))
                     .setPositiveButton(launcherText("Aceptar"), null)
                     .show());
         }, "TTT-ISO-Import").start();
@@ -1403,7 +1418,7 @@ public class LauncherActivity extends Activity {
             runOnUiThread(() -> new AlertDialog.Builder(this)
                     .setTitle(launcherText(shown.ok ? "Archivo TTT importado" : "No se pudo importar"))
                     .setMessage(launcherText(shown.message) + "\n\n" + launcherText(TttBootFileStore.status(this))
-                            + "\n\nArchivo guardado. El motor es alpha: el arranque aún no está verificado en dispositivo.")
+                            + "\n\n" + launcherText("Archivo guardado. El motor es alpha: el arranque aún no está verificado en dispositivo."))
                     .setPositiveButton(launcherText("Aceptar"), null)
                     .show());
         }, "TTT-Boot-File-Import").start();
@@ -1889,7 +1904,7 @@ public class LauncherActivity extends Activity {
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
         ModType type = ModType.of(section);
-        String heading = type != null ? type.heading : "EXTRAS"; // 9 is a page inside Extras
+        String heading = launcherText(type != null ? type.heading : "EXTRAS"); // 9 is a page inside Extras
         content.addView(createPanelText(heading, 23, HIGHLIGHT_COLOR),
                 new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)));
 
@@ -2176,7 +2191,7 @@ public class LauncherActivity extends Activity {
         if (mods == null) return;
         for (int slot : CharacterReplacementInstaller.installedSlots(mods)) {
             String roster = CharacterExtractor.nameOf(slot);
-            String label = "QUITAR · " + (roster != null ? String.format(java.util.Locale.ROOT, "%02d %s", slot, roster.toUpperCase(java.util.Locale.ROOT)) : "PERSONAJE " + slot);
+            String label = launcherText("QUITAR · ") + (roster != null ? String.format(java.util.Locale.ROOT, "%02d %s", slot, roster.toUpperCase(java.util.Locale.ROOT)) : launcherText("PERSONAJE ") + slot);
             addPanelAction(content, label, true, () -> new AlertDialog.Builder(this)
                     .setTitle(launcherText("Quitar reemplazo"))
                     .setMessage(launcherText("Los archivos instalados de este casillero se borran y el juego vuelve a leer los originales."))
@@ -2629,9 +2644,9 @@ public class LauncherActivity extends Activity {
             LauncherActivity current = activityRef.get();
             if (current == null || current.isFinishing() || current.isDestroyed()) return;
             if (importedCount > 0) {
-                String source = folderImport ? " desde la carpeta." : ".";
-                if (failed) source += " La importación se detuvo: " + errorText;
-                Toast.makeText(current, launcherText(importedCount + " archivo(s) importado(s)" + source),
+                String source = folderImport ? launcherText(" desde la carpeta.") : ".";
+                if (failed) source += launcherText(" La importación se detuvo: ") + launcherText(errorText);
+                Toast.makeText(current, launcherText(importedCount + " archivo(s) importado(s)") + source,
                         Toast.LENGTH_LONG).show();
             } else {
                 String message = errorText;
@@ -2639,7 +2654,7 @@ public class LauncherActivity extends Activity {
                     message = folderImport ? "No se pudo importar la carpeta."
                             : "No se encontraron archivos compatibles para esta sección.";
                 } else if (!folderImport) {
-                    message = "Error al importar: " + message;
+                    message = launcherText("Error al importar: ") + launcherText(message);
                 }
                 Toast.makeText(current, launcherText(message), Toast.LENGTH_LONG).show();
             }
