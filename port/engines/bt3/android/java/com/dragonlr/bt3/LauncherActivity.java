@@ -780,6 +780,7 @@ public class LauncherActivity extends Activity {
         addMenuOption(currentMenuColumn, TttSettings.touchLabel(this), true);
         addMenuOption(currentMenuColumn, TttSettings.alphaLabel(this), true);
         addMenuOption(currentMenuColumn, TttSettings.sizeLabel(this), true);
+        addMenuOption(currentMenuColumn, TttSettings.musicLabel(this), true);
         addSettingNote(currentMenuColumn, "Se aplican al iniciar Tag Team. Con un mando conectado los controles táctiles se ocultan.");
         currentMenuRoot = root;
         menuScreen = 12;
@@ -3945,6 +3946,8 @@ public class LauncherActivity extends Activity {
             TttSettings.cycleAlpha(this); showTttSettingsMenu();
         } else if (menuScreen == 12 && option.getText().toString().startsWith("Tamaño de los controles:")) {
             TttSettings.cycleSize(this); showTttSettingsMenu();
+        } else if (menuScreen == 12 && option.getText().toString().startsWith("Volumen de la música:")) {
+            TttSettings.cycleMusic(this); showTttSettingsMenu();
         } else if (menuScreen == 8 && "Registros de TTT".contentEquals(option.getText())) {
             showTttLogsMenu();
         } else if (menuScreen == 11 && "Borrar registros de TTT".contentEquals(option.getText())) {
