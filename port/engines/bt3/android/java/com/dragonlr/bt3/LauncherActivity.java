@@ -490,7 +490,7 @@ public class LauncherActivity extends Activity {
             {"Audio del vídeo: ","Video audio: "},{"Audio de la música: ","Music audio: "},
             {"ACTIVADO","ON"},{"DESACTIVADO","OFF"},{"INSTALADO · ","INSTALLED · "},{"SÍ","YES"},
             {"Fondo principal","Main background"},{"Marco superior","Top frame"},{"Marco inferior","Bottom frame"},
-            {"‹ VOLVER A EXTRAS","‹ BACK TO EXTRAS"}
+            {"‹ VOLVER A EXTRAS","‹ BACK TO EXTRAS"},
             {"Pantalla: ","Display: "},{"Estirar (llena toda la pantalla)","Stretch (fill the screen)"},{"Proporcional (con barras)","Fit (with bars)"},
             {"Controles táctiles: ","Touch controls: "},{"Opacidad de los controles:","Touch control opacity:"},{"Tamaño de los controles:","Touch control size:"},
             {"ISO de juego: ","Game ISO: "},{"EBOOT original: ","Original EBOOT: "},{"ELF MIPS descifrado: ","Decrypted MIPS ELF: "},
@@ -535,7 +535,7 @@ public class LauncherActivity extends Activity {
             {"Falta el nombre del idioma (name).","The language name (name) is missing."},{"No contiene textos (labels).","It contains no text entries (labels)."},
             {"No se pudo crear la carpeta de idiomas.","Could not create the language folder."},{"No se pudo guardar el archivo.","Could not save the file."},
             {"No es un JSON válido.","This is not valid JSON."},{"No se pudo leer: ","Could not read: "},
-            {"No se pudo crear la carpeta de registro.","Could not create the log folder."},{"No se pudo reemplazar la ISO anterior.","Could not replace the previous ISO."}
+            {"No se pudo crear la carpeta de registro.","Could not create the log folder."},{"No se pudo reemplazar la ISO anterior.","Could not replace the previous ISO."},
             {"El nombre de este Mod Lua no es compatible con la configuración del motor.","This Lua Mod name is not compatible with the engine configuration."},
             {"Ruta de mod no válida.","Invalid mod path."},{"La ruta del mod sale de su carpeta permitida.","The mod path is outside its permitted folder."},
             {"El archivo ya no existe.","The file no longer exists."},{"Ya existe un archivo con ese nombre en el destino.","A file with that name already exists at the destination."},
