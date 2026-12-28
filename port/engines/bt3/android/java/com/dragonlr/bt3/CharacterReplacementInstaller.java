@@ -156,18 +156,18 @@ final class CharacterReplacementInstaller {
                 if (data == null) return new Result(false, "Falta el archivo " + name + " del manifest.");
                 String[] role = new String[1];
                 long capacity = capacityOf(slot, id, role);
-                if (capacity < 0) return new Result(false, name + ": el id 0x" + Integer.toHexString(id).toUpperCase()
-                        + " no pertenece al casillero " + slot + ".");
+                if (capacity < 0) return new Result(false, "El archivo " + name + " tiene el id 0x" + Integer.toHexString(id).toUpperCase()
+                        + " que no pertenece al casillero " + slot + ".");
                 if (planned.containsKey(id)) return new Result(false, "Id repetido en el manifest: 0x" + Integer.toHexString(id).toUpperCase());
                 long padded = (data.length + SECTOR - 1L) / SECTOR * SECTOR;
-                if (padded > capacity) return new Result(false, name + ": supera el búfer del juego ("
+                if (padded > capacity) return new Result(false, "El archivo supera el búfer del juego (" + name + ": "
                         + padded + " > " + capacity + " bytes).");
                 String error = fileError(role[0], data);
-                if (error != null) return new Result(false, name + ": " + error + ".");
+                if (error != null) return new Result(false, "Error de formato en el archivo: " + error + " (" + name + ").");
                 File destination = target(modsRoot, id);
                 if (destination.exists() && !ours.containsKey(id)) {
-                    return new Result(false, name + ": ya existe un reemplazo de otro mod en " + destination.getName()
-                            + ". Quítalo primero para no pisarlo.");
+                    return new Result(false, "Ya existe un reemplazo de otro mod en " + destination.getName()
+                            + " para el archivo " + name + ". Quítalo primero para no pisarlo.");
                 }
                 planned.put(id, data);
             }
