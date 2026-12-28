@@ -92,6 +92,7 @@ static void fb_upload_failed(int index, const char *stage) {
 static SDL_GPUShader *sFxVs, *sDclutFs;
 static SDL_GPUTexture *sDateCopy; /* the alpha bytes as they were before a run of draws that test them (TEST.DATE) */
 static SDL_GPUTexture *sAuxCopy;  /* the alpha bytes, copied so that a pass can read them while it writes them */
+static SDL_GPUTexture *sFeedbackCopy; /* full-size colour snapshot for ordered self-feedback draws */
 /* The attachments of gsTargets[i]: what the shared table holds is GS state only, this is the GPU side of it. */
 static SDL_GPUTexture *sTgCol[MAX_TARGETS], *sTgAux[MAX_TARGETS], *sTgDep[MAX_TARGETS];
 static SDL_GPUBuffer *sVuVbuf;
@@ -517,10 +518,28 @@ static int copy_texture_ensure(SDL_GPUTexture **texture) {
     return *texture != NULL;
 }
 
+static int feedback_texture_ensure(void) {
+    SDL_GPUTextureCreateInfo ci;
+    if (sFeedbackCopy != NULL) return 1;
+    SDL_zero(ci);
+    ci.type = SDL_GPU_TEXTURETYPE_2D;
+    ci.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    ci.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+    ci.width = GS_W * SCALE;
+    ci.height = GS_H * SCALE;
+    ci.layer_count_or_depth = 1;
+    ci.num_levels = 1;
+    sFeedbackCopy = SDL_CreateGPUTexture(sDev, &ci);
+    return sFeedbackCopy != NULL;
+}
+static GsTex feedback_tex(void) {
+    return feedback_texture_ensure() ? (GsTex)(uintptr_t)sFeedbackCopy : 0;
+}
 static void copies_create(void) {
     /* Allocate independently: failure of one optional helper must not hide the other's status. */
     (void)copy_texture_ensure(&sDateCopy);
     (void)copy_texture_ensure(&sAuxCopy);
+    (void)feedback_texture_ensure();
 }
 
 /* --- the attachments of the shared targets ------------------------------------------------------------ */
@@ -933,6 +952,10 @@ void GsVk_AndroidTrimTransientMemory(void) {
         SDL_ReleaseGPUTexture(sDev, sAuxCopy);
         sAuxCopy = NULL;
     }
+    if (sFeedbackCopy != NULL) {
+        SDL_ReleaseGPUTexture(sDev, sFeedbackCopy);
+        sFeedbackCopy = NULL;
+    }
     if (sGradeCopy != NULL) {
         SDL_ReleaseGPUTexture(sDev, sGradeCopy);
         sGradeCopy = NULL;
@@ -1081,6 +1104,10 @@ static void scale_changed(void) {
     if (sAuxCopy != NULL) {
         SDL_ReleaseGPUTexture(sDev, sAuxCopy);
         sAuxCopy = NULL;
+    }
+    if (sFeedbackCopy != NULL) {
+        SDL_ReleaseGPUTexture(sDev, sFeedbackCopy);
+        sFeedbackCopy = NULL;
     }
     if (sDateCopy != NULL) {
         SDL_ReleaseGPUTexture(sDev, sDateCopy);
@@ -2792,7 +2819,7 @@ static void vk_frame_end(void) {
     SDL_GPUTexture *swap = NULL;
     SDL_Event ev;
     Uint32 sw = 0, sh = 0;
-    int cur = -1, best = -1, bound = -1, i;
+    int cur = -1, best = -1, bound = -1, i, feedbackFailed = 0;
     bool acquired;
     uint64_t sEndT[6]; /* (the end of the frame in parts; [5]: the driver has it) */
     uint64_t presentFlushNs = 0, swapchainAcquireNs = 0, waitMark;
@@ -3302,7 +3329,7 @@ static void vk_frame_end(void) {
         struct { int32_t mode[4]; float misc[4]; float rect[4]; float orig[4]; float extra[4]; } fu;
         int shadowStart;
 
-        if (lab_frame() == 5 && d->native != 0) { continue; } /* (gpu-lab-nonative) */
+        if (lab_frame() == 5 && d->native != 0 && d->native != 7) { continue; } /* keep required feedback copies */
         /* Kinds 7 to 9 (frames 8, 12 and 18 of 30): the frame as it is without one kind of native operation, which costs
            what each of them takes out: 7 the date copies, 8 the table passes, 9 the rest (effects, aux copies, grading). */
         if (d->native == 0) {
@@ -3321,7 +3348,7 @@ static void vk_frame_end(void) {
             continue; /* This stream could not be grown safely; never draw from an undersized GPU buffer. */
         }
         if (d->target >= 0 && d->target < MAX_TARGETS) {
-            if (d->native == 0 ? ((sPipes[d->pipeline].key >> 16) & 8u) != 0 : (d->native != 4 && d->native != 5)) {
+            if (d->native == 0 ? ((sPipes[d->pipeline].key >> 16) & 8u) != 0 : (d->native != 4 && d->native != 5 && d->native != 7)) {
                 auxDirty[d->target] = 1;
                 if (d->target == dateTgt) {
                     int bx[4];
@@ -3357,6 +3384,32 @@ static void vk_frame_end(void) {
                 SDL_BlitGPUTexture(cmd, &bl);
                 gsTargets[d->target].cleared = 1;
             }
+            continue;
+        }
+        if (d->native == 7) { /* the colour as it is now, for the immediately following self-feedback draw */
+            SDL_GPUCopyPass *cp;
+            SDL_GPUTextureLocation from, to;
+            if (pass != NULL) {
+                BT3_API_CALL(7, SDL_EndGPURenderPass(pass));
+                pass = NULL;
+            }
+            cur = -1;
+            if (!gsTargets[d->target].cleared || sTgCol[d->target] == NULL || !feedback_texture_ensure()) {
+                feedbackFailed = 1;
+                continue;
+            }
+            cp = SDL_BeginGPUCopyPass(cmd);
+            if (cp == NULL) {
+                feedbackFailed = 1;
+                continue;
+            }
+            SDL_zero(from);
+            SDL_zero(to);
+            from.texture = sTgCol[d->target];
+            to.texture = sFeedbackCopy;
+            SDL_CopyGPUTextureToTexture(cp, &from, &to, GS_W * SCALE, GS_H * SCALE, 1, false);
+            SDL_EndGPUCopyPass(cp);
+            feedbackFailed = 0;
             continue;
         }
         if (d->native == 5) { /* the alpha bytes as they are now, for the draws that test them (TEST.DATE) */
@@ -3610,6 +3663,10 @@ static void vk_frame_end(void) {
             BT3_API_CALL(7, SDL_EndGPURenderPass(pass));
             pass = NULL;
             continue;
+        }
+        if (feedbackFailed && d->native == 0) {
+            feedbackFailed = 0;
+            continue; /* the copy could not be recorded: never sample an older scratch image */
         }
         {
             float clearDepth;
@@ -4618,7 +4675,7 @@ static void vk_destroy(void) {
     sFxVs = sDclutFs = NULL;
     sWhite = NULL;
     sOutlinePipe = sKeyPipe = sGradePipe = sAvgPipe = NULL;
-    sGradeCopy = sBalance = sDateCopy = sAuxCopy = NULL;
+    sGradeCopy = sBalance = sDateCopy = sAuxCopy = sFeedbackCopy = NULL;
     sGradeSampler = NULL;
     sVbuf = sVuVbuf = sVuIbuf = sVuIndexVbuf = NULL;
     sGeomXfer = sTexUploadXfer = sReadbackXfer = sShotXfer = NULL;
@@ -4659,4 +4716,5 @@ GsBackend sVulkanBackend = {
     pipe_get,
     vk_target_read,
     vk_target_copy,
+    feedback_tex,
 };
