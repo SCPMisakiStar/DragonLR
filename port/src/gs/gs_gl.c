@@ -681,7 +681,7 @@ static int tex_upload_borrowed(GsTex handle, int level, uint32_t w, uint32_t h, 
     GLuint t = (GLuint)handle;
     int diag = gl_tex_upload_diag_enabled();
     unsigned errors = 0;
-    if (diag) errors += gl_tex_upload_errors("before-borrowed", t, level, w, h, format, bytes);
+    if (diag) (void)gl_tex_upload_errors("before-borrowed", t, level, w, h, format, bytes);
     glBindTexture(GL_TEXTURE_2D, t);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     if (diag) errors += gl_tex_upload_errors("bind-state-borrowed", t, level, w, h, format, bytes);
