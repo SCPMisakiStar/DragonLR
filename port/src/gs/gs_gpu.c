@@ -3395,11 +3395,13 @@ static void vk_frame_end(void) {
             }
             cur = -1;
             if (!gsTargets[d->target].cleared || sTgCol[d->target] == NULL || !feedback_texture_ensure()) {
+                gsTargets[d->target].stale = 1;
                 feedbackFailed = 1;
                 continue;
             }
             cp = SDL_BeginGPUCopyPass(cmd);
             if (cp == NULL) {
+                gsTargets[d->target].stale = 1;
                 feedbackFailed = 1;
                 continue;
             }
