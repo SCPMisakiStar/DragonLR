@@ -50,7 +50,7 @@ static socklen_t sPeerLen;
 static uint8_t sLocal[LAN_PAD_BYTES];
 static uint8_t sRemote[LAN_PAD_BYTES];
 static int sHaveRemote;
-static int sTickMapReady;
+static int sTickMapReady, sTickAdjustPending;
 static unsigned sTickLocalBase, sTickRemoteBase;
 static uint64_t sConnectDeadline, sLastHello, sLastBeacon, sHandshakeUntil;
 static int sDiscoverySocket = -1;
@@ -248,6 +248,7 @@ static void close_socket(void) {
     sSession = 0;
     sHaveRemote = 0;
     sTickMapReady = 0;
+    sTickAdjustPending = 0;
     sTickLocalBase = sTickRemoteBase = 0;
     if (sBeaconSocket >= 0) { close(sBeaconSocket); sBeaconSocket = -1; }
 }
@@ -281,11 +282,27 @@ static int lan_remote_tick_matches(unsigned local_tick, unsigned remote_tick) {
                 local_tick, remote_tick, sTickLocalBase, sTickRemoteBase);
         sTickLocalBase = local_tick;
         sTickRemoteBase = remote_tick;
+        sTickAdjustPending = 1;
         return 1;
     }
 
     expected = sTickRemoteBase + (local_tick - sTickLocalBase);
-    return remote_tick == expected;
+    if (remote_tick == expected) {
+        return 1;
+    }
+    /* The two engines can leave the lobby on adjacent VBlanks. Once both
+       counters have reset, learn that stable one-tick phase difference once;
+       do not weaken normal tick validation for the rest of the session. */
+    if (sTickAdjustPending && (remote_tick == expected - 1u || remote_tick == expected + 1u) &&
+        local_tick >= sTickLocalBase) {
+        unsigned old_base = sTickRemoteBase;
+        sTickRemoteBase = remote_tick - (local_tick - sTickLocalBase);
+        sTickAdjustPending = 0;
+        fprintf(stderr, "bt3: [CONEXION][LAN] ajuste de fase de un tick: base remota %u -> %u (local=%u remoto=%u esperado=%u)\\n",
+                old_base, sTickRemoteBase, local_tick, remote_tick, expected);
+        return 1;
+    }
+    return 0;
 }
 
 static int lan_active(void) { return sActive; }
