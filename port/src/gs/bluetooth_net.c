@@ -35,7 +35,7 @@ enum { BTL_ANDROID_IDLE = 0, BTL_ANDROID_PERMISSION = 1, BTL_ANDROID_DISCOVERING
 
 static int sActive, sMe, sSession;
 static int sConnecting, sHaveRemote;
-static int sTickMapReady;
+static int sTickMapReady, sTickAdjustPending;
 static unsigned sTickLocalBase, sTickRemoteBase;
 static uint64_t sConnectDeadline, sHandshakeDeadline, sLastHello;
 static unsigned sTick;
@@ -251,6 +251,7 @@ static void bt_session_begin(int role, const char *address, int port) {
     (void)port;
     sActive = sSession = 0;
     sTickMapReady = 0;
+    sTickAdjustPending = 0;
     sTickLocalBase = sTickRemoteBase = 0;
     sMe = role == 1 ? 0 : 1;
     sConnecting = 0;
@@ -373,11 +374,26 @@ static int bt_remote_tick_matches(unsigned local_tick, unsigned remote_tick) {
                 local_tick, remote_tick, sTickLocalBase, sTickRemoteBase);
         sTickLocalBase = local_tick;
         sTickRemoteBase = remote_tick;
+        sTickAdjustPending = 1;
         return 1;
     }
 
     expected = sTickRemoteBase + (local_tick - sTickLocalBase);
-    return remote_tick == expected;
+    if (remote_tick == expected) {
+        return 1;
+    }
+    /* RFCOMM peers may enter the match on adjacent VBlanks. Learn a stable
+       one-tick phase difference once after the shared counter reset only. */
+    if (sTickAdjustPending && (remote_tick == expected - 1u || remote_tick == expected + 1u) &&
+        local_tick >= sTickLocalBase) {
+        unsigned old_base = sTickRemoteBase;
+        sTickRemoteBase = remote_tick - (local_tick - sTickLocalBase);
+        sTickAdjustPending = 0;
+        fprintf(stderr, "bt3: [CONEXION][BLUETOOTH] ajuste de fase de un tick: base remota %u -> %u (local=%u remoto=%u esperado=%u)\\n",
+                old_base, sTickRemoteBase, local_tick, remote_tick, expected);
+        return 1;
+    }
+    return 0;
 }
 
 static void bt_begin_tick(unsigned tick) {
