@@ -2725,7 +2725,7 @@ public class LauncherActivity extends Activity {
             if (importedCount > 0) {
                 String source = folderImport ? current.launcherText(" desde la carpeta.") : ".";
                 if (failed) source += current.launcherText(" La importación se detuvo: ") + current.launcherText(errorText);
-                Toast.makeText(current, current.launcherText(importedCount + " archivo(s) importado(s)") + source,
+                Toast.makeText(current, importedCount + current.launcherText(" archivo(s) importado(s)") + source,
                         Toast.LENGTH_LONG).show();
             } else {
                 String message = errorText;
