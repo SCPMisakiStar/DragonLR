@@ -1,5 +1,6 @@
 /*
  * Minimal direct UDP backend for Android local multiplayer.
+ * Protocol v4 confirms each peer's input receipt before advancing a tick.
  *
  * This first milestone deliberately uses lockstep input exchange: no rollback,
  * matchmaking, relay, discovery, or Bluetooth. The backend is installed lazily
