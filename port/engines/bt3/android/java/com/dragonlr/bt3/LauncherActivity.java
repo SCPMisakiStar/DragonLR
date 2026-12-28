@@ -1765,7 +1765,7 @@ public class LauncherActivity extends Activity {
             TttDiagnostics.record(this, "Archivo de arranque: " + shown.message);
             runOnUiThread(() -> new AlertDialog.Builder(this)
                     .setTitle(launcherText(shown.ok ? "Archivo TTT importado" : "No se pudo importar"))
-                    .setMessage(launcherText(shown.message) + "\n\n" + launcherTextLines(TttBootFileStore.status(this))
+                    .setMessage(launcherTttImportMessage(shown.message) + "\n\n" + launcherTextLines(TttBootFileStore.status(this))
                             + "\n\n" + launcherText("Archivo guardado. El motor es alpha: el arranque aún no está verificado en dispositivo."))
                     .setPositiveButton(launcherText("Aceptar"), null)
                     .show());
