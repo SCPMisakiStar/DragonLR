@@ -133,6 +133,7 @@ static int embedded_slot(void) {
 
 static Entry *sEntries;
 static uint32_t sCount, sCap, *sBucket, sBuckets;
+static int sInitialized; /* the directory index belongs to the GS lifetime, not a GPU backend */
 
 #define TEXPACK_BUDGET ((size_t)256 << 20) /* upper default cap; low-RAM devices use less */
 #define QUEUE 4096                          /* files waiting for the reader (a power of two) */
@@ -289,6 +290,12 @@ static void discard_index(void) {
 }
 
 void TexPack_Init(void) {
+    /* GsGpu_Init may run again after a device/backend reset. The decoded-image index
+       is CPU-side state and must not be enumerated or allocated twice in that lifetime. */
+    if (sInitialized) {
+        return;
+    }
+    sInitialized = 1;
     const char *root = getenv("BT3_TEXTURES") != NULL ? getenv("BT3_TEXTURES") : "textures";
     size_t n = strlen(root);
     char *dir;
@@ -1383,4 +1390,5 @@ void TexPack_Quit(void) {
     sLock = NULL;
     sSync = -1;
     sStopping = 0;
+    sInitialized = 0;
 }
