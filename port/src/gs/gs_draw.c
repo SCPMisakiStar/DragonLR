@@ -4218,6 +4218,7 @@ void GsGpu_GetSettings(PortVideo *v) {
     v->battleFont = MenuText_GetBattleFont();
     v->textFont = MenuText_GetSharedFont();
     v->smooth2d = sSmooth2d;
+    v->postFilter = Port_Setting("post_filter", 0) == 1;
     v->vsync = Port_Setting("vsync", 0) != 0;
     v->frameSkip = GsDraw_FrameSkip();
     v->hudLayout = sHudLayout;
@@ -4266,6 +4267,7 @@ void GsGpu_SetSettings(const PortVideo *v) {
     Port_SettingSave("menu_font_id", MenuText_FontIdToSave());
     sSmooth2d = v->smooth2d != 0;
     Port_SettingSave("smooth_2d", sSmooth2d);
+    Port_SettingSave("post_filter", v->postFilter == 1 ? 1 : 0);
     Port_SettingSave("texture_pack", sTexPackOn);
     Port_SettingSave("scale_q", gsPendingScale ? gsPendingScale : gsScale);
     Port_SettingSave("scale", (gsPendingScale ? gsPendingScale : gsScale) / 4);
