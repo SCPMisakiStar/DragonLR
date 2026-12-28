@@ -15,7 +15,15 @@ int main() {
     psp_s32(A + 12, NIDS); psp_s32(A + 16, STUB);
     const char* nm = "sceCtrl"; for (int i = 0; nm[i]; i++) psp_s8(NAME + i, nm[i]);
     psp_s32(NIDS, 0x1F803938); psp_s32(NIDS + 4, 0xDEADBEEF);
-    if (!psp_interp_init(getenv("TTT_RECOMP"), getenv("TTT_NIDS"), A, A + 20)) return 1;
+    if (!psp_mem) return 1;
+    const char* recomp = getenv("TTT_RECOMP");
+    const char* nids = getenv("TTT_NIDS");
+    // El cargador debe rechazar tablas truncadas y punteros de NID que cruzan el fin de RAM.
+    psp_s32(A + 12, 0x0FFFFFFCu);
+    if (psp_interp_init(recomp, nids, A, A + 20)) return 2;
+    psp_s32(A + 12, NIDS);
+    if (psp_interp_init(recomp, nids, A, A + 16)) return 3;
+    if (!psp_interp_init(recomp, nids, A, A + 20)) return 1;
     printf("imports %d: %s %s stub %08x | %s '%s' stub %08x\n", IMPORTS_N, IMPORTS[0].lib, IMPORTS[0].nombre, IMPORTS[0].stub, IMPORTS[1].lib, IMPORTS[1].nombre, IMPORTS[1].stub);
     int h = 0, w = 0, hv = 0, pr = 0, af = 0, ow = 0;
     for (uint32_t a = 0x08800000; a < 0x0A000000; a += 4) { uint8_t f = interp_flags(a); h += !!(f & IF_HOOK); w += !!(f & IF_WRAP); hv += !!(f & IF_HALF); pr += !!(f & IF_PROBE); af += !!(f & IF_AFTER); ow += !!(f & IF_OVLWRAP); }
