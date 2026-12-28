@@ -3464,9 +3464,6 @@ public class LauncherActivity extends Activity {
             addSettingNote(content, "Hace una sola copia de los bytes alfa por frame en vez de una por cada tanda de capas que los consultan. Cada copia corta el pase de render y en la Mali de un combate pesado cuestan unos 12 ms. Solo comparte entre tandas de capas del escenario (las de la interfaz, como las barras de vida, siguen con su copia propia). Puede cambiar el aspecto de alguna capa del escenario: si lo ves, déjalo desactivado. Requiere reiniciar.");
             addEngineToggle(content, "Caché de estado del escenario", "gpu_state_cache", 0);
             addSettingNote(content, "Reduce el trabajo de la CPU en combate: las tiras del escenario que comparten exactamente el mismo estado se unen sin recalcularlo. No cambia la imagen, pero es nuevo; si ves algo distinto en el escenario, desactívalo.");
-            addEngineChoice(content, "Sombreado toon de los luchadores", "gpu_fighter_toon", 1,
-                    new int[] {1, 0}, new String[] {"Activado (original)", "Desactivado"});
-            addSettingNote(content, "Cada luchador se dibuja en dos capas: la textura y encima el sombreado toon. En un combate eso son unos mil draws por capa y en una GPU modesta (por ejemplo Adreno 610) el tiempo de GPU sigue al número de draws. Desactivado omite la segunda capa: casi la mitad de los draws de los luchadores, a cambio de perder el sombreado tipo cel. No altera la lógica del juego. Se aplica en unos segundos, incluso con el juego en segundo plano.");
             addEngineToggle(content, "Caché persistente de texturas", "tex_cache", 0);
             addSettingNote(content, "La caché guarda en almacenamiento las texturas de reemplazo ya decodificadas y sus mipmaps para reutilizarlas al iniciar de nuevo. No almacena modelos, animaciones, colisiones ni el estado de destrucción de los escenarios. Los hashes de las texturas del juego se siguen comprobando en tiempo real. Requiere reiniciar el juego y ocupa almacenamiento adicional.");
             addSettingNote(content, "Son opciones del apartado Video del menú interno. El renderizador y el movimiento fluido pueden requerir reiniciar el juego; el movimiento fluido puede aumentar la carga y la latencia.");
@@ -3482,6 +3479,9 @@ public class LauncherActivity extends Activity {
         } else if (category == 9) {
             addConfigPanel(content);
         } else if (category == 8) {
+            addEngineChoice(content, "Sombreado toon de los luchadores", "gpu_fighter_toon", 1,
+                    new int[] {1, 0}, new String[] {"Activado (original)", "Desactivado"});
+            addSettingNote(content, "Desactivado también elimina el glow de los luchadores cuando sus filas de alpha son exclusivas de ellos; el glow del escenario y de otros objetos se conserva. Además omite la segunda capa de sombreado toon, reduciendo los draws de los luchadores. Si un personaje comparte una fila de alpha con otro objeto, se conserva para proteger el efecto de ese objeto. Se aplica en unos segundos, incluso con el juego en segundo plano.");
             addEngineToggle(content, "Remaster", "gameplay_modern", 0);
             addSettingNote(content, "Controles y HUD modernizados. La carga de ki se realiza con L2 y el panel de técnicas se abre con L1, el cambio de personajes en batallas por equipos se ejecuta L1+R1.");
             addEngineChoice(content, "Estilo de controles", "gameplay_controls", 1,
