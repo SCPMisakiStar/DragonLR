@@ -307,7 +307,7 @@ static int lan_sync_ticks(unsigned local_tick, uint8_t *early_pad,
     sTickLocalBase = local_tick;
     sTickRemoteBase = remote_tick;
     sTickMapReady = 1;
-    sTickAdjustPending = 0;
+
     fprintf(stderr, "bt3: [CONEXION][LAN] barrera SYNC completada base_local=%u base_remota=%u\\n",
             sTickLocalBase, sTickRemoteBase);
     return 1;
