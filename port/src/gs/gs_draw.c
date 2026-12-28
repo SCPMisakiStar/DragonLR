@@ -663,18 +663,23 @@ static void backend_frame_end(void) {
 void Gs_HoldFrame(void) {
     static uint64_t last;
     uint64_t now = SDL_GetTicksNS();
-    uint32_t draws = gsDrawCount, verts = gsVertCount, vuVerts = gsVuVertCount, vuIdx = gsVuIdxCount, vuUni = gsVuUniCount;
+    uint32_t draws, verts, vuVerts, vuIdx, vuUni;
 
     if (now - last < 33000000ull) {
         return;
     }
     last = now;
-    /* Backend replacement is performed by the render thread. Do not even inspect
-       sBackend until its current job (including a possible recovery) has completed. */
+    /* Backend replacement is performed by the render thread. Do not inspect backend
+       state or shared draw-list counters until its current job has completed. */
     Gs_RenderIdle();
     if (sBackend == NULL) {
         return;
     }
+    draws = gsDrawCount;
+    verts = gsVertCount;
+    vuVerts = gsVuVertCount;
+    vuIdx = gsVuIdxCount;
+    vuUni = gsVuUniCount;
     if (Gs_RenderThreaded() && !Gs_OnRenderThread() && GsGpu_BackendIsGl()) {
         return; /* (OpenGL on the render thread: its context is that thread's) */
     }
