@@ -3,6 +3,7 @@ import com.tenkaichiduo.ttt.TttBootFileStore;
 import com.tenkaichiduo.ttt.TttDiagnostics;
 import com.tenkaichiduo.ttt.TttEngineInstaller;
 import com.tenkaichiduo.ttt.TttGameActivity;
+import com.tenkaichiduo.ttt.TttSettings;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
@@ -737,6 +738,7 @@ public class LauncherActivity extends Activity {
         addMenuOption(currentMenuColumn, "Iniciar Tag Team (experimental)", true);
         addMenuOption(currentMenuColumn, "Motor TTTRecomp", true);
         addMenuOption(currentMenuColumn, "Archivos del juego", true);
+        addMenuOption(currentMenuColumn, "Ajustes de TTT", true);
         addMenuOption(currentMenuColumn, "Registros de TTT", true);
         addSettingNote(currentMenuColumn, tttReadinessSummary());
         currentMenuRoot = root;
@@ -767,6 +769,20 @@ public class LauncherActivity extends Activity {
         addSettingNote(currentMenuColumn, "El EBOOT debe estar descifrado (ELF MIPS). El descifrado automático aún no existe. La ISO es obligatoria: el motor lee los datos del juego de ella.");
         currentMenuRoot = root;
         menuScreen = 10;
+        displayMenuRoot(root);
+        applyImmersiveMode();
+    }
+
+    /** Screen mode and on-screen controls of Tag Team. Each option changes when tapped. */
+    private void showTttSettingsMenu() {
+        FrameLayout root = createMenuRoot(true);
+        addMenuOption(currentMenuColumn, TttSettings.screenLabel(this), true);
+        addMenuOption(currentMenuColumn, TttSettings.touchLabel(this), true);
+        addMenuOption(currentMenuColumn, TttSettings.alphaLabel(this), true);
+        addMenuOption(currentMenuColumn, TttSettings.sizeLabel(this), true);
+        addSettingNote(currentMenuColumn, "Se aplican al iniciar Tag Team. Con un mando conectado los controles táctiles se ocultan.");
+        currentMenuRoot = root;
+        menuScreen = 12;
         displayMenuRoot(root);
         applyImmersiveMode();
     }
@@ -3885,7 +3901,7 @@ public class LauncherActivity extends Activity {
     }
 
     private void onOptionSelected(TextView option) {
-        if (menuScreen >= 8 && menuScreen <= 11) TttDiagnostics.record(this, "Opción seleccionada: " + option.getText());
+        if (menuScreen >= 8 && menuScreen <= 12) TttDiagnostics.record(this, "Opción seleccionada: " + option.getText());
         else DiagnosticsManager.record("Opción seleccionada: " + option.getText());
         Object originalOption = option.getTag();
         CharSequence selectedText = originalOption instanceof CharSequence ? (CharSequence) originalOption : option.getText();
@@ -3917,6 +3933,16 @@ public class LauncherActivity extends Activity {
             showTttEngineMenu();
         } else if (menuScreen == 8 && "Archivos del juego".contentEquals(option.getText())) {
             showTttFilesMenu();
+        } else if (menuScreen == 8 && "Ajustes de TTT".contentEquals(option.getText())) {
+            showTttSettingsMenu();
+        } else if (menuScreen == 12 && option.getText().toString().startsWith("Pantalla:")) {
+            TttSettings.toggleStretch(this); showTttSettingsMenu();
+        } else if (menuScreen == 12 && option.getText().toString().startsWith("Controles táctiles:")) {
+            TttSettings.toggleTouch(this); showTttSettingsMenu();
+        } else if (menuScreen == 12 && option.getText().toString().startsWith("Opacidad de los controles:")) {
+            TttSettings.cycleAlpha(this); showTttSettingsMenu();
+        } else if (menuScreen == 12 && option.getText().toString().startsWith("Tamaño de los controles:")) {
+            TttSettings.cycleSize(this); showTttSettingsMenu();
         } else if (menuScreen == 8 && "Registros de TTT".contentEquals(option.getText())) {
             showTttLogsMenu();
         } else if (menuScreen == 11 && "Borrar registros de TTT".contentEquals(option.getText())) {
@@ -4015,7 +4041,7 @@ public class LauncherActivity extends Activity {
             showBudokaiTenkaichi3Menu();
         } else if (menuScreen == 7) {
             showLauncherPersonalizationMenu();
-        } else if (menuScreen == 9 || menuScreen == 10 || menuScreen == 11) {
+        } else if (menuScreen >= 9 && menuScreen <= 12) {
             showTenkaichiTagTeamBetaMenu();
         } else {
             showMainMenu();

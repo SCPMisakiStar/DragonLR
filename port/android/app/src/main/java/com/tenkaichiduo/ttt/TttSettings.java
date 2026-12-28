@@ -1,0 +1,44 @@
+package com.tenkaichiduo.ttt;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+/** Settings of Tenkaichi Tag Team (screen mode and on-screen controls); the engine receives them as arguments. */
+public final class TttSettings {
+    private static final String PREFS = "ttt_settings";
+    private static final String KEY_STRETCH = "screen_stretch";
+    private static final String KEY_TOUCH = "touch_enabled";
+    private static final String KEY_ALPHA = "touch_alpha";
+    private static final String KEY_SIZE = "touch_size";
+    static final int[] ALPHAS = {25, 40, 55, 70, 85, 100};
+    static final int[] SIZES = {80, 90, 100, 115, 130};
+
+    private TttSettings() { }
+
+    private static SharedPreferences prefs(Context c) { return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
+
+    public static boolean stretch(Context c) { return prefs(c).getBoolean(KEY_STRETCH, true); }
+    public static boolean touch(Context c) { return prefs(c).getBoolean(KEY_TOUCH, true); }
+    public static int alpha(Context c) { return prefs(c).getInt(KEY_ALPHA, 55); }
+    public static int size(Context c) { return prefs(c).getInt(KEY_SIZE, 100); }
+
+    public static void toggleStretch(Context c) { prefs(c).edit().putBoolean(KEY_STRETCH, !stretch(c)).apply(); }
+    public static void toggleTouch(Context c) { prefs(c).edit().putBoolean(KEY_TOUCH, !touch(c)).apply(); }
+    public static void cycleAlpha(Context c) { prefs(c).edit().putInt(KEY_ALPHA, next(ALPHAS, alpha(c))).apply(); }
+    public static void cycleSize(Context c) { prefs(c).edit().putInt(KEY_SIZE, next(SIZES, size(c))).apply(); }
+
+    private static int next(int[] values, int current) {
+        for (int i = 0; i < values.length; i++) if (values[i] == current) return values[(i + 1) % values.length];
+        return values[0];
+    }
+
+    /** Engine arguments [6..8]: screen mode, touch opacity (0 = controls off), touch size in percent. */
+    static String[] engineArgs(Context c) {
+        return new String[] {stretch(c) ? "stretch" : "fit", String.valueOf(touch(c) ? alpha(c) : 0), String.valueOf(size(c))};
+    }
+
+    public static String screenLabel(Context c) { return "Pantalla: " + (stretch(c) ? "Estirar (llena toda la pantalla)" : "Proporcional (con barras)"); }
+    public static String touchLabel(Context c) { return "Controles táctiles: " + (touch(c) ? "SÍ" : "NO"); }
+    public static String alphaLabel(Context c) { return "Opacidad de los controles: " + alpha(c) + "%"; }
+    public static String sizeLabel(Context c) { return "Tamaño de los controles: " + size(c) + "%"; }
+}
