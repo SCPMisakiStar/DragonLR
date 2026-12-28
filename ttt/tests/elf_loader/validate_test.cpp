@@ -20,8 +20,8 @@ static std::vector<uint8_t> valid_elf() {
     w32(b,84,1); w32(b,88,0x100); w32(b,92,0x08800000);
     w32(b,96,0x100); w32(b,100,0x80); w32(b,104,0x100);
     w32(b,108,5); w32(b,112,0x100);
-    w32(b,0x120+32,0x08812340);
-    w32(b,0x120+44,0x08900000); w32(b,0x120+48,0x08900020);
+    w32(b,0x100+32,0x08812340);
+    w32(b,0x100+44,0x08900000); w32(b,0x100+48,0x08900020);
     return b;
 }
 static bool rejects(std::vector<uint8_t> b) {
@@ -46,7 +46,7 @@ int main() {
     bad=b; w32(bad,92,0x09FFFFFF); if (!rejects(bad)) return 7; // PSP RAM overrun
     bad=b; w32(bad,112,3); if (!rejects(bad)) return 8; // non-power-of-two alignment
     bad=b; w32(bad,108,4); if (!rejects(bad)) return 9; // entry not executable
-    bad=b; w32(bad,0x120+48,0x10000000); if (!rejects(bad)) return 10;
+    bad=b; w32(bad,0x100+48,0x10000000); if (!rejects(bad)) return 10;
     bad=b; w32(bad,88,0xFFFFFFF0); if (!rejects(bad)) return 11; // file range overflow
     std::puts("ELF loader validation: valid image and 9 malformed variants passed");
     return 0;
