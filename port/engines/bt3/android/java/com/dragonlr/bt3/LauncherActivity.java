@@ -119,6 +119,129 @@ public class LauncherActivity extends Activity {
     private static Map<String, String> createEnglishLauncherText() {
         Map<String, String> map = new LinkedHashMap<>();
         String[][] entries = {
+            {"Info","Info"},{"Debug","Debug"},{"MISC","MISC"},{"Gameplay","Gameplay"},
+            {"Iniciar Tag Team (experimental)","Start Tag Team (experimental)"},{"Motor TTTRecomp","TTTRecomp engine"},
+            {"Archivos del juego","Game files"},{"Ajustes de TTT","TTT settings"},{"Registros de TTT","TTT logs"},
+            {"Descargar/actualizar motor","Download/update engine"},{"Estado del motor","Engine status"},{"Eliminar motor","Remove engine"},
+            {"Importar EBOOT ELF descifrado","Import decrypted EBOOT ELF"},{"Registro de actualización","Update log"},
+            {"Inicia Budokai Tenkaichi 3 con la ISO seleccionada.","Launch Budokai Tenkaichi 3 using the selected ISO."},
+            {"Administra las imágenes ISO de tu biblioteca.","Manage the ISO images in your library."},
+            {"Información técnica del dispositivo.","Device technical information."},{"Diagnóstico y métricas disponibles.","Available diagnostics and metrics."},
+            {"Registros de sesiones y errores guardados.","Saved session and error logs."},
+            {"Ajustes de inicio compartidos con el motor y el menú del juego.","Startup settings shared with the engine and in-game menu."},
+            {"La partida utilizará la instalación que esté seleccionada en Biblioteca.","The game will use the installation selected in Library."},
+            {"PERSONAJES","CHARACTERS"},{"PERSONAJE %d","CHARACTER %d"},{"EXTRAER PERSONAJE","EXTRACT CHARACTER"},
+            {"REEMPLAZAR PERSONAJE (EXPERIMENTAL)","REPLACE CHARACTER (EXPERIMENTAL)"},{"INSTALAR PAQUETE (ZIP)…","INSTALL PACKAGE (ZIP)…"},
+            {"Preparando catálogo...","Preparing catalog..."},{"No se recibió el catálogo.","Catalog was not received."},
+            {"No se recibió la ruta del paquete.","Package path was not received."},{"No se guardó ninguna referencia.","No baseline was saved."},
+            {"Referencia local guardada para la versión ","Local baseline saved for version "},
+            {"La referencia guardada no coincide con esta versión o estructura. No se comparó.","The saved baseline does not match this version or structure. No comparison was made."},
+            {"El catálogo recibido no tiene un formato válido.","The received catalog has an invalid format."},
+            {"CREAR / COMPARAR REFERENCIA LOCAL","CREATE / COMPARE LOCAL BASELINE"},
+            {"RECALCULAR HUELLAS SHA-256","RECALCULATE SHA-256 HASHES"},{"COMPROBANDO ARCHIVOS...","CHECKING FILES..."},
+            {"No se recibió la ruta del paquete.","Package path was not received."},
+            {"No se puede crear una referencia con recursos incompletos.","A baseline cannot be created while resources are incomplete."},
+            {"Se guardarán las huellas actuales de este paquete en los datos privados de la aplicación. Esta referencia representa tu aceptación local; no es una firma oficial ni demuestra el origen del paquete.","The current hashes for this package will be saved in the app's private data. This is your local acceptance record; it is not an official signature and does not prove the package's origin."},
+            {"Se eliminarán los archivos instalados de este módulo. Los demás mods no se modificarán.","The installed files for this module will be deleted. Other mods will not be changed."},
+            {"Se borrarán solo los mapas que instaló este paquete. Tus demás escenarios no se tocan.","Only the maps installed by this package will be removed. Your other stages will remain untouched."},
+            {"Se descargarán ","The following will be downloaded: "},{"No se pudo cambiar el estado del módulo.","Could not change the module state."},
+            {"No se pudo eliminar el módulo.","Could not remove the module."},{"No se encontraron paquetes válidos. Comprueba que cada carpeta incluya un character.json compatible.","No valid packages were found. Make sure each folder contains a compatible character.json."},
+            {"EXPORTAR CONFIGURACIÓN","EXPORT SETTINGS"},{"IMPORTAR CONFIGURACIÓN","IMPORT SETTINGS"},
+            {"Incluye los ajustes del juego y del Launcher (controles táctiles, sonido, capas). No incluye rutas, archivos del dispositivo, tu biblioteca ni datos de diagnóstico, así que el archivo sirve en otro teléfono.","Includes game and Launcher settings (touch controls, audio, and layers). It excludes paths, device files, your library, and diagnostic data, so the file can be used on another phone."},
+            {"Un perfil guarda todos tus ajustes actuales para volver a ellos cuando quieras. Los perfiles se guardan solo en este dispositivo; usa Exportar para llevarlos a otro.","A profile saves all your current settings so you can restore them later. Profiles are stored only on this device; use Export to transfer one to another device."},
+            {"Aplicar","Apply"},{"Reemplazar","Replace"},{"Ya existe","Already exists"},{"Nombre del perfil","Profile name"},
+            {"Guardar perfil","Save profile"},{"Guardar","Save"},{"Escribe un nombre (letras, números, espacio, . _ -).","Enter a name (letters, numbers, spaces, . _ -)."},
+            {"¿Reemplazar el perfil \"","Replace profile \""},{"Se reemplazarán tus ajustes actuales por los de ","Your current settings will be replaced with those from "},
+            {"Algunos cambios se aplican al iniciar el juego de nuevo.","Some changes take effect the next time you start the game."},
+            {"No se pudo preparar la exportación.","Could not prepare the export."},{"El perfil está dañado.","The profile is corrupted."},
+            {"No se pudo completar la acción.","Could not complete the action."},{"No se pudo guardar el perfil.","Could not save the profile."},
+            {"No se pudo aplicar la configuración.","Could not apply the settings."},{"No se pudo guardar el ajuste.","Could not save the setting."},
+            {"Ajuste guardado. Se aplicará al iniciar el juego.","Setting saved. It will take effect when the game starts."},
+            {"Configuración exportada.","Settings exported."},{"Configuración aplicada.","Settings applied."},
+            {"No se pudo acceder al almacenamiento de ajustes.","Could not access settings storage."},
+            {"Relación de aspecto","Aspect ratio"},{"4:3 · Original","4:3 · Original"},{"Estirados","Stretched"},
+            {"Resolución, calidad visual de escenarios, proporción y sincronización.","Resolution, stage visual quality, aspect ratio, and synchronization."},
+            {"Activa, desactiva y ajusta los efectos gráficos del juego.","Enable, disable, and adjust the game's visual effects."},
+            {"Controla por separado cada grupo de sonido.","Control each audio group separately."},
+            {"Personaliza los controles táctiles de la pantalla.","Customize the on-screen touch controls."},
+            {"Ajustes para equilibrar fluidez y calidad visual.","Settings to balance performance and visual quality."},
+            {"Configura el HUD, los menús y los elementos de la interfaz.","Configure the HUD, menus, and interface elements."},
+            {"Selecciona un idioma instalado para los textos del juego.","Choose an installed language for in-game text."},
+            {"Exporta, importa o guarda tu configuración como perfiles.","Export, import, or save your settings as profiles."},
+            {"Opciones que modifican los controles y la experiencia de juego.","Options that change controls and the gameplay experience."},
+            {"1x = 512 × 448 (resolución original). De 0.25x a 4x hay pasos de 0.25x; después se conservan 5x, 6x, 7x y 8x. Las escalas inferiores a 1x reducen la resolución interna.","1x = 512 × 448 (original resolution). From 0.25x to 4x, steps are 0.25x; 5x, 6x, 7x, and 8x are also available. Scales below 1x reduce internal resolution."},
+            {"Calidad de escenarios","Stage quality"},{"100% conserva los escenarios originales. Al bajar el nivel se simplifican progresivamente las texturas, elementos animados y capas visuales; 0% aplica un aspecto más plano y tipo plástico. No modifica colisiones ni funcionamiento de objetos.","100% preserves the original stages. Lower values progressively simplify textures, animated elements, and visual layers; 0% gives them a flatter, plastic-like look. Collisions and object behavior are unchanged."},
+            {"Filtrado 2D suave","Smooth 2D filtering"},{"Android mantiene el juego en pantalla completa e inmersiva.","Android keeps the game in immersive fullscreen mode."},
+            {"Reducción de efectos","Effect reduction"},{"100% conserva los efectos originales. Los niveles inferiores reducen gradualmente los filtros gráficos configurables; 0% desactiva estos filtros. El ajuste se guarda y se aplica al iniciar el juego.","100% preserves the original effects. Lower values gradually reduce configurable visual filters; 0% disables these filters. The setting is saved and applied when the game starts."},
+            {"Contorno","Outline"},{"Tinte de profundidad","Depth tint"},{"Resplandor y brillo","Glow and glare"},{"Desenfoque de distancia","Distance blur"},{"Desenfoque de movimiento","Motion blur"},{"Clima","Weather"},
+            {"La reducción de efectos también limita impactos visuales de combate. No modifica daño, colisiones ni lógica de combate. 100% conserva todos los efectos; valores menores reducen su frecuencia. Por debajo de 100% puede cambiar la apariencia.","Effect reduction also limits combat visual impacts. It does not change damage, collisions, or combat logic. 100% preserves all effects; lower values reduce their frequency. Appearance may change below 100%."},
+            {"Efectos","Effects"},{"La música sigue la velocidad del juego","Music follows game speed"},
+            {"Los niveles usan la misma escala de 0 a 200% que el menú interno, apartado Audio.","Levels use the same 0–200% scale as the in-game Audio menu."},
+            {"Búfer de audio","Audio buffer"},{"Automático (recomendado)","Automatic (recommended)"},{"256 muestras (menor latencia)","256 samples (lower latency)"},
+            {"512 muestras","512 samples"},{"1024 muestras (más estable)","1024 samples (more stable)"},
+            {"Tamaño del búfer de salida de audio. Un búfer pequeño reduce el retraso del sonido pero puede cortarse en teléfonos modestos; uno grande es más estable y retrasa un poco el sonido. Requiere reiniciar el juego.","Audio output buffer size. A smaller buffer reduces audio delay but may stutter on modest phones; a larger buffer is more stable but adds a little delay. Requires a game restart."},
+            {"Mostrar controles táctiles","Show touch controls"},{"Estilo de controles","Control style"},{"Tamaño de botones","Button size"},{"Opacidad","Opacity"},
+            {"Vibración háptica (botones táctiles)","Haptic feedback (touch buttons)"},
+            {"0 desactiva la vibración. El nivel se comparte con el menú interno del juego y solo afecta a los botones táctiles, no a la vibración del mando físico.","0 disables vibration. This level is shared with the in-game menu and affects only touch buttons, not physical controller vibration."},
+            {"DRAGONOPTIMIZATION · MÓDULO NATIVO. Requiere DragonLR 0.1.39.6-android como versión mínima. Los controles siguientes escriben bt3_settings.txt y son consumidos por el motor nativo C/C++; no se crea una segunda copia de los ajustes.","DRAGONOPTIMIZATION · NATIVE MODULE. Requires DragonLR 0.1.39.6-android or later. The controls below write to bt3_settings.txt, which is read by the native C/C++ engine; no second copy of the settings is created."},
+            {"Salto de fotogramas","Frame skipping"},{"Renderizador","Renderer"},{"Vulkan (recomendado)","Vulkan (recommended)"},{"OpenGL ES","OpenGL ES"},
+            {"Hilo de renderizado","Rendering thread"},{"Activado (recomendado)","Enabled (recommended)"},{"Desactivado","Disabled"},
+            {"En Vulkan y equipos con más de 2 núcleos lógicos, separa el envío gráfico del hilo del juego para solapar trabajo de CPU. Requiere reiniciar. OpenGL y equipos de 2 núcleos o menos lo desactivan automáticamente.","On Vulkan devices with more than 2 logical cores, graphics submission runs separately from the game thread to overlap CPU work. Requires a restart. OpenGL and devices with 2 or fewer cores disable it automatically."},
+            {"Movimiento fluido","Smooth motion"},{"Desactivado · 30 imágenes","Disabled · 30 frames"},{"60 imágenes","60 frames"},{"120 imágenes","120 frames"},{"240 imágenes","240 frames"},
+            {"Reducir el movimiento fluido si el teléfono se calienta","Reduce smooth motion if the phone heats up"},
+            {"Cuando Android indica que el teléfono está tibio, las imágenes intermedias bajan a dos por tick; si está caliente, se detienen para que el sistema no limite el rendimiento de todo el juego. Tu elección de Movimiento fluido no se modifica y las imágenes vuelven al enfriarse. Se aplica al instante.","When Android reports that the phone is warm, intermediate frames are reduced to two per tick; if it gets hot, they stop so the system does not throttle the entire game. Your Smooth Motion selection is unchanged, and intermediate frames return as the phone cools. Applies immediately."},
+            {"Compartir la copia de alfa por frame","Share alpha copy per frame"},
+            {"Hace una sola copia de los bytes alfa por frame en vez de una por cada tanda de capas que los consultan. Cada copia corta el pase de render y en la Mali de un combate pesado cuestan unos 12 ms. Solo comparte entre tandas de capas del escenario (las de la interfaz, como las barras de vida, siguen con su copia propia). Puede cambiar el aspecto de alguna capa del escenario: si lo ves, déjalo desactivado. Requiere reiniciar.","Makes one copy of alpha bytes per frame instead of one for every layer batch that requests them. Each copy interrupts the render pass and can cost about 12 ms on Mali during heavy combat. Sharing applies only to stage layer batches (interface layers such as health bars keep their own copy). It may change the appearance of some stage layers; disable it if you notice this. Requires a restart."},
+            {"Caché de estado del escenario","Stage state cache"},
+            {"Reduce el trabajo de la CPU en combate: las tiras del escenario que comparten exactamente el mismo estado se unen sin recalcularlo. No cambia la imagen, pero es nuevo; si ves algo distinto en el escenario, desactívalo.","Reduces CPU work during combat: stage strips with exactly the same state are grouped without recalculating it. It should not change the image, but this is new; disable it if you notice anything different."},
+            {"Sombreado toon de los luchadores","Fighter toon shading"},{"Activado (original)","Enabled (original)"},
+            {"Cada luchador se dibuja en dos capas: la textura y encima el sombreado toon. En un combate eso son unos mil draws por capa y en una GPU modesta (por ejemplo Adreno 610) el tiempo de GPU sigue al número de draws. Desactivado omite la segunda capa: casi la mitad de los draws de los luchadores, a cambio de perder el sombreado tipo cel. No altera la lógica del juego. Se aplica en unos segundos, incluso con el juego en segundo plano.","Each fighter is drawn in two layers: the texture and toon shading on top. In combat, that is about a thousand draws per layer, and on a modest GPU (for example, Adreno 610), GPU time scales with draw count. Disabling it skips the second layer, nearly halving fighter draws at the cost of cel shading. Game logic is unchanged. Applies within seconds, even while the game is in the background."},
+            {"Caché persistente de texturas","Persistent texture cache"},
+            {"La caché guarda en almacenamiento las texturas de reemplazo ya decodificadas y sus mipmaps para reutilizarlas al iniciar de nuevo. No almacena modelos, animaciones, colisiones ni el estado de destrucción de los escenarios. Los hashes de las texturas del juego se siguen comprobando en tiempo real. Requiere reiniciar el juego y ocupa almacenamiento adicional.","The cache stores decoded replacement textures and their mipmaps so they can be reused on the next launch. It does not store models, animations, collisions, or stage destruction state. Game texture hashes are still checked in real time. Requires a restart and uses additional storage."},
+            {"Son opciones del apartado Video del menú interno. El renderizador y el movimiento fluido pueden requerir reiniciar el juego; el movimiento fluido puede aumentar la carga y la latencia.","These options are also available under Video in the in-game menu. The renderer and Smooth Motion may require a restart; Smooth Motion can increase workload and latency."},
+            {"Estilo del HUD","HUD layout"},{"En los bordes","At the edges"},{"Barras de vida extendidas","Extended health bars"},{"Centrado · estilo 4:3","Centered · 4:3 style"},
+            {"Barras laterales","Side bars"},{"Negras","Black"},{"Borde","Border"},{"Paneles de personajes","Character panels"},
+            {"Las opciones avanzadas de fuentes y tipografías permanecen en el apartado UI del menú interno porque dependen del catálogo de fuentes nativo.","Advanced font options remain in the in-game UI section because they depend on the native font catalog."},
+            {"Remaster","Remaster"},{"Controles y HUD modernizados. La carga de ki se realiza con L2 y el panel de técnicas se abre con L1, el cambio de personajes en batallas por equipos se ejecuta L1+R1.","Modernized controls and HUD. Charge ki with L2, open the technique panel with L1, and switch characters in team battles with L1+R1."},
+            {"Estilo de controles · ","Control style · "},{"Controles clásicos","Classic controls"},{"Controles modernos","Modern controls"},
+            {"Controles clásicos: respetan los comandos originales ahora ejecutándose con L1 y su comando correspondiente.","Classic controls: preserve the original commands, now performed with L1 and the corresponding button."},
+            {"Controles modernos: los controles estándar de Sparking Zero ejecutándose con L1 presionado.","Modern controls: Sparking Zero-style standard controls performed while holding L1."},
+            {"Navegación táctil","Touch navigation"},{"Permite navegar por los menús compatibles tocando para confirmar y deslizando para cambiar de opción. Mantén pulsado o usa dos dedos para volver. No modifica los controles táctiles del combate.","Lets you navigate supported menus by tapping to confirm and swiping to change options. Long-press or use two fingers to go back. Does not change combat touch controls."},
+            {"Fila MISC en Opciones","MISC row in Options"},{"Añade una fila MISC bajo Controller en la pantalla de Opciones del juego para abrir los ajustes del puerto. Si la desactivas, no hay acceso a MISC desde esa pantalla.","Adds a MISC row under Controller on the in-game Options screen to open port settings. If disabled, MISC cannot be accessed from that screen."},
+            {"Intercambio de cuerpos de Ginyu","Ginyu body swap"},{"Cuando la Ultimate de Ginyu impacta correctamente, intercambia su cuerpo con el del rival alcanzado. Esta opción es independiente y está desactivada por defecto.","When Ginyu's Ultimate successfully hits, he swaps bodies with the opponent hit. This option is independent and disabled by default."},
+            {"Transformaciones vinculadas","Linked transformations"},{"Permite las rutas especiales: Goku SSJ3 a SSJ4, Vegeta SSJ2 a SSJ4, Gohan a Ultimate y Freezer de primera forma a forma final. Desactívala para conservar las rutas normales. Requiere Estilo Sparking Zero (Gameplay Modern).","Enables special transformation paths: Goku SSJ3 to SSJ4, Vegeta SSJ2 to SSJ4, Gohan to Ultimate, and Frieza from first form to final form. Disable it to keep the normal paths. Requires Sparking Zero Style (Modern Gameplay)."},
+            {"Modo PSP","PSP mode"},{"Controles al estilo Tenkaichi Tag Team (PSP). SELECT: transformar, combinado con el stick izquierdo para elegir la transformación. SELECT + L2: cambiar de personaje. Cruceta arriba: subir. Cruceta abajo: bajar. Cruceta a los lados: moverse como siempre. Doble toque de L2: explosión. Mantener L2: cargar ki. R2: elegir a qué compañero cambiar en un 5vs5 (cada toque pasa al siguiente; se necesitan 3 o más vivos). Se ocultan L1, R1, L3, R3 y el stick derecho. Se activa al iniciar el juego. Desactivado, todo es como siempre. No se combina con Estilo Sparking Zero.","Tenkaichi Tag Team (PSP)-style controls. SELECT: transform; combine with the left stick to choose a transformation. SELECT + L2: switch characters. D-pad up/down: move up/down. D-pad left/right: move as usual. Double-tap L2: burst. Hold L2: charge ki. R2: choose a teammate to switch to in 5v5 (each press moves to the next; at least 3 must be alive). L1, R1, L3, R3, and the right stick are hidden. Takes effect when the game starts. When disabled, controls work as usual. Cannot be combined with Sparking Zero Style."},
+            {"Un idioma son hasta tres archivos .json (etiquetas, interfaz y textos del port) con el mismo código de idioma. Impórtalos juntos; cada uno se instala en su carpeta y lo que falte se muestra en inglés. Para traducir: exporta la plantilla, cambia \"locale\" (y el nombre del archivo), \"name\" y los campos \"text\", y vuelve a importarlo.","A language can contain up to three .json files (labels, interface, and port text) with the same language code. Import them together; each is installed in its own folder, and any missing text falls back to English. To translate: export the template, change \"locale\" (and the filename), \"name\", and the \"text\" fields, then import it again."},
+            {"El idioma elegido se guarda en menu_lang, la misma preferencia que utiliza el apartado UI del menú interno. Se aplica al volver a iniciar el juego.","The selected language is saved in menu_lang, the same preference used by the in-game UI section. It takes effect the next time the game starts."},
+            {"No se encontraron paquetes de idioma adicionales en la instalación seleccionada. Usa Importar idioma para añadir uno.","No additional language packs were found in the selected installation. Use Import Language to add one."},
+            {"Selecciona primero una instalación del juego.","Select a game installation first."},{"Esa plantilla se crea al iniciar el juego una vez.","That template is created the first time you launch the game."},
+            {"¿Qué deseas hacer con este registro?","What would you like to do with this log?"},{"Compartir registro","Share log"},
+            {"No se pudo abrir el enlace de Discord.","Could not open the Discord link."},{"No se pudo acceder al portapapeles.","Could not access the clipboard."},
+            {"Información copiada.","Information copied."},{"No se pudo leer el registro.","Could not read the log."},{"Log copiado.","Log copied."},
+            {"Selecciona un vídeo MP4 compatible.","Select a compatible MP4 video."},{"No se pudo crear la carpeta del vídeo.","Could not create the video folder."},
+            {"No se pudo crear la carpeta de música.","Could not create the music folder."},{"No se pudo validar la instalación seleccionada.","Could not validate the selected installation."},
+            {"Esta ISO todavía no está extraída. Vuelve a importarla desde Biblioteca.","This ISO has not been extracted yet. Import it again from Library."},
+            {"Ya hay una importación ISO en curso.","An ISO import is already in progress."},{"No se pudo iniciar la importación ISO.","Could not start ISO import."},
+            {"No se pudo iniciar el proceso de extracción.","Could not start the extraction process."},{"COPIANDO ISO · PREPARANDO","COPYING ISO · PREPARING"},
+            {"ISO extraída y añadida a la biblioteca.","ISO extracted and added to the library."},
+            {"No se pudo acceder al almacenamiento de ajustes.","Could not access settings storage."},
+            {"El archivo no es una configuración de DragonLR.","This file is not a DragonLR settings file."},
+            {"No se pudo exportar la plantilla.","Could not export the template."},{"No se pudo exportar la plantilla.","Could not export the template."},
+            {"No se pudo importar el vídeo: ","Could not import video: "},{"No se pudo importar la canción: ","Could not import music track: "},
+            {"Vídeo del Launcher importado: ","Launcher video imported: "},{"Música del Launcher importada: ","Launcher music imported: "},
+            {"No se pudo guardar el registro.","Could not save the log."},{"Configuración exportada.","Settings exported."},
+            {"No se pudo guardar la configuración.","Could not save settings."},{"No se pudo abrir.","Could not open the file."},
+            {"No se pudo iniciar la descarga.","Could not start the download."},{"No se pudo completar la descarga.","Could not complete the download."},
+            {"Validando paquetes y recursos...","Validating packages and resources..."},{"Preparando la descarga...","Preparing download..."},
+            {"Leyendo recursos en segundo plano. Los archivos no se modifican.","Reading resources in the background. Files will not be modified."},
+            {"No se pudo acceder al almacenamiento.","Could not access storage."},{"No se pudo abrir el paquete o la carpeta de mods.","Could not open the package or mods folder."},
+            {"No se pudo leer el paquete: ","Could not read package: "},{"La instalación de la ISO falló: ","ISO installation failed: "},
+            {"No se pudo eliminar la ISO.","Could not delete the ISO."},{"No se pudo iniciar la eliminación de la ISO.","Could not start ISO deletion."},
+            {"No se pudo guardar el ajuste.","Could not save the setting."},{"No se pudo cambiar el estado del módulo.","Could not change module state."},
+            {"No se pudo iniciar el proceso de extracción.","Could not start extraction."},{"No se pudo completar la acción.","Could not complete the action."},
+            {"Abrir servidor de Discord de TenkaichiDuo","Open the TenkaichiDuo Discord server"},
+            {"Inicia Budokai Tenkaichi 3 con la ISO seleccionada.","Launch Budokai Tenkaichi 3 using the selected ISO."}
+
             {"Personalización","Customization"},{"Importar vídeo del Launcher","Import Launcher video"},
             {"Idioma del Launcher","Launcher language"},{"Idioma del juego","Game language"},{"Elige cómo se muestran los textos del Launcher. Esto no cambia el idioma del juego.","Choose the language used by the Launcher. This does not change the in-game language."},
             {"Automático (idioma del dispositivo)","Automatic (device language)"},{"Español","Spanish"},{"English","English"},
@@ -691,7 +814,7 @@ public class LauncherActivity extends Activity {
                     Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse("https://discord.gg/nAzKMSVv9G"));
                     startActivity(intent);
                 } catch (Exception error) {
-                    Toast.makeText(this, "No se pudo abrir el enlace de Discord.", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, launcherText("No se pudo abrir el enlace de Discord."), Toast.LENGTH_SHORT).show();
                 }
             });
             launcherDiscordButton.setElevation(dp(24));
@@ -825,8 +948,8 @@ public class LauncherActivity extends Activity {
     private void confirmTttRemoveEngine() {
         if (tttEngineDownloadRunning) return;
         new AlertDialog.Builder(this)
-                .setTitle("Eliminar motor")
-                .setMessage("Se borra el motor descargado. Tus archivos importados (EBOOT, ISO) se conservan. Podrás volver a descargarlo.")
+                .setTitle(launcherText("Eliminar motor"))
+                .setMessage(launcherText("Se borra el motor descargado. Tus archivos importados (EBOOT, ISO) se conservan. Podrás volver a descargarlo."))
                 .setPositiveButton("Eliminar", (d, w) -> {
                     boolean ok = TttEngineInstaller.remove(this);
                     TttDiagnostics.record(this, "Motor eliminado: " + ok);
@@ -839,8 +962,8 @@ public class LauncherActivity extends Activity {
 
     private void confirmTttClearFiles() {
         new AlertDialog.Builder(this)
-                .setTitle("Eliminar archivos importados")
-                .setMessage("Se borran el EBOOT, la ISO y los datos que el motor haya creado en tu almacenamiento privado de TTT (incluidas partidas guardadas). Esto no se puede deshacer.")
+                .setTitle(launcherText("Eliminar archivos importados"))
+                .setMessage(launcherText("Se borran el EBOOT, la ISO y los datos que el motor haya creado en tu almacenamiento privado de TTT (incluidas partidas guardadas). Esto no se puede deshacer."))
                 .setPositiveButton("Eliminar", (d, w) -> {
                     boolean ok = TttBootFileStore.clear(this);
                     TttDiagnostics.record(this, "Archivos importados eliminados: " + ok);
@@ -857,7 +980,7 @@ public class LauncherActivity extends Activity {
         if (!TttGameActivity.start(this, error)) {
             TttDiagnostics.record(this, "Inicio rechazado: " + error[0]);
             new AlertDialog.Builder(this)
-                    .setTitle("No se puede iniciar Tag Team")
+                    .setTitle(launcherText("No se puede iniciar Tag Team"))
                     .setMessage(error[0] + "\n\n" + TttBootFileStore.status(this)
                             + "\n\nEstado: motor alpha, sin verificar en dispositivo.")
                     .setPositiveButton("Aceptar", null)
@@ -923,7 +1046,7 @@ public class LauncherActivity extends Activity {
 
     private void showTttFilesStatus() {
         new AlertDialog.Builder(this)
-                .setTitle("Archivos del juego")
+                .setTitle(launcherText("Archivos del juego"))
                 .setMessage(TttBootFileStore.status(this))
                 .setPositiveButton("Aceptar", null)
                 .show();
@@ -937,7 +1060,7 @@ public class LauncherActivity extends Activity {
         status += "\n\n" + TttBootFileStore.status(this)
                 + "\n\nEstado del motor: alpha, sin verificar en dispositivo.";
         new AlertDialog.Builder(this)
-                .setTitle("Estado de TTTRecomp")
+                .setTitle(launcherText("Estado de TTTRecomp"))
                 .setMessage(status)
                 .setPositiveButton("Aceptar", null)
                 .show();
@@ -946,13 +1069,13 @@ public class LauncherActivity extends Activity {
     private void requestTttEngineDownload() {
         if (tttEngineDownloadRunning) return;
         new AlertDialog.Builder(this)
-                .setTitle("Motor TTTRecomp para Android")
-                .setMessage("Se buscará el paquete ARM64 en GitHub Releases. Se descargará fuera de la APK, se verificará su SHA-256 y se instalará en el almacenamiento privado. El EBOOT y los datos del juego no se descargan.")
+                .setTitle(launcherText("Motor TTTRecomp para Android"))
+                .setMessage(launcherText("Se buscará el paquete ARM64 en GitHub Releases. Se descargará fuera de la APK, se verificará su SHA-256 y se instalará en el almacenamiento privado. El EBOOT y los datos del juego no se descargan."))
                 .setPositiveButton("Continuar", (dialog, which) -> {
                     tttEngineDownloadRunning = true;
                     AlertDialog progress = new AlertDialog.Builder(this)
-                            .setTitle("TTTRecomp")
-                            .setMessage("Comprobando publicación y preparando la descarga…")
+                            .setTitle(launcherText("TTTRecomp"))
+                            .setMessage(launcherText("Comprobando publicación y preparando la descarga…"))
                             .setCancelable(false)
                             .create();
                     progress.show();
@@ -1000,7 +1123,7 @@ public class LauncherActivity extends Activity {
         currentMenuColumn.addView(reset, resetParams);
         reset.setOnClickListener(v -> {
             launcherLayerPrefs().edit().clear().apply();
-            Toast.makeText(this, "Capas restauradas.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, launcherText("Capas restauradas."), Toast.LENGTH_SHORT).show();
             showLauncherLayersMenu();
         });
         currentMenuRoot = root;
@@ -1261,7 +1384,7 @@ public class LauncherActivity extends Activity {
             dragonEnvironmentDownloadRunning = false;
             progress.setVisibility(View.GONE);
             status.setText("No se pudo iniciar la descarga.");
-            Toast.makeText(this, "No se pudo iniciar la descarga.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, launcherText("No se pudo iniciar la descarga."), Toast.LENGTH_LONG).show();
         }
     }
 
@@ -1476,7 +1599,7 @@ public class LauncherActivity extends Activity {
                                 Toast.LENGTH_SHORT).show();
                         showModsPanel(9);
                     } else {
-                        Toast.makeText(this, "No se pudo cambiar el estado del módulo.", Toast.LENGTH_LONG).show();
+                        Toast.makeText(this, launcherText("No se pudo cambiar el estado del módulo."), Toast.LENGTH_LONG).show();
                     }
                 });
             }
@@ -1498,14 +1621,14 @@ public class LauncherActivity extends Activity {
             if (installed) {
                 addImportAction(content, "ELIMINAR " + title.toUpperCase(java.util.Locale.ROOT), () -> new AlertDialog.Builder(this)
                         .setTitle("Eliminar " + title)
-                        .setMessage("Se eliminarán los archivos instalados de este módulo. Los demás mods no se modificarán.")
+                        .setMessage(launcherText("Se eliminarán los archivos instalados de este módulo. Los demás mods no se modificarán."))
                         .setNegativeButton("CANCELAR", null)
                         .setPositiveButton("ELIMINAR", (dialog, which) -> {
                             if (DragonEnvironmentDownloader.uninstall(this, folder)) {
                                 Toast.makeText(this, title + " eliminado.", Toast.LENGTH_SHORT).show();
                                 showModsPanel(9);
                             } else {
-                                Toast.makeText(this, "No se pudo eliminar el módulo.", Toast.LENGTH_LONG).show();
+                                Toast.makeText(this, launcherText("No se pudo eliminar el módulo."), Toast.LENGTH_LONG).show();
                             }
                         }).show());
             }
@@ -1579,14 +1702,14 @@ public class LauncherActivity extends Activity {
             if (!installedLabel.isEmpty()) {
                 addImportAction(content, "ELIMINAR " + pack.title.toUpperCase(java.util.Locale.ROOT), () -> new AlertDialog.Builder(this)
                         .setTitle("Eliminar " + pack.title)
-                        .setMessage("Se borrarán solo los mapas que instaló este paquete. Tus demás escenarios no se tocan.")
+                        .setMessage(launcherText("Se borrarán solo los mapas que instaló este paquete. Tus demás escenarios no se tocan."))
                         .setNegativeButton("CANCELAR", null)
                         .setPositiveButton("ELIMINAR", (dialog, which) -> {
                             if (StagePackDownloader.uninstall(stages, pack.id)) {
                                 Toast.makeText(this, pack.title + " eliminado.", Toast.LENGTH_SHORT).show();
                                 showModsPanel(10);
                             } else {
-                                Toast.makeText(this, "No se pudo eliminar el paquete.", Toast.LENGTH_LONG).show();
+                                Toast.makeText(this, launcherText("No se pudo eliminar el paquete."), Toast.LENGTH_LONG).show();
                             }
                         }).show());
             }
@@ -1651,7 +1774,7 @@ public class LauncherActivity extends Activity {
         for (int slot : slots) {
             String roster = CharacterExtractor.nameOf(slot);
             addPanelAction(content, roster != null ? String.format(java.util.Locale.ROOT, "%02d · %s", slot, roster.toUpperCase(java.util.Locale.ROOT)) : String.format(java.util.Locale.ROOT, "PERSONAJE %d", slot), true, () -> {
-                Toast.makeText(this, "Extrayendo el personaje " + slot + "…", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, launcherText("Extrayendo el personaje ") + slot + "…", Toast.LENGTH_SHORT).show();
                 new Thread(() -> {
                     String message;
                     try {
@@ -1664,7 +1787,7 @@ public class LauncherActivity extends Activity {
                         DiagnosticsManager.record("Error extrayendo personaje " + slot + ": " + error.getMessage());
                     }
                     String shown = message;
-                    runOnUiThread(() -> new AlertDialog.Builder(this).setTitle("Extraer personaje")
+                    runOnUiThread(() -> new AlertDialog.Builder(this).setTitle(launcherText("Extraer personaje"))
                             .setMessage(shown).setPositiveButton("Aceptar", null).show());
                 }, "dragonlr-character-extract").start();
             });
@@ -1689,8 +1812,8 @@ public class LauncherActivity extends Activity {
             String roster = CharacterExtractor.nameOf(slot);
             String label = "QUITAR · " + (roster != null ? String.format(java.util.Locale.ROOT, "%02d %s", slot, roster.toUpperCase(java.util.Locale.ROOT)) : "PERSONAJE " + slot);
             addPanelAction(content, label, true, () -> new AlertDialog.Builder(this)
-                    .setTitle("Quitar reemplazo")
-                    .setMessage("Los archivos instalados de este casillero se borran y el juego vuelve a leer los originales.")
+                    .setTitle(launcherText("Quitar reemplazo"))
+                    .setMessage(launcherText("Los archivos instalados de este casillero se borran y el juego vuelve a leer los originales."))
                     .setPositiveButton("Quitar", (dialog, which) -> {
                         CharacterReplacementInstaller.Result result = CharacterReplacementInstaller.remove(mods, slot);
                         Toast.makeText(this, result.message, Toast.LENGTH_LONG).show();
@@ -2009,8 +2132,8 @@ public class LauncherActivity extends Activity {
                                     }
                                     if (oldBaseline == null) {
                                         new AlertDialog.Builder(LauncherActivity.this)
-                                                .setTitle("Crear referencia local")
-                                                .setMessage("Se guardarán las huellas actuales de este paquete en los datos privados de la aplicación. Esta referencia representa tu aceptación local; no es una firma oficial ni demuestra el origen del paquete.")
+                                                .setTitle(launcherText("Crear referencia local"))
+                                                .setMessage(launcherText("Se guardarán las huellas actuales de este paquete en los datos privados de la aplicación. Esta referencia representa tu aceptación local; no es una firma oficial ni demuestra el origen del paquete."))
                                                 .setNegativeButton("Cancelar", (dialog, which) ->
                                                         hashStatus.setText("No se guardó ninguna referencia."))
                                                 .setPositiveButton("Guardar", (dialog, which) -> {
@@ -2174,7 +2297,7 @@ public class LauncherActivity extends Activity {
     private void importSelectedModFiles(List<Uri> uris, int section) {
         File destination = modImportDirectory(section);
         if (destination == null) {
-            Toast.makeText(this, "No se pudo determinar la carpeta de destino.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, launcherText("No se pudo determinar la carpeta de destino."), Toast.LENGTH_LONG).show();
             return;
         }
         final List<Uri> selectedUris = new ArrayList<>(uris);
@@ -2182,7 +2305,7 @@ public class LauncherActivity extends Activity {
         final android.content.ContentResolver resolver = appContext.getContentResolver();
         final File cacheDirectory = appContext.getCacheDir();
         final WeakReference<LauncherActivity> activityRef = new WeakReference<>(this);
-        Toast.makeText(this, "Importando " + modSectionName(section) + "...", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, launcherText("Importando ") + modSectionName(section) + "...", Toast.LENGTH_SHORT).show();
         startModImportWorker(() -> {
             int imported = 0;
             String failure = null;
@@ -2254,14 +2377,14 @@ public class LauncherActivity extends Activity {
     private void importModFolder(Uri treeUri, int section) {
         File destination = modImportDirectory(section);
         if (destination == null) {
-            Toast.makeText(this, "No se pudo determinar la carpeta de destino.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, launcherText("No se pudo determinar la carpeta de destino."), Toast.LENGTH_LONG).show();
             return;
         }
         final android.content.Context appContext = getApplicationContext();
         final android.content.ContentResolver resolver = appContext.getContentResolver();
         final File cacheDirectory = appContext.getCacheDir();
         final WeakReference<LauncherActivity> activityRef = new WeakReference<>(this);
-        Toast.makeText(this, "Importando carpeta de " + modSectionName(section) + "...", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, launcherText("Importando carpeta de ") + modSectionName(section) + "...", Toast.LENGTH_SHORT).show();
         startModImportWorker(() -> {
             int count = 0;
             String failure = null;
@@ -2422,14 +2545,14 @@ public class LauncherActivity extends Activity {
                     Toast.LENGTH_SHORT).show();
             showModsPanel(section);
         } catch (Exception error) {
-            Toast.makeText(this, "No se pudo cambiar el estado: " + error.getMessage(),
+            Toast.makeText(this, launcherText("No se pudo cambiar el estado: ") + error.getMessage(),
                     Toast.LENGTH_LONG).show();
         }
     }
 
     private void confirmDeleteManaged(int section, File target, String label, String luaFolder) {
         new AlertDialog.Builder(this)
-                .setTitle("Eliminar contenido")
+                .setTitle(launcherText("Eliminar contenido"))
                 .setMessage("¿Eliminar definitivamente \"" + label + "\"? Esta acción no se puede deshacer.")
                 .setNegativeButton("CANCELAR", null)
                 .setPositiveButton("ELIMINAR", (dialog, which) -> {
@@ -2448,10 +2571,10 @@ public class LauncherActivity extends Activity {
                         deleteRecursively(target);
                         if (target.exists()) throw new java.io.IOException("No se pudo eliminar el contenido.");
                         if (luaFolder != null) removeLuaModSettings(luaFolder);
-                        Toast.makeText(this, "Contenido eliminado.", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(this, launcherText("Contenido eliminado."), Toast.LENGTH_SHORT).show();
                         showModsPanel(section);
                     } catch (Exception error) {
-                        Toast.makeText(this, "No se pudo eliminar: " + error.getMessage(),
+                        Toast.makeText(this, launcherText("No se pudo eliminar: ") + error.getMessage(),
                                 Toast.LENGTH_LONG).show();
                     }
                 }).show();
@@ -2511,7 +2634,7 @@ public class LauncherActivity extends Activity {
                                         Toast.LENGTH_LONG).show();
                                 showModsPanel(1);
                             } catch (Exception error) {
-                                Toast.makeText(this, "No se pudo cambiar el estado: " + error.getMessage(),
+                                Toast.makeText(this, launcherText("No se pudo cambiar el estado: ") + error.getMessage(),
                                         Toast.LENGTH_LONG).show();
                             }
                         },
@@ -2904,7 +3027,7 @@ public class LauncherActivity extends Activity {
     private void writeEngineSettings(Map<String, String> values) {
         File file = engineSettingsFile();
         if (file == null) {
-            Toast.makeText(this, "No se pudo acceder al almacenamiento de ajustes.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, launcherText("No se pudo acceder al almacenamiento de ajustes."), Toast.LENGTH_LONG).show();
             return;
         }
         File temp = new File(file.getParentFile(), file.getName() + ".tmp");
@@ -2920,11 +3043,11 @@ public class LauncherActivity extends Activity {
             // POSIX rename replaces the destination atomically on the same filesystem.
             // If publication fails, the previous settings file remains untouched.
             android.system.Os.rename(temp.getAbsolutePath(), file.getAbsolutePath());
-            Toast.makeText(this, "Ajuste guardado. Se aplicará al iniciar el juego.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, launcherText("Ajuste guardado. Se aplicará al iniciar el juego."), Toast.LENGTH_SHORT).show();
         } catch (Exception error) {
             temp.delete();
             DiagnosticsManager.record("Error guardando ajustes: " + error.getMessage());
-            Toast.makeText(this, "No se pudo guardar el ajuste.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, launcherText("No se pudo guardar el ajuste."), Toast.LENGTH_LONG).show();
         }
     }
 
@@ -3179,15 +3302,15 @@ public class LauncherActivity extends Activity {
     private void promptExportLanguageTemplate() {
         File gameData = selectedGameDataDirectory();
         if (gameData == null) {
-            Toast.makeText(this, "Selecciona primero una instalación del juego.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, launcherText("Selecciona primero una instalación del juego."), Toast.LENGTH_LONG).show();
             return;
         }
         new AlertDialog.Builder(this)
-                .setTitle("Plantilla en inglés")
+                .setTitle(launcherText("Plantilla en inglés"))
                 .setItems(TranslationInstaller.KIND_NAMES, (dialog, which) -> {
                     File source = TranslationInstaller.source(gameData, TranslationInstaller.KINDS[which]);
                     if (!source.isFile()) {
-                        Toast.makeText(this, "Esa plantilla se crea al iniciar el juego una vez.", Toast.LENGTH_LONG).show();
+                        Toast.makeText(this, launcherText("Esa plantilla se crea al iniciar el juego una vez."), Toast.LENGTH_LONG).show();
                         return;
                     }
                     pendingTemplateSource = source;
@@ -3204,7 +3327,7 @@ public class LauncherActivity extends Activity {
     private void importLanguageFiles(List<Uri> uris) {
         File gameData = selectedGameDataDirectory();
         if (gameData == null) {
-            Toast.makeText(this, "Selecciona primero una instalación del juego.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, launcherText("Selecciona primero una instalación del juego."), Toast.LENGTH_LONG).show();
             return;
         }
         new Thread(() -> {
@@ -3224,7 +3347,7 @@ public class LauncherActivity extends Activity {
             }
             String text = report.toString().trim();
             runOnUiThread(() -> {
-                new AlertDialog.Builder(this).setTitle("Importar idioma").setMessage(text)
+                new AlertDialog.Builder(this).setTitle(launcherText("Importar idioma")).setMessage(text)
                         .setPositiveButton("Aceptar", null).show();
                 if (menuScreen == 4 && activePanel == 7) showSettingsPanel(7);
             });
@@ -3259,7 +3382,7 @@ public class LauncherActivity extends Activity {
                 startActivityForResult(create, REQUEST_EXPORT_CONFIG);
             } catch (Exception error) {
                 DiagnosticsManager.record("Error preparando exportación: " + error.getMessage());
-                Toast.makeText(this, "No se pudo preparar la exportación.", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, launcherText("No se pudo preparar la exportación."), Toast.LENGTH_LONG).show();
             }
         });
         addPanelAction(content, "IMPORTAR CONFIGURACIÓN", true, () -> {
@@ -3284,18 +3407,18 @@ public class LauncherActivity extends Activity {
                         try {
                             if (which == 0) {
                                 JSONObject root = ConfigProfiles.load(this, name);
-                                if (root == null) Toast.makeText(this, "El perfil está dañado.", Toast.LENGTH_LONG).show();
+                                if (root == null) Toast.makeText(this, launcherText("El perfil está dañado."), Toast.LENGTH_LONG).show();
                                 else confirmApplyConfig(root, "el perfil \"" + name + "\"");
                             } else if (which == 1) {
                                 ConfigProfiles.save(this, name, ConfigProfiles.snapshot(this, readEngineSettings()));
-                                Toast.makeText(this, "Perfil actualizado.", Toast.LENGTH_SHORT).show();
+                                Toast.makeText(this, launcherText("Perfil actualizado."), Toast.LENGTH_SHORT).show();
                             } else {
                                 ConfigProfiles.delete(this, name);
                                 showSettingsPanel(9);
                             }
                         } catch (Exception error) {
                             DiagnosticsManager.record("Error en el perfil: " + error.getMessage());
-                            Toast.makeText(this, "No se pudo completar la acción.", Toast.LENGTH_LONG).show();
+                            Toast.makeText(this, launcherText("No se pudo completar la acción."), Toast.LENGTH_LONG).show();
                         }
                     })
                     .setNegativeButton("Cancelar", null)
@@ -3307,29 +3430,29 @@ public class LauncherActivity extends Activity {
     private void promptSaveProfile() {
         android.widget.EditText input = new android.widget.EditText(this);
         input.setSingleLine(true);
-        input.setHint("Nombre del perfil");
+        input.setHint(launcherText("Nombre del perfil"));
         new AlertDialog.Builder(this)
-                .setTitle("Guardar perfil")
+                .setTitle(launcherText("Guardar perfil"))
                 .setView(input)
                 .setPositiveButton("Guardar", (dialog, which) -> {
                     String name = ConfigProfiles.cleanName(input.getText().toString());
                     if (name.isEmpty()) {
-                        Toast.makeText(this, "Escribe un nombre (letras, números, espacio, . _ -).", Toast.LENGTH_LONG).show();
+                        Toast.makeText(this, launcherText("Escribe un nombre (letras, números, espacio, . _ -)."), Toast.LENGTH_LONG).show();
                         return;
                     }
                     Runnable save = () -> {
                         try {
                             ConfigProfiles.save(this, name, ConfigProfiles.snapshot(this, readEngineSettings()));
-                            Toast.makeText(this, "Perfil guardado.", Toast.LENGTH_SHORT).show();
+                            Toast.makeText(this, launcherText("Perfil guardado."), Toast.LENGTH_SHORT).show();
                             showSettingsPanel(9);
                         } catch (Exception error) {
                             DiagnosticsManager.record("Error guardando perfil: " + error.getMessage());
-                            Toast.makeText(this, "No se pudo guardar el perfil.", Toast.LENGTH_LONG).show();
+                            Toast.makeText(this, launcherText("No se pudo guardar el perfil."), Toast.LENGTH_LONG).show();
                         }
                     };
                     if (ConfigProfiles.exists(this, name)) {
                         new AlertDialog.Builder(this)
-                                .setTitle("Ya existe")
+                                .setTitle(launcherText("Ya existe"))
                                 .setMessage("¿Reemplazar el perfil \"" + name + "\"?")
                                 .setPositiveButton("Reemplazar", (d, w) -> save.run())
                                 .setNegativeButton("Cancelar", null)
@@ -3344,18 +3467,18 @@ public class LauncherActivity extends Activity {
 
     private void confirmApplyConfig(JSONObject root, String origin) {
         new AlertDialog.Builder(this)
-                .setTitle("Aplicar configuración")
+                .setTitle(launcherText("Aplicar configuración"))
                 .setMessage("Se reemplazarán tus ajustes actuales por los de " + origin
                         + ". Algunos cambios se aplican al iniciar el juego de nuevo.")
                 .setPositiveButton("Aplicar", (dialog, which) -> {
                     try {
                         writeEngineSettings(ConfigProfiles.mergedEngine(root, readEngineSettings()));
                         ConfigProfiles.applyLauncher(this, root);
-                        Toast.makeText(this, "Configuración aplicada.", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(this, launcherText("Configuración aplicada."), Toast.LENGTH_SHORT).show();
                         showSettingsPanel(9);
                     } catch (Exception error) {
                         DiagnosticsManager.record("Error aplicando configuración: " + error.getMessage());
-                        Toast.makeText(this, "No se pudo aplicar la configuración.", Toast.LENGTH_LONG).show();
+                        Toast.makeText(this, launcherText("No se pudo aplicar la configuración."), Toast.LENGTH_LONG).show();
                     }
                 })
                 .setNegativeButton("Cancelar", null)
@@ -3611,11 +3734,11 @@ public class LauncherActivity extends Activity {
     private void copyText(String label, String value) {
         ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
         if (clipboard == null) {
-            Toast.makeText(this, "No se pudo acceder al portapapeles.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, launcherText("No se pudo acceder al portapapeles."), Toast.LENGTH_LONG).show();
             return;
         }
         clipboard.setPrimaryClip(ClipData.newPlainText(label, value));
-        Toast.makeText(this, "Información copiada.", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, launcherText("Información copiada."), Toast.LENGTH_SHORT).show();
     }
 
     private String buildDebugReport() {
@@ -3639,7 +3762,7 @@ public class LauncherActivity extends Activity {
 
     private void showDiagnosticReport() {
         new AlertDialog.Builder(this)
-                .setTitle("DIAGNOSTICO DEL JUEGO")
+                .setTitle(launcherText("DIAGNOSTICO DEL JUEGO"))
                 .setMessage(DiagnosticsManager.deviceInfo(this) + "\n" + buildDebugReport())
                 .setPositiveButton("COPIAR INFORME", (dialog, which) ->
                         copyText("Informe de diagnóstico", DiagnosticsManager.deviceInfo(this)
@@ -3662,11 +3785,11 @@ public class LauncherActivity extends Activity {
             String value = DiagnosticsManager.read(log);
             new AlertDialog.Builder(this)
                     .setTitle(log.getName())
-                    .setMessage("¿Qué deseas hacer con este registro?")
+                    .setMessage(launcherText("¿Qué deseas hacer con este registro?"))
                     .setPositiveButton("COPIAR", (dialog, which) -> {
                         ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
                         if (clipboard != null) clipboard.setPrimaryClip(ClipData.newPlainText(log.getName(), value));
-                        Toast.makeText(this, "Log copiado.", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(this, launcherText("Log copiado."), Toast.LENGTH_SHORT).show();
                     })
                     .setNeutralButton("COMPARTIR", (dialog, which) -> {
                         Intent share = new Intent(Intent.ACTION_SEND);
@@ -3684,7 +3807,7 @@ public class LauncherActivity extends Activity {
                         startActivityForResult(save, REQUEST_SAVE_LOG);
                     }).show();
         } catch (Exception error) {
-            Toast.makeText(this, "No se pudo leer el registro.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, launcherText("No se pudo leer el registro."), Toast.LENGTH_LONG).show();
         }
     }
 
@@ -4056,9 +4179,9 @@ public class LauncherActivity extends Activity {
     }
     private void importLauncherVideo(Uri uri) {
         String name = displayName(uri);
-        if (!name.toLowerCase(java.util.Locale.ROOT).endsWith(".mp4")) { Toast.makeText(this, "Selecciona un vídeo MP4 compatible.", Toast.LENGTH_LONG).show(); return; }
+        if (!name.toLowerCase(java.util.Locale.ROOT).endsWith(".mp4")) { Toast.makeText(this, launcherText("Selecciona un vídeo MP4 compatible."), Toast.LENGTH_LONG).show(); return; }
         File directory = new File(getExternalFilesDir(null), "launcher_video");
-        if (!directory.exists() && !directory.mkdirs()) { Toast.makeText(this, "No se pudo crear la carpeta del vídeo.", Toast.LENGTH_LONG).show(); return; }
+        if (!directory.exists() && !directory.mkdirs()) { Toast.makeText(this, launcherText("No se pudo crear la carpeta del vídeo."), Toast.LENGTH_LONG).show(); return; }
         File destination = new File(directory, "custom_background.mp4"); File temporary = new File(directory, "custom_background.mp4.tmp");
         try (InputStream input = getContentResolver().openInputStream(uri); FileOutputStream output = new FileOutputStream(temporary)) {
             if (input == null) throw new java.io.IOException("No se pudo abrir el vídeo.");
@@ -4066,8 +4189,8 @@ public class LauncherActivity extends Activity {
             if (destination.exists() && !destination.delete()) throw new java.io.IOException("No se pudo reemplazar el vídeo anterior.");
             if (!temporary.renameTo(destination)) throw new java.io.IOException("No se pudo guardar el vídeo importado.");
             launcherVideoPrefs().edit().putString(PREF_LAUNCHER_VIDEO_PATH, destination.getAbsolutePath()).putString("video_name", name).apply();
-            releaseLauncherVideoPlayback(); Toast.makeText(this, "Vídeo del Launcher importado: " + name, Toast.LENGTH_LONG).show(); showMainMenu();
-        } catch (Exception error) { temporary.delete(); Toast.makeText(this, "No se pudo importar el vídeo: " + error.getMessage(), Toast.LENGTH_LONG).show(); }
+            releaseLauncherVideoPlayback(); Toast.makeText(this, launcherText("Vídeo del Launcher importado: ") + name, Toast.LENGTH_LONG).show(); showMainMenu();
+        } catch (Exception error) { temporary.delete(); Toast.makeText(this, launcherText("No se pudo importar el vídeo: ") + error.getMessage(), Toast.LENGTH_LONG).show(); }
     }
 
     private SharedPreferences launcherMusicPrefs() {
@@ -4092,7 +4215,7 @@ public class LauncherActivity extends Activity {
         }
         File directory = new File(getExternalFilesDir(null), "launcher_music");
         if (!directory.exists() && !directory.mkdirs()) {
-            Toast.makeText(this, "No se pudo crear la carpeta de música.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, launcherText("No se pudo crear la carpeta de música."), Toast.LENGTH_LONG).show();
             return;
         }
         File destination = new File(directory, "custom_track" + extension);
@@ -4107,12 +4230,12 @@ public class LauncherActivity extends Activity {
                     destination.getAbsolutePath()).putString("track_name", name).apply();
             releaseLauncherMusic();
             startLauncherMusic();
-            Toast.makeText(this, "Música del Launcher importada: " + name,
+            Toast.makeText(this, launcherText("Música del Launcher importada: ") + name,
                     Toast.LENGTH_LONG).show();
             showMainMenu();
         } catch (Exception error) {
             destination.delete();
-            Toast.makeText(this, "No se pudo importar la canción: " + error.getMessage(),
+            Toast.makeText(this, launcherText("No se pudo importar la canción: ") + error.getMessage(),
                     Toast.LENGTH_LONG).show();
         }
     }
@@ -4240,11 +4363,11 @@ public class LauncherActivity extends Activity {
     private void confirmDeleteLibraryEntry(String name, String folder) {
         if (isoExtracting) return;
         if (folder == null || !folder.matches("iso [0-9]+")) {
-            Toast.makeText(this, "No se pudo validar la instalación seleccionada.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, launcherText("No se pudo validar la instalación seleccionada."), Toast.LENGTH_LONG).show();
             return;
         }
         new AlertDialog.Builder(this)
-                .setTitle("Eliminar ISO de la biblioteca")
+                .setTitle(launcherText("Eliminar ISO de la biblioteca"))
                 .setMessage("Se eliminará \"" + name + "\" de la biblioteca y también sus archivos de juego instalados. Esta acción no se puede deshacer.")
                 .setNegativeButton("CANCELAR", null)
                 .setPositiveButton("ELIMINAR", (dialog, which) -> {
@@ -4308,9 +4431,9 @@ public class LauncherActivity extends Activity {
                             isoExtracting = false;
                             hideExtractionProgress();
                             if (deletionError == null) {
-                                Toast.makeText(this, "ISO eliminada de la biblioteca.", Toast.LENGTH_SHORT).show();
+                                Toast.makeText(this, launcherText("ISO eliminada de la biblioteca."), Toast.LENGTH_SHORT).show();
                             } else {
-                                Toast.makeText(this, "No se pudo eliminar la ISO: "
+                                Toast.makeText(this, launcherText("No se pudo eliminar la ISO: ")
                                         + deletionError.getMessage(), Toast.LENGTH_LONG).show();
                             }
                             refreshLibraryPanel();
@@ -4322,7 +4445,7 @@ public class LauncherActivity extends Activity {
                         isoExtracting = false;
                         hideExtractionProgress();
                         DiagnosticsManager.record("No se pudo iniciar el borrado de la ISO: " + error.getMessage());
-                        Toast.makeText(this, "No se pudo iniciar la eliminación de la ISO.",
+                        Toast.makeText(this, launcherText("No se pudo iniciar la eliminación de la ISO."),
                                 Toast.LENGTH_LONG).show();
                     }
                 }).show();
@@ -4333,7 +4456,7 @@ public class LauncherActivity extends Activity {
         if (isoExtracting) return;
         libraryStore().selectFolder(folder);
         refreshLibraryPanel();
-        Toast.makeText(this, "ISO seleccionada.", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, launcherText("ISO seleccionada."), Toast.LENGTH_SHORT).show();
     }
 
     private JSONObject selectedLibraryEntry() {
@@ -4344,12 +4467,12 @@ public class LauncherActivity extends Activity {
         if (isoExtracting) return;
         JSONObject entry = selectedLibraryEntry();
         if (entry == null) {
-            Toast.makeText(this, "Primero importa y selecciona una ISO en Biblioteca.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, launcherText("Primero importa y selecciona una ISO en Biblioteca."), Toast.LENGTH_LONG).show();
             return;
         }
         String folder = entry.optString("folder", "");
         if (folder.isEmpty() || !installationManager().isInstalled(folder)) {
-            Toast.makeText(this, "Esta ISO todavía no está extraída. Vuelve a importarla desde Biblioteca.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, launcherText("Esta ISO todavía no está extraída. Vuelve a importarla desde Biblioteca."), Toast.LENGTH_LONG).show();
             return;
         }
         DiagnosticsManager.record("Iniciando juego desde la instalación: " + folder);
@@ -4390,7 +4513,7 @@ public class LauncherActivity extends Activity {
 
     private void importIso(Uri uri) {
         if (!IsoExtractionService.tryBeginRequest()) {
-            Toast.makeText(this, "Ya hay una importación ISO en curso.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, launcherText("Ya hay una importación ISO en curso."), Toast.LENGTH_SHORT).show();
             return;
         }
         final String originalName = displayName(uri);
@@ -4443,7 +4566,7 @@ public class LauncherActivity extends Activity {
                         if (current != null && !current.isFinishing() && !current.isDestroyed()) {
                             current.isoExtracting = false;
                             current.hideExtractionProgress();
-                            Toast.makeText(current, "No se pudo importar la ISO: "
+                            Toast.makeText(current, launcherText("No se pudo importar la ISO: ")
                                     + message, Toast.LENGTH_LONG).show();
                         }
                     });
@@ -4455,7 +4578,7 @@ public class LauncherActivity extends Activity {
         } catch (RuntimeException error) {
             IsoExtractionService.endRequest();
             hideExtractionProgress();
-            Toast.makeText(this, "No se pudo iniciar la importación ISO.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, launcherText("No se pudo iniciar la importación ISO."), Toast.LENGTH_LONG).show();
         }
     }
 
@@ -4510,7 +4633,7 @@ public class LauncherActivity extends Activity {
                         if (current == null || current.isFinishing() || current.isDestroyed()) return;
                         current.isoExtracting = false;
                         current.hideExtractionProgress();
-                        Toast.makeText(current, "La instalación de la ISO falló: "
+                        Toast.makeText(current, launcherText("La instalación de la ISO falló: ")
                                 + error.getMessage(), Toast.LENGTH_LONG).show();
                     });
                 }
@@ -4527,11 +4650,11 @@ public class LauncherActivity extends Activity {
                     current.isoExtracting = false;
                     current.hideExtractionProgress();
                     if (result.success) {
-                        Toast.makeText(current, "ISO extraída y añadida a la biblioteca.",
+                        Toast.makeText(current, launcherText("ISO extraída y añadida a la biblioteca."),
                                 Toast.LENGTH_LONG).show();
                         if (current.activePanel == 2) current.refreshLibraryPanel();
                     } else {
-                        Toast.makeText(current, "No se pudo extraer la ISO: "
+                        Toast.makeText(current, launcherText("No se pudo extraer la ISO: ")
                                 + (result.error.isEmpty() ? "error desconocido" : result.error),
                                 Toast.LENGTH_LONG).show();
                     }
@@ -4544,7 +4667,7 @@ public class LauncherActivity extends Activity {
             isoExtracting = false;
             IsoExtractionService.endRequest();
             hideExtractionProgress();
-            Toast.makeText(this, "No se pudo iniciar el proceso de extracción.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, launcherText("No se pudo iniciar el proceso de extracción."), Toast.LENGTH_LONG).show();
         }
     }
 
@@ -4634,7 +4757,7 @@ public class LauncherActivity extends Activity {
                     DiagnosticsManager.record("Paquete de personaje: " + result.message);
                     CharacterReplacementInstaller.Result shown = result;
                     runOnUiThread(() -> {
-                        new AlertDialog.Builder(this).setTitle("Instalar paquete de personaje")
+                        new AlertDialog.Builder(this).setTitle(launcherText("Instalar paquete de personaje"))
                                 .setMessage(shown.message + (shown.ok ? "\n\nExperimental: se aplica al iniciar el juego. Si el juego falla, quita el reemplazo desde este mismo panel." : ""))
                                 .setPositiveButton("Aceptar", null).show();
                         if (menuScreen == 3 && activePanel == 9) refreshSidePanel(9);
@@ -4653,7 +4776,7 @@ public class LauncherActivity extends Activity {
                     Toast.makeText(this, "Plantilla exportada. Traduce los campos \"text\" y cambia locale y name.", Toast.LENGTH_LONG).show();
                 } catch (Exception error) {
                     DiagnosticsManager.record("Error exportando plantilla: " + error.getMessage());
-                    Toast.makeText(this, "No se pudo exportar la plantilla.", Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, launcherText("No se pudo exportar la plantilla."), Toast.LENGTH_LONG).show();
                 }
             }
             return;
@@ -4680,10 +4803,10 @@ public class LauncherActivity extends Activity {
                 try (java.io.OutputStream output = getContentResolver().openOutputStream(data.getData(), "wt")) {
                     if (output == null) throw new java.io.IOException("No se pudo abrir el destino.");
                     output.write(json.getBytes("UTF-8"));
-                    Toast.makeText(this, "Configuración exportada.", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, launcherText("Configuración exportada."), Toast.LENGTH_SHORT).show();
                 } catch (Exception error) {
                     DiagnosticsManager.record("Error exportando configuración: " + error.getMessage());
-                    Toast.makeText(this, "No se pudo exportar la configuración.", Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, launcherText("No se pudo exportar la configuración."), Toast.LENGTH_LONG).show();
                 }
             }
             return;
@@ -4693,13 +4816,13 @@ public class LauncherActivity extends Activity {
                 try (InputStream input = getContentResolver().openInputStream(data.getData())) {
                     JSONObject root = input == null ? null : ConfigProfiles.parse(input);
                     if (root == null) {
-                        Toast.makeText(this, "El archivo no es una configuración de DragonLR.", Toast.LENGTH_LONG).show();
+                        Toast.makeText(this, launcherText("El archivo no es una configuración de DragonLR."), Toast.LENGTH_LONG).show();
                     } else {
                         confirmApplyConfig(root, "el archivo importado");
                     }
                 } catch (Exception error) {
                     DiagnosticsManager.record("Error leyendo configuración: " + error.getMessage());
-                    Toast.makeText(this, "No se pudo leer el archivo.", Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, launcherText("No se pudo leer el archivo."), Toast.LENGTH_LONG).show();
                 }
             }
             return;
@@ -4748,9 +4871,9 @@ public class LauncherActivity extends Activity {
         if (requestCode == REQUEST_SAVE_LOG && resultCode == RESULT_OK && data != null && data.getData() != null) {
             try (java.io.OutputStream output = getContentResolver().openOutputStream(data.getData())) {
                 if (output != null) output.write(pendingLogText.getBytes("UTF-8"));
-                Toast.makeText(this, "Registro guardado como .txt.", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, launcherText("Registro guardado como .txt."), Toast.LENGTH_SHORT).show();
             } catch (Exception error) {
-                Toast.makeText(this, "No se pudo guardar el registro.", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, launcherText("No se pudo guardar el registro."), Toast.LENGTH_LONG).show();
             }
             pendingLogText = "";
             return;
