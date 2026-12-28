@@ -727,6 +727,7 @@ public class LauncherActivity extends Activity {
             {"el tercer bloque no es un modelo (pmdl)","the third block is not a model (pmdl)"},
             {"Un archivo del paquete es demasiado grande.","A package file is too large."},
             {"No se pudo crear ","Could not create "},
+            {"Información del dispositivo","Device information"},
             {"No se pudo preparar la referencia local.","Could not prepare the local baseline."},
             {"No se pudo guardar la biblioteca.","Could not save the library."},
             {"Archivo demasiado grande.","File is too large."},
@@ -3652,7 +3653,7 @@ public class LauncherActivity extends Activity {
             content.addView(hint, hintParams);
         } else if (panel == 3) {
             addPanelAction(content, "COPIAR INFORMACION", true,
-                    () -> copyText("Información del dispositivo", DiagnosticsManager.deviceInfo(this)));
+                    () -> copyText(launcherText("Información del dispositivo"), launcherTextLines(DiagnosticsManager.deviceInfo(this))));
             addPanelAction(content, "ACTUALIZAR INFORMACION", true,
                     () -> refreshSidePanel(3));
             TextView info = createPanelText(DiagnosticsManager.deviceInfo(this), 12, Color.LTGRAY);
