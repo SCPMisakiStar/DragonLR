@@ -79,6 +79,155 @@ public class LauncherActivity extends Activity {
     private static final int HIGHLIGHT_COLOR = Color.rgb(255, 207, 80);
     private static final int DISABLED_COLOR = Color.rgb(195, 195, 195);
 
+    // The Launcher language is independent from the in-game language.
+    // "auto" follows Android; "es" and "en" are explicit user overrides.
+    private static final String PREFS_LAUNCHER_LANGUAGE = "dragonlr_launcher_language";
+    private static final String PREF_LAUNCHER_LANGUAGE = "language";
+
+    private String launcherLanguage() {
+        String choice = getSharedPreferences(PREFS_LAUNCHER_LANGUAGE, MODE_PRIVATE)
+                .getString(PREF_LAUNCHER_LANGUAGE, "auto");
+        if ("es".equals(choice) || "en".equals(choice)) return choice;
+        java.util.Locale deviceLocale = getResources().getConfiguration().getLocales().get(0);
+        return deviceLocale != null && "es".equals(deviceLocale.getLanguage()) ? "es" : "en";
+    }
+
+    private void setLauncherLanguage(String language) {
+        getSharedPreferences(PREFS_LAUNCHER_LANGUAGE, MODE_PRIVATE).edit()
+                .putString(PREF_LAUNCHER_LANGUAGE, language).apply();
+        // Rebuild the settings screen so both the panel and the main menu labels refresh.
+        showSettingsMenu(7);
+    }
+
+    private String launcherText(String value) {
+        if (value == null) return null;
+        if ("es".equals(launcherLanguage())) return value;
+        String translated = ENGLISH_LAUNCHER_TEXT.get(value);
+        if (translated != null) return translated;
+        return value.replace(" · ACTIVADO", " · ON")
+                .replace(" · DESACTIVADO", " · OFF")
+                .replace("ACTIVADO", "ON").replace("DESACTIVADO", "OFF")
+                .replace("INSTALADO", "INSTALLED").replace("OCULTA", "HIDDEN");
+    }
+
+    private static final Map<String, String> ENGLISH_LAUNCHER_TEXT = createEnglishLauncherText();
+
+    private static Map<String, String> createEnglishLauncherText() {
+        Map<String, String> map = new LinkedHashMap<>();
+        String[][] entries = {
+            {"Personalización","Customization"},{"Importar vídeo del Launcher","Import Launcher video"},
+            {"Idioma del Launcher","Launcher language"},{"Idioma del juego","Game language"},{"Elige cómo se muestran los textos del Launcher. Esto no cambia el idioma del juego.","Choose the language used by the Launcher. This does not change the in-game language."},
+            {"Automático (idioma del dispositivo)","Automatic (device language)"},{"Español","Spanish"},{"English","English"},
+            {"Audio del vídeo: ","Video audio: "},{"Volumen del vídeo","Video volume"},
+            {"Importar música del Launcher","Import Launcher music"},{"Audio de la música: ","Music audio: "},
+            {"Volumen de la música","Music volume"},{"Capas del Launcher","Launcher layers"},
+            {"RESTAURAR CAPAS","RESTORE LAYERS"},{"Capas restauradas.","Layers restored."},
+            {"Fondo principal","Main background"},{"Marco superior","Top frame"},{"Marco inferior","Bottom frame"},
+            {"‹  VOLVER","‹  BACK"},{"‹ VOLVER","‹ BACK"},
+            {"JUGAR","PLAY"},{"BIBLIOTECA","LIBRARY"},{"HISTORIAL","HISTORY"},{"DIAGNÓSTICO","DIAGNOSTICS"},
+            {"Personalización","Customization"},{"Jugar","Play"},{"Biblioteca","Library"},{"Gameplay","Gameplay"},
+            {"Opciones","Options"},{"Avanzado","Advanced"},{"Empezar","Start"},{"Extra","Extras"},
+            {"Mods Lua","Lua Mods"},{"Texturas","Textures"},{"Voces","Voices"},{"Escenarios","Stages"},
+            {"Musicas","Music"},{"Personajes","Characters"},{"Pantalla","Display"},{"Efectos","Effects"},
+            {"Sonido","Sound"},{"Controles","Controls"},{"Rendimiento","Performance"},{"Interfaz","Interface"},
+            {"Idioma","Language"},{"Importar/Exportar","Import/Export"},{"PANTALLA","DISPLAY"},
+            {"EFECTOS","EFFECTS"},{"SONIDO","SOUND"},{"CONTROLES","CONTROLS"},{"RENDIMIENTO","PERFORMANCE"},
+            {"INTERFAZ","INTERFACE"},{"IDIOMA","LANGUAGE"},{"IMPORTAR/EXPORTAR","IMPORT/EXPORT"},
+            {"Inicia Budokai Tenkaichi 3 con la ISO seleccionada.","Launch Budokai Tenkaichi 3 using the selected ISO."},
+            {"Administra las imágenes ISO de tu biblioteca.","Manage the ISO images in your library."},
+            {"Información técnica del dispositivo.","Device technical information."},
+            {"Diagnóstico y métricas disponibles.","Available diagnostics and metrics."},
+            {"Registros de sesiones y errores guardados.","Saved session and error logs."},
+            {"Ajustes de inicio compartidos con el motor y el menú del juego.","Startup settings shared with the engine and in-game menu."},
+            {"La partida utilizará la instalación que esté seleccionada en Biblioteca.","The game will use the installation selected in Library."},
+            {"IMPORTAR ISO","IMPORT ISO"},{"ISO IMPORTADAS","IMPORTED ISOS"},
+            {"Todavía no hay ISO en la biblioteca.","There are no ISOs in the library yet."},
+            {"ELIMINAR ISO","DELETE ISO"},{"ELIMINANDO ISO","DELETING ISO"},{"  · SELECCIONADA","  · SELECTED"},
+            {"COPIAR INFORMACION","COPY INFORMATION"},{"Información del dispositivo","Device information"},
+            {"ACTUALIZAR INFORMACION","REFRESH INFORMATION"},{"DIAGNOSTICO DEL JUEGO","GAME DIAGNOSTICS"},
+            {"ACTUALIZAR DATOS","REFRESH DATA"},{"ABRIR HISTORIAL","OPEN HISTORY"},
+            {"Todavía no hay registros guardados.","There are no saved logs yet."},
+            {"Resolución interna · ","Internal resolution · "},{"Presentación de los menús","Menu presentation"},
+            {"Proporción 4:3","4:3 aspect ratio"},{"Panorámicos (beta)","Widescreen (beta)"},
+            {"Relación de aspecto","Aspect ratio"},{"16:9 · Panorámica","16:9 · Widescreen"},
+            {"21:9 · Ultrapanorámica","21:9 · Ultrawide"},{"32:9 · Super ultrapanorámica","32:9 · Super ultrawide"},
+            {"Música","Music"},{"Sonidos del escenario","Stage sounds"},
+            {"La música sigue la velocidad del juego","Music follows game speed"},
+            {"Mostrar controles táctiles","Show touch controls"},{"Tamaño de botones","Button size"},
+            {"Vibración háptica (botones táctiles)","Haptic feedback (touch buttons)"},
+            {"Sincronización vertical (V-Sync)","Vertical sync (V-Sync)"},
+            {"Reducción de efectos","Effect reduction"},{"Tinte translúcido","Translucent tint"},
+            {"Intensidad del resplandor","Glow intensity"},{"Intensidad del brillo","Brightness intensity"},
+            {"Desenfoque de escenario nítido","Sharp stage blur"},
+            {"Selecciona un idioma instalado para los textos del juego.","Choose an installed language for in-game text."},
+            {"Exporta, importa o guarda tu configuración como perfiles.","Export, import, or save your settings as profiles."},
+            {"Opciones que modifican los controles y la experiencia de juego.","Options that change controls and the gameplay experience."},
+            {"Resolución, calidad visual de escenarios, proporción y sincronización.","Resolution, stage visual quality, aspect ratio, and synchronization."},
+            {"Activa, desactiva y ajusta los efectos gráficos del juego.","Enable, disable, and adjust the game's visual effects."},
+            {"Controla por separado cada grupo de sonido.","Control each audio group separately."},
+            {"Personaliza los controles táctiles de la pantalla.","Customize the on-screen touch controls."},
+            {"Ajustes para equilibrar fluidez y calidad visual.","Settings to balance performance and visual quality."},
+            {"Configura el HUD, los menús y los elementos de la interfaz.","Configure the HUD, menus, and interface elements."},
+            {"IMPORTAR CONFIGURACIÓN","IMPORT SETTINGS"},{"EXPORTAR CONFIGURACIÓN","EXPORT SETTINGS"},
+            {"PERFILES","PROFILES"},{"GUARDAR CONFIGURACIÓN ACTUAL…","SAVE CURRENT SETTINGS…"},
+            {"Aún no hay perfiles guardados.","There are no saved profiles yet."},
+            {"Nombre del perfil","Profile name"},{"Guardar perfil","Save profile"},
+            {"Escribe un nombre (letras, números, espacio, . _ -).","Enter a name (letters, numbers, spaces, . _ -)."},
+            {"Perfil guardado.","Profile saved."},{"Aplicar configuración","Apply settings"},
+            {"Configuración aplicada.","Settings applied."},{"Perfil actualizado.","Profile updated."},
+            {"Reemplazar con la configuración actual","Replace with current settings"},
+            {"Cancelar","Cancel"},{"CANCELAR","CANCEL"},{"ELIMINAR","DELETE"},{"Aceptar","OK"},
+            {"IMPORTAR IDIOMA…","IMPORT LANGUAGE…"},{"EXPORTAR PLANTILLA EN INGLÉS…","EXPORT ENGLISH TEMPLATE…"},
+            {"Plantilla en inglés","English template"},{"Importar idioma","Import language"},
+            {"Selecciona primero una instalación del juego.","Select a game installation first."},
+            {"ACTUALIZAR CATÁLOGO","REFRESH CATALOG"},{"PAQUETES VALIDADOS · ","VALIDATED PACKAGES · "},
+            {"AÑADIR ARCHIVO(S)","ADD FILE(S)"},{"AÑADIR CARPETA COMPLETA","ADD ENTIRE FOLDER"},
+            {"AÑADIR PAQUETE (.PAK)","ADD PACKAGE (.PAK)"},{"AÑADIR PAQUETE (CARPETA RAÍZ)","ADD PACKAGE (ROOT FOLDER)"},
+            {"DESCARGAR E INSTALAR","DOWNLOAD AND INSTALL"},{"VOLVER A DESCARGAR","DOWNLOAD AGAIN"},
+            {"VERSIONES DISPONIBLES","AVAILABLE VERSIONS"},{"Registro de actualización","Update log"},
+            {"No se pudo completar la descarga.","The download could not be completed."},
+            {"No se pudo iniciar la descarga.","The download could not be started."},
+            {"No se encontraron paquetes válidos. Comprueba que cada carpeta incluya un character.json compatible.","No valid packages were found. Make sure each folder contains a compatible character.json."},
+            {"Todavía no hay Mods Lua instalados.","There are no Lua Mods installed yet."},
+            {"Todavía no hay escenarios añadidos.","No stages have been added yet."},
+            {"Todavía no hay canciones añadidas.","No songs have been added yet."},
+            {"Todavía no hay archivos de reemplazo instalados.","No replacement files have been installed yet."},
+            {"Mostrar selector de idioma al iniciar","Show language selector on startup"},
+            {"Idioma importado: ","Language imported: "},{"No se pudo abrir.","Could not open the file."},
+            {"No se pudo exportar la plantilla.","Could not export the template."},
+            {"Opacidad · ","Opacity · "},{"Descargando ","Downloading "},{"Preparando la descarga...","Preparing download..."},
+            {"No se pudo completar la descarga.","The download could not be completed."},
+            {"No se pudo iniciar la descarga.","The download could not be started."},
+            {"Validando paquetes y recursos...","Validating packages and resources..."},
+            {"VERSIONES DISPONIBLES","AVAILABLE VERSIONS"},{"CALCULANDO SHA-256...","CALCULATING SHA-256..."},
+            {"Leyendo recursos en segundo plano. Los archivos no se modifican.","Reading resources in the background. Files will not be modified."},
+            {"CREAR / COMPARAR REFERENCIA LOCAL","CREATE / COMPARE LOCAL BASELINE"},
+            {"RECALCULAR HUELLAS SHA-256","RECALCULATE SHA-256 HASHES"},{"COMPROBANDO ARCHIVOS...","CHECKING FILES..."},
+            {"No se recibió la ruta del paquete.","The package path was not received."},
+            {"No se puede crear una referencia con recursos incompletos.","A baseline cannot be created while resources are incomplete."},
+            {"No se guardó ninguna referencia.","No baseline was saved."},
+            {"ACTUALIZAR CATÁLOGO","REFRESH CATALOG"},{"PAQUETES VALIDADOS · ","VALIDATED PACKAGES · "},
+            {"Aún no hay perfiles guardados.","There are no saved profiles yet."},
+            {"COPIAR INFORMACION","COPY INFORMATION"},{"ACTUALIZAR INFORMACION","REFRESH INFORMATION"},
+            {"DIAGNOSTICO DEL JUEGO","GAME DIAGNOSTICS"},{"ACTUALIZAR DATOS","REFRESH DATA"},
+            {"ABRIR HISTORIAL","OPEN HISTORY"},{"ACTUALIZAR HISTORIAL","REFRESH HISTORY"},
+            {"Presupuesto de creación de texturas","Texture creation budget"},
+            {"Omitir comparación de profundidad redundante (experimental)","Skip redundant depth comparison (experimental)"},
+            {"Índices VU de 16 bits (experimental)","16-bit VU indices (experimental)"},
+            {"Cadena de brillo del juego (rendimiento)","Game brightness chain (performance)"},
+            {"Caché de destinos GS para VU0 (experimental)","GS target cache for VU0 (experimental)"},
+            {"Registrar estadísticas de rendimiento","Log performance statistics"},{"Medir el tiempo de GPU","Measure GPU time"},
+            {"Resolución interna · ","Internal resolution · "},{"Mostrar controles táctiles","Show touch controls"},
+            {"Volumen del vídeo","Video volume"},{"Volumen de la música","Music volume"},
+            {"Opacidad · ","Opacity · "},{"VISIBLE","VISIBLE"},{"OCULTA","HIDDEN"},
+            {"ACTIVAR MÓDULO","ENABLE MODULE"},{"DESACTIVAR MÓDULO","DISABLE MODULE"},
+            {"NO INSTALADO","NOT INSTALLED"},{"INSTALADO","INSTALLED"},{"OCULTA","HIDDEN"}
+        };
+        for (String[] entry : entries) map.put(entry[0], entry[1]);
+        return map;
+    }
+
+
     private TextView highlightedOption;
     private FrameLayout currentMenuRoot;
     private FrameLayout launcherContentHost;
@@ -178,7 +327,8 @@ public class LauncherActivity extends Activity {
 
     private TextView createMenuOption(String label) {
         TextView option = new TextView(this);
-        option.setText(label);
+        option.setTag(label);
+        option.setText(launcherText(label));
         option.setTextColor(NORMAL_COLOR);
         option.setTextSize(17.5f);
         option.setTypeface(launcherTypeface);
@@ -442,7 +592,7 @@ public class LauncherActivity extends Activity {
 
         if (showBack) {
             TextView back = new TextView(this);
-            back.setText("‹  VOLVER");
+            back.setText(launcherText("‹  VOLVER"));
             back.setTextColor(Color.WHITE);
             back.setTextSize(9);
             back.setTypeface(launcherTypeface);
@@ -766,11 +916,11 @@ public class LauncherActivity extends Activity {
             boolean visible = !launcherLayerVisible(index);
             launcherLayerPrefs().edit().putBoolean("visible_" + id, visible).apply();
             if (launcherLayerViews[index] != null) launcherLayerViews[index].setVisibility(visible ? View.VISIBLE : View.GONE);
-            visibility.setText(visible ? "VISIBLE" : "OCULTA");
+            visibility.setText(launcherText(visible ? "VISIBLE" : "OCULTA"));
         });
         opacity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-                opacityLabel.setText("Opacidad · " + progress + "%");
+                opacityLabel.setText(launcherText("Opacidad · " + progress + "%"));
                 if (!fromUser) return;
                 launcherLayerPrefs().edit().putInt("opacity_" + id, progress).apply();
                 if (launcherLayerViews[index] != null) launcherLayerViews[index].setAlpha(progress / 100f);
@@ -826,7 +976,7 @@ public class LauncherActivity extends Activity {
         column.addView(row, params);
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-                value.setText(label + " · " + progress + "%");
+                value.setText(launcherText(label + " · " + progress + "%"));
                 if (!fromUser) return;
                 prefs.edit().putInt(key, progress).apply();
                 if (prefs == launcherVideoPrefs()) applyLauncherVideoVolume();
@@ -1251,7 +1401,7 @@ public class LauncherActivity extends Activity {
                     runOnUiThread(() -> {
                         if (isFinishing() || isDestroyed() || menuScreen != 5 || activePanel != 9
                                 || content.getParent() == null || versionStatus.getParent() != content) return;
-                        versionStatus.setText("VERSIONES DISPONIBLES");
+                        versionStatus.setText(launcherText("VERSIONES DISPONIBLES"));
                         for (int i = 0; i < versions.size(); i++) {
                             final String ref = versions.get(i);
                             String label = labels.get(i);
@@ -1453,7 +1603,7 @@ public class LauncherActivity extends Activity {
                                       FrameLayout panelRoot, TextView status, ProgressBar progress) {
         final int requestId = ++characterCatalogRequestId;
         results.removeAllViews();
-        status.setText("Validando paquetes y recursos...");
+        status.setText(launcherText("Validando paquetes y recursos..."));
         progress.setVisibility(View.VISIBLE);
         new Thread(() -> {
             String catalog = null;
@@ -1479,7 +1629,7 @@ public class LauncherActivity extends Activity {
                 try {
                     java.util.List<CharacterCatalogValidator.PackageEntry> packages =
                             CharacterCatalogValidator.parse(result);
-                    status.setText("PAQUETES VALIDADOS · " + packages.size());
+                    status.setText(launcherText("PAQUETES VALIDADOS · " + packages.size()));
                     final Typeface catalogRegularTypeface =
                             Typeface.create("sans-serif", Typeface.NORMAL);
                     if (packages.isEmpty()) {
@@ -2351,7 +2501,7 @@ public class LauncherActivity extends Activity {
 
     private TextView createPanelText(String value, int size, int color) {
         TextView text = new TextView(this);
-        text.setText(value);
+        text.setText(launcherText(value));
         text.setTextColor(color);
         text.setTextSize(size);
         text.setTypeface(launcherTypeface);
@@ -2491,7 +2641,7 @@ public class LauncherActivity extends Activity {
                     addPanelAction(content, (selected ? "✓  " : "") + name
                             + (selected ? "  · SELECCIONADA" : ""), true,
                             () -> selectLibraryEntry(folder));
-                    addPanelAction(content, "ELIMINAR ISO", false,
+                    addPanelAction(content, "ELIMINAR ISO", true,
                             () -> confirmDeleteLibraryEntry(name, folder));
                 }
             }
@@ -2678,7 +2828,7 @@ public class LauncherActivity extends Activity {
             int selected = initial;
             @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
                 selected = min + progress;
-                value.setText(label + " · " + selected + suffix);
+                value.setText(launcherText(label + " · " + selected + suffix));
             }
             @Override public void onStartTrackingTouch(SeekBar bar) { }
             @Override public void onStopTrackingTouch(SeekBar bar) {
@@ -2737,7 +2887,7 @@ public class LauncherActivity extends Activity {
             @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
                 int index = Math.max(0, Math.min(INTERNAL_RESOLUTION_Q.length - 1, progress));
                 selected = INTERNAL_RESOLUTION_Q[index];
-                value.setText("Resolución interna · " + internalResolutionLabel(selected));
+                value.setText(launcherText("Resolución interna · " + internalResolutionLabel(selected)));
             }
             @Override public void onStartTrackingTouch(SeekBar bar) { }
             @Override public void onStopTrackingTouch(SeekBar bar) {
@@ -2876,7 +3026,7 @@ public class LauncherActivity extends Activity {
             int selected = initial;
             @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
                 selected = min + progress;
-                value.setText(label + " · " + selected + suffix);
+                value.setText(launcherText(label + " · " + selected + suffix));
             }
             @Override public void onStartTrackingTouch(SeekBar bar) { }
             @Override public void onStopTrackingTouch(SeekBar bar) {
@@ -3222,6 +3372,18 @@ public class LauncherActivity extends Activity {
             addEngineToggle(content, "Modo PSP", "gameplay_ttt", 0, !modernGameplayEnabled);
             addSettingNote(content, "Controles al estilo Tenkaichi Tag Team (PSP). SELECT: transformar, combinado con el stick izquierdo para elegir la transformación. SELECT + L2: cambiar de personaje. Cruceta arriba: subir. Cruceta abajo: bajar. Cruceta a los lados: moverse como siempre. Doble toque de L2: explosión. Mantener L2: cargar ki. R2: elegir a qué compañero cambiar en un 5vs5 (cada toque pasa al siguiente; se necesitan 3 o más vivos). Se ocultan L1, R1, L3, R3 y el stick derecho. Se activa al iniciar el juego. Desactivado, todo es como siempre. No se combina con Estilo Sparking Zero.");
         } else {
+            addSettingNote(content, "Idioma del Launcher");
+            addSettingNote(content, "Elige cómo se muestran los textos del Launcher. Esto no cambia el idioma del juego.");
+            String launcherChoice = getSharedPreferences(PREFS_LAUNCHER_LANGUAGE, MODE_PRIVATE)
+                    .getString(PREF_LAUNCHER_LANGUAGE, "auto");
+            addPanelAction(content, ("auto".equals(launcherChoice) ? "✓  " : "")
+                    + "Automático (idioma del dispositivo)", true,
+                    () -> setLauncherLanguage("auto"));
+            addPanelAction(content, ("es".equals(launcherChoice) ? "✓  " : "")
+                    + "Español", true, () -> setLauncherLanguage("es"));
+            addPanelAction(content, ("en".equals(launcherChoice) ? "✓  " : "")
+                    + "English", true, () -> setLauncherLanguage("en"));
+            addSettingNote(content, "Idioma del juego");
             String current = readEngineSettings().get("menu_lang");
             if (current == null) current = "en";
             else current = current.replace("\"", "");
@@ -3611,27 +3773,29 @@ public class LauncherActivity extends Activity {
 
     private void onOptionSelected(TextView option) {
         DiagnosticsManager.record("Opción seleccionada: " + option.getText());
+        Object originalOption = option.getTag();
+        CharSequence selectedText = originalOption instanceof CharSequence ? (CharSequence) originalOption : option.getText();
         if (menuScreen == 0
-                && "Personalización".contentEquals(option.getText())) {
+                && "Personalización".contentEquals(selectedText)) {
             showLauncherPersonalizationMenu();
-        } else if (menuScreen == 6 && "Importar música del Launcher".contentEquals(option.getText())) {
+        } else if (menuScreen == 6 && "Importar música del Launcher".contentEquals(selectedText)) {
             openLauncherMusicPicker();
-        } else if (menuScreen == 6 && "Capas del Launcher".contentEquals(option.getText())) {
+        } else if (menuScreen == 6 && "Capas del Launcher".contentEquals(selectedText)) {
             showLauncherLayersMenu();
-        } else if (menuScreen == 6 && "Importar vídeo del Launcher".contentEquals(option.getText())) {
+        } else if (menuScreen == 6 && "Importar vídeo del Launcher".contentEquals(selectedText)) {
             openLauncherVideoPicker();
-        } else if (menuScreen == 6 && option.getText().toString().startsWith("Audio del vídeo:")) {
+        } else if (menuScreen == 6 && selectedText.toString().startsWith("Audio del vídeo:")) {
             boolean enabled = launcherVideoPrefs().getBoolean(PREF_LAUNCHER_VIDEO_ENABLED, false);
             launcherVideoPrefs().edit().putBoolean(PREF_LAUNCHER_VIDEO_ENABLED, !enabled).apply();
             applyLauncherVideoVolume();
             showLauncherPersonalizationMenu();
-        } else if (menuScreen == 6 && option.getText().toString().startsWith("Audio de la música:")) {
+        } else if (menuScreen == 6 && selectedText.toString().startsWith("Audio de la música:")) {
             boolean enabled = launcherMusicPrefs().getBoolean(PREF_LAUNCHER_MUSIC_ENABLED, true);
             launcherMusicPrefs().edit().putBoolean(PREF_LAUNCHER_MUSIC_ENABLED, !enabled).apply();
             applyLauncherMusicVolume();
             showLauncherPersonalizationMenu();
         } else if (menuScreen == 0
-                && "Budokai Tenkaichi 3".contentEquals(option.getText())) {
+                && "Budokai Tenkaichi 3".contentEquals(selectedText)) {
             transitionToBudokaiTenkaichi3Menu();
         } else if (menuScreen == 0
                 && "Tenkaichi Tag Team [Beta]".contentEquals(option.getText())) {
@@ -3652,53 +3816,53 @@ public class LauncherActivity extends Activity {
                 && "Estado del motor".contentEquals(option.getText())) {
             showTttEngineStatus();
         } else if (menuScreen == 1
-                && "Empezar".contentEquals(option.getText())) {
+                && "Empezar".contentEquals(selectedText)) {
             transitionToEmpezarMenu();
         } else if (menuScreen == 2
-                && "Jugar".contentEquals(option.getText())) {
+                && "Jugar".contentEquals(selectedText)) {
             showSidePanel(1);
         } else if (menuScreen == 2
-                && "Biblioteca".contentEquals(option.getText())) {
+                && "Biblioteca".contentEquals(selectedText)) {
             showSidePanel(2);
         } else if (menuScreen == 2
-                && "Gameplay".contentEquals(option.getText())) {
+                && "Gameplay".contentEquals(selectedText)) {
             showSettingsPanel(8);
         } else if (menuScreen == 2
-                && "Misc".contentEquals(option.getText())) {
+                && "Misc".contentEquals(selectedText)) {
             showSidePanel(6);
         } else if (menuScreen == 1
-                && "Mods".contentEquals(option.getText())) {
+                && "Mods".contentEquals(selectedText)) {
             transitionToModsMenu();
         } else if (menuScreen == 1
-                && "Opciones".contentEquals(option.getText())) {
+                && "Opciones".contentEquals(selectedText)) {
             transitionToSettingsMenu();
         } else if (menuScreen == 1
-                && "Avanzado".contentEquals(option.getText())) {
+                && "Avanzado".contentEquals(selectedText)) {
             transitionToAdvancedMenu();
         } else if (menuScreen == 5) {
-            if ("Extra".contentEquals(option.getText())) showModsPanel(8);
-            else if ("Mods Lua".contentEquals(option.getText())) showModsPanel(1);
-            else if ("Texturas".contentEquals(option.getText())) showModsPanel(2);
-            else if ("Voces".contentEquals(option.getText())) showModsPanel(4);
-            else if ("Escenarios".contentEquals(option.getText())) showModsPanel(5);
-            else if ("Musicas".contentEquals(option.getText())) showModsPanel(6);
-            else if ("Personajes".contentEquals(option.getText())) showModsPanel(7);
+            if ("Extra".contentEquals(selectedText)) showModsPanel(8);
+            else if ("Mods Lua".contentEquals(selectedText)) showModsPanel(1);
+            else if ("Texturas".contentEquals(selectedText)) showModsPanel(2);
+            else if ("Voces".contentEquals(selectedText)) showModsPanel(4);
+            else if ("Escenarios".contentEquals(selectedText)) showModsPanel(5);
+            else if ("Musicas".contentEquals(selectedText)) showModsPanel(6);
+            else if ("Personajes".contentEquals(selectedText)) showModsPanel(7);
             else if ("Extraer personaje".contentEquals(option.getText())) showModsPanel(11);
         } else if (menuScreen == 4) {
-            if ("Pantalla".contentEquals(option.getText())) showSettingsPanel(1);
-            else if ("Efectos".contentEquals(option.getText())) showSettingsPanel(2);
-            else if ("Sonido".contentEquals(option.getText())) showSettingsPanel(3);
-            else if ("Controles".contentEquals(option.getText())) showSettingsPanel(4);
-            else if ("Rendimiento".contentEquals(option.getText())) showSettingsPanel(5);
-            else if ("Interfaz".contentEquals(option.getText())) showSettingsPanel(6);
-            else if ("Idioma".contentEquals(option.getText())) showSettingsPanel(7);
-            else if ("Importar/Exportar".contentEquals(option.getText())) showSettingsPanel(9);
+            if ("Pantalla".contentEquals(selectedText)) showSettingsPanel(1);
+            else if ("Efectos".contentEquals(selectedText)) showSettingsPanel(2);
+            else if ("Sonido".contentEquals(selectedText)) showSettingsPanel(3);
+            else if ("Controles".contentEquals(selectedText)) showSettingsPanel(4);
+            else if ("Rendimiento".contentEquals(selectedText)) showSettingsPanel(5);
+            else if ("Interfaz".contentEquals(selectedText)) showSettingsPanel(6);
+            else if ("Idioma".contentEquals(selectedText)) showSettingsPanel(7);
+            else if ("Importar/Exportar".contentEquals(selectedText)) showSettingsPanel(9);
         } else if (menuScreen == 3) {
-            if ("Info".contentEquals(option.getText())) showSidePanel(3);
-            else if ("Debug".contentEquals(option.getText())) showSidePanel(4);
-            else if ("Historial".contentEquals(option.getText())) showSidePanel(5);
-            else if ("Diagnóstico".contentEquals(option.getText())) showSidePanel(7);
-            else if ("Experimental".contentEquals(option.getText())) showSidePanel(8);
+            if ("Info".contentEquals(selectedText)) showSidePanel(3);
+            else if ("Debug".contentEquals(selectedText)) showSidePanel(4);
+            else if ("Historial".contentEquals(selectedText)) showSidePanel(5);
+            else if ("Diagnóstico".contentEquals(selectedText)) showSidePanel(7);
+            else if ("Experimental".contentEquals(selectedText)) showSidePanel(8);
             else if ("Personajes".contentEquals(option.getText())) showSidePanel(9);
         }
     }
@@ -3935,6 +4099,9 @@ public class LauncherActivity extends Activity {
                 .setNegativeButton("CANCELAR", null)
                 .setPositiveButton("ELIMINAR", (dialog, which) -> {
                     if (isoExtracting) return;
+                    isoExtracting = true;
+                    showExtractionProgress();
+                    updateIsoProgressPhase("ELIMINANDO ISO", 0, true);
                     final android.content.Context appContext = getApplicationContext();
                     Thread deletionWorker = new Thread(() -> {
                         Exception failure = null;
@@ -3945,10 +4112,30 @@ public class LauncherActivity extends Activity {
                             File externalRoot = paths.externalGameDataDirectory();
                             File internalInstall = new File(internalRoot, folder);
                             File externalInstall = externalRoot == null ? null : new File(externalRoot, folder);
+                            long totalBytes = manager.libraryInstallDirectorySize(internalRoot, internalInstall);
+                            if (externalInstall != null) {
+                                totalBytes += manager.libraryInstallDirectorySize(externalRoot, externalInstall);
+                            }
+                            final long deletionTotal = totalBytes;
+                            final long[] deletedBytes = {0L};
+                            final java.util.concurrent.atomic.AtomicInteger lastPercent =
+                                    new java.util.concurrent.atomic.AtomicInteger(-1);
+                            InstallationManager.DeletionProgressListener progress = (deleted, total) -> {
+                                int percent = total > 0
+                                        ? (int) Math.min(100L, deleted * 100L / total) : -1;
+                                if (percent == lastPercent.getAndSet(percent)) return;
+                                runOnUiThread(() -> {
+                                    if (!isFinishing() && !isDestroyed()) {
+                                        updateIsoProgressPhase("ELIMINANDO ISO", percent, total <= 0);
+                                    }
+                                });
+                            };
 
-                            if (!manager.deleteLibraryInstallDirectory(internalRoot, internalInstall)
+                            if (!manager.deleteLibraryInstallDirectory(internalRoot, internalInstall,
+                                    progress, deletionTotal, deletedBytes)
                                     || (externalInstall != null
-                                    && !manager.deleteLibraryInstallDirectory(externalRoot, externalInstall))) {
+                                    && !manager.deleteLibraryInstallDirectory(externalRoot, externalInstall,
+                                    progress, deletionTotal, deletedBytes))) {
                                 throw new java.io.IOException("No se pudieron eliminar todos los archivos de la instalación.");
                             }
 
@@ -3968,6 +4155,8 @@ public class LauncherActivity extends Activity {
                         final Exception deletionError = failure;
                         runOnUiThread(() -> {
                             if (isFinishing() || isDestroyed()) return;
+                            isoExtracting = false;
+                            hideExtractionProgress();
                             if (deletionError == null) {
                                 Toast.makeText(this, "ISO eliminada de la biblioteca.", Toast.LENGTH_SHORT).show();
                             } else {
@@ -3980,6 +4169,8 @@ public class LauncherActivity extends Activity {
                     try {
                         deletionWorker.start();
                     } catch (RuntimeException error) {
+                        isoExtracting = false;
+                        hideExtractionProgress();
                         DiagnosticsManager.record("No se pudo iniciar el borrado de la ISO: " + error.getMessage());
                         Toast.makeText(this, "No se pudo iniciar la eliminación de la ISO.",
                                 Toast.LENGTH_LONG).show();
@@ -4242,8 +4433,8 @@ public class LauncherActivity extends Activity {
 
     private void updateIsoProgressPhase(String phase, int percent, boolean indeterminate) {
         if (extractionProgressBar == null || extractionProgressLabel == null) return;
-        extractionProgressLabel.setText(indeterminate || percent < 0
-                ? phase + " · EN CURSO" : phase + " · " + percent + "%");
+        extractionProgressLabel.setText(launcherText(indeterminate || percent < 0
+                ? phase + " · EN CURSO" : phase + " · " + percent + "%"));
         extractionProgressBar.setIndeterminate(indeterminate || percent < 0);
         if (!indeterminate && percent >= 0) extractionProgressBar.setProgress(Math.max(0, Math.min(100, percent)));
         extractionProgressView.setVisibility(View.VISIBLE);
