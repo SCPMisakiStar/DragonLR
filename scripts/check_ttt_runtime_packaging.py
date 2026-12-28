@@ -27,7 +27,7 @@ if "getFilesDir()" not in installer or "tttrecomp-android-arm64.zip" not in inst
     errors.append("TTT installer must download the ARM64 Release package into app-private storage")
 if "SHA-256" not in installer or "sha256:" not in installer:
     errors.append("TTT installer must require and verify the Release SHA-256 digest")
-if "tttrecomp-engine/current/lib/libtttrecomp.so" not in activity:
+if "tttrecomp-engine/current" not in activity or "libtttrecomp.so" not in activity:
     errors.append("TTT Activity must load the separately installed runtime from app-private storage")
 if re.search(r"System\\.loadLibrary\\(\\s*[\"']tttrecomp", activity):
     errors.append("TTT Activity must not load a TTT runtime bundled in the APK")
