@@ -30,3 +30,8 @@ Para que los contadores GS sean útiles, el registro debe incluir una sesión de
 - `texture-budget`: creación aplazada por el límite de recursos del frame.
 
 Los contadores en cero solo descartan esas rutas durante los frames registrados; no demuestran que funcionen correctamente si el defecto no se reprodujo. No se debe cambiar el comportamiento del renderizador basándose únicamente en una captura de menú.
+
+
+### OpenGL / PowerVR replacement-texture uploads
+
+PowerVR enables the GL texture-upload diagnostics automatically (or use `BT3_GL_TEX_UPLOAD_DIAG=1` on another renderer). The main GS texture cache and texture-pack mip uploads both report GL errors at the upload boundary. If any mip of a replacement pack fails, the partial GPU texture is destroyed and the original decoded GS texture is retained for that draw; the next request can retry the replacement. Look for `pack fallback=original reason=upload_failed` alongside `gl-tex-upload` stage records and the periodic `gl-tex-upload-summary` counters. This is diagnostic-mode behavior; validate it on the target PowerVR device before changing texture budgets.
