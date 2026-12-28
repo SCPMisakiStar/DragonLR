@@ -116,6 +116,8 @@ public class LauncherActivity extends Activity {
     private String launcherText(String value) {
         if (value == null) return null;
         if ("es".equals(launcherLanguage())) return value;
+        // Selected menu entries prepend a checkmark; translate the label without losing it.
+        if (value.startsWith("✓  ")) return "✓  " + launcherText(value.substring(3));
         String translated = ENGLISH_LAUNCHER_TEXT.get(value);
         if (translated != null) return translated;
         // Status dialogs often contain several independently generated Spanish lines.
