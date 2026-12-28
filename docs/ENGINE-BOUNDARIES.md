@@ -11,6 +11,7 @@ Keep one Android application and one APK, with two independently maintained game
 - `port/android/app/src/main/java/com/dragonlr/bt3/` retains BT3's launcher and game-side Android code. The launcher currently calls the TTT integration through an explicit package boundary.
 - `third_party/ttt-engine.lock` and `scripts/fetch_ttt_engine.sh` pin and fetch the TTT native engine source independently of BT3. TTT runtime binaries are installed into app-private storage and are not bundled into the base APK.
 - The manifest registers the TTT Activity by its fully qualified class name. It runs in a separate Android process from BT3.
+- `scripts/check_ttt_runtime_packaging.py` guards the downloadable-runtime invariant: the base build may package BT3 and shared SDL, but must not package `libtttrecomp.so`; the TTT installer must fetch the ARM64 Release asset, verify its published SHA-256, and install it under `getFilesDir()`.
 
 ## Non-negotiable invariants
 
@@ -23,12 +24,13 @@ Keep one Android application and one APK, with two independently maintained game
 
 ## Migration sequence
 
-1. **Android integration boundary (started):** move TTT Android classes into their own Java package and keep the BT3 launcher as a thin host entry point.
-2. **Launcher extraction:** move TTT menu, readiness, download, import, and log UI out of the large BT3 `LauncherActivity` into a TTT-facing controller/module. Keep only navigation wiring in the host.
-3. **Native target isolation:** make BT3 and TTT build targets explicit and independent. Preserve the existing BT3 build script until an equivalent target is validated.
-4. **Repository layout:** introduce top-level engine ownership directories only after include paths, generated files, asset paths, and CI dependencies have been inventoried. Avoid a blind move of `port/`.
-5. **CI isolation:** add separate build/test jobs and prove that a TTT-only change does not require BT3 compilation, and vice versa.
-6. **Integration validation:** build the single APK, verify both Activities are packaged, and test BT3 and TTT independently on a physical Android device.
+1. **Android integration boundary (started):** move TTT Android classes into their own Java package and keep the BT3 launcher as the host entry point.
+2. **Downloadable runtime boundary (guard added):** enforce that the TTT native library stays out of the base APK and is installed only from the Android ARM64 Release package.
+3. **Launcher extraction (pending):** move TTT menu, readiness, download, import, and log UI out of the large BT3 `LauncherActivity` into a TTT-facing controller/module. Keep only navigation wiring in the host.
+4. **Native target isolation:** make BT3 and TTT build targets explicit and independent. Preserve the existing BT3 build script until an equivalent target is validated.
+5. **Repository layout:** introduce top-level engine ownership directories only after include paths, generated files, asset paths, and CI dependencies have been inventoried. Avoid a blind move of `port/`.
+6. **CI isolation:** add separate build/test jobs and prove that a TTT-only change does not require BT3 compilation, and vice versa.
+7. **Integration validation:** build the single APK, verify both Activities are packaged, and test BT3 and TTT independently on a physical Android device.
 
 ## Validation status
 
