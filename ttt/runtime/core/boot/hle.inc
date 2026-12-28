@@ -329,9 +329,20 @@ static void psp_hle_(Ctx& c, int id) {
                             bool accepted = st == 1;
                             if (accepted && text[0]) { strncpy(player_name, text, 31); player_name[31] = 0; }
                             const char* q = accepted ? text : player_name;
-                            uint32_t n = (uint32_t)strlen(q);
-                            if (cap && n > cap) n = cap;
-                            for (uint32_t i = 0; i < n; i++) psp_s16(out_buf + i * 2, (uint8_t)q[i]);
+                            uint32_t n = 0;
+                            const unsigned char* src = (const unsigned char*)q;
+                            while (*src && (!cap || n < cap)) {
+                                uint32_t cp = *src++;
+                                if (cp >= 0xF0) { cp = (cp & 7u) << 18; cp |= ((uint32_t)(src[0] & 0x3Fu) << 12) | ((uint32_t)(src[1] & 0x3Fu) << 6) | (uint32_t)(src[2] & 0x3Fu); src += 3; }
+                                else if (cp >= 0xE0) { cp = (cp & 15u) << 12; cp |= ((uint32_t)(src[0] & 0x3Fu) << 6) | (uint32_t)(src[1] & 0x3Fu); src += 2; }
+                                else if (cp >= 0xC0) { cp = (cp & 31u) << 6; cp |= (uint32_t)(src[0] & 0x3Fu); src += 1; }
+                                if (cp > 0xFFFFu) {
+                                    if (cap && n + 2 > cap) break;
+                                    cp -= 0x10000u;
+                                    psp_s16(out_buf + n++ * 2, (uint16_t)(0xD800u + (cp >> 10)));
+                                    psp_s16(out_buf + n++ * 2, (uint16_t)(0xDC00u + (cp & 0x3FFu)));
+                                } else psp_s16(out_buf + n++ * 2, (uint16_t)cp);
+                            }
                             psp_s16(out_buf + n * 2, 0);
                             psp_s32(data_ptr + 36, n);
                             psp_s32(data_ptr + 44, accepted ? 1u : 0u);      // 1 accepted, 0 cancelled

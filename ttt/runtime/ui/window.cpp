@@ -1472,6 +1472,35 @@ static uint64_t android_fps_start = 0;
 static unsigned android_fps_frames = 0;
 static double android_fps_value = 0.0;
 static int android_view_w = 480, android_view_h = 272;
+static char android_osk_text[256] = {};
+static int android_osk_limit = 31;
+static int android_osk_result = 2;
+static bool android_osk_active = false;
+static void android_osk_finish(int result) {
+    if (!android_osk_active) return;
+    android_osk_result = result; android_osk_active = false;
+    if (android_window) SDL_StopTextInput(android_window);
+}
+static void android_osk_append(const char* text) {
+    if (!android_osk_active || !text) return;
+    size_t used = strlen(android_osk_text);
+    while (*text && used < sizeof(android_osk_text) - 1 && (int)used < android_osk_limit) {
+        const unsigned char* p = (const unsigned char*)text;
+        int count = p[0] < 0x80 ? 1 : (p[0] & 0xE0) == 0xC0 ? 2 : (p[0] & 0xF0) == 0xE0 ? 3 : (p[0] & 0xF8) == 0xF0 ? 4 : 0;
+        if (!count) { ++text; continue; }
+        bool valid = true;
+        for (int i = 1; i < count; ++i) if (!p[i] || (p[i] & 0xC0) != 0x80) valid = false;
+        if (!valid || used + (size_t)count > sizeof(android_osk_text) - 1 || (int)(used + (size_t)count) > android_osk_limit) break;
+        memcpy(android_osk_text + used, text, (size_t)count); used += (size_t)count;
+        android_osk_text[used] = 0; text += count;
+    }
+}
+static void android_osk_backspace() {
+    if (!android_osk_active) return;
+    size_t n = strlen(android_osk_text); if (!n) return;
+    do { --n; } while (n && (((unsigned char)android_osk_text[n] & 0xC0) == 0x80));
+    android_osk_text[n] = 0;
+}
 
 static bool android_button(SDL_GamepadButton button) {
     return android_gamepad && SDL_GetGamepadButton(android_gamepad, button);
@@ -1481,6 +1510,14 @@ static void android_poll_events() {
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
         switch (event.type) {
+            case SDL_EVENT_TEXT_INPUT: android_osk_append(event.text.text); break;
+            case SDL_EVENT_KEY_DOWN:
+                if (android_osk_active) {
+                    if (event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER) android_osk_finish(1);
+                    else if (event.key.key == SDLK_ESCAPE) android_osk_finish(2);
+                    else if (event.key.key == SDLK_BACKSPACE) android_osk_backspace();
+                }
+                break;
             case SDL_EVENT_QUIT:
             case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
                 abierta = false;
@@ -1742,12 +1779,20 @@ int psp_window_bias() { return 0; }
 bool psp_window_dump_requested() { return false; }
 bool psp_window_scene_requested() { return false; }
 bool psp_window_lod_toggle() { return false; }
-void psp_window_osk_open(const char*, const char*, int) {
+void psp_window_osk_open(const char*, const char* initial, int limit) {
+    snprintf(android_osk_text, sizeof(android_osk_text), "%s", initial ? initial : "");
+    android_osk_limit = limit > 0 ? std::min(limit, (int)sizeof(android_osk_text) - 1) : 31;
+    if ((int)strlen(android_osk_text) > android_osk_limit) android_osk_text[android_osk_limit] = 0;
+    android_osk_result = 0; android_osk_active = true;
     if (android_window) SDL_StartTextInput(android_window);
 }
 void psp_window_text_capture(int) {}
 int psp_window_text_pop() { return 0; }
-int psp_window_osk_state(char* out, int cap) { if (out && cap > 0) *out = 0; return 2; }
+int psp_window_osk_state(char* out, int cap) {
+    if (android_osk_active) return 0;
+    if (out && cap > 0) snprintf(out, (size_t)cap, "%s", android_osk_text);
+    return android_osk_result;
+}
 bool psp_window_clock_requested() { return false; }
 bool psp_window_rate_requested() { return false; }
 bool psp_window_pos_requested() { return false; }
