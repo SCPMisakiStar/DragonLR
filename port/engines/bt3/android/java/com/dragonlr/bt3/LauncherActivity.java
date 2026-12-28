@@ -536,6 +536,9 @@ public class LauncherActivity extends Activity {
             {"No se pudo crear la carpeta de idiomas.","Could not create the language folder."},{"No se pudo guardar el archivo.","Could not save the file."},
             {"No es un JSON válido.","This is not valid JSON."},{"No se pudo leer: ","Could not read: "},
             {"No se pudo crear la carpeta de registro.","Could not create the log folder."},{"No se pudo reemplazar la ISO anterior.","Could not replace the previous ISO."},
+            {"Se borran el EBOOT, la ISO y los datos que el motor haya creado en tu almacenamiento privado de TTT (incluidas partidas guardadas). Esto no se puede deshacer.","The EBOOT, ISO, and data created by the engine in your private TTT storage (including saved games) will be deleted. This cannot be undone."},
+            {"Ruta:","Path:"},{"Ruta compartida:","Shared path:"},{"Salida:","Output:"},
+            {" archivo(s) importado(s)"," file(s) imported"},{"No se pudo eliminar: ","Could not delete: "},{"No se pudo eliminar la ISO: ","Could not delete ISO: "}
             {"¿Reemplazar el perfil \"","Replace profile \""},{"\"?","\"?"},
             {". Algunos cambios se aplican al iniciar el juego de nuevo.",". Some changes take effect after restarting the game."},
             {"Estado: motor alpha, sin verificar en dispositivo.","Status: alpha engine, not verified on a device."}
