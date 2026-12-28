@@ -5185,7 +5185,7 @@ public class LauncherActivity extends Activity {
                                 Toast.makeText(this, launcherText("ISO eliminada de la biblioteca."), Toast.LENGTH_SHORT).show();
                             } else {
                                 Toast.makeText(this, launcherText("No se pudo eliminar la ISO: ")
-                                        + deletionError.getMessage(), Toast.LENGTH_LONG).show();
+                                        + launcherText(deletionError.getMessage()), Toast.LENGTH_LONG).show();
                             }
                             refreshLibraryPanel();
                         });
