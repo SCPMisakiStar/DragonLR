@@ -134,8 +134,6 @@ public class LauncherActivity extends Activity {
             {"Cada dos segundos escribe en el registro una línea por medida (busca \"perf:\"): duración del tick del juego, su trabajo propio, el fotograma del renderizador y el intervalo entre imágenes, con un pequeño histograma. Sirve para localizar tirones en combate y enviar registros; casi no consume. Se aplica al instante.","Every two seconds, writes one line per metric to the log (search for \"perf:\"): game tick duration, game-only work, renderer frame time, and frame interval, with a small histogram. Useful for locating combat stutter and sharing logs; has very low overhead. Applies immediately."},
             {"Para comparar rendimiento: activa las estadísticas, juega un combate de un minuto y envía el registro desde Historial. Cambiar de ajuste con el juego en segundo plano se aplica en un segundo.","To compare performance: enable statistics, play a one-minute battle, and share the log from History. Changing this setting while the game is in the background takes effect within one second."},
             {"Diagnóstico","Diagnostics"},{"No se pudo exportar la configuración.","Could not export settings."},
-            {"¿Eliminar definitivamente \"","Permanently delete \""},{"\"? Esta acción no se puede deshacer.","\"? This action cannot be undone."},
-            {"Se eliminará \"","\" will be removed"},{"\" de la biblioteca y también sus archivos de juego instalados. Esta acción no se puede deshacer.","\" will be removed from the library along with its installed game files. This action cannot be undone."},
 
             {"El EBOOT debe estar descifrado (ELF MIPS). El descifrado automático aún no existe. La ISO es obligatoria: el motor lee los datos del juego de ella.","The EBOOT must be decrypted (MIPS ELF). Automatic decryption is not available yet. An ISO is required because the engine reads the game data from it."},
             {"Se aplican al iniciar Tag Team. Con un mando conectado los controles táctiles se ocultan.","These settings take effect when Tag Team starts. Touch controls are hidden when a controller is connected."},
@@ -2595,7 +2593,6 @@ public class LauncherActivity extends Activity {
     private void confirmDeleteManaged(int section, File target, String label, String luaFolder) {
         new AlertDialog.Builder(this)
                 .setTitle(launcherText("Eliminar contenido"))
-                .setMessage(launcherText("¿Eliminar definitivamente \"") + label + launcherText("\"? Esta acción no se puede deshacer."))
                 .setNegativeButton(launcherText("CANCELAR"), null)
                 .setPositiveButton(launcherText("ELIMINAR"), (dialog, which) -> {
                     try {
@@ -4410,7 +4407,6 @@ public class LauncherActivity extends Activity {
         }
         new AlertDialog.Builder(this)
                 .setTitle(launcherText("Eliminar ISO de la biblioteca"))
-                .setMessage(launcherText("Se eliminará \"") + name + launcherText("\" de la biblioteca y también sus archivos de juego instalados. Esta acción no se puede deshacer."))
                 .setNegativeButton(launcherText("CANCELAR"), null)
                 .setPositiveButton(launcherText("ELIMINAR"), (dialog, which) -> {
                     if (isoExtracting) return;
