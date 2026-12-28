@@ -24,6 +24,9 @@ Para que los contadores GS sean útiles, el registro debe incluir una sesión de
 - `srcFBP` y `dstFBP`: direcciones de los framebuffers de origen y destino, además de sus índices internos.
 - `gs-skip`: totales por categoría en cada ventana de diagnóstico de 30 frames.
 - `gl-diag` / `gl-tex-upload-summary`: fallos de blit, FBO y carga de texturas en OpenGL.
-- `[media][texture] fallback=white` y `texture-budget`: motivo por el que una textura fue sustituida por blanco o aplazada.
+- `[media][texture] fallback=white reason=upload_failed`: el backend rechazó la carga; en OpenGL/PowerVR el diagnóstico captura el error GL y el caché ya no conserva esa textura incompleta.
+- `[media][texture] fallback=white` con `backend_slots`, `cache_full`, `create_budget` o `cpu_alloc`: agotamiento de slots/caché, límite por frame o fallo de memoria de CPU.
+- `gl-tex-upload`: etapa exacta (`before`, `bind-state` o `image-upload`) y código GL. Los errores `before` son previos a la carga y se registran aparte; no se atribuyen automáticamente a la nueva textura.
+- `texture-budget`: creación aplazada por el límite de recursos del frame.
 
 Los contadores en cero solo descartan esas rutas durante los frames registrados; no demuestran que funcionen correctamente si el defecto no se reprodujo. No se debe cambiar el comportamiento del renderizador basándose únicamente en una captura de menú.
