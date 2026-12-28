@@ -457,7 +457,7 @@ static GLuint sSamplers[16];
 static GLuint sWhite;
 static GLuint sUboU, sUboParams;
 static GLuint sTgCol[MAX_TARGETS], sTgAux[MAX_TARGETS], sTgDep[MAX_TARGETS], sTgFbo[MAX_TARGETS];
-static GLuint sDateCopy, sAuxCopy;
+static GLuint sDateCopy, sAuxCopy, sFeedbackCopy;
 static GLuint sScratchRead, sScratchDraw;
 static GLuint sFbTex[2], sFbFbo[2];
 static int sHasIndexed;
@@ -577,6 +577,7 @@ static void target_drop(int i) {
 static GsTex target_color(int i) { return (GsTex)sTgCol[i]; }
 static GsTex target_aux(int i) { return (GsTex)sTgAux[i]; }
 static GsTex target_depth(int i) { return (GsTex)sTgDep[i]; }
+static GsTex feedback_tex(void) { return (GsTex)sFeedbackCopy; }
 
 /* Check the actual GLES extension before choosing a compressed replacement. */
 static int tex_format_supported(int format) {
@@ -712,6 +713,9 @@ static void copies_create(void) {
     glGenTextures(1, &sAuxCopy);
     glBindTexture(GL_TEXTURE_2D, sAuxCopy);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, GS_W * SCALE, GS_H * SCALE, 0, GL_RED, GL_UNSIGNED_BYTE, NULL);
+    glGenTextures(1, &sFeedbackCopy);
+    glBindTexture(GL_TEXTURE_2D, sFeedbackCopy);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, GS_W * SCALE, GS_H * SCALE, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
 }
 
 static void scale_changed(void) {
@@ -722,7 +726,8 @@ static void scale_changed(void) {
     }
     glDeleteTextures(1, &sDateCopy);
     glDeleteTextures(1, &sAuxCopy);
-    sDateCopy = sAuxCopy = 0;
+    glDeleteTextures(1, &sFeedbackCopy);
+    sDateCopy = sAuxCopy = sFeedbackCopy = 0;
     copies_create();
 }
 
@@ -1119,7 +1124,7 @@ static void gl_destroy(void) {
     memset(sTgAux, 0, sizeof(sTgAux));
     memset(sTgDep, 0, sizeof(sTgDep));
     memset(sTgFbo, 0, sizeof(sTgFbo));
-    sDateCopy = sAuxCopy = sScratchRead = sScratchDraw = 0;
+    sDateCopy = sAuxCopy = sFeedbackCopy = sScratchRead = sScratchDraw = 0;
     memset(sFbTex, 0, sizeof(sFbTex));
     memset(sFbFbo, 0, sizeof(sFbFbo));
     sPipeCount = 0;
@@ -1359,6 +1364,27 @@ static void frame_end(void) {
             glEnable(GL_SCISSOR_TEST);
             haveScissor = 0;
             gsTargets[d->target].cleared = 1;
+            cur = -1;
+            continue;
+        }
+        if (d->native == 7) {
+            GLenum one[1] = {GL_COLOR_ATTACHMENT0};
+            if (!gsTargets[d->target].cleared || sFeedbackCopy == 0) { continue; }
+            /* Copy the live colour before the following draw samples it. This is ordered between
+               the preceding and following draws, and the full surface includes low-resolution corners. */
+            glDisable(GL_SCISSOR_TEST);
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, sTgFbo[d->target]);
+            glReadBuffer(GL_COLOR_ATTACHMENT0);
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, sScratchDraw);
+            glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sFeedbackCopy, 0);
+            glDrawBuffers(1, one);
+            glBlitFramebuffer(0, 0, GS_W * SCALE, GS_H * SCALE,
+                              0, 0, GS_W * SCALE, GS_H * SCALE, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+            gl_diag_blit(0, "feedback-color-blit", d->native, d->target, sTgFbo[d->target], sScratchDraw);
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+            glEnable(GL_SCISSOR_TEST);
+            haveScissor = 0;
             cur = -1;
             continue;
         }
@@ -1694,4 +1720,5 @@ GsBackend sGlBackend = {
     pipe_get,
     gl_target_read,
     gl_target_copy,
+    feedback_tex,
 };
