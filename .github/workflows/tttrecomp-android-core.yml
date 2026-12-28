@@ -54,6 +54,7 @@ jobs:
           test -s "$LIB"
           readelf -h "$LIB" | grep -q 'AArch64'
           nm -D --defined-only "$LIB" | grep -q 'ttt_android_run'
+          nm -D --defined-only "$LIB" | grep -q 'ttt_sdl_main'
           nm -D --defined-only "$LIB" | grep -q 'ttt_android_request_stop'
 
       # Prefix golden coverage includes swizzles, constants, and destination masks.

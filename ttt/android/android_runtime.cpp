@@ -3,6 +3,16 @@
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <csignal>
+#include <exception>
+#if defined(__ANDROID__)
+#include <unistd.h>
+#include <fcntl.h>
+#include <dlfcn.h>
+#include <ucontext.h>
+#include <android/log.h>
+#endif
 #if defined(__ANDROID__)
 extern int ttt_runtime_main(int argc, char** argv);
 #endif
@@ -28,3 +38,82 @@ int ttt_android_run(const char* eboot_path, const char* game_directory, const ch
 extern "C" __attribute__((visibility("default"))) void ttt_android_request_stop(void) { psp_request_stop(); }
 extern "C" __attribute__((visibility("default"))) int ttt_android_is_running(void) { return running.load() ? 1 : 0; }
 extern "C" __attribute__((visibility("default"))) uint32_t ttt_android_abi_version(void) { return 1; }
+
+// ---- Diagnostics: a log of its own for TTT (never mixed with the BT3 log) -----------------------------------------
+// The launcher passes the log path; stdout/stderr of the engine go there, and fatal signals / uncaught C++ exceptions
+// leave a note (signal, fault address, PC/LR relative to the library base so they can be symbolized offline).
+#if defined(__ANDROID__)
+namespace {
+int g_log_fd = -1;
+uintptr_t g_lib_base = 0;
+void log_line(const char* text) {
+    __android_log_write(ANDROID_LOG_INFO, "TTTRecomp", text);
+    if (g_log_fd >= 0) { ssize_t r = write(g_log_fd, text, strlen(text)); (void)r; }
+}
+void on_fatal_signal(int sig, siginfo_t* info, void* ctx) {
+    char buf[400];
+    uintptr_t pc = 0, lr = 0, sp = 0;
+#if defined(__aarch64__)
+    ucontext_t* uc = static_cast<ucontext_t*>(ctx);
+    pc = uc->uc_mcontext.pc; lr = uc->uc_mcontext.regs[30]; sp = uc->uc_mcontext.sp;
+#else
+    (void)ctx;
+#endif
+    snprintf(buf, sizeof(buf),
+             "\n=== SENAL NATIVA %d code=%d addr=%p ===\nlib_base=0x%lx pc=0x%lx (lib+0x%lx) lr=0x%lx (lib+0x%lx) sp=0x%lx\n",
+             sig, info ? info->si_code : 0, info ? info->si_addr : nullptr, (unsigned long)g_lib_base,
+             (unsigned long)pc, (unsigned long)(pc - g_lib_base), (unsigned long)lr, (unsigned long)(lr - g_lib_base),
+             (unsigned long)sp);
+    log_line(buf);
+    if (g_log_fd >= 0) fsync(g_log_fd);
+    signal(sig, SIG_DFL);
+    raise(sig);
+}
+void on_terminate() {
+    std::exception_ptr e = std::current_exception();
+    log_line("\n=== EXCEPCION C++ NO CAPTURADA ===\n");
+    if (e) {
+        try { std::rethrow_exception(e); }
+        catch (const std::exception& ex) { log_line(ex.what()); log_line("\n"); }
+        catch (...) { log_line("(tipo desconocido)\n"); }
+    }
+    if (g_log_fd >= 0) fsync(g_log_fd);
+    std::abort();
+}
+void setup_diagnostics(const char* path) {
+    Dl_info di;
+    if (dladdr(reinterpret_cast<void*>(&setup_diagnostics), &di)) g_lib_base = reinterpret_cast<uintptr_t>(di.dli_fbase);
+    if (path && *path) {
+        g_log_fd = open(path, O_WRONLY | O_APPEND | O_CREAT, 0644);
+        if (g_log_fd >= 0) { dup2(g_log_fd, 2); dup2(g_log_fd, 1); }   // everything the engine prints goes to the TTT log
+    }
+    setvbuf(stderr, nullptr, _IONBF, 0);
+    struct sigaction sa; memset(&sa, 0, sizeof(sa));
+    sa.sa_sigaction = on_fatal_signal; sa.sa_flags = SA_SIGINFO; sigemptyset(&sa.sa_mask);
+    const int sigs[] = {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT, SIGTRAP};
+    for (int sg : sigs) sigaction(sg, &sa, nullptr);
+    std::set_terminate(on_terminate);
+}
+}  // namespace
+#endif
+
+// Entry point for SDLActivity (SDL3 dlopens this library and calls the named function on its "SDL main" thread).
+// argv: [0]=program, [1]=EBOOT (decrypted ELF), [2]=game directory, [3]=recomp.txt, [4]=psp_nids.json, [5]=log file.
+extern "C" __attribute__((visibility("default")))
+int ttt_sdl_main(int argc, char** argv) {
+#if defined(__ANDROID__)
+    setup_diagnostics(argc > 5 ? argv[5] : nullptr);
+    char line[900];
+    snprintf(line, sizeof(line), "[TTTRecomp] ttt_sdl_main: abi=%u eboot=%s dir=%s recomp=%s nids=%s\n", ttt_android_abi_version(),
+             argc > 1 ? argv[1] : "(null)", argc > 2 ? argv[2] : "(null)", argc > 3 ? argv[3] : "(null)", argc > 4 ? argv[4] : "(null)");
+    log_line(line);
+#endif
+    if (argc < 2) { std::fprintf(stderr, "TTT Android: faltan argumentos (EBOOT)\n"); return -4; }
+    const int rc = ttt_android_run(argv[1], argc > 2 ? argv[2] : nullptr, argc > 3 ? argv[3] : nullptr, argc > 4 ? argv[4] : nullptr);
+#if defined(__ANDROID__)
+    snprintf(line, sizeof(line), "[TTTRecomp] el motor termino con codigo %d%s\n", rc,
+             rc == -2 ? " (ya estaba en ejecucion)" : rc == -3 ? " (argumentos/rutas invalidos)" : "");
+    log_line(line);
+#endif
+    return rc;
+}
