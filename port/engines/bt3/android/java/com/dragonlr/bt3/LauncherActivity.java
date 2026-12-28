@@ -572,7 +572,7 @@ public class LauncherActivity extends Activity {
             {"No se pudo crear la carpeta de idiomas.","Could not create the language folder."},{"No se pudo guardar el archivo.","Could not save the file."},
             {"No es un JSON válido.","This is not valid JSON."},{"No se pudo leer: ","Could not read: "},
             {"No se pudo crear la carpeta de registro.","Could not create the log folder."},{"No se pudo reemplazar la ISO anterior.","Could not replace the previous ISO."},
-            {"Historial","History"},{"Manifiesto detectado: ","Manifest detected: "}
+            {"Historial","History"},{"Manifiesto detectado: ","Manifest detected: "},
             {"Contenido descargable del repositorio TenkaichiDuo-Content.","Downloadable content from the TenkaichiDuo-Content repository."},
             {"Manifiesto detectado: maps.txt","Manifest detected: maps.txt"},{"Consultando versiones disponibles...","Checking available versions..."},
             {"Personaje base: ","Base character: "},{"ID: ","ID: "},{"Versión: ","Version: "},{"ID runtime: ","Runtime ID: "},
@@ -619,7 +619,7 @@ public class LauncherActivity extends Activity {
             {"No se pudo crear ","Could not create "},{"No se pudo reemplazar un archivo anterior.","Could not replace a previous file."},
             {"Estado del motor: alpha, sin verificar en dispositivo.","Engine status: alpha, not verified on a device."},
             {"DESCARGAR","DOWNLOAD"},{"Crear referencia local","Create local baseline"},
-            {"Tenkaichi Tag Team [Beta] · DESACTIVADO","Tenkaichi Tag Team [Beta] · DISABLED"}
+            {"Tenkaichi Tag Team [Beta] · DESACTIVADO","Tenkaichi Tag Team [Beta] · DISABLED"},
             {"No se pudo acceder al almacenamiento de la aplicación.","Could not access app storage."},
             {"El nombre del archivo ISO no es válido.","The ISO filename is invalid."},
             {"Ya hay una extracción ISO en ejecución.","An ISO extraction is already running."},
@@ -1559,7 +1559,7 @@ public class LauncherActivity extends Activity {
     private void showTttFilesStatus() {
         new AlertDialog.Builder(this)
                 .setTitle(launcherText("Archivos del juego"))
-                .setMessage(launcherText(TttBootFileStore.status(this)))
+                .setMessage(launcherTextLines(TttBootFileStore.status(this)))
                 .setPositiveButton(launcherText("Aceptar"), null)
                 .show();
     }
