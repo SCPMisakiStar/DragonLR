@@ -51,7 +51,7 @@ int main() {
     bad=b; w32(bad,92,0x09FFFFFF); if (!rejects(bad)) return 7; // PSP RAM overrun
     bad=b; w32(bad,112,3); if (!rejects(bad)) return 8; // non-power-of-two alignment
     bad=b; w32(bad,108,4); if (!rejects(bad)) return 9; // entry not executable
-    bad=b; w32(bad,0x100+48,0x1000); if (!rejects(bad)) return 10;
+    bad=b; w32(bad,0x100+48,0x1004); if (!rejects(bad)) return 10;
     bad=b; w32(bad,88,0xFFFFFFF0); if (!rejects(bad)) return 11; // file range overflow
     std::puts("ELF loader: segment copy, BSS zeroing, and 9 malformed images passed");
     return 0;
