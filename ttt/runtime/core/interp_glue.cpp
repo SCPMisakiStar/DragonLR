@@ -144,31 +144,57 @@ static const char* nid_name(const std::string& lib, uint32_t nid) {
     return loose ? loose->name.c_str() : "";
 }
 
-static std::string cstr_at(uint32_t va) {
-    std::string s;
-    for (int k = 0; k < 64; k++) { char ch = (char)psp_l8(va + k); if (!ch) break; s += ch; }
-    return s;
+static bool guest_range_ok(uint32_t va, uint64_t bytes) {
+    const uint64_t limit = (uint64_t)psp_mem_mask + 1u;
+    return psp_mem && (uint64_t)va <= limit && bytes <= limit - (uint64_t)va;
 }
 
-// Tabla de importaciones del modulo principal ya cargado en psp_mem (misma lectura que recompiler/elf.py).
+static bool cstr_at(uint32_t va, std::string* out) {
+    if (!out || !guest_range_ok(va, 1)) return false;
+    out->clear();
+    for (uint32_t k = 0; k < 64; ++k) {
+        if (!guest_range_ok(va + k, 1)) return false;
+        char ch = (char)psp_l8(va + k);
+        if (!ch) return !out->empty();
+        out->push_back(ch);
+    }
+    return false; // PSP library names must terminate within the bounded field.
+}
+
+// Tabla de importaciones del modulo principal ya cargado en psp_mem.
+// Rechaza cabeceras truncadas y punteros a NID/stubs fuera de la RAM guest.
 static int load_imports(uint32_t a, uint32_t fin) {
+    if (!psp_mem || (a & 3u) || (fin & 3u) || a >= fin ||
+        !guest_range_ok(a, (uint64_t)fin - a)) return -1;
     std::vector<Import> v;
     while (a < fin) {
-        uint32_t nm_ptr = psp_l32(a);
-        uint32_t tam = psp_l8(a + 8);
-        uint32_t nfun = psp_l16(a + 10);
-        uint32_t nid_tab = psp_l32(a + 12), stub_tab = psp_l32(a + 16);
+        const uint32_t remaining = fin - a;
+        if (remaining < 20u) return -1;
+        const uint32_t nm_ptr = psp_l32(a);
+        const uint32_t tam = psp_l8(a + 8);
+        const uint32_t nfun = psp_l16(a + 10);
+        const uint32_t nid_tab = psp_l32(a + 12), stub_tab = psp_l32(a + 16);
         if (tam == 0) break;
-        std::string lib = cstr_at(nm_ptr);
+        const uint64_t entry_bytes = (uint64_t)tam * 4u;
+        if (tam < 5u || entry_bytes > remaining) return -1;
+        const uint64_t nid_bytes = (uint64_t)nfun * 4u;
+        const uint64_t stub_bytes = (uint64_t)nfun * 8u;
+        if (nfun && (!guest_range_ok(nid_tab, nid_bytes) ||
+                     !guest_range_ok(stub_tab, stub_bytes))) return -1;
+        std::string lib;
+        if (!cstr_at(nm_ptr, &lib)) return -1;
         const char* libp = keep(lib);
-        for (uint32_t i = 0; i < nfun; i++) {
-            uint32_t nid = psp_l32(nid_tab + 4 * i);
-            v.push_back({libp, nid, keep(nid_name(lib, nid)), stub_tab + 8 * i});
+        for (uint32_t i = 0; i < nfun; ++i) {
+            const uint32_t nid = psp_l32(nid_tab + i * 4u);
+            v.push_back({libp, nid, keep(nid_name(lib, nid)), stub_tab + i * 8u});
         }
-        a += tam * 4;
+        a += (uint32_t)entry_bytes;
     }
-    IMPORTS = (Import*)malloc(sizeof(Import) * (v.size() ? v.size() : 1));
-    for (size_t i = 0; i < v.size(); i++) IMPORTS[i] = v[i];
+    if (v.size() > 0x7FFFFFFFu) return -1;
+    Import* imports = (Import*)malloc(sizeof(Import) * (v.size() ? v.size() : 1));
+    if (!imports) return -1;
+    for (size_t i = 0; i < v.size(); ++i) imports[i] = v[i];
+    IMPORTS = imports;
     IMPORTS_N = (int)v.size();
     return IMPORTS_N;
 }
@@ -181,10 +207,16 @@ bool psp_interp_init(const char* recomp_path, const char* nids_path, uint32_t im
     if (!imp_begin || imp_end <= imp_begin) { fprintf(stderr, "interprete: el ELF no trae tabla de importaciones\n"); return false; }
     parse_nids(nids);
     BANKS = (Bank*)calloc(MAX_BANKS, sizeof(Bank));
+    if (!BANKS) { fprintf(stderr, "interprete: sin memoria para la tabla de bancos\\n"); return false; }
     BANKS[0].nombre = "principal";
     BANKS[0].indice = -1;
     BANKS_N = 1;
     int imp = load_imports(imp_begin, imp_end);
+    if (imp < 0) {
+        fprintf(stderr, "interprete: tabla de importaciones mal formada o fuera de limites\\n");
+        free(BANKS); BANKS = nullptr; BANKS_N = 0;
+        return false;
+    }
     load_game_data(recomp);
     interp_clear();
     int marked = interp_load_config(recomp.data(), recomp.size());
