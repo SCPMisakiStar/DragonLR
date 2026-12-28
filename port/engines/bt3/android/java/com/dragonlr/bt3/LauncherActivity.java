@@ -729,7 +729,7 @@ public class LauncherActivity extends Activity {
             {"No se pudo crear ","Could not create "},
             {"No se pudo preparar la referencia local.","Could not prepare the local baseline."},
             {"No se pudo guardar la biblioteca.","Could not save the library."},
-            {"Archivo demasiado grande.","File is too large."}
+            {"Archivo demasiado grande.","File is too large."},
             {"Descarga incompleta: ","Incomplete download: "},
             {"El manifiesto contiene una ruta no permitida.","The manifest contains a disallowed path."},
             {"Los archivos descargados no contienen mapas .unk.","The downloaded files do not contain any .unk maps."},
