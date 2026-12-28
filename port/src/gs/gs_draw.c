@@ -4492,6 +4492,12 @@ void GsGpu_Quit(void) {
     sEnvRippleTexture = 0;
     sEnvRippleBackend = NULL;
 
+    /* The shared target table describes attachments owned by the backend just destroyed.
+       Drop its GS-side entries too: after a later backend restart, TargetGet must create
+       fresh colour/aux/depth attachments instead of returning an old slot as if it survived. */
+    memset(gsTargets, 0, sizeof(gsTargets));
+    gsTargetCount = 0;
+
     gs_gpu_recording_stores_destroy();
 }
 
