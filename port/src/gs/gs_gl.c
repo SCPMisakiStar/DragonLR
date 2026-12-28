@@ -286,7 +286,7 @@ static void gl_feedback_copy_failed(const char *reason, int target) {
     uint32_t fbp = target >= 0 && target < MAX_TARGETS ? gsTargets[target].fbp : UINT32_MAX;
     if (count == 1 || (count % 120u) == 0) {
         fprintf(stderr,
-                "gs-feedback-copy-failed backend=opengl frame=%u target=%d fbp=%u reason=%s count=%u\\n",
+                "gs-feedback-copy-failed backend=opengl frame=%u target=%d fbp=%u reason=%s count=%u\n",
                 gGsFrame, target, fbp, reason, count);
     }
 }
