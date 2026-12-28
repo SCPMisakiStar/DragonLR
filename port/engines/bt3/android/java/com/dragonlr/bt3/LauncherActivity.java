@@ -639,7 +639,7 @@ public class LauncherActivity extends Activity {
             {" bytes)."," bytes)."},{" ya existe un reemplazo de otro mod en "," already has another mod's replacement at "},
             {". Quítalo primero para no pisarlo.",". Remove it first to avoid overwriting it."},
             {"No se pudo crear ","Could not create "},{"No se pudo reemplazar un archivo anterior.","Could not replace a previous file."},
-            {", alpha sin verificar en dispositivo).",", alpha not verified on device)."} 
+            {", alpha sin verificar en dispositivo).",", alpha not verified on device)."},
             {" instalado en el almacenamiento privado. Alpha: audio y arranque completo sin verificar."," installed in private storage. Alpha: audio and full boot are unverified."},
             {" instalado correctamente."," installed successfully."},
             {"=== INFORMACION DEL DISPOSITIVO ===","=== DEVICE INFORMATION ==="},{"Fabricante: ","Manufacturer: "},
