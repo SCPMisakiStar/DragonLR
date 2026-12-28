@@ -2302,12 +2302,20 @@ static GsTex texture_get(int ctx) {
                 fclose(df);
             }
         }
+        int uploaded;
         if (gDrawTexProfileActive) {
             uint64_t uploadStart = gpu_now();
-            sBackend->texUpload(t->tex, 0, rw, rh, GS_TEXFMT_RGBA8, px, rw * rh * 4);
+            uploaded = sBackend->texUpload(t->tex, 0, rw, rh, GS_TEXFMT_RGBA8, px, rw * rh * 4);
             gDrawTexUploadNs += gpu_now() - uploadStart;
         } else {
-            sBackend->texUpload(t->tex, 0, rw, rh, GS_TEXFMT_RGBA8, px, rw * rh * 4);
+            uploaded = sBackend->texUpload(t->tex, 0, rw, rh, GS_TEXFMT_RGBA8, px, rw * rh * 4);
+        }
+        if (!uploaded) {
+            /* The backend owns px even when an upload is rejected. Do not cache an
+               uninitialized GPU image: destroy it and use the explicit white fallback. */
+            sBackend->texDestroy(t->tex);
+            texture_fallback_log("upload_failed", t0, tw, th, bits);
+            return gsWhite;
         }
     }
     gsTexCount++;
