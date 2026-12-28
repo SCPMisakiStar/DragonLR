@@ -40,6 +40,7 @@ static int sActive, sMe, sSession;
 static int sConnecting, sHaveRemote;
 static int sHaveAck;
 static int sTickMapReady;
+static int sTickRebasePending;
 static unsigned sTickLocalBase, sTickRemoteBase;
 static uint64_t sConnectDeadline, sHandshakeDeadline, sLastHello;
 static unsigned sTick;
@@ -255,6 +256,7 @@ static void bt_session_begin(int role, const char *address, int port) {
     (void)port;
     sActive = sSession = 0;
     sTickMapReady = 0;
+    sTickRebasePending = 0;
     sTickLocalBase = sTickRemoteBase = 0;
     sMe = role == 1 ? 0 : 1;
     sConnecting = 0;
@@ -395,6 +397,7 @@ static int bt_sync_ticks(unsigned local_tick, uint8_t *early_pad,
     sTickLocalBase = local_tick;
     sTickRemoteBase = remote_tick;
     sTickMapReady = 1;
+    sTickRebasePending = !*have_early;
     if (*have_early) {
         uint8_t ack[BTL_FRAME_BYTES];
         make_packet(ack, BTL_ACK, *early_tick, NULL);
@@ -419,6 +422,16 @@ static int bt_remote_tick_matches(unsigned local_tick, unsigned remote_tick) {
     if (local_tick < sTickLocalBase &&
         sTickLocalBase - local_tick > bt_tick_reset_margin(sTickLocalBase)) return 0;
     if (local_tick < sTickLocalBase) return 0;
+    if (sTickRebasePending) {
+        /* Map this peer's current engine tick to the first peer tick observed
+           after the shared reset barrier; the opposite peer does the inverse. */
+        sTickLocalBase = local_tick;
+        sTickRemoteBase = remote_tick;
+        sTickRebasePending = 0;
+        fprintf(stderr, "bt3: [CONEXION][BLUETOOTH] fase ajustada local=%u remoto=%u\\n",
+                local_tick, remote_tick);
+        return 1;
+    }
     expected = sTickRemoteBase + (local_tick - sTickLocalBase);
     return remote_tick == expected;
 }
@@ -477,7 +490,7 @@ static void bt_begin_tick(unsigned tick) {
                 } else if (type == BTL_INPUT && bt_remote_tick_matches(tick, remote_tick)) {
                     memcpy(sRemote, remote + BTL_HEADER_BYTES, BTL_PAD_BYTES);
                     sHaveRemote = 1;
-                    make_packet(packet, BTL_ACK, tick, NULL);
+                    make_packet(packet, BTL_ACK, remote_tick, NULL);
                     if (!bridge_write(packet)) break;
                     make_packet(packet, BTL_INPUT, tick, sLocal);
                 }
