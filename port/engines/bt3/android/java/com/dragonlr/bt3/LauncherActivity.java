@@ -135,7 +135,7 @@ public class LauncherActivity extends Activity {
             {"Para comparar rendimiento: activa las estadísticas, juega un combate de un minuto y envía el registro desde Historial. Cambiar de ajuste con el juego en segundo plano se aplica en un segundo.","To compare performance: enable statistics, play a one-minute battle, and share the log from History. Changing this setting while the game is in the background takes effect within one second."},
             {"Diagnóstico","Diagnostics"},{"No se pudo exportar la configuración.","Could not export settings."},
             {"¿Eliminar definitivamente \"","Permanently delete \""},{"\"? Esta acción no se puede deshacer.","\"? This action cannot be undone."},
-            {"Se eliminará \"","\" will be removed"},{"\" de la biblioteca y también sus archivos de juego instalados. Esta acción no se puede deshacer.","\" will be removed from the library along with its installed game files. This action cannot be undone."}
+            {"Se eliminará \"","\" will be removed"},{"\" de la biblioteca y también sus archivos de juego instalados. Esta acción no se puede deshacer.","\" will be removed from the library along with its installed game files. This action cannot be undone."},
 
             {"El EBOOT debe estar descifrado (ELF MIPS). El descifrado automático aún no existe. La ISO es obligatoria: el motor lee los datos del juego de ella.","The EBOOT must be decrypted (MIPS ELF). Automatic decryption is not available yet. An ISO is required because the engine reads the game data from it."},
             {"Se aplican al iniciar Tag Team. Con un mando conectado los controles táctiles se ocultan.","These settings take effect when Tag Team starts. Touch controls are hidden when a controller is connected."},
@@ -159,7 +159,7 @@ public class LauncherActivity extends Activity {
             {"Eliminar","Delete"},{"Reemplazar","Replace"},{"Instalar","Install"},{"Descargar","Download"},{"Actualizar","Update"},
             {"Abrir","Open"},{"Cerrar","Close"},{"COPIAR INFORME","COPY REPORT"},{"CERRAR","CLOSE"},
             {"COMPARTIR","SHARE"},{"GUARDAR .TXT","SAVE .TXT"},{"COPIAR","COPY"},{"ACEPTAR","OK"},
-            {"JUGAR","PLAY"},{"VOLVER","BACK"},{"‹  VOLVER","‹  BACK"},{"‹ VOLVER","‹ BACK"}
+            {"JUGAR","PLAY"},{"VOLVER","BACK"},{"‹  VOLVER","‹  BACK"},{"‹ VOLVER","‹ BACK"},
 
             {"Info","Info"},{"Debug","Debug"},{"MISC","MISC"},{"Gameplay","Gameplay"},
             {"Iniciar Tag Team (experimental)","Start Tag Team (experimental)"},{"Motor TTTRecomp","TTTRecomp engine"},
@@ -282,7 +282,7 @@ public class LauncherActivity extends Activity {
             {"No se pudo guardar el ajuste.","Could not save the setting."},{"No se pudo cambiar el estado del módulo.","Could not change module state."},
             {"No se pudo iniciar el proceso de extracción.","Could not start extraction."},{"No se pudo completar la acción.","Could not complete the action."},
             {"Abrir servidor de Discord de TenkaichiDuo","Open the TenkaichiDuo Discord server"},
-            {"Inicia Budokai Tenkaichi 3 con la ISO seleccionada.","Launch Budokai Tenkaichi 3 using the selected ISO."}
+            {"Inicia Budokai Tenkaichi 3 con la ISO seleccionada.","Launch Budokai Tenkaichi 3 using the selected ISO."},
 
             {"Personalización","Customization"},{"Importar vídeo del Launcher","Import Launcher video"},
             {"Idioma del Launcher","Launcher language"},{"Idioma del juego","Game language"},{"Elige cómo se muestran los textos del Launcher. Esto no cambia el idioma del juego.","Choose the language used by the Launcher. This does not change the in-game language."},
