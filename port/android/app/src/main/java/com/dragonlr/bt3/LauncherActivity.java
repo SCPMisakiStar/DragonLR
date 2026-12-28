@@ -731,6 +731,7 @@ public class LauncherActivity extends Activity {
     /** Dedicated entry point for the optional TTTRecomp runtime. It is kept separate from BT3. */
     private void showTenkaichiTagTeamBetaMenu() {
         FrameLayout root = createMenuRoot(true);
+        addMenuOption(currentMenuColumn, "Iniciar Tag Team (experimental)", true);
         addMenuOption(currentMenuColumn, "Seleccionar ISO del juego PSP", true);
         addMenuOption(currentMenuColumn, "Seleccionar EBOOT original (BIN)", true);
         addMenuOption(currentMenuColumn, "Seleccionar EBOOT ELF descifrado", true);
@@ -742,6 +743,20 @@ public class LauncherActivity extends Activity {
         applyImmersiveMode();
     }
 
+
+    /** Starts the downloaded TTTRecomp engine in its own process; says what is missing instead of failing silently. */
+    private void startTttGame() {
+        String[] error = new String[1];
+        if (!TttGameActivity.start(this, error)) {
+            DiagnosticsManager.record("TTT start refused: " + error[0]);
+            new AlertDialog.Builder(this)
+                    .setTitle("No se puede iniciar Tag Team")
+                    .setMessage(error[0] + "\n\n" + TttBootFileStore.status(this)
+                            + "\n\nEstado: motor alpha, sin verificar en dispositivo.")
+                    .setPositiveButton("Aceptar", null)
+                    .show();
+        }
+    }
 
     private void openTttIsoPicker() {
         Intent open = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -3800,6 +3815,9 @@ public class LauncherActivity extends Activity {
         } else if (menuScreen == 0
                 && "Tenkaichi Tag Team [Beta]".contentEquals(option.getText())) {
             showTenkaichiTagTeamBetaMenu();
+        } else if (menuScreen == 8
+                && "Iniciar Tag Team (experimental)".contentEquals(option.getText())) {
+            startTttGame();
         } else if (menuScreen == 8
                 && "Seleccionar ISO del juego PSP".contentEquals(option.getText())) {
             openTttIsoPicker();
