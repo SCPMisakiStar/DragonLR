@@ -7,6 +7,13 @@ on:
       - "port/engines/bt3/android/java/com/dragonlr/bt3/LauncherActivity.java"
       - "port/engines/ttt/android/java/com/tenkaichiduo/ttt/TttBootFileStore.java"
       - "port/engines/ttt/android/java/com/tenkaichiduo/ttt/TttEngineInstaller.java"
+      - "port/engines/bt3/android/native/**"
+      - "port/engines/bt3/android/java/**"
+      - "port/engines/ttt/engine.lock"
+      - "scripts/fetch_ttt_engine.sh"
+      - "port/android/build.sh"
+      - "port/tools/link.py"
+      - "port/tools/undefined.py"
       - "port/android/app/build.gradle"
       - ".github/workflows/android-integration.yml"
   workflow_dispatch:
@@ -27,8 +34,8 @@ jobs:
 
       - name: TTT interpreter smoke tests
         run: |
-          sh third_party/ttt-engine/ttt/tests/interp_glue/run.sh
-          sh third_party/ttt-engine/ttt/tests/interp_diff/run.sh 7 200 6
+          sh port/engines/ttt/source/ttt/tests/interp_glue/run.sh
+          sh port/engines/ttt/source/ttt/tests/interp_diff/run.sh 7 200 6
 
       - name: Install native build tools
         run: |
