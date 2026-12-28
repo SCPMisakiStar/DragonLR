@@ -116,6 +116,17 @@ public class LauncherActivity extends Activity {
     private String launcherText(String value) {
         if (value == null) return null;
         if ("es".equals(launcherLanguage())) return value;
+        // Status dialogs often contain several independently generated Spanish lines.
+        // Translate each line so a translated first line does not leave the rest in Spanish.
+        if (value.indexOf('\n') >= 0) {
+            String[] lines = value.split("\n", -1);
+            StringBuilder localized = new StringBuilder(value.length() + 16);
+            for (int i = 0; i < lines.length; i++) {
+                if (i > 0) localized.append('\n');
+                localized.append(launcherText(lines[i]));
+            }
+            return localized.toString();
+        }
         String translated = ENGLISH_LAUNCHER_TEXT.get(value);
         if (translated != null) return translated;
         // Many Launcher labels and operation results append a live value (percent,
@@ -547,6 +558,16 @@ public class LauncherActivity extends Activity {
             {"No se pudo crear la carpeta de idiomas.","Could not create the language folder."},{"No se pudo guardar el archivo.","Could not save the file."},
             {"No es un JSON válido.","This is not valid JSON."},{"No se pudo leer: ","Could not read: "},
             {"No se pudo crear la carpeta de registro.","Could not create the log folder."},{"No se pudo reemplazar la ISO anterior.","Could not replace the previous ISO."},
+            {"Contenido descargable del repositorio TenkaichiDuo-Content.","Downloadable content from the TenkaichiDuo-Content repository."},
+            {"Manifiesto detectado: maps.txt","Manifest detected: maps.txt"},{"Consultando versiones disponibles...","Checking available versions..."},
+            {"Personaje base: ","Base character: "},{"ID: ","ID: "},{"Versión: ","Version: "},{"ID runtime: ","Runtime ID: "},
+            {"Recursos declarados: ","Declared assets: "},{"Recursos revalidados: ","Revalidated assets: "},{"no disponible","not available"},
+            {" (y ocuparán otro tanto descomprimidos). Usa una red Wi-Fi si no quieres gastar datos móviles. ¿Continuar?"," (and will require roughly the same amount of uncompressed space). Use Wi-Fi if you don't want to use mobile data. Continue?"},
+            {". Los mapas (.unk) se guardan en el almacenamiento privado de la app y aparecen en el selector de escenarios del juego. Si la conexión se corta, la descarga se reanuda sola.",". Maps (.unk) are stored in the app's private storage and appear in the game's stage selector. If the connection drops, the download resumes automatically."},
+            {" eliminado."," removed."},{"Contenido eliminado.","Content removed."},{"Error de lectura.","Read error."},{"error de lectura","read error"},
+            {"No se pudo publicar el Mod Lua importado.","Could not publish the imported Lua Mod."},{"No se pudo leer ","Could not read "},
+            {"El perfil está dañado.","The profile is corrupted."},{"La ruta no pertenece a la biblioteca de mods.","The path is not part of the mods library."},
+            {"No se puede acceder a la carpeta de mods.","Could not access the mods folder."},{"No se pudo determinar la carpeta de destino.","Could not determine the destination folder."}
             {"ISO de juego: ","Game ISO: "},{"EBOOT original: ","Original EBOOT: "},{"ELF MIPS descifrado: ","Decrypted MIPS ELF: "},
             {" bytes importados"," bytes imported"},{"no seleccionada","not selected"},{"no seleccionado","not selected"},
             {"El archivo supera el límite de 64 MiB.","The file exceeds the 64 MiB limit."},{"El archivo está vacío o es demasiado pequeño.","The file is empty or too small."},
@@ -1785,7 +1806,7 @@ public class LauncherActivity extends Activity {
                     LauncherActivity current = activityRef.get();
                     current.dragonEnvironmentDownloadRunning = false;
                     Toast.makeText(current,
-                            title + " " + version + launcherText(" instalado y verificado."),
+                            launcherText(title) + " " + version + launcherText(" instalado y verificado."),
                             Toast.LENGTH_LONG).show();
                     if (current.menuScreen == 5 && current.activePanel == 9) current.showModsPanel(9);
                 });
@@ -1801,7 +1822,7 @@ public class LauncherActivity extends Activity {
                     if (currentStatus != null) currentStatus.setText(launcherText("No se pudo completar la descarga."));
                     if (currentProgress != null) currentProgress.setVisibility(View.GONE);
                     Toast.makeText(current,
-                            launcherText("Error al descargar ") + title + ": " + launcherText(message),
+                            launcherText("Error al descargar ") + launcherText(title) + ": " + launcherText(message),
                             Toast.LENGTH_LONG).show();
                 });
             }
@@ -2026,7 +2047,7 @@ public class LauncherActivity extends Activity {
                     File source = extraEnabled ? activeLua : disabledLua;
                     File destination = extraEnabled ? disabledLua : activeLua;
                     if (source.isFile() && source.renameTo(destination)) {
-                        Toast.makeText(this, title + launcherText(extraEnabled
+                        Toast.makeText(this, launcherText(title) + launcherText(extraEnabled
                                 ? " desactivado."
                                 : " activado para el próximo inicio."),
                                 Toast.LENGTH_SHORT).show();
@@ -2088,7 +2109,7 @@ public class LauncherActivity extends Activity {
                         versionStatus.setText(launcherText("VERSIONES DISPONIBLES"));
                         for (int i = 0; i < versions.size(); i++) {
                             final String ref = versions.get(i);
-                            String label = labels.get(i);
+                            String label = labels.get(i).replace(" (actual)", launcherText(" (actual)"));
                             boolean current = installed && !installedVersion.isEmpty()
                                     && label.contains(installedVersion.replaceFirst("^v", ""));
                             addImportAction(content, (current ? "INSTALADA · " : "INSTALAR · ") + label,
@@ -2113,8 +2134,9 @@ public class LauncherActivity extends Activity {
             String installedLabel = StagePackDownloader.installedLabel(stages, pack.id);
             if (!installedLabel.isEmpty()) installedLabel = installedLabel.replace("mapas", launcherText("mapas"));
             addSettingNote(content, installedLabel.isEmpty() ? "NO INSTALADO" : "INSTALADO · " + installedLabel);
-            addSettingNote(content, "Descarga: " + megabytes(pack.approxBytes()) + " en " + pack.archives.size()
-                    + (pack.archives.size() == 1 ? " archivo" : " archivos") + ". Los mapas (.unk) se guardan en el almacenamiento privado de la app y aparecen en el selector de escenarios del juego. Si la conexión se corta, la descarga se reanuda sola.");
+            addSettingNote(content, launcherText("Descarga: ") + launcherText(megabytes(pack.approxBytes())) + launcherText(" en ") + pack.archives.size()
+                    + (pack.archives.size() == 1 ? launcherText(" archivo") : launcherText(" archivos"))
+                    + launcherText(". Los mapas (.unk) se guardan en el almacenamiento privado de la app y aparecen en el selector de escenarios del juego. Si la conexión se corta, la descarga se reanuda sola."));
             TextView packStatus = createPanelText("", 10, NORMAL_COLOR);
             packStatus.setPadding(dp(2), dp(8), dp(2), dp(8));
             ProgressBar packProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -2123,8 +2145,8 @@ public class LauncherActivity extends Activity {
             addImportAction(content, installedLabel.isEmpty() ? "DESCARGAR E INSTALAR" : "VOLVER A DESCARGAR", () ->
                     new AlertDialog.Builder(this)
                             .setTitle(launcherText("Descargar " + pack.title))
-                            .setMessage(launcherText("Se descargarán ") + megabytes(pack.approxBytes())
-                                    + " (y ocuparán otro tanto descomprimidos). Usa una red Wi-Fi si no quieres gastar datos móviles. ¿Continuar?")
+                            .setMessage(launcherText("Se descargarán ") + launcherText(megabytes(pack.approxBytes()))
+                                    + launcherText(" (y ocuparán otro tanto descomprimidos). Usa una red Wi-Fi si no quieres gastar datos móviles. ¿Continuar?"))
                             .setNegativeButton(launcherText("CANCELAR"), null)
                             .setPositiveButton(launcherText("DESCARGAR"), (dialog, which) -> startStagePackDownload(pack, packStatus, packProgress))
                             .show());
@@ -3843,7 +3865,7 @@ public class LauncherActivity extends Activity {
                             if (which == 0) {
                                 JSONObject root = ConfigProfiles.load(this, name);
                                 if (root == null) Toast.makeText(this, launcherText("El perfil está dañado."), Toast.LENGTH_LONG).show();
-                                else confirmApplyConfig(root, "el perfil \"" + name + "\"");
+                                else confirmApplyConfig(root, launcherText("el perfil \"") + name + "\"");
                             } else if (which == 1) {
                                 ConfigProfiles.save(this, name, ConfigProfiles.snapshot(this, readEngineSettings()));
                                 Toast.makeText(this, launcherText("Perfil actualizado."), Toast.LENGTH_SHORT).show();
@@ -3903,7 +3925,7 @@ public class LauncherActivity extends Activity {
     private void confirmApplyConfig(JSONObject root, String origin) {
         new AlertDialog.Builder(this)
                 .setTitle(launcherText("Aplicar configuración"))
-                .setMessage(launcherText("Se reemplazarán tus ajustes actuales por los de ") + origin
+                .setMessage(launcherText("Se reemplazarán tus ajustes actuales por los de ") + launcherText(origin)
                         + launcherText(". Algunos cambios se aplican al iniciar el juego de nuevo."))
                 .setPositiveButton(launcherText("Aplicar"), (dialog, which) -> {
                     try {
