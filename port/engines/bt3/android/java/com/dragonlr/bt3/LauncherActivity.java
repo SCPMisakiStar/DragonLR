@@ -116,6 +116,8 @@ public class LauncherActivity extends Activity {
     private String launcherText(String value) {
         if (value == null) return null;
         if ("es".equals(launcherLanguage())) return value;
+        String translated = ENGLISH_LAUNCHER_TEXT.get(value);
+        if (translated != null) return translated;
         // Status dialogs often contain several independently generated Spanish lines.
         // Translate each line so a translated first line does not leave the rest in Spanish.
         if (value.indexOf('\n') >= 0) {
@@ -127,8 +129,6 @@ public class LauncherActivity extends Activity {
             }
             return localized.toString();
         }
-        String translated = ENGLISH_LAUNCHER_TEXT.get(value);
-        if (translated != null) return translated;
         // Many Launcher labels and operation results append a live value (percent,
         // filename, version, byte count or exception). Translate the stable prefix
         // instead of requiring an exact match for every possible runtime value.
@@ -572,6 +572,7 @@ public class LauncherActivity extends Activity {
             {"No se pudo crear la carpeta de idiomas.","Could not create the language folder."},{"No se pudo guardar el archivo.","Could not save the file."},
             {"No es un JSON válido.","This is not valid JSON."},{"No se pudo leer: ","Could not read: "},
             {"No se pudo crear la carpeta de registro.","Could not create the log folder."},{"No se pudo reemplazar la ISO anterior.","Could not replace the previous ISO."},
+            {"Historial","History"},{"Manifiesto detectado: ","Manifest detected: "}
             {"Contenido descargable del repositorio TenkaichiDuo-Content.","Downloadable content from the TenkaichiDuo-Content repository."},
             {"Manifiesto detectado: maps.txt","Manifest detected: maps.txt"},{"Consultando versiones disponibles...","Checking available versions..."},
             {"Personaje base: ","Base character: "},{"ID: ","ID: "},{"Versión: ","Version: "},{"ID runtime: ","Runtime ID: "},
