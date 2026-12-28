@@ -1416,6 +1416,10 @@ static void *render_thread(void *arg) {
         }
         if (sJob == 1) {
             sInitResult = GsGpu_Init();
+            /* Publish the backend flag before releasing the job barrier. The render
+               thread also reads it while idle, so the game thread must not race to
+               assign it after render_wait() returns. */
+            sGpu = sInitResult;
         } else if (sJob == 3) {
             extern void GsGpu_AndroidTrimTransientMemory(void);
             pthread_mutex_unlock(&sLock);
@@ -1738,7 +1742,6 @@ static int gs_on(void) {
                 if (threadResult == 0) {
                     render_post(1, 0, 0);
                     render_wait();
-                    sGpu = sInitResult;
                     if (sGpu && GsGpu_BackendIsGl()) {
                         fprintf(stderr, "bt3: render thread: the Vulkan renderer did not start; OpenGL on the thread (the game's own reads of the picture are left out)\n");
                     }
