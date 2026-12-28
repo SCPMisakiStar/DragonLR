@@ -401,7 +401,6 @@ static void lan_session_begin(int role, const char *address, int port) {
     sConnectDeadline = now_ns() + (uint64_t)(role == 1 ? LAN_HOST_WAIT_MS : LAN_HANDSHAKE_MS) * 1000000ull;
     sLastHello = 0;
     sLastBeacon = 0;
-    sHandshakeUntil = 0;
     sConnecting = 1;
 }
 
