@@ -69,6 +69,8 @@ static int gl_pixels_ensure(uint8_t **pixels, size_t *capacity, size_t required)
 typedef unsigned int GLenum; typedef unsigned int GLuint; typedef int GLint; typedef int GLsizei;
 typedef unsigned char GLboolean; typedef char GLchar; typedef float GLfloat; typedef unsigned int GLbitfield;
 typedef void GLvoid; typedef ptrdiff_t GLsizeiptr; typedef ptrdiff_t GLintptr; typedef unsigned char GLubyte;
+/* Present-shader uniforms are referenced by the renderer setup above their definitions. */
+static GLint sPresentFxaaLoc = -1, sPresentInvResLoc = -1;
 
 #define GL_FUNCS(X) \
     X(glGetError, GLenum, (void), ()) \
@@ -434,7 +436,6 @@ static SDL_Window *sWindow;
 static SDL_GLContext sCtx;
 static GLuint sMainProg[9]; /* gs.vert / vu0 / vu4 / vu6 + gs.frag; 4..7: the same with gsnz.frag (key bit 23); 8: gs.vert + gswb.frag (bit 25) */
 static GLuint sOutlineProg, sKeyProg, sDclutProg, sPresentProg;
-static GLint sPresentFxaaLoc = -1, sPresentInvResLoc = -1;
 static GLuint sVaoGs, sVaoVu, sVboGs, sVboVu, sIboVu;
 static uint16_t *sVuIdx16; /* compact per-frame index stream when all VU vertices fit */
 static int sVuIndex16;
