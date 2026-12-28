@@ -2858,8 +2858,9 @@ static int draw_state(int ctx, int topo, int sprite, int vu, GsDraw *d, float *u
             /* One buffer drawn into another is how the game builds its screen effects: the glare and the object
                glow (the picture shrunk by its alpha into the 256 x 256 work buffer, down to 64 x 64, blurred
                between two buffers, added back), the blur by depth, the pan blur, the haze. They are ordinary
-               textured sprites and strips and are drawn as such. Not drawable: a buffer sampled while it is the
-               target, and a buffer read in another pixel format than it was drawn in (the 16-bit views). */
+               textured sprites and strips and are drawn as such. Same-target reads use the ordered colour snapshot
+               recorded below; reads in another pixel format than the target was drawn in (the 16-bit views) remain
+               unsupported. */
             /* The user's switches act on the pass that puts a work buffer back over the picture: added (the
                glare and the object glow, blend "source + destination") or mixed in by the destination's alpha
                (the blur of distant things). */
