@@ -142,7 +142,7 @@ public class LauncherActivity extends Activity {
                 bestValue = entry.getValue();
             }
         }
-        if (bestKey != null) return bestValue + value.substring(bestKey.length());
+        if (bestKey != null) return bestValue + launcherText(value.substring(bestKey.length()));
         return value.replace(" · ACTIVADO", " · ON")
                 .replace(" · DESACTIVADO", " · OFF")
                 .replace("ACTIVADO", "ON").replace("DESACTIVADO", "OFF")
