@@ -357,7 +357,6 @@ static unsigned bt_tick_reset_margin(unsigned base) {
 static int bt_sync_ticks(unsigned local_tick, uint8_t *early_pad,
                          unsigned *early_tick, int *have_early) {
     uint64_t deadline = SDL_GetTicksNS() + (uint64_t)BTL_TICK_TIMEOUT_MS * 1000000ull;
-    uint8_t packet[BTL_FRAME_BYTES];
     unsigned remote_tick = 0;
     int got_peer_sync = 0;
     *have_early = 0;
@@ -393,7 +392,7 @@ static int bt_sync_ticks(unsigned local_tick, uint8_t *early_pad,
     sTickLocalBase = local_tick;
     sTickRemoteBase = remote_tick;
     sTickMapReady = 1;
-    sTickAdjustPending = 0;
+
     fprintf(stderr, "bt3: [CONEXION][BLUETOOTH] barrera SYNC completada base_local=%u base_remota=%u\\n",
             sTickLocalBase, sTickRemoteBase);
     return 1;
