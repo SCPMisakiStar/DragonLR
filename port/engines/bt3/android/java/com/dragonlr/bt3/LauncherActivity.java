@@ -536,6 +536,8 @@ public class LauncherActivity extends Activity {
             {"No se pudo crear la carpeta de idiomas.","Could not create the language folder."},{"No se pudo guardar el archivo.","Could not save the file."},
             {"No es un JSON válido.","This is not valid JSON."},{"No se pudo leer: ","Could not read: "},
             {"No se pudo crear la carpeta de registro.","Could not create the log folder."},{"No se pudo reemplazar la ISO anterior.","Could not replace the previous ISO."},
+            {"Pantalla: ","Screen: "},{"SÍ","YES"},{"NO","NO"},
+            {"Mods Lua","Lua Mods"},{"Texturas","Textures"},{"Modelos","Models"},{"Voces","Voices"},{"Escenarios","Stages"},{"Músicas","Music"},{"Personajes","Characters"},{"Extra","Extras"}
             {"Estado de los archivos","File status"},{"Borrar registros de TTT","Clear TTT logs"},
             {"Listo para iniciar (motor ","Ready to start (engine "},{"Falta: ","Missing: "},{"motor","engine"},{"Registro ","Log "},
             {"Continuar","Continue"},{"La ISO queda guardada para el motor (Tag Team > Iniciar).","The ISO is saved for the engine (Tag Team > Start)."},
