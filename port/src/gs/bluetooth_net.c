@@ -3,6 +3,7 @@
  *
  * Android owns device discovery, permissions and the RFCOMM stream in BluetoothTransport.java.
  * This file owns only the BT3 session protocol and exchanges the same 18-byte pad snapshots as LAN.
+ * Protocol v4 adds per-tick ACK frames without changing the fixed RFCOMM frame size.
  */
 #include <stdint.h>
 #include <stdio.h>
