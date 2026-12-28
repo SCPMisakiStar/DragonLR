@@ -1288,8 +1288,9 @@ static void *lag_waiter(void *unused) {
         f = sLagFences[sLagTail++ % 16];
         pthread_mutex_unlock(&sLagLock);
         if (f != NULL) {
-            gpu_wait_fences_checked(&f, 1, "fence-wait");
-            Port_LagMark('G');
+            if (gpu_wait_fences_checked(&f, 1, "lag-waiter")) {
+                Port_LagMark('G');
+            }
             SDL_ReleaseGPUFence(sDev, f);
         }
     }
@@ -1321,8 +1322,9 @@ static void lag_fence(SDL_GPUFence *f) {
     pthread_mutex_unlock(&sLagLock);
 
     if (wait_here && f != NULL) {
-        gpu_wait_fences_checked(&f, 1, "fence-wait");
-        Port_LagMark('G');
+        if (gpu_wait_fences_checked(&f, 1, "lag-fallback")) {
+            Port_LagMark('G');
+        }
         SDL_ReleaseGPUFence(sDev, f);
     }
 }
@@ -4158,7 +4160,8 @@ static void vk_frame_end(void) {
                                     gpuReady = gpu_wait_fences_checked(&fence, 1, "screenshot-readback");
                                     SDL_ReleaseGPUFence(sDev, fence);
                                 } else {
-                                    gpuReady = gpu_wait_idle_checked("screenshot-idle-fallback");
+                                    /* A missing fence means the readback submission failed; idle does not prove it ran. */
+                                    gpu_wait_idle_checked("screenshot-submit-failed");
                                 }
                                 px = gpuReady ? SDL_MapGPUTransferBuffer(sDev, tb, false) : NULL;
                                 fp = px != NULL ? fopen(file, "wb") : NULL;
@@ -4559,7 +4562,8 @@ static void vk_frame_end(void) {
                             gpuReady = gpu_wait_fences_checked(&fence, 1, "screenshot-capture");
                             SDL_ReleaseGPUFence(sDev, fence);
                         } else {
-                            gpuReady = gpu_wait_idle_checked("screenshot-capture-idle-fallback");
+                            /* A missing fence means the readback submission failed; idle does not prove it ran. */
+                            gpu_wait_idle_checked("screenshot-capture-submit-failed");
                         }
                         {
                             px = gpuReady ? SDL_MapGPUTransferBuffer(sDev, tb, false) : NULL;
