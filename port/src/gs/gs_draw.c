@@ -1789,7 +1789,7 @@ static GsTex pack_texture(const TexPackImage *pack, int id, int *held, int budge
                 /* OpenGL uploads are synchronous. A failed mip must not leave a partial replacement
                    installed; discard the whole chain and let the original GS texture remain visible. */
                 sBackend->texDestroy(tex);
-                fprintf(stderr, "[media][texture] pack fallback=original reason=upload_failed frame=%u pack=%d level=%d size=%ux%u format=%d\\n",
+                fprintf(stderr, "[media][texture] pack fallback=original reason=upload_failed frame=%u pack=%d level=%d size=%ux%u format=%d\n",
                         gGsFrame, id, level, lw, lh, pack->format & 3);
                 return 0;
             }
