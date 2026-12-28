@@ -146,7 +146,17 @@ public class LauncherActivity extends Activity {
         return value.replace(" · ACTIVADO", " · ON")
                 .replace(" · DESACTIVADO", " · OFF")
                 .replace("ACTIVADO", "ON").replace("DESACTIVADO", "OFF")
-                .replace("INSTALADO", "INSTALLED").replace("OCULTA", "HIDDEN");
+                .replace("INSTALADO", "INSTALLED").replace("OCULTA", "HIDDEN")
+                .replace(": supera el búfer del juego (", ": exceeds the game buffer (")
+                .replace(" no pertenece al casillero ", " does not belong to character slot ")
+                .replace(" ya existe un reemplazo de otro mod en ", " already has another mod's replacement at ")
+                .replace(". Quítalo primero para no pisarlo.", ". Remove it first to avoid overwriting it.")
+                .replace("tabla de bloques inválida", "invalid block table")
+                .replace("offsets fuera de orden o fuera del archivo", "offsets are out of order or outside the file")
+                .replace("el último offset no coincide con el tamaño", "the last offset does not match the file size")
+                .replace("el modelo no tiene tercer bloque", "the model has no third block")
+                .replace("el tercer bloque no es un modelo (pmdl)", "the third block is not a model (pmdl)")
+                .replace("demasiado corto", "too short").replace("vacío", "empty");
     }
 
     private String launcherTextLines(String value) {
@@ -606,6 +616,45 @@ public class LauncherActivity extends Activity {
             {" bytes)."," bytes)."},{" ya existe un reemplazo de otro mod en "," already has another mod's replacement at "},
             {". Quítalo primero para no pisarlo.",". Remove it first to avoid overwriting it."},
             {"No se pudo crear ","Could not create "},{"No se pudo reemplazar un archivo anterior.","Could not replace a previous file."},
+            {"No se pudo acceder al almacenamiento de la aplicación.","Could not access app storage."},
+            {"El nombre del archivo ISO no es válido.","The ISO filename is invalid."},
+            {"Ya hay una extracción ISO en ejecución.","An ISO extraction is already running."},
+            {"No se pudo iniciar el proceso nativo de extracción.","Could not start the native extraction process."},
+            {"No se pudo confirmar la finalización del proceso nativo.","Could not confirm completion of the native process."},
+            {"No se pudo preparar la importación de la carpeta.","Could not prepare the folder import."},
+            {"La carpeta no contiene archivos compatibles para esta sección.","The folder contains no files compatible with this section."},
+            {"La carpeta contiene un nombre de recurso no válido.","The folder contains an invalid asset name."},
+            {"La carpeta supera el límite de seguridad de importación.","The folder exceeds the import safety limit."},
+            {"No se pudo preparar la actualización de maps.txt.","Could not prepare the maps.txt update."},
+            {"El .pak supera el límite de 4096 elementos.","The .pak exceeds the 4096-entry limit."},
+            {"El .pak contiene una ruta vacía o no válida.","The .pak contains an empty or invalid path."},
+            {"El .pak supera los límites de extracción (128 MB por archivo / 512 MB total).","The .pak exceeds extraction limits (128 MB per file / 512 MB total)."},
+            {"Este .pak no es un contenedor ZIP compatible. Su formato requiere un extractor específico.","This .pak is not a supported ZIP container. Its format requires a dedicated extractor."},
+            {"El .pak contiene más de un paquete de personaje.","The .pak contains more than one character package."},
+            {"El .pak no contiene character.json en la raíz ni en una única carpeta raíz.","The .pak does not contain character.json at the root or inside a single root folder."},
+            {"No se pudo instalar el paquete extraído.","Could not install the extracted package."},
+            {"No se pudo acceder al búfer del decodificador.","Could not access the decoder buffer."},
+            {"El M4A usa una salida PCM no compatible (se requiere PCM16 mono o estéreo).","The M4A uses an unsupported PCM output (PCM16 mono or stereo is required)."},
+            {"El decodificador M4A no entregó un formato PCM válido.","The M4A decoder did not provide a valid PCM format."},
+            {"El M4A convertido supera el límite del formato WAV.","The converted M4A exceeds the WAV format limit."},
+            {"No se pudo reemplazar la extracción anterior.","Could not replace the previous extraction."},
+            {"No se pudo verificar el almacenamiento de la importación.","Could not verify import storage."},
+            {"Un archivo supera el límite de importación de 1 GiB.","A file exceeds the 1 GiB import limit."},
+            {"La importación supera el límite total de 2 GiB.","The import exceeds the 2 GiB total limit."},
+            {"No hay espacio libre suficiente para continuar la importación (se reservan 128 MiB).","There is not enough free space to continue the import (128 MiB is reserved)."},
+            {"Nombre de archivo no válido.","Invalid filename."},{"Nombre de carpeta temporal no válido.","Invalid temporary folder name."},
+            {"No se pudo reservar un nombre temporal único.","Could not reserve a unique temporary name."},
+            {"Flujo de entrada no válido.","Invalid input stream."},{"Destino no válido.","Invalid destination."},{"Búfer de copia no válido.","Invalid copy buffer."},
+            {"No se pudo acceder al almacenamiento de la app.","Could not access app storage."},
+            {"No se puede acceder a la carpeta de mods.","Cannot access the mods folder."},
+            {"La ruta no pertenece a la biblioteca de mods.","The path does not belong to the mods library."},
+            {"No se pudo eliminar el contenido.","Could not delete the content."},
+            {"No se pudo actualizar la biblioteca.","Could not update the library."},
+            {"Error de lectura.","Read error."},{"Error al leer la carpeta.","Error reading the folder."},
+            {"No se pudo importar la carpeta.","Could not import the folder."},
+            {"La instalación de la ISO falló: ","ISO installation failed: "},
+            {"La instalación de la ISO falló.","ISO installation failed."},
+            {"No se pudo confirmar la finalización del proceso nativo.","Could not confirm completion of the native extraction process."}
             {"Listo: ","Done: "},{"No se pudo extraer: ","Could not extract: "},{"No se encontraron personajes. Instala y selecciona primero el juego en la biblioteca.","No characters were found. Install and select the game in the library first."}
             {"No se pudo publicar un archivo.","Could not publish a file."},{"Instalados ","Installed "},{" archivos del casillero "," files for slot "},
             {"El manifest no es un JSON válido.","The manifest is not valid JSON."},{"No se pudo instalar: ","Could not install: "},
@@ -2766,7 +2815,7 @@ public class LauncherActivity extends Activity {
         final android.content.ContentResolver resolver = appContext.getContentResolver();
         final File cacheDirectory = appContext.getCacheDir();
         final WeakReference<LauncherActivity> activityRef = new WeakReference<>(this);
-        Toast.makeText(this, launcherText("Importando ") + modSectionName(section) + "...", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, launcherText("Importando ") + launcherText(modSectionName(section)) + "...", Toast.LENGTH_SHORT).show();
         startModImportWorker(() -> {
             int imported = 0;
             String failure = null;
@@ -2845,7 +2894,7 @@ public class LauncherActivity extends Activity {
         final android.content.ContentResolver resolver = appContext.getContentResolver();
         final File cacheDirectory = appContext.getCacheDir();
         final WeakReference<LauncherActivity> activityRef = new WeakReference<>(this);
-        Toast.makeText(this, launcherText("Importando carpeta de ") + modSectionName(section) + "...", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, launcherText("Importando carpeta de ") + launcherText(modSectionName(section)) + "...", Toast.LENGTH_SHORT).show();
         startModImportWorker(() -> {
             int count = 0;
             String failure = null;
