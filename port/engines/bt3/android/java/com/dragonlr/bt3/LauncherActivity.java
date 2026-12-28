@@ -3633,7 +3633,9 @@ public class LauncherActivity extends Activity {
         }
         new AlertDialog.Builder(this)
                 .setTitle(launcherText("Plantilla en inglés"))
-                .setItems(new String[] { launcherText(TranslationInstaller.KIND_NAMES[0]),\n                        launcherText(TranslationInstaller.KIND_NAMES[1]),\n                        launcherText(TranslationInstaller.KIND_NAMES[2]) }, (dialog, which) -> {
+                .setItems(new String[] { launcherText(TranslationInstaller.KIND_NAMES[0]),
+                        launcherText(TranslationInstaller.KIND_NAMES[1]),
+                        launcherText(TranslationInstaller.KIND_NAMES[2]) }, (dialog, which) -> {
                     File source = TranslationInstaller.source(gameData, TranslationInstaller.KINDS[which]);
                     if (!source.isFile()) {
                         Toast.makeText(this, launcherText("Esa plantilla se crea al iniciar el juego una vez."), Toast.LENGTH_LONG).show();
