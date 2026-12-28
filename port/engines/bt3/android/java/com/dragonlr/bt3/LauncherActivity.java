@@ -537,7 +537,7 @@ public class LauncherActivity extends Activity {
             {"No es un JSON válido.","This is not valid JSON."},{"No se pudo leer: ","Could not read: "},
             {"No se pudo crear la carpeta de registro.","Could not create the log folder."},{"No se pudo reemplazar la ISO anterior.","Could not replace the previous ISO."},
             {"Pantalla: ","Screen: "},{"SÍ","YES"},{"NO","NO"},
-            {"Mods Lua","Lua Mods"},{"Texturas","Textures"},{"Modelos","Models"},{"Voces","Voices"},{"Escenarios","Stages"},{"Músicas","Music"},{"Personajes","Characters"},{"Extra","Extras"}
+            {"Mods Lua","Lua Mods"},{"Texturas","Textures"},{"Modelos","Models"},{"Voces","Voices"},{"Escenarios","Stages"},{"Músicas","Music"},{"Personajes","Characters"},{"Extra","Extras"},
             {"Estado de los archivos","File status"},{"Borrar registros de TTT","Clear TTT logs"},
             {"Listo para iniciar (motor ","Ready to start (engine "},{"Falta: ","Missing: "},{"motor","engine"},{"Registro ","Log "},
             {"Continuar","Continue"},{"La ISO queda guardada para el motor (Tag Team > Iniciar).","The ISO is saved for the engine (Tag Team > Start)."},
@@ -552,7 +552,7 @@ public class LauncherActivity extends Activity {
             {"Personaje base: ","Base character: "},{"No se pudo abrir el paquete o la carpeta de mods.","Could not open the package or mods folder."},
             {"No se pudo leer el paquete: ","Could not read the package: "},{"No se pudo abrir el destino.","Could not open the destination."},
             {"error desconocido","unknown error"},{"el perfil \"","profile \""},{"el archivo importado","the imported file"},
-            {"No se pudieron consultar las versiones. Comprueba tu conexión e inténtalo de nuevo.","Could not check versions. Check your connection and try again."}
+            {"No se pudieron consultar las versiones. Comprueba tu conexión e inténtalo de nuevo.","Could not check versions. Check your connection and try again."},
             {"INSTALADA · ","INSTALLED · "},{"INSTALAR · ","INSTALL · "},{"Comprobando ","Checking "},{"Instalando ","Installing "},
             {"instalación local","local installation"},{" (actual)"," (current)"},
             {"La lista de versiones es demasiado grande.","The version list is too large."},
