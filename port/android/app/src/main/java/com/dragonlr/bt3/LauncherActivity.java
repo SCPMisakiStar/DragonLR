@@ -724,7 +724,7 @@ public class LauncherActivity extends Activity {
     private void showMainMenu() {
         FrameLayout root = createMenuRoot(false);
         addMenuOption(currentMenuColumn, "Budokai Tenkaichi 3", true);
-        addMenuOption(currentMenuColumn, "Tenkaichi Tag Team [Beta]", false);
+        addMenuOption(currentMenuColumn, "Tenkaichi Tag Team [Beta]", true);
         addMenuOption(currentMenuColumn, "Personalización", true);
         currentMenuRoot = root;
         menuScreen = 0;
@@ -1153,8 +1153,7 @@ public class LauncherActivity extends Activity {
         addMenuOption(currentMenuColumn, "Voces", true);
         addMenuOption(currentMenuColumn, "Escenarios", true);
         addMenuOption(currentMenuColumn, "Musicas", true);
-        /* Mods > Personajes is hidden: the character packages are only validated, nothing registers them in the game yet.
-           The panel and the engine's validation stay for when fighters can actually be loaded. */
+        addMenuOption(currentMenuColumn, "Personajes", true);
         addMenuOption(currentMenuColumn, "Extra", true);
         currentMenuRoot = root;
         menuScreen = 5;
@@ -3927,6 +3926,9 @@ public class LauncherActivity extends Activity {
         } else if (menuScreen == 0
                 && "Budokai Tenkaichi 3".contentEquals(selectedText)) {
             transitionToBudokaiTenkaichi3Menu();
+        } else if (menuScreen == 0
+                && "Tenkaichi Tag Team [Beta]".contentEquals(selectedText)) {
+            showTenkaichiTagTeamBetaMenu();
         } else if (menuScreen == 8 && "Iniciar Tag Team (experimental)".contentEquals(option.getText())) {
             startTttGame();
         } else if (menuScreen == 8 && "Motor TTTRecomp".contentEquals(option.getText())) {
