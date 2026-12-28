@@ -536,6 +536,10 @@ public class LauncherActivity extends Activity {
             {"No se pudo crear la carpeta de idiomas.","Could not create the language folder."},{"No se pudo guardar el archivo.","Could not save the file."},
             {"No es un JSON válido.","This is not valid JSON."},{"No se pudo leer: ","Could not read: "},
             {"No se pudo crear la carpeta de registro.","Could not create the log folder."},{"No se pudo reemplazar la ISO anterior.","Could not replace the previous ISO."},
+            {"INSTALADA · ","INSTALLED · "},{"INSTALAR · ","INSTALL · "},{"Comprobando ","Checking "},{"Instalando ","Installing "},
+            {"instalación local","local installation"},{" (actual)"," (current)"},
+            {"La lista de versiones es demasiado grande.","The version list is too large."},
+            {"Los mapas (.unk) se guardan en el almacenamiento privado de la app y aparecen en el selector de escenarios del juego. Si la conexión se corta, la descarga se reanuda sola.","Maps (.unk) are stored in the app's private storage and appear in the game's stage selector. If the connection drops, the download resumes automatically."}
             {"mapas","maps"},{"Cámara 2D","2D Camera"},{"Anuncios Infinite World","Infinite World Announcements"},{" · INSTALADO"," · INSTALLED"},
             {"MODS LUA","LUA MODS"},{"TEXTURAS","TEXTURES"},{"MODELOS","MODELS"},{"VOCES","VOICES"},
             {"ESCENARIOS","STAGES"},{"MÚSICAS","MUSIC"},{"EXTRAS","EXTRAS"},
