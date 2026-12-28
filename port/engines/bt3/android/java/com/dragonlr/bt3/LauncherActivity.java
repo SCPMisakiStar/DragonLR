@@ -176,7 +176,7 @@ public class LauncherActivity extends Activity {
         String[] lines = value.split("\\n", -1);
         StringBuilder translated = new StringBuilder(value.length());
         for (int i = 0; i < lines.length; i++) {
-            if (i > 0) translated.append('\\n');
+            if (i > 0) translated.append('\n');
             String line = launcherText(lines[i]);
             line = line.replace(" bytes importados", " bytes imported")
                     .replace("no seleccionada", "not selected")
