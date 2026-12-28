@@ -118,6 +118,20 @@ public class LauncherActivity extends Activity {
         if ("es".equals(launcherLanguage())) return value;
         String translated = ENGLISH_LAUNCHER_TEXT.get(value);
         if (translated != null) return translated;
+        // Many Launcher labels and operation results append a live value (percent,
+        // filename, version, byte count or exception). Translate the stable prefix
+        // instead of requiring an exact match for every possible runtime value.
+        String bestKey = null;
+        String bestValue = null;
+        for (Map.Entry<String, String> entry : ENGLISH_LAUNCHER_TEXT.entrySet()) {
+            String key = entry.getKey();
+            if (key.length() > 0 && value.startsWith(key)
+                    && (bestKey == null || key.length() > bestKey.length())) {
+                bestKey = key;
+                bestValue = entry.getValue();
+            }
+        }
+        if (bestKey != null) return bestValue + value.substring(bestKey.length());
         return value.replace(" · ACTIVADO", " · ON")
                 .replace(" · DESACTIVADO", " · OFF")
                 .replace("ACTIVADO", "ON").replace("DESACTIVADO", "OFF")
@@ -477,6 +491,51 @@ public class LauncherActivity extends Activity {
             {"ACTIVADO","ON"},{"DESACTIVADO","OFF"},{"INSTALADO · ","INSTALLED · "},{"SÍ","YES"},
             {"Fondo principal","Main background"},{"Marco superior","Top frame"},{"Marco inferior","Bottom frame"},
             {"‹ VOLVER A EXTRAS","‹ BACK TO EXTRAS"}
+            {"Pantalla: ","Display: "},{"Estirar (llena toda la pantalla)","Stretch (fill the screen)"},{"Proporcional (con barras)","Fit (with bars)"},
+            {"Controles táctiles: ","Touch controls: "},{"Opacidad de los controles:","Touch control opacity:"},{"Tamaño de los controles:","Touch control size:"},
+            {"ISO de juego: ","Game ISO: "},{"EBOOT original: ","Original EBOOT: "},{"ELF MIPS descifrado: ","Decrypted MIPS ELF: "},
+            {" bytes importados"," bytes imported"},{"no seleccionada","not selected"},{"no seleccionado","not selected"},
+            {"No se pudo importar el archivo: ","Could not import file: "},{"No se pudo importar la ISO: ","Could not import ISO: "},
+            {"No se pudo limpiar la copia anterior.","Could not clean up the previous backup."},{"No se pudo proteger el archivo anterior.","Could not protect the previous file."},
+            {"No se pudo limpiar la copia anterior de la ISO.","Could not clean up the previous ISO backup."},{"No se pudo proteger la ISO anterior.","Could not protect the previous ISO."},
+            {"No se pudo activar la nueva ISO.","Could not activate the new ISO."},{"ELF descifrado","Decrypted ELF"},{"EBOOT original","Original EBOOT"},
+            {"guardado en almacenamiento privado","saved to private storage"},{"ISO de juego guardada","Game ISO saved"},{"Nombre de origen: ","Source name: "},{"Origen: ","Source: "},{"desconocido","unknown"},
+            {"No se pudo crear el almacenamiento privado.","Could not create private storage."},{"No se pudo preparar la instalación.","Could not prepare installation."},
+            {"Todavía no existe el Release Android ARM64 de TTTRecomp.","The TTTRecomp Android ARM64 release is not available yet."},
+            {"GitHub respondió HTTP ","GitHub returned HTTP "},{"El Release no contiene ","The release does not contain "},
+            {"El Release no publica un SHA-256 verificable para el paquete.","The release does not publish a verifiable SHA-256 for the package."},
+            {"No se pudo descargar el paquete del Release.","Could not download the release package."},
+            {"El paquete supera el límite de tamaño permitido.","The package exceeds the allowed size limit."},
+            {"La verificación SHA-256 del paquete falló.","Package SHA-256 verification failed."},
+            {"El paquete no contiene el runtime Android y su manifiesto.","The package does not contain the Android runtime and its manifest."},
+            {"El paquete no corresponde al formato Android ARM64 esperado.","The package does not match the expected Android ARM64 format."},
+            {"La biblioteca del motor no es un ELF compartido Android ARM64 válido.","The engine library is not a valid Android ARM64 shared ELF."},
+            {"No se pudo preparar la actualización del motor.","Could not prepare the engine update."},{"No se pudo activar la instalación nueva.","Could not activate the new installation."},
+            {"Error instalando TTTRecomp.","Error installing TTTRecomp."},{"La descarga supera el límite de tamaño permitido.","The download exceeds the allowed size limit."},
+            {"El paquete contiene demasiadas entradas.","The package contains too many entries."},{"El paquete contiene una ruta no válida.","The package contains an invalid path."},
+            {"El contenido expandido supera el límite permitido.","The expanded content exceeds the allowed size limit."},
+            {"El paquete es demasiado grande.","The package is too large."},{"Falta manifest.json (usa un ZIP extraído por la app).","manifest.json is missing (use a ZIP exported by the app)."},
+            {"El manifest no es de un paquete de personaje (kind/format).","The manifest is not a character package (kind/format)."},
+            {"Casillero fuera de rango.","Character slot is out of range."},{"El manifest no lista archivos.","The manifest does not list any files."},
+            {"Falta el archivo ","Missing file "},{" no pertenece al casillero "," does not belong to slot "},
+            {"Id repetido en el manifest: ","Duplicate ID in manifest: "},{" supera el búfer del juego ("," exceeds the game's buffer ("},
+            {"ya existe un reemplazo de otro mod en ","a replacement from another mod already exists in "},
+            {"Quítalo primero para no pisarlo.","Remove it first to avoid overwriting it."},
+            {"Instalados ","Installed "},{" archivos del casillero "," files for slot "},{"El manifest no es un JSON válido.","The manifest is not valid JSON."},
+            {"No se pudo instalar: ","Could not install: "},{"Quitados ","Removed "},{" archivos; el casillero "," files; slot "},{" vuelve al original."," is restored to its original files."},
+            {"No se pudo quitar: ","Could not remove: "},{"demasiado corto","too short"},{"tabla de bloques inválida","invalid block table"},
+            {"offsets fuera de orden o fuera del archivo","offsets are out of order or outside the file"},{"el último offset no coincide con el tamaño","the last offset does not match the file size"},
+            {"vacío","empty"},{"el modelo no tiene tercer bloque","the model has no third block"},{"el tercer bloque no es un modelo (pmdl)","the third block is not a model (pmdl)"},
+            {"Un archivo del paquete es demasiado grande.","A package file is too large."},{"No se pudo crear ","Could not create "},
+            {"No se pudo reemplazar un archivo anterior.","Could not replace a previous file."},{"No se pudo publicar un archivo.","Could not publish a file."},
+            {"Etiquetas de menús","Menu labels"},{"Interfaz del juego","Game interface"},{"Textos del port","Port text"},
+            {"El archivo es demasiado grande.","The file is too large."},{"schema_version debe ser 1.","schema_version must be 1."},
+            {"El código de idioma (locale) debe ser como es, fr o pt-BR.","The language code (locale) must be like es, fr, or pt-BR."},
+            {"El inglés original no se puede reemplazar.","The original English catalog cannot be replaced."},
+            {"Falta el nombre del idioma (name).","The language name (name) is missing."},{"No contiene textos (labels).","It contains no text entries (labels)."},
+            {"No se pudo crear la carpeta de idiomas.","Could not create the language folder."},{"No se pudo guardar el archivo.","Could not save the file."},
+            {"No es un JSON válido.","This is not valid JSON."},{"No se pudo leer: ","Could not read: "},
+            {"No se pudo crear la carpeta de registro.","Could not create the log folder."},{"No se pudo reemplazar la ISO anterior.","Could not replace the previous ISO."}
             {"El nombre de este Mod Lua no es compatible con la configuración del motor.","This Lua Mod name is not compatible with the engine configuration."},
             {"Ruta de mod no válida.","Invalid mod path."},{"La ruta del mod sale de su carpeta permitida.","The mod path is outside its permitted folder."},
             {"El archivo ya no existe.","The file no longer exists."},{"Ya existe un archivo con ese nombre en el destino.","A file with that name already exists at the destination."},
