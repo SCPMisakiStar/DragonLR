@@ -13,6 +13,7 @@ std::atomic<int> watchdog_pause;
 void (*test_callee)(Ctx&, uint32_t) = nullptr;
 
 static int failures = 0;
+static int overlay_wrap_calls = 0;
 static const uint32_t BASE = 0x08800000u;
 static const uint32_t RETURN_PC = 0x087FF000u;
 
@@ -175,6 +176,38 @@ int main() {
         expect("lhu zero extension", c.r[5], 0x000080FFu);
     }
 
+
+    // Overlay wrappers are bank-scoped: the same guest address must only wrap
+    // while the corresponding PACKFILE bank is active.
+    {
+        static const char cfg[] =
+            "[ovl_wrappers]\\n"
+            "test_12 0x08A81500\\n"
+            "test_13 0x08A81500\\n";
+        const int marked = interp_load_config(cfg, sizeof(cfg) - 1);
+        expect("overlay wrapper config marks both banks", (uint32_t)marked, 2u);
+        const uint32_t overlay = 0x08A81500u;
+        psp_s32(overlay, I(9, 0, 2, 42));
+        psp_s32(overlay + 4, R(31, 0, 0, 0, 8));
+        psp_s32(overlay + 8, 0);
+        Ctx c{};
+        c.r[31] = RETURN_PC;
+        interp_set_bank(12);
+        interp_enter(c, overlay);
+        expect("overlay bank 12 executes wrapper", (uint32_t)overlay_wrap_calls, 1u);
+        expect("overlay bank 12 executes guest body", c.r[2], 42u);
+        c = Ctx{}; c.r[31] = RETURN_PC;
+        interp_set_bank(13);
+        interp_enter(c, overlay);
+        expect("overlay bank 13 has independent wrapper", (uint32_t)overlay_wrap_calls, 2u);
+        expect("overlay bank 13 executes guest body", c.r[2], 42u);
+        c = Ctx{}; c.r[31] = RETURN_PC;
+        interp_set_bank(14);
+        interp_enter(c, overlay);
+        expect("unrelated overlay bank bypasses wrapper", (uint32_t)overlay_wrap_calls, 2u);
+        expect("unrelated overlay still executes guest body", c.r[2], 42u);
+    }
+
     std::free(psp_mem);
     std::printf("%d fallos en pruebas doradas MIPS\n", failures);
     return failures ? 1 : 0;
@@ -192,7 +225,7 @@ void psp_fault(const char*, uint32_t) { std::exit(4); }
 void psp_syscall(Ctx&, uint32_t) {}
 void psp_break(Ctx&, uint32_t) {}
 void psp_hook(uint32_t, Ctx&) {}
-void psp_wrap(uint32_t, Ctx& c, void (*o)(Ctx&)) { o(c); }
+void psp_wrap(uint32_t, Ctx& c, void (*o)(Ctx&)) { overlay_wrap_calls++; o(c); }
 void psp_probe(uint32_t, Ctx&) {}
 void psp_after(uint32_t, Ctx&) {}
 void psp_sp_bad(uint32_t, uint32_t, Ctx&) {}
