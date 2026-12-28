@@ -207,13 +207,13 @@ bool psp_interp_init(const char* recomp_path, const char* nids_path, uint32_t im
     if (!imp_begin || imp_end <= imp_begin) { fprintf(stderr, "interprete: el ELF no trae tabla de importaciones\n"); return false; }
     parse_nids(nids);
     BANKS = (Bank*)calloc(MAX_BANKS, sizeof(Bank));
-    if (!BANKS) { fprintf(stderr, "interprete: sin memoria para la tabla de bancos\\n"); return false; }
+    if (!BANKS) { fprintf(stderr, "interprete: sin memoria para la tabla de bancos\n"); return false; }
     BANKS[0].nombre = "principal";
     BANKS[0].indice = -1;
     BANKS_N = 1;
     int imp = load_imports(imp_begin, imp_end);
     if (imp < 0) {
-        fprintf(stderr, "interprete: tabla de importaciones mal formada o fuera de limites\\n");
+        fprintf(stderr, "interprete: tabla de importaciones mal formada o fuera de limites\n");
         free(BANKS); BANKS = nullptr; BANKS_N = 0;
         return false;
     }
