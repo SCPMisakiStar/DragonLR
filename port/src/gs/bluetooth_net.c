@@ -389,7 +389,7 @@ static int bt_remote_tick_matches(unsigned local_tick, unsigned remote_tick) {
         unsigned old_base = sTickRemoteBase;
         sTickRemoteBase = remote_tick - (local_tick - sTickLocalBase);
         sTickAdjustPending = 0;
-        fprintf(stderr, "bt3: [CONEXION][BLUETOOTH] ajuste de fase de un tick: base remota %u -> %u (local=%u remoto=%u esperado=%u)\\n",
+        fprintf(stderr, "bt3: [CONEXION][BLUETOOTH] ajuste de fase de un tick: base remota %u -> %u (local=%u remoto=%u esperado=%u)\n",
                 old_base, sTickRemoteBase, local_tick, remote_tick, expected);
         return 1;
     }
