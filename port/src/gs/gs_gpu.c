@@ -33,14 +33,24 @@
 extern int Port_Setting(const char *name, int def); /* plat_settings.c: the saved settings */
 extern int Port_AspectMilli(void);
 
-/* SDL wait APIs report device/driver failures through their bool result and thread-local error. */
+/* SDL wait/submit failures carry Vulkan's VkResult name in SDL_GetError(). */
+static SDL_AtomicInt sGpuDeviceLostLogged;
+
+static void gpu_report_failure(const char *event, const char *where, const char *error) {
+    const char *path = where != NULL ? where : "unknown";
+    const char *message = error != NULL && error[0] != '\0' ? error : "(no SDL error)";
+    fprintf(stderr, "bt3: %s path=%s error=%s\n", event, path, message);
+    if (strstr(message, "VK_ERROR_DEVICE_LOST") != NULL &&
+        SDL_CompareAndSwapAtomicInt(&sGpuDeviceLostLogged, 0, 1)) {
+        fprintf(stderr, "bt3: gpu-device-lost detected path=%s; Vulkan device recreation is required\n", path);
+    }
+}
+
 static int gpu_wait_idle_checked(const char *where) {
     SDL_ClearError();
     if (!SDL_WaitForGPUIdle(sDev)) {
         const char *error = SDL_GetError();
-        fprintf(stderr, "bt3: gpu-wait-idle-failed path=%s error=%s\n",
-                where != NULL ? where : "unknown",
-                error != NULL && error[0] != '\0' ? error : "(no SDL error)");
+        gpu_report_failure("gpu-wait-idle-failed", where, error);
         return 0;
     }
     return 1;
@@ -50,9 +60,8 @@ static int gpu_wait_fences_checked(SDL_GPUFence *const *fences, Uint32 count, co
     SDL_ClearError();
     if (!SDL_WaitForGPUFences(sDev, true, fences, count)) {
         const char *error = SDL_GetError();
-        fprintf(stderr, "bt3: gpu-wait-fence-failed path=%s count=%u error=%s\n",
-                where != NULL ? where : "unknown", count,
-                error != NULL && error[0] != '\0' ? error : "(no SDL error)");
+        gpu_report_failure("gpu-wait-fence-failed", where, error);
+        fprintf(stderr, "bt3: gpu-wait-fence-count=%u\n", count);
         return 0;
     }
     return 1;
@@ -1673,6 +1682,7 @@ static void vsync_apply(int on) {
 /* --- init --------------------------------------------------------------------------------------- */
 
 static int vk_init(void) {
+    SDL_SetAtomicInt(&sGpuDeviceLostLogged, 0);
     SDL_GPUBufferCreateInfo bi;
     static uint32_t white = 0xFFFFFFFFu;
     const char *gpuName = NULL, *gpuDriverName = NULL, *gpuDriverVersion = NULL, *gpuDriverInfo = NULL;
@@ -2677,9 +2687,7 @@ static int gpu_submit_checked(SDL_GPUCommandBuffer *cmd, const char *where) {
     SDL_ClearError();
     if (!SDL_SubmitGPUCommandBuffer(cmd)) {
         const char *error = SDL_GetError();
-        fprintf(stderr, "bt3: gpu-submit-failed path=%s error=%s\n",
-                where != NULL ? where : "unknown",
-                error != NULL && error[0] != '\0' ? error : "(no SDL error)");
+        gpu_report_failure("gpu-submit-failed", where, error);
         return 0;
     }
     return 1;
@@ -2690,9 +2698,7 @@ static SDL_GPUFence *gpu_submit_fence_checked(SDL_GPUCommandBuffer *cmd, const c
     SDL_GPUFence *fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
     if (fence == NULL) {
         const char *error = SDL_GetError();
-        fprintf(stderr, "bt3: gpu-submit-fence-failed path=%s error=%s\n",
-                where != NULL ? where : "unknown",
-                error != NULL && error[0] != '\0' ? error : "(no SDL error)");
+        gpu_report_failure("gpu-submit-fence-failed", where, error);
     }
     return fence;
 }
