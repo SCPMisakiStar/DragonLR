@@ -4,10 +4,11 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-LOCK="$ROOT/third_party/ttt-engine.lock"
-DEST="$ROOT/third_party/ttt-engine"
+ENGINE_ROOT="$ROOT/port/engines/ttt"
+LOCK="$ENGINE_ROOT/engine.lock"
+DEST="$ENGINE_ROOT/source"
 TMP="$(mktemp -d)"
-STAGE="$ROOT/third_party/.ttt-engine-stage-$$"
+STAGE="$ENGINE_ROOT/.source-stage-$"
 trap 'rm -rf "$TMP" "$STAGE"' EXIT
 
 read_lock() {
@@ -45,7 +46,7 @@ git -C "$TMP/upstream" sparse-checkout set --no-cone \
     /ttt/ANDROID.md
 git -C "$TMP/upstream" checkout --detach "$COMMIT"
 
-mkdir -p "$STAGE/ttt" "$ROOT/third_party"
+mkdir -p "$STAGE/ttt" "$ENGINE_ROOT"
 cp -a "$TMP/upstream/ttt/runtime" "$STAGE/ttt/"
 cp -a "$TMP/upstream/ttt/android" "$STAGE/ttt/"
 cp -a "$TMP/upstream/ttt/recompiler" "$STAGE/ttt/"
