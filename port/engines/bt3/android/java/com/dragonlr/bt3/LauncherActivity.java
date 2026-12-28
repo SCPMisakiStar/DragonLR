@@ -724,7 +724,6 @@ public class LauncherActivity extends Activity {
     private void showMainMenu() {
         FrameLayout root = createMenuRoot(false);
         addMenuOption(currentMenuColumn, "Budokai Tenkaichi 3", true);
-        addMenuOption(currentMenuColumn, "Tenkaichi Tag Team [Beta]", true);
         addMenuOption(currentMenuColumn, "Personalización", true);
         currentMenuRoot = root;
         menuScreen = 0;
@@ -1153,7 +1152,6 @@ public class LauncherActivity extends Activity {
         addMenuOption(currentMenuColumn, "Voces", true);
         addMenuOption(currentMenuColumn, "Escenarios", true);
         addMenuOption(currentMenuColumn, "Musicas", true);
-        addMenuOption(currentMenuColumn, "Personajes", true);
         addMenuOption(currentMenuColumn, "Extra", true);
         currentMenuRoot = root;
         menuScreen = 5;
@@ -3926,9 +3924,6 @@ public class LauncherActivity extends Activity {
         } else if (menuScreen == 0
                 && "Budokai Tenkaichi 3".contentEquals(selectedText)) {
             transitionToBudokaiTenkaichi3Menu();
-        } else if (menuScreen == 0
-                && "Tenkaichi Tag Team [Beta]".contentEquals(selectedText)) {
-            showTenkaichiTagTeamBetaMenu();
         } else if (menuScreen == 8 && "Iniciar Tag Team (experimental)".contentEquals(option.getText())) {
             startTttGame();
         } else if (menuScreen == 8 && "Motor TTTRecomp".contentEquals(option.getText())) {
@@ -3997,7 +3992,6 @@ public class LauncherActivity extends Activity {
             else if ("Voces".contentEquals(selectedText)) showModsPanel(4);
             else if ("Escenarios".contentEquals(selectedText)) showModsPanel(5);
             else if ("Musicas".contentEquals(selectedText)) showModsPanel(6);
-            else if ("Personajes".contentEquals(selectedText)) showModsPanel(7);
             else if ("Extraer personaje".contentEquals(option.getText())) showModsPanel(11);
         } else if (menuScreen == 4) {
             if ("Pantalla".contentEquals(selectedText)) showSettingsPanel(1);
