@@ -5,7 +5,7 @@ name: Android APK (BT3)
 on:
   workflow_dispatch:
   push:
-    branches: [integration/android-reconstruction]
+    branches: [integration/android-reconstruction, Fusion]
 
 permissions:
   contents: read
@@ -15,7 +15,7 @@ env:
 
 jobs:
   apk:
-    if: github.repository == 'SCPMisakiStar/DragonLR'
+    if: github.repository == 'SCPMisakiStar/DragonLR' && (github.event_name != 'push' || contains(github.event.head_commit.message, '[build-release]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
