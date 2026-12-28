@@ -2063,6 +2063,16 @@ static void chain_end(void) {
      - GPU back end: the frame buffer's picture is read from the card once and kept for the calls that follow in the
        same frame (two halves), reduced to the GS's 512 x 448;
      - nothing drawn (tests) or the back end on a thread of its own: black, and the game is not told otherwise. */
+static void gs_store_software_image(unsigned fbp, unsigned y0, unsigned w, unsigned h, unsigned char *rgb) {
+    unsigned x, y;
+    for (y = 0; y < h && y0 + y < 448; y++) {
+        for (x = 0; x < w; x++) {
+            uint32_t color = vram_rw(fbp << 5, 8, 0, x, y0 + y, 0, 0);
+            memcpy(rgb + (y * w + x) * 3, &color, 3);
+        }
+    }
+}
+
 void Gs_StoreImage(unsigned bp, unsigned w, unsigned h, unsigned char *rgb) {
     extern int GsGpu_ReadFrame(uint32_t fbp, uint8_t *rgba); /* gs_draw.c */
     static uint8_t kept[512 * 448 * 4];
@@ -2080,6 +2090,9 @@ void Gs_StoreImage(unsigned bp, unsigned w, unsigned h, unsigned char *rgb) {
            fallen back to the software GS. */
         Gs_RenderIdle();
         if (!sGpu) {
+            if (gs_mode() != NULL) {
+                gs_store_software_image(fbp, y0, w, h, rgb);
+            }
             return;
         }
         if (Gs_RenderThreaded() && GsGpu_BackendIsGl()) {
@@ -2114,11 +2127,6 @@ void Gs_StoreImage(unsigned bp, unsigned w, unsigned h, unsigned char *rgb) {
             }
         }
     } else if (gs_mode() != NULL) {
-        for (y = 0; y < h && y0 + y < 448; y++) {
-            for (x = 0; x < w; x++) {
-                uint32_t c = vram_rw(fbp << 5, 8, 0, x, y0 + y, 0, 0);
-                memcpy(rgb + (y * w + x) * 3, &c, 3);
-            }
-        }
+        gs_store_software_image(fbp, y0, w, h, rgb);
     }
 }
