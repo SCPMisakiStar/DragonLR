@@ -92,8 +92,28 @@ final class InstallationManager {
         }
     }
 
+    interface DeletionProgressListener {
+        void onProgress(long deletedBytes, long totalBytes);
+    }
+
+    long libraryInstallDirectorySize(File root, File target) throws IOException {
+        validateLibraryInstallDirectory(root, target);
+        return target == null || !target.exists() ? 0L : directorySize(target);
+    }
+
     boolean deleteLibraryInstallDirectory(File root, File target) throws IOException {
+        return deleteLibraryInstallDirectory(root, target, null, 0L, new long[] {0L});
+    }
+
+    boolean deleteLibraryInstallDirectory(File root, File target,
+            DeletionProgressListener listener, long totalBytes, long[] deletedBytes) throws IOException {
+        validateLibraryInstallDirectory(root, target);
         if (root == null || target == null || !target.exists()) return true;
+        return deleteRecursivelyChecked(target.getCanonicalFile(), listener, totalBytes, deletedBytes);
+    }
+
+    private static void validateLibraryInstallDirectory(File root, File target) throws IOException {
+        if (root == null || target == null || !target.exists()) return;
         File canonicalRoot = root.getCanonicalFile();
         File canonicalTarget = target.getCanonicalFile();
         if (!canonicalRoot.equals(canonicalTarget.getParentFile())) {
@@ -102,19 +122,39 @@ final class InstallationManager {
         if (!isValidInstallFolder(canonicalTarget.getName())) {
             throw new IOException("El nombre de la instalación no es válido.");
         }
-        return deleteRecursivelyChecked(canonicalTarget);
     }
 
-    private static boolean deleteRecursivelyChecked(File file) {
+    private static long directorySize(File file) throws IOException {
+        if (file == null || !file.exists()) return 0L;
+        if (!file.isDirectory()) return Math.max(0L, file.length());
+        File[] children = file.listFiles();
+        if (children == null) throw new IOException("No se pudo leer el contenido de la instalación.");
+        long total = 0L;
+        for (File child : children) {
+            long childSize = directorySize(child);
+            total = Long.MAX_VALUE - total < childSize ? Long.MAX_VALUE : total + childSize;
+        }
+        return total;
+    }
+
+    private static boolean deleteRecursivelyChecked(File file, DeletionProgressListener listener,
+            long totalBytes, long[] deletedBytes) {
         if (file == null || !file.exists()) return true;
         if (file.isDirectory()) {
             File[] children = file.listFiles();
             if (children == null) return false;
             for (File child : children) {
-                if (!deleteRecursivelyChecked(child)) return false;
+                if (!deleteRecursivelyChecked(child, listener, totalBytes, deletedBytes)) return false;
             }
         }
-        return file.delete();
+        long fileBytes = file.isFile() ? Math.max(0L, file.length()) : 0L;
+        if (!file.delete()) return false;
+        if (fileBytes > 0L && deletedBytes != null) {
+            deletedBytes[0] = Long.MAX_VALUE - deletedBytes[0] < fileBytes
+                    ? Long.MAX_VALUE : deletedBytes[0] + fileBytes;
+            if (listener != null) listener.onProgress(deletedBytes[0], totalBytes);
+        }
+        return true;
     }
 
     private static void deleteRecursively(File file) {

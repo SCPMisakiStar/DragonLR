@@ -6,20 +6,22 @@ Copia la carpeta `The_World` dentro de:
 
 Activa **The World** en F1 > Mods.
 
+## Audio
+Coloca estos dos archivos dentro de la carpeta `The_World`, respetando exactamente sus nombres:
+
+- `Activacion.mp3`
+- `Desactivacion.mp3`
+
 ## Uso
 En un combate local de dos luchadores, pulsa **L1 + Círculo**.
 
-1. Reproduce `activation.wav`.
-2. Al terminar ese sonido, congela al rival durante 10 segundos.
-3. Reproduce `resume.wav` mientras el rival sigue congelado.
-4. Al terminar el sonido, reanuda el tiempo.
+1. El tiempo se detiene inmediatamente y comienza `Activacion.mp3`.
+2. Cuando termina el audio de activación, transcurren 10 segundos más con el tiempo detenido.
+3. El audio `Desactivacion.mp3` comienza 8.163 segundos después de terminar la activación.
+4. La desactivación dura 1.837 segundos; al terminar, se reanuda el tiempo exactamente 10 segundos después del final de la activación.
+5. El estado del mod y del motor se restablece para permitir nuevas activaciones durante el mismo combate.
 
-El motor conserva la reacción del último impacto registrado durante el Time Stop. La primera versión está limitada a combates locales de dos luchadores; no se activa en partidas online.
-
-## Archivos de audio
-Los dos WAV se extrajeron del MP3 original proporcionado:
-- `activation.wav`: efecto de activación.
-- `resume.wav`: efecto de reanudación.
+La primera versión está limitada a combates locales de dos luchadores; no se activa en partidas online.
 
 ## Nota técnica
-La congelación nativa solo puede iniciarse y detenerse mediante las funciones que expone el mod Lua. El motor mantiene un límite de seguridad para evitar que un fallo o la desactivación del mod deje al rival congelado indefinidamente.
+El límite de seguridad nativo es de 900 frames (aproximadamente 15 segundos a 60 FPS), para que el tiempo no quede detenido indefinidamente si el mod o uno de los audios falla.
