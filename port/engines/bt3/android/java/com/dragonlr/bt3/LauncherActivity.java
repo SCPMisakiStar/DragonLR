@@ -636,6 +636,8 @@ public class LauncherActivity extends Activity {
             {" bytes)."," bytes)."},{" ya existe un reemplazo de otro mod en "," already has another mod's replacement at "},
             {". Quítalo primero para no pisarlo.",". Remove it first to avoid overwriting it."},
             {"No se pudo crear ","Could not create "},{"No se pudo reemplazar un archivo anterior.","Could not replace a previous file."},
+            {" instalado en el almacenamiento privado. Alpha: audio y arranque completo sin verificar."," installed in private storage. Alpha: audio and full boot are unverified."},
+            {" instalado correctamente."," installed successfully."}
             {"=== INFORMACION DEL DISPOSITIVO ===","=== DEVICE INFORMATION ==="},{"Fabricante: ","Manufacturer: "},
             {"Modelo: ","Model: "},{"Dispositivo: ","Device: "},{"CPU / ABI: ","CPU / ABI: "},
             {"GPU: No disponible desde el contexto actual","GPU: Not available from the current context"},
@@ -1593,13 +1595,14 @@ public class LauncherActivity extends Activity {
     private void showTttEngineStatus() {
         boolean installed = TttEngineInstaller.isInstalled(this);
         String status = installed
-                ? "Motor TTTRecomp " + TttEngineInstaller.installedVersion(this) + " instalado en el almacenamiento privado. Alpha: audio y arranque completo sin verificar."
-                : "El runtime TTTRecomp no está instalado. Puedes comprobar GitHub Releases para descargarlo cuando se publique el paquete Android ARM64.";
-        status += "\n\n" + TttBootFileStore.status(this)
-                + "\n\nEstado del motor: alpha, sin verificar en dispositivo.";
+                ? launcherText("Motor TTTRecomp ") + TttEngineInstaller.installedVersion(this)
+                        + launcherText(" instalado en el almacenamiento privado. Alpha: audio y arranque completo sin verificar.")
+                : launcherText("El runtime TTTRecomp no está instalado. Puedes comprobar GitHub Releases para descargarlo cuando se publique el paquete Android ARM64.");
+        status += "\n\n" + launcherTextLines(TttBootFileStore.status(this))
+                + "\n\n" + launcherText("Estado del motor: alpha, sin verificar en dispositivo.");
         new AlertDialog.Builder(this)
                 .setTitle(launcherText("Estado de TTTRecomp"))
-                .setMessage(launcherTextLines(status))
+                .setMessage(status)
                 .setPositiveButton(launcherText("Aceptar"), null)
                 .show();
     }
@@ -1622,9 +1625,20 @@ public class LauncherActivity extends Activity {
                         runOnUiThread(() -> {
                             tttEngineDownloadRunning = false;
                             progress.dismiss();
+                            String resultMessage = result.message;
+                            String successPrefix = "TTTRecomp ";
+                            String successSuffix = " instalado correctamente.";
+                            if (result.ok && resultMessage != null && resultMessage.startsWith(successPrefix)
+                                    && resultMessage.endsWith(successSuffix)) {
+                                String version = resultMessage.substring(successPrefix.length(),
+                                        resultMessage.length() - successSuffix.length());
+                                resultMessage = "TTTRecomp " + version + launcherText(successSuffix);
+                            } else {
+                                resultMessage = launcherText(resultMessage);
+                            }
                             new AlertDialog.Builder(this)
                                     .setTitle(launcherText(result.ok ? "TTTRecomp instalado" : "TTTRecomp no disponible"))
-                                    .setMessage(launcherText(result.message))
+                                    .setMessage(resultMessage)
                                     .setPositiveButton(launcherText("Aceptar"), null)
                                     .show();
                             TttDiagnostics.record(this, "Instalador del motor: " + result.message);
@@ -2163,7 +2177,7 @@ public class LauncherActivity extends Activity {
                         .setNegativeButton(launcherText("CANCELAR"), null)
                         .setPositiveButton(launcherText("ELIMINAR"), (dialog, which) -> {
                             if (DragonEnvironmentDownloader.uninstall(this, folder)) {
-                                Toast.makeText(this, launcherText(title + " eliminado."), Toast.LENGTH_SHORT).show();
+                                Toast.makeText(this, launcherText(title) + launcherText(" eliminado."), Toast.LENGTH_SHORT).show();
                                 showModsPanel(9);
                             } else {
                                 Toast.makeText(this, launcherText("No se pudo eliminar el módulo."), Toast.LENGTH_LONG).show();
@@ -2246,7 +2260,7 @@ public class LauncherActivity extends Activity {
                         .setNegativeButton(launcherText("CANCELAR"), null)
                         .setPositiveButton(launcherText("ELIMINAR"), (dialog, which) -> {
                             if (StagePackDownloader.uninstall(stages, pack.id)) {
-                                Toast.makeText(this, launcherText(pack.title + " eliminado."), Toast.LENGTH_SHORT).show();
+                                Toast.makeText(this, launcherText(pack.title) + launcherText(" eliminado."), Toast.LENGTH_SHORT).show();
                                 showModsPanel(10);
                             } else {
                                 Toast.makeText(this, launcherText("No se pudo eliminar el paquete."), Toast.LENGTH_LONG).show();
@@ -2699,7 +2713,8 @@ public class LauncherActivity extends Activity {
                                     }
                                     hashStatus.setText(changed == 0
                                             ? launcherText("Sin diferencias respecto a la referencia local guardada.")
-                                            : launcherText(changed + " recurso(s) difieren de la referencia local. Revisa el paquete antes de aceptarlo."));
+                                            : launcherText(String.valueOf(changed))
+                                                    + launcherText(" recurso(s) difieren de la referencia local. Revisa el paquete antes de aceptarlo."));
                                 });
                             }, "DragonLR-Character-Integrity").start();
                         });
