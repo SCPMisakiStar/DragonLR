@@ -983,8 +983,8 @@ static const char *gl_gpu_family(const char *vendor, const char *renderer) {
     if (gl_text_has_ci(renderer,"mali") || gl_text_has_ci(vendor,"arm")) return "ARM Mali";
     if (gl_text_has_ci(renderer,"xclipse")) return "AMD Xclipse";
     if (gl_text_has_ci(renderer,"amd") || gl_text_has_ci(vendor,"ati")) return "AMD (family unspecified)";
-    if (gl_text_has_ci(vendor,"imagination")) return "Imagination PowerVR";
-    if (gl_text_has_ci(vendor,"vivante")) return "Vivante";
+    if (gl_text_has_ci(renderer,"powervr") || gl_text_has_ci(renderer,"imagination") || gl_text_has_ci(vendor,"imagination")) return "Imagination PowerVR";
+    if (gl_text_has_ci(renderer,"vivante") || gl_text_has_ci(vendor,"vivante")) return "Vivante";
     return "unknown";
 }
 
