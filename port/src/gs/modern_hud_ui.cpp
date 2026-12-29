@@ -934,7 +934,10 @@ static void victory_draw(void) {
         const float v = (float)(hy & 0xFFFFu) / 65535.0f;
         const float x = viewLeft + (float)(hx & 0xFFFFu) / 65535.0f * (float)gUiPresentW;
         const float band = 0.50f + 0.50f * sinf((x - viewLeft) * 0.009f + v * 8.0f);
-        const float y = top + height * (0.43f + v * 0.72f) + (band - 0.5f) * 26.0f * u;
+        /* Particles drift upward through the atmosphere and recycle below the frame. */
+        const float travelSpan = cloudBottom - cloudTop;
+        const float travelOffset = fmodf(v * travelSpan + (float)elapsed * 22.0f * u, travelSpan);
+        const float y = cloudBottom - travelOffset + (band - 0.5f) * 26.0f * u;
         const float cluster = 0.34f + 0.66f * band;
         const float radius = (0.42f + (float)(hv & 7u) * 0.18f) * u;
         const float topBlend = fminf(1.0f, fmaxf(0.0f, (y - cloudTop) / topFeather));
