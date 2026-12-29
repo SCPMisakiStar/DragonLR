@@ -202,7 +202,7 @@ void HudNotice_Show(s32 id) {
         case 5:
             HudNode_SetPos(node, 256, 224);
             node->update = HudNotice_UpdateSpinB;
-            node->draw = HudNotice_DrawSpin;
+            node->draw = Port_GameplayModern() ? NULL : HudNotice_DrawSpin;
             StreamSe_PlayDefault(0, HudNotice_GetVoiceBase() + Battle_GetAnnouncer() * 7 + 5);
             break;
         case 6:
