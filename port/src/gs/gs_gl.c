@@ -655,12 +655,15 @@ static void dxt_mix(uint8_t *out, const uint8_t *a, const uint8_t *b, unsigned w
 static uint8_t *dxt_decode_rgba(const void *source, uint32_t w, uint32_t h, int format, uint32_t bytes) {
     const uint8_t *src = (const uint8_t *)source;
     uint32_t blockBytes = format == GS_TEXFMT_BC1 ? 8u : 16u;
-    uint64_t need = (uint64_t)((w + 3u) / 4u) * ((h + 3u) / 4u) * blockBytes;
-    uint64_t outBytes = (uint64_t)w * h * 4u;
+    uint64_t need, outBytes;
     uint8_t *out;
     uint32_t by, bx;
-    if (source == NULL || w == 0 || h == 0 || w > 8192 || h > 8192 ||
-        need > bytes || outBytes > SIZE_MAX) return NULL;
+    /* Validate dimensions before ceil-dividing or multiplying: the source dimensions
+       are 32-bit values and (w + 3) could otherwise wrap before this check. */
+    if (source == NULL || w == 0 || h == 0 || w > 8192 || h > 8192) return NULL;
+    need = (uint64_t)(((uint64_t)w + 3u) / 4u) * (((uint64_t)h + 3u) / 4u) * blockBytes;
+    outBytes = (uint64_t)w * (uint64_t)h * 4u;
+    if (need > bytes || outBytes > SIZE_MAX) return NULL;
     out = (uint8_t *)malloc((size_t)outBytes);
     if (out == NULL) return NULL;
     for (by = 0; by < h; by += 4) {
