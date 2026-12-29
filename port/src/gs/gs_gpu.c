@@ -35,14 +35,22 @@ extern int Port_AspectMilli(void);
 
 /* SDL wait/submit failures carry Vulkan's VkResult name in SDL_GetError(). */
 static SDL_AtomicInt sGpuDeviceLostLogged;
+static SDL_AtomicInt sGpuDeviceLostPending;
+
+/* Consumed only at a renderer-safe frame boundary by gs_core.c. */
+int GsGpu_TakeDeviceLost(void) {
+    return SDL_CompareAndSwapAtomicInt(&sGpuDeviceLostPending, 1, 0);
+}
 
 static void gpu_report_failure(const char *event, const char *where, const char *error) {
     const char *path = where != NULL ? where : "unknown";
     const char *message = error != NULL && error[0] != '\0' ? error : "(no SDL error)";
     fprintf(stderr, "bt3: %s path=%s error=%s\n", event, path, message);
-    if (strstr(message, "VK_ERROR_DEVICE_LOST") != NULL &&
-        SDL_CompareAndSwapAtomicInt(&sGpuDeviceLostLogged, 0, 1)) {
-        fprintf(stderr, "bt3: gpu-device-lost detected path=%s; Vulkan device recreation is required\n", path);
+    if (strstr(message, "VK_ERROR_DEVICE_LOST") != NULL) {
+        SDL_SetAtomicInt(&sGpuDeviceLostPending, 1);
+        if (SDL_CompareAndSwapAtomicInt(&sGpuDeviceLostLogged, 0, 1)) {
+            fprintf(stderr, "bt3: gpu-device-lost detected path=%s; Vulkan device recreation is required\n", path);
+        }
     }
 }
 
@@ -1683,6 +1691,7 @@ static void vsync_apply(int on) {
 
 static int vk_init(void) {
     SDL_SetAtomicInt(&sGpuDeviceLostLogged, 0);
+    SDL_SetAtomicInt(&sGpuDeviceLostPending, 0);
     SDL_GPUBufferCreateInfo bi;
     static uint32_t white = 0xFFFFFFFFu;
     const char *gpuName = NULL, *gpuDriverName = NULL, *gpuDriverVersion = NULL, *gpuDriverInfo = NULL;
