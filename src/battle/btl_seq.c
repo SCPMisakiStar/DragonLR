@@ -639,6 +639,7 @@ s32 BtlSeq_Call(BtlSeqFunc func, s32 state) {
 s32 BtlSeq_Reset(void) {
 #ifdef PORT
     Port_TransformSelectorReset();
+    ModernHud_SetVictoryVisible(0);
 #endif
     memset(gBtlSeq, 0, sizeof(BtlSeq));
     BtlSeq_ResetClocks();
@@ -672,6 +673,7 @@ s32 BtlSeq_Init(void) {
 void BtlSeq_Term(void) {
 #ifdef PORT
     Port_TransformSelectorReset();
+    ModernHud_SetVictoryVisible(0);
 #endif
     Heap_Free(gBtlSeq);
     gBtlSeq = NULL;
@@ -1129,9 +1131,6 @@ done:
 
 /* State 5 exit: stops the talk (not in mode 1). */
 s32 BtlSeqWinTalk_Exit(BtlSeqTalkCtx *ctx) {
-#ifdef PORT
-    ModernHud_SetVictoryVisible(0);
-#endif
     if (Battle_GetMode() != 1) {
         BtlSeq_StopTalk();
     }
