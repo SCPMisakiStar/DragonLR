@@ -13,9 +13,9 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    Uint32 bt3OccCount, bt3OccNext, bt3OccCurrent;
 +    bool bt3OccActive;
  } VulkanCommandBuffer;
-@@ -1152,1 +1152,4 @@
+@@ -1152,1 +1152,5 @@
      VkQueue unifiedQueue;
-+    bool bt3OccOn;
++    bool bt3OccSupported, bt3OccOn;
 +    Uint64 bt3OccVisible, bt3OccOccluded;
 +    Uint32 bt3OccReports;
 @@ -3187,2 +3187,6 @@
@@ -121,9 +121,20 @@ Enable temporarily with BT3_VULKAN_OCCLUSION_PROBE=1.
 +    commandBuffer->bt3OccActive = false;
 +    commandBuffer->bt3OccCount = 0;
      if (commandBuffer->autoReleaseFence) {
+@@ -12498,3 +12502,8 @@
+     renderer->vkGetPhysicalDeviceFeatures(
+         renderer->physicalDevice,
+         &haveDeviceFeatures);
++    // BT3: occlusion queries are optional in Vulkan 1.0. Enable the core feature only
++    // when the physical device reports support; precise queries are not requested.
++    renderer->bt3OccSupported = haveDeviceFeatures.occlusionQuery == VK_TRUE;
++    if (renderer->bt3OccSupported) {
++        features->desiredVulkan10DeviceFeatures.occlusionQuery = VK_TRUE;
++    }
+ 
 @@ -13074,1 +13074,4 @@
      BT3_LogInit(renderer); // BT3
-+    renderer->bt3OccOn = SDL_GetHintBoolean("BT3_VULKAN_OCCLUSION_PROBE", false);
++    renderer->bt3OccOn = renderer->bt3OccSupported && SDL_GetHintBoolean("BT3_VULKAN_OCCLUSION_PROBE", false);
 +    renderer->bt3OccVisible = renderer->bt3OccOccluded = 0;
 +    renderer->bt3OccReports = 0;
 --- a/src/gpu/vulkan/SDL_gpu_vulkan_vkfuncs.h
