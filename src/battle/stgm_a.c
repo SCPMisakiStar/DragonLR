@@ -297,6 +297,7 @@ s32 StgModel_DrawDebris(s32 drawn, u8 *vis) {
     s32 i;
     s32 j;
     u32 chain;
+    u32 meshToken = 0;
 
     if (mdl->grp[STGM_GRP_DEBRIS].count != 0) {
         Vu1Pkt_LoadProg7();
@@ -407,6 +408,8 @@ void StgModel_Draw(void *view) {
             chain = 0;
             mesh = mats[i].meshes;
             for (j = 0; j < mats[i].count; j++) {
+                /* Stable slot number across views: count every MAIN mesh, including currently culled ones. */
+                if (meshToken < 0xFFFFu) { meshToken++; } else { meshToken = 0x10000u; }
                 if (vis[mesh[j].visIdx] == 0) {
                     continue;
                 }
@@ -458,7 +461,7 @@ void StgModel_Draw(void *view) {
                     prog = mesh[j].prog;
                 }
                 if (mesh[j].prog == 0) {
-                    Vu1Pkt_CallProg4(chain);
+                    Vu1Pkt_CallProg4Tagged(chain, meshToken <= 0xFFFFu ? (u16)meshToken : 0);
                 }
             }
         }

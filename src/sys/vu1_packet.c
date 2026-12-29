@@ -181,17 +181,22 @@ u32 *Vu1Pkt_LoadProg2(s32 alt) {
 }
 
 /* Program 4 draw: runs the caller's chain with the constants already loaded. */
-void Vu1Pkt_CallProg4(u32 chain) {
+void Vu1Pkt_CallProg4Tagged(u32 chain, u16 mark) {
     u32 *p = Dma_Alloc(0x20);
 
     p[0] = VU1_DMA_CALL | 1;
     p[1] = chain & VU1_ADDR_MASK;
     p[2] = VU1_VIF_FLUSHE;
-    p[3] = VU1_VIF_NOP;
+    /* The DMA tag's TTE word is consumed before MSCALF. MARK is used only as a renderer-side mesh token. */
+    p[3] = mark != 0 ? (0x07000000u | mark) : VU1_VIF_NOP;
     p[4] = VU1_VIF_MSCALF(0);
     p[5] = VU1_VIF_BASE(0x8D);
     p[6] = VU1_VIF_OFFSET(0x1B4);
     p[7] = VU1_VIF_NOP;
+}
+
+void Vu1Pkt_CallProg4(u32 chain) {
+    Vu1Pkt_CallProg4Tagged(chain, 0);
 }
 
 /* Program 4 setup: uploads the microprogram, the two camera matrices and the given matrix. */

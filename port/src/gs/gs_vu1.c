@@ -62,6 +62,7 @@ static struct { unsigned size, runs, instr, kicks; } sProg[16]; /* per loaded pr
 static struct { unsigned size, calls, samples; uint64_t ns; } sVuProfile[16];
 static unsigned sVuProfileSequence;
 static unsigned sVuProfileCurrentSlot = 16;
+static uint16_t sVifMark; /* next VIF MARK, consumed by exactly one MSCALF */
 
 static uint64_t vu_profile_now_ns(void) {
     struct timespec ts;
@@ -99,6 +100,7 @@ void GsVu1_SetOffset(uint32_t v) { vu.ofst = v & 0x3FF; vu.dbf = 0; vu.tops = vu
 void GsVu1_SetItop(uint32_t v) { vu.itops = v & 0x3FF; }
 void GsVu1_SetMode(uint32_t v) { vu.mode = v & 3; }
 void GsVu1_SetMask(uint32_t v) { vu.mask = v; }
+void GsVu1_SetMark(uint32_t v) { sVifMark = (uint16_t)v; }
 void GsVu1_SetRow(const uint32_t *v) { memcpy(vu.row, v, 16); }
 void GsVu1_SetCol(const uint32_t *v) { memcpy(vu.col, v, 16); }
 
@@ -585,6 +587,7 @@ static int hle_program1(void) {
    quadwords each (position, colour as floats, texture coordinates). One batch is one strip. */
 static int sP4Batches; /* MSCNTs since the last MSCALF */
 static uint32_t sP4ObjectId; /* stable identity shared by every batch after one MSCALF */
+static uint16_t sP4MeshToken; /* VIF MARK attached to this program-4 MSCALF */
 
 static int hle_program4(void) {
     uint64_t tag[2];
@@ -597,7 +600,7 @@ static int hle_program4(void) {
     }
     Gs_Gif(&vu.mem[top * 16], 2);
     Gs_RegWrite(0, (tag[0] >> 47) & 0x7FF);
-    GsGpu_DrawVu4((int)((tag[0] >> 56) & 1), sP4ObjectId, (const float *)&vu.mem[(top + 3) * 16], count, (const float *)vu.mem);
+    GsGpu_DrawVu4Tagged((int)((tag[0] >> 56) & 1), sP4ObjectId, sP4MeshToken, (const float *)&vu.mem[(top + 3) * 16], count, (const float *)vu.mem);
     sStatKicks++;
     return 1;
 }
@@ -825,6 +828,10 @@ static void vu1_call_inner(int addr) {
  
 /* Sample one in every sixteen calls so the per-program breakdown adds very little timing overhead. */
 void GsVu1_Call(int addr) {
+    if (addr >= 0) {
+        sP4MeshToken = sProgSize == 399 ? sVifMark : 0;
+        sVifMark = 0;
+    }
     unsigned slot = sVuProfileCurrentSlot;
     if (sProgSize != 0 && (slot >= 16 || sVuProfile[slot].size != sProgSize)) {
         slot = vu_profile_slot();

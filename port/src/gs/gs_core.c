@@ -1196,6 +1196,7 @@ static void vif(const uint32_t *w, uint32_t count) {
         case 0x03: GsVu1_SetBase(imm); break;
         case 0x04: GsVu1_SetItop(imm); break;
         case 0x05: GsVu1_SetMode(imm); break;
+        case 0x07: GsVu1_SetMark(imm); break; /* MARK: private mesh identity carried by the DMA tag's TTE word */
         case 0x14: case 0x15: case 0x17: { /* (BT3_DRAW_LOG: the time in vertex programs, their draws in it) */
             extern uint64_t gDrawVuNs;
             static unsigned vuSample;

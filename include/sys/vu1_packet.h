@@ -75,6 +75,7 @@ u32 *Vu1Pkt_LoadProg1(void);
 u32 *Vu1Pkt_CallProg2(u32 obj);
 u32 *Vu1Pkt_LoadProg2(s32 alt);
 void Vu1Pkt_CallProg4(u32 chain);
+void Vu1Pkt_CallProg4Tagged(u32 chain, u16 mark);
 void Vu1Pkt_LoadProg4(void *mtx);
 void Vu1Pkt_CallProg5(u32 chain, void *mtx);
 void Vu1Pkt_LoadProg5(void *mtx);
